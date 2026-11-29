@@ -30287,6 +30287,12 @@ test-core: $(COMPILER)
 	./$(COMPILER) --emit-obj --freestanding test/c_chained_array_designator_global.c $(TESTTMP)/c_chaindes26.o > /dev/null
 	./$(COMPILER) test/c_compound_literal_address_in_struct_array_init.c $(TESTTMP)/c_clnext26
 	$(TESTTMP)/c_clnext26 | diff -u test/c_compound_literal_address_in_struct_array_init.expected -
+	# a cast to typeof(T) in a constant expression (LinuxKPI type_max, i915
+	# castable_to_type) and _Generic on a pointer member (i915 _param_print).
+	./$(COMPILER) test/c_typeof_cast_in_constant_expression.c $(TESTTMP)/c_tyofcast26
+	$(TESTTMP)/c_tyofcast26 | diff -u test/c_typeof_cast_in_constant_expression.expected -
+	./$(COMPILER) test/c_generic_on_a_pointer_member.c $(TESTTMP)/c_genmptr26
+	$(TESTTMP)/c_genmptr26 | diff -u test/c_generic_on_a_pointer_member.expected -
 	# --rename-globals: NetBSD's rumpns_ rename done by pxx on its own object
 	# (Nodisx builds rumpnic with no objcopy). The names, then a link with an
 	# unrenamed object that supplies them: a wrong symbol index is a wrong sum.

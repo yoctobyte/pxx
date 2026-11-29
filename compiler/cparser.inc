@@ -1838,7 +1838,7 @@ begin
 end;
 
 function CExprCG(node: Integer): Integer;
-var sym, sub, cgD, cgLvl, cgL, cgR, nd, ai: Integer;
+var sym, sub, cgD, cgLvl, cgL, cgR, nd, ai, rec, fi: Integer;
 begin
   Result := 0;
   if node < 0 then Exit;
@@ -1947,6 +1947,43 @@ begin
         else
           Result := CGAlloc(CGApplyLongRank(CGScalarKindOfTk(ASTTk[node]),
                                             CExprLongRank(node)));
+      end;
+    AN_FIELD:
+      begin
+        { A pointer MEMBER, `p->name` with `char *name`: its pointee, as a
+          pointer identifier carries one above. Without it every pointer
+          member was a bare pointer and matched no association: i915's
+          `_Generic(params->x, ..., char *: _param_print_charp)`.
+          bug-c-generic-on-a-pointer-member-matches-no-association }
+        Result := -1;
+        if ASTTk[node] = Ord(tyPointer) then
+        begin
+          rec := ResolveNodeRec(ASTLeft[node]);
+          if rec >= REC_UCLASS_BASE then
+          begin
+            fi := FindUField(rec - REC_UCLASS_BASE, GetASTIdentName(node));
+            if (fi >= 0) and (UFldTk[fi] = Ord(tyPointer)) and not UFldIsArray[fi] then
+            begin
+              if UFldPtrDepth[fi] >= 2 then
+                Result := CGPtrChain(UFldPtrDepth[fi], UFldPtrBaseTk[fi], UFldPtrBaseRec[fi],
+                                     UFldPtrPointeeConst[fi])
+              else
+              begin
+                Result := CGAlloc(cgPtr);
+                sub := CGAlloc(CGScalarKindOfTk(UFldPtrElemTk[fi]));
+                CGConstA[sub] := UFldPtrPointeeConst[fi];
+                if IntToTypeKind(UFldPtrElemTk[fi]) = tyRecord then CGRecA[sub] := UFldPtrElemRec[fi];
+                CGSubA[Result] := sub;
+              end;
+            end;
+          end;
+        end;
+        if Result < 0 then
+        begin
+          Result := CGAlloc(CGApplyLongRank(CGScalarKindOfTk(ASTTk[node]),
+                                            CExprLongRank(node)));
+          if CGKindA[Result] = cgStruct then CGRecA[Result] := ResolveNodeRec(node);
+        end;
       end;
     AN_ADDR:
       begin
@@ -23820,7 +23857,7 @@ end;
   the folder did for every cast before. Leaves CurTok after the `)`. }
 procedure CConstCast(out known, uns, wide: Boolean; out bits: Integer);
 var sawU, sawS, sawChar, sawBool, sawPtr, sawOther: Boolean; longs, shorts: Integer;
-    nm: AnsiString;
+    nm: AnsiString; tKnown, tUns, tWide: Boolean; tBits, tDepth: Integer;
 begin
   sawU := False; sawS := False; sawChar := False; sawBool := False; sawPtr := False;
   sawOther := False; longs := 0; shorts := 0; bits := 0;
@@ -23850,6 +23887,42 @@ begin
         else if (nm = 'int64_t') or (nm = 'intmax_t') then begin sawS := True; bits := 64; end
         else if (nm = 'size_t') or (nm = 'uintptr_t') then begin sawU := True; bits := TARGET_PTR_SIZE * 8; end
         else if (nm = 'ssize_t') or (nm = 'intptr_t') or (nm = 'ptrdiff_t') then begin sawS := True; bits := TARGET_PTR_SIZE * 8; end
+        else if CIsTypeofWord(nm) and (Tokens[TokPos].Kind = tkLParen) then
+        begin
+          { `(typeof(T))x` / `(typeof(e))x` (LinuxKPI's type_max(T) is
+            `__type_max(typeof(T))`, which i915's castable_to_type puts in a
+            static_assert). The loop stopped at typeof's OWN closing paren
+            and the cast was "expected ')'". typeof of a TYPE NAME reads that
+            type, the same way as here. typeof of an EXPRESSION is an unknown
+            type, so the value passes through unchanged; the parens are
+            skipped balanced either way.
+            bug-c-a-cast-to-typeof-in-a-constant-expression-is-refused }
+          Next; Next;   { 'typeof' '(' ; CurTok = the first inner token }
+          if IsCTypeTok then
+          begin
+            CConstCast(tKnown, tUns, tWide, tBits);   { consumes through the inner ')' }
+            if not tKnown then sawOther := True
+            else if tBits = 1 then sawBool := True
+            else
+            begin
+              bits := tBits;
+              if tUns then sawU := True else sawS := True;
+            end;
+          end
+          else
+          begin
+            tDepth := 1;
+            while (tDepth > 0) and (CurTok.Kind <> tkEOF) do
+            begin
+              if CurTok.Kind = tkLParen then Inc(tDepth)
+              else if CurTok.Kind = tkRParen then Dec(tDepth);
+              if tDepth > 0 then Next;
+            end;
+            if CurTok.Kind = tkRParen then Next;
+            sawOther := True;
+          end;
+          Continue;   { CurTok is already past typeof(...) }
+        end
         else CConstCastTypedef(nm, sawU, sawS, sawBool, sawPtr, sawOther, bits);
       end;
     else
@@ -25084,6 +25157,7 @@ var
   bfPtrDepth: array of Integer;        { pointer depth of a pointer member (`char **m` -> 2); 0 = not recorded }
   bfPtrBaseTk: array of Integer;       { ...and the ultimate pointee kind (`char`) / record }
   bfPtrBaseRec: array of Integer;
+  bfPtrPteConst: array of Boolean;
   bfPtrElemDim: array of Integer;      { ...and those dims, MAX_ARR_DIMS per field }
   bfDimSpan: array of Integer;
   { An ARRAY TYPEDEF's dims, captured when the member's type is parsed: an
@@ -25148,7 +25222,7 @@ begin
   SetLength(bfNDims, bfCap);     SetLength(bfDimSpan, bfCap * MAX_ARR_DIMS);
   SetLength(bfPtrElemArrLen, bfCap);
   SetLength(bfPtrElemNDims, bfCap);
-  SetLength(bfPtrDepth, bfCap); SetLength(bfPtrBaseTk, bfCap); SetLength(bfPtrBaseRec, bfCap);  SetLength(bfPtrElemDim, bfCap * MAX_ARR_DIMS);
+  SetLength(bfPtrDepth, bfCap); SetLength(bfPtrBaseTk, bfCap); SetLength(bfPtrBaseRec, bfCap); SetLength(bfPtrPteConst, bfCap);  SetLength(bfPtrElemDim, bfCap * MAX_ARR_DIMS);
   for k := 0 to bfCap - 1 do bfAnonRec[k] := REC_NONE;
   bitUnitOff := -1; bitUnitUsed := 0; bitUnitSize := 0; bitUnitAlign := 1;
   bitPos := 0;
@@ -25263,6 +25337,7 @@ begin
                 bfPtrDepth[bfCount] := UFldPtrDepth[UClsFBase[subci] + k];
                 bfPtrBaseTk[bfCount] := UFldPtrBaseTk[UClsFBase[subci] + k];
                 bfPtrBaseRec[bfCount] := UFldPtrBaseRec[UClsFBase[subci] + k];
+                bfPtrPteConst[bfCount] := UFldPtrPointeeConst[UClsFBase[subci] + k];
                 Inc(bfCount);
               end;
             if isUnion then begin if subRecSz > curOff then curOff := subRecSz; end
@@ -25335,6 +25410,7 @@ begin
           bfNDims[bfCount] := fldNDims; bfProcSig[bfCount] := -1; bfElemProcSig[bfCount] := -1;
           bfBitWidth[bfCount] := 0; bfBitShift[bfCount] := 0; bfBitBytes[bfCount] := 0;
           bfPtrDepth[bfCount] := 0; bfPtrBaseTk[bfCount] := Ord(tyUnknown); bfPtrBaseRec[bfCount] := REC_NONE;
+          bfPtrPteConst[bfCount] := CTypeBaseConst;
           Inc(bfCount);
         end;
         totalSz := sz;
@@ -25448,6 +25524,7 @@ begin
             bfElemTk[bfCount] := Ord(tyPointer);
           end;
           bfPtrDepth[bfCount] := 0; bfPtrBaseTk[bfCount] := Ord(tyUnknown); bfPtrBaseRec[bfCount] := REC_NONE;
+          bfPtrPteConst[bfCount] := CTypeBaseConst;
           Inc(bfCount);
         end;
         { re-seat the bit cursor past this member, as the plain-member path does:
@@ -25859,6 +25936,7 @@ begin
             bfPtrBaseTk[bfCount] := baseScalarTk;
             bfPtrBaseRec[bfCount] := baseRecId;
           end;
+          bfPtrPteConst[bfCount] := CTypeBaseConst;
           Inc(bfCount);
         end;
 
@@ -25951,6 +26029,7 @@ begin
     UFldPtrDepth[UFldCount-1] := bfPtrDepth[k];
     UFldPtrBaseTk[UFldCount-1] := bfPtrBaseTk[k];
     UFldPtrBaseRec[UFldCount-1] := bfPtrBaseRec[k];
+    UFldPtrPointeeConst[UFldCount-1] := bfPtrPteConst[k];
     for ndi := 0 to MAX_ARR_DIMS - 1 do
       UFldPtrElemDimSpan[(UFldCount-1) * MAX_ARR_DIMS + ndi] := bfPtrElemDim[k * MAX_ARR_DIMS + ndi];
     UFldIsArray[UFldCount-1] := bfIsArr[k];

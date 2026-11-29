@@ -2934,6 +2934,7 @@ begin
   SetLength(UFldNOff, n);       SetLength(UFldNLen, n);         SetLength(UFldOff_, n);
   SetLength(UFldTk, n);         SetLength(UFldRec_, n);         SetLength(UFldAnonRec, n);
   SetLength(UFldPtrElemTk, n);  SetLength(UFldPtrElemRec, n);   SetLength(UFldPtrAlias, n);
+  SetLength(UFldPtrPointeeConst, n);
   SetLength(UFldPtrElemArrLen, n);
   SetLength(UFldPtrElemNDims, n);  SetLength(UFldPtrElemDimSpan, n * MAX_ARR_DIMS);
   SetLength(UFldPtrElemStrTk, n);
@@ -2987,6 +2988,7 @@ begin
       UFldElemProcSig[dst+k] := UFldElemProcSig[src];
       UFldAnonRec[dst+k] := UFldAnonRec[src];
       UFldPtrElemTk[dst+k] := UFldPtrElemTk[src];
+      UFldPtrPointeeConst[dst+k] := UFldPtrPointeeConst[src];
       { INHERITANCE copies the pointee width too. Without this line a descendant
         class's inherited `p: ^WideString` field read narrow while the base's
         read wide -- the same row, two answers, depending on which class you
@@ -3035,6 +3037,7 @@ begin
     a plain proc field is tyPointer, a method-pointer field tyRecord). }
   UFldProcSig[fi] := LastTypeProcSig;
   UFldElemProcSig[fi] := -1;   { ptr-to-fn-ptr field sig: C struct builder overrides post-AddUField; Pascal fields never set it }
+  UFldPtrPointeeConst[fi] := False;   { the C struct builder stamps it post-AddUField }
   if tk = Ord(tyPointer) then
   begin
     UFldPtrElemTk[fi] := Ord(LastTypePointerElemTk);

@@ -9048,6 +9048,7 @@ var
   UFldPtrDepth : array of Integer;
   UFldPtrBaseTk : array of Integer;
   UFldPtrBaseRec : array of Integer;
+  UFldPtrPointeeConst : array of Boolean; { C pointer member whose pointee is const (`const char *m`), the member twin of SymPtrPointeeConst; _Generic matches on it. Set by the C struct builder; False for Pascal fields. bug-c-generic-on-a-pointer-member-matches-no-association }
   UFldPtrAlias : array of Integer; { pointer field declared via a named pointer alias: that alias index, else -1. A field of type `PNode` inside `TNode` captures PtrElemRec BEFORE ResolvePendingPointerAliases fixes the forward `PNode = ^TNode` up, so it would keep REC_NONE forever and every `p^.next^.f` resolved at offset 0. Keeping the alias lets the same pass re-read it. }
   UFldProcSig : array of Integer; { procedural-type field: signature proc index (Procs[] entry) for an indirect call `rec.field(args)`; -1 = not proc-typed }
   UFldElemProcSig : array of Integer; { POINTER-to-fn-ptr field (`ft *pf`): sig of the pointee fn-pointer, so `(*s.pf)(args)` finds the callee sig UFldProcSig drops; -1 = field not ptr-to-fn-ptr }

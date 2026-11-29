@@ -1,0 +1,9 @@
+a charp fw.bin
+b int 3
+c bool 1
+d uint 4
+e ulong 5
+f intp
+g constcharp c2
+h constcharp c2
+i charp L
