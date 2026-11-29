@@ -14110,6 +14110,103 @@ begin
   Result := CBraceFlatIntInitCountAt(TokPos - 1, True) >= 0;
 end;
 
+{ The OUTER count of an unsized multi-dimensional array, `T a[][N]... = {..}`,
+  in LEAF units, which is how C 6.7.9 places values under brace elision:
+  a scalar value fills one leaf, a braced value fills one sub-aggregate, and
+  a chained designator `[i][j] =` moves the cursor to that position. The count
+  is ceil(highest leaf written / leaves per outer row). It was the number of
+  top-level groups, so a list holding only `[5][1] = "b"` sized 2 rows where gcc has 6, and
+  amdgpu's mmhub client tables put their high rows past the end (silently
+  hosted, refused under --freestanding).
+  dims[1..nd-1] are the inner spans. -1 means a shape this scan does not
+  understand (a `.field` designator, an index that does not fold): the caller
+  keeps the old count.
+  bug-c-a-chained-array-designator-in-a-global-initialiser-is-refused }
+function CBraceOuterDimCountAt(openIdx: Integer; const dims: array of Integer;
+                               nd: Integer): Integer;
+var j, nest, lvl, nIdx, dIdx, cursor, maxEnd, l, lv: Integer;
+    leaves: array[0..MAX_ARR_DIMS] of Integer;
+begin
+  Result := -1;
+  if (nd < 2) or (nd > MAX_ARR_DIMS) then Exit;
+  leaves[nd] := 1;
+  for l := nd - 1 downto 1 do
+  begin
+    if dims[l] < 1 then Exit;
+    leaves[l] := leaves[l + 1] * dims[l];
+  end;
+  cursor := 0; maxEnd := 0;
+  j := openIdx + 1;
+  while (j < TokCount) and (Tokens[j].Kind <> tkEOF) do
+  begin
+    if Tokens[j].Kind = tkEnd then Break;
+    { a designator chain, `[i][j]... =` }
+    nIdx := 0;
+    if Tokens[j].Kind = tkLBrack then
+    begin
+      cursor := 0;
+      while (j < TokCount) and (Tokens[j].Kind = tkLBrack) do
+      begin
+        if nIdx >= nd then Exit;
+        dIdx := CBraceDesignatorExprIdx(j + 1);
+        if dIdx < 0 then Exit;
+        cursor := cursor + dIdx * leaves[nIdx + 1];
+        Inc(nIdx);
+        j := CBraceDesignatorEnd + 1;
+      end;
+      if (j >= TokCount) or (Tokens[j].Kind <> tkAssign) then Exit;
+      Inc(j);
+    end
+    else if Tokens[j].Kind = tkDot then Exit;
+    if j >= TokCount then Exit;
+    if Tokens[j].Kind = tkBegin then
+    begin
+      { a braced value fills one sub-aggregate: the designated level, or,
+        positionally, a whole row when the cursor stands at a row start and
+        one leaf otherwise }
+      if nIdx > 0 then lvl := nIdx
+      else
+      begin
+        lvl := nd;
+        for lv := 1 to nd - 1 do
+          if (cursor mod leaves[lv]) = 0 then begin lvl := lv; Break; end;
+      end;
+      if (cursor mod leaves[lvl]) <> 0 then
+        cursor := cursor + leaves[lvl] - (cursor mod leaves[lvl]);
+      cursor := cursor + leaves[lvl];
+      nest := 0;
+      repeat
+        if Tokens[j].Kind = tkBegin then Inc(nest)
+        else if Tokens[j].Kind = tkEnd then Dec(nest)
+        else if Tokens[j].Kind = tkEOF then Exit;
+        Inc(j);
+      until (nest = 0) or (j >= TokCount);
+    end
+    else
+    begin
+      { a scalar value: one leaf; skip it to the comma or closing brace }
+      Inc(cursor);
+      nest := 0;
+      while j < TokCount do
+      begin
+        case Tokens[j].Kind of
+          tkEOF: Exit;
+          tkLParen, tkLBrack, tkBegin: Inc(nest);
+          tkRParen, tkRBrack: Dec(nest);
+          tkEnd: if nest = 0 then Break else Dec(nest);
+          tkComma: if nest = 0 then Break;
+        end;
+        Inc(j);
+      end;
+    end;
+    if cursor > maxEnd then maxEnd := cursor;
+    if (j < TokCount) and (Tokens[j].Kind = tkComma) then Inc(j)
+    else Break;
+  end;
+  if (j >= TokCount) or (Tokens[j].Kind <> tkEnd) then Exit;
+  Result := (maxEnd + leaves[1] - 1) div leaves[1];
+end;
+
 function CBraceTopLevelInitCountAt(openIdx: Integer): Integer;
 var j, depth, ei, maxSeen, dIdx: Integer; sawValue: Boolean;
 begin
@@ -14318,6 +14415,13 @@ var
   CInitPathVal:  array[0..MAX_CINIT_PATH-1] of Integer;  { flat elem index | UFld pool idx }
   CInitPathTk:   array[0..MAX_CINIT_PATH-1] of Integer;  { ASTTk for the frame's node }
   CInitPathDepth: Integer;
+  { One-shot: the next CInitWalkArray call is the tail of a chained array
+    designator (`[i][j] = v`). It walks the designated element and then, as
+    C 6.7.9p17 says, carries on positionally through the REST of that
+    sub-array only. It returns, leaving the comma for the caller, at the end of
+    the sub-array or before a designator or closing brace, which belong to the
+    enclosing list. Read and cleared on entry, so deeper calls never inherit it. }
+  CInitDesigOnce: Boolean;
   CAggCurSym: Integer;                                   { target symbol in EMIT mode }
   { LOCAL emit-to-chain mode: instead of CompileAST-ing each leaf immediately
     (global path, run at main), append AN_SEQ(assign) nodes onto a chain the
@@ -14369,6 +14473,17 @@ begin
 end;
 
 procedure CInitWalkRecord(ci: Integer; braced, emit: Boolean); forward;
+{ For CInitWalkArray's chained-designator tail, standing on a comma: does the
+  tail end here? It does at the end of its sub-array, and before a designator
+  or a closing brace, which belong to the enclosing list. }
+function CInitDesigTailEnds(i, count: Integer): Boolean;
+var k: TTokenKind;
+begin
+  k := Tokens[TokPos].Kind;
+  Result := ((count >= 0) and (i >= count)) or (k = tkLBrack) or (k = tkDot) or
+            (k = tkEnd);
+end;
+
 procedure CInitWalkArray(elemTkOrd, elemRec, symIdx, fldIdx, dimLevel, nDims,
                          count, baseFlat, elemsBelow: Integer;
                          braced, emit: Boolean; var consumed: Integer); forward;
@@ -14441,14 +14556,22 @@ end;
 
 { COUNT-mode scalar skip: to the next comma / close-brace at paren depth 0. }
 procedure CInitSkipScalar;
+{ A brace INSIDE a scalar value opens a compound literal, `&(T){ .a = 1 }`,
+  or a statement expression, so it nests like a parenthesis. Without that the
+  skip (count mode, emit off) stopped at the literal's closing brace, and the
+  rest of the value was read as the next element: "expected C expression" on
+  the field after i915's `.instances = &I915_PW_INSTANCES(...)` in a struct
+  array. A value never STARTS with a brace here; CInitLeaf takes a braced
+  scalar before it calls this.
+  bug-c-a-compound-literal-address-in-a-struct-array-initialiser-breaks-the-next-field }
 var pd: Integer;
 begin
   pd := 0;
   while CurTok.Kind <> tkEOF do
   begin
     if (pd = 0) and (CurTok.Kind in [tkComma, tkEnd, tkSemicolon]) then Exit;
-    if (CurTok.Kind = tkLParen) or (CurTok.Kind = tkLBrack) then Inc(pd)
-    else if (CurTok.Kind = tkRParen) or (CurTok.Kind = tkRBrack) then Dec(pd);
+    if (CurTok.Kind = tkLParen) or (CurTok.Kind = tkLBrack) or (CurTok.Kind = tkBegin) then Inc(pd)
+    else if (CurTok.Kind = tkRParen) or (CurTok.Kind = tkRBrack) or (CurTok.Kind = tkEnd) then Dec(pd);
     Next;
   end;
 end;
@@ -15042,10 +15165,12 @@ end;
 procedure CInitWalkArray(elemTkOrd, elemRec, symIdx, fldIdx, dimLevel, nDims,
                          count, baseFlat, elemsBelow: Integer;
                          braced, emit: Boolean; var consumed: Integer);
-var i, spanN, ebN, subCons, lo, hi, idx, valStart: Integer;
+var i, spanN, ebN, subCons, lo, hi, idx, valStart: Integer; once: Boolean;
 begin
   i := 0;
   consumed := 0;
+  once := CInitDesigOnce;
+  CInitDesigOnce := False;
   while CurTok.Kind <> tkEOF do
   begin
     if CurTok.Kind = tkEnd then Break;
@@ -15065,8 +15190,45 @@ begin
         hi := CEvalConstExpr;
       end;
       Expect(tkRBrack, ']');
-      if CurTok.Kind = tkAssign then Next;
       if lo < 0 then lo := 0;
+      if (CurTok.Kind = tkLBrack) and (hi = lo) and (dimLevel < nDims - 1) then
+      begin
+        { A CHAINED designator, `[i][j] = v` (amdgpu's mmhub client-id tables,
+          `[13][0] = "UTCL2"`): the rest of the chain designates inside
+          sub-array i, so walk that sub-array for the one designated element
+          and carry on with the list. It was "expected C expression".
+          bug-c-a-chained-array-designator-in-a-global-initialiser-is-refused }
+        spanN := CInitDimSpanAt(symIdx, fldIdx, dimLevel + 1);
+        if spanN < 1 then spanN := 1;
+        ebN := elemsBelow div spanN;
+        if ebN < 1 then ebN := 1;
+        CInitDesigOnce := True;
+        CInitWalkArray(elemTkOrd, elemRec, symIdx, fldIdx, dimLevel + 1, nDims,
+                       spanN, baseFlat + lo * elemsBelow, ebN, True, emit, subCons);
+        i := lo + 1;
+        if i > consumed then consumed := i;
+        if CurTok.Kind <> tkComma then Break;
+        if once and CInitDesigTailEnds(i, count) then Exit;
+        Next;
+        Continue;
+      end;
+      if (CurTok.Kind = tkDot) and (hi = lo) and (dimLevel = nDims - 1) and
+         (elemTkOrd = Ord(tyRecord)) and (elemRec >= REC_UCLASS_BASE) then
+      begin
+        { `[i].field = v`: a field designator into array element i. The record
+          walker's chain descent takes it from the dot to the value.
+          bug-c-a-chained-array-designator-in-a-global-initialiser-is-refused }
+        CInitPathPush(0, baseFlat + lo, elemTkOrd);
+        CInitDesignatedDescend(elemTkOrd, elemRec, emit);
+        Dec(CInitPathDepth);
+        i := lo + 1;
+        if i > consumed then consumed := i;
+        if CurTok.Kind <> tkComma then Break;
+        if once and CInitDesigTailEnds(i, count) then Exit;
+        Next;
+        Continue;
+      end;
+      if CurTok.Kind = tkAssign then Next;
       i := lo;
       if hi > lo then
       begin
@@ -15157,6 +15319,8 @@ begin
     if CurTok.Kind = tkComma then
     begin
       if (not braced) and (count >= 0) and (i >= count) then Break;
+      { the tail of a chained designator stops at its sub-array's end }
+      if once and CInitDesigTailEnds(i, count) then Exit;
       Next;
     end
     else Break;
@@ -15280,11 +15444,23 @@ end;
 function CInitLocalAggregate(symIdx, elemTkOrd, elemRecId, arrLen,
                              nDims, dim0, elemsBelow: Integer;
                              isArr: Boolean): Integer;
-var savedMode, savedHead, savedTail, savedDepth, savedSym, cons: Integer;
+var savedMode, savedHead, savedTail, savedDepth, savedSym, cons, d: Integer;
+    savK, savV, savT: array[0..MAX_CINIT_PATH - 1] of Integer;
 begin
   savedMode := Ord(CInitChainMode);
   savedHead := CInitChainHead; savedTail := CInitChainTail;
   savedDepth := CInitPathDepth;
+  { The walk below restarts at depth 0 and REUSES the shared path frames, so a
+    compound literal met inside an outer walk (`.a = &(T) <list>, .b = x`)
+    in a struct array, overwrote the frames of the element being initialised.
+    `.b` was then stored through a wrong path, and the program crashed (i915's
+    power-well tables). Restoring the depth alone was not enough; the frames
+    are snapshotted and put back, as CInitPeekElemTk does.
+    bug-c-a-compound-literal-address-in-a-struct-array-initialiser-breaks-the-next-field }
+  for d := 0 to savedDepth - 1 do
+  begin
+    savK[d] := CInitPathKind[d]; savV[d] := CInitPathVal[d]; savT[d] := CInitPathTk[d];
+  end;
   savedSym := CAggCurSym;   { restore so a NESTED aggregate init (e.g. a compound
                               literal as a whole-record value) does not leave the
                               outer walker's CInitBuildTarget pointing at our temp }
@@ -15304,6 +15480,10 @@ begin
   CInitChainMode := savedMode <> 0;
   CInitChainHead := savedHead; CInitChainTail := savedTail;
   CInitPathDepth := savedDepth;
+  for d := 0 to savedDepth - 1 do
+  begin
+    CInitPathKind[d] := savK[d]; CInitPathVal[d] := savV[d]; CInitPathTk[d] := savT[d];
+  end;
   CAggCurSym := savedSym;
 end;
 
@@ -16243,7 +16423,8 @@ begin
       if (dimSpan[0] = -1) and (CurTok.Kind = tkAssign) and
          (Tokens[TokPos].Kind = tkBegin) then
       begin
-        mdi := CBraceTopLevelInitCountAt(TokPos);
+        mdi := CBraceOuterDimCountAt(TokPos, dimSpan, dimCount);
+        if mdi < 0 then mdi := CBraceTopLevelInitCountAt(TokPos);
         if mdi > 0 then dimSpan[0] := mdi else dimSpan[0] := 1;
       end;
       { flat length = product of the dims (each >= 1 for sizing) }

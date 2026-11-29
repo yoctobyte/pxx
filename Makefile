@@ -30279,6 +30279,14 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_movnt26 | diff -u test/c_inline_asm_movntdqa_movaps_and_object_size.expected -
 	./$(COMPILER) test/c_statement_expression_in_constant_context.c $(TESTTMP)/c_stmtcx26
 	$(TESTTMP)/c_stmtcx26 | diff -u test/c_statement_expression_in_constant_context.expected -
+	# chained array designators [i][j] = v in static initialisers and the
+	# leaf-unit sizing of an unsized outer dimension (amdgpu mmhub tables);
+	# &(T){..} followed by more members in a struct array (i915). gcc's output.
+	./$(COMPILER) test/c_chained_array_designator_global.c $(TESTTMP)/c_chaindes26
+	$(TESTTMP)/c_chaindes26 | diff -u test/c_chained_array_designator_global.expected -
+	./$(COMPILER) --emit-obj --freestanding test/c_chained_array_designator_global.c $(TESTTMP)/c_chaindes26.o > /dev/null
+	./$(COMPILER) test/c_compound_literal_address_in_struct_array_init.c $(TESTTMP)/c_clnext26
+	$(TESTTMP)/c_clnext26 | diff -u test/c_compound_literal_address_in_struct_array_init.expected -
 	# --rename-globals: NetBSD's rumpns_ rename done by pxx on its own object
 	# (Nodisx builds rumpnic with no objcopy). The names, then a link with an
 	# unrenamed object that supplies them: a wrong symbol index is a wrong sum.
