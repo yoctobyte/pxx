@@ -19924,6 +19924,14 @@ test-core: $(COMPILER)
 	./$(COMPILER) --no-host-include test/c_generic_pointer_exprs.c $(TESTTMP)/c_genpx26 > /dev/null
 	@gcc -w test/c_generic_pointer_exprs.c -o $(TESTTMP)/c_genpx26_gcc
 	tools/expect_same.sh c_genpx26 "$$(timeout 20 $(TESTTMP)/c_genpx26)" "$$(timeout 20 $(TESTTMP)/c_genpx26_gcc)"
+	# `(p + n)[i]` of a struct pointer: sizeof, members past offset 0, typeof, stride, typesafe_qsort; against gcc (bug-c-a-subscript-of-pointer-arithmetic-on-a-struct-has-no-record)
+	./$(COMPILER) --no-host-include test/c_subscript_of_pointer_arith.c $(TESTTMP)/c_spa26 > /dev/null
+	@gcc -w test/c_subscript_of_pointer_arith.c -o $(TESTTMP)/c_spa26_gcc
+	tools/expect_same.sh c_spa26 "$$(timeout 20 $(TESTTMP)/c_spa26)" "$$(timeout 20 $(TESTTMP)/c_spa26_gcc)"
+	# typeof(*p) of a void * is void (systemd const_generic's `const typeof(*bsearch(...)) *`); against gcc (feature-c-typeof)
+	./$(COMPILER) --no-host-include test/c_typeof_void_expr.c $(TESTTMP)/c_tyvoidx26 > /dev/null
+	@gcc -w test/c_typeof_void_expr.c -o $(TESTTMP)/c_tyvoidx26_gcc
+	tools/expect_same.sh c_tyvoidx26 "$$(timeout 20 $(TESTTMP)/c_tyvoidx26)" "$$(timeout 20 $(TESTTMP)/c_tyvoidx26_gcc)"
 	# <limits.h> system limits (LINE_MAX, HOST_NAME_MAX, ...), gettid/syncfs/close_range/renameat2, AT_NO_AUTOMOUNT, WNOWAIT; static and through pxx --link; against gcc (feature-crtl-limits-h-system-limits, feature-crtl-gettid-syncfs-close-range-renameat2)
 	@mkdir -p $(TESTTMP)/c_gnulim26_d1 $(TESTTMP)/c_gnulim26_d2 $(TESTTMP)/c_gnulim26_d3
 	./$(COMPILER) --no-host-include test/c_gnu_limits_and_syscalls.c $(TESTTMP)/c_gnulim26 > /dev/null

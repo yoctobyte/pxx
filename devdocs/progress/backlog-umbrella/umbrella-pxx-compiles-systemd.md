@@ -82,6 +82,10 @@ census was.
      AT_RANDOM (3), then a tail of 1-2 each (AF_VSOCK/XDP/MPLS, PR_SET_MM,
      PR_SET_KEEPCAPS, AT_PHDR, F_OFD_SETLK, F_OK/W_OK, dup3, strerrorname_np,
      get_current_dir_name, CLONE_PIDFD, PRIO_MIN/MAX, TIOCGPKT, ...).
+   - after feature-c-typeof-of-a-void-expression (and the silent
+     bug-c-a-subscript-of-pointer-arithmetic-on-a-struct-has-no-record,
+     found reducing typesafe_qsort): 569/662. The typeof group is gone;
+     _Generic "no matching association" is 3 (was 2).
 
 ## Done when
 

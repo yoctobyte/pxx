@@ -21666,6 +21666,14 @@ begin
     else if ASTKind[idxBase] = AN_ADDR then
       { `(&X)[i]` indexes a pointer to X, so the element record is X's own record. }
       Result := ResolveNodeRec(ASTLeft[idxBase])
+    else if (ASTKind[idxBase] = AN_BINOP) and (IntToTypeKind(ASTTk[idxBase]) = tyPointer) then
+      { `(p + n)[i]`: pointer arithmetic, whose node carries the pointee
+        record in ASTSOffset (CNodePtrElemRec reads the same slot). No arm
+        here was REC_NONE: the element was typed but sized RecSize(REC_NONE),
+        so `sizeof((p + 0)[0])` of a 4-byte struct answered 8, and systemd's
+        typesafe_qsort(p + i, ...) sorted with that element size -- silently
+        wrong order. bug-c-a-subscript-of-pointer-arithmetic-on-a-struct-has-no-record }
+      Result := ASTSOffset[idxBase]
     else if (ASTKind[idxBase] = AN_COMPOUND_LITERAL) and
             Syms[Integer(ASTIVal[idxBase])].IsArray then
       { `((P[2]){{1,2},{3,4}})[1].b`: an ARRAY compound literal's element record
