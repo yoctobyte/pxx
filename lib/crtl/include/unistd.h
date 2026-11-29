@@ -306,4 +306,19 @@ int getopt(int argc, char *const argv[], const char *optstring);
    `struct option` (git's parse-options.h) is valid C with glibc.
    bug-crtl-unistd-h-declares-getopts-struct-option */
 
+/* GNU, as glibc's <unistd.h> under _GNU_SOURCE (glibc 2.30 / 2.34): the
+   calling THREAD's kernel id, sync of one descriptor's filesystem, and
+   closing a whole range of descriptors at once. Plain syscalls; ENOSYS on a
+   target whose table lacks the number. systemd uses all three.
+   feature-crtl-gettid-syncfs-close-range-renameat2 */
+#ifdef _GNU_SOURCE
+pid_t gettid(void);
+int syncfs(int fd);
+#ifndef CLOSE_RANGE_UNSHARE
+#define CLOSE_RANGE_UNSHARE   (1U << 1)   /* linux/close_range.h */
+#define CLOSE_RANGE_CLOEXEC   (1U << 2)
+#endif
+int close_range(unsigned int first, unsigned int last, int flags);
+#endif
+
 #endif

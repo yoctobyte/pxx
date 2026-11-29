@@ -120,6 +120,14 @@ void setbuf(FILE *stream, char *buf);
 int remove(const char *path);
 int rename(const char *oldp, const char *newp);
 int renameat(int olddirfd, const char *oldpath, int newdirfd, const char *newpath);
+#ifdef _GNU_SOURCE
+/* GNU renameat2 (glibc 2.28, <stdio.h>): renameat with RENAME_* flags. */
+#define RENAME_NOREPLACE (1 << 0)
+#define RENAME_EXCHANGE  (1 << 1)
+#define RENAME_WHITEOUT  (1 << 2)
+int renameat2(int olddirfd, const char *oldpath, int newdirfd, const char *newpath,
+              unsigned int flags);
+#endif
 
 /* The _unlocked family — aliases of the plain spellings, since crtl's FILE has
    no lock to skip. Declared because real code (busybox's libbb) calls them by

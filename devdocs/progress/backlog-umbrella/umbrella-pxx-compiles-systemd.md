@@ -72,6 +72,16 @@ census was.
      const is tracked for variables only), then a tail of crtl names
      (LINE_MAX 12, gettid 10, AT_NO_AUTOMOUNT, syncfs, exp10, close_range,
      renameat2, AF_*, PR_*, ...) and typeof of an untyped expression (7).
+   - after feature-c-generic-on-a-cast-or-conditional-pointer part 2
+     (members, calls, elements, p + n, const arrays): 525/662.
+   - 2026-11-29, after feature-crtl-limits-h-system-limits and
+     feature-crtl-gettid-syncfs-close-range-renameat2: 563/662. Next groups:
+     typeof of an untyped expression (7), expected ')' (5), AF_BRIDGE and
+     IFTODT (4 each), host bits/floatn.h `__GNUC_PREREQ` in #if (4),
+     siginfo_t `_sifields` (4) and waitid (2), `__uint64_t` (3), exp10 (3),
+     AT_RANDOM (3), then a tail of 1-2 each (AF_VSOCK/XDP/MPLS, PR_SET_MM,
+     PR_SET_KEEPCAPS, AT_PHDR, F_OFD_SETLK, F_OK/W_OK, dup3, strerrorname_np,
+     get_current_dir_name, CLONE_PIDFD, PRIO_MIN/MAX, TIOCGPKT, ...).
 
 ## Done when
 

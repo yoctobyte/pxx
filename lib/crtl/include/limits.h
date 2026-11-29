@@ -206,4 +206,37 @@
 #define _POSIX2_LINE_MAX                       2048
 #endif
 
+/* The system's ACTUAL limits, which glibc's <limits.h> also gives on Linux
+   (values measured with gcc -dM on x86-64 glibc; the kernel's where the
+   kernel fixes them). POSIX lets a header omit one only when it is
+   indeterminate; these are not. systemd sizes buffers with LINE_MAX and
+   HOST_NAME_MAX. PTHREAD_KEYS_MAX/PTHREAD_STACK_MIN stay in <pthread.h>:
+   crtl's key table really is PTHREAD_KEYS_MAX long. SEM_VALUE_MAX is
+   <semaphore.h>'s. feature-crtl-limits-h-system-limits */
+/* utility limits: glibc gives the POSIX2 minimums, except these two */
+#define BC_BASE_MAX           _POSIX2_BC_BASE_MAX
+#define BC_DIM_MAX            _POSIX2_BC_DIM_MAX
+#define BC_SCALE_MAX          _POSIX2_BC_SCALE_MAX
+#define BC_STRING_MAX         _POSIX2_BC_STRING_MAX
+#define COLL_WEIGHTS_MAX      255
+#define EXPR_NEST_MAX         _POSIX2_EXPR_NEST_MAX
+#define LINE_MAX              _POSIX2_LINE_MAX
+#define CHARCLASS_NAME_MAX    2048
+#define RE_DUP_MAX            (0x7fff)
+/* Linux */
+#define HOST_NAME_MAX         64
+#define LOGIN_NAME_MAX        256
+#define TTY_NAME_MAX          32
+#define NGROUPS_MAX           65536
+#define PIPE_BUF              4096
+#define MAX_CANON             255
+#define MAX_INPUT             255
+#define XATTR_NAME_MAX        255
+#define XATTR_SIZE_MAX        65536
+#define XATTR_LIST_MAX        65536
+#define RTSIG_MAX             32
+#define MQ_PRIO_MAX           32768
+#define DELAYTIMER_MAX        2147483647
+#define AIO_PRIO_DELTA_MAX    20
+
 #endif

@@ -9,7 +9,7 @@
   every `identifier(` in the token stream. Regenerate after adding a crtl
   function; `python3 tools/gen_crtl_map.py --check` fails when stale.
 
-  885 functions across 90 headers. }
+  889 functions across 90 headers. }
 
 function CrtlNameBucket(c: Char): AnsiString;
 begin
@@ -35,10 +35,10 @@ begin
       ' cfsetospeed:termios.h cfsetspeed:termios.h chdir:unistd.h chmod:sys/stat.h ' +
       ' chown:unistd.h chroot:unistd.h clearenv:stdlib.h clearerr:stdio.h ' +
       ' clearerr_unlocked:stdio.h clock:time.h clock_getres:time.h clock_gettime:time.h ' +
-      ' clock_nanosleep:time.h clock_settime:time.h close:unistd.h closedir:dirent.h ' +
-      ' closefrom:unistd.h closelog:syslog.h confstr:unistd.h connect:sys/socket.h ' +
-      ' copysign:math.h cos:math.h cosf:math.h cosh:math.h creat:fcntl.h crypt:crypt.h ' +
-      ' crypt_r:crypt.h ctime:time.h ctime_r:time.h ';
+      ' clock_nanosleep:time.h clock_settime:time.h close:unistd.h close_range:unistd.h ' +
+      ' closedir:dirent.h closefrom:unistd.h closelog:syslog.h confstr:unistd.h ' +
+      ' connect:sys/socket.h copysign:math.h cos:math.h cosf:math.h cosh:math.h creat:fcntl.h ' +
+      ' crypt:crypt.h crypt_r:crypt.h ctime:time.h ctime_r:time.h ';
     'd': Result :=
       ' daemon:unistd.h dcgettext:libintl.h dcngettext:libintl.h dgettext:libintl.h ' +
       ' difftime:time.h dirfd:dirent.h dirname:libgen.h div:stdlib.h dladdr:dlfcn.h ' +
@@ -93,10 +93,10 @@ begin
       ' getrusage:sys/resource.h getservbyname:netdb.h getservbyname_r:netdb.h ' +
       ' getservbyport:netdb.h getservent:netdb.h getsid:unistd.h getsockname:sys/socket.h ' +
       ' getsockopt:sys/socket.h getspent:shadow.h getspnam:shadow.h getspnam_r:shadow.h ' +
-      ' gettext:libintl.h gettimeofday:sys/time.h getttyent:ttyent.h getttynam:ttyent.h ' +
-      ' getuid:unistd.h getusershell:unistd.h getutxent:utmpx.h getutxid:utmpx.h ' +
-      ' getutxline:utmpx.h getxattr:sys/xattr.h glob:glob.h glob_pattern_p:glob.h ' +
-      ' globfree:glob.h gmtime:time.h gmtime_r:time.h grantpt:stdlib.h ';
+      ' gettext:libintl.h gettid:unistd.h gettimeofday:sys/time.h getttyent:ttyent.h ' +
+      ' getttynam:ttyent.h getuid:unistd.h getusershell:unistd.h getutxent:utmpx.h ' +
+      ' getutxid:utmpx.h getutxline:utmpx.h getxattr:sys/xattr.h glob:glob.h ' +
+      ' glob_pattern_p:glob.h globfree:glob.h gmtime:time.h gmtime_r:time.h grantpt:stdlib.h ';
     'h': Result :=
       ' hasmntopt:mntent.h herror:netdb.h hstrerror:netdb.h htonl:netinet/in.h ' +
       ' htons:netinet/in.h hypot:math.h ';
@@ -183,11 +183,11 @@ begin
       ' realpath:stdlib.h reboot:sys/reboot.h recv:sys/socket.h recvfrom:sys/socket.h ' +
       ' recvmsg:sys/socket.h regcomp:regex.h regerror:regex.h regexec:regex.h regfree:regex.h ' +
       ' remainder:math.h remove:stdio.h removexattr:sys/xattr.h rename:stdio.h renameat:stdio.h ' +
-      ' res_close:resolv.h res_init:resolv.h res_mkquery:resolv.h res_nclose:resolv.h ' +
-      ' res_ninit:resolv.h res_nmkquery:resolv.h res_nquery:resolv.h res_nsearch:resolv.h ' +
-      ' res_nsend:resolv.h res_query:resolv.h res_randomid:resolv.h res_search:resolv.h ' +
-      ' res_send:resolv.h rewind:stdio.h rewinddir:dirent.h rint:math.h rmdir:unistd.h ' +
-      ' round:math.h roundf:math.h rpmatch:stdlib.h ';
+      ' renameat2:stdio.h res_close:resolv.h res_init:resolv.h res_mkquery:resolv.h ' +
+      ' res_nclose:resolv.h res_ninit:resolv.h res_nmkquery:resolv.h res_nquery:resolv.h ' +
+      ' res_nsearch:resolv.h res_nsend:resolv.h res_query:resolv.h res_randomid:resolv.h ' +
+      ' res_search:resolv.h res_send:resolv.h rewind:stdio.h rewinddir:dirent.h rint:math.h ' +
+      ' rmdir:unistd.h round:math.h roundf:math.h rpmatch:stdlib.h ';
     's': Result :=
       ' sbrk:unistd.h scalbn:math.h scandir:dirent.h scanf:stdio.h ' +
       ' sched_get_priority_max:sched.h sched_get_priority_min:sched.h sched_getaffinity:sched.h ' +
@@ -227,8 +227,8 @@ begin
       ' strtok_r:string.h strtol:stdlib.h strtold:stdlib.h strtoll:stdlib.h strtoul:stdlib.h ' +
       ' strtoull:stdlib.h strtoumax:inttypes.h strverscmp:string.h strxfrm:string.h ' +
       ' swapoff:sys/swap.h swapon:sys/swap.h symlink:unistd.h symlinkat:unistd.h sync:unistd.h ' +
-      ' sync_file_range:fcntl.h syscall:unistd.h sysconf:unistd.h sysinfo:sys/sysinfo.h ' +
-      ' syslog:syslog.h system:stdlib.h ';
+      ' sync_file_range:fcntl.h syncfs:unistd.h syscall:unistd.h sysconf:unistd.h ' +
+      ' sysinfo:sys/sysinfo.h syslog:syslog.h system:stdlib.h ';
     't': Result :=
       ' tan:math.h tanf:math.h tanh:math.h tcdrain:termios.h tcflow:termios.h tcflush:termios.h ' +
       ' tcgetattr:termios.h tcgetpgrp:termios.h tcgetsid:termios.h tcsendbreak:termios.h ' +

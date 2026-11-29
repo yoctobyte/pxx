@@ -19924,6 +19924,14 @@ test-core: $(COMPILER)
 	./$(COMPILER) --no-host-include test/c_generic_pointer_exprs.c $(TESTTMP)/c_genpx26 > /dev/null
 	@gcc -w test/c_generic_pointer_exprs.c -o $(TESTTMP)/c_genpx26_gcc
 	tools/expect_same.sh c_genpx26 "$$(timeout 20 $(TESTTMP)/c_genpx26)" "$$(timeout 20 $(TESTTMP)/c_genpx26_gcc)"
+	# <limits.h> system limits (LINE_MAX, HOST_NAME_MAX, ...), gettid/syncfs/close_range/renameat2, AT_NO_AUTOMOUNT, WNOWAIT; static and through pxx --link; against gcc (feature-crtl-limits-h-system-limits, feature-crtl-gettid-syncfs-close-range-renameat2)
+	@mkdir -p $(TESTTMP)/c_gnulim26_d1 $(TESTTMP)/c_gnulim26_d2 $(TESTTMP)/c_gnulim26_d3
+	./$(COMPILER) --no-host-include test/c_gnu_limits_and_syscalls.c $(TESTTMP)/c_gnulim26 > /dev/null
+	@gcc -w test/c_gnu_limits_and_syscalls.c -o $(TESTTMP)/c_gnulim26_gcc
+	tools/expect_same.sh c_gnulim26 "$$(timeout 20 $(TESTTMP)/c_gnulim26 $(TESTTMP)/c_gnulim26_d1)" "$$(timeout 20 $(TESTTMP)/c_gnulim26_gcc $(TESTTMP)/c_gnulim26_d2)"
+	./$(COMPILER) --shared-runtime --threadsafe --emit-obj test/c_gnu_limits_and_syscalls.c $(TESTTMP)/c_gnulim26_sr.o > /dev/null
+	./$(COMPILER) --link -o $(TESTTMP)/c_gnulim26_linked $(TESTTMP)/c_gnulim26_sr.o > /dev/null
+	tools/expect_same.sh c_gnulim26/pxx-link "$$(timeout 20 $(TESTTMP)/c_gnulim26_linked $(TESTTMP)/c_gnulim26_d3)" "$$(timeout 20 $(TESTTMP)/c_gnulim26_gcc $(TESTTMP)/c_gnulim26_d2)"
 	# struct statx/file_handle/open_how layouts field by field, statx() against stat(), name_to_handle_at; crtl and through pxx --link; against gcc+glibc (feature-crtl-statx-file-handle-open-how)
 	./$(COMPILER) --no-host-include test/c_statx_handle.c $(TESTTMP)/c_statx26 > /dev/null
 	@gcc -w test/c_statx_handle.c -o $(TESTTMP)/c_statx26_gcc

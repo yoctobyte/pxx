@@ -200,6 +200,12 @@ extern int fallocate(int fd, int mode, off_t offset, off_t len);
 #define AT_STATX_FORCE_SYNC   0x2000
 #define AT_STATX_DONT_SYNC    0x4000
 #endif
+#ifndef AT_NO_AUTOMOUNT
+#define AT_NO_AUTOMOUNT       0x800    /* do not automount the terminal component */
+#endif
+#ifndef AT_RECURSIVE
+#define AT_RECURSIVE          0x8000   /* open_tree/mount_setattr: the whole subtree */
+#endif
 #ifndef AT_HANDLE_FID
 #define AT_HANDLE_FID         0x200
 #endif

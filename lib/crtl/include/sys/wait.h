@@ -32,6 +32,12 @@
 #define WNOHANG   1
 #define WUNTRACED 2
 #define WCONTINUED 8
+/* waitid(2) options (also accepted by the kernel's wait4 where it applies):
+   the Linux values glibc's <sys/wait.h> gives. WSTOPPED is WUNTRACED's
+   waitid spelling. */
+#define WSTOPPED  2
+#define WEXITED   4
+#define WNOWAIT   0x01000000
 
 #define WEXITSTATUS(s)  (((s) & 0xff00) >> 8)
 #define WTERMSIG(s)     ((s) & 0x7f)

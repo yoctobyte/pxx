@@ -5,6 +5,7 @@
  * query sqlite makes (_SC_PAGESIZE) from a constant, no syscall.
  */
 
+#define _GNU_SOURCE 1   /* gettid/syncfs/close_range/renameat2 */
 #include <unistd.h>
 #include <getopt.h>   /* getopt_long's table, declared there as glibc does */
 #include <errno.h>
@@ -1880,6 +1881,52 @@ int symlinkat(const char *target, int newdirfd, const char *linkpath)
 #ifdef SYS_symlinkat
   return (int)syscall(SYS_symlinkat, target, (long)newdirfd, linkpath);
 #else
+  errno = ENOSYS;
+  return -1;
+#endif
+}
+
+/* GNU gettid/syncfs/close_range/renameat2: plain syscalls.
+   feature-crtl-gettid-syncfs-close-range-renameat2 */
+pid_t gettid(void)
+{
+#ifdef SYS_gettid
+  return (pid_t)syscall(SYS_gettid);
+#else
+  return (pid_t)getpid();
+#endif
+}
+
+int syncfs(int fd)
+{
+#ifdef SYS_syncfs
+  return (int)syscall(SYS_syncfs, (long)fd);
+#else
+  (void)fd;
+  errno = ENOSYS;
+  return -1;
+#endif
+}
+
+int close_range(unsigned int first, unsigned int last, int flags)
+{
+#ifdef SYS_close_range
+  return (int)syscall(SYS_close_range, (long)first, (long)last, (long)flags);
+#else
+  (void)first; (void)last; (void)flags;
+  errno = ENOSYS;
+  return -1;
+#endif
+}
+
+int renameat2(int olddirfd, const char *oldpath, int newdirfd, const char *newpath,
+              unsigned int flags)
+{
+#ifdef SYS_renameat2
+  return (int)syscall(SYS_renameat2, (long)olddirfd, oldpath, (long)newdirfd, newpath,
+                      (long)flags);
+#else
+  if (flags == 0) return renameat(olddirfd, oldpath, newdirfd, newpath);
   errno = ENOSYS;
   return -1;
 #endif
