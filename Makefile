@@ -19957,6 +19957,19 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== c_sapa: gcc absent, NOT verified ==="; \
 	fi
+	# every function declarator in a file-scope declaration list is declared
+	# (Rainyday net.h `int *lo_up_of(..), *lo_addr_of(..);`); against gcc at both widths
+	@if command -v gcc >/dev/null 2>&1; then \
+	  ./$(COMPILER) test/c_file_scope_list_later_function_declarator.c $(TESTTMP)/c_fsfd26 >/dev/null || { echo "c_fsfd compile FAIL"; exit 1; }; \
+	  gcc -w -o $(TESTTMP)/c_fsfd_gcc test/c_file_scope_list_later_function_declarator.c || { echo "c_fsfd gcc FAIL"; exit 1; }; \
+	  tools/expect_same.sh c_fsfd26 "$$($(TESTTMP)/c_fsfd26)" "$$($(TESTTMP)/c_fsfd_gcc)" || exit 1; \
+	  if gcc -m32 -w -o $(TESTTMP)/c_fsfd_gcc32 test/c_file_scope_list_later_function_declarator.c 2>/dev/null; then \
+	    ./$(COMPILER) --target=i386 test/c_file_scope_list_later_function_declarator.c $(TESTTMP)/c_fsfd32 >/dev/null || { echo "c_fsfd i386 compile FAIL"; exit 1; }; \
+	    tools/expect_same.sh c_fsfd26/i386 "$$(tools/run_target.sh i386 $(TESTTMP)/c_fsfd32)" "$$($(TESTTMP)/c_fsfd_gcc32)" || exit 1; \
+	  fi; \
+	else \
+	  echo "=== c_fsfd: gcc absent, NOT verified ==="; \
+	fi
 	# C23 refusals: an attribute that changes code is named, not dropped; nullptr is not read as anything; c89 is still refused; gnu17 keeps true an int
 	@printf 'struct [[gnu::packed]] s { char c; int i; };\nint main(void){return 0;}\n' > $(TESTTMP)/c_c23ref26a.c
 	@printf 'int main(void){ void *p = nullptr; return p != 0; }\n' > $(TESTTMP)/c_c23ref26b.c

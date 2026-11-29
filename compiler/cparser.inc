@@ -26163,7 +26163,7 @@ begin
   s0 := TokPos - 1;
   if isTypedef then sp := s0 + 1 else sp := s0;   { the first SPEC token }
   { the first top-level comma, before the closing `;` }
-  c := -1; semi := -1; depth := 0;
+  c := -1; semi := -1; depth := 0; i := 0;
   k := sp;
   while k < TokCount do
   begin
@@ -26171,13 +26171,21 @@ begin
       tkLParen, tkLBrack: Inc(depth);
       tkBegin:
         begin
-          { a declaration's own open brace at depth 0 is a function body or a braced
-            initialiser: not ours. A typedef's is the aggregate body. }
-          if (depth = 0) and not isTypedef then Exit;
+          { a declaration's own open brace at depth 0 is a function body: not
+            ours. A typedef's is the aggregate body. After a depth-0 `=` it is
+            a braced initialiser of THIS list (`int a = 5, f(int), b[2] =
+            {1, 2};`), walked like any group (i = 1 inside an initialiser).
+            bug-c-a-later-function-declarator-in-a-file-scope-list-is-dropped }
+          if (depth = 0) and (i = 0) and not isTypedef then Exit;
           Inc(depth);
         end;
+      tkAssign: if depth = 0 then i := 1;
       tkRParen, tkRBrack, tkEnd: Dec(depth);
-      tkComma: if (depth = 0) and (c < 0) then c := k;
+      tkComma:
+        begin
+          if (depth = 0) and (c < 0) then c := k;
+          if depth = 0 then i := 0;
+        end;
       tkSemicolon: if depth = 0 then begin semi := k; Break; end;
       tkEOF: Exit;
     end;
@@ -26241,6 +26249,34 @@ begin
       A function declarator after a variable (`int x, f(int);`) already
       worked. bug-c-declarators-after-a-prototype-are-dropped }
     fp := (Tokens[ds].Kind = tkIdent) and (ds + 1 < c) and (Tokens[ds + 1].Kind = tkLParen);
+    { ANY function declarator in the list, not only a bare first one: the
+      test above reads Tokens[ds] after the stars were walked back onto, so
+      `int *f(int), *g(int);` was not split and g was never declared
+      (Rainyday's net.h `int *lo_up_of(struct ns *), *lo_addr_of(struct ns *);`:
+      "call to undeclared function: lo_addr_of"), and neither `int a, g(int);`
+      nor `int *a, *g(int);` declared g. A function declarator is a name at
+      depth 0, outside an initialiser, followed by `(`.
+      bug-c-a-later-function-declarator-in-a-file-scope-list-is-dropped }
+    depth := 0; i := 0;   { i: 1 inside a depth-0 initialiser }
+    for k := sp to semi - 1 do
+    begin
+      case Tokens[k].Kind of
+        tkLParen, tkLBrack, tkBegin: Inc(depth);
+        tkRParen, tkRBrack, tkEnd: Dec(depth);
+        tkAssign: if depth = 0 then i := 1;
+        tkComma: if depth = 0 then i := 0;
+        tkIdent:
+          if (depth = 0) and (i = 0) and (Tokens[k + 1].Kind = tkLParen) then
+          begin
+            w := GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen);
+            if (w <> '__attribute__') and (w <> '__attribute') and (w <> '__asm__') and
+               (w <> '__asm') and (w <> 'asm') and (w <> '__declspec') and
+               (w <> '_Alignas') and (w <> '__typeof__') and (w <> '__typeof') and
+               (w <> 'typeof') then
+              fp := True;
+          end;
+      end;
+    end;
     for k := sp to semi - 1 do
     begin
       if (Tokens[k].Kind = tkLParen) and (k + 1 < semi) and (Tokens[k + 1].Kind = tkStar) then fp := True;
