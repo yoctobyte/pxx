@@ -21772,6 +21772,13 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_sspx26 "$$(for a in 0 1 2; do $(TESTTMP)/c_sspx26 $$a; echo rc=$$?; done)" "$$(for a in 0 1 2; do $(TESTTMP)/c_sspx26_gcc $$a; echo rc=$$?; done)"
 	tools/expect_same.sh c_sspx26_rc "$$(for a in 0 1 2; do $(TESTTMP)/c_sspx26_rc $$a; echo rc=$$?; done)" "$$(for a in 0 1 2; do $(TESTTMP)/c_sspx26_gcc $$a; echo rc=$$?; done)"
 	tools/expect_same.sh c_sspx26_shape "$$(objdump -dr $(TESTTMP)/c_sspx26.o | awk '/^[0-9a-f]+ <[a-z]+>:$$/ {f=$$2; gsub(/[<>:]/, "", f)} /^ +[0-9a-f]+:\t/ {n=split($$0, a, "\t"); split(a[n], b, " "); m=b[1]; if (g && m != "je") {print f ":" m; g=0}} /R_X86_64_PC32\t__stack_chk_guard/ && m == "cmp" {g=1}' | tr '\n' ' ')" "caller:call caller:call leaf:and leaf:and "
+	./$(COMPILER) test/c_call_args_direct_registers.c $(TESTTMP)/c_cargd26 > /dev/null
+	PXXDBG=x.rspcheck ./$(COMPILER) test/c_call_args_direct_registers.c $(TESTTMP)/c_cargd26_rc > /dev/null
+	@gcc -w test/c_call_args_direct_registers.c -o $(TESTTMP)/c_cargd26_gcc
+	tools/expect_same.sh c_cargd26 "$$($(TESTTMP)/c_cargd26)" "$$($(TESTTMP)/c_cargd26_gcc)"
+	tools/expect_same.sh c_cargd26_rc "$$($(TESTTMP)/c_cargd26_rc)" "$$($(TESTTMP)/c_cargd26_gcc)"
+	./$(COMPILER) --emit-obj test/c_call_args_direct_registers.c $(TESTTMP)/c_cargd26.o > /dev/null
+	tools/expect_same.sh c_cargd26_shape "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_cargd26.o | grep -B7 'call.*<widths>$$' | awk '{print $$2}' | tr '\n' ' ')" "movsbq movzbq movswq movzwq movslq mov xor call "
 	# Rainyday's x86-64 gcc kernel CFLAGS, unchanged, through the gcc-style
 	# `-c <src> -o <obj>`: predefines as gcc's (static asserts in the fixture),
 	# and the object holds what -mno-red-zone / -mgeneral-regs-only /

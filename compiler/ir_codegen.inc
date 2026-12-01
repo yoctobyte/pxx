@@ -7969,6 +7969,101 @@ begin
   end;
 end;
 
+{ A C call's register argument that loads straight into its SysV register,
+  with no `rax; push; ... pop <reg>` round trip: an integer constant, a
+  plain scalar local or by-value parameter whose address is never taken
+  (ArgSymAddrClean: no sibling argument's call can write it), or the address
+  of a plain local. Such an argument has no side effects and reads nothing a
+  sibling can change, so it is loaded after the others are popped, and C
+  leaves the order of argument evaluation unspecified. Its load touches only
+  its own register. A body that mentions `volatile` keeps the old order.
+  feature-c-toybox-size-gap-literal-headers-call-realign-no-regalloc }
+function CArgRegDirect(n: Integer): Boolean;
+var si, sz: Integer; tk: TTypeKind;
+begin
+  Result := False;
+  if (n < 0) or (not CBodyCompiling) or (TargetKernel = KERNEL_WINDOWS) then Exit;
+  case IRKind[n] of
+    IR_CONST_INT:
+      Result := True;
+    IR_LOAD_SYM:
+      begin
+        si := IRA[n];
+        if (si < 0) or Syms[si].IsArray or CBodyMentionsVolatile then Exit;
+        if not ((Syms[si].Kind = skLocal) or
+                ((Syms[si].Kind = skParam) and not Syms[si].IsRef)) then Exit;
+        tk := Syms[si].TypeKind;
+        if not (TypeIsOrdinal(tk) or (tk = tyPointer)) or TypeIsFloat(tk) or
+           TypeIsInt128(tk) then Exit;
+        sz := TypeSlotSize(tk);
+        if not ((sz = 1) or (sz = 2) or (sz = 4) or (sz = 8)) then Exit;
+        Result := ArgSymAddrClean(si);
+      end;
+    IR_LEA:
+      begin
+        si := IRA[n];
+        if (si < 0) or (Syms[si].Kind <> skLocal) then Exit;
+        if Syms[si].IsArray and (Syms[si].ArrLen = -1) then Exit;
+        if (Syms[si].TypeKind = tyAnsiString) and not Syms[si].IsArray then Exit;
+        if ABIParamSlotHoldsValueAddr(si) then Exit;
+        Result := True;
+      end;
+  end;
+end;
+
+{ Load a CArgRegDirect argument into register `reg` (encoder numbering), the
+  same 64-bit value IREmitNode would leave in rax: MovRaxImm's forms for a
+  constant, EmitLoadVar's extension for a load, IR_LEA's lea for an address. }
+procedure CArgRegDirectLoad(n, reg: Integer);
+var si, sz, rreg: Integer; tk: TTypeKind; v: Int64;
+begin
+  case IRKind[n] of
+    IR_CONST_INT:
+      begin
+        v := IRIVal[n];
+        if v = 0 then EmitAsmX64(['xor %r32, %r32', reg, reg])
+        else if (v > 0) and (v <= $FFFFFFFF) then EmitAsmX64(['mov %r32, %', reg, v])
+        else if (v >= -2147483648) and (v <= 2147483647) then EmitAsmX64(['mov %r64, %', reg, v])
+        else
+        begin
+          if reg >= 8 then EmitB($49) else EmitB($48);
+          EmitB($B8 + (reg and 7)); EmitI64(v);               { movabs reg, imm64 }
+        end;
+      end;
+    IR_LOAD_SYM:
+      begin
+        si := IRA[n];
+        rreg := ResidentRegOf(si);
+        if rreg <> 0 then
+        begin
+          EmitAsmX64(['mov %r64, %r64', reg, rreg]);
+          Exit;
+        end;
+        tk := Syms[si].TypeKind;
+        sz := TypeSlotSize(tk);
+        if sz = 1 then
+        begin
+          if TypeSigned(tk) then EmitAsmX64(['movsx %r64, byte [rbp+%]', reg, Syms[si].Offset])
+          else EmitAsmX64(['movzx %r64, byte [rbp+%]', reg, Syms[si].Offset]);
+        end
+        else if sz = 2 then
+        begin
+          if TypeSigned(tk) then EmitAsmX64(['movsx %r64, word [rbp+%]', reg, Syms[si].Offset])
+          else EmitAsmX64(['movzx %r64, word [rbp+%]', reg, Syms[si].Offset]);
+        end
+        else if sz = 4 then
+        begin
+          if TypeSigned(tk) then EmitAsmX64(['movsxd %r64, dword [rbp+%]', reg, Syms[si].Offset])
+          else EmitAsmX64(['mov %r32, dword [rbp+%]', reg, Syms[si].Offset]);
+        end
+        else
+          EmitAsmX64(['mov %r64, qword [rbp+%]', reg, Syms[si].Offset]);
+      end;
+    IR_LEA:
+      EmitAsmX64(['lea %r64, [rbp+%]', reg, Syms[IRA[n]].Offset]);
+  end;
+end;
+
 { ---- Owned managed-string operands of a COMPARISON ------------------------
 
   A string comparison consumes its operands and produces a Boolean, so an
@@ -8657,6 +8752,9 @@ var left, right, valNode, symIdx, si, pNil, rx, sx, foldDisp: Integer;
       record as an integer); -1 = pass the address of the private copy
       (every other size). }
     winRecLoad: array[0..127] of Integer;
+    { a C register argument loaded straight into its register after the
+      others are popped (CArgRegDirect) }
+    slotDirect: array[0..127] of Boolean;
     { --os=nt: the size of a record/array result from a DLL (0 = not one):
       1/2/4/8 come back in rax, a larger one through a hidden pointer in the
       FIRST argument slot (rcx), which shifts every argument by one. }
@@ -12388,8 +12486,13 @@ begin
               argument occupies two slots (step 2) this must evaluate the argument
               once and split the result, or side effects inside it happen twice.
               Stated because the loop looks unchanged and is not. }
+            for slotIdx := 0 to nSlots - 1 do
+              slotDirect[slotIdx] := (not slotIsStack[slotIdx]) and (not slotIsAgg[slotIdx]) and
+                                     (not slotIsSse[slotIdx]) and (winRecLoad[slotIdx] = 0) and
+                                     (slotRegIdx[slotIdx] >= 0) and (slotRegIdx[slotIdx] <= 5) and
+                                     CArgRegDirect(argNodeArr[slotArg[slotIdx]]);
             for slotIdx := nSlots - 1 downto 0 do
-              if not slotIsStack[slotIdx] then
+              if not slotIsStack[slotIdx] and not slotDirect[slotIdx] then
               begin
                 i := slotArg[slotIdx];
                 { STEP 2, and the answer to the warning this loop carries above:
@@ -12443,7 +12546,7 @@ begin
                 EmitAsmX64(['push rax']);
               end;
             for slotIdx := 0 to nSlots - 1 do
-              if not slotIsStack[slotIdx] then
+              if not slotIsStack[slotIdx] and not slotDirect[slotIdx] then
               begin
                 i := slotArg[slotIdx];
                 if i < Procs[procIdx].ParamCount then
@@ -12473,6 +12576,17 @@ begin
                     5: begin EmitAsmX64(['pop r9']); end;
                   end;
               end;
+            { The direct ones last: each load touches only its own register. }
+            for slotIdx := 0 to nSlots - 1 do
+              if slotDirect[slotIdx] then
+                case slotRegIdx[slotIdx] of
+                  0: CArgRegDirectLoad(argNodeArr[slotArg[slotIdx]], 7);   { rdi }
+                  1: CArgRegDirectLoad(argNodeArr[slotArg[slotIdx]], 6);   { rsi }
+                  2: CArgRegDirectLoad(argNodeArr[slotArg[slotIdx]], 2);   { rdx }
+                  3: CArgRegDirectLoad(argNodeArr[slotArg[slotIdx]], 1);   { rcx }
+                  4: CArgRegDirectLoad(argNodeArr[slotArg[slotIdx]], 8);   { r8 }
+                  5: CArgRegDirectLoad(argNodeArr[slotArg[slotIdx]], 9);   { r9 }
+                end;
             { C function returning an aggregate (struct/union by value): pass
               the caller's hidden destination in r10, matching the pxx
               indirect-result convention its prologue stashes (EmitAggregateDestStash)

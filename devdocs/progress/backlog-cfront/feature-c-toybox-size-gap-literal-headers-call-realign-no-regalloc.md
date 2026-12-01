@@ -8,7 +8,7 @@ created: 2026-11-15
 found-by: size root-cause measurement of toybox 0.8.15 (default build, 3ae36d29f5, --function-sections)
 tags: [cfront, codegen, size]
 blocked-by: []
-summary: "(1) and (2) done (2026-11-22/23), the stack protector failure call 2026-12-01 (-92.8 KB pc kernel); open: (3) register allocation. pxx's toybox is 1,688,048 bytes, static with its own libc. gcc's is 475,648 (-Os, dynamic glibc), and 2,037,248 stripped if linked static. On toybox's own code pxx emits ~3.6x gcc: 838 shared functions are 838 KB vs 286 KB, a ratio of about 3.3 at every function size; pxx executes 5.0x the instructions. Gap breakdown: codegen density ~743 KB (61%); runtime in the file ~300 KB (25%, only because glibc is a .so for gcc; weak merging works, no duplicates); C string literals ~190 KB (16%), each carrying a 32-byte AnsiString header plus 16-byte alignment (154 KB of headers over 4,805 literals, 35 KB padding; only 5.5 KB is duplicate text). -O2 changes nothing for C (byte-identical sections). Fixes by cost: (1) emit C literals as plain bytes in .rodata, about -190 KB; (2) drop the per-call stack realignment where the frame depth is already known, 18 B x 8,669 calls, up to -156 KB; (3) register allocation for locals (rbp slot traffic 307 KB + movslq reloads 56 KB), the big one, with cheap peepholes meanwhile (branch on the compare instead of setcc/movzb/cmp, -40..55 KB; add/sub $0, -19 KB). Scripts and data: the session scratchpad tbsize/ (gone after the next wipe)."
+summary: "(1) and (2) done (2026-11-22/23), the stack protector failure call 2026-12-01 (-92.8 KB pc kernel), simple call arguments straight into their registers 2026-12-01 (-35.5 KB); open: (3) register allocation. pxx's toybox is 1,688,048 bytes, static with its own libc. gcc's is 475,648 (-Os, dynamic glibc), and 2,037,248 stripped if linked static. On toybox's own code pxx emits ~3.6x gcc: 838 shared functions are 838 KB vs 286 KB, a ratio of about 3.3 at every function size; pxx executes 5.0x the instructions. Gap breakdown: codegen density ~743 KB (61%); runtime in the file ~300 KB (25%, only because glibc is a .so for gcc; weak merging works, no duplicates); C string literals ~190 KB (16%), each carrying a 32-byte AnsiString header plus 16-byte alignment (154 KB of headers over 4,805 literals, 35 KB padding; only 5.5 KB is duplicate text). -O2 changes nothing for C (byte-identical sections). Fixes by cost: (1) emit C literals as plain bytes in .rodata, about -190 KB; (2) drop the per-call stack realignment where the frame depth is already known, 18 B x 8,669 calls, up to -156 KB; (3) register allocation for locals (rbp slot traffic 307 KB + movslq reloads 56 KB), the big one, with cheap peepholes meanwhile (branch on the compare instead of setcc/movzb/cmp, -40..55 KB; add/sub $0, -19 KB). Scripts and data: the session scratchpad tbsize/ (gone after the next wipe)."
 ---
 
 ## Item (1) done 2026-11-22 (claude-pxx): C literals are plain bytes
@@ -208,5 +208,35 @@ overflows of a protected function that makes calls and of a leaf one,
 against gcc; also built under x.rspcheck. Row c_sspx26_shape pins the two
 shapes. The baseline kernel's disassembly is the control: the wrapper
 after every check.
+
+## Simple call arguments straight into their registers done 2026-12-01 (claude-pxx)
+
+The SysV direct-call arm evaluated every register argument into rax, pushed
+it, and popped the lot into rdi..r9 (`push rax; pop rdi; pop rsi` alone was
+7,193 times in the kernel). An argument that needs no evaluation now skips
+the push and the pop, and is loaded into its register after the others are
+popped (CArgRegDirect / CArgRegDirectLoad, ir_codegen.inc):
+- an integer constant: `xor r32` for 0, `mov r32, imm` up to 2^32-1, `mov
+  r64, simm32`, else `movabs`;
+- a non-array local or by-value parameter of an ordinal or pointer type, 1
+  to 8 bytes, whose address is never taken (ArgSymAddrClean) in a body that
+  mentions no volatile: `mov` from its resident register, else
+  movsx/movzx/movsxd/`mov r32`/`mov r64` from its slot, as EmitLoadVar
+  extends it;
+- the address of a plain local: `lea reg, [rbp+off]`.
+C bodies only, not Windows. Stack, aggregate and SSE arguments, and the
+hidden struct-return pointer (r10, set after), are unchanged.
+
+| Rainyday pc kernel (ea96fbf), text | bytes |
+|---|---|
+| before (pxx 9e6952ac5c) | 1,631,272 |
+| after | 1,595,755 (-35.5 KB, -2.2%) |
+
+The kernel passes `test` and `test-sh`, as built and with x.rspcheck. Test
+c_call_args_direct_registers, against gcc and under x.rspcheck: every width
+and signedness, constants at each encoding boundary, call-bearing siblings,
+eight arguments (two on the stack), variadic printf, a struct returned
+through the hidden pointer, an address-taken local. Row c_cargd26_shape
+pins the six loads of one call.
 
 Still open here: (3) register allocation for locals.
