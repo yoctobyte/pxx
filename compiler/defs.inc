@@ -7920,6 +7920,7 @@ var
   CGccCmodelSet      : Boolean;     { any accepted -mcmodel= }
   CSspProc        : Integer;
   CSspSlot        : Integer;
+  CSspAligned     : Boolean;     { CSspProc's body aligned rsp once (X64DepthOn), so its epilogue's failure call needs no realignment }
   { an initialised flexible array member (bug-c-an-initialised-flexible-array-
     member-is-dropped): while CInitFamOpen, the aggregate walker gives a FAM no
     bound and CInitFamMax records the bytes its elements reach }

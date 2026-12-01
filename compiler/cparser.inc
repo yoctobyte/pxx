@@ -22545,6 +22545,7 @@ begin
     ever writes or checks it. feature-c-stack-protector-strong-global-guard }
   CSspProc := -1;
   CSspSlot := -1;
+  CSspAligned := False;
   if CSspStrong then CSspSlot := AllocVar('__pxx_ssp_canary', tyInt64);
   
   { PXXDBG=a.sysvplace -- the placement oracle's answer for this whole
@@ -23312,12 +23313,16 @@ begin
   CBodyCompiling := True;
   CompileAST(node);
   CBodyCompiling := False;
+  { The fall-through epilogue is reached between rows, so rsp is still at the
+    aligned base there; only the count stops. X64EmitEpilogNoreturnCall. }
+  CSspAligned := X64DepthOn;
   X64DepthOn := False;   { the epilogue and whatever follows are not this body's rows }
   CBodyMentionsVolatile := False;
 
   { Epilogue }
   EmitProcEpilog(Procs[procIdx].RetSymIdx);
   CSspProc := -1;   { no other body's epilogue checks this one's slot }
+  CSspAligned := False;
   PatchProcPrologue(patchPos, FrameSize);
   
   { Restore scope }

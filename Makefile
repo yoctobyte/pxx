@@ -21758,6 +21758,20 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_ssp26_off "$$(readelf -sW $(TESTTMP)/c_ssp26_off.o | grep -c __stack_chk_)" "0"
 	tools/expect_same.sh c_ssp26_refuse "$$(./$(COMPILER) --emit-obj -fstack-protector-all test/c_stack_protector_strong_rule.c $(TESTTMP)/c_ssp26_x.o 2>&1; echo rc=$$?)" "$$(printf 'unsupported option: -fstack-protector-all (only -fstack-protector-strong with -mstack-protector-guard=global is implemented)\nrc=1')"
 	tools/expect_same.sh c_ssp26_tls "$$(./$(COMPILER) --emit-obj -fstack-protector-strong test/c_stack_protector_strong_rule.c $(TESTTMP)/c_ssp26_x.o 2>&1; echo rc=$$?)" "$$(printf -- '-fstack-protector-strong needs -mstack-protector-guard=global (the TLS guard is not implemented)\nrc=1')"
+	# __stack_chk_fail in another object (Rainyday's kernel): the failure call
+	# is a bare `call` where the body's rsp depth is counted, `and rsp, -16;
+	# call` where it is not, never the save/realign/restore wrapper. Against gcc;
+	# the x.rspcheck build traps if the bare call is misaligned.
+	# feature-c-toybox-size-gap-literal-headers-call-realign-no-regalloc
+	./$(COMPILER) --emit-obj --function-sections --shared-runtime -fstack-protector-strong -mstack-protector-guard=global test/c_stack_protector_external_fail.c $(TESTTMP)/c_sspx26.o > /dev/null
+	./$(COMPILER) --emit-obj --function-sections --shared-runtime test/c_stack_protector_external_fail_handler.c $(TESTTMP)/c_sspx26_h.o > /dev/null
+	./$(COMPILER) --link -o $(TESTTMP)/c_sspx26 $(TESTTMP)/c_sspx26.o $(TESTTMP)/c_sspx26_h.o > /dev/null
+	PXXDBG=x.rspcheck ./$(COMPILER) --emit-obj --function-sections --shared-runtime -fstack-protector-strong -mstack-protector-guard=global test/c_stack_protector_external_fail.c $(TESTTMP)/c_sspx26_rc.o > /dev/null
+	./$(COMPILER) --link -o $(TESTTMP)/c_sspx26_rc $(TESTTMP)/c_sspx26_rc.o $(TESTTMP)/c_sspx26_h.o > /dev/null
+	@gcc -w -fstack-protector-strong -mstack-protector-guard=global test/c_stack_protector_external_fail.c test/c_stack_protector_external_fail_handler.c -o $(TESTTMP)/c_sspx26_gcc
+	tools/expect_same.sh c_sspx26 "$$(for a in 0 1 2; do $(TESTTMP)/c_sspx26 $$a; echo rc=$$?; done)" "$$(for a in 0 1 2; do $(TESTTMP)/c_sspx26_gcc $$a; echo rc=$$?; done)"
+	tools/expect_same.sh c_sspx26_rc "$$(for a in 0 1 2; do $(TESTTMP)/c_sspx26_rc $$a; echo rc=$$?; done)" "$$(for a in 0 1 2; do $(TESTTMP)/c_sspx26_gcc $$a; echo rc=$$?; done)"
+	tools/expect_same.sh c_sspx26_shape "$$(objdump -dr $(TESTTMP)/c_sspx26.o | awk '/^[0-9a-f]+ <[a-z]+>:$$/ {f=$$2; gsub(/[<>:]/, "", f)} /^ +[0-9a-f]+:\t/ {n=split($$0, a, "\t"); split(a[n], b, " "); m=b[1]; if (g && m != "je") {print f ":" m; g=0}} /R_X86_64_PC32\t__stack_chk_guard/ && m == "cmp" {g=1}' | tr '\n' ' ')" "caller:call caller:call leaf:and leaf:and "
 	# Rainyday's x86-64 gcc kernel CFLAGS, unchanged, through the gcc-style
 	# `-c <src> -o <obj>`: predefines as gcc's (static asserts in the fixture),
 	# and the object holds what -mno-red-zone / -mgeneral-regs-only /

@@ -8,7 +8,7 @@ created: 2026-11-15
 found-by: size root-cause measurement of toybox 0.8.15 (default build, 3ae36d29f5, --function-sections)
 tags: [cfront, codegen, size]
 blocked-by: []
-summary: "(1) and (2) done (2026-11-22/23); open: (3) register allocation. pxx's toybox is 1,688,048 bytes, static with its own libc. gcc's is 475,648 (-Os, dynamic glibc), and 2,037,248 stripped if linked static. On toybox's own code pxx emits ~3.6x gcc: 838 shared functions are 838 KB vs 286 KB, a ratio of about 3.3 at every function size; pxx executes 5.0x the instructions. Gap breakdown: codegen density ~743 KB (61%); runtime in the file ~300 KB (25%, only because glibc is a .so for gcc; weak merging works, no duplicates); C string literals ~190 KB (16%), each carrying a 32-byte AnsiString header plus 16-byte alignment (154 KB of headers over 4,805 literals, 35 KB padding; only 5.5 KB is duplicate text). -O2 changes nothing for C (byte-identical sections). Fixes by cost: (1) emit C literals as plain bytes in .rodata, about -190 KB; (2) drop the per-call stack realignment where the frame depth is already known, 18 B x 8,669 calls, up to -156 KB; (3) register allocation for locals (rbp slot traffic 307 KB + movslq reloads 56 KB), the big one, with cheap peepholes meanwhile (branch on the compare instead of setcc/movzb/cmp, -40..55 KB; add/sub $0, -19 KB). Scripts and data: the session scratchpad tbsize/ (gone after the next wipe)."
+summary: "(1) and (2) done (2026-11-22/23), the stack protector failure call 2026-12-01 (-92.8 KB pc kernel); open: (3) register allocation. pxx's toybox is 1,688,048 bytes, static with its own libc. gcc's is 475,648 (-Os, dynamic glibc), and 2,037,248 stripped if linked static. On toybox's own code pxx emits ~3.6x gcc: 838 shared functions are 838 KB vs 286 KB, a ratio of about 3.3 at every function size; pxx executes 5.0x the instructions. Gap breakdown: codegen density ~743 KB (61%); runtime in the file ~300 KB (25%, only because glibc is a .so for gcc; weak merging works, no duplicates); C string literals ~190 KB (16%), each carrying a 32-byte AnsiString header plus 16-byte alignment (154 KB of headers over 4,805 literals, 35 KB padding; only 5.5 KB is duplicate text). -O2 changes nothing for C (byte-identical sections). Fixes by cost: (1) emit C literals as plain bytes in .rodata, about -190 KB; (2) drop the per-call stack realignment where the frame depth is already known, 18 B x 8,669 calls, up to -156 KB; (3) register allocation for locals (rbp slot traffic 307 KB + movslq reloads 56 KB), the big one, with cheap peepholes meanwhile (branch on the compare instead of setcc/movzb/cmp, -40..55 KB; add/sub $0, -19 KB). Scripts and data: the session scratchpad tbsize/ (gone after the next wipe)."
 ---
 
 ## Item (1) done 2026-11-22 (claude-pxx): C literals are plain bytes
@@ -173,5 +173,40 @@ no count.
 Found on the way, not changed: `__builtin_frame_address(0)` is the address
 of a hidden local, not rbp (by design, cparser.inc), so it cannot probe
 alignment.
+
+Still open here: (3) register allocation for locals.
+
+## The stack protector's failure call done 2026-12-01 (claude-pxx)
+
+The leftover from (2): every protected epilogue still wrapped its
+`call __stack_chk_fail` in the old realignment, `mov r11, rsp; and rsp,
+-16; sub rsp, 8; push r11; xor eax, eax` before and `pop r11; mov rsp,
+r11` after, 26 bytes after the `je` on 4,643 functions of the Rainyday pc
+kernel (the largest single repeated sequence in it).
+X64EmitEpilogNoreturnCall (ir_codegen.inc) now emits the call the way gcc
+does:
+- In a body whose depth is counted, a bare `call`. The epilogue is reached
+  only between statement rows, so rsp is at the aligned base. That includes
+  the fall-through epilogue after the body, which the C parser emits once
+  the count has stopped, hence CSspAligned.
+- In a body without the count (its only call is this one, or it has an
+  alloca), `and rsp, -16; call`. The old rsp is not needed back, because
+  __stack_chk_fail never returns.
+- There is no `xor eax, eax`: __stack_chk_fail(void) is not variadic.
+- An internal __stack_chk_fail (defined in the same unit) and Windows keep
+  EmitCallProc's call.
+
+| Rainyday pc kernel (ea96fbf), text | bytes |
+|---|---|
+| before (pxx 2c42fcaa33) | 1,724,088 |
+| after | 1,631,272 (-92.8 KB, -5.4%) |
+
+The kernel passes `test` and `test-sh`, both as built and built with
+PXXDBG=x.rspcheck (a `ud2` before every counted call that is misaligned).
+Test c_stack_protector_external_fail (+ _handler, in its own object):
+overflows of a protected function that makes calls and of a leaf one,
+against gcc; also built under x.rspcheck. Row c_sspx26_shape pins the two
+shapes. The baseline kernel's disassembly is the control: the wrapper
+after every check.
 
 Still open here: (3) register allocation for locals.

@@ -134,6 +134,10 @@ procedure EmitLoadConstXtensa(rd: Integer; v: Int32); forward;
 procedure EmitLoadGlobAddrXtensa(rd: Integer; bssOff: Integer); forward;
 procedure EmitLoadDataRefXtensa(rd: Integer; dataOff: Integer); forward;
 procedure EmitCallProc(procIdx: Integer); forward;
+{ The stack protector's failure call without a realignment, where the body's
+  rsp depth is known. Body in ir_codegen.inc, beside the other depth-known
+  call helpers. }
+function X64EmitEpilogNoreturnCall(procIdx: Integer): Boolean; forward;
 function DivZeroCheckProc: Integer; forward;
 function DivZeroYieldsZero: Boolean; forward;
 procedure EmitManagedLocalCleanup(retSymIdx: Integer); forward;
@@ -18611,7 +18615,7 @@ begin
     EmitAsmX64(['mov r11, [rbp+%]', Syms[CSspSlot].Offset,
                 'cmp r11, [@glob]', Syms[i].Offset]);
     EmitB($74); sz := CodeLen; EmitB(0);          { je ok (patched below) }
-    EmitCallProc(procIdx);
+    if not X64EmitEpilogNoreturnCall(procIdx) then EmitCallProc(procIdx);
     if CodeLen - sz - 1 > 127 then
       Error('-fstack-protector-strong: the failure call does not fit a short jump');
     Code[sz] := CodeLen - sz - 1;                 { ok: }

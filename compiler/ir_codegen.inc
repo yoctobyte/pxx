@@ -8104,6 +8104,42 @@ begin
   end;
 end;
 
+{ -fstack-protector-strong's `call __stack_chk_fail` in the epilogue of a
+  body whose depth is counted (EmitProcEpilog, symtab.inc). The epilogue is
+  reached only between statement rows, which all start at the 16-aligned
+  base, and what runs before the check (result moves, callee-saved restores)
+  is balanced. So rsp is aligned there and the call is the bare `call` gcc
+  emits: no realignment around it, and no `xor eax, eax`, because
+  __stack_chk_fail(void) is not variadic and never returns. 20 bytes less in
+  each protected function. In a body without the count (no other call, or an
+  alloca) rsp is not known to be aligned, and the call is preceded by a bare
+  `and rsp, -16`: nothing needs the old rsp back, because the callee never
+  returns (and if a handler did, `leave` takes rsp from rbp). 16 bytes less
+  there. An internal __stack_chk_fail (defined in the same unit) and Windows
+  (its calls need shadow space) answer False and keep EmitCallProc's call. PXXDBG=x.rspcheck checks the
+  counted case too.
+  feature-c-toybox-size-gap-literal-headers-call-realign-no-regalloc }
+function X64EmitEpilogNoreturnCall(procIdx: Integer): Boolean;
+begin
+  Result := False;
+  if (TargetArch <> TARGET_X86_64) or (TargetKernel = KERNEL_WINDOWS) or
+     (not ProcExternal[procIdx]) then Exit;
+  if X64DepthOn or CSspAligned then
+  begin
+    { CSspAligned: the fall-through epilogue after the body, emitted once
+      the count has stopped (cparser.inc), still between rows }
+    if X64RspCheck then
+    begin
+      X64KnownDepth := 0;
+      X64CallCheckKnown;
+    end;
+  end
+  else
+    EmitAsmX64(['and rsp, -16']);
+  EmitExternalIndirectCall(RegisterExternal(procIdx));
+  Result := True;
+end;
+
 { After the call: drop the pad and the stack arguments. }
 procedure X64CallDropKnown(bytes: Integer);
 begin
