@@ -30297,6 +30297,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_bcprt26 | diff -u test/c_builtin_constant_p_runtime_operand_in_const_expr.expected -
 	./$(COMPILER) --system-libs test/c_syslibs_enum_param_matches_unsigned_prototype.c $(TESTTMP)/c_slenum26
 	$(TESTTMP)/c_slenum26 | diff -u test/c_syslibs_enum_param_matches_unsigned_prototype.expected -
+	./$(COMPILER) test/c_typeof_of_void_pointer_deref.c $(TESTTMP)/c_tyvoid26
+	$(TESTTMP)/c_tyvoid26 | diff -u test/c_typeof_of_void_pointer_deref.expected -
 	# --rename-globals: NetBSD's rumpns_ rename done by pxx on its own object
 	# (Nodisx builds rumpnic with no objcopy). The names, then a link with an
 	# unrenamed object that supplies them: a wrong symbol index is a wrong sum.

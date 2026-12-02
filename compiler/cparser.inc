@@ -8541,6 +8541,18 @@ begin
                   tdElemRec := REC_NONE;
                 CTypeProcSig := CNodeProcSig(tyNode, tyCallee);
               end
+              else if (base = tyUnknown) and (ASTKind[tyNode] = AN_DEREF) then
+              begin
+                { `typeof(*p)` with `void *p` is void, as gcc has it (a GNU
+                  extension): Linux's container_of_const is
+                  `_Generic(ptr, const typeof(*(ptr)) *: ..., default: ...)`, and
+                  virtio's vring_interrupt(int, void *_vq) passes a void
+                  pointer. The deref of a pointer whose pointee pxx has no kind
+                  for is that case; it reads as `void`, so `typeof(*p) *` is
+                  `void *`. bug-c-typeof-of-a-void-pointer-deref-is-refused }
+                isVoid := True;
+                base := tyInt32;
+              end
               else if base = tyUnknown then
                 Error('C: typeof of an untyped expression is not supported (feature-c-typeof)');
               if (base = tyBoolean) or (base = tyInteger) then base := tyInt32;   { a comparison has type int in C }
