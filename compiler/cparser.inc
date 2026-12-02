@@ -11958,6 +11958,56 @@ end;
   POISONED with it, as the xtensa path does: a call to it refuses with this
   text, and an uncalled one costs nothing. Anywhere else the routine is
   compiled for use and the compile stops at the instruction, as before. }
+function CAsmOnlySymbolBinds(const tpl: AnsiString): Boolean;
+{ True when every non-empty line of a basic asm template is `.weak NAME`,
+  `.globl NAME` or `.global NAME`; the `.weak` names are recorded as the
+  file-scope reader records them (CFsaBindName, kind 2). Nothing is recorded
+  unless the whole template qualifies. }
+var i, p, k, pass: Integer;
+    line, w, rest: AnsiString;
+    ok: Boolean;
+begin
+  Result := False;
+  for pass := 0 to 1 do
+  begin
+    ok := False;
+    p := 1;
+    for i := 1 to Length(tpl) + 1 do
+      if (i > Length(tpl)) or (tpl[i] = #10) or (tpl[i] = ';') then
+      begin
+        line := Copy(tpl, p, i - p);
+        p := i + 1;
+        while (Length(line) > 0) and (line[1] in [' ', #9, #13]) do Delete(line, 1, 1);
+        while (Length(line) > 0) and (line[Length(line)] in [' ', #9, #13]) do
+          Delete(line, Length(line), 1);
+        if line = '' then Continue;
+        k := 1;
+        while (k <= Length(line)) and not (line[k] in [' ', #9]) do Inc(k);
+        w := Copy(line, 1, k - 1);
+        rest := Copy(line, k, Length(line));
+        while (Length(rest) > 0) and (rest[1] in [' ', #9]) do Delete(rest, 1, 1);
+        if not ((w = '.weak') or (w = '.globl') or (w = '.global')) then Exit;
+        if rest = '' then Exit;
+        for k := 1 to Length(rest) do
+          if not (rest[k] in ['A'..'Z', 'a'..'z', '0'..'9', '_', '.', '$']) then Exit;
+        ok := True;
+        if (pass = 1) and (w = '.weak') then
+        begin
+          if Length(CFsaBindName) <= CFsaBindCount then
+          begin
+            SetLength(CFsaBindName, CFsaBindCount + 32);
+            SetLength(CFsaBindKind, CFsaBindCount + 32);
+          end;
+          CFsaBindName[CFsaBindCount] := rest;
+          CFsaBindKind[CFsaBindCount] := 2;
+          Inc(CFsaBindCount);
+        end;
+      end;
+    if not ok then Exit;
+  end;
+  Result := True;
+end;
+
 function CAsmMayPoison: Boolean;
 begin
   Result := (CurProc >= 0) and (CHeaderMode or
@@ -13522,6 +13572,22 @@ begin
       CAsmOps[CAsmOpCount].Expr := asmGotoIdn;
       Inc(CAsmOpCount);
       CAsmTemplate := CAsmGotoRewrite(CAsmTemplate, asmGotoIdx);
+    end;
+    { A basic asm STATEMENT that only binds symbols: `.weak NAME` / `.globl
+      NAME`, one per line. FreeBSD's linker sets (sys/linker_set.h) spell
+      `__asm__(".weak __start_set_sysctl_set")` beside every entry, and
+      FAIL_POINT and SYSCTL_* macros expand them INSIDE function bodies
+      (kern_sysctl.c). It is the file-scope directive in another place: the
+      same bind (CFsaBindName, kind 2 = weak, as the file-scope reader
+      records it), and no code. The x86 encoder had no `.weak` and poisoned
+      the enclosing routine, so the first call to it refused the compile.
+      bug-c-a-weak-directive-in-a-function-body-asm-poisons-the-routine }
+    if (not asmEmpty) and (CAsmOpCount = 0) and (not CAsmIsGoto) and
+       CAsmOnlySymbolBinds(CAsmTemplate) then
+    begin
+      node := AllocNode(AN_BLOCK); ASTLeft[node] := -1;
+      Result := node;
+      Exit;
     end;
     if not asmEmpty then
     begin
