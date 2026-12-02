@@ -20036,6 +20036,14 @@ test-core: $(COMPILER)
 	./$(COMPILER) --emit-obj --freestanding -DNO_SSE test/c_file_scope_initialisers_are_data.c $(TESTTMP)/cfsi_fs.o > /dev/null
 	gcc -no-pie -o $(TESTTMP)/cfsi_fs $(TESTTMP)/cfsi_fs.o test/fixtures/cfsi_show_fp.c
 	tools/expect_same.sh cfsi_fs "$$($(TESTTMP)/cfsi_fs)" "$$(cat test/c_file_scope_initialisers_are_data.expected)"
+	# Kernel driver tables in a --freestanding object: kobj method tables,
+	# _MMIO compound-literal members, an address in an integer member, a
+	# floating constant into an integer, a bit builtin of a constant; gcc is
+	# the oracle (GPU-driver census freestanding-initialiser group).
+	./$(COMPILER) --emit-obj --freestanding test/c_freestanding_kernel_tables.c $(TESTTMP)/cfskt.o > /dev/null
+	gcc -no-pie -o $(TESTTMP)/cfskt test/c_freestanding_kernel_tables_main.c $(TESTTMP)/cfskt.o
+	gcc -w -o $(TESTTMP)/cfskt_gcc test/c_freestanding_kernel_tables_main.c test/c_freestanding_kernel_tables.c
+	tools/expect_same.sh cfskt "$$($(TESTTMP)/cfskt)" "$$($(TESTTMP)/cfskt_gcc)"
 	# A block-scope extern naming something no file-scope declaration gives.
 	./$(COMPILER) test/c_block_scope_extern_with_no_file_scope_declaration.c $(TESTTMP)/cbse > /dev/null
 	tools/expect_same.sh cbse "$$($(TESTTMP)/cbse)" "1700000008"

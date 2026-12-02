@@ -1828,6 +1828,40 @@ var CCastPointeeConst: array of Boolean;
   `const char *a[2]` an array of `const char *`); SymCConstObj is set for
   globals only and SymPtrPointeeConst for scalar pointers only. }
     CSymBaseConst: array of Boolean;
+{ The last 256 anonymous pointer-cast aliases, for CFindCastAlias. }
+var CCastAliasRing: array[0..255] of Integer;
+    CCastAliasNext: Integer;
+
+{ An anonymous cast alias row exactly like the one `(T *)e` would register,
+  or -1. The ring only proposes; every field is re-read from the table, so a
+  row recycled for something else is never matched.
+  bug-c-every-pointer-cast-takes-a-type-alias-row }
+function CFindCastAlias(elemTk, elemRec, depth: Integer; baseConst: Boolean;
+                        baseTk, baseRec, procSig: Integer): Integer;
+var k, n, ai: Integer;
+begin
+  Result := -1;
+  n := CCastAliasNext;
+  if n > 256 then n := 256;
+  for k := 1 to n do
+  begin
+    ai := CCastAliasRing[(CCastAliasNext - k) and 255];
+    if (ai >= 0) and (ai < AliasCount) and (ai < Length(CCastPointeeConst)) and
+       (AliasNOff[ai] = 0) and (AliasNLen[ai] = 0) and
+       (AliasTk[ai] = Ord(tyPointer)) and (AliasElemTk[ai] = elemTk) and
+       (AliasElemRec[ai] = elemRec) and (AliasPtrDepth[ai] = depth) and
+       (CCastPointeeConst[ai] = baseConst) and (AliasPtrBaseTk[ai] = baseTk) and
+       (AliasPtrBaseRec[ai] = baseRec) and (AliasProcSig[ai] = procSig) and
+       (AliasPtrElemArrAi[ai] = -1) and (AliasPtrElemAlias[ai] = -1) and
+       (AliasTargetNOff[ai] = 0) and (AliasTargetNLen[ai] = 0) and
+       (AliasFileElemTk[ai] = 0) and (AliasFileRecSize[ai] = 0) then
+    begin
+      Result := ai;
+      Exit;
+    end;
+  end;
+end;
+
 function CNodeFieldIdx(node: Integer): Integer; forward;
 function CGConvControlling(idx: Integer): Integer; forward;
 function CNodeIsNullPtrConst(node: Integer): Boolean; forward;
@@ -6301,7 +6335,7 @@ var node, operand, castElemTk, castElemRec, castDepth, castBaseTk, castBaseRec,
     argSeq, castProcSig, castPtrElemProcSig, clRecId, arrCastLen,
     frTmp, frIdn, frAsn, frSeq, clNDims, clD, clP, labOff, labLen: Integer;
     clDesig, castBaseConst: Boolean;
-    castPaLen, castPaNDims: Integer;
+    castPaLen, castPaNDims, ai: Integer;
     castPaDims: array[0..MAX_ARR_DIMS - 1] of Integer;
     clDims: array[0..MAX_ARR_DIMS - 1] of Integer;
     clScalar: Boolean;
@@ -6638,14 +6672,27 @@ begin
     ASTRight[node] := castProcSig;  { >=0 iff cast to a fn-pointer type: callee sig for CNodeProcSig }
     if castDepth > 0 then
     begin
-      RegisterPtrAlias(0, 0, castElemTk, castElemRec, 0, 0);
-      AliasPtrDepth[AliasCount-1] := castDepth;
-      if Length(CCastPointeeConst) < AliasCount then SetLength(CCastPointeeConst, AliasCount + 1024);
-      CCastPointeeConst[AliasCount-1] := castBaseConst;
-      AliasPtrBaseTk[AliasCount-1] := castBaseTk;
-      AliasPtrBaseRec[AliasCount-1] := castBaseRec;
-      AliasProcSig[AliasCount-1] := castPtrElemProcSig;  { pointee fn-ptr sig for `(ft*)e` -> (*..)() call }
-      ASTIVal[node] := AliasCount - 1;
+      { An identical anonymous cast alias is reused: nothing writes to a cast's
+        alias after this, and every `(int *)` registering its own row ran
+        i915's intel_snps_phy.c (REG_FIELD_PREP's __is_constexpr, two pointer
+        casts per use) out of the alias table.
+        bug-c-every-pointer-cast-takes-a-type-alias-row }
+      ai := CFindCastAlias(castElemTk, castElemRec, castDepth, castBaseConst,
+                           castBaseTk, castBaseRec, castPtrElemProcSig);
+      if ai < 0 then
+      begin
+        RegisterPtrAlias(0, 0, castElemTk, castElemRec, 0, 0);
+        AliasPtrDepth[AliasCount-1] := castDepth;
+        if Length(CCastPointeeConst) < AliasCount then SetLength(CCastPointeeConst, AliasCount + 1024);
+        CCastPointeeConst[AliasCount-1] := castBaseConst;
+        AliasPtrBaseTk[AliasCount-1] := castBaseTk;
+        AliasPtrBaseRec[AliasCount-1] := castBaseRec;
+        AliasProcSig[AliasCount-1] := castPtrElemProcSig;  { pointee fn-ptr sig for `(ft*)e` -> (*..)() call }
+        ai := AliasCount - 1;
+        CCastAliasRing[CCastAliasNext and 255] := ai;
+        Inc(CCastAliasNext);
+      end;
+      ASTIVal[node] := ai;
       ASTTk[node] := Ord(tyPointer);
     end
     else ASTTk[node] := Ord(castTk);

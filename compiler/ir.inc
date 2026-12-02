@@ -4983,6 +4983,53 @@ begin
   end;
 end;
 
+{ gcc's bit builtins on a constant, as cfront renames them
+  (__pxx_builtin_<op><32|64>). False for any other name, or where gcc leaves
+  the value undefined (clz/ctz of 0). bug-c-freestanding-bit-builtin-of-a-constant-initialiser }
+function CBakeBitBuiltin(const name: AnsiString; a: Int64; var v: Int64): Boolean;
+var nm: AnsiString; w, k: Integer; x: QWord;
+begin
+  Result := False;
+  nm := LowerCase(name);
+  if Copy(nm, 1, 14) <> '__pxx_builtin_' then Exit;
+  nm := Copy(nm, 15, Length(nm) - 14);
+  if Copy(nm, Length(nm) - 1, 2) = '32' then w := 32
+  else if Copy(nm, Length(nm) - 1, 2) = '64' then w := 64
+  else Exit;
+  nm := Copy(nm, 1, Length(nm) - 2);
+  x := QWord(a);
+  if w = 32 then x := x and $FFFFFFFF;
+  if nm = 'ffs' then
+  begin
+    v := 0;
+    for k := 0 to w - 1 do
+      if ((x shr k) and 1) <> 0 then begin v := k + 1; Break; end;
+    Result := True;
+  end
+  else if (nm = 'ctz') and (x <> 0) then
+  begin
+    k := 0;
+    while ((x shr k) and 1) = 0 do Inc(k);
+    v := k;
+    Result := True;
+  end
+  else if (nm = 'clz') and (x <> 0) then
+  begin
+    k := w - 1;
+    while ((x shr k) and 1) = 0 do Dec(k);
+    v := w - 1 - k;
+    Result := True;
+  end
+  else if (nm = 'popcount') or (nm = 'parity') then
+  begin
+    v := 0;
+    for k := 0 to w - 1 do
+      if ((x shr k) and 1) <> 0 then Inc(v);
+    if nm = 'parity' then v := v and 1;
+    Result := True;
+  end;
+end;
+
 function CBakeIntValue(node: Integer; var v: Int64): Boolean;
 { An integer constant expression, folded the way the store would compute it.
   Unsigned and signed agree on every bit here; the store keeps the low bytes. }
@@ -5015,6 +5062,17 @@ begin
         v := -a;
         Result := True;
       end;
+    AN_CALL:
+      { a bit builtin of a constant: gcc folds it, so it is a constant
+        initialiser there. i915's REG_FIELD_PREP(mask, v) shifts by
+        `__builtin_ffsll(mask) - 1` (intel_audio.c's hdmi_audio_clock,
+        intel_snps_phy.c's PHY tables).
+        bug-c-freestanding-bit-builtin-of-a-constant-initialiser }
+      if (ASTIVal[node] >= 0) and (ASTIVal[node] < ProcCount) and
+         (ASTLeft[node] >= 0) and (ASTKind[ASTLeft[node]] = AN_ARG) and
+         (ASTRight[ASTLeft[node]] < 0) and
+         CBakeIntValue(ASTLeft[ASTLeft[node]], a) then
+        Result := CBakeBitBuiltin(Procs[ASTIVal[node]].Name, a, v);
     AN_PTR_CAST:
       { `(volatile unsigned *)0x60000000`: a device register's address, the
         commonest kernel initialiser there is (rump-pxx g19, Gibux) }
@@ -5129,6 +5187,20 @@ begin
     AN_PTR_CAST:
       { `(void *)&x`, `(char *)buf`: the cast changes no bits }
       Result := CBakeAddrValue(ASTLeft[node], kind, target, addend);
+    AN_TERNARY:
+      { `c ? f : (T *)0` with a constant condition: the chosen arm's address,
+        as CBakeIntValue folds an integer one. FreeBSD's KOBJMETHOD(N, F) is
+        `{ &N_desc, (kobjop_t)(1 ? F : (N_t *)NULL) }`, the type check of
+        every device method table (pci_methods, vga_pci_methods, ...).
+        bug-c-freestanding-constant-conditional-address-initialiser }
+      if (ASTRight[node] >= 0) and (ASTKind[ASTRight[node]] = AN_PAIR) and
+         CBakeIntValue(ASTLeft[node], off) then
+      begin
+        if off <> 0 then
+          Result := CBakeAddrValue(ASTLeft[ASTRight[node]], kind, target, addend)
+        else
+          Result := CBakeAddrValue(ASTRight[ASTRight[node]], kind, target, addend);
+      end;
     AN_COMPOUND_LITERAL:
       { `(const void *)(const uint8_t[]){ 0x40, .. }` at file scope: the
         literal is an object of static storage, so its hidden temp goes to
@@ -5257,6 +5329,94 @@ begin
   Result := Result + '; shape ' + CBakeNodeShape(node, 3);
 end;
 
+{ A floating constant expression as a double: literals, integer constants
+  (converted), unary minus, + - * / and casts. For an integer member a C
+  floating initialiser converts into. bug-c-freestanding-floating-constant-into-an-integer-member }
+function CBakeFloatValue(node: Integer; var d: Double): Boolean;
+var a, b: Double; v: Int64; pd: ^Double;
+begin
+  Result := False;
+  if node < 0 then Exit;
+  case ASTKind[node] of
+    AN_FLOAT_LIT:
+      begin
+        v := ASTIVal[node];
+        pd := @v;
+        d := pd^;
+        Result := True;
+      end;
+    AN_NEG:
+      if CBakeFloatValue(ASTLeft[node], a) then begin d := -a; Result := True; end;
+    AN_PTR_CAST:
+      if TypeIsFloat(IntToTypeKind(ASTTk[node])) or TypeIsFloat(IntToTypeKind(ASTTk[ASTLeft[node]])) then
+        Result := CBakeFloatValue(ASTLeft[node], d);
+    AN_BINOP:
+      { the operation is floating when either operand is (the node's own type
+        may already be the integer the store converts to) }
+      if (TypeIsFloat(IntToTypeKind(ASTTk[node])) or
+          ((ASTLeft[node] >= 0) and TypeIsFloat(IntToTypeKind(ASTTk[ASTLeft[node]]))) or
+          ((ASTRight[node] >= 0) and TypeIsFloat(IntToTypeKind(ASTTk[ASTRight[node]])))) and
+         CBakeFloatValue(ASTLeft[node], a) and CBakeFloatValue(ASTRight[node], b) then
+      begin
+        Result := True;
+        if ASTIVal[node] = Ord(tkPlus) then d := a + b
+        else if ASTIVal[node] = Ord(tkMinus) then d := a - b
+        else if ASTIVal[node] = Ord(tkStar) then d := a * b
+        else if (ASTIVal[node] = Ord(tkSlash)) and (b <> 0) then d := a / b
+        else Result := False;
+      end
+      else if CBakeIntValue(node, v) then
+      begin
+        d := v;   { an integer operation, `1 << 5` }
+        Result := True;
+      end;
+  else
+    if not TypeIsFloat(IntToTypeKind(ASTTk[node])) and CBakeIntValue(node, v) then
+    begin
+      d := v;
+      Result := True;
+    end;
+  end;
+end;
+
+{ `dst.member = (T){ ... }` (or a whole `T g = (T){...}`) at file scope: the
+  literal's temp is placed in .data with its stores folded, then its bytes and
+  any relocations inside it are copied to dst at byte offset off. An
+  AN_DEFAULT value zero-fills. False when the value is neither, or the sizes
+  do not agree. bug-c-freestanding-struct-member-from-a-compound-literal }
+function CBakeRecordFromLiteral(sym: Integer; off: Int64; target, value: Integer): Boolean;
+var rec, rsz, tmp, src, dst, b, k, n: Integer;
+begin
+  Result := False;
+  rec := ResolveNodeRec(target);
+  if rec = REC_NONE then Exit;
+  rsz := RecSize(rec);
+  if (rsz <= 0) or (off + rsz > SymAllocSize[sym]) then Exit;
+  dst := SymOffDataPart(Syms[sym].Offset) + Integer(off);
+  if (value >= 0) and (ASTKind[value] = AN_DEFAULT) then
+  begin
+    CBakeDropRelocsIn(dst, rsz);
+    for b := 0 to rsz - 1 do Data[dst + b] := 0;
+    Result := True;
+    Exit;
+  end;
+  if (value < 0) or (ASTKind[value] <> AN_COMPOUND_LITERAL) then Exit;
+  tmp := ASTIVal[value];
+  if (tmp < 0) or (tmp >= SymCount) or (Syms[tmp].Kind <> skGlobal) or (tmp = sym) then Exit;
+  if SymAllocSize[tmp] < rsz then Exit;
+  if not CSymIsStaticData(tmp) then
+    if not CPlaceGlobalInData(tmp, 0) then Exit;
+  if not CBakeInitChain(ASTLeft[value], tmp) then Exit;
+  src := SymOffDataPart(Syms[tmp].Offset);
+  CBakeDropRelocsIn(dst, rsz);
+  for b := 0 to rsz - 1 do Data[dst + b] := Data[src + b];
+  n := CDRCount;
+  for k := 0 to n - 1 do
+    if (CDRPos[k] >= src) and (CDRPos[k] + TARGET_PTR_SIZE <= src + rsz) then
+      CBakeAddReloc(dst + (CDRPos[k] - src), CDRKind[k], CDRTarget[k], CDRAddend[k]);
+  Result := True;
+end;
+
 function CTryBakeGlobalInitBody(asn: Integer): Boolean;
 var target, value, sym, rec, fi, size, pos, b, bitW, bitSh, kind, rtarget: Integer;
     off, v, addend, mask, cur: Int64;
@@ -5311,6 +5471,21 @@ begin
     tk := Syms[sym].TypeKind;
     if tk = tyPointer then size := TARGET_PTR_SIZE else size := TypeSlotSize(tk);
   end;
+  if (tk = tyRecord) and (off >= 0) then
+  begin
+    { A whole STRUCT stored from a compound literal: `.ctl = _MMIO(0x46010)`
+      with i915's `#define _MMIO(r) ((const i915_reg_t){ .reg = (r) })`, in
+      every register table of i915 (skl_dpll_regs, reg_read_whitelist,
+      xe_lp_global_regs, ...). The literal is an object of static storage:
+      bake it as its own placed temp, then copy its bytes and its relocations
+      into the member. bug-c-freestanding-struct-member-from-a-compound-literal }
+    if CBakeRecordFromLiteral(sym, off, target, value) then Result := True
+    else if FreestandingMode then
+      ErrorNoPos('--freestanding: C global ' + Syms[sym].Name +
+                 ': a struct member''s initialiser is not a compound literal or ' +
+                 'constant this compiler can place in .data (' + CBakeNodeDesc(value) + ')');
+    Exit;
+  end;
   if (tk = tyRecord) or (size <= 0) or (size > 8) or
      not (TypeIsOrdinal(tk) or TypeIsFloat(tk) or (tk = tyPointer)) or
      (off < 0) or (off + size > SymAllocSize[sym]) then
@@ -5360,11 +5535,34 @@ begin
   end
   else if not CBakeIntValue(value, v) then
   begin
-    if FreestandingMode then
-      ErrorNoPos('--freestanding: C global ' + Syms[sym].Name +
-                 ': its initialiser is not a constant this compiler can place in ' +
-                 '.data (' + CBakeNodeDesc(value) + ')');
-    Exit;
+    if (bitW = 0) and (size = TARGET_PTR_SIZE) and
+            ((TargetArch = TARGET_X86_64) or CStaticDataMode) and
+            CBakeAddrValue(value, kind, rtarget, addend) then
+    begin
+      { an ADDRESS in an integer member as wide as a pointer: i915's
+        `.driver_data = (kernel_ulong_t)&i830_info` in pciidlist. The same
+        relocation as a pointer member's. bug-c-freestanding-address-in-an-integer-member }
+      CBakeDropRelocsIn(pos, size);
+      for b := 0 to size - 1 do Data[pos + b] := 0;
+      CBakeAddReloc(pos, kind, rtarget, addend);
+      Result := True;
+      Exit;
+    end
+    else if CBakeFloatValue(value, d) and (d > -9.2e18) and (d < 9.2e18) then
+    begin
+      { a FLOATING constant stored into an integer: C converts it, truncating
+        toward zero. nouveau's tv filter table `{64.311690 * id5, ...}` into
+        int64_t members. bug-c-freestanding-floating-constant-into-an-integer-member }
+      v := Trunc(d);
+    end
+    else
+    begin
+      if FreestandingMode then
+        ErrorNoPos('--freestanding: C global ' + Syms[sym].Name +
+                   ': its initialiser is not a constant this compiler can place in ' +
+                   '.data (' + CBakeNodeDesc(value) + ')');
+      Exit;
+    end;
   end;
   CBakeDropRelocsIn(pos, size);
   if bitW > 0 then
