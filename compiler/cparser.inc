@@ -4382,6 +4382,26 @@ begin
   else Result := TypeSlotSize(tk);
 end;
 
+function CSysExternIntKindsAgree(a, b: TTypeKind): Boolean;
+{ Two parameter kinds a C prototype and its definition may differ in and still
+  name ONE function: integers of the same size. C 6.7.2.2p4 makes an enum
+  compatible with its underlying integer type, which gcc picks as
+  `unsigned int` for an enum with no negative constant, so drm-kmod's
+  drm_print.h declares `__drm_dev_dbg(..., unsigned int category, ...)` and
+  drm_print.c defines it with `enum drm_debug_category category`. Under
+  --system-libs the row lookup compared kinds exactly, so the definition got a
+  SECOND row: the body was emitted under no symbol and every call bound to an
+  undefined import. Silent: the object compiled clean and the link failed
+  (`undefined reference to __drm_dev_dbg`, 6 i915 objects). Pointers and floats
+  still have to agree exactly. TypeSlotSize, not CTypeSizeBytes: that one reads
+  the parser's current pointer depth.
+  bug-c-system-libs-a-definition-whose-enum-parameter-is-the-prototypes-unsigned-int-is-dropped }
+begin
+  Result := TypeIsOrdinal(a) and TypeIsOrdinal(b) and
+            (a <> tyPointer) and (b <> tyPointer) and
+            (TypeSlotSize(a) = TypeSlotSize(b));
+end;
+
 { `sizeof(type)`, `sizeof(expr)`, or `sizeof expr` -> a compile-time integer.
   CurTok is the `sizeof` identifier. Folds a type operand to its size; an
   identifier operand to its symbol's size; otherwise a conservative pointer
@@ -22207,7 +22227,9 @@ begin
       begin
         sigMatch := True;
         for idx := 0 to nparams - 1 do
-          if Procs[i].Params[idx].TypeKind <> ptypes[idx] then sigMatch := False;
+          if (Procs[i].Params[idx].TypeKind <> ptypes[idx]) and
+             not CSysExternIntKindsAgree(Procs[i].Params[idx].TypeKind, ptypes[idx]) then
+            sigMatch := False;
         if sigMatch then begin procIdx := i; Break; end;
       end;
   end
@@ -24283,6 +24305,24 @@ begin
     CEvalConstExpr;
     if CConstExprSawNonConst then Result := 0 else Result := 1;
     CConstExprSawNonConst := savedNonConst;
+    if CurTok.Kind <> tkRParen then
+    begin
+      { The folder stopped inside the operand, so it is not a constant here:
+        `__builtin_constant_p(_p->cur - _p->bgn)` stops at the `->`. gcc
+        answers 0, so this does too, and the rest of the operand is skipped
+        balanced. It was "expected ')'": nouveau's PUSH_ASSERT is
+        `static_assert(__builtin_choose_expr(__builtin_constant_p(a), (a), 1))`
+        in every PUSH_MTHD (40 GPU-driver compiles).
+        bug-c-builtin-constant-p-of-a-run-time-operand-in-a-constant-expression-is-refused }
+      Result := 0;
+      callDepth := 1;
+      while (callDepth > 0) and (CurTok.Kind <> tkEOF) do
+      begin
+        if CurTok.Kind = tkLParen then Inc(callDepth)
+        else if CurTok.Kind = tkRParen then Dec(callDepth);
+        if callDepth > 0 then Next;
+      end;
+    end;
     Expect(tkRParen, ')');
     CConstUns := False; CConstWide := False;
   end
