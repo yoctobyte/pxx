@@ -1,0 +1,9 @@
+1 5 2 6
+lists 3 4 5 n=3
+nested 7 8 n=2 f=9
+table 0 10 11
+table 1 12 13
+table 2 14 15
+distinct 1
+chain 41 99 2
+again 1 14 41

@@ -15669,9 +15669,20 @@ end;
 procedure CEmitDeferredCAggInits;
 var i, savedIdx, cons, ndims, span0, eb, edi: Integer;
     sTarget, sExpr, sAsn: Integer;
+    savedStatic: Boolean;
 begin
   if (CAggInitCount = 0) and (CScalInitCount = 0) then Exit;
   savedIdx := TokPos - 1;
+  { EVERY TEMPORARY OF THE REPLAY IS STATIC. A compound literal in a file-scope
+    initialiser has static storage (C 6.5.2.5p5), but the replay runs inside
+    the init thunk, so the literal's AllocVar/AllocArray gave it a slot in the
+    thunk's frame: `.instances = &(const struct il){..}` stored a stack address
+    that was dead once the thunk returned, and gcc's `1 5 2 6` read `5 5 2 6`.
+    Every caller is a run-once initialiser, so nothing here needs a per-call
+    slot. Static temps also let CTryBakeGlobalInit bake the address into .data.
+    bug-c-a-file-scope-compound-literal-in-an-initialiser-lives-in-mains-frame }
+  savedStatic := AllocStaticLocal;
+  AllocStaticLocal := True;
   { deferred scalar pointer inits: re-seek and replay `p := <expr>` through the
     ordinary ParseCExpr + CompileAST path, like the aggregate walker's leaves }
   for i := 0 to CScalInitCount - 1 do
@@ -15729,6 +15740,7 @@ begin
       CInitFamOpen := False;
     end;
   end;
+  AllocStaticLocal := savedStatic;
   TokPos := savedIdx; Next;
 end;
 

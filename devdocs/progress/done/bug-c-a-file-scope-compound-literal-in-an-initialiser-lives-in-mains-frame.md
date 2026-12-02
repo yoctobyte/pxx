@@ -1,7 +1,7 @@
 ---
 title: "C (hosted): a file-scope compound literal inside a struct initialiser lives in main's stack frame"
-status: open
-owner:
+status: done
+owner: claude-pxx
 prio: 80
 area: cfront
 ---
@@ -38,3 +38,21 @@ that replay; find where it is really allocated first. The precedent that
 works is the pointer-global arm in ParseCGlobalVarDecl, `struct S *p =
 &(struct S){..}`, which makes an anonymous `$cl$<brace token>` global and
 defers its init through CAggInit.
+
+## Done 2026-12-02 (claude-pxx)
+
+The replay does not run in main: it runs in the init thunk,
+`__pxx_c_main_init` (or the object's init, or inline on wasm32), and the
+literal's temp got a slot in that thunk's frame, dead once it returned
+(`lea -0x10(%rbp)` stored into `a.instances`). CEmitDeferredCAggInits now
+sets AllocStaticLocal for the whole replay, scalar and aggregate arms, not
+only around the literal builders. Every caller is a run-once initialiser,
+so no temp of the replay needs a per-call slot. With the temps static,
+CTryBakeGlobalInit bakes the repro into .data and the thunk is empty.
+
+Test c_file_scope_compound_literal_static (x86-64 and i386, expected =
+gcc's output; aarch64 checked by hand): the repro, an array literal in a
+member, a literal inside a literal, a struct array of literals, a writable
+literal pointing at another global, all read after the stack has been
+overwritten. The unfixed compiler prints `5 5 90 6` and garbage for the
+array.

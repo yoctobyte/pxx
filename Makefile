@@ -30315,6 +30315,10 @@ test-core: $(COMPILER)
 	./$(COMPILER) --emit-obj --freestanding test/c_chained_array_designator_global.c $(TESTTMP)/c_chaindes26.o > /dev/null
 	./$(COMPILER) test/c_compound_literal_address_in_struct_array_init.c $(TESTTMP)/c_clnext26
 	$(TESTTMP)/c_clnext26 | diff -u test/c_compound_literal_address_in_struct_array_init.expected -
+	./$(COMPILER) test/c_file_scope_compound_literal_static.c $(TESTTMP)/c_clstatic26
+	$(TESTTMP)/c_clstatic26 | diff -u test/c_file_scope_compound_literal_static.expected -
+	./$(COMPILER) --target=i386 test/c_file_scope_compound_literal_static.c $(TESTTMP)/c_clstatic26_i386 > /dev/null
+	$(TESTTMP)/c_clstatic26_i386 | diff -u test/c_file_scope_compound_literal_static.expected -
 	# a cast to typeof(T) in a constant expression (LinuxKPI type_max, i915
 	# castable_to_type) and _Generic on a pointer member (i915 _param_print).
 	./$(COMPILER) test/c_typeof_cast_in_constant_expression.c $(TESTTMP)/c_tyofcast26
