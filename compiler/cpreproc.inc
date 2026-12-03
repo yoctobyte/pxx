@@ -3536,13 +3536,33 @@ begin
   CIncludeDirCount := n;
 end;
 
+{ gcc's `-idirafter DIR`: a root searched after every -I root AND after the
+  compiler's own headers, so a tree like FreeBSD's sys/ can supply a header
+  nobody else has (x86/pci/pci_early_quirks.h) without its sys/types.h
+  shadowing the C library's. Rainyday's drivers/gpu host/istolen.c is built
+  this way. pxx's own headers are crtl/include, so the roots go right after
+  those, still above the host /usr/include fallback (tier 4). Appended once.
+  feature-c-idirafter }
+procedure AddAfterCIncludeDirs;
+var k: Integer;
+begin
+  if CAfterIncAdded then Exit;
+  CAfterIncAdded := True;
+  for k := 0 to CAfterIncCount - 1 do
+    AddCIncludeDir(CAfterIncDirs[k]);
+end;
+
 procedure AddDefaultCIncludeDirs;
 var d, hdir: AnsiString; ci: Integer;
 begin
   { the environment form of --no-host-include, so it reaches every pxx a
     build runs (make's, a recipe's nested scripts) without editing them }
   if PxxGetEnv('PXX_NO_HOST_INCLUDE') = '1' then NoHostInc := True;
-  if NoStdInc then Exit;
+  if NoStdInc then
+  begin
+    AddAfterCIncludeDirs;
+    Exit;
+  end;
   { Idempotent: a C source pulled as a UNIT calls this too (the main program may
     be Pascal or NilPy, in which case nothing registered these yet), and it may
     be pulled many times over one compile. }
@@ -3565,6 +3585,7 @@ begin
     if hdir[Length(hdir)] <> '/' then hdir := hdir + '/';
     ConcatThree(hdir, 'lib/crtl/include/', '', d);
     AddCIncludeDir(d);
+    AddAfterCIncludeDirs;
     Exit;
   end;
   { ExeDir-anchored (installed/normal: ExeDir = <root>/compiler/) ... }
@@ -3592,6 +3613,7 @@ begin
   { ... and CWD-relative (run from repo root), like the Pascal PAL dir auto-add.
     Both are appended after user -I, so -I still wins; harmless if absent. }
   AddCIncludeDir('lib/crtl/include/');
+  AddAfterCIncludeDirs;
 end;
 
 { Register a Pascal-unit (`uses`) search root (`-Fu`, also fed by `-I`).

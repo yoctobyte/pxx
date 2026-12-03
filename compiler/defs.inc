@@ -7518,6 +7518,9 @@ var
     fallback, so a project header (e.g. our own zlib.h) wins over a host one. }
   CIncludeDirs    : array[0..MAX_C_INCLUDE_DIRS-1] of AnsiString;
   CIncludeDirCount: Integer;
+  CAfterIncDirs: array of AnsiString;   { -idirafter DIR: searched after pxx's crtl headers (AddDefaultCIncludeDirs). feature-c-idirafter }
+  CAfterIncCount: Integer;
+  CAfterIncAdded: Boolean;
 
   { Auto-pull of pxx's own libc-free C runtime (lib/crtl). When a crtl `<header>`
     resolves, the compiler also pulls its sibling `lib/crtl/src/<name>.c` impl —

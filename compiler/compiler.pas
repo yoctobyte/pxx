@@ -3170,6 +3170,25 @@ begin
         Inc(i);
       end;
     end
+    else if (Length(option) >= 10) and (Copy(option, 1, 10) = '-idirafter') then
+    begin
+      { gcc's -idirafter DIR / -idirafterDIR: see AddAfterCIncludeDirs }
+      if Length(option) = 10 then
+      begin
+        if i + 1 > ParamCount then Error('-idirafter needs a directory');
+        SetLength(CAfterIncDirs, CAfterIncCount + 1);
+        CAfterIncDirs[CAfterIncCount] := ParamStr(i + 1);
+        Inc(CAfterIncCount);
+        Inc(i, 2);
+      end
+      else
+      begin
+        SetLength(CAfterIncDirs, CAfterIncCount + 1);
+        CAfterIncDirs[CAfterIncCount] := PasOptionTail(option, 11);
+        Inc(CAfterIncCount);
+        Inc(i);
+      end;
+    end
     else if (Length(option) > 2) and (option[1] = '-') and (option[2] = 'I') then
     begin
       { -I<dir>: add a search root for BOTH C `#include` and Pascal `uses`
