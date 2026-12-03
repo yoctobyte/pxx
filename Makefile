@@ -30341,6 +30341,9 @@ test-core: $(COMPILER)
 	@if gcc -no-pie -o $(TESTTMP)/c_ldml26 test/c_long_double_mixed_link_main.c $(TESTTMP)/c_ldml26.o 2>$(TESTTMP)/c_ldml26.link; then \
 	  $(TESTTMP)/c_ldml26 | diff -u test/c_long_double_mixed_link.expected - || exit 1; \
 	else echo "c_ldml26: SKIP (gcc cannot link a hosted x86-64 binary here)"; cat $(TESTTMP)/c_ldml26.link; fi
+	# i386: the same source, x87 80-bit in gcc -m32's 12/4 slot (expected = gcc -m32's output)
+	./$(COMPILER) --target=i386 test/c_long_double_x87_storage.c $(TESTTMP)/c_ldx87_386 > /dev/null
+	$(TESTTMP)/c_ldx87_386 | diff -u test/c_long_double_x87_storage_i386.expected -
 	# a cast to typeof(T) in a constant expression (LinuxKPI type_max, i915
 	# castable_to_type) and _Generic on a pointer member (i915 _param_print).
 	./$(COMPILER) test/c_typeof_cast_in_constant_expression.c $(TESTTMP)/c_tyofcast26

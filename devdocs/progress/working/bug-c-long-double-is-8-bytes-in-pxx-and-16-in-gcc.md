@@ -157,3 +157,27 @@ turning the type on there broke every probe, so the frontend maps tyExtended
 on x86-64 only. **Precision** (stage 2): arithmetic is double's, so
 LDBL_MANT_DIG stays 53 and `1.0L/3` prints ...315 at 18 places where gcc
 prints ...333. **binary128** targets (stage 3).
+
+## Stage 1 done for i386 — 2026-12-03
+
+`long double` is `tyExtended` on i386 too: sizeof/_Alignof 12/4 as gcc -m32,
+x87 80-bit bytes in memory, values in xmm0 as doubles converted through st(0)
+at memory boundaries (ir_codegen386.inc: symbol, field/element/pointee loads
+and stores). Arguments take a 12-byte slot on both conventions: cdecl (the
+C-ABI call site, `fstp tbyte [esp+off]`) and pxx's internal one (a new
+`A32_EXT80` class in Arg32Class, three words, for the direct, indirect and
+virtual ladders); both callee spills copy three dwords. A cdecl result comes
+back in st(0) (`fld tbyte` of Result); the internal convention returns double
+bits in eax:edx as for a double. va_arg goes through `__pxx_va_arg_cross32`
+with size 12. crtl's %L, strtold and ldexpl needed nothing more.
+
+Test: c_long_double_x87_storage under --target=i386 against gcc -m32's
+output (c_long_double_x87_storage_i386.expected). The pxx-only build of the
+mixed-link source also matches on i386.
+
+Not yet on i386: a pxx object returning a STRUCT to gcc -m32 code crashes,
+with or without a long double in it (pxx takes the hidden result pointer in
+ecx, gcc -m32 pushes it as a hidden first argument and the callee pops it
+with `ret $4`). That is a separate i386 ABI bug, filed as
+bug-c-i386-a-struct-result-uses-ecx-where-gcc-m32-passes-a-hidden-stack-pointer;
+the i386 mixed-link row lands with its fix.

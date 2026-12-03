@@ -917,6 +917,36 @@ begin
   EmitB($83); EmitB($C4); EmitB($08);
 end;
 
+{ C `long double` on i386 is the x87 80-bit type in a 12-byte, 4-aligned slot
+  (gcc -m32). The value model stays a double in xmm0; these convert at the
+  memory boundary through st(0), as x86-64 does with rax.
+  bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
+procedure EmitXmm0ToSt0_386;
+{ sub esp,8 ; movsd [esp],xmm0 ; fld qword [esp] ; add esp,8 }
+begin
+  EmitB($83); EmitB($EC); EmitB($08);
+  EmitB($F2); EmitB($0F); EmitB($11); EmitB($04); EmitB($24);
+  EmitB($DD); EmitB($04); EmitB($24);
+  EmitB($83); EmitB($C4); EmitB($08);
+end;
+
+procedure EmitSt0ToXmm0_386;
+{ sub esp,8 ; fstp qword [esp] ; movsd xmm0,[esp] ; add esp,8 }
+begin
+  EmitB($83); EmitB($EC); EmitB($08);
+  EmitB($DD); EmitB($1C); EmitB($24);
+  EmitB($F2); EmitB($0F); EmitB($10); EmitB($04); EmitB($24);
+  EmitB($83); EmitB($C4); EmitB($08);
+end;
+
+procedure EmitPushExt386;
+{ xmm0 (double) -> a 12-byte 80-bit argument slot pushed on the stack }
+begin
+  EmitXmm0ToSt0_386;
+  EmitB($83); EmitB($EC); EmitB($0C);           { sub esp, 12 }
+  EmitB($DB); EmitB($3C); EmitB($24);           { fstp tbyte [esp] }
+end;
+
 procedure EmitFloatCallWriter386(const name: AnsiString; a1: Integer; a2: Integer; passArgs: Boolean);
 { Value in xmm0. Spill to a stack slot, pass its address (plus decimals and the
   field WIDTH for the fixed writer) to the builtinheap float writer. }
@@ -2051,6 +2081,21 @@ begin
         IREmit386CheckScalarSym(IRA[node], 'load');
         si := IRA[node];
         tk := Syms[si].TypeKind;
+        if tk = tyExtended then
+        begin
+          { C long double: fld tbyte from its 12-byte slot, then -> xmm0. }
+          if Syms[si].Kind = skGlobal then
+            begin EmitB($DB); EmitB($2D); EmitGlobRef(Syms[si].Offset); end   { fld tbyte [abs] }
+          else if (Syms[si].Kind = skParam) and Syms[si].IsRef then
+          begin
+            EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset);              { mov eax, [ebp+off] }
+            EmitB($DB); EmitB($28);                                        { fld tbyte [eax] }
+          end
+          else
+            begin EmitB($DB); EmitB($AD); EmitI32(Syms[si].Offset); end;  { fld tbyte [ebp+off] }
+          EmitSt0ToXmm0_386;
+          Exit;
+        end;
         if TypeIsFloat(tk) then
         begin
           { Float load -> xmm0 (Single widened to double). }
@@ -2459,6 +2504,21 @@ begin
           IREmitNode386(IRB[node]);
           if not TypeIsFloat(IntToTypeKind(IRTk[IRB[node]])) then
             EmitIntToXmm386(0, IntToTypeKind(IRTk[IRB[node]]));   { int -> xmm0 (64-bit/unsigned aware) }
+          if tk = tyExtended then
+          begin
+            { C long double: xmm0 -> st(0) -> fstp tbyte into the 12-byte slot. }
+            EmitXmm0ToSt0_386;
+            if Syms[si].Kind = skGlobal then
+              begin EmitB($DB); EmitB($3D); EmitGlobRef(Syms[si].Offset); end  { fstp tbyte [abs] }
+            else if (Syms[si].Kind = skParam) and Syms[si].IsRef then
+            begin
+              EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset);             { mov eax, [ebp+off] }
+              EmitB($DB); EmitB($38);                                       { fstp tbyte [eax] }
+            end
+            else
+              begin EmitB($DB); EmitB($BD); EmitI32(Syms[si].Offset); end; { fstp tbyte [ebp+off] }
+            Exit;
+          end;
           if tk = tySingle then
             begin EmitB($F2); EmitB($0F); EmitB($5A); EmitB($C0); end;   { cvtsd2ss xmm0, xmm0 }
           if Syms[si].Kind = skGlobal then
@@ -4171,7 +4231,9 @@ begin
                                          Procs[procIdx].Params[nArgs].IsRef,
                                          Procs[procIdx].Params[nArgs].IsArray) then
                   tk := tyPointer;
-                if (tk = tyDouble) or (tk = tyExtended) or Is64Bit386(tk) then
+                if tk = tyExtended then
+                  Inc(argBytes, 12)   { C long double: 80 bits in gcc's 12-byte slot }
+                else if (tk = tyDouble) or Is64Bit386(tk) then
                   Inc(argBytes, 8)
                 else
                   Inc(argBytes, 4);
@@ -4198,7 +4260,9 @@ begin
               else
               begin
                 tk := IntToTypeKind(IRTk[IRA[argNode]]);
-                if TypeIsFloat(tk) or Is64Bit386(tk) then
+                if tk = tyExtended then
+                  Inc(argBytes, 12)
+                else if TypeIsFloat(tk) or Is64Bit386(tk) then
                   Inc(argBytes, 8)
                 else
                   Inc(argBytes, 4);
@@ -4276,7 +4340,11 @@ begin
               else
               begin
                 tk := IntToTypeKind(IRTk[IRA[argNode]]);
-                if TypeIsFloat(tk) then tk := tyDouble
+                if tk = tyExtended then
+                begin
+                  { long double is not promoted: its own 12-byte slot }
+                end
+                else if TypeIsFloat(tk) then tk := tyDouble
                 else if not Is64Bit386(tk) then tk := tyInteger;
               end;
             end;
@@ -4295,7 +4363,17 @@ begin
               end;
               Inc(sz, recDw386 * 4);
             end
-            else if (tk = tyDouble) or (tk = tyExtended) then
+            else if tk = tyExtended then
+            begin
+              { C long double: xmm0 -> st(0) -> fstp tbyte [esp+off], 12 bytes }
+              IREmitNode386(IRA[argNode]);
+              if not TypeIsFloat(IntToTypeKind(IRTk[IRA[argNode]])) then
+                EmitIntToXmm386(0, IntToTypeKind(IRTk[IRA[argNode]]));
+              EmitXmm0ToSt0_386;
+              EmitB($DB); EmitB($BC); EmitB($24); EmitI32(sz);  { fstp tbyte [esp+off] }
+              Inc(sz, 12);
+            end
+            else if tk = tyDouble then
             begin
               IREmitNode386(IRA[argNode]);               { float -> xmm0 (double) }
               if not TypeIsFloat(IntToTypeKind(IRTk[IRA[argNode]])) then
@@ -4455,6 +4533,17 @@ begin
             Continue;
           end;
           argCls := Arg32Class(procIdx, nArgs, IntToTypeKind(IRTk[IRA[argNode]]));
+          if argCls = A32_EXT80 then
+          begin
+            { C long double (named or variadic tail): 12 bytes of x87 80-bit. }
+            if not TypeIsFloat(IntToTypeKind(IRTk[IRA[argNode]])) then
+              EmitIntToXmm386(0, IntToTypeKind(IRTk[IRA[argNode]]));
+            EmitPushExt386;
+            Inc(argBytes, 12);
+            Inc(nArgs);
+            Inc(vaK); if vaK >= vaNvw then argNode := -1 else argNode := vaOrder[vaK];
+            Continue;
+          end;
           if argCls = A32_RECORD then
           begin
             { By-value record of 5..8 bytes on the INTERNAL convention: eax:edx
@@ -4799,6 +4888,13 @@ begin
               EmitIntToXmm386(0, IntToTypeKind(IRTk[IRA[argNode]]));  { int -> xmm0 (64-bit/unsigned aware) }
             EmitFloatSpill386;                       { sub esp,8; movsd [esp],xmm0 }
           end
+          else if argCls = A32_EXT80 then
+          begin
+            { C long double: 12 bytes of x87 80-bit. }
+            if not TypeIsFloat(IntToTypeKind(IRTk[IRA[argNode]])) then
+              EmitIntToXmm386(0, IntToTypeKind(IRTk[IRA[argNode]]));
+            EmitPushExt386;
+          end
           else if argCls = A32_SINGLE then
           begin
             if not TypeIsFloat(IntToTypeKind(IRTk[IRA[argNode]])) then
@@ -4947,6 +5043,13 @@ begin
             if not TypeIsFloat(IntToTypeKind(IRTk[IRA[argNode]])) then
               EmitIntToXmm386(0, IntToTypeKind(IRTk[IRA[argNode]]));
             EmitFloatSpill386;                       { sub esp,8; movsd [esp],xmm0 }
+          end
+          else if argCls = A32_EXT80 then
+          begin
+            { C long double: 12 bytes of x87 80-bit. }
+            if not TypeIsFloat(IntToTypeKind(IRTk[IRA[argNode]])) then
+              EmitIntToXmm386(0, IntToTypeKind(IRTk[IRA[argNode]]));
+            EmitPushExt386;
           end
           else if argCls = A32_SINGLE then
           begin
@@ -5225,6 +5328,12 @@ begin
       begin
         IREmitNode386(IRA[node]);                    { address -> eax }
         tk := IntToTypeKind(IRTk[node]);
+        if tk = tyExtended then
+        begin
+          EmitB($DB); EmitB($28);                    { fld tbyte [eax] }
+          EmitSt0ToXmm0_386;
+          Exit;
+        end;
         if TypeIsFloat(tk) then
         begin
           if tk = tySingle then
@@ -5497,6 +5606,12 @@ begin
           EmitFloatSpill386;
           IREmitNode386(IRA[node]);                  { address -> eax }
           EmitFloatUnspill386;
+          if tk = tyExtended then
+          begin
+            EmitXmm0ToSt0_386;
+            EmitB($DB); EmitB($38);                  { fstp tbyte [eax] }
+            Exit;
+          end;
           if tk = tySingle then
           begin
             EmitAsm386([

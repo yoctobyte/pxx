@@ -2526,7 +2526,8 @@ begin
       node := AllocNode(AN_FLOAT_LIT);
       ASTIVal[node] := CurTok.IVal;
       if (CAttrFlags[TokPos - 1] and 64) <> 0 then ASTTk[node] := Ord(tySingle)
-      else if ((CAttrFlags[TokPos - 1] and 16) <> 0) and (TargetArch = TARGET_X86_64) then
+      else if ((CAttrFlags[TokPos - 1] and 16) <> 0) and
+              ((TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386)) then
         ASTTk[node] := Ord(tyExtended)   { `1.5L` is a long double (bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc) }
       else ASTTk[node] := Ord(tyDouble);
       Next;
@@ -8946,15 +8947,16 @@ begin
   else if isFloatTy then
   begin
     Result := base;
-    { `long double` on x86-64 is the x87 80-bit type, in gcc's 16/16 slot:
-      tyExtended (i386's 12/4 follows once its backend has the 80-bit paths). Its VALUE travels as a
+    { `long double` on x86-64 and i386 is the x87 80-bit type, in gcc's slot
+      (16/16 on x86-64, 12/4 on i386): tyExtended. Its VALUE travels as a
       double like every other float here; memory holds the 80-bit pattern,
       so structs, arrays and calls agree with gcc byte for byte. arm32 and
       xtensa: long double IS double (AAPCS / xtensa ABI). binary128 targets
       keep double until they get their own type.
       bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
-    if (base = tyDouble) and (longCount >= 1) and (TargetArch = TARGET_X86_64) then
-      Result := tyExtended;   { i386 next: its backend has no 80-bit memory paths yet }
+    if (base = tyDouble) and (longCount >= 1) and
+       ((TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386)) then
+      Result := tyExtended;
   end
   else if base = tyInt128 then
   begin
@@ -23491,7 +23493,11 @@ begin
         variadic arg (overflow anchor) is at [ebp+8+namedBytes]. No register save. }
       sz := 0;
       for i := 0 to nparams - 1 do
-        if ((ptypes[i] = tyDouble) or (ptypes[i] = tyInt64) or (ptypes[i] = tyUInt64)) and
+        if (ptypes[i] = tyExtended) and
+           (not Syms[Procs[procIdx].Params[i].SymIdx].IsRef) and
+           (not Syms[Procs[procIdx].Params[i].SymIdx].IsArray) then
+          Inc(sz, 12)
+        else if ((ptypes[i] = tyDouble) or (ptypes[i] = tyInt64) or (ptypes[i] = tyUInt64)) and
            (not Syms[Procs[procIdx].Params[i].SymIdx].IsRef) and
            (not Syms[Procs[procIdx].Params[i].SymIdx].IsArray) then
           Inc(sz, 8)
@@ -23658,6 +23664,7 @@ begin
         for j := 0 to i - 1 do
         begin
           if Syms[Procs[procIdx].Params[j].SymIdx].IsRef then Inc(sz, 4)
+          else if ptypes[j] = tyExtended then Inc(sz, 12)
           else if (ptypes[j] = tyDouble) or (ptypes[j] = tyInt64) or (ptypes[j] = tyUInt64) then Inc(sz, 8)
           else Inc(sz, 4);
         end;
@@ -23666,9 +23673,20 @@ begin
       for j := i + 1 to nparams - 1 do
       begin
         if Syms[Procs[procIdx].Params[j].SymIdx].IsRef then Inc(sz, 4)
+        else if ptypes[j] = tyExtended then Inc(sz, 12)
         else if (ptypes[j] = tyDouble) or (ptypes[j] = tyInt64) or (ptypes[j] = tyUInt64) then Inc(sz, 8)
         else Inc(sz, 4);
       end;
+      if (not Syms[idx].IsRef) and (ptypes[i] = tyExtended) then
+      begin
+        { C long double: 12 bytes of x87 80-bit, three dwords }
+        for j := 0 to 2 do
+        begin
+          EmitB($8B); EmitB($85); EmitI32(8 + sz + j * 4);        { mov eax, [ebp+disp] }
+          EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset + j * 4);
+        end;
+      end
+      else
       if (not Syms[idx].IsRef) and
          ((ptypes[i] = tyDouble) or (ptypes[i] = tyInt64) or (ptypes[i] = tyUInt64)) then
       begin

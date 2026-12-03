@@ -2554,6 +2554,8 @@ begin
                                  Procs[procIdx].Params[j].IsRef,
                                  Procs[procIdx].Params[j].IsArray) then
           Inc(sz, 4)
+        else if Procs[procIdx].Params[j].TypeKind = tyExtended then
+          Inc(sz, 12)                                { C long double: x87 80-bit, 12-byte slot }
         else if Procs[procIdx].Params[j].TypeKind = tyDouble then
           Inc(sz, 8)
         else if Procs[procIdx].Params[j].TypeKind = tySingle then
@@ -2582,6 +2584,18 @@ begin
          (Syms[idx].TypeKind = tySet) then
       begin
         for j := 0 to (TypeSlotSize(tySet) div 4) - 1 do
+        begin
+          EmitB($8B); EmitB($85); EmitI32(8 + sz + j * 4);      { mov eax, [ebp+disp] }
+          EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset + j * 4);
+        end;
+      end
+      else if (Syms[idx].TypeKind = tyExtended) and
+              (not ABIParamSlotIsPointer(Syms[idx].TypeKind, Syms[idx].IsRef,
+                                         Syms[idx].IsArray)) then
+      begin
+        { By-value C long double: its 12 bytes of x87 80-bit, three dwords.
+          bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
+        for j := 0 to 2 do
         begin
           EmitB($8B); EmitB($85); EmitI32(8 + sz + j * 4);      { mov eax, [ebp+disp] }
           EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset + j * 4);

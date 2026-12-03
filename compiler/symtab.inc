@@ -4908,8 +4908,12 @@ begin
   else Result := 8;
   { __int128 is 16-aligned on every 64-bit psABI (gcc: _Alignof 16). }
   if (Ord(tk) = 32) or (Ord(tk) = 33) then Result := 16;
-  { x86-64 long double: _Alignof 16. On i386 TypeFieldAlign caps it at 4. }
-  if (Ord(tk) = 20) and (TargetArch <> TARGET_I386) then Result := 16;
+  { C long double (x87 80-bit): _Alignof 16 on x86-64, 4 on i386 (gcc -m32),
+    and the 12-byte slot would otherwise round to 8 here. }
+  if Ord(tk) = 20 then
+  begin
+    if TargetArch = TARGET_I386 then Result := 4 else Result := 16;
+  end;
 end;
 
 { GCC's 128-bit integers. Not ordinal and not TypeSigned on purpose (see the
@@ -5586,6 +5590,10 @@ const
   A32_DOUBLE = 2;   { two words — a Double by value; the value is in the arch float reg }
   A32_SINGLE = 3;   { one word — narrow the double-valued register to single first }
   A32_SET    = 4;   { eight words — copied inline from the set's address }
+  A32_EXT80  = 6;   { three words — a C `long double` by value on i386: the x87
+                      80-bit value in gcc's 12-byte slot (only i386 maps C
+                      long double to tyExtended among the 32-bit targets).
+                      bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
   A32_RECORD = 5;   { ceil(RecSize/4) words — a by-value RECORD, copied inline
                       from its address exactly as A32_SET is. Ask Arg32Words for
                       the count; it is the only class whose width depends on the
@@ -5615,6 +5623,7 @@ begin
   end
   else if cls = A32_SET then Arg32Words := TypeSlotSize(tySet) div 4
   else if (cls = A32_PAIR64) or (cls = A32_DOUBLE) then Arg32Words := 2
+  else if cls = A32_EXT80 then Arg32Words := 3
   else Arg32Words := 1;
 end;
 
@@ -5640,7 +5649,8 @@ begin
   if (procIdx < 0) or (paramIdx >= Procs[procIdx].ParamCount) then
   begin
     if (argTk = tyInt64) or (argTk = tyUInt64) then Arg32Class := A32_PAIR64
-    else if argTk = tyDouble then Arg32Class := A32_DOUBLE;
+    else if argTk = tyDouble then Arg32Class := A32_DOUBLE
+    else if argTk = tyExtended then Arg32Class := A32_EXT80;
     Exit;
   end;
   { A by-reference parameter is the ADDRESS: always one word, whatever it points
@@ -5682,6 +5692,8 @@ begin
     Arg32Class := A32_PAIR64
   else if ptk = tyDouble then
     Arg32Class := A32_DOUBLE
+  else if ptk = tyExtended then
+    Arg32Class := A32_EXT80
   else if ptk = tySingle then
     Arg32Class := A32_SINGLE;
 end;
@@ -17872,6 +17884,21 @@ begin
           bug-a-a-function-returning-a-dynamic-array-is-refused-on-every-cross-target }
         EmitB($8B); EmitB($85); EmitI32(Syms[retSymIdx].Offset);   { mov eax, [ebp+off] }
       end
+      else if (Syms[retSymIdx].TypeKind = tyExtended) and (not Syms[retSymIdx].IsArray) and
+              (Syms[retSymIdx].Kind = skLocal) then
+      begin
+        { C long double result (12-byte x87 slot). The C ABI returns it in
+          st(0): the fld tbyte below. The internal convention returns a float
+          as double bits in eax:edx, so narrow through st(0) for it.
+          bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
+        if not CdeclResultInFpReg(retSymIdx) then
+        begin
+          EmitB($DB); EmitB($AD); EmitI32(Syms[retSymIdx].Offset);   { fld tbyte [ebp+off] }
+          EmitB($83); EmitB($EC); EmitB($08);                        { sub esp, 8 }
+          EmitB($DD); EmitB($1C); EmitB($24);                        { fstp qword [esp] }
+          EmitAsm386(['pop eax', 'pop edx']);
+        end;
+      end
       else
       begin
         if Syms[retSymIdx].IsArray or (Syms[retSymIdx].Kind <> skLocal) or
@@ -17915,7 +17942,9 @@ begin
       so pushing them and `fld`ing at the declared width is the exact inverse. }
     if CdeclResultInFpReg(retSymIdx) then
     begin
-      if Syms[retSymIdx].TypeKind = tySingle then
+      if Syms[retSymIdx].TypeKind = tyExtended then
+        begin EmitB($DB); EmitB($AD); EmitI32(Syms[retSymIdx].Offset); end   { fld tbyte [ebp+off] }
+      else if Syms[retSymIdx].TypeKind = tySingle then
       begin
         EmitAsm386([
           'push eax',
