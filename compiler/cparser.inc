@@ -2396,6 +2396,36 @@ begin
   Result := node;
 end;
 
+function CExeAliasTarget(const name: AnsiString): AnsiString;
+{ In an EXECUTABLE (not --emit-obj, not --shared) an alias name -- file-scope
+  `__asm(".globl add\nadd = impl_add")` or `__attribute__((alias("impl_add")))`
+  -- has no writer that binds it: the object writer plans the alias symbols
+  (ObjPlanFsaAliases), the executable writer has nothing, so a use of the
+  alias became a dynamic import and the program died at start with `symbol
+  lookup error: undefined symbol: add` (a data alias was refused as an
+  undefined extern). The alias IS the target's address, so a use resolves to
+  the target by name. Chains (a = b, b = c) are followed a few steps; a name
+  that is not an alias, or whose target this file does not name, is returned
+  unchanged. bug-c-an-alias-in-an-executable-becomes-a-dynamic-import }
+var j, depth: Integer; cur: AnsiString; hit: Boolean;
+begin
+  Result := name;
+  if EmitObjMode or EmitSharedMode or (CFsaAliasCount = 0) then Exit;
+  cur := name;
+  for depth := 1 to 8 do
+  begin
+    hit := False;
+    for j := 0 to CFsaAliasCount - 1 do
+      if CFsaAliasName[j] = cur then
+      begin
+        cur := CFsaAliasTarget[j]; hit := True; Break;
+      end;
+    if not hit then Break;
+  end;
+  if cur = name then Exit;
+  if (FindProc(cur) >= 0) or (FindSym(cur) >= 0) then Result := cur;
+end;
+
 function ParseCPrimary: Integer;
 var chooseCond: Int64; chooseA, chooseB: Integer;
     node, idx, procIdx, argHead, argTail, argNode, valNode, calleeNode: Integer;
@@ -2407,6 +2437,7 @@ var chooseCond: Int64; chooseA, chooseB: Integer;
     vaN8, vaC0, vaC1, vaMask, vaTmp, vaSavedRec, vaSeq: Integer;
     vaA64Cnt, vaSzArg: Integer;
     fraSym, fraIdn, fraArg: Integer;   { __builtin_frame_address }
+    sAl: Integer;   { CExeAliasTarget's shadow check }
     vaRvBytes, vaRvAlign: Integer;  { RV32 variadic tail slot, per ABIRV32VaArgDesc }
     vaRvByVal: Boolean;
     vaA32Bytes, vaA32Align: Integer;  { AAPCS32 variadic tail slot, per ABIA32VaArgDesc }
@@ -2577,6 +2608,13 @@ begin
         Exit;
       end;
       Next;
+      { an alias name in an executable is its target (CExeAliasTarget); a local
+        or parameter of the same name shadows it }
+      if (CFsaAliasCount > 0) and not EmitObjMode and not EmitSharedMode then
+      begin
+        sAl := FindSym(name);
+        if (sAl < 0) or (Syms[sAl].Kind = skGlobal) then name := CExeAliasTarget(name);
+      end;
       { varargs builtins, desugared over stdarg.h's va_list struct + the pure-C
         __pxx_va_* helpers (so the only special codegen is the variadic prologue). }
       if (name = '_Generic') and (CurTok.Kind = tkLParen) then

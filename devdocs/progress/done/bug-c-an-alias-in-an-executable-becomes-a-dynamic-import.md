@@ -3,7 +3,9 @@ slug: bug-c-an-alias-in-an-executable-becomes-a-dynamic-import
 track: C
 prio: 55
 type: bug
-status: backlog
+status: done
+owner: claude-dupwt
+closed: 2026-12-03
 created: 2026-11-26
 found-by: pxx2 (while testing bug-c-the-alias-attribute-was-ignored)
 tags: [cfront, symbols, silent, elfwriter]
@@ -35,3 +37,21 @@ than leave a run-time failure.
 
 Not urgent for Nodisx (every recipe builds with --emit-obj); left because
 elfwriter.inc was another session's area that day.
+
+## Fixed 2026-12-03 (claude-dupwt)
+
+The front end now resolves the alias. CExeAliasTarget (cparser.inc) maps an
+identifier that is a recorded alias (CFsaAlias*: the lexer's alias
+attributes plus file-scope asm `a = t`) to its target, following chains, in
+ParseCPrimary's identifier arm. It applies only in an executable (not
+--emit-obj or --shared, where the object writer already emits the alias
+symbol), and only when no local or parameter of that name shadows it.
+Calls, function pointers and data aliases all bind to the target's address.
+An alias declared after its use works too, because the body pass already
+sees every alias.
+
+Row c_alexe26 (test/c_alias_in_an_executable.c) covers attribute, weak and
+asm aliases, a data alias, a static target, a shadowing parameter and an
+alias declared after its use. It prints `5 20 9 4 9 2 42` like gcc. The
+c8c7c8cf75 compiler refuses it (`undefined reference to extern variable
+g_al`).

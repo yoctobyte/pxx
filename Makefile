@@ -30355,6 +30355,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_tyvoid26 | diff -u test/c_typeof_of_void_pointer_deref.expected -
 	./$(COMPILER) test/c_weak_directive_asm_in_function_body.c $(TESTTMP)/c_wkasm26
 	$(TESTTMP)/c_wkasm26 | diff -u test/c_weak_directive_asm_in_function_body.expected -
+	./$(COMPILER) test/c_alias_in_an_executable.c $(TESTTMP)/c_alexe26
+	$(TESTTMP)/c_alexe26 | diff -u test/c_alias_in_an_executable.expected -
 	./$(COMPILER) test/c_stale_nonconst_flag_dead_ternary_arm.c $(TESTTMP)/c_tnstale26
 	$(TESTTMP)/c_tnstale26 | diff -u test/c_stale_nonconst_flag_dead_ternary_arm.expected -
 	./$(COMPILER) -idirafter test/c_idirafter_dir test/c_idirafter.c $(TESTTMP)/c_idaft26
