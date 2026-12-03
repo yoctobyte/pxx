@@ -925,11 +925,14 @@ begin
   end;
   { f/F/l/L suffix. The value is carried as double bits either way -- but an
     f/F is a NARROWING and has to be applied, so remember which we saw and round
-    once the bits exist (below). l/L is long double, which we map to double. }
+    once the bits exist (below). l/L is long double: the value is still double bits, the TYPE is long double
+    (flag 16, read by the parser). }
   fSuffix := False;
   if (SrcPos <= Length(Source)) and (Source[SrcPos] in ['f','F','l','L']) then
   begin
     if Source[SrcPos] in ['f','F'] then fSuffix := True;
+    { l/L: long double -- the parser types the literal from this flag }
+    if Source[SrcPos] in ['l','L'] then CLexLongCount := 1;
     Inc(SrcPos);
   end;
 
@@ -1010,6 +1013,8 @@ begin
   if (SrcPos <= Length(Source)) and (Source[SrcPos] in ['f','F','l','L']) then
   begin
     if Source[SrcPos] in ['f','F'] then fSuffix := True;
+    { l/L: long double -- the parser types the literal from this flag }
+    if Source[SrcPos] in ['l','L'] then CLexLongCount := 1;
     Inc(SrcPos);
   end;
   fs := Copy(Source, numStart, valEnd - numStart);

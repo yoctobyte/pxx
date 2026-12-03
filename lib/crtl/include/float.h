@@ -38,7 +38,12 @@
 #define DBL_DECIMAL_DIG 17
 #define DBL_HAS_SUBNORM 1
 
-/* long double == double on pxx targets (no extended-precision type) */
+/* long double: on x86-64 it is the x87 80-bit type in gcc's 16-byte slot,
+   but its arithmetic is still done at double precision, so these describe
+   what a pxx long double can actually hold: double's. They become the x87
+   values when the 80-bit arithmetic lands (stage 2 of
+   bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc). Elsewhere long double
+   is double. */
 #define LDBL_MANT_DIG 53
 #define LDBL_DIG 15
 #define LDBL_MIN_EXP (-1021)

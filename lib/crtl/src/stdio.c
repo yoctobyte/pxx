@@ -709,13 +709,15 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
        only the low half AND left the high half in the varargs slot, which the
        NEXT conversion then consumed — one wrong value plus every later argument
        shifted (bug-crtl-printf-ll-ilp32). On LP64 long == long long, which is why
-       this went unnoticed. `L` (long double) is accepted and treated as double:
-       pxx models long double AS double, and a double is what the varargs slot
-       carries — so %Lf/%Le/%Lg format like %f/%e/%g (c-testsuite 00204). */
-    int lng = 0;
+       this went unnoticed. `L` (long double) reads a LONG DOUBLE vararg: on
+       x86-64/i386 that is the 80-bit x87 type, passed in memory, so reading a
+       double there took the wrong slot (c-testsuite 00204; formatting is still
+       done at double precision). bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc */
+    int lng = 0, ldbl = 0;
     while (fmt[i] == 'l' || fmt[i] == 'h' || fmt[i] == 'z' || fmt[i] == 'j' ||
            fmt[i] == 't' || fmt[i] == 'L') {
       if (fmt[i] == 'l') lng++;
+      if (fmt[i] == 'L') ldbl = 1;
       i++;
     }
 
@@ -821,7 +823,7 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
       /* hex float. Consuming the double here is not optional: falling through
          to the unknown-conversion path left it on the stack and crashed every
          32-bit target on the NEXT specifier. */
-      double dv = va_arg(ap, double);
+      double dv = ldbl ? (double)va_arg(ap, long double) : va_arg(ap, double);
       nl = __crtl_atoa(fbuf, dv, prec, k == 'A', alt);
       s = fbuf;
     } else if (k == 'f' || k == 'F' || k == 'e' || k == 'E' || k == 'g' || k == 'G') {
@@ -829,7 +831,7 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
          render. %f fixed (default prec 6); %g significant digits (default 6),
          shortest of %e/%f with trailing zeros stripped — the form lua's
          "%.14g" needs. %e shares the g path with a forced exponent prec. */
-      double dv = va_arg(ap, double);
+      double dv = ldbl ? (double)va_arg(ap, long double) : va_arg(ap, double);
       if (k == 'g' || k == 'G') {
         nl = __crtl_gtoa(fbuf, dv, prec < 0 ? 6 : (prec == 0 ? 1 : prec), k == 'G', 0);
       } else if (k == 'e' || k == 'E') {
@@ -1662,7 +1664,7 @@ int vsscanf(const char *s, const char *fmt, va_list ap) {
     }
     p++; /* past '%' */
     {
-      int lng = 0, shrt = 0, suppress = 0, width = -1;
+      int lng = 0, shrt = 0, suppress = 0, width = -1, ldbl = 0;
       char conv;
       /* '*' suppresses assignment: the field is CONSUMED but no argument is
          taken and it does not count towards the return value. */
@@ -1677,6 +1679,7 @@ int vsscanf(const char *s, const char *fmt, va_list ap) {
       }
       while (*p == 'l' || *p == 'L' || *p == 'h') {
         if (*p == 'l' || *p == 'L') lng++; else shrt++;
+        if (*p == 'L') ldbl = 1;
         p++;
       }
       conv = *p;
@@ -1737,7 +1740,8 @@ int vsscanf(const char *s, const char *fmt, va_list ap) {
         if (end == nsrc) break;
         s += (end - nsrc);
         if (!suppress) {
-          if (lng >= 1) *va_arg(ap, double *) = v;
+          if (ldbl) *va_arg(ap, long double *) = v;
+          else if (lng >= 1) *va_arg(ap, double *) = v;
           else *va_arg(ap, float *) = (float)v;
           count++;
         }
@@ -1915,7 +1919,7 @@ int vfscanf(FILE *fp, const char *fmt, va_list ap) {
     }
     p++;                                          /* past '%' */
     {
-      int lng = 0, shrt = 0, suppress = 0, width = -1;
+      int lng = 0, shrt = 0, suppress = 0, width = -1, ldbl = 0;
       char conv;
       if (*p == '*') { suppress = 1; p++; }
       if (*p >= '0' && *p <= '9') {
@@ -1924,6 +1928,7 @@ int vfscanf(FILE *fp, const char *fmt, va_list ap) {
       }
       while (*p == 'l' || *p == 'L' || *p == 'h') {
         if (*p == 'l' || *p == 'L') lng++; else shrt++;
+        if (*p == 'L') ldbl = 1;
         p++;
       }
       conv = *p;
@@ -2036,7 +2041,8 @@ int vfscanf(FILE *fp, const char *fmt, va_list ap) {
            characters left consumed, exactly as for the integers above. */
         if (end != buf + n) goto done;
         if (!suppress) {
-          if (lng >= 1) *va_arg(ap, double *) = v;
+          if (ldbl) *va_arg(ap, long double *) = v;
+          else if (lng >= 1) *va_arg(ap, double *) = v;
           else *va_arg(ap, float *) = (float)v;
           count++;
         }

@@ -57,6 +57,7 @@ void __pxx_va_start_impl(struct __pxx_va_elem *ap, void *save,
                          unsigned int gpoff, void *overflow, unsigned int fpoff);
 void *__pxx_va_arg_gp(struct __pxx_va_elem *ap);
 void *__pxx_va_arg_fp(struct __pxx_va_elem *ap);
+void *__pxx_va_arg_ld(struct __pxx_va_elem *ap);
 void *__pxx_va_arg_cross(struct __pxx_va_elem *ap);
 void *__pxx_va_arg_a64_fp(struct __pxx_va_elem *ap);
 void __pxx_va_arg_agg_a64(struct __pxx_va_elem *ap, void *dst,

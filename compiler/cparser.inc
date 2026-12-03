@@ -2495,6 +2495,8 @@ begin
       node := AllocNode(AN_FLOAT_LIT);
       ASTIVal[node] := CurTok.IVal;
       if (CAttrFlags[TokPos - 1] and 64) <> 0 then ASTTk[node] := Ord(tySingle)
+      else if ((CAttrFlags[TokPos - 1] and 16) <> 0) and (TargetArch = TARGET_X86_64) then
+        ASTTk[node] := Ord(tyExtended)   { `1.5L` is a long double (bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc) }
       else ASTTk[node] := Ord(tyDouble);
       Next;
       Result := node;
@@ -2903,6 +2905,9 @@ begin
           else
             helper := FindProc('__pxx_va_arg_cross');
         end
+        else if vt = tyExtended then
+          { x86-64 long double: always the overflow area, 16-aligned }
+          helper := FindProc('__pxx_va_arg_ld')
         else if TypeIsFloat(vt) then
           helper := FindProc('__pxx_va_arg_fp')
         else
@@ -6647,7 +6652,7 @@ begin
       it a no-op (silent wrong value, b381). Round-trip through an anonymous
       tySingle temp: the assignment store narrows and the reload widens on
       EVERY backend, reusing the proven slot-narrowing paths. }
-    if (castDepth = 0) and (castTk = tySingle) and (opTk = tyDouble) then
+    if (castDepth = 0) and (castTk = tySingle) and ((opTk = tyDouble) or (opTk = tyExtended)) then
     begin
       Result := CNarrowSingle(operand);   { the helper this was extracted into }
       Exit;
@@ -6672,18 +6677,24 @@ begin
       of which lies -- normalise-dont-special-case.md, so the fix is to stop it
       lying rather than to teach the variadic path about casts.
       bug-c-a-float-to-double-cast-is-a-retag-not-a-conversion }
-    if (castDepth = 0) and (castTk = tyDouble) and (opTk = tySingle) then
+    { The same conversion between double and LONG DOUBLE, either way, and
+      single -> long double: the kind decides how a variadic argument travels
+      (a long double in memory, a double in an XMM register), so a retag that
+      kept the operand's kind sent `(double)ld` to the memory area and
+      `(long double)d` to a register. bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
+    if (castDepth = 0) and TypeIsFloat(castTk) and TypeIsFloat(opTk) and
+       (castTk <> opTk) and (castTk <> tySingle) then
     begin
-      frTmp := AllocVar('', tyDouble);
-      frIdn := AllocNode(AN_IDENT); ASTIVal[frIdn] := frTmp; ASTTk[frIdn] := Ord(tyDouble);
+      frTmp := AllocVar('', castTk);
+      frIdn := AllocNode(AN_IDENT); ASTIVal[frIdn] := frTmp; ASTTk[frIdn] := Ord(castTk);
       frAsn := AllocNode(AN_ASSIGN); ASTLeft[frAsn] := frIdn; ASTRight[frAsn] := operand;
-      ASTTk[frAsn] := Ord(tyDouble);
+      ASTTk[frAsn] := Ord(castTk);
       frSeq := AllocNode(AN_SEQ); ASTLeft[frSeq] := frAsn; ASTRight[frSeq] := -1;
       node := AllocNode(AN_COMPOUND_LITERAL);
-      ASTIVal[node] := frTmp; ASTLeft[node] := frSeq; ASTTk[node] := Ord(tyDouble);
+      ASTIVal[node] := frTmp; ASTLeft[node] := frSeq; ASTTk[node] := Ord(castTk);
       operand := node;
       node := AllocNode(AN_DEREF);   { COMPOUND_LITERAL yields the ADDRESS }
-      ASTLeft[node] := operand; ASTTk[node] := Ord(tyDouble);
+      ASTLeft[node] := operand; ASTTk[node] := Ord(castTk);
       Result := node;
       Exit;
     end;
@@ -8895,7 +8906,18 @@ begin
   else if enumFixed then
     Result := base               { C23 `enum E : T`: T, already resolved }
   else if isFloatTy then
-    Result := base
+  begin
+    Result := base;
+    { `long double` on x86-64 is the x87 80-bit type, in gcc's 16/16 slot:
+      tyExtended (i386's 12/4 follows once its backend has the 80-bit paths). Its VALUE travels as a
+      double like every other float here; memory holds the 80-bit pattern,
+      so structs, arrays and calls agree with gcc byte for byte. arm32 and
+      xtensa: long double IS double (AAPCS / xtensa ABI). binary128 targets
+      keep double until they get their own type.
+      bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
+    if (base = tyDouble) and (longCount >= 1) and (TargetArch = TARGET_X86_64) then
+      Result := tyExtended;   { i386 next: its backend has no 80-bit memory paths yet }
+  end
   else if base = tyInt128 then
   begin
     if isUnsigned then Result := tyUInt128 else Result := tyInt128;

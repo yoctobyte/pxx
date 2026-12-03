@@ -1069,8 +1069,9 @@ double modf(double x, double *ip) {
   return x - i;
 }
 
-/* long double == double in pxx: ldexpl forwards to ldexp. */
-double ldexpl(double x, int e) { return ldexp(x, e); }
+/* ldexpl: a real long double in and out (glibc's ABI under --system-libs);
+   the scaling is ldexp's, at double precision for now. */
+long double ldexpl(long double x, int e) { return ldexp(x, e); }
 
 /* ---- float (single) variants — C99 <math.h> f-suffix family ------------- */
 /* Graphics/game C (cglm etc.) calls these; pxx computes in double and narrows

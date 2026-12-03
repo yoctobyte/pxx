@@ -2,10 +2,10 @@
 track: C
 prio: 65
 type: bug
-status: open
+status: working
 found: 2026-09-01
 found-by: frankC
-owner:
+owner: claude-pxx
 summary: "C `long double` is mapped to double (clexer.inc:342), so it is 8 bytes where gcc's is 16. MEASURED both sides: `struct { long double x; }` is sizeof 16 under gcc and 8 under pxx. Any such struct crossing a real C boundary therefore disagrees about its own SIZE before any calling-convention question is reached, and psABI puts an x87 member in MEMORY class where pxx would see one SSE eightbyte. Found by writing the NEGATIVE control for the new SysV classifier: the classifier's tyExtended refusal is unreachable from C because the frontend erases the distinction first, so a guard that looks like it covers long double cannot fire. Pre-existing and independent of the aggregate-classification work."
 ---
 
@@ -83,3 +83,77 @@ width. Starting point: the Pascal frontend's tyExtended already loads and
 stores 10-byte x87 values (ir.inc:11301), but its arithmetic narrows to
 double. Other targets follow their own psABI (aarch64/riscv64: IEEE binary128,
 16 bytes, soft-float). Prio raised. Queued after dhcpcd privsep (claude-dupwt).
+
+## Re-measured 2026-12-03 (claude-dupwt, master c8c7c8cf75) — and the plan
+
+| | gcc x86-64 | pxx x86-64 | gcc -m32 | pxx i386 |
+| --- | --- | --- | --- | --- |
+| sizeof / _Alignof(long double) | 16 / 16 | 8 / 8 | 12 / 4 | 8 / 8 |
+| `struct { char; long double; int; }` size, offsets | 48, 16, 32 | 24, 8, 16 | 20, 4, 16 | 16, 4, 12 |
+| `(1.0L/3.0L)` to 18 places | ...333333 | ...333315 | ...333333 | ...333315 |
+| LDBL_MANT_DIG | 64 | 53 | 64 | 53 |
+
+(The i386 row is internally inconsistent too: _Alignof says 8, the struct
+lays it out at 4.)
+
+**The x87 storage path is not a head start.** Pascal `Extended` reads as
+`tyExtended` and symtab says 10 bytes, but a record holding one is 24 bytes
+and an `array[0..2] of Extended` is 24 — the frontend narrows it to Double
+before layout, so the `fldt`/`fstpt` load arms in symtab.inc are practically
+dead code. Long double is a new value type end to end.
+
+Per-target psABI, which the type must follow (owner: "like gcc does"):
+x86-64 x87 80-bit in 16/16; i386 x87 80-bit in 12/4; aarch64, riscv32/64,
+wasm32 IEEE binary128 16/16 (soft-float); arm32 (AAPCS) and xtensa: long
+double IS double, 8/8 — those two are already right.
+
+### Stages (each one lands on its own with gcc-checked tests)
+
+1. **Type and storage (x86-64, i386).** `long double` becomes its own C type
+   with gcc's size/alignment, struct/array/sizeof/offsetof layout, values
+   stored as real x87 80-bit bit patterns: loads `fldt` and narrow, stores
+   widen and `fstpt`. Literals `1.0L` encoded at 80 bits. Conversions to and
+   from int/float/double. ABI: X87 class — parameters in memory, results in
+   st(0); varargs on the stack, 16-aligned. crtl printf `%Lf/%Le/%Lg` and
+   strtold read/write the 80-bit format. After this, every struct and call
+   agrees with gcc objects bit for bit; arithmetic is still double-precision,
+   so LDBL_MANT_DIG stays 53 rather than claim 64 — the remaining gap is
+   precision only, and float.h says so.
+2. **80-bit arithmetic.** + - * / compare, negation, conversions done on the
+   x87 stack so results match gcc's digits; LDBL_* to the x87 values; printf
+   and strtold at full precision; the *l math family at width.
+3. **binary128 targets** (aarch64, riscv, wasm32): 16/16 layout first
+   (soft-float storage via libgcc-style helpers), then arithmetic.
+
+Pascal `Extended` (float/feature-a-extended-is-an-alias-for-double) can ride
+on stage 1-2's IR support later; it has FPC's own layout (10-byte stride,
+16-aligned record field), so it is a separate front-end change.
+
+## Stage 1 done for x86-64 — 2026-12-03
+
+`long double` is `tyExtended` on x86-64: sizeof/_Alignof 16/16, gcc's struct,
+union and array layout, and the x87 80-bit pattern in memory. Values still
+travel as doubles; memory boundaries convert (`fldt`/`fstpt`):
+
+- IR_LOAD_MEM / IR_STORE_MEM (fields, elements, pointees); locals and globals
+  already went through symtab's dormant Extended arms, which now get used.
+- ABI: an argument is class X87 -> MEMORY, two 16-aligned stack eightbytes
+  (ABISysVArgPlace, SysVMemArgAlign16, `slotExt` in both C call arms); a
+  result comes back in st(0) (callee `fldt` of Result, caller
+  EmitX87PopSt0ToRax). Variadic tails too; va_arg reads the overflow area
+  16-aligned (`__pxx_va_arg_ld`).
+- `1.5L` is typed long double; casts between float kinds are real
+  conversions (a retag kept the operand's kind, so `(double)ld` and
+  `(long double)d` went to the wrong variadic bank).
+- crtl: printf %L reads a long double, scanf %L stores one, strtold and
+  ldexpl return one (glibc's ABI under --system-libs).
+
+Tests: c_long_double_x87_storage (layout, bytes, casts, crtl, against gcc)
+and c_long_double_mixed_link (pxx object + gcc main, both call directions,
+struct by value/pointer/result, many args, va_arg) in test-core.
+
+Not yet: **i386** stays double — its backend has no 80-bit memory paths, and
+turning the type on there broke every probe, so the frontend maps tyExtended
+on x86-64 only. **Precision** (stage 2): arithmetic is double's, so
+LDBL_MANT_DIG stays 53 and `1.0L/3` prints ...315 at 18 places where gcc
+prints ...333. **binary128** targets (stage 3).

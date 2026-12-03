@@ -4641,7 +4641,11 @@ begin
     17: Result := TARGET_PTR_SIZE;  { tyPointer }
     18: Result := 4;  { tySingle }
     19: Result := 8;  { tyDouble }
-    20: Result := 10; { tyExtended }
+    20: { tyExtended: the x87 80-bit value in the psABI's slot -- 16 bytes on
+          x86-64, 12 on i386 (gcc's sizeof(long double)). Only C `long double`
+          produces it; Pascal Extended still narrows to Double at parse.
+          bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
+        if TargetArch = TARGET_I386 then Result := 12 else Result := 16;
     21: Result := 32; { tySet }
     22: Result := 16; { tyVariant — 8-byte tag + 8-byte payload }
     23: Result := TARGET_PTR_SIZE; { tyAnsiString }
@@ -4904,6 +4908,8 @@ begin
   else Result := 8;
   { __int128 is 16-aligned on every 64-bit psABI (gcc: _Alignof 16). }
   if (Ord(tk) = 32) or (Ord(tk) = 33) then Result := 16;
+  { x86-64 long double: _Alignof 16. On i386 TypeFieldAlign caps it at 4. }
+  if (Ord(tk) = 20) and (TargetArch <> TARGET_I386) then Result := 16;
 end;
 
 { GCC's 128-bit integers. Not ordinal and not TypeSigned on purpose (see the
@@ -8335,6 +8341,45 @@ begin
       FloatResidentXmmOf := 8 + k;
       Exit;
     end;
+end;
+
+{ x86-64 long double (tyExtended) at a memory boundary. Values travel as
+  double bits like every other float; memory holds the x87 80-bit pattern.
+  Load: rax = address -> rax = double bits of [rax+disp].
+  Store: rax = address, rcx = double bits -> [rax+disp] as 80 bits.
+  bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
+procedure EmitX87LoadExtRaxDisp(disp: Integer);
+begin
+  EmitB($DB); EmitB($A8); EmitI32(disp);                { fldt [rax+disp32] }
+  EmitAsmX64(['sub rsp, 8']);
+  EmitB($DD); EmitB($1C); EmitB($24);                   { fstpl [rsp] }
+  EmitAsmX64(['pop rax']);
+end;
+
+procedure EmitX87StoreExtRaxDispFromRcx(disp: Integer);
+begin
+  EmitAsmX64(['push rcx']);
+  EmitB($DD); EmitB($04); EmitB($24);                   { fldl [rsp] }
+  EmitAsmX64(['add rsp, 8']);
+  EmitB($DB); EmitB($B8); EmitI32(disp);                { fstpt [rax+disp32] }
+end;
+
+{ A long double MEMORY argument: rax = double bits -> 16 bytes pushed, the
+  80-bit value at the lowest ten. }
+procedure EmitX87PushExtFromRax;
+begin
+  EmitAsmX64(['push rax']);
+  EmitB($DD); EmitB($04); EmitB($24);                   { fldl [rsp] }
+  EmitAsmX64(['sub rsp, 8']);
+  EmitB($DB); EmitB($3C); EmitB($24);                   { fstpt [rsp] }
+end;
+
+{ After a call returning long double: st(0) -> double bits in rax. }
+procedure EmitX87PopSt0ToRax;
+begin
+  EmitAsmX64(['sub rsp, 8']);
+  EmitB($DD); EmitB($1C); EmitB($24);                   { fstpl [rsp] }
+  EmitAsmX64(['pop rax']);
 end;
 
 procedure EmitLoadVar(idx: Integer);
@@ -18556,6 +18601,15 @@ begin
         double returns were fine because neither side converts. Load the single
         with no widen and no rax bridge (the cdecl caller reads xmm0, not rax). }
       EmitB($F3); EmitB($0F); EmitB($10); EmitB($85); EmitI32(Syms[retSymIdx].Offset); { movss xmm0, [rbp+off] }
+    end
+    else if (Syms[retSymIdx].TypeKind = tyExtended) and (Syms[retSymIdx].Kind = skLocal) and
+            not Syms[retSymIdx].IsArray then
+    begin
+      { long double returns in st(0) (SysV class X87): the Result slot holds
+        the 80-bit value, so load it whole. Every caller pops it back into the
+        double value model (EmitX87PopSt0ToRax).
+        bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
+      EmitB($DB); EmitB($AD); EmitI32(Syms[retSymIdx].Offset);       { fldt [rbp+off] }
     end
     else if TypeIsInt128(Syms[retSymIdx].TypeKind) and (Syms[retSymIdx].Kind = skLocal) and
             not Syms[retSymIdx].IsArray then

@@ -2400,7 +2400,7 @@ function SysVMemArgAlign16(tk: TTypeKind; rec: Integer; isRef, isArr: Boolean): 
 begin
   Result := False;
   if isRef or isArr then Exit;
-  if TypeIsInt128(tk) then
+  if TypeIsInt128(tk) or (tk = tyExtended) then
     Result := True
   else if (tk = tyRecord) and (rec >= REC_UCLASS_BASE) then
     Result := UClsAlign[rec - REC_UCLASS_BASE] >= 16;
@@ -8747,6 +8747,7 @@ var left, right, valNode, symIdx, si, pNil, rx, sx, foldDisp: Integer;
     { a slot of an __int128 argument: an aggregate's placement, but its value
       comes from rdx:rax, not from an address (ir_codegen_i128.inc) }
     slotI128: array[0..127] of Boolean;
+    slotExt: array[0..127] of Boolean;   { a long double MEMORY arg: fill the 16-byte slot with 80 bits }
     { --os=nt: a by-value record to a DLL. 0 = an ordinary slot; 1, 2, 4, 8 =
       load that many bytes of the record into the slot (Win64 passes such a
       record as an integer); -1 = pass the address of the private copy
@@ -9254,6 +9255,7 @@ begin
               slotArg[nSlots] := -1;
               slotIsAgg[nSlots] := False;
               slotI128[nSlots] := False;
+              slotExt[nSlots] := False;
               slotSrcOff[nSlots] := 0;
               slotIsSse[nSlots] := False;
               slotIsStack[nSlots] := True;
@@ -9266,6 +9268,7 @@ begin
               slotArg[nSlots] := i;
               slotIsAgg[nSlots] := True;
               slotI128[nSlots] := TypeIsInt128(aggTk) and (not aggIsRef) and (not aggIsArr);
+              slotExt[nSlots] := (aggTk = tyExtended) and (not aggIsRef) and (not aggIsArr);
               slotSrcOff[nSlots] := (sysvSlots - 1) * 8;
               slotIsSse[nSlots] := False;
               slotIsStack[nSlots] := True;
@@ -9279,6 +9282,7 @@ begin
               slotArg[nSlots] := i;
               slotIsAgg[nSlots] := apAgg;
               slotI128[nSlots] := apAgg and TypeIsInt128(aggTk) and (not aggIsRef) and (not aggIsArr);
+              slotExt[nSlots] := apAgg and (aggTk = tyExtended) and (not aggIsRef) and (not aggIsArr);
               slotSrcOff[nSlots] := aggK * 8;
               if apMem then
               begin
@@ -9338,6 +9342,17 @@ begin
                   pushed high->low -- the direct arm's rule, in the arm that
                   needs it for the same reason. }
                 if (slotIdx < nSlots - 1) and (slotArg[slotIdx + 1] = i) then Continue;
+                if slotExt[slotIdx] then
+                begin
+                  IREmitNode(argNodeArr[i]);
+                  if not TypeIsFloat(IntToTypeKind(IRTk[argNodeArr[i]])) then
+                  begin
+                    EmitCvtSi2SdOrU64(0, 0, IntToTypeKind(IRTk[argNodeArr[i]]));
+                    EmitAsmX64(['movq rax, xmm0']);
+                  end;
+                  EmitX87PushExtFromRax;
+                  Continue;
+                end;
                 if slotI128[slotIdx] then
                 begin
                   I128EmitValue(argNodeArr[i]);
@@ -9368,6 +9383,17 @@ begin
               if slotIsAgg[slotIdx] then
               begin
                 if (slotIdx < nSlots - 1) and (slotArg[slotIdx + 1] = i) then Continue;
+                if slotExt[slotIdx] then
+                begin
+                  IREmitNode(argNodeArr[i]);
+                  if not TypeIsFloat(IntToTypeKind(IRTk[argNodeArr[i]])) then
+                  begin
+                    EmitCvtSi2SdOrU64(0, 0, IntToTypeKind(IRTk[argNodeArr[i]]));
+                    EmitAsmX64(['movq rax, xmm0']);
+                  end;
+                  EmitX87PushExtFromRax;
+                  Continue;
+                end;
                 if slotI128[slotIdx] then
                 begin
                   I128EmitValue(argNodeArr[i]);
@@ -9474,6 +9500,9 @@ begin
           if (sysvRet > 0) and (IRCallDest[node] >= 0) then
             IREmitSysVRetStore(IRCallDest[node], sysvRet, retC0, retC1,
                                RecSize(ProcRetRecId[cpi]));
+          if Procs[cpi].RetType = tyExtended then
+            EmitX87PopSt0ToRax
+          else
           if TypeIsFloat(Procs[cpi].RetType) then
           begin
             if Procs[cpi].RetType = tySingle then
@@ -10302,6 +10331,13 @@ begin
             'movq rax, xmm0']);
           Exit;
         end;
+        { a long double field/element/pointee: 80 bits in memory, double bits
+          in the value (bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc) }
+        if tk = tyExtended then
+        begin
+          EmitX87LoadExtRaxDisp(foldDisp);
+          Exit;
+        end;
 
         if size = 1 then
         begin
@@ -10570,7 +10606,9 @@ begin
             EmitAsmX64(['movd ecx, xmm1']);
           end;
 
-          if size = 1 then
+          if tk = tyExtended then
+            EmitX87StoreExtRaxDispFromRcx(foldDisp)
+          else if size = 1 then
         begin
           EmitAsmX64(['mov [rax+%], cl', foldDisp]);
         end
@@ -12306,6 +12344,7 @@ begin
                 slotArg[nSlots] := i;
                 slotIsAgg[nSlots] := False;
                 slotI128[nSlots] := False;
+                slotExt[nSlots] := False;
                 slotSrcOff[nSlots] := 0;
                 slotIsSse[nSlots] := False;
                 case RecSize(aggRec) of
@@ -12347,6 +12386,7 @@ begin
                 slotArg[nSlots] := -1;
                 slotIsAgg[nSlots] := False;
                 slotI128[nSlots] := False;
+                slotExt[nSlots] := False;
                 winRecLoad[nSlots] := 0;
                 slotSrcOff[nSlots] := 0;
                 slotIsSse[nSlots] := False;
@@ -12360,6 +12400,7 @@ begin
                 slotArg[nSlots] := i;
                 slotIsAgg[nSlots] := True;
                 slotI128[nSlots] := TypeIsInt128(tk) and (not aggIsRef) and (not aggIsArr);
+                slotExt[nSlots] := (tk = tyExtended) and (not aggIsRef) and (not aggIsArr);
                 winRecLoad[nSlots] := 0;
                 slotSrcOff[nSlots] := (sysvSlots - 1) * 8;
                 slotIsSse[nSlots] := False;
@@ -12374,6 +12415,7 @@ begin
                 slotArg[nSlots] := i;
                 slotIsAgg[nSlots] := apAgg;
                 slotI128[nSlots] := apAgg and TypeIsInt128(tk) and (not aggIsRef) and (not aggIsArr);
+                slotExt[nSlots] := apAgg and (tk = tyExtended) and (not aggIsRef) and (not aggIsArr);
                 winRecLoad[nSlots] := 0;
                 slotSrcOff[nSlots] := aggK * 8;
                 if apMem then
@@ -12437,6 +12479,17 @@ begin
                 if slotIsAgg[slotIdx] then
                 begin
                   if (slotIdx < nSlots - 1) and (slotArg[slotIdx + 1] = i) then Continue;
+                  if slotExt[slotIdx] then
+                  begin
+                    IREmitNode(argNodeArr[i]);
+                    if not TypeIsFloat(IntToTypeKind(IRTk[argNodeArr[i]])) then
+                    begin
+                      EmitCvtSi2SdOrU64(0, 0, IntToTypeKind(IRTk[argNodeArr[i]]));
+                      EmitAsmX64(['movq rax, xmm0']);
+                    end;
+                    EmitX87PushExtFromRax;
+                    Continue;
+                  end;
                   if slotI128[slotIdx] then
                   begin
                     I128EmitValue(argNodeArr[i]);
@@ -12505,6 +12558,17 @@ begin
                 if slotIsAgg[slotIdx] then
                 begin
                   if (slotIdx < nSlots - 1) and (slotArg[slotIdx + 1] = i) then Continue;
+                  if slotExt[slotIdx] then
+                  begin
+                    IREmitNode(argNodeArr[i]);
+                    if not TypeIsFloat(IntToTypeKind(IRTk[argNodeArr[i]])) then
+                    begin
+                      EmitCvtSi2SdOrU64(0, 0, IntToTypeKind(IRTk[argNodeArr[i]]));
+                      EmitAsmX64(['movq rax, xmm0']);
+                    end;
+                    EmitX87PushExtFromRax;
+                    Continue;
+                  end;
                   if slotI128[slotIdx] then
                   begin
                     I128EmitValue(argNodeArr[i]);
@@ -12658,6 +12722,9 @@ begin
             end;
             if sysvRet > 0 then IREmitSysVRetStore(IRC[node], sysvRet, retC0, retC1,
                                                    RecSize(ProcRetRecId[procIdx]));
+            if Procs[procIdx].RetType = tyExtended then
+              EmitX87PopSt0ToRax
+            else
             if TypeIsFloat(Procs[procIdx].RetType) then
             begin
               { float/double returned in xmm0; the value model carries doubles,

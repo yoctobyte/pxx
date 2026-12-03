@@ -80,8 +80,9 @@ extern double pow(double x, double y);
 extern double fmod(double x, double y);
 extern double frexp(double x, int *e);
 extern double ldexp(double x, int e);
-/* long double == double in pxx, so the `l` variants are thin aliases. */
-extern double ldexpl(double x, int e);
+/* The `l` variants: ldexpl is a real long double function; the rest are
+   macros onto the double ones (precision is double's for now). */
+extern long double ldexpl(long double x, int e);
 /* The rest are function-like macros, not externs: under --system-libs
    (__PXX_SYSTEM_MATH__) an extern sqrtl would bind glibc's 80-bit long
    double sqrtl, whose ABI (x87 stack) is not pxx's 8-byte long double. Not

@@ -63,6 +63,17 @@ void *__pxx_va_arg_fp(struct __pxx_va_elem *ap) {
   return addr;
 }
 
+/* SysV AMD64 long double (class X87): never in a register, always the
+   overflow area, at a 16-byte aligned address, 16 bytes per argument -- the
+   80-bit value in the first ten. gcc's va_arg(ap, long double) is exactly
+   this. bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc */
+void *__pxx_va_arg_ld(struct __pxx_va_elem *ap) {
+  unsigned long a;
+  a = ((unsigned long)ap->overflow_arg_area + 15ul) & ~15ul;
+  ap->overflow_arg_area = (void *)(a + 16ul);
+  return (void *)a;
+}
+
 /* va_arg of a STRUCT or UNION on SysV AMD64, which is the one shape the two
    helpers above cannot serve: an aggregate occupies one eightbyte SLOT PER
    EIGHTBYTE, and the classifier decides per eightbyte whether that slot is an

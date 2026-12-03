@@ -31,8 +31,8 @@ double strtod_l(const char *s, char **end, struct __pxx_locale *loc);
 /* rpmatch: 1 for a yes answer, 0 for a no, -1 for neither -- in C's terms,
    the only ones crtl has: a leading y/Y or n/N. */
 int rpmatch(const char *response);
-/* long double == double in pxx: strtold aliases strtod. */
-double strtold(const char *s, char **end);
+/* strtold returns a real long double (x87 80-bit on x86-64/i386). */
+long double strtold(const char *s, char **end);
 long strtol(const char *s, char **end, int base);
 unsigned long strtoul(const char *s, char **end, int base);
 long long strtoll(const char *s, char **end, int base);

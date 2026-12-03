@@ -30333,6 +30333,14 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_tdunsz26_i386 | diff -u test/c_unsized_array_typedef.expected -
 	./$(COMPILER) test/c_typeof_of_a_struct_type_name.c $(TESTTMP)/c_tyofsn26
 	$(TESTTMP)/c_tyofsn26 | diff -u test/c_typeof_of_a_struct_type_name.expected -
+	# x86-64 long double: x87 80-bit in gcc's 16/16 slot (layout, bytes, casts,
+	# crtl %L / strtold / va_arg), then across a real link against gcc code.
+	./$(COMPILER) test/c_long_double_x87_storage.c $(TESTTMP)/c_ldx87_26
+	$(TESTTMP)/c_ldx87_26 | diff -u test/c_long_double_x87_storage.expected -
+	./$(COMPILER) --emit-obj test/c_long_double_mixed_link_pxx.c $(TESTTMP)/c_ldml26.o > /dev/null
+	@if gcc -no-pie -o $(TESTTMP)/c_ldml26 test/c_long_double_mixed_link_main.c $(TESTTMP)/c_ldml26.o 2>$(TESTTMP)/c_ldml26.link; then \
+	  $(TESTTMP)/c_ldml26 | diff -u test/c_long_double_mixed_link.expected - || exit 1; \
+	else echo "c_ldml26: SKIP (gcc cannot link a hosted x86-64 binary here)"; cat $(TESTTMP)/c_ldml26.link; fi
 	# a cast to typeof(T) in a constant expression (LinuxKPI type_max, i915
 	# castable_to_type) and _Generic on a pointer member (i915 _param_print).
 	./$(COMPILER) test/c_typeof_cast_in_constant_expression.c $(TESTTMP)/c_tyofcast26

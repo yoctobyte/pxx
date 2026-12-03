@@ -1149,8 +1149,9 @@ void qsort(void *base, size_t nmemb, size_t size,
    0 — and whichever module was pulled last won. Found by the C duplicate-
    definition warning (bug-c-string-h-compiles-stdlib-c-twice). */
 
-/* long double == double in pxx: strtold forwards to strtod. */
-double strtold(const char *s, char **end) { return strtod(s, end); }
+/* strtold: strtod's value as a long double (precision is double's until the
+   80-bit arithmetic lands). bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc */
+long double strtold(const char *s, char **end) { return strtod(s, end); }
 
 /* ---- gcc bit-scan builtins (see stdlib.h; cfront renames __builtin_*) ----- */
 

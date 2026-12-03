@@ -391,6 +391,16 @@ begin
     Exit;
   end;
 
+  { long double is class X87/X87UP, which an argument passes in MEMORY: two
+    eightbytes on the stack, 16-aligned (SysVMemArgAlign16), the 80-bit
+    value in the first ten bytes. The emit loops fill it from the double
+    bits in rax (slotExt there). bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
+  if (tk = tyExtended) and (not isRef) and (not isArray) and (TargetArch = TARGET_X86_64) then
+  begin
+    nSlots := 2; isAgg := True; isMem := True;
+    Exit;
+  end;
+
   if TypeIsFloat(tk) and (not isRef) and (not isArray) then
   begin
     sse0 := True;
