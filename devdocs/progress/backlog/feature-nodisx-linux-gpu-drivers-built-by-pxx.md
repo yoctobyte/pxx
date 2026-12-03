@@ -42,3 +42,35 @@ resolves it like gcc; tell the Rainyday session.
 Each fix will expose the next error behind it, so this is iterative.
 Then the link: binutils-free (--rename-globals for redefine.syms, pxx
 --link for the archives).
+
+## State, 2026-12-03 (claude-dupwt): every drmhost target built by pxx, run in QEMU
+
+Census 12 (cc.log, 2100 compiles, compiler e2bd1b210d) reached 2091; with
+c8c7c8cf75 the remaining rows compile and bochs.c (a generated source the
+Makefile deleted; Rainyday 03988d8 makes it .PRECIOUS) does too: all 2100.
+
+Each drmhost binary was then rebuilt with ALL of its C compiled by pxx
+c8c7c8cf75 (libc and libpthread are the only gcc parts): a logged gcc build
+in a clone of Rainyday 31ba8b2 gives the member order, every archive is
+rebuilt from pxx objects in that order, the Makefile's objcopy
+--redefine-syms steps are repeated (driver objects need it too: log ->
+bsd_log), and gcc links. The host side (drmhost.c, hc.c, pci.c, vfiodev.c,
+istolen.c) compiles hosted with the Makefile's -I/-idirafter flags.
+
+| target         | pxx objects                               | QEMU (Rainyday drmtest, pxx kernel)            |
+|----------------|-------------------------------------------|------------------------------------------------|
+| drmhost-virtio | virtio 19, kernel 184, host               | PASS: modeset, flip, fences, fbdev, screen dump |
+| drmhost (bochs)| bochs, radeon 100, ttm 12, kernel, host   | PASS, log identical to gcc's                   |
+| drmhost-i915   | i915 273, ttm, kernel, host               | init identical to gcc (no Intel GPU)           |
+| drmhost-nouveau| nouveau 716, ttm, kernel, host            | init identical to gcc (no NVIDIA card)         |
+| drmhost-amdgpu | amdgpu 813, ttm, kernel, host             | init identical to gcc (no AMD card)            |
+
+`--ids` is byte-identical to gcc's for every target. Rainyday's precommit
+gate on a kernel built by c8c7c8cf75 is all PASS, line for line equal to the
+gcc kernel.
+
+Still open for "on site": these were cross builds on plexus with gcc's ar,
+objcopy and ld. The probe and modeset paths of i915, nouveau and amdgpu need
+their hardware (radeon runs on the owner's card).
+Scratch: /data/tmp/nodisx-dupwt/gpu (link-virtio5, link-i915full,
+link-nvfull, link-amdfull; arfrompass.py for archives with repeated names).
