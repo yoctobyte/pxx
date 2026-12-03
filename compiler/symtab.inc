@@ -5497,6 +5497,7 @@ end;
   feature-a-abi-oracle }
 function RetViaHiddenDest(tk: TTypeKind): Boolean; forward;
 function ABIRetViaHiddenDestProc(procIdx: Integer): Boolean; forward;
+function I386SretOnStack(procIdx: Integer): Boolean; forward;
 function AggRetCopySize(retSymIdx: Integer): Integer; forward;
 
 function TypeCompareUnsigned(lhs, rhs: TTypeKind): Boolean;
@@ -17647,7 +17648,13 @@ var idx, sc0, sc1: Integer;
 begin
   if (procIdx < 0) or (ProcAggregateDestSym[procIdx] < 0) then Exit;
   idx := ProcAggregateDestSym[procIdx];
-  if TargetArch = TARGET_I386 then
+  if (TargetArch = TARGET_I386) and I386SretOnStack(procIdx) then
+  begin
+    { C struct result: gcc -m32 passes the destination as the first stack word. }
+    EmitB($8B); EmitB($85); EmitI32(8);                         { mov eax, [ebp+8] }
+    EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset);          { mov [ebp+off], eax }
+  end
+  else if TargetArch = TARGET_I386 then
     { i386 carries the hidden destination pointer in ecx; stash it before the
       param-copy loop clobbers ecx. }
     begin EmitB($89); EmitB($8D); EmitI32(Syms[idx].Offset); end { mov [ebp+off], ecx }
@@ -17785,6 +17792,19 @@ end;
 function CProcUsesCAbi(procIdx: Integer): Boolean;
 begin
   Result := (procIdx >= 0) and ProcCdecl[procIdx];
+end;
+
+{ i386 SysV returns a struct through a hidden FIRST STACK ARGUMENT: the caller
+  stores the destination at [esp] below the arguments, the callee returns it in
+  eax and pops it (`ret 4`). pxx's own convention passes it in ecx, which is
+  what every non-C routine keeps. Asked by both sides -- the cdecl call arms in
+  ir_codegen386.inc and the callee's stash, spill, va_start and epilogue -- so
+  they agree by construction.
+  bug-c-i386-a-struct-result-uses-ecx-where-gcc-m32-passes-a-hidden-stack-pointer }
+function I386SretOnStack(procIdx: Integer): Boolean;
+begin
+  Result := (TargetArch = TARGET_I386) and CProcUsesCAbi(procIdx) and
+            ABIRetViaHiddenDestProc(procIdx);
 end;
 
 { Does the routine being closed have to leave its float result in the target's
@@ -17971,6 +17991,15 @@ begin
       EmitB($8B); EmitB($B5); EmitI32(I386CsSaveOff[I386CsSaveTop - 1] + 4);
       EmitB($8B); EmitB($BD); EmitI32(I386CsSaveOff[I386CsSaveTop - 1] + 8);
     end;
+    if I386SretOnStack(CurProc) then
+    begin
+      { C struct result: the caller's hidden pointer is our first stack word;
+        return it in eax (the copy above left edi past it) and pop it. }
+      EmitB($8B); EmitB($85); EmitI32(Syms[ProcAggregateDestSym[CurProc]].Offset); { mov eax, [ebp+destOff] }
+      EmitAsm386('leave');
+      EmitB($C2); EmitB($04); EmitB($00);          { ret 4 }
+    end
+    else
     EmitAsm386([
       'leave',                           { leave; ret }
       'ret'

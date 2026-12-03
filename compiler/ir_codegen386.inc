@@ -1907,6 +1907,7 @@ var
   valNode, si, left, right, op, procIdx, argNode, nArgs, argBytes, wid, sz, i, j, base: Integer;
   scFrac, scExp: Integer;   { scientific-write format, from SciFormatFor }
   argCls: Integer;   { Arg32Class of the argument being marshalled (A32_*) }
+  sret386: Boolean;  { cdecl struct result: hidden pointer at [esp], callee pops it (I386SretOnStack) }
   classIdx, elemSize, lo, hi, itemNode, p1, p2, pNil386, pDone386: Integer;
   vaNvw, vaK, vaO1, vaO2: Integer;
   k386, recDw386: Integer;   { by-value record argument: dword index and count }
@@ -4205,9 +4206,13 @@ begin
             through the external's GOT slot via the same FF/14/25 indirect-call
             encoding as x86-64; writeELF32 patches the abs32 operand to the slot
             VA and the dynamic linker fills it. }
+          { A struct result goes through a hidden FIRST stack argument (i386
+            SysV), not ecx: [esp+0], the arguments after it, and the callee
+            pops it with `ret 4`. bug-c-i386-a-struct-result-uses-ecx-where-gcc-m32-passes-a-hidden-stack-pointer }
+          sret386 := ABIRetViaHiddenDestProc(procIdx);
           argNode := IRB[node];
           nArgs := 0;
-          argBytes := 0;
+          if sret386 then argBytes := 4 else argBytes := 0;
           while argNode <> -1 do
           begin
             if nArgs < Procs[procIdx].ParamCount then
@@ -4301,7 +4306,7 @@ begin
           EmitB($89); EmitB($8C); EmitB($24); EmitI32(argBytes); { mov [esp+argBytes], ecx }
           argNode := IRB[node];
           i := 0;
-          sz := 0;                                       { running arg offset }
+          if sret386 then sz := 4 else sz := 0;          { running arg offset (past the hidden pointer) }
           while argNode <> -1 do
           begin
             argIsRec386 := False;
@@ -4421,15 +4426,18 @@ begin
             `sqrt(4.0)` was fine. ecx is free here -- it carried the saved esp
             into [esp+argBytes] and is dead after that store.
             bug-c-a-c-function-s-calling-convention-depends-on-the-target }
-          if ABIRetViaHiddenDestProc(procIdx) then
+          if sret386 then
           begin
             IREmitNode386(IRC[node]);                { eax = hidden destination }
-            EmitAsm386('mov ecx, eax');
+            EmitB($89); EmitB($04); EmitB($24);      { mov [esp], eax }
           end;
           if ProcExternal[procIdx] then
             EmitExternalIndirectCall(RegisterExternal(procIdx)) { call dword [GOT slot] }
           else
             EmitCallProc(procIdx);   { bodied cdecl proc: no GOT slot }
+          { the callee popped a struct result's hidden pointer: the saved-esp
+            slot is now 4 bytes nearer }
+          if sret386 then Dec(argBytes, 4);
           if X386AllocaBaseOff = 0 then
           begin
             EmitB($8B); EmitB($A4); EmitB($24); EmitI32(argBytes); { mov esp, [esp+argBytes] }
@@ -4924,6 +4932,11 @@ begin
             'mov ecx, eax',
             'pop eax'                          { callee }
           ]);
+          { A C signature takes it as the hidden first stack argument instead,
+            and pops it itself, so argBytes does not count it.
+            bug-c-i386-a-struct-result-uses-ecx-where-gcc-m32-passes-a-hidden-stack-pointer }
+          if I386SretOnStack(procIdx) then
+            EmitAsm386('push ecx');
         end;
         EmitB($FF); EmitB($D0);                      { call eax }
         if argBytes > 0 then

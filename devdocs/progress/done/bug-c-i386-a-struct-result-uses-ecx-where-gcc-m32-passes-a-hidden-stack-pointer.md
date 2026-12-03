@@ -2,7 +2,7 @@
 track: C
 prio: 60
 type: bug
-status: backlog
+status: done
 found: 2026-12-03
 found-by: claude-pxx
 owner: claude-pxx
@@ -34,3 +34,20 @@ restores esp. Indirect cdecl calls too. Row: c_long_double_mixed_link under
 --target=i386 against gcc -m32 (it covers ld_make), plus a plain-double struct.
 
 Found while landing i386 long double (bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc).
+
+## Fixed — 2026-12-03
+
+`I386SretOnStack(procIdx)` (symtab.inc) is the one predicate both sides ask:
+i386, a C-ABI routine (ProcCdecl), returning through a hidden destination.
+
+- Callee: the stash reads the pointer from [ebp+8] instead of ecx; the cdecl
+  spill and va_start start the params 4 bytes later; the epilogue returns the
+  pointer in eax and pops it with `ret 4`.
+- Caller, cdecl IR_CALL arm: stores the pointer at [esp] below the arguments
+  (args from [esp+4]) and reads the saved esp 4 bytes nearer, since the
+  callee popped it. Indirect calls through a C signature push it last.
+- pxx's own convention (non-C routines) keeps ecx.
+
+Rows (test-core): c_srx386 (pxx object + gcc -m32 main, both directions,
+direct and through a function pointer, 16- and 8-byte structs) and c_ldml386
+(the long double mixed-link source on i386). test-i386 green.

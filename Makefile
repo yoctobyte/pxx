@@ -30344,6 +30344,18 @@ test-core: $(COMPILER)
 	# i386: the same source, x87 80-bit in gcc -m32's 12/4 slot (expected = gcc -m32's output)
 	./$(COMPILER) --target=i386 test/c_long_double_x87_storage.c $(TESTTMP)/c_ldx87_386 > /dev/null
 	$(TESTTMP)/c_ldx87_386 | diff -u test/c_long_double_x87_storage_i386.expected -
+	# i386 objects linked into gcc -m32 code: a struct result's destination is a hidden
+	# first stack argument the callee pops (pxx passed it in ecx), and long double
+	# args/results/fields in the 12-byte slot.
+	# bug-c-i386-a-struct-result-uses-ecx-where-gcc-m32-passes-a-hidden-stack-pointer
+	./$(COMPILER) --target=i386 --emit-obj test/c_struct_result_cross_i386_pxx.c $(TESTTMP)/c_srx386.o > /dev/null
+	./$(COMPILER) --target=i386 --emit-obj test/c_long_double_mixed_link_pxx.c $(TESTTMP)/c_ldml386.o > /dev/null
+	@if gcc -m32 -no-pie -o $(TESTTMP)/c_srx386 test/c_struct_result_cross_i386_main.c $(TESTTMP)/c_srx386.o 2>$(TESTTMP)/c_srx386.link; then \
+	  $(TESTTMP)/c_srx386 | diff -u test/c_struct_result_cross_i386.expected - || exit 1; \
+	  gcc -m32 -no-pie -o $(TESTTMP)/c_ldml386 test/c_long_double_mixed_link_main.c $(TESTTMP)/c_ldml386.o || exit 1; \
+	  $(TESTTMP)/c_ldml386 | diff -u test/c_long_double_mixed_link.expected - || exit 1; \
+	  echo "c_srx386 + c_ldml386: i386 objects agree with gcc -m32"; \
+	else echo "c_srx386: SKIP (gcc -m32 cannot link here)"; cat $(TESTTMP)/c_srx386.link; fi
 	# a cast to typeof(T) in a constant expression (LinuxKPI type_max, i915
 	# castable_to_type) and _Generic on a pointer member (i915 _param_print).
 	./$(COMPILER) test/c_typeof_cast_in_constant_expression.c $(TESTTMP)/c_tyofcast26

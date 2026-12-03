@@ -2524,7 +2524,8 @@ begin
       begin wlo := 0; whiEnd := i - 1; end
       else
       begin wlo := i + 1; whiEnd := nparams - 1; end;
-      sz := 0;
+      { a C struct result's hidden pointer is the first stack word: params start past it }
+      if I386SretOnStack(procIdx) then sz := 4 else sz := 0;
       for j := wlo to whiEnd do
       begin
         { An OPEN ARRAY is a HANDLE: one 4-byte slot, whatever its element type.

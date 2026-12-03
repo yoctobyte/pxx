@@ -23503,6 +23503,7 @@ begin
           Inc(sz, 8)
         else
           Inc(sz, 4);
+      if I386SretOnStack(procIdx) then Inc(sz, 4);   { past a C struct result's hidden pointer }
       EmitB($8D); EmitB($85); EmitI32(8 + sz);                    { lea eax, [ebp+8+namedBytes] }
       EmitB($89); EmitB($85); EmitI32(Syms[vaOverflowSym].Offset); { mov [ebp+o], eax }
     end;

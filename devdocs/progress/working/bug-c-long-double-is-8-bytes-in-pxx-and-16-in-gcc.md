@@ -178,6 +178,8 @@ mixed-link source also matches on i386.
 Not yet on i386: a pxx object returning a STRUCT to gcc -m32 code crashes,
 with or without a long double in it (pxx takes the hidden result pointer in
 ecx, gcc -m32 pushes it as a hidden first argument and the callee pops it
-with `ret $4`). That is a separate i386 ABI bug, filed as
-bug-c-i386-a-struct-result-uses-ecx-where-gcc-m32-passes-a-hidden-stack-pointer;
-the i386 mixed-link row lands with its fix.
+with `ret $4`). That was a separate i386 ABI bug,
+bug-c-i386-a-struct-result-uses-ecx-where-gcc-m32-passes-a-hidden-stack-pointer,
+fixed in the next commit together with the i386 mixed-link row (c_ldml386).
+
+Remaining: stage 2 (80-bit precision) and stage 3 (binary128 targets).
