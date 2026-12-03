@@ -30301,6 +30301,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_tyvoid26 | diff -u test/c_typeof_of_void_pointer_deref.expected -
 	./$(COMPILER) test/c_weak_directive_asm_in_function_body.c $(TESTTMP)/c_wkasm26
 	$(TESTTMP)/c_wkasm26 | diff -u test/c_weak_directive_asm_in_function_body.expected -
+	./$(COMPILER) test/c_stale_nonconst_flag_dead_ternary_arm.c $(TESTTMP)/c_tnstale26
+	$(TESTTMP)/c_tnstale26 | diff -u test/c_stale_nonconst_flag_dead_ternary_arm.expected -
 	# --rename-globals: NetBSD's rumpns_ rename done by pxx on its own object
 	# (Nodisx builds rumpnic with no objcopy). The names, then a link with an
 	# unrenamed object that supplies them: a wrong symbol index is a wrong sum.

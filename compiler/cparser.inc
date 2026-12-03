@@ -24711,10 +24711,20 @@ begin
 end;
 
 function CEvalConstTernary: Int64;
-var t, e: Int64; tu, tw, condNonConst: Boolean;
+var t, e: Int64; tu, tw, condNonConst, outerNonConst: Boolean;
 begin
+  { The flag is measured from False for THIS condition. It is sticky across
+    expressions: a `BUILD_BUG_ON(__builtin_constant_p(param) && ...)` in an
+    earlier inline function (ttm_device.h's ttm_manager_type) left it True,
+    and then i915's file-scope `[ilog2(1 << 0)] = "hevc"` read its constant
+    condition as a run-time one and evaluated the dead _Generic arm.
+    bug-c-a-stale-non-constant-flag-makes-a-dead-ternary-arm-live }
+  outerNonConst := CConstExprSawNonConst;
+  CConstExprSawNonConst := False;
   Result := CEvalConstLogOr;
-  if CurTok.Kind = tkQuestion then
+  if CurTok.Kind <> tkQuestion then
+    CConstExprSawNonConst := CConstExprSawNonConst or outerNonConst
+  else
   begin
     Next;
     { whether the CONDITION is a run-time value, read now: the then-arm can set
@@ -24733,6 +24743,7 @@ begin
     CConstConv(tu, tw, CConstUns, CConstWide);
     if Result <> 0 then Result := t else Result := e;
     Result := CConstWrap(Result, CConstUns, CConstWide);
+    CConstExprSawNonConst := CConstExprSawNonConst or outerNonConst;
   end;
 end;
 
