@@ -30319,6 +30319,20 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_clstatic26 | diff -u test/c_file_scope_compound_literal_static.expected -
 	./$(COMPILER) --target=i386 test/c_file_scope_compound_literal_static.c $(TESTTMP)/c_clstatic26_i386 > /dev/null
 	$(TESTTMP)/c_clstatic26_i386 | diff -u test/c_file_scope_compound_literal_static.expected -
+	# __builtin_types_compatible_p over typeof(pointer) / pointer typedefs
+	# (i915 px_used), `typedef T name[]` sized by each initialiser (amdgpu
+	# rc_calc_fpu qp_table), typeof(struct T) keeps its struct (i915
+	# container_of_user). gcc's output.
+	./$(COMPILER) test/c_types_compatible_p_on_typeof_of_a_pointer.c $(TESTTMP)/c_tcptr26
+	$(TESTTMP)/c_tcptr26 | diff -u test/c_types_compatible_p_on_typeof_of_a_pointer.expected -
+	./$(COMPILER) --target=i386 test/c_types_compatible_p_on_typeof_of_a_pointer.c $(TESTTMP)/c_tcptr26_i386 > /dev/null
+	$(TESTTMP)/c_tcptr26_i386 | diff -u test/c_types_compatible_p_on_typeof_of_a_pointer.expected -
+	./$(COMPILER) test/c_unsized_array_typedef.c $(TESTTMP)/c_tdunsz26
+	$(TESTTMP)/c_tdunsz26 | diff -u test/c_unsized_array_typedef.expected -
+	./$(COMPILER) --target=i386 test/c_unsized_array_typedef.c $(TESTTMP)/c_tdunsz26_i386 > /dev/null
+	$(TESTTMP)/c_tdunsz26_i386 | diff -u test/c_unsized_array_typedef.expected -
+	./$(COMPILER) test/c_typeof_of_a_struct_type_name.c $(TESTTMP)/c_tyofsn26
+	$(TESTTMP)/c_tyofsn26 | diff -u test/c_typeof_of_a_struct_type_name.expected -
 	# a cast to typeof(T) in a constant expression (LinuxKPI type_max, i915
 	# castable_to_type) and _Generic on a pointer member (i915 _param_print).
 	./$(COMPILER) test/c_typeof_cast_in_constant_expression.c $(TESTTMP)/c_tyofcast26

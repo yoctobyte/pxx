@@ -5067,13 +5067,47 @@ end;
   compare equal here where gcc says 0. NetBSD's rump sources use it inside
   type-checking macros (__type_fit and friends). }
 function CParseOneTypeKey: AnsiString;
-var tk: TTypeKind; depth: Integer;
+var tk: TTypeKind; depth, baseTk, baseRec: Integer; isVoid, pteConst: Boolean;
 begin
   tk := ParseCDeclType;
+  isVoid := CTypeIsVoid;
+  pteConst := CTypeBaseConst;
+  { ONE KEY PER TYPE, HOWEVER IT WAS SPELLED: (base kind, base record, depth,
+    pointee const). ParseCDeclType reports a pointer two ways. Written stars
+    (`struct pd *`) leave the depth and the base in CTypePtrDepth/PtrBase*;
+    a one-level pointer that came whole from `typeof(<pointer expr>)` or a
+    pointer typedef has depth 0 and its pointee in CTypeElemTk/Rec. The key
+    took the raw fields, so the two spellings of one type never compared
+    equal: `__builtin_types_compatible_p(typeof(pp->pd), struct pd *)`
+    answered 0 (gcc: 1), and i915's px_used()/px_pt(), which dispatch on it
+    through __builtin_choose_expr, took their `(void)0` arm -- refused as
+    IR_UNSUPPORTED, or with a cast in between, a silent null deref.
+    Top-level qualifiers do not count (gcc); a pointee's const does.
+    bug-c-types-compatible-p-on-typeof-of-a-pointer-answers-0 }
   depth := CTypePtrDepth;
-  Result := AIntToStr(Ord(tk)) + ':' + AIntToStr(CTypeBaseRec) + ':' +
-            AIntToStr(CTypePtrBaseTk) + ':' + AIntToStr(CTypePtrBaseRec) + ':';
-  if CTypeIsVoid then Result := Result + 'v';
+  if (tk = tyPointer) and (depth = 0) and (CTypeProcSig < 0) then
+  begin
+    depth := 1;
+    baseTk := CTypeElemTk;
+    baseRec := CTypeElemRec;
+  end
+  else if depth > 0 then
+  begin
+    baseTk := CTypePtrBaseTk;
+    baseRec := CTypePtrBaseRec;
+  end
+  else
+  begin
+    baseTk := Ord(tk);
+    baseRec := CTypeBaseRec;
+    pteConst := False;          { `const int` is `int` here: top-level }
+  end;
+  if baseTk <> Ord(tyRecord) then baseRec := REC_NONE;
+  if isVoid and (depth > 0) then baseTk := Ord(tyUnknown);   { `void *`: as typeof(void-ptr) gives it }
+  Result := AIntToStr(baseTk) + ':' + AIntToStr(baseRec) + ':';
+  if isVoid and (depth = 0) then Result := Result + 'v';
+  if pteConst then Result := Result + 'c';
+  if CTypeProcSig >= 0 then Result := Result + 'f' + AIntToStr(Ord(tk));
   while CurTok.Kind = tkStar do
   begin
     Next; Inc(depth);
@@ -8041,6 +8075,7 @@ begin
     CTypedefPtrElemProcSig[idx] := -1;
     CTypedefIsFnType[idx] := False;
     CTypedefArrLen[idx] := -1;
+    CTypedefUnsized[idx] := False;
     CTypedefVlaSym[idx] := -1;
     CTypedefNDims[idx] := 0;
     CTypedefAlign[idx] := 0;
@@ -8068,6 +8103,7 @@ begin
   CTypedefPtrElemProcSig[CTypedefCount] := -1;
   CTypedefIsFnType[CTypedefCount] := False;
   CTypedefArrLen[CTypedefCount] := -1;
+  CTypedefUnsized[CTypedefCount] := False;
   CTypedefVlaSym[CTypedefCount] := -1;
   CTypedefNDims[CTypedefCount] := 0;
   CTypedefAlign[CTypedefCount] := 0;
@@ -8505,7 +8541,7 @@ var
   tdIsFnType: Boolean;
   shortCount, longCount, tdIdx, depth, baseRec, tdElemTk, tdElemRec: Integer;
   tdPtrDepth, tdPtrBaseTk: Integer;   { a `T **` typedef's own depth and the kind under its stars (CTypedefPtrDepth) }
-  tyNode, tyCallee: Integer;   { typeof(expr): the expression's node (and CNodeProcSig's callee out-param) }
+  tyNode, tyCallee, tyCg, tyCgSaved: Integer;   { typeof(expr): the expression's node (and CNodeProcSig's callee out-param) }
   tdLongRank: Integer;   { long rank carried by a typedef-name base; see the CTypeLong assignment }
   tdDimI: Integer;       { copies an array typedef's dims out of CTypedefDims into CTypeTypedefDims }
   base, fpRet, fpPType: TTypeKind;
@@ -8554,6 +8590,7 @@ begin
   CTypeProcSig := -1;
   CTypePtrElemProcSig := -1;
   CTypeTypedefArrLen := -1;
+  CTypeTypedefUnsized := False;
   CTypeTypedefVlaSym := -1;
   CTypeTypedefNDims := 0;
   CTypeTypedefAlign := 0;
@@ -8650,6 +8687,13 @@ begin
                 its own body is the function's RESULT variable }
               base := ParseCDeclType();
               if CTypeIsVoid then isVoid := True;
+              { `typeof(struct ue)`: the record comes along. Without it the
+                base was a record with no record, so `typeof(struct ue) v =
+                {3, 4}` laid v out as nothing (sizeof 8, members read 0) and
+                __same_type(*p, typeof(struct ue)) answered 0 -- i915's
+                container_of_user BUILD_BUG_ON fired.
+                bug-c-typeof-of-a-struct-type-name-loses-the-struct }
+              if base = tyRecord then baseRec := CTypeBaseRec;
               { `typeof(T *) *p`: the pointee, as the expression arm records it }
               if (base = tyPointer) and (CTypePtrDepth = 1) and (CTypeProcSig < 0) then
               begin
@@ -8693,6 +8737,15 @@ begin
                 else
                   tdElemRec := REC_NONE;
                 CTypeProcSig := CNodeProcSig(tyNode, tyCallee);
+                { ...and whether that pointee is const, as a declared pointer
+                  records it: typeof(const T *) is not typeof(T *).
+                  bug-c-types-compatible-p-on-typeof-of-a-pointer-answers-0 }
+                tyCgSaved := CGCount;   { the descriptor pool is _Generic's: give the slots back }
+                tyCg := CExprCG(tyNode);
+                if (tyCg > 0) and (CGKindA[tyCg] = cgPtr) and (CGSubA[tyCg] > 0) and
+                   CGConstA[CGSubA[tyCg]] then
+                  CTypeBaseConst := True;
+                CGCount := tyCgSaved;
               end
               else if (base = tyUnknown) and (ASTKind[tyNode] = AN_DEREF) then
               begin
@@ -8773,6 +8826,7 @@ begin
               tdIsFnType := CTypedefIsFnType[tdIdx];   { function-TYPE typedef: a `*` decays, not indirects }
               CTypeTypedefVlaSym := CTypedefVlaSym[tdIdx];
               CTypeTypedefArrLen := CTypedefArrLen[tdIdx]; { array typedef inherent length of the first dim, else -1 }
+              CTypeTypedefUnsized := CTypedefUnsized[tdIdx];
               CTypeTypedefNDims := CTypedefNDims[tdIdx];  { and HOW MANY dims -- see the field's note in defs.inc }
               CTypeTypedefAlign := CTypedefAlign[tdIdx];  { an aligned(N) typedef: members, globals and _Alignof honour it }
               for tdDimI := 0 to MAX_ARR_DIMS - 1 do
@@ -9664,6 +9718,7 @@ var baseTk, declTk, scalarTk: TTypeKind;
     lclStars: Integer;       { the `*`s this declarator wrote, apart from a typedef's own }
     lclShapeD: Integer;      { the depth an array typedef's shape is stamped at }
     CTypeTypedefArrLenAtEntry, CTypeTypedefNDimsAtEntry, lclVlaTd: Integer;
+    lclTdUnsized: Boolean;
     CTypeTypedefDimsAtEntry: array[0..MAX_ARR_DIMS-1] of Integer;
 begin
   cliOuterTop := CLIArrTop;
@@ -9679,6 +9734,7 @@ begin
   lParenPtrArr := False;
   CTypeTypedefArrLenAtEntry := CTypeTypedefArrLen;
   CTypeTypedefNDimsAtEntry := CTypeTypedefNDims;
+  lclTdUnsized := CTypeTypedefUnsized;
   for di := 0 to MAX_ARR_DIMS - 1 do CTypeTypedefDimsAtEntry[di] := CTypeTypedefDims[di];
   tdArrLen := CTypeTypedefArrLen;  { array-typedef inherent dim (`v4 r` -> [4]), else -1 }
   lclVlaTd := CTypeTypedefVlaSym;  { a VLA typedef's extent local, else -1 }
@@ -10141,7 +10197,8 @@ begin
       bug-c-an-array-typedef-of-pointers-is-read-as-a-pointer-to-the-array }
     if (lclVlaTd >= 0) and not ((declPtrDepth = 0) or lclNoStar) then
       Error('C: a pointer to a variable-length array typedef is not supported');
-    if (CurTok.Kind = tkLBrack) or ((tdArrLen >= 1) and ((declPtrDepth = 0) or lclNoStar)) then
+    if (CurTok.Kind = tkLBrack) or ((tdArrLen >= 1) and ((declPtrDepth = 0) or lclNoStar)) or
+       (lclTdUnsized and (declPtrDepth = 0)) then
     begin
       { fixed array  T name[N][M]...  — dimensions are constant expressions.
         Storage is flattened row-major for >=2 dimensions and tagged with
@@ -10244,6 +10301,12 @@ begin
         if dimCount >= MAX_ARR_DIMS then Error('too many C array dimensions');
         dimSpan[dimCount] := tdArrLen;
         Inc(dimCount);
+      end
+      else if lclTdUnsized and (dimCount = 0) then
+      begin
+        { `qp_table t = {..}` is `struct qp_entry t[] = {..}`: bug-c-an-unsized-array-typedef-declares-one-element }
+        dimSpan[0] := -1;
+        dimCount := 1;
       end;
       unsizedOuter := (dimCount >= 2) and (dimSpan[0] < 1);
       if dimCount = 1 then
@@ -16046,6 +16109,7 @@ var baseTk: TTypeKind; name: AnsiString; depth, idx, recBase, fldI, fOff, fTk, f
     gParenName: Boolean;  { THIS declarator's name is in redundant parens }
     gParenPtrArr: Boolean;  { THIS declarator is `(*name[N])[M]`, see CParenPtrArrEnd }
     gTdArrLen0, gTdNDims0: Integer; gTdDims0: array[0..MAX_ARR_DIMS - 1] of Integer;
+    gTdUnsized: Boolean;
     gPaDim: array[0..MAX_ARR_DIMS-1] of Integer;
     declTypeTok, gAlign: Integer;   { the type's first token; this declarator's aligned(N) }
     famTok: Integer;
@@ -16078,6 +16142,7 @@ begin
   for gTdDi := 0 to MAX_ARR_DIMS - 1 do gTdDims[gTdDi] := CTypeTypedefDims[gTdDi];
   gParenPtrArr := False;
   gTdArrLen0 := tdArrLen; gTdNDims0 := gTdNDims;
+  gTdUnsized := CTypeTypedefUnsized;
   for gTdDi := 0 to MAX_ARR_DIMS - 1 do gTdDims0[gTdDi] := gTdDims[gTdDi];
   { POINTER-TO-ARRAY `elem (*name)[N]` at FILE SCOPE. Captured HERE, beside the
     other CType* reads, for the reason ParseCLocalDeclAST states at its own
@@ -16724,6 +16789,16 @@ begin
         Inc(dimCount);
         if dimCount = 1 then arrLen := tdArrLen;
       end;
+    end
+    else if gTdUnsized and (dimCount = 0) and
+            (not (((gFirstDecl and (gSpelled > 0)) or (gStars > 0)))) then
+    begin
+      { `static const qp_table t = {..}` is `struct qp_entry t[] = {..}`:
+        sized below from the initialiser. bug-c-an-unsized-array-typedef-declares-one-element }
+      wasArr := True;
+      dimSpan[0] := -1;
+      dimCount := 1;
+      arrLen := -1;
     end;
     if dimCount >= 2 then
     begin
@@ -26450,6 +26525,22 @@ end;
 procedure CTypedefReadDims(const nm: AnsiString);
 var ci, tdNDim, tdDimV, vPos, vExpr, vSym, vId, vAsn: Integer;
 begin
+  { `typedef struct qp_entry qp_table[];` (amdgpu's DSC tables): an array of
+    unknown extent, completed by each object's initialiser. The `[]` was
+    skipped, so the typedef was the ELEMENT type and `static const qp_table t
+    = {..}` held one element: sizeof 8 for gcc's 16, `t[1]` read past it, and
+    `table = t` refused as a struct assigned to a pointer. Recorded as its own
+    flag, read only where a declaration folds a typedef's dims; every other
+    reader keeps seeing the element type. 1-D only.
+    bug-c-an-unsized-array-typedef-declares-one-element }
+  if (CurTok.Kind = tkLBrack) and (Tokens[TokPos].Kind = tkRBrack) and
+     (Tokens[TokPos + 1].Kind <> tkLBrack) then
+  begin
+    ci := FindCTypedef(nm);
+    if ci >= 0 then CTypedefUnsized[ci] := True;
+    Next; Next;                      { '[' ']' }
+    Exit;
+  end;
   if (CurTok.Kind <> tkLBrack) or (Tokens[TokPos].Kind = tkRBrack) then Exit;
   ci := FindCTypedef(nm);
   tdNDim := 0;
@@ -27551,8 +27642,7 @@ begin
       element, so the typedef was ONE pointer and libXt's cache table strode
       the record it points to, 72 bytes, and read off the end.
       bug-c-an-array-typedef-of-pointers-is-read-as-a-pointer-to-the-array }
-    if (CurTok.Kind = tkLBrack) and
-       (Tokens[TokPos].Kind <> tkRBrack) then
+    if CurTok.Kind = tkLBrack then
     begin
       { EVERY dimension, not just the first. This used to consume one `[N]` and
         leave the rest to the `while CurTok.Kind <> tkSemicolon do Next` below,
