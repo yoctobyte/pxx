@@ -1675,14 +1675,27 @@ begin
        (CPExprText[a+6] = 'd') then
     begin
       CPSkipExprSpace;
-      if (CPExprPos <= CPExprEnd) and (CPExprText[CPExprPos] = '(') then Inc(CPExprPos);
+      depth := 0;   { 1 when this is `defined(X)`: only then is a `)` its own }
+      if (CPExprPos <= CPExprEnd) and (CPExprText[CPExprPos] = '(') then
+      begin
+        Inc(CPExprPos);
+        depth := 1;
+      end;
       CPSkipExprSpace;
       a := CPExprPos;
       while (CPExprPos <= CPExprEnd) and CPIsIdentChar(CPExprText[CPExprPos]) do Inc(CPExprPos);
       b := CPExprPos - 1;
       if CPMacroDefined(CPExprText, a, b) then Result := 1 else Result := 0;
-      CPSkipExprSpace;
-      if (CPExprPos <= CPExprEnd) and (CPExprText[CPExprPos] = ')') then Inc(CPExprPos);
+      { `defined X` without parentheses must NOT take the `)` that follows: it
+        closes the enclosing group. `(1 || defined X) && 0` lost its `)` and
+        read as `(1 || defined X && 0)`, true -- gnulib's fcntl.h then
+        included <io.h> (its `(... || defined GNULIB_POSIXCHECK) &&
+        (defined _WIN32 ...)` test), 58 GRUB host-tool compiles. }
+      if depth = 1 then
+      begin
+        CPSkipExprSpace;
+        if (CPExprPos <= CPExprEnd) and (CPExprText[CPExprPos] = ')') then Inc(CPExprPos);
+      end;
     end
     { __LINE__ is synthesised during macro EXPANSION (CPExpandRange), a path the
       #if evaluator never takes — so here it read as an undefined identifier,
@@ -4089,8 +4102,14 @@ begin
        usual order below. The struct tags such a header defines stay crtl's
        own (cparser.inc CTagKeyFor).
        bug-c-crtl-sources-share-their-header-tags-with-the-program }
+  { The same for the synthetic `#include <h>` lines CPullCrtlForPrototypes
+     writes (depth 0 of that preprocess): they name crtl's headers by
+     construction. A program -I dir holding its own unistd.h (GRUB's gnulib,
+     whose copy #errors without config.h) was found first, and ~100 GRUB host
+     tool compiles failed in a header the program never included there. }
   if angled and (CPIncNextFrom < 0) and (CPIncludeLength(depth) = 0) and
-     (CPFindSub(CPEnclosingCModule, 'lib/crtl/src/') > 0) then
+     ((CPFindSub(CPEnclosingCModule, 'lib/crtl/src/') > 0) or
+      (CPCrtlPullMode and (depth = 0))) then
   begin
     k := 0;
     while (CPIncludeLength(depth) = 0) and (k < CIncludeDirCount) do

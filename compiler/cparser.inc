@@ -19542,7 +19542,9 @@ begin
     i := k;
   end;
   if Length(synth) = 0 then Exit;
+  CPCrtlPullMode := True;   { <h> here is crtl's own header (CPSearchInclude step 1b) }
   CPreprocess(synth, SourceFileDir);
+  CPCrtlPullMode := False;
   savedModRanges := CModRangeCount;
   Result := CLexAppend(synth);
   { This appended block is its own C MODULE for duplicate-definition purposes.

@@ -20100,6 +20100,14 @@ test-core: $(COMPILER)
 	./$(COMPILER) --emit-obj --freestanding test/c_freestanding_static_data_grub.c $(TESTTMP)/cfsdg.o > /dev/null
 	gcc -no-pie -o $(TESTTMP)/cfsdg test/c_freestanding_static_data_grub_main.c $(TESTTMP)/cfsdg.o
 	$(TESTTMP)/cfsdg | diff -u test/c_freestanding_static_data_grub.expected -
+	# preprocessor: `defined X` keeps its group's `)`; the crtl prototype pull
+	# finds crtl's headers before a program -I dir's same-named one (GRUB host tools)
+	./$(COMPILER) test/c_if_defined_without_parens_in_a_group.c $(TESTTMP)/cifdnp > /dev/null
+	gcc -w -o $(TESTTMP)/cifdnp_gcc test/c_if_defined_without_parens_in_a_group.c
+	tools/expect_same.sh cifdnp "$$($(TESTTMP)/cifdnp)" "$$($(TESTTMP)/cifdnp_gcc)"
+	./$(COMPILER) -Itest/fixtures/crtl_shadow_inc test/c_program_header_does_not_shadow_crtl_pull.c $(TESTTMP)/cpshdw > /dev/null
+	gcc -w -Itest/fixtures/crtl_shadow_inc -o $(TESTTMP)/cpshdw_gcc test/c_program_header_does_not_shadow_crtl_pull.c
+	tools/expect_same.sh cpshdw "$$($(TESTTMP)/cpshdw)" "$$($(TESTTMP)/cpshdw_gcc)"
 	# the overflow builtins where there is no __int128 (i386, arm32): exact
 	# against gcc -m32 for 8..64-bit signed/unsigned operands and results
 	./$(COMPILER) --target=i386 test/c_overflow_builtins_without_int128.c $(TESTTMP)/covf386 > /dev/null
