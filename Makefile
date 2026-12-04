@@ -20089,6 +20089,9 @@ test-core: $(COMPILER)
 	gcc -m32 -w -O2 -o $(TESTTMP)/c_i386pc26_gcc test/c_inline_asm_i386_grub_pc.c
 	tools/expect_same.sh c_i386pc26 "$$($(TESTTMP)/c_i386pc26)" "$$($(TESTTMP)/c_i386pc26_gcc)"
 	tools/expect_same.sh c_i386pc26_o2 "$$($(TESTTMP)/c_i386pc26_o2)" "$$($(TESTTMP)/c_i386pc26_gcc)"
+	./$(COMPILER) test/c_program_defined_null_before_crtl.c $(TESTTMP)/c_nullpre26 > /dev/null
+	gcc -w -o $(TESTTMP)/c_nullpre26_gcc test/c_program_defined_null_before_crtl.c
+	tools/expect_same.sh c_nullpre26 "$$($(TESTTMP)/c_nullpre26)" "$$($(TESTTMP)/c_nullpre26_gcc)"
 	# crtl sources pulled into a one-compile build are their own translation
 	# unit: their struct tags and their <...> includes; gcc is the oracle.
 	./$(COMPILER) test/c_program_tags_named_like_crtl_tags.c $(TESTTMP)/cptags > /dev/null

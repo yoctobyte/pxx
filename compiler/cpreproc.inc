@@ -3943,6 +3943,7 @@ end;
 procedure CPAutoPullCrtlImpl(depth: Integer; const hdrPath: AnsiString);
 var src, srcDir, hdrName: AnsiString;
     savedLo, savedHi: Integer;
+    tmpNull: Boolean;
 begin
   { --freestanding: a header declares, nothing is pulled. The program (a
     kernel) brings its own memcpy and friends, as under gcc -ffreestanding,
@@ -3984,7 +3985,17 @@ begin
     CPMHideLo := CPMUserBase;
     CPMHideHi := CPMCount;
   end;
+  { crtl's own macros stay visible to the impl, the header guards with them,
+    so a NULL the PROGRAM defined (or #undef'd) before crtl's stddef.h left
+    that guard set with stddef's `#ifndef NULL` body skipped: the impl saw
+    the guard and no NULL (GRUB's mm.h; strerrordesc_np's `return NULL`).
+    It gets crtl's own NULL for the pull, undefined again while the window
+    still hides the program's, so only this entry dies.
+    bug-c-a-program-defined-null-hides-null-from-a-pulled-crtl-impl }
+  tmpNull := not CPMacroDefined('NULL', 1, 4);
+  if tmpNull then CPDefine('NULL 0', 1, 6);
   CPProcessInclude(depth, srcDir);
+  if tmpNull then CPUndef('NULL', 1, 4);
   CPMHideLo := savedLo;
   CPMHideHi := savedHi;
 end;
