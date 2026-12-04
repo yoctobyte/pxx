@@ -3,7 +3,9 @@ slug: bug-a-default-emit-obj-objects-each-keep-private-crtl-state
 track: A
 prio: 60
 type: bug
-status: backlog
+status: done
+closed: 2026-12-04
+owner: pxx2
 created: 2026-11-25
 found-by: Nodisx toybox recipe (claude-pxx), 4 UTF-8 tests failing until --function-sections
 tags: [emit-obj, link, crtl, object-model]
@@ -81,3 +83,40 @@ objects, expected = gcc's output.
 Related: `--shared-runtime` objects had a twin (their weak builtin-RTL copies
 won over rt.o's, so atexit drained an empty table); fixed by loading the
 runtime object first.
+
+## Fixed (2026-12-04, pxx2): option 2, in the object writer
+
+crtl's file-scope statics are exported WEAK under a reserved name,
+`__pxx_crtl_static.<name>` (ObjDataIsRuntimeStatic, ObjNameRuntimeStatics in
+elfwriter.inc). The `.` keeps the name out of C's spelling space. Every
+reference to an exported definition already names its symbol
+(ObjDataExportSymForOff), so each object's own copy of srand, rand or strtok
+now reads the ONE copy the link keeps.
+
+atexit was a second, separate case. Its table lives in the builtin RTL unit
+pxxcio (gAtExitFns/Cap/Count), not in crtl. A handler registered in the
+second object was not run by the first object's exit. pxxcio's unit globals
+are shared the same way; that unit has no initialisation section.
+builtinheap stays per object, because its initialisation runs in every
+object. Cross-object malloc/free was measured and is already correct: 2000
+blocks allocated in one object and freed in the other, none corrupted, both
+before and after the change.
+
+ESP stays private (ObjRuntimeIsPrivate), as before.
+
+Measured, against gcc's build of the same pair:
+- pxx --link with either object first: identical.
+- gcc -no-pie link of the x86-64 objects: identical.
+- i386 objects linked by gcc -m32: identical. Before the fix the rand
+  match was 0 and strtok(NULL) segfaulted.
+
+Test: test/c_objects_share_crtl_state.c plus
+test/fixtures/crtl_state_other.c, rows cobjst_mo, cobjst_om and cobjst_ld
+in test-core. The test covers rand/srand, strtok, uselocale with wcwidth,
+and atexit.
+
+Found on the way and filed separately:
+bug-c-a-user-global-named-like-a-crtl-static-reads-crtl-s-value. A user's
+`int ctype_tab = 42;` reads crtl's static of that name, even in a
+single-file program. This was already true before this fix and is not
+caused by it.

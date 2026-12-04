@@ -5978,9 +5978,55 @@ begin
                       (Copy(Syms[i].Name, 1, 10) = '__pxx_tls_'));
 end;
 
+var ObjRtSharedUnit: Integer = -2;   { Strs[] index of 'pxxcio', looked up once }
+
+function ObjDataIsRuntimeStatic(i: Integer): Boolean;
+{ One of crtl's own file-scope `static`s: the rand seed, strtok's cursor, the
+  FILE table, getopt's position, the per-thread ctype, the passwd buffers.
+
+  A default object is one .text and its calls are baked, so each object runs
+  ITS OWN copy of srand, rand and strtok, and a LOCAL static gives each copy
+  its own state: srand in one object did not seed rand in another, and
+  strtok(NULL) in the second segfaulted (toybox: uselocale in main.c, wcwidth
+  in fold.c still "C"). ObjProcBind's "one surviving copy carries the state"
+  only holds where calls are relocated (--function-sections).
+
+  So the state is exported WEAK under a reserved name (ObjNameRuntimeStatics),
+  and every reference already names an exported symbol
+  (ObjDataExportSymForOff): N objects bind to ONE copy, whichever object's code
+  runs. That is the 2026-11-14 object-model decision, self-contained and
+  mergeable. ESP keeps crtl private (ObjRuntimeIsPrivate).
+
+  pxxcio's unit globals too: they are atexit's table (gAtExitFns, gAtExitCap,
+  gAtExitCount), and crtl's atexit/exit reach it through the builtin RTL's
+  __pxx_atexit, so a handler registered in one object was never run by the
+  other's exit. pxxcio has no initialisation section, so one shared copy is
+  never re-set per object. builtinheap's state stays per object: its unit
+  initialisation runs in every object, and blocks already cross objects
+  correctly (measured: 2000 blocks malloc'd in one object and freed in the
+  other, none corrupted).
+  bug-a-default-emit-obj-objects-each-keep-private-crtl-state }
+begin
+  if ObjRtSharedUnit = -2 then ObjRtSharedUnit := InternStr('pxxcio');
+  ObjDataIsRuntimeStatic :=
+    ((ObjDataIsCandidate(i) and SymCStaticLink[i] and SymObjRuntimeCopy[i]) or
+     ((i >= 0) and (i < SymCount) and (Syms[i].Kind = skGlobal) and
+      (Syms[i].Name <> '') and (i < Length(SymUnitIdx)) and
+      (SymUnitIdx[i] = ObjRtSharedUnit) and EmitObjMode and not EmitSharedMode))
+    and not ObjRuntimeIsPrivate and
+    { the writers that name them (ObjNameRuntimeStatics): writeELFRelX64General
+      (x86-64, aarch64) and writeELFRel386General (i386, arm32). xtensa and
+      riscv32 objects go through writeELF32Rel, which would export them
+      GLOBAL under their bare names (measured: check_xtensa_posix_main,
+      `multiple definition of gAtExitFns`). }
+    ((TargetArch = TARGET_X86_64) or (TargetArch = TARGET_AARCH64) or
+     (TargetArch = TARGET_I386) or (TargetArch = TARGET_ARM32));
+end;
+
 function ObjDataIsLocal(i: Integer): Boolean;
 begin
-  ObjDataIsLocal := ObjDataIsCandidate(i) and SymCStaticLink[i];
+  ObjDataIsLocal := ObjDataIsCandidate(i) and SymCStaticLink[i] and
+                    not ObjDataIsRuntimeStatic(i);
 end;
 
 function ObjDataExportInfo(i: Integer): Byte;
@@ -5988,7 +6034,9 @@ function ObjDataExportInfo(i: Integer): Byte;
   The runtime's state is weak for the same reason its code is -- see
   ObjProcBind, which carries the argument and the measurement. }
 begin
-  if SymObjRuntimeCopy[i] or SymObjDataWeak[i] then ObjDataExportInfo := $21 else ObjDataExportInfo := $11;
+  if SymObjRuntimeCopy[i] or SymObjDataWeak[i] or ObjDataIsRuntimeStatic(i) then
+    ObjDataExportInfo := $21
+  else ObjDataExportInfo := $11;
   if SymElfTls[i] then ObjDataExportInfo := (ObjDataExportInfo and $F0) or 6;  { STT_TLS }
 end;
 
@@ -5998,9 +6046,26 @@ function ObjDataIsExport(i: Integer): Boolean;
   `extern T n;` then a bare `T n;` is a DEFINITION and SymObjDataExternOnly has
   already been folded back to False for it. }
 begin
-  ObjDataIsExport := ObjDataIsCandidate(i) and (not SymCStaticLink[i]) and
-                     (not SymObjDataExternOnly[i]) and
-                     not (SymObjRuntimeCopy[i] and ObjRuntimeIsPrivate);
+  ObjDataIsExport := (ObjDataIsCandidate(i) and (not SymCStaticLink[i]) and
+                      (not SymObjDataExternOnly[i]) and
+                      not (SymObjRuntimeCopy[i] and ObjRuntimeIsPrivate))
+                     or ObjDataIsRuntimeStatic(i);
+end;
+
+const OBJ_RT_STATIC_PREFIX = '__pxx_crtl_static.';
+
+{ crtl's statics take a reserved name before any symbol name is measured, so
+  a user's own global `ctype_tab` or `pw_fp` can neither take their place nor
+  be taken over by them. The `.` keeps the name out of C's spelling space.
+  Every object built by the same compiler spells them the same, which is what
+  makes them one. See ObjDataIsRuntimeStatic. }
+procedure ObjNameRuntimeStatics;
+var j: Integer;
+begin
+  for j := 0 to SymCount - 1 do
+    if ObjDataIsRuntimeStatic(j) and
+       (Copy(Syms[j].Name, 1, Length(OBJ_RT_STATIC_PREFIX)) <> OBJ_RT_STATIC_PREFIX) then
+      Syms[j].Name := OBJ_RT_STATIC_PREFIX + Syms[j].Name;
 end;
 
 { -fcommon: an exported C global that no declaration initialised, in no
@@ -6015,6 +6080,9 @@ begin
                      (i < Length(SymCHasInit)) and (not SymCHasInit[i]) and
                      (not SymOffIsData(Syms[i].Offset)) and (not SymElfTls[i]) and
                      (not SymObjDataWeak[i]) and (SymAllocSize[i] > 0) and
+                     { the runtime's shared state is a WEAK definition, not a
+                       tentative one of the user's (ObjDataIsRuntimeStatic) }
+                     (not ObjDataIsRuntimeStatic(i)) and
                      ((i >= Length(SymSectionName)) or (SymSectionName[i] = ''));
 end;
 
@@ -7807,6 +7875,7 @@ begin
         Break;
       end;
   ObjApplyAsmLabels;       { before any symbol name is measured }
+  ObjNameRuntimeStatics;   { ditto }
   CRegisterCDataImports;   { before anything counts ExternalCount }
   ObjBssPlanImportDrops;   { before any .bss offset is written out }
   { An INTERNAL assertion, not a user-facing refusal: compiler.pas only reaches
@@ -8640,6 +8709,7 @@ begin
         + 'arm32 only');
 
   ObjCheckProcAddrBodies;
+  ObjNameRuntimeStatics;   { before ObjPlanHostedSymbols measures names }
   ObjPlanHostedSymbols(strSize, numLocalProcs, numExportProcs,
                        numLocalData, numExportData, numImportData);
 

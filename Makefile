@@ -20050,6 +20050,18 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_backslash_newline_inside_a_token.c $(TESTTMP)/cfbsnl > /dev/null
 	gcc -w -o $(TESTTMP)/cfbsnl_gcc test/c_backslash_newline_inside_a_token.c
 	tools/expect_same.sh cfbsnl "$$($(TESTTMP)/cfbsnl)" "$$($(TESTTMP)/cfbsnl_gcc)"
+	# Two default --emit-obj objects share ONE copy of the runtime's state:
+	# rand's seed, strtok's cursor, the locale, atexit's table. Linked both
+	# ways round by pxx and once by gcc; gcc's own build is the oracle.
+	./$(COMPILER) --emit-obj test/c_objects_share_crtl_state.c $(TESTTMP)/cobjst_m.o > /dev/null
+	./$(COMPILER) --emit-obj test/fixtures/crtl_state_other.c $(TESTTMP)/cobjst_o.o > /dev/null
+	./$(COMPILER) --link -o $(TESTTMP)/cobjst_mo $(TESTTMP)/cobjst_m.o $(TESTTMP)/cobjst_o.o > /dev/null
+	./$(COMPILER) --link -o $(TESTTMP)/cobjst_om $(TESTTMP)/cobjst_o.o $(TESTTMP)/cobjst_m.o > /dev/null
+	gcc -no-pie -o $(TESTTMP)/cobjst_ld $(TESTTMP)/cobjst_m.o $(TESTTMP)/cobjst_o.o
+	gcc -w -o $(TESTTMP)/cobjst_gcc test/c_objects_share_crtl_state.c test/fixtures/crtl_state_other.c
+	tools/expect_same.sh cobjst_mo "$$($(TESTTMP)/cobjst_mo)" "$$($(TESTTMP)/cobjst_gcc)"
+	tools/expect_same.sh cobjst_om "$$($(TESTTMP)/cobjst_om)" "$$($(TESTTMP)/cobjst_gcc)"
+	tools/expect_same.sh cobjst_ld "$$($(TESTTMP)/cobjst_ld)" "$$($(TESTTMP)/cobjst_gcc)"
 	# A block-scope extern naming something no file-scope declaration gives.
 	./$(COMPILER) test/c_block_scope_extern_with_no_file_scope_declaration.c $(TESTTMP)/cbse > /dev/null
 	tools/expect_same.sh cbse "$$($(TESTTMP)/cbse)" "1700000008"
