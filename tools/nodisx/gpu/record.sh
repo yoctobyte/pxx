@@ -7,6 +7,8 @@
 # compiles read):
 #   make -C $RAINYDAY/drivers/gpu CC=$PWD/tools/nodisx/gpu/cclog.sh \
 #        CCLOG=/abs/cc.log build/drmhost-virtio
+# (TARGET=radeon is the PLAIN drmhost: make target build/drmhost, radeon and
+# bochs on ttm. Its binary is still called drmhost-radeon here.)
 # plus the trees that build read: KMOD (drm-kmod), FBSD (freebsd-src),
 # LINUX (linux-6.14), ARCH (kflags.sh's $TMPDIR/rainyday-gpu-arch, which
 # a later build rewrites, so record right after the gcc build; run that build
@@ -32,7 +34,7 @@ W=${NODISX_WORK:?set NODISX_WORK to a work directory}
 # the physical path: make logs it so, and the recipe strips $W-based prefixes
 # from that log (a symlinked NODISX_WORK left absolute paths in the units)
 mkdir -p "$W" && W=$(cd "$W" && pwd -P)
-TARGET=${TARGET:?set TARGET (virtio, i915, nouveau, amdgpu)}
+TARGET=${TARGET:?set TARGET (virtio, radeon, i915, nouveau, amdgpu)}
 CCLOG=${CCLOG:?set CCLOG to the logged gcc build}
 RD=$(cd "${RAINYDAY:?set RAINYDAY to a clean Rainyday clone}" && pwd)
 KMOD=$(cd "${KMOD:-$HOME/gpu-ref/drm-kmod}" && pwd)

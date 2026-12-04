@@ -1,5 +1,5 @@
 #!/bin/sh
-# test.sh: PASS/FAIL for the GPU recipe (TARGET=virtio), on the build host.
+# test.sh: PASS/FAIL for the GPU recipe (TARGET=virtio or radeon), on the build host.
 #
 # Replays the recorded recipe with onsite.sh as the target would: pxx only,
 # with no gcc, binutils, make, bash, awk or python on PATH. Then runs the
@@ -35,13 +35,16 @@ done
 env -i PATH="$O/bin" HOME="$O" DL=$W/dl PXX=$PXX JOBS=${JOBS:-3} RECIPE=$R \
   sh "$R/onsite.sh" "$O/work" "$O/root"
 size "$O/work/drmhost-$TARGET" | sed "s|$O/work/||"
-if [ "$TARGET" != virtio ]; then
-  echo "gpu-$TARGET recipe: BUILT (no QEMU device for $TARGET; drmtest not run)"
-  exit 0
-fi
-GPU=virtio IOMMU=1 timeout 300 "$RD/tools/drmtest.sh" "$KERNEL" "$BB" "$O/work/drmhost-virtio" > "$O/drmtest.log" 2>&1 || true
+# radeon's recipe is Rainyday's PLAIN drmhost (build/drmhost: radeon and
+# Linux's bochs on ttm), so QEMU's bochs-display drives it: drmtest's default.
+case $TARGET in
+  virtio) GPUENV="GPU=virtio IOMMU=1" ;;
+  radeon) GPUENV="" ;;
+  *) echo "gpu-$TARGET recipe: BUILT (no QEMU device for $TARGET; drmtest not run)"; exit 0 ;;
+esac
+env $GPUENV timeout 300 "$RD/tools/drmtest.sh" "$KERNEL" "$BB" "$O/work/drmhost-$TARGET" > "$O/drmtest.log" 2>&1 || true
 if grep -q '^drmtest: PASS' "$O/drmtest.log"; then
-  echo "gpu-virtio recipe: PASS"
+  echo "gpu-$TARGET recipe: PASS"
 else
-  tail -20 "$O/drmtest.log"; echo "gpu-virtio recipe: FAIL"; exit 1
+  tail -20 "$O/drmtest.log"; echo "gpu-$TARGET recipe: FAIL"; exit 1
 fi
