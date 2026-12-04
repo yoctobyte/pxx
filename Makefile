@@ -20131,6 +20131,14 @@ test-core: $(COMPILER)
 	PXX_NO_HOST_INCLUDE=1 ./$(COMPILER) test/c_linux_fiemap_and_md_layouts.c $(TESTTMP)/clfm > /dev/null
 	gcc -o $(TESTTMP)/clfm_gcc test/c_linux_fiemap_and_md_layouts.c
 	tools/expect_same.sh clfm "$$($(TESTTMP)/clfm)" "$$($(TESTTMP)/clfm_gcc)"
+	# crtl's <linux/genetlink.h> CTRL_* values and _MAX names equal the kernel's (libnl-tiny)
+	PXX_NO_HOST_INCLUDE=1 ./$(COMPILER) test/c_crtl_genetlink_ctrl_values.c $(TESTTMP)/cgnc > /dev/null
+	gcc -o $(TESTTMP)/cgnc_gcc test/c_crtl_genetlink_ctrl_values.c
+	tools/expect_same.sh cgnc "$$($(TESTTMP)/cgnc)" "$$($(TESTTMP)/cgnc_gcc)"
+	# crtl's <linux/netlink.h> sets __LINUX_NETLINK_H, so a copy behind it is skipped
+	PXX_NO_HOST_INCLUDE=1 ./$(COMPILER) test/c_linux_netlink_shares_the_kernel_guard.c $(TESTTMP)/clnkg > /dev/null
+	gcc -o $(TESTTMP)/clnkg_gcc test/c_linux_netlink_shares_the_kernel_guard.c
+	tools/expect_same.sh clnkg "$$($(TESTTMP)/clnkg)" "$$($(TESTTMP)/clnkg_gcc)"
 	# the overflow builtins where there is no __int128 (i386, arm32): exact
 	# against gcc -m32 for 8..64-bit signed/unsigned operands and results
 	./$(COMPILER) --target=i386 test/c_overflow_builtins_without_int128.c $(TESTTMP)/covf386 > /dev/null

@@ -319,6 +319,10 @@ struct sockaddr_storage {
 #define MSG_WAITFORONE   0x10000
 #define MSG_BATCH        0x40000
 #define MSG_ZEROCOPY     0x4000000
+/* the socket's error queue (TX status, timestamps): wpa_supplicant's nl80211
+   driver reads its control-port frames' TX status with it. Only the real
+   recvmsg (64-bit Linux, netinet/in.c) carries it; Linux's value, measured. */
+#define MSG_ERRQUEUE     0x2000
 #define MSG_MAXIOVLEN 16
 
 /* Scatter/gather I/O. struct iovec USED to be defined here, with a comment
@@ -386,6 +390,9 @@ struct cmsghdr *__cmsg_nxthdr(struct msghdr *mhdr, struct cmsghdr *cmsg);
 /* control message types at SOL_SOCKET: descriptor passing and credentials */
 #define SCM_RIGHTS 1
 #define SCM_CREDENTIALS 2
+/* a frame's WiFi TX status on the error queue, after SO_WIFI_STATUS:
+   wpa_supplicant's nl80211 driver. Linux spells it as the option's number. */
+#define SCM_WIFI_STATUS SO_WIFI_STATUS
 struct ucred {
   int pid;
   unsigned int uid;

@@ -22,8 +22,16 @@
  * need this file; networking/ip.c and libiproute need it plus rtnetlink.
  * feature-c-corpus-busybox-i386-the-second-architecture
  */
-#ifndef _CRTL_LINUX_NETLINK_H
+/* THE KERNEL'S GUARD TOO. Installed kernel headers guard this file with
+ * __LINUX_NETLINK_H, and code that carries its own copy of the base protocol
+ * uses that same guard so that exactly one copy is read: libnl-tiny's
+ * <netlink/netlink-kernel.h> (wpa_supplicant's nl80211 driver) does. With
+ * only crtl's guard, both bodies were read and struct sockaddr_nl was
+ * defined twice. So this file sets the kernel's guard and steps aside when a
+ * copy that set it came first. */
+#if !defined(_CRTL_LINUX_NETLINK_H) && !defined(__LINUX_NETLINK_H)
 #define _CRTL_LINUX_NETLINK_H
+#define __LINUX_NETLINK_H
 
 #include <linux/types.h>
 #include <sys/socket.h>
