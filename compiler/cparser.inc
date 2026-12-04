@@ -134,6 +134,100 @@ begin
   end;
 end;
 
+{ Names that have both a file-scope `static` row and an external row (or two
+  modules' statics) -- see CDeclRowForModule. Few or none in a program; the
+  list only exists so that CFindSymFromModule's fast-out stays a fast-out for
+  every other name. }
+var
+  CSplitNames: array of AnsiString;
+  CSplitNameCount: Integer;
+
+function CIsSplitName(const name: AnsiString): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  for k := 0 to CSplitNameCount - 1 do
+    if CSplitNames[k] = name then begin Result := True; Exit; end;
+end;
+
+procedure CNoteSplitName(const name: AnsiString);
+begin
+  if CIsSplitName(name) then Exit;
+  if CSplitNameCount >= Length(CSplitNames) then
+    SetLength(CSplitNames, CSplitNameCount * 2 + 8);
+  CSplitNames[CSplitNameCount] := name;
+  Inc(CSplitNameCount);
+end;
+
+{ the file-scope `static` row of `name` that module `m` defined, or -1 }
+function CFindModuleStaticRow(const name: AnsiString; m: Integer): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  if m < 0 then Exit;
+  i := SymHashHead[SymNameFoldHash(name)];
+  while i >= 0 do
+  begin
+    if StrEqual(Syms[i].Name, name) and (Syms[i].Kind = skGlobal) and
+       SymCStaticLink[i] and (SymCModule[i] = m) and
+       (SymUnitIdx[i] = CurrentUnitIdx) then
+    begin Result := i; Exit; end;
+    i := SymHashPrev[i];
+  end;
+end;
+
+{ the file-scope row of `name` with EXTERNAL linkage, or -1 }
+function CFindExternalSymRow(const name: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  i := SymHashHead[SymNameFoldHash(name)];
+  while i >= 0 do
+  begin
+    if StrEqual(Syms[i].Name, name) and (Syms[i].Kind = skGlobal) and
+       (not SymCStaticLink[i]) and (SymUnitIdx[i] = CurrentUnitIdx) then
+    begin Result := i; Exit; end;
+    i := SymHashPrev[i];
+  end;
+end;
+
+{ RUNG S, DATA SIDE -- the row a file-scope declaration of `name` joins, given
+  the row FindSym found (`idx`).
+
+  A FILE-SCOPE `static` DOES NOT SHARE A ROW ACROSS C MODULES. A variable has
+  no CallFixTarget snapshot the way a call does -- one row IS one address IS
+  one object, so module A's read returns B's value and A's write changes B's.
+  Silent, rc=0. bug-c-two-same-named-file-scope-static-variables-share-one-syms-row-and-alias
+
+  NOR DOES A `static` SHARE ONE WITH AN EXTERNAL NAME of another module (C
+  6.2.2: two objects). That arm was left out as "no corpus produces it", but
+  crtl is the corpus: its ctype.c has `static const unsigned char
+  ctype_tab[128]`, and a program's own `int ctype_tab = 42;` -- registered
+  first, module 0 -- was joined by crtl's static and printed 16.
+  bug-c-a-user-global-named-like-a-crtl-static-reads-crtl-s-value
+
+  Two external declarations still share a row whatever their modules: that
+  is how a crtl definition and a program's override of it bind. So: when
+  either side is `static` and the row came from another KNOWN module, the
+  declaration joins its own module's static row (a static) or the external
+  row (otherwise), or starts a new one; the name is then split. }
+function CDeclRowForModule(const name: AnsiString; idx: Integer;
+  declStatic: Boolean): Integer;
+var myMod: Integer;
+begin
+  Result := idx;
+  if (idx < 0) or (not CProgramMode) then Exit;
+  if Syms[idx].Kind <> skGlobal then Exit;
+  if SymUnitIdx[idx] <> CurrentUnitIdx then Exit;
+  if SymCModule[idx] < 0 then Exit;
+  if not (declStatic or SymCStaticLink[idx]) then Exit;
+  myMod := CModuleOfTok(TokPos - 1);
+  if SymCModule[idx] = myMod then Exit;
+  if declStatic then Result := CFindModuleStaticRow(name, myMod)
+  else Result := CFindExternalSymRow(name);
+  CNoteSplitName(name);
+end;
+
 function CFindSymFromModule(const name: AnsiString): Integer;
 { Resolve a C file-scope VARIABLE from the module that is asking -- the data
   side of CFindProcFromModule, and the same argument applies verbatim: C gives
@@ -180,21 +274,33 @@ begin
     end;
   end;
   if not CProgramMode then Exit;
-  if not SymCStaticLink[Result] then Exit;
-  myMod := CModuleOfTok(TokPos - 1);
-  if myMod < 0 then Exit;                  { the main source owns no statics }
-  if SymCModule[Result] = myMod then Exit;
-  mine := -1;
-  i := SymHashHead[SymNameFoldHash(name)];
-  while i >= 0 do
+  { A NON-static row answers, unless this name was SPLIT (CNoteSplitName): a
+    module's own `static` of the name then wins inside that module. The main
+    source registers first, so its `int ctype_tab` is what FindSym finds from
+    inside crtl's ctype.c too. Only split names walk; everything else keeps
+    the fast-out. Only a file-scope row is redirected -- a local shadows both.
+    bug-c-a-user-global-named-like-a-crtl-static-reads-crtl-s-value }
+  if not SymCStaticLink[Result] then
   begin
-    if StrEqual(Syms[i].Name, name) and SymCStaticLink[i]
-       and (SymCModule[i] = myMod)
-       and (SymUnitIdx[i] = CurrentUnitIdx) then
-      begin mine := i; Break; end;
-    i := SymHashPrev[i];
+    if (CSplitNameCount = 0) or (Syms[Result].Kind <> skGlobal) or
+       (not CIsSplitName(name)) then Exit;
+    myMod := CModuleOfTok(TokPos - 1);
+    mine := CFindModuleStaticRow(name, myMod);
+    if mine >= 0 then Result := mine;
+    Exit;
   end;
-  if mine >= 0 then Result := mine;
+  myMod := CModuleOfTok(TokPos - 1);
+  if SymCModule[Result] = myMod then Exit;
+  mine := CFindModuleStaticRow(name, myMod);
+  if mine >= 0 then Result := mine
+  { ANOTHER MODULE'S `static` IS NEVER THE ANSWER from outside it: the
+    external row of the name, when there is one -- the data twin of
+    CFindProcFromModule's foreignStatic arm. }
+  else if SymCModule[Result] >= 0 then
+  begin
+    mine := CFindExternalSymRow(name);
+    if mine >= 0 then Result := mine;
+  end;
 end;
 
 { GNU local labels: `__label__ a, b;` at the top of a block (in practice a
@@ -16925,12 +17031,7 @@ begin
       and widening this would change how every crtl override binds. Measure
       before arming that.
       bug-c-two-same-named-file-scope-static-variables-share-one-syms-row-and-alias }
-    if (idx >= 0) and CProgramMode and declSawStatic
-       and SymCStaticLink[idx]
-       and (SymUnitIdx[idx] = CurrentUnitIdx)
-       and (SymCModule[idx] >= 0)
-       and (SymCModule[idx] <> CModuleOfTok(TokPos - 1)) then
-      idx := -1;
+    idx := CDeclRowForModule(name, idx, declSawStatic);
     declSymIsNew := idx < 0;
     gAlign := CDeclAttrAlign(declTypeTok, TokPos - 1);
     if idx < 0 then
@@ -17461,12 +17562,7 @@ begin
       and widening this would change how every crtl override binds. Measure
       before arming that.
       bug-c-two-same-named-file-scope-static-variables-share-one-syms-row-and-alias }
-    if (idx >= 0) and CProgramMode and declSawStatic
-       and SymCStaticLink[idx]
-       and (SymUnitIdx[idx] = CurrentUnitIdx)
-       and (SymCModule[idx] >= 0)
-       and (SymCModule[idx] <> CModuleOfTok(TokPos - 1)) then
-      idx := -1;
+    idx := CDeclRowForModule(name, idx, declSawStatic);
     declSymIsNew := idx < 0;
     { __attribute__((aligned(N))) on the declaration: the lexer hangs it on
       the token that follows it, anywhere from the storage class to here.

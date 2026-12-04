@@ -20062,6 +20062,11 @@ test-core: $(COMPILER)
 	tools/expect_same.sh cobjst_mo "$$($(TESTTMP)/cobjst_mo)" "$$($(TESTTMP)/cobjst_gcc)"
 	tools/expect_same.sh cobjst_om "$$($(TESTTMP)/cobjst_om)" "$$($(TESTTMP)/cobjst_gcc)"
 	tools/expect_same.sh cobjst_ld "$$($(TESTTMP)/cobjst_ld)" "$$($(TESTTMP)/cobjst_gcc)"
+	# A program's global named like one of crtl's file-scope statics is its own
+	# object, and crtl keeps its own; gcc is the oracle.
+	./$(COMPILER) test/c_user_global_named_like_a_crtl_static.c $(TESTTMP)/cugcs > /dev/null
+	gcc -w -o $(TESTTMP)/cugcs_gcc test/c_user_global_named_like_a_crtl_static.c
+	tools/expect_same.sh cugcs "$$($(TESTTMP)/cugcs)" "$$($(TESTTMP)/cugcs_gcc)"
 	# A block-scope extern naming something no file-scope declaration gives.
 	./$(COMPILER) test/c_block_scope_extern_with_no_file_scope_declaration.c $(TESTTMP)/cbse > /dev/null
 	tools/expect_same.sh cbse "$$($(TESTTMP)/cbse)" "1700000008"
