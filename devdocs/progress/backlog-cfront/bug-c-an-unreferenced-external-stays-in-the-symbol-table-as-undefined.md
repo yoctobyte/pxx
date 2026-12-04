@@ -34,3 +34,20 @@ Not a link blocker for round and friends: crtl defines them, and `pxx --link`
 resolves them from the runtime (done/bug-crtl-declares-round-trunc-log2-and-
 others-it-does-not-define, which was a misread). Still to check: does
 `pxx --link` refuse an unreferenced UND for a name crtl really lacks?
+
+## 2026-12-04 (pxx2): the open question, measured
+
+`pxx --link` does NOT refuse an unreferenced UND for a name crtl lacks. An
+object with `static int dead(int x) { return never_called_ext(x); }` and a
+static inline calling `my_round_ext` (neither defined anywhere) links with
+`pxx --link` and with gcc, and the program runs. So this is cosmetic for
+both linkers. It is still an nm/readelf audit nuisance.
+
+Shape of a fix: the externals are one contiguous block of the symbol table
+(extSym0 .. extSym0 + ExternalCount - 1, then the data imports at impSym0).
+Dropping the dead ones means computing extLive (DynCall* + CDR) BEFORE the
+symbol layout and mapping each live external to a compact index at every
+`extSym0 + i` (about 40 sites, x64/a64 and the 386/arm32 writer). Left for
+now: a renumbering in the object writer for an audit-only gain.
+Note: gcc -O0 keeps `never_called_ext` too, since it emits the unused static
+function. Only the static-inline case differs from gcc at -O0.
