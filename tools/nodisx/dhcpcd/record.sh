@@ -36,6 +36,7 @@
 set -eu
 T=$(cd "$(dirname "$0")" && pwd)
 W=${NODISX_WORK:?set NODISX_WORK to a work directory}
+mkdir -p "$W" && W=$(cd "$W" && pwd -P)   # a symlinked NODISX_WORK: record the real path
 TARBALL=dhcpcd-10.5.2.tar.xz
 "$T/../fetch.sh" "$TARBALL" > /dev/null
 REF=$W/dhcpcd-ref
