@@ -129,7 +129,7 @@ Runtime, per rainyday's replay at -smp 4: sigtest, randtest, cputimetest,
 sigpipetest, threadnametest and proctabletest ok. altstacktest: only
 "thread has none". threads: setuid changed only the calling thread
 (status 6): FIXED, feature-crtl-setxid-changes-every-thread (ok as root on plexus). smptest "munmap seen
-by the other CPU": bug-c-a-discarded-volatile-read-is-pruned (compiler).
+by the other CPU": FIXED, bug-c-a-discarded-volatile-read-is-pruned (compiler).
 Also from rainyday: crtl's stdout is not fully buffered on a pipe or
 file, as glibc's is (randtest raced on it; Rainyday fixed the test to read
 to EOF). This is DELIBERATE today: C and Pascal output in one program keep

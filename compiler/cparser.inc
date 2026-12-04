@@ -13735,6 +13735,42 @@ begin
     if CAsmOps[k].TiedTo = o then begin Result := True; Exit; end;
 end;
 
+function CKeepDiscardedMemRead(node: Integer): Integer;
+{ An expression statement that is ONLY a read through memory -- `(void)p[0];`,
+  `*reg;`, `(void)dev->status;` -- is written for the ACCESS. C11 6.7.3p7:
+  reading a volatile object is a side effect and must happen, value used or
+  not. pxx does not carry volatile on types (the lexer drops the keyword and
+  flags the next token; CBodyMentionsVolatile is per BODY, and the volatile is
+  usually on a global's declaration), and such a statement lowers to a value
+  that is not a statement root, so it was pruned whole. Rainyday's smptest
+  spins on `(void)page[0];` and waited for a fault that never came.
+
+  So the read is assigned to a hidden local, the way __builtin_prefetch keeps
+  its address (ParseCPostfix): the load happens, as gcc emits it. This keeps
+  EVERY such read, volatile or not -- a plain one costs one load, which gcc -O0
+  makes too and which C allows. A bare identifier is NOT kept: `(void)argc;`
+  is the unused-parameter idiom and has no access worth making. Aggregate
+  reads are not kept either (a struct copy is not an access to anything
+  particular). bug-c-a-discarded-volatile-read-is-pruned }
+var tk, sym, idn: Integer;
+begin
+  Result := node;
+  if node < 0 then Exit;
+  if not ((ASTKind[node] = AN_INDEX) or (ASTKind[node] = AN_DEREF) or
+          (ASTKind[node] = AN_FIELD)) then Exit;
+  tk := ASTTk[node];
+  if not (TTypeKind(tk) in [tyInteger, tyBoolean, tyChar, tyInt8, tyUInt8, tyInt16,
+          tyUInt16, tyInt32, tyUInt32, tyInt64, tyUInt64, tyNativeInt, tyNativeUInt,
+          tyPointer, tySingle, tyDouble, tyExtended, tyPromoInt32, tyPromoInt64,
+          tyBool8]) then Exit;
+  sym := AllocVar('', TTypeKind(tk));
+  idn := AllocNode(AN_IDENT);
+  ASTIVal[idn] := sym; ASTTk[idn] := tk;
+  Result := AllocNode(AN_ASSIGN);
+  ASTLeft[Result] := idn; ASTRight[Result] := node;
+  ASTTk[Result] := tk;
+end;
+
 function ParseCStatementAST: Integer;
 var node, exprNode, seq, seq2, blk, labOff, labLen: Integer;
     asmSections, asmStart, asmLen, asmI: Integer; asmEmpty: Boolean;   { GCC inline asm }
@@ -14349,7 +14385,7 @@ begin
   end;
 
   { expression statement (assignment, call, ++/--, comma sequence) }
-  exprNode := ParseCCommaStmt;
+  exprNode := CKeepDiscardedMemRead(ParseCCommaStmt);
   Eat(tkSemicolon);
   Result := exprNode;
 end;

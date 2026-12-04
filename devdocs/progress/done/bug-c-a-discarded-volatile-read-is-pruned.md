@@ -1,7 +1,7 @@
 ---
 title: "C: a discarded volatile read ((void)p[0], or a bare expression statement) is pruned, so it never happens"
-status: backlog
-owner: ""
+status: done
+owner: claude-dupwt
 prio: 55
 area: cparser
 created: 2026-12-04
@@ -37,3 +37,18 @@ this case.
 
 Test when fixed: the reproducer vs gcc, plus a thread that spins on a
 discarded volatile read and must observe another thread's munmap.
+
+## Fixed 2026-12-04 (claude-dupwt)
+
+The cheaper rule rather than symbol tracking: CKeepDiscardedMemRead
+(cparser.inc), at the C expression statement, assigns a scalar read
+through memory (AN_INDEX, AN_DEREF, AN_FIELD) to a hidden local, the
+__builtin_prefetch mechanism, so the load is made. Every such read is
+kept, volatile or not: a plain one costs one load, which gcc -O0 makes too.
+A bare identifier (`(void)argc;`) and aggregate reads are left alone.
+Correct at -O0 and -O2, on x86-64, i386 and aarch64. Rainyday's smptest
+now passes pxx-built on the host.
+
+Test: row c_dvread26 (test/c_discarded_volatile_read_happens.c): four
+shapes each fault once on a PROT_NONE page, vs gcc -O2. The old compiler
+gives 0 faults.

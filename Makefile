@@ -30543,6 +30543,20 @@ test-core: $(COMPILER)
 	./$(COMPILER) --threadsafe test/c_crtl_setuid_changes_every_thread.c $(TESTTMP)/c_setxid26 > /dev/null
 	@gcc -w -pthread -o $(TESTTMP)/c_setxid26_gcc test/c_crtl_setuid_changes_every_thread.c
 	tools/expect_same.sh c_setxid26 "$$(timeout 20 $(TESTTMP)/c_setxid26)" "$$(timeout 20 $(TESTTMP)/c_setxid26_gcc)"
+	# A discarded read through memory happens ((void)p[0], (void)*p,
+	# (void)s->f, bare *p): each faults on a PROT_NONE page, vs gcc -O2, at
+	# -O0 and -O2, i386 and aarch64. bug-c-a-discarded-volatile-read-is-pruned
+	./$(COMPILER) test/c_discarded_volatile_read_happens.c $(TESTTMP)/c_dvread26 > /dev/null
+	./$(COMPILER) -O2 test/c_discarded_volatile_read_happens.c $(TESTTMP)/c_dvread26_o2 > /dev/null
+	@gcc -O2 -w -o $(TESTTMP)/c_dvread26_gcc test/c_discarded_volatile_read_happens.c
+	tools/expect_same.sh c_dvread26 "$$(timeout 20 $(TESTTMP)/c_dvread26)" "$$(timeout 20 $(TESTTMP)/c_dvread26_gcc)"
+	tools/expect_same.sh c_dvread26_o2 "$$(timeout 20 $(TESTTMP)/c_dvread26_o2)" "$$(timeout 20 $(TESTTMP)/c_dvread26_gcc)"
+	./$(COMPILER) --target=i386 test/c_discarded_volatile_read_happens.c $(TESTTMP)/c_dvread26_386 > /dev/null
+	tools/expect_same.sh c_dvread26_386 "$$(timeout 20 $(TESTTMP)/c_dvread26_386)" "$$(timeout 20 $(TESTTMP)/c_dvread26_gcc)"
+	@if command -v qemu-aarch64 >/dev/null 2>&1; then \
+	  ./$(COMPILER) --target=aarch64 test/c_discarded_volatile_read_happens.c $(TESTTMP)/c_dvread26_a64 >/dev/null && \
+	  tools/expect_same.sh c_dvread26_a64 "$$(timeout 60 tools/run_target.sh aarch64 $(TESTTMP)/c_dvread26_a64)" "$$(timeout 20 $(TESTTMP)/c_dvread26_gcc)" || exit 1; \
+	else echo "=== c_dvread26: qemu-aarch64 absent, aarch64 NOT verified ==="; fi
 	./$(COMPILER) test/c_crtl_read_buffer.c $(TESTTMP)/c_rdbuf26
 	@gcc -w -o $(TESTTMP)/c_rdbuf26_gcc test/c_crtl_read_buffer.c
 	tools/expect_same.sh c_rdbuf26 "$$(timeout 20 $(TESTTMP)/c_rdbuf26)" "$$(timeout 20 $(TESTTMP)/c_rdbuf26_gcc)"
