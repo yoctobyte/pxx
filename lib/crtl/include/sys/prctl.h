@@ -71,4 +71,47 @@
 
 int prctl(int option, ...);
 
+
+/* The remaining top-level prctl options, with the kernel's numbers
+   (linux/prctl.h). Rainyday's captest needs PR_GET_TID_ADDRESS.
+   umbrella-rainyday-user-unit-tests-built-by-pxx */
+#define PR_GET_ENDIAN                  19
+#define PR_GET_FPEMU                   9
+#define PR_GET_FPEXC                   11
+#define PR_GET_FP_MODE                 46
+#define PR_GET_IO_FLUSHER              58
+#define PR_GET_MDWE                    66
+#define PR_GET_MEMORY_MERGE            68
+#define PR_GET_SPECULATION_CTRL        52
+#define PR_GET_TAGGED_ADDR_CTRL        56
+#define PR_GET_THP_DISABLE             42
+#define PR_GET_TID_ADDRESS             40
+#define PR_GET_TIMING                  13
+#define PR_GET_TSC                     25
+#define PR_GET_UNALIGN                 5
+#define PR_MCE_KILL                    33
+#define PR_MCE_KILL_GET                34
+#define PR_SCHED_CORE                  62
+#define PR_SET_ENDIAN                  20
+#define PR_SET_FPEMU                   10
+#define PR_SET_FPEXC                   12
+#define PR_SET_FP_MODE                 45
+#define PR_SET_IO_FLUSHER              57
+#define PR_SET_MDWE                    65
+#define PR_SET_MEMORY_MERGE            67
+#define PR_SET_SPECULATION_CTRL        53
+#define PR_SET_SYSCALL_USER_DISPATCH   59
+#define PR_SET_TAGGED_ADDR_CTRL        55
+#define PR_SET_THP_DISABLE             41
+#define PR_SET_TIMING                  14
+#define PR_SET_TSC                     26
+#define PR_SET_UNALIGN                 6
+#define PR_TASK_PERF_EVENTS_DISABLE    31
+#define PR_TASK_PERF_EVENTS_ENABLE     32
+#define PR_SVE_SET_VL                  50
+#define PR_SVE_GET_VL                  51
+#define PR_SET_PTRACER                 0x59616d61
+#define PR_SET_VMA                     0x53564d41
+#define PR_GET_AUXV                    0x41555856
+
 #endif

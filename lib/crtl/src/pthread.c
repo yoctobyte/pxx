@@ -253,7 +253,17 @@ int pthread_equal(pthread_t a, pthread_t b)  { return a == b; }
 
 /* ---- create / join (tid -> handle registry) ---- */
 
-#define PXX_PTHREAD_MAX 64
+/* The registry grows in chunks of PXX_THR_CHUNK slots, up to PXX_THR_CHUNKS
+   chunks (16384 threads). It was ONE fixed array of 64, so the 65th live
+   thread got EAGAIN (Rainyday's proctabletest runs 300). A slot's address
+   is handed to the PAL and the trampoline, so slots never move: chunks are
+   allocated once, under the registry lock, and never freed. The first is
+   static, so a program with up to 64 threads allocates nothing, as before.
+   pxx_thr_n is published after the chunk pointer, so a reader that loops
+   to it without the lock only sees allocated chunks.
+   bug-crtl-pthread-create-refuses-the-65th-live-thread */
+#define PXX_THR_CHUNK  64
+#define PXX_THR_CHUNKS 256
 #define PXX_HANDLE_BYTES 128         /* TThreadHandle is 64B since the pthread route added PthreadId/EntryFn/EntryArg and StartWord (was 32B); slack for safety. If it ever outgrows this the C side silently scribbles past the slot -- grow this with the record. */
 
 struct pxx_thr_slot {
@@ -271,7 +281,24 @@ struct pxx_thr_slot {
   volatile int   cancel_state;       /* PTHREAD_CANCEL_ENABLE / DISABLE     */
   volatile int   cancel_type;        /* PTHREAD_CANCEL_DEFERRED / ASYNC     */
 };
-static struct pxx_thr_slot pxx_thr_reg[PXX_PTHREAD_MAX];
+static struct pxx_thr_slot pxx_thr_chunk0[PXX_THR_CHUNK];
+static struct pxx_thr_slot *pxx_thr_chunks[PXX_THR_CHUNKS] = { pxx_thr_chunk0 };
+static volatile int pxx_thr_n = PXX_THR_CHUNK;           /* slots usable */
+#define pxx_thr_reg_at(i) (pxx_thr_chunks[(i) / PXX_THR_CHUNK][(i) % PXX_THR_CHUNK])
+
+/* One more chunk, with the registry lock held; the index of its first slot,
+   or -1 when the table is full or there is no memory. */
+static int pxx_thr_grow(void) {
+  int c = pxx_thr_n / PXX_THR_CHUNK;
+  struct pxx_thr_slot *blk;
+  if (c >= PXX_THR_CHUNKS) return -1;
+  blk = (struct pxx_thr_slot *)calloc(PXX_THR_CHUNK, sizeof *blk);
+  if (!blk) return -1;
+  pxx_thr_chunks[c] = blk;
+  __sync_synchronize();
+  pxx_thr_n = (c + 1) * PXX_THR_CHUNK;
+  return c * PXX_THR_CHUNK;
+}
 static pthread_mutex_t pxx_thr_reg_lock = PTHREAD_MUTEX_INITIALIZER;
 
 /* The thread the PAL spawns runs THIS, not the caller's routine directly: the
@@ -524,9 +551,9 @@ void pthread_exit(void *retval) {
     longjmp(s->exit_jb, 1);
   }
   pxx_key_run_dtors();
-  for (i = 0; i < PXX_PTHREAD_MAX; i++)
-    if (pxx_thr_reg[i].used)
-      while (!__pxx_pthread_exited(pxx_thr_reg[i].h)) sched_yield();
+  for (i = 0; i < pxx_thr_n; i++)
+    if (pxx_thr_reg_at(i).used)
+      while (!__pxx_pthread_exited(pxx_thr_reg_at(i).h)) sched_yield();
   exit(0);
 }
 
@@ -537,12 +564,12 @@ void pthread_exit(void *retval) {
  * detaches every thread never runs out of slots) and from detach. */
 static void pxx_thr_reap_detached(void) {
   int i;
-  for (i = 0; i < PXX_PTHREAD_MAX; i++) {
-    if (pxx_thr_reg[i].used && pxx_thr_reg[i].detached && __pxx_pthread_exited(pxx_thr_reg[i].h)) {
-      __pxx_pthread_join(pxx_thr_reg[i].h);
-      pxx_thr_reg[i].used = 0;
-      pxx_thr_reg[i].detached = 0;
-      pxx_thr_reg[i].tid = 0;
+  for (i = 0; i < pxx_thr_n; i++) {
+    if (pxx_thr_reg_at(i).used && pxx_thr_reg_at(i).detached && __pxx_pthread_exited(pxx_thr_reg_at(i).h)) {
+      __pxx_pthread_join(pxx_thr_reg_at(i).h);
+      pxx_thr_reg_at(i).used = 0;
+      pxx_thr_reg_at(i).detached = 0;
+      pxx_thr_reg_at(i).tid = 0;
     }
   }
 }
@@ -557,30 +584,31 @@ int pthread_create(pthread_t *t, const pthread_attr_t *attr,
 
   __pxx_pmutex_lock(&pxx_thr_reg_lock);
   pxx_thr_reap_detached();
-  for (i = 0; i < PXX_PTHREAD_MAX; i++) {
-    if (!pxx_thr_reg[i].used) { slot = i; pxx_thr_reg[i].used = 1; break; }
+  for (i = 0; i < pxx_thr_n; i++) {
+    if (!pxx_thr_reg_at(i).used) { slot = i; pxx_thr_reg_at(i).used = 1; break; }
   }
+  if (slot < 0 && (slot = pxx_thr_grow()) >= 0) pxx_thr_reg_at(slot).used = 1;
   if (slot < 0) { __pxx_pmutex_unlock(&pxx_thr_reg_lock); free(elftls); return 11; }  /* EAGAIN */
 
   /* Spawn under the registry lock: PalThreadCreate fills the handle bytes and
      returns the child tid. Serialising spawns is fine for test-scale fan-out. */
-  pxx_thr_reg[slot].detached = attr && attr->__detach == PTHREAD_CREATE_DETACHED;
-  pxx_thr_reg[slot].start = start;
-  pxx_thr_reg[slot].arg   = arg;
-  pxx_thr_reg[slot].ret   = 0;
-  pxx_thr_reg[slot].elftls = elftls;
-  pxx_thr_reg[slot].cancel_pending = 0;
-  pxx_thr_reg[slot].cancel_state = PTHREAD_CANCEL_ENABLE;
-  pxx_thr_reg[slot].cancel_type = PTHREAD_CANCEL_DEFERRED;
-  tid = __pxx_pthread_create(pxx_thr_reg[slot].h, pxx_thr_trampoline, &pxx_thr_reg[slot]);
+  pxx_thr_reg_at(slot).detached = attr && attr->__detach == PTHREAD_CREATE_DETACHED;
+  pxx_thr_reg_at(slot).start = start;
+  pxx_thr_reg_at(slot).arg   = arg;
+  pxx_thr_reg_at(slot).ret   = 0;
+  pxx_thr_reg_at(slot).elftls = elftls;
+  pxx_thr_reg_at(slot).cancel_pending = 0;
+  pxx_thr_reg_at(slot).cancel_state = PTHREAD_CANCEL_ENABLE;
+  pxx_thr_reg_at(slot).cancel_type = PTHREAD_CANCEL_DEFERRED;
+  tid = __pxx_pthread_create(pxx_thr_reg_at(slot).h, pxx_thr_trampoline, &pxx_thr_reg_at(slot));
   if (tid <= 0) {
-    pxx_thr_reg[slot].used = 0;
-    pxx_thr_reg[slot].elftls = 0;
+    pxx_thr_reg_at(slot).used = 0;
+    pxx_thr_reg_at(slot).elftls = 0;
     free(elftls);
     __pxx_pmutex_unlock(&pxx_thr_reg_lock);
     return 11;                                                          /* EAGAIN */
   }
-  pxx_thr_reg[slot].tid = tid;
+  pxx_thr_reg_at(slot).tid = tid;
   __pxx_pmutex_unlock(&pxx_thr_reg_lock);
 
   if (t) *t = (pthread_t)tid;
@@ -591,19 +619,19 @@ int pthread_join(pthread_t t, void **retval) {
   int i, slot = -1;
   pthread_testcancel();                    /* a cancellation point */
   __pxx_pmutex_lock(&pxx_thr_reg_lock);
-  for (i = 0; i < PXX_PTHREAD_MAX; i++) {
-    if (pxx_thr_reg[i].used && pxx_thr_reg[i].tid == (long long)t) { slot = i; break; }
+  for (i = 0; i < pxx_thr_n; i++) {
+    if (pxx_thr_reg_at(i).used && pxx_thr_reg_at(i).tid == (long long)t) { slot = i; break; }
   }
   __pxx_pmutex_unlock(&pxx_thr_reg_lock);
   if (slot < 0) return 3;                  /* ESRCH */
-  if (pxx_thr_reg[slot].detached) return 22;  /* EINVAL: not joinable */
+  if (pxx_thr_reg_at(slot).detached) return 22;  /* EINVAL: not joinable */
 
-  __pxx_pthread_join(pxx_thr_reg[slot].h); /* blocks on the child-tid futex */
-  if (retval) *retval = pxx_thr_reg[slot].ret;
+  __pxx_pthread_join(pxx_thr_reg_at(slot).h); /* blocks on the child-tid futex */
+  if (retval) *retval = pxx_thr_reg_at(slot).ret;
 
   __pxx_pmutex_lock(&pxx_thr_reg_lock);
-  pxx_thr_reg[slot].used = 0;
-  pxx_thr_reg[slot].tid  = 0;
+  pxx_thr_reg_at(slot).used = 0;
+  pxx_thr_reg_at(slot).tid  = 0;
   __pxx_pmutex_unlock(&pxx_thr_reg_lock);
   return 0;
 }
@@ -654,16 +682,16 @@ void pthread_testcancel(void) {
 int pthread_cancel(pthread_t t) {
   int i, slot = -1, async;
   __pxx_pmutex_lock(&pxx_thr_reg_lock);
-  for (i = 0; i < PXX_PTHREAD_MAX; i++)
-    if (pxx_thr_reg[i].used && pxx_thr_reg[i].tid == (long long)t) { slot = i; break; }
-  if (slot >= 0) pxx_thr_reg[slot].cancel_pending = 1;
-  async = slot >= 0 && pxx_thr_reg[slot].cancel_type == PTHREAD_CANCEL_ASYNCHRONOUS &&
-          pxx_thr_reg[slot].cancel_state == PTHREAD_CANCEL_ENABLE &&
-          !__pxx_pthread_exited(pxx_thr_reg[slot].h);
+  for (i = 0; i < pxx_thr_n; i++)
+    if (pxx_thr_reg_at(i).used && pxx_thr_reg_at(i).tid == (long long)t) { slot = i; break; }
+  if (slot >= 0) pxx_thr_reg_at(slot).cancel_pending = 1;
+  async = slot >= 0 && pxx_thr_reg_at(slot).cancel_type == PTHREAD_CANCEL_ASYNCHRONOUS &&
+          pxx_thr_reg_at(slot).cancel_state == PTHREAD_CANCEL_ENABLE &&
+          !__pxx_pthread_exited(pxx_thr_reg_at(slot).h);
   __pxx_pmutex_unlock(&pxx_thr_reg_lock);
   if (slot < 0) return 3;                  /* ESRCH */
   if (async) {
-    if ((long long)t == (long long)pthread_self()) pxx_cancel_now(&pxx_thr_reg[slot]);
+    if ((long long)t == (long long)pthread_self()) pxx_cancel_now(&pxx_thr_reg_at(slot));
     pthread_kill(t, PXX_SIGCANCEL);
   }
   return 0;
@@ -710,9 +738,9 @@ int pthread_setcanceltype(int type, int *oldtype) {
 int pthread_detach(pthread_t t) {
   int i, found = 0;
   __pxx_pmutex_lock(&pxx_thr_reg_lock);
-  for (i = 0; i < PXX_PTHREAD_MAX; i++) {
-    if (pxx_thr_reg[i].used && !pxx_thr_reg[i].detached && pxx_thr_reg[i].tid == (long long)t) {
-      pxx_thr_reg[i].detached = 1;
+  for (i = 0; i < pxx_thr_n; i++) {
+    if (pxx_thr_reg_at(i).used && !pxx_thr_reg_at(i).detached && pxx_thr_reg_at(i).tid == (long long)t) {
+      pxx_thr_reg_at(i).detached = 1;
       found = 1;
       break;
     }

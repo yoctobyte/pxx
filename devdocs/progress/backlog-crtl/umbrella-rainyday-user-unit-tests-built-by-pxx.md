@@ -28,7 +28,7 @@ Error list: /scratch/rainyday/work/pxxuser-compile-errors.txt. Consoles:
   - process_vm_readv (accesstest, landlocktest)
   - clock_adjtime (timextest)
   - mq_timedreceive (mqtest)
-  - sigwaitinfo (captest)
+  - sigwaitinfo (captest): ADDED 2026-12-04, and PR_GET_TID_ADDRESS & co
   - readahead (misctest)
   - clock_getcpuclockid (timertest)
   - sched_rr_get_interval (systest)
@@ -57,8 +57,10 @@ Error list: /scratch/rainyday/work/pxxuser-compile-errors.txt. Consoles:
   (unix stream and dgram, tcp).
 - threadnametest: pthread_setname_np/getname read back ''.
 - threads: FAIL.
-- proctabletest: pthread_create EAGAIN.
-- sigtest: "alarm left" (errno 4).
+- proctabletest: pthread_create EAGAIN. FIXED locally (registry grows), host ok.
+- sigtest: "alarm left" (errno 4). Host ok. pxx's alarm is setitimer on every
+  arch, so this is Rainyday's setitimer old value (told rainyday). Its next
+  check, sigtimedwait's siginfo, was crtl: FIXED locally.
 - randtest: at_random EFAULT (getauxval(AT_RANDOM)).
 - pidnstest: "blocked signal kept for init".
 - mprottest: mprotect RW of a read-only shared map is not EACCES.

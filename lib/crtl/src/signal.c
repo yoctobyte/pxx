@@ -174,7 +174,15 @@ int sigtimedwait(const sigset_t *set, siginfo_t *info,
                  const struct timespec *timeout) {
   int rc;
   if (!set) { errno = EINVAL; return -1; }
-  (void)info;
+#ifdef SYS_rt_sigtimedwait
+  /* The kernel's call, so `info' is filled (it was ignored: Rainyday's
+     sigtest read si_signo out of an untouched siginfo_t). crtl's timespec
+     is two longs, the kernel's own layout on every Linux target.
+     umbrella-rainyday-user-unit-tests-built-by-pxx */
+  return (int)syscall(SYS_rt_sigtimedwait, (long)set, (long)info, (long)timeout,
+                      (long)PXX_KERNEL_SIGSETSIZE);
+#endif
+  if (info) { memset(info, 0, sizeof *info); }
   if (timeout)
     rc = __pxx_sigtimedwait((void *)&((sigset_t *)set)->__val[0],
                             PXX_KERNEL_SIGSETSIZE,
@@ -183,12 +191,18 @@ int sigtimedwait(const sigset_t *set, siginfo_t *info,
     rc = __pxx_sigtimedwait((void *)&((sigset_t *)set)->__val[0],
                             PXX_KERNEL_SIGSETSIZE, -1, 0);
   if (rc < 0) { errno = -rc; return -1; }
+  if (info) info->si_signo = rc;
   return rc;
 }
 
 /* sigwait(3) is sigtimedwait with no timeout, and it reports through *sig with
    a POSITIVE errno return rather than -1/errno -- a different convention in
    the same family, which is why it is spelled out rather than aliased. */
+/* sigwaitinfo(2): sigtimedwait with no timeout, as glibc. */
+int sigwaitinfo(const sigset_t *set, siginfo_t *info) {
+  return sigtimedwait(set, info, 0);
+}
+
 int sigwait(const sigset_t *set, int *sig) {
   int rc = sigtimedwait(set, 0, 0);
   if (rc < 0) return errno;

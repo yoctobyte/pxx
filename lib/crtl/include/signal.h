@@ -268,12 +268,13 @@ int sigprocmask(int how, const sigset_t *set, sigset_t *oldset);
    so it is sigprocmask), but POSIX has it RETURN the error number rather
    than set errno. Xorg's input thread blocks every signal with it. */
 int pthread_sigmask(int how, const sigset_t *set, sigset_t *oldset);
-/* Collect a pending signal from `set'. `info' is IGNORED (NULL is passed to
-   the kernel), so a caller that needs siginfo gets its struct untouched rather
-   than filled with something unverified. Returns the signal number, or -1 with
-   EAGAIN on timeout; a NULL timeout blocks. */
+/* Collect a pending signal from `set'. `info' is the kernel's siginfo
+   (rt_sigtimedwait); without that call only si_signo is set. Returns the
+   signal number, or -1 with EAGAIN on timeout; a NULL timeout blocks. */
 int sigtimedwait(const sigset_t *set, siginfo_t *info,
                  const struct timespec *timeout);
+/* sigwaitinfo: sigtimedwait with no timeout. */
+int sigwaitinfo(const sigset_t *set, siginfo_t *info);
 /* sigwait(3): the same wait with no timeout, reporting through *sig and
    returning a POSITIVE errno -- a different convention in the same family. */
 int sigwait(const sigset_t *set, int *sig);
