@@ -24872,7 +24872,7 @@ end;
 
 function CEvalConstPrimary: Int64;
 var bitK, bitW: Integer; bitV: QWord; tu, tw: Boolean;
-    idx, callDepth, castBits, fl: Integer; wasCall, castKnown, castU, castW, savedNonConst, addrObj: Boolean;
+    idx, callDepth, castBits, fl: Integer; wasCall, castKnown, castU, castW, savedNonConst, addrObj, savedAllowCP: Boolean;
     strLitText: AnsiString; strLitIdx: Int64;
 begin
   wasCall := False;
@@ -25177,7 +25177,15 @@ begin
     Next; Next;   { name, ( }
     savedNonConst := CConstExprSawNonConst;
     CConstExprSawNonConst := False;
+    { a CALL in the operand is simply not constant -- the answer is 0, as
+      gcc's -- never a refusal: systemd's INDEX_TO_MASK asserts
+      `choose_expr(__builtin_constant_p(i), i, 0) < 64` with i a call
+      (user_record_disposition(h)).
+      bug-c-builtin-constant-p-of-a-call-in-a-constant-expression-is-refused }
+    savedAllowCP := CConstExprAllowCall;
+    CConstExprAllowCall := True;
     CEvalConstExpr;
+    CConstExprAllowCall := savedAllowCP;
     if CConstExprSawNonConst then Result := 0 else Result := 1;
     CConstExprSawNonConst := savedNonConst;
     if CurTok.Kind <> tkRParen then
