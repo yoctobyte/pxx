@@ -20044,6 +20044,12 @@ test-core: $(COMPILER)
 	gcc -no-pie -o $(TESTTMP)/cfskt test/c_freestanding_kernel_tables_main.c $(TESTTMP)/cfskt.o
 	gcc -w -o $(TESTTMP)/cfskt_gcc test/c_freestanding_kernel_tables_main.c test/c_freestanding_kernel_tables.c
 	tools/expect_same.sh cfskt "$$($(TESTTMP)/cfskt)" "$$($(TESTTMP)/cfskt_gcc)"
+	# A backslash-newline inside an identifier, number, string, character
+	# constant or __LINE__ joins it (phase 2), a // comment continues, and
+	# __LINE__ is the physical line its token starts on; gcc is the oracle.
+	./$(COMPILER) test/c_backslash_newline_inside_a_token.c $(TESTTMP)/cfbsnl > /dev/null
+	gcc -w -o $(TESTTMP)/cfbsnl_gcc test/c_backslash_newline_inside_a_token.c
+	tools/expect_same.sh cfbsnl "$$($(TESTTMP)/cfbsnl)" "$$($(TESTTMP)/cfbsnl_gcc)"
 	# A block-scope extern naming something no file-scope declaration gives.
 	./$(COMPILER) test/c_block_scope_extern_with_no_file_scope_declaration.c $(TESTTMP)/cbse > /dev/null
 	tools/expect_same.sh cbse "$$($(TESTTMP)/cbse)" "1700000008"

@@ -92,6 +92,12 @@ var
   CPJoinOff    : array[0..1023] of Integer;
   CPJoinLn     : array[0..1023] of Integer;
   CPJoinCount  : Integer;
+  { The physical lines CPReadLine swallowed into the line it returned: a
+    backslash-newline (or a newline inside a directive's comment) at line
+    offset CPSplOff[i] starts the next physical line. The join map takes
+    them in, so `__LINE__` after a splice is the line its token starts on. }
+  CPSplOff     : array[0..255] of Integer;
+  CPSplCount   : Integer;
   CPLineMapOn  : Boolean;
   CPTokLine    : Integer;
   { gcc's rule, which the line map follows: __LINE__ in a macro BODY is the
@@ -2656,15 +2662,43 @@ begin
   CPJoinCount := 1;
 end;
 
-{ CPrepLine := CPrepLine + ' ' + cont, remembering that cont is CPCurLine }
-procedure CPJoinAppend(const cont: AnsiString);
+{ the physical lines spliced into the text CPReadLine just returned, placed
+  at base + its offsets in CPrepLine; that text's last line is CPCurLine }
+procedure CPJoinAddSplices(base: Integer);
+var i: Integer;
 begin
+  for i := 0 to CPSplCount - 1 do
+    if CPJoinCount <= High(CPJoinOff) then
+    begin
+      CPJoinOff[CPJoinCount] := base + CPSplOff[i];
+      CPJoinLn[CPJoinCount] := CPCurLine - CPSplCount + i + 1;
+      Inc(CPJoinCount);
+    end;
+end;
+
+{ a fresh map for the line CPReadLine just returned: it STARTED before its
+  splices }
+procedure CPJoinResetRead;
+begin
+  CPJoinOff[0] := 1;
+  CPJoinLn[0] := CPCurLine - CPSplCount;
+  CPJoinCount := 1;
+  CPJoinAddSplices(0);
+end;
+
+{ CPrepLine := CPrepLine + ' ' + cont, remembering that cont ENDS on
+  CPCurLine and started CPSplCount lines before }
+procedure CPJoinAppend(const cont: AnsiString);
+var base: Integer;
+begin
+  base := Length(CPrepLine) + 1;
   if CPJoinCount <= High(CPJoinOff) then
   begin
-    CPJoinOff[CPJoinCount] := Length(CPrepLine) + 2;
-    CPJoinLn[CPJoinCount] := CPCurLine;
+    CPJoinOff[CPJoinCount] := base + 1;
+    CPJoinLn[CPJoinCount] := CPCurLine - CPSplCount;
     Inc(CPJoinCount);
   end;
+  CPJoinAddSplices(base);
   CPrepLine := CPrepLine + ' ' + cont;
 end;
 
@@ -3271,11 +3305,23 @@ begin
   Result := (i <= Length(line)) and (line[i] = '#');
 end;
 
+{ CPReadLine swallowed a physical line; the text after it starts at line
+  offset len + 1 }
+procedure CPNoteSplice(len: Integer);
+begin
+  if CPSplCount <= High(CPSplOff) then
+  begin
+    CPSplOff[CPSplCount] := len + 1;
+    Inc(CPSplCount);
+  end;
+end;
+
 procedure CPReadLine(const src: AnsiString; var pos: Integer;
   var inComment: Boolean; var line: AnsiString);
 var inString, inChar, done: Boolean; c: Char; wln, wk: Integer;
 begin
   SetLength(line, 0);
+  CPSplCount := 0;
   inString := False;
   inChar := False;
   done := False;
@@ -3309,6 +3355,7 @@ begin
           macros). Splice without ending the line. }
         Inc(pos); Inc(pos);
         Inc(CPCurLine);   { -g: a PHYSICAL line vanished into this logical one }
+        CPNoteSplice(Length(line));
       end
       else if (c = #10) and CPLineIsDirective(line) then
       begin
@@ -3320,6 +3367,7 @@ begin
           line numbers. bug-c-a-multi-line-comment-ends-a-define-early }
         Inc(pos);
         Inc(CPCurLine);
+        CPNoteSplice(Length(line));
       end
       else
       begin
@@ -3334,19 +3382,38 @@ begin
       Inc(pos); Inc(pos);
       AppendChar(line, ' ');
     end
+    else if (c = '\') and (pos < Length(src)) and (src[pos + 1] = #10) then
+    begin
+      { PHASE 2 DELETES THE BACKSLASH-NEWLINE, and phase 3 forms tokens only
+        afterwards: `ma\<newline>in` is `main`, `__LI\<newline>NE__` is
+        `__LINE__`, and a string or character constant continues on the next
+        line. This branch used to append a space and only ran outside a
+        string, so the identifier split in two (`near: ma >>> in`) and a
+        spliced string kept a raw newline. A directive's continuation needs no
+        space of its own: gcc joins `#define X a\<newline>b` to `ab` too.
+        bug-c-backslash-newline-inside-a-token-splits-it }
+      Inc(pos); Inc(pos);
+      Inc(CPCurLine);     { -g: ditto — see the in-comment splice above }
+      CPNoteSplice(Length(line));
+    end
     else if (not inString) and (not inChar) and (c = '/') and
             (pos < Length(src)) and (src[pos + 1] = '/') then
     begin
-      while (pos <= Length(src)) and (src[pos] <> #10) do Inc(pos);
+      { a `//` comment ends at a newline that phase 2 left standing: a
+        backslash-newline continues it onto the next line (gcc -Wcomment's
+        "multi-line comment") }
+      while (pos <= Length(src)) and (src[pos] <> #10) do
+      begin
+        if (src[pos] = '\') and (pos < Length(src)) and (src[pos + 1] = #10) then
+        begin
+          Inc(pos);
+          Inc(CPCurLine);
+          CPNoteSplice(Length(line));
+        end;
+        Inc(pos);
+      end;
       done := True;
       if pos <= Length(src) then Inc(pos);
-    end
-    else if (not inString) and (not inChar) and (c = '\') and
-            (pos < Length(src)) and (src[pos + 1] = #10) then
-    begin
-      AppendChar(line, ' ');
-      Inc(pos); Inc(pos);
-      Inc(CPCurLine);     { -g: ditto — see the in-comment splice above }
     end
     else if c = #10 then
     begin
@@ -4609,8 +4676,8 @@ begin
   begin
     CPReadLine(src, pos, inComment, CPrepLine);
     Inc(CPCurLine);
-    CPJoinReset;
-    CPStmtLine := CPCurLine;   { before any continuation join extends CPCurLine }
+    CPJoinResetRead;
+    CPStmtLine := CPJoinLn[0];   { where it started: before its splices and any join }
     p := 1;
     while p <= Length(CPrepLine) do
     begin
