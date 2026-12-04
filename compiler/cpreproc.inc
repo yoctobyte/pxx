@@ -135,6 +135,10 @@ var
     across recursion by CPProcessText, exactly like CPCurPath/CPCurLine. }
   CPCurDepth   : Integer;
   CPCurBaseDir : AnsiString;
+  { gcc's __COUNTER__: 0, 1, 2, ... one per use in the translation unit, in
+    text and in #if alike. NetBSD's __CTASSERT names its struct with it (or,
+    without it, with __INCLUDE_LEVEL__ and __LINE__). }
+  CPCounter    : Integer;
 
 procedure CPrepOutEnsure(extra: NativeInt);
 var need, cap: NativeInt;
@@ -381,6 +385,14 @@ begin
     macro expansion can survive. }
   if CPRangeIsLiteral(src, a, b, '__has_include') or
      CPRangeIsLiteral(src, a, b, '__has_c_attribute') then
+    Result := True
+  { the dynamic predefines (CPExpandRange makes them at each use, they have
+    no table entry) are defined to #ifdef as to gcc; NetBSD's cdefs.h picks
+    its __CTASSERT by `#ifdef __COUNTER__`. }
+  else if CPRangeIsLiteral(src, a, b, '__LINE__') or
+     CPRangeIsLiteral(src, a, b, '__FILE__') or
+     CPRangeIsLiteral(src, a, b, '__COUNTER__') or
+     CPRangeIsLiteral(src, a, b, '__INCLUDE_LEVEL__') then
     Result := True
   else
     Result := CPFindMacro(src, a, b) >= 0;
@@ -1679,6 +1691,13 @@ begin
       c-testsuite 00152. bug-cfront-line-directive-unimplemented }
     else if CPRangeIsLiteral(CPExprText, a, b, '__LINE__') then
       Result := CPCurLine
+    else if CPRangeIsLiteral(CPExprText, a, b, '__COUNTER__') then
+    begin
+      Result := CPCounter;
+      Inc(CPCounter);
+    end
+    else if CPRangeIsLiteral(CPExprText, a, b, '__INCLUDE_LEVEL__') then
+      Result := CPCurDepth
     else if CPRangeIsLiteral(CPExprText, a, b, '__has_include') then
       Result := CPExprHasInclude
     else if CPRangeIsLiteral(CPExprText, a, b, '__has_c_attribute') then
@@ -2804,6 +2823,18 @@ begin
       end
       else if (mi < 0) and CPRangeIsLit(src, a, b, '__FILE__') then
         dst := dst + '"' + CPMapPrefix(CPCurPath) + '"'
+      { gcc's __COUNTER__ and __INCLUDE_LEVEL__ (0 in the main file, 1 in what
+        it includes or what -include names, ...): NetBSD's __CTASSERT made
+        its struct names from __INCLUDE_LEVEL__ and __LINE__, and with the
+        name left as text two asserts on one line number of two headers
+        collided (the 2026-12-04 rump re-measure, 39 files). }
+      else if (mi < 0) and CPRangeIsLit(src, a, b, '__COUNTER__') then
+      begin
+        dst := dst + AIntToStr(CPCounter);
+        Inc(CPCounter);
+      end
+      else if (mi < 0) and CPRangeIsLit(src, a, b, '__INCLUDE_LEVEL__') then
+        dst := dst + AIntToStr(CPCurDepth)
       else
         dynMacroHit := False;
       if not dynMacroHit then
@@ -4956,6 +4987,7 @@ begin
   CPOnceCount := 0;
   CPActiveMacroCount := 0;
   CPPushCount := 0;
+  CPCounter := 0;
   CPAddLiteral('__linux__', '01');
   CPAddLiteral('__unix__', '01');
   if CPAsmSource then CPAddLiteral('__ASSEMBLER__', '1');   { bug-c-line-file-func-and-predefined-macros-missing:

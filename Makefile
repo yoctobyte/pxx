@@ -20067,6 +20067,10 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_user_global_named_like_a_crtl_static.c $(TESTTMP)/cugcs > /dev/null
 	gcc -w -o $(TESTTMP)/cugcs_gcc test/c_user_global_named_like_a_crtl_static.c
 	tools/expect_same.sh cugcs "$$($(TESTTMP)/cugcs)" "$$($(TESTTMP)/cugcs_gcc)"
+	# gcc's __COUNTER__ and __INCLUDE_LEVEL__ (NetBSD's __CTASSERT); gcc is the oracle.
+	./$(COMPILER) test/c_counter_and_include_level.c $(TESTTMP)/ccntlv > /dev/null
+	gcc -w -o $(TESTTMP)/ccntlv_gcc test/c_counter_and_include_level.c
+	tools/expect_same.sh ccntlv "$$($(TESTTMP)/ccntlv)" "$$($(TESTTMP)/ccntlv_gcc)"
 	# A block-scope extern naming something no file-scope declaration gives.
 	./$(COMPILER) test/c_block_scope_extern_with_no_file_scope_declaration.c $(TESTTMP)/cbse > /dev/null
 	tools/expect_same.sh cbse "$$($(TESTTMP)/cbse)" "1700000008"
