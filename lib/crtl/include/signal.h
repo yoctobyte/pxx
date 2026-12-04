@@ -168,6 +168,28 @@ typedef struct {
 #define SI_ASYNCIO  (-4)
 #define SI_SIGIO    (-5)
 #define SI_TKILL    (-6)
+/* SIGILL, SIGFPE, SIGSEGV and SIGBUS reasons (Linux uapi asm-generic/siginfo.h) */
+#define ILL_ILLOPC 1
+#define ILL_ILLOPN 2
+#define ILL_ILLADR 3
+#define ILL_ILLTRP 4
+#define ILL_PRVOPC 5
+#define ILL_PRVREG 6
+#define ILL_COPROC 7
+#define ILL_BADSTK 8
+/* FPE_INTDIV..FPE_FLTDIV are above, with signal() */
+#define FPE_FLTOVF 4
+#define FPE_FLTUND 5
+#define FPE_FLTRES 6
+#define FPE_FLTINV 7
+#define FPE_FLTSUB 8
+#define SEGV_MAPERR 1
+#define SEGV_ACCERR 2
+#define BUS_ADRALN 1
+#define BUS_ADRERR 2
+#define BUS_OBJERR 3
+#define BUS_MCEERR_AR 4
+#define BUS_MCEERR_AO 5
 #define CLD_EXITED    1
 #define CLD_KILLED    2
 #define CLD_DUMPED    3

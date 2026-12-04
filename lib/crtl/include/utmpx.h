@@ -16,6 +16,12 @@
 #define __UT_NAMESIZE UT_NAMESIZE
 #define __UT_HOSTSIZE UT_HOSTSIZE
 
+/* glibc's names for the files (systemd's utmp-wtmp.c) */
+#define _PATH_UTMPX _PATH_UTMP
+#define _PATH_WTMPX _PATH_WTMP
+#define UTMPX_FILE  _PATH_UTMPX
+#define WTMPX_FILE  _PATH_WTMPX
+
 struct utmpx {
   short int ut_type;
   pid_t ut_pid;

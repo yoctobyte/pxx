@@ -83,6 +83,10 @@
 #define F_GETLK   5
 #define F_SETLK   6
 #define F_SETLKW  7
+/* open file description locks (Linux 3.15), the same on every target */
+#define F_OFD_GETLK  36
+#define F_OFD_SETLK  37
+#define F_OFD_SETLKW 38
 #define F_SETOWN  8   /* SIGIO delivery: kdrive's input drivers set the owner, then O_ASYNC */
 #define F_GETOWN  9
 /* Linux-specific commands (F_LINUX_SPECIFIC_BASE 1024), passed through like
@@ -137,6 +141,15 @@ extern int fcntl(int fd, int cmd, ...);
 #define AT_FDCWD              (-100)
 #define AT_SYMLINK_NOFOLLOW   0x100
 #define AT_REMOVEDIR          0x200
+#define AT_EACCESS            0x200   /* faccessat: same bit as AT_REMOVEDIR, as in Linux */
+/* access() modes, which glibc's <fcntl.h> also defines
+   (the modes "verbatim from <unistd.h>"; SEEK_* are above). faccessat
+   callers include only <fcntl.h>: systemd's os-util.c passes F_OK. Same
+   values as unistd.h, so a repeat is a legal identical redefinition. */
+#define R_OK 4
+#define W_OK 2
+#define X_OK 1
+#define F_OK 0
 #define AT_SYMLINK_FOLLOW     0x400
 #define AT_EMPTY_PATH         0x1000
 

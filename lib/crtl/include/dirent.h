@@ -38,6 +38,9 @@ struct dirent {
 #define DT_LNK     10
 #define DT_SOCK    12
 #define DT_WHT     14
+/* st_mode <-> d_type, as glibc defines them under _DEFAULT_SOURCE */
+#define IFTODT(mode)    (((mode) & 0170000) >> 12)
+#define DTTOIF(dirtype) ((dirtype) << 12)
 
 /* glibc's tag (musl's is __dirstream too): code that forward-declares DIR
    without <dirent.h> writes `typedef struct __dirstream DIR;` (systemd's

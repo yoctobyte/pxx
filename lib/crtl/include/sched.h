@@ -66,6 +66,7 @@ struct sched_param {
 #define CLONE_NEWPID         0x20000000
 #define CLONE_NEWNET         0x40000000
 #define CLONE_IO             0x80000000
+#define CLONE_PIDFD          0x00001000   /* Linux 5.2 */
 
 /* The affinity set: glibc's shape, 1024 bits of unsigned long. */
 typedef unsigned long __cpu_mask;

@@ -179,7 +179,12 @@ struct winsize {
 #define TIOCPKT            0x40045420
 #else
 #define TIOCPKT            0x5420
+/* _IOR('T', 0x38, int); not defined for Xtensa, whose transcribed tty
+   ioctls follow their own encoding and which has no use for it */
+#define TIOCGPKT           0x80045438
+#define TIOCGPTPEER        0x5441       /* _IO('T', 0x41), Linux 4.13 */
 #endif
+#define TIOCINQ            FIONREAD
 #if defined(__XTENSA__)
 #define FIONBIO            0x4004667E
 #else

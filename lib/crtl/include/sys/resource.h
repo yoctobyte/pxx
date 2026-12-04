@@ -72,6 +72,8 @@ typedef unsigned long long rlim64_t;
 #define PRIO_PROCESS 0
 #define PRIO_PGRP    1
 #define PRIO_USER    2
+#define PRIO_MIN   (-20)
+#define PRIO_MAX     20
 
 struct rlimit {
   rlim_t rlim_cur;
