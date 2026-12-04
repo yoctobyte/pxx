@@ -125,3 +125,23 @@ int getspnam_r(const char *name, struct spwd *spbuf, char *buf, size_t buflen,
   fclose(fp);
   return 0;
 }
+
+static int __pxx_spfield(FILE *f, long v, int last)
+{
+  if (v != -1 && fprintf(f, "%ld", v) < 0) return -1;
+  if (!last && fputc(':', f) == EOF) return -1;
+  return 0;
+}
+
+int putspent(const struct spwd *p, FILE *stream)
+{
+  if (!p || !stream || !p->sp_namp) { errno = EINVAL; return -1; }
+  if (fprintf(stream, "%s:%s:", p->sp_namp, p->sp_pwdp ? p->sp_pwdp : "") < 0) return -1;
+  if (__pxx_spfield(stream, p->sp_lstchg, 0) || __pxx_spfield(stream, p->sp_min, 0) ||
+      __pxx_spfield(stream, p->sp_max, 0) || __pxx_spfield(stream, p->sp_warn, 0) ||
+      __pxx_spfield(stream, p->sp_inact, 0) || __pxx_spfield(stream, p->sp_expire, 0))
+    return -1;
+  if (p->sp_flag != (unsigned long)-1 && fprintf(stream, "%lu", p->sp_flag) < 0) return -1;
+  if (fputc('\n', stream) == EOF) return -1;
+  return 0;
+}

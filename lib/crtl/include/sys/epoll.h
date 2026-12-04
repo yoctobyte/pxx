@@ -61,5 +61,10 @@ int epoll_ctl(int epfd, int op, int fd, struct epoll_event *event);
 int epoll_wait(int epfd, struct epoll_event *events, int maxevents, int timeout);
 int epoll_pwait(int epfd, struct epoll_event *events, int maxevents, int timeout,
                 const sigset_t *sigmask);
+/* epoll_pwait2 (Linux 5.11, glibc 2.35): a timespec timeout, NULL = block.
+   systemd's sd-event uses it. feature-crtl-systemd-tail-batch-2 */
+struct timespec;
+int epoll_pwait2(int epfd, struct epoll_event *events, int maxevents,
+                 const struct timespec *timeout, const sigset_t *sigmask);
 
 #endif

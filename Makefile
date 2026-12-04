@@ -30402,6 +30402,8 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_crtl_sys_syslog_h.c $(TESTTMP)/c_crsysl26 2>$(TESTTMP)/c_crsysl26.err
 	@if grep -q 'resolved from the host' $(TESTTMP)/c_crsysl26.err; then echo 'c_crsysl26: FAIL - <sys/syslog.h> reached a host header instead of crtl'; exit 1; fi
 	$(TESTTMP)/c_crsysl26 | diff -u test/c_crtl_sys_syslog_h.expected -
+	./$(COMPILER) test/c_crtl_systemd_tail_batch3.c $(TESTTMP)/c_crsd3_26
+	$(TESTTMP)/c_crsd3_26 | diff -u test/c_crtl_systemd_tail_batch3.expected -
 	./$(COMPILER) test/c_stale_nonconst_flag_dead_ternary_arm.c $(TESTTMP)/c_tnstale26
 	$(TESTTMP)/c_tnstale26 | diff -u test/c_stale_nonconst_flag_dead_ternary_arm.expected -
 	./$(COMPILER) -idirafter test/c_idirafter_dir test/c_idirafter.c $(TESTTMP)/c_idaft26

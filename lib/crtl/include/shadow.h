@@ -40,5 +40,9 @@ struct spwd *getspnam(const char *name);
 struct spwd *sgetspent(const char *s);
 int getspnam_r(const char *name, struct spwd *spbuf, char *buf, size_t buflen,
                struct spwd **result);
+/* putspent: one shadow(5) line; a -1 numeric field is written empty, as glibc
+   does. feature-crtl-systemd-tail-batch-2 */
+#include <stdio.h>
+int putspent(const struct spwd *p, FILE *stream);
 
 #endif

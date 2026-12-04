@@ -9,7 +9,7 @@
   every `identifier(` in the token stream. Regenerate after adding a crtl
   function; `python3 tools/gen_crtl_map.py --check` fails when stale.
 
-  915 functions across 93 headers. }
+  917 functions across 93 headers. }
 
 function CrtlNameBucket(c: Char): AnsiString;
 begin
@@ -50,13 +50,14 @@ begin
       ' eaccess:unistd.h endgrent:grp.h endmntent:mntent.h endpwent:pwd.h endservent:netdb.h ' +
       ' endspent:shadow.h endttyent:ttyent.h endusershell:unistd.h endutxent:utmpx.h ' +
       ' epoll_create:sys/epoll.h epoll_create1:sys/epoll.h epoll_ctl:sys/epoll.h ' +
-      ' epoll_pwait:sys/epoll.h epoll_wait:sys/epoll.h erand48:stdlib.h err:err.h errx:err.h ' +
-      ' ether_aton:netinet/ether.h ether_aton_r:netinet/ether.h ether_hostton:netinet/ether.h ' +
-      ' ether_line:netinet/ether.h ether_ntoa:netinet/ether.h ether_ntoa_r:netinet/ether.h ' +
-      ' ether_ntohost:netinet/ether.h euidaccess:unistd.h eventfd:sys/eventfd.h ' +
-      ' eventfd_read:sys/eventfd.h eventfd_write:sys/eventfd.h execl:unistd.h execle:unistd.h ' +
-      ' execlp:unistd.h execv:unistd.h execve:unistd.h execvp:unistd.h exit:stdlib.h exp:math.h ' +
-      ' exp10:math.h exp10f:math.h exp2:math.h expf:math.h explicit_bzero:string.h expm1:math.h ';
+      ' epoll_pwait:sys/epoll.h epoll_pwait2:sys/epoll.h epoll_wait:sys/epoll.h erand48:stdlib.h ' +
+      ' err:err.h errx:err.h ether_aton:netinet/ether.h ether_aton_r:netinet/ether.h ' +
+      ' ether_hostton:netinet/ether.h ether_line:netinet/ether.h ether_ntoa:netinet/ether.h ' +
+      ' ether_ntoa_r:netinet/ether.h ether_ntohost:netinet/ether.h euidaccess:unistd.h ' +
+      ' eventfd:sys/eventfd.h eventfd_read:sys/eventfd.h eventfd_write:sys/eventfd.h ' +
+      ' execl:unistd.h execle:unistd.h execlp:unistd.h execv:unistd.h execve:unistd.h ' +
+      ' execvp:unistd.h exit:stdlib.h exp:math.h exp10:math.h exp10f:math.h exp2:math.h ' +
+      ' expf:math.h explicit_bzero:string.h expm1:math.h ';
     'f': Result :=
       ' fabs:math.h fabsf:math.h faccessat:unistd.h fallocate:fcntl.h fchdir:unistd.h ' +
       ' fchmod:sys/stat.h fchmodat:sys/stat.h fchown:unistd.h fchownat:unistd.h fclose:stdio.h ' +
@@ -175,8 +176,8 @@ begin
       ' pread:unistd.h pread64:unistd.h preadv:sys/uio.h printf:stdio.h prlimit:sys/resource.h ' +
       ' pselect:sys/select.h pthread_kill:signal.h pthread_sigmask:signal.h ptrace:sys/ptrace.h ' +
       ' ptsname:stdlib.h ptsname_r:stdlib.h putc:stdio.h putc_unlocked:stdio.h putchar:stdio.h ' +
-      ' putchar_unlocked:stdio.h putenv:stdlib.h putpwent:pwd.h puts:stdio.h pututxline:utmpx.h ' +
-      ' pwrite:unistd.h pwrite64:unistd.h pwritev:sys/uio.h ';
+      ' putchar_unlocked:stdio.h putenv:stdlib.h putpwent:pwd.h puts:stdio.h putspent:shadow.h ' +
+      ' pututxline:utmpx.h pwrite:unistd.h pwrite64:unistd.h pwritev:sys/uio.h ';
     'q': Result :=
       ' qsort:stdlib.h qsort_r:stdlib.h quotactl:sys/quota.h ';
     'r': Result :=

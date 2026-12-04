@@ -63,3 +63,17 @@ int epoll_wait(int epfd, struct epoll_event *events, int maxevents, int timeout)
   return epoll_pwait(epfd, events, maxevents, timeout, 0);
 #endif
 }
+
+int epoll_pwait2(int epfd, struct epoll_event *events, int maxevents,
+                 const struct timespec *timeout, const sigset_t *sigmask)
+{
+#ifdef SYS_epoll_pwait2
+  return (int)syscall(SYS_epoll_pwait2, (long)epfd, (long)events, (long)maxevents,
+                      (long)timeout,
+                      (long)(sigmask ? (const void *)&sigmask->__val[0] : 0), 8L);
+#else
+  (void)epfd; (void)events; (void)maxevents; (void)timeout; (void)sigmask;
+  errno = ENOSYS;
+  return -1;
+#endif
+}
