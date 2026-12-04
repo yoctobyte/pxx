@@ -418,6 +418,40 @@ usbhid (Rainyday's own USB stack, MIT) needs no recipe of its own: it is
 plain C in the Rainyday tree, and `make -C drivers PXX=pxx` with the
 on-site GNU make builds it (22 s).
 
+## gpu: drmhost (Linux's DRM: GPL-2.0; drm-kmod and FreeBSD's LinuxKPI: BSD/GPL-2.0; Rainyday's parts: MIT)
+
+Rainyday's user-space GPU driver process (drivers/gpu): Linux's DRM drivers
+on drm-kmod's DRM core and FreeBSD's LinuxKPI. Rainyday ships these drivers
+as source and compiles them on the target (its docs/gpu.md). On the host,
+its Makefile drives gcc, bash and awk scripts, ar, objcopy and ld.
+`record.sh` takes the compile list from a logged gcc build of one target
+(`cclog.sh` as CC, in a clean Rainyday clone, with TMPDIR on a disk that is
+not wiped). It compiles every unit once under strace and ships exactly the
+files those compiles opened. For virtio that is 984 files, 1.7 MB xz,
+including the patched sources and generated headers from the gcc build.
+
+The binutils steps become pxx options:
+- objcopy --redefine-syms on every driver archive and on kernel.a becomes
+  `--redefine-syms`;
+- linux_page.o's vmap/vunmap rename becomes `--redefine-sym`;
+- ld's two `--wrap`s become `pxx --link --wrap`.
+The objects go to `pxx --link` directly, so no archive is made. The kernel
+and driver objects are `--freestanding` with gcc's predefined macros. The
+host side (drmhost.c, hc.c, pci.c, vfiodev.c, istolen.c) is `--shared-runtime
+--threadsafe` on crtl, so glibc is not in it either.
+
+`test.sh` replays the recipe with only pxx, sh, sed, tar, xzcat and
+coreutils on PATH. It then runs Rainyday's tools/drmtest.sh (GPU=virtio,
+IOMMU=1) on the result: modeset, a flip with an event, fences, fbdev, and
+QEMU's screen dump showing the bars. PASS is drmtest's PASS (2026-12-04:
+PASS; 208 objects, 1.8 MB text).
+
+virtio is the target QEMU can drive. i915, nouveau and amdgpu record the
+same way (TARGET=...) and are checked only up to the link. The recipe is
+not in `onsite-all.sh` or the ISO yet: rainyday (2026-12-04) asked that
+making the on-site build Rainyday's default way to get drivers wait for
+the owner's decision.
+
 ## busybox 1.36.1 (GPL-2.0)
 
 pixix's busybox, its exact configuration: `pixix.config` is the `.config`

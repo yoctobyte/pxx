@@ -108,3 +108,12 @@ Next: a recipe in tools/nodisx/gpu (record on the host, onsite.sh on the
 target), like rumpnic's. rainyday: whether the on-site build becomes
 Rainyday's default way to get drivers is the owner's call. Do not wire it
 into Rainyday's image or tools/ until the owner decides.
+
+The recipe exists: tools/nodisx/gpu (record.sh, onsite.sh, test.sh,
+mkunits.py, cclog.sh; README section "gpu"). Recorded from a logged gcc
+build of rdk2 31ba8b2, virtio: 208 units, 984 files, 1.7 MB xz. test.sh
+replays it with only pxx and a shell, then runs drmtest: **PASS**.
+Still open:
+- record and link i915, nouveau and amdgpu (nouveau's member names repeat;
+  mkunits.py names them base.N.o);
+- the owner's decision on putting it in onsite-all.sh and the ISO.
