@@ -3,7 +3,9 @@ slug: bug-c-a-struct-redefinition-in-one-scope-is-silently-ignored
 track: C
 prio: 35
 type: bug
-status: backlog
+status: done
+owner: claude-dupwt
+closed: 2026-12-04
 created: 2026-11-28
 found-by: the Nodisx git recipe (bug-crtl-unistd-h-declares-getopts-struct-option)
 ---
@@ -43,3 +45,25 @@ The fix must tell the same definition seen again from a different one.
 
 Measure against the Nodisx recipes and Rainyday before landing: a refusal
 there is a regression even where gcc refuses too.
+
+## Fixed (2026-12-04, claude-dupwt): option one
+
+The record now remembers the token index of the body it was laid out from
+(UClsBodyTok, set in ParseCStructInto and cleared in AddUClass). Both
+duplicate guards call CCheckStructRedef before skipping a second body, and it
+compares the two bodies token by token:
+- the same text (the driver re-reading the stream, or a C23-compatible
+  redefinition, which gcc 15 accepts) is skipped as before;
+- a different body is refused like gcc: `redefinition of 'struct option'
+  (line 1 defines it with a different body)`, at the second definition;
+- a body from pxx's own crtl (CDeclIsFromCrtl on either side) is exempt, so
+  a host header that redefines a crtl struct (`struct in_addr`) still builds
+  with crtl's layout, silently, as before.
+
+An inner-scope struct with the same tag is a new record and is not affected.
+Unions take the same path.
+
+Tests: c_srdsame26 (test/c_struct_redefinition_same_body.c: an identical
+redefinition, nested, an inner-scope tag, anonymous typedefs, a union; output
+matches gcc) and c_srdref26 (test/c_struct_redefinition_refused.c: the ticket's
+repro must be refused).

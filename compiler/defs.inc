@@ -8820,6 +8820,12 @@ var
     refuses on "this record has no such field" must consult this first, or it
     refuses valid C. }
   UClsBodySeen : array[0..MAX_UCLASS-1] of Boolean;
+  { The token index of the opening brace of the body ParseCStructInto laid
+    out, 0 = none. A second body for the same record is compared with it:
+    the same text is the driver re-reading the stream (or a C23-compatible
+    redefinition); different text is a redefinition gcc refuses.
+    bug-c-a-struct-redefinition-in-one-scope-is-silently-ignored }
+  UClsBodyTok : array[0..MAX_UCLASS-1] of Integer;
   { A prototype parameter of a struct type whose body had NOT been seen yet
     (`typedef struct S S; size_t f(S s);` and the body later, as zstd's
     zstd.h / zstdmt_compress.h / zstd_compress_internal.h do). Its by-value

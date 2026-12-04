@@ -342,6 +342,7 @@ function CAtomicRewrite(var name: AnsiString; var argHead: Integer; argN: Intege
                         var retKind: Integer): Boolean; forward;
 function CAtomicRetype(node, p: Integer): Integer; forward;
 procedure ParseCStructInto(ci: Integer; isUnion: Boolean); forward;
+procedure CCheckStructRedef(ci: Integer; isUnion: Boolean); forward;
 
 { ===== C expression compiler (Slice B) =====
   A real recursive-descent C expression parser at C precedence, replacing the
@@ -25800,6 +25801,70 @@ begin
   Result := (i + 1 < TokCount) and (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkBegin);
 end;
 
+var CStructDiffA, CStructDiffB: Integer;   { the first differing pair, for the message }
+
+function CStructBodiesDiffer(a, b: Integer): Boolean;
+{ a and b are the opening braces of two struct bodies. True when their tokens
+  differ anywhere up to the matching close; CStructDiffA/B then hold the first
+  differing pair. }
+var d: Integer;
+begin
+  Result := False;
+  if a = b then Exit;
+  d := 0;
+  while (a < TokCount) and (b < TokCount) do
+  begin
+    { a keyword token may or may not carry its text (one lexed from the
+      source, one copied by a macro expansion), so text is compared only when
+      both have it; identifiers and literals always do }
+    if (Tokens[a].Kind <> Tokens[b].Kind) or (Tokens[a].IVal <> Tokens[b].IVal) or
+       ((Tokens[a].SLen > 0) and (Tokens[b].SLen > 0) and
+        (GetTokenStrFromRaw(Tokens[a].SOffset, Tokens[a].SLen) <>
+         GetTokenStrFromRaw(Tokens[b].SOffset, Tokens[b].SLen))) then
+    begin
+      CStructDiffA := a; CStructDiffB := b;
+      Result := True;
+      Exit;
+    end;
+    if Tokens[a].Kind = tkBegin then Inc(d)
+    else if Tokens[a].Kind = tkEnd then
+    begin
+      Dec(d);
+      if d = 0 then Exit;
+    end;
+    Inc(a); Inc(b);
+  end;
+end;
+
+procedure CCheckStructRedef(ci: Integer; isUnion: Boolean);
+{ CurTok is the opening brace of a second body for record ci, which already
+  has a layout. Called by both same-scope duplicate guards just before they
+  skip that body. A different body is refused as gcc refuses it; before this
+  pxx kept the first body silently and failed later at a member use, or laid
+  out the wrong struct with no diagnostic when the member names agreed.
+  A body from pxx's own crtl is exempt: a host header that pxx falls back to
+  can redefine a struct crtl defines (`struct in_addr`), and those builds
+  work with crtl's layout. bug-c-a-struct-redefinition-in-one-scope-is-silently-ignored }
+var cur: Integer; kw, nm, detail: AnsiString;
+begin
+  if (ci < 0) or (UClsBodyTok[ci] <= 0) or (CurTok.Kind <> tkBegin) then Exit;
+  cur := TokPos - 1;
+  if not CStructBodiesDiffer(UClsBodyTok[ci], cur) then Exit;
+  if CDeclIsFromCrtl(UClsBodyTok[ci]) or CDeclIsFromCrtl(cur) then Exit;
+  if isUnion then kw := 'union' else kw := 'struct';
+  nm := '';
+  if UClsNLen[ci] > 0 then nm := GetTokenStrFromRaw(UClsNOff[ci], UClsNLen[ci])
+  else if (cur > 0) and (Tokens[cur - 1].Kind = tkIdent) then
+    nm := GetTokenStrFromRaw(Tokens[cur - 1].SOffset, Tokens[cur - 1].SLen);
+  detail := '';
+  if (Tokens[CStructDiffA].SLen > 0) and (Tokens[CStructDiffB].SLen > 0) then
+    detail := ': ''' + GetTokenStrFromRaw(Tokens[CStructDiffA].SOffset, Tokens[CStructDiffA].SLen) +
+              ''' there, ''' + GetTokenStrFromRaw(Tokens[CStructDiffB].SOffset, Tokens[CStructDiffB].SLen) +
+              ''' here';
+  Error('redefinition of ''' + kw + ' ' + nm + ''' (line ' +
+        AIntToStr(Tokens[UClsBodyTok[ci]].Line) + ' defines it with a different body' + detail + ')');
+end;
+
 procedure ParseCStructInto(ci: Integer; isUnion: Boolean);
 { THE BODY WAS SEEN -- marked here rather than at the four call sites, because
   this is the one place a braced body is actually laid out. See UClsBodySeen in
@@ -25863,10 +25928,12 @@ begin
     records have FCount=0 and lay out normally. }
   if (ci >= 0) and UClsIsRecord[ci] and (UClsFCount[ci] > 0) and (CurTok.Kind = tkBegin) then
   begin
+    CCheckStructRedef(ci, isUnion);
     SkipBraceBlock;
     Exit;
   end;
   startIdx := TokPos - 1;
+  if (ci >= 0) and (UClsBodyTok[ci] <= 0) then UClsBodyTok[ci] := startIdx;
   endIdx := CStructEndIndex(startIdx);
   declStartIdx := CStructDeclStart(startIdx);
   structPacked := CAttrPackedInRange(declStartIdx, startIdx);
@@ -28069,8 +28136,12 @@ begin
           Re-running ParseCStructInto on the populated record re-lays its field
           base and misfiles a following struct's member into the old range,
           producing a self-referential record that hangs RecordHasManagedFields
-          (SIGSEGV). Keep the first definition; skip the duplicate body. }
-        SkipBraceBlock
+          (SIGSEGV). Keep the first definition; skip the duplicate body.
+          A DIFFERENT body outside crtl is refused (CCheckStructRedef). }
+      begin
+        CCheckStructRedef(ci, isUnion);
+        SkipBraceBlock;
+      end
       else if CStructBodyIsSimple(TokPos - 1) then   { field pool is dynamic — no cap term }
         ParseCStructInto(ci, isUnion)
       else

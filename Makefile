@@ -30374,6 +30374,9 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_alexe26 | diff -u test/c_alias_in_an_executable.expected -
 	./$(COMPILER) test/c_typeof_of_a_function.c $(TESTTMP)/c_tyfn26
 	$(TESTTMP)/c_tyfn26 | diff -u test/c_typeof_of_a_function.expected -
+	./$(COMPILER) test/c_struct_redefinition_same_body.c $(TESTTMP)/c_srdsame26
+	$(TESTTMP)/c_srdsame26 | diff -u test/c_struct_redefinition_same_body.expected -
+	./$(COMPILER) test/c_struct_redefinition_refused.c $(TESTTMP)/c_srdref26 2>&1 | grep -q "redefinition of 'struct option'"
 	./$(COMPILER) test/c_stale_nonconst_flag_dead_ternary_arm.c $(TESTTMP)/c_tnstale26
 	$(TESTTMP)/c_tnstale26 | diff -u test/c_stale_nonconst_flag_dead_ternary_arm.expected -
 	./$(COMPILER) -idirafter test/c_idirafter_dir test/c_idirafter.c $(TESTTMP)/c_idaft26

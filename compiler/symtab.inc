@@ -2628,6 +2628,7 @@ begin
   UClsAlign[UClsCount]  := 1;
   UClsFBase[UClsCount]  := UFldCount;
   UClsFCount[UClsCount] := 0;
+  UClsBodyTok[UClsCount] := 0;   { no C body laid out yet (CCheckStructRedef) }
   UClsMBase[UClsCount]  := UMthCount;
   UClsMCount[UClsCount] := 0;
   UClsPBase[UClsCount]  := UPropCount;
