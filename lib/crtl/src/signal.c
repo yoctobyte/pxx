@@ -232,9 +232,20 @@ int sigaction(int sig, const struct sigaction *act, struct sigaction *oact) {
   return 0;
 }
 
+/* sigaltstack(2), passed through. It was a stub answering 0 with nothing
+   done. NOTE: pxx's signal runtime registers its OWN alternate stack (for
+   stack-overflow handling) at startup and on each handler install, so
+   a C program does not start with SS_DISABLE as under glibc
+   (bug-a-the-signal-runtime-owns-the-alternate-stack-a-c-program-sets).
+   umbrella-rainyday-user-unit-tests-built-by-pxx */
 int sigaltstack(const stack_t *ss, stack_t *oss) {
+#ifdef SYS_sigaltstack
+  return (int)syscall(SYS_sigaltstack, (long)ss, (long)oss);
+#else
   (void)ss; (void)oss;
-  return 0;
+  errno = ENOSYS;
+  return -1;
+#endif
 }
 
 /* sigsuspend(2): swap in `mask' and sleep until a signal's handler has run,

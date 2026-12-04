@@ -217,7 +217,20 @@ bad:
    a wrong value. The Pascal side of the same defect is
    bug-b-fprecv-and-fpsend-silently-discard-their-flags-argument; that ticket
    named only fpRecv/fpSend, and these four had it too, from the same cause. */
+/* send and sendto with the CALLER'S flags, straight to sendto(2), where the
+   target has the Linux call numbers and 64-bit longs (as sendmsg below).
+   The PAL's PalSend adds MSG_NOSIGNAL to every send, by design for Pascal
+   sockets. A C program asks for that itself: without it, a write to a
+   closed peer must raise SIGPIPE, as glibc's send does (Rainyday's
+   sigpipetest). umbrella-rainyday-user-unit-tests-built-by-pxx */
+#if defined(SYS_sendto) && defined(__SIZEOF_LONG__) && __SIZEOF_LONG__ == 8
+#define __CRTL_RAW_SEND 1
+#endif
+
 ssize_t send(int sockfd, const void *buf, size_t len, int flags) {
+#ifdef __CRTL_RAW_SEND
+  return (ssize_t)syscall(SYS_sendto, (long)sockfd, (long)buf, (long)len, (long)flags, 0L, 0L);
+#endif
   return __crtl_sock_fail_long(__pxx_send(sockfd, buf, (int)len, flags));
 }
 
@@ -229,6 +242,10 @@ ssize_t sendto(int sockfd, const void *buf, size_t len, int flags,
                const struct sockaddr *dest_addr, socklen_t addrlen) {
   unsigned long host;
   int port;
+#ifdef __CRTL_RAW_SEND
+  return (ssize_t)syscall(SYS_sendto, (long)sockfd, (long)buf, (long)len, (long)flags,
+                          (long)dest_addr, (long)addrlen);
+#endif
   /* no address: send(2) (a connected socket), as POSIX says */
   if (!dest_addr) return __crtl_sock_fail_long(__pxx_send(sockfd, buf, (int)len, flags));
 #ifdef __CRTL_RAW_SOCKADDR

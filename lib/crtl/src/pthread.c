@@ -19,6 +19,8 @@
 #include <unistd.h>   /* fork() and __crtl_atfork_hook live in unistd.c */
 #include <sys/syscall.h>  /* SYS_arch_prctl, for a thread's ELF TLS block */
 #include <signal.h>   /* sigaction, pthread_kill: asynchronous cancellation */
+#include <fcntl.h>    /* open, for another thread's /proc comm */
+#include <sys/prctl.h> /* PR_SET_NAME / PR_GET_NAME */
 
 /* Pascal bridge (lib/rtl/palpthread.pas), bound case-insensitively by name. */
 extern void      __pxx_pmutex_init(void *m);
@@ -380,11 +382,62 @@ int pthread_attr_getstacksize(const pthread_attr_t *a, unsigned long *size) {
   return 0;
 }
 
-/* A name is advice; this runtime keeps none. */
-int pthread_setname_np(pthread_t t, const char *name) { (void)t; (void)name; return 0; }
+/* Thread names, as glibc keeps them: in the kernel (the thread's comm, 15
+   bytes and a NUL). The calling thread uses prctl. Another thread uses
+   /proc/self/task/<tid>/comm, and a pthread_t here IS the tid. They were stubs
+   that kept nothing (Rainyday's threadnametest read back '').
+   umbrella-rainyday-user-unit-tests-built-by-pxx */
+static int pxx_thr_comm_path(pthread_t t, char *p)
+{
+  static const char pre[] = "/proc/self/task/";
+  char d[24];
+  int n = 0, k = 0;
+  unsigned long long v = (unsigned long long)t;
+  do { d[n++] = (char)('0' + v % 10); v /= 10; } while (v);
+  for (; pre[k]; k++) p[k] = pre[k];
+  while (n) p[k++] = d[--n];
+  p[k++] = '/'; p[k++] = 'c'; p[k++] = 'o'; p[k++] = 'm'; p[k++] = 'm'; p[k] = 0;
+  return k;
+}
+
+int pthread_setname_np(pthread_t t, const char *name) {
+  char path[64];
+  int fd, len = 0;
+  long w;
+  while (name[len]) len++;
+  if (len > 15) return ERANGE;
+  if (t == pthread_self())
+    return prctl(PR_SET_NAME, (unsigned long)name, 0UL, 0UL, 0UL) == 0 ? 0 : errno;
+  pxx_thr_comm_path(t, path);
+  fd = open(path, O_WRONLY | O_CLOEXEC);
+  if (fd < 0) return errno;
+  w = write(fd, name, (unsigned long)len);
+  close(fd);
+  return w == len ? 0 : errno;
+}
+
 int pthread_getname_np(pthread_t t, char *name, unsigned long len) {
-  (void)t;
-  if (len) name[0] = 0;
+  char path[64], buf[17];
+  int fd;
+  long r;
+  unsigned long i;
+  if (len < 16) return ERANGE;
+  if (t == pthread_self()) {
+    buf[16] = 0;
+    if (prctl(PR_GET_NAME, (unsigned long)buf, 0UL, 0UL, 0UL) != 0) return errno;
+    for (i = 0; buf[i]; i++) name[i] = buf[i];
+    name[i] = 0;
+    return 0;
+  }
+  pxx_thr_comm_path(t, path);
+  fd = open(path, O_RDONLY | O_CLOEXEC);
+  if (fd < 0) return errno;
+  r = read(fd, buf, 16);
+  close(fd);
+  if (r < 0) return errno;
+  if (r > 0 && buf[r - 1] == '\n') r--;
+  for (i = 0; i < (unsigned long)r; i++) name[i] = buf[i];
+  name[r] = 0;
   return 0;
 }
 

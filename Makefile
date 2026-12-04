@@ -30484,6 +30484,18 @@ test-core: $(COMPILER)
 	./$(COMPILER) --emit-obj --shared-runtime test/c_crtl_strcasecmp_strtoq_without_a_header.c $(TESTTMP)/c_strcq26_sr.o >/dev/null
 	./$(COMPILER) --link -o $(TESTTMP)/c_strcq26_sr $(TESTTMP)/c_strcq26_sr.o >/dev/null
 	tools/expect_same.sh c_strcq26_sr "$$(timeout 20 $(TESTTMP)/c_strcq26_sr)" "$$(timeout 20 $(TESTTMP)/c_strcq26_gcc)"
+	# send() with the caller's flags (SIGPIPE without MSG_NOSIGNAL), thread
+	# names that are kept, and a real sigaltstack: three crtl gaps found by
+	# Rainyday's unit tests built with pxx, against gcc. aarch64 under qemu
+	# too. i386 is bug-crtl-socketpair-and-real-sendmsg-are-64-bit-only.
+	# feature-crtl-send-flags-thread-names-sigaltstack
+	./$(COMPILER) --threadsafe test/c_crtl_send_sigpipe_thread_names_sigaltstack.c $(TESTTMP)/c_sndnm26
+	@gcc -w -pthread -o $(TESTTMP)/c_sndnm26_gcc test/c_crtl_send_sigpipe_thread_names_sigaltstack.c
+	tools/expect_same.sh c_sndnm26 "$$(timeout 20 $(TESTTMP)/c_sndnm26)" "$$(timeout 20 $(TESTTMP)/c_sndnm26_gcc)"
+	@if command -v qemu-aarch64 >/dev/null 2>&1; then \
+	  ./$(COMPILER) --threadsafe --target=aarch64 test/c_crtl_send_sigpipe_thread_names_sigaltstack.c $(TESTTMP)/c_sndnm26_a64 >/dev/null && \
+	  tools/expect_same.sh c_sndnm26_a64 "$$(timeout 60 tools/run_target.sh aarch64 $(TESTTMP)/c_sndnm26_a64)" "$$(timeout 20 $(TESTTMP)/c_sndnm26_gcc)" || exit 1; \
+	else echo "=== c_sndnm26: qemu-aarch64 absent, aarch64 NOT verified ==="; fi
 	./$(COMPILER) test/c_crtl_read_buffer.c $(TESTTMP)/c_rdbuf26
 	@gcc -w -o $(TESTTMP)/c_rdbuf26_gcc test/c_crtl_read_buffer.c
 	tools/expect_same.sh c_rdbuf26 "$$(timeout 20 $(TESTTMP)/c_rdbuf26)" "$$(timeout 20 $(TESTTMP)/c_rdbuf26_gcc)"

@@ -73,6 +73,11 @@ Each fix gets its own done ticket and row. This umbrella keeps the tally.
 
 ## seccompnotif: found (claude-dupwt, 2026-12-04)
 
+RESOLVED on Rainyday's side (b4d9df9): the test now calls syscall(SYS_mkdir)
+itself, because glibc on aarch64 uses mkdirat too. No crtl change; the
+note below is kept for the record.
+
+
 The filter matches `nr == SYS_mkdir` (83). crtl's C mkdir goes to
 __pxx_mkdir -> PalBackendMkdir, which always calls mkdirat (258), so the
 child's mkdir is never notified: it succeeds ("errno 0 0"), and the parent
@@ -84,6 +89,12 @@ not unlinkat). The general point: crtl's syscall CHOICE is observable
 each arch. Audit the other *at substitutions too.
 
 ## altstacktest and sigpipetest: found (claude-dupwt, 2026-12-04)
+
+FIXED (local, 2026-12-04): sigpipetest's send flags, threadnametest's names
+and a real sigaltstack, in feature-crtl-send-flags-thread-names-sigaltstack
+(row c_sndnm26). altstacktest's "none at first" / "thread has none" stay
+red until bug-a-the-signal-runtime-owns-the-alternate-stack-a-c-program-sets.
+i386: bug-crtl-socketpair-and-real-sendmsg-are-64-bit-only.
 
 - altstacktest: crtl's sigaltstack (src/signal.c) is a stub that returns 0
   and does nothing. Fix: rt sigaltstack syscall. Check that sigaction
