@@ -8335,14 +8335,16 @@ end;
 
 procedure AddCTypedefEx(const name: AnsiString; tk: TTypeKind; elemTk, rec: Integer);
 var idx, i, newRank: Integer;
-    armed: Boolean;
+    armed, newVol: Boolean;
 begin
   { Consume the arming flag FIRST and unconditionally, so a source typedef that
     takes an early Exit cannot leave it set for the next builtin registration. }
   armed := CTypedefRedefArmed;
   newRank := CTypedefPendingRank;
+  newVol := CTypedefPendingVolatile;
   CTypedefRedefArmed := False;
   CTypedefPendingRank := 0;
+  CTypedefPendingVolatile := False;
 
   idx := FindCTypedef(name);
   if idx >= 0 then
@@ -8396,6 +8398,8 @@ begin
     CTypedefIsUEnum[idx] := False;
     CTypedefPtrDepth[idx] := 0;
     CTypedefPtrBaseTk[idx] := Ord(tyUnknown);
+    if newVol and not CTypedefVolatile[idx] then Inc(CTypedefVolatileCount);
+    CTypedefVolatile[idx] := CTypedefVolatile[idx] or newVol;
     Exit;
   end;
   if CTypedefCount >= MAX_CTYPEDEF then Error('C typedef table overflow');
@@ -8424,6 +8428,8 @@ begin
   CTypedefIsUEnum[CTypedefCount] := False;
   CTypedefPtrDepth[CTypedefCount] := 0;
   CTypedefPtrBaseTk[CTypedefCount] := Ord(tyUnknown);
+  CTypedefVolatile[CTypedefCount] := newVol;
+  if newVol then Inc(CTypedefVolatileCount);
   CTypedefHashInsert(CTypedefCount, name);
   Inc(CTypedefCount);
 end;
@@ -22870,6 +22876,29 @@ begin
       Exit;
     end;
 end;
+
+{ CVolatileInRange, and also an identifier naming a volatile typedef
+  (`typedef volatile int vint; vint x;`): the word was dropped where the
+  typedef was written, so the body itself has no mark.
+  bug-c-volatile-is-dropped-by-the-lexer }
+function CRangeHasVolatile(lo, hi: Integer): Boolean;
+var k, ti: Integer;
+begin
+  Result := CVolatileInRange(lo, hi);
+  if Result or (CTypedefVolatileCount = 0) then Exit;
+  if lo < 0 then lo := 0;
+  if hi > TokCount - 1 then hi := TokCount - 1;
+  for k := lo to hi do
+    if (Tokens[k].Kind = tkIdent) and (Tokens[k].SLen > 0) then
+    begin
+      ti := FindCTypedef(GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen));
+      if (ti >= 0) and CTypedefVolatile[ti] then
+      begin
+        Result := True;
+        Exit;
+      end;
+    end;
+end;
 procedure ParseCSubroutine;
 var
   retType, ptype: TTypeKind;
@@ -24750,8 +24779,9 @@ begin
     tell a volatile local from a plain one; a definition that says
     `volatile` anywhere (parameters, locals, casts, asm) keeps every reload.
     The lexer drops the word and marks the token after it. A typedef'd
-    volatile scalar local is not seen. ir_codegen's ReloadElimSym. }
-  CBodyMentionsVolatile := CVolatileInRange(volFromTok - 1, TokPos);
+    volatile scalar local is seen through CTypedefVolatile. ir_codegen's
+    ReloadElimSym, RegcallAssignResidency and UnifiedResidencyAssign. }
+  CBodyMentionsVolatile := CRangeHasVolatile(volFromTok - 1, TokPos);
   if PxxDbgWants('a.reload', '*') then
     WriteLn('PXXDBG a.reload body ', Procs[procIdx].Name, ' volatile ', CBodyMentionsVolatile);
   CBodyCompiling := True;
@@ -28182,11 +28212,35 @@ var tk: TTypeKind; nm, tagName: AnsiString;
     isEnumFn, tdEnumUnsigned: Boolean;
     tdEnumTag: AnsiString; tdEnumTk: TTypeKind;   { C23 `typedef enum E : T` }
     k: Integer;
+    tdVolEnd, tdVolDepth: Integer;   { the statement's end, for CTypedefPendingVolatile }
 begin
   CSplitDeclarators(True);
   CUnparenTypedefName;
   Next; { consume 'typedef' }
   tdFirstTok := TokPos - 1;   { the type's first token: CTypedefFnRetTok }
+  { `volatile` anywhere in this statement (the lexer dropped the word and
+    marked the token after it), or a volatile typedef named in it, makes the
+    names it declares volatile typedefs. A struct with one volatile member
+    counts too, which only costs optimisation. }
+  tdVolEnd := tdFirstTok;
+  while (tdVolEnd < TokCount) and (Tokens[tdVolEnd].Kind <> tkSemicolon) and (Tokens[tdVolEnd].Kind <> tkEOF) do
+  begin
+    if Tokens[tdVolEnd].Kind = tkBegin then
+    begin
+      { a struct/enum body: skip to its matching close }
+      tdVolDepth := 1;
+      Inc(tdVolEnd);
+      while (tdVolEnd < TokCount) and (tdVolDepth > 0) do
+      begin
+        if Tokens[tdVolEnd].Kind = tkBegin then Inc(tdVolDepth)
+        else if Tokens[tdVolEnd].Kind = tkEnd then Dec(tdVolDepth);
+        Inc(tdVolEnd);
+      end;
+    end
+    else
+      Inc(tdVolEnd);
+  end;
+  CTypedefPendingVolatile := CRangeHasVolatile(tdFirstTok - 1, tdVolEnd);
 
   isAggregate := ((CurTok.Kind = tkRecord) or
                   ((CurTok.Kind = tkIdent) and (CurTok.SVal = 'union'))) and

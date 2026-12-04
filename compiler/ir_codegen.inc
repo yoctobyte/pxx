@@ -16383,6 +16383,11 @@ begin
   RcResidentCount := 0;
   if OptLevel < 2 then Exit;
   if CurProc < 0 then Exit;
+  { A C body that says `volatile`: a resident register is a read cache, and
+    longjmp restores it to its value at setjmp, so a volatile modified in
+    between read back stale (the frame slot had the new value). C requires
+    the new one. bug-c-volatile-is-dropped-by-the-lexer }
+  if CProgramMode and CBodyMentionsVolatile then Exit;
   { Skip during local typed-const initializer emission: these run as separate
     CompileAST calls BEFORE the main body, and re-emitting the save+load per
     initializer desyncs the single epilogue restore (it would end up restoring a
@@ -16552,6 +16557,7 @@ begin
     if IRKind[k] = IR_EXC_ENTER then begin RcProcHasExc := True; Break; end;
   if OptLevel < 3 then Exit;
   if CurProc < 0 then Exit;
+  if CProgramMode and CBodyMentionsVolatile then Exit;   { as RegcallAssignResidency: longjmp }
   if RcSuppressAssign then Exit;
   if TargetArch <> TARGET_X86_64 then Exit;
   if CurProcIsGenerator or CurProcIsStackless then Exit;

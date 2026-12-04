@@ -5870,6 +5870,9 @@ var
   CEnumFixedTag : array[0..MAX_C_ENUM_FIXED-1] of AnsiString;
   CEnumFixedTk  : array[0..MAX_C_ENUM_FIXED-1] of TTypeKind;
   CEnumFixedCount : Integer;
+  CTypedefVolatile : array[0..MAX_CTYPEDEF-1] of Boolean; { the typedef statement said `volatile` (or named such a typedef): `typedef volatile int vint`. A body naming it keeps its loads and stores (CRangeHasVolatile). bug-c-volatile-is-dropped-by-the-lexer }
+  CTypedefVolatileCount : Integer;   { how many are set; 0 skips the per-identifier look in CRangeHasVolatile }
+  CTypedefPendingVolatile : Boolean; { ParseCTypedef -> AddCTypedefEx, as CTypedefPendingRank }
   CTypedefPtrDepth : array[0..MAX_CTYPEDEF-1] of Integer; { a POINTER typedef's own star count (`typedef struct D **PPD` = 2); 0 = not a pointer typedef or not recorded. CTypedefElemTk alone says only `pointer to pointer`, so every use of PPD lost the struct and `q[0]->w` read a stray word. bug-c-pointer-to-pointer-struct-member-reads-offset-0 }
   CTypedefPtrBaseTk : array[0..MAX_CTYPEDEF-1] of Integer; { with CTypedefPtrDepth >= 2: the kind under ALL the stars (tyRecord for PPD; its record is CTypedefRec) }
   CEnumBodyHasNeg : Boolean;  { the last ParseCEnumBody saw a negative enumerator }

@@ -20079,6 +20079,13 @@ test-core: $(COMPILER)
 	./$(COMPILER) -Itest/fixtures/crtl_override_inc test/c_crtl_impl_includes_its_own_headers.c $(TESTTMP)/cimpinc > /dev/null
 	gcc -w -Itest/fixtures/crtl_override_inc -o $(TESTTMP)/cimpinc_gcc test/c_crtl_impl_includes_its_own_headers.c
 	tools/expect_same.sh cimpinc "$$($(TESTTMP)/cimpinc)" "$$($(TESTTMP)/cimpinc_gcc)"
+	# volatile locals across setjmp/longjmp at -O2 and -O3 (also through a
+	# typedef); gcc is the oracle.
+	gcc -O2 -w -o $(TESTTMP)/cvoljmp_gcc test/c_volatile_locals_survive_longjmp.c
+	./$(COMPILER) -O2 test/c_volatile_locals_survive_longjmp.c $(TESTTMP)/cvoljmp2 > /dev/null
+	tools/expect_same.sh cvoljmp_O2 "$$($(TESTTMP)/cvoljmp2)" "$$($(TESTTMP)/cvoljmp_gcc)"
+	./$(COMPILER) -O3 test/c_volatile_locals_survive_longjmp.c $(TESTTMP)/cvoljmp3 > /dev/null
+	tools/expect_same.sh cvoljmp_O3 "$$($(TESTTMP)/cvoljmp3)" "$$($(TESTTMP)/cvoljmp_gcc)"
 	# A block-scope extern naming something no file-scope declaration gives.
 	./$(COMPILER) test/c_block_scope_extern_with_no_file_scope_declaration.c $(TESTTMP)/cbse > /dev/null
 	tools/expect_same.sh cbse "$$($(TESTTMP)/cbse)" "1700000008"

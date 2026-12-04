@@ -37,3 +37,25 @@ int x`, `int *volatile p`) and a pointee flag for `volatile int *p`, set
 by the declarator parser and copied through typedefs. ReloadElimSym (and
 any later load-caching pass) asks the symbol, and the whole-body rule can
 go.
+
+## 2026-12-04 (pxx2): an -O3 miscompile, and the typedef gap
+
+Measured: at -O3 a volatile local modified between setjmp and longjmp read
+back its setjmp-time value (pxx 10200 / `1 0`, gcc 116400 / `40 20`; test
+c_volatile_locals_survive_longjmp.c). -O3 kept such locals resident in
+callee-saved registers (UnifiedResidencyAssign; -O2's parameter residency,
+RegcallAssignResidency, is the same shape). A resident register is a read
+cache, and longjmp restores it while the frame slot holds the new value.
+This happened with plain `volatile int` too, not only through a typedef.
+
+Done:
+- Both residency passes now skip a C body with CBodyMentionsVolatile, as
+  ReloadElimSym already did.
+- The typedef gap is closed. CTypedefVolatile marks a typedef whose
+  statement says `volatile` (or names such a typedef), and
+  CBodyMentionsVolatile asks CRangeHasVolatile, which also sees identifiers
+  naming one. crtl has one, pthread_spinlock_t.
+
+Still open: the fix proper, a per-symbol volatile flag, so the whole-body
+rule (every reload and every resident kept) can go.
+Row cvoljmp_O2 and cvoljmp_O3, gcc the oracle.
