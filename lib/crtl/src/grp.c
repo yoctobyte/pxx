@@ -274,3 +274,15 @@ int getgrouplist(const char *user, gid_t group, gid_t *groups, int *ngroups) {
   *ngroups = have;
   return have;
 }
+
+int putgrent(const struct group *g, FILE *stream)
+{
+  int i;
+  if (!g || !stream || !g->gr_name) { errno = EINVAL; return -1; }
+  if (fprintf(stream, "%s:%s:%lu:", g->gr_name, g->gr_passwd ? g->gr_passwd : "",
+              (unsigned long)g->gr_gid) < 0) return -1;
+  for (i = 0; g->gr_mem && g->gr_mem[i]; i++)
+    if (fprintf(stream, i ? ",%s" : "%s", g->gr_mem[i]) < 0) return -1;
+  if (fputc('\n', stream) == EOF) return -1;
+  return 0;
+}

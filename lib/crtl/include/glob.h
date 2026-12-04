@@ -7,9 +7,9 @@
  * differently-numbered set turns into the wrong behaviour rather than a
  * compile error.
  *
- * TWO GNU EXTENSIONS ARE DELIBERATELY NOT DEFINED -- GLOB_BRACE and
- * GLOB_TILDE / GLOB_TILDE_CHECK. (GLOB_ALTDIRFUNC was a third; it is
- * implemented now, see below.) Each would be a silent
+ * ONE GNU EXTENSION IS DELIBERATELY NOT DEFINED -- GLOB_TILDE /
+ * GLOB_TILDE_CHECK. (GLOB_ALTDIRFUNC and GLOB_BRACE were too; both are
+ * implemented now, see below.) It would be a silent
  * wrong answer if defined and ignored: GLOB_BRACE ignored means `{a,b}' is
  * matched as a literal filename and the caller's expansion silently
  * disappears, and GLOB_ALTDIRFUNC ignored means the caller's own directory
@@ -54,6 +54,9 @@ struct stat;
                                     gl_opendir/gl_readdir/gl_closedir/
                                     gl_lstat/gl_stat hooks (GNU; systemd's
                                     glob-util filters "." and ".." that way) */
+#define GLOB_BRACE    (1 << 10)  /* expand `{a,b}' alternatives, each globbed
+                                    and sorted on its own, in brace order
+                                    (GNU; systemd's tmpfiles and glob-util) */
 #define GLOB_NOMAGIC  (1 << 11)  /* like NOCHECK, but only when the
                                     pattern had no wildcard at all         */
 #define GLOB_ONLYDIR  (1 << 13)  /* hint only -- see the note above        */

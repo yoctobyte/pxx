@@ -23,6 +23,7 @@
 #define POSIX_SPAWN_SETSCHEDULER  0x20
 #define POSIX_SPAWN_USEVFORK      0x40
 #define POSIX_SPAWN_SETSID        0x80
+#define POSIX_SPAWN_SETCGROUP     0x100  /* start in the cgroup posix_spawnattr_setcgroup_np named */
 
 typedef struct {
   short __flags;
@@ -31,6 +32,7 @@ typedef struct {
   sigset_t __ss;     /* the child's signal mask */
   int __policy;
   int __prio;
+  int __cgroup;      /* a cgroup2 directory fd, for POSIX_SPAWN_SETCGROUP */
 } posix_spawnattr_t;
 
 struct __crtl_spawn_action;
@@ -70,5 +72,22 @@ int posix_spawn_file_actions_addclose(posix_spawn_file_actions_t *fa, int fd);
 int posix_spawn_file_actions_adddup2(posix_spawn_file_actions_t *fa, int fd, int newfd);
 int posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *fa, const char *path);
 int posix_spawn_file_actions_addfchdir_np(posix_spawn_file_actions_t *fa, int fd);
+
+/* glibc 2.39's pidfd_spawn family and the cgroup attribute (systemd).
+   pidfd_spawn is posix_spawn followed by pidfd_open of the still-unreaped
+   child, so the pid cannot be recycled in between. POSIX_SPAWN_SETCGROUP
+   makes the child write itself into <cgroup>/cgroup.procs before exec; a
+   failure there is reported as the spawn's error, as clone3's would be.
+   feature-crtl-pidfd-spawn-and-setcgroup */
+int posix_spawnattr_getcgroup_np(const posix_spawnattr_t *attr, int *cgroup);
+int posix_spawnattr_setcgroup_np(posix_spawnattr_t *attr, int cgroup);
+int pidfd_spawn(int *pidfd, const char *path,
+                const posix_spawn_file_actions_t *file_actions,
+                const posix_spawnattr_t *attrp,
+                char *const argv[], char *const envp[]);
+int pidfd_spawnp(int *pidfd, const char *file,
+                 const posix_spawn_file_actions_t *file_actions,
+                 const posix_spawnattr_t *attrp,
+                 char *const argv[], char *const envp[]);
 
 #endif

@@ -578,3 +578,16 @@ char *crypt_gensalt_ra(const char *prefix, unsigned long count, const char *rbyt
   if (!r) free(out);
   return r;
 }
+
+char *crypt_ra(const char *phrase, const char *setting, void **data, int *size)
+{
+  if (!data || !size) { errno = EINVAL; return 0; }
+  if (!*data || *size < (int)sizeof(struct crypt_data)) {
+    void *n = realloc(*data, sizeof(struct crypt_data));
+    if (!n) { errno = ENOMEM; return 0; }
+    memset(n, 0, sizeof(struct crypt_data));
+    *data = n;
+    *size = (int)sizeof(struct crypt_data);
+  }
+  return crypt_r(phrase, setting, (struct crypt_data *)*data);
+}

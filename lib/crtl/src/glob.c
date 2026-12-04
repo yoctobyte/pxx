@@ -237,6 +237,71 @@ static int walk(char *pre, size_t plen, const char *pat, int flags,
   }
 }
 
+/* GLOB_BRACE: the first `{' with a matching `}' at its own level splits the
+   pattern into prefix, alternatives (top-level commas) and suffix. Returns
+   0 and fills the offsets, or -1 when there is no complete brace (the
+   pattern is then globbed literally, as glibc does). */
+static int brace_split(const char *p, int noescape, size_t *open, size_t *close)
+{
+  size_t i, depth = 0, o = 0;
+  int found = 0;
+  for (i = 0; p[i]; i++) {
+    if (p[i] == '\\' && !noescape && p[i + 1]) { i++; continue; }
+    if (p[i] == '{') { if (!found) { found = 1; o = i; depth = 0; } depth++; }
+    else if (p[i] == '}' && found) {
+      if (--depth == 0) { *open = o; *close = i; return 0; }
+    }
+  }
+  return -1;
+}
+
+static int glob_brace(const char *pattern, int flags,
+                      int (*errfunc)(const char *, int), glob_t *pglob)
+{
+  size_t open, close, plen, i, start, depth, firstc;
+  char *buf;
+  int rc, noescape = flags & GLOB_NOESCAPE;
+
+  if (brace_split(pattern, noescape, &open, &close) != 0)
+    return glob(pattern, flags & ~GLOB_BRACE, errfunc, pglob);
+  if (!(flags & GLOB_APPEND)) {
+    pglob->gl_pathc = 0;
+    pglob->gl_pathv = 0;
+    if (!(flags & GLOB_DOOFFS)) pglob->gl_offs = 0;
+  }
+  firstc = pglob->gl_pathc;
+  plen = strlen(pattern);
+  buf = (char *)malloc(plen + 1);
+  if (!buf) return GLOB_NOSPACE;
+  start = open + 1; depth = 0;
+  for (i = open + 1; i <= close; i++) {
+    char c = pattern[i];
+    if (c == '\\' && !noescape && i + 1 < close) { i++; continue; }
+    if (c == '{') depth++;
+    else if (c == '}' && depth > 0 && i < close) depth--;
+    else if ((c == ',' && depth == 0) || i == close) {
+      /* prefix + this alternative + suffix; later braces recurse */
+      size_t n = 0;
+      memcpy(buf, pattern, open); n = open;
+      memcpy(buf + n, pattern + start, i - start); n += i - start;
+      memcpy(buf + n, pattern + close + 1, plen - close - 1); n += plen - close - 1;
+      buf[n] = '\0';
+      rc = glob_brace(buf, (flags & ~(GLOB_NOCHECK | GLOB_NOMAGIC)) | GLOB_APPEND,
+                      errfunc, pglob);
+      if (rc != 0 && rc != GLOB_NOMATCH) { free(buf); return rc; }
+      start = i + 1;
+    }
+  }
+  free(buf);
+  if (pglob->gl_pathc != firstc) return 0;
+  /* no alternative matched: NOCHECK (or NOMAGIC on a pattern with no
+     wildcard) falls back on the pattern as written, braces included */
+  if (!(flags & GLOB_NOCHECK) &&
+      !((flags & GLOB_NOMAGIC) && !has_magic(pattern, plen, noescape)))
+    return GLOB_NOMATCH;
+  return glob(pattern, (flags & ~GLOB_BRACE) | GLOB_NOCHECK | GLOB_APPEND, errfunc, pglob);
+}
+
 int glob(const char *pattern, int flags,
          int (*errfunc)(const char *, int), glob_t *pglob)
 {
@@ -247,6 +312,7 @@ int glob(const char *pattern, int flags,
   int rc, magic;
 
   if (!pattern || !pglob) { errno = EINVAL; return GLOB_NOSPACE; }
+  if (flags & GLOB_BRACE) return glob_brace(pattern, flags, errfunc, pglob);
 
   out.v = 0; out.n = 0; out.cap = 0;
   pre[0] = '\0';

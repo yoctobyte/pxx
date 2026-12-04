@@ -1,0 +1,16 @@
+*.{list,conf}          0 4: c.list d.list a.conf b.conf
+{x,y}{1,2}             0 3: x1 x2 y1
+{x{1,2},y*}            0 3: x1 x2 y1
+{sub/,}*.conf          0 3: sub/k.conf a.conf b.conf
+{a,b,q}.conf           0 2: a.conf b.conf
+{q,r}.conf             3 0:
+{q,r}.conf             0 1: {q,r}.conf
+{q,r}.conf             0 1: {q,r}.conf
+{q,*}.none             3 0:
+\{z}                   0 1: {z}
+{e\,f,x1}              0 2: e,f x1
+{x1                    3 0:
+{x1}                   0 1: x1
+{,x}1                  0 1: x1
+{sub,*.conf}           0 3: sub/ a.conf b.conf
+append 0 0 4 1 1: x2 x1 d.list c.list 1

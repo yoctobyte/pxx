@@ -42,4 +42,8 @@ int getgrgid_r(gid_t gid, struct group *grp, char *buf, size_t buflen,
    count exceeded the capacity, and the count is still written. */
 int getgrouplist(const char *user, gid_t group, gid_t *groups, int *ngroups);
 
+/* putgrent: one group(5) line, members comma-separated. */
+#include <stdio.h>
+int putgrent(const struct group *g, FILE *stream);
+
 #endif

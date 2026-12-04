@@ -9,7 +9,7 @@
   every `identifier(` in the token stream. Regenerate after adding a crtl
   function; `python3 tools/gen_crtl_map.py --check` fails when stale.
 
-  935 functions across 95 headers. }
+  941 functions across 95 headers. }
 
 function CrtlNameBucket(c: Char): AnsiString;
 begin
@@ -40,7 +40,7 @@ begin
       ' confstr:unistd.h connect:sys/socket.h copy_file_range:unistd.h copysign:math.h ' +
       ' cos:math.h cosf:math.h cosh:math.h creat:fcntl.h crypt:crypt.h crypt_gensalt:crypt.h ' +
       ' crypt_gensalt_ra:crypt.h crypt_gensalt_rn:crypt.h crypt_preferred_method:crypt.h ' +
-      ' crypt_r:crypt.h ctime:time.h ctime_r:time.h ';
+      ' crypt_r:crypt.h crypt_ra:crypt.h ctime:time.h ctime_r:time.h ';
     'd': Result :=
       ' daemon:unistd.h dcgettext:libintl.h dcngettext:libintl.h dgettext:libintl.h ' +
       ' difftime:time.h dirfd:dirent.h dirname:libgen.h div:stdlib.h dladdr:dlfcn.h ' +
@@ -163,24 +163,27 @@ begin
       ' parse_printf_format:printf.h pathconf:unistd.h pause:unistd.h pclose:stdio.h ' +
       ' perror:stdio.h personality:sys/personality.h pidfd_getfd:sys/pidfd.h ' +
       ' pidfd_getpid:sys/pidfd.h pidfd_open:sys/pidfd.h pidfd_send_signal:sys/pidfd.h ' +
-      ' pipe:unistd.h pipe2:unistd.h pivot_root:sys/mount.h poll:poll.h popen:stdio.h ' +
-      ' posix_fadvise:fcntl.h posix_fallocate:fcntl.h posix_memalign:stdlib.h ' +
-      ' posix_openpt:stdlib.h posix_spawn:spawn.h posix_spawn_file_actions_addchdir_np:spawn.h ' +
+      ' pidfd_spawn:spawn.h pidfd_spawnp:spawn.h pipe:unistd.h pipe2:unistd.h ' +
+      ' pivot_root:sys/mount.h poll:poll.h popen:stdio.h posix_fadvise:fcntl.h ' +
+      ' posix_fallocate:fcntl.h posix_memalign:stdlib.h posix_openpt:stdlib.h ' +
+      ' posix_spawn:spawn.h posix_spawn_file_actions_addchdir_np:spawn.h ' +
       ' posix_spawn_file_actions_addclose:spawn.h posix_spawn_file_actions_adddup2:spawn.h ' +
       ' posix_spawn_file_actions_addfchdir_np:spawn.h posix_spawn_file_actions_addopen:spawn.h ' +
       ' posix_spawn_file_actions_destroy:spawn.h posix_spawn_file_actions_init:spawn.h ' +
-      ' posix_spawnattr_destroy:spawn.h posix_spawnattr_getflags:spawn.h ' +
-      ' posix_spawnattr_getpgroup:spawn.h posix_spawnattr_getschedpolicy:spawn.h ' +
-      ' posix_spawnattr_getsigdefault:spawn.h posix_spawnattr_getsigmask:spawn.h ' +
-      ' posix_spawnattr_init:spawn.h posix_spawnattr_setflags:spawn.h ' +
+      ' posix_spawnattr_destroy:spawn.h posix_spawnattr_getcgroup_np:spawn.h ' +
+      ' posix_spawnattr_getflags:spawn.h posix_spawnattr_getpgroup:spawn.h ' +
+      ' posix_spawnattr_getschedpolicy:spawn.h posix_spawnattr_getsigdefault:spawn.h ' +
+      ' posix_spawnattr_getsigmask:spawn.h posix_spawnattr_init:spawn.h ' +
+      ' posix_spawnattr_setcgroup_np:spawn.h posix_spawnattr_setflags:spawn.h ' +
       ' posix_spawnattr_setpgroup:spawn.h posix_spawnattr_setschedpolicy:spawn.h ' +
       ' posix_spawnattr_setsigdefault:spawn.h posix_spawnattr_setsigmask:spawn.h ' +
       ' posix_spawnp:spawn.h pow:math.h powf:math.h ppoll:poll.h prctl:sys/prctl.h ' +
       ' pread:unistd.h pread64:unistd.h preadv:sys/uio.h printf:stdio.h prlimit:sys/resource.h ' +
       ' pselect:sys/select.h pthread_kill:signal.h pthread_sigmask:signal.h ptrace:sys/ptrace.h ' +
       ' ptsname:stdlib.h ptsname_r:stdlib.h putc:stdio.h putc_unlocked:stdio.h putchar:stdio.h ' +
-      ' putchar_unlocked:stdio.h putenv:stdlib.h putpwent:pwd.h puts:stdio.h putsgent:gshadow.h ' +
-      ' putspent:shadow.h pututxline:utmpx.h pwrite:unistd.h pwrite64:unistd.h pwritev:sys/uio.h ';
+      ' putchar_unlocked:stdio.h putenv:stdlib.h putgrent:grp.h putpwent:pwd.h puts:stdio.h ' +
+      ' putsgent:gshadow.h putspent:shadow.h pututxline:utmpx.h pwrite:unistd.h ' +
+      ' pwrite64:unistd.h pwritev:sys/uio.h ';
     'q': Result :=
       ' qsort:stdlib.h qsort_r:stdlib.h quotactl:sys/quota.h ';
     'r': Result :=
@@ -294,7 +297,7 @@ begin
     'm': Result := 303088;
     'n': Result := 491448;
     'o': Result := 147664;
-    'p': Result := 1738276856;
+    'p': Result := 2006712312;
     'q': Result := 416;
     'r': Result := 8176;
     's': Result := 4653048;

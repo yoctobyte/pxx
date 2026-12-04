@@ -40,4 +40,9 @@ char *crypt_gensalt_rn(const char *prefix, unsigned long count, const char *rbyt
                        char *output, int output_size);
 char *crypt_gensalt_ra(const char *prefix, unsigned long count, const char *rbytes, int nrbytes);
 
+/* libxcrypt's crypt_ra: crypt_r with a scratch area it allocates
+   (realloc'd to sizeof(struct crypt_data)) and the caller frees. *data NULL
+   / *size 0 on the first call. */
+char *crypt_ra(const char *phrase, const char *setting, void **data, int *size);
+
 #endif

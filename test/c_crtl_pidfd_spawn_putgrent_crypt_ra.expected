@@ -1,0 +1,8 @@
+/bin/true fd=1 cloexec=1 w=0 code=1 status=0
+sh fd=1 cloexec=1 w=0 code=1 status=3
+/nonexistent/prog r=No such file or directory
+cgroup 42 0 256
+staff:x:50:ann,bo
+empty::7:
+$6$saltsaltsaltsalt$ph0yGsyjzqdeFaon7.gJZo8eAG5/rj9/JdzOu1Rl7dKzBYg3xgvl7T2VQ2Rt81bc5AXkdA54r0p8QvC1omD6R1 1
+$5$rounds=6000$abc$G8FVV/l11CTNKWNb0HDX2xCZVTSZM4eB3tmQUIXg8x3

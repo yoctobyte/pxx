@@ -26,6 +26,7 @@
 #include <unistd.h>
 #include <signal.h>
 #include <sys/wait.h>
+#include <sys/pidfd.h>
 
 extern char **environ;
 
@@ -45,6 +46,7 @@ struct __crtl_spawn_action {
 int posix_spawnattr_init(posix_spawnattr_t *attr)
 {
   memset(attr, 0, sizeof *attr);
+  attr->__cgroup = -1;
   sigemptyset(&attr->__sd);
   sigemptyset(&attr->__ss);
   return 0;
@@ -62,7 +64,8 @@ int posix_spawnattr_setflags(posix_spawnattr_t *attr, short flags)
 {
   if (flags & ~(POSIX_SPAWN_RESETIDS | POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF |
                 POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSCHEDPARAM |
-                POSIX_SPAWN_SETSCHEDULER | POSIX_SPAWN_USEVFORK | POSIX_SPAWN_SETSID))
+                POSIX_SPAWN_SETSCHEDULER | POSIX_SPAWN_USEVFORK | POSIX_SPAWN_SETSID |
+                POSIX_SPAWN_SETCGROUP))
     return EINVAL;
   attr->__flags = flags;
   return 0;
@@ -221,6 +224,13 @@ static void spawn_child(int err, int usepath, const char *file,
     for (i = 1; i < NSIG; i++)
       if (sigismember(&attr->__sd, i) == 1) sigaction(i, &sa, NULL);
   }
+  if (flags & POSIX_SPAWN_SETCGROUP) {
+    /* "0" moves the writer itself (cgroup v2) */
+    int cfd = openat(attr->__cgroup, "cgroup.procs", O_WRONLY | O_CLOEXEC);
+    if (cfd < 0) goto fail;
+    if (write(cfd, "0", 1) != 1) { e = errno; close(cfd); errno = e; goto fail; }
+    close(cfd);
+  }
   if ((flags & POSIX_SPAWN_SETSID) && setsid() < 0) goto fail;
   if ((flags & POSIX_SPAWN_SETPGROUP) && setpgid(0, attr->__pgrp) < 0) goto fail;
   if (flags & POSIX_SPAWN_RESETIDS) {
@@ -353,4 +363,57 @@ int posix_spawnp(pid_t *pid, const char *file,
                  char *const argv[], char *const envp[])
 {
   return spawn_common(pid, 1, file, file_actions, attrp, argv, envp);
+}
+
+/* ---- the cgroup attribute and pidfd_spawn (glibc 2.39) ---- */
+
+int posix_spawnattr_getcgroup_np(const posix_spawnattr_t *attr, int *cgroup)
+{
+  *cgroup = attr->__cgroup;
+  return 0;
+}
+
+int posix_spawnattr_setcgroup_np(posix_spawnattr_t *attr, int cgroup)
+{
+  attr->__cgroup = cgroup;
+  return 0;
+}
+
+static int pidfd_spawn_common(int *pidfd, int usepath, const char *file,
+                              const posix_spawn_file_actions_t *fa,
+                              const posix_spawnattr_t *attr,
+                              char *const argv[], char *const envp[])
+{
+  pid_t pid;
+  int r, fd, e, st;
+  r = spawn_common(&pid, usepath, file, fa, attr, argv, envp);
+  if (r) return r;
+  /* the child is not reaped yet, so pid still names it */
+  fd = pidfd_open(pid, 0);
+  if (fd < 0) {
+    e = errno;
+    kill(pid, SIGKILL);
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR)
+      ;
+    return e;
+  }
+  if (fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) { /* pidfd_open already sets it */ }
+  *pidfd = fd;
+  return 0;
+}
+
+int pidfd_spawn(int *pidfd, const char *path,
+                const posix_spawn_file_actions_t *file_actions,
+                const posix_spawnattr_t *attrp,
+                char *const argv[], char *const envp[])
+{
+  return pidfd_spawn_common(pidfd, 0, path, file_actions, attrp, argv, envp);
+}
+
+int pidfd_spawnp(int *pidfd, const char *file,
+                 const posix_spawn_file_actions_t *file_actions,
+                 const posix_spawnattr_t *attrp,
+                 char *const argv[], char *const envp[])
+{
+  return pidfd_spawn_common(pidfd, 1, file, file_actions, attrp, argv, envp);
 }
