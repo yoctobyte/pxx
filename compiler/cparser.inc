@@ -2019,7 +2019,10 @@ begin
       end;
     AN_PROCADDR:
       Result := CGAlloc(cgFunc);             { function — decays to fn-pointer }
-    AN_IDENT:
+    AN_IDENT, AN_COMPOUND_LITERAL:
+      { a compound literal is its hidden temp (IVal), described as a named
+        object of the same type would be: `(int[]){1, 2}` an int array,
+        `(struct pt){..}` the struct. It used to give `other`. }
       begin
         sym := ASTIVal[node];
         if (sym >= 0) and (sym < SymCount) then
@@ -2101,6 +2104,10 @@ begin
           begin
             Result := CGAlloc(cgStruct);
             CGRecA[Result] := SymOwnRecOf(sym);
+            { a const object: `&cs` / `&(const struct pt){..}` is a pointer to
+              const (CGConvControlling strips it again for a bare `cs`) }
+            CGConstA[Result] := SymCConstObj[sym] or
+                                ((sym < Length(CSymBaseConst)) and CSymBaseConst[sym]);
           end
           else
             Result := CGAlloc(CGApplyLongRank(CGScalarKindOfTk(Ord(Syms[sym].TypeKind)),
@@ -6097,6 +6104,23 @@ end;
   yield the temp's address — records are carried BY ADDRESS in this IR, so
   by-value / address-of / assignment-RHS all work. Block-scope: automatic
   storage (temp lives in the current frame). }
+{ `(const T){..}` / `(const int[]){..}`: the literal's object is const, so
+  `&(const T){..}` is a `const T *` and an array one decays to a pointer to
+  const (_Generic, systemd's const_generic). The flag goes on CSymBaseConst,
+  which only the _Generic descriptors read, NOT on SymCConstObj, which would
+  also move a file-scope temp into .rodata under its init-by-code stores.
+  bug-c-generic-loses-the-const-of-a-compound-literal }
+function CCompLitMarkConst(node: Integer; isConst: Boolean): Integer;
+var sym: Integer;
+begin
+  Result := node;
+  if not isConst or (node < 0) or (ASTKind[node] <> AN_COMPOUND_LITERAL) then Exit;
+  sym := ASTIVal[node];
+  if sym < 0 then Exit;
+  if Length(CSymBaseConst) <= sym then SetLength(CSymBaseConst, sym + 4096);
+  CSymBaseConst[sym] := True;
+end;
+
 function CParseCompoundLiteralRec(recId: Integer): Integer;
 var tmpSym, savedRecId, zseq, initChain, node, t: Integer;
 begin
@@ -6489,7 +6513,7 @@ function ParseCUnary: Integer;
 var node, operand, castElemTk, castElemRec, castDepth, castBaseTk, castBaseRec,
     argSeq, castProcSig, castPtrElemProcSig, clRecId, arrCastLen,
     frTmp, frIdn, frAsn, frSeq, clNDims, clD, clP, labOff, labLen: Integer;
-    clDesig, castBaseConst: Boolean;
+    clDesig, castBaseConst, clConst: Boolean;
     castPaLen, castPaNDims, ai: Integer;
     castPaDims: array[0..MAX_ARR_DIMS - 1] of Integer;
     clDims: array[0..MAX_ARR_DIMS - 1] of Integer;
@@ -6568,6 +6592,7 @@ begin
     end;
     isVoidCast := CTypeIsVoid and (CTypePtrDepth = 0);
     clRecId := CTypeBaseRec;    { captured before Expect for a possible compound literal }
+    clConst := CTypeBaseConst and (castDepth = 0);  { `(const T){..}`: the object is const (CCompLitMarkConst) }
     { `(T (*)[N]..)e`: a pointer to ARRAY. The operand's recursive parse clobbers
       the CType* globals, so capture the pointee's dims now. }
     castPaLen := CTypePtrElemArrLen;
@@ -6623,17 +6648,17 @@ begin
         Result := ParseCPostfixTail(CParseCompoundLiteralArrN(Ord(tyPointer), REC_NONE, clNDims, clDims,
           castDepth, castElemTk, castElemRec, castBaseTk, castBaseRec))
       else if (clNDims = 1) and (CTypeTypedefArrLen < 0) and (castTk <> tyRecord) and not clDesig then
-        Result := ParseCPostfixTail(CParseCompoundLiteralArr(Ord(castTk), arrCastLen))
+        Result := ParseCPostfixTail(CCompLitMarkConst(CParseCompoundLiteralArr(Ord(castTk), arrCastLen), clConst))
       else
-        Result := ParseCPostfixTail(CParseCompoundLiteralArrN(Ord(castTk), clRecId, clNDims, clDims,
-          0, 0, REC_NONE, 0, REC_NONE));
+        Result := ParseCPostfixTail(CCompLitMarkConst(CParseCompoundLiteralArrN(Ord(castTk), clRecId, clNDims, clDims,
+          0, 0, REC_NONE, 0, REC_NONE), clConst));
       Exit;
     end;
     if (CurTok.Kind = tkBegin) and (castTk = tyRecord) and (castDepth = 0)
        and (clRecId >= REC_UCLASS_BASE) then
     begin
       { route through the postfix tail so `(T){...}.f` / `[i]` / `->` chain on. }
-      Result := ParseCPostfixTail(CParseCompoundLiteralRec(clRecId));
+      Result := ParseCPostfixTail(CCompLitMarkConst(CParseCompoundLiteralRec(clRecId), clConst));
       Exit;
     end;
     if CurTok.Kind = tkBegin then

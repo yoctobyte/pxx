@@ -30416,6 +30416,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_clone26 | diff -u test/c_crtl_clone_without_clone_vm.expected -
 	./$(COMPILER) test/c_pointer_to_an_unsized_array.c $(TESTTMP)/c_ptrunsz26
 	$(TESTTMP)/c_ptrunsz26 | diff -u test/c_pointer_to_an_unsized_array.expected -
+	./$(COMPILER) test/c_generic_on_a_compound_literal_keeps_its_const.c $(TESTTMP)/c_gencl26
+	$(TESTTMP)/c_gencl26 | diff -u test/c_generic_on_a_compound_literal_keeps_its_const.expected -
 	./$(COMPILER) test/c_stale_nonconst_flag_dead_ternary_arm.c $(TESTTMP)/c_tnstale26
 	$(TESTTMP)/c_tnstale26 | diff -u test/c_stale_nonconst_flag_dead_ternary_arm.expected -
 	./$(COMPILER) -idirafter test/c_idirafter_dir test/c_idirafter.c $(TESTTMP)/c_idaft26
