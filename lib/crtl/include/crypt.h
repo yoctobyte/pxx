@@ -27,4 +27,17 @@ struct crypt_data {
 };
 char *crypt_r(const char *key, const char *salt, struct crypt_data *data);
 
+/* libxcrypt's salt generation, for the methods crypt() here implements:
+   "$6$" (the preferred one), "$5$", "$1$". count is the SHA-crypt rounds
+   (0 = the default, left out of the setting); rbytes NULL = getrandom.
+   Any other prefix fails with EINVAL. feature-crtl-crypt-gensalt */
+#define CRYPT_GENSALT_OUTPUT_SIZE 192
+#define CRYPT_GENSALT_IMPLEMENTS_DEFAULT_PREFIX 1
+#define CRYPT_GENSALT_IMPLEMENTS_AUTO_ENTROPY 1
+const char *crypt_preferred_method(void);
+char *crypt_gensalt(const char *prefix, unsigned long count, const char *rbytes, int nrbytes);
+char *crypt_gensalt_rn(const char *prefix, unsigned long count, const char *rbytes, int nrbytes,
+                       char *output, int output_size);
+char *crypt_gensalt_ra(const char *prefix, unsigned long count, const char *rbytes, int nrbytes);
+
 #endif

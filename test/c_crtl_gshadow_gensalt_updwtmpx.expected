@@ -1,0 +1,7 @@
+0 wheel ! a=root a=adm m=alice m=bob m=carol
+0 empty 1 1
+1
+got grp a1 m2
+got solo - -
+salt 1 1 1 1 1
+wtmpx 2

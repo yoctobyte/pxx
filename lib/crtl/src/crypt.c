@@ -28,6 +28,8 @@
 #include <stdlib.h>
 #include <errno.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <sys/random.h>
 
 /* ---- SHA-256 (FIPS 180-4) ------------------------------------------------ */
 
@@ -520,4 +522,59 @@ char *crypt_r(const char *key, const char *setting, struct crypt_data *data)
   if (strncmp(setting, "$1$", 3) == 0) return md5_crypt(key, setting, data->output);
   errno = EINVAL;
   return 0;
+}
+
+/* ---- salt generation (libxcrypt's crypt_gensalt family) ------------------ */
+
+const char *crypt_preferred_method(void)
+{
+  return "$6$";
+}
+
+static const char __pxx_b64[] =
+  "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+char *crypt_gensalt_rn(const char *prefix, unsigned long count, const char *rbytes, int nrbytes,
+                       char *output, int output_size)
+{
+  unsigned char rnd[16];
+  int nsalt, i, n;
+  if (!prefix) prefix = crypt_preferred_method();
+  if (strcmp(prefix, "$6$") == 0 || strcmp(prefix, "$5$") == 0) nsalt = 16;
+  else if (strcmp(prefix, "$1$") == 0) { nsalt = 8; count = 0; }
+  else { errno = EINVAL; return NULL; }
+  if (rbytes) {
+    if (nrbytes < nsalt) { errno = EINVAL; return NULL; }
+    memcpy(rnd, rbytes, nsalt);
+  } else {
+    size_t got = 0;
+    while (got < (size_t)nsalt) {
+      ssize_t r = getrandom(rnd + got, nsalt - got, 0);
+      if (r < 0) { if (errno == EINTR) continue; return NULL; }
+      got += (size_t)r;
+    }
+  }
+  if (count == 5000) count = 0;   /* the default: left out of the setting, as libxcrypt */
+  if (count != 0 && (count < 1000 || count > 999999999)) { errno = EINVAL; return NULL; }
+  if (count != 0) n = snprintf(output, output_size, "%srounds=%lu$", prefix, count);
+  else n = snprintf(output, output_size, "%s", prefix);
+  if (n < 0 || n + nsalt + 1 > output_size) { errno = ERANGE; return NULL; }
+  for (i = 0; i < nsalt; i++) output[n + i] = __pxx_b64[rnd[i] & 63];
+  output[n + nsalt] = '\0';
+  return output;
+}
+
+char *crypt_gensalt(const char *prefix, unsigned long count, const char *rbytes, int nrbytes)
+{
+  static char out[CRYPT_GENSALT_OUTPUT_SIZE];
+  return crypt_gensalt_rn(prefix, count, rbytes, nrbytes, out, sizeof out);
+}
+
+char *crypt_gensalt_ra(const char *prefix, unsigned long count, const char *rbytes, int nrbytes)
+{
+  char *out = malloc(CRYPT_GENSALT_OUTPUT_SIZE), *r;
+  if (!out) { errno = ENOMEM; return NULL; }
+  r = crypt_gensalt_rn(prefix, count, rbytes, nrbytes, out, CRYPT_GENSALT_OUTPUT_SIZE);
+  if (!r) free(out);
+  return r;
 }

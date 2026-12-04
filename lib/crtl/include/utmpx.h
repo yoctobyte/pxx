@@ -57,4 +57,9 @@ struct utmpx *getutxline(const struct utmpx *ut);
 struct utmpx *pututxline(const struct utmpx *ut);
 int utmpxname(const char *file);
 
+/* updwtmpx / updwtmp: append one record to a wtmp file (O_APPEND, one
+   write). Unlike pututxline this is a plain append, with nothing to search
+   or replace. feature-crtl-systemd-tail-batch-2 */
+void updwtmpx(const char *wtmpx_file, const struct utmpx *ut);
+
 #endif

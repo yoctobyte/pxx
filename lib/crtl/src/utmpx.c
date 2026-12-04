@@ -75,3 +75,19 @@ int utmpxname(const char *file)
   memcpy(crtl_utx_path, file, n + 1);
   return 0;
 }
+
+void updwtmpx(const char *wtmpx_file, const struct utmpx *ut)
+{
+  int fd, e = errno;
+  if (!wtmpx_file || !ut) return;
+  fd = open(wtmpx_file, O_WRONLY | O_APPEND | O_CLOEXEC);
+  if (fd < 0) return;
+  if (write(fd, ut, sizeof *ut) < 0) { /* glibc reports nothing either */ }
+  close(fd);
+  errno = e;
+}
+
+void updwtmp(const char *wtmp_file, const struct utmp *ut)
+{
+  updwtmpx(wtmp_file, (const struct utmpx *)ut);
+}

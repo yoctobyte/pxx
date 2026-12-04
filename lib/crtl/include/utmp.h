@@ -101,4 +101,7 @@ struct utmp {
 #define ut_xtime ut_tv.tv_sec
 #define ut_addr  ut_addr_v6[0]
 
+/* updwtmp: append one record to a wtmp file (src/utmpx.c). */
+void updwtmp(const char *wtmp_file, const struct utmp *ut);
+
 #endif
