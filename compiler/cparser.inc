@@ -5112,11 +5112,34 @@ end;
   compare equal here where gcc says 0. NetBSD's rump sources use it inside
   type-checking macros (__type_fit and friends). }
 function CParseOneTypeKey: AnsiString;
-var tk: TTypeKind; depth, baseTk, baseRec: Integer; isVoid, pteConst: Boolean;
+var tk: TTypeKind; depth, baseTk, baseRec, tdNd, d, outer: Integer; isVoid, pteConst: Boolean;
+    tdDims: AnsiString;
 begin
   tk := ParseCDeclType;
   isVoid := CTypeIsVoid;
   pteConst := CTypeBaseConst;
+  { An ARRAY TYPE that came whole from a typedef or from typeof(array): its
+    dims, captured before anything below can re-enter ParseCDeclType. With no
+    star written they are the type's own brackets, so `typeof(ia)` keys like
+    `int[4]`; with stars it is a pointer to that array, kept apart.
+    bug-c-typeof-of-an-array-object-is-its-element-type }
+  tdNd := CTypeTypedefNDims;
+  if (tdNd < 1) and (CTypeTypedefArrLen >= 1) then tdNd := 1;
+  { pointer levels OUTSIDE the array: typeof(arr) none, typeof(&arr) one,
+    a typedef the stars written after its name (ParseCDeclType folds them
+    into CTypePtrDepth on top of the typedef's own CTypeTdLvl) }
+  outer := CTypeTdDimsOuter;
+  if outer < 0 then
+  begin
+    outer := CTypePtrDepth - CTypeTdLvl;
+    if outer < 0 then outer := 0;
+  end;
+  tdDims := '';
+  for d := 0 to tdNd - 1 do
+    if (d = 0) and (CTypeTypedefNDims < 1) then
+      tdDims := tdDims + '[' + AIntToStr(CTypeTypedefArrLen) + ']'
+    else
+      tdDims := tdDims + '[' + AIntToStr(CTypeTypedefDims[d]) + ']';
   { ONE KEY PER TYPE, HOWEVER IT WAS SPELLED: (base kind, base record, depth,
     pointee const). ParseCDeclType reports a pointer two ways. Written stars
     (`struct pd *`) leave the depth and the base in CTypePtrDepth/PtrBase*;
@@ -5155,10 +5178,14 @@ begin
   if CTypeProcSig >= 0 then Result := Result + 'f' + AIntToStr(Ord(tk));
   while CurTok.Kind = tkStar do
   begin
-    Next; Inc(depth);
+    Next; Inc(depth); Inc(outer);
     while CurTok.Kind = tkConst do Next;
   end;
+  if (tdDims <> '') and (outer > 0) then
+    Result := Result + 'P' + tdDims;      { a pointer to an array type }
   Result := Result + ':*' + AIntToStr(depth);
+  if (tdDims <> '') and (outer = 0) then
+    Result := Result + tdDims;            { the array type itself }
   while CurTok.Kind = tkLBrack do
   begin
     Next;
@@ -8592,7 +8619,7 @@ var
   tdIsFnType: Boolean;
   shortCount, longCount, tdIdx, depth, baseRec, tdElemTk, tdElemRec: Integer;
   tdPtrDepth, tdPtrBaseTk: Integer;   { a `T **` typedef's own depth and the kind under its stars (CTypedefPtrDepth) }
-  tyNode, tyCallee, tyCg, tyCgSaved: Integer;   { typeof(expr): the expression's node (and CNodeProcSig's callee out-param) }
+  tyNode, tyCallee, tyCg, tyCgSaved, tyArrD: Integer;   { typeof(expr): the expression's node (and CNodeProcSig's callee out-param) }
   tdLongRank: Integer;   { long rank carried by a typedef-name base; see the CTypeLong assignment }
   tdDimI: Integer;       { copies an array typedef's dims out of CTypedefDims into CTypeTypedefDims }
   base, fpRet, fpPType: TTypeKind;
@@ -8644,6 +8671,7 @@ begin
   CTypeTypedefUnsized := False;
   CTypeTypedefVlaSym := -1;
   CTypeTypedefNDims := 0;
+  CTypeTdDimsOuter := -1;
   CTypeTypedefAlign := 0;
   CTypeFnPtrName := '';
   CTypeFnPtrNameOff := 0; CTypeFnPtrNameLen := 0;
@@ -8763,6 +8791,43 @@ begin
                     (ASTKind[ASTLeft[tyNode]] = AN_ADDR) and (ASTLeft[ASTLeft[tyNode]] >= 0) do
                 tyNode := ASTLeft[ASTLeft[tyNode]];
               base := IntToTypeKind(ASTTk[tyNode]);
+              { `typeof(arr)` of an ARRAY object is the array type, not its
+                element: the dims go where an array typedef's go, so a
+                declaration through it is an array and
+                __builtin_types_compatible_p sees the brackets. The node kind
+                is the element's (or the element pointer's), and stays the
+                base. Before, `typeof(ia) x = {..}` declared a scalar and the
+                initializer wrote past it (SIGSEGV), and systemd's ELEMENTSOF
+                -- choose_expr(!types_compatible_p(typeof(x), typeof(&*(x)))
+                -- took its void arm for an array of pointers.
+                bug-c-typeof-of-an-array-object-is-its-element-type }
+              if (ASTKind[tyNode] = AN_IDENT) or (ASTKind[tyNode] = AN_FIELD) then
+              begin
+                if NodeArrShape(tyNode) and (NDInfoNDims >= 1) and
+                   (NDInfoNDims <= MAX_ARR_DIMS) and (NDInfoSpan[0] > 0) then
+                begin
+                  CTypeTypedefNDims := NDInfoNDims;
+                  for tyArrD := 0 to NDInfoNDims - 1 do CTypeTypedefDims[tyArrD] := NDInfoSpan[tyArrD];
+                  CTypeTypedefArrLen := NDInfoSpan[0];
+                  CTypeTdDimsOuter := 0;
+                end;
+              end
+              { `typeof(&arr)`: a pointer to the array type. Only the type key
+                reads these dims (CTypeTdDimsOuter), so `typeof(&ia)` and
+                `A4 *` stay compatible as they were before the array dims
+                above were recorded. }
+              else if (ASTKind[tyNode] = AN_ADDR) and (ASTLeft[tyNode] >= 0) and
+                      ((ASTKind[ASTLeft[tyNode]] = AN_IDENT) or (ASTKind[ASTLeft[tyNode]] = AN_FIELD)) then
+              begin
+                if NodeArrShape(ASTLeft[tyNode]) and (NDInfoNDims >= 1) and
+                   (NDInfoNDims <= MAX_ARR_DIMS) and (NDInfoSpan[0] > 0) then
+                begin
+                  CTypeTypedefNDims := NDInfoNDims;
+                  for tyArrD := 0 to NDInfoNDims - 1 do CTypeTypedefDims[tyArrD] := NDInfoSpan[tyArrD];
+                  CTypeTypedefArrLen := NDInfoSpan[0];
+                  CTypeTdDimsOuter := 1;
+                end;
+              end;
               { A struct takes the record the node resolves to; a pointer its
                 pointee kind and record, the same pair a pointer typedef
                 carries (tdElemTk/tdElemRec, read at the pointer suffix

@@ -5708,6 +5708,7 @@ var
   CTypeTypedefArrLen : Integer; { array-typedef (`typedef float v4[4]`) inherent length of the FIRST dim of the last ParseCDeclType, else -1 }
   CTypeTypedefAlign : Integer; { __attribute__((aligned(N))) the typedef named in the last ParseCDeclType carries; 0 = none }
   CTypeTypedefNDims : Integer; { how many dims that typedef has; 0 = not an array typedef }
+  CTypeTdDimsOuter : Integer; { pointer levels OUTSIDE the array dims above when they came from typeof: 0 for typeof(arr), 1 for typeof(&arr); -1 = from a typedef, derive from CTypePtrDepth - CTypeTdLvl. Only __builtin_types_compatible_p's key reads it (bug-c-typeof-of-an-array-object-is-its-element-type) }
   CTypeTypedefDims : array[0..MAX_ARR_DIMS-1] of Integer; { its dims, outermost first -- `typedef int T[2][3]' gives 2 then 3 }
   CTypeFnPtrName : AnsiString; { fn-pointer declarator name `ret (*Name)(..)` captured by the last ParseCDeclType, else '' }
   CTypeFnPtrNameOff, CTypeFnPtrNameLen : Integer; { token-char off/len of CTypeFnPtrName (for struct-member field registration) }
