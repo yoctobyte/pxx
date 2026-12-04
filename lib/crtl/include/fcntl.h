@@ -247,4 +247,10 @@ extern int open_by_handle_at(int mount_fd, struct file_handle *handle, int flags
 #define SYNC_FILE_RANGE_WRITE_AND_WAIT  (SYNC_FILE_RANGE_WRITE | SYNC_FILE_RANGE_WAIT_BEFORE | SYNC_FILE_RANGE_WAIT_AFTER)
 extern int sync_file_range(int fd, off64_t offset, off64_t nbytes, unsigned int flags);
 
+/* splice(2), tee(2), vmsplice(2): glibc declares them here under
+   _GNU_SOURCE (systemd's copy.c). feature-crtl-systemd-tail-batch-2 */
+ssize_t splice(int fd_in, off_t *off_in, int fd_out, off_t *off_out, size_t len, unsigned int flags);
+ssize_t tee(int fd_in, int fd_out, size_t len, unsigned int flags);
+ssize_t vmsplice(int fd, const struct iovec *iov, size_t nr_segs, unsigned int flags);
+
 #endif

@@ -14,6 +14,8 @@
 #include <string.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <stdio.h>
+#include <malloc.h>
 #include <limits.h>
 #include <fcntl.h>
 #include <inttypes.h>
@@ -1906,4 +1908,17 @@ char *setstate(char *state)
   old = (char *)(__crtl_rnd.state - 1);
   if (setstate_r(state, &__crtl_rnd) < 0) return NULL;
   return old;
+}
+
+int malloc_trim(size_t pad)
+{
+  (void)pad;
+  return 0;
+}
+
+int malloc_info(int options, FILE *stream)
+{
+  if (options != 0) { errno = EINVAL; return -1; }
+  if (fputs("<malloc version=\"1\">\n</malloc>\n", stream) < 0) return -1;
+  return 0;
 }

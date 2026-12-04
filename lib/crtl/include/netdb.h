@@ -85,6 +85,7 @@ struct servent *getservent(void);
 #define NI_NOFQDN      4   /* the nodename portion only */
 #define NI_NAMEREQD    8   /* FAIL rather than return a numeric address */
 #define NI_DGRAM      16   /* name the UDP service rather than the TCP one */
+#define NI_IDN        32   /* GNU: IDN-decode the name; crtl never looks one up, so a no-op */
 
 #define NI_MAXHOST  1025
 #define NI_MAXSERV    32

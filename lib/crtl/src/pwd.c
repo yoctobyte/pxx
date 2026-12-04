@@ -193,3 +193,13 @@ struct passwd *getpwuid(uid_t uid) {
   endpwent();
   return 0;
 }
+
+int putpwent(const struct passwd *p, FILE *stream)
+{
+  if (!p || !stream || !p->pw_name) { errno = EINVAL; return -1; }
+  if (fprintf(stream, "%s:%s:%lu:%lu:%s:%s:%s\n", p->pw_name, p->pw_passwd ? p->pw_passwd : "",
+              (unsigned long)p->pw_uid, (unsigned long)p->pw_gid, p->pw_gecos ? p->pw_gecos : "",
+              p->pw_dir ? p->pw_dir : "", p->pw_shell ? p->pw_shell : "") < 0)
+    return -1;
+  return 0;
+}

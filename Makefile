@@ -30397,6 +30397,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_genmem26 | diff -u test/c_generic_on_struct_array_members_and_typeof_pointer_depth.expected -
 	./$(COMPILER) test/c_crtl_sys_quota.c $(TESTTMP)/c_crquota26
 	$(TESTTMP)/c_crquota26 | diff -u test/c_crtl_sys_quota.expected -
+	./$(COMPILER) test/c_crtl_systemd_tail_batch2.c $(TESTTMP)/c_crsd2_26
+	$(TESTTMP)/c_crsd2_26 | diff -u test/c_crtl_systemd_tail_batch2.expected -
 	./$(COMPILER) test/c_stale_nonconst_flag_dead_ternary_arm.c $(TESTTMP)/c_tnstale26
 	$(TESTTMP)/c_tnstale26 | diff -u test/c_stale_nonconst_flag_dead_ternary_arm.expected -
 	./$(COMPILER) -idirafter test/c_idirafter_dir test/c_idirafter.c $(TESTTMP)/c_idaft26

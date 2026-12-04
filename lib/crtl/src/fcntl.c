@@ -260,3 +260,30 @@ int sync_file_range(int fd, off64_t offset, off64_t nbytes, unsigned int flags)
   return -1;
 #endif
 }
+
+ssize_t splice(int fd_in, off_t *off_in, int fd_out, off_t *off_out, size_t len, unsigned int flags)
+{
+#ifdef SYS_splice
+  return (ssize_t)syscall(SYS_splice, (long)fd_in, off_in, (long)fd_out, off_out, (long)len, (long)flags);
+#else
+  (void)fd_in; (void)off_in; (void)fd_out; (void)off_out; (void)len; (void)flags; errno = ENOSYS; return -1;
+#endif
+}
+
+ssize_t tee(int fd_in, int fd_out, size_t len, unsigned int flags)
+{
+#ifdef SYS_tee
+  return (ssize_t)syscall(SYS_tee, (long)fd_in, (long)fd_out, (long)len, (long)flags);
+#else
+  (void)fd_in; (void)fd_out; (void)len; (void)flags; errno = ENOSYS; return -1;
+#endif
+}
+
+ssize_t vmsplice(int fd, const struct iovec *iov, size_t nr_segs, unsigned int flags)
+{
+#ifdef SYS_vmsplice
+  return (ssize_t)syscall(SYS_vmsplice, (long)fd, iov, (long)nr_segs, (long)flags);
+#else
+  (void)fd; (void)iov; (void)nr_segs; (void)flags; errno = ENOSYS; return -1;
+#endif
+}

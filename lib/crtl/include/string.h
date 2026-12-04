@@ -95,4 +95,9 @@ int   strverscmp(const char *a, const char *b);
 
 char *strsignal(int sig);
 
+/* GNU (glibc 2.32): the errno macro's NAME ("ENOENT") and strerror's text,
+   both NULL for a number with no name. feature-crtl-systemd-tail-batch-2 */
+const char *strerrorname_np(int errnum);
+const char *strerrordesc_np(int errnum);
+
 #endif

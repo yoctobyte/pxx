@@ -163,4 +163,29 @@ extern long timezone;
 extern int daylight;
 void tzset(void);
 
+/* POSIX per-process timers (systemd's lock-util.c). timer_t is glibc's
+   void *, carrying the KERNEL's timer id; SIGEV_SIGNAL, SIGEV_NONE and
+   SIGEV_THREAD_ID go straight to the kernel, SIGEV_THREAD (which needs a
+   helper thread) fails with ENOTSUP. feature-crtl-systemd-tail-batch-2 */
+#ifndef __pxx_timer_t_defined
+#define __pxx_timer_t_defined
+typedef void *timer_t;
+#endif
+#ifndef __pxx_itimerspec_defined
+#define __pxx_itimerspec_defined
+struct itimerspec {
+  struct timespec it_interval;
+  struct timespec it_value;
+};
+#endif
+#ifndef TIMER_ABSTIME
+#define TIMER_ABSTIME 1
+#endif
+struct sigevent;
+int timer_create(clockid_t clk, struct sigevent *sevp, timer_t *timerid);
+int timer_settime(timer_t timerid, int flags, const struct itimerspec *new_value, struct itimerspec *old_value);
+int timer_gettime(timer_t timerid, struct itimerspec *curr_value);
+int timer_getoverrun(timer_t timerid);
+int timer_delete(timer_t timerid);
+
 #endif

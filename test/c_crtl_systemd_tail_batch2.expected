@@ -1,0 +1,7 @@
+splice 5 5 hello
+timer 0 0 0 1 0 0
+names ENOENT EAGAIN EOPNOTSUPP No such file or directory 1 1
+pw u:x:1000:100:Gecos:/home/u:/bin/sh
+malloc 1 1
+ni 32 auxv 1 0 1 1
+eth 0x8100 0x88a8 audit 1000 1107 1100

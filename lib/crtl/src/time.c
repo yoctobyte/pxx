@@ -12,6 +12,11 @@
  */
 
 #include <time.h>
+#include <signal.h>
+#include <stdint.h>
+#include <errno.h>
+#include <unistd.h>
+#include <sys/syscall.h>
 #include <errno.h>
 #include <sys/time.h>
 #include <sys/timeb.h>
@@ -1059,4 +1064,55 @@ int clock_getres(int clk_id, struct timespec *res)
   if (r != 0) return -1;
   if (res) { res->tv_sec = (long)k.s; res->tv_nsec = (long)k.ns; }
   return 0;
+}
+
+int timer_create(clockid_t clk, struct sigevent *sevp, timer_t *timerid)
+{
+#ifdef SYS_timer_create
+  int kid = -1;
+  long r;
+  if (sevp && sevp->sigev_notify == SIGEV_THREAD) { errno = ENOTSUP; return -1; }
+  r = syscall(SYS_timer_create, (long)clk, sevp, &kid);
+  if (r < 0) return -1;
+  *timerid = (timer_t)(intptr_t)kid;
+  return 0;
+#else
+  (void)clk; (void)sevp; (void)timerid; errno = ENOSYS; return -1;
+#endif
+}
+
+int timer_settime(timer_t timerid, int flags, const struct itimerspec *new_value, struct itimerspec *old_value)
+{
+#ifdef SYS_timer_settime
+  return (int)syscall(SYS_timer_settime, (long)(intptr_t)timerid, (long)flags, new_value, old_value);
+#else
+  (void)timerid; (void)flags; (void)new_value; (void)old_value; errno = ENOSYS; return -1;
+#endif
+}
+
+int timer_gettime(timer_t timerid, struct itimerspec *curr_value)
+{
+#ifdef SYS_timer_gettime
+  return (int)syscall(SYS_timer_gettime, (long)(intptr_t)timerid, curr_value);
+#else
+  (void)timerid; (void)curr_value; errno = ENOSYS; return -1;
+#endif
+}
+
+int timer_getoverrun(timer_t timerid)
+{
+#ifdef SYS_timer_getoverrun
+  return (int)syscall(SYS_timer_getoverrun, (long)(intptr_t)timerid);
+#else
+  (void)timerid; errno = ENOSYS; return -1;
+#endif
+}
+
+int timer_delete(timer_t timerid)
+{
+#ifdef SYS_timer_delete
+  return (int)syscall(SYS_timer_delete, (long)(intptr_t)timerid);
+#else
+  (void)timerid; errno = ENOSYS; return -1;
+#endif
 }

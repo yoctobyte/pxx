@@ -68,4 +68,12 @@ struct mallinfo {
 struct mallinfo2 mallinfo2(void);
 struct mallinfo mallinfo(void);
 
+/* malloc_trim: crtl's heap returns nothing on request, so 0 ("no memory
+   released"), which glibc also answers when there is nothing to give back.
+   malloc_info: glibc's XML, with no arenas to describe. options must be 0.
+   feature-crtl-systemd-tail-batch-2 */
+#include <stdio.h>
+int malloc_trim(size_t pad);
+int malloc_info(int options, FILE *stream);
+
 #endif

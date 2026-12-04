@@ -20,6 +20,11 @@
    values agree. They are frozen by the wire format, not by any libc. */
 
 #include <stdint.h>
+/* glibc's includes the kernel's ETH_P_* list; crtl has its own copy of that
+   header now, whose ETH_ALEN & co are guarded the same way (systemd's
+   netif-sriov.c uses ETH_P_8021Q through this header).
+   feature-crtl-systemd-tail-batch-2 */
+#include <linux/if_ether.h>
 
 #ifndef ETH_ALEN
 #define ETH_ALEN      6       /* octets in one ethernet address */
