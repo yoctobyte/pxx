@@ -30404,6 +30404,23 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --target=aarch64 --link -o $(TESTTMP)/c_ldml_a64 $(TESTTMP)/c_ldml_a64_p.o $(TESTTMP)/c_ldml_a64_c.o || exit 1; \
 	  PXX_LINK_A64=yes tools/run_target.sh aarch64 $(TESTTMP)/c_ldml_a64 | diff -u test/c_long_double_mixed_link_a64.expected - || exit 1; \
 	else echo "c_ldml_a64: SKIP (no clang for aarch64 here)"; cat $(TESTTMP)/c_ldml_a64.cc 2>/dev/null; fi
+	# x86-64 compare-into-branch for float compares (ucomisd + jcc), compares
+	# peeled out of `(cmp) == 0` / `!= 0`, do-while conditions as branches, and
+	# a C `return e;` that keeps e in rax (no result-slot store and reload).
+	# Correctness at -O0/-O2/-O3, then the firing counts per test function:
+	# a correctness row passes just as well when the pass never ran.
+	./$(COMPILER) -O0 test/c_float_compare_into_branch.c $(TESTTMP)/c_fcmpbr0 > /dev/null
+	$(TESTTMP)/c_fcmpbr0 | diff -u test/c_float_compare_into_branch.expected -
+	./$(COMPILER) -O3 test/c_float_compare_into_branch.c $(TESTTMP)/c_fcmpbr3 > /dev/null
+	$(TESTTMP)/c_fcmpbr3 | diff -u test/c_float_compare_into_branch.expected -
+	tools/expect_same.sh c_fcmpbr_fires "$$(PXXDBG='a.fcmpbr:*' ./$(COMPILER) test/c_float_compare_into_branch.c $(TESTTMP)/c_fcmpbr2 2>&1 | grep -cE 'fused in (t|tf|mi|main|loops)$$')" "26"
+	$(TESTTMP)/c_fcmpbr2 | diff -u test/c_float_compare_into_branch.expected -
+	./$(COMPILER) -O0 test/c_return_value_stays_in_rax.c $(TESTTMP)/c_retrax0 > /dev/null
+	$(TESTTMP)/c_retrax0 | diff -u test/c_return_value_stays_in_rax.expected -
+	./$(COMPILER) -O3 test/c_return_value_stays_in_rax.c $(TESTTMP)/c_retrax3 > /dev/null
+	$(TESTTMP)/c_retrax3 | diff -u test/c_return_value_stays_in_rax.expected -
+	tools/expect_same.sh c_retrax_fires "$$(PXXDBG='a.retstore:*' ./$(COMPILER) test/c_return_value_stays_in_rax.c $(TESTTMP)/c_retrax2 2>&1 | grep -cE 'cut in (sc|uc|ss|us|si|ui|sl|ul|bo|pp|lp|sw|vl|ret_str|nested) ')" "25"
+	$(TESTTMP)/c_retrax2 | diff -u test/c_return_value_stays_in_rax.expected -
 	# a cast to typeof(T) in a constant expression (LinuxKPI type_max, i915
 	# castable_to_type) and _Generic on a pointer member (i915 _param_print).
 	./$(COMPILER) test/c_typeof_cast_in_constant_expression.c $(TESTTMP)/c_tyofcast26

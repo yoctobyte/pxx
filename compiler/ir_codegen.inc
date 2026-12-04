@@ -2,6 +2,7 @@
 { ===== Experimental IR Machine Code Generator ===== }
 
 procedure IREmitNode(node: Integer); forward;
+function ConstFitsSlotOf(valNode, idx: Integer): Boolean; forward;
 
 procedure IREmitCodeCall(addr: Integer);
 { Direct call to a runtime stub, by CODE OFFSET.
@@ -5425,6 +5426,56 @@ begin
   EmitAsmX64(['movsxd rax, %r32', reg]);
 end;
 
+procedure EmitJccToLabelX64(cc: Integer; lblId: Integer);
+{ 0F cc rel32 to an IR label: backward = resolved now, forward = fixup. }
+begin
+  EmitB($0F); EmitB(cc);
+  if LabelPositions[lblId] <> -1 then
+    EmitI32(LabelPositions[lblId] - (CodeLen + 4))
+  else
+  begin
+    if LabelFixupCount >= MAX_IR then Error('label fixup overflow');
+    LabelFixupPos[LabelFixupCount] := CodeLen;
+    LabelFixupTarget[LabelFixupCount] := lblId;
+    Inc(LabelFixupCount);
+    EmitI32(0);
+  end;
+end;
+
+function IRIsCompareOp(node: Integer): Boolean;
+var op: Integer;
+begin
+  IRIsCompareOp := False;
+  if (node < 0) or (IRKind[node] <> IR_BINOP) then Exit;
+  op := IRC[node];
+  IRIsCompareOp := (op = Ord(tkEq)) or (op = Ord(tkNeq)) or (op = Ord(tkLt)) or
+                   (op = Ord(tkLe)) or (op = Ord(tkGt)) or (op = Ord(tkGe));
+end;
+
+{ The condition IR_JUMP_IF_FALSE really branches on. C lowers a loop's back
+  edge and `!(a < b)` as `(a < b) == 0`, and a cast to bool as `(...) != 0`,
+  around a compare whose own value is already 0 or 1. Peel those layers: `== 0`
+  flips the sense (jumpIfTrue), `!= 0` keeps it. The compare left inside then
+  fuses into the branch like any other, instead of setcc/movzx/cmp 0/jcc.
+  Every user of the IR_JUMP_IF_FALSE operand that mirrors its emission
+  (IRStmtFirstEvaluated, CalleeScratchAssign) peels through this same function.
+  -O1 and up, like the fusion itself. }
+function JifPeel(cond: Integer; var jumpIfTrue: Boolean): Integer;
+begin
+  jumpIfTrue := False;
+  if OptLevel >= 1 then
+    while (IRKind[cond] = IR_BINOP) and
+          ((IRC[cond] = Ord(tkEq)) or (IRC[cond] = Ord(tkNeq))) and
+          (IRB[cond] >= 0) and (IRKind[IRB[cond]] = IR_CONST_INT) and
+          (IRIVal[IRB[cond]] = 0) and IRIsCompareOp(IRA[cond]) and
+          not TypeIsInt128(IntToTypeKind(IRTk[IRB[cond]])) do
+    begin
+      if IRC[cond] = Ord(tkEq) then jumpIfTrue := not jumpIfTrue;
+      cond := IRA[cond];
+    end;
+  JifPeel := cond;
+end;
+
 function CmpFusible(node: Integer): Boolean;
 var opTk: Integer; lt, rt: TTypeKind;
 begin
@@ -9999,7 +10050,16 @@ begin
               'movq xmm0, rax',
               'cvttsd2si rax, xmm0']);
           end;
-          EmitStoreVar(IRA[node]);
+          if (RetStoreWatch >= 0) and (IRA[node] = RetStoreWatch) then
+          begin
+            RetStoreWatch := -1;
+            RetStoreConstFits := ConstFitsSlotOf(IRB[node], IRA[node]);
+            RetStoreStart := CodeLen;
+            EmitStoreVar(IRA[node]);
+            RetStoreEnd := CodeLen;
+          end
+          else
+            EmitStoreVar(IRA[node]);
         end;
       end;
 
@@ -11408,6 +11468,21 @@ begin
                     'movsd xmm0, xmm1']);
                 end;
               tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe:
+                if node = FloatCmpFlagsNode then
+                begin
+                  { compare-into-branch: IR_JUMP_IF_FALSE emits the jcc on these
+                    flags. < and <= compare right against left so the branch
+                    reads CF/ZF alone (ja/jae are false on unordered, as IEEE
+                    wants), the same reason seta/setae need no PF below. }
+                  if (op = tkLt) or (op = tkLe) then
+                    EmitAsmX64(['ucomisd xmm0, xmm1'])
+                  else
+                    EmitAsmX64(['ucomisd xmm1, xmm0']);
+                  FloatCmpFlagsSwapped := (op = tkLt) or (op = tkLe);
+                  FloatCmpFlagsDone := True;
+                  FloatCmpFlagsNode := -1;
+                end
+                else
                 begin
                   EmitAsmX64(['ucomisd xmm1, xmm0']);
                   { ucomisd sets ZF=PF=CF=1 when either operand is NaN (unordered).
@@ -15272,6 +15347,23 @@ end;
             The W1 sizing in the same ticket measured that class at ~0 (deleting
             6 of 17 such moves from a hot loop body moved the clock 1.4%).
             So this is not "we cannot", it is "there is nothing there". }
+{ An IR_CONST_INT whose value lies inside the (size, signedness) range of
+  symbol idx's slot: EmitReExtendRax would leave rax unchanged after it. }
+function ConstFitsSlotOf(valNode, idx: Integer): Boolean;
+var tk: TTypeKind; sz: Integer; v: Int64;
+begin
+  ConstFitsSlotOf := False;
+  if (valNode < 0) or (IRKind[valNode] <> IR_CONST_INT) then Exit;
+  tk := Syms[idx].TypeKind;
+  sz := TypeSlotSize(tk);
+  v := IRIVal[valNode];
+  if sz >= 8 then ConstFitsSlotOf := True
+  else if TypeSigned(tk) then
+    ConstFitsSlotOf := (v >= -(Int64(1) shl (8 * sz - 1))) and (v < (Int64(1) shl (8 * sz - 1)))
+  else
+    ConstFitsSlotOf := (v >= 0) and (v < (Int64(1) shl (8 * sz)));
+end;
+
 function ReloadElimSym(idx: Integer): Boolean;
 var tk: TTypeKind;
 begin
@@ -15354,7 +15446,7 @@ end;
   MUST MOVE TOGETHER WITH IREmitMachineCode's arms for the kinds listed here.
   Unknown is always safe: it costs a missed mark and nothing else. }
 function IRStmtFirstEvaluated(stmt: Integer): Integer;
-var cond, cLeft, cRight: Integer;
+var cond, cLeft, cRight: Integer; jitDummy: Boolean;
     stk: TTypeKind;
 begin
   IRStmtFirstEvaluated := -1;
@@ -15382,7 +15474,7 @@ begin
       end;
     IR_JUMP_IF_FALSE:
       begin
-        cond := IRB[stmt];
+        cond := JifPeel(IRB[stmt], jitDummy);
         if (OptLevel >= 1) and (TargetArch <> TARGET_I386) and
            (IRKind[cond] = IR_BINOP) and CmpFusible(cond) then
         begin
@@ -15453,11 +15545,37 @@ begin
   end;
 end;
 
+{ C `return e;` lowers to `Result := e` and an IR_TERMINATE whose epilogue
+  reloads Result into rax, which the store has just written from rax. When the
+  store is the statement right before that IR_TERMINATE, its value is still in
+  rax when the epilogue starts; EmitProcEpilog drops the store and re-extends
+  rax (EmitReExtendRax) in place of the reload, provided it emitted nothing
+  else first (CodeLen = RetStoreEnd). C only: no C code reads the Result slot.
+  A local, non-resident ordinal/pointer slot (ReloadElimSym), so the store is
+  plain [rbp+disp] bytes with no fixup to cut back. }
+function RetStoreWatchFor(i: Integer): Integer;
+var j, sym: Integer;
+begin
+  RetStoreWatchFor := -1;
+  if (OptLevel < 2) or not CProgramMode or (TargetArch <> TARGET_X86_64) then Exit;
+  if CurProc < 0 then Exit;
+  if not IRTopLevelStmt(i) then Exit;
+  sym := IRA[i];
+  if sym <> Procs[CurProc].RetSymIdx then Exit;
+  if Syms[sym].Kind <> skLocal then Exit;
+  if not ReloadElimSym(sym) then Exit;
+  j := i + 1;
+  while (j < IRCount) and not IRTopLevelStmt(j) do Inc(j);
+  if j >= IRCount then Exit;
+  if (IRKind[j] <> IR_TERMINATE) or (IRIVal[j] = AN_HALT) then Exit;
+  RetStoreWatchFor := sym;
+end;
+
 procedure IREmitMachineCode;
 var i, lblId, pos, targetOffset, f, procIdx, excSkip: Integer;
     condNode, cLeft, cRight: Integer;
     cOp: TTokenKind;
-    cmpUns, fused, cmpImmOk: Boolean;
+    cmpUns, fused, cmpImmOk, jumpIfTrue: Boolean;
     w1JccLeftReg: Integer;   { -O3 W1 slice 5: 0 = cLeft is in rax, else r12..r15 }
     w1JccRightKind, w1JccRightReg, w1JccRightOff: Integer;  { -O3 W1 slice 7 }
 begin
@@ -15523,6 +15641,8 @@ begin
   for i := 0 to IRLabelCount - 1 do
     LabelPositions[i] := -1;
   LabelFixupCount := 0;
+  RetStoreWatch := -1; RetStoreStart := -1; RetStoreEnd := -1;
+  FloatCmpFlagsNode := -1;   { no float compare-into-branch request pending (node 0 is a real node) }
   ScratchDepth := 0;   { -O3 W1 scratch registers all free at body start (balanced Inc/Dec, but never trust a prior body's aborted state) }
 
   { The ALLOCA BASE slot, reserved only for a body that contains an IR_ALLOCA
@@ -15695,6 +15815,9 @@ begin
     { CodeLen as this statement begins — the redundant-load arm compares against
       it to confirm the load really is the first thing emitted here. }
     ReloadRaxCodeLen := CodeLen;
+    if IRKind[i] <> IR_TERMINATE then
+      RetStoreEnd := -1;   { only the statement right before the return's epilogue may leave it set }
+    if IRKind[i] = IR_STORE_SYM then RetStoreWatch := RetStoreWatchFor(i);
     case IRKind[i] of
       IR_LABEL:
         begin
@@ -15735,7 +15858,7 @@ begin
       IR_JUMP_IF_FALSE:
         begin
           lblId := IRA[i];
-          condNode := IRB[i];
+          condNode := JifPeel(IRB[i], jumpIfTrue);
           fused := False;
           if (OptLevel >= 1) and (TargetArch <> TARGET_I386) and
              (IRKind[condNode] = IR_BINOP) and CmpFusible(condNode) then
@@ -15862,7 +15985,29 @@ begin
             cmpUns := TypeCompareUnsigned(IntToTypeKind(IRTk[cLeft]), IntToTypeKind(IRTk[cRight]));
             cOp := IntToTokenKind(IRC[condNode]);
             EmitB($0F);   { two-byte jcc, inverted (jump when comparison is FALSE) }
-            if cmpUns then
+            if jumpIfTrue then
+            begin
+              { peeled `(cmp) == 0`: jump when the comparison is TRUE }
+              if cmpUns then
+                case cOp of
+                  tkEq:  EmitB($84);   { je  }
+                  tkNeq: EmitB($85);   { jne }
+                  tkLt:  EmitB($82);   { jb  }
+                  tkLe:  EmitB($86);   { jbe }
+                  tkGt:  EmitB($87);   { ja  }
+                  tkGe:  EmitB($83);   { jae }
+                end
+              else
+                case cOp of
+                  tkEq:  EmitB($84);   { je  }
+                  tkNeq: EmitB($85);   { jne }
+                  tkLt:  EmitB($8C);   { jl  }
+                  tkLe:  EmitB($8E);   { jle }
+                  tkGt:  EmitB($8F);   { jg  }
+                  tkGe:  EmitB($8D);   { jge }
+                end;
+            end
+            else if cmpUns then
               case cOp of
                 tkEq:  EmitB($85);   { == false -> jne }
                 tkNeq: EmitB($84);   { != false -> je  }
@@ -15892,6 +16037,75 @@ begin
             end;
             fused := True;
           end;
+          if (not fused) and (OptLevel >= 1) and (TargetArch = TARGET_X86_64) and
+             (IRKind[condNode] = IR_BINOP) and
+             ((IRC[condNode] = Ord(tkEq)) or (IRC[condNode] = Ord(tkNeq)) or
+              (IRC[condNode] = Ord(tkLt)) or (IRC[condNode] = Ord(tkLe)) or
+              (IRC[condNode] = Ord(tkGt)) or (IRC[condNode] = Ord(tkGe))) then
+          begin
+            { float compare-into-branch: ask IR_BINOP's float arm to stop at
+              ucomisd and branch on the flags, instead of setcc/setnp/and/
+              movzx/test/jz. Any other arm that lowers this node ignores the
+              request (FloatCmpFlagsDone stays False) and rax holds the 0/1
+              result as before. Branch taken when the comparison is FALSE:
+                ==  ZF=0 or PF=1           jne L; jp L
+                !=  ZF=1 and PF=0          jp over; je L
+                <,<= (operands swapped)    jbe L / jb L
+                >, >=                      jbe L / jb L
+              (unordered sets ZF=PF=CF=1, so jbe/jb take it: false, as IEEE
+              wants for every relation but !=.) }
+            FloatCmpFlagsDone := False;
+            FloatCmpFlagsNode := condNode;
+            IREmitNode(condNode);
+            FloatCmpFlagsNode := -1;
+            if FloatCmpFlagsDone then
+            begin
+              FloatCmpFlagsDone := False;
+              cOp := IntToTokenKind(IRC[condNode]);
+              { jumpIfTrue (a peeled `(cmp) == 0`): == and != trade their
+                two forms, and ja/jae replace jbe/jb (false on unordered). }
+              if ((cOp = tkEq) and not jumpIfTrue) or ((cOp = tkNeq) and jumpIfTrue) then
+              begin
+                { jump when NOT equal-and-ordered }
+                EmitJccToLabelX64($85, lblId);                      { jne L }
+                EmitJccToLabelX64($8A, lblId);                      { jp L }
+              end
+              else if (cOp = tkEq) or (cOp = tkNeq) then
+              begin
+                { jump when equal-and-ordered }
+                EmitB($7A); pos := CodeLen; EmitB(0);               { jp over the je }
+                EmitJccToLabelX64($84, lblId);                      { je L }
+                PatchRel8(pos);
+              end
+              else if jumpIfTrue then
+              begin
+                if (cOp = tkLt) or (cOp = tkGt) then
+                  EmitJccToLabelX64($87, lblId)                     { ja L }
+                else
+                  EmitJccToLabelX64($83, lblId);                    { jae L }
+              end
+              else if (cOp = tkLt) or (cOp = tkGt) then
+                EmitJccToLabelX64($86, lblId)                       { jbe L }
+              else
+                EmitJccToLabelX64($82, lblId);                      { jb L }
+              { the firing count is what test-core checks: a correctness row
+                passes just as well when the fusion never ran }
+              if PxxDbgWants('a.fcmpbr', '*') then
+                WriteLn(StdErr, 'PXXDBG a.fcmpbr fused in ', Procs[CurProc].Name);
+              fused := True;
+            end
+            else
+            begin
+              if TypeIsInt128(IntToTypeKind(IRTk[condNode])) then
+                begin EmitAsmX64(['or rax, rdx']); end;
+              EmitAsmX64(['test rax, rax']);
+              if jumpIfTrue then
+                EmitJccToLabelX64($85, lblId)                       { jnz L }
+              else
+                EmitJccToLabelX64($84, lblId);                      { jz L }
+              fused := True;
+            end;
+          end;
           if not fused then
           begin
             IREmitNode(condNode); { evaluate condition -> rax }
@@ -15899,7 +16113,9 @@ begin
             if TypeIsInt128(IntToTypeKind(IRTk[condNode])) then
               begin EmitAsmX64(['or rax, rdx']); end;
             EmitAsmX64(['test rax, rax']);
-            if LabelPositions[lblId] <> -1 then
+            if jumpIfTrue then
+              EmitJccToLabelX64($85, lblId)   { jnz: a peeled `(cmp) == 0` }
+            else if LabelPositions[lblId] <> -1 then
             begin
               EmitB($0F); EmitB($84); { jz 32-bit rel }
               EmitI32(LabelPositions[lblId] - (CodeLen + 4));
@@ -16531,7 +16747,7 @@ begin
 end;
 
 procedure CalleeScratchAssign;
-var k: Integer; found: Boolean;
+var k: Integer; found, jitDummy: Boolean;
 begin
   CsScratchOn := False;
   CsDepth := 0;
@@ -16552,8 +16768,8 @@ begin
     begin found := True; Break; end;
   if not found then
     for k := 0 to IRCount - 1 do
-      if (IRKind[k] = IR_JUMP_IF_FALSE) and (IRKind[IRB[k]] = IR_BINOP) and
-         CmpFusible(IRB[k]) and CsWouldFire(IRB[IRB[k]]) then
+      if (IRKind[k] = IR_JUMP_IF_FALSE) and (IRKind[JifPeel(IRB[k], jitDummy)] = IR_BINOP) and
+         CmpFusible(JifPeel(IRB[k], jitDummy)) and CsWouldFire(IRB[JifPeel(IRB[k], jitDummy)]) then
       begin found := True; Break; end;
   if not found then Exit;
   FrameSize := AlignTo(FrameSize + 8, 8);

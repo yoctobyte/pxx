@@ -240,3 +240,37 @@ through the hidden pointer, an address-taken local. Row c_cargd26_shape
 pins the six loads of one call.
 
 Still open here: (3) register allocation for locals.
+
+## Float compare-into-branch, peeled `(cmp) == 0`, do-while branches, `return e` in rax done 2026-12-04 (claude-pxx)
+
+Bucketing the `setcc` left in five Lua objects (lvm, lparser, lcode, lstrlib,
+ltable, runtime included) put float compares first: about 700 of the 2,475
+were `ucomisd; setcc; setnp/setp; and/or; movzx; test; je`. Four changes,
+x86-64, -O1 and up (the return one -O2, C only):
+
+- IR_JUMP_IF_FALSE asks IR_BINOP's float arm (FloatCmpFlagsNode, by node
+  identity) to stop at `ucomisd` and branches on the flags: `==` is
+  `jne; jp`, `!=` is `jp +6; je`, `<`/`<=` compare right against left so
+  every ordered relation is one `jbe`/`jb` (false on unordered). Any other
+  arm that lowers the node ignores the request and the branch tests rax.
+- JifPeel: `(cmp) == 0` and `(cmp) != 0` around a compare branch on the
+  compare itself, jumping when it is TRUE for `== 0`. The AST-level peel in
+  IRLowerCondJump could not invert a float compare (NaN); this one never
+  inverts, it flips the branch sense. IRStmtFirstEvaluated and
+  CalleeScratchAssign peel through the same function.
+- AN_REPEAT (C do-while) lowers its condition with IRLowerCondJump like
+  AN_WHILE, so `do ... while (a && b)` no longer stores the `&&` in a temp.
+- `return e;`: when the store into Result is the statement right before the
+  return's IR_TERMINATE and EmitProcEpilog has emitted nothing since
+  (CodeLen = RetStoreEnd: no cleanup, no label), the store is cut back off
+  and rax re-extended (EmitReExtendRax), or left alone after an in-range
+  constant. `mov eax,1; mov [rbp-c],eax; movsxd rax,[rbp-c]` is now
+  `mov eax,1`.
+
+Lua objects: setcc 2,475 -> 849; code lvm 408,097 -> 397,405, lcode
+349,711 -> 339,438 (about 2.6% each). Rows c_fcmpbr* and c_retrax* check
+the output against gcc -O0/clang (floats: gcc -O2 folds `!(a==b)` on a NaN
+differently) and gcc -O2, at -O0/-O2/-O3, and count the firings per test
+function (PXXDBG=a.fcmpbr / a.retstore).
+
+Still open here: (3) register allocation for locals.

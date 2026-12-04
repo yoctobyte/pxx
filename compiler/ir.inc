@@ -20925,9 +20925,11 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       
       continueLabelNode := IRAppend(IR_LABEL, -1, -1, -1, continueLabel, 0);
       
-      condNode := IRLowerAST(ASTRight[node]);
-      
-      last := IRAppend(IR_JUMP_IF_FALSE, startLabel, condNode, -1, 0, 0);
+      { as a branch, like AN_WHILE's test: a C `do ... while (a && b)` (built
+        as `until (a && b) == 0`) branches on each leaf instead of storing the
+        `&&` in a temp, reloading it and testing the reload.
+        feature-c-toybox-size-gap-literal-headers-call-realign-no-regalloc }
+      condNode := IRLowerCondJump(ASTRight[node], startLabel, -1);
       
       endLabelNode := IRAppend(IR_LABEL, -1, -1, -1, endLabel, 0);
       
