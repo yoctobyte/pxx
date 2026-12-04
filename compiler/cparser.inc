@@ -4484,8 +4484,15 @@ begin
   else if ASTKind[node] = AN_DEREF then
     { `*p` where p is `T**`: *p is a `T*` whose pointed-at record is the same
       base record recorded on p. Needed so `(*p)->field` resolves non-zero field
-      offsets (without it the record was unknown and every field landed at 0). }
-    Result := CNodePtrElemRec(ASTLeft[node])
+      offsets (without it the record was unknown and every field landed at 0).
+      `*&x` is x itself: its pointed-at record is x's, not the AN_ADDR arm's
+      answer (x's OWN record). GRUB's GRUB_AS_LIST_P(&head) expands to
+      `&(*&head)->next`, and every list user (~125 files) failed "no member
+      named 'next'". }
+    if (ASTLeft[node] >= 0) and (ASTKind[ASTLeft[node]] = AN_ADDR) then
+      Result := CNodePtrElemRec(ASTLeft[ASTLeft[node]])
+    else
+      Result := CNodePtrElemRec(ASTLeft[node])
   else if ASTKind[node] = AN_ASSIGN then
     Result := CNodePtrElemRec(ASTLeft[node]);
 end;
