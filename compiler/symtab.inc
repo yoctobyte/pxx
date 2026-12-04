@@ -16333,6 +16333,7 @@ end;
 function EmitProcPrologue: Integer;
 { Returns patch position for sub rsp/esp imm32 }
 begin
+  X64EpiTailPos := -1;   { a new body: no epilogue tail to share yet }
   { every procedure starts at the fixed bias; only its own body may move it }
   XtFpBias := XT_FP_BIAS;
   if TargetArch = TARGET_I386 then
@@ -17826,7 +17827,7 @@ begin
 end;
 
 procedure EmitProcEpilog(retSymIdx: Integer);
-var sz, i, procIdx, mek, sc0, sc1, sc, gp, xm: Integer;
+var sz, i, procIdx, mek, sc0, sc1, sc, gp, xm, tailStart, d: Integer;
     a64RegN: Integer; a64RegFp: Boolean; a64RegTk: TTypeKind;
 begin
   if TargetArch = TARGET_I386 then
@@ -18733,6 +18734,35 @@ begin
         begin EmitB($66); EmitB($48); EmitB($0F); EmitB($7E); EmitB($C0); end; { movq rax, xmm0 }
     end;
   end;
+  { ONE EPILOGUE TAIL PER BODY. From here to `leave; ret` the bytes depend on
+    the body alone (its residents, its scratch, its canary), never on which
+    return reached them, and the result is already in rax/rdx/xmm0. So a body's
+    second and later returns jump to the first one's tail. A stack-protected
+    function repeated the 19-byte canary check at every return: 4,069 checks in
+    779 Rainyday kernel functions, where gcc has 925 in 601. Measured, not
+    assumed, that no later pass moves code inside a body: the CodeLen rewinds
+    (emit.inc, the RetStore cut, the init thunk) all act on the instruction
+    being emitted or before any body. PXXDBG=a.epishare. }
+  if (TargetArch = TARGET_X86_64) and (OptLevel >= 1) and (X64EpiTailPos >= 0) and
+     (X64EpiTailProc = CurProc) and (X64EpiTailLen > 2) then
+  begin
+    d := X64EpiTailPos - (CodeLen + 2);
+    if d >= -128 then
+    begin
+      EmitB($EB); EmitB(Byte(d and $FF));                 { jmp short tail }
+      if PxxDbgWants('a.epishare', '*') then
+        WriteLn(StdErr, 'PXXDBG a.epishare short ', X64EpiTailLen);
+      Exit;
+    end;
+    if X64EpiTailLen > 5 then
+    begin
+      EmitB($E9); EmitI32(X64EpiTailPos - (CodeLen + 4)); { jmp tail }
+      if PxxDbgWants('a.epishare', '*') then
+        WriteLn(StdErr, 'PXXDBG a.epishare near ', X64EpiTailLen);
+      Exit;
+    end;
+  end;
+  tailStart := CodeLen;
   { Register calling convention (feature-callconv-register-args): restore the
     caller's r14/r15 (callee-saved) from their reserved frame slots before the
     frame teardown. Reached by every return (early Exit and fall-through both go
@@ -18777,6 +18807,12 @@ begin
     Code[sz] := CodeLen - sz - 1;                 { ok: }
   end;
   EmitB($C9); EmitB($C3);
+  if (TargetArch = TARGET_X86_64) and ((X64EpiTailPos < 0) or (X64EpiTailProc <> CurProc)) then
+  begin
+    X64EpiTailPos := tailStart;
+    X64EpiTailLen := CodeLen - tailStart;
+    X64EpiTailProc := CurProc;
+  end;
 end;
 
 { ===== Call emission ===== }

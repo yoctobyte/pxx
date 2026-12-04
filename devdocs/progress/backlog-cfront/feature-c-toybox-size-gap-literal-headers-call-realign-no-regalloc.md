@@ -327,6 +327,14 @@ and a save/load/restore of r14/r15 in thousands of short functions whose
 params no loop touches. X64CallNeedsAl and RegcallSymUsedInLoop: pc kernel
 text 1,482,153 -> 1,458,913 -> 1,378,004 (gcc 832,289); boots, test PASS.
 
+One epilogue tail per body: a second or later return jumps to the first
+return's restores + canary check + `leave; ret` (X64EpiTailPos). pxx had a
+full 19-byte stack-protector check at every return, 4,069 checks in 779
+protected kernel functions (gcc: 925 in 601). Text 1,378,004 -> 1,311,765.
+Not yet looked at: pxx protects 779 functions where gcc's strong rule picks
+601 (c_ssp26_rule agrees with gcc on its own cases, so some kernel shape
+differs).
+
 Biggest remaining bucket: 367 KB of `mov` to/from [rbp] slots, 25% of the
 code, which is the register allocator's job. Also seen: `and rsp, -16`
 realigns around calls whose frame alignment is known, `push rax; pop rdi`
