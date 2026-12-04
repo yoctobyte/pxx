@@ -543,6 +543,12 @@ begin
   else if CaseEqual(mn,'por')      then begin pfx := $66; op := $EB; end
   else if CaseEqual(mn,'pand')     then begin pfx := $66; op := $DB; end
   else if CaseEqual(mn,'pandn')    then begin pfx := $66; op := $DF; end
+  { packed integer add/sub (libgcrypt's sha256-intel-shaext.c, GRUB).
+    feature-c-inline-asm-ssse3-and-sha-ni }
+  else if CaseEqual(mn,'paddd')    then begin pfx := $66; op := $FE; end
+  else if CaseEqual(mn,'paddq')    then begin pfx := $66; op := $D4; end
+  else if CaseEqual(mn,'psubd')    then begin pfx := $66; op := $FA; end
+  else if CaseEqual(mn,'psubq')    then begin pfx := $66; op := $FB; end
   else begin op := 0; Result := False; end;
 end;
 
@@ -1200,6 +1206,51 @@ begin
     AsmB($0F); AsmB(sseOp);
     AsmModRM(sseSt, 0);
     AsmB(Integer(AsmOpVal[1] and $FF));
+    Exit;
+  end;
+
+  { The three-byte-opcode SSE forms, xmm <- xmm/m128 (libgcrypt's
+    sha256-intel-shaext.c, which GRUB builds): pshufb 66 0F 38 00, the SHA
+    extensions sha256msg1/msg2 0F 38 CC/CD and sha256rnds2 0F 38 CB (its
+    third operand is xmm0, implicit, not encoded); with an imm8, palignr
+    66 0F 3A 0F and shufps 0F C6 (two-byte, but the same shape).
+    feature-c-inline-asm-ssse3-and-sha-ni }
+  sseSt := -1;
+  if CaseEqual(mn,'pshufb') then begin ssePfx := $66; sseSt := $38; sseOp := $00; end
+  else if CaseEqual(mn,'sha256msg1') then begin ssePfx := 0; sseSt := $38; sseOp := $CC; end
+  else if CaseEqual(mn,'sha256msg2') then begin ssePfx := 0; sseSt := $38; sseOp := $CD; end
+  else if CaseEqual(mn,'sha256rnds2') then begin ssePfx := 0; sseSt := $38; sseOp := $CB; end
+  else if CaseEqual(mn,'palignr') then begin ssePfx := $66; sseSt := $3A; sseOp := $0F; end
+  else if CaseEqual(mn,'shufps') then begin ssePfx := 0; sseSt := 0; sseOp := $C6; end;
+  if sseSt >= 0 then
+  begin
+    if (nops < 2) or (AsmOpKind[0] <> AOP_REG) or (AsmOpSize[0] <> 16) or
+       ((AsmOpKind[1] = AOP_REG) and (AsmOpSize[1] <> 16)) or (AsmOpKind[1] = AOP_IMM) then
+      Error('asm: ' + mn + ' needs an xmm destination and an xmm or memory source');
+    if (sseSt = $3A) or (sseSt = 0) then
+    begin
+      if (nops <> 3) or (AsmOpKind[2] <> AOP_IMM) then
+        Error('asm: ' + mn + ' needs an immediate as its last operand');
+    end
+    else if sseOp = $CB then
+    begin
+      { gas takes both spellings: with %xmm0 written, and without it }
+      if (nops = 3) and ((AsmOpKind[2] <> AOP_REG) or (AsmOpSize[2] <> 16) or
+         (AsmOpReg[2] <> 0)) then
+        Error('asm: sha256rnds2 takes xmm0 as its implicit third operand');
+      if (nops <> 2) and (nops <> 3) then
+        Error('asm: sha256rnds2 needs two operands (xmm0 implicit) or three');
+    end
+    else if nops <> 2 then
+      Error('asm: ' + mn + ' needs two operands');
+    if ssePfx <> 0 then AsmB(ssePfx);
+    if AsmOpReg[0] >= 8 then AsmPrefixAndREX(4, AsmOpReg[0] and 7, 1, 1)
+    else AsmPrefixAndREX(4, AsmOpReg[0] and 7, 0, 1);
+    AsmB($0F);
+    if sseSt <> 0 then AsmB(sseSt);
+    AsmB(sseOp);
+    AsmModRM(AsmOpReg[0] and 7, 1);
+    if (sseSt = $3A) or (sseSt = 0) then AsmB(Integer(AsmOpVal[2] and $FF));
     Exit;
   end;
 

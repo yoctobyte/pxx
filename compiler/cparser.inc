@@ -12589,15 +12589,12 @@ begin
       compiler must not put an input in that output's register. Every operand
       here is pinned to a register of its OWN -- the only sharing is a matching
       constraint, which is explicit -- so the guarantee holds by construction
-      and there is nothing to do. The one combination that does NOT hold is an
-      earlyclobber output with an input tied to it: that asks for the sharing
-      and forbids it in the same breath, and gcc rejects it too. }
-    if CAsmOps[i].Early and (i < CAsmOutCount) then
-      for k := 0 to CAsmOpCount - 1 do
-        if CAsmOps[k].TiedTo = i then
-          Error('C: inline asm ties operand ' + AIntToStr(k) + ' to the'
-                + ' earlyclobber output "' + CAsmOps[i].Raw
-                + '", which asks it to share a register the "&" forbids');
+      and there is nothing to do. An input TIED to the earlyclobber output is
+      allowed too, as gcc allows it: the "&" keeps the OTHER inputs out of
+      that register, and the tied one is its starting value (libgcrypt's
+      longlong.h sub_ddmmss: "=&r"(sl) ... "1"(al)). This used to be refused
+      on the belief that gcc refuses it; it does not.
+      bug-c-inline-asm-an-input-tied-to-an-earlyclobber-output-is-refused }
   end;
 end;
 

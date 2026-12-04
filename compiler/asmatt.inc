@@ -1170,6 +1170,7 @@ begin
          or CaseEqual(b,'sub') or CaseEqual(b,'sbb') or CaseEqual(b,'and')
          or CaseEqual(b,'or')  or CaseEqual(b,'xor') or CaseEqual(b,'cmp')
          or CaseEqual(b,'mul') or CaseEqual(b,'imul') or CaseEqual(b,'neg')
+         or CaseEqual(b,'div') or CaseEqual(b,'idiv')
          or CaseEqual(b,'not') or CaseEqual(b,'inc') or CaseEqual(b,'dec')
          or CaseEqual(b,'test') or CaseEqual(b,'xchg') or CaseEqual(b,'lea')
          { bswapl/bswapq (SDL_endian.h's SDL_Swap32/SDL_Swap64) and `int $3`
@@ -1246,6 +1247,12 @@ begin
          or CaseEqual(b,'psllq') or CaseEqual(b,'psrlq')
          or CaseEqual(b,'pslldq') or CaseEqual(b,'psrldq')
          or CaseEqual(b,'pshufd')
+         { libgcrypt's SHA-NI path (GRUB). feature-c-inline-asm-ssse3-and-sha-ni }
+         or CaseEqual(b,'paddd') or CaseEqual(b,'paddq')
+         or CaseEqual(b,'psubd') or CaseEqual(b,'psubq')
+         or CaseEqual(b,'pshufb') or CaseEqual(b,'palignr') or CaseEqual(b,'shufps')
+         or CaseEqual(b,'sha256msg1') or CaseEqual(b,'sha256msg2')
+         or CaseEqual(b,'sha256rnds2')
          { the AVX moves (Rainyday's avxtest; asmenc.inc has the encoding).
            feature-c-inline-asm-int3-not-and-rainyday-units }
          or CaseEqual(b,'vmovdqu') or CaseEqual(b,'vmovdqa')
@@ -1534,6 +1541,33 @@ begin
       Exit;
     end;
     AttNoteRipFix;
+    Exit;
+  end;
+
+  { An INDIRECT call or jump through a 64-bit register, `callq *%rax` /
+    `jmp *%r11` (GRUB's lib/i386/backtrace.c): FF /2 and FF /4, REX.B for
+    r8-r15. Only the register form; a memory operand is refused by name.
+    bug-c-inline-asm-indirect-call-div-and-tied-earlyclobber }
+  if (CaseEqual(mn, 'call') or CaseEqual(mn, 'callq') or
+      CaseEqual(mn, 'jmp') or CaseEqual(mn, 'jmpq')) and (AttPeek = '*') then
+  begin
+    if AttSinkText then
+      Error('C: inline asm indirect ' + mn + ' is not supported on the i386 path');
+    Inc(AttPos);
+    AttSkipSpace;
+    AttParseOperand(1);
+    if (AsmOpKind[1] <> AOP_REG) or (AsmOpSize[1] <> 8) then
+      Error('C: inline asm indirect ' + mn + ' takes only a 64-bit register'
+            + ' (`*%reg`); a memory operand is not supported');
+    AttSkipSpace;
+    if not AttAtSeparator then
+      Error('C: inline asm template has trailing text after ' + mn);
+    if AsmOpReg[1] >= 8 then AsmB($41);
+    AsmB($FF);
+    if (mn[1] = 'c') or (mn[1] = 'C') then
+      AsmB($D0 or (AsmOpReg[1] and 7))
+    else
+      AsmB($E0 or (AsmOpReg[1] and 7));
     Exit;
   end;
 
