@@ -34,10 +34,55 @@
    file and fail at its first USE, naming a type nobody can find. An absent
    command name is a compile error that says what is missing; a present one
    that cannot be expanded is a compile error that says something else. The
-   missing set is RAID_VERSION, GET_ARRAY_INFO, GET_DISK_INFO, GET_BITMAP_FILE,
-   ADD_NEW_DISK, SET_ARRAY_INFO and RUN_ARRAY -- add the struct and the command
-   together, with a layout probe, or neither. */
+   missing set is GET_BITMAP_FILE, ADD_NEW_DISK, SET_ARRAY_INFO and RUN_ARRAY --
+   add the struct and the command together, with a layout probe, or neither. */
 #define RAID_AUTORUN            _IO  (MD_MAJOR, 0x14)
+
+/* THE QUERY THREE, WITH THEIR STRUCTS: RAID_VERSION, GET_ARRAY_INFO and
+   GET_DISK_INFO, which GRUB 2.14's grub-core/osdep/linux/getroot.c issues to
+   find an md array's member disks. Every field is an int (or unsigned int), so
+   the layout is the same on every target. Measured with gcc against the host's
+   kernel headers, x86-64 and -m32 (2026-12-05): 12, 72 and 20 bytes, and the
+   commands 0x800c0910, 0x80480911, 0x80140912. The layout probe is the test
+   c_linux_fiemap_and_md_layouts. */
+typedef struct mdu_version_s {
+    int major;
+    int minor;
+    int patchlevel;
+} mdu_version_t;
+
+typedef struct mdu_array_info_s {
+    int major_version;
+    int minor_version;
+    int patch_version;
+    unsigned int ctime;
+    int level;
+    int size;
+    int nr_disks;
+    int raid_disks;
+    int md_minor;
+    int not_persistent;
+    unsigned int utime;
+    int state;
+    int active_disks;
+    int working_disks;
+    int failed_disks;
+    int spare_disks;
+    int layout;
+    int chunk_size;
+} mdu_array_info_t;
+
+typedef struct mdu_disk_info_s {
+    int number;
+    int major;
+    int minor;
+    int raid_disk;
+    int state;           /* bits numbered MD_DISK_* in <linux/raid/md_p.h> */
+} mdu_disk_info_t;
+
+#define RAID_VERSION            _IOR (MD_MAJOR, 0x10, mdu_version_t)
+#define GET_ARRAY_INFO          _IOR (MD_MAJOR, 0x11, mdu_array_info_t)
+#define GET_DISK_INFO           _IOR (MD_MAJOR, 0x12, mdu_disk_info_t)
 
 #define CLEAR_ARRAY             _IO  (MD_MAJOR, 0x20)
 #define HOT_REMOVE_DISK         _IO  (MD_MAJOR, 0x22)

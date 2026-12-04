@@ -20126,6 +20126,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) -Itest/fixtures/crtl_shadow_inc test/c_program_header_does_not_shadow_crtl_pull.c $(TESTTMP)/cpshdw > /dev/null
 	gcc -w -Itest/fixtures/crtl_shadow_inc -o $(TESTTMP)/cpshdw_gcc test/c_program_header_does_not_shadow_crtl_pull.c
 	tools/expect_same.sh cpshdw "$$($(TESTTMP)/cpshdw)" "$$($(TESTTMP)/cpshdw_gcc)"
+	# crtl's <linux/fiemap.h> and md ioctl structs: layouts and numbers from
+	# crtl's headers alone equal gcc's with the host kernel headers (GRUB osdep)
+	PXX_NO_HOST_INCLUDE=1 ./$(COMPILER) test/c_linux_fiemap_and_md_layouts.c $(TESTTMP)/clfm > /dev/null
+	gcc -o $(TESTTMP)/clfm_gcc test/c_linux_fiemap_and_md_layouts.c
+	tools/expect_same.sh clfm "$$($(TESTTMP)/clfm)" "$$($(TESTTMP)/clfm_gcc)"
 	# the overflow builtins where there is no __int128 (i386, arm32): exact
 	# against gcc -m32 for 8..64-bit signed/unsigned operands and results
 	./$(COMPILER) --target=i386 test/c_overflow_builtins_without_int128.c $(TESTTMP)/covf386 > /dev/null

@@ -161,6 +161,13 @@ struct fsxattr {
 #define FS_IOC_FSGETXATTR   _IOR('X', 31, struct fsxattr)
 #define FS_IOC_FSSETXATTR   _IOW('X', 32, struct fsxattr)
 
+/* FS_IOC_FIEMAP: a file's extent map. struct fiemap is <linux/fiemap.h>'s, as
+   in the kernel's own header: the command names it, and a caller includes
+   both (GRUB's osdep/linux/blocklist.c). 0xc020660b, measured. */
+#ifndef FS_IOC_FIEMAP
+#define FS_IOC_FIEMAP       _IOWR('f', 11, struct fiemap)
+#endif
+
 #define FS_SECRM_FL         0x00000001
 #define FS_UNRM_FL          0x00000002
 #define FS_COMPR_FL         0x00000004
