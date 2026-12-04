@@ -19189,6 +19189,209 @@ begin
   else if (k = tkRParen) or (k = tkRBrack) then Result := -1;
 end;
 
+{ `typeof(f)` where f is a FUNCTION names f's function type, C23 6.7.2.5 /
+  GNU typeof. pxx read it as an object type: `extern __typeof(impl) g;` made g
+  a variable (an executable refused it as an undefined extern, an object
+  would call through the bytes at g), and `typeof(f) *fp` was refused. The
+  function-TYPEDEF path already does all of this right, so the rewrite makes
+  one: once per f, right after f's file-scope declaration,
+
+    typedef R __pxx_typeof_fn_f (params);
+
+  from f's own tokens (storage classes and attributes left out), and every
+  `typeof ( f )` becomes `__pxx_typeof_fn_f`. Only the plain shape fires: a
+  typeof word, `(`, one identifier, `)`, where that identifier has a
+  file-scope function declarator earlier in the file. libbsd's and glibc's
+  alias idiom `extern __typeof(impl) name __attribute__((alias("impl")))`
+  is the user. bug-c-typeof-of-a-function-declares-a-variable }
+function CTyFnStr(i: Integer): AnsiString;
+begin
+  Result := GetTokenStrFromRaw(Tokens[i].SOffset, Tokens[i].SLen);
+end;
+
+function CTyFnSkipParens(i, limit: Integer): Integer;
+{ i is a `(`; the index just past its matching `)`, or -1 }
+var d: Integer;
+begin
+  Result := -1; d := 0;
+  while i <= limit do
+  begin
+    if Tokens[i].Kind = tkLParen then Inc(d)
+    else if Tokens[i].Kind = tkRParen then
+    begin
+      Dec(d);
+      if d = 0 then begin Result := i + 1; Exit; end;
+    end;
+    Inc(i);
+  end;
+end;
+
+function CTyFnIsAttr(i: Integer): Boolean;
+var w: AnsiString;
+begin
+  Result := False;
+  if Tokens[i].Kind <> tkIdent then Exit;
+  w := CTyFnStr(i);
+  Result := (w = '__attribute__') or (w = '__attribute') or (w = 'asm') or
+            (w = '__asm') or (w = '__asm__');
+end;
+
+function CTyFnFindDecl(const f: AnsiString; fromIdx, before: Integer;
+                       var retStart, nameTok, lpar, rpar, endTok: Integer): Boolean;
+var k, bd, pd, r, q, best: Integer;
+    ok: Boolean;
+begin
+  Result := False; best := -1;
+  bd := 0; pd := 0; r := fromIdx;
+  k := fromIdx;
+  while k < before do
+  begin
+    case Tokens[k].Kind of
+      tkBegin: Inc(bd);
+      tkEnd: begin Dec(bd); if bd = 0 then r := k + 1; end;
+      tkLParen: Inc(pd);
+      tkRParen: Dec(pd);
+      tkSemicolon: if (bd = 0) and (pd = 0) then r := k + 1;
+    end;
+    if (bd = 0) and (pd = 0) and (Tokens[k].Kind = tkIdent) and (k + 1 < before) and
+       (Tokens[k + 1].Kind = tkLParen) and (k > r) and (CTyFnStr(k) = f) then
+    begin
+      { r..k-1 must be specifiers: no `(` outside an attribute, no `=`, `,`, braces }
+      ok := True; q := r;
+      while ok and (q < k) do
+      begin
+        if CTyFnIsAttr(q) and (q + 1 < k) and (Tokens[q + 1].Kind = tkLParen) then
+        begin
+          q := CTyFnSkipParens(q + 1, k - 1);
+          if q < 0 then ok := False;
+          Continue;
+        end;
+        if Tokens[q].Kind in [tkLParen, tkRParen, tkAssign, tkEq, tkComma, tkBegin,
+                              tkEnd, tkLBrack, tkRBrack, tkString, tkInteger, tkSemicolon] then
+          ok := False;
+        Inc(q);
+      end;
+      if ok then
+      begin
+        q := CTyFnSkipParens(k + 1, before - 1);
+        if q > 0 then
+        begin
+          retStart := r; nameTok := k; lpar := k + 1; rpar := q - 1;
+          { the declaration's end: `;` or the body's closing brace, past attributes/asm }
+          while (q < before) and CTyFnIsAttr(q) and (q + 1 < before) and
+                (Tokens[q + 1].Kind = tkLParen) do
+          begin
+            q := CTyFnSkipParens(q + 1, before - 1);
+            if q < 0 then Break;
+          end;
+          if (q > 0) and (q < before) then
+          begin
+            if Tokens[q].Kind = tkSemicolon then begin endTok := q; best := k; end
+            else if Tokens[q].Kind = tkBegin then
+            begin
+              pd := 0; bd := 0;
+              while q < before do
+              begin
+                if Tokens[q].Kind = tkBegin then Inc(bd)
+                else if Tokens[q].Kind = tkEnd then
+                begin
+                  Dec(bd);
+                  if bd = 0 then Break;
+                end;
+                Inc(q);
+              end;
+              if (q < before) and (bd = 0) then begin endTok := q; best := k; end;
+              { the scan resumes after the body, at file scope }
+              k := q; r := q + 1; bd := 0; pd := 0;
+            end;
+          end;
+        end;
+      end;
+    end;
+    Inc(k);
+  end;
+  Result := best >= 0;
+end;
+
+function CRewriteTypeofOfFunction(fromIdx, toIdx: Integer): Integer;
+var i, n, j, retStart, nameTok, lpar, rpar, endTok, delta: Integer;
+    f, tname: AnsiString;
+    done: array of AnsiString;
+    nDone, d: Integer;
+    have: Boolean;
+    out: array of TRawToken;
+    t: TRawToken;
+  procedure Put(const x: TRawToken);
+  begin
+    if n >= Length(out) then SetLength(out, n * 2 + 16);
+    out[n] := x; Inc(n);
+  end;
+  function Ident(const w: AnsiString; const like: TRawToken): TRawToken;
+  var c: Integer;
+  begin
+    Result := like;
+    Result.Kind := tkIdent; Result.IVal := 0;
+    Result.SOffset := TokCharLen; Result.SLen := Length(w);
+    for c := 1 to Length(w) do
+    begin
+      TokChars[TokCharLen] := w[c];
+      Inc(TokCharLen);
+    end;
+  end;
+begin
+  Result := 0; delta := 0; nDone := 0;
+  i := fromIdx;
+  while i + 3 <= toIdx + delta do
+  begin
+    if (Tokens[i].Kind = tkIdent) and CIsTypeofWord(CTyFnStr(i)) and
+       (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind = tkIdent) and
+       (Tokens[i + 3].Kind = tkRParen) then
+    begin
+      f := CTyFnStr(i + 2);
+      if CTyFnFindDecl(f, fromIdx, i, retStart, nameTok, lpar, rpar, endTok) then
+      begin
+        tname := '__pxx_typeof_fn_' + f;
+        if TokCharLen + 2 * Length(tname) + 16 > STRING_CAP then Exit;
+        have := False;
+        for d := 0 to nDone - 1 do if done[d] = f then have := True;
+        if not have then
+        begin
+          n := 0; SetLength(out, 32);
+          Put(Ident('typedef', Tokens[nameTok]));
+          j := retStart;
+          while j < nameTok do
+          begin
+            if CTyFnIsAttr(j) and (Tokens[j + 1].Kind = tkLParen) then
+            begin
+              j := CTyFnSkipParens(j + 1, nameTok - 1);
+              if j < 0 then Break;
+              Continue;
+            end;
+            if not ((Tokens[j].Kind = tkIdent) and CIsTopLevelSkipIdent(CTyFnStr(j))) then
+              Put(Tokens[j]);
+            Inc(j);
+          end;
+          Put(Ident(tname, Tokens[nameTok]));
+          for j := lpar to rpar do Put(Tokens[j]);
+          t := Tokens[rpar]; t.Kind := tkSemicolon; t.SLen := 0;
+          Put(t);
+          InsertTokens(endTok + 1, out, n);
+          i := i + n; delta := delta + n;
+          if nDone >= Length(done) then SetLength(done, nDone * 2 + 8);
+          done[nDone] := f; Inc(nDone);
+        end;
+        t := Ident(tname, Tokens[i]);
+        RemoveTokens(i, 4);
+        SetLength(out, 1); out[0] := t;
+        InsertTokens(i, out, 1);
+        delta := delta - 3;
+      end;
+    end;
+    Inc(i);
+  end;
+  Result := delta;
+end;
+
 function CRewriteKnRDefs(fromIdx, toIdx: Integer): Integer;
 var i, j, k, m, depth, pdepth, np, brIdx, a, b, c, e, ds, pd, q, pi, n, cnt,
     specA, specB: Integer;
@@ -21082,6 +21285,7 @@ begin
   { K&R definitions become prototype definitions first (feature-c-k-and-r-function-definitions) }
   knrDelta := CRewriteKnRDefs(firstIdx, userTokEnd);
   knrDelta := knrDelta + CRewriteBracedCharStrInit(firstIdx, userTokEnd + knrDelta);
+  knrDelta := knrDelta + CRewriteTypeofOfFunction(firstIdx, userTokEnd + knrDelta);
   if knrDelta <> 0 then
   begin
     userTokEnd := userTokEnd + knrDelta;
