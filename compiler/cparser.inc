@@ -15080,7 +15080,7 @@ end;
   keeps the old count.
   bug-c-a-chained-array-designator-in-a-global-initialiser-is-refused }
 function CBraceOuterDimCountAt(openIdx: Integer; const dims: array of Integer;
-                               nd: Integer): Integer;
+                               nd: Integer; strFillsRow: Boolean): Integer;
 var j, nest, lvl, nIdx, dIdx, cursor, maxEnd, l, lv: Integer;
     leaves: array[0..MAX_ARR_DIMS] of Integer;
 begin
@@ -15141,8 +15141,23 @@ begin
     end
     else
     begin
-      { a scalar value: one leaf; skip it to the comma or closing brace }
-      Inc(cursor);
+      { a scalar value: one leaf; skip it to the comma or closing brace.
+        A STRING LITERAL under an integer (char) element type is not a
+        scalar: it initialises a whole innermost array, `char a[][4] =
+        {"ab", "c"}` is two rows of four. Counted as one leaf it sized that
+        table 1 row (3 strings / 4 leaves, rounded up), so mksh's operator
+        table `opname[][4]` lost every row past the first and `$((6*7))`
+        answered "unexpected '*'". Under a pointer element (`char *t[][2]`)
+        a string IS one leaf, so the caller says which (strFillsRow).
+        bug-c-an-unsized-char-table-of-strings-is-sized-one-row }
+      if strFillsRow and (Tokens[j].Kind = tkString) then
+      begin
+        if (cursor mod leaves[nd - 1]) <> 0 then
+          cursor := cursor + leaves[nd - 1] - (cursor mod leaves[nd - 1]);
+        cursor := cursor + leaves[nd - 1];
+      end
+      else
+        Inc(cursor);
       nest := 0;
       while j < TokCount do
       begin
@@ -17405,7 +17420,9 @@ begin
       if (dimSpan[0] = -1) and (CurTok.Kind = tkAssign) and
          (Tokens[TokPos].Kind = tkBegin) then
       begin
-        mdi := CBraceOuterDimCountAt(TokPos, dimSpan, dimCount);
+        mdi := CBraceOuterDimCountAt(TokPos, dimSpan, dimCount,
+                                     TypeIsOrdinal(baseTk) and (baseTk <> tyPointer) and
+                                     (baseTk <> tyRecord));
         if mdi < 0 then mdi := CBraceTopLevelInitCountAt(TokPos);
         if mdi > 0 then dimSpan[0] := mdi else dimSpan[0] := 1;
       end;
