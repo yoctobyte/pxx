@@ -125,6 +125,14 @@ int sched_setscheduler(pid_t pid, int policy, const struct sched_param *param);
 int sched_getparam(pid_t pid, struct sched_param *param);
 
 int unshare(int flags);
+/* clone(3), glibc's wrapper, for a child in its OWN address space: without
+   CLONE_VM the child is a copy-on-write copy, so it can run fn(arg) on its
+   copy of the caller's stack (as a forked child does) and _exit with the
+   result -- no per-architecture trampoline. CLONE_VM, CLONE_SETTLS and the
+   *_SETTID / CLEARTID flags (which need the trampoline or the extra
+   arguments) fail with EINVAL. `stack' is accepted and not used. systemd's
+   safe_clone() asserts exactly this flag set. feature-crtl-clone-without-clone-vm */
+int clone(int (*fn)(void *), void *stack, int flags, void *arg, ...);
 int setns(int fd, int nstype);
 
 #endif

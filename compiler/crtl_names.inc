@@ -9,7 +9,7 @@
   every `identifier(` in the token stream. Regenerate after adding a crtl
   function; `python3 tools/gen_crtl_map.py --check` fails when stale.
 
-  934 functions across 95 headers. }
+  935 functions across 95 headers. }
 
 function CrtlNameBucket(c: Char): AnsiString;
 begin
@@ -35,12 +35,12 @@ begin
       ' cfsetospeed:termios.h cfsetspeed:termios.h chdir:unistd.h chmod:sys/stat.h ' +
       ' chown:unistd.h chroot:unistd.h clearenv:stdlib.h clearerr:stdio.h ' +
       ' clearerr_unlocked:stdio.h clock:time.h clock_getres:time.h clock_gettime:time.h ' +
-      ' clock_nanosleep:time.h clock_settime:time.h close:unistd.h close_range:unistd.h ' +
-      ' closedir:dirent.h closefrom:unistd.h closelog:syslog.h confstr:unistd.h ' +
-      ' connect:sys/socket.h copy_file_range:unistd.h copysign:math.h cos:math.h cosf:math.h ' +
-      ' cosh:math.h creat:fcntl.h crypt:crypt.h crypt_gensalt:crypt.h crypt_gensalt_ra:crypt.h ' +
-      ' crypt_gensalt_rn:crypt.h crypt_preferred_method:crypt.h crypt_r:crypt.h ctime:time.h ' +
-      ' ctime_r:time.h ';
+      ' clock_nanosleep:time.h clock_settime:time.h clone:sched.h close:unistd.h ' +
+      ' close_range:unistd.h closedir:dirent.h closefrom:unistd.h closelog:syslog.h ' +
+      ' confstr:unistd.h connect:sys/socket.h copy_file_range:unistd.h copysign:math.h ' +
+      ' cos:math.h cosf:math.h cosh:math.h creat:fcntl.h crypt:crypt.h crypt_gensalt:crypt.h ' +
+      ' crypt_gensalt_ra:crypt.h crypt_gensalt_rn:crypt.h crypt_preferred_method:crypt.h ' +
+      ' crypt_r:crypt.h ctime:time.h ctime_r:time.h ';
     'd': Result :=
       ' daemon:unistd.h dcgettext:libintl.h dcngettext:libintl.h dgettext:libintl.h ' +
       ' difftime:time.h dirfd:dirent.h dirname:libgen.h div:stdlib.h dladdr:dlfcn.h ' +

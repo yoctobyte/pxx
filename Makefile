@@ -30412,6 +30412,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_crgsh26 | diff -u test/c_crtl_gshadow_gensalt_updwtmpx.expected -
 	./$(COMPILER) test/c_crtl_glob_altdirfunc.c $(TESTTMP)/c_globalt26
 	$(TESTTMP)/c_globalt26 | diff -u test/c_crtl_glob_altdirfunc.expected -
+	./$(COMPILER) test/c_crtl_clone_without_clone_vm.c $(TESTTMP)/c_clone26
+	$(TESTTMP)/c_clone26 | diff -u test/c_crtl_clone_without_clone_vm.expected -
 	./$(COMPILER) test/c_stale_nonconst_flag_dead_ternary_arm.c $(TESTTMP)/c_tnstale26
 	$(TESTTMP)/c_tnstale26 | diff -u test/c_stale_nonconst_flag_dead_ternary_arm.expected -
 	./$(COMPILER) -idirafter test/c_idirafter_dir test/c_idirafter.c $(TESTTMP)/c_idaft26

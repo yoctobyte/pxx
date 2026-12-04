@@ -175,3 +175,23 @@ void __sched_cpufree(cpu_set_t *set)
 {
   free(set);
 }
+
+int clone(int (*fn)(void *), void *stack, int flags, void *arg, ...)
+{
+  long pid;
+  (void)stack;
+  if (!fn || (flags & (CLONE_VM | CLONE_SETTLS | CLONE_PARENT_SETTID |
+                       CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID))) {
+    errno = EINVAL;
+    return -1;
+  }
+#ifdef SYS_clone
+  pid = syscall(SYS_clone, (long)flags, 0L, 0L, 0L, 0L);
+#else
+  errno = ENOSYS;
+  return -1;
+#endif
+  if (pid < 0) return -1;
+  if (pid == 0) _exit(fn(arg));
+  return (int)pid;
+}
