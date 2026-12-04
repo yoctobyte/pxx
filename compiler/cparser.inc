@@ -450,6 +450,7 @@ function CAtomicRewrite(var name: AnsiString; var argHead: Integer; argN: Intege
 function CAtomicRetype(node, p: Integer): Integer; forward;
 procedure ParseCStructInto(ci: Integer; isUnion: Boolean); forward;
 procedure CCheckStructRedef(ci: Integer; isUnion: Boolean); forward;
+function CStructBodiesDiffer(a, b: Integer): Boolean; forward;
 
 { ===== C expression compiler (Slice B) =====
   A real recursive-descent C expression parser at C precedence, replacing the
@@ -8117,6 +8118,38 @@ begin
   CTypedefHash[slot] := idx + 1;
 end;
 
+{ A tag that the program and a crtl source pulled into the same compile both
+  define at file scope, with different bodies. They are two translation units
+  in C, so two types: the program's `struct option` is its own, and getopt.c
+  keeps crtl's. The pulled crtl sources are parsed after the program, in one
+  tag table, and the first body laid out won for both sides (and a host header
+  overriding a crtl struct gave crtl's code the host's layout). For such a name
+  a crtl-side token binds a separate entry, CTagSplitPrefix + name. A tag both
+  sides define alike (timeval, _IO_FILE, ...) stays one type, so a FILE * still
+  crosses from the program into crtl unchanged.
+  bug-c-crtl-sources-share-their-header-tags-with-the-program }
+const CTagSplitPrefix = '__pxx_crtl_tag.';
+var CTagSplitNames: array of AnsiString;
+    CTagSplitCount: Integer;
+
+function CTagIsSplit(const name: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := 0 to CTagSplitCount - 1 do
+    if CTagSplitNames[i] = name then begin Result := True; Exit; end;
+end;
+
+{ The tag-table key a name has at the current token: itself, or crtl's own
+  entry for a split name seen from crtl's side. }
+function CTagKeyFor(const name: AnsiString): AnsiString;
+begin
+  Result := name;
+  if (CTagSplitCount > 0) and (TokPos > 0) and CTagIsSplit(name) and
+     CDeclIsFromCrtl(TokPos - 1) then
+    Result := CTagSplitPrefix + name;
+end;
+
 { Index of a struct/union tag in the tag table, or -1. O(1) via CTagHash. }
 function CTagNameMatches(idx: Integer; const name: AnsiString): Boolean;
 var j: Integer;
@@ -8128,17 +8161,22 @@ begin
   Result := True;
 end;
 
-function FindCTagIdx(const name: AnsiString): Integer;
+function FindCTagIdxRaw(const key: AnsiString): Integer;
 var slot, stored: Integer;
 begin
-  slot := CTypedefHashKey(name);
+  slot := CTypedefHashKey(key);
   while True do
   begin
     stored := CTagHash[slot];
     if stored = 0 then begin Result := -1; Exit; end;
-    if CTagNameMatches(stored - 1, name) then begin Result := stored - 1; Exit; end;
+    if CTagNameMatches(stored - 1, key) then begin Result := stored - 1; Exit; end;
     slot := (slot + 1) and 16383;
   end;
+end;
+
+function FindCTagIdx(const name: AnsiString): Integer;
+begin
+  Result := FindCTagIdxRaw(CTagKeyFor(name));
 end;
 
 { Struct/union tag lookup. Returns the record id (REC_UCLASS_BASE+ci) or -1. }
@@ -8150,22 +8188,23 @@ begin
 end;
 
 procedure AddCTag(const name: AnsiString; recId: Integer);
-var idx, i: Integer;
+var idx, i: Integer; key: AnsiString;
 begin
-  idx := FindCTagIdx(name);
+  key := CTagKeyFor(name);
+  idx := FindCTagIdxRaw(key);
   if idx >= 0 then
   begin
     if CTagRec[idx] < 0 then CTagDepth[idx] := 0;  { re-bound after its block closed: a file-scope forward }
     CTagRec[idx] := recId; Exit;   { update (forward -> defined) }
   end;
   if CTagCount >= MAX_CTYPEDEF then Error('C tag table overflow');
-  if CTagCharLen + Length(name) >= 524288 then Error('C tag chars pool overflow');
+  if CTagCharLen + Length(key) >= 524288 then Error('C tag chars pool overflow');
   CTagNameOff[CTagCount] := CTagCharLen;
-  CTagNameLen[CTagCount] := Length(name);
-  for i := 1 to Length(name) do begin CTagChars[CTagCharLen] := name[i]; Inc(CTagCharLen); end;
+  CTagNameLen[CTagCount] := Length(key);
+  for i := 1 to Length(key) do begin CTagChars[CTagCharLen] := key[i]; Inc(CTagCharLen); end;
   CTagRec[CTagCount] := recId;
   CTagDepth[CTagCount] := 0;
-  i := CTypedefHashKey(name);
+  i := CTypedefHashKey(key);
   while CTagHash[i] <> 0 do i := (i + 1) and 16383;
   CTagHash[i] := CTagCount + 1;
   Inc(CTagCount);
@@ -19291,6 +19330,78 @@ begin
     end;
 end;
 
+{ The file-scope `struct|union NAME` bodies (brace after the name) in tokens [lo, hi) of one side
+  (crtl's or the program's): names and the brace of each. }
+var CSplitBodyNames: array of AnsiString;   { CCollectFileScopeBodies' result }
+    CSplitBodyAt: array of Integer;
+    CSplitBodyCount: Integer;
+
+procedure CCollectFileScopeBodies(lo, hi: Integer; crtlSide: Boolean);
+var i, depth: Integer;
+begin
+  CSplitBodyCount := 0;
+  depth := 0;
+  for i := lo to hi - 1 do
+  begin
+    if Tokens[i].Kind = tkBegin then
+    begin
+      if (depth = 0) and (i >= lo + 2) and (Tokens[i - 1].Kind = tkIdent) and
+         ((Tokens[i - 2].Kind = tkRecord) or
+          ((Tokens[i - 2].Kind = tkIdent) and (Tokens[i - 2].SLen = 5) and
+           (GetTokenStrFromRaw(Tokens[i - 2].SOffset, Tokens[i - 2].SLen) = 'union'))) and
+         (CDeclIsFromCrtl(i) = crtlSide) then
+      begin
+        if CSplitBodyCount > High(CSplitBodyAt) then
+        begin
+          SetLength(CSplitBodyNames, CSplitBodyCount * 2 + 64);
+          SetLength(CSplitBodyAt, CSplitBodyCount * 2 + 64);
+        end;
+        CSplitBodyNames[CSplitBodyCount] := GetTokenStrFromRaw(Tokens[i - 1].SOffset, Tokens[i - 1].SLen);
+        CSplitBodyAt[CSplitBodyCount] := i;
+        Inc(CSplitBodyCount);
+      end;
+      Inc(depth);
+    end
+    else if (Tokens[i].Kind = tkEnd) and (depth > 0) then
+      Dec(depth);
+  end;
+end;
+
+{ Every tag name that both sides define at file scope with different bodies
+  becomes split (CTagKeyFor). Run before pass 1 (a crtl source can be spliced
+  into the program's own text, where an #include of a crtl header pulls its
+  implementation) and again after CPullCrtlForPrototypes appends more. The
+  side of a token is CDeclIsFromCrtl's, not its position. }
+procedure CNoteSplitTags;
+var pn, cn, i, j: Integer;
+    pNames, cNames: array of AnsiString;
+    pAt, cAt: array of Integer;
+begin
+  CCollectFileScopeBodies(0, TokCount, False);
+  pn := CSplitBodyCount;
+  if pn = 0 then Exit;
+  SetLength(pNames, pn); SetLength(pAt, pn);
+  for i := 0 to pn - 1 do begin pNames[i] := CSplitBodyNames[i]; pAt[i] := CSplitBodyAt[i]; end;
+  CCollectFileScopeBodies(0, TokCount, True);
+  cn := CSplitBodyCount;
+  SetLength(cNames, cn); SetLength(cAt, cn);
+  for j := 0 to cn - 1 do begin cNames[j] := CSplitBodyNames[j]; cAt[j] := CSplitBodyAt[j]; end;
+  for j := 0 to cn - 1 do
+    if not CTagIsSplit(cNames[j]) then
+      for i := 0 to pn - 1 do
+        if pNames[i] = cNames[j] then
+        begin
+          if CStructBodiesDiffer(pAt[i], cAt[j]) then
+          begin
+            if CTagSplitCount > High(CTagSplitNames) then
+              SetLength(CTagSplitNames, CTagSplitCount * 2 + 16);
+            CTagSplitNames[CTagSplitCount] := cNames[j];
+            Inc(CTagSplitCount);
+          end;
+          break;
+        end;
+end;
+
 function CPullCrtlForPrototypes: Integer;
 var
   i, k, n, savedModRanges: Integer;
@@ -19387,6 +19498,7 @@ begin
     (`fcntl.c` and `unistd.c` both have `static int sysret`) collided in it.
     Reachable from a program whose only crtl reference is `printf`. }
   CInsertTokModuleRange(savedModRanges, Result, '<crtl-prototype-pull>');
+  CNoteSplitTags;
 end;
 
 { A C program that asked for NO system libraries must not quietly acquire one.
@@ -21765,6 +21877,7 @@ begin
   end;
 
   { pass 1: lay out types, register every function signature, reserve globals }
+  CNoteSplitTags;
   CHeaderMode := True;
   CPackAlign := 0; CPackSP := 0;
   while CurTok.Kind <> tkEOF do

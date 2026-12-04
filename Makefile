@@ -20071,6 +20071,14 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_counter_and_include_level.c $(TESTTMP)/ccntlv > /dev/null
 	gcc -w -o $(TESTTMP)/ccntlv_gcc test/c_counter_and_include_level.c
 	tools/expect_same.sh ccntlv "$$($(TESTTMP)/ccntlv)" "$$($(TESTTMP)/ccntlv_gcc)"
+	# crtl sources pulled into a one-compile build are their own translation
+	# unit: their struct tags and their <...> includes; gcc is the oracle.
+	./$(COMPILER) test/c_program_tags_named_like_crtl_tags.c $(TESTTMP)/cptags > /dev/null
+	gcc -w -o $(TESTTMP)/cptags_gcc test/c_program_tags_named_like_crtl_tags.c
+	tools/expect_same.sh cptags "$$($(TESTTMP)/cptags)" "$$($(TESTTMP)/cptags_gcc)"
+	./$(COMPILER) -Itest/fixtures/crtl_override_inc test/c_crtl_impl_includes_its_own_headers.c $(TESTTMP)/cimpinc > /dev/null
+	gcc -w -Itest/fixtures/crtl_override_inc -o $(TESTTMP)/cimpinc_gcc test/c_crtl_impl_includes_its_own_headers.c
+	tools/expect_same.sh cimpinc "$$($(TESTTMP)/cimpinc)" "$$($(TESTTMP)/cimpinc_gcc)"
 	# A block-scope extern naming something no file-scope declaration gives.
 	./$(COMPILER) test/c_block_scope_extern_with_no_file_scope_declaration.c $(TESTTMP)/cbse > /dev/null
 	tools/expect_same.sh cbse "$$($(TESTTMP)/cbse)" "1700000008"
@@ -21493,13 +21501,15 @@ test-core: $(COMPILER)
 	fi
 	# a program's own `struct option` beside <unistd.h> (git's parse-options.h):
 	# getopt's table is <getopt.h>'s only, as in glibc. Built as Nodisx builds,
-	# the runtime its own object (one compile with the crtl sources still shares
-	# their tags: bug-c-crtl-sources-share-their-header-tags-with-the-program).
+	# the runtime its own object, and as one compile with the crtl sources,
+	# whose tags are their own (bug-c-crtl-sources-share-their-header-tags-with-the-program).
 	@if command -v gcc >/dev/null 2>&1; then \
 	  ./$(COMPILER) --emit-obj --shared-runtime test/c_crtl_unistd_own_struct_option.c $(TESTTMP)/c_uopt26.o >/dev/null || { echo "c_uopt compile FAIL"; exit 1; }; \
 	  ./$(COMPILER) --link -o $(TESTTMP)/c_uopt26 $(TESTTMP)/c_uopt26.o >/dev/null || { echo "c_uopt link FAIL"; exit 1; }; \
 	  gcc -w -o $(TESTTMP)/c_uopt_gcc test/c_crtl_unistd_own_struct_option.c || { echo "c_uopt gcc FAIL"; exit 1; }; \
 	  tools/expect_same.sh c_uopt26 "$$($(TESTTMP)/c_uopt26)" "$$($(TESTTMP)/c_uopt_gcc)" || exit 1; \
+	  ./$(COMPILER) test/c_crtl_unistd_own_struct_option.c $(TESTTMP)/c_uopt1c26 >/dev/null || { echo "c_uopt one-compile FAIL"; exit 1; }; \
+	  tools/expect_same.sh c_uopt1c26 "$$($(TESTTMP)/c_uopt1c26)" "$$($(TESTTMP)/c_uopt_gcc)" || exit 1; \
 	else \
 	  echo "=== c_uopt: gcc absent, NOT verified ==="; \
 	fi

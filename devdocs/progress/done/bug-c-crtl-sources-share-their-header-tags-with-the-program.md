@@ -3,7 +3,9 @@ slug: bug-c-crtl-sources-share-their-header-tags-with-the-program
 track: C
 prio: 30
 type: bug
-status: backlog
+status: done
+closed: 2026-12-04
+owner: pxx2
 created: 2026-11-28
 found-by: test c_crtl_unistd_own_struct_option (bug-crtl-unistd-h-declares-getopts-struct-option)
 ---
@@ -59,3 +61,41 @@ pull as its own translation unit for tags AND include resolution.
 --shared-runtime (only `--threadsafe`) on 7137e0bf64 is 91/93. Both
 failures are this ticket's resolv.c `INADDR_LOOPBACK`. Everything else
 in that set compiles in one-compile mode too.
+
+## Fixed (2026-12-04, pxx2)
+
+Measured first. The program's own `struct option` (module 0) was never laid
+out in pass 1. crtl's getopt.h, reached through unistd.c, laid out first. The
+program's body was later skipped as a duplicate, and the different-body check
+(eed11b7189) exempts crtl. A crtl source can also be spliced into the
+program's own token stream (where an #include of a crtl header pulls its
+implementation), not only appended by CPullCrtlForPrototypes. So "the side of
+a token" is CDeclIsFromCrtl's answer, not its position.
+
+- **Tags (cparser.inc).** Before pass 1, and again after the prototype pull,
+  CNoteSplitTags collects the file-scope `struct|union NAME` bodies of each
+  side. A name both sides define with DIFFERENT bodies becomes split. For a
+  split name, a crtl-side token binds its own entry
+  (`__pxx_crtl_tag.NAME`, CTagKeyFor in FindCTagIdx and AddCTag). Tags both
+  sides define alike (timeval, _IO_FILE, ...) stay one type, so a FILE *
+  still crosses from the program into crtl unchanged. Typedefs were measured
+  (regex_t, ENTRY in a program that pulls crtl sources) and needed nothing.
+- **Includes (cpreproc.inc CPSearchInclude, step 1b).** Inside a crtl source,
+  an angled include searches pxx's lib/crtl/include roots first. A header
+  crtl does not ship falls through to the usual order. This is the
+  claude-dupwt symptom; the in6_addr follow-on it met is now the tag split
+  above.
+
+Tests, against gcc:
+- test/c_program_tags_named_like_crtl_tags.c, row cptags: struct option,
+  passwd and utsname, plus regex_t and ENTRY typedefs, with getopt still
+  working.
+- test/c_crtl_impl_includes_its_own_headers.c, row cimpinc: built with
+  -Itest/fixtures/crtl_override_inc, whose netinet/in.h replaces libc's;
+  calls gethostbyname, which pulls resolv.c.
+- The c_uopt row now also builds test/c_crtl_unistd_own_struct_option.c as
+  one compile.
+
+A differential run (195 C tests: c_crtl_*, struct, static, module and tag
+tests, compiled by pxx before and after this change and run) differs only
+in these three, all from refused to correct.

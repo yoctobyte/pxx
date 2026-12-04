@@ -4056,6 +4056,30 @@ begin
       went undefined and busybox's platform.h answered "Can't determine
       endianness" -- a plausible wrong answer three files away from the cause. }
     SetLength(CPrepInclude[depth], 0);
+  { 1b. Inside one of crtl's own sources (pulled into the program's compile),
+       an angled include is crtl's header first. The program's -I roots are
+       the program's translation unit, not crtl's: systemd's override
+       netinet/in.h (#pragma once, no INADDR_LOOPBACK) replaced crtl's for
+       resolv.c, and the impl failed with "undeclared identifier
+       'INADDR_LOOPBACK'". A header crtl does not ship falls through to the
+       usual order below. The struct tags such a header defines stay crtl's
+       own (cparser.inc CTagKeyFor).
+       bug-c-crtl-sources-share-their-header-tags-with-the-program }
+  if angled and (CPIncNextFrom < 0) and (CPIncludeLength(depth) = 0) and
+     (CPFindSub(CPEnclosingCModule, 'lib/crtl/src/') > 0) then
+  begin
+    k := 0;
+    while (CPIncludeLength(depth) = 0) and (k < CIncludeDirCount) do
+    begin
+      if CPFindSub(CIncludeDirs[k], 'lib/crtl/include/') > 0 then
+      begin
+        CPConcat2(CIncludeDirs[k], nm, CPrepPath);
+        CPLoadInclude(depth);
+        if CPIncludeLength(depth) > 0 then CPLastFoundIdx := k;
+      end;
+      Inc(k);
+    end;
+  end;
   { 2. User `-I` project/library roots, in order — these win over any system
        header so a project's own header (e.g. our zlib.h) is not shadowed. }
   k := 0;
