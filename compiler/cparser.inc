@@ -10873,9 +10873,14 @@ begin
         ASTTk[asn] := Ord(tyPointer);
         seq := AllocNode(AN_SEQ); ASTLeft[seq] := asn; ASTRight[seq] := -1;
         ASTRight[tail] := seq; tail := seq;
-        if CurTok.Kind = tkComma then begin Next; Continue; end;
-        Break;
-      end;
+        { a sibling after the VLA (`char sig[l + 1], *s = sig;`) goes through
+          the comma arm at the loop tail, which reads its stars; a bare
+          Continue here declared `*s` as nothing and `s` was undeclared.
+          bug-c-a-pointer-declarator-after-a-vla-is-dropped }
+
+      end
+      else
+      begin
       idx := CAllocDeclArray(name, declTk, 0, arrLen - 1);
       if dimCount >= 2 then
       begin
@@ -11029,6 +11034,7 @@ begin
           while (CurTok.Kind <> tkComma) and (CurTok.Kind <> tkSemicolon) and
                 (CurTok.Kind <> tkEOF) do Next;
       end;
+      end;   { not a VLA }
     end
     else
     begin

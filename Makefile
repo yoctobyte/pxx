@@ -30389,6 +30389,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_crwait26 | diff -u test/c_crtl_waitid_sigqueue_sigevent.expected -
 	./$(COMPILER) test/c_typeof_of_an_array_object.c $(TESTTMP)/c_tyarr26
 	$(TESTTMP)/c_tyarr26 | diff -u test/c_typeof_of_an_array_object.expected -
+	./$(COMPILER) test/c_vla_then_a_pointer_declarator.c $(TESTTMP)/c_vlasib26
+	$(TESTTMP)/c_vlasib26 | diff -u test/c_vla_then_a_pointer_declarator.expected -
 	./$(COMPILER) test/c_stale_nonconst_flag_dead_ternary_arm.c $(TESTTMP)/c_tnstale26
 	$(TESTTMP)/c_tnstale26 | diff -u test/c_stale_nonconst_flag_dead_ternary_arm.expected -
 	./$(COMPILER) -idirafter test/c_idirafter_dir test/c_idirafter.c $(TESTTMP)/c_idaft26
