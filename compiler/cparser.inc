@@ -9900,6 +9900,22 @@ begin
   Inc(CRegVarCount);
 end;
 
+{ `name[k] := expr` appended to a declaration's statement chain: one element
+  of a block-scope function-pointer array's initializer. idx < 0 while an
+  unsized array is still being counted; the caller patches the symbol in
+  once it is allocated. bug-c-a-local-function-pointer-array-refuses-designators }
+procedure CFpArrInitAppend(idx, k, expr: Integer; var head, tail: Integer);
+var idxLit, idn, inode, asn, seq: Integer;
+begin
+  idxLit := AllocNode(AN_INT_LIT); ASTIVal[idxLit] := k; ASTTk[idxLit] := Ord(tyInteger);
+  idn := AllocNode(AN_IDENT); ASTIVal[idn] := idx; ASTTk[idn] := Ord(tyPointer);
+  inode := AllocNode(AN_INDEX); ASTLeft[inode] := idn; ASTRight[inode] := idxLit; ASTTk[inode] := Ord(tyPointer);
+  asn := AllocNode(AN_ASSIGN); ASTLeft[asn] := inode; ASTRight[asn] := expr; ASTTk[asn] := Ord(tyPointer);
+  seq := AllocNode(AN_SEQ); ASTLeft[seq] := asn; ASTRight[seq] := -1;
+  if head = -1 then begin head := seq; tail := seq; end
+  else begin ASTRight[tail] := seq; tail := seq; end;
+end;
+
 function ParseCLocalDeclAST: Integer;
 var baseTk, declTk, scalarTk: TTypeKind;
     head, tail, seq, asn, idn, initExpr, blk, idx: Integer;
@@ -9921,6 +9937,9 @@ var baseTk, declTk, scalarTk: TTypeKind;
     inode, idxLit, ei, nArrElems, brDepth: Integer;
     hadBraceInit: Boolean;   { an `=` and an open brace follow: zero-fill even an EMPTY list }
     fpLocNDims: Integer;
+    fpInitN, fpInitMax, fpInitCount, fpInitK, fpInitRow: Integer;   { local fn-ptr array list: (index, expr) pairs }
+    fpInitHit, fpInitHad: Boolean;
+    fpInitIdx, fpInitExpr: array of Integer;
     fpLocDims: array[0..7] of Integer;
     beFlat, beBelow, beDim, beIdx, beChain: Integer;
     beStack: array[0..MAX_ARR_DIMS-1] of Integer;
@@ -10040,33 +10059,100 @@ begin
       end;
       head := -1; tail := -1;
       ei := 0;
+      fpInitN := 0; fpInitMax := -1; fpInitHad := False;
       if CurTok.Kind = tkAssign then
       begin
+        fpInitHad := True;
         Next; Expect(tkBegin, '{');
-        while CBlockContinues or (ei < arrLen) do
+        { Read the list first, as (index, expression) pairs: a designator
+          `[k] = f` moves the position, as C99 6.7.8 has it. systemd's
+          condition_test() builds its dispatch table that way,
+          `static int (*const tests[_MAX])(..) = { [CONDITION_X] = f, .. }`,
+          and the old loop read `[` as an expression ("expected C
+          expression"). bug-c-a-local-function-pointer-array-refuses-designators }
+        { a row of a `(*h[R][C])(..)` array is C elements; `{ {f, g}, {h} }`
+          gives each brace its own row, flattened }
+        fpInitRow := 1;
+        if (arrLen >= 1) and (fpLocNDims >= 2) and (fpLocDims[0] >= 1) then
+          fpInitRow := arrLen div fpLocDims[0];
+        while CBlockContinues do
         begin
-          if CBlockContinues then
+          if CurTok.Kind = tkLBrack then
           begin
-            if CurTok.Kind = tkAmp then Next;   { `&func` == `func` }
-            initExpr := ParseCExpr;             { function name -> its address }
+            Next;
+            ei := CEvalConstExpr * fpInitRow;
+            Expect(tkRBrack, ']');
+            Expect(tkAssign, '=');
+          end;
+          if CurTok.Kind = tkBegin then
+          begin
+            { a row: starts on a row boundary, and the next element after it
+              starts the following row }
+            if (fpInitRow > 1) and ((ei mod fpInitRow) <> 0) then
+              ei := (ei div fpInitRow + 1) * fpInitRow;
+            fpInitK := ei;
+            Next;
+            while CBlockContinues do
+            begin
+              if CurTok.Kind = tkAmp then Next;
+              initExpr := ParseCExpr;
+              if fpInitN >= Length(fpInitIdx) then
+              begin
+                SetLength(fpInitIdx, fpInitN * 2 + 8);
+                SetLength(fpInitExpr, fpInitN * 2 + 8);
+              end;
+              fpInitIdx[fpInitN] := ei; fpInitExpr[fpInitN] := initExpr;
+              Inc(fpInitN);
+              if ei > fpInitMax then fpInitMax := ei;
+              Inc(ei);
+              if CurTok.Kind = tkComma then Next
+              else if CurTok.Kind <> tkEnd then Break;
+            end;
+            Expect(tkEnd, '}');
+            ei := fpInitK + fpInitRow;
+            if ei - 1 > fpInitMax then fpInitMax := ei - 1;
           end
           else
           begin
-            initExpr := AllocNode(AN_INT_LIT); ASTIVal[initExpr] := 0; ASTTk[initExpr] := Ord(tyPointer);
+            if CurTok.Kind = tkAmp then Next;   { `&func` == `func` }
+            initExpr := ParseCExpr;             { function name -> its address }
+            if fpInitN >= Length(fpInitIdx) then
+            begin
+              SetLength(fpInitIdx, fpInitN * 2 + 8);
+              SetLength(fpInitExpr, fpInitN * 2 + 8);
+            end;
+            fpInitIdx[fpInitN] := ei; fpInitExpr[fpInitN] := initExpr;
+            Inc(fpInitN);
+            if ei > fpInitMax then fpInitMax := ei;
+            Inc(ei);
           end;
-          idxLit := AllocNode(AN_INT_LIT); ASTIVal[idxLit] := ei; ASTTk[idxLit] := Ord(tyInteger);
-          idn := AllocNode(AN_IDENT); ASTIVal[idn] := idx; ASTTk[idn] := Ord(tyPointer);
-          inode := AllocNode(AN_INDEX); ASTLeft[inode] := idn; ASTRight[inode] := idxLit; ASTTk[inode] := Ord(tyPointer);
-          asn := AllocNode(AN_ASSIGN); ASTLeft[asn] := inode; ASTRight[asn] := initExpr; ASTTk[asn] := Ord(tyPointer);
-          seq := AllocNode(AN_SEQ); ASTLeft[seq] := asn; ASTRight[seq] := -1;
-          if head = -1 then begin head := seq; tail := seq; end
-          else begin ASTRight[tail] := seq; tail := seq; end;
-          Inc(ei);
           if CurTok.Kind = tkComma then Next
           else if CurTok.Kind <> tkEnd then Break;
         end;
         Expect(tkEnd, '}');
       end;
+      { the element count: [N], or for `[]` one past the highest index named }
+      fpInitCount := arrLen;
+      if idx < 0 then fpInitCount := fpInitMax + 1;
+      if fpInitCount < 1 then fpInitCount := 1;
+      { zero-fill every element the list does not name, then the named ones in
+        list order (a later designator for the same index wins, as in C) }
+      if fpInitHad then
+        for fpInitK := 0 to fpInitCount - 1 do
+        begin
+          fpInitHit := False;
+          for ei := 0 to fpInitN - 1 do
+            if fpInitIdx[ei] = fpInitK then fpInitHit := True;
+          if (not fpInitHit) and fpInitHad then
+          begin
+            initExpr := AllocNode(AN_INT_LIT); ASTIVal[initExpr] := 0; ASTTk[initExpr] := Ord(tyPointer);
+            CFpArrInitAppend(idx, fpInitK, initExpr, head, tail);
+          end;
+        end;
+      for ei := 0 to fpInitN - 1 do
+        if (fpInitIdx[ei] >= 0) and (fpInitIdx[ei] < fpInitCount) then
+          CFpArrInitAppend(idx, fpInitIdx[ei], fpInitExpr[ei], head, tail);
+      ei := fpInitCount;
       if idx < 0 then
       begin
         if ei < 1 then ei := 1;

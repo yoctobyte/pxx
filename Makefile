@@ -30404,6 +30404,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_crsysl26 | diff -u test/c_crtl_sys_syslog_h.expected -
 	./$(COMPILER) test/c_crtl_systemd_tail_batch3.c $(TESTTMP)/c_crsd3_26
 	$(TESTTMP)/c_crsd3_26 | diff -u test/c_crtl_systemd_tail_batch3.expected -
+	./$(COMPILER) test/c_local_function_pointer_array_designators.c $(TESTTMP)/c_lfpdes26
+	$(TESTTMP)/c_lfpdes26 | diff -u test/c_local_function_pointer_array_designators.expected -
 	./$(COMPILER) test/c_stale_nonconst_flag_dead_ternary_arm.c $(TESTTMP)/c_tnstale26
 	$(TESTTMP)/c_tnstale26 | diff -u test/c_stale_nonconst_flag_dead_ternary_arm.expected -
 	./$(COMPILER) -idirafter test/c_idirafter_dir test/c_idirafter.c $(TESTTMP)/c_idaft26
