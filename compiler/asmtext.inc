@@ -572,6 +572,12 @@ begin
   if CaseEqual(mnem, 'nop') then begin EncB($90); Exit; end;
   if CaseEqual(mnem, 'pause') then begin EncB($F3); EncB($90); Exit; end;   { F3 90 — the spin-wait hint: on a real core it throttles the loop and drains the store buffer, and on a hyperthread it yields the pipeline to the sibling. Decodes as NOP on anything that predates it, so it is always safe to emit. }
   if CaseEqual(mnem, 'cqo') then begin EncB($48); EncB($99); Exit; end;
+  { int3 and ud2, as in asmenc.inc (the both-encoders rule).
+    feature-c-inline-asm-int3-not-and-rainyday-units }
+  if CaseEqual(mnem, 'int3') then begin EncB($CC); Exit; end;
+  if CaseEqual(mnem, 'ud2') then begin EncB($0F); EncB($0B); Exit; end;
+  if CaseEqual(mnem, 'vzeroupper') then begin EncB($C5); EncB($F8); EncB($77); Exit; end;
+  if CaseEqual(mnem, 'vzeroall') then begin EncB($C5); EncB($FC); EncB($77); Exit; end;
   { CPU feature discovery. These gate any RUNTIME ISA dispatch — a program can
     pick a GP, SSE or AVX kernel only if it can ask what the CPU has — so they
     are worth having before a single vector opcode exists.

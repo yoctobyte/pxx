@@ -261,6 +261,7 @@ begin
     or CaseEqual(mn,'movzx') or CaseEqual(mn,'movsx')
     or CaseEqual(mn,'nop') or CaseEqual(mn,'cdq') or CaseEqual(mn,'leave')
     or CaseEqual(mn,'ret') or CaseEqual(mn,'cpuid')
+    or CaseEqual(mn,'int3') or CaseEqual(mn,'ud2')
     or CaseEqual(mn,'lfence') or CaseEqual(mn,'mfence') or CaseEqual(mn,'sfence');
 end;
 
@@ -444,6 +445,9 @@ begin
     this is written out. }
   if AttPeek = '-' then begin Inc(AttPos); Result := -AttParsePrimary(); Exit; end;
   if AttPeek = '+' then begin Inc(AttPos); Result := AttParsePrimary(); Exit; end;
+  { `~`, bitwise not, as gas: `andq $~0x4000, (%rsp)` clears EFLAGS.NT in
+    Rainyday's panictest. feature-c-inline-asm-int3-not-and-rainyday-units }
+  if AttPeek = '~' then begin Inc(AttPos); Result := not AttParsePrimary(); Exit; end;
   Result := AttParseNumber;
 end;
 
@@ -893,7 +897,7 @@ begin
 end;
 
 procedure AttParseOperand(slot: Integer);
-var disp: Int64; n: Integer; modCh: Char;
+var disp: Int64; n, gIdx: Integer; modCh: Char; nm: AnsiString;
 begin
   AsmOpKind[slot] := AOP_NONE;
   AsmOpReg[slot] := 0; AsmOpSize[slot] := 0; AsmOpVal[slot] := 0;
@@ -1101,10 +1105,48 @@ begin
     Exit;
   end;
 
+  { A named GLOBAL variable: `sym(%rip)`, `sym+8(%rip)`, or bare `sym`, as
+    gas reads it in 64-bit code. It becomes the Intel parser's AOP_GLOBAL, a
+    placeholder that the IR_ASM replay patches with EmitGlobRef -- which picks
+    rip-relative or absolute itself, so both spellings land the same address.
+    A local, a function or a thread-local is refused by name, as before.
+    Rainyday's syscall32test saves rsp to `saved_rsp(%rip)`.
+    feature-c-inline-asm-int3-not-and-rainyday-units }
   if AttIsAlpha(AttPeek) then
-    Error('C: inline asm template names the symbol "' + AttReadWord
-          + '", which is not supported — operands must be registers,'
-          + ' immediates or memory');
+  begin
+    nm := AttReadWord;
+    gIdx := FindSym(nm);
+    if (gIdx < 0) or (Syms[gIdx].Kind <> skGlobal) or AttSinkText or AttGasMode or
+       ((gIdx < Length(SymTlsOffset)) and (SymTlsOffset[gIdx] >= 0)) then
+      Error('C: inline asm template names the symbol "' + nm
+            + '", which is not supported — operands must be registers,'
+            + ' immediates, memory or a global variable');
+    disp := 0;
+    AttSkipSpace;
+    if (AttPeek = '+') or (AttPeek = '-') then disp := AttParseAddExpr;
+    AttSkipSpace;
+    if AttPeek = '(' then
+    begin
+      Inc(AttPos);
+      AttSkipSpace;
+      if (AttPeek <> '%') then
+        Error('C: inline asm template: a global may only be addressed as ' + nm + '(%rip)');
+      Inc(AttPos);
+      if AttPeek = '%' then Inc(AttPos);   { an extended template's %% }
+      if not CaseEqual(AttReadWord, 'rip') then
+        Error('C: inline asm template: a global may only be addressed as ' + nm + '(%rip)');
+      AttSkipSpace;
+      if AttPeek <> ')' then Error('C: inline asm template expected ) after %rip');
+      Inc(AttPos);
+    end;
+    AsmOpKind[slot] := AOP_GLOBAL;
+    AsmOpVal[slot] := Int64(Syms[gIdx].Offset) + disp;
+    AsmOpReg[slot] := -1;
+    AsmOpIndex[slot] := -1;
+    AsmOpScale[slot] := 1;
+    AsmOpSize[slot] := 0;
+    Exit;
+  end;
   Error('C: inline asm template has an operand it cannot read');
 end;
 
@@ -1203,7 +1245,12 @@ begin
          or CaseEqual(b,'pslld') or CaseEqual(b,'psrld') or CaseEqual(b,'psrad')
          or CaseEqual(b,'psllq') or CaseEqual(b,'psrlq')
          or CaseEqual(b,'pslldq') or CaseEqual(b,'psrldq')
-         or CaseEqual(b,'pshufd');
+         or CaseEqual(b,'pshufd')
+         { the AVX moves (Rainyday's avxtest; asmenc.inc has the encoding).
+           feature-c-inline-asm-int3-not-and-rainyday-units }
+         or CaseEqual(b,'vmovdqu') or CaseEqual(b,'vmovdqa')
+         or CaseEqual(b,'vmovups') or CaseEqual(b,'vmovaps')
+         or CaseEqual(b,'vmovupd') or CaseEqual(b,'vmovapd');
 end;
 
 { Split an AT&T mnemonic into its Intel base and the size its suffix names.

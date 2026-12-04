@@ -150,3 +150,7 @@ and <sys/fsuid.h> make captest, credtest, evtest and efaulttest static;
 timertest (helper mask) and threads (setxid order + the lost decrement,
 bug-c-an-unbraced-body-that-is-a-wrapped-call-is-pruned) fixed on the host.
 110 of 114 build; the four left are inline asm.
+
+2026-12-04 night: inline asm (int3, ~, AVX moves, globals as operands) and
+<ucontext.h>: ptracetest, panictest and avxtest build and pass on the host.
+113 of 114; syscall32test waits on feature-c-inline-asm-code32-mode.

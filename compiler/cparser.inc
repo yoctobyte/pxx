@@ -12883,6 +12883,18 @@ begin
           bytes of a pointer. bug-c-an-m-input-of-a-pointer-to-array-deref-reads-the-pointer }
         CAsmIsPtrToArrDeref(CAsmOps[i].Expr)) then
       memReg[i] := True;
+    { An "m" INPUT naming an ARRAY (`"m"(buf)` with `char buf[32]`): its
+      value is the decayed address, so the carrier copy stored that pointer
+      -- truncated to the element's width -- and the template read the
+      temporary, not the array. Bound by address like the dereferences above,
+      as the "=m" output of the same array already was. Rainyday's avxtest
+      shape (a ymm load from a static buffer).
+      feature-c-inline-asm-int3-not-and-rainyday-units }
+    if ((TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386)) and
+       (i >= CAsmOutCount) and (CAsmOps[i].TiedTo < 0) and (CAsmOps[i].Cons = 'm') and
+       (ASTKind[CAsmOps[i].Expr] = AN_IDENT) and (ASTIVal[CAsmOps[i].Expr] >= 0) and
+       Syms[ASTIVal[CAsmOps[i].Expr]].IsArray then
+      memReg[i] := True;
     { an "=m" OUTPUT on i386 keeps its copy, which is stored back after the
       block and so writes the right object; it would otherwise cost one of
       the five pool registers. }
@@ -13003,8 +13015,12 @@ begin
         pointer, and binding to that slot would read the address and encode a
         plausible wrong answer. Anything wider falls through to the carrier
         path below, which refuses it by name. }
+      { not an ARRAY input: that is bound by address (memReg), and taking
+        this shortcut left its address carrier unfilled -- an 8-byte local
+        `int loc[2]` read garbage }
       if (j >= 0) and ((Syms[j].Kind = skLocal) or (Syms[j].Kind = skParam))
-         and ((opSz[i] = 1) or (opSz[i] = 2) or (opSz[i] = 4) or (opSz[i] = 8)) then
+         and ((opSz[i] = 1) or (opSz[i] = 2) or (opSz[i] = 4) or (opSz[i] = 8))
+         and not memReg[i] then
         tmpSym[i] := j;
     end;
     opOwn[i] := tmpSym[i] < 0;

@@ -30604,6 +30604,16 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --target=aarch64 test/c_crtl_timerfd_fsuid_tid_address.c $(TESTTMP)/c_tfd26_a64 >/dev/null && \
 	  tools/expect_same.sh c_tfd26_a64 "$$(timeout 60 tools/run_target.sh aarch64 $(TESTTMP)/c_tfd26_a64)" "$$(timeout 20 $(TESTTMP)/c_tfd26_gcc)" || exit 1; \
 	else echo "=== c_tfd26: qemu-aarch64 absent, aarch64 NOT verified ==="; fi
+	# Inline asm Rainyday's units use: int3, ud2, `~` immediates, "m" array
+	# inputs, AVX moves and vzeroupper, globals named as operands, vs gcc
+	# -no-pie at -O0/-O2 and on i386. feature-c-inline-asm-int3-not-and-rainyday-units
+	./$(COMPILER) test/c_inline_asm_int3_ud2_not_vex_globals.c $(TESTTMP)/c_iasm26 > /dev/null
+	./$(COMPILER) -O2 test/c_inline_asm_int3_ud2_not_vex_globals.c $(TESTTMP)/c_iasm26_o2 > /dev/null
+	@gcc -no-pie -w -o $(TESTTMP)/c_iasm26_gcc test/c_inline_asm_int3_ud2_not_vex_globals.c
+	tools/expect_same.sh c_iasm26 "$$(timeout 20 $(TESTTMP)/c_iasm26)" "$$(timeout 20 $(TESTTMP)/c_iasm26_gcc)"
+	tools/expect_same.sh c_iasm26_o2 "$$(timeout 20 $(TESTTMP)/c_iasm26_o2)" "$$(timeout 20 $(TESTTMP)/c_iasm26_gcc)"
+	./$(COMPILER) --target=i386 test/c_inline_asm_int3_ud2_not_vex_globals.c $(TESTTMP)/c_iasm26_386 > /dev/null
+	tools/expect_same.sh c_iasm26_386 "$$(timeout 20 $(TESTTMP)/c_iasm26_386)" "$$(timeout 20 $(TESTTMP)/c_iasm26_gcc)"
 	./$(COMPILER) test/c_crtl_read_buffer.c $(TESTTMP)/c_rdbuf26
 	@gcc -w -o $(TESTTMP)/c_rdbuf26_gcc test/c_crtl_read_buffer.c
 	tools/expect_same.sh c_rdbuf26 "$$(timeout 20 $(TESTTMP)/c_rdbuf26)" "$$(timeout 20 $(TESTTMP)/c_rdbuf26_gcc)"

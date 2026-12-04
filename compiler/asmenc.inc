@@ -446,12 +446,18 @@ begin
     EncToAsmBuffer := False;
     Exit;
   end;
-  if (AsmOpKind[0] = AOP_MEMR) and (AsmOpKind[1] = AOP_IMM) then
+  if ((AsmOpKind[0] = AOP_MEMR) or (AsmOpKind[0] = AOP_GLOBAL)) and (AsmOpKind[1] = AOP_IMM) then
   begin
     { C6 /0 imm8 (1-byte) or C7 /0 imm32. Goes through the generic
       AsmModRM/AsmPrefixAndREX (which both now handle AOP_MEMR) instead of
-      x64_mov_mem_imm, which hardcodes an [rbp+disp] base. }
+      x64_mov_mem_imm, which hardcodes an [rbp+disp] base. A GLOBAL (a C
+      template's `movl $1, sym(%rip)`) takes the same path: AsmModRM records
+      its fixup, and EmitGlobRef sees the C6/C7 opcode and counts the
+      immediate behind it. Not the word form: 66 C7 carries two bytes where
+      EmitGlobRef would count four. feature-c-inline-asm-int3-not-and-rainyday-units }
     opSize := AsmOpSizeOf(1);
+    if (AsmOpKind[0] = AOP_GLOBAL) and (opSize = 2) then
+      Error('asm: a 16-bit store of an immediate to a global is not supported -- go through a register');
     AsmPrefixAndREX(opSize, 0, 0, 0);
     if opSize = 1 then AsmB($C6) else AsmB($C7);
     AsmModRM(0, 0);
@@ -460,8 +466,6 @@ begin
     else AsmI32(AsmOpVal[1]);
     Exit;
   end;
-  if (AsmOpKind[0] = AOP_GLOBAL) and (AsmOpKind[1] = AOP_IMM) then
-    Error('asm: mov global,imm not yet supported (x64_mov_mem_imm assumes an [rbp+disp] base) -- load the value into a register first');
   AsmEncodeALU($89, $8B, -1);
 end;
 
@@ -1092,7 +1096,7 @@ end;
 { Encode a single instruction whose mnemonic is in mn and whose operands have
   already been parsed into AsmOp[0..nops-1]. Returns False if mnemonic unknown. }
 function AsmDispatch(const mn: AnsiString; nops: Integer): Boolean;
-var opSize, rf, rh, ext, cc, r2: Integer; ssePfx, sseOp, sseSt: Integer; tail: AnsiString;
+var opSize, rf, rh, ext, cc, r2, vpp, vld, vst: Integer; ssePfx, sseOp, sseSt: Integer; tail: AnsiString;
 begin
   Result := True;
   if AsmSystemOp(mn, nops) then Exit;
@@ -1117,6 +1121,16 @@ begin
     subtracting ffffffffffffffff. clc/stc are deliberately NOT added beside it;
     nothing asks for them yet and an unused mnemonic is an untested one. }
   if CaseEqual(mn,'cmc')     then begin AsmB($F5); Exit; end;
+  { int3 (CC, the one-byte breakpoint a debugger plants; not `int $3`, CD 03,
+    which a tracer sees differently) and ud2 (0F 0B, the defined invalid
+    opcode). Rainyday's ptracetest stops its child on an int3.
+    feature-c-inline-asm-int3-not-and-rainyday-units }
+  if CaseEqual(mn,'int3')    then begin AsmB($CC); Exit; end;
+  if CaseEqual(mn,'ud2')     then begin AsmB($0F); AsmB($0B); Exit; end;
+  { vzeroupper / vzeroall: VEX C5 F8 77 / C5 FC 77, clearing the upper ymm
+    halves (or all of them) after AVX code, before SSE runs again. }
+  if CaseEqual(mn,'vzeroupper') then begin AsmB($C5); AsmB($F8); AsmB($77); Exit; end;
+  if CaseEqual(mn,'vzeroall')   then begin AsmB($C5); AsmB($FC); AsmB($77); Exit; end;
   { CPU feature discovery — see the twin block in asmtext.inc. cpuid clobbers
     eax/ebx/ecx/edx; xgetbv reads XCR<ecx> into edx:eax, which is how a program
     tells "the CPU has AVX" from "the OS actually saves the YMM state". Both
@@ -1228,6 +1242,26 @@ begin
       if CaseEqual(mn,'vmovapd') then sseOp := $29 else sseOp := $11;
       AsmVexEmit(1, 1, 0, AsmVexL(AsmOpSize[1]), sseOp, AsmOpReg[1], VEX_NO_VVVV, 0);
     end
+    else Error('asm: unsupported ' + mn + ' operand form');
+    Exit;
+  end;
+
+  { vmovdqu / vmovdqa / vmovups / vmovaps: the same two-operand load/store
+    pair, by prefix and opcode (F3 0F 6F/7F, 66 0F 6F/7F, 0F 10/11, 0F 28/29).
+    Rainyday's avxtest moves a ymm register to and from memory to check the
+    kernel saves the upper halves. feature-c-inline-asm-int3-not-and-rainyday-units }
+  if CaseEqual(mn,'vmovdqu') or CaseEqual(mn,'vmovdqa') or
+     CaseEqual(mn,'vmovups') or CaseEqual(mn,'vmovaps') then
+  begin
+    if nops <> 2 then Error('asm: ' + mn + ' needs two operands');
+    if CaseEqual(mn,'vmovdqu') then begin vpp := 2; vld := $6F; vst := $7F; end
+    else if CaseEqual(mn,'vmovdqa') then begin vpp := 1; vld := $6F; vst := $7F; end
+    else if CaseEqual(mn,'vmovups') then begin vpp := 0; vld := $10; vst := $11; end
+    else begin vpp := 0; vld := $28; vst := $29; end;
+    if (AsmOpKind[0] = AOP_REG) and (AsmOpSize[0] >= 16) then
+      AsmVexEmit(vpp, 1, 0, AsmVexL(AsmOpSize[0]), vld, AsmOpReg[0], VEX_NO_VVVV, 1)
+    else if (AsmOpKind[1] = AOP_REG) and (AsmOpSize[1] >= 16) then
+      AsmVexEmit(vpp, 1, 0, AsmVexL(AsmOpSize[1]), vst, AsmOpReg[1], VEX_NO_VVVV, 0)
     else Error('asm: unsupported ' + mn + ' operand form');
     Exit;
   end;
