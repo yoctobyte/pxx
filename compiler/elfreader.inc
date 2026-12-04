@@ -696,6 +696,23 @@ begin
   else ElfLnkStubSize := ELFLNK_STUB_SIZE_X64;
 end;
 
+{ --wrap=SYM (ld's): an UNDEFINED reference to SYM binds to __wrap_SYM, and
+  an undefined reference to __real_SYM binds to SYM. Definitions are not
+  touched, so the object that defines SYM keeps it, and a call SYM makes to
+  itself inside its own object is not wrapped (ld resolves those without the
+  symbol table too). Rainyday's GPU drivers wrap linux_pci_register_driver
+  and linux_pci_register_drm_driver. feature-a-link-wrap }
+function ElfLnkWrapName(const nm: AnsiString): AnsiString;
+begin
+  ElfLnkWrapName := nm;
+  if LinkWrapSyms = '' then Exit;
+  if Pos('|' + nm + '|', LinkWrapSyms) > 0 then
+    ElfLnkWrapName := '__wrap_' + nm
+  else if (Length(nm) > 7) and (Copy(nm, 1, 7) = '__real_')
+          and (Pos('|' + Copy(nm, 8, Length(nm) - 7) + '|', LinkWrapSyms) > 0) then
+    ElfLnkWrapName := Copy(nm, 8, Length(nm) - 7);
+end;
+
 function ElfLnkAddObject(const path: AnsiString): Boolean;
 var i, j, n, nsec, symEnts, bind, k, obj, kind, base, tgt, slot: Integer;
     stOff, stSize, stEnt, strTab, e, shndx, nameIdx, al, rOff, rEnt, sidx, symSec: Int64;
@@ -787,6 +804,7 @@ begin
         nm := ElfRdStr(strTab, nameIdx);
         if nm = '' then Continue;
         shndx := ElfRdU16(e + 6);
+        if shndx = 0 then nm := ElfLnkWrapName(nm);
         k := ElfLnkIntern(nm);
         symG[j] := k;
         if shndx = 0 then
@@ -1526,6 +1544,7 @@ begin
     Exit;
   end;
   nm := ElfRdStr(strTab, ElfRdU32(e));
+  if shndx = 0 then nm := ElfLnkWrapName(nm);
   g := ElfLnkFind(nm);
   if (g >= 0) and (ElfLnkDefObj[g] >= 0) then
   begin

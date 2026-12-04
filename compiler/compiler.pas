@@ -1781,6 +1781,7 @@ begin
   LoadOffset := 0;
   LdsoRunnable := False;
   LinkGcSections := True;
+  LinkWrapSyms := '';
   TlsMainInstalled := False;
   PeDllTlsIdxBss := -1;
   TlsBaseUsed := False;
@@ -2417,6 +2418,13 @@ begin
     else if LinkMode and (Copy(option, 1, 8) = '--entry=') then
     begin
       LinkEntryName := Copy(option, 9, Length(option) - 8);
+      Inc(i);
+    end
+    else if LinkMode and (Copy(option, 1, 7) = '--wrap=') and (Length(option) > 7) then
+    begin
+      { ld's --wrap=SYM, repeatable (Rainyday's GPU drivers): ElfLnkWrapName }
+      if LinkWrapSyms = '' then LinkWrapSyms := '|';
+      LinkWrapSyms := LinkWrapSyms + Copy(option, 8, Length(option) - 7) + '|';
       Inc(i);
     end
     else if LinkMode and (option = '--no-gc-sections') then

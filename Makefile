@@ -30452,6 +30452,15 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_redefsym26_run "$$($$d/p)" "$$(printf '%s\n' '[bsd] drv 42 k used=8' 'host h 8')" && \
 	  printf 'onlyone\n' > $$d/bad.syms && \
 	  tools/expect_same.sh c_redefsym26_bad "$$(./$(COMPILER) --emit-obj --shared-runtime --redefine-syms=$$d/bad.syms test/c_redefine_syms_driver.c $$d/b.o 2>&1; echo rc=$$?)" "$$(printf '%s\n' "pascal26:1: error: --redefine-syms: $$d/bad.syms:1: expected OLD NEW" 'rc=1')"
+	# pxx --link --wrap=SYM, ld's: an undefined reg binds to __wrap_reg and
+	# __real_reg to reg; the defining object's own call is not wrapped.
+	# gcc -Wl,--wrap=reg prints the same "1002 12". Rainyday's GPU drivers
+	# wrap linux_pci_register_driver. feature-a-link-wrap
+	@d=$(TESTTMP)/c_lwrap26; mkdir -p $$d && \
+	  ./$(COMPILER) --emit-obj --shared-runtime test/c_link_wrap_lib.c $$d/l.o >/dev/null && \
+	  ./$(COMPILER) --emit-obj --shared-runtime test/c_link_wrap_main.c $$d/m.o >/dev/null && \
+	  ./$(COMPILER) --link --wrap=reg -o $$d/p $$d/m.o $$d/l.o >/dev/null && \
+	  tools/expect_same.sh c_lwrap26 "$$($$d/p)" "1002 12"
 	./$(COMPILER) test/c_crtl_read_buffer.c $(TESTTMP)/c_rdbuf26
 	@gcc -w -o $(TESTTMP)/c_rdbuf26_gcc test/c_crtl_read_buffer.c
 	tools/expect_same.sh c_rdbuf26 "$$(timeout 20 $(TESTTMP)/c_rdbuf26)" "$$(timeout 20 $(TESTTMP)/c_rdbuf26_gcc)"

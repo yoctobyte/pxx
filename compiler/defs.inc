@@ -7215,6 +7215,7 @@ var
   LinkOutPath : AnsiString;   { --link -o <out>; '' means the LAST argument is the output }
   LinkEntryName : AnsiString; { --link -e <sym> / --entry=<sym>; '' = _start, else a synthesised one }
   LinkGcSections : Boolean;   { --link drops unreachable sections; --no-gc-sections keeps them }
+  LinkWrapSyms : AnsiString;  { --link --wrap=SYM, ld's: '|SYM|SYM2|'; ElfLnkWrapName }
   { True while the x86-64 encoder is writing into AsmBytes (inline asm) rather
     than into Code. EmitGlobRef's rip-relative peephole must not look back at
     Code[CodeLen-1] then -- the ModRM/SIB it would be rewriting is not there.
