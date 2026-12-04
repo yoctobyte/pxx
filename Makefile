@@ -30508,6 +30508,12 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --target=aarch64 test/c_crtl_getauxval_from_the_startup_stack.c $(TESTTMP)/c_auxv26_a64 >/dev/null && \
 	  tools/expect_same.sh c_auxv26_a64 "$$(timeout 60 tools/run_target.sh aarch64 $(TESTTMP)/c_auxv26_a64)" "$$(timeout 20 $(TESTTMP)/c_auxv26_gcc)" || exit 1; \
 	else echo "=== c_auxv26: qemu-aarch64 absent, aarch64 NOT verified ==="; fi
+	# A C program's own alternate stack survives sigaction(): the install
+	# re-registered pxx's over it. x86-64 only (the other arches still do).
+	# bug-a-the-signal-runtime-owns-the-alternate-stack-a-c-program-sets
+	./$(COMPILER) test/c_sigaltstack_survives_a_handler_install.c $(TESTTMP)/c_altkeep26 > /dev/null 2>&1
+	@gcc -w -o $(TESTTMP)/c_altkeep26_gcc test/c_sigaltstack_survives_a_handler_install.c
+	tools/expect_same.sh c_altkeep26 "$$(timeout 20 $(TESTTMP)/c_altkeep26)" "$$(timeout 20 $(TESTTMP)/c_altkeep26_gcc)"
 	./$(COMPILER) test/c_crtl_read_buffer.c $(TESTTMP)/c_rdbuf26
 	@gcc -w -o $(TESTTMP)/c_rdbuf26_gcc test/c_crtl_read_buffer.c
 	tools/expect_same.sh c_rdbuf26 "$$(timeout 20 $(TESTTMP)/c_rdbuf26)" "$$(timeout 20 $(TESTTMP)/c_rdbuf26_gcc)"

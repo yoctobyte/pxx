@@ -1,5 +1,5 @@
 ---
-title: "A C program built by pxx does not start with SS_DISABLE: the signal runtime registers its own alternate stack"
+title: "pxx's own alternate stack: threads do not start with SS_DISABLE, and the non-x86-64 installs still replace a program's stack"
 status: backlog
 owner: ""
 prio: 40
@@ -24,3 +24,18 @@ Direction: in a C-only program (no Pascal/NilPy exception runtime needing
 the overflow report), skip the runtime's alternate stack, or register it
 only while the program has none of its own and never on install.
 Check the overflow-report rows stay green.
+
+## Progress 2026-12-04 (claude-dupwt)
+
+x86-64's install now registers only when the thread has none:
+bug-a-x86-64-a-handler-install-replaced-the-programs-alternate-stack
+(row c_altkeep26). The main thread DOES start with SS_DISABLE (nothing is
+registered before the first install). Left:
+- i386, aarch64, arm32, riscv32 and xtensa installs still register at
+  every install (ir_codegen386.inc:513, ir_codegen_aarch64.inc:386,
+  ir_codegen_arm32.inc, ir_codegen_riscv32.inc:222,
+  ir_codegen_xtensa.inc:6603). The same query-first change applies.
+- Threads: the clone stub and palhostthread.pas register a stack in every
+  thread pxx starts (test_thread_sigalt26 relies on it for a worker's
+  overflow), so altstacktest's "thread has none" fails. Decide whether a
+  C-only program skips that, or leave it as a documented divergence.

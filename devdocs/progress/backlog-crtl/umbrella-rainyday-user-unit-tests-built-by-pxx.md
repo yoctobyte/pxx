@@ -94,6 +94,8 @@ FIXED (local, 2026-12-04): sigpipetest's send flags, threadnametest's names
 and a real sigaltstack, in feature-crtl-send-flags-thread-names-sigaltstack
 (row c_sndnm26). altstacktest's "none at first" / "thread has none" stay
 red until bug-a-the-signal-runtime-owns-the-alternate-stack-a-c-program-sets.
+UPDATE: on x86-64 only "thread has none" is left (c_altkeep26 fixed the
+install replacing the program's stack; Rainyday's replay found it).
 i386: bug-crtl-socketpair-and-real-sendmsg-are-64-bit-only.
 
 - altstacktest: crtl's sigaltstack (src/signal.c) is a stub that returns 0

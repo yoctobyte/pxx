@@ -1251,17 +1251,34 @@ begin
     measured, exit 139 with the hook never entered. SA_ONSTACK below is the
     other half; neither works alone.
 
-    Re-registering on every install is deliberate: sigaltstack is idempotent
-    with the same values, and one syscall per SetSignalHandler call is nothing
-    against needing a separate "have we done this yet" flag. Note the stack is
+    Every install asks the kernel (one query) rather than keeping a "have we
+    done this yet" flag, and registers only when the thread has none: see
+    below. Note the stack is
     PER-THREAD — a hook installed from a clone(2) thread gets the main thread's
     registration only, which is item 2 of this ticket and not addressed here.
 
     rdi carries the signal number into the rt_sigaction below, so it is parked
     in r8 across the call rather than reloaded. }
+  { ONLY WHEN THE THREAD HAS NONE. A C program that set its own alternate
+    stack (sigaltstack, then sigaction with SA_ONSTACK) had it replaced by
+    this one at the install, so its handler ran on pxx's stack and its
+    ucontext's uc_stack named pxx's (Rainyday's altstacktest). So the
+    current one is read back first (into the same stack_t) and pxx's is
+    registered only if ss_flags has SS_DISABLE (2). A Pascal program has
+    none of its own, so its first install registers as before.
+    bug-a-the-signal-runtime-owns-the-alternate-stack-a-c-program-sets }
   EmitAsmX64([
     'mov r8, rdi',
+    'xor edi, edi',                                   { new = nil }
+    'mov rsi, @glob', BSS_SIG_ALTSS,                  { old = &ss }
+    'mov rax, 131',                                { sigaltstack (query) }
+    'syscall',
     'mov rcx, @glob', BSS_SIG_ALTSS,
+    'test rax, rax',
+    'jnz .sigaltreg',                                 { query failed: register anyway }
+    'test byte [rcx+8], 2',                           { SS_DISABLE? }
+    'jz .sigaltkeep',                                 { a stack is set: keep it }
+    '.sigaltreg:',
     'mov rdx, @glob', BSS_SIG_ALTSTK,
     'mov [rcx], rdx',                                 { ss_sp = base of the buffer }
     'xor edx, edx',
@@ -1272,6 +1289,7 @@ begin
     'xor esi, esi',                                   { old = nil }
     'mov rax, 131',                                { sigaltstack }
     'syscall',
+    '.sigaltkeep:',
     'mov rdi, r8'
   ]);
   EmitAsmX64(['mov rcx, @glob', BSS_SIG_SCRATCH]);
