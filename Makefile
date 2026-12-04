@@ -30473,6 +30473,13 @@ test-core: $(COMPILER)
 	# gets no fall-through epilogue; vfall falls through and keeps its own.
 	tools/expect_same.sh c_deadepi_skips "$$(PXXDBG='a.deadepi:*' ./$(COMPILER) test/c_return_value_stays_in_rax.c $(TESTTMP)/c_deadepi 2>&1 | grep -cE 'skipped in (sc|uc|ss|us|si|ui|sl|ul|bo|pp|lp|sw|cu|vl|ret_str|nested|main|lab|loopend|swend|tailgoto|vfall)$$')" "21"
 	$(TESTTMP)/c_deadepi | diff -u test/c_return_value_stays_in_rax.expected -
+	# -O2 keeps a param in r14/r15 only when a loop uses it: the five no-loop
+	# params are turned away, the loop ones (for, while, do-while) are not.
+	n=$$(PXXDBG='a.rcloop:*' ./$(COMPILER) -O2 test/c_param_register_only_in_loops.c $(TESTTMP)/c_rcloop2 2>&1 | grep -cE 'a.rcloop no-loop (fwd3|fib|mix|sum_for|sum_while|dw) '); \
+	  [ $$n -eq 5 ] || { echo "c_rcloop: $$n params turned away, want 5"; exit 1; }
+	$(TESTTMP)/c_rcloop2 | diff -u test/c_param_register_only_in_loops.expected -
+	./$(COMPILER) -O3 test/c_param_register_only_in_loops.c $(TESTTMP)/c_rcloop3 > /dev/null
+	$(TESTTMP)/c_rcloop3 | diff -u test/c_param_register_only_in_loops.expected -
 	# AL is set only for a variadic or unprototyped callee (X64CallNeedsAl).
 	./$(COMPILER) -O0 test/c_vector_count_only_for_variadic_calls.c $(TESTTMP)/c_al0 > /dev/null
 	$(TESTTMP)/c_al0 | diff -u test/c_vector_count_only_for_variadic_calls.expected -

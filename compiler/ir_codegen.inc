@@ -16413,6 +16413,28 @@ end;
   (early prologue spill wrote it; stores dual-write it), so this is a pure read
   cache. Runs after IRVerify (IR complete) and before IROptimize, so it lands at
   the body's start; -O0/-O1 and non-x86-64 leave RcResidentCount at 0. }
+{ Is `sy` loaded or stored inside a loop: between a label and a later jump
+  (IR_JUMP, or IR_JUMP_IF_FALSE -- a do-while's back edge) that goes to it? }
+function RegcallSymUsedInLoop(sy: Integer): Boolean;
+var k, j, t: Integer;
+begin
+  RegcallSymUsedInLoop := False;
+  for k := 0 to IRCount - 1 do
+    if (IRKind[k] = IR_JUMP) or (IRKind[k] = IR_JUMP_IF_FALSE) then
+    begin
+      t := -1;
+      for j := 0 to k - 1 do
+        if (IRKind[j] = IR_LABEL) and (IRIVal[j] = IRA[k]) then begin t := j; Break; end;
+      if t < 0 then Continue;
+      for j := t to k do
+        if ((IRKind[j] = IR_LOAD_SYM) or (IRKind[j] = IR_STORE_SYM)) and (IRA[j] = sy) then
+        begin
+          RegcallSymUsedInLoop := True;
+          Exit;
+        end;
+    end;
+end;
+
 procedure RegcallAssignResidency;
 var pi, k, sy, nextReg, saveOff: Integer;
     addrTaken: Boolean;
@@ -16449,6 +16471,18 @@ begin
     if not RegcallScalarType(Procs[CurProc].Params[pi].TypeKind) then Continue;
     addrTaken := SymSlotEscapes(sy);
     if addrTaken then Continue;
+    { Only a param a LOOP reads or writes. Residency costs a save, a load and a
+      restore, ~15 bytes, and buys 1 byte per use (`mov rax, r14` against
+      `mov rax, [rbp-x]`); a plain L1 reload measured free (the regcall
+      phase-2 rejection), so outside a loop it was pure size. A three-line
+      forwarder paid 26 bytes for it; 6,141 kernel functions restored r14/r15
+      (Rainyday pc). PXXDBG=a.rcloop names each param it turns away. }
+    if not RegcallSymUsedInLoop(sy) then
+    begin
+      if PxxDbgWants('a.rcloop', '*') then
+        WriteLn(StdErr, 'PXXDBG a.rcloop no-loop ', Procs[CurProc].Name, ' ', Syms[sy].Name);
+      Continue;
+    end;
     { Reserve a frame slot for the caller's r14/r15 and save it. }
     FrameSize := AlignTo(FrameSize + 8, 8);
     saveOff := -FrameSize;

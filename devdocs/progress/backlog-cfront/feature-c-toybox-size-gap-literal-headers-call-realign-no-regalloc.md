@@ -317,5 +317,20 @@ The same differential found bug-c-unary-minus-on-unsigned-int-is-not-wrapped
 (fixed alongside). Lua objects: lvm 390,591 -> 363,019 (-7.1%), lcode
 332,465 -> 325,142, ltable 314,930 -> 311,445.
 
+
+## AL only for variadic calls; -O2 param residency only in loops (2026-12-04, claude-pxx)
+
+Instruction buckets of the Rainyday pc kernel (pxx 1,442,597 code bytes in
+381,757 instructions; gcc 734,261 in 185,336) named two cheap patterns:
+`xor eax, eax` before 13,822 calls (AL matters only to a variadic callee),
+and a save/load/restore of r14/r15 in thousands of short functions whose
+params no loop touches. X64CallNeedsAl and RegcallSymUsedInLoop: pc kernel
+text 1,482,153 -> 1,458,913 -> 1,378,004 (gcc 832,289); boots, test PASS.
+
+Biggest remaining bucket: 367 KB of `mov` to/from [rbp] slots, 25% of the
+code, which is the register allocator's job. Also seen: `and rsp, -16`
+realigns around calls whose frame alignment is known, `push rax; pop rdi`
+argument shuffles.
+
 Still open here: (3) register allocation for locals (revived by the owner
 2026-12-04, see feature-opt-o3-register-pressure).
