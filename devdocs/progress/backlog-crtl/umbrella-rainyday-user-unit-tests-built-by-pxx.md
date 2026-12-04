@@ -1,0 +1,101 @@
+---
+title: "Rainyday's user/ unit tests (97) built by pxx on crtl pass as the gcc builds do"
+status: backlog
+owner: claude-dupwt
+prio: 70
+area: crtl
+created: 2026-12-04
+found-by: rainyday (UNITCC=pxx in its tools/units.sh, pxx 7137e0bf64)
+---
+
+# Rainyday's user/ unit tests built by pxx
+
+Rainyday's last gcc-only part is user/: 97 unit tests built with gcc and
+glibc. They cover the Linux syscall surface, so they are a broad test of
+crtl. Every one passes gcc-built on the pxx kernel.
+
+Repro (Rainyday tree, its newest commit):
+  UNITCC=pxx PXX=.../pascal26 BUSYBOX=~/rainyday-payload/busybox-pxx2829 \
+    tools/units.sh kernel/build/pxx/rainyday.elf <test>
+Compile only: `pascal26 --threadsafe -Iinclude/uapi user/<t>.c out`.
+Error list: /scratch/rainyday/work/pxxuser-compile-errors.txt. Consoles:
+/scratch/rainyday/work/pxxunits/console, pxxunits.out.
+
+## A. Compile: 72/97 build. The 25 that don't, by first error
+
+- Missing functions:
+  - mincore (memtest, rangetest, mincoretest, vmatest)
+  - process_vm_readv (accesstest, landlocktest)
+  - clock_adjtime (timextest)
+  - mq_timedreceive (mqtest)
+  - sigwaitinfo (captest)
+  - readahead (misctest)
+  - clock_getcpuclockid (timertest)
+  - sched_rr_get_interval (systest)
+  - setdomainname (nstest)
+  - getcpu (smptest)
+  - ualarm (dritest)
+- Missing constants: SHM_DEST (ipctest), MADV_COLD (madvtest),
+  FALLOC_FL_COLLAPSE_RANGE (falloctest), PTHREAD_PRIO_INHERIT (futextest).
+- Headers:
+  - siginfo's si_syscall (seccomptest);
+  - struct clone_args from linux/sched.h (pidtest.c:171);
+  - host headers crtl lacks: mqueue.h, sys/user.h, sys/fsuid.h,
+    linux/kcmp.h, linux/membarrier.h, linux/futex.h, ucontext.h.
+- Inline asm:
+  - `int3` (ptracetest:309);
+  - `vmovdqu` (avxtest);
+  - a named symbol operand "saved_rsp" (syscall32test:62);
+  - "expected a number" in a template (panictest:68).
+
+## B. Runtime: of the 72 that build, these fail (all pass gcc-built)
+
+- seccompnotif HANGS after "through-addfd" (the child says 'errno 0 0',
+  not 'errno -1 13'). It stops the whole run: first.
+- altstacktest: every check fails from "none at first" on (sigaltstack?).
+- sigpipetest: send() without MSG_NOSIGNAL gives EPIPE but no SIGPIPE
+  (unix stream and dgram, tcp).
+- threadnametest: pthread_setname_np/getname read back ''.
+- threads: FAIL.
+- proctabletest: pthread_create EAGAIN.
+- sigtest: "alarm left" (errno 4).
+- randtest: at_random EFAULT (getauxval(AT_RANDOM)).
+- pidnstest: "blocked signal kept for init".
+- mprottest: mprotect RW of a read-only shared map is not EACCES.
+- reftest: past the map limit, ENOENT instead of ENOMEM.
+
+smaptest and nxtest segfault on purpose (they print ok).
+
+## Done when
+
+All 97 build with UNITCC=pxx and units.sh passes as the gcc build does.
+Each fix gets its own done ticket and row. This umbrella keeps the tally.
+
+## seccompnotif: found (claude-dupwt, 2026-12-04)
+
+The filter matches `nr == SYS_mkdir` (83). crtl's C mkdir goes to
+__pxx_mkdir -> PalBackendMkdir, which always calls mkdirat (258), so the
+child's mkdir is never notified: it succeeds ("errno 0 0"), and the parent
+waits on a notification that never comes. glibc calls mkdir (83) on
+x86-64 (its mkdir.c uses __NR_mkdir where the arch has it). The fix is
+crtl's C mkdir using SYS_mkdir where defined; rmdir likewise (SYS_rmdir,
+not unlinkat). The general point: crtl's syscall CHOICE is observable
+(seccomp, strace, audit), so wrapper by wrapper it should match glibc's on
+each arch. Audit the other *at substitutions too.
+
+## altstacktest and sigpipetest: found (claude-dupwt, 2026-12-04)
+
+- altstacktest: crtl's sigaltstack (src/signal.c) is a stub that returns 0
+  and does nothing. Fix: rt sigaltstack syscall. Check that sigaction
+  passes SA_ONSTACK through.
+- sigpipetest: PalSend/PalSendTo always add MSG_NOSIGNAL (platform.pas,
+  deliberate for Pascal sockets), and crtl's C send goes through it. glibc
+  passes the caller's flags unchanged. Fix: crtl's send/sendto/sendmsg make
+  the syscall with the caller's flags.
+- threadnametest: pthread_setname_np/getname_np are stubs (src/pthread.c).
+  Fix: prctl(PR_SET_NAME) for the calling thread and
+  /proc/self/task/<tid>/comm for another, as glibc.
+- randtest: getauxval reads /proc/self/auxv (src/sys/auxv.c) rather than
+  the vector the kernel put above envp at startup, as glibc does. To check on
+  Rainyday: does its /proc/self/auxv exist and hold this process's
+  AT_RANDOM? Reading the startup vector would remove the /proc dependency.
