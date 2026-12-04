@@ -195,3 +195,33 @@ int clone(int (*fn)(void *), void *stack, int flags, void *arg, ...)
   if (pid == 0) _exit(fn(arg));
   return (int)pid;
 }
+
+/* sched_rr_get_interval(2) and getcpu(2), the kernel's calls. umbrella-rainyday-user-unit-tests-built-by-pxx */
+int sched_rr_get_interval(pid_t pid, struct timespec *tp)
+{
+#ifdef SYS_sched_rr_get_interval
+  return (int)syscall(SYS_sched_rr_get_interval, (long)pid, (long)tp);
+#else
+  (void)pid; (void)tp;
+  errno = ENOSYS;
+  return -1;
+#endif
+}
+
+int getcpu(unsigned int *cpu, unsigned int *node)
+{
+#ifdef SYS_getcpu
+  return (int)syscall(SYS_getcpu, (long)cpu, (long)node, 0L);
+#else
+  (void)cpu; (void)node;
+  errno = ENOSYS;
+  return -1;
+#endif
+}
+
+/* sched_getcpu(3): the CPU this thread is running on, or -1. */
+int sched_getcpu(void)
+{
+  unsigned int cpu;
+  return getcpu(&cpu, 0) == 0 ? (int)cpu : -1;
+}

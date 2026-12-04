@@ -1066,12 +1066,40 @@ int clock_getres(int clk_id, struct timespec *res)
   return 0;
 }
 
+/* SIGEV_THREAD timers. The kernel has no such notification: as glibc, a
+   helper thread waits for the timer's signal (SIGEV_THREAD_ID aimed at it)
+   and calls the function. The thread half lives in pthread.c, which sets
+   this hook from a constructor, so a program that never includes
+   <pthread.h> does not pull threads in and still gets ENOTSUP. Such a
+   timer's id is CRTL_TT_TAG | slot; __crtl_tt_kid maps the slot to the
+   kernel's id, so the other timer_* calls work on both kinds.
+   umbrella-rainyday-user-unit-tests-built-by-pxx */
+#define CRTL_TT_TAG   0x40000000L
+#define CRTL_TT_SLOTS 256
+int __crtl_tt_kid[CRTL_TT_SLOTS];
+int (*__crtl_tt_create_hook)(clockid_t clk, struct sigevent *sevp, int *slot);
+void (*__crtl_tt_delete_hook)(int slot);
+
+static long crtl_tt_kernel_id(timer_t t)
+{
+  long v = (long)(intptr_t)t;
+  if ((v & CRTL_TT_TAG) && (v & ~CRTL_TT_TAG) < CRTL_TT_SLOTS)
+    return __crtl_tt_kid[v & ~CRTL_TT_TAG];
+  return v;
+}
+
 int timer_create(clockid_t clk, struct sigevent *sevp, timer_t *timerid)
 {
 #ifdef SYS_timer_create
   int kid = -1;
   long r;
-  if (sevp && sevp->sigev_notify == SIGEV_THREAD) { errno = ENOTSUP; return -1; }
+  if (sevp && sevp->sigev_notify == SIGEV_THREAD) {
+    int slot;
+    if (!__crtl_tt_create_hook) { errno = ENOTSUP; return -1; }
+    if (__crtl_tt_create_hook(clk, sevp, &slot) < 0) return -1;
+    *timerid = (timer_t)(intptr_t)(CRTL_TT_TAG | slot);
+    return 0;
+  }
   r = syscall(SYS_timer_create, (long)clk, sevp, &kid);
   if (r < 0) return -1;
   *timerid = (timer_t)(intptr_t)kid;
@@ -1084,7 +1112,7 @@ int timer_create(clockid_t clk, struct sigevent *sevp, timer_t *timerid)
 int timer_settime(timer_t timerid, int flags, const struct itimerspec *new_value, struct itimerspec *old_value)
 {
 #ifdef SYS_timer_settime
-  return (int)syscall(SYS_timer_settime, (long)(intptr_t)timerid, (long)flags, new_value, old_value);
+  return (int)syscall(SYS_timer_settime, crtl_tt_kernel_id(timerid), (long)flags, new_value, old_value);
 #else
   (void)timerid; (void)flags; (void)new_value; (void)old_value; errno = ENOSYS; return -1;
 #endif
@@ -1093,7 +1121,7 @@ int timer_settime(timer_t timerid, int flags, const struct itimerspec *new_value
 int timer_gettime(timer_t timerid, struct itimerspec *curr_value)
 {
 #ifdef SYS_timer_gettime
-  return (int)syscall(SYS_timer_gettime, (long)(intptr_t)timerid, curr_value);
+  return (int)syscall(SYS_timer_gettime, crtl_tt_kernel_id(timerid), curr_value);
 #else
   (void)timerid; (void)curr_value; errno = ENOSYS; return -1;
 #endif
@@ -1102,7 +1130,7 @@ int timer_gettime(timer_t timerid, struct itimerspec *curr_value)
 int timer_getoverrun(timer_t timerid)
 {
 #ifdef SYS_timer_getoverrun
-  return (int)syscall(SYS_timer_getoverrun, (long)(intptr_t)timerid);
+  return (int)syscall(SYS_timer_getoverrun, crtl_tt_kernel_id(timerid));
 #else
   (void)timerid; errno = ENOSYS; return -1;
 #endif
@@ -1111,8 +1139,27 @@ int timer_getoverrun(timer_t timerid)
 int timer_delete(timer_t timerid)
 {
 #ifdef SYS_timer_delete
-  return (int)syscall(SYS_timer_delete, (long)(intptr_t)timerid);
+  long v = (long)(intptr_t)timerid;
+  if ((v & CRTL_TT_TAG) && (v & ~CRTL_TT_TAG) < CRTL_TT_SLOTS) {
+    int slot = (int)(v & ~CRTL_TT_TAG);
+    long r = syscall(SYS_timer_delete, (long)__crtl_tt_kid[slot]);
+    if (r == 0 && __crtl_tt_delete_hook) __crtl_tt_delete_hook(slot);
+    return (int)r;
+  }
+  return (int)syscall(SYS_timer_delete, v);
 #else
   (void)timerid; errno = ENOSYS; return -1;
 #endif
+}
+
+/* clock_getcpuclockid(3), as glibc: MAKE_PROCESS_CPUCLOCK(pid, CPUCLOCK_SCHED),
+   checked with clock_getres. umbrella-rainyday-user-unit-tests-built-by-pxx */
+int clock_getcpuclockid(int pid, clockid_t *clk)
+{
+  struct timespec ts;
+  clockid_t c = (clockid_t)(((unsigned int)~pid << 3) | 2);
+  if (pid == 0) { *clk = 2; return 0; }        /* CLOCK_PROCESS_CPUTIME_ID */
+  if (clock_getres(c, &ts) != 0) return errno == EINVAL ? 3 : errno;   /* ESRCH */
+  *clk = c;
+  return 0;
 }

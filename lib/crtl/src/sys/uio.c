@@ -38,12 +38,18 @@ ssize_t writev(int fd, const struct iovec *iov, int iovcnt)
 #endif
 }
 
+/* The offset goes as (low, high) words. A 64-bit kernel takes ALL of it
+   from the low register (pos_from_hilo shifts the high one out), so the low
+   word is the whole offset cast to unsigned long: 32 bits on ILP32, all 64
+   on LP64. It was masked to 32 bits everywhere, so on x86-64 an offset at
+   or past 4 GiB was read from (offset mod 4 GiB).
+   umbrella-rainyday-user-unit-tests-built-by-pxx */
 ssize_t preadv(int fd, const struct iovec *iov, int iovcnt, off_t offset)
 {
 #ifdef SYS_preadv
   unsigned long long o = (unsigned long long)offset;
   return (ssize_t)syscall(SYS_preadv, (long)fd, (long)iov, (long)iovcnt,
-                          (long)(unsigned long)(o & 0xffffffffu),
+                          (long)(unsigned long)o,
                           (long)(unsigned long)(o >> 32));
 #else
   (void)fd; (void)iov; (void)iovcnt; (void)offset;
@@ -57,10 +63,69 @@ ssize_t pwritev(int fd, const struct iovec *iov, int iovcnt, off_t offset)
 #ifdef SYS_pwritev
   unsigned long long o = (unsigned long long)offset;
   return (ssize_t)syscall(SYS_pwritev, (long)fd, (long)iov, (long)iovcnt,
-                          (long)(unsigned long)(o & 0xffffffffu),
+                          (long)(unsigned long)o,
                           (long)(unsigned long)(o >> 32));
 #else
   (void)fd; (void)iov; (void)iovcnt; (void)offset;
+  errno = ENOSYS;
+  return -1;
+#endif
+}
+
+/* process_vm_readv/writev(2), the kernel's calls. umbrella-rainyday-user-unit-tests-built-by-pxx */
+ssize_t process_vm_readv(pid_t pid, const struct iovec *local, unsigned long liovcnt,
+                         const struct iovec *remote, unsigned long riovcnt,
+                         unsigned long flags)
+{
+#ifdef SYS_process_vm_readv
+  return (ssize_t)syscall(SYS_process_vm_readv, (long)pid, (long)local, (long)liovcnt,
+                          (long)remote, (long)riovcnt, (long)flags);
+#else
+  (void)pid; (void)local; (void)liovcnt; (void)remote; (void)riovcnt; (void)flags;
+  errno = ENOSYS;
+  return -1;
+#endif
+}
+
+ssize_t process_vm_writev(pid_t pid, const struct iovec *local, unsigned long liovcnt,
+                          const struct iovec *remote, unsigned long riovcnt,
+                          unsigned long flags)
+{
+#ifdef SYS_process_vm_writev
+  return (ssize_t)syscall(SYS_process_vm_writev, (long)pid, (long)local, (long)liovcnt,
+                          (long)remote, (long)riovcnt, (long)flags);
+#else
+  (void)pid; (void)local; (void)liovcnt; (void)remote; (void)riovcnt; (void)flags;
+  errno = ENOSYS;
+  return -1;
+#endif
+}
+
+/* preadv2/pwritev2(2): the offset split low/high as preadv's (the kernel
+   joins the halves on every arch), then the flags. */
+ssize_t preadv2(int fd, const struct iovec *iov, int iovcnt, off_t offset, int flags)
+{
+#ifdef SYS_preadv2
+  unsigned long long o = (unsigned long long)offset;
+  return (ssize_t)syscall(SYS_preadv2, (long)fd, (long)iov, (long)iovcnt,
+                          (long)(unsigned long)o,
+                          (long)(unsigned long)(o >> 32), (long)flags);
+#else
+  (void)fd; (void)iov; (void)iovcnt; (void)offset; (void)flags;
+  errno = ENOSYS;
+  return -1;
+#endif
+}
+
+ssize_t pwritev2(int fd, const struct iovec *iov, int iovcnt, off_t offset, int flags)
+{
+#ifdef SYS_pwritev2
+  unsigned long long o = (unsigned long long)offset;
+  return (ssize_t)syscall(SYS_pwritev2, (long)fd, (long)iov, (long)iovcnt,
+                          (long)(unsigned long)o,
+                          (long)(unsigned long)(o >> 32), (long)flags);
+#else
+  (void)fd; (void)iov; (void)iovcnt; (void)offset; (void)flags;
   errno = ENOSYS;
   return -1;
 #endif

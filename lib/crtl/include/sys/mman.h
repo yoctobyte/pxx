@@ -51,6 +51,13 @@
 #define MADV_NOHUGEPAGE 15
 #define MADV_DONTDUMP   16
 #define MADV_DODUMP     17
+#define MADV_FREE       8
+#define MADV_WIPEONFORK 18
+#define MADV_KEEPONFORK 19
+#define MADV_COLD       20
+#define MADV_PAGEOUT    21
+#define MADV_POPULATE_READ  22
+#define MADV_POPULATE_WRITE 23
 
 #define MS_ASYNC      1
 #define MS_INVALIDATE 2
@@ -116,5 +123,9 @@ extern int   memfd_create(const char *name, unsigned int flags);
    and ".." are passed to open, as glibc does). wlroots' util/shm.c makes its wl_shm pools with it. */
 extern int   shm_open(const char *name, int oflag, mode_t mode);
 extern int   shm_unlink(const char *name);
+
+/* mincore(2): one byte per page of [addr, addr+len), bit 0 = resident.
+   umbrella-rainyday-user-unit-tests-built-by-pxx */
+extern int   mincore(void *addr, size_t len, unsigned char *vec);
 
 #endif

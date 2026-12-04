@@ -316,6 +316,9 @@ struct sockaddr_storage {
 #define MSG_CTRUNC 8
 #define MSG_EOR 0x80
 #define MSG_CMSG_CLOEXEC 0x40000000
+#define MSG_WAITFORONE   0x10000
+#define MSG_BATCH        0x40000
+#define MSG_ZEROCOPY     0x4000000
 #define MSG_MAXIOVLEN 16
 
 /* Scatter/gather I/O. struct iovec USED to be defined here, with a comment
@@ -417,5 +420,15 @@ int getpeername(int sockfd, struct sockaddr *addr, socklen_t *addrlen);
 ssize_t sendmsg(int sockfd, const struct msghdr *msg, int flags);
 ssize_t recvmsg(int sockfd, struct msghdr *msg, int flags);
 int socketpair(int domain, int type, int protocol, int sv[2]);
+/* sendmmsg/recvmmsg(2): several messages per call; msg_len is each one's
+   byte count. umbrella-rainyday-user-unit-tests-built-by-pxx */
+struct mmsghdr {
+  struct msghdr msg_hdr;
+  unsigned int  msg_len;
+};
+struct timespec;
+int sendmmsg(int sockfd, struct mmsghdr *msgvec, unsigned int vlen, int flags);
+int recvmmsg(int sockfd, struct mmsghdr *msgvec, unsigned int vlen, int flags,
+             struct timespec *timeout);
 
 #endif

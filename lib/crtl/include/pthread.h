@@ -137,6 +137,9 @@ int pthread_rwlockattr_init(pthread_rwlockattr_t *a);
 int pthread_rwlockattr_destroy(pthread_rwlockattr_t *a);
 
 pthread_t pthread_self(void);
+/* pthread_getcpuclockid(3): the thread's CPU-time clock (a pthread_t here is
+   the tid): the kernel's MAKE_THREAD_CPUCLOCK(tid, CPUCLOCK_SCHED). umbrella-rainyday-user-unit-tests-built-by-pxx */
+int pthread_getcpuclockid(pthread_t t, clockid_t *clk);
 int  pthread_equal(pthread_t a, pthread_t b);
 
 /* THE LINK NAMES ARE crtl's OWN, not the POSIX ones. The thread runtime under

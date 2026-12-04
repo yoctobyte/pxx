@@ -52,3 +52,15 @@ int ntp_gettime(struct ntptimeval *ntv)
   ntv->tai = tntx.tai;
   return rc;
 }
+
+/* clock_adjtime(2), the kernel's call: a clock state, or -1. umbrella-rainyday-user-unit-tests-built-by-pxx */
+int clock_adjtime(int clk_id, struct timex *tx)
+{
+#ifdef SYS_clock_adjtime
+  return (int)syscall(SYS_clock_adjtime, (long)clk_id, (long)tx);
+#else
+  (void)clk_id; (void)tx;
+  errno = ENOSYS;
+  return -1;
+#endif
+}

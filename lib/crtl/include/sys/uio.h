@@ -35,5 +35,24 @@ ssize_t readv(int fd, const struct iovec *iov, int iovcnt);
 ssize_t writev(int fd, const struct iovec *iov, int iovcnt);
 ssize_t preadv(int fd, const struct iovec *iov, int iovcnt, off_t offset);
 ssize_t pwritev(int fd, const struct iovec *iov, int iovcnt, off_t offset);
+/* preadv2/pwritev2(2): with per-call RWF_* flags; offset -1 is the file
+   position. umbrella-rainyday-user-unit-tests-built-by-pxx */
+#define RWF_HIPRI     0x01
+#define RWF_DSYNC     0x02
+#define RWF_SYNC      0x04
+#define RWF_NOWAIT    0x08
+#define RWF_APPEND    0x10
+#define RWF_NOAPPEND  0x20
+ssize_t preadv2(int fd, const struct iovec *iov, int iovcnt, off_t offset, int flags);
+ssize_t pwritev2(int fd, const struct iovec *iov, int iovcnt, off_t offset, int flags);
+
+/* process_vm_readv/writev(2): copy between this process and pid's memory.
+   umbrella-rainyday-user-unit-tests-built-by-pxx */
+ssize_t process_vm_readv(pid_t pid, const struct iovec *local, unsigned long liovcnt,
+                         const struct iovec *remote, unsigned long riovcnt,
+                         unsigned long flags);
+ssize_t process_vm_writev(pid_t pid, const struct iovec *local, unsigned long liovcnt,
+                          const struct iovec *remote, unsigned long riovcnt,
+                          unsigned long flags);
 
 #endif

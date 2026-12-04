@@ -115,3 +115,20 @@ i386: bug-crtl-socketpair-and-real-sendmsg-are-64-bit-only.
   the vector the kernel put above envp at startup, as glibc does. To check on
   Rainyday: does its /proc/self/auxv exist and hold this process's
   AT_RANDOM? Reading the startup vector would remove the /proc dependency.
+
+## Tally 2026-12-04 evening (claude-dupwt, local commits, not pushed yet)
+
+Compile: of the 25 that did not build, these build now: memtest, rangetest,
+mincoretest, vmatest, accesstest, landlocktest, timextest, mqtest, timertest,
+systest, nstest, smptest, ipctest, madvtest, falloctest, captest
+(feature-crtl-rainyday-unit-test-functions-batch and siblings). Still not:
+futextest and misctest (feature-crtl-robust-and-pi-mutex-attributes),
+pidtest (struct clone_args), the host-header and inline-asm ones.
+
+Runtime, per rainyday's replay at -smp 4: sigtest, randtest, cputimetest,
+sigpipetest, threadnametest and proctabletest ok. altstacktest: only
+"thread has none". threads: setuid changes only the calling thread
+(status 6). That needs glibc's setxid broadcast, next. smptest "munmap seen
+by the other CPU": bug-c-a-discarded-volatile-read-is-pruned (compiler).
+Also from rainyday: crtl's stdout is not fully buffered on a pipe or
+file, as glibc's is (randtest raced on it). To check.

@@ -749,3 +749,106 @@ int pthread_detach(pthread_t t) {
   __pxx_pmutex_unlock(&pxx_thr_reg_lock);
   return found ? 0 : 3;                  /* ESRCH */
 }
+
+/* pthread_getcpuclockid(3): ((~tid) << 3) | CPUCLOCK_PERTHREAD (4) |
+   CPUCLOCK_SCHED (2), as glibc. umbrella-rainyday-user-unit-tests-built-by-pxx */
+int pthread_getcpuclockid(pthread_t t, clockid_t *clk)
+{
+  *clk = (clockid_t)(((unsigned int)~(unsigned int)t << 3) | 6);
+  return 0;
+}
+
+/* ---- SIGEV_THREAD timers: the thread half (see timer_create in time.c) ----
+   One helper thread per timer blocks CRTL_TT_SIG and waits for it with
+   sigwaitinfo. The kernel timer is SIGEV_THREAD_ID aimed at that thread,
+   so only it is signalled, and it calls the function once per expiration
+   (glibc starts a fresh thread per call; here they run one after another on
+   the helper). timer_delete deletes the kernel timer, then stops the helper
+   with a tgkill of the same signal. The signal is the kernel's last
+   realtime one (64): crtl reserves none, so a program that sends 64 to the
+   whole process while such a timer exists may wake a helper. That is a
+   documented limit, not a guard.
+   umbrella-rainyday-user-unit-tests-built-by-pxx */
+#define CRTL_TT_SIG 64
+struct crtl_tt {
+  void        (*fn)(union sigval);
+  union sigval  val;
+  volatile int  tid;
+  volatile int  stop;
+  volatile int  used;
+};
+static struct crtl_tt crtl_tt_rec[256];
+static pthread_mutex_t crtl_tt_lock = PTHREAD_MUTEX_INITIALIZER;
+extern int __crtl_tt_kid[256];
+extern int (*__crtl_tt_create_hook)(clockid_t clk, struct sigevent *sevp, int *slot);
+extern void (*__crtl_tt_delete_hook)(int slot);
+
+static void *crtl_tt_main(void *a)
+{
+  struct crtl_tt *r = (struct crtl_tt *)a;
+  sigset_t set;
+  siginfo_t si;
+  sigemptyset(&set);
+  sigaddset(&set, CRTL_TT_SIG);
+  pthread_sigmask(SIG_BLOCK, &set, 0);
+  r->tid = (int)syscall(SYS_gettid);
+  for (;;) {
+    if (sigwaitinfo(&set, &si) != CRTL_TT_SIG) continue;
+    if (r->stop) break;
+    r->fn(r->val);
+  }
+  r->used = 0;
+  return 0;
+}
+
+static int crtl_tt_create(clockid_t clk, struct sigevent *sev, int *slotp)
+{
+  struct sigevent k;
+  struct crtl_tt *r = 0;
+  pthread_t th;
+  int i, kid = -1, e;
+  __pxx_pmutex_lock(&crtl_tt_lock);
+  for (i = 0; i < 256; i++)
+    if (!crtl_tt_rec[i].used) { r = &crtl_tt_rec[i]; r->used = 1; break; }
+  __pxx_pmutex_unlock(&crtl_tt_lock);
+  if (!r) { errno = EAGAIN; return -1; }
+  r->fn = sev->sigev_notify_function;
+  r->val = sev->sigev_value;
+  r->tid = 0;
+  r->stop = 0;
+  if (pthread_create(&th, (pthread_attr_t *)sev->sigev_notify_attributes, crtl_tt_main, r) != 0) {
+    r->used = 0;
+    errno = EAGAIN;
+    return -1;
+  }
+  pthread_detach(th);
+  while (!r->tid) sched_yield();
+  memset(&k, 0, sizeof k);
+  k.sigev_value.sival_ptr = r;
+  k.sigev_signo = CRTL_TT_SIG;
+  k.sigev_notify = SIGEV_THREAD_ID;
+  k.sigev_notify_thread_id = r->tid;
+  if (syscall(SYS_timer_create, (long)clk, (long)&k, (long)&kid) < 0) {
+    e = errno;
+    r->stop = 1;
+    syscall(SYS_tgkill, (long)getpid(), (long)r->tid, (long)CRTL_TT_SIG);
+    errno = e;
+    return -1;
+  }
+  __crtl_tt_kid[i] = kid;
+  *slotp = i;
+  return 0;
+}
+
+static void crtl_tt_delete(int slot)
+{
+  struct crtl_tt *r = &crtl_tt_rec[slot];
+  r->stop = 1;
+  syscall(SYS_tgkill, (long)getpid(), (long)r->tid, (long)CRTL_TT_SIG);
+}
+
+__attribute__((constructor)) static void crtl_tt_init(void)
+{
+  __crtl_tt_create_hook = crtl_tt_create;
+  __crtl_tt_delete_hook = crtl_tt_delete;
+}

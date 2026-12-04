@@ -66,17 +66,26 @@ void *mmap64(void *addr, size_t length, int prot, int flags, int fd, off_t offse
   return mmap(addr, length, prot, flags, fd, offset);
 }
 
+/* munmap and mprotect set errno from the PAL's -errno. They returned -1
+   with errno untouched, so a caller saw a stale value (Rainyday's madvtest
+   expects EPERM for a sealed range). umbrella-rainyday-user-unit-tests-built-by-pxx */
 int munmap(void *addr, size_t length) {
+  int rc;
   if (!addr) return 0;
-  return __pxx_munmap(addr, (long)length) < 0 ? -1 : 0;
+  rc = __pxx_munmap(addr, (long)length);
+  if (rc < 0) { errno = -rc; return -1; }
+  return 0;
 }
 
 /* Real now — tcc's protect_pages needs it to flip written code pages to
    executable. A no-op success here used to be honest only because nothing was
    ever really mapped; with anonymous mmap live it would be a lie. */
 int mprotect(void *addr, size_t length, int prot) {
+  int rc;
   if (!addr) return 0;
-  return __pxx_mprotect(addr, (long)length, prot) < 0 ? -1 : 0;
+  rc = __pxx_mprotect(addr, (long)length, prot);
+  if (rc < 0) { errno = -rc; return -1; }
+  return 0;
 }
 
 /* msync(2): with file mappings real, flushing one is real too. */
@@ -216,4 +225,16 @@ int shm_unlink(const char *name)
   char path[9 + NAME_MAX + 1];
   if (shm_path(name, path) < 0) return -1;
   return unlink(path);
+}
+
+/* mincore(2), the kernel's call. umbrella-rainyday-user-unit-tests-built-by-pxx */
+int mincore(void *addr, size_t len, unsigned char *vec)
+{
+#ifdef SYS_mincore
+  return (int)syscall(SYS_mincore, (long)addr, (long)len, (long)vec);
+#else
+  (void)addr; (void)len; (void)vec;
+  errno = ENOSYS;
+  return -1;
+#endif
 }

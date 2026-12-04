@@ -100,6 +100,9 @@ int setpgrp(void);
    any alarm it replaced -- 0 when none was pending. A part-second left rounds
    UP to 1, because 0 is already spoken for. alarm(0) cancels. */
 unsigned int alarm(unsigned int seconds);
+/* ualarm(3): alarm in microseconds over setitimer, with an interval; returns
+   the old timer's remaining microseconds. */
+useconds_t ualarm(useconds_t usecs, useconds_t interval);
 /* gethostname/sethostname. gethostname READS uname(2)'s nodename rather than
    issuing its own syscall -- they are the same string, and Linux's gethostname
    is a libc function over uname on every architecture that dropped the legacy
@@ -120,6 +123,8 @@ int gethostname(char *name, size_t len);
 long gethostid(void);
 /* sethostname(2): root only; EPERM otherwise. */
 int sethostname(const char *name, size_t len);
+/* setdomainname(2). umbrella-rainyday-user-unit-tests-built-by-pxx */
+int setdomainname(const char *name, size_t len);
 
 /* acct(2): turn process accounting on for a file, or off with NULL. Root only;
    EPERM otherwise, and ENOSYS where the kernel was built without it.

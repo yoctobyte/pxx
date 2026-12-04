@@ -287,3 +287,23 @@ ssize_t vmsplice(int fd, const struct iovec *iov, size_t nr_segs, unsigned int f
   (void)fd; (void)iov; (void)nr_segs; (void)flags; errno = ENOSYS; return -1;
 #endif
 }
+
+/* readahead(2). The 64-bit offset goes in one register on 64-bit targets,
+   as a lo/hi pair on i386, and as an aligned pair after a pad on arm32
+   (EABI). umbrella-rainyday-user-unit-tests-built-by-pxx */
+ssize_t readahead(int fd, off64_t offset, size_t count)
+{
+#if defined(SYS_readahead) && defined(__SIZEOF_LONG__) && __SIZEOF_LONG__ == 8
+  return (ssize_t)syscall(SYS_readahead, (long)fd, (long)offset, (long)count);
+#elif defined(SYS_readahead) && defined(__i386__)
+  return (ssize_t)syscall(SYS_readahead, (long)fd, (long)(unsigned long)offset,
+                          (long)(offset >> 32), (long)count);
+#elif defined(SYS_readahead) && defined(__arm__)
+  return (ssize_t)syscall(SYS_readahead, (long)fd, 0L, (long)(unsigned long)offset,
+                          (long)(offset >> 32), (long)count);
+#else
+  (void)fd; (void)offset; (void)count;
+  errno = ENOSYS;
+  return -1;
+#endif
+}

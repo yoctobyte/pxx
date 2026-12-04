@@ -30526,6 +30526,16 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --threadsafe --target=aarch64 test/c_crtl_sigtimedwait_info_and_300_threads.c $(TESTTMP)/c_swinfo26_a64 >/dev/null && \
 	  tools/expect_same.sh c_swinfo26_a64 "$$(timeout 60 tools/run_target.sh aarch64 $(TESTTMP)/c_swinfo26_a64)" "$$(timeout 30 $(TESTTMP)/c_swinfo26_gcc)" || exit 1; \
 	else echo "=== c_swinfo26: qemu-aarch64 absent, aarch64 NOT verified ==="; fi
+	# The functions, constants and fixes Rainyday's unit tests needed (mincore,
+	# process_vm_readv, getcpu, clock/pthread cpuclock ids, adjtime, ualarm,
+	# readahead, preadv/pwritev past 4 GiB, preadv2, mqueue.h, sendmmsg/
+	# recvmmsg, SIGEV_THREAD timers, munmap's errno) vs gcc. x86-64 only:
+	# qemu-user lacks process_vm_readv, preadv2 and SIGEV_THREAD_ID timers,
+	# and i386 lacks socketpair (bug-crtl-socketpair-and-real-sendmsg-are-64-bit-only).
+	# feature-crtl-rainyday-unit-test-functions-batch
+	./$(COMPILER) --threadsafe test/c_crtl_rainyday_unit_batch.c $(TESTTMP)/c_rdbatch26 > /dev/null
+	@gcc -w -pthread -o $(TESTTMP)/c_rdbatch26_gcc test/c_crtl_rainyday_unit_batch.c
+	tools/expect_same.sh c_rdbatch26 "$$(timeout 30 $(TESTTMP)/c_rdbatch26)" "$$(timeout 30 $(TESTTMP)/c_rdbatch26_gcc)"
 	./$(COMPILER) test/c_crtl_read_buffer.c $(TESTTMP)/c_rdbuf26
 	@gcc -w -o $(TESTTMP)/c_rdbuf26_gcc test/c_crtl_read_buffer.c
 	tools/expect_same.sh c_rdbuf26 "$$(timeout 20 $(TESTTMP)/c_rdbuf26)" "$$(timeout 20 $(TESTTMP)/c_rdbuf26_gcc)"

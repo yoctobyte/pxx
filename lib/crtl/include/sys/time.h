@@ -67,4 +67,8 @@ extern int settimeofday(const struct timeval *tv, const struct timezone *tz);
     }                                                         \
   } while (0)
 
+/* adjtime(3): slew the clock by delta, over adjtimex's single-shot offset;
+   old receives the adjustment still outstanding. umbrella-rainyday-user-unit-tests-built-by-pxx */
+int adjtime(const struct timeval *delta, struct timeval *olddelta);
+
 #endif

@@ -67,3 +67,34 @@ int settimeofday(const struct timeval *tv, const struct timezone *tz)
   errno = ENOSYS;
   return -1;
 }
+
+#include <sys/timex.h>
+#include <string.h>
+/* adjtime(3), as glibc: ADJ_OFFSET_SINGLESHOT (0x8001) with the delta in
+   microseconds, or ADJ_OFFSET_SS_READ (0xa001) to only read; EINVAL for a
+   delta beyond what the kernel's offset holds. umbrella-rainyday-user-unit-tests-built-by-pxx */
+int adjtime(const struct timeval *delta, struct timeval *olddelta)
+{
+  struct timex tx;
+  long long us;
+  memset(&tx, 0, sizeof tx);
+  if (delta) {
+    us = (long long)delta->tv_sec * 1000000 + delta->tv_usec;
+    if (delta->tv_sec > 2145 || delta->tv_sec < -2145) { errno = EINVAL; return -1; }
+    tx.modes = 0x8001;
+    tx.offset = (long)us;
+  } else
+    tx.modes = 0xa001;
+  if (adjtimex(&tx) < 0) return -1;
+  if (olddelta) {
+    long off = tx.offset;
+    if (off < 0) {
+      olddelta->tv_sec = -(-off / 1000000);
+      olddelta->tv_usec = -(-off % 1000000);
+    } else {
+      olddelta->tv_sec = off / 1000000;
+      olddelta->tv_usec = off % 1000000;
+    }
+  }
+  return 0;
+}

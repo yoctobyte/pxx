@@ -135,4 +135,11 @@ int unshare(int flags);
 int clone(int (*fn)(void *), void *stack, int flags, void *arg, ...);
 int setns(int fd, int nstype);
 
+struct timespec;
+/* sched_rr_get_interval(2); getcpu(2) (glibc 2.29, _GNU_SOURCE).
+   umbrella-rainyday-user-unit-tests-built-by-pxx */
+int sched_rr_get_interval(pid_t pid, struct timespec *tp);
+int getcpu(unsigned int *cpu, unsigned int *node);
+int sched_getcpu(void);
+
 #endif

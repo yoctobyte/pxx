@@ -37,6 +37,7 @@
 #include <malloc.h>
 #include <math.h>
 #include <mntent.h>
+#include <mqueue.h>
 #include <net/if.h>
 #include <netdb.h>
 #include <netinet/ether.h>

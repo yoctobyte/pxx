@@ -120,6 +120,10 @@ int clock_gettime(int clk_id, struct timespec *tp);
 /* clock_getres(2): the clock's resolution. Xorg reads it to decide whether
    CLOCK_MONOTONIC_COARSE is fine-grained enough (os/utils.c). */
 int clock_getres(int clk_id, struct timespec *res);
+/* clock_getcpuclockid(3): the CPU-time clock of process pid (0 = this one),
+   the kernel's encoding ((~pid << 3) | CPUCLOCK_SCHED); ESRCH for no such
+   process. Returns the error number. umbrella-rainyday-user-unit-tests-built-by-pxx */
+int clock_getcpuclockid(int pid, clockid_t *clk);
 /* C11 timespec_get: TIME_UTC is the realtime clock; returns base, or 0 */
 #define TIME_UTC 1
 int timespec_get(struct timespec *ts, int base);

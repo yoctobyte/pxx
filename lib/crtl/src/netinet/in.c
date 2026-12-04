@@ -941,3 +941,39 @@ int socketpair(int domain, int type, int protocol, int sv[2]) {
 /* (poll lives in poll.c, over the PAL's set poll. A second, "optimistic"
    poll here reported every fd ready and ignored the timeout; whichever copy
    a link took decided whether an event loop waited or spun.) */
+
+/* sendmmsg/recvmmsg(2), the kernel's calls where crtl's msghdr is the
+   kernel's (64-bit, as sendmsg above); elsewhere one sendmsg/recvmsg per
+   entry, which is what the kernel does inside. umbrella-rainyday-user-unit-tests-built-by-pxx */
+int sendmmsg(int sockfd, struct mmsghdr *msgvec, unsigned int vlen, int flags)
+{
+#if defined(__CRTL_REAL_MSG) && defined(SYS_sendmmsg)
+  return (int)syscall(SYS_sendmmsg, (long)sockfd, (long)msgvec, (long)vlen, (long)flags);
+#else
+  unsigned int i;
+  for (i = 0; i < vlen; i++) {
+    ssize_t r = sendmsg(sockfd, &msgvec[i].msg_hdr, flags);
+    if (r < 0) return i ? (int)i : -1;
+    msgvec[i].msg_len = (unsigned int)r;
+  }
+  return (int)i;
+#endif
+}
+
+int recvmmsg(int sockfd, struct mmsghdr *msgvec, unsigned int vlen, int flags,
+             struct timespec *timeout)
+{
+#if defined(__CRTL_REAL_MSG) && defined(SYS_recvmmsg)
+  return (int)syscall(SYS_recvmmsg, (long)sockfd, (long)msgvec, (long)vlen, (long)flags,
+                      (long)timeout);
+#else
+  unsigned int i;
+  (void)timeout;
+  for (i = 0; i < vlen; i++) {
+    ssize_t r = recvmsg(sockfd, &msgvec[i].msg_hdr, i ? (flags | MSG_DONTWAIT) : flags);
+    if (r < 0) return i ? (int)i : -1;
+    msgvec[i].msg_len = (unsigned int)r;
+  }
+  return (int)i;
+#endif
+}

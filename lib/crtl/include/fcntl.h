@@ -253,4 +253,8 @@ ssize_t splice(int fd_in, off_t *off_in, int fd_out, off_t *off_out, size_t len,
 ssize_t tee(int fd_in, int fd_out, size_t len, unsigned int flags);
 ssize_t vmsplice(int fd, const struct iovec *iov, size_t nr_segs, unsigned int flags);
 
+/* readahead(2): start reading [offset, offset+count) of fd into the page
+   cache. umbrella-rainyday-user-unit-tests-built-by-pxx */
+ssize_t readahead(int fd, off64_t offset, size_t count);
+
 #endif

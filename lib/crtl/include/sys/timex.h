@@ -130,5 +130,7 @@ struct ntptimeval {
 int adjtimex(struct timex *ntx);
 int ntp_adjtime(struct timex *tntx);
 int ntp_gettime(struct ntptimeval *ntv);
+/* clock_adjtime(2): adjtimex on a given clock. Same return convention. */
+int clock_adjtime(int clk_id, struct timex *tx);
 
 #endif

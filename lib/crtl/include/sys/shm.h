@@ -46,6 +46,12 @@ typedef unsigned long shmatt_t;
 /* Commands for shmctl, beyond the IPC_* ones. */
 #define SHM_LOCK    11   /* lock segment (root only) */
 #define SHM_UNLOCK  12   /* unlock segment (root only) */
+/* shm_perm.mode bits the kernel reports (IPC_STAT). umbrella-rainyday-user-unit-tests-built-by-pxx */
+#define SHM_DEST    01000   /* marked for removal, destroyed on last detach */
+#define SHM_LOCKED  02000   /* locked in memory (SHM_LOCK) */
+/* shmget flags */
+#define SHM_HUGETLB    04000
+#define SHM_NORESERVE  010000
 
 /* ipcs(1) commands. */
 #define SHM_STAT      13

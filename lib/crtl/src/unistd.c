@@ -2171,3 +2171,34 @@ void closefrom(int lowfd)
   if (max > 1048576) max = 1048576;
   for (fd = lowfd; fd < max; fd++) close((int)fd);
 }
+
+/* setdomainname(2). umbrella-rainyday-user-unit-tests-built-by-pxx */
+int setdomainname(const char *name, size_t len)
+{
+#ifdef SYS_setdomainname
+  return (int)syscall(SYS_setdomainname, (long)name, (long)len);
+#else
+  (void)name; (void)len;
+  errno = ENOSYS;
+  return -1;
+#endif
+}
+
+/* ualarm(3), as glibc: setitimer(ITIMER_REAL) with it_value = usecs and
+   it_interval = interval, split into seconds and microseconds; the result is
+   the old it_value in microseconds. struct itimerval is four longs. */
+useconds_t ualarm(useconds_t usecs, useconds_t interval)
+{
+#ifdef SYS_setitimer
+  long nv[4], ov[4];
+  nv[0] = (long)(interval / 1000000); nv[1] = (long)(interval % 1000000);
+  nv[2] = (long)(usecs / 1000000);    nv[3] = (long)(usecs % 1000000);
+  ov[0] = ov[1] = ov[2] = ov[3] = 0;
+  if (syscall(SYS_setitimer, 0L, (long)nv, (long)ov) < 0) return (useconds_t)-1;
+  return (useconds_t)(ov[2] * 1000000 + ov[3]);
+#else
+  (void)usecs; (void)interval;
+  errno = ENOSYS;
+  return (useconds_t)-1;
+#endif
+}
