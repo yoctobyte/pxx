@@ -94,3 +94,26 @@ give the same nm type, except s08, where a zero-initialised `__thread` is
 (elfreader.inc: "pxx writes no .tbss"). It costs the zero bytes in the TLS
 template, and pxx --link refuses a foreign object's NOBITS TLS input. No
 regression since 11-19. Nothing is open on the pxx side.
+
+## Re-measured 2026-12-04 (pxx2), pxx 3bb2ff572a
+
+A full rebuild in a scratch clone of Rainyday (be6ce51): tools/rump-build.sh
+(476 compiles, gcc), then tools/rump-pxx-build.sh with ALLPXX=1.
+
+- Before the fix (pxx at fe035fa88f, the same as latest-4d085d6d80 on this
+  point): 39 of the 476 files were refused with "redefinition of 'struct
+  __ctassert__INCLUDE_LEVEL___N_struct'". pxx did not define gcc's
+  __COUNTER__ or __INCLUDE_LEVEL__, so NetBSD's __CTASSERT named two asserts
+  on one line number of two headers alike. That was silent until eed11b7189
+  (a struct redefined with a different body is refused). Fixed in 3bb2ff572a.
+- After: all 476 compile. All 19 archives rumpnic links are pxx objects
+  only. rumpnic links (gcc's librumpuser), and so does rumpnic.pxx (463 rump
+  objects and 15 hosted ones, linked by pxx, nothing of gcc's).
+- tools/rumpnictest.sh with Rainyday's gcc kernel passes all six:
+  e1000, rtl8139 (IOMMU=1, as uid 150) and virtio, each for rumpnic and
+  for rumpnic.pxx (DHCP, ping, HTTP fetch with the right md5).
+
+Note for a frozen compiler: PXX must point into a tree with compiler/builtin
+and lib/ beside it (as tools/pxx_publish_latest.sh lays it out). A bare copy
+of pascal26 fails 458 files with "unit source not found: builtinheap".
+Nothing is open on the pxx side.
