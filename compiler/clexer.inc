@@ -785,7 +785,7 @@ begin
     begin
       case Source[SrcPos] of
         ' ', #9, #11, #12, #13: Inc(SrcPos);   { C6.4 whitespace incl. vtab #11 / form-feed #12 }
-        #1: Inc(SrcPos);   { preprocessor blue-paint marker — not a token }
+        #1, #2: Inc(SrcPos);   { preprocessor blue-paint / no-paste markers — not tokens }
         #10: begin Inc(SrcLine); Inc(SrcPos); end;
         '#': CLexLineMarker;   { -g origin marker, see below }
         '[':

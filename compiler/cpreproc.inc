@@ -1288,7 +1288,7 @@ end;
 
 procedure CPSkipExprSpace;
 begin
-  while (CPExprPos <= CPExprEnd) and (CPExprText[CPExprPos] in [' ', #9]) do
+  while (CPExprPos <= CPExprEnd) and (CPExprText[CPExprPos] in [' ', #9, #1, #2]) do
     Inc(CPExprPos);
 end;
 
@@ -2180,9 +2180,42 @@ begin
     if CPrepChars[a + i - 1] <> w[i] then begin Result := False; Exit; end;
 end;
 
+{ An expansion spliced into the output text must not glue onto the
+  punctuator before it: `#define K -1` then `-K` is the two tokens `-` `-1`,
+  but as text it read back as `--1`, a pre-decrement ("++/-- operand is not
+  an lvalue"; systemd's `[-KEY_SPEC_THREAD_KEYRING] = ..` designators). Called
+  with the output length from before the splice: when the characters either
+  side of that junction are both punctuators that can combine, a space goes
+  between them -- what gcc's avoid_paste does. Only the junction is checked;
+  pasting that `##` asks for never comes through here. The separator is #2,
+  not a space: gcc's separator is not white space to `#x` (XSTR(-K1) is
+  "--1"), so stringification and `##` strip it as they strip the #1 paint
+  marker, and the C lexer skips it like white space.
+  bug-c-a-macro-expansion-pastes-onto-the-punctuator-before-it }
+function CPPasteProne(c: Char): Boolean;
+begin
+  Result := c in ['+', '-', '&', '|', '<', '>', '=', '!', '*', '/', '%', '^', '#', ':', '.'];
+end;
+
+{ ...and the other end of the splice: the expansion's last character
+  against the source character that follows it (`#define EQ =` then
+  `z EQ= 5` is `=` `=`, not `==`). }
+procedure CPAvoidPasteNext(var dst: AnsiString; next: Char);
+begin
+  if (Length(dst) > 0) and CPPasteProne(dst[Length(dst)]) and CPPasteProne(next) then
+    AppendChar(dst, #2);
+end;
+
+procedure CPAvoidPasteAt(var dst: AnsiString; oldLen: Integer);
+begin
+  if (oldLen > 0) and (Length(dst) > oldLen) and
+     CPPasteProne(dst[oldLen]) and CPPasteProne(dst[oldLen + 1]) then
+    dst := Copy(dst, 1, oldLen) + #2 + Copy(dst, oldLen + 1, Length(dst) - oldLen);
+end;
+
 procedure CPExpandFunction(mi: Integer; const src: AnsiString;
   argCount, level: Integer; var dst: AnsiString);
-var p, last, a, b, ai, argBase, argP, k, savedSlot, q: Integer;
+var p, last, a, b, ai, argBase, argP, k, savedSlot, q, pasteAt: Integer;
     pasteNext: Boolean;   { previous body token was `##` — next operand is pasted }
     vaEmpty: Boolean;     { `, ## __VA_ARGS__` with no variadic arguments }
     vaSp, vaAny: Boolean; { `#__VA_ARGS__`: white space seen since the last character }
@@ -2253,7 +2286,7 @@ begin
       vaHas := False;
       if argCount > CPMParamCount[mi] then
         for ai := CPArgStart[argBase + CPMParamCount[mi]] to CPArgEnd[argBase + argCount - 1] do
-          if not (src[ai] in [' ', #9, #10, #13, #1]) then begin vaHas := True; Break; end;
+          if not (src[ai] in [' ', #9, #10, #13, #1, #2]) then begin vaHas := True; Break; end;
       if vaHas then
       begin
         vaOptClose := k;
@@ -2363,7 +2396,7 @@ begin
           vaSp := False; vaAny := False;
           for k := CPArgStart[argBase + CPMParamCount[mi]] to CPArgEnd[argBase + argCount - 1] do
           begin
-            if src[k] = #1 then Continue;
+            if (src[k] = #1) or (src[k] = #2) then Continue;
             if src[k] in [' ', #9, #10, #13] then begin vaSp := True; Continue; end;
             if vaSp and vaAny then AppendChar(dst, ' ');
             vaSp := False; vaAny := True;
@@ -2383,7 +2416,7 @@ begin
           AppendChar(dst, '"');
           for k := CPArgStart[argBase + ai] to CPArgEnd[argBase + ai] do
           begin
-            if src[k] = #1 then Continue;   { strip paint markers }
+            if (src[k] = #1) or (src[k] = #2) then Continue;   { strip paint and no-paste markers }
             if (src[k] = '"') or (src[k] = '\') then AppendChar(dst, '\');
             AppendChar(dst, src[k]);
           end;
@@ -2445,7 +2478,7 @@ begin
           end;
           if pasteNext then
             for k := CPArgStart[argBase + CPMParamCount[mi]] to CPArgEnd[argBase + argCount - 1] do
-              begin if src[k] <> #1 then AppendChar(dst, src[k]); end
+              begin if (src[k] <> #1) and (src[k] <> #2) then AppendChar(dst, src[k]); end
           else
           begin
             CPSetExpandedArgLength(level, 0);
@@ -2460,7 +2493,9 @@ begin
               CPArgStart[argBase + CPMParamCount[mi]],
               CPArgEnd[argBase + argCount - 1]);
             if savedSlot >= 0 then CPActiveMacros[savedSlot] := mi;
+            pasteAt := Length(dst);
             CPAppendExpandedArgToDst(level, dst);
+            CPAvoidPasteAt(dst, pasteAt);
           end;
         end;
         pasteNext := False;
@@ -2482,7 +2517,7 @@ begin
       if (ai >= 0) and (ai < argCount) and pasteNext then
       begin
         for k := CPArgStart[argBase + ai] to CPArgEnd[argBase + ai] do
-          if src[k] <> #1 then AppendChar(dst, src[k]);   { raw, paint stripped }
+          if (src[k] <> #1) and (src[k] <> #2) then AppendChar(dst, src[k]);   { raw, paint stripped }
         pasteNext := False;
         Continue;
       end;
@@ -2500,7 +2535,9 @@ begin
           if CPActiveMacros[k] = mi then begin savedSlot := k; CPActiveMacros[k] := -1; Break; end;
         CPExpandRangeForArgLevel(level, src, CPArgStart[argBase + ai], CPArgEnd[argBase + ai]);
         if savedSlot >= 0 then CPActiveMacros[savedSlot] := mi;
+        pasteAt := Length(dst);
         CPAppendExpandedArgToDst(level, dst);
+        CPAvoidPasteAt(dst, pasteAt);
       end
       else
       begin
@@ -2655,7 +2692,7 @@ procedure CPExpandRange(const src: AnsiString; first, last, level: Integer;
   var dst: AnsiString);
 var
   p, a, b, mi, q, depth, argc, argBase, ai: Integer;
-  q2, grpEnd, tailMi: Integer;
+  q2, grpEnd, tailMi, pasteAt: Integer;
   paintedOnly: Boolean;   { an active (painted) function-like name: resume after it }
   expanded, combined: AnsiString;
   quote: Char;
@@ -2775,6 +2812,7 @@ begin
              CPStrTailFuncMacro(expanded, tailMi) and
              (not CPMacroIsActive(tailMi)) then
             grpEnd := CPBalancedGroupEnd(src, q2, last);
+          pasteAt := Length(dst);
           if grpEnd > 0 then
           begin
             combined := expanded + Copy(src, q2, grpEnd - q2);
@@ -2783,6 +2821,8 @@ begin
           end
           else
             dst := dst + expanded;
+          CPAvoidPasteAt(dst, pasteAt);
+          if p <= last then CPAvoidPasteNext(dst, src[p]);
         end;
       end
       else
@@ -2909,6 +2949,7 @@ begin
                (tailMi <> mi) and
                (not CPMacroIsActive(tailMi)) then
               grpEnd := CPBalancedGroupEnd(src, q2, last);
+            pasteAt := Length(dst);
             if grpEnd > 0 then
             begin
               combined := expanded + Copy(src, q2, grpEnd - q2);
@@ -2917,12 +2958,14 @@ begin
             end
             else
               dst := dst + expanded;
+            CPAvoidPasteAt(dst, pasteAt);
           end;
           
           if paintedOnly then
             paintedOnly := False   { resume right after the name }
           else if (q <= last) and (src[q] = ')') then Inc(q);
           p := q;
+          if p <= last then CPAvoidPasteNext(dst, src[p]);
         end;
       end;
       end;   { if not dynMacroHit }
