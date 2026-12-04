@@ -17,6 +17,7 @@
 #include <sys/utsname.h>
 #include <sys/syscall.h>
 #include <sys/resource.h>  /* nice() is getpriority + setpriority */
+#include <sys/stat.h>      /* get_current_dir_name compares $PWD with . */
 #include <stdarg.h>
 
 extern int __pxx_open(const char *path, int flags, int mode);
@@ -1917,6 +1918,42 @@ int close_range(unsigned int first, unsigned int last, int flags)
   errno = ENOSYS;
   return -1;
 #endif
+}
+
+int dup3(int oldfd, int newfd, int flags)
+{
+#ifdef SYS_dup3
+  return (int)syscall(SYS_dup3, (long)oldfd, (long)newfd, (long)flags);
+#else
+  (void)oldfd; (void)newfd; (void)flags;
+  errno = ENOSYS;
+  return -1;
+#endif
+}
+
+ssize_t copy_file_range(int fd_in, off_t *off_in, int fd_out, off_t *off_out,
+                        size_t len, unsigned int flags)
+{
+#ifdef SYS_copy_file_range
+  return (ssize_t)syscall(SYS_copy_file_range, (long)fd_in, off_in, (long)fd_out, off_out,
+                          (long)len, (long)flags);
+#else
+  (void)fd_in; (void)off_in; (void)fd_out; (void)off_out; (void)len; (void)flags;
+  errno = ENOSYS;
+  return -1;
+#endif
+}
+
+/* glibc: $PWD when it names the same directory as ".", so a path through a
+   symlink survives; otherwise getcwd's answer. Either way malloc'd. */
+char *get_current_dir_name(void)
+{
+  const char *pwd = getenv("PWD");
+  struct stat a, b;
+  if (pwd && pwd[0] == '/' && stat(pwd, &a) == 0 && stat(".", &b) == 0 &&
+      a.st_dev == b.st_dev && a.st_ino == b.st_ino)
+    return strdup(pwd);
+  return getcwd(0, 0);
 }
 
 int renameat2(int olddirfd, const char *oldpath, int newdirfd, const char *newpath,

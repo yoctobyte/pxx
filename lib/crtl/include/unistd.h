@@ -319,6 +319,13 @@ int syncfs(int fd);
 #define CLOSE_RANGE_CLOEXEC   (1U << 2)
 #endif
 int close_range(unsigned int first, unsigned int last, int flags);
+/* More of the same (systemd): dup2 with O_CLOEXEC, the in-kernel copy, and
+   glibc's malloc'd working directory that prefers $PWD when it is still
+   right. feature-crtl-dup3-copy-file-range-get-current-dir-name */
+int dup3(int oldfd, int newfd, int flags);
+ssize_t copy_file_range(int fd_in, off_t *off_in, int fd_out, off_t *off_out,
+                        size_t len, unsigned int flags);
+char *get_current_dir_name(void);
 #endif
 
 #endif

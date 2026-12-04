@@ -73,6 +73,8 @@ extern double tanh(double x);
    task-c-retire-the-crtl-name-dodge-prefixes */
 extern double exp(double x);
 extern double exp2(double x);
+extern double exp10(double x);   /* GNU, C23 */
+extern float exp10f(float x);
 extern double log(double x);
 extern double log2(double x);
 extern double log10(double x);

@@ -30383,6 +30383,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_crmacro26 | diff -u test/c_crtl_macro_redefined_by_a_program_header.expected -
 	./$(COMPILER) test/c_crtl_systemd_names.c $(TESTTMP)/c_crsdn26
 	$(TESTTMP)/c_crsdn26 | diff -u test/c_crtl_systemd_names.expected -
+	./$(COMPILER) test/c_crtl_gnu_calls_systemd_uses.c $(TESTTMP)/c_crgnu26
+	$(TESTTMP)/c_crgnu26 | diff -u test/c_crtl_gnu_calls_systemd_uses.expected -
 	./$(COMPILER) test/c_stale_nonconst_flag_dead_ternary_arm.c $(TESTTMP)/c_tnstale26
 	$(TESTTMP)/c_tnstale26 | diff -u test/c_stale_nonconst_flag_dead_ternary_arm.expected -
 	./$(COMPILER) -idirafter test/c_idirafter_dir test/c_idirafter.c $(TESTTMP)/c_idaft26

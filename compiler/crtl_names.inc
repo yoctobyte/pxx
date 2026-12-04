@@ -9,7 +9,7 @@
   every `identifier(` in the token stream. Regenerate after adding a crtl
   function; `python3 tools/gen_crtl_map.py --check` fails when stale.
 
-  889 functions across 90 headers. }
+  898 functions across 91 headers. }
 
 function CrtlNameBucket(c: Char): AnsiString;
 begin
@@ -37,14 +37,15 @@ begin
       ' clearerr_unlocked:stdio.h clock:time.h clock_getres:time.h clock_gettime:time.h ' +
       ' clock_nanosleep:time.h clock_settime:time.h close:unistd.h close_range:unistd.h ' +
       ' closedir:dirent.h closefrom:unistd.h closelog:syslog.h confstr:unistd.h ' +
-      ' connect:sys/socket.h copysign:math.h cos:math.h cosf:math.h cosh:math.h creat:fcntl.h ' +
-      ' crypt:crypt.h crypt_r:crypt.h ctime:time.h ctime_r:time.h ';
+      ' connect:sys/socket.h copy_file_range:unistd.h copysign:math.h cos:math.h cosf:math.h ' +
+      ' cosh:math.h creat:fcntl.h crypt:crypt.h crypt_r:crypt.h ctime:time.h ctime_r:time.h ';
     'd': Result :=
       ' daemon:unistd.h dcgettext:libintl.h dcngettext:libintl.h dgettext:libintl.h ' +
       ' difftime:time.h dirfd:dirent.h dirname:libgen.h div:stdlib.h dladdr:dlfcn.h ' +
       ' dlclose:dlfcn.h dlerror:dlfcn.h dlinfo:dlfcn.h dlopen:dlfcn.h dlsym:dlfcn.h ' +
       ' dn_comp:resolv.h dn_expand:resolv.h dn_skipname:resolv.h dngettext:libintl.h ' +
-      ' dprintf:stdio.h drand48:stdlib.h dup:unistd.h dup2:unistd.h duplocale:locale.h ';
+      ' dprintf:stdio.h drand48:stdlib.h dup:unistd.h dup2:unistd.h dup3:unistd.h ' +
+      ' duplocale:locale.h ';
     'e': Result :=
       ' eaccess:unistd.h endgrent:grp.h endmntent:mntent.h endpwent:pwd.h endservent:netdb.h ' +
       ' endspent:shadow.h endttyent:ttyent.h endusershell:unistd.h endutxent:utmpx.h ' +
@@ -55,7 +56,7 @@ begin
       ' ether_ntohost:netinet/ether.h euidaccess:unistd.h eventfd:sys/eventfd.h ' +
       ' eventfd_read:sys/eventfd.h eventfd_write:sys/eventfd.h execl:unistd.h execle:unistd.h ' +
       ' execlp:unistd.h execv:unistd.h execve:unistd.h execvp:unistd.h exit:stdlib.h exp:math.h ' +
-      ' exp2:math.h expf:math.h explicit_bzero:string.h expm1:math.h ';
+      ' exp10:math.h exp10f:math.h exp2:math.h expf:math.h explicit_bzero:string.h expm1:math.h ';
     'f': Result :=
       ' fabs:math.h fabsf:math.h faccessat:unistd.h fallocate:fcntl.h fchdir:unistd.h ' +
       ' fchmod:sys/stat.h fchmodat:sys/stat.h fchown:unistd.h fchownat:unistd.h fclose:stdio.h ' +
@@ -77,25 +78,25 @@ begin
       ' ftrylockfile:stdio.h funlockfile:stdio.h futimens:time.h fwrite:stdio.h ' +
       ' fwrite_unlocked:stdio.h ';
     'g': Result :=
-      ' gai_strerror:netdb.h getaddrinfo:netdb.h getc:stdio.h getc_unlocked:stdio.h ' +
-      ' getchar:stdio.h getchar_unlocked:stdio.h getcwd:unistd.h getdelim:stdio.h ' +
-      ' getdents64:dirent.h getdtablesize:unistd.h getegid:unistd.h getentropy:unistd.h ' +
-      ' getenv:stdlib.h geteuid:unistd.h getgid:unistd.h getgrent:grp.h getgrgid:grp.h ' +
-      ' getgrgid_r:grp.h getgrnam:grp.h getgrnam_r:grp.h getgrouplist:grp.h getgroups:unistd.h ' +
-      ' gethostbyaddr:netdb.h gethostbyname:netdb.h gethostid:unistd.h gethostname:unistd.h ' +
-      ' getifaddrs:ifaddrs.h getitimer:sys/time.h getline:stdio.h getloadavg:stdlib.h ' +
-      ' getlogin:unistd.h getlogin_r:unistd.h getmntent:mntent.h getmntent_r:mntent.h ' +
-      ' getnameinfo:netdb.h getopt:unistd.h getopt_long:getopt.h getopt_long_only:getopt.h ' +
-      ' getpagesize:unistd.h getpass:unistd.h getpeername:sys/socket.h getpgid:unistd.h ' +
-      ' getpgrp:unistd.h getpid:unistd.h getppid:unistd.h getpriority:sys/resource.h ' +
-      ' getpwent:pwd.h getpwnam:pwd.h getpwnam_r:pwd.h getpwuid:pwd.h getpwuid_r:pwd.h ' +
-      ' getrandom:sys/random.h getresgid:unistd.h getresuid:unistd.h getrlimit:sys/resource.h ' +
-      ' getrusage:sys/resource.h getservbyname:netdb.h getservbyname_r:netdb.h ' +
-      ' getservbyport:netdb.h getservent:netdb.h getsid:unistd.h getsockname:sys/socket.h ' +
-      ' getsockopt:sys/socket.h getspent:shadow.h getspnam:shadow.h getspnam_r:shadow.h ' +
-      ' gettext:libintl.h gettid:unistd.h gettimeofday:sys/time.h getttyent:ttyent.h ' +
-      ' getttynam:ttyent.h getuid:unistd.h getusershell:unistd.h getutxent:utmpx.h ' +
-      ' getutxid:utmpx.h getutxline:utmpx.h getxattr:sys/xattr.h glob:glob.h ' +
+      ' gai_strerror:netdb.h get_current_dir_name:unistd.h getaddrinfo:netdb.h getc:stdio.h ' +
+      ' getc_unlocked:stdio.h getchar:stdio.h getchar_unlocked:stdio.h getcwd:unistd.h ' +
+      ' getdelim:stdio.h getdents64:dirent.h getdtablesize:unistd.h getegid:unistd.h ' +
+      ' getentropy:unistd.h getenv:stdlib.h geteuid:unistd.h getgid:unistd.h getgrent:grp.h ' +
+      ' getgrgid:grp.h getgrgid_r:grp.h getgrnam:grp.h getgrnam_r:grp.h getgrouplist:grp.h ' +
+      ' getgroups:unistd.h gethostbyaddr:netdb.h gethostbyname:netdb.h gethostid:unistd.h ' +
+      ' gethostname:unistd.h getifaddrs:ifaddrs.h getitimer:sys/time.h getline:stdio.h ' +
+      ' getloadavg:stdlib.h getlogin:unistd.h getlogin_r:unistd.h getmntent:mntent.h ' +
+      ' getmntent_r:mntent.h getnameinfo:netdb.h getopt:unistd.h getopt_long:getopt.h ' +
+      ' getopt_long_only:getopt.h getpagesize:unistd.h getpass:unistd.h getpeername:sys/socket.h ' +
+      ' getpgid:unistd.h getpgrp:unistd.h getpid:unistd.h getppid:unistd.h ' +
+      ' getpriority:sys/resource.h getpwent:pwd.h getpwnam:pwd.h getpwnam_r:pwd.h getpwuid:pwd.h ' +
+      ' getpwuid_r:pwd.h getrandom:sys/random.h getresgid:unistd.h getresuid:unistd.h ' +
+      ' getrlimit:sys/resource.h getrusage:sys/resource.h getservbyname:netdb.h ' +
+      ' getservbyname_r:netdb.h getservbyport:netdb.h getservent:netdb.h getsid:unistd.h ' +
+      ' getsockname:sys/socket.h getsockopt:sys/socket.h getspent:shadow.h getspnam:shadow.h ' +
+      ' getspnam_r:shadow.h gettext:libintl.h gettid:unistd.h gettimeofday:sys/time.h ' +
+      ' getttyent:ttyent.h getttynam:ttyent.h getuid:unistd.h getusershell:unistd.h ' +
+      ' getutxent:utmpx.h getutxid:utmpx.h getutxline:utmpx.h getxattr:sys/xattr.h glob:glob.h ' +
       ' glob_pattern_p:glob.h globfree:glob.h gmtime:time.h gmtime_r:time.h grantpt:stdlib.h ';
     'h': Result :=
       ' hasmntopt:mntent.h herror:netdb.h hstrerror:netdb.h htonl:netinet/in.h ' +
@@ -155,10 +156,11 @@ begin
       ' openat:fcntl.h opendir:dirent.h openlog:syslog.h openpty:pty.h ';
     'p': Result :=
       ' parse_printf_format:printf.h pathconf:unistd.h pause:unistd.h pclose:stdio.h ' +
-      ' perror:stdio.h personality:sys/personality.h pipe:unistd.h pipe2:unistd.h ' +
-      ' pivot_root:sys/mount.h poll:poll.h popen:stdio.h posix_fadvise:fcntl.h ' +
-      ' posix_fallocate:fcntl.h posix_memalign:stdlib.h posix_openpt:stdlib.h ' +
-      ' posix_spawn:spawn.h posix_spawn_file_actions_addchdir_np:spawn.h ' +
+      ' perror:stdio.h personality:sys/personality.h pidfd_getfd:sys/pidfd.h ' +
+      ' pidfd_getpid:sys/pidfd.h pidfd_open:sys/pidfd.h pidfd_send_signal:sys/pidfd.h ' +
+      ' pipe:unistd.h pipe2:unistd.h pivot_root:sys/mount.h poll:poll.h popen:stdio.h ' +
+      ' posix_fadvise:fcntl.h posix_fallocate:fcntl.h posix_memalign:stdlib.h ' +
+      ' posix_openpt:stdlib.h posix_spawn:spawn.h posix_spawn_file_actions_addchdir_np:spawn.h ' +
       ' posix_spawn_file_actions_addclose:spawn.h posix_spawn_file_actions_adddup2:spawn.h ' +
       ' posix_spawn_file_actions_addfchdir_np:spawn.h posix_spawn_file_actions_addopen:spawn.h ' +
       ' posix_spawn_file_actions_destroy:spawn.h posix_spawn_file_actions_init:spawn.h ' +
@@ -274,7 +276,7 @@ begin
     'd': Result := 4088;
     'e': Result := 32760;
     'f': Result := 65520;
-    'g': Result := 131024;
+    'g': Result := 1179600;
     'h': Result := 608;
     'i': Result := 229360;
     'j': Result := 128;
@@ -283,7 +285,7 @@ begin
     'm': Result := 301040;
     'n': Result := 491448;
     'o': Result := 147664;
-    'p': Result := 1738145784;
+    'p': Result := 1738276856;
     'q': Result := 160;
     'r': Result := 8176;
     's': Result := 4653048;

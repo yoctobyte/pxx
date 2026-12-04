@@ -276,6 +276,34 @@ double exp2(double x) {
   return crtl_exp_dd(a);
 }
 
+/* exp10(x) = 10^x, GNU (glibc 2.1; C23 names it too). Same shape as exp2:
+   integral exponents within +-22 are answered exactly (10^22 is the largest
+   power of ten a double holds exactly, and one correctly rounded division
+   gives the negative ones), the rest is exp(x * ln10) with ln10 carried as a
+   double-double. systemd's parse_size and time parsing use it.
+   feature-crtl-exp10 */
+double exp10(double x) {
+  crtl_dd a, ln10;
+  double k, p;
+  int i, n;
+  if (x != x) return x;                                   /* NaN */
+  if (x > 330.0)  return x * crtl_bits2d(0x7FE0000000000000ull);   /* +inf */
+  if (x < -350.0) return crtl_bits2d(1ull) * 0.5;                  /* +0 */
+  k = floor(x);
+  if (k == x && k >= -22.0 && k <= 22.0) {
+    n = (int)(k < 0 ? -k : k);
+    p = 1.0;
+    for (i = 0; i < n; i++) p = p * 10.0;
+    return k < 0 ? 1.0 / p : p;
+  }
+  ln10.hi = crtl_bits2d(0x40026BB1BBB55516ull);
+  ln10.lo = crtl_bits2d(0xBCAF48AD494EA3E9ull);
+  a = crtl_dd_mul(crtl_2sum(x, 0.0), ln10);
+  return crtl_exp_dd(a);
+}
+
+float exp10f(float x) { return (float)exp10((double)x); }
+
 /* NOT named `exp`: that name collides case-insensitively with Pascal Exp
    (two definitions -> silently broken call binding). C callers reach this
    through `#define exp(x) exp(x)` in crtl math.h. */
