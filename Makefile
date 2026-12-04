@@ -30461,6 +30461,18 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --emit-obj --shared-runtime test/c_link_wrap_main.c $$d/m.o >/dev/null && \
 	  ./$(COMPILER) --link --wrap=reg -o $$d/p $$d/m.o $$d/l.o >/dev/null && \
 	  tools/expect_same.sh c_lwrap26 "$$($$d/p)" "1002 12"
+	# strcasecmp/strncasecmp/strtoq/strtouq declared by the program with no
+	# header (FreeBSD's libkern): one compile, i386, and a --shared-runtime
+	# object through pxx --link, all against gcc.
+	# feature-crtl-strcasecmp-strtoq-linkable
+	./$(COMPILER) test/c_crtl_strcasecmp_strtoq_without_a_header.c $(TESTTMP)/c_strcq26
+	@gcc -w -o $(TESTTMP)/c_strcq26_gcc test/c_crtl_strcasecmp_strtoq_without_a_header.c
+	tools/expect_same.sh c_strcq26 "$$(timeout 20 $(TESTTMP)/c_strcq26)" "$$(timeout 20 $(TESTTMP)/c_strcq26_gcc)"
+	./$(COMPILER) --target=i386 test/c_crtl_strcasecmp_strtoq_without_a_header.c $(TESTTMP)/c_strcq26_i386
+	tools/expect_same.sh c_strcq26_i386 "$$(timeout 20 $(TESTTMP)/c_strcq26_i386)" "$$(timeout 20 $(TESTTMP)/c_strcq26_gcc)"
+	./$(COMPILER) --emit-obj --shared-runtime test/c_crtl_strcasecmp_strtoq_without_a_header.c $(TESTTMP)/c_strcq26_sr.o >/dev/null
+	./$(COMPILER) --link -o $(TESTTMP)/c_strcq26_sr $(TESTTMP)/c_strcq26_sr.o >/dev/null
+	tools/expect_same.sh c_strcq26_sr "$$(timeout 20 $(TESTTMP)/c_strcq26_sr)" "$$(timeout 20 $(TESTTMP)/c_strcq26_gcc)"
 	./$(COMPILER) test/c_crtl_read_buffer.c $(TESTTMP)/c_rdbuf26
 	@gcc -w -o $(TESTTMP)/c_rdbuf26_gcc test/c_crtl_read_buffer.c
 	tools/expect_same.sh c_rdbuf26 "$$(timeout 20 $(TESTTMP)/c_rdbuf26)" "$$(timeout 20 $(TESTTMP)/c_rdbuf26_gcc)"

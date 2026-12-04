@@ -62,32 +62,12 @@ static int ffs(int i) {
   return n;
 }
 
-static int strcasecmp(const char *a, const char *b) {
-  int ca, cb;
-  for (;;) {
-    ca = tolower((unsigned char)*a);
-    cb = tolower((unsigned char)*b);
-    if (ca != cb)
-      return ca - cb;
-    if (ca == 0)
-      return 0;
-    a++;
-    b++;
-  }
-}
-
-static int strncasecmp(const char *a, const char *b, size_t n) {
-  int ca, cb;
-  size_t i;
-  for (i = 0; i < n; i++) {
-    ca = tolower((unsigned char)a[i]);
-    cb = tolower((unsigned char)b[i]);
-    if (ca != cb)
-      return ca - cb;
-    if (ca == 0)
-      return 0;
-  }
-  return 0;
-}
+/* strcasecmp and strncasecmp are EXTERN, in src/strings.c, as in every
+   libc: code that declares them itself and never includes this header
+   (FreeBSD's libkern, compiled -nostdinc for Rainyday's GPU drivers) needs
+   a definition to link against. A static body here gave it none.
+   feature-crtl-strcasecmp-strtoq-linkable */
+int strcasecmp(const char *a, const char *b);
+int strncasecmp(const char *a, const char *b, size_t n);
 
 #endif /* PXX_CRTL_STRINGS_H */

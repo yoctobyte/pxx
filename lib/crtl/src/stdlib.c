@@ -650,6 +650,14 @@ long long atoll(const char *s) {
   return strtoll(s, (char **)0, 10);
 }
 
+long long strtoq(const char *s, char **end, int base) {
+  return strtoll(s, end, base);
+}
+
+unsigned long long strtouq(const char *s, char **end, int base) {
+  return strtoull(s, end, base);
+}
+
 /* <inttypes.h>'s greatest-width conversions (imaxabs/imaxdiv/strtoimax/
    strtoumax) used to live here. They now live in their header's sibling impl,
    src/inttypes.c — a header's functions MUST be in its own .c or the crtl

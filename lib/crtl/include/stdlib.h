@@ -37,6 +37,10 @@ long strtol(const char *s, char **end, int base);
 unsigned long strtoul(const char *s, char **end, int base);
 long long strtoll(const char *s, char **end, int base);
 unsigned long long strtoull(const char *s, char **end, int base);
+/* BSD's names for strtoll/strtoull, which glibc also exports (FreeBSD's
+   kernel sources call them). feature-crtl-strcasecmp-strtoq-linkable */
+long long strtoq(const char *s, char **end, int base);
+unsigned long long strtouq(const char *s, char **end, int base);
 
 int abs(int n);
 long labs(long n);

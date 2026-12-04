@@ -9,7 +9,7 @@
   every `identifier(` in the token stream. Regenerate after adding a crtl
   function; `python3 tools/gen_crtl_map.py --check` fails when stale.
 
-  944 functions across 95 headers. }
+  948 functions across 96 headers. }
 
 function CrtlNameBucket(c: Char): AnsiString;
 begin
@@ -230,18 +230,19 @@ begin
       ' sqrtf:math.h srand:stdlib.h srand48:stdlib.h srandom:stdlib.h srandom_r:stdlib.h ' +
       ' sscanf:stdio.h stat:sys/stat.h stat64:sys/stat.h statfs:sys/statfs.h ' +
       ' statvfs:sys/statvfs.h statx:sys/stat.h stpcpy:string.h stpncpy:string.h ' +
-      ' strcasestr:string.h strcat:string.h strchr:string.h strchrnul:string.h strcmp:string.h ' +
-      ' strcoll:string.h strcpy:string.h strcspn:string.h strdup:stdlib.h strerror:string.h ' +
-      ' strerror_r:string.h strerrordesc_np:string.h strerrorname_np:string.h strftime:time.h ' +
-      ' strlcat:string.h strlcpy:string.h strlen:string.h strncat:string.h strncmp:string.h ' +
-      ' strncpy:string.h strndup:stdlib.h strnlen:string.h strpbrk:string.h strptime:time.h ' +
-      ' strrchr:string.h strsep:string.h strsignal:string.h strspn:string.h strstr:string.h ' +
-      ' strtod:stdlib.h strtod_l:stdlib.h strtof:stdlib.h strtoimax:inttypes.h strtok:string.h ' +
-      ' strtok_r:string.h strtol:stdlib.h strtold:stdlib.h strtoll:stdlib.h strtoul:stdlib.h ' +
-      ' strtoull:stdlib.h strtoumax:inttypes.h strverscmp:string.h strxfrm:string.h ' +
-      ' swapoff:sys/swap.h swapon:sys/swap.h symlink:unistd.h symlinkat:unistd.h sync:unistd.h ' +
-      ' sync_file_range:fcntl.h syncfs:unistd.h syscall:unistd.h sysconf:unistd.h ' +
-      ' sysinfo:sys/sysinfo.h syslog:syslog.h system:stdlib.h ';
+      ' strcasecmp:strings.h strcasestr:string.h strcat:string.h strchr:string.h ' +
+      ' strchrnul:string.h strcmp:string.h strcoll:string.h strcpy:string.h strcspn:string.h ' +
+      ' strdup:stdlib.h strerror:string.h strerror_r:string.h strerrordesc_np:string.h ' +
+      ' strerrorname_np:string.h strftime:time.h strlcat:string.h strlcpy:string.h ' +
+      ' strlen:string.h strncasecmp:strings.h strncat:string.h strncmp:string.h strncpy:string.h ' +
+      ' strndup:stdlib.h strnlen:string.h strpbrk:string.h strptime:time.h strrchr:string.h ' +
+      ' strsep:string.h strsignal:string.h strspn:string.h strstr:string.h strtod:stdlib.h ' +
+      ' strtod_l:stdlib.h strtof:stdlib.h strtoimax:inttypes.h strtok:string.h strtok_r:string.h ' +
+      ' strtol:stdlib.h strtold:stdlib.h strtoll:stdlib.h strtoq:stdlib.h strtoul:stdlib.h ' +
+      ' strtoull:stdlib.h strtoumax:inttypes.h strtouq:stdlib.h strverscmp:string.h ' +
+      ' strxfrm:string.h swapoff:sys/swap.h swapon:sys/swap.h symlink:unistd.h ' +
+      ' symlinkat:unistd.h sync:unistd.h sync_file_range:fcntl.h syncfs:unistd.h ' +
+      ' syscall:unistd.h sysconf:unistd.h sysinfo:sys/sysinfo.h syslog:syslog.h system:stdlib.h ';
     't': Result :=
       ' tan:math.h tanf:math.h tanh:math.h tcdrain:termios.h tcflow:termios.h tcflush:termios.h ' +
       ' tcgetattr:termios.h tcgetpgrp:termios.h tcgetsid:termios.h tcsendbreak:termios.h ' +
