@@ -30566,6 +30566,44 @@ test-core: $(COMPILER)
 	./$(COMPILER) --target=i386 test/c_crtl_ftw_clone_args_sigsys.c $(TESTTMP)/c_ftw26_386 > /dev/null
 	@gcc -m32 -w -o $(TESTTMP)/c_ftw26_gcc32 test/c_crtl_ftw_clone_args_sigsys.c
 	tools/expect_same.sh c_ftw26_386 "$$(timeout 20 $(TESTTMP)/c_ftw26_386)" "$$(timeout 20 $(TESTTMP)/c_ftw26_gcc32)"
+	# Robust and PI mutexes: owner thread/process/grandchild dies
+	# (EOWNERDEAD, consistent, ENOTRECOVERABLE), PI recursion and trylock,
+	# cond waits on a PI mutex, vs gcc and gcc -m32.
+	# feature-crtl-robust-and-pi-mutex-attributes
+	./$(COMPILER) --threadsafe test/c_crtl_robust_pi_mutex.c $(TESTTMP)/c_robust26 > /dev/null
+	@gcc -w -pthread -o $(TESTTMP)/c_robust26_gcc test/c_crtl_robust_pi_mutex.c
+	tools/expect_same.sh c_robust26 "$$(timeout 30 $(TESTTMP)/c_robust26)" "$$(timeout 30 $(TESTTMP)/c_robust26_gcc)"
+	./$(COMPILER) --threadsafe --target=i386 test/c_crtl_robust_pi_mutex.c $(TESTTMP)/c_robust26_386 > /dev/null
+	@gcc -m32 -w -pthread -o $(TESTTMP)/c_robust26_gcc32 test/c_crtl_robust_pi_mutex.c
+	tools/expect_same.sh c_robust26_386 "$$(timeout 30 $(TESTTMP)/c_robust26_386)" "$$(timeout 30 $(TESTTMP)/c_robust26_gcc32)"
+	# An unbraced if/else/while/do/for body that is a cast, a binop or an
+	# atomic builtin runs, vs gcc, at -O0/-O2, i386, aarch64.
+	# bug-c-an-unbraced-body-that-is-a-wrapped-call-is-pruned
+	./$(COMPILER) test/c_unbraced_body_wrapped_call_runs.c $(TESTTMP)/c_ubody26 > /dev/null
+	./$(COMPILER) -O2 test/c_unbraced_body_wrapped_call_runs.c $(TESTTMP)/c_ubody26_o2 > /dev/null
+	@gcc -w -o $(TESTTMP)/c_ubody26_gcc test/c_unbraced_body_wrapped_call_runs.c
+	tools/expect_same.sh c_ubody26 "$$(timeout 20 $(TESTTMP)/c_ubody26)" "$$(timeout 20 $(TESTTMP)/c_ubody26_gcc)"
+	tools/expect_same.sh c_ubody26_o2 "$$(timeout 20 $(TESTTMP)/c_ubody26_o2)" "$$(timeout 20 $(TESTTMP)/c_ubody26_gcc)"
+	./$(COMPILER) --target=i386 test/c_unbraced_body_wrapped_call_runs.c $(TESTTMP)/c_ubody26_386 > /dev/null
+	tools/expect_same.sh c_ubody26_386 "$$(timeout 20 $(TESTTMP)/c_ubody26_386)" "$$(timeout 20 $(TESTTMP)/c_ubody26_gcc)"
+	@if command -v qemu-aarch64 >/dev/null 2>&1; then \
+	  ./$(COMPILER) --target=aarch64 test/c_unbraced_body_wrapped_call_runs.c $(TESTTMP)/c_ubody26_a64 >/dev/null && \
+	  tools/expect_same.sh c_ubody26_a64 "$$(timeout 60 tools/run_target.sh aarch64 $(TESTTMP)/c_ubody26_a64)" "$$(timeout 20 $(TESTTMP)/c_ubody26_gcc)" || exit 1; \
+	else echo "=== c_ubody26: qemu-aarch64 absent, aarch64 NOT verified ==="; fi
+	# <sys/timerfd.h>, <sys/fsuid.h> and the main thread's tid address from
+	# crtl, the binary static, vs gcc, gcc -m32 and on aarch64.
+	# feature-crtl-timerfd-and-fsuid
+	./$(COMPILER) test/c_crtl_timerfd_fsuid_tid_address.c $(TESTTMP)/c_tfd26 > /dev/null
+	@gcc -w -o $(TESTTMP)/c_tfd26_gcc test/c_crtl_timerfd_fsuid_tid_address.c
+	tools/expect_same.sh c_tfd26 "$$(timeout 20 $(TESTTMP)/c_tfd26)" "$$(timeout 20 $(TESTTMP)/c_tfd26_gcc)"
+	tools/expect_same.sh c_tfd26_static "$$(readelf -l $(TESTTMP)/c_tfd26 | grep -c INTERP)" "0"
+	./$(COMPILER) --target=i386 test/c_crtl_timerfd_fsuid_tid_address.c $(TESTTMP)/c_tfd26_386 > /dev/null
+	@gcc -m32 -w -o $(TESTTMP)/c_tfd26_gcc32 test/c_crtl_timerfd_fsuid_tid_address.c
+	tools/expect_same.sh c_tfd26_386 "$$(timeout 20 $(TESTTMP)/c_tfd26_386)" "$$(timeout 20 $(TESTTMP)/c_tfd26_gcc32)"
+	@if command -v qemu-aarch64 >/dev/null 2>&1; then \
+	  ./$(COMPILER) --target=aarch64 test/c_crtl_timerfd_fsuid_tid_address.c $(TESTTMP)/c_tfd26_a64 >/dev/null && \
+	  tools/expect_same.sh c_tfd26_a64 "$$(timeout 60 tools/run_target.sh aarch64 $(TESTTMP)/c_tfd26_a64)" "$$(timeout 20 $(TESTTMP)/c_tfd26_gcc)" || exit 1; \
+	else echo "=== c_tfd26: qemu-aarch64 absent, aarch64 NOT verified ==="; fi
 	./$(COMPILER) test/c_crtl_read_buffer.c $(TESTTMP)/c_rdbuf26
 	@gcc -w -o $(TESTTMP)/c_rdbuf26_gcc test/c_crtl_read_buffer.c
 	tools/expect_same.sh c_rdbuf26 "$$(timeout 20 $(TESTTMP)/c_rdbuf26)" "$$(timeout 20 $(TESTTMP)/c_rdbuf26_gcc)"

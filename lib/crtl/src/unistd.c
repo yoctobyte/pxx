@@ -487,11 +487,15 @@ pid_t vfork(void) {
    umbrella-rainyday-user-unit-tests-built-by-pxx */
 long (*__crtl_setxid_hook)(long nr, long a, long b, long c);
 
+/* The other threads first, then the caller, as glibc: once the caller has
+   dropped root it may no longer signal a thread that kept it (Rainyday's
+   tgkill checks permission inside one thread group; Linux exempts it). A
+   call the kernel refuses is refused for every thread alike, so nothing is
+   left half changed. */
 static int crtl_setxid(long nr, long a, long b, long c)
 {
-  long r = syscall(nr, a, b, c, 0L, 0L, 0L);
-  if (r == 0 && __crtl_setxid_hook) __crtl_setxid_hook(nr, a, b, c);
-  return (int)r;
+  if (__crtl_setxid_hook) __crtl_setxid_hook(nr, a, b, c);
+  return (int)syscall(nr, a, b, c, 0L, 0L, 0L);
 }
 
 #ifdef CRTL_SYS_SETUID
@@ -825,9 +829,18 @@ char *program_invocation_short_name;
    library, which has no initial stack; getauxval then reads /proc. */
 char **__pxx_startup_envp;
 
+/* The main thread's clear-child-tid word, registered at start as glibc does
+   (set_tid_address): prctl(PR_GET_TID_ADDRESS) reads it back, and Rainyday's
+   captest checks it is set. The kernel writes 0 there when the thread exits,
+   which for the main thread is the process's end. */
+static int crtl_main_tid_word;
+
 void __pxx_run_initializers(long *sp)
 {
   long argc = sp[0];
+#ifdef SYS_set_tid_address
+  crtl_main_tid_word = (int)syscall(SYS_set_tid_address, (long)&crtl_main_tid_word);
+#endif
   __pxx_startup_envp = (char **)(sp + argc + 2);
   __pxx_set_environ((char **)(sp + argc + 2));
   if (argc > 0 && sp[1]) {

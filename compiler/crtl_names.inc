@@ -9,7 +9,7 @@
   every `identifier(` in the token stream. Regenerate after adding a crtl
   function; `python3 tools/gen_crtl_map.py --check` fails when stale.
 
-  977 functions across 98 headers. }
+  982 functions across 100 headers. }
 
 function CrtlNameBucket(c: Char): AnsiString;
 begin
@@ -217,24 +217,24 @@ begin
       ' semget:sys/sem.h semop:sys/sem.h semtimedop:sys/sem.h send:sys/socket.h ' +
       ' sendfile:sys/sendfile.h sendmmsg:sys/socket.h sendmsg:sys/socket.h sendto:sys/socket.h ' +
       ' setbuf:stdio.h setdomainname:unistd.h setegid:unistd.h setenv:stdlib.h seteuid:unistd.h ' +
-      ' setgid:unistd.h setgrent:grp.h setgroups:unistd.h sethostname:unistd.h ' +
-      ' setitimer:sys/time.h setlinebuf:stdio.h setlocale:locale.h setlogmask:syslog.h ' +
-      ' setmntent:mntent.h setns:sched.h setpgid:unistd.h setpgrp:unistd.h ' +
-      ' setpriority:sys/resource.h setpwent:pwd.h setregid:unistd.h setresgid:unistd.h ' +
-      ' setresuid:unistd.h setreuid:unistd.h setrlimit:sys/resource.h setservent:netdb.h ' +
-      ' setsgent:gshadow.h setsid:unistd.h setsockopt:sys/socket.h setspent:shadow.h ' +
-      ' setstate:stdlib.h setstate_r:stdlib.h settimeofday:sys/time.h setttyent:ttyent.h ' +
-      ' setuid:unistd.h setusershell:unistd.h setutxent:utmpx.h setvbuf:stdio.h ' +
-      ' setxattr:sys/xattr.h sgetsgent:gshadow.h sgetsgent_r:gshadow.h sgetspent:shadow.h ' +
-      ' shm_open:sys/mman.h shm_unlink:sys/mman.h shmat:sys/shm.h shmctl:sys/shm.h ' +
-      ' shmdt:sys/shm.h shmget:sys/shm.h shutdown:sys/socket.h sigaction:signal.h ' +
-      ' sigaddset:signal.h sigaltstack:signal.h sigdelset:signal.h sigemptyset:signal.h ' +
-      ' sigfillset:signal.h sigisemptyset:signal.h sigismember:signal.h signal:signal.h ' +
-      ' signalfd:sys/signalfd.h signbit:math.h sigprocmask:signal.h sigqueue:signal.h ' +
-      ' sigsuspend:signal.h sigtimedwait:signal.h sigwait:signal.h sigwaitinfo:signal.h ' +
-      ' sin:math.h sincos:math.h sincosf:math.h sinf:math.h sinh:math.h sleep:unistd.h ' +
-      ' snprintf:stdio.h socket:sys/socket.h socketpair:sys/socket.h splice:fcntl.h ' +
-      ' sprintf:stdio.h sqrt:math.h sqrtf:math.h srand:stdlib.h srand48:stdlib.h ' +
+      ' setfsgid:sys/fsuid.h setfsuid:sys/fsuid.h setgid:unistd.h setgrent:grp.h ' +
+      ' setgroups:unistd.h sethostname:unistd.h setitimer:sys/time.h setlinebuf:stdio.h ' +
+      ' setlocale:locale.h setlogmask:syslog.h setmntent:mntent.h setns:sched.h setpgid:unistd.h ' +
+      ' setpgrp:unistd.h setpriority:sys/resource.h setpwent:pwd.h setregid:unistd.h ' +
+      ' setresgid:unistd.h setresuid:unistd.h setreuid:unistd.h setrlimit:sys/resource.h ' +
+      ' setservent:netdb.h setsgent:gshadow.h setsid:unistd.h setsockopt:sys/socket.h ' +
+      ' setspent:shadow.h setstate:stdlib.h setstate_r:stdlib.h settimeofday:sys/time.h ' +
+      ' setttyent:ttyent.h setuid:unistd.h setusershell:unistd.h setutxent:utmpx.h ' +
+      ' setvbuf:stdio.h setxattr:sys/xattr.h sgetsgent:gshadow.h sgetsgent_r:gshadow.h ' +
+      ' sgetspent:shadow.h shm_open:sys/mman.h shm_unlink:sys/mman.h shmat:sys/shm.h ' +
+      ' shmctl:sys/shm.h shmdt:sys/shm.h shmget:sys/shm.h shutdown:sys/socket.h ' +
+      ' sigaction:signal.h sigaddset:signal.h sigaltstack:signal.h sigdelset:signal.h ' +
+      ' sigemptyset:signal.h sigfillset:signal.h sigisemptyset:signal.h sigismember:signal.h ' +
+      ' signal:signal.h signalfd:sys/signalfd.h signbit:math.h sigprocmask:signal.h ' +
+      ' sigqueue:signal.h sigsuspend:signal.h sigtimedwait:signal.h sigwait:signal.h ' +
+      ' sigwaitinfo:signal.h sin:math.h sincos:math.h sincosf:math.h sinf:math.h sinh:math.h ' +
+      ' sleep:unistd.h snprintf:stdio.h socket:sys/socket.h socketpair:sys/socket.h ' +
+      ' splice:fcntl.h sprintf:stdio.h sqrt:math.h sqrtf:math.h srand:stdlib.h srand48:stdlib.h ' +
       ' srandom:stdlib.h srandom_r:stdlib.h sscanf:stdio.h stat:sys/stat.h stat64:sys/stat.h ' +
       ' statfs:sys/statfs.h statvfs:sys/statvfs.h statx:sys/stat.h stpcpy:string.h ' +
       ' stpncpy:string.h strcasecmp:strings.h strcasestr:string.h strcat:string.h ' +
@@ -256,7 +256,8 @@ begin
       ' tcgetattr:termios.h tcgetpgrp:termios.h tcgetsid:termios.h tcsendbreak:termios.h ' +
       ' tcsetattr:termios.h tcsetpgrp:termios.h tee:fcntl.h textdomain:libintl.h timegm:time.h ' +
       ' timer_create:time.h timer_delete:time.h timer_getoverrun:time.h timer_gettime:time.h ' +
-      ' timer_settime:time.h times:sys/times.h timespec_get:time.h tmpfile:stdio.h ' +
+      ' timer_settime:time.h timerfd_create:sys/timerfd.h timerfd_gettime:sys/timerfd.h ' +
+      ' timerfd_settime:sys/timerfd.h times:sys/times.h timespec_get:time.h tmpfile:stdio.h ' +
       ' tmpnam:stdio.h toascii:ctype.h tolower:ctype.h toupper:ctype.h towlower:wchar.h ' +
       ' towupper:wchar.h trunc:math.h truncate:unistd.h truncf:math.h ttyname:unistd.h ' +
       ' ttyname_r:unistd.h tzset:time.h ';
@@ -311,7 +312,7 @@ begin
     'q': Result := 416;
     'r': Result := 8176;
     's': Result := 6750200;
-    't': Result := 81912;
+    't': Result := 131064;
     'u': Result := 992;
     'v': Result := 3056;
     'w': Result := 496;

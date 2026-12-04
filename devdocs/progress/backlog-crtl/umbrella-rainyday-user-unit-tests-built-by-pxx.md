@@ -143,3 +143,10 @@ Census 2026-12-04 late (local build): 108 of 114 user/ sources build with pxx.
 Left: avxtest (vmovdqu), ptracetest (int3), syscall32test (named symbol
 operand), panictest (template number): inline asm, for pxx. futextest and
 misctest: feature-crtl-robust-and-pi-mutex-attributes.
+
+2026-12-04 evening (local build, claude-dupwt): robust/PI mutexes done
+(futextest, misctest build and pass their robust checks); <sys/timerfd.h>
+and <sys/fsuid.h> make captest, credtest, evtest and efaulttest static;
+timertest (helper mask) and threads (setxid order + the lost decrement,
+bug-c-an-unbraced-body-that-is-a-wrapped-call-is-pruned) fixed on the host.
+110 of 114 build; the four left are inline asm.

@@ -90,6 +90,30 @@ int  pthread_mutex_unlock(pthread_mutex_t *m);
 int  pthread_mutexattr_init(pthread_mutexattr_t *a);
 int  pthread_mutexattr_destroy(pthread_mutexattr_t *a);
 int  pthread_mutexattr_settype(pthread_mutexattr_t *a, int type);
+int  pthread_mutexattr_gettype(const pthread_mutexattr_t *a, int *type);
+
+/* Priority inheritance, robustness and process sharing
+   (feature-crtl-robust-and-pi-mutex-attributes). A mutex made with
+   PTHREAD_PRIO_INHERIT or PTHREAD_MUTEX_ROBUST is the kernel's PI futex: the
+   word holds the owner's tid, and a robust one sits on its owner thread's
+   robust list, so the kernel marks it when the owner dies (thread or
+   process) and the next lock returns EOWNERDEAD. Robust needs the glibc-sized
+   mutex (x86-64, i386); elsewhere it is ENOTSUP. PTHREAD_PRIO_PROTECT is
+   ENOTSUP. */
+#define PTHREAD_PRIO_NONE      0
+#define PTHREAD_PRIO_INHERIT   1
+#define PTHREAD_PRIO_PROTECT   2
+#define PTHREAD_MUTEX_STALLED  0
+#define PTHREAD_MUTEX_ROBUST   1
+#define PTHREAD_MUTEX_STALLED_NP PTHREAD_MUTEX_STALLED
+#define PTHREAD_MUTEX_ROBUST_NP  PTHREAD_MUTEX_ROBUST
+int  pthread_mutexattr_setprotocol(pthread_mutexattr_t *a, int protocol);
+int  pthread_mutexattr_getprotocol(const pthread_mutexattr_t *a, int *protocol);
+int  pthread_mutexattr_setrobust(pthread_mutexattr_t *a, int robust);
+int  pthread_mutexattr_getrobust(const pthread_mutexattr_t *a, int *robust);
+int  pthread_mutexattr_setpshared(pthread_mutexattr_t *a, int pshared);
+int  pthread_mutexattr_getpshared(const pthread_mutexattr_t *a, int *pshared);
+int  pthread_mutex_consistent(pthread_mutex_t *m);
 
 /* One-time initialisation (palsync RunOnce; glibc-compatible int guard). */
 #define PTHREAD_ONCE_INIT 0

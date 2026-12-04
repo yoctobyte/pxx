@@ -268,6 +268,7 @@ function ParseCStatementAST: Integer; forward;
   same night). }
 function CBlockContinues: Boolean; forward;
 function ParseCStmtExprAST: Integer; forward;
+function CNodeIsStatementKind(node: Integer): Boolean; forward;
 procedure SkipBraceBlock; forward;
 function CReadAsmLabelString: AnsiString; forward;
 procedure ParseCSubroutine; forward;
@@ -11469,6 +11470,28 @@ begin
   end;
 end;
 
+{ The body of an if/else, while, do or for as a statement: an expression that
+  is not a statement kind goes into a one-statement AN_BLOCK, as braces make
+  (a bare AN_SEQ is not enough). Lowered bare, an
+  arm's expression is a value nobody uses, and one whose root is not the call
+  itself was pruned: `if (c) (int)f();`, `while (..) f() + 1;` and every
+  `if (c) __sync_fetch_and_sub(&n, 1);` (a cast around the helper call) never
+  ran. A block's statements already go through AN_SEQ, which is why braces
+  hid it. Not done in ParseCStatementAST itself: a statement expression reads
+  its value from its last statement's kind.
+  bug-c-an-unbraced-body-that-is-a-wrapped-call-is-pruned }
+function CArmStmt(st: Integer): Integer;
+var seq: Integer;
+begin
+  Result := st;
+  if (st < 0) or CNodeIsStatementKind(st) then Exit;
+  seq := AllocNode(AN_SEQ);
+  ASTLeft[seq] := st;
+  ASTRight[seq] := -1;
+  Result := AllocNode(AN_BLOCK);
+  ASTLeft[Result] := seq;
+end;
+
 function ParseCIfAST: Integer;
 var cond, thenS, elseS, node, pair: Integer;
 begin
@@ -11476,9 +11499,9 @@ begin
   Expect(tkLParen, '(');
   cond := ParseCCommaExpr;
   Expect(tkRParen, ')');
-  thenS := ParseCStatementAST;
+  thenS := CArmStmt(ParseCStatementAST);
   elseS := -1;
-  if CurTok.Kind = tkElse then begin Next; elseS := ParseCStatementAST; end;
+  if CurTok.Kind = tkElse then begin Next; elseS := CArmStmt(ParseCStatementAST); end;
   node := AllocNode(AN_IF);
   ASTLeft[node] := CCondOf(cond);
   pair := AllocNode(AN_PAIR);
@@ -11495,7 +11518,7 @@ begin
   Expect(tkLParen, '(');
   cond := ParseCCommaExpr;
   Expect(tkRParen, ')');
-  body := ParseCStatementAST;
+  body := CArmStmt(ParseCStatementAST);
   node := AllocNode(AN_WHILE);
   ASTLeft[node] := CCondOf(cond);
   ASTRight[node] := body;
@@ -11583,7 +11606,7 @@ begin
   if CurTok.Kind <> tkRParen then post := ParseCCommaExpr;
   Expect(tkRParen, ')');
 
-  body := ParseCStatementAST;
+  body := CArmStmt(ParseCStatementAST);
 
   oHead := -1; oTail := -1;
   if initNode >= 0 then CSeqAppend(initNode, oHead, oTail);
@@ -11665,7 +11688,7 @@ function ParseCDoWhileAST: Integer;
 var body, cond, notCond, loop: Integer;
 begin
   Next; { do }
-  body := ParseCStatementAST;
+  body := CArmStmt(ParseCStatementAST);
   if CurTok.Kind = tkWhile then Next else Error('while expected after do');
   Expect(tkLParen, '(');
   cond := ParseCCommaExpr;   { C `expression`: do..while (++p, f); -- tcc }

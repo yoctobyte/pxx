@@ -45,9 +45,152 @@ extern long long __pxx_pmonotonic_ns(void);
  * re-locking only counts. __owner is written only by the thread holding the
  * lock, so a thread comparing it with its own tid can only match an entry it
  * made itself. */
+/* ---- kernel (PI futex) mutexes: PRIO_INHERIT and/or ROBUST ----
+   The attribute's __type carries the type in its low byte and these flags
+   above it; a mutex made with PI or ROBUST gets CRTL_MX_KERNEL and takes the
+   crtl_k* paths below. Its __state is the PI futex word (owner tid, plus the
+   kernel's WAITERS and OWNER_DIED bits), __count is the recursion depth, and
+   __owner is the robustness state: 0 consistent, 1 inconsistent (EOWNERDEAD
+   was returned and pthread_mutex_consistent not yet called), 2 not
+   recoverable. A robust one is linked into its owner thread's robust list
+   through a node in the mutex's padding; the list head is registered with
+   set_robust_list at each thread's start (and the main thread's at load),
+   as glibc does, and again in a fork child. Entries carry bit 0: PI.
+   feature-crtl-robust-and-pi-mutex-attributes */
+#define CRTL_MX_TYPE     0xff
+#define CRTL_MX_PI       0x100
+#define CRTL_MX_ROBUST   0x200
+#define CRTL_MX_PSHARED  0x400
+#define CRTL_MX_KERNEL   0x800
+#define CRTL_FX_LOCK_PI     6
+#define CRTL_FX_UNLOCK_PI   7
+#define CRTL_FX_TRYLOCK_PI  8
+#define CRTL_FX_PRIVATE     128
+#define CRTL_FX_OWNER_DIED  0x40000000u
+#define CRTL_FX_TID_MASK    0x3fffffffu
+#if defined(__x86_64__) || defined(__i386__)
+#define CRTL_HAS_ROBUST 1
+#endif
+
+struct crtl_rhead { void *next; long off; void *pending; };
+static __thread struct crtl_rhead crtl_rh;
+
+static void crtl_robust_register(void)
+{
+#ifdef CRTL_HAS_ROBUST
+  crtl_rh.next = &crtl_rh;
+  crtl_rh.off = (long)((char *)&((pthread_mutex_t *)0)->__state -
+                       (char *)&((pthread_mutex_t *)0)->__pxx_pad[0]);
+  crtl_rh.pending = 0;
+  syscall(SYS_set_robust_list, (long)&crtl_rh, (long)sizeof crtl_rh);
+#endif
+}
+
+#ifdef CRTL_HAS_ROBUST
+#define CRTL_NODE(m) ((void *)&(m)->__pxx_pad[0])
+#endif
+
+static int crtl_kop(pthread_mutex_t *m, int op)
+{
+  return op | ((m->__type & CRTL_MX_PSHARED) ? 0 : CRTL_FX_PRIVATE);
+}
+
+/* After the word is ours: link a robust one, then report a dead owner. */
+static int crtl_kacquired(pthread_mutex_t *m)
+{
+  unsigned int w;
+#ifdef CRTL_HAS_ROBUST
+  if (m->__type & CRTL_MX_ROBUST) {
+    void *node = CRTL_NODE(m);
+    *(void **)node = crtl_rh.next;
+    crtl_rh.next = (void *)((unsigned long)node | 1);
+    crtl_rh.pending = 0;
+  }
+#endif
+  m->__count = 1;
+  if (m->__owner == 2) {                     /* made unrecoverable meanwhile */
+    m->__count = 0;
+    pthread_mutex_unlock(m);
+    return ENOTRECOVERABLE;
+  }
+  w = (unsigned int)m->__state;
+  if (w & CRTL_FX_OWNER_DIED) {
+    while (!__sync_bool_compare_and_swap(&m->__state, (int)w, (int)(w & ~CRTL_FX_OWNER_DIED)))
+      w = (unsigned int)m->__state;
+    m->__owner = 1;
+    return EOWNERDEAD;
+  }
+  return 0;
+}
+
+static int crtl_klock(pthread_mutex_t *m, int try_only)
+{
+  int tid = (int)syscall(SYS_gettid);
+  if (m->__owner == 2) return ENOTRECOVERABLE;
+  if (((unsigned int)m->__state & CRTL_FX_TID_MASK) == (unsigned int)tid) {
+    if ((m->__type & CRTL_MX_TYPE) == PTHREAD_MUTEX_RECURSIVE) { m->__count++; return 0; }
+    return try_only ? EBUSY : EDEADLK;
+  }
+#ifdef CRTL_HAS_ROBUST
+  if (m->__type & CRTL_MX_ROBUST)
+    crtl_rh.pending = (void *)((unsigned long)CRTL_NODE(m) | 1);
+#endif
+  if (__sync_bool_compare_and_swap(&m->__state, 0, tid)) return crtl_kacquired(m);
+  for (;;) {
+    long r = syscall(SYS_futex, (long)&m->__state,
+                     (long)crtl_kop(m, try_only ? CRTL_FX_TRYLOCK_PI : CRTL_FX_LOCK_PI),
+                     0L, 0L, 0L, 0L);
+    if (r == 0) return crtl_kacquired(m);
+    if (errno == EINTR && !try_only) continue;
+#ifdef CRTL_HAS_ROBUST
+    crtl_rh.pending = 0;
+#endif
+    if (try_only && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EDEADLK)) return EBUSY;
+    return errno;
+  }
+}
+
+static int crtl_kunlock(pthread_mutex_t *m)
+{
+  int tid = (int)syscall(SYS_gettid);
+  if (((unsigned int)m->__state & CRTL_FX_TID_MASK) != (unsigned int)tid) return EPERM;
+  if ((m->__type & CRTL_MX_TYPE) == PTHREAD_MUTEX_RECURSIVE && --m->__count > 0) return 0;
+  m->__count = 0;
+  if (m->__owner == 1) m->__owner = 2;      /* unlocked while inconsistent */
+#ifdef CRTL_HAS_ROBUST
+  if (m->__type & CRTL_MX_ROBUST) {
+    void *node = CRTL_NODE(m);
+    void **p = &crtl_rh.next;
+    crtl_rh.pending = (void *)((unsigned long)node | 1);
+    while ((void *)((unsigned long)*p & ~1UL) != (void *)&crtl_rh) {
+      void *e = (void *)((unsigned long)*p & ~1UL);
+      if (e == node) { *p = *(void **)node; break; }
+      p = (void **)e;
+    }
+  }
+#endif
+  if (!__sync_bool_compare_and_swap(&m->__state, tid, 0))
+    syscall(SYS_futex, (long)&m->__state, (long)crtl_kop(m, CRTL_FX_UNLOCK_PI), 0L, 0L, 0L, 0L);
+#ifdef CRTL_HAS_ROBUST
+  crtl_rh.pending = 0;
+#endif
+  return 0;
+}
+
+int pthread_mutex_consistent(pthread_mutex_t *m) {
+  if (!(m->__type & CRTL_MX_ROBUST) || m->__owner != 1) return EINVAL;
+  m->__owner = 0;
+  return 0;
+}
+
 int pthread_mutex_init(pthread_mutex_t *m, const pthread_mutexattr_t *attr) {
+  int t = attr ? attr->__type : PTHREAD_MUTEX_NORMAL;
   __pxx_pmutex_init(m);
-  m->__type = attr ? attr->__type : PTHREAD_MUTEX_NORMAL;
+  if (t & (CRTL_MX_PI | CRTL_MX_ROBUST)) {
+    m->__state = 0;
+    m->__type = t | CRTL_MX_KERNEL;
+  } else
+    m->__type = t & CRTL_MX_TYPE;
   m->__owner = 0;
   m->__count = 0;
   return 0;
@@ -55,6 +198,7 @@ int pthread_mutex_init(pthread_mutex_t *m, const pthread_mutexattr_t *attr) {
 int pthread_mutex_destroy(pthread_mutex_t *m) { (void)m; return 0; }  /* futex: no teardown */
 
 int pthread_mutex_lock(pthread_mutex_t *m) {
+  if (m->__type & CRTL_MX_KERNEL) return crtl_klock(m, 0);
   if (m->__type == PTHREAD_MUTEX_RECURSIVE) {
     long self = (long)__pxx_pthread_self();
     if (m->__owner == self) { m->__count++; return 0; }
@@ -67,6 +211,7 @@ int pthread_mutex_lock(pthread_mutex_t *m) {
   return 0;
 }
 int pthread_mutex_unlock(pthread_mutex_t *m) {
+  if (m->__type & CRTL_MX_KERNEL) return crtl_kunlock(m);
   if (m->__type == PTHREAD_MUTEX_RECURSIVE) {
     if (m->__owner != (long)__pxx_pthread_self()) return 1;   /* EPERM */
     if (--m->__count > 0) return 0;
@@ -77,6 +222,7 @@ int pthread_mutex_unlock(pthread_mutex_t *m) {
 }
 int pthread_mutex_trylock(pthread_mutex_t *m) {
   int r;
+  if (m->__type & CRTL_MX_KERNEL) return crtl_klock(m, 1);
   if (m->__type == PTHREAD_MUTEX_RECURSIVE) {
     long self = (long)__pxx_pthread_self();
     if (m->__owner == self) { m->__count++; return 0; }
@@ -91,7 +237,47 @@ int pthread_mutexattr_init(pthread_mutexattr_t *a)    { a->__type = PTHREAD_MUTE
 int pthread_mutexattr_destroy(pthread_mutexattr_t *a) { (void)a; return 0; }
 int pthread_mutexattr_settype(pthread_mutexattr_t *a, int t) {
   if (t < PTHREAD_MUTEX_NORMAL || t > PTHREAD_MUTEX_ERRORCHECK) return 22;  /* EINVAL */
-  a->__type = t;
+  a->__type = (a->__type & ~CRTL_MX_TYPE) | t;
+  return 0;
+}
+int pthread_mutexattr_gettype(const pthread_mutexattr_t *a, int *t) {
+  *t = a->__type & CRTL_MX_TYPE;
+  return 0;
+}
+int pthread_mutexattr_setprotocol(pthread_mutexattr_t *a, int p) {
+  if (p == PTHREAD_PRIO_NONE) a->__type &= ~CRTL_MX_PI;
+  else if (p == PTHREAD_PRIO_INHERIT) a->__type |= CRTL_MX_PI;
+  else if (p == PTHREAD_PRIO_PROTECT) return ENOTSUP;
+  else return EINVAL;
+  return 0;
+}
+int pthread_mutexattr_getprotocol(const pthread_mutexattr_t *a, int *p) {
+  *p = (a->__type & CRTL_MX_PI) ? PTHREAD_PRIO_INHERIT : PTHREAD_PRIO_NONE;
+  return 0;
+}
+int pthread_mutexattr_setrobust(pthread_mutexattr_t *a, int r) {
+  if (r == PTHREAD_MUTEX_STALLED) a->__type &= ~CRTL_MX_ROBUST;
+  else if (r == PTHREAD_MUTEX_ROBUST) {
+#ifdef CRTL_HAS_ROBUST
+    a->__type |= CRTL_MX_ROBUST;
+#else
+    return ENOTSUP;
+#endif
+  } else return EINVAL;
+  return 0;
+}
+int pthread_mutexattr_getrobust(const pthread_mutexattr_t *a, int *r) {
+  *r = (a->__type & CRTL_MX_ROBUST) ? PTHREAD_MUTEX_ROBUST : PTHREAD_MUTEX_STALLED;
+  return 0;
+}
+int pthread_mutexattr_setpshared(pthread_mutexattr_t *a, int s) {
+  if (s == PTHREAD_PROCESS_PRIVATE) a->__type &= ~CRTL_MX_PSHARED;
+  else if (s == PTHREAD_PROCESS_SHARED) a->__type |= CRTL_MX_PSHARED;
+  else return EINVAL;
+  return 0;
+}
+int pthread_mutexattr_getpshared(const pthread_mutexattr_t *a, int *s) {
+  *s = (a->__type & CRTL_MX_PSHARED) ? PTHREAD_PROCESS_SHARED : PTHREAD_PROCESS_PRIVATE;
   return 0;
 }
 
@@ -210,8 +396,32 @@ int pthread_cond_broadcast(pthread_cond_t *c) { __pxx_pcond_broadcast(c); return
 
 /* The wait releases the futex word; a recursive mutex's owner and depth are
  * cleared for the duration (another thread will lock it) and restored after. */
+/* A kernel (PI) mutex cannot go through the Pascal wait, which unlocks and
+   relocks the plain futex way. The same steps are done here: snapshot the
+   cond's sequence word (its first field, palsync's TCondVar.Seq), release,
+   FUTEX_WAIT on the word (shared, as palsync's wake is), relock. */
+static int crtl_kcond_wait(pthread_cond_t *c, pthread_mutex_t *m, const struct timespec *rel)
+{
+  int seq0 = *(volatile int *)c, count = m->__count, r = 0, lr;
+  long w;
+  m->__count = 1;
+  crtl_kunlock(m);
+  w = syscall(SYS_futex, (long)c, 0L /* FUTEX_WAIT */, (long)seq0, (long)rel, 0L, 0L);
+  if (w < 0 && errno == ETIMEDOUT) r = ETIMEDOUT;
+  lr = crtl_klock(m, 0);
+  m->__count = count;
+  return lr ? lr : r;
+}
+
 int pthread_cond_wait(pthread_cond_t *c, pthread_mutex_t *m) {
   long owner = m->__owner; int count = m->__count;
+  if (m->__type & CRTL_MX_KERNEL) {
+    int r;
+    pthread_testcancel();
+    r = crtl_kcond_wait(c, m, 0);
+    pthread_testcancel();
+    return r;
+  }
   pthread_testcancel();                    /* a cancellation point */
   m->__owner = 0;
   __pxx_pcond_wait(c, m);
@@ -236,6 +446,15 @@ int pthread_cond_timedwait(pthread_cond_t *c, pthread_mutex_t *m,
   ns = (long long)abstime->tv_sec * 1000000000LL
      + (long long)abstime->tv_nsec - now_ns;
   if (ns < 0) ns = 0;
+  if (m->__type & CRTL_MX_KERNEL) {
+    struct timespec rel;
+    int r;
+    rel.tv_sec = (long)(ns / 1000000000LL);
+    rel.tv_nsec = (long)(ns % 1000000000LL);
+    r = crtl_kcond_wait(c, m, &rel);
+    pthread_testcancel();
+    return r;
+  }
   {
     long owner = m->__owner; int count = m->__count, r;
     m->__owner = 0;
@@ -530,6 +749,7 @@ static void *pxx_thr_trampoline(void *p) {
   struct pxx_thr_slot *s = (struct pxx_thr_slot *)p;
   pxx_elftls_install(s->elftls);
   pxx_thr_cur = s;
+  crtl_robust_register();
   if (setjmp(s->exit_jb) == 0)
     s->ret = s->start(s->arg);
   pxx_key_run_dtors();
@@ -788,9 +1008,17 @@ static void *crtl_tt_main(void *a)
   struct crtl_tt *r = (struct crtl_tt *)a;
   sigset_t set;
   siginfo_t si;
+  sigset_t all;
+  /* Every signal blocked but the setxid broadcast's, as glibc's helper: a
+     process-directed signal may go to any thread that does not block it
+     (Rainyday's kernel picks any; Linux prefers the main thread), and a
+     handler run here would run behind the program's back (timertest's
+     kill SI_USER). sigwaitinfo still takes CRTL_TT_SIG, which is blocked. */
+  sigfillset(&all);
+  sigdelset(&all, 63);   /* CRTL_SETXID_SIG, defined below */
+  pthread_sigmask(SIG_BLOCK, &all, 0);
   sigemptyset(&set);
   sigaddset(&set, CRTL_TT_SIG);
-  pthread_sigmask(SIG_BLOCK, &set, 0);
   r->tid = (int)syscall(SYS_gettid);
   for (;;) {
     if (sigwaitinfo(&set, &si) != CRTL_TT_SIG) continue;
@@ -908,4 +1136,6 @@ __attribute__((constructor)) static void crtl_tt_init(void)
   __crtl_tt_create_hook = crtl_tt_create;
   __crtl_tt_delete_hook = crtl_tt_delete;
   __crtl_setxid_hook = crtl_sx_broadcast;
+  crtl_robust_register();
+  pthread_atfork(0, 0, crtl_robust_register);
 }

@@ -70,6 +70,8 @@
 #include <sys/auxv.h>
 #include <gshadow.h>
 #include <sys/signalfd.h>
+#include <sys/timerfd.h>
+#include <sys/fsuid.h>
 #include <sys/file.h>
 #include <sys/inotify.h>
 #include <sys/io.h>
