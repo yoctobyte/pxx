@@ -30451,6 +30451,18 @@ test-core: $(COMPILER)
 	# gets no fall-through epilogue; vfall falls through and keeps its own.
 	tools/expect_same.sh c_deadepi_skips "$$(PXXDBG='a.deadepi:*' ./$(COMPILER) test/c_return_value_stays_in_rax.c $(TESTTMP)/c_deadepi 2>&1 | grep -cE 'skipped in (sc|uc|ss|us|si|ui|sl|ul|bo|pp|lp|sw|cu|vl|ret_str|nested|main|lab|loopend|swend|tailgoto|vfall)$$')" "21"
 	$(TESTTMP)/c_deadepi | diff -u test/c_return_value_stays_in_rax.expected -
+	# C integer constant folding (IROptConstFoldC): 1,500 constant expressions
+	# against gcc at -O0 (no folding) and -O2, and the fold must fire.
+	./$(COMPILER) -O0 test/c_constant_fold_matches_gcc.c $(TESTTMP)/c_cfold0 > /dev/null
+	$(TESTTMP)/c_cfold0 | diff -u test/c_constant_fold_matches_gcc.expected -
+	n=$$(PXXDBG='a.cfold:*' ./$(COMPILER) test/c_constant_fold_matches_gcc.c $(TESTTMP)/c_cfold2 2>&1 | grep -c 'a.cfold in main '); \
+	  [ $$n -ge 15000 ] || { echo "c_cfold: only $$n folds in main"; exit 1; }
+	$(TESTTMP)/c_cfold2 | diff -u test/c_constant_fold_matches_gcc.expected -
+	# `char a[][4] = {"ab", ...}`: one row per string (mksh's operator table).
+	./$(COMPILER) test/c_unsized_char_table_of_strings.c $(TESTTMP)/c_uctab > /dev/null
+	$(TESTTMP)/c_uctab | diff -u test/c_unsized_char_table_of_strings.expected -
+	./$(COMPILER) --target=i386 test/c_unsized_char_table_of_strings.c $(TESTTMP)/c_uctab386 > /dev/null
+	$(TESTTMP)/c_uctab386 | diff -u test/c_unsized_char_table_of_strings.expected -
 	# a cast to typeof(T) in a constant expression (LinuxKPI type_max, i915
 	# castable_to_type) and _Generic on a pointer member (i915 _param_print).
 	./$(COMPILER) test/c_typeof_cast_in_constant_expression.c $(TESTTMP)/c_tyofcast26

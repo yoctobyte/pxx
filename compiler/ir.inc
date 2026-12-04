@@ -15111,6 +15111,26 @@ begin
          not TypeIsFloat(IntToTypeKind(ASTTk[node])) then
         ASTTk[node] := IRTk[left];
       Result := IRAppend(IR_NEG, left, -1, -1, 0, ASTTk[node]);
+      { C: `-u` on an unsigned type wraps to that type's width, like AN_NOT's
+        mask below. Every backend negates the full register, so `-(unsigned)7`
+        read 0xfffffffffffffff9, not 0xfffffff9: wrong the moment it is
+        widened or compared (`x & -x`, `-n % m`). Found by the constant-fold
+        differential against gcc. bug-c-unary-minus-on-unsigned-int-is-not-wrapped }
+      if CProgramMode then
+        case IntToTypeKind(ASTTk[node]) of
+          tyUInt8:
+            Result := IRAppend(IR_BINOP, Result,
+                        IRAppend(IR_CONST_INT, -1, -1, -1, $FF, Ord(tyInteger)),
+                        Ord(tkAnd), 0, ASTTk[node]);
+          tyUInt16:
+            Result := IRAppend(IR_BINOP, Result,
+                        IRAppend(IR_CONST_INT, -1, -1, -1, $FFFF, Ord(tyInteger)),
+                        Ord(tkAnd), 0, ASTTk[node]);
+          tyUInt32:
+            Result := IRAppend(IR_BINOP, Result,
+                        IRAppend(IR_CONST_INT, -1, -1, -1, $FFFFFFFF, Ord(tyInt64)),
+                        Ord(tkAnd), 0, ASTTk[node]);
+        end;
     end;
 
     AN_ALLOCA:
@@ -22462,6 +22482,150 @@ begin
   end;
 end;
 
+{ C IR constant folding -- -O1 and up, C programs only.
+
+  The C front end folds nothing: `~((~(Instruction)0) << 8) << 0` from Lua's
+  GETARG macros, `sizeof(x) == 4`, `2 + 2` all reach codegen as trees of
+  IR_CONST_INT under IR_BINOP/IR_NOT/IR_NEG and run on every execution
+  (luaV_execute: ~6x gcc's instruction count, most of it these). The July
+  2026 const-fold measurement was zero-fire on the PASCAL self-compile, whose
+  front end folds at AST time; see the NOTE above IROptWarnMissedFoldFire.
+
+  EXACT, not "C semantics as I read them": each arm computes what the x86-64
+  emitter computes on the same two 64-bit operands (64-bit ALU, the same
+  leading widen / trailing narrow the shift arms emit), so a folded and an
+  unfolded tree give the same register value. For + - * & | ^ ~ and unary -
+  that 64-bit result has the low 32 bits every 32-bit backend computes too.
+  Shifts fold only for counts inside the operand's width and compares only
+  for operands that read the same at 32 and 64 bits, so no backend's choice
+  for an out-of-range count or a high half is baked in. Not folded: division
+  and modulo (a literal zero divisor must still trap), floats, booleans,
+  128-bit, strings, an overflow-checked ({$Q+}) node.
+
+  Operands always sit at lower indices than their consumer, so one ascending
+  pass folds whole trees. A folded node becomes an IR_CONST_INT in place (its
+  IRTk kept); its old operand constants are left unreferenced, which nothing
+  emits. }
+function IRFoldSext32(v: Int64): Int64;
+var t: Int64;
+begin
+  t := v and $FFFFFFFF;
+  if t >= $80000000 then t := t - $100000000;
+  IRFoldSext32 := t;
+end;
+
+function IRFoldIntKind(tk: TTypeKind): Boolean;
+begin
+  IRFoldIntKind := (TypeIsOrdinal(tk) or (tk = tyPointer)) and (tk <> tyBoolean) and
+                   not TypeIsInt128(tk) and not TypeIsFloat(tk);
+end;
+
+function IRFoldFits32Same(v: Int64): Boolean;
+begin
+  IRFoldFits32Same := (v >= -2147483648) and (v <= 2147483647);
+end;
+
+procedure IROptConstFoldC;
+var i, a, b, op, cnt, lsz, nsz: Integer;
+    va, vb, v: Int64;
+    ltk, rtk, ntk: TTypeKind;
+    ok, lt: Boolean;
+begin
+  if not CProgramMode then Exit;
+  for i := 0 to IRCount - 1 do
+  begin
+    if (IRKind[i] = IR_NOT) or (IRKind[i] = IR_NEG) then
+    begin
+      a := IRA[i];
+      if (a < 0) or (IRKind[a] <> IR_CONST_INT) then Continue;
+      ntk := IntToTypeKind(IRTk[i]);
+      if not IRFoldIntKind(ntk) then Continue;
+      if not IRFoldIntKind(IntToTypeKind(IRTk[a])) then Continue;
+      if IRKind[i] = IR_NOT then v := not IRIVal[a] else v := -IRIVal[a];
+      IRKind[i] := IR_CONST_INT; IRIVal[i] := v;
+      IRA[i] := -1; IRB[i] := -1; IRC[i] := -1;
+      Continue;
+    end;
+    if IRKind[i] <> IR_BINOP then Continue;
+    if IRIVal[i] <> 0 then Continue;                 { {$Q+} overflow-checked }
+    a := IRA[i]; b := IRB[i];
+    if (a < 0) or (b < 0) then Continue;
+    if (IRKind[a] <> IR_CONST_INT) or (IRKind[b] <> IR_CONST_INT) then Continue;
+    ntk := IntToTypeKind(IRTk[i]);
+    ltk := IntToTypeKind(IRTk[a]);
+    rtk := IntToTypeKind(IRTk[b]);
+    if not (IRFoldIntKind(ltk) and IRFoldIntKind(rtk)) then Continue;
+    op := IRC[i];
+    va := IRIVal[a]; vb := IRIVal[b];
+    ok := True;
+    v := 0;
+    lsz := TypeSlotSize(ltk);
+    nsz := TypeSlotSize(ntk);
+    if op = Ord(tkPlus) then v := va + vb
+    else if op = Ord(tkMinus) then v := va - vb
+    else if op = Ord(tkStar) then v := va * vb
+    else if op = Ord(tkAnd) then v := va and vb
+    else if op = Ord(tkOr) then v := va or vb
+    else if op = Ord(tkXor) then v := va xor vb
+    else if (op = Ord(tkShl)) or (op = Ord(tkShr)) or (op = Ord(tkShrLogical)) then
+    begin
+      { the count must be inside the left operand's width }
+      if lsz >= 8 then cnt := 64 else cnt := 32;
+      if (vb < 0) or (vb >= cnt) then ok := False
+      else if op = Ord(tkShl) then
+      begin
+        v := va shl vb;
+        if (lsz < 8) and (nsz < 8) then
+          if TypeSigned(ltk) then v := IRFoldSext32(v) else v := v and $FFFFFFFF;
+      end
+      else if op = Ord(tkShr) then
+      begin
+        { sar: a narrow left is sign-extended first (cdqe) }
+        if lsz < 8 then va := IRFoldSext32(va);
+        if va < 0 then v := not ((not va) shr vb) else v := va shr vb;
+      end
+      else
+      begin
+        { logical shr, W1LeadingWidenKind's two widens, then the re-sign }
+        if lsz < 8 then
+        begin
+          if (nsz = 8) and TypeSigned(ltk) then va := IRFoldSext32(va)
+          else va := va and $FFFFFFFF;
+        end;
+        v := va shr vb;
+        if (lsz < 8) and (nsz < 8) and TypeSigned(ltk) then v := IRFoldSext32(v);
+      end;
+    end
+    else if (op = Ord(tkEq)) or (op = Ord(tkNeq)) or (op = Ord(tkLt)) or
+            (op = Ord(tkLe)) or (op = Ord(tkGt)) or (op = Ord(tkGe)) then
+    begin
+      { only where a 32-bit compare and a 64-bit one agree }
+      if not (IRFoldFits32Same(va) and IRFoldFits32Same(vb)) then ok := False
+      else if TypeCompareUnsigned(ltk, rtk) and ((va < 0) or (vb < 0)) then ok := False
+      else
+      begin
+        if op = Ord(tkEq) then lt := va = vb
+        else if op = Ord(tkNeq) then lt := va <> vb
+        else if op = Ord(tkLt) then lt := va < vb
+        else if op = Ord(tkLe) then lt := va <= vb
+        else if op = Ord(tkGt) then lt := va > vb
+        else lt := va >= vb;
+        if lt then v := 1 else v := 0;
+      end;
+    end
+    else ok := False;
+    if not ok then Continue;
+    if PxxDbgWants('a.cfold', '*') then
+    begin
+      if CurProc >= 0 then Write(StdErr, 'PXXDBG a.cfold in ', Procs[CurProc].Name, ' ')
+      else Write(StdErr, 'PXXDBG a.cfold in (main) ');
+      WriteLn(StdErr, 'op=', op, ' ', va, ' ', vb, ' -> ', v);
+    end;
+    IRKind[i] := IR_CONST_INT; IRIVal[i] := v;
+    IRA[i] := -1; IRB[i] := -1; IRC[i] := -1;
+  end;
+end;
+
 procedure IROptConstBranch;
 { Pass 0 — fold a conditional jump whose condition is a compile-time constant.
 
@@ -22773,6 +22937,7 @@ procedure IROptimize;
   slot in before the tripwire — this is the shared, all-target, all-frontend
   home the optimization arc builds on. }
 begin
+  IROptConstFoldC;
   IROptConstBranch;
   IROptDeadCode;
   IROptRedundantJump;

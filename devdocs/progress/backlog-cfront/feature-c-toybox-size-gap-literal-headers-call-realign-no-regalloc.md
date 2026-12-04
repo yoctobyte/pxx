@@ -292,4 +292,30 @@ allocator was declined on 2026-08-31 (feature-opt-o3-register-pressure, with
 a revival condition). Taking it up again for SIZE is a new justification
 that the owner should rule on; parked until then.
 
-Still open here: (3) register allocation for locals.
+
+## C integer constant folding done 2026-12-04 (claude-pxx)
+
+Measured before building: luaV_execute is 20,362 pxx instructions against
+gcc's 3,508, and frame traffic is only 2,819 of them. The bulk is constant
+arithmetic run every time: Lua's GETARG/MASK1 macros, `~((~(Instruction)0)
+<< n) << p`, reach codegen as trees of IR_CONST_INT (`xor eax,eax; not rax;
+shl rax,7; mov eax,eax ...`). The C front end folds nothing, and the July
+const-fold pass was measured on the Pascal self-compile only (see the NOTE
+above IROptWarnMissedFoldFire).
+
+IROptConstFoldC (ir.inc, first in IROptimize, C programs, -O1 and up) folds
+IR_BINOP + - * & | ^, compares, << >> and IR_NOT / IR_NEG over integer
+constants, EXACTLY as the x86-64 emitter would compute them (64-bit ALU, the
+shift arms' leading widen and trailing narrow); shifts only for in-range
+counts and compares only where 32 and 64 bits agree, so 32-bit backends get
+the same low bits. Not folded: / and %, floats, booleans, 128-bit, {$Q+}.
+
+Checked by c_constant_fold_matches_gcc: 1,500 random constant expressions
+over every integer width; the folding compiler's output was identical to the
+non-folding one on all of them before the expected file was taken from gcc.
+The same differential found bug-c-unary-minus-on-unsigned-int-is-not-wrapped
+(fixed alongside). Lua objects: lvm 390,591 -> 363,019 (-7.1%), lcode
+332,465 -> 325,142, ltable 314,930 -> 311,445.
+
+Still open here: (3) register allocation for locals (revived by the owner
+2026-12-04, see feature-opt-o3-register-pressure).

@@ -3492,3 +3492,18 @@ scalar loops, not `compiler.pas` — plus the promise+proof gates. What will
 measured on a quiet box: **`-O3` is 8.05% faster than `-O2` on the self-compile,
 7 of 7**, on top of everything the `-O2` promotions already banked. The cheap
 slices landed; the expensive one is declined on evidence.
+
+## 2026-12-04 — DECLINE OVERTURNED by the owner: revive the allocator, for code SIZE
+
+Relayed by poke: "smaller code is usually faster too, and registers double.
+not sure what happened in august, maybe it was too experimental. but yes".
+The 2026-08-31 decline priced speed on the self-compile; the new justification
+is code size (Rainyday's pxx kernel text 1,602,669 bytes vs gcc's 832,289; the
+ESP32-S3 kernel's flash and 64 KiB IRAM, Rainyday note 0068).
+Terms: behind a flag, OFF by default (default compiler and gate unaffected),
+targeted tests only (Lua/cJSON/zlib corpus, Rainyday pc + esp32s3 kernels,
+self-rebuild) until a full-suite pass before it becomes the default.
+Measured first (claude-pxx): -O3's existing residency makes Lua objects LARGER
+(lvm 399,654 -> 413,561) mostly through the xmm8-13 save/restore around every
+extern call (12 movsd, ~108 bytes per call, even with no float in the body);
+a size allocator should use the SysV callee-saved GPRs, which need no wrap.
