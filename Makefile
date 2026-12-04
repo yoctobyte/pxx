@@ -30411,6 +30411,14 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --target=aarch64 --link -o $(TESTTMP)/c_ldml_a64 $(TESTTMP)/c_ldml_a64_p.o $(TESTTMP)/c_ldml_a64_c.o || exit 1; \
 	  PXX_LINK_A64=yes tools/run_target.sh aarch64 $(TESTTMP)/c_ldml_a64 | diff -u test/c_long_double_mixed_link_a64.expected - || exit 1; \
 	else echo "c_ldml_a64: SKIP (no clang for aarch64 here)"; cat $(TESTTMP)/c_ldml_a64.cc 2>/dev/null; fi
+	# aarch64: AAPCS64 record results across a clang/pxx object boundary, both
+	# directions: x0/x1 for 16 bytes or less, s/d registers for an HFA, x8 above.
+	@if command -v clang >/dev/null 2>&1 && clang --target=aarch64-linux-gnu -O1 -ffreestanding -fno-pic -mcmodel=large \
+	     -c test/c_struct_return_a64_mixed_clang.c -o $(TESTTMP)/c_sra64_c.o 2>$(TESTTMP)/c_sra64.cc; then \
+	  ./$(COMPILER) --target=aarch64 --emit-obj test/c_struct_return_a64_mixed_pxx.c $(TESTTMP)/c_sra64_p.o > /dev/null || exit 1; \
+	  ./$(COMPILER) --target=aarch64 --link -o $(TESTTMP)/c_sra64 $(TESTTMP)/c_sra64_p.o $(TESTTMP)/c_sra64_c.o || exit 1; \
+	  PXX_LINK_A64=yes tools/run_target.sh aarch64 $(TESTTMP)/c_sra64 | diff -u test/c_struct_return_a64_mixed.expected - || exit 1; \
+	else echo "c_sra64: SKIP (no clang for aarch64 here)"; cat $(TESTTMP)/c_sra64.cc 2>/dev/null; fi
 	# x86-64 compare-into-branch for float compares (ucomisd + jcc), compares
 	# peeled out of `(cmp) == 0` / `!= 0`, do-while conditions as branches, and
 	# a C `return e;` that keeps e in rax (no result-slot store and reload).

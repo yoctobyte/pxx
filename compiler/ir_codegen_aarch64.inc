@@ -2262,6 +2262,57 @@ end;
 
 {$include ir_codegen_a64_i128.inc}
 
+{ After a C-ABI call whose record result came back in registers
+  (ABIA64RegRet > 0): x9 holds the destination; store exactly the record's
+  bytes there from x0/x1, or from s0..s3 / d0..d3 for an HFA, and leave x0 =
+  the destination, as the x8 path does. x10 is the scratch for a partial
+  GP word. bug-c-aarch64-returns-a-small-struct-through-x8-where-aapcs64-uses-x0-x1 }
+procedure A64StoreRegRetToX9(procIdx: Integer);
+var n, i, sz, o, r, s: Integer; isFp: Boolean; fpTk: TTypeKind;
+begin
+  n := ABIA64RegRet(procIdx, isFp, fpTk);
+  if n <= 0 then Exit;
+  if isFp then
+  begin
+    for i := 0 to n - 1 do
+      if fpTk = tySingle then
+        EmitI32($BD000120 or (i shl 10) or i)            { str s<i>, [x9, #4*i] }
+      else
+        EmitI32($FD000120 or (i shl 10) or i);           { str d<i>, [x9, #8*i] }
+  end
+  else
+  begin
+    sz := RecSize(ProcRetRecId[procIdx]);
+    for s := 0 to n - 1 do
+    begin
+      o := 8 * s;
+      r := sz - o;
+      if r <= 0 then Break;
+      if r >= 8 then
+        EmitI32($F9000120 or ((o div 8) shl 10) or s)    { str x<s>, [x9, #o] }
+      else
+      begin
+        EmitI32($AA0003EA or (s shl 16));                { mov x10, x<s> }
+        if r >= 4 then
+        begin
+          EmitI32($B900012A or ((o div 4) shl 10));      { str w10, [x9, #o] }
+          EmitI32($D360FD4A);                            { lsr x10, x10, #32 }
+          o := o + 4; r := r - 4;
+        end;
+        if r >= 2 then
+        begin
+          EmitI32($7900012A or ((o div 2) shl 10));      { strh w10, [x9, #o] }
+          EmitI32($D350FD4A);                            { lsr x10, x10, #16 }
+          o := o + 2; r := r - 2;
+        end;
+        if r >= 1 then
+          EmitI32($3900012A or (o shl 10));              { strb w10, [x9, #o] }
+      end;
+    end;
+  end;
+  EmitI32($AA0903E0);                                    { mov x0, x9 }
+end;
+
 procedure IREmitNodeAarch64(node: Integer);
 var
   valNode, si, left, right, op, procIdx, argNode, nArgs, i, sz, wid: Integer;
@@ -2281,7 +2332,8 @@ var
   memFrozenTkA64: TTypeKind;  { frozen kind of a store-through-a-pointer DESTINATION }
   cdeclDropA64: Integer;   { bytes the C-ABI call arm must drop after the call }
   cdeclBlkA64: Integer;    { AAPCS64 outgoing stack-argument block bytes }
-  cdeclDestA64: Integer;   { 16 when the C-ABI arm carries a hidden aggregate destination, else 0 }
+  cdeclDestA64: Integer;
+  a64RetFp: Boolean; a64RetTk: TTypeKind;   { ABIA64RegRet at a C-ABI call }   { 16 when the C-ABI arm carries a hidden aggregate destination, else 0 }
   a64Fp: Boolean;          { AAPCS64: this argument takes the FP bank }
   a64Ind: Boolean;         { AAPCS64: this argument's slot holds a POINTER to a caller copy }
   a64N, a64Sz: Integer;    { AAPCS64: registers it occupies, and its own size in bytes }
@@ -4203,6 +4255,30 @@ begin
             everything in one add here. }
           if cdeclDropA64 > 0 then
             EmitI32($910003FF or (cdeclDropA64 shl 10));   { add sp, sp, #drop }
+          { AAPCS64 register-class record result (ABIA64RegRet): it came back
+            in x0/x1 or v0..v3, not through x8. The destination is a
+            compiler scratch (IR_LEA, see above), so evaluating it again has
+            no effect but its address; the result registers are parked first. }
+          if ABIRetViaHiddenDestProc(procIdx) and
+             (ABIA64RegRet(procIdx, a64RetFp, a64RetTk) > 0) then
+          begin
+            EmitI32($A9BF07E0);                  { stp x0, x1, [sp, #-16]! }
+            EmitI32($6DBE07E0);                  { stp d0, d1, [sp, #-32]! }
+            EmitI32($6D010FE2);                  { stp d2, d3, [sp, #16] }
+            IREmitNodeAarch64(IRC[node]);        { x0 = destination }
+            EmitI32($AA0003E9);                  { mov x9, x0 }
+            EmitI32($6D410FE2);                  { ldp d2, d3, [sp, #16] }
+            EmitI32($6CC207E0);                  { ldp d0, d1, [sp], #32 }
+            EmitI32($A8C107E0);                  { ldp x0, x1, [sp], #16 }
+            A64StoreRegRetToX9(procIdx);
+          end
+          else if ABIRetViaHiddenDestProc(procIdx) then
+            { Through x8: the result is already at the destination, and the
+              caller reads it from x0, which pxx's own callee sets to the
+              destination -- AAPCS64 does not, and a clang callee left its
+              first argument there (a 24-byte struct then copied from address
+              70). x0 := the destination again. }
+            IREmitNodeAarch64(IRC[node]);        { x0 = destination }
           if Procs[procIdx].RetType = tyExtended then
             A64EmitQ0ToX0
           else if TypeIsFloat(Procs[procIdx].RetType) then
@@ -4428,6 +4504,20 @@ begin
             EmitI32($F94003E8 or ((sz div 8) shl 10));     { ldr x8, [sp, #sz] (hidden dest) }
           end;
           EmitI32($D63F0200);                              { blr x16 }
+          { A register-class record result (ABIA64RegRet): the destination is
+            still parked in the deepest slot; store the registers there. }
+          if (cdeclDestA64 <> 0) and (ABIA64RegRet(procIdx, a64RetFp, a64RetTk) > 0) then
+          begin
+            sz := cdeclBlkA64 + (nArgs + 1) * 16;
+            EmitI32($F94003E9 or ((sz div 8) shl 10));     { ldr x9, [sp, #sz] (hidden dest) }
+            A64StoreRegRetToX9(procIdx);
+          end
+          else if cdeclDestA64 <> 0 then
+          begin
+            { through x8: x0 := the destination (AAPCS64 does not return it) }
+            sz := cdeclBlkA64 + (nArgs + 1) * 16;
+            EmitI32($F94003E0 or ((sz div 8) shl 10));     { ldr x0, [sp, #sz] (hidden dest) }
+          end;
           EmitI32($910003FF or ((cdeclBlkA64 + (nArgs + 1) * 16 + cdeclDestA64) shl 10)); { add sp, sp, #drop }
           if Procs[procIdx].RetType = tyExtended then
             A64EmitQ0ToX0

@@ -790,6 +790,43 @@ begin
   ABIA64RecordClass := 0;
 end;
 
+{ How does a C-ABI routine return its RECORD on aarch64? AAPCS64 returns a
+  result where it would pass it as the first argument (ABIA64RecordClass):
+    > 0  in that many registers, x0/x1 for a GP composite of 16 bytes or less,
+         v0..v3 for an HFA of float or double (isFp, fpTk the element type).
+         No destination crosses the call; x8 is not read.
+    <= 0 through the caller's destination in x8, as before: a composite over
+         16 bytes (AAPCS64's own rule), every non-C routine, a record with
+         managed fields, a fixed-array result, and an HFA of long double
+         (q registers; not modelled here yet).
+  Asked by BOTH sides, the caller arms in ir_codegen_aarch64.inc and the
+  epilogue in symtab.inc, as ABIX64SysVRet is on x86-64. Before this pxx
+  returned every C record through x8, and a clang or gcc callee returning
+  `struct { long a, b; }` in x0/x1 crashed the pxx caller.
+  bug-c-aarch64-returns-a-small-struct-through-x8-where-aapcs64-uses-x0-x1 }
+function ABIA64RegRet(procIdx: Integer; var isFp: Boolean; var fpTk: TTypeKind): Integer;
+var r, n: Integer;
+begin
+  ABIA64RegRet := -1;
+  isFp := False; fpTk := tyUnknown;
+  if TargetArch <> TARGET_AARCH64 then Exit;
+  if (procIdx < 0) or (procIdx >= ProcCount) then Exit;
+  if not ProcCdecl[procIdx] then Exit;
+  if Procs[procIdx].RetType <> tyRecord then Exit;
+  if ProcRetFixedArrBytes[procIdx] > 0 then Exit;
+  r := ProcRetRecId[procIdx];
+  if r < REC_UCLASS_BASE then Exit;
+  if RecordHasManagedFields(r) then Exit;
+  n := ABIA64RecordClass(r, n, isFp, fpTk);
+  if n <= 0 then begin ABIA64RegRet := 0; Exit; end;
+  if isFp and (fpTk <> tySingle) and (fpTk <> tyDouble) then
+  begin
+    ABIA64RegRet := 0;   { long double HFA: q registers, still via x8 }
+    Exit;
+  end;
+  ABIA64RegRet := n;
+end;
+
 { An HFA travels as itself whatever its size (up to four q registers of long
   double, 64 bytes), so a 16-aligned one keeps its alignment on the stack too;
   a GP record over 16 bytes is a pointer and does not.

@@ -17638,6 +17638,7 @@ begin
 end;
 
 function ABIX64SysVRet(procIdx: Integer; var cls0, cls1: Integer): Integer; forward;
+function ABIA64RegRet(procIdx: Integer; var isFp: Boolean; var fpTk: TTypeKind): Integer; forward;
 
 { Stash the caller's hidden aggregate-result destination pointer (passed in the
   per-target indirect-result register) into the proc's dest-sym frame slot, right
@@ -17826,6 +17827,7 @@ end;
 
 procedure EmitProcEpilog(retSymIdx: Integer);
 var sz, i, procIdx, mek, sc0, sc1, sc, gp, xm: Integer;
+    a64RegN: Integer; a64RegFp: Boolean; a64RegTk: TTypeKind;
 begin
   if TargetArch = TARGET_I386 then
   begin
@@ -18119,7 +18121,24 @@ begin
     EmitProcScopeExitCleanupForTarget(retSymIdx);
     if retSymIdx >= 0 then
     begin
-      if ABIRetViaHiddenDestProc(CurProc) and
+      a64RegN := ABIA64RegRet(CurProc, a64RegFp, a64RegTk);
+      if (a64RegN > 0) and (Syms[retSymIdx].Kind = skLocal) then
+      begin
+        { AAPCS64 register-class record (ABIA64RegRet): the caller passed no
+          destination; Result goes back in x0/x1, or in s0..s3 / d0..d3 for an
+          HFA. A load may read past a short Result into the frame, which only
+          fills bits the caller ignores. }
+        EmitLoadImmA64(9, Syms[retSymIdx].Offset);
+        EmitI32($8B0903A9);                                { add x9, x29, x9 }
+        for i := 0 to a64RegN - 1 do
+          if not a64RegFp then
+            EmitI32($F9400120 or (i shl 10) or i)          { ldr x<i>, [x9, #8*i] }
+          else if a64RegTk = tySingle then
+            EmitI32($BD400120 or (i shl 10) or i)          { ldr s<i>, [x9, #4*i] }
+          else
+            EmitI32($FD400120 or (i shl 10) or i);         { ldr d<i>, [x9, #8*i] }
+      end
+      else if ABIRetViaHiddenDestProc(CurProc) and
          (CurProc >= 0) and (ProcAggregateDestSym[CurProc] >= 0) then
       begin
         { Aggregate result: copy the Result local into the caller's hidden

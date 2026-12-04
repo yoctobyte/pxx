@@ -3,7 +3,9 @@ slug: bug-c-aarch64-returns-a-small-struct-through-x8-where-aapcs64-uses-x0-x1
 track: C
 prio: 45
 type: bug
-status: backlog
+status: done
+closed: 2026-12-04
+owner: pxx2
 created: 2026-11-23
 found-by: feature-c-int128-other-targets-float-and-narrow-modes (claude-pxx), comparing call sites with clang --target=aarch64-linux-gnu -O1 -S
 tags: [cfront, aarch64, abi]
@@ -26,3 +28,30 @@ classifies the shapes.
 
 Can't be linked and tested on plexus (no aarch64 linker); compare call
 sites with clang's -S output, as feature-c-int128-other-targets-float-and-narrow-modes did.
+
+## Fixed (2026-12-04, pxx2)
+
+ABIA64RegRet (abi.inc) answers both sides, as ABIX64SysVRet does on x86-64.
+A C-ABI record result that ABIA64RecordClass puts in registers comes back in
+x0/x1 (16 bytes or less), or in s0..s3 / d0..d3 (an HFA of float or double):
+- **Callee** (symtab.inc EmitProcEpilog, aarch64 arm): load the registers
+  from Result. The x8 stash stays unused.
+- **Caller**, both C-ABI arms (direct, and the cdecl indirect arm):
+  A64StoreRegRetToX9 stores exactly the record's bytes into the
+  destination. A 5-byte struct beside a guard byte keeps the guard.
+
+A second defect, measured on the way. After an x8 (over 16 bytes) C-ABI
+call, the caller read the result's address from x0. pxx's own callee returns
+it there; AAPCS64 does not, and clang's callee left its first argument in
+x0, so a 24-byte struct was copied from address 70 (SIGSEGV, at
+latest-5a51ba86a9 too). Both arms now set x0 := the destination after the
+call.
+
+Not covered: an HFA of long double (q registers) still goes through x8.
+
+Test: c_struct_return_a64_mixed_{pxx,clang}.c, row c_sra64. pxx and clang
+objects are linked by pascal26 --link and run under qemu, in both
+directions: P, __int128 W, S3, D2 and F3 HFAs, B5, L3 (24 bytes), and two
+calls through a function pointer. The expected output is gcc's on the host.
+An aarch64 differential over 112 struct, union and return tests (before and
+after, run under qemu) shows no other change.
