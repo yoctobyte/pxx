@@ -29,6 +29,31 @@ begin
   else Result := -1;
 end;
 
+{ A string instruction's opcode, with $100 set for the 16-bit form's 66
+  prefix: movs/stos/lods/cmps/scas in b, w, and d (gas's l). }
+function Asm386StringOp(const mn: AnsiString; var op: Integer): Boolean;
+var b: AnsiString; sz: Char;
+begin
+  Result := False;
+  op := 0;
+  if Length(mn) <> 5 then Exit;
+  b := Copy(mn, 1, 4);
+  sz := mn[5];
+  if b = 'movs' then op := $A4
+  else if b = 'cmps' then op := $A6
+  else if b = 'stos' then op := $AA
+  else if b = 'lods' then op := $AC
+  else if b = 'scas' then op := $AE
+  else Exit;
+  case sz of
+    'b': ;
+    'w': op := op + 1 + $100;
+    'd', 'l': op := op + 1;
+  else Exit;
+  end;
+  Result := True;
+end;
+
 procedure AsmTextLine386(const line: AnsiString; const holes: array of Int64; nHoles: Integer);
 var
   mnem, rest, op0, op1: AnsiString;
@@ -37,6 +62,7 @@ var
   ssePfx, sseOp: Integer;
   imm0, imm1: Int64;
   haveOps: Boolean;
+  k, r, port: Integer; imm: Int64;
 begin
   holeCur := 0;
   { EncMemIndex is the shared encoder's index register for the CURRENT memory
@@ -79,14 +105,45 @@ begin
   if CaseEqual(mnem, 'std') then begin EncB($FD); Exit; end;
   if CaseEqual(mnem, 'frndint') then begin EncB($D9); EncB($FC); Exit; end;
   if CaseEqual(mnem, 'stosb') then begin EncB($AA); Exit; end;
+  { GRUB i386-pc (pxx2's census): the interrupt flag, halt, the flags push
+    and pop, and the w/d string ops. bug-c-i386-inline-asm-for-grub-pc }
+  if CaseEqual(mnem, 'cli') then begin EncB($FA); Exit; end;
+  if CaseEqual(mnem, 'sti') then begin EncB($FB); Exit; end;
+  if CaseEqual(mnem, 'hlt') then begin EncB($F4); Exit; end;
+  if CaseEqual(mnem, 'rdtsc') then begin EncB($0F); EncB($31); Exit; end;
+  if CaseEqual(mnem, 'rdtscp') then begin EncB($0F); EncB($01); EncB($F9); Exit; end;
+  if CaseEqual(mnem, 'rdmsr') then begin EncB($0F); EncB($32); Exit; end;
+  if CaseEqual(mnem, 'wrmsr') then begin EncB($0F); EncB($30); Exit; end;
+  if CaseEqual(mnem, 'rdpmc') then begin EncB($0F); EncB($33); Exit; end;
+  if CaseEqual(mnem, 'wbinvd') then begin EncB($0F); EncB($09); Exit; end;
+  if CaseEqual(mnem, 'invd') then begin EncB($0F); EncB($08); Exit; end;
+  if CaseEqual(mnem, 'pause') then begin EncB($F3); EncB($90); Exit; end;
+  if CaseEqual(mnem, 'pushf') or CaseEqual(mnem, 'pushfd') or CaseEqual(mnem, 'pushfl') then begin EncB($9C); Exit; end;
+  if CaseEqual(mnem, 'popf') or CaseEqual(mnem, 'popfd') or CaseEqual(mnem, 'popfl') then begin EncB($9D); Exit; end;
+  if (not haveOps) and Asm386StringOp(mnem, i) then
+  begin
+    if (i and $100) <> 0 then EncB($66);
+    EncB(i and $FF);
+    Exit;
+  end;
 
-  { rep prefix: `rep movsb` / `rep stosb` }
-  if CaseEqual(mnem, 'rep') then
+  { rep/repe/repz (F3) and repne/repnz (F2) before a string op }
+  if CaseEqual(mnem, 'rep') or CaseEqual(mnem, 'repe') or CaseEqual(mnem, 'repz') or
+     CaseEqual(mnem, 'repne') or CaseEqual(mnem, 'repnz') then
   begin
     rest := AsmTextTrim(rest);
-    if CaseEqual(rest, 'movsb') then begin EncB($F3); EncB($A4); Exit; end;
-    if CaseEqual(rest, 'stosb') then begin EncB($F3); EncB($AA); Exit; end;
-    Error('EmitAsm386: unsupported rep string op');
+    { the bare prefix, its instruction on the next line (`rep;bsfl`) }
+    if rest = '' then
+    begin
+      if CaseEqual(mnem, 'repne') or CaseEqual(mnem, 'repnz') then EncB($F2) else EncB($F3);
+      Exit;
+    end;
+    if not Asm386StringOp(AsmTextLowerStr(rest), i) then
+      Error('EmitAsm386: unsupported rep string op');
+    if (i and $100) <> 0 then EncB($66);
+    if CaseEqual(mnem, 'repne') or CaseEqual(mnem, 'repnz') then EncB($F2) else EncB($F3);
+    EncB(i and $FF);
+    Exit;
   end;
 
   if not haveOps then Error('EmitAsm386: unknown 0-operand mnemonic');
@@ -419,6 +476,43 @@ begin
       Exit;
     end;
     Error('EmitAsm386: unsupported imul form');
+  end;
+
+  { bsr/bsf r, r/m: 0F BD / 0F BC /r. GRUB's grub_bsr/libgcrypt longlong.h. }
+  if CaseEqual(mnem, 'bsr') or CaseEqual(mnem, 'bsf') then
+  begin
+    if (k0 <> 0) or ((k1 <> 0) and (k1 <> 2)) or (s0 = 1) then
+      Error('EmitAsm386: ' + mnem + ' expects a register and a register or memory');
+    if s0 = 2 then EncB($66);
+    EncB($0F);
+    if CaseEqual(mnem, 'bsr') then EncB($BD) else EncB($BC);
+    if k1 = 2 then EncModRMMem(r0, mb1, md1, False) else EncModRMReg(r0, r1);
+    Exit;
+  end;
+
+  { port I/O: in al/ax/eax, dx|imm8 (EC/ED, E4/E5 ib) and out dx|imm8,
+    al/ax/eax (EE/EF, E6/E7 ib). The accumulator is the only data register. }
+  if CaseEqual(mnem, 'in') or CaseEqual(mnem, 'out') then
+  begin
+    if CaseEqual(mnem, 'in') then begin i := s0; k := k0; r := r0; end
+    else begin i := s1; k := k1; r := r1; end;
+    if (k <> 0) or (r <> 0) then
+      Error('EmitAsm386: ' + mnem + ' moves data through al, ax or eax only');
+    if CaseEqual(mnem, 'in') then begin k := k1; r := r1; imm := imm1; port := s1; end
+    else begin k := k0; r := r0; imm := imm0; port := s0; end;
+    if i = 2 then EncB($66);
+    if k = 1 then
+    begin
+      if CaseEqual(mnem, 'in') then EncB($E4 + Ord(i <> 1)) else EncB($E6 + Ord(i <> 1));
+      EncB(Integer(imm) and $FF);
+    end
+    else if (k = 0) and (r = 2) and (port = 2) then
+    begin
+      if CaseEqual(mnem, 'in') then EncB($EC + Ord(i <> 1)) else EncB($EE + Ord(i <> 1));
+    end
+    else
+      Error('EmitAsm386: ' + mnem + ' takes its port in dx or as an 8-bit immediate');
+    Exit;
   end;
 
   { xchg: 90+r when one side is eax (as GNU as picks), else 87 /r with the

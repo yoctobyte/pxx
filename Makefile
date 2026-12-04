@@ -20084,6 +20084,11 @@ test-core: $(COMPILER)
 	objcopy -O binary -j .text $(TESTTMP)/gas_grubrel_p.o $(TESTTMP)/gas_grubrel_p.bin
 	objcopy -O binary -j .text $(TESTTMP)/gas_grubrel_g.o $(TESTTMP)/gas_grubrel_g.bin
 	cmp $(TESTTMP)/gas_grubrel_p.bin $(TESTTMP)/gas_grubrel_g.bin || { echo "gas_grubrel: pxx's encodings differ from gcc's"; exit 1; }
+	./$(COMPILER) --target=i386 test/c_inline_asm_i386_grub_pc.c $(TESTTMP)/c_i386pc26 > /dev/null
+	./$(COMPILER) --target=i386 -O2 test/c_inline_asm_i386_grub_pc.c $(TESTTMP)/c_i386pc26_o2 > /dev/null
+	gcc -m32 -w -O2 -o $(TESTTMP)/c_i386pc26_gcc test/c_inline_asm_i386_grub_pc.c
+	tools/expect_same.sh c_i386pc26 "$$($(TESTTMP)/c_i386pc26)" "$$($(TESTTMP)/c_i386pc26_gcc)"
+	tools/expect_same.sh c_i386pc26_o2 "$$($(TESTTMP)/c_i386pc26_o2)" "$$($(TESTTMP)/c_i386pc26_gcc)"
 	# crtl sources pulled into a one-compile build are their own translation
 	# unit: their struct tags and their <...> includes; gcc is the oracle.
 	./$(COMPILER) test/c_program_tags_named_like_crtl_tags.c $(TESTTMP)/cptags > /dev/null

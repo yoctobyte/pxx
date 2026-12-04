@@ -262,6 +262,20 @@ begin
     or CaseEqual(mn,'nop') or CaseEqual(mn,'cdq') or CaseEqual(mn,'leave')
     or CaseEqual(mn,'ret') or CaseEqual(mn,'cpuid')
     or CaseEqual(mn,'int3') or CaseEqual(mn,'ud2')
+    { GRUB i386-pc. bug-c-i386-inline-asm-for-grub-pc }
+    or CaseEqual(mn,'cli') or CaseEqual(mn,'sti') or CaseEqual(mn,'hlt')
+    or CaseEqual(mn,'rdtsc') or CaseEqual(mn,'rdtscp') or CaseEqual(mn,'rdmsr') or CaseEqual(mn,'wrmsr')
+    or CaseEqual(mn,'rdpmc') or CaseEqual(mn,'wbinvd') or CaseEqual(mn,'invd') or CaseEqual(mn,'pause')
+    or CaseEqual(mn,'pushf') or CaseEqual(mn,'pushfl') or CaseEqual(mn,'pushfd')
+    or CaseEqual(mn,'popf') or CaseEqual(mn,'popfl') or CaseEqual(mn,'popfd')
+    or CaseEqual(mn,'in') or CaseEqual(mn,'out')
+    or CaseEqual(mn,'bsr') or CaseEqual(mn,'bsf') or CaseEqual(mn,'xchg')
+    or CaseEqual(mn,'cld') or CaseEqual(mn,'std')
+    or CaseEqual(mn,'movsb') or CaseEqual(mn,'movsw') or CaseEqual(mn,'movsl')
+    or CaseEqual(mn,'stosb') or CaseEqual(mn,'stosw') or CaseEqual(mn,'stosl')
+    or CaseEqual(mn,'lodsb') or CaseEqual(mn,'lodsw') or CaseEqual(mn,'lodsl')
+    or CaseEqual(mn,'cmpsb') or CaseEqual(mn,'cmpsw') or CaseEqual(mn,'cmpsl')
+    or CaseEqual(mn,'scasb') or CaseEqual(mn,'scasw') or CaseEqual(mn,'scasl')
     or CaseEqual(mn,'lfence') or CaseEqual(mn,'mfence') or CaseEqual(mn,'sfence');
 end;
 
@@ -1420,8 +1434,31 @@ begin
   if CaseEqual(mn, 'rep') or CaseEqual(mn, 'repe') or CaseEqual(mn, 'repz') or
      CaseEqual(mn, 'repne') or CaseEqual(mn, 'repnz') then
   begin
+    { On i386 the prefix and its string op go out as ONE text line, `rep
+      stosb`, which asmtext_386 encodes together. }
     if AttSinkText then
-      Error('C: inline asm ' + mn + ' prefix is not supported on the i386 path');
+    begin
+      if AttPeek = ';' then Inc(AttPos);
+      AttSkipSpace;
+      while (not AttAtEnd) and (AttPeek in [#10, ';']) do begin Inc(AttPos); AttSkipSpace; end;
+      if AttAtEnd then Error('C: inline asm template expected an instruction after ' + mn);
+      { a string op goes out with its prefix as one line; anything else
+        (libgcrypt's `rep;bsfl`, i.e. tzcnt) gets the bare prefix as its
+        own line, and the instruction after it is read as usual }
+      if (AttPos + 5 <= Length(AttSrc) + 1) and
+         (Pos(LowerCase(Copy(AttSrc, AttPos, 4)), 'movs stos lods cmps scas') > 0) then
+      begin
+        base := AttReadWord;
+        AttSkipSpace;
+        if not AttAtSeparator then
+          Error('C: inline asm on i386: ' + mn + ' ' + base + ' takes no operands');
+        AsmAddInlineLine(mn + ' ' + base, 0, 0);
+        if AttPeek = ';' then Inc(AttPos);
+        Exit;
+      end;
+      AsmAddInlineLine(mn, 0, 0);
+      Exit;
+    end;
     if CaseEqual(mn, 'repne') or CaseEqual(mn, 'repnz') then AsmB($F2) else AsmB($F3);
     if AttPeek = ';' then begin Inc(AttPos); Exit; end;
     if AttAtSeparator then Exit;
@@ -1563,11 +1600,29 @@ begin
     `jmp *%r11` (GRUB's lib/i386/backtrace.c): FF /2 and FF /4, REX.B for
     r8-r15. Only the register form; a memory operand is refused by name.
     bug-c-inline-asm-indirect-call-div-and-tied-earlyclobber }
-  if (CaseEqual(mn, 'call') or CaseEqual(mn, 'callq') or
-      CaseEqual(mn, 'jmp') or CaseEqual(mn, 'jmpq')) and (AttPeek = '*') then
+  if (CaseEqual(mn, 'call') or CaseEqual(mn, 'callq') or CaseEqual(mn, 'calll') or
+      CaseEqual(mn, 'jmp') or CaseEqual(mn, 'jmpq') or CaseEqual(mn, 'jmpl')) and (AttPeek = '*') then
   begin
+    { i386: `calll *%eax` (GRUB's backtrace.c, 32-bit arm) as the text line
+      `call eax`, which asmtext_386 encodes FF /2 (and jmp FF /4). }
     if AttSinkText then
-      Error('C: inline asm indirect ' + mn + ' is not supported on the i386 path');
+    begin
+      Inc(AttPos);
+      AttSkipSpace;
+      AttParseOperand(0);
+      if (AsmOpKind[0] <> AOP_REG) or (AsmOpSize[0] <> 4) then
+        Error('C: inline asm on i386: indirect ' + mn + ' takes only a 32-bit register');
+      AttSkipSpace;
+      if not AttAtSeparator then
+        Error('C: inline asm template has trailing text after ' + mn);
+      if (mn[1] = 'c') or (mn[1] = 'C') then
+        AsmAddInlineLine('call ' + AttRender386(0), 0, 0)
+      else
+        AsmAddInlineLine('jmp ' + AttRender386(0), 0, 0);
+      Exit;
+    end;
+    if CaseEqual(mn, 'calll') or CaseEqual(mn, 'jmpl') then
+      Error('C: inline asm ' + mn + ' is 32-bit code; x86-64 calls through a 64-bit register');
     Inc(AttPos);
     AttSkipSpace;
     AttParseOperand(1);
