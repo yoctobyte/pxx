@@ -481,8 +481,10 @@ var
   reuse, oldBase, oldCnt: Integer;
   vaName, body: AnsiString;   { GNU named variadic `args...`: its name, the renamed body }
   q: Integer;
+  oldCrtl, oldFn: Boolean;   { a redefinition of a live crtl macro keeps its flag }
 begin
   vaName := '';
+  oldCrtl := False; oldFn := False;
   while (p <= last) and (line[p] in [' ', #9]) do Inc(p);
   if (p > last) or not CPIsIdentStart(line[p]) then Exit;
   nameStart := p;
@@ -494,6 +496,8 @@ begin
   begin
     mi := reuse;
     oldBase := CPMParamBase[mi]; oldCnt := CPMParamCount[mi];
+    { live (not #undef'd: a tombstone has NameLen < 0) and crtl's }
+    oldCrtl := CPMFromCrtl[mi] and (CPMNameLen[mi] >= 0); oldFn := CPMFunction[mi];
     CPMNameLen[mi] := nameEnd - nameStart + 1;   { same name text, same bucket }
   end
   else
@@ -595,6 +599,21 @@ begin
     else
       CPMValueLen[mi] := 0;
   end;
+  { A REDEFINITION of a live crtl macro stays crtl's. crtl's <sys/stat.h>
+    includes <linux/stat.h>; systemd's -I puts its own uapi copy first, which
+    repeats S_ISDIR, S_IFMT and friends (S_IFMT spelled 00170000 there,
+    0170000 in crtl). The repeat came from a non-crtl path and cleared the
+    flag, so every crtl impl pulled later (glob.c) had them hidden, and the
+    header's guard kept them from being defined again: `call to undeclared
+    function: S_ISDIR` in glob.c. C allows redefining a live macro only with
+    the same body (6.10.3p2), so a redefinition is the same macro and the
+    flag stays; a program that wants its own must #undef first, and a
+    tombstoned slot does not keep the flag. Object-like vs function-like, or a
+    different parameter count, is not the same macro and is the program's.
+    bug-crtl-a-macro-redefinition-hides-a-crtl-macro-from-crtl }
+  if oldCrtl and not CPMFromCrtl[mi] and (oldFn = CPMFunction[mi]) and
+     (oldCnt = CPMParamCount[mi]) then
+    CPMFromCrtl[mi] := True;
   if DebugTrace then
   begin
     write('C preprocessor: define #', mi, ' name=');
