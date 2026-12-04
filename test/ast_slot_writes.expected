@@ -527,6 +527,7 @@ AN_ASSIGN Right elemNode
 AN_ASSIGN Right elems[i]
 AN_ASSIGN Right entNode
 AN_ASSIGN Right enumStartNode
+AN_ASSIGN Right expr
 AN_ASSIGN Right exprNode
 AN_ASSIGN Right fieldNode
 AN_ASSIGN Right ident
