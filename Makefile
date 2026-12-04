@@ -30584,8 +30584,8 @@ test-core: $(COMPILER)
 	# A C program's own alternate stack survives sigaction(): the install
 	# re-registered pxx's over it. x86-64 only (the other arches still do).
 	# bug-a-the-signal-runtime-owns-the-alternate-stack-a-c-program-sets
-	./$(COMPILER) test/c_sigaltstack_survives_a_handler_install.c $(TESTTMP)/c_altkeep26 > /dev/null 2>&1
-	@gcc -w -o $(TESTTMP)/c_altkeep26_gcc test/c_sigaltstack_survives_a_handler_install.c
+	./$(COMPILER) --threadsafe test/c_sigaltstack_survives_a_handler_install.c $(TESTTMP)/c_altkeep26 > /dev/null 2>&1
+	@gcc -w -pthread -o $(TESTTMP)/c_altkeep26_gcc test/c_sigaltstack_survives_a_handler_install.c
 	tools/expect_same.sh c_altkeep26 "$$(timeout 20 $(TESTTMP)/c_altkeep26)" "$$(timeout 20 $(TESTTMP)/c_altkeep26_gcc)"
 	# sigtimedwait/sigwaitinfo fill the caller's siginfo, 300 live threads
 	# (the registry was a fixed 64), PR_GET_TID_ADDRESS: vs gcc on x86-64,

@@ -750,6 +750,17 @@ static void *pxx_thr_trampoline(void *p) {
   pxx_elftls_install(s->elftls);
   pxx_thr_cur = s;
   crtl_robust_register();
+  /* A C thread starts with NO alternate signal stack, as under glibc
+     (Rainyday's altstacktest: "thread has none"). The runtime's thread start
+     registers one for Pascal's stack-overflow report; a C program's worker
+     dies of an overflow with SIGSEGV instead, which is what glibc gives it.
+     bug-a-the-signal-runtime-owns-the-alternate-stack-a-c-program-sets */
+  {
+    stack_t none;
+    memset(&none, 0, sizeof none);
+    none.ss_flags = SS_DISABLE;
+    sigaltstack(&none, 0);
+  }
   if (setjmp(s->exit_jb) == 0)
     s->ret = s->start(s->arg);
   pxx_key_run_dtors();

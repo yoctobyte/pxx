@@ -39,3 +39,13 @@ registered before the first install). Left:
   thread pxx starts (test_thread_sigalt26 relies on it for a worker's
   overflow), so altstacktest's "thread has none" fails. Decide whether a
   C-only program skips that, or leave it as a documented divergence.
+
+## Progress 2026-12-04 night (claude-dupwt)
+
+Threads: decided for the C program. crtl's thread trampoline (the entry of
+every thread a C program creates) disables the inherited registration first
+thing, so a C thread starts with none, as under glibc; a C worker's stack
+overflow then dies of SIGSEGV, also as under glibc. Pascal/NilPy threads
+(the clone stub, palhostthread) keep theirs and the overflow report.
+Rainyday's altstacktest is ok on the host. Row c_altkeep26 checks it.
+Left: the query-first install on i386, aarch64, arm32, riscv32, xtensa.

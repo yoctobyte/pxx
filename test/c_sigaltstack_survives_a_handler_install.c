@@ -4,6 +4,7 @@
    over the program's (Rainyday's altstacktest).
    bug-a-the-signal-runtime-owns-the-alternate-stack-a-c-program-sets */
 #define _GNU_SOURCE
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,6 +27,16 @@ static void handler(int sig, siginfo_t *si, void *ctx)
     flags_inside = now.ss_flags;
 }
 
+/* A new thread starts with no alternate stack, as under glibc (Rainyday's
+   altstacktest). bug-a-the-signal-runtime-owns-the-alternate-stack-a-c-program-sets */
+static void *thread_query(void *a)
+{
+    stack_t cur;
+    (void)a;
+    if (sigaltstack(0, &cur) != 0) return (void *)-1L;
+    return (void *)(long)cur.ss_flags;
+}
+
 int main(void)
 {
     stack_t s, old;
@@ -44,5 +55,12 @@ int main(void)
     sigaction(SIGUSR2, &sa, 0);
     raise(SIGUSR2);
     printf("without: %d\n", on_alt);
+    {
+        pthread_t t;
+        void *r;
+        pthread_create(&t, 0, thread_query, 0);
+        pthread_join(t, &r);
+        printf("thread has none: %d\n", (long)r == SS_DISABLE);
+    }
     return 0;
 }
