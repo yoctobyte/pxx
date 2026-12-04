@@ -2246,7 +2246,19 @@ var p, last, a, b, ai, argBase, argP, k, savedSlot, q, pasteAt: Integer;
     vaSp, vaAny: Boolean; { `#__VA_ARGS__`: white space seen since the last character }
     vaOptClose, vaDepth: Integer; { `__VA_OPT__(`: where its `)` is, to drop it }
     vaHas: Boolean;
+    { An argument is pre-expanded ONCE per call in C (6.10.3.1), but this
+      expands it again at each use of the parameter. That is the same text
+      unless the expansion has a side effect: __COUNTER__. The expansion that
+      consumed counter values is kept here and reused, so LinuxKPI's
+      `__typeof(*p) *n = ...; n;` (n = rcu_check_<__COUNTER__>) names one
+      variable. bug-c-a-macro-argument-with-counter-expands-once-per-use }
+    ctrText: array of AnsiString;
+    ctrHave: array of Boolean;
+    ctrBefore: Integer;
 begin
+  SetLength(ctrText, argCount);
+  SetLength(ctrHave, argCount);
+  for k := 0 to argCount - 1 do ctrHave[k] := False;
   pasteNext := False;
   vaOptClose := -1;
   if DebugTrace then writeln('C preprocessor: expand function #', mi, ' level=', level);
@@ -2547,8 +2559,15 @@ begin
         Continue;
       end;
       pasteNext := False;
-      if (ai >= 0) and (ai < argCount) then
+      if (ai >= 0) and (ai < argCount) and ctrHave[ai] then
       begin
+        pasteAt := Length(dst);
+        dst := dst + ctrText[ai];
+        CPAvoidPasteAt(dst, pasteAt);
+      end
+      else if (ai >= 0) and (ai < argCount) then
+      begin
+        ctrBefore := CPCounter;
         CPSetExpandedArgLength(level, 0);
         { Expand this argument with the CURRENT macro (mi) de-activated: per C, a
           macro's arguments are macro-expanded outside its own replacement, so a
@@ -2562,6 +2581,11 @@ begin
         if savedSlot >= 0 then CPActiveMacros[savedSlot] := mi;
         pasteAt := Length(dst);
         CPAppendExpandedArgToDst(level, dst);
+        if CPCounter <> ctrBefore then
+        begin
+          ctrText[ai] := Copy(dst, pasteAt + 1, Length(dst) - pasteAt);
+          ctrHave[ai] := True;
+        end;
         CPAvoidPasteAt(dst, pasteAt);
       end
       else

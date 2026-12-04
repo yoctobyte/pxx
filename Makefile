@@ -20071,6 +20071,9 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_counter_and_include_level.c $(TESTTMP)/ccntlv > /dev/null
 	gcc -w -o $(TESTTMP)/ccntlv_gcc test/c_counter_and_include_level.c
 	tools/expect_same.sh ccntlv "$$($(TESTTMP)/ccntlv)" "$$($(TESTTMP)/ccntlv_gcc)"
+	./$(COMPILER) test/c_counter_in_a_macro_argument_used_twice.c $(TESTTMP)/c_ctrarg26 > /dev/null
+	gcc -w -o $(TESTTMP)/c_ctrarg26_gcc test/c_counter_in_a_macro_argument_used_twice.c
+	tools/expect_same.sh c_ctrarg26 "$$($(TESTTMP)/c_ctrarg26)" "$$($(TESTTMP)/c_ctrarg26_gcc)"
 	# crtl sources pulled into a one-compile build are their own translation
 	# unit: their struct tags and their <...> includes; gcc is the oracle.
 	./$(COMPILER) test/c_program_tags_named_like_crtl_tags.c $(TESTTMP)/cptags > /dev/null
