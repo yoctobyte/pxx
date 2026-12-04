@@ -17113,13 +17113,19 @@ begin
     end;
     { its initialiser (already consumed above) is baked into .data -- see the
       same call in the main declarator path below }
-    if (idx >= 0) then CApplyGlobalSection(idx, CDeclSectionName(declTypeTok), False);
+    gSecPlace := False;
+    if (idx >= 0) then gSecPlace := CApplyGlobalSection(idx, CDeclSectionName(declTypeTok), False);
+    { An uninitialised `static __thread int (*fp)(...)` is placed too, as in
+      the main declarator path: a local-exec reference needs it in .tdata,
+      and in .bss the link of crtl's ftw.c failed ("a local-exec __thread
+      variable is not in .tdata"). bug-c-a-thread-local-function-pointer-stays-in-bss }
     if (idx >= 0) and SymElfTls[idx] and not declSawExtern then
-      CApplyGlobalSection(idx, '.tdata.' + Syms[idx].Name, False);
+      gSecPlace := CApplyGlobalSection(idx, '.tdata.' + Syms[idx].Name, False);
     { a weak definition too: see the main declarator path below }
-    if (CStaticDataMode or ((idx >= 0) and SymObjDataWeak[idx] and EmitObjMode and
+    if (CStaticDataMode or (gSecPlace and EmitObjMode and (TargetArch = TARGET_X86_64)) or
+        ((idx >= 0) and SymObjDataWeak[idx] and EmitObjMode and
                             ((TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386)))) and
-       ((nArrElems > 0) or (paDeferTok >= 0)) and (idx >= 0) and
+       ((nArrElems > 0) or (paDeferTok >= 0) or gSecPlace) and (idx >= 0) and
        ((not declSawThread) or SymElfTls[idx]) and
        ((TargetArch = TARGET_X86_64) or EspFreestandingObj or
         ((TargetArch = TARGET_I386) and SymObjDataWeak[idx] and EmitObjMode)) and

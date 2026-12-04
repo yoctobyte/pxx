@@ -30587,6 +30587,10 @@ test-core: $(COMPILER)
 	./$(COMPILER) --threadsafe test/c_sigaltstack_survives_a_handler_install.c $(TESTTMP)/c_altkeep26 > /dev/null 2>&1
 	@gcc -w -pthread -o $(TESTTMP)/c_altkeep26_gcc test/c_sigaltstack_survives_a_handler_install.c
 	tools/expect_same.sh c_altkeep26 "$$(timeout 20 $(TESTTMP)/c_altkeep26)" "$$(timeout 20 $(TESTTMP)/c_altkeep26_gcc)"
+	./$(COMPILER) --emit-obj --threadsafe test/c_thread_local_function_pointer_object.c $(TESTTMP)/c_tlfp26.o > /dev/null 2>&1
+	./$(COMPILER) --link --threadsafe -o $(TESTTMP)/c_tlfp26 $(TESTTMP)/c_tlfp26.o > /dev/null 2>&1
+	@gcc -w -pthread -o $(TESTTMP)/c_tlfp26_gcc test/c_thread_local_function_pointer_object.c
+	tools/expect_same.sh c_tlfp26 "$$(timeout 20 $(TESTTMP)/c_tlfp26)" "$$(timeout 20 $(TESTTMP)/c_tlfp26_gcc)"
 	# sigtimedwait/sigwaitinfo fill the caller's siginfo, 300 live threads
 	# (the registry was a fixed 64), PR_GET_TID_ADDRESS: vs gcc on x86-64,
 	# i386 and aarch64. feature-crtl-sigtimedwait-info-and-thread-registry-grows
