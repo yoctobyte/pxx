@@ -1147,6 +1147,10 @@ var full: AnsiString; nm, hd: Integer;
 begin
   CProcMatchesMangled := False;
   if ProcUnitIdx[i] < 0 then Exit;
+  { the length first, without building the string: this ran for every proc
+    on every C function and was half the C compile time (callgrind, 20
+    headers). feature-c-header-parsing-dominates-compile-time }
+  if Length(Strs[ProcUnitIdx[i]].Text) + 5 + Length(Procs[i].Name) <> Length(name) then Exit;
   full := Strs[ProcUnitIdx[i]].Text + '_pas_' + Procs[i].Name;
   if Length(full) <> Length(name) then Exit;
   nm := Length(Procs[i].Name);
@@ -1166,10 +1170,29 @@ end;
   whole reason the name is mangled, and the C translation unit has no `uses`
   clause naming the unit -- the `#include` IS that clause, and it grants exactly
   the mangled spelling and nothing else. }
+{ Every mangled name holds `_pas_` (any case: the unit half is compared
+  case-insensitively), and an ordinary C name almost never does, so one scan
+  answers most calls without visiting a proc. }
+function CNameHasPasMark(const name: AnsiString): Boolean;
+var k: Integer;
+begin
+  CNameHasPasMark := False;
+  for k := 1 to Length(name) - 4 do
+    if (name[k] = '_') and (name[k + 4] = '_') and
+       ((name[k + 1] = 'p') or (name[k + 1] = 'P')) and
+       ((name[k + 2] = 'a') or (name[k + 2] = 'A')) and
+       ((name[k + 3] = 's') or (name[k + 3] = 'S')) then
+    begin
+      CNameHasPasMark := True;
+      Exit;
+    end;
+end;
+
 function CFindMangledPascalProcAt(const name: AnsiString; startAt: Integer): Integer;
 var i: Integer;
 begin
   CFindMangledPascalProcAt := -1;
+  if not CNameHasPasMark(name) then Exit;
   for i := startAt to ProcCount - 1 do
     if CProcMatchesMangled(i, name) then
     begin
