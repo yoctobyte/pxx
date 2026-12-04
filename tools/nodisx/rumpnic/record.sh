@@ -19,6 +19,9 @@
 set -eu
 T=$(cd "$(dirname "$0")" && pwd)
 W=${NODISX_WORK:?set NODISX_WORK to a work directory}
+# the physical path: make logs it so, and the recipe strips $W-based prefixes
+# from that log (a symlinked NODISX_WORK left absolute paths in the units)
+mkdir -p "$W" && W=$(cd "$W" && pwd -P)
 TREE=$(cd "${RUMP_TREE:-$HOME/rainyday-payload/rump-gcc}" && pwd)
 RD=$(cd "${RAINYDAY:-$HOME/rainyday}" && pwd)
 PXX=${PXX:-$(cd "$T/../../.." && pwd)/compiler/pascal26}

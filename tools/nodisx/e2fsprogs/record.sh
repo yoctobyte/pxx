@@ -27,6 +27,9 @@ set -eu
 export LC_ALL=C   # sort and comm must agree on the order
 T=$(cd "$(dirname "$0")" && pwd)
 W=${NODISX_WORK:?set NODISX_WORK to a work directory}
+# the physical path: make logs it so, and the recipe strips $W-based prefixes
+# from that log (a symlinked NODISX_WORK left absolute paths in the units)
+mkdir -p "$W" && W=$(cd "$W" && pwd -P)
 TARBALL=e2fsprogs-1.47.1.tar.xz
 PROGS="mke2fs e2fsck tune2fs"
 "$T/../fetch.sh" "$TARBALL"

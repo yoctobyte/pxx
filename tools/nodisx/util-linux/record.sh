@@ -24,6 +24,9 @@ set -eu
 export LC_ALL=C   # sort and comm must agree on the order
 T=$(cd "$(dirname "$0")" && pwd)
 W=${NODISX_WORK:?set NODISX_WORK to a work directory}
+# the physical path: make logs it so, and the recipe strips $W-based prefixes
+# from that log (a symlinked NODISX_WORK left absolute paths in the units)
+mkdir -p "$W" && W=$(cd "$W" && pwd -P)
 TARBALL=util-linux-2.40.2.tar.xz
 PROGS="sfdisk fdisk blkid"
 "$T/../fetch.sh" "$TARBALL"

@@ -21,6 +21,9 @@ set -eu
 LC_ALL=C; export LC_ALL   # sort and comm must agree (C order, not the locale's)
 T=$(cd "$(dirname "$0")" && pwd)
 W=${NODISX_WORK:?set NODISX_WORK to a work directory}
+# the physical path: make logs it so, and the recipe strips $W-based prefixes
+# from that log (a symlinked NODISX_WORK left absolute paths in the units)
+mkdir -p "$W" && W=$(cd "$W" && pwd -P)
 TARBALL=busybox-1.36.1.tar.bz2
 "$T/../fetch.sh" "$TARBALL"
 REF=$W/busybox-ref

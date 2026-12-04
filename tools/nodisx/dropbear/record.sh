@@ -21,6 +21,9 @@
 set -eu
 T=$(cd "$(dirname "$0")" && pwd)
 W=${NODISX_WORK:?set NODISX_WORK to a work directory}
+# the physical path: make logs it so, and the recipe strips $W-based prefixes
+# from that log (a symlinked NODISX_WORK left absolute paths in the units)
+mkdir -p "$W" && W=$(cd "$W" && pwd -P)
 TARBALL=dropbear-2026.94.tar.bz2
 PROGS="dropbear dbclient dropbearkey scp"
 "$T/../fetch.sh" "$TARBALL" > /dev/null

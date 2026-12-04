@@ -29,6 +29,9 @@
 set -eu
 T=$(cd "$(dirname "$0")" && pwd)
 W=${NODISX_WORK:?set NODISX_WORK to a work directory}
+# the physical path: make logs it so, and the recipe strips $W-based prefixes
+# from that log (a symlinked NODISX_WORK left absolute paths in the units)
+mkdir -p "$W" && W=$(cd "$W" && pwd -P)
 MBED=mbedtls-3.6.8.tar.bz2
 CURL=curl-8.23.0.tar.xz
 CA=cacert-2026-11-05.pem

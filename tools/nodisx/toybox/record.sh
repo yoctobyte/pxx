@@ -24,6 +24,9 @@
 set -eu
 T=$(cd "$(dirname "$0")" && pwd)
 W=${NODISX_WORK:?set NODISX_WORK to a work directory}
+# the physical path: make logs it so, and the recipe strips $W-based prefixes
+# from that log (a symlinked NODISX_WORK left absolute paths in the units)
+mkdir -p "$W" && W=$(cd "$W" && pwd -P)
 TARBALL=toybox-0.8.15.tar.gz
 "$T/../fetch.sh" "$TARBALL"
 REF=$W/toybox-ref

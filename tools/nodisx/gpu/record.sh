@@ -29,6 +29,9 @@
 set -eu
 T=$(cd "$(dirname "$0")" && pwd)
 W=${NODISX_WORK:?set NODISX_WORK to a work directory}
+# the physical path: make logs it so, and the recipe strips $W-based prefixes
+# from that log (a symlinked NODISX_WORK left absolute paths in the units)
+mkdir -p "$W" && W=$(cd "$W" && pwd -P)
 TARGET=${TARGET:?set TARGET (virtio, i915, nouveau, amdgpu)}
 CCLOG=${CCLOG:?set CCLOG to the logged gcc build}
 RD=$(cd "${RAINYDAY:?set RAINYDAY to a clean Rainyday clone}" && pwd)

@@ -18,6 +18,9 @@
 set -eu
 T=$(cd "$(dirname "$0")" && pwd)
 W=${NODISX_WORK:?set NODISX_WORK to a work directory}
+# the physical path: make logs it so, and the recipe strips $W-based prefixes
+# from that log (a symlinked NODISX_WORK left absolute paths in the units)
+mkdir -p "$W" && W=$(cd "$W" && pwd -P)
 TARBALL=dosfstools-4.2.tar.gz
 PROGS="mkfs.fat fsck.fat fatlabel"
 "$T/../fetch.sh" "$TARBALL"
