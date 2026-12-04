@@ -3,7 +3,8 @@ slug: bug-a-shared-reports-an-internal-error-on-four-targets-where-i386-gets-a-c
 track: A
 type: bug
 prio: 30
-status: backlog
+status: done
+closed: 2026-12-04
 found: 2026-09-05
 found-by: frankD
 owner: ""
@@ -62,3 +63,11 @@ across `docs/**`. **The documentation is correct here** — `docs/reference/cli.
 `docs/reference/limits.md` and `docs/reference/objects.md` all say `--shared` is
 x86-64 only, and all three are right. This is purely the compiler's message for
 a limitation the docs already state accurately.
+
+## Already fixed (re-measured 2026-12-04, pxx2)
+
+45bbfb1872 (2026-09-25, "--shared off x86-64 says so in one sentence on
+every target") added RefuseSharedOffX86_64 (symtab.inc), asked before the
+thunk stage. At 397c8e2cda, i386, aarch64, arm32, riscv32 and xtensa all
+answer `error: --shared: shared-library output is x86-64 only`. The ticket
+was never moved; closed now.
