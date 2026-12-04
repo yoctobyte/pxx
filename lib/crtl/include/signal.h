@@ -197,6 +197,32 @@ typedef struct {
 #define CLD_STOPPED   5
 #define CLD_CONTINUED 6
 
+/* sigqueue(3): a signal carrying a value, rt_sigqueueinfo underneath. */
+int sigqueue(int pid, int sig, const union sigval value);
+
+/* struct sigevent, glibc's 64-byte layout: how timer_create/mq_notify (and
+   systemd's code that fills one) ask to be told. feature-crtl-waitid-sigqueue-sigevent */
+#define SIGEV_SIGNAL    0
+#define SIGEV_NONE      1
+#define SIGEV_THREAD    2
+#define SIGEV_THREAD_ID 4
+typedef struct sigevent {
+  union sigval sigev_value;
+  int sigev_signo;
+  int sigev_notify;
+  union {
+    int _pad[(64 - 2 * sizeof(int) - sizeof(union sigval)) / sizeof(int)];
+    int _tid;
+    struct {
+      void (*_function)(union sigval);
+      void *_attribute;   /* pthread_attr_t *; void * so this header needs no <pthread.h> */
+    } _sigev_thread;
+  } _sigev_un;
+} sigevent_t;
+#define sigev_notify_function   _sigev_un._sigev_thread._function
+#define sigev_notify_attributes _sigev_un._sigev_thread._attribute
+#define sigev_notify_thread_id  _sigev_un._tid
+
 typedef struct {
   void *ss_sp;
   int ss_flags;

@@ -13,6 +13,8 @@
 
 #include <sys/wait.h>
 #include <errno.h>
+#include <unistd.h>
+#include <sys/syscall.h>
 
 /* WIRED, and this comment used to say it was "a bridge away from being real
    rather than a missing syscall ... worth wiring the moment there is something
@@ -58,3 +60,16 @@ int wait3(int *status, int options, void *rusage)
   return wait4(-1, status, options, rusage);
 }
 
+
+/* waitid: the syscall's fifth argument is an rusage the libc call does not
+   expose, so it is NULL, as in glibc. */
+int waitid(idtype_t idtype, id_t id, siginfo_t *infop, int options)
+{
+#ifdef SYS_waitid
+  return (int)syscall(SYS_waitid, (long)idtype, (long)id, infop, (long)options, (void *)0);
+#else
+  (void)idtype; (void)id; (void)infop; (void)options;
+  errno = ENOSYS;
+  return -1;
+#endif
+}

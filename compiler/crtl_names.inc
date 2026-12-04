@@ -9,7 +9,7 @@
   every `identifier(` in the token stream. Regenerate after adding a crtl
   function; `python3 tools/gen_crtl_map.py --check` fails when stale.
 
-  898 functions across 91 headers. }
+  900 functions across 91 headers. }
 
 function CrtlNameBucket(c: Char): AnsiString;
 begin
@@ -214,8 +214,8 @@ begin
       ' sigaction:signal.h sigaddset:signal.h sigaltstack:signal.h sigdelset:signal.h ' +
       ' sigemptyset:signal.h sigfillset:signal.h sigisemptyset:signal.h sigismember:signal.h ' +
       ' signal:signal.h signalfd:sys/signalfd.h signbit:math.h sigprocmask:signal.h ' +
-      ' sigsuspend:signal.h sigtimedwait:signal.h sigwait:signal.h sin:math.h sincos:math.h ' +
-      ' sincosf:math.h sinf:math.h sinh:math.h sleep:unistd.h snprintf:stdio.h ' +
+      ' sigqueue:signal.h sigsuspend:signal.h sigtimedwait:signal.h sigwait:signal.h sin:math.h ' +
+      ' sincos:math.h sincosf:math.h sinf:math.h sinh:math.h sleep:unistd.h snprintf:stdio.h ' +
       ' socket:sys/socket.h socketpair:sys/socket.h sprintf:stdio.h sqrt:math.h sqrtf:math.h ' +
       ' srand:stdlib.h srand48:stdlib.h srandom:stdlib.h srandom_r:stdlib.h sscanf:stdio.h ' +
       ' stat:sys/stat.h stat64:sys/stat.h statfs:sys/statfs.h statvfs:sys/statvfs.h ' +
@@ -249,13 +249,13 @@ begin
       ' vscanf:stdio.h vsnprintf:stdio.h vsprintf:stdio.h vsscanf:stdio.h vsyslog:syslog.h ' +
       ' vwarn:err.h vwarnx:err.h ';
     'w': Result :=
-      ' wait:sys/wait.h wait3:sys/wait.h wait4:sys/wait.h waitpid:sys/wait.h warn:err.h ' +
-      ' warnx:err.h wcrtomb:wchar.h wcscat:wchar.h wcschr:wchar.h wcscmp:wchar.h wcscpy:wchar.h ' +
-      ' wcscspn:wchar.h wcsdup:wchar.h wcslen:wchar.h wcsncat:wchar.h wcsncmp:wchar.h ' +
-      ' wcsncpy:wchar.h wcsnlen:wchar.h wcspbrk:wchar.h wcsrchr:wchar.h wcsspn:wchar.h ' +
-      ' wcsstr:wchar.h wcstombs:stdlib.h wcswidth:wchar.h wctob:wchar.h wctomb:stdlib.h ' +
-      ' wctype:wctype.h wcwidth:wchar.h wmemchr:wchar.h wmemcmp:wchar.h wmemcpy:wchar.h ' +
-      ' wmemmove:wchar.h wmemset:wchar.h write:unistd.h writev:sys/uio.h ';
+      ' wait:sys/wait.h wait3:sys/wait.h wait4:sys/wait.h waitid:sys/wait.h waitpid:sys/wait.h ' +
+      ' warn:err.h warnx:err.h wcrtomb:wchar.h wcscat:wchar.h wcschr:wchar.h wcscmp:wchar.h ' +
+      ' wcscpy:wchar.h wcscspn:wchar.h wcsdup:wchar.h wcslen:wchar.h wcsncat:wchar.h ' +
+      ' wcsncmp:wchar.h wcsncpy:wchar.h wcsnlen:wchar.h wcspbrk:wchar.h wcsrchr:wchar.h ' +
+      ' wcsspn:wchar.h wcsstr:wchar.h wcstombs:stdlib.h wcswidth:wchar.h wctob:wchar.h ' +
+      ' wctomb:stdlib.h wctype:wctype.h wcwidth:wchar.h wmemchr:wchar.h wmemcmp:wchar.h ' +
+      ' wmemcpy:wchar.h wmemmove:wchar.h wmemset:wchar.h write:unistd.h writev:sys/uio.h ';
   else Result := '';
   end;
 end;

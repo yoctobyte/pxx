@@ -223,6 +223,11 @@ extern int fallocate(int fd, int mode, off_t offset, off_t len);
 #define AT_HANDLE_FID         0x200
 #endif
 #define MAX_HANDLE_SZ 128
+/* splice(2)/tee(2)/vmsplice(2) flags */
+#define SPLICE_F_MOVE     1
+#define SPLICE_F_NONBLOCK 2
+#define SPLICE_F_MORE     4
+#define SPLICE_F_GIFT     8
 struct file_handle {
   unsigned int handle_bytes;
   int handle_type;

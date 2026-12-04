@@ -1,0 +1,4 @@
+waitid 0 1 1 7
+sigqueue 0 42 1
+sigevent 64 8 12 16 4
+splice 1 2 4 8 3

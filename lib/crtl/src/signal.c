@@ -23,6 +23,7 @@
 #include <signal.h>
 #include <errno.h>
 #include <stddef.h>   /* size_t */
+#include <string.h>   /* memset (sigqueue) */
 #include <time.h>
 #include <unistd.h>       /* getpid, syscall (pthread_kill) */
 #include <sys/syscall.h>
@@ -261,6 +262,25 @@ int kill(int pid, int sig) {
   int r = __pxx_kill(pid, sig);
   if (r < 0) { errno = -r; return -1; }
   return 0;
+}
+
+/* sigqueue(3): rt_sigqueueinfo with the siginfo glibc fills: SI_QUEUE from
+   this process and user, carrying the value. */
+int sigqueue(int pid, int sig, const union sigval value) {
+#ifdef SYS_rt_sigqueueinfo
+  siginfo_t info;
+  memset(&info, 0, sizeof info);
+  info.si_signo = sig;
+  info.si_code = SI_QUEUE;
+  info.si_pid = getpid();
+  info.si_uid = getuid();
+  info.si_value = value;
+  return (int)syscall(SYS_rt_sigqueueinfo, (long)pid, (long)sig, &info);
+#else
+  (void)pid; (void)sig; (void)value;
+  errno = ENOSYS;
+  return -1;
+#endif
 }
 
 /* killpg(3): a signal to every process in group pgrp, which is kill(-pgrp)

@@ -69,4 +69,16 @@ int waitpid(int pid, int *status, int options);
 int wait4(int pid, int *status, int options, void *rusage);
 int wait3(int *status, int options, void *rusage);
 
+/* waitid(2): the reap that reports through a siginfo_t, and can wait on a
+   pidfd (P_PIDFD, Linux 5.4). glibc's <sys/wait.h> brings siginfo_t with it.
+   systemd's sd-event uses it. feature-crtl-waitid-sigqueue-sigevent */
+#include <signal.h>
+typedef enum {
+  P_ALL = 0,
+  P_PID = 1,
+  P_PGID = 2,
+  P_PIDFD = 3
+} idtype_t;
+int waitid(idtype_t idtype, id_t id, siginfo_t *infop, int options);
+
 #endif
