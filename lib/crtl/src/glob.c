@@ -107,7 +107,20 @@ static void unescape(char *s, int noescape)
    rather than at the call sites so that the three ways a path can be
    completed (a literal last component, a wildcard last component, and a
    pattern ending in '/') cannot disagree about it. */
-static int record(gvec *out, const char *path, int flags)
+/* The five filesystem calls, through GLOB_ALTDIRFUNC's hooks when the caller
+   passed them (alt non-NULL), else the real ones. */
+static int g_stat(const glob_t *alt, const char *p, struct stat *st)
+{ return alt ? alt->gl_stat(p, st) : stat(p, st); }
+static int g_lstat(const glob_t *alt, const char *p, struct stat *st)
+{ return alt ? alt->gl_lstat(p, st) : lstat(p, st); }
+static void *g_opendir(const glob_t *alt, const char *p)
+{ return alt ? alt->gl_opendir(p) : (void *)opendir(p); }
+static struct dirent *g_readdir(const glob_t *alt, void *d)
+{ return alt ? alt->gl_readdir(d) : readdir((DIR *)d); }
+static void g_closedir(const glob_t *alt, void *d)
+{ if (alt) alt->gl_closedir(d); else closedir((DIR *)d); }
+
+static int record(gvec *out, const char *path, int flags, const glob_t *alt)
 {
   char buf[PATH_MAX + 1];
   size_t n;
@@ -119,7 +132,7 @@ static int record(gvec *out, const char *path, int flags)
   if (n + 2 > sizeof buf) { errno = ENAMETOOLONG; return -1; }
   {
     struct stat st;
-    if (stat(path, &st) != 0 || !S_ISDIR(st.st_mode)) return gv_push(out, path);
+    if (g_stat(alt, path, &st) != 0 || !S_ISDIR(st.st_mode)) return gv_push(out, path);
   }
   memcpy(buf, path, n);
   buf[n] = '/';
@@ -129,7 +142,7 @@ static int record(gvec *out, const char *path, int flags)
 
 /* Return codes below are glob()'s own: 0, GLOB_NOSPACE, GLOB_ABORTED. */
 static int walk(char *pre, size_t plen, const char *pat, int flags,
-                int (*errfunc)(const char *, int), gvec *out)
+                int (*errfunc)(const char *, int), gvec *out, const glob_t *alt)
 {
   const char *rest;
   size_t seglen;
@@ -153,8 +166,8 @@ static int walk(char *pre, size_t plen, const char *pat, int flags,
   if (*pat == '\0') {
     struct stat st;
     if (plen == 0) return 0;
-    if (stat(pre, &st) != 0 || !S_ISDIR(st.st_mode)) return 0;
-    return record(out, pre, flags) ? GLOB_NOSPACE : 0;
+    if (g_stat(alt, pre, &st) != 0 || !S_ISDIR(st.st_mode)) return 0;
+    return record(out, pre, flags, alt) ? GLOB_NOSPACE : 0;
   }
 
   rest = strchr(pat, '/');
@@ -175,17 +188,17 @@ static int walk(char *pre, size_t plen, const char *pat, int flags,
     if (*rest == '\0') {
       /* lstat, not stat: a dangling symlink is a real directory entry and
          matches, here and in glibc. */
-      if (lstat(pre, &st) != 0) return 0;
-      return record(out, pre, flags) ? GLOB_NOSPACE : 0;
+      if (g_lstat(alt, pre, &st) != 0) return 0;
+      return record(out, pre, flags, alt) ? GLOB_NOSPACE : 0;
     }
-    return walk(pre, plen + clen, rest, flags, errfunc, out);
+    return walk(pre, plen + clen, rest, flags, errfunc, out, alt);
   }
 
   fnmflags = (flags & GLOB_NOESCAPE) ? FNM_NOESCAPE : 0;
   if (!(flags & GLOB_PERIOD)) fnmflags |= FNM_PERIOD;
 
   {
-    DIR *d = opendir(plen ? pre : ".");
+    void *d = g_opendir(alt, plen ? pre : ".");
     struct dirent *e;
     if (!d) {
       /* THE ERROR PATH IS TWO DECISIONS, NOT ONE. errfunc runs first and its
@@ -198,7 +211,7 @@ static int walk(char *pre, size_t plen, const char *pat, int flags,
       return 0;
     }
     rc = 0;
-    while ((e = readdir(d)) != 0) {
+    while ((e = g_readdir(alt, d)) != 0) {
       size_t nlen;
       /* "." AND ".." ARE NOT FILTERED, and the first draft of this file
          filtered them. glibc does not: `glob(".*")' returns "." and ".."
@@ -212,13 +225,13 @@ static int walk(char *pre, size_t plen, const char *pat, int flags,
       if (plen + nlen + 1 > PATH_MAX) continue;
       memcpy(pre + plen, e->d_name, nlen + 1);
       if (*rest == '\0') {
-        if (record(out, pre, flags)) { rc = GLOB_NOSPACE; break; }
+        if (record(out, pre, flags, alt)) { rc = GLOB_NOSPACE; break; }
       } else {
-        rc = walk(pre, plen + nlen, rest, flags, errfunc, out);
+        rc = walk(pre, plen + nlen, rest, flags, errfunc, out, alt);
         if (rc) break;
       }
     }
-    closedir(d);
+    g_closedir(alt, d);
     pre[plen] = '\0';
     return rc;
   }
@@ -239,7 +252,8 @@ int glob(const char *pattern, int flags,
   pre[0] = '\0';
   magic = has_magic(pattern, strlen(pattern), flags & GLOB_NOESCAPE);
 
-  rc = walk(pre, 0, pattern, flags, errfunc, &out);
+  rc = walk(pre, 0, pattern, flags, errfunc, &out,
+            (flags & GLOB_ALTDIRFUNC) ? pglob : 0);
   if (rc) { gv_free(&out); return rc; }
 
   if (out.n == 0) {

@@ -7,8 +7,9 @@
  * differently-numbered set turns into the wrong behaviour rather than a
  * compile error.
  *
- * THREE GNU EXTENSIONS ARE DELIBERATELY NOT DEFINED -- GLOB_BRACE,
- * GLOB_TILDE / GLOB_TILDE_CHECK and GLOB_ALTDIRFUNC. Each would be a silent
+ * TWO GNU EXTENSIONS ARE DELIBERATELY NOT DEFINED -- GLOB_BRACE and
+ * GLOB_TILDE / GLOB_TILDE_CHECK. (GLOB_ALTDIRFUNC was a third; it is
+ * implemented now, see below.) Each would be a silent
  * wrong answer if defined and ignored: GLOB_BRACE ignored means `{a,b}' is
  * matched as a literal filename and the caller's expansion silently
  * disappears, and GLOB_ALTDIRFUNC ignored means the caller's own directory
@@ -34,6 +35,9 @@
 
 #include <stddef.h>
 
+struct dirent;
+struct stat;
+
 /* Flags to glob(). */
 #define GLOB_ERR      (1 << 0)   /* stop on an unreadable directory        */
 #define GLOB_MARK     (1 << 1)   /* append '/' to a directory              */
@@ -46,6 +50,10 @@
                                     wildcard (the GNU relaxation)          */
 #define GLOB_MAGCHAR  (1 << 8)   /* SET BY glob() in gl_flags, never
                                     passed in: the pattern had a wildcard  */
+#define GLOB_ALTDIRFUNC (1 << 9) /* read directories and stat through the
+                                    gl_opendir/gl_readdir/gl_closedir/
+                                    gl_lstat/gl_stat hooks (GNU; systemd's
+                                    glob-util filters "." and ".." that way) */
 #define GLOB_NOMAGIC  (1 << 11)  /* like NOCHECK, but only when the
                                     pattern had no wildcard at all         */
 #define GLOB_ONLYDIR  (1 << 13)  /* hint only -- see the note above        */
@@ -65,6 +73,13 @@ typedef struct {
   char  **gl_pathv;   /* gl_offs NULLs, then gl_pathc paths, then a NULL  */
   size_t  gl_offs;    /* leading slots to reserve, honoured on GLOB_DOOFFS */
   int     gl_flags;   /* the flags passed in, plus GLOB_MAGCHAR           */
+  /* GLOB_ALTDIRFUNC's hooks, glibc's names, order and (GNU) types, so the
+     struct has glibc's layout. Read only when that flag is passed. */
+  void (*gl_closedir)(void *);
+  struct dirent *(*gl_readdir)(void *);
+  void *(*gl_opendir)(const char *);
+  int (*gl_lstat)(const char *, struct stat *);
+  int (*gl_stat)(const char *, struct stat *);
 } glob_t;
 
 /* GLOB_APPEND MEANS THE CALLER OWNS THE ACCUMULATION, and it is the one flag

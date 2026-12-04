@@ -30410,6 +30410,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_cpcall26 | diff -u test/c_builtin_constant_p_of_a_call_in_a_constant_expression.expected -
 	./$(COMPILER) test/c_crtl_gshadow_gensalt_updwtmpx.c $(TESTTMP)/c_crgsh26
 	$(TESTTMP)/c_crgsh26 | diff -u test/c_crtl_gshadow_gensalt_updwtmpx.expected -
+	./$(COMPILER) test/c_crtl_glob_altdirfunc.c $(TESTTMP)/c_globalt26
+	$(TESTTMP)/c_globalt26 | diff -u test/c_crtl_glob_altdirfunc.expected -
 	./$(COMPILER) test/c_stale_nonconst_flag_dead_ternary_arm.c $(TESTTMP)/c_tnstale26
 	$(TESTTMP)/c_tnstale26 | diff -u test/c_stale_nonconst_flag_dead_ternary_arm.expected -
 	./$(COMPILER) -idirafter test/c_idirafter_dir test/c_idirafter.c $(TESTTMP)/c_idaft26
