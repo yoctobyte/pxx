@@ -9369,7 +9369,15 @@ begin
     end;
     Next;                            { consume ')' -> '[' }
     Next;                            { consume '[' }
-    paArrLen := CEvalConstExpr;      { N (first / only dim) }
+    { `elem (*p)[]`, a pointer to an array of UNKNOWN size (systemd's
+      unlink_tempfilep(char (*p)[]), `int (*gp)[] = &tbl`): its row length
+      is 1. The value `*p` then decays to an elem pointer at the same address
+      and `(*p)[i]` flattens to i. Only `p + 1` and `sizeof *p` see the 1, and
+      C rejects both on an incomplete type. It was 0 = "not an array", so
+      `*p` was an elem and `(*gp)[2]` read through tbl[0].
+      bug-c-a-pointer-to-an-unsized-array-is-a-pointer-to-its-element }
+    if CurTok.Kind = tkRBrack then paArrLen := 1
+    else paArrLen := CEvalConstExpr;      { N (first / only dim) }
     Expect(tkRBrack, ']');
     CTypePtrElemDim[0] := paArrLen;
     CTypePtrElemNDims := 1;
