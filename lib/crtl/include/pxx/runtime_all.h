@@ -63,6 +63,7 @@
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 #include <sys/pidfd.h>
+#include <sys/quota.h>
 #include <sys/signalfd.h>
 #include <sys/file.h>
 #include <sys/inotify.h>

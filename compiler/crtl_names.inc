@@ -9,7 +9,7 @@
   every `identifier(` in the token stream. Regenerate after adding a crtl
   function; `python3 tools/gen_crtl_map.py --check` fails when stale.
 
-  900 functions across 91 headers. }
+  901 functions across 92 headers. }
 
 function CrtlNameBucket(c: Char): AnsiString;
 begin
@@ -177,7 +177,7 @@ begin
       ' putchar_unlocked:stdio.h putenv:stdlib.h puts:stdio.h pututxline:utmpx.h pwrite:unistd.h ' +
       ' pwrite64:unistd.h pwritev:sys/uio.h ';
     'q': Result :=
-      ' qsort:stdlib.h qsort_r:stdlib.h ';
+      ' qsort:stdlib.h qsort_r:stdlib.h quotactl:sys/quota.h ';
     'r': Result :=
       ' raise:signal.h rand:stdlib.h rand_r:stdlib.h random:stdlib.h random_r:stdlib.h ' +
       ' rawmemchr:string.h read:unistd.h readdir:dirent.h readdir64:dirent.h readlink:unistd.h ' +
@@ -286,7 +286,7 @@ begin
     'n': Result := 491448;
     'o': Result := 147664;
     'p': Result := 1738276856;
-    'q': Result := 160;
+    'q': Result := 416;
     'r': Result := 8176;
     's': Result := 4653048;
     't': Result := 8184;
