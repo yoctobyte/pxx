@@ -91,7 +91,7 @@ int errno;
 
 #define PXX_UNGET_MAX 8
 
-struct PxxCrtlFile {
+struct _IO_FILE {   /* glibc's and musl's tag; see include/stdio.h */
   int fd;
   int err;
   int eof;
@@ -141,7 +141,7 @@ struct PxxCrtlFile {
   int fown;
   int lockby; /* __fsetlocking's last answer: 0 internal, 1 by the caller */
 };
-typedef struct PxxCrtlFile FILE;
+typedef struct _IO_FILE FILE;
 
 #define PXX_RBUF_SIZE 4096
 

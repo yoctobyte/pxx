@@ -39,7 +39,10 @@ struct dirent {
 #define DT_SOCK    12
 #define DT_WHT     14
 
-typedef struct __pxx_dir DIR;
+/* glibc's tag (musl's is __dirstream too): code that forward-declares DIR
+   without <dirent.h> writes `typedef struct __dirstream DIR;` (systemd's
+   basic-forward.h), and that must name this struct. See FILE in stdio.h. */
+typedef struct __dirstream DIR;
 
 DIR *opendir(const char *name);
 DIR *fdopendir(int fd);

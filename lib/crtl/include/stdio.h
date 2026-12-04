@@ -14,7 +14,11 @@
 
 #define EOF (-1)
 
-typedef struct PxxCrtlFile FILE;
+/* The tag is glibc's and musl's: code that forward-declares FILE without
+   <stdio.h> writes `typedef struct _IO_FILE FILE;` (systemd's
+   basic-forward.h), and that must name this struct, or crtl's own stdio.c
+   sees an incomplete FILE. */
+typedef struct _IO_FILE FILE;
 
 extern FILE *stdin;
 extern FILE *stdout;

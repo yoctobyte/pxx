@@ -25,7 +25,7 @@ extern long long __pxx_seek(int fd, long long offset, int whence);
    one. */
 #define PXX_DIRBUF 4096
 
-struct __pxx_dir {
+struct __dirstream {   /* glibc's tag; see include/dirent.h */
   int  fd;
   int  used;            /* valid bytes in buf */
   int  pos;             /* read offset within buf */

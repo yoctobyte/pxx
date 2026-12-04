@@ -30377,6 +30377,8 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_struct_redefinition_same_body.c $(TESTTMP)/c_srdsame26
 	$(TESTTMP)/c_srdsame26 | diff -u test/c_struct_redefinition_same_body.expected -
 	./$(COMPILER) test/c_struct_redefinition_refused.c $(TESTTMP)/c_srdref26 2>&1 | grep -q "redefinition of 'struct option'"
+	./$(COMPILER) test/c_file_and_dir_forward_declared_by_libc_tag.c $(TESTTMP)/c_fdtag26
+	$(TESTTMP)/c_fdtag26 | diff -u test/c_file_and_dir_forward_declared_by_libc_tag.expected -
 	./$(COMPILER) test/c_stale_nonconst_flag_dead_ternary_arm.c $(TESTTMP)/c_tnstale26
 	$(TESTTMP)/c_tnstale26 | diff -u test/c_stale_nonconst_flag_dead_ternary_arm.expected -
 	./$(COMPILER) -idirafter test/c_idirafter_dir test/c_idirafter.c $(TESTTMP)/c_idaft26
