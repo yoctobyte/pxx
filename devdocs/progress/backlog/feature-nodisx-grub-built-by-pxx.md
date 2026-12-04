@@ -75,3 +75,22 @@ Filed while here: backlog-cfront/bug-c-a-packed-bitfield-may-cross-its-unit-in-g
 
 Next: the host tools (grub-mkimage, grub-mkrescue), then linking kernel.img
 and the modules.
+
+### i386-pc re-measured, 2026-12-04 later (pxx2): 479 of 528
+
+- i386 objects in static-data mode bake C initialisers (feature-c-i386-objects-bake-c-initialisers):
+  80 -> 354; nothing is refused for run-time initialisation any more.
+- The overflow builtins without __int128 (test c_overflow_builtins_without_int128):
+  354 -> 479.
+- The 48 left are all assembler, frank-user's area. Inline asm on i386:
+  `rep` prefix (16), `bsrl` (4), `in`/`out` b/w/l, `pushfl`, `hlt`, `cli`,
+  `xchgl`, `calll`, a shift count, `movw` with trailing text, one operand form
+  the text sink cannot write. Real-mode .S: 16-bit symbol fields in movw
+  (boot, diskboot, cdboot, drivemap, mmap_helper), 16-bit addressing in
+  .code16 (relocator16, reboot_trampoline), an indirect jmp in startup.S,
+  `.org` backwards in boot.S, and a `.data` subsection in gdb/machdep.S.
+
+x86_64-efi (with frank-user's 839585e8a2): only relocator16.S and the 7
+`.intel_syntax` libgcrypt files are left. The recipe will pass
+CPPFLAGS_GCRY_ASM without -DHAVE_INTEL_SYNTAX_PLATFORM_AS (generic C plus
+SHA-NI). An Intel-syntax reader is backlog-asm/feature-gas-intel-syntax-and-avx2-avx512.
