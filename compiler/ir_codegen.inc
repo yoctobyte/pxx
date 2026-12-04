@@ -15572,7 +15572,7 @@ begin
 end;
 
 procedure IREmitMachineCode;
-var i, lblId, pos, targetOffset, f, procIdx, excSkip: Integer;
+var i, lblId, pos, targetOffset, f, procIdx, excSkip, lastNoFallEnd: Integer;
     condNode, cLeft, cRight: Integer;
     cOp: TTokenKind;
     cmpUns, fused, cmpImmOk, jumpIfTrue: Boolean;
@@ -15640,6 +15640,7 @@ begin
     byte-identical output. }
   for i := 0 to IRLabelCount - 1 do
     LabelPositions[i] := -1;
+  lastNoFallEnd := -1;
   LabelFixupCount := 0;
   RetStoreWatch := -1; RetStoreStart := -1; RetStoreEnd := -1;
   FloatCmpFlagsNode := -1;   { no float compare-into-branch request pending (node 0 is a real node) }
@@ -16309,6 +16310,24 @@ begin
           IREmitNode(i);
         end;
     end;
+    { the end of a statement that never falls through: a return's epilogue or
+      an unconditional jump. Any later emission or label moves CodeLen or
+      claims this spot, which the check after the loop sees. }
+    if ((IRKind[i] = IR_TERMINATE) and (IRIVal[i] <> AN_HALT)) or (IRKind[i] = IR_JUMP) then
+      lastNoFallEnd := CodeLen;
+  end;
+
+  X64BodyEndDeadAt := -1;
+  if lastNoFallEnd = CodeLen then
+  begin
+    X64BodyEndDeadAt := CodeLen;
+    for f := 0 to IRCount - 1 do
+      if (IRKind[f] = IR_LABEL) and (IRIVal[f] >= 0) and (IRIVal[f] < MAX_IR) and
+         (LabelPositions[Integer(IRIVal[f])] = CodeLen) then
+      begin
+        X64BodyEndDeadAt := -1;
+        Break;
+      end;
   end;
 
   { Patch forward jumps }

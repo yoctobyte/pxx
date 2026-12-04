@@ -273,4 +273,23 @@ the output against gcc -O0/clang (floats: gcc -O2 folds `!(a==b)` on a NaN
 differently) and gcc -O2, at -O0/-O2/-O3, and count the firings per test
 function (PXXDBG=a.fcmpbr / a.retstore).
 
+
+## The dead fall-through epilogue done 2026-12-04 (claude-pxx)
+
+Every C function whose body ends in `return e;` (or a jump) carried a second,
+unreachable epilogue after it: the result reload, the callee-saved restores,
+`leave; ret`. IREmitMachineCode now records the CodeLen at which the last
+statement that never falls through (IR_TERMINATE, IR_JUMP) ended; when that
+is the end of the body and no IR label sits there, ParseCSubroutine skips the
+fall-through EmitProcEpilog. -O1 and up, x86-64. 609 bodies in the return
+test's binary (runtime included); lvm 399,654 -> 390,591, ltable 323,970 ->
+314,930. Row c_deadepi_skips counts 21 skips and checks that vfall (falls
+through) keeps its epilogue; test-lua, test-cjson and test-zlib pass.
+
+On (3): -O3 locals residency makes the Lua objects LARGER than -O2 (lvm
+399,654 -> 413,561), so promoting it is no size win, and the linear-scan
+allocator was declined on 2026-08-31 (feature-opt-o3-register-pressure, with
+a revival condition). Taking it up again for SIZE is a new justification
+that the owner should rule on; parked until then.
+
 Still open here: (3) register allocation for locals.

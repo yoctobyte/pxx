@@ -30436,6 +30436,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_retrax3 | diff -u test/c_return_value_stays_in_rax.expected -
 	tools/expect_same.sh c_retrax_fires "$$(PXXDBG='a.retstore:*' ./$(COMPILER) test/c_return_value_stays_in_rax.c $(TESTTMP)/c_retrax2 2>&1 | grep -cE 'cut in (sc|uc|ss|us|si|ui|sl|ul|bo|pp|lp|sw|vl|ret_str|nested) ')" "25"
 	$(TESTTMP)/c_retrax2 | diff -u test/c_return_value_stays_in_rax.expected -
+	# a body whose last code is a return or a jump, with no label after it,
+	# gets no fall-through epilogue; vfall falls through and keeps its own.
+	tools/expect_same.sh c_deadepi_skips "$$(PXXDBG='a.deadepi:*' ./$(COMPILER) test/c_return_value_stays_in_rax.c $(TESTTMP)/c_deadepi 2>&1 | grep -cE 'skipped in (sc|uc|ss|us|si|ui|sl|ul|bo|pp|lp|sw|cu|vl|ret_str|nested|main|lab|loopend|swend|tailgoto|vfall)$$')" "21"
+	$(TESTTMP)/c_deadepi | diff -u test/c_return_value_stays_in_rax.expected -
 	# a cast to typeof(T) in a constant expression (LinuxKPI type_max, i915
 	# castable_to_type) and _Generic on a pointer member (i915 _param_print).
 	./$(COMPILER) test/c_typeof_cast_in_constant_expression.c $(TESTTMP)/c_tyofcast26

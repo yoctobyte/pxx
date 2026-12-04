@@ -24793,8 +24793,19 @@ begin
   X64DepthOn := False;   { the epilogue and whatever follows are not this body's rows }
   CBodyMentionsVolatile := False;
 
-  { Epilogue }
-  EmitProcEpilog(Procs[procIdx].RetSymIdx);
+  { Epilogue -- unless the body's last code was a return or a jump with no
+    label after it: nothing can reach a fall-through epilogue there, and every
+    C function that ends in `return e;` carried a dead copy of it. -O1 and up
+    (-g is -O0, so no line row points at the skipped bytes). }
+  if (OptLevel >= 1) and (TargetArch = TARGET_X86_64) and
+     (X64BodyEndDeadAt >= 0) and (X64BodyEndDeadAt = CodeLen) then
+  begin
+    if PxxDbgWants('a.deadepi', '*') then
+      WriteLn(StdErr, 'PXXDBG a.deadepi skipped in ', Procs[procIdx].Name);
+  end
+  else
+    EmitProcEpilog(Procs[procIdx].RetSymIdx);
+  X64BodyEndDeadAt := -1;
   CSspProc := -1;   { no other body's epilogue checks this one's slot }
   CSspAligned := False;
   PatchProcPrologue(patchPos, FrameSize);
