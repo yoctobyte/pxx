@@ -82,7 +82,10 @@ begin
 end;
 
 { Emit operand-size prefix + REX for an instruction whose register field is
-  regField (an actual register, or an opcode-extension digit with regHigh=0)
+  regField (an actual register; an opcode-extension digit goes in as 0, since
+  it is ModRM only and at byte size 4..7 would read as spl..dil and pull in a
+  REX: `andb $imm, %al` was 40 80 E0 ib, an `inc %eax` under .code32.
+  bug-asm-a-byte-alu-immediate-gets-a-spurious-rex)
   and whose r/m is the operand in AsmOp[rmSlot]. opSize selects 1/2/4/8.
   AOP_MEMR (explicit [reg+reg*scale+disp]) needs its own path: it's the only
   r/m kind that can need REX.X (an index register >=8), which
@@ -417,7 +420,7 @@ begin
   begin
     if immExt < 0 then Error('asm: immediate form not supported for this mnemonic');
     opSize := AsmOpSizeOf(1);
-    AsmPrefixAndREX(opSize, immExt, 0, 0);
+    AsmPrefixAndREX(opSize, 0, 0, 0);  { /ext is ModRM only: never REX }
     if opSize = 1 then AsmB($80) else AsmB($81);
     AsmModRM(immExt, 0);
     if opSize = 1 then AsmB(Integer(AsmOpVal[1] and $FF))
@@ -1763,13 +1766,13 @@ begin
     opSize := AsmOpSizeOf(1);
     if (AsmOpKind[1] = AOP_REG) and (AsmOpReg[1] = 1) then
     begin
-      AsmPrefixAndREX(opSize, ext, 0, 0);
+      AsmPrefixAndREX(opSize, 0, 0, 0);  { /ext is ModRM only: never REX }
       if opSize = 1 then AsmB($D2) else AsmB($D3);
       AsmModRM(ext, 0);
     end
     else if AsmOpKind[1] = AOP_IMM then
     begin
-      AsmPrefixAndREX(opSize, ext, 0, 0);
+      AsmPrefixAndREX(opSize, 0, 0, 0);  { /ext is ModRM only: never REX }
       if opSize = 1 then AsmB($C0) else AsmB($C1);
       AsmModRM(ext, 0);
       AsmB(Integer(AsmOpVal[1] and $FF));
@@ -1791,7 +1794,7 @@ begin
   if ext >= 0 then
   begin
     opSize := AsmOpSizeOf(1);
-    AsmPrefixAndREX(opSize, ext, 0, 0);
+    AsmPrefixAndREX(opSize, 0, 0, 0);  { /ext is ModRM only: never REX }
     if opSize = 1 then AsmB($F6) else AsmB($F7);
     AsmModRM(ext, 0);
     Exit;

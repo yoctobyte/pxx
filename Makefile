@@ -20079,6 +20079,11 @@ test-core: $(COMPILER)
 	gcc -w -O2 -o $(TESTTMP)/c_grubasm26_gcc test/c_inline_asm_longlong_ssse3_sha_indirect_call.c
 	tools/expect_same.sh c_grubasm26 "$$($(TESTTMP)/c_grubasm26)" "$$($(TESTTMP)/c_grubasm26_gcc)"
 	tools/expect_same.sh c_grubasm26_o2 "$$($(TESTTMP)/c_grubasm26_o2)" "$$($(TESTTMP)/c_grubasm26_gcc)"
+	./$(COMPILER) --emit-obj test/gas_grub_relocator_forms.S $(TESTTMP)/gas_grubrel_p.o > /dev/null
+	gcc -c test/gas_grub_relocator_forms.S -o $(TESTTMP)/gas_grubrel_g.o
+	objcopy -O binary -j .text $(TESTTMP)/gas_grubrel_p.o $(TESTTMP)/gas_grubrel_p.bin
+	objcopy -O binary -j .text $(TESTTMP)/gas_grubrel_g.o $(TESTTMP)/gas_grubrel_g.bin
+	cmp $(TESTTMP)/gas_grubrel_p.bin $(TESTTMP)/gas_grubrel_g.bin || { echo "gas_grubrel: pxx's encodings differ from gcc's"; exit 1; }
 	# crtl sources pulled into a one-compile build are their own translation
 	# unit: their struct tags and their <...> includes; gcc is the oracle.
 	./$(COMPILER) test/c_program_tags_named_like_crtl_tags.c $(TESTTMP)/cptags > /dev/null

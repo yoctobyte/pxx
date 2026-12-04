@@ -1440,10 +1440,24 @@ begin
 end;
 
 procedure GasInstr(const mnIn, opsIn: AnsiString);
-var mn, ops, a0, a1: AnsiString; r: Integer; sel: Int64;
+var mn, ops, a0, a1: AnsiString; r: Integer; sel, pos0: Int64;
 begin
   mn := GasLower(mnIn);
   ops := GasTrim(opsIn);
+  { `inb $0x92` / `outb $0x92`: gas lets the accumulator go unwritten when
+    the size suffix names it (GRUB's relocator16.S). Spelled out here, the
+    two-operand form the instruction reader knows.
+    bug-gas-indirect-ljmp-and-a-scale-with-no-index }
+  if (ops <> '') and (GasSplitCount(ops) = 1) and
+     ((mn = 'inb') or (mn = 'inw') or (mn = 'inl') or (mn = 'outb') or (mn = 'outw') or (mn = 'outl')) then
+  begin
+    case mn[Length(mn)] of
+      'b': a0 := '%al';
+      'w': a0 := '%ax';
+    else a0 := '%eax';
+    end;
+    if mn[1] = 'i' then ops := ops + ', ' + a0 else ops := a0 + ', ' + ops;
+  end;
   if (GasSecFlags[GasCur] and 4) = 0 then
     GasError('an instruction (' + mn + ') in ' + GasSecName[GasCur] + ', which is not code');
   { prefixes written as their own word }
@@ -1467,6 +1481,27 @@ begin
   { ljmp/lcall $sel, $off: EA/9A ptr16:16 or ptr16:32 by the operand size.
     Plain ljmp is the mode's default (16-bit under .code16, gas's ljmpw);
     the l/w suffix picks one, with 0x66 when it is not the default. }
+  { The INDIRECT far jump and call through memory, `ljmp *mem` / `lcall
+    *mem`: FF /5 and FF /3 on an m16:32 far pointer (no REX.W, as gas), in
+    32- and 64-bit code. Encoded as push's FF /6 with the ModRM reg field
+    changed, like GasBranch's near forms. GRUB's relocator_common.S
+    (RELOAD_GDT). bug-gas-indirect-ljmp-and-a-scale-with-no-index }
+  if ((mn = 'ljmp') or (mn = 'lcall')) and (GasTrim(ops) <> '') and (GasTrim(ops)[1] = '*') and
+     not GasCode16 then
+  begin
+    a0 := GasTrim(Copy(GasTrim(ops), 2, Length(GasTrim(ops)) - 1));
+    if GasRegNum64(a0, r) then GasError(mn + ' *%reg is not a far pointer: it needs memory');
+    pos0 := GasCurOff;
+    if GasCode32 then GasEncodeGeneric('pushl', a0) else GasEncodeGeneric('pushq', a0);
+    r := pos0;
+    while (r < GasCurOff) and (Ord(GasSecData[GasCur][r + 1]) >= $40) and (Ord(GasSecData[GasCur][r + 1]) <= $4F) do Inc(r);
+    if (r + 1 >= GasCurOff) or (Ord(GasSecData[GasCur][r + 1]) <> $FF) then
+      GasError('an indirect ' + mn + ' through memory: unexpected encoding');
+    sel := Ord(GasSecData[GasCur][r + 2]) and $C7;
+    if mn = 'lcall' then sel := sel or (3 shl 3) else sel := sel or (5 shl 3);
+    GasSecData[GasCur][r + 2] := Chr(sel);
+    Exit;
+  end;
   if (mn = 'ljmp') or (mn = 'ljmpl') or (mn = 'ljmpw') or (mn = 'lcall') or (mn = 'lcalll') or (mn = 'lcallw') then
   begin
     if not GasCode32 then GasError(mn + ' $sel, $off exists only in 16- and 32-bit code (use lretq or an indirect ljmp)');
@@ -2428,13 +2463,19 @@ begin
       it split the token: `#define cfi_startproc .cfi_startproc` gave `.`,
       #1, `cfi_startproc`, read as a directive named `.` (libffi's win64.S
       through ffi_cfi.h). Not text: drop it before the assembler reads.
-      bug-gas-the-preprocessor-paint-byte-splits-an-asm-token }
+      bug-gas-the-preprocessor-paint-byte-splits-an-asm-token
+      Its no-paste separator (#2, put between two characters of adjacent
+      tokens that could otherwise join) is a token break to the C lexer;
+      gcc -E writes a SPACE there, and so does this. Left in, GRUB's
+      `#define RAX %rax` + `jmp *RAX` read as `*` #2 `%rax`, not a register.
+      bug-gas-the-no-paste-byte-is-left-in-asm-source }
     j := 0;
     for i := 1 to Length(src) do
       if src[i] <> #1 then
       begin
         Inc(j);
-        if j <> i then src[j] := src[i];
+        if src[i] = #2 then src[j] := ' '
+        else if j <> i then src[j] := src[i];
       end;
     SetLength(src, j);
 {$endif}

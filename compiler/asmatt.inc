@@ -725,6 +725,21 @@ begin
           + '-bit base register inside ( )');
   idxNum := -1; scale := 1;
   AttSkipSpace;
+  { `(%rsi, 1)`: gas reads a NUMBER after the base as a scale with no index
+    register, i.e. plain (%rsi) (GRUB's relocator_common.S). }
+  if (AttPeek = ',') and (AttPos + 1 <= Length(AttSrc)) then
+  begin
+    idxSize := AttPos + 1;
+    while (idxSize <= Length(AttSrc)) and (AttSrc[idxSize] in [' ', #9]) do Inc(idxSize);
+    if (idxSize <= Length(AttSrc)) and (AttSrc[idxSize] in ['1', '2', '4', '8']) then
+    begin
+      AttPos := idxSize;
+      scale := AttParseAddExpr;
+      if scale <> 1 then
+        Error('C: inline asm template has a scale with no index register');
+      AttSkipSpace;
+    end;
+  end;
   if AttPeek = ',' then
   begin
     Inc(AttPos);
