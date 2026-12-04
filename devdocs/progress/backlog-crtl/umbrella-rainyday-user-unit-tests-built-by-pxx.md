@@ -138,3 +138,8 @@ direct writes). The work is feature-c-crtl-stdio-buffering-and-setvbuf with
 feature-b-buffered-text-io-and-settextbuf (unfinished): a shared flush
 registry, C99 7.19.3p7's policy. A C-only, not-a-tty stdout is the safe
 first step there.
+
+Census 2026-12-04 late (local build): 108 of 114 user/ sources build with pxx.
+Left: avxtest (vmovdqu), ptracetest (int3), syscall32test (named symbol
+operand), panictest (template number): inline asm, for pxx. futextest and
+misctest: feature-crtl-robust-and-pi-mutex-attributes.

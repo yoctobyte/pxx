@@ -143,6 +143,7 @@ typedef struct {
     struct { int __pid; unsigned int __uid; int __status; long __utime; long __stime; } __chld;
     struct { void *__addr; } __fault;
     struct { long __band; int __fd; } __poll;
+    struct { void *__call_addr; int __syscall; unsigned int __arch; } __sigsys;   /* SIGSYS (seccomp) */
   } __si;
 } siginfo_t;
 #define si_pid     __si.__kill.__pid
@@ -158,6 +159,9 @@ typedef struct {
 #define si_addr    __si.__fault.__addr
 #define si_band    __si.__poll.__band
 #define si_fd      __si.__poll.__fd
+#define si_call_addr __si.__sigsys.__call_addr
+#define si_syscall   __si.__sigsys.__syscall
+#define si_arch      __si.__sigsys.__arch
 
 /* si_code values: the generic senders, and SIGCHLD's reasons */
 #define SI_USER     0

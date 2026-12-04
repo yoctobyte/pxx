@@ -9,7 +9,7 @@
   every `identifier(` in the token stream. Regenerate after adding a crtl
   function; `python3 tools/gen_crtl_map.py --check` fails when stale.
 
-  975 functions across 97 headers. }
+  977 functions across 98 headers. }
 
 function CrtlNameBucket(c: Char): AnsiString;
 begin
@@ -80,7 +80,7 @@ begin
       ' fsetxattr:sys/xattr.h fstat:sys/stat.h fstat64:sys/stat.h fstatat:sys/stat.h ' +
       ' fstatat64:sys/stat.h fstatfs:sys/statfs.h fstatvfs:sys/statvfs.h fsync:unistd.h ' +
       ' ftell:stdio.h ftello:stdio.h ftime:sys/timeb.h ftok:sys/ipc.h ftruncate:unistd.h ' +
-      ' ftrylockfile:stdio.h funlockfile:stdio.h futimens:time.h fwrite:stdio.h ' +
+      ' ftrylockfile:stdio.h ftw:ftw.h funlockfile:stdio.h futimens:time.h fwrite:stdio.h ' +
       ' fwrite_unlocked:stdio.h ';
     'g': Result :=
       ' gai_strerror:netdb.h get_current_dir_name:unistd.h getaddrinfo:netdb.h ' +
@@ -153,7 +153,7 @@ begin
       ' munmap:sys/mman.h ';
     'n': Result :=
       ' name_to_handle_at:fcntl.h nan:math.h nanosleep:time.h nearbyint:math.h ' +
-      ' newlocale:locale.h nextafter:math.h ngettext:libintl.h nice:unistd.h ' +
+      ' newlocale:locale.h nextafter:math.h nftw:ftw.h ngettext:libintl.h nice:unistd.h ' +
       ' nl_langinfo:langinfo.h nl_langinfo_l:langinfo.h nrand48:stdlib.h ns_get16:arpa/nameser.h ' +
       ' ns_get32:arpa/nameser.h ns_initparse:arpa/nameser.h ns_msg_getflag:arpa/nameser.h ' +
       ' ns_name_compress:arpa/nameser.h ns_name_ntop:arpa/nameser.h ns_name_pack:arpa/nameser.h ' +
@@ -297,7 +297,7 @@ begin
     'c': Result := 4964344;
     'd': Result := 4088;
     'e': Result := 32760;
-    'f': Result := 65520;
+    'f': Result := 65528;
     'g': Result := 1179600;
     'h': Result := 608;
     'i': Result := 229360;

@@ -30557,6 +30557,15 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --target=aarch64 test/c_discarded_volatile_read_happens.c $(TESTTMP)/c_dvread26_a64 >/dev/null && \
 	  tools/expect_same.sh c_dvread26_a64 "$$(timeout 60 tools/run_target.sh aarch64 $(TESTTMP)/c_dvread26_a64)" "$$(timeout 20 $(TESTTMP)/c_dvread26_gcc)" || exit 1; \
 	else echo "=== c_dvread26: qemu-aarch64 absent, aarch64 NOT verified ==="; fi
+	# <ftw.h> (nftw/ftw in every flag mode, a symlink and a dangling one),
+	# struct clone_args and siginfo's SIGSYS fields, vs gcc and gcc -m32.
+	# feature-crtl-ftw-clone-args-sigsys
+	./$(COMPILER) test/c_crtl_ftw_clone_args_sigsys.c $(TESTTMP)/c_ftw26 > /dev/null
+	@gcc -w -o $(TESTTMP)/c_ftw26_gcc test/c_crtl_ftw_clone_args_sigsys.c
+	tools/expect_same.sh c_ftw26 "$$(timeout 20 $(TESTTMP)/c_ftw26)" "$$(timeout 20 $(TESTTMP)/c_ftw26_gcc)"
+	./$(COMPILER) --target=i386 test/c_crtl_ftw_clone_args_sigsys.c $(TESTTMP)/c_ftw26_386 > /dev/null
+	@gcc -m32 -w -o $(TESTTMP)/c_ftw26_gcc32 test/c_crtl_ftw_clone_args_sigsys.c
+	tools/expect_same.sh c_ftw26_386 "$$(timeout 20 $(TESTTMP)/c_ftw26_386)" "$$(timeout 20 $(TESTTMP)/c_ftw26_gcc32)"
 	./$(COMPILER) test/c_crtl_read_buffer.c $(TESTTMP)/c_rdbuf26
 	@gcc -w -o $(TESTTMP)/c_rdbuf26_gcc test/c_crtl_read_buffer.c
 	tools/expect_same.sh c_rdbuf26 "$$(timeout 20 $(TESTTMP)/c_rdbuf26)" "$$(timeout 20 $(TESTTMP)/c_rdbuf26_gcc)"

@@ -24,6 +24,7 @@
 #include <fcntl.h>
 #include <fenv.h>
 #include <fnmatch.h>
+#include <ftw.h>
 #include <glob.h>
 #include <grp.h>
 #include <iconv.h>
