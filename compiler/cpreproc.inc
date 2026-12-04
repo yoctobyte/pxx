@@ -4987,13 +4987,36 @@ const
   ops: array[0..2] of AnsiString = ('add', 'sub', 'mul');
   syms: array[0..2] of AnsiString = ('+', '-', '*');
   sfx: array[0..5] of AnsiString = ('', 'l', 'll', '', 'l', 'll');
-var k, v: Integer; body, d, nm: AnsiString;
+var k, v: Integer; body, d, nm, ops3: AnsiString; wide: Boolean;
 begin
+  { NO __int128 ON THE 32-BIT TARGETS (i386, arm32, riscv32, xtensa): there
+    the macros pass each operand's magnitude and sign, and the result type's
+    size and signedness, to __pxx_ovf, a static helper the translation unit
+    carries (CAddOverflowHelpers). It forms the exact result as a sign and a
+    128-bit magnitude, so every operand and result width up to 64 bits is
+    exact. GRUB's safemath.h on i386-pc: 144 files refused `__int128`. }
+  wide := (TargetArch = TARGET_X86_64) or (TargetArch = TARGET_AARCH64);
+  if not wide then
+  begin
+    d := '__pxx_ovneg(x) (((__typeof__(x))-1 < 0) && (x) < 0)';
+    CPDefine(d, 1, Length(d));
+    d := '__pxx_ovmag(x) (__pxx_ovneg(x) ? 0ULL - (unsigned long long)(long long)(x) : (unsigned long long)(x))';
+    CPDefine(d, 1, Length(d));
+  end;
   for k := 0 to 2 do
   begin
-    body := '({ __typeof__(*(p)) *__pxx_ovp = (p); __int128 __pxx_ovw = (__int128)(a) ' +
-            syms[k] + ' (__int128)(b); *__pxx_ovp = (__typeof__(*(p)))__pxx_ovw; ' +
-            '(__int128)*__pxx_ovp != __pxx_ovw; })';
+    ops3 := AIntToStr(k);
+    if wide then
+      body := '({ __typeof__(*(p)) *__pxx_ovp = (p); __int128 __pxx_ovw = (__int128)(a) ' +
+              syms[k] + ' (__int128)(b); *__pxx_ovp = (__typeof__(*(p)))__pxx_ovw; ' +
+              '(__int128)*__pxx_ovp != __pxx_ovw; })'
+    else
+      body := '({ __typeof__(*(p)) *__pxx_ovp = (p); __typeof__(a) __pxx_ova = (a); ' +
+              '__typeof__(b) __pxx_ovb = (b); unsigned long long __pxx_ovr; ' +
+              'int __pxx_ovo = __pxx_ovf(' + ops3 + ', __pxx_ovmag(__pxx_ova), __pxx_ovneg(__pxx_ova), ' +
+              '__pxx_ovmag(__pxx_ovb), __pxx_ovneg(__pxx_ovb), (int)sizeof(*__pxx_ovp), ' +
+              '((__typeof__(*(p)))-1 < 0), &__pxx_ovr); ' +
+              '*__pxx_ovp = (__typeof__(*(p)))__pxx_ovr; __pxx_ovo; })';
     d := '__builtin_' + ops[k] + '_overflow(a, b, p) ' + body;
     CPDefine(d, 1, Length(d));
     { the typed spellings (__builtin_umull_overflow, __builtin_sadd_overflow...) }
@@ -5007,9 +5030,16 @@ begin
     { __builtin_<op>_overflow_p(a, b, c): the same test against c's TYPE;
       c's value is ignored and it is not evaluated (__typeof__ only), as gcc.
       GRUB's libtasn1 decoding.c. }
-    d := '__builtin_' + ops[k] + '_overflow_p(a, b, c) ({ __typeof__(c) __pxx_ovt; ' +
-         '__int128 __pxx_ovw = (__int128)(a) ' + syms[k] + ' (__int128)(b); ' +
-         '__pxx_ovt = (__typeof__(c))__pxx_ovw; (__int128)__pxx_ovt != __pxx_ovw; })';
+    if wide then
+      d := '__builtin_' + ops[k] + '_overflow_p(a, b, c) ({ __typeof__(c) __pxx_ovt; ' +
+           '__int128 __pxx_ovw = (__int128)(a) ' + syms[k] + ' (__int128)(b); ' +
+           '__pxx_ovt = (__typeof__(c))__pxx_ovw; (__int128)__pxx_ovt != __pxx_ovw; })'
+    else
+      d := '__builtin_' + ops[k] + '_overflow_p(a, b, c) ({ __typeof__(a) __pxx_ova = (a); ' +
+           '__typeof__(b) __pxx_ovb = (b); unsigned long long __pxx_ovr; ' +
+           '__pxx_ovf(' + ops3 + ', __pxx_ovmag(__pxx_ova), __pxx_ovneg(__pxx_ova), ' +
+           '__pxx_ovmag(__pxx_ovb), __pxx_ovneg(__pxx_ovb), (int)sizeof(__typeof__(c)), ' +
+           '((__typeof__(c))-1 < 0), &__pxx_ovr); })';
     CPDefine(d, 1, Length(d));
   end;
   { __builtin_object_size(p, type): the bytes from p to the end of its
@@ -5791,6 +5821,40 @@ begin
   Result := CAtomSubst(Result, '@T', t);
   Result := CAtomSubst(Result, '@M', m);
   if fm <> '' then Result := CAtomSubst(Result, '@FM', fm);
+end;
+
+{ The __pxx_ovf helper behind the overflow builtins on targets without
+  __int128 (CPDefineOverflowBuiltins), appended as a static function when the
+  expanded source calls it, with its prototype in front, as the atomic
+  helpers are. op 0 add, 1 sub, 2 mul; (au, an) and (bu, bn) are magnitude
+  and sign; rsz and rs the result type's size and signedness. Returns 1 when
+  the exact result does not fit, and *w = its low 64 bits, two's complement. }
+procedure CAddOverflowHelpers(var src: AnsiString);
+const
+  proto = 'static int __pxx_ovf(int op, unsigned long long au, int an, unsigned long long bu, int bn, int rsz, int rs, unsigned long long *w);';
+begin
+  if Pos('__pxx_ovf(', src) = 0 then Exit;
+  src := proto + ' ' + src + #10 +
+    'static int __pxx_ovf(int op, unsigned long long au, int an, unsigned long long bu, int bn, int rsz, int rs, unsigned long long *w)' + #10 +
+    '{ unsigned long long hi = 0, lo, a0, a1, b0, b1, p00, p01, p10, mid, lim; int neg;' + #10 +
+    '  if (op == 1) bn = bu ? !bn : 0;' + #10 +
+    '  if (op == 2) {' + #10 +
+    '    a0 = au & 0xffffffffULL; a1 = au >> 32; b0 = bu & 0xffffffffULL; b1 = bu >> 32;' + #10 +
+    '    p00 = a0 * b0; p01 = a0 * b1; p10 = a1 * b0;' + #10 +
+    '    mid = (p00 >> 32) + (p01 & 0xffffffffULL) + (p10 & 0xffffffffULL);' + #10 +
+    '    lo = (p00 & 0xffffffffULL) | (mid << 32);' + #10 +
+    '    hi = a1 * b1 + (p01 >> 32) + (p10 >> 32) + (mid >> 32);' + #10 +
+    '    neg = an ^ bn;' + #10 +
+    '  } else if (an == bn) { lo = au + bu; hi = lo < au; neg = an; }' + #10 +
+    '  else if (au >= bu) { lo = au - bu; neg = an; }' + #10 +
+    '  else { lo = bu - au; neg = bn; }' + #10 +
+    '  if (lo == 0 && hi == 0) neg = 0;' + #10 +
+    '  *w = neg ? 0ULL - lo : lo;' + #10 +
+    '  if (hi) return 1;' + #10 +
+    '  if (rs) { lim = 1ULL << (rsz * 8 - 1); return neg ? lo > lim : lo >= lim; }' + #10 +
+    '  if (neg) return 1;' + #10 +
+    '  return rsz < 8 && lo > (1ULL << (rsz * 8)) - 1;' + #10 +
+    '}' + #10;
 end;
 
 procedure CAddAtomicBuiltins(var src: AnsiString);

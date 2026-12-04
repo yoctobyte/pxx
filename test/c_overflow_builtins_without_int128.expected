@@ -1,0 +1,29 @@
+add int8_t               0987496e0f595de3
+sub int8_t               066d58d043ea899b
+mul int8_t               26bd89a54cd63577
+add uint8_t              78ae909b940fe923
+sub uint8_t              f4cfb29363009897
+mul uint8_t              50036ea7115ac3df
+add int16_t              8993d7c84eb4a1e7
+sub int16_t              647d072c93040237
+mul int16_t              3c153246e3e9cd9b
+add uint16_t             a7796d8831c071f7
+sub uint16_t             92c9d066bb7a0553
+mul uint16_t             6a9e3ca00f7d8857
+add int32_t              f449f7c3227cd67f
+sub int32_t              6617f879761e7e13
+mul int32_t              682a7d7dffec72b3
+add uint32_t             2e2fa0e4f0d1bab3
+sub uint32_t             664fe932d8897f5b
+mul uint32_t             cf8d0fb999bc4163
+add int64_t              8e7a0dcfd5e10d5b
+sub int64_t              87f9fa70046c8b03
+mul int64_t              d588a89ec0df17e7
+add uint64_t             e9e810a57fa2786f
+sub uint64_t             75dc82f8686e17a7
+mul uint64_t             382cfaf203f579db
+1 -9223372036709301616
+1 4294967295
+1 2147483647
+0 1
+1 0

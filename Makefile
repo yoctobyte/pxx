@@ -20100,6 +20100,12 @@ test-core: $(COMPILER)
 	./$(COMPILER) --emit-obj --freestanding test/c_freestanding_static_data_grub.c $(TESTTMP)/cfsdg.o > /dev/null
 	gcc -no-pie -o $(TESTTMP)/cfsdg test/c_freestanding_static_data_grub_main.c $(TESTTMP)/cfsdg.o
 	$(TESTTMP)/cfsdg | diff -u test/c_freestanding_static_data_grub.expected -
+	# the overflow builtins where there is no __int128 (i386, arm32): exact
+	# against gcc -m32 for 8..64-bit signed/unsigned operands and results
+	./$(COMPILER) --target=i386 test/c_overflow_builtins_without_int128.c $(TESTTMP)/covf386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/covf386 | diff -u test/c_overflow_builtins_without_int128.expected -
+	./$(COMPILER) --target=arm32 test/c_overflow_builtins_without_int128.c $(TESTTMP)/covfarm > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/covfarm | diff -u test/c_overflow_builtins_without_int128.expected -
 	# volatile locals across setjmp/longjmp at -O2 and -O3 (also through a
 	# typedef); gcc is the oracle.
 	gcc -O2 -w -o $(TESTTMP)/cvoljmp_gcc test/c_volatile_locals_survive_longjmp.c

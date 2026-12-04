@@ -4358,6 +4358,7 @@ begin
     CAddLibBuiltinDecls(Source);       { __builtin_memcpy & co. with no header: the standard prototype }
     if CSspStrong then CAddSspDecls(Source);   { __stack_chk_guard / __stack_chk_fail }
     CAddAtomicBuiltins(Source);
+    CAddOverflowHelpers(Source);   { the overflow builtins' helper where there is no __int128 }
     if DumpCpp then begin write(Source); Halt(0); end;
     CLexAll;
     DbgMainTokEnd := TokCount;   { -g: see the NilPy branch above }
