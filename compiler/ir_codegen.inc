@@ -2441,6 +2441,22 @@ begin
     Result := UClsAlign[rec - REC_UCLASS_BASE] >= 16;
 end;
 
+{ The displacement of an [rbp+disp] operand whose ModRM byte (mod=10, disp32)
+  was just emitted: one byte, with the ModRM turned to mod=01, when the offset
+  fits in -128..127, else the four. The parameter spills wrote every
+  displacement as disp32: 6,715 of them in Rainyday's pc kernel had a one-byte
+  offset, 3 bytes each. }
+procedure X64FinishRbpDisp(off: Integer);
+begin
+  if (off >= -128) and (off <= 127) and ((Code[CodeLen - 1] and $C7) = $85) then
+  begin
+    Code[CodeLen - 1] := Code[CodeLen - 1] - $40;
+    EmitB(Byte(off and $FF));
+  end
+  else
+    EmitI32(off);
+end;
+
 procedure EmitParamSpillsForTarget(procIdx, nparams: Integer);
 { abi-oracle-reviewed: this routine asks the SLOT WIDTH / register-class
   question ("is this param one 4-byte stack slot, an 8-byte one, an SSE
@@ -3470,7 +3486,7 @@ begin
               0: EmitB($85);  1: EmitB($8D);  2: EmitB($95);  3: EmitB($9D);
               4: EmitB($A5);  5: EmitB($AD);  6: EmitB($B5);  7: EmitB($BD);
             end;
-            EmitI32(dstOff);
+            X64FinishRbpDisp(dstOff);
             Continue;
           end;
           { 9th+ float: the caller pushed it as double bits, so narrow a Single
@@ -3497,7 +3513,7 @@ begin
           else if sz = 2 then begin EmitB($66); EmitB($89); EmitB($85); end
           else if sz = 4 then begin EmitB($89); EmitB($85); end
           else begin EmitB($48); EmitB($89); EmitB($85); end;
-          EmitI32(dstOff);
+          X64FinishRbpDisp(dstOff);
           Continue;
         end;
 
@@ -3525,7 +3541,7 @@ begin
             2: EmitB($95);   { rdx }
             3: EmitB($8D);   { rcx }
           end;
-          EmitI32(dstOff);
+          X64FinishRbpDisp(dstOff);
         end
         else if slotReg = 4 then
         begin
@@ -3533,7 +3549,7 @@ begin
           else if sz = 2 then begin EmitB($66); EmitB($44); EmitB($89); EmitB($85); end
           else if sz = 4 then begin EmitB($44); EmitB($89); EmitB($85); end
           else begin EmitB($4C); EmitB($89); EmitB($85); end;
-          EmitI32(dstOff);
+          X64FinishRbpDisp(dstOff);
         end
         else
         begin
@@ -3541,7 +3557,7 @@ begin
           else if sz = 2 then begin EmitB($66); EmitB($44); EmitB($89); EmitB($8D); end
           else if sz = 4 then begin EmitB($44); EmitB($89); EmitB($8D); end
           else begin EmitB($4C); EmitB($89); EmitB($8D); end;
-          EmitI32(dstOff);
+          X64FinishRbpDisp(dstOff);
         end;
       end;
     end;
