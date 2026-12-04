@@ -21877,7 +21877,7 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_cargd26 "$$($(TESTTMP)/c_cargd26)" "$$($(TESTTMP)/c_cargd26_gcc)"
 	tools/expect_same.sh c_cargd26_rc "$$($(TESTTMP)/c_cargd26_rc)" "$$($(TESTTMP)/c_cargd26_gcc)"
 	./$(COMPILER) --emit-obj test/c_call_args_direct_registers.c $(TESTTMP)/c_cargd26.o > /dev/null
-	tools/expect_same.sh c_cargd26_shape "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_cargd26.o | grep -B7 'call.*<widths>$$' | awk '{print $$2}' | tr '\n' ' ')" "movsbq movzbq movswq movzwq movslq mov xor call "
+	tools/expect_same.sh c_cargd26_shape "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_cargd26.o | grep -B7 'call.*<widths>$$' | awk '{print $$2}' | tr '\n' ' ')" "call movsbq movzbq movswq movzwq movslq mov call "
 	# Rainyday's x86-64 gcc kernel CFLAGS, unchanged, through the gcc-style
 	# `-c <src> -o <obj>`: predefines as gcc's (static asserts in the fixture),
 	# and the object holds what -mno-red-zone / -mgeneral-regs-only /
@@ -30473,6 +30473,11 @@ test-core: $(COMPILER)
 	# gets no fall-through epilogue; vfall falls through and keeps its own.
 	tools/expect_same.sh c_deadepi_skips "$$(PXXDBG='a.deadepi:*' ./$(COMPILER) test/c_return_value_stays_in_rax.c $(TESTTMP)/c_deadepi 2>&1 | grep -cE 'skipped in (sc|uc|ss|us|si|ui|sl|ul|bo|pp|lp|sw|cu|vl|ret_str|nested|main|lab|loopend|swend|tailgoto|vfall)$$')" "21"
 	$(TESTTMP)/c_deadepi | diff -u test/c_return_value_stays_in_rax.expected -
+	# AL is set only for a variadic or unprototyped callee (X64CallNeedsAl).
+	./$(COMPILER) -O0 test/c_vector_count_only_for_variadic_calls.c $(TESTTMP)/c_al0 > /dev/null
+	$(TESTTMP)/c_al0 | diff -u test/c_vector_count_only_for_variadic_calls.expected -
+	./$(COMPILER) -O2 test/c_vector_count_only_for_variadic_calls.c $(TESTTMP)/c_al2 > /dev/null
+	$(TESTTMP)/c_al2 | diff -u test/c_vector_count_only_for_variadic_calls.expected -
 	# C integer constant folding (IROptConstFoldC): 1,500 constant expressions
 	# against gcc at -O0 (no folding) and -O2, and the fold must fire.
 	./$(COMPILER) -O0 test/c_constant_fold_matches_gcc.c $(TESTTMP)/c_cfold0 > /dev/null

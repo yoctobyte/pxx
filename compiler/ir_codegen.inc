@@ -4,6 +4,22 @@
 procedure IREmitNode(node: Integer); forward;
 function ConstFitsSlotOf(valNode, idx: Integer): Boolean; forward;
 
+{ SysV AL (the vector-register count) is read only by a VARIADIC callee's
+  prologue. It was set before every C call: 13,822 times in Rainyday's pc
+  kernel, 27 KB. gcc sets it only for a variadic or unprototyped callee; so
+  does this. A zero-parameter declaration keeps it: pxx does not tell `f()`
+  (no prototype, may be variadic where it is defined) from `f(void)`. More
+  arguments than declared parameters keeps it too (a K&R-style call). }
+function X64CallNeedsAl(procIdx, nArgs: Integer): Boolean;
+begin
+  X64CallNeedsAl := True;
+  if (procIdx < 0) or (procIdx >= Length(ProcVariadic)) then Exit;
+  if ProcVariadic[procIdx] then Exit;
+  if Procs[procIdx].ParamCount = 0 then Exit;
+  if nArgs > Procs[procIdx].ParamCount then Exit;
+  X64CallNeedsAl := False;
+end;
+
 procedure IREmitCodeCall(addr: Integer);
 { Direct call to a runtime stub, by CODE OFFSET.
 
@@ -9541,7 +9557,8 @@ begin
           end;
           { mov eax, #vector-regs (vararg ABI); `xor eax, eax` (2 bytes, not 5)
             for 0. Nothing between here and the call reads the flags. }
-          if sseIdx = 0 then EmitAsmX64(['xor eax, eax'])
+          if not X64CallNeedsAl(cpi, nArgs - IRC[node]) then
+          else if sseIdx = 0 then EmitAsmX64(['xor eax, eax'])
           else EmitAsmX64(['mov eax, %', sseIdx]);
           { Callee: the saved-P slot sits above the pad + stack args. }
           if depthKnown then
@@ -12794,7 +12811,8 @@ begin
               such as printf read the correct count. `xor eax, eax` for 0: 2
               bytes, not 5, before 10935 calls in the Rainyday pc kernel, and
               nothing between here and the call reads the flags. }
-            if sseIdx = 0 then EmitAsmX64(['xor eax, eax'])
+            if not X64CallNeedsAl(procIdx, nArgs) then
+            else if sseIdx = 0 then EmitAsmX64(['xor eax, eax'])
             else EmitAsmX64(['mov eax, %', sseIdx]);
             if depthKnown then X64CallCheckKnown;
             if ProcExternal[procIdx] then
