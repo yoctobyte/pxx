@@ -15,3 +15,20 @@ summary: "With --shared-runtime a toybox unit compiles in ~1.8 s CPU, and the he
 
 Not profiled yet (perf is not permitted on plexus; needs another way to get a
 profile).
+
+## 2026-12-04 (claude-dupwt): profiled; the first half removed
+
+perf is refused on plexus; callgrind on an FPC build (`fpc -g -gl`, it has a
+symtab) and tools/pxxprof on a `-O2 -g` pxx build both work.
+
+- 50% of a 20-header C compile was CFindMangledPascalProcAt: for EVERY C
+  function it walked every proc and built `unit_pas_name` to compare. Every
+  mangled name holds `_pas_`, so a name without it now returns at once (and
+  the per-proc compare checks the length before building a string).
+  20 headers: 2.05 s -> 1.17 s (--shared-runtime), 4.53 s -> 2.63 s
+  (default). Rainyday sources against latest-61b00e17f7: threads.c 4.31 ->
+  3.15 s, ptracetest.c 4.66 -> 3.22 s, usbhid.c 3.47 -> 2.34 s.
+- What is left is flat (pxxprof: no routine above ~8% but IREmitNode). The
+  big fixed cost is now the Pascal runtime units parsed from source on every
+  compile: an EMPTY C file takes 0.86 s. Removing it needs a parsed-unit
+  cache, a design change, not a hot spot.
