@@ -30438,6 +30438,20 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --emit-obj --function-sections --shared-runtime test/c_rename_globals_host.c $$d/h.o >/dev/null && \
 	  ./$(COMPILER) --link -o $$d/p $$d/h.o $$d/k.o >/dev/null && \
 	  tools/expect_same.sh c_rnglob26_run "$$($$d/p)" "118 7"
+	# --redefine-syms=FILE / --redefine-sym=OLD=NEW: objcopy's exact-name
+	# rename done by pxx on its own object (Rainyday's GPU drivers rename the
+	# FreeBSD kernel's malloc/printf family to bsd_*; on site there is no
+	# objcopy). The names as objcopy gives them, a link that reaches both
+	# malloc and bsd_malloc, and a malformed map refused.
+	# feature-a-redefine-syms-without-objcopy
+	@d=$(TESTTMP)/c_redefsym26; mkdir -p $$d && \
+	  ./$(COMPILER) --emit-obj --shared-runtime --redefine-syms=test/c_redefine_syms.syms --redefine-sym=helper=drv_helper test/c_redefine_syms_driver.c $$d/k.o >/dev/null && \
+	  tools/expect_same.sh c_redefsym26_names "$$(nm $$d/k.o | awk '$$NF ~ /^(bsd_)?(malloc|printf|free)$$|helper|drv_entry/ {print $$(NF-1), $$NF}' | sort)" "$$(printf '%s\n' 'T bsd_malloc' 'T drv_entry' 'U bsd_printf' 't drv_helper' | sort)" && \
+	  ./$(COMPILER) --emit-obj --shared-runtime test/c_redefine_syms_host.c $$d/h.o >/dev/null && \
+	  ./$(COMPILER) --link -o $$d/p $$d/h.o $$d/k.o >/dev/null && \
+	  tools/expect_same.sh c_redefsym26_run "$$($$d/p)" "$$(printf '%s\n' '[bsd] drv 42 k used=8' 'host h 8')" && \
+	  printf 'onlyone\n' > $$d/bad.syms && \
+	  tools/expect_same.sh c_redefsym26_bad "$$(./$(COMPILER) --emit-obj --shared-runtime --redefine-syms=$$d/bad.syms test/c_redefine_syms_driver.c $$d/b.o 2>&1; echo rc=$$?)" "$$(printf '%s\n' "pascal26:1: error: --redefine-syms: $$d/bad.syms:1: expected OLD NEW" 'rc=1')"
 	./$(COMPILER) test/c_crtl_read_buffer.c $(TESTTMP)/c_rdbuf26
 	@gcc -w -o $(TESTTMP)/c_rdbuf26_gcc test/c_crtl_read_buffer.c
 	tools/expect_same.sh c_rdbuf26 "$$(timeout 20 $(TESTTMP)/c_rdbuf26)" "$$(timeout 20 $(TESTTMP)/c_rdbuf26_gcc)"

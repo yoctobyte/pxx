@@ -1723,6 +1723,7 @@ begin
   FunctionSections := False;
   RenameGlobalsPrefix := '';
   RenameGlobalsKeep := '';
+  RedefineSyms := '';
   SharedRuntime := False;
   FreestandingMode := False;
   RcSuppressAssign := False;
@@ -1955,6 +1956,16 @@ begin
     else if Copy(option, 1, 22) = '--rename-globals-keep=' then
     begin
       RenameGlobalsKeep := Copy(option, 23, Length(option) - 22);
+      Inc(i);
+    end
+    else if Copy(option, 1, 15) = '--redefine-sym=' then
+    begin
+      AddRedefineSym(Copy(option, 16, Length(option) - 15));
+      Inc(i);
+    end
+    else if Copy(option, 1, 16) = '--redefine-syms=' then
+    begin
+      AddRedefineSymsFile(Copy(option, 17, Length(option) - 16));
       Inc(i);
     end
     else if Copy(option, 1, 17) = '--rename-globals=' then
@@ -4016,7 +4027,7 @@ begin
     GasAssemble(Source, inFile, outFile, SourceFileDir, inFile[Length(inFile)] = 'S');
     { the rump rename applies to NetBSD's .S files too (atomics, string
       routines); the C path calls it after its writers }
-    if RenameGlobalsPrefix <> '' then
+    if (RenameGlobalsPrefix <> '') or (RedefineSyms <> '') then
       ObjRenameGlobals(outFile);
     writeln('ok: ', outFile, '  [GNU as object]');
     Halt(0);
@@ -4808,7 +4819,7 @@ begin
       writeELFRel386General(outFile)
     else
       writeELF32Rel(outFile);
-    if RenameGlobalsPrefix <> '' then
+    if (RenameGlobalsPrefix <> '') or (RedefineSyms <> '') then
       ObjRenameGlobals(outFile);
   end
   else if TargetArch = TARGET_WASM32 then

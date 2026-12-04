@@ -1,0 +1,4 @@
+# objcopy --redefine-syms format: OLD NEW per line
+malloc bsd_malloc
+printf   bsd_printf
+free bsd_free

@@ -4195,6 +4195,13 @@ var
     ObjRenameGlobals in elfwriter.inc. }
   RenameGlobalsPrefix : AnsiString;
   RenameGlobalsKeep : AnsiString;
+  { --redefine-sym=OLD=NEW and --redefine-syms=FILE: objcopy's exact-name
+    rename, done on the finished object (ObjRenameGlobals). Every named
+    symbol called OLD, defined or undefined, any binding, becomes NEW. Kept
+    as one string, '|OLD=NEW|OLD2=NEW2|', searched with Pos: the lists in use
+    are short (Rainyday's GPU drivers: 22 names). A mapped name is not also
+    given the --rename-globals prefix. feature-a-redefine-syms-without-objcopy }
+  RedefineSyms : AnsiString;
   { --shared-runtime (--emit-obj): the object carries ONLY its translation
     unit. crtl's implementations are not pulled in by its headers; they come
     from the runtime object, built once per target, which --link adds.

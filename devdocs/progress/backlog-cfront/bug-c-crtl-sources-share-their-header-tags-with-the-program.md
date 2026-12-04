@@ -54,3 +54,8 @@ linux/in6.h, with `in6_u`) is skipped as a duplicate, which is this
 ticket's tag sharing again. The two have to be fixed together: an impl
 pull as its own translation unit for tags AND include resolution.
 --shared-runtime, which is how libsystemd is built, avoids both.
+
+2026-12-04, measured: the 93-unit systemd tail replayed without
+--shared-runtime (only `--threadsafe`) on 7137e0bf64 is 91/93. Both
+failures are this ticket's resolv.c `INADDR_LOOPBACK`. Everything else
+in that set compiles in one-compile mode too.

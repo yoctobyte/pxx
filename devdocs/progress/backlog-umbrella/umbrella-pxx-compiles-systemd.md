@@ -96,6 +96,14 @@ census was.
      there is one more failure class: crtl's resolv.c sees systemd's
      override netinet/in.h (bug-c-crtl-sources-share-their-header-tags-with-
      the-program has the notes).
+   - 2026-12-04 later (claude-dupwt): the tail went 36 -> 72 -> 86 -> 91 ->
+     93/93 with `--threadsafe --shared-runtime`, so the slice compiles
+     662/662 (on 23f1052b63, pushed as 7137e0bf64). Fixed on the way:
+     `__builtin_constant_p` of a call, `T (*p)[]`, _Generic on a const
+     compound literal, <gshadow.h>, crypt_gensalt, GLOB_ALTDIRFUNC and
+     GLOB_BRACE, clone() without CLONE_VM, pidfd_spawn, and fgetpwent and
+     friends. Next for this slice: link the two static libraries into a
+     test program and run something (pxx2's Panorama link).
 
 ## Done when
 

@@ -9861,8 +9861,79 @@ begin
       item := item + list[i];
 end;
 
+{ --redefine-sym=OLD=NEW: one pair into RedefineSyms. A name may not hold
+  a bar or an equals sign (no ELF symbol a C or Pascal compile makes does). }
+procedure AddRedefineSym(const pair: AnsiString);
+var eq: Integer; oldName, newName: AnsiString;
+begin
+  eq := Pos('=', pair);
+  if eq <= 1 then
+    ErrorNoPos('--redefine-sym= needs OLD=NEW, got ' + pair);
+  oldName := Copy(pair, 1, eq - 1);
+  newName := Copy(pair, eq + 1, Length(pair) - eq);
+  if (newName = '') or (Pos('|', pair) > 0) or (Pos('=', newName) > 0) then
+    ErrorNoPos('--redefine-sym= needs OLD=NEW, got ' + pair);
+  if RedefineSyms = '' then RedefineSyms := '|';
+  RedefineSyms := RedefineSyms + oldName + '=' + newName + '|';
+end;
+
+{ --redefine-syms=FILE: objcopy's file format, one `OLD NEW` pair per line,
+  separated by blanks; a hash sign starts a comment. }
+procedure AddRedefineSymsFile(const path: AnsiString);
+var text, line, a, b: AnsiString; i, j, lineNo: Integer;
+begin
+  LoadFile(path, text);
+  if Length(text) = 0 then
+    ErrorNoPos('--redefine-syms: cannot read ' + path + ' (or it is empty)');
+  text := text + #10;
+  line := '';
+  lineNo := 0;
+  for i := 1 to Length(text) do
+    if text[i] = #10 then
+    begin
+      Inc(lineNo);
+      j := Pos('#', line);
+      if j > 0 then line := Copy(line, 1, j - 1);
+      for j := 1 to Length(line) do
+        if (line[j] = #9) or (line[j] = #13) then line[j] := ' ';
+      while (Length(line) > 0) and (line[1] = ' ') do Delete(line, 1, 1);
+      while (Length(line) > 0) and (line[Length(line)] = ' ') do SetLength(line, Length(line) - 1);
+      if line <> '' then
+      begin
+        j := Pos(' ', line);
+        if j = 0 then
+          ErrorNoPos('--redefine-syms: ' + path + ':' + AIntToStr(lineNo) + ': expected OLD NEW');
+        a := Copy(line, 1, j - 1);
+        b := Copy(line, j + 1, Length(line) - j);
+        while (Length(b) > 0) and (b[1] = ' ') do Delete(b, 1, 1);
+        if Pos(' ', b) > 0 then
+          ErrorNoPos('--redefine-syms: ' + path + ':' + AIntToStr(lineNo) + ': expected OLD NEW');
+        AddRedefineSym(a + '=' + b);
+      end;
+      line := '';
+    end
+    else
+      line := line + text[i];
+end;
+
+{ The NEW name for OLD from RedefineSyms, or the empty string when OLD is
+  not mapped. }
+function RgMapped(const name: AnsiString): AnsiString;
+var p, q: Integer; key: AnsiString;
+begin
+  RgMapped := '';
+  if RedefineSyms = '' then Exit;
+  key := '|' + name + '=';
+  p := Pos(key, RedefineSyms);
+  if p = 0 then Exit;
+  p := p + Length(key);
+  q := p;
+  while RedefineSyms[q] <> '|' do Inc(q);
+  RgMapped := Copy(RedefineSyms, p, q - p);
+end;
+
 procedure ObjRenameGlobals(const path: AnsiString);
-var s, add, nm, strtab: AnsiString;
+var s, add, nm, strtab, mapped: AnsiString;
     shoff, symoff, symsize, stroff, strsize, sh, p, q: Int64;
     shentsize, shnum, i, k, symsec, strsec, nsyms, bind, typ, f: Integer;
     info: Byte;
@@ -9870,7 +9941,7 @@ var s, add, nm, strtab: AnsiString;
 begin
   LoadFile(path, s);
   if (Length(s) < 64) or (Ord(s[5]) <> 2) or (Ord(s[6]) <> 1) then
-    ErrorNoPos('--rename-globals: ' + path + ' is not a little-endian ELF64 object');
+    ErrorNoPos('--rename-globals/--redefine-sym: ' + path + ' is not a little-endian ELF64 object');
   shoff := RgU(s, $28, 8);
   shentsize := Integer(RgU(s, $3A, 2));
   shnum := Integer(RgU(s, $3C, 2));
@@ -9893,8 +9964,9 @@ begin
     info := Ord(s[p + 5]);
     bind := info shr 4;
     typ := info and 15;
-    { GLOBAL or WEAK, not a SECTION or FILE symbol, and named }
-    if ((bind = 1) or (bind = 2)) and (typ <> 3) and (typ <> 4) and (RgU(s, p, 4) <> 0) then
+    { named, not a SECTION or FILE symbol. --redefine-sym takes any binding,
+      as objcopy does; the prefix takes GLOBAL and WEAK only. }
+    if (typ <> 3) and (typ <> 4) and (RgU(s, p, 4) <> 0) then
     begin
       nm := '';
       q := stroff + RgU(s, p, 4);
@@ -9903,7 +9975,13 @@ begin
         nm := nm + s[q + 1];
         q := q + 1;
       end;
-      if not RgKept(nm) then
+      mapped := RgMapped(nm);
+      if mapped <> '' then
+      begin
+        RgPut(s, p, 4, strsize + Length(add));
+        add := add + mapped + #0;
+      end
+      else if (RenameGlobalsPrefix <> '') and ((bind = 1) or (bind = 2)) and not RgKept(nm) then
       begin
         RgPut(s, p, 4, strsize + Length(add));
         add := add + RenameGlobalsPrefix + nm + #0;
