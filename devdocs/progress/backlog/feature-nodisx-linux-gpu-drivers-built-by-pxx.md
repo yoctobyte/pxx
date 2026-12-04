@@ -74,3 +74,37 @@ objcopy and ld. The probe and modeset paths of i915, nouveau and amdgpu need
 their hardware (radeon runs on the owner's card).
 Scratch: /data/tmp/nodisx-dupwt/gpu (link-virtio5, link-i915full,
 link-nvfull, link-amdfull; arfrompass.py for archives with repeated names).
+
+## On site, 2026-12-04 (claude-dupwt): pxx --link, no binutils
+
+rainyday (2026-12-04): building on the target is the distribution model
+(Rainyday's docs/gpu.md). The GPL DRM sources travel as source and are
+compiled there. Besides cc, the Makefile uses ar r/q/s, objcopy
+--redefine-syms, the vmap/vunmap --redefine-sym on linux_page.o, and gcc's
+link with two `--wrap`s.
+
+pxx now covers that with no binutils:
+- `--redefine-syms=FILE` / `--redefine-sym=OLD=NEW` at compile time
+  (feature-a-redefine-syms-without-objcopy);
+- `pxx --link --wrap=SYM` (feature-a-link-wrap);
+- the objects go to `pxx --link` directly, as rumpnic's do, so no archive
+  is made.
+The first all-pxx link against crtl also needed strcasecmp/strtoq
+(feature-crtl-strcasecmp-strtoq-linkable).
+
+drmhost-virtio, compiled AND linked by pxx (crtl, not glibc): 203
+`--freestanding` kernel and virtio objects plus 5 `--shared-runtime
+--threadsafe` host objects, 2.1 MB static. Scratch:
+/data/tmp/nodisx-dupwt/gpu/link-vtos (pass.vtos-k, pass.vtos-h,
+pass.vtos-lp). **drmtest PASS** (rainyday, `GPU=virtio IOMMU=1
+tools/drmtest.sh` on the pxx kernel). The drmhost log is identical to
+gcc's (dlog-virtio-gcc, 29 lines, addresses masked). kmstest passes:
+modeset, dumb buffer, flip event, and an out-fence returned as an in-fence.
+fbdev painted, the screen dump is 1280x800 with all four colours, and
+there are no traps. This is the first drmhost with no gcc, glibc or binutils
+in it.
+
+Next: a recipe in tools/nodisx/gpu (record on the host, onsite.sh on the
+target), like rumpnic's. rainyday: whether the on-site build becomes
+Rainyday's default way to get drivers is the owner's call. Do not wire it
+into Rainyday's image or tools/ until the owner decides.
