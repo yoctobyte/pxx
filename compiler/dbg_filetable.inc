@@ -59,6 +59,45 @@ begin
   CPathIsCModule := (n >= 2) and (path[n] = 'c') and (path[n - 1] = '.');
 end;
 
+function CPathIsLibHeader(const path: AnsiString): Boolean;
+{ pxx's crtl headers, or a host system root's. See CLibRange* in defs.inc. }
+var i, n: Integer;
+begin
+  CPathIsLibHeader := True;
+  if (Copy(path, 1, 13) = '/usr/include/') or (Copy(path, 1, 19) = '/usr/local/include/') then Exit;
+  n := Length(path);
+  for i := 1 to n - 12 do
+    if Copy(path, i, 13) = 'crtl/include/' then Exit;
+  CPathIsLibHeader := False;
+end;
+
+procedure CMarkTokLib(startTok: Integer; isLib: Boolean);
+begin
+  if CLibRangeCount >= MAX_DBG_RANGES then Exit;
+  if (CLibRangeCount > 0) and (CLibRangeIsLib[CLibRangeCount - 1] = isLib) then Exit;
+  if (CLibRangeCount > 0) and (CLibRangeStart[CLibRangeCount - 1] = startTok) then
+  begin
+    CLibRangeIsLib[CLibRangeCount - 1] := isLib;   { same index: overwrite, do not stack }
+    Exit;
+  end;
+  if (CLibRangeCount = 0) and not isLib then Exit;   { the default answer is "not a library" }
+  CLibRangeStart[CLibRangeCount] := startTok;
+  CLibRangeIsLib[CLibRangeCount] := isLib;
+  Inc(CLibRangeCount);
+end;
+
+function CTokFromLibHeader(t: Integer): Boolean;
+var i: Integer;
+begin
+  CTokFromLibHeader := False;
+  for i := CLibRangeCount - 1 downto 0 do
+    if t >= CLibRangeStart[i] then
+    begin
+      CTokFromLibHeader := CLibRangeIsLib[i];
+      Exit;
+    end;
+end;
+
 procedure CMarkTokModule(startTok: Integer; const path: AnsiString);
 { Tokens from `startTok` on belong to the C module `path`. Same collapse rules as
   DbgMarkTokFile: a repeat of the current module is a no-op, and a second mark

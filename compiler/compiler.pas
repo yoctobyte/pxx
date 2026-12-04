@@ -1745,6 +1745,7 @@ begin
   MainPxxDialect := False;
   CTUnitCount := 0;
   CModRangeCount := 0;
+  CLibRangeCount := 0;
   CGtkVersion := 3;   { the ruled default; --gtk=N overrides }
   DeclVisibilityProbe := False;
   UsesInjected := False;

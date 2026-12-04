@@ -6568,6 +6568,14 @@ var
   CModRangeStart : array[0..MAX_DBG_RANGES-1] of Integer;
   CModRangeId    : array[0..MAX_DBG_RANGES-1] of Integer;   { KeyStrs[] index of the .c path — a compile-time key, never emitted (see KeyStrs) }
   CModRangeCount : Integer;
+  { Token ranges from a LIBRARY header: pxx's crtl include dir or a host system
+    root (/usr/include, /usr/local/include). Marked at each line marker, in
+    every build (not gated on -g), collapsed on an unchanged answer. A struct
+    whose two bodies come from crtl and the host is pxx mixing two libcs, not a
+    program redefinition (CCheckStructRedef). }
+  CLibRangeStart : array[0..MAX_DBG_RANGES-1] of Integer;
+  CLibRangeIsLib : array[0..MAX_DBG_RANGES-1] of Boolean;
+  CLibRangeCount : Integer;
   { PasSrcRange* — the same idea for PASCAL, and NOT gated on -g, because a
     DIAGNOSTIC needs to name the file whether or not the user asked for debug
     info. Filled from the same `# <line> "<path>"` markers, by PasLexLineMarker.

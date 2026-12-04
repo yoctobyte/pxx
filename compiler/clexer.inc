@@ -1108,6 +1108,7 @@ begin
   if encl <> '' then CMarkTokModule(TokCount, encl)
   else if CPathIsCModule(path) then CMarkTokModule(TokCount, path)
   else CMarkTokNoModule(TokCount);
+  CMarkTokLib(TokCount, CPathIsLibHeader(path));
   { tokens from here belong to `path`. The main translation unit keeps file 1;
     a header interns its own id, so its code lands in the line table as itself
     rather than as a wrong line of the .c file. }

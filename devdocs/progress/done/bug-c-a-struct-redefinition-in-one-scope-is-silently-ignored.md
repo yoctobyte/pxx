@@ -67,3 +67,21 @@ Tests: c_srdsame26 (test/c_struct_redefinition_same_body.c: an identical
 redefinition, nested, an inner-scope tag, anonymous typedefs, a union; output
 matches gcc) and c_srdref26 (test/c_struct_redefinition_refused.c: the ticket's
 repro must be refused).
+
+### Follow-up the same day: two library headers are exempt too
+
+Measured on the systemd 259 census tail. Two more cases built before and
+must keep building:
+- A body that is the same text, with a keyword that carries its text in one
+  copy and not in the other (a macro-copied token). Text is now compared
+  only when both tokens have it. `struct timeval` from crtl's sys/time.h hit
+  this.
+- crtl's `struct timespec` (time.h) and the host's
+  /usr/include/bits/types/struct_timespec.h. Both are library headers, and
+  pxx is mixing the two libcs' headers, which builds with the first layout.
+  CLibRange* (defs.inc) records at each line marker whether tokens come
+  from crtl/include or a host system root, in every build. When both bodies
+  are library tokens, the check stays silent. A body in the program's own
+  code is still refused.
+
+The error now names the first differing tokens when both carry text.

@@ -25851,6 +25851,10 @@ begin
   cur := TokPos - 1;
   if not CStructBodiesDiffer(UClsBodyTok[ci], cur) then Exit;
   if CDeclIsFromCrtl(UClsBodyTok[ci]) or CDeclIsFromCrtl(cur) then Exit;
+  { both from library headers (crtl's and the host's): pxx mixing two libcs'
+    headers, which builds today with the first layout -- not the program's
+    redefinition. One body in the program's own code is still refused. }
+  if CTokFromLibHeader(UClsBodyTok[ci]) and CTokFromLibHeader(cur) then Exit;
   if isUnion then kw := 'union' else kw := 'struct';
   nm := '';
   if UClsNLen[ci] > 0 then nm := GetTokenStrFromRaw(UClsNOff[ci], UClsNLen[ci])
