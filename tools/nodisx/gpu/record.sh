@@ -10,7 +10,7 @@
 # (TARGET=radeon is the PLAIN drmhost: make target build/drmhost, radeon and
 # bochs on ttm. Its binary is still called drmhost-radeon here.)
 # plus the trees that build read: KMOD (drm-kmod), FBSD (freebsd-src),
-# LINUX (linux-6.14), ARCH (kflags.sh's $TMPDIR/rainyday-gpu-arch, which
+# LINUX (linux-6.14), GPU_ARCH_DIR (kflags.sh's $TMPDIR/rainyday-gpu-arch, which
 # a later build rewrites, so record right after the gcc build; run that build
 # with TMPDIR on a disk that is not cleaned, because a periodic /tmp wipe takes
 # the arch headers and the logged paths then lead nowhere) and GCCINC
@@ -40,7 +40,10 @@ RD=$(cd "${RAINYDAY:?set RAINYDAY to a clean Rainyday clone}" && pwd)
 KMOD=$(cd "${KMOD:-$HOME/gpu-ref/drm-kmod}" && pwd)
 FBSD=$(cd "${FBSD:-$HOME/gpu-ref/freebsd-src}" && pwd)
 LINUX=$(cd "${LINUX:-$HOME/gpu-ref/linux-6.14}" && pwd)
-ARCH=$(cd "${ARCH:-${TMPDIR:-/tmp}/rainyday-gpu-arch}" && pwd)
+# GPU_ARCH_DIR, not ARCH: build systems export ARCH as the CPU (pixx and
+# kbuild set ARCH=x86_64). ARCH is still read when it names a directory.
+if [ -z "${GPU_ARCH_DIR:-}" ] && [ -n "${ARCH:-}" ] && [ -d "$ARCH" ]; then GPU_ARCH_DIR=$ARCH; fi
+ARCH=$(cd "${GPU_ARCH_DIR:-${TMPDIR:-/tmp}/rainyday-gpu-arch}" && pwd)
 [ -d "$ARCH/gen" ] || { echo "record: $ARCH has no gen/: rebuild the gcc build (the arch headers are gone)" >&2; exit 1; }
 GCCINC=$(cd "${GCCINC:-$(gcc -print-file-name=include)}" && pwd)
 PXX=${PXX:-$(cd "$T/../../.." && pwd)/compiler/pascal26}
