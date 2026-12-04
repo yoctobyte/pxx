@@ -59,6 +59,8 @@ uses asmcore_base, asmcore_x64;
   compiler's own float constants are few. }
 {$include exdec.inc}
 function DbgFileId(const path: AnsiString): Integer; forward;   { real body in dbg_filetable.inc, included after lexer.inc and clexer.inc use it (regression-fpc-seed-drift-b1976-stale) }
+function CPathIsLibHeader(const path: AnsiString): Boolean; forward;   { dbg_filetable.inc; clexer.inc marks library-header tokens with it }
+procedure CMarkTokLib(startTok: Integer; isLib: Boolean); forward;
 procedure DbgMarkTokFile(startTok, fileId: Integer); forward;   { real body in dbg_filetable.inc, ditto }
 procedure PasMarkTokFile(startTok: Integer; const path: AnsiString); forward;   { real body in dbg_filetable.inc; lexer.inc plants marks and Error reads them back }
 procedure AdjustSrcRanges(atPos, delta: Integer); forward;   { real body in dbg_filetable.inc; lexer.inc's token-stream edits must move the file ranges with the tokens }

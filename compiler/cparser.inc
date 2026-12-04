@@ -19398,7 +19398,7 @@ var i, n, j, retStart, nameTok, lpar, rpar, endTok, delta: Integer;
     if n >= Length(out) then SetLength(out, n * 2 + 16);
     out[n] := x; Inc(n);
   end;
-  function Ident(const w: AnsiString; const like: TRawToken): TRawToken;
+  function CTyFnIdentTok(const w: AnsiString; const like: TRawToken): TRawToken;
   var c: Integer;
   begin
     Result := like;
@@ -19429,7 +19429,7 @@ begin
         if not have then
         begin
           n := 0; SetLength(out, 32);
-          Put(Ident('typedef', Tokens[nameTok]));
+          Put(CTyFnIdentTok('typedef', Tokens[nameTok]));
           j := retStart;
           while j < nameTok do
           begin
@@ -19443,7 +19443,7 @@ begin
               Put(Tokens[j]);
             Inc(j);
           end;
-          Put(Ident(tname, Tokens[nameTok]));
+          Put(CTyFnIdentTok(tname, Tokens[nameTok]));
           for j := lpar to rpar do Put(Tokens[j]);
           t := Tokens[rpar]; t.Kind := tkSemicolon; t.SLen := 0;
           Put(t);
@@ -19452,7 +19452,7 @@ begin
           if nDone >= Length(done) then SetLength(done, nDone * 2 + 8);
           done[nDone] := f; Inc(nDone);
         end;
-        t := Ident(tname, Tokens[i]);
+        t := CTyFnIdentTok(tname, Tokens[i]);
         RemoveTokens(i, 4);
         SetLength(out, 1); out[0] := t;
         InsertTokens(i, out, 1);
