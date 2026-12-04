@@ -37,3 +37,20 @@ Scope tags to the translation unit: undo the C tag bindings (CTagRec,
 CTagDepth, the undo log CTagLeaveBlock uses) at each crtl-source boundary.
 Typedefs and file-scope names may share the problem, so measure them too.
 The suite's one-compile rows would catch a regression.
+
+## A second symptom, the include path (claude-dupwt, 2026-12-04)
+
+A crtl impl also resolves its `<...>` includes through the program's -I
+path. systemd has an override netinet/in.h that REPLACES libc's (`#pragma
+once`, no include_next, INADDR_LOOPBACK from its uapi linux/in.h). In a
+one-compile build, crtl's resolv.c found that override, the pragma skipped
+it, and INADDR_LOOPBACK, being the program's macro, was hidden from the
+impl: `undeclared identifier 'INADDR_LOOPBACK'` in resolv.c.
+
+Searching crtl/include first inside an impl pull (tried, measured, reverted)
+fixes that, but then crtl's struct in6_addr is laid out at file scope by an
+early impl and the program's own struct in6_addr (systemd's uapi
+linux/in6.h, with `in6_u`) is skipped as a duplicate, which is this
+ticket's tag sharing again. The two have to be fixed together: an impl
+pull as its own translation unit for tags AND include resolution.
+--shared-runtime, which is how libsystemd is built, avoids both.

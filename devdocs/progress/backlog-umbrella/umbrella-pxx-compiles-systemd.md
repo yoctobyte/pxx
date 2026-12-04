@@ -86,6 +86,16 @@ census was.
      bug-c-a-subscript-of-pointer-arithmetic-on-a-struct-has-no-record,
      found reducing typesafe_qsort): 569/662. The typeof group is gone;
      _Generic "no matching association" is 3 (was 2).
+   - 2026-12-04 (claude-dupwt, the tail by agreement with pxx2), replaying
+     the 93 failing units with `--threadsafe --shared-runtime`: 36/93, so
+     605/662. Fixed on the way: crtl's FILE and DIR tags (systemd forward-
+     declares `struct _IO_FILE` / `struct __dirstream`; 76 units), a
+     redefinition of a crtl macro no longer hides it from crtl (S_ISDIR in
+     glob.c), and a batch of crtl constants (feature-crtl-systemd-census-
+     names, which lists the groups still open). Without --shared-runtime
+     there is one more failure class: crtl's resolv.c sees systemd's
+     override netinet/in.h (bug-c-crtl-sources-share-their-header-tags-with-
+     the-program has the notes).
 
 ## Done when
 
