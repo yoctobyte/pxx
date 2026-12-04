@@ -17147,7 +17147,11 @@ begin
        ((nArrElems > 0) or (paDeferTok >= 0) or gSecPlace) and (idx >= 0) and
        ((not declSawThread) or SymElfTls[idx]) and
        ((TargetArch = TARGET_X86_64) or EspFreestandingObj or
-        ((TargetArch = TARGET_I386) and SymObjDataWeak[idx] and EmitObjMode)) and
+        ((TargetArch = TARGET_I386) and SymObjDataWeak[idx] and EmitObjMode) or
+        { an i386 object in static-data mode (--freestanding, -ffreestanding,
+          --c-static-data): the writer relocates baked addresses since
+          feature-c-i386-objects-bake-c-initialisers }
+        ((TargetArch = TARGET_I386) and CStaticDataMode and EmitObjMode)) and
        (not EmitSharedMode) then
       CPlaceGlobalInData(idx, gAlign);
     if idx >= 0 then
@@ -17705,7 +17709,11 @@ begin
        ((CurTok.Kind = tkAssign) or gPreScanInit or gSecPlace) and (idx >= 0) and
        ((not declSawThread) or SymElfTls[idx]) and
        ((TargetArch = TARGET_X86_64) or EspFreestandingObj or
-        ((TargetArch = TARGET_I386) and SymObjDataWeak[idx] and EmitObjMode)) and
+        ((TargetArch = TARGET_I386) and SymObjDataWeak[idx] and EmitObjMode) or
+        { an i386 object in static-data mode (--freestanding, -ffreestanding,
+          --c-static-data): the writer relocates baked addresses since
+          feature-c-i386-objects-bake-c-initialisers }
+        ((TargetArch = TARGET_I386) and CStaticDataMode and EmitObjMode)) and
        (not EmitSharedMode) then
       CPlaceGlobalInData(idx, gAlign);
     { Record a multidimensional array's shape so `a[i][j]` strides correctly and

@@ -30421,6 +30421,12 @@ test-core: $(COMPILER)
 	  $(TESTTMP)/c_ldml386 | diff -u test/c_long_double_mixed_link.expected - || exit 1; \
 	  echo "c_srx386 + c_ldml386: i386 objects agree with gcc -m32"; \
 	else echo "c_srx386: SKIP (gcc -m32 cannot link here)"; cat $(TESTTMP)/c_srx386.link; fi
+	# an i386 --freestanding object bakes its C initialisers into .data with
+	# R_386_32 relocations (no init thunk); gcc -m32 links it
+	./$(COMPILER) --target=i386 --emit-obj --freestanding test/c_i386_freestanding_static_data.c $(TESTTMP)/c_i3fs.o > /dev/null
+	@if gcc -m32 -no-pie -o $(TESTTMP)/c_i3fs test/c_i386_freestanding_static_data_main.c $(TESTTMP)/c_i3fs.o 2>$(TESTTMP)/c_i3fs.link; then \
+	  $(TESTTMP)/c_i3fs | diff -u test/c_i386_freestanding_static_data.expected - || exit 1; \
+	else echo "c_i3fs: SKIP (gcc -m32 cannot link here)"; cat $(TESTTMP)/c_i3fs.link; fi
 	# aarch64: IEEE binary128 in the 16/16 slot (layout, bytes, q-register calls,
 	# long double HFAs, va_arg, crtl %L / strtold), then linked by pascal26 --link
 	# against a clang object, which places every argument by AAPCS64 itself.

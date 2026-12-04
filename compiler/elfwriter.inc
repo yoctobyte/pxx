@@ -8673,8 +8673,64 @@ begin
   end;
 end;
 
+{ CDataReloc entry i in an i386 object: the symbol its R_386_32 names, and the
+  value the 4-byte slot must hold, since SHT_REL has no addend field. The
+  same choices as the code references in ObjBuildTextRelocs386: an import or
+  an export by its own symbol (value = the addend alone), other data by
+  section (2 .data, 3 .bss) plus its offset, a defined function by .text (1)
+  plus its body, an undefined one by its UND symbol.
+  feature-c-i386-objects-bake-c-initialisers }
+procedure Obj386CDataRel(i, firstGlobal, numExportProcs, extSym0, impSym0: Integer;
+                         var sym: Integer; var value: Int64);
+var p, k, e: Integer;
+begin
+  value := CDRAddend[i];
+  p := CDRTarget[i];
+  case CDRKind[i] of
+    CDR_DATA:
+      begin
+        sym := 2;
+        value := value + p;
+      end;
+    CDR_PROC:
+      if ObjProcIsDefined(p) then
+      begin
+        sym := 1;
+        value := value + Procs[p].BodyAddr;
+      end
+      else
+      begin
+        sym := -1;
+        for k := 0 to ExternalCount - 1 do
+          if ExternalProc[k] = p then sym := extSym0 + k;
+        if sym < 0 then
+          ErrorNoPos('internal: a C initialiser names ' + Procs[p].Name +
+                     ', which has neither a body nor an import (CRegisterCDataImports)');
+      end;
+  else
+    begin
+      e := ObjDataExportSymForOff(Syms[p].Offset);
+      if ObjDataIsImport(p) then
+        sym := impSym0 + ObjDataImportOrdinal(p)
+      else if e >= 0 then
+        sym := firstGlobal + numExportProcs + ObjDataExportOrdinal(e)
+      else if SymOffIsData(Syms[p].Offset) then
+      begin
+        sym := 2;
+        value := value + SymOffDataPart(Syms[p].Offset);
+      end
+      else
+      begin
+        sym := 3;
+        value := value + Syms[p].Offset;
+      end;
+    end;
+  end;
+end;
+
 procedure writeELFRel386General(const outPath: AnsiString);
 var
+  cdrSym: Integer; cdrVal: Int64;
   i: Integer;
   numLocalProcs, numExportProcs, numSyms, firstGlobal, extSym0: Integer;
   numLocalData, numExportData, numImportData, impSym0, dsym: Integer;
@@ -8709,6 +8765,7 @@ begin
         + 'arm32 only');
 
   ObjCheckProcAddrBodies;
+  CRegisterCDataImports;   { before anything counts ExternalCount, as the x86-64 writer }
   ObjNameRuntimeStatics;   { before ObjPlanHostedSymbols measures names }
   ObjPlanHostedSymbols(strSize, numLocalProcs, numExportProcs,
                        numLocalData, numExportData, numImportData);
@@ -8759,7 +8816,7 @@ begin
   else
     ObjBuildTextRelocs386(firstGlobal, impSym0, numExportProcs);
   relTextCount := ObjRelCount;
-  relDataCount := DataPtrFixCount + MethodFixCount + ExternalCount;
+  relDataCount := DataPtrFixCount + MethodFixCount + ExternalCount + CDRCount;
 
   { EM_386 = 3 with no flags; EM_ARM = 40 with EF_ARM_EABI_VER5 = $05000000.
     Observed off clang's own arm32 object on 2026-09-22 ("Version5 EABI"), not
@@ -8854,6 +8911,16 @@ begin
     PatchDataU64(MethodFixups[i].DataPos, Procs[MethodFixups[i].ProcIdx].BodyAddr);
   for i := 0 to ExternalCount-1 do
     PatchDataU64(ExternalGotOff[i], 0);
+  { baked C initialiser addresses (CStaticDataMode): the 4-byte slot holds
+    the addend, as every REL site here does }
+  for i := 0 to CDRCount-1 do
+  begin
+    Obj386CDataRel(i, firstGlobal, numExportProcs, extSym0, impSym0, cdrSym, cdrVal);
+    Data[CDRPos[i]] := Byte(cdrVal and $FF);
+    Data[CDRPos[i] + 1] := Byte((cdrVal shr 8) and $FF);
+    Data[CDRPos[i] + 2] := Byte((cdrVal shr 16) and $FF);
+    Data[CDRPos[i] + 3] := Byte((cdrVal shr 24) and $FF);
+  end;
 
   textOff := ELF32_HEADER_SIZE;                  { 52, already 4-aligned }
   dataOff := AlignTo(textOff + CodeLen, 8);
@@ -9070,6 +9137,11 @@ begin
     writeRel32(f, MethodFixups[i].DataPos, 1, rAbs32);
   for i := 0 to ExternalCount-1 do
     writeRel32(f, ExternalGotOff[i], extSym0 + i, rAbs32);
+  for i := 0 to CDRCount-1 do
+  begin
+    Obj386CDataRel(i, firstGlobal, numExportProcs, extSym0, impSym0, cdrSym, cdrVal);
+    writeRel32(f, CDRPos[i], cdrSym, rAbs32);
+  end;
 
   { .init_array / .fini_array contents. Unlike the x86-64 twin, the slot is NOT
     zero: SHT_REL has no addend field, so the thunk's code offset lives in these
