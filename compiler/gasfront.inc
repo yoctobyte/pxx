@@ -917,6 +917,78 @@ begin
   Inc(n);
 end;
 
+{ gas's short forms, which the shared encoder does not pick, for .code64 and
+  .code32 (.code16 does its own in GasCode16Fix, where 66 means the other
+  width): 81 /r with a constant that fits a signed byte -> 83 /r ib; a shift
+  or rotate by a constant 1 (C0/C1 /r 01) -> D0/D1 /r; and an ALU op on
+  al/ax/eax/rax with an immediate gas keeps full width (a symbol, or a
+  constant that does not fit a byte) -> the accumulator form 04+8r / 05+8r
+  with no ModRM. A boot sector is 512 bytes, and GRUB's boot.S `.org`s up to
+  the end of it. bug-gas-uses-the-long-immediate-forms }
+procedure GasShortForms(var n: Integer; code16: Boolean);
+var opc, i, k, r: Integer; has66, rexW, rexB: Boolean; v: Int64;
+begin
+  opc := 0;
+  has66 := False;
+  while (opc < n) and ((AsmBytes[opc] = $66) or (AsmBytes[opc] = $F0) or (AsmBytes[opc] = $F2) or
+        (AsmBytes[opc] = $F3) or (AsmBytes[opc] = $2E) or (AsmBytes[opc] = $36) or
+        (AsmBytes[opc] = $3E) or (AsmBytes[opc] = $26) or (AsmBytes[opc] = $64) or
+        (AsmBytes[opc] = $65)) do
+  begin
+    if AsmBytes[opc] = $66 then has66 := True;
+    Inc(opc);
+  end;
+  rexW := False; rexB := False;
+  if (not GasCode32) and (opc < n) and ((AsmBytes[opc] and $F0) = $40) then
+  begin
+    rexW := (AsmBytes[opc] and 8) <> 0;
+    rexB := (AsmBytes[opc] and 1) <> 0;
+    Inc(opc);
+  end;
+  if opc + 1 >= n then Exit;
+  { 81 /r: the immediate is the last 2 (66) or 4 bytes }
+  if AsmBytes[opc] = $81 then
+  begin
+    if code16 then begin if has66 then k := 4 else k := 2; end
+    else if has66 and not rexW then k := 2 else k := 4;
+    if (not code16) and (GasPhCount = 0) and (n - k > opc + 1) then
+    begin
+      v := 0;
+      for i := 0 to k - 1 do v := v or (Int64(AsmBytes[n - k + i]) shl (8 * i));
+      if (k = 2) and (v >= $8000) then v := v - $10000;
+      if (k = 4) and (v >= $80000000) then v := v - $100000000;
+      if (v >= -128) and (v <= 127) then
+      begin
+        AsmBytes[opc] := $83;
+        for i := 1 to k - 1 do GasDelByte(n, n - 1);
+        Exit;
+      end;
+    end;
+    if ((AsmBytes[opc + 1] and $C7) = $C0) and (not rexB) and (n = opc + 2 + k) then
+    begin
+      r := (AsmBytes[opc + 1] shr 3) and 7;
+      AsmBytes[opc] := (r shl 3) or 5;
+      GasDelByte(n, opc + 1);
+    end;
+    Exit;
+  end;
+  { 80 /r ib on al }
+  if (AsmBytes[opc] = $80) and ((AsmBytes[opc + 1] and $C7) = $C0) and (not rexB) and (n = opc + 3) then
+  begin
+    r := (AsmBytes[opc + 1] shr 3) and 7;
+    AsmBytes[opc] := (r shl 3) or 4;
+    GasDelByte(n, opc + 1);
+    Exit;
+  end;
+  { C0/C1 /r 1 -> D0/D1 /r }
+  if (not code16) and ((AsmBytes[opc] = $C0) or (AsmBytes[opc] = $C1)) and (GasPhCount = 0) and
+     (AsmBytes[n - 1] = 1) then
+  begin
+    AsmBytes[opc] := AsmBytes[opc] + $10;
+    GasDelByte(n, n - 1);
+  end;
+end;
+
 { .code16 from the .code32 encoding (GasTakeBytes has refused REX and 0x67).
   Both modes share every opcode; what differs is the DEFAULT size:
     - operand size: a 16-bit operation loses its 0x66 and a 32-bit one gains
@@ -1050,6 +1122,7 @@ begin
                + ' which 32-bit code cannot encode');
     if GasCode16 then GasCode16Fix(mn, ops, what, n);
   end;
+  GasShortForms(n, GasCode16);
   { `sym(%rip)` was encoded as the absolute placeholder -- ModRM(mod=00,
     rm=100), SIB 0x25, disp32. Deleting the SIB byte and setting rm=101 makes
     the same instruction rip-relative, so every form that takes memory takes
@@ -1091,6 +1164,22 @@ begin
         if found >= 0 then GasError(what + ': an operand''s address appears twice in its encoding');
         found := i;
       end;
+    { A 16- or 8-bit IMMEDIATE (`movw $msg, %si` in GRUB's real-mode boot
+      code, `movb $sym, %al`): the encoder kept the placeholder's low bytes
+      in the instruction's last field. bug-gas-a-symbol-in-a-16-bit-immediate }
+    if (found < 0) and not GasPhMem[k] and (n >= 3) and
+       (AsmBytes[n - 2] = (v and $FF)) and (AsmBytes[n - 1] = ((v shr 8) and $FF)) then
+    begin
+      AsmBytes[n - 2] := 0; AsmBytes[n - 1] := 0;
+      GasAddFix(GasCur, base + n - 2, 2, GFK_ABS, GasPhC[k], GasPhP[k], GasPhM[k], insnEnd);
+      Continue;
+    end;
+    if (found < 0) and not GasPhMem[k] and (n >= 2) and (AsmBytes[n - 1] = (v and $FF)) then
+    begin
+      AsmBytes[n - 1] := 0;
+      GasAddFix(GasCur, base + n - 1, 1, GFK_ABS, GasPhC[k], GasPhP[k], GasPhM[k], insnEnd);
+      Continue;
+    end;
     if found < 0 then
       GasError(what + ': an operand names a symbol, but its field is narrower than 32 bits');
     for j := 0 to 3 do AsmBytes[found + j] := 0;

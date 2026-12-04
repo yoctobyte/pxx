@@ -20097,6 +20097,11 @@ test-core: $(COMPILER)
 	objcopy -O binary -j .text $(TESTTMP)/gas_segovr_p.o $(TESTTMP)/gas_segovr_p.bin
 	objcopy -O binary -j .text $(TESTTMP)/gas_segovr_g.o $(TESTTMP)/gas_segovr_g.bin
 	cmp $(TESTTMP)/gas_segovr_p.bin $(TESTTMP)/gas_segovr_g.bin || { echo "gas_segovr: encodings differ from gcc"; exit 1; }
+	./$(COMPILER) --emit-obj test/gas_short_forms_and_16bit_immediates.S $(TESTTMP)/gas_shortf_p.o > /dev/null
+	gcc -c test/gas_short_forms_and_16bit_immediates.S -o $(TESTTMP)/gas_shortf_g.o
+	objcopy -O binary -j .text $(TESTTMP)/gas_shortf_p.o $(TESTTMP)/gas_shortf_p.bin
+	objcopy -O binary -j .text $(TESTTMP)/gas_shortf_g.o $(TESTTMP)/gas_shortf_g.bin
+	cmp $(TESTTMP)/gas_shortf_p.bin $(TESTTMP)/gas_shortf_g.bin || { echo "gas_shortf: encodings differ from gcc"; exit 1; }
 	# crtl sources pulled into a one-compile build are their own translation
 	# unit: their struct tags and their <...> includes; gcc is the oracle.
 	./$(COMPILER) test/c_program_tags_named_like_crtl_tags.c $(TESTTMP)/cptags > /dev/null
