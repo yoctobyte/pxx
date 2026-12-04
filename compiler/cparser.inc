@@ -1892,6 +1892,37 @@ function CExprCG(node: Integer): Integer; forward;
   known; the caller then gives the generic answer. systemd's const_generic()
   is applied to all of them (`strstr(p->path, ...)`, `strchr(f(), ...)`).
   feature-c-generic-on-a-cast-or-conditional-pointer }
+{ Is the object a member access `x.m` / `p->m` reads part of a const
+  object? Through a pointer, the pointee's const (`const struct S *p`, which
+  includes a statement expression's typeof copy of one); on a named object,
+  its declaration; on a member of a member, the outer one's answer.
+  bug-c-generic-on-an-array-member-of-structs-matches-nothing }
+function CFieldBaseIsConstObj(node: Integer): Boolean;
+var l, cg, sym: Integer;
+begin
+  Result := False;
+  if (node < 0) or (ASTKind[node] <> AN_FIELD) then Exit;
+  l := CCommaValue(ASTLeft[node]);
+  if l < 0 then Exit;
+  if ASTKind[l] = AN_FIELD then
+  begin
+    Result := CFieldBaseIsConstObj(l);
+    if Result then Exit;
+  end;
+  if (ASTKind[l] = AN_IDENT) and (IntToTypeKind(ASTTk[l]) <> tyPointer) then
+  begin
+    sym := ASTIVal[l];
+    if (sym >= 0) and (sym < SymCount) then
+      Result := SymCConstObj[sym] or ((sym < Length(CSymBaseConst)) and CSymBaseConst[sym]);
+    Exit;
+  end;
+  { `p->m` is a member of `*p`: the frontend builds AN_FIELD over AN_DEREF }
+  if (ASTKind[l] = AN_DEREF) and (ASTLeft[l] >= 0) then l := CCommaValue(ASTLeft[l]);
+  cg := CGConvControlling(CExprCG(l));
+  if (cg > 0) and (CGKindA[cg] = cgPtr) and (CGSubA[cg] > 0) then
+    Result := CGConstA[CGSubA[cg]];
+end;
+
 function CExprPtrCG(node: Integer): Integer;
 var fi, pr, b, c: Integer; cst: Boolean;
 begin
@@ -1913,12 +1944,26 @@ begin
             else
               b := CGPtrChain(1, UFldPtrElemTk[fi], UFldPtrElemRec[fi], cst);
           end
-          else if UFldTk[fi] = Ord(tyRecord) then Exit
+          else if UFldTk[fi] = Ord(tyRecord) then
+          begin
+            { `PartitionPolicy policies[]` (systemd's image-policy bsearch
+              through const_generic): an array of structs decays to a pointer
+              to the struct. It used to give up here, and no association
+              matched. bug-c-generic-on-an-array-member-of-structs-matches-nothing }
+            b := CGAlloc(cgStruct);
+            CGRecA[b] := RecFieldRecId(ResolveNodeRec(ASTLeft[node]), GetASTIdentName(node));
+            CGConstA[b] := cst;
+          end
           else
           begin
             b := CGAlloc(CGScalarKindOfTk(UFldTk[fi]));
             CGConstA[b] := cst;
           end;
+          { a member of a const object is const: `cp->arr` through a
+            `const struct S *` decays to a pointer to const elements (gcc
+            picks `const void *` in const_generic). }
+          if not CGConstA[b] and CFieldBaseIsConstObj(node) then
+            CGConstA[b] := True;
           Result := CGAlloc(cgArray);
           CGSubA[Result] := b;
         end
@@ -2132,6 +2177,10 @@ begin
         cgL := CExprCG(ASTLeft[node]);
         if (cgL > 0) and (CGKindA[cgL] <> cgUnknown) then
         begin
+          { `&cp->n` through a `const struct S *` is a `const int *` }
+          if (ASTLeft[node] >= 0) and (ASTKind[ASTLeft[node]] = AN_FIELD) and
+             CFieldBaseIsConstObj(ASTLeft[node]) then
+            CGConstA[cgL] := True;
           Result := CGAlloc(cgPtr);
           CGSubA[Result] := cgL;
         end
@@ -8619,7 +8668,7 @@ var
   tdIsFnType: Boolean;
   shortCount, longCount, tdIdx, depth, baseRec, tdElemTk, tdElemRec: Integer;
   tdPtrDepth, tdPtrBaseTk: Integer;   { a `T **` typedef's own depth and the kind under its stars (CTypedefPtrDepth) }
-  tyNode, tyCallee, tyCg, tyCgSaved, tyArrD: Integer;   { typeof(expr): the expression's node (and CNodeProcSig's callee out-param) }
+  tyNode, tyCallee, tyCg, tyCgSaved, tyArrD, tyDepth, tyBaseTk, tyBaseRec: Integer;   { typeof(expr): the expression's node (and CNodeProcSig's callee out-param) }
   tdLongRank: Integer;   { long rank carried by a typedef-name base; see the CTypeLong assignment }
   tdDimI: Integer;       { copies an array typedef's dims out of CTypedefDims into CTypeTypedefDims }
   base, fpRet, fpPType: TTypeKind;
@@ -8861,6 +8910,53 @@ begin
                 if (tyCg > 0) and (CGKindA[tyCg] = cgPtr) and (CGSubA[tyCg] > 0) and
                    CGConstA[CGSubA[tyCg]] then
                   CTypeBaseConst := True;
+                { A pointer TWO OR MORE levels deep carries its depth and base
+                  kind, as a `T **` typedef does (the tdPtrDepth block after
+                  the specifiers): `typeof(l)` of a `char **l` was a pointer
+                  to an unknown pointer, so _Generic matched no `char **:` and
+                  systemd's STRV_FOREACH over `strv_skip(l, 1)` --
+                  `for (typeof(*(l)) *s, ...)` -- gave a `char **` that
+                  const_generic could not dispatch on.
+                  bug-c-typeof-of-a-pointer-to-pointer-loses-its-depth }
+                tyDepth := 0; tyBaseTk := Ord(tyUnknown); tyBaseRec := REC_NONE;
+                { a call, or `*call` / `call[i]` one level down from it }
+                tyArrD := tyNode;
+                if ((ASTKind[tyArrD] = AN_DEREF) or (ASTKind[tyArrD] = AN_INDEX)) and
+                   (ASTLeft[tyArrD] >= 0) then
+                  tyArrD := CCommaValue(ASTLeft[tyArrD]);
+                if (ASTKind[tyArrD] = AN_CALL) and (ASTIVal[tyArrD] >= 0) and
+                   (Procs[ASTIVal[tyArrD]].RetType = tyPointer) and
+                   (ProcRetPtrDepth[ASTIVal[tyArrD]] >= 1) then
+                begin
+                  tyDepth := ProcRetPtrDepth[ASTIVal[tyArrD]];
+                  tyBaseTk := ProcRetPtrBaseTk[ASTIVal[tyArrD]];
+                  tyBaseRec := ProcRetPtrBaseRec[ASTIVal[tyArrD]];
+                  if tyArrD <> tyNode then Dec(tyDepth);
+                  { one level left: that is the pointee the one-level readers take }
+                  if (tyDepth = 1) and (tyBaseTk <> Ord(tyUnknown)) then
+                  begin
+                    tdElemTk := tyBaseTk;
+                    if IntToTypeKind(tyBaseTk) = tyRecord then tdElemRec := tyBaseRec
+                    else tdElemRec := REC_NONE;
+                  end;
+                end
+                else
+                begin
+                  tyDepth := CNodePtrDepth(tyNode);
+                  tyBaseTk := CNodePtrBaseTk(tyNode);
+                  { the record at the bottom of the descriptor chain }
+                  tyArrD := tyCg;
+                  while (tyArrD > 0) and (CGKindA[tyArrD] = cgPtr) do tyArrD := CGSubA[tyArrD];
+                  if (tyArrD > 0) and (CGKindA[tyArrD] = cgStruct) then tyBaseRec := CGRecA[tyArrD];
+                end;
+                if (tyDepth >= 2) and (tyBaseTk <> Ord(tyUnknown)) and (CTypeProcSig < 0) then
+                begin
+                  tdPtrDepth := tyDepth;
+                  tdPtrBaseTk := tyBaseTk;
+                  tdElemTk := Ord(tyPointer);
+                  if IntToTypeKind(tyBaseTk) = tyRecord then tdElemRec := tyBaseRec
+                  else tdElemRec := REC_NONE;
+                end;
                 CGCount := tyCgSaved;
               end
               else if (base = tyUnknown) and (ASTKind[tyNode] = AN_DEREF) then

@@ -30393,6 +30393,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_vlasib26 | diff -u test/c_vla_then_a_pointer_declarator.expected -
 	./$(COMPILER) test/c_macro_expansion_does_not_paste_punctuators.c $(TESTTMP)/c_mpaste26
 	$(TESTTMP)/c_mpaste26 | diff -u test/c_macro_expansion_does_not_paste_punctuators.expected -
+	./$(COMPILER) test/c_generic_on_struct_array_members_and_typeof_pointer_depth.c $(TESTTMP)/c_genmem26
+	$(TESTTMP)/c_genmem26 | diff -u test/c_generic_on_struct_array_members_and_typeof_pointer_depth.expected -
 	./$(COMPILER) test/c_stale_nonconst_flag_dead_ternary_arm.c $(TESTTMP)/c_tnstale26
 	$(TESTTMP)/c_tnstale26 | diff -u test/c_stale_nonconst_flag_dead_ternary_arm.expected -
 	./$(COMPILER) -idirafter test/c_idirafter_dir test/c_idirafter.c $(TESTTMP)/c_idaft26
