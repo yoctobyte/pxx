@@ -5217,6 +5217,15 @@ begin
         addend := 0;
         Result := True;
       end;
+    AN_COMMA:
+      { `(literal, tmp)`: an ARRAY compound literal decayed in a member
+        initialiser, `{ (char *[]) { "hello", NULL }, 1 }`, is lowered to its
+        stores and then the name of its own hidden temp. It is the literal's
+        address. GRUB's tests/legacy_password_test.c `vectors[]`. }
+      if (ASTLeft[node] >= 0) and (ASTKind[ASTLeft[node]] = AN_COMPOUND_LITERAL) and
+         (ASTRight[node] >= 0) and (ASTKind[ASTRight[node]] = AN_IDENT) and
+         (ASTIVal[ASTRight[node]] = ASTIVal[ASTLeft[node]]) then
+        Result := CBakeAddrValue(ASTLeft[node], kind, target, addend);
     AN_PROCADDR:
       begin
         kind := CDR_PROC;
@@ -5455,6 +5464,12 @@ begin
         bitSh := UFldBitShift[fi];
         size := UFldBitBytes[fi];
         if size < 1 then size := 1;
+        { Bake only the bytes the field's bits occupy (little-endian: the
+          low ones). The access window is the declared type's width, and in a
+          PACKED struct it can reach past the object's end: GRUB's
+          grub_unicode_compact[] (a 7-byte packed record, a 4-byte window at
+          offset 4) was refused on its last element. }
+        if (bitSh + bitW + 7) div 8 < size then size := (bitSh + bitW + 7) div 8;
       end
       else if tk = tyPointer then size := TARGET_PTR_SIZE
       else size := TypeSlotSize(tk);

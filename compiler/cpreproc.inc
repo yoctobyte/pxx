@@ -5004,6 +5004,13 @@ begin
       d := nm + '(a, b, p) ' + body;
       CPDefine(d, 1, Length(d));
     end;
+    { __builtin_<op>_overflow_p(a, b, c): the same test against c's TYPE;
+      c's value is ignored and it is not evaluated (__typeof__ only), as gcc.
+      GRUB's libtasn1 decoding.c. }
+    d := '__builtin_' + ops[k] + '_overflow_p(a, b, c) ({ __typeof__(c) __pxx_ovt; ' +
+         '__int128 __pxx_ovw = (__int128)(a) ' + syms[k] + ' (__int128)(b); ' +
+         '__pxx_ovt = (__typeof__(c))__pxx_ovw; (__int128)__pxx_ovt != __pxx_ovw; })';
+    CPDefine(d, 1, Length(d));
   end;
   { __builtin_object_size(p, type): the bytes from p to the end of its
     object, or gcc's "unknown" answer, (size_t)-1 for types 0 and 1 and 0 for

@@ -20082,6 +20082,14 @@ test-core: $(COMPILER)
 	./$(COMPILER) -Itest/fixtures/crtl_override_inc test/c_crtl_impl_includes_its_own_headers.c $(TESTTMP)/cimpinc > /dev/null
 	gcc -w -Itest/fixtures/crtl_override_inc -o $(TESTTMP)/cimpinc_gcc test/c_crtl_impl_includes_its_own_headers.c
 	tools/expect_same.sh cimpinc "$$($(TESTTMP)/cimpinc)" "$$($(TESTTMP)/cimpinc_gcc)"
+	# `(*&p)->field` takes p's pointed-at record (GRUB's list macros)
+	./$(COMPILER) test/c_deref_of_address_keeps_record.c $(TESTTMP)/cderefaddr > /dev/null
+	$(TESTTMP)/cderefaddr | diff -u test/c_deref_of_address_keeps_record.expected -
+	# a --freestanding object's packed bit-field table and decayed array
+	# compound literal baked into .data, and the _overflow_p builtins (GRUB)
+	./$(COMPILER) --emit-obj --freestanding test/c_freestanding_static_data_grub.c $(TESTTMP)/cfsdg.o > /dev/null
+	gcc -no-pie -o $(TESTTMP)/cfsdg test/c_freestanding_static_data_grub_main.c $(TESTTMP)/cfsdg.o
+	$(TESTTMP)/cfsdg | diff -u test/c_freestanding_static_data_grub.expected -
 	# volatile locals across setjmp/longjmp at -O2 and -O3 (also through a
 	# typedef); gcc is the oracle.
 	gcc -O2 -w -o $(TESTTMP)/cvoljmp_gcc test/c_volatile_locals_survive_longjmp.c
