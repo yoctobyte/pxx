@@ -1,0 +1,4 @@
+depbase=`echo src/ar.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
+gcc -DHAVE_CONFIG_H   -Isrc -I./src -DLIBDIR=\"/usr/local/lib\"     -g -O2 -MT src/ar.o -MD -MP -MF $depbase.Tpo -c -o src/ar.o src/ar.c &&\
+mv -f $depbase.Tpo $depbase.Po
+gcc  -g -O2   -o make src/ar.o

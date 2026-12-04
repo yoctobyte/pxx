@@ -1,0 +1,3 @@
+src/ar.o . src/ar.c -DHAVE_CONFIG_H -Isrc -I./src -DLIBDIR=\"/usr/local/lib\"
+%%
+make src/ar.o

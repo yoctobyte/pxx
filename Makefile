@@ -30550,6 +30550,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_rcloop2 | diff -u test/c_param_register_only_in_loops.expected -
 	./$(COMPILER) -O3 test/c_param_register_only_in_loops.c $(TESTTMP)/c_rcloop3 > /dev/null
 	$(TESTTMP)/c_rcloop3 | diff -u test/c_param_register_only_in_loops.expected -
+	# nodisx units-from-make.sh: an automake depbase= compile (GNU make's own
+	# src/*.o) is a unit; it was dropped, and onsite found no unit for src/ar.o.
+	mkdir -p $(TESTTMP)/ufm_top
+	sh tools/nodisx/lib/units-from-make.sh $(TESTTMP)/ufm_top test/nodisx_units_from_make_depbase.log make | diff -u test/nodisx_units_from_make_depbase.expected -
 	# AL is set only for a variadic or unprototyped callee (X64CallNeedsAl).
 	./$(COMPILER) -O0 test/c_vector_count_only_for_variadic_calls.c $(TESTTMP)/c_al0 > /dev/null
 	$(TESTTMP)/c_al0 | diff -u test/c_vector_count_only_for_variadic_calls.expected -

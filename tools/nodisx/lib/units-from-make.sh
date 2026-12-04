@@ -128,6 +128,13 @@ BEGIN {
   # git makes an archive with `rm -f libgit.a && ar rcs libgit.a ...`, and
   # libtool names ar by its path (`/usr/bin/ar cr .libs/libcurl.a ...`)
   sub(/^rm -f [^ ;&|]+ && /, "", line)
+  # automake with dependency tracking echoes a compile run from the TOP
+  # directory (a non-recursive Makefile.am: GNU make 4.4 builds src/*.o so)
+  # as two lines, depbase=(backquoted sed);(backslash) and then gcc ... -c
+  # -o src/ar.o src/ar.c (and)(backslash). Joined above, the command began
+  # with the assignment, so the gcc test below dropped all 30 units of make
+  # itself. Strip the assignment (\140 is the backquote).
+  sub(/^depbase=\140[^\140]*\140; */, "", line)
   sub(/^\/[^ ]*\/ar /, "ar ", line)
   if (line !~ /^(gcc|cc|ar|ln) /) next
   n = split(line, raw, /[ \t]+/)
