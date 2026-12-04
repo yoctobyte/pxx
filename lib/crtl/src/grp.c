@@ -139,6 +139,12 @@ struct group *getgrent(void) {
   return gr_next(gr_fp, gr_line, (int)sizeof gr_line, &gr_ent, gr_mem);
 }
 
+/* fgetgrent: the next entry of a group-format stream the caller opened. */
+struct group *fgetgrent(FILE *stream) {
+  if (!stream) { errno = EINVAL; return 0; }
+  return gr_next(stream, gr_line, (int)sizeof gr_line, &gr_ent, gr_mem);
+}
+
 /* NOT a wrapper pair -- see pwd.c's block comment for the contract difference
    that decides it (plain SKIPS an over-long line, _r must return ERANGE), and
    note grp.c has a SECOND reason of its own: the plain form gets a dedicated

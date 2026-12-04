@@ -38,6 +38,7 @@ void endspent(void);
 struct spwd *getspent(void);
 struct spwd *getspnam(const char *name);
 struct spwd *sgetspent(const char *s);
+struct spwd *fgetspent(FILE *fp);
 int getspnam_r(const char *name, struct spwd *spbuf, char *buf, size_t buflen,
                struct spwd **result);
 /* putspent: one shadow(5) line; a -1 numeric field is written empty, as glibc

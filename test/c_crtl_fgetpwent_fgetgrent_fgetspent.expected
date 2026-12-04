@@ -1,0 +1,8 @@
+pw root 0 0 [root] /root /bin/sh
+pw ann 1000 100 [Ann B] /home/ann /bin/bash
+pw last 5 6 [] / /sbin/nologin
+gr wheel 10 root ann
+gr empty 20
+gr users 100 ann
+sp root ! 19000 99999
+sp ann $6$x$y 19001 -1

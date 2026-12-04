@@ -9,7 +9,7 @@
   every `identifier(` in the token stream. Regenerate after adding a crtl
   function; `python3 tools/gen_crtl_map.py --check` fails when stale.
 
-  941 functions across 95 headers. }
+  944 functions across 95 headers. }
 
 function CrtlNameBucket(c: Char): AnsiString;
 begin
@@ -66,13 +66,14 @@ begin
       ' fcntl:fcntl.h fdatasync:unistd.h fdopen:stdio.h fdopendir:dirent.h feof:stdio.h ' +
       ' feof_unlocked:stdio.h ferror:stdio.h ferror_unlocked:stdio.h fexecve:unistd.h ' +
       ' fflush:stdio.h fflush_unlocked:stdio.h fgetc:stdio.h fgetc_unlocked:stdio.h ' +
-      ' fgetpos:stdio.h fgets:stdio.h fgets_unlocked:stdio.h fgetsgent:gshadow.h ' +
-      ' fgetsgent_r:gshadow.h fgetxattr:sys/xattr.h fileno:stdio.h fileno_unlocked:stdio.h ' +
-      ' finite:math.h finitef:math.h flistxattr:sys/xattr.h flock:sys/file.h flockfile:stdio.h ' +
-      ' floor:math.h floorf:math.h fmax:math.h fmaxf:math.h fmemopen:stdio.h fmin:math.h ' +
-      ' fminf:math.h fmod:math.h fmodf:math.h fnmatch:fnmatch.h fopen:stdio.h fork:unistd.h ' +
-      ' forkpty:pty.h fpathconf:unistd.h fprintf:stdio.h fputc:stdio.h fputc_unlocked:stdio.h ' +
-      ' fputs:stdio.h fputs_unlocked:stdio.h fread:stdio.h fread_unlocked:stdio.h free:stdlib.h ' +
+      ' fgetgrent:grp.h fgetpos:stdio.h fgetpwent:pwd.h fgets:stdio.h fgets_unlocked:stdio.h ' +
+      ' fgetsgent:gshadow.h fgetsgent_r:gshadow.h fgetspent:shadow.h fgetxattr:sys/xattr.h ' +
+      ' fileno:stdio.h fileno_unlocked:stdio.h finite:math.h finitef:math.h ' +
+      ' flistxattr:sys/xattr.h flock:sys/file.h flockfile:stdio.h floor:math.h floorf:math.h ' +
+      ' fmax:math.h fmaxf:math.h fmemopen:stdio.h fmin:math.h fminf:math.h fmod:math.h ' +
+      ' fmodf:math.h fnmatch:fnmatch.h fopen:stdio.h fork:unistd.h forkpty:pty.h ' +
+      ' fpathconf:unistd.h fprintf:stdio.h fputc:stdio.h fputc_unlocked:stdio.h fputs:stdio.h ' +
+      ' fputs_unlocked:stdio.h fread:stdio.h fread_unlocked:stdio.h free:stdlib.h ' +
       ' freeaddrinfo:netdb.h freeifaddrs:ifaddrs.h freelocale:locale.h fremovexattr:sys/xattr.h ' +
       ' freopen:stdio.h frexp:math.h fscanf:stdio.h fseek:stdio.h fseeko:stdio.h fsetpos:stdio.h ' +
       ' fsetxattr:sys/xattr.h fstat:sys/stat.h fstat64:sys/stat.h fstatat:sys/stat.h ' +

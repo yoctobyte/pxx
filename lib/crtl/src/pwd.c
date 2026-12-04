@@ -86,22 +86,36 @@ void endpwent(void) {
   if (pw_fp) { fclose(pw_fp); pw_fp = 0; }
 }
 
-struct passwd *getpwent(void) {
-  if (!pw_fp) {
-    pw_fp = fopen("/etc/passwd", "r");
-    if (!pw_fp) return 0;
-  }
-  while (fgets(pw_line, (int)sizeof pw_line, pw_fp)) {
+/* The next entry of `fp' into the static entry: getpwent's stream, or the
+   caller's (fgetpwent). */
+static struct passwd *pw_next(FILE *fp) {
+  while (fgets(pw_line, (int)sizeof pw_line, fp)) {
     /* A line that did not fit has no newline: drain it and skip, rather than
-       parsing the tail as if it were a fresh entry. */
-    if (!strchr(pw_line, '\n')) {
+       parsing the tail as if it were a fresh entry. A last line with no
+       newline at EOF is kept. */
+    if (!strchr(pw_line, '\n') && !feof(fp)) {
       int c;
-      while ((c = fgetc(pw_fp)) != '\n' && c != EOF) { }
+      while ((c = fgetc(fp)) != '\n' && c != EOF) { }
       continue;
     }
     if (pw_parse(pw_line, &pw_ent)) return &pw_ent;
   }
   return 0;
+}
+
+struct passwd *getpwent(void) {
+  if (!pw_fp) {
+    pw_fp = fopen("/etc/passwd", "r");
+    if (!pw_fp) return 0;
+  }
+  return pw_next(pw_fp);
+}
+
+/* fgetpwent: the next entry of a passwd-format stream the caller opened
+   (systemd reads an offline root's /etc/passwd this way). */
+struct passwd *fgetpwent(FILE *stream) {
+  if (!stream) { errno = EINVAL; return 0; }
+  return pw_next(stream);
 }
 
 /* THE PLAIN LOOKUPS ARE NOT WRAPPERS OVER THESE, AND THE REASON IS A CONTRACT

@@ -45,5 +45,6 @@ int getgrouplist(const char *user, gid_t group, gid_t *groups, int *ngroups);
 /* putgrent: one group(5) line, members comma-separated. */
 #include <stdio.h>
 int putgrent(const struct group *g, FILE *stream);
+struct group *fgetgrent(FILE *stream);
 
 #endif

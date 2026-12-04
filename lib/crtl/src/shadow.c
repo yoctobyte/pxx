@@ -71,10 +71,17 @@ struct spwd *getspent(void) {
     sp_fp = fopen(SHADOW, "r");
     if (!sp_fp) return 0;          /* errno from fopen: EACCES for non-root */
   }
-  while (fgets(sp_line, (int)sizeof sp_line, sp_fp)) {
-    if (!strchr(sp_line, '\n') && !feof(sp_fp)) {
+  return fgetspent(sp_fp);
+}
+
+/* fgetspent: the next entry of a shadow-format stream (getspent's, or one
+   the caller opened). */
+struct spwd *fgetspent(FILE *fp) {
+  if (!fp) { errno = EINVAL; return 0; }
+  while (fgets(sp_line, (int)sizeof sp_line, fp)) {
+    if (!strchr(sp_line, '\n') && !feof(fp)) {
       int c;
-      while ((c = fgetc(sp_fp)) != '\n' && c != EOF) { }
+      while ((c = fgetc(fp)) != '\n' && c != EOF) { }
       continue;
     }
     if (sp_parse(sp_line, &sp_ent)) return &sp_ent;

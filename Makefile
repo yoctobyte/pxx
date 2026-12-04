@@ -30422,6 +30422,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_globbr26 | diff -u test/c_crtl_glob_brace.expected -
 	./$(COMPILER) test/c_crtl_pidfd_spawn_putgrent_crypt_ra.c $(TESTTMP)/c_pidsp26
 	$(TESTTMP)/c_pidsp26 | diff -u test/c_crtl_pidfd_spawn_putgrent_crypt_ra.expected -
+	./$(COMPILER) test/c_crtl_fgetpwent_fgetgrent_fgetspent.c $(TESTTMP)/c_fgetent26
+	$(TESTTMP)/c_fgetent26 | diff -u test/c_crtl_fgetpwent_fgetgrent_fgetspent.expected -
 	./$(COMPILER) test/c_stale_nonconst_flag_dead_ternary_arm.c $(TESTTMP)/c_tnstale26
 	$(TESTTMP)/c_tnstale26 | diff -u test/c_stale_nonconst_flag_dead_ternary_arm.expected -
 	./$(COMPILER) -idirafter test/c_idirafter_dir test/c_idirafter.c $(TESTTMP)/c_idaft26

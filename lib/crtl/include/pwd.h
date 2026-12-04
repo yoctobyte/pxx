@@ -46,5 +46,6 @@ struct passwd *getpwent(void);
 /* putpwent: one passwd(5) line. feature-crtl-systemd-tail-batch-2 */
 #include <stdio.h>
 int putpwent(const struct passwd *p, FILE *stream);
+struct passwd *fgetpwent(FILE *stream);
 
 #endif
