@@ -127,8 +127,8 @@ pidtest (struct clone_args), the host-header and inline-asm ones.
 
 Runtime, per rainyday's replay at -smp 4: sigtest, randtest, cputimetest,
 sigpipetest, threadnametest and proctabletest ok. altstacktest: only
-"thread has none". threads: setuid changes only the calling thread
-(status 6). That needs glibc's setxid broadcast, next. smptest "munmap seen
+"thread has none". threads: setuid changed only the calling thread
+(status 6): FIXED, feature-crtl-setxid-changes-every-thread (ok as root on plexus). smptest "munmap seen
 by the other CPU": bug-c-a-discarded-volatile-read-is-pruned (compiler).
 Also from rainyday: crtl's stdout is not fully buffered on a pipe or
 file, as glibc's is (randtest raced on it). To check.

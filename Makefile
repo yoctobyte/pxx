@@ -30536,6 +30536,13 @@ test-core: $(COMPILER)
 	./$(COMPILER) --threadsafe test/c_crtl_rainyday_unit_batch.c $(TESTTMP)/c_rdbatch26 > /dev/null
 	@gcc -w -pthread -o $(TESTTMP)/c_rdbatch26_gcc test/c_crtl_rainyday_unit_batch.c
 	tools/expect_same.sh c_rdbatch26 "$$(timeout 30 $(TESTTMP)/c_rdbatch26)" "$$(timeout 30 $(TESTTMP)/c_rdbatch26_gcc)"
+	# setuid changes every thread (crtl's setxid broadcast), vs gcc. As root the
+	# child's two threads both reach uid 150; as a user the broadcast must
+	# still return promptly with a thread that blocked every signal.
+	# feature-crtl-setxid-changes-every-thread
+	./$(COMPILER) --threadsafe test/c_crtl_setuid_changes_every_thread.c $(TESTTMP)/c_setxid26 > /dev/null
+	@gcc -w -pthread -o $(TESTTMP)/c_setxid26_gcc test/c_crtl_setuid_changes_every_thread.c
+	tools/expect_same.sh c_setxid26 "$$(timeout 20 $(TESTTMP)/c_setxid26)" "$$(timeout 20 $(TESTTMP)/c_setxid26_gcc)"
 	./$(COMPILER) test/c_crtl_read_buffer.c $(TESTTMP)/c_rdbuf26
 	@gcc -w -o $(TESTTMP)/c_rdbuf26_gcc test/c_crtl_read_buffer.c
 	tools/expect_same.sh c_rdbuf26 "$$(timeout 20 $(TESTTMP)/c_rdbuf26)" "$$(timeout 20 $(TESTTMP)/c_rdbuf26_gcc)"

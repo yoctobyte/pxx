@@ -140,8 +140,22 @@ int raise(int sig) {
    pending, and sigtimedwait below collects it -- that pair is how busybox's
    init waits for SIGCHLD without ever installing a handler, and it is why
    these two are implemented while sigaction is still a no-op. */
+/* The setxid broadcast's signal (src/pthread.c) cannot be blocked once a
+   program has threads, as glibc keeps its SIGSETXID: a thread that blocked
+   it would never change its credentials, and setuid would wait for it.
+   __crtl_setxid_hook is set only when pthread.c is linked in. */
+extern long (*__crtl_setxid_hook)(long nr, long a, long b, long c);
+#define CRTL_SETXID_SIG 63
+
 int sigprocmask(int how, const sigset_t *set, sigset_t *oldset) {
   int rc;
+  sigset_t copy;
+  if (set && how != SIG_UNBLOCK && __crtl_setxid_hook &&
+      sigismember(set, CRTL_SETXID_SIG) == 1) {
+    copy = *set;
+    sigdelset(&copy, CRTL_SETXID_SIG);
+    set = &copy;
+  }
   if (oldset) sigemptyset(oldset);
   rc = __pxx_sigprocmask(how,
                          set ? (void *)&((sigset_t *)set)->__val[0] : 0,
@@ -159,13 +173,9 @@ int pthread_sigmask(int how, const sigset_t *set, sigset_t *oldset) {
 
 /* sigtimedwait(2): wait for one of `set' to become pending, up to `timeout'.
 
-   `info' IS IGNORED AND THAT IS DECLARED, not hidden: this passes NULL to the
-   kernel, so a caller asking for siginfo gets its struct untouched rather than
-   filled with a stale or invented one. busybox's init calls it with NULL, and
-   the alternative -- marshalling a 128-byte siginfo whose layout this runtime
-   has not verified against the kernel's -- is exactly the plausible-wrong-value
-   shape this codebase spends its time on. When a caller needs it, the check is
-   a field-by-field diff against a gcc build, not a guess.
+   Where the target has rt_sigtimedwait, `info' is the kernel's own siginfo
+   (checked field by field against gcc: row c_swinfo26). The PAL fallback
+   below sets only si_signo.
 
    A NULL timeout blocks forever, which the PAL spells as a negative seconds
    rather than a second pointer argument. Returns the signal number, or -1 with

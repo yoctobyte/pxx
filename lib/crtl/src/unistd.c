@@ -478,20 +478,36 @@ pid_t vfork(void) {
 #define CRTL_SYS_GETRESGID SYS_getresgid
 #endif
 
+/* Credentials are PER THREAD in the Linux kernel, and POSIX says set*id
+   changes the PROCESS. glibc closes the gap by having every other thread
+   repeat the call (SIGSETXID), and so does crtl: after the calling thread's
+   call succeeds, __crtl_setxid_hook (src/pthread.c, set only when threads
+   are linked in) makes the rest do it too. Without it Rainyday's threads
+   test saw the other thread keep uid 0.
+   umbrella-rainyday-user-unit-tests-built-by-pxx */
+long (*__crtl_setxid_hook)(long nr, long a, long b, long c);
+
+static int crtl_setxid(long nr, long a, long b, long c)
+{
+  long r = syscall(nr, a, b, c, 0L, 0L, 0L);
+  if (r == 0 && __crtl_setxid_hook) __crtl_setxid_hook(nr, a, b, c);
+  return (int)r;
+}
+
 #ifdef CRTL_SYS_SETUID
-int setuid(uid_t uid) { return (int)syscall(CRTL_SYS_SETUID, (long)uid, 0L, 0L, 0L, 0L, 0L); }
-int setgid(gid_t gid) { return (int)syscall(CRTL_SYS_SETGID, (long)gid, 0L, 0L, 0L, 0L, 0L); }
+int setuid(uid_t uid) { return crtl_setxid(CRTL_SYS_SETUID, (long)uid, 0L, 0L); }
+int setgid(gid_t gid) { return crtl_setxid(CRTL_SYS_SETGID, (long)gid, 0L, 0L); }
 int setresuid(uid_t r, uid_t e, uid_t s) {
-  return (int)syscall(CRTL_SYS_SETRESUID, (long)r, (long)e, (long)s, 0L, 0L, 0L);
+  return crtl_setxid(CRTL_SYS_SETRESUID, (long)r, (long)e, (long)s);
 }
 int setresgid(gid_t r, gid_t e, gid_t s) {
-  return (int)syscall(CRTL_SYS_SETRESGID, (long)r, (long)e, (long)s, 0L, 0L, 0L);
+  return crtl_setxid(CRTL_SYS_SETRESGID, (long)r, (long)e, (long)s);
 }
 int setreuid(uid_t r, uid_t e) {
-  return (int)syscall(CRTL_SYS_SETREUID, (long)r, (long)e, 0L, 0L, 0L, 0L);
+  return crtl_setxid(CRTL_SYS_SETREUID, (long)r, (long)e, 0L);
 }
 int setregid(gid_t r, gid_t e) {
-  return (int)syscall(CRTL_SYS_SETREGID, (long)r, (long)e, 0L, 0L, 0L, 0L);
+  return crtl_setxid(CRTL_SYS_SETREGID, (long)r, (long)e, 0L);
 }
 int getresuid(uid_t *r, uid_t *e, uid_t *s) {
   return (int)syscall(CRTL_SYS_GETRESUID, (long)r, (long)e, (long)s, 0L, 0L, 0L);

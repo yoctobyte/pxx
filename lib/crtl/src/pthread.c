@@ -847,8 +847,65 @@ static void crtl_tt_delete(int slot)
   syscall(SYS_tgkill, (long)getpid(), (long)r->tid, (long)CRTL_TT_SIG);
 }
 
+/* ---- the setxid broadcast (see crtl_setxid in unistd.c) ----
+   Every other thread crtl knows (the registry, plus the main thread when a
+   worker calls) is sent CRTL_SETXID_SIG. Its handler repeats the call, then
+   counts down. The caller waits for the count, bounded at two seconds so a
+   thread that cannot take the signal never hangs it. One broadcast at a
+   time, under the registry lock, which also keeps the list from changing
+   underneath. A thread pxx made some other way (a Pascal TThread) is not
+   in the registry and keeps its old credentials. */
+#define CRTL_SETXID_SIG 63
+extern long (*__crtl_setxid_hook)(long nr, long a, long b, long c);
+static volatile long crtl_sx_nr, crtl_sx_a, crtl_sx_b, crtl_sx_c;
+static volatile int crtl_sx_pending;
+static int crtl_sx_installed;
+
+static void crtl_sx_handler(int sig)
+{
+  int e = errno;
+  (void)sig;
+  syscall(crtl_sx_nr, crtl_sx_a, crtl_sx_b, crtl_sx_c, 0L, 0L, 0L);
+  __sync_fetch_and_sub(&crtl_sx_pending, 1);
+  errno = e;
+}
+
+static void crtl_sx_send(long pid, long tid)
+{
+  __sync_fetch_and_add(&crtl_sx_pending, 1);
+  if (syscall(SYS_tgkill, pid, tid, (long)CRTL_SETXID_SIG) != 0)
+    __sync_fetch_and_sub(&crtl_sx_pending, 1);
+}
+
+static long crtl_sx_broadcast(long nr, long a, long b, long c)
+{
+  long me = syscall(SYS_gettid), pid = (long)getpid();
+  int i, spins;
+  __pxx_pmutex_lock(&pxx_thr_reg_lock);
+  if (!crtl_sx_installed) {
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = crtl_sx_handler;
+    sa.sa_flags = SA_RESTART;
+    sigaction(CRTL_SETXID_SIG, &sa, 0);
+    crtl_sx_installed = 1;
+  }
+  crtl_sx_nr = nr; crtl_sx_a = a; crtl_sx_b = b; crtl_sx_c = c;
+  crtl_sx_pending = 0;
+  if (me != pid) crtl_sx_send(pid, pid);
+  for (i = 0; i < pxx_thr_n; i++)
+    if (pxx_thr_reg_at(i).used && pxx_thr_reg_at(i).tid > 0 &&
+        pxx_thr_reg_at(i).tid != me && !__pxx_pthread_exited(pxx_thr_reg_at(i).h))
+      crtl_sx_send(pid, (long)pxx_thr_reg_at(i).tid);
+  for (spins = 0; crtl_sx_pending > 0 && spins < 2000; spins++)
+    usleep(1000);
+  __pxx_pmutex_unlock(&pxx_thr_reg_lock);
+  return 0;
+}
+
 __attribute__((constructor)) static void crtl_tt_init(void)
 {
   __crtl_tt_create_hook = crtl_tt_create;
   __crtl_tt_delete_hook = crtl_tt_delete;
+  __crtl_setxid_hook = crtl_sx_broadcast;
 }
