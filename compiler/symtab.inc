@@ -18193,6 +18193,15 @@ begin
           bug-a-a-function-returning-a-dynamic-array-is-refused-on-every-cross-target }
         EmitLoadVarA64(retSymIdx);   { the ArrLen = -1 arm loads full ptr width }
       end
+      else if (Syms[retSymIdx].TypeKind = tyExtended) and (Syms[retSymIdx].Kind = skLocal) and
+              not Syms[retSymIdx].IsArray then
+      begin
+        { C long double returns in q0 (AAPCS64), and the result slot already
+          holds its binary128 bytes. bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
+        EmitLoadImmA64(9, Syms[retSymIdx].Offset);
+        EmitI32($8B0903A9);                                    { add x9, x29, x9 }
+        EmitI32($3DC00120);                                    { ldr q0, [x9] }
+      end
       else if TypeIsInt128(Syms[retSymIdx].TypeKind) and (Syms[retSymIdx].Kind = skLocal) and
               not Syms[retSymIdx].IsArray then
       begin

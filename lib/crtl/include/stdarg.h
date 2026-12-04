@@ -34,13 +34,18 @@ typedef struct __pxx_va_elem va_list;
    bug-c-builtin-va-list-needs-stdarg */
 typedef va_list __builtin_va_list;
 
-/* 176-byte register-save area. The variadic prologue stores the incoming arg
+/* The register-save area. The variadic prologue stores the incoming arg
    registers here; one of these is declared as a hidden local in every variadic
    function. The LAYOUT inside it is per-target and the frontend owns it:
-   SysV x86-64 is 6 GP slots (48 bytes) then 8 XMM slots of 16; aarch64 is 8 GP
-   slots of 8 (64 bytes) then 8 FP slots of 8. Both fit; nothing outside pxx ever
-   sees this block, so the two need not agree. */
+   SysV x86-64 is 6 GP slots (48 bytes) then 8 XMM slots of 16 (176); aarch64
+   is 8 GP slots of 8 (64 bytes) then 8 q slots of 16 (192), AAPCS64's own
+   layout, so a long double tail argument keeps all of its binary128 bytes.
+   Nothing outside pxx ever sees this block, so the two need not agree. */
+#if defined(__aarch64__)
+typedef struct __pxx_va_save { char bytes[192]; } __pxx_va_save;
+#else
 typedef struct __pxx_va_save { char bytes[176]; } __pxx_va_save;
+#endif
 
 /* The implementations live in lib/crtl/src/stdarg.c, auto-pulled as this
    header's sibling. They were `static` DEFINITIONS here until 2026-08-19, which
@@ -60,6 +65,7 @@ void *__pxx_va_arg_fp(struct __pxx_va_elem *ap);
 void *__pxx_va_arg_ld(struct __pxx_va_elem *ap);
 void *__pxx_va_arg_cross(struct __pxx_va_elem *ap);
 void *__pxx_va_arg_a64_fp(struct __pxx_va_elem *ap);
+void *__pxx_va_arg_a64_ld(struct __pxx_va_elem *ap);
 void __pxx_va_arg_agg_a64(struct __pxx_va_elem *ap, void *dst,
                           unsigned int nregs, unsigned int isfp,
                           unsigned int elemsize, unsigned int size);

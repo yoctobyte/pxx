@@ -183,3 +183,51 @@ bug-c-i386-a-struct-result-uses-ecx-where-gcc-m32-passes-a-hidden-stack-pointer,
 fixed in the next commit together with the i386 mixed-link row (c_ldml386).
 
 Remaining: stage 2 (80-bit precision) and stage 3 (binary128 targets).
+
+## Stage 3 layout done for aarch64 — 2026-12-04
+
+`long double` is `tyExtended` on aarch64: IEEE binary128, sizeof/_Alignof
+16/16, the layout clang --target=aarch64-linux-gnu gives every struct, union
+and array (one gate, `CLongDoubleIsExt` in cparser.inc, for the type and the
+`L` suffix). Values still travel as double bits in a general register, so
+every boundary converts, inline, with no runtime helper:
+
+- `A64EmitQ2D` narrows binary128 in x10:x11 to the double in x12, rounding to
+  nearest-even (subnormal results, overflow to infinity, NaN quieted);
+  `A64EmitD2Q` widens exactly. Both use x10..x15 only. The algorithm was
+  checked against exact rational arithmetic on 500,000 patterns before it was
+  encoded. Used by symbol loads/stores (EmitLoadVarA64Dest, EmitStoreVarA64),
+  IR_LOAD_MEM/IR_STORE_MEM, call arguments and results.
+- AAPCS64 calls: a long double is ONE V register, the whole q (ABIA64ArgDesc:
+  FP, 16 bytes), or 16 bytes at a 16-aligned stack slot; it returns in q0. The
+  callee spills `str q[n]`, the epilogue loads `ldr q0`. An HFA of long
+  doubles is an HFA (ABIA64WalkHfa no longer refuses tyExtended): q registers,
+  `ldr/str q` at a 16-byte stride, and a 16-aligned stack slot when the bank is
+  full (ABIA64ParamAlign16 counts a 16-aligned HFA of any size).
+- Varargs: the variadic prologue's FP save area is now AAPCS64's own, eight
+  q slots of 16 at +64 (`__pxx_va_save` is 192 bytes on aarch64), so a long
+  double keeps all 16 bytes. `__pxx_va_arg_a64_fp` and `__pxx_va_arg_agg_a64`
+  step 16; the new `__pxx_va_arg_a64_ld` reads a q slot or a 16-aligned
+  overflow slot.
+- Static data (global initialisers, --emit-obj) gives the binary128 bytes.
+
+Tests: c_long_double_binary128_storage (layout, bytes, calls, HFAs, va_arg,
+crtl %L/strtold/sscanf; same values as the x86-64 build), and
+c_long_double_mixed_link_a64: a pxx object and a clang object (no long double
+arithmetic on the clang side, so no compiler-rt) linked by `pascal26 --link`.
+Arguments, the ninth on the stack, a callback into pxx, fields, globals,
+static data bytes, HFAs in registers and spilled, and va_arg in both
+directions all agree with clang's placement. -O0/-O2/-O3 give the same output.
+
+Not here: a struct RESULT holding long doubles. pxx returns every aarch64
+struct through x8, an HFA of doubles included, where AAPCS64 uses x0/x1 or
+v registers; that is
+bug-c-aarch64-returns-a-small-struct-through-x8-where-aapcs64-uses-x0-x1 and
+not specific to long double. A long double operand to GNU inline asm is
+refused by name (the asm operands are pinned to x10..x15, the converters'
+scratch).
+
+Remaining: stage 2 (precision) everywhere; stage 3 for riscv32 (binary128,
+passed by reference and returned through a hidden pointer, as clang
+--target=riscv32-linux-gnu does) and wasm32 (binary128, two i64 halves).
+

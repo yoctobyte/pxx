@@ -704,11 +704,12 @@ begin
         ABIA64WalkHfa(frec, base, fpTk, cnt, ok, depth + 1)
       else
       begin
-        { tyExtended is refused for the same reason ABISysVMergeScalar refuses
-          it: pxx's `Extended` is 8 bytes and a C `long double` is 16 on this
-          ABI, so any answer here would be about a different type.
+        { A C long double (tyExtended) is binary128 on this ABI, a fundamental
+          FP type of its own, so `struct { long double a, b; }` is an HFA in
+          q0,q1. Nothing else produces tyExtended here (Pascal's Extended
+          narrows to Double at parse).
           bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
-        if (not TypeIsFloat(ftk)) or (ftk = tyExtended) then begin ok := False; Exit; end;
+        if not TypeIsFloat(ftk) then begin ok := False; Exit; end;
         if fpTk = tyUnknown then fpTk := ftk
         else if fpTk <> ftk then begin ok := False; Exit; end;
         Inc(cnt);
@@ -787,6 +788,16 @@ begin
   { > 16 bytes: indirect. One GP slot, a pointer to the caller's copy. }
   nRegs := 1; isFp := False;
   ABIA64RecordClass := 0;
+end;
+
+{ An HFA travels as itself whatever its size (up to four q registers of long
+  double, 64 bytes), so a 16-aligned one keeps its alignment on the stack too;
+  a GP record over 16 bytes is a pointer and does not.
+  bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
+function ABIA64RecIsHfa(recId: Integer): Boolean;
+var n: Integer; fp: Boolean; tk: TTypeKind;
+begin
+  Result := (ABIA64RecordClass(recId, n, fp, tk) > 0) and fp;
 end;
 
 { MOVED BELOW ABIA64RecordClass, and the FPC seed canary is the reason. It
@@ -900,6 +911,15 @@ begin
     nRegs := 2; size := 16; isAgg := True;
     Exit;
   end;
+  { C long double (binary128): ONE V register, its full q, or 16 bytes at a
+    16-aligned stack slot (ABIA64ParamAlign16). An FP scalar 16 bytes wide is
+    how the marshallers recognise it (A64ArgIsQ).
+    bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
+  if tk = tyExtended then
+  begin
+    isFp := True; size := 16;
+    Exit;
+  end;
   isFp := TypeIsFloat(tk) and not ABIParamSlotIsPointer(tk, isRef, isArray);
 end;
 
@@ -995,11 +1015,17 @@ var rec: Integer;
 begin
   Result := ABIA64ParamIsInt128(procIdx, pi);
   if Result or (pi < 0) or (pi >= Procs[procIdx].ParamCount) then Exit;
+  if (Procs[procIdx].Params[pi].TypeKind = tyExtended) and (not Procs[procIdx].Params[pi].IsRef) and
+     (not Procs[procIdx].Params[pi].IsArray) then
+  begin
+    Result := True;   { long double: a 16-aligned NSAA when it reaches the stack }
+    Exit;
+  end;
   if (Procs[procIdx].Params[pi].TypeKind <> tyRecord) or Procs[procIdx].Params[pi].IsRef or
      Procs[procIdx].Params[pi].IsArray then Exit;
   rec := ProcParamRecId[procIdx * MAX_PROC_PARAMS + pi];
   Result := (rec >= REC_UCLASS_BASE) and (UClsAlign[rec - REC_UCLASS_BASE] >= 16) and
-            (RecSize(rec) <= 16);
+            ((RecSize(rec) <= 16) or ABIA64RecIsHfa(rec));
 end;
 
 procedure ABIA64ArgDescOf(procIdx, pi: Integer; var nRegs, size: Integer;

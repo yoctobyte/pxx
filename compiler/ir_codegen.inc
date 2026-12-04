@@ -2708,7 +2708,8 @@ begin
             there is no bank distinction to make here -- only the store width. }
           EmitLoadImmA64(10, 16 + stackOff);
           EmitI32($8B0A03AA);                     { add x10, x29, x10 }
-          if a64Agg then
+          { a long double on the stack is its 16 binary128 bytes: a copy too }
+          if a64Agg or (a64Fp and (a64Size = 16)) then
           begin
             { An AGGREGATE that did not fit its bank arrives whole, in its own
               bytes, and the slot is the same size -- so this is a copy, not a
@@ -2752,6 +2753,8 @@ begin
           for a64K := 0 to a64NRegs - 1 do
             if not a64Fp then
               EmitI32($F9000100 + intIdx + a64K + (a64K shl 10))  { str x[n+k],[x8,#k*8] }
+            else if a64ES = 16 then
+              EmitI32($3D800100 + intIdx + a64K + (a64K shl 10))  { str q[n+k],[x8,#k*16] (long double HFA) }
             else if a64ES = 4 then
               EmitI32($BD000100 + intIdx + a64K + (a64K shl 10))  { str s[n+k],[x8,#k*4] }
             else
@@ -2759,7 +2762,9 @@ begin
         end
         else if a64Fp then
         begin
-          if Syms[idx].TypeKind = tySingle then
+          if a64Size = 16 then
+            EmitI32($3D800100 + intIdx)           { str q[n], [x8] (long double: binary128) }
+          else if Syms[idx].TypeKind = tySingle then
             EmitI32($BD000100 + intIdx)           { str s[n], [x8] }
           else
             EmitI32($FD000100 + intIdx);          { str d[n], [x8] }

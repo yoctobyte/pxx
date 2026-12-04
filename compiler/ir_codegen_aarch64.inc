@@ -1158,6 +1158,105 @@ begin
   FxSaveOn := True;
 end;
 
+{ C `long double` on aarch64 is IEEE binary128 in a 16-byte, 16-aligned slot
+  (AAPCS64; gcc and clang agree). Values still travel as double bits in a
+  general register (precision is stage 2 of the ticket), so every memory and
+  call boundary converts, the way x86-64 converts through the x87 (EmitX87*):
+  A64EmitQ2D narrows the binary128 pattern in x10 (low) : x11 (high) to the
+  double in x12, rounding to nearest-even, as __trunctfdf2 does, including
+  subnormal results, overflow to infinity and NaN (quieted, top payload
+  bits kept); A64EmitD2Q widens the double in x12 into x10:x11, exactly.
+  Straight-line code with local branches only. They clobber x10..x15 and
+  nothing else: expression state lives in x0/x1/x9 and on the stack, and
+  x10..x15 are only held within a sequence of their own (inline asm pins its
+  operands there, so a long double asm operand is refused). The algorithm
+  was checked against exact rational arithmetic on 500,000 patterns before
+  encoding: every double round-trips, and ties, the subnormal range and
+  overflow round as the reference does.
+  bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc, stage 3 }
+procedure A64EmitQ2D;
+begin
+  EmitI32($D370F96D);  { ubfx x13, x11, #48, #15 }
+  EmitI32($9240BD6E);  { and x14, x11, #0xffffffffffff }
+  EmitI32($D37CEDCE);  { lsl x14, x14, #4 }
+  EmitI32($AA4AF1CE);  { orr x14, x14, x10, lsr #60 }
+  EmitI32($D37CED4F);  { lsl x15, x10, #4 }
+  EmitI32($D28FFFEC);  { mov x12, #0x7fff }
+  EmitI32($EB0C01BF);  { cmp x13, x12 }
+  EmitI32($540000E1);  { b.ne 0x38 <q2d+0x38> }
+  EmitI32($AA0F01CF);  { orr x15, x14, x15 }
+  EmitI32($D2EFFE0C);  { mov x12, #0x7ff0000000000000 }
+  EmitI32($B400052F);  { cbz x15, 0xcc <q2d+0xcc> }
+  EmitI32($AA0E018C);  { orr x12, x12, x14 }
+  EmitI32($B24D018C);  { orr x12, x12, #0x8000000000000 }
+  EmitI32($14000026);  { b 0xcc <q2d+0xcc> }
+  EmitI32($D287800C);  { mov x12, #0x3c00 }
+  EmitI32($CB0C01AD);  { sub x13, x13, x12 }
+  EmitI32($F11FFDBF);  { cmp x13, #0x7ff }
+  EmitI32($5400006B);  { b.lt 0x50 <q2d+0x50> }
+  EmitI32($D2EFFE0C);  { mov x12, #0x7ff0000000000000 }
+  EmitI32($14000020);  { b 0xcc <q2d+0xcc> }
+  EmitI32($F10001BF);  { cmp x13, #0x0 }
+  EmitI32($5400010D);  { b.le 0x74 <q2d+0x74> }
+  EmitI32($AA0DD1CC);  { orr x12, x14, x13, lsl #52 }
+  EmitI32($B6F8038F);  { tbz x15, #0x3f, 0xcc <q2d+0xcc> }
+  EmitI32($D37FF9ED);  { lsl x13, x15, #1 }
+  EmitI32($B500004D);  { cbnz x13, 0x6c <q2d+0x6c> }
+  EmitI32($3600032C);  { tbz w12, #0x0, 0xcc <q2d+0xcc> }
+  EmitI32($9100058C);  { add x12, x12, #0x1 }
+  EmitI32($14000017);  { b 0xcc <q2d+0xcc> }
+  EmitI32($CB0D03ED);  { neg x13, x13 }
+  EmitI32($910005AD);  { add x13, x13, #0x1 }
+  EmitI32($F100D5BF);  { cmp x13, #0x35 }
+  EmitI32($5400024C);  { b.gt 0xc8 <q2d+0xc8> }
+  EmitI32($B24C01CE);  { orr x14, x14, #0x10000000000000 }
+  EmitI32($D375D1CE);  { lsl x14, x14, #11 }
+  EmitI32($AA4FD5CE);  { orr x14, x14, x15, lsr #53 }
+  EmitI32($D375D1EF);  { lsl x15, x15, #11 }
+  EmitI32($910029AD);  { add x13, x13, #0xa }
+  EmitI32($9ACD25CC);  { lsr x12, x14, x13 }
+  EmitI32($CB0D03ED);  { neg x13, x13 }
+  EmitI32($9ACD21CE);  { lsl x14, x14, x13 }
+  EmitI32($AA0E01EF);  { orr x15, x15, x14 }
+  EmitI32($360000CC);  { tbz w12, #0x0, 0xc0 <q2d+0xc0> }
+  EmitI32($D341FD8C);  { lsr x12, x12, #1 }
+  EmitI32($B500004F);  { cbnz x15, 0xb8 <q2d+0xb8> }
+  EmitI32($360000CC);  { tbz w12, #0x0, 0xcc <q2d+0xcc> }
+  EmitI32($9100058C);  { add x12, x12, #0x1 }
+  EmitI32($14000004);  { b 0xcc <q2d+0xcc> }
+  EmitI32($D341FD8C);  { lsr x12, x12, #1 }
+  EmitI32($14000002);  { b 0xcc <q2d+0xcc> }
+  EmitI32($D280000C);  { mov x12, #0x0 }
+  EmitI32($9241016D);  { and x13, x11, #0x8000000000000000 }
+  EmitI32($AA0D018C);  { orr x12, x12, x13 }
+end;
+
+procedure A64EmitD2Q;
+begin
+  EmitI32($D374F98D);  { ubfx x13, x12, #52, #11 }
+  EmitI32($9240CD8E);  { and x14, x12, #0xfffffffffffff }
+  EmitI32($F11FFDBF);  { cmp x13, #0x7ff }
+  EmitI32($54000061);  { b.ne 0xec <q2dend+0x18> }
+  EmitI32($D28FFFED);  { mov x13, #0x7fff }
+  EmitI32($1400000C);  { b 0x118 <q2dend+0x44> }
+  EmitI32($B500012D);  { cbnz x13, 0x110 <q2dend+0x3c> }
+  EmitI32($B400014E);  { cbz x14, 0x118 <q2dend+0x44> }
+  EmitI32($DAC011CF);  { clz x15, x14 }
+  EmitI32($D1002DEF);  { sub x15, x15, #0xb }
+  EmitI32($9ACF21CE);  { lsl x14, x14, x15 }
+  EmitI32($9240CDCE);  { and x14, x14, #0xfffffffffffff }
+  EmitI32($D287802D);  { mov x13, #0x3c01 }
+  EmitI32($CB0F01AD);  { sub x13, x13, x15 }
+  EmitI32($14000003);  { b 0x118 <q2dend+0x44> }
+  EmitI32($D287800F);  { mov x15, #0x3c00 }
+  EmitI32($8B0F01AD);  { add x13, x13, x15 }
+  EmitI32($D3440DCA);  { lsl x10, x14, #60 }
+  EmitI32($D344FDCB);  { lsr x11, x14, #4 }
+  EmitI32($AA0DC16B);  { orr x11, x11, x13, lsl #48 }
+  EmitI32($9241018D);  { and x13, x12, #0x8000000000000000 }
+  EmitI32($AA0D016B);  { orr x11, x11, x13 }
+end;
+
 { Load a symbol into ANY general register. `EmitLoadVarA64(idx)` is this with
   rd = 0 and is what almost everything wants; the destination parameter exists
   for the binop path, which needs the right operand in x1 while the left sits in
@@ -1254,6 +1353,19 @@ begin
   { A Single is loaded as 4 bytes and widened to the double the value model
     carries in a general register; sz/sgn do not apply to it. s0/d0 are used as
     the conversion scratch and are clobbered — as they always were. }
+  { A long double: its binary128 bytes narrowed to the double the value model
+    carries (A64EmitQ2D, which uses x10..x15). }
+  if (tk = tyExtended) and not Syms[idx].IsArray then
+  begin
+    if (rd >= 10) and (rd <= 15) then
+      Error('target aarch64: a long double in x' + AIntToStr(rd) +
+            ' (an inline asm operand) is not supported');
+    EmitI32($A9402D2A);                { ldp x10, x11, [x9] }
+    A64EmitQ2D;
+    EmitI32($AA0C03E0 or rd);          { mov x(rd), x12 }
+    Exit;
+  end;
+
   if tk = tySingle then
   begin
     EmitI32($B9400120 or rd);          { ldr w(rd), [x9] }
@@ -1539,6 +1651,29 @@ begin
       else
         EmitI32($B9000120);  { str w0, [x9] }
     end;
+    Exit;
+  end;
+
+  { A long double: the double in x0 widened to its binary128 bytes
+    (A64EmitD2Q, x10..x15). x0 keeps the value, as on every other arm. Never
+    register-resident: residency takes 8-byte slots only. }
+  if (tk = tyExtended) and not Syms[idx].IsArray then
+  begin
+    if Syms[idx].Kind = skGlobal then
+    begin
+      EmitI32($18000049);  { ldr w9, [pc+8] }
+      EmitI32($14000002);  { b [pc+8] }
+      EmitGlobRef(Syms[idx].Offset);
+    end
+    else
+    begin
+      A64FrameAddr9(Syms[idx].Offset);
+      if (Syms[idx].Kind = skParam) and Syms[idx].IsRef then
+        EmitI32($F9400129);  { ldr x9, [x9] -- follow the reference }
+    end;
+    EmitI32($AA0003EC);    { mov x12, x0 }
+    A64EmitD2Q;
+    EmitI32($A9002D2A);    { stp x10, x11, [x9] }
     Exit;
   end;
 
@@ -1996,6 +2131,8 @@ begin
       begin
         argFp[i] := TypeIsFloat(IntToTypeKind(IRTk[IRA[an]]));
         argRegs[i] := 1; argSize[i] := 8; argInd[i] := False; argAgg[i] := False;
+        { a long double in the tail travels as it does named: one q register }
+        if IntToTypeKind(IRTk[IRA[an]]) = tyExtended then argSize[i] := 16;
       end;
     end
     else
@@ -2004,7 +2141,8 @@ begin
       argFp[i] := dFp; argRegs[i] := dRegs; argSize[i] := dSize;
       argInd[i] := dInd; argAgg[i] := dAgg;
     end;
-    A64ArgAlign16[i] := ABIA64ParamAlign16(procIdx, pi);
+    A64ArgAlign16[i] := ABIA64ParamAlign16(procIdx, pi) or
+                        (argFp[i] and (argSize[i] = 16) and not argAgg[i]);
     if (not A64ArgAlign16[i]) and (an <> -1) and TypeIsInt128(IntToTypeKind(IRTk[IRA[an]])) and
        ((pi < 0) or (pi >= Procs[procIdx].ParamCount)) then
       Error('__int128: as a variadic argument on aarch64 is not supported yet (feature-c-int128-other-targets-float-and-narrow-modes)');
@@ -2018,6 +2156,40 @@ begin
               ' ind=', Ord(argInd[i]));
     if an <> -1 then an := IRB[an];
   end;
+end;
+
+{ A C long double argument: an FP scalar sixteen bytes wide (ABIA64ArgDesc).
+  Its temp holds double bits, as every float's does. }
+function A64ArgIsQ(isFp, isAgg: Boolean; size: Integer): Boolean;
+begin
+  Result := isFp and (not isAgg) and (size = 16);
+end;
+
+{ x9's double widened to binary128 in q[lo] (low half d[lo], high v[lo].d[1]). }
+procedure A64EmitX9ToQ(lo: Integer);
+begin
+  EmitI32($AA0903EC);                 { mov x12, x9 }
+  A64EmitD2Q;
+  EmitI32($9E670140 + lo);            { fmov d[lo], x10 }
+  EmitI32($4E181D60 + lo);            { mov v[lo].d[1], x11 }
+end;
+
+{ x9's double widened to binary128 at [sp, #off] (off 16-aligned). }
+procedure A64EmitX9ToQStack(off: Integer);
+begin
+  EmitI32($AA0903EC);                                  { mov x12, x9 }
+  A64EmitD2Q;
+  EmitI32($F90003EA or ((off div 8) shl 10));          { str x10, [sp, #off] }
+  EmitI32($F90003EB or (((off div 8) + 1) shl 10));    { str x11, [sp, #off+8] }
+end;
+
+{ A long double result in q0 narrowed to the double bits in x0. }
+procedure A64EmitQ0ToX0;
+begin
+  EmitI32($9E66000A);                 { fmov x10, d0 }
+  EmitI32($4E183C0B);                 { mov x11, v0.d[1] }
+  A64EmitQ2D;
+  EmitI32($AA0C03E0);                 { mov x0, x12 }
 end;
 
 { Load an AGGREGATE argument's own bytes into the registers AAPCS64 gave it,
@@ -2042,6 +2214,8 @@ begin
       EmitI32($F9400120 + lo + k + (k shl 10))        { ldr x[lo+k], [x9, #k*8] }
     else if es = 4 then
       EmitI32($BD400120 + lo + k + (k shl 10))        { ldr s[lo+k], [x9, #k*4] }
+    else if es = 16 then
+      EmitI32($3DC00120 + lo + k + (k shl 10))        { ldr q[lo+k], [x9, #k*16] (long double HFA) }
     else
       EmitI32($FD400120 + lo + k + (k shl 10));       { ldr d[lo+k], [x9, #k*8] }
 end;
@@ -3932,6 +4106,8 @@ begin
               A64ArgTempToX9(ABIA64ParamIsInt128(procIdx, i), sz);   { x9 = the argument (its temp's address for an __int128) }
               if argAggA64[i] then
                 A64EmitAggToStack(argSizeA64[i], hi)
+              else if A64ArgIsQ(argFpA64[i], argAggA64[i], argSizeA64[i]) then
+                A64EmitX9ToQStack(hi)
               else
                 EmitI32($F90003E9 or ((hi div 8) shl 10));   { str x9, [sp, #off] }
             end;
@@ -3948,7 +4124,9 @@ begin
               A64EmitAggLoadRegs(argRegsA64[i], lo, argSizeA64[i], a64Fp);
               Continue;
             end;
-            if a64Fp then
+            if A64ArgIsQ(a64Fp, argAggA64[i], argSizeA64[i]) then
+              A64EmitX9ToQ(lo)
+            else if a64Fp then
             begin
               EmitI32($9E670120 + lo);           { fmov d[lo], x9 }
               { A single NARROWS only where a declared parameter says so; a
@@ -4025,7 +4203,9 @@ begin
             everything in one add here. }
           if cdeclDropA64 > 0 then
             EmitI32($910003FF or (cdeclDropA64 shl 10));   { add sp, sp, #drop }
-          if TypeIsFloat(Procs[procIdx].RetType) then
+          if Procs[procIdx].RetType = tyExtended then
+            A64EmitQ0ToX0
+          else if TypeIsFloat(Procs[procIdx].RetType) then
           begin
             if Procs[procIdx].RetType = tySingle then
               EmitI32($1E22C000);                { fcvt d0, s0 (widen single result) }
@@ -4206,6 +4386,8 @@ begin
               A64ArgTempToX9(ABIA64ParamIsInt128(procIdx, i - Integer(IRC[node])), sz);   { x9 = the argument (its temp's address for an __int128) }
               if argAggA64[i] then
                 A64EmitAggToStack(argSizeA64[i], hi)
+              else if A64ArgIsQ(argFpA64[i], argAggA64[i], argSizeA64[i]) then
+                A64EmitX9ToQStack(hi)
               else
                 EmitI32($F90003E9 or ((hi div 8) shl 10));   { str x9, [sp, #off] }
             end;
@@ -4222,7 +4404,9 @@ begin
               A64EmitAggLoadRegs(argRegsA64[i], lo, argSizeA64[i], a64Fp);
               Continue;
             end;
-            if a64Fp then
+            if A64ArgIsQ(a64Fp, argAggA64[i], argSizeA64[i]) then
+              A64EmitX9ToQ(lo)
+            else if a64Fp then
             begin
               { by-REF float = pointer -> int bank; see the direct path above. }
               EmitI32($9E670120 + lo);                     { fmov d[lo], x9 }
@@ -4245,7 +4429,9 @@ begin
           end;
           EmitI32($D63F0200);                              { blr x16 }
           EmitI32($910003FF or ((cdeclBlkA64 + (nArgs + 1) * 16 + cdeclDestA64) shl 10)); { add sp, sp, #drop }
-          if TypeIsFloat(Procs[procIdx].RetType) then
+          if Procs[procIdx].RetType = tyExtended then
+            A64EmitQ0ToX0
+          else if TypeIsFloat(Procs[procIdx].RetType) then
           begin
             if Procs[procIdx].RetType = tySingle then
               EmitI32($1E22C000);                    { fcvt d0, s0 (widen single) }
@@ -4489,7 +4675,16 @@ begin
           EmitI32($9E660000);  { fmov x0, d0 }
           Exit;
         end;
-        if (tk = tyDouble) or (tk = tyExtended) then
+        if tk = tyExtended then
+        begin
+          { binary128 bytes narrowed to double bits (A64EmitQ2D) }
+          IREmitNodeAarch64(IRA[node]); { address -> x0 }
+          EmitI32($A9402C0A);  { ldp x10, x11, [x0] }
+          A64EmitQ2D;
+          EmitI32($AA0C03E0);  { mov x0, x12 }
+          Exit;
+        end;
+        if tk = tyDouble then
         begin
           IREmitNodeAarch64(IRA[node]); { address -> x0 }
           EmitI32($F9400000);  { ldr x0, [x0] }
@@ -4702,7 +4897,15 @@ begin
             EmitCvtIntToF64A64(0, 1, IntToTypeKind(IRTk[IRB[node]])); { s/ucvtf d0, x1 }
             EmitI32($9E660001);         { fmov x1, d0 }
           end;
-          EmitI32($F9000001);           { str x1, [x0] }
+          if tk = tyExtended then
+          begin
+            { binary128 bytes (A64EmitD2Q) }
+            EmitI32($AA0103EC);         { mov x12, x1 }
+            A64EmitD2Q;
+            EmitI32($A9002C0A);         { stp x10, x11, [x0] }
+          end
+          else
+            EmitI32($F9000001);         { str x1, [x0] }
           Exit;
         end;
         if not (TypeIsOrdinal(tk) or (tk = tyBoolean) or (tk = tyPointer) or

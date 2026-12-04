@@ -38,12 +38,13 @@
 #define DBL_DECIMAL_DIG 17
 #define DBL_HAS_SUBNORM 1
 
-/* long double: on x86-64 it is the x87 80-bit type in gcc's 16-byte slot,
-   but its arithmetic is still done at double precision, so these describe
-   what a pxx long double can actually hold: double's. They become the x87
-   values when the 80-bit arithmetic lands (stage 2 of
-   bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc). Elsewhere long double
-   is double. */
+/* long double: on x86-64 and i386 it is the x87 80-bit type in gcc's slot
+   (16 and 12 bytes), on aarch64 IEEE binary128 in 16, but its arithmetic is
+   still done at double precision, so these describe what a pxx long double
+   can actually hold: double's. They become the real values when the full
+   precision arithmetic lands (stage 2 of
+   bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc). On arm32 and xtensa
+   long double IS double; riscv32 and wasm32 still map it to double. */
 #define LDBL_MANT_DIG 53
 #define LDBL_DIG 15
 #define LDBL_MIN_EXP (-1021)

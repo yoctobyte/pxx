@@ -30356,6 +30356,17 @@ test-core: $(COMPILER)
 	  $(TESTTMP)/c_ldml386 | diff -u test/c_long_double_mixed_link.expected - || exit 1; \
 	  echo "c_srx386 + c_ldml386: i386 objects agree with gcc -m32"; \
 	else echo "c_srx386: SKIP (gcc -m32 cannot link here)"; cat $(TESTTMP)/c_srx386.link; fi
+	# aarch64: IEEE binary128 in the 16/16 slot (layout, bytes, q-register calls,
+	# long double HFAs, va_arg, crtl %L / strtold), then linked by pascal26 --link
+	# against a clang object, which places every argument by AAPCS64 itself.
+	./$(COMPILER) --target=aarch64 test/c_long_double_binary128_storage.c $(TESTTMP)/c_ld128_a64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/c_ld128_a64 | diff -u test/c_long_double_binary128_storage.expected -
+	@if command -v clang >/dev/null 2>&1 && clang --target=aarch64-linux-gnu -O1 -ffreestanding -fno-pic -mcmodel=large \
+	     -c test/c_long_double_mixed_link_a64_clang.c -o $(TESTTMP)/c_ldml_a64_c.o 2>$(TESTTMP)/c_ldml_a64.cc; then \
+	  ./$(COMPILER) --target=aarch64 --emit-obj test/c_long_double_mixed_link_a64_pxx.c $(TESTTMP)/c_ldml_a64_p.o > /dev/null || exit 1; \
+	  ./$(COMPILER) --target=aarch64 --link -o $(TESTTMP)/c_ldml_a64 $(TESTTMP)/c_ldml_a64_p.o $(TESTTMP)/c_ldml_a64_c.o || exit 1; \
+	  PXX_LINK_A64=yes tools/run_target.sh aarch64 $(TESTTMP)/c_ldml_a64 | diff -u test/c_long_double_mixed_link_a64.expected - || exit 1; \
+	else echo "c_ldml_a64: SKIP (no clang for aarch64 here)"; cat $(TESTTMP)/c_ldml_a64.cc 2>/dev/null; fi
 	# a cast to typeof(T) in a constant expression (LinuxKPI type_max, i915
 	# castable_to_type) and _Generic on a pointer member (i915 _param_print).
 	./$(COMPILER) test/c_typeof_cast_in_constant_expression.c $(TESTTMP)/c_tyofcast26

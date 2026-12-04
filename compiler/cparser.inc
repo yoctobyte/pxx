@@ -761,6 +761,20 @@ begin
   else Result := (TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386);
 end;
 
+{ Does C `long double` get its own type (tyExtended), or is it double?
+  x86-64 and i386: the x87 80-bit type (16/16 and 12/4). aarch64: IEEE
+  binary128, 16/16. arm32 and xtensa: long double IS double in their ABIs.
+  The rest keep double until they get their own type. Values travel as double
+  bits in every case (precision is stage 2); the storage and the calling
+  convention are gcc's. ONE source for the question, so the literal suffix
+  and the type specifier cannot disagree.
+  bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
+function CLongDoubleIsExt: Boolean;
+begin
+  Result := (TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386) or
+            (TargetArch = TARGET_AARCH64);
+end;
+
 { C 6.3.1.3: a cast to a narrower integer type TRUNCATES the value and
   re-extends it by the TARGET's signedness. AN_PTR_CAST alone only retags, so
   `(char)0x80` kept the full-width 0x80 and `c == (char)c` compared equal —
@@ -2583,8 +2597,7 @@ begin
       node := AllocNode(AN_FLOAT_LIT);
       ASTIVal[node] := CurTok.IVal;
       if (CAttrFlags[TokPos - 1] and 64) <> 0 then ASTTk[node] := Ord(tySingle)
-      else if ((CAttrFlags[TokPos - 1] and 16) <> 0) and
-              ((TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386)) then
+      else if ((CAttrFlags[TokPos - 1] and 16) <> 0) and CLongDoubleIsExt then
         ASTTk[node] := Ord(tyExtended)   { `1.5L` is a long double (bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc) }
       else ASTTk[node] := Ord(tyDouble);
       Next;
@@ -2996,7 +3009,9 @@ begin
             record contains. Reading a double out of the GP area was the
             receiving half of the same defect the caller half had.
             bug-a-aarch64-passes-a-variadic-float-in-an-fp-register-so-glibc-reads-zero }
-          if TypeIsFloat(vt) and (vaRecId = REC_NONE) then
+          if (vt = tyExtended) and (vaRecId = REC_NONE) then
+            helper := FindProc('__pxx_va_arg_a64_ld')
+          else if TypeIsFloat(vt) and (vaRecId = REC_NONE) then
             helper := FindProc('__pxx_va_arg_a64_fp')
           else
             helper := FindProc('__pxx_va_arg_cross');
@@ -3131,7 +3146,7 @@ begin
             from a slot count -- a seeder that knows a layout can only know one.
             bug-a-aarch64-passes-a-variadic-float-in-an-fp-register-so-glibc-reads-zero }
           if TargetArch = TARGET_X86_64 then ASTIVal[a5] := 48 + ASTIVal[a5] * 16
-          else ASTIVal[a5] := 64 + ASTIVal[a5] * 8;
+          else ASTIVal[a5] := 64 + ASTIVal[a5] * 16;   { aarch64: q slots }
         end;
         ASTTk[a5] := Ord(tyInteger);
         if TargetArch in [TARGET_I386, TARGET_ARM32, TARGET_RISCV32, TARGET_XTENSA,
@@ -9141,8 +9156,7 @@ begin
       xtensa: long double IS double (AAPCS / xtensa ABI). binary128 targets
       keep double until they get their own type.
       bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
-    if (base = tyDouble) and (longCount >= 1) and
-       ((TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386)) then
+    if (base = tyDouble) and (longCount >= 1) and CLongDoubleIsExt then
       Result := tyExtended;
   end
   else if base = tyInt128 then
@@ -23932,14 +23946,12 @@ begin
       EmitI32($F9001525);                                { str x5, [x9, #40] }
       EmitI32($F9001926);                                { str x6, [x9, #48] }
       EmitI32($F9001D27);                                { str x7, [x9, #56] }
-      EmitI32($FD002120);                                { str d0, [x9, #64] }
-      EmitI32($FD002521);                                { str d1, [x9, #72] }
-      EmitI32($FD002922);                                { str d2, [x9, #80] }
-      EmitI32($FD002D23);                                { str d3, [x9, #88] }
-      EmitI32($FD003124);                                { str d4, [x9, #96] }
-      EmitI32($FD003525);                                { str d5, [x9, #104] }
-      EmitI32($FD003926);                                { str d6, [x9, #112] }
-      EmitI32($FD003D27);                                { str d7, [x9, #120] }
+      { The FP bank as AAPCS64's own save area has it: eight q registers of
+        16 bytes at +64, so a long double tail argument keeps its whole
+        binary128 value (a double reads the low eight bytes of its slot).
+        bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
+      for sz := 0 to 7 do
+        EmitI32($3D800120 or sz or ((4 + sz) shl 10));   { str q[k], [x9, #64+16k] }
       sz := 16 + ABIA64NamedStackBytes(procIdx);
       EmitLoadImmA64(10, sz);
       EmitI32($8B0A03AA);                                { add x10, x29, x10 (overflow) }

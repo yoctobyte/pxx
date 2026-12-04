@@ -167,11 +167,11 @@ void __pxx_va_arg_agg_a64(struct __pxx_va_elem *ap, void *dst,
   d = (char *)dst;
   if (elemsize == 0) elemsize = 8;
   if (isfp != 0) {
-    if (ap->fp_offset + nregs * 8 > 128) {
+    if (ap->fp_offset + nregs * 16 > 192) {
       src = (char *)ap->overflow_arg_area;
       for (i = 0; i < size; i = i + 1) d[i] = src[i];
       ap->overflow_arg_area = (void *)(src + ((size + 7u) & ~7u));
-      ap->fp_offset = 128;
+      ap->fp_offset = 192;
       return;
     }
   } else {
@@ -186,7 +186,7 @@ void __pxx_va_arg_agg_a64(struct __pxx_va_elem *ap, void *dst,
   for (k = 0; k < nregs; k = k + 1) {
     if (isfp != 0) {
       src = (char *)ap->reg_save_area + ap->fp_offset;
-      ap->fp_offset = ap->fp_offset + 8;
+      ap->fp_offset = ap->fp_offset + 16;
     } else {
       src = (char *)ap->reg_save_area + ap->gp_offset;
       ap->gp_offset = ap->gp_offset + 8;
@@ -224,20 +224,38 @@ void *__pxx_va_arg_cross(struct __pxx_va_elem *ap) {
   return addr;
 }
 
-/* aarch64 FP bank: 8 slots of 8 bytes at save-area offset 64, so the region ends
-   at 128. Past it the argument was placed on the caller's stack, in the ONE
-   shared NSAA both banks overflow into — which is why this advances the same
-   overflow_arg_area by the same 8 bytes the GP walk does. */
+/* aarch64 FP bank: 8 q slots of 16 bytes at save-area offset 64, so the region
+   ends at 192 (a double is the low eight bytes of its slot). Past it the
+   argument was placed on the caller's stack, in the ONE shared NSAA both banks
+   overflow into — which is why this advances the same overflow_arg_area by the
+   same 8 bytes the GP walk does. */
 void *__pxx_va_arg_a64_fp(struct __pxx_va_elem *ap) {
   void *addr;
-  if (ap->fp_offset < 128) {
+  if (ap->fp_offset < 192) {
     addr = (char *)ap->reg_save_area + ap->fp_offset;
-    ap->fp_offset = ap->fp_offset + 8;
+    ap->fp_offset = ap->fp_offset + 16;
   } else {
     addr = ap->overflow_arg_area;
     ap->overflow_arg_area = (char *)ap->overflow_arg_area + 8;
   }
   return addr;
+}
+
+/* aarch64 long double (binary128): one q register, so the whole 16-byte FP
+   slot, or past the bank 16 bytes at a 16-aligned stack address (AAPCS64
+   C.6: a 16-aligned argument rounds NSAA up first).
+   bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc */
+void *__pxx_va_arg_a64_ld(struct __pxx_va_elem *ap) {
+  void *addr;
+  unsigned long a;
+  if (ap->fp_offset < 192) {
+    addr = (char *)ap->reg_save_area + ap->fp_offset;
+    ap->fp_offset = ap->fp_offset + 16;
+    return addr;
+  }
+  a = ((unsigned long)ap->overflow_arg_area + 15ul) & ~15ul;
+  ap->overflow_arg_area = (void *)(a + 16ul);
+  return (void *)a;
 }
 
 /* 32-bit cross targets (i386/arm32/riscv32): argument slots are 4 bytes (one
