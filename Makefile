@@ -20092,6 +20092,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_program_defined_null_before_crtl.c $(TESTTMP)/c_nullpre26 > /dev/null
 	gcc -w -o $(TESTTMP)/c_nullpre26_gcc test/c_program_defined_null_before_crtl.c
 	tools/expect_same.sh c_nullpre26 "$$($(TESTTMP)/c_nullpre26)" "$$($(TESTTMP)/c_nullpre26_gcc)"
+	./$(COMPILER) --emit-obj test/gas_segment_override_and_shift_by_one.S $(TESTTMP)/gas_segovr_p.o > /dev/null
+	gcc -c test/gas_segment_override_and_shift_by_one.S -o $(TESTTMP)/gas_segovr_g.o
+	objcopy -O binary -j .text $(TESTTMP)/gas_segovr_p.o $(TESTTMP)/gas_segovr_p.bin
+	objcopy -O binary -j .text $(TESTTMP)/gas_segovr_g.o $(TESTTMP)/gas_segovr_g.bin
+	cmp $(TESTTMP)/gas_segovr_p.bin $(TESTTMP)/gas_segovr_g.bin || { echo "gas_segovr: encodings differ from gcc"; exit 1; }
 	# crtl sources pulled into a one-compile build are their own translation
 	# unit: their struct tags and their <...> includes; gcc is the oracle.
 	./$(COMPILER) test/c_program_tags_named_like_crtl_tags.c $(TESTTMP)/cptags > /dev/null

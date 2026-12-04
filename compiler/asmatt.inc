@@ -222,6 +222,11 @@ begin
     Result := AttRegName386(AsmOpReg[slot], AsmOpSize[slot])
   else if AsmOpKind[slot] = AOP_IMM then
     Result := AsmEncIntToStr(AsmOpVal[slot])
+  { a segment register, es..gs = 0..5: GRUB's gdb idt.c reads %cs with
+    `mov %%cs, %%ax`; asmtext_386 encodes mov to/from it (8C/8E).
+    bug-c-i386-inline-asm-for-grub-pc }
+  else if (AsmOpKind[slot] = AOP_SREG) and (AsmOpReg[slot] >= 0) and (AsmOpReg[slot] <= 5) then
+    Result := Copy('escsssdsfsgs', AsmOpReg[slot] * 2 + 1, 2)
   else if AsmOpKind[slot] = AOP_MEM then
     { A frame slot. The size keyword is always written: the i386 engine refuses
       a memory ALU or `mul` operand whose width nothing else fixes, and a
@@ -925,6 +930,12 @@ begin
   end;
 end;
 
+var
+  { The segment-override prefix byte of the instruction being read (0 =
+    none): `%cs:(sym - start)`, `%fs:0`. Set by AttParseOperand, emitted
+    ahead of the instruction like lock/rep. bug-asm-a-segment-override-operand }
+  AttSegPfx: Integer;
+
 procedure AttParseOperand(slot: Integer);
 var disp: Int64; n, gIdx: Integer; modCh: Char; nm: AnsiString;
 begin
@@ -1102,6 +1113,21 @@ begin
             + ' — write %% for a register in an extended asm statement');
     end;
     AttParseRegisterRef(slot);
+    if (AsmOpKind[slot] = AOP_SREG) and (AttPeek = ':') then
+    begin
+      if AttSegPfx <> 0 then Error('C: inline asm template has two segment overrides in one instruction');
+      case AsmOpReg[slot] of
+        0: AttSegPfx := $26;  1: AttSegPfx := $2E;  2: AttSegPfx := $36;
+        3: AttSegPfx := $3E;  4: AttSegPfx := $64;
+      else AttSegPfx := $65;
+      end;
+      Inc(AttPos);
+      AttSkipSpace;
+      AttParseOperand(slot);
+      if (AsmOpKind[slot] <> AOP_MEMR) and (AsmOpKind[slot] <> AOP_MEM) and
+         (AsmOpKind[slot] <> AOP_GLOBAL) then
+        Error('C: inline asm template has a segment override on an operand that is not memory');
+    end;
     Exit;
   end;
 
@@ -1117,7 +1143,7 @@ begin
     disp := 0;
     if AttPeek <> '(' then disp := AttParseAddExpr;
     AttSkipSpace;
-    if (AttPeek <> '(') and AttGasMode then
+    if (AttPeek <> '(') and (AttGasMode or (AttSegPfx <> 0)) then
     begin
       AsmOpKind[slot] := AOP_MEMR;
       AsmOpReg[slot] := -1;
@@ -1701,6 +1727,7 @@ begin
     AsmPrefixAndREX without knowing how many operands this instruction has:
     a high-byte operand in one instruction can never colour the next. }
   AsmHigh8Operand := False;
+  AttSegPfx := 0;
   nops := 0;
   while not AttAtSeparator do
   begin
@@ -1803,6 +1830,23 @@ begin
     if (nops <> 2) or (AsmOpKind[0] <> AOP_REG) or (AsmOpKind[1] <> AOP_IMM) then
       Error('C: inline asm template uses movabs other than $imm, %reg: ' + mn);
     base := 'mov';
+  end;
+  { gas drops an override that names the default segment: ss for a bp/sp
+    base (or the frame slot), ds for anything else }
+  if AttSegPfx <> 0 then
+    for i := 0 to nops - 1 do
+      if (AsmOpKind[i] = AOP_MEMR) or (AsmOpKind[i] = AOP_MEM) or (AsmOpKind[i] = AOP_GLOBAL) then
+      begin
+        if (AsmOpKind[i] = AOP_MEM) or ((AsmOpKind[i] = AOP_MEMR) and
+           ((AsmOpReg[i] = 4) or (AsmOpReg[i] = 5))) then v := $36 else v := $3E;
+        if AttSegPfx = v then AttSegPfx := 0;
+        Break;
+      end;
+  if AttSegPfx <> 0 then
+  begin
+    if AttSinkText then
+      Error('C: inline asm on i386 cannot write a segment override yet');
+    AsmB(AttSegPfx);
   end;
   if not AttEmitInstr(base, nops) then
   begin

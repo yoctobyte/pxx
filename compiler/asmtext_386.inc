@@ -413,11 +413,13 @@ begin
     if Asm386SegReg(op1) >= 0 then
     begin
       if not AsmRegNum(op0, r0, s0) then Error('EmitAsm386: mov from a segment register needs a register');
+      if s0 = 2 then EncB($66);   { mov %cs, %ax, as gas writes it }
       EncB($8C); EncModRMReg(Asm386SegReg(op1), r0);
     end
     else
     begin
       if not AsmRegNum(op1, r1, s1) then Error('EmitAsm386: mov to a segment register needs a register');
+      if s1 = 2 then EncB($66);
       EncB($8E); EncModRMReg(Asm386SegReg(op0), r1);
     end;
     Exit;

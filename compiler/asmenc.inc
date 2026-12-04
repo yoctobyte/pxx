@@ -1761,6 +1761,16 @@ begin
   if CaseEqual(mn,'shl') or CaseEqual(mn,'sal') then ext := 4;
   if CaseEqual(mn,'shr') then ext := 5;
   if CaseEqual(mn,'sar') then ext := 7;
+  if (ext >= 0) and (nops = 1) then
+  begin
+    { `sall %eax`: gas reads a lone operand as a shift by one, D0/D1 /ext
+      (GRUB's startup_raw.S). bug-asm-a-segment-override-operand }
+    opSize := AsmOpSizeOf(1)   { a COUNT: slot 0 };
+    AsmPrefixAndREX(opSize, 0, 0, 0);
+    if opSize = 1 then AsmB($D0) else AsmB($D1);
+    AsmModRM(ext, 0);
+    Exit;
+  end;
   if ext >= 0 then
   begin
     opSize := AsmOpSizeOf(1);
