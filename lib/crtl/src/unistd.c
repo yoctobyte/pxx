@@ -803,9 +803,16 @@ extern __pxx_initfn __init_array_end[];
 char *program_invocation_name;
 char *program_invocation_short_name;
 
+/* The startup envp, kept for getauxval (src/sys/auxv.c): the auxiliary
+   vector follows envp's NULL on the initial stack, and `environ` may be
+   replaced by then (setenv, or a program assigning it). NULL in a shared
+   library, which has no initial stack; getauxval then reads /proc. */
+char **__pxx_startup_envp;
+
 void __pxx_run_initializers(long *sp)
 {
   long argc = sp[0];
+  __pxx_startup_envp = (char **)(sp + argc + 2);
   __pxx_set_environ((char **)(sp + argc + 2));
   if (argc > 0 && sp[1]) {
     char *a0 = (char *)sp[1], *p;

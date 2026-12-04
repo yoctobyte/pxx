@@ -30496,6 +30496,18 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --threadsafe --target=aarch64 test/c_crtl_send_sigpipe_thread_names_sigaltstack.c $(TESTTMP)/c_sndnm26_a64 >/dev/null && \
 	  tools/expect_same.sh c_sndnm26_a64 "$$(timeout 60 tools/run_target.sh aarch64 $(TESTTMP)/c_sndnm26_a64)" "$$(timeout 20 $(TESTTMP)/c_sndnm26_gcc)" || exit 1; \
 	else echo "=== c_sndnm26: qemu-aarch64 absent, aarch64 NOT verified ==="; fi
+	# getauxval from the initial stack, not /proc/self/auxv: with every
+	# descriptor in use at the first call, against gcc (x86-64, i386, aarch64).
+	# feature-crtl-getauxval-reads-the-startup-vector
+	./$(COMPILER) test/c_crtl_getauxval_from_the_startup_stack.c $(TESTTMP)/c_auxv26 > /dev/null
+	@gcc -w -o $(TESTTMP)/c_auxv26_gcc test/c_crtl_getauxval_from_the_startup_stack.c
+	tools/expect_same.sh c_auxv26 "$$(timeout 20 $(TESTTMP)/c_auxv26)" "$$(timeout 20 $(TESTTMP)/c_auxv26_gcc)"
+	./$(COMPILER) --target=i386 test/c_crtl_getauxval_from_the_startup_stack.c $(TESTTMP)/c_auxv26_386 > /dev/null
+	tools/expect_same.sh c_auxv26_386 "$$(timeout 20 $(TESTTMP)/c_auxv26_386)" "$$(timeout 20 $(TESTTMP)/c_auxv26_gcc)"
+	@if command -v qemu-aarch64 >/dev/null 2>&1; then \
+	  ./$(COMPILER) --target=aarch64 test/c_crtl_getauxval_from_the_startup_stack.c $(TESTTMP)/c_auxv26_a64 >/dev/null && \
+	  tools/expect_same.sh c_auxv26_a64 "$$(timeout 60 tools/run_target.sh aarch64 $(TESTTMP)/c_auxv26_a64)" "$$(timeout 20 $(TESTTMP)/c_auxv26_gcc)" || exit 1; \
+	else echo "=== c_auxv26: qemu-aarch64 absent, aarch64 NOT verified ==="; fi
 	./$(COMPILER) test/c_crtl_read_buffer.c $(TESTTMP)/c_rdbuf26
 	@gcc -w -o $(TESTTMP)/c_rdbuf26_gcc test/c_crtl_read_buffer.c
 	tools/expect_same.sh c_rdbuf26 "$$(timeout 20 $(TESTTMP)/c_rdbuf26)" "$$(timeout 20 $(TESTTMP)/c_rdbuf26_gcc)"

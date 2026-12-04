@@ -106,7 +106,8 @@ i386: bug-crtl-socketpair-and-real-sendmsg-are-64-bit-only.
 - threadnametest: pthread_setname_np/getname_np are stubs (src/pthread.c).
   Fix: prctl(PR_SET_NAME) for the calling thread and
   /proc/self/task/<tid>/comm for another, as glibc.
-- randtest: getauxval reads /proc/self/auxv (src/sys/auxv.c) rather than
+- randtest: FIXED locally, feature-crtl-getauxval-reads-the-startup-vector
+  (row c_auxv26). Was: getauxval reads /proc/self/auxv (src/sys/auxv.c) rather than
   the vector the kernel put above envp at startup, as glibc does. To check on
   Rainyday: does its /proc/self/auxv exist and hold this process's
   AT_RANDOM? Reading the startup vector would remove the /proc dependency.
