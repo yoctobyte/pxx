@@ -131,4 +131,10 @@ sigpipetest, threadnametest and proctabletest ok. altstacktest: only
 (status 6): FIXED, feature-crtl-setxid-changes-every-thread (ok as root on plexus). smptest "munmap seen
 by the other CPU": bug-c-a-discarded-volatile-read-is-pruned (compiler).
 Also from rainyday: crtl's stdout is not fully buffered on a pipe or
-file, as glibc's is (randtest raced on it). To check.
+file, as glibc's is (randtest raced on it; Rainyday fixed the test to read
+to EOF). This is DELIBERATE today: C and Pascal output in one program keep
+their order only because both are unbuffered (Pascal writeln is emitted as
+direct writes). The work is feature-c-crtl-stdio-buffering-and-setvbuf with
+feature-b-buffered-text-io-and-settextbuf (unfinished): a shared flush
+registry, C99 7.19.3p7's policy. A C-only, not-a-tty stdout is the safe
+first step there.
