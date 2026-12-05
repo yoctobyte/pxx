@@ -20125,6 +20125,13 @@ test-core: $(COMPILER)
 	gcc -w -o $(TESTTMP)/c_bvabody26_gcc test/c_builtin_va_list_named_first_in_a_body.c
 	tools/expect_same.sh c_bvabody26 "$$($(TESTTMP)/c_bvabody26)" "$$($(TESTTMP)/c_bvabody26_gcc)"
 	tools/expect_same.sh c_bvabody_386 "$$(tools/run_target.sh i386 $(TESTTMP)/c_bvabody_386)" "$$($(TESTTMP)/c_bvabody26_gcc)"
+	./$(COMPILER) test/c_socketpair_sendmsg_unix_32bit.c $(TESTTMP)/c_sockpair26 > /dev/null
+	./$(COMPILER) --target=i386 test/c_socketpair_sendmsg_unix_32bit.c $(TESTTMP)/c_sockpair_386 > /dev/null
+	./$(COMPILER) --target=arm32 test/c_socketpair_sendmsg_unix_32bit.c $(TESTTMP)/c_sockpair_arm32 > /dev/null
+	gcc -w -o $(TESTTMP)/c_sockpair26_gcc test/c_socketpair_sendmsg_unix_32bit.c
+	tools/expect_same.sh c_sockpair26 "$$($(TESTTMP)/c_sockpair26)" "$$($(TESTTMP)/c_sockpair26_gcc)"
+	tools/expect_same.sh c_sockpair_386 "$$(tools/run_target.sh i386 $(TESTTMP)/c_sockpair_386)" "$$($(TESTTMP)/c_sockpair26_gcc)"
+	tools/expect_same.sh c_sockpair_arm32 "$$(tools/run_target.sh arm32 $(TESTTMP)/c_sockpair_arm32)" "$$($(TESTTMP)/c_sockpair26_gcc)"
 	./$(COMPILER) test/c_packed_bitfield_crosses_its_unit.c $(TESTTMP)/c_pkbfx26 > /dev/null
 	./$(COMPILER) -O2 test/c_packed_bitfield_crosses_its_unit.c $(TESTTMP)/c_pkbfx26_o2 > /dev/null
 	gcc -w -o $(TESTTMP)/c_pkbfx26_gcc test/c_packed_bitfield_crosses_its_unit.c

@@ -39,6 +39,18 @@
 #include <netdb.h>
 #include <poll.h>
 
+/* Where the socket calls below may go straight to the Linux call numbers:
+   every hosted target. A non-Linux kernel takes them through its in-program
+   Linux-ABI translator (BSD, NT, minix), which answers ENOSYS for a call it
+   does not map. Not ESP (lwIP behind the PAL) and not wasm (WASI). This was
+   `__SIZEOF_LONG__ == 8`, which left i386, arm32 and riscv32 Linux on the
+   PAL's IPv4-only path, with socketpair an ENOSYS stub; crtl's msghdr and
+   cmsghdr are written in size_t, so they are the ILP32 kernel layout too.
+   bug-crtl-socketpair-and-real-sendmsg-are-64-bit-only */
+#if !defined(__PXX_PLATFORM_ESP__) && !defined(__wasm__)
+#define __CRTL_LINUX_NET_CALLS 1
+#endif
+
 extern int __pxx_socket(int domain, int kind, int proto);
 extern int __pxx_setsockopt(int fd, int level, int optname, void *val, int len);
 extern int __pxx_bind_ipv4(int fd, unsigned long host, int port);
@@ -117,10 +129,10 @@ static void __crtl_fill_sockaddr_in(struct sockaddr *addr, socklen_t *addrlen,
    AF_INET keeps the PAL path (flag translation, MSG_NOSIGNAL). accept and
    recvfrom with an address ask the socket's family first (one getsockname);
    without an address they take the PAL path. i386 and the 32-bit embedded
-   targets keep the IPv4-only behaviour. */
+   targets (ESP, wasm) keep the IPv4-only behaviour. */
 #if defined(SYS_bind) && defined(SYS_connect) && defined(SYS_sendto) && \
     defined(SYS_recvfrom) && defined(SYS_getsockname) && defined(SYS_getpeername) && \
-    defined(SYS_accept4) && defined(__SIZEOF_LONG__) && __SIZEOF_LONG__ == 8
+    defined(SYS_accept4) && defined(__CRTL_LINUX_NET_CALLS)
 #define __CRTL_RAW_SOCKADDR 1
 static int __crtl_sock_family(int sockfd) {
   struct sockaddr_storage ss;
@@ -218,12 +230,12 @@ bad:
    bug-b-fprecv-and-fpsend-silently-discard-their-flags-argument; that ticket
    named only fpRecv/fpSend, and these four had it too, from the same cause. */
 /* send and sendto with the CALLER'S flags, straight to sendto(2), where the
-   target has the Linux call numbers and 64-bit longs (as sendmsg below).
+   target has the Linux call numbers (as sendmsg below).
    The PAL's PalSend adds MSG_NOSIGNAL to every send, by design for Pascal
    sockets. A C program asks for that itself: without it, a write to a
    closed peer must raise SIGPIPE, as glibc's send does (Rainyday's
    sigpipetest). umbrella-rainyday-user-unit-tests-built-by-pxx */
-#if defined(SYS_sendto) && defined(__SIZEOF_LONG__) && __SIZEOF_LONG__ == 8
+#if defined(SYS_sendto) && defined(__CRTL_LINUX_NET_CALLS)
 #define __CRTL_RAW_SEND 1
 #endif
 
@@ -847,12 +859,12 @@ int getnameinfo(const struct sockaddr *sa, socklen_t salen,
    UNCONNECTED UDP socket, so the old version sent a 4-byte header with no
    destination (EDESTADDRREQ) and no peer ever connected.
    Control data is not carried by this fallback: msg_controllen comes back 0.
-   64-bit targets with the Linux call numbers use the REAL sendmsg/recvmsg
+   Targets with the Linux call numbers use the REAL sendmsg/recvmsg
    instead (below), which carry control data -- SCM_RIGHTS descriptor passing
    (Nilix's nbd keeper), MSG_CMSG_CLOEXEC, MSG_CTRUNC -- and every flag, as
    pread/pwrite do in unistd.c. The other OS ABIs translate those numbers. */
 #if defined(SYS_sendmsg) && defined(SYS_recvmsg) && defined(SYS_socketpair) && \
-    defined(__SIZEOF_LONG__) && __SIZEOF_LONG__ == 8
+    defined(__CRTL_LINUX_NET_CALLS)
 #define __CRTL_REAL_MSG 1
 ssize_t sendmsg(int sockfd, const struct msghdr *msg, int flags) {
   return (ssize_t)syscall(SYS_sendmsg, (long)sockfd, (long)msg, (long)flags);

@@ -1,7 +1,7 @@
 ---
 slug: bug-c-volatile-is-dropped-by-the-lexer
 track: C
-prio: 40
+prio: 60
 type: bug
 status: open
 created: 2026-11-23
@@ -59,3 +59,16 @@ Done:
 Still open: the fix proper, a per-symbol volatile flag, so the whole-body
 rule (every reload and every resident kept) can go.
 Row cvoljmp_O2 and cvoljmp_O3, gcc the oracle.
+
+## Status 2026-12-05 (claude-dupwt): no known miscompile left
+
+The one gap above (a typedef'd volatile scalar local) was closed in
+f67708d54c (CRangeHasVolatile reads CTypedefVolatile). Rechecked at -O2 and
+-O3 on latest-b1519d632c: a spin on a volatile struct member of a global, on
+one through a pointer parameter, on an extern volatile int, and a counting
+loop on a member all reload the value on every iteration.
+
+What remains is the refactor in "Fix" (record the qualifier on the symbol
+and pointee, drop the whole-body rule): it matters when a pass starts
+caching loads through pointers or across calls. Priority lowered to 60 for
+that reason; reopen at 40 if such a pass is planned or a case is found.
