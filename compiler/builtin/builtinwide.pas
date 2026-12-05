@@ -79,6 +79,20 @@ function Utf8ToUnicode(Dest: PUnicodeChar; Source: PAnsiChar; MaxChars: SizeInt)
 function UnicodeToUtf8(Dest: PAnsiChar; MaxDestBytes: SizeUInt; Source: PUnicodeChar;
   SourceChars: SizeUInt): SizeUInt; overload;
 function UnicodeToUtf8(Dest: PAnsiChar; Source: PUnicodeChar; MaxBytes: SizeInt): SizeInt; overload;
+function Utf8CodePointLen(P: PAnsiChar; MaxLookAhead: SizeInt;
+  IncludeCombiningDiacriticalMarks: Boolean): SizeInt;
+
+{ fpc declares DefaultSystemCodePage in `system`, and FPC widestr.pas:358
+  reads it with no `uses`. It lived in sysutils, so a unit without sysutils
+  could not see it. ONE variable, moved rather than copied: a second
+  declaration would shadow this one wherever sysutils is used, and a store
+  through one name would not be seen through the other. The VALUE is
+  unchanged and is still the documented choice sysutils made (CP_UTF8: this
+  RTL is byte-transparent and its bytes are UTF-8); fpc 3.2.2 on Linux without
+  cwstring reports 0. Pulled by name like the transcoders above.
+  feature-b-defaultsystemcodepage-and-utf8codepointlen-in-the-system-surface }
+var
+  DefaultSystemCodePage: Word = 65001;
 
 implementation
 
@@ -619,6 +633,94 @@ begin
   n := 0;
   while Ord(Source[n]) <> 0 do Inc(n);
   Result := UnicodeToUtf8(Dest, MaxBytes, Source, n);
+end;
+
+function Utf8CodePointLen(P: PAnsiChar; MaxLookAhead: SizeInt;
+  IncludeCombiningDiacriticalMarks: Boolean): SizeInt;
+{ fpc 3.2.2's rules (rtl/inc/generic.inc): the length in bytes of the code
+  point at P, looking at no more than MaxLookAhead bytes; 0 when the
+  look-ahead ends inside it, minus the bytes examined when it is invalid.
+  With IncludeCombiningDiacriticalMarks the combining marks that follow are
+  counted in, recognised by fpc's own byte tests -- the first of which,
+  `b and $CC = $CC`, accepts more lead bytes than U+0300..U+036F, and is
+  kept as it is. }
+var bytes, zb, k: SizeInt; b, b1, b2: Byte; mark: Boolean;
+begin
+  if MaxLookAhead <= 0 then
+  begin
+    Result := 0;
+    Exit;
+  end;
+  Result := 1;
+  b := Byte(P[0]);
+  if b > 127 then
+  begin
+    { the position of the highest ZERO bit of the lead byte }
+    zb := -1;
+    for k := 7 downto 0 do
+      if (b and (1 shl k)) = 0 then
+      begin
+        zb := k;
+        Break;
+      end;
+    if (zb <= 1) or (zb >= 6) then
+    begin
+      Result := -Result;
+      Exit;
+    end;
+    bytes := 6 - zb;
+    while (Result < MaxLookAhead) and (bytes > 0) and
+          ((Byte(P[Result]) and $C0) = $80) do
+    begin
+      Inc(Result);
+      Dec(bytes);
+    end;
+    if bytes <> 0 then
+    begin
+      if Result >= MaxLookAhead then Result := 0
+      else Result := -Result;
+      Exit;
+    end;
+  end;
+  if IncludeCombiningDiacriticalMarks then
+  begin
+    repeat
+      bytes := Result;
+      if Result + 1 < MaxLookAhead then
+      begin
+        b := Byte(P[Result]);
+        b1 := Byte(P[Result + 1]);
+        if ((b and $CC) = $CC) and (b1 >= $80) and (b1 <= $AF) then
+          Inc(Result, 2)
+        else if (Result + 2 < MaxLookAhead) and (b >= $E1) then
+        begin
+          b2 := Byte(P[Result + 2]);
+          mark := ((b = $E1) and (b1 = $AA) and (b2 >= $B0) and (b2 <= $BF)) or
+                  ((b = $E1) and (b1 = $B7) and (b2 >= $80) and (b2 <= $BF)) or
+                  ((b = $E2) and (b1 = $83) and (b2 >= $90) and (b2 <= $BF)) or
+                  ((b = $EF) and (b1 = $B8) and (b2 >= $A0) and (b2 <= $AF));
+          if mark then Inc(Result, 3);
+        end;
+      end;
+    until bytes = Result;
+    { a mark the look-ahead cuts short makes the whole answer incomplete }
+    if Result < MaxLookAhead then
+    begin
+      b := Byte(P[Result]);
+      mark := ((b and $CC) = $CC) and (Result + 1 >= MaxLookAhead);
+      if not mark and (b = $E1) then
+        mark := (Result + 1 >= MaxLookAhead) or
+                (((Byte(P[Result + 1]) = $AA) or (Byte(P[Result + 1]) = $B7)) and
+                 (Result + 2 >= MaxLookAhead));
+      if not mark and (b = $E2) then
+        mark := (Result + 1 >= MaxLookAhead) or
+                ((Byte(P[Result + 1]) = $83) and (Result + 2 >= MaxLookAhead));
+      if not mark and (b = $EF) then
+        mark := (Result + 1 >= MaxLookAhead) or
+                ((Byte(P[Result + 1]) = $B8) and (Result + 2 >= MaxLookAhead));
+      if mark then Result := 0;
+    end;
+  end;
 end;
 
 end.

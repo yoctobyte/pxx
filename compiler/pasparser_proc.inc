@@ -8707,7 +8707,7 @@ begin
         cpuinfo.pas writes `bestrealrec = TDoubleRec` with only globtype in
         its uses. feature-b-rtl-has-no-tdoublerec }
       if (Tokens[i].Kind = tkIdent) and
-         (Tokens[i].SLen >= 10) and (Tokens[i].SLen <= 13) then
+         (Tokens[i].SLen >= 10) and (Tokens[i].SLen <= 21) then  { 21 = DefaultSystemCodePage }
       begin
         unitTnm := GetTokenStr(i);
         if CaseEqual(unitTnm, 'TDoubleRec') or CaseEqual(unitTnm, 'TSingleRec') or
@@ -8716,7 +8716,8 @@ begin
         { fpc's system-unit raw-buffer transcoders, which live in builtinwide:
           FPC widestr.pas:229 calls Utf8ToUnicode with no `uses`.
           feature-b-utf8tounicode-and-unicodetoutf8-in-the-system-surface }
-        if CaseEqual(unitTnm, 'Utf8ToUnicode') or CaseEqual(unitTnm, 'UnicodeToUtf8') then
+        if CaseEqual(unitTnm, 'Utf8ToUnicode') or CaseEqual(unitTnm, 'UnicodeToUtf8') or
+           CaseEqual(unitTnm, 'Utf8CodePointLen') or CaseEqual(unitTnm, 'DefaultSystemCodePage') then
           unitNeedsWide := True;
       end;
       { NO CLAUSE HERE FOR THE SYSTEM NAMES THAT LIVE IN `builtin`, AND THAT IS

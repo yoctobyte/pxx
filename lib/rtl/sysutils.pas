@@ -551,15 +551,17 @@ function StrToInt64Def(const s: AnsiString; def: Int64): Int64;
   correctly concludes it does not. That is the honest answer for this string model, not a
   placeholder. Note it stays CP_UTF8 even under {$define PXX_WIDE_PAYLOAD}: the define changes
   what a UnicodeString holds, not what an AnsiString holds, and this constant is about the byte
-  string. UTF8Decode above is where the two models meet. }
+  string. UTF8Decode above is where the two models meet.
+  DefaultSystemCodePage itself is declared in compiler/builtin/builtinwide.pas
+  now, beside fpc's other system-unit codepage routines, and keeps the value
+  this note gives it: fpc declares it in `system`, and a unit that names it
+  without using sysutils has to see the same variable.
+  feature-b-defaultsystemcodepage-and-utf8codepointlen-in-the-system-surface }
 const
   CP_ACP   = 0;
   CP_UTF16 = 1200;
   CP_UTF8  = 65001;
   CP_NONE  = $FFFF;
-
-var
-  DefaultSystemCodePage: Word;
 
 { FPC SysUtils.FreeAndNil: free the object and nil the reference, in that order. The parameter
   is UNTYPED (`var Obj`) exactly as in FPC, so any class-typed variable can be passed without a
@@ -5419,7 +5421,6 @@ end;
 
 
 initialization
-  DefaultSystemCodePage := CP_UTF8;   { byte-transparent -- see the declaration }
   BackTraceStrFunc := @SysBackTraceStr;
   AssertErrorProc := @SysAssertError;
   PXXOverflowHook := @SysRaiseOverflow;

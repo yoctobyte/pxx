@@ -4761,6 +4761,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/pwnonstr26 | diff -u test/pwidechar_of_a_non_string.expected -
 	./$(COMPILER) test/pwidechar_index_steps_two_bytes.pas $(TESTTMP)/pwstride26 > /dev/null
 	$(TESTTMP)/pwstride26 | diff -u test/pwidechar_index_steps_two_bytes.expected -
+	# fpc 3.2.2's system-unit Utf8CodePointLen, and DefaultSystemCodePage as
+	# ONE variable seen from a unit without sysutils and a program with it.
+	./$(COMPILER) test/utf8codepointlen_matches_fpc.pas $(TESTTMP)/u8cpl26 > /dev/null
+	$(TESTTMP)/u8cpl26 | diff -u test/utf8codepointlen_matches_fpc.expected -
+	./$(COMPILER) test/defaultsystemcodepage_is_one_variable.pas $(TESTTMP)/dscp26 > /dev/null
+	$(TESTTMP)/dscp26 | diff -u test/defaultsystemcodepage_is_one_variable.expected -
 	@# fpc 3.2.2 refuses PChar of a Char that is not a constant, so must we.
 	@./$(COMPILER) test/test_pchar_of_a_char_variable_is_refused.pas $(TESTTMP)/pch1_refused 2>&1 \
 	  | grep 'Illegal type conversion: "Char" to "PChar"' >/dev/null \
