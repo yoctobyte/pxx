@@ -11183,6 +11183,36 @@ begin
                                        dstTk, dstRec, dstCap, OPCONV_RANK_MAX);
 end;
 
+function ParamImplicitOpFor(i, j: Integer; aTk: TTypeKind): Integer;
+{ The user `operator :=` that converts a SCALAR argument of kind aTk into
+  parameter j of proc i, or -1. fpc applies an implicit conversion operator to a
+  value or const argument exactly as it does to an assignment, and ranks it below
+  every built-in conversion: FPC ppu.pas:299 calls constexp's only visible
+  `tostr(const i: Tconstexprint)` with a LongInt, reaching it through
+  `operator := (const s: int64): Tconstexprint`.
+
+  NARROW ON PURPOSE: a record parameter that is not var/out (a conversion makes
+  a temporary, which a var parameter cannot bind), a scalar argument (a record
+  or class source would need its own record id, which the kind-only argTypes do
+  not carry), and the destination record's id from the parameter row. The
+  lookup is the assignment's own (FindOpConvToDest), so widening the source
+  follows the same rule as `c := l`.
+  feature-p-an-implicit-conversion-operator-applies-to-a-call-argument }
+var pr: Integer;
+begin
+  ParamImplicitOpFor := -1;
+  if (i < 0) or (i >= ProcCount) then Exit;
+  if (j < 0) or (j >= Procs[i].ParamCount) or (j >= MAX_PROC_PARAMS) then Exit;
+  if Procs[i].Params[j].IsArray then Exit;
+  if Procs[i].Params[j].TypeKind <> tyRecord then Exit;
+  if ProcParamExplicitByRef[i * MAX_PROC_PARAMS + j] and
+     (not ProcParamIsConst[i * MAX_PROC_PARAMS + j]) then Exit;
+  if (aTk = tyRecord) or (aTk = tyClass) or (aTk = tyUnknown) then Exit;
+  pr := ProcParamRecId[i * MAX_PROC_PARAMS + j];
+  if pr < REC_UCLASS_BASE then Exit;
+  ParamImplicitOpFor := FindOpConvToDest(Ord(aTk), REC_NONE, Ord(tyRecord), pr, 0);
+end;
+
 { UNARY-operator lookup: `-a` / `not a` on a record or class operand.
 
   Shares the table and the (opKind, leftKind, leftRec) key with the binary
@@ -14917,6 +14947,34 @@ begin
       match := True;
       for j := 0 to ProcMatchArgCount(i, nArgs)-1 do
       begin
+        if (not MatchParamAccepted(i, j, argTypes[j])) or
+           MatchArgRecMismatch(i, j, argTypes[j]) then
+          match := False;
+      end;
+      if match then
+      begin
+        Result := i;
+        Exit;
+      end;
+    end;
+    i := ProcHashNext[i];
+  end;
+
+  { Phase 2d: a SCALAR argument reaching a record parameter through a user
+    implicit conversion operator (ParamImplicitOpFor). Last, because fpc ranks
+    a user conversion below every built-in one: a candidate any earlier phase
+    accepted has already won. The argument is wrapped in the operator call
+    after selection, by CoerceCharLitArgs' walk.
+    feature-p-an-implicit-conversion-operator-applies-to-a-call-argument }
+  i := ProcChainHead(name);
+  while i >= 0 do
+  begin
+    if MatchElig(i, name, demote, bIdx, userOnly, dropLateDef) and ProcArityMatches(i, nArgs) then
+    begin
+      match := True;
+      for j := 0 to ProcMatchArgCount(i, nArgs)-1 do
+      begin
+        if ParamImplicitOpFor(i, j, argTypes[j]) >= 0 then continue;
         if (not MatchParamAccepted(i, j, argTypes[j])) or
            MatchArgRecMismatch(i, j, argTypes[j]) then
           match := False;

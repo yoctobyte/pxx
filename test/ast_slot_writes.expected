@@ -23,6 +23,7 @@ AN_ALLOCA Left ASTLeft[argHead]
 AN_ALLOCA Left idn
 AN_ARG Left -1
 AN_ARG Left ASTLeft[ASTLeft[callNode]]
+AN_ARG Left ASTLeft[a]
 AN_ARG Left ASTLeft[clsSrcArg]
 AN_ARG Left ASTLeft[currArg]
 AN_ARG Left ASTLeft[lastArg]
@@ -815,6 +816,7 @@ AN_CALL Left markArg
 AN_CALL Left mselfArg
 AN_CALL Left mtSelf
 AN_CALL Left node
+AN_CALL Left opArg
 AN_CALL Left pdArg
 AN_CALL Left pi
 AN_CALL Left ppArgSeq

@@ -1200,13 +1200,31 @@ end;
   and the match must keep reading the argument as the Char it also is (that is
   how `Ov('-')` picks the PChar overload over the Integer one at all). }
 procedure CoerceCharLitArgs(cpi, argsHead: Integer);
-var a, i: Integer;
+var a, i, opPi, opArg, opCall: Integer;
 begin
   if (cpi < 0) or (argsHead < 0) then Exit;
   a := argsHead;
   i := 0;
   while (a >= 0) and (i < MAX_PROC_PARAMS) do
   begin
+    { A scalar argument to a record parameter goes through the user implicit
+      conversion operator that let MatchProcCall's Phase 2d accept it: the
+      argument becomes the operator's call, as `c := l` does.
+      feature-p-an-implicit-conversion-operator-applies-to-a-call-argument }
+    if (ASTLeft[a] >= 0) and (not CProgramMode) and (not PyExprMode) then
+    begin
+      opPi := ParamImplicitOpFor(cpi, i, IntToTypeKind(ASTTk[ASTLeft[a]]));
+      if opPi >= 0 then
+      begin
+        opArg := AllocNode(AN_ARG);
+        ASTLeft[opArg] := ASTLeft[a];
+        opCall := AllocNode(AN_CALL);
+        ASTIVal[opCall] := opPi;
+        ASTTk[opCall] := Ord(tyRecord);
+        ASTLeft[opCall] := opArg;
+        ASTLeft[a] := opCall;
+      end;
+    end;
     CoerceCharLitArg(cpi, i, ASTLeft[a]);
     a := ASTRight[a];
     Inc(i);

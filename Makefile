@@ -4732,6 +4732,14 @@ test-nilpy: $(COMPILER)
 	# address; it was refused as a Char variable. fpc 3.2.2.
 	./$(COMPILER) test/pchar_of_a_char_array.pas $(TESTTMP)/pchcharr26 > /dev/null
 	$(TESTTMP)/pchcharr26 | diff -u test/pchar_of_a_char_array.expected -
+	# A user implicit conversion operator applies to a value/const call
+	# ARGUMENT, below every built-in conversion (FPC ppu.pas:299, constexp's
+	# tostr(Tconstexprint) given a LongInt). fpc 3.2.2; a census row for the
+	# managed record the operator builds as an argument temporary.
+	./$(COMPILER) test/implicit_operator_converts_a_call_argument.pas $(TESTTMP)/implopargs26 > /dev/null
+	$(TESTTMP)/implopargs26 | diff -u test/implicit_operator_converts_a_call_argument.expected -
+	./$(COMPILER) -dPXX_ALLOC_CENSUS test/implicit_operator_converts_a_call_argument.pas $(TESTTMP)/implopargs26c > /dev/null 2>&1
+	tools/assert_no_leak.sh implicit_op_arg 100 $(TESTTMP)/implopargs26c
 	@# fpc 3.2.2 refuses PChar of a Char that is not a constant, so must we.
 	@./$(COMPILER) test/test_pchar_of_a_char_variable_is_refused.pas $(TESTTMP)/pch1_refused 2>&1 \
 	  | grep 'Illegal type conversion: "Char" to "PChar"' >/dev/null \
