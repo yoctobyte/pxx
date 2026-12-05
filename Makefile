@@ -4740,6 +4740,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/implopargs26 | diff -u test/implicit_operator_converts_a_call_argument.expected -
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/implicit_operator_converts_a_call_argument.pas $(TESTTMP)/implopargs26c > /dev/null 2>&1
 	tools/assert_no_leak.sh implicit_op_arg 100 $(TESTTMP)/implopargs26c
+	# Indexing a ShortString function result directly, `g(x)[i]` (FPC
+	# widestr.pas:201). fpc 3.2.2.
+	./$(COMPILER) test/index_a_shortstring_function_result.pas $(TESTTMP)/ssresidx26 > /dev/null
+	$(TESTTMP)/ssresidx26 | diff -u test/index_a_shortstring_function_result.expected -
 	@# fpc 3.2.2 refuses PChar of a Char that is not a constant, so must we.
 	@./$(COMPILER) test/test_pchar_of_a_char_variable_is_refused.pas $(TESTTMP)/pch1_refused 2>&1 \
 	  | grep 'Illegal type conversion: "Char" to "PChar"' >/dev/null \

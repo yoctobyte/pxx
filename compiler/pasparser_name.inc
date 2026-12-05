@@ -835,6 +835,7 @@ function BuiltinTypeNameNeedsDecl(const nm: AnsiString): Boolean; forward;
 { materialise-and-index for a string VALUE with no addressable base — used from
   two arms in pasparser_lval.inc, one of which sits above its definition }
 function GenMakeStringValueIndex(valNode: Integer): Integer; forward;
+function GenMakeStringValueIndexAs(valNode: Integer; tmpTk: TTypeKind): Integer; forward;
 { the procedural-type grammar, shared by the named alias (ParseTypeSection) and
   the anonymous inline form (ParseTypeKind) — mutually recursive with the latter,
   since a parameter's type is itself a type }

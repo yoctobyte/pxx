@@ -6740,6 +6740,18 @@ begin
     node := GenMakeStringValueIndex(node);
     tk := tyChar;
   end
+  else if (tk in [tyString, tyShortString, tyFixedString]) and (CurTok.Kind = tkLBrack) and
+          not (ProcRetIsDynArray[procIdx] or (ProcRetFixedArrBytes[procIdx] > 0)) then
+  begin
+    { The FROZEN sibling of the arm above: `g(x)[1]` on a ShortString-returning
+      call reached the statement parser as a stray `[` ("a statement cannot
+      start with '['"), FPC widestr.pas:201 `getascii(c, map)[1]`. Same
+      materialise-and-index, into a frozen temp. Excluded for array results for
+      the reason the arm above gives.
+      bug-p-indexing-a-shortstring-function-result-does-not-parse }
+    node := GenMakeStringValueIndexAs(node, tyString);
+    tk := tyChar;
+  end
   else if ((tk = tyClass) or (tk = tyRecord)) and (CurTok.Kind in [tkDot, tkLBrack]) and
           not ((CurTok.Kind = tkLBrack) and
                (ProcRetIsDynArray[procIdx] or (ProcRetFixedArrBytes[procIdx] > 0))) then
@@ -6985,19 +6997,28 @@ begin
 end;
 
 function GenMakeStringValueIndex(valNode: Integer): Integer;
+begin
+  Result := GenMakeStringValueIndexAs(valNode, tyAnsiString);
+end;
+
+function GenMakeStringValueIndexAs(valNode: Integer; tmpTk: TTypeKind): Integer;
+{ `(tmp := value, tmp[i])`, the temp of kind tmpTk: tyAnsiString for a managed
+  string value, tyString (frozen, cap 255) for a ShortString one, so `[0]` reads
+  the length byte as fpc's does rather than a managed string's out-of-range
+  byte. bug-p-indexing-a-shortstring-function-result-does-not-parse }
 var tmpSym, tmpN, asgn, idx, comma: Integer;
 begin
   Next;                                      { consume '[' }
-  tmpSym := AllocVar('', tyAnsiString);      { hidden temp (sym idx) }
+  tmpSym := AllocVar('', tmpTk);             { hidden temp (sym idx) }
   tmpN := AllocNode(AN_IDENT);
   ASTIVal[tmpN] := tmpSym;
-  ASTTk[tmpN] := Ord(tyAnsiString);
+  ASTTk[tmpN] := Ord(tmpTk);
   asgn := AllocNode(AN_ASSIGN);
   ASTLeft[asgn] := tmpN;
   ASTRight[asgn] := valNode;                 { the side-effect leg }
   tmpN := AllocNode(AN_IDENT);
   ASTIVal[tmpN] := tmpSym;
-  ASTTk[tmpN] := Ord(tyAnsiString);
+  ASTTk[tmpN] := Ord(tmpTk);
   idx := AllocNode(AN_INDEX);
   ASTLeft[idx] := tmpN;
   ParseExpr;
