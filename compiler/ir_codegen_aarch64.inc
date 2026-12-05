@@ -2087,7 +2087,7 @@ begin
   an := argChain;
   for i := 0 to nArgs - 1 do
   begin
-    if i > MAX_PROC_PARAMS + 7 then
+    if i >= Length(argFp) then
       Error('target aarch64: argument index past the AAPCS64 class vector');
     argFp[i] := A64CdeclArgIsFp(procIdx, i, selfCount, an);
     if an <> -1 then an := IRB[an];
@@ -2100,6 +2100,31 @@ end;
   classify, so it stays one register of eight bytes and only its BANK comes
   from the argument's own type -- which is the whole reason A64CdeclArgIsFp
   exists. bug-a-an-aggregate-argument-is-a-pointer-by-construction-on-aarch64 }
+{ sp -= n (isSub) or sp += n for 0 <= n < 2^24: ADD/SUB take a 12-bit
+  immediate, optionally shifted left by 12, so a C call's temps and stack
+  block past 4095 bytes take a high and a low instruction.
+  bug-ir-a-call-takes-at-most-128-arguments }
+procedure A64SpAdjust(isSub: Boolean; n: Integer);
+var op: Integer;
+begin
+  if isSub then op := $D10003FF else op := $910003FF;
+  if (n shr 12) <> 0 then EmitI32(op or $400000 or (((n shr 12) and $FFF) shl 10));   { #hi, lsl #12 }
+  if (n and $FFF) <> 0 then EmitI32(op or ((n and $FFF) shl 10));
+end;
+
+{ the per-call vectors IREmitNodeA64 hands the builder, grown to the call's
+  argument count. bug-ir-a-call-takes-at-most-128-arguments }
+procedure A64CallVecCap(need: Integer; var argFp, argInd, argAgg: TCallBoolArr;
+                        var argRegs, argSize: TCallIntArr);
+var n: Integer;
+begin
+  if Length(argFp) >= need then Exit;
+  n := 32;
+  while n < need do n := n * 2;
+  SetLength(argFp, n); SetLength(argInd, n); SetLength(argAgg, n);
+  SetLength(argRegs, n); SetLength(argSize, n);
+end;
+
 procedure A64BuildArgVecN(procIdx, selfCount, argChain, nArgs: Integer;
                           var argFp, argInd, argAgg: array of Boolean;
                           var argRegs, argSize: array of Integer);
@@ -2107,9 +2132,10 @@ var i, an, pi, dRegs, dSize, vaRec: Integer;
     dFp, dInd, dAgg, dOk: Boolean;
 begin
   an := argChain;
+  A64ArgAlignCap(nArgs);
   for i := 0 to nArgs - 1 do
   begin
-    if i > MAX_PROC_PARAMS + 7 then
+    if i >= Length(argFp) then
       Error('target aarch64: argument index past the AAPCS64 class vector');
     pi := i - selfCount;
     if (pi >= 0) and (pi >= Procs[procIdx].ParamCount) and
@@ -2353,9 +2379,9 @@ var
   a64Fp: Boolean;          { AAPCS64: this argument takes the FP bank }
   a64Ind: Boolean;         { AAPCS64: this argument's slot holds a POINTER to a caller copy }
   a64N, a64Sz: Integer;    { AAPCS64: registers it occupies, and its own size in bytes }
-  argFpA64: array[0..MAX_PROC_PARAMS + 7] of Boolean;  { AAPCS64 per-ARGUMENT class vector }
-  argIndA64, argAggA64: array[0..MAX_PROC_PARAMS + 7] of Boolean;
-  argRegsA64, argSizeA64: array[0..MAX_PROC_PARAMS + 7] of Integer;
+  argFpA64: TCallBoolArr;  { AAPCS64 per-ARGUMENT class vector (A64CallVecCap) }
+  argIndA64, argAggA64: TCallBoolArr;
+  argRegsA64, argSizeA64: TCallIntArr;
   sVal: AnsiString;
   tk, lhsTk, rhsTk: TTypeKind;
   nArgTotal: Integer;   { -O3 W1 last-argument collapse (aarch64): args counted BEFORE the push loop }
@@ -4154,6 +4180,7 @@ begin
             over-16 case, where the pointer IS the argument and today's
             one-word path is already right.
             bug-a-an-aggregate-argument-is-a-pointer-by-construction-on-aarch64 }
+          A64CallVecCap(nArgs, argFpA64, argIndA64, argAggA64, argRegsA64, argSizeA64);
           A64BuildArgVecN(procIdx, 0, IRB[node], nArgs,
                           argFpA64, argIndA64, argAggA64, argRegsA64, argSizeA64);
           cdeclBlkA64 := ABIA64VecStackBytesN(argRegsA64, argSizeA64, argFpA64, nArgs);
@@ -4162,7 +4189,7 @@ begin
                   ' arguments needs a temp block past the 32760-byte reach of '
                   + 'a scaled LDR immediate');
           if cdeclBlkA64 > 0 then
-            EmitI32($D10003FF or (cdeclBlkA64 shl 10));   { sub sp, sp, #blk }
+            A64SpAdjust(True, cdeclBlkA64);               { sub sp, sp, #blk }
           { Stack half first: it only reads temps, so it cannot disturb an
             argument register that the register half has already loaded. }
           for i := 0 to nArgs - 1 do
@@ -4270,7 +4297,7 @@ begin
             block has to be built while they are all still live, and drops
             everything in one add here. }
           if cdeclDropA64 > 0 then
-            EmitI32($910003FF or (cdeclDropA64 shl 10));   { add sp, sp, #drop }
+            A64SpAdjust(False, cdeclDropA64);              { add sp, sp, #drop }
           { AAPCS64 register-class record result (ABIA64RegRet): it came back
             in x0/x1 or v0..v3, not through x8. The destination is a
             compiler scratch (IR_LEA, see above), so evaluating it again has
@@ -4458,6 +4485,7 @@ begin
             contains no call through a function pointer. Two arms, one
             description, one walk.
             bug-a-an-aggregate-argument-is-a-pointer-by-construction-on-aarch64 }
+          A64CallVecCap(nArgs, argFpA64, argIndA64, argAggA64, argRegsA64, argSizeA64);
           A64BuildArgVecN(procIdx, Integer(IRC[node]), IRB[node], nArgs,
                           argFpA64, argIndA64, argAggA64, argRegsA64, argSizeA64);
           cdeclBlkA64 := ABIA64VecStackBytesN(argRegsA64, argSizeA64, argFpA64, nArgs);
@@ -4466,7 +4494,7 @@ begin
                   ' arguments needs a temp block past the 32760-byte reach of ' +
                   'a scaled LDR immediate');
           if cdeclBlkA64 > 0 then
-            EmitI32($D10003FF or (cdeclBlkA64 shl 10));   { sub sp, sp, #blk }
+            A64SpAdjust(True, cdeclBlkA64);               { sub sp, sp, #blk }
           { Stack half first: it only reads temps, so it cannot disturb an
             argument register the register half has already loaded. }
           for i := 0 to nArgs - 1 do
@@ -4534,7 +4562,7 @@ begin
             sz := cdeclBlkA64 + (nArgs + 1) * 16;
             EmitI32($F94003E0 or ((sz div 8) shl 10));     { ldr x0, [sp, #sz] (hidden dest) }
           end;
-          EmitI32($910003FF or ((cdeclBlkA64 + (nArgs + 1) * 16 + cdeclDestA64) shl 10)); { add sp, sp, #drop }
+          A64SpAdjust(False, cdeclBlkA64 + (nArgs + 1) * 16 + cdeclDestA64);   { add sp, sp, #drop }
           if Procs[procIdx].RetType = tyExtended then
             A64EmitQ0ToX0
           else if TypeIsFloat(Procs[procIdx].RetType) then

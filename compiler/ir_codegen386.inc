@@ -1933,7 +1933,7 @@ var
   srcFrozenTk386: TTypeKind;  { frozen kind of a copy's SOURCE — its prefix width may differ from the dest's }
   memFrozenTk386: TTypeKind;  { frozen kind of a store-through-a-pointer DESTINATION }
   vaFwd: Boolean;
-  vaOrder: array[0..127] of Integer;
+  vaOrder: TCallIntArr;   { grown per call: bug-ir-a-call-takes-at-most-128-arguments }
   sVal: AnsiString;
   emsg: AnsiString;
   tk, lhsTk, rhsTk: TTypeKind;
@@ -4501,7 +4501,7 @@ begin
         argNode := IRB[node];
         while argNode <> -1 do
         begin
-          if vaNvw > 127 then Error('target i386: too many call arguments');
+          if vaNvw >= Length(vaOrder) then SetLength(vaOrder, vaNvw * 2 + 32);
           vaOrder[vaNvw] := argNode; Inc(vaNvw); argNode := IRB[argNode];
         end;
         { A STACKLESS STEP FUNCTION takes the instance pointer and nothing else.
@@ -4811,7 +4811,7 @@ begin
         argNode := IRB[node];
         while argNode <> -1 do
         begin
-          if vaNvw > 127 then Error('target i386: too many call arguments');
+          if vaNvw >= Length(vaOrder) then SetLength(vaOrder, vaNvw * 2 + 32);
           vaOrder[vaNvw] := argNode; Inc(vaNvw); argNode := IRB[argNode];
         end;
         { A cdecl signature needs the same reversal as a variadic one: C expects

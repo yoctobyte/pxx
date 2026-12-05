@@ -1523,6 +1523,17 @@ begin
   EmitI32($E1A00002);                   { mov r0, r2 }
 end;
 
+{ sp -= n (isSub) or sp += n, for n in 0..4095: an ARM modified immediate is
+  eight bits rotated, so a block past 255 bytes takes a low and a high part.
+  bug-ir-a-call-takes-at-most-128-arguments }
+procedure Arm32SpAdjust(isSub: Boolean; n: Integer);
+var op: Integer;
+begin
+  if isSub then op := $E24DD000 else op := $E28DD000;
+  if (n and $FF) <> 0 then EmitI32(op or (n and $FF));
+  if (n and $F00) <> 0 then EmitI32(op or $C00 or ((n shr 8) and $F));   { #imm8 ror 24 = imm8 << 8 }
+end;
+
 procedure IREmitNodeArm32(node: Integer);
 var
   valNode, si, left, right, op, procIdx, argNode, nArgs, i, j, wid, sz: Integer;
@@ -3257,9 +3268,11 @@ begin
             window the store loop below writes into unconditionally. }
           blk := ((sz + 7) div 8) * 8;
           if blk < 16 then blk := 16;
-          if blk > 255 then
-            Error('target arm32: cdecl argument block over 255 bytes is not supported yet');
-          EmitI32($E24DD000 or blk);                { sub sp, sp, #blk }
+          { str's 12-bit offset reaches 4095; past 1020 a VFP value goes
+            through core registers, since vstr's offset stops there. }
+          if blk > 4088 then
+            Error('target arm32: cdecl argument block over 4088 bytes is not supported yet');
+          Arm32SpAdjust(True, blk);                 { sub sp, sp, #blk }
           { Pass 2: evaluate each arg and store its word(s) at the block offset. }
           argNode := IRB[node];
           nArgs := 0;
@@ -3294,7 +3307,14 @@ begin
             begin
               if (j and 4) <> 0 then Inc(j, 4);
               IREmitNodeArm32(IRA[argNode]);        { d0 = double }
-              EmitI32($ED8D0B00 or (j shr 2));      { vstr d0, [sp, #j] }
+              if j <= 1016 then
+                EmitI32($ED8D0B00 or (j shr 2))     { vstr d0, [sp, #j] }
+              else
+              begin
+                EmitI32($EC510B10);                 { vmov r0, r1, d0 }
+                EmitI32($E58D0000 or j);            { str r0, [sp, #j] }
+                EmitI32($E58D1000 or (j + 4));      { str r1, [sp, #j+4] }
+              end;
               Inc(j, 8);
             end
             else if (tk = tyInt64) or (tk = tyUInt64) then
@@ -3309,7 +3329,13 @@ begin
             begin
               IREmitNodeArm32(IRA[argNode]);        { d0 = double }
               EmitI32($EEB70BC0);                   { vcvt.f32.f64 s0, d0 }
-              EmitI32($ED8D0A00 or (j shr 2));      { vstr s0, [sp, #j] }
+              if j <= 1020 then
+                EmitI32($ED8D0A00 or (j shr 2))     { vstr s0, [sp, #j] }
+              else
+              begin
+                EmitI32($EE100A10);                 { vmov r0, s0 }
+                EmitI32($E58D0000 or j);            { str r0, [sp, #j] }
+              end;
               Inc(j, 4);
             end
             else
@@ -3375,7 +3401,7 @@ begin
           else
             EmitCallProc(procIdx);   { bodied cdecl proc: no GOT slot }
           if blk > 16 then
-            EmitI32($E28DD000 or (blk - 16));       { add sp, sp, #blk-16 }
+            Arm32SpAdjust(False, blk - 16);         { add sp, sp, #blk-16 }
           if Procs[procIdx].RetType = tySingle then
           begin
             EmitI32($EE000A10);                     { vmov s0, r0 }
@@ -3650,10 +3676,10 @@ begin
           end;
           blk := ((sz + 7) div 8) * 8;
           if blk < 16 then blk := 16;
-          if blk > 247 then
-            Error('target arm32: cdecl indirect argument block over 247 bytes is not supported yet');
+          if blk > 4080 then
+            Error('target arm32: cdecl indirect argument block over 4080 bytes is not supported yet');
           IREmitNodeArm32(IRA[node]);               { r0 = callee address }
-          EmitI32($E24DD000 or (blk + 8));          { sub sp, sp, #blk+8 }
+          Arm32SpAdjust(True, blk + 8);             { sub sp, sp, #blk+8 }
           EmitI32($E58D0000 or blk);                { str r0, [sp, #blk] (callee) }
           { AN AGGREGATE RESULT NEEDS ITS HIDDEN DESTINATION, and this arm never
             set one up: r12 held whatever was already there and the callee's
@@ -3711,7 +3737,14 @@ begin
             begin
               if (j and 4) <> 0 then Inc(j, 4);
               IREmitNodeArm32(IRA[argNode]);        { d0 = double }
-              EmitI32($ED8D0B00 or (j shr 2));      { vstr d0, [sp, #j] }
+              if j <= 1016 then
+                EmitI32($ED8D0B00 or (j shr 2))     { vstr d0, [sp, #j] }
+              else
+              begin
+                EmitI32($EC510B10);                 { vmov r0, r1, d0 }
+                EmitI32($E58D0000 or j);            { str r0, [sp, #j] }
+                EmitI32($E58D1000 or (j + 4));      { str r1, [sp, #j+4] }
+              end;
               Inc(j, 8);
             end
             else if (tk = tyInt64) or (tk = tyUInt64) then
@@ -3726,7 +3759,13 @@ begin
             begin
               IREmitNodeArm32(IRA[argNode]);        { d0 = double }
               EmitI32($EEB70BC0);                   { vcvt.f32.f64 s0, d0 }
-              EmitI32($ED8D0A00 or (j shr 2));      { vstr s0, [sp, #j] }
+              if j <= 1020 then
+                EmitI32($ED8D0A00 or (j shr 2))     { vstr s0, [sp, #j] }
+              else
+              begin
+                EmitI32($EE100A10);                 { vmov r0, s0 }
+                EmitI32($E58D0000 or j);            { str r0, [sp, #j] }
+              end;
               Inc(j, 4);
             end
             else
@@ -3767,7 +3806,7 @@ begin
             EmitI32($E28DD010);                     { add sp, sp, #16 -> stack args }
             EmitI32($E12FFF3C);                     { blx r12 }
           end;
-          EmitI32($E28DD000 or (blk + 8 - 16));     { add sp, sp, #blk-8 (drop block) }
+          Arm32SpAdjust(False, blk + 8 - 16);       { add sp, sp, #blk-8 (drop block) }
           if Procs[procIdx].RetType = tySingle then
           begin
             EmitI32($EE000A10);                     { vmov s0, r0 }

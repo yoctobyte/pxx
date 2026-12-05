@@ -19348,6 +19348,8 @@ begin
     d := 1;
   end;
   WinCallDestFirst := False;
+  if n + d > MAX_CALL_ARGS then
+    Error('--os=windows: a call with more than 127 argument slots is not supported');
   j := 0;
   for i := 0 to n - 1 do
   begin

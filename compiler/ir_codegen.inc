@@ -8894,6 +8894,39 @@ begin
   end;
 end;
 
+{ IREmitNode's call arrays are dynamic: a fixed [0..127] in every frame of
+  that recursive routine capped a call at 128 arguments (libxkbcommon's tests
+  pass up to 353 to a variadic function) and cost about 10 KB of stack per
+  nesting level. Grown here on demand; a frame that lowers no call keeps
+  them nil. bug-ir-a-call-takes-at-most-128-arguments }
+function X64CallCapLen(need: Integer): Integer;
+begin
+  Result := 32;
+  while Result < need do Result := Result * 2;
+end;
+
+procedure X64CallArgsCap(need: Integer; var argIsSse: TCallBoolArr; var argNodeArr: TCallIntArr);
+var n: Integer;
+begin
+  if Length(argNodeArr) >= need then Exit;
+  n := X64CallCapLen(need);
+  SetLength(argIsSse, n);
+  SetLength(argNodeArr, n);
+end;
+
+procedure X64CallSlotsCap(need: Integer;
+  var slotArg, slotRegIdx, slotSrcOff, winRecLoad: TCallIntArr;
+  var slotIsSse, slotIsStack, slotIsAgg, slotI128, slotExt, slotDirect: TCallBoolArr);
+var n: Integer;
+begin
+  if Length(slotArg) >= need then Exit;
+  n := X64CallCapLen(need);
+  SetLength(slotArg, n); SetLength(slotRegIdx, n); SetLength(slotSrcOff, n);
+  SetLength(winRecLoad, n);
+  SetLength(slotIsSse, n); SetLength(slotIsStack, n); SetLength(slotIsAgg, n);
+  SetLength(slotI128, n); SetLength(slotExt, n); SetLength(slotDirect, n);
+end;
+
 procedure IREmitNode(node: Integer);
 var left, right, valNode, symIdx, si, pNil, rx, sx, foldDisp: Integer;
     resBase: Integer; bs: AnsiString;   { X64ResidentAddrReg: a resident pointer used as the base }
@@ -8950,8 +8983,8 @@ var left, right, valNode, symIdx, si, pNil, rx, sx, foldDisp: Integer;
     intIdx, sseIdx, nArgs, mStack, padBytes, extIdx, restoreOff, vaPopN: Integer;
     depthKnown: Boolean;   { this call pads by the counted depth (X64DepthOn) }
     depthBefore: Integer;  { the count before an old-style realignment, which puts rsp back exactly }
-    argIsSse: array[0..127] of Boolean;
-    argNodeArr: array[0..127] of Integer;
+    argIsSse: TCallBoolArr;
+    argNodeArr: TCallIntArr;
     { ARGUMENT vs ABI SLOT. `argIsSse`/`argNodeArr` above are indexed by
       ARGUMENT; the `slot*` arrays here are indexed by ABI SLOT, and slotArg[k]
       names the argument feeding slot k. slotArg is the IDENTITY today, because
@@ -8968,28 +9001,28 @@ var left, right, valNode, symIdx, si, pNil, rx, sx, foldDisp: Integer;
       after the conversion they were declarations with no readers (grep-verified,
       not assumed), and a stale parallel array is what the next reader updates. }
     nSlots, slotIdx: Integer;
-    slotArg: array[0..127] of Integer;
-    slotIsSse: array[0..127] of Boolean;
-    slotIsStack: array[0..127] of Boolean;
-    slotRegIdx: array[0..127] of Integer;
+    slotArg: TCallIntArr;
+    slotIsSse: TCallBoolArr;
+    slotIsStack: TCallBoolArr;
+    slotRegIdx: TCallIntArr;
     { STEP 2. slotIsAgg[k] marks a slot carrying one EIGHTBYTE of a by-value
       aggregate, and slotSrcOff[k] says which one -- its byte offset inside the
       record. Together they are what makes slotArg non-injective: two slots can
       name the same argument and differ only here. }
-    slotIsAgg: array[0..127] of Boolean;
-    slotSrcOff: array[0..127] of Integer;
+    slotIsAgg: TCallBoolArr;
+    slotSrcOff: TCallIntArr;
     { a slot of an __int128 argument: an aggregate's placement, but its value
       comes from rdx:rax, not from an address (ir_codegen_i128.inc) }
-    slotI128: array[0..127] of Boolean;
-    slotExt: array[0..127] of Boolean;   { a long double MEMORY arg: fill the 16-byte slot with 80 bits }
+    slotI128: TCallBoolArr;
+    slotExt: TCallBoolArr;   { a long double MEMORY arg: fill the 16-byte slot with 80 bits }
     { --os=nt: a by-value record to a DLL. 0 = an ordinary slot; 1, 2, 4, 8 =
       load that many bytes of the record into the slot (Win64 passes such a
       record as an integer); -1 = pass the address of the private copy
       (every other size). }
-    winRecLoad: array[0..127] of Integer;
+    winRecLoad: TCallIntArr;
     { a C register argument loaded straight into its register after the
       others are popped (CArgRegDirect) }
-    slotDirect: array[0..127] of Boolean;
+    slotDirect: TCallBoolArr;
     { --os=nt: the size of a record/array result from a DLL (0 = not one):
       1/2/4/8 come back in rax, a larger one through a hidden pointer in the
       FIRST argument slot (rcx), which shifts every argument by one. }
@@ -9411,7 +9444,7 @@ begin
           argNode := IRB[node]; i := 0;
           while argNode <> -1 do
           begin
-            if i >= MAX_CALL_ARGS then Error('cdecl indirect call: too many arguments');
+            X64CallArgsCap(i + 1, argIsSse, argNodeArr);
             argNodeArr[i] := IRA[argNode];
             { Self (i < IRC, injected for a method ptr) is a pointer -> int class.
               A variadic arg (index past the declared params) has no Params[] slot,
@@ -9475,7 +9508,7 @@ begin
             { A MEMORY-class aggregate takes ONE slot, however big it is. The
               stack loop below already pushes every eightbyte of an aggregate from
               its highest slot (slotSrcOff says how many), so the per-eightbyte
-              slots only ever counted toward MAX_CALL_ARGS. A 2400-byte struct
+              slots only ever counted toward the slot bound. A 2400-byte struct
               (libcrux's MlKemPrivateKey, dropbear's mlkem768.c) needs 300 and
               was refused. One slot, mStack advanced by the full eightbyte count:
               the same pushes in the same order, so the bytes do not change. }
@@ -9487,7 +9520,7 @@ begin
             if apMem and apAgg and SysVMemArgAlign16(aggTk, aggRec, aggIsRef, aggIsArr) and
                Odd(mStack) then
             begin
-              if nSlots >= MAX_CALL_ARGS then Error('cdecl indirect call: too many argument slots');
+              X64CallSlotsCap(nSlots + 1, slotArg, slotRegIdx, slotSrcOff, winRecLoad, slotIsSse, slotIsStack, slotIsAgg, slotI128, slotExt, slotDirect);
               slotArg[nSlots] := -1;
               slotIsAgg[nSlots] := False;
               slotI128[nSlots] := False;
@@ -9500,7 +9533,7 @@ begin
             end;
             if apMem and apAgg and (sysvSlots > 1) then
             begin
-              if nSlots >= MAX_CALL_ARGS then Error('cdecl indirect call: too many argument slots');
+              X64CallSlotsCap(nSlots + 1, slotArg, slotRegIdx, slotSrcOff, winRecLoad, slotIsSse, slotIsStack, slotIsAgg, slotI128, slotExt, slotDirect);
               slotArg[nSlots] := i;
               slotIsAgg[nSlots] := True;
               slotI128[nSlots] := TypeIsInt128(aggTk) and (not aggIsRef) and (not aggIsArr);
@@ -9514,7 +9547,7 @@ begin
             else
             for aggK := 0 to sysvSlots - 1 do
             begin
-              if nSlots >= MAX_CALL_ARGS then Error('cdecl indirect call: too many argument slots');
+              X64CallSlotsCap(nSlots + 1, slotArg, slotRegIdx, slotSrcOff, winRecLoad, slotIsSse, slotIsStack, slotIsAgg, slotI128, slotExt, slotDirect);
               slotArg[nSlots] := i;
               slotIsAgg[nSlots] := apAgg;
               slotI128[nSlots] := apAgg and TypeIsInt128(aggTk) and (not aggIsRef) and (not aggIsArr);
@@ -12568,7 +12601,7 @@ begin
             argNode := IRB[node]; nArgs := 0;
             while argNode <> -1 do
             begin
-              if nArgs >= MAX_CALL_ARGS then Error('C call: too many arguments');
+              X64CallArgsCap(nArgs + 1, argIsSse, argNodeArr);
               argNodeArr[nArgs] := IRA[argNode]; Inc(nArgs);
               argNode := IRB[argNode];
             end;
@@ -12652,7 +12685,7 @@ begin
                  (tk = tyRecord) and (not aggIsRef) and (not aggIsArr) and
                  (aggRec > REC_NONE) then
               begin
-                if nSlots >= MAX_CALL_ARGS then Error('C call: too many argument slots');
+                X64CallSlotsCap(nSlots + 1, slotArg, slotRegIdx, slotSrcOff, winRecLoad, slotIsSse, slotIsStack, slotIsAgg, slotI128, slotExt, slotDirect);
                 slotArg[nSlots] := i;
                 slotIsAgg[nSlots] := False;
                 slotI128[nSlots] := False;
@@ -12684,7 +12717,7 @@ begin
               { A MEMORY-class aggregate takes ONE slot, however big it is. The
                 stack loop below already pushes every eightbyte of an aggregate from
                 its highest slot (slotSrcOff says how many), so the per-eightbyte
-                slots only ever counted toward MAX_CALL_ARGS. A 2400-byte struct
+                slots only ever counted toward the slot bound. A 2400-byte struct
                 (libcrux's MlKemPrivateKey, dropbear's mlkem768.c) needs 300 and
                 was refused. One slot, mStack advanced by the full eightbyte count:
                 the same pushes in the same order, so the bytes do not change. }
@@ -12694,7 +12727,7 @@ begin
               if apMem and apAgg and SysVMemArgAlign16(tk, aggRec, aggIsRef, aggIsArr) and
                  Odd(mStack) then
               begin
-                if nSlots >= MAX_CALL_ARGS then Error('C call: too many argument slots');
+                X64CallSlotsCap(nSlots + 1, slotArg, slotRegIdx, slotSrcOff, winRecLoad, slotIsSse, slotIsStack, slotIsAgg, slotI128, slotExt, slotDirect);
                 slotArg[nSlots] := -1;
                 slotIsAgg[nSlots] := False;
                 slotI128[nSlots] := False;
@@ -12708,7 +12741,7 @@ begin
               end;
               if apMem and apAgg and (sysvSlots > 1) then
               begin
-                if nSlots >= MAX_CALL_ARGS then Error('C call: too many argument slots');
+                X64CallSlotsCap(nSlots + 1, slotArg, slotRegIdx, slotSrcOff, winRecLoad, slotIsSse, slotIsStack, slotIsAgg, slotI128, slotExt, slotDirect);
                 slotArg[nSlots] := i;
                 slotIsAgg[nSlots] := True;
                 slotI128[nSlots] := TypeIsInt128(tk) and (not aggIsRef) and (not aggIsArr);
@@ -12723,7 +12756,7 @@ begin
               else
               for aggK := 0 to sysvSlots - 1 do
               begin
-                if nSlots >= MAX_CALL_ARGS then Error('C call: too many argument slots');
+                X64CallSlotsCap(nSlots + 1, slotArg, slotRegIdx, slotSrcOff, winRecLoad, slotIsSse, slotIsStack, slotIsAgg, slotI128, slotExt, slotDirect);
                 slotArg[nSlots] := i;
                 slotIsAgg[nSlots] := apAgg;
                 slotI128[nSlots] := apAgg and TypeIsInt128(tk) and (not aggIsRef) and (not aggIsArr);
@@ -13091,6 +13124,7 @@ begin
               argNode := IRB[node]; nArgs := 0;
               while (argNode <> -1) and (nArgs < Procs[procIdx].ParamCount) do
               begin
+                X64CallArgsCap(nArgs + 1, argIsSse, argNodeArr);
                 argNodeArr[nArgs] := argNode; Inc(nArgs);
                 argNode := IRB[argNode];
               end;

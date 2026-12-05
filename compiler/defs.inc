@@ -2770,6 +2770,10 @@ const
   STR_INIT_OFFSET = 26;
 
 type
+  { the x86-64 call lowering's per-call argument and slot arrays (IREmitNode),
+    grown by X64CallArgsCap / X64CallSlotsCap instead of a fixed bound }
+  TCallIntArr = array of Integer;
+  TCallBoolArr = array of Boolean;
   TTokenKind = (
     tkEOF, tkIdent, tkInteger, tkString,
     tkProgram, tkBegin, tkEnd, tkVar, tkConst, tkType,

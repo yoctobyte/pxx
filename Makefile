@@ -23499,6 +23499,22 @@ test-core: $(COMPILER)
 	$(TESTTMP)/cgeneric_lrmr26 | diff -u test/cgeneric_long_rank_members_and_results.expected -
 	./$(COMPILER) --target=i386 -Ilib/crtl/include -Ilib/crtl/src test/cgeneric_long_rank_members_and_results.c $(TESTTMP)/cgeneric_lrmr386 > /dev/null
 	tools/run_target.sh i386 $(TESTTMP)/cgeneric_lrmr386 | diff -u test/cgeneric_long_rank_members_and_results.expected -
+	# A C call with hundreds of arguments (libxkbcommon's tests pass 353 to a
+	# variadic function): x86-64 refused past 128, aarch64 past 80, arm32 past a
+	# 255-byte block. gcc is the oracle. Native -O0/-O2, i386, then the qemu
+	# targets where installed. bug-ir-a-call-takes-at-most-128-arguments
+	./$(COMPILER) -Ilib/crtl/include test/c_call_with_hundreds_of_arguments.c $(TESTTMP)/c_callmany26 > /dev/null
+	$(TESTTMP)/c_callmany26 | diff -u test/c_call_with_hundreds_of_arguments.expected -
+	./$(COMPILER) -O2 -Ilib/crtl/include test/c_call_with_hundreds_of_arguments.c $(TESTTMP)/c_callmany26o2 > /dev/null
+	$(TESTTMP)/c_callmany26o2 | diff -u test/c_call_with_hundreds_of_arguments.expected -
+	./$(COMPILER) --target=i386 -Ilib/crtl/include test/c_call_with_hundreds_of_arguments.c $(TESTTMP)/c_callmany386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/c_callmany386 | diff -u test/c_call_with_hundreds_of_arguments.expected -
+	@for t in aarch64 arm32 riscv32; do \
+	  case $$t in aarch64) q=qemu-aarch64;; arm32) q=qemu-arm;; riscv32) q=qemu-riscv32;; esac; \
+	  command -v $$q >/dev/null 2>&1 || continue; \
+	  ./$(COMPILER) --target=$$t -Ilib/crtl/include test/c_call_with_hundreds_of_arguments.c $(TESTTMP)/c_callmany_$$t > /dev/null || exit 1; \
+	  tools/run_target.sh $$t $(TESTTMP)/c_callmany_$$t | diff -u test/c_call_with_hundreds_of_arguments.expected - || exit 1; \
+	done
 	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/crange_designator_b210.c $(TESTTMP)/crange_designator_b21026
 	$(TESTTMP)/crange_designator_b21026; tools/expect_same.sh crange_designator_b21026-rc "$$?" "42"
 	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/carray_designated_init_b211.c $(TESTTMP)/carray_designated_init_b21126

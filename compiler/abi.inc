@@ -588,7 +588,19 @@ end;
   vector (A64BuildArgVecN, ABIA64CdeclArgSlotN) right before the walk; a
   parallel array rather than another parameter on every walk.
   feature-c-int128-other-targets-float-and-narrow-modes }
-var A64ArgAlign16: array[0..MAX_PROC_PARAMS + 7] of Boolean;
+var A64ArgAlign16: TCallBoolArr;
+
+{ grown by the vector builders: a call's arguments are not bounded by any
+  procedure's parameter count (a variadic tail).
+  bug-ir-a-call-takes-at-most-128-arguments }
+procedure A64ArgAlignCap(need: Integer);
+var n: Integer;
+begin
+  if Length(A64ArgAlign16) >= need then Exit;
+  n := 128;
+  while n < need do n := n * 2;
+  SetLength(A64ArgAlign16, n);
+end;
 
 procedure ABIA64ArgPlace(nRegs, size: Integer; isFp: Boolean;
                          var ngrn, nsrn, nsaa: Integer;
@@ -1107,6 +1119,7 @@ var i: Integer;
     dFp, dInd, dAgg: Boolean;
     dRegs, dSize: Integer;
 begin
+  A64ArgAlignCap(argIdx + 1);
   for i := 0 to argIdx do
   begin
     if i > MAX_PROC_PARAMS + 7 then
