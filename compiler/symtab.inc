@@ -16345,6 +16345,7 @@ function EmitProcPrologue: Integer;
 { Returns patch position for sub rsp/esp imm32 }
 begin
   X64EpiTailPos := -1;   { a new body: no epilogue tail to share yet }
+  X64ArgIntactAt := -1; X64ArgIntactCount := 0;
   { every procedure starts at the fixed bias; only its own body may move it }
   XtFpBias := XT_FP_BIAS;
   if TargetArch = TARGET_I386 then

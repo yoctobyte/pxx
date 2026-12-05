@@ -2476,6 +2476,15 @@ end;
   fits in -128..127, else the four. The parameter spills wrote every
   displacement as disp32: 6,715 of them in Rainyday's pc kernel had a one-byte
   offset, 3 bytes each. }
+{ A 4-byte int param X64ArgRegIntact can copy: int and unsigned only, whose
+  canonical 64-bit form (EmitLoadVar) is movsxd / a zero-extending mov. }
+function X64ArgIntactInt32(idx: Integer): Boolean;
+begin
+  X64ArgIntactInt32 := (ParamSlotWordSize(idx) = 4) and
+    ((Syms[idx].TypeKind = tyInt32) or (Syms[idx].TypeKind = tyUInt32) or
+     (Syms[idx].TypeKind = tyInteger));
+end;
+
 procedure X64FinishRbpDisp(off: Integer);
 begin
   if (off >= -128) and (off <= 127) and ((Code[CodeLen - 1] and $C7) = $85) then
@@ -3454,6 +3463,7 @@ begin
       ProcCdecl[procIdx], which is False for a C declaration bound to a Pascal
       routine, and that case must keep the Pascal prologue.
       So edit here and only here. }
+    X64ArgIntactCount := 0;
     intIdx := 0;
     { SysV MEMORY-class record result: rdi is the hidden destination, so the
       declared integer arguments start at rsi (ABIX64SysVRet). }
@@ -3547,6 +3557,23 @@ begin
           Continue;
         end;
 
+        { an 8-byte integer param stays in its argument register too:
+          X64ArgIntactSym/Reg, for the residency init }
+        if ((sz = 8) or X64ArgIntactInt32(idx)) and (nSlotsForParam = 1) and (not plAgg) and
+           (not Syms[idx].IsRef) and (not Syms[idx].IsArray) and
+           (X64ArgIntactCount < 6) then
+        begin
+          X64ArgIntactSym[X64ArgIntactCount] := idx;
+          case slotReg of
+            0: X64ArgIntactReg[X64ArgIntactCount] := 7;   { rdi }
+            1: X64ArgIntactReg[X64ArgIntactCount] := 6;   { rsi }
+            2: X64ArgIntactReg[X64ArgIntactCount] := 2;   { rdx }
+            3: X64ArgIntactReg[X64ArgIntactCount] := 1;   { rcx }
+            4: X64ArgIntactReg[X64ArgIntactCount] := 8;   { r8 }
+          else X64ArgIntactReg[X64ArgIntactCount] := 9;   { r9 }
+          end;
+          Inc(X64ArgIntactCount);
+        end;
         if slotReg < 4 then
         begin
           if sz = 1 then
@@ -3591,6 +3618,7 @@ begin
         end;
       end;
     end;
+    X64ArgIntactAt := CodeLen;   { nothing below has touched rdi..r9 yet }
   end
   else
   if nparams > 6 then
@@ -3636,6 +3664,8 @@ begin
   end
   else
   { Copy params from registers to stack: mov [rbp+off], rdi/rsi/rdx/rcx/r8/r9 }
+  begin
+  X64ArgIntactCount := 0;
   for i := 0 to nparams-1 do
   begin
     idx := Procs[procIdx].Params[i].SymIdx;
@@ -3666,6 +3696,22 @@ begin
       EmitAsmX64(['movss [rbp+%], xmm0', Syms[idx].Offset]);
       Continue;
     end;
+    { an 8-byte integer param stays in its argument register too
+      (X64ArgIntactSym/Reg, for the residency init) }
+    if ((sz = 8) or X64ArgIntactInt32(idx)) and (i < 6) and (not Syms[idx].IsRef) and (not Syms[idx].IsArray) and
+       (not TypeIsFloat(Syms[idx].TypeKind)) and (X64ArgIntactCount < 6) then
+    begin
+      X64ArgIntactSym[X64ArgIntactCount] := idx;
+      case i of
+        0: X64ArgIntactReg[X64ArgIntactCount] := 7;   { rdi }
+        1: X64ArgIntactReg[X64ArgIntactCount] := 6;   { rsi }
+        2: X64ArgIntactReg[X64ArgIntactCount] := 2;   { rdx }
+        3: X64ArgIntactReg[X64ArgIntactCount] := 1;   { rcx }
+        4: X64ArgIntactReg[X64ArgIntactCount] := 8;   { r8 }
+      else X64ArgIntactReg[X64ArgIntactCount] := 9;   { r9 }
+      end;
+      Inc(X64ArgIntactCount);
+    end;
     if i < 4 then
     begin
       if sz = 1 then
@@ -3692,7 +3738,7 @@ begin
         2: EmitB($95);   { rdx }
         3: EmitB($8D);   { rcx }
       end;
-      EmitI32(Syms[idx].Offset);
+      X64FinishRbpDisp(Syms[idx].Offset);
     end
     else if i = 4 then
     begin
@@ -3712,7 +3758,7 @@ begin
       begin
         EmitB($4C); EmitB($89); EmitB($85);
       end;
-      EmitI32(Syms[idx].Offset);
+      X64FinishRbpDisp(Syms[idx].Offset);
     end
     else if i = 5 then
     begin
@@ -3732,8 +3778,10 @@ begin
       begin
         EmitB($4C); EmitB($89); EmitB($8D);
       end;
-      EmitI32(Syms[idx].Offset);
+      X64FinishRbpDisp(Syms[idx].Offset);
     end;
+  end;
+  X64ArgIntactAt := CodeLen;   { nothing below has touched rdi..r9 yet }
   end;
 end;
 
@@ -16526,9 +16574,31 @@ begin
     end;
 end;
 
+{ The argument register still holding param sy (X64ArgIntactSym), or -1:
+  only at the code position the SysV spills ended, so nothing has run since. }
+procedure X64EmitArgCopy(dst, sy, argReg: Integer);
+begin
+  if Syms[sy].TypeKind = tyUInt32 then
+    EmitAsmX64(['mov %r32, %r32', dst, argReg])     { zero-extends, as mov eax, [slot] }
+  else if X64ArgIntactInt32(sy) then
+    EmitAsmX64(['movsxd %r64, %r32', dst, argReg])  { as movsxd rax, [slot] }
+  else
+    EmitAsmX64(['mov %r64, %r64', dst, argReg]);
+end;
+
+function X64ArgRegIntact(sy: Integer): Integer;
+var k: Integer;
+begin
+  X64ArgRegIntact := -1;
+  if (X64ArgIntactAt < 0) or (X64ArgIntactAt <> CodeLen) then Exit;
+  for k := 0 to X64ArgIntactCount - 1 do
+    if X64ArgIntactSym[k] = sy then begin X64ArgRegIntact := X64ArgIntactReg[k]; Exit; end;
+end;
+
 procedure RegcallAssignResidency;
 var pi, k, sy, nextReg, saveOff: Integer;
     addrTaken: Boolean;
+    argIntact: Boolean; argReg: Integer;
 begin
   RcResidentCount := 0;
   if OptLevel < 2 then Exit;
@@ -16577,13 +16647,26 @@ begin
     { Reserve a frame slot for the caller's r14/r15 and save it. }
     FrameSize := AlignTo(FrameSize + 8, 8);
     saveOff := -FrameSize;
+    argIntact := X64ArgIntactAt = CodeLen;
     if nextReg = 14 then begin EmitAsmX64(['mov [rbp+%], r14', saveOff]); end
     else begin EmitAsmX64(['mov [rbp+%], r15', saveOff]); end;
+    if argIntact then X64ArgIntactAt := CodeLen;   { a frame store: rdi..r9 untouched }
     { Load the param value (frame -> rax, canonical extension) BEFORE listing it
-      resident, so EmitLoadVar reads the frame slot rather than the register. }
-    EmitLoadVar(sy);
-    if nextReg = 14 then begin EmitAsmX64(['mov r14, rax']); end
-    else begin EmitAsmX64(['mov r15, rax']); end;
+      resident, so EmitLoadVar reads the frame slot rather than the register.
+      An 8-byte param whose argument register is still intact (nothing ran
+      since the spills) is copied from there instead: 3 bytes, not 7. }
+    argReg := X64ArgRegIntact(sy);
+    if argReg >= 0 then
+      X64EmitArgCopy(nextReg, sy, argReg)
+    else
+    begin
+      EmitLoadVar(sy);
+      if nextReg = 14 then begin EmitAsmX64(['mov r14, rax']); end
+      else begin EmitAsmX64(['mov r15, rax']); end;
+    end;
+    if argIntact then X64ArgIntactAt := CodeLen;   { rax and r14/r15 only }
+    if PxxDbgWants('a.argcopy', '*') then
+      WriteLn(StdErr, 'PXXDBG a.argcopy ', Ord(argReg >= 0), ' ', Procs[CurProc].Name, ' ', Syms[sy].Name);
     RcResidentSym[RcResidentCount] := sy;
     RcResidentReg[RcResidentCount] := nextReg;
     RcResidentSaveOff[RcResidentCount] := saveOff;
@@ -16724,6 +16807,7 @@ end;
 
 procedure UnifiedResidencyAssign;
 var k, j, t, best, bestCnt, lbl, si, nsyms: Integer;
+    argIntact: Boolean; argReg: Integer;
     islot, fslot, nFree, reg, saveOff: Integer;
     FreeGpr: array[0..3] of Integer;
     Counts: array[0..MAX_LOOPSYM_SCAN - 1] of Integer;
@@ -16884,14 +16968,23 @@ begin
     else
     begin
       reg := FreeGpr[islot];
+      argIntact := X64ArgIntactAt = CodeLen;
       EmitAsmX64(['mov [rbp+%], %r64', saveOff, reg]);    { save the caller's r12..r15 }
+      if argIntact then X64ArgIntactAt := CodeLen;          { a frame store: rdi..r9 untouched }
       if not ResidentFirstAccessIsStore(si) then
       begin
-        EmitLoadVar(si);                                  { rax = canonical frame value (register not yet listed) }
-        EmitAsmX64(['mov %r64, rax', reg]);
+        argReg := X64ArgRegIntact(si);
+        if argReg >= 0 then
+          X64EmitArgCopy(reg, si, argReg)                   { the param's own argument register }
+        else
+        begin
+          EmitLoadVar(si);                                  { rax = canonical frame value (register not yet listed) }
+          EmitAsmX64(['mov %r64, rax', reg]);
+        end;
       end
       else if PxxDbgWants('a.resinit', '*') then
         WriteLn(StdErr, 'PXXDBG a.resinit skip ', Procs[CurProc].Name, ' ', Syms[si].Name);
+      if argIntact then X64ArgIntactAt := CodeLen;          { rax and r12..r15 only: rdi..r9 untouched }
       RcResidentSym[RcResidentCount] := si;
       RcResidentReg[RcResidentCount] := reg;
       RcResidentSaveOff[RcResidentCount] := saveOff;
