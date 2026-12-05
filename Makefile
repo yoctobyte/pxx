@@ -20214,6 +20214,9 @@ test-core: $(COMPILER)
 	# sizeof "literal" in a braced initializer is an integer constant (gnulib regerror)
 	./$(COMPILER) test/c_sizeof_string_in_an_array_initializer.c $(TESTTMP)/csizeofstr > /dev/null
 	tools/expect_same.sh csizeofstr "$$($(TESTTMP)/csizeofstr)" "4 0 8 17 2"
+	# GNU range designator with expression bounds (gnulib regex utf8_sb_map)
+	./$(COMPILER) test/c_gnu_range_designator_with_expression_bounds.c $(TESTTMP)/crangeexpr > /dev/null
+	tools/expect_same.sh crangeexpr "$$($(TESTTMP)/crangeexpr)" "ff ff 0 | 0 9 9 | 6 0 5 6"
 	# the overflow builtins where there is no __int128 (i386, arm32): exact
 	# against gcc -m32 for 8..64-bit signed/unsigned operands and results
 	./$(COMPILER) --target=i386 test/c_overflow_builtins_without_int128.c $(TESTTMP)/covf386 > /dev/null

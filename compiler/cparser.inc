@@ -14914,8 +14914,9 @@ var CBraceDesignatorEnd: Integer;   { CBraceDesignatorExprIdx: token index of th
 
 { Fold a `[expr]` designator index starting at token tokIdx with the constant
   folder, without moving the parser: a non-negative constant below 2^16 whose
-  expression ends exactly at a `]`, else -1. A range (`...`) or a name that is
-  not a constant answers -1, so the caller keeps its old refusal. }
+  expression ends exactly at a `]`, else -1. A range `lo ... hi` answers hi.
+  A name that is not a constant answers -1, so the caller keeps its old
+  refusal. }
 function CBraceDesignatorExprIdx(tokIdx: Integer): Integer;
 var savePos: Integer; saveNonConst: Boolean; v: Int64;
 begin
@@ -14925,6 +14926,16 @@ begin
   CConstExprSawNonConst := False;
   TokPos := tokIdx; Next;
   v := CEvalConstExpr;
+  { GNU range `[lo ... hi]` with expression bounds: answer hi, the highest
+    index it fills, as the literal-range arm does. gnulib regex's utf8_sb_map
+    is `{ [0 ... 0x80 / BITSET_WORD_BITS - 1] = BITSET_WORD_MAX }`; bailing
+    left it all 0, so no bracket expression (`[a-z]`) ever matched. }
+  if (CurTok.Kind = tkDot) and (Tokens[TokPos].Kind = tkDot) and
+     (Tokens[TokPos + 1].Kind = tkDot) and (v >= 0) then
+  begin
+    Next; Next; Next;
+    v := CEvalConstExpr;
+  end;
   if (CurTok.Kind = tkRBrack) and (not CConstExprSawNonConst) and
      (v >= 0) and (v < $10000) then
   begin
