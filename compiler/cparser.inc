@@ -391,6 +391,8 @@ function CDeclSectionName(typeIdx: Integer): AnsiString; forward;
 function CDeclSectionNameAt(typeIdx, curIdx: Integer): AnsiString; forward;
 function CDeclCtorKind(typeIdx: Integer): Integer; forward;
 function CDeclUsed(typeIdx: Integer): Boolean; forward;
+function CTokIsMsAbi(k: Integer): Boolean; forward;
+function CDeclMsAbi(typeIdx: Integer): Boolean; forward;
 procedure CMarkUsedProc(procIdx: Integer); forward;
 procedure CRegisterCtor(procIdx, kind: Integer); forward;
 procedure CApplyProcSection(procIdx: Integer; const nm: AnsiString); forward;
@@ -8636,7 +8638,30 @@ function CParseFnSigGroup(fpRet: TTypeKind; fpRetElemTk, fpRetElemRec, fpRetRec:
 var
   fpPType: TTypeKind;
   fpSig, fpRi: Integer;
+  fpMsAbi: Boolean;   { the declarator group before the parameters said ms_abi }
+  fpMk, fpMkDepth: Integer;
 begin
+  { `ret (__attribute__((ms_abi)) *name)(params)`: CurTok is the parameter
+    list's `(`, Tokens[TokPos-2] the `)` closing the declarator group; the
+    lexer left the mark on a token inside it (the `*`). }
+  fpMsAbi := False;
+  if CAttrMsAbiTokCount > 0 then
+  begin
+    fpMk := TokPos - 2;
+    fpMkDepth := 0;
+    while fpMk >= 0 do
+    begin
+      if CTokIsMsAbi(fpMk) then fpMsAbi := True;
+      if Tokens[fpMk].Kind = tkRParen then Inc(fpMkDepth)
+      else if Tokens[fpMk].Kind = tkLParen then
+      begin
+        Dec(fpMkDepth);
+        if fpMkDepth <= 0 then Break;
+      end;
+      if fpMkDepth <= 0 then Break;   { no group: `ret name(params)` }
+      Dec(fpMk);
+    end;
+  end;
   CFnSigNParams := 0;
   CFnSigVariadic := False;
   if CurTok.Kind = tkLParen then
@@ -8711,6 +8736,7 @@ begin
   fpSig := RegisterProc('$cfnptr', True, fpRet, CFnSigNParams, CFnSigPNames, CFnSigPTypes);
   Procs[fpSig].BodyAddr := -1;
   ProcCdecl[fpSig] := True;          { C ABI (System V) for the indirect call }
+  ProcMsAbi[fpSig] := fpMsAbi;
   { The record ids and the by-value decision, exactly as a named C function's
     declaration does them. A fn-pointer signature is a CALLER-ONLY signature --
     there is no body and no param sym anywhere -- so this is the only place
@@ -23084,6 +23110,13 @@ begin
   procVis := CDeclVisibility(TokPos - 1);
   procCtorKind := CDeclCtorKind(TokPos - 1);
   procUsed := CDeclUsed(TokPos - 1);
+  { ms_abi on a function itself (a body the firmware calls, or a direct
+    call to one) is not modelled; refused rather than compiled in SysV. Only
+    the indirect call through an ms_abi pointer is (ProcMsAbi). }
+  if (TargetArch = TARGET_X86_64) and (TargetKernel <> KERNEL_WINDOWS) and
+     CDeclMsAbi(TokPos - 1) then
+    Error('C: __attribute__((ms_abi)) on a function is not supported yet; '
+      + 'only a call through an ms_abi function pointer is (EFI protocol members)');
   procNaked := CDeclTokFlag(TokPos - 1, $4000);
   procSecName := CDeclSectionName(TokPos - 1);
   { Default DT_NEEDED soname for an external with no explicit library: math
@@ -27785,6 +27818,37 @@ begin
   begin
     for j := 0 to CAttrUsedTokCount - 1 do
       if CAttrUsedToks[j] = k then begin Result := True; Exit; end;
+    case Tokens[k].Kind of
+      tkLParen: Inc(depth);
+      tkRParen: Dec(depth);
+      tkSemicolon, tkBegin: if depth <= 0 then Exit;
+    end;
+    Inc(k);
+  end;
+end;
+
+{ Does token k carry an ms_abi mark? Linear: the list holds one entry per
+  attribute in the file, and it is read once per declarator. }
+function CTokIsMsAbi(k: Integer): Boolean;
+var j: Integer;
+begin
+  Result := False;
+  for j := 0 to CAttrMsAbiTokCount - 1 do
+    if CAttrMsAbiToks[j] = k then begin Result := True; Exit; end;
+end;
+
+{ Did the declaration starting at typeIdx put ms_abi on a FUNCTION (not on a
+  pointer inside it)? Same range as CDeclUsed. }
+function CDeclMsAbi(typeIdx: Integer): Boolean;
+var k, depth: Integer;
+begin
+  Result := False;
+  if CAttrMsAbiTokCount = 0 then Exit;
+  k := typeIdx;
+  depth := 0;
+  while (k >= 0) and (k < TokCount) do
+  begin
+    if (depth = 0) and CTokIsMsAbi(k) then begin Result := True; Exit; end;
     case Tokens[k].Kind of
       tkLParen: Inc(depth);
       tkRParen: Dec(depth);

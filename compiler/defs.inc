@@ -5440,6 +5440,7 @@ var
   ProcLibrary  : array of Integer; { Strs[] entry for DT_NEEDED name }
   ProcExtName  : array of Integer; { Strs[] link symbol from `external 'lib' name 'sym'`; -1 = use the Pascal routine name }
   ProcWinCb    : array of Boolean; { --os=nt, a routine declared `stdcall`: a callback Windows calls. Every address taken of it (@R, into a variable or a record field such as lpfnWndProc) is winabi's PxxWinCallback adapter, which takes the Microsoft convention; direct calls stay internal. feature-port-windows-pe }
+  ProcMsAbi    : array of Boolean; { a C function-pointer signature declared __attribute__((ms_abi)): an x86-64 indirect call through it is made in the Microsoft x64 convention (rcx, rdx, r8, r9, 32 bytes of shadow space) -- EFI firmware entry points. }
   ProcCdecl    : array of Boolean; { signature uses the C (System V AMD64) convention. Set for a `... cdecl` PROC TYPE so an INDIRECT call through it marshals SysV (int->rdi.., float->xmm0..) instead of PXX's internal all-integer convention — needed for dlsym'd C functions with float args. }
   ProcVariadic : array of Boolean; { C function with a trailing `...` — needs the System V register-save prologue so va_arg can read the variadic args. }
   ProcNamedGP  : array of Integer; { count of named (non-variadic) GP params, for va_start's initial gp_offset }
@@ -8070,6 +8071,12 @@ var
   CAttrUsedTokCount : Integer;
   CUsedProcs      : array of Integer;
   CUsedProcCount  : Integer;
+  { __attribute__((ms_abi)), listed the same way: GRUB declares every EFI
+    protocol member `ret (__attribute__((ms_abi)) *name)(..)`, so the mark
+    lands on the `*` inside the declarator group (CFnGroupIsMsAbi). }
+  CAttrMsAbi      : Boolean;
+  CAttrMsAbiToks  : array of Integer;
+  CAttrMsAbiTokCount : Integer;
   CCtorProcs, CDtorProcs : array of Integer;
   CCtorCount, CDtorCount : Integer;
   CCtorInMain : Integer;   { constructors main's init proc calls (an executable) }

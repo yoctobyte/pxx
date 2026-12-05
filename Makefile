@@ -20199,6 +20199,10 @@ test-core: $(COMPILER)
 	# __attribute__((used)) keeps an uncalled static function (GRUB_MOD_INIT)
 	./$(COMPILER) --emit-obj --freestanding --private-runtime test/c_attribute_used_keeps_a_static_function.c $(TESTTMP)/cattrused.o > /dev/null
 	tools/expect_same.sh cattrused "$$(nm $(TESTTMP)/cattrused.o | awk '$$NF ~ /^(mod_init|mod_fini|unused_plain|reg|answer)$$/ {print $$(NF-1) ":" $$NF}' | LC_ALL=C sort | tr '\n' ' ')" "T:answer U:reg t:mod_fini t:mod_init "
+	# a call through an __attribute__((ms_abi)) pointer is Win64 (EFI protocol members); gcc defines the callees
+	./$(COMPILER) --emit-obj --freestanding --private-runtime test/c_ms_abi_function_pointer_call.c $(TESTTMP)/cmsabi.o > /dev/null
+	gcc -no-pie -o $(TESTTMP)/cmsabi test/c_ms_abi_function_pointer_call_main.c $(TESTTMP)/cmsabi.o
+	tools/expect_same.sh cmsabi "$$($(TESTTMP)/cmsabi)" "12312345720"
 	# the overflow builtins where there is no __int128 (i386, arm32): exact
 	# against gcc -m32 for 8..64-bit signed/unsigned operands and results
 	./$(COMPILER) --target=i386 test/c_overflow_builtins_without_int128.c $(TESTTMP)/covf386 > /dev/null

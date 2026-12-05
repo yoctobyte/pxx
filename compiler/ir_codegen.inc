@@ -8765,6 +8765,36 @@ begin
   else if n = 'pyle_v' then Result := -$93;     { b >= a }
 end;
 
+{ The call itself, for an indirect call through an __attribute__((ms_abi))
+  pointer (ProcMsAbi) off Windows: EFI firmware entry points, which GRUB
+  declares that way. The SysV marshalling ran as for any cdecl pointer --
+  integer args in rdi rsi rdx rcx r8 r9, the rest pushed, rsp 16-aligned,
+  callee in r11 -- and this turns it into the Microsoft x64 frame at the call:
+  32 bytes of shadow space, args 5 and 6 above it, and the pushed args 7.. are
+  already where Win64 wants them, at [rsp+48] once 48 bytes are reserved.
+  rdi/rsi/xmm6-15 are callee-saved there, so nothing more needs keeping.
+  Floating and by-value aggregate arguments, and aggregate results, take a
+  different shape in Win64 and are refused rather than passed wrong. }
+procedure EmitMsAbiCallR11(n: Integer; const sse, agg: array of Boolean; aggRet: Boolean);
+var i: Integer;
+begin
+  for i := 0 to n - 1 do
+    if sse[i] or agg[i] then
+      Error('C: a call through an ms_abi function pointer with a floating-point or '
+        + 'by-value struct argument is not supported yet (integer and pointer arguments are)');
+  if aggRet then
+    Error('C: a call through an ms_abi function pointer returning a struct is not supported yet');
+  EmitAsmX64(['sub rsp, 48']);
+  EmitAsmX64(['mov [rsp+32], r8']);
+  EmitAsmX64(['mov [rsp+40], r9']);
+  EmitAsmX64(['mov r9, rcx']);
+  EmitAsmX64(['mov r8, rdx']);
+  EmitAsmX64(['mov rdx, rsi']);
+  EmitAsmX64(['mov rcx, rdi']);
+  EmitAsmX64(['call r11']);
+  EmitAsmX64(['add rsp, 48']);
+end;
+
 { --os=nt: rax holds the address of a by-value record's private copy; a
   Win64 call wants its bytes when it is 1, 2, 4 or 8 long (k), and the
   address as it is otherwise (k = -1). k = 0 is an ordinary slot. }
@@ -9697,6 +9727,9 @@ begin
           begin
           FloatPoolSave;
           if depthKnown then X64CallCheckKnown;
+          if ProcMsAbi[cpi] and (TargetKernel <> KERNEL_WINDOWS) then
+            EmitMsAbiCallR11(nSlots, slotIsSse, slotIsAgg, IRCallDest[node] >= 0)
+          else
           EmitAsmX64(['call r11']);
           FloatPoolRestore;
           end;

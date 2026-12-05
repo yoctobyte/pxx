@@ -665,6 +665,7 @@ begin
             definition as file-scope asm. feature-c-attribute-naked-and-inline-asm-branches-to-symbols }
           if CAttrHasWord(attrText, 'naked') or CAttrHasWord(attrText, '__naked__') then CAttrNaked := True;
           if CAttrHasWord(attrText, 'used') or CAttrHasWord(attrText, '__used__') then CAttrUsed := True;
+          if CAttrHasWord(attrText, 'ms_abi') or CAttrHasWord(attrText, '__ms_abi__') then CAttrMsAbi := True;
           if CAttrHasWord(attrText, 'constructor') then CAttrCtor := CAttrCtor or 1;
           if CAttrHasWord(attrText, 'destructor') then CAttrCtor := CAttrCtor or 2;
           if CAttrHasWord(attrText, 'section') then CAttrSection := CAttrSectionOf(attrText);
@@ -1692,6 +1693,7 @@ begin
   CAttrNaked := False;
   CAttrCtor := 0;
   CAttrUsed := False; CAttrUsedTokCount := 0;
+  CAttrMsAbi := False; CAttrMsAbiTokCount := 0;
   CAttrSection := '';
   TokCount := 0; TokCharLen := 0;
   CLexVolatilePending := False;
@@ -1762,6 +1764,14 @@ begin
       Inc(CAttrUsedTokCount);
       CAttrUsed := False;
     end;
+    if CAttrMsAbi then
+    begin
+      if CAttrMsAbiTokCount >= Length(CAttrMsAbiToks) then
+        SetLength(CAttrMsAbiToks, 2 * CAttrMsAbiTokCount + 64);
+      CAttrMsAbiToks[CAttrMsAbiTokCount] := TokCount;
+      Inc(CAttrMsAbiTokCount);
+      CAttrMsAbi := False;
+    end;
     if CAttrSection <> '' then
     begin
       CAttrAlignValues[TokCount] := CAttrAlignValues[TokCount] or (CAttrSecIndex(CAttrSection) shl 17);
@@ -1824,6 +1834,7 @@ begin
   CAttrNaked := False;
   CAttrCtor := 0;
   CAttrUsed := False;
+  CAttrMsAbi := False;
   CAttrSection := '';
   SavedLexSource := Source;
   savedSrcPos := SrcPos;
@@ -1915,6 +1926,14 @@ begin
       CAttrUsedToks[CAttrUsedTokCount] := TokCount;
       Inc(CAttrUsedTokCount);
       CAttrUsed := False;
+    end;
+    if CAttrMsAbi then
+    begin
+      if CAttrMsAbiTokCount >= Length(CAttrMsAbiToks) then
+        SetLength(CAttrMsAbiToks, 2 * CAttrMsAbiTokCount + 64);
+      CAttrMsAbiToks[CAttrMsAbiTokCount] := TokCount;
+      Inc(CAttrMsAbiTokCount);
+      CAttrMsAbi := False;
     end;
     if CAttrSection <> '' then
     begin
