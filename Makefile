@@ -30566,6 +30566,11 @@ test-core: $(COMPILER)
 	n=$$(PXXDBG='a.resinit:*' ./$(COMPILER) -O3 test/c_o3_resident_slot_is_dead.c $(TESTTMP)/c_o3dead_c 2>&1 | grep -cE 'a.resinit skip (find|sum) '); \
 	  [ $$n -eq 5 ] || { echo "c_o3dead: $$n entry loads skipped, want 5"; exit 1; }
 	$(TESTTMP)/c_o3dead_c | diff -u test/c_o3_resident_slot_is_dead.expected -
+	# program_invocation_short_name in a program linked from pxx objects (sfdisk)
+	./$(COMPILER) --emit-obj --function-sections test/c_program_invocation_name_in_objects.c $(TESTTMP)/c_pinobj_a.o > /dev/null
+	./$(COMPILER) --emit-obj --function-sections test/c_program_invocation_name_in_objects_b.c $(TESTTMP)/c_pinobj_b.o > /dev/null
+	./$(COMPILER) --link -o $(TESTTMP)/c_pinobj $(TESTTMP)/c_pinobj_a.o $(TESTTMP)/c_pinobj_b.o > /dev/null
+	$(TESTTMP)/c_pinobj | diff -u test/c_program_invocation_name_in_objects.expected -
 	# nodisx units-from-make.sh: an automake depbase= compile (GNU make's own
 	# src/*.o) is a unit; it was dropped, and onsite found no unit for src/ar.o.
 	mkdir -p $(TESTTMP)/ufm_top

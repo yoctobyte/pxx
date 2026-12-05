@@ -20920,6 +20920,7 @@ var firstIdx, callPatch, mainIdx, crtlStart, userTokEnd, lai: Integer;
     cWasmWantsEnv: Boolean;     { ... and whether it must fetch the environment first }
     cSfI: Integer;
     envPi: Integer;   { __pxx_set_environ, for the init thunk }
+    mainArgsPi: Integer;   { __pxx_set_main_args, for the init thunk (x86-64, aarch64) }
     thunkStart, thunkBody: Integer; { init-thunk rewind: see the emitter }
     xtInitThunk: Boolean;           { hosted xtensa object: .init_array thunk }
     ci, finiDtors: Integer;         { C constructors/destructors in the thunks }
@@ -22164,7 +22165,20 @@ begin
         place that has to know. Both carriers hand an initialiser
         (argc, argv, envp) under the ordinary C ABI -- x86-64 puts envp in rdx,
         i386 puts it on the stack. }
-      if TargetArch = TARGET_X86_64 then
+      { x86-64 and aarch64 pass the loader's (argc, argv, envp) on unchanged
+        (the prologue only pushes) to __pxx_set_main_args, which fills
+        program_invocation_name/_short_name from argv[0] as well as environ.
+        Only environ was set here, so an object's program read NULL names:
+        util-linux sfdisk --version printed "(null) from util-linux" (pixx-7c).
+        i386 still sets environ alone. }
+      mainArgsPi := -1;
+      if (TargetArch = TARGET_X86_64) or (TargetArch = TARGET_AARCH64) then
+        mainArgsPi := FindProc('__pxx_set_main_args');
+      if (mainArgsPi >= 0) and (TargetArch = TARGET_X86_64) then
+        EmitCallProc(mainArgsPi)
+      else if (mainArgsPi >= 0) and (TargetArch = TARGET_AARCH64) then
+        EmitCallProc(mainArgsPi)
+      else if TargetArch = TARGET_X86_64 then
       begin
         EmitAsmX64(['mov rdi, rdx']); { (envp, from ld.so) }
         EmitCallProc(envPi);

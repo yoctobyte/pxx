@@ -835,6 +835,23 @@ char **__pxx_startup_envp;
    which for the main thread is the process's end. */
 static int crtl_main_tid_word;
 
+static void crtl_set_progname(char *a0)
+{
+  char *p;
+  program_invocation_name = a0;
+  program_invocation_short_name = a0;
+  for (p = a0; *p; p++)
+    if (*p == '/') program_invocation_short_name = p + 1;
+}
+
+/* An object's or a .so's init thunk: the loader's (argc, argv, envp). */
+void __pxx_set_main_args(int argc, char **argv, char **envp)
+{
+  __pxx_set_environ(envp);
+  if (argc > 0 && argv && argv[0])
+    crtl_set_progname(argv[0]);
+}
+
 void __pxx_run_initializers(long *sp)
 {
   long argc = sp[0];
@@ -843,13 +860,8 @@ void __pxx_run_initializers(long *sp)
 #endif
   __pxx_startup_envp = (char **)(sp + argc + 2);
   __pxx_set_environ((char **)(sp + argc + 2));
-  if (argc > 0 && sp[1]) {
-    char *a0 = (char *)sp[1], *p;
-    program_invocation_name = a0;
-    program_invocation_short_name = a0;
-    for (p = a0; *p; p++)
-      if (*p == '/') program_invocation_short_name = p + 1;
-  }
+  if (argc > 0 && sp[1])
+    crtl_set_progname((char *)sp[1]);
 #if defined(__xtensa__) && defined(__PXXRT_MARKER)
   {
     __pxx_initfn *p;

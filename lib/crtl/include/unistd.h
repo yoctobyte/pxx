@@ -44,6 +44,11 @@
    bug-a-c-a-shared-library-never-runs-its-initialisation */
 extern char **environ;
 void __pxx_set_environ(char **envp);
+/* The init thunk of an OBJECT or a .so (x86-64, aarch64): called with the
+   (argc, argv, envp) the loader hands every initialiser, it fills environ and
+   program_invocation_name/_short_name, which only the entry stub of a pxx
+   PROGRAM set before (util-linux printed "(null) from util-linux"). */
+void __pxx_set_main_args(int argc, char **argv, char **envp);
 
 int close(int fd);
 /* closefrom: close every descriptor >= lowfd (glibc 2.34, the BSDs).
