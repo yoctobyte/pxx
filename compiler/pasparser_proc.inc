@@ -1671,6 +1671,7 @@ var
   gfFound: Boolean;
   savedMIO: Integer;   { MethImplOwnerCi across this decl -- see defs.inc }
   inlineBodyNode: Integer;   { retained body root for inline expansion }
+  ocSeq, ocAsg, ocLhs, ocLit: Integer;   { object ctor: Result := True on entry }
   pw, pnWords, wlo, whi: Integer;   { ARM32 word-based param spill (int64 = 2 words) }
   xtVReg, xtVReg2, xtInBias: Integer;  { xtensa: incoming param word -> register,
                                          and the frame bias of the stack args }
@@ -2673,6 +2674,21 @@ begin
         deciding Self for themselves and agreeing on nothing.
         bug-p-a-static-class-functions-address-carries-a-hidden-self }
       implNoSelf := UMthNoSelf[mmi];
+      { THE IMPLEMENTATION OF AN OLD-STYLE OBJECT'S CONSTRUCTOR is a Boolean
+        function, as its declaration already says (ParseRecordMethodDecl): the
+        header `constructor TObj.Init(...)` spells no result, so without this
+        the body had no `Result`, `Fail` had nothing to clear, and the call
+        returned whatever the register held. Read from the DECLARATION's row,
+        the same rule implNoSelf follows just above. A Delphi record
+        constructor is declared as a procedure and is untouched.
+        feature-p-legacy-value-object-types }
+      if UMthIsCtor[mmi] and UClsIsRecord[methOwnerCi] and (not isClassCtorImpl) and
+         (UMthProc_[mmi] >= 0) and (Procs[UMthProc_[mmi]].RetType = tyBoolean) and
+         Procs[UMthProc_[mmi]].IsFunc then
+      begin
+        isFunc := True;
+        retType := tyBoolean;
+      end;
     end;
   end;
 
@@ -4300,7 +4316,40 @@ begin
               ' spec-host=', SpecBodyHostUnitIdx,
               ' param-unit=', savedBodyUnitIdx,
               ' FindSym(Self)=', FindSym('Self'));
-    inlineBodyNode := WrapManagementOps(procIdx, ParseBlockAST);
+    inlineBodyNode := ParseBlockAST;
+    { An old-style object constructor's Boolean result is True unless `Fail`
+      runs: set it first, so a body that never mentions it answers True, as
+      fpc does. feature-p-legacy-value-object-types }
+    if CurProcIsObjectCtor and (inlineBodyNode >= 0) and
+       ((ASTKind[inlineBodyNode] = AN_BLOCK) or (ASTKind[inlineBodyNode] = AN_SEQ)) and
+       (FindSym('Result') >= 0) then
+    begin
+      ocSeq := AllocNode(AN_SEQ);
+      ocAsg := AllocNode(AN_ASSIGN);
+      ocLhs := AllocNode(AN_IDENT);
+      ASTIVal[ocLhs] := FindSym('Result');
+      ASTTk[ocLhs] := Ord(tyBoolean);
+      ocLit := AllocNode(AN_BOOL_LIT);
+      ASTIVal[ocLit] := 1;
+      ASTTk[ocLit] := Ord(tyBoolean);
+      ASTLeft[ocAsg] := ocLhs;
+      ASTRight[ocAsg] := ocLit;
+      ASTTk[ocAsg] := Ord(tyBoolean);
+      ASTLeft[ocSeq] := ocAsg;
+      { the body is a statement SEQ chain (or a BLOCK holding one): the
+        assignment becomes its new head }
+      if ASTKind[inlineBodyNode] = AN_BLOCK then
+      begin
+        ASTRight[ocSeq] := ASTLeft[inlineBodyNode];
+        ASTLeft[inlineBodyNode] := ocSeq;
+      end
+      else
+      begin
+        ASTRight[ocSeq] := inlineBodyNode;
+        inlineBodyNode := ocSeq;
+      end;
+    end;
+    inlineBodyNode := WrapManagementOps(procIdx, inlineBodyNode);
     ClassifyProcResultFresh(procIdx, inlineBodyNode);
     ClassifyParamStays(procIdx, inlineBodyNode);
     CurrentUnitIdx := savedBodyUnitIdx;

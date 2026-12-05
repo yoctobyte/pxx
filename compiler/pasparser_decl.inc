@@ -5924,6 +5924,18 @@ begin
       Error('a record constructor must have at least one parameter without a default value');
   end;
 
+  { AN OLD-STYLE OBJECT'S CONSTRUCTOR RETURNS A BOOLEAN: `ok := o.Init(4)` and
+    `if o.Init(7) then` are FPC, True unless the body ran `Fail`. Registered as
+    a procedure it compiled and returned whatever the result register held --
+    measured FALSE where fpc prints TRUE, a silent wrong answer. A record (Delphi)
+    constructor stays a procedure; that is what tells the two apart later
+    (CurProcIsObjectCtor). feature-p-legacy-value-object-types }
+  if isCtor and isObjectType then
+  begin
+    isFunc := True;
+    retTk := tyBoolean;
+  end;
+
   recNm := GetTokenStrFromRaw(UClsNOff[ci], UClsNLen[ci]);
   fullNm := recNm + '.' + mname;
 

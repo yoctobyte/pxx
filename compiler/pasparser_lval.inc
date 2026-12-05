@@ -3879,8 +3879,16 @@ begin
             non-AN_IDENT receiver keeps the old behaviour, which refuses rather
             than answering wrongly.
             bug-p-a-constructor-reached-through-an-instance-is-typed-integer-so-its-value-is-wrong }
+          { ...EXCEPT an old-style OBJECT's constructor, whose value is its
+            Boolean success, not the receiver: `ok := o.Init(4)` stored `o`.
+            Registered as a Boolean function on a record-lowered type, which a
+            Delphi record or class constructor never is.
+            feature-p-legacy-value-object-types }
           if (mmi >= 0) and UMthIsCtor[mmi] and (ctorSelfN >= 0) and
-             (ASTKind[ctorSelfN] = AN_IDENT) then
+             (ASTKind[ctorSelfN] = AN_IDENT) and
+             not (Procs[mpi].IsFunc and (Procs[mpi].RetType = tyBoolean) and
+                  (ctorSelfRec >= REC_UCLASS_BASE) and
+                  UClsIsRecord[ctorSelfRec - REC_UCLASS_BASE]) then
           begin
             ctorValN := AllocNode(AN_IDENT);
             ASTIVal[ctorValN] := ASTIVal[ctorSelfN];

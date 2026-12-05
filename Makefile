@@ -26937,6 +26937,14 @@ test-core: $(COMPILER)
 	grep -q '^pascal26:54: error: Dispose with a constructor/destructor argument is not supported' $(TESTTMP)/objctorfail26.ROW_DISPOSE.log
 	./$(COMPILER) test/test_object_value_ctor_fail.pas $(TESTTMP)/objctorfail26ok
 	test -e $(TESTTMP)/objctorfail26ok
+	# An object constructor's VALUE is a Boolean, True unless `Fail` ran (FPC
+	# cmsgs.pas:124): `ok := o.Init(4)` used to store the receiver and `if
+	# o.Init(7)` read a leftover register. fpc 3.2.2 the oracle, -O0 and -O2.
+	# feature-p-legacy-value-object-types
+	./$(COMPILER) test/object_constructor_result_and_fail.pas $(TESTTMP)/objctorres26 > /dev/null
+	$(TESTTMP)/objctorres26 | diff -u test/object_constructor_result_and_fail.expected -
+	./$(COMPILER) -O2 test/object_constructor_result_and_fail.pas $(TESTTMP)/objctorres26o2 > /dev/null
+	$(TESTTMP)/objctorres26o2 | diff -u test/object_constructor_result_and_fail.expected -
 	# A TYPECAST TO AN ENUM TYPE IN A CONSTANT EXPRESSION. pxx has no tyEnum,
 	# so TypeIsOrdinal has no enum family and the const-cast door's alias arm
 	# could not answer for one: `const K = TE(2)` was `not a constant`.

@@ -7387,7 +7387,7 @@ var
   slClampPre: Integer;   { a frozen-string SetLength's clamp statements, run before it (ClampFrozenSetLenCount) }
   smci, smmii, smpii, smcallNode, smselfArg, smLastArg, smArgSeq, smMai, smSelfIdx: Integer;
   smArityBad: Boolean;   { the bare implicit-Self site already reported arity by NAME -- see its call tail }
-  castPrevTok, qUnit: Integer;
+  castPrevTok, qUnit, failLit: Integer;
   castFieldName: AnsiString; castTk: TTypeKind;
   { aliasIdx / fieldNode / indexNode / castRec / castElemTk / castElemRec /
     pcharCast, and before them castDerefRem / castDerefBaseTk /
@@ -8102,6 +8102,23 @@ begin
           Next; ParseExpr; Expect(tkRParen, ')');
           ASTLeft[node] := CurASTNode;
         end;
+      end
+      { `Fail` -- the standard procedure valid only inside an old-style object
+        constructor: leave it with the result False (FPC cmsgs.pas:124). With no
+        VMT and no allocation of its own here, that is the whole of it; the
+        caller's `New(p, Init(...))` is what frees and nils on False. A user
+        symbol or routine named Fail still shadows, as for Exit.
+        feature-p-legacy-value-object-types }
+      else if CaseEqual(name, 'Fail') and (not ownNameLV) and
+              (FindSym(name) < 0) and (FindProc(name) < 0) and
+              CurProcIsObjectCtor then
+      begin
+        node := AllocNode(AN_EXIT);
+        Next;
+        failLit := AllocNode(AN_BOOL_LIT);
+        ASTIVal[failLit] := 0;
+        ASTTk[failLit] := Ord(tyBoolean);
+        ASTLeft[node] := failLit;
       end
       else if (CaseEqual(name, 'Break') or CaseEqual(name, 'Continue')) and
               (not ownNameLV) and

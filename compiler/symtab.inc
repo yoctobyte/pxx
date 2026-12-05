@@ -13308,6 +13308,26 @@ begin
   Result := FindUMeth(ci, name);
 end;
 
+function FindUMethByProc(ci, procIdx: Integer): Integer; forward;
+
+function CurProcIsObjectCtor: Boolean;
+{ Is the body being parsed an old-style OBJECT's constructor? Asked from what
+  is already recorded rather than a new column: a constructor method
+  (UMthIsCtor) of a record-lowered type (UClsIsRecord) whose proc returns
+  Boolean. A Delphi RECORD constructor is registered as a procedure, so the
+  return type is the discriminator (see ParseRecordMethodDecl).
+  feature-p-legacy-value-object-types }
+var ci, m: Integer;
+begin
+  Result := False;
+  if (CurProc < 0) or (CurSelfClass < REC_UCLASS_BASE) then Exit;
+  ci := CurSelfClass - REC_UCLASS_BASE;
+  if not UClsIsRecord[ci] then Exit;
+  if Procs[CurProc].RetType <> tyBoolean then Exit;
+  m := FindUMethByProc(ci, CurProc);
+  Result := (m >= 0) and UMthIsCtor[m];
+end;
+
 function FindUMethByProc(ci, procIdx: Integer): Integer;
 { The UMeth entry bound to a specific proc — an overloaded method's impl must
   update ITS OWN entry (slot/proc mapping), not the first name match. }
