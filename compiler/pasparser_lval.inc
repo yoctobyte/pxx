@@ -9141,16 +9141,31 @@ end;
   declaration of the same name still wins (symtab.inc:6215).
   bug-p-a-cast-to-an-array-type-is-not-recognised }
 function EnsureArrayPtrAlias(const nm: AnsiString): Integer;
-var apAi, apNOff, apI: Integer;
+{ The hidden pointer alias an array-type VALUE cast (`TArr(aa)[1]`) stands for,
+  minted once per ARRAY TYPE ROW and reused.
+
+  It is named `$arrptr<row>`, never `nm`. Registered under the array's own name
+  (as it first was), it answered every LATER FindTypeAlias(nm): the cast site
+  then took it for an ordinary pointer alias, skipped the address-of, and used
+  the operand's VALUE as the address -- the first `t4(x)[i]` in a program read
+  x's bytes and every later one segfaulted (or read garbage), FPC entfile.pas:376
+  being two of them in one statement. Keyed by the ROW, two functions' local
+  `tb` types of different sizes cannot share a row either.
+  bug-p-a-statement-headed-by-an-array-type-cast-is-undefined }
+var apAi, apNOff, apI: Integer; apKey, apNum: AnsiString;
 begin
   Result := -1;
   apAi := FindArrayType(nm);
   if apAi < 0 then Exit;
+  Str(apAi, apNum);
+  apKey := '$arrptr' + apNum;
+  Result := FindTypeAlias(apKey);
+  if Result >= 0 then Exit;
   apNOff := TokCharLen;
-  for apI := 1 to Length(nm) do
+  for apI := 1 to Length(apKey) do
   begin
     if TokCharLen >= STRING_CAP then Error('token char buffer overflow');
-    TokChars[TokCharLen] := nm[apI];
+    TokChars[TokCharLen] := apKey[apI];
     Inc(TokCharLen);
   end;
   { RegisterGeneralAlias reads the LastTypePointer* globals for a tyPointer
@@ -9164,7 +9179,7 @@ begin
   LastTypePointerBaseTk    := ArrTypeElemTk[apAi];
   LastTypePointerBaseRec   := ArrTypeElemRec[apAi];
   LastTypePointerElemArrAi := apAi;
-  RegisterGeneralAlias(apNOff, Length(nm), Ord(tyPointer), REC_NONE);
+  RegisterGeneralAlias(apNOff, Length(apKey), Ord(tyPointer), REC_NONE);
   LastTypePointerElemArrAi := -1;   { a global: leaving it set poisons the next
                                       unrelated alias registration (defs.inc:5895) }
   Result := AliasCount - 1;

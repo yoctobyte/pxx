@@ -27071,6 +27071,14 @@ test-core: $(COMPILER)
 	@# hit the ORIGINAL storage, so a materialising implementation prints 30.
 	./$(COMPILER) test/test_cast_to_array_type.pas $(TESTTMP)/test_ctat26
 	tools/expect_same.sh test_ctat26 "$$($(TESTTMP)/test_ctat26)" "$$(cat test/test_cast_to_array_type.expected)"
+	# A statement HEADED by an array-type cast (`t4(x)[1] := 9`, FPC
+	# entfile.pas:376) stores through the reinterpreted bytes, and every
+	# cast after the first still takes the operand's address (the hidden
+	# alias used to be registered under the array's own name, so the second
+	# cast read x's value as an address). Also a same-named local type of
+	# another size, and a variable of the array type after casts. fpc 3.2.2.
+	./$(COMPILER) test/array_type_cast_as_a_statement_target.pas $(TESTTMP)/arrcaststmt26 > /dev/null
+	$(TESTTMP)/arrcaststmt26 | diff -u test/array_type_cast_as_a_statement_target.expected -
 	@# ...and the pointee low bound on an INLINE pointer-alias cast, which the
 	@# above reaches only by delegation. Both faces: `viacast=` read 0 against
 	@# fpc's 99, and `wrote=` STORED INTO THE NEIGHBOUR (lo[4], not lo[2]).

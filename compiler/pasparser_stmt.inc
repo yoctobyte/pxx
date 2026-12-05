@@ -9966,7 +9966,13 @@ begin
           if (node = -1) and (Tokens[TokPos].Kind = tkLParen) and
              ((IsRecordType(name) <> REC_NONE) or (FindTypeAlias(name) >= 0) or
               (BuiltinPtrNameElemTk(name) <> tyUnknown) or
-              CaseEqual(name, 'pchar') or CaseEqual(name, 'pansichar')) then
+              CaseEqual(name, 'pchar') or CaseEqual(name, 'pansichar') or
+              { ...and a named ARRAY type, `TBytes4(x)[i] := v`: the
+                expression parser already reads through that cast, and the
+                statement form fell to "undefined variable" (FPC
+                entfile.pas:376, `entryreal_bytes(result)[i] := ..`).
+                bug-p-a-statement-headed-by-an-array-type-cast-is-undefined }
+              ((FindArrayType(name) >= 0) and (FindSym(name) < 0))) then
           begin
             { A cast-headed statement handed WHOLE to the expression parser,
               which already builds this chain correctly -- it is what the right
