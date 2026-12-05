@@ -6323,6 +6323,30 @@ begin
     end;
 end;
 
+{ ...and on i386, a RUNTIME global that nothing left after DCE refers to: no
+  ELF symbol of its own (ObjDataIsCandidate), no code reference into its range
+  (GlobFix), no initialiser naming it (CDR). The pass's own check below still
+  abandons the plan if any section-relative reference lands in a hole. The
+  heap's FreeBins (512 B) sat in every C object, GRUB i386-pc's 28 kernel
+  objects included, which have a hard size limit.
+  feature-i386-objects-drop-unreferenced-class-slots }
+function ObjBssRuntimeDead(i: Integer): Boolean;
+var k, o, n: Integer;
+begin
+  Result := False;
+  if TargetArch <> TARGET_I386 then Exit;
+  if (Syms[i].Kind <> skGlobal) or SymOffIsData(Syms[i].Offset) or (Syms[i].Offset < 0) then Exit;
+  if (SymAllocSize[i] <= 0) or ObjDataIsCandidate(i) or ObjDataIsImport(i) then Exit;
+  o := Syms[i].Offset;
+  n := SymAllocSize[i];
+  for k := 0 to GlobFixCount - 1 do
+    if (not SymOffIsData(GlobFix[k].BSSoff)) and (GlobFix[k].BSSoff >= o) and
+       (GlobFix[k].BSSoff < o + n) then Exit;
+  for k := 0 to CDRCount - 1 do
+    if (CDRKind[k] = CDR_SYM) and (CDRTarget[k] = i) then Exit;
+  Result := True;
+end;
+
 procedure ObjBssPlanImportDrops;
 var i, k, a, len, t: Integer;
     ok: Boolean;
@@ -6331,7 +6355,7 @@ begin
   ObjBssDropTotal := 0;
   a := ObjSecAlign(ReqBssAlign);
   for i := 0 to SymCount - 1 do
-    if ObjDataIsImport(i) and (not SymOffIsData(Syms[i].Offset)) and
+    if (ObjDataIsImport(i) or ObjBssRuntimeDead(i)) and (not SymOffIsData(Syms[i].Offset)) and
        (SymAllocSize[i] >= a) then
     begin
       len := (SymAllocSize[i] div a) * a;

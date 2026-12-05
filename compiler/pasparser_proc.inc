@@ -8919,6 +8919,10 @@ begin
 
   EmitProcEpilog(-1);
   PatchProcPrologue(patchPos, FrameSize);
+  { the body's extent: without it DCE took the section's code for code no
+    body owns, whose calls are roots, and could drop no unit finalization
+    even where nothing runs it (DceComputeLive). feature-i386-objects-drop-unreferenced-class-slots }
+  SetProcBodyEndHere(procIdx);
 
   SymRollbackTo(savedSC); FrameSize := savedFS;
   GotoLabelCount := savedGLC; GotoFixupCount := savedGFC;
@@ -9029,6 +9033,7 @@ begin
 
   EmitProcEpilog(-1);
   PatchProcPrologue(patchPos, FrameSize);
+  SetProcBodyEndHere(procIdx);   { its extent, as a unit section's (DCE) }
   SymRollbackTo(savedSC); FrameSize := savedFS;
   CurProc := -1;
 end;

@@ -1448,11 +1448,20 @@ begin
   DceWhyNow := DCE_WHY_ENTRY;
   i := 0;
   while i < EntryRootCount do begin DceMark(EntryRootProc[i]); Inc(i); end;
-  DceWhyNow := DCE_WHY_FINI;
-  i := 0;
-  while i < FiniProcCount do begin DceMark(FiniProcs[i]); Inc(i); end;
-  DceWhyNow := DCE_WHY_FINIRUN;
-  DceMark(FiniRunnerProc);
+  { NOTHING RUNS FINALIZERS IN A FREESTANDING OBJECT WITHOUT A main: its fini
+    thunk does not call the runner (cparser.inc, finiRunner) and there is no
+    entry stub to. Rooting them kept pxxcio's exit path -- __pxx_atexit_run
+    and PXXNilRef, ~700 B -- in every such object; GRUB i386-pc's kernel has
+    28 of them and a hard size limit. feature-i386-objects-drop-unreferenced-class-slots }
+  if not (EmitObjMode and FreestandingMode and (FiniThunkOff < 0) and
+          (EntryRootCount = 0) and not CTokensMentionMain) then
+  begin
+    DceWhyNow := DCE_WHY_FINI;
+    i := 0;
+    while i < FiniProcCount do begin DceMark(FiniProcs[i]); Inc(i); end;
+    DceWhyNow := DCE_WHY_FINIRUN;
+    DceMark(FiniRunnerProc);
+  end;
   { AN OBJECT'S CALLERS ARE NOT IN THE OBJECT. Everything this object exports is
     reachable by definition -- that is what exporting means -- and no edge inside
     the image says so. Without this loop the pass is correct and useless: it
