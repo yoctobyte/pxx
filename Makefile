@@ -20480,6 +20480,12 @@ test-core: $(COMPILER)
 	 fi
 	./$(COMPILER) test/casm_barrier.c $(TESTTMP)/casmbarrier26
 	tools/expect_same.sh casmbarrier26 "$$($(TESTTMP)/casmbarrier26)" "43 2"
+	# An empty template whose output is tied to a DIFFERENT input copies it
+	# (grub_absolute_pointer); the copy was dropped. gcc -O0 oracle values.
+	./$(COMPILER) test/c_empty_asm_tied_input_copies.c $(TESTTMP)/ceat26
+	tools/expect_same.sh ceat26 "$$($(TESTTMP)/ceat26)" "c 77 42 5 7 15"
+	./$(COMPILER) --target=i386 test/c_empty_asm_tied_input_copies.c $(TESTTMP)/ceat32
+	tools/expect_same.sh ceat32 "$$($(TESTTMP)/ceat32)" "c 77 42 5 7 15"
 	# An `"m"` operand costs NO register: it is a frame slot, `[rbp+disp32]`,
 	# the same operand form a named local takes. It used to be `[reg]` with a
 	# pool entry pinned to hold the ADDRESS -- correct, and one register per

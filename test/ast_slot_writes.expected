@@ -326,6 +326,7 @@ AN_ASM Left startOff
 AN_ASM Right asmLen
 AN_ASM Right blkLen
 AN_ASM Right len
+AN_ASSIGN Left CAsmOps[CAsmOps[asmI].TiedTo].Expr
 AN_ASSIGN Left CAsmOps[i].Expr
 AN_ASSIGN Left CloneAST(lhsNode)
 AN_ASSIGN Left CloneAST(valNode)
@@ -451,6 +452,7 @@ AN_ASSIGN Right ASTLeft[pairNode]
 AN_ASSIGN Right ASTRight[pairNode]
 AN_ASSIGN Right AllocNode(AN_BINOP)
 AN_ASSIGN Right AllocNode(AN_INT_LIT)
+AN_ASSIGN Right CAsmOps[asmI].Expr
 AN_ASSIGN Right CAsmOps[i].Expr
 AN_ASSIGN Right CConvertAsIfAssigned(IntToTypeKind(ASTTk[left]), ASTRight[node])
 AN_ASSIGN Right CConvertAsIfAssigned(IntToTypeKind(ASTTk[lv]), sum)
@@ -738,6 +740,7 @@ AN_BINOP Right zeroNode
 AN_BLOCK Left -1
 AN_BLOCK Left AllocNode(AN_SEQ)
 AN_BLOCK Left WsStmtList
+AN_BLOCK Left asmSeq
 AN_BLOCK Left bHead
 AN_BLOCK Left head
 AN_BLOCK Left mainNode
@@ -1278,6 +1281,7 @@ AN_SEQ Left CWrapStaticInitOnce(head)
 AN_SEQ Left GenMakeAssign(GenMakeIdent(tmpSym, Syms[tmpSym].TypeKind), CloneAST(destNode))
 AN_SEQ Left GenMakeAssign(destNode, GenMakeIdent(tmpSym, Syms[tmpSym].TypeKind))
 AN_SEQ Left asgN
+AN_SEQ Left asmAsn
 AN_SEQ Left asn
 AN_SEQ Left assignNode
 AN_SEQ Left blk
@@ -1308,6 +1312,7 @@ AN_SEQ Left wAssign
 AN_SEQ Right -1
 AN_SEQ Right AllocNode(AN_SEQ)
 AN_SEQ Right GenMakeSeq(ex, -1)
+AN_SEQ Right asmSeq
 AN_SEQ Right bodyNode
 AN_SEQ Right forN
 AN_SEQ Right head

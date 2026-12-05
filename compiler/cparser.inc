@@ -14147,7 +14147,7 @@ end;
 
 function ParseCStatementAST: Integer;
 var node, exprNode, seq, seq2, blk, labOff, labLen: Integer;
-    asmSections, asmStart, asmLen, asmI: Integer; asmEmpty: Boolean;   { GCC inline asm }
+    asmSections, asmStart, asmLen, asmI, asmSeq, asmAsn: Integer; asmEmpty: Boolean;   { GCC inline asm }
     asmGotoSym, asmGotoIdx, asmGotoIdn: Integer;   { asm goto: its hidden exit index (CAsmGotoRewrite) }
     localSawStatic: Boolean;   { a block-scope `static`, wherever it sat among the storage classes }
     localSawThread: Boolean;   { a block-scope `__thread`/`_Thread_local`, likewise. Recorded ONLY to warn: see CWarnFuncScopeThreadLocal }
@@ -14671,7 +14671,24 @@ begin
         if not CAsmOutIsTied(asmI) then
           Error('C: inline asm with an output operand list is not supported'
                 + ' — an empty template cannot have written to it');
-    node := AllocNode(AN_BLOCK); ASTLeft[node] := -1;
+    { ...and a TIED output holds its input's value afterwards, which for
+      `"=r" (p) : "0" (val)` is a different expression: p := val. GRUB's
+      grub_absolute_pointer is exactly that, and dropping the copy left the
+      i386-pc serial driver reading COM ports through an uninitialised local.
+      For a `+r` split the input is a clone of the output, so the copy is
+      x := x, which the purity check above already allowed.
+      bug-c-empty-asm-with-a-matching-input-drops-the-copy }
+    asmSeq := -1;
+    for asmI := CAsmOpCount - 1 downto CAsmOutCount do
+      if CAsmOps[asmI].TiedTo >= 0 then
+      begin
+        asmAsn := AllocNode(AN_ASSIGN);
+        ASTLeft[asmAsn] := CAsmOps[CAsmOps[asmI].TiedTo].Expr;
+        ASTRight[asmAsn] := CAsmOps[asmI].Expr;
+        node := AllocNode(AN_SEQ); ASTLeft[node] := asmAsn; ASTRight[node] := asmSeq;
+        asmSeq := node;
+      end;
+    node := AllocNode(AN_BLOCK); ASTLeft[node] := asmSeq;
     Result := node;
     Exit;
   end;
