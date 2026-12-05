@@ -416,6 +416,8 @@ function CEvalConstExpr: Int64; forward;
 function CEvalConstDeadArm: Int64; forward;
 function CTryParseStaticAssert: Boolean; forward;
 function CEvalConstFloatExpr: Double; forward;
+function CEvalConstFloatPrimary: Double; forward;
+function CConstFloatGroupAt(k: Integer): Boolean; forward;
 function CBraceTopLevelInitCountAt(openIdx: Integer): Integer; forward;
 function CInitCountRecordArrayAt(openIdx, recId: Integer): Integer; forward;
 procedure CSkipCInitElement; forward;
@@ -6858,6 +6860,15 @@ begin
       operand := ParseCExpr;
       if CurTok.Kind = tkComma then Next;   { trailing comma allowed }
       Expect(tkEnd, '}');
+    end
+    else if (castDepth = 0) and IsIntTypeKind(castTk) and (castTk <> tyBoolean) and
+            (castTk <> tyBool8) and CConstFloatGroupAt(TokPos - 1) then
+    begin
+      { `(int) (0.54 * (1L << 8) + 0.5)`: an integer constant, as gcc folds it
+        (CConstFloatGroupAt). The cast below then converts int to int. }
+      operand := AllocNode(AN_INT_LIT);
+      ASTIVal[operand] := Trunc(CEvalConstFloatPrimary());
+      ASTTk[operand] := Ord(tyInt64);
     end
     else
       operand := ParseCUnary();   { recurses — clobbers the CType* globals, so castProcSig was captured above }
@@ -25197,6 +25208,34 @@ end;
   in a static initializer silently folded to 0.0. This parallel chain evaluates
   in Double: float leaves reinterpret IVal as their double bits, integer leaves
   convert numerically. Covers +,-,*,/, unary +/-, parens and a numeric cast. }
+{ Is the operand starting at token k (a float literal, or a parenthesized
+  group) an arithmetic constant with at least one float leaf? Only literals,
+  parentheses and + - * / << >> qualify: what the float folder evaluates.
+  GRUB's jpeg.c IDCT has `(int) ((0.541196100) * (1L << 8) + 0.5)`, which
+  gcc folds to 139. pxx emitted float arithmetic for it (refused under
+  --freestanding), and in a static initializer the integer folder read the
+  float leaf as 0. }
+function CConstFloatGroupAt(k: Integer): Boolean;
+var depth: Integer; sawFloat: Boolean;
+begin
+  Result := False;
+  if (k < 0) or (k >= TokCount) then Exit;
+  if Tokens[k].Kind = tkFloat then begin Result := True; Exit; end;
+  if Tokens[k].Kind <> tkLParen then Exit;
+  depth := 0; sawFloat := False;
+  while k < TokCount do
+  begin
+    case Tokens[k].Kind of
+      tkLParen: Inc(depth);
+      tkRParen: begin Dec(depth); if depth = 0 then begin Result := sawFloat; Exit; end; end;
+      tkFloat: sawFloat := True;
+      tkInteger, tkPlus, tkMinus, tkStar, tkSlash, tkShl, tkShr: ;
+    else Exit;
+    end;
+    Inc(k);
+  end;
+end;
+
 function CEvalConstFloatPrimary: Double;
 var idx: Integer; iv: Int64; dv: Double;
 begin
@@ -25211,6 +25250,13 @@ begin
       while (CurTok.Kind <> tkRParen) and (CurTok.Kind <> tkEOF) do Next;
       if CurTok.Kind = tkRParen then Next;
       Result := CEvalConstFloatPrimary();
+    end
+    else if not CConstFloatGroupAt(TokPos - 2) then
+    begin
+      { no float leaf inside: an integer group such as `(1L << 8)`, which
+        this chain has no shift for }
+      Result := CEvalConstExpr;
+      if CurTok.Kind = tkRParen then Next;
     end
     else
     begin
@@ -25488,6 +25534,9 @@ begin
         on the recursive call: bare `CEvalConstPrimary` would read this function's
         own Result, not recurse. }
       CConstCast(castKnown, castU, castW, castBits);
+      if castKnown and (castBits > 1) and CConstFloatGroupAt(TokPos - 1) then
+        Result := Trunc(CEvalConstFloatPrimary())   { C: toward zero }
+      else
       Result := CEvalConstPrimary();
       if castKnown then
       begin
