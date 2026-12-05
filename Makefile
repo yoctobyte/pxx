@@ -30561,6 +30561,11 @@ test-core: $(COMPILER)
 	n=$$(PXXDBG='a.resbase:*' ./$(COMPILER) -O3 test/c_o3_resident_slot_is_dead.c $(TESTTMP)/c_o3dead_b 2>&1 | grep -c 'a.resbase load'); \
 	  [ $$n -ge 3 ] || { echo "c_o3dead: $$n resident-base loads, want >= 3"; exit 1; }
 	$(TESTTMP)/c_o3dead_b | diff -u test/c_o3_resident_slot_is_dead.expected -
+	# ...and the five residents declared with a value or assigned first get no
+	# entry load (ResidentFirstAccessIsStore).
+	n=$$(PXXDBG='a.resinit:*' ./$(COMPILER) -O3 test/c_o3_resident_slot_is_dead.c $(TESTTMP)/c_o3dead_c 2>&1 | grep -cE 'a.resinit skip (find|sum) '); \
+	  [ $$n -eq 5 ] || { echo "c_o3dead: $$n entry loads skipped, want 5"; exit 1; }
+	$(TESTTMP)/c_o3dead_c | diff -u test/c_o3_resident_slot_is_dead.expected -
 	# nodisx units-from-make.sh: an automake depbase= compile (GNU make's own
 	# src/*.o) is a unit; it was dropped, and onsite found no unit for src/ar.o.
 	mkdir -p $(TESTTMP)/ufm_top

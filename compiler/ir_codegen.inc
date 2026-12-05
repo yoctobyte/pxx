@@ -16699,6 +16699,29 @@ begin
     end;
 end;
 
+{ Is the first access to `sy` in this body's IR a store? Then a C local
+  needs no entry load into its register: any read that could run before that
+  store reads an uninitialised object, indeterminate in the slot and in the
+  register alike. The -O3 Rainyday kernel loaded 2,192 residents at entry,
+  7 bytes each, mostly locals declared without a value. C bodies only: a
+  Pascal local may rely on the prologue's zeroing. }
+function ResidentFirstAccessIsStore(sy: Integer): Boolean;
+var k: Integer;
+begin
+  ResidentFirstAccessIsStore := False;
+  if not CProgramMode then Exit;
+  if CompilingPascalCode then Exit;
+  if Syms[sy].Kind <> skLocal then Exit;
+  for k := 0 to IRCount - 1 do
+    if (IRA[k] = sy) and ((IRKind[k] = IR_LOAD_SYM) or (IRKind[k] = IR_STORE_SYM) or
+                          (IRKind[k] = IR_LEA) or (IRKind[k] = IR_SLOTADDR) or
+                          (IRKind[k] = IR_ZERO_SYM)) then
+    begin
+      ResidentFirstAccessIsStore := IRKind[k] = IR_STORE_SYM;
+      Exit;
+    end;
+end;
+
 procedure UnifiedResidencyAssign;
 var k, j, t, best, bestCnt, lbl, si, nsyms: Integer;
     islot, fslot, nFree, reg, saveOff: Integer;
@@ -16862,8 +16885,13 @@ begin
     begin
       reg := FreeGpr[islot];
       EmitAsmX64(['mov [rbp+%], %r64', saveOff, reg]);    { save the caller's r12..r15 }
-      EmitLoadVar(si);                                    { rax = canonical frame value (register not yet listed) }
-      EmitAsmX64(['mov %r64, rax', reg]);
+      if not ResidentFirstAccessIsStore(si) then
+      begin
+        EmitLoadVar(si);                                  { rax = canonical frame value (register not yet listed) }
+        EmitAsmX64(['mov %r64, rax', reg]);
+      end
+      else if PxxDbgWants('a.resinit', '*') then
+        WriteLn(StdErr, 'PXXDBG a.resinit skip ', Procs[CurProc].Name, ' ', Syms[si].Name);
       RcResidentSym[RcResidentCount] := si;
       RcResidentReg[RcResidentCount] := reg;
       RcResidentSaveOff[RcResidentCount] := saveOff;
