@@ -182,6 +182,20 @@ generic-netlink headers, initstate/setstate, fgetpos/fsetpos, closefrom,
 memset_explicit. Tickets: bug-c-alignas-is-read-as-a-call,
 bug-c-the-alias-attribute-was-ignored, feature-crtl-the-libc-gaps-dhcpcd-found.
 
+## wpa_supplicant 2.11 (BSD-3-Clause) on libnl-tiny (LGPL-2.1): wpa_supplicant, wpa_cli, wpa_passphrase
+
+WiFi for pixix installs (asked for by pixx-7c). `record.sh` builds libnl-tiny
+(OpenWrt's, pinned to a commit) by hand from its CMakeLists' source list, then
+wpa_supplicant with a given `.config`: nl80211 on libnl-tiny, internal TLS and
+libtommath (no OpenSSL), ctrl_iface for wpa_cli; no D-Bus, WPS, P2P, EAP
+methods or SAE. Every gcc run is logged and `units-from-cclog.py` turns the log
+into `units` and `link` (one line per program). 89 units, nothing generated.
+`onsite.sh` checks `wpa_supplicant -v` and that `wpa_passphrase IEEE password`
+gives the 802.11i test vector's PSK, and installs into DESTDIR/sbin. Joining a
+real WPA2-PSK network is still to be tested on hardware (pixx-7c, on ford).
+crtl gaps it found: `__LINUX_NETLINK_H` as a shared guard, the genetlink
+`_MAX` names, `MSG_ERRQUEUE`, `SCM_WIFI_STATUS`.
+
 ## dropbear 2026.94 (MIT): dropbear, dbclient, dropbearkey, scp
 
 The configuration `tools/dropbear_pxx.py` proved under pxx: `--disable-zlib`

@@ -27,3 +27,17 @@ Linux).
 
 First step: fetch the pinned tarballs into tools/nodisx/sources.lock, then a
 logged gcc build (cclog.sh) and a replay through pxx, as for GRUB.
+
+## Status 2026-12-05
+
+Recipe recorded: tools/nodisx/wpa_supplicant/ (record.sh, onsite.sh,
+units-from-cclog.py), both tarballs pinned in sources.lock (the
+wpa_supplicant tarball's signature checked against Jouni Malinen's key).
+On plexus, with pxx at e086b8f1b0: all 89 units compile, the three programs
+link, wpa_passphrase matches gcc's (and the 802.11i vector), and
+`wpa_supplicant -dd -D nl80211 -i <missing>` starts the same as the gcc
+build: it reads nl80211's attribute range from the kernel over generic
+netlink, then fails on the missing interface.
+
+Left: the real check, joining a WPA2-PSK network (pixx-7c on ford); iw
+(optional) not done; SAE/WPA3 not configured.

@@ -19,3 +19,5 @@ busybox-1.36.1.tar.bz2  b8cc24c9574d809e7279c3be349795c5d5ceb6fdf19ca709f80cde50
 sqlite-autoconf-3460000.tar.gz  6f8e6a7b335273748816f9b3b62bbdc372a889de8782d7f048c653a447417a7d  https://www.sqlite.org/2024/sqlite-autoconf-3460000.tar.gz
 git-2.56.1.tar.xz  f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f  https://mirrors.edge.kernel.org/pub/software/scm/git/git-2.56.1.tar.xz
 zlib-1.4.tar.xz  4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c  https://zlib.net/zlib-1.4.tar.xz
+wpa_supplicant-2.11.tar.gz  912ea06f74e30a8e36fbb68064d6cdff218d8d591db0fc5d75dee6c81ac7fc0a  https://w1.fi/releases/wpa_supplicant-2.11.tar.gz
+libnl-tiny-40493a655d.tar.gz  a3f0456006b72352f0ccc9a653eb2428a03bc3ff3c6987a858b0c060ac19b181  https://github.com/openwrt/libnl-tiny/archive/40493a655d8caa2ccf5206dde1e733abe2920432.tar.gz
