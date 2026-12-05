@@ -26938,15 +26938,16 @@ test-core: $(COMPILER)
 	# clear between rows, so `test ! -e` cannot be satisfied by a leftover
 	# deletion instead of by a refusal. The fifth run takes no define and must
 	# COMPILE, which is what makes each refusal attributable to its own row
-	# rather than to the file. fpc compiles and runs all four.
+	# rather than to the file. fpc compiles and runs rows 1-2; rows 3-4 (the
+	# extended New/Dispose given the wrong KIND of method) fpc refuses too.
 	for row in ROW_VIRTUAL ROW_ANCESTOR ROW_NEW ROW_DISPOSE; do \
 	  ./$(COMPILER) -d$$row test/test_object_value_ctor_fail.pas $(TESTTMP)/objctorfail26.$$row.bin > $(TESTTMP)/objctorfail26.$$row.log 2>&1; \
 	  test ! -e $(TESTTMP)/objctorfail26.$$row.bin || { echo "FAIL test_objctorfail26: $$row produced a binary"; exit 1; }; \
 	done
-	grep -q '^pascal26:24: error: an object type cannot have a virtual method' $(TESTTMP)/objctorfail26.ROW_VIRTUAL.log
-	grep -q '^pascal26:29: error: an object type cannot have an ancestor' $(TESTTMP)/objctorfail26.ROW_ANCESTOR.log
-	grep -q '^pascal26:48: error: New with a constructor/destructor argument is not supported' $(TESTTMP)/objctorfail26.ROW_NEW.log
-	grep -q '^pascal26:54: error: Dispose with a constructor/destructor argument is not supported' $(TESTTMP)/objctorfail26.ROW_DISPOSE.log
+	grep -q '^pascal26:29: error: an object type cannot have a virtual method' $(TESTTMP)/objctorfail26.ROW_VIRTUAL.log
+	grep -q '^pascal26:34: error: an object type cannot have an ancestor' $(TESTTMP)/objctorfail26.ROW_ANCESTOR.log
+	grep -q '^pascal26:56: error: "TBase.Bump" is a procedure and has no result' $(TESTTMP)/objctorfail26.ROW_NEW.log
+	grep -q '^pascal26:62: error: Dispose: the second argument must be a destructor' $(TESTTMP)/objctorfail26.ROW_DISPOSE.log
 	./$(COMPILER) test/test_object_value_ctor_fail.pas $(TESTTMP)/objctorfail26ok
 	test -e $(TESTTMP)/objctorfail26ok
 	# An object constructor's VALUE is a Boolean, True unless `Fail` ran (FPC
@@ -26957,6 +26958,17 @@ test-core: $(COMPILER)
 	$(TESTTMP)/objctorres26 | diff -u test/object_constructor_result_and_fail.expected -
 	./$(COMPILER) -O2 test/object_constructor_result_and_fail.pas $(TESTTMP)/objctorres26o2 > /dev/null
 	$(TESTTMP)/objctorres26o2 | diff -u test/object_constructor_result_and_fail.expected -
+	# The extended `New(p, Init(..))`, `p := New(PObj, Load(..))` and
+	# `Dispose(p, Done)` on a VMT-less object: allocate and construct, free and
+	# nil on Fail, destruct before finalising. 67 call sites in fpc's compiler.
+	# fpc 3.2.2 the oracle, -O0/-O2, and a census row over 3000 failed and
+	# successful constructions. feature-p-legacy-value-object-types
+	./$(COMPILER) test/object_new_dispose_with_constructor.pas $(TESTTMP)/objnewdisp26 > /dev/null
+	$(TESTTMP)/objnewdisp26 | diff -u test/object_new_dispose_with_constructor.expected -
+	./$(COMPILER) -O2 test/object_new_dispose_with_constructor.pas $(TESTTMP)/objnewdisp26o2 > /dev/null
+	$(TESTTMP)/objnewdisp26o2 | diff -u test/object_new_dispose_with_constructor.expected -
+	./$(COMPILER) -dPXX_ALLOC_CENSUS test/object_new_dispose_with_constructor.pas $(TESTTMP)/objnewdisp26c > /dev/null 2>&1
+	tools/assert_no_leak.sh object_new_dispose 100 $(TESTTMP)/objnewdisp26c
 	# A TYPECAST TO AN ENUM TYPE IN A CONSTANT EXPRESSION. pxx has no tyEnum,
 	# so TypeIsOrdinal has no enum family and the const-cast door's alias arm
 	# could not answer for one: `const K = TE(2)` was `not a constant`.

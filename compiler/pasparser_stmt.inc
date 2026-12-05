@@ -17,27 +17,6 @@
 
 { ===== Statement parser ===== }
 
-{ THE EXTENDED `New(p, Init)` / `Dispose(p, Done)` FORMS, refused by name.
-  Reachable only since old-style objects gained constructors (2026-09-17): before
-  that the object declaration itself failed, so nobody got this far. In fpc these
-  two forms allocate and then dispatch the constructor THROUGH THE VMT, which is
-  the one piece of an old-style object pxx does not have -- and the equivalent
-  pxx does support is two statements, `New(p); p^.Init(...)`. Refused rather than
-  quietly rewritten because the fpc form also sets the VMT pointer, so silently
-  accepting it would be the "parses, compiles, and does none of the thing it was
-  written to do" failure the constructor refusal was originally written to avoid.
-  FPC's own compiler uses these forms at 67 call sites (rgobj, verbose, browcol,
-  aoptda, nllvmbas), so this is a MEASURED remaining wall and not a hypothetical.
-  feature-p-legacy-value-object-types }
-procedure RefuseExtendedNewDispose(const which: string);
-begin
-  if CurTok.Kind <> tkComma then Exit;
-  Error(which + ' with a constructor/destructor argument is not supported -- '
-        + 'that form dispatches through the VMT and pxx lowers `object` as a '
-        + 'value type with no VMT (feature-p-legacy-value-object-types); write '
-        + '`New(p); p^.Init(...)` and `p^.Done; Dispose(p)` as two statements');
-end;
-
 procedure ParseStatement; forward;
 { Does unary minus on this operand type yield an Int64, the way FPC's does?
   True for every INTEGER type and nothing else — see the long note at
@@ -7227,8 +7206,7 @@ end;
   call; only an expression with no alias at all keeps FreeMem alone. That arm
   leaked the managed pointee (Dispose(F()) was the one open leak of the
   pre-release sweep). }
-procedure ResetLastTypeChannel; forward;
-procedure LoadPointerAliasChannel(aliasIdx: Integer); forward;
+{ ResetLastTypeChannel / LoadPointerAliasChannel: forwards in frontend_forwards.inc }
 
 function SpillRunningIndices(n: Integer; var pre: Integer): Boolean;
 { Walk a designator's spine (element, field, dereference, cast) and move every
@@ -7369,11 +7347,96 @@ begin
   if spill >= 0 then Result := GenMakeSeq(spill, Result);
 end;
 
+function BuildObjectCtorFailTail(ptrNode, ctorCall: Integer): Integer;
+{ `if not <ctorCall> then begin Dispose(p); p := nil end` -- what follows the
+  allocation in both spellings of the extended New. fpc's contract: a
+  constructor that ran `Fail` leaves no block and a nil pointer.
+  feature-p-legacy-value-object-types }
+var notN, nilLit, pair: Integer;
+begin
+  notN := AllocNode(AN_NOT);
+  ASTLeft[notN] := ctorCall;
+  ASTTk[notN] := Ord(tyBoolean);
+  nilLit := AllocNode(AN_INT_LIT); ASTTk[nilLit] := Ord(tyPointer);
+  pair := AllocNode(AN_PAIR);
+  ASTLeft[pair] := GenMakeSeq(BuildDisposeStmt(CloneAST(ptrNode)),
+                     GenMakeSeq(GenMakeAssign(CloneAST(ptrNode), nilLit), -1));
+  ASTRight[pair] := -1;
+  Result := AllocNode(AN_IF);
+  ASTLeft[Result] := notN; ASTRight[Result] := pair;
+end;
+
+function ParseObjectMethodArgAST(ptrNode: Integer; isCtor: Boolean;
+                                 const which: string): Integer;
+{ The second argument of the EXTENDED `New(p, Init(..))` / `Dispose(p, Done)`:
+  a constructor (New) or destructor (Dispose) of p's old-style OBJECT, named
+  bare and run on p^. Parsed as the body of `with p^ do` would be -- the with
+  frame is what makes the bare `Init` resolve to p^'s method, with its
+  arguments, overloads and all -- so no second method-call parser exists.
+
+  Valid only because pxx's objects have no VMT (an ancestor and every virtual
+  directive are refused at the declaration): the forms fpc documents as
+  "allocate, set the VMT pointer, call the constructor" are then exactly
+  "allocate, call the constructor", and nothing is silently skipped.
+  Returns the call; on a constructor it is the Boolean value (False after
+  `Fail`). feature-p-legacy-value-object-types }
+var recv, rec, ci, saveDepth, m: Integer; tk: TTypeKind;
+    rn, rem, btk, brec: Integer;
+begin
+  Result := -1;
+  if not PureDesignator(ptrNode) then
+    Error(which + ' with a constructor/destructor argument needs a plain pointer variable');
+  recv := AllocNode(AN_DEREF);
+  ASTLeft[recv] := CloneAST(ptrNode);
+  tk := tyInteger; rn := REC_NONE;
+  ResolveDerefShape(ASTLeft[recv], tk, rn, rem, btk, brec);
+  ASTSOffset[recv] := rem;
+  ASTSLen[recv] := btk;
+  if brec > 0 then ASTIVal[recv] := brec;
+  ASTTk[recv] := StrValTk(tk);
+  rec := ResolveNodeRec(recv);
+  ci := -1;
+  if (tk = tyRecord) and (rem = 0) and (rec >= REC_UCLASS_BASE) then ci := rec - REC_UCLASS_BASE;
+  if (ci < 0) or (not UClsIsRecord[ci]) then
+    Error(which + ' with a constructor/destructor argument needs a pointer to an object type');
+  if CurTok.Kind <> tkIdent then
+    Error(which + ': expected a constructor or destructor name');
+
+  saveDepth := WithStackDepth;
+  WithStack[WithStackDepth] := recv;
+  Inc(WithStackDepth);
+  if isCtor then
+  begin
+    ParseExpr;
+    Result := CurASTNode;
+  end
+  else
+    Result := ParseStatementAST;
+  WithStackDepth := saveDepth;
+
+  { It must be a method of THIS object, and the right kind: a constructor
+    (Boolean, see CurProcIsObjectCtor) for New, a procedure for Dispose. fpc
+    also insists the Dispose one is a `destructor`; pxx does not record that
+    for an object, so a plain procedure method is accepted there. }
+  m := -1;
+  if (Result >= 0) and (ASTKind[Result] = AN_CALL) and (ASTIVal[Result] >= 0) and
+     (ASTIVal[Result] < ProcCount) then
+    m := FindUMethByProc(ci, ASTIVal[Result]);
+  if (m < 0) or (isCtor <> UMthIsCtor[m]) then
+  begin
+    if isCtor then
+      Error('New: the second argument must be a constructor of the object')
+    else
+      Error('Dispose: the second argument must be a destructor of the object');
+  end;
+end;
+
 function ParseStatementAST: Integer;
 var
   smmiS, pvSig, pvTarget, smSelfNode, fanSym, mrefNode: Integer;
   pvLastArg: Integer;   { FillDefaultArgs' running tail for a PARENLESS proc-var call }
   pvIsMeth: Boolean;
+  newCtor: Integer;   { extended New(p, Init)/Dispose(p, Done) }
   name: AnsiString;
   stSpell: AnsiString;   { the token a statement cannot start with, as typed }
    idx, procIdx, i, si, node, valNode, stepsNode, opNode, argSeq, argIdx, exprNode, lastArg, identTokIdx: Integer;
@@ -9009,7 +9072,9 @@ begin
         Next; Expect(tkLParen, '(');
         if CurTok.Kind <> tkIdent then Error('New: expected pointer variable');
         valNode := ParseIntrinsicDestLValue(idx);
-        RefuseExtendedNewDispose('New');
+        newCtor := -1;
+        if Eat(tkComma) then
+          newCtor := ParseObjectMethodArgAST(valNode, True, 'New');
         Expect(tkRParen, ')');
         { Same normalisation as SetLength above: a qualified class var (`TC.P`)
           resolves the CLASS name here, so idx is -1 and the element size below
@@ -9056,6 +9121,11 @@ begin
         ASTLeft[opNode] := argSeq; ASTTk[opNode] := Ord(tyPointer);
         node := AllocNode(AN_ASSIGN);
         ASTLeft[node] := valNode; ASTRight[node] := opNode;
+        { `New(p, Init(..))`: then run the constructor on p^, and when it
+          answers False (`Fail`) give the block back and nil p -- fpc's
+          contract, so `if p = nil` after a failed construction is the test. }
+        if newCtor >= 0 then
+          node := GenMakeSeq(node, GenMakeSeq(BuildObjectCtorFailTail(valNode, newCtor), -1));
       end
       else if CaseEqual(name, 'Dispose') and SoftIntrinsicOpen('Dispose', qUnit) and
               (Tokens[TokPos].Kind = tkLParen) then
@@ -9064,9 +9134,14 @@ begin
           Guarded like New above. }
         Next; Expect(tkLParen, '(');
         ParseExpr; valNode := CurASTNode;
-        RefuseExtendedNewDispose('Dispose');
+        newCtor := -1;
+        if Eat(tkComma) then
+          newCtor := ParseObjectMethodArgAST(valNode, False, 'Dispose');
         Expect(tkRParen, ')');
         node := BuildDisposeStmt(valNode);
+        { `Dispose(p, Done)`: the destructor runs on p^ BEFORE the fields are
+          finalised and the block is freed. }
+        if newCtor >= 0 then node := GenMakeSeq(newCtor, GenMakeSeq(node, -1));
       end
       else if CaseEqual(name, 'ReallocMem') and SoftIntrinsicOpen('ReallocMem', qUnit) and
               (Tokens[TokPos].Kind = tkLParen) then

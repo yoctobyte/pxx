@@ -925,6 +925,7 @@ AN_COMMA Right AllocNode(AN_INT_LIT)
 AN_COMMA Right CMakeBinop(Ord(tkNeq), fraArg, fraIdn)
 AN_COMMA Right CurASTNode
 AN_COMMA Right GenMakeIdent(acTmp, tyAnsiString)
+AN_COMMA Right GenMakeIdent(newTmp, tyPointer)
 AN_COMMA Right ParseCExpr
 AN_COMMA Right PyMakeIdent(setTmpSym)
 AN_COMMA Right PyMakeIdent(tmpSym)
@@ -959,6 +960,7 @@ AN_COMPOUND_LITERAL Left seq
 AN_COMPOUND_LITERAL Left sq
 AN_COMPOUND_LITERAL Left vaSeq
 AN_COMPOUND_LITERAL Left zseq
+AN_DEREF Left CloneAST(ptrNode)
 AN_DEREF Left CloneAST(valNode)
 AN_DEREF Left GenMakeIdent(idx, tyPointer)
 AN_DEREF Left GenMakeIdent(ps, tyPointer)
@@ -1053,6 +1055,7 @@ AN_IF Left conds[i]
 AN_IF Left exprNode
 AN_IF Left flGuardCall
 AN_IF Left hasCall
+AN_IF Left notN
 AN_IF Left notNode
 AN_IF Left ptCond
 AN_IF Left smGuardCall
@@ -1138,6 +1141,7 @@ AN_NOT Left PyMakeIdent(flagSym)
 AN_NOT Left RParseUnary()
 AN_NOT Left ZParseUnary()
 AN_NOT Left arg0
+AN_NOT Left ctorCall
 AN_NOT Left flOrNode
 AN_NOT Left left
 AN_NOT Left node

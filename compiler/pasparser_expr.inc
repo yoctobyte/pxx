@@ -822,6 +822,7 @@ end;
 
 procedure ParseFactorCore;
 var negConstVal: Int64;   { value of a negated CONSTANT — types the AN_NEG node }
+    newTmp, newCtorN: Integer;   { extended `New(PObj, Init(..))` -- feature-p-legacy-value-object-types }
     soTmp, soAsn: Integer;   { SysOpen of an element path: the hidden AnsiString copy and its store }
     acTmp: Integer;          { AnsiString(frozen): the hidden managed copy }
     strSymIdx: Integer;   { the same-named symbol a string const is weighed against -- see SymScopeHops }
@@ -4907,7 +4908,19 @@ begin
         Next; Expect(tkLParen, '(');
         aliasIdx := FindTypeAlias(CurTok.SVal);
         Next;                                  { the pointer type name }
-        RefuseExtendedNewDispose('New');
+        { `New(PObj, Init(..))`: the block goes into a hidden PObj temp so the
+          constructor has a p^ to run on, and the value is that temp -- nil when
+          the constructor ran `Fail`. Same tail as the statement form.
+          feature-p-legacy-value-object-types }
+        newTmp := -1; newCtorN := -1;
+        if Eat(tkComma) then
+        begin
+          ResetLastTypeChannel;
+          LoadPointerAliasChannel(aliasIdx);
+          newTmp := AllocVar('', tyPointer);
+          ResetLastTypeChannel;
+          newCtorN := ParseObjectMethodArgAST(GenMakeIdent(newTmp, tyPointer), True, 'New');
+        end;
         Expect(tkRParen, ')');
         { The array-pointee arm the statement form carries, on this form's own
           carrier: AliasElemTk is the ELEMENT kind for `P1D = ^T1D`, so without
@@ -4927,6 +4940,15 @@ begin
         ASTIVal[node] := -Ord(tkGetMem);
         ASTLeft[node] := argSeq;
         ASTTk[node] := Ord(tyPointer);
+        if newTmp >= 0 then
+        begin
+          i := node;
+          node := AllocNode(AN_COMMA);
+          ASTLeft[node] := GenMakeSeq(GenMakeAssign(GenMakeIdent(newTmp, tyPointer), i),
+                             GenMakeSeq(BuildObjectCtorFailTail(GenMakeIdent(newTmp, tyPointer), newCtorN), -1));
+          ASTRight[node] := GenMakeIdent(newTmp, tyPointer);
+          ASTTk[node] := Ord(tyPointer);
+        end;
         LastExprTk := tyPointer;
         LastTypeRecId := AliasElemRec[aliasIdx];
         CurASTNode := node;

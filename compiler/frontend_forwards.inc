@@ -110,7 +110,10 @@ procedure EmitProgramRuntimeStubsForTarget; forward;        { THE finish-the-run
   file but used earlier needs a forward here, or `make bootstrap` breaks while every
   pxx-built stage stays perfectly green -- a gap only the fpc-bootstrap job sees. }
 function ParamIsVarRecArray(procIdx, argNo: Integer): Boolean; forward;
-procedure RefuseExtendedNewDispose(const which: string); forward;   { body in pasparser_stmt.inc; called from THREE sites -- the statement New, the statement Dispose arm (it had a byte-identical twin later in the same else-if chain, unreachable, removed 2026-09-25), and the expression-form New in pasparser_expr.inc -- because `New(p, Init)` is reachable at every one of them and each produced its own confusing punctuation error. feature-p-legacy-value-object-types }
+function ParseObjectMethodArgAST(ptrNode: Integer; isCtor: Boolean; const which: string): Integer; forward;   { body in pasparser_stmt.inc; the statement New/Dispose arms and the expression-form New in pasparser_expr.inc parse the extended `New(p, Init(..))` / `Dispose(p, Done)` argument through it. feature-p-legacy-value-object-types }
+function BuildObjectCtorFailTail(ptrNode, ctorCall: Integer): Integer; forward;   { body in pasparser_stmt.inc }
+procedure ResetLastTypeChannel; forward;   { body in pasparser_decl.inc; BuildDisposeStmt and the expression-form New type a hidden pointer temp with these two }
+procedure LoadPointerAliasChannel(aliasIdx: Integer); forward;
 procedure RetagSetLitArgsForProc(procIdx, nArgs, argsHead: Integer); forward;   { real body beside ParamIsVarRecArray in pasparser_lval.inc, because it asks that question and ParamElemKind in the same breath. pasparser_call.inc's TryFillTrailingDefaults is the SECOND door onto it: a free call that omits a trailing defaulted argument never reaches MatchCallDelphiProcAddr, so a retag wired only there left that spelling passing a set literal into an open-array parameter (bug-p-an-array-constructor-in-argument-position-is-typed-as-a-set) }
 { The per-CANDIDATE form. ParamIsVarRecArray above asks the whole visible
   overload SET by name, which is right for deciding how to PARSE a `[...]`
