@@ -1353,9 +1353,14 @@ procedure UnsetEnvironmentVariable(const name: string);
 function GetEnvironmentString(Index: Integer): string;
 
 { File predicates over the PAL (FPC SysUtils). FileExists is True only for
-  non-directories, DirectoryExists only for directories, matching FPC. }
-function FileExists(const FileName: string): Boolean;
-function DirectoryExists(const Dir: string): Boolean;
+  non-directories, DirectoryExists only for directories, matching FPC.
+  FollowLink = False is fpc 3.2.2's unix rule (rtl/unix/sysutils.pp): when the
+  name resolves to nothing, a SYMLINK there still counts -- so a dangling link
+  is True for both, a link to a directory is still False for FileExists.
+  FPC finput.pas calls FileExists(name, false).
+  feature-b-fileexists-and-directoryexists-take-followlink }
+function FileExists(const FileName: string; FollowLink: Boolean = True): Boolean;
+function DirectoryExists(const Dir: string; FollowLink: Boolean = True): Boolean;
 function DeleteFile(const FileName: string): Boolean;
 
 { ---- directory manipulation (FPC SysUtils) ----
@@ -4500,16 +4505,26 @@ begin
   end;
 end;
 
-function FileExists(const FileName: string): Boolean;
-var info: TPalFileStat;
+function FileExists(const FileName: string; FollowLink: Boolean): Boolean;
+var info: TPalFileStat; resolved: Boolean;
 begin
-  Result := (PalStat(PChar(FileName), info) = 0) and not info.IsDir;
+  Result := False;
+  if FileName = '' then Exit;
+  resolved := PalStat(PChar(FileName), info) = 0;
+  Result := resolved and not info.IsDir;
+  if (not resolved) and (not FollowLink) then
+    Result := (PalLstat(PChar(FileName), info) = 0) and
+              ((info.Mode and SU_S_IFMT) = SU_S_IFLNK);
 end;
 
-function DirectoryExists(const Dir: string): Boolean;
-var info: TPalFileStat;
+function DirectoryExists(const Dir: string; FollowLink: Boolean): Boolean;
+var info: TPalFileStat; resolved: Boolean;
 begin
-  Result := (PalStat(PChar(Dir), info) = 0) and info.IsDir;
+  resolved := PalStat(PChar(Dir), info) = 0;
+  Result := resolved and info.IsDir;
+  if (not resolved) and (not FollowLink) then
+    Result := (PalLstat(PChar(Dir), info) = 0) and
+              ((info.Mode and SU_S_IFMT) = SU_S_IFLNK);
 end;
 
 function DeleteFile(const FileName: string): Boolean;

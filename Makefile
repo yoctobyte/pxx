@@ -4773,6 +4773,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/sysstrlen26 | diff -u test/strlen_is_a_system_routine.expected -
 	./$(COMPILER) test/strlen_with_sysutils.pas $(TESTTMP)/sysstrlen26b > /dev/null
 	$(TESTTMP)/sysstrlen26b | diff -u test/strlen_with_sysutils.expected -
+	# FileExists / DirectoryExists with fpc 3.2.2's FollowLink, over a fixture
+	# of a file, a directory, a link to each and a dangling link. fpc 3.2.2.
+	rm -rf $(TESTTMP)/fexlfix && mkdir -p $(TESTTMP)/fexlfix/d && touch $(TESTTMP)/fexlfix/f
+	ln -s f $(TESTTMP)/fexlfix/lf && ln -s d $(TESTTMP)/fexlfix/ld && ln -s nowhere $(TESTTMP)/fexlfix/dangle
+	./$(COMPILER) test/fileexists_followlink.pas $(TESTTMP)/fexl26 > /dev/null
+	$(TESTTMP)/fexl26 $(TESTTMP)/fexlfix | diff -u test/fileexists_followlink.expected -
 	@# fpc 3.2.2 refuses PChar of a Char that is not a constant, so must we.
 	@./$(COMPILER) test/test_pchar_of_a_char_variable_is_refused.pas $(TESTTMP)/pch1_refused 2>&1 \
 	  | grep 'Illegal type conversion: "Char" to "PChar"' >/dev/null \
