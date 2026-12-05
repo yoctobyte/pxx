@@ -73,9 +73,11 @@ diff <(rel16 "$W"_16p.o) <(rel16 "$W"_16g.o) || fail ".code16 relocations differ
 br16() { objdump -d -M i8086,suffix -j .text.br "$1" | sed -n '/^ *[0-9a-f]*:/p' | cut -f3 |
          sed -E -e 's/ +[0-9a-f]+ <.*>$//' -e 's/[[:space:]]+$//' -e 's/^jmpw$/jmp/'; }
 diff <(br16 "$W"_16p.o) <(br16 "$W"_16g.o) || fail ".code16 branches differ from gas"
+# 16-bit addressing under .code16 assembles (it was refused until
+# feature-gas-code16-16-bit-addressing): `movw (%bx), %ax` is 8b 07.
 printf '\t.code16\n\tmovw (%%bx), %%ax\n' > "$W"_bx.s
-out=$("$PXX" --emit-obj "$W"_bx.s "$W"_bx.o 2>&1) && fail "16-bit addressing under .code16 was accepted"
-echo "$out" | grep -q '16-bit addressing' || fail "the .code16 (%bx) refusal does not say why: $out"
+"$PXX" --emit-obj "$W"_bx.s "$W"_bx.o > "$W"_bx.log 2>&1 || { cat "$W"_bx.log; fail "16-bit addressing under .code16 was refused"; }
+[ "$(objcopy -O binary -j .text "$W"_bx.o /dev/stdout | od -An -tx1 | tr -d ' \n')" = 8b07 ] || fail ".code16 movw (%bx), %ax is not 8b 07"
 # 5. test/gas_frontend_x64_encodings.s: BYTE-IDENTICAL to gas, instruction by
 #    instruction (NetBSD libc/libkern's shapes, and 64-bit immediates).
 "$PXX" --emit-obj test/gas_frontend_x64_encodings.s "$W"_encp.o > "$W"_encp.log 2>&1 || { cat "$W"_encp.log; fail "pxx could not assemble test/gas_frontend_x64_encodings.s"; }
@@ -114,4 +116,27 @@ ffrel() { readelf -rW "$1" | awk '/R_X86_64/ {print $1, $3, $5, $6, $7}' | sort;
 [ "$(ffrel "$W"_ffg.o | wc -l)" -eq 5 ] || fail "gas's libffi-shapes object has not 5 relocations"
 diff <(ffrel "$W"_ffp.o) <(ffrel "$W"_ffg.o) || fail "test/gas_frontend_libffi_shapes.S: relocations differ from gas"
 readelf -SW "$W"_ffp.o | grep -q ' .eh_frame *X86_64_UNWIND ' || fail ".eh_frame is not SHT_X86_64_UNWIND"
+# 8. test/gas_i386_objects.S under --target=i386: an ELF32 EM_386 object,
+#    .text and .data byte-identical to as --32, the same REL relocations
+#    (calls to a global keep theirs, as gas's do). feature-gas-i386-objects
+"$PXX" --target=i386 --emit-obj test/gas_i386_objects.S "$W"_i3p.o > "$W"_i3p.log 2>&1 || { cat "$W"_i3p.log; fail "pxx --target=i386 could not assemble test/gas_i386_objects.S"; }
+as --32 test/gas_i386_objects.S -o "$W"_i3g.o || fail "as --32 could not assemble test/gas_i386_objects.S"
+readelf -h "$W"_i3p.o | grep -q 'ELF32' && readelf -h "$W"_i3p.o | grep -q 'Intel 80386' || fail "the i386 object is not ELF32 EM_386"
+for sec in .text .data; do
+  for t in p g; do objcopy -O binary -j $sec "$W"_i3$t.o "$W"_i3$t$sec; done
+  cmp "$W"_i3p$sec "$W"_i3g$sec || fail "test/gas_i386_objects.S: $sec differs from as --32"
+done
+i3rel() { readelf -rW "$1" | awk '/R_386/ {print $1, $3, $5}'; }
+[ "$(i3rel "$W"_i3g.o | wc -l)" -ge 8 ] || fail "as --32's object has too few relocations to mean anything"
+diff <(i3rel "$W"_i3p.o) <(i3rel "$W"_i3g.o) || fail "test/gas_i386_objects.S: relocations differ from as --32"
+# 9. test/gas_nop_padding.S, as --64 and as --32: code alignment is gas's
+#    nops (with its 0x90 after data), .p2align's MAX, .org's FILL.
+#    feature-gas-nop-padding-as-gas
+for m in 64 32; do
+  if [ $m = 32 ]; then tg=--target=i386; else tg=; fi
+  "$PXX" $tg --emit-obj test/gas_nop_padding.S "$W"_np${m}p.o > "$W"_np$m.log 2>&1 || { cat "$W"_np$m.log; fail "pxx could not assemble test/gas_nop_padding.S ($m)"; }
+  as --$m test/gas_nop_padding.S -o "$W"_np${m}g.o || fail "as --$m could not assemble test/gas_nop_padding.S"
+  for t in p g; do objcopy -O binary -j .text "$W"_np$m$t.o "$W"_np$m$t.bin; done
+  cmp "$W"_np${m}p.bin "$W"_np${m}g.bin || fail "test/gas_nop_padding.S: .text differs from as --$m"
+done
 echo "check_gas_frontend: OK"

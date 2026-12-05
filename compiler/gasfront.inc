@@ -54,6 +54,7 @@ const
   GFK_PC     = 2;   { pc-relative disp32 (rip operands) }
   GFK_PLT    = 3;   { a branch's rel32 }
   GFK_PC8    = 4;   { loop/jecxz rel8: local only }
+  GAS_FIX_CALL = -2; { GasFixBr: a call/rip fixup, relocated against a global }
   GAS_SYM_HASH = 4096;
 
 var
@@ -63,8 +64,17 @@ var
   GasSecType: array of Integer;      { 1 PROGBITS, 8 NOBITS, 7 NOTE }
   GasSecFlags: array of Integer;     { SHF_WRITE 1, SHF_ALLOC 2, SHF_EXECINSTR 4 }
   GasSecAlign: array of Integer;
+  { gas pads code alignment after a data directive with one 0x90 before its
+    nop pattern; this records whether the section's last bytes were data.
+    feature-gas-nop-padding-as-gas }
+  GasSecTailData: array of Boolean;
+  GasInData: Boolean;
   GasSecCount, GasCur, GasPrev: Integer;
   GasCode32: Boolean;
+  { --target=i386: write an ELF32 EM_386 object with REL relocations (the
+    addend stored in the section bytes, as gas --32 does), and start every
+    pass in .code32. feature-gas-i386-objects }
+  GasElf32: Boolean;
   GasCode16: Boolean;     { .code16: GasCode32 is set too (see GasCode16Fix) }
 
   GasSymName: array of AnsiString;
@@ -121,6 +131,7 @@ var
   GasRipP, GasRipM: Integer;
   GasHaveRip: Boolean;
   GasPhMem: array[0..1] of Boolean;   { .code16: the placeholder is an absolute address }
+  GasPhImm: array[0..1] of Boolean;   { the placeholder is a `$` immediate }
   GasNeed67: Boolean;                 { .code16: a memory operand names a 32-bit register }
 
   GasOut: array of Byte;
@@ -244,12 +255,14 @@ begin
   SetLength(GasSecType, GasSecCount);
   SetLength(GasSecFlags, GasSecCount);
   SetLength(GasSecAlign, GasSecCount);
+  SetLength(GasSecTailData, GasSecCount);
   GasSecName[k] := nm;
   GasSecData[k] := '';
   GasSecSize[k] := 0;
   GasSecType[k] := typ;
   GasSecFlags[k] := flags;
   GasSecAlign[k] := 1;
+  GasSecTailData[k] := False;
   Result := k;
 end;
 
@@ -370,6 +383,7 @@ begin
     Exit;
   end;
   GasSecData[GasCur] := GasSecData[GasCur] + Chr(b and $FF);
+  GasSecTailData[GasCur] := GasInData;
 end;
 
 procedure GasEmitLE(v: Int64; n: Integer);
@@ -393,6 +407,7 @@ begin
   SetLength(chunk, Integer(count));
   for k := 1 to Integer(count) do chunk[k] := Chr(fill and $FF);
   GasSecData[GasCur] := GasSecData[GasCur] + chunk;
+  GasSecTailData[GasCur] := GasInData;
 end;
 
 procedure GasPatch(sec: Integer; pos, v: Int64; n: Integer);
@@ -404,16 +419,85 @@ begin
   GasSecData[sec] := s;
 end;
 
-procedure GasAlign(a: Int64; fill: Integer; useFill: Boolean);
-var off, pad: Int64; f: Integer;
+{ gas's code padding (binutils 2.4x, no -march): the longest nop of the
+  mode, M bytes, repeated, with the remainder's nop first; a pad of 3*M or
+  more in 16- and 32-bit code (8*M = 88 in 64-bit) starts with a jmp over
+  the rest (eb rel8, or e9 when that does not reach). Measured against
+  as --32/--64 and .code16. feature-gas-nop-padding-as-gas }
+function GasNop(mode, len: Integer): AnsiString;
+const
+  N16: array[1..5] of AnsiString = (#$90, #$89#$F6, #$8D#$74#$00, #$8D#$B4#$00#$00,
+    #$2E#$8D#$B4#$00#$00);
+  N32: array[1..8] of AnsiString = (#$90, #$66#$90, #$8D#$76#$00, #$8D#$74#$26#$00,
+    #$2E#$8D#$74#$26#$00, #$8D#$B6#$00#$00#$00#$00, #$8D#$B4#$26#$00#$00#$00#$00,
+    #$2E#$8D#$B4#$26#$00#$00#$00#$00);
+  N64: array[1..11] of AnsiString = (#$90, #$66#$90, #$0F#$1F#$00, #$0F#$1F#$40#$00,
+    #$0F#$1F#$44#$00#$00, #$66#$0F#$1F#$44#$00#$00, #$0F#$1F#$80#$00#$00#$00#$00,
+    #$0F#$1F#$84#$00#$00#$00#$00#$00, #$66#$0F#$1F#$84#$00#$00#$00#$00#$00,
+    #$66#$2E#$0F#$1F#$84#$00#$00#$00#$00#$00, #$66#$66#$2E#$0F#$1F#$84#$00#$00#$00#$00#$00);
+begin
+  if mode = 16 then Result := N16[len]
+  else if mode = 32 then Result := N32[len]
+  else Result := N64[len];
+end;
+
+function GasNopRun(mode: Integer; count: Int64): AnsiString;
+var m, r: Integer; t, big: AnsiString;
+begin
+  if mode = 16 then m := 5 else if mode = 32 then m := 8 else m := 11;
+  t := '';
+  r := Integer(count mod m);
+  if r > 0 then t := GasNop(mode, r);
+  big := GasNop(mode, m);
+  while count >= m do begin t := t + big; count := count - m; end;
+  Result := t;
+end;
+
+function GasNopPad(mode: Integer; count: Int64): AnsiString;
+var m, lim: Integer; w: Int64;
+begin
+  if mode = 16 then m := 5 else if mode = 32 then m := 8 else m := 11;
+  if mode = 64 then lim := 8 * m else lim := 3 * m;
+  if count >= lim then
+  begin
+    if count - 2 <= 127 then
+      Result := #$EB + Chr(Integer(count - 2)) + GasNopRun(mode, count - 2)
+    else
+    begin
+      if mode = 16 then w := 3 else w := 5;
+      Result := #$E9 + Chr(Integer((count - w) and $FF)) + Chr(Integer(((count - w) shr 8) and $FF));
+      if w = 5 then
+        Result := Result + Chr(Integer(((count - w) shr 16) and $FF)) + Chr(Integer(((count - w) shr 24) and $FF));
+      Result := Result + GasNopRun(mode, count - w);
+    end;
+  end
+  else Result := GasNopRun(mode, count);
+end;
+
+procedure GasAlign(a: Int64; fill: Integer; useFill: Boolean; maxSkip: Int64);
+var off, pad: Int64; f, mode: Integer; t: AnsiString;
 begin
   if a <= 1 then Exit;
   if (a and (a - 1)) <> 0 then GasError('alignment ' + AIntToStr(a) + ' is not a power of two');
   if a > GasSecAlign[GasCur] then GasSecAlign[GasCur] := Integer(a);
   off := GasCurOff;
   pad := (a - (off mod a)) mod a;
+  { the third operand: skip the alignment when it needs more than that }
+  if (maxSkip >= 0) and (pad > maxSkip) then Exit;
   f := fill;
-  if (not useFill) and GasSecIsExec(GasCur) then f := $90;
+  if (not useFill) and GasSecIsExec(GasCur) and (GasSecType[GasCur] <> 8) and (pad > 0) then
+  begin
+    { the pattern follows the OBJECT, not .code32: gas pads .code32 inside
+      an x86-64 object with its 64-bit nops (GRUB efi relocator32.S) }
+    if GasCode16 then mode := 16 else if GasElf32 then mode := 32 else mode := 64;
+    t := '';
+    if GasSecTailData[GasCur] then begin t := #$90; Dec(pad); end;
+    t := t + GasNopPad(mode, pad);
+    GasInData := False;
+    GasSecData[GasCur] := GasSecData[GasCur] + t;
+    GasSecTailData[GasCur] := False;
+    Exit;
+  end;
   GasEmitFill(pad, f);
 end;
 
@@ -1014,6 +1098,19 @@ end;
   constant that does not fit a byte) -> the accumulator form 04+8r / 05+8r
   with no ModRM. A boot sector is 512 bytes, and GRUB's boot.S `.org`s up to
   the end of it. bug-gas-uses-the-long-immediate-forms }
+{ No operand of this instruction is a symbolic IMMEDIATE: the short forms
+  below rewrite the immediate field, and a symbolic memory operand (its
+  placeholder sits in the displacement) does not stop them, as it does not
+  in gas: GRUB diskboot.S `cmpw $0, 8(%di)` is 83 7d 08 00.
+  feature-gas-nop-padding-as-gas }
+function GasImmConst: Boolean;
+var k: Integer;
+begin
+  Result := True;
+  for k := 0 to GasPhCount - 1 do
+    if GasPhImm[k] then Result := False;
+end;
+
 procedure GasShortForms(var n: Integer; code16: Boolean);
 var opc, i, k, r: Integer; has66, rexW, rexB: Boolean; v: Int64;
 begin
@@ -1040,7 +1137,7 @@ begin
   begin
     if code16 then begin if has66 then k := 4 else k := 2; end
     else if has66 and not rexW then k := 2 else k := 4;
-    if (not code16) and (GasPhCount = 0) and (n - k > opc + 1) then
+    if (not code16) and GasImmConst and (n - k > opc + 1) then
     begin
       v := 0;
       for i := 0 to k - 1 do v := v or (Int64(AsmBytes[n - k + i]) shl (8 * i));
@@ -1062,7 +1159,7 @@ begin
     Exit;
   end;
   { push $imm: 68 iw/id -> 6A ib when a constant fits a signed byte }
-  if (AsmBytes[opc] = $68) and (GasPhCount = 0) then
+  if (AsmBytes[opc] = $68) and GasImmConst then
   begin
     if code16 then begin if has66 then k := 4 else k := 2; end
     else if has66 then k := 2 else k := 4;
@@ -1080,6 +1177,16 @@ begin
     end;
     Exit;
   end;
+  { .code32: inc/dec %r32 (or %r16 with 66), FF /0 or /1 on a register ->
+    40+r / 48+r; 64-bit code has no such form (they are REX there). GRUB
+    lib/i386/setjmp.S `incl %eax`. }
+  if GasCode32 and (not code16) and (AsmBytes[opc] = $FF) and (n = opc + 2) and
+     ((AsmBytes[opc + 1] and $F0) = $C0) then
+  begin
+    AsmBytes[opc] := $40 or (AsmBytes[opc + 1] and $0F);
+    GasDelByte(n, opc + 1);
+    Exit;
+  end;
   { 80 /r ib on al }
   if (AsmBytes[opc] = $80) and ((AsmBytes[opc + 1] and $C7) = $C0) and (not rexB) and (n = opc + 3) then
   begin
@@ -1089,7 +1196,7 @@ begin
     Exit;
   end;
   { C0/C1 /r 1 -> D0/D1 /r }
-  if (not code16) and ((AsmBytes[opc] = $C0) or (AsmBytes[opc] = $C1)) and (GasPhCount = 0) and
+  if (not code16) and ((AsmBytes[opc] = $C0) or (AsmBytes[opc] = $C1)) and GasImmConst and
      (AsmBytes[n - 1] = 1) then
   begin
     AsmBytes[opc] := AsmBytes[opc] + $10;
@@ -1185,7 +1292,7 @@ begin
     immediate that fits a signed byte becomes 83 /r ib, and a shift or rotate
     by 1 (C1 /r 01) becomes D1 /r. The immediate is the instruction's last
     field; a symbolic one (a placeholder) is never shortened. }
-  if (AsmBytes[opc] = $81) and (GasPhCount = 0) then
+  if (AsmBytes[opc] = $81) and GasImmConst then
   begin
     if (sz = 2) or ((sz = 0) and has66) then k := 2 else k := 4;
     v := 0;
@@ -1198,7 +1305,7 @@ begin
       for i := 1 to k - 1 do GasDelByte(n, n - 1);
     end;
   end;
-  if (AsmBytes[opc] = $C1) and (AsmBytes[n - 1] = 1) and (GasPhCount = 0) then
+  if (AsmBytes[opc] = $C1) and (AsmBytes[n - 1] = 1) and GasImmConst then
   begin
     AsmBytes[opc] := $D1;
     GasDelByte(n, n - 1);
@@ -1382,7 +1489,10 @@ begin
     GasAddFix(GasCur, base + found, 4, kind, GasPhC[k], GasPhP[k], GasPhM[k], insnEnd);
   end;
   if GasHaveRip then
+  begin
     GasAddFix(GasCur, base + ripPos, 4, GFK_PC, GasRipC, GasRipP, GasRipM, insnEnd);
+    GasFixBr[GasFixCount - 1] := GAS_FIX_CALL;
+  end;
   AttFixCount := 0;
   for i := 0 to n - 1 do GasEmitByte(AsmBytes[i]);
 end;
@@ -1415,6 +1525,7 @@ begin
     if GasPhCount >= 2 then GasError('more than two symbolic operands in one instruction');
     GasPhC[GasPhCount] := c; GasPhP[GasPhCount] := p; GasPhM[GasPhCount] := m;
     GasPhMem[GasPhCount] := False;
+    GasPhImm[GasPhCount] := True;
     GasPh16Rm[GasPhCount] := -1;
     if GasPhCount = 0 then Result := '$' + AIntToStr(GAS_PH0) else Result := '$' + AIntToStr(GAS_PH1);
     Inc(GasPhCount);
@@ -1485,6 +1596,7 @@ begin
       if GasPhCount >= 2 then GasError('more than two symbolic operands in one instruction');
       GasPhC[GasPhCount] := c; GasPhP[GasPhCount] := p; GasPhM[GasPhCount] := m;
       GasPhMem[GasPhCount] := True;
+      GasPhImm[GasPhCount] := False;
       GasPh16Rm[GasPhCount] := rm16;
       if GasPhCount = 0 then Result := AIntToStr(GAS_PH0) else Result := AIntToStr(GAS_PH1);
       Inc(GasPhCount);
@@ -1505,6 +1617,7 @@ begin
   if GasPhCount >= 2 then GasError('more than two symbolic operands in one instruction');
   GasPhC[GasPhCount] := c; GasPhP[GasPhCount] := p; GasPhM[GasPhCount] := m;
   GasPhMem[GasPhCount] := spec = '';
+  GasPhImm[GasPhCount] := False;
   GasPh16Rm[GasPhCount] := -1;
   if GasPhCount = 0 then Result := AIntToStr(GAS_PH0) + spec else Result := AIntToStr(GAS_PH1) + spec;
   Inc(GasPhCount);
@@ -1742,10 +1855,12 @@ begin
   begin
     GasEmitLE(0, 2);
     GasAddFix(GasCur, pos0, 2, kind, c, p, m, pos0 + 2);
+    if isCall then GasFixBr[GasFixCount - 1] := GAS_FIX_CALL;
     Exit;
   end;
   GasEmitLE(0, 4);
   GasAddFix(GasCur, pos0, 4, kind, c, p, m, pos0 + 4);
+  if isCall then GasFixBr[GasFixCount - 1] := GAS_FIX_CALL;
 end;
 
 { Instructions with no operands, by their bytes. asmenc knows a codegen-shaped
@@ -1814,6 +1929,7 @@ end;
 procedure GasInstr(const mnIn, opsIn: AnsiString);
 var mn, ops, a0, a1: AnsiString; r, k, pos0Int: Integer; sel, pos0: Int64;
 begin
+  GasInData := False;
   mn := GasLower(mnIn);
   ops := GasTrim(opsIn);
   { `inb $0x92` / `outb $0x92`: gas lets the accumulator go unwritten when
@@ -2003,7 +2119,10 @@ begin
   { A string op written with its operands, `lodsb (%si), %al` (GRUB's
     cdboot.S): the operands are implied, so they are checked and dropped;
     a segment override on the source other than ds becomes a prefix. }
-  if (ops <> '') and (Length(mn) = 5) and
+  { movsd/cmpsd with an %xmm operand or an immediate are SSE2, not string
+    ops: libffi's `movsd 8(%rsi), %xmm1`. bug-gas-sse-movsd-taken-for-the-string-op }
+  if (ops <> '') and (Length(mn) = 5) and (Pos('%xmm', GasLower(ops)) = 0) and
+     (Pos('$', ops) = 0) and
      ((Copy(mn, 1, 4) = 'lods') or (Copy(mn, 1, 4) = 'stos') or (Copy(mn, 1, 4) = 'movs') or
       (Copy(mn, 1, 4) = 'cmps') or (Copy(mn, 1, 4) = 'scas')) then
   begin
@@ -2188,6 +2307,12 @@ procedure GasDirective(const dirIn, rest: AnsiString);
 var dir, a, b, t, flags, typ: AnsiString; n, i, k: Integer; v, fill, cnt: Int64; haveF: Boolean;
 begin
   dir := GasLower(dirIn);
+  GasInData := (dir = '.byte') or (dir = '.word') or (dir = '.short') or (dir = '.hword') or
+    (dir = '.2byte') or (dir = '.long') or (dir = '.int') or (dir = '.4byte') or (dir = '.quad') or
+    (dir = '.8byte') or (dir = '.octa') or (dir = '.value') or (dir = '.ascii') or (dir = '.asciz') or
+    (dir = '.string') or (dir = '.skip') or (dir = '.space') or (dir = '.zero') or (dir = '.fill') or
+    (dir = '.incbin') or (dir = '.uleb128') or (dir = '.sleb128') or (dir = '.single') or
+    (dir = '.float') or (dir = '.double');
   if (dir = '.text') or (dir = '.data') or (dir = '.bss') then
   begin
     if GasTrim(rest) <> '' then GasSubPending := GasEvalConst(GasTrim(rest));
@@ -2226,7 +2351,11 @@ begin
     Exit;
   end;
   if dir = '.code32' then begin GasCode32 := True; GasCode16 := False; Exit; end;
-  if dir = '.code64' then begin GasCode32 := False; GasCode16 := False; Exit; end;
+  if dir = '.code64' then
+  begin
+    if GasElf32 then GasError('.code64 in an i386 object (--target=i386)');
+    GasCode32 := False; GasCode16 := False; Exit;
+  end;
   if dir = '.code16' then begin GasCode32 := True; GasCode16 := True; Exit; end;
   if (dir = '.intel_syntax') then GasError('.intel_syntax is not supported; this frontend reads AT&T');
   if (dir = '.att_syntax') or (dir = '.file') or (dir = '.ident') or (dir = '.loc') or
@@ -2303,7 +2432,10 @@ begin
       fill := GasEvalConst(GasSplitItem(rest, 1));
       haveF := True;
     end;
-    GasAlign(v, Integer(fill), haveF);
+    cnt := -1;
+    if (GasSplitCount(rest) >= 3) and (GasSplitItem(rest, 2) <> '') then
+      cnt := GasEvalConst(GasSplitItem(rest, 2));
+    GasAlign(v, Integer(fill), haveF, cnt);
     Exit;
   end;
   if dir = '.org' then
@@ -2321,7 +2453,11 @@ begin
     if (i >= 0) or (k >= 0) then
       GasError('.org needs a constant, or a label already defined in this section plus a constant: ' + rest);
     if v < GasCurOff then GasError('.org moves backwards');
-    GasEmitFill(v - GasCurOff, 0);
+    { `.org NEW, FILL`: the gap is FILL bytes, not zeros (gas) }
+    fill := 0;
+    if (GasSplitCount(rest) >= 2) and (GasSplitItem(rest, 1) <> '') then
+      fill := GasEvalConst(GasSplitItem(rest, 1));
+    GasEmitFill(v - GasCurOff, Integer(fill and $FF));
     Exit;
   end;
   if dir = '.macro' then
@@ -2706,7 +2842,12 @@ begin
               GasPatch(GasFixSec[i], GasFixPos[i], d, 1);
             Continue;
           end;
-          if (GasSymSec[p] = GasFixSec[i]) and not GasSymWeak[p] then
+          { a call or a rip operand naming a GLOBAL symbol keeps its
+            relocation even in its own section (gas: the symbol may be
+            preempted); a relaxed jmp/jcc and a local label are resolved.
+            feature-gas-i386-objects }
+          if (GasSymSec[p] = GasFixSec[i]) and not GasSymWeak[p] and
+             not ((GasFixBr[i] = GAS_FIX_CALL) and GasSymGlobal[p]) then
           begin
             d := GasSymVal[p] + c - GasFixEnd[i];
             if GasFixSize[i] = 1 then
@@ -2781,6 +2922,67 @@ begin
   for i := 0 to n - 1 do GasOut[off + i] := Byte((v shr (8 * i)) and $FF);
 end;
 
+{ ELF word size, symbol entry and section header: the writer's only class
+  differences besides REL vs RELA. feature-gas-i386-objects }
+function GasW: Integer;
+begin
+  if GasElf32 then GasW := 4 else GasW := 8;
+end;
+
+function GasSymEnt: Integer;
+begin
+  if GasElf32 then GasSymEnt := 16 else GasSymEnt := 24;
+end;
+
+procedure GasPutSym(name, info, shndx: Integer; value: Int64);
+begin
+  GasPut(name, 4);
+  if GasElf32 then
+  begin
+    GasPut(value, 4); GasPut(0, 4); GasPut(info, 1); GasPut(0, 1); GasPut(shndx, 2);
+  end
+  else
+  begin
+    GasPut(info, 1); GasPut(0, 1); GasPut(shndx, 2); GasPut(value, 8); GasPut(0, 8);
+  end;
+end;
+
+procedure GasPutShdr(name, typ: Integer; flags, off, size: Int64; link, info: Integer; align, entsize: Int64);
+begin
+  GasPut(name, 4); GasPut(typ, 4); GasPut(flags, GasW);
+  GasPut(0, GasW); GasPut(off, GasW); GasPut(size, GasW);
+  GasPut(link, 4); GasPut(info, 4); GasPut(align, GasW); GasPut(entsize, GasW);
+end;
+
+{ i386 relocations: the x86-64 type each fixup chose, mapped to gas --32's,
+  with the addend written into the section bytes (REL keeps it there). A
+  `call` gets R_386_PC32 as gas writes it without @PLT. }
+procedure GasRelTo386;
+var i, w, t, k: Integer; v: Int64;
+begin
+  for i := 0 to GasRelCount - 1 do
+  begin
+    case GasRelType[i] of
+      2, 4: begin t := 2; w := 4; end;     { R_386_PC32 }
+      10, 11: begin t := 1; w := 4; end;   { R_386_32 }
+      12: begin t := 20; w := 2; end;      { R_386_16 }
+      13: begin t := 21; w := 2; end;      { R_386_PC16 }
+      14: begin t := 22; w := 1; end;      { R_386_8 }
+    else
+      begin
+        GasError('a relocation an i386 object cannot hold (x86-64 type ' + AIntToStr(GasRelType[i])
+                 + ', a 64-bit address) in ' + GasSecName[GasRelSec[i]]);
+        t := 0; w := 0;
+      end;
+    end;
+    GasRelType[i] := t;
+    v := GasRelAdd[i];
+    if GasSecType[GasRelSec[i]] = 8 then GasError('a relocation in a @nobits section');
+    for k := 0 to w - 1 do
+      GasSecData[GasRelSec[i]][GasRelOff[i] + 1 + k] := Chr((v shr (8 * k)) and $FF);
+  end;
+end;
+
 procedure GasWriteObject(const path: AnsiString);
 var
   i, k, nSec, nRelSec, shIdx, symTabIdx, strTabIdx, shstrIdx, firstGlobal, nSyms: Integer;
@@ -2800,6 +3002,7 @@ begin
   SetLength(relShIdx, nSec);
   for k := 0 to nSec - 1 do relCnt[k] := 0;
   for i := 0 to GasRelCount - 1 do Inc(relCnt[GasRelSec[i]]);
+  if GasElf32 then GasRelTo386;
   { section header indices: 1..nSec user sections, then one .rela per user
     section that has relocations, then .symtab .strtab .shstrtab }
   shIdx := nSec + 1;
@@ -2855,7 +3058,8 @@ begin
     if relCnt[k] > 0 then
     begin
       relNameOff[k] := Length(shstr);
-      shstr := shstr + '.rela' + GasSecName[k] + #0;
+      if GasElf32 then shstr := shstr + '.rel' + GasSecName[k] + #0
+      else shstr := shstr + '.rela' + GasSecName[k] + #0;
     end;
   symNameOff := Length(shstr); shstr := shstr + '.symtab' + #0;
   strOff := Length(shstr); shstr := shstr + '.strtab' + #0;
@@ -2864,17 +3068,20 @@ begin
   GasOutLen := 0;
   SetLength(GasOut, 4096);
   { ELF header, patched at the end }
-  GasPut($464C457F, 4); GasPut(2, 1); GasPut(1, 1); GasPut(1, 1); GasPut(0, 1);
+  GasPut($464C457F, 4);
+  if GasElf32 then GasPut(1, 1) else GasPut(2, 1);   { ELFCLASS32 / 64 }
+  GasPut(1, 1); GasPut(1, 1); GasPut(0, 1);
   GasPut(0, 8);
   GasPut(1, 2);            { ET_REL }
-  GasPut(62, 2);           { EM_X86_64 }
+  if GasElf32 then GasPut(3, 2) else GasPut(62, 2);  { EM_386 / EM_X86_64 }
   GasPut(1, 4);
-  GasPut(0, 8);            { entry }
-  GasPut(0, 8);            { phoff }
-  GasPut(0, 8);            { shoff, patched }
+  GasPut(0, GasW);         { entry }
+  GasPut(0, GasW);         { phoff }
+  GasPut(0, GasW);         { shoff, patched }
   GasPut(0, 4);            { flags }
-  GasPut(64, 2); GasPut(0, 2); GasPut(0, 2);
-  GasPut(64, 2);           { shentsize }
+  if GasElf32 then GasPut(52, 2) else GasPut(64, 2);
+  GasPut(0, 2); GasPut(0, 2);
+  if GasElf32 then GasPut(40, 2) else GasPut(64, 2); { shentsize }
   GasPut(shstrIdx + 1, 2); { shnum }
   GasPut(shstrIdx, 2);     { shstrndx }
 
@@ -2892,42 +3099,41 @@ begin
       for i := 0 to GasRelCount - 1 do
         if GasRelSec[i] = k then
         begin
-          GasPut(GasRelOff[i], 8);
           if GasRelSym[i] < 0 then shndx := 1 + (-GasRelSym[i] - 1)
           else shndx := GasSymOut[GasRelSym[i]];
-          GasPut((Int64(shndx) shl 32) or GasRelType[i], 8);
-          GasPut(GasRelAdd[i], 8);
+          if GasElf32 then
+          begin
+            GasPut(GasRelOff[i], 4);
+            GasPut((Int64(shndx) shl 8) or GasRelType[i], 4);
+          end
+          else
+          begin
+            GasPut(GasRelOff[i], 8);
+            GasPut((Int64(shndx) shl 32) or GasRelType[i], 8);
+            GasPut(GasRelAdd[i], 8);
+          end;
         end;
     end;
   GasPadTo(8);
   symOff := GasOutLen;
-  GasPut(0, 24);
+  GasPut(0, GasSymEnt);
   for k := 0 to nSec - 1 do
-  begin
-    GasPut(0, 4); GasPut(3, 1); GasPut(0, 1); GasPut(k + 1, 2); GasPut(0, 8); GasPut(0, 8);
-  end;
+    GasPutSym(0, 3, k + 1, 0);
   { locals first, then globals: two passes over the same order used above }
   for i := 0 to GasSymCount - 1 do
     if (GasSymOut[i] >= 0) and (GasSymOut[i] < firstGlobal) then
     begin
-      GasPut(symtabNames[i], 4);
-      GasPut(GasSymType[i], 1);  { STB_LOCAL }
-      GasPut(0, 1);
-      GasPut(GasSymSec[i] + 1, 2);
-      GasPut(GasSymVal[i], 8);
-      GasPut(0, 8);
+      GasPutSym(symtabNames[i], GasSymType[i], GasSymSec[i] + 1, GasSymVal[i]);  { STB_LOCAL }
     end;
   for i := 0 to GasSymCount - 1 do
     if GasSymOut[i] >= firstGlobal then
     begin
       if GasSymWeak[i] then bind := 2 else bind := 1;
       typ := GasSymType[i];
-      GasPut(symtabNames[i], 4);
-      GasPut((bind shl 4) or typ, 1);
-      GasPut(0, 1);
-      if GasSymSec[i] >= 0 then GasPut(GasSymSec[i] + 1, 2) else GasPut(0, 2);
-      if GasSymSec[i] >= 0 then GasPut(GasSymVal[i], 8) else GasPut(0, 8);
-      GasPut(0, 8);
+      if GasSymSec[i] >= 0 then
+        GasPutSym(symtabNames[i], (bind shl 4) or typ, GasSymSec[i] + 1, GasSymVal[i])
+      else
+        GasPutSym(symtabNames[i], (bind shl 4) or typ, 0, 0);
     end;
   strDataOff := GasOutLen;
   GasPutStr(strtab);
@@ -2935,30 +3141,26 @@ begin
   GasPutStr(shstr);
   GasPadTo(8);
   shOff := GasOutLen;
-  GasPutAt(40, shOff, 8);
+  if GasElf32 then GasPutAt(32, shOff, 4) else GasPutAt(40, shOff, 8);
   { section headers }
-  GasPut(0, 64);
+  if GasElf32 then GasPut(0, 40) else GasPut(0, 64);
   for k := 0 to nSec - 1 do
   begin
-    GasPut(secNameOff[k], 4); GasPut(GasSecType[k], 4); GasPut(GasSecFlags[k], 8);
-    GasPut(0, 8); GasPut(secOff[k], 8);
-    if GasSecType[k] = 8 then GasPut(GasSecSize[k], 8) else GasPut(Length(GasSecData[k]), 8);
-    GasPut(0, 4); GasPut(0, 4); GasPut(GasSecAlign[k], 8); GasPut(0, 8);
+    if GasSecType[k] = 8 then i := GasSecSize[k] else i := Length(GasSecData[k]);
+    GasPutShdr(secNameOff[k], GasSecType[k], GasSecFlags[k], secOff[k], i, 0, 0, GasSecAlign[k], 0);
   end;
   for k := 0 to nSec - 1 do
     if relCnt[k] > 0 then
     begin
-      GasPut(relNameOff[k], 4); GasPut(4, 4); GasPut($40, 8);
-      GasPut(0, 8); GasPut(relOff[k], 8); GasPut(Int64(relCnt[k]) * 24, 8);
-      GasPut(symTabIdx, 4); GasPut(k + 1, 4); GasPut(8, 8); GasPut(24, 8);
+      if GasElf32 then
+        GasPutShdr(relNameOff[k], 9, $40, relOff[k], Int64(relCnt[k]) * 8, symTabIdx, k + 1, 4, 8)
+      else
+        GasPutShdr(relNameOff[k], 4, $40, relOff[k], Int64(relCnt[k]) * 24, symTabIdx, k + 1, 8, 24);
     end;
   { .symtab .strtab .shstrtab }
-  GasPut(symNameOff, 4); GasPut(2, 4); GasPut(0, 8); GasPut(0, 8); GasPut(symOff, 8);
-  GasPut(Int64(nSyms) * 24, 8); GasPut(strTabIdx, 4); GasPut(firstGlobal, 4); GasPut(8, 8); GasPut(24, 8);
-  GasPut(strOff, 4); GasPut(3, 4); GasPut(0, 8); GasPut(0, 8); GasPut(strDataOff, 8);
-  GasPut(Length(strtab), 8); GasPut(0, 4); GasPut(0, 4); GasPut(1, 8); GasPut(0, 8);
-  GasPut(shstrOff, 4); GasPut(3, 4); GasPut(0, 8); GasPut(0, 8); GasPut(shstrDataOff, 8);
-  GasPut(Length(shstr), 8); GasPut(0, 4); GasPut(0, 4); GasPut(1, 8); GasPut(0, 8);
+  GasPutShdr(symNameOff, 2, 0, symOff, Int64(nSyms) * GasSymEnt, strTabIdx, firstGlobal, GasW, GasSymEnt);
+  GasPutShdr(strOff, 3, 0, strDataOff, Length(strtab), 0, 0, 1, 0);
+  GasPutShdr(shstrOff, 3, 0, shstrDataOff, Length(shstr), 0, 0, 1, 0);
   ElfLnkOpen(path);
   ElfLnkWrite(GasOut, GasOutLen);
   ElfLnkClose(path);
@@ -2977,7 +3179,7 @@ begin
   GasRelCount := 0; GasTmpCount := 0;
   GasBrN := 0; GasBrGrew := False;
   for i := 0 to GAS_SYM_HASH - 1 do GasSymHead[i] := -1;
-  GasCode32 := False;
+  GasCode32 := GasElf32;
   GasCode16 := False;
   GasAddSec('.text', 1, 6);
   GasAddSec('.data', 1, 3);

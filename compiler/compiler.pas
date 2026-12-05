@@ -4042,8 +4042,11 @@ begin
     there is no program to compile, only sections and symbols to write. }
   if isGas then
   begin
-    if TargetArch <> TARGET_X86_64 then
-      ErrorNoPos('.S/.s sources are x86-64 only');
+    if (TargetArch <> TARGET_X86_64) and (TargetArch <> TARGET_I386) then
+      ErrorNoPos('.S/.s sources are x86-64 and i386 only');
+    { i386: an ELF32 object, starting in .code32 as gas --32 does.
+      feature-gas-i386-objects }
+    GasElf32 := TargetArch = TARGET_I386;
     GasAssemble(Source, inFile, outFile, SourceFileDir, inFile[Length(inFile)] = 'S');
     { the rump rename applies to NetBSD's .S files too (atomics, string
       routines); the C path calls it after its writers }
