@@ -22979,7 +22979,7 @@ end;
 procedure ParseCSubroutine;
 var
   retType, ptype: TTypeKind;
-  sspFirstNode, sspGuard: Integer;   { -fstack-protector-strong, see the body }
+  sspFirstNode, sspGuard: Integer; sspArgIntact: Boolean;   { -fstack-protector-strong, see the body }
   name, extLib, hdrLib: AnsiString;
   isFunc: Boolean;
   nparams, procIdx, i, j, idx, patchPos, sz, gli: Integer;
@@ -24848,8 +24848,12 @@ begin
       Error('-fstack-protector-strong: __stack_chk_guard is not a global here');
     if Syms[CSspSlot].Offset <> -8 then
       Error('-fstack-protector-strong: the canary slot is not at rbp-8');
+    sspArgIntact := X64ArgIntactAt = CodeLen;
     EmitAsmX64(['mov r11, [@glob]', Syms[sspGuard].Offset,
                 'mov [rbp+%], r11', Syms[CSspSlot].Offset]);
+    { r11 only: rdi..r9 still hold the params, so the residency init after
+      this can still copy them (X64ArgIntactAt) }
+    if sspArgIntact then X64ArgIntactAt := CodeLen;
     CSspProc := procIdx;
   end;
   { pxx reads `volatile` and drops it, so the C store->reload pass cannot

@@ -348,3 +348,20 @@ argument shuffles.
 
 Still open here: (3) register allocation for locals (revived by the owner
 2026-12-04, see feature-opt-o3-register-pressure).
+
+C inlining of small static helpers, measured and not built (2026-12-05,
+claude-pxx). A `--c-inline` prototype retained every file-scope `static` C
+function whose body is one `return expr;` (1,764 in the kernel build) through
+the Pascal inliner (shape 1), substituting an argument only when its type is
+the parameter's. Correct on a targeted test at -O2/-O3, but kernel text:
+
+    off                          1,281,480
+    body cap 1 / 2 / 4 nodes     1,281,480
+    body cap 8 nodes             1,281,384
+    body cap 48 nodes (default)  1,284,616
+
+A call is 5 bytes; an inlined copy plus argument temps in this accumulator
+code costs as much or more. gcc's win from inlining is what it does AFTER
+(constant propagation, scalar replacement of the cpuid arrays, dead branches),
+none of which pxx does on the spliced body. Same conclusion as the --regalloc
+measurement: the lever is the instruction selector, not admitting more.

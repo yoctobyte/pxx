@@ -30584,9 +30584,13 @@ test-core: $(COMPILER)
 	  [ $$n -eq 5 ] || { echo "c_o3dead: $$n entry loads skipped, want 5"; exit 1; }
 	$(TESTTMP)/c_o3dead_c | diff -u test/c_o3_resident_slot_is_dead.expected -
 	# a resident param is copied from its own argument register (int, unsigned, long, pointer)
-	n=$$(PXXDBG='a.argcopy:*' ./$(COMPILER) -O2 test/c_param_copied_from_its_register.c $(TESTTMP)/c_argcopy 2>&1 | grep -cE 'a.argcopy 1 sum_(int|uns|ptr) '); \
-	  [ $$n -eq 6 ] || { echo "c_argcopy: $$n params copied from their register, want 6"; exit 1; }
+	n=$$(PXXDBG='a.argcopy:*' ./$(COMPILER) -O2 test/c_param_copied_from_its_register.c $(TESTTMP)/c_argcopy 2>&1 | grep -cE 'a.argcopy 1 sum_(int|uns|ptr|buf) '); \
+	  [ $$n -eq 8 ] || { echo "c_argcopy: $$n params copied from their register, want 8"; exit 1; }
 	$(TESTTMP)/c_argcopy | diff -u test/c_param_copied_from_its_register.expected -
+	#   ...and under the stack protector, whose canary store sits between the spills and the init
+	n=$$(PXXDBG='a.argcopy:*' ./$(COMPILER) -O2 -fstack-protector-strong -mstack-protector-guard=global test/c_param_copied_from_its_register.c $(TESTTMP)/c_argcopy_ssp 2>&1 | grep -cE 'a.argcopy 1 sum_buf '); \
+	  [ $$n -eq 2 ] || { echo "c_argcopy: $$n sum_buf params copied under -fstack-protector-strong, want 2"; exit 1; }
+	$(TESTTMP)/c_argcopy_ssp | diff -u test/c_param_copied_from_its_register.expected -
 	# program_invocation_short_name in a program linked from pxx objects (sfdisk)
 	./$(COMPILER) --emit-obj --function-sections test/c_program_invocation_name_in_objects.c $(TESTTMP)/c_pinobj_a.o > /dev/null
 	./$(COMPILER) --emit-obj --function-sections test/c_program_invocation_name_in_objects_b.c $(TESTTMP)/c_pinobj_b.o > /dev/null
