@@ -30,3 +30,6 @@ operand forms and idt.c's lidt operand: feature-nodisx-grub-built-by-pxx.
 Test: row c_i386pc26 (test/c_inline_asm_i386_grub_pc.c) against gcc -m32
 at -O0 and -O2; the privileged instructions are compiled, not run, and
 their bytes were checked against gcc's (objdump).
+
+2026-12-05: also sgdt/sidt/lgdt/lidt on a descriptor operand (gdb idt.c),
+written without a size keyword; `mov %%cs, %%ax` renders a segment register.

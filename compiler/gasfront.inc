@@ -259,6 +259,48 @@ begin
 end;
 
 { The section a bare name means, gas's defaults by name. }
+{ Subsections (`.data 1`): a section's bytes are in subsection order in gas.
+  pxx appends in source order, which is the same layout whenever a section
+  only ever receives bytes in ONE subsection -- GRUB's gdb/i386/machdep.S
+  builds its trap vector in `.data 1` and nothing else in .data. So the
+  number is accepted, each section remembers which subsection filled it, and
+  a second one with bytes is refused by name rather than laid out wrong.
+  feature-gas-data-subsections }
+var
+  GasSubOwner: array of Int64;   { per section: the subsection holding its bytes, -1 none }
+  GasSubCur: Int64;              { the current section's subsection }
+  GasSubPending: Int64;          { set by `.data N` for the next switch }
+  GasSubEnterLen: Int64;         { the current section's size when it was entered }
+
+function GasSubSecLen: Int64;   { GasCurOff, which is declared later }
+begin
+  if GasCur >= GasSecCount then begin Result := 0; Exit; end;
+  if GasSecType[GasCur] = 8 then Result := GasSecSize[GasCur]
+  else Result := Length(GasSecData[GasCur]);
+end;
+
+procedure GasSubClose;
+var k, old: Integer;
+begin
+  if GasSubSecLen <= GasSubEnterLen then Exit;
+  if GasCur >= Length(GasSubOwner) then
+  begin
+    old := Length(GasSubOwner);
+    SetLength(GasSubOwner, GasCur + 16);
+    for k := old to GasCur + 15 do GasSubOwner[k] := -1;
+  end;
+  if GasSubOwner[GasCur] < 0 then GasSubOwner[GasCur] := GasSubCur
+  else if GasSubOwner[GasCur] <> GasSubCur then
+    GasError('a section filled in subsections ' + AInt64ToStr(GasSubOwner[GasCur]) + ' and '
+             + AInt64ToStr(GasSubCur) + ': subsection ordering is not supported');
+end;
+
+procedure GasSubOpen(sub: Int64);
+begin
+  GasSubCur := sub;
+  GasSubEnterLen := GasSubSecLen;
+end;
+
 procedure GasSwitchTo(const nm: AnsiString; const flagStr, typStr: AnsiString; haveFlags: Boolean);
 var k, typ, flags, i: Integer;
 begin
@@ -301,7 +343,10 @@ begin
     end;
     k := GasAddSec(nm, typ, flags);
   end;
+  GasSubClose;
   if k <> GasCur then begin GasPrev := GasCur; GasCur := k; end;
+  GasSubOpen(GasSubPending);
+  GasSubPending := 0;
 end;
 
 function GasSecIsExec(k: Integer): Boolean;
@@ -758,9 +803,53 @@ begin
   end;
 end;
 
-procedure GasExpr(var c: Int64; var p, m: Integer);
+{ comparisons: == != <> < > <= >=, true is -1 as in gas (for .if; GRUB's
+  gdb/i386/machdep.S `.if END-BEG > 0`). feature-gas-conditional-assembly }
+procedure GasExCmp(var c: Int64; var p, m: Integer);
+var c2: Int64; p2, m2: Integer; ch, ch2: Char; op: AnsiString; t: Boolean;
 begin
   GasExAdd(c, p, m);
+  while True do
+  begin
+    ch := GasExPeek; ch2 := GasExPeek2;
+    op := '';
+    if (ch = '=') and (ch2 = '=') then op := '=='
+    else if (ch = '!') and (ch2 = '=') then op := '!='
+    else if (ch = '<') and (ch2 = '>') then op := '!='
+    else if (ch = '<') and (ch2 = '=') then op := '<='
+    else if (ch = '>') and (ch2 = '=') then op := '>='
+    else if (ch = '<') and (ch2 <> '<') then op := '<'
+    else if (ch = '>') and (ch2 <> '>') then op := '>';
+    if op = '' then Break;
+    if (Length(op) = 2) then GasExPos := GasExPos + 2 else Inc(GasExPos);
+    GasExAdd(c2, p2, m2);
+    GasNeedConst(p, m, op); GasNeedConst(p2, m2, op);
+    if op = '==' then t := c = c2
+    else if op = '!=' then t := c <> c2
+    else if op = '<=' then t := c <= c2
+    else if op = '>=' then t := c >= c2
+    else if op = '<' then t := c < c2
+    else t := c > c2;
+    if t then c := -1 else c := 0;
+  end;
+end;
+
+procedure GasExpr(var c: Int64; var p, m: Integer);
+var c2: Int64; p2, m2: Integer; ch: Char;
+begin
+  GasExCmp(c, p, m);
+  while True do
+  begin
+    ch := GasExPeek;
+    if ((ch = '&') or (ch = '|')) and (GasExPeek2 = ch) then
+    begin
+      GasExPos := GasExPos + 2;
+      GasExCmp(c2, p2, m2);
+      GasNeedConst(p, m, ch + ch); GasNeedConst(p2, m2, ch + ch);
+      if ch = '&' then c := Ord((c <> 0) and (c2 <> 0)) else c := Ord((c <> 0) or (c2 <> 0));
+    end
+    else Break;
+  end;
 end;
 
 procedure GasEval(const s: AnsiString; var c: Int64; var p, m: Integer);
@@ -1001,6 +1090,10 @@ end;
   Prefixes go in gas's order: 67, then 66, then the opcode. The disp16 of
   each absolute operand is left at GasPh16Pos[k] for GasTakeBytes. }
 var GasPh16Pos: array[0..1] of Integer;
+    { the 16-bit r/m (0..7) of a .code16 address `disp(%bx,%si)` that rode
+      the encoder as an absolute placeholder; -1 for a plain absolute.
+      feature-gas-code16-16-bit-addressing }
+    GasPh16Rm: array[0..1] of Integer;
 procedure GasCode16Fix(const mn, ops, what: AnsiString; var n: Integer);
 var pfx, opc, i, k, sz, pos, modrm: Integer; has66, add66, noSize: Boolean; v: Int64;
 begin
@@ -1072,6 +1165,42 @@ begin
     GasDelByte(n, pos - 1);
     pos := pos - 1;
     AsmBytes[pos] := 0; AsmBytes[pos + 1] := 0;
+    if GasPh16Rm[k] >= 0 then
+    begin
+      { mod 00 (no disp; [bp] has none, it is the absolute slot), 01 (disp8)
+        or 10 (disp16, and any symbol) }
+      modrm := (modrm and $38) or GasPh16Rm[k];
+      if (GasPhP[k] < 0) and (GasPhM[k] < 0) then
+      begin
+        v := GasPhC[k];
+        if (v >= 32768) and (v <= 65535) then v := v - 65536;
+        if (v < -32768) or (v > 32767) then
+          GasError('.code16: displacement ' + AInt64ToStr(GasPhC[k]) + ' does not fit in 16 bits: ' + what);
+        if (v = 0) and (GasPh16Rm[k] <> 6) then
+        begin
+          GasDelByte(n, pos + 1);
+          GasDelByte(n, pos);
+        end
+        else if (v >= -128) and (v <= 127) then
+        begin
+          modrm := modrm or $40;
+          AsmBytes[pos] := Byte(v and $FF);
+          GasDelByte(n, pos + 1);
+        end
+        else
+        begin
+          modrm := modrm or $80;
+          AsmBytes[pos] := Byte(v and $FF);
+          AsmBytes[pos + 1] := Byte((v shr 8) and $FF);
+        end;
+        AsmBytes[pos - 1] := modrm;
+        GasPh16Pos[k] := -1;
+        Continue;
+      end;
+      AsmBytes[pos - 1] := modrm or $80;
+      GasPh16Pos[k] := pos;
+      Continue;
+    end;
     { mov between al/ax/eax and an absolute address: gas's moffs form }
     if (modrm = $06) and (pos - 2 = opc) and (AsmBytes[opc] >= $88) and (AsmBytes[opc] <= $8B) then
     begin
@@ -1099,6 +1228,13 @@ begin
 end;
 
 procedure GasLineStmt(const stmtIn: AnsiString); forward;
+
+{ .if/.ifeq/.ifne/.ifdef/.ifndef/.else/.elseif/.endif: a stack of levels,
+  each with whether it is assembling, whether a branch was taken, and
+  whether its parent assembles. feature-gas-conditional-assembly }
+var
+  GasIfN: Integer;
+  GasIfOn, GasIfTaken, GasIfParent: array[0..63] of Boolean;
 
 { The bytes AttEncodeOne left in AsmBytes become this section's, with their
   placeholders turned into fixups. }
@@ -1152,6 +1288,7 @@ begin
   begin
     if GasCode16 and GasPhMem[k] then
     begin
+      if GasPh16Pos[k] < 0 then Continue;   { a constant 16-bit address, written }
       GasAddFix(GasCur, base + GasPh16Pos[k], 2, GFK_ABS, GasPhC[k], GasPhP[k], GasPhM[k], insnEnd);
       Continue;
     end;
@@ -1196,6 +1333,7 @@ end;
   label form), a constant one its decimal value. }
 function GasRewriteOperand(const opIn: AnsiString): AnsiString;
 var op, disp, spec, t: AnsiString; i, depth, open: Integer; c: Int64; p, m: Integer;
+    rm16: Integer; u: AnsiString;
 begin
   op := GasTrim(opIn);
   Result := op;
@@ -1219,6 +1357,7 @@ begin
     if GasPhCount >= 2 then GasError('more than two symbolic operands in one instruction');
     GasPhC[GasPhCount] := c; GasPhP[GasPhCount] := p; GasPhM[GasPhCount] := m;
     GasPhMem[GasPhCount] := False;
+    GasPh16Rm[GasPhCount] := -1;
     if GasPhCount = 0 then Result := '$' + AIntToStr(GAS_PH0) else Result := '$' + AIntToStr(GAS_PH1);
     Inc(GasPhCount);
     Exit;
@@ -1261,12 +1400,38 @@ begin
   end;
   { .code16: a register in the address makes it a 32-bit address (gas puts
     0x67 in front); the 16-bit forms (%bx), (%bp,%si), ... have no encoder. }
+  rm16 := -1;
   if GasCode16 and (spec <> '') then
   begin
     t := GasLower(spec);
-    if (Pos('%bx', t) > 0) or (Pos('%bp', t) > 0) or (Pos('%si', t) > 0) or (Pos('%di', t) > 0) then
-      GasError('.code16: 16-bit addressing ' + op + ' is not supported; use a 32-bit register'
-               + ' (gas adds the 0x67 prefix)');
+    u := '';
+    for i := 1 to Length(t) do if (t[i] <> ' ') and (t[i] <> #9) then u := u + t[i];
+    t := u;
+    if t = '(%bx,%si)' then rm16 := 0
+    else if (t = '(%bx,%di)') then rm16 := 1
+    else if (t = '(%bp,%si)') then rm16 := 2
+    else if (t = '(%bp,%di)') then rm16 := 3
+    else if (t = '(%si)') then rm16 := 4
+    else if (t = '(%di)') then rm16 := 5
+    else if (t = '(%bp)') then rm16 := 6
+    else if (t = '(%bx)') then rm16 := 7
+    else if (Pos('%bx', t) > 0) or (Pos('%bp', t) > 0) or (Pos('%si', t) > 0) or (Pos('%di', t) > 0) then
+      GasError('.code16: 16-bit addressing ' + op + ' takes only bx or bp as base and si or di'
+               + ' as index, unscaled');
+    if rm16 >= 0 then
+    begin
+      { an absolute placeholder for the encoder; GasCode16Fix writes the
+        real ModRM. Always a placeholder, so a constant disp is found too. }
+      if disp = '' then begin c := 0; p := -1; m := -1; end
+      else GasEval(disp, c, p, m);
+      if GasPhCount >= 2 then GasError('more than two symbolic operands in one instruction');
+      GasPhC[GasPhCount] := c; GasPhP[GasPhCount] := p; GasPhM[GasPhCount] := m;
+      GasPhMem[GasPhCount] := True;
+      GasPh16Rm[GasPhCount] := rm16;
+      if GasPhCount = 0 then Result := AIntToStr(GAS_PH0) else Result := AIntToStr(GAS_PH1);
+      Inc(GasPhCount);
+      Exit;
+    end;
     GasNeed67 := True;
   end;
   if disp = '' then begin Result := spec; Exit; end;
@@ -1282,6 +1447,7 @@ begin
   if GasPhCount >= 2 then GasError('more than two symbolic operands in one instruction');
   GasPhC[GasPhCount] := c; GasPhP[GasPhCount] := p; GasPhM[GasPhCount] := m;
   GasPhMem[GasPhCount] := spec = '';
+  GasPh16Rm[GasPhCount] := -1;
   if GasPhCount = 0 then Result := AIntToStr(GAS_PH0) + spec else Result := AIntToStr(GAS_PH1) + spec;
   Inc(GasPhCount);
 end;
@@ -1348,6 +1514,18 @@ begin
   Result := size = 8;
 end;
 
+{ a 32-bit general register, for .code32's indirect branches }
+function GasRegNum32(const r: AnsiString; var num: Integer): Boolean;
+var size: Integer; nm: AnsiString;
+begin
+  Result := False;
+  nm := GasTrim(r);
+  if (Length(nm) < 2) or (nm[1] <> '%') then Exit;
+  nm := Copy(nm, 2, Length(nm) - 1);
+  if not AsmRegNum(nm, num, size) then Exit;
+  Result := (size = 4) and (num < 8);
+end;
+
 function GasJccCode(const mn: AnsiString): Integer;
 begin
   Result := -1;
@@ -1366,7 +1544,7 @@ begin
 end;
 
 procedure GasBranch(const mn, ops: AnsiString);
-var op: AnsiString; c: Int64; p, m, r, cc, kind: Integer; pos0: Int64; isCall, isJmp: Boolean;
+var op, a: AnsiString; k: Integer; c: Int64; p, m, r, cc, kind: Integer; pos0: Int64; isCall, isJmp: Boolean;
 begin
   op := GasTrim(ops);
   if GasSplitCount(op) <> 1 then GasError(mn + ' takes one operand');
@@ -1376,7 +1554,44 @@ begin
   begin
     if not (isCall or isJmp) then GasError(mn + ' cannot be indirect');
     op := GasTrim(Copy(op, 2, Length(op) - 1));
-    if GasCode32 then GasError('.code32: an indirect ' + mn + ' is not supported');
+    { .code32 (GRUB's startup.S `jmp *%esi`): FF /2 or /4 on r/m32 -- the
+      64-bit bytes without REX for a register, and push's FF /6 re-fielded for
+      memory as below. .code16 would need 66 and stays refused.
+      bug-gas-an-indirect-branch-in-code32 }
+    { .code16 through a register: FF /2 or /4, 0x66 for a 32-bit one
+      (GRUB's startup.S `calll *%eax`); memory stays refused. }
+    if GasCode16 then
+    begin
+      a := GasTrim(op);
+      if (Length(a) >= 3) and (a[1] = '%') and AsmRegNum(Copy(a, 2, Length(a) - 1), r, k) and
+         ((k = 2) or (k = 4)) and (r < 8) then
+      begin
+        if k = 4 then GasEmitByte($66);
+        GasEmitByte($FF);
+        if isCall then GasEmitByte($D0 or r) else GasEmitByte($E0 or r);
+        Exit;
+      end;
+      { memory: pushw's (pushl's, for calll/jmpl) FF /6 re-fielded, as the
+        32/64-bit form below. GRUB's boot.S `jmp *(kernel_address)`. }
+      pos0 := GasCurOff;
+      if (mn = 'calll') or (mn = 'jmpl') then GasEncodeGeneric('pushl', op) else GasEncodeGeneric('pushw', op);
+      p := pos0;
+      while (p < GasCurOff) and (Ord(GasSecData[GasCur][p + 1]) in [$26, $2E, $36, $3E, $64, $65, $66, $67]) do Inc(p);
+      if (p + 1 >= GasCurOff) or (Ord(GasSecData[GasCur][p + 1]) <> $FF) then
+        GasError('.code16: an indirect ' + mn + ' through memory: unexpected encoding');
+      m := Ord(GasSecData[GasCur][p + 2]) and $C7;
+      if isCall then m := m or (2 shl 3) else m := m or (4 shl 3);
+      GasSecData[GasCur][p + 2] := Chr(m);
+      Exit;
+    end;
+    if GasCode32 and GasRegNum32(op, r) then
+    begin
+      GasEmitByte($FF);
+      if isCall then GasEmitByte($D0 or r) else GasEmitByte($E0 or r);
+      Exit;
+    end;
+    if GasCode32 and (op <> '') and (op[1] = '%') then
+      GasError('.code32: an indirect ' + mn + ' takes a 32-bit register or memory');
     if not GasRegNum64(op, r) then
     begin
       { call/jmp *mem are FF /2 and FF /4 on r/m64: byte for byte push's
@@ -1385,7 +1600,7 @@ begin
         and any rip fixup stay right. libffi's x86/win64.S:
         `call *16(%rbp)`. feature-gas-what-libffi-x86-assembly-needs }
       pos0 := GasCurOff;
-      GasEncodeGeneric('pushq', op);
+      if GasCode32 then GasEncodeGeneric('pushl', op) else GasEncodeGeneric('pushq', op);
       p := pos0;
       while (p < GasCurOff) and (Ord(GasSecData[GasCur][p + 1]) >= $40) and (Ord(GasSecData[GasCur][p + 1]) <= $4F) do Inc(p);
       if (p + 1 >= GasCurOff) or (Ord(GasSecData[GasCur][p + 1]) <> $FF) then
@@ -1430,7 +1645,9 @@ begin
     Exit;
   end;
   kind := GFK_PLT;
-  if not isCall and not GasCode16 then
+  { .code16 relaxes too, as gas does (GRUB's boot.S is 512 bytes and its
+    first `jmp` must be the 2-byte EB); `jmpl` asks for rel32 by name. }
+  if not isCall and not (GasCode16 and (mn = 'jmpl')) then
   begin
     cc := -1;
     if not isJmp then
@@ -1476,6 +1693,14 @@ end;
 { Instructions with no operands, by their bytes. asmenc knows a codegen-shaped
   subset; a kernel needs the rest, and a table is the honest form for them.
   A 48-prefixed one does not exist in 32-bit code. }
+function GasNoSpace(const t: AnsiString): AnsiString;
+var i: Integer;
+begin
+  Result := '';
+  for i := 1 to Length(t) do
+    if (t[i] <> ' ') and (t[i] <> #9) then Result := Result + t[i];
+end;
+
 function GasZeroOp(const mn: AnsiString): Boolean;
 var b: AnsiString; i: Integer;
 begin
@@ -1575,15 +1800,18 @@ begin
     32- and 64-bit code. Encoded as push's FF /6 with the ModRM reg field
     changed, like GasBranch's near forms. GRUB's relocator_common.S
     (RELOAD_GDT). bug-gas-indirect-ljmp-and-a-scale-with-no-index }
-  if ((mn = 'ljmp') or (mn = 'lcall')) and (GasTrim(ops) <> '') and (GasTrim(ops)[1] = '*') and
-     not GasCode16 then
+  if ((mn = 'ljmp') or (mn = 'lcall')) and (GasTrim(ops) <> '') and (GasTrim(ops)[1] = '*') then
   begin
+    { .code16 too: an m16:16 pointer, `lcall *%cs:off` in GRUB's
+      drivemap_int13h.S, from pushw's FF /6. }
     a0 := GasTrim(Copy(GasTrim(ops), 2, Length(GasTrim(ops)) - 1));
     if GasRegNum64(a0, r) then GasError(mn + ' *%reg is not a far pointer: it needs memory');
     pos0 := GasCurOff;
-    if GasCode32 then GasEncodeGeneric('pushl', a0) else GasEncodeGeneric('pushq', a0);
+    if GasCode16 then GasEncodeGeneric('pushw', a0)
+    else if GasCode32 then GasEncodeGeneric('pushl', a0) else GasEncodeGeneric('pushq', a0);
     r := pos0;
-    while (r < GasCurOff) and (Ord(GasSecData[GasCur][r + 1]) >= $40) and (Ord(GasSecData[GasCur][r + 1]) <= $4F) do Inc(r);
+    while (r < GasCurOff) and (((Ord(GasSecData[GasCur][r + 1]) >= $40) and (Ord(GasSecData[GasCur][r + 1]) <= $4F)) or
+          (Ord(GasSecData[GasCur][r + 1]) in [$26, $2E, $36, $3E, $64, $65, $66, $67])) do Inc(r);
     if (r + 1 >= GasCurOff) or (Ord(GasSecData[GasCur][r + 1]) <> $FF) then
       GasError('an indirect ' + mn + ' through memory: unexpected encoding');
     sel := Ord(GasSecData[GasCur][r + 2]) and $C7;
@@ -1642,6 +1870,66 @@ begin
     Exit;
   end;
   if (mn = 'iret') or (mn = 'iretl') then begin GasEmitByte($CF); Exit; end;
+  { push/pop of a segment register: 06/0E/16/1E (pop 07/17/1F), fs/gs as
+    0F A0/A8 (pop A1/A9); a w/l suffix that is not the mode's default gets
+    0x66. GRUB's boot.S `pushw %ds`. feature-gas-code16-16-bit-addressing }
+  if ((mn = 'push') or (mn = 'pushw') or (mn = 'pushl') or (mn = 'pushq') or
+      (mn = 'pop') or (mn = 'popw') or (mn = 'popl') or (mn = 'popq')) then
+  begin
+    a0 := GasLower(GasTrim(ops));
+    r := -1;
+    if a0 = '%es' then r := 0 else if a0 = '%cs' then r := 1 else if a0 = '%ss' then r := 2
+    else if a0 = '%ds' then r := 3 else if a0 = '%fs' then r := 4 else if a0 = '%gs' then r := 5;
+    if r >= 0 then
+    begin
+      if (not GasCode32) and (r < 4) then GasError('64-bit code has no ' + mn + ' ' + a0);
+      if (mn[2] = 'o') and (r = 1) then GasError('there is no pop %cs');
+      if GasCode16 and (mn[Length(mn)] = 'l') then GasEmitByte($66);
+      if (not GasCode16) and (mn[Length(mn)] = 'w') then GasEmitByte($66);
+      if r >= 4 then
+      begin
+        GasEmitByte($0F);
+        if mn[2] = 'u' then GasEmitByte($A0 + 8 * (r - 4)) else GasEmitByte($A1 + 8 * (r - 4));
+      end
+      else if mn[2] = 'u' then GasEmitByte($06 + 8 * r)
+      else GasEmitByte($07 + 8 * r);
+      Exit;
+    end;
+  end;
+  { pusha/popa (60/61): 16- and 32-bit code only; the w/l spelling picks
+    the width, 0x66 when it is not the mode's default. GRUB's diskboot.S.
+    feature-gas-code16-16-bit-addressing }
+  if (ops = '') and ((mn = 'pusha') or (mn = 'pushaw') or (mn = 'pushal') or (mn = 'pushad') or
+     (mn = 'popa') or (mn = 'popaw') or (mn = 'popal') or (mn = 'popad')) then
+  begin
+    if not GasCode32 then GasError('64-bit code has no ' + mn);
+    if GasCode16 and ((mn[Length(mn)] = 'l') or (mn[Length(mn)] = 'd')) then GasEmitByte($66);
+    if (not GasCode16) and (mn[Length(mn)] = 'w') then GasEmitByte($66);
+    if mn[2] = 'u' then GasEmitByte($60) else GasEmitByte($61);
+    Exit;
+  end;
+  { A string op written with its operands, `lodsb (%si), %al` (GRUB's
+    cdboot.S): the operands are implied, so they are checked and dropped;
+    a segment override on the source other than ds becomes a prefix. }
+  if (ops <> '') and (Length(mn) = 5) and
+     ((Copy(mn, 1, 4) = 'lods') or (Copy(mn, 1, 4) = 'stos') or (Copy(mn, 1, 4) = 'movs') or
+      (Copy(mn, 1, 4) = 'cmps') or (Copy(mn, 1, 4) = 'scas')) then
+  begin
+    a0 := GasLower(GasNoSpace(ops));
+    r := Pos(':(', a0);
+    if (r = 4) and (a0[1] = '%') and (a0[3] = 's') then
+    begin
+      if Copy(a0, 2, 2) = 'es' then GasEmitByte($26)
+      else if Copy(a0, 2, 2) = 'cs' then GasEmitByte($2E)
+      else if Copy(a0, 2, 2) = 'ss' then GasEmitByte($36)
+      else if Copy(a0, 2, 2) = 'fs' then GasEmitByte($64)
+      else if Copy(a0, 2, 2) = 'gs' then GasEmitByte($65);
+    end;
+    if (Pos('(%si)', a0) = 0) and (Pos('(%di)', a0) = 0) and (Pos('(%esi)', a0) = 0) and
+       (Pos('(%edi)', a0) = 0) and (Pos('(%rsi)', a0) = 0) and (Pos('(%rdi)', a0) = 0) then
+      GasError(mn + ': its memory operands are (%si)/(%di)');
+    if GasZeroOp(mn) then Exit;
+  end;
   if (ops = '') and GasZeroOp(mn) then Exit;
   if (mn = 'lretq') then begin GasEmitByte($48); GasEmitByte($CB); Exit; end;
   if (mn = 'lret') or (mn = 'lretl') then begin GasEmitByte($CB); Exit; end;
@@ -1744,6 +2032,11 @@ begin
   begin
     names[k] := GasParamName(GasMacParams[mi], k, d);
     val := GasArg(args, k, present);
+    { a quoted argument loses its quotes, as in gas: GRUB's machdep.S passes
+      `"(\beg+1)"` so the space-free expression stays one argument.
+      feature-gas-conditional-assembly }
+    if (Length(val) >= 2) and (val[1] = '"') and (val[Length(val)] = '"') then
+      val := Copy(val, 2, Length(val) - 2);
     if (not present) or (val = '') then val := d;
     vals[k] := val;
   end;
@@ -1805,7 +2098,7 @@ begin
   dir := GasLower(dirIn);
   if (dir = '.text') or (dir = '.data') or (dir = '.bss') then
   begin
-    if GasTrim(rest) <> '' then GasError(dir + ' with a subsection number is not supported');
+    if GasTrim(rest) <> '' then GasSubPending := GasEvalConst(GasTrim(rest));
     GasSwitchTo(dir, '', '', False);
     Exit;
   end;
@@ -1835,7 +2128,9 @@ begin
   end;
   if dir = '.previous' then
   begin
+    GasSubClose;
     k := GasCur; GasCur := GasPrev; GasPrev := k;
+    GasSubOpen(0);
     Exit;
   end;
   if dir = '.code32' then begin GasCode32 := True; GasCode16 := False; Exit; end;
@@ -1976,6 +2271,65 @@ end;
 
 { ---- one statement ---- }
 
+function GasIfLine(const s: AnsiString): Boolean;
+var lw, w, rest: AnsiString; i, k: Integer; curOn, cond: Boolean;
+begin
+  Result := False;
+  lw := GasLower(s);
+  i := 2;
+  while (i <= Length(lw)) and GasIsIdChar(lw[i]) do Inc(i);
+  w := Copy(lw, 1, i - 1);
+  if not ((w = '.if') or (w = '.ifeq') or (w = '.ifne') or (w = '.ifdef') or (w = '.ifndef') or
+          (w = '.else') or (w = '.elseif') or (w = '.endif')) then Exit;
+  Result := True;
+  rest := GasTrim(Copy(s, i, Length(s) - i + 1));
+  curOn := (GasIfN = 0) or GasIfOn[GasIfN - 1];
+  if w = '.endif' then
+  begin
+    if GasIfN = 0 then GasError('.endif without .if');
+    Dec(GasIfN);
+    Exit;
+  end;
+  if w = '.else' then
+  begin
+    if GasIfN = 0 then GasError('.else without .if');
+    k := GasIfN - 1;
+    GasIfOn[k] := GasIfParent[k] and not GasIfTaken[k];
+    GasIfTaken[k] := True;
+    Exit;
+  end;
+  if w = '.elseif' then
+  begin
+    if GasIfN = 0 then GasError('.elseif without .if');
+    k := GasIfN - 1;
+    if GasIfParent[k] and not GasIfTaken[k] then
+    begin
+      GasIfOn[k] := GasEvalConst(rest) <> 0;
+      if GasIfOn[k] then GasIfTaken[k] := True;
+    end
+    else GasIfOn[k] := False;
+    Exit;
+  end;
+  if GasIfN > High(GasIfOn) then GasError('.if nested too deeply');
+  cond := False;
+  if curOn then
+  begin
+    if (w = '.ifdef') or (w = '.ifndef') then
+    begin
+      k := GasSymHead[GasHashName(rest)];
+      while (k >= 0) and (GasSymName[k] <> rest) do k := GasSymNext[k];
+      cond := (k >= 0) and (GasSymSec[k] <> -1);
+      if w = '.ifndef' then cond := not cond;
+    end
+    else if w = '.ifeq' then cond := GasEvalConst(rest) = 0
+    else cond := GasEvalConst(rest) <> 0;
+  end;
+  GasIfParent[GasIfN] := curOn;
+  GasIfOn[GasIfN] := curOn and cond;
+  GasIfTaken[GasIfN] := curOn and cond;
+  Inc(GasIfN);
+end;
+
 procedure GasLineStmt(const stmtIn: AnsiString);
 var s, w, rest, d: AnsiString; i, st, k: Integer; c: Int64; p, m: Integer; lw: AnsiString;
 begin
@@ -2016,6 +2370,8 @@ begin
     Exit;
   end;
   if s = '' then Exit;
+  if (s[1] = '.') and GasIfLine(s) then Exit;
+  if (GasIfN > 0) and not GasIfOn[GasIfN - 1] then Exit;
   { labels: `name:` / `N:`, any number of them }
   while True do
   begin
@@ -2521,6 +2877,9 @@ end;
 procedure GasResetPass;
 var i: Integer;
 begin
+  GasIfN := 0;
+  SetLength(GasSubOwner, 0);
+  GasSubCur := 0; GasSubPending := 0; GasSubEnterLen := 0;
   GasSecCount := 0; GasSymCount := 0; GasNumCount := 0; GasFixCount := 0;
   GasMacCount := 0; GasMacCounter := 0; GasDepth := 0; GasCollect := 0;
   GasRelCount := 0; GasTmpCount := 0;
@@ -2572,6 +2931,8 @@ begin
   repeat
     GasResetPass;
     GasProcessText(src);
+    if GasIfN <> 0 then GasError('.if without .endif');
+    GasSubClose;
     GasResolve;
   until not GasBrGrew;
   GasWriteObject(outPath);

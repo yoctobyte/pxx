@@ -299,6 +299,22 @@ begin
     Exit;
   end;
 
+  { sgdt/sidt/lgdt/lidt m: 0F 01 /0../3, a 6-byte descriptor in memory (GRUB's
+    gdb idt.c swaps the IDT). bug-c-i386-inline-asm-for-grub-pc }
+  if (Length(op1) = 0) and (CaseEqual(mnem, 'sgdt') or CaseEqual(mnem, 'sidt') or
+     CaseEqual(mnem, 'lgdt') or CaseEqual(mnem, 'lidt')) then
+  begin
+    if AsmTextOperand(op0, holes, holeCur, r0, s0, mb0, md0, imm0) <> 2 then
+      Error('EmitAsm386: ' + mnem + ' expects a memory operand');
+    if CaseEqual(mnem, 'sgdt') then i := 0
+    else if CaseEqual(mnem, 'sidt') then i := 1
+    else if CaseEqual(mnem, 'lgdt') then i := 2
+    else i := 3;
+    EncB($0F); EncB($01);
+    EncModRMMem(i, mb0, md0, False);
+    Exit;
+  end;
+
   { bswap r32: 0F C8+r, the register in the opcode (no ModRM). A 32-bit
     register only: gas refuses a 16-bit one and i386 has no 64-bit one.
     bug-c-i386-inline-asm-bswap-with-an-r-operand-is-refused }

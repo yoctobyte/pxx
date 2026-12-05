@@ -11,6 +11,9 @@ static int seen;
 static void cb(void) { seen = 7; }
 void (*volatile cbp)(void) = cb;
 
+struct desc { unsigned short limit; unsigned base; } __attribute__((packed));
+static struct desc idt_desc, saved_desc;
+
 void port_io(unsigned short port)
 {
   unsigned char b;
@@ -26,6 +29,9 @@ void port_io(unsigned short port)
   __asm__ volatile("outb %0, $0x80" : : "a"(b));
   __asm__ volatile("cli; sti; hlt");
   __asm__ volatile("wbinvd; rdmsr" : : "c"(0x10) : "eax", "edx");
+  /* GRUB gdb idt.c: a 6-byte descriptor through "m" */
+  __asm__ volatile("sidt %0" : : "m"(saved_desc));
+  __asm__ volatile("lidt %0" : : "m"(idt_desc));
 }
 
 int main(void)

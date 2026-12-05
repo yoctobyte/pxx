@@ -20102,6 +20102,25 @@ test-core: $(COMPILER)
 	objcopy -O binary -j .text $(TESTTMP)/gas_shortf_p.o $(TESTTMP)/gas_shortf_p.bin
 	objcopy -O binary -j .text $(TESTTMP)/gas_shortf_g.o $(TESTTMP)/gas_shortf_g.bin
 	cmp $(TESTTMP)/gas_shortf_p.bin $(TESTTMP)/gas_shortf_g.bin || { echo "gas_shortf: encodings differ from gcc"; exit 1; }
+	./$(COMPILER) --emit-obj test/gas_code16_addressing_and_code32_branches.S $(TESTTMP)/gas_c16addr_p.o > /dev/null
+	gcc -c test/gas_code16_addressing_and_code32_branches.S -o $(TESTTMP)/gas_c16addr_g.o
+	objcopy -O binary -j .text $(TESTTMP)/gas_c16addr_p.o $(TESTTMP)/gas_c16addr_p.text.bin
+	objcopy -O binary -j .text $(TESTTMP)/gas_c16addr_g.o $(TESTTMP)/gas_c16addr_g.text.bin
+	cmp $(TESTTMP)/gas_c16addr_p.text.bin $(TESTTMP)/gas_c16addr_g.text.bin || { echo "gas_c16addr: .text differs from gcc"; exit 1; }
+	objcopy -O binary -j .data $(TESTTMP)/gas_c16addr_p.o $(TESTTMP)/gas_c16addr_p.data.bin
+	objcopy -O binary -j .data $(TESTTMP)/gas_c16addr_g.o $(TESTTMP)/gas_c16addr_g.data.bin
+	cmp $(TESTTMP)/gas_c16addr_p.data.bin $(TESTTMP)/gas_c16addr_g.data.bin || { echo "gas_c16addr: .data differs from gcc"; exit 1; }
+	objdump -r $(TESTTMP)/gas_c16addr_p.o | grep R_ > $(TESTTMP)/gas_c16addr_p.rel || true
+	objdump -r $(TESTTMP)/gas_c16addr_g.o | grep R_ > $(TESTTMP)/gas_c16addr_g.rel || true
+	cmp $(TESTTMP)/gas_c16addr_p.rel $(TESTTMP)/gas_c16addr_g.rel || { echo "gas_c16addr: relocations differ from gcc"; exit 1; }
+	./$(COMPILER) --emit-obj test/gas_conditionals_macros_and_code16_branches.S $(TESTTMP)/gas_cond_p.o > /dev/null
+	gcc -c test/gas_conditionals_macros_and_code16_branches.S -o $(TESTTMP)/gas_cond_g.o
+	objcopy -O binary -j .text $(TESTTMP)/gas_cond_p.o $(TESTTMP)/gas_cond_p.text.bin
+	objcopy -O binary -j .text $(TESTTMP)/gas_cond_g.o $(TESTTMP)/gas_cond_g.text.bin
+	cmp $(TESTTMP)/gas_cond_p.text.bin $(TESTTMP)/gas_cond_g.text.bin || { echo "gas_cond: .text differs from gcc"; exit 1; }
+	objdump -r $(TESTTMP)/gas_cond_p.o | grep R_ > $(TESTTMP)/gas_cond_p.rel || true
+	objdump -r $(TESTTMP)/gas_cond_g.o | grep R_ > $(TESTTMP)/gas_cond_g.rel || true
+	cmp $(TESTTMP)/gas_cond_p.rel $(TESTTMP)/gas_cond_g.rel || { echo "gas_cond: relocations differ from gcc"; exit 1; }
 	# crtl sources pulled into a one-compile build are their own translation
 	# unit: their struct tags and their <...> includes; gcc is the oracle.
 	./$(COMPILER) test/c_program_tags_named_like_crtl_tags.c $(TESTTMP)/cptags > /dev/null

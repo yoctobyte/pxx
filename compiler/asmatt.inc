@@ -194,8 +194,15 @@ begin
     Error('C: inline asm on i386 has no register number ' + AIntToStr(num));
 end;
 
+var
+  { set while rendering sgdt/sidt/lgdt/lidt, whose memory operand is a
+    6-byte descriptor of no register width: no size keyword is written.
+    GRUB's gdb idt.c. bug-c-i386-inline-asm-for-grub-pc }
+  AttSizeAny: Boolean;
+
 function AttSizeKw386(size: Integer): AnsiString;
 begin
+  if AttSizeAny and (size <> 1) and (size <> 2) and (size <> 4) then begin Result := ''; Exit; end;
   if size = 1 then Result := 'byte'
   else if size = 2 then Result := 'word'
   else if size = 4 then Result := 'dword'
@@ -269,6 +276,7 @@ begin
     or CaseEqual(mn,'int3') or CaseEqual(mn,'ud2')
     { GRUB i386-pc. bug-c-i386-inline-asm-for-grub-pc }
     or CaseEqual(mn,'cli') or CaseEqual(mn,'sti') or CaseEqual(mn,'hlt')
+    or CaseEqual(mn,'sgdt') or CaseEqual(mn,'sidt') or CaseEqual(mn,'lgdt') or CaseEqual(mn,'lidt')
     or CaseEqual(mn,'rdtsc') or CaseEqual(mn,'rdtscp') or CaseEqual(mn,'rdmsr') or CaseEqual(mn,'wrmsr')
     or CaseEqual(mn,'rdpmc') or CaseEqual(mn,'wbinvd') or CaseEqual(mn,'invd') or CaseEqual(mn,'pause')
     or CaseEqual(mn,'pushf') or CaseEqual(mn,'pushfl') or CaseEqual(mn,'pushfd')
@@ -298,7 +306,10 @@ begin
   if nops > 2 then
     Error('C: inline asm on i386 cannot write the three-operand form of ' + mn);
   line := mn;
+  AttSizeAny := CaseEqual(mn, 'sgdt') or CaseEqual(mn, 'sidt') or
+                CaseEqual(mn, 'lgdt') or CaseEqual(mn, 'lidt');
   if nops >= 1 then line := line + ' ' + AttRender386(0);
+  AttSizeAny := False;
   if nops >= 2 then line := line + ',' + AttRender386(1);
   AsmAddInlineLine(line, 0, 0);
   Result := True;
