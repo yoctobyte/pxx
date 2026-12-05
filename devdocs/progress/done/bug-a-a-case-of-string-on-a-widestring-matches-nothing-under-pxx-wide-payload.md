@@ -5,8 +5,8 @@ track: A
 prio: 35
 type: bug
 blocked-by: []
-status: open
-owner: ""
+status: done
+owner: claude-pxx
 created: 2026-09-07
 found-by: frankS
 summary: "`ws := 'abc'; case ws of 'abc': ...` takes the branch by default and under fpc, and takes NO branch under -dPXX_WIDE_PAYLOAD. Pure ASCII, so it is not the encoding question the chore ticket exists to settle. It is the ENTIRE blast radius of forcing the define across the conformance corpus: 406 pass / 5 fail against 411 / 0, and all five failures (tcase0/12/13/28/29) are this one mechanism. Cause not measured -- print the widths the comparison receives before fixing."
@@ -75,3 +75,26 @@ and a UTF-16 unit count are the same number — the chore ticket records three
 bugs in that campaign surviving on exactly that reading. A red under the define
 is informative; a green is not. Steps 2 and 4 over `lib/**` and `examples/**`
 with non-ASCII data remain unrun.
+
+## FIXED 2026-12-05 (claude-pxx)
+
+Measured first, as asked: it was wider than `case`. Under the define,
+`ws = 'abc'` was False too, while two wide strings compared correctly, so the
+cause was a comparison at two widths: the selector or wide operand is UTF-16,
+the literal (or an ansistring) is UTF-8, and the backends compare bytes.
+
+- ir.inc, the generic binop arm: a relational operator with a string operand
+  on each side, one wide and one narrow, widens the narrow one first
+  (IRStrWidthConv), as the wide concat arm already did.
+- ir.inc, IRCaseLabelConst: a wide selector gets widened labels (ranges too).
+
+Without the define a widestring is an ansistring and neither arm fires.
+
+Under the define tcase0, tcase12, tcase13, tcase28 and tcase29 now exit 0.
+Test wide_payload_case_and_compare (the file defines PXX_WIDE_PAYLOAD; fpc
+3.2.2 the oracle): case with an ASCII and a non-ASCII label, a range, all six
+operators with the literal on either side, an ansistring operand, wide-wide.
+Native, i386 and aarch64 match fpc.
+
+Not done here: the chore's full corpus run under the define, and its
+non-ASCII sweep over lib/ and examples/.

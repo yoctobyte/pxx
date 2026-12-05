@@ -7727,6 +7727,11 @@ test-nilpy: $(COMPILER)
 	@./$(COMPILER) test/test_wide_payload_pulls_builtinwide_for_a_used_unit.pas $(TESTTMP)/test_widepull26
 	@$(TESTTMP)/test_widepull26 | diff -u test/test_wide_payload_pulls_builtinwide_for_a_used_unit.expected - \
 	  || { echo 'test_wide_payload_pulls_builtinwide_for_a_used_unit: FAIL - builtinwide not pulled for a used unit'; exit 1; }
+	@# Under PXX_WIDE_PAYLOAD (the file defines it) a wide string compared with
+	@# a narrow one, and `case ws of 'abc':`, compare at one width; fpc the oracle.
+	@# bug-a-a-case-of-string-on-a-widestring-matches-nothing-under-pxx-wide-payload
+	@./$(COMPILER) test/wide_payload_case_and_compare.pas $(TESTTMP)/wide_case26 > /dev/null
+	@$(TESTTMP)/wide_case26 | diff -u test/wide_payload_case_and_compare.expected -
 	@# A method may be NAMED `Default` -- rtl-generics' central idiom, and a
 	@# collision with nothing to do with generics. Exercises the property
 	@# `default` MODIFIER alongside it, since that is what a too-eager fix breaks.

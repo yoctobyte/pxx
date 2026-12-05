@@ -2740,6 +2740,22 @@ end;
   loop grew the heap without bound). Routing through a hidden owning local
   fixes both at once -- the store materialises whatever the source is into a
   real handle, and scope exit releases it. }
+{ for the wide/narrow comparison arm in IRLowerAST: the six relational
+  operators, and an operand that is a managed or literal string (a Char is
+  not: it compares as an ordinal). }
+function IRIsStrCompareOp(op: Integer): Boolean;
+begin
+  IRIsStrCompareOp := (op = Ord(tkEq)) or (op = Ord(tkNeq)) or (op = Ord(tkLt)) or
+                      (op = Ord(tkGt)) or (op = Ord(tkLe)) or (op = Ord(tkGe));
+end;
+
+function IRIsStringOperand(n: Integer): Boolean;
+var tk: TTypeKind;
+begin
+  tk := IntToTypeKind(ASTTk[n]);
+  IRIsStringOperand := (tk = tyAnsiString) or (tk = tyString);
+end;
+
 function IRStrWidthConv(value, srcAstNode: Integer; dstWide, srcWide: Boolean): Integer;
 var cpi, argSym, resSym, g0: Integer;
 begin
@@ -9061,10 +9077,18 @@ end;
   IR_CONST_STR from its preserved source span (char literals kept theirs, so
   a length-1 label still rebuilds); an ordinal label the usual IR_CONST_INT.
   Type mismatches were already rejected by ValidateCaseLabels. }
-function IRCaseLabelConst(lab: Integer; isStr: Boolean): Integer;
+function IRCaseLabelConst(lab: Integer; isStr, selWide: Boolean): Integer;
 begin
   if isStr then
-    Result := IRAppend(IR_CONST_STR, ASTSOffset[lab], ASTSLen[lab], -1, 0, Ord(tyString))
+  begin
+    Result := IRAppend(IR_CONST_STR, ASTSOffset[lab], ASTSLen[lab], -1, 0, Ord(tyString));
+    { a WIDE selector compares against UTF-16 labels: the literal is narrow
+      and the string compare is byte-wise, so `case ws of 'abc':` matched
+      nothing under PXX_WIDE_PAYLOAD (tcase0/12/13/28/29).
+      bug-a-a-case-of-string-on-a-widestring-matches-nothing-under-pxx-wide-payload }
+    if selWide and not StrElemIsWide(ASTStrElemTkOf(lab)) then
+      Result := IRStrWidthConv(Result, lab, True, False);
+  end
   else
     Result := IRAppend(IR_CONST_INT, -1, -1, -1, ASTIVal[lab], Ord(tyInteger));
 end;
@@ -12570,7 +12594,7 @@ var foaSym, foaSave: Integer;
     dynLenTmp: Integer;
     constArmBudget, deadArm, liveArm: Integer;   { the dead-arm prune -- see AN_IF }
     constArmTaken: Boolean;
-    caseIsStr: Boolean;
+    caseIsStr, caseWide: Boolean;
 begin
   if node = -1 then
   begin
@@ -16717,6 +16741,23 @@ begin
         begin
           left := IRLowerAST(ASTLeft[node]);
           right := IRLowerAST(ASTRight[node]);
+          { A COMPARISON OF A WIDE STRING WITH A NARROW ONE compares at one
+            width: the narrow side is widened first, as the wide concat arm
+            above does. Without it the backends' string compare saw UTF-16
+            bytes on one side and UTF-8 on the other, so under
+            PXX_WIDE_PAYLOAD `ws = 'abc'` was False and every `case ws of
+            'abc':` took no branch (fpc-testsuite tcase0/12/13/28/29).
+            bug-a-a-case-of-string-on-a-widestring-matches-nothing-under-pxx-wide-payload }
+          if (not CProgramMode) and IRIsStrCompareOp(Integer(ASTIVal[node])) and
+             IRIsStringOperand(ASTLeft[node]) and IRIsStringOperand(ASTRight[node]) and
+             (StrElemIsWide(ASTStrElemTkOf(ASTLeft[node])) <>
+              StrElemIsWide(ASTStrElemTkOf(ASTRight[node]))) then
+          begin
+            if StrElemIsWide(ASTStrElemTkOf(ASTLeft[node])) then
+              right := IRStrWidthConv(right, ASTRight[node], True, False)
+            else
+              left := IRStrWidthConv(left, ASTLeft[node], True, False);
+          end;
           { C: a string literal in a binop is a char* VALUE (its address, past
             the 8-byte Pascal length prefix — same +8 as the store/call paths).
             Without this, `"abc" == (void*)0` hit the Pascal content-compare,
@@ -21023,6 +21064,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         rather than the generic tyString. A selector that is a string is a
         string whatever kind records its prefix width. }
       caseIsStr := TypeIsAnyString(IntToTypeKind(IRTk[selectorValNode]));
+      caseWide := caseIsStr and StrElemIsWide(ASTStrElemTkOf(ASTLeft[node]));
 
       { EVALUATE THE SELECTOR EXACTLY ONCE (Pascal requires it; FPC does it).
 
@@ -21117,11 +21159,11 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
                 Skip to elseLabel (this label-test's exit) when either bound
                 fails; reaching the unconditional jump means in-range. }
               elseLabel := IRNewLabel;
-              constValNode := IRCaseLabelConst(ASTLeft[labelNode], caseIsStr);
+              constValNode := IRCaseLabelConst(ASTLeft[labelNode], caseIsStr, caseWide);
               cmpNode := IRAppend(IR_BINOP, selectorValNode, constValNode, Ord(tkGe), 0, Ord(tyBoolean));
               condJmpNode := IRAppend(IR_JUMP_IF_FALSE, elseLabel, cmpNode, -1, 0, 0);
               if first < 0 then first := condJmpNode;
-              constValNode := IRCaseLabelConst(ASTRight[ASTLeft[labelNode]], caseIsStr);
+              constValNode := IRCaseLabelConst(ASTRight[ASTLeft[labelNode]], caseIsStr, caseWide);
               cmpNode := IRAppend(IR_BINOP, selectorValNode, constValNode, Ord(tkLe), 0, Ord(tyBoolean));
               IRAppend(IR_JUMP_IF_FALSE, elseLabel, cmpNode, -1, 0, 0);
               IRAppend(IR_JUMP, clauseBodyLabel, -1, -1, 0, 0);
@@ -21129,7 +21171,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
             end
             else
             begin
-              constValNode := IRCaseLabelConst(ASTLeft[labelNode], caseIsStr);
+              constValNode := IRCaseLabelConst(ASTLeft[labelNode], caseIsStr, caseWide);
               cmpNode := IRAppend(IR_BINOP, selectorValNode, constValNode, Ord(tkNeq), 0, Ord(tyBoolean));
               condJmpNode := IRAppend(IR_JUMP_IF_FALSE, clauseBodyLabel, cmpNode, -1, 0, 0);
               if first < 0 then first := condJmpNode;

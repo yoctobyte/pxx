@@ -1,0 +1,8 @@
+ws case=1
+us case=1
+eq=TRUE neq=TRUE lit-left=TRUE
+ansi eq=TRUE TRUE
+nonascii case=1
+range=2
+gt=TRUE lt=FALSE le=TRUE ge=FALSE
+wide-wide=TRUE
