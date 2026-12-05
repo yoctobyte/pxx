@@ -67,3 +67,17 @@ plus 7 native_*/viper_* tests. Those follow from the NLR_SETJMP workaround,
 by the source: x86's native emitter calls nlr_push directly and only
 xtensawin has a setjmp arm (N_NLR_SETJMP). Not measured with a gcc build in
 the same configuration.
+
+### i386 with its own nlrx86.c, as a PIE (master 5323c1b189)
+
+No -DMICROPY_NLR_SETJMP, no -no-pie: naked bodies on i386
+(feature-c-naked-functions-and-file-scope-code-asm-on-i386), imported data
+through a .data slot (pxx2, 8f3461912c), and the caller's esp kept in the frame
+across a call that returns twice
+(bug-a-i386-a-c-call-that-returns-twice-restores-esp-from-a-reused-slot;
+before it, 334 tests crashed on any exception raised from C). Per-unit
+workarounds left: nlrx86.c -U__GNUC__ -D__GNUC__=8 and modmath.c
+-DMICROPY_PY_MATH_SPECIAL_FUNCTIONS=0, as on x86-64.
+
+Result: 893 passed, 10 failed (complex1 math_fun re_sub select_poll_fd and
+six try_finally_*), every one among gcc -m32's 12. The native/viper tests pass.

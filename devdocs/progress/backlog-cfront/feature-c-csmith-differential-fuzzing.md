@@ -1245,5 +1245,6 @@ plexus's /usr/include/csmith was copied into library_candidates/ there
 | x86-64 (latest-7de70f1f85) | --seed-start 1180000, 400 | 0,1,2,3 | 334 | 66 | none |
 | i386 (latest-c2c8b13e5b) | --seed-start 1190000, 300 | 0,1,2,3 | 263 | 37 | none |
 | x86-64 (latest-047fff63a8) | --seed-start 1200000, 400 | 0,1,2,3 | 344 | 56 | none |
+| i386 (latest-a76eb9ac4f) | --seed-start 1210000, 400 | 0,1,2,3 | 354 | 46 | none |
 
-First sitting with -O3 in the set. Next: seeds from 1210000 on.
+First sitting with -O3 in the set. Next: seeds from 1220000 on.
