@@ -4789,6 +4789,10 @@ test-nilpy: $(COMPILER)
 	# deref; a string[N] FIELD source copies characters, not the length byte. fpc 3.2.2.
 	./$(COMPILER) test/shortstring_into_a_char_array_field.pas $(TESTTMP)/sschfld26 > /dev/null
 	$(TESTTMP)/sschfld26 | diff -u test/shortstring_into_a_char_array_field.expected -
+	# SwapEndian/BEtoN/NtoBE/LEtoN/NtoLE widen a Byte to Word and a ShortInt to
+	# SmallInt, as fpc 3.2.2 picks the 16-bit overload.
+	./$(COMPILER) test/byte_order_routines_widen_a_one_byte_argument.pas $(TESTTMP)/bo8w26 > /dev/null
+	$(TESTTMP)/bo8w26 | diff -u test/byte_order_routines_widen_a_one_byte_argument.expected -
 	@# fpc 3.2.2 refuses PChar of a Char that is not a constant, so must we.
 	@./$(COMPILER) test/test_pchar_of_a_char_variable_is_refused.pas $(TESTTMP)/pch1_refused 2>&1 \
 	  | grep 'Illegal type conversion: "Char" to "PChar"' >/dev/null \

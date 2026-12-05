@@ -7105,6 +7105,19 @@ begin
         ParseExpr; node := CurASTNode;
         Expect(tkRParen, ')');
         seTk := IntToTypeKind(ASTTk[node]);
+        { A ONE-BYTE argument has no overload of its own and fpc widens it to
+          the 16-bit one of the same signedness -- Byte to Word, ShortInt to
+          SmallInt -- so `NtoBE(Byte(200))` is the Word 51200 and SizeOf the
+          result is 2. Widened through the same node `Word(b)` builds, so the
+          identity arm below hands back a real Word and not a Byte retagged as
+          one (which would load two bytes from one). FPC machoutils.pas:713.
+          feature-p-byte-order-routines-widen-a-one-byte-argument }
+        if (seTk = tyUInt8) or (seTk = tyInt8) then
+        begin
+          if seTk = tyUInt8 then seTk := tyUInt16 else seTk := tyInt16;
+          CurASTNode := node;
+          if TryScalarNamedCast(seTk, SEM_NONE, -1) then node := CurASTNode;
+        end;
         if seTk = tyInteger then seTk := tyInt32;
         if seTk = tyNativeInt then
         begin
