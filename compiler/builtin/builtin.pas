@@ -27,6 +27,12 @@ interface
   PxxSciDigits17 and therefore softfloat, which bare deliberately skips.
   feature-a-non-float-str-on-the-bare-esp-profile }
 uses strfmt;
+{ ---- StrLen : FPC declares it in the `system` unit ----
+  `function StrLen(p: PChar): SizeInt`, nil -> 0. FPC widestr.pas:377 calls
+  it with no `uses`. lib/rtl/sysutils.pas keeps its own, which shadows this
+  one in a program that uses sysutils, as InterLocked's note below describes.
+  feature-b-strlen-in-the-system-surface }
+function StrLen(P: PAnsiChar): SizeInt;
 
 { ---- InterLocked* : FPC declares these in the `system` unit --------------
 
@@ -2951,6 +2957,15 @@ begin
       end;
     rtti := PPxxPtr_(PtrUInt(rtti) + PXX_RTTI_PARENT)^;
   end;
+end;
+
+function StrLen(P: PAnsiChar): SizeInt;
+var n: SizeInt;
+begin
+  n := 0;
+  if P <> nil then
+    while P[n] <> #0 do Inc(n);
+  StrLen := n;
 end;
 
 end.

@@ -7581,6 +7581,7 @@ var
   manDi: Integer;
   unitNeedsText: Boolean;
   unitNeedsRootMeth: Boolean;   { this unit calls .Equals/.GetHashCode/.ToString }
+  unitNeedsSysStrLen: Boolean;  { …or System's StrLen (builtin) }
   unitNeedsMath: Boolean;       { …and sqrt/ln/exp/sin/cos/arctan/pi }
   unitNeedsFloatRec: Boolean;   { …and TDoubleRec/TSingleRec/TFloatSpecial }
   unitNeedsWide: Boolean;       { …and Utf8ToUnicode/UnicodeToUtf8 (builtinwide) }
@@ -8632,6 +8633,7 @@ begin
     i := startPos;
     unitNeedsText := False;
     unitNeedsRootMeth := False;
+    unitNeedsSysStrLen := False;
     unitNeedsMath := False;
     unitNeedsFloatRec := False;
     unitNeedsWide := False;
@@ -8679,6 +8681,14 @@ begin
          (not ((i >= startPos + 3) and (Tokens[i - 2].Kind = tkIdent) and
                ((Tokens[i - 3].Kind = tkFunction) or (Tokens[i - 3].Kind = tkProcedure)))) then
         unitNeedsRootMeth := True;
+      { …and System's StrLen, which FPC widestr.pas:377 calls with no `uses`.
+        A routine's own header (sysutils declares one) is not a call.
+        feature-b-strlen-in-the-system-surface }
+      if (Tokens[i].Kind = tkIdent) and (i + 1 < TokCount) and
+         (Tokens[i + 1].Kind = tkLParen) and TokenCaseEqual(i, 'strlen') and
+         not ((i > startPos) and ((Tokens[i - 1].Kind = tkFunction) or
+                                  (Tokens[i - 1].Kind = tkProcedure))) then
+        unitNeedsSysStrLen := True;
       { …and the elementary MATH functions, and the low-level THREAD API, for
         exactly the same reason: FPC declares both in the System unit, so a
         portable unit calls sqrt/ln/BeginThread with no `uses` line at all,
@@ -8756,6 +8766,9 @@ begin
     { The rows can only be minted once `builtin` is in — and, unlike the program
       path (which mints them at the end of pass 1), a unit's bodies parse right
       after this, so it happens here. Idempotent. }
+    if unitNeedsSysStrLen and (not unitIsBuiltin) and (not NoDefaultRtl) and
+       (not TargetIsEspClass) then
+      ParseUsesUnitAmbient('builtin');
     if unitNeedsRootMeth and (not NoDefaultRtl) and (not TargetIsEspClass) then
     begin
       ParseUsesUnitAmbient('builtin');

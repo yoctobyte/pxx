@@ -2280,6 +2280,16 @@ begin
        CaseEqual(Copy(GetTokenStr(i), 1, 11), 'InterLocked') and
        (not TargetIsEspClass) then
       needsBuiltin := True;
+    { `StrLen(...)`: FPC's System StrLen lives in the builtin unit (sysutils'
+      own shadows it). Not when the token is a routine's own header -- a
+      program declaring its own StrLen needs nothing pulled.
+      feature-b-strlen-in-the-system-surface }
+    if (Tokens[i].Kind = tkIdent) and (i + 1 < TokCount) and
+       (Tokens[i + 1].Kind = tkLParen) and TokenCaseEqual(i, 'strlen') and
+       not ((i > 0) and ((Tokens[i - 1].Kind = tkFunction) or
+                         (Tokens[i - 1].Kind = tkProcedure))) and
+       (not TargetIsEspClass) then
+      needsBuiltin := True;
     { Bare `Abs(...)` / `Sqr(...)` lower to the __pxxAbs*/__pxxSqr* helpers in the
       builtin unit (see ParseFactor). Pull the unit so they resolve; a user
       routine of the same name shadows. ESP can't compile builtin. }

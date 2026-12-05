@@ -4767,6 +4767,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/u8cpl26 | diff -u test/utf8codepointlen_matches_fpc.expected -
 	./$(COMPILER) test/defaultsystemcodepage_is_one_variable.pas $(TESTTMP)/dscp26 > /dev/null
 	$(TESTTMP)/dscp26 | diff -u test/defaultsystemcodepage_is_one_variable.expected -
+	# System's StrLen, from a program and from a unit with no `uses`, with and
+	# without sysutils' own. fpc 3.2.2.
+	./$(COMPILER) test/strlen_is_a_system_routine.pas $(TESTTMP)/sysstrlen26 > /dev/null
+	$(TESTTMP)/sysstrlen26 | diff -u test/strlen_is_a_system_routine.expected -
+	./$(COMPILER) test/strlen_with_sysutils.pas $(TESTTMP)/sysstrlen26b > /dev/null
+	$(TESTTMP)/sysstrlen26b | diff -u test/strlen_with_sysutils.expected -
 	@# fpc 3.2.2 refuses PChar of a Char that is not a constant, so must we.
 	@./$(COMPILER) test/test_pchar_of_a_char_variable_is_refused.pas $(TESTTMP)/pch1_refused 2>&1 \
 	  | grep 'Illegal type conversion: "Char" to "PChar"' >/dev/null \
