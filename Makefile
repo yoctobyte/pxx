@@ -20143,6 +20143,12 @@ test-core: $(COMPILER)
 	PXX_NO_HOST_INCLUDE=1 ./$(COMPILER) test/c_locale_h_defines_null.c $(TESTTMP)/clocnull > /dev/null
 	gcc -o $(TESTTMP)/clocnull_gcc test/c_locale_h_defines_null.c
 	tools/expect_same.sh clocnull "$$($(TESTTMP)/clocnull)" "$$($(TESTTMP)/clocnull_gcc)"
+	# __attribute__((section)) after a declarator applies to it alone, among the
+	# specifiers to every declarator (iw's VENDOR_EVENT link set)
+	./$(COMPILER) --emit-obj --function-sections test/c_section_attribute_scopes_to_its_declarator.c $(TESTTMP)/csecdcl.o > /dev/null
+	./$(COMPILER) --link -o $(TESTTMP)/csecdcl $(TESTTMP)/csecdcl.o > /dev/null
+	gcc -o $(TESTTMP)/csecdcl_gcc test/c_section_attribute_scopes_to_its_declarator.c
+	tools/expect_same.sh csecdcl "$$($(TESTTMP)/csecdcl)" "$$($(TESTTMP)/csecdcl_gcc)"
 	# the overflow builtins where there is no __int128 (i386, arm32): exact
 	# against gcc -m32 for 8..64-bit signed/unsigned operands and results
 	./$(COMPILER) --target=i386 test/c_overflow_builtins_without_int128.c $(TESTTMP)/covf386 > /dev/null

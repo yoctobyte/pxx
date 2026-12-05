@@ -388,6 +388,7 @@ function CDeclSawExtern(typeIdx: Integer): Boolean; forward;
 function CDeclSawWeak(typeIdx: Integer): Boolean; forward;
 function CDeclVisibility(typeIdx: Integer): Integer; forward;
 function CDeclSectionName(typeIdx: Integer): AnsiString; forward;
+function CDeclSectionNameAt(typeIdx, curIdx: Integer): AnsiString; forward;
 function CDeclCtorKind(typeIdx: Integer): Integer; forward;
 procedure CRegisterCtor(procIdx, kind: Integer); forward;
 procedure CApplyProcSection(procIdx: Integer; const nm: AnsiString); forward;
@@ -17156,7 +17157,7 @@ begin
     { its initialiser (already consumed above) is baked into .data -- see the
       same call in the main declarator path below }
     gSecPlace := False;
-    if (idx >= 0) then gSecPlace := CApplyGlobalSection(idx, CDeclSectionName(declTypeTok), False);
+    if (idx >= 0) then gSecPlace := CApplyGlobalSection(idx, CDeclSectionNameAt(declTypeTok, TokPos), False);
     { An uninitialised `static __thread int (*fp)(...)` is placed too, as in
       the main declarator path: a local-exec reference needs it in .tdata,
       and in .bss the link of crtl's ftw.c failed ("a local-exec __thread
@@ -17707,7 +17708,7 @@ begin
     { An initialised C global goes to .data now, before any code can capture
       its .bss offset; its initialiser is baked there when it is replayed.
       See CStaticDataMode. }
-    gSecPlace := CApplyGlobalSection(idx, CDeclSectionName(declTypeTok), declSawExtern);
+    gSecPlace := CApplyGlobalSection(idx, CDeclSectionNameAt(declTypeTok, TokPos), declSawExtern);
     { an ELF TLS definition is its own .tdata.<name> section, PROGBITS so a
       baked initialiser is the image every thread's copy starts from }
     if (idx >= 0) and SymElfTls[idx] and not declSawExtern then
@@ -27811,6 +27812,65 @@ begin
     end;
     Inc(k);
   end;
+end;
+
+{ The section of ONE declarator of a variable declaration, the one the parser
+  is at (curIdx: any token of it, or the `,`/`;` that ends it). gcc's scoping:
+  a section(..) among the specifiers, at or before the first declarator's name,
+  applies to every declarator; one written after a declarator applies to that
+  declarator only. iw's VENDOR_EVENT writes
+
+    static const struct vendor_event ev = INIT, * const ev_p
+        __attribute__((used, section("vendor_event"))) = &ev;
+
+  and walks __start_vendor_event..__stop_vendor_event. CDeclSectionName stops
+  at the brace that opens ev's initialiser and never saw the mark, so ev_p stayed in
+  .data and the link set did not exist; and had it seen it, it would have
+  put ev in the section too. Here braces, brackets and parentheses only nest,
+  and top-level commas split the declarators. The lexer puts an attribute's
+  index on the token AFTER it (CDeclSectionName). }
+function CDeclSectionNameAt(typeIdx, curIdx: Integer): AnsiString;
+var k, depth, seg, curSeg, id, name0, eq0: Integer;
+    specNm, segNm: array of AnsiString;
+    markTok: array of Integer;
+begin
+  Result := '';
+  k := typeIdx;
+  while (k > 0) and (Tokens[k - 1].Kind = tkIdent) and
+        CIsTopLevelSkipIdent(GetTokenStrFromRaw(Tokens[k - 1].SOffset, Tokens[k - 1].SLen)) do Dec(k);
+  depth := 0; seg := 0; curSeg := -1; name0 := -1; eq0 := -1;
+  SetLength(segNm, 0); SetLength(specNm, 0); SetLength(markTok, 0);
+  while (k >= 0) and (k < TokCount) do
+  begin
+    if k = curIdx then curSeg := seg;
+    if Length(segNm) <= seg then begin SetLength(segNm, seg + 1); SetLength(markTok, seg + 1); segNm[seg] := ''; markTok[seg] := -1; end;
+    id := (CAttrAlignValues[k] shr 17) and $7F;
+    if (id > 0) and (id <= CAttrSecCount) and (segNm[seg] = '') then
+    begin
+      segNm[seg] := CAttrSecNames[id - 1];
+      markTok[seg] := k;
+    end;
+    case Tokens[k].Kind of
+      tkLParen, tkLBrack, tkBegin: Inc(depth);
+      tkRParen, tkRBrack, tkEnd: Dec(depth);
+      tkAssign: if (depth = 0) and (seg = 0) and (eq0 < 0) then eq0 := k;
+      tkIdent: if (depth = 0) and (seg = 0) and (eq0 < 0) then name0 := k;
+      tkComma: if depth = 0 then Inc(seg);
+      tkSemicolon: if depth <= 0 then Break;
+    end;
+    if depth < 0 then Break;
+    Inc(k);
+  end;
+  if curSeg < 0 then curSeg := seg;   { at or past the `;` }
+  { the current declarator's own mark, after its name }
+  if (curSeg < Length(segNm)) and (segNm[curSeg] <> '') then
+  begin
+    if (curSeg > 0) or (name0 < 0) or (markTok[0] > name0) then
+    begin Result := segNm[curSeg]; Exit; end;
+  end;
+  { a mark among the specifiers applies to every declarator }
+  if (Length(segNm) > 0) and (segNm[0] <> '') and ((name0 < 0) or (markTok[0] <= name0)) then
+    Result := segNm[0];
 end;
 
 { A function's section: in a freestanding ESP object (EspFreestandingObj) a
