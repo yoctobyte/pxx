@@ -20168,6 +20168,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) --link -o $(TESTTMP)/csecdcl $(TESTTMP)/csecdcl.o > /dev/null
 	gcc -o $(TESTTMP)/csecdcl_gcc test/c_section_attribute_scopes_to_its_declarator.c
 	tools/expect_same.sh csecdcl "$$($(TESTTMP)/csecdcl)" "$$($(TESTTMP)/csecdcl_gcc)"
+	# alias(..) before the declarator names the declarator, not the return type (GRUB linux.c)
+	./$(COMPILER) --emit-obj --function-sections test/c_alias_attribute_before_the_declarator.c $(TESTTMP)/caliasbd.o > /dev/null
+	./$(COMPILER) --link -o $(TESTTMP)/caliasbd $(TESTTMP)/caliasbd.o > /dev/null
+	gcc -o $(TESTTMP)/caliasbd_gcc test/c_alias_attribute_before_the_declarator.c
+	tools/expect_same.sh caliasbd "$$($(TESTTMP)/caliasbd)" "$$($(TESTTMP)/caliasbd_gcc)"
 	# the overflow builtins where there is no __int128 (i386, arm32): exact
 	# against gcc -m32 for 8..64-bit signed/unsigned operands and results
 	./$(COMPILER) --target=i386 test/c_overflow_builtins_without_int128.c $(TESTTMP)/covf386 > /dev/null

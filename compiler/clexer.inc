@@ -430,6 +430,52 @@ begin
     Result := GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen);
 end;
 
+{ The declarator an attribute PRECEDES, read forward from Source[pos]: the
+  last identifier before the declarator's `(`, `[`, `;`, `,` or `=`, past `*`s
+  and further attributes. GRUB's loader/i386/linux.c writes
+
+    extern grub_err_t __attribute__((alias("grub_cmd_linux")))
+    grub_cmd_linux_x86_legacy (grub_command_t cmd, int argc, char *argv[]);
+
+  and CAttrPrevDeclName, which reads backward, took the return type: the
+  object defined `grub_err_t` twice and linux.module did not link. '' when
+  no identifier follows (the attribute comes after its declarator). }
+function CAttrNextDeclName(pos: Integer): AnsiString;
+var s: AnsiString; depth: Integer;
+begin
+  Result := '';
+  while pos <= Length(Source) do
+  begin
+    if Source[pos] in [' ', #9, #10, #13, '*'] then begin Inc(pos); Continue; end;
+    if Source[pos] in ['a'..'z', 'A'..'Z', '_'] then
+    begin
+      s := '';
+      while (pos <= Length(Source)) and (Source[pos] in ['a'..'z', 'A'..'Z', '0'..'9', '_']) do
+      begin
+        AppendChar(s, Source[pos]);
+        Inc(pos);
+      end;
+      if (s = '__attribute__') or (s = '__attribute') then
+      begin
+        while (pos <= Length(Source)) and (Source[pos] in [' ', #9, #10, #13]) do Inc(pos);
+        if (pos <= Length(Source)) and (Source[pos] = '(') then
+        begin
+          depth := 0;
+          repeat
+            if Source[pos] = '(' then Inc(depth)
+            else if Source[pos] = ')' then Dec(depth);
+            Inc(pos);
+          until (pos > Length(Source)) or (depth = 0);
+        end;
+      end
+      else
+        Result := s;
+      Continue;
+    end;
+    Exit;   { `(`, `[`, `;`, `,`, `=` or anything else ends the declarator's name }
+  end;
+end;
+
 { C23 attribute specifiers, `[[ attr, ns::attr(args), ... ]]` (6.7.13), read
   at a token boundary in -std=c23 / gnu23 and dropped. Only attributes that
   change no code are dropped: the standard ones (deprecated, fallthrough,
@@ -632,7 +678,8 @@ begin
           aliasTarget := CAttrAliasOf(attrText, Copy(Source, attrStart, Length(attrText)));
           if aliasTarget <> '' then
           begin
-            aliasName := CAttrPrevDeclName;
+            aliasName := CAttrNextDeclName(SrcPos);
+            if aliasName = '' then aliasName := CAttrPrevDeclName;
             if aliasName = '' then
               Error('C: __attribute__((alias("' + aliasTarget + '"))) must follow the declarator it names'
                     + ' (`T name(...) __attribute__((alias(...)))`)');
