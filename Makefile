@@ -23477,6 +23477,15 @@ test-core: $(COMPILER)
 	# RecName, so this is wider than the guard that exposed it.
 	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/cgeneric_array_decay.c $(TESTTMP)/cgeneric_array_decay26
 	$(TESTTMP)/cgeneric_array_decay26; tools/expect_same.sh cgeneric_array_decay26-rc "$$?" "127"
+	# ...an array OF POINTERS, local, local static and global, against gcc
+	# -std=c11: a local's elements' pointee-const was never recorded, so a
+	# recycled symbol slot decided `int *p[2]` (no match) and `char *c[2]`
+	# (`const char **`); and on ILP32 a `long` pointee lost its rank on both
+	# sides of the match. Native and i386.
+	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/cgeneric_array_of_pointers.c $(TESTTMP)/cgeneric_array_of_pointers26 > /dev/null
+	$(TESTTMP)/cgeneric_array_of_pointers26 | diff -u test/cgeneric_array_of_pointers.expected -
+	./$(COMPILER) --target=i386 -Ilib/crtl/include -Ilib/crtl/src test/cgeneric_array_of_pointers.c $(TESTTMP)/cgeneric_array_of_pointers386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/cgeneric_array_of_pointers386 | diff -u test/cgeneric_array_of_pointers.expected -
 	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/crange_designator_b210.c $(TESTTMP)/crange_designator_b21026
 	$(TESTTMP)/crange_designator_b21026; tools/expect_same.sh crange_designator_b21026-rc "$$?" "42"
 	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/carray_designated_init_b211.c $(TESTTMP)/carray_designated_init_b21126

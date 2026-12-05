@@ -6948,6 +6948,7 @@ begin
   Syms[SymCount].ConstVal := 0;
   SymCLongRank[SymCount]  := 0;
   SymObjDataExternOnly[SymCount] := False; SymObjDataWeak[SymCount] := False;   { a definition unless a declaration says otherwise }
+  SymPtrPointeeConst[SymCount] := False;   { recycled slot: C's _Generic read a previous symbol's const (bug-c-generic-selection-loses-an-array-elements-pointer-target-and-its-constness) }
   SymIRReached[SymCount] := False;
   SymCStaticLink[SymCount] := False; SymCConstObj[SymCount] := False; SymCInitByCode[SymCount] := False; SymCVis[SymCount] := 0;
   SymCModule[SymCount] := -1;   { not a C module until CRecordGlobalLinkage says so; -1 is the same sentinel CModuleOfTok returns for the main source }
@@ -7408,6 +7409,7 @@ begin
   SymCaseSensitive[SymCount] := DeclCaseSensitive;
   SymUnitIdx[SymCount] := CurrentUnitIdx; SymDeclImpl[SymCount] := DeclInImplNow;
   SymObjDataExternOnly[SymCount] := False; SymObjDataWeak[SymCount] := False; SymIRReached[SymCount] := False;   { recycled slot: see AllocVar, and CheckUndefinedExternData }
+  SymPtrPointeeConst[SymCount] := False;   { recycled slot: C's _Generic read a previous symbol's const (bug-c-generic-selection-loses-an-array-elements-pointer-target-and-its-constness) }
   Syms[SymCount].PtrElemTk := tyUnknown;
   Syms[SymCount].PtrElemRec := REC_NONE;
   if tk = tyPointer then
@@ -8049,6 +8051,7 @@ begin
   SymCaseSensitive[SymCount] := DeclCaseSensitive;
   SymUnitIdx[SymCount] := CurrentUnitIdx; SymDeclImpl[SymCount] := DeclInImplNow;
   SymObjDataExternOnly[SymCount] := False; SymObjDataWeak[SymCount] := False; SymIRReached[SymCount] := False;   { recycled slot: see AllocVar, and CheckUndefinedExternData }
+  SymPtrPointeeConst[SymCount] := False;   { recycled slot: C's _Generic read a previous symbol's const (bug-c-generic-selection-loses-an-array-elements-pointer-target-and-its-constness) }
   if elemType = tyPointer then
   begin
     Syms[SymCount].PtrElemTk := LastTypePointerElemTk;
@@ -8194,6 +8197,7 @@ begin
   SymCaseSensitive[SymCount] := DeclCaseSensitive;
   SymUnitIdx[SymCount] := CurrentUnitIdx; SymDeclImpl[SymCount] := DeclInImplNow;
   SymObjDataExternOnly[SymCount] := False; SymObjDataWeak[SymCount] := False; SymIRReached[SymCount] := False;   { recycled slot: see AllocVar, and CheckUndefinedExternData }
+  SymPtrPointeeConst[SymCount] := False;   { recycled slot: C's _Generic read a previous symbol's const (bug-c-generic-selection-loses-an-array-elements-pointer-target-and-its-constness) }
   if elemType = tyPointer then
   begin
     Syms[SymCount].PtrElemTk := LastTypePointerElemTk;
@@ -8310,6 +8314,7 @@ begin
   SymSetElemTk[SymCount] := 0; SymSetElemLo[SymCount] := 0; SymSetElemHi[SymCount] := -1;
   SymCLongRank[SymCount] := 0;
   SymObjDataExternOnly[SymCount] := False; SymObjDataWeak[SymCount] := False;
+  SymPtrPointeeConst[SymCount] := False;   { recycled slot: C's _Generic read a previous symbol's const (bug-c-generic-selection-loses-an-array-elements-pointer-target-and-its-constness) }
   SymIRReached[SymCount] := False;
   SymCStaticLink[SymCount] := False; SymCConstObj[SymCount] := False; SymCInitByCode[SymCount] := False; SymCVis[SymCount] := 0;
   SymObjDataScope[SymCount] := False;

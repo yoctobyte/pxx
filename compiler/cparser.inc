@@ -2039,10 +2039,11 @@ function CNodeIsNullPtrConst(node: Integer): Boolean; forward;
 
 { A pointer of `depth` levels over a base type, the base carrying `baseConst`
   (`const char **` is ptr -> ptr -> const char). }
-function CGPtrChain(depth, baseTk, baseRec: Integer; baseConst: Boolean): Integer;
+function CGPtrChainRank(depth, baseTk, baseRec: Integer; baseConst: Boolean;
+                        rank: Integer): Integer;
 var lvl, sub: Integer;
 begin
-  Result := CGAlloc(CGScalarKindOfTk(baseTk));
+  Result := CGAlloc(CGApplyLongRank(CGScalarKindOfTk(baseTk), rank));
   if baseTk = Ord(tyRecord) then CGRecA[Result] := baseRec;
   CGConstA[Result] := baseConst;
   for lvl := 1 to depth do
@@ -2051,6 +2052,15 @@ begin
     Result := CGAlloc(cgPtr);
     CGSubA[Result] := sub;
   end;
+end;
+
+{ ...with the base's C long rank, where the source records one. Only a
+  variable does (SymCLongRank holds its declaration's base type rank, pointer
+  or not); a field, a function result and a typedef alias carry no rank, so on
+  ILP32 a `long *` among them still matches `int *` first. }
+function CGPtrChain(depth, baseTk, baseRec: Integer; baseConst: Boolean): Integer;
+begin
+  Result := CGPtrChainRank(depth, baseTk, baseRec, baseConst, 0);
 end;
 
 function CExprCG(node: Integer): Integer; forward;
@@ -2217,9 +2227,10 @@ begin
             else if (Syms[sym].ElemType = tyPointer) and (SymPtrDepth[sym] >= 1) then
               { an array OF POINTERS: the element's full pointer shape, whose
                 depth SymPtrDepth holds for an array (`const char *a[2]`) }
-              sub := CGPtrChain(SymPtrDepth[sym], SymPtrBaseTk[sym], SymPtrBaseRec[sym],
+              sub := CGPtrChainRank(SymPtrDepth[sym], SymPtrBaseTk[sym], SymPtrBaseRec[sym],
                                 SymPtrPointeeConst[sym] or
-                                ((sym < Length(CSymBaseConst)) and CSymBaseConst[sym]))
+                                ((sym < Length(CSymBaseConst)) and CSymBaseConst[sym]),
+                                SymCLongRank[sym])
             else
               sub := CGAlloc(CGApplyLongRank(CGScalarKindOfTk(Ord(Syms[sym].ElemType)),
                                              SymCLongRank[sym]));
@@ -2258,13 +2269,16 @@ begin
               { the chain down to the BASE type: PtrElemTk of a `char **` is
                 the pointer `char *`, so building the inner level from it gave
                 ptr -> ptr -> (bare ptr) and `char **:` never matched }
-              Result := CGPtrChain(SymPtrDepth[sym], SymPtrBaseTk[sym], SymPtrBaseRec[sym],
-                                   SymPtrPointeeConst[sym]);
+              Result := CGPtrChainRank(SymPtrDepth[sym], SymPtrBaseTk[sym], SymPtrBaseRec[sym],
+                                   SymPtrPointeeConst[sym], SymCLongRank[sym]);
               sub := CGSubA[Result];
             end
             else
             begin
-              sub := CGAlloc(CGScalarKindOfTk(Ord(Syms[sym].PtrElemTk)));
+              { the pointee's C long rank: `long *q` on ILP32 is not `int *`
+                (gcc -m32 picks `long *`; pxx took whichever came first) }
+              sub := CGAlloc(CGApplyLongRank(CGScalarKindOfTk(Ord(Syms[sym].PtrElemTk)),
+                                             SymCLongRank[sym]));
               CGConstA[sub] := SymPtrPointeeConst[sym];
               if Syms[sym].PtrElemTk = tyRecord then CGRecA[sub] := Syms[sym].PtrElemRec;
             end;
@@ -2467,7 +2481,15 @@ begin
   begin
     if IntToTypeKind(CTypePtrBaseTk) = tyRecord then
     begin innermost := CGAlloc(cgStruct); CGRecA[innermost] := CTypePtrBaseRec; end
-    else innermost := CGAlloc(CGScalarKindOfTk(CTypePtrBaseTk));
+    else
+    begin
+      { the pointee's long rank too: on ILP32 `long *` and `int *` were one
+        descriptor here, and the controlling side now tells them apart }
+      baseKind := CGScalarKindOfTk(CTypePtrBaseTk);
+      if longlong then baseKind := CGApplyLongRank(baseKind, 2)
+      else if islong then baseKind := CGApplyLongRank(baseKind, 1);
+      innermost := CGAlloc(baseKind);
+    end;
     CGConstA[innermost] := baseConst;       { pointee const }
     Result := CGAlloc(cgPtr); CGSubA[Result] := innermost;
     for i := 2 to depth do begin p := CGAlloc(cgPtr); CGSubA[p] := Result; Result := p; end;
@@ -10041,6 +10063,16 @@ begin
   begin
     if Length(CSymBaseConst) <= Result then SetLength(CSymBaseConst, Result + 4096);
     CSymBaseConst[Result] := CTypeBaseConst;   { see CSymBaseConst }
+    { an array OF POINTERS: whether the elements' pointee is const, as
+      CAllocDeclVar records it for a pointer variable. Never written here
+      before, so a local array read whatever a recycled slot's previous symbol
+      left: `int *p[2]` selected `const int **` in _Generic and `char *c[2]`
+      `const char **`. }
+    SymPtrPointeeConst[Result] := (elemType = tyPointer) and CTypeBaseConst;
+    { ...and the base type's long rank, as CAllocDeclVar records it }
+    if CTypeLongLong then SymCLongRank[Result] := 2
+    else if CTypeLong then SymCLongRank[Result] := 1
+    else SymCLongRank[Result] := 0;
   end;
 end;
 

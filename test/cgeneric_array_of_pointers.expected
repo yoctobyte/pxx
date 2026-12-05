@@ -1,0 +1,13 @@
+f1 2
+p int **
+p[0] int *
+*p[0] int
+&p[0] int **
+c char **
+cc const char **
+l long **
+pp int ***
+ci const int *
+sp int **
+pi int **
+gp int ** gc char **

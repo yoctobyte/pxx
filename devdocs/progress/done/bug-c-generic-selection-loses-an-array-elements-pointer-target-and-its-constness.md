@@ -94,3 +94,34 @@ probe above is the thing to re-run then.
   nothing else watches them
 - `tools/gcc_diff_probe.sh` rather than a hand-written expectation, so the
   oracle is not a transcription
+
+
+## FIXED 2026-12-05 (claude-pxx): it was a stale flag, not a missing carrier
+
+Re-measured first: the `const int ci[2]` row already answered `const int *`
+(SymCConstObj/CSymBaseConst reach the array arm now), and the element's
+pointee IS recorded for an array of pointers (SetSymPointerType after
+CAllocDeclArray; `*p[0]` was always `int`). What chose wrong was
+SymPtrPointeeConst: only CAllocDeclVar writes it, so a LOCAL array read
+whatever a recycled symbol slot's previous owner left. With a `const T *`
+local earlier in the file, `int *p[2]` became `const int *[2]` (no `int **`
+match, so `default`) and `char *c[2]` matched `const char **`. Globals were
+right only because their slots are fresh; a local static was wrong too.
+
+- symtab.inc: every Alloc* clears SymPtrPointeeConst on the slot it hands out,
+  beside the other recycled-slot resets.
+- cparser.inc CAllocDeclArray: records the elements' pointee const, and the
+  base type's long rank (SymCLongRank), as CAllocDeclVar does.
+
+Found on the way, and fixed with it: on ILP32 a `long` POINTEE lost its rank
+on both sides of the match, so `long *q` and `long *l[2]` matched whichever of
+`int *` / `long *` came first (gcc -m32 picks `long`). The controlling side
+(CGPtrChainRank, and the single-level pointer arm) and the association side
+(ParseCGAssocType's pointer branch) now both apply it. Still rankless: a
+struct field, a function result and a typedef alias of `long *`, which have no
+rank carrier (noted at CGPtrChain).
+
+Test: test/cgeneric_array_of_pointers.c against gcc -std=c11, native and
+i386 (row beside cgeneric_array_decay); x86-64, i386, aarch64, riscv32 and
+arm32 all match. The 19 other C _Generic/typeof tests give the same output
+as master on x86-64 and i386.
