@@ -116,14 +116,28 @@ sha256sum, regexp and ls. The fixes this took, each with a row:
 - A GNU range designator with expression bounds (crangeexpr). gnulib's
   utf8_sb_map was all zero, so no bracket expression matched.
 
-Still gcc (8 after the ms_abi entry stub, row cmsabidef, which took
-loader/efi/linux.c to 524 with the boot still identical): the 7
-`.intel_syntax` libgcrypt sha256/sha512 .S files (backlog-asm) and
-video/readers/jpeg.c (float under --freestanding). lib/setjmp.S is used
-from gcc; frank-user's quoted-macro-arg fix should take it.
+532 of 532 from pxx, 2026-12-05 evening, with the boot still identical.
+lib/setjmp.S is now from pxx too (frank-user, as of 7de70f1f85). The pxx
+build is configured without -DHAVE_INTEL_SYNTAX_PLATFORM_AS (swapobjs.py
+SWAP_UNDEF), so libgcrypt's sha256/sha512 use generic C plus SHA-NI and its
+Intel-syntax AVX .S files preprocess to nothing. That is a configure
+choice, not a gap: hashing is slower, and an Intel-syntax reader stays
+backlog-asm. Before that the count was 525, with the 7 .S files left.
+Two later fixes got there: the ms_abi entry stub (row cmsabidef) took
+loader/efi/linux.c, and the float-constant fold (row cfltfold) took
+video/readers/jpeg.c. jpeg.c's IDCT `(int) (0.54 * (1L << 8) + 0.5)` had
+been emitted as float arithmetic. lib/setjmp.S was used
+from gcc at this point.
 
 Tools (outside the repo, /data/tmp/pxx2-grub/tools): swapobjs.py
 recompiles every object with pxx. bisect.py halves the pxx objects against
 a boot. bootefi.sh boots qemu+OVMF and diffs the result with the gcc run.
 verifier-wrap.sh lets PC32 to imported data through, since GRUB is
 -mcmodel=large and gas would emit R_X86_64_64 there.
+
+Wider boot test (tools/bootefi-wide.sh, the same memdisk bytes for both builds):
+loopback-mounted ext2, FAT and iso9660 images (ls, cat); a gzip and an xz file
+compared through gzio/xzio against the plain copy; md5, sha1, sha512 and crc32
+(md5 and crc32 checked against the host's md5sum and crc32 too); hexdump; cmp
+both ways; regexp with two capture groups; echo -e. The 532-object pxx build
+prints the same 27 lines as gcc.
