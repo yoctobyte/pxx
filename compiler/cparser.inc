@@ -20726,7 +20726,7 @@ begin
     end;
 
   curProc := -1;
-  x86 := TargetArch = TARGET_X86_64;
+  x86 := (TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386);
   pend := '';
   if not x86 then AsmXtensaBlockBegin;
   p := 1;
@@ -20844,6 +20844,39 @@ begin
             if (w = 'call') or (w = 'callq') then EmitB($E8) else EmitB($E9);
             CFsaCallSlot[CFsaCallCount] := 0;
           end
+          else if TargetArch = TARGET_I386 then
+          begin
+            { i386 has no [rip+GOT]: a name defined later in another object is
+              reached through its GOT slot by a register-neutral tail jump,
+              written in place now and kept if CFsaResolveCalls finds an
+              import (a local definition rewrites the head to a plain rel32):
+
+                 call: E8 +2 / EB +17 / <the jmp sequence>       24 bytes
+                 jmp:  push eax; call .+5; pop eax;              17 bytes
+                       mov eax,[eax+slot]; xchg eax,[esp]; ret
+
+              eax and every flag survive, so a naked body's state reaches the
+              target as it was (MicroPython's nlrx86.c nlr_push holds the
+              nlr_buf in edx). feature-c-naked-functions-and-file-scope-code-asm-on-i386 }
+            CFsaCallPos[CFsaCallCount] := CodeLen;   { the sequence's start }
+            CFsaCallName[CFsaCallCount] := rest;
+            if (w = 'call') or (w = 'callq') then
+            begin
+              CFsaCallSlot[CFsaCallCount] := 24;
+              EmitB($E8); EmitI32(2);
+              EmitB($EB); EmitB(17);
+            end
+            else
+              CFsaCallSlot[CFsaCallCount] := 17;
+            Inc(CFsaCallCount);
+            EmitB($50);                          { push eax }
+            EmitB($E8); EmitI32(0);              { call .+5 }
+            EmitB($58);                          { pop eax: the anchor }
+            EmitB($8B); EmitB($80); EmitI32(0);  { mov eax, [eax+disp32] }
+            EmitB($87); EmitB($04); EmitB($24);  { xchg eax, [esp] }
+            EmitB($C3);                          { ret }
+            Continue;
+          end
           else
           begin
             EmitB($90);
@@ -20901,11 +20934,50 @@ end;
 
 { The calls file-scope asm made, by name, now that every body is in place. }
 procedure CFsaResolveCalls;
-var i, pi: Integer;
+var i, pi, s, js: Integer;
 begin
   for i := 0 to CFsaCallCount - 1 do
   begin
     pi := CFindProcFromModule(CFsaCallName[i]);
+    if (TargetArch = TARGET_I386) and (i < Length(CFsaCallSlot)) and
+       ((CFsaCallSlot[i] = 17) or (CFsaCallSlot[i] = 24)) then
+    begin
+      { the i386 in-place sequence (CFsaEmitCode): s is its start, js the
+        jmp sequence's (after the call head) }
+      s := CFsaCallPos[i];
+      if CFsaCallSlot[i] = 24 then js := s + 7 else js := s;
+      if pi < 0 then
+        ErrorNoPos('C: asm branches to "' + CFsaCallName[i] + '", which is not declared'
+                   + ' in this unit -- declare it (a prototype is enough)');
+      if (Procs[pi].BodyAddr >= 0) and not ProcExternal[pi] then
+      begin
+        { defined here after all: a plain rel32 at the head; the call form
+          keeps its EB +17 over the now-dead sequence }
+        if CFsaCallSlot[i] = 24 then Code[s] := $E8 else Code[s] := $E9;
+        RecordInternalCallAt(pi, s + 1, -1);
+        Continue;
+      end;
+      if DynCallCount >= MAX_CALLFIX then ErrorNoPos('external call fixup overflow');
+      if EmitObjMode then
+      begin
+        { the GOT slot, PC-relative from the pop's address (js + 6) }
+        DynCallPCRel[DynCallCount] := True;
+        DynCallPicDelta[DynCallCount] := (js + 9) - (js + 6);
+        DynCallCodePos[DynCallCount] := js + 9;
+      end
+      else
+      begin
+        { an executable patches i386 GOT sites absolutely (PatchDynCallSites):
+          `jmp dword [abs32]` at the sequence's head }
+        Code[js] := $FF; Code[js + 1] := $25;
+        DynCallPCRel[DynCallCount] := False;
+        DynCallPicDelta[DynCallCount] := 0;
+        DynCallCodePos[DynCallCount] := js + 2;
+      end;
+      DynCallExtIdx[DynCallCount] := RegisterExternal(pi);
+      Inc(DynCallCount);
+      Continue;
+    end;
     if (TargetArch = TARGET_X86_64) and (i < Length(CFsaCallSlot)) and (CFsaCallSlot[i] = 6) and
        ((pi < 0) or (Procs[pi].BodyAddr < 0)) then
     begin
@@ -23198,6 +23270,7 @@ var
   procCtorKind: Integer;
   procUsed: Boolean;
   procNaked: Boolean;
+  nakedSave: Integer;
   nakedText: AnsiString;
   fnMsAbi: Boolean;   { __attribute__((ms_abi)) on this x86-64 function (off Windows) }
   fnConv386: Integer;   { regparm/cdecl/stdcall on this i386 function (ProcConv386 bits) }
@@ -24263,18 +24336,44 @@ begin
     address. feature-c-attribute-naked-and-inline-asm-branches-to-symbols }
   if procNaked then
   begin
-    if TargetArch <> TARGET_X86_64 then
-      Error('C: __attribute__((naked)) on ' + name + ' is supported on x86-64 only so far'
+    if (TargetArch <> TARGET_X86_64) and (TargetArch <> TARGET_I386) then
+      Error('C: __attribute__((naked)) on ' + name + ' is supported on x86-64 and i386 only so far'
             + ' -- compiling it as an ordinary function would run its asm under a prologue');
     if name = 'main' then Error('C: main cannot be __attribute__((naked))');
     Expect(tkBegin, '{');
     nakedText := '.globl ' + name + #10 + name + ':' + #10;
     while CurTok.Kind <> tkEnd do
     begin
+      { `(void)param;` -- the unused-parameter idiom, which generates no code.
+        gcc accepts it in a naked body; MicroPython's py/nlrx86.c nlr_push
+        has one before its asm. feature-c-naked-functions-and-file-scope-code-asm-on-i386 }
+      if CurTok.Kind = tkLParen then
+      begin
+        nakedSave := TokPos;          { CurTok is Tokens[nakedSave - 1] }
+        Next;
+        if CurTok.Kind = tkCVoid then
+        begin
+          Next;
+          if CurTok.Kind = tkRParen then
+          begin
+            Next;
+            if CurTok.Kind = tkIdent then
+            begin
+              Next;
+              if CurTok.Kind = tkSemicolon then
+              begin
+                Next;
+                Continue;
+              end;
+            end;
+          end;
+        end;
+        TokPos := nakedSave - 1; Next;   { rewind: not the idiom }
+      end;
       if not ((CurTok.Kind = tkIdent) and ((CurTok.SVal = 'asm') or (CurTok.SVal = '__asm')
               or (CurTok.SVal = '__asm__'))) then
         Error('C: the body of naked function ' + name + ' may hold only basic asm statements'
-              + ' (gcc''s rule: no locals, no C statements, no operands)');
+              + ' (gcc''s rule: no locals, no C statements, no operands); found "' + CurTok.SVal + '"');
       Next;
       while (CurTok.Kind = tkIdent) and
             ((CurTok.SVal = 'volatile') or (CurTok.SVal = '__volatile__') or

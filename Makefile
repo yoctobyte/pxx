@@ -20150,6 +20150,17 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== c_statdir386: gcc -m32 absent, NOT verified ==="; \
 	fi
+	@# i386 naked bodies: as an executable, and as an object whose tail jump crosses into gcc's main object
+	@if gcc -m32 -w -o $(TESTTMP)/c_naked386_gcc test/c_i386_naked_tail_jump.c 2>/dev/null; then \
+	  ./$(COMPILER) --target=i386 test/c_i386_naked_tail_jump.c $(TESTTMP)/c_naked386 > /dev/null || { echo "c_naked386 compile FAIL"; exit 1; }; \
+	  tools/expect_same.sh c_naked386 "$$(tools/run_target.sh i386 $(TESTTMP)/c_naked386)" "$$($(TESTTMP)/c_naked386_gcc)" || exit 1; \
+	  ./$(COMPILER) --target=i386 --system-libs --emit-obj -DPXX_OBJ_ONLY test/c_i386_naked_tail_jump.c $(TESTTMP)/c_naked386o.o > /dev/null || { echo "c_naked386o compile FAIL"; exit 1; }; \
+	  printf 'typedef struct { unsigned regs[8]; } buf_t;\nunsigned tail_after(buf_t *b) { return b->regs[4] == 0 ? 0 : 42; }\nint obj_main(void);\nint main(void){return obj_main();}\n' > $(TESTTMP)/c_naked386o_main.c; \
+	  gcc -m32 -pie -Wl,-z,text -o $(TESTTMP)/c_naked386o $(TESTTMP)/c_naked386o_main.c $(TESTTMP)/c_naked386o.o || { echo "c_naked386o link FAIL"; exit 1; }; \
+	  tools/expect_same.sh c_naked386o "$$($(TESTTMP)/c_naked386o)" "$$($(TESTTMP)/c_naked386_gcc)" || exit 1; \
+	else \
+	  echo "=== c_naked386: gcc -m32 absent, NOT verified ==="; \
+	fi
 	./$(COMPILER) test/c_packed_bitfield_crosses_its_unit.c $(TESTTMP)/c_pkbfx26 > /dev/null
 	./$(COMPILER) -O2 test/c_packed_bitfield_crosses_its_unit.c $(TESTTMP)/c_pkbfx26_o2 > /dev/null
 	gcc -w -o $(TESTTMP)/c_pkbfx26_gcc test/c_packed_bitfield_crosses_its_unit.c

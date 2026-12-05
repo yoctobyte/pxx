@@ -3,8 +3,9 @@ slug: feature-c-naked-functions-and-file-scope-code-asm-on-i386
 track: C
 prio: 45
 type: feature
-status: backlog
-owner: unassigned
+status: done
+owner: claude-dupwt
+closed: 2026-12-05
 created: 2026-12-05
 found-by: claude-dupwt (MicroPython v1.24.1 unix port, MICROPY_FORCE_32BIT, py/nlrx86.c)
 tags: [cfront, i386, asm, naked]
@@ -35,3 +36,24 @@ nlrx86.c's shape: a naked function that stores registers through its stack
 argument and `jmp`s to a C function in another object; run it as gcc -m32
 links it. Then MicroPython's i386 port without MICROPY_NLR_SETJMP: the 7
 native/viper tests should pass.
+
+## Done 2026-12-05 (claude-dupwt)
+
+- ParseCSubroutine accepts naked on i386; CFsaEmitCode takes its x86 arm
+  there (AttEncodeTemplate already encodes 32-bit).
+- `jmp name` / `call name` to a name not defined yet: i386 has no [rip+GOT],
+  and a naked body has no free register, so the site is written IN PLACE as
+  a register- and flag-neutral tail jump through the GOT slot:
+  `push eax; call .+5; pop eax; mov eax,[eax+slot]; xchg eax,[esp]; ret`
+  (17 bytes; `call` is `call +2; jmp +17` before it, 24). CFsaResolveCalls
+  then: a local definition rewrites the head to a plain E9/E8 rel32; an
+  import registers the GOT slot PC-relatively from the pop (--emit-obj), or,
+  in an executable, rewrites the head to `jmp [abs32]` (executables patch
+  i386 GOT sites absolutely). No new relocation kind in the writer.
+- A `(void)param;` statement in a naked body is skipped (no code; gcc
+  accepts it, and nlrx86.c has one). The refusal now names the token it met.
+
+Test test/c_i386_naked_tail_jump.c (nlrx86's register-saving shape plus a
+`jmp` to a later local function, a `call` from a naked body and a `jmp puts`):
+rows c_naked386 (executable) and c_naked386o (object linked by gcc -m32
+-pie -Wl,-z,text, the tail jump crossing into gcc's object), equal to gcc -m32.
