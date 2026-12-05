@@ -5370,9 +5370,11 @@ begin
   if CProcInlineOnly(procIdx) then Exit;   { C99 inline definition: no external one here }
   if ObjProcShadowsAnImport(procIdx) then Exit;
   { crtl's own bodies (the stdarg helpers a --freestanding object still
-    carries) stay LOCAL under a private runtime, as ObjPlanEspSymbols keeps
-    them on ESP. --private-runtime; GRUB modules. }
-  if ProcObjRuntimeCopy[procIdx] and ObjRuntimeIsPrivate then Exit;
+    carries) stay LOCAL under --private-runtime (GRUB modules). The flag, not
+    ObjRuntimeIsPrivate: on ESP "exported" is also what makes crtl a DCE root,
+    and ObjPlanEspSymbols writes it LOCAL itself -- asking ESP here dropped
+    crtl's malloc from c_crtl_rvesp.o (Makefile, test-emit-obj). }
+  if ProcObjRuntimeCopy[procIdx] and PrivateRuntime then Exit;
   if ProcCdecl[procIdx] then begin Result := True; Exit; end;
   if ObjProcIsBuiltinRtl(procIdx) then begin Result := True; Exit; end;
   if not ProcConventionIsC(procIdx) then Exit;
