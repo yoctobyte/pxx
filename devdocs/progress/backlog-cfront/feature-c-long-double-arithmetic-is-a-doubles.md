@@ -1,0 +1,49 @@
+---
+track: C
+type: feature
+prio: 30
+status: backlog
+blocked-by: []
+found: 2026-12-05
+found-by: claude-pxx
+summary: "C long double has gcc's size, layout, bytes and calling convention on every target (bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc, done), but its ARITHMETIC is a double's. float.h says so (LDBL_MANT_DIG 53, LDBL_EPSILON = DBL_EPSILON), so this is a missing feature, not a silent-wrong one: `1.0L/3` prints 0.33333333333333331483 where gcc prints ...333334 on x86-64."
+---
+
+# C `long double` arithmetic is a double's
+
+Split from bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc on 2026-12-05,
+when its stage 1 (x87 80-bit storage: x86-64, i386) and stage 3 (binary128
+storage: aarch64, riscv32, wasm32) were done. That ticket's stage 2 is this
+one.
+
+## What holds today
+
+Every target keeps a long double's VALUE as a double and converts at memory:
+x87 `fld`/`fstp tbyte` on x86-64 and i386, softfloat's `__pxx_q2d_ld` /
+`__pxx_d2q_st` on the binary128 targets. The bytes in memory, the sizes, the
+field offsets and the calling conventions (where pxx can link with gcc/clang
+objects) agree with gcc and clang; a value that is exact in a double
+round-trips exactly. float.h advertises the double's limits, so a program that
+asks gets the truth.
+
+```
+pxx (x86-64, aarch64, riscv32): LDBL_MANT_DIG 53  1.0L/3 = 0.33333333333333331483
+gcc x86-64:                     LDBL_MANT_DIG 64  1.0L/3 = 0.33333333333333333334
+```
+
+## What the feature is
+
+- x86-64 / i386: keep the value on the x87 stack or in an 80-bit temp
+  through arithmetic, compares and conversions (a value model change: today a
+  long double is in xmm0 between memory boundaries).
+- aarch64 / riscv32 / wasm32: binary128 soft arithmetic (add, sub, mul, div,
+  compare, int and double conversions), the work compiler-rt's __addtf3 family
+  does; the values would live as 16-byte temps.
+- crtl: %Lf/%Le/%Lg printing and strtold at full precision, and float.h's
+  LDBL_* per target.
+
+## Who needs it
+
+Nothing measured yet. tcc's float constant parsing uses long double (see
+done/bug-c-crtl-long-double-math.md), and works with double precision for the
+constants it meets. Pick this up when a real program needs the extra bits.

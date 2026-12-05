@@ -2,7 +2,7 @@
 track: C
 prio: 65
 type: bug
-status: working
+status: done
 found: 2026-09-01
 found-by: frankC
 owner: claude-pxx
@@ -303,3 +303,11 @@ master (00187 00189 00200 00204 00206 00207 00212 00216 00220).
 Stage 3 is done on every target that has a binary128 long double.
 Remaining: stage 2 (precision) everywhere.
 
+
+## Closed 2026-12-05 (claude-pxx)
+
+Stages 1 and 3 are done on every target with a wider long double: size,
+layout, bytes and (where pxx links with gcc/clang objects) the calling
+convention agree. Stage 2, precision, is not silent-wrong (float.h advertises
+the double limits) and moves to its own feature:
+feature-c-long-double-arithmetic-is-a-doubles.
