@@ -2756,6 +2756,72 @@ begin
   IRIsStringOperand := (tk = tyAnsiString) or (tk = tyString);
 end;
 
+{ The kind a Write of a REAL is tagged with, which picks its rendered width
+  (SciFormatFor: Single 9 digits, Double 16). FPC formats by the EXPRESSION's
+  Pascal type: the widest real operand wins (`s1 + s2` and `i * s1` are
+  Single, anything touching a Double is Double) and `/` over two integers is
+  Double. Neither the lowered value's IRTk nor the AST's own kind says that:
+  both are a COMPUTATION width, and that is target-dependent on purpose --
+  x86-64 does Single arithmetic in double, and FloatBinopResultTk types
+  `i / 2` Single on xtensa/riscv32 to compute it there in Single. So the same
+  source printed at two widths on two targets, each wrong somewhere. The
+  writers convert the value from its own type, so the tag moves the format
+  only. bug-a-write-picks-a-different-float-width-per-target-and-both-disagree-with-fpc }
+function IRFpcRealRank(ast: Integer): Integer;
+var tk: TTypeKind; l, r: Integer;
+begin
+  IRFpcRealRank := 0;
+  if ast < 0 then Exit;
+  tk := IntToTypeKind(ASTTk[ast]);
+  if not TypeIsFloat(tk) then Exit;
+  if ASTKind[ast] = AN_NEG then
+  begin
+    IRFpcRealRank := IRFpcRealRank(ASTLeft[ast]);
+    Exit;
+  end;
+  if (ASTKind[ast] = AN_BINOP) and
+     ((Integer(ASTIVal[ast]) = Ord(tkPlus)) or (Integer(ASTIVal[ast]) = Ord(tkMinus)) or
+      (Integer(ASTIVal[ast]) = Ord(tkStar)) or (Integer(ASTIVal[ast]) = Ord(tkSlash))) then
+  begin
+    l := IRFpcRealRank(ASTLeft[ast]);
+    r := IRFpcRealRank(ASTRight[ast]);
+    if r > l then l := r;
+    if l = 0 then l := 2;   { integer / integer }
+    IRFpcRealRank := l;
+    Exit;
+  end;
+  if tk = tySingle then IRFpcRealRank := 1
+  else if tk = tyDouble then IRFpcRealRank := 2
+  else IRFpcRealRank := 3;
+end;
+
+{ ...and its VALUE: a Single-ranked expression a target computed wider
+  (x86-64 evaluates `s1 / s2` in double) is rounded to Single before it is
+  written, through a hidden Single temp -- the narrowing `s3 := s1 / s2`
+  already does -- so it prints 1.333333373, as FPC does, not the double's
+  1.333333333 at Single width. }
+function IRWriteRoundToSingle(ast, value: Integer): Integer;
+var tmp: Integer;
+begin
+  IRWriteRoundToSingle := value;
+  if not TypeIsFloat(IntToTypeKind(IRTk[value])) then Exit;
+  if IntToTypeKind(IRTk[value]) = tySingle then Exit;
+  if IRFpcRealRank(ast) <> 1 then Exit;
+  tmp := AllocVar('', tySingle);
+  IRMarkStatementNode(IRAppend(IR_STORE_SYM, tmp, value, -1, 0, Ord(tySingle)));
+  IRWriteRoundToSingle := IRAppend(IR_LOAD_SYM, tmp, -1, -1, 0, Ord(tySingle));
+end;
+
+function IRWriteFloatTk(ast, value, dflt: Integer): Integer;
+var rk: Integer;
+begin
+  IRWriteFloatTk := dflt;
+  if not TypeIsFloat(IntToTypeKind(dflt)) then Exit;
+  rk := IRFpcRealRank(ast);
+  if rk = 1 then IRWriteFloatTk := Ord(tySingle)
+  else if rk = 2 then IRWriteFloatTk := Ord(tyDouble);
+end;
+
 function IRStrWidthConv(value, srcAstNode: Integer; dstWide, srcWide: Boolean): Integer;
 var cpi, argSym, resSym, g0: Integer;
 begin
@@ -21660,12 +21726,17 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
                                 ASTIVal[item], ASTSOffset[item], writeFd, Ord(tyAnsiString));
           end
           else
-            outNode := IRAppend(IR_WRITE, value, ASTIVal[item], ASTSOffset[item], writeFd, Ord(IntToTypeKind(ASTTk[ASTLeft[item]])));
+          begin
+            value := IRWriteRoundToSingle(ASTLeft[item], value);
+            outNode := IRAppend(IR_WRITE, value, ASTIVal[item], ASTSOffset[item], writeFd,
+                                IRWriteFloatTk(ASTLeft[item], value, Ord(IntToTypeKind(ASTTk[ASTLeft[item]]))));
+          end;
         end
         else if ASTKind[item] = AN_PAIR then
         begin
           value := IRLowerAST(ASTLeft[item]);
-          outNode := IRAppend(IR_WRITE, value, -1, -1, writeFd, IRTk[value]);
+          value := IRWriteRoundToSingle(ASTLeft[item], value);
+          outNode := IRAppend(IR_WRITE, value, -1, -1, writeFd, IRWriteFloatTk(ASTLeft[item], value, IRTk[value]));
         end
         else if IntToTypeKind(ASTTk[item]) = tyVariant then
         begin
@@ -21692,7 +21763,8 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         begin
           value := IRLowerAST(item);
           value := IRWideWriteValue(value, item);            { 7c: UTF-16 -> UTF-8 }
-          outNode := IRAppend(IR_WRITE, value, -1, -1, writeFd, IRTk[value]);
+          value := IRWriteRoundToSingle(item, value);
+          outNode := IRAppend(IR_WRITE, value, -1, -1, writeFd, IRWriteFloatTk(item, value, IRTk[value]));
         end;
         if first < 0 then first := outNode;
         if bLastNode >= 0 then last := bLastNode else last := outNode;

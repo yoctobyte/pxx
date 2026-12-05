@@ -24863,6 +24863,20 @@ test-core: $(COMPILER)
 	# nothing to fix; the row is here to go RED if a vtSingle ever appears.
 	./$(COMPILER) test/test_libwriteln_parity.pas $(TESTTMP)/test_libwln26
 	tools/expect_same.sh test_libwln26 "$$($(TESTTMP)/test_libwln26)" "$$(cat test/test_libwriteln_parity.expected)"
+	# Write of a real at the width (and Single rounding) of the expression's
+	# Pascal type, the same on every target; fpc the oracle. Native, i386, then
+	# the qemu targets and wasmtime where installed.
+	# bug-a-write-picks-a-different-float-width-per-target-and-both-disagree-with-fpc
+	./$(COMPILER) test/write_real_width_follows_the_expression.pas $(TESTTMP)/wrwidth26 > /dev/null
+	$(TESTTMP)/wrwidth26 | diff -u test/write_real_width_follows_the_expression.expected -
+	./$(COMPILER) --target=i386 test/write_real_width_follows_the_expression.pas $(TESTTMP)/wrwidth386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/wrwidth386 | diff -u test/write_real_width_follows_the_expression.expected -
+	@for t in aarch64 arm32 riscv32 wasm32; do \
+	  case $$t in aarch64) q=qemu-aarch64;; arm32) q=qemu-arm;; riscv32) q=qemu-riscv32;; wasm32) q=wasmtime;; esac; \
+	  command -v $$q >/dev/null 2>&1 || continue; \
+	  ./$(COMPILER) --target=$$t test/write_real_width_follows_the_expression.pas $(TESTTMP)/wrwidth_$$t > /dev/null || exit 1; \
+	  tools/run_target.sh $$t $(TESTTMP)/wrwidth_$$t | diff -u test/write_real_width_follows_the_expression.expected - || exit 1; \
+	done
 	# PHASE 2 of feature-writeln-as-library, BRACKET spelling: `[ x:8:2 ]` inside
 	# an array of const literal, asserted as PAIRS against the builtin so a
 	# divergence names the type. It is an EXTENSION, not parity -- fpc 3.2.2
@@ -37033,6 +37047,10 @@ test-riscv32: $(COMPILER)
 	# test_cross_float_return / test_cross_float_const still agree with x86-64
 	# and deliberately keep the cheaper check.
 	# bug-a-riscv32-cross-float-output-no-longer-matches-x86-64
+	# 2026-12-05: Write now takes the width from FPC's rule on the expression
+	# (IRFpcRealRank), on every target, so this file matches x86-64 and fpc
+	# except Frac/Int (fpc prints Extended). The expectation stays its own file.
+	# bug-a-write-picks-a-different-float-width-per-target-and-both-disagree-with-fpc
 	./$(COMPILER) --target=riscv32 test/test_cross_float.pas $(TESTTMP)/test_rv32x_float
 	tools/run_target.sh riscv32 $(TESTTMP)/test_rv32x_float | diff -u test/test_cross_float.riscv32.expected -
 	./$(COMPILER) --target=riscv32 test/test_cross_float_return.pas $(TESTTMP)/test_rv32x_fret

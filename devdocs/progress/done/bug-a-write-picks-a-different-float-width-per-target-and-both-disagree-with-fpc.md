@@ -4,8 +4,8 @@ prio: 30
 type: bug
 blocked-by: []
 summary: "`Write` of a real renders at a width that depends on the TARGET: x86-64 prints `s1+s2` (Single+Single) in Double form where FPC and xtensa print Single, and xtensa prints `i/2` in Single form where FPC and x86-64 print Double. Two backends, opposite errors, same source and same compiler. The values are right; the width dispatch is not."
-status: backlog
-owner: unassigned
+status: done
+owner: claude-pxx
 ---
 
 # Write picks a different float width per target, and both targets disagree with FPC
@@ -83,3 +83,30 @@ sha. Not checked on i386/aarch64/arm32, and not checked on real silicon.
 `--xtensa-soft-mulhigh` labels an emulator divergence for multiplies, so the
 `s1*s2` line specifically is worth re-measuring without the flag before leaning
 on it; the `+`, `-`, `/` lines carry the finding on their own.
+
+## FIXED 2026-12-05 (claude-pxx)
+
+Measured first on six targets against fpc 3.2.2 (test_cross_float): x86-64,
+i386, aarch64, arm32 and wasm32 printed lines 1-4 and 10 at Double width;
+riscv32 and xtensa printed line 12 at Single width. Not a formatter: the
+IR_WRITE tag came from the lowered value (IRTk) or the AST kind, and both are
+a COMPUTATION width -- x86-64 does Single arithmetic in double, and
+FloatBinopResultTk deliberately types `i / 2` Single on xtensa/riscv32 so it
+runs in Single there. So the print width followed the computation.
+
+- ir.inc IRFpcRealRank: FPC's display rule on the AST -- the widest real
+  operand of + - * / wins, integers do not count, `/` of two integers is
+  Double, unary minus passes through. IRWriteFloatTk tags the three
+  IR_WRITE sites (bare, AN_PAIR, AN_ARG) with it. Every backend converts the
+  value from its own type, so the tag moves the format only.
+- IRWriteRoundToSingle: a Single-ranked value a target computed wider goes
+  through a hidden Single temp first, so `s1 / s2` prints 1.333333373 (fpc)
+  and not the double at Single width.
+
+Now x86-64, i386, aarch64, arm32, riscv32, wasm32 and xtensa all print
+test_cross_float identically and match fpc except Frac/Int (fpc's Extended,
+the known separate difference). test_cross_float.riscv32.expected updated
+(line 12 is Double now). New test write_real_width_follows_the_expression
+(fpc the oracle), native, i386, aarch64, arm32, riscv32, wasm32; xtensa by
+hand. The 70 native tests that mention Single still match their expected
+output.
