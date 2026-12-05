@@ -68,6 +68,16 @@ var
     nop pattern; this records whether the section's last bytes were data.
     feature-gas-nop-padding-as-gas }
   GasSecTailData: array of Boolean;
+  { gas's frags: a relaxable branch, an alignment or an .org starts a new one
+    in its section, and a label difference in an INSTRUCTION operand is a
+    constant (short form) only when both labels are already defined in the
+    same frag; otherwise gas keeps the long form and fixes the value up.
+    GRUB cdboot.S `movl %cs: bi_length - L_next(%bx), %ecx` (disp16),
+    lnxboot.S `subw $(L_normalize - start), %bx` (imm16).
+    feature-gas-a-label-difference-across-a-frag-is-not-a-constant }
+  GasSecFrag: array of Integer;
+  GasSymFrag: array of Integer;
+  GasEvalSizing: Boolean;
   GasInData: Boolean;
   GasSecCount, GasCur, GasPrev: Integer;
   GasCode32: Boolean;
@@ -256,6 +266,7 @@ begin
   SetLength(GasSecFlags, GasSecCount);
   SetLength(GasSecAlign, GasSecCount);
   SetLength(GasSecTailData, GasSecCount);
+  SetLength(GasSecFrag, GasSecCount);
   GasSecName[k] := nm;
   GasSecData[k] := '';
   GasSecSize[k] := 0;
@@ -263,6 +274,7 @@ begin
   GasSecFlags[k] := flags;
   GasSecAlign[k] := 1;
   GasSecTailData[k] := False;
+  GasSecFrag[k] := 0;
   Result := k;
 end;
 
@@ -480,6 +492,7 @@ begin
   if a <= 1 then Exit;
   if (a and (a - 1)) <> 0 then GasError('alignment ' + AIntToStr(a) + ' is not a power of two');
   if a > GasSecAlign[GasCur] then GasSecAlign[GasCur] := Integer(a);
+  Inc(GasSecFrag[GasCur]);
   off := GasCurOff;
   pad := (a - (off mod a)) mod a;
   { the third operand: skip the alignment when it needs more than that }
@@ -527,6 +540,8 @@ begin
   SetLength(GasSymHidden, GasSymCount);
   SetLength(GasSymUsed, GasSymCount);
   SetLength(GasSymType, GasSymCount);
+  SetLength(GasSymFrag, GasSymCount);
+  GasSymFrag[k] := -1;
   SetLength(GasSymNext, GasSymCount);
   SetLength(GasSymOut, GasSymCount);
   GasSymName[k] := nm;
@@ -566,6 +581,7 @@ begin
     GasError('symbol ''' + GasSymName[k] + ''' is already defined');
   GasSymSec[k] := GasCur;
   GasSymVal[k] := GasCurOff;
+  GasSymFrag[k] := GasSecFrag[GasCur];
 end;
 
 { A local label `N:`. `Nb` is the newest definition, `Nf` the next one: a
@@ -754,6 +770,7 @@ begin
       p := GasNewSym('.', True);
       GasSymSec[p] := GasCur;
       GasSymVal[p] := GasCurOff;
+      GasSymFrag[p] := GasSecFrag[GasCur];
       Exit;
     end;
     p := GasSym(nm);
@@ -877,7 +894,8 @@ begin
         m := m2;
       end;
       { a difference already known in one section folds now }
-      if (p >= 0) and (m >= 0) and (GasSymSec[p] >= 0) and (GasSymSec[p] = GasSymSec[m]) then
+      if (p >= 0) and (m >= 0) and (GasSymSec[p] >= 0) and (GasSymSec[p] = GasSymSec[m]) and
+         ((not GasEvalSizing) or (GasSymFrag[p] = GasSymFrag[m])) then
       begin
         c := c + GasSymVal[p] - GasSymVal[m];
         p := -1; m := -1;
@@ -1112,7 +1130,7 @@ begin
 end;
 
 procedure GasShortForms(var n: Integer; code16: Boolean);
-var opc, i, k, r: Integer; has66, rexW, rexB: Boolean; v: Int64;
+var opc, i, k, r, rexPos, rr, rb: Integer; has66, rexW, rexB: Boolean; v: Int64;
 begin
   opc := 0;
   has66 := False;
@@ -1124,14 +1142,51 @@ begin
     if AsmBytes[opc] = $66 then has66 := True;
     Inc(opc);
   end;
-  rexW := False; rexB := False;
+  rexW := False; rexB := False; rexPos := -1;
   if (not GasCode32) and (opc < n) and ((AsmBytes[opc] and $F0) = $40) then
   begin
+    rexPos := opc;
     rexW := (AsmBytes[opc] and 8) <> 0;
     rexB := (AsmBytes[opc] and 1) <> 0;
     Inc(opc);
   end;
   if opc + 1 >= n then Exit;
+  { xchg between registers: gas puts the FIRST (source) operand in ModRM.reg,
+    and an exchange with the accumulator is 90+r (66 96 = xchg %ax,%si,
+    49 91 = xchg %rax,%r9; never 90 itself). GRUB lnxboot.S `xchgl %ebp, %esi`.
+    feature-gas-a-label-difference-across-a-frag-is-not-a-constant }
+  if ((AsmBytes[opc] = $86) or (AsmBytes[opc] = $87)) and (n = opc + 2) and
+     ((AsmBytes[opc + 1] and $C0) = $C0) then
+  begin
+    rr := (AsmBytes[opc + 1] shr 3) and 7;
+    rb := AsmBytes[opc + 1] and 7;
+    if rexPos >= 0 then
+    begin
+      if (AsmBytes[rexPos] and 4) <> 0 then rr := rr + 8;
+      if (AsmBytes[rexPos] and 1) <> 0 then rb := rb + 8;
+    end;
+    { swap: the encoder put the destination in reg }
+    k := rr; rr := rb; rb := k;
+    { both the accumulator: 90, except `xchg %eax,%eax` in 64-bit code
+      (87 c0, which zero-extends where 90 would not) }
+    if (AsmBytes[opc] = $87) and ((rr = 0) or (rb = 0)) and
+       (((rr = 0) and (rb = 0)) <= (GasCode32 or rexW or has66)) then
+    begin
+      if rr = 0 then k := rb else k := rr;
+      AsmBytes[opc] := $90 or (k and 7);
+      GasDelByte(n, opc + 1);
+      if rexPos >= 0 then
+      begin
+        AsmBytes[rexPos] := (AsmBytes[rexPos] and $F8) or (k shr 3);
+        if (AsmBytes[rexPos] = $40) or ((rr = 0) and (rb = 0)) then GasDelByte(n, rexPos);
+      end;
+      Exit;
+    end;
+    AsmBytes[opc + 1] := $C0 or ((rr and 7) shl 3) or (rb and 7);
+    if rexPos >= 0 then
+      AsmBytes[rexPos] := (AsmBytes[rexPos] and $FA) or ((rr shr 3) shl 2) or (rb shr 3);
+    Exit;
+  end;
   { 81 /r: the immediate is the last 2 (66) or 4 bytes }
   if AsmBytes[opc] = $81 then
   begin
@@ -1499,7 +1554,9 @@ end;
 
 { Rewrite one operand: a symbolic part becomes a placeholder (or the rip
   label form), a constant one its decimal value. }
-function GasRewriteOperand(const opIn: AnsiString): AnsiString;
+function GasRewriteOperand(const opIn: AnsiString): AnsiString; forward;
+
+function GasRewriteOperandIn(const opIn: AnsiString): AnsiString;
 var op, disp, spec, t: AnsiString; i, depth, open: Integer; c: Int64; p, m: Integer;
     rm16: Integer; u: AnsiString;
 begin
@@ -1623,6 +1680,16 @@ begin
   Inc(GasPhCount);
 end;
 
+{ an instruction operand: a label difference folds only within one frag }
+function GasRewriteOperand(const opIn: AnsiString): AnsiString;
+var save: Boolean;
+begin
+  save := GasEvalSizing;
+  GasEvalSizing := True;
+  Result := GasRewriteOperandIn(opIn);
+  GasEvalSizing := save;
+end;
+
 { `.code32` moves to and from a control register name a 32-bit register;
   the encoder (rightly, for 64-bit code) wants the 64-bit name. 0F 20/22 have
   no REX.W either way, so for r0..r7 the bytes are the same: rename. }
@@ -1715,8 +1782,9 @@ begin
 end;
 
 procedure GasBranch(const mn, ops: AnsiString);
-var op, a: AnsiString; k: Integer; c: Int64; p, m, r, cc, kind: Integer; pos0: Int64; isCall, isJmp: Boolean;
+var op, a: AnsiString; k: Integer; c: Int64; p, m, r, cc, kind: Integer; pos0: Int64; isCall, isJmp, relaxed: Boolean;
 begin
+  relaxed := False;
   op := GasTrim(ops);
   if GasSplitCount(op) <> 1 then GasError(mn + ' takes one operand');
   isCall := (mn = 'call') or (mn = 'callq') or (mn = 'calll');
@@ -1836,8 +1904,10 @@ begin
       GasEmitByte(0);
       GasAddFix(GasCur, pos0, 1, GFK_PC8, c, p, m, pos0 + 1);
       GasFixBr[GasFixCount - 1] := r;
+      Inc(GasSecFrag[GasCur]);
       Exit;
     end;
+    relaxed := True;
   end;
   { .code16: E8/E9/0F 8x take a rel16; `calll`/`jmpl` keep rel32 behind 0x66 }
   if GasCode16 and ((mn = 'calll') or (mn = 'jmpl')) then GasEmitByte($66);
@@ -1861,6 +1931,7 @@ begin
   GasEmitLE(0, 4);
   GasAddFix(GasCur, pos0, 4, kind, c, p, m, pos0 + 4);
   if isCall then GasFixBr[GasFixCount - 1] := GAS_FIX_CALL;
+  if relaxed then Inc(GasSecFrag[GasCur]);
 end;
 
 { Instructions with no operands, by their bytes. asmenc knows a codegen-shaped
@@ -2458,6 +2529,7 @@ begin
     if (GasSplitCount(rest) >= 2) and (GasSplitItem(rest, 1) <> '') then
       fill := GasEvalConst(GasSplitItem(rest, 1));
     GasEmitFill(v - GasCurOff, Integer(fill and $FF));
+    Inc(GasSecFrag[GasCur]);
     Exit;
   end;
   if dir = '.macro' then

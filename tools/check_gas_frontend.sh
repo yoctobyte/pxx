@@ -139,4 +139,16 @@ for m in 64 32; do
   for t in p g; do objcopy -O binary -j .text "$W"_np$m$t.o "$W"_np$m$t.bin; done
   cmp "$W"_np${m}p.bin "$W"_np${m}g.bin || fail "test/gas_nop_padding.S: .text differs from as --$m"
 done
+# 10. test/gas_label_difference_frags_and_xchg.S, as --64 and as --32:
+#     a label difference is a constant only within one gas frag (the short
+#     form; the long one across a branch, an alignment or an .org), and
+#     register xchg as gas encodes it.
+#     feature-gas-a-label-difference-across-a-frag-is-not-a-constant
+for m in 64 32; do
+  if [ $m = 32 ]; then tg=--target=i386; else tg=; fi
+  "$PXX" $tg --emit-obj test/gas_label_difference_frags_and_xchg.S "$W"_fx${m}p.o > "$W"_fx$m.log 2>&1 || { cat "$W"_fx$m.log; fail "pxx could not assemble test/gas_label_difference_frags_and_xchg.S ($m)"; }
+  as --$m test/gas_label_difference_frags_and_xchg.S -o "$W"_fx${m}g.o || fail "as --$m could not assemble test/gas_label_difference_frags_and_xchg.S"
+  for t in p g; do objcopy -O binary -j .text "$W"_fx$m$t.o "$W"_fx$m$t.bin; done
+  cmp "$W"_fx${m}p.bin "$W"_fx${m}g.bin || fail "test/gas_label_difference_frags_and_xchg.S: .text differs from as --$m"
+done
 echo "check_gas_frontend: OK"
