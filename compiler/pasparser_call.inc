@@ -4018,6 +4018,7 @@ var
   rep0: AnsiString;   { the refusal's argument-type list — see the Error below }
   bmask: LongWord;
   ok, okBr, okVR, okSet, vetoed, okAny: Boolean;
+  okCand: Integer;   { the first candidate the union check accepted }
   lo, name2: AnsiString;
   probeHoist: Integer;   { the NilPy hoist queue, parked across the probe }
 begin
@@ -4505,6 +4506,7 @@ begin
       overload wins", and answering the second from this probe would override a
       ranking that has already run. }
     okAny := False;
+    okCand := -1;
     c := 0;
     while (c < nCand) and not okAny do
     begin
@@ -4595,6 +4597,13 @@ begin
           Measured on pin v403 too, so it is not a regression, it is the gap
           this ticket was filed about.
           bug-p-an-array-argument-binds-a-scalar-overload, method spelling. }
+        { A scalar a user implicit operator converts into this RECORD
+          parameter is accepted, as MatchProcCall's Phase 2d accepts it for a
+          free call. Only here, after ranking: a candidate the ranker took
+          (any built-in conversion) has already won, and fpc ranks the user
+          conversion below all of them. IRCoerceCharArgToString wraps it.
+          feature-p-an-implicit-conversion-operator-applies-to-a-call-argument }
+        if ParamImplicitOpFor(pi, pj, argTk[j]) >= 0 then continue;
         if MatchArgRecMismatch(pi, pj, argTk[j]) then
         begin
           ok := False;
@@ -4620,7 +4629,7 @@ begin
     MatchArgScalarValid := False;
     MatchArgArrayValid := False;
     MatchArgElemValid := False;
-      if ok then okAny := True;
+      if ok then begin okAny := True; okCand := cand[c]; end;
       c := c + 1;
     end;   { candidate loop }
     if not okAny then
@@ -4676,7 +4685,13 @@ begin
       end;
       Error('no overload of ' + name + ' matches these arguments' + rep);
     end;
-    Result := FindUMethArity(ci, name, nExplicitArgs);
+    { THE CANDIDATE THAT ACCEPTED, not the first whose arity fits. They were
+      the same while every accepted shape was one the ranker also saw; an
+      implicit operator is not, so `f(7)` against `f(s: string)` and
+      `f(c: TCE)` would have bound the STRING body after the check found only
+      TCE acceptable. feature-p-an-implicit-conversion-operator-applies-to-a-call-argument }
+    if (nCand > 1) and (okCand >= 0) then Result := okCand
+    else Result := FindUMethArity(ci, name, nExplicitArgs);
     Exit;
   end;
 
@@ -5379,9 +5394,20 @@ begin
     compiled. Enumerating const TYPES one defect at a time was going to keep
     producing this; the predicate now asks the question its own name asks.
     bug-p-a-parameterless-method-is-undefined-as-a-by-ref-argument }
+  { ...AND THE OTHER PARAMETER THAT IS BY-REF ONLY UNDERNEATH: a plain
+    BY-VALUE record over 8 bytes, which the ABI passes by address (IsRef)
+    though the source wrote neither `var`, `out` nor `const`.
+    `o.Take(l + 1)` with `Take(c: TCE)` stopped at the `+`, while the same
+    call to a free routine compiled. ProcParamExplicitByRef is the
+    source-level fact recorded before the ABI forces IsRef, which is the
+    question here. feature-p-an-implicit-conversion-operator-applies-to-a-call-argument }
   Result := (pi >= 0) and (slot >= 0) and (slot < MAX_PROC_PARAMS) and
             (slot < Procs[pi].ParamCount) and
-            ProcParamIsConst[pi * MAX_PROC_PARAMS + slot];
+            (ProcParamIsConst[pi * MAX_PROC_PARAMS + slot] or
+             (Procs[pi].Params[slot].IsRef and
+              (not Procs[pi].Params[slot].IsArray) and
+              (not ProcParamUntyped[pi * MAX_PROC_PARAMS + slot]) and
+              (not ProcParamExplicitByRef[pi * MAX_PROC_PARAMS + slot])));
 end;
 
 function ByRefArgStartsExpression(constVariantParam: Boolean): Boolean;

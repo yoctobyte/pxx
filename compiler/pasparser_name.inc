@@ -1200,32 +1200,41 @@ end;
   AFTER overload selection: retagging earlier would change what the match sees,
   and the match must keep reading the argument as the Char it also is (that is
   how `Ov('-')` picks the PChar overload over the Integer one at all). }
+function ImplicitOpArgNode(cpi, slot, node: Integer): Integer;
+{ A scalar argument to a record parameter goes through the user implicit
+  conversion operator that let the overload choice accept it (MatchProcCall's
+  Phase 2d for a free call, the method probe for a method): the argument
+  becomes the operator's call, as `c := l` does. `slot` is the PARAMETER
+  slot, so a method passes its Self-counting index. Returns the node to use.
+  At PARSE time, in every argument loop, and not in ir.inc's argument funnel:
+  an operator call built during lowering came back with the high half of its
+  Int64 field zero (`b.show(l)`, l = -42, read 4294967254), while the same
+  node built here is right.
+  feature-p-an-implicit-conversion-operator-applies-to-a-call-argument }
+var opPi, opArg, opCall: Integer;
+begin
+  Result := node;
+  if (node < 0) or CProgramMode or PyExprMode then Exit;
+  opPi := ParamImplicitOpFor(cpi, slot, IntToTypeKind(ASTTk[node]));
+  if opPi < 0 then Exit;
+  opArg := AllocNode(AN_ARG);
+  ASTLeft[opArg] := node;
+  opCall := AllocNode(AN_CALL);
+  ASTIVal[opCall] := opPi;
+  ASTTk[opCall] := Ord(tyRecord);
+  ASTLeft[opCall] := opArg;
+  Result := opCall;
+end;
+
 procedure CoerceCharLitArgs(cpi, argsHead: Integer);
-var a, i, opPi, opArg, opCall: Integer;
+var a, i: Integer;
 begin
   if (cpi < 0) or (argsHead < 0) then Exit;
   a := argsHead;
   i := 0;
   while (a >= 0) and (i < MAX_PROC_PARAMS) do
   begin
-    { A scalar argument to a record parameter goes through the user implicit
-      conversion operator that let MatchProcCall's Phase 2d accept it: the
-      argument becomes the operator's call, as `c := l` does.
-      feature-p-an-implicit-conversion-operator-applies-to-a-call-argument }
-    if (ASTLeft[a] >= 0) and (not CProgramMode) and (not PyExprMode) then
-    begin
-      opPi := ParamImplicitOpFor(cpi, i, IntToTypeKind(ASTTk[ASTLeft[a]]));
-      if opPi >= 0 then
-      begin
-        opArg := AllocNode(AN_ARG);
-        ASTLeft[opArg] := ASTLeft[a];
-        opCall := AllocNode(AN_CALL);
-        ASTIVal[opCall] := opPi;
-        ASTTk[opCall] := Ord(tyRecord);
-        ASTLeft[opCall] := opArg;
-        ASTLeft[a] := opCall;
-      end;
-    end;
+    ASTLeft[a] := ImplicitOpArgNode(cpi, i, ASTLeft[a]);
     CoerceCharLitArg(cpi, i, ASTLeft[a]);
     a := ASTRight[a];
     Inc(i);

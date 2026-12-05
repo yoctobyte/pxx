@@ -1,0 +1,16 @@
+box -42 TRUE
+box 7 FALSE
+int 7
+take -41
+43
+class 5
+rec -84
+box 3 FALSE
+f tce 7
+str seven
+base 10
+tag100 100
+tag200 200
+tag300 300
+derived -42
+base -41

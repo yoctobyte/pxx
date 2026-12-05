@@ -23,7 +23,6 @@ AN_ALLOCA Left ASTLeft[argHead]
 AN_ALLOCA Left idn
 AN_ARG Left -1
 AN_ARG Left ASTLeft[ASTLeft[callNode]]
-AN_ARG Left ASTLeft[a]
 AN_ARG Left ASTLeft[clsSrcArg]
 AN_ARG Left ASTLeft[currArg]
 AN_ARG Left ASTLeft[lastArg]
@@ -54,6 +53,7 @@ AN_ARG Left GenMakeIdent(oSym, tyInteger)
 AN_ARG Left GenMakeIdent(symIdx, tk)
 AN_ARG Left GenMakeIdent(symIdx, tyClass)
 AN_ARG Left GenMakeSelfClassFieldNode(selfIdx, fOff, fLen)
+AN_ARG Left ImplicitOpArgNode(mpi, argNo, CurASTNode)
 AN_ARG Left MakeVarRecArrayFromArgs(tailHead)
 AN_ARG Left PyBuildKeywordDictHere
 AN_ARG Left PyComplexCoerce(a)

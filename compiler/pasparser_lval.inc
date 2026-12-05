@@ -3554,6 +3554,7 @@ begin
                 end;
               end
               else begin ParseArgExpr; mexprNode := CurASTNode; end;
+              mexprNode := ImplicitOpArgNode(mpi, mai, mexprNode);
               CoerceCharLitArg(mpi, mai, mexprNode);   { `o.M('-')` to a PChar param — see pasparser_name.inc }
               margSeq := AllocNode(AN_ARG); ASTLeft[margSeq] := mexprNode;
               if mlastArg = -1 then ASTLeft[mcallNode] := margSeq
@@ -3759,6 +3760,7 @@ begin
                 ParseArgExpr; mexprNode := CurASTNode;
               end;
               SetLitCheckArg(mexprNode, mpi, mslot);
+              mexprNode := ImplicitOpArgNode(mpi, mslot, mexprNode);
               CoerceCharLitArg(mpi, mslot, mexprNode);   { see pasparser_name.inc }
               margSeq := AllocNode(AN_ARG); ASTLeft[margSeq] := mexprNode;
               ASTIVal[margSeq] := mkw;
@@ -4188,6 +4190,7 @@ begin
       begin
         ParseArgExpr; mexprNode := CurASTNode;
       end;
+      mexprNode := ImplicitOpArgNode(mpi, mai, mexprNode);
       CoerceCharLitArg(mpi, mai, mexprNode);   { see pasparser_name.inc }
       margSeq := AllocNode(AN_ARG); ASTLeft[margSeq] := mexprNode;
       if mlastArg = -1 then ASTLeft[mcallNode] := margSeq
@@ -5439,7 +5442,10 @@ begin
     begin
       ParseExpr;
       argSeq := AllocNode(AN_ARG);
-      ASTLeft[argSeq] := CurASTNode;
+      { argNo counts Self, so it is the parameter slot; `inherited v(-5)` to
+        `v(const c: TCE)` handed the Int64 over raw as the record.
+        feature-p-an-implicit-conversion-operator-applies-to-a-call-argument }
+      ASTLeft[argSeq] := ImplicitOpArgNode(mpi, argNo, CurASTNode);
       ASTRight[lastArg] := argSeq;
       lastArg := argSeq;
       Inc(argNo);
@@ -5937,6 +5943,7 @@ begin
             while CurTok.Kind <> tkRParen do
             begin
               ParseArgExpr; aNode := CurASTNode;
+              aNode := ImplicitOpArgNode(mpi, mai, aNode);
               CoerceCharLitArg(mpi, mai, aNode);   { see pasparser_name.inc }
               aSeq := AllocNode(AN_ARG); ASTLeft[aSeq] := aNode;
               if lastA = -1 then ASTLeft[callN] := aSeq else ASTRight[lastA] := aSeq;
@@ -6011,6 +6018,7 @@ begin
             begin
               ParseArgExpr; aNode := CurASTNode;
             end;
+            aNode := ImplicitOpArgNode(mpi, mai, aNode);
             CoerceCharLitArg(mpi, mai, aNode);   { see pasparser_name.inc }
             aSeq := AllocNode(AN_ARG); ASTLeft[aSeq] := aNode;
             ASTRight[lastA] := aSeq; lastA := aSeq;
