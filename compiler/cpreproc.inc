@@ -5506,6 +5506,12 @@ begin
     MP_QSTR___complex__ matched a substring test).
     bug-c-the-complex-layouts-were-pulled-into-the-middle-of-a-declaration }
   if not CPAsmSource then CPMaybePullComplexTypes('_Complex', baseDir, 0);
+  { the same for crtl's <stdarg.h> when the unit's own text names
+    __builtin_va_list: pulled lazily at a mention inside a function body it
+    landed inside that body ("undeclared identifier 'ap'"). Mentions that
+    first come from a header stay lazy: headers name it in a file-scope
+    typedef. bug-c-builtin-va-list-first-named-inside-a-function-body-pulls-stdarg-h-into-the-body }
+  if CPMentionsBuiltinVaList(src) then CPMaybePullBuiltinVaList(src, baseDir, 0);
   CPProcessText(src, baseDir, 0);
   if CPCondCount <> 0 then Error('unterminated C conditional');
   SetLength(CPrepOut, CPrepOutLen);   { trim geometric spare capacity to the live length }
