@@ -16603,9 +16603,9 @@ begin
     ]);
     EmitB($81); EmitB($EC);              { sub esp, imm32 }
     Result := CodeLen; EmitI32(0);
-    EmitB($89); EmitB($9D); EmitI32(-FrameSize);       { mov [ebp+off+0], ebx }
-    EmitB($89); EmitB($B5); EmitI32(-FrameSize + 4);   { mov [ebp+off+4], esi }
-    EmitB($89); EmitB($BD); EmitI32(-FrameSize + 8);   { mov [ebp+off+8], edi }
+    EmitB($89); EmitFrameDisp386($9D, -FrameSize);       { mov [ebp+off+0], ebx }
+    EmitB($89); EmitFrameDisp386($B5, -FrameSize + 4);   { mov [ebp+off+4], esi }
+    EmitB($89); EmitFrameDisp386($BD, -FrameSize + 8);   { mov [ebp+off+8], edi }
     Exit;
   end;
   if TargetArch = TARGET_ARM32 then
@@ -17838,7 +17838,7 @@ begin
   helperPi := FindHeapHelperOrRefuse('PXXMemZero', 'symtab');
   if TargetArch = TARGET_I386 then
   begin
-    EmitB($8D); EmitB($85); EmitI32(frameOff);   { lea eax, [ebp+off] }
+    EmitB($8D); EmitFrameDisp386($85, frameOff);   { lea eax, [ebp+off] }
     EmitAsm386('push eax');  { push dest (param 0, deepest) }
     EmitB($68); EmitI32(nBytes);                 { push count }
     EmitCallProc(helperPi);
@@ -17899,13 +17899,13 @@ begin
   if (TargetArch = TARGET_I386) and I386SretOnStack(procIdx) then
   begin
     { C struct result: gcc -m32 passes the destination as the first stack word. }
-    EmitB($8B); EmitB($85); EmitI32(8);                         { mov eax, [ebp+8] }
-    EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset);          { mov [ebp+off], eax }
+    EmitB($8B); EmitFrameDisp386($85, 8);                         { mov eax, [ebp+8] }
+    EmitB($89); EmitFrameDisp386($85, Syms[idx].Offset);          { mov [ebp+off], eax }
   end
   else if TargetArch = TARGET_I386 then
     { i386 carries the hidden destination pointer in ecx; stash it before the
       param-copy loop clobbers ecx. }
-    begin EmitB($89); EmitB($8D); EmitI32(Syms[idx].Offset); end { mov [ebp+off], ecx }
+    begin EmitB($89); EmitFrameDisp386($8D, Syms[idx].Offset); end { mov [ebp+off], ecx }
   else if TargetArch = TARGET_AARCH64 then
   begin
     { aarch64 carries the hidden destination in x8 (AAPCS XR). }
@@ -18118,10 +18118,10 @@ begin
         { -freg-struct-return: the struct's bytes in eax (edx:eax for 8);
           the caller passed no destination. A 1- or 2-byte struct reads a
           little of the frame past it into bits the caller ignores. }
-        EmitB($8B); EmitB($85); EmitI32(Syms[retSymIdx].Offset);            { mov eax, [ebp+off] }
+        EmitB($8B); EmitFrameDisp386($85, Syms[retSymIdx].Offset);            { mov eax, [ebp+off] }
         if RecSize(ProcRetRecId[CurProc]) = 8 then
         begin
-          EmitB($8B); EmitB($95); EmitI32(Syms[retSymIdx].Offset + 4);      { mov edx, [ebp+off+4] }
+          EmitB($8B); EmitFrameDisp386($95, Syms[retSymIdx].Offset + 4);      { mov edx, [ebp+off+4] }
         end;
       end
       else
@@ -18143,14 +18143,14 @@ begin
             procIdx := FindProc('PXXRecordReleaseIntf');
             if procIdx >= 0 then
             begin
-              EmitB($8B); EmitB($85); EmitI32(Syms[ProcAggregateDestSym[CurProc]].Offset);
+              EmitB($8B); EmitFrameDisp386($85, Syms[ProcAggregateDestSym[CurProc]].Offset);
               EmitB($50);
               EmitB($68); EmitDataRef(-(RECORD_RTTI_DATAREF_BASE + (SymTR[retSymIdx].RecId - REC_UCLASS_BASE)));
               EmitCallProc(procIdx);
               EmitB($81); EmitB($C4); EmitI32(8);      { add esp, 8 }
             end;
           end;
-          EmitB($8B); EmitB($85); EmitI32(Syms[ProcAggregateDestSym[CurProc]].Offset); { mov eax, [ebp+destOff] }
+          EmitB($8B); EmitFrameDisp386($85, Syms[ProcAggregateDestSym[CurProc]].Offset); { mov eax, [ebp+destOff] }
           EmitAsm386('push eax');  { arg0 recAddr }
           EmitB($68); EmitDataRef(-(RECORD_RTTI_DATAREF_BASE + (SymTR[retSymIdx].RecId - REC_UCLASS_BASE))); { push desc }
           procIdx := FindProc('PXXRecordRelease');
@@ -18158,9 +18158,9 @@ begin
           EmitCallProc(procIdx);
           EmitB($81); EmitB($C4); EmitI32(8);        { add esp, 8 }
         end;
-        EmitB($8B); EmitB($BD); EmitI32(Syms[ProcAggregateDestSym[CurProc]].Offset); { mov edi, [ebp+destOff] }
+        EmitB($8B); EmitFrameDisp386($BD, Syms[ProcAggregateDestSym[CurProc]].Offset); { mov edi, [ebp+destOff] }
         EmitAsm386('mov eax, edi');  { return value }
-        EmitB($8D); EmitB($B5); EmitI32(Syms[retSymIdx].Offset); { lea esi, [ebp+resultOff] }
+        EmitB($8D); EmitFrameDisp386($B5, Syms[retSymIdx].Offset); { lea esi, [ebp+resultOff] }
         sz := AggRetCopySize(retSymIdx);
         EmitAsm386(['mov ecx, %', sz]);  { mov ecx, sz }
         EmitAsmX64(['rep movsb']);
@@ -18170,9 +18170,9 @@ begin
         if Syms[retSymIdx].Kind = skGlobal then
           begin EmitB($B8); EmitGlobRef(Syms[retSymIdx].Offset); end          { mov eax, abs32 }
         else if (Syms[retSymIdx].Kind = skParam) and Syms[retSymIdx].IsRef then
-          begin EmitB($8B); EmitB($85); EmitI32(Syms[retSymIdx].Offset); end  { mov eax, [ebp+off] }
+          begin EmitB($8B); EmitFrameDisp386($85, Syms[retSymIdx].Offset); end  { mov eax, [ebp+off] }
         else if Syms[retSymIdx].Kind = skLocal then
-          begin EmitB($8D); EmitB($85); EmitI32(Syms[retSymIdx].Offset); end  { lea eax, [ebp+off] }
+          begin EmitB($8D); EmitFrameDisp386($85, Syms[retSymIdx].Offset); end  { lea eax, [ebp+off] }
         else
           Error('target i386: only local/global string function results supported yet');
       end
@@ -18193,7 +18193,7 @@ begin
           today. Ownership transfers to the caller, which is why every managed-
           local cleanup above already skips retSymIdx.
           bug-a-a-function-returning-a-dynamic-array-is-refused-on-every-cross-target }
-        EmitB($8B); EmitB($85); EmitI32(Syms[retSymIdx].Offset);   { mov eax, [ebp+off] }
+        EmitB($8B); EmitFrameDisp386($85, Syms[retSymIdx].Offset);   { mov eax, [ebp+off] }
       end
       else if (Syms[retSymIdx].TypeKind = tyExtended) and (not Syms[retSymIdx].IsArray) and
               (Syms[retSymIdx].Kind = skLocal) then
@@ -18204,7 +18204,7 @@ begin
           bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
         if not CdeclResultInFpReg(retSymIdx) then
         begin
-          EmitB($DB); EmitB($AD); EmitI32(Syms[retSymIdx].Offset);   { fld tbyte [ebp+off] }
+          EmitB($DB); EmitFrameDisp386($AD, Syms[retSymIdx].Offset);   { fld tbyte [ebp+off] }
           EmitB($83); EmitB($EC); EmitB($08);                        { sub esp, 8 }
           EmitB($DD); EmitB($1C); EmitB($24);                        { fstp qword [esp] }
           EmitAsm386(['pop eax', 'pop edx']);
@@ -18226,22 +18226,22 @@ begin
         if sz = 1 then
         begin
           if TypeSigned(Syms[retSymIdx].TypeKind) then
-            begin EmitB($0F); EmitB($BE); EmitB($85); EmitI32(Syms[retSymIdx].Offset); end  { movsx eax, byte [ebp+off] }
+            begin EmitB($0F); EmitB($BE); EmitFrameDisp386($85, Syms[retSymIdx].Offset); end  { movsx eax, byte [ebp+off] }
           else
-            begin EmitB($0F); EmitB($B6); EmitB($85); EmitI32(Syms[retSymIdx].Offset); end; { movzx eax, byte [ebp+off] }
+            begin EmitB($0F); EmitB($B6); EmitFrameDisp386($85, Syms[retSymIdx].Offset); end; { movzx eax, byte [ebp+off] }
         end
         else if sz = 2 then
         begin
           if TypeSigned(Syms[retSymIdx].TypeKind) then
-            begin EmitB($0F); EmitB($BF); EmitB($85); EmitI32(Syms[retSymIdx].Offset); end  { movsx eax, word [ebp+off] }
+            begin EmitB($0F); EmitB($BF); EmitFrameDisp386($85, Syms[retSymIdx].Offset); end  { movsx eax, word [ebp+off] }
           else
-            begin EmitB($0F); EmitB($B7); EmitB($85); EmitI32(Syms[retSymIdx].Offset); end; { movzx eax, word [ebp+off] }
+            begin EmitB($0F); EmitB($B7); EmitFrameDisp386($85, Syms[retSymIdx].Offset); end; { movzx eax, word [ebp+off] }
         end
         else
         begin
-          EmitB($8B); EmitB($85); EmitI32(Syms[retSymIdx].Offset);                          { mov eax, [ebp+off] }
+          EmitB($8B); EmitFrameDisp386($85, Syms[retSymIdx].Offset);                          { mov eax, [ebp+off] }
           if sz = 8 then
-            begin EmitB($8B); EmitB($95); EmitI32(Syms[retSymIdx].Offset + 4); end;          { mov edx, [ebp+off+4] (Int64 hi) }
+            begin EmitB($8B); EmitFrameDisp386($95, Syms[retSymIdx].Offset + 4); end;          { mov edx, [ebp+off+4] (Int64 hi) }
         end;
       end;
     end;
@@ -18254,7 +18254,7 @@ begin
     if CdeclResultInFpReg(retSymIdx) then
     begin
       if Syms[retSymIdx].TypeKind = tyExtended then
-        begin EmitB($DB); EmitB($AD); EmitI32(Syms[retSymIdx].Offset); end   { fld tbyte [ebp+off] }
+        begin EmitB($DB); EmitFrameDisp386($AD, Syms[retSymIdx].Offset); end   { fld tbyte [ebp+off] }
       else if Syms[retSymIdx].TypeKind = tySingle then
       begin
         EmitAsm386([
@@ -18278,15 +18278,15 @@ begin
       emitted, and PatchProcPrologue pops the entry once its body is complete. }
     if I386CsSaveTop > 0 then
     begin
-      EmitB($8B); EmitB($9D); EmitI32(I386CsSaveOff[I386CsSaveTop - 1]);
-      EmitB($8B); EmitB($B5); EmitI32(I386CsSaveOff[I386CsSaveTop - 1] + 4);
-      EmitB($8B); EmitB($BD); EmitI32(I386CsSaveOff[I386CsSaveTop - 1] + 8);
+      EmitB($8B); EmitFrameDisp386($9D, I386CsSaveOff[I386CsSaveTop - 1]);
+      EmitB($8B); EmitFrameDisp386($B5, I386CsSaveOff[I386CsSaveTop - 1] + 4);
+      EmitB($8B); EmitFrameDisp386($BD, I386CsSaveOff[I386CsSaveTop - 1] + 8);
     end;
     if I386SretOnStack(CurProc) then
     begin
       { C struct result: the caller's hidden pointer is our first stack word;
         return it in eax (the copy above left edi past it) and pop it. }
-      EmitB($8B); EmitB($85); EmitI32(Syms[ProcAggregateDestSym[CurProc]].Offset); { mov eax, [ebp+destOff] }
+      EmitB($8B); EmitFrameDisp386($85, Syms[ProcAggregateDestSym[CurProc]].Offset); { mov eax, [ebp+destOff] }
       EmitAsm386('leave');
       I386ConvOf(CurProc, sc0, sc1);
       if sc1 = 0 then sc1 := 4;                    { plain cdecl: the pointer alone }

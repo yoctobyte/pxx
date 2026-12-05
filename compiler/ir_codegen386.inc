@@ -318,7 +318,7 @@ begin
   if Syms[dstIdx].Kind = skGlobal then
     begin EmitB($BF); EmitGlobRef(Syms[dstIdx].Offset); end
   else
-    begin EmitB($8D); EmitB($BD); EmitI32(Syms[dstIdx].Offset); end;
+    begin EmitB($8D); EmitFrameDisp386($BD, Syms[dstIdx].Offset); end;
   EmitStoreStrLen386(1, 7, Syms[dstIdx].TypeKind);  { [edi] := ecx at the dest's width }
   EmitLeaStrData386(7, Syms[dstIdx].TypeKind);      { edi = chars }
   copyLoop := CodeLen;
@@ -1906,7 +1906,7 @@ begin
   if Syms[symIdx].Kind = skGlobal then
     begin EmitB($B8); EmitGlobRef(Syms[symIdx].Offset); end        { mov eax, &slot }
   else
-    begin EmitB($8D); EmitB($85); EmitI32(Syms[symIdx].Offset); end; { lea eax, [ebp+off] }
+    begin EmitB($8D); EmitFrameDisp386($85, Syms[symIdx].Offset); end; { lea eax, [ebp+off] }
   EmitAsm386([
     'push eax',                        { arg0 = strSlot }
     'push ecx'                         { arg1 = srcH/chCode }
@@ -1929,9 +1929,9 @@ begin
   if Syms[si].Kind = skGlobal then
     begin EmitB($B8); EmitGlobRef(Syms[si].Offset); end            { mov eax, abs32 }
   else if ABIParamSlotHoldsValueAddr(si) then
-    begin EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset); end    { mov eax, [ebp+off] }
+    begin EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset); end    { mov eax, [ebp+off] }
   else
-    begin EmitB($8D); EmitB($85); EmitI32(Syms[si].Offset); end;   { lea eax, [ebp+off] }
+    begin EmitB($8D); EmitFrameDisp386($85, Syms[si].Offset); end;   { lea eax, [ebp+off] }
   EmitLoadStrLen386(1, 0, Syms[si].TypeKind);                      { ecx = len }
   EmitLeaStrData386(0, Syms[si].TypeKind);                         { eax = data }
   EmitB($C6); EmitB($04); EmitB($08); EmitB($00);                  { mov byte [eax+ecx], 0 }
@@ -2092,12 +2092,12 @@ begin
           Error('compiler error: IR_ALLOCA reached with no alloca base slot; '
               + 'IREmitMachineCode386''s body-entry scan did not see this node');
         EmitAsm386('sub esp, eax');
-        EmitB($89); EmitB($8D); EmitI32(X386AllocaBaseOff + 4);   { mov [ebp+s0], ecx }
-        EmitB($89); EmitB($B5); EmitI32(X386AllocaBaseOff + 8);   { mov [ebp+s1], esi }
-        EmitB($89); EmitB($BD); EmitI32(X386AllocaBaseOff + 12);  { mov [ebp+s2], edi }
-        EmitB($8B); EmitB($8D); EmitI32(X386AllocaBaseOff);       { mov ecx, [ebp+base] }
+        EmitB($89); EmitFrameDisp386($8D, X386AllocaBaseOff + 4);   { mov [ebp+s0], ecx }
+        EmitB($89); EmitFrameDisp386($B5, X386AllocaBaseOff + 8);   { mov [ebp+s1], esi }
+        EmitB($89); EmitFrameDisp386($BD, X386AllocaBaseOff + 12);  { mov [ebp+s2], edi }
+        EmitB($8B); EmitFrameDisp386($8D, X386AllocaBaseOff);       { mov ecx, [ebp+base] }
         EmitAsm386('sub ecx, eax');  { base -= size }
-        EmitB($89); EmitB($8D); EmitI32(X386AllocaBaseOff);       { mov [ebp+base], ecx }
+        EmitB($89); EmitFrameDisp386($8D, X386AllocaBaseOff);       { mov [ebp+base], ecx }
         EmitAsm386([
           'mov edi, esp',                    { dst }
           'mov esi, esp',
@@ -2107,10 +2107,10 @@ begin
           'cld'
         ]);
         EmitB($F3); EmitB($A5);                        { rep movsd }
-        EmitB($8B); EmitB($85); EmitI32(X386AllocaBaseOff);       { mov eax, [ebp+base]  (the hole) }
-        EmitB($8B); EmitB($BD); EmitI32(X386AllocaBaseOff + 12);  { mov edi, [ebp+s2] }
-        EmitB($8B); EmitB($B5); EmitI32(X386AllocaBaseOff + 8);   { mov esi, [ebp+s1] }
-        EmitB($8B); EmitB($8D); EmitI32(X386AllocaBaseOff + 4);   { mov ecx, [ebp+s0] }
+        EmitB($8B); EmitFrameDisp386($85, X386AllocaBaseOff);       { mov eax, [ebp+base]  (the hole) }
+        EmitB($8B); EmitFrameDisp386($BD, X386AllocaBaseOff + 12);  { mov edi, [ebp+s2] }
+        EmitB($8B); EmitFrameDisp386($B5, X386AllocaBaseOff + 8);   { mov esi, [ebp+s1] }
+        EmitB($8B); EmitFrameDisp386($8D, X386AllocaBaseOff + 4);   { mov ecx, [ebp+s0] }
       end;
 
     IR_LOAD_SYM:
@@ -2125,11 +2125,11 @@ begin
             begin EmitB($DB); EmitB($2D); EmitGlobRef(Syms[si].Offset); end   { fld tbyte [abs] }
           else if (Syms[si].Kind = skParam) and Syms[si].IsRef then
           begin
-            EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset);              { mov eax, [ebp+off] }
+            EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset);              { mov eax, [ebp+off] }
             EmitB($DB); EmitB($28);                                        { fld tbyte [eax] }
           end
           else
-            begin EmitB($DB); EmitB($AD); EmitI32(Syms[si].Offset); end;  { fld tbyte [ebp+off] }
+            begin EmitB($DB); EmitFrameDisp386($AD, Syms[si].Offset); end;  { fld tbyte [ebp+off] }
           EmitSt0ToXmm0_386;
           Exit;
         end;
@@ -2145,7 +2145,7 @@ begin
           end
           else if (Syms[si].Kind = skParam) and Syms[si].IsRef then
           begin
-            EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset);  { mov eax, [ebp+off] }
+            EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset);  { mov eax, [ebp+off] }
             if tk = tySingle then
               begin EmitB($F3); EmitB($0F); EmitB($10); EmitB($00); end  { movss xmm0,[eax] }
             else
@@ -2154,9 +2154,9 @@ begin
           else
           begin
             if tk = tySingle then
-              begin EmitB($F3); EmitB($0F); EmitB($10); EmitB($85); EmitI32(Syms[si].Offset); end  { movss xmm0,[ebp+off] }
+              begin EmitB($F3); EmitB($0F); EmitB($10); EmitFrameDisp386($85, Syms[si].Offset); end  { movss xmm0,[ebp+off] }
             else
-              begin EmitB($F2); EmitB($0F); EmitB($10); EmitB($85); EmitI32(Syms[si].Offset); end; { movsd xmm0,[ebp+off] }
+              begin EmitB($F2); EmitB($0F); EmitB($10); EmitFrameDisp386($85, Syms[si].Offset); end; { movsd xmm0,[ebp+off] }
           end;
           if tk = tySingle then
             begin EmitB($F3); EmitB($0F); EmitB($5A); EmitB($C0); end;   { cvtss2sd xmm0, xmm0 }
@@ -2176,9 +2176,9 @@ begin
           if Syms[si].Kind = skGlobal then
             begin EmitB($B8); EmitGlobRef(Syms[si].Offset); end          { mov eax, slot addr }
           else if (Syms[si].Kind = skParam) and Syms[si].IsRef then
-            begin EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset); end  { mov eax, [ebp+off] = &record }
+            begin EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset); end  { mov eax, [ebp+off] = &record }
           else
-            begin EmitB($8D); EmitB($85); EmitI32(Syms[si].Offset); end; { lea eax, [ebp+off] }
+            begin EmitB($8D); EmitFrameDisp386($85, Syms[si].Offset); end; { lea eax, [ebp+off] }
           Exit;
         end;
         { A record of at most 8 bytes loads its VALUE into edx:eax, like every
@@ -2206,7 +2206,7 @@ begin
           end
           else if (Syms[si].Kind = skParam) and Syms[si].IsRef then
           begin
-            EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset);      { mov eax, [ebp+off] (addr) }
+            EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset);      { mov eax, [ebp+off] (addr) }
             EmitAsm386([
               'mov edx, [eax+4]',
               'mov eax, [eax]'
@@ -2214,8 +2214,8 @@ begin
           end
           else
           begin
-            EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset);      { mov eax, [ebp+off] }
-            EmitB($8B); EmitB($95); EmitI32(Syms[si].Offset + 4);  { mov edx, [ebp+off+4] }
+            EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset);      { mov eax, [ebp+off] }
+            EmitB($8B); EmitFrameDisp386($95, Syms[si].Offset + 4);  { mov edx, [ebp+off+4] }
           end;
           Exit;
         end;
@@ -2244,7 +2244,7 @@ begin
         begin
           if (Syms[si].Kind = skParam) and Syms[si].IsRef then
           begin
-            EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset);  { mov eax, [ebp+off] }
+            EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset);  { mov eax, [ebp+off] }
             if sz = 1 then
             begin
               if sgn then
@@ -2267,16 +2267,16 @@ begin
             if sz = 1 then
             begin
               if sgn then
-                begin EmitB($0F); EmitB($BE); EmitB($85); EmitI32(Syms[si].Offset); end
+                begin EmitB($0F); EmitB($BE); EmitFrameDisp386($85, Syms[si].Offset); end
               else
-                begin EmitB($0F); EmitB($B6); EmitB($85); EmitI32(Syms[si].Offset); end;
+                begin EmitB($0F); EmitB($B6); EmitFrameDisp386($85, Syms[si].Offset); end;
             end
             else if sz = 2 then
             begin
               if sgn then
-                begin EmitB($0F); EmitB($BF); EmitB($85); EmitI32(Syms[si].Offset); end
+                begin EmitB($0F); EmitB($BF); EmitFrameDisp386($85, Syms[si].Offset); end
               else
-                begin EmitB($0F); EmitB($B7); EmitB($85); EmitI32(Syms[si].Offset); end;
+                begin EmitB($0F); EmitB($B7); EmitFrameDisp386($85, Syms[si].Offset); end;
             end
             else
               begin EmitAsm386(['mov eax, [ebp+%]', Syms[si].Offset]); end;
@@ -2323,9 +2323,9 @@ begin
           if Syms[si].Kind = skGlobal then
             begin EmitB($BA); EmitGlobRef(Syms[si].Offset); end       { mov edx, slot addr }
           else if (Syms[si].Kind = skParam) and Syms[si].IsRef then
-            begin EmitB($8B); EmitB($95); EmitI32(Syms[si].Offset); end { mov edx,[ebp+off] = &caller_slot }
+            begin EmitB($8B); EmitFrameDisp386($95, Syms[si].Offset); end { mov edx,[ebp+off] = &caller_slot }
           else
-            begin EmitB($8D); EmitB($95); EmitI32(Syms[si].Offset); end; { lea edx,[ebp+off] }
+            begin EmitB($8D); EmitFrameDisp386($95, Syms[si].Offset); end; { lea edx,[ebp+off] }
           EmitAsm386([
             'mov eax, [edx]',                  { mov eax, [edx] = old handle }
             'mov ecx, [esp]',                  { mov ecx, [esp] = new }
@@ -2424,7 +2424,7 @@ begin
           if (Syms[si].Kind = skParam) and Syms[si].IsRef then
           begin
             EmitAsm386('push eax');  { new handle }
-            EmitB($8B); EmitB($8D); EmitI32(Syms[si].Offset);    { mov ecx, [ebp+off] (caller slot addr) }
+            EmitB($8B); EmitFrameDisp386($8D, Syms[si].Offset);    { mov ecx, [ebp+off] (caller slot addr) }
             EmitAsm386([
               'mov eax, [ecx]',                  { old }
               'push eax',                        { old }
@@ -2446,7 +2446,7 @@ begin
             if Syms[si].Kind = skGlobal then
               begin EmitMovGlobAcc($A1, Syms[si].Offset); end   { mov eax, [slot] }
             else
-              begin EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset); end; { mov eax, [ebp+off] }
+              begin EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset); end; { mov eax, [ebp+off] }
             EmitAsm386('push eax');  { arg0 = old }
             procIdx := FindProc('PXXStrDecRef');
             if procIdx < 0 then Error('compiler error: PXXStrDecRef not found');
@@ -2456,7 +2456,7 @@ begin
             if Syms[si].Kind = skGlobal then
               begin EmitMovGlobAcc($A3, Syms[si].Offset); end   { mov [slot], eax }
             else
-              begin EmitB($89); EmitB($85); EmitI32(Syms[si].Offset); end; { mov [ebp+off], eax }
+              begin EmitB($89); EmitFrameDisp386($85, Syms[si].Offset); end; { mov [ebp+off], eax }
           end;
           Exit;
         end;
@@ -2471,9 +2471,9 @@ begin
           if Syms[si].Kind = skGlobal then
             begin EmitB($B8); EmitGlobRef(Syms[si].Offset); end          { mov eax, globaddr }
           else if Syms[si].Kind = skParam then
-            begin EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset); end  { mov eax, [ebp+off] (forwarded ptr) }
+            begin EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset); end  { mov eax, [ebp+off] (forwarded ptr) }
           else
-            begin EmitB($8D); EmitB($85); EmitI32(Syms[si].Offset); end; { lea eax, [ebp+off] }
+            begin EmitB($8D); EmitFrameDisp386($85, Syms[si].Offset); end; { lea eax, [ebp+off] }
           EmitAsm386([
             'mov edi, eax',                    { dst }
             'pop esi'                          { src/char }
@@ -2530,7 +2530,7 @@ begin
           if Syms[si].Kind = skGlobal then
             begin EmitMovGlobAcc($A3, Syms[si].Offset); end  { mov [slot], eax }
           else
-            begin EmitB($89); EmitB($85); EmitI32(Syms[si].Offset); end; { mov [ebp+off], eax }
+            begin EmitB($89); EmitFrameDisp386($85, Syms[si].Offset); end; { mov [ebp+off], eax }
           Exit;
         end;
         IREmit386CheckScalarSym(IRA[node], 'store');
@@ -2549,11 +2549,11 @@ begin
               begin EmitB($DB); EmitB($3D); EmitGlobRef(Syms[si].Offset); end  { fstp tbyte [abs] }
             else if (Syms[si].Kind = skParam) and Syms[si].IsRef then
             begin
-              EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset);             { mov eax, [ebp+off] }
+              EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset);             { mov eax, [ebp+off] }
               EmitB($DB); EmitB($38);                                       { fstp tbyte [eax] }
             end
             else
-              begin EmitB($DB); EmitB($BD); EmitI32(Syms[si].Offset); end; { fstp tbyte [ebp+off] }
+              begin EmitB($DB); EmitFrameDisp386($BD, Syms[si].Offset); end; { fstp tbyte [ebp+off] }
             Exit;
           end;
           if tk = tySingle then
@@ -2567,7 +2567,7 @@ begin
           end
           else if (Syms[si].Kind = skParam) and Syms[si].IsRef then
           begin
-            EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset);            { mov eax, [ebp+off] }
+            EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset);            { mov eax, [ebp+off] }
             if tk = tySingle then
               begin EmitB($F3); EmitB($0F); EmitB($11); EmitB($00); end  { movss [eax],xmm0 }
             else
@@ -2576,9 +2576,9 @@ begin
           else
           begin
             if tk = tySingle then
-              begin EmitB($F3); EmitB($0F); EmitB($11); EmitB($85); EmitI32(Syms[si].Offset); end  { movss [ebp+off],xmm0 }
+              begin EmitB($F3); EmitB($0F); EmitB($11); EmitFrameDisp386($85, Syms[si].Offset); end  { movss [ebp+off],xmm0 }
             else
-              begin EmitB($F2); EmitB($0F); EmitB($11); EmitB($85); EmitI32(Syms[si].Offset); end; { movsd [ebp+off],xmm0 }
+              begin EmitB($F2); EmitB($0F); EmitB($11); EmitFrameDisp386($85, Syms[si].Offset); end; { movsd [ebp+off],xmm0 }
           end;
           Exit;
         end;
@@ -2592,7 +2592,7 @@ begin
           end
           else if (Syms[si].Kind = skParam) and Syms[si].IsRef then
           begin
-            EmitB($8B); EmitB($8D); EmitI32(Syms[si].Offset);          { mov ecx, [ebp+off] (addr) }
+            EmitB($8B); EmitFrameDisp386($8D, Syms[si].Offset);          { mov ecx, [ebp+off] (addr) }
             EmitAsm386([
               'mov [ecx], eax',
               'mov [ecx+4], edx'
@@ -2600,8 +2600,8 @@ begin
           end
           else
           begin
-            EmitB($89); EmitB($85); EmitI32(Syms[si].Offset);          { mov [ebp+off], eax }
-            EmitB($89); EmitB($95); EmitI32(Syms[si].Offset + 4);      { mov [ebp+off+4], edx }
+            EmitB($89); EmitFrameDisp386($85, Syms[si].Offset);          { mov [ebp+off], eax }
+            EmitB($89); EmitFrameDisp386($95, Syms[si].Offset + 4);      { mov [ebp+off+4], edx }
           end;
           Exit;
         end;
@@ -2674,7 +2674,7 @@ begin
           if (Syms[si].Kind = skParam) and Syms[si].IsRef then
           begin
             EmitAsm386('push eax');
-            EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset);  { mov eax, [ebp+off] }
+            EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset);  { mov eax, [ebp+off] }
             EmitAsm386('pop ecx');
             if sz = 1 then
               begin EmitB($88); EmitB($08); end
@@ -2686,11 +2686,11 @@ begin
           else
           begin
             if sz = 1 then
-              begin EmitB($88); EmitB($85); EmitI32(Syms[si].Offset); end
+              begin EmitB($88); EmitFrameDisp386($85, Syms[si].Offset); end
             else if sz = 2 then
-              begin EmitB($66); EmitB($89); EmitB($85); EmitI32(Syms[si].Offset); end
+              begin EmitB($66); EmitB($89); EmitFrameDisp386($85, Syms[si].Offset); end
             else
-              begin EmitB($89); EmitB($85); EmitI32(Syms[si].Offset); end;
+              begin EmitB($89); EmitFrameDisp386($85, Syms[si].Offset); end;
           end;
         end;
       end;
@@ -2726,14 +2726,14 @@ begin
             { by-ref (var/out) named-dynarray param: the slot holds &caller_slot;
               load it (needed either way -- SetLength wants to publish through
               it, Length/indexing want to deref it once more). }
-            EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset); { mov eax, [ebp+off] = &caller_slot }
+            EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset); { mov eax, [ebp+off] = &caller_slot }
             if not InLValueWrite then
               begin EmitB($8B); EmitB($00); end;              { mov eax, [eax] = data ptr }
           end
           else if InLValueWrite then
-            begin EmitB($8D); EmitB($85); EmitI32(Syms[si].Offset); end  { lea eax, [ebp+off] }
+            begin EmitB($8D); EmitFrameDisp386($85, Syms[si].Offset); end  { lea eax, [ebp+off] }
           else
-            begin EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset); end; { mov eax, [ebp+off] }
+            begin EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset); end; { mov eax, [ebp+off] }
         end
         else if (Syms[si].TypeKind = tyAnsiString) and not Syms[si].IsArray then
         begin
@@ -2749,11 +2749,11 @@ begin
               begin EmitMovGlobAcc($A1, Syms[si].Offset); end;       { mov eax, [slot] }
           end
           else if (Syms[si].Kind = skParam) and Syms[si].IsRef then
-            begin EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset); end  { caller slot addr }
+            begin EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset); end  { caller slot addr }
           else if InLValueWrite then
-            begin EmitB($8D); EmitB($85); EmitI32(Syms[si].Offset); end  { lea eax, [ebp+off] }
+            begin EmitB($8D); EmitFrameDisp386($85, Syms[si].Offset); end  { lea eax, [ebp+off] }
           else
-            begin EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset); end; { mov eax, [ebp+off] }
+            begin EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset); end; { mov eax, [ebp+off] }
         end
         else if Syms[si].Kind = skGlobal then
         begin
@@ -2764,11 +2764,11 @@ begin
           { By-ref, open-array, fixed-string, or Variant param: the slot holds a
             pointer the caller passed (the array data / buffer / forwarded slot),
             so load the pointer itself, not the slot address. Mirrors x86-64. }
-          EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset);  { mov eax, [ebp+off] }
+          EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset);  { mov eax, [ebp+off] }
         end
         else
         begin
-          EmitB($8D); EmitB($85); EmitI32(Syms[si].Offset);  { lea eax, [ebp+off] }
+          EmitB($8D); EmitFrameDisp386($85, Syms[si].Offset);  { lea eax, [ebp+off] }
         end;
       end;
 
@@ -2781,7 +2781,7 @@ begin
         end
         else
         begin
-          EmitB($8D); EmitB($85); EmitI32(Syms[si].Offset);  { lea eax, [ebp+off] }
+          EmitB($8D); EmitFrameDisp386($85, Syms[si].Offset);  { lea eax, [ebp+off] }
         end;
       end;
 
@@ -3688,7 +3688,7 @@ begin
           end;
           EmitCallProc(p1);
           { Reload Self (deepest pushed slot) as the constructor result. }
-          EmitB($8B); EmitB($84); EmitB($24); EmitI32(argBytes - 4); { mov eax, [esp+disp] }
+          EmitB($8B); EmitFrameDisp386($84, argBytes - 4); { mov eax, [esp+disp] }
           EmitB($81); EmitB($C4); EmitI32(argBytes);                 { add esp, argBytes }
           Exit;
         end;
@@ -3715,12 +3715,12 @@ begin
             si := IRA[left];
             if (Syms[si].Kind = skParam) and Syms[si].IsRef then
             begin
-              EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset); { caller slot addr }
+              EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset); { caller slot addr }
             end
             else if Syms[si].Kind = skGlobal then
               begin EmitB($B8); EmitGlobRef(Syms[si].Offset); end
             else
-              begin EmitB($8D); EmitB($85); EmitI32(Syms[si].Offset); end;
+              begin EmitB($8D); EmitFrameDisp386($85, Syms[si].Offset); end;
             EmitAsm386('push eax');  { push slot addr }
             IREmitNode386(IRA[valNode]);   { eax = new length }
             EmitAsm386('push eax');  { push n }
@@ -3739,11 +3739,11 @@ begin
             &caller_slot, so load it; PXXDynSetLen resizes and publishes the new
             handle back into the caller's slot. }
           if (Syms[si].Kind = skParam) and Syms[si].IsRef then
-            begin EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset); end  { mov eax, [ebp+off] = &caller_slot }
+            begin EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset); end  { mov eax, [ebp+off] = &caller_slot }
           else if Syms[si].Kind = skGlobal then
             begin EmitB($B8); EmitGlobRef(Syms[si].Offset); end          { mov eax, slot addr }
           else
-            begin EmitB($8D); EmitB($85); EmitI32(Syms[si].Offset); end; { lea eax, [ebp+off] }
+            begin EmitB($8D); EmitFrameDisp386($85, Syms[si].Offset); end; { lea eax, [ebp+off] }
           EmitAsm386('push eax');  { push slot addr }
           IREmitNode386(IRA[valNode]);   { eax = new length }
           EmitAsm386('push eax');  { push n }
@@ -3787,11 +3787,11 @@ begin
           IREmitNode386(IRA[valNode]);   { eax = new length }
           { ecx = buffer base address }
           if (Syms[si].Kind = skParam) and TypeIsFrozenString(Syms[si].TypeKind) then
-            begin EmitB($8B); EmitB($8D); EmitI32(Syms[si].Offset); end  { mov ecx, [ebp+off] = P }
+            begin EmitB($8B); EmitFrameDisp386($8D, Syms[si].Offset); end  { mov ecx, [ebp+off] = P }
           else if Syms[si].Kind = skGlobal then
             begin EmitB($B9); EmitGlobRef(Syms[si].Offset); end          { mov ecx, buffer addr }
           else
-            begin EmitB($8D); EmitB($8D); EmitI32(Syms[si].Offset); end; { lea ecx, [ebp+off] }
+            begin EmitB($8D); EmitFrameDisp386($8D, Syms[si].Offset); end; { lea ecx, [ebp+off] }
           EmitStoreStrLen386(0, 1, Syms[si].TypeKind);     { [ecx] := eax at the string's width }
           Exit;
         end;
@@ -3859,11 +3859,11 @@ begin
             begin EmitMovGlobAcc($A1, Syms[si].Offset); end
           else if (Syms[si].Kind = skParam) and Syms[si].IsRef then
           begin
-            EmitB($8B); EmitB($8D); EmitI32(Syms[si].Offset); { caller slot }
+            EmitB($8B); EmitFrameDisp386($8D, Syms[si].Offset); { caller slot }
             EmitB($8B); EmitB($01);                           { old }
           end
           else
-            begin EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset); end;
+            begin EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset); end;
           procIdx := FindProc('PXXStrDecRef');
           if procIdx < 0 then Error('compiler error: PXXStrDecRef not found');
           EmitAsm386('push eax');  { push old }
@@ -3874,11 +3874,11 @@ begin
             begin EmitMovGlobAcc($A3, Syms[si].Offset); end
           else if (Syms[si].Kind = skParam) and Syms[si].IsRef then
           begin
-            EmitB($8B); EmitB($8D); EmitI32(Syms[si].Offset); { caller slot }
+            EmitB($8B); EmitFrameDisp386($8D, Syms[si].Offset); { caller slot }
             EmitB($89); EmitB($01);                           { store new }
           end
           else
-            begin EmitB($89); EmitB($85); EmitI32(Syms[si].Offset); end;
+            begin EmitB($89); EmitFrameDisp386($85, Syms[si].Offset); end;
           Exit;
         end;
         if procIdx < 0 then
@@ -3927,11 +3927,11 @@ begin
                 begin EmitMovGlobAcc($A1, Syms[si].Offset); end
               else if (Syms[si].Kind = skParam) and Syms[si].IsRef then
               begin
-                EmitB($8B); EmitB($8D); EmitI32(Syms[si].Offset); { caller slot }
+                EmitB($8B); EmitFrameDisp386($8D, Syms[si].Offset); { caller slot }
                 EmitB($8B); EmitB($01);                           { old }
               end
               else
-                begin EmitB($8B); EmitB($85); EmitI32(Syms[si].Offset); end;
+                begin EmitB($8B); EmitFrameDisp386($85, Syms[si].Offset); end;
               procIdx := FindProc('PXXStrDecRef');
               if procIdx < 0 then Error('compiler error: PXXStrDecRef not found');
               EmitAsm386('push eax');  { push old }
@@ -3942,11 +3942,11 @@ begin
                 begin EmitMovGlobAcc($A3, Syms[si].Offset); end
               else if (Syms[si].Kind = skParam) and Syms[si].IsRef then
               begin
-                EmitB($8B); EmitB($8D); EmitI32(Syms[si].Offset); { caller slot }
+                EmitB($8B); EmitFrameDisp386($8D, Syms[si].Offset); { caller slot }
                 EmitB($89); EmitB($01);                           { store new }
               end
               else
-                begin EmitB($89); EmitB($85); EmitI32(Syms[si].Offset); end;
+                begin EmitB($89); EmitFrameDisp386($85, Syms[si].Offset); end;
               Exit;
             end;
             if IRKind[valNode] <> IR_LEA then
@@ -4347,14 +4347,14 @@ begin
             exactly the bytes they did before. }
           if X386AllocaBaseOff <> 0 then
           begin
-            EmitB($2B); EmitB($8D); EmitI32(X386AllocaBaseOff);  { sub ecx, [ebp+base] }
+            EmitB($2B); EmitFrameDisp386($8D, X386AllocaBaseOff);  { sub ecx, [ebp+base] }
           end;
           EmitAsm386('and esp, 0xfffffff0');  { and esp, -16 }
           EmitB($81); EmitB($EC); EmitI32(base);         { sub esp, base }
-          EmitB($89); EmitB($8C); EmitB($24); EmitI32(argBytes); { mov [esp+argBytes], ecx }
+          EmitB($89); EmitFrameDisp386($8C, argBytes); { mov [esp+argBytes], ecx }
           if IRCallRspSlot[node] >= 0 then
           begin
-            EmitB($89); EmitB($8D); EmitI32(Syms[IRCallRspSlot[node]].Offset);  { mov [ebp+slot], ecx }
+            EmitB($89); EmitFrameDisp386($8D, Syms[IRCallRspSlot[node]].Offset);  { mov [ebp+slot], ecx }
           end;
           argNode := IRB[node];
           i := 0;
@@ -4416,7 +4416,7 @@ begin
               for k386 := 0 to recDw386 - 1 do
               begin
                 EmitB($8B); EmitB($90); EmitI32(k386 * 4);              { mov edx, [eax+k*4] }
-                EmitB($89); EmitB($94); EmitB($24); EmitI32(sz + k386 * 4); { mov [esp+off], edx }
+                EmitB($89); EmitFrameDisp386($94, sz + k386 * 4); { mov [esp+off], edx }
               end;
               Inc(sz, recDw386 * 4);
             end
@@ -4427,7 +4427,7 @@ begin
               if not TypeIsFloat(IntToTypeKind(IRTk[IRA[argNode]])) then
                 EmitIntToXmm386(0, IntToTypeKind(IRTk[IRA[argNode]]));
               EmitXmm0ToSt0_386;
-              EmitB($DB); EmitB($BC); EmitB($24); EmitI32(sz);  { fstp tbyte [esp+off] }
+              EmitB($DB); EmitFrameDisp386($BC, sz);  { fstp tbyte [esp+off] }
               Inc(sz, 12);
             end
             else if tk = tyDouble then
@@ -4435,7 +4435,7 @@ begin
               IREmitNode386(IRA[argNode]);               { float -> xmm0 (double) }
               if not TypeIsFloat(IntToTypeKind(IRTk[IRA[argNode]])) then
                 EmitIntToXmm386(0, IntToTypeKind(IRTk[IRA[argNode]])); { int -> xmm0 (64-bit/unsigned aware) }
-              EmitB($F2); EmitB($0F); EmitB($11); EmitB($84); EmitB($24); EmitI32(sz); { movsd [esp+off], xmm0 }
+              EmitB($F2); EmitB($0F); EmitB($11); EmitFrameDisp386($84, sz); { movsd [esp+off], xmm0 }
               Inc(sz, 8);
             end
             else if tk = tySingle then
@@ -4444,7 +4444,7 @@ begin
               if not TypeIsFloat(IntToTypeKind(IRTk[IRA[argNode]])) then
                 EmitIntToXmm386(0, IntToTypeKind(IRTk[IRA[argNode]])); { int -> xmm0 (64-bit/unsigned aware) }
               EmitAsm386('cvtsd2ss xmm0, xmm0');
-              EmitB($F3); EmitB($0F); EmitB($11); EmitB($84); EmitB($24); EmitI32(sz); { movss [esp+off], xmm0 }
+              EmitB($F3); EmitB($0F); EmitB($11); EmitFrameDisp386($84, sz); { movss [esp+off], xmm0 }
               Inc(sz, 4);
             end
             else if Is64Bit386(tk) then
@@ -4455,14 +4455,14 @@ begin
                 if TypeSigned(IntToTypeKind(IRTk[IRA[argNode]])) then EmitB($99) { cdq }
                 else begin EmitB($31); EmitB($D2); end;  { xor edx, edx }
               end;
-              EmitB($89); EmitB($84); EmitB($24); EmitI32(sz);       { mov [esp+off], eax }
-              EmitB($89); EmitB($94); EmitB($24); EmitI32(sz + 4);   { mov [esp+off+4], edx }
+              EmitB($89); EmitFrameDisp386($84, sz);       { mov [esp+off], eax }
+              EmitB($89); EmitFrameDisp386($94, sz + 4);   { mov [esp+off+4], edx }
               Inc(sz, 8);
             end
             else
             begin
               IREmitNode386(IRA[argNode]);               { eax = arg }
-              EmitB($89); EmitB($84); EmitB($24); EmitI32(sz);       { mov [esp+off], eax }
+              EmitB($89); EmitFrameDisp386($84, sz);       { mov [esp+off], eax }
               Inc(sz, 4);
             end;
             Inc(i);
@@ -4506,25 +4506,25 @@ begin
           if IRCallRspSlot[node] >= 0 then
           begin
             { from the frame: a second return finds it intact. bug-a-i386-a-c-call-that-returns-twice-restores-esp-from-a-reused-slot }
-            EmitB($8B); EmitB($8D); EmitI32(Syms[IRCallRspSlot[node]].Offset);   { mov ecx, [ebp+slot] }
+            EmitB($8B); EmitFrameDisp386($8D, Syms[IRCallRspSlot[node]].Offset);   { mov ecx, [ebp+slot] }
             if X386AllocaBaseOff <> 0 then
             begin
-              EmitB($03); EmitB($8D); EmitI32(X386AllocaBaseOff);                { add ecx, [ebp+base] }
+              EmitB($03); EmitFrameDisp386($8D, X386AllocaBaseOff);                { add ecx, [ebp+base] }
             end;
             EmitAsm386('mov esp, ecx');
           end
           else
           if X386AllocaBaseOff = 0 then
           begin
-            EmitB($8B); EmitB($A4); EmitB($24); EmitI32(argBytes); { mov esp, [esp+argBytes] }
+            EmitB($8B); EmitFrameDisp386($A4, argBytes); { mov esp, [esp+argBytes] }
           end
           else
           begin
             { The parked value is a delta; add the (possibly moved) base back.
               ecx is caller-saved in cdecl and is not a return register, so it is
               free here whatever the callee returned. }
-            EmitB($8B); EmitB($8C); EmitB($24); EmitI32(argBytes); { mov ecx, [esp+argBytes] }
-            EmitB($03); EmitB($8D); EmitI32(X386AllocaBaseOff);    { add ecx, [ebp+base] }
+            EmitB($8B); EmitFrameDisp386($8C, argBytes); { mov ecx, [esp+argBytes] }
+            EmitB($03); EmitFrameDisp386($8D, X386AllocaBaseOff);    { add ecx, [ebp+base] }
             EmitAsm386('mov esp, ecx');
           end;
           if I386RegStructRet(procIdx) and (IRC[node] >= 0) then
@@ -5191,7 +5191,7 @@ begin
           IREmitNode386(IRCallDest[node]);           { eax = hidden destination }
           EmitAsm386('mov ecx, eax');
         end;
-        EmitB($8B); EmitB($84); EmitB($24); EmitI32(argBytes - 4); { mov eax, [esp+disp] (Self) }
+        EmitB($8B); EmitFrameDisp386($84, argBytes - 4); { mov eax, [esp+disp] (Self) }
         EmitAsm386('mov eax, [eax]');  { VMT ptr }
         EmitB($FF); EmitB($90); EmitI32(j * 8);      { call dword [eax + slot*8] }
         if argBytes > 0 then
@@ -6727,7 +6727,7 @@ begin
       same way the alloca base is, so PatchProcPrologue sizes the frame. }
     FrameSize := AlignTo(FrameSize + 4, 4);
     X386PicSlot := -FrameSize;
-    EmitB($89); EmitB($B5); EmitI32(X386PicSlot);   { mov [ebp+slot], esi }
+    EmitB($89); EmitFrameDisp386($B5, X386PicSlot);   { mov [ebp+slot], esi }
   end;
 
   { Carve this body's alloca base slot plus three scratch words, and record
@@ -6740,7 +6740,7 @@ begin
     begin
       FrameSize := AlignTo(FrameSize + 16, 4);
       X386AllocaBaseOff := -FrameSize;
-      EmitB($89); EmitB($A5); EmitI32(X386AllocaBaseOff);   { mov [ebp+base], esp }
+      EmitB($89); EmitFrameDisp386($A5, X386AllocaBaseOff);   { mov [ebp+base], esp }
     end;
 
   { Nil-init hidden owning locals synthesised for materialised managed-string
@@ -6758,7 +6758,7 @@ begin
         begin
           { Managed-record temp: zero the full record (PXXMemZero) so every
             managed field starts nil, not just the first pointer-sized slot. }
-          EmitB($8D); EmitB($85); EmitI32(Syms[i].Offset);          { lea eax, [ebp+off] }
+          EmitB($8D); EmitFrameDisp386($85, Syms[i].Offset);          { lea eax, [ebp+off] }
           EmitAsm386('push eax');  { push dest }
           EmitB($68); EmitI32(RecSize(SymTR[i].RecId));            { push count }
           procIdx := FindHeapHelperOrRefuse('PXXMemZero', 'i386');
@@ -6771,7 +6771,7 @@ begin
             narrow half is latent here, as i386 parameters sit above ebp. }
           if Syms[i].IsArray or
              (TypeStorageSize(Syms[i].TypeKind, SymTR[i].RecId) > 16) then
-            begin EmitB($C7); EmitB($85); EmitI32(Syms[i].Offset); EmitI32(0); end { mov dword [ebp+off], 0 }
+            begin EmitB($C7); EmitFrameDisp386($85, Syms[i].Offset); EmitI32(0); end { mov dword [ebp+off], 0 }
           else
             EmitZeroLocalSlotForTarget(i, TypeStorageSize(Syms[i].TypeKind, SymTR[i].RecId));
       end;
@@ -6917,11 +6917,11 @@ begin
           else
           begin
             if sz = 1 then
-              begin EmitB($88); EmitB($85); EmitI32(Syms[si].Offset); end
+              begin EmitB($88); EmitFrameDisp386($85, Syms[si].Offset); end
             else if sz = 2 then
-              begin EmitB($66); EmitB($89); EmitB($85); EmitI32(Syms[si].Offset); end
+              begin EmitB($66); EmitB($89); EmitFrameDisp386($85, Syms[si].Offset); end
             else
-              begin EmitB($89); EmitB($85); EmitI32(Syms[si].Offset); end;
+              begin EmitB($89); EmitFrameDisp386($85, Syms[si].Offset); end;
           end;
         end;
 
@@ -6986,10 +6986,10 @@ begin
           if (Syms[si].Kind = skLocal) and SymNeedsZeroing(si, sz) then
           begin
             if sz = TARGET_PTR_SIZE then
-              begin EmitB($C7); EmitB($85); EmitI32(Syms[si].Offset); EmitI32(0); end { mov dword [ebp+off], 0 }
+              begin EmitB($C7); EmitFrameDisp386($85, Syms[si].Offset); EmitI32(0); end { mov dword [ebp+off], 0 }
             else if sz > 0 then
             begin
-              EmitB($8D); EmitB($BD); EmitI32(Syms[si].Offset);  { lea edi, [ebp+off] }
+              EmitB($8D); EmitFrameDisp386($BD, Syms[si].Offset);  { lea edi, [ebp+off] }
               EmitAsm386([
                 'xor eax, eax',
                 'mov ecx, %', sz                   { mov ecx, sz }

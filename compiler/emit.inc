@@ -462,6 +462,37 @@ begin
   EmitB(Byte((v shr 16) and $FF)); EmitB(Byte((v shr 24) and $FF));
 end;
 
+procedure EmitFrameDisp386(modrm10: Byte; off: Int64);
+{ The ModRM and displacement of an i386 [ebp+off] (rm=101) or [esp+off]
+  (rm=100, its SIB $24 emitted here too) operand, given the mod=10 ModRM a
+  hand-encoded site used to write before a disp32. Short when it fits: mod=01
+  and a disp8, 3 bytes fewer; [esp+0] drops the displacement altogether
+  (mod=00). [ebp+0] keeps a disp8 -- mod=00 rm=101 means disp32 with no base.
+  A frame operand is never patched after it is emitted, and every jump around
+  one is measured from CodeLen, so the shorter form is safe at any such site.
+  i386 kern/misc.o (GRUB): 1744 [ebp] and 604 [esp] sites, 14.7% of .text. }
+var rm, modrm: Integer;
+begin
+  rm := modrm10 and 7;
+  modrm := modrm10 and $3F;            { reg and rm, mod cleared }
+  if (rm = 4) and (off = 0) then
+  begin
+    EmitB(Byte(modrm)); EmitB($24);    { mod=00 [esp] }
+  end
+  else if (off >= -128) and (off <= 127) then
+  begin
+    EmitB(Byte(modrm or $40));         { mod=01 }
+    if rm = 4 then EmitB($24);
+    EmitB(Byte(off and $FF));
+  end
+  else
+  begin
+    EmitB(modrm10);
+    if rm = 4 then EmitB($24);
+    EmitI32(off);
+  end;
+end;
+
 procedure EmitI64(v: Int64);
 begin
   EmitI32(v and $FFFFFFFF);
@@ -745,8 +776,7 @@ begin
   if X386PicSlot <> 0 then
   begin
     EmitB($8B);
-    EmitB(Byte($80 or (reg shl 3) or $05));   { mod=10 reg rm=101 (ebp+disp32) }
-    EmitI32(X386PicSlot);
+    EmitFrameDisp386(Byte($80 or (reg shl 3) or $05), X386PicSlot);   { mov reg, [ebp+slot] }
   end
   else
   begin

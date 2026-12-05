@@ -24741,8 +24741,8 @@ begin
         else
           Inc(sz, 4);
       if I386SretOnStack(procIdx) then Inc(sz, 4);   { past a C struct result's hidden pointer }
-      EmitB($8D); EmitB($85); EmitI32(8 + sz);                    { lea eax, [ebp+8+namedBytes] }
-      EmitB($89); EmitB($85); EmitI32(Syms[vaOverflowSym].Offset); { mov [ebp+o], eax }
+      EmitB($8D); EmitFrameDisp386($85, 8 + sz);                    { lea eax, [ebp+8+namedBytes] }
+      EmitB($89); EmitFrameDisp386($85, Syms[vaOverflowSym].Offset); { mov [ebp+o], eax }
     end;
     TARGET_ARM32:
     begin
@@ -24920,32 +24920,32 @@ begin
         { C long double: 12 bytes of x87 80-bit, three dwords }
         for j := 0 to 2 do
         begin
-          EmitB($8B); EmitB($85); EmitI32(8 + sz + j * 4);        { mov eax, [ebp+disp] }
-          EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset + j * 4);
+          EmitB($8B); EmitFrameDisp386($85, 8 + sz + j * 4);        { mov eax, [ebp+disp] }
+          EmitB($89); EmitFrameDisp386($85, Syms[idx].Offset + j * 4);
         end;
       end
       else
       if (not Syms[idx].IsRef) and
          ((ptypes[i] = tyDouble) or (ptypes[i] = tyInt64) or (ptypes[i] = tyUInt64)) then
       begin
-        EmitB($8B); EmitB($85); EmitI32(8 + sz);                  { mov eax, [ebp+disp] }
-        EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset);        { mov [ebp+off], eax }
-        EmitB($8B); EmitB($85); EmitI32(12 + sz);                 { mov eax, [ebp+disp+4] }
-        EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset + 4);    { mov [ebp+off+4], eax }
+        EmitB($8B); EmitFrameDisp386($85, 8 + sz);                  { mov eax, [ebp+disp] }
+        EmitB($89); EmitFrameDisp386($85, Syms[idx].Offset);        { mov [ebp+off], eax }
+        EmitB($8B); EmitFrameDisp386($85, 12 + sz);                 { mov eax, [ebp+disp+4] }
+        EmitB($89); EmitFrameDisp386($85, Syms[idx].Offset + 4);    { mov [ebp+off+4], eax }
       end
       else
       begin
-        EmitB($8B); EmitB($85); EmitI32(8 + sz);                  { mov eax, [ebp+disp] }
+        EmitB($8B); EmitFrameDisp386($85, 8 + sz);                  { mov eax, [ebp+disp] }
         if (not Syms[idx].IsRef) and (not Syms[idx].IsArray) and
            not (Syms[idx].TypeKind in [tyPointer, tyString, tyAnsiString, tyClass]) and
            (TypeSlotSize(Syms[idx].TypeKind) = 1) then
-          begin EmitB($88); EmitB($85); EmitI32(Syms[idx].Offset); end          { mov [ebp+off], al }
+          begin EmitB($88); EmitFrameDisp386($85, Syms[idx].Offset); end          { mov [ebp+off], al }
         else if (not Syms[idx].IsRef) and (not Syms[idx].IsArray) and
            not (Syms[idx].TypeKind in [tyPointer, tyString, tyAnsiString, tyClass]) and
            (TypeSlotSize(Syms[idx].TypeKind) = 2) then
-          begin EmitB($66); EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset); end { mov [ebp+off], ax }
+          begin EmitB($66); EmitB($89); EmitFrameDisp386($85, Syms[idx].Offset); end { mov [ebp+off], ax }
         else
-          begin EmitB($89); EmitB($85); EmitI32(Syms[idx].Offset); end;          { mov [ebp+off], eax }
+          begin EmitB($89); EmitFrameDisp386($85, Syms[idx].Offset); end;          { mov [ebp+off], eax }
       end;
     end;
   end
