@@ -366,6 +366,17 @@ begin
           to a question already answered.
           bug-a-a-nil-assignment-to-a-dynamic-array-field-is-refused }
         if NodeDynDepth(node) > 0 then Exit;
+        { ...and the FIXED-array twin of that bail: a whole static array FIELD
+          or DEREF also types as its element. `m.segname := seg.segname` with
+          `segname: array[0..15] of char` on the left and a `string[16]` on the
+          right (FPC machoutils.pas:624, inside `with m`) was refused as
+          `cannot assign ShortString to Char`, while the same store to a plain
+          array VARIABLE compiles, because the AN_IDENT arm bails on IsArray.
+          ASTNodeIsWholeArray is the one answer to "is this a whole array"
+          (it already knows the field and deref spellings); an AN_INDEX is an
+          element there and still checks.
+          bug-p-a-string-assigned-to-a-char-array-field-is-refused-as-a-char }
+        if (ASTKind[node] <> AN_INDEX) and ASTNodeIsWholeArray(node) then Exit;
         rec := ResolveNodeRec(node);
         if RecIsReferenceShaped(rec) then Exit;
         tk := nk;
@@ -16942,8 +16953,15 @@ begin
         bug-p-a-char-array-is-not-a-string-in-any-direction }
       if not CProgramMode then
       begin
+        { ...EVERY frozen string kind, not only the legacy tyString: a
+          `string[16]` record FIELD is tyShortString, missed the set, and fell
+          through to a byte move that copied the length prefix into a[0]
+          (`a := s.segname` gave 6 95 95 ..., fpc 95 95 ...), while the same
+          store from a plain string[16] VARIABLE was right. FPC
+          machoutils.pas:624. bug-p-a-string-assigned-to-a-char-array-field-is-refused-as-a-char }
         if (ASTCharArrayCap(ASTLeft[node]) >= 0) and
-           (IntToTypeKind(ASTTk[ASTRight[node]]) in [tyString, tyAnsiString, tyChar]) then
+           ((IntToTypeKind(ASTTk[ASTRight[node]]) in [tyAnsiString, tyChar]) or
+            TypeIsFrozenString(IntToTypeKind(ASTTk[ASTRight[node]]))) then
         begin
           { a ONE-character literal is spelled tyChar, and `b := 'q'` on an
             `array[1..3] of Char` still pads: FPC leaves 113 0 0, not 113 and

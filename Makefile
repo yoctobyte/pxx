@@ -4785,6 +4785,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/sysalign26 | diff -u test/align_is_a_system_routine.expected -
 	./$(COMPILER) test/align_bare.pas $(TESTTMP)/sysalign26b > /dev/null
 	$(TESTTMP)/sysalign26b | diff -u test/align_bare.expected -
+	# A ShortString into a whole char-array FIELD, through `with`, and through a
+	# deref; a string[N] FIELD source copies characters, not the length byte. fpc 3.2.2.
+	./$(COMPILER) test/shortstring_into_a_char_array_field.pas $(TESTTMP)/sschfld26 > /dev/null
+	$(TESTTMP)/sschfld26 | diff -u test/shortstring_into_a_char_array_field.expected -
 	@# fpc 3.2.2 refuses PChar of a Char that is not a constant, so must we.
 	@./$(COMPILER) test/test_pchar_of_a_char_variable_is_refused.pas $(TESTTMP)/pch1_refused 2>&1 \
 	  | grep 'Illegal type conversion: "Char" to "PChar"' >/dev/null \
