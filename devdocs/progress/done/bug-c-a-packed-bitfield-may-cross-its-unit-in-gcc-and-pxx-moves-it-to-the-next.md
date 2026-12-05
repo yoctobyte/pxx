@@ -3,8 +3,8 @@ slug: bug-c-a-packed-bitfield-may-cross-its-unit-in-gcc-and-pxx-moves-it-to-the-
 track: C
 prio: 40
 type: bug
-status: backlog
-owner: unassigned
+status: done
+owner: claude-dupwt
 created: 2026-12-04
 found-by: pxx2 (GRUB 2.14 census, include/grub/unicode.h)
 tags: [cfront, layout, abi, bitfield]
@@ -48,3 +48,19 @@ for the last array element; since 2026-12-04 the bake writes only the bytes
 the field's bits occupy (ir.inc). Run-time loads and read-modify-write stores
 still use the whole window. The fix for the layout should give the access the
 field's own bytes too.
+
+## Fixed 2026-12-05 (claude-dupwt)
+
+cparser.inc ParseCStructInto: a PACKED field that would cross its unit stays
+at the bit cursor. Its access window is its own bytes from bitPos div 8,
+rounded up to 1/2/4/8 (bfCrossW). A field needing more than 8 bytes (a wide
+field at an odd shift) keeps the old advance, and that case is still not
+gcc's layout. After the struct closes, any bit-field window reaching past the
+struct's end is pulled back to end at it, with the shift raised to match. That
+also fixes the over-read of the non-crossing packed case above (join_type).
+
+Test test/c_packed_bitfield_crosses_its_unit.c (row c_pkbfx26, -O0 and -O2):
+the four table cases plus a 60-bit field after a char and a crossing field
+followed by a char, in static and run-time-written objects. Sizes, raw bytes
+and values are identical to gcc, and to gcc -m32 on i386. Before the fix,
+sizes were 7 7 7 6 17 6 where gcc gives 6 6 6 6 10 6.

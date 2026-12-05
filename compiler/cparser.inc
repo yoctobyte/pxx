@@ -26627,6 +26627,7 @@ var
   unitBits: Integer;
   startIdx, endIdx, declStartIdx, attrEndIdx, fieldStartIdx, fieldAlign, structAlign: Integer;
   isBitField, structPacked, fieldPacked: Boolean;
+  bfCrossW, bfFinalSz, bfPull: Integer;
 begin
   UClsBodySeen[ci] := True;   { a braced body is being laid out here }
   { Redefinition guard for the NESTED / inline / global-var struct-layout paths
@@ -27285,13 +27286,41 @@ begin
               bug-c-a-long-long-bitfield-after-a-smaller-one-puts-later-members-at-the-wrong-offset }
             unitBits := sz * 8;
             if unitBits < 8 then unitBits := 8;
-            if (bitPos mod unitBits) + bitWidth > unitBits then
-              bitPos := ((bitPos + unitBits - 1) div unitBits) * unitBits;
-            thisOff := (bitPos div unitBits) * sz;
-            bitUnitOff := thisOff;
-            bitUnitSize := sz;
-            bitUnitUsed := bitPos - thisOff * 8;   { shift within the access unit }
-            bitUnitAlign := 1;
+            { PACKED: gcc lets a field cross its sizeof(T) boundary and keeps it
+              at the bit cursor (GRUB's grub_unicode_compact_range, 21+9+5+8+1+3
+              bits: 6 bytes). Its access window is then the field's own bytes,
+              rounded up to a load width; a window that would need more than 8
+              bytes (a wide field at an odd shift) keeps the old advance, and the
+              end-of-struct pass pulls a window back inside the object.
+              bug-c-a-packed-bitfield-may-cross-its-unit-in-gcc-and-pxx-moves-it-to-the-next }
+            bfCrossW := 0;
+            if fieldPacked and ((bitPos mod unitBits) + bitWidth > unitBits) then
+            begin
+              bfCrossW := ((bitPos mod 8) + bitWidth + 7) div 8;
+              if bfCrossW <= 1 then bfCrossW := 1
+              else if bfCrossW = 2 then bfCrossW := 2
+              else if bfCrossW <= 4 then bfCrossW := 4
+              else if bfCrossW <= 8 then bfCrossW := 8
+              else bfCrossW := 0;
+            end;
+            if bfCrossW > 0 then
+            begin
+              thisOff := bitPos div 8;
+              bitUnitOff := thisOff;
+              bitUnitSize := bfCrossW;
+              bitUnitUsed := bitPos mod 8;
+              bitUnitAlign := 1;
+            end
+            else
+            begin
+              if (bitPos mod unitBits) + bitWidth > unitBits then
+                bitPos := ((bitPos + unitBits - 1) div unitBits) * unitBits;
+              thisOff := (bitPos div unitBits) * sz;
+              bitUnitOff := thisOff;
+              bitUnitSize := sz;
+              bitUnitUsed := bitPos - thisOff * 8;   { shift within the access unit }
+              bitUnitAlign := 1;
+            end;
           end;
           { The access window is the DECLARED TYPE's width. The no-crossing rule
             guarantees shift+width fits inside it, and the struct is always at
@@ -27309,6 +27338,7 @@ begin
             byte, so the read/write missed the bits entirely — len/hash read
             back garbage and the atom hash walked off the page. }
           if bitBytes > bitUnitSize then bitBytes := bitUnitSize;
+          if (not isUnion) and (bfCrossW > 0) then bitBytes := bfCrossW;
         end
         else
         begin
@@ -27476,6 +27506,23 @@ begin
       Next;  { skip attributes / unknown tokens }
   end;
   Eat(tkEnd); { consume the closing brace }
+  { A bit-field's access window must not reach past the object: a packed
+    struct has no tail padding to absorb it (GRUB's 6-byte record, a field at
+    byte 4 read through 4 bytes). Pull such a window back so it ends at the
+    struct's end; the field's bits stay inside it, at a larger shift. A struct
+    smaller than the window keeps it as it was.
+    bug-c-a-packed-bitfield-may-cross-its-unit-in-gcc-and-pxx-moves-it-to-the-next }
+  if structAlign > maxAlign then bfFinalSz := AlignTo(curOff, structAlign)
+  else bfFinalSz := AlignTo(curOff, maxAlign);
+  if not isUnion then
+    for k := 0 to bfCount - 1 do
+      if (bfBitWidth[k] > 0) and (bfOff[k] + bfBitBytes[k] > bfFinalSz) and
+         (bfBitBytes[k] <= bfFinalSz) then
+      begin
+        bfPull := bfOff[k] + bfBitBytes[k] - bfFinalSz;
+        bfOff[k] := bfOff[k] - bfPull;
+        bfBitShift[k] := bfBitShift[k] + 8 * bfPull;
+      end;
   { Append the parent's buffered fields contiguously, NOW (after sub-records), and
     anchor the record's field base here. }
   UClsFBase[ci] := UFldCount;

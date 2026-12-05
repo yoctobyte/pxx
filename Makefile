@@ -20096,6 +20096,14 @@ test-core: $(COMPILER)
 	./$(COMPILER) -O2 test/c_inline_asm_code32_compat_mode.c $(TESTTMP)/c_code32in26_o2 > /dev/null
 	tools/expect_same.sh c_code32in26 "$$($(TESTTMP)/c_code32in26)" "code32: result 0x5a5a"
 	tools/expect_same.sh c_code32in26_o2 "$$($(TESTTMP)/c_code32in26_o2)" "code32: result 0x5a5a"
+	./$(COMPILER) test/c_open_o_tmpfile_takes_the_mode.c $(TESTTMP)/c_otmpf26 > /dev/null
+	gcc -w -o $(TESTTMP)/c_otmpf26_gcc test/c_open_o_tmpfile_takes_the_mode.c
+	tools/expect_same.sh c_otmpf26 "$$($(TESTTMP)/c_otmpf26)" "$$($(TESTTMP)/c_otmpf26_gcc)"
+	./$(COMPILER) test/c_packed_bitfield_crosses_its_unit.c $(TESTTMP)/c_pkbfx26 > /dev/null
+	./$(COMPILER) -O2 test/c_packed_bitfield_crosses_its_unit.c $(TESTTMP)/c_pkbfx26_o2 > /dev/null
+	gcc -w -o $(TESTTMP)/c_pkbfx26_gcc test/c_packed_bitfield_crosses_its_unit.c
+	tools/expect_same.sh c_pkbfx26 "$$($(TESTTMP)/c_pkbfx26)" "$$($(TESTTMP)/c_pkbfx26_gcc)"
+	tools/expect_same.sh c_pkbfx26_o2 "$$($(TESTTMP)/c_pkbfx26_o2)" "$$($(TESTTMP)/c_pkbfx26_gcc)"
 	./$(COMPILER) --emit-obj test/gas_segment_override_and_shift_by_one.S $(TESTTMP)/gas_segovr_p.o > /dev/null
 	gcc -c test/gas_segment_override_and_shift_by_one.S -o $(TESTTMP)/gas_segovr_g.o
 	objcopy -O binary -j .text $(TESTTMP)/gas_segovr_p.o $(TESTTMP)/gas_segovr_p.bin

@@ -30,9 +30,15 @@ static int sysret(int rc) {
   return rc;
 }
 
+/* glibc's __OPEN_NEEDS_MODE: the mode argument is there for O_CREAT and for
+   O_TMPFILE, whose unnamed file gets that mode too (Rainyday tmpfiletest:
+   open("/tmp", O_TMPFILE|O_RDWR, 0640) made a mode-0 file).
+   bug-crtl-open-drops-the-mode-for-o-tmpfile */
+#define PXX_OPEN_NEEDS_MODE(f) (((f) & O_CREAT) != 0 || ((f) & __O_TMPFILE) == __O_TMPFILE)
+
 int open(const char *path, int flags, ...) {
   int mode = 0;
-  if (flags & O_CREAT) {
+  if (PXX_OPEN_NEEDS_MODE(flags)) {
     va_list ap;
     va_start(ap, flags);
     mode = va_arg(ap, int);
@@ -43,7 +49,7 @@ int open(const char *path, int flags, ...) {
 
 int openat(int dirfd, const char *path, int flags, ...) {
   int mode = 0;
-  if (flags & O_CREAT) {
+  if (PXX_OPEN_NEEDS_MODE(flags)) {
     va_list ap;
     va_start(ap, flags);
     mode = va_arg(ap, int);
@@ -80,7 +86,7 @@ int fcntl(int fd, int cmd, ...) {
    syscall path as the base ones — forward, no field translation. */
 int open64(const char *path, int flags, ...) {
   int mode = 0;
-  if (flags & O_CREAT) {
+  if (PXX_OPEN_NEEDS_MODE(flags)) {
     va_list ap;
     va_start(ap, flags);
     mode = va_arg(ap, int);
