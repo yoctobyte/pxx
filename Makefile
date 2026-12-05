@@ -30549,13 +30549,24 @@ test-core: $(COMPILER)
 	./$(COMPILER) --target=aarch64 test/c_long_double_binary128_storage.c $(TESTTMP)/c_ld128_a64 > /dev/null
 	tools/run_target.sh aarch64 $(TESTTMP)/c_ld128_a64 | diff -u test/c_long_double_binary128_storage.expected -
 	# riscv32: binary128 in the same 16/16 slot (soft-float, through the
-	# softfloat q<->d kernels). The call convention stays pxx's own (the double
-	# value in a register pair), which is what it was before; the psABI
-	# by-reference passing is still open on the ticket.
+	# softfloat q<->d kernels), passed by reference and returned through a
+	# hidden pointer in a0, as the psABI has it.
 	for o in -O0 -O2 -O3; do \
 	  ./$(COMPILER) $$o --target=riscv32 test/c_long_double_binary128_storage.c $(TESTTMP)/c_ld128_rv32 > /dev/null || exit 1; \
 	  tools/run_target.sh riscv32 $(TESTTMP)/c_ld128_rv32 | diff -u test/c_long_double_binary128_storage.expected - || exit 1; \
 	done
+	# ...and across a gcc object (riscv32-esp-elf-gcc, which also links: there
+	# is no riscv32 --link). -mno-relax/--no-relax because the gcc half's
+	# _start does not set gp, which relaxed rodata loads would use.
+	@RV=$$(ls $$HOME/.espressif/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin/riscv32-esp-elf-gcc 2>/dev/null | head -1); \
+	if [ -n "$$RV" ] && command -v qemu-riscv32 >/dev/null; then \
+	  for o in -O0 -O2 -O3; do \
+	    ./$(COMPILER) $$o --target=riscv32 --emit-obj test/c_long_double_mixed_link_rv32_pxx.c $(TESTTMP)/c_ldml_rv32_p.o > /dev/null || exit 1; \
+	    $$RV -O1 -march=rv32imc -mabi=ilp32 -ffreestanding -mno-relax -nostdlib -static -Wl,--no-relax \
+	      test/c_long_double_mixed_link_rv32_gcc.c $(TESTTMP)/c_ldml_rv32_p.o -o $(TESTTMP)/c_ldml_rv32 || exit 1; \
+	    tools/run_target.sh riscv32 $(TESTTMP)/c_ldml_rv32 | diff -u test/c_long_double_mixed_link_rv32.expected - || exit 1; \
+	  done; \
+	else echo "c_ldml_rv32: SKIP (no riscv32-esp-elf-gcc or qemu-riscv32 here)"; fi
 	@if command -v clang >/dev/null 2>&1 && clang --target=aarch64-linux-gnu -O1 -ffreestanding -fno-pic -mcmodel=large \
 	     -c test/c_long_double_mixed_link_a64_clang.c -o $(TESTTMP)/c_ldml_a64_c.o 2>$(TESTTMP)/c_ldml_a64.cc; then \
 	  ./$(COMPILER) --target=aarch64 --emit-obj test/c_long_double_mixed_link_a64_pxx.c $(TESTTMP)/c_ldml_a64_p.o > /dev/null || exit 1; \

@@ -2939,11 +2939,11 @@ begin
             to skip the same padding word the caller pushed.
             bug-a-c-the-variadic-struct-abi-is-still-a-pointer-on-aarch64-arm32-and-riscv32 }
           vaRvByVal := False; vaRvBytes := 0; vaRvAlign := 4;
-          { a riscv32 long double travels as its double value, in two
-            8-aligned words like a double (pxx's own convention there; the
-            callee's slot is what holds binary128) }
+          { a riscv32 long double (binary128, wider than 2 x XLEN) travels BY
+            REFERENCE through the variadic tail too: one 4-byte word, the
+            address of the caller's copy (psABI, as gcc) }
           if (TargetArch = TARGET_RISCV32) and (vt = tyExtended) and (vaRecId = REC_NONE) then
-            ABIRV32VaArgDesc(vaRecId, 8, vaRvBytes, vaRvAlign, vaRvByVal)
+            ABIRV32VaArgDesc(vaRecId, 4, vaRvBytes, vaRvAlign, vaRvByVal)
           else if TargetArch = TARGET_RISCV32 then
             ABIRV32VaArgDesc(vaRecId, TypeSlotSize(vt), vaRvBytes, vaRvAlign, vaRvByVal);
           { ARM32 ASKS ITS OWN ORACLE, and AAPCS32's answer is not riscv32's: an
@@ -3007,9 +3007,13 @@ begin
           end
           else
           begin
-            node := AllocNode(AN_DEREF); ASTLeft[node] := callNode; ASTTk[node] := Ord(vt);
             if (TargetArch = TARGET_RISCV32) and (vt = tyExtended) then
-              ASTTk[node] := Ord(tyDouble);   { the slot holds the double (above) }
+            begin
+              { the slot holds a POINTER to the caller's copy (above) }
+              ptrNode := AllocNode(AN_DEREF); ASTLeft[ptrNode] := callNode; ASTTk[ptrNode] := Ord(tyPointer);
+              callNode := ptrNode;
+            end;
+            node := AllocNode(AN_DEREF); ASTLeft[node] := callNode; ASTTk[node] := Ord(vt);
             node := CVaArgThreadPointee(node, vaPtrDepth, vaElemTk, vaElemRec, vaBaseTk, vaBaseRec);
           end;
           Result := node; Exit;
@@ -3213,10 +3217,23 @@ begin
           else if TargetArch = TARGET_XTENSA then vaRegSz := 24  { a2..a7 }
           else vaRegSz := 0;
           vaGpBytes := 0;
+          { a riscv32 long double result's pointer is argument word 0 }
+          if (CurProc >= 0) and (TargetArch = TARGET_RISCV32) and
+             (ProcLdRetPtrSym[CurProc] >= 0) then
+            vaGpBytes := 4;
           if CurProc >= 0 then
             for vaK := 0 to Procs[CurProc].ParamCount - 1 do
             begin
               vaPIdx := Procs[CurProc].Params[vaK].SymIdx;
+              { riscv32: a named double/int64 wholly on the stack sits 8-aligned
+                (Rv32PadStackPair) }
+              if (TargetArch = TARGET_RISCV32) and (vaGpBytes >= 36) and
+                 ((vaGpBytes and 7) <> 0) and
+                 ((Procs[CurProc].Params[vaK].TypeKind = tyInt64) or
+                  (Procs[CurProc].Params[vaK].TypeKind = tyUInt64) or
+                  (Procs[CurProc].Params[vaK].TypeKind = tyDouble)) and
+                 (not Syms[vaPIdx].IsRef) and (not Syms[vaPIdx].IsArray) then
+                Inc(vaGpBytes, 4);
               if ((Procs[CurProc].Params[vaK].TypeKind = tyInt64) or
                   (Procs[CurProc].Params[vaK].TypeKind = tyUInt64) or
                   (Procs[CurProc].Params[vaK].TypeKind = tyDouble)) and
@@ -24287,6 +24304,12 @@ begin
     (lua's TValue union) wrote Result to a garbage pointer and segfaulted. }
   if TypeIsAggregate(retType) then
     ProcAggregateDestSym[procIdx] := AllocVar('', tyPointer);
+  { riscv32 long double result (binary128, wider than 2 x XLEN): the psABI
+    returns it through a caller-supplied pointer passed as argument word 0
+    (a0). The prologue stashes that pointer here and the epilogue copies the
+    Result slot's 16 bytes through it. }
+  if (TargetArch = TARGET_RISCV32) and (retType = tyExtended) then
+    ProcLdRetPtrSym[procIdx] := AllocVar('', tyPointer);
 
   { Variadic: reserve a 176-byte register-save area as a hidden local `__va_save`
     plus `__va_overflow`, the caller stack overflow pointer. The prologue stores
@@ -24766,27 +24789,36 @@ begin
     for i := 0 to nparams - 1 do
       if ((Procs[procIdx].Params[i].TypeKind = tyInt64) or
           (Procs[procIdx].Params[i].TypeKind = tyUInt64) or
-          (Procs[procIdx].Params[i].TypeKind = tyDouble) or
-          (Procs[procIdx].Params[i].TypeKind = tyExtended)) and
+          (Procs[procIdx].Params[i].TypeKind = tyDouble)) and
          (not Syms[Procs[procIdx].Params[i].SymIdx].IsRef) and
          (not Syms[Procs[procIdx].Params[i].SymIdx].IsArray) then
         Inc(pnWordsA, 2)
       else
         Inc(pnWordsA, 1);
     pwA := 0;
+    { A long double result's pointer is argument word 0 (psABI, as gcc): the
+      declared parameters start at word 1. }
+    if ProcLdRetPtrSym[procIdx] >= 0 then
+    begin
+      EmitFrameAddrRISCV32(reg_t0, Syms[ProcLdRetPtrSym[procIdx]].Offset);
+      rv32_sw(reg_a0, reg_t0, 0);
+      pwA := 1;
+    end;
     for i := 0 to nparams - 1 do
     begin
       idx := Procs[procIdx].Params[i].SymIdx;
       sz := ParamSlotWordSize(idx);
       EmitFrameAddrRISCV32(reg_t0, Syms[idx].Offset);   { t0 = &slot }
-      { a long double arrives as its double value, two words (pxx's own
-        convention on riscv32): they wait in the slot's upper half and become
-        its binary128 bytes once every argument register is spilled (below) }
-      if Syms[idx].TypeKind = tyExtended then rv32_addi(reg_t0, reg_t0, 8);
+      { A long double (binary128, wider than 2 x XLEN) arrives BY REFERENCE:
+        one word, the address of the caller's copy. The word waits in the
+        slot and the 16 bytes are copied in once every argument register is
+        spilled (below), as gcc's callee does. }
       if ((Syms[idx].TypeKind = tyInt64) or (Syms[idx].TypeKind = tyUInt64) or
-          (Syms[idx].TypeKind = tyDouble) or (Syms[idx].TypeKind = tyExtended)) and
+          (Syms[idx].TypeKind = tyDouble)) and
          (not Syms[idx].IsRef) and (not Syms[idx].IsArray) then
       begin
+        { wholly on the stack: an 8-aligned slot (Rv32PadStackPair) }
+        if (pwA >= 9) and ((pwA and 1) = 1) then Inc(pwA);
         if pwA < 8 then
           rv32_sw(reg_a0 + pwA, reg_t0, 0)                 { lo (word pw) }
         else
@@ -24827,10 +24859,16 @@ begin
       if (Syms[idx].TypeKind = tyExtended) and (not Syms[idx].IsRef) and
          (not Syms[idx].IsArray) then
       begin
-        EmitFrameAddrRISCV32(reg_a2, Syms[idx].Offset);
-        rv32_lw(reg_a0, reg_a2, 8);
-        rv32_lw(reg_a1, reg_a2, 12);
-        EmitD2QRISCV32;
+        EmitFrameAddrRISCV32(reg_t0, Syms[idx].Offset);   { t0 = &slot }
+        rv32_lw(reg_t1, reg_t0, 0);                         { t1 = caller's copy }
+        rv32_lw(reg_a0, reg_t1, 0);
+        rv32_lw(reg_a1, reg_t1, 4);
+        rv32_lw(reg_a2, reg_t1, 8);
+        rv32_lw(reg_a3, reg_t1, 12);
+        rv32_sw(reg_a0, reg_t0, 0);
+        rv32_sw(reg_a1, reg_t0, 4);
+        rv32_sw(reg_a2, reg_t0, 8);
+        rv32_sw(reg_a3, reg_t0, 12);
       end;
     end;
   end

@@ -777,6 +777,32 @@ end;
   reaches exactly the node emitted next and nothing below it. }
 var
   Rv32Low32Demand: Boolean;
+  { A call returning a C long double: IREmitNodeRISCV32's entry reserves the
+    16-byte result area and sets this; the IR_CALL / IR_CALL_IND arm reads and
+    clears it before evaluating any argument, and passes the area's address as
+    argument word 0 (psABI: a binary128 result is returned through a hidden
+    pointer in a0, as gcc does). }
+  Rv32LdRetPending: Boolean;
+
+{ Does call node `node` return a C long double (binary128 through a hidden
+  pointer)? Only C produces tyExtended on riscv32: Pascal's Extended is a
+  double there. }
+function Rv32CallRetsLd(node: Integer): Boolean;
+var p: Integer;
+begin
+  Result := False;
+  if IRKind[node] = IR_CALL then
+  begin
+    p := IRA[node];
+    Result := (p >= 0) and (Procs[p].RetType = tyExtended);
+  end
+  else if IRKind[node] = IR_CALL_IND then
+  begin
+    p := Integer(IRIVal[node]);
+    if p >= 0 then Result := Procs[p].RetType = tyExtended
+    else Result := IRTk[node] = Ord(tyExtended);
+  end;
+end;
 
 { Emit a node whose consumer keeps only a0: an address (load/store target,
   field or index base), an array index, or a value stored into at most 4
@@ -2268,6 +2294,25 @@ begin
     EmitLoadVarToRegRISCV32(rd, IRA[v]);
 end;
 
+{ A 2 x XLEN scalar (double, int64) wholly on the STACK starts at an 8-byte
+  aligned slot: the psABI aligns a stack argument to the greater of its type's
+  alignment and XLEN. Argument word k >= 8 sits at [entry_sp + (k-8)*4], so an
+  odd k past the register words gets one padding word first. A scalar split
+  between a7 and the stack is not padded (it starts at word 7), and neither is
+  one in registers -- the even-register rule is a VARIADIC one, applied by the
+  variadic arm. gcc put `h2(int, double x5, int k)`'s k four bytes past where
+  pxx did, and every argument after a padded slot was read from the wrong
+  word. The callee spills (cparser.inc, ir_codegen.inc) skip the same word.
+  bug-a-riscv32-stack-doubles-are-not-8-byte-aligned }
+procedure Rv32PadStackPair(var nWords: Integer);
+begin
+  if (nWords >= 9) and ((nWords and 1) = 1) then
+  begin
+    rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_zero, reg_sp, 0);
+    Inc(nWords);
+  end;
+end;
+
 procedure EmitCallArgWordsRISCV32(procIdx, paramIdx, argNode: Integer; var nWords: Integer);
 { Emit one call argument and push its words, advancing the running WORD count.
   Shared by the direct, indirect and virtual call paths — each of them used to
@@ -2318,12 +2363,14 @@ begin
   else if cls = A32_PAIR64 then
   begin
     EmitNode64RISCV32(IRA[argNode]);                { a0=lo, a1=hi }
+    Rv32PadStackPair(nWords);
     rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a0, reg_sp, 0);  { lo }
     rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a1, reg_sp, 0);  { hi }
   end
   else if cls = A32_DOUBLE then
   begin
     EmitFloatOperandRISCV32(IRA[argNode], tyDouble);
+    Rv32PadStackPair(nWords);
     rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a0, reg_sp, 0);  { lo }
     rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a1, reg_sp, 0);  { hi }
   end
@@ -2840,10 +2887,28 @@ var
   imm: Integer;        { a `+`/`-` constant folded into one addi }
   leafVal: Boolean;    { STORE_MEM: the value loads straight into a1 }
   fv: Int64;           { a binop of constants, folded (Rv32ConstIntValue) }
+  ldRet: Boolean;      { IR_CALL_IND: this call returns a long double (Rv32LdRetPending) }
 begin
   low32Dem := Rv32Low32Demand;
   Rv32Low32Demand := False;
   narrow := 0;
+  { A call returning a C long double: the result area is reserved here, the
+    call arm passes its address as word 0 (Rv32LdRetPending), and the value
+    comes back the way every other long double value is held -- a double in
+    a0:a1, through the q->d kernel. }
+  if (not Rv32LdRetPending) and Rv32CallRetsLd(node) then
+  begin
+    rv32_addi(reg_sp, reg_sp, -16);
+    Rv32LdRetPending := True;
+    IREmitNodeRISCV32(node);
+    if Rv32LdRetPending then
+      Error('compiler error: a riscv32 call returning long double did not ' +
+            'take its result area (a call arm exited before its argument words)');
+    rv32_addi(reg_a0, reg_sp, 0);
+    EmitQ2DRISCV32;
+    rv32_addi(reg_sp, reg_sp, 16);
+    Exit;
+  end;
   { A write to StdErr: point the runtime writers at fd 2 for this ONE node
     (PXXOutFd, builtinheap.pas), let the inline syscalls read CurWriteFd, emit
     the node as usual, then restore both. A stdout write never gets here, so its
@@ -4886,6 +4951,15 @@ begin
         lastArgWords := 0;
         leafArg := -1;
         leafStop := -1;
+        if Rv32LdRetPending then
+        begin
+          { the long double result area sits at sp (the entry reserved it) }
+          Rv32LdRetPending := False;
+          rv32_addi(reg_a0, reg_sp, 0);
+          rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a0, reg_sp, 0);
+          nArgs := 1;
+          lastArgWords := 1;
+        end;
         while argNode <> -1 do
         begin
           { the rest of the list is constants and off(s0) locals: they cannot
@@ -4921,6 +4995,7 @@ begin
           if (procIdx >= 0) and
              (i < Procs[procIdx].ParamCount) and
              IsFloatRISCV32(Procs[procIdx].Params[i].TypeKind) and
+             (Procs[procIdx].Params[i].TypeKind <> tyExtended) and
              (not Procs[procIdx].Params[i].IsRef) and
              (not Procs[procIdx].Params[i].IsArray) then
           begin
@@ -4933,8 +5008,9 @@ begin
               scalar in consecutive argument registers (the even-pair rule is a
               STACK rule, not a register one), which is exactly this layout. }
             EmitFloatOperandRISCV32(IRA[argNode], Procs[procIdx].Params[i].TypeKind);
-            if IsDoubleLikeRISCV32(Procs[procIdx].Params[i].TypeKind) then
+            if Procs[procIdx].Params[i].TypeKind = tyDouble then
             begin
+              Rv32PadStackPair(nArgs);
               rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a0, reg_sp, 0);  { lo }
               rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a1, reg_sp, 0);  { hi }
               Inc(nArgs, 2);
@@ -4978,6 +5054,7 @@ begin
               outcome flipped with unrelated code because that decided the stale
               register's value (bug-esp-timer-callback-never-dispatched). }
             EmitNode64RISCV32(IRA[argNode]);        { a0=lo, a1=hi }
+            Rv32PadStackPair(nArgs);
             rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a0, reg_sp, 0);  { lo, word nArgs }
             rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a1, reg_sp, 0);  { hi, word nArgs+1 }
             Inc(nArgs, 2);
@@ -5739,11 +5816,20 @@ begin
           word of whatever a0 held, and every following argument's slot shifted.
           It now shares EmitCallArgWordsRISCV32 with the direct and virtual
           paths, whose class decision is the target-independent Arg32Class. }
+        ldRet := Rv32LdRetPending;
+        Rv32LdRetPending := False;
         IREmitNodeRISCV32(IRA[node]);      { a0 = callee address }
         rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a0, reg_sp, 0);
         procIdx := Integer(IRIVal[node]);  { signature proc index (-1 if unknown) }
         argNode := IRB[node];
         nArgs := 0;                        { WORD count }
+        if ldRet then
+        begin
+          { the long double result area sits just above the callee word }
+          rv32_addi(reg_a0, reg_sp, 4);
+          rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a0, reg_sp, 0);
+          nArgs := 1;
+        end;
         j := 0;                            { PARAM index }
         while argNode <> -1 do
         begin

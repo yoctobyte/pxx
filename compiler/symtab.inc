@@ -5655,9 +5655,10 @@ begin
     else if argTk = tyDouble then Arg32Class := A32_DOUBLE
     else if argTk = tyExtended then
     begin
-      { riscv32 passes a long double as its double value (pxx's own
-        convention there); the others keep the 12-byte x87 class }
-      if TargetArch = TARGET_RISCV32 then Arg32Class := A32_DOUBLE else Arg32Class := A32_EXT80;
+      { riscv32 passes a long double BY REFERENCE (IRLowerCallArg made the
+        copy; the argument is its address); the others keep the 12-byte x87
+        class }
+      if TargetArch = TARGET_RISCV32 then Arg32Class := A32_WORD else Arg32Class := A32_EXT80;
     end;
     Exit;
   end;
@@ -5701,7 +5702,7 @@ begin
   else if ptk = tyDouble then
     Arg32Class := A32_DOUBLE
   else if (ptk = tyExtended) and (TargetArch = TARGET_RISCV32) then
-    Arg32Class := A32_DOUBLE   { riscv32: the double value, as above }
+    Arg32Class := A32_WORD     { riscv32: by reference, as above }
   else if ptk = tyExtended then
     Arg32Class := A32_EXT80
   else if ptk = tySingle then
@@ -15048,7 +15049,7 @@ begin
   SetLength(ProcCdecl, n);  SetLength(ProcMsAbi, n);  SetLength(ProcWinCb, n);  SetLength(ProcVariadic, n);  SetLength(ProcNamedGP, n);
   SetLength(ProcLexParent, n);
   SetLength(ProcNamedFP, n);  SetLength(ProcUnitIdx, n);  SetLength(ProcDeclImpl, n);  SetLength(ProcPyDefTok, n);  SetLength(ProcPyRebindTok, n);  SetLength(ProcPyAliasRebindTok, n);
-  SetLength(ProcHdrTok, n);  SetLength(ProcRetRecId, n);  SetLength(ProcResultFresh, n);  SetLength(ProcResultArgIdx, n);  SetLength(ProcResultFreshOrArg, n);  SetLength(ProcParamStays, n);  SetLength(ProcAggregateDestSym, n);
+  SetLength(ProcHdrTok, n);  SetLength(ProcRetRecId, n);  SetLength(ProcResultFresh, n);  SetLength(ProcResultArgIdx, n);  SetLength(ProcResultFreshOrArg, n);  SetLength(ProcParamStays, n);  SetLength(ProcAggregateDestSym, n);  SetLength(ProcLdRetPtrSym, n);
   SetLength(ProcVaOverflowSym, n);
   SetLength(ProcRetIsDynArray, n);  SetLength(ProcRetFixedArrBytes, n);  SetLength(ProcRetArrAi, n);
   SetLength(ProcIsAsync, n);  SetLength(ProcIsGenerator, n);  SetLength(ProcIsStackless, n);
@@ -15151,6 +15152,7 @@ begin
   ProcResultFreshOrArg[ProcCount] := False;
   ProcParamStays[ProcCount] := 0;
   ProcAggregateDestSym[ProcCount] := -1;
+  ProcLdRetPtrSym[ProcCount] := -1;
   ProcVaOverflowSym[ProcCount] := -1;
   ProcRetIsDynArray[ProcCount] := False;
   ProcRetDynDepth[ProcCount]   := 0;
@@ -18557,11 +18559,22 @@ begin
           Error('target riscv32: only ordinal/float/pointer/string function results supported yet');
         { Float result carried as raw bits in the return reg(s): Double = a0:a1
           (8-byte slot), Single = a0 (4-byte slot) — same shape as Int64/ordinal. }
-        { A C long double comes back as its double value in a0:a1 too (pxx's
-          own convention, as riscv32 aggregate results are); EmitLoadVar64
-          converts from the binary128 slot. }
-        if (Syms[retSymIdx].TypeKind = tyInt64) or (Syms[retSymIdx].TypeKind = tyUInt64) or
-           (Syms[retSymIdx].TypeKind = tyDouble) or (Syms[retSymIdx].TypeKind = tyExtended) then
+        { A C long double result goes out through the caller's pointer (argument
+          word 0, stashed by the prologue): the Result slot already holds the
+          binary128 bytes, so they are copied as they are. psABI, as gcc. }
+        if (Syms[retSymIdx].TypeKind = tyExtended) and (CurProc >= 0) and
+           (ProcLdRetPtrSym[CurProc] >= 0) then
+        begin
+          EmitLoadVarRISCV32(ProcLdRetPtrSym[CurProc]);            { a0 = dest }
+          EmitSlotAddrRISCV32(reg_t0, retSymIdx);                 { t0 = &Result (after: a far load may use t0) }
+          for sz := 0 to 3 do
+          begin
+            rv32_lw(reg_t1, reg_t0, sz * 4);
+            rv32_sw(reg_t1, reg_a0, sz * 4);
+          end;
+        end
+        else if (Syms[retSymIdx].TypeKind = tyInt64) or (Syms[retSymIdx].TypeKind = tyUInt64) or
+           (Syms[retSymIdx].TypeKind = tyDouble) then
           EmitLoadVar64RISCV32(retSymIdx)   { 64-bit result in a0:a1 }
         else
           EmitLoadVarRISCV32(retSymIdx);

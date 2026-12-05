@@ -7730,6 +7730,26 @@ begin
     conversion, same mechanism as a float<->float cast), so every backend then
     marshals a full 8-byte double. Variadic slot = pathIdx >= ParamCount.
     bug-c-float-vararg-promotion-32bit. }
+  { A riscv32 C long double argument (binary128, wider than 2 x XLEN) is
+    passed BY REFERENCE, named or variadic alike: the caller makes a private
+    16-byte copy and passes its address in one argument word, which is what
+    gcc does (psABI). The store converts the double value into the copy's
+    binary128 bytes; the callee copies them into its own slot.
+    bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
+  if CProgramMode and (TargetArch = TARGET_RISCV32) and (not isRefArg) and (cpi >= 0) and
+     (((pathIdx < Procs[cpi].ParamCount) and
+       (Procs[cpi].Params[pathIdx].TypeKind = tyExtended) and
+       (not Procs[cpi].Params[pathIdx].IsRef) and
+       (not Procs[cpi].Params[pathIdx].IsArray)) or
+      (ProcVariadic[cpi] and (pathIdx >= Procs[cpi].ParamCount) and
+       (IntToTypeKind(ASTTk[argAST]) = tyExtended))) then
+  begin
+    tmpSym := AllocVar('', tyExtended);
+    value := IRLowerAST(argAST);
+    IRAppend(IR_STORE_SYM, tmpSym, value, -1, 0, Ord(tyExtended));
+    Result := IRAppend(IR_LEA, tmpSym, -1, -1, 0, Ord(tyPointer));
+    Exit;
+  end;
   if CProgramMode and (not isRefArg) and (cpi >= 0) and ProcVariadic[cpi] and
      (pathIdx >= Procs[cpi].ParamCount) and
      (IntToTypeKind(ASTTk[argAST]) = tySingle) then

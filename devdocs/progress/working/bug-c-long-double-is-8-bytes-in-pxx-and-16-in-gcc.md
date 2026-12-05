@@ -249,13 +249,37 @@ Test: c_long_double_binary128_storage on riscv32 at -O0/-O2/-O3, against the
 same expected output as x86-64 and aarch64. The other riscv32 C rows give the
 same output as master, and Pascal Extended on riscv32 is unchanged (8 bytes).
 
-Not yet: the psABI CALL convention. clang passes a long double (wider than 2 x
-XLEN) by reference, returns it through a hidden pointer in a0, and passes it by
-reference through varargs; pxx still passes the double value in a register
-pair, as it did before this change. A pxx object calling, or called by, a clang
-object with a long double argument or result disagrees. Storage, fields and
-globals already agree.
+## Stage 3, riscv32: the call convention (2026-12-05, claude-pxx)
 
-Remaining: stage 2 (precision) everywhere; the riscv32 call ABI above; stage 3
-for wasm32 (binary128, two i64 halves).
+Now the psABI's, measured against riscv32-esp-elf-gcc 15.2 (and clang 21,
+which agrees):
+
+- An argument, named or variadic, is passed BY REFERENCE: IRLowerCallArg
+  stores the value into a private 16-byte temp (the store converts to
+  binary128) and passes its address in one word (Arg32Class: A32_WORD). The
+  callee spill (cparser.inc) keeps the word, then copies the 16 bytes into
+  its slot once every register is spilled. va_arg reads a pointer word and
+  dereferences it.
+- A result comes back through a hidden pointer in a0, argument word 0. The
+  caller (IREmitNodeRISCV32's entry, for IR_CALL and IR_CALL_IND) reserves 16
+  bytes, the call arm passes their address as word 0 (Rv32LdRetPending), and
+  the value is read back through the q->d kernel. The callee stashes a0 in
+  ProcLdRetPtrSym and the epilogue copies the Result slot through it.
+  va_start's named-word count includes that word.
+- The shared (Pascal) spill arm is back as it was: only C makes tyExtended on
+  riscv32 (Pascal's Extended is a double there).
+
+Linking the mixed test found a pre-existing riscv32 bug, fixed in the same
+change: a double or int64 wholly on the stack was not 8-byte aligned
+(bug-a-riscv32-stack-doubles-are-not-8-byte-aligned).
+
+Test: c_long_double_mixed_link_rv32, the aarch64 mixed test's source and
+expected output against a gcc object (gcc links it; there is no riscv32
+--link). Arguments, nine of them, a callback into pxx, fields, globals,
+static data bytes, structs of long doubles by value, the stack past seven
+doubles, and va_arg both ways, at -O0/-O2/-O3. test-riscv32 passes, and the
+c-testsuite gives 220/220 on riscv32 as on master.
+
+Remaining: stage 2 (precision) everywhere; stage 3 for wasm32 (binary128, two
+i64 halves).
 
