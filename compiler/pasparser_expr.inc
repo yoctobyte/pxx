@@ -823,6 +823,7 @@ end;
 procedure ParseFactorCore;
 var negConstVal: Int64;   { value of a negated CONSTANT — types the AN_NEG node }
     newTmp, newCtorN: Integer;   { extended `New(PObj, Init(..))` -- feature-p-legacy-value-object-types }
+    seTk: TTypeKind; seHelper: AnsiString;   { SwapEndian and the endian conversions }
     soTmp, soAsn: Integer;   { SysOpen of an element path: the hidden AnsiString copy and its store }
     acTmp: Integer;          { AnsiString(frozen): the hidden managed copy }
     strSymIdx: Integer;   { the same-named symbol a string const is weighed against -- see SymScopeHops }
@@ -7083,6 +7084,61 @@ begin
         CurASTNode := AllocNode(AN_CALL); ASTIVal[CurASTNode] := helperPi;
         ASTLeft[CurASTNode] := argSeq; ASTTk[CurASTNode] := Ord(tyChar);
         LastExprTk := tyChar;
+        Exit;
+      end;
+
+      { SwapEndian(x) and BEtoN/NtoBE/LEtoN/NtoLE(x): FPC System, overloaded on
+        SmallInt, Word, LongInt, DWord, Int64 and QWord and returning the same
+        type. Every pxx target is little-endian, so BEtoN/NtoBE swap and
+        LEtoN/NtoLE hand the value back. One __pxxSwap helper per overload, so
+        signedness comes from the helper's declared result rather than a
+        retag. A user routine of the name shadows (procIdx >= 0), as for
+        RolDWord below. FPC entfile.pas:803, ppu.pas (750 uses in the
+        compiler corpus). }
+      if (CaseEqual(name, 'SwapEndian') or CaseEqual(name, 'BEtoN') or
+          CaseEqual(name, 'NtoBE') or CaseEqual(name, 'LEtoN') or
+          CaseEqual(name, 'NtoLE')) and
+         (procIdx < 0) and (idx < 0) and (Tokens[TokPos].Kind = tkLParen) then
+      begin
+        Next; Expect(tkLParen, '(');
+        ParseExpr; node := CurASTNode;
+        Expect(tkRParen, ')');
+        seTk := IntToTypeKind(ASTTk[node]);
+        if seTk = tyInteger then seTk := tyInt32;
+        if seTk = tyNativeInt then
+        begin
+          if TARGET_PTR_SIZE = 8 then seTk := tyInt64 else seTk := tyInt32;
+        end
+        else if seTk = tyNativeUInt then
+        begin
+          if TARGET_PTR_SIZE = 8 then seTk := tyUInt64 else seTk := tyUInt32;
+        end;
+        case seTk of
+          tyInt16:  seHelper := '__pxxSwapI16';
+          tyUInt16: seHelper := '__pxxSwapU16';
+          tyInt32:  seHelper := '__pxxSwapI32';
+          tyUInt32: seHelper := '__pxxSwapU32';
+          tyInt64:  seHelper := '__pxxSwapI64';
+          tyUInt64: seHelper := '__pxxSwapU64';
+        else
+          seHelper := '';
+        end;
+        if seHelper = '' then
+          Error(name + ' needs a SmallInt, Word, LongInt, DWord, Int64 or QWord, not '
+                + TypeKindSpelling(IntToTypeKind(ASTTk[node])));
+        if CaseEqual(name, 'LEtoN') or CaseEqual(name, 'NtoLE') then
+        begin
+          CurASTNode := node;
+          LastExprTk := IntToTypeKind(ASTTk[node]);
+          Exit;
+        end;
+        helperPi := FindProc(seHelper);
+        if helperPi < 0 then Error(name + ': builtin helper unavailable (needs the builtin unit; not on ESP)');
+        argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := node;
+        CurASTNode := AllocNode(AN_CALL); ASTIVal[CurASTNode] := helperPi;
+        ASTLeft[CurASTNode] := argSeq;
+        ASTTk[CurASTNode] := Ord(Procs[helperPi].RetType);
+        LastExprTk := Procs[helperPi].RetType;
         Exit;
       end;
 

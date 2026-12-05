@@ -279,6 +279,17 @@ function __pxxRorDWord(v: Cardinal; n: Integer): Cardinal;
 function __pxxRolQWord(v: QWord; n: Integer): QWord;
 function __pxxRorQWord(v: QWord; n: Integer): QWord;
 
+{ FPC System SwapEndian (and BEtoN/NtoBE, which are SwapEndian on a
+  little-endian target), one helper per overload so the result keeps the
+  argument's width AND signedness without a retag. Reached through the parser
+  soft-alias beside RolDWord. }
+function __pxxSwapU16(v: Word): Word;
+function __pxxSwapI16(v: SmallInt): SmallInt;
+function __pxxSwapU32(v: Cardinal): Cardinal;
+function __pxxSwapI32(v: LongInt): LongInt;
+function __pxxSwapU64(v: QWord): QWord;
+function __pxxSwapI64(v: Int64): Int64;
+
 { The heap allocator and managed-string helpers (PXXAlloc/Free/Realloc,
   PXXStr*) moved to the `builtinheap` unit so heap-only / string-only programs
   do not pull in the Str/Val/Variant routines below. }
@@ -980,6 +991,38 @@ begin
   end;
   writeln(text, '.');
   Halt(227);                       { FPC's assertion runtime error }
+end;
+
+function __pxxSwapU16(v: Word): Word;
+begin
+  Result := Word(((v shr 8) and $FF) or ((v and $FF) shl 8));
+end;
+
+function __pxxSwapI16(v: SmallInt): SmallInt;
+begin
+  Result := SmallInt(__pxxSwapU16(Word(v)));
+end;
+
+function __pxxSwapU32(v: Cardinal): Cardinal;
+begin
+  Result := ((v shr 24) and $FF) or ((v shr 8) and $FF00) or
+            ((v and $FF00) shl 8) or ((v and $FF) shl 24);
+end;
+
+function __pxxSwapI32(v: LongInt): LongInt;
+begin
+  Result := LongInt(__pxxSwapU32(Cardinal(v)));
+end;
+
+function __pxxSwapU64(v: QWord): QWord;
+begin
+  Result := (QWord(__pxxSwapU32(Cardinal(v and $FFFFFFFF))) shl 32) or
+            QWord(__pxxSwapU32(Cardinal(v shr 32)));
+end;
+
+function __pxxSwapI64(v: Int64): Int64;
+begin
+  Result := Int64(__pxxSwapU64(QWord(v)));
 end;
 
 function __pxxRolDWord(v: Cardinal; n: Integer): Cardinal;

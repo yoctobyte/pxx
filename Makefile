@@ -27079,6 +27079,13 @@ test-core: $(COMPILER)
 	# another size, and a variable of the array type after casts. fpc 3.2.2.
 	./$(COMPILER) test/array_type_cast_as_a_statement_target.pas $(TESTTMP)/arrcaststmt26 > /dev/null
 	$(TESTTMP)/arrcaststmt26 | diff -u test/array_type_cast_as_a_statement_target.expected -
+	# FPC System SwapEndian / BEtoN / NtoBE / LEtoN / NtoLE on each of the six
+	# integer overloads, keeping the argument's type (FPC entfile.pas:803,
+	# ppu.pas; 750 uses in the compiler corpus). fpc 3.2.2, -O0 and -O2.
+	./$(COMPILER) test/swapendian_and_the_endian_conversions.pas $(TESTTMP)/swapendian26 > /dev/null
+	$(TESTTMP)/swapendian26 | diff -u test/swapendian_and_the_endian_conversions.expected -
+	./$(COMPILER) -O2 test/swapendian_and_the_endian_conversions.pas $(TESTTMP)/swapendian26o2 > /dev/null
+	$(TESTTMP)/swapendian26o2 | diff -u test/swapendian_and_the_endian_conversions.expected -
 	@# ...and the pointee low bound on an INLINE pointer-alias cast, which the
 	@# above reaches only by delegation. Both faces: `viacast=` read 0 against
 	@# fpc's 99, and `wrote=` STORED INTO THE NEIGHBOUR (lo[4], not lo[2]).

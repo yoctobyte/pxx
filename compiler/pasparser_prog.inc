@@ -2290,7 +2290,10 @@ begin
        (Tokens[i + 1].Kind = tkLParen) and
        (TokenCaseEqual(i, 'upcase') or TokenCaseEqual(i, 'pos') or
         TokenCaseEqual(i, 'roldword') or TokenCaseEqual(i, 'rordword') or
-        TokenCaseEqual(i, 'rolqword') or TokenCaseEqual(i, 'rorqword')) and
+        TokenCaseEqual(i, 'rolqword') or TokenCaseEqual(i, 'rorqword') or
+        { the __pxxSwap* helpers behind SwapEndian/BEtoN/NtoBE }
+        TokenCaseEqual(i, 'swapendian') or TokenCaseEqual(i, 'beton') or
+        TokenCaseEqual(i, 'ntobe')) and
        (not TargetIsEspClass) then
       needsBuiltin := True;
     { Bare `Move(...)` / `FillChar(...)`: System memory primitives live in the
