@@ -824,6 +824,7 @@ procedure ParseFactorCore;
 var negConstVal: Int64;   { value of a negated CONSTANT — types the AN_NEG node }
     newTmp, newCtorN: Integer;   { extended `New(PObj, Init(..))` -- feature-p-legacy-value-object-types }
     seTk: TTypeKind; seHelper: AnsiString;   { SwapEndian and the endian conversions }
+    pchArr: Integer;   { PChar(zero-based array of Char) -> its address }
     soTmp, soAsn: Integer;   { SysOpen of an element path: the hidden AnsiString copy and its store }
     acTmp: Integer;          { AnsiString(frozen): the hidden managed copy }
     strSymIdx: Integer;   { the same-named symbol a string const is weighed against -- see SymScopeHops }
@@ -8170,10 +8171,28 @@ begin
               string to point at, and fpc refuses it:
               `Illegal type conversion: "Char" to "PChar"`.
               bug-a-pchar-of-a-one-character-literal-is-its-char-code }
+            { A WHOLE STATIC ARRAY OF CHAR is its first element's address,
+              which is what fpc gives `PChar(a)` for a ZERO-BASED one (FPC
+              fpchash.pas:146, `pChar(Base64Chars)` on a typed constant). The
+              node reports the ELEMENT kind, Char, so without this it fell into
+              the one-character arm below and was refused as a Char variable.
+              Any other low bound fpc refuses, and so does this.
+              bug-p-pchar-of-a-zero-based-char-array-is-refused-as-a-char }
+            if ASTCharArrayCap(CurASTNode) >= 0 then
+            begin
+              if ASTCharArrayLow(CurASTNode) <> 0 then
+                Error('Illegal type conversion: an array of Char to "' + name +
+                      '" needs a zero-based array (fpc refuses this cast too)');
+              pchArr := AllocNode(AN_ADDR);
+              ASTLeft[pchArr] := CurASTNode;
+              ASTTk[pchArr] := Ord(tyPointer);
+              CurASTNode := pchArr;
+              LastExprTk := tyPointer;
+            end
             { The NODE's kind is asked as well as LastExprTk: a named
               `const K = 'x'` comes back an AN_INT_LIT tagged tyChar with
               LastExprTk left at something else. }
-            if (LastExprTk = tyChar) or
+            else if (LastExprTk = tyChar) or
                ((CurASTNode >= 0) and (IntToTypeKind(ASTTk[CurASTNode]) = tyChar)) then
             begin
               if ASTKind[CurASTNode] <> AN_INT_LIT then

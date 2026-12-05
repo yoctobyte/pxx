@@ -4727,6 +4727,11 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/sstmp_pas_x64 | diff -u test/test_a_shortstring_result_temp_holds_the_whole_result.expected -
 	./$(COMPILER) test/test_pchar_of_a_one_character_literal.pas $(TESTTMP)/pch1_pas_x64
 	$(TESTTMP)/pch1_pas_x64 | diff -u test/test_pchar_of_a_one_character_literal.expected -
+	# PChar(a) over a zero-based static ARRAY OF CHAR -- typed constant (FPC
+	# fpchash.pas:146), global, local, record field -- is the first element's
+	# address; it was refused as a Char variable. fpc 3.2.2.
+	./$(COMPILER) test/pchar_of_a_char_array.pas $(TESTTMP)/pchcharr26 > /dev/null
+	$(TESTTMP)/pchcharr26 | diff -u test/pchar_of_a_char_array.expected -
 	@# fpc 3.2.2 refuses PChar of a Char that is not a constant, so must we.
 	@./$(COMPILER) test/test_pchar_of_a_char_variable_is_refused.pas $(TESTTMP)/pch1_refused 2>&1 \
 	  | grep 'Illegal type conversion: "Char" to "PChar"' >/dev/null \
