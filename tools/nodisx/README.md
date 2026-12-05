@@ -182,6 +182,16 @@ generic-netlink headers, initstate/setstate, fgetpos/fsetpos, closefrom,
 memset_explicit. Tickets: bug-c-alignas-is-read-as-a-call,
 bug-c-the-alias-attribute-was-ignored, feature-crtl-the-libc-gaps-dhcpcd-found.
 
+## pdpmake 2.0.3 (public domain): pdpmake
+
+A POSIX make next to GNU make in the bootstrap set (asked for by pixx-7c, who
+built it by hand first). No configure, no generated headers, no -D flags:
+`record.sh` takes the units straight from the Makefile's OBJS list (9 units,
+all at the top of the tree). `onsite.sh` checks that a two-rule makefile
+builds and is then up to date, and installs DESTDIR/bin/pdpmake. `test.sh`
+runs pdpmake's own testsuite with the on-site and the gcc build: both 64
+PASS, 1 SKIPPED, 0 FAIL.
+
 ## wpa_supplicant 2.11 (BSD-3-Clause) on libnl-tiny (LGPL-2.1): wpa_supplicant, wpa_cli, wpa_passphrase
 
 WiFi for pixix installs (asked for by pixx-7c). `record.sh` builds libnl-tiny
