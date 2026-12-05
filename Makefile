@@ -20196,6 +20196,9 @@ test-core: $(COMPILER)
 	tools/expect_same.sh crelaz_fields "$$(python3 tools/check_rela_fields_zero.py $(TESTTMP)/crelaz.o)" "0"
 	gcc -no-pie -o $(TESTTMP)/crelaz test/c_rela_fields_are_zero_main.c $(TESTTMP)/crelaz.o
 	tools/expect_same.sh crelaz "$$($(TESTTMP)/crelaz)" "34"
+	# __attribute__((used)) keeps an uncalled static function (GRUB_MOD_INIT)
+	./$(COMPILER) --emit-obj --freestanding --private-runtime test/c_attribute_used_keeps_a_static_function.c $(TESTTMP)/cattrused.o > /dev/null
+	tools/expect_same.sh cattrused "$$(nm $(TESTTMP)/cattrused.o | awk '$$NF ~ /^(mod_init|mod_fini|unused_plain|reg|answer)$$/ {print $$(NF-1) ":" $$NF}' | LC_ALL=C sort | tr '\n' ' ')" "T:answer U:reg t:mod_fini t:mod_init "
 	# the overflow builtins where there is no __int128 (i386, arm32): exact
 	# against gcc -m32 for 8..64-bit signed/unsigned operands and results
 	./$(COMPILER) --target=i386 test/c_overflow_builtins_without_int128.c $(TESTTMP)/covf386 > /dev/null

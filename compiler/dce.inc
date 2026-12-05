@@ -1471,6 +1471,10 @@ begin
          not ObjProcIsBuiltinRtl(i) then DceMark(i);
       Inc(i);
     end;
+    { ...and a C function that said __attribute__((used)): nothing here calls
+      it, something outside finds it by its symbol (GRUB's grub_mod_init). }
+    for j := 0 to CUsedProcCount - 1 do
+      if ObjProcIsDefined(CUsedProcs[j]) then DceMark(CUsedProcs[j]);
     { ...and the target of a C alias (`__attribute__((alias("t")))`, or
       file-scope asm `a = t`): the alias is exported, its body is t's, and t
       may be `static` with no caller of its own -- dhcpcd's setproctitle_impl,

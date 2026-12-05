@@ -390,6 +390,8 @@ function CDeclVisibility(typeIdx: Integer): Integer; forward;
 function CDeclSectionName(typeIdx: Integer): AnsiString; forward;
 function CDeclSectionNameAt(typeIdx, curIdx: Integer): AnsiString; forward;
 function CDeclCtorKind(typeIdx: Integer): Integer; forward;
+function CDeclUsed(typeIdx: Integer): Boolean; forward;
+procedure CMarkUsedProc(procIdx: Integer); forward;
 procedure CRegisterCtor(procIdx, kind: Integer); forward;
 procedure CApplyProcSection(procIdx: Integer; const nm: AnsiString); forward;
 function CApplyGlobalSection(idx: Integer; const nm: AnsiString; isExtern: Boolean): Boolean; forward;
@@ -22989,6 +22991,7 @@ var
   procSawWeak: Boolean;
   procVis: Integer;      { CDeclVisibility: ELF st_other for the symbol }
   procCtorKind: Integer;
+  procUsed: Boolean;
   procNaked: Boolean;
   nakedText: AnsiString;
   procSecName: AnsiString;
@@ -23073,6 +23076,7 @@ begin
   procSawWeak := CDeclSawWeak(TokPos - 1);
   procVis := CDeclVisibility(TokPos - 1);
   procCtorKind := CDeclCtorKind(TokPos - 1);
+  procUsed := CDeclUsed(TokPos - 1);
   procNaked := CDeclTokFlag(TokPos - 1, $4000);
   procSecName := CDeclSectionName(TokPos - 1);
   { Default DT_NEEDED soname for an external with no explicit library: math
@@ -23908,6 +23912,7 @@ begin
       CNoteInlineLinkage(procIdx, procSawInline, procSawExtern, procGnuInline, False);
     CApplyProcSection(procIdx, procSecName);
     CRegisterCtor(procIdx, procCtorKind);
+    if procUsed then CMarkUsedProc(procIdx);
     Next;
     Exit;
   end;
@@ -24005,6 +24010,7 @@ begin
   if procSawWeak or ProcWeakExternal[procIdx] then ProcCWeakDef[procIdx] := True;
   CApplyProcSection(procIdx, procSecName);
   CRegisterCtor(procIdx, procCtorKind);
+  if procUsed then CMarkUsedProc(procIdx);
   ProcWeakExternal[procIdx] := False;
   mainInitIdx := -1;
   { Not on wasm32: there a body is a wasm function built by the backend, and
@@ -27735,6 +27741,43 @@ begin
     end;
     Inc(k);
   end;
+end;
+
+{ Did the declaration that starts at typeIdx say __attribute__((used))? The
+  same range CDeclCtorKind reads; the marks are in CAttrUsedToks. GRUB's
+  GRUB_MOD_INIT is `static void grub_mod_init(..) __attribute__((used));`
+  and the loader finds the module's init by that symbol, so a module whose
+  init nothing calls lost it -- and its commands -- to DCE. }
+function CDeclUsed(typeIdx: Integer): Boolean;
+var k, j, depth: Integer;
+begin
+  Result := False;
+  if CAttrUsedTokCount = 0 then Exit;
+  k := typeIdx;
+  while (k > 0) and (Tokens[k - 1].Kind = tkIdent) and
+        CIsTopLevelSkipIdent(GetTokenStrFromRaw(Tokens[k - 1].SOffset, Tokens[k - 1].SLen)) do Dec(k);
+  depth := 0;
+  while (k >= 0) and (k < TokCount) do
+  begin
+    for j := 0 to CAttrUsedTokCount - 1 do
+      if CAttrUsedToks[j] = k then begin Result := True; Exit; end;
+    case Tokens[k].Kind of
+      tkLParen: Inc(depth);
+      tkRParen: Dec(depth);
+      tkSemicolon, tkBegin: if depth <= 0 then Exit;
+    end;
+    Inc(k);
+  end;
+end;
+
+procedure CMarkUsedProc(procIdx: Integer);
+var i: Integer;
+begin
+  for i := 0 to CUsedProcCount - 1 do
+    if CUsedProcs[i] = procIdx then Exit;
+  if CUsedProcCount >= Length(CUsedProcs) then SetLength(CUsedProcs, 2 * CUsedProcCount + 8);
+  CUsedProcs[CUsedProcCount] := procIdx;
+  Inc(CUsedProcCount);
 end;
 
 { File a function as a constructor and/or destructor, once each, in the order

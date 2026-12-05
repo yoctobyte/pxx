@@ -664,6 +664,7 @@ begin
             rule). Rides the next token as $4000; ParseCSubroutine lowers such a
             definition as file-scope asm. feature-c-attribute-naked-and-inline-asm-branches-to-symbols }
           if CAttrHasWord(attrText, 'naked') or CAttrHasWord(attrText, '__naked__') then CAttrNaked := True;
+          if CAttrHasWord(attrText, 'used') or CAttrHasWord(attrText, '__used__') then CAttrUsed := True;
           if CAttrHasWord(attrText, 'constructor') then CAttrCtor := CAttrCtor or 1;
           if CAttrHasWord(attrText, 'destructor') then CAttrCtor := CAttrCtor or 2;
           if CAttrHasWord(attrText, 'section') then CAttrSection := CAttrSectionOf(attrText);
@@ -1690,6 +1691,7 @@ begin
   CAttrGnuInline := False;
   CAttrNaked := False;
   CAttrCtor := 0;
+  CAttrUsed := False; CAttrUsedTokCount := 0;
   CAttrSection := '';
   TokCount := 0; TokCharLen := 0;
   CLexVolatilePending := False;
@@ -1752,6 +1754,14 @@ begin
       CAttrFlags[TokCount] := CAttrFlags[TokCount] or (CAttrCtor shl 8);
       CAttrCtor := 0;
     end;
+    if CAttrUsed then
+    begin
+      if CAttrUsedTokCount >= Length(CAttrUsedToks) then
+        SetLength(CAttrUsedToks, 2 * CAttrUsedTokCount + 16);
+      CAttrUsedToks[CAttrUsedTokCount] := TokCount;
+      Inc(CAttrUsedTokCount);
+      CAttrUsed := False;
+    end;
     if CAttrSection <> '' then
     begin
       CAttrAlignValues[TokCount] := CAttrAlignValues[TokCount] or (CAttrSecIndex(CAttrSection) shl 17);
@@ -1813,6 +1823,7 @@ begin
   CAttrGnuInline := False;
   CAttrNaked := False;
   CAttrCtor := 0;
+  CAttrUsed := False;
   CAttrSection := '';
   SavedLexSource := Source;
   savedSrcPos := SrcPos;
@@ -1896,6 +1907,14 @@ begin
     begin
       CAttrFlags[TokCount] := CAttrFlags[TokCount] or (CAttrCtor shl 8);
       CAttrCtor := 0;
+    end;
+    if CAttrUsed then
+    begin
+      if CAttrUsedTokCount >= Length(CAttrUsedToks) then
+        SetLength(CAttrUsedToks, 2 * CAttrUsedTokCount + 16);
+      CAttrUsedToks[CAttrUsedTokCount] := TokCount;
+      Inc(CAttrUsedTokCount);
+      CAttrUsed := False;
     end;
     if CAttrSection <> '' then
     begin

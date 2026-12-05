@@ -8060,6 +8060,16 @@ var
     CDtorProcs, and the object's init/fini thunk calls them.
     bug-c-constructor-and-destructor-attributes-were-dropped }
   CAttrCtor       : Integer;
+  { __attribute__((used)): the lexer puts the mark on the token after the
+    attribute, as with constructor, but CAttrFlags and CAttrAlignValues have
+    no bit left, and the attribute is rare -- so the marked token indices are
+    listed (CDeclUsed scans them), and the procs that carried it too
+    (DceMarkAll roots them under --emit-obj). }
+  CAttrUsed       : Boolean;
+  CAttrUsedToks   : array of Integer;
+  CAttrUsedTokCount : Integer;
+  CUsedProcs      : array of Integer;
+  CUsedProcCount  : Integer;
   CCtorProcs, CDtorProcs : array of Integer;
   CCtorCount, CDtorCount : Integer;
   CCtorInMain : Integer;   { constructors main's init proc calls (an executable) }
