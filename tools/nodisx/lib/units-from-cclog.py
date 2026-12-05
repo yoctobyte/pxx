@@ -7,7 +7,8 @@ run: `cd DIR && gcc 'ARG' ...`) into the recipe's units and link files.
   link   <prog> <obj>...                one line per program; `-lnl-tiny`
          expands to libnl-tiny's objects, in compile order
 
-HOST SIDE, for record.sh. Fails if a host path is left in either file."""
+HOST SIDE, for record.sh (wpa_supplicant, iw). A -c run with no .c file
+(a compiler-option probe) is skipped. Fails if a host path is left in either file."""
 import os
 import shlex
 import sys
@@ -27,9 +28,12 @@ for line in open(cclog):
     cdpart, _, cmd = line.rstrip('\n').partition(' && ')
     cwd = os.path.realpath(cdpart[3:])
     args = shlex.split(cmd)[1:]
+    srcs = [a for a in args if a.endswith('.c')]
+    if '-c' in args and not srcs:
+        continue   # a Makefile's compiler-option probe (`-c -x c /dev/null`)
     if '-c' in args:
         o = os.path.normpath(os.path.join(cwd, args[args.index('-o') + 1]))
-        src = [a for a in args if a.endswith('.c')][-1]
+        src = srcs[-1]
         flags = []
         i = 0
         while i < len(args):

@@ -74,7 +74,7 @@ done
 for f in "$WPA" "$NL"; do
   echo "$f $(sha256sum "$W/dl/$f" | cut -d' ' -f1)"
 done > "$R/sources.list"
-python3 -I "$T/units-from-cclog.py" "$REF" "$CCLOG" "$R"
+python3 -I "$T/../lib/units-from-cclog.py" "$REF" "$CCLOG" "$R"
 cp "$T/onsite.sh" "$R/onsite.sh"
 git -C "$T" rev-parse HEAD > "$R/RECIPE" 2>/dev/null || echo unknown > "$R/RECIPE"
 echo "recipe: $R ($(wc -l < "$R/units") units; $(wc -l < "$R/link") programs)"

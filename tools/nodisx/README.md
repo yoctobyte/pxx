@@ -188,13 +188,27 @@ WiFi for pixix installs (asked for by pixx-7c). `record.sh` builds libnl-tiny
 (OpenWrt's, pinned to a commit) by hand from its CMakeLists' source list, then
 wpa_supplicant with a given `.config`: nl80211 on libnl-tiny, internal TLS and
 libtommath (no OpenSSL), ctrl_iface for wpa_cli; no D-Bus, WPS, P2P, EAP
-methods or SAE. Every gcc run is logged and `units-from-cclog.py` turns the log
+methods or SAE. Every gcc run is logged and `../lib/units-from-cclog.py` turns the log
 into `units` and `link` (one line per program). 89 units, nothing generated.
 `onsite.sh` checks `wpa_supplicant -v` and that `wpa_passphrase IEEE password`
 gives the 802.11i test vector's PSK, and installs into DESTDIR/sbin. Joining a
 real WPA2-PSK network is still to be tested on hardware (pixx-7c, on ford).
 crtl gaps it found: `__LINUX_NETLINK_H` as a shared guard, the genetlink
 `_MAX` names, `MSG_ERRQUEUE`, `SCM_WIFI_STATUS`.
+
+## iw 6.17 (ISC) on libnl-tiny: iw
+
+The optional half of the WiFi request: `iw dev`, `iw list`, `iw dev wlan0
+scan`. Built as OpenWrt builds it, told about libnl-tiny instead of asking
+pkg-config (NO_PKG_CONFIG, NLLIBNAME=libnl-tiny, -DCONFIG_LIBNL20). Its two
+generated files, version.c and nl80211-commands.inc, travel in gen.tar. 55
+units (41 iw, 14 libnl-tiny), one program. iw's commands are a link set
+(section __cmd, walked from __start___cmd to __stop___cmd); `onsite.sh`
+checks `iw help` lists them. The compile log goes through the same
+`../lib/units-from-cclog.py` as wpa_supplicant's. On plexus's wiphy, `iw dev`,
+`list`, `phy info`, `reg get`, `link`, `features` and `commands` print exactly
+what gcc's iw prints. Found by it: a section attribute on a declarator after
+the first was dropped (row csecdcl).
 
 ## dropbear 2026.94 (MIT): dropbear, dbclient, dropbearkey, scp
 

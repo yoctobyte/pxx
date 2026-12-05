@@ -21,3 +21,4 @@ git-2.56.1.tar.xz  f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a6
 zlib-1.4.tar.xz  4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c  https://zlib.net/zlib-1.4.tar.xz
 wpa_supplicant-2.11.tar.gz  912ea06f74e30a8e36fbb68064d6cdff218d8d591db0fc5d75dee6c81ac7fc0a  https://w1.fi/releases/wpa_supplicant-2.11.tar.gz
 libnl-tiny-40493a655d.tar.gz  a3f0456006b72352f0ccc9a653eb2428a03bc3ff3c6987a858b0c060ac19b181  https://github.com/openwrt/libnl-tiny/archive/40493a655d8caa2ccf5206dde1e733abe2920432.tar.gz
+iw-6.17.tar.xz  7d182e498289ab39b257da6780d562e415377107f50358ee5b55b8cfe40b1e33  https://mirrors.edge.kernel.org/pub/software/network/iw/iw-6.17.tar.xz
