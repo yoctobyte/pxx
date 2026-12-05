@@ -20203,6 +20203,9 @@ test-core: $(COMPILER)
 	./$(COMPILER) --emit-obj --freestanding --private-runtime test/c_ms_abi_function_pointer_call.c $(TESTTMP)/cmsabi.o > /dev/null
 	gcc -no-pie -o $(TESTTMP)/cmsabi test/c_ms_abi_function_pointer_call_main.c $(TESTTMP)/cmsabi.o
 	tools/expect_same.sh cmsabi "$$($(TESTTMP)/cmsabi)" "12312345720"
+	# sizeof "literal" in a braced initializer is an integer constant (gnulib regerror)
+	./$(COMPILER) test/c_sizeof_string_in_an_array_initializer.c $(TESTTMP)/csizeofstr > /dev/null
+	tools/expect_same.sh csizeofstr "$$($(TESTTMP)/csizeofstr)" "4 0 8 17 2"
 	# the overflow builtins where there is no __int128 (i386, arm32): exact
 	# against gcc -m32 for 8..64-bit signed/unsigned operands and results
 	./$(COMPILER) --target=i386 test/c_overflow_builtins_without_int128.c $(TESTTMP)/covf386 > /dev/null

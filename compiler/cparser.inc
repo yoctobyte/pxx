@@ -15066,7 +15066,19 @@ begin
           for an integer array it bails to the skip path (invalid C anyway). }
         if allowFloat then begin if depth = 1 then sawValue := True; end
         else begin Result := -1; Exit; end;
-      tkString: begin Result := -1; Exit; end;     { string init -> pointer path }
+      tkString:
+        { ...except the operand of sizeof, which is an integer constant:
+          gnulib regcomp.c builds `__re_error_msgid_idx[] = { 0, (0 + sizeof
+          "Success"), ... }`. Sent to the pointer path, that table was ONE
+          element of 0, so `sizeof idx / sizeof idx[0]` was 1 and regerror
+          aborted on every code but 0 (GRUB's `regexp` on a non-match). }
+        if (j > 0) and (Tokens[j - 1].Kind = tkIdent) and
+           (GetTokenStrFromRaw(Tokens[j - 1].SOffset, Tokens[j - 1].SLen) = 'sizeof') then
+        begin if depth = 1 then sawValue := True; end
+        else if (j > 1) and (Tokens[j - 1].Kind = tkLParen) and (Tokens[j - 2].Kind = tkIdent) and
+           (GetTokenStrFromRaw(Tokens[j - 2].SOffset, Tokens[j - 2].SLen) = 'sizeof') then
+        begin if depth = 1 then sawValue := True; end
+        else begin Result := -1; Exit; end;     { string init -> pointer path }
     else
       begin Result := -1; Exit; end;
     end;
