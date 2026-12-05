@@ -20461,7 +20461,9 @@ var i, p, k, curProc, n, reg, nGlob, pi, st, ln, j: Integer;
       for q := 0 to AsmGlobFixCount - 1 do
         if AsmGlobFix[q].AsmOff = st + j then
         begin
+          GlobRefForceAbs := AsmGlobFix[q].Abs32;
           EmitGlobRef(AsmGlobFix[q].BSSoff);
+          GlobRefForceAbs := False;
           gf := True;
         end;
       if gf then Inc(j, 4)

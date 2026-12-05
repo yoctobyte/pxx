@@ -654,6 +654,12 @@ begin
   else begin EmitB($CD); EmitB($80); end;
 end;
 
+var
+  { Set around EmitGlobRef while an inline template's .code32 global is
+    replayed: 32-bit code has no rip-relative form, so the operand must stay
+    absolute. feature-c-inline-asm-code32-mode }
+  GlobRefForceAbs: Boolean;
+
 function PICRefsAreRipRelative: Boolean;
 { Will a global/data reference emitted right now become rip-relative? ONE
   predicate because two readers must agree: EmitGlobRef, which rewrites the
@@ -661,7 +667,7 @@ function PICRefsAreRipRelative: Boolean;
   for `mov reg, @glob`. If they disagreed, the encoder would emit a lea and the
   writer would patch it absolute -- a wrong address with no diagnostic. }
 begin
-  Result := (TargetArch = TARGET_X86_64) and (not EncToAsmBuffer);
+  Result := (TargetArch = TARGET_X86_64) and (not EncToAsmBuffer) and (not GlobRefForceAbs);
 end;
 
 { Declaration order matters here and FPC is the only thing that checks it.

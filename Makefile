@@ -20092,6 +20092,10 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_program_defined_null_before_crtl.c $(TESTTMP)/c_nullpre26 > /dev/null
 	gcc -w -o $(TESTTMP)/c_nullpre26_gcc test/c_program_defined_null_before_crtl.c
 	tools/expect_same.sh c_nullpre26 "$$($(TESTTMP)/c_nullpre26)" "$$($(TESTTMP)/c_nullpre26_gcc)"
+	./$(COMPILER) test/c_inline_asm_code32_compat_mode.c $(TESTTMP)/c_code32in26 > /dev/null
+	./$(COMPILER) -O2 test/c_inline_asm_code32_compat_mode.c $(TESTTMP)/c_code32in26_o2 > /dev/null
+	tools/expect_same.sh c_code32in26 "$$($(TESTTMP)/c_code32in26)" "code32: result 0x5a5a"
+	tools/expect_same.sh c_code32in26_o2 "$$($(TESTTMP)/c_code32in26_o2)" "code32: result 0x5a5a"
 	./$(COMPILER) --emit-obj test/gas_segment_override_and_shift_by_one.S $(TESTTMP)/gas_segovr_p.o > /dev/null
 	gcc -c test/gas_segment_override_and_shift_by_one.S -o $(TESTTMP)/gas_segovr_g.o
 	objcopy -O binary -j .text $(TESTTMP)/gas_segovr_p.o $(TESTTMP)/gas_segovr_p.bin

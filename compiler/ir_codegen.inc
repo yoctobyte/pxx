@@ -9140,7 +9140,9 @@ begin
           for asmGfK := 0 to AsmGlobFixCount - 1 do
             if AsmGlobFix[asmGfK].AsmOff = IRA[node] + i then
             begin
+              GlobRefForceAbs := AsmGlobFix[asmGfK].Abs32;
               EmitGlobRef(AsmGlobFix[asmGfK].BSSoff);
+              GlobRefForceAbs := False;
               asmGfFound := True;
             end;
           if asmGfFound then Inc(i, 4)

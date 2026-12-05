@@ -49,6 +49,7 @@ begin
   if AsmGlobFixCount >= MAX_ASM_GLOBFIX then Error('asm: too many global-var operand references');
   AsmGlobFix[AsmGlobFixCount].AsmOff := AsmBytesCount;
   AsmGlobFix[AsmGlobFixCount].BSSoff := bssOff;
+  AsmGlobFix[AsmGlobFixCount].Abs32 := False;
   Inc(AsmGlobFixCount);
   AsmI32(0);
 end;

@@ -154,3 +154,7 @@ bug-c-an-unbraced-body-that-is-a-wrapped-call-is-pruned) fixed on the host.
 2026-12-04 night: inline asm (int3, ~, AVX moves, globals as operands) and
 <ucontext.h>: ptracetest, panictest and avxtest build and pass on the host.
 113 of 114; syscall32test waits on feature-c-inline-asm-code32-mode.
+
+2026-12-05 (claude-dupwt): syscall32test builds (feature-c-inline-asm-code32-mode)
+and passes on plexus. 114 of 114 user/ sources build with pxx; the runtime
+replay on Rainyday is the next tally.

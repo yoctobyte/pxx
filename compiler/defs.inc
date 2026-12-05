@@ -2926,6 +2926,8 @@ type
   TAsmGlobFix = record
     AsmOff : Integer;
     BSSoff : Integer;
+    Abs32  : Boolean;  { in a template's .code32 part: stays absolute (32-bit
+                         code has no rip-relative form). feature-c-inline-asm-code32-mode }
   end;
 
   { One GNU extended-inline-asm operand, as captured by the C parser.

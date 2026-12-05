@@ -865,12 +865,25 @@ begin
   Result := (p <= Length(AttSrc)) and (AttSrc[p] = '(');
 end;
 
+var
+  { .code32 inside an x86-64 template (Rainyday syscall32test: lretq into
+    compat mode, 32-bit code, lret back). The encoder is the 64-bit one; in
+    32-bit code its bytes mean the same as long as no REX and no rip-relative
+    operand appears, so those are refused, a global stays absolute, and the
+    few forms that differ (push/pop, lret, push $label) are written here.
+    feature-c-inline-asm-code32-mode }
+  AttCode32: Boolean;
+  AttInstrStart: Integer;
+
 { `1f(%rip)` / `1b(%rip)`: the address of a numeric local label in this same
   template. Only rip may be the base: a label is a code address, and rip-
   relative is how 64-bit code names one without a relocation. }
 procedure AttParseLabelRef(slot: Integer);
 var n: Integer; nm: AnsiString;
 begin
+  if AttCode32 then
+    Error('C: inline asm template addresses a label rip-relative in .code32,'
+          + ' where 32-bit code has no rip');
   if AttSinkText then
     Error('C: inline asm template references a local label, which the i386'
           + ' path does not support');
@@ -1396,7 +1409,19 @@ end;
 { After an instruction: if it reserved a rip-relative label displacement,
   remember where, and where the instruction ENDS (rip at run time). }
 procedure AttNoteRipFix;
+var k: Integer;
 begin
+  if AttCode32 then
+  begin
+    k := AttInstrStart;
+    while (k < AsmBytesCount) and (AsmBytes[k] in [$66, $F0, $F2, $F3, $26, $2E, $36, $3E, $64, $65]) do
+      Inc(k);
+    if (k < AsmBytesCount) and ((AsmBytes[k] and $F0) = $40) then
+      Error('C: inline asm template: an instruction in .code32 needs a REX prefix'
+            + ' (a 64-bit operand or r8-r15), which 32-bit code cannot encode');
+    for k := 0 to AsmGlobFixCount - 1 do
+      if AsmGlobFix[k].AsmOff >= AttInstrStart then AsmGlobFix[k].Abs32 := True;
+  end;
   if AsmRipFixPos < 0 then Exit;
   if AttFixCount >= ATT_MAX_LABELS then
     Error('C: inline asm template has more than ' + AIntToStr(ATT_MAX_LABELS)
@@ -1444,6 +1469,78 @@ begin
     AsmBytes[AttFixPos[i] + 2] := Byte((d shr 16) and $FF);
     AsmBytes[AttFixPos[i] + 3] := Byte((d shr 24) and $FF);
   end;
+end;
+
+{ The .code32 forms whose bytes differ from the 64-bit encoder's:
+  push/pop of a 32-bit register (50+r / 58+r), push $imm (6A ib / 68 id),
+  lret (CB), and push $Nf / $Nb -- a label's ABSOLUTE address, which inline
+  asm has no relocation for. That one is written position-independently:
+  `call +0` pushes the address of the next instruction and `addl $(N - it),
+  (%esp)` turns it into N's, so the stack ends one dword deeper holding the
+  label's address, as `pushl $N` leaves it. The add changes the flags,
+  which gcc treats an x86 asm statement as clobbering anyway. }
+function AttCode32Special(const mn: AnsiString): Boolean;
+var lm, w: AnsiString; r, n: Integer; v: Int64;
+begin
+  Result := False;
+  lm := LowerCase(mn);
+  if (lm = 'lret') or (lm = 'lretl') then
+  begin
+    if not AttAtSeparator then Error('C: inline asm template: lret takes no operand here');
+    AsmB($CB);
+    Result := True;
+    Exit;
+  end;
+  if not ((lm = 'push') or (lm = 'pushl') or (lm = 'pop') or (lm = 'popl')) then Exit;
+  Result := True;
+  if AttPeek = '%' then
+  begin
+    Inc(AttPos);
+    if AttPeek = '%' then Inc(AttPos);
+    w := LowerCase(AttReadWord);
+    r := -1;
+    if w = 'eax' then r := 0 else if w = 'ecx' then r := 1 else if w = 'edx' then r := 2
+    else if w = 'ebx' then r := 3 else if w = 'esp' then r := 4 else if w = 'ebp' then r := 5
+    else if w = 'esi' then r := 6 else if w = 'edi' then r := 7;
+    AttSkipSpace;
+    if (r < 0) or not AttAtSeparator then
+      Error('C: inline asm template: ' + mn + ' in .code32 takes a 32-bit register, an immediate or a label');
+    if lm[2] = 'u' then AsmB($50 + r) else AsmB($58 + r);
+    Exit;
+  end;
+  if (AttPeek <> '$') or (lm[2] <> 'u') then
+    Error('C: inline asm template: ' + mn + ' in .code32 takes a 32-bit register, an immediate or a label');
+  Inc(AttPos);
+  { $Nf / $Nb }
+  n := AttPos;
+  while (n <= Length(AttSrc)) and AttIsDigit(AttSrc[n]) do Inc(n);
+  if (n > AttPos) and (n <= Length(AttSrc)) and ((AttSrc[n] = 'f') or (AttSrc[n] = 'b')) and
+     ((n = Length(AttSrc)) or not (AttIsAlpha(AttSrc[n + 1]) or AttIsDigit(AttSrc[n + 1]))) then
+  begin
+    AttPendLblNum := AttReadLabelNum(Copy(AttSrc, AttPos, n - AttPos));
+    AttPendLblFwd := AttSrc[n] = 'f';
+    AttPos := n + 1;
+    AttSkipSpace;
+    if not AttAtSeparator then Error('C: inline asm template has trailing text after ' + mn);
+    AsmB($E8); AsmI32(0);
+    r := AsmBytesCount;                 { the address the call pushed }
+    AsmB($81); AsmB($04); AsmB($24);    { addl $imm32, (%esp) }
+    if AttFixCount >= ATT_MAX_LABELS then
+      Error('C: inline asm template has more than ' + AIntToStr(ATT_MAX_LABELS) + ' label references');
+    AttFixPos[AttFixCount] := AsmBytesCount;
+    AttFixEnd[AttFixCount] := r;
+    AttFixNum[AttFixCount] := AttPendLblNum;
+    AttFixFwd[AttFixCount] := AttPendLblFwd;
+    AttFixOrd[AttFixCount] := AttInstrOrd;
+    Inc(AttFixCount);
+    AsmI32(0);
+    Exit;
+  end;
+  v := AttParseAddExpr;
+  AttSkipSpace;
+  if not AttAtSeparator then Error('C: inline asm template has trailing text after ' + mn);
+  if (v >= -128) and (v <= 127) then begin AsmB($6A); AsmB(Integer(v and $FF)); end
+  else begin AsmB($68); AsmI32(v); end;
 end;
 
 procedure AttEncodeOne;
@@ -1611,6 +1708,16 @@ begin
           + '", which is not supported — only numeric local labels are');
   Inc(AttInstrOrd);
   AsmRipFixPos := -1;
+  AttInstrStart := AsmBytesCount;
+  if (mn[1] = '.') and (CaseEqual(mn, '.code32') or CaseEqual(mn, '.code64')) then
+  begin
+    if AttSinkText then
+      Error('C: inline asm template switches to ' + mn + ', which the i386 path does not support');
+    if not AttAtSeparator then Error('C: inline asm template has trailing text after ' + mn);
+    AttCode32 := CaseEqual(mn, '.code32');
+    Exit;
+  end;
+  if AttCode32 and AttCode32Special(mn) then Exit;
 
   { A zero-operand instruction is passed through unchanged: cmc, nop, ret and
     friends carry no AT&T suffix, so the base list must not see them.
@@ -1889,12 +1996,15 @@ begin
   AttLblCount := 0;
   AttFixCount := 0;
   AsmRipFixPos := -1;
+  AttCode32 := False;
   AttSkipSeparators;
   while not AttAtEnd do
   begin
     AttEncodeOne;
     AttSkipSeparators;
   end;
+  if AttCode32 then
+    Error('C: inline asm template ends in .code32; it must switch back with .code64');
   AttResolveLabels;
   AttEndBlock(startOff, len);
 end;
