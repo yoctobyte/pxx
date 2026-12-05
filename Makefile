@@ -7358,6 +7358,13 @@ test-nilpy: $(COMPILER)
 	@# `Unsupported tprepasswidechar size`, which is what makes the row a guard.
 	@./$(COMPILER) test/test_p_a_prepass_cannot_raise_an_error_directive.pas $(TESTTMP)/test_prepasserr26
 	@tools/expect_same.sh test_prepasserr26 "$$($(TESTTMP)/test_prepasserr26 | tail -n 2)" "$$(printf 'fails=0\nPREPASSERR OK')"
+	@# `{$$if X in S}` with S one unit away and S's TERMS one unit further
+	@# (FPC nld.pas:700 over cpuinfo over globtype), and the member in a unit's
+	@# THIRD enum behind one with an explicit value: the enum walk used to stop
+	@# at the first enum it met. Answers are fpc 3.2.2's.
+	@# bug-p-a-conditional-set-constant-whose-terms-live-two-units-away-declines
+	@./$(COMPILER) test/test_p_a_conditional_set_constant_terms_one_unit_further.pas $(TESTTMP)/test_condset2_26
+	@tools/expect_same.sh test_condset2_26 "$$($(TESTTMP)/test_condset2_26 | tail -n 2)" "$$(printf 'fails=0\nCONDSET2 OK')"
 	@# THE CONTROL THAT MUST NOT COMPILE, and it guards the direction that would
 	@# be WORSE than the bug: gating {$$error} on the pre-pass trades a false halt
 	@# for a SILENT one if the real pass stops raising it too, and {$$error} exists

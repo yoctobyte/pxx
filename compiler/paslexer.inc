@@ -2203,8 +2203,19 @@ function PasCondEnumOrdIn(const nm: AnsiString; lo, hi: Integer;
   a set test does not fail, it takes the other branch. So the moment this sees
   `:=` or `=` inside the body it stops and answers nothing, leaving the caller's
   diagnostic in place. Same governing rule as PasCondConstIntIn's `high(...)`
-  arm: decline, never guess. }
-var k, m, idx: Integer;
+  arm: decline, never guess.
+
+  AN ENUM THAT DOES NOT NAME nm IS SKIPPED, NOT THE END OF THE SEARCH. This
+  used to Exit after the FIRST enum declaration in the range whatever it held,
+  so a unit's second enum was invisible: FPC's globtype declares a dozen enums
+  before `toptimizerswitch`, so `cs_opt_level1` never resolved, so
+  `genericlevel1optimizerswitches = [cs_opt_level1,cs_opt_peephole]` declined,
+  and with it every set built on it (nld.pas:700). The explicit-value decline
+  above is kept exactly: once a body has an explicit value, the rest of THAT
+  body is scanned for nm, and nm there declines the whole answer -- skipping to
+  another enum is only for an enum that does not contain the name at all.
+  bug-p-a-conditional-set-constant-whose-terms-live-two-units-away-declines }
+var k, m, idx, pd: Integer;
     done: Boolean;
 begin
   { m, not k: FPC refuses assignment to a for-loop variable and pxx allows it,
@@ -2229,7 +2240,19 @@ begin
           if (m + 1 < hi) and
              ((Tokens[m + 1].Kind = tkAssign) or (Tokens[m + 1].Kind = tkEq)) then
           begin
-            done := True;   { positions stop meaning ordinals -- decline }
+            { positions stop meaning ordinals: if nm is anywhere in the rest
+              of THIS body, decline; otherwise this enum is not the one }
+            pd := 0;
+            while (m < hi) and not ((pd = 0) and (Tokens[m].Kind = tkRParen)) do
+            begin
+              if Tokens[m].Kind = tkLParen then Inc(pd)
+              else if Tokens[m].Kind = tkRParen then Dec(pd)
+              else if (Tokens[m].Kind = tkIdent) and (pd = 0) and
+                      CaseEqual(PasCondTokText(m), nm) then
+                Exit;   { PasCondEnumOrdIn is False: decline, never guess }
+              Inc(m);
+            end;
+            done := True;
           end
           else
           begin
@@ -2248,7 +2271,7 @@ begin
         else
           done := True;
       end;
-      Exit;   { the enum that started here is answered or declined; do not rescan }
+      { not in this enum: try the next declaration }
     end;
 end;
 

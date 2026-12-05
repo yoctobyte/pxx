@@ -7016,6 +7016,137 @@ begin
 
 end;
 
+function PasCondProbeLexUnit(const unm: AnsiString): Boolean;
+{ Resolve one used unit by name and APPEND its tokens to the stream, lexed the
+  way a probe lexes: quiet, from the command-line define and directive
+  baseline, from an empty {$if} stack, includes spliced. False, with nothing
+  appended, for a unit it cannot read as Pascal. The caller owns the rollback
+  (`TokCount := <where it was>`).
+
+  Split out of PasCondProbeUsedUnits so the set-constant question can lex the
+  units a probed unit names, at the SAME depth -- see that routine's
+  PCQ_SETCONST arm. Every discipline below was a measured failure first; that
+  is why there is one copy of it. }
+var rPath, rEmsg: AnsiString;
+    rIsC, rIsH, rIsPy: Boolean;
+    savedCondCount: Integer;
+    savedQuiet: Boolean;
+begin
+  Result := False;
+  UnitContent := '';
+  rIsC := False; rIsH := False; rIsPy := False;
+  rPath := ''; rEmsg := '';
+  ResolveUsesUnitSource(unm, LowerCase(unm), unm, False, False, 0, '',
+                        True, False, '', '', False, 0,
+                        rPath, rIsC, rIsH, rIsPy, rEmsg);
+  if (Length(UnitContent) = 0) or rIsC or rIsPy then Exit;
+  { each unit is lexed from the COMMAND-LINE baseline, which is
+    FPC's scoping rule for {$define} and the per-file directives --
+    the same reset ParseUsesUnitBody performs before a real load. }
+  PasResetDefinesToBaseline;
+  PasResetDirectivesToBaseline;
+  CurUnitDir := GetFilePath(rPath);
+  Inc(ProbeDepth);
+  { QUIET WHILE PROBING, for the reason the pre-pass is quiet: we
+    are lexing this unit to LOOK AT ITS DECLARATIONS, and its own
+    conditionals get evaluated on the way past with whatever the
+    probe can see, which is less than the real compile will see.
+    Without this, an unanswerable `{$if}` INSIDE the probed unit
+    raises a hard error from inside the probe and takes the whole
+    compile with it -- measured 2026-09-09 on FPC's globals.pas,
+    where probing it for `bestreal` re-entered its own
+    `{$if sizeof(bestreal)...}` one level down and died there
+    rather than answering. The real lex of that unit, when it
+    happens, evaluates the same directive with everything present
+    and reports it properly if it still cannot. }
+  savedQuiet := PasCondQuiet;
+  PasCondQuiet := True;
+  { AND THE PROBED UNIT LEXES FROM AN EMPTY {$if} STACK, which is
+    the same discipline as the two baseline resets above and was
+    the missing third. PasCondCount is per-FILE, and LexAppend runs
+    the file to its EOF, where `PasCondCount > 0` is reported as
+    `unterminated conditional directive`. Enter the probe from
+    inside ANY conditional -- depth 1 is enough -- and that check
+    fires on a perfectly balanced unit, because the count it sees
+    is the outer file's plus the probed file's.
+
+    THE PROBE ALSO RE-LEXES THE FILE IT IS CURRENTLY INSIDE, and
+    that is what makes the arithmetic visible rather than academic:
+    the walk scans the WHOLE token stream for `uses`, and when this
+    unit is itself being lexed through LexAppend the stream already
+    holds its PARENT's `uses <thisunit>`. So the probe resolves this
+    very file and lexes it again from the outer count. Measured
+    2026-09-09 on FPC's entfile.pas (2131 lines, 170 openers, 170
+    {$endif}) and reduced to 14+5+3 lines; `{$if declared(X)}` has
+    the same shape and had it first, so this is not new with the
+    const/alias questions -- it is one conditional deep in ANY unit
+    a used unit is probed from.
+    bug-p-a-conditional-probe-launched-inside-a-conditional-unbalances-the-stack }
+  savedCondCount := PasCondCount;
+  PasCondCount := 0;
+  { AND ITS INCLUDES ARE SPLICED FIRST, which is what this routine's
+    own header says it does and what it did not do. LexAppend is the
+    real lexer but it is not the whole front of it: a unit's `{$I}`
+    directives are expanded by ExpandIncludes, which ParseUsesUnitBody
+    calls before the real LexAppend of the same content and the probe
+    did not. So a name declared in an .inc was invisible, and so was
+    every name behind a define an .inc SETS: measured 2026-09-09,
+    globtype.pas declares `PUint = qword` inside
+    {$ifdef cpu64bitaddr}, and cpu64bitaddr is derived by
+    fpcdefs.inc -- so the probe skipped the whole arm, `PUint` read
+    as undeclared, and the two-hop walk
+    TConstPtrUInt -> PUint -> qword stopped one hop short on the
+    unit that 18 of FPC's 207 compiler units ask about. The
+    header's own census is the size of it: 151 of 400 FPC unit
+    interfaces (38%) contain an {$I}. }
+  ExpandIncludes(UnitContent, GetFilePath(rPath), '');
+  LexAppend(UnitContent);
+  PasCondCount := savedCondCount;
+  PasCondQuiet := savedQuiet;
+  Dec(ProbeDepth);
+  Result := True;
+end;
+
+function PasCondProbeLexUsesOf(lo, hi: Integer): Integer;
+{ The second hop of a set-constant probe: lex every unit the INTERFACE in
+  [lo, hi) names -- the `uses` clauses before `implementation`, which are the
+  only units an interface constant's terms can come from. Returns how many it
+  could not read. Path-form names are skipped for the reason
+  PasCondProbeUsedUnits gives. }
+var k, u, ci, unread: Integer;
+    unm: AnsiString;
+    isPathForm: Boolean;
+begin
+  unread := 0;
+  k := lo;
+  while k < hi do
+  begin
+    { `implementation` lexes as an identifier, not a keyword token }
+    if (Tokens[k].Kind = tkIdent) and
+       CaseEqual(PasCondTokText(k), 'implementation') then Break;
+    if Tokens[k].Kind = tkUses then
+    begin
+      u := k + 1;
+      while (u < hi) and (Tokens[u].Kind <> tkSemicolon) do
+      begin
+        if Tokens[u].Kind = tkIdent then
+        begin
+          unm := PasCondTokText(u);
+          isPathForm := False;
+          for ci := 1 to Length(unm) do
+            if unm[ci] = '/' then isPathForm := True;
+          if (not isPathForm) and (not PasCondProbeLexUnit(unm)) then
+            Inc(unread);
+        end;
+        Inc(u);
+      end;
+      k := u;
+    end;
+    Inc(k);
+  end;
+  Result := unread;
+end;
+
 function PasCondProbeUsedUnits(const nm: AnsiString;
                                arity, question: Integer): Boolean;
 { `{$if declared(X)}` WHERE X LIVES IN A USED UNIT.
@@ -7099,81 +7230,11 @@ begin
             move a real error to the preprocessor and blame a conditional. }
           if not isPathForm then
           begin
-            UnitContent := '';
-            rIsC := False; rIsH := False; rIsPy := False;
-            rPath := ''; rEmsg := '';
-            ResolveUsesUnitSource(unm, LowerCase(unm), unm, False, False, 0, '',
-                                  True, False, '', '', False, 0,
-                                  rPath, rIsC, rIsH, rIsPy, rEmsg);
-            if (Length(UnitContent) = 0) or rIsC or rIsPy then
+            savedTC := TokCount;
+            if not PasCondProbeLexUnit(unm) then
               Inc(unreadable)
             else
             begin
-              { each unit is lexed from the COMMAND-LINE baseline, which is
-                FPC's scoping rule for {$define} and the per-file directives --
-                the same reset ParseUsesUnitBody performs before a real load. }
-              PasResetDefinesToBaseline;
-              PasResetDirectivesToBaseline;
-              CurUnitDir := GetFilePath(rPath);
-              savedTC := TokCount;
-              Inc(ProbeDepth);
-              { QUIET WHILE PROBING, for the reason the pre-pass is quiet: we
-                are lexing this unit to LOOK AT ITS DECLARATIONS, and its own
-                conditionals get evaluated on the way past with whatever the
-                probe can see, which is less than the real compile will see.
-                Without this, an unanswerable `{$if}` INSIDE the probed unit
-                raises a hard error from inside the probe and takes the whole
-                compile with it -- measured 2026-09-09 on FPC's globals.pas,
-                where probing it for `bestreal` re-entered its own
-                `{$if sizeof(bestreal)...}` one level down and died there
-                rather than answering. The real lex of that unit, when it
-                happens, evaluates the same directive with everything present
-                and reports it properly if it still cannot. }
-              savedQuiet := PasCondQuiet;
-              PasCondQuiet := True;
-              { AND THE PROBED UNIT LEXES FROM AN EMPTY {$if} STACK, which is
-                the same discipline as the two baseline resets above and was
-                the missing third. PasCondCount is per-FILE, and LexAppend runs
-                the file to its EOF, where `PasCondCount > 0` is reported as
-                `unterminated conditional directive`. Enter the probe from
-                inside ANY conditional -- depth 1 is enough -- and that check
-                fires on a perfectly balanced unit, because the count it sees
-                is the outer file's plus the probed file's.
-
-                THE PROBE ALSO RE-LEXES THE FILE IT IS CURRENTLY INSIDE, and
-                that is what makes the arithmetic visible rather than academic:
-                the walk scans the WHOLE token stream for `uses`, and when this
-                unit is itself being lexed through LexAppend the stream already
-                holds its PARENT's `uses <thisunit>`. So the probe resolves this
-                very file and lexes it again from the outer count. Measured
-                2026-09-09 on FPC's entfile.pas (2131 lines, 170 openers, 170
-                {$endif}) and reduced to 14+5+3 lines; `{$if declared(X)}` has
-                the same shape and had it first, so this is not new with the
-                const/alias questions -- it is one conditional deep in ANY unit
-                a used unit is probed from.
-                bug-p-a-conditional-probe-launched-inside-a-conditional-unbalances-the-stack }
-              savedCondCount := PasCondCount;
-              PasCondCount := 0;
-              { AND ITS INCLUDES ARE SPLICED FIRST, which is what this routine's
-                own header says it does and what it did not do. LexAppend is the
-                real lexer but it is not the whole front of it: a unit's `{$I}`
-                directives are expanded by ExpandIncludes, which ParseUsesUnitBody
-                calls before the real LexAppend of the same content and the probe
-                did not. So a name declared in an .inc was invisible, and so was
-                every name behind a define an .inc SETS: measured 2026-09-09,
-                globtype.pas declares `PUint = qword` inside
-                {$ifdef cpu64bitaddr}, and cpu64bitaddr is derived by
-                fpcdefs.inc -- so the probe skipped the whole arm, `PUint` read
-                as undeclared, and the two-hop walk
-                TConstPtrUInt -> PUint -> qword stopped one hop short on the
-                unit that 18 of FPC's 207 compiler units ask about. The
-                header's own census is the size of it: 151 of 400 FPC unit
-                interfaces (38%) contain an {$I}. }
-              ExpandIncludes(UnitContent, GetFilePath(rPath), '');
-              LexAppend(UnitContent);
-              PasCondCount := savedCondCount;
-              PasCondQuiet := savedQuiet;
-              Dec(ProbeDepth);
               if question = PCQ_CONSTINT then
               begin
                 if PasCondConstIntIn(nm, savedTC, TokCount, PasCondProbeInt) then
@@ -7192,7 +7253,25 @@ begin
               else if question = PCQ_SETCONST then
               begin
                 if PasCondSetConstIn(nm, savedTC, TokCount, PasCondProbeSet, 0) then
-                  Result := True;
+                  Result := True
+                { ONE MORE HOP, AND ONLY ONE, AND NOT A NESTED PROBE. The set is
+                  declared in this unit but a TERM lives in a unit IT uses --
+                  FPC's cpuinfo `supported_optimizerswitches =
+                  genericlevel1optimizerswitches + ...` over globtype's sets,
+                  asked from nld.pas:700. This unit's tokens are still in the
+                  stream, so lex the units ITS interface names after them, at
+                  this same depth (the ProbeDepth guard stays: nothing here
+                  runs inside a probed unit's lexing), and resolve the set over
+                  the union. Capped at this one hop: a term two units further
+                  still declines, which is today's answer one level further
+                  out, and FPC's cyclic uses graph cannot recurse through it.
+                  bug-p-a-conditional-set-constant-whose-terms-live-two-units-away-declines }
+                else if PasCondNameDeclaredIn(nm, 0, savedTC, TokCount) then
+                begin
+                  PasCondProbeLexUsesOf(savedTC, TokCount);
+                  if PasCondSetConstIn(nm, savedTC, TokCount, PasCondProbeSet, 0) then
+                    Result := True;
+                end;
               end
               else if PasCondNameDeclaredIn(nm, arity, savedTC, TokCount) then
                 Result := True;

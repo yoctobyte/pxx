@@ -4,8 +4,8 @@ title: "`{$if X in S}` declines when S's TERMS live one unit further than S"
 track: P
 prio: 30
 type: bug
-status: open
-owner: ""
+status: done
+owner: claude-pxx
 found-by: frankb-56
 created: 2026-09-17
 tags: [conditional-directives, lexer, fpc-corpus, sets, probe]
@@ -80,3 +80,35 @@ is not knowable from here.
 - **Umbrella:** `umbrella-pxx-compiles-fpc-itself`
 - Parent: [[bug-p-a-conditional-directive-cannot-evaluate-in-over-a-set-constant]]
 - Sibling wall, same file, different cause: [[bug-p-an-unresolvable-sizeof-walks-every-arm-down-to-an-else-that-raises-fpcs-own-error]]
+
+## FIXED 2026-12-05 (claude-pxx)
+
+Two causes, and nld.pas:700 was behind the FIRST, which is not the one this
+ticket names.
+
+1. **The enum walk stopped at a unit's first enum.** `PasCondEnumOrdIn` exited
+   after the first `X = (` declaration in its range whatever it held, so a
+   member of any later enum never resolved. FPC's globtype declares a dozen
+   enums before `toptimizerswitch`, so `cs_opt_level1` failed, so even the
+   ONE-hop `genericlevel1optimizerswitches = [cs_opt_level1,cs_opt_peephole]`
+   declined. Now an enum that does not name the member is skipped. The
+   explicit-value guard is unchanged: once a body has an explicit value, nm
+   anywhere in the rest of THAT body still declines (the positional-enum
+   must-not-compile row still refuses, naming NOPE_POSITIONAL).
+2. **The two-hop terms: no nesting, and the ProbeDepth guard stays.** The
+   ticket's depth-indexed save stack is not needed. When the probed unit
+   declares the set but a term is missing, its tokens are still in the
+   stream, so the probe lexes the units ITS interface `uses` names after them,
+   at the same depth, and resolves over the union (PCQ_SETCONST arm of
+   PasCondProbeUsedUnits). The lexing discipline (quiet, baselines, empty
+   {$if} stack, includes) moved into one helper, PasCondProbeLexUnit, which
+   both hops call. **Cap: one extra hop.** A term two units further still
+   declines (measured with a four-unit fixture), which is today's answer one
+   level further out, and the cyclic uses graph cannot recurse through it.
+
+Corpus: tools/fpc_compiler_corpus_probe.sh over all 207 units, before and
+after: identical except nld, which now passes line 700 and stops at
+`1742: init is not a procedure or function` (a different wall).
+
+Test: test_p_a_conditional_set_constant_terms_one_unit_further (+
+condset2_base/condset2_mid), answers fpc 3.2.2's; master refuses it.
