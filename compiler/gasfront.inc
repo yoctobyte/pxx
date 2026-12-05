@@ -1061,6 +1061,25 @@ begin
     end;
     Exit;
   end;
+  { push $imm: 68 iw/id -> 6A ib when a constant fits a signed byte }
+  if (AsmBytes[opc] = $68) and (GasPhCount = 0) then
+  begin
+    if code16 then begin if has66 then k := 4 else k := 2; end
+    else if has66 then k := 2 else k := 4;
+    if n = opc + 1 + k then
+    begin
+      v := 0;
+      for i := 0 to k - 1 do v := v or (Int64(AsmBytes[n - k + i]) shl (8 * i));
+      if (k = 2) and (v >= $8000) then v := v - $10000;
+      if (k = 4) and (v >= $80000000) then v := v - $100000000;
+      if (v >= -128) and (v <= 127) then
+      begin
+        AsmBytes[opc] := $6A;
+        for i := 1 to k - 1 do GasDelByte(n, n - 1);
+      end;
+    end;
+    Exit;
+  end;
   { 80 /r ib on al }
   if (AsmBytes[opc] = $80) and ((AsmBytes[opc + 1] and $C7) = $C0) and (not rexB) and (n = opc + 3) then
   begin
@@ -1075,6 +1094,44 @@ begin
   begin
     AsmBytes[opc] := AsmBytes[opc] + $10;
     GasDelByte(n, n - 1);
+  end;
+end;
+
+{ .code32: an absolute address as gas writes it. The encoder's SIB no-base
+  form (mod=00 rm=100 SIB=25) is right in both modes; in 32-bit code the
+  shorter mod=00 rm=101 disp32 is absolute too (only 64-bit makes it
+  rip-relative), and mov between eax/ax/al and an absolute address is the
+  moffs form A0-A3. Rainyday's trampoline.S `movl OFF(x), %eax`: 7 bytes
+  -> 5. bug-gas-code32-absolute-addresses-take-the-long-form }
+procedure GasCode32Abs(var n: Integer);
+var k, i, pos, opc, modrm: Integer; v: Int64;
+begin
+  for k := 0 to GasPhCount - 1 do
+  begin
+    if not GasPhMem[k] then Continue;
+    if k = 0 then v := GAS_PH0 else v := GAS_PH1;
+    pos := -1;
+    for i := 2 to n - 4 do
+      if (AsmBytes[i] = (v and $FF)) and (AsmBytes[i+1] = ((v shr 8) and $FF)) and
+         (AsmBytes[i+2] = ((v shr 16) and $FF)) and (AsmBytes[i+3] = ((v shr 24) and $FF)) then
+        pos := i;
+    if (pos < 0) or (AsmBytes[pos - 1] <> $25) or ((AsmBytes[pos - 2] and $C7) <> $04) then Continue;
+    modrm := (AsmBytes[pos - 2] and $38) or $05;
+    AsmBytes[pos - 2] := modrm;
+    GasDelByte(n, pos - 1);
+    pos := pos - 1;
+    opc := pos - 2;
+    if (modrm = $05) and (opc >= 0) and (AsmBytes[opc] >= $88) and (AsmBytes[opc] <= $8B) and
+       ((opc = 0) or (AsmBytes[opc - 1] in [$66, $26, $2E, $36, $3E, $64, $65])) then
+    begin
+      case AsmBytes[opc] of
+        $8A: AsmBytes[opc] := $A0;
+        $8B: AsmBytes[opc] := $A1;
+        $88: AsmBytes[opc] := $A2;
+        $89: AsmBytes[opc] := $A3;
+      end;
+      GasDelByte(n, opc + 1);
+    end;
   end;
 end;
 
@@ -1257,6 +1314,7 @@ begin
       GasError('.code32: ' + what + ' needs a REX prefix (a 64-bit operand or r8-r15),'
                + ' which 32-bit code cannot encode');
     if GasCode16 then GasCode16Fix(mn, ops, what, n);
+    if not GasCode16 then GasCode32Abs(n);
   end;
   GasShortForms(n, GasCode16);
   { `sym(%rip)` was encoded as the absolute placeholder -- ModRM(mod=00,
@@ -1436,7 +1494,7 @@ begin
   end;
   if disp = '' then begin Result := spec; Exit; end;
   GasEval(disp, c, p, m);
-  if (p < 0) and (m < 0) and not (GasCode16 and (spec = '')) then
+  if (p < 0) and (m < 0) and not (GasCode32 and (spec = '')) then
   begin
     { a displacement is a disp32: say so instead of truncating it }
     if (c < -2147483648) or (c > 4294967295) then
@@ -1754,7 +1812,7 @@ begin
 end;
 
 procedure GasInstr(const mnIn, opsIn: AnsiString);
-var mn, ops, a0, a1: AnsiString; r: Integer; sel, pos0: Int64;
+var mn, ops, a0, a1: AnsiString; r, k, pos0Int: Integer; sel, pos0: Int64;
 begin
   mn := GasLower(mnIn);
   ops := GasTrim(opsIn);
@@ -1870,6 +1928,40 @@ begin
     Exit;
   end;
   if (mn = 'iret') or (mn = 'iretl') then begin GasEmitByte($CF); Exit; end;
+  { push $imm, width from the suffix and the mode: pushw is 2 bytes in every
+    mode (0x66 outside .code16), pushl 4 (0x66 in .code16; none in 64-bit
+    code), push the mode's default, pushq 8 (imm32 sign-extended). 6A ib
+    when a constant fits a byte, else 68 iw/id. The suffix used to be
+    ignored: `pushw $5` pushed 4 bytes in .code32 and left two stray bytes
+    in .code16. bug-gas-push-immediate-ignored-its-width-suffix }
+  if ((mn = 'push') or (mn = 'pushw') or (mn = 'pushl') or (mn = 'pushq')) and
+     (GasTrim(ops) <> '') and (GasTrim(ops)[1] = '$') then
+  begin
+    if (mn = 'pushw') or ((mn = 'push') and GasCode16) then r := 2
+    else if (mn = 'pushl') or ((mn = 'push') and GasCode32) then r := 4
+    else r := 8;
+    if (r = 4) and not GasCode32 then GasError('64-bit code has no pushl');
+    if (r = 8) and GasCode32 then GasError('32-bit code has no pushq');
+    a0 := Copy(GasTrim(ops), 2, Length(GasTrim(ops)) - 1);
+    GasEval(a0, sel, k, pos0Int);
+    { a symbolic pushq keeps the encoder's path: its imm32 is sign-extended,
+      so it needs R_X86_64_32S, which GasEmitValue does not write }
+    if (r = 8) and ((k >= 0) or (pos0Int >= 0)) then
+    begin
+      GasEncodeGeneric(mn, ops);
+      Exit;
+    end;
+    if ((r = 2) and not GasCode16) or ((r = 4) and GasCode16) then GasEmitByte($66);
+    if (k < 0) and (pos0Int < 0) and (sel >= -128) and (sel <= 127) then
+    begin
+      GasEmitByte($6A);
+      GasEmitByte(Integer(sel and $FF));
+      Exit;
+    end;
+    GasEmitByte($68);
+    if r = 2 then GasEmitValue(a0, 2) else GasEmitValue(a0, 4);
+    Exit;
+  end;
   { push/pop of a segment register: 06/0E/16/1E (pop 07/17/1F), fs/gs as
     0F A0/A8 (pop A1/A9); a w/l suffix that is not the mode's default gets
     0x66. GRUB's boot.S `pushw %ds`. feature-gas-code16-16-bit-addressing }

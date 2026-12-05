@@ -26,6 +26,11 @@ a:
 	cmpb	$0, (%bx,%di)
 	incw	(%bx)
 	pushw	2(%bp)
+	pushl	$5
+	pushw	$5
+	push	$1000
+	pushl	$b
+	pushw	$b
 	lodsb
 	lodsb	(%si), %al
 	lodsb	%cs:(%si), %al
@@ -46,7 +51,28 @@ a:
 	jmp	*%eax
 	call	*%ebx
 	jmp	*8(%esp)
+	call	*b
+	movl	b, %eax
+	movl	%eax, b
+	movw	b, %ax
+	movb	%al, b
+	movl	b, %ecx
+	addl	b, %edx
+	movl	0x7000, %eax
+	pushl	$16
+	pushw	$5
+	pushl	$1000
+	pushw	$1000
+	push	$5
+	pushl	$b
+	pushw	$b
 	.code64
+	pushq	$16
+	pushq	$-3
+	pushw	$5
+	pushw	$1000
+	push	$1000
+	pushq	$b
 b:	.long 0
 	.data 1
 v1:	.long 1
