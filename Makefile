@@ -4808,6 +4808,9 @@ test-nilpy: $(COMPILER)
 	# ReadStr reads a string as Read reads a Text file. fpc 3.2.2.
 	./$(COMPILER) test/readstr_reads_like_read.pas $(TESTTMP)/rstr26 > /dev/null
 	$(TESTTMP)/rstr26 | diff -u test/readstr_reads_like_read.expected -
+	# A QWord boxes into a Variant as varQWord and reads unsigned. fpc 3.2.2.
+	./$(COMPILER) test/a_qword_boxes_into_a_variant_as_varqword.pas $(TESTTMP)/vqw26 > /dev/null
+	$(TESTTMP)/vqw26 | diff -u test/a_qword_boxes_into_a_variant_as_varqword.expected -
 	# PWideChar -> UnicodeString length, AnsiString(w) narrowing. fpc 3.2.2.
 	./$(COMPILER) test/wide_payload_pwidechar_and_narrowing_cast.pas $(TESTTMP)/wpn26 > /dev/null
 	$(TESTTMP)/wpn26 | diff -u test/wide_payload_pwidechar_and_narrowing_cast.expected -

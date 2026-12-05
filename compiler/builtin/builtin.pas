@@ -1219,6 +1219,8 @@ begin
       treats them alike — the str path must too, or a 64-bit-tagged int (e.g. a
       binop result) formats as the empty string. }
     Result := StrInt(p^.Payload, 0)
+  else if p^.VType = 15 then
+    Result := StrQWord(QWord(p^.Payload), 0)      { VT_QWORD: unsigned }
   else if p^.VType = 3 then
     Result := FloatToStr(PDouble(@p^.Payload)^)
   else if p^.VType = 4 then
@@ -1260,7 +1262,7 @@ end;
 function VariantTagName(t: Int64): AnsiString;
 begin
   if t = 0 then Result := 'None'
-  else if (t = 1) or (t = 2) then Result := 'an integer'
+  else if (t = 1) or (t = 2) or (t = 15) then Result := 'an integer'
   else if t = 3 then Result := 'a float'
   else if t = 4 then Result := 'a boolean'
   else if t = 5 then Result := 'a character'
@@ -1458,8 +1460,8 @@ begin
     begin
       if p^.Payload <> 0 then Result := -1 else Result := 0;
     end
-  else if (p^.VType = 1) or (p^.VType = 2) then
-    Result := p^.Payload
+  else if (p^.VType = 1) or (p^.VType = 2) or (p^.VType = 15) then
+    Result := p^.Payload       { VT_QWORD: the same 64 bits, which `q := v` wants }
   else if p^.VType = 3 then
     { ROUND, not Trunc: FPC's variant conversion table rounds half-to-even, so
       `i := v` with v = 2.75 is 3 and with v = 3.5 is 4. Truncating answered 2
@@ -1534,6 +1536,8 @@ begin
     end
   else if (p^.VType = 1) or (p^.VType = 2) then
     Result := p^.Payload
+  else if p^.VType = 15 then
+    Result := QWord(p^.Payload)                    { VT_QWORD: unsigned }
   else if p^.VType = 0 then
     Result := 0.0
   else if (p^.VType = 6) or (p^.VType = 5) then

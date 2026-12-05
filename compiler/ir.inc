@@ -23202,8 +23202,12 @@ begin
   case tk of
     tyInteger, tyInt8, tyInt16, tyInt32: Result := VT_INT;
     tyInt64, tyNativeInt:                Result := VT_INT64;
-    tyUInt8, tyUInt16, tyUInt32, tyUInt64,
+    tyUInt8, tyUInt16, tyUInt32,
     tyNativeUInt, tyPointer:             Result := VT_INT64;
+    { The one source whose top bit is a VALUE, not a sign. Its own tag, so the
+      readers can print 18446744073709551615 rather than -1 (defs.inc VT_QWORD).
+      bug-a-a-wide-unsigned-literal-boxed-into-a-variant-stores-the-wrapped-value }
+    tyUInt64:                            Result := VT_QWORD;
     tyBoolean:                           Result := VT_BOOL;
     tyChar:                              Result := VT_CHAR;
     tyDouble, tySingle, tyExtended:      Result := VT_DOUBLE;

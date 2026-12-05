@@ -7257,7 +7257,7 @@ begin
     PMachineWord(dest)^ := 4;
     PInt64(Int64(dest) + 8)^ := Int64(v = 0);
   end
-  else if (tag = 1) or (tag = 2) then   { VT_INT, VT_INT64 }
+  else if (tag = 1) or (tag = 2) or (tag = 15) then   { VT_INT, VT_INT64, VT_QWORD }
   begin
     v := PInt64(Int64(src) + 8)^;
     PMachineWord(dest)^ := 1;
@@ -8242,6 +8242,8 @@ begin
     iv := PInt64(Int64(v) + 8)^;
     PXXWriteDecW(iv, 0, 0);
   end
+  else if tag = 15 then                        { VT_QWORD: the payload, unsigned }
+    PXXWriteDecW(PInt64(Int64(v) + 8)^, 1, 0)
   else if tag = 3 then  { VT_DOUBLE }
     PXXWriteFloatNat(Pointer(Int64(v) + 8))
   else if tag = 5 then  { VT_CHAR }

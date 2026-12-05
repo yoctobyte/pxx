@@ -2,7 +2,7 @@
 track: A
 prio: 30
 type: bug
-status: backlog
+status: done
 owner: ""
 created: 2026-09-04
 blocked-by: []
@@ -184,3 +184,11 @@ Two true statements about different things, and a pin manifest wants the second
 - The new **arm never fires** under `$(PXX_STABLE)`, because the pinned compiler
   does not emit tag 17. Under the pin these readers see `vtInt64` exactly as
   before.
+
+## Closed 2026-12-06: already fixed, re-measured
+
+At master 7ae88f3649, `p([x])` with `x: QWord = 18446744073709551615` and
+`writeln(a[0].VType)` prints 17 (`vtQWord`) under pxx and under fpc 3.2.2
+`-Mdelphi`. The summary above records the emit half (d210325a6) and the four
+lib readers (f4b288b16); the six asm-text readers are censused as unreachable.
+Nothing was left open, so this closes on the measurement (claude-pxx).

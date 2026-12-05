@@ -2,6 +2,8 @@
 track: A
 prio: 40
 type: bug
+status: done
+summary: "DONE 2026-12-06: a VT_QWORD tag (15). A tyUInt64 source, literal or variable, boxes under it as FPC boxes varQWord (21); write, to-string, to-double and VarType read it unsigned. Arithmetic and compare stay signed 64-bit, the same on every target (x86-64 does them inline, the rest in PXXVarBinOp), and that residual is recorded below."
 ---
 
 # A wide unsigned literal boxed into a Variant stores the wrapped value
@@ -98,3 +100,40 @@ builtinheap.pas, promocore.pas (8), pylib.pas (16), pyeval.pas,
 pyparser.inc (7), lib/rtl/variants.pas, json.pas and mimic_sqlite3.pas. Each
 reader of the tag (print, compare, arithmetic, VarType, conversions) needs a
 QWord arm, so this needs its own session.
+
+## Done 2026-12-06 (claude-pxx): VT_QWORD
+
+The ticket's own re-measure named the fix: a tag that carries unsignedness.
+
+- `VT_QWORD = 15` (defs.inc; the twins in lib/rtl/variants.pas).
+  VariantTagForTk, the one map every backend calls, gives it to tyUInt64.
+  The payload store is chosen by type kind, not tag, so the 32-bit targets
+  needed no change.
+- Readers: x86-64's inline EmitWriteVariant (EmitwriteUInt),
+  PXXWriteVariant (PXXWriteDecW unsigned), VariantToStr (StrQWord),
+  VariantToDouble (QWord), VariantToInt64 (the same bits: `q := v`),
+  VariantTagName, PXXVarNot, and in variants.pas VarType (varQWord),
+  VarIsNumeric and the comparator's integer branch.
+- Release and retain test explicit tags (string, object range, interface,
+  promo) or send tags >= 6 to a helper that does, so tag 15 is never
+  released. Checked on every inline release path.
+- NilPy never produces the tag, so pylib, pyeval and json are unchanged.
+
+Test a_qword_boxes_into_a_variant_as_varqword (fpc 3.2.2; -O2, i386,
+aarch64, arm32, riscv32, wasm32 by hand; valgrind clean).
+
+### Residual, deliberately not done
+
+Variant ARITHMETIC and COMPARE on a VT_QWORD value at or above 2^63 are
+still the signed 64-bit operation, as for VT_INT64. x86-64 does both inline
+(EmitVarBinOp) and the other five targets in PXXVarBinOp, so giving the tag
+unsigned semantics in one without the other would make targets disagree.
+Do both together if it is ever wanted. Below 2^63 the two readings agree.
+
+The fixed-point form of a double at 2^64 (`writeln(d:0:0)`) prints the exact
+binary value where fpc caps at 17 significant digits. That is
+decide-float-fixed-output-exact-or-fpc-17-digit-cap, not this ticket, so
+the test row prints `d / 1e19:0:6`.
+
+## Log
+- 2026-12-06 — VT_QWORD; resolved (claude-pxx).

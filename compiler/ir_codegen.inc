@@ -7119,6 +7119,8 @@ begin
   EmitAsmX64(['jz pInt']);
   EmitAsmX64(['cmp rax, %', VT_INT64]);
   EmitAsmX64(['jz pInt']);
+  EmitAsmX64(['cmp rax, %', VT_QWORD]);
+  EmitAsmX64(['jz pUInt']);
   EmitAsmX64(['cmp rax, %', VT_BOOL]);
   EmitAsmX64(['jz pBool']);
   EmitAsmX64(['cmp rax, %', VT_DOUBLE]);
@@ -7147,6 +7149,12 @@ begin
   EmitAsmX64(['pInt:']);
   EmitAsmX64(['mov rax, [rsp]', 'mov rax, [rax+8]']);   { addr; payload }
   EmitwriteInt;
+  EmitAsmX64(['jmp Lend']);
+
+  { VT_QWORD: the same payload, unsigned. bug-a-a-wide-unsigned-literal-boxed-into-a-variant-stores-the-wrapped-value }
+  EmitAsmX64(['pUInt:']);
+  EmitAsmX64(['mov rax, [rsp]', 'mov rax, [rax+8]']);
+  EmitwriteUInt;
   EmitAsmX64(['jmp Lend']);
 
   { bool: 0/1 -> False/True (Python spelling — the .npy print path; a Pascal

@@ -194,6 +194,7 @@ const
   VT_BOOL   = 4;
   VT_CHAR   = 5;
   VT_STRING = 6;
+  VT_QWORD  = 15;   { compiler/defs.inc: a QWord source, payload unsigned }
 
 type
   PTagWord = ^Int64;
@@ -219,6 +220,7 @@ begin
     VT_EMPTY:  Result := varEmpty;
     VT_INT:    Result := varInteger;
     VT_INT64:  Result := varInt64;
+    VT_QWORD:  Result := varQWord;
     VT_DOUBLE: Result := varDouble;
     VT_BOOL:   Result := varBoolean;
     VT_CHAR:   Result := varString;
@@ -264,7 +266,7 @@ function VarIsNumeric(const V: Variant): Boolean;
 var t: TVarType;
 begin
   t := RawTag(V);
-  Result := (t = VT_INT) or (t = VT_INT64) or (t = VT_DOUBLE);
+  Result := (t = VT_INT) or (t = VT_INT64) or (t = VT_QWORD) or (t = VT_DOUBLE);
 end;
 
 function VarIsStr(const V: Variant): Boolean;
@@ -347,7 +349,7 @@ begin
   isFloat := False;
   i := 0;
   d := 0;
-  if (t = VT_INT) or (t = VT_INT64) then
+  if (t = VT_INT) or (t = VT_INT64) or (t = VT_QWORD) then
     i := V
   else if t = VT_BOOL then
   begin

@@ -1856,6 +1856,14 @@ const
   VT_EMPTY   = 0;   { unassigned slot; payload ignored }
   VT_INT     = 1;   { payload = sign-extended Int64 }
   VT_INT64   = 2;   { payload = Int64 }
+  { payload = the same 8 bytes, read UNSIGNED. A QWord source boxes here, as FPC
+    boxes it as varQWord: a variant carries no other record of unsignedness, so
+    `v := q` and `v := 18446744073709551615` printed -1. Every reader that
+    takes VT_INT64 takes this as an integer; the ones where the reading shows
+    -- write, to-string, to-double, VarType -- read it unsigned. Arithmetic and
+    compare stay the signed 64-bit operation they are for VT_INT64, on every
+    target alike. Numbered 15, after VT_INTF_TAG: the tags below are dense. }
+  VT_QWORD   = 15;
   VT_DOUBLE  = 3;   { payload = IEEE-754 double bits }
   VT_BOOL    = 4;   { payload = 0/1 }
   VT_CHAR    = 5;   { payload = byte in low 8 bits }

@@ -3,7 +3,7 @@ slug: bug-b-copy-cannot-compile-at-all-on-the-frozen-string-path
 track: B
 type: bug
 prio: 45
-status: backlog
+status: done
 found: 2026-09-05
 found-by: frankD
 owner: ""
@@ -84,3 +84,11 @@ reading `-uPXX_MANAGED_STRING` as "managed mode on" and had a wrong ticket half
 drafted about managed strings. `FROZEN_PXXFLAGS := -uPXX_MANAGED_STRING` at
 `Makefile:134` is the line that says which way round it is, and the `{$ifdef}`
 probe is the two-second way to stop guessing.
+
+## Closed 2026-12-06: already fixed, re-measured
+
+At master 7ae88f3649, `-uPXX_MANAGED_STRING` on
+`var s: string[16]; begin s := Copy('abcdef',1,3); writeln(s); writeln(ParamStr(0)[1]) end.`
+compiles and prints `abc` then `/`: both refused rows from the table above now
+build and run. Fixed by an intervening change nobody attached here; closed on
+the measurement (claude-pxx).
