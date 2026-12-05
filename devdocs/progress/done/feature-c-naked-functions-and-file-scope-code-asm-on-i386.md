@@ -57,3 +57,10 @@ Test test/c_i386_naked_tail_jump.c (nlrx86's register-saving shape plus a
 `jmp` to a later local function, a `call` from a naked body and a `jmp puts`):
 rows c_naked386 (executable) and c_naked386o (object linked by gcc -m32
 -pie -Wl,-z,text, the tail jump crossing into gcc's object), equal to gcc -m32.
+- i386 inline asm: a memory operand with no suffix takes its width from the
+  register beside it, as gas does (`mov 28(%edx), %esi`; nlrx86.c nlr_jump
+  was refused with "cannot address 0 bytes").
+
+MicroPython i386 built with its own nlrx86.c (no MICROPY_NLR_SETJMP) passes
+the native/viper tests the setjmp build failed; full result in
+bug-a-i386-a-c-call-that-returns-twice-restores-esp-from-a-reused-slot.

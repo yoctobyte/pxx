@@ -4106,8 +4106,10 @@ end;
 procedure IRCallKeepRsp(callNode: Integer);
 var tmpSym: Integer;
 begin
-  if (TargetArch <> TARGET_X86_64) or (not CProgramMode) or (CurProc < 0) then Exit;
-  tmpSym := AllocVar('', tyInt64);
+  if ((TargetArch <> TARGET_X86_64) and (TargetArch <> TARGET_I386)) or
+     (not CProgramMode) or (CurProc < 0) then Exit;
+  if TargetArch = TARGET_I386 then tmpSym := AllocVar('', tyInteger)
+  else tmpSym := AllocVar('', tyInt64);
   if Syms[tmpSym].Kind <> skLocal then Exit;
   IRCallRspSlot[callNode] := tmpSym;
 end;
@@ -4256,6 +4258,12 @@ begin
   end
   else
     Result := IRAppend(IR_CALL, procIdx, firstArg, classIdx, 0, tk);
+  { i386 parks the caller's esp below the argument area of a C call, where
+    the next call's arguments land: a callee that returns twice (MicroPython's
+    nlr_push, any setjmp-alike that is not pxx's own stub) came back to a
+    clobbered slot. The frame keeps a copy. bug-a-i386-a-c-call-that-returns-twice-restores-esp-from-a-reused-slot }
+  if (TargetArch = TARGET_I386) and (ProcExternal[procIdx] or CProcUsesCAbi(procIdx)) then
+    IRCallKeepRsp(Result);
 end;
 
 function IRResolveCtorProc(node, classIdx: Integer): Integer;

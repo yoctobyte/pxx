@@ -4340,6 +4340,10 @@ begin
           EmitAsm386('and esp, 0xfffffff0');  { and esp, -16 }
           EmitB($81); EmitB($EC); EmitI32(base);         { sub esp, base }
           EmitB($89); EmitB($8C); EmitB($24); EmitI32(argBytes); { mov [esp+argBytes], ecx }
+          if IRCallRspSlot[node] >= 0 then
+          begin
+            EmitB($89); EmitB($8D); EmitI32(Syms[IRCallRspSlot[node]].Offset);  { mov [ebp+slot], ecx }
+          end;
           argNode := IRB[node];
           i := 0;
           if sret386 then sz := 4 else sz := 0;          { running arg offset (past the hidden pointer) }
@@ -4487,6 +4491,17 @@ begin
           { ...and the register words and any callee-popped stack words
             (the hidden pointer among them under regparm: I386ConvOf) }
           Dec(argBytes, cvPop386);
+          if IRCallRspSlot[node] >= 0 then
+          begin
+            { from the frame: a second return finds it intact. bug-a-i386-a-c-call-that-returns-twice-restores-esp-from-a-reused-slot }
+            EmitB($8B); EmitB($8D); EmitI32(Syms[IRCallRspSlot[node]].Offset);   { mov ecx, [ebp+slot] }
+            if X386AllocaBaseOff <> 0 then
+            begin
+              EmitB($03); EmitB($8D); EmitI32(X386AllocaBaseOff);                { add ecx, [ebp+base] }
+            end;
+            EmitAsm386('mov esp, ecx');
+          end
+          else
           if X386AllocaBaseOff = 0 then
           begin
             EmitB($8B); EmitB($A4); EmitB($24); EmitI32(argBytes); { mov esp, [esp+argBytes] }

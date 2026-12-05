@@ -20161,6 +20161,13 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== c_naked386: gcc -m32 absent, NOT verified ==="; \
 	fi
+	@# i386: a C callee that returns twice finds the caller's esp intact after a later call
+	@if gcc -m32 -w -o $(TESTTMP)/c_rtwice386_gcc test/c_i386_returns_twice_restores_esp.c 2>/dev/null; then \
+	  ./$(COMPILER) --target=i386 test/c_i386_returns_twice_restores_esp.c $(TESTTMP)/c_rtwice386 > /dev/null || { echo "c_rtwice386 compile FAIL"; exit 1; }; \
+	  tools/expect_same.sh c_rtwice386 "$$(tools/run_target.sh i386 $(TESTTMP)/c_rtwice386)" "$$($(TESTTMP)/c_rtwice386_gcc)" || exit 1; \
+	else \
+	  echo "=== c_rtwice386: gcc -m32 absent, NOT verified ==="; \
+	fi
 	./$(COMPILER) test/c_packed_bitfield_crosses_its_unit.c $(TESTTMP)/c_pkbfx26 > /dev/null
 	./$(COMPILER) -O2 test/c_packed_bitfield_crosses_its_unit.c $(TESTTMP)/c_pkbfx26_o2 > /dev/null
 	gcc -w -o $(TESTTMP)/c_pkbfx26_gcc test/c_packed_bitfield_crosses_its_unit.c

@@ -296,6 +296,7 @@ end;
   above this point is identical for both. }
 function AttEmitInstr(const mn: AnsiString; nops: Integer): Boolean;
 var line: AnsiString;
+    k: Integer;
 begin
   if not AttSinkText then
   begin
@@ -305,6 +306,14 @@ begin
   if not AttKnows386(mn) then begin Result := False; Exit; end;
   if nops > 2 then
     Error('C: inline asm on i386 cannot write the three-operand form of ' + mn);
+  { a memory operand with no suffix to size it takes the width of the
+    register beside it, as gas does: `mov 28(%edx), %esi` is a dword.
+    MicroPython's py/nlrx86.c nlr_jump. feature-c-naked-functions-and-file-scope-code-asm-on-i386 }
+  if nops = 2 then
+    for k := 0 to 1 do
+      if ((AsmOpKind[k] = AOP_MEM) or (AsmOpKind[k] = AOP_MEMR)) and (AsmOpSize[k] = 0) and
+         (AsmOpKind[1 - k] = AOP_REG) and (AsmOpSize[1 - k] > 0) then
+        AsmOpSize[k] := AsmOpSize[1 - k];
   line := mn;
   AttSizeAny := CaseEqual(mn, 'sgdt') or CaseEqual(mn, 'sidt') or
                 CaseEqual(mn, 'lgdt') or CaseEqual(mn, 'lidt');
