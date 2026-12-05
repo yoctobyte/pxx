@@ -639,7 +639,15 @@ begin
                 (SymElemDynDepth[ASTIVal[ASTLeft[node]]] > 0) then
           { Indexing a FIXED array whose element is a dynamic array
             (`array[..] of TA`): the element is a dyn array of this depth. }
-          Result := SymElemDynDepth[ASTIVal[ASTLeft[node]]];
+          Result := SymElemDynDepth[ASTIVal[ASTLeft[node]]]
+        else if (ASTKind[ASTLeft[node]] = AN_FIELD) and
+                (RecFieldElemDynDepth(ResolveNodeRec(ASTLeft[ASTLeft[node]]),
+                                      GetASTIdentName(ASTLeft[node])) > 0) then
+          { ...and the same for a FIXED-array FIELD whose element is a dynamic
+            array (`r.parts[i]`, `parts: array[1..3] of TDyn`).
+            bug-p-a-record-field-of-a-named-fixed-array-of-dynamic-arrays-loses-its-element-depth }
+          Result := RecFieldElemDynDepth(ResolveNodeRec(ASTLeft[ASTLeft[node]]),
+                                         GetASTIdentName(ASTLeft[node]));
       end;
   end;
 end;

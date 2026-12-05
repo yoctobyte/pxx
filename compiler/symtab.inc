@@ -2942,7 +2942,7 @@ begin
   SetLength(UFldPtrElemStrTk, n);
   SetLength(UFldPtrDepth, n);   SetLength(UFldPtrBaseTk, n);    SetLength(UFldPtrBaseRec, n);
   SetLength(UFldProcSig, n);    SetLength(UFldElemProcSig, n);  SetLength(UFldIsArray, n);
-  SetLength(UFldArrLen, n);     SetLength(UFldDynDepth, n);     SetLength(UFldPub, n);
+  SetLength(UFldArrLen, n);     SetLength(UFldDynDepth, n); SetLength(UFldElemDynDepth, n);     SetLength(UFldPub, n);
   SetLength(UFldVis, n);        SetLength(UFldStrCap, n);       SetLength(UFldIsSub, n);
   SetLength(UFldSubLo, n);      SetLength(UFldSubHi, n);        SetLength(UFldSetEnumId, n);
   SetLength(UFldSemId, n);
@@ -3009,6 +3009,7 @@ begin
       UFldStrElemTk[dst+k] := UFldStrElemTk[src];
       UFldIsArray[dst+k] := UFldIsArray[src];  UFldArrLen[dst+k] := UFldArrLen[src];
       UFldDynDepth[dst+k] := UFldDynDepth[src];
+      UFldElemDynDepth[dst+k] := UFldElemDynDepth[src];
       UFldArrNDims[dst+k] := UFldArrNDims[src];
       UFldBitWidth[dst+k] := UFldBitWidth[src];
       UFldBitShift[dst+k] := UFldBitShift[src];
@@ -3102,6 +3103,7 @@ begin
   UFldIsArray[fi] := False;
   UFldArrLen[fi] := 1;
   UFldDynDepth[fi] := 0;
+  UFldElemDynDepth[fi] := 0;
   UFldArrNDims[fi] := 0;
   UFldBitWidth[fi] := 0;
   UFldBitShift[fi] := 0;
@@ -4161,6 +4163,21 @@ begin
   CheckBuiltinRecField(REC_TMETHODFIXUP, 'Kind', 8, tyInteger, REC_NONE, False);
 end;
 
+function RecFieldElemDynDepth(rec: Integer; const field: AnsiString): Integer;
+{ A FIXED-array field whose ELEMENT is a dynamic array: the element's depth,
+  else 0. The field twin of SymElemDynDepth (see UFldElemDynDepth).
+  bug-p-a-record-field-of-a-named-fixed-array-of-dynamic-arrays-loses-its-element-depth }
+var fi: Integer; field2: AnsiString;
+begin
+  Result := 0;
+  if rec >= REC_UCLASS_BASE then
+  begin
+    field2 := field;
+    fi := FindUField(rec - REC_UCLASS_BASE, field2);
+    if fi >= 0 then Result := UFldElemDynDepth[fi];
+  end;
+end;
+
 function RecFieldDynDepth(rec: Integer; const field: AnsiString): Integer;
 { Dynamic-array nesting of a class/record field: 0 if the field is not a
   dynamic array, else 1 for `array of T`, 2 for `array of array of T`, ... }
@@ -4305,6 +4322,9 @@ begin
   if not RecFieldIsArray(rec, field2) then Exit;
   { a dynamic-array field is a reference }
   if RecFieldDynDepth(rec, field2) > 0 then begin Result := TARGET_PTR_SIZE; Exit; end;
+  { ...and a FIXED array of them holds one handle per slot, whatever the base
+    element's size (UFldElemDynDepth). }
+  if RecFieldElemDynDepth(rec, field2) > 0 then Result := TARGET_PTR_SIZE;
   { builtin descriptor records carry a plain element count and no dim table }
   cnt := BuiltinRecFieldCount(rec);
   if cnt > 0 then
@@ -4352,7 +4372,8 @@ begin
       begin Result := True; Exit; end;
     { A dynamic-array field holds a heap handle that must be zero-initialised,
       retained on record copy, and released on finalization. }
-    if UFldIsArray[base + i] and (UFldArrLen[base + i] = -1) then
+    if UFldIsArray[base + i] and ((UFldArrLen[base + i] = -1) or
+                                  (UFldElemDynDepth[base + i] > 0)) then
       begin Result := True; Exit; end;
     { `inclIntf` counts a COM/ARC interface field — a refcounted handle that a
       copy must retain and a finalization must release. BOTH callers pass True
@@ -11124,7 +11145,8 @@ begin
     begin
       fr := UFldRec_[fi];
       { A dyn-array field holds a handle; the elements are never copied here. }
-      if UFldIsArray[fi] and (UFldArrLen[fi] = -1) then fr := REC_NONE;
+      if UFldIsArray[fi] and ((UFldArrLen[fi] = -1) or (UFldElemDynDepth[fi] > 0)) then
+        fr := REC_NONE;   { ...or a fixed run of handles (UFldElemDynDepth) }
       if fr <> REC_NONE then
       begin
         es := RecSize(fr);

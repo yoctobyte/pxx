@@ -18,11 +18,30 @@
 
 procedure EmitLayoutRTTI; forward;
 
+function FieldIsDynHandleSlots(fi: Integer): Boolean;
+{ Does this field hold dynamic-array HANDLES -- one (`array of T`) or a fixed
+  run of them (`array[1..3] of TDyn`, UFldElemDynDepth)? The descriptor writers
+  and the managed-record gate ask this one question; the second shape is a
+  kind-2 member whose arrCount is the fixed length, which the runtime walk
+  already strides at pointer size.
+  bug-p-a-record-field-of-a-named-fixed-array-of-dynamic-arrays-loses-its-element-depth }
+begin
+  FieldIsDynHandleSlots := UFldIsArray[fi] and
+    ((UFldArrLen[fi] = -1) or (UFldElemDynDepth[fi] > 0));
+end;
+
+function FieldHandleDynDepth(fi: Integer): Integer;
+{ The nesting of each handle FieldIsDynHandleSlots describes. }
+begin
+  if UFldElemDynDepth[fi] > 0 then FieldHandleDynDepth := UFldElemDynDepth[fi]
+  else FieldHandleDynDepth := UFldDynDepth[fi];
+end;
+
 function FieldIsManaged(fi: Integer): Boolean;
 begin
   FieldIsManaged := False;
   if UFldTk[fi] = Ord(tyAnsiString) then FieldIsManaged := True
-  else if UFldIsArray[fi] and (UFldArrLen[fi] = -1) then FieldIsManaged := True
+  else if FieldIsDynHandleSlots(fi) then FieldIsManaged := True
   else if (UFldTk[fi] = Ord(tyRecord)) and RecordHasManagedFields(UFldRec_[fi]) then FieldIsManaged := True;
 end;
 
@@ -75,7 +94,7 @@ function FieldSlotIsWalkable(fi: Integer): Boolean;
   for an undescribed member, which is the opposite direction from the gate bug
   in RecordHasManagedFieldsDepth2 and the reason this survived it. }
 begin
-  FieldSlotIsWalkable := not (UFldIsArray[fi] and (UFldArrLen[fi] = -1));
+  FieldSlotIsWalkable := not FieldIsDynHandleSlots(fi);
 end;
 
 function RecordDescMember(fi: Integer): Boolean;
@@ -2130,7 +2149,7 @@ begin
         if RecordDescMember(fi) then
         begin
           Inc(mCount);
-          if UFldIsArray[fi] and (UFldArrLen[fi] = -1) then
+          if FieldIsDynHandleSlots(fi) then
             Inc(dCount);
         end;
       end;
@@ -2161,7 +2180,7 @@ begin
           if ClassFieldNeedsFinal(fi) then
           begin
             Inc(mCount);
-            if UFldIsArray[fi] and (UFldArrLen[fi] = -1) then
+            if FieldIsDynHandleSlots(fi) then
               Inc(dCount);
           end;
           { a kind-8 member is ADDITIONAL to whatever kind the same field
@@ -2232,7 +2251,7 @@ begin
             for interface-before-record, in a second pair. A FIXED-length array
             of strings still lands on the string arm below and is still correct:
             arrCount carries its length and the walk strides by pointer size. }
-          if UFldIsArray[fi] and (UFldArrLen[fi] = -1) then
+          if FieldIsDynHandleSlots(fi) then
             mKind := 2
           else if UFldTk[fi] = Ord(tyAnsiString) then
             mKind := 1
@@ -2276,7 +2295,7 @@ begin
 
             PatchDataI32(dynDescOff + 0, 2); { Kind = 2 (DynArray) }
 
-            depth := UFldDynDepth[fi];
+            depth := FieldHandleDynDepth(fi);
             { ASK ManagedElemKind, do not respell it. This spelled out kinds 1
               and 3 only, so a FIELD holding `array of Variant` or `array of
               <interface>` got baseKind 0 and its elements were never walked:
@@ -2389,7 +2408,7 @@ begin
               ordering above, same reason, same bug. Grepped for it rather than
               fixing one arm: `array of AnsiString` was misdescribed as a String
               member in BOTH descriptor writers. }
-            if UFldIsArray[fi] and (UFldArrLen[fi] = -1) then
+            if FieldIsDynHandleSlots(fi) then
               mKind := 2
             else if UFldTk[fi] = Ord(tyAnsiString) then
               mKind := 1
@@ -2435,7 +2454,7 @@ begin
 
               PatchDataI32(dynDescOff + 0, 2); { Kind = 2 (DynArray) }
 
-              depth := UFldDynDepth[fi];
+              depth := FieldHandleDynDepth(fi);
               { The class-layout twin of the record-layout site above: ask
                 ManagedElemKind rather than respelling kinds 1 and 3, so an
                 `array of Variant` or `array of <interface>` FIELD gets its

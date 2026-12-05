@@ -9148,6 +9148,7 @@ var
   UFldElemProcSig : array of Integer; { POINTER-to-fn-ptr field (`ft *pf`): sig of the pointee fn-pointer, so `(*s.pf)(args)` finds the callee sig UFldProcSig drops; -1 = field not ptr-to-fn-ptr }
   UFldIsArray : array of Boolean;
   UFldArrLen  : array of Integer;
+  UFldElemDynDepth : array of Integer; { FIXED-array field whose ELEMENT is a dynamic array (`parts: array[1..3] of TDyn`): the element's dyn depth, 0 = element not dynamic. The field twin of SymElemDynDepth: UFldIsArray/UFldArrLen describe the fixed outer array, UFldTk/UFldRec_ the element's BASE type, and each slot is a pointer-sized handle. Kept apart from UFldDynDepth because every reader of that one takes it to mean the field itself is a handle. bug-p-a-record-field-of-a-named-fixed-array-of-dynamic-arrays-loses-its-element-depth }
   UFldDynDepth : array of Integer; { dynamic-array field nesting: 0 = not a dynamic array, 1 = array of T, 2 = array of array of T, ... (UFldArrLen = -1 also marks dynamic, mirroring the symbol convention) }
   UFldPub    : array of Integer;  { 1 = published, 0 = other }
   UFldVis    : array of Integer;  { member visibility: VIS_PUBLIC/PROTECTED/PRIVATE/STRICT_PROTECTED/STRICT_PRIVATE. Enforced only under StrictVisibility. }

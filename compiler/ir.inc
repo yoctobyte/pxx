@@ -3666,6 +3666,17 @@ begin
       Result := IRAppend(IR_INDEX, baseAddr, indexNode, lo, elemSize, Ord(tyPointer));
       Exit;
     end;
+    { ...and the same for a FIXED-array FIELD whose element is a dynamic array
+      (`r.parts[i]`): measured stride 4 (the base LongInt) for 8-byte handle
+      slots before this. bug-p-a-record-field-of-a-named-fixed-array-of-dynamic-arrays-loses-its-element-depth }
+    if (ASTKind[baseNode] = AN_FIELD) and
+       (RecFieldElemDynDepth(ResolveNodeRec(ASTLeft[baseNode]),
+                             GetASTIdentName(baseNode)) > 0) then
+    begin
+      elemSize := TARGET_PTR_SIZE;
+      Result := IRAppend(IR_INDEX, baseAddr, indexNode, lo, elemSize, Ord(tyPointer));
+      Exit;
+    end;
 
     { The element kind comes from ASTTk[node], which the PARSER now sets to
       tyWideChar for a UTF-16 string index -- the one site that decides a string

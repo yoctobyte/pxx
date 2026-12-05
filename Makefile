@@ -7371,6 +7371,18 @@ test-nilpy: $(COMPILER)
 	@# bug-p-a-with-scoped-procedural-field-cannot-be-called-with-parentheses
 	@./$(COMPILER) test/with_scoped_procedural_field_call.pas $(TESTTMP)/withpfc26 > /dev/null
 	@$(TESTTMP)/withpfc26 | diff -u test/with_scoped_procedural_field_call.expected -
+	# A record/object/class FIELD that is a fixed array of dynamic arrays (named
+	# alias, inline alias, inline `array of`): each slot is a handle -- SizeOf,
+	# Length/SetLength (also through implicit Self, FPC cmsgs.pas:132), copy and
+	# finalisation. fpc 3.2.2 the oracle; the census row was live=1807 for 2000
+	# trips before the field became a kind-2 descriptor member.
+	# bug-p-a-record-field-of-a-named-fixed-array-of-dynamic-arrays-loses-its-element-depth
+	@./$(COMPILER) test/fixed_array_of_dynamic_arrays_as_a_field.pas $(TESTTMP)/fadf26 > /dev/null
+	@$(TESTTMP)/fadf26 | diff -u test/fixed_array_of_dynamic_arrays_as_a_field.expected -
+	@./$(COMPILER) -O2 test/fixed_array_of_dynamic_arrays_as_a_field.pas $(TESTTMP)/fadf26o2 > /dev/null
+	@$(TESTTMP)/fadf26o2 | diff -u test/fixed_array_of_dynamic_arrays_as_a_field.expected -
+	@./$(COMPILER) -dPXX_ALLOC_CENSUS test/fixed_array_of_dynamic_arrays_as_a_field.pas $(TESTTMP)/fadf26c > /dev/null 2>&1
+	@tools/assert_no_leak.sh fixed_array_of_dyn_field 100 $(TESTTMP)/fadf26c
 	@# THE CONTROL THAT MUST NOT COMPILE, and it guards the direction that would
 	@# be WORSE than the bug: gating {$$error} on the pre-pass trades a false halt
 	@# for a SILENT one if the real pass stops raising it too, and {$$error} exists

@@ -6114,7 +6114,7 @@ procedure ParseFieldDeclInto(ci: Integer; var curFieldOff, classAlign: Integer;
   a different path would compile every line of that file and fail its pairs.
   refactor-p-the-field-declaration-parser-exists-twice }
 var
-  arrLen, fAi, fAlign, fDynDepth, fRec, fSize, fStrCap: Integer;
+  arrLen, fAi, fAlign, fDynDepth, fRec, fSize, fStrCap, fElemDyn, fElemAi: Integer;
   hiVal, loVal, i, nFldNames, fni, fNDims: Integer;
   tdLo, tdHi, tdi: Integer;
   fSem: Integer;   { enum type index of the field's type (its ELEMENT type when the field is an array), else -1 }
@@ -6145,6 +6145,7 @@ begin
   arrLen := 1;
   fIsDyn := False;
   fDynDepth := 0;
+  fElemDyn := 0;
   fNDims := 0;
   { `entries: packed array[0..0] of TRec;` (fcl-fpcunit's testutils) — `packed`
     is legal on an array field, not just on a record. It only affects ELEMENT
@@ -6179,9 +6180,41 @@ begin
       end;
       Expect(tkRBrack, ']');
       Expect(tkOf, 'of');
-      fTk := ParseTypeKind;
-      fRec := LastTypeRecId;
-      fSem := LastTypeSemId;
+      { ...OF A DYNAMIC ARRAY, inline (`array of T`, nested) or named (`TDyn`):
+        each slot is a handle, and the element depth is recorded rather than
+        collapsed to the base scalar (which ParseTypeKind does for the alias
+        and refuses for the inline spelling). FPC cmsgs.pas:56.
+        bug-p-a-record-field-of-a-named-fixed-array-of-dynamic-arrays-loses-its-element-depth }
+      fElemAi := -1;
+      if CurTok.Kind = tkIdent then fElemAi := FindArrayType(CurTok.SVal);
+      if CurTok.Kind = tkArray then
+      begin
+        while CurTok.Kind = tkArray do
+        begin
+          Next;
+          Inc(fElemDyn);
+          Expect(tkOf, 'of');
+        end;
+        fTk := ParseTypeKind;
+        fRec := LastTypeRecId;
+        fSem := LastTypeSemId;
+      end
+      else if (fElemAi >= 0) and ArrTypeIsDyn[fElemAi] then
+      begin
+        fElemDyn := ArrTypeDynDepth[fElemAi];
+        fTk := IntToTypeKind(ArrTypeElemTk[fElemAi]);
+        fRec := ArrTypeElemRec[fElemAi];
+        fSem := ArrTypeElemEnumId[fElemAi];
+        fStrCap := ArrTypeElemStrCap[fElemAi];
+        LoadPointeeFromArrType(fElemAi);
+        Next;   { consume the element alias }
+      end
+      else
+      begin
+        fTk := ParseTypeKind;
+        fRec := LastTypeRecId;
+        fSem := LastTypeSemId;
+      end;
       isArr := True;
     end
     else
@@ -6265,6 +6298,10 @@ begin
       fRec := ArrTypeElemRec[fAi];
       fSem := ArrTypeElemEnumId[fAi];
       LoadPointeeFromArrType(fAi);
+      { `TFD = array[..] of TDyn`: the alias row already knows its elements are
+        handles (ArrTypeElemDynDepth, the variable fix); the field takes it too. }
+      fElemDyn := ArrTypeElemDynDepth[fAi];
+      if fElemDyn > 0 then fStrCap := ArrTypeElemStrCap[fAi];
       if ArrTypeNDims[fAi] >= 2 then
       begin
         fNDims := ArrTypeNDims[fAi];
@@ -6292,9 +6329,9 @@ begin
       fSem := LastTypeSemId;
     end;
   end;
-  if fIsDyn then
+  if fIsDyn or (fElemDyn > 0) then
   begin
-    fSize := TARGET_PTR_SIZE;
+    fSize := TARGET_PTR_SIZE;   { a handle; times arrLen below for the fixed outer array }
     fAlign := TARGET_PTR_SIZE;
   end
   else if fTk = tyString then
@@ -6387,6 +6424,7 @@ begin
     if fIsDyn then UFldArrLen[UFldCount-1] := -1
     else UFldArrLen[UFldCount-1] := arrLen;
     UFldDynDepth[UFldCount-1] := fDynDepth;
+    UFldElemDynDepth[UFldCount-1] := fElemDyn;
     if fNDims >= 2 then
     begin
       UFldArrNDims[UFldCount-1] := fNDims;
