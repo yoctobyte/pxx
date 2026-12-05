@@ -8050,7 +8050,7 @@ begin
           { Built-in typecast }
           castTk := tyUnknown;
           if CaseEqual(name, 'pchar') or CaseEqual(name, 'pansichar') or
-             CaseEqual(name, 'pwidechar') then
+             IsPWideCharTypeName(name) then
           begin
             { PChar(s): yields a C `const char*` into the string's char data.
               Lowered specially (sentinel -2) to skip the inline length prefix
@@ -8090,7 +8090,7 @@ begin
               far from its cause. The real unblock is retiring the gate, which
               is measured and ticketed as
               chore-a-decide-whether-widestring-can-come-out-from-behind-pxx-wide-payload. }
-            if CaseEqual(name, 'pwidechar') then
+            if IsPWideCharTypeName(name) then
             begin
               if not PasDefineExists('PXX_WIDE_PAYLOAD') then
                 Error('PWideChar(...) needs {$define PXX_WIDE_PAYLOAD}: without it a ' +

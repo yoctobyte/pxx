@@ -10617,6 +10617,18 @@ begin
   Result := True;
 end;
 
+function IsPWideCharTypeName(const nm: AnsiString): Boolean;
+{ The built-in PWideChar, under either of FPC's names: the system unit declares
+  `PUnicodeChar = ^UnicodeChar` and UnicodeChar is an alias of WideChar, so the
+  two are one type. Asked by every site that recognises the name, so an alias
+  cannot answer differently from the original at one of them -- the shape
+  `unicodechar` already has beside `widechar` (pasparser_lval.inc). FPC's
+  widestr.pas:43 (`function asconstpunicodechar: PUnicodeChar`) was the first
+  failure of 12 corpus units. }
+begin
+  IsPWideCharTypeName := CaseEqual(nm, 'pwidechar') or CaseEqual(nm, 'punicodechar');
+end;
+
 { TRUE when a parameterised topic selects `name` — an exact (case-insensitive)
   match or `*`. }
 function PxxDbgWants(const prefix, name: AnsiString): Boolean;

@@ -358,7 +358,7 @@ begin
   Result := CaseEqual(nm, 'shortstring') or CaseEqual(nm, 'textfile')
          or CaseEqual(nm, 'file')
          or CaseEqual(nm, 'pchar') or CaseEqual(nm, 'pansichar')
-         or CaseEqual(nm, 'pwidechar');
+         or IsPWideCharTypeName(nm);
 end;
 
 { A SUBRANGE'S BOUNDS DO NOT HAVE TO BE LITERALS, and until 2026-09-05 this
@@ -1313,7 +1313,7 @@ begin
            (CaseEqual(lo, 'widestring') or CaseEqual(lo, 'unicodestring')) then
           LastTypeStrElemTk := tyWideChar;
       end
-      else if (not tnUserDecl) and (CaseEqual(lo, 'pwidechar')) then
+      else if (not tnUserDecl) and IsPWideCharTypeName(lo) then
       begin
         { tyWideChar, not tyUInt16 — the element of a PWideChar IS a WideChar,
           and `WriteLn(p^)` printed the ordinal for exactly as long as this said

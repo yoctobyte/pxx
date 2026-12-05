@@ -27692,6 +27692,11 @@ test-core: $(COMPILER)
 	# at all, and test_widestring_alias_gate pins the other direction.
 	./$(COMPILER) test/test_overload_pchar_and_pwidechar_are_two_overloads.pas $(TESTTMP)/test_ovlpchar26
 	tools/expect_same.sh test_ovlpchar26 "$$($(TESTTMP)/test_ovlpchar26)" "$$(cat test/test_overload_pchar_and_pwidechar_are_two_overloads.expected)"
+	# PUnicodeChar is FPC's other name for PWideChar (IsPWideCharTypeName):
+	# declaration, function result, cast, SizeOf, pointer math. FPC
+	# widestr.pas:43 was the first failure of 12 corpus units. fpc 3.2.2.
+	./$(COMPILER) test/punicodechar_is_pwidechar.pas $(TESTTMP)/punicodechar26 > /dev/null
+	$(TESTTMP)/punicodechar26 | diff -u test/punicodechar_is_pwidechar.expected -
 	./$(COMPILER) test/test_overload_widestring_and_ansistring_are_two_overloads.pas $(TESTTMP)/test_ovlwide26
 	tools/expect_same.sh test_ovlwide26 "$$($(TESTTMP)/test_ovlwide26)" "$$(cat test/test_overload_widestring_and_ansistring_are_two_overloads.expected)"
 	# ...and the METHOD half, which needed three fixes where the free-routine

@@ -980,7 +980,7 @@ begin
   else if CaseEqual(nm, 'sizeuint') then SpecCanonBuiltinName := 'SizeUInt'
   else if CaseEqual(nm, 'pointer') then SpecCanonBuiltinName := 'Pointer'
   else if CaseEqual(nm, 'pchar') then SpecCanonBuiltinName := 'PChar'
-  else if CaseEqual(nm, 'pwidechar') then SpecCanonBuiltinName := 'PWideChar'
+  else if IsPWideCharTypeName(nm) then SpecCanonBuiltinName := 'PWideChar'
   else if CaseEqual(nm, 'variant') then SpecCanonBuiltinName := 'Variant'
   else if CaseEqual(nm, 'olevariant') then SpecCanonBuiltinName := 'OleVariant';
 end;

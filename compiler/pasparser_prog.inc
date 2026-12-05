@@ -1587,7 +1587,7 @@ begin
           bug-p-a-string-literal-bound-to-a-pwidechar-is-emitted-narrow,
           bug-p-length-of-any-pwidechar-reads-a-managed-length-header }
         if CaseEqual(tnm, 'widestring') or CaseEqual(tnm, 'unicodestring') or
-           CaseEqual(tnm, 'pwidechar') or
+           IsPWideCharTypeName(tnm) or
            (CaseEqual(tnm, 'widechar') and (i > 0) and (Tokens[i - 1].Kind = tkCaret)) or
            CaseEqual(tnm, 'pxxwidealloc') or CaseEqual(tnm, 'pxxwideconcat') or
            CaseEqual(tnm, 'pxxwidefromutf8') or CaseEqual(tnm, 'pxxutf8fromwide') then
