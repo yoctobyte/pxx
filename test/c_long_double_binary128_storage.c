@@ -8,6 +8,8 @@
    that HFA past the register bank, and crtl's %Lf/%Le/%Lg, sscanf %Lf and
    strtold. Precision is still double's (stage 2 of the ticket), so every value
    here is exact in a double and the low 60 bits of every pattern are zero.
+   riscv32 (soft-float ILP32) has the same 16/16 binary128 slot and runs the
+   same source against the same expected output.
    bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc */
 #include <stdio.h>
 #include <stdlib.h>

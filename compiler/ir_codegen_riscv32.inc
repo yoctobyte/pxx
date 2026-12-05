@@ -721,12 +721,22 @@ begin
   { Double occupies an a0:a1 register pair / 8-byte slot, same storage shape as
     Int64 — so the value-model paths (const/load/store) treat it as 64-bit.
     Arithmetic is dispatched separately (IsFloatRISCV32, checked first). }
-  Result := (tk = tyInt64) or (tk = tyUInt64) or (tk = tyDouble);
+  Result := (tk = tyInt64) or (tk = tyUInt64) or (tk = tyDouble) or (tk = tyExtended);
 end;
 
+{ A C long double (tyExtended) is IEEE binary128 in memory and a double in the
+  value model: a0:a1 like a double, converted at every memory boundary by
+  softfloat's __pxx_q2d_ld / __pxx_d2q_st (EmitQ2DRISCV32 / EmitD2QRISCV32).
+  Precision is double's until stage 2.
+  bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
 function IsFloatRISCV32(tk: TTypeKind): Boolean;
 begin
-  Result := (tk = tySingle) or (tk = tyDouble);
+  Result := (tk = tySingle) or (tk = tyDouble) or (tk = tyExtended);
+end;
+
+function IsDoubleLikeRISCV32(tk: TTypeKind): Boolean;
+begin
+  Result := (tk = tyDouble) or (tk = tyExtended);
 end;
 
 { --- Low-32 demand -----------------------------------------------------------
@@ -878,16 +888,41 @@ begin
 end;
 
 function FrameSlot64FoldsRISCV32(idx: Integer): Boolean;
-{ A by-value local whose two words both sit within off(s0) reach. }
+{ A by-value local whose two words both sit within off(s0) reach. Never a
+  long double: its slot holds binary128, not the value's two words. }
 begin
-  Result := (Syms[idx].Kind <> skGlobal) and
+  Result := (Syms[idx].TypeKind <> tyExtended) and (Syms[idx].Kind <> skGlobal) and
             not ((Syms[idx].Kind = skParam) and Syms[idx].IsRef) and
             FitsImm12RISCV32(Syms[idx].Offset) and
             FitsImm12RISCV32(Syms[idx].Offset + 4);
 end;
 
+{ a0 = the address of a long double's 16 bytes -> a0:a1 = its double value }
+procedure EmitQ2DRISCV32;
+var pi: Integer;
+begin
+  pi := FindProc('__pxx_q2d_ld');
+  if pi < 0 then Error(SoftFloatMissing('__pxx_q2d_ld'));
+  EmitCallProc(pi);
+end;
+
+{ a0:a1 = a double, a2 = the address of 16 bytes -> the binary128 there }
+procedure EmitD2QRISCV32;
+var pi: Integer;
+begin
+  pi := FindProc('__pxx_d2q_st');
+  if pi < 0 then Error(SoftFloatMissing('__pxx_d2q_st'));
+  EmitCallProc(pi);
+end;
+
 procedure EmitLoadVar64RISCV32(idx: Integer);
 begin
+  if Syms[idx].TypeKind = tyExtended then
+  begin
+    EmitSlotAddr64RISCV32(reg_a0, idx);
+    EmitQ2DRISCV32;
+    Exit;
+  end;
   if FrameSlot64FoldsRISCV32(idx) then
   begin
     rv32_lw(reg_a0, reg_s0, Syms[idx].Offset);
@@ -901,6 +936,12 @@ end;
 
 procedure EmitStoreVar64RISCV32(idx: Integer);
 begin
+  if Syms[idx].TypeKind = tyExtended then
+  begin
+    EmitSlotAddr64RISCV32(reg_a2, idx);
+    EmitD2QRISCV32;
+    Exit;
+  end;
   if FrameSlot64FoldsRISCV32(idx) then
   begin
     rv32_sw(reg_a0, reg_s0, Syms[idx].Offset);
@@ -1863,6 +1904,8 @@ procedure EmitFloatConvRISCV32(srcTk, dstTk: TTypeKind);
   Both kinds are float here. }
 var procIdx: Integer;
 begin
+  if srcTk = tyExtended then srcTk := tyDouble;   { the same value in a0:a1 }
+  if dstTk = tyExtended then dstTk := tyDouble;
   if srcTk = dstTk then Exit;
   if (srcTk = tySingle) and (dstTk = tyDouble) then
     procIdx := FindProc('__pxx_s2d')          { a0 -> a0:a1 }
@@ -1885,7 +1928,7 @@ begin
   ntk := IntToTypeKind(IRTk[node]);
   if IsFloatRISCV32(ntk) then
   begin
-    if ntk = tyDouble then EmitNode64RISCV32(node) else IREmitNodeRISCV32(node);
+    if IsDoubleLikeRISCV32(ntk) then EmitNode64RISCV32(node) else IREmitNodeRISCV32(node);
     EmitFloatConvRISCV32(ntk, wantTk);
   end
   else
@@ -2343,8 +2386,8 @@ begin
     depth the program asked for (user, 2026-08-11,
     decide-esp-single-depth-division-into-a-declared-double). Comparisons are
     unaffected — their result is tyBoolean, so the operand rule still decides. }
-  isDouble := (ltk = tyDouble) or (rtk = tyDouble) or
-             (IntToTypeKind(IRTk[node]) = tyDouble);
+  isDouble := IsDoubleLikeRISCV32(ltk) or IsDoubleLikeRISCV32(rtk) or
+             IsDoubleLikeRISCV32(IntToTypeKind(IRTk[node]));
 
   if isDouble then
   begin
@@ -3146,7 +3189,7 @@ begin
         if IsFloatRISCV32(Syms[IRA[node]].TypeKind) then
         begin
           EmitFloatOperandRISCV32(IRB[node], Syms[IRA[node]].TypeKind);
-          if Syms[IRA[node]].TypeKind = tyDouble then
+          if IsDoubleLikeRISCV32(Syms[IRA[node]].TypeKind) then
             EmitStoreVar64RISCV32(IRA[node])
           else
             EmitStoreVarRISCV32(IRA[node]);
@@ -3422,7 +3465,12 @@ begin
         tk := IntToTypeKind(IRTk[node]);
         sz := TypeSlotSize(tk);
         sgn := TypeSigned(tk);
-        if sz = 1 then
+        if tk = tyExtended then
+        begin
+          if imm <> 0 then rv32_addi(reg_a0, reg_a0, imm);
+          EmitQ2DRISCV32;                       { binary128 at a0 -> double a0:a1 }
+        end
+        else if sz = 1 then
         begin
           if sgn then rv32_lb(reg_a0, reg_a0, imm) else rv32_lbu(reg_a0, reg_a0, imm);
         end
@@ -3574,7 +3622,22 @@ begin
         if IsFloatRISCV32(tk) then
         begin
           EmitFloatOperandRISCV32(IRB[node], tk);   { a0(single) / a0:a1(double) }
-          if tk = tyDouble then
+          if tk = tyExtended then
+          begin
+            rv32_addi(reg_sp, reg_sp, -8);
+            rv32_sw(reg_a0, reg_sp, 0);
+            rv32_sw(reg_a1, reg_sp, 4);
+            savedLVW := InLValueWrite;
+            InLValueWrite := True;
+            EmitLow32RISCV32(IRA[node]);
+            InLValueWrite := savedLVW;
+            rv32_addi(reg_a2, reg_a0, 0);           { a2 = where the 16 bytes go }
+            rv32_lw(reg_a0, reg_sp, 0);
+            rv32_lw(reg_a1, reg_sp, 4);
+            rv32_addi(reg_sp, reg_sp, 8);
+            EmitD2QRISCV32;
+          end
+          else if tk = tyDouble then
           begin
             rv32_addi(reg_sp, reg_sp, -8);
             rv32_sw(reg_a0, reg_sp, 0);
@@ -4855,7 +4918,7 @@ begin
               scalar in consecutive argument registers (the even-pair rule is a
               STACK rule, not a register one), which is exactly this layout. }
             EmitFloatOperandRISCV32(IRA[argNode], Procs[procIdx].Params[i].TypeKind);
-            if Procs[procIdx].Params[i].TypeKind = tyDouble then
+            if IsDoubleLikeRISCV32(Procs[procIdx].Params[i].TypeKind) then
             begin
               rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a0, reg_sp, 0);  { lo }
               rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a1, reg_sp, 0);  { hi }
@@ -5577,7 +5640,7 @@ begin
     IR_NEG:
       begin
         tk := IntToTypeKind(IRTk[node]);
-        if tk = tyDouble then
+        if IsDoubleLikeRISCV32(tk) then
         begin
           { Float negate = flip the IEEE sign bit (bit 63 = bit 31 of the hi
             word), NOT an integer negate. }

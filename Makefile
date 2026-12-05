@@ -30541,6 +30541,14 @@ test-core: $(COMPILER)
 	# against a clang object, which places every argument by AAPCS64 itself.
 	./$(COMPILER) --target=aarch64 test/c_long_double_binary128_storage.c $(TESTTMP)/c_ld128_a64 > /dev/null
 	tools/run_target.sh aarch64 $(TESTTMP)/c_ld128_a64 | diff -u test/c_long_double_binary128_storage.expected -
+	# riscv32: binary128 in the same 16/16 slot (soft-float, through the
+	# softfloat q<->d kernels). The call convention stays pxx's own (the double
+	# value in a register pair), which is what it was before; the psABI
+	# by-reference passing is still open on the ticket.
+	for o in -O0 -O2 -O3; do \
+	  ./$(COMPILER) $$o --target=riscv32 test/c_long_double_binary128_storage.c $(TESTTMP)/c_ld128_rv32 > /dev/null || exit 1; \
+	  tools/run_target.sh riscv32 $(TESTTMP)/c_ld128_rv32 | diff -u test/c_long_double_binary128_storage.expected - || exit 1; \
+	done
 	@if command -v clang >/dev/null 2>&1 && clang --target=aarch64-linux-gnu -O1 -ffreestanding -fno-pic -mcmodel=large \
 	     -c test/c_long_double_mixed_link_a64_clang.c -o $(TESTTMP)/c_ldml_a64_c.o 2>$(TESTTMP)/c_ldml_a64.cc; then \
 	  ./$(COMPILER) --target=aarch64 --emit-obj test/c_long_double_mixed_link_a64_pxx.c $(TESTTMP)/c_ldml_a64_p.o > /dev/null || exit 1; \

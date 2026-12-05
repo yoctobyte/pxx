@@ -65,6 +65,12 @@ function __pxx_sint(a: LongWord): LongWord;     { single -> single, trunc toward
 function __pxx_dfrac(a: Int64): Int64;          { double fractional part (x - int(x)) }
 function __pxx_sfrac(a: LongWord): LongWord;    { single fractional part (x - int(x)) }
 
+{ ---- C long double on riscv32: IEEE binary128 in memory, a double in the
+  value model (bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc, stage 3).
+  The codegen converts at every memory boundary through these two. ---- }
+function __pxx_q2d_ld(p: Pointer): Int64;          { the 16 bytes at p -> double, round-near-even }
+procedure __pxx_d2q_st(a: Int64; p: Pointer);      { double -> the 16 bytes at p (exact) }
+
 implementation
 
 const
@@ -792,6 +798,120 @@ end;
 function __pxx_sfrac(a: LongWord): LongWord;
 begin
   Result := __pxx_ssub(a, __pxx_sint(a));
+end;
+
+
+{ ---- binary128 <-> double. Checked against exact rational arithmetic
+  (Python Fraction -> float, which rounds to nearest even) on 60,000
+  patterns: ties, the subnormal edge, overflow, NaN and infinities. ---- }
+type
+  PSfI64 = ^Int64;
+
+{ binary128 (lo, hi words) -> double bits, round to nearest even. }
+function sfQToD(lo, hi: Int64): Int64;
+var sign, qe, e, sh: Int64; fh, fl, m, r, half, sHi, g, sticky: Int64;
+begin
+  sign := hi and (Int64(1) shl 63);
+  qe := (hi shr 48) and $7FFF;
+  fh := hi and ((Int64(1) shl 48) - 1);
+  fl := lo;
+  if qe = $7FFF then
+  begin
+    if (fh = 0) and (fl = 0) then begin Result := sign or (Int64($7FF) shl 52); Exit; end;
+    m := (fh shl 4) or ((fl shr 60) and 15);
+    Result := sign or (Int64($7FF) shl 52) or (Int64(1) shl 51) or m;
+    Exit;
+  end;
+  if qe = 0 then begin Result := sign; Exit; end;   { below 2^-16382: zero }
+  e := qe - 16383;
+  if e > 1023 then begin Result := sign or (Int64($7FF) shl 52); Exit; end;
+  if e >= -1022 then
+  begin
+    m := (fh shl 4) or ((fl shr 60) and 15);
+    r := fl and ((Int64(1) shl 60) - 1);
+    half := Int64(1) shl 59;
+    if (r > half) or ((r = half) and ((m and 1) = 1)) then
+    begin
+      m := m + 1;
+      if m = (Int64(1) shl 52) then begin m := 0; e := e + 1; end;
+      if e > 1023 then begin Result := sign or (Int64($7FF) shl 52); Exit; end;
+    end;
+    Result := sign or ((e + 1023) shl 52) or m;
+    Exit;
+  end;
+  { subnormal double: M = round(S * 2^(e+1074-112)), S = 1.F as 113 bits }
+  sh := 112 - (e + 1074);          { >= 61 }
+  if sh > 114 then begin Result := sign; Exit; end;
+  sHi := fh or (Int64(1) shl 48);  { S = sHi:fl }
+  if sh >= 64 then
+  begin
+    if sh - 64 >= 63 then m := 0 else m := sHi shr (sh - 64);
+    { guard = bit sh-1 of S, sticky = bits below }
+    if sh - 1 >= 64 then
+    begin
+      g := (sHi shr (sh - 65)) and 1;
+      if sh - 65 = 0 then sticky := Ord(fl <> 0)
+      else sticky := Ord(((sHi and ((Int64(1) shl (sh - 65)) - 1)) <> 0) or (fl <> 0));
+    end
+    else
+    begin   { sh = 64: guard is bit 63 of fl }
+      g := (fl shr 63) and 1;
+      sticky := Ord((fl and ((Int64(1) shl 63) - 1)) <> 0);
+    end;
+  end
+  else
+  begin     { 61..63 }
+    m := (sHi shl (64 - sh)) or ((fl shr sh) and ((Int64(1) shl (64 - sh)) - 1));
+    g := (fl shr (sh - 1)) and 1;
+    sticky := Ord((fl and ((Int64(1) shl (sh - 1)) - 1)) <> 0);
+  end;
+  if (g = 1) and ((sticky = 1) or ((m and 1) = 1)) then m := m + 1;
+  Result := sign or m;   { a carry into bit 52 is the smallest normal, as it should be }
+end;
+
+{ double bits -> binary128 (exact): hi word; DToQLo gives the low word. }
+function sfDToQHi(a: Int64): Int64;
+var sign, e, m, b: Int64;
+begin
+  sign := a and (Int64(1) shl 63);
+  e := (a shr 52) and $7FF;
+  m := a and ((Int64(1) shl 52) - 1);
+  if e = $7FF then begin Result := sign or (Int64($7FFF) shl 48) or (m shr 4); Exit; end;
+  if e = 0 then
+  begin
+    if m = 0 then begin Result := sign; Exit; end;
+    b := 51;
+    while ((m shr b) and 1) = 0 do b := b - 1;
+    m := (m shl (52 - b)) and ((Int64(1) shl 52) - 1);
+    Result := sign or ((b - 1074 + 16383) shl 48) or (m shr 4);
+    Exit;
+  end;
+  Result := sign or ((e - 1023 + 16383) shl 48) or (m shr 4);
+end;
+
+function sfDToQLo(a: Int64): Int64;
+var e, m, b: Int64;
+begin
+  e := (a shr 52) and $7FF;
+  m := a and ((Int64(1) shl 52) - 1);
+  if (e = 0) and (m <> 0) then
+  begin
+    b := 51;
+    while ((m shr b) and 1) = 0 do b := b - 1;
+    m := (m shl (52 - b)) and ((Int64(1) shl 52) - 1);
+  end;
+  Result := (m and 15) shl 60;
+end;
+
+function __pxx_q2d_ld(p: Pointer): Int64;
+begin
+  Result := sfQToD(PSfI64(p)^, PSfI64(NativeUInt(p) + 8)^);
+end;
+
+procedure __pxx_d2q_st(a: Int64; p: Pointer);
+begin
+  PSfI64(p)^ := sfDToQLo(a);
+  PSfI64(NativeUInt(p) + 8)^ := sfDToQHi(a);
 end;
 
 end.

@@ -5653,7 +5653,12 @@ begin
   begin
     if (argTk = tyInt64) or (argTk = tyUInt64) then Arg32Class := A32_PAIR64
     else if argTk = tyDouble then Arg32Class := A32_DOUBLE
-    else if argTk = tyExtended then Arg32Class := A32_EXT80;
+    else if argTk = tyExtended then
+    begin
+      { riscv32 passes a long double as its double value (pxx's own
+        convention there); the others keep the 12-byte x87 class }
+      if TargetArch = TARGET_RISCV32 then Arg32Class := A32_DOUBLE else Arg32Class := A32_EXT80;
+    end;
     Exit;
   end;
   { A by-reference parameter is the ADDRESS: always one word, whatever it points
@@ -5695,6 +5700,8 @@ begin
     Arg32Class := A32_PAIR64
   else if ptk = tyDouble then
     Arg32Class := A32_DOUBLE
+  else if (ptk = tyExtended) and (TargetArch = TARGET_RISCV32) then
+    Arg32Class := A32_DOUBLE   { riscv32: the double value, as above }
   else if ptk = tyExtended then
     Arg32Class := A32_EXT80
   else if ptk = tySingle then
@@ -18550,8 +18557,11 @@ begin
           Error('target riscv32: only ordinal/float/pointer/string function results supported yet');
         { Float result carried as raw bits in the return reg(s): Double = a0:a1
           (8-byte slot), Single = a0 (4-byte slot) — same shape as Int64/ordinal. }
+        { A C long double comes back as its double value in a0:a1 too (pxx's
+          own convention, as riscv32 aggregate results are); EmitLoadVar64
+          converts from the binary128 slot. }
         if (Syms[retSymIdx].TypeKind = tyInt64) or (Syms[retSymIdx].TypeKind = tyUInt64) or
-           (Syms[retSymIdx].TypeKind = tyDouble) then
+           (Syms[retSymIdx].TypeKind = tyDouble) or (Syms[retSymIdx].TypeKind = tyExtended) then
           EmitLoadVar64RISCV32(retSymIdx)   { 64-bit result in a0:a1 }
         else
           EmitLoadVarRISCV32(retSymIdx);

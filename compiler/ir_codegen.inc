@@ -3118,7 +3118,8 @@ begin
     for i := 0 to nparams-1 do
       if ((Procs[procIdx].Params[i].TypeKind = tyInt64) or
           (Procs[procIdx].Params[i].TypeKind = tyUInt64) or
-          (Procs[procIdx].Params[i].TypeKind = tyDouble)) and
+          (Procs[procIdx].Params[i].TypeKind = tyDouble) or
+          (Procs[procIdx].Params[i].TypeKind = tyExtended)) and
          (not Procs[procIdx].Params[i].IsRef) and (not Procs[procIdx].Params[i].IsArray) then
         Inc(pnWords, 2)
       { A by-value 5-8 byte record is two words, matching the caller's arg
@@ -3171,7 +3172,7 @@ begin
         Inc(pw, 8);
       end
       else if (((Syms[idx].TypeKind = tyInt64) or (Syms[idx].TypeKind = tyUInt64) or
-          (Syms[idx].TypeKind = tyDouble)) and
+          (Syms[idx].TypeKind = tyDouble) or (Syms[idx].TypeKind = tyExtended)) and
          (not Syms[idx].IsRef) and (not Syms[idx].IsArray)) or
          { by-value 5-8 byte record: two words inline in the slot, same as
            Int64 — the slot is sized to hold the whole record (parser's
@@ -3180,6 +3181,10 @@ begin
           (not Syms[idx].IsRef) and (not Syms[idx].IsArray) and
           (RecSize(Syms[idx].RecName) > 4) and (RecSize(Syms[idx].RecName) <= 8)) then
       begin
+        { a C long double arrives as its double value (pxx's own convention on
+          riscv32); its two words wait in the slot's upper half and become the
+          binary128 bytes after every argument register is spilled (below) }
+        if Syms[idx].TypeKind = tyExtended then rvOff := rvOff + 8;
         if pw < 8 then
           rv32_sw(reg_a0 + pw, rvBase, rvOff)                       { lo (word pw) }
         else
@@ -3212,6 +3217,20 @@ begin
           else rv32_sw(reg_t1, rvBase, rvOff);
         end;
         Inc(pw, 1);
+      end;
+    end;
+    { ...and now that a0..a7 are all spilled, each long double's double value
+      becomes its binary128 slot (the kernel call clobbers the a registers). }
+    for i := 0 to nparams-1 do
+    begin
+      idx := Procs[procIdx].Params[i].SymIdx;
+      if (Syms[idx].TypeKind = tyExtended) and (not Syms[idx].IsRef) and
+         (not Syms[idx].IsArray) then
+      begin
+        EmitFrameAddrRISCV32(reg_a2, Syms[idx].Offset);
+        rv32_lw(reg_a0, reg_a2, 8);
+        rv32_lw(reg_a1, reg_a2, 12);
+        EmitD2QRISCV32;
       end;
     end;
   end

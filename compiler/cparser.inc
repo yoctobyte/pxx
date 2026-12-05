@@ -883,7 +883,7 @@ end;
 function CLongDoubleIsExt: Boolean;
 begin
   Result := (TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386) or
-            (TargetArch = TARGET_AARCH64);
+            (TargetArch = TARGET_AARCH64) or (TargetArch = TARGET_RISCV32);
 end;
 
 { C 6.3.1.3: a cast to a narrower integer type TRUNCATES the value and
@@ -2937,7 +2937,12 @@ begin
             to skip the same padding word the caller pushed.
             bug-a-c-the-variadic-struct-abi-is-still-a-pointer-on-aarch64-arm32-and-riscv32 }
           vaRvByVal := False; vaRvBytes := 0; vaRvAlign := 4;
-          if TargetArch = TARGET_RISCV32 then
+          { a riscv32 long double travels as its double value, in two
+            8-aligned words like a double (pxx's own convention there; the
+            callee's slot is what holds binary128) }
+          if (TargetArch = TARGET_RISCV32) and (vt = tyExtended) and (vaRecId = REC_NONE) then
+            ABIRV32VaArgDesc(vaRecId, 8, vaRvBytes, vaRvAlign, vaRvByVal)
+          else if TargetArch = TARGET_RISCV32 then
             ABIRV32VaArgDesc(vaRecId, TypeSlotSize(vt), vaRvBytes, vaRvAlign, vaRvByVal);
           { ARM32 ASKS ITS OWN ORACLE, and AAPCS32's answer is not riscv32's: an
             aggregate ALWAYS travels by value, however large, and may SPLIT
@@ -3001,6 +3006,8 @@ begin
           else
           begin
             node := AllocNode(AN_DEREF); ASTLeft[node] := callNode; ASTTk[node] := Ord(vt);
+            if (TargetArch = TARGET_RISCV32) and (vt = tyExtended) then
+              ASTTk[node] := Ord(tyDouble);   { the slot holds the double (above) }
             node := CVaArgThreadPointee(node, vaPtrDepth, vaElemTk, vaElemRec, vaBaseTk, vaBaseRec);
           end;
           Result := node; Exit;
@@ -24714,7 +24721,8 @@ begin
     for i := 0 to nparams - 1 do
       if ((Procs[procIdx].Params[i].TypeKind = tyInt64) or
           (Procs[procIdx].Params[i].TypeKind = tyUInt64) or
-          (Procs[procIdx].Params[i].TypeKind = tyDouble)) and
+          (Procs[procIdx].Params[i].TypeKind = tyDouble) or
+          (Procs[procIdx].Params[i].TypeKind = tyExtended)) and
          (not Syms[Procs[procIdx].Params[i].SymIdx].IsRef) and
          (not Syms[Procs[procIdx].Params[i].SymIdx].IsArray) then
         Inc(pnWordsA, 2)
@@ -24726,8 +24734,12 @@ begin
       idx := Procs[procIdx].Params[i].SymIdx;
       sz := ParamSlotWordSize(idx);
       EmitFrameAddrRISCV32(reg_t0, Syms[idx].Offset);   { t0 = &slot }
+      { a long double arrives as its double value, two words (pxx's own
+        convention on riscv32): they wait in the slot's upper half and become
+        its binary128 bytes once every argument register is spilled (below) }
+      if Syms[idx].TypeKind = tyExtended then rv32_addi(reg_t0, reg_t0, 8);
       if ((Syms[idx].TypeKind = tyInt64) or (Syms[idx].TypeKind = tyUInt64) or
-          (Syms[idx].TypeKind = tyDouble)) and
+          (Syms[idx].TypeKind = tyDouble) or (Syms[idx].TypeKind = tyExtended)) and
          (not Syms[idx].IsRef) and (not Syms[idx].IsArray) then
       begin
         if pwA < 8 then
@@ -24762,6 +24774,18 @@ begin
           else rv32_sw(reg_t1, reg_t0, 0);
         end;
         Inc(pwA, 1);
+      end;
+    end;
+    for i := 0 to nparams - 1 do
+    begin
+      idx := Procs[procIdx].Params[i].SymIdx;
+      if (Syms[idx].TypeKind = tyExtended) and (not Syms[idx].IsRef) and
+         (not Syms[idx].IsArray) then
+      begin
+        EmitFrameAddrRISCV32(reg_a2, Syms[idx].Offset);
+        rv32_lw(reg_a0, reg_a2, 8);
+        rv32_lw(reg_a1, reg_a2, 12);
+        EmitD2QRISCV32;
       end;
     end;
   end

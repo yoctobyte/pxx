@@ -227,7 +227,35 @@ not specific to long double. A long double operand to GNU inline asm is
 refused by name (the asm operands are pinned to x10..x15, the converters'
 scratch).
 
-Remaining: stage 2 (precision) everywhere; stage 3 for riscv32 (binary128,
-passed by reference and returned through a hidden pointer, as clang
---target=riscv32-linux-gnu does) and wasm32 (binary128, two i64 halves).
+## Stage 3, riscv32: storage done, call ABI not yet (2026-12-05, claude-pxx)
+
+riscv32 `long double` is binary128 in a 16/16 slot (clang
+--target=riscv32-linux-gnu: `struct {char; long double; int}` is 48 bytes,
+offsets 16 and 32), which pxx now matches. The value is still a double held in
+a0:a1, as before; every memory boundary converts:
+
+- softfloat.pas gained `__pxx_q2d_ld(p)` and `__pxx_d2q_st(a, p)`: binary128
+  bytes to double and back, rounding to nearest-even, subnormals, infinities
+  and NaNs. Checked against a Python Fraction oracle on 60,000 patterns: 0 bad.
+- ir_codegen_riscv32: tyExtended loads and stores (variables, IR_LOAD_MEM,
+  IR_STORE_MEM) go through the kernels; arithmetic, conversions, compares and
+  negation treat it as a double.
+- The callee spill (the shared one and the C one) takes the two argument words
+  into the slot's upper half, then converts after every register is spilled. A
+  result goes back in a0:a1. Arg32Class gives a riscv32 long double the
+  double class; va_arg reads a double-shaped slot.
+
+Test: c_long_double_binary128_storage on riscv32 at -O0/-O2/-O3, against the
+same expected output as x86-64 and aarch64. The other riscv32 C rows give the
+same output as master, and Pascal Extended on riscv32 is unchanged (8 bytes).
+
+Not yet: the psABI CALL convention. clang passes a long double (wider than 2 x
+XLEN) by reference, returns it through a hidden pointer in a0, and passes it by
+reference through varargs; pxx still passes the double value in a register
+pair, as it did before this change. A pxx object calling, or called by, a clang
+object with a long double argument or result disagrees. Storage, fields and
+globals already agree.
+
+Remaining: stage 2 (precision) everywhere; the riscv32 call ABI above; stage 3
+for wasm32 (binary128, two i64 halves).
 
