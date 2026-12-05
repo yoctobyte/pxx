@@ -20112,6 +20112,9 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_sigpend26 "$$($(TESTTMP)/c_sigpend26)" "$$($(TESTTMP)/c_sigpend26_gcc)"
 	./$(COMPILER) --target=i386 test/c_sigpending_and_isatty_errno.c $(TESTTMP)/c_sigpend_386 > /dev/null
 	tools/expect_same.sh c_sigpend_386 "$$(tools/run_target.sh i386 $(TESTTMP)/c_sigpend_386)" "$$($(TESTTMP)/c_sigpend26_gcc)"
+	./$(COMPILER) test/c_complex_layouts_stay_at_file_scope.c $(TESTTMP)/c_cplxscope26 > /dev/null
+	gcc -w -o $(TESTTMP)/c_cplxscope26_gcc test/c_complex_layouts_stay_at_file_scope.c
+	tools/expect_same.sh c_cplxscope26 "$$($(TESTTMP)/c_cplxscope26)" "$$($(TESTTMP)/c_cplxscope26_gcc)"
 	./$(COMPILER) test/c_packed_bitfield_crosses_its_unit.c $(TESTTMP)/c_pkbfx26 > /dev/null
 	./$(COMPILER) -O2 test/c_packed_bitfield_crosses_its_unit.c $(TESTTMP)/c_pkbfx26_o2 > /dev/null
 	gcc -w -o $(TESTTMP)/c_pkbfx26_gcc test/c_packed_bitfield_crosses_its_unit.c

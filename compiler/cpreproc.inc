@@ -4929,12 +4929,6 @@ begin
           CPMaybePullBuiltinVaList(vaLine, baseDir, depth);
           CPrepLineExp := vaLine;
         end;
-        if (not CPComplexDone) and CPMentionsComplex(CPrepLineExp) then
-        begin
-          vaLine := CPrepLineExp;
-          CPMaybePullComplexTypes(vaLine, baseDir, depth);
-          CPrepLineExp := vaLine;
-        end;
         CPSyncLine;
         CPEmitExpanded(CPrepLineExp);
         CPrepOutAppendCh(#10);
@@ -5505,6 +5499,13 @@ begin
         include silently fail to resolve. }
       CPProcessText(cmdInc, '', 0);
     end;
+  { the _Complex layouts, at FILE scope before the first line: pulled lazily
+    at the first line that mentioned _Complex, they landed wherever that line
+    was -- inside a struct (`double _Complex z;` as a member made the struct
+    80 bytes, gcc 24) or an enum (MicroPython's qstr enum, where
+    MP_QSTR___complex__ matched a substring test).
+    bug-c-the-complex-layouts-were-pulled-into-the-middle-of-a-declaration }
+  if not CPAsmSource then CPMaybePullComplexTypes('_Complex', baseDir, 0);
   CPProcessText(src, baseDir, 0);
   if CPCondCount <> 0 then Error('unterminated C conditional');
   SetLength(CPrepOut, CPrepOutLen);   { trim geometric spare capacity to the live length }
