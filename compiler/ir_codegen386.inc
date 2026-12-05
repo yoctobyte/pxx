@@ -3488,13 +3488,25 @@ begin
             '.lo:'
           ]);
         end;
-        EmitAsm386('push eax');
-        I386Low32Demand := narrow32;
-        IREmitNode386(right);
-        EmitAsm386([
-          'mov ecx, eax',
-          'pop eax'
-        ]);
+        { A 32-bit integer constant on the right goes straight into ecx: the
+          general form pushed the left value, loaded the constant into eax,
+          moved it to ecx and popped -- four instructions for one. It is the
+          commonest right operand there is (`i < n`, `x + 1`, `c == 'a'`).
+          Same value: IR_CONST_INT loads the same imm32 into eax. }
+        if (IRKind[right] = IR_CONST_INT) and
+           (not TypeIsFloat(IntToTypeKind(IRTk[right]))) and
+           (not Is64Bit386(IntToTypeKind(IRTk[right]))) then
+          EmitAsm386(['mov ecx, %', IRIVal[right]])
+        else
+        begin
+          EmitAsm386('push eax');
+          I386Low32Demand := narrow32;
+          IREmitNode386(right);
+          EmitAsm386([
+            'mov ecx, eax',
+            'pop eax'
+          ]);
+        end;
         if op = Ord(tkPlus) then
         begin
           EmitAsm386('add eax, ecx');
