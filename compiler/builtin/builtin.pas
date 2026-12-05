@@ -1214,6 +1214,11 @@ var
   p: PVariantRecord;
 begin
   p := @v;
+  if p^.VType = 16 then
+  begin
+    Result := '';     { VT_NULL converts quietly (owner 2026-12-10: keep the meta, convert on request) }
+    Exit;
+  end;
   if (p^.VType = 1) or (p^.VType = 2) then
     { VT_INT and VT_INT64 both hold an integer payload; VariantToInt64 already
       treats them alike — the str path must too, or a 64-bit-tagged int (e.g. a
@@ -1263,6 +1268,7 @@ function VariantTagName(t: Int64): AnsiString;
 begin
   if t = 0 then Result := 'None'
   else if (t = 1) or (t = 2) or (t = 15) then Result := 'an integer'
+  else if t = 16 then Result := 'Null'
   else if t = 3 then Result := 'a float'
   else if t = 4 then Result := 'a boolean'
   else if t = 5 then Result := 'a character'
@@ -1394,13 +1400,17 @@ begin
     VarIsNull/VarIsEmpty says True afterwards, and that approximation is
     pre-existing and already documented in lib/rtl/variants.pas' header.
     bug-a-null-does-not-propagate-through-variant-arithmetic }
-  if (isCompare = 0) and
-     ((PVariantRecord(left)^.VType = 0) or (PVariantRecord(right)^.VType = 0)) then
+  { ...and since VT_NULL exists, both no-value kinds go to one pair of helpers
+    that x86-64's inline EmitVarBinOp calls too: ordering for a comparison
+    (Unassigned < Null < any value) and FPC's propagation for an operator,
+    three-valued `and`/`or` included. feature-a-a-variant-has-no-null-tag }
+  if (PVariantRecord(left)^.VType = 0) or (PVariantRecord(right)^.VType = 0) or
+     (PVariantRecord(left)^.VType = 16) or (PVariantRecord(right)^.VType = 16) then
   begin
-    dr := PVariantRecord(dest);
-    dr^.VType := 0;                                   { VT_EMPTY }
-    dr^.Payload := 0;
-    Result := Int64(dest);
+    if isCompare = 1 then
+      Result := PXXVarNoValueCmp(left, right, opTk)
+    else
+      Result := PXXVarNoValueOp(dest, left, right, opTk);
     Exit;
   end;
   lStr := (PVariantRecord(left)^.VType = 5) or (PVariantRecord(left)^.VType = 6);
@@ -1462,6 +1472,8 @@ begin
     end
   else if (p^.VType = 1) or (p^.VType = 2) or (p^.VType = 15) then
     Result := p^.Payload       { VT_QWORD: the same 64 bits, which `q := v` wants }
+  else if p^.VType = 16 then
+    Result := 0       { VT_NULL converts quietly (owner 2026-12-10: keep the meta, convert on request) }
   else if p^.VType = 3 then
     { ROUND, not Trunc: FPC's variant conversion table rounds half-to-even, so
       `i := v` with v = 2.75 is 3 and with v = 3.5 is 4. Truncating answered 2
@@ -1538,6 +1550,8 @@ begin
     Result := p^.Payload
   else if p^.VType = 15 then
     Result := QWord(p^.Payload)                    { VT_QWORD: unsigned }
+  else if p^.VType = 16 then
+    Result := 0.0     { VT_NULL converts quietly (owner 2026-12-10: keep the meta, convert on request) }
   else if p^.VType = 0 then
     Result := 0.0
   else if (p^.VType = 6) or (p^.VType = 5) then
@@ -1579,6 +1593,8 @@ begin
     Result := PDouble(@p^.Payload)^ <> 0.0
   else if p^.VType = 0 then
     Result := False
+  else if p^.VType = 16 then
+    Result := False   { VT_NULL converts quietly (owner 2026-12-10: keep the meta, convert on request) }
   else if (p^.VType = 5) or (p^.VType = 6) then
   begin
     { STRINGY -> Boolean. This arm used to refuse every string outright, on the

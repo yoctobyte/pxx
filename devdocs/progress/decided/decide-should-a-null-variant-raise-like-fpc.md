@@ -122,3 +122,14 @@ creates the same file's next entry.
 
 ## Log
 - 2026-08-25 — decided, commit 28c19f214.
+
+## 2026-12-10: superseded in part by the owner
+
+With VT_NULL landing (feature-a-a-variant-has-no-null-tag), the owner
+(via poke, 2026-12-10) chose: "tag everything, best effort; keep the meta and
+convert on request". Null is now its own tag with FPC's distinctions
+(VarIsNull/VarIsEmpty, ordering Unassigned < Null < any value, Null
+propagation through operators, three-valued and/or). **Conversions of Null
+stay quiet** ('' / 0 / 0.0 / False, writeln prints nothing), so the answer
+here ("Null does not raise") still holds. The single-tag reasoning above
+no longer does. Where they conflict, this note wins.

@@ -384,6 +384,10 @@ type
     optional in pxx — variant support is in the compiler — while sysutils is
     what every program that catches anything already has. }
   EVariantError     = class(Exception) end;
+  { FPC's subclass for a variant that cannot take the requested type. pxx's
+    Null converts quietly (owner 2026-12-10), so the runtime does not raise
+    it; it is here for code that names it. feature-a-a-variant-has-no-null-tag }
+  EVariantTypeCastError = class(EVariantError) end;
 
   { FPC's System.TRuntimeError, in FPC 3.2.2's own declared order — read off a
     running FPC program rather than recalled, because the tail is NOT Delphi's

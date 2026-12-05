@@ -1868,6 +1868,15 @@ const
     compare stay the signed 64-bit operation they are for VT_INT64, on every
     target alike. Numbered 15, after VT_INTF_TAG: the tags below are dense. }
   VT_QWORD   = 15;
+  { FPC's varNull: ASSIGNED, but null. Distinct from VT_EMPTY (never assigned)
+    in exactly the ways FPC measures them distinct: VarIsNull/VarIsEmpty,
+    ordering (Unassigned < Null < any value), arithmetic (Unassigned wins over
+    Null; `Null or 1` is 1 and `Null and 0` is 0, three-valued). A
+    conversion of Null to a string, number or Boolean is quiet ('', 0,
+    False), unlike FPC's EVariantTypeCastError: the owner's call, 2026-12-10
+    ("keep the meta and convert on request"). Pascal only:
+    NilPy's None stays VT_EMPTY. No payload, nothing to release. feature-a-a-variant-has-no-null-tag }
+  VT_NULL    = 16;
   VT_DOUBLE  = 3;   { payload = IEEE-754 double bits }
   VT_BOOL    = 4;   { payload = 0/1 }
   VT_CHAR    = 5;   { payload = byte in low 8 bits }

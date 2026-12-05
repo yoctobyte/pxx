@@ -764,6 +764,8 @@ var
 
 procedure PXXDivZero;
 procedure PXXVariantError(const msg: AnsiString);
+function PXXVarNoValueCmp(left: Pointer; right: Pointer; opTk: NativeInt): Int64;
+function PXXVarNoValueOp(dest: Pointer; left: Pointer; right: Pointer; opTk: NativeInt): Int64;
 procedure PXXInvalidCast;
 procedure PXXOverflow;
 { {$Q+} checked 64x64 multiply for the 32-bit targets, where the IR lowers the
@@ -6789,6 +6791,80 @@ begin
   Halt(219);
 end;
 
+{ ORDERING when either side holds no value: Unassigned < Null < every value,
+  numbers and strings alike, and each no-value equals only itself -- fpc 3.2.2,
+  measured (`Null < -5`, `Unassigned < Null`, `Null >= Null` all True). The
+  payload of a no-value slot is never read. Pascal only; x86-64's EmitVarBinOp
+  and PXXVarBinOpPas both call here, so the two cannot drift.
+  feature-a-a-variant-has-no-null-tag }
+function PXXVarNoValueCmp(left: Pointer; right: Pointer; opTk: NativeInt): Int64;
+var lr, rr: Int64;
+begin
+  lr := PMachineWord(left)^;
+  if lr = 0 then lr := 0 else if lr = 16 then lr := 1 else lr := 2;
+  rr := PMachineWord(right)^;
+  if rr = 0 then rr := 0 else if rr = 16 then rr := 1 else rr := 2;
+  if opTk = 64 then Result := Int64(lr = rr)            { = }
+  else if opTk = 65 then Result := Int64(lr <> rr)      { <> }
+  else if opTk = 66 then Result := Int64(lr < rr)       { < }
+  else if opTk = 67 then Result := Int64(lr <= rr)      { <= }
+  else if opTk = 68 then Result := Int64(lr > rr)       { > }
+  else Result := Int64(lr >= rr);                       { >= }
+end;
+
+{ An OPERATOR with a no-value operand. Unassigned wins over Null and over any
+  value (`Unassigned + Null` is Unassigned). Otherwise a Null makes the result
+  Null -- except that FPC's `or` and `and` are three-valued: `Null or x` is x
+  when x is non-zero (True, 1, 1.5, -1) and `Null and x` is x when x is zero or
+  False, in either operand order, keeping x's own type. fpc 3.2.2, measured.
+  Writes the result into dest (a scratch slot whose old payload is released
+  AFTER the operands are read: dest may be one of them) and returns dest.
+  feature-a-a-variant-has-no-null-tag }
+function PXXVarNoValueOp(dest: Pointer; left: Pointer; right: Pointer; opTk: NativeInt): Int64;
+var lt, rt, ot, op, rtag: Int64; otherZero, keepOther: Boolean;
+begin
+  lt := PMachineWord(left)^;
+  rt := PMachineWord(right)^;
+  rtag := 16;
+  op := 0;
+  if (lt = 0) or (rt = 0) then rtag := 0
+  else if ((opTk = 30) or (opTk = 31)) and ((lt = 16) <> (rt = 16)) then
+  begin
+    { exactly one Null, under `and` / `or`: the other operand may decide it }
+    if lt = 16 then
+    begin
+      ot := rt; op := PInt64(Int64(right) + 8)^;
+    end
+    else
+    begin
+      ot := lt; op := PInt64(Int64(left) + 8)^;
+    end;
+    keepOther := False;
+    if (ot = 1) or (ot = 2) or (ot = 15) or (ot = 4) then
+    begin
+      otherZero := op = 0;
+      keepOther := True;
+    end
+    else if ot = 3 then
+    begin
+      otherZero := PDouble(@op)^ = 0.0;
+      keepOther := True;
+    end;
+    if keepOther then
+    begin
+      if opTk = 31 then keepOther := not otherZero    { or: a non-zero decides }
+      else keepOther := otherZero;                    { and: a zero decides }
+    end;
+    if keepOther then rtag := ot;
+  end;
+  PXXVarReleasePayload(dest);
+  PMachineWord(dest)^ := rtag;
+  if rtag = 0 then op := 0
+  else if rtag = 16 then op := 0;
+  PInt64(Int64(dest) + 8)^ := op;
+  Result := Int64(dest);
+end;
+
 { Failed `as` downcast: the instance is not of the requested class. FPC raises
   EInvalidCast (Runtime error 219 without sysutils). Never returns unless a
   hook raises past it. }
@@ -7301,7 +7377,12 @@ begin
   { the destination may be a reused temp still holding a string handle }
   if PMachineWord(dest)^ = 6 then
     PXXStrDecRef(Pointer(PMachineWord(Int64(dest) + 8)^));
-  if tag = 4 then                       { VT_BOOL }
+  if tag = 16 then                      { VT_NULL: `not Null` is Null }
+  begin
+    PMachineWord(dest)^ := 16;
+    PInt64(Int64(dest) + 8)^ := 0;
+  end
+  else if tag = 4 then                  { VT_BOOL }
   begin
     v := PInt64(Int64(src) + 8)^;
     PMachineWord(dest)^ := 4;
@@ -8292,6 +8373,8 @@ begin
     iv := PInt64(Int64(v) + 8)^;
     PXXWriteDecW(iv, 0, 0);
   end
+  else if tag = 16 then                        { VT_NULL prints as '' (converts quietly, owner 2026-12-10) }
+    begin end
   else if tag = 15 then                        { VT_QWORD: the payload, unsigned }
     PXXWriteDecW(PInt64(Int64(v) + 8)^, 1, 0)
   else if tag = 3 then  { VT_DOUBLE }

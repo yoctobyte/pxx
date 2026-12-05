@@ -4811,6 +4811,9 @@ test-nilpy: $(COMPILER)
 	# A QWord boxes into a Variant as varQWord and reads unsigned. fpc 3.2.2.
 	./$(COMPILER) test/a_qword_boxes_into_a_variant_as_varqword.pas $(TESTTMP)/vqw26 > /dev/null
 	$(TESTTMP)/vqw26 | diff -u test/a_qword_boxes_into_a_variant_as_varqword.expected -
+	# Null is its own variant kind (VarIsNull, ordering, three-valued and/or); it converts quietly. fpc 3.2.2 except the conversions (owner 2026-12-10).
+	./$(COMPILER) test/a_variant_null_is_not_unassigned.pas $(TESTTMP)/vnull26 > /dev/null
+	$(TESTTMP)/vnull26 | diff -u test/a_variant_null_is_not_unassigned.expected -
 	# A raise inside a Variant operator in a write reaches its except, on wasm32 too. fpc 3.2.2.
 	./$(COMPILER) test/a_raise_inside_a_variant_operator_in_a_write_is_caught.pas $(TESTTMP)/vrw26 > /dev/null
 	$(TESTTMP)/vrw26 | diff -u test/a_raise_inside_a_variant_operator_in_a_write_is_caught.expected -

@@ -3,6 +3,7 @@ track: A
 prio: 45
 type: feature
 blocked-by: []
+status: done
 summary: "pxx has one no-value variant tag (VT_EMPTY), so VarIsNull and VarIsEmpty are the same question and `v := Null; VarIsEmpty(v)` answers True where FPC says False. variants.pas states the approximation in its header and asks for a ticket rather than a silent guess — this is that ticket. A VT_NULL tag is a compiler change, and decide-variant-tag-space-is-a-language-wide-commitment already settled that the tag space is Track A\'s to renumber freely."
 ---
 
@@ -10,7 +11,7 @@ summary: "pxx has one no-value variant tag (VT_EMPTY), so VarIsNull and VarIsEmp
 
 - **Type:** feature (a stated approximation, deliberately left open) — Track A
   (the tag lives in the compiler; `lib/rtl/variants.pas` is the Track B half)
-- **Status:** backlog
+- **Status:** done (2026-12-10)
 - **Opened:** 2026-08-22, by a 30-program Variant differential against fpc 3.2.2
 
 ## Measured
@@ -78,3 +79,20 @@ Track A\'s: `make compiler/pascal26` (byte-identical fixedpoint) +
 `tools/gate.sh quick`, plus a propagation table diffed against fpc 3.2.2 —
 arithmetic, comparison, text conversion and both predicates, for Null and
 Unassigned separately.
+
+## Done, 2026-12-10
+
+VT_NULL = 16 (compiler/defs.inc). `Null` carries it, and Unassigned stays the
+zeroed VT_EMPTY. Implemented as fpc 3.2.2 measures it:
+- VarType 1, VarIsNull without VarIsEmpty;
+- ordering Unassigned < Null < any value (PXXVarNoValueCmp);
+- Null propagation, Unassigned winning, and three-valued `and`/`or`
+  (PXXVarNoValueOp; x86-64's inline EmitVarBinOp and PXXVarBinOpPas share both);
+- VarToStrDef's default for Null only.
+
+One deliberate difference from fpc, per the owner (2026-12-10, "keep the meta
+and convert on request"): converting Null to a string, number or Boolean, and
+writeln(Null), is quiet ('', 0, 0.0, False) instead of raising
+EVariantTypeCastError. See decided/decide-should-a-null-variant-raise-like-fpc.
+Test: test/a_variant_null_is_not_unassigned (x86-64, -O2, i386, aarch64,
+arm32, riscv32, wasm32 all match).

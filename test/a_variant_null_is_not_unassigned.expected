@@ -1,0 +1,38 @@
+1 TRUE FALSE FALSE
+0 FALSE TRUE TRUE
+[]
+[] [] [] [D] []
+Null+1: Null
+1*Null: Null
+Null+Null: Null
+Null+str: Null
+U+1: Unassigned
+Null+U: Unassigned
+U+Null: Unassigned
+Null/2.0: Null
+-Null: Null
+not Null: Null
+Null and True: Null
+Null or True: 11 True
+Null or False: Null
+Null and False: 11 False
+True or Null: 11 True
+False and Null: 11 False
+Null xor True: Null
+Null or 3: 3 3
+Null or 0: Null
+Null and 0: 3 0
+Null and 3: Null
+1 or Null: 3 1
+Null or 1.5: 5 1.5
+= TRUE FALSE TRUE FALSE TRUE FALSE
+< TRUE FALSE TRUE TRUE FALSE TRUE FALSE TRUE FALSE
+cmp 3 0 3
+s:=Null []
+0
+ 0.0000000000000000E+000
+FALSE
+s:=U [] 0
+after 1: 3 1
+Null again: Null
+back to U: Unassigned

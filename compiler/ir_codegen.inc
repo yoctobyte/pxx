@@ -7121,6 +7121,8 @@ begin
   EmitAsmX64(['jz pInt']);
   EmitAsmX64(['cmp rax, %', VT_QWORD]);
   EmitAsmX64(['jz pUInt']);
+  EmitAsmX64(['cmp rax, %', VT_NULL]);
+  EmitAsmX64(['jz pNull']);
   EmitAsmX64(['cmp rax, %', VT_BOOL]);
   EmitAsmX64(['jz pBool']);
   EmitAsmX64(['cmp rax, %', VT_DOUBLE]);
@@ -7149,6 +7151,14 @@ begin
   EmitAsmX64(['pInt:']);
   EmitAsmX64(['mov rax, [rsp]', 'mov rax, [rax+8]']);   { addr; payload }
   EmitwriteInt;
+  EmitAsmX64(['jmp Lend']);
+
+  { VT_NULL: writeln(Null) prints '' (pxx converts Null quietly; FPC
+    raises). PXXWriteVariant has the one arm; call it for this tag.
+    feature-a-a-variant-has-no-null-tag }
+  EmitAsmX64(['pNull:']);
+  EmitAsmX64(['mov rdi, [rsp]']);
+  EmitCallProc(FindProc('PXXWriteVariant'));
   EmitAsmX64(['jmp Lend']);
 
   { VT_QWORD: the same payload, unsigned. bug-a-a-wide-unsigned-literal-boxed-into-a-variant-stores-the-wrapped-value }
@@ -7360,6 +7370,7 @@ var pForceDbl: Integer;
     pasPlus: Boolean;
     pNoneDone: Integer;
     pNullB, pNullDone: Integer;
+    pNvCmpDone, nvProc: Integer;
     pDoneStr1, pDoneStr2, pDoneStr3: Integer;
 begin
   AsmScopeBegin;
@@ -7374,6 +7385,37 @@ begin
   pDoneStr1 := -1; pDoneStr2 := -1; pDoneStr3 := -1;
   pNoneDone := -1;
   pNullDone := -1;
+  pNvCmpDone := -1;
+
+  { --- PASCAL: a comparison with a no-value operand (VT_EMPTY or VT_NULL) ---
+    PXXVarNoValueCmp: Unassigned < Null < any value, each equal only to itself.
+    The same helper PXXVarBinOpPas calls on the other five targets, so the
+    ordering is one implementation. NilPy keeps the None arm below.
+    feature-a-a-variant-has-no-null-tag }
+  if isCompare and (not PyProgramMode) then
+  begin
+    nvProc := FindProc('PXXVarNoValueCmp');
+    if nvProc >= 0 then
+    begin
+      EmitAsmX64([
+        'mov rax, [rdi]',
+        'test rax, rax']);
+      EmitAsmX64(['jz L_nvc']);
+      EmitAsmX64(['cmp rax, %', VT_NULL]);
+      EmitAsmX64(['jz L_nvc']);
+      EmitAsmX64([
+        'mov rax, [rsi]',
+        'test rax, rax']);
+      EmitAsmX64(['jz L_nvc']);
+      EmitAsmX64(['cmp rax, %', VT_NULL]);
+      EmitAsmX64(['jnz L_nvc_no']);
+      EmitAsmX64(['L_nvc:']);
+      EmitAsmX64(['mov rdx, %', opTk]);
+      EmitCallProc(nvProc);                                   { rax = 0/1 }
+      EmitB($E9); pNvCmpDone := CodeLen; EmitI32(0);          { jmp L_all_done }
+      EmitAsmX64(['L_nvc_no:']);
+    end;
+  end;
 
   { --- None (VT_EMPTY) equality, ahead of every other dispatch ---
     Python's None equals None and NOTHING else. Both the string and the numeric
@@ -7429,23 +7471,29 @@ begin
     Unassigned. FPC propagates both, each as itself. NilPy is excluded at emit
     time -- `None + 5` is a TypeError there, not a value.
     bug-a-null-does-not-propagate-through-variant-arithmetic }
-  if (not isCompare) and (not PyProgramMode) then
+  { VT_NULL joins VT_EMPTY here, and the result is PXXVarNoValueOp's: Unassigned
+    wins, else Null, with FPC's three-valued `and`/`or` -- one implementation,
+    shared with PXXVarBinOpPas. feature-a-a-variant-has-no-null-tag }
+  if (not isCompare) and (not PyProgramMode) and (FindProc('PXXVarNoValueOp') >= 0) then
   begin
     EmitAsmX64([
       'mov rax,[rdi]',
       'test rax,rax']);
     EmitAsmX64(['jz L_null']);
+    EmitAsmX64(['cmp rax, %', VT_NULL]);
+    EmitAsmX64(['jz L_null']);
     EmitAsmX64([
       'mov rax,[rsi]',
       'test rax,rax']);
+    EmitAsmX64(['jz L_null']);
+    EmitAsmX64(['cmp rax, %', VT_NULL]);
     EmitAsmX64(['jnz L_not_null']);
-    { L_null: result := Null }
+    { L_null: result := PXXVarNoValueOp(result slot, left, right, opTk) }
     EmitAsmX64(['L_null:']);
-    EmitAsmX64(['lea rax,[@glob]', resultOff]);
-    EmitVariantClear;
-    EmitAsmX64([
-      'mov qword [rax], %', VT_EMPTY,
-      'mov qword [rax+8], %', 0]);
+    EmitAsmX64(['mov rdx, rsi', 'mov rsi, rdi']);
+    EmitAsmX64(['lea rdi,[@glob]', resultOff]);
+    EmitAsmX64(['mov rcx, %', opTk]);
+    EmitCallProc(FindProc('PXXVarNoValueOp'));              { rax = result slot }
     EmitB($E9); pNullDone := CodeLen; EmitI32(0);             { jmp L_all_done }
     { L_not_null: }
     EmitAsmX64(['L_not_null:']);
@@ -7962,6 +8010,7 @@ begin
   { L_all_done — the None-equality arm above jumps straight here }
   if pNoneDone >= 0 then Patch32(pNoneDone, CodeLen - (pNoneDone + 4));
   if pNullDone >= 0 then Patch32(pNullDone, CodeLen - (pNullDone + 4));
+  if pNvCmpDone >= 0 then Patch32(pNvCmpDone, CodeLen - (pNvCmpDone + 4));
   AsmScopeEnd;
 end;
 

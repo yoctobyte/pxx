@@ -195,6 +195,7 @@ const
   VT_CHAR   = 5;
   VT_STRING = 6;
   VT_QWORD  = 15;   { compiler/defs.inc: a QWord source, payload unsigned }
+  VT_NULL   = 16;   { compiler/defs.inc: assigned, but null }
 
 type
   PTagWord = ^Int64;
@@ -218,6 +219,7 @@ begin
     that 'x' and 'xy' are tagged differently. }
   case RawTag(V) of
     VT_EMPTY:  Result := varEmpty;
+    VT_NULL:   Result := varNull;
     VT_INT:    Result := varInteger;
     VT_INT64:  Result := varInt64;
     VT_QWORD:  Result := varQWord;
@@ -239,7 +241,7 @@ end;
 
 function VarIsNull(const V: Variant): Boolean;
 begin
-  Result := RawTag(V) = VT_EMPTY;
+  Result := RawTag(V) = VT_NULL;
 end;
 
 procedure VarClear(var V: Variant);
@@ -259,6 +261,8 @@ end;
 
 function VarIsClear(const V: Variant): Boolean;
 begin
+  { FPC 3.2.2 measured: True for Unassigned, FALSE for Null -- a Null is a
+    value that was assigned. feature-a-a-variant-has-no-null-tag }
   Result := RawTag(V) = VT_EMPTY;
 end;
 
@@ -329,13 +333,15 @@ begin
   { The empty arm is the whole point of the routine -- see the interface note.
     Everything else is the rendering AsText already did for the comparator,
     which is why this is an export rather than an implementation. }
-  if RawTag(V) = VT_EMPTY then Result := ''
+  if (RawTag(V) = VT_EMPTY) or (RawTag(V) = VT_NULL) then Result := ''
   else Result := AsText(V, RawTag(V));
 end;
 
 function VarToStrDef(const V: Variant; const ADefault: AnsiString): AnsiString;
 begin
-  if RawTag(V) = VT_EMPTY then Result := ADefault
+  { FPC returns the default for NULL only; Unassigned converts, to ''. }
+  if RawTag(V) = VT_NULL then Result := ADefault
+  else if RawTag(V) = VT_EMPTY then Result := ''
   else Result := AsText(V, RawTag(V));
 end;
 
@@ -385,7 +391,7 @@ begin
   ta := RawTag(A);
   tb := RawTag(B);
 
-  if (ta = VT_EMPTY) or (tb = VT_EMPTY) then
+  if (ta = VT_EMPTY) or (tb = VT_EMPTY) or (ta = VT_NULL) or (tb = VT_NULL) then
   begin
     if ta = tb then Result := vrEqual else Result := vrNotEqual;
     Exit;
@@ -428,4 +434,8 @@ begin
     Result := CmpInt(la, lb);
 end;
 
+initialization
+  { Null is ASSIGNED-but-null: its slot carries VT_NULL. Unassigned stays the
+    zeroed VT_EMPTY slot it always was. feature-a-a-variant-has-no-null-tag }
+  PTagWord(@Null)^ := VT_NULL;
 end.
