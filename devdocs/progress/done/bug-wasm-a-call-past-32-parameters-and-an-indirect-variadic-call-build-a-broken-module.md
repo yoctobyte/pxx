@@ -3,8 +3,8 @@ slug: bug-wasm-a-call-past-32-parameters-and-an-indirect-variadic-call-build-a-b
 track: A
 prio: 35
 type: bug
-status: backlog
-owner: unassigned
+status: done
+owner: claude-pxx
 created: 2026-12-05
 found-by: claude-pxx (bug-ir-a-call-takes-at-most-128-arguments, cross-target check)
 tags: [wasm32, backend, limits]
@@ -29,3 +29,20 @@ Measured with test/c_call_with_hundreds_of_arguments.c's shapes:
   direct variadic call. See
   bug-a-a-wasm32-program-whose-entry-lowers-to-unreachable-builds-green-and-traps-on-the-first-instruction
   for the exit-code policy of that floor; this is the lowering gap itself.
+
+## FIXED 2026-12-05 (claude-pxx), the same day
+
+- The clamp: WASM_MAX_SIG_PARAMS (wasmenc.inc) = MAX_PROC_PARAMS + 3, room
+  for a self, the declared parameters, the variadic area and a hidden
+  destination. WasmSigForProcSelf and the body prologue both use it, so the
+  signature and the callers agree up to what the frontend accepts; the type
+  pool had no 32 in it.
+- The indirect variadic call: WasmEmitIndArgs stops at the end of a C
+  variadic signature's named parameters and hands back the tail, and
+  WasmEmitCallInd marshals it with WasmVaAreaPush (and pops after the
+  call), in the order the signature reserves: named, area, destination.
+
+M = 40 and 60 mixed parameters, direct and through a pointer, and
+`vp(3, 1, 2, 3)` match gcc; c-testsuite 00189 now passes on wasm32 (8 failures
+left, all also on master). The c_call_with_hundreds_of_arguments row now
+runs wasm32 too (under wasmtime).

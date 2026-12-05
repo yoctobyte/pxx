@@ -51,3 +51,5 @@ arm32, riscv32 under qemu; all match gcc at -O0, -O2 and -O3 by hand.
 Not covered, and separate: a C DEFINITION still stops at 72 parameters
 (MAX_PROC_PARAMS), and wasm32 has its own 32-parameter clamp, which builds a
 module that fails validation (bug-wasm-a-call-past-32-parameters-and-an-indirect-variadic-call-build-a-broken-module).
+
+2026-12-05 later: the wasm32 half is fixed too (see that ticket, now in done/); the row runs wasm32.

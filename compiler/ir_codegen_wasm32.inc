@@ -780,7 +780,10 @@ procedure WasmLateDataAddr(sent: Integer); forward;
   the indirect-call machinery it shares. Caught by the FPC canary, twice now
   the same way: the file self-hosts perfectly with the call unresolved. }
 function WasmEmitIndArgs(sigProc, firstArg, startIdx: Integer;
-                         const what: AnsiString): Boolean; forward;
+                         const what: AnsiString; var vaFirst: Integer): Boolean; forward;
+{ the tail WasmEmitIndArgs reports for a constructor or a virtual call, which
+  are never C variadic }
+var WasmVaNone: Integer;
 { Caught by tools/forwardlint.py the second it was written, which is the third
   time this file has needed one and the first time it cost nothing. }
 procedure WasmEmitConstStr(node: Integer); forward;
@@ -2302,17 +2305,25 @@ end;
   target; the table element's Params[0] reaches WT_I32 through
   WasmParamValType by the same route, so the two sides agree by construction
   rather than by two hand-written i32s that could drift. }
+{ a signature's parameters: a self and the declared ones (MAX_PROC_PARAMS
+  bounds both together), the C variadic area, a hidden result destination.
+  Was 32, below what the frontend accepts, so a 40-parameter C function built
+  a module whose callers pushed more than its type declared. Here and not in
+  wasmenc.inc, which test/wasm/wasmenc_selftest.pas compiles without defs.inc.
+  bug-wasm-a-call-past-32-parameters-and-an-indirect-variadic-call-build-a-broken-module }
+const WASM_MAX_SIG_PARAMS = MAX_PROC_PARAMS + 3;
+
 function WasmSigForProcSelf(p, nSelf: Integer): Integer;
 var
   i, nDecl, nParams, nRes: Integer;
-  ptypes: array[0..MAX_PROC_PARAMS] of Byte;   { the params and a self }
+  ptypes: array[0..WASM_MAX_SIG_PARAMS - 1] of Byte;   { a self, the params, the variadic area, a hidden dest }
   rtypes: array[0..0] of Byte;
 begin
   nParams := Procs[p].ParamCount + nSelf;
-  if nParams > 32 then
+  if nParams > WASM_MAX_SIG_PARAMS - 2 then
   begin
-    WasmUnsupported(Procs[p].Name + ' has more than 32 parameters');
-    nParams := 32;
+    WasmUnsupported(Procs[p].Name + ' has more parameters than a wasm signature here holds');
+    nParams := WASM_MAX_SIG_PARAMS - 2;
   end;
   for i := 0 to nSelf - 1 do
     if i < nParams then ptypes[i] := WT_I32;
@@ -2345,14 +2356,14 @@ begin
     bug-c-hosted-c-on-wasm32-needs-environ-and-va-arg-so-stdio-programs-still-refuse }
   if ProcVariadic[p] then
   begin
-    if nParams < 32 then
+    if nParams < WASM_MAX_SIG_PARAMS then
     begin
       ptypes[nParams] := WT_I32;
       Inc(nParams);
     end
     else
       WasmUnsupported(Procs[p].Name + ' has no room for the variadic area'
-                      + ' parameter (32-parameter limit)');
+                      + ' parameter (signature limit)');
   end;
   nRes := 0;
   if Procs[p].IsFunc then
@@ -2375,14 +2386,14 @@ begin
       looks scalar and is not. }
     if ABIRetViaHiddenDestProc(p) then
     begin
-      if nParams < 32 then
+      if nParams < WASM_MAX_SIG_PARAMS then
       begin
         ptypes[nParams] := WT_I32;
         Inc(nParams);
       end
       else
         WasmUnsupported(Procs[p].Name + ' has no room for the hidden'
-                        + ' destination parameter (32-parameter limit)');
+                        + ' destination parameter (signature limit)');
       rtypes[0] := WT_I32;
     end
     else if not WasmProcResult(p, rtypes[0]) then
@@ -2608,7 +2619,7 @@ begin
   begin
     WasmLocalGet(obj);                      { Self is parameter 0 }
     if not WasmEmitIndArgs(ctor, IRB[argNode], 1, 'constructor '
-                           + Procs[ctor].Name) then Exit;
+                           + Procs[ctor].Name, WasmVaNone) then Exit;
     WasmCall(WasmSlotForProc(ctor), Procs[ctor].Name);
     { A constructor's own return value is not the instance — the INSTANCE is,
       on every target. x86-64 saves Self across the call and returns it; here
@@ -4401,10 +4412,11 @@ end;
   because a caller and a callee that count parameters separately can disagree,
   which wasm reports at the CALLER. }
 function WasmEmitIndArgs(sigProc, firstArg, startIdx: Integer;
-                         const what: AnsiString): Boolean;
+                         const what: AnsiString; var vaFirst: Integer): Boolean;
 var argNode, i, nParams: Integer; pvt: Byte; savedLVW, savedCRA: Boolean;
 begin
   WasmEmitIndArgs := False;
+  vaFirst := -1;
   nParams := Procs[sigProc].ParamCount;
   argNode := firstArg;
   i := startIdx;
@@ -4412,6 +4424,14 @@ begin
   begin
     if i >= nParams then
     begin
+      { a C variadic signature: the tail is the caller's to marshal, as the
+        direct call does (WasmVaAreaPush), after the named arguments.
+        bug-wasm-a-call-past-32-parameters-and-an-indirect-variadic-call-build-a-broken-module }
+      if (sigProc < Length(ProcVariadic)) and ProcVariadic[sigProc] then
+      begin
+        vaFirst := argNode;
+        Break;
+      end;
       WasmUnsupported(what + ' passes more than its ' + WasmIntStr(nParams)
                       + ' parameters');
       Exit;
@@ -4452,7 +4472,7 @@ end;
   IRA = the callee value, IRB = the argument chain, IRIVal = the proc whose
   declaration is the SIGNATURE (not a callee — nothing calls it). }
 procedure WasmEmitCallInd(node: Integer; isStmt: Boolean);
-var sigProc, nSelf, k, argChain: Integer; pvt: Byte;
+var sigProc, nSelf, k, argChain, vaFirst, vaScr, vaTotal: Integer; pvt: Byte;
 begin
   sigProc := Integer(IRIVal[node]);
   if (sigProc < 0) or (sigProc >= MAX_PROCS) then
@@ -4480,7 +4500,16 @@ begin
     if WasmBodyBroken then Exit;
     argChain := IRB[argChain];
   end;
-  if not WasmEmitIndArgs(sigProc, argChain, 0, 'indirect call') then Exit;
+  if not WasmEmitIndArgs(sigProc, argChain, 0, 'indirect call', vaFirst) then Exit;
+  { the variadic area, between the named arguments and the hidden
+    destination: the order WasmSigForProcSelf reserves, as the direct call. }
+  vaScr := -1;
+  vaTotal := 0;
+  if (sigProc < Length(ProcVariadic)) and ProcVariadic[sigProc] then
+  begin
+    vaScr := WasmVaAreaPush(vaFirst, 'indirect call', vaTotal);
+    if WasmBodyBroken then Exit;
+  end;
   { THE HIDDEN DESTINATION GOES ON LAST, before the table index, matching the
     trailing slot WasmSigForProc reserved for it -- the same order the DIRECT
     call uses, and it has to be the same order because both ends of a
@@ -4512,6 +4541,7 @@ begin
   if WasmBodyBroken then Exit;
   WasmCallIndirect(WasmSigForProcSelf(sigProc, nSelf));
   if isStmt and Procs[sigProc].IsFunc then WasmOp($1A, 'drop');
+  if vaScr >= 0 then WasmVaAreaPop(vaScr, vaTotal);
   { A hidden-dest call's VALUE is the destination pointer the callee hands
     back, so it is an i32 whatever the declared result would have mapped to.
     WasmProcResult answers about the AGGREGATE and would say no. }
@@ -4560,7 +4590,7 @@ begin
   WasmEmitValueAs(IRA[argNode], WT_I32, 'Self of a virtual call');
   if WasmBodyBroken then Exit;
   WasmLocalTee(WasmLocalSelf);
-  if not WasmEmitIndArgs(sigProc, IRB[argNode], 1, 'virtual call') then Exit;
+  if not WasmEmitIndArgs(sigProc, IRB[argNode], 1, 'virtual call', WasmVaNone) then Exit;
   { THE HIDDEN DESTINATION GOES ON LAST, before the table index, matching the
     trailing slot WasmSigForProc reserved for it -- the same order the DIRECT
     call uses, and it has to be the same order because both ends of a
@@ -7612,7 +7642,7 @@ begin
     nm := Procs[CurProc].Name;
     WasmEncBodyName := nm;
     nParams := Procs[CurProc].ParamCount;
-    if nParams > 32 then nParams := 32;
+    if nParams > WASM_MAX_SIG_PARAMS - 2 then nParams := WASM_MAX_SIG_PARAMS - 2;
     nRes := 0;
     if Procs[CurProc].IsFunc then
     begin
