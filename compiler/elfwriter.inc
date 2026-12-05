@@ -9113,10 +9113,12 @@ begin
   { i386 names only the LIVE externals, as x86-64 does (ObjPlanExtLive).
     GRUB i386-pc: kern/corecmd.o named grub_putcode and
     grub_unicode_get_comb_type, which only static inlines in term.h call.
-    The kernel link stopped on them as undefined. arm32 keeps every one:
-    its GOT-slot locals are indexed per external. }
+    The kernel link stopped on them as undefined. arm32 too: its GOT-slot
+    locals stay indexed by the external's own number (gotSym0 + k, every
+    external keeps its slot), and only the UND names go through ObjExtSym.
+    bug-c-an-unreferenced-external-stays-in-the-symbol-table-as-undefined }
   ObjExtMapActive := False;
-  if not isArm then ObjPlanExtLive;
+  ObjPlanExtLive;
   { .bss without the imports' slots, as x86-64 (ObjBssPlanImportDrops): a
     C global only ever declared `extern` had a dead slot in every object
     that saw the header. GRUB i386-pc: grub_disk_cache_table[1021] from

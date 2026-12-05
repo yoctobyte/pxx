@@ -20348,6 +20348,11 @@ test-core: $(COMPILER)
 	# The i386 object writer as GRUB i386-pc needs it: aliases, dead externals,
 	# named sections, extern-only .bss, no rooted class slots.
 	tools/check_i386_obj.sh ./$(COMPILER) $(TESTTMP)/ci386
+	@# every object writer: an external only a dropped static inline calls is not an UND symbol, a live one is
+	@for t in x86_64 aarch64 i386 arm32; do \
+	  ./$(COMPILER) --target=$$t --system-libs --emit-obj test/c_unreferenced_external_symbols.c $(TESTTMP)/c_undext_$$t.o > /dev/null || { echo "c_undext $$t compile FAIL"; exit 1; }; \
+	  tools/expect_same.sh c_undext_$$t "$$(nm -u $(TESTTMP)/c_undext_$$t.o | grep -wE 'round|never_defined|puts' | awk '{print $$2}' | tr '\n' ' ')" "puts " || exit 1; \
+	done
 	# -mregparm=3 -mrtd on i386, against gcc both ways (GRUB i386-pc's convention).
 	tools/check_i386_regparm.sh ./$(COMPILER) $(TESTTMP)/crg
 	tools/check_i386_pie_imports.sh ./$(COMPILER) $(TESTTMP)/cpi
