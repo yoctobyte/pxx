@@ -393,6 +393,8 @@ function CDeclCtorKind(typeIdx: Integer): Integer; forward;
 function CDeclUsed(typeIdx: Integer): Boolean; forward;
 function CTokIsMsAbi(k: Integer): Boolean; forward;
 function CDeclMsAbi(typeIdx: Integer): Boolean; forward;
+function CDeclConv386(typeIdx: Integer): Integer; forward;
+function CTokConv386(k: Integer): Integer; forward;
 procedure CEmitMsAbiEntryStub(procIdx, nparams: Integer; const ptypes: array of TTypeKind;
   retType: TTypeKind); forward;
 procedure CMarkUsedProc(procIdx: Integer); forward;
@@ -8750,19 +8752,22 @@ var
   fpPType: TTypeKind;
   fpSig, fpRi: Integer;
   fpMsAbi: Boolean;   { the declarator group before the parameters said ms_abi }
+  fpConv: Integer;    { ...or regparm/cdecl/stdcall (ProcConv386 bits) }
   fpMk, fpMkDepth: Integer;
 begin
   { `ret (__attribute__((ms_abi)) *name)(params)`: CurTok is the parameter
     list's `(`, Tokens[TokPos-2] the `)` closing the declarator group; the
     lexer left the mark on a token inside it (the `*`). }
   fpMsAbi := False;
-  if CAttrMsAbiTokCount > 0 then
+  fpConv := 0;
+  if (CAttrMsAbiTokCount > 0) or (CAttrConvTokCount > 0) then
   begin
     fpMk := TokPos - 2;
     fpMkDepth := 0;
     while fpMk >= 0 do
     begin
       if CTokIsMsAbi(fpMk) then fpMsAbi := True;
+      fpConv := fpConv or CTokConv386(fpMk);
       if Tokens[fpMk].Kind = tkRParen then Inc(fpMkDepth)
       else if Tokens[fpMk].Kind = tkLParen then
       begin
@@ -8848,6 +8853,7 @@ begin
   Procs[fpSig].BodyAddr := -1;
   ProcCdecl[fpSig] := True;          { C ABI (System V) for the indirect call }
   ProcMsAbi[fpSig] := fpMsAbi;
+  ProcConv386[fpSig] := 64 or fpConv;   { an indirect C call: the C convention (I386ConvOf) }
   { The record ids and the by-value decision, exactly as a named C function's
     declaration does them. A fn-pointer signature is a CALLER-ONLY signature --
     there is no body and no param sym anywhere -- so this is the only place
@@ -23194,6 +23200,7 @@ var
   procNaked: Boolean;
   nakedText: AnsiString;
   fnMsAbi: Boolean;   { __attribute__((ms_abi)) on this x86-64 function (off Windows) }
+  fnConv386: Integer;   { regparm/cdecl/stdcall on this i386 function (ProcConv386 bits) }
   procSecName: AnsiString;
   procSawStatic: Boolean;   { `static` on THIS definition: internal linkage }
   procSawInline, procSawExtern, procGnuInline: Boolean;   { C99 inline linkage (CNoteInlineLinkage) }
@@ -23284,6 +23291,8 @@ begin
     refused in the IR_CALL arm. }
   fnMsAbi := (TargetArch = TARGET_X86_64) and (TargetKernel <> KERNEL_WINDOWS) and
      CDeclMsAbi(TokPos - 1);
+  fnConv386 := 0;
+  if TargetArch = TARGET_I386 then fnConv386 := CDeclConv386(TokPos - 1);
   procNaked := CDeclTokFlag(TokPos - 1, $4000);
   procSecName := CDeclSectionName(TokPos - 1);
   { Default DT_NEEDED soname for an external with no explicit library: math
@@ -24051,6 +24060,15 @@ begin
         end;
       end;
   end;
+  { The i386 C convention (I386ConvOf): a new C function is subject to it, and
+    a later declaration of one may add attributes (a prototype in a header,
+    the definition without them, or the other way round). A C name bound to
+    an existing PASCAL proc keeps that proc's convention: not wasNewProc,
+    and bit 64 is not set. feature-c-i386-regparm-and-rtd }
+  if wasNewProc then
+    ProcConv386[procIdx] := 64 or fnConv386
+  else if (ProcConv386[procIdx] and 64) <> 0 then
+    ProcConv386[procIdx] := ProcConv386[procIdx] or fnConv386;
   { A `<unit>_pas_<Name>` prototype selected a Pascal routine by signature. The
     C declaration keeps its OWN proc entry -- so C-side argument conversion
     follows the DECLARED types, which is the whole reason the prototype is the
@@ -24065,6 +24083,7 @@ begin
     CRefuseUnmappablePascalSig(mangBound, name);
     Procs[procIdx].BodyAddr := Procs[mangBound].BodyAddr;
     ProcCdecl[procIdx] := False;
+    ProcConv386[procIdx] := 0;
     ProcCaseSensitive[procIdx] := True;
   end;
   for i := 0 to nparams - 1 do
@@ -28080,6 +28099,37 @@ end;
 
 { Did the declaration starting at typeIdx put ms_abi on a FUNCTION (not on a
   pointer inside it)? Same range as CDeclUsed. }
+{ The i386 convention attributes (regparm/cdecl/stdcall, ProcConv386 bits)
+  riding token k, ORed. feature-c-i386-regparm-and-rtd }
+function CTokConv386(k: Integer): Integer;
+var j: Integer;
+begin
+  Result := 0;
+  for j := 0 to CAttrConvTokCount - 1 do
+    if CAttrConvToks[j] = k then Result := Result or CAttrConvVals[j];
+end;
+
+{ ...on the declaration starting at typeIdx, at depth 0: the function's own,
+  not a parameter's or a pointer's inside it. Same walk as CDeclMsAbi. }
+function CDeclConv386(typeIdx: Integer): Integer;
+var k, depth: Integer;
+begin
+  Result := 0;
+  if CAttrConvTokCount = 0 then Exit;
+  k := typeIdx;
+  depth := 0;
+  while (k >= 0) and (k < TokCount) do
+  begin
+    if depth = 0 then Result := Result or CTokConv386(k);
+    case Tokens[k].Kind of
+      tkLParen: Inc(depth);
+      tkRParen: Dec(depth);
+      tkSemicolon, tkBegin: if depth <= 0 then Exit;
+    end;
+    Inc(k);
+  end;
+end;
+
 function CDeclMsAbi(typeIdx: Integer): Boolean;
 var k, depth: Integer;
 begin

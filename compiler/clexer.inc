@@ -336,6 +336,21 @@ begin
   end;
 end;
 
+{ regparm(N) in an attribute's text: N, 0..3 (0 if unreadable) }
+function CAttrRegparmOf(const s: AnsiString): Integer;
+var i, j: Integer;
+begin
+  Result := 0;
+  i := Pos('regparm', s);
+  if i <= 0 then Exit;
+  j := i + 7;
+  while (j <= Length(s)) and (s[j] in ['_', ' ', #9, #10, #13]) do Inc(j);
+  if (j > Length(s)) or (s[j] <> '(') then Exit;
+  Inc(j);
+  while (j <= Length(s)) and (s[j] in [' ', #9, #10, #13]) do Inc(j);
+  if (j <= Length(s)) and (s[j] in ['0'..'3']) then Result := Ord(s[j]) - Ord('0');
+end;
+
 function CAttrModeName(const s: AnsiString): AnsiString;
 var i, j: Integer; r: AnsiString;
 begin
@@ -666,6 +681,12 @@ begin
           if CAttrHasWord(attrText, 'naked') or CAttrHasWord(attrText, '__naked__') then CAttrNaked := True;
           if CAttrHasWord(attrText, 'used') or CAttrHasWord(attrText, '__used__') then CAttrUsed := True;
           if CAttrHasWord(attrText, 'ms_abi') or CAttrHasWord(attrText, '__ms_abi__') then CAttrMsAbi := True;
+          { the i386 calling convention (ProcConv386 bits); `__regparm__` and
+            `__cdecl__` match too, `_` being no word character here }
+          if CAttrHasWord(attrText, 'regparm') then
+            CAttrConv386 := CAttrConv386 or 8 or CAttrRegparmOf(attrText);
+          if CAttrHasWord(attrText, 'cdecl') then CAttrConv386 := CAttrConv386 or 16;
+          if CAttrHasWord(attrText, 'stdcall') then CAttrConv386 := CAttrConv386 or 32;
           if CAttrHasWord(attrText, 'constructor') then CAttrCtor := CAttrCtor or 1;
           if CAttrHasWord(attrText, 'destructor') then CAttrCtor := CAttrCtor or 2;
           if CAttrHasWord(attrText, 'section') then CAttrSection := CAttrSectionOf(attrText);
@@ -1694,6 +1715,7 @@ begin
   CAttrCtor := 0;
   CAttrUsed := False; CAttrUsedTokCount := 0;
   CAttrMsAbi := False; CAttrMsAbiTokCount := 0;
+  CAttrConv386 := 0; CAttrConvTokCount := 0;
   CAttrSection := '';
   TokCount := 0; TokCharLen := 0;
   CLexVolatilePending := False;
@@ -1772,6 +1794,18 @@ begin
       Inc(CAttrMsAbiTokCount);
       CAttrMsAbi := False;
     end;
+    if CAttrConv386 <> 0 then
+    begin
+      if CAttrConvTokCount >= Length(CAttrConvToks) then
+      begin
+        SetLength(CAttrConvToks, 2 * CAttrConvTokCount + 64);
+        SetLength(CAttrConvVals, 2 * CAttrConvTokCount + 64);
+      end;
+      CAttrConvToks[CAttrConvTokCount] := TokCount;
+      CAttrConvVals[CAttrConvTokCount] := CAttrConv386;
+      Inc(CAttrConvTokCount);
+      CAttrConv386 := 0;
+    end;
     if CAttrSection <> '' then
     begin
       CAttrAlignValues[TokCount] := CAttrAlignValues[TokCount] or (CAttrSecIndex(CAttrSection) shl 17);
@@ -1835,6 +1869,7 @@ begin
   CAttrCtor := 0;
   CAttrUsed := False;
   CAttrMsAbi := False;
+  CAttrConv386 := 0;
   CAttrSection := '';
   SavedLexSource := Source;
   savedSrcPos := SrcPos;
@@ -1934,6 +1969,18 @@ begin
       CAttrMsAbiToks[CAttrMsAbiTokCount] := TokCount;
       Inc(CAttrMsAbiTokCount);
       CAttrMsAbi := False;
+    end;
+    if CAttrConv386 <> 0 then
+    begin
+      if CAttrConvTokCount >= Length(CAttrConvToks) then
+      begin
+        SetLength(CAttrConvToks, 2 * CAttrConvTokCount + 64);
+        SetLength(CAttrConvVals, 2 * CAttrConvTokCount + 64);
+      end;
+      CAttrConvToks[CAttrConvTokCount] := TokCount;
+      CAttrConvVals[CAttrConvTokCount] := CAttrConv386;
+      Inc(CAttrConvTokCount);
+      CAttrConv386 := 0;
     end;
     if CAttrSection <> '' then
     begin

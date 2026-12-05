@@ -3113,6 +3113,31 @@ begin
       CGccHardFloat := False;
       Inc(i);
     end
+    else if Copy(option, 1, 10) = '-mregparm=' then
+    begin
+      { gcc -m32 -mregparm=N: a C function's first N integer argument words
+        in eax, edx, ecx. GRUB i386-pc builds all its C so. i386 only, as gcc
+        (which refuses it in 64-bit mode). feature-c-i386-regparm-and-rtd }
+      if (Length(option) <> 11) or not (option[11] in ['0'..'3']) then
+        Error('-mregparm=N takes N from 0 to 3, not ' + Copy(option, 11, Length(option) - 10));
+      C386Regparm := Ord(option[11]) - Ord('0');
+      Inc(i);
+    end
+    else if (option = '-freg-struct-return') or (option = '-fpcc-struct-return') then
+    begin
+      { gcc -m32: a struct result of 1, 2, 4 or 8 bytes in eax / edx:eax
+        rather than through a hidden pointer (I386RegStructRet). GRUB
+        i386-pc builds with it. The last of the two wins, as with gcc.
+        feature-c-i386-regparm-and-rtd }
+      C386RegStructRet := option = '-freg-struct-return';
+      Inc(i);
+    end
+    else if option = '-mrtd' then
+    begin
+      { a non-variadic C function pops its own stack arguments (i386) }
+      C386Rtd := True;
+      Inc(i);
+    end
     else if Copy(option, 1, 9) = '-mcmodel=' then
     begin
       { pxx's x86-64 code reaches data and code PC-relative (R_X86_64_PC32)

@@ -15051,7 +15051,7 @@ begin
   SetLength(DceRemEnd, n);  SetLength(ProcHashNext, n);  SetLength(ProcOverloadDirective, n);
   SetLength(ProcFlexColumn, n);  SetLength(ProcExternal, n);  SetLength(ProcWeakExternal, n);  SetLength(ProcCWeakDef, n); SetLength(ProcCVis, n);  SetLength(ProcNoSelf, n);  SetLength(ProcCModule, n);  SetLength(ProcObjRuntimeCopy, n);  SetLength(ProcCStaticLink, n);  SetLength(ProcCInlineDef, n);  SetLength(ProcCExtDecl, n);  SetLength(ProcCGnuExtInline, n);
   SetLength(ProcCaseSensitive, n);  SetLength(ProcLibrary, n);  SetLength(ProcExtName, n);
-  SetLength(ProcCdecl, n);  SetLength(ProcMsAbi, n);  SetLength(ProcWinCb, n);  SetLength(ProcVariadic, n);  SetLength(ProcNamedGP, n);
+  SetLength(ProcCdecl, n);  SetLength(ProcConv386, n);  SetLength(ProcMsAbi, n);  SetLength(ProcWinCb, n);  SetLength(ProcVariadic, n);  SetLength(ProcNamedGP, n);
   SetLength(ProcLexParent, n);
   SetLength(ProcNamedFP, n);  SetLength(ProcUnitIdx, n);  SetLength(ProcDeclImpl, n);  SetLength(ProcPyDefTok, n);  SetLength(ProcPyRebindTok, n);  SetLength(ProcPyAliasRebindTok, n);
   SetLength(ProcHdrTok, n);  SetLength(ProcRetRecId, n);  SetLength(ProcResultFresh, n);  SetLength(ProcResultArgIdx, n);  SetLength(ProcResultFreshOrArg, n);  SetLength(ProcParamStays, n);  SetLength(ProcAggregateDestSym, n);  SetLength(ProcLdRetPtrSym, n);
@@ -15145,6 +15145,7 @@ begin
   ProcLibrary[ProcCount]      := -1;
   ProcExtName[ProcCount]      := -1;
   ProcCdecl[ProcCount]        := False;
+  ProcConv386[ProcCount]      := 0;
   ProcWinCb[ProcCount]        := False;
   ProcUnitIdx[ProcCount] := CurrentUnitIdx; ProcDeclImpl[ProcCount] := DeclInImplNow;
   ProcPyDefTok[ProcCount]     := 0;   { 0 = visible everywhere; see defs.inc }
@@ -16355,8 +16356,92 @@ begin
     xtensa_sub(reg_xtensa_sp, reg_xtensa_sp, rFrame);
 end;
 
+{ THE i386 C CALLING CONVENTION OF ONE PROC, as gcc -m32 -mregparm=N -mrtd
+  and the regparm/cdecl/stdcall attributes make it (GRUB i386-pc builds all
+  of its C that way, and its hand-written .S calls and is called in it).
+  regWords: how many of the leading argument words arrive in eax, edx, ecx.
+  popBytes: how many bytes of the caller's argument block are gone when the
+  call returns -- the register words, which the caller pops into the
+  registers, plus the stack words if the callee pops them (rtd/stdcall).
+
+  gcc's rule (function_arg_32): an argument that is not float goes in
+  registers if all its words fit in those left (a 64-bit integer takes two,
+  a small struct its size); one that does not fit uses up the rest. A float
+  never takes one. So the register words are a PREFIX of the cdecl block --
+  what both sides here rely on -- unless a float comes before an integer
+  that still gets one; that order is refused, as is a struct result (where
+  the hidden pointer goes is not modelled yet). Variadic: plain cdecl.
+
+  Only procs the C parser marked (bit 64): pxx's own runtime keeps its
+  convention whatever the flags say. feature-c-i386-regparm-and-rtd }
+function I386RegStructRet(procIdx: Integer): Boolean; forward;
+
+procedure I386ConvOf(p: Integer; var regWords, popBytes: Integer);
+var c, nregs, left, i, w, total, tkI: Integer; rtd, sawFloat: Boolean; tk: TTypeKind;
+begin
+  regWords := 0;
+  popBytes := 0;
+  if (TargetArch <> TARGET_I386) or (p < 0) or (p >= Length(ProcConv386)) then Exit;
+  c := ProcConv386[p];
+  if (c and 64) = 0 then Exit;
+  if ProcVariadic[p] then Exit;
+  nregs := C386Regparm;
+  if (c and 8) <> 0 then nregs := c and 7;
+  rtd := C386Rtd;
+  if (c and 16) <> 0 then rtd := False;
+  if (c and 32) <> 0 then rtd := True;
+  if (nregs = 0) and not rtd then Exit;
+  left := nregs;
+  total := 0;
+  sawFloat := False;
+  { A struct result through memory: the hidden pointer is argument word 0
+    (I386SretOnStack), so under regparm it is the first register word, in
+    eax, and is popped with the rest (gcc's ix86_return_pops_args drops it
+    from the pops only when no register carries it, which with rtd is the
+    case refused here). A -freg-struct-return result has no pointer. }
+  if I386SretOnStack(p) then
+  begin
+    if nregs = 0 then
+      Error('C: ' + Procs[p].Name + ' returns a struct through memory under -mrtd'
+        + ' without -mregparm, which pxx does not support yet (feature-c-i386-regparm-and-rtd)');
+    regWords := 1;
+    left := nregs - 1;
+    total := 4;
+  end;
+  for i := 0 to Procs[p].ParamCount - 1 do
+  begin
+    tk := Procs[p].Params[i].TypeKind;
+    tkI := 0;   { 0 integer class, 1 float }
+    if (tk = tyRecord) and (not Procs[p].Params[i].IsRef) and (not Procs[p].Params[i].IsArray) then
+      w := (RecSize(ProcParamRecId[p * MAX_PROC_PARAMS + i]) + 3) div 4
+    else if ABIParamSlotIsPointer(tk, Procs[p].Params[i].IsRef, Procs[p].Params[i].IsArray) then
+      w := 1
+    else if tk = tyExtended then begin w := 3; tkI := 1; end
+    else if tk = tyDouble then begin w := 2; tkI := 1; end
+    else if tk = tySingle then begin w := 1; tkI := 1; end
+    else if (tk = tyInt64) or (tk = tyUInt64) then w := 2
+    else w := 1;
+    if tkI = 1 then
+      sawFloat := True
+    else if w <= left then
+    begin
+      if sawFloat then
+        Error('C: ' + Procs[p].Name + ': under -mregparm an integer argument after a'
+          + ' float one goes in a register, which pxx does not support yet'
+          + ' (feature-c-i386-regparm-and-rtd)');
+      regWords := regWords + w;
+      left := left - w;
+    end
+    else
+      left := 0;
+    total := total + 4 * w;
+  end;
+  if rtd then popBytes := total else popBytes := 4 * regWords;
+end;
+
 function EmitProcPrologue: Integer;
 { Returns patch position for sub rsp/esp imm32 }
+var cvRegs, cvPop: Integer;
 begin
   X64EpiTailPos := -1;   { a new body: no epilogue tail to share yet }
   X64ArgIntactAt := -1; X64ArgIntactCount := 0;
@@ -16378,6 +16463,18 @@ begin
       Error('compiler error: i386 procedure nesting deeper than the callee-saved spill stack');
     I386CsSaveOff[I386CsSaveTop] := -FrameSize;
     Inc(I386CsSaveTop);
+    { regparm: put the register words back where cdecl has them, under the
+      return address, so the body below is the cdecl one unchanged. With
+      ret = return address and a0..a2 in eax, edx, ecx:
+        xchg ecx,[esp] / push edx / push eax / push ecx   (three words)
+      leaves [esp] = ret, [esp+4] = a0, ... and the stack words above them.
+      EmitProcEpilog pops what this pushed (I386ConvOf). }
+    I386ConvOf(CurProc, cvRegs, cvPop);
+    case cvRegs of
+      1: begin EmitB($87); EmitB($04); EmitB($24); EmitB($50); end;            { xchg eax,[esp]; push eax }
+      2: begin EmitB($87); EmitB($14); EmitB($24); EmitB($50); EmitB($52); end; { xchg edx,[esp]; push eax; push edx }
+      3: begin EmitB($87); EmitB($0C); EmitB($24); EmitB($52); EmitB($50); EmitB($51); end; { xchg ecx,[esp]; push edx; push eax; push ecx }
+    end;
     EmitAsm386([
       'push ebp',
       'mov ebp, esp'
@@ -17830,10 +17927,40 @@ end;
   ir_codegen386.inc and the callee's stash, spill, va_start and epilogue -- so
   they agree by construction.
   bug-c-i386-a-struct-result-uses-ecx-where-gcc-m32-passes-a-hidden-stack-pointer }
+function ABISysVRecordEightbytes(recId: Integer; var cls0, cls1: Integer): Integer; forward;
+
+{ -freg-struct-return on i386 (C386RegStructRet): a C function's struct
+  result of 1, 2, 4 or 8 bytes comes back in eax, or edx:eax, and no hidden
+  pointer crosses the call. gcc decides by the struct's machine mode; a
+  struct of integers of those sizes gets an integer mode. One with a float
+  member may get a float mode and come back in st0 instead, so it is
+  refused rather than guessed. Asked by both sides: the C call arms in
+  ir_codegen386.inc and EmitProcEpilog. feature-c-i386-regparm-and-rtd }
+function I386RegStructRet(procIdx: Integer): Boolean;
+var r, sz, c0, c1: Integer;
+begin
+  Result := False;
+  if (TargetArch <> TARGET_I386) or (not C386RegStructRet) then Exit;
+  if (procIdx < 0) or (procIdx >= ProcCount) or not CProcUsesCAbi(procIdx) then Exit;
+  if Procs[procIdx].RetType <> tyRecord then Exit;
+  if ProcRetFixedArrBytes[procIdx] > 0 then Exit;
+  r := ProcRetRecId[procIdx];
+  if r < REC_UCLASS_BASE then Exit;
+  if RecordHasManagedFields(r) then Exit;
+  sz := RecSize(r);
+  if not ((sz = 1) or (sz = 2) or (sz = 4) or (sz = 8)) then Exit;
+  c0 := SYSV_CLS_NONE; c1 := SYSV_CLS_NONE;
+  ABISysVRecordEightbytes(r, c0, c1);
+  if (c0 = SYSV_CLS_SSE) or (c1 = SYSV_CLS_SSE) then
+    Error('C: ' + Procs[procIdx].Name + ' returns a struct with a float member under'
+      + ' -freg-struct-return, which pxx does not support yet (feature-c-i386-regparm-and-rtd)');
+  Result := True;
+end;
+
 function I386SretOnStack(procIdx: Integer): Boolean;
 begin
   Result := (TargetArch = TARGET_I386) and CProcUsesCAbi(procIdx) and
-            ABIRetViaHiddenDestProc(procIdx);
+            ABIRetViaHiddenDestProc(procIdx) and not I386RegStructRet(procIdx);
 end;
 
 { Does the routine being closed have to leave its float result in the target's
@@ -17864,6 +17991,18 @@ begin
       Legacy fixed string returns the address of its inline buffer. }
     if retSymIdx >= 0 then
     begin
+      if I386RegStructRet(CurProc) and (Syms[retSymIdx].Kind = skLocal) then
+      begin
+        { -freg-struct-return: the struct's bytes in eax (edx:eax for 8);
+          the caller passed no destination. A 1- or 2-byte struct reads a
+          little of the frame past it into bits the caller ignores. }
+        EmitB($8B); EmitB($85); EmitI32(Syms[retSymIdx].Offset);            { mov eax, [ebp+off] }
+        if RecSize(ProcRetRecId[CurProc]) = 8 then
+        begin
+          EmitB($8B); EmitB($95); EmitI32(Syms[retSymIdx].Offset + 4);      { mov edx, [ebp+off+4] }
+        end;
+      end
+      else
       if ABIRetViaHiddenDestProc(CurProc) and
          (CurProc >= 0) and (ProcAggregateDestSym[CurProc] >= 0) then
       begin
@@ -18027,13 +18166,26 @@ begin
         return it in eax (the copy above left edi past it) and pop it. }
       EmitB($8B); EmitB($85); EmitI32(Syms[ProcAggregateDestSym[CurProc]].Offset); { mov eax, [ebp+destOff] }
       EmitAsm386('leave');
-      EmitB($C2); EmitB($04); EmitB($00);          { ret 4 }
+      I386ConvOf(CurProc, sc0, sc1);
+      if sc1 = 0 then sc1 := 4;                    { plain cdecl: the pointer alone }
+      EmitB($C2); EmitB(sc1 and $FF); EmitB((sc1 shr 8) and $FF);   { ret 4 / ret imm16 }
     end
     else
-    EmitAsm386([
-      'leave',                           { leave; ret }
-      'ret'
-    ]);
+    begin
+      I386ConvOf(CurProc, sc0, sc1);
+      if sc1 > 0 then
+      begin
+        { regparm/rtd: the words the prologue pushed back, and the stack
+          arguments when the callee pops them (I386ConvOf) }
+        EmitAsm386('leave');
+        EmitB($C2); EmitB(sc1 and $FF); EmitB((sc1 shr 8) and $FF);   { ret imm16 }
+      end
+      else
+      EmitAsm386([
+        'leave',                           { leave; ret }
+        'ret'
+      ]);
+    end;
     Exit;
   end;
 {$ifndef PXX_NO_ARM32}
@@ -19505,6 +19657,8 @@ end;
 { Emit the indirect call through the external's GOT slot and register the
   fixup. Caller is responsible for argument marshalling, stack alignment, and
   the variadic AL count. }
+var X386ExtCallViaEbx: Boolean;   { the i386 object-mode external call reaches its slot through ebx, not eax (regparm) }
+
 procedure EmitExternalIndirectCall(extIdx: Integer);
 var winFrame, i: Integer;
     winSse: Boolean;
@@ -19575,8 +19729,19 @@ begin
       is: arguments go on the stack, eax/ecx/edx are caller-saved by the psABI
       so nothing live can be sitting in one, and the call returns its result in
       eax and therefore destroys it regardless. }
-    EmitPicAnchorInto(0);
-    EmitB($FF); EmitB($90);            { call dword ptr [eax+disp32] }
+    { ...unless the call is -mregparm (I386ConvOf), where eax already holds
+      the first argument: then ebx, which every i386 prologue spills.
+      feature-c-i386-regparm-and-rtd }
+    if X386ExtCallViaEbx then
+    begin
+      EmitPicAnchorInto(3);
+      EmitB($FF); EmitB($93);          { call dword ptr [ebx+disp32] }
+    end
+    else
+    begin
+      EmitPicAnchorInto(0);
+      EmitB($FF); EmitB($90);          { call dword ptr [eax+disp32] }
+    end;
     DynCallPCRel[DynCallCount] := True;
     DynCallPicDelta[DynCallCount] := CodeLen - X386PicAnchor;
   end

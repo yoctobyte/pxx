@@ -5444,6 +5444,7 @@ var
   ProcLibrary  : array of Integer; { Strs[] entry for DT_NEEDED name }
   ProcExtName  : array of Integer; { Strs[] link symbol from `external 'lib' name 'sym'`; -1 = use the Pascal routine name }
   ProcWinCb    : array of Boolean; { --os=nt, a routine declared `stdcall`: a callback Windows calls. Every address taken of it (@R, into a variable or a record field such as lpfnWndProc) is winabi's PxxWinCallback adapter, which takes the Microsoft convention; direct calls stay internal. feature-port-windows-pe }
+  ProcConv386  : array of Integer; { i386 C calling convention, C-declared procs only: 64 = a C function or C function-pointer signature (the convention applies); +8+N = regparm(N); +16 = cdecl (caller pops); +32 = stdcall (callee pops). The defaults come from -mregparm=N / -mrtd (C386Regparm, C386Rtd); I386ConvOf answers both sides. feature-c-i386-regparm-and-rtd }
   ProcMsAbi    : array of Boolean; { a C function-pointer signature declared __attribute__((ms_abi)): an x86-64 indirect call through it is made in the Microsoft x64 convention (rcx, rdx, r8, r9, 32 bytes of shadow space) -- EFI firmware entry points. }
   ProcCdecl    : array of Boolean; { signature uses the C (System V AMD64) convention. Set for a `... cdecl` PROC TYPE so an INDIRECT call through it marshals SysV (int->rdi.., float->xmm0..) instead of PXX's internal all-integer convention — needed for dlsym'd C functions with float args. }
   ProcVariadic : array of Boolean; { C function with a trailing `...` — needs the System V register-save prologue so va_arg can read the variadic args. }
@@ -7968,6 +7969,9 @@ var
   CGccHostedZero     : Boolean;     { -ffreestanding: __STDC_HOSTED__ 0 }
   CGccNoRedZone      : Boolean;     { -mno-red-zone }
   CGccGeneralRegs    : Boolean;     { -mgeneral-regs-only }
+  C386Regparm        : Integer;     { -mregparm=N (0..3): a C function's first N integer words in eax, edx, ecx (i386) }
+  C386Rtd            : Boolean;     { -mrtd: a non-variadic C function pops its own stack arguments (i386) }
+  C386RegStructRet   : Boolean;     { -freg-struct-return: a C struct of 1, 2, 4 or 8 bytes comes back in eax / edx:eax (i386) }
   CGccHardFloat      : Boolean;     { -msse/-msse2/-mhard-float: --freestanding code may use SSE float (Linux's CC_FLAGS_FPU) }
   CGccCmodelKernel   : Boolean;     { -mcmodel=kernel }
   CGccCmodelSet      : Boolean;     { any accepted -mcmodel= }
@@ -8081,6 +8085,9 @@ var
     lands on the `*` inside the declarator group (CFnGroupIsMsAbi). }
   CAttrMsAbi      : Boolean;
   CAttrMsAbiToks  : array of Integer;
+  CAttrConv386    : Integer;   { regparm(N)/cdecl/stdcall in the attribute just read (ProcConv386 bits) }
+  CAttrConvToks, CAttrConvVals: array of Integer;   { the token each such attribute rides, and its bits }
+  CAttrConvTokCount: Integer;
   CAttrMsAbiTokCount : Integer;
   CCtorProcs, CDtorProcs : array of Integer;
   CCtorCount, CDtorCount : Integer;

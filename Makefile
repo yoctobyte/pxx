@@ -20270,6 +20270,8 @@ test-core: $(COMPILER)
 	# The i386 object writer as GRUB i386-pc needs it: aliases, dead externals,
 	# named sections, extern-only .bss, no rooted class slots.
 	tools/check_i386_obj.sh ./$(COMPILER) $(TESTTMP)/ci386
+	# -mregparm=3 -mrtd on i386, against gcc both ways (GRUB i386-pc's convention).
+	tools/check_i386_regparm.sh ./$(COMPILER) $(TESTTMP)/crg
 	# GNU as sources: .S/.s -> ET_REL, checked against GNU as (Nilix item 5).
 	tools/check_gas_frontend.sh ./$(COMPILER) $(TESTTMP)/cgas
 	# The bit builtins in a --freestanding object carry their own helpers.

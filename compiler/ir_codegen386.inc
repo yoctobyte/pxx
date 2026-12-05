@@ -25,6 +25,25 @@ function Is64Bit386(tk: TTypeKind): Boolean; forward;
 
 procedure IREmitNode386(node: Integer); forward;
 
+{ -freg-struct-return: the callee left a struct of sz (1, 2, 4, 8) bytes in
+  eax / edx:eax; store it at the destination node's address and leave that
+  address in eax, as a call through a hidden pointer leaves it.
+  feature-c-i386-regparm-and-rtd }
+procedure I386StoreRegStructRet(destNode, sz: Integer);
+begin
+  EmitB($52); EmitB($50);                            { push edx; push eax }
+  IREmitNode386(destNode);                           { eax = destination }
+  EmitB($59);                                        { pop ecx }
+  case sz of
+    1: begin EmitB($88); EmitB($08); end;            { mov [eax], cl }
+    2: begin EmitB($66); EmitB($89); EmitB($08); end; { mov [eax], cx }
+  else
+    begin EmitB($89); EmitB($08); end;               { mov [eax], ecx }
+  end;
+  EmitB($59);                                        { pop ecx }
+  if sz = 8 then begin EmitB($89); EmitB($48); EmitB($04); end;   { mov [eax+4], ecx }
+end;
+
 procedure EmitLoadArgvPtr386;
 { On entry eax = argv index. Returns eax = argv[index] C-string pointer, or nil
   when the index is outside 0..argc-1. }
@@ -1927,6 +1946,7 @@ var
   classIdx, elemSize, lo, hi, itemNode, p1, p2, pNil386, pDone386: Integer;
   vaNvw, vaK, vaO1, vaO2: Integer;
   k386, recDw386: Integer;   { by-value record argument: dword index and count }
+  cvRegs386, cvPop386: Integer;   { I386ConvOf of the callee: regparm words, bytes gone after the call }
   argIsRec386: Boolean;
   vaTk: TTypeKind;   { holds IntToTypeKind(...) — keep it the enum so FPC's strict
                        enum/int boundary is satisfied (pxx erases it; FPC does not). }
@@ -4225,7 +4245,7 @@ begin
           { A struct result goes through a hidden FIRST stack argument (i386
             SysV), not ecx: [esp+0], the arguments after it, and the callee
             pops it with `ret 4`. bug-c-i386-a-struct-result-uses-ecx-where-gcc-m32-passes-a-hidden-stack-pointer }
-          sret386 := ABIRetViaHiddenDestProc(procIdx);
+          sret386 := ABIRetViaHiddenDestProc(procIdx) and not I386RegStructRet(procIdx);   { -freg-struct-return: none }
           argNode := IRB[node];
           nArgs := 0;
           if sret386 then argBytes := 4 else argBytes := 0;
@@ -4447,13 +4467,26 @@ begin
             IREmitNode386(IRC[node]);                { eax = hidden destination }
             EmitB($89); EmitB($04); EmitB($24);      { mov [esp], eax }
           end;
+          { regparm: the leading words go in eax, edx, ecx (I386ConvOf). ecx
+            carried the saved esp, which is in its slot by now. }
+          I386ConvOf(procIdx, cvRegs386, cvPop386);
+          if cvRegs386 >= 1 then EmitB($58);            { pop eax }
+          if cvRegs386 >= 2 then EmitB($5A);            { pop edx }
+          if cvRegs386 >= 3 then EmitB($59);            { pop ecx }
           if ProcExternal[procIdx] then
-            EmitExternalIndirectCall(RegisterExternal(procIdx)) { call dword [GOT slot] }
+          begin
+            X386ExtCallViaEbx := cvRegs386 > 0;
+            EmitExternalIndirectCall(RegisterExternal(procIdx)); { call dword [GOT slot] }
+            X386ExtCallViaEbx := False;
+          end
           else
             EmitCallProc(procIdx);   { bodied cdecl proc: no GOT slot }
           { the callee popped a struct result's hidden pointer: the saved-esp
             slot is now 4 bytes nearer }
-          if sret386 then Dec(argBytes, 4);
+          if sret386 and (cvPop386 = 0) then Dec(argBytes, 4);
+          { ...and the register words and any callee-popped stack words
+            (the hidden pointer among them under regparm: I386ConvOf) }
+          Dec(argBytes, cvPop386);
           if X386AllocaBaseOff = 0 then
           begin
             EmitB($8B); EmitB($A4); EmitB($24); EmitI32(argBytes); { mov esp, [esp+argBytes] }
@@ -4467,6 +4500,8 @@ begin
             EmitB($03); EmitB($8D); EmitI32(X386AllocaBaseOff);    { add ecx, [ebp+base] }
             EmitAsm386('mov esp, ecx');
           end;
+          if I386RegStructRet(procIdx) and (IRC[node] >= 0) then
+            I386StoreRegStructRet(IRC[node], RecSize(ProcRetRecId[procIdx]));
           if Procs[procIdx].RetType = tySingle then
           begin
             EmitAsm386('sub esp, 4');
@@ -4936,7 +4971,7 @@ begin
           Inc(vaK); if vaK >= vaNvw then argNode := -1 else argNode := vaOrder[vaK];
         end;
         IREmitNode386(IRA[node]);                    { eax = callee addr }
-        if IRCallDest[node] >= 0 then
+        if (IRCallDest[node] >= 0) and not I386RegStructRet(procIdx) then
         begin
           { Aggregate / frozen-string result: the hidden caller-destination goes
             in ecx (the pxx indirect-result reg, what EmitAggregateDestStash
@@ -4954,11 +4989,34 @@ begin
           if I386SretOnStack(procIdx) then
             EmitAsm386('push ecx');
         end;
-        EmitB($FF); EmitB($D0);                      { call eax }
+        { regparm: eax is the first register argument, so the callee
+          address moves to ebx (callee-saved for our caller: every i386
+          prologue spills it) and the leading words are popped into eax,
+          edx, ecx (I386ConvOf). An aggregate result is refused there. }
+        I386ConvOf(procIdx, cvRegs386, cvPop386);
+        if cvRegs386 > 0 then
+        begin
+          EmitB($89); EmitB($C3);                    { mov ebx, eax }
+          EmitB($58);                                { pop eax }
+          if cvRegs386 >= 2 then EmitB($5A);         { pop edx }
+          if cvRegs386 >= 3 then EmitB($59);         { pop ecx }
+          EmitB($FF); EmitB($D3);                    { call ebx }
+        end
+        else
+        begin
+          EmitB($FF); EmitB($D0);                  { call eax }
+        end;
+        { the hidden pointer pushed above is not in argBytes (the callee
+          pops it), but under regparm it is register word 0 and in cvPop }
+        if (cvPop386 > 0) and (IRCallDest[node] >= 0) and I386SretOnStack(procIdx) then
+          argBytes := argBytes + 4;
+        argBytes := argBytes - cvPop386;
         if argBytes > 0 then
         begin
           EmitB($81); EmitB($C4); EmitI32(argBytes); { add esp, argBytes }
         end;
+        if I386RegStructRet(procIdx) and (IRCallDest[node] >= 0) then
+          I386StoreRegStructRet(IRCallDest[node], RecSize(ProcRetRecId[procIdx]));
         { cdecl signature (a dlsym'd C function): the arg marshalling above is
           already the C convention on i386 (natural widths on the stack, caller
           cleans up), but a C float/double result comes back in st0 — bridge it
