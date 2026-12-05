@@ -1938,6 +1938,36 @@ begin
   end;
 end;
 
+{ The C long rank (0 int, 1 long, 2 long long) of a struct MEMBER's base type
+  (by UFld row) and of a function RESULT's (by Procs index), as SymCLongRank
+  has it for a variable: TTypeKind cannot tell `long` from `int` on ILP32, nor
+  `long long` from `long` on LP64. Written by the C struct builder and
+  ParseCSubroutine, read only for _Generic. }
+var CFldLongRank: array of Byte;
+    CProcRetLongRank: array of Byte;
+
+function CNodeFieldIdx(node: Integer): Integer; forward;
+
+function CFieldLongRank(fi: Integer): Integer;
+begin
+  Result := 0;
+  if (fi >= 0) and (fi < Length(CFldLongRank)) then Result := CFldLongRank[fi];
+end;
+
+function CRetLongRank(pr: Integer): Integer;
+begin
+  Result := 0;
+  if (pr >= 0) and (pr < Length(CProcRetLongRank)) then Result := CProcRetLongRank[pr];
+end;
+
+{ the rank ParseCDeclType just counted }
+function CDeclLongRank: Integer;
+begin
+  if CTypeLongLong then Result := 2
+  else if CTypeLong then Result := 1
+  else Result := 0;
+end;
+
 function CExprLongRank(node: Integer): Integer;
 { The C long rank of an expression, for _Generic only.
 
@@ -1958,6 +1988,10 @@ begin
     AN_IDENT:
       if (ASTIVal[node] >= 0) and (ASTIVal[node] < SymCount) then
         Result := SymCLongRank[ASTIVal[node]];
+    AN_FIELD:
+      Result := CFieldLongRank(CNodeFieldIdx(node));
+    AN_CALL:
+      Result := CRetLongRank(ASTIVal[node]);
     AN_BINOP:
       begin
         { A SHIFT takes its type from the left operand alone (`1L << n` is long,
@@ -2033,7 +2067,6 @@ begin
   end;
 end;
 
-function CNodeFieldIdx(node: Integer): Integer; forward;
 function CGConvControlling(idx: Integer): Integer; forward;
 function CNodeIsNullPtrConst(node: Integer): Boolean; forward;
 
@@ -2120,9 +2153,11 @@ begin
           if UFldTk[fi] = Ord(tyPointer) then
           begin
             if UFldPtrDepth[fi] >= 2 then
-              b := CGPtrChain(UFldPtrDepth[fi], UFldPtrBaseTk[fi], UFldPtrBaseRec[fi], cst)
+              b := CGPtrChainRank(UFldPtrDepth[fi], UFldPtrBaseTk[fi], UFldPtrBaseRec[fi], cst,
+                                  CFieldLongRank(fi))
             else
-              b := CGPtrChain(1, UFldPtrElemTk[fi], UFldPtrElemRec[fi], cst);
+              b := CGPtrChainRank(1, UFldPtrElemTk[fi], UFldPtrElemRec[fi], cst,
+                                  CFieldLongRank(fi));
           end
           else if UFldTk[fi] = Ord(tyRecord) then
           begin
@@ -2136,7 +2171,7 @@ begin
           end
           else
           begin
-            b := CGAlloc(CGScalarKindOfTk(UFldTk[fi]));
+            b := CGAlloc(CGApplyLongRank(CGScalarKindOfTk(UFldTk[fi]), CFieldLongRank(fi)));
             CGConstA[b] := cst;
           end;
           { a member of a const object is const: `cp->arr` through a
@@ -2150,9 +2185,11 @@ begin
         else if UFldTk[fi] = Ord(tyPointer) then
         begin
           if UFldPtrDepth[fi] >= 2 then
-            Result := CGPtrChain(UFldPtrDepth[fi], UFldPtrBaseTk[fi], UFldPtrBaseRec[fi], cst)
+            Result := CGPtrChainRank(UFldPtrDepth[fi], UFldPtrBaseTk[fi], UFldPtrBaseRec[fi], cst,
+                                     CFieldLongRank(fi))
           else
-            Result := CGPtrChain(1, UFldPtrElemTk[fi], UFldPtrElemRec[fi], cst);
+            Result := CGPtrChainRank(1, UFldPtrElemTk[fi], UFldPtrElemRec[fi], cst,
+                                     CFieldLongRank(fi));
         end;
       end;
     AN_CALL:
@@ -2161,9 +2198,11 @@ begin
         if (pr < 0) or (Procs[pr].RetType <> tyPointer) then Exit;
         cst := (pr < Length(CProcRetBaseConst)) and CProcRetBaseConst[pr];
         if ProcRetPtrDepth[pr] >= 2 then
-          Result := CGPtrChain(ProcRetPtrDepth[pr], ProcRetPtrBaseTk[pr], ProcRetPtrBaseRec[pr], cst)
+          Result := CGPtrChainRank(ProcRetPtrDepth[pr], ProcRetPtrBaseTk[pr], ProcRetPtrBaseRec[pr], cst,
+                                   CRetLongRank(pr))
         else
-          Result := CGPtrChain(1, ProcRetPtrElemTk[pr], ProcRetPtrElemRec[pr], cst);
+          Result := CGPtrChainRank(1, ProcRetPtrElemTk[pr], ProcRetPtrElemRec[pr], cst,
+                                   CRetLongRank(pr));
       end;
     AN_INDEX, AN_DEREF:
       begin
@@ -23151,6 +23190,7 @@ var
   retPtrElemTk, retPtrElemRec, retRecId, retProcSig: Integer;
   retPtrDepth, retPtrBaseTk, retPtrBaseRec: Integer;
   retBaseConst: Boolean;                             { `const char *f()` }
+  retLongRank: Integer;                              { `long *f()`: CDeclLongRank }
   retPaLen, retPaNDims, retPaK: Integer;             { pointer-to-array result shape }
   retPaDims: array[0..MAX_ARR_DIMS - 1] of Integer;
   ptypes: array[0..MAX_PROC_PARAMS-1] of TTypeKind;
@@ -23245,6 +23285,7 @@ begin
   retPtrElemRec := REC_NONE;
   retPtrDepth := 0; retPtrBaseTk := Ord(tyUnknown); retPtrBaseRec := REC_NONE;
   retBaseConst := CTypeBaseConst;
+  retLongRank := CDeclLongRank;
   if (retType = tyPointer) and
      ((CTypePtrDepth > 0) or (CTypeElemTk <> Ord(tyUnknown))) then
   begin
@@ -24015,6 +24056,8 @@ begin
   ProcRetPtrElemRec[procIdx] := retPtrElemRec;
   if Length(CProcRetBaseConst) <= procIdx then SetLength(CProcRetBaseConst, procIdx + 4096);
   CProcRetBaseConst[procIdx] := retBaseConst and (retType = tyPointer);
+  if Length(CProcRetLongRank) <= procIdx then SetLength(CProcRetLongRank, procIdx + 4096);
+  CProcRetLongRank[procIdx] := retLongRank;
   ProcRetPtrDepth[procIdx] := retPtrDepth;
   ProcRetPtrBaseTk[procIdx] := retPtrBaseTk;
   ProcRetPtrBaseRec[procIdx] := retPtrBaseRec;
@@ -26855,7 +26898,9 @@ var
   fldTdArrLen, fldTdNDims, fldTdK: Integer;
   fldTdAlign: Integer;   { the member type's typedef aligned(N), 0 = none }
   fldBaseConst: Boolean; { the member type's base is const (CTypeBaseConst) }
+  fldLongRank: Integer;  { ...and its C long rank (CDeclLongRank) }
   bfBaseConst: array of Boolean;
+  bfLongRank: array of Byte;
   fldTdDims: array[0..MAX_ARR_DIMS - 1] of Integer;
   fldNDims, dimVal, ndi, bitWidth, bitUnitOff, bitUnitUsed, bitUnitSize, bitUnitAlign, bitBytes: Integer;
   bitUnitBytes: Integer;   { bytes a bitfield storage unit occupies (8 for long-long) }
@@ -26918,6 +26963,7 @@ begin
   SetLength(bfPtrElemNDims, bfCap);
   SetLength(bfPtrDepth, bfCap); SetLength(bfPtrBaseTk, bfCap); SetLength(bfPtrBaseRec, bfCap); SetLength(bfPtrPteConst, bfCap);  SetLength(bfPtrElemDim, bfCap * MAX_ARR_DIMS);
   SetLength(bfBaseConst, bfCap);  SetLength(bfPtrElemDim, bfCap * MAX_ARR_DIMS);
+  SetLength(bfLongRank, bfCap);
   for k := 0 to bfCap - 1 do bfAnonRec[k] := REC_NONE;
   bitUnitOff := -1; bitUnitUsed := 0; bitUnitSize := 0; bitUnitAlign := 1;
   bitPos := 0;
@@ -27035,6 +27081,7 @@ begin
                 bfPtrPteConst[bfCount] := UFldPtrPointeeConst[UClsFBase[subci] + k];
                 bfBaseConst[bfCount] := (UClsFBase[subci] + k < Length(CFldBaseConst)) and
                                         CFldBaseConst[UClsFBase[subci] + k];
+                bfLongRank[bfCount] := CFieldLongRank(UClsFBase[subci] + k);
                 Inc(bfCount);
               end;
             if isUnion then begin if subRecSz > curOff then curOff := subRecSz; end
@@ -27133,6 +27180,7 @@ begin
       fieldStartIdx := TokPos - 1;
       fTk := ParseCDeclType;
       fldBaseConst := CTypeBaseConst;
+      fldLongRank := CDeclLongRank;
       fTk := CApplyAttrMode(fTk, CModeForDeclarators(fieldStartIdx, TokPos - 1));   { mode(..) on a member }
       fldTdArrLen := CTypeTypedefArrLen;
       fldTdNDims := CTypeTypedefNDims;
@@ -27651,6 +27699,7 @@ begin
             bug-c-indexing-a-pointer-to-pointer-struct-member-loses-a-level }
           bfPtrDepth[bfCount] := 0; bfPtrBaseTk[bfCount] := Ord(tyUnknown); bfPtrBaseRec[bfCount] := REC_NONE;
           bfBaseConst[bfCount] := fldBaseConst;
+          bfLongRank[bfCount] := fldLongRank;
           if (declStars > 0) and firstDecl and (CTypePtrDepth = declStars) then
           begin
             bfPtrDepth[bfCount] := CTypePtrDepth;
@@ -27774,6 +27823,8 @@ begin
     UFldPtrDepth[UFldCount-1] := bfPtrDepth[k];
     if Length(CFldBaseConst) < UFldCount then SetLength(CFldBaseConst, UFldCount + 4096);
     CFldBaseConst[UFldCount-1] := bfBaseConst[k];
+    if Length(CFldLongRank) < UFldCount then SetLength(CFldLongRank, UFldCount + 4096);
+    CFldLongRank[UFldCount-1] := bfLongRank[k];
     UFldPtrBaseTk[UFldCount-1] := bfPtrBaseTk[k];
     UFldPtrBaseRec[UFldCount-1] := bfPtrBaseRec[k];
     UFldPtrPointeeConst[UFldCount-1] := bfPtrPteConst[k];

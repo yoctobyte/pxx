@@ -3628,6 +3628,7 @@ should not read it to find out what to do. Grep it freely._
 | feature-fpjson-fpcunit-suite-target | B | 50 | feature | Commit the fpjson/fpcunit suite harness (203/203) as a repo target — today it lives only in volatile /tmp staging | — |
 | feature-fuzzer-idle-scheduling | A | 45 | feature | feature: run the IR fuzzer automatically whenever the project is otherwise idle | — |
 | feature-game-library-candidate-suite | B+C | 60 | feature | Game and engine library candidate suite | — |
+| feature-gas-a-label-difference-across-a-frag-is-not-a-constant | A | 25 | feature |  | — |
 | feature-gas-code16-16-bit-addressing | A | 50 | feature |  | — |
 | feature-gas-conditional-assembly | A | 45 | feature |  | — |
 | feature-gas-data-subsections | A | 35 | feature |  | — |

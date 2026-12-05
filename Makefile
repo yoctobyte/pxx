@@ -23489,6 +23489,13 @@ test-core: $(COMPILER)
 	$(TESTTMP)/cgeneric_array_of_pointers26 | diff -u test/cgeneric_array_of_pointers.expected -
 	./$(COMPILER) --target=i386 -Ilib/crtl/include -Ilib/crtl/src test/cgeneric_array_of_pointers.c $(TESTTMP)/cgeneric_array_of_pointers386 > /dev/null
 	tools/run_target.sh i386 $(TESTTMP)/cgeneric_array_of_pointers386 | diff -u test/cgeneric_array_of_pointers.expected -
+	# ...and a struct member's and a function result's long rank (long, long *,
+	# long long *), which TTypeKind cannot carry on ILP32 (long = int) nor on
+	# LP64 (long long = long). gcc -std=c11 native and -m32 agree on the output.
+	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/cgeneric_long_rank_members_and_results.c $(TESTTMP)/cgeneric_lrmr26 > /dev/null
+	$(TESTTMP)/cgeneric_lrmr26 | diff -u test/cgeneric_long_rank_members_and_results.expected -
+	./$(COMPILER) --target=i386 -Ilib/crtl/include -Ilib/crtl/src test/cgeneric_long_rank_members_and_results.c $(TESTTMP)/cgeneric_lrmr386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/cgeneric_lrmr386 | diff -u test/cgeneric_long_rank_members_and_results.expected -
 	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/crange_designator_b210.c $(TESTTMP)/crange_designator_b21026
 	$(TESTTMP)/crange_designator_b21026; tools/expect_same.sh crange_designator_b21026-rc "$$?" "42"
 	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/carray_designated_init_b211.c $(TESTTMP)/carray_designated_init_b21126

@@ -119,7 +119,15 @@ on both sides of the match, so `long *q` and `long *l[2]` matched whichever of
 (CGPtrChainRank, and the single-level pointer arm) and the association side
 (ParseCGAssocType's pointer branch) now both apply it. Still rankless: a
 struct field, a function result and a typedef alias of `long *`, which have no
-rank carrier (noted at CGPtrChain).
+rank carrier (noted at CGPtrChain). -- Closed the same day: CFldLongRank and
+CProcRetLongRank now carry a member's and a result's rank (the struct builder
+and ParseCSubroutine record CDeclLongRank, anonymous members copy theirs), and
+CExprLongRank and CExprPtrCG read them. A typedef alias already matched. That
+also fixed x86-64's `long long *` member (it matched `long *`) and i386's
+`unsigned long` member in c_generic_on_a_pointer_member (it matched `unsigned
+int`; that row's expected output was gcc's all along). Test:
+cgeneric_long_rank_members_and_results, native and i386; x86-64, i386, arm32,
+riscv32 and aarch64 match gcc.
 
 Test: test/cgeneric_array_of_pointers.c against gcc -std=c11, native and
 i386 (row beside cgeneric_array_decay); x86-64, i386, aarch64, riscv32 and
