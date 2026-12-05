@@ -28327,8 +28327,11 @@ begin
   Result := False;
   if (nm = '') or (idx < 0) or isExtern then Exit;
   { an x86-64 object gives it a section of that name too (writeELFRelX64General's
-    data cuts). feature-c-section-attribute-on-x86-64-objects }
-  if not (EspFreestandingObj or (EmitObjMode and (TargetArch = TARGET_X86_64))) then Exit;
+    data cuts). feature-c-section-attribute-on-x86-64-objects. So does an i386
+    one, for a global nothing in the object refers to (Obj386NsCollect).
+    feature-c-section-attribute-on-i386-objects }
+  if not (EspFreestandingObj or (EmitObjMode and ((TargetArch = TARGET_X86_64) or
+          (TargetArch = TARGET_I386)))) then Exit;
   if Length(SymSectionName) <= idx then SetLength(SymSectionName, idx + 256);
   SymSectionName[idx] := nm;
   Result := True;

@@ -8769,7 +8769,7 @@ begin
       begin
         sym := -1;
         for k := 0 to ExternalCount - 1 do
-          if ExternalProc[k] = p then sym := extSym0 + k;
+          if ExternalProc[k] = p then sym := ObjExtSym(extSym0, k);
         if sym < 0 then
           ErrorNoPos('internal: a C initialiser names ' + Procs[p].Name +
                      ', which has neither a body nor an import (CRegisterCDataImports)');
@@ -8789,16 +8789,79 @@ begin
       else
       begin
         sym := 3;
-        value := value + Syms[p].Offset;
+        value := value + ObjBssRemap(Syms[p].Offset);
       end;
     end;
   end;
 end;
 
+{ NAMED DATA SECTIONS on i386: `__attribute__((section("name")))` on a C
+  global. The i386 writer had no such sections, so the global silently stayed
+  in .data. GRUB i386-pc's `GRUB_MOD_LICENSE` is
+  `static const char grub_module_license[] __attribute__((section
+  (".module_license"), used))`, and grub-module-verifier refused every module
+  ("incompatible license"). Only the shape nothing in this object refers to
+  is emitted: a copy of the bytes in its own SHF_ALLOC section, with a twin
+  left in .data, as the ESP path keeps one. A named global that code or data
+  here DOES refer to would need its references relocated against the new
+  section, so it is refused rather than half done.
+  feature-c-section-attribute-on-i386-objects }
+var
+  Obj386NsSym, Obj386NsOff, Obj386NsLen, Obj386NsNameOff, Obj386NsFileOff: array of Integer;
+  Obj386NsCount: Integer;
+
+procedure Obj386NsCollect;
+var i, k, o, n: Integer;
+  function NsInRange(pos: Integer): Boolean;
+  begin
+    NsInRange := (pos >= o) and (pos < o + n);
+  end;
+  procedure Refuse(const why: AnsiString);
+  begin
+    ErrorNoPos('C global ' + Syms[i].Name + ' in section "' + SymSectionName[i] + '": '
+      + why + ' -- on i386 a named data section holds only data nothing in this'
+      + ' object refers to so far (feature-c-section-attribute-on-i386-objects)');
+  end;
+begin
+  Obj386NsCount := 0;
+  for i := 0 to SymCount - 1 do
+    if (i < Length(SymSectionName)) and (SymSectionName[i] <> '') and (SymAllocSize[i] > 0) then
+    begin
+      if not SymOffIsData(Syms[i].Offset) then
+        Refuse('it has no initialiser (a .bss-like named section is not supported)');
+      o := SymOffDataPart(Syms[i].Offset);
+      n := SymAllocSize[i];
+      for k := 0 to FixCount - 1 do
+        if NsInRange(Fixups[k].DataOff) then Refuse('code refers to it');
+      for k := 0 to GlobFixCount - 1 do
+        if SymOffIsData(GlobFix[k].BSSoff) and NsInRange(SymOffDataPart(GlobFix[k].BSSoff)) then
+          Refuse('code refers to it');
+      for k := 0 to DataPtrFixCount - 1 do
+        if NsInRange(DataPtrFix[k].TargetOff) or NsInRange(DataPtrFix[k].DataPos) then
+          Refuse('it holds or is the target of an address');
+      for k := 0 to MethodFixCount - 1 do
+        if NsInRange(MethodFixups[k].DataPos) then Refuse('it holds an address');
+      for k := 0 to CDRCount - 1 do
+        if NsInRange(CDRPos[k]) or ((CDRKind[k] = CDR_SYM) and (CDRTarget[k] = i))
+           or ((CDRKind[k] = CDR_DATA) and NsInRange(CDRTarget[k])) then
+          Refuse('it holds or is the target of an address');
+      if Obj386NsCount >= Length(Obj386NsSym) then
+      begin
+        SetLength(Obj386NsSym, Obj386NsCount + 8); SetLength(Obj386NsOff, Obj386NsCount + 8);
+        SetLength(Obj386NsLen, Obj386NsCount + 8); SetLength(Obj386NsNameOff, Obj386NsCount + 8);
+        SetLength(Obj386NsFileOff, Obj386NsCount + 8);
+      end;
+      Obj386NsSym[Obj386NsCount] := i;
+      Obj386NsOff[Obj386NsCount] := o;
+      Obj386NsLen[Obj386NsCount] := n;
+      Inc(Obj386NsCount);
+    end;
+end;
+
 procedure writeELFRel386General(const outPath: AnsiString);
 var
   cdrSym: Integer; cdrVal: Int64;
-  i: Integer;
+  i, j: Integer;
   numLocalProcs, numExportProcs, numSyms, firstGlobal, extSym0: Integer;
   numLocalData, numExportData, numImportData, impSym0, dsym: Integer;
   textOff, dataOff, symOff, strOff, relTextOff, relDataOff: Integer;
@@ -8834,8 +8897,36 @@ begin
   ObjCheckProcAddrBodies;
   CRegisterCDataImports;   { before anything counts ExternalCount, as the x86-64 writer }
   ObjNameRuntimeStatics;   { before ObjPlanHostedSymbols measures names }
+  { i386 names only the LIVE externals, as x86-64 does (ObjPlanExtLive).
+    GRUB i386-pc: kern/corecmd.o named grub_putcode and
+    grub_unicode_get_comb_type, which only static inlines in term.h call.
+    The kernel link stopped on them as undefined. arm32 keeps every one:
+    its GOT-slot locals are indexed per external. }
+  ObjExtMapActive := False;
+  if not isArm then ObjPlanExtLive;
+  { .bss without the imports' slots, as x86-64 (ObjBssPlanImportDrops): a
+    C global only ever declared `extern` had a dead slot in every object
+    that saw the header. GRUB i386-pc: grub_disk_cache_table[1021] from
+    disk.h, 24.5 KB in each kernel object, 350 KB of kernel .bss against
+    gcc's 30 KB and over what a BIOS core may occupy. arm32 shares this
+    writer and keeps its layout (holes 0: ObjBssRemap is the identity).
+    bug-c-extern-declarations-get-bss-in-every-object }
+  if isArm then ObjBssHoleCount := 0 else ObjBssPlanImportDrops;
   ObjPlanHostedSymbols(strSize, numLocalProcs, numExportProcs,
                        numLocalData, numExportData, numImportData);
+  { __attribute__((alias)) and file-scope asm aliases, as the x86-64 writer
+    emits them (ObjPlanFsaAliases): a GLOBAL or WEAK symbol at the target,
+    after every other symbol. i386 dropped them silently: GRUB i386-pc's
+    `grub_err_printf __attribute__ ((alias("grub_printf")))` in kern/misc.c
+    was missing, and the kernel link stopped on it. An alias that the same
+    object also imports (x86-64 lets the import's slot become the
+    definition) is refused here rather than half done. }
+  ObjPlanFsaAliases(strSize);
+  for i := 0 to CFsaAliasCount - 1 do
+    if OFsaSlot[i] then
+      ErrorNoPos('C: alias ' + CFsaAliasName[i] + ' = ' + CFsaAliasTarget[i]
+        + ': this object also uses ' + CFsaAliasName[i] + ' by name, which the'
+        + ' 32-bit object writers do not support yet');
 
   { ONE LOCAL SYMBOL PER EXTERNAL, arm32 only -- see ObjGotLocalName and
     ObjBuildTextRelocsArm32 for why the GOT slot needs a symbol rather than an
@@ -8869,8 +8960,9 @@ begin
     the result rather than trusting the derivation. }
   firstGlobal := gotSym0 + gotSymCount;
   extSym0 := firstGlobal + numExportProcs + numExportData;
-  impSym0 := extSym0 + ExternalCount;
-  numSyms := impSym0 + numImportData;
+  if ObjExtMapActive then impSym0 := extSym0 + ObjExtLiveN
+  else impSym0 := extSym0 + ExternalCount;
+  numSyms := impSym0 + numImportData + OFsaCount;
 
   { .rel.text is BUILT before the file offsets are computed, and relTextCount
     comes from the buffer rather than from a sum. arm32 emits two entries per
@@ -8883,7 +8975,9 @@ begin
   else
     ObjBuildTextRelocs386(firstGlobal, impSym0, numExportProcs);
   relTextCount := ObjRelCount;
-  relDataCount := DataPtrFixCount + MethodFixCount + ExternalCount + CDRCount;
+  relDataCount := DataPtrFixCount + MethodFixCount + CDRCount;
+  for i := 0 to ExternalCount-1 do
+    if ObjExtSym(0, i) >= 0 then Inc(relDataCount);
 
   { EM_386 = 3 with no flags; EM_ARM = 40 with EF_ARM_EABI_VER5 = $05000000.
     Observed off clang's own arm32 object on 2026-09-22 ("Version5 EABI"), not
@@ -8947,9 +9041,9 @@ begin
     else
     begin
       if GlobFixPCRel[i] then
-        Patch32(GlobFix[i].CodePos, GlobFix[i].BSSoff + GlobFixPicDelta[i])
+        Patch32(GlobFix[i].CodePos, ObjBssRemap(GlobFix[i].BSSoff) + GlobFixPicDelta[i])
       else
-        Patch32(GlobFix[i].CodePos, GlobFix[i].BSSoff);
+        Patch32(GlobFix[i].CodePos, ObjBssRemap(GlobFix[i].BSSoff));
     end;
   end;
   { NOT ON arm32, DELIBERATELY. There the site is a movw/movt pair whose addend
@@ -9009,6 +9103,8 @@ begin
   numSects := 9;
   if hasInitArr then begin initArrSec := numSects; numSects := numSects + 2; end;
   if hasFiniArr then begin finiArrSec := numSects; numSects := numSects + 2; end;
+  if isArm then Obj386NsCount := 0 else Obj386NsCollect;
+  numSects := numSects + Obj386NsCount;
 
   { Names appended only for sections that exist, so an object without a thunk is
     byte-identical to what this writer produced before. 12 = len('.init_array')+1,
@@ -9026,6 +9122,11 @@ begin
     finiArrNm := shstrSize; relFiniArrNm := shstrSize + 12;
     shstrSize := shstrSize + 28;
   end;
+  for i := 0 to Obj386NsCount - 1 do
+  begin
+    Obj386NsNameOff[i] := shstrSize;
+    shstrSize := shstrSize + Length(SymSectionName[Obj386NsSym[i]]) + 1;
+  end;
 
   initArrOff    := relDataOff + relDataCount * 8;
   relInitArrOff := initArrOff;
@@ -9036,6 +9137,11 @@ begin
   if hasFiniArr then relFiniArrOff := finiArrOff + 4;
   shstrOff := relFiniArrOff;
   if hasFiniArr then shstrOff := relFiniArrOff + 8;
+  for i := 0 to Obj386NsCount - 1 do   { the named sections' bytes, then .shstrtab }
+  begin
+    Obj386NsFileOff[i] := shstrOff;
+    shstrOff := shstrOff + Obj386NsLen[i];
+  end;
   shOff := AlignTo(shstrOff + shstrSize, 4);
 
 {$ifdef FPC}
@@ -9089,7 +9195,7 @@ begin
       if SymOffIsData(Syms[i].Offset) then
         writeSym32(f, ObjDataStrOff[i], SymOffDataPart(Syms[i].Offset), SymAllocSize[i], $01, 3)
       else
-        writeSym32(f, ObjDataStrOff[i], Syms[i].Offset, SymAllocSize[i], $01, 5);
+        writeSym32(f, ObjDataStrOff[i], ObjBssRemap(Syms[i].Offset), SymAllocSize[i], $01, 5);
   { The arm32 GOT-slot locals, LAST in the local half and therefore immediately
     before firstGlobal. $01 = STB_LOCAL | STT_OBJECT; shndx 3 is .data; the
     slot is 8 bytes wide because the .data layout is shared with the 64-bit
@@ -9122,12 +9228,23 @@ begin
       if SymOffIsData(Syms[i].Offset) then
         writeSym32(f, ObjDataStrOff[i], SymOffDataPart(Syms[i].Offset), SymAllocSize[i], ObjDataExportInfo(i), 3)
       else
-        writeSym32(f, ObjDataStrOff[i], Syms[i].Offset, SymAllocSize[i], ObjDataExportInfo(i), 5);
+        writeSym32(f, ObjDataStrOff[i], ObjBssRemap(Syms[i].Offset), SymAllocSize[i], ObjDataExportInfo(i), 5);
   for i := 0 to ExternalCount-1 do
-    writeSym32(f, ObjExtStrOff[i], 0, 0, ObjExtBind(i), 0);  { NOTYPE UNDEF, GLOBAL or WEAK }
+    if ObjExtSym(0, i) >= 0 then   { live (ObjPlanExtLive) }
+      writeSym32(f, ObjExtStrOff[i], 0, 0, ObjExtBind(i), 0);  { NOTYPE UNDEF, GLOBAL or WEAK }
   for i := 0 to SymCount-1 do
     if ObjDataIsImport(i) and ObjDataIsReferenced(i) then
       writeSym32(f, ObjDataStrOff[i], 0, 0, ObjDataImpBind(i), 0);
+  for i := 0 to CFsaAliasCount - 1 do   { aliases last (ObjPlanFsaAliases) }
+    if OFsaProc[i] >= 0 then
+      writeSym32(f, OFsaStrOff[i], Procs[OFsaProc[i]].BodyAddr, ObjProcSize(OFsaProc[i]),
+                 Byte((OFsaBind[i] shl 4) or 2), 1)
+    else if SymOffIsData(Syms[OFsaSym[i]].Offset) then
+      writeSym32(f, OFsaStrOff[i], SymOffDataPart(Syms[OFsaSym[i]].Offset),
+                 SymAllocSize[OFsaSym[i]], Byte((OFsaBind[i] shl 4) or 1), 3)
+    else
+      writeSym32(f, OFsaStrOff[i], ObjBssRemap(Syms[OFsaSym[i]].Offset),
+                 SymAllocSize[OFsaSym[i]], Byte((OFsaBind[i] shl 4) or 1), 5);
 
   { .strtab, in the same order }
   writeU8(f, 0);
@@ -9139,9 +9256,11 @@ begin
     if ObjProcIsDefined(i) and ObjProcIsExported(i) then writeStrZ(f, Procs[i].Name);
   for i := 0 to SymCount-1 do
     if ObjDataIsExport(i) then writeStrZ(f, Syms[i].Name);
-  for i := 0 to ExternalCount-1 do writeStrZ(f, ExternalLinkName(i));
+  for i := 0 to ExternalCount-1 do
+    if ObjExtSym(0, i) >= 0 then writeStrZ(f, ExternalLinkName(i));
   for i := 0 to SymCount-1 do
     if ObjDataIsImport(i) and ObjDataIsReferenced(i) then writeStrZ(f, Syms[i].Name);
+  for i := 0 to CFsaAliasCount - 1 do writeStrZ(f, CFsaAliasName[i]);
   { The GOT-slot names continue the table, which is where their offsets were
     assigned. Their SYMBOLS are in the middle of .symtab and their NAMES are at
     the end of .strtab, and that is fine: st_name is an offset, not an order. }
@@ -9164,10 +9283,13 @@ begin
   for i := 0 to SymCount-1 do
     if ObjDataIsExport(i) then nStr := nStr + Length(Syms[i].Name) + 1;
   for i := 0 to ExternalCount-1 do
-    nStr := nStr + Length(ExternalLinkName(i)) + 1;
+    if ObjExtSym(0, i) >= 0 then
+      nStr := nStr + Length(ExternalLinkName(i)) + 1;
   for i := 0 to SymCount-1 do
     if ObjDataIsImport(i) and ObjDataIsReferenced(i) then
       nStr := nStr + Length(Syms[i].Name) + 1;
+  for i := 0 to CFsaAliasCount - 1 do
+    nStr := nStr + Length(CFsaAliasName[i]) + 1;
   for i := 0 to gotSymCount-1 do
     nStr := nStr + Length(ObjGotLocalName(i)) + 1;
   if nStr <> strSize then
@@ -9203,7 +9325,8 @@ begin
   for i := 0 to MethodFixCount-1 do
     writeRel32(f, MethodFixups[i].DataPos, 1, rAbs32);
   for i := 0 to ExternalCount-1 do
-    writeRel32(f, ExternalGotOff[i], extSym0 + i, rAbs32);
+    if ObjExtSym(extSym0, i) >= 0 then
+      writeRel32(f, ExternalGotOff[i], ObjExtSym(extSym0, i), rAbs32);
   for i := 0 to CDRCount-1 do
   begin
     Obj386CDataRel(i, firstGlobal, numExportProcs, extSym0, impSym0, cdrSym, cdrVal);
@@ -9225,6 +9348,11 @@ begin
     writeRel32(f, 0, 1, rAbs32);
   end;
 
+  { the named sections' bytes (Obj386NsCollect), then .shstrtab }
+  for i := 0 to Obj386NsCount - 1 do
+    for j := 0 to Obj386NsLen[i] - 1 do
+      writeU8(f, Data[Obj386NsOff[i] + j]);
+
   { .shstrtab: 64-byte base blob, plus 28 bytes per array pair that exists. }
   writeU8(f, 0);
   writeStrZ(f, '.text');        { 1 }
@@ -9245,6 +9373,7 @@ begin
     writeStrZ(f, '.fini_array');
     writeStrZ(f, '.rel.fini_array');
   end;
+  for i := 0 to Obj386NsCount - 1 do writeStrZ(f, SymSectionName[Obj386NsSym[i]]);
   writePad(f, shOff - (shstrOff + shstrSize));
 
   { shdrs. SHT_REL = 9, entsize 8. $40 = SHF_INFO_LINK; 6 = ALLOC|EXEC,
@@ -9259,7 +9388,7 @@ begin
   writeShdrB(f, 0, 0, 8, 0);
   writeShdrA(f, 23, 9, $40, relDataOff, relDataCount*8);
   writeShdrB(f, 6, 3, 4, 8);
-  writeShdrA(f, 33, 8, 3, dataOff + DataLen, BSSSize);
+  writeShdrA(f, 33, 8, 3, dataOff + DataLen, BSSSize - ObjBssDropTotal);
   writeShdrB(f, 0, 0, 8, 0);
   writeShdrA(f, 38, 2, 0, symOff, numSyms*16);
   writeShdrB(f, 7, firstGlobal, 4, 16);
@@ -9283,6 +9412,15 @@ begin
     writeShdrA(f, relFiniArrNm, 9, $40, relFiniArrOff, 8);
     writeShdrB(f, 6, finiArrSec, 4, 8);
   end;
+  { the named sections: PROGBITS, ALLOC (+WRITE unless read-only data) }
+  for i := 0 to Obj386NsCount - 1 do
+  begin
+    if ObjDataIsRo(Obj386NsOff[i]) then
+      writeShdrA(f, Obj386NsNameOff[i], 1, 2, Obj386NsFileOff[i], Obj386NsLen[i])
+    else
+      writeShdrA(f, Obj386NsNameOff[i], 1, 3, Obj386NsFileOff[i], Obj386NsLen[i]);
+    writeShdrB(f, 0, 0, 4, 0);
+  end;
 
 {$ifdef FPC}
   Close(f);
@@ -9290,6 +9428,7 @@ begin
   sysfchmod(f, 420); { chmod 644 -- a .o is not executable }
   sysclose(f);
 {$endif}
+  ObjExtMapActive := False;   { ObjPlanExtLive: this object only }
 end;
 
 { Relocatable ELF64 object writer for the .asm frontend's `-c`/--emit-obj

@@ -20264,6 +20264,9 @@ test-core: $(COMPILER)
 	tools/check_link_freestanding.sh ./$(COMPILER) $(TESTTMP)/clf
 	# An extern-only array reserves no .bss in the declaring object (Nilix item 6).
 	tools/check_extern_bss.sh ./$(COMPILER) $(TESTTMP)/ceb
+	# The i386 object writer as GRUB i386-pc needs it: aliases, dead externals,
+	# named sections, extern-only .bss, no rooted class slots.
+	tools/check_i386_obj.sh ./$(COMPILER) $(TESTTMP)/ci386
 	# GNU as sources: .S/.s -> ET_REL, checked against GNU as (Nilix item 5).
 	tools/check_gas_frontend.sh ./$(COMPILER) $(TESTTMP)/cgas
 	# The bit builtins in a --freestanding object carry their own helpers.
