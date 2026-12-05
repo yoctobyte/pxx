@@ -1246,5 +1246,7 @@ plexus's /usr/include/csmith was copied into library_candidates/ there
 | i386 (latest-c2c8b13e5b) | --seed-start 1190000, 300 | 0,1,2,3 | 263 | 37 | none |
 | x86-64 (latest-047fff63a8) | --seed-start 1200000, 400 | 0,1,2,3 | 344 | 56 | none |
 | i386 (latest-a76eb9ac4f) | --seed-start 1210000, 400 | 0,1,2,3 | 354 | 46 | none |
+| i386 (36f6c4087e, on plexus: borg off the network; oracle plexus gcc 15.2 -m32) | --seed-start 1220000, 300 | 0,1,2,3 | 263 | 37 | none |
 
-First sitting with -O3 in the set. Next: seeds from 1220000 on.
+First sitting with -O3 in the set. The 1220000 run is the first after i386 C calls
+keep the caller's esp in a frame slot (5323c1b189). Next: seeds from 1230000 on.
