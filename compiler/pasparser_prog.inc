@@ -1442,6 +1442,8 @@ begin
       begin
         tnm := GetTokenStr(i);
         if CaseEqual(tnm, 'text') or CaseEqual(tnm, 'textfile') or CaseEqual(tnm, 'ioresult') or
+           { ReadStr reads through a Text opened on the string }
+           CaseEqual(tnm, 'readstr') or
            { `file of T` / untyped `file`: FileRec and its whole surface live in
              the same unit as Text, so the same scan pulls them. A VARIABLE
              named `file` pulls it needlessly — a size cost on a program that

@@ -218,6 +218,11 @@ procedure TextReadNumTok(var f: Text; var s: AnsiString);
   TextReadLn keeps its own meaning — read the line AND step over its terminator
   — and stays what `readln(f, s)` lowers to. }
 procedure TextReadStrTo(var f: Text; var s: AnsiString);
+{ Open `f` for READING FROM A STRING, which is what ReadStr is: the string is
+  the whole buffer and the file ends where it ends. Every reader above then
+  applies Read's own rules to it unchanged, so ReadStr cannot drift from Read.
+  feature-b-writestr-and-readstr-are-missing-from-system }
+procedure TextOpenString(var f: Text; const s: AnsiString);
 
 { FPC System surface: the standard Input/Output text files and Flush.
   PXX text writes go straight to the fd (no RTL-side buffer), so Flush only
@@ -582,6 +587,25 @@ end;
 function TFFill(var f: Text): Boolean;
 begin
   Result := TFFillEx(f, False);
+end;
+
+procedure TextOpenString(var f: Text; const s: AnsiString);
+{ The string is held in f.Name, which keeps it alive for as long as f is, and
+  the buffer points at its characters. HitEof is set from the start, so when
+  the buffer is drained TFFillEx answers end-of-file with TF_OK -- the path an
+  ordinary file takes at its end -- and never reaches the Handle < 0
+  "not open" refusal below it. Nothing writes through BufPtr on a read. }
+begin
+  f.Handle := -1;
+  f.Name := s;
+  f.HitEof := True;
+  f.Buffered := True;
+  f.BufForced := False;
+  f.BufPos := 0;
+  f.BufLen := Length(f.Name);
+  f.BufSize := f.BufLen;
+  if f.BufLen > 0 then f.BufPtr := PByte(@f.Name[1])
+  else f.BufPtr := @f.DefBuf[0];
 end;
 
 { One byte from the cursor, False at end of file (or on an I/O error, with the

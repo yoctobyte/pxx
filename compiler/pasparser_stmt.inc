@@ -9221,6 +9221,27 @@ begin
         node := AllocNode(AN_ASSIGN);
         ASTLeft[node] := valNode; ASTRight[node] := opNode;
       end
+      else if CaseEqual(name, 'ReadStr') and SoftIntrinsicOpen('ReadStr', qUnit) and
+              (Tokens[TokPos].Kind = tkLParen) then
+      begin
+        { ReadStr(s, a, b, ...): Read from a string. A hidden Text is opened ON
+          the string (TextOpenString) and the destinations go through
+          ParseTextReadRest, Read's own lowering, so numbers, Chars, strings
+          and frozen strings follow Read's rules with no second copy of them.
+          The source is evaluated once, into the Text, before any destination
+          is written. feature-b-writestr-and-readstr-are-missing-from-system }
+        Next; Expect(tkLParen, '(');
+        ParseExpr; exprNode := CurASTNode;
+        procIdx := FindProc('TextOpenString');
+        if (procIdx < 0) or (IsRecordType('text') < REC_UCLASS_BASE) then
+          Error('ReadStr: the textfile RTL is not loaded');
+        if CurTok.Kind <> tkComma then
+          Error('ReadStr: wrong number of parameters (a destination is required)');
+        idx := AllocRecVar('', IsRecordType('text'));
+        opNode := GenMakeCall6(procIdx, tyUnknown, GenMakeIdent(idx, tyRecord),
+                               exprNode, -1, -1, -1, -1);
+        node := GenMakeSeq(opNode, ParseTextReadRest(False, GenMakeIdent(idx, tyRecord)));
+      end
       else if CaseEqual(name, 'WriteStr') and SoftIntrinsicOpen('WriteStr', qUnit) and
               (Tokens[TokPos].Kind = tkLParen) then
       begin

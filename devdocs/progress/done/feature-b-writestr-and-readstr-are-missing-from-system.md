@@ -4,13 +4,13 @@ title: "WriteStr / ReadStr are missing from System"
 track: B
 prio: 40
 type: feature
-status: backlog
+status: done
 owner: ""
 found-by: claude-pxx
 created: 2026-12-06
 tags: [rtl, system, io]
 blocked-by: []
-summary: "WRITESTR DONE 2026-12-06 (claude-pxx); ReadStr remains. fpc 3.2.2 System has WriteStr(var s; args...) and ReadStr(const s; var args...). WriteStr is a parse-time rewrite to `s := TextStrArg(a) + TextStrArg(b:w) + ...`, Write-to-Text's own formatting table; doing it found that Str and Write to a Text file printed an enum's ordinal (fixed: StrEnum)."
+summary: "DONE 2026-12-06. WriteStr is `s := TextStrArg(a) + ...`, Write-to-Text's formatting table (and it found that Str and Write(Text) printed an enum's ordinal; fixed with StrEnum). ReadStr opens a hidden Text ON the string (TextOpenString) and runs Read's own lowering, ParseTextReadRest, against it."
 ---
 
 # WriteStr / ReadStr
@@ -35,9 +35,20 @@ library routine.
 
 Test writestr_formats_like_write (fpc 3.2.2).
 
-## Left
+## Done 2026-12-06: ReadStr
 
-- ReadStr, the reverse, through Read's parsing.
+- TextOpenString (lib/rtl/textfile.pas) opens a Text for reading FROM A
+  STRING. The string is kept alive in f.Name and the buffer points at its
+  characters. HitEof is set from the start, so a drained buffer is an
+  ordinary end of file. No new field, no new reader.
+- The ReadStr statement arm allocates a hidden Text, opens it on the
+  source, and hands the destinations to ParseTextReadRest, so numbers, Char,
+  strings and ShortStrings follow Read's rules from one copy. `readstr` joins
+  the tokens that pull the textfile unit.
+
+Test readstr_reads_like_read (fpc 3.2.2; valgrind clean; -O2, i386,
+aarch64, arm32, riscv32, wasm32 by hand).
 
 ## Log
 - 2026-12-06 — WriteStr, enum names in Str and Write(Text) (claude-pxx).
+- 2026-12-06 — ReadStr; resolved.

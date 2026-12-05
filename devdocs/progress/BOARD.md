@@ -480,7 +480,7 @@ _none_
 | meta-dialect-extensions-and-fpc-strict | A | 5 | meta | Meta: pxx dialect extensions ⟷ FPC compatibility (two aims, switch-guarded) | — |
 | task-u-evaluate-the-2026-08-31-ticket-rules-next-week | U | 60 | task | Owner asked to evaluate the new rules next week. Written as a ticket rather than a scheduled callback BECAUSE timed callbacks are one of the rules. Carries the 2026-08-31 baseline so the comparison is possible at all -- without it, next week's evaluation is an opinion. | — |
 
-## backlog-libs (28)
+## backlog-libs (27)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -497,7 +497,6 @@ _none_
 | feature-b-posix-and-fpc-named-socket-facades | B | 25 | feature | BLOCKED on decide-posix-master-vs-fpc-named-master-for-the-socket-facades: the design says Posix.* is canonical and the FPC-named units wrap it, but the tree shipped the FPC-named units AS the implementation on PAL, and all three of the design's selectable backends already exist one layer down at the PAL. Building as designed would invert a working layer with 15 in-tree consumers plus Synapse, for zero current consumer. Not implementation work until the layering question is re-decided. | decide-posix-master-vs-fpc-named-master-for-the-socket-facades |
 | feature-b-the-rtlevent-family-is-absent-from-the-threading-rtl | B | 35 | feature | The RTLEvent family is absent from the threading RTL | — |
 | feature-b-threading-condition-is-absent-and-the-corpus-that-justified-omitting-it-has-moved | B | 50 | feature | `threading.Condition` is not implemented and `lib/rtl/mimic_threading.pas:55` says so in its own words, in a `## What is NOT here` list alongside Semaphore, Barrier, local, current_thread, active_count, Timer and Thread subclassing. THE OMISSION WAS REASONED AND THE REASON HAS EXPIRED: that paragraph justifies itself with *\"None is used by the corpus this was measured against, and each would be a claim with no test behind it\"* -- which was a good reason and is now false for exactly one member of the list. TSP uses Condition at TWO sites, `tsp/voice.py:79` and `:158`, and needs THREE pieces of surface, not one: construction, `notify()` (:96, :169) and `wait()` (:131, :191), plus the CONTEXT-MANAGER protocol, since every use is `with self._cv:`. A Condition that is constructible but not a context manager fails these call sites as completely as no Condition at all. REPORTED BY frankz-e5 off the TSP wall survey as one site behind at least three board rows; re-verified here in TSP's source rather than on report, which is how the second site and the `with` requirement turned up. RECORDED NOWHERE REACHABLE UNTIL NOW -- it was mentioned only inside a CLOSED `wave` ticket, which is the least likely place in the tree for anyone to look, and that is why it is a ticket rather than a logbook line. INDEPENDENT OF THE OPEN DECIDE, and say so when working it: `decide-should-a-python-program-that-imports-threading-compile-as-written` (p55) asks whether `import threading` should stop being a hard refusal without `--threadsafe`. This gap survives EITHER answer -- a program that passes `--threadsafe` today still fails on Condition -- so this ticket must not be worked in a way that pre-empts that decision, and must not be treated as blocked by it either. WHAT RETIRES THIS: Condition constructible, usable as a context manager, with wait/notify, and `tsp/voice.py` compiling past both sites. The rest of the `What is NOT here` list stays out of scope on its own stated reasoning until a named consumer appears for it too -- the point here is the expired premise for ONE member, not that the list is wrong. | — |
-| feature-b-writestr-and-readstr-are-missing-from-system | B | 40 | feature | WRITESTR DONE 2026-12-06 (claude-pxx); ReadStr remains. fpc 3.2.2 System has WriteStr(var s; args...) and ReadStr(const s; var args...). WriteStr is a parse-time rewrite to `s := TextStrArg(a) + TextStrArg(b:w) + ...`, Write-to-Text's own formatting table; doing it found that Str and Write to a Text file printed an enum's ordinal (fixed: StrEnum). | — |
 | feature-demo-nilpy-ide | B+E | 30 | feature | Landmark demo: a minimal IDE in Nil-Python via import tk — max functionality, minimal code | — |
 | feature-demo-portable-userland | B+E | 35 | feature | PXX portable userland (mini OS-personality) — one shell, any kernel | — |
 | feature-demo-songformatter-pxx-target | E | 68 | feature | songformatter as a pxx compile target (nilpy) — GUI editor + live preview | bug-nilpy-a-python-override-of-a-virtual-pascal-method-segfaults-when-called-back-from-the-pascal-side |
@@ -947,9 +946,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (4950)
+## done (4951)
 
-4950 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+4951 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1281,7 +1280,6 @@ _none_
 - [p 40] [A] feature-a-pull-builtinheap-on-demand-instead-of-predicting-it
 - [p 40] [A] feature-a-report-fixed-cap-headroom
 - [p 40] [B] feature-b-erroraddr-is-missing-from-system
-- [p 40] [B] feature-b-writestr-and-readstr-are-missing-from-system
 - [p 40] [C] feature-c-an-over-aligned-local-is-not-aligned
 - [p 40] [C] feature-c-csmith-differential-fuzzing
 - [p 40] [C] feature-c-diagnostics-name-the-module-they-are-in [parked — re-claim, do not duplicate]
