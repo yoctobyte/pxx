@@ -20139,6 +20139,10 @@ test-core: $(COMPILER)
 	PXX_NO_HOST_INCLUDE=1 ./$(COMPILER) test/c_linux_netlink_shares_the_kernel_guard.c $(TESTTMP)/clnkg > /dev/null
 	gcc -o $(TESTTMP)/clnkg_gcc test/c_linux_netlink_shares_the_kernel_guard.c
 	tools/expect_same.sh clnkg "$$($(TESTTMP)/clnkg)" "$$($(TESTTMP)/clnkg_gcc)"
+	# <locale.h> alone defines NULL (C 7.11); it used to leak in from a crtl pull
+	PXX_NO_HOST_INCLUDE=1 ./$(COMPILER) test/c_locale_h_defines_null.c $(TESTTMP)/clocnull > /dev/null
+	gcc -o $(TESTTMP)/clocnull_gcc test/c_locale_h_defines_null.c
+	tools/expect_same.sh clocnull "$$($(TESTTMP)/clocnull)" "$$($(TESTTMP)/clocnull_gcc)"
 	# the overflow builtins where there is no __int128 (i386, arm32): exact
 	# against gcc -m32 for 8..64-bit signed/unsigned operands and results
 	./$(COMPILER) --target=i386 test/c_overflow_builtins_without_int128.c $(TESTTMP)/covf386 > /dev/null

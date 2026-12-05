@@ -20,6 +20,13 @@
  * a setlocale that ignores it. That is luck with a warning printed over it, and
  * it is the census case named in
  * bug-c-an-undeclared-identifier-used-as-a-value-is-a-warning-not-an-error. */
+/* NULL, which C (7.11) requires this header to define. It used to arrive by
+   accident: pulling locale.c in defined it as a side effect and the program
+   saw it. Since a pull's NULL stays inside the pull (bbdb1815ba), a program
+   whose only NULL-defining header is <locale.h> stopped compiling
+   (test/c_objects_share_crtl_state.c, through its later headers' guards). */
+#include <stddef.h>
+
 /* glibc's member order, so a --system-libs build and a crtl build agree on
    every offset (TinyX's fontxlfd.c reads positive_sign). */
 struct lconv {
