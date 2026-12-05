@@ -8910,6 +8910,39 @@ end;
   stays as padding), so every later offset keeps its residue mod 16. Not with
   -g: the DWARF tables hold data offsets too.
   feature-i386-objects-drop-unreferenced-class-slots }
+{ An imported variable's private slot (I386ImportSlotForOff) whose loading
+  code the DCE dropped: its R_386_32 would name an import only dead code
+  read, and an import nothing else defines would then fail the link. Its
+  CDR row goes; the 4 bytes stay as dead padding.
+  bug-a-i386-object-reads-an-imported-variable-pc-relatively-so-a-pie-refuses-it }
+procedure Obj386DropDeadImportSlots;
+var i, k, n: Integer;
+    isSlot, loaded: Boolean;
+begin
+  if X386ImpSlotCount = 0 then Exit;
+  n := 0;
+  for i := 0 to CDRCount - 1 do
+  begin
+    isSlot := False;
+    if CDRKind[i] = CDR_SYM then
+      for k := 0 to X386ImpSlotCount - 1 do
+        if X386ImpSlotPos[k] = CDRPos[i] then isSlot := True;
+    loaded := not isSlot;
+    if isSlot then
+      for k := 0 to FixCount - 1 do
+        if Fixups[k].DataOff = CDRPos[i] then loaded := True;
+    if loaded then
+    begin
+      CDRPos[n] := CDRPos[i];
+      CDRKind[n] := CDRKind[i];
+      CDRTarget[n] := CDRTarget[i];
+      CDRAddend[n] := CDRAddend[i];
+      Inc(n);
+    end;
+  end;
+  CDRCount := n;
+end;
+
 procedure Obj386DropDeadLiterals;
 var dead, hit: array of Boolean;
     newOff: array of Integer;
@@ -9091,6 +9124,7 @@ begin
     gcc's 30 KB and over what a BIOS core may occupy. arm32 shares this
     writer and keeps its layout (holes 0: ObjBssRemap is the identity).
     bug-c-extern-declarations-get-bss-in-every-object }
+  if not isArm then Obj386DropDeadImportSlots;
   if not isArm then Obj386DropDeadLiterals;
   if isArm then ObjBssHoleCount := 0 else ObjBssPlanImportDrops;
   ObjPlanHostedSymbols(strSize, numLocalProcs, numExportProcs,

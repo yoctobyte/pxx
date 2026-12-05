@@ -754,6 +754,22 @@ begin
     X386PicAnchor := CodeLen;      { .L is HERE: the address `call` pushed }
     EmitB(Byte($58 or reg));       { pop reg }
   end;
+  { an imported variable: reg := [reg + (slot - anchor)], the import's
+    address from its private .data slot, so the instruction that follows
+    addresses it with displacement 0 and carries no relocation of its own }
+  if X386ImpPending > 0 then
+  begin
+    EmitB($8B); EmitB(Byte($80 or (reg shl 3) or reg));   { mov reg, [reg+disp32] }
+    FixupEnsure;
+    FixupPCRel[FixCount] := True;
+    FixupPicDelta[FixCount] := CodeLen - X386PicAnchor;
+    FixupHiLo[FixCount] := False;
+    Fixups[FixCount].CodePos := CodeLen;
+    Fixups[FixCount].DataOff := X386ImpPending - 1;
+    Inc(FixCount);
+    EmitI32(0);
+    X386ImpUsed := True;
+  end;
 end;
 
 function I386PicBaseUsable(reg: Integer): Boolean;
@@ -1219,12 +1235,71 @@ begin
   Result := off - DATA_SYM_BIAS;
 end;
 
+function I386ImportSlotForOff(bssOff: Integer): Integer;
+{ 1 + the .data offset of the private pointer slot through which an i386
+  object reaches the variable at bssOff, or 0 when it is not an import.
+
+  Decided at EMIT time, from what the declarations said so far: every
+  declaration extern, not static, not a name our own runtime owns -- the
+  writer's ObjDataIsImport without the parts only the end of the unit knows.
+  A definition that comes later only makes the slot point at our own copy
+  (CDR_SYM resolves to it), which is correct and one load slower. Exact
+  offset match, as ObjDataSymIndexForOff: C folds no field or element offset
+  into the reference. The slot is 4 bytes, filled by an R_386_32 data
+  relocation (a dynamic one in a PIE); the writer drops a slot no live code
+  loads, so an import only dead code read is not named.
+  bug-a-i386-object-reads-an-imported-variable-pc-relatively-so-a-pie-refuses-it }
+var k: Integer;
+begin
+  Result := 0;
+  if (TargetArch <> TARGET_I386) or (not EmitObjMode) then Exit;
+  for k := 0 to SymCount - 1 do
+    if (Syms[k].Offset = bssOff) and (Syms[k].Kind = skGlobal) and
+       (k < Length(SymObjDataExternOnly)) and SymObjDataExternOnly[k] and
+       not ((k < Length(SymCStaticLink)) and SymCStaticLink[k]) and
+       not ((k < Length(SymObjRuntimeCopy)) and SymObjRuntimeCopy[k]) then
+    begin
+      if Length(X386ImpSlotOf) < SymCount then SetLength(X386ImpSlotOf, SymCount + 256);
+      if X386ImpSlotOf[k] = 0 then
+      begin
+        while (DataLen mod 4) <> 0 do
+        begin
+          DataEnsure(1); Data[DataLen] := 0; Inc(DataLen);
+        end;
+        X386ImpSlotOf[k] := DataLen + 1;
+        if X386ImpSlotCount >= Length(X386ImpSlotPos) then
+          SetLength(X386ImpSlotPos, 2 * X386ImpSlotCount + 16);
+        X386ImpSlotPos[X386ImpSlotCount] := DataLen;
+        Inc(X386ImpSlotCount);
+        if CDRCount >= Length(CDRPos) then
+        begin
+          SetLength(CDRPos, CDRCount * 2 + 64);
+          SetLength(CDRKind, CDRCount * 2 + 64);
+          SetLength(CDRTarget, CDRCount * 2 + 64);
+          SetLength(CDRAddend, CDRCount * 2 + 64);
+        end;
+        CDRPos[CDRCount] := DataLen;
+        CDRKind[CDRCount] := CDR_SYM;
+        CDRTarget[CDRCount] := k;
+        CDRAddend[CDRCount] := 0;
+        Inc(CDRCount);
+        DataEnsure(4);
+        Data[DataLen] := 0; Data[DataLen + 1] := 0; Data[DataLen + 2] := 0; Data[DataLen + 3] := 0;
+        DataLen := DataLen + 4;
+      end;
+      Result := X386ImpSlotOf[k];
+      Exit;
+    end;
+end;
+
 procedure EmitGlobRef(bssOff: Integer);
 { Emit 4-byte placeholder for a BSS address -- absolute, or rip-relative on
   x86-64 where the operand shape allows it (see GlobRefTrailingImm). }
 var gfN, trailN, gfPopReg: Integer;
 begin
   gfPopReg := -1;
+  { a helper that emitted the anchor itself already set this }
+  if X386ImpPending = 0 then X386ImpPending := I386ImportSlotForOff(bssOff);
   { Grows instead of capping. The old fixed table was 2 MB of BSS sized for the
     --threadsafe self-host high-water mark, and the cap it enforced was hit by
     that build 121 entries in (bug-a-threadsafe-self-host-exceeds-max-globfix-by-121)
@@ -1323,9 +1398,16 @@ begin
     GlobFixPicDelta[GlobFixCount] := CodeLen - X386PicAnchor;
   end;
   DbgI386RelocShape('EmitGlobRef');
-  GlobFix[GlobFixCount].CodePos := CodeLen;
-  GlobFix[GlobFixCount].BSSoff  := bssOff;
-  Inc(GlobFixCount); EmitI32(0);
+  if X386ImpUsed then
+    EmitI32(0)          { the anchor register already holds the import's address }
+  else
+  begin
+    GlobFix[GlobFixCount].CodePos := CodeLen;
+    GlobFix[GlobFixCount].BSSoff  := bssOff;
+    Inc(GlobFixCount); EmitI32(0);
+  end;
+  X386ImpPending := 0;
+  X386ImpUsed := False;
   { see EmitDataRef: the store wrapper's `pop` belongs after the disp32 }
   if gfPopReg >= 0 then EmitB(Byte($58 or gfPopReg));
 end;
@@ -1565,6 +1647,7 @@ procedure EmitPushGlobAddr(bssOff: Integer);
 begin
   if I386AddrImmIsPic then
   begin
+    X386ImpPending := I386ImportSlotForOff(bssOff);
     EmitI386PicAddrOpen;
     EmitGlobRef(bssOff);
     EmitI386PicAddrClose;
@@ -1632,6 +1715,7 @@ begin
     rewrote the instruction. Caught by the assert below, which is why the assert
     is here. `lea` puts the fixup behind ModRM $80 instead, which collides with
     nothing, and the store that follows carries no relocation at all. }
+  X386ImpPending := I386ImportSlotForOff(bssOff);
   EmitPicAnchorInto(0);
   EmitB($8D); EmitB($80);           { lea eax, [eax+disp32] }
   gfIdx := GlobFixCount;
@@ -1682,6 +1766,7 @@ begin
     EmitB($66); EmitB($A3); EmitGlobRef(bssOff);
     Exit;
   end;
+  X386ImpPending := I386ImportSlotForOff(bssOff);
   EmitB($51);                       { push ecx }
   EmitPicAnchorInto(1);
   EmitB($66); EmitB($89); EmitB($81);   { mov word [ecx+disp32], ax }
@@ -1719,6 +1804,7 @@ begin
     EmitB($C7); EmitB($05); EmitGlobRef(bssOff); EmitI32(imm);
     Exit;
   end;
+  X386ImpPending := I386ImportSlotForOff(bssOff);
   EmitB($50);                       { push eax }
   EmitPicAnchorInto(0);
   EmitB($C7); EmitB($80);           { mov dword [eax+disp32], imm32 }

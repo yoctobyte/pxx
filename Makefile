@@ -20307,6 +20307,7 @@ test-core: $(COMPILER)
 	tools/check_i386_obj.sh ./$(COMPILER) $(TESTTMP)/ci386
 	# -mregparm=3 -mrtd on i386, against gcc both ways (GRUB i386-pc's convention).
 	tools/check_i386_regparm.sh ./$(COMPILER) $(TESTTMP)/crg
+	tools/check_i386_pie_imports.sh ./$(COMPILER) $(TESTTMP)/cpi
 	# GNU as sources: .S/.s -> ET_REL, checked against GNU as (Nilix item 5).
 	tools/check_gas_frontend.sh ./$(COMPILER) $(TESTTMP)/cgas
 	# The bit builtins in a --freestanding object carry their own helpers.

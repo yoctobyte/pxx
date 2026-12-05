@@ -6690,6 +6690,7 @@ begin
   X386PicAnchor := -1;
   X386PicSlot := 0;
   X386AddrImmPic := False;   { a flag left set by a refused rewrite must not cross into the next body }
+  X386ImpPending := 0; X386ImpUsed := False;
   if EmitObjMode and (CurProc >= 0) then
   begin
     EmitB($E8); EmitI32(0);        { call .L  (displacement 0 = the next insn) }
