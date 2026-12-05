@@ -46,3 +46,24 @@ Size: text 4,424,272 vs gcc's 495,411, bss 7,646,928 vs 6,768. Every pxx
 object carries its own runtime (35.8 KB of .bss each, 216 objects); that
 is the known "N copies of crtl" item under meta-a-pxx-produces-linkable-code
 (--shared-runtime is the remedy), not new.
+
+## i386 (MICROPY_FORCE_32BIT), 2026-12-05
+
+gcc -m32 reference: 897 passed, 12 failed. pxx --target=i386 --system-libs
+objects, linked by the port's Makefile with gcc -m32:
+
+- all 216 compile with -DMICROPY_NLR_SETJMP=1 (py/nlrx86.c needs naked on
+  i386: feature-c-naked-functions-and-file-scope-code-asm-on-i386);
+- GNU ld 2.46 crashed on the objects: fixed,
+  bug-a-i386-object-loads-an-external-routine-address-absolutely;
+- the PIE link refused R_386_PC32 against glibc's stderr: linked -no-pie,
+  bug-a-i386-object-reads-an-imported-variable-pc-relatively-so-a-pie-refuses-it;
+- os.listdir gave empty names and stat read the wrong fields: fixed,
+  bug-crtl-stat-and-readdir-take-crtl-s-layout-to-i386-glibc.
+
+Then: 886 passed, 17 failed = gcc's failures (minus asyncio_fair, a
+timing test, and math_fun_special, skipped without the special functions)
+plus 7 native_*/viper_* tests. Those follow from the NLR_SETJMP workaround,
+by the source: x86's native emitter calls nlr_push directly and only
+xtensawin has a setjmp arm (N_NLR_SETJMP). Not measured with a gcc build in
+the same configuration.
