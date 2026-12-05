@@ -19994,7 +19994,26 @@ begin
       patch arm -- it falls into the absolute `else` with every non-x86-64
       target.
       bug-a-the-address-of-an-external-routine-is-refused-on-i386-and-xtensa }
-    EmitB($8B); EmitB($05);           { mov eax, [abs32] }
+    if EmitObjMode then
+    begin
+      { --emit-obj: through a PC anchor, as the external CALL does
+        (EmitExternalIndirectCall), so the object keeps no R_386_32 in .text.
+        eax is the destination, so it is free as the base. The absolute form
+        left a text relocation per site; ld made a DT_TEXTREL PIE of it, and
+        binutils 2.46 crashed outright linking MicroPython's i386 port (two
+        objects passing chdir/rmdir/unlink as values).
+        bug-a-i386-object-loads-an-external-routine-address-absolutely }
+      EmitPicAnchorInto(0);
+      EmitB($8B); EmitB($80);         { mov eax, [eax+disp32] }
+      DynCallPCRel[DynCallCount] := True;
+      DynCallPicDelta[DynCallCount] := CodeLen - X386PicAnchor;
+    end
+    else
+    begin
+      EmitB($8B); EmitB($05);         { mov eax, [abs32] }
+      DynCallPCRel[DynCallCount] := False;
+      DynCallPicDelta[DynCallCount] := 0;
+    end;
     DynCallCodePos[DynCallCount] := CodeLen;
     DynCallExtIdx[DynCallCount] := extIdx;
     Inc(DynCallCount);

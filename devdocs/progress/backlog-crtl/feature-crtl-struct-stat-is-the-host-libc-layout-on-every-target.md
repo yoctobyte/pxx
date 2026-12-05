@@ -19,3 +19,9 @@ against that target's gcc where one is available.
 
 Low priority: only `--emit-obj --system-libs` objects on those targets
 are affected, and none is built today.
+
+## 2026-12-05 (claude-dupwt): i386 glibc done
+
+i386 against glibc is matched now, struct dirent too: bug-crtl-stat-and-readdir-take-crtl-s-layout-to-i386-glibc
+(MicroPython's i386 port was the first --system-libs build on a 32-bit
+target). Left: aarch64, riscv64, arm32, riscv32, and musl anywhere.

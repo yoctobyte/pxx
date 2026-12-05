@@ -5460,6 +5460,12 @@ begin
     CPAddLiteral('__PXX_SYSTEM_TIME__', '1');
   if CHeaderUsesSystemLib('math') then
     CPAddLiteral('__PXX_SYSTEM_MATH__', '1');
+  { The host C library's own functions (stem c) back crtl's declarations:
+    where a struct crtl passes to them differs from the host's (struct stat
+    and struct dirent on i386 glibc), the headers spell the host's layout and
+    symbol. bug-crtl-stat-and-readdir-take-crtl-s-layout-to-i386-glibc }
+  if CHeaderUsesSystemLib('unistd') then
+    CPAddLiteral('__PXX_SYSTEM_LIBC__', '1');
   { Command-line `-D<name>[=<value>]` predefines, applied AFTER the built-ins so
     a `-D` overrides them (newest-wins lookup); then `-U<name>` removals last so
     an explicit undefine beats any define of the same name. `-D<name>` with no

@@ -49,7 +49,16 @@ typedef struct __dirstream DIR;
 
 DIR *opendir(const char *name);
 DIR *fdopendir(int fd);
+#if defined(__i386__) && defined(__PXX_SYSTEM_LIBC__)
+/* i386 against the host's glibc (--system-libs): struct dirent above is
+   glibc's struct dirent64 (d_name at 19), so the calls that hand one over are
+   glibc's 64 forms. glibc's plain readdir returns the 32-bit struct (d_name
+   at 11): every name read as empty, MicroPython's os.listdir gave ['', ''].
+   bug-crtl-stat-and-readdir-take-crtl-s-layout-to-i386-glibc */
+struct dirent *readdir(DIR *d) __asm__("readdir64");
+#else
 struct dirent *readdir(DIR *d);
+#endif
 int closedir(DIR *d);
 void rewinddir(DIR *d);
 
@@ -61,6 +70,13 @@ void rewinddir(DIR *d);
    each entry; the caller frees every entry and then the array. On failure
    scandir frees everything it had taken and stores nothing through `namelist',
    so a caller that checks the return value never sees a partial array. */
+#if defined(__i386__) && defined(__PXX_SYSTEM_LIBC__)
+int scandir(const char *dirp, struct dirent ***namelist,
+            int (*filter)(const struct dirent *),
+            int (*compar)(const struct dirent **, const struct dirent **)) __asm__("scandir64");
+int alphasort(const struct dirent **a, const struct dirent **b) __asm__("alphasort64");
+int versionsort(const struct dirent **a, const struct dirent **b) __asm__("versionsort64");
+#else
 int scandir(const char *dirp, struct dirent ***namelist,
             int (*filter)(const struct dirent *),
             int (*compar)(const struct dirent **, const struct dirent **));
@@ -68,6 +84,7 @@ int alphasort(const struct dirent **a, const struct dirent **b);
 /* GNU: alphasort by strverscmp, so "event10" sorts after "event9" (libinput's
    path seat and quirks loader). feature-crtl-versionsort */
 int versionsort(const struct dirent **a, const struct dirent **b);
+#endif
 int dirfd(DIR *d);
 
 /* LFS / GNU, as glibc: struct dirent64 is struct dirent here (both are the

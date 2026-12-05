@@ -62,6 +62,50 @@ struct stat64 {
   struct timespec st_ctim;
   long      __glibc_reserved[3];
 };
+#elif defined(__i386__) && defined(__PXX_SYSTEM_LIBC__)
+/* i386 against the host's glibc (--system-libs): glibc's struct stat64,
+   96 bytes, for BOTH names, and stat/fstat/lstat/fstatat bound to the
+   stat64 symbols below. crtl's own 80-byte order went to glibc's stat, which
+   writes its 88-byte 32-bit struct: S_ISDIR read st_nlink, st_size read
+   st_size's neighbour, and the last 8 bytes overran the caller. glibc's
+   stat64 keeps a 32-bit __st_ino at 12 and the real st_ino at the end.
+   bug-crtl-stat-and-readdir-take-crtl-s-layout-to-i386-glibc */
+struct stat {
+  dev_t          st_dev;
+  unsigned int   __pad1;
+  unsigned long  __st_ino;
+  mode_t         st_mode;
+  nlink_t        st_nlink;
+  uid_t          st_uid;
+  gid_t          st_gid;
+  dev_t          st_rdev;
+  unsigned int   __pad2;
+  off64_t        st_size;
+  blksize_t      st_blksize;
+  blkcnt64_t     st_blocks;
+  struct timespec st_atim;
+  struct timespec st_mtim;
+  struct timespec st_ctim;
+  ino64_t        st_ino;
+};
+struct stat64 {
+  dev_t          st_dev;
+  unsigned int   __pad1;
+  unsigned long  __st_ino;
+  mode_t         st_mode;
+  nlink_t        st_nlink;
+  uid_t          st_uid;
+  gid_t          st_gid;
+  dev_t          st_rdev;
+  unsigned int   __pad2;
+  off64_t        st_size;
+  blksize_t      st_blksize;
+  blkcnt64_t     st_blocks;
+  struct timespec st_atim;
+  struct timespec st_mtim;
+  struct timespec st_ctim;
+  ino64_t        st_ino;
+};
 #else
 struct stat {
   dev_t     st_dev;
@@ -145,9 +189,16 @@ extern int fstatat64(int dirfd, const char *path, struct stat64 *buf, int flags)
 #define S_ISFIFO(m) (((m) & S_IFMT) == S_IFIFO)
 #define S_ISSOCK(m) (((m) & S_IFMT) == S_IFSOCK)
 
+#if defined(__i386__) && defined(__PXX_SYSTEM_LIBC__)
+/* glibc's stat64 family, which takes the struct above (see there) */
+extern int stat(const char *path, struct stat *buf) __asm__("stat64");
+extern int fstat(int fd, struct stat *buf) __asm__("fstat64");
+extern int lstat(const char *path, struct stat *buf) __asm__("lstat64");
+#else
 extern int stat(const char *path, struct stat *buf);
 extern int fstat(int fd, struct stat *buf);
 extern int lstat(const char *path, struct stat *buf);
+#endif
 extern int mkdir(const char *path, mode_t mode);
 extern int chmod(const char *path, mode_t mode);
 extern int mknod(const char *path, mode_t mode, dev_t dev);
@@ -161,7 +212,11 @@ extern mode_t umask(mode_t mask);
    cp -r -- resolves every name through these, so a version that accepted only
    AT_FDCWD would look right in a test run from the top directory and stat the
    wrong file one level down. */
+#if defined(__i386__) && defined(__PXX_SYSTEM_LIBC__)
+extern int fstatat(int dirfd, const char *path, struct stat *buf, int flags) __asm__("fstatat64");
+#else
 extern int fstatat(int dirfd, const char *path, struct stat *buf, int flags);
+#endif
 extern int fchmodat(int dirfd, const char *path, mode_t mode, int flags);
 extern int mkdirat(int dirfd, const char *path, mode_t mode);
 extern int mknodat(int dirfd, const char *path, mode_t mode, dev_t dev);

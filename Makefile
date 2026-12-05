@@ -20132,6 +20132,24 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_sockpair26 "$$($(TESTTMP)/c_sockpair26)" "$$($(TESTTMP)/c_sockpair26_gcc)"
 	tools/expect_same.sh c_sockpair_386 "$$(tools/run_target.sh i386 $(TESTTMP)/c_sockpair_386)" "$$($(TESTTMP)/c_sockpair26_gcc)"
 	tools/expect_same.sh c_sockpair_arm32 "$$(tools/run_target.sh arm32 $(TESTTMP)/c_sockpair_arm32)" "$$($(TESTTMP)/c_sockpair26_gcc)"
+	@# an i386 pxx OBJECT linked by gcc -m32 as a PIE with -z text: a text relocation is a link error
+	@if gcc -m32 -w -o $(TESTTMP)/c_extaddr386_gcc test/c_i386_obj_external_routine_address.c 2>/dev/null; then \
+	  ./$(COMPILER) --target=i386 --system-libs --emit-obj -DPXX_OBJ_ONLY test/c_i386_obj_external_routine_address.c $(TESTTMP)/c_extaddr386.o > /dev/null || { echo "c_extaddr386 compile FAIL"; exit 1; }; \
+	  printf 'int obj_main(void);\nint main(void){return obj_main();}\n' > $(TESTTMP)/c_extaddr386_main.c; \
+	  gcc -m32 -pie -Wl,-z,text -o $(TESTTMP)/c_extaddr386 $(TESTTMP)/c_extaddr386_main.c $(TESTTMP)/c_extaddr386.o || { echo "c_extaddr386 link FAIL"; exit 1; }; \
+	  tools/expect_same.sh c_extaddr386 "$$($(TESTTMP)/c_extaddr386)" "$$($(TESTTMP)/c_extaddr386_gcc)" || exit 1; \
+	else \
+	  echo "=== c_extaddr386: gcc -m32 absent, NOT verified ==="; \
+	fi
+	@# i386 --system-libs object against the host glibc: struct stat/dirent as glibc writes them
+	@if gcc -m32 -w -o $(TESTTMP)/c_statdir386_gcc test/c_i386_system_libs_stat_and_readdir.c 2>/dev/null; then \
+	  ./$(COMPILER) --target=i386 --system-libs --emit-obj -DPXX_OBJ_ONLY test/c_i386_system_libs_stat_and_readdir.c $(TESTTMP)/c_statdir386.o > /dev/null || { echo "c_statdir386 compile FAIL"; exit 1; }; \
+	  printf 'int obj_main(void);\nint main(void){return obj_main();}\n' > $(TESTTMP)/c_statdir386_main.c; \
+	  gcc -m32 -o $(TESTTMP)/c_statdir386 $(TESTTMP)/c_statdir386_main.c $(TESTTMP)/c_statdir386.o || { echo "c_statdir386 link FAIL"; exit 1; }; \
+	  tools/expect_same.sh c_statdir386 "$$($(TESTTMP)/c_statdir386)" "$$($(TESTTMP)/c_statdir386_gcc)" || exit 1; \
+	else \
+	  echo "=== c_statdir386: gcc -m32 absent, NOT verified ==="; \
+	fi
 	./$(COMPILER) test/c_packed_bitfield_crosses_its_unit.c $(TESTTMP)/c_pkbfx26 > /dev/null
 	./$(COMPILER) -O2 test/c_packed_bitfield_crosses_its_unit.c $(TESTTMP)/c_pkbfx26_o2 > /dev/null
 	gcc -w -o $(TESTTMP)/c_pkbfx26_gcc test/c_packed_bitfield_crosses_its_unit.c
