@@ -66,6 +66,20 @@ function PXXWideCat(a: Pointer; b: Pointer): Pointer;
   fixing it. bug-p-length-of-any-pwidechar-reads-a-managed-length-header }
 function PXXWideFromPWChar(p: Pointer): UnicodeString;
 
+{ ---- UTF-8 <-> UTF-16 over raw buffers: FPC declares these in `system` ----
+  So FPC source calls them with no `uses` line (FPC widestr.pas:229), and the
+  pull predicate in pasparser_prog.inc brings this unit in on their names.
+  The rules are fpc 3.2.2's, measured against it, and Utf8ToUnicode's are NOT
+  trunk's -- see its body. Each returns the count of units/bytes PLUS ONE for a
+  terminator; a nil Dest counts without writing.
+  feature-b-utf8tounicode-and-unicodetoutf8-in-the-system-surface }
+function Utf8ToUnicode(Dest: PUnicodeChar; MaxDestChars: SizeUInt; Source: PAnsiChar;
+  SourceBytes: SizeUInt): SizeUInt; overload;
+function Utf8ToUnicode(Dest: PUnicodeChar; Source: PAnsiChar; MaxChars: SizeInt): SizeInt; overload;
+function UnicodeToUtf8(Dest: PAnsiChar; MaxDestBytes: SizeUInt; Source: PUnicodeChar;
+  SourceChars: SizeUInt): SizeUInt; overload;
+function UnicodeToUtf8(Dest: PAnsiChar; Source: PUnicodeChar; MaxBytes: SizeInt): SizeInt; overload;
+
 implementation
 
 uses builtinheap;
@@ -429,5 +443,182 @@ begin
   end;
 end;
 
+
+function Utf8ToUnicode(Dest: PUnicodeChar; MaxDestChars: SizeUInt; Source: PAnsiChar;
+  SourceBytes: SizeUInt): SizeUInt; overload;
+{ fpc 3.2.2's rules, which are not trunk's. The sequence length is the lead
+  byte's count of leading ones; a sequence that would run past SourceBytes, or
+  whose continuation bytes stop early, shortens to the bytes that are there; an
+  invalid or overlong one is '?'. A supplementary code point is a surrogate
+  pair, and one that does not fit is skipped, not stored -- the loop goes on
+  and may still store a later, narrower character. No terminator is written;
+  the result counts one anyway. The continuation check may read the byte AT
+  SourceBytes, as fpc's does: Source is NUL-terminated in its contract. }
+var ip, op, clen, k: SizeUInt; b0, t: Byte; uc: SizeUInt; pair: Boolean;
+begin
+  Result := 0;
+  if Source = nil then Exit;
+  ip := 0;
+  op := 0;
+  while ip < SourceBytes do
+  begin
+    if (Dest <> nil) and (op >= MaxDestChars) then Break;
+    b0 := Byte(Source[ip]);
+    if (b0 and $80) = 0 then
+    begin
+      if Dest <> nil then Dest[op] := UnicodeChar(b0);
+      Inc(op);
+      Inc(ip);
+      Continue;
+    end;
+    t := b0;
+    clen := 0;
+    while (t and $80) <> 0 do
+    begin
+      t := (t shl 1) and $FE;
+      Inc(clen);
+    end;
+    if SizeUInt(ip + clen - 1) > SourceBytes then clen := 1;
+    k := 1;
+    while k < clen do
+    begin
+      if (Byte(Source[ip + k]) and $C0) <> $80 then
+      begin
+        clen := k;
+        Break;
+      end;
+      Inc(k);
+    end;
+    uc := $FFFF;
+    pair := False;
+    case clen of
+      1: uc := 63;
+      2: begin
+           uc := ((b0 and $1F) shl 6) or (Byte(Source[ip + 1]) and $3F);
+           if uc <= $7F then uc := 63;
+         end;
+      3: begin
+           uc := ((b0 and $0F) shl 12) or ((Byte(Source[ip + 1]) and $3F) shl 6) or
+                 (Byte(Source[ip + 2]) and $3F);
+           if (uc <= $7FF) or (uc >= $FFFE) or ((uc >= $D800) and (uc <= $DFFF)) then
+             uc := 63;
+         end;
+      4: begin
+           uc := ((b0 and $07) shl 18) or ((Byte(Source[ip + 1]) and $3F) shl 12) or
+                 ((Byte(Source[ip + 2]) and $3F) shl 6) or (Byte(Source[ip + 3]) and $3F);
+           if (uc < $10000) or (uc > $10FFFF) then uc := 63
+           else pair := True;
+         end;
+      5, 6, 7: uc := 63;
+    end;
+    if pair then
+    begin
+      uc := uc - $10000;
+      if Dest = nil then
+        Inc(op)
+      else if op < MaxDestChars - 1 then
+      begin
+        Dest[op] := UnicodeChar((uc shr 10) + $D800);
+        Inc(op);
+        uc := (uc and $3FF) + $DC00;
+      end
+      else
+      begin
+        Inc(ip, clen);   { no room for both halves: store neither }
+        Continue;
+      end;
+    end;
+    if Dest <> nil then Dest[op] := UnicodeChar(uc);
+    Inc(op);
+    Inc(ip, clen);
+  end;
+  Result := op + 1;
+end;
+
+function Utf8ToUnicode(Dest: PUnicodeChar; Source: PAnsiChar; MaxChars: SizeInt): SizeInt; overload;
+var n: SizeUInt;
+begin
+  Result := 0;
+  if Source = nil then Exit;
+  n := 0;
+  while Source[n] <> #0 do Inc(n);
+  Result := Utf8ToUnicode(Dest, MaxChars, Source, n);
+end;
+
+function UnicodeToUtf8(Dest: PAnsiChar; MaxDestBytes: SizeUInt; Source: PUnicodeChar;
+  SourceChars: SizeUInt): SizeUInt; overload;
+var i, j, w: SizeUInt; lw: LongWord;
+begin
+  Result := 0;
+  if Source = nil then Exit;
+  i := 0;
+  j := 0;
+  while i < SourceChars do
+  begin
+    lw := Ord(Source[i]);
+    w := 0;
+    if lw <= $7F then w := 1
+    else if lw <= $7FF then w := 2
+    else if (lw >= $D800) and (lw <= $DBFF) then
+    begin
+      { a high surrogate: four bytes with its low partner, nothing without one }
+      if (i + 1 < SourceChars) and (Ord(Source[i + 1]) >= $DC00) and
+         (Ord(Source[i + 1]) <= $DFFF) then
+      begin
+        w := 4;
+        lw := ((lw - $D7C0) shl 10) + (Ord(Source[i + 1]) xor $DC00);
+      end;
+    end
+    else if (lw <= $D7FF) or (lw >= $E000) then w := 3;
+    { a lone low surrogate writes nothing, as fpc's does }
+    if Dest <> nil then
+    begin
+      if j >= MaxDestBytes then Break;
+      if (w > 1) and (j + w - 1 >= MaxDestBytes) then Break;
+      { fpc asks a high surrogate for room for four bytes before it looks for
+        the partner, so a lone one at the end of the room stops it too }
+      if (lw >= $D800) and (lw <= $DBFF) and (j + 3 >= MaxDestBytes) then Break;
+      case w of
+        1: Dest[j] := AnsiChar(lw);
+        2: begin
+             Dest[j] := AnsiChar($C0 or (lw shr 6));
+             Dest[j + 1] := AnsiChar($80 or (lw and $3F));
+           end;
+        3: begin
+             Dest[j] := AnsiChar($E0 or (lw shr 12));
+             Dest[j + 1] := AnsiChar($80 or ((lw shr 6) and $3F));
+             Dest[j + 2] := AnsiChar($80 or (lw and $3F));
+           end;
+        4: begin
+             Dest[j] := AnsiChar($F0 or (lw shr 18));
+             Dest[j + 1] := AnsiChar($80 or ((lw shr 12) and $3F));
+             Dest[j + 2] := AnsiChar($80 or ((lw shr 6) and $3F));
+             Dest[j + 3] := AnsiChar($80 or (lw and $3F));
+           end;
+      end;
+    end;
+    Inc(j, w);
+    if w = 4 then Inc(i);
+    Inc(i);
+  end;
+  if Dest <> nil then
+  begin
+    { SizeUInt, as fpc writes it: on a 32-bit target Cardinal - 1 is a signed
+      Int64, and MaxDestBytes = 0 would then store to Dest[-1] }
+    if j > SizeUInt(MaxDestBytes - 1) then j := SizeUInt(MaxDestBytes - 1);
+    Dest[j] := #0;
+  end;
+  Result := j + 1;
+end;
+
+function UnicodeToUtf8(Dest: PAnsiChar; Source: PUnicodeChar; MaxBytes: SizeInt): SizeInt; overload;
+var n: SizeUInt;
+begin
+  Result := 0;
+  if Source = nil then Exit;
+  n := 0;
+  while Ord(Source[n]) <> 0 do Inc(n);
+  Result := UnicodeToUtf8(Dest, MaxBytes, Source, n);
+end;
 
 end.

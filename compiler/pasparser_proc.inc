@@ -7583,6 +7583,7 @@ var
   unitNeedsRootMeth: Boolean;   { this unit calls .Equals/.GetHashCode/.ToString }
   unitNeedsMath: Boolean;       { …and sqrt/ln/exp/sin/cos/arctan/pi }
   unitNeedsFloatRec: Boolean;   { …and TDoubleRec/TSingleRec/TFloatSpecial }
+  unitNeedsWide: Boolean;       { …and Utf8ToUnicode/UnicodeToUtf8 (builtinwide) }
   unitNeedsThreads: Boolean;    { …and BeginThread/TThreadID/… }
   unitIsBuiltin: Boolean;       { resolved from compiler/builtin/ -- no guessed pulls }
   unitTnm: AnsiString;
@@ -8633,6 +8634,7 @@ begin
     unitNeedsRootMeth := False;
     unitNeedsMath := False;
     unitNeedsFloatRec := False;
+    unitNeedsWide := False;
     unitNeedsThreads := False;
     while i < TokCount do
     begin
@@ -8711,6 +8713,11 @@ begin
         if CaseEqual(unitTnm, 'TDoubleRec') or CaseEqual(unitTnm, 'TSingleRec') or
            CaseEqual(unitTnm, 'TFloatSpecial') then
           unitNeedsFloatRec := True;
+        { fpc's system-unit raw-buffer transcoders, which live in builtinwide:
+          FPC widestr.pas:229 calls Utf8ToUnicode with no `uses`.
+          feature-b-utf8tounicode-and-unicodetoutf8-in-the-system-surface }
+        if CaseEqual(unitTnm, 'Utf8ToUnicode') or CaseEqual(unitTnm, 'UnicodeToUtf8') then
+          unitNeedsWide := True;
       end;
       { NO CLAUSE HERE FOR THE SYSTEM NAMES THAT LIVE IN `builtin`, AND THAT IS
         A MEASUREMENT RATHER THAN AN OVERSIGHT. One was written on 2026-09-09
@@ -8783,6 +8790,14 @@ begin
       ParseUsesUnitAmbient('palthreadobj');
     if unitNeedsFloatRec and (not unitIsBuiltin) and (not NoDefaultRtl) then
       ParseUsesUnitAmbient('floatrec');
+    { builtinheap first, which builtinwide uses; never on a bare ESP boot, for
+      the reason the program-level pull gives }
+    if unitNeedsWide and (not unitIsBuiltin) and (not NoDefaultRtl) and
+       (not EspBareBoot) then
+    begin
+      ParseUsesUnitAmbient('builtinheap');
+      ParseUsesUnitAmbient('builtinwide');
+    end;
 
     { Point parser to first token of the unit }
     TokPos := startPos;

@@ -4748,6 +4748,12 @@ test-nilpy: $(COMPILER)
 	# charset and convert both ways (FPC widestr.pas uses them). fpc 3.2.2.
 	./$(COMPILER) test/codepage_maps_register_and_convert.pas $(TESTTMP)/cpmaps26 > /dev/null
 	$(TESTTMP)/cpmaps26 | diff -u test/codepage_maps_register_and_convert.expected -
+	# fpc 3.2.2's system-unit Utf8ToUnicode / UnicodeToUtf8 (builtinwide), and
+	# the per-unit pull that finds them for a unit calling them with no `uses`.
+	./$(COMPILER) test/utf8tounicode_and_unicodetoutf8.pas $(TESTTMP)/u8tou26 > /dev/null
+	$(TESTTMP)/u8tou26 | diff -u test/utf8tounicode_and_unicodetoutf8.expected -
+	./$(COMPILER) test/utf8tounicode_from_a_unit_only.pas $(TESTTMP)/u8unit26 > /dev/null
+	$(TESTTMP)/u8unit26 | diff -u test/utf8tounicode_from_a_unit_only.expected -
 	@# fpc 3.2.2 refuses PChar of a Char that is not a constant, so must we.
 	@./$(COMPILER) test/test_pchar_of_a_char_variable_is_refused.pas $(TESTTMP)/pch1_refused 2>&1 \
 	  | grep 'Illegal type conversion: "Char" to "PChar"' >/dev/null \
