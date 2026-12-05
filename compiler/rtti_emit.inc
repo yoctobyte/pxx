@@ -1109,6 +1109,19 @@ begin
   end;
 end;
 
+{ -1 = "no RTTI / layout for this class", before anything reads them. EmitRTTI
+  sets them as it writes; a compile that never calls it (a C object) left them
+  0, so every class seemed to own RTTI at Data[0] and DCE's class-data test
+  (DceClassDataReached) saw the runtime's own error strings there as a class
+  reference. That kept TInterfacedObject's slots and ~17 KB of release code in
+  every i386 C object. feature-i386-objects-drop-unreferenced-class-slots }
+procedure RTTIResetClassOffsets;
+var ci: Integer;
+begin
+  for ci := 0 to MAX_UCLASS - 1 do UClsRTTIOff[ci] := -1;
+  for ci := 0 to MAX_UCLASS - 1 do UClsLayoutOff[ci] := -1;
+end;
+
 procedure EmitRTTI;
 var ci, i, j, k, base, cnt, hdr, strIdx, etid, dtorPi: Integer;
     propCount, methCount, fieldCount, ifaceCount, firstOff, entryOff: Integer;

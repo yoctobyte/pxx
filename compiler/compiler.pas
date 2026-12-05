@@ -4166,6 +4166,7 @@ begin
   AsmSoCallCount := 0;
   InLValueWrite := False;
   UClsCount := 0; UFldCount := 0; UMthCount := 0; CurSelfClass := REC_NONE;
+  RTTIResetClassOffsets;   { -1 until EmitRTTI writes them }
   UClsIndexInvalidate;   { the row's NAME changed / table reset: the name index must rebuild }
   MethodFixCount := 0; UPropCount := 0; IMTCount := 0;
   DataPtrFixCount := 0;

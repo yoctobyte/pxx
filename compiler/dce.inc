@@ -1141,9 +1141,17 @@ end;
   feature-xtensa-posix-objects-drop-unreferenced-class-slots }
 function DceClassSlotsWithholdable: Boolean;
 begin
+  { i386 objects too: GRUB i386-pc's kernel carried TInterfacedObject's slots
+    and the release chain behind them in every C object (~17 KB each), and
+    the kernel came to 796 KB of text against gcc's 27 KB, which is over the
+    0x68000 a BIOS core may occupy. x86-64 C objects carried the same 13 KB
+    (GRUB x86_64-efi, every module). Both writers read MethodFixups after the
+    compaction below, so a withheld slot stays 0 there as it does here.
+    feature-i386-objects-drop-unreferenced-class-slots }
   Result := EmitObjMode and
-            ((TargetPlatform = PLATFORM_ESP) or (TargetPlatform = PLATFORM_POSIX)) and
-            ((TargetArch = TARGET_RISCV32) or (TargetArch = TARGET_XTENSA));
+            ((((TargetPlatform = PLATFORM_ESP) or (TargetPlatform = PLATFORM_POSIX)) and
+              ((TargetArch = TARGET_RISCV32) or (TargetArch = TARGET_XTENSA))) or
+             (TargetArch = TARGET_I386) or (TargetArch = TARGET_X86_64));
 end;
 
 { PXXDBG=a.dceclass: the first reference that keeps the class slots rooted }
