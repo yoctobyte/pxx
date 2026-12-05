@@ -70,6 +70,7 @@ function __pxx_sfrac(a: LongWord): LongWord;    { single fractional part (x - in
   The codegen converts at every memory boundary through these two. ---- }
 function __pxx_q2d_ld(p: Pointer): Int64;          { the 16 bytes at p -> double, round-near-even }
 procedure __pxx_d2q_st(a: Int64; p: Pointer);      { double -> the 16 bytes at p (exact) }
+procedure __pxx_d2q_st_pa(p: Pointer; a: Int64);   { the same, address first (wasm32's stack order) }
 
 implementation
 
@@ -909,6 +910,12 @@ begin
 end;
 
 procedure __pxx_d2q_st(a: Int64; p: Pointer);
+begin
+  PSfI64(p)^ := sfDToQLo(a);
+  PSfI64(NativeUInt(p) + 8)^ := sfDToQHi(a);
+end;
+
+procedure __pxx_d2q_st_pa(p: Pointer; a: Int64);
 begin
   PSfI64(p)^ := sfDToQLo(a);
   PSfI64(NativeUInt(p) + 8)^ := sfDToQHi(a);

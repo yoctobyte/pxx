@@ -280,6 +280,26 @@ static data bytes, structs of long doubles by value, the stack past seven
 doubles, and va_arg both ways, at -O0/-O2/-O3. test-riscv32 passes, and the
 c-testsuite gives 220/220 on riscv32 as on master.
 
-Remaining: stage 2 (precision) everywhere; stage 3 for wasm32 (binary128, two
-i64 halves).
+## Stage 3, wasm32 (2026-12-05, claude-pxx)
+
+clang --target=wasm32: long double is binary128, 16/16 (`struct {char; long
+double; int}` 48 bytes, the field at 16); pxx had 8/24/8 and now matches.
+WasmScalarType gives tyExtended an f64 value type; WasmTypeLoad/WasmTypeStore
+convert at memory through __pxx_q2d_ld and the new __pxx_d2q_st_pa (address
+first, wasm's stack order). softfloat is pulled for a wasm32 C program only
+when its tokens say `long double` (the unit is not dead-code dropped there; an
+empty program grew 947 bytes otherwise). va_arg reads the caller's f64 slot.
+
+The CALL convention stays pxx's own f64, on purpose: clang passes a long
+double as two i64 parameters and returns it through a pointer in parameter 0,
+but pxx cannot emit a wasm32 object (--emit-obj refuses the target), so no
+pxx function is ever called by, or calls, clang-compiled wasm. Should wasm32
+objects arrive, this is where the convention has to change.
+
+Test: c_long_double_binary128_storage on wasm32 at -O0/-O2/-O3, same expected
+output. test-wasm32 passes; c-testsuite on wasm32 fails the same nine tests as
+master (00187 00189 00200 00204 00206 00207 00212 00216 00220).
+
+Stage 3 is done on every target that has a binary128 long double.
+Remaining: stage 2 (precision) everywhere.
 

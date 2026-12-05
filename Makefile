@@ -30573,6 +30573,13 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) $$o --target=riscv32 test/c_long_double_binary128_storage.c $(TESTTMP)/c_ld128_rv32 > /dev/null || exit 1; \
 	  tools/run_target.sh riscv32 $(TESTTMP)/c_ld128_rv32 | diff -u test/c_long_double_binary128_storage.expected - || exit 1; \
 	done
+	# wasm32: binary128 in clang's 16/16 slot, an f64 as a value. No wasm
+	# object links with clang's (pxx emits whole modules), so the calls stay
+	# pxx's own f64.
+	for o in -O0 -O2 -O3; do \
+	  ./$(COMPILER) $$o --target=wasm32 test/c_long_double_binary128_storage.c $(TESTTMP)/c_ld128_wasm > /dev/null || exit 1; \
+	  tools/run_target.sh wasm32 $(TESTTMP)/c_ld128_wasm | diff -u test/c_long_double_binary128_storage.expected - || exit 1; \
+	done
 	# ...and across a gcc object (riscv32-esp-elf-gcc, which also links: there
 	# is no riscv32 --link). -mno-relax/--no-relax because the gcc half's
 	# _start does not set gp, which relaxed rodata loads would use.

@@ -886,10 +886,26 @@ end;
   convention are gcc's. ONE source for the question, so the literal suffix
   and the type specifier cannot disagree.
   bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
+{ Does the token stream spell `long double` anywhere (`long` then `double`,
+  either order, as C allows)? }
+function CTokensSayLongDouble: Boolean;
+var k: Integer;
+begin
+  Result := False;
+  for k := 0 to TokCount - 2 do
+    if ((Tokens[k].Kind = tkCLong) and (Tokens[k + 1].Kind = tkCDouble)) or
+       ((Tokens[k].Kind = tkCDouble) and (Tokens[k + 1].Kind = tkCLong)) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
 function CLongDoubleIsExt: Boolean;
 begin
   Result := (TargetArch = TARGET_X86_64) or (TargetArch = TARGET_I386) or
-            (TargetArch = TARGET_AARCH64) or (TargetArch = TARGET_RISCV32);
+            (TargetArch = TARGET_AARCH64) or (TargetArch = TARGET_RISCV32) or
+            (TargetArch = TARGET_WASM32);
 end;
 
 { C 6.3.1.3: a cast to a narrower integer type TRUNCATES the value and
@@ -2966,6 +2982,8 @@ begin
           else if (vaRecId <> REC_NONE) and (TargetArch = TARGET_I386) then
             ASTIVal[a3] := RecSize(vaRecId)
           else if vaRecId <> REC_NONE then ASTIVal[a3] := TARGET_PTR_SIZE
+          else if (TargetArch = TARGET_WASM32) and (vt = tyExtended) then
+            ASTIVal[a3] := 8   { wasm32: the caller stores the f64 value (internal convention; no wasm object links) }
           else ASTIVal[a3] := TypeSlotSize(vt);
           ASTTk[a3] := Ord(tyInteger);
           { Slot ALIGNMENT, which the three 32-bit targets sharing this walk do
@@ -3011,6 +3029,8 @@ begin
           end
           else
           begin
+            if (TargetArch = TARGET_WASM32) and (vt = tyExtended) then
+              vt := tyDouble;   { the slot holds the f64 (above) }
             if (TargetArch = TARGET_RISCV32) and (vt = tyExtended) then
             begin
               { the slot holds a POINTER to the caller's copy (above) }
@@ -21936,7 +21956,12 @@ begin
       see the Pascal driver's note in ParseProgram.
       feature-a-complete-the-builtin-unit-on-the-esp-class-targets }
     if (((TargetArch = TARGET_RISCV32) or (TargetArch = TARGET_XTENSA)) and (not EspBareBoot)) or
-       (TargetArch = TARGET_ARM32) then
+       (TargetArch = TARGET_ARM32) or
+       { wasm32: a long double is binary128 in memory, and its loads and
+         stores convert through softfloat's q<->d kernels. Only when the
+         program says `long double`: the unit is not dropped as dead code
+         there, and an empty program grew 947 bytes. }
+       ((TargetArch = TARGET_WASM32) and CTokensSayLongDouble) then
       { arm32 has hardware VFP, but VFP's double->int convert is 32-bit only;
         a 64-bit cast of a large double (e.g. sqlite %f's double->u64) routes to
         the soft-float __pxx_d2i64 kernel, so pull the unit here too. The other

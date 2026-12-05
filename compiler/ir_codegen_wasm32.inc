@@ -372,12 +372,13 @@ begin
   WasmScalarType := True;
   if TypeIsFloat(tk) then
   begin
-    { tyExtended is 10 bytes and wasm has no 80-bit float, so it is refused
-      rather than quietly narrowed to f64 — narrowing would compile and give
-      slightly wrong answers, which is the outcome this file is built to avoid.
-      Phase 7 decides whether Extended maps to Double on this target. }
+    { tyExtended only comes from a C long double here (Pascal's Extended is a
+      double on every non-x86 target): binary128 in memory, a double as a
+      value -- the precision is the ticket's stage 2, and the memory boundary
+      converts (WasmTypeLoad / WasmTypeStore).
+      bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
     if tk = tySingle then vt := WT_F32
-    else if tk = tyDouble then vt := WT_F64
+    else if (tk = tyDouble) or (tk = tyExtended) then vt := WT_F64
     else WasmScalarType := False;
   end
   else if TypeIsOrdinal(tk) or TypeIsPointerSized(tk) then
@@ -419,11 +420,22 @@ begin
   WasmNodeType := WasmScalarType(IntToTypeKind(IRTk[node]), vt);
 end;
 
+{ Declared here, above its first user (WasmTypeLoad's long double arm); FPC
+  compiles this file top to bottom during the seed build. }
+function WasmCallRtl(const nm: AnsiString): Boolean; forward;
+
 { Emit the load for a value of type tk; the address is already on the operand
   stack. Narrow ordinals extend on the way in, per the note above. }
 procedure WasmTypeLoad(tk: TTypeKind; vt: Byte);
 begin
-  if vt = WT_F32 then WasmMemOp($2A, 'f32.load', 2, 0)
+  { A C long double is binary128 in memory (clang's 16/16) and an f64 as a
+    value: the 16 bytes convert through softfloat's q->d kernel. }
+  if tk = tyExtended then
+  begin
+    WasmCallRtl('__pxx_q2d_ld');
+    WasmOp($BF, 'f64.reinterpret_i64');
+  end
+  else if vt = WT_F32 then WasmMemOp($2A, 'f32.load', 2, 0)
   else if vt = WT_F64 then WasmMemOp($2B, 'f64.load', 3, 0)
   else if vt = WT_I64 then WasmMemOp($29, 'i64.load', 3, 0)
   else if TypeSlotSize(tk) = 1 then
@@ -443,7 +455,14 @@ end;
   The narrow forms write exactly the slot's width and nothing beyond it. }
 procedure WasmTypeStore(tk: TTypeKind; vt: Byte);
 begin
-  if vt = WT_F32 then WasmMemOp($38, 'f32.store', 2, 0)
+  { long double: the f64 becomes the 16 binary128 bytes (address first, as
+    the stack already has it) }
+  if tk = tyExtended then
+  begin
+    WasmOp($BD, 'i64.reinterpret_f64');
+    WasmCallRtl('__pxx_d2q_st_pa');
+  end
+  else if vt = WT_F32 then WasmMemOp($38, 'f32.store', 2, 0)
   else if vt = WT_F64 then WasmMemOp($39, 'f64.store', 3, 0)
   else if vt = WT_I64 then WasmMemOp($37, 'i64.store', 3, 0)
   else if TypeSlotSize(tk) = 1 then WasmMemOp($3A, 'i32.store8', 0, 0)
@@ -780,7 +799,6 @@ function WasmStrParts(node, scrLoc, scratchOfs: Integer;
                       valLoc, lenLoc, srcLoc: Integer): Boolean; forward;
 procedure WasmEmitAtomic(node: Integer); forward;
 function WasmStrSlot(k: Integer): Integer; forward;
-function WasmCallRtl(const nm: AnsiString): Boolean; forward;
 { Defined with the rest of the import machinery, well below the argv arms that
   need it. Forward-declared rather than moved: FPC compiles this file top to
   bottom during the seed build and check_forwards.sh is what says so. }
