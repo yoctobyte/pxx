@@ -94,3 +94,36 @@ x86_64-efi (with frank-user's 839585e8a2): only relocator16.S and the 7
 `.intel_syntax` libgcrypt files are left. The recipe will pass
 CPPFLAGS_GCRY_ASM without -DHAVE_INTEL_SYNTAX_PLATFORM_AS (generic C plus
 SHA-NI). An Intel-syntax reader is backlog-asm/feature-gas-intel-syntax-and-avx2-avx512.
+
+### x86_64-efi BOOTS, 2026-12-05 (pxx2): 523 of 532 objects from pxx
+
+GRUB 2.14 x86_64-efi with 523 pxx objects links all 293 modules, and
+under qemu+OVMF the pxx image's script output is byte-identical to the
+gcc image's, through PXXGRUB-DONE. The script covers memdisk, cat,
+sha256sum, regexp and ls. The fixes this took, each with a row:
+
+- --private-runtime (cprivrt): every module carried the pxx runtime as
+  exports, and genmoddep reported 17436 duplicate symbols.
+- RELA fields are zero (crelaz). GRUB's mkimage and module loader add the
+  field, as for REL; pxx had baked displacements into 104 of 197 PC32
+  fields.
+- `__attribute__((used))` keeps a static function (cattrused). Without it
+  grub_mod_init was dropped, and halt.mod and others had no init.
+- A call through an `__attribute__((ms_abi))` pointer is Win64 (cmsabi).
+  Every EFI protocol call was SysV, and the firmware raised #GP in kern/efi.
+- `sizeof "literal"` in a braced initializer (csizeofstr). gnulib's
+  regerror index table was one zero, and regerror aborted.
+- A GNU range designator with expression bounds (crangeexpr). gnulib's
+  utf8_sb_map was all zero, so no bracket expression matched.
+
+Still gcc (9): the 7 `.intel_syntax` libgcrypt sha256/sha512 .S files
+(backlog-asm), loader/efi/linux.c (ms_abi function DEFINITIONS, refused
+rather than miscompiled; the callee side is not done), and
+video/readers/jpeg.c (float under --freestanding). lib/setjmp.S is used
+from gcc; frank-user's quoted-macro-arg fix should take it.
+
+Tools (outside the repo, /data/tmp/pxx2-grub/tools): swapobjs.py
+recompiles every object with pxx. bisect.py halves the pxx objects against
+a boot. bootefi.sh boots qemu+OVMF and diffs the result with the gcc run.
+verifier-wrap.sh lets PC32 to imported data through, since GRUB is
+-mcmodel=large and gas would emit R_X86_64_64 there.
