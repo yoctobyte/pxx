@@ -20107,6 +20107,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_open_o_tmpfile_takes_the_mode.c $(TESTTMP)/c_otmpf26 > /dev/null
 	gcc -w -o $(TESTTMP)/c_otmpf26_gcc test/c_open_o_tmpfile_takes_the_mode.c
 	tools/expect_same.sh c_otmpf26 "$$($(TESTTMP)/c_otmpf26)" "$$($(TESTTMP)/c_otmpf26_gcc)"
+	./$(COMPILER) test/c_sigpending_and_isatty_errno.c $(TESTTMP)/c_sigpend26 > /dev/null
+	gcc -w -o $(TESTTMP)/c_sigpend26_gcc test/c_sigpending_and_isatty_errno.c
+	tools/expect_same.sh c_sigpend26 "$$($(TESTTMP)/c_sigpend26)" "$$($(TESTTMP)/c_sigpend26_gcc)"
+	./$(COMPILER) --target=i386 test/c_sigpending_and_isatty_errno.c $(TESTTMP)/c_sigpend_386 > /dev/null
+	tools/expect_same.sh c_sigpend_386 "$$(tools/run_target.sh i386 $(TESTTMP)/c_sigpend_386)" "$$($(TESTTMP)/c_sigpend26_gcc)"
 	./$(COMPILER) test/c_packed_bitfield_crosses_its_unit.c $(TESTTMP)/c_pkbfx26 > /dev/null
 	./$(COMPILER) -O2 test/c_packed_bitfield_crosses_its_unit.c $(TESTTMP)/c_pkbfx26_o2 > /dev/null
 	gcc -w -o $(TESTTMP)/c_pkbfx26_gcc test/c_packed_bitfield_crosses_its_unit.c

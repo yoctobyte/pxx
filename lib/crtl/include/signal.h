@@ -294,14 +294,10 @@ int sigwait(const sigset_t *set, int *sig);
        recorded rather than hidden. */
 int sigaction(int sig, const struct sigaction *act, struct sigaction *oact);
 
-/* sigsuspend still FAILS with ENOSYS, and the reason has changed: it is no
-   longer "no handler can ever fire" (they can now) but that atomically swapping
-   the mask for the duration of a wait has no bridge. Failing stays the answer
-   -- a sigsuspend that set the mask non-atomically would lose a signal
-   delivered in the window, which is exactly the bug sigsuspend exists to avoid,
-   and a wrong answer is worse than a refusal. sigprocmask + sigtimedwait is the
-   working pair for a caller that can restructure. */
+/* sigsuspend is rt_sigsuspend: the mask swap and the wait are one atomic
+   kernel call (src/signal.c). It always returns -1, EINTR after a handler. */
 int sigsuspend(const sigset_t *mask);
+int sigpending(sigset_t *set);
 int sigaltstack(const stack_t *ss, stack_t *oss);
 
 #endif

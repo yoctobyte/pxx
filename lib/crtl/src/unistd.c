@@ -699,7 +699,19 @@ int isatty(int fd) {
      "not a terminal" and must not leak out as a NEGATIVE, which every
      `if (isatty(fd))` would read as TRUE. */
   if (r < 0) { errno = -r; return 0; }
-  return r ? 1 : 0;
+  /* an open descriptor that is not a terminal (a pipe, a file, /dev/null):
+     glibc and musl leave ENOTTY from the failed TCGETS. Rainyday
+     user/ttytest.c. bug-crtl-sigpending-missing-and-isatty-leaves-errno */
+  if (r == 0) {
+    /* the PAL answers 0 for a closed descriptor too; glibc's TCGETS fails
+       with EBADF there, so ask whether fd is open (F_GETFD = 1) */
+#ifdef SYS_fcntl
+    if (syscall(SYS_fcntl, (long)fd, 1L, 0L, 0L, 0L, 0L) < 0) return 0;   /* errno = EBADF */
+#endif
+    errno = ENOTTY;
+    return 0;
+  }
+  return 1;
 }
 
 /* dup/dup2: duplicate a descriptor. dup2 makes newfd refer to oldfd, closing

@@ -293,6 +293,23 @@ int sigsuspend(const sigset_t *mask) {
 #endif
 }
 
+/* sigpending(2): the signals blocked and pending for this thread, through
+   rt_sigpending with the kernel's sigset size (as sigsuspend above). Rainyday
+   user/rtsigtest.c. bug-crtl-sigpending-missing-and-isatty-leaves-errno */
+int sigpending(sigset_t *set) {
+#ifdef SYS_rt_sigpending
+  if (!set) { errno = EFAULT; return -1; }
+  memset(set, 0, sizeof *set);
+  long r = syscall(SYS_rt_sigpending, (long)&set->__val[0], (long)PXX_KERNEL_SIGSETSIZE,
+                   0L, 0L, 0L, 0L);
+  return r < 0 ? -1 : 0;
+#else
+  (void)set;
+  errno = ENOSYS;
+  return -1;
+#endif
+}
+
 /* kill: send a signal. Returns 0 or -1 with errno, like the C contract. */
 int kill(int pid, int sig) {
   int r = __pxx_kill(pid, sig);
