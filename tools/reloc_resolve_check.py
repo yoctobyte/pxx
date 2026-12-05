@@ -1644,11 +1644,23 @@ TARGETS = {
 def ld_section_addrs(mapfile, objname):
     """The addresses ld ACTUALLY chose for our input sections, read out of its
     own map. Not guessed, and not derived from the relocations under test."""
+    # Every input section of ours, not only .text/.data/.bss: a C literal is a
+    # read-only section of its own (.rodata.pxx.cstrN), and a relocation
+    # against one resolved to 0 here while ld placed it. ld writes a long
+    # section name on a line of its own and the address, size and file on the
+    # next.
     out = {}
+    pending = None
     for ln in open(mapfile):
         p = ln.split()
-        if len(p) >= 4 and p[0] in ('.text', '.data', '.bss') and p[3].endswith(objname):
-            out[p[0]] = int(p[1], 16)
+        if len(p) == 1 and p[0].startswith('.') and ln.startswith(' '):
+            pending = p[0]
+            continue
+        if pending is not None and len(p) >= 3 and p[0].startswith('0x') and p[2].endswith(objname):
+            out.setdefault(pending, int(p[0], 16))
+        elif len(p) >= 4 and p[0].startswith('.') and p[1].startswith('0x') and p[3].endswith(objname):
+            out.setdefault(p[0], int(p[1], 16))
+        pending = None
     return out
 
 
@@ -1907,6 +1919,9 @@ def main():
     base = {}
     for nm, s in (('.text', text), ('.data', data), ('.bss', bss)):
         if s is not None and nm in addrs: base[e.sh.index(s)] = addrs[nm]
+    for k, sh in enumerate(e.sh):
+        if k not in base and sh.get('sname') in addrs and (sh['flags'] & 0x2):
+            base[k] = addrs[sh['sname']]
     unhandled = {}
     tb = e.data(text)
     apply_relocs(e, 'text', tb, base, addrs['.text'], syms, unhandled)

@@ -6608,7 +6608,12 @@ begin
   ODCDroppedData := False;
   ODRCount := 0;
   ODRHeadN := 0;
-  if not (FunctionSections and (TargetArch = TARGET_X86_64)) then Exit;
+  if TargetArch <> TARGET_X86_64 then Exit;
+  { Without --function-sections only the C literals are cut (below): they
+    are read-only data in a plain object too, so a plain object and a split
+    one lay a program out the same way once linked (c_function_sections),
+    and a literal is not writable in either. }
+  if FunctionSections then
   for i := 0 to SymCount - 1 do
     if (ObjDataIsLocal(i) or ObjDataIsExport(i)) and (SymAllocSize[i] > 0) then
     begin
@@ -6642,6 +6647,7 @@ begin
     SHN_LORESERVE (0xff00): this writer has no extended numbering. }
   if ObjCutCount * 2 + (ODCCount + StrCount + CStrCount) * 2 + 32 < $FF00 then
   begin
+    if FunctionSections then
     for i := 0 to StrCount - 1 do
       if (Strs[i].EntryStart >= 0) and (Strs[i].EntryEnd > Strs[i].EntryStart) and
          (Strs[i].EntryEnd <= DataLen) then
