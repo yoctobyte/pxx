@@ -6392,7 +6392,15 @@ begin
     Exit;
   end;
 
-  if stk = tyAnsiString then
+  { A POINTER-typed value IS a string handle here: the runtime's own helpers
+    (PXXWideFromStr, PXXStrFromWide, ...) are declared `: Pointer` and return a
+    fresh +1 handle, and the width conversions store exactly that into a string
+    temp. The register backends take it as a handle under the same ownership
+    rule; this backend refused it and emitted `unreachable`, so on wasm32 every
+    `w := 'ab'` under PXX_WIDE_PAYLOAD trapped before the program's first line.
+    It joins the managed arm, so a call result is moved and anything else is
+    retained. bug-a-three-wide-payload-unicodestring-paths-are-wrong }
+  if (stk = tyAnsiString) or (stk = tyPointer) then
   begin
     lv := WasmScratchMsVal;
     WasmEmitValueAs(valNode, WT_I32, 'managed string assigned to a managed string');

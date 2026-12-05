@@ -4808,6 +4808,12 @@ test-nilpy: $(COMPILER)
 	# ReadStr reads a string as Read reads a Text file. fpc 3.2.2.
 	./$(COMPILER) test/readstr_reads_like_read.pas $(TESTTMP)/rstr26 > /dev/null
 	$(TESTTMP)/rstr26 | diff -u test/readstr_reads_like_read.expected -
+	# PWideChar -> UnicodeString length, AnsiString(w) narrowing. fpc 3.2.2.
+	./$(COMPILER) test/wide_payload_pwidechar_and_narrowing_cast.pas $(TESTTMP)/wpn26 > /dev/null
+	$(TESTTMP)/wpn26 | diff -u test/wide_payload_pwidechar_and_narrowing_cast.expected -
+	# ...and on wasm32, where the UnicodeString assignment lowered to `unreachable`.
+	./$(COMPILER) --target=wasm32 test/wide_payload_pwidechar_and_narrowing_cast.pas $(TESTTMP)/wpn26.wasm > /dev/null
+	tools/run_target.sh wasm32 $(TESTTMP)/wpn26.wasm | diff -u test/wide_payload_pwidechar_and_narrowing_cast.expected -
 	@# fpc 3.2.2 refuses PChar of a Char that is not a constant, so must we.
 	@./$(COMPILER) test/test_pchar_of_a_char_variable_is_refused.pas $(TESTTMP)/pch1_refused 2>&1 \
 	  | grep 'Illegal type conversion: "Char" to "PChar"' >/dev/null \

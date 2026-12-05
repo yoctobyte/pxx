@@ -440,7 +440,14 @@ end;
   to bound it with. PU16 and not PByte is the entire difference between this
   and the narrow strlen that would answer 1 for 'abcd'. }
 function PXXWideFromPWChar(p: Pointer): UnicodeString;
-var n, i, s: Int64;
+{ Built on PXXWideAlloc, the one place that lays out a WIDE block (byte length
+  in the header, two-byte NUL, PXX_KIND_WIDESTR), and the units copied as raw
+  UTF-16. It used SetLength and string indexing, which in this unit are the
+  NARROW operations: 'hi!' became three BYTES, and a wide reader saw
+  Length 1 (`w := q` printed 1 where fpc prints 3). Still declared
+  UnicodeString, because that declaration is what marks the call's result
+  wide for ASTStrElemTkOf. bug-a-three-wide-payload-unicodestring-paths-are-wrong }
+var n, i, s, d: Int64; h: Pointer;
 begin
   Result := '';
   if p = nil then Exit;
@@ -448,13 +455,15 @@ begin
   n := 0;
   while PU16(s + n * 2)^ <> 0 do n := n + 1;
   if n = 0 then Exit;   { an empty managed string IS the nil handle }
-  SetLength(Result, n);
+  h := PXXWideAlloc(n);
+  d := Int64(h);
   i := 0;
   while i < n do
   begin
-    Result[i + 1] := WideChar(PU16(s + i * 2)^);
+    PU16(d + i * 2)^ := PU16(s + i * 2)^;
     i := i + 1;
   end;
+  Pointer(Result) := h;
 end;
 
 

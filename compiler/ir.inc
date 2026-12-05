@@ -14121,6 +14121,27 @@ begin
           Result := IRLowerAST(WrapPCharToString(ASTLeft[node]));
           Exit;
         end;
+        { ...the WIDE pointer, which IsNodePChar declines on purpose: made a
+          wide string first, then narrowed below if the cast is narrow.
+          bug-a-three-wide-payload-unicodestring-paths-are-wrong }
+        if IsNodePWideChar(ASTLeft[node]) and not CProgramMode then
+          ASTLeft[node] := WrapPWideCharToWideStr(ASTLeft[node]);
+        { A CAST BETWEEN STRING WIDTHS CONVERTS, as the assignment does.
+          `AnsiString(w)` on a UnicodeString relabelled the UTF-16 payload as
+          narrow -- `6 a#0b#0c#0` for 'abc', fpc `3 abc` -- because the cast
+          node carries the narrow width and the assignment that follows saw
+          two narrow sides. IRStrWidthConv is the assignment's own conversion.
+          bug-a-three-wide-payload-unicodestring-paths-are-wrong }
+        if (castTk = tyAnsiString) and (not CProgramMode) and
+           (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyAnsiString) and
+           ((ASTStrElemTkOf(node) = Ord(tyWideChar)) <>
+            (ASTStrElemTkOf(ASTLeft[node]) = Ord(tyWideChar))) then
+        begin
+          Result := IRStrWidthConv(IRLowerAST(ASTLeft[node]), ASTLeft[node],
+                                   ASTStrElemTkOf(node) = Ord(tyWideChar),
+                                   ASTStrElemTkOf(ASTLeft[node]) = Ord(tyWideChar));
+          Exit;
+        end;
       end;
 
       { PChar(managedString): the managed handle is already the NUL-terminated
@@ -17712,6 +17733,14 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
           ASTRight[node] := WrapWideCharToUTF8(ASTRight[node]);
         if IsNodePChar(ASTRight[node]) and not CProgramMode then
           ASTRight[node] := WrapPCharToString(ASTRight[node]);
+        { ...and a PWideChar, which stored the raw POINTER as the string
+          handle: `w := q` read its characters (they are where q points) and a
+          Length of 0 off whatever preceded them, and a release at scope end
+          would free memory the heap never handed out. It becomes a wide
+          string; a narrow destination then narrows it as for `s := w`.
+          bug-a-three-wide-payload-unicodestring-paths-are-wrong }
+        if IsNodePWideChar(ASTRight[node]) and not CProgramMode then
+          ASTRight[node] := WrapPWideCharToWideStr(ASTRight[node]);
       end;
 
       { A WIDE CHARACTER stored into a Variant, for the same reason and through
