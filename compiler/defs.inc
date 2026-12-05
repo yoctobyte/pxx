@@ -4224,6 +4224,7 @@ var
     initialisation is refused, because nothing will run a .init_array.
     --link: no _start and no runtime entry (see LinkMode). }
   FreestandingMode : Boolean;
+  PrivateRuntime : Boolean;   { --private-runtime: ObjRuntimeIsPrivate off ESP too }
   { C FILE-SCOPE INITIALISERS AS DATA (CStaticDataMode; on under --freestanding,
     and forced by --c-static-data). A C global with an initialiser is placed
     in .data when it is ALLOCATED (CPlaceGlobalInData), before any code can
@@ -7315,6 +7316,13 @@ var
     bug-a-an-object-neither-exports-nor-imports-data-symbols-and-links-silently-wrong }
   ObjDataStrOff : array of Integer;
   ObjExtStrOff  : array[0..MAX_EXTERNAL-1] of Integer;
+  { The x86-64 object writer leaves a DEAD external (one only removed code
+    called) out of the symbol table altogether. ObjExtNew[k] is external k's
+    ordinal among the live ones, -1 if dead; ObjExtSym maps through it while
+    ObjExtMapActive. See ObjPlanExtLive. }
+  ObjExtMapActive : Boolean;
+  ObjExtNew       : array of Integer;
+  ObjExtLiveN     : Integer;
   { .strtab offset of the LOCAL symbol that names external i's GOT slot in
     .data. arm32 only, and it exists because R_ARM_MOVW_ABS_NC's addend lives
     in the instruction's own split immediate field, which is SIGNED 16-BIT:

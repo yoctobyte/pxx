@@ -1333,6 +1333,8 @@ begin
   WriteLn('                        and --no-signals. Initialised C globals are placed in');
   WriteLn('                        .data with their values (and relocations); one that would');
   WriteLn('                        need run-time code is refused (nothing would run it).');
+  WriteLn('  --private-runtime     --emit-obj: the object''s runtime is LOCAL, exports nothing');
+  WriteLn('                        (as on ESP), for objects a loader loads (GRUB modules).');
   WriteLn('  --c-static-data       x86-64 C: initialised file-scope variables are .data at load');
   WriteLn('                        time, not stores run before main (implied by --freestanding,');
   WriteLn('                        and by --emit-obj --function-sections; --no-c-static-data).');
@@ -1994,6 +1996,16 @@ begin
       FunctionSections := True;
       NoSignals := True;
       CStaticDataMode := True;   { initialised C globals are .data, not code }
+      Inc(i);
+    end
+    else if option = '--private-runtime' then
+    begin
+      { The object's runtime (crtl and the pxx RTL) is LOCAL and exports no
+        state, as on ESP (ObjRuntimeIsPrivate), instead of shared WEAK. For
+        objects a host loads rather than links: GRUB's module loader and its
+        gensyminfo.sh take every defined global as the module's export, and
+        every module then "defined" PXXAlloc and the rest. }
+      PrivateRuntime := True;
       Inc(i);
     end
     else if option = '--c-static-data' then

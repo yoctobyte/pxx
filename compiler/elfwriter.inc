@@ -5369,6 +5369,10 @@ begin
   if ProcCStaticLink[procIdx] then Exit;
   if CProcInlineOnly(procIdx) then Exit;   { C99 inline definition: no external one here }
   if ObjProcShadowsAnImport(procIdx) then Exit;
+  { crtl's own bodies (the stdarg helpers a --freestanding object still
+    carries) stay LOCAL under a private runtime, as ObjPlanEspSymbols keeps
+    them on ESP. --private-runtime; GRUB modules. }
+  if ProcObjRuntimeCopy[procIdx] and ObjRuntimeIsPrivate then Exit;
   if ProcCdecl[procIdx] then begin Result := True; Exit; end;
   if ObjProcIsBuiltinRtl(procIdx) then begin Result := True; Exit; end;
   if not ProcConventionIsC(procIdx) then Exit;
@@ -5901,7 +5905,7 @@ function ObjRuntimeIsPrivate: Boolean;
   `read` beside crtl's T `read` -- only reach IDF when crtl's copy is local;
   exported, the linker binds them back to crtl itself. }
 begin
-  ObjRuntimeIsPrivate := TargetPlatform = PLATFORM_ESP;
+  ObjRuntimeIsPrivate := (TargetPlatform = PLATFORM_ESP) or PrivateRuntime;
 end;
 
 function ObjProcSize(procIdx: Integer): Int64;
@@ -7219,6 +7223,53 @@ begin
 end;
 
 
+{ External k's symbol index: extSym0 + its ordinal. While ObjExtMapActive
+  (the x86-64 object writer) the ordinal counts LIVE externals only and a dead
+  one has no symbol (-1). }
+function ObjExtSym(extSym0, k: Integer): Integer;
+begin
+  if not ObjExtMapActive then begin Result := extSym0 + k; Exit; end;
+  if (k < 0) or (k >= Length(ObjExtNew)) or (ObjExtNew[k] < 0) then Result := -1
+  else Result := extSym0 + ObjExtNew[k];
+end;
+
+{ WHICH EXTERNALS THE OBJECT NAMES AT ALL. Every external the parse reached got
+  a GOT slot, including ones only a header's static inline (or a body DCE
+  removed) called; gcc emits neither the function nor the reference. The slot
+  of a dead one was already left unrelocated
+  (bug-c-objects-require-externals-only-dead-code-called), but its UND symbol
+  stayed in .symtab, and `nm -u` reads .symtab: GRUB's gensyminfo.sh listed
+  regexp.module as needing gl_dynarray_at_failure, which only gnulib's unused
+  static inline dynarray `_at` calls, and moddep.lst stopped with "not
+  defined". So a dead external is left out, as an unreferenced data import
+  already is. Live = a call or load through its slot (DynCall*) or a C
+  initialiser naming it (CDR_PROC to a proc with no body here). }
+procedure ObjPlanExtLive;
+var i, k, p: Integer;
+begin
+  SetLength(ObjExtNew, ExternalCount + 1);
+  for k := 0 to ExternalCount - 1 do ObjExtNew[k] := -1;
+  for i := 0 to DynCallCount - 1 do
+    if (DynCallExtIdx[i] >= 0) and (DynCallExtIdx[i] < ExternalCount) then
+      ObjExtNew[DynCallExtIdx[i]] := 0;
+  for i := 0 to CDRCount - 1 do
+    if CDRKind[i] = CDR_PROC then
+    begin
+      p := CDRTarget[i];
+      if not ObjProcRefIsRelocatable(p) and not ObjProcIsDefined(p) then
+        for k := 0 to ExternalCount - 1 do
+          if ExternalProc[k] = p then ObjExtNew[k] := 0;
+    end;
+  ObjExtLiveN := 0;
+  for k := 0 to ExternalCount - 1 do
+    if ObjExtNew[k] = 0 then
+    begin
+      ObjExtNew[k] := ObjExtLiveN;
+      Inc(ObjExtLiveN);
+    end;
+  ObjExtMapActive := True;
+end;
+
 procedure ObjPlanHostedSymbols(var strSize, numLocalProcs, numExportProcs,
                                numLocalData, numExportData, numImportData: Integer);
 { The EXPORT POLICY of a hosted relocatable object, in one place because it is
@@ -7284,10 +7335,11 @@ begin
       Inc(numExportData);
     end;
   for i := 0 to ExternalCount-1 do
-  begin
-    ObjExtStrOff[i] := strSize;
-    strSize := strSize + Length(ExternalLinkName(i)) + 1;
-  end;
+    if ObjExtSym(0, i) >= 0 then
+    begin
+      ObjExtStrOff[i] := strSize;
+      strSize := strSize + Length(ExternalLinkName(i)) + 1;
+    end;
   { Imports last, and only those a relocation actually reaches -- an
     unreferenced UND asks the linker to resolve a name this object never uses. }
   for i := 0 to SymCount-1 do
@@ -7667,7 +7719,7 @@ begin
         begin
           sym := -1;
           for k := 0 to ExternalCount - 1 do
-            if ExternalProc[k] = p then sym := extSym0 + k;
+            if ExternalProc[k] = p then sym := ObjExtSym(extSym0, k);
           if sym < 0 then
             ErrorNoPos('internal: a C initialiser names ' + Procs[p].Name +
                        ', which has neither a body nor an import (CRegisterCDataImports)');
@@ -7774,7 +7826,7 @@ begin
       symbol table once. }
     OFsaSlot[k] := False;
     for j := 0 to ExternalCount - 1 do
-      if ExternalLinkName(j) = a then begin OFsaExtOf[j] := k; OFsaSlot[k] := True; end;
+      if (ExternalLinkName(j) = a) and (ObjExtSym(0, j) >= 0) then begin OFsaExtOf[j] := k; OFsaSlot[k] := True; end;
     for j := 0 to SymCount - 1 do
       if (Syms[j].Name = a) and ObjDataIsImport(j) and ObjDataIsReferenced(j) then
       begin OFsaImpOf[j] := k; OFsaSlot[k] := True; end;
@@ -7843,7 +7895,6 @@ var
   dataRelaOff, dataRelaCount, dshstr: Integer;
   machine, rAbs64: Integer;
   cdrSym: Integer; cdrAdd: Int64;   { a CDataReloc entry's symbol and addend }
-  extLive: array of Boolean;         { an external a live site still uses }
 {$ifdef FPC}
   f: File;
 {$else}
@@ -7878,6 +7929,7 @@ begin
   ObjNameRuntimeStatics;   { ditto }
   CRegisterCDataImports;   { before anything counts ExternalCount }
   ObjBssPlanImportDrops;   { before any .bss offset is written out }
+  ObjPlanExtLive;          { before ObjPlanHostedSymbols lays the externals out }
   { An INTERNAL assertion, not a user-facing refusal: compiler.pas only reaches
     here with TargetArch = TARGET_X86_64, and the refusal a user sees is the
     TargetHasObjectWriter one beside that dispatch. It still has to name the
@@ -7980,7 +8032,7 @@ begin
 
   firstGlobal := 4 + numLocalProcs + numLocalData + nThunkSym + nSecSym;
   extSym0 := firstGlobal + numExportProcs + numExportData;
-  impSym0 := extSym0 + ExternalCount;
+  impSym0 := extSym0 + ObjExtLiveN;
   numSyms := impSym0 + numImportData;
   ObjPlanFsaAliases(strSize);
   numSyms := numSyms + OFsaCount;
@@ -8037,20 +8089,9 @@ begin
     slot that survived DCE (DynCall*), or a C initialiser naming it (CDR).
     A dead slot stays zero, and its UND symbol is left unreferenced, which no
     linker resolves. bug-c-objects-require-externals-only-dead-code-called }
-  SetLength(extLive, ExternalCount + 1);
-  for i := 0 to ExternalCount - 1 do extLive[i] := False;
-  for i := 0 to DynCallCount - 1 do
-    if (DynCallExtIdx[i] >= 0) and (DynCallExtIdx[i] < ExternalCount) then
-      extLive[DynCallExtIdx[i]] := True;
-  for i := 0 to CDRCount-1 do
-  begin
-    ObjCDataRelaSym(i, firstGlobal, numExportProcs, extSym0, impSym0, cdrSym, cdrAdd);
-    if (cdrSym >= extSym0) and (cdrSym < extSym0 + ExternalCount) then
-      extLive[cdrSym - extSym0] := True;
-  end;
   for i := 0 to ExternalCount-1 do
-    if extLive[i] then
-      ObjDRelPush(ExternalGotOff[i], extSym0 + i, rAbs64, 0);
+    if ObjExtSym(extSym0, i) >= 0 then   { live: ObjPlanExtLive }
+      ObjDRelPush(ExternalGotOff[i], ObjExtSym(extSym0, i), rAbs64, 0);
   for i := 0 to CDRCount-1 do
   begin
     ObjCDataRelaSym(i, firstGlobal, numExportProcs, extSym0, impSym0, cdrSym, cdrAdd);
@@ -8220,7 +8261,9 @@ begin
         writeSym64O(f, ObjDataStrOff[i], ObjDataExportInfo(i), SymCVis[i], ObjDataSymShndx(i), ObjDataSymValue(i), SymAllocSize[i]);
     end;
   for i := 0 to ExternalCount-1 do
-    if OFsaExtOf[i] >= 0 then
+    if ObjExtSym(0, i) < 0 then
+      { dead: no symbol (ObjPlanExtLive) }
+    else if OFsaExtOf[i] >= 0 then
       ObjWriteFsaAliasSym(f, ObjExtStrOff[i], OFsaExtOf[i])
     else
       writeSym64(f, ObjExtStrOff[i], ObjExtBind(i), 0, 0, 0);  { NOTYPE UNDEF, GLOBAL or WEAK }
@@ -8247,7 +8290,8 @@ begin
     if ObjProcIsDefined(i) and ObjProcIsExported(i) then writeStrZ(f, Procs[i].Name);
   for i := 0 to SymCount-1 do
     if ObjDataIsExport(i) then writeStrZ(f, Syms[i].Name);
-  for i := 0 to ExternalCount-1 do writeStrZ(f, ExternalLinkName(i));
+  for i := 0 to ExternalCount-1 do
+    if ObjExtSym(0, i) >= 0 then writeStrZ(f, ExternalLinkName(i));
   for i := 0 to SymCount-1 do
     if ObjDataIsImport(i) and ObjDataIsReferenced(i) then writeStrZ(f, Syms[i].Name);
   if initThunkSym >= 0 then writeStrZ(f, OBJ_INIT_THUNK_NAME);
@@ -8405,6 +8449,7 @@ begin
   sysfchmod(f, 420); { chmod 644 -- a .o is not executable }
   sysclose(f);
 {$endif}
+  ObjExtMapActive := False;   { ObjPlanExtLive is this writer's alone }
 end;
 
 

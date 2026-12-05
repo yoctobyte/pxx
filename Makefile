@@ -20173,6 +20173,12 @@ test-core: $(COMPILER)
 	./$(COMPILER) --link -o $(TESTTMP)/caliasbd $(TESTTMP)/caliasbd.o > /dev/null
 	gcc -o $(TESTTMP)/caliasbd_gcc test/c_alias_attribute_before_the_declarator.c
 	tools/expect_same.sh caliasbd "$$($(TESTTMP)/caliasbd)" "$$($(TESTTMP)/caliasbd_gcc)"
+	# --private-runtime: the object exports the program alone (GRUB module symbol lists)
+	./$(COMPILER) --emit-obj --freestanding --private-runtime test/c_private_runtime_exports_only_the_program.c $(TESTTMP)/cprivrt.o > /dev/null
+	tools/expect_same.sh cprivrt_syms "$$(nm -g --defined-only $(TESTTMP)/cprivrt.o | awk '{print $$3}' | sort | tr '\n' ' ')" "answer sum "
+	tools/expect_same.sh cprivrt_und "$$(nm -u $(TESTTMP)/cprivrt.o | wc -l)" "0"
+	gcc -no-pie -o $(TESTTMP)/cprivrt test/c_private_runtime_exports_only_the_program_main.c $(TESTTMP)/cprivrt.o
+	tools/expect_same.sh cprivrt "$$($(TESTTMP)/cprivrt)" "14"
 	# the overflow builtins where there is no __int128 (i386, arm32): exact
 	# against gcc -m32 for 8..64-bit signed/unsigned operands and results
 	./$(COMPILER) --target=i386 test/c_overflow_builtins_without_int128.c $(TESTTMP)/covf386 > /dev/null
@@ -21971,6 +21977,8 @@ test-core: $(COMPILER)
 	# an external only dead code called is not required (bug-c-objects-require-externals-only-dead-code-called)
 	./$(COMPILER) --emit-obj test/c_dead_extern_not_required.c $(TESTTMP)/c_deadext26.o > /dev/null
 	tools/expect_same.sh c_deadext26_rel "$$(readelf -rW $(TESTTMP)/c_deadext26.o | grep -c never_defined)" "0"
+	# ...nor even named: `nm -u` reads .symtab (GRUB gensyminfo.sh; regexp.module)
+	tools/expect_same.sh c_deadext26_sym "$$(nm -u $(TESTTMP)/c_deadext26.o | grep -c never_defined)" "0"
 	gcc test/c_dead_extern_not_required_main.c $(TESTTMP)/c_deadext26.o -o $(TESTTMP)/c_deadext26
 	tools/expect_same.sh c_deadext26 "$$($(TESTTMP)/c_deadext26)" "42"
 	# ++/-- on float/double/long double step by 1.0, on every target (awk in
