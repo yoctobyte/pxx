@@ -3522,3 +3522,25 @@ a.poisonslot:* against gcc. Next for the size allocator, from the same diff:
 the entry load of a resident whose first access is a store (7 bytes each),
 `mov rax, r12; mov rax, [rax+d]` where `[r12+d]` would do, and params copied
 rdi -> slot -> rax -> r14 instead of rdi -> r14.
+
+## 2026-12-05 — whole-function allocation measured, and not built (claude-pxx)
+
+A `--regalloc` prototype (the -O3 GPR residency at -O2 too, each local ranked
+by whole-body accesses with loop accesses x4, admitted at a threshold N, no
+float pool) on the Rainyday pc kernel, text bytes:
+
+    -O2 (after this batch)           1,286,808
+    -O2 --regalloc=2 / 4 / 8         1,343,087 / 1,325,159 / 1,294,437
+    -O3 (after this batch)           1,275,971
+    -O3 --regalloc=8 / 16            1,274,614 / 1,272,607
+
+In this accumulator code generator a register saves ~1 byte per access, and an
+int local's store costs MORE in a register (`movsxd` re-extension before the
+move) than in its slot; -O3 wins only through its in-place operand forms
+(W1/W2). So more residents is not a size lever here: the prototype was dropped
+rather than shipped as a flag that loses at -O2. What did pay is fixing how
+the residents -O3 already has are used (this batch): dead slots really dead,
+the resident pointer as a load/store base, no entry load for a local assigned
+first. -O3 is now SMALLER than -O2 on the kernel, and boots.
+A true allocator would need operands other than rax first (an instruction
+selector that is not accumulator-shaped); that is the real size project.
