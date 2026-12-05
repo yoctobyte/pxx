@@ -4,10 +4,10 @@ track: A
 prio: 35
 type: bug
 blocked-by: []
-status: backlog
+status: done
 found: 2026-09-02
 found-by: frankC
-owner: unassigned
+owner: claude-pxx
 summary: "`EmitStaticLitHandle` (compiler/ir_codegen.inc, gated `OptLevel < 2`) turns a string literal into an address into the image instead of a PXXStrFromLit call that allocates and copies — worth 9.28% of uforth's profile in PXXStrFromLit alone and most of another 19% in the allocator around it. If the pass silently stopped firing, EVERY test would still pass: the literal would become an ordinary refcounted heap copy, which is what -O0/-O1 already produce and what the whole suite already accepts. The optimisation has no guard, only its correctness does."
 ---
 
@@ -68,3 +68,22 @@ It cannot produce a wrong answer — both representations are correct, so the
 worst case is slow, not incorrect. It ranks above the usual perf-guard work
 only because the pass it protects has a measured 9.28%+ number attached and
 because the generalisation in shape 2 is worth more than this instance.
+
+## FIXED 2026-12-05 (claude-pxx): shape 2, the emission count
+
+Below -O2 a literal does not reach `PXXStrFromLit` on x86-64: it calls the
+AnsiStrFromLiteralAddr code blob, which is no proc and had no map line. So:
+
+- elfwriter.inc WriteMapFile names it `__pxx_blob_ansistr_from_literal`.
+- tools/count_x64_calls_to.py counts `call rel32` to a map name in an
+  executable's PT_LOAD segments; no disassembler needed.
+- test/o2_static_literal_handle_{lit10,var10}.pas differ only in storing ten
+  literals vs a variable. The Makefile row asserts the call-count difference
+  is 10 at -O0 (the control that the instrument sees the calls) and 0 at -O2.
+
+Measured: -O0 and -O1 10, -O2 and -O3 0. Negative control: with
+EmitStaticLitHandle's gate raised to `OptLevel < 99`, -O2 gives 10 and the
+row fails; restored, the compiler stamp is back where it was.
+
+The tool generalises to any pass that removes a call, as the ticket hoped;
+only this one is enrolled.

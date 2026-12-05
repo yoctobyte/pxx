@@ -24870,6 +24870,20 @@ test-core: $(COMPILER)
 	# nothing to fix; the row is here to go RED if a vtSingle ever appears.
 	./$(COMPILER) test/test_libwriteln_parity.pas $(TESTTMP)/test_libwln26
 	tools/expect_same.sh test_libwln26 "$$($(TESTTMP)/test_libwln26)" "$$(cat test/test_libwriteln_parity.expected)"
+	# -O2 HANDS OUT STATIC LITERAL BLOCKS, and no output can show it: below -O2
+	# a literal is a fresh heap copy, equally correct. So count the emission:
+	# two programs that differ only in storing ten literals vs a variable must
+	# differ by 10 calls to the literal-conversion blob at -O0 and by 0 at -O2.
+	# The -O0 half is the control that the instrument sees the calls at all.
+	# bug-o-nothing-asserts-that-o2-actually-uses-the-static-literal-handle
+	@for o in O0 O2; do \
+	  ./$(COMPILER) -$$o test/o2_static_literal_handle_lit10.pas $(TESTTMP)/slh_lit_$$o > /dev/null || exit 1; \
+	  ./$(COMPILER) -$$o test/o2_static_literal_handle_var10.pas $(TESTTMP)/slh_var_$$o > /dev/null || exit 1; \
+	  a=$$(python3 tools/count_x64_calls_to.py $(TESTTMP)/slh_lit_$$o __pxx_blob_ansistr_from_literal); \
+	  b=$$(python3 tools/count_x64_calls_to.py $(TESTTMP)/slh_var_$$o __pxx_blob_ansistr_from_literal); \
+	  d=$$((a - b)); if [ $$o = O0 ]; then want=10; else want=0; fi; \
+	  [ "$$d" = "$$want" ] || { echo "o2_static_literal_handle: -$$o literal calls $$d, want $$want"; exit 1; }; \
+	done
 	# Write of a real at the width (and Single rounding) of the expression's
 	# Pascal type, the same on every target; fpc the oracle. Native, i386, then
 	# the qemu targets and wasmtime where installed.

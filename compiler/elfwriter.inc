@@ -816,6 +816,16 @@ begin
       MapAppendLine('0x' + IntToHexStr(addr, 16) + ' ' + Procs[i].Name + #10, len);
     end;
   end;
+  { The x86-64 literal-to-AnsiString blob, which is no proc and so had no
+    line: -O0/-O1 call it once per string-literal conversion, and -O2 hands
+    out the static block instead (EmitStaticLitHandle). Naming it lets a
+    test count those calls (tools/count_x64_calls_to.py), the only way to see
+    that pass stop firing. bug-o-nothing-asserts-that-o2-actually-uses-the-static-literal-handle }
+  if (TargetArch = TARGET_X86_64) and (AnsiStrFromLiteralAddr > 0) then
+  begin
+    addr := loadBase + codeOffset + AnsiStrFromLiteralAddr;
+    MapAppendLine('0x' + IntToHexStr(addr, 16) + ' __pxx_blob_ansistr_from_literal' + #10, len);
+  end;
 
   f := OutOpen(mapPath); { O_WRONLY | O_CREAT | O_TRUNC }
   if f >= 0 then
