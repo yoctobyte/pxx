@@ -8147,20 +8147,33 @@ begin
               far from its cause. The real unblock is retiring the gate, which
               is measured and ticketed as
               chore-a-decide-whether-widestring-can-come-out-from-behind-pxx-wide-payload. }
-            if IsPWideCharTypeName(name) then
-            begin
-              if not PasDefineExists('PXX_WIDE_PAYLOAD') then
-                Error('PWideChar(...) needs {$define PXX_WIDE_PAYLOAD}: without it a ' +
-                      'WideString holds UTF-8 bytes, so the cast would walk them two at ' +
-                      'a time and yield packed byte pairs instead of characters ' +
-                      '(chore-a-decide-whether-widestring-can-come-out-from-behind-pxx-wide-payload)');
-              ptrCastElemTk := tyWideChar;
-            end
+            if IsPWideCharTypeName(name) then ptrCastElemTk := tyWideChar
             else ptrCastElemTk := tyChar;
             Next; { consume type name }
             Expect(tkLParen, '(');
             ParseExpr;
             Expect(tkRParen, ')');
+            { THE REFUSAL IS ABOUT A STRING OPERAND, SO IT IS ASKED AFTER THE
+              OPERAND. It used to fire on the type name alone, before anything
+              was parsed, so it also refused a cast with nothing to do with
+              WideString's payload: FPC widestr.pas:229 passes
+              `punicodechar(r.data)` where `data` is an `array of word`, a
+              pointer reinterpret that walks UTF-16 units because that is what
+              the array holds. A pointer, a dynamic array or a typed pointer
+              reinterprets as it does for PChar; a string or character operand
+              is the case the note above measured, and is still refused.
+              bug-p-pwidechar-of-a-non-string-is-refused-without-the-wide-payload-define }
+            if IsPWideCharTypeName(name) and
+               (not PasDefineExists('PXX_WIDE_PAYLOAD')) and
+               ((LastExprTk in [tyAnsiString, tyString, tyShortString, tyFixedString,
+                                tyChar, tyWideChar]) or
+                ((CurASTNode >= 0) and
+                 (IntToTypeKind(ASTTk[CurASTNode]) in [tyAnsiString, tyString,
+                    tyShortString, tyFixedString, tyChar, tyWideChar]))) then
+              Error('PWideChar(...) of a string needs {$define PXX_WIDE_PAYLOAD}: ' +
+                    'without it a WideString holds UTF-8 bytes, so the cast would walk ' +
+                    'them two at a time and yield packed byte pairs instead of ' +
+                    'characters (chore-a-decide-whether-widestring-can-come-out-from-behind-pxx-wide-payload)');
             { A ONE-CHARACTER LITERAL IS A STRING HERE, not its character code.
               The factor parser makes `'x'` (and `#120`, and a `const K = 'x'`)
               an ordinal Char node, so the adapter below reinterpreted 120 as

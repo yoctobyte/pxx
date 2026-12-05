@@ -9967,6 +9967,10 @@ begin
              ((IsRecordType(name) <> REC_NONE) or (FindTypeAlias(name) >= 0) or
               (BuiltinPtrNameElemTk(name) <> tyUnknown) or
               CaseEqual(name, 'pchar') or CaseEqual(name, 'pansichar') or
+              { ...and the wide pair, `PWideChar(p)[i] := c`, which the
+                expression parser reads through the same adapter.
+                bug-p-pwidechar-of-a-non-string-is-refused-without-the-wide-payload-define }
+              IsPWideCharTypeName(name) or
               { ...and a named ARRAY type, `TBytes4(x)[i] := v`: the
                 expression parser already reads through that cast, and the
                 statement form fell to "undefined variable" (FPC

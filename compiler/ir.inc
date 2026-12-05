@@ -3140,9 +3140,22 @@ begin
       if aliasIdx < 0 then
       begin
         { PChar(expr)[i] / built-in pointer-cast adapter (ASTIVal -2/-1): no
-          alias entry, the pointed-at element is a char (byte stride). }
-        tk := tyChar;
-        elemSize := 1;
+          alias entry, the pointed-at element is a char (byte stride) -- or a
+          WIDE char for PWideChar/PUnicodeChar, which the parser stamps on this
+          index node (ptrCastElemTk). Hardcoding Char here made
+          `PWideChar(w)[1]` read one BYTE in: 26880 ($6900) for 'hij' where fpc
+          says 105, and `punicodechar(r.data)[2]` the high byte of element 1.
+          bug-p-pwidechar-of-a-non-string-is-refused-without-the-wide-payload-define }
+        if IntToTypeKind(ASTTk[node]) = tyWideChar then
+        begin
+          tk := tyWideChar;
+          elemSize := 2;
+        end
+        else
+        begin
+          tk := tyChar;
+          elemSize := 1;
+        end;
       end
       else
       begin
