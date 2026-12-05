@@ -20,6 +20,12 @@ set -uo pipefail
 MODE="${1:-quick}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 1
+# GATE_JOBS caps the whole gate: the testmgr steps size themselves from the
+# CPU count unless TESTMGR_MAX_CORES says otherwise, so GATE_JOBS=3 alone left
+# the quick tier at 12-22 compilers on plexus (poke, 2026-12-05).
+if [ -n "${GATE_JOBS:-}" ] && [ -z "${TESTMGR_MAX_CORES:-}" ]; then
+  export TESTMGR_MAX_CORES="$GATE_JOBS"
+fi
 
 LOGDIR="${TMPDIR:-/tmp}/pxx-gate-$$"
 mkdir -p "$LOGDIR"
