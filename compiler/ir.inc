@@ -17501,11 +17501,28 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         OperandRecOfNode, which is ResolveNodeRec except that a whole array
         keys as REC_ARRAY_OPERAND, the key the declaration registered under.
         bug-a-a-dynamic-array-value-can-be-assigned-to-a-record-variable }
+      { ...AND A RECORD OF ONE TYPE INTO A RECORD OF ANOTHER, the same blind
+        spot by record id instead of array depth: `b := a` with
+        `operator := (const a: TA): TB` is tyRecord into tyRecord, so the
+        operator was never asked and TA's bytes were copied over TB --
+        x=3, y=4 read back as the Int64 17179869187 and TB's string field as
+        garbage. fpc 3.2.2 calls the operator. Both ids must be known and
+        differ; with no operator the lookup answers -1 and the store is the
+        raw copy it always was.
+        feature-p-an-implicit-conversion-operator-applies-to-a-call-argument }
       if (lhsTk <> tyUnknown) and (lhsTk <> tyAuto) and
          ((IntToTypeKind(ASTTk[ASTRight[node]]) <> lhsTk) or
           ((NodeDynDepth(ASTRight[node]) > 0) and
            (NodeDynDepth(ASTLeft[node]) = 0) and
-           not ASTNodeIsWholeArray(ASTLeft[node]))) then
+           not ASTNodeIsWholeArray(ASTLeft[node])) or
+          ((lhsTk = tyRecord) and
+           (IntToTypeKind(ASTTk[ASTRight[node]]) = tyRecord) and
+           (NodeDynDepth(ASTRight[node]) = 0) and
+           (NodeDynDepth(ASTLeft[node]) = 0) and
+           (not ASTNodeIsWholeArray(ASTLeft[node])) and
+           (ResolveNodeRec(ASTLeft[node]) >= REC_UCLASS_BASE) and
+           (ResolveNodeRec(ASTRight[node]) >= REC_UCLASS_BASE) and
+           (ResolveNodeRec(ASTLeft[node]) <> ResolveNodeRec(ASTRight[node])))) then
       begin
         { Keyed on the DESTINATION as well as the source. The destination is what
           makes widening the source sound — see FindOpConvToDest — and it also

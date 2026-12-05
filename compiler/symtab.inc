@@ -11183,8 +11183,9 @@ begin
                                        dstTk, dstRec, dstCap, OPCONV_RANK_MAX);
 end;
 
-function ParamImplicitOpFor(i, j: Integer; aTk: TTypeKind): Integer;
-{ The user `operator :=` that converts a SCALAR argument of kind aTk into
+function ParamImplicitOpForRec(i, j: Integer; aTk: TTypeKind; aRec: Integer): Integer;
+{ The user `operator :=` that converts an argument of kind aTk -- and, for a
+  record or class, record id aRec -- into
   parameter j of proc i, or -1. fpc applies an implicit conversion operator to a
   value or const argument exactly as it does to an assignment, and ranks it below
   every built-in conversion: FPC ppu.pas:299 calls constexp's only visible
@@ -11192,25 +11193,46 @@ function ParamImplicitOpFor(i, j: Integer; aTk: TTypeKind): Integer;
   `operator := (const s: int64): Tconstexprint`.
 
   NARROW ON PURPOSE: a record parameter that is not var/out (a conversion makes
-  a temporary, which a var parameter cannot bind), a scalar argument (a record
-  or class source would need its own record id, which the kind-only argTypes do
-  not carry), and the destination record's id from the parameter row. The
-  lookup is the assignment's own (FindOpConvToDest), so widening the source
-  follows the same rule as `c := l`.
+  a temporary, which a var parameter cannot bind), and the destination record's
+  id from the parameter row. A record or class SOURCE needs its own id; an
+  unknown one (REC_NONE) declines, and a source of the parameter's OWN record
+  is no conversion at all. The lookup is the assignment's own
+  (FindOpConvToDest), so the source follows the same rule as `c := l` and
+  `b := a`.
   feature-p-an-implicit-conversion-operator-applies-to-a-call-argument }
 var pr: Integer;
 begin
-  ParamImplicitOpFor := -1;
+  ParamImplicitOpForRec := -1;
   if (i < 0) or (i >= ProcCount) then Exit;
   if (j < 0) or (j >= Procs[i].ParamCount) or (j >= MAX_PROC_PARAMS) then Exit;
   if Procs[i].Params[j].IsArray then Exit;
   if Procs[i].Params[j].TypeKind <> tyRecord then Exit;
   if ProcParamExplicitByRef[i * MAX_PROC_PARAMS + j] and
      (not ProcParamIsConst[i * MAX_PROC_PARAMS + j]) then Exit;
-  if (aTk = tyRecord) or (aTk = tyClass) or (aTk = tyUnknown) then Exit;
+  if aTk = tyUnknown then Exit;
   pr := ProcParamRecId[i * MAX_PROC_PARAMS + j];
   if pr < REC_UCLASS_BASE then Exit;
-  ParamImplicitOpFor := FindOpConvToDest(Ord(aTk), REC_NONE, Ord(tyRecord), pr, 0);
+  if (aTk = tyRecord) or (aTk = tyClass) then
+  begin
+    if aRec < REC_UCLASS_BASE then Exit;
+    if aRec = pr then Exit;
+    ParamImplicitOpForRec := FindOpConvToDest(Ord(aTk), aRec, Ord(tyRecord), pr, 0);
+    Exit;
+  end;
+  ParamImplicitOpForRec := FindOpConvToDest(Ord(aTk), REC_NONE, Ord(tyRecord), pr, 0);
+end;
+
+function ParamImplicitOpFor(i, j: Integer; aTk: TTypeKind): Integer;
+{ ParamImplicitOpForRec for the two overload probes, which hold only kinds:
+  a record or class argument's id comes from the MatchArgRec channel, indexed
+  by the parameter slot exactly as both probes fill it, and only while the
+  channel is VALID -- a stale fill is another call's argument. }
+begin
+  if ((aTk = tyRecord) or (aTk = tyClass)) and MatchArgRecValid and
+     (j >= 0) and (j < MAX_PROC_PARAMS) then
+    ParamImplicitOpFor := ParamImplicitOpForRec(i, j, aTk, MatchArgRec[j])
+  else
+    ParamImplicitOpFor := ParamImplicitOpForRec(i, j, aTk, REC_NONE);
 end;
 
 { UNARY-operator lookup: `-a` / `not a` on a record or class operand.

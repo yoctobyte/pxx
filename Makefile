@@ -4797,6 +4797,10 @@ test-nilpy: $(COMPILER)
 	# record method, `with`, virtual, inherited, overload ranking. fpc 3.2.2.
 	./$(COMPILER) test/implicit_operator_converts_a_method_argument.pas $(TESTTMP)/impmeth26 > /dev/null
 	$(TESTTMP)/impmeth26 | diff -u test/implicit_operator_converts_a_method_argument.expected -
+	# ...and from a RECORD or CLASS source, at a call and at a record-to-record
+	# assignment (which used to copy the source's bytes). fpc 3.2.2.
+	./$(COMPILER) test/implicit_operator_converts_a_record_or_class_argument.pas $(TESTTMP)/imprec26 > /dev/null
+	$(TESTTMP)/imprec26 | diff -u test/implicit_operator_converts_a_record_or_class_argument.expected -
 	@# fpc 3.2.2 refuses PChar of a Char that is not a constant, so must we.
 	@./$(COMPILER) test/test_pchar_of_a_char_variable_is_refused.pas $(TESTTMP)/pch1_refused 2>&1 \
 	  | grep 'Illegal type conversion: "Char" to "PChar"' >/dev/null \

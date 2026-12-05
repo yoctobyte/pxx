@@ -1211,11 +1211,17 @@ function ImplicitOpArgNode(cpi, slot, node: Integer): Integer;
   Int64 field zero (`b.show(l)`, l = -42, read 4294967254), while the same
   node built here is right.
   feature-p-an-implicit-conversion-operator-applies-to-a-call-argument }
-var opPi, opArg, opCall: Integer;
+var opPi, opArg, opCall, aRec: Integer; aTk: TTypeKind;
 begin
   Result := node;
   if (node < 0) or CProgramMode or PyExprMode then Exit;
-  opPi := ParamImplicitOpFor(cpi, slot, IntToTypeKind(ASTTk[node]));
+  { After selection the channels are cleared, so a record or class source's
+    id is asked of the node itself -- only for those, since this runs on
+    every argument. }
+  aTk := IntToTypeKind(ASTTk[node]);
+  aRec := REC_NONE;
+  if (aTk = tyRecord) or (aTk = tyClass) then aRec := ResolveNodeRec(node);
+  opPi := ParamImplicitOpForRec(cpi, slot, aTk, aRec);
   if opPi < 0 then Exit;
   opArg := AllocNode(AN_ARG);
   ASTLeft[opArg] := node;
