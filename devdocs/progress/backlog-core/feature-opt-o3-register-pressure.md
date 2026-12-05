@@ -3507,3 +3507,18 @@ Measured first (claude-pxx): -O3's existing residency makes Lua objects LARGER
 (lvm 399,654 -> 413,561) mostly through the xmm8-13 save/restore around every
 extern call (12 movsd, ~108 bytes per call, even with no float in the body);
 a size allocator should use the SysV callee-saved GPRs, which need no wrap.
+
+## 2026-12-05 — -O3 item 3 had been off for every local since 2026-10-10 (claude-pxx)
+
+Starting the size allocator, the -O3 Rainyday kernel came out LARGER than
+-O2 (1,319,530 vs 1,292,176 bytes text; freestanding, so no xmm pool), and
+`p = p->next` in a C loop still wrote r12's frame slot. ResidentSlotIsDead
+asked SymReleasedAtScopeExit, which is the scope-exit sweep's POPULATION
+(every local), not whether the sweep releases the local; the sweep then asks
+ScopeExitReleaseAction, which says nothing for an integer or pointer. Fixed to
+the sweep's own three tests. -O3 kernel 1,319,530 -> 1,304,103. The NilPy leak
+row that line was added for (o3resrel26) still passes; c_o3dead runs under
+a.poisonslot:* against gcc. Next for the size allocator, from the same diff:
+the entry load of a resident whose first access is a store (7 bytes each),
+`mov rax, r12; mov rax, [rax+d]` where `[r12+d]` would do, and params copied
+rdi -> slot -> rax -> r14 instead of rdi -> r14.

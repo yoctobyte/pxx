@@ -154,6 +154,7 @@ procedure EmitProcCleanupLandingPadForTarget(landPatch: Integer); forward;
 function SymSkipScopeExitRelease(i: Integer): Boolean; forward;
 function SymOwnedValueParam(i: Integer): Boolean; forward;
 function SymReleasedAtScopeExit(i: Integer): Boolean; forward;
+function ScopeExitReleaseAction(i: Integer; var a1, a2, a3: Integer): Integer; forward;
 function Rv32ShortSlots: Boolean; forward;
 function ProcHasManagedLocalCleanup(procIdx, retSymIdx: Integer): Boolean; forward;
 procedure EmitLeaveExceptionFrameX64; forward;
@@ -8966,6 +8967,7 @@ end;
   own dual-write which this experiment never poisoned, so nothing here is known
   about them and they keep the store. }
 function ResidentSlotIsDead(idx: Integer): Boolean;
+var a1, a2, a3: Integer;
 begin
   ResidentSlotIsDead := False;
   if OptLevel < 3 then Exit;
@@ -8979,7 +8981,16 @@ begin
     list(y)` kept the live list in r15 and released the slot's stale value,
     so the last list of every call leaked (TSP's dopri5: 16 blocks per call,
     1.8M live at exit). Since at least beta 0.1 (v452). }
-  if SymReleasedAtScopeExit(idx) then Exit;
+  { ...but only a local the sweep ACTUALLY releases. SymReleasedAtScopeExit is
+    the sweep's POPULATION -- every local -- and the sweep then asks
+    ScopeExitReleaseAction what to do with each, which for an integer or a
+    pointer is nothing. Asking the population alone kept the dual-write for
+    every local in every body, so -O3 item 3 had not removed a single
+    integer-local store since 039c24b386 (2026-10-10): `p = p->next` in a
+    C loop still wrote the frame slot it never read. Same three tests the
+    sweep in EmitManagedLocalCleanup makes, so the two cannot disagree. }
+  if (not SymSkipScopeExitRelease(idx)) and SymReleasedAtScopeExit(idx) and
+     (ScopeExitReleaseAction(idx, a1, a2, a3) <> SXR_NONE) then Exit;
   ResidentSlotIsDead := True;
 end;
 
