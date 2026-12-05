@@ -166,3 +166,23 @@ The pxx build does not boot yet. Two blockers:
    against 5.9 KB). Smaller wins: every object still carries ~1.5 KB of
    runtime error/Variant strings no live code reads (no string-pool DCE)
    and ~0.9 KB of runtime bodies.
+
+### i386-pc boots, 2026-12-05 later (pxx2)
+
+Both blockers are gone. pxx has `-mregparm=N`, `-mrtd` and
+`-freg-struct-return` (and the regparm/cdecl/stdcall attributes). The
+kernel is 379901 bytes against the 389120 limit, after dropping the unit
+finalisers from main-less objects and dead runtime .bss on i386. The last
+fault was an empty `asm("" : "=r"(p) : "0"(val))` that dropped the copy:
+grub_absolute_pointer, which the serial driver uses for the BIOS COM-port
+table. With all 513 C objects from pxx (gcc's .S), the wide script under
+SeaBIOS prints the same lines as gcc's build. bootpc-wide.sh now embeds
+every module the script needs, as bootefi-wide.sh does, so the i386-pc
+output equals the x86_64-efi output line for line.
+
+Size margin is about 9 KB. The code-density gap (i386 .text about 9x gcc -Os)
+and the dead runtime strings per object are still the levers if it grows.
+frank-user then relinked it with the 17 .S files assembled by pxx
+(--target=i386; efiemu64_s.S is built 64-bit and is not in the image):
+GRUB i386-pc entirely from pxx boots the wide script with output identical
+to gcc's (/data/tmp/pxx2-grub/build-dpx-pc, boot-dpx-pcwide).
