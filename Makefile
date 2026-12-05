@@ -4779,6 +4779,12 @@ test-nilpy: $(COMPILER)
 	ln -s f $(TESTTMP)/fexlfix/lf && ln -s d $(TESTTMP)/fexlfix/ld && ln -s nowhere $(TESTTMP)/fexlfix/dangle
 	./$(COMPILER) test/fileexists_followlink.pas $(TESTTMP)/fexl26 > /dev/null
 	$(TESTTMP)/fexl26 $(TESTTMP)/fexlfix | diff -u test/fileexists_followlink.expected -
+	# System's Align, both overloads, bare and qualified, under a user routine
+	# of the same name. fpc 3.2.2.
+	./$(COMPILER) test/align_is_a_system_routine.pas $(TESTTMP)/sysalign26 > /dev/null
+	$(TESTTMP)/sysalign26 | diff -u test/align_is_a_system_routine.expected -
+	./$(COMPILER) test/align_bare.pas $(TESTTMP)/sysalign26b > /dev/null
+	$(TESTTMP)/sysalign26b | diff -u test/align_bare.expected -
 	@# fpc 3.2.2 refuses PChar of a Char that is not a constant, so must we.
 	@./$(COMPILER) test/test_pchar_of_a_char_variable_is_refused.pas $(TESTTMP)/pch1_refused 2>&1 \
 	  | grep 'Illegal type conversion: "Char" to "PChar"' >/dev/null \

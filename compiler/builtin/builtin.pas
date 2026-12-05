@@ -33,6 +33,13 @@ uses strfmt;
   one in a program that uses sysutils, as InterLocked's note below describes.
   feature-b-strlen-in-the-system-surface }
 function StrLen(P: PAnsiChar): SizeInt;
+{ ---- Align : FPC declares both in the `system` unit ----
+  The address rounded UP to a multiple of alignment, with fpc's arithmetic
+  (rtl/inc/generic.inc): tmp := addr + (alignment - 1); tmp - tmp mod
+  alignment. FPC machoutils.pas:505 calls it with no `uses`.
+  feature-b-align-in-the-system-surface }
+function Align(Addr: PtrUInt; Alignment: PtrUInt): PtrUInt; overload;
+function Align(Addr: Pointer; Alignment: PtrUInt): Pointer; overload;
 
 { ---- InterLocked* : FPC declares these in the `system` unit --------------
 
@@ -2966,6 +2973,20 @@ begin
   if P <> nil then
     while P[n] <> #0 do Inc(n);
   StrLen := n;
+end;
+
+function Align(Addr: PtrUInt; Alignment: PtrUInt): PtrUInt;
+var tmp: PtrUInt;
+begin
+  tmp := Addr + PtrUInt(Alignment - 1);
+  Align := tmp - (tmp mod Alignment);
+end;
+
+function Align(Addr: Pointer; Alignment: PtrUInt): Pointer;
+var tmp: PtrUInt;
+begin
+  tmp := PtrUInt(Addr) + (Alignment - 1);
+  Align := Pointer(tmp - (tmp mod Alignment));
 end;
 
 end.

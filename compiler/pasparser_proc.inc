@@ -8681,11 +8681,13 @@ begin
          (not ((i >= startPos + 3) and (Tokens[i - 2].Kind = tkIdent) and
                ((Tokens[i - 3].Kind = tkFunction) or (Tokens[i - 3].Kind = tkProcedure)))) then
         unitNeedsRootMeth := True;
-      { …and System's StrLen, which FPC widestr.pas:377 calls with no `uses`.
+      { …and System's StrLen and Align, which FPC widestr.pas:377 and
+        machoutils.pas:505 call with no `uses`. feature-b-align-in-the-system-surface
         A routine's own header (sysutils declares one) is not a call.
         feature-b-strlen-in-the-system-surface }
       if (Tokens[i].Kind = tkIdent) and (i + 1 < TokCount) and
-         (Tokens[i + 1].Kind = tkLParen) and TokenCaseEqual(i, 'strlen') and
+         (Tokens[i + 1].Kind = tkLParen) and
+         (TokenCaseEqual(i, 'strlen') or TokenCaseEqual(i, 'align')) and
          not ((i > startPos) and ((Tokens[i - 1].Kind = tkFunction) or
                                   (Tokens[i - 1].Kind = tkProcedure))) then
         unitNeedsSysStrLen := True;
