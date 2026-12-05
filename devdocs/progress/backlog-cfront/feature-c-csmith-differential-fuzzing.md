@@ -1229,3 +1229,18 @@ defaults otherwise:
 First sitting since 2026-08-30. Next sitting: seeds from 2026120000 on.
 Real-world builds (toybox, libXt, rump) found every C bug fixed this week;
 csmith has not, so it is a regression net now more than a bug source.
+
+## Sitting 2026-12-05 (claude-dupwt): -O3 added, run on borg, DRY
+
+Compiler: latest-9b529feceb (the published build), copied to borg
+~/pxx-fuzz with tools/csmith_fuzz.py and run_target.sh, niced, apart from
+Track T's ~/pxx-ci. borg has the csmith 2.3.0 generator but no csmith.h;
+plexus's /usr/include/csmith was copied into library_candidates/ there
+(same 2.3.0 build). Oracle: borg's gcc 13.3.
+
+| target | seeds | -O | agreed | skipped (validity filter) | findings |
+| --- | --- | --- | --- | --- | --- |
+| x86-64 | --seed-start 1160000, 300 | 0,2,3 | 263 | 37 | none |
+| i386 (gcc -m32 oracle) | --seed-start 1170000, 200 | 0,2,3 | 179 | 21 | none |
+
+First sitting with -O3 in the set. Next: seeds from 1180000 on.

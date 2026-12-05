@@ -522,16 +522,32 @@ begin
     argument and where the signal number is parked, so it has to go on the
     stack across this call — the one place this differs from the other three
     ports. }
-  EmitAsm386('push ebx');
+  { QUERY FIRST, as x86-64: register pxx's stack only when the thread has
+    none (ss_flags SS_DISABLE), so a C program's own sigaltstack survives a
+    later sigaction(). bug-a-the-signal-runtime-owns-the-alternate-stack-a-c-program-sets }
+  EmitAsm386(['push ebx', 'push edx']);
   EmitB($BB); EmitGlobRef(BSS_SIG_ALTSS);         { mov ebx, &ss }
   EmitB($B8); EmitGlobRef(BSS_SIG_ALTSTK);        { mov eax, base of the buffer }
-  EmitAsm386('mov [ebx], eax');  { ss_sp }
-  EmitB($C7); EmitB($43); EmitB(4); EmitI32(0);   { mov dword [ebx+4], 0  ss_flags }
-  EmitB($C7); EmitB($43); EmitB(8); EmitI32(SIG_ALTSTACK_SIZE); { [ebx+8] = ss_size }
   EmitAsm386([
+    'mov edx, eax',                    { buffer base }
+    'mov ecx, ebx',                    { old = &ss }
+    'xor ebx, ebx',                    { new = nil }
+    'mov eax, 186',                    { sigaltstack (query) }
+    'int 128',
+    'test eax, eax',
+    'jnz .sigaltreg',                  { query failed: register anyway }
+    'test byte [ecx+4], 2',            { SS_DISABLE? }
+    'jz .sigaltkeep',                  { a stack is set: keep it }
+    '.sigaltreg:',
+    'mov [ecx], edx',                  { ss_sp }
+    'mov dword [ecx+4], 0',            { ss_flags }
+    'mov dword [ecx+8], ' + AIntToStr(SIG_ALTSTACK_SIZE),
+    'mov ebx, ecx',                    { new = &ss }
     'xor ecx, ecx',                    { old = nil }
     'mov eax, 186',                    { sigaltstack }
     'int 128',
+    '.sigaltkeep:',
+    'pop edx',
     'pop ebx'                          { sig back }
   ]);
   EmitCodeAbsToEax386(dispatchAt);                { eax = &dispatch (absolute) }

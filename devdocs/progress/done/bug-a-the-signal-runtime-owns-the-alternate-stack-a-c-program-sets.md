@@ -1,7 +1,7 @@
 ---
 title: "pxx's own alternate stack: threads do not start with SS_DISABLE, and the non-x86-64 installs still replace a program's stack"
-status: backlog
-owner: ""
+status: done
+owner: claude-dupwt
 prio: 40
 area: crtl
 created: 2026-12-04
@@ -49,3 +49,21 @@ overflow then dies of SIGSEGV, also as under glibc. Pascal/NilPy threads
 (the clone stub, palhostthread) keep theirs and the overflow report.
 Rainyday's altstacktest is ok on the host. Row c_altkeep26 checks it.
 Left: the query-first install on i386, aarch64, arm32, riscv32, xtensa.
+
+## Done 2026-12-05 (claude-dupwt): query-first install on the other targets
+
+i386, aarch64, arm32 and riscv32 installs now ask the kernel first
+(sigaltstack(NULL, &ss)) and register pxx's stack only when ss_flags has
+SS_DISABLE, as x86-64 has since 2026-12-04. Rows c_altkeep_386,
+c_altkeep_a64 and c_altkeep_a32 run test/c_sigaltstack_survives_a_handler_install.c
+(threads included) and match the host gcc build. latest-9b529feceb printed
+`kept: 0` on all three. test_stack_overflow_raise.pas still reports the
+overflow on i386, aarch64, arm32 and riscv32.
+
+Not covered:
+- riscv32 is checked only through the Pascal overflow test. A C program
+  using this crtl path does not build there (crtl needs
+  __sync_bool_compare_and_swap: bug-a-riscv32-and-xtensa-have-no-atomic-codegen).
+- xtensa's Linux call0 signal runtime (EmitSignalRuntimeXtensa) still
+  registers at every install. Nothing runs C there with its own
+  sigaltstack, and ESP builds have no signals. Left as is.

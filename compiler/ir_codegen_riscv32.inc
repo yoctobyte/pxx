@@ -113,7 +113,7 @@ procedure EmitSignalRuntimeRISCV32;
   whole register file from the ucontext at rt_sigreturn.
   Syscalls (generic table, same as arm64): rt_sigaction=134, getpid=172,
   kill=129; sigsetsize = 8. Handler ABI: a0 = signal number. }
-var jmpOver, dispatchAt, bOut1, bDfl, jOut, outAt, adrDelta, bNoSi, jSt: Integer;
+var jmpOver, dispatchAt, bOut1, bDfl, jOut, outAt, adrDelta, bNoSi, jSt, altQFail, altKeep: Integer;
 begin
   jmpOver := CodeLen; rv32_jal(reg_zero, 8);      { b .end (patched below) }
 
@@ -219,6 +219,20 @@ begin
     186. Only a0 changes across an ecall, so t2 (the signal number) and t3
     survive it. Hosted only: this stub is not emitted under --esp-profile=bare,
     where there is no OS to deliver a signal at all. }
+  { QUERY FIRST, as the other hosted targets: register pxx's stack only when
+    the thread has none (ss_flags SS_DISABLE, bit 1), so a C program's own
+    sigaltstack survives a later sigaction().
+    bug-a-the-signal-runtime-owns-the-alternate-stack-a-c-program-sets }
+  EmitLoadGlobAddrRISCV32(reg_t3, BSS_SIG_ALTSS);
+  rv32_addi(reg_a0, reg_zero, 0);                 { a0 = new = nil }
+  rv32_addi(reg_a1, reg_t3, 0);                   { a1 = old = &ss }
+  rv32_addi(reg_a7, reg_zero, 132);               { sigaltstack (query) }
+  EmitI32($00000073);                             { ecall }
+  altQFail := CodeLen; rv32_bne(reg_a0, reg_zero, 0);   { query failed: register (patched) }
+  rv32_lw(reg_t4, reg_t3, 4);                     { ss_flags }
+  rv32_andi(reg_t4, reg_t4, 2);                   { SS_DISABLE? }
+  altKeep := CodeLen; rv32_beq(reg_t4, reg_zero, 0);    { a stack is set: keep it (patched) }
+  Patch32(altQFail, EncodeRISCVBNE(reg_a0, reg_zero, CodeLen - altQFail));
   EmitLoadGlobAddrRISCV32(reg_t3, BSS_SIG_ALTSS);
   EmitLoadGlobAddrRISCV32(reg_t4, BSS_SIG_ALTSTK);
   rv32_sw(reg_t4, reg_t3, 0);                     { ss_sp = base of the buffer }
@@ -229,6 +243,7 @@ begin
   rv32_addi(reg_a1, reg_zero, 0);                 { a1 = old = nil }
   rv32_addi(reg_a7, reg_zero, 132);               { sigaltstack }
   EmitI32($00000073);                             { ecall }
+  Patch32(altKeep, EncodeRISCVBEQ(reg_t4, reg_zero, CodeLen - altKeep));
   EmitLoadGlobAddrRISCV32(reg_t1, BSS_SIG_SCRATCH);
   { t0 = absolute address of dispatch, PC-relative (auipc+addi) }
   rv32_auipc(reg_t0, 0);

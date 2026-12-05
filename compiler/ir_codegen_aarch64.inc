@@ -290,7 +290,7 @@ procedure EmitSignalRuntimeA64;
   the whole register file from the ucontext at rt_sigreturn.
   Syscalls: rt_sigaction=134, getpid=172, kill=129. Hex verified against
   aarch64-linux-gnu-as. }
-var jmpOver, dispatchAt, adrAt, imm, cbzAt, bAt: Integer;
+var jmpOver, dispatchAt, adrAt, imm, cbzAt, bAt, altQFail, altKeep: Integer;
 begin
   EmitI32($14000000); jmpOver := CodeLen - 4;   { b .end (patched below) }
 
@@ -400,6 +400,21 @@ begin
     carrying a "have we done this yet" flag. The registration is PER-THREAD, so
     a hook installed from a clone(2) thread still gets only the main thread's —
     the same known limit x86-64 carries. }
+  { QUERY FIRST, as x86-64 and i386: register pxx's stack only when the
+    thread has none (ss_flags SS_DISABLE, bit 1), so a C program's own
+    sigaltstack survives a later sigaction().
+    bug-a-the-signal-runtime-owns-the-alternate-stack-a-c-program-sets }
+  EmitLoadGlobAddrA64(13, BSS_SIG_ALTSS);
+  EmitI32($D2800000);   { mov  x0, #0          new = nil }
+  EmitI32($AA0D03E1);   { mov  x1, x13         old = &ss }
+  EmitI32($D2801088);   { mov  x8, #132        sigaltstack (query) }
+  EmitSvcA64Leaf;
+  altQFail := CodeLen;
+  EmitI32($B5000000);   { cbnz x0, .reg        (patched) query failed: register anyway }
+  EmitI32($B94009AA);   { ldr  w10, [x13, #8]  ss_flags }
+  altKeep := CodeLen;
+  EmitI32($3608000A);   { tbz  w10, #1, .keep  (patched) a stack is set: keep it }
+  Patch32(altQFail, $B5000000 or ((((CodeLen - altQFail) div 4) and $7FFFF) shl 5));
   EmitLoadGlobAddrA64(13, BSS_SIG_ALTSS);
   EmitLoadGlobAddrA64(14, BSS_SIG_ALTSTK);
   EmitI32($F90001AE);   { str  x14, [x13]      ss_sp   = base of the buffer }
@@ -411,6 +426,7 @@ begin
   EmitI32($D2800001);   { mov  x1, #0          old = nil }
   EmitI32($D2801088);   { mov  x8, #132        sigaltstack }
   EmitSvcA64Leaf;   { svc  #0 }
+  Patch32(altKeep, $3608000A or ((((CodeLen - altKeep) div 4) and $3FFF) shl 5));
   EmitLoadGlobAddrA64(9, BSS_SIG_SCRATCH);
   EmitI32($52A2000B);   { movz w11, #$1000, lsl #16   SA_RESTART (NO SA_RESTORER on arm64) }
   EmitI32($7280008B);   { movk w11, #4               ...or SA_SIGINFO -> $10000004 }

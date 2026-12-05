@@ -335,7 +335,8 @@ procedure EmitSignalRuntimeArm32;
 
   Syscalls (EABI): rt_sigaction=174, rt_sigreturn=173, getpid=20, kill=37.
   Handler ABI: r0 = signal number. Hex verified against arm-linux-gnueabi-as. }
-var jmpOver, dispatchAt, restorerAt, bOut1, bOut2, bDfl, outAt, jOut, movPos,
+var altQFail, altKeep: Integer;
+    jmpOver, dispatchAt, restorerAt, bOut1, bOut2, bDfl, outAt, jOut, movPos,
     bNoSi, bSt: Integer;
 
   procedure BrArm32(patchPos, targetPos, condBits: Integer);
@@ -463,6 +464,23 @@ begin
     aarch64's. sigaltstack is EABI syscall 186. r3 holds the signal number
     across the call and r7 is already framed by the push above; ip is reloaded
     with &scratch afterwards, so clobbering it here is free. }
+  { QUERY FIRST, as x86-64, i386 and aarch64: register pxx's stack only when
+    the thread has none (ss_flags SS_DISABLE, bit 1), so a C program's own
+    sigaltstack survives a later sigaction().
+    bug-a-the-signal-runtime-owns-the-alternate-stack-a-c-program-sets }
+  EmitI32($E59FC000); EmitI32($EA000000); EmitGlobRef(BSS_SIG_ALTSS);      { ip = &ss }
+  EmitI32($E3A00000);   { mov r0, #0        new = nil }
+  EmitI32($E1A0100C);   { mov r1, ip        old = &ss }
+  EmitI32($E3A070BA);   { mov r7, #186      sigaltstack (query) }
+  EmitI32($EF000000);   { svc #0 }
+  EmitI32($E3500000);   { cmp r0, #0 }
+  altQFail := CodeLen;
+  EmitI32($1A000000);   { bne .reg          (patched) query failed: register anyway }
+  EmitI32($E59C1004);   { ldr r1, [ip, #4]  ss_flags }
+  EmitI32($E3110002);   { tst r1, #2        SS_DISABLE? }
+  altKeep := CodeLen;
+  EmitI32($0A000000);   { beq .keep         (patched) a stack is set: keep it }
+  Patch32(altQFail, $1A000000 or (((CodeLen - altQFail - 8) div 4) and $FFFFFF));
   EmitI32($E59FC000); EmitI32($EA000000); EmitGlobRef(BSS_SIG_ALTSS);      { ip = &ss }
   EmitI32($E59F1000); EmitI32($EA000000); EmitGlobRef(BSS_SIG_ALTSTK);     { r1 = base }
   EmitI32($E58C1000);   { str r1, [ip]      ss_sp }
@@ -474,6 +492,7 @@ begin
   EmitI32($E3A01000);   { mov r1, #0        old = nil }
   EmitI32($E3A070BA);   { mov r7, #186      sigaltstack }
   EmitI32($EF000000);   { svc #0 }
+  Patch32(altKeep, $0A000000 or (((CodeLen - altKeep - 8) div 4) and $FFFFFF));
   EmitI32($E59FC000); EmitI32($EA000000); EmitGlobRef(BSS_SIG_SCRATCH);   { ip = &scratch }
   { handler = &dispatch, PC-relative (position independent) }
   movPos := CodeLen; EmitI32($E1A0200F);       { mov r2, pc   (r2 = movPos + 8) }

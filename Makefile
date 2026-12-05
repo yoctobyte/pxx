@@ -30788,6 +30788,12 @@ test-core: $(COMPILER)
 	./$(COMPILER) --threadsafe test/c_sigaltstack_survives_a_handler_install.c $(TESTTMP)/c_altkeep26 > /dev/null 2>&1
 	@gcc -w -pthread -o $(TESTTMP)/c_altkeep26_gcc test/c_sigaltstack_survives_a_handler_install.c
 	tools/expect_same.sh c_altkeep26 "$$(timeout 20 $(TESTTMP)/c_altkeep26)" "$$(timeout 20 $(TESTTMP)/c_altkeep26_gcc)"
+	./$(COMPILER) --target=i386 --threadsafe test/c_sigaltstack_survives_a_handler_install.c $(TESTTMP)/c_altkeep_386 > /dev/null 2>&1
+	tools/expect_same.sh c_altkeep_386 "$$(timeout 60 tools/run_target.sh i386 $(TESTTMP)/c_altkeep_386)" "$$(timeout 20 $(TESTTMP)/c_altkeep26_gcc)"
+	./$(COMPILER) --target=aarch64 --threadsafe test/c_sigaltstack_survives_a_handler_install.c $(TESTTMP)/c_altkeep_a64 > /dev/null 2>&1
+	tools/expect_same.sh c_altkeep_a64 "$$(timeout 60 tools/run_target.sh aarch64 $(TESTTMP)/c_altkeep_a64)" "$$(timeout 20 $(TESTTMP)/c_altkeep26_gcc)"
+	./$(COMPILER) --target=arm32 --threadsafe test/c_sigaltstack_survives_a_handler_install.c $(TESTTMP)/c_altkeep_a32 > /dev/null 2>&1
+	tools/expect_same.sh c_altkeep_a32 "$$(timeout 60 tools/run_target.sh arm32 $(TESTTMP)/c_altkeep_a32)" "$$(timeout 20 $(TESTTMP)/c_altkeep26_gcc)"
 	./$(COMPILER) --emit-obj --threadsafe test/c_thread_local_function_pointer_object.c $(TESTTMP)/c_tlfp26.o > /dev/null 2>&1
 	./$(COMPILER) --link --threadsafe -o $(TESTTMP)/c_tlfp26 $(TESTTMP)/c_tlfp26.o > /dev/null 2>&1
 	@gcc -w -pthread -o $(TESTTMP)/c_tlfp26_gcc test/c_thread_local_function_pointer_object.c
