@@ -20,11 +20,13 @@ bss=$(size -A "$W".o | awk '$1==".bss"{print $2}')
 [ "${bss:-0}" -lt 100000 ] || fail ".bss is $bss: the extern array's slot is reserved"
 txt=$(size -A "$W".o | awk '$1==".text"{print $2}')
 [ "${txt:-0}" -lt 6000 ] || fail ".text is $txt: the class release chain is still rooted"
+dat=$(size -A "$W".o | awk '$1==".data"{print $2}')
+[ "${dat:-0}" -lt 600 ] || fail ".data is $dat: dead runtime string literals are still carried"
 if gcc -m32 -no-pie -o "$W"_gcc test/c_i386_object_writer_gaps_main.c "$W".o 2> "$W".err; then
   got=$("$W"_gcc) || fail "gcc-linked program exited $?"
-  [ "$got" = "15 42 7" ] || fail "output '$got', expected '15 42 7'"
+  [ "$got" = "15 42 7 hi from pxx" ] || fail "output '$got', expected '15 42 7 hi from pxx'"
 else
   grep -q "skipping incompatible\|cannot find\|No such file" "$W".err || fail "gcc -m32 link: $(head -2 "$W".err)"
   echo "check_i386_obj: (no 32-bit libc; link skipped)"
 fi
-echo "check_i386_obj: OK (.text $txt, .bss $bss)"
+echo "check_i386_obj: OK (.text $txt, .data $dat, .bss $bss)"

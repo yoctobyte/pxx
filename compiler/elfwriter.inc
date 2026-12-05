@@ -8882,6 +8882,152 @@ begin
     end;
 end;
 
+{ An i386 object carries no string literal nothing refers to. InternStr writes
+  every literal into Data[] when it is parsed, so the runtime's error and
+  Variant messages (1.5 KB) rode in every C object whether or not the code
+  that prints them survived the DCE; GRUB i386-pc's 28 kernel objects have a
+  hard size limit. The ESP twin is ObjRoDropDeadStrings; this writer has no
+  .rodata split, so the dead bytes are cut out of Data[] itself, before the
+  writer reads any table, and every table holding a data offset is moved.
+
+  Live is any reference into a literal's bytes, read from the tables this
+  writer turns into relocations or symbols: Fixups, GlobFix, DataPtrFix (both
+  ends), DataRelFix (both ends), MethodFixups, CDR, the GOT slots and every
+  data symbol. A reference outside those tables would need a relocation this
+  writer does not emit, so it cannot exist in a working object.
+
+  ALIGNMENT: a run of dead bytes is cut by a multiple of 16 only (its tail
+  stays as padding), so every later offset keeps its residue mod 16. Not with
+  -g: the DWARF tables hold data offsets too.
+  feature-i386-objects-drop-unreferenced-class-slots }
+procedure Obj386DropDeadLiterals;
+var dead, hit: array of Boolean;
+    newOff: array of Integer;
+    i, k, a, e, x, shift, runS, cut: Integer;
+
+  procedure MarkRef(o: Integer);
+  begin
+    if (o >= 0) and (o < DataLen) then hit[o] := True;
+  end;
+  procedure MarkDeadRange(s, t: Integer);
+  var y: Integer; live: Boolean;
+  begin
+    if (s < 0) or (t > DataLen) or (t <= s) then Exit;
+    live := False;
+    for y := s to t - 1 do if hit[y] then live := True;
+    if not live then
+      for y := s to t - 1 do dead[y] := True;
+  end;
+  function LitDropMap(o: Integer): Integer;
+  begin
+    if (o < 0) or (o > DataLen) then begin Result := o; Exit; end;
+    Result := newOff[o];
+  end;
+
+begin
+  if DebugInfo or (DataLen <= 0) or (StrCount + CStrCount = 0) then Exit;
+  SetLength(hit, DataLen + 1);
+  SetLength(dead, DataLen + 1);
+  for i := 0 to DataLen do begin hit[i] := False; dead[i] := False; end;
+  for i := 0 to FixCount - 1 do MarkRef(Fixups[i].DataOff);
+  for i := 0 to GlobFixCount - 1 do
+    if SymOffIsData(GlobFix[i].BSSoff) then MarkRef(SymOffDataPart(GlobFix[i].BSSoff));
+  for i := 0 to DataPtrFixCount - 1 do
+  begin
+    MarkRef(DataPtrFix[i].TargetOff);
+    MarkRef(DataPtrFix[i].DataPos);
+  end;
+  for i := 0 to DataRelFixCount - 1 do
+  begin
+    MarkRef(DataRelFixPos[i]);
+    MarkRef(DataRelFixTarget[i]);
+  end;
+  for i := 0 to MethodFixCount - 1 do MarkRef(MethodFixups[i].DataPos);
+  for i := 0 to CDRCount - 1 do
+  begin
+    MarkRef(CDRPos[i]);
+    if CDRKind[i] = CDR_DATA then MarkRef(CDRTarget[i]);
+  end;
+  for i := 0 to ExternalCount - 1 do MarkRef(ExternalGotOff[i]);
+  for i := 0 to SymCount - 1 do
+    if SymOffIsData(Syms[i].Offset) then
+    begin
+      a := SymOffDataPart(Syms[i].Offset);
+      for x := a to a + SymAllocSize[i] - 1 do MarkRef(x);
+      MarkRef(a);
+    end;
+
+  for i := 0 to StrCount - 1 do
+    MarkDeadRange(Strs[i].EntryStart, Strs[i].EntryEnd);
+  for i := 0 to CStrCount - 1 do
+    MarkDeadRange(CStrOff[i], CStrOff[i] + Length(CStrText[i]) + 1);
+
+  { new offsets: each maximal dead run loses (len div 16) * 16 bytes from its
+    start; the bytes kept of it are dead padding nobody addresses }
+  SetLength(newOff, DataLen + 1);
+  shift := 0; i := 0;
+  while i < DataLen do
+  begin
+    if not dead[i] then
+    begin
+      newOff[i] := i - shift;
+      if shift > 0 then Data[i - shift] := Data[i];
+      Inc(i);
+      Continue;
+    end;
+    runS := i;
+    while (i < DataLen) and dead[i] do Inc(i);
+    cut := ((i - runS) div 16) * 16;
+    for k := runS to i - 1 do
+    begin
+      if k - runS < cut then newOff[k] := runS - shift   { unaddressed: any value }
+      else
+      begin
+        newOff[k] := k - shift - cut;
+        Data[k - shift - cut] := Data[k];
+      end;
+    end;
+    shift := shift + cut;
+  end;
+  newOff[DataLen] := DataLen - shift;
+  if shift = 0 then Exit;
+
+  for i := 0 to FixCount - 1 do Fixups[i].DataOff := LitDropMap(Fixups[i].DataOff);
+  for i := 0 to GlobFixCount - 1 do
+    if SymOffIsData(GlobFix[i].BSSoff) then
+      GlobFix[i].BSSoff := DATA_SYM_BIAS + LitDropMap(SymOffDataPart(GlobFix[i].BSSoff));
+  for i := 0 to DataPtrFixCount - 1 do
+  begin
+    DataPtrFix[i].TargetOff := LitDropMap(DataPtrFix[i].TargetOff);
+    DataPtrFix[i].DataPos := LitDropMap(DataPtrFix[i].DataPos);
+  end;
+  for i := 0 to DataRelFixCount - 1 do
+  begin
+    DataRelFixPos[i] := LitDropMap(DataRelFixPos[i]);
+    DataRelFixTarget[i] := LitDropMap(DataRelFixTarget[i]);
+    PatchDataI32(DataRelFixPos[i], DataRelFixTarget[i] - DataRelFixPos[i]);
+  end;
+  for i := 0 to MethodFixCount - 1 do MethodFixups[i].DataPos := LitDropMap(MethodFixups[i].DataPos);
+  for i := 0 to CDRCount - 1 do
+  begin
+    CDRPos[i] := LitDropMap(CDRPos[i]);
+    if CDRKind[i] = CDR_DATA then CDRTarget[i] := LitDropMap(CDRTarget[i]);
+  end;
+  for i := 0 to ExternalCount - 1 do ExternalGotOff[i] := LitDropMap(ExternalGotOff[i]);
+  for i := 0 to SymCount - 1 do
+    if SymOffIsData(Syms[i].Offset) then
+      Syms[i].Offset := DATA_SYM_BIAS + LitDropMap(SymOffDataPart(Syms[i].Offset));
+  for i := 0 to StrCount - 1 do
+    if Strs[i].EntryStart >= 0 then
+    begin
+      Strs[i].Offset := LitDropMap(Strs[i].Offset);
+      Strs[i].EntryStart := LitDropMap(Strs[i].EntryStart);
+      Strs[i].EntryEnd := LitDropMap(Strs[i].EntryEnd);
+    end;
+  for i := 0 to CStrCount - 1 do CStrOff[i] := LitDropMap(CStrOff[i]);
+  DataLen := DataLen - shift;
+end;
+
 procedure writeELFRel386General(const outPath: AnsiString);
 var
   cdrSym: Integer; cdrVal: Int64;
@@ -8935,6 +9081,7 @@ begin
     gcc's 30 KB and over what a BIOS core may occupy. arm32 shares this
     writer and keeps its layout (holes 0: ObjBssRemap is the identity).
     bug-c-extern-declarations-get-bss-in-every-object }
+  if not isArm then Obj386DropDeadLiterals;
   if isArm then ObjBssHoleCount := 0 else ObjBssPlanImportDrops;
   ObjPlanHostedSymbols(strSize, numLocalProcs, numExportProcs,
                        numLocalData, numExportData, numImportData);

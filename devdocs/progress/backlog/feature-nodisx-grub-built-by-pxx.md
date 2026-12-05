@@ -186,3 +186,8 @@ frank-user then relinked it with the 17 .S files assembled by pxx
 (--target=i386; efiemu64_s.S is built 64-bit and is not in the image):
 GRUB i386-pc entirely from pxx boots the wide script with output identical
 to gcc's (/data/tmp/pxx2-grub/build-dpx-pc, boot-dpx-pcwide).
+
+Later the same day: i386 objects no longer carry string literals no live code
+reads (Obj386DropDeadLiterals; the runtime's messages were 1.5 KB of every
+object's .data). Kernel 331965 bytes against the 389120 limit, about 57 KB
+margin; the all-pxx boot is still identical to gcc's.
