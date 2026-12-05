@@ -4,6 +4,36 @@
 procedure IREmitNode(node: Integer); forward;
 function ConstFitsSlotOf(valNode, idx: Integer): Boolean; forward;
 
+{ The register an address operand already lives in: a register-resident
+  8-byte local or param (r12..r15) loaded unchanged, so `p->f` can read
+  [r12+f] instead of `mov rax, r12; mov rax, [rax+f]`, and `p->f = v` can
+  store [r12+f] without parking v on the stack while the address is made.
+  3,921 such loads and 2,365 such stores in the -O3 Rainyday kernel.
+  0 = none. Evaluation order is unchanged: the value is computed first and
+  the register is read after it, as the reload it replaces was. }
+function X64ResidentAddrReg(addrNode: Integer): Integer;
+var sy: Integer;
+begin
+  X64ResidentAddrReg := 0;
+  if (addrNode < 0) or (IRKind[addrNode] <> IR_LOAD_SYM) then Exit;
+  sy := IRA[addrNode];
+  if (sy < 0) or (sy >= SymCount) then Exit;
+  if TypeIsFloat(Syms[sy].TypeKind) then Exit;
+  if TypeSlotSize(Syms[sy].TypeKind) <> 8 then Exit;
+  X64ResidentAddrReg := ResidentRegOf(sy);
+end;
+
+function X64RegName64(r: Integer): AnsiString;
+begin
+  case r of
+    12: X64RegName64 := 'r12';
+    13: X64RegName64 := 'r13';
+    14: X64RegName64 := 'r14';
+    15: X64RegName64 := 'r15';
+  else X64RegName64 := 'rax';
+  end;
+end;
+
 { SysV AL (the vector-register count) is read only by a VARIADIC callee's
   prologue. It was set before every C call: 13,822 times in Rainyday's pc
   kernel, 27 KB. gcc sets it only for a variadic or unprototyped callee; so
@@ -8784,6 +8814,7 @@ end;
 
 procedure IREmitNode(node: Integer);
 var left, right, valNode, symIdx, si, pNil, rx, sx, foldDisp: Integer;
+    resBase: Integer; bs: AnsiString;   { X64ResidentAddrReg: a resident pointer used as the base }
     wrFrozenPfx: Integer;   { length-prefix width of the frozen string being written }
     chrCmpPfx: Integer;     { length-prefix width of the frozen string in a Char<->String comparison }
     srcFrozenTk: TTypeKind; { frozen kind of a copy's SOURCE — its prefix width may differ from the dest's }
@@ -10443,11 +10474,37 @@ begin
           foldDisp := Integer(IRIVal[addressNode]);
           addressNode := IRA[addressNode];
         end;
-        IREmitNode(addressNode);
-
         tk := IntToTypeKind(IRTk[node]);
         size := TypeSlotSize(tk);
         isSigned := TypeSigned(tk);
+        { a resident pointer is the base itself (X64ResidentAddrReg) }
+        resBase := 0;
+        if (OptLevel >= 2) and (tk <> tySingle) and (tk <> tyExtended) then
+          resBase := X64ResidentAddrReg(addressNode);
+        if resBase <> 0 then
+        begin
+          bs := X64RegName64(resBase);
+          if size = 1 then
+          begin
+            if isSigned then EmitAsmX64(['movsx rax, byte [%r64+%]', resBase, foldDisp])
+            else EmitAsmX64(['movzx rax, byte [%r64+%]', resBase, foldDisp]);
+          end
+          else if size = 2 then
+          begin
+            if isSigned then EmitAsmX64(['movsx rax, word [%r64+%]', resBase, foldDisp])
+            else EmitAsmX64(['movzx rax, word [%r64+%]', resBase, foldDisp]);
+          end
+          else if size = 4 then
+          begin
+            if isSigned then EmitAsmX64(['movsxd rax, dword [%r64+%]', resBase, foldDisp])
+            else EmitAsmX64(['mov eax, [%r64+%]', resBase, foldDisp]);
+          end
+          else
+            EmitAsmX64(['mov rax, [%r64+%]', resBase, foldDisp]);
+          if PxxDbgWants('a.resbase', '*') then WriteLn(StdErr, 'PXXDBG a.resbase load ', bs);
+          Exit;
+        end;
+        IREmitNode(addressNode);
 
         { A Single field/element is a 4-byte float; the IR value model carries
           floats as DOUBLE bits, so load the 4-byte single and widen (cvtss2sd),
@@ -10685,8 +10742,6 @@ begin
             I128ToDouble(0, IntToTypeKind(IRTk[valueNode]) = tyInt128);
             EmitAsmX64(['movq rax, xmm0']);
           end;
-          EmitAsmX64(['push rax']); { -- value }
-
           { An IR_FIELD destination folds into the store's displacement, as in
             IR_LOAD_MEM: `mov [rax+ofs], rcx`, no `add rax, ofs`. }
           foldDisp := 0;
@@ -10695,6 +10750,26 @@ begin
             foldDisp := Integer(IRIVal[addressNode]);
             addressNode := IRA[addressNode];
           end;
+          { a resident pointer base and an integer value that needs no
+            conversion: store rax straight through the register, no push/pop
+            and no address in rax (X64ResidentAddrReg) }
+          resBase := 0;
+          if (OptLevel >= 2) and (not TypeIsFloat(tk)) and
+             (not TypeIsFloat(IntToTypeKind(IRTk[valueNode]))) and
+             (not TypeIsInt128(IntToTypeKind(IRTk[valueNode]))) and
+             (not TypeIsInt128(tk)) and (size in [1, 2, 4, 8]) then
+            resBase := X64ResidentAddrReg(addressNode);
+          if resBase <> 0 then
+          begin
+            bs := X64RegName64(resBase);
+            if size = 1 then EmitAsmX64(['mov [%r64+%], al', resBase, foldDisp])
+            else if size = 2 then EmitAsmX64(['mov [%r64+%], ax', resBase, foldDisp])
+            else if size = 4 then EmitAsmX64(['mov [%r64+%], eax', resBase, foldDisp])
+            else EmitAsmX64(['mov [%r64+%], rax', resBase, foldDisp]);
+            if PxxDbgWants('a.resbase', '*') then WriteLn(StdErr, 'PXXDBG a.resbase store ', bs);
+            Exit;
+          end;
+          EmitAsmX64(['push rax']); { -- value }
           savedLValueWrite := InLValueWrite;
           InLValueWrite := True;
           IREmitNode(addressNode); { rax = address }

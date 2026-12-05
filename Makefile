@@ -30557,6 +30557,10 @@ test-core: $(COMPILER)
 	PXXDBG='a.poisonslot:*' ./$(COMPILER) -O3 --emit-obj test/c_o3_resident_slot_is_dead.c $(TESTTMP)/c_o3dead.o > /dev/null
 	n=$$(objdump -d $(TESTTMP)/c_o3dead.o | awk '/<find>:|<sum>:/{p=1} /^$$/{p=0} p' | grep -c 5eedadad); \
 	  [ $$n -ge 6 ] || { echo "c_o3dead: $$n poisoned stores, want >= 6"; exit 1; }
+	# ...and p->a / p->next read through the resident register as a base.
+	n=$$(PXXDBG='a.resbase:*' ./$(COMPILER) -O3 test/c_o3_resident_slot_is_dead.c $(TESTTMP)/c_o3dead_b 2>&1 | grep -c 'a.resbase load'); \
+	  [ $$n -ge 3 ] || { echo "c_o3dead: $$n resident-base loads, want >= 3"; exit 1; }
+	$(TESTTMP)/c_o3dead_b | diff -u test/c_o3_resident_slot_is_dead.expected -
 	# nodisx units-from-make.sh: an automake depbase= compile (GNU make's own
 	# src/*.o) is a unit; it was dropped, and onsite found no unit for src/ar.o.
 	mkdir -p $(TESTTMP)/ufm_top
