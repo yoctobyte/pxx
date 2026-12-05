@@ -55,8 +55,49 @@ function StrChar(c: Char; width: Integer): AnsiString;
   bug-a-a-variable-field-width-is-refused-for-strings-and-needs-an-rtl-unit }
 function StrStrW(const s: AnsiString; width: Integer): AnsiString;
 function StrBool(b: Boolean; width: Integer): AnsiString;
+{ An enum value as its member NAME, as console write prints it (IRLowerEnumWrite):
+  LEFT-aligned in `width`, which is fpc's rule for an enum and the opposite of a
+  string's, and the ordinal right-aligned when no member has that value. `table`
+  is `ord:name;` per member, built by the parser from the enum's declaration.
+  Str, Write to a Text file and WriteStr all printed the ordinal.
+  feature-b-writestr-and-readstr-are-missing-from-system }
+function StrEnum(v: Int64; width: Integer; const table: AnsiString): AnsiString;
 
 implementation
+
+function StrEnum(v: Int64; width: Integer; const table: AnsiString): AnsiString;
+var i, n, st, j: Integer; o: Int64; neg: Boolean; r: AnsiString;
+begin
+  i := 1;
+  n := Length(table);
+  while i <= n do
+  begin
+    neg := False;
+    if table[i] = '-' then begin neg := True; Inc(i); end;
+    o := 0;
+    while (i <= n) and (table[i] <> ':') do
+    begin
+      o := o * 10 + (Ord(table[i]) - Ord('0'));
+      Inc(i);
+    end;
+    if neg then o := -o;
+    Inc(i);
+    st := i;
+    while (i <= n) and (table[i] <> ';') do Inc(i);
+    if o = v then
+    begin
+      { by concatenation: the bare ESP profile this unit serves has no
+        string Copy }
+      r := '';
+      for j := st to i - 1 do r := r + table[j];
+      while Length(r) < width do r := r + ' ';
+      StrEnum := r;
+      Exit;
+    end;
+    Inc(i);
+  end;
+  StrEnum := StrInt(v, width);
+end;
 
 function StrChar(c: Char; width: Integer): AnsiString;
 { One Char as a string, space-padded on the LEFT to `width` (width <= 1 = no

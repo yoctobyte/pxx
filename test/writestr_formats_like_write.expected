@@ -1,0 +1,10 @@
+[x=-42 d=3.14 TRUE Z green|  abc|  Z]
+[   -42|   TRUE|green  |    3.1416|18446744073709551615]
+[ 3.1415899999999999E+000]
+[pc blue green  1.5]
+[short 12345 ] 12
+[old+3]
+[1:1 2:4 3:9 4:16 5:25 ]
+[green]
+[green  ]
+[green|green  |blue]

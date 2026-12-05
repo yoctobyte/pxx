@@ -4801,6 +4801,10 @@ test-nilpy: $(COMPILER)
 	# assignment (which used to copy the source's bytes). fpc 3.2.2.
 	./$(COMPILER) test/implicit_operator_converts_a_record_or_class_argument.pas $(TESTTMP)/imprec26 > /dev/null
 	$(TESTTMP)/imprec26 | diff -u test/implicit_operator_converts_a_record_or_class_argument.expected -
+	# WriteStr formats as Write does; Str and Write(Text) print an enum's name.
+	# Run from $(TESTTMP): it round-trips a scratch Text file. fpc 3.2.2.
+	./$(COMPILER) test/writestr_formats_like_write.pas $(TESTTMP)/wstr26 > /dev/null
+	cd $(TESTTMP) && ./wstr26 | diff -u $(CURDIR)/test/writestr_formats_like_write.expected -
 	@# fpc 3.2.2 refuses PChar of a Char that is not a constant, so must we.
 	@./$(COMPILER) test/test_pchar_of_a_char_variable_is_refused.pas $(TESTTMP)/pch1_refused 2>&1 \
 	  | grep 'Illegal type conversion: "Char" to "PChar"' >/dev/null \

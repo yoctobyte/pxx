@@ -4584,10 +4584,13 @@ end;
   TVarRec consumer — sysutils.Format's FmtArg*, lib/rtl/libwriteln.pas, and any
   vendored FPC code doing `case VType of` — reads it with no change. }
 function TextStrArg(exprNode, widthNode, decNode: Integer; const ctx: AnsiString): Integer;
-var tk: TTypeKind; pi: Integer;
+var tk: TTypeKind; pi, eid, k, tblNode: Integer; tbl: AnsiString;
 begin
   tk := IntToTypeKind(ASTTk[exprNode]);
   if widthNode < 0 then widthNode := GenMakeIntLit(0);
+  eid := -1;
+  if (not CProgramMode) and (not PyExprMode) and (tk <> tyBoolean) then
+    eid := NodeSemIdOf(exprNode);
   { A PChar is its TEXT, as on the console path (IR_WRITE's -3 sentinel). It
     fell into the ordinal arm below as an unsigned pointer, so `WriteLn(f, p)`
     and, with the Text unit pulled, `WriteLn(StdErr, p)` printed its ADDRESS.
@@ -4639,6 +4642,35 @@ begin
     if pi < 0 then Error(ctx + ': StrFloat not loaded');
     Result := GenMakeCall6(pi, Procs[pi].RetType, exprNode,
                 widthNode, decNode, -1, -1, -1);
+  end
+  else if (eid >= 0) and (eid < EnumTypeCount) and (EnumTypeValCount[eid] > 0) then
+  begin
+    { An ENUM is its member NAME, as on the console path (IRLowerEnumWrite,
+      keyed on the same NodeSemIdOf). It fell into the ordinal arm below, so
+      `Str(e, s)` and `WriteLn(f, e)` gave `1` where fpc gives `green`. The
+      names go to StrEnum as one `ord:name;` literal appended to the token
+      pool, as IRSyntheticConstStr does in ir.inc, tagged AnsiString so a
+      large enum is not cut at a frozen string's 255.
+      feature-b-writestr-and-readstr-are-missing-from-system }
+    tbl := '';
+    for k := 0 to EnumTypeValCount[eid] - 1 do
+      tbl := tbl + AIntToStr(EnumValOrd[EnumTypeValBase[eid] + k]) + ':' +
+             GetTokenStrFromRaw(EnumValNOff[EnumTypeValBase[eid] + k],
+                                EnumValNLen[EnumTypeValBase[eid] + k]) + ';';
+    tblNode := AllocNode(AN_STR_LIT);
+    ASTSOffset[tblNode] := TokCharLen;
+    ASTSLen[tblNode] := Length(tbl);
+    ASTTk[tblNode] := Ord(tyAnsiString);
+    if TokCharLen + Length(tbl) > STRING_CAP then Error('token char pool overflow');
+    for k := 1 to Length(tbl) do
+    begin
+      TokChars[TokCharLen] := tbl[k];
+      Inc(TokCharLen);
+    end;
+    pi := FindProc('StrEnum');
+    if pi < 0 then Error(ctx + ': StrEnum not loaded');
+    Result := GenMakeCall6(pi, Procs[pi].RetType, exprNode,
+                widthNode, tblNode, -1, -1, -1);
   end
   else if TypeIsOrdinal(tk) and (tk <> tyChar) then
   begin
@@ -9186,6 +9218,45 @@ begin
           ASTLeft[ASTRight[ASTRight[argSeq]]] := GenMakeIntLit(8);   { align }
           ASTIVal[opNode] := FindProc('PXXRealloc');
         end;
+        node := AllocNode(AN_ASSIGN);
+        ASTLeft[node] := valNode; ASTRight[node] := opNode;
+      end
+      else if CaseEqual(name, 'WriteStr') and SoftIntrinsicOpen('WriteStr', qUnit) and
+              (Tokens[TokPos].Kind = tkLParen) then
+      begin
+        { WriteStr(s, a[:w[:d]], b, ...): Write into a string. Each argument
+          is formatted by TextStrArg -- the table Write to a Text file uses,
+          so every kind, width and the float default are Write's -- and the
+          pieces are concatenated into ONE value assigned to s at the end, so
+          an argument that reads s sees its old value. fpc 3.2.2 refuses a
+          WriteStr with no value (`Wrong number of parameters`), and so does
+          this. feature-b-writestr-and-readstr-are-missing-from-system }
+        Next; Expect(tkLParen, '(');
+        if CurTok.Kind <> tkIdent then Error('WriteStr: expected destination string variable');
+        valNode := ParseIntrinsicDestLValue(idx);
+        if CurTok.Kind <> tkComma then
+          Error('WriteStr: wrong number of parameters (a value to write is required)');
+        opNode := -1;
+        while Eat(tkComma) do
+        begin
+          ParseExpr; exprNode := SemBoolAsBoolean(CurASTNode);
+          stepsNode := -1;
+          decNode := -1;
+          if CurTok.Kind = tkColon then
+          begin
+            Next;
+            ParseExpr; stepsNode := CurASTNode;
+            if CurTok.Kind = tkColon then
+            begin
+              Next;
+              ParseExpr; decNode := CurASTNode;
+            end;
+          end;
+          argSeq := TextStrArg(exprNode, stepsNode, decNode, 'WriteStr');
+          if opNode < 0 then opNode := argSeq
+          else opNode := GenMakeBinop(tkPlus, opNode, argSeq, tyAnsiString);
+        end;
+        Expect(tkRParen, ')');
         node := AllocNode(AN_ASSIGN);
         ASTLeft[node] := valNode; ASTRight[node] := opNode;
       end

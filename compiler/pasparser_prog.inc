@@ -503,6 +503,7 @@ begin
          CaseEqual(name, 'LowerCase') or CaseEqual(name, 'UpperCase') or
          CaseEqual(name, 'Delete') or CaseEqual(name, 'Insert') or
          CaseEqual(name, 'Str') or CaseEqual(name, 'Val') or
+         CaseEqual(name, 'WriteStr') or
          CaseEqual(name, 'StringOfChar') or CaseEqual(name, 'SetString') or
          CaseEqual(name, 'IntToStr') or CaseEqual(name, 'FloatToStr') or
          CaseEqual(name, 'Format') or CaseEqual(name, 'Trim') or
