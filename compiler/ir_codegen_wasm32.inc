@@ -5359,6 +5359,9 @@ begin
     WasmVariantAddr(valNode);
     if WasmBodyBroken then Exit;
     WasmCall(WasmSlotForProc(hp), WriteVariantHelperName);
+    { The writer converts through the variant runtime, which can raise; check
+      as after any call. bug-a-wasm32-a-raise-inside-a-variant-operator-in-a-write-escapes-its-try }
+    WasmEmitExcCheck;
     Exit;
   end;
 
@@ -6805,6 +6808,15 @@ begin
   { The helper returns Int64 -- 0/1 for a compare, the destination ADDRESS
     otherwise. Both are i32 to everything downstream on a 32-bit target. }
   WasmOp($A7, 'i32.wrap_i64');
+  { ...and it can RAISE -- `v('abc') + 1` (EVariantError), a variant `div 0` --
+    so it owes the post-call exception check an ordinary call gets. It went
+    through WasmCallRtl, which (rightly, for allocators and ARC) adds none, so
+    the pending flag was set and nothing looked at it: inside `writeln(v + 1)`
+    the line still printed, the `except` never ran, and the program died at
+    exit with "Unhandled exception". As an assignment's source it happened to
+    be caught by the next call's check, which is why only a write showed it.
+    bug-a-wasm32-a-raise-inside-a-variant-operator-in-a-write-escapes-its-try }
+  WasmEmitPostCall(WT_I32, True);
 end;
 
 procedure WasmEmitStmt(node, blk: Integer);

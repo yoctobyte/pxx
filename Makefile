@@ -4811,6 +4811,11 @@ test-nilpy: $(COMPILER)
 	# A QWord boxes into a Variant as varQWord and reads unsigned. fpc 3.2.2.
 	./$(COMPILER) test/a_qword_boxes_into_a_variant_as_varqword.pas $(TESTTMP)/vqw26 > /dev/null
 	$(TESTTMP)/vqw26 | diff -u test/a_qword_boxes_into_a_variant_as_varqword.expected -
+	# A raise inside a Variant operator in a write reaches its except, on wasm32 too. fpc 3.2.2.
+	./$(COMPILER) test/a_raise_inside_a_variant_operator_in_a_write_is_caught.pas $(TESTTMP)/vrw26 > /dev/null
+	$(TESTTMP)/vrw26 | diff -u test/a_raise_inside_a_variant_operator_in_a_write_is_caught.expected -
+	./$(COMPILER) --target=wasm32 test/a_raise_inside_a_variant_operator_in_a_write_is_caught.pas $(TESTTMP)/vrw26.wasm > /dev/null
+	tools/run_target.sh wasm32 $(TESTTMP)/vrw26.wasm | diff -u test/a_raise_inside_a_variant_operator_in_a_write_is_caught.expected -
 	# PWideChar -> UnicodeString length, AnsiString(w) narrowing. fpc 3.2.2.
 	./$(COMPILER) test/wide_payload_pwidechar_and_narrowing_cast.pas $(TESTTMP)/wpn26 > /dev/null
 	$(TESTTMP)/wpn26 | diff -u test/wide_payload_pwidechar_and_narrowing_cast.expected -

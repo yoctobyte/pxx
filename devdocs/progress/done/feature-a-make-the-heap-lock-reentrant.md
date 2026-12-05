@@ -4,7 +4,7 @@ title: "Make the codegen heap lock reentrant — the half of the arena ticket th
 track: A
 type: feature
 prio: 60
-status: backlog
+status: done
 owner: frankH
 created: 2026-09-06
 found-by: owner (decision), vehicle filed by frankuser
@@ -382,3 +382,10 @@ resolution as the condition for lifting it.
 (eight counts off 0), and `-dPXX_NO_REENTRANT_HEAPLOCK` gives rc=212 with the
 heap-lock diagnosis at the first dyn-array walk. Three rows, three discriminating
 controls, one feature.
+
+## Closed 2026-12-06 (claude-pxx): it had landed
+
+The summary says "LANDED THE SAME DAY" and the last section says all three
+rows it was meant to close are done, each with a discriminating control.
+BSS_HEAP_OWNER and BSS_HEAP_DEPTH are on master (defs.inc, ir_codegen.inc).
+Only the folder had not moved.
