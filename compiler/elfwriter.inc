@@ -10666,13 +10666,87 @@ begin
   AppendChar(IncExpanded, #10);
 end;
 
+{ The build time for {$I %DATE%} / {$I %TIME%}: YYYY/MM/DD and HH:MM:SS as
+  fpc writes them, but in UTC (owner 2026-11-26: "you can keep utc for now";
+  fpc's are local time, so the strings differ from fpc's by the zone offset).
+  SOURCE_DATE_EPOCH wins when set, as in every reproducible-build toolchain.
+  Read once per compilation, so %DATE% and %TIME% agree with each other.
+  feature-p-date-and-time-include-macros-in-utc }
+var
+  PasBuildClockDone: Boolean;
+  PasBuildDate, PasBuildTime: AnsiString;
+
+function PasPad2(v: Int64): AnsiString;
+begin
+  if v < 10 then PasPad2 := '0' + AInt64ToStr(v) else PasPad2 := AInt64ToStr(v);
+end;
+
+function PasBuildClock(line: Integer): Boolean;
+var t, days, secs, z, era, doe, yoe, y, doy, mp, d, m, rc: Int64;
+    env: AnsiString; i: Integer;
+    ts: array[0..1] of Int64;
+begin
+  PasBuildClock := True;
+  if PasBuildClockDone then Exit;
+  t := -1;
+  env := PxxGetEnv('SOURCE_DATE_EPOCH');
+  if env <> '' then
+  begin
+    t := 0;
+    for i := 1 to Length(env) do
+    begin
+      if (env[i] < '0') or (env[i] > '9') then
+        ErrorAt(line, 'SOURCE_DATE_EPOCH is not a number of seconds: "' + env + '"');
+      t := t * 10 + (Ord(env[i]) - Ord('0'));
+    end;
+  end
+  else
+  begin
+    ts[0] := 0; ts[1] := 0;
+{$ifdef FPC}
+    t := FpTime;
+    rc := 0;
+{$else}
+{$if defined(CPUX86_64)}
+    rc := __pxxrawsyscall(228, 0, Int64(@ts[0]), 0, 0, 0, 0);   { clock_gettime(CLOCK_REALTIME) }
+    if rc = 0 then t := ts[0];
+{$elseif defined(CPUAARCH64)}
+    rc := __pxxrawsyscall(113, 0, Int64(@ts[0]), 0, 0, 0, 0);
+    if rc = 0 then t := ts[0];
+{$else}
+    rc := -38;
+{$endif}
+{$endif}
+    if (rc <> 0) or (t < 0) then
+    begin
+      PasBuildClock := False;
+      Exit;
+    end;
+  end;
+  { civil-from-days (H. Hinnant's algorithm), proleptic Gregorian }
+  days := t div 86400;
+  secs := t mod 86400;
+  z := days + 719468;
+  era := z div 146097;
+  doe := z - era * 146097;
+  yoe := (doe - doe div 1460 + doe div 36524 - doe div 146096) div 365;
+  y := yoe + era * 400;
+  doy := doe - (365 * yoe + yoe div 4 - yoe div 100);
+  mp := (5 * doy + 2) div 153;
+  d := doy - (153 * mp + 2) div 5 + 1;
+  if mp < 10 then m := mp + 3 else m := mp - 9;
+  if m <= 2 then y := y + 1;
+  PasBuildDate := AInt64ToStr(y) + '/' + PasPad2(m) + '/' + PasPad2(d);
+  PasBuildTime := PasPad2(secs div 3600) + ':' + PasPad2((secs div 60) mod 60) + ':' + PasPad2(secs mod 60);
+  PasBuildClockDone := True;
+end;
+
 { fpc's `{$I %NAME%}` compile-time info macro: the STRING it expands to, as
   fpc 3.2.2 answers it (measured, see the ticket's table). `nm` is the name
   without the percent signs, `selfPath` the file the directive sits in, `line`
-  its line there. %DATE% and %TIME% need a clock the compiler does not have yet
-  and are REFUSED, never left at 0: this used to compile `const d = ;` as the
-  Integer 0 with no word, because this pass left the directive "for the lexer"
-  and the lexer had no handler for it.
+  its line there. %DATE% and %TIME% come from PasBuildClock (UTC, or
+  SOURCE_DATE_EPOCH); where no clock can be read they are REFUSED, never left
+  at 0: this used to compile `const d = ;` as the Integer 0 with no word.
   bug-p-compile-time-info-macros-are-not-implemented-and-silently-yield-zero }
 function PasInfoMacro(const nm, selfPath: AnsiString; line: Integer): AnsiString;
 var k, slash: Integer; v: AnsiString;
@@ -10721,8 +10795,10 @@ begin
   end
   else if CaseEqual(nm, 'DATE') or CaseEqual(nm, 'TIME') then
   begin
-    ErrorAt(line, 'the include macro %' + nm + '% is not implemented in pxx (no compile-time clock yet); ' +
-               'fpc expands it to the build date/time. Use a const string instead');
+    if not PasBuildClock(line) then
+      ErrorAt(line, 'the include macro %' + nm + '% needs the build time, and this build of '
+                 + 'pxx cannot read a clock here; set SOURCE_DATE_EPOCH');
+    if CaseEqual(nm, 'DATE') then v := PasBuildDate else v := PasBuildTime;
   end
   else
   begin

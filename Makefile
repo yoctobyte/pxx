@@ -13972,9 +13972,17 @@ test-core: $(COMPILER)
 	@out=$$(printf 'program u;\nvar t: TParam;\nbegin WriteLn(SizeOf(t)); end.\n' > $(TESTTMP)/internalrecname_u.pas; ./$(COMPILER) $(TESTTMP)/internalrecname_u.pas $(TESTTMP)/internalrecname_u 2>&1); rc=$$?; \
 	 test "$$rc" = "1" && printf '%s\n' "$$out" | grep -q '^pascal26:2: error: unknown type: TParam' \
 	  || { echo "internalrecname_u: FAIL - rc=$$rc (want rc=1, unknown type: TParam; an undeclared compiler-internal name must not be a type)"; printf '%s\n' "$$out"; exit 1; }
-	@out=$$(printf 'program d;\nconst d = {$$I %%DATE%%};\nbegin WriteLn(d); end.\n' > $(TESTTMP)/infomacro_date.pas; ./$(COMPILER) $(TESTTMP)/infomacro_date.pas $(TESTTMP)/infomacro_date 2>&1); rc=$$?; \
-	 test "$$rc" = "1" && printf '%s\n' "$$out" | grep -q '^pascal26:2: error: the include macro %DATE% is not implemented' \
-	  || { echo "infomacro_date: FAIL - rc=$$rc (want rc=1 and the %DATE% refusal on line 2)"; printf '%s\n' "$$out"; exit 1; }
+	SOURCE_DATE_EPOCH=0 ./$(COMPILER) test/test_p_include_date_time_utc.pas $(TESTTMP)/infomacro_dt0 > /dev/null
+	tools/expect_same.sh infomacro_dt0 "$$($(TESTTMP)/infomacro_dt0)" "$$(printf '1970/01/01 00:00:00\n10 8')"
+	SOURCE_DATE_EPOCH=951782400 ./$(COMPILER) test/test_p_include_date_time_utc.pas $(TESTTMP)/infomacro_dt1 > /dev/null
+	tools/expect_same.sh infomacro_dt1 "$$($(TESTTMP)/infomacro_dt1)" "$$(printf '2000/02/29 00:00:00\n10 8')"
+	SOURCE_DATE_EPOCH=1764930645 ./$(COMPILER) test/test_p_include_date_time_utc.pas $(TESTTMP)/infomacro_dt2 > /dev/null
+	tools/expect_same.sh infomacro_dt2 "$$($(TESTTMP)/infomacro_dt2)" "$$(printf '2025/12/05 10:30:45\n10 8')"
+	SOURCE_DATE_EPOCH=4102444799 ./$(COMPILER) test/test_p_include_date_time_utc.pas $(TESTTMP)/infomacro_dt3 > /dev/null
+	tools/expect_same.sh infomacro_dt3 "$$($(TESTTMP)/infomacro_dt3)" "$$(printf '2099/12/31 23:59:59\n10 8')"
+	@out=$$(SOURCE_DATE_EPOCH=12x ./$(COMPILER) test/test_p_include_date_time_utc.pas $(TESTTMP)/infomacro_dtbad 2>&1); rc=$$?; \
+	 test "$$rc" = "1" && printf '%s\n' "$$out" | grep -q 'SOURCE_DATE_EPOCH is not a number of seconds' \
+	  || { echo "infomacro_dtbad: FAIL - rc=$$rc (want rc=1 and the SOURCE_DATE_EPOCH refusal)"; printf '%s\n' "$$out"; exit 1; }
 	# An ordinal TYPE as a whole array index (`array[Byte]`, `array[TKind]`,
 	# `array[Char]`, `array[Boolean]`) in a RECORD field, a CLASS field, and as
 	# dim 1 of an N-D field. The var section took these via ParseArrayDimBounds;
