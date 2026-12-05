@@ -20211,6 +20211,9 @@ test-core: $(COMPILER)
 	./$(COMPILER) --emit-obj --freestanding --private-runtime test/c_ms_abi_function_pointer_call.c $(TESTTMP)/cmsabi.o > /dev/null
 	gcc -no-pie -o $(TESTTMP)/cmsabi test/c_ms_abi_function_pointer_call_main.c $(TESTTMP)/cmsabi.o
 	tools/expect_same.sh cmsabi "$$($(TESTTMP)/cmsabi)" "12312345720"
+	# ms_abi function definition: Win64 entry stub in front of the SysV body (GRUB LoadFile2)
+	./$(COMPILER) test/c_ms_abi_function_definition_has_a_win64_entry.c $(TESTTMP)/cmsabidef > /dev/null
+	tools/expect_same.sh cmsabidef "$$($(TESTTMP)/cmsabidef)" "123456 40 21"
 	# sizeof "literal" in a braced initializer is an integer constant (gnulib regerror)
 	./$(COMPILER) test/c_sizeof_string_in_an_array_initializer.c $(TESTTMP)/csizeofstr > /dev/null
 	tools/expect_same.sh csizeofstr "$$($(TESTTMP)/csizeofstr)" "4 0 8 17 2"

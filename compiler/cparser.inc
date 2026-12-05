@@ -393,6 +393,8 @@ function CDeclCtorKind(typeIdx: Integer): Integer; forward;
 function CDeclUsed(typeIdx: Integer): Boolean; forward;
 function CTokIsMsAbi(k: Integer): Boolean; forward;
 function CDeclMsAbi(typeIdx: Integer): Boolean; forward;
+procedure CEmitMsAbiEntryStub(procIdx, nparams: Integer; const ptypes: array of TTypeKind;
+  retType: TTypeKind); forward;
 procedure CMarkUsedProc(procIdx: Integer); forward;
 procedure CRegisterCtor(procIdx, kind: Integer); forward;
 procedure CApplyProcSection(procIdx: Integer; const nm: AnsiString); forward;
@@ -23067,6 +23069,7 @@ var
   procUsed: Boolean;
   procNaked: Boolean;
   nakedText: AnsiString;
+  fnMsAbi: Boolean;   { __attribute__((ms_abi)) on this x86-64 function (off Windows) }
   procSecName: AnsiString;
   procSawStatic: Boolean;   { `static` on THIS definition: internal linkage }
   procSawInline, procSawExtern, procGnuInline: Boolean;   { C99 inline linkage (CNoteInlineLinkage) }
@@ -23150,13 +23153,12 @@ begin
   procVis := CDeclVisibility(TokPos - 1);
   procCtorKind := CDeclCtorKind(TokPos - 1);
   procUsed := CDeclUsed(TokPos - 1);
-  { ms_abi on a function itself (a body the firmware calls, or a direct
-    call to one) is not modelled; refused rather than compiled in SysV. Only
-    the indirect call through an ms_abi pointer is (ProcMsAbi). }
-  if (TargetArch = TARGET_X86_64) and (TargetKernel <> KERNEL_WINDOWS) and
-     CDeclMsAbi(TokPos - 1) then
-    Error('C: __attribute__((ms_abi)) on a function is not supported yet; '
-      + 'only a call through an ms_abi function pointer is (EFI protocol members)');
+  { ms_abi on a function itself: the firmware calls it (an EFI protocol
+    member GRUB implements, loader/efi/linux.c's LoadFile2). Its body gets a
+    Win64 entry stub (CEmitMsAbiEntryStub); a direct call from C to it is
+    refused in the IR_CALL arm. }
+  fnMsAbi := (TargetArch = TARGET_X86_64) and (TargetKernel <> KERNEL_WINDOWS) and
+     CDeclMsAbi(TokPos - 1);
   procNaked := CDeclTokFlag(TokPos - 1, $4000);
   procSecName := CDeclSectionName(TokPos - 1);
   { Default DT_NEEDED soname for an external with no explicit library: math
@@ -23868,6 +23870,9 @@ begin
   begin
     ProcVariadic[procIdx] := isVariadic;
     ProcCdecl[procIdx] := True;
+    { a prototype says ms_abi too: a call lowered before the body is seen
+      must already know (the IR_CALL refusal) }
+    if fnMsAbi then ProcMsAbi[procIdx] := True;
     { Classify named params by SysV class so va_start seeds gp_offset/fp_offset
       correctly: GP (int/ptr) named params consume GP save slots, FP (float/
       double) named params consume XMM save slots. Counting all named params as
@@ -24146,6 +24151,7 @@ begin
     Exit;
   end;
   SetProcBodyAddrHere(procIdx);
+  if fnMsAbi then CEmitMsAbiEntryStub(procIdx, nparams, ptypes, retType);
   
   { Save scope }
   savedSC := SymCount;
@@ -27917,6 +27923,63 @@ begin
     end;
     Inc(k);
   end;
+end;
+
+{ __attribute__((ms_abi)) on an x86-64 function off Windows: the caller (EFI
+  firmware) passes rcx, rdx, r8, r9 and then the stack above 32 bytes of shadow
+  space, and expects rdi, rsi and xmm6-xmm15 preserved. The body is compiled
+  as usual (System V); in front of it, at the function's own address, goes
+  a stub that saves what Win64 keeps, moves the arguments into the System V
+  registers and calls the body, which follows the stub directly:
+    push rdi; push rsi; sub rsp,168; movups [rsp+16*k], xmm(6+k) (k = 0..9)
+    mov rdi,rcx; mov rsi,rdx; mov rdx,r8; mov rcx,r9
+    mov r8,[rsp+224]; mov r9,[rsp+232]       (arguments 5 and 6, if any)
+    call body; movups xmm(6+k), [rsp+16*k]; add rsp,168; pop rsi; pop rdi; ret
+  rsp is 16-aligned at the call (8 + 16 + 168 below the entry), so the body
+  starts as a System V callee expects. Integer and pointer arguments only,
+  six at most, and no struct or float return: anything else is refused, not
+  passed wrong. }
+procedure CEmitMsAbiEntryStub(procIdx, nparams: Integer; const ptypes: array of TTypeKind;
+  retType: TTypeKind);
+var i, k, callPos: Integer;
+  procedure MsAbiXmm(store: Boolean; n, disp: Integer);
+  begin
+    if n >= 8 then EmitB($44);
+    EmitB($0F);
+    if store then EmitB($11) else EmitB($10);
+    EmitB($84 or ((n and 7) shl 3)); EmitB($24);
+    EmitB(disp and $FF); EmitB(0); EmitB(0); EmitB(0);
+  end;
+begin
+  if ProcVariadic[procIdx] then
+    Error('C: __attribute__((ms_abi)) on variadic ' + Procs[procIdx].Name + ' is not supported');
+  if nparams > 6 then
+    Error('C: __attribute__((ms_abi)) on ' + Procs[procIdx].Name
+      + ': more than 6 parameters is not supported yet');
+  for i := 0 to nparams - 1 do
+    if TypeIsFloat(ptypes[i]) or (ptypes[i] = tyRecord) then
+      Error('C: __attribute__((ms_abi)) on ' + Procs[procIdx].Name
+        + ': only integer and pointer parameters are supported so far');
+  if TypeIsFloat(retType) or (retType = tyRecord) then
+    Error('C: __attribute__((ms_abi)) on ' + Procs[procIdx].Name
+      + ': a float or struct return is not supported yet');
+  ProcMsAbi[procIdx] := True;
+  EmitB($57); EmitB($56);                                   { push rdi; push rsi }
+  EmitB($48); EmitB($81); EmitB($EC); EmitB(168); EmitB(0); EmitB(0); EmitB(0);  { sub rsp,168 }
+  for k := 0 to 9 do MsAbiXmm(True, 6 + k, 16 * k);
+  EmitB($48); EmitB($89); EmitB($CF);                       { mov rdi,rcx }
+  EmitB($48); EmitB($89); EmitB($D6);                       { mov rsi,rdx }
+  EmitB($4C); EmitB($89); EmitB($C2);                       { mov rdx,r8 }
+  EmitB($4C); EmitB($89); EmitB($C9);                       { mov rcx,r9 }
+  if nparams > 4 then
+  begin EmitB($4C); EmitB($8B); EmitB($84); EmitB($24); EmitB(224); EmitB(0); EmitB(0); EmitB(0); end;
+  if nparams > 5 then
+  begin EmitB($4C); EmitB($8B); EmitB($8C); EmitB($24); EmitB(232); EmitB(0); EmitB(0); EmitB(0); end;
+  EmitB($E8); callPos := CodeLen; EmitB(0); EmitB(0); EmitB(0); EmitB(0);
+  for k := 0 to 9 do MsAbiXmm(False, 6 + k, 16 * k);
+  EmitB($48); EmitB($81); EmitB($C4); EmitB(168); EmitB(0); EmitB(0); EmitB(0);  { add rsp,168 }
+  EmitB($5E); EmitB($5F); EmitB($C3);                       { pop rsi; pop rdi; ret }
+  Patch32(callPos, CodeLen - (callPos + 4));                { call: the body, right here }
 end;
 
 procedure CMarkUsedProc(procIdx: Integer);

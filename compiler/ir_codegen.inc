@@ -12502,6 +12502,10 @@ begin
     IR_CALL:
       begin
         procIdx := IRA[node];
+        if (procIdx >= 0) and (TargetArch = TARGET_X86_64) and
+           (TargetKernel <> KERNEL_WINDOWS) and ProcMsAbi[procIdx] then
+          Error('C: a direct call to __attribute__((ms_abi)) function ' + Procs[procIdx].Name
+            + ' is not supported yet (its address, as an EFI protocol member, is)');
         if procIdx >= 0 then
         begin
           { RESOLVED HERE, AGAINST THE CALLEE ITSELF, and the form is the point.

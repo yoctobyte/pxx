@@ -116,9 +116,9 @@ sha256sum, regexp and ls. The fixes this took, each with a row:
 - A GNU range designator with expression bounds (crangeexpr). gnulib's
   utf8_sb_map was all zero, so no bracket expression matched.
 
-Still gcc (9): the 7 `.intel_syntax` libgcrypt sha256/sha512 .S files
-(backlog-asm), loader/efi/linux.c (ms_abi function DEFINITIONS, refused
-rather than miscompiled; the callee side is not done), and
+Still gcc (8 after the ms_abi entry stub, row cmsabidef, which took
+loader/efi/linux.c to 524 with the boot still identical): the 7
+`.intel_syntax` libgcrypt sha256/sha512 .S files (backlog-asm) and
 video/readers/jpeg.c (float under --freestanding). lib/setjmp.S is used
 from gcc; frank-user's quoted-macro-arg fix should take it.
 
