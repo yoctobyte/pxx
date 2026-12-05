@@ -141,3 +141,28 @@ compared through gzio/xzio against the plain copy; md5, sha1, sha512 and crc32
 (md5 and crc32 checked against the host's md5sum and crc32 too); hexdump; cmp
 both ways; regexp with two capture groups; echo -e. The 532-object pxx build
 prints the same 27 lines as gcc.
+
+## i386-pc, 2026-12-05 (pxx2)
+
+All 513 C objects compile with pxx and the kernel and 294 modules link,
+after four i386 object-writer fixes (aliases, live externals, named
+sections, no .bss for extern-only arrays) and class-slot DCE on i386.
+frank-user's `--target=i386` now assembles all 16 32-bit .S files
+byte-identical to gas. A gcc baseline boots the wide script from an El
+Torito CD (/data/tmp/pxx2-grub/tools/bootpc-wide.sh; configure picked
+`-Wl,--image-base` for the kernel, so make runs with
+`TARGET_IMG_BASE_LDOPT=-Wl,-Ttext`, in the gcc tree too).
+
+The pxx build does not boot yet. Two blockers:
+
+1. **No -mregparm=3 / -mrtd.** GRUB i386-pc compiles every C file with
+   both: the first three integer args in eax/edx/ecx, and the callee pops
+   the rest (not for variadics). pxx's i386 C code generation has neither,
+   so pxx C and the hand-written .S (startup, BIOS calls, setjmp) disagree
+   at every call between them.
+2. **Kernel size.** grub-mkimage needs kernel + .bss below 0x68000 - 0x9000.
+   pxx: .text 257 KB, .data 68 KB, .bss 73 KB = 398 KB, about 10 KB over;
+   gcc -Os: 27 + 2 + 30 KB. Most of it is i386 code density (misc.o 51 KB
+   against 5.9 KB). Smaller wins: every object still carries ~1.5 KB of
+   runtime error/Variant strings no live code reads (no string-pool DCE)
+   and ~0.9 KB of runtime bodies.
