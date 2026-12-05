@@ -7365,6 +7365,12 @@ test-nilpy: $(COMPILER)
 	@# bug-p-a-conditional-set-constant-whose-terms-live-two-units-away-declines
 	@./$(COMPILER) test/test_p_a_conditional_set_constant_terms_one_unit_further.pas $(TESTTMP)/test_condset2_26
 	@tools/expect_same.sh test_condset2_26 "$$($(TESTTMP)/test_condset2_26 | tail -n 2)" "$$(printf 'fails=0\nCONDSET2 OK')"
+	@# `with p^ do init()` over a procedural FIELD (FPC globals.pas:1742): the
+	@# with-scoped name has to become a call when `(` follows, as `p^.init()`
+	@# does. fpc 3.2.2 the oracle.
+	@# bug-p-a-with-scoped-procedural-field-cannot-be-called-with-parentheses
+	@./$(COMPILER) test/with_scoped_procedural_field_call.pas $(TESTTMP)/withpfc26 > /dev/null
+	@$(TESTTMP)/withpfc26 | diff -u test/with_scoped_procedural_field_call.expected -
 	@# THE CONTROL THAT MUST NOT COMPILE, and it guards the direction that would
 	@# be WORSE than the bug: gating {$$error} on the pre-pass trades a false halt
 	@# for a SILENT one if the real pass stops raising it too, and {$$error} exists

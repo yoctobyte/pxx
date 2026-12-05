@@ -912,6 +912,21 @@ begin
           recName := UFldRec_[fldIdx];
           ASTTk[fieldNode] := Ord(tk);
           node := fieldNode;
+          { ...and CALLED, when it is a procedural field and a `(` follows:
+            `with p^ do init()` (FPC globals.pas:1742). The dotted spelling
+            `p^.init()` has its own arm in the selector walk; this one built the
+            field and stopped, so the statement parser met the `(` with a
+            non-call in hand -- `init is not a procedure or function`. Same
+            shared builder as every other procedural call, so defaults, open
+            array literals and a result suffix are the dotted spelling's.
+            bug-p-a-with-scoped-procedural-field-cannot-be-called-with-parentheses }
+          if (CurTok.Kind = tkLParen) and (not UFldIsArray[fldIdx]) and
+             (UFldProcSig[fldIdx] >= 0) and ((tk = tyPointer) or (tk = tyRecord)) then
+          begin
+            node := BuildIndirectCallAST(fieldNode, UFldProcSig[fldIdx], tk = tyRecord);
+            tk := Procs[UFldProcSig[fldIdx]].RetType;
+            recName := ProcRetRecId[UFldProcSig[fldIdx]];
+          end;
           withResolved := True;
           Break;
         end;
