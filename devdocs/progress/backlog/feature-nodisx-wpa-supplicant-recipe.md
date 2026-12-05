@@ -41,3 +41,10 @@ netlink, then fails on the missing interface.
 
 Left: the real check, joining a WPA2-PSK network (pixx-7c on ford); iw
 (optional) not done; SAE/WPA3 not configured.
+
+Daemon path (2026-12-05), no hardware: `wpa_supplicant -B -g SOCK -P PID`
+with no interface, then wpa_cli -g over the unix socket. pxx's build and
+gcc's behave the same: it daemonizes, the pidfile names the live process,
+`ping` answers PONG, `interface_add` of a missing interface answers FAIL,
+`terminate` exits and removes the pidfile and the socket. (CONFIG_DEBUG_FILE
+is off, so -f is not available.)
