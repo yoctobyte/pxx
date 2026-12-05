@@ -20191,6 +20191,11 @@ test-core: $(COMPILER)
 	tools/expect_same.sh cprivrt_und "$$(nm -u $(TESTTMP)/cprivrt.o | wc -l)" "0"
 	gcc -no-pie -o $(TESTTMP)/cprivrt test/c_private_runtime_exports_only_the_program_main.c $(TESTTMP)/cprivrt.o
 	tools/expect_same.sh cprivrt "$$($(TESTTMP)/cprivrt)" "14"
+	# RELA fields hold zero, as gas writes them (GRUB adds the field to S+A-P)
+	./$(COMPILER) --emit-obj --function-sections test/c_rela_fields_are_zero.c $(TESTTMP)/crelaz.o > /dev/null
+	tools/expect_same.sh crelaz_fields "$$(python3 tools/check_rela_fields_zero.py $(TESTTMP)/crelaz.o)" "0"
+	gcc -no-pie -o $(TESTTMP)/crelaz test/c_rela_fields_are_zero_main.c $(TESTTMP)/crelaz.o
+	tools/expect_same.sh crelaz "$$($(TESTTMP)/crelaz)" "34"
 	# the overflow builtins where there is no __int128 (i386, arm32): exact
 	# against gcc -m32 for 8..64-bit signed/unsigned operands and results
 	./$(COMPILER) --target=i386 test/c_overflow_builtins_without_int128.c $(TESTTMP)/covf386 > /dev/null

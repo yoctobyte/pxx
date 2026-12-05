@@ -5802,6 +5802,20 @@ var i, c, n: Integer;
     cutOf: array of Integer;
     sPos, sAdd: array of Int64; sSym, sTyp, fill: array of Integer;
 begin
+  { A RELA field holds ZERO, as gas writes it, not the displacement the call
+    or lea was baked with. GNU ld and pxx --link ignore the bytes (S+A-P
+    overwrites them), but GRUB does not: grub-mkimage and its module loader
+    (kern/x86_64/dl.c) compute *field + A + S - P, so a baked displacement
+    was counted twice -- every intra-object call in a pxx GRUB module
+    landed elsewhere (grub_pci_iterate returning before its first hook, a
+    3500-page allocation). Last use of these bytes is ObjPushCodeRefs'
+    stale check above. x86-64 only: aarch64 has instruction-field types. }
+  if TargetArch = TARGET_X86_64 then
+    for i := 0 to ObjRelCount - 1 do
+      case ObjRelType[i] of
+        1: for n := 0 to 7 do Code[ObjRelPos[i] + n] := 0;         { R_X86_64_64 }
+        2, 4, 9, 10, 11: for n := 0 to 3 do Code[ObjRelPos[i] + n] := 0;  { PC32 PLT32 GOTPCREL 32 32S }
+      end;
   for c := 0 to ObjCutCount - 1 do ObjCutRelN[c] := 0;
   SetLength(cutOf, ObjRelCount);
   for i := 0 to ObjRelCount - 1 do
