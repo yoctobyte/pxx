@@ -1442,7 +1442,9 @@ should not read it to find out what to do. Grep it freely._
 | bug-frozen-string-unsupported-riscv32-xtensa | A | 55 | bug | bug: frozen inline strings (string[N]) are not implemented on riscv32 / xtensa | — |
 | bug-gas-a-64-bit-immediate-was-truncated-to-32-bits | C | 5 | bug | The GNU as frontend truncated every constant immediate to 32 bits: `mov $0x0101010101010101,%r9` assembled as `mov $0x01010101`, and `mov $0x80000000,%rax` / `mov $0xffffffff,%rax` as sign-extended negatives. NetBSD's memset.S filled with the wrong pattern. | — |
 | bug-gas-an-indirect-branch-in-code32 | A | 45 | bug |  | — |
+| bug-gas-code32-absolute-addresses-take-the-long-form | A | 30 | bug |  | — |
 | bug-gas-indirect-ljmp-and-a-scale-with-no-index | A | 55 | bug |  | — |
+| bug-gas-push-immediate-ignored-its-width-suffix | A | 60 | bug |  | — |
 | bug-gas-the-no-paste-byte-is-left-in-asm-source | A | 60 | bug |  | — |
 | bug-gas-the-preprocessor-paint-byte-splits-an-asm-token | A | 70 | bug | In a .S file, `#define cfi_startproc .cfi_startproc` then `cfi_startproc` failed with 'directive . is not supported'. The preprocessor marks an identifier its own macro produced with a #1 byte (blue paint, C 6.10.3.4). The C lexer skips it, but the assembler read `.`, #1, `cfi_startproc`. GasAssemble now drops #1 after preprocessing. Test: test/gas_frontend_libffi_shapes.S (`#define globl .globl`), check_gas_frontend.sh step 7. | — |
 | bug-gas-the-shared-runtime-header-is-forced-into-assembly | A | 70 | bug | `--shared-runtime` adds a forced `#include \"pxx/shared_runtime.h\"`. It was forced into .S sources too, where crtl's include directory isn't searched ('C include file not found'), and the header is C declarations anyway. It is skipped now when CPAsmSource is set. Test: check_gas_frontend.sh step 7 assembles test/gas_frontend_libffi_shapes.S with --shared-runtime and wants the same .text. | — |

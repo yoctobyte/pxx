@@ -331,9 +331,15 @@ One epilogue tail per body: a second or later return jumps to the first
 return's restores + canary check + `leave; ret` (X64EpiTailPos). pxx had a
 full 19-byte stack-protector check at every return, 4,069 checks in 779
 protected kernel functions (gcc: 925 in 601). Text 1,378,004 -> 1,311,765.
-Not yet looked at: pxx protects 779 functions where gcc's strong rule picks
-601 (c_ssp26_rule agrees with gcc on its own cases, so some kernel shape
-differs).
+The 779 vs 601 is NOT a rule difference (2026-12-05, per function, by the
+__stack_chk_guard relocation in each .o): of the 282 functions only pxx
+protects, 209 do not exist in gcc's objects (inlined into callers, which gcc
+then protects instead, or not), 20 are protected in a gcc .part/.isra clone,
+and the rest are the shape `uint32_t r[4]; cpuid(n, 0, r); ... r[2] ...`:
+gcc inlines the helper, scalar-replaces the array, and nothing is left in
+memory to protect. pxx keeps the array addressable, and protecting it is
+right. Closing this gap means inlining small static helpers and scalar
+replacement, not changing the protector rule.
 
 Biggest remaining bucket: 367 KB of `mov` to/from [rbp] slots, 25% of the
 code, which is the register allocator's job. Also seen: `and rsp, -16`
