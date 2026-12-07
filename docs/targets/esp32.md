@@ -6,7 +6,9 @@ order: 65
 # ESP32 and Microcontroller Targets
 
 PXX cross-compiles Pascal, C and Nil Python to the two ESP32 CPU families
-with no vendor compiler in the loop:
+with no vendor compiler in the loop. Pascal and Nil Python become native
+code, linked into the firmware as an ESP-IDF component: there is no
+interpreter on the chip.
 
 | Chip | CPU | PXX target | How far it has been tested |
 | --- | --- | --- | --- |
