@@ -1,0 +1,12 @@
+lbf rc 0
+lbf no newline 0
+lbf to the newline 4
+lbf to the last newline 10
+lbf closed 11
+fbf rc 0
+fbf pending 0
+fbf flushed 8
+fbf caller buffer rc 0
+setbuf NULL 3
+setlinebuf 2
+bad mode 1

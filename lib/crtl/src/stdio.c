@@ -149,7 +149,7 @@ struct _IO_FILE {   /* glibc's and musl's tag; see include/stdio.h */
      written three bytes at a time, where glibc makes 3. Flushed by fflush,
      fclose, a seek, a read on the same stream, setvbuf(_IONBF) and exit;
      ftell counts what is pending. feature-c-crtl-stdio-buffering-and-setvbuf */
-  int wbuffered;
+  int wbuffered;         /* 0 writes through, 1 full (_IOFBF), 2 line (_IOLBF) */
   unsigned char *wbuf;  /* PXX_WBUF_SIZE bytes, allocated on first write */
   int wlen;             /* bytes pending in wbuf */
 };
@@ -1051,6 +1051,18 @@ static long __crtl_fdwrite(FILE *f, const void *p, unsigned long n) {
   }
   memcpy(f->wbuf + f->wlen, p, n);
   f->wlen += (int)n;
+  /* line buffered (setvbuf _IOLBF, setlinebuf): everything up to the LAST
+     newline is written; what follows it stays pending, as under glibc. */
+  if (f->wbuffered == 2) {
+    int k = f->wlen;
+    while (k > 0 && f->wbuf[k - 1] != '\n') k--;
+    if (k > 0) {
+      int rest = f->wlen - k;
+      if (__crtl_fdwrite_raw(f, f->wbuf, (unsigned long)k) < 0) { f->wlen = 0; return -1; }
+      if (rest) memmove(f->wbuf, f->wbuf + k, (size_t)rest);
+      f->wlen = rest;
+    }
+  }
   return (long)n;
 }
 
@@ -1659,6 +1671,14 @@ void clearerr(FILE *stream) { stream->err = 0; stream->eof = 0; }
    that checks the result that its buffer and mode had been adopted when nothing
    had happened: a silent wrong answer. The caller's buffer is never retained.
    Real buffering is feature-c-crtl-stdio-buffering-and-setvbuf. */
+/* _IOFBF and _IOLBF are honoured on the streams that CAN buffer -- the ones
+   fopen/fdopen/popen made on a descriptor above 2 -- and refused (-1) on
+   stdin/stdout/stderr, descriptors 0-2 and memory streams, which still write
+   through because Pascal's writeln writes fd 1 and 2 itself (the ordering
+   problem in feature-b-buffered-text-io-and-settextbuf). A caller's buffer and
+   size are not used: C lets an implementation keep its own ("may be used"),
+   and every buffered stream here already has PXX_WBUF_SIZE bytes.
+   feature-c-crtl-stdio-buffering-and-setvbuf */
 int setvbuf(FILE *stream, char *buf, int mode, size_t size)
 {
     (void)buf; (void)size;
@@ -1670,13 +1690,28 @@ int setvbuf(FILE *stream, char *buf, int mode, size_t size)
         stream->wbuffered = 0;   /* and writes */
         return 0;
     }
-    return -1;   /* _IOFBF, _IOLBF: not available; anything else: invalid mode */
+    if (mode != _IOFBF && mode != _IOLBF) return -1;   /* invalid mode */
+    if (!stream->heap || stream->fmem || stream->fd <= 2 ||
+        stream == stdin || stream == stdout || stream == stderr)
+        return -1;   /* writes through; see above */
+    if (__crtl_wflush(stream) < 0) return -1;
+    stream->rbuffered = 1;
+    stream->wbuffered = mode == _IOLBF ? 2 : 1;
+    return 0;
 }
-void setbuf(FILE *stream, char *buf) { (void)stream; (void)buf; }
-/* BSD's line-buffering request. Returns nothing, so it cannot fail like
-   setvbuf does; a stream that writes straight through already delivers every
+/* setbuf(s, NULL) is setvbuf(s, NULL, _IONBF, 0) and setbuf(s, buf) is
+   _IOFBF (C11 7.21.5.5). setbuf returns nothing, so a refused _IOFBF on a
+   stream that writes through stays as it is. */
+void setbuf(FILE *stream, char *buf) {
+    if (!stream) return;
+    (void)setvbuf(stream, buf, buf ? _IOFBF : _IONBF, BUFSIZ);
+}
+/* BSD's line-buffering request. Returns nothing; on a stream that writes
+   straight through it changes nothing, and that stream already delivers every
    line at least as early as line buffering would. */
-void setlinebuf(FILE *stream) { (void)stream; }
+void setlinebuf(FILE *stream) {
+    if (stream) (void)setvbuf(stream, NULL, _IOLBF, 0);
+}
 
 /* ---- the _unlocked family ------------------------------------------------- */
 

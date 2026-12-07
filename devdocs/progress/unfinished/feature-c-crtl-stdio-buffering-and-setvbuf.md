@@ -3,7 +3,7 @@ track: C
 prio: 55
 type: feature
 blocked-by: []
-summary: "STATE 2026-12-07 (claude-pxx): the WRITE half for fopen/fdopen/popen streams on a descriptor above 2 is DONE -- a 4 KB write buffer, flushed by fflush (and fflush(NULL)), fclose, seeks, a read on the same stream, setvbuf(_IONBF) and exit; ftell counts pending bytes. Those streams cannot interleave with Pascal writeln, which writes fd 1/2 itself, so this needed no flush registry. 30,014 write(2) -> 34 for a 200x150 PPM written a pixel per fwrite (reported by the Rainyday session). Guard: test/c_crtl_fopen_writes_are_buffered.c. WHAT REMAINS: stdout/stderr, which still write through (the writeln ordering and the flush registry below), and a setvbuf that honours _IOFBF/_IOLBF and a caller buffer; c_crtl_setvbuf_is_honest still holds."
+summary: "STATE 2026-12-07 (claude-pxx): the WRITE half for fopen/fdopen/popen streams on a descriptor above 2 is DONE -- a 4 KB write buffer, flushed by fflush (and fflush(NULL)), fclose, seeks, a read on the same stream, setvbuf(_IONBF) and exit; ftell counts pending bytes. Those streams cannot interleave with Pascal writeln, which writes fd 1/2 itself, so this needed no flush registry. 30,014 write(2) -> 34 for a 200x150 PPM written a pixel per fwrite (reported by the Rainyday session). Guard: test/c_crtl_fopen_writes_are_buffered.c. setvbuf _IOFBF/_IOLBF, setbuf and setlinebuf are honoured on those streams (2026-12-07, line mode writes to the last newline as glibc does). WHAT REMAINS: stdout/stderr, which still write through and still refuse _IOFBF/_IOLBF (the writeln ordering and the flush registry below); c_crtl_setvbuf_is_honest still holds for them."
 status: unfinished
 owner: 
 ---
@@ -146,3 +146,24 @@ Not done: stdout/stderr, and setvbuf's _IOFBF/_IOLBF (still refused,
 honestly). Same caveat as glibc: a buffered stream's bytes are not in the
 file until a flush, so a program that forks or calls _exit with unflushed
 writes behaves as it would under glibc, not as it did here.
+
+## 2026-12-07 (claude-pxx): setvbuf's modes on the streams that buffer
+
+- `setvbuf(f, buf, _IOFBF|_IOLBF, size)` returns 0 and selects that mode on a
+  stream fopen/fdopen/popen made on a descriptor above 2. stdin, stdout,
+  stderr, descriptors 0-2 and memory streams still answer -1: they write
+  through, for the writeln reason above. The caller's buffer and size are not
+  used (C: the array "may be used"); the stream keeps its own 4 KB.
+- Line mode (`wbuffered = 2`): each write sends everything up to the LAST
+  newline and keeps the tail pending, which is what glibc does and what a
+  reader of the file can see.
+- `setbuf(f, NULL)` is now `_IONBF` and `setbuf(f, buf)` is `_IOFBF`, per C11
+  7.21.5.5. It was a no-op: once fopen streams buffered, a program that asked
+  for an unbuffered file with `setbuf(f, NULL)` got a buffered one. Measured:
+  0 bytes on disk after `fputs("xyz")`, glibc 3. `setlinebuf` is `_IOLBF`.
+- Test: test/c_crtl_setvbuf_modes_on_a_file.c reads the file back through a
+  second descriptor after each step; its .expected is glibc's output, and with
+  master's stdio.c 8 of its 12 lines differ.
+- Not compared: glibc writes through a 64-byte caller buffer even with no
+  newline (measured); the test checks only the return code with a caller
+  buffer.

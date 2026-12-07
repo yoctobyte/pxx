@@ -21271,6 +21271,8 @@ test-core: $(COMPILER)
 	# FILEs from fopen buffer their writes: bytes, order, flush points, exit (gcc).
 	./$(COMPILER) test/c_crtl_fopen_writes_are_buffered.c $(TESTTMP)/cfwbuf > /dev/null
 	tools/expect_same.sh cfwbuf "$$($(TESTTMP)/cfwbuf $(TESTTMP)/cfwbuf.end; $(TESTTMP)/cfwbuf $(TESTTMP)/cfwbuf.end check)" "$$(cat test/c_crtl_fopen_writes_are_buffered.expected)"
+	./$(COMPILER) test/c_crtl_setvbuf_modes_on_a_file.c $(TESTTMP)/csvmode > /dev/null
+	tools/expect_same.sh csvmode "$$($(TESTTMP)/csvmode $(TESTTMP))" "$$(cat test/c_crtl_setvbuf_modes_on_a_file.expected)"
 	# THE OTHER HALF OF THE RISCV32 THIRD, and it is not about aggregates: an
 	# 8-byte-ALIGNED variadic slot starts on an EVEN register, for a plain
 	# `double` and an `int64` as much as for a record. riscv32 applied that
