@@ -233,3 +233,36 @@ reference bindings and assignments. Virtuals of B keep working through B's
 own vptr. Refused: overriding a virtual of a further base (needs a
 this-adjusting thunk), virtual inheritance. Row cpp_multi
 (test/cpp_multiple_inheritance.cpp), equal to g++.
+
+### 2026-12-07 (claude-dupwt): where the lowering stands, and where it stops
+
+Everything Cfront itself lowered to C is now lowered, each feature with a
+row equal to g++ 15.2:
+
+| Cfront | feature | row |
+|---|---|---|
+| 1.x | classes, members, ctors/dtors, new/delete, overloading, references, defaults | cpp_basic |
+| 1.x | static members, namespaces (later C++, same mechanism) | cpp_statns |
+| 2.0 | operator overloading | cpp_ops |
+| 2.0 | copy constructors, value semantics, temporaries, NRVO | cpp_copy |
+| 2.0 | arrays of objects, new[]/delete[] | cpp_arrays |
+| 2.0 | conversion operators | cpp_convop |
+| 2.0 | multiple inheritance (non-virtual) | cpp_multi |
+| 3.0 | class templates | cpp_ctpl |
+| 3.0 | function templates, deduced and explicit | cpp_ftpl |
+| C++11 | aliases, scoped enums, nested types, friends, auto, range for, member initialisers | cpp_modern, cpp_rangefor |
+
+Where a source-to-C rewrite runs out -- refused by name, never miscompiled:
+
+- Exceptions. This is where Cfront stopped too (Cfront 4.0 was abandoned
+  over them). Lowerable in principle with setjmp/longjmp plus a registry of
+  live objects per frame, but every call becomes a possible exit and every
+  object needs unwind bookkeeping; not a rewrite, a runtime.
+- Overriding a virtual of a further base, and virtual inheritance: need
+  this-adjusting thunks and virtual-base offsets in the vtable. Mechanical
+  but a vtable redesign.
+- Lambdas: a capturing lambda is a struct plus a function (lowerable);
+  not started.
+- The standard library: a library, not a language feature; out of scope.
+- Template specialisation, member templates, dependent names
+  (`typename T::x`): extend the token-level instantiation.
