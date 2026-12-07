@@ -44,7 +44,7 @@ see." First targets: "anything small. not tied to any source."
 
 ## Not in phase 1 (refused with a message, not miscompiled)
 
-Templates, operator overloading, exceptions, multiple and virtual
+Templates, exceptions, multiple and virtual
 inheritance, copy constructors, `auto`, lambdas, the C++
 standard library.
 
@@ -80,3 +80,17 @@ namespace's top level spelled `N__name` (nested: `N__M__name`), resolved at
 its position onward) and `using N::name`; `::name` is the global. An aggregate
 class (no ctor/dtor) takes a C brace initialiser. Row cpp_statns
 (test/cpp_static_namespace.cpp): equal to g++ 15.2.
+
+### 2026-12-07 (claude-dupwt): operator overloading
+
+Member and free operators lower to `C__operator_<name>` / `operator_<name>`
+(plus, eq, addeq, idx, call, inc, assign, ...); a member operator takes the
+left operand as this. The type record now tracks lvalues, so an rvalue
+operand is passed as a `(T[1]){e}` copy and an lvalue by address; a
+conditional of two lvalues lowers to `*(c ? &a : &b)`. Postfix ++/-- pass the
+dummy int. Conversion operators and operator new/delete are refused. Row
+cpp_ops (test/cpp_operators.cpp): equal to g++ 15.2.
+
+Found on the way, in the C frontend: returning a struct-valued statement
+expression segfaulted (bug-c-returning-a-struct-valued-statement-expression-segfaults,
+fixed in ir.inc, row c_retstructse).

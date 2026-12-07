@@ -20469,6 +20469,16 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cpp_statns: g++ absent, NOT verified ==="; \
 	fi
+	@# operator overloading, equal to g++
+	./$(COMPILER) test/cpp_operators.cpp $(TESTTMP)/cpp_ops > /dev/null
+	@if g++ -w -o $(TESTTMP)/cpp_ops_gxx test/cpp_operators.cpp 2>/dev/null; then \
+	  tools/expect_same.sh cpp_ops "$$($(TESTTMP)/cpp_ops)" "$$($(TESTTMP)/cpp_ops_gxx)" || exit 1; \
+	else \
+	  echo "=== cpp_ops: g++ absent, NOT verified ==="; \
+	fi
+	@# returning a struct-valued statement expression (the C++ frontend's temporaries)
+	./$(COMPILER) test/c_return_struct_stmt_expr.c $(TESTTMP)/c_retstructse > /dev/null
+	@tools/expect_same.sh c_retstructse "$$($(TESTTMP)/c_retstructse)" "3 4 9 10 1"
 	@# ...and what it does not lower yet is refused by name, not miscompiled
 	@printf 'template <class T> T id(T x) { return x; }\nint main() { return 0; }\n' > $(TESTTMP)/cpp_refuse.cpp
 	@tools/expect_same.sh cpp_refuse_template "$$(./$(COMPILER) $(TESTTMP)/cpp_refuse.cpp $(TESTTMP)/cpp_refuse 2>&1 | head -1)" 'pascal26:1: error: C++: line 1: "template" is not supported yet'

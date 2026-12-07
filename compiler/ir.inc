@@ -18881,6 +18881,20 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       end
       else
       begin
+        { `return (a, b)` -- and `return ({ ...; s; })`, which the C parser
+          models as a comma -- from a function returning a STRUCT: the record
+          return copies from the value's ADDRESS and a comma has none, so it
+          segfaulted. Peel the comma as the `x = (a, b)` assignment does: run
+          the left operands for effect, return the right one. The C++ frontend
+          returns its temporaries this way.
+          bug-c-returning-a-struct-valued-statement-expression-segfaults }
+        if (ASTLeft[node] <> -1) and (CurProc >= 0) and (Procs[CurProc].RetSymIdx >= 0) and
+           (Syms[Procs[CurProc].RetSymIdx].TypeKind = tyRecord) then
+          while ASTKind[ASTLeft[node]] = AN_COMMA do
+          begin
+            IRDiscardValue(ASTLeft[ASTLeft[node]], IRLowerForEffect(ASTLeft[ASTLeft[node]]));
+            ASTLeft[node] := ASTRight[ASTLeft[node]];
+          end;
         if ASTLeft[node] <> -1 then
         begin
           { `return <variant>` from a function with a SCALAR result: unbox

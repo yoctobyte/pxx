@@ -39,6 +39,7 @@ type
     Ptr: Integer;       { pointer depth }
     Ref: Boolean;       { a reference (lowered to a pointer) }
     Cls: Integer;       { class index when Base names a class, else -1 }
+    Lval: Boolean;      { the expression is an lvalue (its address may be taken) }
   end;
 
 var
@@ -549,11 +550,76 @@ begin
   end;
 end;
 
+{ ---- operators ----------------------------------------------------------------
+  `operator+` is the function operator_plus; a member operator takes the left
+  operand as this. }
+
+function CxOpSuffix(const sym: AnsiString): AnsiString;
+begin
+  if sym = '+' then Result := 'plus' else if sym = '-' then Result := 'minus'
+  else if sym = '*' then Result := 'mul' else if sym = '/' then Result := 'div'
+  else if sym = '%' then Result := 'mod' else if sym = '==' then Result := 'eq'
+  else if sym = '!=' then Result := 'ne' else if sym = '<' then Result := 'lt'
+  else if sym = '>' then Result := 'gt' else if sym = '<=' then Result := 'le'
+  else if sym = '>=' then Result := 'ge' else if sym = '+=' then Result := 'addeq'
+  else if sym = '-=' then Result := 'subeq' else if sym = '*=' then Result := 'muleq'
+  else if sym = '/=' then Result := 'diveq' else if sym = '%=' then Result := 'modeq'
+  else if sym = '[]' then Result := 'idx' else if sym = '()' then Result := 'call'
+  else if sym = '!' then Result := 'not' else if sym = '~' then Result := 'compl'
+  else if sym = '<<' then Result := 'shl' else if sym = '>>' then Result := 'shr'
+  else if sym = '=' then Result := 'assign' else if sym = '++' then Result := 'inc'
+  else if sym = '--' then Result := 'dec' else if sym = '&&' then Result := 'land'
+  else if sym = '||' then Result := 'lor' else if sym = '&' then Result := 'and'
+  else if sym = '|' then Result := 'or' else if sym = '^' then Result := 'xor'
+  else if sym = '&=' then Result := 'andeq' else if sym = '|=' then Result := 'oreq'
+  else if sym = '^=' then Result := 'xoreq' else if sym = '<<=' then Result := 'shleq'
+  else if sym = '>>=' then Result := 'shreq'
+  else Result := '';
+end;
+
+{ an `operator@(` in a..b: its "(" (lp), its function name, the index of the
+  `operator` token }
+function CxOperatorAt(a, b: Integer; var lp: Integer; var nm: AnsiString; var at: Integer): Boolean;
+var i: Integer;
+    sym, suf: AnsiString;
+begin
+  Result := False;
+  for i := a to b do
+    if CxIsId(i) and (CxT(i) = 'operator') then
+    begin
+      at := i;
+      if CxIsP(i + 1, '(') and CxIsP(i + 2, ')') and CxIsP(i + 3, '(') then
+      begin
+        sym := '()';
+        lp := i + 3;
+      end
+      else if CxIsP(i + 1, '[') and CxIsP(i + 2, ']') then
+      begin
+        sym := '[]';
+        lp := i + 3;
+      end
+      else
+      begin
+        sym := CxT(i + 1);
+        lp := i + 2;
+      end;
+      if not CxIsP(lp, '(') or (CxTokKind[i + 1] <> CXK_PUNCT) then
+        ErrorNoPos('C++: line ' + AIntToStr(CxTokLine[i]) + ': operator ' + CxT(i + 1) +
+                   ' (a conversion, new or delete operator) is not supported yet');
+      suf := CxOpSuffix(sym);
+      if suf = '' then
+        ErrorNoPos('C++: line ' + AIntToStr(CxTokLine[i]) + ': operator' + sym + ' is not supported yet');
+      nm := 'operator_' + suf;
+      Result := True;
+      Exit;
+    end;
+end;
+
 { ---- types ------------------------------------------------------------------- }
 
 procedure CxTyClear(var t: TCxTy);
 begin
-  t.Base := ''; t.Ptr := 0; t.Ref := False; t.Cls := -1;
+  t.Base := ''; t.Ptr := 0; t.Ref := False; t.Cls := -1; t.Lval := False;
 end;
 
 function CxTyIsArith(const t: TCxTy): Boolean;
@@ -1180,12 +1246,7 @@ begin
       end;
       lText[n] := txt;
       lTy[n] := ty;
-      { an lvalue: a name, a deref, a member, an index -- not a call or literal }
-      ch := ' ';
-      if Length(txt) > 0 then ch := txt[Length(txt)];
-      lLval[n] := (CxP = st + 1) and CxIsId(st) or
-                  ((ch <> ')') and (CxTokKind[st] <> CXK_NUM) and (CxTokKind[st] <> CXK_STR) and
-                   (CxTokKind[st] <> CXK_CHR));
+      lLval[n] := ty.Lval;
       Inc(n);
       if CxIsP(CxP, ',') then begin Inc(CxP); Continue; end;
       if CxIsP(CxP, ')') then Break;
@@ -1235,14 +1296,27 @@ end;
 { a method call on a receiver: recvPtr is a pointer-valued C expression of
   class rc; direct is True when the static type is exact (an object, not a
   pointer or reference), which makes even a virtual call direct }
+procedure CxMethodInvoke(const recvPtr: AnsiString; rc: Integer; const nm: AnsiString;
+                         direct: Boolean; var txt: AnsiString; var ty: TCxTy); forward;
+
 procedure CxMethodCall(const recvPtr: AnsiString; rc: Integer; const nm: AnsiString;
                        direct: Boolean; var txt: AnsiString; var ty: TCxTy);
+var owner: Integer;
+begin
+  owner := CxMethodOwner(rc, nm);
+  if owner < 0 then CxErr('class ' + CxClsName[rc] + ' has no method ' + nm);
+  CxParseArgs;
+  CxMethodInvoke(recvPtr, rc, nm, direct, txt, ty);
+end;
+
+{ the call itself, the arguments already in CxArg* }
+procedure CxMethodInvoke(const recvPtr: AnsiString; rc: Integer; const nm: AnsiString;
+                         direct: Boolean; var txt: AnsiString; var ty: TCxTy);
 var owner, f: Integer;
     tmp, args, fnTy: AnsiString;
 begin
   owner := CxMethodOwner(rc, nm);
   if owner < 0 then CxErr('class ' + CxClsName[rc] + ' has no method ' + nm);
-  CxParseArgs;
   { search the whole chain for the best overload: start at the owner }
   f := CxResolve(owner, nm);
   if f < 0 then CxErr('no overload of ' + CxClsName[owner] + '::' + nm + ' takes these arguments');
@@ -1268,6 +1342,81 @@ begin
   begin
     txt := '(*' + txt + ')';
     ty.Ref := False;
+    ty.Lval := True;
+  end;
+end;
+
+{ the address of an operand: an lvalue's own, an rvalue's copy }
+function CxAddrOf(const txt: AnsiString; const ty: TCxTy): AnsiString;
+begin
+  if ty.Lval then Result := '&(' + txt + ')'
+  else Result := '(' + CxTyC(ty) + '[1]){' + txt + '}';
+end;
+
+procedure CxSetArg(k: Integer; const txt: AnsiString; const ty: TCxTy);
+begin
+  if k >= Length(CxArgText) then
+  begin
+    SetLength(CxArgText, k + 16);
+    SetLength(CxArgTy, k + 16);
+    SetLength(CxArgLval, k + 16);
+  end;
+  CxArgText[k] := txt;
+  CxArgTy[k] := ty;
+  CxArgLval[k] := ty.Lval;
+end;
+
+function CxIsObj(const t: TCxTy): Boolean;
+begin
+  Result := (t.Cls >= 0) and (t.Ptr = 0);
+end;
+
+{ an overloaded operator applied to operands (nArgs = 1 or 2; for a postfix
+  ++/-- a dummy int follows): True and the call in txt/ty, or False when no
+  operator of that name fits }
+function CxTryOp(const sym: AnsiString; nArgs: Integer; const at, bt: AnsiString;
+                 const aty, bty: TCxTy; postfix: Boolean; var txt: AnsiString; var ty: TCxTy): Boolean;
+var nm: AnsiString;
+    f: Integer;
+    zero: TCxTy;
+begin
+  Result := False;
+  nm := 'operator_' + CxOpSuffix(sym);
+  CxTyClear(zero);
+  zero.Base := 'int';
+  { a member of the left operand's class }
+  if CxIsObj(aty) and (CxMethodOwner(aty.Cls, nm) >= 0) then
+  begin
+    CxArgN := nArgs - 1;
+    if nArgs = 2 then CxSetArg(0, bt, bty);
+    if postfix then begin CxSetArg(0, '0', zero); CxArgN := 1; end;
+    if CxResolve(CxMethodOwner(aty.Cls, nm), nm) >= 0 then
+    begin
+      CxMethodInvoke(CxAddrOf(at, aty), aty.Cls, nm, False, txt, ty);
+      Result := True;
+      Exit;
+    end;
+  end;
+  { a free function }
+  if CxFindFn(-1, nm, '') >= 0 then
+  begin
+    CxArgN := nArgs;
+    CxSetArg(0, at, aty);
+    if nArgs = 2 then CxSetArg(1, bt, bty);
+    if postfix then begin CxSetArg(1, '0', zero); CxArgN := 2; end;
+    f := CxResolve(-1, nm);
+    if f >= 0 then
+    begin
+      txt := CxFnMangled[f] + '(' + CxCallArgs(f) + ')';
+      ty := CxFnRet[f];
+      if ty.Ref then
+      begin
+        txt := '(*' + txt + ')';
+        ty.Ref := False;
+        ty.Lval := True;
+      end;
+      Result := True;
+    end;
   end;
 end;
 
@@ -1451,7 +1600,7 @@ begin
   if s = 'this' then
   begin
     if CxCurCls < 0 then CxErr('"this" outside a member function');
-    txt := 'this';
+    txt := '(this)';
     ty.Base := CxClsName[CxCurCls];
     ty.Cls := CxCurCls;
     ty.Ptr := 1;
@@ -1582,6 +1731,7 @@ begin
       ty.Ref := False;
     end
     else txt := s;
+    ty.Lval := True;
     Exit;
   end;
   { a member of the current class, through this }
@@ -1592,6 +1742,7 @@ begin
     begin
       ty := CxFldTy[fi];
       txt := CxClsName[CxFldCls[fi]] + '__' + s;
+      ty.Lval := True;
       Exit;
     end;
     if fi >= 0 then
@@ -1603,6 +1754,7 @@ begin
         txt := '(*' + txt + ')';
         ty.Ref := False;
       end;
+      ty.Lval := True;
       Exit;
     end;
     owner := CxMethodOwner(CxCurCls, s);
@@ -1622,6 +1774,7 @@ begin
       txt := '(*' + s + ')';
       ty.Ref := False;
     end;
+    ty.Lval := True;
     Exit;
   end;
   { a function of the program: overloads, references, defaults }
@@ -1636,11 +1789,13 @@ begin
     begin
       txt := '(*' + txt + ')';
       ty.Ref := False;
+      ty.Lval := True;
     end;
     Exit;
   end;
   { anything else (a libc function, an enum constant, a macro's helper) is C }
   txt := s;
+  ty.Lval := True;
   recv := '';
 end;
 
@@ -1659,8 +1814,21 @@ begin
       CxExprComma(idx, t);
       if not CxIsP(CxP, ']') then CxErr('expected "]"');
       Inc(CxP);
+      if CxIsObj(ty) then
+      begin
+        if not CxTryOp('[]', 2, txt, idx, ty, t, False, txt, ty) then
+          CxErr('class ' + ty.Base + ' has no operator[] for this index');
+        Continue;
+      end;
       txt := txt + '[' + idx + ']';
       if ty.Ptr > 0 then Dec(ty.Ptr) else CxTyClear(ty);
+      ty.Lval := True;
+    end
+    else if CxIsP(CxP, '(') and CxIsObj(ty) then
+    begin
+      if CxMethodOwner(ty.Cls, 'operator_call') < 0 then
+        CxErr('class ' + ty.Base + ' has no operator()');
+      CxMethodCall(CxAddrOf(txt, ty), ty.Cls, 'operator_call', False, txt, ty);
     end
     else if CxIsP(CxP, '(') then
     begin
@@ -1689,6 +1857,7 @@ begin
         begin
           txt := CxClsName[CxFldCls[fi]] + '__' + nm;
           ty := CxFldTy[fi];
+          ty.Lval := True;
         end
         else if fi >= 0 then
         begin
@@ -1699,10 +1868,11 @@ begin
             txt := '(*' + txt + ')';
             ty.Ref := False;
           end;
+          ty.Lval := True;
         end
         else if CxMethodOwner(ty.Cls, nm) >= 0 then
         begin
-          if isArrow then recvPtr := txt else recvPtr := '&(' + txt + ')';
+          if isArrow then recvPtr := txt else recvPtr := CxAddrOf(txt, ty);
           { an object of known type dispatches directly; a pointer or a
             reference goes through the vtable }
           CxMethodCall(recvPtr, ty.Cls, nm, False, txt, ty);
@@ -1714,12 +1884,22 @@ begin
       begin
         if isArrow then txt := txt + '->' + nm else txt := txt + '.' + nm;
         CxTyClear(ty);
+        ty.Lval := True;
       end;
     end
     else if CxIsP(CxP, '++') or CxIsP(CxP, '--') then
     begin
+      if CxIsObj(ty) then
+      begin
+        nm := CxT(CxP);
+        Inc(CxP);
+        if not CxTryOp(nm, 1, txt, '', ty, ty, True, txt, ty) then
+          CxErr('class ' + ty.Base + ' has no postfix operator' + nm);
+        Continue;
+      end;
       txt := txt + CxT(CxP);
       Inc(CxP);
+      ty.Lval := False;
     end
     else Break;
   end;
@@ -1737,8 +1917,15 @@ begin
   begin
     Inc(CxP);
     CxExprUnary(inner, ty);
+    if CxIsObj(ty) then
+    begin
+      if not CxTryOp(op, 1, inner, '', ty, ty, False, txt, ty) then
+        CxErr('class ' + ty.Base + ' has no operator' + op);
+      Exit;
+    end;
     txt := op + inner;
     if op = '!' then begin CxTyClear(ty); ty.Base := '_Bool'; end;
+    ty.Lval := False;
     Exit;
   end;
   if CxIsP(CxP, '*') then
@@ -1747,6 +1934,7 @@ begin
     CxExprUnary(inner, ty);
     txt := '*' + inner;
     if ty.Ptr > 0 then Dec(ty.Ptr) else CxTyClear(ty);
+    ty.Lval := True;
     Exit;
   end;
   if CxIsP(CxP, '&') then
@@ -1755,6 +1943,7 @@ begin
     CxExprUnary(inner, ty);
     txt := '&' + inner;
     Inc(ty.Ptr);
+    ty.Lval := False;
     Exit;
   end;
   if CxT(CxP) = 'delete' then
@@ -1842,9 +2031,14 @@ begin
     op := CxT(CxP);
     Inc(CxP);
     CxExprBin(p + 1, rtxt, rty);
-    if (ty.Cls >= 0) and (ty.Ptr = 0) then
-      CxErr('operator ' + op + ' on class ' + CxClsName[ty.Cls] + ': operator overloading is not supported yet');
+    if CxIsObj(ty) or CxIsObj(rty) then
+    begin
+      if not CxTryOp(op, 2, txt, rtxt, ty, rty, False, txt, ty) then
+        CxErr('no operator' + op + ' for ' + ty.Base + ' and ' + rty.Base);
+      Continue;
+    end;
     txt := txt + ' ' + op + ' ' + rtxt;
+    ty.Lval := False;
     if (p >= 9) and (p <= 10) or (p <= 5) then
     begin
       CxTyClear(ty);
@@ -1867,9 +2061,14 @@ begin
     if not CxIsP(CxP, ':') then CxErr('expected ":"');
     Inc(CxP);
     CxExprCond(b, tb);
-    txt := txt + ' ? ' + a + ' : ' + b;
+    { C++'s conditional of two lvalues is an lvalue; C's is not }
+    if ta.Lval and tb.Lval and (ta.Base = tb.Base) and (ta.Ptr = tb.Ptr) and (ta.Base <> '') then
+      txt := '(*(' + txt + ' ? &(' + a + ') : &(' + b + ')))'
+    else
+      txt := txt + ' ? ' + a + ' : ' + b;
     ty := ta;
     if ty.Base = '__cx_null' then ty := tb;
+    ty.Lval := ta.Lval and tb.Lval and (ta.Base = tb.Base) and (ta.Ptr = tb.Ptr) and (ta.Base <> '');
   end;
 end;
 
@@ -1885,12 +2084,17 @@ begin
   begin
     Inc(CxP);
     CxExprAssign(rtxt, rty);
+    if CxIsObj(ty) and ((op <> '=') or (CxMethodOwner(ty.Cls, 'operator_assign') >= 0)) then
+    begin
+      if not CxTryOp(op, 2, txt, rtxt, ty, rty, False, txt, ty) then
+        CxErr('no operator' + op + ' for ' + ty.Base + ' and ' + rty.Base);
+      Exit;
+    end;
     if (op = '=') and (ty.Cls >= 0) and (rty.Cls >= 0) and (ty.Ptr > 0) and (ty.Ptr = rty.Ptr) and
        (ty.Cls <> rty.Cls) then
       rtxt := '(' + CxTyC(ty) + ')(' + rtxt + ')';
-    if (op <> '=') and (ty.Cls >= 0) and (ty.Ptr = 0) then
-      CxErr('operator ' + op + ' on class ' + CxClsName[ty.Cls] + ': operator overloading is not supported yet');
     txt := txt + ' ' + op + ' ' + rtxt;
+    ty.Lval := False;
   end;
 end;
 
@@ -2692,12 +2896,10 @@ begin
   lp := -1;
   for i := a to b do
     if (lp < 0) and CxIsP(i, '(') then lp := i;
-  rp := CxMatch(lp);
   nameAt := lp - 1;
   nm := CxT(nameAt);
-  if nm = 'operator' then CxErr('operator overloading is not supported yet');
-  if CxIsP(nameAt - 1, 'operator') or (CxT(nameAt - 1) = 'operator') then
-    CxErr('operator overloading is not supported yet');
+  if CxOperatorAt(a, b, lp, nm, nameAt) then ;
+  rp := CxMatch(lp);
   isDtor := CxIsP(nameAt - 1, '~');
   isCtor := (nm = CxClsName[c]) and not isDtor;
   f := CxNewFn;
@@ -3074,9 +3276,10 @@ begin
     end;
     Inc(i);
   end;
-  rp := CxMatch(lp);
   nameAt := lp - 1;
   nm := CxT(nameAt);
+  if CxOperatorAt(a, b, lp, nm, nameAt) then ;
+  rp := CxMatch(lp);
   cls := -1;
   qualified := CxIsP(nameAt - 1, '::') or (CxIsP(nameAt - 1, '~') and CxIsP(nameAt - 2, '::'));
   isDtor := CxIsP(nameAt - 1, '~');
@@ -3553,12 +3756,14 @@ begin
       lp := -1;
       for i := a to b do
         if (lp < 0) and CxIsP(i, '(') then lp := i;
-      if (lp > a) and CxIsId(lp - 1) and not CxIsP(lp + 1, '*') and not CxIsP(lp - 2, '::') and
-         not CxIsP(lp - 2, '~') then
+      nameAt := lp - 1;
+      nm := CxT(nameAt);
+      if CxOperatorAt(a, b, lp, nm, nameAt) then
+        if CxIsP(nameAt - 1, '::') then lp := -1;
+      if (lp > a) and (CxIsId(lp - 1) or (nameAt <> lp - 1)) and not CxIsP(lp + 1, '*') and
+         not CxIsP(nameAt - 1, '::') and not CxIsP(nameAt - 1, '~') then
       begin
         rp := CxMatch(lp);
-        nameAt := lp - 1;
-        nm := CxT(nameAt);
         f := CxNewFn;
         CxFnName[f] := nm;
         CxParseParams(f, lp, rp);
