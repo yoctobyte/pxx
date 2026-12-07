@@ -1157,6 +1157,99 @@ begin
   end;
 end;
 
+{ ---- multiple inheritance --------------------------------------------------------
+  The first base is flattened in front, as with single inheritance; every
+  further base B is an embedded member `__b_B` (constructed, destroyed and
+  copied as a member). Reaching B from the derived class appends the member
+  path; a pointer to the derived class converts to a B pointer by taking the
+  member's address (null stays null). }
+
+{ the member path from an object of cls to its base `base` when that base is
+  not on the first-base chain: '__b_B' or '__b_B.__b_C'; '' when base is on
+  the chain or not a base at all (found tells which) }
+function CxBasePath(base, cls: Integer; var found: Boolean): AnsiString;
+var c, i: Integer;
+    sub: AnsiString;
+    f2: Boolean;
+begin
+  Result := '';
+  found := CxIsBaseOf(base, cls);
+  if found then Exit;
+  c := cls;
+  while c >= 0 do
+  begin
+    for i := 0 to CxFldN - 1 do
+      if (CxFldCls[i] = c) and (Copy(CxFldName[i], 1, 4) = '__b_') and (CxFldTy[i].Cls >= 0) then
+      begin
+        sub := CxBasePath(base, CxFldTy[i].Cls, f2);
+        if f2 then
+        begin
+          found := True;
+          Result := CxFldName[i];
+          if sub <> '' then Result := Result + '.' + sub;
+          Exit;
+        end;
+      end;
+    c := CxClsBase[c];
+  end;
+end;
+
+{ a member (field or method) nm reached through a further base of cls: the
+  member path to the object that has it, and its class in k; '' if none }
+function CxSecPath(cls: Integer; const nm: AnsiString; var k: Integer): AnsiString;
+var c, i, kk: Integer;
+    x, sub: AnsiString;
+begin
+  Result := '';
+  c := cls;
+  while c >= 0 do
+  begin
+    for i := 0 to CxFldN - 1 do
+      if (CxFldCls[i] = c) and (Copy(CxFldName[i], 1, 4) = '__b_') and (CxFldTy[i].Cls >= 0) then
+      begin
+        x := CxFldName[i];
+        if (CxFindField(CxFldTy[i].Cls, nm) >= 0) or (CxMethodOwner(CxFldTy[i].Cls, nm) >= 0) then
+        begin
+          k := CxFldTy[i].Cls;
+          Result := x;
+          Exit;
+        end;
+        sub := CxSecPath(CxFldTy[i].Cls, nm, kk);
+        if sub <> '' then
+        begin
+          k := kk;
+          Result := x + '.' + sub;
+          Exit;
+        end;
+      end;
+    c := CxClsBase[c];
+  end;
+end;
+
+var CxUpN: Integer;
+
+{ txt of type a (an object or a pointer to one) as the further base pc }
+function CxUpcastText(const txt: AnsiString; const a: TCxTy; pc: Integer; var ok: Boolean): AnsiString;
+var path, tmp: AnsiString;
+    found: Boolean;
+begin
+  Result := txt;
+  ok := False;
+  if (a.Cls < 0) or (pc < 0) or (a.Cls = pc) or (a.Ptr > 1) then Exit;
+  path := CxBasePath(pc, a.Cls, found);
+  if not found or (path = '') then Exit;
+  ok := True;
+  if a.Ptr = 0 then
+    Result := '(' + txt + ').' + path
+  else
+  begin
+    Inc(CxUpN);
+    tmp := '__cxu' + AIntToStr(CxUpN);
+    Result := '({ ' + CxClsName[a.Cls] + ' *' + tmp + ' = (' + txt + '); ' + tmp + ' ? &' + tmp + '->' + path +
+              ' : (' + CxClsName[pc] + ' *)0; })';
+  end;
+end;
+
 function CxClsNeedsDtor(c: Integer): Boolean;
 var i: Integer;
 begin
@@ -1283,6 +1376,7 @@ begin
 end;
 
 function CxArgScore(const a: TCxTy; const p: TCxTy): Integer;
+var ok: Boolean;
 begin
   { an object to a non-class parameter: a user-defined conversion, ranked last }
   if (a.Cls >= 0) and (a.Ptr = 0) and not ((p.Cls >= 0) and (p.Ptr = 0)) and (p.Base <> '') and
@@ -1296,6 +1390,11 @@ begin
   if (a.Base = p.Base) and (a.Ptr = p.Ptr) then begin Result := 4; Exit; end;
   if (a.Ptr = 0) and (p.Ptr = 0) and (a.Cls < 0) and (p.Cls < 0) then begin Result := 2; Exit; end;
   if (a.Ptr = p.Ptr) and (a.Cls >= 0) and (p.Cls >= 0) and CxIsBaseOf(p.Cls, a.Cls) then begin Result := 3; Exit; end;
+  if (a.Ptr = p.Ptr) and (a.Ptr <= 1) and (a.Cls >= 0) and (p.Cls >= 0) and (CxBasePath(p.Cls, a.Cls, ok) <> '') then
+  begin
+    Result := 3;
+    Exit;
+  end;
   if (p.Ptr > 0) and (a.Ptr > 0) and ((p.Base = 'void') or (a.Base = 'void')) then begin Result := 2; Exit; end;
   if (p.Ptr > 0) and (a.Ptr = 0) and (a.Base = '__cx_null') then begin Result := 2; Exit; end;
   if (p.Ptr > 0) and (a.Ptr > 0) then begin Result := 1; Exit; end;
@@ -1426,12 +1525,40 @@ end;
   class pointer is cast; a reference parameter takes the address }
 function CxConvObj(var txt: AnsiString; var ty: TCxTy; const want: TCxTy): Boolean; forward;
 
+{ txt of type ty, used where a t is wanted: through a further base when it is one }
+procedure CxUpcastTo(var txt: AnsiString; var ty: TCxTy; const t: TCxTy);
+var ok: Boolean;
+    s: AnsiString;
+begin
+  if (ty.Cls < 0) or (t.Cls < 0) or (ty.Ptr <> t.Ptr) then Exit;
+  s := CxUpcastText(txt, ty, t.Cls, ok);
+  if ok then
+  begin
+    txt := s;
+    ty.Cls := t.Cls;
+    ty.Base := t.Base;
+  end;
+end;
+
 function CxConvArg(const txt: AnsiString; const a: TCxTy; lval: Boolean; const p: TCxTy): AnsiString;
 var pt, aa: TCxTy;
     k: Integer;
     ctxt: AnsiString;
     cty: TCxTy;
+    upOk: Boolean;
 begin
+  if (a.Cls >= 0) and (p.Cls >= 0) and (a.Cls <> p.Cls) and (a.Ptr = p.Ptr) then
+  begin
+    ctxt := CxUpcastText(txt, a, p.Cls, upOk);
+    if upOk then
+    begin
+      cty := a;
+      cty.Cls := p.Cls;
+      cty.Base := p.Base;
+      Result := CxConvArg(ctxt, cty, lval, p);
+      Exit;
+    end;
+  end;
   if (a.Cls >= 0) and (a.Ptr = 0) and not ((p.Cls >= 0) and (p.Ptr = 0)) and (p.Base <> '') and
      not ((p.Cls >= 0) and p.Ref) then
   begin
@@ -1878,8 +2005,8 @@ function CxIsFnTemplate(const nm: AnsiString): Boolean; forward;
 function CxTplCall(const nm: AnsiString; var txt: AnsiString; var ty: TCxTy): Boolean; forward;
 
 procedure CxExprPrimary(var txt: AnsiString; var ty: TCxTy);
-var s, nm, recv, inner: AnsiString;
-    vi, gi, fi, ci, owner, e, f: Integer;
+var s, nm, recv, inner, path: AnsiString;
+    vi, gi, fi, ci, owner, e, f, k: Integer;
     t: TCxTy;
 begin
   CxTyClear(ty);
@@ -2106,6 +2233,39 @@ begin
     Exit;
   end;
   { a member of the current class, through this }
+  if (CxCurCls >= 0) and (CxFindField(CxCurCls, s) < 0) and (CxMethodOwner(CxCurCls, s) < 0) and
+     (CxFindVar(s) < 0) then
+  begin
+    path := CxSecPath(CxCurCls, s, k);
+    if path <> '' then
+    begin
+      fi := CxFindField(k, s);
+      if (fi >= 0) and CxFldStatic[fi] then
+      begin
+        ty := CxFldTy[fi];
+        txt := CxClsName[CxFldCls[fi]] + '__' + s;
+        ty.Lval := True;
+        Exit;
+      end;
+      if fi >= 0 then
+      begin
+        ty := CxFldTy[fi];
+        txt := 'this->' + path + '.' + s;
+        if ty.Ref then
+        begin
+          txt := '(*' + txt + ')';
+          ty.Ref := False;
+        end;
+        ty.Lval := True;
+        Exit;
+      end;
+      if CxIsP(CxP, '(') then
+      begin
+        CxMethodCall('&this->' + path, k, s, False, txt, ty);
+        Exit;
+      end;
+    end;
+  end;
   if CxCurCls >= 0 then
   begin
     fi := CxFindField(CxCurCls, s);
@@ -2179,7 +2339,7 @@ begin
 end;
 
 procedure CxExprPostfix(var txt: AnsiString; var ty: TCxTy);
-var nm, idx, args, recvPtr: AnsiString;
+var nm, idx, args, recvPtr, path: AnsiString;
     t: TCxTy;
     fi, k: Integer;
     isArrow: Boolean;
@@ -2232,6 +2392,19 @@ begin
       Inc(CxP);
       if (ty.Cls >= 0) and ((isArrow and (ty.Ptr = 1)) or (not isArrow and (ty.Ptr = 0))) then
       begin
+        if (CxFindField(ty.Cls, nm) < 0) and (CxMethodOwner(ty.Cls, nm) < 0) then
+        begin
+          path := CxSecPath(ty.Cls, nm, k);
+          if path <> '' then
+          begin
+            if isArrow then txt := txt + '->' + path else txt := '(' + txt + ').' + path;
+            CxTyClear(ty);
+            ty.Base := CxClsName[k];
+            ty.Cls := k;
+            ty.Lval := True;
+            isArrow := False;
+          end;
+        end;
         fi := CxFindField(ty.Cls, nm);
         if (fi >= 0) and CxFldStatic[fi] then
         begin
@@ -2519,6 +2692,7 @@ begin
       want.Ref := False;
       CxConvObj(rtxt, rty, want);
     end;
+    CxUpcastTo(rtxt, rty, ty);
     if (op = '=') and (ty.Cls >= 0) and (rty.Cls >= 0) and (ty.Ptr > 0) and (ty.Ptr = rty.Ptr) and
        (ty.Cls <> rty.Cls) then
       rtxt := '(' + CxTyC(ty) + ')(' + rtxt + ')';
@@ -2796,7 +2970,7 @@ end;
 
 procedure CxDeclStmt;
 var st, tyEnd, i, ni, d, f, e, declEnd, tmark, omark, oshift, autoPtr, autoIdx: Integer;
-    t, it: TCxTy;
+    t, it, it2: TCxTy;
     isClass, isStatic: Boolean;
     ctxt, itxt, nm, args, specC: AnsiString;
 begin
@@ -3001,6 +3175,9 @@ begin
         if not CxIsP(CxP, '=') then CxErr('a reference needs an initialiser');
         Inc(CxP);
         CxExprAssign(itxt, it);
+        it2 := t;
+        it2.Ref := False;
+        CxUpcastTo(itxt, it, it2);
         CxEmit(' = &(' + itxt + ')');
       end
       else if CxIsP(CxP, '=') then
@@ -3017,6 +3194,7 @@ begin
         begin
           CxExprAssign(itxt, it);
           if CxIsObj(it) and not CxIsObj(t) then CxConvObj(itxt, it, t);
+          CxUpcastTo(itxt, it, t);
           if (t.Cls >= 0) and (it.Cls >= 0) and (t.Ptr > 0) and (t.Ptr = it.Ptr) and (t.Cls <> it.Cls) then
             itxt := '(' + CxTyC(t) + ')(' + itxt + ')';
           CxEmit(' = ' + itxt);
@@ -3414,6 +3592,9 @@ begin
   while i <= b do
   begin
     nm := CxT(i);
+    if not ((bc >= 0) and (nm = CxClsName[bc])) and (CxFindField(c, nm) < 0) and
+       (CxFindField(c, '__b_' + nm) >= 0) then
+      nm := '__b_' + nm;
     e := CxMatch(i + 1);
     if not ((bc >= 0) and (nm = CxClsName[bc])) then
     begin
@@ -3767,7 +3948,9 @@ end;
 
 { `class C [: public B] { ... } ;` at a..b }
 procedure CxClassDef(a, b: Integer);
-var i, c, lb, rb, m, st, e, f, ni, ia, ib, k, baseC, dEnd, eqI: Integer;
+var i, c, lb, rb, m, st, e, f, ni, ia, ib, k, baseC, dEnd, eqI, nSec, q, g: Integer;
+    secC: array[0..7] of Integer;
+    st2: TCxTy;
     nm, decl: AnsiString;
     t: TCxTy;
     introVt: Boolean;
@@ -3782,6 +3965,7 @@ begin
   CxAddTypeName(nm);
   Inc(i);
   baseC := -1;
+  nSec := 0;
   if CxIsP(i, ':') then
   begin
     Inc(i);
@@ -3791,7 +3975,20 @@ begin
     if baseC < 0 then CxErr('unknown base class ' + CxT(i));
     if not CxClsDefined[baseC] then CxErr('base class ' + CxT(i) + ' is incomplete');
     Inc(i);
-    if CxIsP(i, ',') then CxErr('multiple inheritance is not supported yet');
+    nSec := 0;
+    while CxIsP(i, ',') do
+    begin
+      Inc(i);
+      while CxIsId(i) and ((CxT(i) = 'public') or (CxT(i) = 'private') or (CxT(i) = 'protected')) do Inc(i);
+      if CxT(i) = 'virtual' then CxErr('virtual inheritance is not supported');
+      k := CxClsIdx(CxT(i));
+      if k < 0 then CxErr('unknown base class ' + CxT(i));
+      if not CxClsDefined[k] then CxErr('base class ' + CxT(i) + ' is incomplete');
+      if nSec > 7 then CxErr('too many base classes');
+      secC[nSec] := k;
+      Inc(nSec);
+      Inc(i);
+    end;
   end;
   CxClsBase[c] := baseC;
   if baseC >= 0 then
@@ -3807,6 +4004,14 @@ begin
   rb := CxMatch(lb);
   fieldStart := CxFldN;
   CxStaticDefs := '';
+  { further bases: embedded members, first }
+  for q := 0 to nSec - 1 do
+  begin
+    CxTyClear(st2);
+    st2.Base := CxClsName[secC[q]];
+    st2.Cls := secC[q];
+    CxAddField(c, '__b_' + CxClsName[secC[q]], CxClsName[secC[q]] + ' __b_' + CxClsName[secC[q]], st2);
+  end;
   { members }
   m := lb + 1;
   while m < rb do
@@ -3976,6 +4181,22 @@ begin
     m := e + 1;
   end;
   fieldEnd := CxFldN;
+  { a virtual function of a further base cannot be overridden: that needs a
+    this-adjusting thunk in the base's vtable }
+  for q := 0 to nSec - 1 do
+    for f := 0 to CxFnN - 1 do
+      if CxFnCls[f] = c then
+      begin
+        k := secC[q];
+        while k >= 0 do
+        begin
+          for g := 0 to CxFnN - 1 do
+            if (CxFnCls[g] = k) and CxFnVirtual[g] and (CxFnName[g] = CxFnName[f]) then
+              CxErr('overriding ' + CxFnName[f] + ' of the further base ' + CxClsName[secC[q]] +
+                    ' is not supported yet (it needs a this-adjusting thunk)');
+          k := CxClsBase[k];
+        end;
+      end;
   if CxClsHasVt[c] and ((baseC < 0) or not CxClsHasVt[baseC]) then introVt := True;
   CxClsDefined[c] := True;
   for f := 0 to CxFnN - 1 do

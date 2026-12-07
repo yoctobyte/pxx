@@ -44,9 +44,8 @@ see." First targets: "anything small. not tied to any source."
 
 ## Not in phase 1 (refused with a message, not miscompiled)
 
-Exceptions, multiple and virtual
-inheritance, `auto`, lambdas, the C++
-standard library.
+Exceptions, virtual inheritance, lambdas,
+the C++ standard library.
 
 ## Log
 
@@ -220,3 +219,17 @@ first. Found through bases and references. Not yet: a for condition,
 conversion to a class type (that is a constructor's job), `explicit`
 is not enforced. Row cpp_convop (test/cpp_conversion_operators.cpp),
 equal to g++.
+
+### 2026-12-07 (claude-dupwt): multiple inheritance
+
+Non-virtual, as Cfront 2.0 had it. The first base stays flattened in front;
+every further base B is an embedded member `__b_B`, so construction,
+destruction, copying and layout reuse the member machinery (the init list
+may name B). Fields and methods of B are reached by appending the member
+path, from outside and through implicit this. Upcasts to B: a pointer takes
+the member's address (null stays null), an object or reference appends the
+path -- in arguments (ranked as a base conversion), initialisers,
+reference bindings and assignments. Virtuals of B keep working through B's
+own vptr. Refused: overriding a virtual of a further base (needs a
+this-adjusting thunk), virtual inheritance. Row cpp_multi
+(test/cpp_multiple_inheritance.cpp), equal to g++.

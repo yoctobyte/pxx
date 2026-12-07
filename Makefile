@@ -20534,6 +20534,13 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cpp_convop: g++ absent, NOT verified ==="; \
 	fi
+	@# multiple inheritance, equal to g++
+	./$(COMPILER) test/cpp_multiple_inheritance.cpp $(TESTTMP)/cpp_multi > /dev/null
+	@if g++ -w -o $(TESTTMP)/cpp_multi_gxx test/cpp_multiple_inheritance.cpp 2>/dev/null; then \
+	  tools/expect_same.sh cpp_multi "$$($(TESTTMP)/cpp_multi)" "$$($(TESTTMP)/cpp_multi_gxx)" || exit 1; \
+	else \
+	  echo "=== cpp_multi: g++ absent, NOT verified ==="; \
+	fi
 	@# ...and what it does not lower yet is refused by name, not miscompiled
 	@printf 'int f() { try { return 1; } catch (...) { return 2; } }\nint main() { return f(); }\n' > $(TESTTMP)/cpp_refuse.cpp
 	@tools/expect_same.sh cpp_refuse_exceptions "$$(./$(COMPILER) $(TESTTMP)/cpp_refuse.cpp $(TESTTMP)/cpp_refuse 2>&1 | head -1)" 'pascal26:1: error: C++: line 1: exceptions are not supported yet'
