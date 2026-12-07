@@ -284,7 +284,7 @@ for name in $(list_tests); do
 
   # ---- directive gates (suite conventions we don't model → auto-skip) ----
   dirs="$(directives "$src")"
-  expect_fail=0; norun=0; want_rc=0; gate=""
+  expect_fail=0; norun=0; want_rc=0; gate=""; tflags=""
   while IFS= read -r d; do
     [ -n "$d" ] || continue
     n="${d%%=*}"; v="${d#*=}"
@@ -295,7 +295,13 @@ for name in $(list_tests); do
       CPU)    case ",$v," in *[,\ ]x86_64[,\ ]*|*,x86_64,*|,x86_64,) ;; *) gate="cpu=$v" ;; esac ;;
       SKIPCPU) case ",$v," in *,x86_64,*) gate="skipcpu" ;; esac ;;
       TARGET) case ",$v," in *,linux,*|*,unix,*) ;; *) gate="target=$v" ;; esac ;;
-      SKIPTARGET) case ",$v," in *,linux,*|*,unix,*) gate="skiptarget" ;; esac ;;
+      SKIPTARGET) case ",$v," in *,linux,*|*,unix,*) gate="skiptarget" ;; esac
+              # `$nothread` is FPC's mark for a test that starts threads. pxx
+              # starts threads only in a --threadsafe build (palthread refuses
+              # __pxxclone without it), so those tests compile with it, and
+              # no other test does: a single-threaded row keeps the default
+              # runtime. feature-p-class-threadvar-in-a-class-or-record-body
+              case ",$v," in *,\$nothread,*) tflags="--threadsafe" ;; esac ;;
       OPT|NEEDLIBRARY|RECOMPILE|INTERACTIVE|FILES|WPOPARAS|WPOPASSES|DELFILES|KNOWNRUNERROR|TIMEOUT|VERSION|MAXVERSION|GRAPH|FILEDENIED)
               gate="$(echo "$n" | tr 'A-Z' 'a-z')" ;;
     esac
@@ -377,10 +383,10 @@ EOF
     uname="${name%.pp}"
     cp "$src" "$WORK/$uname.pas"
     printf 'program drv_%s;\nuses %s;\nbegin\nend.\n' "$uname" "$uname" > "$WORK/drv_$uname.pas"
-    ( cd "$WORK" && timeout "$TIMEOUT_S" "$CC" $CCFLAGS "drv_$uname.pas" "$bin" ) > "$WORK/cc.log" 2>&1 || compile_ok=1
+    ( cd "$WORK" && timeout "$TIMEOUT_S" "$CC" $CCFLAGS $tflags "drv_$uname.pas" "$bin" ) > "$WORK/cc.log" 2>&1 || compile_ok=1
     norun=1
   else
-    ( cd "$SUITE" && timeout "$TIMEOUT_S" "$CC" $CCFLAGS "$name" "$bin" ) > "$WORK/cc.log" 2>&1 || compile_ok=1
+    ( cd "$SUITE" && timeout "$TIMEOUT_S" "$CC" $CCFLAGS $tflags "$name" "$bin" ) > "$WORK/cc.log" 2>&1 || compile_ok=1
   fi
 
   # ---- --diag-map capture ------------------------------------------------

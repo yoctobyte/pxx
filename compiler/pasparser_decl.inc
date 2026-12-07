@@ -6052,8 +6052,15 @@ var
   nFldNames, fni, i: Integer;
   cvNOffs: array[0..15] of Integer;
   cvNLens: array[0..15] of Integer;
+  isTls: Boolean;
 begin
-  Next;   { consume 'var'; the caller has already eaten 'class' }
+  { `class threadvar` enters here too: the same one-slot-per-type member, with
+    its slot in the per-thread area instead of the data segment. FPC accepts it
+    (tclass16, terecs20) and refuses the PLAIN `threadvar` in a body, which the
+    refusals at both callers keep doing.
+    feature-p-class-threadvar-in-a-class-or-record-body }
+  isTls := (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'threadvar');
+  Next;   { consume 'var' / 'threadvar'; the caller has already eaten 'class' }
   while (CurTok.Kind = tkIdent) and (not IsClassMemberStartWord(CurTok.SVal)) do
   begin
     nFldNames := 0;
@@ -6075,6 +6082,7 @@ begin
       ClassVarSym[ClassVarCount]  := i;
       ClassVarPyOvr[ClassVarCount] := False;   { a Pascal/ClassVar-annotated slot never needs the NilPy per-instance override }
       Inc(ClassVarCount);
+      if isTls then AssignThreadVarStorage(i);   { refuses what a plain threadvar refuses }
     end;
     Eat(tkSemicolon);
   end;
@@ -6503,7 +6511,8 @@ begin
       to qualify the access with (UClsNLen = 0), and a local type has no global
       storage the slot could live in (CurProc >= 0). }
     if (CurTok.Kind = tkClass) and (TokPos < TokCount) and
-       (Tokens[TokPos].Kind = tkVar) then
+       ((Tokens[TokPos].Kind = tkVar) or
+        ((Tokens[TokPos].Kind = tkIdent) and TokenCaseEqual(TokPos, 'threadvar'))) then
     begin
       if UClsNLen[ci] = 0 then
         Error('class var is not allowed in an anonymous record type -- ' +
@@ -6513,7 +6522,7 @@ begin
               'routine -- its storage is global and the type is not')
       else
       begin
-        Next;   { consume 'class'; ParseClassVarSection enters on 'var' }
+        Next;   { consume 'class'; ParseClassVarSection enters on 'var' / 'threadvar' }
         ParseClassVarSection(ci);
         continue;
       end;
@@ -6735,10 +6744,11 @@ begin
       class arm alone left terecs20 (`record ... public class threadvar`) still
       failing as `expected ':' before Test`, i.e. with the threadvar read as a
       field name. Grep for the sibling before closing one arm of a double case.
+      Only the PLAIN form reaches here now: `class threadvar` is a per-thread
+      class var and the class-var opener above takes it, as FPC does
+      (feature-p-class-threadvar-in-a-class-or-record-body).
       feature-p-threadvar-is-not-supported-at-any-scope }
-    if ((CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'threadvar')) or
-       ((CurTok.Kind = tkClass) and (TokPos < TokCount) and
-        (Tokens[TokPos].Kind = tkIdent) and TokenCaseEqual(TokPos, 'threadvar')) then
+    if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'threadvar') then
       Error('threadvar is not allowed in a class or record body: it declares '
           + 'per-thread storage with the lifetime of the program, and a record body '
           + 'declares members of a VALUE. FPC rejects the plain form here too. '
@@ -8826,9 +8836,12 @@ begin
             the refusal they were getting had nothing to do with their subject.
             Re-measured 2026-09-09 after plain `threadvar` landed, which is when
             the ticket said to look. Four rows: tclass17, terecs21 (plain) and
-            tclass16, terecs20 (`class threadvar`).
+            tclass16, terecs20 (`class threadvar`). Only the plain form is
+            refused now: after `class` it is a per-thread class var, which FPC
+            accepts and ParseClassVarSection parses (tclass16, terecs20 compile).
+            feature-p-class-threadvar-in-a-class-or-record-body
             feature-p-threadvar-is-not-supported-at-any-scope }
-          if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'threadvar') then
+          if (not sawClassKw) and (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'threadvar') then
             Error('threadvar is not allowed in a class or record body: it declares '
                 + 'per-thread storage with the lifetime of the program, and a class '
                 + 'body declares members of an INSTANCE. FPC rejects it here too. '
@@ -8840,8 +8853,9 @@ begin
                   (CurTok.Kind = tkFunction) or
                   ((CurTok.Kind = tkIdent) and
                    (CaseEqual(CurTok.SVal, 'constructor') or
-                    CaseEqual(CurTok.SVal, 'destructor')))) then
-            Error('`class` here must be followed by const, var, property, ' +
+                    CaseEqual(CurTok.SVal, 'destructor') or
+                    CaseEqual(CurTok.SVal, 'threadvar')))) then
+            Error('`class` here must be followed by const, var, threadvar, property, ' +
                   'procedure, function, constructor or destructor');
 
           if (CurTok.Kind = tkConst) then
@@ -8867,7 +8881,8 @@ begin
             It used to be `ParseTypeKind + AllocVar`, which reserved a SCALAR
             slot for an array type — indexing worked, Length() silently answered
             garbage, and an inline `array[...] of T` did not parse at all. }
-          if sawClassKw and (CurTok.Kind = tkVar) then
+          if sawClassKw and ((CurTok.Kind = tkVar) or
+             ((CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'threadvar'))) then
           begin
             ParseClassVarSection(ci);
             continue;

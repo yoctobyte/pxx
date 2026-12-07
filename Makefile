@@ -4821,6 +4821,9 @@ test-nilpy: $(COMPILER)
 	# FPC's RTLEvent family across two threads. fpc 3.2.2.
 	./$(COMPILER) --threadsafe test/rtlevent_signals_across_threads.pas $(TESTTMP)/rtle26 > /dev/null
 	$(TESTTMP)/rtle26 | diff -u test/rtlevent_signals_across_threads.expected -
+	# `class threadvar` in a class and a record: per type, per thread. fpc 3.2.2.
+	./$(COMPILER) --threadsafe test/class_threadvar_is_per_thread.pas $(TESTTMP)/ctv26 > /dev/null
+	$(TESTTMP)/ctv26 | diff -u test/class_threadvar_is_per_thread.expected -
 	./$(COMPILER) --target=wasm32 test/a_raise_inside_a_variant_operator_in_a_write_is_caught.pas $(TESTTMP)/vrw26.wasm > /dev/null
 	tools/run_target.sh wasm32 $(TESTTMP)/vrw26.wasm | diff -u test/a_raise_inside_a_variant_operator_in_a_write_is_caught.expected -
 	# PWideChar -> UnicodeString length, AnsiString(w) narrowing. fpc 3.2.2.
