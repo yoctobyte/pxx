@@ -79,7 +79,9 @@ var
   CxFldName: array of AnsiString;
   CxFldDecl: array of AnsiString;           { the C declaration, e.g. 'int v' }
   CxFldTy: array of TCxTy;
+  CxFldStatic: array of Boolean;            { a static data member: a global C__name }
   CxFldN: Integer;
+  CxStaticDefs: AnsiString;                 { their C declarations, emitted after the struct }
 
   { functions: methods (Cls >= 0) and free functions (Cls = -1) }
   CxFnCls: array of Integer;
@@ -96,6 +98,7 @@ var
   CxFnSlot: array of Integer;
   CxFnSlotCls: array of Integer;            { class that introduced the slot }
   CxFnExternC: array of Boolean;
+  CxFnStatic: array of Boolean;             { a static member function: no this }
   CxFnN: Integer;
 
   CxParName: array of AnsiString;
@@ -731,6 +734,7 @@ begin
     SetLength(CxFnSlot, CxFnN * 2 + 64);
     SetLength(CxFnSlotCls, CxFnN * 2 + 64);
     SetLength(CxFnExternC, CxFnN * 2 + 64);
+    SetLength(CxFnStatic, CxFnN * 2 + 64);
   end;
   Result := CxFnN;
   CxFnCls[Result] := -1;
@@ -747,6 +751,7 @@ begin
   CxFnSlot[Result] := -1;
   CxFnSlotCls[Result] := -1;
   CxFnExternC[Result] := False;
+  CxFnStatic[Result] := False;
   Inc(CxFnN);
 end;
 
@@ -850,7 +855,7 @@ function CxFnParamsC(f: Integer): AnsiString;
 var k: Integer;
 begin
   Result := '';
-  if CxFnCls[f] >= 0 then Result := CxClsName[CxFnCls[f]] + ' *this';
+  if (CxFnCls[f] >= 0) and not CxFnStatic[f] then Result := CxClsName[CxFnCls[f]] + ' *this';
   for k := 0 to CxFnNParam[f] - 1 do
   begin
     if Result <> '' then Result := Result + ', ';
@@ -955,7 +960,9 @@ begin
     SetLength(CxFldName, CxFldN * 2 + 64);
     SetLength(CxFldDecl, CxFldN * 2 + 64);
     SetLength(CxFldTy, CxFldN * 2 + 64);
+    SetLength(CxFldStatic, CxFldN * 2 + 64);
   end;
+  CxFldStatic[CxFldN] := False;
   CxFldCls[CxFldN] := cls;
   CxFldName[CxFldN] := nm;
   CxFldDecl[CxFldN] := decl;
@@ -1010,7 +1017,7 @@ begin
   if CxClsDtor[c] >= 0 then begin Result := True; Exit; end;
   if CxClsNeedsDtor(CxClsBase[c]) then begin Result := True; Exit; end;
   for i := 0 to CxFldN - 1 do
-    if (CxFldCls[i] = c) and (CxFldTy[i].Ptr = 0) and not CxFldTy[i].Ref and
+    if (CxFldCls[i] = c) and not CxFldStatic[i] and (CxFldTy[i].Ptr = 0) and not CxFldTy[i].Ref and
        (CxFldTy[i].Cls >= 0) and CxClsNeedsDtor(CxFldTy[i].Cls) then
     begin
       Result := True;
@@ -1026,7 +1033,7 @@ begin
   if CxClsUserCtor[c] or CxClsHasVt[c] then begin Result := True; Exit; end;
   if CxClsNeedsCtor(CxClsBase[c]) then begin Result := True; Exit; end;
   for i := 0 to CxFldN - 1 do
-    if (CxFldCls[i] = c) and (CxFldTy[i].Ptr = 0) and not CxFldTy[i].Ref and
+    if (CxFldCls[i] = c) and not CxFldStatic[i] and (CxFldTy[i].Ptr = 0) and not CxFldTy[i].Ref and
        (CxFldTy[i].Cls >= 0) and CxClsNeedsCtor(CxFldTy[i].Cls) then
     begin
       Result := True;
@@ -1037,6 +1044,20 @@ end;
 function CxDtorName(c: Integer): AnsiString;
 begin
   Result := CxClsName[c] + '__dt';
+end;
+
+{ the first static overload of nm in cls's chain, -1 }
+function CxResolveAnyStatic(cls: Integer; const nm: AnsiString): Integer;
+var c, i: Integer;
+begin
+  Result := -1;
+  c := cls;
+  while c >= 0 do
+  begin
+    for i := 0 to CxFnN - 1 do
+      if (CxFnCls[i] = c) and (CxFnName[i] = nm) and CxFnStatic[i] then begin Result := i; Exit; end;
+    c := CxClsBase[c];
+  end;
 end;
 
 { ---- overload resolution ----------------------------------------------------- }
@@ -1227,7 +1248,9 @@ begin
   if f < 0 then CxErr('no overload of ' + CxClsName[owner] + '::' + nm + ' takes these arguments');
   args := CxCallArgs(f);
   ty := CxFnRet[f];
-  if CxFnVirtual[f] and not direct then
+  if CxFnStatic[f] then
+    txt := CxFnMangled[f] + '(' + args + ')'
+  else if CxFnVirtual[f] and not direct then
   begin
     tmp := CxNewTmp;
     fnTy := CxFnRetC[f] + ' (*)(' + CxFnParamTysC(f, CxFnSlotCls[f]) + ')';
@@ -1491,12 +1514,28 @@ begin
   begin
     nm := CxT(CxP + 2);
     CxP := CxP + 3;
-    if CxIsP(CxP, '(') and (CxCurCls >= 0) and CxIsBaseOf(ci, CxCurCls) then
+    fi := CxFindField(ci, nm);
+    if (fi >= 0) and CxFldStatic[fi] then
     begin
-      CxMethodCall('this', ci, nm, True, txt, ty);
+      txt := CxClsName[CxFldCls[fi]] + '__' + nm;
+      ty := CxFldTy[fi];
       Exit;
     end;
-    CxErr('static members (' + s + '::' + nm + ') are not supported yet');
+    if CxIsP(CxP, '(') then
+    begin
+      f := CxResolveAnyStatic(ci, nm);
+      if f >= 0 then
+      begin
+        CxMethodCall('', ci, nm, True, txt, ty);
+        Exit;
+      end;
+      if (CxCurCls >= 0) and CxIsBaseOf(ci, CxCurCls) then
+      begin
+        CxMethodCall('this', ci, nm, True, txt, ty);
+        Exit;
+      end;
+    end;
+    CxErr(s + '::' + nm + ' is not a static member or a base method here');
   end;
   { a class name followed by "(": a temporary `C(args)` }
   if (ci >= 0) and CxIsP(CxP + 1, '(') then
@@ -1549,6 +1588,12 @@ begin
   if CxCurCls >= 0 then
   begin
     fi := CxFindField(CxCurCls, s);
+    if (fi >= 0) and CxFldStatic[fi] then
+    begin
+      ty := CxFldTy[fi];
+      txt := CxClsName[CxFldCls[fi]] + '__' + s;
+      Exit;
+    end;
     if fi >= 0 then
     begin
       ty := CxFldTy[fi];
@@ -1640,7 +1685,12 @@ begin
       if (ty.Cls >= 0) and ((isArrow and (ty.Ptr = 1)) or (not isArrow and (ty.Ptr = 0))) then
       begin
         fi := CxFindField(ty.Cls, nm);
-        if fi >= 0 then
+        if (fi >= 0) and CxFldStatic[fi] then
+        begin
+          txt := CxClsName[CxFldCls[fi]] + '__' + nm;
+          ty := CxFldTy[fi];
+        end
+        else if fi >= 0 then
         begin
           if isArrow then txt := txt + '->' + nm else txt := txt + '.' + nm;
           ty := CxFldTy[fi];
@@ -1985,6 +2035,20 @@ begin
     if isClass then
     begin
       { `C x;` `C x(args);` `C x = C(args);` `C x = y;` }
+      if CxIsP(CxP, '=') and CxIsP(CxP + 1, '{') and not CxClsNeedsCtor(t.Cls) and
+         not CxClsNeedsDtor(t.Cls) then
+      begin
+        { an aggregate: the C brace initialiser as written }
+        e := CxMatch(CxP + 1);
+        CxEmit(ctxt + ' = ');
+        CxEmitRaw(CxP + 1, e);
+        CxEmit('; ');
+        CxP := e + 1;
+        CxAddVar(nm, t);
+        if CxIsP(CxP, ',') then begin Inc(CxP); Continue; end;
+        if CxIsP(CxP, ';') then begin Inc(CxP); Break; end;
+        CxErr('expected "," or ";" in a declaration, found "' + CxT(CxP) + '"');
+      end;
       CxEmit(ctxt + '; ');
       if CxIsP(CxP, '(') then
       begin
@@ -2286,7 +2350,7 @@ begin
       Exit;
     end;
     if (s = 'try') or (s = 'throw') or (s = 'catch') then CxErr('exceptions are not supported yet');
-    if (s = 'using') or (s = 'namespace') or (s = 'template') then CxErr('"' + s + '" is not supported yet');
+    if s = 'template' then CxErr('"template" is not supported yet');
     if (s = 'asm') or (s = '__asm__') or (s = '__asm') or (s = 'typedef') then
     begin
       e := CxP;
@@ -2418,7 +2482,7 @@ begin
   end;
   { class members not in the list: their default constructors }
   for fi := 0 to CxFldN - 1 do
-    if (CxFldCls[fi] = c) and not inited[fi] and (CxFldTy[fi].Cls >= 0) and (CxFldTy[fi].Ptr = 0) and
+    if (CxFldCls[fi] = c) and not CxFldStatic[fi] and not inited[fi] and (CxFldTy[fi].Cls >= 0) and (CxFldTy[fi].Ptr = 0) and
        not CxFldTy[fi].Ref and CxClsNeedsCtor(CxFldTy[fi].Cls) then
     begin
       CxArgN := 0;
@@ -2434,7 +2498,7 @@ var fi: Integer;
 begin
   Result := '';
   for fi := CxFldN - 1 downto 0 do
-    if (CxFldCls[fi] = c) and (CxFldTy[fi].Cls >= 0) and (CxFldTy[fi].Ptr = 0) and
+    if (CxFldCls[fi] = c) and not CxFldStatic[fi] and (CxFldTy[fi].Cls >= 0) and (CxFldTy[fi].Ptr = 0) and
        not CxFldTy[fi].Ref and CxClsNeedsDtor(CxFldTy[fi].Cls) then
       Result := Result + CxDtorName(CxFldTy[fi].Cls) + '(&this->' + CxFldName[fi] + '); ';
   if (CxClsBase[c] >= 0) and CxClsNeedsDtor(CxClsBase[c]) then
@@ -2625,7 +2689,6 @@ begin
   isVirt := False;
   for i := a to b do
     if CxT(i) = 'virtual' then isVirt := True;
-  if CxT(a) = 'static' then CxErr('static member functions are not supported yet');
   lp := -1;
   for i := a to b do
     if (lp < 0) and CxIsP(i, '(') then lp := i;
@@ -2643,6 +2706,9 @@ begin
   else if isDtor then CxFnName[f] := 'dtor'
   else CxFnName[f] := nm;
   CxParseParams(f, lp, rp);
+  for i := a to nameAt - 1 do
+    if CxT(i) = 'static' then CxFnStatic[f] := True;
+  if CxFnStatic[f] and isVirt then CxErr('a static member function cannot be virtual');
   if isCtor or isDtor then
   begin
     CxTyClear(CxFnRet[f]);
@@ -2749,6 +2815,7 @@ begin
   if not CxIsP(lb, '{') then CxErr('expected "{" in the class definition');
   rb := CxMatch(lb);
   fieldStart := CxFldN;
+  CxStaticDefs := '';
   { members }
   m := lb + 1;
   while m < rb do
@@ -2803,7 +2870,31 @@ begin
       end;
       Continue;
     end;
-    if CxT(st) = 'static' then CxErr('static data members are not supported yet');
+    if (CxT(st) = 'static') or ((CxT(st) = 'inline') and (CxT(st + 1) = 'static')) then
+    begin
+      { `static T name [= init];` -- a global C__name. An in-class initialiser
+        makes it a definition (a const, or C++17 inline); otherwise the program
+        defines it at file scope, `T C::name = ...;` }
+      ia := -1;
+      for k := st to e - 1 do
+        if (ia < 0) and CxIsP(k, '=') then ia := k;
+      if ia >= 0 then ib := ia - 1 else ib := e - 1;
+      k := st;
+      while (CxT(k) = 'static') or (CxT(k) = 'inline') do Inc(k);
+      f := CxDeclNameIdx(k, ib);
+      if f < 0 then CxErr('a static data member with no name');
+      CxTyFromToks(k, f - 1, t);
+      if CxIsP(f + 1, '[') then Inc(t.Ptr);
+      CxAddField(c, CxT(f), '', t);
+      CxFldStatic[CxFldN - 1] := True;
+      if ia >= 0 then
+        CxStaticDefs := CxStaticDefs + 'static ' + CxDeclC(k, ib, f, nm + '__' + CxT(f)) + ' = ' +
+                        CxLowerExprToks(ia + 1, e - 1) + '; '
+      else
+        CxStaticDefs := CxStaticDefs + 'extern ' + CxDeclC(k, ib, f, nm + '__' + CxT(f)) + '; ';
+      m := e + 1;
+      Continue;
+    end;
     { data members: `type a, *b, c[4];` }
     k := st;
     while k <= e do
@@ -2900,7 +2991,7 @@ begin
   while True do
   begin
     for f := 0 to CxFldN - 1 do
-      if CxFldCls[f] = i then
+      if (CxFldCls[f] = i) and not CxFldStatic[f] then
       begin
         CxEmit(CxFldDecl[f] + '; ');
         Inc(k);
@@ -2918,6 +3009,7 @@ begin
   end;
   if k = 0 then CxEmit('char __cx_empty; ');
   CxEmit('}; ');
+  CxEmit(CxStaticDefs);
   { prototypes }
   for f := 0 to CxFnN - 1 do
     if (CxFnCls[f] = c) and not CxFnPure[f] then
@@ -3081,6 +3173,353 @@ begin
   CxEmitFnDef(f, body, 1, 0, isStatic);
 end;
 
+{ ---- namespaces: a token rewrite before anything else --------------------------
+  `namespace N { ... }` loses its braces and every name declared at N's top
+  level is spelled N__name -- at its declaration, at an unqualified use inside
+  N, at `N::name`, and under `using namespace N`. `using N::name` aliases the
+  one name. Nested namespaces chain: N__M__name. The rest of the frontend
+  never sees a namespace. }
+
+var
+  CxNsName: array of AnsiString;            { every namespace's full prefix }
+  CxNsN: Integer;
+  CxNsDeclKey: array of AnsiString;         { 'prefix|name' }
+  CxNsDeclN: Integer;
+  CxTokPrefix: array of AnsiString;         { the namespace each token is in }
+  CxTokDel: array of Boolean;
+  CxUseNs: array of AnsiString;             { using-directives: the namespace, '' = an alias }
+  CxUseAlias: array of AnsiString;          { using-declarations: the bare name }
+  CxUseTarget: array of AnsiString;         {   ... and what it means }
+  CxUseFrom: array of Integer;              { first token it applies to }
+  CxUseN: Integer;
+
+function CxNsKnown(const p: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := 0 to CxNsN - 1 do
+    if CxNsName[i] = p then begin Result := True; Exit; end;
+end;
+
+procedure CxNsAddName(const p: AnsiString);
+begin
+  if CxNsKnown(p) then Exit;
+  if CxNsN >= Length(CxNsName) then SetLength(CxNsName, CxNsN * 2 + 16);
+  CxNsName[CxNsN] := p;
+  Inc(CxNsN);
+end;
+
+function CxNsDeclared(const p, nm: AnsiString): Boolean;
+var i: Integer;
+    k: AnsiString;
+begin
+  Result := False;
+  k := p + '|' + nm;
+  for i := 0 to CxNsDeclN - 1 do
+    if CxNsDeclKey[i] = k then begin Result := True; Exit; end;
+end;
+
+procedure CxNsDeclare(const p, nm: AnsiString);
+begin
+  if (p = '') or (nm = '') or CxNsDeclared(p, nm) then Exit;
+  if CxNsDeclN >= Length(CxNsDeclKey) then SetLength(CxNsDeclKey, CxNsDeclN * 2 + 64);
+  CxNsDeclKey[CxNsDeclN] := p + '|' + nm;
+  Inc(CxNsDeclN);
+end;
+
+{ the names a file-scope item a..b declares, into namespace p }
+procedure CxNsCollect(a, b: Integer; const p: AnsiString);
+var i, lp, eq, e: Integer;
+begin
+  if (CxT(a) = 'class') or (CxT(a) = 'struct') or (CxT(a) = 'union') or (CxT(a) = 'enum') then
+  begin
+    if CxIsId(a + 1) then CxNsDeclare(p, CxT(a + 1));
+    if CxT(a) = 'enum' then
+    begin
+      i := a + 1;
+      while (i <= b) and not CxIsP(i, '{') do Inc(i);
+      if i <= b then
+      begin
+        e := CxMatch(i);
+        while i < e do
+        begin
+          if (CxIsP(i, '{') or CxIsP(i, ',')) and CxIsId(i + 1) then CxNsDeclare(p, CxT(i + 1));
+          if CxIsP(i, '(') then i := CxMatch(i);
+          Inc(i);
+        end;
+      end;
+    end;
+    Exit;
+  end;
+  if CxT(a) = 'typedef' then
+  begin
+    i := CxDeclNameIdx(a, b - 1);
+    if i >= 0 then CxNsDeclare(p, CxT(i));
+    Exit;
+  end;
+  lp := -1;
+  eq := -1;
+  for i := a to b do
+  begin
+    if (eq < 0) and CxIsP(i, '=') then eq := i;
+    if (lp < 0) and (eq < 0) and CxIsP(i, '(') then lp := i;
+  end;
+  if (lp > a) and CxIsId(lp - 1) and not CxIsP(lp + 1, '*') then
+  begin
+    if not CxIsP(lp - 2, '::') and not CxIsP(lp - 2, '~') then CxNsDeclare(p, CxT(lp - 1));
+    Exit;
+  end;
+  if eq >= 0 then e := eq - 1 else e := b - 1;
+  i := CxDeclNameIdx(a, e);
+  if (i >= 0) and not CxIsP(i - 1, '::') then CxNsDeclare(p, CxT(i));
+end;
+
+{ the namespace X names when written inside prefix p: p__X, its parents', X }
+function CxNsResolve(const p, x: AnsiString): AnsiString;
+var q: AnsiString;
+    k: Integer;
+begin
+  q := p;
+  while True do
+  begin
+    if q = '' then
+    begin
+      if CxNsKnown(x) then Result := x else Result := '';
+      Exit;
+    end;
+    if CxNsKnown(q + '__' + x) then begin Result := q + '__' + x; Exit; end;
+    { drop the innermost component }
+    k := Length(q) - 1;
+    while (k > 1) and not ((q[k] = '_') and (q[k + 1] = '_')) do Dec(k);
+    if k > 1 then q := Copy(q, 1, k - 1) else q := '';
+  end;
+end;
+
+{ an unqualified name at token t: its namespace spelling, or itself }
+function CxNsSpell(t: Integer; const x: AnsiString): AnsiString;
+var q: AnsiString;
+    k: Integer;
+begin
+  q := CxTokPrefix[t];
+  while q <> '' do
+  begin
+    if CxNsDeclared(q, x) then begin Result := q + '__' + x; Exit; end;
+    k := Length(q) - 1;
+    while (k > 1) and not ((q[k] = '_') and (q[k + 1] = '_')) do Dec(k);
+    if k > 1 then q := Copy(q, 1, k - 1) else q := '';
+  end;
+  for k := CxUseN - 1 downto 0 do
+    if CxUseFrom[k] <= t then
+    begin
+      if (CxUseNs[k] <> '') and CxNsDeclared(CxUseNs[k], x) then
+      begin
+        Result := CxUseNs[k] + '__' + x;
+        Exit;
+      end;
+      if (CxUseNs[k] = '') and (CxUseAlias[k] = x) then
+      begin
+        Result := CxUseTarget[k];
+        Exit;
+      end;
+    end;
+  Result := x;
+end;
+
+procedure CxNamespacePass;
+var a, b, i, j, sp, n, k: Integer;
+    any: Boolean;
+    stPre: array of AnsiString;
+    stIsNs: array of Boolean;
+    p, x, q: AnsiString;
+    nKind: array of Byte;
+    nS: array of AnsiString;
+    nLine, nFile, nOff, nEnd: array of Integer;
+begin
+  any := False;
+  for i := 0 to CxTokN - 1 do
+    if (CxTokKind[i] = CXK_IDENT) and CxFileLower[CxTokFile[i]] and
+       ((CxTokS[i] = 'namespace') or (CxTokS[i] = 'using')) then any := True;
+  if not any then Exit;
+  CxNsN := 0; CxNsDeclN := 0; CxUseN := 0;
+  SetLength(CxTokPrefix, CxTokN);
+  SetLength(CxTokDel, CxTokN);
+  for i := 0 to CxTokN - 1 do
+  begin
+    CxTokPrefix[i] := '';
+    CxTokDel[i] := False;
+  end;
+  SetLength(stPre, 64);
+  SetLength(stIsNs, 64);
+  sp := 0;
+  p := '';
+  { pass A: the namespaces, what they declare, the using-directives }
+  a := 0;
+  while a < CxTokN do
+  begin
+    if CxTokKind[a] = CXK_EOF then Break;
+    if (CxTokKind[a] = CXK_MARK) or not CxFileLower[CxTokFile[a]] then begin Inc(a); Continue; end;
+    if (CxT(a) = 'namespace') and (CxIsP(a + 1, '{') or (CxIsId(a + 1) and CxIsP(a + 2, '{'))) then
+    begin
+      if sp >= Length(stPre) then
+      begin
+        SetLength(stPre, sp * 2);
+        SetLength(stIsNs, sp * 2);
+      end;
+      stPre[sp] := p;
+      stIsNs[sp] := True;
+      Inc(sp);
+      CxTokDel[a] := True;
+      if CxIsId(a + 1) then
+      begin
+        if p = '' then p := CxT(a + 1) else p := p + '__' + CxT(a + 1);
+        CxNsAddName(p);
+        CxTokDel[a + 1] := True;
+        CxTokDel[a + 2] := True;
+        a := a + 3;
+      end
+      else
+      begin
+        CxTokDel[a + 1] := True;   { an anonymous namespace: no prefix }
+        a := a + 2;
+      end;
+      Continue;
+    end;
+    if (CxT(a) = 'extern') and (CxTokKind[a + 1] = CXK_STR) and CxIsP(a + 2, '{') then
+    begin
+      stPre[sp] := p;
+      stIsNs[sp] := False;
+      Inc(sp);
+      for i := a to a + 2 do CxTokPrefix[i] := p;
+      a := a + 3;
+      Continue;
+    end;
+    if CxIsP(a, '}') and (sp > 0) then
+    begin
+      Dec(sp);
+      if stIsNs[sp] then CxTokDel[a] := True;
+      CxTokPrefix[a] := p;
+      p := stPre[sp];
+      Inc(a);
+      Continue;
+    end;
+    b := CxItemEnd(a);
+    for i := a to b do CxTokPrefix[i] := p;
+    if CxT(a) <> 'using' then
+      if p <> '' then CxNsCollect(a, b, p);
+    a := b + 1;
+  end;
+  { the using forms, wherever they are (file scope or a body) }
+  for a := 0 to CxTokN - 1 do
+    if (CxTokKind[a] = CXK_IDENT) and (CxTokS[a] = 'using') and not CxTokDel[a] and
+       CxFileLower[CxTokFile[a]] then
+    begin
+      b := a;
+      while (b < CxTokN) and not CxIsP(b, ';') do Inc(b);
+      if CxUseN >= Length(CxUseNs) then
+      begin
+        SetLength(CxUseNs, CxUseN * 2 + 8);
+        SetLength(CxUseAlias, CxUseN * 2 + 8);
+        SetLength(CxUseTarget, CxUseN * 2 + 8);
+        SetLength(CxUseFrom, CxUseN * 2 + 8);
+      end;
+      CxUseFrom[CxUseN] := b + 1;
+      CxUseAlias[CxUseN] := '';
+      CxUseTarget[CxUseN] := '';
+      if CxT(a + 1) = 'namespace' then
+      begin
+        { using namespace A::B; }
+        x := '';
+        for i := a + 2 to b - 1 do
+          if CxIsId(i) then
+          begin
+            if x = '' then x := CxNsResolve(CxTokPrefix[a], CxT(i))
+            else x := x + '__' + CxT(i);
+          end;
+        if (x = '') or not CxNsKnown(x) then
+          ErrorNoPos('C++: line ' + AIntToStr(CxTokLine[a]) + ': unknown namespace in "using namespace"');
+        CxUseNs[CxUseN] := x;
+      end
+      else
+      begin
+        { using A::name; }
+        CxUseNs[CxUseN] := '';
+        x := '';
+        for i := a + 1 to b - 2 do
+          if CxIsId(i) then
+          begin
+            if x = '' then x := CxNsResolve(CxTokPrefix[a], CxT(i))
+            else x := x + '__' + CxT(i);
+          end;
+        if x = '' then
+          ErrorNoPos('C++: line ' + AIntToStr(CxTokLine[a]) + ': "using" names no known namespace');
+        CxUseAlias[CxUseN] := CxT(b - 1);
+        CxUseTarget[CxUseN] := x + '__' + CxT(b - 1);
+      end;
+      Inc(CxUseN);
+      for i := a to b do CxTokDel[i] := True;
+    end;
+  { pass B: rewrite into fresh token arrays }
+  n := 0;
+  SetLength(nKind, CxTokN);
+  SetLength(nS, CxTokN);
+  SetLength(nLine, CxTokN);
+  SetLength(nFile, CxTokN);
+  SetLength(nOff, CxTokN);
+  SetLength(nEnd, CxTokN);
+  i := 0;
+  while i < CxTokN do
+  begin
+    if CxTokDel[i] then begin Inc(i); Continue; end;
+    nKind[n] := CxTokKind[i];
+    nS[n] := CxTokS[i];
+    nLine[n] := CxTokLine[i];
+    nFile[n] := CxTokFile[i];
+    nOff[n] := CxTokOff[i];
+    nEnd[n] := CxTokEnd[i];
+    if (CxTokKind[i] = CXK_PUNCT) and (CxTokS[i] = '::') and CxIsId(i + 1) and
+       CxFileLower[CxTokFile[i]] and not ((i > 0) and CxIsId(i - 1)) then
+    begin
+      { `::name` -- the global one: drop the "::" }
+      Inc(i);
+      Continue;
+    end;
+    if (CxTokKind[i] = CXK_IDENT) and CxFileLower[CxTokFile[i]] and
+       not ((i > 0) and (CxIsP(i - 1, '.') or CxIsP(i - 1, '->') or CxIsP(i - 1, '::'))) then
+    begin
+      x := CxTokS[i];
+      q := '';
+      if CxIsP(i + 1, '::') and CxIsId(i + 2) then q := CxNsResolve(CxTokPrefix[i], x);
+      if q <> '' then
+      begin
+        { A::B::name: walk the namespaces, the first non-namespace ends it }
+        j := i + 2;
+        while CxIsP(j + 1, '::') and CxIsId(j + 2) and CxNsKnown(q + '__' + CxT(j)) do
+        begin
+          q := q + '__' + CxT(j);
+          j := j + 2;
+        end;
+        nS[n] := q + '__' + CxT(j);
+        Inc(n);
+        i := j + 1;
+        Continue;
+      end;
+      nS[n] := CxNsSpell(i, x);
+    end;
+    Inc(n);
+    Inc(i);
+  end;
+  for k := 0 to n - 1 do
+  begin
+    CxTokKind[k] := nKind[k];
+    CxTokS[k] := nS[k];
+    CxTokLine[k] := nLine[k];
+    CxTokFile[k] := nFile[k];
+    CxTokOff[k] := nOff[k];
+    CxTokEnd[k] := nEnd[k];
+  end;
+  CxTokN := n;
+end;
+
 { the first pass: every function signature at file scope, so a call can see a
   later overload and an earlier one is mangled consistently }
 procedure CxPrescan;
@@ -3152,6 +3591,7 @@ begin
   CxVtN := 0; CxVarN := 0; CxGlobN := 0; CxPendN := 0; CxTmpSeq := 0;
   CxCurCls := -1; CxCurFn := -1; CxCurIsDtor := False; CxInExternC := 0;
   CxLex(mainNm);
+  CxNamespacePass;
   { pass 1: the harvest from C files, then the signatures of our own }
   a := 0;
   while a < CxTokN do
@@ -3226,8 +3666,7 @@ begin
       Continue;
     end;
     if CxIsP(a, ';') then begin Inc(a); Continue; end;
-    if (CxT(a) = 'namespace') or (CxT(a) = 'template') or (CxT(a) = 'using') then
-      CxErr('"' + CxT(a) + '" is not supported yet');
+    if CxT(a) = 'template' then CxErr('"template" is not supported yet');
     b := CxItemEnd(a);
     { a class definition, or a forward declaration `class C;` }
     if ((CxT(a) = 'class') or (CxT(a) = 'struct')) and CxIsId(a + 1) then
@@ -3287,6 +3726,27 @@ begin
     if isFn then
     begin
       CxFileFn(a, b);
+      a := b + 1;
+      Continue;
+    end;
+    { the definition of a static data member: `T C::name [= init];` }
+    k := -1;
+    for i := a to b - 2 do
+      if (k < 0) and (CxClsIdx(CxT(i)) >= 0) and CxIsP(i + 1, '::') and CxIsId(i + 2) and
+         not CxIsP(i + 3, '(') then
+        k := i;
+    if k >= 0 then
+    begin
+      f := -1;
+      for i := k + 3 to b - 1 do
+        if (f < 0) and CxIsP(i, '=') then f := i;
+      CxSyncLine(a);
+      if f >= 0 then
+        CxEmit(CxDeclC(a, k - 1, -1, '') + ' ' + CxT(k) + '__' + CxT(k + 2) + ' ' +
+               CxDeclC(k + 3, f - 1, -1, '') + ' = ' + CxLowerExprToks(f + 1, b - 1) + '; ')
+      else
+        CxEmit(CxDeclC(a, k - 1, -1, '') + ' ' + CxT(k) + '__' + CxT(k + 2) + ' ' +
+               CxDeclC(k + 3, b - 1, -1, '') + '; ');
       a := b + 1;
       Continue;
     end;

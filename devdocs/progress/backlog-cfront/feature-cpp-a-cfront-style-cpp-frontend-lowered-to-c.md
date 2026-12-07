@@ -44,8 +44,8 @@ see." First targets: "anything small. not tied to any source."
 
 ## Not in phase 1 (refused with a message, not miscompiled)
 
-Templates, operator overloading, namespaces, exceptions, multiple and virtual
-inheritance, copy constructors, static members, `auto`, lambdas, the C++
+Templates, operator overloading, exceptions, multiple and virtual
+inheritance, copy constructors, `auto`, lambdas, the C++
 standard library.
 
 ## Log
@@ -68,3 +68,15 @@ the same way.
 Next: static members, operator overloading, namespaces, copy constructors
 (they gate returning a class with a destructor by value), arrays of objects,
 then simple templates.
+
+### 2026-12-07 (claude-dupwt): static members and namespaces
+
+Static data members become globals `C__name` (an in-class initialiser defines
+it; otherwise `T C::name = ...;` at file scope does), static member functions
+lose `this`; `C::f()`, `C::x`, `obj.x` all reach them. Namespaces are a token
+rewrite run before everything else: braces dropped, every name declared at a
+namespace's top level spelled `N__name` (nested: `N__M__name`), resolved at
+`N::name`, unqualified inside N, under `using namespace N` (block-scoped from
+its position onward) and `using N::name`; `::name` is the global. An aggregate
+class (no ctor/dtor) takes a C brace initialiser. Row cpp_statns
+(test/cpp_static_namespace.cpp): equal to g++ 15.2.
