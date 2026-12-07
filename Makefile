@@ -20448,6 +20448,16 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) --target=$$t --system-libs --emit-obj test/c_unreferenced_external_symbols.c $(TESTTMP)/c_undext_$$t.o > /dev/null || { echo "c_undext $$t compile FAIL"; exit 1; }; \
 	  tools/expect_same.sh c_undext_$$t "$$(nm -u $(TESTTMP)/c_undext_$$t.o | grep -wE 'round|never_defined|puts' | awk '{print $$2}' | tr '\n' ' ')" "puts " || exit 1; \
 	done
+	@# the C++ frontend (cxxfront.inc, C++ lowered to C): C with classes, equal to g++
+	./$(COMPILER) test/cpp_classes_basic.cpp $(TESTTMP)/cpp_basic > /dev/null
+	@if g++ -w -o $(TESTTMP)/cpp_basic_gxx test/cpp_classes_basic.cpp 2>/dev/null; then \
+	  tools/expect_same.sh cpp_basic "$$($(TESTTMP)/cpp_basic)" "$$($(TESTTMP)/cpp_basic_gxx)" || exit 1; \
+	else \
+	  echo "=== cpp_basic: g++ absent, NOT verified ==="; \
+	fi
+	@# ...and what it does not lower yet is refused by name, not miscompiled
+	@printf 'template <class T> T id(T x) { return x; }\nint main() { return 0; }\n' > $(TESTTMP)/cpp_refuse.cpp
+	@tools/expect_same.sh cpp_refuse_template "$$(./$(COMPILER) $(TESTTMP)/cpp_refuse.cpp $(TESTTMP)/cpp_refuse 2>&1 | head -1)" 'pascal26:1: error: C++: line 1: "template" is not supported yet'
 	# -mregparm=3 -mrtd on i386, against gcc both ways (GRUB i386-pc's convention).
 	tools/check_i386_regparm.sh ./$(COMPILER) $(TESTTMP)/crg
 	tools/check_i386_pie_imports.sh ./$(COMPILER) $(TESTTMP)/cpi

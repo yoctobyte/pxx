@@ -1,0 +1,3330 @@
+{ ===========================================================================
+  cxxfront.inc -- the C++ frontend: C++ lowered to C, the way Cfront did it.
+
+  A contained side project (owner 2026-12-07): the C frontend is not touched.
+  The driver preprocesses a .cpp/.cc/.cxx source exactly as a .c one, then
+  CxxLowerToC rewrites the preprocessed text into C, and CLexAll/ParseCProgram
+  run on the result unchanged. `--dump-cpp` shows the lowered C.
+
+  Only the program's own files are lowered (told apart by the `# N "file"`
+  markers); system and crtl headers are C and pass through verbatim, their
+  typedef names and tags harvested so a C++ program may name them bare.
+
+  The lowering:
+    class C           a C struct; `typedef struct C C;`; a base's fields are
+                      FLATTENED in front, so a Derived* is a valid Base*
+    method m          Ret C__m(C *this, ...); `o.m(a)` is `C__m(&o, a)`
+    virtual m         a slot in `static void *C__vtbl[]`; the class that
+                      introduces virtuals carries `void **__vptr`; a call goes
+                      through the slot with the receiver evaluated once
+    constructor       C__ct (an overload gets a signature suffix), run at the
+                      declaration; destructor C__dt, run at every scope exit
+    new / delete      malloc + C__ct, C__dt + free
+    T &r              a pointer, dereferenced at each use
+    overloads         a signature suffix on every overloaded name
+
+  Not here yet, and REFUSED rather than miscompiled: templates, operator
+  overloading, namespaces, exceptions, multiple/virtual inheritance, copy
+  constructors, static members, auto, lambdas, the C++ library.
+  feature-cpp-a-cfront-style-cpp-frontend-lowered-to-c
+  =========================================================================== }
+
+const
+  CXK_IDENT = 1; CXK_NUM = 2; CXK_STR = 3; CXK_CHR = 4; CXK_PUNCT = 5;
+  CXK_MARK = 6; CXK_EOF = 7;
+
+type
+  TCxTy = record
+    Base: AnsiString;   { 'int', 'unsigned int', a class name, '' = unknown }
+    Ptr: Integer;       { pointer depth }
+    Ref: Boolean;       { a reference (lowered to a pointer) }
+    Cls: Integer;       { class index when Base names a class, else -1 }
+  end;
+
+var
+  CxSrc: AnsiString;
+  CxTokKind: array of Byte;
+  CxTokS: array of AnsiString;
+  CxTokLine: array of Integer;
+  CxTokFile: array of Integer;
+  CxTokOff, CxTokEnd: array of Integer;     { 1-based source span }
+  CxTokN: Integer;
+  CxFiles: array of AnsiString;
+  CxFileLower: array of Boolean;            { this file is C++ to lower }
+  CxFileN: Integer;
+
+  CxOut: AnsiString;
+  CxOutLen: Integer;
+  CxOutLine: Integer;
+  CxTmpSeq: Integer;
+
+  { names the program may use as types: typedefs (from any file) and tags }
+  CxTypeNames: array of AnsiString;
+  CxTypeNameN: Integer;
+  CxTagNames: array of AnsiString;
+  CxTagKw: array of AnsiString;             { 'struct' / 'union' / 'enum' }
+  CxTagN: Integer;
+
+  { classes }
+  CxClsName: array of AnsiString;
+  CxClsBase: array of Integer;
+  CxClsHasVt: array of Boolean;             { this class or a base has virtuals }
+  CxClsDefined: array of Boolean;
+  CxClsDtor: array of Integer;              { method index of the destructor, -1 }
+  CxClsUserCtor: array of Boolean;
+  CxClsN: Integer;
+
+  { fields (flattened per class at emission) }
+  CxFldCls: array of Integer;
+  CxFldName: array of AnsiString;
+  CxFldDecl: array of AnsiString;           { the C declaration, e.g. 'int v' }
+  CxFldTy: array of TCxTy;
+  CxFldN: Integer;
+
+  { functions: methods (Cls >= 0) and free functions (Cls = -1) }
+  CxFnCls: array of Integer;
+  CxFnName: array of AnsiString;            { source name; 'ctor' / 'dtor' for those }
+  CxFnMangled: array of AnsiString;
+  CxFnRet: array of TCxTy;
+  CxFnRetC: array of AnsiString;            { the C return type text }
+  CxFnSig: array of AnsiString;             { signature key for overloads }
+  CxFnNParam: array of Integer;
+  CxFnParam0: array of Integer;             { first index into CxPar* }
+  CxFnVariadic: array of Boolean;
+  CxFnVirtual: array of Boolean;
+  CxFnPure: array of Boolean;
+  CxFnSlot: array of Integer;
+  CxFnSlotCls: array of Integer;            { class that introduced the slot }
+  CxFnExternC: array of Boolean;
+  CxFnN: Integer;
+
+  CxParName: array of AnsiString;
+  CxParTy: array of TCxTy;
+  CxParC: array of AnsiString;              { the C declaration, name included }
+  CxParDefault: array of AnsiString;        { lowered default expression, '' = none }
+  CxParN: Integer;
+
+  { per-class vtable: slot -> function index }
+  CxVtCls: array of Integer;
+  CxVtSlot: array of Integer;
+  CxVtFn: array of Integer;
+  CxVtN: Integer;
+
+  { locals of the function being lowered }
+  CxVarName: array of AnsiString;
+  CxVarTy: array of TCxTy;
+  CxVarDepth: array of Integer;
+  CxVarN: Integer;
+  CxDepth: Integer;
+  CxLoopDepth: array of Integer;            { block depth at each enclosing loop/switch }
+  CxLoopIsSwitch: array of Boolean;
+  CxLoopN: Integer;
+  CxCurCls: Integer;                        { class of the method being lowered, -1 }
+  CxCurFn: Integer;
+  CxCurIsDtor: Boolean;
+  CxInExternC: Integer;
+  CxP: Integer;                             { token cursor }
+
+procedure CxErr(const msg: AnsiString);
+var ln: Integer;
+begin
+  ln := 0;
+  if (CxP >= 0) and (CxP < CxTokN) then ln := CxTokLine[CxP];
+  ErrorNoPos('C++: line ' + AIntToStr(ln) + ': ' + msg);
+end;
+
+{ ---- output ---------------------------------------------------------------- }
+
+procedure CxEmit(const s: AnsiString);
+var i, need, cap: Integer;
+begin
+  need := CxOutLen + Length(s);
+  cap := Length(CxOut);
+  if need > cap then
+  begin
+    if cap < 4096 then cap := 4096;
+    while cap < need do cap := cap * 2;
+    SetLength(CxOut, cap);
+  end;
+  for i := 1 to Length(s) do CxOut[CxOutLen + i] := s[i];
+  CxOutLen := need;
+end;
+
+{ bring the output to the source line of token t, so a diagnostic from the C
+  frontend names the line the C++ was on }
+procedure CxSyncLine(t: Integer);
+begin
+  if (t < 0) or (t >= CxTokN) then Exit;
+  while CxOutLine < CxTokLine[t] do
+  begin
+    CxEmit(#10);
+    Inc(CxOutLine);
+  end;
+end;
+
+procedure CxEmitTok(const s: AnsiString);
+begin
+  CxEmit(s);
+  CxEmit(' ');
+end;
+
+{ ---- names ------------------------------------------------------------------ }
+
+function CxIsTypeName(const s: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := CxTypeNameN - 1 downto 0 do
+    if CxTypeNames[i] = s then begin Result := True; Exit; end;
+end;
+
+procedure CxAddTypeName(const s: AnsiString);
+begin
+  if (s = '') or CxIsTypeName(s) then Exit;
+  if CxTypeNameN >= Length(CxTypeNames) then SetLength(CxTypeNames, CxTypeNameN * 2 + 64);
+  CxTypeNames[CxTypeNameN] := s;
+  Inc(CxTypeNameN);
+end;
+
+function CxTagIdx(const s: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  for i := CxTagN - 1 downto 0 do
+    if CxTagNames[i] = s then begin Result := i; Exit; end;
+end;
+
+procedure CxAddTag(const kw, s: AnsiString);
+begin
+  if (s = '') or (CxTagIdx(s) >= 0) then Exit;
+  if CxTagN >= Length(CxTagNames) then
+  begin
+    SetLength(CxTagNames, CxTagN * 2 + 64);
+    SetLength(CxTagKw, CxTagN * 2 + 64);
+  end;
+  CxTagNames[CxTagN] := s;
+  CxTagKw[CxTagN] := kw;
+  Inc(CxTagN);
+end;
+
+function CxClsIdx(const s: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  for i := 0 to CxClsN - 1 do
+    if CxClsName[i] = s then begin Result := i; Exit; end;
+end;
+
+function CxAddCls(const s: AnsiString): Integer;
+begin
+  Result := CxClsIdx(s);
+  if Result >= 0 then Exit;
+  if CxClsN >= Length(CxClsName) then
+  begin
+    SetLength(CxClsName, CxClsN * 2 + 16);
+    SetLength(CxClsBase, CxClsN * 2 + 16);
+    SetLength(CxClsHasVt, CxClsN * 2 + 16);
+    SetLength(CxClsDefined, CxClsN * 2 + 16);
+    SetLength(CxClsDtor, CxClsN * 2 + 16);
+    SetLength(CxClsUserCtor, CxClsN * 2 + 16);
+  end;
+  CxClsName[CxClsN] := s;
+  CxClsBase[CxClsN] := -1;
+  CxClsHasVt[CxClsN] := False;
+  CxClsDefined[CxClsN] := False;
+  CxClsDtor[CxClsN] := -1;
+  CxClsUserCtor[CxClsN] := False;
+  Result := CxClsN;
+  Inc(CxClsN);
+end;
+
+function CxIsBuiltinTypeKw(const s: AnsiString): Boolean;
+begin
+  Result := (s = 'void') or (s = 'char') or (s = 'short') or (s = 'int') or
+            (s = 'long') or (s = 'float') or (s = 'double') or (s = 'signed') or
+            (s = 'unsigned') or (s = 'bool') or (s = '_Bool') or (s = '__int128') or
+            (s = '_Complex') or (s = '__signed__') or (s = '__unsigned__') or
+            (s = 'wchar_t');
+end;
+
+function CxIsQualKw(const s: AnsiString): Boolean;
+begin
+  Result := (s = 'const') or (s = 'volatile') or (s = 'static') or (s = 'extern') or
+            (s = 'register') or (s = 'inline') or (s = '__inline') or
+            (s = '__inline__') or (s = 'restrict') or (s = '__restrict') or
+            (s = '__restrict__') or (s = '__extension__') or (s = 'mutable') or
+            (s = 'explicit') or (s = 'virtual') or (s = '__const') or
+            (s = '_Thread_local') or (s = '__thread') or (s = 'thread_local') or
+            (s = 'constexpr');
+end;
+
+{ ---- the lexer --------------------------------------------------------------- }
+
+function CxFileIdx(const nm: AnsiString): Integer;
+var i: Integer;
+begin
+  for i := 0 to CxFileN - 1 do
+    if CxFiles[i] = nm then begin Result := i; Exit; end;
+  if CxFileN >= Length(CxFiles) then
+  begin
+    SetLength(CxFiles, CxFileN * 2 + 16);
+    SetLength(CxFileLower, CxFileN * 2 + 16);
+  end;
+  CxFiles[CxFileN] := nm;
+  CxFileLower[CxFileN] := False;
+  Result := CxFileN;
+  Inc(CxFileN);
+end;
+
+function CxEndsWith(const s, suf: AnsiString): Boolean;
+begin
+  Result := (Length(s) >= Length(suf)) and
+            (Copy(s, Length(s) - Length(suf) + 1, Length(suf)) = suf);
+end;
+
+{ A file is lowered when it is the program's own: the main source, a C++
+  extension, or a header that is not under /usr/ and not crtl's. }
+function CxFileIsCxx(const nm, mainNm: AnsiString): Boolean;
+begin
+  if nm = mainNm then begin Result := True; Exit; end;
+  if CxEndsWith(nm, '.cpp') or CxEndsWith(nm, '.cc') or CxEndsWith(nm, '.cxx') or
+     CxEndsWith(nm, '.hpp') or CxEndsWith(nm, '.hh') or CxEndsWith(nm, '.hxx') then
+  begin Result := True; Exit; end;
+  Result := (Copy(nm, 1, 5) <> '/usr/') and (Pos('/crtl/', nm) = 0) and
+            (Pos('/lib/', nm) = 0) and (nm <> '<built-in>') and (nm <> '<command-line>');
+end;
+
+procedure CxAddTok(kind: Byte; const s: AnsiString; line, fileIdx, off, en: Integer);
+begin
+  if CxTokN >= Length(CxTokKind) then
+  begin
+    SetLength(CxTokKind, CxTokN * 2 + 1024);
+    SetLength(CxTokS, CxTokN * 2 + 1024);
+    SetLength(CxTokLine, CxTokN * 2 + 1024);
+    SetLength(CxTokFile, CxTokN * 2 + 1024);
+    SetLength(CxTokOff, CxTokN * 2 + 1024);
+    SetLength(CxTokEnd, CxTokN * 2 + 1024);
+  end;
+  CxTokKind[CxTokN] := kind;
+  CxTokS[CxTokN] := s;
+  CxTokLine[CxTokN] := line;
+  CxTokFile[CxTokN] := fileIdx;
+  CxTokOff[CxTokN] := off;
+  CxTokEnd[CxTokN] := en;
+  Inc(CxTokN);
+end;
+
+function CxIsIdStart(c: Char): Boolean;
+begin
+  Result := ((c >= 'a') and (c <= 'z')) or ((c >= 'A') and (c <= 'Z')) or (c = '_') or (c = '$');
+end;
+
+function CxIsIdChar(c: Char): Boolean;
+begin
+  Result := CxIsIdStart(c) or ((c >= '0') and (c <= '9'));
+end;
+
+procedure CxLex(const mainNm: AnsiString);
+var i, n, j, line, fi, st, k, mk: Integer;
+    c: Char;
+    atBol: Boolean;
+    s, fname, two, three: AnsiString;
+begin
+  n := Length(CxSrc);
+  i := 1; line := 1; atBol := True;
+  fi := CxFileIdx(mainNm);
+  CxFileLower[fi] := True;
+  while i <= n do
+  begin
+    c := CxSrc[i];
+    if c = #10 then begin Inc(line); Inc(i); atBol := True; Continue; end;
+    if (c = ' ') or (c = #9) or (c = #13) or (c = #12) or (c = #11) then begin Inc(i); Continue; end;
+    if atBol and (c = '#') then
+    begin
+      st := i;
+      j := i;
+      while (j <= n) and (CxSrc[j] <> #10) do Inc(j);
+      s := Copy(CxSrc, st, j - st);
+      { `# N "file"` (or `#line N "file"`) }
+      k := 2;
+      while (k <= Length(s)) and ((s[k] = ' ') or CxIsIdStart(s[k])) do Inc(k);
+      mk := 0;
+      while (k <= Length(s)) and (s[k] >= '0') and (s[k] <= '9') do
+      begin
+        mk := mk * 10 + Ord(s[k]) - Ord('0');
+        Inc(k);
+      end;
+      fname := '';
+      while (k <= Length(s)) and (s[k] <> '"') do Inc(k);
+      if k <= Length(s) then
+      begin
+        Inc(k);
+        while (k <= Length(s)) and (s[k] <> '"') do
+        begin
+          fname := fname + s[k];
+          Inc(k);
+        end;
+      end;
+      if fname <> '' then
+      begin
+        fi := CxFileIdx(fname);
+        if CxFileIsCxx(fname, mainNm) then CxFileLower[fi] := True;
+      end;
+      CxAddTok(CXK_MARK, s, mk, fi, st, j - 1);
+      if mk > 0 then line := mk - 1;
+      i := j;
+      Continue;
+    end;
+    atBol := False;
+    { comments survive only if the preprocessor kept them }
+    if (c = '/') and (i < n) and (CxSrc[i + 1] = '/') then
+    begin
+      while (i <= n) and (CxSrc[i] <> #10) do Inc(i);
+      Continue;
+    end;
+    if (c = '/') and (i < n) and (CxSrc[i + 1] = '*') then
+    begin
+      Inc(i, 2);
+      while (i < n) and not ((CxSrc[i] = '*') and (CxSrc[i + 1] = '/')) do
+      begin
+        if CxSrc[i] = #10 then Inc(line);
+        Inc(i);
+      end;
+      Inc(i, 2);
+      Continue;
+    end;
+    st := i;
+    if CxIsIdStart(c) then
+    begin
+      while (i <= n) and CxIsIdChar(CxSrc[i]) do Inc(i);
+      s := Copy(CxSrc, st, i - st);
+      { an encoding prefix glued to a string or character literal }
+      if (i <= n) and ((CxSrc[i] = '"') or (CxSrc[i] = '''')) and
+         ((s = 'L') or (s = 'u') or (s = 'U') or (s = 'u8')) then
+      begin
+        c := CxSrc[i];
+        Inc(i);
+        while (i <= n) and (CxSrc[i] <> c) do
+        begin
+          if CxSrc[i] = '\' then Inc(i);
+          Inc(i);
+        end;
+        Inc(i);
+        if c = '"' then CxAddTok(CXK_STR, Copy(CxSrc, st, i - st), line, fi, st, i - 1)
+        else CxAddTok(CXK_CHR, Copy(CxSrc, st, i - st), line, fi, st, i - 1);
+        Continue;
+      end;
+      CxAddTok(CXK_IDENT, s, line, fi, st, i - 1);
+      Continue;
+    end;
+    if ((c >= '0') and (c <= '9')) or ((c = '.') and (i < n) and (CxSrc[i + 1] >= '0') and (CxSrc[i + 1] <= '9')) then
+    begin
+      Inc(i);
+      while (i <= n) and (CxIsIdChar(CxSrc[i]) or (CxSrc[i] = '.') or
+            (((CxSrc[i] = '+') or (CxSrc[i] = '-')) and
+             ((CxSrc[i - 1] = 'e') or (CxSrc[i - 1] = 'E') or (CxSrc[i - 1] = 'p') or (CxSrc[i - 1] = 'P')))) do
+        Inc(i);
+      CxAddTok(CXK_NUM, Copy(CxSrc, st, i - st), line, fi, st, i - 1);
+      Continue;
+    end;
+    if (c = '"') or (c = '''') then
+    begin
+      Inc(i);
+      while (i <= n) and (CxSrc[i] <> c) do
+      begin
+        if CxSrc[i] = '\' then Inc(i);
+        Inc(i);
+      end;
+      Inc(i);
+      if c = '"' then CxAddTok(CXK_STR, Copy(CxSrc, st, i - st), line, fi, st, i - 1)
+      else CxAddTok(CXK_CHR, Copy(CxSrc, st, i - st), line, fi, st, i - 1);
+      Continue;
+    end;
+    three := Copy(CxSrc, i, 3);
+    two := Copy(CxSrc, i, 2);
+    if (three = '<<=') or (three = '>>=') or (three = '...') or (three = '->*') then
+    begin
+      CxAddTok(CXK_PUNCT, three, line, fi, st, i + 2);
+      Inc(i, 3);
+    end
+    else if (two = '::') or (two = '->') or (two = '++') or (two = '--') or
+            (two = '<<') or (two = '>>') or (two = '<=') or (two = '>=') or
+            (two = '==') or (two = '!=') or (two = '&&') or (two = '||') or
+            (two = '+=') or (two = '-=') or (two = '*=') or (two = '/=') or
+            (two = '%=') or (two = '&=') or (two = '|=') or (two = '^=') or
+            (two = '##') or (two = '.*') then
+    begin
+      CxAddTok(CXK_PUNCT, two, line, fi, st, i + 1);
+      Inc(i, 2);
+    end
+    else
+    begin
+      CxAddTok(CXK_PUNCT, c, line, fi, st, i);
+      Inc(i);
+    end;
+  end;
+  CxAddTok(CXK_EOF, '', line, fi, n + 1, n);
+end;
+
+{ ---- token helpers ------------------------------------------------------------ }
+
+function CxT(i: Integer): AnsiString;
+begin
+  if (i >= 0) and (i < CxTokN) then Result := CxTokS[i] else Result := '';
+end;
+
+function CxIsId(i: Integer): Boolean;
+begin
+  Result := (i >= 0) and (i < CxTokN) and (CxTokKind[i] = CXK_IDENT);
+end;
+
+function CxIsP(i: Integer; const s: AnsiString): Boolean;
+begin
+  Result := (i >= 0) and (i < CxTokN) and (CxTokKind[i] = CXK_PUNCT) and (CxTokS[i] = s);
+end;
+
+{ the index of the token closing the bracket opened at i }
+function CxMatch(i: Integer): Integer;
+var d: Integer;
+    o, c: AnsiString;
+begin
+  o := CxTokS[i];
+  if o = '(' then c := ')' else if o = '[' then c := ']' else c := '}';
+  d := 0;
+  Result := i;
+  while Result < CxTokN do
+  begin
+    if CxTokKind[Result] = CXK_PUNCT then
+    begin
+      if (CxTokS[Result] = '(') or (CxTokS[Result] = '[') or (CxTokS[Result] = '{') then Inc(d)
+      else if (CxTokS[Result] = ')') or (CxTokS[Result] = ']') or (CxTokS[Result] = '}') then
+      begin
+        Dec(d);
+        if d = 0 then Exit;
+      end;
+    end
+    else if CxTokKind[Result] = CXK_EOF then
+      CxErr('unbalanced "' + o + '"');
+    Inc(Result);
+  end;
+end;
+
+{ C spelling of one source token outside expressions }
+function CxMapTok(const s: AnsiString): AnsiString;
+begin
+  if s = 'bool' then Result := '_Bool'
+  else if s = 'true' then Result := '1'
+  else if s = 'false' then Result := '0'
+  else if s = 'nullptr' then Result := '((void*)0)'
+  else if s = 'class' then Result := 'struct'
+  else if (s = 'explicit') or (s = 'virtual') or (s = 'mutable') then Result := ''
+  else if s = 'constexpr' then Result := 'const'
+  else if s = 'thread_local' then Result := '_Thread_local'
+  else Result := s;
+end;
+
+{ emit tokens a..b with the token mapping; a bare tag name gets its keyword }
+procedure CxEmitRaw(a, b: Integer);
+var i, ti: Integer;
+    s: AnsiString;
+begin
+  for i := a to b do
+  begin
+    if CxTokKind[i] = CXK_MARK then Continue;
+    CxSyncLine(i);
+    s := CxMapTok(CxTokS[i]);
+    if (CxTokKind[i] = CXK_IDENT) and (CxClsIdx(s) < 0) and not CxIsTypeName(s) then
+    begin
+      ti := CxTagIdx(s);
+      if (ti >= 0) and not ((i > 0) and ((CxT(i - 1) = 'struct') or (CxT(i - 1) = 'union') or
+                                         (CxT(i - 1) = 'enum') or (CxT(i - 1) = 'class') or
+                                         CxIsP(i - 1, '.') or CxIsP(i - 1, '->'))) and
+         not CxIsP(i + 1, '(') then
+        s := CxTagKw[ti] + ' ' + s;
+    end;
+    if s <> '' then CxEmitTok(s);
+  end;
+end;
+
+{ ---- types ------------------------------------------------------------------- }
+
+procedure CxTyClear(var t: TCxTy);
+begin
+  t.Base := ''; t.Ptr := 0; t.Ref := False; t.Cls := -1;
+end;
+
+function CxTyIsArith(const t: TCxTy): Boolean;
+begin
+  Result := (t.Ptr = 0) and (t.Cls < 0) and (t.Base <> '') and (t.Base <> 'void');
+end;
+
+function CxTyEq(const a, b: TCxTy): Boolean;
+begin
+  Result := (a.Base = b.Base) and (a.Ptr = b.Ptr);
+end;
+
+{ The C text of a type; a reference becomes a pointer. }
+function CxTyC(const t: TCxTy): AnsiString;
+var i: Integer;
+begin
+  if t.Base = '' then Result := 'int' else Result := t.Base;
+  if Result = 'bool' then Result := '_Bool';
+  for i := 1 to t.Ptr do Result := Result + ' *';
+  if t.Ref then Result := Result + ' *';
+end;
+
+function CxMangleTy(const t: TCxTy): AnsiString;
+var i: Integer;
+    s: AnsiString;
+begin
+  s := t.Base;
+  Result := '';
+  for i := 1 to Length(s) do
+    if CxIsIdChar(s[i]) then Result := Result + s[i]
+    else Result := Result + '_';
+  for i := 1 to t.Ptr do Result := Result + 'P';
+  if t.Ref then Result := Result + 'R';
+end;
+
+{ Classify a declaration's type from tokens a..b (no declarator name). }
+procedure CxTyFromToks(a, b: Integer; var t: TCxTy);
+var i, ci: Integer;
+    s, base: AnsiString;
+begin
+  CxTyClear(t);
+  base := '';
+  for i := a to b do
+  begin
+    s := CxT(i);
+    if CxIsP(i, '*') then Inc(t.Ptr)
+    else if CxIsP(i, '&') then t.Ref := True
+    else if CxIsQualKw(s) or (s = 'struct') or (s = 'class') or (s = 'union') or (s = 'enum') or
+            (s = 'typename') then
+    begin
+      if (s = 'struct') or (s = 'union') or (s = 'enum') then
+        if not ((i + 1 <= b) and (CxClsIdx(CxT(i + 1)) >= 0)) then base := s;
+    end
+    else if CxIsId(i) then
+    begin
+      if s = 'bool' then s := '_Bool';
+      if base = '' then base := s
+      else if (base = 'struct') or (base = 'union') or (base = 'enum') then base := base + ' ' + s
+      else if CxIsBuiltinTypeKw(s) then base := base + ' ' + s
+      else base := s;
+    end;
+  end;
+  ci := CxClsIdx(base);
+  t.Base := base;
+  t.Cls := ci;
+end;
+
+{ ---- the declarator: name and pieces of one declaration --------------------- }
+
+{ In tokens a..b, find the declared name: the last identifier at paren depth 0
+  that is not a type keyword, or the name inside `(*name)`. Returns its token
+  index, or -1. }
+function CxDeclNameIdx(a, b: Integer): Integer;
+var i, d: Integer;
+begin
+  Result := -1;
+  { function-pointer form: `ret (*name)(...)` }
+  for i := a to b - 2 do
+    if CxIsP(i, '(') and CxIsP(i + 1, '*') and CxIsId(i + 2) then
+    begin
+      Result := i + 2;
+      Exit;
+    end;
+  d := 0;
+  for i := a to b do
+  begin
+    if CxIsP(i, '[') or CxIsP(i, '(') then Inc(d)
+    else if CxIsP(i, ']') or CxIsP(i, ')') then Dec(d)
+    else if (d = 0) and CxIsId(i) and not CxIsBuiltinTypeKw(CxT(i)) and
+            not CxIsQualKw(CxT(i)) and (CxT(i) <> 'struct') and (CxT(i) <> 'class') and
+            (CxT(i) <> 'union') and (CxT(i) <> 'enum') then
+      Result := i;
+  end;
+  { a lone type with no name (`int`, `Foo *`) }
+  if (Result >= 0) and (Result = a) then Result := -1
+  else if (Result >= 0) and (CxIsTypeName(CxT(Result)) or (CxClsIdx(CxT(Result)) >= 0)) then
+  begin
+    { `Foo` as the last identifier is the type unless something precedes it
+      that is itself a type }
+    d := 0;
+    for i := a to Result - 1 do
+      if CxIsId(i) and (CxIsBuiltinTypeKw(CxT(i)) or CxIsTypeName(CxT(i)) or (CxClsIdx(CxT(i)) >= 0) or
+                        (CxT(i) = 'struct') or (CxT(i) = 'union') or (CxT(i) = 'enum')) then
+        d := 1;
+    if d = 0 then Result := -1;
+  end;
+end;
+
+{ The name in a declarator a..b that has NO type tokens (the type came before
+  it): `*p`, `&r`, `arr[4]`, `(*fp)(int)`. }
+function CxDeclaratorName(a, b: Integer): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  for i := a to b - 2 do
+    if CxIsP(i, '(') and CxIsP(i + 1, '*') and CxIsId(i + 2) then
+    begin
+      Result := i + 2;
+      Exit;
+    end;
+  i := a;
+  while i <= b do
+  begin
+    if CxIsP(i, '[') or CxIsP(i, '(') then i := CxMatch(i)
+    else if CxIsId(i) and not CxIsQualKw(CxT(i)) then Result := i;
+    Inc(i);
+  end;
+end;
+
+{ The C text of a declaration in tokens a..b: references become pointers, bool
+  becomes _Bool, and the declared name (token nameIdx) is replaced by newName. }
+function CxDeclC(a, b, nameIdx: Integer; const newName: AnsiString): AnsiString;
+var i, ti: Integer;
+    s: AnsiString;
+begin
+  Result := '';
+  for i := a to b do
+  begin
+    if CxTokKind[i] = CXK_MARK then Continue;
+    if i = nameIdx then s := newName
+    else if CxIsP(i, '&') then s := '*'
+    else
+    begin
+      s := CxMapTok(CxT(i));
+      if CxIsId(i) and (CxClsIdx(CxT(i)) < 0) and not CxIsTypeName(CxT(i)) then
+      begin
+        ti := CxTagIdx(CxT(i));
+        if (ti >= 0) and not ((i > a) and ((CxT(i - 1) = 'struct') or (CxT(i - 1) = 'union') or
+                                           (CxT(i - 1) = 'enum') or (CxT(i - 1) = 'class'))) then
+          s := CxTagKw[ti] + ' ' + s;
+      end;
+    end;
+    if s <> '' then
+    begin
+      if Result <> '' then Result := Result + ' ';
+      Result := Result + s;
+    end;
+  end;
+end;
+
+{ ---- functions and their parameters ----------------------------------------- }
+
+function CxNewFn: Integer;
+begin
+  if CxFnN >= Length(CxFnCls) then
+  begin
+    SetLength(CxFnCls, CxFnN * 2 + 64);
+    SetLength(CxFnName, CxFnN * 2 + 64);
+    SetLength(CxFnMangled, CxFnN * 2 + 64);
+    SetLength(CxFnRet, CxFnN * 2 + 64);
+    SetLength(CxFnRetC, CxFnN * 2 + 64);
+    SetLength(CxFnSig, CxFnN * 2 + 64);
+    SetLength(CxFnNParam, CxFnN * 2 + 64);
+    SetLength(CxFnParam0, CxFnN * 2 + 64);
+    SetLength(CxFnVariadic, CxFnN * 2 + 64);
+    SetLength(CxFnVirtual, CxFnN * 2 + 64);
+    SetLength(CxFnPure, CxFnN * 2 + 64);
+    SetLength(CxFnSlot, CxFnN * 2 + 64);
+    SetLength(CxFnSlotCls, CxFnN * 2 + 64);
+    SetLength(CxFnExternC, CxFnN * 2 + 64);
+  end;
+  Result := CxFnN;
+  CxFnCls[Result] := -1;
+  CxFnName[Result] := '';
+  CxFnMangled[Result] := '';
+  CxTyClear(CxFnRet[Result]);
+  CxFnRetC[Result] := 'void';
+  CxFnSig[Result] := '';
+  CxFnNParam[Result] := 0;
+  CxFnParam0[Result] := CxParN;
+  CxFnVariadic[Result] := False;
+  CxFnVirtual[Result] := False;
+  CxFnPure[Result] := False;
+  CxFnSlot[Result] := -1;
+  CxFnSlotCls[Result] := -1;
+  CxFnExternC[Result] := False;
+  Inc(CxFnN);
+end;
+
+procedure CxAddParam(const nm: AnsiString; const t: TCxTy; const cdecl, def: AnsiString);
+begin
+  if CxParN >= Length(CxParName) then
+  begin
+    SetLength(CxParName, CxParN * 2 + 64);
+    SetLength(CxParTy, CxParN * 2 + 64);
+    SetLength(CxParC, CxParN * 2 + 64);
+    SetLength(CxParDefault, CxParN * 2 + 64);
+  end;
+  CxParName[CxParN] := nm;
+  CxParTy[CxParN] := t;
+  CxParC[CxParN] := cdecl;
+  CxParDefault[CxParN] := def;
+  Inc(CxParN);
+end;
+
+function CxLowerExprToks(a, b: Integer): AnsiString; forward;
+
+{ Parse the parameter list between parens lp..rp into function f. }
+procedure CxParseParams(f, lp, rp: Integer);
+var i, st, d, ni, eq, j: Integer;
+    t: TCxTy;
+    nm, def, cdecl: AnsiString;
+begin
+  CxFnParam0[f] := CxParN;
+  CxFnNParam[f] := 0;
+  if (rp = lp + 1) or ((rp = lp + 2) and (CxT(lp + 1) = 'void')) then Exit;
+  st := lp + 1;
+  d := 0;
+  i := lp + 1;
+  while i <= rp do
+  begin
+    if (i < rp) and (CxIsP(i, '(') or CxIsP(i, '[') or CxIsP(i, '{')) then Inc(d)
+    else if (i < rp) and (CxIsP(i, ')') or CxIsP(i, ']') or CxIsP(i, '}')) then Dec(d)
+    else if (i = rp) or ((d = 0) and CxIsP(i, ',')) then
+    begin
+      if CxIsP(st, '...') then
+        CxFnVariadic[f] := True
+      else
+      begin
+        { `type name = default` }
+        eq := -1;
+        for j := st to i - 1 do
+          if (eq < 0) and CxIsP(j, '=') then eq := j;
+        def := '';
+        if eq >= 0 then
+        begin
+          def := CxLowerExprToks(eq + 1, i - 1);
+          j := eq - 1;
+        end
+        else j := i - 1;
+        ni := CxDeclNameIdx(st, j);
+        if ni >= 0 then
+        begin
+          nm := CxT(ni);
+          CxTyFromToks(st, ni - 1, t);
+          cdecl := CxDeclC(st, j, ni, nm);
+        end
+        else
+        begin
+          nm := '__cx_p' + AIntToStr(CxFnNParam[f]);
+          CxTyFromToks(st, j, t);
+          cdecl := CxDeclC(st, j, -1, '') + ' ' + nm;
+        end;
+        CxAddParam(nm, t, cdecl, def);
+        Inc(CxFnNParam[f]);
+      end;
+      st := i + 1;
+    end;
+    Inc(i);
+  end;
+end;
+
+{ re-parse f's parameters from a definition: the definition's names win, a
+  default given only on the earlier declaration is kept }
+procedure CxReparseParams(f, lp, rp: Integer);
+var old0, oldN, k: Integer;
+begin
+  old0 := CxFnParam0[f];
+  oldN := CxFnNParam[f];
+  CxParseParams(f, lp, rp);
+  for k := 0 to CxFnNParam[f] - 1 do
+    if (k < oldN) and (CxParDefault[CxFnParam0[f] + k] = '') then
+      CxParDefault[CxFnParam0[f] + k] := CxParDefault[old0 + k];
+end;
+
+function CxFnSigKey(f: Integer): AnsiString;
+var k: Integer;
+begin
+  Result := '';
+  for k := 0 to CxFnNParam[f] - 1 do
+    Result := Result + '_' + CxMangleTy(CxParTy[CxFnParam0[f] + k]);
+  if CxFnVariadic[f] then Result := Result + '_v';
+end;
+
+{ the C parameter list, `this` first for a method }
+function CxFnParamsC(f: Integer): AnsiString;
+var k: Integer;
+begin
+  Result := '';
+  if CxFnCls[f] >= 0 then Result := CxClsName[CxFnCls[f]] + ' *this';
+  for k := 0 to CxFnNParam[f] - 1 do
+  begin
+    if Result <> '' then Result := Result + ', ';
+    Result := Result + CxParC[CxFnParam0[f] + k];
+  end;
+  if CxFnVariadic[f] then
+  begin
+    if Result <> '' then Result := Result + ', ';
+    Result := Result + '...';
+  end;
+  if Result = '' then Result := 'void';
+end;
+
+{ the C type list of the function's parameters (for a slot's cast) }
+function CxFnParamTysC(f, thisCls: Integer): AnsiString;
+var k: Integer;
+begin
+  Result := CxClsName[thisCls] + ' *';
+  for k := 0 to CxFnNParam[f] - 1 do
+    Result := Result + ', ' + CxTyC(CxParTy[CxFnParam0[f] + k]);
+  if CxFnVariadic[f] then Result := Result + ', ...';
+end;
+
+{ find a function by class and name; with sig = '' any overload }
+function CxFindFn(cls: Integer; const nm, sig: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  for i := 0 to CxFnN - 1 do
+    if (CxFnCls[i] = cls) and (CxFnName[i] = nm) and ((sig = '') or (CxFnSig[i] = sig)) then
+    begin
+      Result := i;
+      Exit;
+    end;
+end;
+
+function CxCountOverloads(cls: Integer; const nm: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := 0;
+  for i := 0 to CxFnN - 1 do
+    if (CxFnCls[i] = cls) and (CxFnName[i] = nm) then Inc(Result);
+end;
+
+{ ---- locals --------------------------------------------------------------- }
+
+procedure CxAddVar(const nm: AnsiString; const t: TCxTy);
+begin
+  if CxVarN >= Length(CxVarName) then
+  begin
+    SetLength(CxVarName, CxVarN * 2 + 64);
+    SetLength(CxVarTy, CxVarN * 2 + 64);
+    SetLength(CxVarDepth, CxVarN * 2 + 64);
+  end;
+  CxVarName[CxVarN] := nm;
+  CxVarTy[CxVarN] := t;
+  CxVarDepth[CxVarN] := CxDepth;
+  Inc(CxVarN);
+end;
+
+function CxFindVar(const nm: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  for i := CxVarN - 1 downto 0 do
+    if CxVarName[i] = nm then begin Result := i; Exit; end;
+end;
+
+{ globals of the program's own files: name -> type }
+var
+  CxGlobName: array of AnsiString;
+  CxGlobTy: array of TCxTy;
+  CxGlobN: Integer;
+
+procedure CxAddGlob(const nm: AnsiString; const t: TCxTy);
+begin
+  if CxGlobN >= Length(CxGlobName) then
+  begin
+    SetLength(CxGlobName, CxGlobN * 2 + 64);
+    SetLength(CxGlobTy, CxGlobN * 2 + 64);
+  end;
+  CxGlobName[CxGlobN] := nm;
+  CxGlobTy[CxGlobN] := t;
+  Inc(CxGlobN);
+end;
+
+function CxFindGlob(const nm: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  for i := CxGlobN - 1 downto 0 do
+    if CxGlobName[i] = nm then begin Result := i; Exit; end;
+end;
+
+{ ---- class members ---------------------------------------------------------- }
+
+procedure CxAddField(cls: Integer; const nm, decl: AnsiString; const t: TCxTy);
+begin
+  if CxFldN >= Length(CxFldCls) then
+  begin
+    SetLength(CxFldCls, CxFldN * 2 + 64);
+    SetLength(CxFldName, CxFldN * 2 + 64);
+    SetLength(CxFldDecl, CxFldN * 2 + 64);
+    SetLength(CxFldTy, CxFldN * 2 + 64);
+  end;
+  CxFldCls[CxFldN] := cls;
+  CxFldName[CxFldN] := nm;
+  CxFldDecl[CxFldN] := decl;
+  CxFldTy[CxFldN] := t;
+  Inc(CxFldN);
+end;
+
+{ a field of cls or a base: its index, -1 }
+function CxFindField(cls: Integer; const nm: AnsiString): Integer;
+var i, c: Integer;
+begin
+  Result := -1;
+  c := cls;
+  while c >= 0 do
+  begin
+    for i := 0 to CxFldN - 1 do
+      if (CxFldCls[i] = c) and (CxFldName[i] = nm) then begin Result := i; Exit; end;
+    c := CxClsBase[c];
+  end;
+end;
+
+{ the class in cls's chain that declares a method nm, -1 }
+function CxMethodOwner(cls: Integer; const nm: AnsiString): Integer;
+var c: Integer;
+begin
+  Result := -1;
+  c := cls;
+  while c >= 0 do
+  begin
+    if CxFindFn(c, nm, '') >= 0 then begin Result := c; Exit; end;
+    c := CxClsBase[c];
+  end;
+end;
+
+function CxIsBaseOf(base, cls: Integer): Boolean;
+var c: Integer;
+begin
+  Result := False;
+  c := cls;
+  while c >= 0 do
+  begin
+    if c = base then begin Result := True; Exit; end;
+    c := CxClsBase[c];
+  end;
+end;
+
+function CxClsNeedsDtor(c: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if c < 0 then Exit;
+  if CxClsDtor[c] >= 0 then begin Result := True; Exit; end;
+  if CxClsNeedsDtor(CxClsBase[c]) then begin Result := True; Exit; end;
+  for i := 0 to CxFldN - 1 do
+    if (CxFldCls[i] = c) and (CxFldTy[i].Ptr = 0) and not CxFldTy[i].Ref and
+       (CxFldTy[i].Cls >= 0) and CxClsNeedsDtor(CxFldTy[i].Cls) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+function CxClsNeedsCtor(c: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if c < 0 then Exit;
+  if CxClsUserCtor[c] or CxClsHasVt[c] then begin Result := True; Exit; end;
+  if CxClsNeedsCtor(CxClsBase[c]) then begin Result := True; Exit; end;
+  for i := 0 to CxFldN - 1 do
+    if (CxFldCls[i] = c) and (CxFldTy[i].Ptr = 0) and not CxFldTy[i].Ref and
+       (CxFldTy[i].Cls >= 0) and CxClsNeedsCtor(CxFldTy[i].Cls) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+function CxDtorName(c: Integer): AnsiString;
+begin
+  Result := CxClsName[c] + '__dt';
+end;
+
+{ ---- overload resolution ----------------------------------------------------- }
+
+var
+  CxArgText: array of AnsiString;
+  CxArgTy: array of TCxTy;
+  CxArgLval: array of Boolean;
+  CxArgN: Integer;
+
+function CxArgScore(const a: TCxTy; const p: TCxTy): Integer;
+begin
+  { a reference parameter binds the argument's own type }
+  if (a.Base = '') then begin Result := 1; Exit; end;
+  if (a.Base = p.Base) and (a.Ptr = p.Ptr) then begin Result := 4; Exit; end;
+  if (a.Ptr = 0) and (p.Ptr = 0) and (a.Cls < 0) and (p.Cls < 0) then begin Result := 2; Exit; end;
+  if (a.Ptr = p.Ptr) and (a.Cls >= 0) and (p.Cls >= 0) and CxIsBaseOf(p.Cls, a.Cls) then begin Result := 3; Exit; end;
+  if (p.Ptr > 0) and (a.Ptr > 0) and ((p.Base = 'void') or (a.Base = 'void')) then begin Result := 2; Exit; end;
+  if (p.Ptr > 0) and (a.Ptr = 0) and (a.Base = '__cx_null') then begin Result := 2; Exit; end;
+  if (p.Ptr > 0) and (a.Ptr > 0) then begin Result := 1; Exit; end;
+  Result := -1;
+end;
+
+{ pick among the overloads of (cls, nm) for the CxArg* arguments; -1 none }
+function CxResolve(cls: Integer; const nm: AnsiString): Integer;
+var i, k, sc, best, bestSc, need: Integer;
+    ok: Boolean;
+begin
+  best := -1;
+  bestSc := -1;
+  for i := 0 to CxFnN - 1 do
+    if (CxFnCls[i] = cls) and (CxFnName[i] = nm) then
+    begin
+      if CxArgN > CxFnNParam[i] then
+        if not CxFnVariadic[i] then Continue;
+      need := 0;
+      for k := 0 to CxFnNParam[i] - 1 do
+        if CxParDefault[CxFnParam0[i] + k] = '' then need := k + 1;
+      if CxArgN < need then Continue;
+      ok := True;
+      sc := 0;
+      for k := 0 to CxArgN - 1 do
+        if k < CxFnNParam[i] then
+        begin
+          if CxArgScore(CxArgTy[k], CxParTy[CxFnParam0[i] + k]) < 0 then ok := False
+          else sc := sc + CxArgScore(CxArgTy[k], CxParTy[CxFnParam0[i] + k]);
+        end;
+      if ok and (sc > bestSc) then
+      begin
+        best := i;
+        bestSc := sc;
+      end;
+    end;
+  Result := best;
+end;
+
+{ ---- expressions ------------------------------------------------------------
+  A precedence climber over the tokens, producing C text and a type. }
+
+function CxNewTmp: AnsiString;
+begin
+  Inc(CxTmpSeq);
+  Result := '__cx' + AIntToStr(CxTmpSeq);
+end;
+
+procedure CxExprAssign(var txt: AnsiString; var ty: TCxTy); forward;
+procedure CxExprComma(var txt: AnsiString; var ty: TCxTy); forward;
+procedure CxExprUnary(var txt: AnsiString; var ty: TCxTy); forward;
+
+{ convert an argument for a parameter of type p: a class pointer to a base
+  class pointer is cast; a reference parameter takes the address }
+function CxConvArg(const txt: AnsiString; const a: TCxTy; lval: Boolean; const p: TCxTy): AnsiString;
+var pt: TCxTy;
+begin
+  if p.Ref then
+  begin
+    pt := p;
+    pt.Ref := False;
+    if lval then
+    begin
+      Result := '&(' + txt + ')';
+      if (a.Cls >= 0) and (p.Cls >= 0) and (a.Cls <> p.Cls) and (a.Ptr = p.Ptr) then
+        Result := '(' + CxTyC(pt) + ' *)' + Result;
+    end
+    else
+      Result := '(' + CxTyC(pt) + '[1]){' + txt + '}';
+    Exit;
+  end;
+  if (a.Cls >= 0) and (p.Cls >= 0) and (a.Cls <> p.Cls) and (a.Ptr = p.Ptr) and (a.Ptr > 0) then
+    Result := '(' + CxTyC(p) + ')(' + txt + ')'
+  else
+    Result := txt;
+end;
+
+{ parse `( args )` at CxP into CxArg* }
+procedure CxParseArgs;
+var txt: AnsiString;
+    ty: TCxTy;
+    st, n, k: Integer;
+    ch: Char;
+    lText: array of AnsiString;
+    lTy: array of TCxTy;
+    lLval: array of Boolean;
+begin
+  { an argument may itself contain a call, which parses ITS arguments into
+    CxArg*: collect ours locally and publish them at the end }
+  n := 0;
+  if not CxIsP(CxP, '(') then CxErr('expected "("');
+  Inc(CxP);
+  if not CxIsP(CxP, ')') then
+    while True do
+    begin
+      st := CxP;
+      CxExprAssign(txt, ty);
+      if n >= Length(lText) then
+      begin
+        SetLength(lText, n * 2 + 8);
+        SetLength(lTy, n * 2 + 8);
+        SetLength(lLval, n * 2 + 8);
+      end;
+      lText[n] := txt;
+      lTy[n] := ty;
+      { an lvalue: a name, a deref, a member, an index -- not a call or literal }
+      ch := ' ';
+      if Length(txt) > 0 then ch := txt[Length(txt)];
+      lLval[n] := (CxP = st + 1) and CxIsId(st) or
+                  ((ch <> ')') and (CxTokKind[st] <> CXK_NUM) and (CxTokKind[st] <> CXK_STR) and
+                   (CxTokKind[st] <> CXK_CHR));
+      Inc(n);
+      if CxIsP(CxP, ',') then begin Inc(CxP); Continue; end;
+      if CxIsP(CxP, ')') then Break;
+      CxErr('expected "," or ")" in an argument list');
+    end;
+  Inc(CxP);
+  if n > Length(CxArgText) then
+  begin
+    SetLength(CxArgText, n + 16);
+    SetLength(CxArgTy, n + 16);
+    SetLength(CxArgLval, n + 16);
+  end;
+  for k := 0 to n - 1 do
+  begin
+    CxArgText[k] := lText[k];
+    CxArgTy[k] := lTy[k];
+    CxArgLval[k] := lLval[k];
+  end;
+  CxArgN := n;
+end;
+
+{ the C argument list for calling f with CxArg*: conversions and defaults }
+function CxCallArgs(f: Integer): AnsiString;
+var k: Integer;
+    pt: TCxTy;
+begin
+  Result := '';
+  for k := 0 to CxArgN - 1 do
+  begin
+    if Result <> '' then Result := Result + ', ';
+    if k < CxFnNParam[f] then
+    begin
+      pt := CxParTy[CxFnParam0[f] + k];
+      Result := Result + CxConvArg(CxArgText[k], CxArgTy[k], CxArgLval[k], pt);
+    end
+    else
+      Result := Result + CxArgText[k];
+  end;
+  for k := CxArgN to CxFnNParam[f] - 1 do
+  begin
+    if Result <> '' then Result := Result + ', ';
+    Result := Result + CxConvArg(CxParDefault[CxFnParam0[f] + k], CxParTy[CxFnParam0[f] + k], False,
+                                 CxParTy[CxFnParam0[f] + k]);
+  end;
+end;
+
+{ a method call on a receiver: recvPtr is a pointer-valued C expression of
+  class rc; direct is True when the static type is exact (an object, not a
+  pointer or reference), which makes even a virtual call direct }
+procedure CxMethodCall(const recvPtr: AnsiString; rc: Integer; const nm: AnsiString;
+                       direct: Boolean; var txt: AnsiString; var ty: TCxTy);
+var owner, f: Integer;
+    tmp, args, fnTy: AnsiString;
+begin
+  owner := CxMethodOwner(rc, nm);
+  if owner < 0 then CxErr('class ' + CxClsName[rc] + ' has no method ' + nm);
+  CxParseArgs;
+  { search the whole chain for the best overload: start at the owner }
+  f := CxResolve(owner, nm);
+  if f < 0 then CxErr('no overload of ' + CxClsName[owner] + '::' + nm + ' takes these arguments');
+  args := CxCallArgs(f);
+  ty := CxFnRet[f];
+  if CxFnVirtual[f] and not direct then
+  begin
+    tmp := CxNewTmp;
+    fnTy := CxFnRetC[f] + ' (*)(' + CxFnParamTysC(f, CxFnSlotCls[f]) + ')';
+    if args <> '' then args := ', ' + args;
+    txt := '({ ' + CxClsName[CxFnSlotCls[f]] + ' *' + tmp + ' = (' + CxClsName[CxFnSlotCls[f]] +
+           ' *)(' + recvPtr + '); ((' + fnTy + ')(' + tmp + '->__vptr[' + AIntToStr(CxFnSlot[f]) +
+           ']))(' + tmp + args + '); })';
+  end
+  else
+  begin
+    if args <> '' then args := ', ' + args;
+    txt := CxFnMangled[f] + '((' + CxClsName[owner] + ' *)(' + recvPtr + ')' + args + ')';
+  end;
+  if ty.Ref then
+  begin
+    txt := '(*' + txt + ')';
+    ty.Ref := False;
+  end;
+end;
+
+{ `new T(args)` / `new T[n]` / `new T` }
+procedure CxNewExpr(var txt: AnsiString; var ty: TCxTy);
+var st, c, f: Integer;
+    tmp, ctyTxt, cnt, args: AnsiString;
+    t: TCxTy;
+    nty: TCxTy;
+begin
+  Inc(CxP);   { new }
+  st := CxP;
+  while CxIsId(CxP) and (CxIsBuiltinTypeKw(CxT(CxP)) or CxIsQualKw(CxT(CxP)) or
+        CxIsTypeName(CxT(CxP)) or (CxClsIdx(CxT(CxP)) >= 0) or (CxT(CxP) = 'struct') or
+        (CxT(CxP) = 'class') or (CxTagIdx(CxT(CxP)) >= 0)) do Inc(CxP);
+  while CxIsP(CxP, '*') do Inc(CxP);
+  if CxP = st then CxErr('new: expected a type');
+  CxTyFromToks(st, CxP - 1, t);
+  ctyTxt := CxTyC(t);
+  c := t.Cls;
+  if t.Ptr > 0 then c := -1;
+  tmp := CxNewTmp;
+  nty := t;
+  Inc(nty.Ptr);
+  ty := nty;
+  if CxIsP(CxP, '[') then
+  begin
+    Inc(CxP);
+    CxExprComma(cnt, t);
+    if not CxIsP(CxP, ']') then CxErr('new[]: expected "]"');
+    Inc(CxP);
+    if (c >= 0) and (CxClsNeedsCtor(c) or CxClsNeedsDtor(c)) then
+      CxErr('new[] of a class with a constructor or destructor is not supported yet');
+    txt := '((' + ctyTxt + ' *)calloc((' + cnt + '), sizeof(' + ctyTxt + ')))';
+    Exit;
+  end;
+  if (c >= 0) and CxClsNeedsCtor(c) then
+  begin
+    if CxIsP(CxP, '(') then CxParseArgs else CxArgN := 0;
+    f := CxResolve(c, 'ctor');
+    if f < 0 then CxErr('no constructor of ' + CxClsName[c] + ' takes these arguments');
+    args := CxCallArgs(f);
+    if args <> '' then args := ', ' + args;
+    txt := '({ ' + ctyTxt + ' *' + tmp + ' = (' + ctyTxt + ' *)malloc(sizeof(' + ctyTxt + ')); ' +
+           CxFnMangled[f] + '(' + tmp + args + '); ' + tmp + '; })';
+    Exit;
+  end;
+  if CxIsP(CxP, '(') then
+  begin
+    CxParseArgs;
+    if CxArgN = 0 then
+      txt := '((' + ctyTxt + ' *)calloc(1, sizeof(' + ctyTxt + ')))'
+    else
+      txt := '({ ' + ctyTxt + ' *' + tmp + ' = (' + ctyTxt + ' *)malloc(sizeof(' + ctyTxt + ')); *' +
+             tmp + ' = (' + CxArgText[0] + '); ' + tmp + '; })';
+    Exit;
+  end;
+  txt := '((' + ctyTxt + ' *)malloc(sizeof(' + ctyTxt + ')))';
+end;
+
+{ the destructor call for an object at pointer p of class c: through the
+  vtable when the destructor is virtual }
+function CxDtorCall(const p: AnsiString; c: Integer; viaVt: Boolean): AnsiString;
+var d: Integer;
+begin
+  d := CxClsDtor[c];
+  if viaVt and (d >= 0) and CxFnVirtual[d] then
+    Result := '((void (*)(' + CxClsName[CxFnSlotCls[d]] + ' *))((' + p + ')->__vptr[' +
+              AIntToStr(CxFnSlot[d]) + ']))((' + CxClsName[CxFnSlotCls[d]] + ' *)(' + p + '))'
+  else
+    Result := CxDtorName(c) + '(' + p + ')';
+end;
+
+function CxIsCxxCast(const s: AnsiString): Boolean;
+begin
+  Result := (s = 'static_cast') or (s = 'reinterpret_cast') or (s = 'const_cast') or
+            (s = 'dynamic_cast');
+end;
+
+{ does a type start at token i (for a cast `(T)` or a declaration)? }
+function CxTypeStartsAt(i: Integer): Boolean;
+var s: AnsiString;
+begin
+  Result := False;
+  if not CxIsId(i) then Exit;
+  s := CxT(i);
+  if CxIsBuiltinTypeKw(s) or CxIsTypeName(s) or (s = 'struct') or (s = 'union') or
+     (s = 'enum') or (s = 'class') or (s = 'const') or (s = 'volatile') or (s = 'typename') then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if (CxClsIdx(s) >= 0) and not CxIsP(i + 1, '::') and not CxIsP(i + 1, '(') then
+    Result := True;
+end;
+
+{ tokens from CxP up to the matching close of a type in a cast: `(T)` }
+function CxTypeEndFrom(i: Integer): Integer;
+begin
+  Result := i;
+  while (Result < CxTokN) and not CxIsP(Result, ')') and not CxIsP(Result, '>') do
+  begin
+    if CxIsP(Result, '(') then Result := CxMatch(Result);
+    Inc(Result);
+  end;
+  Dec(Result);
+end;
+
+procedure CxExprPrimary(var txt: AnsiString; var ty: TCxTy);
+var s, nm, recv, inner: AnsiString;
+    vi, gi, fi, ci, owner, e, f: Integer;
+    t: TCxTy;
+begin
+  CxTyClear(ty);
+  s := CxT(CxP);
+  case CxTokKind[CxP] of
+    CXK_NUM:
+      begin
+        txt := s;
+        if (Pos('.', s) > 0) or ((Copy(s, 1, 2) <> '0x') and (Copy(s, 1, 2) <> '0X') and
+           ((Pos('e', s) > 0) or (Pos('E', s) > 0))) then ty.Base := 'double'
+        else ty.Base := 'int';
+        if (s = '0') then ty.Base := '__cx_null';
+        Inc(CxP);
+        Exit;
+      end;
+    CXK_STR:
+      begin
+        txt := '';
+        while CxTokKind[CxP] = CXK_STR do
+        begin
+          txt := txt + CxT(CxP) + ' ';
+          Inc(CxP);
+        end;
+        ty.Base := 'char';
+        ty.Ptr := 1;
+        Exit;
+      end;
+    CXK_CHR:
+      begin
+        txt := s;
+        ty.Base := 'char';
+        Inc(CxP);
+        Exit;
+      end;
+  end;
+  if CxIsP(CxP, '(') then
+  begin
+    { a GNU statement expression from a macro: passed through }
+    if CxIsP(CxP + 1, '{') then
+    begin
+      e := CxMatch(CxP);
+      inner := '';
+      txt := '';
+      for f := CxP to e do txt := txt + CxMapTok(CxT(f)) + ' ';
+      CxP := e + 1;
+      Exit;
+    end;
+    Inc(CxP);
+    CxExprComma(txt, ty);
+    if not CxIsP(CxP, ')') then CxErr('expected ")"');
+    Inc(CxP);
+    txt := '(' + txt + ')';
+    Exit;
+  end;
+  if not CxIsId(CxP) then CxErr('expected an expression, found "' + s + '"');
+  if (s = 'true') or (s = 'false') then
+  begin
+    if s = 'true' then txt := '1' else txt := '0';
+    ty.Base := '_Bool';
+    Inc(CxP);
+    Exit;
+  end;
+  if (s = 'nullptr') or (s = 'NULL') then
+  begin
+    txt := '((void*)0)';
+    ty.Base := '__cx_null';
+    Inc(CxP);
+    Exit;
+  end;
+  if s = 'this' then
+  begin
+    if CxCurCls < 0 then CxErr('"this" outside a member function');
+    txt := 'this';
+    ty.Base := CxClsName[CxCurCls];
+    ty.Cls := CxCurCls;
+    ty.Ptr := 1;
+    Inc(CxP);
+    Exit;
+  end;
+  if s = 'new' then begin CxNewExpr(txt, ty); Exit; end;
+  if (s = 'operator') or (s = 'template') or (s = 'throw') or (s = 'typeid') then
+    CxErr('"' + s + '" is not supported yet');
+  if CxIsCxxCast(s) then
+  begin
+    if s = 'dynamic_cast' then CxErr('dynamic_cast is not supported (no RTTI)');
+    Inc(CxP);
+    if not CxIsP(CxP, '<') then CxErr('expected "<" after ' + s);
+    e := CxTypeEndFrom(CxP + 1);
+    if not CxIsP(e + 1, '>') then CxErr('expected ">" in ' + s);
+    CxTyFromToks(CxP + 1, e, t);
+    nm := CxTyC(t);
+    CxP := e + 2;
+    if not CxIsP(CxP, '(') then CxErr('expected "(" after ' + s + '<...>');
+    Inc(CxP);
+    CxExprComma(inner, ty);
+    if not CxIsP(CxP, ')') then CxErr('expected ")"');
+    Inc(CxP);
+    if t.Ref then
+    begin
+      t.Ref := False;
+      txt := '(*(' + CxTyC(t) + ' *)&(' + inner + '))';
+    end
+    else
+      txt := '((' + nm + ')(' + inner + '))';
+    ty := t;
+    Exit;
+  end;
+  { raw pass-through for builtins that take a type or a member name }
+  if (s = 'sizeof') or (s = '__builtin_offsetof') or (s = 'offsetof') or (s = '__builtin_va_arg') or
+     (s = '_Alignof') or (s = '__alignof__') or (s = '__typeof__') or (s = 'typeof') or
+     (s = '__builtin_types_compatible_p') then
+  begin
+    Inc(CxP);
+    if CxIsP(CxP, '(') and ((s <> 'sizeof') or CxTypeStartsAt(CxP + 1)) then
+    begin
+      e := CxMatch(CxP);
+      txt := s + ' ';
+      for f := CxP to e do
+        if CxTokKind[f] <> CXK_MARK then txt := txt + CxMapTok(CxT(f)) + ' ';
+      CxP := e + 1;
+    end
+    else
+    begin
+      CxExprUnary(inner, t);
+      txt := s + ' ' + inner;
+    end;
+    ty.Base := 'unsigned long';
+    Exit;
+  end;
+  { Class::member -- a base method called non-virtually, or a static }
+  ci := CxClsIdx(s);
+  if (ci >= 0) and CxIsP(CxP + 1, '::') then
+  begin
+    nm := CxT(CxP + 2);
+    CxP := CxP + 3;
+    if CxIsP(CxP, '(') and (CxCurCls >= 0) and CxIsBaseOf(ci, CxCurCls) then
+    begin
+      CxMethodCall('this', ci, nm, True, txt, ty);
+      Exit;
+    end;
+    CxErr('static members (' + s + '::' + nm + ') are not supported yet');
+  end;
+  { a class name followed by "(": a temporary `C(args)` }
+  if (ci >= 0) and CxIsP(CxP + 1, '(') then
+  begin
+    if CxClsNeedsDtor(ci) then CxErr('a temporary of ' + s + ', which has a destructor, is not supported yet');
+    Inc(CxP);
+    CxParseArgs;
+    ty.Base := s;
+    ty.Cls := ci;
+    if CxClsNeedsCtor(ci) then
+    begin
+      f := CxResolve(ci, 'ctor');
+      if f < 0 then CxErr('no constructor of ' + s + ' takes these arguments');
+      inner := CxCallArgs(f);
+      if inner <> '' then inner := ', ' + inner;
+      nm := CxNewTmp;
+      txt := '({ ' + s + ' ' + nm + '; ' + CxFnMangled[f] + '(&' + nm + inner + '); ' + nm + '; })';
+    end
+    else
+      txt := '((' + s + '){0})';
+    Exit;
+  end;
+  { a builtin functional cast `int(x)` }
+  if CxIsBuiltinTypeKw(s) and CxIsP(CxP + 1, '(') then
+  begin
+    Inc(CxP);
+    Inc(CxP);
+    CxExprComma(inner, t);
+    if not CxIsP(CxP, ')') then CxErr('expected ")"');
+    Inc(CxP);
+    ty.Base := CxMapTok(s);
+    txt := '((' + ty.Base + ')(' + inner + '))';
+    Exit;
+  end;
+  { an identifier }
+  Inc(CxP);
+  vi := CxFindVar(s);
+  if vi >= 0 then
+  begin
+    ty := CxVarTy[vi];
+    if ty.Ref then
+    begin
+      txt := '(*' + s + ')';
+      ty.Ref := False;
+    end
+    else txt := s;
+    Exit;
+  end;
+  { a member of the current class, through this }
+  if CxCurCls >= 0 then
+  begin
+    fi := CxFindField(CxCurCls, s);
+    if fi >= 0 then
+    begin
+      ty := CxFldTy[fi];
+      txt := 'this->' + s;
+      if ty.Ref then
+      begin
+        txt := '(*' + txt + ')';
+        ty.Ref := False;
+      end;
+      Exit;
+    end;
+    owner := CxMethodOwner(CxCurCls, s);
+    if (owner >= 0) and CxIsP(CxP, '(') then
+    begin
+      CxMethodCall('this', CxCurCls, s, False, txt, ty);
+      Exit;
+    end;
+  end;
+  gi := CxFindGlob(s);
+  if gi >= 0 then
+  begin
+    ty := CxGlobTy[gi];
+    txt := s;
+    if ty.Ref then
+    begin
+      txt := '(*' + s + ')';
+      ty.Ref := False;
+    end;
+    Exit;
+  end;
+  { a function of the program: overloads, references, defaults }
+  if CxIsP(CxP, '(') and (CxFindFn(-1, s, '') >= 0) then
+  begin
+    CxParseArgs;
+    f := CxResolve(-1, s);
+    if f < 0 then CxErr('no overload of ' + s + ' takes these arguments');
+    txt := CxFnMangled[f] + '(' + CxCallArgs(f) + ')';
+    ty := CxFnRet[f];
+    if ty.Ref then
+    begin
+      txt := '(*' + txt + ')';
+      ty.Ref := False;
+    end;
+    Exit;
+  end;
+  { anything else (a libc function, an enum constant, a macro's helper) is C }
+  txt := s;
+  recv := '';
+end;
+
+procedure CxExprPostfix(var txt: AnsiString; var ty: TCxTy);
+var nm, idx, args, recvPtr: AnsiString;
+    t: TCxTy;
+    fi, k: Integer;
+    isArrow: Boolean;
+begin
+  CxExprPrimary(txt, ty);
+  while True do
+  begin
+    if CxIsP(CxP, '[') then
+    begin
+      Inc(CxP);
+      CxExprComma(idx, t);
+      if not CxIsP(CxP, ']') then CxErr('expected "]"');
+      Inc(CxP);
+      txt := txt + '[' + idx + ']';
+      if ty.Ptr > 0 then Dec(ty.Ptr) else CxTyClear(ty);
+    end
+    else if CxIsP(CxP, '(') then
+    begin
+      { a call through an expression (a function pointer, a C function) }
+      CxParseArgs;
+      args := '';
+      for k := 0 to CxArgN - 1 do
+      begin
+        if args <> '' then args := args + ', ';
+        args := args + CxArgText[k];
+      end;
+      txt := txt + '(' + args + ')';
+      CxTyClear(ty);
+    end
+    else if CxIsP(CxP, '.') or CxIsP(CxP, '->') then
+    begin
+      isArrow := CxIsP(CxP, '->');
+      Inc(CxP);
+      if not CxIsId(CxP) then CxErr('expected a member name');
+      nm := CxT(CxP);
+      Inc(CxP);
+      if (ty.Cls >= 0) and ((isArrow and (ty.Ptr = 1)) or (not isArrow and (ty.Ptr = 0))) then
+      begin
+        fi := CxFindField(ty.Cls, nm);
+        if fi >= 0 then
+        begin
+          if isArrow then txt := txt + '->' + nm else txt := txt + '.' + nm;
+          ty := CxFldTy[fi];
+          if ty.Ref then
+          begin
+            txt := '(*' + txt + ')';
+            ty.Ref := False;
+          end;
+        end
+        else if CxMethodOwner(ty.Cls, nm) >= 0 then
+        begin
+          if isArrow then recvPtr := txt else recvPtr := '&(' + txt + ')';
+          { an object of known type dispatches directly; a pointer or a
+            reference goes through the vtable }
+          CxMethodCall(recvPtr, ty.Cls, nm, False, txt, ty);
+        end
+        else
+          CxErr('class ' + CxClsName[ty.Cls] + ' has no member ' + nm);
+      end
+      else
+      begin
+        if isArrow then txt := txt + '->' + nm else txt := txt + '.' + nm;
+        CxTyClear(ty);
+      end;
+    end
+    else if CxIsP(CxP, '++') or CxIsP(CxP, '--') then
+    begin
+      txt := txt + CxT(CxP);
+      Inc(CxP);
+    end
+    else Break;
+  end;
+end;
+
+procedure CxExprUnary(var txt: AnsiString; var ty: TCxTy);
+var op, inner, tmp: AnsiString;
+    e, c: Integer;
+    t: TCxTy;
+    arr: Boolean;
+begin
+  op := CxT(CxP);
+  if (CxTokKind[CxP] = CXK_PUNCT) and ((op = '-') or (op = '+') or (op = '!') or (op = '~') or
+     (op = '++') or (op = '--')) then
+  begin
+    Inc(CxP);
+    CxExprUnary(inner, ty);
+    txt := op + inner;
+    if op = '!' then begin CxTyClear(ty); ty.Base := '_Bool'; end;
+    Exit;
+  end;
+  if CxIsP(CxP, '*') then
+  begin
+    Inc(CxP);
+    CxExprUnary(inner, ty);
+    txt := '*' + inner;
+    if ty.Ptr > 0 then Dec(ty.Ptr) else CxTyClear(ty);
+    Exit;
+  end;
+  if CxIsP(CxP, '&') then
+  begin
+    Inc(CxP);
+    CxExprUnary(inner, ty);
+    txt := '&' + inner;
+    Inc(ty.Ptr);
+    Exit;
+  end;
+  if CxT(CxP) = 'delete' then
+  begin
+    Inc(CxP);
+    arr := False;
+    if CxIsP(CxP, '[') and CxIsP(CxP + 1, ']') then
+    begin
+      arr := True;
+      Inc(CxP, 2);
+    end;
+    CxExprUnary(inner, t);
+    c := t.Cls;
+    if (t.Ptr <> 1) then c := -1;
+    tmp := CxNewTmp;
+    if (c >= 0) and CxClsNeedsDtor(c) then
+    begin
+      if arr then CxErr('delete[] of a class with a destructor is not supported yet');
+      txt := '({ ' + CxClsName[c] + ' *' + tmp + ' = (' + inner + '); if (' + tmp + ') { ' +
+             CxDtorCall(tmp, c, True) + '; free(' + tmp + '); } (void)0; })';
+    end
+    else
+      txt := 'free(' + inner + ')';
+    CxTyClear(ty);
+    ty.Base := 'void';
+    Exit;
+  end;
+  { a C cast `(T)e` }
+  if CxIsP(CxP, '(') and CxTypeStartsAt(CxP + 1) then
+  begin
+    e := CxTypeEndFrom(CxP + 1);
+    if CxIsP(e + 1, ')') then
+    begin
+      CxTyFromToks(CxP + 1, e, t);
+      inner := CxDeclC(CxP + 1, e, -1, '');
+      CxP := e + 2;
+      if CxIsP(CxP, '{') then
+      begin
+        { a compound literal: raw }
+        e := CxMatch(CxP);
+        tmp := '';
+        for c := CxP to e do tmp := tmp + CxMapTok(CxT(c)) + ' ';
+        CxP := e + 1;
+        txt := '(' + inner + ')' + tmp;
+        ty := t;
+        Exit;
+      end;
+      CxExprUnary(tmp, ty);
+      txt := '(' + inner + ')' + tmp;
+      ty := t;
+      Exit;
+    end;
+  end;
+  CxExprPostfix(txt, ty);
+end;
+
+function CxBinPrec(i: Integer): Integer;
+var s: AnsiString;
+begin
+  Result := -1;
+  if (i < 0) or (i >= CxTokN) or (CxTokKind[i] <> CXK_PUNCT) then Exit;
+  s := CxTokS[i];
+  if s = '||' then Result := 4
+  else if s = '&&' then Result := 5
+  else if s = '|' then Result := 6
+  else if s = '^' then Result := 7
+  else if s = '&' then Result := 8
+  else if (s = '==') or (s = '!=') then Result := 9
+  else if (s = '<') or (s = '>') or (s = '<=') or (s = '>=') then Result := 10
+  else if (s = '<<') or (s = '>>') then Result := 11
+  else if (s = '+') or (s = '-') then Result := 12
+  else if (s = '*') or (s = '/') or (s = '%') then Result := 13;
+end;
+
+procedure CxExprBin(minPrec: Integer; var txt: AnsiString; var ty: TCxTy);
+var op, rtxt: AnsiString;
+    rty: TCxTy;
+    p: Integer;
+begin
+  CxExprUnary(txt, ty);
+  while True do
+  begin
+    p := CxBinPrec(CxP);
+    if (p < 0) or (p < minPrec) then Break;
+    op := CxT(CxP);
+    Inc(CxP);
+    CxExprBin(p + 1, rtxt, rty);
+    if (ty.Cls >= 0) and (ty.Ptr = 0) then
+      CxErr('operator ' + op + ' on class ' + CxClsName[ty.Cls] + ': operator overloading is not supported yet');
+    txt := txt + ' ' + op + ' ' + rtxt;
+    if (p >= 9) and (p <= 10) or (p <= 5) then
+    begin
+      CxTyClear(ty);
+      ty.Base := 'int';
+    end
+    else if (ty.Ptr = 0) and (rty.Ptr > 0) then ty := rty
+    else if (ty.Base = '__cx_null') then ty := rty;
+  end;
+end;
+
+procedure CxExprCond(var txt: AnsiString; var ty: TCxTy);
+var a, b: AnsiString;
+    ta, tb: TCxTy;
+begin
+  CxExprBin(4, txt, ty);
+  if CxIsP(CxP, '?') then
+  begin
+    Inc(CxP);
+    CxExprComma(a, ta);
+    if not CxIsP(CxP, ':') then CxErr('expected ":"');
+    Inc(CxP);
+    CxExprCond(b, tb);
+    txt := txt + ' ? ' + a + ' : ' + b;
+    ty := ta;
+    if ty.Base = '__cx_null' then ty := tb;
+  end;
+end;
+
+procedure CxExprAssign(var txt: AnsiString; var ty: TCxTy);
+var op, rtxt: AnsiString;
+    rty: TCxTy;
+begin
+  CxExprCond(txt, ty);
+  op := CxT(CxP);
+  if (CxTokKind[CxP] = CXK_PUNCT) and ((op = '=') or (op = '+=') or (op = '-=') or (op = '*=') or
+     (op = '/=') or (op = '%=') or (op = '<<=') or (op = '>>=') or (op = '&=') or (op = '^=') or
+     (op = '|=')) then
+  begin
+    Inc(CxP);
+    CxExprAssign(rtxt, rty);
+    if (op = '=') and (ty.Cls >= 0) and (rty.Cls >= 0) and (ty.Ptr > 0) and (ty.Ptr = rty.Ptr) and
+       (ty.Cls <> rty.Cls) then
+      rtxt := '(' + CxTyC(ty) + ')(' + rtxt + ')';
+    if (op <> '=') and (ty.Cls >= 0) and (ty.Ptr = 0) then
+      CxErr('operator ' + op + ' on class ' + CxClsName[ty.Cls] + ': operator overloading is not supported yet');
+    txt := txt + ' ' + op + ' ' + rtxt;
+  end;
+end;
+
+procedure CxExprComma(var txt: AnsiString; var ty: TCxTy);
+var r: AnsiString;
+begin
+  CxExprAssign(txt, ty);
+  while CxIsP(CxP, ',') do
+  begin
+    Inc(CxP);
+    CxExprAssign(r, ty);
+    txt := txt + ', ' + r;
+  end;
+end;
+
+{ lower an expression given as a token range a..b (default arguments) }
+function CxLowerExprToks(a, b: Integer): AnsiString;
+var save: Integer;
+    ty: TCxTy;
+begin
+  save := CxP;
+  CxP := a;
+  CxExprAssign(Result, ty);
+  if CxP <> b + 1 then CxErr('unexpected token "' + CxT(CxP) + '" in an expression');
+  CxP := save;
+end;
+
+{ ---- statements --------------------------------------------------------------- }
+
+procedure CxStmt; forward;
+
+{ destructor calls for the locals declared at depth > uptoDepth, innermost
+  first }
+function CxDtorsAbove(uptoDepth: Integer): AnsiString;
+var i: Integer;
+begin
+  Result := '';
+  for i := CxVarN - 1 downto 0 do
+    if (CxVarDepth[i] > uptoDepth) and (CxVarTy[i].Cls >= 0) and (CxVarTy[i].Ptr = 0) and
+       not CxVarTy[i].Ref and CxClsNeedsDtor(CxVarTy[i].Cls) then
+      Result := Result + CxDtorName(CxVarTy[i].Cls) + '(&' + CxVarName[i] + '); ';
+end;
+
+procedure CxPopScope;
+begin
+  while (CxVarN > 0) and (CxVarDepth[CxVarN - 1] >= CxDepth) do Dec(CxVarN);
+  Dec(CxDepth);
+end;
+
+procedure CxBlock;
+var d: AnsiString;
+begin
+  { at the opening brace }
+  CxSyncLine(CxP);
+  CxEmitTok('{');
+  Inc(CxP);
+  Inc(CxDepth);
+  while not CxIsP(CxP, '}') do
+  begin
+    if CxTokKind[CxP] = CXK_EOF then CxErr('unexpected end of file in a block');
+    CxStmt;
+  end;
+  d := CxDtorsAbove(CxDepth - 1);
+  CxSyncLine(CxP);
+  if d <> '' then CxEmit(d);
+  CxEmitTok('}');
+  Inc(CxP);
+  CxPopScope;
+end;
+
+{ one declaration statement at CxP (a type starts here) }
+procedure CxDeclStmt;
+var st, tyEnd, i, ni, d, f, e, declEnd: Integer;
+    t, it: TCxTy;
+    isClass, isStatic: Boolean;
+    ctxt, itxt, nm, args, specC: AnsiString;
+begin
+  st := CxP;
+  isStatic := False;
+  { the specifiers and base type: up to the first declarator }
+  while True do
+  begin
+    if CxIsId(CxP) and (CxIsQualKw(CxT(CxP)) or CxIsBuiltinTypeKw(CxT(CxP))) then
+    begin
+      if CxT(CxP) = 'static' then isStatic := True;
+      Inc(CxP);
+    end
+    else if CxIsId(CxP) and ((CxT(CxP) = 'struct') or (CxT(CxP) = 'union') or (CxT(CxP) = 'enum') or
+            (CxT(CxP) = 'class')) then
+    begin
+      Inc(CxP);
+      if CxIsId(CxP) then Inc(CxP);
+      if CxIsP(CxP, '{') then CxP := CxMatch(CxP) + 1;
+    end
+    else if CxIsId(CxP) and (CxIsTypeName(CxT(CxP)) or (CxClsIdx(CxT(CxP)) >= 0) or
+            (CxTagIdx(CxT(CxP)) >= 0)) and
+            not ((CxP > st) and CxIsId(CxP - 1) and not CxIsQualKw(CxT(CxP - 1)) and
+                 ((CxIsTypeName(CxT(CxP - 1)) or (CxClsIdx(CxT(CxP - 1)) >= 0)) or
+                  (CxIsBuiltinTypeKw(CxT(CxP - 1)) and not (CxT(CxP - 1) = 'struct')))) then
+      Inc(CxP)
+    else Break;
+  end;
+  tyEnd := CxP - 1;
+  specC := CxDeclC(st, tyEnd, -1, '');
+  CxSyncLine(st);
+  { declarators }
+  while True do
+  begin
+    i := CxP;
+    { the declarator up to "=", "(", "," or ";" at depth 0 -- a function-pointer
+      declarator's own parens are kept }
+    d := 0;
+    while True do
+    begin
+      if (d = 0) and (CxIsP(CxP, '=') or CxIsP(CxP, ',') or CxIsP(CxP, ';')) then Break;
+      if (d = 0) and CxIsP(CxP, '(') and (CxP > i) and CxIsId(CxP - 1) then Break;
+      if CxIsP(CxP, '(') or CxIsP(CxP, '[') then Inc(d)
+      else if CxIsP(CxP, ')') or CxIsP(CxP, ']') then Dec(d);
+      if CxTokKind[CxP] = CXK_EOF then CxErr('unexpected end of file in a declaration');
+      Inc(CxP);
+    end;
+    declEnd := CxP - 1;
+    ni := CxDeclaratorName(i, declEnd);
+    if ni < 0 then CxErr('a declaration with no name');
+    nm := CxT(ni);
+    CxTyFromToks(st, tyEnd, t);
+    for e := i to ni - 1 do
+      if CxIsP(e, '*') then Inc(t.Ptr)
+      else if CxIsP(e, '&') then t.Ref := True;
+    if CxIsP(ni + 1, '[') then
+    begin
+      { an array of class OBJECTS would need a constructor per element }
+      if (t.Cls >= 0) and (t.Ptr = 0) and not t.Ref and
+         (CxClsNeedsCtor(t.Cls) or CxClsNeedsDtor(t.Cls)) then
+        CxErr('an array of ' + t.Base + ' (which has a constructor or destructor) is not supported yet');
+      Inc(t.Ptr);   { an array decays for our purposes }
+    end;
+    isClass := (t.Cls >= 0) and (t.Ptr = 0) and not t.Ref;
+    ctxt := specC + ' ' + CxDeclC(i, declEnd, -1, '');
+    if isClass and isStatic and (CxClsNeedsCtor(t.Cls) or CxClsNeedsDtor(t.Cls)) then
+      CxErr('a static local of class ' + t.Base + ' is not supported yet');
+    if isClass then
+    begin
+      { `C x;` `C x(args);` `C x = C(args);` `C x = y;` }
+      CxEmit(ctxt + '; ');
+      if CxIsP(CxP, '(') then
+      begin
+        CxParseArgs;
+        f := CxResolve(t.Cls, 'ctor');
+        if f < 0 then CxErr('no constructor of ' + t.Base + ' takes these arguments');
+        args := CxCallArgs(f);
+        if args <> '' then args := ', ' + args;
+        CxEmit(CxFnMangled[f] + '(&' + nm + args + '); ');
+      end
+      else if CxIsP(CxP, '=') then
+      begin
+        Inc(CxP);
+        if CxIsP(CxP, '{') then CxErr('brace initialisation of a class is not supported yet');
+        CxExprAssign(itxt, it);
+        if (it.Cls = t.Cls) and (it.Ptr = 0) then
+          CxEmit(nm + ' = ' + itxt + '; ')
+        else
+        begin
+          { a converting constructor }
+          CxArgN := 1;
+          if Length(CxArgText) < 1 then
+          begin
+            SetLength(CxArgText, 16);
+            SetLength(CxArgTy, 16);
+            SetLength(CxArgLval, 16);
+          end;
+          CxArgText[0] := itxt;
+          CxArgTy[0] := it;
+          CxArgLval[0] := False;
+          f := CxResolve(t.Cls, 'ctor');
+          if f < 0 then CxErr('no constructor of ' + t.Base + ' converts this initialiser');
+          CxEmit(CxFnMangled[f] + '(&' + nm + ', ' + CxCallArgs(f) + '); ');
+        end;
+      end
+      else if CxClsNeedsCtor(t.Cls) then
+      begin
+        CxArgN := 0;
+        f := CxResolve(t.Cls, 'ctor');
+        if f < 0 then CxErr(t.Base + ' has no default constructor');
+        CxEmit(CxFnMangled[f] + '(&' + nm + '); ');
+      end;
+      CxAddVar(nm, t);
+    end
+    else
+    begin
+      CxEmit(ctxt);
+      if t.Ref then
+      begin
+        if not CxIsP(CxP, '=') then CxErr('a reference needs an initialiser');
+        Inc(CxP);
+        CxExprAssign(itxt, it);
+        CxEmit(' = &(' + itxt + ')');
+      end
+      else if CxIsP(CxP, '=') then
+      begin
+        Inc(CxP);
+        if CxIsP(CxP, '{') then
+        begin
+          e := CxMatch(CxP);
+          CxEmit(' = ');
+          CxEmitRaw(CxP, e);
+          CxP := e + 1;
+        end
+        else
+        begin
+          CxExprAssign(itxt, it);
+          if (t.Cls >= 0) and (it.Cls >= 0) and (t.Ptr > 0) and (t.Ptr = it.Ptr) and (t.Cls <> it.Cls) then
+            itxt := '(' + CxTyC(t) + ')(' + itxt + ')';
+          CxEmit(' = ' + itxt);
+        end;
+      end
+      else if CxIsP(CxP, '(') then
+      begin
+        { `int x(5);` }
+        Inc(CxP);
+        CxExprComma(itxt, it);
+        if not CxIsP(CxP, ')') then CxErr('expected ")"');
+        Inc(CxP);
+        CxEmit(' = ' + itxt);
+      end;
+      CxEmit('; ');
+      CxAddVar(nm, t);
+    end;
+    if CxIsP(CxP, ',') then begin Inc(CxP); Continue; end;
+    if CxIsP(CxP, ';') then begin Inc(CxP); Break; end;
+    CxErr('expected "," or ";" in a declaration, found "' + CxT(CxP) + '"');
+  end;
+end;
+
+function CxStmtIsDecl: Boolean;
+var s: AnsiString;
+begin
+  Result := False;
+  if not CxIsId(CxP) then Exit;
+  s := CxT(CxP);
+  if CxIsQualKw(s) and (s <> 'inline') then begin Result := True; Exit; end;
+  if CxIsBuiltinTypeKw(s) then
+  begin
+    Result := not CxIsP(CxP + 1, '(');
+    Exit;
+  end;
+  if (s = 'struct') or (s = 'union') or (s = 'enum') or (s = 'class') then begin Result := True; Exit; end;
+  if CxIsTypeName(s) or (CxClsIdx(s) >= 0) or (CxTagIdx(s) >= 0) then
+    Result := (CxIsId(CxP + 1) or CxIsP(CxP + 1, '*') or CxIsP(CxP + 1, '&')) and
+              (CxFindVar(s) < 0);
+end;
+
+procedure CxExprStmt;
+var txt: AnsiString;
+    ty: TCxTy;
+begin
+  CxSyncLine(CxP);
+  CxExprComma(txt, ty);
+  if not CxIsP(CxP, ';') then CxErr('expected ";" after an expression, found "' + CxT(CxP) + '"');
+  Inc(CxP);
+  CxEmit(txt + '; ');
+end;
+
+procedure CxCondExpr;
+var txt: AnsiString;
+    ty: TCxTy;
+begin
+  if not CxIsP(CxP, '(') then CxErr('expected "("');
+  Inc(CxP);
+  CxExprComma(txt, ty);
+  if not CxIsP(CxP, ')') then CxErr('expected ")"');
+  Inc(CxP);
+  CxEmit('(' + txt + ') ');
+end;
+
+procedure CxLoopBody(isSwitch: Boolean);
+begin
+  if CxLoopN >= Length(CxLoopDepth) then
+  begin
+    SetLength(CxLoopDepth, CxLoopN * 2 + 16);
+    SetLength(CxLoopIsSwitch, CxLoopN * 2 + 16);
+  end;
+  CxLoopDepth[CxLoopN] := CxDepth;
+  CxLoopIsSwitch[CxLoopN] := isSwitch;
+  Inc(CxLoopN);
+  CxStmt;
+  Dec(CxLoopN);
+end;
+
+procedure CxStmt;
+var s, txt, d: AnsiString;
+    ty: TCxTy;
+    e, k: Integer;
+begin
+  s := CxT(CxP);
+  if CxTokKind[CxP] = CXK_MARK then begin Inc(CxP); Exit; end;
+  if CxIsP(CxP, '{') then begin CxBlock; Exit; end;
+  if CxIsP(CxP, ';') then begin CxSyncLine(CxP); CxEmitTok(';'); Inc(CxP); Exit; end;
+  if CxIsId(CxP) then
+  begin
+    if s = 'if' then
+    begin
+      CxSyncLine(CxP);
+      CxEmitTok('if');
+      Inc(CxP);
+      CxCondExpr;
+      Inc(CxDepth); CxStmt; CxPopScope;
+      if CxT(CxP) = 'else' then
+      begin
+        CxSyncLine(CxP);
+        CxEmitTok('else');
+        Inc(CxP);
+        Inc(CxDepth); CxStmt; CxPopScope;
+      end;
+      Exit;
+    end;
+    if (s = 'while') or (s = 'switch') then
+    begin
+      CxSyncLine(CxP);
+      CxEmitTok(s);
+      Inc(CxP);
+      CxCondExpr;
+      Inc(CxDepth); CxLoopBody(s = 'switch'); CxPopScope;
+      Exit;
+    end;
+    if s = 'do' then
+    begin
+      CxSyncLine(CxP);
+      CxEmitTok('do');
+      Inc(CxP);
+      Inc(CxDepth); CxLoopBody(False); CxPopScope;
+      if CxT(CxP) <> 'while' then CxErr('expected "while" after a do body');
+      CxEmitTok('while');
+      Inc(CxP);
+      CxCondExpr;
+      if not CxIsP(CxP, ';') then CxErr('expected ";"');
+      Inc(CxP);
+      CxEmitTok(';');
+      Exit;
+    end;
+    if s = 'for' then
+    begin
+      CxSyncLine(CxP);
+      Inc(CxP);
+      if not CxIsP(CxP, '(') then CxErr('expected "(" after for');
+      Inc(CxP);
+      Inc(CxDepth);
+      CxEmit('{ ');
+      { the init clause in its own scope, so `for (int i...)` lowers as C99 }
+      if CxIsP(CxP, ';') then Inc(CxP)
+      else if CxStmtIsDecl then CxDeclStmt
+      else CxExprStmt;
+      CxEmit('for (; ');
+      if not CxIsP(CxP, ';') then
+      begin
+        CxExprComma(txt, ty);
+        CxEmit(txt);
+      end;
+      if not CxIsP(CxP, ';') then CxErr('expected ";" in for');
+      Inc(CxP);
+      CxEmit('; ');
+      if not CxIsP(CxP, ')') then
+      begin
+        CxExprComma(txt, ty);
+        CxEmit(txt);
+      end;
+      if not CxIsP(CxP, ')') then CxErr('expected ")" in for');
+      Inc(CxP);
+      CxEmit(') ');
+      Inc(CxDepth); CxLoopBody(False); CxPopScope;
+      d := CxDtorsAbove(CxDepth - 1);
+      CxEmit(d + '} ');
+      CxPopScope;
+      Exit;
+    end;
+    if s = 'return' then
+    begin
+      CxSyncLine(CxP);
+      Inc(CxP);
+      d := CxDtorsAbove(0);
+      if CxCurIsDtor then
+      begin
+        if not CxIsP(CxP, ';') then CxErr('a destructor returns no value');
+        Inc(CxP);
+        CxEmit(d + 'goto __cx_dt_end; ');
+        Exit;
+      end;
+      if CxIsP(CxP, ';') then
+      begin
+        Inc(CxP);
+        CxEmit('{ ' + d + 'return; } ');
+        Exit;
+      end;
+      CxExprComma(txt, ty);
+      if not CxIsP(CxP, ';') then CxErr('expected ";" after return');
+      Inc(CxP);
+      if (CxCurFn >= 0) and CxFnRet[CxCurFn].Ref then
+      begin
+        txt := '&(' + txt + ')';
+      end
+      else if (CxCurFn >= 0) and (CxFnRet[CxCurFn].Cls >= 0) and (CxFnRet[CxCurFn].Ptr > 0) and
+              (ty.Cls >= 0) and (ty.Cls <> CxFnRet[CxCurFn].Cls) then
+        txt := '(' + CxTyC(CxFnRet[CxCurFn]) + ')(' + txt + ')';
+      if (CxCurFn >= 0) and (CxFnRet[CxCurFn].Cls >= 0) and (CxFnRet[CxCurFn].Ptr = 0) and
+         not CxFnRet[CxCurFn].Ref and CxClsNeedsDtor(CxFnRet[CxCurFn].Cls) then
+        CxErr('returning a ' + CxFnRet[CxCurFn].Base + ' (which has a destructor) by value needs a copy constructor, not supported yet');
+      if d = '' then CxEmit('return ' + txt + '; ')
+      else if (CxCurFn >= 0) and (CxFnRetC[CxCurFn] = 'void') then
+        CxEmit('{ ' + txt + '; ' + d + 'return; } ')
+      else
+        CxEmit('{ ' + CxFnRetC[CxCurFn] + ' __cx_rv = ' + txt + '; ' + d + 'return __cx_rv; } ');
+      Exit;
+    end;
+    if (s = 'break') or (s = 'continue') then
+    begin
+      CxSyncLine(CxP);
+      Inc(CxP);
+      if not CxIsP(CxP, ';') then CxErr('expected ";"');
+      Inc(CxP);
+      d := '';
+      { the innermost loop (for continue) or loop/switch (for break) }
+      k := CxLoopN - 1;
+      if s = 'continue' then
+        while (k >= 0) and CxLoopIsSwitch[k] do Dec(k);
+      if k >= 0 then d := CxDtorsAbove(CxLoopDepth[k]);
+      if d = '' then CxEmit(s + '; ') else CxEmit('{ ' + d + s + '; } ');
+      Exit;
+    end;
+    if s = 'goto' then
+    begin
+      if CxDtorsAbove(0) <> '' then CxErr('goto past a destructor is not supported yet');
+      CxSyncLine(CxP);
+      CxEmitRaw(CxP, CxP + 2);
+      CxP := CxP + 3;
+      Exit;
+    end;
+    if (s = 'case') or (s = 'default') then
+    begin
+      e := CxP;
+      while not CxIsP(e, ':') do Inc(e);
+      CxEmitRaw(CxP, e);
+      CxP := e + 1;
+      Exit;
+    end;
+    if (s = 'try') or (s = 'throw') or (s = 'catch') then CxErr('exceptions are not supported yet');
+    if (s = 'using') or (s = 'namespace') or (s = 'template') then CxErr('"' + s + '" is not supported yet');
+    if (s = 'asm') or (s = '__asm__') or (s = '__asm') or (s = 'typedef') then
+    begin
+      e := CxP;
+      while not CxIsP(e, ';') do
+      begin
+        if CxIsP(e, '(') or CxIsP(e, '{') then e := CxMatch(e);
+        Inc(e);
+      end;
+      if s = 'typedef' then CxAddTypeName(CxT(CxDeclNameIdx(CxP + 1, e - 1)));
+      CxEmitRaw(CxP, e);
+      CxP := e + 1;
+      Exit;
+    end;
+    { a label }
+    if CxIsP(CxP + 1, ':') and not CxIsP(CxP + 1, '::') then
+    begin
+      CxEmitRaw(CxP, CxP + 1);
+      CxP := CxP + 2;
+      Exit;
+    end;
+    if (s = 'delete') then begin CxExprStmt; Exit; end;
+    if CxStmtIsDecl then begin CxDeclStmt; Exit; end;
+  end;
+  CxExprStmt;
+end;
+
+{ ---- function bodies ------------------------------------------------------------- }
+
+procedure CxBeginFn(f: Integer);
+var k: Integer;
+begin
+  CxVarN := 0;
+  CxDepth := 0;
+  CxLoopN := 0;
+  CxCurFn := f;
+  CxCurCls := CxFnCls[f];
+  CxCurIsDtor := CxFnName[f] = 'dtor';
+  for k := 0 to CxFnNParam[f] - 1 do
+    CxAddVar(CxParName[CxFnParam0[f] + k], CxParTy[CxFnParam0[f] + k]);
+  CxDepth := 1;
+end;
+
+procedure CxEndFn;
+begin
+  CxCurFn := -1;
+  CxCurCls := -1;
+  CxCurIsDtor := False;
+  CxVarN := 0;
+end;
+
+{ the base-class and member initialisation of a constructor of class c, from
+  the init list in tokens a..b (empty when a > b) }
+function CxCtorInits(c, a, b: Integer): AnsiString;
+var i, e, f, fi, bc: Integer;
+    nm, args: AnsiString;
+    baseDone: Boolean;
+    inited: array of Boolean;
+    save: Integer;
+begin
+  Result := '';
+  baseDone := False;
+  SetLength(inited, CxFldN + 1);
+  for i := 0 to CxFldN do inited[i] := False;
+  bc := CxClsBase[c];
+  { the base first, whatever its place in the list }
+  i := a;
+  while i <= b do
+  begin
+    nm := CxT(i);
+    if not CxIsP(i + 1, '(') then CxErr('expected "(" in a constructor initialiser list');
+    e := CxMatch(i + 1);
+    if (bc >= 0) and (nm = CxClsName[bc]) then
+    begin
+      save := CxP;
+      CxP := i + 1;
+      CxParseArgs;
+      CxP := save;
+      f := CxResolve(bc, 'ctor');
+      if f < 0 then CxErr('no constructor of ' + nm + ' takes these arguments');
+      args := CxCallArgs(f);
+      if args <> '' then args := ', ' + args;
+      Result := Result + CxFnMangled[f] + '((' + nm + ' *)this' + args + '); ';
+      baseDone := True;
+    end;
+    i := e + 1;
+    if CxIsP(i, ',') then Inc(i);
+  end;
+  if (bc >= 0) and not baseDone and CxClsNeedsCtor(bc) then
+  begin
+    CxArgN := 0;
+    f := CxResolve(bc, 'ctor');
+    if f < 0 then CxErr(CxClsName[bc] + ' has no default constructor');
+    Result := Result + CxFnMangled[f] + '((' + CxClsName[bc] + ' *)this); ';
+  end;
+  if CxClsHasVt[c] then Result := Result + 'this->__vptr = ' + CxClsName[c] + '__vtbl; ';
+  { members in the list }
+  i := a;
+  while i <= b do
+  begin
+    nm := CxT(i);
+    e := CxMatch(i + 1);
+    if not ((bc >= 0) and (nm = CxClsName[bc])) then
+    begin
+      fi := CxFindField(c, nm);
+      if (fi < 0) or (CxFldCls[fi] <> c) then CxErr(nm + ' is not a member of ' + CxClsName[c]);
+      inited[fi] := True;
+      save := CxP;
+      CxP := i + 1;
+      CxParseArgs;
+      CxP := save;
+      if (CxFldTy[fi].Cls >= 0) and (CxFldTy[fi].Ptr = 0) and not CxFldTy[fi].Ref and
+         CxClsNeedsCtor(CxFldTy[fi].Cls) then
+      begin
+        f := CxResolve(CxFldTy[fi].Cls, 'ctor');
+        if f < 0 then CxErr('no constructor of ' + CxFldTy[fi].Base + ' takes these arguments');
+        args := CxCallArgs(f);
+        if args <> '' then args := ', ' + args;
+        Result := Result + CxFnMangled[f] + '(&this->' + nm + args + '); ';
+      end
+      else if CxFldTy[fi].Ref then
+        Result := Result + 'this->' + nm + ' = &(' + CxArgText[0] + '); '
+      else if CxArgN = 1 then
+        Result := Result + 'this->' + nm + ' = ' + CxArgText[0] + '; '
+      else if CxArgN = 0 then
+        Result := Result + 'memset(&this->' + nm + ', 0, sizeof(this->' + nm + ')); ';
+    end;
+    i := e + 1;
+    if CxIsP(i, ',') then Inc(i);
+  end;
+  { class members not in the list: their default constructors }
+  for fi := 0 to CxFldN - 1 do
+    if (CxFldCls[fi] = c) and not inited[fi] and (CxFldTy[fi].Cls >= 0) and (CxFldTy[fi].Ptr = 0) and
+       not CxFldTy[fi].Ref and CxClsNeedsCtor(CxFldTy[fi].Cls) then
+    begin
+      CxArgN := 0;
+      f := CxResolve(CxFldTy[fi].Cls, 'ctor');
+      if f < 0 then CxErr(CxFldTy[fi].Base + ' has no default constructor');
+      Result := Result + CxFnMangled[f] + '(&this->' + CxFldName[fi] + '); ';
+    end;
+end;
+
+{ what a destructor of class c does after its body: members, then the base }
+function CxDtorTail(c: Integer): AnsiString;
+var fi: Integer;
+begin
+  Result := '';
+  for fi := CxFldN - 1 downto 0 do
+    if (CxFldCls[fi] = c) and (CxFldTy[fi].Cls >= 0) and (CxFldTy[fi].Ptr = 0) and
+       not CxFldTy[fi].Ref and CxClsNeedsDtor(CxFldTy[fi].Cls) then
+      Result := Result + CxDtorName(CxFldTy[fi].Cls) + '(&this->' + CxFldName[fi] + '); ';
+  if (CxClsBase[c] >= 0) and CxClsNeedsDtor(CxClsBase[c]) then
+    Result := Result + CxDtorName(CxClsBase[c]) + '((' + CxClsName[CxClsBase[c]] + ' *)this); ';
+end;
+
+{ emit the definition of function f whose body (a braced block) starts at token bodyAt;
+  initA..initB is a constructor's init list (initA > initB: none) }
+procedure CxEmitFnDef(f, bodyAt, initA, initB: Integer; isStatic: Boolean);
+var c: Integer;
+    pre: AnsiString;
+begin
+  c := CxFnCls[f];
+  CxBeginFn(f);
+  CxSyncLine(bodyAt);
+  if isStatic then CxEmit('static ');
+  CxEmit(CxFnRetC[f] + ' ' + CxFnMangled[f] + '(' + CxFnParamsC(f) + ') ');
+  CxP := bodyAt;
+  if (c >= 0) and (CxFnName[f] = 'ctor') then
+  begin
+    pre := CxCtorInits(c, initA, initB);
+    CxEmit('{ ' + pre);
+    CxBlock;
+    CxEmit('} ');
+  end
+  else if (c >= 0) and (CxFnName[f] = 'dtor') then
+  begin
+    pre := '';
+    if CxClsHasVt[c] then pre := 'this->__vptr = ' + CxClsName[c] + '__vtbl; ';
+    CxEmit('{ ' + pre);
+    CxBlock;
+    CxEmit(' __cx_dt_end: ; ' + CxDtorTail(c) + '} ');
+  end
+  else
+    CxBlock;
+  CxEndFn;
+end;
+
+{ ---- file scope ------------------------------------------------------------------ }
+
+{ the end of the file-scope item starting at a: its ";" or, for a function
+  definition, its closing brace }
+function CxItemEnd(a: Integer): Integer;
+var i, d: Integer;
+    sawParen, sawEq, aggregate: Boolean;
+begin
+  i := a;
+  d := 0;
+  sawParen := False;
+  sawEq := False;
+  aggregate := False;
+  while i < CxTokN do
+  begin
+    if CxTokKind[i] = CXK_EOF then begin Result := i - 1; Exit; end;
+    if CxIsP(i, '(') then
+    begin
+      sawParen := True;
+      i := CxMatch(i);
+    end
+    else if CxIsP(i, '[') then i := CxMatch(i)
+    else if CxIsP(i, '=') then sawEq := True
+    else if CxIsId(i) and ((CxT(i) = 'struct') or (CxT(i) = 'class') or (CxT(i) = 'union') or
+            (CxT(i) = 'enum')) and not sawParen then aggregate := True
+    else if CxIsP(i, '{') then
+    begin
+      if sawParen and not sawEq and not aggregate then
+      begin
+        Result := CxMatch(i);
+        Exit;
+      end;
+      i := CxMatch(i);
+    end
+    else if CxIsP(i, ';') then begin Result := i; Exit; end;
+    Inc(i);
+  end;
+  Result := CxTokN - 1;
+end;
+
+{ harvest typedef names and tags from a C item (any file) }
+procedure CxHarvest(a, b: Integer);
+var i, ni: Integer;
+begin
+  for i := a to b - 1 do
+    if CxIsId(i) and ((CxT(i) = 'struct') or (CxT(i) = 'union') or (CxT(i) = 'enum')) and CxIsId(i + 1) then
+      CxAddTag(CxT(i), CxT(i + 1));
+  if (CxT(a) = 'typedef') or ((CxT(a) = '__extension__') and (CxT(a + 1) = 'typedef')) then
+  begin
+    { the declared names: after the last closing brace at depth 0 (a struct body) or
+      in the whole item, each declarator separated by "," }
+    i := b - 1;
+    ni := CxDeclNameIdx(a, i);
+    if ni >= 0 then CxAddTypeName(CxT(ni));
+    { `typedef struct x x, *px;` -- the others }
+    for i := a to b - 1 do
+      if CxIsP(i, ',') and CxIsId(i + 1) then
+        if not CxIsP(i + 2, '(') then CxAddTypeName(CxT(i + 1));
+  end;
+end;
+
+{ ---- classes -------------------------------------------------------------------- }
+
+var
+  { methods defined in a class body, lowered after the struct }
+  CxPendFn: array of Integer;
+  CxPendBody: array of Integer;
+  CxPendInitA: array of Integer;
+  CxPendInitB: array of Integer;
+  CxPendN: Integer;
+
+procedure CxAddPend(f, body, ia, ib: Integer);
+begin
+  if CxPendN >= Length(CxPendFn) then
+  begin
+    SetLength(CxPendFn, CxPendN * 2 + 32);
+    SetLength(CxPendBody, CxPendN * 2 + 32);
+    SetLength(CxPendInitA, CxPendN * 2 + 32);
+    SetLength(CxPendInitB, CxPendN * 2 + 32);
+  end;
+  CxPendFn[CxPendN] := f;
+  CxPendBody[CxPendN] := body;
+  CxPendInitA[CxPendN] := ia;
+  CxPendInitB[CxPendN] := ib;
+  Inc(CxPendN);
+end;
+
+procedure CxAddVt(c, slot, f: Integer);
+var i: Integer;
+begin
+  for i := 0 to CxVtN - 1 do
+    if (CxVtCls[i] = c) and (CxVtSlot[i] = slot) then
+    begin
+      CxVtFn[i] := f;
+      Exit;
+    end;
+  if CxVtN >= Length(CxVtCls) then
+  begin
+    SetLength(CxVtCls, CxVtN * 2 + 32);
+    SetLength(CxVtSlot, CxVtN * 2 + 32);
+    SetLength(CxVtFn, CxVtN * 2 + 32);
+  end;
+  CxVtCls[CxVtN] := c;
+  CxVtSlot[CxVtN] := slot;
+  CxVtFn[CxVtN] := f;
+  Inc(CxVtN);
+end;
+
+function CxVtSlots(c: Integer): Integer;
+var i: Integer;
+begin
+  Result := 0;
+  for i := 0 to CxVtN - 1 do
+    if (CxVtCls[i] = c) and (CxVtSlot[i] + 1 > Result) then Result := CxVtSlot[i] + 1;
+end;
+
+function CxVtAt(c, slot: Integer): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  for i := 0 to CxVtN - 1 do
+    if (CxVtCls[i] = c) and (CxVtSlot[i] = slot) then begin Result := CxVtFn[i]; Exit; end;
+end;
+
+{ mangled names: overloaded names get their signature }
+procedure CxSetMangled(f: Integer);
+var c: Integer;
+    base: AnsiString;
+begin
+  c := CxFnCls[f];
+  if c >= 0 then
+  begin
+    if CxFnName[f] = 'ctor' then base := CxClsName[c] + '__ct'
+    else if CxFnName[f] = 'dtor' then base := CxClsName[c] + '__dt'
+    else base := CxClsName[c] + '__' + CxFnName[f];
+  end
+  else base := CxFnName[f];
+  if (CxFnName[f] <> 'main') and not CxFnExternC[f] and (CxCountOverloads(c, CxFnName[f]) > 1) then
+    base := base + '__' + CxFnSig[f];
+  CxFnMangled[f] := base;
+end;
+
+{ a method declaration or definition inside a class body: tokens a..b is the
+  member (its ";" or body excluded at b+1) }
+function CxClassMethod(c, a, b, bodyAt: Integer; var initA, initB: Integer): Integer;
+var i, lp, rp, nameAt, f, ex, k: Integer;
+    nm: AnsiString;
+    isVirt, isPure, isDtor, isCtor: Boolean;
+begin
+  isVirt := False;
+  for i := a to b do
+    if CxT(i) = 'virtual' then isVirt := True;
+  if CxT(a) = 'static' then CxErr('static member functions are not supported yet');
+  lp := -1;
+  for i := a to b do
+    if (lp < 0) and CxIsP(i, '(') then lp := i;
+  rp := CxMatch(lp);
+  nameAt := lp - 1;
+  nm := CxT(nameAt);
+  if nm = 'operator' then CxErr('operator overloading is not supported yet');
+  if CxIsP(nameAt - 1, 'operator') or (CxT(nameAt - 1) = 'operator') then
+    CxErr('operator overloading is not supported yet');
+  isDtor := CxIsP(nameAt - 1, '~');
+  isCtor := (nm = CxClsName[c]) and not isDtor;
+  f := CxNewFn;
+  CxFnCls[f] := c;
+  if isCtor then CxFnName[f] := 'ctor'
+  else if isDtor then CxFnName[f] := 'dtor'
+  else CxFnName[f] := nm;
+  CxParseParams(f, lp, rp);
+  if isCtor or isDtor then
+  begin
+    CxTyClear(CxFnRet[f]);
+    CxFnRet[f].Base := 'void';
+    CxFnRetC[f] := 'void';
+    if isCtor then CxClsUserCtor[c] := True;
+  end
+  else
+  begin
+    CxTyFromToks(a, nameAt - 1, CxFnRet[f]);
+    CxFnRetC[f] := CxTyC(CxFnRet[f]);
+  end;
+  CxFnSig[f] := CxFnSigKey(f);
+  { a re-declaration (a prototype in the class, then the out-of-class body) is
+    the same function }
+  ex := -1;
+  for k := 0 to f - 1 do
+    if (CxFnCls[k] = c) and (CxFnName[k] = CxFnName[f]) and (CxFnSig[k] = CxFnSig[f]) then ex := k;
+  if ex >= 0 then CxErr('member ' + nm + ' declared twice in ' + CxClsName[c]);
+  isPure := False;
+  ex := rp + 1;
+  while ex <= b do
+  begin
+    if CxIsP(ex, '=') and (CxT(ex + 1) = '0') then isPure := True;
+    Inc(ex);
+  end;
+  CxFnPure[f] := isPure;
+  if isDtor then CxClsDtor[c] := f;
+  { a virtual of a base keeps its slot; a new virtual takes the next slot }
+  k := CxClsBase[c];
+  ex := -1;
+  while (k >= 0) and (ex < 0) do
+  begin
+    for i := 0 to CxFnN - 1 do
+      if (CxFnCls[i] = k) and (CxFnName[i] = CxFnName[f]) and (CxFnSig[i] = CxFnSig[f]) and CxFnVirtual[i] then
+        ex := i;
+    k := CxClsBase[k];
+  end;
+  if ex >= 0 then
+  begin
+    CxFnVirtual[f] := True;
+    CxFnSlot[f] := CxFnSlot[ex];
+    CxFnSlotCls[f] := CxFnSlotCls[ex];
+  end
+  else if isVirt then
+  begin
+    CxFnVirtual[f] := True;
+    CxFnSlot[f] := CxVtSlots(c);
+    CxFnSlotCls[f] := c;
+  end;
+  if CxFnVirtual[f] then
+  begin
+    CxClsHasVt[c] := True;
+    CxAddVt(c, CxFnSlot[f], f);
+  end;
+  initA := 1;
+  initB := 0;
+  if (bodyAt >= 0) and CxIsP(rp + 1, ':') then
+  begin
+    initA := rp + 2;
+    initB := bodyAt - 1;
+  end;
+  Result := f;
+end;
+
+{ `class C [: public B] { ... } ;` at a..b }
+procedure CxClassDef(a, b: Integer);
+var i, c, lb, rb, m, st, e, f, ni, ia, ib, k, baseC: Integer;
+    nm, decl: AnsiString;
+    t: TCxTy;
+    introVt: Boolean;
+    fieldStart, fieldEnd: Integer;
+begin
+  i := a;
+  if CxT(i) = 'typedef' then CxErr('typedef of a class is not supported yet');
+  Inc(i);   { class/struct }
+  nm := CxT(i);
+  if not CxIsId(i) then CxErr('an anonymous class is not supported yet');
+  c := CxAddCls(nm);
+  CxAddTypeName(nm);
+  Inc(i);
+  baseC := -1;
+  if CxIsP(i, ':') then
+  begin
+    Inc(i);
+    while CxIsId(i) and ((CxT(i) = 'public') or (CxT(i) = 'private') or (CxT(i) = 'protected')) do Inc(i);
+    if CxT(i) = 'virtual' then CxErr('virtual inheritance is not supported');
+    baseC := CxClsIdx(CxT(i));
+    if baseC < 0 then CxErr('unknown base class ' + CxT(i));
+    if not CxClsDefined[baseC] then CxErr('base class ' + CxT(i) + ' is incomplete');
+    Inc(i);
+    if CxIsP(i, ',') then CxErr('multiple inheritance is not supported yet');
+  end;
+  CxClsBase[c] := baseC;
+  if baseC >= 0 then
+  begin
+    CxClsHasVt[c] := CxClsHasVt[baseC];
+    { inherit the base's vtable }
+    for k := 0 to CxVtSlots(baseC) - 1 do
+      CxAddVt(c, k, CxVtAt(baseC, k));
+  end;
+  introVt := False;
+  lb := i;
+  if not CxIsP(lb, '{') then CxErr('expected "{" in the class definition');
+  rb := CxMatch(lb);
+  fieldStart := CxFldN;
+  { members }
+  m := lb + 1;
+  while m < rb do
+  begin
+    if CxTokKind[m] = CXK_MARK then begin Inc(m); Continue; end;
+    if CxIsId(m) and ((CxT(m) = 'public') or (CxT(m) = 'private') or (CxT(m) = 'protected')) and
+       CxIsP(m + 1, ':') then
+    begin
+      m := m + 2;
+      Continue;
+    end;
+    if CxIsP(m, ';') then begin Inc(m); Continue; end;
+    if (CxT(m) = 'friend') or (CxT(m) = 'using') or (CxT(m) = 'template') or (CxT(m) = 'typedef') or
+       (CxT(m) = 'enum') or (CxT(m) = 'class') or ((CxT(m) = 'struct') and CxIsP(m + 2, '{')) then
+      CxErr('"' + CxT(m) + '" inside a class is not supported yet');
+    { the member's extent }
+    st := m;
+    e := m;
+    while (e < rb) and not CxIsP(e, ';') and not CxIsP(e, '{') do
+    begin
+      if CxIsP(e, '(') then e := CxMatch(e);
+      Inc(e);
+    end;
+    { a function if a "(" at depth 0 comes before a body or ";" and it is not
+      a function-pointer field }
+    k := st;
+    f := -1;
+    while k < e do
+    begin
+      if CxIsP(k, '(') then
+      begin
+        if not CxIsP(k + 1, '*') then f := k;
+        Break;
+      end;
+      Inc(k);
+    end;
+    if f >= 0 then
+    begin
+      if CxIsP(e, '{') then
+      begin
+        { an inline body; e is the opening brace, unless the body is after an init list
+          containing braces -- the init list was skipped by the paren walk }
+        m := CxClassMethod(c, st, e - 1, e, ia, ib);
+        CxAddPend(m, e, ia, ib);
+        m := CxMatch(e) + 1;
+        if CxIsP(m, ';') then Inc(m);
+      end
+      else
+      begin
+        CxClassMethod(c, st, e - 1, -1, ia, ib);
+        m := e + 1;
+      end;
+      Continue;
+    end;
+    if CxT(st) = 'static' then CxErr('static data members are not supported yet');
+    { data members: `type a, *b, c[4];` }
+    k := st;
+    while k <= e do
+    begin
+      ni := k;
+      while (ni < e) and not CxIsP(ni, ',') do
+      begin
+        if CxIsP(ni, '(') or CxIsP(ni, '[') then ni := CxMatch(ni);
+        Inc(ni);
+      end;
+      { k..ni-1 is one declarator, the base type is st..(first declarator) }
+      if k = st then
+      begin
+        f := CxDeclNameIdx(st, ni - 1);
+        if f < 0 then CxErr('a data member with no name');
+        CxTyFromToks(st, f - 1, t);
+        if CxIsP(f + 1, '[') then Inc(t.Ptr);
+        decl := CxDeclC(st, ni - 1, -1, '');
+        CxAddField(c, CxT(f), decl, t);
+        ia := f;
+        while (ia > st) and (CxIsP(ia - 1, '*') or CxIsP(ia - 1, '&')) do Dec(ia);
+        ib := ia - 1;   { the base-type tokens end here }
+      end
+      else
+      begin
+        { a later declarator has no type tokens: its last identifier at
+          depth 0 is the name }
+        f := -1;
+        ia := k;
+        while ia <= ni - 1 do
+        begin
+          if CxIsP(ia, '[') or CxIsP(ia, '(') then ia := CxMatch(ia)
+          else if CxIsId(ia) and not CxIsQualKw(CxT(ia)) then f := ia;
+          Inc(ia);
+        end;
+        if f < 0 then CxErr('a data member with no name');
+        CxTyFromToks(st, ib, t);
+        for ia := k to f - 1 do
+          if CxIsP(ia, '*') then Inc(t.Ptr) else if CxIsP(ia, '&') then t.Ref := True;
+        if CxIsP(f + 1, '[') then Inc(t.Ptr);
+        decl := CxDeclC(st, ib, -1, '') + ' ' + CxDeclC(k, ni - 1, -1, '');
+        CxAddField(c, CxT(f), decl, t);
+      end;
+      if (t.Cls >= 0) and (t.Ptr = 0) and not t.Ref and not CxClsDefined[t.Cls] then
+        CxErr('member of incomplete class ' + t.Base);
+      k := ni + 1;
+    end;
+    m := e + 1;
+  end;
+  fieldEnd := CxFldN;
+  if CxClsHasVt[c] and ((baseC < 0) or not CxClsHasVt[baseC]) then introVt := True;
+  CxClsDefined[c] := True;
+  for f := 0 to CxFnN - 1 do
+    if CxFnCls[f] = c then CxSetMangled(f);
+  { an implicit constructor or destructor when the class needs one }
+  if CxClsNeedsCtor(c) and not CxClsUserCtor[c] then
+  begin
+    f := CxNewFn;
+    CxFnCls[f] := c;
+    CxFnName[f] := 'ctor';
+    CxFnRet[f].Base := 'void';
+    CxFnRetC[f] := 'void';
+    CxFnSig[f] := '';
+    CxSetMangled(f);
+    CxAddPend(f, -1, 1, 0);
+  end;
+  if CxClsNeedsDtor(c) and (CxClsDtor[c] < 0) then
+  begin
+    f := CxNewFn;
+    CxFnCls[f] := c;
+    CxFnName[f] := 'dtor';
+    CxFnRet[f].Base := 'void';
+    CxFnRetC[f] := 'void';
+    CxFnSig[f] := '';
+    CxClsDtor[c] := f;
+    { the base's destructor slot, if virtual }
+    if (baseC >= 0) and (CxClsDtor[baseC] >= 0) and CxFnVirtual[CxClsDtor[baseC]] then
+    begin
+      CxFnVirtual[f] := True;
+      CxFnSlot[f] := CxFnSlot[CxClsDtor[baseC]];
+      CxFnSlotCls[f] := CxFnSlotCls[CxClsDtor[baseC]];
+      CxAddVt(c, CxFnSlot[f], f);
+    end;
+    CxSetMangled(f);
+    CxAddPend(f, -1, 1, 0);
+  end;
+  { the struct: flattened base fields, the vptr, then our own }
+  CxSyncLine(a);
+  CxEmit('typedef struct ' + nm + ' ' + nm + '; struct ' + nm + ' { ');
+  k := 0;
+  i := c;
+  { emit ancestors outermost first }
+  while CxClsBase[i] >= 0 do i := CxClsBase[i];
+  while True do
+  begin
+    for f := 0 to CxFldN - 1 do
+      if CxFldCls[f] = i then
+      begin
+        CxEmit(CxFldDecl[f] + '; ');
+        Inc(k);
+      end;
+    if CxClsHasVt[i] and ((CxClsBase[i] < 0) or not CxClsHasVt[CxClsBase[i]]) then
+    begin
+      CxEmit('void **__vptr; ');
+      Inc(k);
+    end;
+    if i = c then Break;
+    { the next class down the chain towards c }
+    m := c;
+    while CxClsBase[m] <> i do m := CxClsBase[m];
+    i := m;
+  end;
+  if k = 0 then CxEmit('char __cx_empty; ');
+  CxEmit('}; ');
+  { prototypes }
+  for f := 0 to CxFnN - 1 do
+    if (CxFnCls[f] = c) and not CxFnPure[f] then
+      CxEmit(CxFnRetC[f] + ' ' + CxFnMangled[f] + '(' + CxFnParamsC(f) + '); ');
+  { the vtable }
+  if CxClsHasVt[c] then
+  begin
+    CxEmit('static void *' + nm + '__vtbl[] = { ');
+    for k := 0 to CxVtSlots(c) - 1 do
+    begin
+      f := CxVtAt(c, k);
+      if (f < 0) or CxFnPure[f] then CxEmit('0, ')
+      else CxEmit('(void *)' + CxFnMangled[f] + ', ');
+    end;
+    CxEmit('0 }; ');
+  end;
+  if introVt then ;
+  { the bodies defined inside the class }
+  k := CxPendN;
+  for i := 0 to k - 1 do
+  begin
+    f := CxPendFn[i];
+    if CxPendBody[i] >= 0 then
+      CxEmitFnDef(f, CxPendBody[i], CxPendInitA[i], CxPendInitB[i], False)
+    else if CxFnName[f] = 'ctor' then
+    begin
+      CxBeginFn(f);
+      CxEmit('void ' + CxFnMangled[f] + '(' + CxFnParamsC(f) + ') { ' + CxCtorInits(c, 1, 0) + '} ');
+      CxEndFn;
+    end
+    else
+    begin
+      CxBeginFn(f);
+      CxEmit('void ' + CxFnMangled[f] + '(' + CxFnParamsC(f) + ') { ');
+      if CxClsHasVt[c] then CxEmit('this->__vptr = ' + nm + '__vtbl; ');
+      CxEmit(CxDtorTail(c) + '} ');
+      CxEndFn;
+    end;
+  end;
+  CxPendN := 0;
+  { `class C {...} x, y;` declarators after the body }
+  if rb + 1 < b then CxErr('declaring variables in a class definition is not supported yet');
+  if fieldStart = fieldEnd then ;
+end;
+
+{ a function definition or declaration at file scope, tokens a..b }
+procedure CxFileFn(a, b: Integer);
+var lp, rp, nameAt, i, f, cls, body, ex, k, ia, ib: Integer;
+    nm: AnsiString;
+    isStatic, isInline, isDtor, isCtor, qualified: Boolean;
+    tmp: TCxTy;
+begin
+  lp := -1;
+  i := a;
+  while (i <= b) and (lp < 0) do
+  begin
+    if CxIsP(i, '(') then
+    begin
+      { a parenthesised declarator `int (*f)(...)` is not a function }
+      if CxIsP(i + 1, '*') then begin lp := -2; Break; end;
+      lp := i;
+    end;
+    Inc(i);
+  end;
+  rp := CxMatch(lp);
+  nameAt := lp - 1;
+  nm := CxT(nameAt);
+  cls := -1;
+  qualified := CxIsP(nameAt - 1, '::') or (CxIsP(nameAt - 1, '~') and CxIsP(nameAt - 2, '::'));
+  isDtor := CxIsP(nameAt - 1, '~');
+  if qualified then
+  begin
+    if isDtor then cls := CxClsIdx(CxT(nameAt - 3)) else cls := CxClsIdx(CxT(nameAt - 2));
+    if cls < 0 then CxErr('unknown class in a qualified name');
+  end;
+  isCtor := (cls >= 0) and (nm = CxClsName[cls]) and not isDtor;
+  isStatic := False;
+  isInline := False;
+  for i := a to nameAt - 1 do
+  begin
+    if CxT(i) = 'static' then isStatic := True;
+    if (CxT(i) = 'inline') or (CxT(i) = '__inline') or (CxT(i) = '__inline__') then isInline := True;
+  end;
+  body := -1;
+  if CxIsP(b, '}') then
+  begin
+    { the body's opening brace: the first at depth 0 after the params (after an init list) }
+    i := rp + 1;
+    while not CxIsP(i, '{') do
+    begin
+      if CxIsP(i, '(') then i := CxMatch(i);
+      Inc(i);
+    end;
+    body := i;
+  end;
+  f := CxNewFn;
+  CxFnCls[f] := cls;
+  if isCtor then CxFnName[f] := 'ctor'
+  else if isDtor then CxFnName[f] := 'dtor'
+  else CxFnName[f] := nm;
+  CxFnExternC[f] := CxInExternC > 0;
+  CxParseParams(f, lp, rp);
+  CxFnSig[f] := CxFnSigKey(f);
+  if isCtor or isDtor then
+  begin
+    CxFnRet[f].Base := 'void';
+    CxFnRetC[f] := 'void';
+  end
+  else
+  begin
+    if qualified then k := nameAt - 3 else k := nameAt - 1;
+    CxTyFromToks(a, k, tmp);
+    CxFnRet[f] := tmp;
+    CxFnRetC[f] := CxTyC(tmp);
+  end;
+  if cls >= 0 then
+  begin
+    { the definition of a member declared in the class }
+    ex := -1;
+    for k := 0 to f - 1 do
+      if (CxFnCls[k] = cls) and (CxFnName[k] = CxFnName[f]) and (CxFnSig[k] = CxFnSig[f]) then ex := k;
+    if ex < 0 then CxErr(CxClsName[cls] + '::' + nm + ' is not declared in the class');
+    Dec(CxFnN);
+    CxParN := CxFnParam0[f];
+    { the definition's parameter names win (the prototype may have none) }
+    CxReparseParams(ex, lp, rp);
+    if body < 0 then CxErr('a member redeclared outside its class');
+    ia := 1;
+    ib := 0;
+    if CxIsP(rp + 1, ':') then
+    begin
+      ia := rp + 2;
+      ib := body - 1;
+    end;
+    CxEmitFnDef(ex, body, ia, ib, False);
+    Exit;
+  end;
+  { a free function: the same signature seen before is the same function }
+  ex := -1;
+  for k := 0 to f - 1 do
+    if (CxFnCls[k] = -1) and (CxFnName[k] = nm) and (CxFnSig[k] = CxFnSig[f]) then ex := k;
+  if ex >= 0 then
+  begin
+    CxFnRet[ex] := CxFnRet[f];
+    CxFnRetC[ex] := CxFnRetC[f];
+    CxFnExternC[ex] := CxFnExternC[ex] or CxFnExternC[f];
+    Dec(CxFnN);
+    CxParN := CxFnParam0[f];
+    f := ex;
+    if body >= 0 then CxReparseParams(f, lp, rp);
+  end;
+  CxSetMangled(f);
+  if body < 0 then
+  begin
+    CxSyncLine(a);
+    if isStatic then CxEmit('static ');
+    CxEmit(CxFnRetC[f] + ' ' + CxFnMangled[f] + '(' + CxFnParamsC(f) + '); ');
+    Exit;
+  end;
+  if isInline then isStatic := True;
+  CxEmitFnDef(f, body, 1, 0, isStatic);
+end;
+
+{ the first pass: every function signature at file scope, so a call can see a
+  later overload and an earlier one is mangled consistently }
+procedure CxPrescan;
+var a, b, i, lp, rp, nameAt, f, k, c: Integer;
+    nm: AnsiString;
+begin
+  a := 0;
+  while a < CxTokN do
+  begin
+    if CxTokKind[a] = CXK_EOF then Break;
+    if (CxTokKind[a] = CXK_MARK) or not CxFileLower[CxTokFile[a]] then begin Inc(a); Continue; end;
+    if (CxT(a) = 'extern') and (CxTokKind[a + 1] = CXK_STR) then
+    begin
+      if CxIsP(a + 2, '{') then a := a + 3 else a := a + 2;
+      Continue;
+    end;
+    if CxIsP(a, '}') or CxIsP(a, ';') then begin Inc(a); Continue; end;
+    b := CxItemEnd(a);
+    if (CxT(a) = 'class') or (CxT(a) = 'struct') then
+    begin
+      if CxIsId(a + 1) then
+      begin
+        c := CxAddCls(CxT(a + 1));
+        CxAddTypeName(CxT(a + 1));
+        if c < 0 then ;
+      end;
+    end
+    else if (CxT(a) <> 'typedef') then
+    begin
+      { a free function's name: overload counting only }
+      lp := -1;
+      for i := a to b do
+        if (lp < 0) and CxIsP(i, '(') then lp := i;
+      if (lp > a) and CxIsId(lp - 1) and not CxIsP(lp + 1, '*') and not CxIsP(lp - 2, '::') and
+         not CxIsP(lp - 2, '~') then
+      begin
+        rp := CxMatch(lp);
+        nameAt := lp - 1;
+        nm := CxT(nameAt);
+        f := CxNewFn;
+        CxFnName[f] := nm;
+        CxParseParams(f, lp, rp);
+        CxFnSig[f] := CxFnSigKey(f);
+        for k := 0 to f - 1 do
+          if (CxFnCls[k] = -1) and (CxFnName[k] = nm) and (CxFnSig[k] = CxFnSig[f]) then
+          begin
+            Dec(CxFnN);
+            CxParN := CxFnParam0[f];
+            Break;
+          end;
+      end;
+    end;
+    a := b + 1;
+  end;
+end;
+
+procedure CxxLowerToC(var src: AnsiString; const mainNm: AnsiString);
+var a, b, i, k, f: Integer;
+    nm: AnsiString;
+    t: TCxTy;
+    isFn: Boolean;
+    pre: Integer;
+begin
+  CxSrc := src;
+  CxTokN := 0; CxFileN := 0;
+  CxOutLen := 0; CxOut := '';
+  CxOutLine := 1;
+  CxTypeNameN := 0; CxTagN := 0; CxClsN := 0; CxFldN := 0; CxFnN := 0; CxParN := 0;
+  CxVtN := 0; CxVarN := 0; CxGlobN := 0; CxPendN := 0; CxTmpSeq := 0;
+  CxCurCls := -1; CxCurFn := -1; CxCurIsDtor := False; CxInExternC := 0;
+  CxLex(mainNm);
+  { pass 1: the harvest from C files, then the signatures of our own }
+  a := 0;
+  while a < CxTokN do
+  begin
+    if CxTokKind[a] = CXK_EOF then Break;
+    if (CxTokKind[a] = CXK_MARK) then begin Inc(a); Continue; end;
+    if CxFileLower[CxTokFile[a]] then begin Inc(a); Continue; end;
+    b := CxItemEnd(a);
+    CxHarvest(a, b);
+    a := b + 1;
+  end;
+  CxPrescan;
+  { the prescan only counted free-function overloads; the real records are
+    made in order below }
+  pre := CxFnN;
+  { pass 2 }
+  CxEmit('extern void *malloc(__typeof__(sizeof(0))); extern void *calloc(__typeof__(sizeof(0)), __typeof__(sizeof(0))); ' +
+         'extern void free(void *); extern void *memset(void *, int, __typeof__(sizeof(0))); ');
+  a := 0;
+  while a < CxTokN do
+  begin
+    CxP := a;
+    if CxTokKind[a] = CXK_EOF then Break;
+    if CxTokKind[a] = CXK_MARK then
+    begin
+      CxEmit(#10 + CxTokS[a] + #10);
+      CxOutLine := CxTokLine[a];
+      Inc(a);
+      Continue;
+    end;
+    if not CxFileLower[CxTokFile[a]] then
+    begin
+      { C from a header: verbatim }
+      b := CxItemEnd(a);
+      { never across a marker: stop at the last token before one }
+      k := a;
+      while (k <= b) and (CxTokKind[k] <> CXK_MARK) do Inc(k);
+      if k <= b then b := k - 1;
+      CxSyncLine(a);
+      CxEmit(Copy(CxSrc, CxTokOff[a], CxTokEnd[b] - CxTokOff[a] + 1) + ' ');
+      for i := CxTokOff[a] to CxTokEnd[b] do
+        if CxSrc[i] = #10 then Inc(CxOutLine);
+      a := b + 1;
+      Continue;
+    end;
+    { our own C++ }
+    if (CxT(a) = 'extern') and (CxTokKind[a + 1] = CXK_STR) then
+    begin
+      if CxIsP(a + 2, '{') then
+      begin
+        Inc(CxInExternC);
+        a := a + 3;
+      end
+      else
+      begin
+        Inc(CxInExternC);
+        b := CxItemEnd(a + 2);
+        CxP := a + 2;
+        { one declaration }
+        isFn := False;
+        for i := a + 2 to b do if CxIsP(i, '(') then isFn := True;
+        if isFn then CxFileFn(a + 2, b) else CxEmitRaw(a + 2, b);
+        Dec(CxInExternC);
+        a := b + 1;
+      end;
+      Continue;
+    end;
+    if CxIsP(a, '}') and (CxInExternC > 0) then
+    begin
+      Dec(CxInExternC);
+      Inc(a);
+      Continue;
+    end;
+    if CxIsP(a, ';') then begin Inc(a); Continue; end;
+    if (CxT(a) = 'namespace') or (CxT(a) = 'template') or (CxT(a) = 'using') then
+      CxErr('"' + CxT(a) + '" is not supported yet');
+    b := CxItemEnd(a);
+    { a class definition, or a forward declaration `class C;` }
+    if ((CxT(a) = 'class') or (CxT(a) = 'struct')) and CxIsId(a + 1) then
+    begin
+      if CxIsP(a + 2, ';') then
+      begin
+        CxAddCls(CxT(a + 1));
+        CxAddTypeName(CxT(a + 1));
+        CxSyncLine(a);
+        CxEmit('typedef struct ' + CxT(a + 1) + ' ' + CxT(a + 1) + '; ');
+        a := b + 1;
+        Continue;
+      end;
+      if CxIsP(a + 2, '{') or CxIsP(a + 2, ':') then
+      begin
+        CxClassDef(a, b);
+        a := b + 1;
+        Continue;
+      end;
+    end;
+    if ((CxT(a) = 'union') or (CxT(a) = 'enum')) and CxIsId(a + 1) and CxIsP(a + 2, '{') then
+    begin
+      { C, and its tag becomes a type name }
+      CxEmitRaw(a, b);
+      CxEmit('typedef ' + CxT(a) + ' ' + CxT(a + 1) + ' ' + CxT(a + 1) + '; ');
+      CxAddTypeName(CxT(a + 1));
+      a := b + 1;
+      Continue;
+    end;
+    if CxT(a) = 'typedef' then
+    begin
+      CxHarvest(a, b);
+      CxEmitRaw(a, b);
+      a := b + 1;
+      Continue;
+    end;
+    { a function, or a global variable }
+    isFn := False;
+    for i := a to b do
+      if CxIsP(i, '(') then
+      begin
+        isFn := not CxIsP(i + 1, '*');
+        Break;
+      end;
+    if isFn and not CxIsP(b, '}') then
+    begin
+      { `T x(args);` with a class T is a global object, not a prototype }
+      i := a;
+      while CxIsQualKw(CxT(i)) do Inc(i);
+      if (CxClsIdx(CxT(i)) >= 0) and CxIsId(i + 1) and CxIsP(i + 2, '(') and
+         (CxTokKind[i + 3] <> CXK_IDENT) then
+        isFn := False
+      else if (CxClsIdx(CxT(i)) >= 0) and CxIsId(i + 1) and CxIsP(i + 2, '(') and
+              not (CxTypeStartsAt(i + 3) or CxIsP(i + 3, ')')) then
+        isFn := False;
+    end;
+    if isFn then
+    begin
+      CxFileFn(a, b);
+      a := b + 1;
+      Continue;
+    end;
+    { a global: C, recorded for typing; a class object with a constructor or
+      destructor would need static initialisation }
+    CxP := a;
+    i := a;
+    while CxIsQualKw(CxT(i)) do Inc(i);
+    k := CxDeclNameIdx(a, b - 1);
+    if (k >= 0) then
+    begin
+      f := k;
+      while CxIsP(f + 1, '[') do f := CxMatch(f + 1);
+      for i := k + 1 to b - 1 do
+        if CxIsP(i, '=') then begin f := i - 1; Break; end;
+      CxTyFromToks(a, k - 1, t);
+      if (t.Cls >= 0) and (t.Ptr = 0) and not t.Ref and
+         (CxClsNeedsCtor(t.Cls) or CxClsNeedsDtor(t.Cls)) then
+        CxErr('a global object of class ' + t.Base + ' (constructor/destructor) is not supported yet');
+      nm := CxT(k);
+      CxAddGlob(nm, t);
+    end;
+    CxSyncLine(a);
+    { a global's initialiser may use C++ spellings }
+    k := -1;
+    for i := a to b do
+      if (k < 0) and CxIsP(i, '=') then k := i;
+    if (k >= 0) and not CxIsP(k + 1, '{') then
+    begin
+      CxEmitRaw(a, k);
+      CxEmit(CxLowerExprToks(k + 1, b - 1) + '; ');
+    end
+    else
+      CxEmitRaw(a, b);
+    a := b + 1;
+  end;
+  if pre = 0 then ;
+  CxEmit(#10);
+  SetLength(CxOut, CxOutLen);
+  src := CxOut;
+end;

@@ -337,6 +337,7 @@ function IRIndexNeedsStrCOW(base, elemSize: Integer): Boolean; forward;
   function; lib-test runs gen_crtl_map.py --check and fails when it is stale. }
 {$include crtl_names.inc}
 {$ifndef PXX_NO_CFRONT}{$include cparser.inc}{$endif}
+{$ifndef PXX_NO_CFRONT}{$include cxxfront.inc}{$endif}
 {$ifndef PXX_NO_BASIC}{$include bparser.inc}{$endif}
 {$ifndef PXX_NO_NILPY}{$include pyparser.inc}{$endif}
 {$ifndef PXX_NO_RUST}{$include rparser.inc}{$endif}
@@ -3981,6 +3982,12 @@ begin
   end;
   n := Length(inFile);
   isC := (n >= 2) and (inFile[n] = 'c') and (inFile[n-1] = '.');
+  { C++ (cxxfront.inc): the C path, with the source lowered to C after
+    preprocessing. feature-cpp-a-cfront-style-cpp-frontend-lowered-to-c }
+  isCpp := ((n >= 4) and (Copy(inFile, n - 3, 4) = '.cpp')) or
+           ((n >= 3) and (Copy(inFile, n - 2, 3) = '.cc')) or
+           ((n >= 4) and (Copy(inFile, n - 3, 4) = '.cxx'));
+  isC := isC or isCpp;
   isBasic := (n >= 4) and (inFile[n] = 's') and (inFile[n-1] = 'a') and (inFile[n-2] = 'b') and (inFile[n-3] = '.');
   isNilPy := ((n >= 4) and (inFile[n] = 'y') and (inFile[n-1] = 'p') and (inFile[n-2] = 'n') and (inFile[n-3] = '.'))
              or ((n >= 3) and (inFile[n] = 'y') and (inFile[n-1] = 'p') and (inFile[n-2] = '.'));
@@ -4394,6 +4401,7 @@ begin
       Halt(1);
     end;
     CPreprocess(Source, SourceFileDir);
+    if isCpp then CxxLowerToC(Source, inFile);
     if FreestandingMode then CAddFreestandingBuiltins(Source)
     else CAddHostedBuiltins(Source);   { only helpers whose crtl declaration is absent }
     CAddLibBuiltinDecls(Source);       { __builtin_memcpy & co. with no header: the standard prototype }

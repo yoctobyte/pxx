@@ -1,0 +1,70 @@
+---
+slug: feature-cpp-a-cfront-style-cpp-frontend-lowered-to-c
+track: C
+prio: 30
+type: feature
+status: doing
+owner: claude-dupwt
+created: 2026-12-07
+found-by: owner (2026-12-07, "what does it take to compile gcc ... the myth is, it's just macro sugar")
+tags: [cppfront, frontend, side-project]
+summary: "A contained, dismissable side project (owner 2026-12-07): C++ as its OWN frontend that lowers C++ to C text the way Cfront did, then hands it to the unchanged C frontend. The C frontend stays clean. Phase 1 = C with classes (classes, methods, this, ctors/dtors on scope exit, new/delete, references, single inheritance, virtual functions through a vtable, overloading by mangled name, default arguments, bool/nullptr, C++ casts). Tests are small self-written programs compared with g++. If the lowering model stalls, the project is dropped, not forced into the C frontend."
+---
+
+# A Cfront-style C++ frontend, lowered to C
+
+## Owner's framing (2026-12-07)
+
+"the old macro fix. that likely solves a lot. maybe not up-to C++. but at
+least some serious effort. and a contained side project, if it doesn't work,
+we can dismiss it." Its own frontend, not inside cparser: "keep pxx's C
+frontend clean ... add a CPP frontend ... later on, when we get stuck, we can
+see." First targets: "anything small. not tied to any source."
+
+## Shape
+
+- `.cpp` / `.cc` / `.cxx` input: the driver preprocesses as for C, then
+  `CxxLowerToC` (compiler/cxxfront.inc) rewrites the preprocessed text into C,
+  then CLexAll/ParseCProgram run unchanged. `--dump-cpp` shows the lowered C.
+- Only the program's own files are lowered (by their `# N "file"` markers);
+  system and crtl headers pass through verbatim. Their typedef names and tags
+  are harvested so `size_t x;` and `tm t;` are understood.
+- Lowering, as Cfront did it:
+  - a class is a C struct (`typedef struct C C;`), base fields flattened in
+    front, so a `Derived *` is a valid `Base *`;
+  - a method is `Ret C__m(C *this, ...)`; a call `o.m(a)` is `C__m(&o, a)`;
+  - a virtual method has a slot in `static void *C__vtbl[]`; the class that
+    introduces virtuals carries `void **__vptr`; a virtual call goes through
+    the slot, the receiver evaluated once in a GNU statement expression;
+  - constructors `C__ct`, destructors `C__dt`, run at declaration and at
+    every scope exit (block end, return, break, continue);
+  - `new`/`delete` are malloc + ctor and dtor + free;
+  - references are pointers, dereferenced at each use;
+  - an overloaded name gets a signature suffix.
+
+## Not in phase 1 (refused with a message, not miscompiled)
+
+Templates, operator overloading, namespaces, exceptions, multiple and virtual
+inheritance, copy constructors, static members, `auto`, lambdas, the C++
+standard library.
+
+## Log
+
+### 2026-12-07 (claude-dupwt): phase 1 lands
+
+compiler/cxxfront.inc (~2,000 lines) and one hook in compiler.pas (`.cpp`,
+`.cc`, `.cxx` take the C path; `CxxLowerToC` runs after `CPreprocess`). The C
+frontend is unchanged.
+
+test/cpp_classes_basic.cpp, row cpp_basic: classes, init lists, scope
+destructors on block end / return / continue, new/delete, a virtual
+destructor through a base pointer, a three-level hierarchy with overrides and
+a `Base::f()` call, a reference to a base, a reference parameter, overloading
+on int vs const char *, default arguments, bool: output equal to g++ 15.2.
+Row cpp_refuse_template: a template is refused by name. Namespaces, operator
+overloading, exceptions and static members were checked by hand to be refused
+the same way.
+
+Next: static members, operator overloading, namespaces, copy constructors
+(they gate returning a class with a destructor by value), arrays of objects,
+then simple templates.
