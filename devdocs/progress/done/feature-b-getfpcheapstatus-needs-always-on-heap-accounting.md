@@ -4,7 +4,7 @@ title: "GetFPCHeapStatus / TFPCHeapStatus — the LAST open wall on the FPC comp
 track: B
 prio: 50
 type: feature
-status: backlog
+status: done
 found: 2026-09-05
 found-by: frankB
 owner: ""
@@ -175,3 +175,13 @@ One consumer IS visible in `fpc-testsuite`: `tstring4.pp` prints
 `0 bytes / 0 bytes` on the same line. pxx is reporting real accounting where fpc
 reports none — more truthful, and still an output difference a corpus comparison
 will flag. Worth a decision by the corpus owner, not by this seat.
+
+## Closed 2026-12-07 (claude-pxx): landed with f6ddab6ef
+
+Re-measured at master d9e801b01b: `GetFPCHeapStatus.CurrHeapUsed` rises by at least
+the size of a 1000-byte GetMem and returns to its prior value after the
+FreeMem, as under fpc 3.2.2. The four corpus units this ticket named,
+cclasses, comphook, finput and cfileutl, are all BOTH-OK in
+tools/fpc_compiler_corpus_probe.sh (both-ok 36). The residual about a
+high-water reading across string temporaries is its own ticket,
+bug-b-currheapused-does-not-return-to-its-prior-value-after-a-freed-block.

@@ -4814,6 +4814,10 @@ test-nilpy: $(COMPILER)
 	# A raise inside a Variant operator in a write reaches its except, on wasm32 too. fpc 3.2.2.
 	./$(COMPILER) test/a_raise_inside_a_variant_operator_in_a_write_is_caught.pas $(TESTTMP)/vrw26 > /dev/null
 	$(TESTTMP)/vrw26 | diff -u test/a_raise_inside_a_variant_operator_in_a_write_is_caught.expected -
+	# ExitCode and ErrorAddr resolve in a bare program; ExitCode is the exit status. fpc 3.2.2.
+	./$(COMPILER) test/exitcode_and_erroraddr_in_a_bare_program.pas $(TESTTMP)/eca26 > /dev/null
+	$(TESTTMP)/eca26 | diff -u test/exitcode_and_erroraddr_in_a_bare_program.expected -
+	$(TESTTMP)/eca26 > /dev/null; [ $$? -eq 3 ]
 	./$(COMPILER) --target=wasm32 test/a_raise_inside_a_variant_operator_in_a_write_is_caught.pas $(TESTTMP)/vrw26.wasm > /dev/null
 	tools/run_target.sh wasm32 $(TESTTMP)/vrw26.wasm | diff -u test/a_raise_inside_a_variant_operator_in_a_write_is_caught.expected -
 	# PWideChar -> UnicodeString length, AnsiString(w) narrowing. fpc 3.2.2.

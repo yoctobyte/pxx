@@ -5,7 +5,7 @@ summary: "`threading.Condition` is not implemented and `lib/rtl/mimic_threading.
 track: B
 type: feature
 prio: 50
-status: backlog
+status: done
 owner: ""
 blocked-by: []
 created: 2026-09-21
@@ -62,3 +62,13 @@ One member of a list of eight. The others stay out on the unit's own stated
 reasoning — no named consumer, and a claim with no test behind it is worse than
 an honest absence. **The finding here is an expired premise for `Condition`,
 not that the list was wrong.**
+
+## Closed 2026-12-07 (claude-pxx): Condition landed with ae615953df
+
+`threading.Condition` is in lib/rtl/mimic_threading.pas with acquire/release,
+`__enter__`/`__exit__`, wait, notify and notify_all. Re-measured at d9e801b01b: a
+producer/consumer program using `with cv:`, `cv.wait()`, `cv.notify()` and
+`cv.notify_all()` under --threadsafe prints CPython's `total 5050` /
+`joined`, 5 runs of 5. The retirement test this ticket set, `tsp/voice.py`
+compiling past both Condition sites, holds: it compiles to completion (rc 0).
+The decide it is orthogonal to stays open and is not touched by this.

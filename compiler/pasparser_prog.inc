@@ -242,6 +242,14 @@ begin
       for this scan without touching the lexer. }
     if Tokens[i].Kind = tkString_T then
       needsAnsiRuntime := True;
+    { System's writable ExitCode and ErrorAddr are DECLARED in builtinheap,
+      whose interface names resolve bare -- but only in a program that pulls
+      the unit. `exitcode := 0` or `erroraddr := nil` alone, the erroru.pp
+      idiom in a unit-free program, was `undefined variable`. Naming either
+      pulls it. feature-b-erroraddr-is-missing-from-system }
+    if (Tokens[i].Kind = tkIdent) and
+       (TokenCaseEqual(i, 'exitcode') or TokenCaseEqual(i, 'erroraddr')) then
+      needsHeap := True;
     { write/writeln route through the builtinheap formatters on riscv32 and
       xtensa -- PXXWriteNL for a bare newline, PXXWriteDecW for an integer --
       so the statement's own token pulls the unit there. FOURTH instance in

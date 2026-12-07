@@ -4,7 +4,7 @@ title: "System.ErrorAddr is missing, and it is the first of three symbols one su
 track: B
 prio: 40
 type: feature
-status: backlog
+status: done
 found: 2026-09-05
 found-by: frankA
 owner: ""
@@ -104,3 +104,13 @@ Left open rather than resolved: this row is a `blocked-by:` edge on
 corpus march needs. See the sibling ticket
 `feature-b-getfpcheapstatus-needs-always-on-heap-accounting` for the same
 measurement done on the harder half.
+
+## Closed 2026-12-07 (claude-pxx)
+
+f6ddab6ef declared ErrorAddr (as the triage above found). One gap remained:
+ExitCode and ErrorAddr live in builtinheap, which only a program that pulls
+the unit sees, so `exitcode := 0` or `erroraddr := nil` in a unit-free
+program was `undefined variable`. Naming either now pulls the unit
+(pasparser_prog.inc). Test exitcode_and_erroraddr_in_a_bare_program (fpc
+3.2.2, output and exit status 3). Whether ErrorAddr should ever be FILLED
+by a runtime error is the open question 1 above; nothing here fills it.
