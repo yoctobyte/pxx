@@ -5,7 +5,7 @@ _ranked queue head, live locks, and what not to claim. Full grid with_
 _summaries: [`BOARD.md`](./BOARD.md). Per-track queue:_
 _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 
-`working:3 unfinished:51 blocked:8 backlog:4 backlog_new:2 backlog-umbrella:16 backlog-core:110 backlog-nilpy:92 backlog-tools:71 backlog-pascal:6 backlog-decide:49 backlog-libs:22 backlog-cfront:16 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:3 experimental:20 rainy-day:51 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:154 done:4966 rejected:90`
+`working:3 unfinished:50 blocked:8 backlog:4 backlog_new:2 backlog-umbrella:16 backlog-core:110 backlog-nilpy:92 backlog-tools:71 backlog-pascal:6 backlog-decide:49 backlog-libs:22 backlog-cfront:16 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:3 experimental:20 rainy-day:51 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:154 done:4967 rejected:90`
 
 ## Held now (working/ — do not touch these files)
 
@@ -13,7 +13,7 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `feature-port-libc-family-openbsd-netbsd-minix` [A] — owner: pxx2-bsd
 - `feature-port-windows-pe` [M] — owner: the kernels session (BSD/Minix/OpenBSD ports)
 
-## unfinished (51) — parked mid-flight; re-claim, do not duplicate
+## unfinished (50) — parked mid-flight; re-claim, do not duplicate
 
 - `bug-a-a-frontend-cannot-see-that-a-backend-calls-library-routines-it-never-mentions` [A]
 - `bug-a-nilpy-on-cross-targets-four-remaining-walls` [A]
@@ -64,7 +64,6 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `refactor-a-carve-the-nilpy-arms-out-of-the-shared-pascal-argument-loops` [A]
 - `refactor-a-one-program-driver-prologue-for-every-frontend` [A]
 - `refactor-a-the-durable-param-row-is-hand-copied-on-three-registration-paths` [A] — blocked-by: bug-a-a-nested-routine-cannot-capture-a-fixed-size-array
-- `refactor-a-two-dyn-array-depth-functions-that-drift` [A]
 - `refactor-p-five-dispatch-sites-for-one-named-type-cast` [P]
 
 ## blocked (8) — has an unmet blocker; do not claim
@@ -78,7 +77,7 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `regression-test-sqlite-threads-aarch64-output-mismatch-untracked-since-08-29` [A]
 - `task-e-decompose-a-lekkerzeilen-roofs-frame-so-two-perf-tickets-stop-guessing-at-their-own-prize` [E]
 
-## Ready — top 30 of 421, ranked
+## Ready — top 30 of 420, ranked
 
 - `[p 95] [A]` perf-a-every-return-releases-every-managed-local-even-the-untouched-ones (unblocks 1)
 - `[p 95] [N]` perf-n-one-computed-getattr-in-any-imported-module-boxes-every-method-in-the-program (unblocks 1)
@@ -111,4 +110,4 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `[p 65] [A]` bug-a-a-hand-built-com-interface-cannot-be-called (unblocks 1)
 - `[p 65] [P]` bug-p-a-class-nested-type-as-a-specialization-argument-resolves-at-unit-scope (unblocks 1)
 
-_391 more ready — `tools/progress.sh ready --track X` for a lane's full queue._
+_390 more ready — `tools/progress.sh ready --track X` for a lane's full queue._

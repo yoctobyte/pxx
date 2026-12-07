@@ -5,10 +5,10 @@ track: A
 prio: 30
 type: refactor
 blocked-by: []
-status: unfinished
+status: done
 owner: ""
 created: 2026-08-25
-summary: "THE MERGE IS DONE AND THIS TICKET'S SUMMARY WAS FALSE FOR THREE DAYS. `DynArrayNodeDepth` was DELETED on 2026-09-03 by `45391912a` (`fix(A): delete the second dyn-depth walker`); measured 2026-09-06, it has no definition anywhere in the tree and `NodeDynDepth` (ast_arena.inc) is the single walker, with callers in nine files. WHAT IS LEFT IS THE RESIDUAL, AND IT IS WHY THIS ROW STAYS OPEN: two comments still name the deleted function as though it existed -- `pasparser_decl.inc:1753` (which counts THREE mechanisms answering `how deep is this array` and is now wrong by one) and `symtab.inc:15898` (past tense, deliberate history, fine as written). The decl.inc one is load-bearing prose: it is the stated justification for a design decision taken on 2026-09-06, and it was written from a count relayed by this repo's coordinator that was already three days stale. Fix the two citations and close. NOTE the third mechanism the decl.inc comment names, `NodeArrNDInfo` (pasparser_call.inc), is REAL and still there -- so the live count is TWO, not one and not three."
+summary: "DONE. `DynArrayNodeDepth` was deleted on 2026-09-03 (`45391912a`); `NodeDynDepth` (ast_arena.inc) is the single dyn-depth walker. The two residual citations were checked 2026-12-07: pasparser_decl.inc now counts TWO mechanisms (NodeDynDepth, NodeArrNDInfo) with a CORRECTED note, and symtab.inc names the deleted function in the past tense on purpose. `git grep DynArrayNodeDepth -- compiler` finds only those two. Nothing left to do."
 ---
 
 # The two
@@ -177,3 +177,11 @@ ticket and from the code, without checking that the function still existed —
 already three days stale when it was sent, and written into the compiler an hour
 later. A stale count relayed in a message and then committed as a comment is the
 stale-citation multiplication path with a person in the middle.
+
+## Closed 2026-12-07 (claude-pxx)
+
+Re-measured on master: `git grep -n DynArrayNodeDepth -- compiler` gives two
+hits, both history -- pasparser_decl.inc's "CORRECTED 2026-09-06" note (whose
+live text now names TWO mechanisms, NodeDynDepth and NodeArrNDInfo) and
+symtab.inc's "There is one now." The residual this row was kept open for was
+fixed on 2026-09-06 without the row being moved. No code change.
