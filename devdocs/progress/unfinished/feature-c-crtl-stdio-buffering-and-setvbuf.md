@@ -3,7 +3,7 @@ track: C
 prio: 55
 type: feature
 blocked-by: []
-summary: "STATE 2026-09-24 (frankS): the SILENT-WRONG half is FIXED. setvbuf no longer claims success for a request it ignored: _IONBF returns 0 (every crtl stream really is unbuffered), _IOFBF/_IOLBF and invalid modes return nonzero (C99 7.19.5.6 allows failure), and the caller's buffer is never retained. Guard: test/c_crtl_setvbuf_is_honest.c. Every corpus caller (busybox tee, match, svlogd, mpstat, fsck, od) ignores the return, so nothing that compiles changes behaviour. WHAT REMAINS is performance, not correctness: crtl stdio does one write() per character in putchar/fputc loops. The measured blocker, from the sibling ticket's 2026-09-04 section: Pascal writeln is EMITTED inline by every backend (IR_WRITE/IR_WRITELN), never through lib/rtl, so buffering crtl alone would let a mixed program's writeln overtake its buffered printf, and there is no Pascal call site to flush from. NEXT STEP: route IR_WRITE through a runtime helper that can consult a flush registry (Track A, compiler/ir_codegen*.inc), or buffer only streams that are not stdout/stderr (FILEs from fopen), which cannot interleave with writeln. Measure the putchar-loop win first; it has never been measured.""
+summary: "STATE 2026-12-07 (claude-pxx): the WRITE half for fopen/fdopen/popen streams on a descriptor above 2 is DONE -- a 4 KB write buffer, flushed by fflush (and fflush(NULL)), fclose, seeks, a read on the same stream, setvbuf(_IONBF) and exit; ftell counts pending bytes. Those streams cannot interleave with Pascal writeln, which writes fd 1/2 itself, so this needed no flush registry. 30,014 write(2) -> 34 for a 200x150 PPM written a pixel per fwrite (reported by the Rainyday session). Guard: test/c_crtl_fopen_writes_are_buffered.c. WHAT REMAINS: stdout/stderr, which still write through (the writeln ordering and the flush registry below), and a setvbuf that honours _IOFBF/_IOLBF and a caller buffer; c_crtl_setvbuf_is_honest still holds."
 status: unfinished
 owner: 
 ---
@@ -113,3 +113,36 @@ Before any write, a stream gives its unread bytes back to the fd, so a write
 buffer added here later must keep that order: drop the read buffer first,
 then buffer the write. What remains here is the write half and the flush
 registry, unchanged.
+
+## 2026-12-07 (claude-pxx): the write half, for streams that are not fd 0-2
+
+The NEXT STEP's second option, taken: buffer only what cannot interleave with
+writeln. Reported by the Rainyday session (NNT writes a PPM with
+`fwrite(buf, 3, 1, f)` per pixel): 30,002 write(2) where glibc makes 3.
+
+- `lib/crtl/src/stdio.c`: `wbuffered`/`wbuf`/`wlen` in the FILE. fopen and
+  fdopen (so popen) set `wbuffered` for a descriptor above 2; freopen
+  recomputes it, never for the std streams. `__crtl_fdwrite` buffers, and
+  writes straight through what does not fit.
+- Flushed by: fflush (one stream, or every one for NULL), fclose (a lost
+  buffered write is fclose's error), fseek/fseeko/rewind, any read on the
+  same stream (rfill, fread, fgetc), setvbuf(_IONBF), freopen, and exit.
+  ftell/ftello add what is pending.
+- Exit: an atexit handler registered at the first buffered write flushes
+  every stream and then turns buffering off, so a handler that runs after it
+  and writes a stream still reaches the file. Both exit paths (exit() and a
+  return from main) drain that one list (lib/rtl/pxxcio.pas).
+- Read order as the 2026-11-19 note asks: a write still drops the read
+  buffer first.
+
+Measured: the reporter's shape is 34 write(2) (gcc's binary: 28), output
+byte-identical to gcc's. The existing fopen-writing C tests (c_crtl_fscanf,
+c_crtl_read_buffer, cfileops, cdup, cchown, cmknod_truncate, cstat_fields,
+crtl_libc_oracle, c_gnu_limits_and_syscalls, crtl_atexit) match gcc, and
+cfile_stdio_b87, c_crtl_setvbuf_is_honest and the c_shared_runtime rows
+match their expected files.
+
+Not done: stdout/stderr, and setvbuf's _IOFBF/_IOLBF (still refused,
+honestly). Same caveat as glibc: a buffered stream's bytes are not in the
+file until a flush, so a program that forks or calls _exit with unflushed
+writes behaves as it would under glibc, not as it did here.

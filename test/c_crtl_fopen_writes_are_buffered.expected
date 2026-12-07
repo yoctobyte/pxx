@@ -1,0 +1,10 @@
+ftell counts pending bytes: 90015
+file before fclose has at most that: 1
+size after fclose: 90015
+pixel sum: 5772840
+read back: hello world
+after overwrite: hello there
+fflush(NULL) wrote: 7 flushed
+main returns
+at exit: open at exit
+at exit: late

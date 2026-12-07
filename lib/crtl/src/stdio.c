@@ -110,8 +110,9 @@ struct _IO_FILE {   /* glibc's and musl's tag; see include/stdio.h */
      Unbuffered, an fgetc loop was one read() per byte: 18 s for 10 MB where
      glibc takes 0.09 s. stdin stays unbuffered on purpose: a mixed program's
      Pascal ReadLn reads fd 0 itself, and bytes parked here would be lost to it.
-     Writes stay unbuffered (feature-c-crtl-stdio-buffering-and-setvbuf: the
-     ordering against Pascal writeln). Before any write, seek or flush, unread
+     Writes to fd 0-2 stay unbuffered (feature-c-crtl-stdio-buffering-and-setvbuf:
+     the ordering against Pascal writeln); other fds have the write buffer
+     below. Before any write, seek or flush, unread
      bytes are given back to the fd (__crtl_rdrop), so the descriptor's
      position is the stream's logical one again. Static initialisers above
      list fewer fields: these default to zero, i.e. unbuffered. */
@@ -140,10 +141,22 @@ struct _IO_FILE {   /* glibc's and musl's tag; see include/stdio.h */
   int fmem;
   int fown;
   int lockby; /* __fsetlocking's last answer: 0 internal, 1 by the caller */
+  /* WRITE BUFFER, for a stream fopen/fdopen/popen made on a descriptor above
+     2 (wbuffered = 1). Such a stream cannot interleave with Pascal's writeln,
+     which writes fd 1 and 2 itself, so buffering it reorders nothing -- the
+     ordering against writeln is why stdout and stderr stay unbuffered.
+     Unbuffered, each fwrite was its own write(2): 30,002 for a 200x150 PPM
+     written three bytes at a time, where glibc makes 3. Flushed by fflush,
+     fclose, a seek, a read on the same stream, setvbuf(_IONBF) and exit;
+     ftell counts what is pending. feature-c-crtl-stdio-buffering-and-setvbuf */
+  int wbuffered;
+  unsigned char *wbuf;  /* PXX_WBUF_SIZE bytes, allocated on first write */
+  int wlen;             /* bytes pending in wbuf */
 };
 typedef struct _IO_FILE FILE;
 
 #define PXX_RBUF_SIZE 4096
+#define PXX_WBUF_SIZE 4096
 
 static FILE __crtl_stdin  = { 0, 0, 0, 0, { 0 }, 0 };
 static FILE __crtl_stdout = { 1, 0, 0, 0, { 0 }, 0 };
@@ -175,6 +188,7 @@ static long __crtl_rfill(FILE *s) {
   }
   s->rpos = 0;
   s->rlen = 0;
+  if (s->wlen && __crtl_wflush(s) < 0) return -1;   /* a read follows the writes */
   r = __pxx_read(s->fd, s->rbuf, PXX_RBUF_SIZE);
   if (r < 0) { s->err = 1; return -1; }
   if (r == 0) { s->eof = 1; return 0; }
@@ -977,11 +991,12 @@ int asprintf(char **strp, const char *fmt, ...) {
 
 /* Write all n bytes of a stream to its fd. A failed write sets the stream's
    error flag and errno and returns -1, and a short write is continued. The
-   streams are unbuffered, so this is where an error has to be seen: printf
+   std streams are unbuffered, so for them this is where an error has to be
+   seen (a buffered stream's surfaces at its flush): printf
    to a full disk returned the byte count with ferror() clear, and GNU make's
    close_stdout (`make -v > /dev/full`) could not report the write error.
    bug-c-crtl-printf-reports-success-when-the-write-fails */
-static long __crtl_fdwrite(FILE *f, const void *p, unsigned long n) {
+static long __crtl_fdwrite_raw(FILE *f, const void *p, unsigned long n) {
   const char *q = (const char *)p;
   unsigned long left = n;
   while (left) {
@@ -996,6 +1011,46 @@ static long __crtl_fdwrite(FILE *f, const void *p, unsigned long n) {
     q += r;
     left -= (unsigned long)r;
   }
+  return (long)n;
+}
+
+/* Write out what a write-buffered stream holds. 0, or -1 with the error flag
+   and errno set; the buffer is emptied either way, as glibc drops what it
+   could not write. */
+static int __crtl_wflush(FILE *f) {
+  int n = f->wlen;
+  if (n <= 0) return 0;
+  f->wlen = 0;
+  return __crtl_fdwrite_raw(f, f->wbuf, (unsigned long)n) < 0 ? -1 : 0;
+}
+
+/* At exit: write out every buffered stream, then stop buffering, so that an
+   atexit handler that runs after this one and writes a stream still gets its
+   bytes to the file. Registered on the first buffered write. */
+static int __crtl_wexit_armed;
+static void __crtl_wflush_all(int andStop) {
+  int i;
+  for (i = 0; i < 16; i++)
+    if (__crtl_files[i].heap && __crtl_files[i].wbuffered) {
+      __crtl_wflush(&__crtl_files[i]);
+      if (andStop) __crtl_files[i].wbuffered = 0;
+    }
+}
+static void __crtl_wexit(void) { __crtl_wflush_all(1); }
+
+static long __crtl_fdwrite(FILE *f, const void *p, unsigned long n) {
+  if (!f->wbuffered) return __crtl_fdwrite_raw(f, p, n);
+  if (!f->wbuf) {
+    f->wbuf = (unsigned char *)__pxx_malloc(PXX_WBUF_SIZE);
+    if (!f->wbuf) { f->wbuffered = 0; return __crtl_fdwrite_raw(f, p, n); }
+    if (!__crtl_wexit_armed) { __crtl_wexit_armed = 1; atexit(__crtl_wexit); }
+  }
+  if ((unsigned long)f->wlen + n > PXX_WBUF_SIZE) {
+    if (__crtl_wflush(f) < 0) return -1;
+    if (n >= PXX_WBUF_SIZE) return __crtl_fdwrite_raw(f, p, n);
+  }
+  memcpy(f->wbuf + f->wlen, p, n);
+  f->wlen += (int)n;
   return (long)n;
 }
 
@@ -1188,6 +1243,7 @@ size_t fread(void *ptr, size_t size, size_t nmemb, FILE *stream) {
      `while (!feof(f))` loop over a file read in one gulp never terminated on
      the flag it was written to test. gcc-oracle divergence, first run of
      tools/gcc_diff_probe.sh. */
+  if (stream->wlen && __crtl_wflush(stream) < 0) return got / (size ? size : 1);
   while (got < total) {
     r = __pxx_read(stream->fd, (unsigned char *)ptr + got, total - got);
     if (r < 0) { stream->err = 1; break; }
@@ -1214,6 +1270,7 @@ int fgetc(FILE *stream) {
     if (r > 0) return (int)stream->rbuf[stream->rpos++];
     if (r != -2) return -1;           /* eof or err already set */
   }
+  if (stream->wlen && __crtl_wflush(stream) < 0) return -1;
   r = __pxx_read(stream->fd, &ch, 1);
   if (r <= 0) { stream->eof = 1; return -1; }
   return (int)ch;
@@ -1308,6 +1365,8 @@ FILE *fopen(const char *path, const char *mode) {
   f->rbuffered = 1;
   f->rpos = 0;
   f->rlen = 0;
+  f->wbuffered = fd > 2;   /* never fd 0-2: Pascal writes those itself */
+  f->wlen = 0;
   return f;
 }
 
@@ -1326,6 +1385,8 @@ FILE *fdopen(int fd, const char *mode) {
   f->rbuffered = 1;
   f->rpos = 0;
   f->rlen = 0;
+  f->wbuffered = fd > 2;   /* never fd 0-2: Pascal writes those itself */
+  f->wlen = 0;
   return f;
 }
 
@@ -1339,9 +1400,11 @@ FILE *freopen(const char *path, const char *mode, FILE *stream) {
   int flags, fd;
   if (!stream) { errno = EINVAL; return 0; }
   if (__crtl_mode_flags(mode, &flags) < 0) { errno = EINVAL; return 0; }
+  __crtl_wflush(stream);   /* the old file gets what it was written */
   fd = __pxx_open(path, flags, 438);
   if (fd < 0) { errno = -fd; stream->err = 1; return 0; }
   if (stream->fd >= 0) __pxx_close(stream->fd);
+  stream->wbuffered = fd > 2 && stream != stdout && stream != stderr && stream != stdin;
   stream->rpos = 0;
   stream->rlen = 0;
   stream->fd = fd;
@@ -1377,7 +1440,14 @@ int fclose(FILE *stream) {
     stream->heap = 0;
     return 0;
   }
-  rc = __pxx_close(stream->fd);
+  {
+    int werr = __crtl_wflush(stream) < 0 ? errno : 0;
+    rc = __pxx_close(stream->fd);
+    if (werr && rc >= 0) rc = -werr;   /* a lost buffered write is fclose's error */
+  }
+  if (stream->wbuf) { __pxx_free(stream->wbuf); stream->wbuf = 0; }
+  stream->wbuffered = 0;
+  stream->wlen = 0;
   if (stream->rbuf) { __pxx_free(stream->rbuf); stream->rbuf = 0; }
   stream->rbuffered = 0;
   stream->rpos = 0;
@@ -1426,6 +1496,7 @@ int fseek(FILE *stream, long off, int whence) {
      do it before the syscall, since the fd is already past the pushed-back
      characters. Keeping them would deliver bytes from the old position after
      a seek to a new one. */
+  if (__crtl_wflush(stream) < 0) return -1;
   stream->ungetn = 0;
   if (whence == SEEK_CUR) off -= (long)(stream->rlen - stream->rpos);
   stream->rpos = 0;
@@ -1447,11 +1518,11 @@ long ftell(FILE *stream) {
      CALLER WILL READ FROM is that many bytes earlier. Ignoring this reports a
      spot the next fgetc will not read from -- the plausible-wrong-value shape,
      and exactly what a scanf that unreads its lookahead would leave behind. */
-  return r - (long)stream->ungetn - (long)(stream->rlen - stream->rpos);
+  return r - (long)stream->ungetn - (long)(stream->rlen - stream->rpos) + stream->wlen;
 }
 
-/* fseeko/ftello: the off_t forms. Identical here -- this stdio has no buffer
-   to flush and __pxx_seek is already 64-bit -- but they are the ONLY spelling
+/* fseeko/ftello: the off_t forms. Identical to fseek/ftell here --
+   __pxx_seek is already 64-bit -- but they are the ONLY spelling
    that is correct on a 32-bit target, where `long' is 32 bits and off_t is
    not, so a file past 2GB needs them. busybox's libbb/dump.c and
    util-linux/hexdump_xxd.c call them. */
@@ -1460,6 +1531,7 @@ int fseeko(FILE *stream, off_t off, int whence) {
   if (!stream) { errno = EINVAL; return -1; }
   if (stream->fmem) return __crtl_fmemseek(stream, (long long)off, whence);
   if (stream->mem) return __crtl_memseek(stream, (long long)off, whence);
+  if (__crtl_wflush(stream) < 0) return -1;
   stream->ungetn = 0;                 /* as fseek: a seek discards the pushback */
   if (whence == SEEK_CUR) off -= (off_t)(stream->rlen - stream->rpos);
   stream->rpos = 0;
@@ -1477,7 +1549,7 @@ off_t ftello(FILE *stream) {
   if (stream->mem) return (off_t)stream->mpos;
   r = __pxx_seek(stream->fd, 0, SEEK_CUR);
   if (r < 0) { errno = (int)-r; stream->err = 1; return -1; }
-  return (off_t)(r - (long long)stream->ungetn - (long long)(stream->rlen - stream->rpos));   /* as ftell */
+  return (off_t)(r - (long long)stream->ungetn - (long long)(stream->rlen - stream->rpos) + stream->wlen);   /* as ftell */
 }
 
 /* getdelim/getline (POSIX.1-2008). The buffer is grown with realloc and handed
@@ -1530,6 +1602,7 @@ void rewind(FILE *stream) {
   if (stream && stream->fmem) { __crtl_fmemseek(stream, 0, SEEK_SET); stream->err = 0; return; }
   if (stream && stream->mem) { __crtl_memseek(stream, 0, SEEK_SET); stream->err = 0; return; }
   if (stream) {
+    __crtl_wflush(stream);
     stream->ungetn = 0;
     stream->rpos = 0;
     stream->rlen = 0;
@@ -1562,23 +1635,25 @@ int rename(const char *oldp, const char *newp) { int rc = __pxx_rename(oldp, new
    being statically linked. They now live in src/unistd.c, and the include below
    keeps this path working. */
 
-/* ---- buffering / status (unbuffered model: no-ops) ------------------------ */
+/* ---- buffering / status --------------------------------------------------- */
 
 int fflush(FILE *stream) {
-  /* Output is unbuffered, so there is nothing to write. A READ-buffered
+  /* A write-buffered stream writes out what it holds (NULL: every one). A READ-buffered
      stream gives its unread bytes back to the fd, as glibc does for a
      seekable input file: after fflush the descriptor's position is the
      stream's, which is what a caller that then reads the fd directly or
      forks a child onto it expects. */
   if (stream && stream->mem) { *stream->mbufp = stream->mbuf; *stream->msizep = stream->mpos; return 0; }
-  if (stream && stream->rlen) __crtl_rdrop(stream);
+  if (!stream) { __crtl_wflush_all(0); return 0; }   /* every buffered stream */
+  if (stream->wlen && __crtl_wflush(stream) < 0) return -1;
+  if (stream->rlen) __crtl_rdrop(stream);
   return 0;
 }
 int feof(FILE *stream) { return stream->eof; }
 int ferror(FILE *stream) { return stream->err; }
 void clearerr(FILE *stream) { stream->err = 0; stream->eof = 0; }
-/* setvbuf answers HONESTLY for an unbuffered runtime. Every crtl stream writes
-   straight through, so a request for _IONBF is already true and succeeds, and a
+/* setvbuf answers HONESTLY. _IONBF is always met (a buffered stream is
+   flushed and stops buffering), and a
    request for _IOFBF or _IOLBF cannot be met and FAILS (nonzero; C99 7.19.5.6
    lets setvbuf fail). It used to return 0 for everything, which told a caller
    that checks the result that its buffer and mode had been adopted when nothing
@@ -1591,6 +1666,8 @@ int setvbuf(FILE *stream, char *buf, int mode, size_t size)
     if (mode == _IONBF) {
         if (stream->rlen) __crtl_rdrop(stream);
         stream->rbuffered = 0;   /* reads go straight to the fd again */
+        __crtl_wflush(stream);
+        stream->wbuffered = 0;   /* and writes */
         return 0;
     }
     return -1;   /* _IOFBF, _IOLBF: not available; anything else: invalid mode */
