@@ -172,3 +172,31 @@ open-array parameter whose elements are dynamic arrays (`args[i] := list` with
 `var args: array of TList`) fails with "cannot assign a dynamic array to
 record"; FPC accepts it. The template code keeps its arguments in one flat
 list instead.
+
+### 2026-12-07 (claude-dupwt): the everyday C++11 bits
+
+Row cpp_modern (test/cpp_modern_basics.cpp), equal to g++ 15.2:
+
+- `using Name = type;` is rewritten to `typedef type Name;` before anything
+  else reads "using" (an alias of a function or array type is refused).
+- A typedef or alias naming a class of the program is replaced by the class
+  name everywhere after it (CxClassAliasPass), so `IntBox(41)` constructs.
+- `enum class E : T { A }` lowers to `enum E { E__A }`; `E::A` is `E__A`.
+- Types defined inside a class (enum, struct, class, union, typedef) are
+  hoisted in front of it as `Outer__Name`, enumerators too; the bare name works
+  inside the class and its out-of-class members, `Outer::Name` everywhere.
+- Friend declarations are dropped (access is not checked); a friend function
+  defined in the class moves after it as a free function.
+- `auto` locals with an `=` initialiser: the initialiser is parsed once with
+  its output discarded to get the type (references and top-level const
+  dropped; `auto *`, `auto &`, `const auto &` work).
+- Range-based for over arrays: by value, `auto &`, `const auto &`. Over a
+  class (begin/end), a temporary, or copying a non-trivial class: refused.
+- Default member initialisers: applied by every constructor for members its
+  initialiser list does not name; a class with one gets an implicit
+  constructor. They were silently DROPPED before -- a miscompile, not a
+  refusal. (Order: list members first, then these; differs from C++ only
+  when an initialiser reads a later member.)
+- Binary arithmetic now follows the usual conversions (`int / double` is
+  double); it kept the left type before, which `auto` exposed.
+- An anonymous `enum { ... };` at file scope failed to parse; now passed to C.

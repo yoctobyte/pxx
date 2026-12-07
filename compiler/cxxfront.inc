@@ -88,6 +88,7 @@ var
   CxFldDecl: array of AnsiString;           { the C declaration, e.g. 'int v' }
   CxFldTy: array of TCxTy;
   CxFldStatic: array of Boolean;            { a static data member: a global C__name }
+  CxFldInitA, CxFldInitB: array of Integer; { a default member initialiser's tokens, or -1 }
   CxFldN: Integer;
   CxStaticDefs: AnsiString;                 { their C declarations, emitted after the struct }
 
@@ -1098,8 +1099,12 @@ begin
     SetLength(CxFldDecl, CxFldN * 2 + 64);
     SetLength(CxFldTy, CxFldN * 2 + 64);
     SetLength(CxFldStatic, CxFldN * 2 + 64);
+    SetLength(CxFldInitA, CxFldN * 2 + 64);
+    SetLength(CxFldInitB, CxFldN * 2 + 64);
   end;
   CxFldStatic[CxFldN] := False;
+  CxFldInitA[CxFldN] := -1;
+  CxFldInitB[CxFldN] := -1;
   CxFldCls[CxFldN] := cls;
   CxFldName[CxFldN] := nm;
   CxFldDecl[CxFldN] := decl;
@@ -1174,6 +1179,12 @@ begin
   if c < 0 then Exit;
   if CxClsUserCtor[c] or CxClsHasVt[c] then begin Result := True; Exit; end;
   if CxClsNeedsCtor(CxClsBase[c]) then begin Result := True; Exit; end;
+  for i := 0 to CxFldN - 1 do
+    if (CxFldCls[i] = c) and (CxFldInitA[i] >= 0) then
+    begin
+      Result := True;
+      Exit;
+    end;
   for i := 0 to CxFldN - 1 do
     if (CxFldCls[i] = c) and CxFldElemObj(i) and CxClsNeedsCtor(CxFldTy[i].Cls) then
     begin
@@ -2287,6 +2298,26 @@ begin
   else if (s = '*') or (s = '/') or (s = '%') then Result := 13;
 end;
 
+{ the rank of an arithmetic type for the usual conversions; -1 if not one }
+function CxArithRank(const t: TCxTy): Integer;
+var b: AnsiString;
+begin
+  Result := -1;
+  if (t.Ptr <> 0) or t.Arr or (t.Cls >= 0) then Exit;
+  b := t.Base;
+  if b = 'long double' then Result := 12
+  else if b = 'double' then Result := 11
+  else if b = 'float' then Result := 10
+  else if (b = 'unsigned long long') or (b = 'unsigned long long int') then Result := 9
+  else if (b = 'long long') or (b = 'long long int') or (b = 'signed long long') then Result := 8
+  else if (b = 'unsigned long') or (b = 'unsigned long int') then Result := 7
+  else if (b = 'long') or (b = 'long int') or (b = 'signed long') then Result := 6
+  else if (b = 'unsigned') or (b = 'unsigned int') then Result := 5
+  else if (b = 'int') or (b = 'signed') or (b = 'signed int') or (b = 'short') or (b = 'unsigned short') or
+          (b = 'char') or (b = 'signed char') or (b = 'unsigned char') or (b = '_Bool') or (b = 'bool') or
+          (b = 'short int') or (b = 'unsigned short int') then Result := 4;
+end;
+
 procedure CxExprBin(minPrec: Integer; var txt: AnsiString; var ty: TCxTy);
 var op, rtxt: AnsiString;
     rty: TCxTy;
@@ -2316,7 +2347,14 @@ begin
       ty.Base := 'int';
     end
     else if (ty.Ptr = 0) and (rty.Ptr > 0) then ty := rty
-    else if (ty.Base = '__cx_null') then ty := rty;
+    else if (ty.Base = '__cx_null') then ty := rty
+    else if (p <> 11) and (CxArithRank(ty) >= 0) and (CxArithRank(rty) >= 0) then
+    begin
+      { the usual arithmetic conversions (shifts keep the left type) }
+      if CxArithRank(rty) > CxArithRank(ty) then ty.Base := rty.Base;
+      if CxArithRank(ty) = 4 then ty.Base := 'int';
+      ty.Lval := False;
+    end;
   end;
 end;
 
@@ -2492,18 +2530,136 @@ begin
 end;
 
 { one declaration statement at CxP (a type starts here) }
+{ `auto x = e`: the type of e, found by parsing e once with the output thrown
+  away; references and top-level const are dropped, as C++ deduces. The auto
+  token is given the base type; the pointer levels are returned. }
+function CxAutoDeduce(st: Integer; var ai: Integer): Integer;
+var k, d, stars, sTmp, sOut, sShift, sP, sCond: Integer;
+    txt: AnsiString;
+    ty: TCxTy;
+begin
+  Result := 0;
+  ai := -1;
+  k := st;
+  while CxIsId(k) and (CxIsQualKw(CxT(k)) or (CxT(k) = 'auto')) do
+  begin
+    if CxT(k) = 'auto' then ai := k;
+    Inc(k);
+  end;
+  if ai < 0 then Exit;
+  stars := 0;
+  d := 0;
+  while not ((d = 0) and (CxIsP(k, '=') or CxIsP(k, ';') or CxIsP(k, ','))) do
+  begin
+    if CxTokKind[k] = CXK_EOF then CxErr('unexpected end of file in a declaration');
+    if CxIsP(k, '(') or CxIsP(k, '[') or CxIsP(k, '{') then Inc(d)
+    else if CxIsP(k, ')') or CxIsP(k, ']') or CxIsP(k, '}') then Dec(d)
+    else if (d = 0) and CxIsP(k, '*') then Inc(stars);
+    Inc(k);
+  end;
+  if not CxIsP(k, '=') then CxErr('"auto" needs an "=" initialiser here');
+  sTmp := CxTmpN; sOut := CxOutLen; sShift := CxInsShift; sP := CxP; sCond := CxCondDepth;
+  CxP := k + 1;
+  CxExprAssign(txt, ty);
+  CxTmpN := sTmp;
+  CxOutLen := sOut + CxInsShift - sShift;
+  CxP := sP;
+  CxCondDepth := sCond;
+  if ty.Base = '' then CxErr('cannot deduce the type of this "auto"');
+  if ty.Base = '__cx_null' then ty.Base := 'int';
+  Result := ty.Ptr - stars;
+  if Result < 0 then CxErr('"auto *" initialised by a non-pointer');
+  CxTokS[ai] := ty.Base;
+end;
+
+{ `for (decl : array)`, called just inside the "(" with the for's scope open:
+  an index over the array's elements, the declared name bound to each (a
+  reference binds to the element). False when this is a C for. }
+var CxRangeN: Integer;
+
+procedure CxLoopBody(isSwitch: Boolean); forward;
+
+function CxRangeFor: Boolean;
+var rp, k, c, d, ni, mark, ds: Integer;
+    hasAuto, hasRef: Boolean;
+    txt, nm, n, cnt: AnsiString;
+    ty, et, dt: TCxTy;
+begin
+  Result := False;
+  rp := CxMatch(CxP - 1);
+  c := -1;
+  d := 0;
+  for k := CxP to rp - 1 do
+  begin
+    if CxIsP(k, '(') or CxIsP(k, '[') or CxIsP(k, '{') then Inc(d)
+    else if CxIsP(k, ')') or CxIsP(k, ']') or CxIsP(k, '}') then Dec(d)
+    else if (d = 0) and CxIsP(k, ';') then Exit
+    else if (d = 0) and CxIsP(k, ':') and (c < 0) then c := k;
+  end;
+  if c < 0 then Exit;
+  Result := True;
+  ds := CxP;
+  ni := c - 1;
+  if not CxIsId(ni) or (ni <= CxP) then CxErr('a range-based for needs a declaration before ":"');
+  nm := CxT(ni);
+  hasAuto := False;
+  hasRef := False;
+  for k := CxP to ni - 1 do
+  begin
+    if CxT(k) = 'auto' then hasAuto := True;
+    if CxIsP(k, '&') or CxIsP(k, '&&') then hasRef := True;
+  end;
+  CxSyncLine(CxP);
+  CxP := c + 1;
+  mark := CxTmpN;
+  CxExprComma(txt, ty);
+  if CxTmpN <> mark then CxErr('a range-based for over a temporary is not supported yet');
+  if CxP <> rp then CxErr('expected ")" in for');
+  CxP := rp + 1;
+  if not ty.Arr then CxErr('a range-based for over anything but an array is not supported yet');
+  et := ty;
+  Dec(et.Ptr);
+  et.Arr := False;
+  et.Ref := False;
+  et.Lval := True;
+  if hasAuto then
+  begin
+    dt := et;
+    dt.Ref := hasRef;
+  end
+  else
+  begin
+    CxTyFromToks(ds, ni - 1, dt);
+  end;
+  dt.Arr := False;
+  if (dt.Cls >= 0) and (dt.Ptr = 0) and not dt.Ref and CxClsNontrivial(dt.Cls) then
+    CxErr('a range-based for copying ' + dt.Base + ' (copy constructor or destructor) is not supported yet');
+  Inc(CxRangeN);
+  n := AIntToStr(CxRangeN);
+  cnt := '(long)(sizeof(' + txt + ') / sizeof((' + txt + ')[0]))';
+  CxEmit(CxTyC(et) + ' *__cxr' + n + ' = ' + txt + '; long __cxi' + n + '; for (__cxi' + n + ' = 0; __cxi' + n +
+         ' < ' + cnt + '; __cxi' + n + '++) { ');
+  if dt.Ref then CxEmit(CxTyC(dt) + ' ' + nm + ' = &__cxr' + n + '[__cxi' + n + ']; ')
+  else CxEmit(CxTyC(dt) + ' ' + nm + ' = __cxr' + n + '[__cxi' + n + ']; ');
+  CxAddVar(nm, dt);
+  Inc(CxDepth); CxLoopBody(False); CxPopScope;
+  CxEmit(CxDtorsAbove(CxDepth - 1) + '} } ');
+  CxPopScope;
+end;
+
 procedure CxDeclStmt;
-var st, tyEnd, i, ni, d, f, e, declEnd, tmark, omark, oshift: Integer;
+var st, tyEnd, i, ni, d, f, e, declEnd, tmark, omark, oshift, autoPtr, autoIdx: Integer;
     t, it: TCxTy;
     isClass, isStatic: Boolean;
     ctxt, itxt, nm, args, specC: AnsiString;
 begin
   st := CxP;
   isStatic := False;
+  autoPtr := CxAutoDeduce(st, autoIdx);
   { the specifiers and base type: up to the first declarator }
   while True do
   begin
-    if CxIsId(CxP) and (CxIsQualKw(CxT(CxP)) or CxIsBuiltinTypeKw(CxT(CxP))) then
+    if CxIsId(CxP) and (CxIsQualKw(CxT(CxP)) or CxIsBuiltinTypeKw(CxT(CxP)) or (CxP = autoIdx)) then
     begin
       if CxT(CxP) = 'static' then isStatic := True;
       Inc(CxP);
@@ -2525,6 +2681,7 @@ begin
   end;
   tyEnd := CxP - 1;
   specC := CxDeclC(st, tyEnd, -1, '');
+  for i := 1 to autoPtr do specC := specC + ' *';
   CxSyncLine(st);
   { declarators }
   while True do
@@ -2550,6 +2707,7 @@ begin
     if ni < 0 then CxErr('a declaration with no name');
     nm := CxT(ni);
     CxTyFromToks(st, tyEnd, t);
+    t.Ptr := t.Ptr + autoPtr;
     for e := i to ni - 1 do
       if CxIsP(e, '*') then Inc(t.Ptr)
       else if CxIsP(e, '&') then t.Ref := True;
@@ -2742,6 +2900,11 @@ begin
   if not CxIsId(CxP) then Exit;
   s := CxT(CxP);
   if CxIsQualKw(s) and (s <> 'inline') then begin Result := True; Exit; end;
+  if (s = 'auto') and CxIsId(CxP + 1) or (s = 'auto') and (CxIsP(CxP + 1, '*') or CxIsP(CxP + 1, '&')) then
+  begin
+    Result := True;
+    Exit;
+  end;
   if CxIsBuiltinTypeKw(s) then
   begin
     Result := not CxIsP(CxP + 1, '(');
@@ -2855,6 +3018,7 @@ begin
       Inc(CxP);
       Inc(CxDepth);
       CxEmit('{ ');
+      if CxRangeFor then Exit;
       { the init clause in its own scope, so `for (int i...)` lowers as C99 }
       if CxIsP(CxP, ';') then Inc(CxP)
       else if CxStmtIsDecl then CxDeclStmt
@@ -3044,6 +3208,8 @@ var i, e, f, fi, bc, mark: Integer;
     baseDone: Boolean;
     inited: array of Boolean;
     save: Integer;
+    itxt: AnsiString;
+    ity: TCxTy;
 begin
   Result := '';
   mark := CxTmpN;
@@ -3126,6 +3292,30 @@ begin
     i := e + 1;
     if CxIsP(i, ',') then Inc(i);
   end;
+  { members not in the list with a default member initialiser }
+  for fi := 0 to CxFldN - 1 do
+    if (CxFldCls[fi] = c) and not inited[fi] and (CxFldInitA[fi] >= 0) then
+    begin
+      inited[fi] := True;
+      nm := CxFldName[fi];
+      save := CxP;
+      CxP := CxFldInitA[fi];
+      CxExprAssign(itxt, ity);
+      if CxP <> CxFldInitB[fi] + 1 then CxErr('a default member initialiser of ' + nm + ' is not supported yet');
+      CxP := save;
+      if CxIsElemArr(CxFldTy[fi]) then
+        CxErr('a default member initialiser of an array (' + nm + ') is not supported yet')
+      else if (CxFldTy[fi].Cls >= 0) and (CxFldTy[fi].Ptr = 0) and not CxFldTy[fi].Ref then
+      begin
+        if not (CxIsObj(ity) and CxIsBaseOf(CxFldTy[fi].Cls, ity.Cls)) then
+          CxErr('a default member initialiser of class ' + CxFldTy[fi].Base + ' needs an object of it');
+        Result := Result + CxObjInitFrom('&this->' + nm, CxFldTy[fi].Cls, itxt, ity) + '; ';
+      end
+      else if CxFldTy[fi].Ref then
+        Result := Result + 'this->' + nm + ' = &(' + itxt + '); '
+      else
+        Result := Result + 'this->' + nm + ' = ' + itxt + '; ';
+    end;
   { class members not in the list: their default constructors }
   for fi := 0 to CxFldN - 1 do
     if (CxFldCls[fi] = c) and not inited[fi] and CxFldElemObj(fi) and CxClsNeedsCtor(CxFldTy[fi].Cls) then
@@ -3421,7 +3611,7 @@ end;
 
 { `class C [: public B] { ... } ;` at a..b }
 procedure CxClassDef(a, b: Integer);
-var i, c, lb, rb, m, st, e, f, ni, ia, ib, k, baseC: Integer;
+var i, c, lb, rb, m, st, e, f, ni, ia, ib, k, baseC, dEnd, eqI: Integer;
     nm, decl: AnsiString;
     t: TCxTy;
     introVt: Boolean;
@@ -3553,10 +3743,25 @@ begin
         if CxIsP(ni, '(') or CxIsP(ni, '[') then ni := CxMatch(ni);
         Inc(ni);
       end;
-      { k..ni-1 is one declarator, the base type is st..(first declarator) }
+      { k..ni-1 is one declarator, the base type is st..(first declarator);
+        `= expr` after it is a default member initialiser }
+      dEnd := ni - 1;
+      eqI := -1;
+      ia := k;
+      while ia <= ni - 1 do
+      begin
+        if CxIsP(ia, '[') or CxIsP(ia, '(') then ia := CxMatch(ia)
+        else if CxIsP(ia, '=') then
+        begin
+          eqI := ia;
+          dEnd := ia - 1;
+          Break;
+        end;
+        Inc(ia);
+      end;
       if k = st then
       begin
-        f := CxDeclNameIdx(st, ni - 1);
+        f := CxDeclNameIdx(st, dEnd);
         if f < 0 then CxErr('a data member with no name');
         CxTyFromToks(st, f - 1, t);
         if CxIsP(f + 1, '[') then
@@ -3566,8 +3771,13 @@ begin
           if CxIsP(CxMatch(f + 1) + 1, '[') and (t.Cls >= 0) then
             CxErr('a multi-dimensional array of class ' + t.Base + ' is not supported yet');
         end;
-        decl := CxDeclC(st, ni - 1, -1, '');
+        decl := CxDeclC(st, dEnd, -1, '');
         CxAddField(c, CxT(f), decl, t);
+        if eqI >= 0 then
+        begin
+          CxFldInitA[CxFldN - 1] := eqI + 1;
+          CxFldInitB[CxFldN - 1] := ni - 1;
+        end;
         ia := f;
         while (ia > st) and (CxIsP(ia - 1, '*') or CxIsP(ia - 1, '&')) do Dec(ia);
         ib := ia - 1;   { the base-type tokens end here }
@@ -3578,7 +3788,7 @@ begin
           depth 0 is the name }
         f := -1;
         ia := k;
-        while ia <= ni - 1 do
+        while ia <= dEnd do
         begin
           if CxIsP(ia, '[') or CxIsP(ia, '(') then ia := CxMatch(ia)
           else if CxIsId(ia) and not CxIsQualKw(CxT(ia)) then f := ia;
@@ -3595,8 +3805,13 @@ begin
           if CxIsP(CxMatch(f + 1) + 1, '[') and (t.Cls >= 0) then
             CxErr('a multi-dimensional array of class ' + t.Base + ' is not supported yet');
         end;
-        decl := CxDeclC(st, ib, -1, '') + ' ' + CxDeclC(k, ni - 1, -1, '');
+        decl := CxDeclC(st, ib, -1, '') + ' ' + CxDeclC(k, dEnd, -1, '');
         CxAddField(c, CxT(f), decl, t);
+        if eqI >= 0 then
+        begin
+          CxFldInitA[CxFldN - 1] := eqI + 1;
+          CxFldInitB[CxFldN - 1] := ni - 1;
+        end;
       end;
       if (t.Cls >= 0) and (t.Ptr = 0) and not t.Ref and not CxClsDefined[t.Cls] then
         CxErr('member of incomplete class ' + t.Base);
@@ -4034,6 +4249,77 @@ begin
       end;
     end;
   Result := x;
+end;
+
+{ `using Name = type;` is `typedef type Name;`: rewritten on tokens before
+  anything else looks at "using" }
+procedure CxUsingAliasPass;
+var i, j, b, n, k: Integer;
+    any: Boolean;
+    nKind: array of Byte;
+    nS: array of AnsiString;
+    nLine, nFile, nOff, nEnd: array of Integer;
+
+  procedure Put(src: Integer; const txt: AnsiString; kind: Byte);
+  begin
+    nKind[n] := kind;
+    nS[n] := txt;
+    nLine[n] := CxTokLine[src];
+    nFile[n] := CxTokFile[src];
+    nOff[n] := CxTokOff[src];
+    nEnd[n] := CxTokEnd[src];
+    Inc(n);
+  end;
+
+begin
+  any := False;
+  for i := 0 to CxTokN - 3 do
+    if (CxTokKind[i] = CXK_IDENT) and (CxTokS[i] = 'using') and CxFileLower[CxTokFile[i]] and
+       CxIsId(i + 1) and CxIsP(i + 2, '=') then any := True;
+  if not any then Exit;
+  SetLength(nKind, CxTokN);
+  SetLength(nS, CxTokN);
+  SetLength(nLine, CxTokN);
+  SetLength(nFile, CxTokN);
+  SetLength(nOff, CxTokN);
+  SetLength(nEnd, CxTokN);
+  n := 0;
+  i := 0;
+  while i < CxTokN do
+  begin
+    if (CxTokKind[i] = CXK_IDENT) and (CxTokS[i] = 'using') and CxFileLower[CxTokFile[i]] and
+       (i + 2 < CxTokN) and CxIsId(i + 1) and CxIsP(i + 2, '=') then
+    begin
+      b := i + 3;
+      while (b < CxTokN) and not CxIsP(b, ';') and (CxTokKind[b] <> CXK_EOF) do
+      begin
+        if CxIsP(b, '(') or CxIsP(b, '[') then
+          ErrorNoPos('C++: line ' + AIntToStr(CxTokLine[i]) +
+                     ': an alias of a function or array type is not supported yet');
+        Inc(b);
+      end;
+      if not CxIsP(b, ';') or (b = i + 3) then
+        ErrorNoPos('C++: line ' + AIntToStr(CxTokLine[i]) + ': malformed alias declaration');
+      Put(i, 'typedef', CXK_IDENT);
+      for j := i + 3 to b - 1 do Put(j, CxTokS[j], CxTokKind[j]);
+      Put(i + 1, CxTokS[i + 1], CXK_IDENT);
+      Put(b, ';', CXK_PUNCT);
+      i := b + 1;
+      Continue;
+    end;
+    Put(i, CxTokS[i], CxTokKind[i]);
+    Inc(i);
+  end;
+  for k := 0 to n - 1 do
+  begin
+    CxTokKind[k] := nKind[k];
+    CxTokS[k] := nS[k];
+    CxTokLine[k] := nLine[k];
+    CxTokFile[k] := nFile[k];
+    CxTokOff[k] := nOff[k];
+    CxTokEnd[k] := nEnd[k];
+  end;
+  CxTokN := n;
 end;
 
 procedure CxNamespacePass;
@@ -5199,6 +5485,473 @@ begin
   Result := True;
 end;
 
+{ ---- names that live in a scope: scoped enums, nested types, friends ---------------
+  On tokens, after the templates are instantiated.
+  `enum class E { A }` is `enum E { E__A }`, and `E::A` is `E__A`.
+  A type defined inside a class -- enum, struct, class, union, typedef -- is
+  hoisted in front of the class as `Outer__Name` (its enumerators too); inside
+  the class and inside its out-of-class members the bare name means it, and
+  `Outer::Name` means it everywhere.
+  A friend declaration is dropped (access is not checked); a friend function
+  defined inside the class is a free function, moved after the class. }
+
+var
+  CxNsOuter, CxNsShort, CxNsLong: array of AnsiString;
+  CxNsN2: Integer;
+
+procedure CxNestAdd(const outer, short: AnsiString);
+begin
+  if CxNsN2 >= Length(CxNsOuter) then
+  begin
+    SetLength(CxNsOuter, CxNsN2 * 2 + 16);
+    SetLength(CxNsShort, CxNsN2 * 2 + 16);
+    SetLength(CxNsLong, CxNsN2 * 2 + 16);
+  end;
+  CxNsOuter[CxNsN2] := outer;
+  CxNsShort[CxNsN2] := short;
+  CxNsLong[CxNsN2] := outer + '__' + short;
+  Inc(CxNsN2);
+end;
+
+function CxNestLong(const outer, short: AnsiString): AnsiString;
+var k: Integer;
+begin
+  Result := '';
+  if outer = '' then Exit;
+  for k := 0 to CxNsN2 - 1 do
+    if (CxNsOuter[k] = outer) and (CxNsShort[k] = short) then
+    begin
+      Result := CxNsLong[k];
+      Exit;
+    end;
+end;
+
+procedure CxNestedPass;
+var i, j, k, a, b, lb, rb, m, e, rb2, n, h, cn, d: Integer;
+    del, hz, fz, seenParen: Boolean;
+    dl, hzA, fzA: array of Boolean;
+    nm, scope: array of AnsiString;
+    hA, hB, hSemi, hCls: array of Integer;      { hoisted ranges: tokens hA..hB, plus ";" }
+    hN: Integer;
+    cA, cB: array of Integer;                   { class items that hoist or move friends }
+    clsN: Integer;
+    outer, x: AnsiString;
+    L: TCxTokList;
+    tk: TCxTok;
+    any: Boolean;
+
+  procedure Hoist(f, t, semi: Integer);
+  begin
+    if hN >= Length(hA) then
+    begin
+      SetLength(hA, hN * 2 + 8);
+      SetLength(hB, hN * 2 + 8);
+      SetLength(hSemi, hN * 2 + 8);
+      SetLength(hCls, hN * 2 + 8);
+    end;
+    hA[hN] := f;
+    hB[hN] := t;
+    hSemi[hN] := semi;
+    hCls[hN] := clsN;
+    Inc(hN);
+  end;
+
+  { the enumerators of the enum body lb..rb, renamed into `outer` }
+  procedure Enumerators(lb, rb: Integer; const outer: AnsiString);
+  var k, d: Integer;
+      expect: Boolean;
+  begin
+    expect := True;
+    d := 0;
+    for k := lb + 1 to rb - 1 do
+    begin
+      if CxIsP(k, '(') or CxIsP(k, '[') or CxIsP(k, '{') then Inc(d)
+      else if CxIsP(k, ')') or CxIsP(k, ']') or CxIsP(k, '}') then Dec(d)
+      else if (d = 0) and CxIsP(k, ',') then expect := True
+      else if expect and CxIsId(k) then
+      begin
+        CxNestAdd(outer, CxT(k));
+        expect := False;
+      end;
+    end;
+  end;
+
+  procedure PutTok(i: Integer);
+  begin
+    if dl[i] then Exit;
+    tk := CxTokAt(i);
+    tk.S := nm[i];
+    CxTLPush(L, n, tk);
+  end;
+
+begin
+  any := False;
+  for i := 0 to CxTokN - 2 do
+    if CxFileLower[CxTokFile[i]] and (CxTokKind[i] = CXK_IDENT) and
+       ((CxTokS[i] = 'friend') or (CxTokS[i] = 'enum') or (CxTokS[i] = 'typedef') or
+        (CxTokS[i] = 'struct') or (CxTokS[i] = 'class') or (CxTokS[i] = 'union')) then any := True;
+  if not any then Exit;
+  CxNsN2 := 0;
+  hN := 0;
+  clsN := 0;
+  SetLength(dl, CxTokN);
+  SetLength(hzA, CxTokN);
+  SetLength(fzA, CxTokN);
+  SetLength(nm, CxTokN);
+  SetLength(scope, CxTokN);
+  for i := 0 to CxTokN - 1 do
+  begin
+    dl[i] := False;
+    hzA[i] := False;
+    fzA[i] := False;
+    nm[i] := CxTokS[i];
+    scope[i] := '';
+  end;
+  { scoped enums }
+  for i := 0 to CxTokN - 3 do
+    if CxFileLower[CxTokFile[i]] and (CxT(i) = 'enum') and ((CxT(i + 1) = 'class') or (CxT(i + 1) = 'struct')) and
+       CxIsId(i + 2) then
+    begin
+      dl[i + 1] := True;
+      j := i + 3;
+      if CxIsP(j, ':') then
+        while (j < CxTokN) and not CxIsP(j, '{') and not CxIsP(j, ';') do
+        begin
+          dl[j] := True;
+          Inc(j);
+        end;
+      if CxIsP(j, '{') then
+      begin
+        Enumerators(j, CxMatch(j), CxT(i + 2));
+        for k := j + 1 to CxMatch(j) - 1 do
+          if CxIsId(k) and (CxNestLong(CxT(i + 2), CxT(k)) <> '') and not CxIsP(k - 1, '.') and
+             not CxIsP(k - 1, '->') then
+            scope[k] := CxT(i + 2);
+      end;
+    end;
+  { classes: nested types and friends }
+  a := 0;
+  while a < CxTokN do
+  begin
+    if CxTokKind[a] = CXK_EOF then Break;
+    if (CxTokKind[a] = CXK_MARK) or not CxFileLower[CxTokFile[a]] then begin Inc(a); Continue; end;
+    b := CxItemEnd(a);
+    if ((CxT(a) = 'class') or (CxT(a) = 'struct')) and CxIsId(a + 1) then
+    begin
+      lb := a + 2;
+      while (lb <= b) and not CxIsP(lb, '{') and not CxIsP(lb, ';') and not CxIsP(lb, '(') do Inc(lb);
+      if (lb <= b) and CxIsP(lb, '{') then
+      begin
+        outer := CxT(a + 1);
+        rb := CxMatch(lb);
+        for k := a to b do scope[k] := outer;
+        m := lb + 1;
+        while m < rb do
+        begin
+          if (CxTokKind[m] = CXK_MARK) or CxIsP(m, ';') then begin Inc(m); Continue; end;
+          if CxIsId(m) and ((CxT(m) = 'public') or (CxT(m) = 'private') or (CxT(m) = 'protected')) and
+             CxIsP(m + 1, ':') then
+          begin
+            m := m + 2;
+            Continue;
+          end;
+          if (CxT(m) = 'typedef') then
+          begin
+            e := m;
+            while (e < rb) and not CxIsP(e, ';') do
+            begin
+              if CxIsP(e, '{') then e := CxMatch(e);
+              Inc(e);
+            end;
+            { the declared name: the last identifier, or the one after "(*" }
+            x := '';
+            for k := m + 1 to e - 1 do
+              if CxIsId(k) and (x = '') and CxIsP(k - 1, '*') and CxIsP(k - 2, '(') then x := CxT(k);
+            if x = '' then
+              for k := m + 1 to e - 1 do
+                if CxIsId(k) then x := CxT(k);
+            if x <> '' then CxNestAdd(outer, x);
+            for k := m + 1 to e - 1 do
+              if CxIsP(k, '{') and (CxT(k - 1) = 'enum') then Enumerators(k, CxMatch(k), outer)
+              else if CxIsP(k, '{') and CxIsP(k - 2, 'enum') then Enumerators(k, CxMatch(k), outer);
+            for k := m to e do hzA[k] := True;
+            Hoist(m, e, -1);
+            m := e + 1;
+            Continue;
+          end;
+          if ((CxT(m) = 'enum') or (CxT(m) = 'struct') or (CxT(m) = 'class') or (CxT(m) = 'union')) and
+             (CxIsP(m + 1, '{') or (CxIsId(m + 1) and (CxIsP(m + 2, '{') or
+              ((CxT(m) <> 'enum') and CxIsP(m + 2, ':'))))) then
+          begin
+            j := m + 1;
+            while not CxIsP(j, '{') do Inc(j);
+            rb2 := CxMatch(j);
+            if CxIsId(m + 1) then CxNestAdd(outer, CxT(m + 1));
+            if CxT(m) = 'enum' then Enumerators(j, rb2, outer);
+            if not CxIsId(m + 1) and (CxT(m) <> 'enum') then
+            begin
+              { an anonymous struct or union member: left in place }
+              m := rb2 + 1;
+              Continue;
+            end;
+            if CxIsP(rb2 + 1, ';') then
+            begin
+              for k := m to rb2 + 1 do hzA[k] := True;
+              Hoist(m, rb2 + 1, -1);
+              m := rb2 + 2;
+            end
+            else
+            begin
+              { `struct X { ... } x;`: the definition hoisted, `struct X x;` stays }
+              if not CxIsId(m + 1) then
+                CxErr('an anonymous enum with declarators inside a class is not supported yet');
+              for k := m + 2 to rb2 do hzA[k] := True;
+              Hoist(m, rb2, rb2);
+              m := rb2 + 1;
+            end;
+            Continue;
+          end;
+          { any other member: to its ";" or the end of its body }
+          e := m;
+          seenParen := False;
+          while e < rb do
+          begin
+            if CxIsP(e, ';') then Break;
+            if CxIsP(e, '(') then
+            begin
+              seenParen := True;
+              e := CxMatch(e);
+            end
+            else if CxIsP(e, '[') then e := CxMatch(e)
+            else if CxIsP(e, '{') then
+            begin
+              if seenParen and (CxIsP(e - 1, ')') or CxIsP(e - 1, '}') or (CxT(e - 1) = 'const') or
+                 (CxT(e - 1) = 'override') or (CxT(e - 1) = 'final') or (CxT(e - 1) = 'noexcept')) then
+              begin
+                e := CxMatch(e);
+                Break;
+              end;
+              e := CxMatch(e);
+            end;
+            Inc(e);
+          end;
+          if CxT(m) = 'friend' then
+          begin
+            if CxIsP(e, '}') then
+            begin
+              { defined here: a free function, after the class }
+              for k := m + 1 to e do fzA[k] := True;
+              for k := m + 1 to e do scope[k] := '';
+            end
+            else
+              for k := m + 1 to e do dl[k] := True;
+            dl[m] := True;
+          end;
+          m := e + 1;
+        end;
+        if clsN >= Length(cA) then
+        begin
+          SetLength(cA, clsN * 2 + 8);
+          SetLength(cB, clsN * 2 + 8);
+        end;
+        cA[clsN] := a;
+        cB[clsN] := b;
+        Inc(clsN);
+      end;
+    end;
+    a := b + 1;
+  end;
+  { out-of-class members: the scope of their class }
+  a := 0;
+  while a < CxTokN do
+  begin
+    if CxTokKind[a] = CXK_EOF then Break;
+    if (CxTokKind[a] = CXK_MARK) or not CxFileLower[CxTokFile[a]] then begin Inc(a); Continue; end;
+    b := CxItemEnd(a);
+    if scope[a] = '' then
+    begin
+      outer := '';
+      d := 0;
+      k := a;
+      while (k < b) and (outer = '') do
+      begin
+        if CxIsP(k, '{') or CxIsP(k, '=') then Break;
+        if CxIsId(k) and CxIsP(k + 1, '::') and (CxNestLong(CxT(k), '') = '') then
+          for j := 0 to clsN - 1 do
+            if CxT(cA[j] + 1) = CxT(k) then outer := CxT(k);
+        Inc(k);
+      end;
+      if outer <> '' then
+        for k := a to b do
+          if scope[k] = '' then scope[k] := outer;
+    end;
+    a := b + 1;
+  end;
+  if CxNsN2 = 0 then
+  begin
+    { only friends, perhaps }
+    hz := False;
+    for i := 0 to CxTokN - 1 do
+      if dl[i] or fzA[i] then hz := True;
+    if not hz then Exit;
+  end;
+  { the names }
+  for i := 0 to CxTokN - 1 do
+  begin
+    if dl[i] or (CxTokKind[i] <> CXK_IDENT) or not CxFileLower[CxTokFile[i]] then Continue;
+    if (i > 0) and (CxIsP(i - 1, '.') or CxIsP(i - 1, '->') or CxIsP(i - 1, '::')) then Continue;
+    if CxIsP(i + 1, '::') and CxIsId(i + 2) then
+    begin
+      x := CxNestLong(CxTokS[i], CxTokS[i + 2]);
+      if x <> '' then
+      begin
+        nm[i] := x;
+        dl[i + 1] := True;
+        dl[i + 2] := True;
+        Continue;
+      end;
+    end;
+    x := CxNestLong(scope[i], CxTokS[i]);
+    if x <> '' then nm[i] := x;
+  end;
+  { out, in the new order }
+  n := 0;
+  SetLength(L, 0);
+  i := 0;
+  cn := 0;
+  while i < CxTokN do
+  begin
+    if (cn < clsN) and (i = cA[cn]) then
+    begin
+      for h := 0 to hN - 1 do
+        if hCls[h] = cn then
+        begin
+          for k := hA[h] to hB[h] do PutTok(k);
+          if hSemi[h] >= 0 then
+          begin
+            tk := CxTokAt(hSemi[h]);
+            tk.Kind := CXK_PUNCT;
+            tk.S := ';';
+            CxTLPush(L, n, tk);
+          end;
+        end;
+      for k := cA[cn] to cB[cn] do
+        if not hzA[k] and not fzA[k] then PutTok(k);
+      for k := cA[cn] to cB[cn] do
+        if fzA[k] then PutTok(k);
+      i := cB[cn] + 1;
+      Inc(cn);
+      Continue;
+    end;
+    PutTok(i);
+    Inc(i);
+  end;
+  SetLength(CxTokKind, n + 16);
+  SetLength(CxTokS, n + 16);
+  SetLength(CxTokLine, n + 16);
+  SetLength(CxTokFile, n + 16);
+  SetLength(CxTokOff, n + 16);
+  SetLength(CxTokEnd, n + 16);
+  for i := 0 to n - 1 do
+  begin
+    CxTokKind[i] := L[i].Kind;
+    CxTokS[i] := L[i].S;
+    CxTokLine[i] := L[i].Line;
+    CxTokFile[i] := L[i].Fil;
+    CxTokOff[i] := L[i].Off;
+    CxTokEnd[i] := L[i].En;
+  end;
+  CxTokN := n;
+end;
+
+{ `typedef X Name;` (or `using Name = X;`) where X is a class of the program:
+  Name is X, so every later Name is spelled X and the typedef dropped -- the
+  class then has one name for constructors, overloads and mangling }
+procedure CxClassAliasPass;
+var i, a, b, k, n, j: Integer;
+    isCls, dl: array of Boolean;
+    nm: array of AnsiString;
+    aliasFrom, aliasTo: array of AnsiString;
+    aN: Integer;
+    x: AnsiString;
+    any: Boolean;
+    L: TCxTokList;
+    tk: TCxTok;
+
+  function IsClassName(const s: AnsiString): Boolean;
+  var q: Integer;
+  begin
+    Result := False;
+    for q := 0 to CxTokN - 3 do
+      if ((CxTokS[q] = 'class') or (CxTokS[q] = 'struct')) and (CxTokKind[q] = CXK_IDENT) and
+         (CxTokS[q + 1] = s) and (CxTokKind[q + 1] = CXK_IDENT) and
+         ((CxTokS[q + 2] = '{') or (CxTokS[q + 2] = ':')) and (CxTokKind[q + 2] = CXK_PUNCT) then
+      begin
+        Result := True;
+        Exit;
+      end;
+  end;
+
+begin
+  any := False;
+  for i := 0 to CxTokN - 4 do
+    if (CxTokKind[i] = CXK_IDENT) and (CxTokS[i] = 'typedef') and CxFileLower[CxTokFile[i]] and
+       CxIsId(i + 1) and CxIsId(i + 2) and CxIsP(i + 3, ';') then any := True;
+  if not any then Exit;
+  SetLength(dl, CxTokN);
+  SetLength(nm, CxTokN);
+  for i := 0 to CxTokN - 1 do
+  begin
+    dl[i] := False;
+    nm[i] := CxTokS[i];
+  end;
+  aN := 0;
+  for i := 0 to CxTokN - 1 do
+  begin
+    if (CxTokKind[i] = CXK_IDENT) and CxFileLower[CxTokFile[i]] and
+       not ((i > 0) and (CxIsP(i - 1, '.') or CxIsP(i - 1, '->') or CxIsP(i - 1, '::'))) then
+      for j := 0 to aN - 1 do
+        if nm[i] = aliasFrom[j] then nm[i] := aliasTo[j];
+    if (CxTokKind[i] = CXK_IDENT) and (CxTokS[i] = 'typedef') and CxFileLower[CxTokFile[i]] and
+       (i + 3 < CxTokN) and CxIsId(i + 1) and CxIsId(i + 2) and CxIsP(i + 3, ';') and
+       IsClassName(CxTokS[i + 1]) then
+    begin
+      x := CxTokS[i + 1];
+      for j := 0 to aN - 1 do
+        if x = aliasFrom[j] then x := aliasTo[j];
+      if aN >= Length(aliasFrom) then
+      begin
+        SetLength(aliasFrom, aN * 2 + 8);
+        SetLength(aliasTo, aN * 2 + 8);
+      end;
+      aliasFrom[aN] := CxTokS[i + 2];
+      aliasTo[aN] := x;
+      Inc(aN);
+      for k := i to i + 3 do dl[k] := True;
+    end;
+  end;
+  if aN = 0 then Exit;
+  n := 0;
+  SetLength(L, 0);
+  for i := 0 to CxTokN - 1 do
+    if not dl[i] then
+    begin
+      tk := CxTokAt(i);
+      tk.S := nm[i];
+      CxTLPush(L, n, tk);
+    end;
+  for i := 0 to n - 1 do
+  begin
+    CxTokKind[i] := L[i].Kind;
+    CxTokS[i] := L[i].S;
+    CxTokLine[i] := L[i].Line;
+    CxTokFile[i] := L[i].Fil;
+    CxTokOff[i] := L[i].Off;
+    CxTokEnd[i] := L[i].En;
+  end;
+  CxTokN := n;
+end;
+
 { the first pass: every function signature at file scope, so a call can see a
   later overload and an earlier one is mangled consistently }
 procedure CxPrescan;
@@ -5273,8 +6026,11 @@ begin
   CxCurCls := -1; CxCurFn := -1; CxCurIsDtor := False; CxInExternC := 0;
   CxTmpN := 0; CxCondDepth := 0; CxItemOutStart := 0; CxInsShift := 0; CxDoneN := 0;
   CxLex(mainNm);
+  CxUsingAliasPass;
   CxNamespacePass;
   CxTemplatePass;
+  CxNestedPass;
+  CxClassAliasPass;
   { pass 1: the harvest from C files, then the signatures of our own }
   a := 0;
   while a < CxTokN do
@@ -5385,6 +6141,13 @@ begin
       CxEmitRaw(a, b);
       CxEmit('typedef ' + CxT(a) + ' ' + CxT(a + 1) + ' ' + CxT(a + 1) + '; ');
       CxAddTypeName(CxT(a + 1));
+      a := b + 1;
+      Continue;
+    end;
+    if ((CxT(a) = 'enum') or (CxT(a) = 'union')) and CxIsP(a + 1, '{') then
+    begin
+      { an anonymous enum (its enumerators are constants) or union: C }
+      CxEmitRaw(a, b);
       a := b + 1;
       Continue;
     end;

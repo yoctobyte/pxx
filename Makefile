@@ -20510,6 +20510,13 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cpp_ftpl: g++ absent, NOT verified ==="; \
 	fi
+	@# aliases, scoped enums, nested types, friends, auto, range for, member initialisers, equal to g++
+	./$(COMPILER) test/cpp_modern_basics.cpp $(TESTTMP)/cpp_modern > /dev/null
+	@if g++ -w -o $(TESTTMP)/cpp_modern_gxx test/cpp_modern_basics.cpp 2>/dev/null; then \
+	  tools/expect_same.sh cpp_modern "$$($(TESTTMP)/cpp_modern)" "$$($(TESTTMP)/cpp_modern_gxx)" || exit 1; \
+	else \
+	  echo "=== cpp_modern: g++ absent, NOT verified ==="; \
+	fi
 	@# ...and what it does not lower yet is refused by name, not miscompiled
 	@printf 'int f() { try { return 1; } catch (...) { return 2; } }\nint main() { return f(); }\n' > $(TESTTMP)/cpp_refuse.cpp
 	@tools/expect_same.sh cpp_refuse_exceptions "$$(./$(COMPILER) $(TESTTMP)/cpp_refuse.cpp $(TESTTMP)/cpp_refuse 2>&1 | head -1)" 'pascal26:1: error: C++: line 1: exceptions are not supported yet'
