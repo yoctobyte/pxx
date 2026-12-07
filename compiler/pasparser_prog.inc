@@ -1768,6 +1768,13 @@ begin
           else. }
         if CaseEqual(tnm, 'TThreadID') or CaseEqual(tnm, 'TThreadFunc') then
         begin needsThreads := True; Break; end;
+        { FPC's RTLEvent family lives beside BeginThread in palthreadobj: the
+          type bare, the routines by name (each is distinctive).
+          feature-b-the-rtlevent-family-is-absent-from-the-threading-rtl }
+        if CaseEqual(tnm, 'PRTLEvent') or CaseEqual(tnm, 'RTLEventCreate') or
+           CaseEqual(tnm, 'RTLEventDestroy') or CaseEqual(tnm, 'RTLEventSetEvent') or
+           CaseEqual(tnm, 'RTLEventResetEvent') or CaseEqual(tnm, 'RTLEventWaitFor') then
+        begin needsThreads := True; Break; end;
       end;
   end;
   DetectPascalRuntimeNeeds(needsHeap, needsAnsiRuntime, needsDivStub);

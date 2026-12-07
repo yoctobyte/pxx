@@ -4818,6 +4818,9 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) test/exitcode_and_erroraddr_in_a_bare_program.pas $(TESTTMP)/eca26 > /dev/null
 	$(TESTTMP)/eca26 | diff -u test/exitcode_and_erroraddr_in_a_bare_program.expected -
 	$(TESTTMP)/eca26 > /dev/null; [ $$? -eq 3 ]
+	# FPC's RTLEvent family across two threads. fpc 3.2.2.
+	./$(COMPILER) --threadsafe test/rtlevent_signals_across_threads.pas $(TESTTMP)/rtle26 > /dev/null
+	$(TESTTMP)/rtle26 | diff -u test/rtlevent_signals_across_threads.expected -
 	./$(COMPILER) --target=wasm32 test/a_raise_inside_a_variant_operator_in_a_write_is_caught.pas $(TESTTMP)/vrw26.wasm > /dev/null
 	tools/run_target.sh wasm32 $(TESTTMP)/vrw26.wasm | diff -u test/a_raise_inside_a_variant_operator_in_a_write_is_caught.expected -
 	# PWideChar -> UnicodeString length, AnsiString(w) narrowing. fpc 3.2.2.

@@ -19,7 +19,7 @@ unit palthreadobj;
 
 interface
 
-uses palfutex, palthread, palsync;
+uses palfutex, palthread, palsync, platform;
 
 type
   { A method pointer (TMethod shape): built by `@obj.Method` / `@Self.Method`.
@@ -174,6 +174,21 @@ function MainThreadID: Int64;
   mirroring FPC's TExternalThread. Unit-level rather than the FPC class
   property `TThread.CurrentThread` (pxx has no class-static properties yet). }
 function CurrentThread: TThread;
+
+{ FPC's RTLEvent family: an AUTO-RESET event, as FPC's cthreads builds it --
+  a set is latched until one wait consumes it, a reset drops it, and the timed
+  wait returns when `timeout` milliseconds pass without one. PRTLEvent is
+  opaque, as in FPC; behind it is palsync's TEvent on the heap.
+  feature-b-the-rtlevent-family-is-absent-from-the-threading-rtl }
+type
+  PRTLEvent = Pointer;
+
+function RTLEventCreate: PRTLEvent;
+procedure RTLEventDestroy(state: PRTLEvent);
+procedure RTLEventSetEvent(state: PRTLEvent);
+procedure RTLEventResetEvent(state: PRTLEvent);
+procedure RTLEventWaitFor(state: PRTLEvent); overload;
+procedure RTLEventWaitFor(state: PRTLEvent; timeout: LongInt); overload;
 
 implementation
 
@@ -627,6 +642,53 @@ begin
     dangling write. PalThreadJoin is idempotent once joined. }
   if TThreadID(PalThreadSelf) <> id then PalThreadJoin(s^.Handle);
   FreeMem(s);
+end;
+
+type
+  PRTLEventRec = ^TEvent;
+
+function RTLEventCreate: PRTLEvent;
+var p: Pointer;
+begin
+  GetMem(p, SizeOf(TEvent));
+  EventInit(PRTLEventRec(p)^, False);          { auto-reset, as FPC's }
+  Result := p;
+end;
+
+procedure RTLEventDestroy(state: PRTLEvent);
+begin
+  if state <> nil then FreeMem(state);
+end;
+
+procedure RTLEventSetEvent(state: PRTLEvent);
+begin
+  EventSet(PRTLEventRec(state)^);
+end;
+
+procedure RTLEventResetEvent(state: PRTLEvent);
+begin
+  EventReset(PRTLEventRec(state)^);
+end;
+
+procedure RTLEventWaitFor(state: PRTLEvent);
+begin
+  EventWait(PRTLEventRec(state)^);
+end;
+
+{ EventWait's auto-reset consume (1 -> 0), with the sleep bounded by what is
+  left of the deadline. A wake that finds nothing to consume -- spurious, or
+  another waiter took it -- goes round with the remaining time rather than the
+  whole timeout again. }
+procedure RTLEventWaitFor(state: PRTLEvent; timeout: LongInt);
+var deadline, left: Int64;
+begin
+  deadline := PalMonotonicMillis + timeout;
+  while Integer(__pxxatomic_cas(@PRTLEventRec(state)^.State, 1, 0)) <> 1 do
+  begin
+    left := deadline - PalMonotonicMillis;
+    if left <= 0 then Exit;
+    PalFutexWaitTimeout(@PRTLEventRec(state)^.State, 0, left * 1000000);
+  end;
 end;
 
 initialization

@@ -1,0 +1,9 @@
+round 1: 2
+round 2: 4
+round 3: 8
+round 4: 16
+round 5: 32
+latched wait fast: TRUE
+reset wait timed out: TRUE
+auto reset: TRUE
+done

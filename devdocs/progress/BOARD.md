@@ -476,7 +476,7 @@ _none_
 | meta-dialect-extensions-and-fpc-strict | A | 5 | meta | Meta: pxx dialect extensions ⟷ FPC compatibility (two aims, switch-guarded) | — |
 | task-u-evaluate-the-2026-08-31-ticket-rules-next-week | U | 60 | task | Owner asked to evaluate the new rules next week. Written as a ticket rather than a scheduled callback BECAUSE timed callbacks are one of the rules. Carries the 2026-08-31 baseline so the comparison is possible at all -- without it, next week's evaluation is an opinion. | — |
 
-## backlog-libs (23)
+## backlog-libs (22)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -488,7 +488,6 @@ _none_
 | feature-b-classes-has-no-tcollection-family | B | 20 | feature | TCollection, TCollectionItem and TCollectionEnumerator are not declared anywhere in lib/rtl. Measured 2026-09-09 at compiler 177239049b43: `Collection := TCollection.Create(TCollectionItem)` fails with `a statement cannot start with '.'` -- the parser hitting an unknown type, NOT a for-in or a frontend problem, and the diagnostic points nowhere near the cause. THIS IS THE WHOLE REMAINING RESIDUAL OF conformance row tenumerators1.pp, which is otherwise done: TList/TFPList/TStrings/TComponent enumerators now exist with FPC's own type names and its hand-driven MoveNext/Current protocol (fixture test/lib_classes_enumerators, 25 rows byte-identical to fpc 3.2.2 under BOTH the HEAD and the PINNED compiler), so three of that file's five sections run. Prio 20 and not higher because ONE corpus row wants it and no real source in the tree does -- the search that says so is a grep of lib/, examples/ and test/ for the name, which finds nothing outside the skip list. Rank it up the moment a corpus rung or a real program asks; TCollection is how FPC code models an owned, indexed, notifying child list (TFont.Collection, dataset field defs, and every component-editor idiom), so that ask is likely rather than hypothetical. | — |
 | feature-b-delphi-extended-rtti-object-model | B | 30→40 | feature | FILED 2026-09-06 to give [[feature-embed-dwscript-rtti]] a named blocker instead of a dead end -- that ticket was ranked at 40 for work nobody could start, and 'needs extended RTTI' appeared in no ticket anywhere (checked: only the DWScript ticket and [[feature-p-resolve-delphi-dotted-unit-scope-names]] mention TRttiContext at all). `lib/rtl/rtti.pas` is 294 lines and exports TRttiMethod and TRttiProc; there is no TRttiContext and `TRttiContext.Create` does not parse. Delphi's model is the reflective object graph -- TRttiContext -> TRttiType -> TRttiMethod/TRttiProperty/TRttiField/TRttiParameter -- walked at runtime, which is a DIFFERENT shape from the classic typinfo GetPropInfo/GetStrProp accessors that lib/rtl/typinfo.pas already implements to FPC parity (16 by-name arms landed 2026-09-05, differentially verified byte-for-byte against FPC's own typinfo). NOT FPC PARITY, AND THAT IS THE POINT: fpc 3.2.2 has TRttiContext and TRttiType but NOT TRttiIndexedProperty, so our usual oracle cannot settle the surface and cannot be diffed against -- this is reach into the Delphi half of the corpus, the same category as the unitalias work. SIZE IS UNSCOPED ON PURPOSE: nobody has costed which subset a real consumer needs, and dwsRTTIExposer alone wants 15 distinct TRtti* classes. Whoever takes it should scope from ONE consumer rather than from Delphi's documentation. | — |
 | feature-b-posix-and-fpc-named-socket-facades | B | 25 | feature | BLOCKED on decide-posix-master-vs-fpc-named-master-for-the-socket-facades: the design says Posix.* is canonical and the FPC-named units wrap it, but the tree shipped the FPC-named units AS the implementation on PAL, and all three of the design's selectable backends already exist one layer down at the PAL. Building as designed would invert a working layer with 15 in-tree consumers plus Synapse, for zero current consumer. Not implementation work until the layering question is re-decided. | decide-posix-master-vs-fpc-named-master-for-the-socket-facades |
-| feature-b-the-rtlevent-family-is-absent-from-the-threading-rtl | B | 35 | feature | The RTLEvent family is absent from the threading RTL | — |
 | feature-demo-nilpy-ide | B+E | 30 | feature | Landmark demo: a minimal IDE in Nil-Python via import tk — max functionality, minimal code | — |
 | feature-demo-portable-userland | B+E | 35 | feature | PXX portable userland (mini OS-personality) — one shell, any kernel | — |
 | feature-demo-songformatter-pxx-target | E | 68 | feature | songformatter as a pxx compile target (nilpy) — GUI editor + live preview | bug-nilpy-a-python-override-of-a-virtual-pascal-method-segfaults-when-called-back-from-the-pascal-side |
@@ -939,9 +938,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (4960)
+## done (4961)
 
-4960 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+4961 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1306,7 +1305,6 @@ _none_
 - [p 35] [A] feature-a-error-does-not-halt-so-a-parse-can-be-speculative
 - [p 35] [A] feature-a-one-guard-excludes-both-the-unimplementable-and-the-merely-adjacent
 - [p 35] [A+S] feature-a-xtensa-should-not-need-a-flag-to-build-a-large-image [parked — re-claim, do not duplicate]
-- [p 35] [B] feature-b-the-rtlevent-family-is-absent-from-the-threading-rtl
 - [p 35] [C] feature-c-package-namespace-decision
 - [p 35] [B+E] feature-demo-portable-userland
 - [p 35] [N] feature-n-nilpy-has-no-__del__-and-its-absence-is-load-bearing-in-an-open-fork
