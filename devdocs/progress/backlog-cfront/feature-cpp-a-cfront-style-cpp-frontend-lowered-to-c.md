@@ -45,7 +45,7 @@ see." First targets: "anything small. not tied to any source."
 ## Not in phase 1 (refused with a message, not miscompiled)
 
 Templates, exceptions, multiple and virtual
-inheritance, copy constructors, `auto`, lambdas, the C++
+inheritance, `auto`, lambdas, the C++
 standard library.
 
 ## Log
@@ -94,3 +94,29 @@ cpp_ops (test/cpp_operators.cpp): equal to g++ 15.2.
 Found on the way, in the C frontend: returning a struct-valued statement
 expression segfaulted (bug-c-returning-a-struct-valued-statement-expression-segfaults,
 fixed in ir.inc, row c_retstructse).
+
+### 2026-12-07 (claude-dupwt): copy constructors and value semantics
+
+Modelled on the Itanium C++ ABI. A class is non-trivial when it has a
+destructor or a copy constructor (the user's `C(const C &)`, or an implicit
+`C__cc` generated when a base or member has one: the bytes, then the base's
+and members' own copies over them, then the vptr).
+- A non-trivial class passed by value goes as a pointer to a caller-owned
+  copy, destroyed at the end of the caller's full expression.
+- A call returning one is materialised into a hoisted temporary
+  `(*(__cxN = call, &__cxN))`; each full expression (expression statement,
+  declarator, condition, for clause, return, constructor init list) declares
+  its temporaries in front and destroys them in reverse order after.
+- A temporary that initialises an object is elided. `return local;` is NRVO
+  (the local is not destroyed), `return temporary;` is elided, any other
+  return is a copy.
+- Copy-initialisation from a derived object slices: the copy, then the vptr
+  of the target class.
+- A temporary that would only be built conditionally (inside ?:, && or ||)
+  is refused, not miscompiled.
+Row cpp_copy (test/cpp_copy_ctor.cpp): a resource-owning string class whose
+copies and drops print, plus an implicit member copy and slicing: equal to
+g++ 15.2, line for line.
+
+Known deviation: g++ applies NRVO only when every return names the same
+local; here each `return local;` returns in place.

@@ -40,6 +40,9 @@ type
     Ref: Boolean;       { a reference (lowered to a pointer) }
     Cls: Integer;       { class index when Base names a class, else -1 }
     Lval: Boolean;      { the expression is an lvalue (its address may be taken) }
+    Byv: Boolean;       { a by-value parameter of a non-trivial class: passed as a
+                          pointer to the caller's copy (the Itanium ABI's way) }
+    Tmp: Integer;       { a materialised temporary (index into CxTmp*), else -1 }
   end;
 
 var
@@ -620,6 +623,7 @@ end;
 procedure CxTyClear(var t: TCxTy);
 begin
   t.Base := ''; t.Ptr := 0; t.Ref := False; t.Cls := -1; t.Lval := False;
+  t.Byv := False; t.Tmp := -1;
 end;
 
 function CxTyIsArith(const t: TCxTy): Boolean;
@@ -652,7 +656,7 @@ begin
     if CxIsIdChar(s[i]) then Result := Result + s[i]
     else Result := Result + '_';
   for i := 1 to t.Ptr do Result := Result + 'P';
-  if t.Ref then Result := Result + 'R';
+  if t.Ref and not t.Byv then Result := Result + 'R';
 end;
 
 { Classify a declaration's type from tokens a..b (no declarator name). }
@@ -838,6 +842,7 @@ begin
 end;
 
 function CxLowerExprToks(a, b: Integer): AnsiString; forward;
+function CxClsNontrivial(c: Integer): Boolean; forward;
 
 { Parse the parameter list between parens lp..rp into function f. }
 procedure CxParseParams(f, lp, rp: Integer);
@@ -884,6 +889,13 @@ begin
           nm := '__cx_p' + AIntToStr(CxFnNParam[f]);
           CxTyFromToks(st, j, t);
           cdecl := CxDeclC(st, j, -1, '') + ' ' + nm;
+        end;
+        if (t.Cls >= 0) and (t.Ptr = 0) and not t.Ref and CxClsDefined[t.Cls] and
+           CxClsNontrivial(t.Cls) then
+        begin
+          t.Ref := True;
+          t.Byv := True;
+          cdecl := t.Base + ' *' + nm;
         end;
         CxAddParam(nm, t, cdecl, def);
         Inc(CxFnNParam[f]);
@@ -1107,6 +1119,51 @@ begin
     end;
 end;
 
+{ the copy constructor of c -- the user's `C(const C &)` or the implicit one
+  generated for a class whose base or members need copying -- else -1 }
+function CxClsCopyFn(c: Integer): Integer;
+var f, k: Integer;
+    ok: Boolean;
+begin
+  Result := -1;
+  if c < 0 then Exit;
+  for f := 0 to CxFnN - 1 do
+    if CxFnCls[f] = c then
+    begin
+      if CxFnName[f] = 'cctor' then begin Result := f; Exit; end;
+      if (CxFnName[f] = 'ctor') and (CxFnNParam[f] >= 1) then
+      begin
+        k := CxFnParam0[f];
+        ok := (CxParTy[k].Cls = c) and (CxParTy[k].Ptr = 0) and CxParTy[k].Ref and not CxParTy[k].Byv;
+        for k := CxFnParam0[f] + 1 to CxFnParam0[f] + CxFnNParam[f] - 1 do
+          if CxParDefault[k] = '' then ok := False;
+        if ok then begin Result := f; Exit; end;
+      end;
+    end;
+end;
+
+function CxClsNontrivial(c: Integer): Boolean;
+begin
+  Result := (c >= 0) and (CxClsNeedsDtor(c) or (CxClsCopyFn(c) >= 0));
+end;
+
+{ copy-construct the object at dst (a pointer expression, class c) from the
+  object at src (a pointer, class c or derived): the copy constructor, or the
+  bytes -- and the vptr of c, so a copy from a derived object is sliced }
+function CxCopyExpr(const dst: AnsiString; c: Integer; const src: AnsiString): AnsiString;
+var f: Integer;
+begin
+  f := CxClsCopyFn(c);
+  if f >= 0 then
+    Result := CxFnMangled[f] + '(' + dst + ', (' + CxClsName[c] + ' *)(' + src + '))'
+  else
+  begin
+    Result := '(*(' + dst + ') = *(' + CxClsName[c] + ' *)(' + src + ')';
+    if CxClsHasVt[c] then Result := Result + ', (' + dst + ')->__vptr = ' + CxClsName[c] + '__vtbl';
+    Result := Result + ')';
+  end;
+end;
+
 function CxDtorName(c: Integer): AnsiString;
 begin
   Result := CxClsName[c] + '__dt';
@@ -1193,11 +1250,108 @@ procedure CxExprAssign(var txt: AnsiString; var ty: TCxTy); forward;
 procedure CxExprComma(var txt: AnsiString; var ty: TCxTy); forward;
 procedure CxExprUnary(var txt: AnsiString; var ty: TCxTy); forward;
 
+{ ---- temporaries ---------------------------------------------------------------
+  A call returning a non-trivial class by value is materialised into a hoisted
+  temporary `C __cxN;` -- `(*(__cxN = call, &__cxN))`, an lvalue -- which the
+  enclosing full expression destroys at its end, in reverse order. A temporary
+  that initialises an object is ELIDED instead (C++17 guarantees it): the
+  object takes the raw call and the temporary is dropped. }
+
+var
+  CxTmpName: array of AnsiString;
+  CxTmpCls: array of Integer;
+  CxTmpRaw: array of AnsiString;
+  CxTmpLive: array of Boolean;
+  CxTmpN: Integer;
+  CxCondDepth: Integer;      { inside ?:, && or || -- a temporary there is conditional }
+
+function CxTmpAdd(c: Integer; const raw: AnsiString): Integer;
+begin
+  if CxCondDepth > 0 then
+    CxErr('a temporary of ' + CxClsName[c] + ' (copy constructor or destructor) inside ?:, && or || is not supported yet');
+  if CxTmpN >= Length(CxTmpName) then
+  begin
+    SetLength(CxTmpName, CxTmpN * 2 + 16);
+    SetLength(CxTmpCls, CxTmpN * 2 + 16);
+    SetLength(CxTmpRaw, CxTmpN * 2 + 16);
+    SetLength(CxTmpLive, CxTmpN * 2 + 16);
+  end;
+  CxTmpName[CxTmpN] := CxNewTmp;
+  CxTmpCls[CxTmpN] := c;
+  CxTmpRaw[CxTmpN] := raw;
+  CxTmpLive[CxTmpN] := True;
+  Result := CxTmpN;
+  Inc(CxTmpN);
+end;
+
+procedure CxMaybeTemp(var txt: AnsiString; var ty: TCxTy);
+var k: Integer;
+begin
+  if (ty.Cls >= 0) and (ty.Ptr = 0) and not ty.Ref and CxClsNontrivial(ty.Cls) then
+  begin
+    k := CxTmpAdd(ty.Cls, txt);
+    txt := '(*(' + CxTmpName[k] + ' = ' + txt + ', &' + CxTmpName[k] + '))';
+    ty.Tmp := k;
+    ty.Lval := True;
+  end;
+end;
+
+{ the address of an operand: an lvalue's own, an rvalue's copy }
+function CxAddrOf(const txt: AnsiString; const ty: TCxTy): AnsiString;
+var t: TCxTy;
+begin
+  if ty.Lval then Result := '&(' + txt + ')'
+  else
+  begin
+    t := ty;
+    t.Ref := False;
+    Result := '(' + CxTyC(t) + '[1]){' + txt + '}';
+  end;
+end;
+
+{ initialise the object at dst (class c) from an expression of class c or a
+  derived class: elide a temporary, move a trivial prvalue, else copy }
+function CxObjInitFrom(const dst: AnsiString; c: Integer; const txt: AnsiString; const ty: TCxTy): AnsiString;
+begin
+  if (ty.Tmp >= 0) and (ty.Cls = c) then
+  begin
+    CxTmpLive[ty.Tmp] := False;
+    Result := '(*(' + dst + ') = ' + CxTmpRaw[ty.Tmp] + ')';
+  end
+  else if (ty.Cls = c) and not ty.Lval then
+    Result := '(*(' + dst + ') = ' + txt + ')'
+  else
+    Result := CxCopyExpr(dst, c, CxAddrOf(txt, ty));
+end;
+
 { convert an argument for a parameter of type p: a class pointer to a base
   class pointer is cast; a reference parameter takes the address }
 function CxConvArg(const txt: AnsiString; const a: TCxTy; lval: Boolean; const p: TCxTy): AnsiString;
-var pt: TCxTy;
+var pt, aa: TCxTy;
+    k: Integer;
 begin
+  if p.Byv then
+  begin
+    { by value, non-trivial: the address of a caller-owned copy, destroyed at
+      the end of the full expression. A temporary IS that copy. }
+    aa := a;
+    aa.Ref := False;
+    aa.Byv := False;
+    aa.Lval := lval;
+    if (aa.Tmp >= 0) and (aa.Cls = p.Cls) and (aa.Ptr = 0) then
+    begin
+      Result := '&(' + txt + ')';
+      Exit;
+    end;
+    if aa.Cls < 0 then
+    begin
+      aa.Cls := p.Cls;
+      aa.Base := p.Base;
+    end;
+    k := CxTmpAdd(p.Cls, '');
+    Result := '(' + CxObjInitFrom('&' + CxTmpName[k], p.Cls, txt, aa) + ', &' + CxTmpName[k] + ')';
+    Exit;
+  end;
   if p.Ref then
   begin
     pt := p;
@@ -1343,15 +1497,10 @@ begin
     txt := '(*' + txt + ')';
     ty.Ref := False;
     ty.Lval := True;
-  end;
+  end
+  else CxMaybeTemp(txt, ty);
 end;
 
-{ the address of an operand: an lvalue's own, an rvalue's copy }
-function CxAddrOf(const txt: AnsiString; const ty: TCxTy): AnsiString;
-begin
-  if ty.Lval then Result := '&(' + txt + ')'
-  else Result := '(' + CxTyC(ty) + '[1]){' + txt + '}';
-end;
 
 procedure CxSetArg(k: Integer; const txt: AnsiString; const ty: TCxTy);
 begin
@@ -1414,7 +1563,8 @@ begin
         txt := '(*' + txt + ')';
         ty.Ref := False;
         ty.Lval := True;
-      end;
+      end
+      else CxMaybeTemp(txt, ty);
       Result := True;
     end;
   end;
@@ -1689,12 +1839,18 @@ begin
   { a class name followed by "(": a temporary `C(args)` }
   if (ci >= 0) and CxIsP(CxP + 1, '(') then
   begin
-    if CxClsNeedsDtor(ci) then CxErr('a temporary of ' + s + ', which has a destructor, is not supported yet');
     Inc(CxP);
     CxParseArgs;
     ty.Base := s;
     ty.Cls := ci;
-    if CxClsNeedsCtor(ci) then
+    if (CxArgN = 1) and CxIsObj(CxArgTy[0]) and CxIsBaseOf(ci, CxArgTy[0].Cls) then
+    begin
+      { `C(obj)`: a copy }
+      nm := CxNewTmp;
+      txt := '({ ' + s + ' ' + nm + '; ' + CxObjInitFrom('&' + nm, ci, CxArgText[0], CxArgTy[0]) +
+             '; ' + nm + '; })';
+    end
+    else if CxClsNeedsCtor(ci) then
     begin
       f := CxResolve(ci, 'ctor');
       if f < 0 then CxErr('no constructor of ' + s + ' takes these arguments');
@@ -1703,8 +1859,20 @@ begin
       nm := CxNewTmp;
       txt := '({ ' + s + ' ' + nm + '; ' + CxFnMangled[f] + '(&' + nm + inner + '); ' + nm + '; })';
     end
+    else if CxArgN = 0 then
+      txt := '((' + s + '){0})'
     else
-      txt := '((' + s + '){0})';
+    begin
+      { an aggregate: its members in order }
+      inner := '';
+      for f := 0 to CxArgN - 1 do
+      begin
+        if inner <> '' then inner := inner + ', ';
+        inner := inner + CxArgText[f];
+      end;
+      txt := '((' + s + '){' + inner + '})';
+    end;
+    CxMaybeTemp(txt, ty);
     Exit;
   end;
   { a builtin functional cast `int(x)` }
@@ -1790,7 +1958,8 @@ begin
       txt := '(*' + txt + ')';
       ty.Ref := False;
       ty.Lval := True;
-    end;
+    end
+    else CxMaybeTemp(txt, ty);
     Exit;
   end;
   { anything else (a libc function, an enum constant, a macro's helper) is C }
@@ -2030,7 +2199,9 @@ begin
     if (p < 0) or (p < minPrec) then Break;
     op := CxT(CxP);
     Inc(CxP);
+    if (op = '&&') or (op = '||') then Inc(CxCondDepth);
     CxExprBin(p + 1, rtxt, rty);
+    if (op = '&&') or (op = '||') then Dec(CxCondDepth);
     if CxIsObj(ty) or CxIsObj(rty) then
     begin
       if not CxTryOp(op, 2, txt, rtxt, ty, rty, False, txt, ty) then
@@ -2057,10 +2228,12 @@ begin
   if CxIsP(CxP, '?') then
   begin
     Inc(CxP);
+    Inc(CxCondDepth);
     CxExprComma(a, ta);
     if not CxIsP(CxP, ':') then CxErr('expected ":"');
     Inc(CxP);
     CxExprCond(b, tb);
+    Dec(CxCondDepth);
     { C++'s conditional of two lvalues is an lvalue; C's is not }
     if ta.Lval and tb.Lval and (ta.Base = tb.Base) and (ta.Ptr = tb.Ptr) and (ta.Base <> '') then
       txt := '(*(' + txt + ' ? &(' + a + ') : &(' + b + ')))'
@@ -2069,6 +2242,7 @@ begin
     ty := ta;
     if ty.Base = '__cx_null' then ty := tb;
     ty.Lval := ta.Lval and tb.Lval and (ta.Base = tb.Base) and (ta.Ptr = tb.Ptr) and (ta.Base <> '');
+    ty.Tmp := -1;
   end;
 end;
 
@@ -2107,35 +2281,86 @@ begin
     Inc(CxP);
     CxExprAssign(r, ty);
     txt := txt + ', ' + r;
+    ty.Tmp := -1;
   end;
 end;
 
 { lower an expression given as a token range a..b (default arguments) }
 function CxLowerExprToks(a, b: Integer): AnsiString;
-var save: Integer;
+var save, mark: Integer;
     ty: TCxTy;
 begin
   save := CxP;
   CxP := a;
+  mark := CxTmpN;
   CxExprAssign(Result, ty);
+  if CxTmpN > mark then
+    CxErr('a temporary with a copy constructor or destructor is not supported here yet');
   if CxP <> b + 1 then CxErr('unexpected token "' + CxT(CxP) + '" in an expression');
   CxP := save;
 end;
 
 { ---- statements --------------------------------------------------------------- }
 
+{ the temporaries made since mark: their declarations, and their destructors in
+  reverse order of construction }
+procedure CxTmpCollect(mark: Integer; var decls, dtors: AnsiString);
+var k: Integer;
+begin
+  decls := '';
+  dtors := '';
+  for k := mark to CxTmpN - 1 do
+    if CxTmpLive[k] then decls := decls + CxClsName[CxTmpCls[k]] + ' ' + CxTmpName[k] + '; ';
+  for k := CxTmpN - 1 downto mark do
+    if CxTmpLive[k] and CxClsNeedsDtor(CxTmpCls[k]) then
+      dtors := dtors + CxDtorCall('&' + CxTmpName[k], CxTmpCls[k], False) + '; ';
+  CxTmpN := mark;
+end;
+
+{ a declarator's temporaries: their declarations go in front of what it
+  emitted (from outMark on), their destructors after it }
+procedure CxFlushDeclTemps(mark, outMark: Integer);
+var decls, dtors, tail: AnsiString;
+begin
+  CxTmpCollect(mark, decls, dtors);
+  if decls <> '' then
+  begin
+    tail := Copy(CxOut, outMark + 1, CxOutLen - outMark);
+    CxOutLen := outMark;
+    CxEmit(decls);
+    CxEmit(tail);
+  end;
+  CxEmit(dtors);
+end;
+
+{ a condition's text with its temporaries destroyed before the branch }
+function CxCondWrap(const txt: AnsiString; mark: Integer; isSwitch: Boolean): AnsiString;
+var decls, dtors, v: AnsiString;
+begin
+  CxTmpCollect(mark, decls, dtors);
+  if (decls = '') and (dtors = '') then begin Result := txt; Exit; end;
+  v := CxNewTmp;
+  if isSwitch then Result := 'long long ' else Result := '_Bool ';
+  Result := '({ ' + decls + Result + v + ' = (' + txt + '); ' + dtors + v + '; })';
+end;
+
 procedure CxStmt; forward;
 
 { destructor calls for the locals declared at depth > uptoDepth, innermost
   first }
-function CxDtorsAbove(uptoDepth: Integer): AnsiString;
+function CxDtorsAboveExcept(uptoDepth, skipIdx: Integer): AnsiString;
 var i: Integer;
 begin
   Result := '';
   for i := CxVarN - 1 downto 0 do
-    if (CxVarDepth[i] > uptoDepth) and (CxVarTy[i].Cls >= 0) and (CxVarTy[i].Ptr = 0) and
+    if (i <> skipIdx) and (CxVarDepth[i] > uptoDepth) and (CxVarTy[i].Cls >= 0) and (CxVarTy[i].Ptr = 0) and
        not CxVarTy[i].Ref and CxClsNeedsDtor(CxVarTy[i].Cls) then
       Result := Result + CxDtorName(CxVarTy[i].Cls) + '(&' + CxVarName[i] + '); ';
+end;
+
+function CxDtorsAbove(uptoDepth: Integer): AnsiString;
+begin
+  Result := CxDtorsAboveExcept(uptoDepth, -1);
 end;
 
 procedure CxPopScope;
@@ -2167,7 +2392,7 @@ end;
 
 { one declaration statement at CxP (a type starts here) }
 procedure CxDeclStmt;
-var st, tyEnd, i, ni, d, f, e, declEnd: Integer;
+var st, tyEnd, i, ni, d, f, e, declEnd, tmark, omark: Integer;
     t, it: TCxTy;
     isClass, isStatic: Boolean;
     ctxt, itxt, nm, args, specC: AnsiString;
@@ -2203,6 +2428,8 @@ begin
   { declarators }
   while True do
   begin
+    tmark := CxTmpN;
+    omark := CxOutLen;
     i := CxP;
     { the declarator up to "=", "(", "," or ";" at depth 0 -- a function-pointer
       declarator's own parens are kept }
@@ -2257,19 +2484,24 @@ begin
       if CxIsP(CxP, '(') then
       begin
         CxParseArgs;
-        f := CxResolve(t.Cls, 'ctor');
-        if f < 0 then CxErr('no constructor of ' + t.Base + ' takes these arguments');
-        args := CxCallArgs(f);
-        if args <> '' then args := ', ' + args;
-        CxEmit(CxFnMangled[f] + '(&' + nm + args + '); ');
+        if (CxArgN = 1) and CxIsObj(CxArgTy[0]) and CxIsBaseOf(t.Cls, CxArgTy[0].Cls) then
+          CxEmit(CxObjInitFrom('&' + nm, t.Cls, CxArgText[0], CxArgTy[0]) + '; ')
+        else
+        begin
+          f := CxResolve(t.Cls, 'ctor');
+          if f < 0 then CxErr('no constructor of ' + t.Base + ' takes these arguments');
+          args := CxCallArgs(f);
+          if args <> '' then args := ', ' + args;
+          CxEmit(CxFnMangled[f] + '(&' + nm + args + '); ');
+        end;
       end
       else if CxIsP(CxP, '=') then
       begin
         Inc(CxP);
         if CxIsP(CxP, '{') then CxErr('brace initialisation of a class is not supported yet');
         CxExprAssign(itxt, it);
-        if (it.Cls = t.Cls) and (it.Ptr = 0) then
-          CxEmit(nm + ' = ' + itxt + '; ')
+        if CxIsObj(it) and CxIsBaseOf(t.Cls, it.Cls) then
+          CxEmit(CxObjInitFrom('&' + nm, t.Cls, itxt, it) + '; ')
         else
         begin
           { a converting constructor }
@@ -2337,6 +2569,7 @@ begin
       CxEmit('; ');
       CxAddVar(nm, t);
     end;
+    CxFlushDeclTemps(tmark, omark);
     if CxIsP(CxP, ',') then begin Inc(CxP); Continue; end;
     if CxIsP(CxP, ';') then begin Inc(CxP); Break; end;
     CxErr('expected "," or ";" in a declaration, found "' + CxT(CxP) + '"');
@@ -2362,26 +2595,32 @@ begin
 end;
 
 procedure CxExprStmt;
-var txt: AnsiString;
+var txt, decls, dtors: AnsiString;
     ty: TCxTy;
+    mark: Integer;
 begin
   CxSyncLine(CxP);
+  mark := CxTmpN;
   CxExprComma(txt, ty);
   if not CxIsP(CxP, ';') then CxErr('expected ";" after an expression, found "' + CxT(CxP) + '"');
   Inc(CxP);
-  CxEmit(txt + '; ');
+  CxTmpCollect(mark, decls, dtors);
+  if (decls = '') and (dtors = '') then CxEmit(txt + '; ')
+  else CxEmit('{ ' + decls + txt + '; ' + dtors + '} ');
 end;
 
-procedure CxCondExpr;
+procedure CxCondExpr(isSwitch: Boolean);
 var txt: AnsiString;
     ty: TCxTy;
+    mark: Integer;
 begin
   if not CxIsP(CxP, '(') then CxErr('expected "("');
   Inc(CxP);
+  mark := CxTmpN;
   CxExprComma(txt, ty);
   if not CxIsP(CxP, ')') then CxErr('expected ")"');
   Inc(CxP);
-  CxEmit('(' + txt + ') ');
+  CxEmit('(' + CxCondWrap(txt, mark, isSwitch) + ') ');
 end;
 
 procedure CxLoopBody(isSwitch: Boolean);
@@ -2399,9 +2638,9 @@ begin
 end;
 
 procedure CxStmt;
-var s, txt, d: AnsiString;
-    ty: TCxTy;
-    e, k: Integer;
+var s, txt, d, rdecl, rdtor, rinit, rpost, rc: AnsiString;
+    ty, rt: TCxTy;
+    e, k, st, vi: Integer;
 begin
   s := CxT(CxP);
   if CxTokKind[CxP] = CXK_MARK then begin Inc(CxP); Exit; end;
@@ -2414,7 +2653,7 @@ begin
       CxSyncLine(CxP);
       CxEmitTok('if');
       Inc(CxP);
-      CxCondExpr;
+      CxCondExpr(False);
       Inc(CxDepth); CxStmt; CxPopScope;
       if CxT(CxP) = 'else' then
       begin
@@ -2430,7 +2669,7 @@ begin
       CxSyncLine(CxP);
       CxEmitTok(s);
       Inc(CxP);
-      CxCondExpr;
+      CxCondExpr(s = 'switch');
       Inc(CxDepth); CxLoopBody(s = 'switch'); CxPopScope;
       Exit;
     end;
@@ -2443,7 +2682,7 @@ begin
       if CxT(CxP) <> 'while' then CxErr('expected "while" after a do body');
       CxEmitTok('while');
       Inc(CxP);
-      CxCondExpr;
+      CxCondExpr(False);
       if not CxIsP(CxP, ';') then CxErr('expected ";"');
       Inc(CxP);
       CxEmitTok(';');
@@ -2464,16 +2703,20 @@ begin
       CxEmit('for (; ');
       if not CxIsP(CxP, ';') then
       begin
+        k := CxTmpN;
         CxExprComma(txt, ty);
-        CxEmit(txt);
+        CxEmit(CxCondWrap(txt, k, False));
       end;
       if not CxIsP(CxP, ';') then CxErr('expected ";" in for');
       Inc(CxP);
       CxEmit('; ');
       if not CxIsP(CxP, ')') then
       begin
+        k := CxTmpN;
         CxExprComma(txt, ty);
-        CxEmit(txt);
+        CxTmpCollect(k, rdecl, rdtor);
+        if (rdecl = '') and (rdtor = '') then CxEmit(txt)
+        else CxEmit('({ ' + rdecl + txt + '; ' + rdtor + '})');
       end;
       if not CxIsP(CxP, ')') then CxErr('expected ")" in for');
       Inc(CxP);
@@ -2502,24 +2745,53 @@ begin
         CxEmit('{ ' + d + 'return; } ');
         Exit;
       end;
+      st := CxP;
+      k := CxTmpN;
       CxExprComma(txt, ty);
       if not CxIsP(CxP, ';') then CxErr('expected ";" after return');
       Inc(CxP);
-      if (CxCurFn >= 0) and CxFnRet[CxCurFn].Ref then
+      CxTyClear(rt);
+      if CxCurFn >= 0 then rt := CxFnRet[CxCurFn];
+      if (rt.Cls >= 0) and (rt.Ptr = 0) and not rt.Ref and CxClsNontrivial(rt.Cls) then
+      begin
+        { a non-trivial class by value: a named local is returned in place
+          (NRVO -- not destroyed here), a temporary is elided, anything else
+          is copied }
+        rc := CxClsName[rt.Cls];
+        rinit := '';
+        rpost := '';
+        vi := -1;
+        if (CxP = st + 2) and CxIsId(st) then vi := CxFindVar(CxT(st));
+        if (vi >= 0) and (CxVarDepth[vi] >= 1) and not CxVarTy[vi].Ref and
+           (CxVarTy[vi].Cls = rt.Cls) and (CxVarTy[vi].Ptr = 0) then
+        begin
+          rinit := ' = ' + CxVarName[vi];
+          d := CxDtorsAboveExcept(0, vi);
+        end
+        else if (ty.Tmp >= 0) and (ty.Cls = rt.Cls) then
+        begin
+          CxTmpLive[ty.Tmp] := False;
+          rinit := ' = ' + CxTmpRaw[ty.Tmp];
+        end
+        else
+          rpost := CxCopyExpr('&__cx_rv', rt.Cls, CxAddrOf(txt, ty)) + '; ';
+        CxTmpCollect(k, rdecl, rdtor);
+        CxEmit('{ ' + rdecl + rc + ' __cx_rv' + rinit + '; ' + rpost + rdtor + d + 'return __cx_rv; } ');
+        Exit;
+      end;
+      CxTmpCollect(k, rdecl, rdtor);
+      d := rdtor + d;
+      if rt.Ref then
       begin
         txt := '&(' + txt + ')';
       end
-      else if (CxCurFn >= 0) and (CxFnRet[CxCurFn].Cls >= 0) and (CxFnRet[CxCurFn].Ptr > 0) and
-              (ty.Cls >= 0) and (ty.Cls <> CxFnRet[CxCurFn].Cls) then
-        txt := '(' + CxTyC(CxFnRet[CxCurFn]) + ')(' + txt + ')';
-      if (CxCurFn >= 0) and (CxFnRet[CxCurFn].Cls >= 0) and (CxFnRet[CxCurFn].Ptr = 0) and
-         not CxFnRet[CxCurFn].Ref and CxClsNeedsDtor(CxFnRet[CxCurFn].Cls) then
-        CxErr('returning a ' + CxFnRet[CxCurFn].Base + ' (which has a destructor) by value needs a copy constructor, not supported yet');
-      if d = '' then CxEmit('return ' + txt + '; ')
+      else if (rt.Cls >= 0) and (rt.Ptr > 0) and (ty.Cls >= 0) and (ty.Cls <> rt.Cls) then
+        txt := '(' + CxTyC(rt) + ')(' + txt + ')';
+      if (d = '') and (rdecl = '') then CxEmit('return ' + txt + '; ')
       else if (CxCurFn >= 0) and (CxFnRetC[CxCurFn] = 'void') then
-        CxEmit('{ ' + txt + '; ' + d + 'return; } ')
+        CxEmit('{ ' + rdecl + txt + '; ' + d + 'return; } ')
       else
-        CxEmit('{ ' + CxFnRetC[CxCurFn] + ' __cx_rv = ' + txt + '; ' + d + 'return __cx_rv; } ');
+        CxEmit('{ ' + rdecl + CxFnRetC[CxCurFn] + ' __cx_rv = ' + txt + '; ' + d + 'return __cx_rv; } ');
       Exit;
     end;
     if (s = 'break') or (s = 'continue') then
@@ -2608,13 +2880,14 @@ end;
 { the base-class and member initialisation of a constructor of class c, from
   the init list in tokens a..b (empty when a > b) }
 function CxCtorInits(c, a, b: Integer): AnsiString;
-var i, e, f, fi, bc: Integer;
-    nm, args: AnsiString;
+var i, e, f, fi, bc, mark: Integer;
+    nm, args, decls, dtors: AnsiString;
     baseDone: Boolean;
     inited: array of Boolean;
     save: Integer;
 begin
   Result := '';
+  mark := CxTmpN;
   baseDone := False;
   SetLength(inited, CxFldN + 1);
   for i := 0 to CxFldN do inited[i] := False;
@@ -2632,11 +2905,16 @@ begin
       CxP := i + 1;
       CxParseArgs;
       CxP := save;
-      f := CxResolve(bc, 'ctor');
-      if f < 0 then CxErr('no constructor of ' + nm + ' takes these arguments');
-      args := CxCallArgs(f);
-      if args <> '' then args := ', ' + args;
-      Result := Result + CxFnMangled[f] + '((' + nm + ' *)this' + args + '); ';
+      if (CxArgN = 1) and CxIsObj(CxArgTy[0]) and CxIsBaseOf(bc, CxArgTy[0].Cls) then
+        Result := Result + CxObjInitFrom('(' + nm + ' *)this', bc, CxArgText[0], CxArgTy[0]) + '; '
+      else
+      begin
+        f := CxResolve(bc, 'ctor');
+        if f < 0 then CxErr('no constructor of ' + nm + ' takes these arguments');
+        args := CxCallArgs(f);
+        if args <> '' then args := ', ' + args;
+        Result := Result + CxFnMangled[f] + '((' + nm + ' *)this' + args + '); ';
+      end;
       baseDone := True;
     end;
     i := e + 1;
@@ -2666,6 +2944,9 @@ begin
       CxParseArgs;
       CxP := save;
       if (CxFldTy[fi].Cls >= 0) and (CxFldTy[fi].Ptr = 0) and not CxFldTy[fi].Ref and
+         (CxArgN = 1) and CxIsObj(CxArgTy[0]) and CxIsBaseOf(CxFldTy[fi].Cls, CxArgTy[0].Cls) then
+        Result := Result + CxObjInitFrom('&this->' + nm, CxFldTy[fi].Cls, CxArgText[0], CxArgTy[0]) + '; '
+      else if (CxFldTy[fi].Cls >= 0) and (CxFldTy[fi].Ptr = 0) and not CxFldTy[fi].Ref and
          CxClsNeedsCtor(CxFldTy[fi].Cls) then
       begin
         f := CxResolve(CxFldTy[fi].Cls, 'ctor');
@@ -2694,6 +2975,8 @@ begin
       if f < 0 then CxErr(CxFldTy[fi].Base + ' has no default constructor');
       Result := Result + CxFnMangled[f] + '(&this->' + CxFldName[fi] + '); ';
     end;
+  CxTmpCollect(mark, decls, dtors);
+  Result := decls + Result + dtors;
 end;
 
 { what a destructor of class c does after its body: members, then the base }
@@ -3183,6 +3466,44 @@ begin
     CxSetMangled(f);
     CxAddPend(f, -1, 1, 0);
   end;
+  { an implicit copy constructor when the base or a member has one }
+  if CxClsCopyFn(c) < 0 then
+  begin
+    k := 0;
+    if (baseC >= 0) and (CxClsCopyFn(baseC) >= 0) then k := 1;
+    for f := 0 to CxFldN - 1 do
+      if (CxFldCls[f] = c) and not CxFldStatic[f] and (CxFldTy[f].Cls >= 0) and
+         (CxFldTy[f].Ptr = 0) and not CxFldTy[f].Ref and (CxClsCopyFn(CxFldTy[f].Cls) >= 0) then
+        k := 1;
+    if k = 1 then
+    begin
+      f := CxNewFn;
+      CxFnCls[f] := c;
+      CxFnName[f] := 'cctor';
+      CxFnRet[f].Base := 'void';
+      CxFnRetC[f] := 'void';
+      CxTyClear(t);
+      t.Base := nm;
+      t.Cls := c;
+      t.Ref := True;
+      CxAddParam('o', t, nm + ' *o', '');
+      CxFnNParam[f] := 1;
+      CxFnSig[f] := '_cc';
+      CxFnMangled[f] := nm + '__cc';
+      CxAddPend(f, -1, 1, 0);
+    end;
+  end;
+  { this class's own by-value parameters of itself, now that it is complete }
+  if CxClsNontrivial(c) then
+    for f := 0 to CxFnN - 1 do
+      if CxFnCls[f] = c then
+        for k := CxFnParam0[f] to CxFnParam0[f] + CxFnNParam[f] - 1 do
+          if (CxParTy[k].Cls = c) and (CxParTy[k].Ptr = 0) and not CxParTy[k].Ref then
+          begin
+            CxParTy[k].Ref := True;
+            CxParTy[k].Byv := True;
+            CxParC[k] := nm + ' *' + CxParName[k];
+          end;
   { the struct: flattened base fields, the vptr, then our own }
   CxSyncLine(a);
   CxEmit('typedef struct ' + nm + ' ' + nm + '; struct ' + nm + ' { ');
@@ -3241,6 +3562,19 @@ begin
       CxBeginFn(f);
       CxEmit('void ' + CxFnMangled[f] + '(' + CxFnParamsC(f) + ') { ' + CxCtorInits(c, 1, 0) + '} ');
       CxEndFn;
+    end
+    else if CxFnName[f] = 'cctor' then
+    begin
+      { the bytes, then the base's and the members' own copies over them }
+      CxEmit('void ' + CxFnMangled[f] + '(' + nm + ' *this, ' + nm + ' *o) { *this = *o; ');
+      if (baseC >= 0) and (CxClsCopyFn(baseC) >= 0) then
+        CxEmit(CxCopyExpr('(' + CxClsName[baseC] + ' *)this', baseC, '(' + CxClsName[baseC] + ' *)o') + '; ');
+      for m := 0 to CxFldN - 1 do
+        if (CxFldCls[m] = c) and not CxFldStatic[m] and (CxFldTy[m].Cls >= 0) and
+           (CxFldTy[m].Ptr = 0) and not CxFldTy[m].Ref and (CxClsCopyFn(CxFldTy[m].Cls) >= 0) then
+          CxEmit(CxCopyExpr('&this->' + CxFldName[m], CxFldTy[m].Cls, '&o->' + CxFldName[m]) + '; ');
+      if CxClsHasVt[c] then CxEmit('this->__vptr = ' + nm + '__vtbl; ');
+      CxEmit('} ');
     end
     else
     begin
@@ -3362,7 +3696,7 @@ begin
     Dec(CxFnN);
     CxParN := CxFnParam0[f];
     f := ex;
-    if body >= 0 then CxReparseParams(f, lp, rp);
+    CxReparseParams(f, lp, rp);
   end;
   CxSetMangled(f);
   if body < 0 then
@@ -3795,6 +4129,7 @@ begin
   CxTypeNameN := 0; CxTagN := 0; CxClsN := 0; CxFldN := 0; CxFnN := 0; CxParN := 0;
   CxVtN := 0; CxVarN := 0; CxGlobN := 0; CxPendN := 0; CxTmpSeq := 0;
   CxCurCls := -1; CxCurFn := -1; CxCurIsDtor := False; CxInExternC := 0;
+  CxTmpN := 0; CxCondDepth := 0;
   CxLex(mainNm);
   CxNamespacePass;
   { pass 1: the harvest from C files, then the signatures of our own }
