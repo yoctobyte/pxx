@@ -8087,6 +8087,11 @@ var
   WriteFdWrapped  : Boolean; { inside IREmitWriteFdWrap's re-entry for a StdErr write node (see IRWriteNodeToStdErr) }
   CAttrPacked     : Boolean;
   CAttrAligned    : Boolean;
+  CAttrCleanupFn  : AnsiString;   { __attribute__((cleanup(fn))): rides to the next token }
+  CLexCleanTok    : array of Integer;      { ...recorded per token: the token after the attribute }
+  CLexCleanFn     : array of AnsiString;   {    and the function it names }
+  CLexCleanOff, CLexCleanLine: array of Integer;   { that token's SOffset and Line: indices move, these do not }
+  CLexCleanCount  : Integer;
   CAttrAlignValue : Integer;
   CLexSawInline   : Boolean;   { `inline`/`__inline`/`__inline__` was dropped before the next token: rides it as CAttrFlags bit $400 }
   CAttrGnuInline  : Boolean;   { __attribute__((gnu_inline)): rides the next token as CAttrFlags bit $800 }
@@ -8343,7 +8348,7 @@ var
     bug-a-the-token-pool-stores-text-only-for-identifiers-and-strings }
   TokSrcOff : array of Integer;
   TokSrcLen : array of Integer;
-  CAttrFlags : array of Word;   { bits 0..7 below; 256 = constructor, 512 = destructor (CAttrCtor); $4000 = naked; $8000 = a `volatile` was dropped before this token }
+  CAttrFlags : array of Word;   { bits 0..7 below; 256 = constructor, 512 = destructor (CAttrCtor); $2000 = carries __attribute__((cleanup)); $4000 = naked; $8000 = a `volatile` was dropped before this token }
   CAttrAlignValues : array of Integer;
   TokCount   : Integer;
   TokCapacity : Integer;   { current allocated length of the token parallel arrays (grown by EnsureTokCapacity) }

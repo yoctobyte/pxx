@@ -12,6 +12,7 @@ AN_ADDR Left elemNode
 AN_ADDR Left fieldNode
 AN_ADDR Left fraIdn
 AN_ADDR Left identNode
+AN_ADDR Left idn
 AN_ADDR Left lv
 AN_ADDR Left node
 AN_ADDR Left operand
@@ -132,6 +133,7 @@ AN_ARG Left acc
 AN_ARG Left addr1
 AN_ARG Left addr2
 AN_ARG Left addrNode
+AN_ARG Left adr
 AN_ARG Left an
 AN_ARG Left arg1
 AN_ARG Left arg2
@@ -757,6 +759,7 @@ AN_CALL Left a
 AN_CALL Left a0
 AN_CALL Left a1
 AN_CALL Left aA
+AN_CALL Left arg
 AN_CALL Left arg0
 AN_CALL Left argA
 AN_CALL Left argHead
@@ -1286,6 +1289,7 @@ AN_SEQ Left ASTLeft[lq]
 AN_SEQ Left CWrapStaticInitOnce(head)
 AN_SEQ Left GenMakeAssign(GenMakeIdent(tmpSym, Syms[tmpSym].TypeKind), CloneAST(destNode))
 AN_SEQ Left GenMakeAssign(destNode, GenMakeIdent(tmpSym, Syms[tmpSym].TypeKind))
+AN_SEQ Left Result
 AN_SEQ Left asgN
 AN_SEQ Left asmAsn
 AN_SEQ Left asn
@@ -1295,6 +1299,7 @@ AN_SEQ Left call
 AN_SEQ Left callNode
 AN_SEQ Left cp
 AN_SEQ Left declNode
+AN_SEQ Left exprNode
 AN_SEQ Left fnAssign
 AN_SEQ Left fnLoop
 AN_SEQ Left forcAssign
@@ -1302,6 +1307,7 @@ AN_SEQ Left forcLoop
 AN_SEQ Left frAsn
 AN_SEQ Left ifn
 AN_SEQ Left initAssignNode
+AN_SEQ Left jump
 AN_SEQ Left lab
 AN_SEQ Left lblNode
 AN_SEQ Left nd
@@ -1316,6 +1322,7 @@ AN_SEQ Left strAssign
 AN_SEQ Left strLoop
 AN_SEQ Left wAssign
 AN_SEQ Right -1
+AN_SEQ Right ASTLeft[Result]
 AN_SEQ Right AllocNode(AN_SEQ)
 AN_SEQ Right GenMakeSeq(ex, -1)
 AN_SEQ Right asmSeq

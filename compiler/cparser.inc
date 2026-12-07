@@ -14151,10 +14151,136 @@ begin
   ASTTk[Result] := tk;
 end;
 
+{ ---- __attribute__((cleanup(fn))) on locals ---------------------------------------
+  Each such local is registered with the block depth it was declared at;
+  fn(&v) runs, last declared first, when its block ends, and before a
+  return (after the value is computed), break or continue that leaves it.
+  A goto out of the block does not run it (gcc does) -- not done yet.
+  bug-c-the-cleanup-attribute-was-ignored }
+var
+  CCleanSym, CCleanProc, CCleanDepth: array of Integer;
+  CCleanN: Integer;
+  CLoopDepthStk: array of Integer;
+  CLoopDepthN: Integer;
+
+procedure CCleanRegister(tokA, tokB, symMark: Integer);
+var e, k, s, j, dir: Integer;
+    nm: AnsiString;
+    fwd: Boolean;
+    claimed: array of Boolean;
+begin
+  if tokB <= tokA then Exit;
+  SetLength(claimed, tokB - tokA);
+  for j := 0 to tokB - tokA - 1 do claimed[j] := False;
+  for e := 0 to CLexCleanCount - 1 do
+  begin
+    { the token the attribute rode on, found by its place in the source:
+      token indices move after lexing (headers are spliced in) }
+    k := -1;
+    for j := tokA to tokB - 1 do
+      if (k < 0) and ((CAttrFlags[j] and $2000) <> 0) and (Tokens[j].SOffset = CLexCleanOff[e]) and
+         (Tokens[j].Line = CLexCleanLine[e]) and not claimed[j - tokA] then k := j;
+    { operator tokens share SOffset 0: each flagged token serves one entry }
+    if k >= 0 then claimed[k - tokA] := True;
+    if k >= 0 then
+    begin
+      { the declarator it belongs to: after the name (`v __attribute__ =`)
+        it names the identifier before it, else the next one }
+      fwd := not ((Tokens[k].Kind = tkSemicolon) or (Tokens[k].Kind = tkComma) or
+                  (Tokens[k].Kind = tkAssign));
+      s := -1;
+      if fwd then dir := 1 else dir := -1;
+      if not fwd then k := k - 1;
+      while (s < 0) and (k >= tokA) and (k < tokB) do
+      begin
+        if Tokens[k].Kind = tkIdent then
+        begin
+          nm := GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen);
+          for j := SymCount - 1 downto symMark do
+            if (s < 0) and (Syms[j].Name = nm) then s := j;
+        end;
+        k := k + dir;
+      end;
+      if s < 0 then
+        Error('C: __attribute__((cleanup(' + CLexCleanFn[e] + '))) names no variable of this declaration');
+      j := FindProc(CLexCleanFn[e]);
+      if j < 0 then
+        Error('C: cleanup function ' + CLexCleanFn[e] + ' must be declared before its use');
+      if CCleanN >= Length(CCleanSym) then
+      begin
+        SetLength(CCleanSym, CCleanN * 2 + 16);
+        SetLength(CCleanProc, CCleanN * 2 + 16);
+        SetLength(CCleanDepth, CCleanN * 2 + 16);
+      end;
+      CCleanSym[CCleanN] := s;
+      CCleanProc[CCleanN] := j;
+      CCleanDepth[CCleanN] := CBlockDepth;
+      Inc(CCleanN);
+    end;
+  end;
+end;
+
+{ the calls for every registered local deeper than depth, newest first, as an
+  AN_SEQ chain (first in head, last in tail); head = -1 when none }
+procedure CCleanCalls(depth: Integer; var head, tail: Integer);
+var i, idn, adr, arg, call, seq: Integer;
+begin
+  head := -1;
+  tail := -1;
+  for i := CCleanN - 1 downto 0 do
+    if CCleanDepth[i] > depth then
+    begin
+      idn := AllocNode(AN_IDENT);
+      ASTIVal[idn] := CCleanSym[i];
+      ASTTk[idn] := Ord(Syms[CCleanSym[i]].TypeKind);
+      adr := AllocNode(AN_ADDR);
+      ASTLeft[adr] := idn;
+      ASTIVal[adr] := ResolveNodeRec(idn);
+      ASTTk[adr] := Ord(tyPointer);
+      arg := AllocNode(AN_ARG);
+      ASTLeft[arg] := adr;
+      ASTRight[arg] := -1;
+      call := AllocNode(AN_CALL);
+      ASTIVal[call] := CCleanProc[i];
+      ASTTk[call] := Ord(Procs[CCleanProc[i]].RetType);
+      ASTLeft[call] := arg;
+      seq := AllocNode(AN_SEQ);
+      ASTLeft[seq] := call;
+      ASTRight[seq] := -1;
+      if head < 0 then head := seq else ASTRight[tail] := seq;
+      tail := seq;
+    end;
+end;
+
+{ a jump statement with the cleanups it leaves run first: a block }
+function CCleanWrapJump(depth, jump: Integer): Integer;
+var head, tail, seq: Integer;
+begin
+  CCleanCalls(depth, head, tail);
+  if head < 0 then
+  begin
+    Result := jump;
+    Exit;
+  end;
+  seq := AllocNode(AN_SEQ);
+  ASTLeft[seq] := jump;
+  ASTRight[seq] := -1;
+  ASTRight[tail] := seq;
+  Result := AllocNode(AN_BLOCK);
+  ASTLeft[Result] := head;
+end;
+
+{ forget the registrations of a block that has ended }
+procedure CCleanPop(depth: Integer);
+begin
+  while (CCleanN > 0) and (CCleanDepth[CCleanN - 1] > depth) do Dec(CCleanN);
+end;
+
 function ParseCStatementAST: Integer;
 var node, exprNode, seq, seq2, blk, labOff, labLen: Integer;
     asmSections, asmStart, asmLen, asmI, asmSeq, asmAsn: Integer; asmEmpty: Boolean;   { GCC inline asm }
     asmGotoSym, asmGotoIdx, asmGotoIdn: Integer;   { asm goto: its hidden exit index (CAsmGotoRewrite) }
+    stmtTok, cleanMark, retTmp, rTail: Integer;   { cleanup(fn): the statement's first token, SymCount before it }
     localSawStatic: Boolean;   { a block-scope `static`, wherever it sat among the storage classes }
     localSawThread: Boolean;   { a block-scope `__thread`/`_Thread_local`, likewise. Recorded ONLY to warn: see CWarnFuncScopeThreadLocal }
     bsMark: Integer;   { SymCount before a block-scope static declaration: CNoteBlockStatics }
@@ -14163,6 +14289,7 @@ var node, exprNode, seq, seq2, blk, labOff, labLen: Integer;
 begin
   Result := -1;
   if CurTok.Kind = tkEOF then Exit;   { the enclosing CBlockContinues refuses it }
+  stmtTok := TokPos - 1;
 
   { empty statement }
   if CurTok.Kind = tkSemicolon then
@@ -14369,8 +14496,10 @@ begin
   if IsCTypeTok then
   begin
     CLocalStaticDecl := False;
+    cleanMark := SymCount;
     Result := ParseCLocalDeclAST;
     AllocMinAlign := 0;
+    if CLexCleanCount > 0 then CCleanRegister(stmtTok, TokPos - 1, cleanMark);
     Exit;
   end;
 
@@ -14394,15 +14523,63 @@ begin
       ASTLeft[node] := -1;
     Eat(tkSemicolon);
     Result := node;
+    if CCleanN > 0 then
+    begin
+      { the value first, into a temporary; then the cleanups; then return it }
+      if ASTLeft[node] >= 0 then
+      begin
+        if Procs[CurProc].RetType = tyRecord then
+          Error('C: returning a struct past a __attribute__((cleanup)) variable is not supported yet');
+        retTmp := AllocVar('', Procs[CurProc].RetType);
+        exprNode := AllocNode(AN_ASSIGN);
+        blk := AllocNode(AN_IDENT);
+        ASTIVal[blk] := retTmp;
+        ASTTk[blk] := Ord(Procs[CurProc].RetType);
+        ASTLeft[exprNode] := blk;
+        ASTRight[exprNode] := ASTLeft[node];
+        ASTTk[exprNode] := Ord(Procs[CurProc].RetType);
+        seq := AllocNode(AN_IDENT);
+        ASTIVal[seq] := retTmp;
+        ASTTk[seq] := Ord(Procs[CurProc].RetType);
+        ASTLeft[node] := seq;
+        Result := CCleanWrapJump(0, node);
+        seq := AllocNode(AN_SEQ);
+        ASTLeft[seq] := exprNode;
+        if ASTKind[Result] = AN_BLOCK then
+        begin
+          ASTRight[seq] := ASTLeft[Result];
+          ASTLeft[Result] := seq;
+        end
+        else
+        begin
+          seq2 := AllocNode(AN_SEQ);
+          ASTLeft[seq2] := Result;
+          ASTRight[seq2] := -1;
+          ASTRight[seq] := seq2;
+          Result := AllocNode(AN_BLOCK);
+          ASTLeft[Result] := seq;
+        end;
+      end
+      else
+        Result := CCleanWrapJump(0, node);
+    end;
     Exit;
   end;
 
   if CurTok.Kind = tkIf then begin Result := ParseCIfAST; Exit; end;
-  if CurTok.Kind = tkWhile then begin Result := ParseCWhileAST; Exit; end;
-  if CurTok.Kind = tkFor then begin Result := ParseCForAST; Exit; end;
-  if CurTok.Kind = tkDo then begin Result := ParseCDoWhileAST; Exit; end;
-  if (CurTok.Kind = tkIdent) and (CurTok.SVal = 'switch') then
-  begin Result := ParseCSwitchAST; Exit; end;
+  if (CurTok.Kind = tkWhile) or (CurTok.Kind = tkFor) or (CurTok.Kind = tkDo) or
+     ((CurTok.Kind = tkIdent) and (CurTok.SVal = 'switch')) then
+  begin
+    if CLoopDepthN >= Length(CLoopDepthStk) then SetLength(CLoopDepthStk, CLoopDepthN * 2 + 16);
+    CLoopDepthStk[CLoopDepthN] := CBlockDepth;
+    Inc(CLoopDepthN);
+    if CurTok.Kind = tkWhile then Result := ParseCWhileAST
+    else if CurTok.Kind = tkFor then Result := ParseCForAST
+    else if CurTok.Kind = tkDo then Result := ParseCDoWhileAST
+    else Result := ParseCSwitchAST;
+    Dec(CLoopDepthN);
+    Exit;
+  end;
 
   { `case CONST:` / `default:` labels inside a switch body — emitted as marker
     nodes that the switch lowering turns into dispatch targets. }
@@ -14765,12 +14942,16 @@ begin
   begin
     Next; Eat(tkSemicolon);
     Result := AllocNode(AN_BREAK);
+    if (CCleanN > 0) and (CLoopDepthN > 0) then
+      Result := CCleanWrapJump(CLoopDepthStk[CLoopDepthN - 1], Result);
     Exit;
   end;
   if CurTok.Kind = tkContinue then
   begin
     Next; Eat(tkSemicolon);
     Result := AllocNode(AN_CONTINUE);
+    if (CCleanN > 0) and (CLoopDepthN > 0) then
+      Result := CCleanWrapJump(CLoopDepthStk[CLoopDepthN - 1], Result);
     Exit;
   end;
 
@@ -14815,6 +14996,17 @@ begin
         ASTRight[lastSeq] := seqNode;
       lastSeq := seqNode;
     end;
+  end;
+  { this block's cleanup(fn) locals, newest first }
+  if CCleanN > 0 then
+  begin
+    CCleanCalls(CBlockDepth - 1, hh, hj);
+    if hh >= 0 then
+    begin
+      if lastSeq = -1 then ASTLeft[blockNode] := hh else ASTRight[lastSeq] := hh;
+      lastSeq := hj;
+    end;
+    CCleanPop(CBlockDepth - 1);
   end;
   Expect(tkEnd, '}');
   CTagLeaveBlock(tagMark);
@@ -14891,6 +15083,7 @@ begin
     end;
   end;
   Expect(tkEnd, '}');
+  CCleanPop(CBlockDepth - 1);
   CTagLeaveBlock(tagMark);
   CLocalLabCount := labMark;
   { A LABELLED last statement (`out: 1;`, the local-label idiom) arrives as

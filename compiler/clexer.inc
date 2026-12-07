@@ -215,6 +215,25 @@ begin
   end;
 end;
 
+{ the function named by cleanup(fn) / __cleanup__(fn) in attribute text s }
+function CAttrCleanupOf(const s: AnsiString): AnsiString;
+var i, k: Integer;
+begin
+  Result := '';
+  i := Pos('cleanup', s);
+  if i = 0 then Exit;
+  k := i + 7;
+  while (k <= Length(s)) and (s[k] in ['_', ' ', #9, #10, #13]) do Inc(k);
+  if (k > Length(s)) or (s[k] <> '(') then Exit;
+  Inc(k);
+  while (k <= Length(s)) and (s[k] in [' ', #9, #10, #13]) do Inc(k);
+  while (k <= Length(s)) and (s[k] in ['a'..'z', 'A'..'Z', '0'..'9', '_', '$']) do
+  begin
+    Result := Result + s[k];
+    Inc(k);
+  end;
+end;
+
 function CAttrAlignedValueOf(const s: AnsiString): Integer;
 var i, j, v: Integer;
 begin
@@ -666,6 +685,12 @@ begin
           else if (CAttrModeName(attrText) = 'word') or (CAttrModeName(attrText) = 'pointer') then
             CAttrModeBytes := TARGET_PTR_SIZE;
           if CAttrHasWord(attrText, 'weak') then CAttrWeak := True;
+          { cleanup(fn): fn(&v) when v leaves its scope (gcc). It was read and
+            dropped, so the function never ran -- glib's g_autoptr leaked and a
+            lock guard never unlocked. The name comes from the original text
+            (attrText is lowercased). bug-c-the-cleanup-attribute-was-ignored }
+          if CAttrHasWord(attrText, 'cleanup') or CAttrHasWord(attrText, '__cleanup__') then
+            CAttrCleanupFn := CAttrCleanupOf(Copy(Source, attrStart, Length(attrText)));
           { visibility("hidden") was skipped: the symbol stayed DEFAULT, where
             gcc marks it HIDDEN (rump repro s09). bug-c-visibility-attribute-was-ignored }
           if CAttrHasWord(attrText, 'visibility') or CAttrHasWord(attrText, '__visibility__') then
@@ -1704,6 +1729,8 @@ var off, len, i: Integer; k: TTokenKind;
 begin
   CLexParenDepth := 0; CLexAtomicTop := 0;
   CLexAliasCount := 0;
+  CLexCleanCount := 0;
+  CAttrCleanupFn := '';
   CAttrPacked := False;
   CAttrAligned := False;
   CAttrAlignValue := 0;
@@ -1729,6 +1756,21 @@ begin
     CAttrFlags[TokCount] := 0;
     if CAttrPacked then CAttrFlags[TokCount] := CAttrFlags[TokCount] or 1;
     if CAttrAligned then CAttrFlags[TokCount] := CAttrFlags[TokCount] or 2;
+    if CAttrCleanupFn <> '' then
+    begin
+      if CLexCleanCount >= Length(CLexCleanTok) then
+      begin
+        SetLength(CLexCleanTok, CLexCleanCount * 2 + 16);
+        SetLength(CLexCleanFn, CLexCleanCount * 2 + 16);
+        SetLength(CLexCleanOff, CLexCleanCount * 2 + 16);
+        SetLength(CLexCleanLine, CLexCleanCount * 2 + 16);
+      end;
+      CLexCleanTok[CLexCleanCount] := TokCount;
+      CAttrFlags[TokCount] := CAttrFlags[TokCount] or $2000;   { carries a cleanup(fn) }
+      CLexCleanFn[CLexCleanCount] := CAttrCleanupFn;
+      Inc(CLexCleanCount);
+      CAttrCleanupFn := '';
+    end;
     if CLexUnsignedSuffix then CAttrFlags[TokCount] := CAttrFlags[TokCount] or 4;
     if CLexLongCount >= 1 then CAttrFlags[TokCount] := CAttrFlags[TokCount] or 16;
     if CLexLongCount >= 2 then CAttrFlags[TokCount] := CAttrFlags[TokCount] or 32;
@@ -1832,6 +1874,11 @@ begin
       Tokens[TokCount].SOffset := 0;
       Tokens[TokCount].SLen    := 0;
     end;
+    if (CLexCleanCount > 0) and (CLexCleanTok[CLexCleanCount - 1] = TokCount) then
+    begin
+      CLexCleanOff[CLexCleanCount - 1] := Tokens[TokCount].SOffset;
+      CLexCleanLine[CLexCleanCount - 1] := Tokens[TokCount].Line;
+    end;
     Inc(TokCount); EnsureTokCapacity(TokCount+1);
   until k = tkEOF;
   { The C region ENDS HERE, and saying so is what keeps its tkEOF alive.
@@ -1905,6 +1952,21 @@ begin
     CAttrFlags[TokCount] := 0;
     if CAttrPacked then CAttrFlags[TokCount] := CAttrFlags[TokCount] or 1;
     if CAttrAligned then CAttrFlags[TokCount] := CAttrFlags[TokCount] or 2;
+    if CAttrCleanupFn <> '' then
+    begin
+      if CLexCleanCount >= Length(CLexCleanTok) then
+      begin
+        SetLength(CLexCleanTok, CLexCleanCount * 2 + 16);
+        SetLength(CLexCleanFn, CLexCleanCount * 2 + 16);
+        SetLength(CLexCleanOff, CLexCleanCount * 2 + 16);
+        SetLength(CLexCleanLine, CLexCleanCount * 2 + 16);
+      end;
+      CLexCleanTok[CLexCleanCount] := TokCount;
+      CAttrFlags[TokCount] := CAttrFlags[TokCount] or $2000;   { carries a cleanup(fn) }
+      CLexCleanFn[CLexCleanCount] := CAttrCleanupFn;
+      Inc(CLexCleanCount);
+      CAttrCleanupFn := '';
+    end;
     if CLexUnsignedSuffix then CAttrFlags[TokCount] := CAttrFlags[TokCount] or 4;
     if CLexLongCount >= 1 then CAttrFlags[TokCount] := CAttrFlags[TokCount] or 16;
     if CLexLongCount >= 2 then CAttrFlags[TokCount] := CAttrFlags[TokCount] or 32;
@@ -2001,6 +2063,11 @@ begin
       TokChars[TokCharLen] := sval[i];
       Inc(TokCharLen);
       Inc(i);
+    end;
+    if (CLexCleanCount > 0) and (CLexCleanTok[CLexCleanCount - 1] = TokCount) then
+    begin
+      CLexCleanOff[CLexCleanCount - 1] := Tokens[TokCount].SOffset;
+      CLexCleanLine[CLexCleanCount - 1] := Tokens[TokCount].Line;
     end;
     Inc(TokCount); EnsureTokCapacity(TokCount+1);
   until k = tkEOF;

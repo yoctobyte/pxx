@@ -266,3 +266,17 @@ Where a source-to-C rewrite runs out -- refused by name, never miscompiled:
 - The standard library: a library, not a language feature; out of scope.
 - Template specialisation, member templates, dependent names
   (`typename T::x`): extend the token-level instantiation.
+
+### 2026-12-07 (claude-dupwt): the macro side -- lib/crtl/include/cxxmacros.h
+
+The same idioms for plain C, by hand, with macros: classes and single
+inheritance (base first), vtables and virtual calls, a virtual
+destructor, new/delete, scope-bound destruction (CX_SCOPED, on
+__attribute__((cleanup)) -- which pxx ignored until
+bug-c-the-cleanup-attribute-was-ignored), a vector "template" by token
+pasting, generic max/min/swap on __typeof__, overloading on _Generic,
+exceptions on setjmp/longjmp with rethrow, namespaces. The header lists
+where macros stop: nothing implicit (this, ctor/dtor calls, upcasts to a
+further base), no operators or access control, a throw runs no
+destructors, templates are instantiated by hand. Row c_cxxmacros
+(test/c_cxx_macros.c), equal to gcc.

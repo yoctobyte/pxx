@@ -20488,6 +20488,20 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cpp_ops: g++ absent, NOT verified ==="; \
 	fi
+	@# __attribute__((cleanup)) on locals, equal to gcc
+	./$(COMPILER) test/c_attribute_cleanup.c $(TESTTMP)/c_cleanup > /dev/null
+	@if gcc -w -o $(TESTTMP)/c_cleanup_gcc test/c_attribute_cleanup.c 2>/dev/null; then \
+	  tools/expect_same.sh c_cleanup "$$($(TESTTMP)/c_cleanup)" "$$($(TESTTMP)/c_cleanup_gcc)" || exit 1; \
+	else \
+	  echo "=== c_cleanup: gcc absent, NOT verified ==="; \
+	fi
+	@# cxxmacros.h: C++ idioms in C, equal to gcc
+	./$(COMPILER) test/c_cxx_macros.c $(TESTTMP)/c_cxxmacros > /dev/null
+	@if gcc -w -idirafter lib/crtl/include -o $(TESTTMP)/c_cxxmacros_gcc test/c_cxx_macros.c 2>/dev/null; then \
+	  tools/expect_same.sh c_cxxmacros "$$($(TESTTMP)/c_cxxmacros)" "$$($(TESTTMP)/c_cxxmacros_gcc)" || exit 1; \
+	else \
+	  echo "=== c_cxxmacros: gcc absent, NOT verified ==="; \
+	fi
 	@# returning a struct-valued statement expression (the C++ frontend's temporaries)
 	./$(COMPILER) test/c_return_struct_stmt_expr.c $(TESTTMP)/c_retstructse > /dev/null
 	@tools/expect_same.sh c_retstructse "$$($(TESTTMP)/c_retstructse)" "3 4 9 10 1"
