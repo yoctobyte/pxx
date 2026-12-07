@@ -1265,8 +1265,32 @@ var
   CxArgLval: array of Boolean;
   CxArgN: Integer;
 
+{ does class c (or a base) have a conversion operator? }
+function CxHasConv(c: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  while c >= 0 do
+  begin
+    for k := 0 to CxFnN - 1 do
+      if (CxFnCls[k] = c) and (Copy(CxFnName[k], 1, 15) = 'operator_conv__') then
+      begin
+        Result := True;
+        Exit;
+      end;
+    c := CxClsBase[c];
+  end;
+end;
+
 function CxArgScore(const a: TCxTy; const p: TCxTy): Integer;
 begin
+  { an object to a non-class parameter: a user-defined conversion, ranked last }
+  if (a.Cls >= 0) and (a.Ptr = 0) and not ((p.Cls >= 0) and (p.Ptr = 0)) and (p.Base <> '') and
+     CxHasConv(a.Cls) then
+  begin
+    Result := 0;
+    Exit;
+  end;
   { a reference parameter binds the argument's own type }
   if (a.Base = '') then begin Result := 1; Exit; end;
   if (a.Base = p.Base) and (a.Ptr = p.Ptr) then begin Result := 4; Exit; end;
@@ -1400,10 +1424,28 @@ end;
 
 { convert an argument for a parameter of type p: a class pointer to a base
   class pointer is cast; a reference parameter takes the address }
+function CxConvObj(var txt: AnsiString; var ty: TCxTy; const want: TCxTy): Boolean; forward;
+
 function CxConvArg(const txt: AnsiString; const a: TCxTy; lval: Boolean; const p: TCxTy): AnsiString;
 var pt, aa: TCxTy;
     k: Integer;
+    ctxt: AnsiString;
+    cty: TCxTy;
 begin
+  if (a.Cls >= 0) and (a.Ptr = 0) and not ((p.Cls >= 0) and (p.Ptr = 0)) and (p.Base <> '') and
+     not ((p.Cls >= 0) and p.Ref) then
+  begin
+    ctxt := txt;
+    cty := a;
+    cty.Lval := lval;
+    pt := p;
+    pt.Ref := False;
+    if CxConvObj(ctxt, cty, pt) then
+    begin
+      Result := CxConvArg(ctxt, cty, cty.Lval, p);
+      Exit;
+    end;
+  end;
   if p.Byv then
   begin
     { by value, non-trivial: the address of a caller-owned copy, destroyed at
@@ -1592,6 +1634,69 @@ end;
 function CxIsObj(const t: TCxTy): Boolean;
 begin
   Result := (t.Cls >= 0) and (t.Ptr = 0);
+end;
+
+{ an object converted by its class's conversion operator: the one returning
+  want exactly if there is one, else the only one (or the first arithmetic one
+  when want is arithmetic or empty). False if the class has none. }
+function CxConvObj(var txt: AnsiString; var ty: TCxTy; const want: TCxTy): Boolean;
+var k, c, best, nArith: Integer;
+    sN: Integer;
+    sText: array of AnsiString;
+    sTy: array of TCxTy;
+    sL: array of Boolean;
+    recv: AnsiString;
+    direct: Boolean;
+begin
+  Result := False;
+  if not CxIsObj(ty) then Exit;
+  best := -1;
+  nArith := 0;
+  c := ty.Cls;
+  while (c >= 0) and (best < 0) do
+  begin
+    for k := 0 to CxFnN - 1 do
+      if (CxFnCls[k] = c) and (Copy(CxFnName[k], 1, 15) = 'operator_conv__') then
+      begin
+        if (CxFnRet[k].Base = want.Base) and (CxFnRet[k].Ptr = want.Ptr) and (want.Base <> '') then
+          best := k
+        else if (best < 0) and (nArith = 0) then
+        begin
+          best := k;
+          if (CxFnRet[k].Ptr = 0) and (CxFnRet[k].Cls < 0) then Inc(nArith);
+        end;
+      end;
+    c := CxClsBase[c];
+  end;
+  if best < 0 then Exit;
+  sN := CxArgN;
+  SetLength(sText, sN + 1);
+  SetLength(sTy, sN + 1);
+  SetLength(sL, sN + 1);
+  for k := 0 to sN - 1 do
+  begin
+    sText[k] := CxArgText[k];
+    sTy[k] := CxArgTy[k];
+    sL[k] := CxArgLval[k];
+  end;
+  direct := not ty.Ref;
+  recv := CxAddrOf(txt, ty);
+  CxArgN := 0;
+  CxMethodInvoke(recv, ty.Cls, CxFnName[best], direct, txt, ty);
+  CxArgN := sN;
+  for k := 0 to sN - 1 do
+  begin
+    CxArgText[k] := sText[k];
+    CxArgTy[k] := sTy[k];
+    CxArgLval[k] := sL[k];
+  end;
+  if ty.Ref then
+  begin
+    txt := '(*' + txt + ')';
+    ty.Ref := False;
+    ty.Lval := True;
+  end;
+  Result := True;
 end;
 
 { an overloaded operator applied to operands (nArgs = 1 or 2; for a postfix
@@ -1872,6 +1977,7 @@ begin
     CxExprComma(inner, ty);
     if not CxIsP(CxP, ')') then CxErr('expected ")"');
     Inc(CxP);
+    if CxIsObj(ty) and not CxIsObj(t) and not t.Ref then CxConvObj(inner, ty, t);
     if t.Ref then
     begin
       t.Ref := False;
@@ -2193,9 +2299,10 @@ begin
     CxExprUnary(inner, ty);
     if CxIsObj(ty) then
     begin
-      if not CxTryOp(op, 1, inner, '', ty, ty, False, txt, ty) then
+      if CxTryOp(op, 1, inner, '', ty, ty, False, txt, ty) then Exit;
+      CxTyClear(t);
+      if (op = '++') or (op = '--') or not CxConvObj(inner, ty, t) then
         CxErr('class ' + ty.Base + ' has no operator' + op);
-      Exit;
     end;
     txt := op + inner;
     if op = '!' then begin CxTyClear(ty); ty.Base := '_Bool'; end;
@@ -2272,6 +2379,7 @@ begin
         Exit;
       end;
       CxExprUnary(tmp, ty);
+      if CxIsObj(ty) and not CxIsObj(t) then CxConvObj(tmp, ty, t);
       txt := '(' + inner + ')' + tmp;
       ty := t;
       Exit;
@@ -2320,7 +2428,7 @@ end;
 
 procedure CxExprBin(minPrec: Integer; var txt: AnsiString; var ty: TCxTy);
 var op, rtxt: AnsiString;
-    rty: TCxTy;
+    rty, want: TCxTy;
     p: Integer;
 begin
   CxExprUnary(txt, ty);
@@ -2335,9 +2443,12 @@ begin
     if (op = '&&') or (op = '||') then Dec(CxCondDepth);
     if CxIsObj(ty) or CxIsObj(rty) then
     begin
-      if not CxTryOp(op, 2, txt, rtxt, ty, rty, False, txt, ty) then
+      if CxTryOp(op, 2, txt, rtxt, ty, rty, False, txt, ty) then Continue;
+      CxTyClear(want);
+      if CxIsObj(ty) and not CxConvObj(txt, ty, want) then
         CxErr('no operator' + op + ' for ' + ty.Base + ' and ' + rty.Base);
-      Continue;
+      if CxIsObj(rty) and not CxConvObj(rtxt, rty, want) then
+        CxErr('no operator' + op + ' for ' + ty.Base + ' and ' + rty.Base);
     end;
     txt := txt + ' ' + op + ' ' + rtxt;
     ty.Lval := False;
@@ -2386,7 +2497,7 @@ end;
 
 procedure CxExprAssign(var txt: AnsiString; var ty: TCxTy);
 var op, rtxt: AnsiString;
-    rty: TCxTy;
+    rty, want: TCxTy;
 begin
   CxExprCond(txt, ty);
   op := CxT(CxP);
@@ -2401,6 +2512,12 @@ begin
       if not CxTryOp(op, 2, txt, rtxt, ty, rty, False, txt, ty) then
         CxErr('no operator' + op + ' for ' + ty.Base + ' and ' + rty.Base);
       Exit;
+    end;
+    if CxIsObj(rty) and not CxIsObj(ty) then
+    begin
+      want := ty;
+      want.Ref := False;
+      CxConvObj(rtxt, rty, want);
     end;
     if (op = '=') and (ty.Cls >= 0) and (rty.Cls >= 0) and (ty.Ptr > 0) and (ty.Ptr = rty.Ptr) and
        (ty.Cls <> rty.Cls) then
@@ -2899,6 +3016,7 @@ begin
         else
         begin
           CxExprAssign(itxt, it);
+          if CxIsObj(it) and not CxIsObj(t) then CxConvObj(itxt, it, t);
           if (t.Cls >= 0) and (it.Cls >= 0) and (t.Ptr > 0) and (t.Ptr = it.Ptr) and (t.Cls <> it.Cls) then
             itxt := '(' + CxTyC(t) + ')(' + itxt + ')';
           CxEmit(' = ' + itxt);
@@ -2963,13 +3081,19 @@ end;
 
 procedure CxCondExpr(isSwitch: Boolean);
 var txt: AnsiString;
-    ty: TCxTy;
+    ty, want: TCxTy;
     mark: Integer;
 begin
   if not CxIsP(CxP, '(') then CxErr('expected "("');
   Inc(CxP);
   mark := CxTmpN;
   CxExprComma(txt, ty);
+  if CxIsObj(ty) then
+  begin
+    CxTyClear(want);
+    if isSwitch then want.Base := 'int' else want.Base := '_Bool';
+    CxConvObj(txt, ty, want);
+  end;
   if not CxIsP(CxP, ')') then CxErr('expected ")"');
   Inc(CxP);
   CxEmit('(' + CxCondWrap(txt, mark, isSwitch) + ') ');
@@ -3105,6 +3229,8 @@ begin
       Inc(CxP);
       CxTyClear(rt);
       if CxCurFn >= 0 then rt := CxFnRet[CxCurFn];
+      if CxIsObj(ty) and not CxIsObj(rt) and not rt.Ref and (rt.Base <> '') and (rt.Base <> 'void') then
+        CxConvObj(txt, ty, rt);
       if (rt.Cls >= 0) and (rt.Ptr = 0) and not rt.Ref and CxClsNontrivial(rt.Cls) then
       begin
         { a non-trivial class by value: a named local is returned in place
@@ -5982,6 +6108,85 @@ begin
   CxTokN := n;
 end;
 
+{ ---- conversion operators -------------------------------------------------------
+  `operator T() const` is renamed on tokens into the ordinary method
+  `T operator_conv__T() const` (out of class: `T C::operator_conv__T()`), and
+  CxConvObj calls it wherever an object meets a scalar: an operator with no
+  overload, a condition, a cast, an initialiser, an assignment, an argument, a
+  return. }
+function CxConvName(const L: TCxTokList; a, b: Integer): AnsiString;
+var k: Integer;
+begin
+  Result := 'operator_conv_';
+  for k := a to b do
+    if L[k].Kind = CXK_IDENT then
+    begin
+      if L[k].S <> 'const' then Result := Result + '_' + L[k].S;
+    end
+    else if L[k].S = '*' then Result := Result + 'P'
+    else if L[k].S = '&' then Result := Result + 'R';
+end;
+
+procedure CxConversionPass;
+var i, j, k, n, ins, lp, m: Integer;
+    any: Boolean;
+    L, O: TCxTokList;
+    oCnt: Integer;
+    nm: AnsiString;
+begin
+  any := False;
+  for i := 0 to CxTokN - 2 do
+    if (CxTokKind[i] = CXK_IDENT) and (CxTokS[i] = 'operator') and CxFileLower[CxTokFile[i]] and
+       (CxTokKind[i + 1] = CXK_IDENT) and (CxTokS[i + 1] <> 'new') and (CxTokS[i + 1] <> 'delete') then
+      any := True;
+  if not any then Exit;
+  n := 0;
+  SetLength(L, 0);
+  for i := 0 to CxTokN - 1 do CxTLPush(L, n, CxTokAt(i));
+  oCnt := 0;
+  SetLength(O, 0);
+  i := 0;
+  while i < n do
+  begin
+    if (L[i].Kind = CXK_IDENT) and (L[i].S = 'operator') and CxFileLower[L[i].Fil] and (i + 1 < n) and
+       (L[i + 1].Kind = CXK_IDENT) and (L[i + 1].S <> 'new') and (L[i + 1].S <> 'delete') then
+    begin
+      { the type: identifiers, "*" and "&" up to "(" }
+      lp := i + 1;
+      while (lp < n) and ((L[lp].Kind = CXK_IDENT) or
+            ((L[lp].Kind = CXK_PUNCT) and ((L[lp].S = '*') or (L[lp].S = '&')))) do Inc(lp);
+      if not ((lp + 1 < n) and (L[lp].Kind = CXK_PUNCT) and (L[lp].S = '(') and
+              (L[lp + 1].Kind = CXK_PUNCT) and (L[lp + 1].S = ')')) then
+        ErrorNoPos('C++: line ' + AIntToStr(L[i].Line) + ': a conversion operator takes no parameters');
+      nm := CxConvName(L, i + 1, lp - 1);
+      { where the type goes: before `C ::` when qualified }
+      ins := oCnt;
+      if (oCnt >= 2) and (O[oCnt - 1].Kind = CXK_PUNCT) and (O[oCnt - 1].S = '::') and (O[oCnt - 2].Kind = CXK_IDENT) then
+        ins := oCnt - 2;
+      { shift O[ins..] right by the type's length }
+      m := lp - (i + 1);
+      for k := 1 to m do CxTLPush(O, oCnt, L[i]);
+      for k := oCnt - 1 downto ins + m do O[k] := O[k - m];
+      for k := 0 to m - 1 do O[ins + k] := L[i + 1 + k];
+      CxTLPush(O, oCnt, CxMkTok(CXK_IDENT, nm, L[i]));
+      i := lp;
+      Continue;
+    end;
+    CxTLPush(O, oCnt, L[i]);
+    Inc(i);
+  end;
+  for j := 0 to oCnt - 1 do
+  begin
+    CxTokKind[j] := O[j].Kind;
+    CxTokS[j] := O[j].S;
+    CxTokLine[j] := O[j].Line;
+    CxTokFile[j] := O[j].Fil;
+    CxTokOff[j] := O[j].Off;
+    CxTokEnd[j] := O[j].En;
+  end;
+  CxTokN := oCnt;
+end;
+
 { the first pass: every function signature at file scope, so a call can see a
   later overload and an earlier one is mangled consistently }
 procedure CxPrescan;
@@ -6061,6 +6266,7 @@ begin
   CxTemplatePass;
   CxNestedPass;
   CxClassAliasPass;
+  CxConversionPass;
   { pass 1: the harvest from C files, then the signatures of our own }
   a := 0;
   while a < CxTokN do

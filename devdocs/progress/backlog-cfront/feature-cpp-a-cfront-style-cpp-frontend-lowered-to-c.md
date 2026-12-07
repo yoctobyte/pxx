@@ -207,3 +207,16 @@ A class whose begin() and end() (its own or a base's) return plain pointers
 is iterated by pointer from begin() to end(). Iterator classes with
 operator++/!=/* and virtual begin/end are still refused. Row cpp_rangefor
 (test/cpp_range_for_containers.cpp), equal to g++.
+
+### 2026-12-07 (claude-dupwt): conversion operators
+
+`operator T() const` is renamed on tokens into the method
+`T operator_conv__T()` (out of class, the type moves before `C::`). An
+object meeting a scalar is converted by it: an operator with no overload,
+an if/while/switch condition, `!`, C and static_cast casts, initialisers,
+assignments, arguments (ranked below every standard conversion in overload
+resolution), returns. The one returning the wanted type wins, else the
+first. Found through bases and references. Not yet: a for condition,
+conversion to a class type (that is a constructor's job), `explicit`
+is not enforced. Row cpp_convop (test/cpp_conversion_operators.cpp),
+equal to g++.
