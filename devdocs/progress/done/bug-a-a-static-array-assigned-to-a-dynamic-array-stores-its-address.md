@@ -4,7 +4,7 @@ prio: 30
 type: bug
 blocked-by: []
 summary: "`d := s` for `d: array of LongInt` and `s: array[0..2] of LongInt` stored the STATIC array's ADDRESS into the dynamic array's handle slot, so Length read the words in front of `s` as a managed-block header — measured `Length(d) = 4310328` and a SEGFAULT walking it, where fpc prints `len=3: 2 4 6`. The kind check cannot see it: an array symbol's TypeKind is its ELEMENT's kind, so both sides are tyInteger and AssignKindsIncompatible CERTIFIES the pair rather than merely missing it. FIXED: the source is materialised through the array constructor `d := [1, 2, 3]` already uses, so the elements go through the normal element-assign path with coercion and managed-element ARC. Every lo=0 row diffed against fpc 3.2.2. Also closes tarray12 (its eleventh check, `Insert(t3, t, 2)` with a static source, through the same call). RESIDUAL, refused rather than silently wrong and now smaller: a dyn-array element, and a source deeper than the destination's row shape. The fixed-ROW destination is CLOSED — it needed the source's leading subscript scaled by BuildPartialNDRowIndex, because `array[0..1] of TRow` is FLATTENED to 2-D and its ArrLen is the six elements, not the two rows."
-status: backlog
+status: done
 owner: unassigned
 ---
 
@@ -147,3 +147,26 @@ row-COPIES from an existing array and a nested literal is not one, so the
 elements would have to be materialised into rows first. The existing refusal
 (`an element list cannot initialise a dynamic array of fixed rows`) still
 stands and is still correct.
+
+## The literal row list closed (2026-12-07, claude-pxx)
+
+`v6: array of array[0..2] of LongInt = ((1, 2, 3), (4, 5, 6))` compiles and
+matches fpc 3.2.2. At the declaration (pasparser_decl.inc, ParseVarSection)
+the literal is laid out in a hidden static `array[0..rows-1, rowLo..rowHi]`
+by the parenthesised N-D initialiser, unchanged, and the declaration becomes
+`v6 := hidden` -- the fixed-to-dyn row copy above. It is registered after the
+hidden array's elements, so a routine-local one is filled before it is
+copied. Test dyn_array_of_rows_from_an_element_list: global, local (twice,
+two independent arrays), a `[1..3]` row, a Double row.
+
+Kept refused, by name: the bracket spelling (fpc refuses it too), and rows of
+a managed element (`array of <fixed array of managed elements>` is refused at
+the type already). The statement spelling `v := ((1, 2))` is NOT this door: it
+is pxx's comma operator yielding an integer, stored as the handle -- filed as
+bug-a-an-integer-assigned-to-a-dynamic-array-compiles-and-becomes-its-handle.
+
+tarray15 moves its wall to line 37 (`v7`, a STATIC array of dynamic arrays
+of rows), recorded in pxx.skip. Nothing left here: closed.
+
+## Log
+- 2026-12-07 -- literal row list done; closed (claude-pxx).

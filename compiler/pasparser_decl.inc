@@ -2903,8 +2903,10 @@ var names: array[0..MAX_DECL_NAMES-1] of AnsiString; n, i, idx: Integer; tk: TTy
     dirName, dupKind, dupName: AnsiString;
   grpHadInit: Boolean;
     fvKind, fvAux: Integer; fvVal: Int64;   { TryParseInitValForm's non-ordinal value form }
+    dynRowsReal, drRows, drRowLen, drRowLo, drDepth, drK, drNode: Integer;   { see the dyn-of-rows arm }
 begin
   Next;
+  dynRowsReal := -1;
   { Stop at section / declaration-introducer keywords: these are plain
     identifiers in this dialect, so a `var` block would otherwise consume the
     next one as a variable name. Besides the section words (implementation/
@@ -3292,6 +3294,42 @@ begin
 	        Continue;
 	        end;   { not isArr }
 	      end;
+	      { `var v6: array of array[0..2] of LongInt = ((1, 2, 3), (4, 5, 6))`
+	        (fpc-testsuite tarray15, line 36): a dynamic array of fixed ROWS from
+	        an element list. fpc accepts it at a declaration and refuses the
+	        statement spelling. The literal is laid out as a hidden STATIC
+	        `array[0..rows-1, rowLo..rowHi]` by the parenthesised initialiser
+	        below, unchanged, and the declaration then becomes `v6 := hidden` --
+	        the fixed-array-to-dyn assignment ir.inc already row-copies
+	        (FixedArrayAsArrayCtor). That assignment is registered AFTER the
+	        hidden array's elements, at the bottom of this loop, so a local's
+	        elements are stored before they are copied. Plain ordinal and float
+	        rows only: a managed element would be copied without the retain the
+	        element path gives, and the refusal below still names everything else.
+	        bug-a-a-static-array-assigned-to-a-dynamic-array-stores-its-address }
+	      if isDyn and (SymDynElemRowLen[idx] > 0) and (CurTok.Kind = tkLParen) and
+	         (TypeIsOrdinal(elemTk) or TypeIsFloat(elemTk)) then
+	      begin
+	        drRows := 1; drDepth := 1; drK := TokPos;
+	        while (drK < TokCount) and (drDepth > 0) do
+	        begin
+	          if Tokens[drK].Kind = tkLParen then Inc(drDepth)
+	          else if Tokens[drK].Kind = tkRParen then Dec(drDepth)
+	          else if (Tokens[drK].Kind = tkComma) and (drDepth = 1) then Inc(drRows);
+	          Inc(drK);
+	        end;
+	        drRowLen := SymDynElemRowLen[idx];
+	        drRowLo := VDElemRowLo;
+	        dynRowsReal := idx;
+	        idx := AllocArray('$dynrows' + AIntToStr(dynRowsReal), elemTk, 0, drRows * drRowLen - 1);
+	        SymArrNDims[idx] := 2;
+	        SymArrDimLo[idx * MAX_ARR_DIMS]       := 0;
+	        SymArrDimSpan[idx * MAX_ARR_DIMS]     := drRows;
+	        SymArrDimLo[idx * MAX_ARR_DIMS + 1]   := drRowLo;
+	        SymArrDimSpan[idx * MAX_ARR_DIMS + 1] := drRowLen;
+	        isDyn := False; isArr := True;
+	        arrLo := 0; arrHi := drRows * drRowLen - 1;
+	      end;
 	      if isDyn then
 	      begin
 	        { `var v: array of LongInt = (1, 2, 3);` -- objfpc spells it with
@@ -3620,6 +3658,18 @@ begin
 	        PendingInitVal[PendingInitCount]  := initVal;
 	        Inc(PendingInitCount);
 	      end;
+	    end;
+	    { the dyn-of-rows arm above: the hidden array is filled; now the
+	      declaration's own `v := hidden`, after its elements }
+	    if dynRowsReal >= 0 then
+	    begin
+	      drNode := AllocNode(AN_IDENT);
+	      ASTIVal[drNode] := idx;
+	      ASTTk[drNode] := Ord(Syms[idx].TypeKind);
+	      RegisterVarInitElem(dynRowsReal, PI_ELEM_NONE, 10, drNode, 0, Ord(tk), vIsLocal);
+	      if ASTNodeCount > ASTArenaFloor then ASTArenaFloor := ASTNodeCount;
+	      idx := dynRowsReal;
+	      dynRowsReal := -1;
 	    end;
 	    SkipHintDirectives;   { `absolute w deprecated;` / `= 5 deprecated;` }
 	    Eat(tkSemicolon);
