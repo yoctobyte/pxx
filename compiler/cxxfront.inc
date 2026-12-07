@@ -61,6 +61,8 @@ var
 
   CxOut: AnsiString;
   CxOutLen: Integer;
+  CxItemOutStart: Integer;                  { where the current file-scope item's output began }
+  CxInsShift: Integer;                      { bytes inserted in front of it so far }
   CxOutLine: Integer;
   CxTmpSeq: Integer;
 
@@ -1756,6 +1758,9 @@ begin
   Dec(Result);
 end;
 
+function CxIsFnTemplate(const nm: AnsiString): Boolean; forward;
+function CxTplCall(const nm: AnsiString; var txt: AnsiString; var ty: TCxTy): Boolean; forward;
+
 procedure CxExprPrimary(var txt: AnsiString; var ty: TCxTy);
 var s, nm, recv, inner: AnsiString;
     vi, gi, fi, ci, owner, e, f: Integer;
@@ -2024,6 +2029,13 @@ begin
       ty.Ref := False;
     end;
     ty.Lval := True;
+    Exit;
+  end;
+  { a function template: its arguments deduced from the call }
+  if CxIsP(CxP, '(') and CxIsFnTemplate(s) then
+  begin
+    CxParseArgs;
+    if not CxTplCall(s, txt, ty) then CxErr('cannot deduce the template arguments of ' + s);
     Exit;
   end;
   { a function of the program: overloads, references, defaults }
@@ -2481,7 +2493,7 @@ end;
 
 { one declaration statement at CxP (a type starts here) }
 procedure CxDeclStmt;
-var st, tyEnd, i, ni, d, f, e, declEnd, tmark, omark: Integer;
+var st, tyEnd, i, ni, d, f, e, declEnd, tmark, omark, oshift: Integer;
     t, it: TCxTy;
     isClass, isStatic: Boolean;
     ctxt, itxt, nm, args, specC: AnsiString;
@@ -2519,6 +2531,7 @@ begin
   begin
     tmark := CxTmpN;
     omark := CxOutLen;
+    oshift := CxInsShift;
     i := CxP;
     { the declarator up to "=", "(", "," or ";" at depth 0 -- a function-pointer
       declarator's own parens are kept }
@@ -2602,7 +2615,7 @@ begin
         else if e = 0 then CxErr(t.Base + ' has no default constructor');
       end;
       CxAddVar(nm, t);
-      CxFlushDeclTemps(tmark, omark);
+      CxFlushDeclTemps(tmark, omark + CxInsShift - oshift);
       if CxIsP(CxP, ',') then begin Inc(CxP); Continue; end;
       if CxIsP(CxP, ';') then begin Inc(CxP); Break; end;
       CxErr('expected "," or ";" in a declaration, found "' + CxT(CxP) + '"');
@@ -2715,7 +2728,7 @@ begin
       CxEmit('; ');
       CxAddVar(nm, t);
     end;
-    CxFlushDeclTemps(tmark, omark);
+    CxFlushDeclTemps(tmark, omark + CxInsShift - oshift);
     if CxIsP(CxP, ',') then begin Inc(CxP); Continue; end;
     if CxIsP(CxP, ';') then begin Inc(CxP); Break; end;
     CxErr('expected "," or ";" in a declaration, found "' + CxT(CxP) + '"');
@@ -4218,6 +4231,974 @@ begin
   CxTokN := n;
 end;
 
+{ ---- templates: instantiation by substitution, on tokens -------------------------
+  The way Cfront did it. A first pass collects every `template <...>` at file
+  scope -- class templates, the out-of-class definitions of their members, and
+  function templates -- and removes them from the stream. A second pass
+  rewrites each template-id `Name<args>` into ONE identifier `Name__args` and,
+  the first time an instance is named, inserts a substituted copy of the class
+  (then of its out-of-class members) in front of the item that named it;
+  instances named inside an instance come before it. A function template named
+  with explicit arguments, `f<int>(x)`, is instantiated the same way; one whose
+  arguments are deduced from a call is instantiated while lowering
+  (CxInstFnDeduced), where the argument types are known.
+  Not yet: specialisation, member templates, template template parameters. }
+
+type
+  TCxTok = record
+    Kind: Byte;
+    S: AnsiString;
+    Line, Fil, Off, En: Integer;
+  end;
+  TCxTokList = array of TCxTok;
+  TCxArgs = record
+    T: TCxTokList;                          { every argument's tokens, back to back }
+    TN: Integer;
+    St, Ln: array[0..15] of Integer;        { argument k is T[St[k] .. St[k]+Ln[k]-1] }
+    Cnt: Integer;
+  end;
+
+var
+  CxOrig: TCxTokList;                       { the stream the templates live in }
+  CxOrigN: Integer;
+  CxTplName: array of AnsiString;
+  CxTplIsClass: array of Boolean;
+  CxTplP0, CxTplPN: array of Integer;       { parameters, into CxTp* }
+  CxTplA, CxTplB: array of Integer;         { the declaration in CxOrig }
+  CxTplN: Integer;
+  CxTpName: array of AnsiString;
+  CxTpDefA, CxTpDefB: array of Integer;     { a default argument in CxOrig, A > B none }
+  CxTpN: Integer;
+  CxTmbTpl, CxTmbP0, CxTmbPN, CxTmbA, CxTmbB: array of Integer;   { out-of-class members }
+  CxTmbN: Integer;
+  CxInstName: array of AnsiString;
+  CxInstTpl: array of Integer;
+  CxInstArgT: TCxTokList;                   { each instance's first argument, for deducing }
+  CxInstArgTN: Integer;                     {   a function template's T from X<T> }
+  CxInstArgSt, CxInstArgLn: array of Integer;
+  CxInstN: Integer;
+  CxTOut: TCxTokList;                       { where instances and rewritten items go }
+  CxTOutN: Integer;
+  CxLastFnStart: Integer;                   { the last instantiated function, in CxTOut }
+
+procedure CxTLPush(var L: TCxTokList; var n: Integer; const t: TCxTok);
+begin
+  if n >= Length(L) then SetLength(L, n * 2 + 64);
+  L[n] := t;
+  Inc(n);
+end;
+
+function CxTokAt(i: Integer): TCxTok;
+begin
+  Result.Kind := CxTokKind[i];
+  Result.S := CxTokS[i];
+  Result.Line := CxTokLine[i];
+  Result.Fil := CxTokFile[i];
+  Result.Off := CxTokOff[i];
+  Result.En := CxTokEnd[i];
+end;
+
+function CxMkTok(kind: Byte; const s: AnsiString; const like: TCxTok): TCxTok;
+begin
+  Result := like;
+  Result.Kind := kind;
+  Result.S := s;
+end;
+
+function CxTplIdx(const nm: AnsiString; wantClass: Boolean): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  for i := 0 to CxTplN - 1 do
+    if (CxTplName[i] = nm) and (CxTplIsClass[i] = wantClass) then begin Result := i; Exit; end;
+end;
+
+function CxInstIdx(const nm: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  for i := 0 to CxInstN - 1 do
+    if CxInstName[i] = nm then begin Result := i; Exit; end;
+end;
+
+function CxTLIsP(const L: TCxTokList; n, i: Integer; const s: AnsiString): Boolean;
+begin
+  Result := (i >= 0) and (i < n) and (L[i].Kind = CXK_PUNCT) and (L[i].S = s);
+end;
+
+{ a template argument's spelling inside a name: identifier-safe }
+function CxMangleArg(const L: TCxTokList; n: Integer): AnsiString;
+var i, k: Integer;
+    s: AnsiString;
+begin
+  Result := '';
+  for i := 0 to n - 1 do
+  begin
+    if Result <> '' then Result := Result + '_';
+    s := L[i].S;
+    if (L[i].Kind = CXK_IDENT) or (L[i].Kind = CXK_NUM) then
+    begin
+      for k := 1 to Length(s) do
+        if CxIsIdChar(s[k]) then Result := Result + s[k] else Result := Result + 'x';
+    end
+    else if s = '*' then Result := Result + 'P'
+    else if s = '&' then Result := Result + 'R'
+    else if s = '-' then Result := Result + 'm'
+    else Result := Result + 'x';
+  end;
+end;
+
+{ ---- pass TA: collect ---- }
+
+procedure CxTplAddParam(const nm: AnsiString; da, db: Integer);
+begin
+  if CxTpN >= Length(CxTpName) then
+  begin
+    SetLength(CxTpName, CxTpN * 2 + 16);
+    SetLength(CxTpDefA, CxTpN * 2 + 16);
+    SetLength(CxTpDefB, CxTpN * 2 + 16);
+  end;
+  CxTpName[CxTpN] := nm;
+  CxTpDefA[CxTpN] := da;
+  CxTpDefB[CxTpN] := db;
+  Inc(CxTpN);
+end;
+
+{ the `>` closing the `<` at lt (CxTok arrays): its index }
+function CxAngleEnd(lt: Integer): Integer;
+var d, pd: Integer;
+begin
+  d := 0;
+  pd := 0;
+  Result := lt;
+  while Result < CxTokN do
+  begin
+    if CxIsP(Result, '(') or CxIsP(Result, '[') then Inc(pd)
+    else if CxIsP(Result, ')') or CxIsP(Result, ']') then Dec(pd)
+    else if pd = 0 then
+    begin
+      if CxIsP(Result, '<') then Inc(d)
+      else if CxIsP(Result, '>') then
+      begin
+        Dec(d);
+        if d = 0 then Exit;
+      end
+      else if CxIsP(Result, '>>') then
+        ErrorNoPos('C++: line ' + AIntToStr(CxTokLine[Result]) +
+                   ': ">>" closing a template header: write "> >"');
+    end;
+    if CxTokKind[Result] = CXK_EOF then
+      ErrorNoPos('C++: line ' + AIntToStr(CxTokLine[lt]) + ': unbalanced "<" in a template header');
+    Inc(Result);
+  end;
+end;
+
+{ a template at token a (`template`): record it; returns the item's last token }
+function CxTplCollect(a: Integer): Integer;
+var gt, i, st, eq, p0, pn, d, decl, b, k, t: Integer;
+begin
+  if not CxIsP(a + 1, '<') then
+    ErrorNoPos('C++: line ' + AIntToStr(CxTokLine[a]) + ': "template" without "<"');
+  if CxIsP(a + 2, '>') then
+    ErrorNoPos('C++: line ' + AIntToStr(CxTokLine[a]) + ': explicit specialisation (template <>) is not supported yet');
+  gt := CxAngleEnd(a + 1);
+  p0 := CxTpN;
+  pn := 0;
+  st := a + 2;
+  i := st;
+  d := 0;
+  while i <= gt do
+  begin
+    if CxIsP(i, '(') or CxIsP(i, '<') then Inc(d)
+    else if (CxIsP(i, ')') or CxIsP(i, '>')) and (i < gt) then Dec(d)
+    else if (i = gt) or ((d = 0) and CxIsP(i, ',')) then
+    begin
+      eq := -1;
+      for k := st to i - 1 do
+        if (eq < 0) and CxIsP(k, '=') then eq := k;
+      if eq < 0 then k := i - 1 else k := eq - 1;
+      if (CxT(st) = 'template') then
+        ErrorNoPos('C++: line ' + AIntToStr(CxTokLine[st]) + ': a template template parameter is not supported yet');
+      if not CxIsId(k) then
+        ErrorNoPos('C++: line ' + AIntToStr(CxTokLine[st]) + ': a template parameter needs a name');
+      if eq >= 0 then CxTplAddParam(CxT(k), eq + 1, i - 1)
+      else CxTplAddParam(CxT(k), 1, 0);
+      Inc(pn);
+      st := i + 1;
+    end;
+    Inc(i);
+  end;
+  decl := gt + 1;
+  b := CxItemEnd(decl);
+  if CxT(decl) = 'template' then
+    ErrorNoPos('C++: line ' + AIntToStr(CxTokLine[decl]) + ': a member template is not supported yet');
+  { `template <class T> class X;` -- a declaration only }
+  if ((CxT(decl) = 'class') or (CxT(decl) = 'struct')) and CxIsId(decl + 1) and CxIsP(decl + 2, ';') then
+  begin
+    CxTpN := p0;
+    Result := b;
+    Exit;
+  end;
+  { an out-of-class member of a class template: `... X<T>::name(` }
+  t := -1;
+  for i := decl to b - 1 do
+    if (t < 0) and CxIsId(i) and CxIsP(i + 1, '<') and (CxTplIdx(CxT(i), True) >= 0) then
+    begin
+      k := CxAngleEnd(i + 1);
+      if CxIsP(k + 1, '::') then t := CxTplIdx(CxT(i), True);
+    end;
+  if t >= 0 then
+  begin
+    if CxTmbN >= Length(CxTmbTpl) then
+    begin
+      SetLength(CxTmbTpl, CxTmbN * 2 + 16);
+      SetLength(CxTmbP0, CxTmbN * 2 + 16);
+      SetLength(CxTmbPN, CxTmbN * 2 + 16);
+      SetLength(CxTmbA, CxTmbN * 2 + 16);
+      SetLength(CxTmbB, CxTmbN * 2 + 16);
+    end;
+    CxTmbTpl[CxTmbN] := t;
+    CxTmbP0[CxTmbN] := p0;
+    CxTmbPN[CxTmbN] := pn;
+    CxTmbA[CxTmbN] := decl;
+    CxTmbB[CxTmbN] := b;
+    Inc(CxTmbN);
+    Result := b;
+    Exit;
+  end;
+  if CxTplN >= Length(CxTplName) then
+  begin
+    SetLength(CxTplName, CxTplN * 2 + 16);
+    SetLength(CxTplIsClass, CxTplN * 2 + 16);
+    SetLength(CxTplP0, CxTplN * 2 + 16);
+    SetLength(CxTplPN, CxTplN * 2 + 16);
+    SetLength(CxTplA, CxTplN * 2 + 16);
+    SetLength(CxTplB, CxTplN * 2 + 16);
+  end;
+  CxTplP0[CxTplN] := p0;
+  CxTplPN[CxTplN] := pn;
+  CxTplA[CxTplN] := decl;
+  CxTplB[CxTplN] := b;
+  if ((CxT(decl) = 'class') or (CxT(decl) = 'struct')) and CxIsId(decl + 1) then
+  begin
+    CxTplIsClass[CxTplN] := True;
+    CxTplName[CxTplN] := CxT(decl + 1);
+  end
+  else
+  begin
+    CxTplIsClass[CxTplN] := False;
+    k := -1;
+    for i := decl to b do
+      if (k < 0) and CxIsP(i, '(') then k := i;
+    if (k <= decl) or not CxIsId(k - 1) then
+      ErrorNoPos('C++: line ' + AIntToStr(CxTokLine[decl]) + ': this kind of template is not supported yet');
+    if CxT(k - 1) = 'operator' then
+      ErrorNoPos('C++: line ' + AIntToStr(CxTokLine[decl]) + ': an operator template is not supported yet');
+    CxTplName[CxTplN] := CxT(k - 1);
+  end;
+  Inc(CxTplN);
+  Result := b;
+end;
+
+{ ---- pass B: rewrite and instantiate ---- }
+
+function CxTplRewrite(const L: TCxTokList; n: Integer; var outN: Integer): TCxTokList; forward;
+function CxInstClass(t: Integer; var TA: TCxArgs; const like: TCxTok): AnsiString; forward;
+function CxInstFn(t: Integer; var TA: TCxArgs; const like: TCxTok): AnsiString; forward;
+
+procedure CxArgsClear(var TA: TCxArgs);
+begin
+  TA.TN := 0;
+  SetLength(TA.T, 0);
+  TA.Cnt := 0;
+end;
+
+procedure CxArgsAdd(var TA: TCxArgs; const L: TCxTokList; n: Integer; const like: TCxTok);
+var k: Integer;
+begin
+  if TA.Cnt > 15 then ErrorNoPos('C++: line ' + AIntToStr(like.Line) + ': too many template arguments');
+  TA.St[TA.Cnt] := TA.TN;
+  TA.Ln[TA.Cnt] := n;
+  for k := 0 to n - 1 do CxTLPush(TA.T, TA.TN, L[k]);
+  Inc(TA.Cnt);
+end;
+
+{ CxOrig[a..b] with template parameters replaced by their arguments; a bare
+  injName (not followed by "<") becomes injTo -- a class's own name inside it;
+  with renameFirst the first `injName(` becomes injTo -- a function's name }
+function CxTplSubst(a, b, p0, pn: Integer; var TA: TCxArgs;
+                    const injName, injTo: AnsiString; renameFirst: Boolean; var outN: Integer): TCxTokList;
+var k, j, q: Integer;
+    hit, renamed: Boolean;
+    t: TCxTok;
+begin
+  outN := 0;
+  SetLength(Result, 0);
+  renamed := False;
+  for k := a to b do
+  begin
+    t := CxOrig[k];
+    hit := False;
+    if t.Kind = CXK_IDENT then
+    begin
+      for j := 0 to pn - 1 do
+        if (not hit) and (CxTpName[p0 + j] = t.S) and
+           not ((k > a) and ((CxOrig[k - 1].S = '.') or (CxOrig[k - 1].S = '->'))) then
+        begin
+          for q := TA.St[j] to TA.St[j] + TA.Ln[j] - 1 do
+            CxTLPush(Result, outN, CxMkTok(TA.T[q].Kind, TA.T[q].S, t));
+          hit := True;
+        end;
+      if not hit and (injName <> '') and (t.S = injName) then
+      begin
+        if renameFirst then
+        begin
+          if not renamed and (k < b) and (CxOrig[k + 1].S = '(') then
+          begin
+            CxTLPush(Result, outN, CxMkTok(CXK_IDENT, injTo, t));
+            renamed := True;
+            hit := True;
+          end;
+        end
+        else if not ((k < b) and (CxOrig[k + 1].Kind = CXK_PUNCT) and (CxOrig[k + 1].S = '<')) then
+        begin
+          CxTLPush(Result, outN, CxMkTok(CXK_IDENT, injTo, t));
+          hit := True;
+        end;
+      end;
+    end;
+    if not hit then CxTLPush(Result, outN, t);
+  end;
+end;
+
+{ the arguments of the template-id whose "<" is L[lt]: into args/argN, each
+  rewritten; returns the index of the closing token; split is set when that
+  token is a ">>" whose second ">" belongs to an enclosing template-id }
+procedure CxTplFlushArg(var TA: TCxArgs; var cur: TCxTokList; var curN: Integer; const like: TCxTok);
+var rN: Integer;
+    r: TCxTokList;
+begin
+  r := CxTplRewrite(cur, curN, rN);
+  CxArgsAdd(TA, r, rN, like);
+  curN := 0;
+  SetLength(cur, 0);
+end;
+
+function CxTplArgs(const L: TCxTokList; n, lt: Integer; var TA: TCxArgs; var split: Boolean): Integer;
+var i, d, pd: Integer;
+    cur: TCxTokList;
+    curN: Integer;
+begin
+  CxArgsClear(TA);
+  split := False;
+  d := 1;
+  pd := 0;
+  curN := 0;
+  SetLength(cur, 0);
+  i := lt + 1;
+  while i < n do
+  begin
+    if (L[i].Kind = CXK_PUNCT) and ((L[i].S = '(') or (L[i].S = '[')) then Inc(pd)
+    else if (L[i].Kind = CXK_PUNCT) and ((L[i].S = ')') or (L[i].S = ']')) then Dec(pd)
+    else if (pd = 0) and (L[i].Kind = CXK_PUNCT) then
+    begin
+      if L[i].S = '<' then Inc(d)
+      else if (L[i].S = '>') or (L[i].S = '>>') then
+      begin
+        if (L[i].S = '>>') and (d = 2) then
+        begin
+          { `X<Y<int>>`: the first ">" closes Y, inside our argument }
+          CxTLPush(cur, curN, CxMkTok(CXK_PUNCT, '>', L[i]));
+          CxTplFlushArg(TA, cur, curN, L[lt]);
+          Result := i;
+          Exit;
+        end;
+        if d = 1 then
+        begin
+          if curN > 0 then CxTplFlushArg(TA, cur, curN, L[lt]);
+          split := L[i].S = '>>';
+          Result := i;
+          Exit;
+        end;
+        if L[i].S = '>>' then Dec(d, 2) else Dec(d);
+      end
+      else if (L[i].S = ',') and (d = 1) then
+      begin
+        CxTplFlushArg(TA, cur, curN, L[lt]);
+        Inc(i);
+        Continue;
+      end;
+    end;
+    CxTLPush(cur, curN, L[i]);
+    Inc(i);
+  end;
+  ErrorNoPos('C++: line ' + AIntToStr(L[lt].Line) + ': unbalanced "<" in a template-id');
+  Result := n - 1;
+end;
+
+{ fill missing arguments from the defaults (which may name earlier parameters) }
+procedure CxTplDefaults(t: Integer; var TA: TCxArgs; const like: TCxTok);
+var k, sn, rn: Integer;
+    s, r: TCxTokList;
+begin
+  if TA.Cnt > CxTplPN[t] then
+    ErrorNoPos('C++: line ' + AIntToStr(like.Line) + ': too many arguments for template ' + CxTplName[t]);
+  for k := TA.Cnt to CxTplPN[t] - 1 do
+  begin
+    if CxTpDefA[CxTplP0[t] + k] > CxTpDefB[CxTplP0[t] + k] then
+      ErrorNoPos('C++: line ' + AIntToStr(like.Line) + ': template ' + CxTplName[t] + ' needs argument ' +
+                 CxTpName[CxTplP0[t] + k]);
+    s := CxTplSubst(CxTpDefA[CxTplP0[t] + k], CxTpDefB[CxTplP0[t] + k], CxTplP0[t], k, TA,
+                    '', '', False, sn);
+    r := CxTplRewrite(s, sn, rn);
+    CxArgsAdd(TA, r, rn, like);
+  end;
+end;
+
+function CxTplRewrite(const L: TCxTokList; n: Integer; var outN: Integer): TCxTokList;
+var i, t, j: Integer;
+    TA: TCxArgs;
+    split: Boolean;
+    nm: AnsiString;
+begin
+  outN := 0;
+  SetLength(Result, 0);
+  i := 0;
+  while i < n do
+  begin
+    if (L[i].Kind = CXK_IDENT) and CxTLIsP(L, n, i + 1, '<') and
+       not ((i > 0) and (CxTLIsP(L, n, i - 1, '.') or CxTLIsP(L, n, i - 1, '->'))) then
+    begin
+      t := CxTplIdx(L[i].S, True);
+      if t >= 0 then
+      begin
+        j := CxTplArgs(L, n, i + 1, TA, split);
+        CxTplDefaults(t, TA, L[i]);
+        nm := CxInstClass(t, TA, L[i]);
+        CxTLPush(Result, outN, CxMkTok(CXK_IDENT, nm, L[i]));
+        if split then CxTLPush(Result, outN, CxMkTok(CXK_PUNCT, '>', L[j]));
+        i := j + 1;
+        Continue;
+      end;
+      t := CxTplIdx(L[i].S, False);
+      if t >= 0 then
+      begin
+        j := CxTplArgs(L, n, i + 1, TA, split);
+        if not split and CxTLIsP(L, n, j + 1, '(') then
+        begin
+          CxTplDefaults(t, TA, L[i]);
+          nm := CxInstFn(t, TA, L[i]);
+          CxTLPush(Result, outN, CxMkTok(CXK_IDENT, nm, L[i]));
+          i := j + 1;
+          Continue;
+        end;
+      end;
+    end;
+    CxTLPush(Result, outN, L[i]);
+    Inc(i);
+  end;
+end;
+
+function CxInstName2(t: Integer; var TA: TCxArgs): AnsiString;
+var k, q, n: Integer;
+    one: TCxTokList;
+begin
+  Result := CxTplName[t];
+  for k := 0 to CxTplPN[t] - 1 do
+  begin
+    n := 0;
+    SetLength(one, 0);
+    for q := TA.St[k] to TA.St[k] + TA.Ln[k] - 1 do CxTLPush(one, n, TA.T[q]);
+    Result := Result + '__' + CxMangleArg(one, n);
+  end;
+end;
+
+procedure CxInstAdd(const nm: AnsiString; t: Integer; var TA: TCxArgs);
+var k: Integer;
+begin
+  if CxInstN >= Length(CxInstName) then
+  begin
+    SetLength(CxInstName, CxInstN * 2 + 16);
+    SetLength(CxInstTpl, CxInstN * 2 + 16);
+    SetLength(CxInstArgSt, CxInstN * 2 + 16);
+    SetLength(CxInstArgLn, CxInstN * 2 + 16);
+  end;
+  CxInstName[CxInstN] := nm;
+  CxInstTpl[CxInstN] := t;
+  CxInstArgSt[CxInstN] := CxInstArgTN;
+  CxInstArgLn[CxInstN] := 0;
+  if TA.Cnt > 0 then
+  begin
+    for k := TA.St[0] to TA.St[0] + TA.Ln[0] - 1 do CxTLPush(CxInstArgT, CxInstArgTN, TA.T[k]);
+    CxInstArgLn[CxInstN] := TA.Ln[0];
+  end;
+  Inc(CxInstN);
+end;
+
+procedure CxTOutAppend(const L: TCxTokList; n: Integer);
+var k: Integer;
+begin
+  for k := 0 to n - 1 do CxTLPush(CxTOut, CxTOutN, L[k]);
+end;
+
+function CxInstClass(t: Integer; var TA: TCxArgs; const like: TCxTok): AnsiString;
+var s, r: TCxTokList;
+    sn, rn, m: Integer;
+begin
+  Result := CxInstName2(t, TA);
+  if CxInstIdx(Result) >= 0 then Exit;
+  CxInstAdd(Result, t, TA);
+  s := CxTplSubst(CxTplA[t], CxTplB[t], CxTplP0[t], CxTplPN[t], TA, CxTplName[t], Result, False, sn);
+  r := CxTplRewrite(s, sn, rn);
+  CxTOutAppend(r, rn);
+  for m := 0 to CxTmbN - 1 do
+    if CxTmbTpl[m] = t then
+    begin
+      if CxTmbPN[m] <> CxTplPN[t] then
+        ErrorNoPos('C++: line ' + AIntToStr(CxOrig[CxTmbA[m]].Line) + ': a member of ' + CxTplName[t] +
+                   ' with a different template parameter list');
+      s := CxTplSubst(CxTmbA[m], CxTmbB[m], CxTmbP0[m], CxTmbPN[m], TA, CxTplName[t], Result, False, sn);
+      r := CxTplRewrite(s, sn, rn);
+      CxTOutAppend(r, rn);
+    end;
+end;
+
+function CxInstFn(t: Integer; var TA: TCxArgs; const like: TCxTok): AnsiString;
+var s, r: TCxTokList;
+    sn, rn: Integer;
+begin
+  Result := CxInstName2(t, TA);
+  if CxInstIdx(Result) >= 0 then Exit;
+  CxInstAdd(Result, t, TA);
+  s := CxTplSubst(CxTplA[t], CxTplB[t], CxTplP0[t], CxTplPN[t], TA, CxTplName[t], Result, True, sn);
+  r := CxTplRewrite(s, sn, rn);
+  CxLastFnStart := CxTOutN;
+  CxTOutAppend(r, rn);
+end;
+
+procedure CxTemplatePass;
+var a, b, i, n: Integer;
+    any: Boolean;
+    L, R: TCxTokList;
+    ln, rn: Integer;
+begin
+  any := False;
+  for i := 0 to CxTokN - 1 do
+    if (CxTokKind[i] = CXK_IDENT) and (CxTokS[i] = 'template') and CxFileLower[CxTokFile[i]] then any := True;
+  CxTplN := 0; CxTpN := 0; CxTmbN := 0; CxInstN := 0; CxInstArgTN := 0;
+  if not any then Exit;
+  { pass A }
+  a := 0;
+  while a < CxTokN do
+  begin
+    if CxTokKind[a] = CXK_EOF then Break;
+    if (CxTokKind[a] = CXK_MARK) or not CxFileLower[CxTokFile[a]] then begin Inc(a); Continue; end;
+    if (CxT(a) = 'extern') and (CxTokKind[a + 1] = CXK_STR) and CxIsP(a + 2, '{') then begin a := a + 3; Continue; end;
+    if CxIsP(a, '}') or CxIsP(a, ';') then begin Inc(a); Continue; end;
+    if CxT(a) = 'template' then a := CxTplCollect(a) + 1
+    else a := CxItemEnd(a) + 1;
+  end;
+  CxOrigN := CxTokN;
+  SetLength(CxOrig, CxTokN);
+  for i := 0 to CxTokN - 1 do CxOrig[i] := CxTokAt(i);
+  { pass B }
+  CxTOutN := 0;
+  SetLength(CxTOut, 0);
+  a := 0;
+  while a < CxOrigN do
+  begin
+    if (CxOrig[a].Kind = CXK_EOF) or (CxOrig[a].Kind = CXK_MARK) or not CxFileLower[CxOrig[a].Fil] or
+       (CxT(a) = 'extern') and (CxTokKind[a + 1] = CXK_STR) and CxIsP(a + 2, '{') or
+       CxIsP(a, '}') or CxIsP(a, ';') then
+    begin
+      CxTLPush(CxTOut, CxTOutN, CxOrig[a]);
+      Inc(a);
+      Continue;
+    end;
+    if CxT(a) = 'template' then
+    begin
+      a := CxItemEnd(CxAngleEnd(a + 1) + 1) + 1;
+      Continue;
+    end;
+    b := CxItemEnd(a);
+    ln := 0;
+    SetLength(L, 0);
+    for i := a to b do CxTLPush(L, ln, CxOrig[i]);
+    R := CxTplRewrite(L, ln, rn);
+    CxTOutAppend(R, rn);
+    a := b + 1;
+  end;
+  { back into the token arrays }
+  n := CxTOutN;
+  SetLength(CxTokKind, n + 16);
+  SetLength(CxTokS, n + 16);
+  SetLength(CxTokLine, n + 16);
+  SetLength(CxTokFile, n + 16);
+  SetLength(CxTokOff, n + 16);
+  SetLength(CxTokEnd, n + 16);
+  for i := 0 to n - 1 do
+  begin
+    CxTokKind[i] := CxTOut[i].Kind;
+    CxTokS[i] := CxTOut[i].S;
+    CxTokLine[i] := CxTOut[i].Line;
+    CxTokFile[i] := CxTOut[i].Fil;
+    CxTokOff[i] := CxTOut[i].Off;
+    CxTokEnd[i] := CxTOut[i].En;
+  end;
+  CxTokN := n;
+end;
+
+{ ---- function templates called with deduced arguments ----------------------------
+  The parameter types are matched against the argument types: `T`, `T *`,
+  `const T &` take T from the argument (less the pointers written), `X<T>`
+  takes it from an instance of X. The instance is instantiated as in the
+  template pass, its tokens appended to the stream (so the main loop lowers it
+  at the end, with every class it needs before it), and its prototype is put
+  in front of the item that called it. }
+
+function CxIsFnTemplate(const nm: AnsiString): Boolean;
+begin
+  Result := CxTplIdx(nm, False) >= 0;
+end;
+
+{ the C spelling of a deduced type as tokens: `unsigned int *` }
+procedure CxTyToks(const ty: TCxTy; stars: Integer; var L: TCxTokList; var n: Integer;
+                   const like: TCxTok);
+var b, w: AnsiString;
+    i, k: Integer;
+begin
+  n := 0;
+  SetLength(L, 0);
+  b := ty.Base;
+  if b = '__cx_null' then b := 'int';
+  w := '';
+  for i := 1 to Length(b) + 1 do
+    if (i > Length(b)) or (b[i] = ' ') then
+    begin
+      if w <> '' then CxTLPush(L, n, CxMkTok(CXK_IDENT, w, like));
+      w := '';
+    end
+    else w := w + b[i];
+  for k := 1 to ty.Ptr - stars do CxTLPush(L, n, CxMkTok(CXK_PUNCT, '*', like));
+end;
+
+function CxOrigMatch(i: Integer): Integer;
+var d: Integer;
+begin
+  d := 0;
+  Result := i;
+  while Result < CxOrigN do
+  begin
+    if (CxOrig[Result].Kind = CXK_PUNCT) and ((CxOrig[Result].S = '(') or (CxOrig[Result].S = '[')) then Inc(d)
+    else if (CxOrig[Result].Kind = CXK_PUNCT) and ((CxOrig[Result].S = ')') or (CxOrig[Result].S = ']')) then
+    begin
+      Dec(d);
+      if d = 0 then Exit;
+    end;
+    Inc(Result);
+  end;
+end;
+
+function CxOrigIsP(i: Integer; const p: AnsiString): Boolean;
+begin
+  Result := (i >= 0) and (i < CxOrigN) and (CxOrig[i].Kind = CXK_PUNCT) and (CxOrig[i].S = p);
+end;
+
+function CxTplParamIdx(t: Integer; const nm: AnsiString): Integer;
+var j: Integer;
+begin
+  Result := -1;
+  for j := 0 to CxTplPN[t] - 1 do
+    if CxTpName[CxTplP0[t] + j] = nm then begin Result := j; Exit; end;
+end;
+
+{ token ranges already lowered out of order (CxLowerNow): the main loop skips them }
+var
+  CxDoneA, CxDoneB: array of Integer;
+  CxDoneN: Integer;
+
+{ lower the file-scope items in tokens a0..b0 NOW, in front of the current
+  item, with the state of whatever is being lowered saved around it }
+procedure CxLowerNow(a0, b0: Integer);
+var sVarName: array of AnsiString;
+    sVarTy: array of TCxTy;
+    sVarDepth, sLoopDepth, sPendFn, sPendBody, sPendA, sPendB: array of Integer;
+    sLoopSw: array of Boolean;
+    sVarN, sDepth, sLoopN, sCurCls, sCurFn, sP, sPendN, sCond, sExtC, start, a, b, k: Integer;
+    sIsDtor: Boolean;
+    sStatic, tail: AnsiString;
+begin
+  sVarN := CxVarN;
+  SetLength(sVarName, sVarN + 1);
+  SetLength(sVarTy, sVarN + 1);
+  SetLength(sVarDepth, sVarN + 1);
+  for k := 0 to sVarN - 1 do
+  begin
+    sVarName[k] := CxVarName[k];
+    sVarTy[k] := CxVarTy[k];
+    sVarDepth[k] := CxVarDepth[k];
+  end;
+  sLoopN := CxLoopN;
+  SetLength(sLoopDepth, sLoopN + 1);
+  SetLength(sLoopSw, sLoopN + 1);
+  for k := 0 to sLoopN - 1 do
+  begin
+    sLoopDepth[k] := CxLoopDepth[k];
+    sLoopSw[k] := CxLoopIsSwitch[k];
+  end;
+  sPendN := CxPendN;
+  SetLength(sPendFn, sPendN + 1);
+  SetLength(sPendBody, sPendN + 1);
+  SetLength(sPendA, sPendN + 1);
+  SetLength(sPendB, sPendN + 1);
+  for k := 0 to sPendN - 1 do
+  begin
+    sPendFn[k] := CxPendFn[k];
+    sPendBody[k] := CxPendBody[k];
+    sPendA[k] := CxPendInitA[k];
+    sPendB[k] := CxPendInitB[k];
+  end;
+  sDepth := CxDepth; sCurCls := CxCurCls; sCurFn := CxCurFn; sIsDtor := CxCurIsDtor;
+  sP := CxP; sStatic := CxStaticDefs; sCond := CxCondDepth; sExtC := CxInExternC;
+  start := CxItemOutStart;
+  tail := Copy(CxOut, start + 1, CxOutLen - start);
+  CxOutLen := start;
+  CxPendN := 0;
+  CxCondDepth := 0;
+  CxInExternC := 0;
+  a := a0;
+  while a <= b0 do
+  begin
+    CxItemOutStart := CxOutLen;
+    CxP := a;
+    b := CxItemEnd(a);
+    if ((CxT(a) = 'class') or (CxT(a) = 'struct')) and CxIsId(a + 1) and
+       (CxIsP(a + 2, '{') or CxIsP(a + 2, ':')) then
+      CxClassDef(a, b)
+    else
+      CxFileFn(a, b);
+    a := b + 1;
+  end;
+  { back: the inserted text stays in front of the item that asked for it }
+  k := CxOutLen - start;
+  CxEmit(tail);
+  CxItemOutStart := start + k;
+  CxInsShift := CxInsShift + k;
+  CxVarN := sVarN;
+  for k := 0 to sVarN - 1 do
+  begin
+    CxVarName[k] := sVarName[k];
+    CxVarTy[k] := sVarTy[k];
+    CxVarDepth[k] := sVarDepth[k];
+  end;
+  CxLoopN := sLoopN;
+  for k := 0 to sLoopN - 1 do
+  begin
+    CxLoopDepth[k] := sLoopDepth[k];
+    CxLoopIsSwitch[k] := sLoopSw[k];
+  end;
+  CxPendN := sPendN;
+  for k := 0 to sPendN - 1 do
+  begin
+    CxPendFn[k] := sPendFn[k];
+    CxPendBody[k] := sPendBody[k];
+    CxPendInitA[k] := sPendA[k];
+    CxPendInitB[k] := sPendB[k];
+  end;
+  CxDepth := sDepth; CxCurCls := sCurCls; CxCurFn := sCurFn; CxCurIsDtor := sIsDtor;
+  CxP := sP; CxStaticDefs := sStatic; CxCondDepth := sCond; CxInExternC := sExtC;
+end;
+
+function CxTplCall(const nm: AnsiString; var txt: AnsiString; var ty: TCxTy): Boolean;
+var t, i, lp, rp, st, d, k, pk, j, stars, n, cn, eofI, fnStart, f, inst, q: Integer;
+    core: array[0..15] of Integer;
+    got: array[0..15] of Boolean;
+    gotT: array[0..15] of TCxTokList;
+    gotN: array[0..15] of Integer;
+    TA: TCxArgs;
+    L: TCxTokList;
+    like, eofTok: TCxTok;
+    nm2, pre, tail: AnsiString;
+    rt: TCxTy;
+    isStatic: Boolean;
+    argI: array of AnsiString;
+    argTy: array of TCxTy;
+    argL: array of Boolean;
+    argN: Integer;
+begin
+  Result := False;
+  t := CxTplIdx(nm, False);
+  if t < 0 then Exit;
+  { the instantiation below parses parameters, which may reuse CxArg* }
+  argN := CxArgN;
+  SetLength(argI, argN + 1);
+  SetLength(argTy, argN + 1);
+  SetLength(argL, argN + 1);
+  for k := 0 to argN - 1 do
+  begin
+    argI[k] := CxArgText[k];
+    argTy[k] := CxArgTy[k];
+    argL[k] := CxArgLval[k];
+  end;
+  like := CxOrig[CxTplA[t]];
+  if CxTplPN[t] > 16 then Exit;
+  for j := 0 to CxTplPN[t] - 1 do got[j] := False;
+  { the declarator's parameter list }
+  lp := -1;
+  for i := CxTplA[t] to CxTplB[t] - 1 do
+    if (lp < 0) and (CxOrig[i].Kind = CXK_IDENT) and (CxOrig[i].S = nm) and CxOrigIsP(i + 1, '(') then lp := i + 1;
+  if lp < 0 then Exit;
+  rp := CxOrigMatch(lp);
+  pk := 0;
+  st := lp + 1;
+  d := 0;
+  i := lp + 1;
+  while (i <= rp) and (rp > lp + 1) do
+  begin
+    if (i < rp) and (CxOrigIsP(i, '(') or CxOrigIsP(i, '<') or CxOrigIsP(i, '[')) then Inc(d)
+    else if (i < rp) and (CxOrigIsP(i, ')') or CxOrigIsP(i, '>') or CxOrigIsP(i, ']')) then Dec(d)
+    else if (i = rp) or ((d = 0) and CxOrigIsP(i, ',')) then
+    begin
+      if pk < argN then
+      begin
+        { the type's core: qualifiers, "&" and the name dropped }
+        cn := 0;
+        for k := st to i - 1 do
+        begin
+          if CxOrigIsP(k, '=') then Break;
+          if (CxOrig[k].Kind = CXK_IDENT) and ((CxOrig[k].S = 'const') or (CxOrig[k].S = 'volatile') or
+             (CxOrig[k].S = 'typename') or (CxOrig[k].S = 'struct') or (CxOrig[k].S = 'class')) then Continue;
+          if CxOrigIsP(k, '&') or CxOrigIsP(k, '&&') then Continue;
+          if cn < 16 then core[cn] := k;
+          Inc(cn);
+        end;
+        if (cn >= 2) and (CxOrig[core[cn - 1]].Kind = CXK_IDENT) and
+           ((CxOrig[core[cn - 2]].Kind = CXK_IDENT) or CxOrigIsP(core[cn - 2], '*') or
+            CxOrigIsP(core[cn - 2], '>')) then
+          Dec(cn);
+        stars := 0;
+        while (cn > 0) and CxOrigIsP(core[cn - 1], '*') do
+        begin
+          Inc(stars);
+          Dec(cn);
+        end;
+        if (cn = 1) and (CxOrig[core[0]].Kind = CXK_IDENT) then
+        begin
+          j := CxTplParamIdx(t, CxOrig[core[0]].S);
+          if (j >= 0) and not got[j] and (argTy[pk].Base <> '') and (argTy[pk].Ptr >= stars) then
+          begin
+            CxTyToks(argTy[pk], stars, L, n, like);
+            gotT[j] := L;
+            gotN[j] := n;
+            got[j] := True;
+          end;
+        end
+        else if (cn = 4) and (CxOrig[core[0]].Kind = CXK_IDENT) and CxOrigIsP(core[1], '<') and
+                CxOrigIsP(core[3], '>') then
+        begin
+          j := CxTplParamIdx(t, CxOrig[core[2]].S);
+          inst := CxInstIdx(argTy[pk].Base);
+          if (j >= 0) and not got[j] and (inst >= 0) and (CxTplName[CxInstTpl[inst]] = CxOrig[core[0]].S) and
+             (argTy[pk].Ptr = stars) then
+          begin
+            n := 0;
+            SetLength(L, 0);
+            for q := CxInstArgSt[inst] to CxInstArgSt[inst] + CxInstArgLn[inst] - 1 do
+              CxTLPush(L, n, CxInstArgT[q]);
+            gotT[j] := L;
+            gotN[j] := n;
+            got[j] := True;
+          end;
+        end;
+      end;
+      Inc(pk);
+      st := i + 1;
+    end;
+    Inc(i);
+  end;
+  CxArgsClear(TA);
+  for j := 0 to CxTplPN[t] - 1 do
+  begin
+    if not got[j] then Break;
+    CxArgsAdd(TA, gotT[j], gotN[j], like);
+  end;
+  CxTplDefaults(t, TA, like);
+  nm2 := CxInstName2(t, TA);
+  if (CxInstIdx(nm2) < 0) and (CxFindFn(-1, nm2, '') < 0) then
+  begin
+    CxTOutN := 0;
+    SetLength(CxTOut, 0);
+    nm2 := CxInstFn(t, TA, like);
+    { append in front of the end-of-file token, which moves after them }
+    eofI := CxTokN - 1;
+    if CxTokKind[eofI] <> CXK_EOF then CxErr('internal: the token stream lost its end');
+    eofTok := CxTokAt(eofI);
+    CxTokN := eofI;
+    for k := 0 to CxTOutN - 1 do
+      CxAddTok(CxTOut[k].Kind, CxTOut[k].S, CxTOut[k].Line, CxTOut[k].Fil, CxTOut[k].Off, CxTOut[k].En);
+    CxAddTok(eofTok.Kind, eofTok.S, eofTok.Line, eofTok.Fil, eofTok.Off, eofTok.En);
+    fnStart := eofI + CxLastFnStart;
+    { the classes it instantiated are needed by its prototype and by this
+      caller: lowered now, and skipped by the main loop later }
+    if CxLastFnStart > 0 then
+    begin
+      if CxDoneN >= Length(CxDoneA) then
+      begin
+        SetLength(CxDoneA, CxDoneN * 2 + 8);
+        SetLength(CxDoneB, CxDoneN * 2 + 8);
+      end;
+      CxDoneA[CxDoneN] := eofI;
+      CxDoneB[CxDoneN] := fnStart - 1;
+      Inc(CxDoneN);
+      CxLowerNow(eofI, fnStart - 1);
+    end;
+    { its record now, so this call resolves; the definition is lowered at the end }
+    lp := -1;
+    for i := fnStart to CxTokN - 2 do
+      if (lp < 0) and CxIsId(i) and (CxT(i) = nm2) and CxIsP(i + 1, '(') then lp := i + 1;
+    if lp < 0 then CxErr('internal: instance ' + nm2 + ' has no declarator');
+    isStatic := False;
+    for i := fnStart to lp - 1 do
+      if (CxT(i) = 'static') or (CxT(i) = 'inline') or (CxT(i) = '__inline') or (CxT(i) = '__inline__') then
+        isStatic := True;
+    f := CxNewFn;
+    CxFnName[f] := nm2;
+    CxParseParams(f, lp, CxMatch(lp));
+    CxFnSig[f] := CxFnSigKey(f);
+    CxTyFromToks(fnStart, lp - 2, rt);
+    CxFnRet[f] := rt;
+    CxFnRetC[f] := CxTyC(rt);
+    CxSetMangled(f);
+    pre := CxFnRetC[f] + ' ' + CxFnMangled[f] + '(' + CxFnParamsC(f) + '); ';
+    if isStatic then pre := 'static ' + pre;
+    tail := Copy(CxOut, CxItemOutStart + 1, CxOutLen - CxItemOutStart);
+    CxOutLen := CxItemOutStart;
+    CxEmit(pre);
+    CxEmit(tail);
+    CxItemOutStart := CxItemOutStart + Length(pre);
+    CxInsShift := CxInsShift + Length(pre);
+  end;
+  CxArgN := argN;
+  for k := 0 to argN - 1 do
+  begin
+    CxArgText[k] := argI[k];
+    CxArgTy[k] := argTy[k];
+    CxArgLval[k] := argL[k];
+  end;
+  f := CxResolve(-1, nm2);
+  if f < 0 then CxErr('the instance ' + nm2 + ' does not take these arguments');
+  txt := CxFnMangled[f] + '(' + CxCallArgs(f) + ')';
+  ty := CxFnRet[f];
+  if ty.Ref then
+  begin
+    txt := '(*' + txt + ')';
+    ty.Ref := False;
+    ty.Lval := True;
+  end
+  else CxMaybeTemp(txt, ty);
+  Result := True;
+end;
+
 { the first pass: every function signature at file scope, so a call can see a
   later overload and an earlier one is mangled consistently }
 procedure CxPrescan;
@@ -4290,9 +5271,10 @@ begin
   CxTypeNameN := 0; CxTagN := 0; CxClsN := 0; CxFldN := 0; CxFnN := 0; CxParN := 0;
   CxVtN := 0; CxVarN := 0; CxGlobN := 0; CxPendN := 0; CxTmpSeq := 0;
   CxCurCls := -1; CxCurFn := -1; CxCurIsDtor := False; CxInExternC := 0;
-  CxTmpN := 0; CxCondDepth := 0;
+  CxTmpN := 0; CxCondDepth := 0; CxItemOutStart := 0; CxInsShift := 0; CxDoneN := 0;
   CxLex(mainNm);
   CxNamespacePass;
+  CxTemplatePass;
   { pass 1: the harvest from C files, then the signatures of our own }
   a := 0;
   while a < CxTokN do
@@ -4315,7 +5297,16 @@ begin
   while a < CxTokN do
   begin
     CxP := a;
+    CxItemOutStart := CxOutLen;
     if CxTokKind[a] = CXK_EOF then Break;
+    k := -1;
+    for i := 0 to CxDoneN - 1 do
+      if (a >= CxDoneA[i]) and (a <= CxDoneB[i]) then k := i;
+    if k >= 0 then
+    begin
+      a := CxDoneB[k] + 1;
+      Continue;
+    end;
     if CxTokKind[a] = CXK_MARK then
     begin
       CxEmit(#10 + CxTokS[a] + #10);

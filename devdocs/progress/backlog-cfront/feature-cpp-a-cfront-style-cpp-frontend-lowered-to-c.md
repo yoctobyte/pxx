@@ -44,7 +44,7 @@ see." First targets: "anything small. not tied to any source."
 
 ## Not in phase 1 (refused with a message, not miscompiled)
 
-Templates, exceptions, multiple and virtual
+Exceptions, multiple and virtual
 inheritance, `auto`, lambdas, the C++
 standard library.
 
@@ -137,3 +137,38 @@ a constructor's initialiser list are refused by name. Static data members of
 a class with a constructor or destructor are now refused too (they were
 silently left unconstructed). Row cpp_arrays (test/cpp_object_arrays.cpp):
 equal to g++ 15.2.
+
+### 2026-12-07 (claude-dupwt): templates, by substitution
+
+Cfront's way. A token pass after the namespace pass collects every
+`template <...>` at file scope -- class templates (type and non-type
+parameters, defaults that may name earlier parameters), the out-of-class
+definitions of their members, function templates -- and removes them. It then
+rewrites each template-id `Name<args>` into one identifier `Name__args` and,
+the first time an instance is named, inserts a substituted copy of the class
+(the class's own bare name inside it renamed too), then its members, in front
+of the item that named it; instances named inside an instance come first.
+`X<Y<int>>` splits the `>>`. A function template named with explicit
+arguments is instantiated the same way.
+
+Deduced calls are instantiated while lowering, where the argument types are
+known: `T`, `T *`, `const T &` take T from the argument less its written
+pointers; `X<T>` takes it from an instance of X; trailing defaults fill the
+rest. The instance's tokens go at the end of the stream (its body is lowered
+there), its prototype is inserted in front of the calling item, and any class
+it instantiated is lowered right away in front of the item too (CxLowerNow
+saves and restores the state of the function being lowered).
+
+Rows cpp_ctpl (test/cpp_class_templates.cpp) and cpp_ftpl
+(test/cpp_function_templates.cpp): equal to g++ 15.2. The refusal row is now
+cpp_refuse_exceptions.
+
+Not yet: explicit/partial specialisation (refused), member templates
+(refused), template template parameters (refused), dependent names like
+`typename T::type`, deduction through anything but the four shapes above.
+
+pxx Pascal gap met on the way (not fixed here): assigning to an element of an
+open-array parameter whose elements are dynamic arrays (`args[i] := list` with
+`var args: array of TList`) fails with "cannot assign a dynamic array to
+record"; FPC accepts it. The template code keeps its arguments in one flat
+list instead.

@@ -20496,9 +20496,23 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cpp_arrays: g++ absent, NOT verified ==="; \
 	fi
+	@# class templates, equal to g++
+	./$(COMPILER) test/cpp_class_templates.cpp $(TESTTMP)/cpp_ctpl > /dev/null
+	@if g++ -w -o $(TESTTMP)/cpp_ctpl_gxx test/cpp_class_templates.cpp 2>/dev/null; then \
+	  tools/expect_same.sh cpp_ctpl "$$($(TESTTMP)/cpp_ctpl)" "$$($(TESTTMP)/cpp_ctpl_gxx)" || exit 1; \
+	else \
+	  echo "=== cpp_ctpl: g++ absent, NOT verified ==="; \
+	fi
+	@# function templates, deduced and explicit, equal to g++
+	./$(COMPILER) test/cpp_function_templates.cpp $(TESTTMP)/cpp_ftpl > /dev/null
+	@if g++ -w -o $(TESTTMP)/cpp_ftpl_gxx test/cpp_function_templates.cpp 2>/dev/null; then \
+	  tools/expect_same.sh cpp_ftpl "$$($(TESTTMP)/cpp_ftpl)" "$$($(TESTTMP)/cpp_ftpl_gxx)" || exit 1; \
+	else \
+	  echo "=== cpp_ftpl: g++ absent, NOT verified ==="; \
+	fi
 	@# ...and what it does not lower yet is refused by name, not miscompiled
-	@printf 'template <class T> T id(T x) { return x; }\nint main() { return 0; }\n' > $(TESTTMP)/cpp_refuse.cpp
-	@tools/expect_same.sh cpp_refuse_template "$$(./$(COMPILER) $(TESTTMP)/cpp_refuse.cpp $(TESTTMP)/cpp_refuse 2>&1 | head -1)" 'pascal26:1: error: C++: line 1: "template" is not supported yet'
+	@printf 'int f() { try { return 1; } catch (...) { return 2; } }\nint main() { return f(); }\n' > $(TESTTMP)/cpp_refuse.cpp
+	@tools/expect_same.sh cpp_refuse_exceptions "$$(./$(COMPILER) $(TESTTMP)/cpp_refuse.cpp $(TESTTMP)/cpp_refuse 2>&1 | head -1)" 'pascal26:1: error: C++: line 1: exceptions are not supported yet'
 	# -mregparm=3 -mrtd on i386, against gcc both ways (GRUB i386-pc's convention).
 	tools/check_i386_regparm.sh ./$(COMPILER) $(TESTTMP)/crg
 	tools/check_i386_pie_imports.sh ./$(COMPILER) $(TESTTMP)/cpi
