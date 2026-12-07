@@ -10902,6 +10902,12 @@ test-threads: $(COMPILER)
 	tools/expect_same.sh test_dvis_ok "$$($(TESTTMP)/test_dvis_ok | tr '\n' ' ')" "conv 30 elem 7 6 nested 5 call 5 ptr 3 str hi "
 	! ./$(COMPILER) test/test_dynarray_value_into_scalar_refused.pas $(TESTTMP)/test_dvis_rf > $(TESTTMP)/test_dvis_rf.log 2>&1 || exit 1
 	tools/expect_same.sh test_dvis_refused "$$(grep -c 'cannot assign a dynamic array to' $(TESTTMP)/test_dvis_rf.log)" "8"
+	# ...and its mirror: a number into a dynamic array (it became the handle).
+	# bug-a-an-integer-assigned-to-a-dynamic-array-compiles-and-becomes-its-handle
+	./$(COMPILER) test/test_number_into_dynarray_ok.pas $(TESTTMP)/test_nida_ok >/dev/null
+	tools/expect_same.sh test_nida_ok "$$($(TESTTMP)/test_nida_ok)" "0 3 6 2 8 4 9"
+	! ./$(COMPILER) test/test_number_into_dynarray_refused.pas $(TESTTMP)/test_nida_rf > $(TESTTMP)/test_nida_rf.log 2>&1 || exit 1
+	tools/expect_same.sh test_nida_refused "$$(grep -c 'to a dynamic array' $(TESTTMP)/test_nida_rf.log)" "6"
 	# PXXDBG=a.ir:* covers the program's main body (as "main"), and a topic that
 	# matched no body says so instead of printing nothing.
 	# bug-a-pxxdbg-a-ir-star-silently-skips-a-program-main-body

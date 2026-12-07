@@ -12646,6 +12646,7 @@ var foaSym, foaSave: Integer;
     wValNode, wEnumId: Integer;   { write(TEnum) -> the member NAME, like write(Boolean) }
     chArrCap, chArrCap2: Integer;   { static `array of Char` <-> string conversion }
     asgDstTk, asgSrcTk: TTypeKind;  { AN_ASSIGN incompatibility check }
+    asgValN: Integer;               { ...the value a comma expression yields (its last operand) }
     asgFaRow, asgFaCtor: Integer;   { AN_ASSIGN: the destination's fixed-ROW element length, and the element list built from a fixed-length source (-1 = the source shape cannot be one) }
     foldStr: AnsiString;
     down: Boolean;
@@ -17205,6 +17206,30 @@ begin
           ErrorAtRecoverTok(ASTLine[node], ASTTok[node],
             'incompatible types: cannot assign a dynamic array to ' +
             TypeKindSpelling(asgDstTk));
+        { ...AND ITS MIRROR: a NUMBER into a dynamic-array destination. `v := 5`
+          for `v: array of LongInt` compiled and stored 5 as the HANDLE, so
+          Length(v) read below address 5 and the program died; fpc refuses it
+          (Incompatible types). pxx's comma operator reaches the same store:
+          `v := (1, 2)` is the integer 2, and for a dynamic array of fixed rows
+          `v := ((1, 2))` reads like the declaration's element list but is not.
+          Decidable from the SOURCE side for the reason the rule above decides
+          from the destination: AssignSideKind abstains on anything
+          array-valued (a ctor, another array, a call returning one), and a
+          Pointer -- `nil`, a raw handle round-trip -- is left alone, so only
+          a side that is positively an ordinal or a float is refused.
+          bug-a-an-integer-assigned-to-a-dynamic-array-compiles-and-becomes-its-handle }
+        { a comma expression's value is its LAST operand }
+        asgValN := ASTRight[node];
+        while (asgValN >= 0) and (ASTKind[asgValN] = AN_COMMA) do asgValN := ASTRight[asgValN];
+        if (NodeDynDepth(ASTLeft[node]) > 0) and (asgValN >= 0) and
+           (NodeDynDepth(asgValN) = 0) and
+           AssignSideKind(asgValN, asgSrcTk) and
+           ((TypeIsOrdinal(asgSrcTk) and (asgSrcTk <> tyPointer)) or
+            TypeIsFloat(asgSrcTk)) and
+           not AssignHasConversionOperator(ASTRight[node], ASTLeft[node]) then
+          ErrorAtRecoverTok(ASTLine[node], ASTTok[node],
+            'incompatible types: cannot assign ' + TypeKindSpelling(asgSrcTk) +
+            ' to a dynamic array');
       end;
 
       { PXXDBG=a.wholearr — the census for the not-yet-landed refusal of a
