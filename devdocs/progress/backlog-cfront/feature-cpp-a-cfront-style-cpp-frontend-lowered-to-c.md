@@ -200,3 +200,10 @@ Row cpp_modern (test/cpp_modern_basics.cpp), equal to g++ 15.2:
 - Binary arithmetic now follows the usual conversions (`int / double` is
   double); it kept the left type before, which `auto` exposed.
 - An anonymous `enum { ... };` at file scope failed to parse; now passed to C.
+
+### 2026-12-07 (claude-dupwt): range-based for over containers
+
+A class whose begin() and end() (its own or a base's) return plain pointers
+is iterated by pointer from begin() to end(). Iterator classes with
+operator++/!=/* and virtual begin/end are still refused. Row cpp_rangefor
+(test/cpp_range_for_containers.cpp), equal to g++.

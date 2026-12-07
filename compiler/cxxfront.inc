@@ -2580,9 +2580,9 @@ var CxRangeN: Integer;
 procedure CxLoopBody(isSwitch: Boolean); forward;
 
 function CxRangeFor: Boolean;
-var rp, k, c, d, ni, mark, ds: Integer;
+var rp, k, c, d, ni, mark, ds, fb, fe: Integer;
     hasAuto, hasRef: Boolean;
-    txt, nm, n, cnt: AnsiString;
+    txt, nm, n, cnt, bTxt, eTxt, obj: AnsiString;
     ty, et, dt: TCxTy;
 begin
   Result := False;
@@ -2616,9 +2616,40 @@ begin
   if CxTmpN <> mark then CxErr('a range-based for over a temporary is not supported yet');
   if CxP <> rp then CxErr('expected ")" in for');
   CxP := rp + 1;
-  if not ty.Arr then CxErr('a range-based for over anything but an array is not supported yet');
-  et := ty;
-  Dec(et.Ptr);
+  if ty.Arr then
+  begin
+    et := ty;
+    Dec(et.Ptr);
+    cnt := '(long)(sizeof(' + txt + ') / sizeof((' + txt + ')[0]))';
+    bTxt := txt;
+    eTxt := '(' + txt + ') + ' + cnt;
+  end
+  else if (ty.Cls >= 0) and (ty.Ptr = 0) then
+  begin
+    { a container: begin() and end() returning pointers }
+    fb := -1;
+    fe := -1;
+    k := ty.Cls;
+    while (k >= 0) and ((fb < 0) or (fe < 0)) do
+    begin
+      CxArgN := 0;
+      if fb < 0 then fb := CxResolve(k, 'begin');
+      CxArgN := 0;
+      if fe < 0 then fe := CxResolve(k, 'end');
+      k := CxClsBase[k];
+    end;
+    if (fb < 0) or (fe < 0) then CxErr('a range-based for over ' + ty.Base + ', which has no begin() and end()');
+    if (CxFnRet[fb].Ptr = 0) or CxFnRet[fb].Ref or (CxFnRet[fe].Ptr = 0) or CxFnRet[fe].Ref or
+       CxFnVirtual[fb] or CxFnVirtual[fe] then
+      CxErr('a range-based for over ' + ty.Base + ' whose begin()/end() are not plain pointers is not supported yet');
+    obj := CxAddrOf(txt, ty);
+    bTxt := CxFnMangled[fb] + '((' + CxClsName[CxFnCls[fb]] + ' *)' + obj + ')';
+    eTxt := CxFnMangled[fe] + '((' + CxClsName[CxFnCls[fe]] + ' *)' + obj + ')';
+    et := CxFnRet[fb];
+    Dec(et.Ptr);
+  end
+  else
+    CxErr('a range-based for over anything but an array or a container is not supported yet');
   et.Arr := False;
   et.Ref := False;
   et.Lval := True;
@@ -2636,11 +2667,10 @@ begin
     CxErr('a range-based for copying ' + dt.Base + ' (copy constructor or destructor) is not supported yet');
   Inc(CxRangeN);
   n := AIntToStr(CxRangeN);
-  cnt := '(long)(sizeof(' + txt + ') / sizeof((' + txt + ')[0]))';
-  CxEmit(CxTyC(et) + ' *__cxr' + n + ' = ' + txt + '; long __cxi' + n + '; for (__cxi' + n + ' = 0; __cxi' + n +
-         ' < ' + cnt + '; __cxi' + n + '++) { ');
-  if dt.Ref then CxEmit(CxTyC(dt) + ' ' + nm + ' = &__cxr' + n + '[__cxi' + n + ']; ')
-  else CxEmit(CxTyC(dt) + ' ' + nm + ' = __cxr' + n + '[__cxi' + n + ']; ');
+  CxEmit(CxTyC(et) + ' *__cxr' + n + ' = ' + bTxt + '; ' + CxTyC(et) + ' *__cxe' + n + ' = ' + eTxt +
+         '; for (; __cxr' + n + ' != __cxe' + n + '; __cxr' + n + '++) { ');
+  if dt.Ref then CxEmit(CxTyC(dt) + ' ' + nm + ' = __cxr' + n + '; ')
+  else CxEmit(CxTyC(dt) + ' ' + nm + ' = *__cxr' + n + '; ');
   CxAddVar(nm, dt);
   Inc(CxDepth); CxLoopBody(False); CxPopScope;
   CxEmit(CxDtorsAbove(CxDepth - 1) + '} } ');
