@@ -20625,9 +20625,9 @@ procedure CFsaEmitCode(const text: AnsiString);
   (AttEncodeTemplate, so `jne 1f` reaches `1:`) at each global label,
   `call/jmp name`, .align/.space, and the end; `call name` and `jmp name`
   are E8/E9 rel32 sites resolved like xtensa's callN. }
-var i, p, k, curProc, n, reg, nGlob, pi, st, ln, j: Integer;
+var i, p, k, curProc, n, reg, nGlob, pi, st, ln: Integer;
     line, w, rest, nm, a, pend: AnsiString;
-    x86, gf: Boolean;
+    x86: Boolean;
     globs: array of AnsiString;
     noNames: array[0..0] of AnsiString;
     noTypes: array[0..0] of TTypeKind;
@@ -20651,26 +20651,11 @@ var i, p, k, curProc, n, reg, nGlob, pi, st, ln, j: Integer;
   { x86-64: encode the collected template and copy it into the code, with
     the global-ref fixups IR_ASM's blit applies }
   procedure FlushX86;
-  var q: Integer;
   begin
     if (not x86) or (pend = '') then Exit;
     AttResetBindings;
     AttEncodeTemplate(pend, False, st, ln);
-    j := 0;
-    while j < ln do
-    begin
-      gf := False;
-      for q := 0 to AsmGlobFixCount - 1 do
-        if AsmGlobFix[q].AsmOff = st + j then
-        begin
-          GlobRefForceAbs := AsmGlobFix[q].Abs32;
-          EmitGlobRef(AsmGlobFix[q].BSSoff);
-          GlobRefForceAbs := False;
-          gf := True;
-        end;
-      if gf then Inc(j, 4)
-      else begin EmitB(AsmBytes[st + j]); Inc(j); end;
-    end;
+    AsmBlitBuffered(st, ln);
     pend := '';
   end;
 

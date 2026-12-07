@@ -8960,7 +8960,6 @@ var left, right, valNode, symIdx, si, pNil, rx, sx, foldDisp: Integer;
       bug-p-set-membership-item-constant-truncated-to-32-bits }
     setLo, setHi: Int64;
     argNode, pathIdx, procIdx, specialId, classIdx, slot, cpi, i, anonIdx, lastOrd: Integer;
-    asmGfK: Integer; asmGfFound: Boolean;
     searchTop, pJzBump, pJaeTake, pJmpDone, pJbeNoGrow, pFreeNil: Integer;
     pAppendDone: Integer;
     pAnsiPadEnd: Integer;   { rel8 placeholder: jump past the nil-handle pad arm }
@@ -9207,23 +9206,7 @@ begin
         4-byte zero placeholder and a (AsmOff, BSSoff) entry in AsmGlobFix.
         Here CodeLen is finally correct, so call the real EmitGlobRef instead
         of copying those 4 placeholder bytes literally. }
-      begin
-        i := 0;
-        while i < IRB[node] do
-        begin
-          asmGfFound := False;
-          for asmGfK := 0 to AsmGlobFixCount - 1 do
-            if AsmGlobFix[asmGfK].AsmOff = IRA[node] + i then
-            begin
-              GlobRefForceAbs := AsmGlobFix[asmGfK].Abs32;
-              EmitGlobRef(AsmGlobFix[asmGfK].BSSoff);
-              GlobRefForceAbs := False;
-              asmGfFound := True;
-            end;
-          if asmGfFound then Inc(i, 4)
-          else begin EmitB(AsmBytes[IRA[node] + i]); Inc(i); end;
-        end;
-      end;
+      AsmBlitBuffered(IRA[node], IRB[node]);
 
     IR_RTTI_REG:
       begin

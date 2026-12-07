@@ -1,0 +1,4 @@
+probe returns past its call: 1
+skipper: 11, h untouched: 1
+looper: 41, h: 1
+statement labels 5 apart: 5

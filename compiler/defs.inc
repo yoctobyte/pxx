@@ -7427,6 +7427,14 @@ var
   AsmBytesCount: Integer;
   AsmGlobFix: array[0..MAX_ASM_GLOBFIX-1] of TAsmGlobFix;
   AsmGlobFixCount: Integer;
+  { A label displacement an AT&T template resolved, in AsmBytes offsets: the
+    rel32 field, the address it is measured from, and the label. Kept past the
+    template because the blit (AsmBlitBuffered) can change the layout -- a
+    global operand is buffered as the 8-byte absolute form and EmitGlobRef
+    writes the 7-byte rip-relative one -- and must re-measure what crosses it.
+    bug-c-an-asm-label-past-a-rip-relative-global-lands-one-byte-late }
+  AsmLblFixPos, AsmLblFixEnd, AsmLblFixTgt: array[0..MAX_ASM_GLOBFIX-1] of Integer;
+  AsmLblFixCount: Integer;
   { The GNU inline-asm block the C parser is reading right now. One set of
     globals, not a stack: an asm statement cannot contain another one, so
     there is never a second block open. Reset at the top of every asm

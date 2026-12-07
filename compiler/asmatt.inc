@@ -1473,6 +1473,12 @@ begin
               + 'b, but no label ' + AIntToStr(AttFixNum[i]) + ': precedes it');
     end;
     d := tgt - AttFixEnd[i];
+    { kept for the blit, which re-measures it once the layout is final }
+    if AsmLblFixCount >= MAX_ASM_GLOBFIX then Error('asm: too many label references');
+    AsmLblFixPos[AsmLblFixCount] := AttFixPos[i];
+    AsmLblFixEnd[AsmLblFixCount] := AttFixEnd[i];
+    AsmLblFixTgt[AsmLblFixCount] := tgt;
+    Inc(AsmLblFixCount);
     AsmBytes[AttFixPos[i]]     := Byte(d and $FF);
     AsmBytes[AttFixPos[i] + 1] := Byte((d shr 8) and $FF);
     AsmBytes[AttFixPos[i] + 2] := Byte((d shr 16) and $FF);
@@ -2088,4 +2094,59 @@ procedure AttEncodeTemplateInner(const tpl: AnsiString; isExt: Boolean);
 var ignoreStart, ignoreLen: Integer;
 begin
   AttEncodeTemplate(tpl, isExt, ignoreStart, ignoreLen);
+end;
+
+{ Copy AsmBytes[start .. start+len-1] into the code at CodeLen -- the one blit
+  for buffered x86 asm, used by IR_ASM (an inline-asm statement) and by C's
+  file-scope asm.
+
+  A global-var operand's four placeholder bytes become the real EmitGlobRef,
+  which on x86-64 rewrites the buffered absolute form (ModRM 04, SIB 25,
+  disp32) into the rip-relative one (ModRM 05, disp32): ONE BYTE SHORTER. The
+  template's label displacements were resolved against the buffered layout,
+  so a `call 2f` / `jne 1b` / `1f(%rip)` that crosses such an operand pointed
+  a byte past its label. Each code offset is recorded as the copy goes, and
+  every label displacement inside the span is written again from the final
+  layout. The operand stays rip-relative, which an object linked into a PIE
+  needs. bug-c-an-asm-label-past-a-rip-relative-global-lands-one-byte-late }
+procedure AsmBlitBuffered(start, len: Integer);
+var i, q, k: Integer;
+    found: Boolean;
+    at: array of Integer;   { at[i] = code offset of AsmBytes[start+i]; at[len] = the end }
+begin
+  SetLength(at, len + 1);
+  i := 0;
+  while i < len do
+  begin
+    at[i] := CodeLen;
+    found := False;
+    for q := 0 to AsmGlobFixCount - 1 do
+      if AsmGlobFix[q].AsmOff = start + i then
+      begin
+        GlobRefForceAbs := AsmGlobFix[q].Abs32;
+        EmitGlobRef(AsmGlobFix[q].BSSoff);
+        GlobRefForceAbs := False;
+        found := True;
+      end;
+    if found then
+    begin
+      { the four placeholder bytes have no code offset of their own; nothing
+        measures from inside an operand }
+      for k := 1 to 3 do
+        if i + k < len then at[i + k] := CodeLen;
+      Inc(i, 4);
+    end
+    else
+    begin
+      EmitB(AsmBytes[start + i]);
+      Inc(i);
+    end;
+  end;
+  at[len] := CodeLen;
+  for k := 0 to AsmLblFixCount - 1 do
+    if (AsmLblFixPos[k] >= start) and (AsmLblFixPos[k] < start + len) and
+       (AsmLblFixEnd[k] >= start) and (AsmLblFixEnd[k] <= start + len) and
+       (AsmLblFixTgt[k] >= start) and (AsmLblFixTgt[k] <= start + len) then
+      Patch32(at[AsmLblFixPos[k] - start],
+              at[AsmLblFixTgt[k] - start] - at[AsmLblFixEnd[k] - start]);
 end;
