@@ -43,6 +43,8 @@ type
     Byv: Boolean;       { a by-value parameter of a non-trivial class: passed as a
                           pointer to the caller's copy (the Itanium ABI's way) }
     Tmp: Integer;       { a materialised temporary (index into CxTmp*), else -1 }
+    Arr: Boolean;       { a declared array (Ptr counts its decay); its elements
+                          are objects when Ptr = 1 }
   end;
 
 var
@@ -623,7 +625,62 @@ end;
 procedure CxTyClear(var t: TCxTy);
 begin
   t.Base := ''; t.Ptr := 0; t.Ref := False; t.Cls := -1; t.Lval := False;
-  t.Byv := False; t.Tmp := -1;
+  t.Byv := False; t.Tmp := -1; t.Arr := False;
+end;
+
+{ every occurrence of the one-character pattern pat in s replaced by r }
+function CxReplAll(const s, pat, r: AnsiString): AnsiString;
+var i: Integer;
+begin
+  Result := '';
+  for i := 1 to Length(s) do
+    if s[i] = pat[1] then Result := Result + r
+    else Result := Result + s[i];
+end;
+
+{ a one-dimensional array of class objects }
+function CxIsElemArr(const t: TCxTy): Boolean;
+begin
+  Result := t.Arr and (t.Ptr = 1) and (t.Cls >= 0) and not t.Ref;
+end;
+
+{ for each object of an object-or-array lvalue lv: fmt with "@" replaced by
+  the object's address (in reverse for destruction) }
+function CxEach(const lv: AnsiString; const t: TCxTy; const fmt: AnsiString; rev: Boolean): AnsiString;
+var i: AnsiString;
+begin
+  if not CxIsElemArr(t) then
+  begin
+    Result := CxReplAll(fmt, '@', '&(' + lv + ')');
+    Exit;
+  end;
+  Inc(CxTmpSeq);
+  i := '__cxi' + AIntToStr(CxTmpSeq);
+  if rev then
+    Result := 'for (long ' + i + ' = (long)(sizeof(' + lv + ') / sizeof((' + lv + ')[0])) - 1; ' + i +
+              ' >= 0; ' + i + '--) { '
+  else
+    Result := 'for (long ' + i + ' = 0; ' + i + ' < (long)(sizeof(' + lv + ') / sizeof((' + lv + ')[0])); ' +
+              i + '++) { ';
+  Result := Result + CxReplAll(fmt, '@', '&(' + lv + ')[' + i + ']') + ' } ';
+end;
+
+{ the same over two parallel lvalues: "@" the destination, "%" the source }
+function CxEach2(const dst, src: AnsiString; const t: TCxTy; const fmt: AnsiString): AnsiString;
+var i, x: AnsiString;
+begin
+  if not CxIsElemArr(t) then
+  begin
+    x := CxReplAll(fmt, '@', '&(' + dst + ')');
+    Result := CxReplAll(x, '%', '&(' + src + ')');
+    Exit;
+  end;
+  Inc(CxTmpSeq);
+  i := '__cxi' + AIntToStr(CxTmpSeq);
+  x := CxReplAll(fmt, '@', '&(' + dst + ')[' + i + ']');
+  x := CxReplAll(x, '%', '&(' + src + ')[' + i + ']');
+  Result := 'for (long ' + i + ' = 0; ' + i + ' < (long)(sizeof(' + dst + ') / sizeof((' + dst +
+            ')[0])); ' + i + '++) { ' + x + ' } ';
 end;
 
 function CxTyIsArith(const t: TCxTy): Boolean;
@@ -1048,6 +1105,12 @@ begin
   Inc(CxFldN);
 end;
 
+function CxFldElemObj(i: Integer): Boolean;
+begin
+  Result := not CxFldStatic[i] and (CxFldTy[i].Cls >= 0) and not CxFldTy[i].Ref and
+            ((CxFldTy[i].Ptr = 0) or CxIsElemArr(CxFldTy[i]));
+end;
+
 { a field of cls or a base: its index, -1 }
 function CxFindField(cls: Integer; const nm: AnsiString): Integer;
 var i, c: Integer;
@@ -1095,8 +1158,7 @@ begin
   if CxClsDtor[c] >= 0 then begin Result := True; Exit; end;
   if CxClsNeedsDtor(CxClsBase[c]) then begin Result := True; Exit; end;
   for i := 0 to CxFldN - 1 do
-    if (CxFldCls[i] = c) and not CxFldStatic[i] and (CxFldTy[i].Ptr = 0) and not CxFldTy[i].Ref and
-       (CxFldTy[i].Cls >= 0) and CxClsNeedsDtor(CxFldTy[i].Cls) then
+    if (CxFldCls[i] = c) and CxFldElemObj(i) and CxClsNeedsDtor(CxFldTy[i].Cls) then
     begin
       Result := True;
       Exit;
@@ -1111,8 +1173,7 @@ begin
   if CxClsUserCtor[c] or CxClsHasVt[c] then begin Result := True; Exit; end;
   if CxClsNeedsCtor(CxClsBase[c]) then begin Result := True; Exit; end;
   for i := 0 to CxFldN - 1 do
-    if (CxFldCls[i] = c) and not CxFldStatic[i] and (CxFldTy[i].Ptr = 0) and not CxFldTy[i].Ref and
-       (CxFldTy[i].Cls >= 0) and CxClsNeedsCtor(CxFldTy[i].Cls) then
+    if (CxFldCls[i] = c) and CxFldElemObj(i) and CxClsNeedsCtor(CxFldTy[i].Cls) then
     begin
       Result := True;
       Exit;
@@ -1599,7 +1660,27 @@ begin
     if not CxIsP(CxP, ']') then CxErr('new[]: expected "]"');
     Inc(CxP);
     if (c >= 0) and (CxClsNeedsCtor(c) or CxClsNeedsDtor(c)) then
-      CxErr('new[] of a class with a constructor or destructor is not supported yet');
+    begin
+      { Itanium's layout: with a destructor, the element count sits in a
+        cookie in front of the array, for delete[] }
+      args := '';
+      if CxClsNeedsCtor(c) then
+      begin
+        CxArgN := 0;
+        f := CxResolve(c, 'ctor');
+        if f < 0 then CxErr(CxClsName[c] + ' has no default constructor');
+        args := 'for (long ' + tmp + 'i = 0; ' + tmp + 'i < ' + tmp + 'n; ' + tmp + 'i++) ' +
+                CxFnMangled[f] + '(&' + tmp + '[' + tmp + 'i]); ';
+      end;
+      if CxClsNeedsDtor(c) then
+        txt := '({ long ' + tmp + 'n = (long)(' + cnt + '); long *' + tmp + 'c = (long *)malloc(2 * sizeof(long) + ' +
+               tmp + 'n * sizeof(' + ctyTxt + ')); ' + tmp + 'c[0] = ' + tmp + 'n; ' + ctyTxt + ' *' + tmp +
+               ' = (' + ctyTxt + ' *)(' + tmp + 'c + 2); ' + args + tmp + '; })'
+      else
+        txt := '({ long ' + tmp + 'n = (long)(' + cnt + '); ' + ctyTxt + ' *' + tmp + ' = (' + ctyTxt +
+               ' *)malloc(' + tmp + 'n * sizeof(' + ctyTxt + ') + 1); ' + args + tmp + '; })';
+      Exit;
+    end;
     txt := '((' + ctyTxt + ' *)calloc((' + cnt + '), sizeof(' + ctyTxt + ')))';
     Exit;
   end;
@@ -1992,6 +2073,7 @@ begin
       txt := txt + '[' + idx + ']';
       if ty.Ptr > 0 then Dec(ty.Ptr) else CxTyClear(ty);
       ty.Lval := True;
+      ty.Arr := False;
     end
     else if CxIsP(CxP, '(') and CxIsObj(ty) then
     begin
@@ -2104,6 +2186,7 @@ begin
     txt := '*' + inner;
     if ty.Ptr > 0 then Dec(ty.Ptr) else CxTyClear(ty);
     ty.Lval := True;
+    ty.Arr := False;
     Exit;
   end;
   if CxIsP(CxP, '&') then
@@ -2113,6 +2196,7 @@ begin
     txt := '&' + inner;
     Inc(ty.Ptr);
     ty.Lval := False;
+    ty.Arr := False;
     Exit;
   end;
   if CxT(CxP) = 'delete' then
@@ -2130,9 +2214,13 @@ begin
     tmp := CxNewTmp;
     if (c >= 0) and CxClsNeedsDtor(c) then
     begin
-      if arr then CxErr('delete[] of a class with a destructor is not supported yet');
-      txt := '({ ' + CxClsName[c] + ' *' + tmp + ' = (' + inner + '); if (' + tmp + ') { ' +
-             CxDtorCall(tmp, c, True) + '; free(' + tmp + '); } (void)0; })';
+      if arr then
+        txt := '({ ' + CxClsName[c] + ' *' + tmp + ' = (' + inner + '); if (' + tmp + ') { for (long ' +
+               tmp + 'i = ((long *)' + tmp + ')[-2] - 1; ' + tmp + 'i >= 0; ' + tmp + 'i--) ' +
+               CxDtorName(c) + '(&' + tmp + '[' + tmp + 'i]); free((long *)' + tmp + ' - 2); } (void)0; })'
+      else
+        txt := '({ ' + CxClsName[c] + ' *' + tmp + ' = (' + inner + '); if (' + tmp + ') { ' +
+               CxDtorCall(tmp, c, True) + '; free(' + tmp + '); } (void)0; })';
     end
     else
       txt := 'free(' + inner + ')';
@@ -2353,9 +2441,10 @@ var i: Integer;
 begin
   Result := '';
   for i := CxVarN - 1 downto 0 do
-    if (i <> skipIdx) and (CxVarDepth[i] > uptoDepth) and (CxVarTy[i].Cls >= 0) and (CxVarTy[i].Ptr = 0) and
+    if (i <> skipIdx) and (CxVarDepth[i] > uptoDepth) and (CxVarTy[i].Cls >= 0) and
+       ((CxVarTy[i].Ptr = 0) or CxIsElemArr(CxVarTy[i])) and
        not CxVarTy[i].Ref and CxClsNeedsDtor(CxVarTy[i].Cls) then
-      Result := Result + CxDtorName(CxVarTy[i].Cls) + '(&' + CxVarName[i] + '); ';
+      Result := Result + CxEach(CxVarName[i], CxVarTy[i], CxDtorName(CxVarTy[i].Cls) + '(@);', True) + ' ';
 end;
 
 function CxDtorsAbove(uptoDepth: Integer): AnsiString;
@@ -2453,14 +2542,71 @@ begin
       else if CxIsP(e, '&') then t.Ref := True;
     if CxIsP(ni + 1, '[') then
     begin
-      { an array of class OBJECTS would need a constructor per element }
-      if (t.Cls >= 0) and (t.Ptr = 0) and not t.Ref and
-         (CxClsNeedsCtor(t.Cls) or CxClsNeedsDtor(t.Cls)) then
-        CxErr('an array of ' + t.Base + ' (which has a constructor or destructor) is not supported yet');
       Inc(t.Ptr);   { an array decays for our purposes }
+      t.Arr := True;
     end;
     isClass := (t.Cls >= 0) and (t.Ptr = 0) and not t.Ref;
     ctxt := specC + ' ' + CxDeclC(i, declEnd, -1, '');
+    if CxIsElemArr(t) and (CxClsNeedsCtor(t.Cls) or CxClsNeedsDtor(t.Cls)) then
+    begin
+      { an array of objects: each element constructed in order (from the
+        brace list, then by the default constructor), destroyed in reverse at
+        scope exit }
+      if CxIsP(CxMatch(ni + 1) + 1, '[') then
+        CxErr('a multi-dimensional array of ' + t.Base + ' is not supported yet');
+      if isStatic then CxErr('a static array of ' + t.Base + ' is not supported yet');
+      e := 0;
+      args := '';
+      if CxIsP(CxP, '=') then
+      begin
+        Inc(CxP);
+        if not CxIsP(CxP, '{') then CxErr('an array of ' + t.Base + ' needs a brace initialiser');
+        Inc(CxP);
+        while not CxIsP(CxP, '}') do
+        begin
+          if CxIsP(CxP, '{') then CxErr('a nested brace initialiser of ' + t.Base + ' is not supported yet');
+          CxExprAssign(itxt, it);
+          if CxIsObj(it) and CxIsBaseOf(t.Cls, it.Cls) then
+            args := args + CxObjInitFrom('&' + nm + '[' + AIntToStr(e) + ']', t.Cls, itxt, it) + '; '
+          else
+          begin
+            CxArgN := 0;
+            CxSetArg(0, itxt, it);
+            CxArgN := 1;
+            f := CxResolve(t.Cls, 'ctor');
+            if f < 0 then CxErr('no constructor of ' + t.Base + ' converts this initialiser');
+            args := args + CxFnMangled[f] + '(&' + nm + '[' + AIntToStr(e) + '], ' + CxCallArgs(f) + '); ';
+          end;
+          Inc(e);
+          if CxIsP(CxP, ',') then Inc(CxP)
+          else if not CxIsP(CxP, '}') then CxErr('expected "," or "}" in an array initialiser');
+        end;
+        Inc(CxP);
+        if CxIsP(ni + 2, ']') then ctxt := specC + ' ' + nm + '[' + AIntToStr(e) + ']';
+      end
+      else if CxIsP(ni + 2, ']') then
+        CxErr('an array of ' + t.Base + ' with no size and no initialiser');
+      CxEmit(ctxt + '; ' + args);
+      if CxClsNeedsCtor(t.Cls) then
+      begin
+        CxArgN := 0;
+        f := CxResolve(t.Cls, 'ctor');
+        if f >= 0 then
+        begin
+          Inc(CxTmpSeq);
+          itxt := '__cxi' + AIntToStr(CxTmpSeq);
+          CxEmit('for (long ' + itxt + ' = ' + AIntToStr(e) + '; ' + itxt + ' < (long)(sizeof(' + nm +
+                 ') / sizeof(' + nm + '[0])); ' + itxt + '++) ' + CxFnMangled[f] + '(&' + nm + '[' +
+                 itxt + ']); ');
+        end
+        else if e = 0 then CxErr(t.Base + ' has no default constructor');
+      end;
+      CxAddVar(nm, t);
+      CxFlushDeclTemps(tmark, omark);
+      if CxIsP(CxP, ',') then begin Inc(CxP); Continue; end;
+      if CxIsP(CxP, ';') then begin Inc(CxP); Break; end;
+      CxErr('expected "," or ";" in a declaration, found "' + CxT(CxP) + '"');
+    end;
     if isClass and isStatic and (CxClsNeedsCtor(t.Cls) or CxClsNeedsDtor(t.Cls)) then
       CxErr('a static local of class ' + t.Base + ' is not supported yet');
     if isClass then
@@ -2939,6 +3085,8 @@ begin
       fi := CxFindField(c, nm);
       if (fi < 0) or (CxFldCls[fi] <> c) then CxErr(nm + ' is not a member of ' + CxClsName[c]);
       inited[fi] := True;
+      if CxIsElemArr(CxFldTy[fi]) then
+        CxErr('an array member (' + nm + ') in a constructor initialiser list is not supported yet');
       save := CxP;
       CxP := i + 1;
       CxParseArgs;
@@ -2967,13 +3115,12 @@ begin
   end;
   { class members not in the list: their default constructors }
   for fi := 0 to CxFldN - 1 do
-    if (CxFldCls[fi] = c) and not CxFldStatic[fi] and not inited[fi] and (CxFldTy[fi].Cls >= 0) and (CxFldTy[fi].Ptr = 0) and
-       not CxFldTy[fi].Ref and CxClsNeedsCtor(CxFldTy[fi].Cls) then
+    if (CxFldCls[fi] = c) and not inited[fi] and CxFldElemObj(fi) and CxClsNeedsCtor(CxFldTy[fi].Cls) then
     begin
       CxArgN := 0;
       f := CxResolve(CxFldTy[fi].Cls, 'ctor');
       if f < 0 then CxErr(CxFldTy[fi].Base + ' has no default constructor');
-      Result := Result + CxFnMangled[f] + '(&this->' + CxFldName[fi] + '); ';
+      Result := Result + CxEach('this->' + CxFldName[fi], CxFldTy[fi], CxFnMangled[f] + '(@);', False) + ' ';
     end;
   CxTmpCollect(mark, decls, dtors);
   Result := decls + Result + dtors;
@@ -2985,9 +3132,9 @@ var fi: Integer;
 begin
   Result := '';
   for fi := CxFldN - 1 downto 0 do
-    if (CxFldCls[fi] = c) and not CxFldStatic[fi] and (CxFldTy[fi].Cls >= 0) and (CxFldTy[fi].Ptr = 0) and
-       not CxFldTy[fi].Ref and CxClsNeedsDtor(CxFldTy[fi].Cls) then
-      Result := Result + CxDtorName(CxFldTy[fi].Cls) + '(&this->' + CxFldName[fi] + '); ';
+    if (CxFldCls[fi] = c) and CxFldElemObj(fi) and CxClsNeedsDtor(CxFldTy[fi].Cls) then
+      Result := Result + CxEach('this->' + CxFldName[fi], CxFldTy[fi],
+                                CxDtorName(CxFldTy[fi].Cls) + '(@);', True) + ' ';
   if (CxClsBase[c] >= 0) and CxClsNeedsDtor(CxClsBase[c]) then
     Result := Result + CxDtorName(CxClsBase[c]) + '((' + CxClsName[CxClsBase[c]] + ' *)this); ';
 end;
@@ -3369,7 +3516,10 @@ begin
       f := CxDeclNameIdx(k, ib);
       if f < 0 then CxErr('a static data member with no name');
       CxTyFromToks(k, f - 1, t);
-      if CxIsP(f + 1, '[') then Inc(t.Ptr);
+      if CxIsP(f + 1, '[') then begin Inc(t.Ptr); t.Arr := True; end;
+      if ((t.Cls >= 0) and (t.Ptr = 0) or CxIsElemArr(t)) and
+         (CxClsNeedsCtor(t.Cls) or CxClsNontrivial(t.Cls)) then
+        CxErr('a static data member of class ' + t.Base + ' (constructor/destructor) is not supported yet');
       CxAddField(c, CxT(f), '', t);
       CxFldStatic[CxFldN - 1] := True;
       if ia >= 0 then
@@ -3396,7 +3546,13 @@ begin
         f := CxDeclNameIdx(st, ni - 1);
         if f < 0 then CxErr('a data member with no name');
         CxTyFromToks(st, f - 1, t);
-        if CxIsP(f + 1, '[') then Inc(t.Ptr);
+        if CxIsP(f + 1, '[') then
+        begin
+          Inc(t.Ptr);
+          t.Arr := True;
+          if CxIsP(CxMatch(f + 1) + 1, '[') and (t.Cls >= 0) then
+            CxErr('a multi-dimensional array of class ' + t.Base + ' is not supported yet');
+        end;
         decl := CxDeclC(st, ni - 1, -1, '');
         CxAddField(c, CxT(f), decl, t);
         ia := f;
@@ -3419,7 +3575,13 @@ begin
         CxTyFromToks(st, ib, t);
         for ia := k to f - 1 do
           if CxIsP(ia, '*') then Inc(t.Ptr) else if CxIsP(ia, '&') then t.Ref := True;
-        if CxIsP(f + 1, '[') then Inc(t.Ptr);
+        if CxIsP(f + 1, '[') then
+        begin
+          Inc(t.Ptr);
+          t.Arr := True;
+          if CxIsP(CxMatch(f + 1) + 1, '[') and (t.Cls >= 0) then
+            CxErr('a multi-dimensional array of class ' + t.Base + ' is not supported yet');
+        end;
         decl := CxDeclC(st, ib, -1, '') + ' ' + CxDeclC(k, ni - 1, -1, '');
         CxAddField(c, CxT(f), decl, t);
       end;
@@ -3472,8 +3634,7 @@ begin
     k := 0;
     if (baseC >= 0) and (CxClsCopyFn(baseC) >= 0) then k := 1;
     for f := 0 to CxFldN - 1 do
-      if (CxFldCls[f] = c) and not CxFldStatic[f] and (CxFldTy[f].Cls >= 0) and
-         (CxFldTy[f].Ptr = 0) and not CxFldTy[f].Ref and (CxClsCopyFn(CxFldTy[f].Cls) >= 0) then
+      if (CxFldCls[f] = c) and CxFldElemObj(f) and (CxClsCopyFn(CxFldTy[f].Cls) >= 0) then
         k := 1;
     if k = 1 then
     begin
@@ -3570,9 +3731,9 @@ begin
       if (baseC >= 0) and (CxClsCopyFn(baseC) >= 0) then
         CxEmit(CxCopyExpr('(' + CxClsName[baseC] + ' *)this', baseC, '(' + CxClsName[baseC] + ' *)o') + '; ');
       for m := 0 to CxFldN - 1 do
-        if (CxFldCls[m] = c) and not CxFldStatic[m] and (CxFldTy[m].Cls >= 0) and
-           (CxFldTy[m].Ptr = 0) and not CxFldTy[m].Ref and (CxClsCopyFn(CxFldTy[m].Cls) >= 0) then
-          CxEmit(CxCopyExpr('&this->' + CxFldName[m], CxFldTy[m].Cls, '&o->' + CxFldName[m]) + '; ');
+        if (CxFldCls[m] = c) and CxFldElemObj(m) and (CxClsCopyFn(CxFldTy[m].Cls) >= 0) then
+          CxEmit(CxEach2('this->' + CxFldName[m], 'o->' + CxFldName[m], CxFldTy[m],
+                         CxCopyExpr('@', CxFldTy[m].Cls, '%') + ';') + ' ');
       if CxClsHasVt[c] then CxEmit('this->__vptr = ' + nm + '__vtbl; ');
       CxEmit('} ');
     end

@@ -20489,6 +20489,13 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cpp_copy: g++ absent, NOT verified ==="; \
 	fi
+	@# arrays of class objects, new[]/delete[], equal to g++
+	./$(COMPILER) test/cpp_object_arrays.cpp $(TESTTMP)/cpp_arrays > /dev/null
+	@if g++ -w -o $(TESTTMP)/cpp_arrays_gxx test/cpp_object_arrays.cpp 2>/dev/null; then \
+	  tools/expect_same.sh cpp_arrays "$$($(TESTTMP)/cpp_arrays)" "$$($(TESTTMP)/cpp_arrays_gxx)" || exit 1; \
+	else \
+	  echo "=== cpp_arrays: g++ absent, NOT verified ==="; \
+	fi
 	@# ...and what it does not lower yet is refused by name, not miscompiled
 	@printf 'template <class T> T id(T x) { return x; }\nint main() { return 0; }\n' > $(TESTTMP)/cpp_refuse.cpp
 	@tools/expect_same.sh cpp_refuse_template "$$(./$(COMPILER) $(TESTTMP)/cpp_refuse.cpp $(TESTTMP)/cpp_refuse 2>&1 | head -1)" 'pascal26:1: error: C++: line 1: "template" is not supported yet'

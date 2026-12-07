@@ -120,3 +120,20 @@ g++ 15.2, line for line.
 
 Known deviation: g++ applies NRVO only when every return names the same
 local; here each `return local;` returns in place.
+
+### 2026-12-07 (claude-dupwt): arrays of class objects
+
+The type record knows a declared array (`Arr`). A one-dimensional array of
+objects -- local or member -- is constructed element by element in order
+(from its brace list: copies/elisions or converting constructors; the rest
+by the default constructor; `C a[] = {...}` takes its size from the list)
+and destroyed in reverse at every scope exit, loops over
+`sizeof(a) / sizeof(a[0])`. Member arrays take part in the implicit
+constructor, destructor and copy constructor. `new C[n]` constructs each
+element; with a destructor it keeps the Itanium count cookie in front, which
+`delete[]` reads to destroy in reverse before freeing. Multi-dimensional
+object arrays, static ones, nested brace initialisers and an array member in
+a constructor's initialiser list are refused by name. Static data members of
+a class with a constructor or destructor are now refused too (they were
+silently left unconstructed). Row cpp_arrays (test/cpp_object_arrays.cpp):
+equal to g++ 15.2.
