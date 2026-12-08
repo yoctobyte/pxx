@@ -1,0 +1,64 @@
+/* g++ 15 -std=c++17 predefined C++ feature-test and identity macros
+   (`g++ -std=c++17 -dM -E -x c++ /dev/null`, the __cpp_/__GXX/__GNUG__/
+   __STDCPP lines). With -fno-exceptions -fno-rtti, __cpp_exceptions,
+   __cpp_rtti and __GXX_RTTI are absent. Generated 2026-12-08 for the
+   C++17 frontend; see feature-cpp17-libstdcxx-15-header-census. */
+#define __cpp_aggregate_bases 201603L
+#define __cpp_aggregate_nsdmi 201304L
+#define __cpp_alias_templates 200704L
+#define __cpp_aligned_new 201606L
+#define __cpp_attributes 200809L
+#define __cpp_binary_literals 201304L
+#define __cpp_capture_star_this 201603L
+#define __cpp_constexpr 201603L
+#define __cpp_decltype 200707L
+#define __cpp_decltype_auto 201304L
+#define __cpp_deduction_guides 201703L
+#define __cpp_delegating_constructors 200604L
+#define __cpp_digit_separators 201309L
+#define __cpp_enumerator_attributes 201411L
+#define __cpp_exceptions 199711L
+#define __cpp_fold_expressions 201603L
+#define __cpp_generic_lambdas 201304L
+#define __cpp_guaranteed_copy_elision 201606L
+#define __cpp_hex_float 201603L
+#define __cpp_if_constexpr 201606L
+#define __cpp_inheriting_constructors 201511L
+#define __cpp_init_captures 201304L
+#define __cpp_initializer_lists 200806L
+#define __cpp_inline_variables 201606L
+#define __cpp_lambdas 200907L
+#define __cpp_namespace_attributes 201411L
+#define __cpp_nested_namespace_definitions 201411L
+#define __cpp_noexcept_function_type 201510L
+#define __cpp_nontype_template_args 201411L
+#define __cpp_nontype_template_parameter_auto 201606L
+#define __cpp_nsdmi 200809L
+#define __cpp_range_based_for 201603L
+#define __cpp_raw_strings 200710L
+#define __cpp_ref_qualifiers 200710L
+#define __cpp_return_type_deduction 201304L
+#define __cpp_rtti 199711L
+#define __cpp_runtime_arrays 198712L
+#define __cpp_rvalue_reference 200610L
+#define __cpp_rvalue_references 200610L
+#define __cpp_sized_deallocation 201309L
+#define __cpp_static_assert 201411L
+#define __cpp_structured_bindings 201606L
+#define __cpp_template_auto 201606L
+#define __cpp_template_template_args 201611L
+#define __cpp_threadsafe_static_init 200806L
+#define __cpp_unicode_characters 201411L
+#define __cpp_unicode_literals 200710L
+#define __cpp_user_defined_literals 200809L
+#define __cpp_variable_templates 201304L
+#define __cpp_variadic_templates 200704L
+#define __cpp_variadic_using 201611L
+#define __GNUG__ 15
+#define __GXX_ABI_VERSION 1020
+#define __GXX_CONSTEXPR_ASM__ 1
+#define __GXX_EXPERIMENTAL_CXX0X__ 1
+#define __GXX_RTTI 1
+#define __GXX_WEAK__ 1
+#define __STDCPP_DEFAULT_NEW_ALIGNMENT__ 16
+#define __STDCPP_THREADS__ 1

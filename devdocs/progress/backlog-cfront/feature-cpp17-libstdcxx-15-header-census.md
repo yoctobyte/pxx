@@ -153,3 +153,16 @@ without RTTI (up-casts and casts to void*), so no type_info is needed.
    evaluator: true only during constant evaluation), __builtin_addressof,
    __builtin_launder, __builtin_operator_new/delete, the bit builtins.
 6. The math builtins (mostly libm calls; nan/huge_val as constants).
+
+## Feature-test macros (added 2026-12-08, asked by the trunk)
+
+libstdc++ chooses its C++17 branches by `__cpp_*` feature-test macros
+(`__cpp_inline_variables`, `__cpp_if_constexpr`, `__cpp_deduction_guides`,
+`__cpp_noexcept_function_type`, `__cpp_aligned_new`, ...). Without them
+the headers take their pre-C++17 paths. g++ 15's complete -std=c++17 set
+(51 __cpp_ macros, plus __GNUG__, __GXX_* and __STDCPP_*) is
+tools/cxx/gxx15-cxx17-predefs.h,
+ready to predefine. -fno-exceptions -fno-rtti drops exactly three:
+__cpp_exceptions, __cpp_rtti and __GXX_RTTI. Predefine a macro only once
+the frontend implements the feature it advertises, as with __has_builtin:
+a false claim selects code the frontend then cannot compile.
