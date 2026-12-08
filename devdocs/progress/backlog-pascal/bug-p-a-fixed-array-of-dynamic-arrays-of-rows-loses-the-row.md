@@ -1,5 +1,5 @@
 ---
-title: "a fixed array of dynamic arrays of rows loses the row"
+title: "a dynamic array of rows as an array element or record field loses the row"
 status: backlog
 owner: ""
 area: pascal
@@ -36,3 +36,29 @@ ParseTypeKind.
   initialisation, SetLength and finalisation of the elements;
 - tarray15 also needs `{$J-}` typed consts to fault on write
   (`target_supports_rodata`, Halt(19)) -- a separate decision.
+
+## Re-measured and narrowed 2026-12-08 (claude-pxx)
+
+It was wider than the initialiser. With `TRow = array[0..2] of LongInt;
+TDR = array of TRow`, filling rows by assignment and reading them back gave
+`0 10 20 10 20 21 20 21 22` where fpc gives `0 1 2 10 11 12 20 21 22` -- rows
+ONE ELEMENT apart, SetLength under-allocating -- for every spelling whose row
+does not reach a symbol: `array[0..1] of TDR`, `array of TDR`, a record field
+`e: TDR` or `e: array[0..1] of TDR`, a `const p: TDR` PARAMETER, and a
+`function F: TDR` RESULT. Only a variable of the type was right.
+
+Fixed in the same commit:
+- the named-type PARAMETER (pasparser_proc.inc: the row comes off the alias,
+  as the open-array spelling already did);
+- the RESULT (ParseFuncReturnTypeShape now keeps retArrAi for a dynamic alias;
+  both outside readers test `not ArrTypeIsDyn` first).
+Test test_named_dynamic_array_of_rows_param_and_result (fpc's output).
+
+REFUSED, rather than left wrong, in the same commit: the type as an array
+ELEMENT (fixed or dynamic, var or type section) or a record FIELD
+(RefuseDynRowAliasHere, pasparser_decl.inc). Test
+test_dynamic_array_of_rows_as_an_element_refused. What remains of this ticket
+is lifting that refusal: the indexing stride and sub-index low bound
+(ir.inc ~3400), the element SetLength (ir_codegen and each backend, keyed on
+a symbol), row copies and initialisers all need the row to follow the NODE
+(AN_INDEX / AN_FIELD) rather than the base symbol.

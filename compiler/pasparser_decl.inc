@@ -1760,6 +1760,24 @@ begin
   end;
 end;
 
+{ A named DYNAMIC array of fixed ROWS (`TDR = array of TRow`) is laid out right
+  only where its row reaches a SYMBOL: a variable, a parameter, a function
+  result. As an array ELEMENT (`array[0..1] of TDR`, `array of TDR`) or a
+  record FIELD the indexing, SetLength and copy paths -- all keyed on an
+  AN_IDENT base -- strode one ELEMENT per row, so `x[1][1][0]` read
+  `x[1][0][1]` and SetLength under-allocated: wrong values and a heap
+  overrun, with no diagnostic (measured against fpc 3.2.2, 2026-12-08).
+  Refused until the row follows the node rather than the symbol.
+  bug-p-a-fixed-array-of-dynamic-arrays-of-rows-loses-the-row }
+procedure RefuseDynRowAliasHere(ai: Integer; const where: AnsiString);
+begin
+  if (ai >= 0) and ArrTypeIsDyn[ai] and (ArrTypeElemRowLen[ai] > 0) then
+    Error('a dynamic array of fixed-size rows (' + ArrTypeName[ai] + ') is not '
+          + 'supported as ' + where + ' yet -- only as a variable, parameter or '
+          + 'function result; its rows would be laid out one element apart '
+          + '(bug-p-a-fixed-array-of-dynamic-arrays-of-rows-loses-the-row)');
+end;
+
 procedure ParseDeclTypeDesc;
 var ai, di, dLo, dHi, flatLen: Integer;
     moreDims, elemResolved: Boolean;
@@ -1974,6 +1992,7 @@ begin
           qualNm := CurTok.SVal;
           if EatQualifiedArrayTypePrefix(qualNm) then ;
           ai := FindArrayType(CurTok.SVal);
+          RefuseDynRowAliasHere(ai, 'the element of a dynamic array');
           if (ai >= 0) and ArrTypeIsDyn[ai] then
           begin
             VDElemTk := IntToTypeKind(ArrTypeElemTk[ai]);
@@ -2026,6 +2045,7 @@ begin
         qualNm := CurTok.SVal;
         if EatQualifiedArrayTypePrefix(qualNm) then ;
         ai := FindArrayType(CurTok.SVal);
+        RefuseDynRowAliasHere(ai, 'the element of a fixed array');
         if (ai >= 0) and ArrTypeIsDyn[ai] then
         begin
           VDElemTk := IntToTypeKind(ArrTypeElemTk[ai]);
@@ -6322,6 +6342,7 @@ begin
         bug-p-a-record-field-of-a-named-fixed-array-of-dynamic-arrays-loses-its-element-depth }
       fElemAi := -1;
       if CurTok.Kind = tkIdent then fElemAi := FindArrayType(CurTok.SVal);
+      RefuseDynRowAliasHere(fElemAi, 'an array element in a record field');
       if CurTok.Kind = tkArray then
       begin
         while CurTok.Kind = tkArray do
@@ -6405,6 +6426,7 @@ begin
       if EatQualifiedArrayTypePrefix(fQualNm) then ;
     end;
     if CurTok.Kind = tkIdent then fAi := FindArrayType(CurTok.SVal);
+    RefuseDynRowAliasHere(fAi, 'a record field');
     if (fAi >= 0) and ArrTypeIsDyn[fAi] then
     begin
       fIsDyn := True;
@@ -7100,6 +7122,12 @@ begin
     paramAi := FindArrayType(CurTok.SVal);
     retType := ParseTypeKind;            { consume the alias name }
     retIsDynArr := True;
+    { Kept for a DYNAMIC alias too, so the Result slot gets the type's fixed
+      ROW (`function F: TDR`, TDR = array of TRow). Both readers outside this
+      function test `not ArrTypeIsDyn` first, and the fixed-alias block below
+      is gated on `not retIsDynArr`.
+      bug-p-a-fixed-array-of-dynamic-arrays-of-rows-loses-the-row }
+    retArrAi := paramAi;
     retDynDepth := ArrTypeDynDepth[paramAi];
     if retDynDepth < 1 then retDynDepth := 1;
     retElemTk := IntToTypeKind(ArrTypeElemTk[paramAi]);
@@ -7145,7 +7173,7 @@ begin
       retFixedArrBytes := (ArrTypeHi[paramAi] - ArrTypeLo[paramAi] + 1) *
                           TypeSlotSize(IntToTypeKind(ArrTypeElemTk[paramAi]));
     end;
-    if retArrAi >= 0 then
+    if (retArrAi >= 0) and (not retIsDynArr) then
     begin
       { An array-type alias is NOT in the scalar alias table, so ParseTypeKind
         falls through its unknown-name default and answers tyInteger. That is
@@ -10117,6 +10145,7 @@ begin
           aElemEnumId := -1;
           aElemDynDepth := 0;
           if CurTok.Kind = tkIdent then fAi := FindArrayType(CurTok.SVal);
+          RefuseDynRowAliasHere(fAi, 'the element of a fixed array type');
           if (fAi >= 0) and ArrTypeIsDyn[fAi] then
           begin
             { A named DYNAMIC array as the element (`TFD = array[0..1] of TRow`,
@@ -10217,6 +10246,7 @@ begin
           aElemStrCap := 0;
           aElemEnumId := -1;
           if CurTok.Kind = tkIdent then fAi := FindArrayType(CurTok.SVal);
+          RefuseDynRowAliasHere(fAi, 'the element of a dynamic array type');
           if (fAi >= 0) and ArrTypeIsDyn[fAi] then
           begin
             { A named DYNAMIC-array alias as the element (`TIA2 = array of TIA`

@@ -2119,6 +2119,17 @@ begin
           stays an open-array fat-ptr param. }
         if ArrTypeIsDyn[paramAi] then
           paramDynDepth := ArrTypeDynDepth[paramAi];
+        { A named dynamic array of fixed ROWS (`TDR = array of TRow`) carries
+          its row to the param symbol exactly as the open-array spelling
+          (`array of TRow`, the arm below) does: without it `p[i][j]` strode one
+          element per row and read `0 1 2 1 2 10 ...` where fpc reads the rows.
+          bug-p-a-fixed-array-of-dynamic-arrays-of-rows-loses-the-row }
+        if ArrTypeIsDyn[paramAi] and (ArrTypeDynDepth[paramAi] = 1) and
+           (ArrTypeElemRowLen[paramAi] > 0) then
+        begin
+          paramElemRowLen := ArrTypeElemRowLen[paramAi];
+          paramElemRowLo  := ArrTypeElemRowLo[paramAi];
+        end;
         if ArrTypeNDims[paramAi] >= 2 then
         begin
           paramNDims := ArrTypeNDims[paramAi];
@@ -3889,6 +3900,17 @@ begin
         bug-p-a-nested-dynamic-array-result-crashes-however-it-is-reached }
       idx := ProcRetDynDepth[procIdx];
       if idx < 1 then idx := 1;
+      { …and its fixed ROW, for `function F: TDR` with `TDR = array of TRow`:
+        the same row a local of the type gets (AllocFromDeclTypeDesc), so
+        `Result[1][0]` strides a row rather than one element.
+        bug-p-a-fixed-array-of-dynamic-arrays-of-rows-loses-the-row }
+      if (idx = 1) and (ProcRetArrAi[procIdx] >= 0) and
+         ArrTypeIsDyn[ProcRetArrAi[procIdx]] and
+         (ArrTypeElemRowLen[ProcRetArrAi[procIdx]] > 0) then
+      begin
+        LastTypeDynElemRowLen := ArrTypeElemRowLen[ProcRetArrAi[procIdx]];
+        LastTypeDynElemRowLo  := ArrTypeElemRowLo[ProcRetArrAi[procIdx]];
+      end;
       idx := AllocDynArray('Result', retElemTk, idx);
       Procs[procIdx].RetSymIdx := idx;
     end

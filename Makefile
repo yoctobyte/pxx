@@ -4844,6 +4844,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/tcdynl26 | diff -u test/test_routine_local_typed_const_of_a_dynamic_array.expected -
 	./$(COMPILER) test/test_row_of_a_dynamic_array_of_rows_as_an_open_array.pas $(TESTTMP)/dynrowoa26 > /dev/null
 	$(TESTTMP)/dynrowoa26 | diff -u test/test_row_of_a_dynamic_array_of_rows_as_an_open_array.expected -
+	./$(COMPILER) test/test_named_dynamic_array_of_rows_param_and_result.pas $(TESTTMP)/ndrow26 > /dev/null
+	$(TESTTMP)/ndrow26 | diff -u test/test_named_dynamic_array_of_rows_param_and_result.expected -
+	! ./$(COMPILER) test/test_dynamic_array_of_rows_as_an_element_refused.pas $(TESTTMP)/ndrowrf26 > $(TESTTMP)/ndrowrf26.log 2>&1 || exit 1
+	tools/expect_same.sh ndrow_refused "$$(grep -c 'dynamic array of fixed-size rows' $(TESTTMP)/ndrowrf26.log)" "1"
 	./$(COMPILER) --target=wasm32 test/a_raise_inside_a_variant_operator_in_a_write_is_caught.pas $(TESTTMP)/vrw26.wasm > /dev/null
 	tools/run_target.sh wasm32 $(TESTTMP)/vrw26.wasm | diff -u test/a_raise_inside_a_variant_operator_in_a_write_is_caught.expected -
 	# PWideChar -> UnicodeString length, AnsiString(w) narrowing. fpc 3.2.2.
