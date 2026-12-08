@@ -4827,6 +4827,8 @@ test-nilpy: $(COMPILER)
 	# A dynamic array of fixed rows from a nested element list at its declaration. fpc 3.2.2.
 	./$(COMPILER) test/dyn_array_of_rows_from_an_element_list.pas $(TESTTMP)/dynrows26 > /dev/null
 	$(TESTTMP)/dynrows26 | diff -u test/dyn_array_of_rows_from_an_element_list.expected -
+	./$(COMPILER) test/test_open_array_of_dynarray_overload.pas $(TESTTMP)/oadov26 > /dev/null
+	$(TESTTMP)/oadov26 | diff -u test/test_open_array_of_dynarray_overload.expected -
 	./$(COMPILER) --target=wasm32 test/a_raise_inside_a_variant_operator_in_a_write_is_caught.pas $(TESTTMP)/vrw26.wasm > /dev/null
 	tools/run_target.sh wasm32 $(TESTTMP)/vrw26.wasm | diff -u test/a_raise_inside_a_variant_operator_in_a_write_is_caught.expected -
 	# PWideChar -> UnicodeString length, AnsiString(w) narrowing. fpc 3.2.2.

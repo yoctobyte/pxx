@@ -4603,6 +4603,14 @@ var
     Gated by MatchArgArrayValid with the two above.
     bug-p-an-open-array-and-a-named-dynamic-array-parameter-are-one-signature }
   MatchArgOpenCtor : array[0..MAX_PROC_PARAMS-1] of Boolean;
+  { For an anonymous element list (`[...]`), whether its ELEMENTS are dynamic
+    arrays: +1 certainly (the first element is a dyn-array value), -1 certainly
+    not (the first element is a number, string or boolean literal), 0 unknown
+    (a nested `[...]`, anything else). Two-sided because both answers are
+    positive evidence here; 0 asserts nothing. Separates `P(a: array of T)`
+    from `P(a: array of TDynOfT)` at the exact phase. Gated by
+    MatchArgArrayValid. bug-p-an-open-array-of-a-dynamic-array-and-an-open-array-of-its-element-are-one-signature }
+  MatchArgListElemDyn : array[0..MAX_PROC_PARAMS-1] of Integer;
   MatchArgArrayValid : Boolean;
   { For a MANAGED-STRING argument (tyAnsiString), its ELEMENT WIDTH — Ord(tyChar)
     or Ord(tyWideChar); 0 when the argument is not a managed string. The SIXTH

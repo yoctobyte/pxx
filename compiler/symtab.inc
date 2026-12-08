@@ -12247,7 +12247,7 @@ end;
   (bug-overload-resolution-record-identity). A rec id is only compared when
   both sides are known (<> REC_NONE), so registration paths that never stored
   ProcParamRecId keep matching as before. }
-function FindProcOverloadRec(const name: AnsiString; nParams: Integer; const ptypes: array of TTypeKind; const precs: array of Integer; const pstrelem: array of Integer; const pptrelem: array of TTypeKind; const parr: array of Boolean; const pbyref: array of Boolean; const paliases: array of Integer; const pdyn: array of Integer): Integer;
+function FindProcOverloadRec(const name: AnsiString; nParams: Integer; const ptypes: array of TTypeKind; const precs: array of Integer; const pstrelem: array of Integer; const pptrelem: array of TTypeKind; const parr: array of Boolean; const pbyref: array of Boolean; const paliases: array of Integer; const pdyn: array of Integer; const pelemdyn: array of Integer): Integer;
 var i, j: Integer; match: Boolean;
 begin
   { Hash-chain walk (FIFO = registration order) instead of the full Procs scan
@@ -12378,6 +12378,22 @@ begin
           if parr[j] and Procs[i].Params[j].IsArray and (j < MAX_PROC_PARAMS) and
              ((pdyn[j] > 0) <>
               (ProcParamDynDepth[i * MAX_PROC_PARAMS + j] > 0)) then
+            match := False;
+          { ...and the SIXTH, one level further in: two OPEN arrays whose
+            ELEMENTS differ only in being dynamic. `P(a: array of LongInt)` and
+            `P(a: array of TLA)` (TLA = array of LongInt) both have IsArray,
+            element kind LongInt and dyn depth 0 -- the element's dynamism lives
+            in ProcParamElemDynDepth, which this comparison never read -- so
+            they were one row, the later body won, and `P([1, 2])` ran the
+            nested body. fpc binds two. Same (0, N) split and same IsArray
+            guards as the arm above. A path that does not track element depth
+            (class-method declarations) passes an empty list and keeps today's
+            answer. tarrconstr5;
+            bug-p-an-open-array-of-a-dynamic-array-and-an-open-array-of-its-element-are-one-signature }
+          if parr[j] and Procs[i].Params[j].IsArray and (j < MAX_PROC_PARAMS) and
+             (j < Length(pelemdyn)) and
+             ((pelemdyn[j] > 0) <>
+              (ProcParamElemDynDepth[i * MAX_PROC_PARAMS + j] > 0)) then
             match := False;
         end;
         if match then
@@ -12964,6 +12980,24 @@ begin
         Result := False;
     end;
   end;
+  { ...and a DYNAMIC ARRAY into an OPEN array whose element nesting is not one
+    level shallower. `P(a: array of LongInt)` takes a TLA (depth 1) and
+    `P(a: array of TLA)` takes a TLAA (depth 2); fpc refuses the two crossed
+    pairings (`Incompatible type for arg no. 1`). pxx accepted both -- the kind
+    is LongInt either way -- so with the two overloads declared, the first one
+    won for every named argument and `P(m)` read handles as LongInts. Certainty
+    discipline: MatchArgDynDepth is positive only for a symbol or call that
+    records its depth, so an argument this cannot see keeps today's answer;
+    fixed-row elements and untyped parameters are left out.
+    bug-p-an-open-array-of-a-dynamic-array-and-an-open-array-of-its-element-are-one-signature }
+  if Result and MatchArgArrayValid and (j >= 0) and (j < MAX_PROC_PARAMS) and
+     Procs[i].Params[j].IsArray and
+     (not ProcParamUntyped[i * MAX_PROC_PARAMS + j]) and
+     (ProcParamDynDepth[i * MAX_PROC_PARAMS + j] = 0) and
+     (ProcParamElemRowLen[i * MAX_PROC_PARAMS + j] = 0) and
+     (MatchArgDynDepth[j] > 0) and
+     (MatchArgDynDepth[j] <> ProcParamElemDynDepth[i * MAX_PROC_PARAMS + j] + 1) then
+    Result := False;
 end;
 
 function MatchParamAccepted(i, j: Integer; aTk: TTypeKind): Boolean;
@@ -14337,6 +14371,22 @@ begin
      MatchArgOpenCtor[j] and
      (ProcParamDynDepth[i * MAX_PROC_PARAMS + j] > 0) then
     Result := False;
+  { ...and one level in: an element list whose elements are certainly dynamic
+    arrays stops exactly matching an open array of plain elements, and one whose
+    elements are certainly scalars stops exactly matching an open array of
+    dynamic arrays. The registration arm in FindProcOverloadRec made `P(a: array
+    of LongInt)` and `P(a: array of TLA)` two rows; without this the exact phase
+    took the first one declared for both `P([1, 2])` and `P([x, y])`. Ranks,
+    never refuses -- the compatible phase is untouched. bug-p-an-open-array-of-a-dynamic-array-and-an-open-array-of-its-element-are-one-signature }
+  if Result and MatchArgArrayValid and (j >= 0) and (j < MAX_PROC_PARAMS) and
+     Procs[i].Params[j].IsArray and
+     (not ProcParamUntyped[i * MAX_PROC_PARAMS + j]) and
+     (ProcParamDynDepth[i * MAX_PROC_PARAMS + j] = 0) and
+     (((MatchArgListElemDyn[j] > 0) and
+       (ProcParamElemDynDepth[i * MAX_PROC_PARAMS + j] = 0)) or
+      ((MatchArgListElemDyn[j] < 0) and
+       (ProcParamElemDynDepth[i * MAX_PROC_PARAMS + j] > 0))) then
+    Result := False;
   { NO `nil` ARM HERE, AND IT IS THE SECOND READING THAT MADE THAT RIGHT. FPC
     binds `Test(Nil)` to the DYNAMIC overload in BOTH declaration orders (an
     open array is a (pointer, high) pair with no nil state); pxx took whichever
@@ -14597,7 +14647,15 @@ begin
       match := True;
       for j := 0 to ProcMatchArgCount(i, nArgs)-1 do
       begin
-        if (not ((Procs[i].Params[j].TypeKind = argTypes[j]) or
+        { The kind-equal arm asks MatchParamExact too: a candidate the exact
+          phase just turned down on a refinement the kind cannot carry (record
+          or alias identity, string width, an array's dyn depth) must not win
+          here on the bare kind -- that bound `P(m)` (m: array of TLA) to
+          `P(a: array of LongInt)` because both read LongInt. It falls through
+          to the compatible phases, which ask the full question.
+          bug-p-an-open-array-of-a-dynamic-array-and-an-open-array-of-its-element-are-one-signature }
+        if (not (((Procs[i].Params[j].TypeKind = argTypes[j]) and
+                  MatchParamExact(i, j, argTypes[j])) or
                 ProcParamUntyped[i * MAX_PROC_PARAMS + j] or
                 ((argTypes[j] = tyChar) and
                  ((Procs[i].Params[j].TypeKind = tyString) or

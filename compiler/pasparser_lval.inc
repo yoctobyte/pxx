@@ -8413,6 +8413,22 @@ begin
   while (currArg >= 0) and (i < nArgs) and (i < MAX_PROC_PARAMS) do
   begin
     node := ASTLeft[currArg];
+    { ...and an element list the PARSER already built as an open-array
+      constructor (TryParseBracketArgForSlot) took its ELEMENT SHAPE from the
+      candidate visible at parse time, which is the first one declared -- the
+      shape has to be fixed before the elements can be parsed. When the call
+      resolves to an overload whose element is a dynamic array where that one's
+      was a scalar (or the reverse), the elements are the same expressions and
+      only the encoding in ASTSOffset differs, so re-stamp it from the routine
+      actually chosen: `P(a: array of LongInt)` + `P(a: array of TLA)` built
+      `P([x, y])` as a list of LongInts and refused it. Fixed rows (> 0) are
+      parsed differently and are left alone. bug-p-an-open-array-of-a-dynamic-array-and-an-open-array-of-its-element-are-one-signature }
+    if (node >= 0) and (ASTKind[node] = AN_ARRAY_CTOR) and
+       (ASTCtorDynDepth[node] = 0) and (ASTSOffset[node] <= 0) and
+       (i < Procs[procIdx].ParamCount) and Procs[procIdx].Params[i].IsArray and
+       (ProcParamDynDepth[procIdx * MAX_PROC_PARAMS + i] = 0) and
+       (OpenArrayCtorRowLen(procIdx, i) <= 0) then
+      ASTSOffset[node] := OpenArrayCtorRowLen(procIdx, i);
     if (node >= 0) and (ASTKind[node] = AN_SET_LIT) and
        (i < Procs[procIdx].ParamCount) and
        Procs[procIdx].Params[i].IsArray and

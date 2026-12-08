@@ -3746,6 +3746,7 @@ procedure FillMatchArgChannelsAt(i, node: Integer; argTk: TTypeKind);
   MatchArgElemValid (defs.inc). Count them there, not here.
 
   refactor-p-the-overload-probe-cannot-see-the-argument-match-channels }
+var mElem: Integer;   { MatchArgListElemDyn: the element list's first element }
 begin
   if i >= MAX_PROC_PARAMS then Exit;
 
@@ -3875,6 +3876,20 @@ begin
     reaches a parameter door. }
   MatchArgOpenCtor[i] := (ASTKind[node] = AN_ARRAY_CTOR) and
                          (ASTCtorDynDepth[node] = 0);
+  { ...and what that list's ELEMENTS are, read off its first one; see the
+    declaration in defs.inc. bug-p-an-open-array-of-a-dynamic-array-and-an-open-array-of-its-element-are-one-signature }
+  MatchArgListElemDyn[i] := 0;
+  if (((ASTKind[node] = AN_ARRAY_CTOR) and (ASTCtorDynDepth[node] = 0)) or
+      (ASTKind[node] = AN_SET_LIT)) and
+     (ASTLeft[node] >= 0) and (ASTLeft[ASTLeft[node]] >= 0) then
+  begin
+    mElem := ASTLeft[ASTLeft[node]];
+    if NodeDynDepth(mElem) > 0 then
+      MatchArgListElemDyn[i] := 1
+    else if (ASTKind[mElem] = AN_INT_LIT) or (ASTKind[mElem] = AN_FLOAT_LIT) or
+            (ASTKind[mElem] = AN_STR_LIT) or (ASTKind[mElem] = AN_BOOL_LIT) then
+      MatchArgListElemDyn[i] := -1;
+  end;
 
   { ...and the sixth: a managed string's ELEMENT WIDTH, which the kind channel
     cannot carry because AnsiString, WideString and UnicodeString are all
