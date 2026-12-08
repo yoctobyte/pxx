@@ -56,6 +56,11 @@ const
   ctkDecltype = 14;  { decltype(expr) of a dependent expr: CtTN = the node }
   ctkSpecial  = 15;  { a class-template specialization not yet instantiated:
                        CtTDecl = the template, CtTList = template args }
+  ctkTrait    = 16;  { a gcc type-yielding builtin: __underlying_type(T), __remove_cv(T),
+                       __remove_reference, __remove_cvref, __decay, __add_pointer,
+                       __add_lvalue_reference, __add_rvalue_reference, __remove_pointer,
+                       __remove_extent, __remove_all_extents, __type_pack_element...:
+                       CtTName = the builtin, CtTList = its type operands; sema evaluates }
 
   { ---- builtin types (CtTB) ---- }
   ctbVoid = 1;  ctbBool = 2;  ctbChar = 3;  ctbSChar = 4;  ctbUChar = 5;
@@ -76,7 +81,7 @@ const
   cdkNamespace = 1;  cdkClass = 2;  cdkUnion = 3;  cdkEnum = 4;
   cdkEnumerator = 5; cdkFunc = 6;   cdkVar = 7;    cdkField = 8;
   cdkParam = 9;      cdkTypedef = 10; { typedef and alias-declaration }
-  cdkTemplate = 11;  { CtDPattern = the templated decl, CtDTParams = scope of its params }
+  cdkTemplate = 11;  { CtDPattern = the templated decl, CtDTParams = list of its parameter decls, CtDInner = their scope }
   cdkTTypeParm = 12; cdkTValueParm = 13; cdkTTmplParm = 14;
   cdkUsing = 15;     { using-declaration: CtDTarget = the named decl }
   cdkNsAlias = 16;   { namespace alias: CtDTarget = the namespace }
@@ -479,6 +484,11 @@ begin
   Result := CtTIntern(ctkSpecial, 0, 0, -1, -1, targs, 0, 0, tmpl, 0, '');
 end;
 
+function CtTyTrait(const name: AnsiString; args: Integer): Integer;
+begin
+  Result := CtTIntern(ctkTrait, 0, 0, -1, -1, args, 0, 0, -1, 0, name);
+end;
+
 function CtTyDecltype(node: Integer): Integer;
 begin
   Result := CtTIntern(ctkDecltype, 0, 0, -1, -1, -1, 0, 0, -1, node, '');
@@ -519,8 +529,13 @@ begin
   if t < 0 then Exit;
   case CtTKind[t] of
     ctkTParam, ctkDependent, ctkPack, ctkDecltype: Result := True;
+    ctkTrait:
+      for i := 0 to CtListLen(CtTList[t]) - 1 do
+        if CtIsDependent(CtListAt(CtTList[t], i)) then Result := True;
     ctkSpecial:
       begin
+        { a template template parameter's specialization: dependent by nature }
+        if (CtTDecl[t] >= 0) and (CtDKind[CtTDecl[t]] = cdkTTmplParm) then Result := True;
         for i := 0 to CtListLen(CtTList[t]) - 1 do
           if (CtAKind[CtListAt(CtTList[t], i)] <> 2) and CtIsDependent(CtAType[CtListAt(CtTList[t], i)]) then
             Result := True
@@ -822,6 +837,16 @@ begin
     ctkPack: Result := CtTypeStr(CtTSub[t]) + '...';
     ctkAuto: if CtTN[t] = 1 then Result := 'decltype(auto)' else Result := 'auto';
     ctkDecltype: Result := 'decltype(...)';
+    ctkTrait:
+      begin
+        Result := CtTName[t] + '(';
+        for i := 0 to CtListLen(CtTList[t]) - 1 do
+        begin
+          if i > 0 then Result := Result + ', ';
+          Result := Result + CtTypeStr(CtListAt(CtTList[t], i));
+        end;
+        Result := Result + ')';
+      end;
     ctkSpecial: Result := CtDeclQualName(CtTDecl[t]) + '<...>';
   else
     Result := '?';

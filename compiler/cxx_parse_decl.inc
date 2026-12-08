@@ -90,9 +90,30 @@ begin
   if kind = cdkFunc then
   begin
     if (cls >= 0) and (nm.Ident = CtDName[cls]) then flags := flags or cdfCtor;
+    { a constructor template: `template<class U> C(U)` lives in the
+      template's scope inside the class }
+    if (cls < 0) and (CpEnclosingClass(sc) >= 0) and (nm.Ident = CtDName[CpEnclosingClass(sc)]) then
+      flags := flags or cdfCtor;
     if nm.IsDtor then flags := flags or cdfDtor;
     if nm.IsConv then flags := flags or cdfConv;
     if nm.IsOp then flags := flags or cdfOperator;
+  end;
+  { a specialization: unnamed for lookup (the primary stays visible),
+    chained to its template }
+  if nm.SpecOf >= 0 then
+  begin
+    d := CtDecl(kind, sc, '', nm.Tok);
+    CtDName[d] := nm.Ident;
+    CtDType[d] := ty;
+    CtDFlags[d] := flags;
+    CtDPattern[d] := nm.SpecOf;
+    CtDTArgs[d] := nm.SpecArgs;
+    CtDSpecNext[d] := CtDSpecFirst[nm.SpecOf];
+    CtDSpecFirst[nm.SpecOf] := d;
+    if cls >= 0 then CtDAccess[d] := CpAccess;
+    CpLastDecl := d;
+    Result := d;
+    Exit;
   end;
   { a redeclaration: same scope, same name, same type (for functions) }
   d := CtLookupHere(sc, nm.Ident);
@@ -461,7 +482,7 @@ begin
 end;
 
 function CpParseClassSpec(var sp: TCpSpec): Integer;
-var isFinal: Boolean;
+var isFinal: Boolean; tm: Integer;
     key, name, tags: AnsiString; sc, dep, d, tok, args, prim, kind: Integer; isDef: Boolean; flags: Int64;
 begin
   key := CpTok;
@@ -491,6 +512,7 @@ begin
       { a specialization head: class X<int> / class X<T*> }
       if sc >= 0 then prim := CpLookupIn(sc, name) else prim := CpLookup(name);
       if not CpDeclIsTemplate(prim) then CpError('`' + name + '` is not a template');
+      prim := CpTemplateOf(prim);
       CpNext;
       args := CpParseTemplateArgs;
     end;
@@ -523,6 +545,23 @@ begin
       else d := CpLookup(name);
       { through a template: the pattern }
       if (d >= 0) and (CtDKind[d] = cdkTemplate) then d := CtDPattern[d];
+      { a class template declared again (a forward declaration, then the
+        definition): the new template-parameter scope's entity is the old one }
+      if (d < 0) and (sc < 0) and (CtSKind[CpScope] = cskTemplate) and (CtSParent[CpScope] >= 0) then
+      begin
+        tm := CtLookupHere(CtSParent[CpScope], name);
+        while (tm >= 0) and not ((CtDKind[tm] = cdkTemplate) and (CtDPattern[tm] >= 0) and
+              ((CtDKind[CtDPattern[tm]] = cdkClass) or (CtDKind[CtDPattern[tm]] = cdkUnion))) do
+          tm := CtDShadow[tm];
+        if tm >= 0 then
+        begin
+          d := CtDPattern[tm];
+          CtSOwner[CpScope] := tm;
+          { the class body sees THIS declaration's parameter names
+            (`template<typename> struct X;` named none) }
+          if isDef then CtSParent[CtDInner[d]] := CpScope;
+        end;
+      end;
       if (d >= 0) and not ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion)) then
       begin
         if CpDeclIsType(d) and not isDef then
@@ -548,6 +587,17 @@ begin
       CtDFlags[d] := CtDFlags[d] or flags;
       if CpClassOfScope(CtDScope[d]) >= 0 then CtDAccess[d] := CpAccess;
       if name = '' then CtDFlags[d] := CtDFlags[d] or cdfAnonymous;
+      { a class template: its template exists from here on, so the class's
+        own name followed by <...> inside its body names the template }
+      if (CtDScope[d] = CpScope) and (CtSKind[CpScope] = cskTemplate) and (CtSOwner[CpScope] < 0) and
+         (CtSParent[CpScope] >= 0) and (name <> '') then
+      begin
+        tm := CtDecl(cdkTemplate, CtSParent[CpScope], name, tok);
+        CtDPattern[tm] := d;
+        CtDInner[tm] := CpScope;
+        CtSOwner[CpScope] := tm;
+        if CpClassOfScope(CtSParent[CpScope]) >= 0 then CtDAccess[tm] := CpAccess;
+      end;
     end;
   end;
   if tags <> '' then CtDAbiTags[d] := tags;
@@ -570,7 +620,7 @@ begin
   save := CpP;
   CpNext;
   Result := CpStartsType;
-  CpP := save;
+  CpRestore(save);
 end;
 
 function CpParseEnumSpec(var sp: TCpSpec): Integer;
@@ -722,7 +772,8 @@ begin
 end;
 
 procedure CpParseTemplateDecl;
-var ts, params, saveScope, ent, t, prim, outer: Integer;
+var k: Integer;
+    ts, params, saveScope, ent, t, prim, outer: Integer;
 begin
   CpNext;   { template }
   if not CpIs('<') then
@@ -745,6 +796,12 @@ begin
   CpScope := saveScope;
   ent := CpLastDecl;
   if ent < 0 then Exit;
+  if (CpLastSpecOf < 0) and (CtDPattern[ent] >= 0) and (CtDKind[ent] <> cdkTemplate) then
+  begin
+    { a function or variable template specialization (declarator `f<int>`) }
+    CtDTParams[ent] := params;
+    Exit;
+  end;
   if CpLastSpecOf >= 0 then
   begin
     { a class template specialization: already chained to its primary }
@@ -775,7 +832,28 @@ begin
       Exit;
     end;
   end;
-  { the template itself, visible in the enclosing scope }
+  { the template itself, visible in the enclosing scope (a class template's
+    was made when its head was parsed) }
+  if (CtSOwner[ts] >= 0) and (CtDKind[CtSOwner[ts]] = cdkTemplate) then
+  begin
+    t := CtSOwner[ts];
+    if (CtDTParams[t] >= 0) and (CtDTParams[t] <> params) and
+       (CtListLen(CtDTParams[t]) = CtListLen(params)) then
+    begin
+      { a later declaration: defaults given earlier carry over }
+      for k := 0 to CtListLen(params) - 1 do
+        if (CtDBody[CtListAt(params, k)] < 0) then
+          CtDBody[CtListAt(params, k)] := CtDBody[CtListAt(CtDTParams[t], k)];
+    end;
+    if (CtDFlags[ent] and cdfDefined) <> 0 then
+    begin
+      CtDTParams[t] := params;   { the definition's names are the ones that count }
+      CtDInner[t] := ts;
+    end
+    else if CtDTParams[t] < 0 then CtDTParams[t] := params;
+    CpLastDecl := t;
+    Exit;
+  end;
   t := CtDecl(cdkTemplate, saveScope, CtDName[ent], CtDTok[ent]);
   CtDPattern[t] := ent;
   CtDTParams[t] := params;
@@ -941,12 +1019,12 @@ begin
       while not CpIs('}') do
       begin
         if CpKind = CXK_EOF then CpError('unterminated extern "C"');
-        CpParseDeclaration;
+        CpParseDeclaration();
       end;
       CpNext;
     end
     else
-      CpParseDeclaration;
+      CpParseDeclaration();
     Dec(CpExternC);
     Exit;
   end;
@@ -1225,6 +1303,7 @@ begin
   CxLex(mainNm);
   CtReset;
   CpP := 0;
+  CpSplitN := 0;
   CpScope := CtGlobal;
   CpAccess := ctaNone;
   CpTDepth := 0;

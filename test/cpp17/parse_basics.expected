@@ -48,12 +48,12 @@ func Circle::area : func() -> double const override public
 tparam T
 tvparam N : int
 class Array
+template Array of class with 2 params
 field Array::data : array of T public
 func Array::operator[] : func(unsigned long) -> ref(T) public
   { (return ([] data i)) }
 func Array::size : func() -> int static inline constexpr public
   { (return N) }
-template Array of class with 2 params
 class Array specializes Array
 field Array::bits : unsigned char public
 tparam T

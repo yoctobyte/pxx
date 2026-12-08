@@ -1407,7 +1407,7 @@ begin
   WriteLn('                        substitution AND the curated lib/rtl unit that serves');
   WriteLn('                        a Python module (math, json, re, zlib, ...). A host C');
   WriteLn('                        header is then reachable by its bare name.');
-  WriteLn('  --debug --dump-ir --dump-rtti --dump-cpp');
+  WriteLn('  --debug --dump-ir --dump-rtti --dump-cpp --cxx17-ast');
   WriteLn;
   WriteLn('environment:');
   WriteLn('  PXX_HOME=<root>       install root; its lib/ and compiler/builtin/ replace');

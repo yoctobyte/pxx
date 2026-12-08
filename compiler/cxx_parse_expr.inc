@@ -207,16 +207,63 @@ end;
 
 { ---------------------------------------------------------------- template args }
 
+{ a template argument that starts like a type but is a functional cast:
+  `bool(_Bn::value)`, `T{}`. A type has parameters or a pointer
+  declarator in its parentheses (`void(int)`, `int(*)()`, `void()`). }
+function CpTypeArgIsExpr: Boolean;
+var save: Integer; sp: TCpSpec; s: AnsiString;
+begin
+  save := CpP;
+  CpParseDeclSpecs(sp);
+  Result := False;
+  if CpIs('{') then Result := True
+  else if CpIs('(') then
+  begin
+    s := CpPeek(1);
+    if not ((s = ')') or (s = '*') or (s = '&') or (s = '&&') or (s = '...') or (s = '[')) then
+    begin
+      CpNext;
+      Result := not CpStartsType;
+    end;
+  end;
+  CpRestore(save);
+end;
+
 { after `<`: type or expression arguments up to the closing `>` }
 function CpParseTemplateArgs: Integer;
-var items: array of Integer; n, a, e, t, save: Integer; isPack: Boolean;
+var items: array of Integer; n, a, e, t, save, sc, dep: Integer; isPack: Boolean;
 begin
   n := 0;
   SetLength(items, 4);
   Inc(CpNoGt);
   while not (CpIs('>') or CpIs('>>') or CpIs('>=') or CpIs('>>=')) do
   begin
-    if CpStartsType then
+    { a template template argument: a name of a template with no <...> }
+    save := CpP;
+    a := -1;
+    if CpIsIdent or CpIs('::') then
+    begin
+      sc := CpParseQualifier(dep);
+      if CpIsIdent and (sc <> -2) then
+      begin
+        if sc >= 0 then t := CpLookupIn(sc, CpTok) else t := CpLookup(CpTok);
+        t := CpTemplateOf(t);
+        if (t >= 0) and ((CpPeek(1) = ',') or (CpPeek(1) = '>') or (CpPeek(1) = '>>') or
+           (CpPeek(1) = '...')) then
+        begin
+          CpNext;
+          isPack := CpAccept('...');
+          a := CtArg(3, -1, -1, t, 0);
+          if isPack then a := CtArg(4, CtListFrom([a], 1), -1, t, 0);
+        end;
+      end;
+      if a < 0 then CpRestore(save);
+    end;
+    if a >= 0 then
+    begin
+      { already made }
+    end
+    else if CpStartsType and not CpTypeArgIsExpr then
     begin
       save := CpP;
       t := CpParseTypeId;
@@ -227,7 +274,7 @@ begin
       { a type that turned out to be followed by an operator was an expression }
       if not (CpIs(',') or CpIs('>') or CpIs('>>') or CpIs('>=') or CpIs('>>=')) then
       begin
-        CpP := save;
+        CpRestore(save);
         e := CpParseAssignExpr;
         if CpAccept('...') then
         begin
@@ -474,8 +521,7 @@ begin
   if (Copy(s, 1, 2) = '__') and (CpPeek(1) = '(') and
      ((Copy(s, 1, 5) = '__is_') or (Copy(s, 1, 6) = '__has_') or (s = '__underlying_type') or
       (s = '__reference_binds_to_temporary') or (s = '__reference_constructs_from_temporary') or
-      (s = '__reference_converts_from_temporary') or (s = '__remove_cv') or
-      (s = '__remove_reference') or (s = '__remove_cvref') or (s = '__decay')) and
+      (s = '__reference_converts_from_temporary')) and
      (s <> '__has_include') and (s <> '__has_builtin') then
   begin
     { a type trait: its operands are types (or, rarely, expressions) }
@@ -545,7 +591,9 @@ begin
     save := CpP;
     n := CtNode(cnkCast, CpP);
     CtNIVal[n] := 5;
-    CtNType[n] := CpParseTypeId;
+    { `T(x)` / `T{x}`: a simple type specifier, never a declarator --
+      `bool(_Bn::value)` is a cast of a value, not a nested declarator }
+    CtNType[n] := CpParseSimpleType;
     last := -1;
     if CpIs('{') then CtAddKid(n, CpParseBraced, last)
     else if CpIs('(') then begin CpNext; CpParseArgs(n, ')'); end
@@ -620,6 +668,8 @@ end;
 function CpParseUnary: Integer;
 var s: AnsiString; n, save, last, t: Integer;
 begin
+  { ::new / ::delete: the global allocation functions (sema notes the `::`) }
+  if CpIs('::') and ((CpPeek(1) = 'new') or (CpPeek(1) = 'delete')) then CpNext;
   s := CpTok;
   if (CpKind = CXK_PUNCT) and ((s = '-') or (s = '+') or (s = '!') or (s = '~') or (s = '*') or
      (s = '&') or (s = '++') or (s = '--')) then
@@ -668,7 +718,7 @@ begin
         Result := n;
         Exit;
       end;
-      CpP := save;
+      CpRestore(save);
     end;
     CtNA[n] := CpParseUnary();
     Result := n;
@@ -692,7 +742,7 @@ begin
       end
       else
       begin
-        CpP := save;
+        CpRestore(save);
         last := CtNode(cnkCall, CpP);
         CpNext;
         CpParseArgs(last, ')');
@@ -792,7 +842,7 @@ begin
         Exit;
       end;
     end;
-    CpP := save;
+    CpRestore(save);
   end;
   Result := CpParsePostfix;
 end;
@@ -886,14 +936,23 @@ begin
   Result := e;
 end;
 
+{ a conditional-expression: no assignment, no comma (enumerator values,
+  bit-field widths, case labels, default template arguments) }
 function CpParseConstExpr: Integer;
+var c, n: Integer;
 begin
-  Result := CpParseBinary(4);
+  c := CpParseBinary(4);
   if CpIs('?') then
   begin
-    { rare in a constant context; reuse the full form }
-    Result := CpParseAssignExpr;
+    n := CtNode(cnkCond, CpP);
+    CpNext;
+    CtNA[n] := c;
+    CtNB[n] := CpParseExpr;
+    CpExpect(':');
+    CtNC[n] := CpParseAssignExpr;
+    c := n;
   end;
+  Result := c;
 end;
 
 { ---------------------------------------------------------------- lambdas }
@@ -995,6 +1054,45 @@ function CpParseCondition: Integer;
 begin
   if CpStartsType then Result := CpParseSimpleDecl(False)
   else Result := CpParseExpr;
+end;
+
+{ a statement starting with a type: a declaration, unless what follows the
+  type can only be an expression -- `T(x).f();`, `T{}.g();`, `T::m(x);`.
+  [stmt.ambig]: anything that CAN be a declaration is one (`T(x);` declares x). }
+function CpStmtIsDecl: Boolean;
+var save: Integer; sp: TCpSpec; s: AnsiString;
+begin
+  Result := True;
+  s := CpTok;
+  if (s = 'static') or (s = 'extern') or (s = 'const') or (s = 'volatile') or (s = 'typedef') or
+     (s = 'constexpr') or (s = 'inline') or (s = 'thread_local') or (s = 'auto') or (s = 'register') then Exit;
+  save := CpP;
+  CpParseDeclSpecs(sp);
+  if CpIs('{') or CpIs('.') or CpIs('->') or CpIs('::') then Result := False
+  else if CpIs('(') then
+  begin
+    s := CpPeek(1);
+    if (s = '*') or (s = '&') or (s = '&&') then Result := True
+    else if CpPeekKind(1) = CXK_IDENT then
+    begin
+      CpNext;
+      if CpStartsType then Result := True   { T(U) ... a function declaration }
+      else
+      begin
+        CpNext;
+        Result := CpIs(')') or CpIs('[') or CpIs('(');
+        if Result and CpIs(')') then
+        begin
+          { T(x) followed by . or -> or an operator is an expression }
+          CpNext;
+          Result := CpIs(';') or CpIs('=') or CpIs(',') or CpIs('(') or CpIs('[') or CpIs('{');
+        end;
+      end;
+    end
+    else
+      Result := False;
+  end;
+  CpRestore(save);
 end;
 
 function CpParseStatement: Integer;
@@ -1242,7 +1340,7 @@ begin
     end;
     if (s = 'static_assert') or (s = '_Static_assert') or (s = 'using') or (s = 'typedef') or
        (s = 'namespace') or ((s = 'enum') or (s = 'struct') or (s = 'class') or (s = 'union')) or
-       CpStartsType then
+       (CpStartsType and CpStmtIsDecl) then
     begin
       Result := CpParseSimpleDecl(True);
       Exit;
