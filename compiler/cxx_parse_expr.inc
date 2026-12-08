@@ -788,7 +788,16 @@ begin
     Exit;
   end;
   if (s = '__extension__') then begin CpNext; Result := CpParseUnary(); Exit; end;
-  if (s = '__real__') or (s = '__imag__') then CpError('complex numbers are not supported yet');
+  if (s = '__real__') or (s = '__imag__') then
+  begin
+    { gcc's complex parts: a unary operator (an lvalue of the part) }
+    n := CtNode(cnkUnary, CpP);
+    CtNOp[n] := s;
+    CpNext;
+    CtNA[n] := CpParseUnary();
+    Result := n;
+    Exit;
+  end;
   if (s = 'new') then
   begin
     n := CtNode(cnkNew, CpP);
@@ -1156,7 +1165,14 @@ begin
       begin
         CpNext;
         Result := CpIs(')') or CpIs('[') or CpIs('(');
-        if Result and CpIs(')') then
+        { `T(f(a.b()))`: a declaration of f only if its parentheses hold
+          parameters (a type, `)`, or `...`) }
+        if Result and CpIs('(') then
+        begin
+          CpNext;
+          Result := CpIs(')') or CpIs('...') or CpStartsType;
+        end
+        else if Result and CpIs(')') then
         begin
           { T(x) followed by . or -> or an operator is an expression }
           CpNext;
@@ -1171,7 +1187,8 @@ begin
 end;
 
 function CpParseStatement: Integer;
-var n, saveScope, last, init: Integer; s: AnsiString; d: Integer;
+var csp: TCpSpec; cnm: TCpName; csave, cty: Integer;
+    n, saveScope, last, init: Integer; s: AnsiString; d: Integer;
 begin
   CpSkipAttributes;
   s := CpTok;
@@ -1389,9 +1406,19 @@ begin
         if CpIs('...') then CpNext
         else
         begin
-          init := CpParseSimpleDecl(False);
-          CtNDecl[d] := CtNDecl[CtNKid[init]];
-          if CtNDecl[d] >= 0 then CtNType[d] := CtDType[CtNDecl[d]];
+          { `catch (const std::bad_alloc&)`: the name is optional }
+          csave := CpP;
+          CpParseDeclSpecs(csp);
+          CpDeclarator(CtTyCv(csp.Ty, csp.Cv), cnm, cty, True);
+          if cnm.Ident = '' then
+            CtNType[d] := cty
+          else
+          begin
+            CpRestore(csave);
+            init := CpParseSimpleDecl(False);
+            CtNDecl[d] := CtNDecl[CtNKid[init]];
+            if CtNDecl[d] >= 0 then CtNType[d] := CtDType[CtNDecl[d]];
+          end;
         end;
         CpExpect(')');
         CtNB[d] := CpParseCompound(False);

@@ -97,6 +97,10 @@ const
   cdfInstantiated = $800000; cdfAnonymous = $1000000; cdfNoexcept = $2000000;
   cdfStruct = $4000000;   { declared with `struct` (default public) }
   cdfClosure = $8000000;  { a lambda's closure class: CtDSeq is its number }
+  cdfGuide    = $40000000;  { a deduction guide `X(T) -> X<T>`: CtDPattern = the class
+                               template, CtDType = func type whose return is the deduced type }
+  cdfNoLookup = $20000000;  { not in the name index (a specialization: its name is
+                               its template's, but lookup must keep finding the template) }
   cdfPodLayout = $10000000; { POD for the purpose of layout (C++98 sense): no
                              user ctor/copy-assign/dtor, no non-public fields,
                              no bases, not dynamic, all members POD; decides
@@ -652,7 +656,7 @@ begin
   { reinsert only the head of each shadow chain: walk decls newest-last and
     keep the newest per (scope, name) }
   for i := 0 to CtDN - 1 do
-    if (CtDName[i] <> '') and (CtDScope[i] >= 0) then
+    if (CtDName[i] <> '') and (CtDScope[i] >= 0) and ((CtDFlags[i] and cdfNoLookup) = 0) then
     begin
       h := CtNameSlot(CtDScope[i], CtDName[i]);
       while (CtNameHash[h] >= 0) and not ((CtDScope[CtNameHash[h]] = CtDScope[i]) and

@@ -105,7 +105,7 @@ begin
     d := CtDecl(kind, sc, '', nm.Tok);
     CtDName[d] := nm.Ident;
     CtDType[d] := ty;
-    CtDFlags[d] := flags;
+    CtDFlags[d] := flags or cdfNoLookup;
     CtDPattern[d] := nm.SpecOf;
     CtDTArgs[d] := nm.SpecArgs;
     CpChainSpec(nm.SpecOf, d);
@@ -287,7 +287,8 @@ end;
   function body. asStmt: inside a function (returns a cnkDeclStmt); else
   returns -1 or a cnkDeclStmt the caller may ignore. }
 function CpParseSimpleDecl(asStmt: Boolean): Integer;
-var sp: TCpSpec; nm: TCpName; base, ty, d, vn, last, ps, w: Integer; st: Int64; lbl, tags: AnsiString;
+var sl: Integer;
+     sp: TCpSpec; nm: TCpName; base, ty, d, vn, last, ps, w: Integer; st: Int64; lbl, tags: AnsiString;
     inClass: Boolean;
 begin
   Result := CtNode(cnkDeclStmt, CpP);
@@ -300,7 +301,13 @@ begin
     CtNA[vn] := CpParseAssignExpr;
     if CpAccept(',') then
     begin
-      if CpKind = CXK_STR then CtNStr[vn] := CtNStr[CpStrLit];
+      { CpStrLit makes a node and may grow CtNStr: never index the target
+        array in the same assignment as a call that can grow it }
+      if CpKind = CXK_STR then
+      begin
+        sl := CpStrLit;
+        CtNStr[vn] := CtNStr[sl];
+      end;
     end;
     CpExpect(')');
     CpExpect(';');
@@ -491,7 +498,7 @@ begin
 end;
 
 function CpParseClassSpec(var sp: TCpSpec): Integer;
-var isFinal: Boolean; tm: Integer;
+var isFinal, saveQ: Boolean; tm, save: Integer;
     key, name, tags: AnsiString; sc, dep, d, tok, args, prim, kind: Integer; isDef: Boolean; flags: Int64;
 begin
   key := CpTok;
@@ -512,6 +519,16 @@ begin
     begin
       sc := CpParseQualifier(dep);
       if sc = -2 then CpError('a class name may not be dependent here');
+    end
+    else if CpPeek(1) = '<' then
+    begin
+      { `class X<T>::Inner { ... }`: a member class of a class template }
+      save := CpP;
+      saveQ := CpDeclQual;
+      CpDeclQual := True;
+      sc := CpParseQualifier(dep);
+      CpDeclQual := saveQ;
+      if (sc < 0) or not CpIsIdent then begin CpRestore(save); sc := -1; end;
     end;
     tok := CpP;
     name := CpTok;
@@ -532,6 +549,12 @@ begin
   isDef := CpIs('{') or (CpIs(':') and (CtSKind[CpScope] <> cskClass) or (CpIs(':') and (CpPeek(1) <> ':') and
            ((CpPeek(1) = 'public') or (CpPeek(1) = 'private') or (CpPeek(1) = 'protected') or
             (CpPeek(1) = 'virtual') or CpStartsTypeAfterColon)));
+  if (prim >= 0) and not isDef and ((sp.Store and cpsFriend) <> 0) then
+  begin
+    { `friend class X<T>;` only names a specialization }
+    Result := CtTySpecial(prim, args);
+    Exit;
+  end;
   if prim >= 0 then
   begin
     { declared in the current (template) scope, linked to the primary }
@@ -540,6 +563,13 @@ begin
     CtDPattern[d] := prim;
     CtDTArgs[d] := args;
     CpChainSpec(prim, d);
+    { `struct Outer::Inner<int> { ... }`: members of Outer are visible,
+      then the template header }
+    if (sc >= 0) and (CtDInner[d] >= 0) then
+    begin
+      CtSParent[CtDInner[d]] := sc;
+      CpSetAlt(CtDInner[d], CpScope);
+    end;
     CpLastSpecOf := prim;
     CpLastSpecArgs := args;
   end
@@ -548,7 +578,9 @@ begin
     d := -1;
     if name <> '' then
     begin
-      if sc >= 0 then d := CtLookupHere(sc, name)
+      { qualified: through inline namespaces and using-declarations too
+        (`friend class std::list` is std::__cxx11::list) }
+      if sc >= 0 then d := CpLookupIn(sc, name)
       { `friend class X;` names an existing X found by ordinary lookup }
       else if ((sp.Store and cpsFriend) <> 0) and not isDef then d := CpLookup(name)
       else if isDef or CpIs(';') then d := CtLookupHere(CpScope, name)
@@ -616,6 +648,10 @@ begin
   if isDef then
   begin
     if ((CtDFlags[d] and cdfDefined) <> 0) and (prim < 0) then CpError('redefinition of `' + name + '`');
+    { `template<class P> struct Outer::Inner { P f(); }`: the body sees
+      Outer's members first, then the template's parameters }
+    if (sc >= 0) and (CtDInner[d] >= 0) and (CtSParent[CtDInner[d]] <> CpScope) then
+      CpSetAlt(CtDInner[d], CpScope);
     if CpAccept(':') then CpParseBases(d);
     CpParseClassBody(d);
     CpLastDecl := d;   { the members declared inside are not what a template prefix names }
@@ -781,6 +817,63 @@ begin
   Result := CtListFrom(items, n);
 end;
 
+{ is there a function template named name declared in scope sc? (a friend
+  that redeclares one makes no second template) }
+function CpHasFuncTemplate(sc: Integer; const name: AnsiString): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  k := CtLookupHere(sc, name);
+  while k >= 0 do
+  begin
+    if (CtDKind[k] = cdkTemplate) and (CtDPattern[k] >= 0) and (CtDKind[CtDPattern[k]] = cdkFunc) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    k := CtDShadow[k];
+  end;
+end;
+
+{ a deduction guide: `[explicit] X ( params ) -> X<...> ;` where X is a
+  class template and we are not inside X }
+function CpGuideAhead: Boolean;
+var k, d: Integer;
+begin
+  Result := False;
+  k := 0;
+  if CpIs('explicit') then k := 1;
+  if (CpPeekKind(k) <> CXK_IDENT) or (CpPeek(k + 1) <> '(') then Exit;
+  d := CpTemplateOf(CpLookup(CpPeek(k)));
+  if (d < 0) or (CtDKind[d] <> cdkTemplate) or (CtDPattern[d] < 0) or
+     not ((CtDKind[CtDPattern[d]] = cdkClass) or (CtDKind[CtDPattern[d]] = cdkUnion)) then Exit;
+  if CpEnclosingClass(CpScope) >= 0 then Exit;   { in a class: a constructor }
+  Result := True;
+end;
+
+procedure CpParseGuide;
+var d, tm, params, ret, tok, fl: Integer; variadic: Boolean; name: AnsiString;
+begin
+  CpAccept('explicit');
+  tok := CpP;
+  name := CpTok;
+  tm := CpTemplateOf(CpLookup(name));
+  CpNext;
+  CpExpect('(');
+  params := CpParseParams(variadic);
+  CpExpect('->');
+  ret := CpParseTypeId;
+  CpExpect(';');
+  d := CtDecl(cdkFunc, CpScope, '', tok);
+  CtDName[d] := name;
+  if variadic then fl := ctfVariadic else fl := 0;
+  CtDType[d] := CtTyFunc(ret, params, fl, 0, 0);
+  CtDInner[d] := CpLastParams;
+  CtDPattern[d] := tm;
+  CtDFlags[d] := cdfGuide or cdfNoLookup;
+  CpLastDecl := d;
+end;
+
 procedure CpParseTemplateDecl;
 var k: Integer;
     ts, params, saveScope, ent, t, prim, outer: Integer;
@@ -806,6 +899,11 @@ begin
   CpScope := saveScope;
   ent := CpLastDecl;
   if ent < 0 then Exit;
+  if (CtDFlags[ent] and cdfGuide) <> 0 then
+  begin
+    CtDTParams[ent] := params;
+    Exit;
+  end;
   if (CpLastSpecOf < 0) and (CtDPattern[ent] >= 0) and (CtDKind[ent] <> cdkTemplate) then
   begin
     { a function or variable template specialization (declarator `f<int>`) }
@@ -817,6 +915,21 @@ begin
     { a class template specialization: already chained to its primary }
     CtDTParams[ent] := params;
     CpLastSpecOf := -1;
+    Exit;
+  end;
+  if (CtDScope[ent] <> ts) and (CtDKind[ent] = cdkFunc) and ((CtDFlags[ent] and cdfFriend) <> 0) and
+     (CtDTParams[ent] < 0) and (CtSKind[CtDScope[ent]] = cskNamespace) and
+     not CpHasFuncTemplate(CtDScope[ent], CtDName[ent]) then
+  begin
+    { `template<class F> friend F* f(...)`: the friend is a function
+      template of the enclosing namespace }
+    t := CtDecl(cdkTemplate, CtDScope[ent], CtDName[ent], CtDTok[ent]);
+    CtDPattern[t] := ent;
+    CtDTParams[t] := params;
+    CtDTParams[ent] := params;
+    CtDInner[t] := ts;
+    CtSOwner[ts] := t;
+    CpLastDecl := t;
     Exit;
   end;
   if CtDScope[ent] <> ts then
@@ -1019,6 +1132,7 @@ begin
   if CpIs('inline') and (CpPeek(1) = 'namespace') then begin CpNext; CpParseNamespace(True); Exit; end;
   if CpIs('using') then begin CpParseUsing; Exit; end;
   if CpIs('template') then begin CpParseTemplateDecl; Exit; end;
+  if CpGuideAhead then begin CpParseGuide; Exit; end;
   if CpIs('extern') and (CpPeek(1) = 'template') then
   begin
     CpNext;

@@ -4840,6 +4840,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/tcdyn26 | diff -u test/test_typed_const_of_a_dynamic_array.expected -
 	./$(COMPILER) test/test_typed_const_of_a_dynamic_array_delphi.pas $(TESTTMP)/tcdynd26 > /dev/null
 	$(TESTTMP)/tcdynd26 | diff -u test/test_typed_const_of_a_dynamic_array_delphi.expected -
+	./$(COMPILER) test/test_seventeen_field_names_in_one_list.pas $(TESTTMP)/fld17n26 > /dev/null
+	$(TESTTMP)/fld17n26 | diff -u test/test_seventeen_field_names_in_one_list.expected -
 	./$(COMPILER) test/test_routine_local_typed_const_of_a_dynamic_array.pas $(TESTTMP)/tcdynl26 > /dev/null
 	$(TESTTMP)/tcdynl26 | diff -u test/test_routine_local_typed_const_of_a_dynamic_array.expected -
 	./$(COMPILER) test/test_row_of_a_dynamic_array_of_rows_as_an_open_array.pas $(TESTTMP)/dynrowoa26 > /dev/null
@@ -20503,12 +20505,14 @@ test-core: $(COMPILER)
 	diff -u test/cpp17/parse_cases.expected $(TESTTMP)/parse_cases.out
 	@# the real libstdc++ 15 headers parse whole (glibc's C headers, as libstdc++ was built against them)
 	@if [ -d /usr/include/c++/15 ]; then \
-	  for h in type_traits utility memory vector string map unordered_map algorithm tuple variant optional functional; do \
+	  for h in type_traits utility memory vector string map unordered_map algorithm tuple variant optional functional \
+	           iostream sstream fstream list deque complex random chrono regex future charconv execution; do \
 	    printf '#include <%s>\n' $$h > $(TESTTMP)/cxxhdr.cpp; \
 	    ./$(COMPILER) --cxx17-ast -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
-	      -I/usr/include/x86_64-linux-gnu -I/usr/include $(TESTTMP)/cxxhdr.cpp $(TESTTMP)/cxxhdr > /dev/null 2> $(TESTTMP)/cxxhdr.err \
-	      || { echo "=== <$$h> does not parse ==="; grep -v warning $(TESTTMP)/cxxhdr.err; exit 1; }; \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      $(TESTTMP)/cxxhdr.cpp $(TESTTMP)/cxxhdr > $(TESTTMP)/cxxhdr.err 2>&1 \
+	      || { echo "=== <$$h> does not parse ==="; grep '^pascal26:1: error' $(TESTTMP)/cxxhdr.err; exit 1; }; \
 	  done; \
 	else \
 	  echo "=== cxx17 headers: /usr/include/c++/15 absent, NOT verified ==="; \

@@ -232,3 +232,96 @@ tparam c22::K
 tparam K1
 field c22::mm::y : int private
 var c22::z : int
+namespace c23
+tparam c23::T
+class c23::nl
+template c23::nl of class with 1 params
+var c23::nl::digits : int const static public
+  = 3:int
+tparam c23::T
+func c23::f : func(T) -> bool
+  { (return (|| (< c23::nl<...>::digits 53:int) (paren (&& (cast5 bool (+ x 1:unsigned int)) (< x 2:int))))) }
+template c23::f of func with 1 params
+namespace c24
+tvparam c24::N : long
+tvparam c24::D : long
+class c24::ratio
+template c24::ratio of class with 2 params
+tparam c24::A
+tparam c24::B
+class c24::less1
+template c24::less1 of class with 2 params
+typedef c24::less1::type : int public
+tparam c24::A
+tparam c24::B
+class c24::less2 bases typename c24::less1<...>::type
+template c24::less2 of class with 2 params
+namespace c25
+tparam c25::I
+class c25::pd
+template c25::pd of class with 1 params
+class c25::pd::pt public
+func c25::pd::pt::init : func() -> void public
+  { }
+tparam I
+namespace c26
+tparam c26::A
+tparam c26::B
+class c26::pr
+template c26::pr of class with 2 params
+func c26::pr::pr : func(A, B) -> void ctor public
+tparam A
+tparam B
+func pr : func(A, B) -> c26::pr<...> specializes c26::pr
+tparam c26::T
+class c26::op
+template c26::op of class with 1 params
+tparam c26::op::U
+func c26::op::op : func(ref(c26::op<...> const)) -> void ctor
+  { }
+template c26::op::op public of func with 1 params
+namespace c27
+class c27::it
+func c27::it::b : func() -> int public
+  { (return 0:int) }
+func c27::mk : func(int) -> int
+tparam c27::T
+func c27::f : func(c27::it) -> void
+  { (cast5 T (call mk (call (. a b)))); }
+template c27::f of func with 1 params
+namespace c28
+class c28::bad
+class c28::tg
+typedef c28::tg::bt : int public
+func c28::f : func() -> void
+  { (try { } (catch ... { })) }
+tparam c28::T
+func c28::g : func(T) -> void
+  { (decl) }
+template c28::g of func with 1 params
+namespace c29
+namespace c29::v1 inline
+tparam c29::v1::T
+class c29::v1::lst
+template c29::v1::lst of class with 1 params
+class c29::nd
+tparam T
+tparam c29::T
+func c29::operator== : func(ref(c29::v1::lst<...> const), ref(c29::v1::lst<...> const)) -> bool
+template c29::operator== of func with 1 params
+namespace c30
+var c30::z : _Complex(double)
+func c30::re : func() -> double
+  { (return (+ (__real__ z) (__imag__ z))) }
+namespace c31
+class c31::outer
+tparam c31::outer::P
+class c31::outer::ptr
+template c31::outer::ptr public of class with 1 params
+tparam c31::outer::S
+class c31::outer::task
+template c31::outer::task public of class with 1 params
+tparam R
+class task specializes c31::outer::task
+typedef c31::outer::task::ptr_type : c31::outer::ptr<...> public
+field c31::outer::task::p : c31::outer::ptr<...> public

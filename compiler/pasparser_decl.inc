@@ -5311,8 +5311,8 @@ var
   fAi: Integer;       { a NAMED array type named in a branch, else -1 }
   isArr: Boolean;
   fTk: TTypeKind;
-  fldNOffs: array[0..15] of Integer;   { comma-separated field-name spans }
-  fldNLens: array[0..15] of Integer;
+  fldNOffs: array[0..255] of Integer;   { comma-separated field-name spans }
+  fldNLens: array[0..255] of Integer;
   vFirstFld, vMaxAlign, vNewBase, vDelta, vfi: Integer;
 begin
   curOff := startOff;
@@ -6197,8 +6197,8 @@ procedure ParseClassVarSection(ci: Integer);
   which has no such opener yet, consumes it at the call site. }
 var
   nFldNames, fni, i: Integer;
-  cvNOffs: array[0..15] of Integer;
-  cvNLens: array[0..15] of Integer;
+  cvNOffs: array[0..255] of Integer;
+  cvNLens: array[0..255] of Integer;
   isTls: Boolean;
 begin
   { `class threadvar` enters here too: the same one-slot-per-type member, with
@@ -6213,6 +6213,7 @@ begin
     nFldNames := 0;
     repeat
       if CurTok.Kind <> tkIdent then Error('expected class var name');
+      if nFldNames > High(cvNOffs) then Error('more than 256 class var names in one list');
       cvNOffs[nFldNames] := Tokens[TokPos-1].SOffset;
       cvNLens[nFldNames] := Tokens[TokPos-1].SLen;
       Inc(nFldNames); Next;
@@ -6276,8 +6277,8 @@ var
   fQualNm: AnsiString;
   isArr, fIsDyn: Boolean;
   fTk: TTypeKind;
-  fldNOffs: array[0..15] of Integer;   { comma-separated field-name spans }
-  fldNLens: array[0..15] of Integer;
+  fldNOffs: array[0..255] of Integer;   { comma-separated field-name spans }
+  fldNLens: array[0..255] of Integer;
   tdDimLo, tdDimSpan: array[0..MAX_ARR_DIMS-1] of Integer;
 begin
   { comma-separated names share one type: `X, Y: Integer` }
@@ -6289,6 +6290,8 @@ begin
   begin
     Next;
     if CurTok.Kind <> tkIdent then Error('expected field name after ","');
+    { the spans used to be array[0..15], written past its end by a 17th name }
+    if nFldNames > High(fldNOffs) then Error('more than 256 field names in one list');
     fldNOffs[nFldNames] := Tokens[TokPos-1].SOffset;
     fldNLens[nFldNames] := Tokens[TokPos-1].SLen;
     Inc(nFldNames);
@@ -6624,8 +6627,8 @@ var
   curStrictVis: Boolean;  { the pending `strict` prefix, consumed by the next section marker }
   isArr, fIsDyn: Boolean;
   fTk: TTypeKind;
-  fldNOffs: array[0..15] of Integer;   { comma-separated field-name spans }
-  fldNLens: array[0..15] of Integer;
+  fldNOffs: array[0..255] of Integer;   { comma-separated field-name spans }
+  fldNLens: array[0..255] of Integer;
   tdDimLo, tdDimSpan: array[0..MAX_ARR_DIMS-1] of Integer;
 begin
   curFieldOff := 0;

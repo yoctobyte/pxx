@@ -31,6 +31,7 @@ type
     { builtin-type word counts, combined at the end }
     nSigned, nUnsigned, nShort, nLong, nInt, nChar, nBool, nVoid, nFloat, nDouble,
       nWChar, nChar16, nChar32, nChar8, nInt128, nAuto: Integer;
+    nComplex: Integer;
     Any: Boolean;         { saw at least one specifier }
   end;
 
@@ -273,7 +274,7 @@ end;
   a using of one, or -- the injected class name -- the pattern class of a
   class template seen from inside it (`X<U>` inside `template<class T> struct X`) }
 function CpTemplateOf(d: Integer): Integer;
-var sc: Integer;
+var sc, k: Integer;
 begin
   Result := -1;
   if d < 0 then Exit;
@@ -296,7 +297,18 @@ begin
         sc := CtDScope[d];
         if (sc >= 0) and (CtSKind[sc] = cskTemplate) and (CtSOwner[sc] >= 0) and
            (CtDKind[CtSOwner[sc]] = cdkTemplate) then
-          Result := CtSOwner[sc];
+          Result := CtSOwner[sc]
+        else
+        begin
+          { an overload set: `to_string<char>()` while a non-template
+            to_string() is the newest declaration of the name }
+          k := CtDShadow[d];
+          while (k >= 0) and (Result < 0) do
+          begin
+            if CtDKind[k] = cdkTemplate then Result := k;
+            k := CtDShadow[k];
+          end;
+        end;
       end;
   end;
 end;
@@ -474,6 +486,7 @@ end;
 function CpParseTemplateArgs: Integer; forward;
 function CpIsTypeTrait(const s: AnsiString): Boolean; forward;
 function CpParseTypeTrait: Integer; forward;
+function CpParseDecltype: Integer; forward;
 function CpParseAssignExpr: Integer; forward;
 function CpParseExpr: Integer; forward;
 function CpParseTypeId: Integer; forward;
@@ -481,6 +494,19 @@ function CpParseConstExpr: Integer; forward;
 
 { do template arguments depend on a template parameter? Value arguments
   inside a template are taken as dependent (folding them is sema's job). }
+{ a type is dependent if CtIsDependent says so, or (inside a template) a
+  specialization in it has a value argument that is not a literal:
+  `ratio<-_R2::num, 1>` -- CtIsDependent sees only type arguments }
+function CpTypeDependent(t: Integer): Boolean;
+begin
+  Result := False;
+  if t < 0 then Exit;
+  if CtIsDependent(t) then begin Result := True; Exit; end;
+  if CtTKind[t] = ctkSpecial then Result := CpArgsDependent(CtTList[t])
+  else if (CtTKind[t] in [ctkPtr, ctkLRef, ctkRRef, ctkArray, ctkPack]) and (CtTSub[t] >= 0) then
+    Result := CpTypeDependent(CtTSub[t]);
+end;
+
 function CpArgsDependent(args: Integer): Boolean;
 var i, a: Integer;
 begin
@@ -488,7 +514,8 @@ begin
   for i := 0 to CtListLen(args) - 1 do
   begin
     a := CtListAt(args, i);
-    if (CtAKind[a] = 1) and CtIsDependent(CtAType[a]) then Result := True;
+    if (CtAKind[a] = 1) and CpTypeDependent(CtAType[a]) then Result := True;
+    if CtAKind[a] = 4 then Result := True;
     if (CtAKind[a] = 2) and (CpTDepth > 0) and (CtNKind[CtANode[a]] <> cnkIntLit) and
        (CtNKind[CtANode[a]] <> cnkBoolLit) then Result := True;
   end;
@@ -563,11 +590,30 @@ begin
 end;
 
 function CpParseQualifier(var depTy: Integer): Integer;
-var d, sc, args, save, sp: Integer; name: AnsiString;
+var d, sc, args, save, sp, k: Integer; name: AnsiString;
 begin
   Result := -1;
   depTy := -1;
-  if CpIs('::') then begin CpNext; Result := CtGlobal; end;
+  if CpIs('::') then begin CpNext; Result := CtGlobal; end
+  else if CpIs('decltype') and (CpPeek(1) = '(') then
+  begin
+    { `decltype(e)::member` }
+    save := CpP;
+    CpNext;
+    k := 0;
+    repeat
+      if CpIs('(') then Inc(k) else if CpIs(')') then Dec(k);
+      CpNext;
+    until (k = 0) or (CpKind = CXK_EOF);
+    if not CpIs('::') then begin CpRestore(save); Exit; end;
+    CpRestore(save);
+    depTy := CpParseDecltype;
+    CpExpect('::');
+    if (CtTKind[depTy] = ctkClass) and (CtDInner[CtTDecl[depTy]] >= 0) then
+      Result := CtDInner[CtTDecl[depTy]]
+    else
+      Result := -2;
+  end;
   while CpIsIdent and ((CpPeek(1) = '::') or (CpPeek(1) = '<') or
         ((CpTok = 'template') and (Result <> -1) and (CpPeekKind(1) = CXK_IDENT))) do
   begin
@@ -582,7 +628,9 @@ begin
     name := CpTok;
     if Result = -2 then
     begin
-      { inside a dependent qualifier everything is dependent }
+      { inside a dependent qualifier everything is dependent; but
+        `T::x < y` compares unless `template` said x is a template }
+      if (CpPeek(1) = '<') and (CxTokS[CpP - 1] <> 'template') then Exit;
       CpNext;
       args := -1;
       if CpIs('<') then begin CpNext; args := CpParseTemplateArgs; end;
@@ -712,6 +760,7 @@ begin
      (s = 'typedef') or (s = 'virtual') or (s = 'explicit') or (s = 'friend') or
      (s = 'mutable') or (s = 'thread_local') or (s = 'register') or (s = '__signed__') or
      (s = '_Bool') or (s = '__float128') or (s = '_Complex') or (s = '__complex__') or
+     (s = '__builtin_va_list') or
      (CpIsTypeTrait(s) and (CpPeek(1) = '(')) then
   begin
     Result := True;
@@ -735,7 +784,7 @@ begin
     else
       Result := (sc >= 0) and False;
     { `A<int> x;`: the qualifier loop stopped at a template-id not followed by :: }
-    if (not Result) and (CpPeek(1) = '<') then
+    if (not Result) and (CpP = save) and (CpPeek(1) = '<') then
     begin
       CpRestore(save);
       d := CpLookup(s);
@@ -858,6 +907,51 @@ begin
   Result := CpTypeOfDecl(d);
 end;
 
+{ the builtin type the counted specifier words make }
+procedure CpCombineBuiltins(var sp: TCpSpec);
+begin
+  { combine the builtin words }
+  if sp.Ty >= 0 then Exit;
+  if sp.nAuto > 0 then begin sp.Ty := CtTyAuto(False); Exit; end;
+  if sp.nVoid > 0 then sp.Ty := CtTBuiltin[ctbVoid]
+  else if sp.nBool > 0 then sp.Ty := CtTBuiltin[ctbBool]
+  else if sp.nFloat > 0 then sp.Ty := CtTBuiltin[ctbFloat]
+  else if sp.nDouble > 0 then
+  begin
+    if sp.nLong > 0 then sp.Ty := CtTBuiltin[ctbLDouble] else sp.Ty := CtTBuiltin[ctbDouble];
+  end
+  else if sp.nWChar > 0 then sp.Ty := CtTBuiltin[ctbWChar]
+  else if sp.nChar16 > 0 then sp.Ty := CtTBuiltin[ctbChar16]
+  else if sp.nChar32 > 0 then sp.Ty := CtTBuiltin[ctbChar32]
+  else if sp.nChar8 > 0 then sp.Ty := CtTBuiltin[ctbChar8]
+  else if sp.nChar > 0 then
+  begin
+    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbUChar]
+    else if sp.nSigned > 0 then sp.Ty := CtTBuiltin[ctbSChar]
+    else sp.Ty := CtTBuiltin[ctbChar];
+  end
+  else if sp.nInt128 > 0 then
+  begin
+    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbUInt128] else sp.Ty := CtTBuiltin[ctbInt128];
+  end
+  else if sp.nShort > 0 then
+  begin
+    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbUShort] else sp.Ty := CtTBuiltin[ctbShort];
+  end
+  else if sp.nLong >= 2 then
+  begin
+    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbULLong] else sp.Ty := CtTBuiltin[ctbLLong];
+  end
+  else if sp.nLong = 1 then
+  begin
+    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbULong] else sp.Ty := CtTBuiltin[ctbLong];
+  end
+  else if (sp.nInt > 0) or (sp.nSigned > 0) or (sp.nUnsigned > 0) then
+  begin
+    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbUInt] else sp.Ty := CtTBuiltin[ctbInt];
+  end;
+end;
+
 procedure CpParseDeclSpecs(var sp: TCpSpec);
 var s: AnsiString; t, save: Integer; tags: AnsiString;
 begin
@@ -913,9 +1007,11 @@ begin
     else if s = 'char16_t' then Inc(sp.nChar16)
     else if s = 'char32_t' then Inc(sp.nChar32)
     else if s = 'char8_t' then Inc(sp.nChar8)
+    else if (s = '__builtin_va_list') and (sp.Ty < 0) then
+      sp.Ty := CtTyTrait('__builtin_va_list', -1)   { sema gives it the target's va_list layout }
     else if (s = '__int128') or (s = '__int128_t') then Inc(sp.nInt128)
     else if s = '__float128' then begin sp.Ty := CtTBuiltin[ctbFloat128]; end
-    else if (s = '_Complex') or (s = '__complex__') then CpError('_Complex is not supported yet')
+    else if (s = '_Complex') or (s = '__complex__') then Inc(sp.nComplex)
     else if (s = 'auto') and (sp.Ty < 0) then Inc(sp.nAuto)
     else if CpIsTypeTrait(s) and (CpPeek(1) = '(') and (sp.Ty < 0) then
     begin
@@ -982,45 +1078,12 @@ begin
     sp.Any := True;
     CpNext;
   end;
-  { combine the builtin words }
-  if sp.Ty >= 0 then Exit;
-  if sp.nAuto > 0 then begin sp.Ty := CtTyAuto(False); Exit; end;
-  if sp.nVoid > 0 then sp.Ty := CtTBuiltin[ctbVoid]
-  else if sp.nBool > 0 then sp.Ty := CtTBuiltin[ctbBool]
-  else if sp.nFloat > 0 then sp.Ty := CtTBuiltin[ctbFloat]
-  else if sp.nDouble > 0 then
+  CpCombineBuiltins(sp);
+  { `__complex__ double`: a gcc complex type (sema gives it its layout) }
+  if sp.nComplex > 0 then
   begin
-    if sp.nLong > 0 then sp.Ty := CtTBuiltin[ctbLDouble] else sp.Ty := CtTBuiltin[ctbDouble];
-  end
-  else if sp.nWChar > 0 then sp.Ty := CtTBuiltin[ctbWChar]
-  else if sp.nChar16 > 0 then sp.Ty := CtTBuiltin[ctbChar16]
-  else if sp.nChar32 > 0 then sp.Ty := CtTBuiltin[ctbChar32]
-  else if sp.nChar8 > 0 then sp.Ty := CtTBuiltin[ctbChar8]
-  else if sp.nChar > 0 then
-  begin
-    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbUChar]
-    else if sp.nSigned > 0 then sp.Ty := CtTBuiltin[ctbSChar]
-    else sp.Ty := CtTBuiltin[ctbChar];
-  end
-  else if sp.nInt128 > 0 then
-  begin
-    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbUInt128] else sp.Ty := CtTBuiltin[ctbInt128];
-  end
-  else if sp.nShort > 0 then
-  begin
-    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbUShort] else sp.Ty := CtTBuiltin[ctbShort];
-  end
-  else if sp.nLong >= 2 then
-  begin
-    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbULLong] else sp.Ty := CtTBuiltin[ctbLLong];
-  end
-  else if sp.nLong = 1 then
-  begin
-    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbULong] else sp.Ty := CtTBuiltin[ctbLong];
-  end
-  else if (sp.nInt > 0) or (sp.nSigned > 0) or (sp.nUnsigned > 0) then
-  begin
-    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbUInt] else sp.Ty := CtTBuiltin[ctbInt];
+    if sp.Ty < 0 then sp.Ty := CtTBuiltin[ctbDouble];
+    sp.Ty := CtTyTrait('_Complex', CtListFrom([sp.Ty], 1));
   end;
 end;
 

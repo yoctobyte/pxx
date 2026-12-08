@@ -130,3 +130,54 @@ template<typename K> class mp { template<typename K1> friend class mm; int x; };
 template<typename K> class mm { template<typename K1> friend class mp; int y; };
 int z;
 }
+
+namespace c23 {  // T::x < y compares (random.tcc)
+template<typename T> struct nl { static const int digits = 3; };
+template<typename T> bool f(T x) { return nl<T>::digits < 53 || (bool(x + 1u) && x < 2); }
+}
+
+namespace c24 {  // a value argument nested in a type argument is dependent (ratio)
+template<long N, long D> struct ratio { };
+template<typename A, typename B> struct less1 { typedef int type; };
+template<typename A, typename B> struct less2 : less1<ratio<-A::num, A::den>, ratio<-B::num, B::den> >::type { };
+}
+
+namespace c25 {  // friend class X<T>; names, does not specialize (random.h)
+template<typename I> class pd { public: struct pt { friend class pd<I>; void init(); }; };
+template<typename I> void pd<I>::pt::init() { }
+}
+
+namespace c26 {  // deduction guides
+template<typename A, typename B> struct pr { pr(A a, B b); };
+template<typename A, typename B> pr(A, B) -> pr<A, B>;
+template<typename T> struct op { template<typename U> op(const op<U>&) { } };
+}
+
+namespace c27 {  // T(f(a.b())) is an expression statement, T(g) a declaration
+struct it { int b() { return 0; } };
+int mk(int);
+template<typename T> void f(it a) { T(mk(a.b())); }
+}
+
+namespace c28 {  // catch with an unnamed parameter; decltype(e)::member
+struct bad { };
+struct tg { typedef int bt; };
+void f() { try { } catch (const bad&) { } }
+template<typename T> void g(T t) { using u = typename decltype(t)::bt; }
+}
+
+namespace c29 {  // friend class through an inline namespace
+inline namespace v1 { template<typename T> class lst; }
+class nd { template<typename T> friend class c29::lst; };
+template<typename T> bool operator==(const lst<T>&, const lst<T>&);
+}
+
+namespace c30 {  // gcc complex types and parts
+__complex__ double z;
+double re() { return __real__ z + __imag__ z; }
+}
+
+namespace c31 {  // template<class C> struct Outer::Inner<...> sees Outer's members
+struct outer { template<typename P> struct ptr { }; template<typename S> struct task; };
+template<typename R> struct outer::task<R(int)> { typedef ptr<R> ptr_type; ptr_type p; };
+}
