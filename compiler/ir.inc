@@ -6644,8 +6644,32 @@ begin
   end
   else if ASTKind[argAST] = AN_INDEX then
   begin
+    { `d[i]` of a dynamic array of fixed ROWS (`array of array[0..2] of T`,
+      either spelling) is a whole static row inside the outer block -- the
+      same bytes the N-D row below names, reached through a handle. It fell
+      through to False, so `P(d[i])` against `P(const a: array of T)` passed
+      the row's address with no length header: Length 0, then a SEGFAULT on
+      `a[2]`, where fpc prints the row. IRLowerAddress already answers the
+      row's address (`r := d[i]` copies it), so the count is all that was
+      missing. fpc-testsuite tarray15 (`CheckArray(v6[0], ...)`).
+      bug-p-a-row-of-a-dynamic-array-of-rows-passed-as-an-open-array-segfaults }
+    if (ASTLeft[argAST] >= 0) and (ASTKind[ASTLeft[argAST]] = AN_IDENT) and
+       (NodeDynElemRowLen(ASTLeft[argAST]) > 0) and
+       (SymDynDepth[ASTIVal[ASTLeft[argAST]]] = 1) and
+       (ASTRight[argAST] >= 0) and (ASTKind[ASTRight[argAST]] <> AN_PAIR) then
+    begin
+      sasSym := ASTIVal[ASTLeft[argAST]];
+      elemTk := Syms[sasSym].ElemType;
+      elemRec := Syms[sasSym].ElemRecName;
+      cnt := SymDynElemRowLen[sasSym];
+      sasCap := SymStrCap[sasSym];
+      Result := True;
+    end
+    else
+    begin
     if not NDRowSourceInfo(argAST, cnt, elemTk, elemRec) then Exit;
     Result := True;
+    end;
   end
   { `p^` WHERE p POINTS AT A NAMED FIXED ARRAY. The fifth shape, and it
     SEGFAULTED: `Take(p1^)` on `PA1 = ^array[3..7] of LongInt` given to a
