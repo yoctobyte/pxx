@@ -8,7 +8,7 @@ owner: pxx2
 created: 2026-12-08
 found-by: workstream C of feature-cpp17-a-typed-cpp17-frontend-on-libstdcxx
 tags: [cxx, cfront, libstdcxx, census, builtins]
-summary: "What the 80 C++17 standard headers of libstdc++ 15 need from the compiler, after preprocessing, with exceptions/RTTI on and off: 34 non-math __builtin_*, ~243 math __builtin_*, 45 type-trait intrinsics, 17 extension keywords, 31 attributes, inline namespaces and extern templates. Exceptions off removes try/catch/typeid but changes no builtin requirement except __builtin_abort. pxx's preprocessor handles all 80 headers; it lacks __has_builtin entirely."
+summary: "What the 80 C++17 standard headers of libstdc++ 15 need from the compiler, after preprocessing, with exceptions/RTTI on and off: 34 non-math __builtin_*, ~243 math __builtin_*, 45 type-trait intrinsics, 17 extension keywords, 31 attributes, inline namespaces and extern templates. Exceptions off removes try/catch/typeid but changes no builtin requirement except __builtin_abort. pxx's preprocessor handles all 80 headers; it lacked __has_builtin entirely (added with this census)."
 ---
 
 # libstdc++ 15 header census for the C++17 frontend
@@ -35,13 +35,17 @@ needing it (noeh), headers needing it only with exceptions on, header list.
 All 80 headers preprocess under pxx with no error in both modes. Identifier
 counts differ from g++ by 0-10%. The two causes found:
 
-1. **`__has_builtin` is not implemented** (`#ifdef __has_builtin` is false,
+1. **`__has_builtin` was not implemented** (`#ifdef __has_builtin` is false,
    `#if __has_builtin(x)` is 0 for every x, even for builtins pxx's C side
    has). libstdc++ chooses code paths by asking: for example
    `std::__is_constant_evaluated()` becomes `return false;` under pxx instead
    of `__builtin_is_constant_evaluated()`. The C++ frontend must answer
-   `__has_builtin` the way it can honour, and C wants it too; see
-   bug-c-has-builtin-is-missing-from-the-preprocessor.
+   `__has_builtin` the way it can honour, and C wants it too.
+   **Done 2026-12-08 (pxx2):** cpreproc.inc's CPExprHasBuiltin answers 1
+   for the 83 builtins measured to compile, link and work in a call
+   (343 candidates probed; test/c_has_builtin.c, row c_hasbi26, matches
+   gcc). The C++ frontend adds its own names (the traits) as it implements
+   them; until then libstdc++ takes its fallbacks.
 2. `#pragma GCC diagnostic/visibility push/pop` lines are consumed by
    pxx's preprocessor (g++ -E keeps them). No effect on the code.
 
@@ -137,7 +141,8 @@ without RTTI (up-casts and casts to void*), so no type_info is needed.
 
 ## Suggested order (what unblocks the most headers soonest)
 
-1. __has_builtin in the preprocessor, answering truthfully (C bug ticket).
+1. __has_builtin in the preprocessor, answering truthfully (done for C;
+   the C++ frontend extends the table with each trait it implements).
 2. Keywords: __decltype, __extension__, __int128, __null, __typeof,
    __alignof__ -- cheap, and in 57-80 headers.
 3. Attributes: parse and ignore all except aligned, visibility,

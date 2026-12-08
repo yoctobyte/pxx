@@ -384,7 +384,8 @@ begin
     text and in the `#if` operand itself, where `(<endian.h>)` is not something
     macro expansion can survive. }
   if CPRangeIsLiteral(src, a, b, '__has_include') or
-     CPRangeIsLiteral(src, a, b, '__has_c_attribute') then
+     CPRangeIsLiteral(src, a, b, '__has_c_attribute') or
+     CPRangeIsLiteral(src, a, b, '__has_builtin') then
     Result := True
   { the dynamic predefines (CPExpandRange makes them at each use, they have
     no table entry) are defined to #ifdef as to gcc; NetBSD's cdefs.h picks
@@ -1529,6 +1530,82 @@ begin
   CPrepPath := savedPath;
 end;
 
+{ gcc's `__has_builtin(name)` (gcc 10, clang): 1 when the compiler implements
+  the builtin. Headers choose their code paths by asking: libstdc++'s
+  std::__is_constant_evaluated() returns plain `false` when the answer is no,
+  glibc and gnulib pick their overflow and bit helpers the same way. pxx had
+  no __has_builtin at all, so `#ifdef __has_builtin` was false and
+  `#if __has_builtin(x)` read 0 for every x, even __builtin_expect.
+
+  The table is MEASURED, not read off the parser: each name is one that
+  compiled AND linked in a call with no implicit declaration and no undefined
+  __builtin_ symbol left (343 candidates: the census of what libstdc++ 15
+  uses, every `'__builtin_...'` literal in compiler/, the overflow and bit
+  families). __builtin_offsetof, __builtin_types_compatible_p and
+  __builtin_va_start take a type or a variadic frame, which a probe call
+  cannot give them, and gcc answers 1 for them; __builtin_va_list is a type
+  and gcc answers 0. Answering yes to a builtin pxx then refuses would turn a
+  header's probe into a compile error; answering no only takes the header's
+  portable fallback, so a name is added here when a row shows it working.
+  Keep it sorted. test/c_has_builtin.c calls every entry.
+  feature-cpp17-libstdcxx-15-header-census }
+const
+  CP_HAS_BUILTIN_COUNT = 83;
+  CPHasBuiltinNames: array[0..CP_HAS_BUILTIN_COUNT - 1] of AnsiString = (
+    '__builtin_abort', '__builtin_abs', '__builtin_add_overflow',
+    '__builtin_add_overflow_p', '__builtin_alloca', '__builtin_assume_aligned',
+    '__builtin_bswap16', '__builtin_bswap32', '__builtin_bswap64',
+    '__builtin_calloc', '__builtin_choose_expr', '__builtin_clz',
+    '__builtin_clzl', '__builtin_clzll', '__builtin_constant_p',
+    '__builtin_ctz', '__builtin_ctzl', '__builtin_ctzll',
+    '__builtin_dynamic_object_size', '__builtin_exit', '__builtin_expect',
+    '__builtin_ffs', '__builtin_ffsl', '__builtin_ffsll',
+    '__builtin_frame_address', '__builtin_free', '__builtin_ia32_pause',
+    '__builtin_imaxabs', '__builtin_inf', '__builtin_isnan', '__builtin_labs',
+    '__builtin_llabs', '__builtin_malloc', '__builtin_memcmp',
+    '__builtin_memcpy', '__builtin_memmove', '__builtin_memset',
+    '__builtin_mul_overflow', '__builtin_mul_overflow_p',
+    '__builtin_object_size', '__builtin_offsetof', '__builtin_parity',
+    '__builtin_parityl', '__builtin_parityll', '__builtin_popcount',
+    '__builtin_popcountl', '__builtin_popcountll', '__builtin_prefetch',
+    '__builtin_return_address', '__builtin_sadd_overflow',
+    '__builtin_saddl_overflow', '__builtin_saddll_overflow',
+    '__builtin_smul_overflow', '__builtin_smull_overflow',
+    '__builtin_smulll_overflow', '__builtin_ssub_overflow',
+    '__builtin_ssubl_overflow', '__builtin_ssubll_overflow',
+    '__builtin_strcat', '__builtin_strchr', '__builtin_strcmp',
+    '__builtin_strcpy', '__builtin_strlen', '__builtin_strncmp',
+    '__builtin_strncpy', '__builtin_strrchr', '__builtin_sub_overflow',
+    '__builtin_sub_overflow_p', '__builtin_types_compatible_p',
+    '__builtin_uadd_overflow', '__builtin_uaddl_overflow',
+    '__builtin_uaddll_overflow', '__builtin_umul_overflow',
+    '__builtin_umull_overflow', '__builtin_umulll_overflow',
+    '__builtin_unreachable', '__builtin_usub_overflow',
+    '__builtin_usubl_overflow', '__builtin_usubll_overflow',
+    '__builtin_va_arg', '__builtin_va_copy', '__builtin_va_end',
+    '__builtin_va_start');
+
+function CPExprHasBuiltin: Int64;
+var depth, k: Integer; name: AnsiString;
+begin
+  Result := 0;
+  CPSkipExprSpace;
+  if (CPExprPos > CPExprEnd) or (CPExprText[CPExprPos] <> '(') then Exit;
+  Inc(CPExprPos);
+  depth := 1;
+  name := '';
+  while (CPExprPos <= CPExprEnd) and (depth > 0) do
+  begin
+    if CPExprText[CPExprPos] = '(' then Inc(depth)
+    else if CPExprText[CPExprPos] = ')' then Dec(depth)
+    else if CPExprText[CPExprPos] in ['a'..'z', 'A'..'Z', '0'..'9', '_'] then
+      AppendChar(name, CPExprText[CPExprPos]);
+    Inc(CPExprPos);
+  end;
+  for k := 0 to CP_HAS_BUILTIN_COUNT - 1 do
+    if CPHasBuiltinNames[k] = name then begin Result := 1; Exit; end;
+end;
+
 { C23 `__has_c_attribute(name)` / `(ns::name)` (6.10.1): what CLexSkipStdAttr
   will accept -- the standard attributes answer 202311 (gcc 15's value: the
   standard's, the year C23 was published, for each of them),
@@ -1715,6 +1792,8 @@ begin
       Result := CPExprHasInclude
     else if CPRangeIsLiteral(CPExprText, a, b, '__has_c_attribute') then
       Result := CPExprHasCAttribute
+    else if CPRangeIsLiteral(CPExprText, a, b, '__has_builtin') then
+      Result := CPExprHasBuiltin
     { C23 6.10.1p11: in #if, `true` is 1 and `false` 0 (they are keywords,
       not the undefined identifiers that would read as 0). feature-c-std-c23 }
     else if CStdC23 and CPRangeIsLiteral(CPExprText, a, b, 'true') then

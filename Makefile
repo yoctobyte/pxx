@@ -30659,6 +30659,10 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_builtin_va_list.c $(TESTTMP)/c_bvalist26
 	@gcc -w -o $(TESTTMP)/c_bvalist26_gcc test/c_builtin_va_list.c
 	tools/expect_same.sh c_bvalist26 "$$(timeout 20 $(TESTTMP)/c_bvalist26)" "$$(timeout 20 $(TESTTMP)/c_bvalist26_gcc)"
+	# __has_builtin answers like gcc for every builtin pxx implements, and each one works.
+	./$(COMPILER) test/c_has_builtin.c $(TESTTMP)/c_hasbi26
+	@gcc -w -o $(TESTTMP)/c_hasbi26_gcc test/c_has_builtin.c
+	tools/expect_same.sh c_hasbi26 "$$(timeout 20 $(TESTTMP)/c_hasbi26)" "$$(timeout 20 $(TESTTMP)/c_hasbi26_gcc)"
 	./$(COMPILER) test/c_crtl_pathb_libs.c $(TESTTMP)/c_pathblibs26
 	@gcc -w -o $(TESTTMP)/c_pathblibs26_gcc test/c_crtl_pathb_libs.c
 	tools/expect_same.sh c_pathblibs26 "$$(timeout 20 $(TESTTMP)/c_pathblibs26)" "$$(timeout 20 $(TESTTMP)/c_pathblibs26_gcc)"
