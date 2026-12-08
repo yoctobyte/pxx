@@ -504,11 +504,18 @@ end;
   the std::__throw_out_of_range_fmt case, whose body was gone before the
   writer could export it). The writer's own call then finds the same set,
   since rooted procs keep their bodies. }
+{ Does the executable need the dynamic tables (PT_INTERP, PT_DYNAMIC)? An
+  import of a function or of a variable (copy relocation) either one. }
+function ExeNeedsDynamic: Boolean;
+begin
+  ExeNeedsDynamic := (ExternalCount > 0) or (CopyRelCount > 0);
+end;
+
 procedure PlanDynamicExportsForDce;
 var i, j, n, libIdx: Integer; found: Boolean; libs: array of Integer;
 begin
   DynExportCount := 0;
-  if (ExternalCount = 0) or EmitObjMode or EmitSharedMode then Exit;
+  if (not ExeNeedsDynamic) or EmitObjMode or EmitSharedMode then Exit;
   if (TargetArch <> TARGET_X86_64) or (TargetKernel = KERNEL_WINDOWS) then Exit;
   SetLength(libs, ExternalCount);
   n := 0;
@@ -536,7 +543,8 @@ var
   i, j, libIdx, relType: Integer;
   found: Boolean;
   nameOff: array[0..MAX_EXTERNAL-1] of Integer;
-  expNameOff: array of Integer;
+  expNameOff, copyNameOff: array of Integer;
+  nSyms: Integer;
   neededLibStr : array[0..MAX_EXTERNAL-1] of Integer; { distinct Strs[] indices }
   neededLibOff : array[0..MAX_EXTERNAL-1] of Integer; { their dynstr offsets }
   roMark: Integer;
@@ -598,6 +606,20 @@ begin
       Inc(DynamicNeededCount);
     end;
   end;
+  for i := 0 to CopyRelCount - 1 do
+  begin
+    libIdx := CopyRelLib[i];
+    found := False;
+    for j := 0 to DynamicNeededCount-1 do
+      if neededLibStr[j] = libIdx then begin found := True; break; end;
+    if not found then
+    begin
+      neededLibStr[DynamicNeededCount] := libIdx;
+      neededLibOff[DynamicNeededCount] := DataLen - DynamicStrOff;
+      DataPutZ(Strs[libIdx].Text);
+      Inc(DynamicNeededCount);
+    end;
+  end;
   { Symbol names (one per imported symbol). An `external 'lib' name 'sym'` clause
     overrides the emitted link symbol (ProcExtName); else the Pascal name. }
   for i := 0 to ExternalCount-1 do
@@ -611,6 +633,12 @@ begin
   begin
     expNameOff[i] := DataLen - DynamicStrOff;
     DataPutZ(DynExportName(i));
+  end;
+  SetLength(copyNameOff, CopyRelCount);
+  for i := 0 to CopyRelCount - 1 do
+  begin
+    copyNameOff[i] := DataLen - DynamicStrOff;
+    DataPutZ(Syms[CopyRelSym[i]].Name);
   end;
   DynamicStrSize := DataLen - DynamicStrOff;
   if RoRangeCount <> roMark then
@@ -649,16 +677,31 @@ begin
     DataPutU64(0);
   end;
 
+  { the copy-relocated variables last: GLOBAL OBJECT, defined in the
+    program, st_value its .bss address (PatchDynamicExports), st_size the
+    library's. bug-c-an-executable-cannot-import-a-variable-from-a-shared-library }
+  CopyRelSymOff := DataLen;
+  for i := 0 to CopyRelCount - 1 do
+  begin
+    DataPutU32(copyNameOff[i]);
+    DataPutB($11);
+    DataPutB(0);
+    DataPutU16(1);
+    DataPutU64(0);
+    DataPutU64(CopyRelSize[i]);
+  end;
+
   { SysV hash: one bucket, every symbol on one chain. The loader walks the
     chain comparing names, so a single bucket is correct for any count. }
+  nSyms := ExternalCount + DynExportCount + CopyRelCount;
   DynamicHashOff := DataLen;
   DataPutU32(1); { one hash bucket }
-  DataPutU32(ExternalCount + DynExportCount + 1);
-  if ExternalCount + DynExportCount > 0 then DataPutU32(1) else DataPutU32(0);
+  DataPutU32(nSyms + 1);
+  if nSyms > 0 then DataPutU32(1) else DataPutU32(0);
   DataPutU32(0); { null symbol chain }
-  for i := 1 to ExternalCount + DynExportCount do
+  for i := 1 to nSyms do
   begin
-    if i < ExternalCount + DynExportCount then DataPutU32(i + 1) else DataPutU32(0);
+    if i < nSyms then DataPutU32(i + 1) else DataPutU32(0);
   end;
 
   { RELA r_info = (sym << 32) | type. GLOB_DAT: x86-64=6, aarch64=1025. }
@@ -670,6 +713,13 @@ begin
     DataPutU64(((i + 1) * 4294967296) + relType); { GLOB_DAT }
     DataPutU64(0);
   end;
+  CopyRelRelaOff := DataLen;
+  for i := 0 to CopyRelCount - 1 do
+  begin
+    DataPutU64(0); { patched to the variable's address }
+    DataPutU64((Int64(1 + ExternalCount + DynExportCount + i) * 4294967296) + 5); { R_X86_64_COPY }
+    DataPutU64(0);
+  end;
 
   DynamicOff := DataLen;
   for i := 0 to DynamicNeededCount-1 do DataPutDyn(1, neededLibOff[i]); { DT_NEEDED }
@@ -679,18 +729,26 @@ begin
   DataPutDyn(11, 24);                       { DT_SYMENT }
   DataPutDyn(4, 0);                         { DT_HASH }
   DataPutDyn(7, 0);                         { DT_RELA }
-  DataPutDyn(8, ExternalCount * 24);        { DT_RELASZ }
+  DataPutDyn(8, (ExternalCount + CopyRelCount) * 24);   { DT_RELASZ }
   DataPutDyn(9, 24);                        { DT_RELAENT }
   DataPutDyn(0, 0);                         { DT_NULL }
   DynamicSize := DataLen - DynamicOff;
 end;
 
-{ st_value of each exported definition: its code address. }
-procedure PatchDynamicExports(codeBase: Int64);
-var i: Integer;
+{ st_value of each exported definition: its code address; and each copy
+  relocation's variable, in .dbss: its st_value and the R_X86_64_COPY's
+  r_offset, both its address. }
+procedure PatchDynamicExports(codeBase, bssBase: Int64);
+var i: Integer; a: Int64;
 begin
   for i := 0 to DynExportCount - 1 do
     PatchDataU64(DynExportSymOff + i * 24 + 8, codeBase + Procs[DynExportProc[i]].BodyAddr);
+  for i := 0 to CopyRelCount - 1 do
+  begin
+    a := bssBase + BssRemap(Syms[CopyRelSym[i]].Offset);
+    PatchDataU64(CopyRelSymOff + i * 24 + 8, a);
+    PatchDataU64(CopyRelRelaOff + i * 24, a);
+  end;
 end;
 
 procedure PatchDynamicData(dataBase: Int64);
@@ -2445,10 +2503,10 @@ begin
     executable-shaped rela table over the first bytes of Data[] -- measured on
     an --os=openbsd --shared library (it imports libc): WriteLn's newline
     constant at .data+0x19 became '?', byte 1 of a GOT slot address. }
-  if (ExternalCount > 0) and (TargetKernel <> KERNEL_WINDOWS) and not EmitSharedMode then   { PE: PatchPEImports }
+  if ExeNeedsDynamic and (TargetKernel <> KERNEL_WINDOWS) and not EmitSharedMode then   { PE: PatchPEImports }
   begin
     PatchDynamicData(dataBase);
-    PatchDynamicExports(entry);
+    PatchDynamicExports(entry, bssBase);
   end;
 
   for i := 0 to MethodFixCount-1 do
@@ -2586,7 +2644,7 @@ begin
     machine := 62;
   phCount := 3;   { PT_LOAD code + PT_LOAD data + PT_GNU_STACK (+ PT_LOAD rodata below) }
   codeOffset := CODE_OFFSET;
-  if ExternalCount > 0 then
+  if ExeNeedsDynamic then
   begin
     PrepareDynamicData;
     phCount := 5;   { + PT_INTERP + PT_DYNAMIC }
@@ -2658,7 +2716,7 @@ begin
     headers (before the FreeBSD note, if both). A program that already has
     PT_INTERP + PT_DYNAMIC needs neither. }
   ldsoBlock := 0;
-  if LdsoRunnable and (ExternalCount = 0) then
+  if LdsoRunnable and (not ExeNeedsDynamic) then
   begin
     Inc(phCount);
     ldsoBlock := LDSO_BLOCK_SIZE;
@@ -2761,7 +2819,7 @@ begin
   writeU64(f,DataFileLen - DataRwFilePos);
   writeU64(f,(bssBase - DataRwVA(dataBase)) + BSSSize);
   writeU64(f,ElfSegAlign);
-  if ExternalCount > 0 then
+  if ExeNeedsDynamic then
   begin
     writeU32(f,3);writeU32(f,4); { PT_INTERP, R }
     writeU64(f,codeOffset + CodeLen + DataFilePos(DynamicInterpOff));
@@ -2896,7 +2954,7 @@ begin
     machine := 62;
   phCount := 3;   { PT_LOAD code + PT_LOAD data + PT_GNU_STACK (+ PT_LOAD rodata below) }
   codeOffset := CODE_OFFSET;
-  if ExternalCount > 0 then
+  if ExeNeedsDynamic then
   begin
     PrepareDynamicData;
     phCount := 5;   { + PT_INTERP + PT_DYNAMIC }
@@ -2968,7 +3026,7 @@ begin
     headers (before the FreeBSD note, if both). A program that already has
     PT_INTERP + PT_DYNAMIC needs neither. }
   ldsoBlock := 0;
-  if LdsoRunnable and (ExternalCount = 0) then
+  if LdsoRunnable and (not ExeNeedsDynamic) then
   begin
     Inc(phCount);
     ldsoBlock := LDSO_BLOCK_SIZE;
@@ -3082,7 +3140,7 @@ begin
   writeU64(f,DataFileLen - DataRwFilePos);
   writeU64(f,(bssBase - DataRwVA(dataBase)) + BSSSize);
   writeU64(f,ElfSegAlign);
-  if ExternalCount > 0 then
+  if ExeNeedsDynamic then
   begin
     writeU32(f,3);writeU32(f,4); { PT_INTERP, R }
     writeU64(f,codeOffset + CodeLen + DataFilePos(DynamicInterpOff));
@@ -6996,6 +7054,14 @@ begin
   ObjNumberDataCuts := n;
 end;
 
+function SymIsCopyRelocated(i: Integer): Boolean;
+var k: Integer;
+begin
+  SymIsCopyRelocated := False;
+  for k := 0 to CopyRelCount - 1 do
+    if CopyRelSym[k] = i then begin SymIsCopyRelocated := True; Exit; end;
+end;
+
 procedure CheckUndefinedExternData;
 { An EXECUTABLE that uses a C `extern` variable nothing defines is refused.
   ld refuses it too ("undefined reference to `ghost'"), and so does pxx's own
@@ -7022,7 +7088,8 @@ begin
   n := 0; names := '';
   for i := 0 to SymCount - 1 do
     if ObjDataIsImport(i) and SymIRReached[i] and
-       not ((i < Length(SymObjDataWeak)) and SymObjDataWeak[i]) then
+       not ((i < Length(SymObjDataWeak)) and SymObjDataWeak[i]) and
+       not SymIsCopyRelocated(i) then
     begin
       if n < 8 then
       begin

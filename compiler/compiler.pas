@@ -3995,6 +3995,7 @@ begin
            ((n >= 3) and (Copy(inFile, n - 2, 3) = '.cc')) or
            ((n >= 4) and (Copy(inFile, n - 3, 4) = '.cxx'));
   isC := isC or isCpp;
+  CSourceIsCxx := isCpp;
   isBasic := (n >= 4) and (inFile[n] = 's') and (inFile[n-1] = 'a') and (inFile[n-2] = 'b') and (inFile[n-3] = '.');
   isNilPy := ((n >= 4) and (inFile[n] = 'y') and (inFile[n-1] = 'p') and (inFile[n-2] = 'n') and (inFile[n-3] = '.'))
              or ((n >= 3) and (inFile[n] = 'y') and (inFile[n-1] = 'p') and (inFile[n-2] = '.'));

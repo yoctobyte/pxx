@@ -6125,6 +6125,17 @@ var
   DynExportProc : array of Integer;
   DynExportCount : Integer;
   DynExportSymOff : Integer;   { Data[] offset of the first exported Elf64_Sym }
+  { variables imported from a shared library by COPY relocation: the program
+    owns CopyRelSize bytes of .bss at the symbol's offset, ld.so copies the
+    library's initial value in and binds the library to it.
+    bug-c-an-executable-cannot-import-a-variable-from-a-shared-library }
+  CopyRelSym : array of Integer;    { Syms[] index }
+  CopyRelLib : array of Integer;    { Strs[] index of the soname (a DT_NEEDED) }
+  CopyRelSize : array of Int64;
+  CopyRelCount : Integer;
+  CopyRelSymOff : Integer;          { Data[] offset of the first copy Elf64_Sym }
+  CopyRelRelaOff : Integer;         { Data[] offset of the first R_X86_64_COPY }
+  CSourceIsCxx : Boolean;           { the source is .cpp/.cc/.cxx: libstdc++.so.6 is a candidate library }
   { ===== The LastType* side channel: A RETURN CHANNEL, NOT STORAGE =========
     ParseTypeKind returns a bare TTypeKind, which cannot describe a type whose
     kind is not the whole story — `string[N]`'s capacity, `PWideChar`'s element,
@@ -7676,6 +7687,10 @@ var
     by library -- they come from one header's externals in declaration order. }
   DynSymMemoPath     : AnsiString;
   DynSymMemoBody     : AnsiString;
+  { the last symbol ElfSoFindSymbol matched: st_info type, st_size, defined }
+  ElfLastSymType     : Integer;
+  ElfLastSymSize     : Int64;
+  ElfLastSymDefined  : Boolean;
   CrtlSrcPulled    : array[0..MAX_CRTL_PULLS-1] of AnsiString;
   CrtlSrcPulledCount : Integer;
   { Impl pulls DEFERRED to the top level, in the order they were requested.

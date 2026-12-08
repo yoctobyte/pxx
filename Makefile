@@ -30697,6 +30697,17 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_dynexport_interposes.c $(TESTTMP)/c_dynexp26
 	@gcc -w -Itest -o $(TESTTMP)/c_dynexp26_gcc test/c_dynexport_interposes.c -lstdc++
 	tools/expect_same.sh c_dynexp26 "$$(timeout 20 $(TESTTMP)/c_dynexp26 2>&1)" "$$(timeout 20 $(TESTTMP)/c_dynexp26_gcc 2>&1)"
+	# an extern VARIABLE a shared library defines is imported by copy relocation (libstdc++'s
+	# type_info objects, matched through type_info::__do_catch as a C++ runtime does).
+	./$(COMPILER) test/c_copyreloc_import.c $(TESTTMP)/c_copyrel26
+	@gcc -w -Itest -o $(TESTTMP)/c_copyrel26_gcc test/c_copyreloc_import.c -lstdc++
+	tools/expect_same.sh c_copyrel26 "$$(timeout 20 $(TESTTMP)/c_copyrel26 2>&1)" "$$(timeout 20 $(TESTTMP)/c_copyrel26_gcc 2>&1)"
+	# `(*(T **)e)[i]` steps by sizeof(T *), not one byte (the Itanium vtable-call shape).
+	./$(COMPILER) test/c_deref_cast_subscript.c $(TESTTMP)/c_dcsub26
+	./$(COMPILER) --target=i386 test/c_deref_cast_subscript.c $(TESTTMP)/c_dcsub26_i386
+	@gcc -w -o $(TESTTMP)/c_dcsub26_gcc test/c_deref_cast_subscript.c
+	tools/expect_same.sh c_dcsub26 "$$(timeout 20 $(TESTTMP)/c_dcsub26)" "$$(timeout 20 $(TESTTMP)/c_dcsub26_gcc)"
+	tools/expect_same.sh c_dcsub26_i386 "$$(timeout 20 $(TESTTMP)/c_dcsub26_i386)" "$$(timeout 20 $(TESTTMP)/c_dcsub26_gcc)"
 	./$(COMPILER) test/c_crtl_pathb_libs.c $(TESTTMP)/c_pathblibs26
 	@gcc -w -o $(TESTTMP)/c_pathblibs26_gcc test/c_crtl_pathb_libs.c
 	tools/expect_same.sh c_pathblibs26 "$$(timeout 20 $(TESTTMP)/c_pathblibs26)" "$$(timeout 20 $(TESTTMP)/c_pathblibs26_gcc)"

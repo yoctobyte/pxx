@@ -16960,6 +16960,95 @@ begin
                      (CPFindSub(KeyStrs[m], '<crtl-') > 0);
 end;
 
+{ An `extern` variable that a shared library DEFINES: give it the library's
+  size of .bss and record a copy relocation, gcc's non-PIE route for data
+  (ld.so copies the library's initial value into the program's storage and
+  binds the library's own references to it). Without this an executable
+  could import functions but no variable at all -- every type_info, vtable
+  and stream object of libstdc++.so.6 -- and refused the use.
+
+  Decided HERE, at the declaration, because the size is the library's
+  st_size, not the declared type's (`extern char _ZTISt9exception[]` is 0
+  bytes as C sees it), and storage can only be resized before any code
+  takes its address. The slot AllocVar gave it is abandoned (at most a few
+  bytes).
+
+  Which library: the declaring header's (as CHeaderLibraryFor binds a
+  function), then every library a function is already bound to, then
+  libstdc++.so.6 for a C++ source. NEVER libc or libm: crtl IS the libc of a
+  pxx program, so glibc's `stdout` or `environ` under crtl's stdio would be
+  the wrong object with the right name. x86-64 executables only.
+  bug-c-an-executable-cannot-import-a-variable-from-a-shared-library }
+procedure CDropCopyRelocImport(idx: Integer);
+var k, j: Integer;
+begin
+  for k := 0 to CopyRelCount - 1 do
+    if CopyRelSym[k] = idx then
+    begin
+      for j := k to CopyRelCount - 2 do
+      begin
+        CopyRelSym[j] := CopyRelSym[j + 1];
+        CopyRelLib[j] := CopyRelLib[j + 1];
+        CopyRelSize[j] := CopyRelSize[j + 1];
+      end;
+      Dec(CopyRelCount);
+      Exit;
+    end;
+end;
+
+function CHeaderLibraryFor(tok: Integer; const sym: AnsiString;
+                           var soname: AnsiString): Boolean; forward;
+procedure CTryCopyRelocImport(idx: Integer; const name: AnsiString);
+var cands: array of AnsiString; nc, i, j, al: Integer; soname, path: AnsiString;
+    sz: Int64;
+
+  procedure AddCand(const so: AnsiString);
+  var k: Integer;
+  begin
+    if (so = '') or CaseEqual(so, 'libc.so.6') or CaseEqual(so, 'libm.so.6') then Exit;
+    for k := 0 to nc - 1 do if cands[k] = so then Exit;
+    if nc >= Length(cands) then SetLength(cands, 2 * nc + 4);
+    cands[nc] := so;
+    Inc(nc);
+  end;
+
+begin
+  if (TargetArch <> TARGET_X86_64) or EmitObjMode or EmitSharedMode then Exit;
+  if TargetKernel = KERNEL_WINDOWS then Exit;
+  if CDeclIsFromCrtl(TokPos - 1) then Exit;
+  if (idx < 0) or (Syms[idx].Kind <> skGlobal) then Exit;
+  for i := 0 to CopyRelCount - 1 do if CopyRelSym[i] = idx then Exit;
+  nc := 0;
+  if CHeaderLibraryFor(TokPos - 1, name, soname) then AddCand(soname);
+  for i := 0 to ExternalCount - 1 do
+    if (ExternalProc[i] >= 0) and (ProcLibrary[ExternalProc[i]] >= 0) then
+      AddCand(Strs[ProcLibrary[ExternalProc[i]]].Text);
+  if CSourceIsCxx then AddCand('libstdc++.so.6');
+  for i := 0 to nc - 1 do
+  begin
+    if not LdCacheNativePathFor(cands[i], path) then Continue;
+    sz := ElfSoObjectSize(path, name);
+    if sz <= 0 then Continue;
+    al := 16;
+    if sz >= 32 then al := 32;
+    BSSSize := AlignTo(BSSSize, al);
+    if al > ReqBssAlign then ReqBssAlign := al;
+    Syms[idx].Offset := BSSSize;
+    SymAllocSize[idx] := Integer(sz);
+    Inc(BSSSize, Integer(sz));
+    if CopyRelCount >= Length(CopyRelSym) then
+    begin
+      j := 2 * CopyRelCount + 8;
+      SetLength(CopyRelSym, j); SetLength(CopyRelLib, j); SetLength(CopyRelSize, j);
+    end;
+    CopyRelSym[CopyRelCount] := idx;
+    CopyRelLib[CopyRelCount] := InternStr(cands[i]);
+    CopyRelSize[CopyRelCount] := sz;
+    Inc(CopyRelCount);
+    Exit;
+  end;
+end;
+
 procedure CRecordGlobalLinkage(idx: Integer; const name: AnsiString;
                                declSawStatic, declSawExtern, declSymIsNew: Boolean);
 { ONE place decides a C global's linkage and its membership of the object's
@@ -16988,8 +17077,20 @@ procedure CRecordGlobalLinkage(idx: Integer; const name: AnsiString;
 begin
   if idx < 0 then Exit;
   if declSawStatic then SymCStaticLink[idx] := True;
-  if not declSawExtern then SymObjDataExternOnly[idx] := False
-  else if declSymIsNew then SymObjDataExternOnly[idx] := True;
+  if not declSawExtern then
+  begin
+    SymObjDataExternOnly[idx] := False;
+    { the program DEFINES it after all (`extern int v;` in a header, `int v =
+      5;` here): its own value, not a copy of the library's -- GNU ld makes
+      no copy relocation for a defined name. The storage keeps the library's
+      size, which is at least what the definition needs. }
+    CDropCopyRelocImport(idx);
+  end
+  else if declSymIsNew then
+  begin
+    SymObjDataExternOnly[idx] := True;
+    CTryCopyRelocImport(idx, name);
+  end;
   { WHOSE OBJECT IS THIS -- the data-side twin of `ProcCModule[procIdx] := ...`
     at the one place a C function BODY is attributed. Guarded on the same
     `not declSawExtern` as the line above and for the same reason: a

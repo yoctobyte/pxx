@@ -172,8 +172,23 @@ begin
     if p + i >= strOff + strSize then Continue;
     if DynSymMemoBody[p + i + 1] <> Chr(0) then Continue;   { a longer name }
     ElfSoFindSymbol := True;
+    ElfLastSymType := Ord(DynSymMemoBody[o + 4 + 1]) and 15;    { st_info's low nibble }
+    ElfLastSymSize := ElfU64At(DynSymMemoBody, o + 16);          { st_size }
+    ElfLastSymDefined := shndx > 0;
     Exit;
   end;
+end;
+
+{ The size of a VARIABLE this .so defines (STT_OBJECT), or -1 when it does
+  not define `sym` as one. A copy relocation reserves exactly this many bytes
+  in the executable. bug-c-an-executable-cannot-import-a-variable-from-a-
+  shared-library }
+function ElfSoObjectSize(const libpath, sym: AnsiString): Int64;
+begin
+  ElfSoObjectSize := -1;
+  if ElfSoFindSymbol(libpath, sym, True) and (ElfLastSymType = 1) and
+     (ElfLastSymSize > 0) then
+    ElfSoObjectSize := ElfLastSymSize;
 end;
 
 function ElfSoExportsSymbol(const libpath, sym: AnsiString): Boolean;

@@ -3,7 +3,7 @@ slug: bug-c-an-executable-cannot-import-a-variable-from-a-shared-library
 track: C
 prio: 12
 type: bug
-status: open
+status: done
 owner: pxx2
 created: 2026-12-08
 found-by: pxx2, prototyping lib/cxxrt (feature-cpp17-a-typed-cpp17-frontend-on-libstdcxx)
@@ -57,3 +57,28 @@ program uses glibc's stdio through --system-libs, `optarg`).
 Test: the C prototype in /data/tmp/testtmp/cxxrt/tiproto.c (catch
 matching through `type_info::__do_catch`, vtable slot 4, of
 `_ZTISt9exception` against `_ZTISt12out_of_range`): g++ answers 1 1 0.
+
+## Done 2026-12-08 (pxx2)
+
+- Decided at the declaration (cparser.inc CTryCopyRelocImport, called from
+  CRecordGlobalLinkage for a new `extern`): candidate libraries are the
+  declaring header's (CHeaderLibraryFor), every library a function is
+  already bound to, and libstdc++.so.6 for a C++ source -- never libc/libm,
+  whose names crtl owns. elfdynsym.inc ElfSoObjectSize gives the library's
+  st_size for an STT_OBJECT; the variable gets a fresh 16/32-aligned .bss
+  block of that size before any code takes its address.
+- A later DEFINITION in the program cancels it (CDropCopyRelocImport): the
+  program's own value, as GNU ld does.
+- elfwriter.inc: the library joins DT_NEEDED; the symbol is exported
+  (GLOBAL OBJECT, st_size the library's) after the imports and exports; one
+  R_X86_64_COPY each in .rela.dyn (DT_RELASZ grows); st_value and r_offset
+  patched to the .bss address (PatchDynamicExports). ExeNeedsDynamic makes
+  a program that imports only variables dynamic too.
+- Row c_copyrel26 (test/c_copyreloc_import.c): typeinfo for std::exception,
+  logic_error, runtime_error and out_of_range imported, catch matched through
+  type_info::__do_catch: 1 1 0 1 as g++; the type_info's name read through
+  the copy. Matches gcc's build.
+
+Still open: aarch64 (R_AARCH64_COPY) and i386 (R_386_COPY) executables;
+exporting the program's DATA definitions that a library names (only
+functions are, see bug-c-a-dynamic-executable-does-not-export-...).
