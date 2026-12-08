@@ -9,6 +9,7 @@ program abi_layout;
 {$include ../../compiler/cxx_abi.inc}
 
 var
+  VV, VA, VB2, VD, VE0, VW, VNE, VP2, VV2, VQ, bVDB2: Integer;
   X1, B3, Z, fX1, bZB3: Integer;
   E, E2, P, Q, T1, T2, F, G, H, BF, B1, B2, D, PV, PVD, M, N2: Integer;
   fQd, fT2d, fFe, fGx, fHe2, fBFd, fDz, fN2n: Integer;
@@ -48,6 +49,12 @@ end;
 procedure OB(const n, what: AnsiString; b: Integer);
 begin
   WriteLn('O ', n, ' ', what, ' ', CxaBOff[b]);
+end;
+
+{ a virtual base's offset, and the vtable slot that holds it }
+procedure VBO(const n: AnsiString; c, v: Integer);
+begin
+  WriteLn('VB ', n, ' ', CxaVBaseSlot(c, v), ' ', CxaVBaseOffset(c, v));
 end;
 
 procedure V(const n: AnsiString; c: Integer);
@@ -110,4 +117,23 @@ begin
   V('X1', X1);
   L('Z', Z); OB('Z', 'B3', bZB3);
   V('Z', Z);
+
+  { virtual bases: layout and the vbase-offset slots (their vtables are not built yet) }
+  VV := Cls('VV', False); Virt(VV, 'f', CxaList(0), 0, 0); Fld(VV, 4, 4);
+  VA := Cls('VA', False); CxaClsBase(VA, VV, True); Fld(VA, 4, 4);
+  VB2 := Cls('VB2', False); CxaClsBase(VB2, VV, True); Fld(VB2, 1, 1);
+  VD := Cls('VD', False); CxaClsBase(VD, VA, False); bVDB2 := CxaClsBase(VD, VB2, False); Fld(VD, 4, 4);
+  VE0 := Cls('VE0', True);
+  VW := Cls('VW', False); CxaClsBase(VW, VE0, True); Fld(VW, 4, 4);
+  VNE := Cls('VNE', False); Virt(VNE, 'g', CxaList(0), 0, 0);
+  VP2 := Cls('VP2', False); CxaClsBase(VP2, VNE, True); Fld(VP2, 4, 4);
+  VV2 := Cls('VV2', True); Fld(VV2, 4, 4);
+  VQ := Cls('VQ', False); CxaClsBase(VQ, VA, False); CxaClsBase(VQ, VV2, True); Fld(VQ, 8, 8);
+  L('VA', VA); WriteLn('O VA VV ', CxaVBaseOffset(VA, VV)); WriteLn('VB VA -3 ', CxaVBaseOffset(VA, VV));
+  L('VD', VD); OB('VD', 'VB2', bVDB2); WriteLn('O VD VV ', CxaVBaseOffset(VD, VV));
+  WriteLn('VB VD ', CxaVBaseSlot(VD, VV), ' ', CxaVBaseOffset(VD, VV));
+  L('VW', VW); WriteLn('O VW VE0 ', CxaVBaseOffset(VW, VE0));
+  L('VP2', VP2); WriteLn('O VP2 VNE ', CxaVBaseOffset(VP2, VNE));
+  L('VQ', VQ); WriteLn('O VQ VV ', CxaVBaseOffset(VQ, VV)); WriteLn('O VQ VV2 ', CxaVBaseOffset(VQ, VV2));
+  VBO('VQ', VQ, VV); VBO('VQ', VQ, VV2);
 end.

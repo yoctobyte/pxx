@@ -924,6 +924,10 @@ var
   CxaCN: Integer = 0;
   CxaCName, CxaCBase0, CxaCBaseN, CxaCField0, CxaCFieldN, CxaCVirt0, CxaCVirtN: array of Integer;
   CxaCSize, CxaCAlign, CxaCDSize, CxaCPrimary, CxaCState: array of Integer;
+  CxaCNVSize, CxaCNVAlign: array of Integer;   { the non-virtual part: what a base subobject occupies }
+  CxaCVBases, CxaCVBOffs: array of Integer;    { CxaLst handles: the virtual bases in inheritance
+                                                 graph order, and their offsets in a complete object }
+  CxaCPrimVirt: array of Integer;              { a nearly empty virtual base chosen as primary, or -1 }
   CxaCPod, CxaCDynamic, CxaCEmpty: array of Boolean;
   CxaCErr: array of AnsiString;
   CxaCNextBase, CxaCNextField, CxaCNextVirt: array of Integer;  { chains while declaring }
@@ -958,6 +962,8 @@ begin
     SetLength(CxaCField0, m); SetLength(CxaCFieldN, m); SetLength(CxaCVirt0, m);
     SetLength(CxaCVirtN, m); SetLength(CxaCSize, m); SetLength(CxaCAlign, m);
     SetLength(CxaCDSize, m); SetLength(CxaCPrimary, m); SetLength(CxaCState, m);
+    SetLength(CxaCNVSize, m); SetLength(CxaCNVAlign, m); SetLength(CxaCVBases, m);
+    SetLength(CxaCVBOffs, m); SetLength(CxaCPrimVirt, m);
     SetLength(CxaCPod, m); SetLength(CxaCDynamic, m); SetLength(CxaCEmpty, m);
     SetLength(CxaCErr, m); SetLength(CxaCNextBase, m); SetLength(CxaCNextField, m);
     SetLength(CxaCNextVirt, m);
@@ -968,6 +974,8 @@ begin
   CxaCField0[Result] := -1; CxaCFieldN[Result] := 0;
   CxaCVirt0[Result] := -1; CxaCVirtN[Result] := 0;
   CxaCSize[Result] := 0; CxaCAlign[Result] := 1; CxaCDSize[Result] := 0;
+  CxaCNVSize[Result] := 0; CxaCNVAlign[Result] := 1; CxaCVBases[Result] := -1;
+  CxaCVBOffs[Result] := -1; CxaCPrimVirt[Result] := -1;
   CxaCPrimary[Result] := -1; CxaCState[Result] := 0;
   CxaCDynamic[Result] := False; CxaCEmpty[Result] := False; CxaCErr[Result] := '';
   CxaCNextBase[Result] := -1; CxaCNextField[Result] := -1; CxaCNextVirt[Result] := -1;
@@ -1062,7 +1070,7 @@ begin
   end;
   b := CxaCBase0[c];
   while b >= 0 do begin
-    CxaEmCollect(CxaBCls[b], off + CxaBOff[b], doAdd, clash);
+    if not CxaBVirtual[b] then CxaEmCollect(CxaBCls[b], off + CxaBOff[b], doAdd, clash);
     b := CxaBNext[b];
   end;
   f := CxaCField0[c];
@@ -1080,9 +1088,37 @@ begin
   Result := clash;
 end;
 
+{ the virtual bases of c in inheritance graph order (depth first, left to
+  right, each at its first occurrence), appended to the Pascal list vb }
+procedure CxaCollectVB(c: Integer; var vb: array of Integer; var n: Integer);
+var b, i: Integer; seen: Boolean;
+begin
+  b := CxaCBase0[c];
+  while b >= 0 do begin
+    if CxaBVirtual[b] then begin
+      seen := False;
+      for i := 0 to n - 1 do if vb[i] = CxaBCls[b] then seen := True;
+      if not seen then begin vb[n] := CxaBCls[b]; n := n + 1; end;
+    end;
+    CxaCollectVB(CxaBCls[b], vb, n);
+    b := CxaBNext[b];
+  end;
+end;
+
+function CxaCountBases(c: Integer): Integer;
+var b: Integer;
+begin
+  Result := 0;
+  b := CxaCBase0[c];
+  while b >= 0 do begin
+    Result := Result + 1 + CxaCountBases(CxaBCls[b]);
+    b := CxaBNext[b];
+  end;
+end;
+
 procedure CxaLayout(c: Integer);
-var b, f, bc, off, dsize, align, size, saveEm: Integer;
-    bits, unitBits: Int64; saveEmCls, saveEmOff: array of Integer; i: Integer;
+var b, f, bc, off, dsize, align, size, saveEm, nvb, k: Integer;
+    bits, unitBits: Int64; saveEmCls, saveEmOff, vb: array of Integer; i: Integer;
     clash: Boolean;
 begin
   if CxaCState[c] = 2 then Exit;
@@ -1092,7 +1128,6 @@ begin
   b := CxaCBase0[c];
   while b >= 0 do begin
     CxaLayout(CxaBCls[b]);
-    if CxaBVirtual[b] then CxaCErr[c] := 'virtual base classes are not laid out yet';
     if CxaCErr[CxaBCls[b]] <> '' then CxaCErr[c] := CxaCErr[CxaBCls[b]];
     if CxaCDynamic[CxaBCls[b]] then CxaCDynamic[c] := True;
     b := CxaBNext[b];
@@ -1103,12 +1138,21 @@ begin
     f := CxaFNext[f];
   end;
   if CxaCVirtN[c] > 0 then CxaCDynamic[c] := True;
-  { the primary base: the first non-virtual dynamic base }
+  { the virtual bases, in inheritance graph order; any makes the class dynamic }
+  SetLength(vb, CxaCountBases(c) + 1);
+  nvb := 0;
+  CxaCollectVB(c, vb, nvb);
+  if nvb > 0 then CxaCDynamic[c] := True;
+  { the primary base: the first non-virtual dynamic base; failing that, the
+    first nearly empty virtual base (dynamic, nothing but its vptr) }
   b := CxaCBase0[c];
   while b >= 0 do begin
     if (not CxaBVirtual[b]) and CxaCDynamic[CxaBCls[b]] then begin CxaCPrimary[c] := b; Break; end;
     b := CxaBNext[b];
   end;
+  if CxaCPrimary[c] < 0 then
+    for i := 0 to nvb - 1 do
+      if CxaCDynamic[vb[i]] and (CxaCNVSize[vb[i]] = 8) then begin CxaCPrimVirt[c] := vb[i]; Break; end;
   { this layout's empty-subobject table; nested layouts above used their own }
   saveEm := CxaEmN;
   SetLength(saveEmCls, saveEm); SetLength(saveEmOff, saveEm);
@@ -1117,18 +1161,22 @@ begin
 
   dsize := 0; align := 1; size := 0;
   if CxaCDynamic[c] and (CxaCPrimary[c] < 0) then begin dsize := 8; align := 8; size := 8; end;
+  if CxaCPrimVirt[c] >= 0 then begin
+    clash := False; CxaEmCollect(CxaCPrimVirt[c], 0, True, clash);
+  end;
   { the primary base at 0, then the others in declaration order }
   if CxaCPrimary[c] >= 0 then begin
     b := CxaCPrimary[c]; bc := CxaBCls[b];
     CxaBOff[b] := 0;
     clash := False; CxaEmCollect(bc, 0, True, clash);
-    if CxaCPod[bc] then dsize := CxaCSize[bc] else dsize := CxaCDSize[bc];
-    size := CxaCSize[bc];
-    if CxaCAlign[bc] > align then align := CxaCAlign[bc];
+    if CxaCPod[bc] then dsize := CxaCSize[bc] else dsize := CxaCNVSize[bc];
+    size := Integer(CxaAlignUp(CxaCNVSize[bc], CxaCNVAlign[bc]));
+    if CxaCPod[bc] then size := CxaCSize[bc];
+    if CxaCNVAlign[bc] > align then align := CxaCNVAlign[bc];
   end;
   b := CxaCBase0[c];
   while b >= 0 do begin
-    if b <> CxaCPrimary[c] then begin
+    if (b <> CxaCPrimary[c]) and not CxaBVirtual[b] then begin
       bc := CxaBCls[b];
       if CxaCEmpty[bc] then begin
         off := 0;
@@ -1137,16 +1185,18 @@ begin
           else off := off + CxaCAlign[bc];
         end;
       end else begin
-        off := CxaAlignUp(dsize, CxaCAlign[bc]);
-        while CxaEmClash(bc, off) do off := off + CxaCAlign[bc];
+        off := CxaAlignUp(dsize, CxaCNVAlign[bc]);
+        while CxaEmClash(bc, off) do off := off + CxaCNVAlign[bc];
       end;
       CxaBOff[b] := off;
       clash := False; CxaEmCollect(bc, off, True, clash);
       if not CxaCEmpty[bc] then begin
-        if CxaCPod[bc] then dsize := off + CxaCSize[bc] else dsize := off + CxaCDSize[bc];
+        if CxaCPod[bc] then dsize := off + CxaCSize[bc] else dsize := off + CxaCNVSize[bc];
       end;
-      if off + CxaCSize[bc] > size then size := off + CxaCSize[bc];
-      if CxaCAlign[bc] > align then align := CxaCAlign[bc];
+      if CxaCEmpty[bc] or CxaCPod[bc] then k := off + CxaCSize[bc]
+      else k := off + Integer(CxaAlignUp(CxaCNVSize[bc], CxaCNVAlign[bc]));
+      if k > size then size := k;
+      if CxaCNVAlign[bc] > align then align := CxaCNVAlign[bc];
     end;
     b := CxaBNext[b];
   end;
@@ -1177,6 +1227,30 @@ begin
   end;
   dsize := Integer((bits + 7) div 8);
   if dsize > size then size := dsize;
+  CxaCNVSize[c] := dsize;
+  CxaCNVAlign[c] := align;
+  { the virtual bases, after the non-virtual part, each its non-virtual part }
+  CxaCVBases[c] := CxaList(nvb);
+  CxaCVBOffs[c] := CxaList(nvb);
+  for i := 0 to nvb - 1 do begin
+    bc := vb[i];
+    CxaListSet(CxaCVBases[c], i, bc);
+    if bc = CxaCPrimVirt[c] then begin CxaListSet(CxaCVBOffs[c], i, 0); Continue; end;
+    if CxaCEmpty[bc] then begin
+      off := 0;
+      while CxaEmClash(bc, off) do begin
+        if off < dsize then off := CxaAlignUp(dsize, CxaCNVAlign[bc]) else off := off + CxaCNVAlign[bc];
+      end;
+    end else begin
+      off := CxaAlignUp(dsize, CxaCNVAlign[bc]);
+      while CxaEmClash(bc, off) do off := off + CxaCNVAlign[bc];
+      dsize := off + CxaCNVSize[bc];
+    end;
+    CxaListSet(CxaCVBOffs[c], i, off);
+    clash := False; CxaEmCollect(bc, off, True, clash);
+    if off + CxaCNVSize[bc] > size then size := off + CxaCNVSize[bc];
+    if CxaCNVAlign[bc] > align then align := CxaCNVAlign[bc];
+  end;
   { empty: no data (a :0 bit-field is none), not dynamic, every base empty }
   CxaCEmpty[c] := (dsize = 0) and not CxaCDynamic[c];
   b := CxaCBase0[c];
@@ -1360,8 +1434,57 @@ begin
   CxaLayout(c);
   Result := (CxaCErr[c] = '') and CxaCDynamic[c];
   if not Result then Exit;
+  if CxaListLen(CxaCVBases[c]) > 0 then begin
+    { vcall and vbase offsets, virtual thunks, VTTs and construction vtables }
+    CxaCErr[c] := 'vtables of classes with virtual bases are not built yet';
+    Result := False; Exit;
+  end;
   CxaPathPush(c, 0);
   CxaVtOne(c);
   CxaVtWalk(c);
   CxaPathN := 0;
+end;
+
+{ ---- virtual bases: where they are, and where a vtable says so ---- }
+
+{ the offset of virtual base v in a complete object of class c, or -1 }
+function CxaVBaseOffset(c, v: Integer): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  CxaLayout(c);
+  for i := 0 to CxaListLen(CxaCVBases[c]) - 1 do
+    if CxaListAt(CxaCVBases[c], i) = v then begin Result := CxaListAt(CxaCVBOffs[c], i); Exit; end;
+end;
+
+{ the vtable slot, in 8-byte entries from the address point (-3, -4, ...),
+  holding virtual base v's offset in c's primary vtable: the primary
+  base's vbase offsets come nearest, then c's other virtual bases in
+  inheritance graph order. 0 when c has no such virtual base, or when its
+  primary base is itself virtual (vcall offsets share those slots; not
+  handled yet). }
+function CxaVBaseSlot(c, v: Integer): Integer;
+var order: array of Integer; n, i, p: Integer; seen: Boolean;
+
+  procedure Collect(k: Integer);
+  var q, r: Integer;
+  begin
+    if CxaCPrimary[k] >= 0 then Collect(CxaBCls[CxaCPrimary[k]]);
+    for q := 0 to CxaListLen(CxaCVBases[k]) - 1 do begin
+      seen := False;
+      for r := 0 to n - 1 do if order[r] = CxaListAt(CxaCVBases[k], q) then seen := True;
+      if not seen then begin order[n] := CxaListAt(CxaCVBases[k], q); n := n + 1; end;
+    end;
+  end;
+
+begin
+  Result := 0;
+  CxaLayout(c);
+  if CxaCPrimVirt[c] >= 0 then Exit;
+  SetLength(order, CxaListLen(CxaCVBases[c]) + 1);
+  n := 0;
+  p := c;
+  Collect(p);
+  for i := 0 to n - 1 do
+    if order[i] = v then begin Result := -3 - i; Exit; end;
 end;
