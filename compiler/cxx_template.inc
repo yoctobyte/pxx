@@ -107,6 +107,24 @@ end;
 
 { ---- gcc's type-yielding trait builtins (ctkTrait) ---- }
 
+{ t without cv; an array's cv sits on its element type }
+function CxtNoCv(t: Integer): Integer;
+begin
+  if CtTKind[t] = ctkArray then Result := CtTyArray(CxtNoCv(CtTSub[t]), CtTN[t])
+  else Result := CtUnqual(t);
+end;
+
+{ [defns.referenceable]: an object type, a function type without cv or
+  ref-qualifier, or a reference }
+function CxtReferenceable(t: Integer): Boolean;
+var u: Integer;
+begin
+  if CtIsRef(t) then begin Result := True; Exit; end;
+  u := CtUnqual(t);
+  if CtTKind[t] = ctkFunc then Result := (CtTCv[t] = 0) and (CtTRefQ[t] = 0)
+  else Result := not ((CtTKind[u] = ctkBuiltin) and (CtTB[u] = ctbVoid));
+end;
+
 { an unscoped enum without a fixed type: int when every enumerator fits
   in it and one is negative, unsigned int when none is negative and all
   fit in it, else long / unsigned long }
@@ -150,16 +168,10 @@ begin
     else CxtWhy := '__underlying_type of a non-enum';
   end
   else if name = '__remove_cv' then begin
-    if CtIsRef(t) then Result := t else Result := u;
-  end
-  else if name = '__remove_const' then begin
-    if CtIsRef(t) then Result := t else Result := CtTyCv(u, CtTCv[t] and not CtCvConst);
-  end
-  else if name = '__remove_volatile' then begin
-    if CtIsRef(t) then Result := t else Result := CtTyCv(u, CtTCv[t] and not CtCvVolatile);
+    if CtIsRef(t) then Result := t else Result := CxtNoCv(t);
   end
   else if name = '__remove_reference' then Result := CtNonRef(t)
-  else if name = '__remove_cvref' then Result := CtUnqual(CtNonRef(t))
+  else if name = '__remove_cvref' then Result := CxtNoCv(CtNonRef(t))
   else if name = '__remove_pointer' then begin
     if CtTKind[u] = ctkPtr then Result := CtTSub[u] else Result := t;
   end
@@ -170,19 +182,18 @@ begin
     Result := t;
     while CtTKind[CtUnqual(Result)] = ctkArray do Result := CtTSub[CtUnqual(Result)];
   end
-  else if name = '__add_pointer' then Result := CtTyPtr(CtNonRef(t))
-  else if name = '__add_lvalue_reference' then Result := CtTyLRef(CtNonRef(t))
+  else if name = '__add_pointer' then begin
+    { [meta.trans.ptr]: a pointer to the referred type, to a referenceable
+      type or to void; a function type with cv or a ref-qualifier stays }
+    if CtIsRef(t) then Result := CtTyPtr(CtTSub[t])
+    else if CxtReferenceable(t) or ((CtTKind[u] = ctkBuiltin) and (CtTB[u] = ctbVoid)) then Result := CtTyPtr(t)
+    else Result := t;
+  end
+  else if name = '__add_lvalue_reference' then begin
+    if CxtReferenceable(t) then Result := CtTyLRef(t) else Result := t;
+  end
   else if name = '__add_rvalue_reference' then begin
-    if CtTKind[t] = ctkLRef then Result := t else Result := CtTyRRef(t);
-  end
-  else if name = '__add_const' then begin
-    if CtIsRef(t) or (CtTKind[u] = ctkFunc) then Result := t else Result := CtTyCv(u, CtTCv[t] or CtCvConst);
-  end
-  else if name = '__add_volatile' then begin
-    if CtIsRef(t) or (CtTKind[u] = ctkFunc) then Result := t else Result := CtTyCv(u, CtTCv[t] or CtCvVolatile);
-  end
-  else if name = '__add_cv' then begin
-    if CtIsRef(t) or (CtTKind[u] = ctkFunc) then Result := t else Result := CtTyCv(u, CtTCv[t] or CtCvConst or CtCvVolatile);
+    if CxtReferenceable(t) then Result := CtTyRRef(t) else Result := t;
   end
   else if name = '__decay' then begin
     t := CtNonRef(t); u := CtUnqual(t);

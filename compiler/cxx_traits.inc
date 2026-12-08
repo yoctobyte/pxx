@@ -51,6 +51,13 @@ begin
   while CtTKind[Result] = ctkArray do Result := CtUnqual(CtTSub[Result]);
 end;
 
+{ the innermost element type of an array, with its cv; t otherwise }
+function CxrElemCv(t: Integer): Integer;
+begin
+  Result := t;
+  while CtTKind[Result] = ctkArray do Result := CtTSub[Result];
+end;
+
 { the members of class d, by kind }
 function CxrFirst(d: Integer): Integer;
 begin
@@ -759,8 +766,9 @@ begin
   else if e = '__is_member_object_pointer' then b := (CtTKind[u] = ctkMemPtr) and (CtTKind[CtTSub[u]] <> ctkFunc)
   else if e = '__is_object' then
     b := (not CtIsRef(t)) and (CtTKind[u] <> ctkFunc) and not ((CtTKind[u] = ctkBuiltin) and (CtTB[u] = ctbVoid))
-  else if e = '__is_const' then b := (not CtIsRef(t)) and ((CtTCv[t] and CtCvConst) <> 0)
-  else if e = '__is_volatile' then b := (not CtIsRef(t)) and ((CtTCv[t] and CtCvVolatile) <> 0)
+  { an array's cv sits on its element type }
+  else if e = '__is_const' then b := (not CtIsRef(t)) and ((CtTCv[CxrElemCv(t)] and CtCvConst) <> 0)
+  else if e = '__is_volatile' then b := (not CtIsRef(t)) and ((CtTCv[CxrElemCv(t)] and CtCvVolatile) <> 0)
   else if e = '__is_empty' then b := (d >= 0) and CxrIsEmpty(d)
   else if e = '__is_polymorphic' then b := (d >= 0) and CxrPolymorphic(d)
   else if e = '__is_abstract' then b := (d >= 0) and (CxrPureSet(d) <> '')
@@ -775,7 +783,6 @@ begin
   else if e = '__is_base_of' then
     b := (t2 >= 0) and (d >= 0) and (CxrClass(t2) >= 0) and CxrIsBaseOf(d, CxrClass(t2))
   else if e = '__is_convertible' then b := (t2 >= 0) and CxrConvertible(t, t2)
-  else if e = '__is_convertible_to' then b := (t2 >= 0) and CxrConvertible(t, t2)
   else if e = '__is_constructible' then b := CxrConstructible(t, CxrRest(types), 0)
   else if e = '__is_trivially_constructible' then b := CxrConstructible(t, CxrRest(types), 1)
   else if e = '__is_nothrow_constructible' then b := CxrConstructible(t, CxrRest(types), 2)

@@ -20606,6 +20606,13 @@ test-core: $(COMPILER)
 	  nm -S $(TESTTMP)/abi_bridge_layout_gxx | $(TESTTMP)/abi_bridge_layout_gxx | LC_ALL=C sort -s -k1,1 | diff -u test/cpp17/abi_bridge_layout.expected - || exit 1; \
 	else \
 	  echo "=== abi_bridge_layout: g++ absent, NOT verified ==="; \
+	@# C++ type-yielding trait builtins (__add_pointer, __remove_cv, __decay ...; cxx_template.inc) and cv of arrays: 39 values equal to g++'s own builtins
+	./$(COMPILER) test/cpp17/cxx_type_traits.pas $(TESTTMP)/cxx_type_traits > /dev/null
+	$(TESTTMP)/cxx_type_traits | diff -u test/cpp17/cxx_type_traits.expected -
+	@if g++ -std=c++17 -w -o $(TESTTMP)/cxx_type_traits_gxx test/cpp17/cxx_type_traits_oracle.cpp 2>/dev/null; then \
+	  $(TESTTMP)/cxx_type_traits_gxx | diff -u test/cpp17/cxx_type_traits.expected - || exit 1; \
+	else \
+	  echo "=== cxx_type_traits: g++ absent, NOT verified ==="; \
 	fi
 	@# static members and namespaces, equal to g++
 	./$(COMPILER) test/cpp_static_namespace.cpp $(TESTTMP)/cpp_statns > /dev/null
