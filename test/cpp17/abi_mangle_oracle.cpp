@@ -55,3 +55,25 @@ struct B1 { virtual void h(); int b1; };
 struct B2 { virtual void h2(); int b2; };
 struct D : B1, B2 { void h2() override; };
 void B1::h() {} void B2::h2() {} void D::h2() {}
+// literal and address template arguments, noexcept, dependent array bounds
+enum tree_code { A0, A1, A2 };
+enum class EC : unsigned char { X = 3 };
+template <tree_code C> struct TC {};
+template <bool B> struct BB {};
+template <EC E> struct TE {};
+template <void (*F)()> struct FP {};
+template <int *P> struct IP {};
+void fn() {}
+int gi;
+void u1(TC<A2>, BB<true>, BB<false>, TE<EC::X>, FP<fn>, IP<&gi>, IP<nullptr>) {}
+void nx(void (*)() noexcept) {}
+template <class T, int N> void arr2(T (&)[N]) {}
+template void arr2<char, 3>(char (&)[3]);
+// closures and unnamed types
+auto lam = [](int x) { return x; };
+int lc4() { auto a = [] { return 1; }; auto b = [](long) { return 2; }; auto c = [] { return 3; }; return a() + b(1) + c(); }
+struct S { int (*p)() = [] { return 4; }; };
+int lc5() { S s; return s.p(); }
+template <class T> void tu(T) {}
+void inst() { struct { int z; } v; tu(v); struct { long z; } w; tu(w); }
+int lc6() { return lam(1) + lc4() + lc5(); }

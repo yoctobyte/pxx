@@ -60,6 +60,12 @@ const
   cxnVar       = 4;
   cxnRaw       = 5;   { the ident is already ABI text: C1, D0, pl, cv... }
   cxnConv      = 6;   { conversion operator: `cv` + CxaNTy }
+  cxnLambda    = 8;   { a closure type: CxaNTy is a CxaTyFunc whose params are the
+                        lambda's; CxaNDisc its number among same-signature lambdas
+                        of one context (0 = first). Under a cxnVar parent the
+                        context is that variable's initializer: 3lamM UliE_ }
+  cxnUnnamed   = 9;   { an unnamed class or enum without a typedef name: Ut_, Ut0_;
+                        CxaNDisc its number }
   cxnLocal     = 7;   { the body of a function: CxaNFn names it, CxaNTy is its
                         function type (cv/refq for a member); entities declared
                         in it are its children and mangle as Z<encoding>E<name> }
@@ -79,6 +85,9 @@ const
   cxaLit   = 2;     { an integer literal: CxaArgTy is the builtin type, CxaArgVal the value }
   cxaPack  = 3;     { an argument pack: CxaArgTy is a list handle of arguments }
   cxaTmpl  = 4;     { a template template argument: CxaArgTy is a NAME }
+  cxaAddr  = 5;     { &entity: CxaArgTy is its NAME, CxaArgVal its function type
+                      (-1: a variable); written X ad L <encoding> E E }
+  cxaRef   = 6;     { an entity bound to a reference parameter: L <encoding> E }
 
 var
   CxaNN: Integer = 0;
@@ -91,7 +100,7 @@ var
   CxaTN: Integer = 0;
   CxaTKind, CxaTCV, CxaTSub, CxaTSub2, CxaTList, CxaTRefQ: array of Integer;
   CxaTCode: array of AnsiString;
-  CxaTVariadic: array of Boolean;
+  CxaTVariadic, CxaTNoexcept: array of Boolean;
 
   CxaArgN: Integer = 0;
   CxaArgKind, CxaArgTy: array of Integer;
@@ -227,10 +236,12 @@ begin
     SetLength(CxaTSub, CxaTN * 2 + 64); SetLength(CxaTSub2, CxaTN * 2 + 64);
     SetLength(CxaTList, CxaTN * 2 + 64); SetLength(CxaTRefQ, CxaTN * 2 + 64);
     SetLength(CxaTCode, CxaTN * 2 + 64); SetLength(CxaTVariadic, CxaTN * 2 + 64);
+    SetLength(CxaTNoexcept, CxaTN * 2 + 64);
   end;
   Result := CxaTN;
   CxaTKind[Result] := kind; CxaTCV[Result] := 0; CxaTSub[Result] := -1; CxaTSub2[Result] := -1;
   CxaTList[Result] := -1; CxaTRefQ[Result] := 0; CxaTCode[Result] := ''; CxaTVariadic[Result] := False;
+  CxaTNoexcept[Result] := False;
   CxaTN := CxaTN + 1;
 end;
 
@@ -261,6 +272,7 @@ begin
   CxaTCV[Result] := CxaTCV[t] or cv; CxaTSub[Result] := CxaTSub[t]; CxaTSub2[Result] := CxaTSub2[t];
   CxaTList[Result] := CxaTList[t]; CxaTRefQ[Result] := CxaTRefQ[t];
   CxaTCode[Result] := CxaTCode[t]; CxaTVariadic[Result] := CxaTVariadic[t];
+  CxaTNoexcept[Result] := CxaTNoexcept[t];
 end;
 
 { a function type: ret, params (list handle); for a member function type,
@@ -274,6 +286,12 @@ end;
 function CxaTyArray(dim: Int64; elem: Integer): Integer;
 begin
   Result := CxaTyNew(cxtArray); CxaTSub[Result] := elem; CxaTCode[Result] := CxaIntStr(dim);
+end;
+
+{ an array whose bound is a template parameter (T (&)[N]): RAT0__T_ }
+function CxaTyArrayDep(dimTy, elem: Integer): Integer;
+begin
+  Result := CxaTyNew(cxtArray); CxaTSub[Result] := elem; CxaTSub2[Result] := dimTy;
 end;
 
 function CxaTyMemPtr(cls, mem: Integer): Integer;
@@ -302,6 +320,9 @@ function CxaArgType(t: Integer): Integer;              begin Result := CxaArgNew
 function CxaArgLit(t: Integer; v: Int64): Integer;     begin Result := CxaArgNew(cxaLit, t, v); end;
 function CxaArgPackOf(lst: Integer): Integer;          begin Result := CxaArgNew(cxaPack, lst, 0); end;
 function CxaArgTemplate(n: Integer): Integer;          begin Result := CxaArgNew(cxaTmpl, n, 0); end;
+{ &f (fnTy = its CxaTyFunc) or &v (fnTy = -1) as a template argument }
+function CxaArgAddrOf(n, fnTy: Integer): Integer;      begin Result := CxaArgNew(cxaAddr, n, fnTy); end;
+function CxaArgRefTo(n, fnTy: Integer): Integer;       begin Result := CxaArgNew(cxaRef, n, fnTy); end;
 
 { ---- substitutions ---- }
 
@@ -372,6 +393,7 @@ begin
 end;
 
 function CxaMTArgs(lst: Integer): AnsiString; forward;
+function CxaEntityEncoding(n, fnTy: Integer): AnsiString; forward;
 
 function CxaMArg(a: Integer): AnsiString;
 var t: Integer;
@@ -380,9 +402,11 @@ begin
     cxaType: Result := CxaMType(CxaArgTy[a]);
     cxaLit: begin
       t := CxaArgTy[a];
-      if CxaArgVal[a] < 0 then Result := 'L' + CxaTCode[t] + 'n' + CxaIntStr(-CxaArgVal[a]) + 'E'
-      else Result := 'L' + CxaTCode[t] + CxaIntStr(CxaArgVal[a]) + 'E';
+      if CxaArgVal[a] < 0 then Result := 'L' + CxaMType(t) + 'n' + CxaIntStr(-CxaArgVal[a]) + 'E'
+      else Result := 'L' + CxaMType(t) + CxaIntStr(CxaArgVal[a]) + 'E';
     end;
+    cxaAddr: Result := 'XadL_Z' + CxaEntityEncoding(CxaArgTy[a], Integer(CxaArgVal[a])) + 'EE';
+    cxaRef:  Result := 'L_Z' + CxaEntityEncoding(CxaArgTy[a], Integer(CxaArgVal[a])) + 'E';
     cxaPack: Result := 'J' + Copy(CxaMTArgs(CxaArgTy[a]), 2, MaxInt);   { I...E -> J...E }
     cxaTmpl: Result := CxaMPrefix(CxaArgTy[a], True);
   else
@@ -412,12 +436,24 @@ end;
 
 { the unqualified name of n, without template args; extraTags are added
   (the return-type tags of a function or the type tags of a variable) }
+function CxaMBareFn(params: Integer; variadic: Boolean): AnsiString; forward;
+
 function CxaMUnq(n: Integer; const extraTags: AnsiString): AnsiString;
 var tags, s, cur: AnsiString; p: Integer;
 begin
   case CxaNKind[n] of
     cxnRaw:  Result := CxaNIdent[n];
     cxnConv: Result := 'cv' + CxaMType(CxaNTy[n]);
+    cxnLambda: begin
+      Result := 'Ul' + CxaMBareFn(CxaTList[CxaNTy[n]], CxaTVariadic[CxaNTy[n]]) + 'E';
+      if CxaNDisc[n] > 0 then Result := Result + CxaIntStr(CxaNDisc[n] - 1);
+      Result := Result + '_';
+    end;
+    cxnUnnamed: begin
+      Result := 'Ut';
+      if CxaNDisc[n] > 0 then Result := Result + CxaIntStr(CxaNDisc[n] - 1);
+      Result := Result + '_';
+    end;
   else
     Result := CxaSrcName(CxaNIdent[n]);
     if CxaNInternal[n] then Result := 'L' + Result;
@@ -546,6 +582,9 @@ begin
     Result := par + CxaMTArgs(CxaNArgs[n]);
   end else
     Result := CxaMPrefixEx(CxaNParent[n], True, '') + CxaMUnq(n, extraTags);
+  { a variable reached as a prefix is the context of a closure in its
+    initializer: <data-member-prefix> ::= <source-name> M }
+  if addSelf and (CxaNKind[n] = cxnVar) then Result := Result + 'M';
   if addSelf and not CxaRawMode then CxaSubAdd(key);
 end;
 
@@ -577,7 +616,8 @@ begin
         Result := CxaSubRef(CxaSubFind(CxaRawPrefix(n))); Exit;
       end;
       pre := 'Z' + CxaLocalEnc(L) + 'E';
-      if (CxaNParent[n] = L) and (CxaNDisc[n] > 0) then begin
+      if (CxaNParent[n] = L) and (CxaNDisc[n] > 0) and (CxaNKind[n] <> cxnLambda)
+         and (CxaNKind[n] <> cxnUnnamed) then begin
         d := CxaNDisc[n] - 1;
         if d < 10 then disc := '_' + CxaIntStr(d) else disc := '__' + CxaIntStr(d) + '_';
       end;
@@ -624,11 +664,13 @@ begin
     cxtRRef:    Result := 'O' + CxaMType(CxaTSub[t]);
     cxtPack:    Result := 'Dp' + CxaMType(CxaTSub[t]);
     cxtFunc: begin
-      Result := 'F' + CxaMType(CxaTSub[t]) + CxaMBareFn(CxaTList[t], CxaTVariadic[t]);
+      if CxaTNoexcept[t] then Result := 'DoF' else Result := 'F';
+      Result := Result + CxaMType(CxaTSub[t]) + CxaMBareFn(CxaTList[t], CxaTVariadic[t]);
       if CxaTRefQ[t] = 1 then Result := Result + 'R' else if CxaTRefQ[t] = 2 then Result := Result + 'O';
       Result := Result + 'E';
     end;
-    cxtArray:   Result := 'A' + CxaTCode[t] + '_' + CxaMType(CxaTSub[t]);
+    cxtArray:   if CxaTSub2[t] >= 0 then Result := 'A' + CxaMType(CxaTSub2[t]) + '_' + CxaMType(CxaTSub[t])
+                else Result := 'A' + CxaTCode[t] + '_' + CxaMType(CxaTSub[t]);
     cxtMemPtr:  Result := 'M' + CxaMType(CxaTSub[t]) + CxaMType(CxaTSub2[t]);
     cxtTParam:  if CxaTSub[t] = 0 then Result := 'T_'
                 else Result := 'T' + CxaIntStr(CxaTSub[t] - 1) + '_';
@@ -794,6 +836,15 @@ begin
   if (CxaNParent[n] >= 0) and (CxaNKind[CxaNParent[n]] = cxnLocal) then extra := ''
   else extra := CxaTagsMinus(CxaTypeTags(ty), CxaNameTags(n));
   Result := CxaMName(n, False, 0, 0, extra);
+end;
+
+function CxaEntityEncoding(n, fnTy: Integer): AnsiString;
+var withRet: Boolean;
+begin
+  if fnTy < 0 then begin Result := CxaVarEncoding(n, -1); Exit; end;
+  withRet := (CxaNArgs[n] >= 0) and (CxaNKind[n] <> cxnRaw) and (CxaNKind[n] <> cxnConv);
+  Result := CxaFuncEncoding(n, CxaTList[fnTy], CxaTSub[fnTy], CxaTCV[fnTy], CxaTRefQ[fnTy],
+    CxaTVariadic[fnTy], withRet);
 end;
 
 function CxaMangleVar(n, ty: Integer): AnsiString;

@@ -150,4 +150,42 @@ begin
 
   { a this-adjusting thunk: D : B1, B2 overrides B2::h2; B2 sits at offset 16 }
   P(CxaMangleThunk(-16, 0, Fn(Cls(-1, 'D'), 'h2'), L0, 0, 0, False));
+  { literal and address template arguments, noexcept, dependent array bounds }
+  ty := T(Cls(-1, 'tree_code'));
+  vs := CxaList(7);
+  CxaListSet(vs, 0, T(Inst(-1, 'TC', L1(CxaArgLit(ty, 2)))));
+  CxaListSet(vs, 1, T(Inst(-1, 'BB', L1(CxaArgLit(B('b'), 1)))));
+  CxaListSet(vs, 2, T(Inst(-1, 'BB', L1(CxaArgLit(B('b'), 0)))));
+  CxaListSet(vs, 3, T(Inst(-1, 'TE', L1(CxaArgLit(T(Cls(-1, 'EC')), 3)))));
+  CxaListSet(vs, 4, T(Inst(-1, 'FP', L1(CxaArgAddrOf(Fn(-1, 'fn'), CxaTyFunc(B('v'), L0, False))))));
+  CxaListSet(vs, 5, T(Inst(-1, 'IP', L1(CxaArgAddrOf(CxaName(-1, cxnVar, 'gi'), -1)))));
+  CxaListSet(vs, 6, T(Inst(-1, 'IP', L1(CxaArgLit(CxaTyPtr(B('i')), 0)))));
+  P(CxaMangleFunc(Fn(-1, 'u1'), vs, -1, 0, 0, False));
+  P(CxaMangleFunc(Fn(-1, 'fn'), L0, -1, 0, 0, False));
+  fnT := CxaTyFunc(B('v'), L0, False); CxaTNoexcept[fnT] := True;
+  P(CxaMangleFunc(Fn(-1, 'nx'), L1(CxaTyPtr(fnT)), -1, 0, 0, False));
+  n := Fn(-1, 'arr2'); CxaNameArgs(n, L2(AT(B('c')), CxaArgLit(B('i'), 3)));
+  P(CxaMangleFunc(n, L1(CxaTyLRef(CxaTyArrayDep(CxaTyTParam(1), CxaTyTParam(0)))), -1, 0, 0, False));
+
+  { closures: in a variable's initializer (3lamM), a member's (1S1pM), a
+    function body (numbered per signature); unnamed local types (Ut_, Ut0_) }
+  n := CxaName(CxaName(-1, cxnVar, 'lam'), cxnLambda, ''); CxaNTy[n] := CxaTyFunc(B('i'), L1(B('i')), False);
+  P(CxaMangleFunc(Raw(n, 'cl'), L1(B('i')), B('i'), 1, 0, False));
+  n := CxaName(CxaName(Cls(-1, 'S'), cxnVar, 'p'), cxnLambda, ''); CxaNTy[n] := CxaTyFunc(B('i'), L0, False);
+  P(CxaMangleFunc(Raw(n, 'cl'), L0, B('i'), 1, 0, False));
+  P(CxaMangleFunc(Fn(n, '_FUN'), L0, B('i'), 0, 0, False));
+  vs := CxaLocalScope(Fn(-1, 'lc4'), CxaTyFunc(B('i'), L0, False));
+  n := CxaName(vs, cxnLambda, ''); CxaNTy[n] := CxaTyFunc(B('i'), L0, False);
+  P(CxaMangleFunc(Raw(n, 'cl'), L0, B('i'), 1, 0, False));
+  n := CxaName(vs, cxnLambda, ''); CxaNTy[n] := CxaTyFunc(B('i'), L1(B('l')), False);
+  P(CxaMangleFunc(Raw(n, 'cl'), L1(B('l')), B('i'), 1, 0, False));
+  n := CxaName(vs, cxnLambda, ''); CxaNTy[n] := CxaTyFunc(B('i'), L0, False); CxaNDisc[n] := 1;
+  P(CxaMangleFunc(Raw(n, 'cl'), L0, B('i'), 1, 0, False));
+  vs := CxaLocalScope(Fn(-1, 'inst'), CxaTyFunc(B('v'), L0, False));
+  n := CxaName(vs, cxnUnnamed, '');
+  ty := Fn(-1, 'tu'); CxaNameArgs(ty, L1(AT(T(n))));
+  P(CxaMangleFunc(ty, L1(CxaTyTParam(0)), -1, 0, 0, False));
+  n := CxaName(vs, cxnUnnamed, ''); CxaNDisc[n] := 1;
+  ty := Fn(-1, 'tu'); CxaNameArgs(ty, L1(AT(T(n))));
+  P(CxaMangleFunc(ty, L1(CxaTyTParam(0)), -1, 0, 0, False));
 end.
