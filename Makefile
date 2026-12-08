@@ -4829,6 +4829,11 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/dynrows26 | diff -u test/dyn_array_of_rows_from_an_element_list.expected -
 	./$(COMPILER) test/test_open_array_of_dynarray_overload.pas $(TESTTMP)/oadov26 > /dev/null
 	$(TESTTMP)/oadov26 | diff -u test/test_open_array_of_dynarray_overload.expected -
+	./$(COMPILER) test/test_specialize_tarray_of_a_program_type_in_a_var_section.pas $(TESTTMP)/stvar26 > /dev/null
+	$(TESTTMP)/stvar26 | diff -u test/test_specialize_tarray_of_a_program_type_in_a_var_section.expected -
+	sed -e 's/{$$mode objfpc}/{$$mode delphi}/' -e 's/specialize TArray/TArray/g' test/test_specialize_tarray_of_a_program_type_in_a_var_section.pas > $(TESTTMP)/stvar26d.pas
+	./$(COMPILER) $(TESTTMP)/stvar26d.pas $(TESTTMP)/stvar26d > /dev/null
+	$(TESTTMP)/stvar26d | diff -u test/test_specialize_tarray_of_a_program_type_in_a_var_section.expected -
 	./$(COMPILER) --target=wasm32 test/a_raise_inside_a_variant_operator_in_a_write_is_caught.pas $(TESTTMP)/vrw26.wasm > /dev/null
 	tools/run_target.sh wasm32 $(TESTTMP)/vrw26.wasm | diff -u test/a_raise_inside_a_variant_operator_in_a_write_is_caught.expected -
 	# PWideChar -> UnicodeString length, AnsiString(w) narrowing. fpc 3.2.2.

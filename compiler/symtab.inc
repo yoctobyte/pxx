@@ -14803,8 +14803,14 @@ begin
                    (TypeSigned(Procs[i].Params[j].TypeKind) = TypeSigned(argTypes[j]))) then
             match := True
           else if (Procs[i].Params[j].TypeKind = argTypes[j]) and
+                  MatchParamExact(i, j, argTypes[j]) and
                   not MatchArgRecMismatch(i, j, argTypes[j]) then
-            { some other argument matching exactly is fine }
+            { some other argument matching exactly is fine -- EXACTLY, as Phase
+              1c's twin arm now asks: on the bare kind, `CheckLongInt(laa1,
+              [la1, la2])` (laa1 two levels deep) bound the `array of LongInt`
+              overload because its OTHER argument was int-valued, after the
+              compatible check had refused laa1 for it.
+              bug-p-an-open-array-of-a-dynamic-array-and-an-open-array-of-its-element-are-one-signature }
           else
           begin
             match := False;

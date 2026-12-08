@@ -1848,6 +1848,78 @@ begin
   end;
 end;
 
+function DGenVarSectionAnchor(fromIdx, useIdx: Integer): Integer;
+{ The `var` / `const` / `threadvar` keyword opening the TOP-LEVEL declaration
+  section that holds useIdx, or -1 when the use is not in one.
+
+  For DelphiRewriteGenericUses' fallback, which declares the alias at the
+  sweep start. For a template that came in through a uses clause, or ambiently
+  (TArray, from builtin/sysgenerics.pas), the sweep start is just after the
+  program header -- AHEAD of the program's own type section, so `var v:
+  specialize TArray<TE>` declared `TArray$TE = specialize TArray<TE>` before
+  TE existed and failed with `unknown type: TE`, reported against sysgenerics.
+  Declaring it in front of the var section instead (`type TArray$TE = ...;
+  var v: TArray$TE;`) is ordinary Pascal and comes after every type the
+  section can name.
+
+  Top level means outside parentheses (a `var` parameter is not a section),
+  type bodies (a `class var` / record section is not one either) and code
+  blocks. A `case` counts as a block only inside code: a variant record's
+  `case` shares its record's `end`. A later `type`, routine heading or `begin`
+  at top level ends the candidate, so the answer is always the section the use
+  is in, never an earlier one.
+  bug-p-specialize-tarray-of-a-program-type-in-a-var-section-is-an-unknown-type }
+var k, paren, sdepth, bdepth, angEnd, last: Integer;
+begin
+  DGenVarSectionAnchor := -1;
+  paren := 0; sdepth := 0; bdepth := 0; last := -1;
+  k := fromIdx;
+  while k < useIdx do
+  begin
+    angEnd := DGenAngleGroupEnd(k, useIdx);
+    if angEnd > k then k := angEnd
+    else if Tokens[k].Kind = tkLParen then Inc(paren)
+    else if Tokens[k].Kind = tkRParen then Dec(paren)
+    else if (Tokens[k].Kind = tkBegin) or (Tokens[k].Kind = tkTry) or
+            (Tokens[k].Kind = tkAsm) or
+            ((Tokens[k].Kind = tkCase) and (bdepth > 0)) then
+      Inc(bdepth)
+    else if (Tokens[k].Kind = tkRecord) or
+            (DGenIdentIs(k, 'object') and ((k = 0) or (Tokens[k-1].Kind <> tkOf))) or
+            DGenIdentIs(k, 'interface') then
+      Inc(sdepth)
+    else if Tokens[k].Kind = tkClass then
+    begin
+      if DGenClassOpensBody(k, useIdx) then Inc(sdepth);
+    end
+    else if Tokens[k].Kind = tkEnd then
+    begin
+      if bdepth > 0 then Dec(bdepth)
+      else if sdepth > 0 then Dec(sdepth)
+      else Exit;   { left the scope the walk started in }
+    end
+    else if (paren = 0) and (sdepth = 0) and (bdepth = 0) then
+    begin
+      if ((Tokens[k].Kind = tkVar) or (Tokens[k].Kind = tkConst) or
+          DGenIdentIs(k, 'threadvar')) and
+         ((k = 0) or (Tokens[k-1].Kind <> tkClass)) then
+        last := k
+      else if (Tokens[k].Kind = tkType) or (Tokens[k].Kind = tkProcedure) or
+              (Tokens[k].Kind = tkFunction) or (Tokens[k].Kind = tkUses) or
+              DGenIdentIs(k, 'constructor') or DGenIdentIs(k, 'destructor') or
+              DGenIdentIs(k, 'implementation') or
+              DGenIdentIs(k, 'resourcestring') or DGenIdentIs(k, 'label') then
+      begin
+        if (Tokens[k].Kind <> tkType) or (k = 0) or (Tokens[k-1].Kind <> tkEq) then
+          last := -1;
+      end;
+    end;
+    Inc(k);
+  end;
+  if (paren = 0) and (sdepth = 0) and (bdepth = 0) then
+    DGenVarSectionAnchor := last;
+end;
+
 function DGenDeclAnchor(fromIdx, useIdx: Integer): Integer;
 var k, depth, paren, angEnd: Integer;
 begin
@@ -2358,6 +2430,8 @@ var
   dgQCount: Integer;
   qPath, qMint: AnsiString;
   anchor: Integer;
+  vsec: Integer;       { DGenVarSectionAnchor's answer for a fallback anchor }
+  ownType: Boolean;    { the alias goes in front of a var section, behind its own `type` }
 begin
   DelphiRewriteGenericUses := 0;
   dgQCount := 0;
@@ -2668,9 +2742,27 @@ begin
       DGenDeclAnchor. }
     anchor := DGenDeclAnchor(insertAt, seenUse[si]);
     if (anchor < insertAt) or (anchor > seenUse[si]) then anchor := insertAt;
+    { ...and when that fallback lands at the sweep start but the use sits in a
+      later var/const section, declare the alias in front of THAT section, in
+      a type section of its own -- see DGenVarSectionAnchor. bug-p-specialize-tarray-of-a-program-type-in-a-var-section-is-an-unknown-type }
+    ownType := False;
+    if anchor = insertAt then
+    begin
+      vsec := DGenVarSectionAnchor(insertAt, seenUse[si]);
+      if vsec > insertAt then
+      begin
+        anchor := vsec;
+        ownType := True;
+      end;
+    end;
     sOff := TokCharsAppend('specialize');
     tOff := TokCharsAppend(tname);
     insCnt := 0;
+    if ownType then
+    begin
+      ins[insCnt].Kind := tkType; ins[insCnt].IVal := 0; ins[insCnt].Line := Tokens[anchor].Line;
+      ins[insCnt].SOffset := 0; ins[insCnt].SLen := 0; Inc(insCnt);
+    end;
     ins[insCnt].Kind := tkIdent; ins[insCnt].IVal := 0; ins[insCnt].Line := Tokens[anchor].Line;
     ins[insCnt].SOffset := seenOff[si]; ins[insCnt].SLen := seenLen[si]; Inc(insCnt);
     ins[insCnt].Kind := tkEq; ins[insCnt].IVal := 0; ins[insCnt].Line := ins[0].Line;

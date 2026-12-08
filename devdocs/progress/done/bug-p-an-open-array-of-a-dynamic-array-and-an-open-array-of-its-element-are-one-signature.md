@@ -74,3 +74,14 @@ fixed), element lists, named arguments of both depths, and the set twin.
 
 tarrconstr5 still stops, now further on: `sa3: specialize TArray<TSet>;` in a
 VAR section (bug-p-specialize-tarray-of-a-program-type-in-a-var-section-is-an-unknown-type).
+
+## Residual fixed 2026-12-08: Phase 1c2 had the same bare-kind arm
+
+`CheckLongInt(laa1, [la1, la2])` (laa1 two levels deep, two parameters) still
+bound the `array of LongInt` overload. Phase 1c2 ("an integer-valued argument
+prefers an integer parameter") accepts the other arguments on "matching
+exactly", which it spelled as kind equality -- so after MatchParamCompatible
+had refused laa1 for that overload, the arm took it on `LongInt = LongInt`
+because the second argument was int-valued. It now asks MatchParamExact, as
+Phase 1c's twin arm does. Reached only with two or more parameters, which is
+why the single-parameter test did not catch it; tarrconstr5 did.

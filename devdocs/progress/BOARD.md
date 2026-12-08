@@ -415,7 +415,7 @@ _none_
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
 | bug-p-a-conditional-sizeof-of-a-record-a-used-unit-declares-is-refused | P | 40 | bug | FPC nadd.pas:1352 `{$if sizeof(bestrealrec) = sizeof(bestreal)}` (bestrealrec = TDoubleRec, from cpuinfo/floatrec) dies with `sizeof cannot size this type here: bestrealrec`. The obvious fix, asking the record table from the lexer, is wrong: tried 2026-12-05 and dropped. Needs a design choice. | — |
-| bug-p-specialize-tarray-of-a-program-type-in-a-var-section-is-an-unknown-type | P | 55 | bug | `var v: specialize TArray<TE>;` (and Delphi's `var v: TArray<TE>;`) fails with `unknown type: TE` for ANY program-declared TE -- enum, record, set, subrange, dynamic array -- and the diagnostic names compiler/builtin/sysgenerics.pas line 47 (TArray's declaration), not the program line. The same specialization in a TYPE section works (`TEA = specialize TArray<TE>; var v: TEA;`). Builtin types (LongInt, String) work in both. Measured 2026-12-08 on master; it is tarrconstr5's wall at line 100. | — |
+| bug-p-a-typed-const-of-an-inline-specialize-tarray-is-an-unknown-type | P | 40 | bug | `const ce: specialize TArray<LongInt> = nil;` fails with `unknown type: specialize` -- even with a BUILTIN argument, so it is not the program-type placement fixed in bug-p-specialize-tarray-of-a-program-type-in-a-var-section-is-an-unknown-type. The ambient desugar sweep over the program never runs when the file has such a const: PXXDBG=p.dgen:TArray shows only the template's own sweep. Measured 2026-12-08 on master. A typed const of an inline TArray in a program with a var-section use also kills the var-section use. | — |
 | compat-p-get-pc-addr-is-the-return-address-not-the-pc | P | 20 | compat | pxx's get_pc_addr returns the CURRENT FUNCTION'S return address (the same node as C's __builtin_return_address(0); feature-system-stack-frame-intrinsics). FPC 3.2.2 returns the PC at the call to get_pc_addr, a point inside the current function. In `function Where: Pointer; begin Where := get_pc_addr end;` called twice, FPC gives the same value both times and pxx two different ones. | — |
 | compat-pascal-the-strict-fpc-flag-family-is-incomplete | P | 15 | compat | RE-SCOPED 2026-09-05 (frankS) after measuring all three named gaps at e6aea92825d0 -- the umbrella WORKS and two of the three items are gone. --strict-fpc and --strict-visibility both refuse cross-UNIT private access where the default accepts, which is the positive control, and it must be CROSS-UNIT: FPC private is unit-scoped, so a same-file probe is accepted under every flag AND under FPC and cannot discriminate. Abs/Sqr WIDTHS is OUT OF SCOPE, not unimplemented -- SizeOf reporting 8 for a double-width intermediate is the operator working, per the settled rule; drop the item. Pointer difference did NOT reproduce: 16 bytes over four Integers, which is what FPC gives for typed pointers -- whoever wants it must name the spelling that diverges. WHAT IS LEFT is ONE item: TypeInfo name, established here only as non-nil and genuinely unmeasured. --strict-fpc/--strict-visibility were missing from --help and are listed now. | — |
 | feature-p-setcodepage-and-stringcodepage | P | 50 | feature | `SetCodePage(RawByteString(s), cp, convert)` and `StringCodePage(s)` are undefined. Since 2026-12-05 (fixed-array-of-dyn fields) cmsgs.pas:459 is the first failure of 109 of the FPC-compiler corpus units. NOT a no-op: fpc reports the stamped page back (`SetCodePage(s,1252,False); StringCodePage(s)` = 1252) and recodes when convert is True, and this RTL has no per-string codepage -- a stub would answer CP_UTF8 where fpc answers 1252. Needs the header encoding field, which is blocked on a decision. | feature-a-stamp-and-read-the-managed-string-encoding-field |
@@ -938,9 +938,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (4969)
+## done (4970)
 
-4969 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+4970 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1110,7 +1110,6 @@ _none_
 - [p 55] [A] bug-a-the-committed-native-bootstrap-binaries-cannot-compile-anything-and-are-a-measurement-trap
 - [p 55] [N] bug-n-a-uforth-corpus-timeout-is-reported-as-a-cpython-divergence
 - [p 55] [P] bug-p-nilpy-diagnostics-exist-on-both-arms-of-the-parsefactorcore-carve-out [parked — re-claim, do not duplicate]
-- [p 55] [P] bug-p-specialize-tarray-of-a-program-type-in-a-var-section-is-an-unknown-type
 - [p 55] [T] bug-t-a-backgrounded-tier-reports-the-wrappers-exit-code-over-the-tiers-verdict
 - [p 55] [T] bug-t-a-claim-removes-a-ticket-from-every-queue-permanently-and-nothing-re-checks-the-holder
 - [p 55] [T] bug-t-a-probe-that-exits-2-to-say-its-instrument-is-broken-is-published-as-a-compiler-red
@@ -1244,6 +1243,7 @@ _none_
 - [p 40] [N] bug-n-two-node-consumers-know-an-call-but-not-its-virtual-sibling
 - [p 40] [N] bug-nilpy-select-skips-file-objects
 - [p 40] [P] bug-p-a-conditional-sizeof-of-a-record-a-used-unit-declares-is-refused
+- [p 40] [P] bug-p-a-typed-const-of-an-inline-specialize-tarray-is-an-unknown-type
 - [p 40] [T] bug-t-a-restart-converts-owned-scratch-into-unowned-scratch-and-nothing-observes-it
 - [p 40] [T] bug-t-check-has-no-aperture-for-a-ticket-slug-cited-in-source-and-195-of-them-resolve-to-nothing
 - [p 40] [T] bug-t-pasmith-returns-only-integer-kinds-so-optfuzz-is-blind-to-the-return-type-axis
