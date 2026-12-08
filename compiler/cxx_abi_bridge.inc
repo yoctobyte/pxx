@@ -10,6 +10,7 @@
     CxbVtableSymbol(cls)    _ZTV<class>, and CxbTypeinfoSymbol for _ZTI.
     CxbLayout, CxbVtable, CxbVirtSlot ...   class layout and vtables; see
                             the second part of this file.
+    CxbVTT, CxbCtorVtable   VTTs and construction vtables; the third part.
   CxbErr is non-empty after a call that met something the ABI unit cannot
   spell yet (a decltype in a signature, a dependent name); the symbol is then
   not to be used. CtDMangled caches the default-variant symbol.
@@ -725,4 +726,95 @@ begin
     if (CxbVtAddr[i] > CxbVtAddr[0]) and (CxbVtAddr[i] < stop) then stop := CxbVtAddr[i];
   for i := CxbVtAddr[0] to stop - 1 do
     if CxbVt[i] = sym then begin Result := i - CxbVtAddr[0]; Exit; end;
+end;
+
+{ ---- VTTs and construction vtables (ABI 2.6) ----
+
+  CxbVTT(cls): Boolean
+    cls's VTT, entries CxbTT[0..CxbTTN-1] as 'symbol+bytes'; none when cls
+    has no virtual bases. Also:
+    CxbTTSubCls/Off/Idx[0..CxbTTSubN-1]: where the sub-VTT of the base
+      class at that offset starts. A constructor passes &vtt[idx] to that
+      base's base-object constructor (C2/D2). The complete-object
+      constructor's vtt is _ZTT<cls>; a base-object constructor's is the
+      one it receives, since a sub-VTT has the layout of the VTT without
+      its virtual-base part.
+    CxbTTPtrCls/Off/Idx[0..CxbTTPtrN-1]: the entries a base-object
+      constructor of cls stores into its own vptrs, for the subobject
+      (class, offset) of a complete cls. Offset 0 is cls itself. For a
+      virtual base, the offset is only right in a complete cls, and a
+      base-object constructor finds the base through the vbase offset in
+      its vtable. Subobjects not listed take cls's complete vtable (CxbVtable).
+    CxbTTCCls/Off[0..CxbTTCN-1]: the construction vtable groups the VTT
+      points into (CxbCtorVtable).
+  CxbCtorVtable(cls, base, off): Boolean
+    the construction vtable group for base class `base` at offset off of
+    cls, in CxbVt/CxbVtAddr* as CxbVtable fills them; its symbol is
+    CxbCtorVtableSymbol(cls, off, base), and the VTT's is CxbVTTSymbol(cls). }
+
+var
+  CxbTTN, CxbTTSubN, CxbTTPtrN, CxbTTCN: Integer;
+  CxbTT: array of AnsiString;
+  CxbTTSubCls, CxbTTSubOff, CxbTTSubIdx, CxbTTPtrCls, CxbTTPtrOff, CxbTTPtrIdx, CxbTTCCls, CxbTTCOff: array of Integer;
+
+function CxbVTT(cls: Integer): Boolean;
+var i, c: Integer;
+begin
+  CxbTTN := 0; CxbTTSubN := 0; CxbTTPtrN := 0; CxbTTCN := 0;
+  Result := CxbLayout(cls) and (CtDKind[cls] <> cdkUnion);
+  if not Result then Exit;
+  c := CxbClass(cls);
+  Result := CxaVTT(c);
+  if not Result then begin CxbErr := CxaCErr[c]; Exit; end;
+  CxbTTN := CxaTTN; SetLength(CxbTT, CxbTTN);
+  for i := 0 to CxbTTN - 1 do CxbTT[i] := CxaTT[i];
+  CxbTTSubN := CxaTTSubN;
+  SetLength(CxbTTSubCls, CxbTTSubN); SetLength(CxbTTSubOff, CxbTTSubN); SetLength(CxbTTSubIdx, CxbTTSubN);
+  for i := 0 to CxbTTSubN - 1 do begin
+    CxbTTSubCls[i] := CxbClsOfCxa[CxaTTSubCls[i]]; CxbTTSubOff[i] := CxaTTSubOff[i]; CxbTTSubIdx[i] := CxaTTSubIdx[i];
+  end;
+  CxbTTPtrN := CxaTTPtrN;
+  SetLength(CxbTTPtrCls, CxbTTPtrN); SetLength(CxbTTPtrOff, CxbTTPtrN); SetLength(CxbTTPtrIdx, CxbTTPtrN);
+  for i := 0 to CxbTTPtrN - 1 do begin
+    CxbTTPtrCls[i] := CxbClsOfCxa[CxaTTPtrCls[i]]; CxbTTPtrOff[i] := CxaTTPtrOff[i]; CxbTTPtrIdx[i] := CxaTTPtrIdx[i];
+  end;
+  CxbTTCN := CxaTTCN;
+  SetLength(CxbTTCCls, CxbTTCN); SetLength(CxbTTCOff, CxbTTCN);
+  for i := 0 to CxbTTCN - 1 do begin
+    CxbTTCCls[i] := CxbClsOfCxa[CxaTTCCls[i]]; CxbTTCOff[i] := CxaTTCOff[i];
+  end;
+end;
+
+function CxbCtorVtable(cls, base, off: Integer): Boolean;
+var i, c: Integer;
+begin
+  CxbVtN := 0; CxbVtAddrN := 0;
+  Result := CxbLayout(cls) and CxbLayout(base) and (CtDKind[cls] <> cdkUnion);
+  if not Result then Exit;
+  c := CxbClass(cls);
+  Result := CxaCtorVtable(c, CxbClass(base), off);
+  if not Result then begin
+    if CxaCErr[c] <> '' then CxbErr := CxaCErr[c] else CxbErr := 'the base has no vtable';
+    Exit;
+  end;
+  CxbVtN := CxaVtN; SetLength(CxbVt, CxbVtN);
+  for i := 0 to CxbVtN - 1 do CxbVt[i] := CxaVt[i];
+  CxbVtAddrN := CxaVtAddrN;
+  SetLength(CxbVtAddr, CxbVtAddrN); SetLength(CxbVtAddrOff, CxbVtAddrN); SetLength(CxbVtAddrCls, CxbVtAddrN);
+  for i := 0 to CxbVtAddrN - 1 do begin
+    CxbVtAddr[i] := CxaVtAddr[i]; CxbVtAddrOff[i] := CxaVtAddrOff[i];
+    CxbVtAddrCls[i] := CxbClsOfCxa[CxaVtAddrCls[i]];
+  end;
+end;
+
+function CxbCtorVtableSymbol(cls, off, base: Integer): AnsiString;
+begin
+  CxbErr := '';
+  Result := CxaMangleCtorVtable(CxbClass(cls), off, CxbClass(base));
+end;
+
+function CxbVTTSymbol(cls: Integer): AnsiString;
+begin
+  CxbErr := '';
+  Result := CxaMangleSpecial('TT', CxaTyNamed(CxbDeclName(cls)));
 end;

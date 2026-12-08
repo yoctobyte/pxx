@@ -2000,7 +2000,11 @@ end;
 { ---- the VTT (ABI 2.6.2) ----
   CxaVTT(c) fills CxaTT[0..CxaTTN-1] with entries 'symbol+bytes'; empty
   when c has no virtual bases. It rebuilds CxaVt (complete and
-  construction groups) as it goes. }
+  construction groups) as it goes. CxaTTSub* say where each sub-VTT
+  starts and CxaTTPtr* which entries hold c's own vptrs. A sub-VTT has the
+  layout of the base's VTT without its virtual-base part, so the indices
+  hold both in c's complete VTT and in c's sub-VTT inside a derived
+  class's. }
 
 var
   CxaTTN: Integer = 0;
@@ -2008,6 +2012,26 @@ var
   { the construction vtable groups the VTT points into: base class and offset }
   CxaTTCN: Integer = 0;
   CxaTTCCls, CxaTTCOff: array of Integer;
+  { where each sub-VTT starts (base class, offset, index): what a
+    constructor passes to that base's base-object constructor }
+  CxaTTSubN: Integer = 0;
+  CxaTTSubCls, CxaTTSubOff, CxaTTSubIdx: array of Integer;
+  { the entries holding the class's own vptrs (subobject class, offset,
+    index): what its base-object constructor stores, from the VTT it gets }
+  CxaTTPtrN: Integer = 0;
+  CxaTTPtrCls, CxaTTPtrOff, CxaTTPtrIdx: array of Integer;
+  CxaTTTop: Boolean = False;
+
+procedure CxaTTPtrNote(cls, off: Integer);
+begin
+  if not CxaTTTop then Exit;
+  if CxaTTPtrN >= Length(CxaTTPtrCls) then begin
+    SetLength(CxaTTPtrCls, CxaTTPtrN * 2 + 8); SetLength(CxaTTPtrOff, CxaTTPtrN * 2 + 8);
+    SetLength(CxaTTPtrIdx, CxaTTPtrN * 2 + 8);
+  end;
+  CxaTTPtrCls[CxaTTPtrN] := cls; CxaTTPtrOff[CxaTTPtrN] := off; CxaTTPtrIdx[CxaTTPtrN] := CxaTTN;
+  CxaTTPtrN := CxaTTPtrN + 1;
+end;
 
 procedure CxaTTPut(const e: AnsiString);
 begin
@@ -2047,8 +2071,10 @@ begin
       end else
         bo := off + CxaBOff[b];
       if not ((not CxaBVirtual[b]) and (CxaCPrimary[k] = b)) and
-         ((CxaListLen(CxaCVBases[bc]) > 0) or mv) then
+         ((CxaListLen(CxaCVBases[bc]) > 0) or mv) then begin
+        CxaTTPtrNote(bc, bo);
         CxaTTPut(CxaTTAddr(sym, bc, bo));
+      end;
       CxaTTVPtrs(d, bc, bo, mv, sym, visited);
     end;
     b := CxaBNext[b];
@@ -2071,7 +2097,17 @@ begin
     CxaTTCCls[CxaTTCN] := r; CxaTTCOff[CxaTTCN] := rOff;
     CxaTTCN := CxaTTCN + 1;
   end;
+  if r <> d then begin
+    if CxaTTSubN >= Length(CxaTTSubCls) then begin
+      SetLength(CxaTTSubCls, CxaTTSubN * 2 + 8); SetLength(CxaTTSubOff, CxaTTSubN * 2 + 8);
+      SetLength(CxaTTSubIdx, CxaTTSubN * 2 + 8);
+    end;
+    CxaTTSubCls[CxaTTSubN] := r; CxaTTSubOff[CxaTTSubN] := rOff; CxaTTSubIdx[CxaTTSubN] := CxaTTN;
+    CxaTTSubN := CxaTTSubN + 1;
+  end;
   { the primary vtable pointer }
+  CxaTTTop := r = d;
+  CxaTTPtrNote(r, rOff);
   CxaTTPut(CxaTTAddr(sym, r, rOff));
   { the secondary VTTs of the non-virtual bases }
   b := CxaCBase0[r];
@@ -2082,7 +2118,9 @@ begin
   { the secondary virtual pointers: rebuild this group, the sub-VTTs replaced it }
   if r = d then CxaVtable(d) else CxaCtorVtable(d, r, rOff);
   visited := '';
+  CxaTTTop := r = d;
   CxaTTVPtrs(d, r, rOff, isVirt, sym, visited);
+  CxaTTTop := False;
 end;
 
 procedure CxaTTVirtual(d, k: Integer; var visited: AnsiString);
@@ -2104,7 +2142,7 @@ end;
 function CxaVTT(c: Integer): Boolean;
 var visited: AnsiString;
 begin
-  CxaTTN := 0; CxaTTCN := 0;
+  CxaTTN := 0; CxaTTCN := 0; CxaTTSubN := 0; CxaTTPtrN := 0;
   CxaLayout(c);
   Result := CxaCErr[c] = '';
   if not Result then Exit;
