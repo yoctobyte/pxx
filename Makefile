@@ -20514,6 +20514,10 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== abi_layout: g++ absent, NOT verified ==="; \
 	fi
+	@# the bridge from the C++17 model (cxx_ast.inc) to the Itanium unit: g++'s symbols (all but the 2 C names are abi_mangle.expected lines)
+	./$(COMPILER) test/cpp17/abi_bridge.pas $(TESTTMP)/abi_bridge > /dev/null
+	$(TESTTMP)/abi_bridge | diff -u test/cpp17/abi_bridge.expected -
+	tools/expect_same.sh abi_bridge_g++_checked "$$(grep -cxF -f test/cpp17/abi_mangle.expected test/cpp17/abi_bridge.expected)" "17"
 	@# static members and namespaces, equal to g++
 	./$(COMPILER) test/cpp_static_namespace.cpp $(TESTTMP)/cpp_statns > /dev/null
 	@if g++ -w -o $(TESTTMP)/cpp_statns_gxx test/cpp_static_namespace.cpp 2>/dev/null; then \
