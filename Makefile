@@ -20547,6 +20547,14 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cxx_constexpr: g++ absent, NOT verified ==="; \
 	fi
+	@# C++ vtables, VTTs and construction vtables of classes with virtual bases (compiler/cxx_abi.inc), equal to g++
+	./$(COMPILER) test/cpp17/abi_vtt.pas $(TESTTMP)/abi_vtt > /dev/null
+	$(TESTTMP)/abi_vtt | LC_ALL=C sort -s -k1,1 | diff -u test/cpp17/abi_vtt.expected -
+	@if g++ -std=c++17 -w -fno-rtti -rdynamic -O0 -o $(TESTTMP)/abi_vtt_gxx test/cpp17/abi_vtt_oracle.cpp -ldl 2>/dev/null; then \
+	  nm -S $(TESTTMP)/abi_vtt_gxx | $(TESTTMP)/abi_vtt_gxx | LC_ALL=C sort -s -k1,1 | diff -u test/cpp17/abi_vtt.expected - || exit 1; \
+	else \
+	  echo "=== abi_vtt: g++ absent, NOT verified ==="; \
+	fi
 	@# static members and namespaces, equal to g++
 	./$(COMPILER) test/cpp_static_namespace.cpp $(TESTTMP)/cpp_statns > /dev/null
 	@if g++ -w -o $(TESTTMP)/cpp_statns_gxx test/cpp_static_namespace.cpp 2>/dev/null; then \

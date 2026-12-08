@@ -118,7 +118,7 @@ begin
   L('Z', Z); OB('Z', 'B3', bZB3);
   V('Z', Z);
 
-  { virtual bases: layout and the vbase-offset slots (their vtables are not built yet) }
+  { virtual bases: layout and the vbase-offset slots (their vtables: row abi_vtt) }
   VV := Cls('VV', False); Virt(VV, 'f', CxaList(0), 0, 0); Fld(VV, 4, 4);
   VA := Cls('VA', False); CxaClsBase(VA, VV, True); Fld(VA, 4, 4);
   VB2 := Cls('VB2', False); CxaClsBase(VB2, VV, True); Fld(VB2, 1, 1);

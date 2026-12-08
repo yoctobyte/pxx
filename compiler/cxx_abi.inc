@@ -890,10 +890,11 @@ begin
 end;
 
 { ============================================================================
-  Part 2: class layout and vtables (Itanium ABI sections 2.4 and 2.5),
-  non-virtual inheritance. Virtual bases (and with them VTTs and
-  construction vtables) are not here yet: a class with one is refused by
-  CxaLayout (CxaCErr), never laid out wrongly.
+  Part 2: class layout and vtables (Itanium ABI sections 2.4 to 2.6),
+  including virtual bases. It covers indirect primary bases, vcall and
+  vbase offsets, virtual thunks, VTTs (CxaVTT) and construction vtables
+  (CxaCtorVtable), all checked against g++ by rows abi_layout and
+  abi_vtt.
 
   A CLASS record (CxaC*) is separate from its NAME: the name mangles, the
   record lays out. The frontend fills in, in declaration order:
@@ -1105,6 +1106,49 @@ begin
   end;
 end;
 
+{ the indirect primary bases of c: every virtual base that is the
+  (virtual) primary base of some class among c's bases }
+function CxaIsIndirectPrimary(c, v: Integer): Boolean;
+var b: Integer;
+begin
+  Result := False;
+  b := CxaCBase0[c];
+  while b >= 0 do begin
+    if CxaCPrimVirt[CxaBCls[b]] = v then begin Result := True; Exit; end;
+    if CxaIsIndirectPrimary(CxaBCls[b], v) then begin Result := True; Exit; end;
+    b := CxaBNext[b];
+  end;
+end;
+
+{ where an indirect primary base v of c sits: at the offset of the first
+  base subobject (inheritance graph order) whose primary base it is and
+  whose own offset is known (vb/vo: c's virtual bases and their offsets so
+  far, -1 = not yet); -1 when none is known yet }
+function CxaPrimHostOff(c, v: Integer; const vb, vo: array of Integer; nvb: Integer): Integer;
+
+  function Walk(k, off: Integer): Integer;
+  var b, i, o: Integer;
+  begin
+    Result := -1;
+    b := CxaCBase0[k];
+    while b >= 0 do begin
+      o := -1;
+      if CxaBVirtual[b] then begin
+        for i := 0 to nvb - 1 do if vb[i] = CxaBCls[b] then o := vo[i];
+      end else o := off + CxaBOff[b];
+      if o >= 0 then begin
+        if CxaCPrimVirt[CxaBCls[b]] = v then begin Result := o; Exit; end;
+        Result := Walk(CxaBCls[b], o);
+        if Result >= 0 then Exit;
+      end;
+      b := CxaBNext[b];
+    end;
+  end;
+
+begin
+  Result := Walk(c, 0);
+end;
+
 function CxaCountBases(c: Integer): Integer;
 var b: Integer;
 begin
@@ -1117,8 +1161,8 @@ begin
 end;
 
 procedure CxaLayout(c: Integer);
-var b, f, bc, off, dsize, align, size, saveEm, nvb, k: Integer;
-    bits, unitBits: Int64; saveEmCls, saveEmOff, vb: array of Integer; i: Integer;
+var b, f, bc, off, dsize, align, size, saveEm, nvb, k, pass: Integer;
+    bits, unitBits: Int64; saveEmCls, saveEmOff, vb, vo: array of Integer; i: Integer;
     clash: Boolean;
 begin
   if CxaCState[c] = 2 then Exit;
@@ -1144,15 +1188,22 @@ begin
   CxaCollectVB(c, vb, nvb);
   if nvb > 0 then CxaCDynamic[c] := True;
   { the primary base: the first non-virtual dynamic base; failing that, the
-    first nearly empty virtual base (dynamic, nothing but its vptr) }
+    first nearly empty virtual base (dynamic, nothing but its vptr) that is
+    not an indirect primary base, or failing that the first one }
   b := CxaCBase0[c];
   while b >= 0 do begin
     if (not CxaBVirtual[b]) and CxaCDynamic[CxaBCls[b]] then begin CxaCPrimary[c] := b; Break; end;
     b := CxaBNext[b];
   end;
-  if CxaCPrimary[c] < 0 then
+  if CxaCPrimary[c] < 0 then begin
     for i := 0 to nvb - 1 do
-      if CxaCDynamic[vb[i]] and (CxaCNVSize[vb[i]] = 8) then begin CxaCPrimVirt[c] := vb[i]; Break; end;
+      if CxaCDynamic[vb[i]] and (CxaCNVSize[vb[i]] = 8) and not CxaIsIndirectPrimary(c, vb[i]) then begin
+        CxaCPrimVirt[c] := vb[i]; Break;
+      end;
+    if CxaCPrimVirt[c] < 0 then
+      for i := 0 to nvb - 1 do
+        if CxaCDynamic[vb[i]] and (CxaCNVSize[vb[i]] = 8) then begin CxaCPrimVirt[c] := vb[i]; Break; end;
+  end;
   { this layout's empty-subobject table; nested layouts above used their own }
   saveEm := CxaEmN;
   SetLength(saveEmCls, saveEm); SetLength(saveEmOff, saveEm);
@@ -1232,10 +1283,14 @@ begin
   { the virtual bases, after the non-virtual part, each its non-virtual part }
   CxaCVBases[c] := CxaList(nvb);
   CxaCVBOffs[c] := CxaList(nvb);
+  SetLength(vo, nvb + 1);
+  for i := 0 to nvb - 1 do vo[i] := -1;
   for i := 0 to nvb - 1 do begin
     bc := vb[i];
     CxaListSet(CxaCVBases[c], i, bc);
-    if bc = CxaCPrimVirt[c] then begin CxaListSet(CxaCVBOffs[c], i, 0); Continue; end;
+    if bc = CxaCPrimVirt[c] then begin CxaListSet(CxaCVBOffs[c], i, 0); vo[i] := 0; Continue; end;
+    { an indirect primary base shares the address of a base it is primary for }
+    if CxaIsIndirectPrimary(c, bc) then Continue;
     if CxaCEmpty[bc] then begin
       off := 0;
       while CxaEmClash(bc, off) do begin
@@ -1246,11 +1301,19 @@ begin
       while CxaEmClash(bc, off) do off := off + CxaCNVAlign[bc];
       dsize := off + CxaCNVSize[bc];
     end;
-    CxaListSet(CxaCVBOffs[c], i, off);
+    CxaListSet(CxaCVBOffs[c], i, off); vo[i] := off;
     clash := False; CxaEmCollect(bc, off, True, clash);
     if off + CxaCNVSize[bc] > size then size := off + CxaCNVSize[bc];
     if CxaCNVAlign[bc] > align then align := CxaCNVAlign[bc];
   end;
+  for pass := 1 to nvb do
+    for i := 0 to nvb - 1 do
+      if vo[i] < 0 then begin
+        vo[i] := CxaPrimHostOff(c, vb[i], vb, vo, nvb);
+        if vo[i] >= 0 then CxaListSet(CxaCVBOffs[c], i, vo[i]);
+      end;
+  for i := 0 to nvb - 1 do
+    if vo[i] < 0 then CxaCErr[c] := 'an indirect primary base with no place';
   { empty: no data (a :0 bit-field is none), not dynamic, every base empty }
   CxaCEmpty[c] := (dsize = 0) and not CxaCDynamic[c];
   b := CxaCBase0[c];
@@ -1320,7 +1383,9 @@ end;
 function CxaSlotList(c: Integer): AnsiString;
 var v: Integer; s, k: AnsiString;
 begin
-  if CxaCPrimary[c] >= 0 then s := CxaSlotList(CxaBCls[CxaCPrimary[c]]) else s := '';
+  if CxaCPrimary[c] >= 0 then s := CxaSlotList(CxaBCls[CxaCPrimary[c]])
+  else if CxaCPrimVirt[c] >= 0 then s := CxaSlotList(CxaCPrimVirt[c])
+  else s := '';
   v := CxaCVirt0[c];
   while v >= 0 do begin
     k := CxaVKey(v);
@@ -1330,18 +1395,32 @@ begin
   Result := s;
 end;
 
-var
-  CxaPathN: Integer = 0;
-  CxaPathCls, CxaPathOff: array of Integer;
+{ ---- the subobject graph of a vtable group ----
 
-procedure CxaPathPush(c, off: Integer);
-begin
-  if CxaPathN >= Length(CxaPathCls) then begin
-    SetLength(CxaPathCls, CxaPathN * 2 + 16); SetLength(CxaPathOff, CxaPathN * 2 + 16);
-  end;
-  CxaPathCls[CxaPathN] := c; CxaPathOff[CxaPathN] := off;
-  CxaPathN := CxaPathN + 1;
-end;
+  One node per base subobject of the root class R, at its offset in the
+  layout class D. For a complete-object vtable R = D. For a construction
+  vtable R is a base of D at offset CxaGROff, and R's virtual bases sit
+  where D puts them. A virtual base is a single shared node. CxaSoUp is a
+  node's non-virtual parent (-1 for R and for virtual bases). Edges keep
+  base declaration order. }
+
+var
+  CxaSoN: Integer = 0;
+  CxaSoCls, CxaSoOff, CxaSoUp: array of Integer;
+  CxaSoVirt: array of Boolean;
+  CxaEdN: Integer = 0;
+  CxaEdFrom, CxaEdTo, CxaEdBase: array of Integer;
+  CxaGLayout: Integer = -1;   { D }
+  CxaGROff: Integer = 0;      { R's offset in D }
+  CxaGCtor: Boolean = False;  { building a construction vtable }
+  { the offsets builder: entries nearest the address point first }
+  CxaOfN: Integer = 0;
+  CxaOfVal: array of Int64;
+  CxaOfKey: array of AnsiString;      { a vcall offset's function key; '' for a vbase offset }
+  CxaOfVisited: AnsiString = '';      { '|cls|' marks of the virtual bases given an offset }
+  CxaOfKeys: AnsiString = '';         { '|key|' marks of the functions given a vcall offset }
+  { address points of the last vtable group: entry index, subobject class and offset }
+  CxaVtAddrCls: array of Integer;
 
 procedure CxaVtPut(const e: AnsiString);
 begin
@@ -1349,103 +1428,6 @@ begin
   CxaVt[CxaVtN] := e;
   CxaVtN := CxaVtN + 1;
 end;
-
-{ the symbol of virtual function v (or its destructor variant) as seen from
-  a subobject at offset o, its overrider's class sitting at ownOff }
-function CxaVEntry(v: Integer; const dvariant: AnsiString; o, ownOff: Integer): AnsiString;
-var n, p: Integer;
-begin
-  if (CxaVFlags[v] and cxvPure) <> 0 then begin Result := '__cxa_pure_virtual'; Exit; end;
-  if (CxaVFlags[v] and cxvDeleted) <> 0 then begin Result := '__cxa_deleted_virtual'; Exit; end;
-  if dvariant <> '' then begin
-    n := CxaName(CxaCName[CxaVOwner[v]], cxnRaw, dvariant); p := CxaList(0);
-  end else begin
-    n := CxaVFn[v]; p := CxaVParams[v];
-  end;
-  if ownOff = o then
-    Result := CxaMangleFunc(n, p, -1, CxaVCV[v], CxaVRefQ[v], (CxaVFlags[v] and cxvVariadic) <> 0)
-  else
-    Result := CxaMangleThunk(ownOff - o, 0, n, p, CxaVCV[v], CxaVRefQ[v], (CxaVFlags[v] and cxvVariadic) <> 0);
-end;
-
-{ one vtable: the subobject at the top of the path }
-procedure CxaVtOne(mostDerived: Integer);
-var s, o, i, k, v, pc, ownOff, depth: Integer; keys, key: AnsiString; p: Integer;
-begin
-  s := CxaPathCls[CxaPathN - 1]; o := CxaPathOff[CxaPathN - 1];
-  CxaVtPut(CxaIntStr(-o));
-  if CxaRTTI then CxaVtPut(CxaMangleSpecial('TI', CxaTyNamed(CxaCName[mostDerived])))
-  else CxaVtPut('0');
-  if CxaVtAddrN >= Length(CxaVtAddr) then begin
-    SetLength(CxaVtAddr, CxaVtAddrN * 2 + 8); SetLength(CxaVtAddrOff, CxaVtAddrN * 2 + 8);
-  end;
-  CxaVtAddr[CxaVtAddrN] := CxaVtN; CxaVtAddrOff[CxaVtAddrN] := o;
-  CxaVtAddrN := CxaVtAddrN + 1;
-  { the path, then the primary chain below s }
-  depth := CxaPathN;
-  pc := s;
-  while CxaCPrimary[pc] >= 0 do begin
-    pc := CxaBCls[CxaCPrimary[pc]];
-    CxaPathPush(pc, o);
-  end;
-  keys := CxaSlotList(s);
-  while keys <> '' do begin
-    p := Pos('|', keys);
-    key := Copy(keys, 1, p - 1); keys := Copy(keys, p + 1, Length(keys));
-    v := -1; ownOff := o;
-    for i := 0 to CxaPathN - 1 do begin
-      k := CxaVDeclared(CxaPathCls[i], key);
-      if k >= 0 then begin v := k; ownOff := CxaPathOff[i]; Break; end;
-    end;
-    if v < 0 then begin CxaVtPut('?'); Continue; end;
-    if (CxaVFlags[v] and cxvDtor) <> 0 then begin
-      CxaVtPut(CxaVEntry(v, 'D1', o, ownOff));
-      CxaVtPut(CxaVEntry(v, 'D0', o, ownOff));
-    end else
-      CxaVtPut(CxaVEntry(v, '', o, ownOff));
-  end;
-  CxaPathN := depth;
-end;
-
-{ the secondary vtables below the subobject at the top of the path, in
-  depth-first left-to-right order; a primary base shares its derived
-  class's vtable but its own bases are still visited }
-procedure CxaVtWalk(mostDerived: Integer);
-var c, o, b: Integer;
-begin
-  c := CxaPathCls[CxaPathN - 1]; o := CxaPathOff[CxaPathN - 1];
-  b := CxaCBase0[c];
-  while b >= 0 do begin
-    if CxaCDynamic[CxaBCls[b]] then begin
-      CxaPathPush(CxaBCls[b], o + CxaBOff[b]);
-      if b <> CxaCPrimary[c] then CxaVtOne(mostDerived);
-      CxaVtWalk(mostDerived);
-      CxaPathN := CxaPathN - 1;
-    end;
-    b := CxaBNext[b];
-  end;
-end;
-
-{ the vtable group of class c into CxaVt[0..CxaVtN-1]; False when c is not
-  dynamic or cannot be laid out (CxaCErr says why) }
-function CxaVtable(c: Integer): Boolean;
-begin
-  CxaVtN := 0; CxaVtAddrN := 0; CxaPathN := 0;
-  CxaLayout(c);
-  Result := (CxaCErr[c] = '') and CxaCDynamic[c];
-  if not Result then Exit;
-  if CxaListLen(CxaCVBases[c]) > 0 then begin
-    { vcall and vbase offsets, virtual thunks, VTTs and construction vtables }
-    CxaCErr[c] := 'vtables of classes with virtual bases are not built yet';
-    Result := False; Exit;
-  end;
-  CxaPathPush(c, 0);
-  CxaVtOne(c);
-  CxaVtWalk(c);
-  CxaPathN := 0;
-end;
-
-{ ---- virtual bases: where they are, and where a vtable says so ---- }
 
 { the offset of virtual base v in a complete object of class c, or -1 }
 function CxaVBaseOffset(c, v: Integer): Integer;
@@ -1456,6 +1438,569 @@ begin
   for i := 0 to CxaListLen(CxaCVBases[c]) - 1 do
     if CxaListAt(CxaCVBases[c], i) = v then begin Result := CxaListAt(CxaCVBOffs[c], i); Exit; end;
 end;
+
+function CxaSoNew(c, off, up: Integer; virt: Boolean): Integer;
+begin
+  if CxaSoN >= Length(CxaSoCls) then begin
+    SetLength(CxaSoCls, CxaSoN * 2 + 16); SetLength(CxaSoOff, CxaSoN * 2 + 16);
+    SetLength(CxaSoUp, CxaSoN * 2 + 16); SetLength(CxaSoVirt, CxaSoN * 2 + 16);
+  end;
+  CxaSoCls[CxaSoN] := c; CxaSoOff[CxaSoN] := off; CxaSoUp[CxaSoN] := up; CxaSoVirt[CxaSoN] := virt;
+  Result := CxaSoN;
+  CxaSoN := CxaSoN + 1;
+end;
+
+procedure CxaEdNew(x, t, br: Integer);
+begin
+  if CxaEdN >= Length(CxaEdFrom) then begin
+    SetLength(CxaEdFrom, CxaEdN * 2 + 16); SetLength(CxaEdTo, CxaEdN * 2 + 16); SetLength(CxaEdBase, CxaEdN * 2 + 16);
+  end;
+  CxaEdFrom[CxaEdN] := x; CxaEdTo[CxaEdN] := t; CxaEdBase[CxaEdN] := br;
+  CxaEdN := CxaEdN + 1;
+end;
+
+{ the shared node of virtual base class c, or -1 }
+function CxaSoVNode(c: Integer): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  for i := 0 to CxaSoN - 1 do
+    if CxaSoVirt[i] and (CxaSoCls[i] = c) then begin Result := i; Exit; end;
+end;
+
+procedure CxaSoBuild(x: Integer);
+var b, t, c: Integer;
+begin
+  b := CxaCBase0[CxaSoCls[x]];
+  while b >= 0 do begin
+    c := CxaBCls[b];
+    if CxaBVirtual[b] then begin
+      t := CxaSoVNode(c);
+      if t < 0 then begin
+        t := CxaSoNew(c, CxaVBaseOffset(CxaGLayout, c), -1, True);
+        CxaEdNew(x, t, b);
+        CxaSoBuild(t);
+      end else
+        CxaEdNew(x, t, b);
+    end else begin
+      t := CxaSoNew(c, CxaSoOff[x] + CxaBOff[b], x, False);
+      CxaEdNew(x, t, b);
+      CxaSoBuild(t);
+    end;
+    b := CxaBNext[b];
+  end;
+end;
+
+{ the graph of root class r at offset rOff in layout class d; node 0 is r }
+procedure CxaSoGraph(d, r, rOff: Integer; isCtor: Boolean);
+begin
+  CxaSoN := 0; CxaEdN := 0;
+  CxaGLayout := d; CxaGROff := rOff; CxaGCtor := isCtor;
+  CxaLayout(d); CxaLayout(r);
+  if isCtor and (r <> d) and (CxaVBaseOffset(d, r) = rOff) then
+    CxaSoBuild(CxaSoNew(r, rOff, -1, True))
+  else
+    CxaSoBuild(CxaSoNew(r, rOff, -1, False));
+end;
+
+{ the node x's primary base shares x's vtable: its node, or -1 }
+function CxaSoPrimary(x: Integer): Integer;
+var e, c, br: Integer;
+begin
+  Result := -1;
+  c := CxaSoCls[x];
+  for e := 0 to CxaEdN - 1 do
+    if CxaEdFrom[e] = x then begin
+      br := CxaEdBase[e];
+      if (CxaCPrimary[c] >= 0) and (br = CxaCPrimary[c]) then begin Result := CxaEdTo[e]; Exit; end;
+      if (CxaCPrimary[c] < 0) and CxaBVirtual[br] and (CxaBCls[br] = CxaCPrimVirt[c]) and
+         (CxaSoOff[CxaEdTo[e]] = CxaSoOff[x]) then begin Result := CxaEdTo[e]; Exit; end;
+    end;
+end;
+
+{ is s a base subobject of x (or x itself)? }
+function CxaSoReach(x, s: Integer): Boolean;
+var e: Integer;
+begin
+  Result := x = s;
+  if Result then Exit;
+  for e := 0 to CxaEdN - 1 do
+    if (CxaEdFrom[e] = x) and CxaSoReach(CxaEdTo[e], s) then begin Result := True; Exit; end;
+end;
+
+{ the final overrider of the function with key, introduced by node intro:
+  among the subobjects containing intro that declare it, the one no other
+  of them derives from. The CxaV record; ovNode is where it sits. }
+function CxaSoOverrider(intro: Integer; const key: AnsiString; var ovNode: Integer): Integer;
+var x, y, k: Integer; best: Boolean;
+begin
+  Result := -1; ovNode := -1;
+  for x := 0 to CxaSoN - 1 do begin
+    k := CxaVDeclared(CxaSoCls[x], key);
+    if (k < 0) or not CxaSoReach(x, intro) then Continue;
+    best := True;
+    for y := 0 to CxaSoN - 1 do
+      if (y <> x) and (CxaVDeclared(CxaSoCls[y], key) >= 0) and CxaSoReach(y, x) then begin best := False; Break; end;
+    if best then begin Result := k; ovNode := x; Exit; end;
+  end;
+end;
+
+{ the virtual base node whose non-virtual part holds x, or x's root }
+function CxaSoTop(x: Integer): Integer;
+begin
+  Result := x;
+  while CxaSoUp[Result] >= 0 do Result := CxaSoUp[Result];
+end;
+
+{ the node of x's base for CxaB record br, or -1 }
+function CxaSoKid(x, br: Integer): Integer;
+var e: Integer;
+begin
+  Result := -1;
+  for e := 0 to CxaEdN - 1 do
+    if (CxaEdFrom[e] = x) and (CxaEdBase[e] = br) then begin Result := CxaEdTo[e]; Exit; end;
+end;
+
+{ ---- vcall and vbase offsets (ABI 2.5.2), nearest the address point first ---- }
+
+procedure CxaOfPut(v: Int64; const key: AnsiString);
+begin
+  if CxaOfN >= Length(CxaOfVal) then begin
+    SetLength(CxaOfVal, CxaOfN * 2 + 16); SetLength(CxaOfKey, CxaOfN * 2 + 16);
+  end;
+  CxaOfVal[CxaOfN] := v; CxaOfKey[CxaOfN] := key;
+  CxaOfN := CxaOfN + 1;
+end;
+
+{ a vbase offset for each virtual base of c not given one yet, in
+  inheritance graph order; vtOff is the vtable's subobject offset }
+procedure CxaOfVBases(c, vtOff: Integer; vals: Boolean);
+var b, bc: Integer;
+begin
+  b := CxaCBase0[c];
+  while b >= 0 do begin
+    bc := CxaBCls[b];
+    if CxaBVirtual[b] and (Pos('|' + CxaIntStr(bc) + '|', CxaOfVisited) = 0) then begin
+      CxaOfVisited := CxaOfVisited + '|' + CxaIntStr(bc) + '|';
+      if vals then CxaOfPut(CxaVBaseOffset(CxaGLayout, bc) - vtOff, '') else CxaOfPut(0, '');
+    end;
+    CxaOfVBases(bc, vtOff, vals);
+    b := CxaBNext[b];
+  end;
+end;
+
+{ a vcall offset for each virtual function of class c (node x when vals)
+  without one yet: its primary base's first, then its own in declaration
+  order, then those of its other non-virtual bases. The value is the
+  final overrider's offset less the virtual base's (vbOff). }
+procedure CxaOfVCalls(x, c, vbOff: Integer; vals: Boolean);
+var b, v, ovn, k, kx: Integer; key: AnsiString;
+begin
+  if CxaCPrimary[c] >= 0 then begin
+    kx := -1; if vals then kx := CxaSoKid(x, CxaCPrimary[c]);
+    CxaOfVCalls(kx, CxaBCls[CxaCPrimary[c]], vbOff, vals);
+  end else if CxaCPrimVirt[c] >= 0 then begin
+    kx := -1; if vals then kx := CxaSoVNode(CxaCPrimVirt[c]);
+    CxaOfVCalls(kx, CxaCPrimVirt[c], vbOff, vals);
+  end;
+  v := CxaCVirt0[c];
+  while v >= 0 do begin
+    key := CxaVKey(v);
+    if Pos('|' + key + '|', CxaOfKeys) = 0 then begin
+      CxaOfKeys := CxaOfKeys + '|' + key + '|';
+      if vals then begin
+        k := CxaSoOverrider(x, key, ovn);
+        if ovn >= 0 then CxaOfPut(CxaSoOff[ovn] - vbOff, key) else CxaOfPut(0, key);
+      end else
+        CxaOfPut(0, key);
+    end;
+    v := CxaVNext[v];
+  end;
+  b := CxaCBase0[c];
+  while b >= 0 do begin
+    if (not CxaBVirtual[b]) and (b <> CxaCPrimary[c]) then begin
+      kx := -1; if vals then kx := CxaSoKid(x, b);
+      CxaOfVCalls(kx, CxaBCls[b], vbOff, vals);
+    end;
+    b := CxaBNext[b];
+  end;
+end;
+
+{ the offsets of the vtable for class c (node x when vals), a virtual base
+  in the layout class when isVirt, at offset vtOff }
+procedure CxaOfAll(x, c: Integer; isVirt: Boolean; vtOff: Integer; vals: Boolean);
+var kx: Integer;
+begin
+  if CxaCPrimary[c] >= 0 then begin
+    kx := -1; if vals then kx := CxaSoKid(x, CxaCPrimary[c]);
+    CxaOfAll(kx, CxaBCls[CxaCPrimary[c]], False, vtOff, vals);
+  end else if CxaCPrimVirt[c] >= 0 then begin
+    kx := -1; if vals then kx := CxaSoVNode(CxaCPrimVirt[c]);
+    CxaOfAll(kx, CxaCPrimVirt[c], True, vtOff, vals);
+  end;
+  CxaOfVBases(c, vtOff, vals);
+  if isVirt then CxaOfVCalls(x, c, vtOff, vals);
+end;
+
+procedure CxaOfReset;
+begin
+  CxaOfN := 0; CxaOfVisited := ''; CxaOfKeys := '';
+end;
+
+{ where virtual base class vb's vtable keeps the vcall offset for key, in
+  bytes from its address point (-24, -32, ...); 0 when it has none }
+function CxaVCallSlot(vb: Integer; const key: AnsiString): Int64;
+var i: Integer;
+begin
+  Result := 0;
+  CxaOfReset;
+  CxaOfAll(-1, vb, True, 0, False);
+  for i := 0 to CxaOfN - 1 do
+    if CxaOfKey[i] = key then begin Result := -8 * Int64(3 + i); Exit; end;
+end;
+
+{ ---- one vtable, and the group ---- }
+
+{ the symbol of virtual function v (or its destructor variant) as an entry
+  of a vtable: direct, or a thunk adjusting this by nv and then (vcall <> 0)
+  by the vcall offset stored vcall bytes from the address point }
+function CxaVEntry(v: Integer; const dvariant: AnsiString; nv, vcall: Int64): AnsiString;
+var n, p: Integer;
+begin
+  if (CxaVFlags[v] and cxvPure) <> 0 then begin Result := '__cxa_pure_virtual'; Exit; end;
+  if (CxaVFlags[v] and cxvDeleted) <> 0 then begin Result := '__cxa_deleted_virtual'; Exit; end;
+  if dvariant <> '' then begin
+    n := CxaName(CxaCName[CxaVOwner[v]], cxnRaw, dvariant); p := CxaList(0);
+  end else begin
+    n := CxaVFn[v]; p := CxaVParams[v];
+  end;
+  if (nv = 0) and (vcall = 0) then
+    Result := CxaMangleFunc(n, p, -1, CxaVCV[v], CxaVRefQ[v], (CxaVFlags[v] and cxvVariadic) <> 0)
+  else
+    Result := CxaMangleThunk(nv, vcall, n, p, CxaVCV[v], CxaVRefQ[v], (CxaVFlags[v] and cxvVariadic) <> 0);
+end;
+
+procedure CxaVtAddrPut(x: Integer);
+begin
+  if CxaVtAddrN >= Length(CxaVtAddr) then begin
+    SetLength(CxaVtAddr, CxaVtAddrN * 2 + 8); SetLength(CxaVtAddrOff, CxaVtAddrN * 2 + 8);
+    SetLength(CxaVtAddrCls, CxaVtAddrN * 2 + 8);
+  end;
+  CxaVtAddr[CxaVtAddrN] := CxaVtN; CxaVtAddrOff[CxaVtAddrN] := CxaSoOff[x];
+  CxaVtAddrCls[CxaVtAddrN] := CxaSoCls[x];
+  CxaVtAddrN := CxaVtAddrN + 1;
+end;
+
+{ the function entries of node s's vtable, each followed by '|'. Each
+  slot belongs to the class nearest s along s's primary chain that
+  declares it (b). A slot only a lost primary declares, a virtual primary
+  base that sits elsewhere in this layout, is never called through: 0.
+  Otherwise the final overrider fills the slot. When the overrider is not
+  at b's offset the entry is a thunk. If b lies in the non-virtual part of
+  the overrider the thunk adjusts by a fixed amount. Otherwise it adjusts
+  to the virtual base vb holding b, then by vb's vcall offset. }
+function CxaVtMethods(s: Integer): AnsiString;
+var i, x, v, ovn, intro, bn, vb, chainN, p, lostAt, c: Integer; keys, key: AnsiString;
+    chain: array of Integer; nv, vc: Int64; inside: Boolean;
+begin
+  Result := '';
+  { s's primary chain, class by class; lostAt: the first lost link }
+  SetLength(chain, CxaSoN + 1);
+  chainN := 0; x := s; lostAt := -1;
+  while x >= 0 do begin
+    chain[chainN] := x; chainN := chainN + 1;
+    c := CxaSoCls[x];
+    if CxaCPrimary[c] >= 0 then x := CxaSoKid(x, CxaCPrimary[c])
+    else if CxaCPrimVirt[c] >= 0 then begin
+      x := CxaSoVNode(CxaCPrimVirt[c]);
+      if (x >= 0) and (lostAt < 0) and (CxaSoOff[x] <> CxaSoOff[s]) then lostAt := chainN;
+    end else x := -1;
+  end;
+  if lostAt < 0 then lostAt := chainN;
+  keys := CxaSlotList(CxaSoCls[s]);
+  while keys <> '' do begin
+    p := Pos('|', keys);
+    key := Copy(keys, 1, p - 1); keys := Copy(keys, p + 1, Length(keys));
+    bn := -1; intro := s;
+    for i := 0 to chainN - 1 do
+      if CxaVDeclared(CxaSoCls[chain[i]], key) >= 0 then begin
+        if bn < 0 then bn := i;
+        intro := chain[i];
+      end;
+    if (bn < 0) or (bn >= lostAt) then begin Result := Result + '0|'; Continue; end;
+    bn := chain[bn];
+    v := CxaSoOverrider(intro, key, ovn);
+    if v < 0 then begin Result := Result + '?|'; Continue; end;
+    nv := 0; vc := 0;
+    if CxaSoOff[ovn] <> CxaSoOff[bn] then begin
+      inside := False; x := bn;
+      while x >= 0 do begin
+        if x = ovn then inside := True;
+        x := CxaSoUp[x];
+      end;
+      if inside then nv := CxaSoOff[ovn] - CxaSoOff[bn]
+      else begin
+        vb := CxaSoTop(bn);
+        nv := CxaSoOff[vb] - CxaSoOff[bn];
+        vc := CxaVCallSlot(CxaSoCls[vb], key);
+      end;
+    end;
+    if (CxaVFlags[v] and cxvDtor) <> 0 then
+      Result := Result + CxaVEntry(v, 'D1', nv, vc) + '|' + CxaVEntry(v, 'D0', nv, vc) + '|'
+    else
+      Result := Result + CxaVEntry(v, '', nv, vc) + '|';
+  end;
+end;
+
+var
+  { for a construction vtable: the function entries of each node of the
+    base's own complete object, which g++ uses unchanged }
+  CxaCtorEnt: array of AnsiString;
+
+{ the vtable of node s }
+procedure CxaVtOne(s: Integer);
+var i, x, p: Integer; ents: AnsiString;
+begin
+  CxaOfReset;
+  CxaOfAll(s, CxaSoCls[s], CxaSoVirt[s] and not (CxaGCtor and (s = 0)), CxaSoOff[s], True);
+  for i := CxaOfN - 1 downto 0 do CxaVtPut(CxaIntStr(CxaOfVal[i]));
+  CxaVtPut(CxaIntStr(CxaGROff - CxaSoOff[s]));
+  if CxaRTTI then CxaVtPut(CxaMangleSpecial('TI', CxaTyNamed(CxaCName[CxaSoCls[0]])))
+  else CxaVtPut('0');
+  { s and its primary chain share this address point }
+  x := s;
+  while x >= 0 do begin
+    CxaVtAddrPut(x);
+    x := CxaSoPrimary(x);
+  end;
+  if CxaGCtor then ents := CxaCtorEnt[s] else ents := CxaVtMethods(s);
+  while ents <> '' do begin
+    p := Pos('|', ents);
+    CxaVtPut(Copy(ents, 1, p - 1));
+    ents := Copy(ents, p + 1, Length(ents));
+  end;
+end;
+
+procedure CxaVtPrimSec(x: Integer; morallyVirt: Boolean); forward;
+
+{ the secondary vtables for the non-virtual bases below node x, depth
+  first; a primary base shares x's vtable but its bases are still visited }
+procedure CxaVtSec(x: Integer; morallyVirt: Boolean);
+var e, t, pr: Integer;
+begin
+  pr := CxaSoPrimary(x);
+  for e := 0 to CxaEdN - 1 do begin
+    if (CxaEdFrom[e] <> x) or CxaBVirtual[CxaEdBase[e]] then Continue;
+    t := CxaEdTo[e];
+    if not CxaCDynamic[CxaSoCls[t]] then Continue;
+    { a construction vtable group leaves out bases that need no
+      construction vtable (ABI 2.6.4) }
+    if CxaGCtor and (not morallyVirt) and (CxaListLen(CxaCVBases[CxaSoCls[t]]) = 0) then Continue;
+    if t = pr then CxaVtSec(t, morallyVirt) else CxaVtPrimSec(t, morallyVirt);
+  end;
+end;
+
+procedure CxaVtPrimSec(x: Integer; morallyVirt: Boolean);
+begin
+  CxaVtOne(x);
+  CxaVtSec(x, morallyVirt);
+end;
+
+{ is class v the primary base of some node, at that node's offset? }
+function CxaSoIsPrimaryVB(v: Integer): Boolean;
+var x: Integer;
+begin
+  Result := False;
+  for x := 0 to CxaSoN - 1 do
+    if (CxaCPrimary[CxaSoCls[x]] < 0) and (CxaCPrimVirt[CxaSoCls[x]] = v) and
+       (CxaSoVNode(v) >= 0) and (CxaSoOff[CxaSoVNode(v)] = CxaSoOff[x]) then begin Result := True; Exit; end;
+end;
+
+{ the vtables of the virtual bases below class c, in inheritance graph
+  order, leaving out primary ones (they share their derived class's) }
+procedure CxaVtVBases(c: Integer; var visited: AnsiString);
+var b, bc: Integer;
+begin
+  b := CxaCBase0[c];
+  while b >= 0 do begin
+    bc := CxaBCls[b];
+    if CxaBVirtual[b] and CxaCDynamic[bc] and (not CxaSoIsPrimaryVB(bc)) and
+       (Pos('|' + CxaIntStr(bc) + '|', visited) = 0) then begin
+      visited := visited + '|' + CxaIntStr(bc) + '|';
+      CxaVtPrimSec(CxaSoVNode(bc), True);
+    end;
+    if CxaListLen(CxaCVBases[bc]) > 0 then CxaVtVBases(bc, visited);
+    b := CxaBNext[b];
+  end;
+end;
+
+procedure CxaVtGroup;
+var visited: AnsiString;
+begin
+  CxaVtN := 0; CxaVtAddrN := 0;
+  CxaVtPrimSec(0, False);
+  visited := '';
+  CxaVtVBases(CxaSoCls[0], visited);
+end;
+
+{ the vtable group of class c into CxaVt[0..CxaVtN-1], address points in
+  CxaVtAddr*; False when c is not dynamic or cannot be laid out (CxaCErr
+  says why) }
+function CxaVtable(c: Integer): Boolean;
+begin
+  CxaVtN := 0; CxaVtAddrN := 0;
+  CxaLayout(c);
+  Result := (CxaCErr[c] = '') and CxaCDynamic[c];
+  if not Result then Exit;
+  CxaSoGraph(c, c, 0, False);
+  CxaVtGroup;
+end;
+
+{ the construction vtable group for base class r at offset rOff of class d
+  (ABI 2.6.4: the vtables r's constructors see while d is built) }
+function CxaCtorVtable(d, r, rOff: Integer): Boolean;
+var i: Integer;
+begin
+  CxaVtN := 0; CxaVtAddrN := 0;
+  CxaLayout(d);
+  Result := (CxaCErr[d] = '') and CxaCDynamic[r];
+  if not Result then Exit;
+  { the entries of r's own complete object; the graphs number their nodes alike }
+  CxaSoGraph(r, r, 0, False);
+  SetLength(CxaCtorEnt, CxaSoN + 1);
+  for i := 0 to CxaSoN - 1 do
+    if CxaCDynamic[CxaSoCls[i]] then CxaCtorEnt[i] := CxaVtMethods(i) else CxaCtorEnt[i] := '';
+  CxaSoGraph(d, r, rOff, True);
+  CxaVtGroup;
+end;
+
+{ _ZTC<d>_<off>_<r>: the construction vtable symbol }
+function CxaMangleCtorVtable(d, rOff, r: Integer): AnsiString;
+begin
+  CxaSubReset;
+  Result := '_ZTC' + CxaMType(CxaTyNamed(CxaCName[d]));
+  Result := Result + CxaIntStr(rOff) + '_' + CxaMType(CxaTyNamed(CxaCName[r]));
+end;
+
+{ ---- the VTT (ABI 2.6.2) ----
+  CxaVTT(c) fills CxaTT[0..CxaTTN-1] with entries 'symbol+bytes'; empty
+  when c has no virtual bases. It rebuilds CxaVt (complete and
+  construction groups) as it goes. }
+
+var
+  CxaTTN: Integer = 0;
+  CxaTT: array of AnsiString;
+  { the construction vtable groups the VTT points into: base class and offset }
+  CxaTTCN: Integer = 0;
+  CxaTTCCls, CxaTTCOff: array of Integer;
+
+procedure CxaTTPut(const e: AnsiString);
+begin
+  if CxaTTN >= Length(CxaTT) then SetLength(CxaTT, CxaTTN * 2 + 16);
+  CxaTT[CxaTTN] := e;
+  CxaTTN := CxaTTN + 1;
+end;
+
+{ the address point of subobject (cls, off) in the current group, as 'sym+bytes' }
+function CxaTTAddr(const sym: AnsiString; cls, off: Integer): AnsiString;
+var i: Integer;
+begin
+  Result := sym + '+?';
+  for i := 0 to CxaVtAddrN - 1 do
+    if (CxaVtAddrCls[i] = cls) and (CxaVtAddrOff[i] = off) then begin
+      Result := sym + '+' + CxaIntStr(8 * CxaVtAddr[i]); Exit;
+    end;
+end;
+
+{ the secondary virtual pointers below class k at off (the current group
+  being sym): bases with virtual bases or on a virtual path, except
+  non-virtual primary bases }
+procedure CxaTTVPtrs(d, k, off: Integer; morallyVirt: Boolean; const sym: AnsiString; var visited: AnsiString);
+var b, bc, bo: Integer; mv: Boolean;
+begin
+  if (CxaListLen(CxaCVBases[k]) = 0) and not morallyVirt then Exit;
+  b := CxaCBase0[k];
+  while b >= 0 do begin
+    bc := CxaBCls[b];
+    if CxaCDynamic[bc] then begin
+      mv := morallyVirt;
+      if CxaBVirtual[b] then begin
+        if Pos('|' + CxaIntStr(bc) + '|', visited) > 0 then begin b := CxaBNext[b]; Continue; end;
+        visited := visited + '|' + CxaIntStr(bc) + '|';
+        bo := CxaVBaseOffset(d, bc);
+        mv := True;
+      end else
+        bo := off + CxaBOff[b];
+      if not ((not CxaBVirtual[b]) and (CxaCPrimary[k] = b)) and
+         ((CxaListLen(CxaCVBases[bc]) > 0) or mv) then
+        CxaTTPut(CxaTTAddr(sym, bc, bo));
+      CxaTTVPtrs(d, bc, bo, mv, sym, visited);
+    end;
+    b := CxaBNext[b];
+  end;
+end;
+
+procedure CxaTTLayout(d, r, rOff: Integer; isVirt: Boolean);
+var sym, visited: AnsiString; b: Integer;
+begin
+  if CxaListLen(CxaCVBases[r]) = 0 then Exit;
+  if r = d then begin
+    CxaVtable(d);
+    sym := CxaMangleSpecial('TV', CxaTyNamed(CxaCName[d]));
+  end else begin
+    CxaCtorVtable(d, r, rOff);
+    sym := CxaMangleCtorVtable(d, rOff, r);
+    if CxaTTCN >= Length(CxaTTCCls) then begin
+      SetLength(CxaTTCCls, CxaTTCN * 2 + 8); SetLength(CxaTTCOff, CxaTTCN * 2 + 8);
+    end;
+    CxaTTCCls[CxaTTCN] := r; CxaTTCOff[CxaTTCN] := rOff;
+    CxaTTCN := CxaTTCN + 1;
+  end;
+  { the primary vtable pointer }
+  CxaTTPut(CxaTTAddr(sym, r, rOff));
+  { the secondary VTTs of the non-virtual bases }
+  b := CxaCBase0[r];
+  while b >= 0 do begin
+    if not CxaBVirtual[b] then CxaTTLayout(d, CxaBCls[b], rOff + CxaBOff[b], False);
+    b := CxaBNext[b];
+  end;
+  { the secondary virtual pointers: rebuild this group, the sub-VTTs replaced it }
+  if r = d then CxaVtable(d) else CxaCtorVtable(d, r, rOff);
+  visited := '';
+  CxaTTVPtrs(d, r, rOff, isVirt, sym, visited);
+end;
+
+procedure CxaTTVirtual(d, k: Integer; var visited: AnsiString);
+var b, bc: Integer;
+begin
+  b := CxaCBase0[k];
+  while b >= 0 do begin
+    bc := CxaBCls[b];
+    if CxaBVirtual[b] then begin
+      if Pos('|' + CxaIntStr(bc) + '|', visited) > 0 then begin b := CxaBNext[b]; Continue; end;
+      visited := visited + '|' + CxaIntStr(bc) + '|';
+      CxaTTLayout(d, bc, CxaVBaseOffset(d, bc), True);
+    end;
+    if CxaListLen(CxaCVBases[bc]) > 0 then CxaTTVirtual(d, bc, visited);
+    b := CxaBNext[b];
+  end;
+end;
+
+function CxaVTT(c: Integer): Boolean;
+var visited: AnsiString;
+begin
+  CxaTTN := 0; CxaTTCN := 0;
+  CxaLayout(c);
+  Result := CxaCErr[c] = '';
+  if not Result then Exit;
+  if CxaListLen(CxaCVBases[c]) = 0 then Exit;
+  CxaTTLayout(c, c, 0, False);
+  visited := '';
+  CxaTTVirtual(c, c, visited);
+end;
+
+{ ---- virtual bases: where they are, and where a vtable says so ---- }
+
 
 { the vtable slot, in 8-byte entries from the address point (-3, -4, ...),
   holding virtual base v's offset in c's primary vtable: the primary
