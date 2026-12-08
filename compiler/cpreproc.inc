@@ -1550,6 +1550,30 @@ end;
   Keep it sorted. test/c_has_builtin.c calls every entry.
   feature-cpp17-libstdcxx-15-header-census }
 const
+  { C++ only: gcc's type-trait builtins the C++17 frontend EVALUATES
+    (cxx_traits.inc value traits, cxx_template.inc CxtTypeTrait type
+    traits), each one g++ 15's own __has_builtin answers 1 for. A yes
+    sends libstdc++ down its _GLIBCXX_USE_BUILTIN_TRAIT path, so a name
+    goes here only when the frontend computes it -- never one it would
+    refuse. Not yet: __add_pointer, __add_lvalue_reference,
+    __add_rvalue_reference (void and cv-function edge cases). In C they
+    are identifiers and the answer stays 0, as gcc's C compiler says.
+    Searched as ' name ', so every entry has a space on each side. }
+  CP_HAS_BUILTIN_CXX =
+    ' __decay __has_virtual_destructor __is_abstract __is_aggregate ' +
+    ' __is_array __is_assignable __is_base_of __is_bounded_array ' +
+    ' __is_class __is_const __is_constructible __is_convertible ' +
+    ' __is_empty __is_enum __is_final __is_function ' +
+    ' __is_member_function_pointer __is_member_object_pointer ' +
+    ' __is_member_pointer __is_nothrow_assignable ' +
+    ' __is_nothrow_constructible __is_object __is_pod __is_pointer ' +
+    ' __is_polymorphic __is_reference __is_same __is_same_as ' +
+    ' __is_scoped_enum __is_standard_layout __is_trivial ' +
+    ' __is_trivially_assignable __is_trivially_constructible ' +
+    ' __is_trivially_copyable __is_unbounded_array __is_union ' +
+    ' __is_volatile __remove_all_extents __remove_cv __remove_cvref ' +
+    ' __remove_extent __remove_pointer __remove_reference ' +
+    ' __underlying_type ';
   CP_HAS_BUILTIN_COUNT = 83;
   CPHasBuiltinNames: array[0..CP_HAS_BUILTIN_COUNT - 1] of AnsiString = (
     '__builtin_abort', '__builtin_abs', '__builtin_add_overflow',
@@ -1604,6 +1628,8 @@ begin
   end;
   for k := 0 to CP_HAS_BUILTIN_COUNT - 1 do
     if CPHasBuiltinNames[k] = name then begin Result := 1; Exit; end;
+  if CSourceIsCxx and (name <> '') and (Pos(' ' + name + ' ', CP_HAS_BUILTIN_CXX) > 0) then
+    Result := 1;
 end;
 
 { C23 `__has_c_attribute(name)` / `(ns::name)` (6.10.1): what CLexSkipStdAttr

@@ -46,6 +46,13 @@ counts differ from g++ by 0-10%. The two causes found:
    (343 candidates probed; test/c_has_builtin.c, row c_hasbi26, matches
    gcc). The C++ frontend adds its own names (the traits) as it implements
    them; until then libstdc++ takes its fallbacks.
+   **2026-12-09:** in C++ mode it also answers 1 for the 44 type-trait
+   builtins the frontend evaluates (CP_HAS_BUILTIN_CXX, list from workstream
+   B, each one checked against g++ 15's own answer; row cxx_hasbi_traits26).
+   Census before/after: no header regressed; <chrono>, <condition_variable>,
+   <ratio> and <shared_mutex> went from SIGSEGV to the ratio:437 parse error.
+   __add_pointer/__add_lvalue_reference/__add_rvalue_reference follow when
+   the frontend evaluates them.
 2. `#pragma GCC diagnostic/visibility push/pop` lines are consumed by
    pxx's preprocessor (g++ -E keeps them). No effect on the code.
 

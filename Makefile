@@ -30744,6 +30744,8 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_has_builtin.c $(TESTTMP)/c_hasbi26
 	@gcc -w -o $(TESTTMP)/c_hasbi26_gcc test/c_has_builtin.c
 	tools/expect_same.sh c_hasbi26 "$$(timeout 20 $(TESTTMP)/c_hasbi26)" "$$(timeout 20 $(TESTTMP)/c_hasbi26_gcc)"
+	# ...and in C++ mode for gcc's type-trait builtins the C++17 frontend evaluates, as g++ answers
+	tools/expect_same.sh cxx_hasbi_traits26 "$$(./$(COMPILER) --dump-cpp test/cxx/has_builtin_traits.cpp 2>/dev/null | grep -E '^(YES|NO)' | sed 's/ *$$//')" "$$(g++ -std=c++17 -E -P test/cxx/has_builtin_traits.cpp | grep -E '^(YES|NO)')"
 	# a program definition a DT_NEEDED library names is exported, so libstdc++.so.6 calls the
 	# program's std::__throw_out_of_range_fmt (GNU ld's rule); it survives DCE though nothing calls it.
 	./$(COMPILER) test/c_dynexport_interposes.c $(TESTTMP)/c_dynexp26
