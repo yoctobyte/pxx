@@ -1,0 +1,363 @@
+/* SPDX-License-Identifier: Zlib */
+/* lib/cxxrt: C++ exceptions for pxx on setjmp/longjmp. See pxx_cxxrt.h for
+   the lowering the C++17 frontend emits against this.
+
+   Compiled INTO the program (the emitter includes this file), not as part of
+   crtl, and that is deliberate: its std::__throw_* and operator new/delete
+   definitions must be the PROGRAM's, so the executable exports them and
+   libstdc++.so.6 binds to them (bug-c-a-dynamic-executable-does-not-export-
+   what-its-shared-libraries-reference). crtl's own bodies are never exported.
+
+   Written from the Itanium C++ ABI (type_info layout and vtable slots) and
+   the behaviour of g++ 15 / libstdc++ 15 measured on this host, not from
+   their sources. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdarg.h>
+#include <setjmp.h>
+#include "pxx_cxxrt.h"
+#include "stdc++.h"
+
+/* ---- type_info, by the Itanium ABI -------------------------------------
+   An std::type_info object is { vptr, const char *name }. Its vtable slots
+   (after the address point): 0 complete dtor, 1 deleting dtor,
+   2 __is_pointer_p, 3 __is_function_p, 4 __do_catch, 5 __do_upcast. */
+typedef int (*pxx_ti_is_pointer_fn)(const void *self);
+typedef int (*pxx_ti_do_catch_fn)(const void *self, const void *thrown_type,
+                                  void **thrown_obj, unsigned outer);
+typedef const char *(*pxx_what_fn)(const void *self);
+
+static int pxx_ti_is_pointer(const void *ti)
+{
+  void **vptr = *(void ***)ti;
+  return ((pxx_ti_is_pointer_fn)vptr[2])(ti);
+}
+
+static int pxx_ti_do_catch(const void *catch_ti, const void *thrown_ti, void **obj)
+{
+  void **vptr = *(void ***)catch_ti;
+  return ((pxx_ti_do_catch_fn)vptr[4])(catch_ti, thrown_ti, obj, 1);
+}
+
+static const char *pxx_ti_name(const void *ti)
+{
+  const char *n = ((const char *const *)ti)[1];
+  if (n && *n == '*') n++;          /* a local type's name is marked '*' */
+  return n;
+}
+
+/* ---- the exception record ----------------------------------------------
+   Sits in front of the thrown object, one allocation, 16-aligned object. */
+typedef struct pxx_cxx_rec {
+  const void *type_info;
+  void (*dtor)(void *);
+  struct pxx_cxx_rec *next_caught;  /* the caught stack */
+  pxx_cxx_frame *handler_top;       /* the frame stack while its handler runs */
+  int handlers;                     /* handlers currently handling it */
+  int rethrown;
+} pxx_cxx_rec;
+
+#define PXX_CXX_REC_SIZE ((sizeof(pxx_cxx_rec) + 15) & ~(size_t)15)
+#define PXX_REC_OF(obj) ((pxx_cxx_rec *)((char *)(obj) - PXX_CXX_REC_SIZE))
+#define PXX_OBJ_OF(rec) ((void *)((char *)(rec) + PXX_CXX_REC_SIZE))
+
+/* ---- per-thread state --------------------------------------------------- */
+struct pxx_cxx_state {
+  pxx_cxx_frame *top;          /* innermost active try */
+  pxx_cxx_cleanup *cleanups;   /* innermost registered destructor */
+  pxx_cxx_rec *propagating;    /* thrown, not yet caught */
+  pxx_cxx_rec *caught;         /* being handled, innermost first */
+  int uncaught;
+  int in_cleanup;              /* a destructor is running during unwinding */
+};
+static _Thread_local struct pxx_cxx_state pxx_cxx_st;
+
+static void pxx_cxx_destroy(pxx_cxx_rec *r)
+{
+  if (r->dtor) r->dtor(PXX_OBJ_OF(r));
+  free(r);
+}
+
+void *pxx_cxx_alloc_exception(size_t size)
+{
+  pxx_cxx_rec *r = malloc(PXX_CXX_REC_SIZE + size);
+  if (!r) {
+    fputs("terminate called: out of memory allocating an exception\n", stderr);
+    abort();
+  }
+  r->type_info = 0; r->dtor = 0; r->next_caught = 0; r->handler_top = 0;
+  r->handlers = 0; r->rethrown = 0;
+  return PXX_OBJ_OF(r);
+}
+
+void pxx_cxx_free_exception(void *obj)
+{
+  free(PXX_REC_OF(obj));
+}
+
+/* "terminate called after throwing an instance of 'T'" and, for an
+   std::exception, its what() -- libstdc++'s verbose terminate handler's
+   text, measured. */
+static void pxx_cxx_terminate_with(pxx_cxx_rec *r) __attribute__((noreturn));
+static void pxx_cxx_terminate_with(pxx_cxx_rec *r)
+{
+  const char *name = pxx_ti_name(r->type_info);
+  int status = -1;
+  char *dem = __cxa_demangle(name, 0, 0, &status);
+  void *obj = PXX_OBJ_OF(r);
+  void *base = obj;
+  fprintf(stderr, "terminate called after throwing an instance of '%s'\n",
+          status == 0 && dem ? dem : name);
+  if (!pxx_ti_is_pointer(r->type_info) &&
+      pxx_ti_do_catch(_ZTISt9exception, r->type_info, &base)) {
+    const char *w = ((pxx_what_fn)(*(void ***)base)[2])(base);
+    fprintf(stderr, "  what():  %s\n", w);
+  }
+  abort();
+}
+
+void pxx_cxx_terminate(void)
+{
+  if (pxx_cxx_st.caught) pxx_cxx_terminate_with(pxx_cxx_st.caught);
+  fputs("terminate called without an active exception\n", stderr);
+  abort();
+}
+
+/* Run the destructors registered since f began, finish the handlers that the
+   jump abandons, pop to f's parent and jump to f. */
+static void pxx_cxx_propagate(pxx_cxx_rec *r) __attribute__((noreturn));
+static void pxx_cxx_propagate(pxx_cxx_rec *r)
+{
+  pxx_cxx_frame *f = pxx_cxx_st.top;
+  pxx_cxx_st.propagating = r;
+  if (!f) pxx_cxx_terminate_with(r);
+  while (pxx_cxx_st.cleanups != f->cleanup_mark) {
+    pxx_cxx_cleanup *c = pxx_cxx_st.cleanups;
+    pxx_cxx_st.cleanups = c->prev;
+    pxx_cxx_st.in_cleanup++;
+    c->fn(c->obj);
+    pxx_cxx_st.in_cleanup--;
+  }
+  /* A handler running with the frame stack at f (or deeper) is abandoned by
+     this jump: its catch clause ends here, as if it had reached its end --
+     except that the exception it rethrew is the one now propagating. */
+  while (pxx_cxx_st.caught) {
+    pxx_cxx_rec *h = pxx_cxx_st.caught;
+    pxx_cxx_frame *g = pxx_cxx_st.top;
+    int abandoned = 0;
+    while (g) {
+      if (g == h->handler_top) { abandoned = 1; break; }
+      if (g == f) break;
+      g = g->prev;
+    }
+    if (!abandoned && h->handler_top != f) break;
+    pxx_cxx_st.caught = h->next_caught;
+    h->handlers--;
+    if (h != r && h->handlers == 0) pxx_cxx_destroy(h);
+  }
+  pxx_cxx_st.top = f->prev;
+  longjmp(f->jb, 1);
+}
+
+void pxx_cxx_throw(void *obj, const void *type_info, void (*dtor)(void *))
+{
+  pxx_cxx_rec *r = PXX_REC_OF(obj);
+  r->type_info = type_info;
+  r->dtor = dtor;
+  r->handlers = 0;
+  r->rethrown = 0;
+  /* a destructor that throws while the stack unwinds for another exception */
+  if (pxx_cxx_st.in_cleanup) pxx_cxx_terminate_with(r);
+  pxx_cxx_st.uncaught++;
+  pxx_cxx_propagate(r);
+}
+
+void pxx_cxx_rethrow(void)
+{
+  pxx_cxx_rec *r = pxx_cxx_st.caught;
+  if (!r) pxx_cxx_terminate();
+  r->rethrown = 1;
+  pxx_cxx_st.uncaught++;
+  pxx_cxx_propagate(r);
+}
+
+void pxx_cxx_resume(void)
+{
+  pxx_cxx_propagate(pxx_cxx_st.propagating);
+}
+
+void pxx_cxx_try_enter(pxx_cxx_frame *f)
+{
+  f->prev = pxx_cxx_st.top;
+  f->cleanup_mark = pxx_cxx_st.cleanups;
+  pxx_cxx_st.top = f;
+}
+
+void pxx_cxx_try_leave(pxx_cxx_frame *f)
+{
+  pxx_cxx_st.top = f->prev;
+}
+
+/* Does the handler for catch_type_info (0: catch (...)) take the
+   propagating exception? *adjusted is what the handler binds: the object's
+   address adjusted to the caught base for a class, the pointer value itself
+   for a pointer -- as g++'s __cxa_begin_catch returns it. */
+int pxx_cxx_catch_match(const void *catch_type_info, void **adjusted)
+{
+  pxx_cxx_rec *r = pxx_cxx_st.propagating;
+  void *p;
+  if (!r) return 0;
+  p = PXX_OBJ_OF(r);
+  if (pxx_ti_is_pointer(r->type_info)) p = *(void **)p;
+  if (!catch_type_info) { *adjusted = p; return 1; }
+  if (pxx_ti_do_catch(catch_type_info, r->type_info, &p)) { *adjusted = p; return 1; }
+  return 0;
+}
+
+void pxx_cxx_begin_catch(void)
+{
+  pxx_cxx_rec *r = pxx_cxx_st.propagating;
+  pxx_cxx_st.propagating = 0;
+  pxx_cxx_st.uncaught--;
+  r->handlers++;
+  r->rethrown = 0;
+  r->handler_top = pxx_cxx_st.top;
+  r->next_caught = pxx_cxx_st.caught;
+  pxx_cxx_st.caught = r;
+}
+
+void pxx_cxx_end_catch(void)
+{
+  pxx_cxx_rec *r = pxx_cxx_st.caught;
+  if (!r) return;
+  pxx_cxx_st.caught = r->next_caught;
+  r->handlers--;
+  if (r->handlers == 0) pxx_cxx_destroy(r);
+}
+
+void pxx_cxx_cleanup_push(pxx_cxx_cleanup *c, void (*fn)(void *), void *obj)
+{
+  c->fn = fn;
+  c->obj = obj;
+  c->prev = pxx_cxx_st.cleanups;
+  pxx_cxx_st.cleanups = c;
+}
+
+void pxx_cxx_cleanup_pop(pxx_cxx_cleanup *c, int run)
+{
+  pxx_cxx_st.cleanups = c->prev;
+  if (run) c->fn(c->obj);
+}
+
+void *pxx_cxx_current_exception(void)
+{
+  return pxx_cxx_st.caught ? PXX_OBJ_OF(pxx_cxx_st.caught) : 0;
+}
+
+int pxx_cxx_uncaught_exceptions(void)
+{
+  return pxx_cxx_st.uncaught;
+}
+
+/* ---- libstdc++'s error reports, as throws of this runtime ---------------
+   The library raises std::out_of_range & co. through these; defined here,
+   the executable exports them and the library calls ours. */
+static void pxx_cxx_throw_msg(void (*ctor)(void *, const char *), const void *ti,
+                              void (*dtor)(void *), const char *msg) __attribute__((noreturn));
+static void pxx_cxx_throw_msg(void (*ctor)(void *, const char *), const void *ti,
+                              void (*dtor)(void *), const char *msg)
+{
+  void *obj = pxx_cxx_alloc_exception(16);   /* { vptr, __cow_string } */
+  ctor(obj, msg);
+  pxx_cxx_throw(obj, ti, dtor);
+}
+
+/* a class whose only state is its vptr (bad_alloc, bad_cast, ...): the
+   object is the vtable's address point, 16 bytes in */
+static void pxx_cxx_throw_vptr(const char *vtable, const void *ti, void (*dtor)(void *))
+  __attribute__((noreturn));
+static void pxx_cxx_throw_vptr(const char *vtable, const void *ti, void (*dtor)(void *))
+{
+  void *obj = pxx_cxx_alloc_exception(sizeof(void *));
+  *(const void **)obj = vtable + 16;
+  pxx_cxx_throw(obj, ti, dtor);
+}
+
+void _ZSt17__throw_bad_allocv(void)
+{ pxx_cxx_throw_vptr(_ZTVSt9bad_alloc, _ZTISt9bad_alloc, _ZNSt9bad_allocD1Ev); }
+void _ZSt28__throw_bad_array_new_lengthv(void)
+{ pxx_cxx_throw_vptr(_ZTVSt20bad_array_new_length, _ZTISt20bad_array_new_length,
+                     _ZNSt20bad_array_new_lengthD1Ev); }
+void _ZSt16__throw_bad_castv(void)
+{ pxx_cxx_throw_vptr(_ZTVSt8bad_cast, _ZTISt8bad_cast, _ZNSt8bad_castD1Ev); }
+void _ZSt18__throw_bad_typeidv(void)
+{ pxx_cxx_throw_vptr(_ZTVSt10bad_typeid, _ZTISt10bad_typeid, _ZNSt10bad_typeidD1Ev); }
+void _ZSt25__throw_bad_function_callv(void)
+{ pxx_cxx_throw_vptr(_ZTVSt17bad_function_call, _ZTISt17bad_function_call,
+                     _ZNSt17bad_function_callD1Ev); }
+void _ZSt21__throw_bad_exceptionv(void)
+{ pxx_cxx_throw_vptr(_ZTVSt13bad_exception, _ZTISt13bad_exception, _ZNSt13bad_exceptionD1Ev); }
+
+void _ZSt19__throw_logic_errorPKc(const char *m)
+{ pxx_cxx_throw_msg(_ZNSt11logic_errorC1EPKc, _ZTISt11logic_error, _ZNSt11logic_errorD1Ev, m); }
+void _ZSt20__throw_domain_errorPKc(const char *m)
+{ pxx_cxx_throw_msg(_ZNSt12domain_errorC1EPKc, _ZTISt12domain_error, _ZNSt12domain_errorD1Ev, m); }
+void _ZSt24__throw_invalid_argumentPKc(const char *m)
+{ pxx_cxx_throw_msg(_ZNSt16invalid_argumentC1EPKc, _ZTISt16invalid_argument,
+                    _ZNSt16invalid_argumentD1Ev, m); }
+void _ZSt20__throw_length_errorPKc(const char *m)
+{ pxx_cxx_throw_msg(_ZNSt12length_errorC1EPKc, _ZTISt12length_error, _ZNSt12length_errorD1Ev, m); }
+void _ZSt20__throw_out_of_rangePKc(const char *m)
+{ pxx_cxx_throw_msg(_ZNSt12out_of_rangeC1EPKc, _ZTISt12out_of_range, _ZNSt12out_of_rangeD1Ev, m); }
+void _ZSt24__throw_out_of_range_fmtPKcz(const char *fmt, ...)
+{
+  char buf[512];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(buf, sizeof buf, fmt, ap);
+  va_end(ap);
+  pxx_cxx_throw_msg(_ZNSt12out_of_rangeC1EPKc, _ZTISt12out_of_range, _ZNSt12out_of_rangeD1Ev, buf);
+}
+void _ZSt21__throw_runtime_errorPKc(const char *m)
+{ pxx_cxx_throw_msg(_ZNSt13runtime_errorC1EPKc, _ZTISt13runtime_error, _ZNSt13runtime_errorD1Ev, m); }
+void _ZSt19__throw_range_errorPKc(const char *m)
+{ pxx_cxx_throw_msg(_ZNSt11range_errorC1EPKc, _ZTISt11range_error, _ZNSt11range_errorD1Ev, m); }
+void _ZSt22__throw_overflow_errorPKc(const char *m)
+{ pxx_cxx_throw_msg(_ZNSt14overflow_errorC1EPKc, _ZTISt14overflow_error, _ZNSt14overflow_errorD1Ev, m); }
+void _ZSt23__throw_underflow_errorPKc(const char *m)
+{ pxx_cxx_throw_msg(_ZNSt15underflow_errorC1EPKc, _ZTISt15underflow_error,
+                    _ZNSt15underflow_errorD1Ev, m); }
+
+/* std::uncaught_exceptions() / std::uncaught_exception(): the library's read
+   ITS exception globals, which this runtime never touches */
+int _ZSt19uncaught_exceptionsv(void) { return pxx_cxx_st.uncaught; }
+_Bool _ZSt18uncaught_exceptionv(void) { return pxx_cxx_st.uncaught > 0; }
+
+/* ---- operator new / delete ---------------------------------------------
+   Ours, so allocation failure becomes this runtime's std::bad_alloc (the
+   library's own operator new throws through its unwinder, which no setjmp
+   frame can catch) and every new pairs with this delete, library-internal
+   allocations included. */
+static void *pxx_cxx_new(size_t n)
+{
+  void *p;
+  if (n == 0) n = 1;
+  for (;;) {
+    pxx_cxx_new_handler h;
+    p = malloc(n);
+    if (p) return p;
+    h = _ZSt15get_new_handlerv();
+    if (!h) _ZSt17__throw_bad_allocv();
+    h();
+  }
+}
+void *_Znwm(size_t n) { return pxx_cxx_new(n); }
+void *_Znam(size_t n) { return pxx_cxx_new(n); }
+void *_ZnwmRKSt9nothrow_t(size_t n, const void *nt) { (void)nt; return malloc(n ? n : 1); }
+void *_ZnamRKSt9nothrow_t(size_t n, const void *nt) { (void)nt; return malloc(n ? n : 1); }
+void _ZdlPv(void *p) { free(p); }
+void _ZdaPv(void *p) { free(p); }
+void _ZdlPvm(void *p, size_t n) { (void)n; free(p); }
+void _ZdaPvm(void *p, size_t n) { (void)n; free(p); }
+void _ZdlPvRKSt9nothrow_t(void *p, const void *nt) { (void)nt; free(p); }
+void _ZdaPvRKSt9nothrow_t(void *p, const void *nt) { (void)nt; free(p); }

@@ -30710,6 +30710,14 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_copyreloc_import.c $(TESTTMP)/c_copyrel26
 	@gcc -w -Itest -o $(TESTTMP)/c_copyrel26_gcc test/c_copyreloc_import.c -lstdc++
 	tools/expect_same.sh c_copyrel26 "$$(timeout 20 $(TESTTMP)/c_copyrel26 2>&1)" "$$(timeout 20 $(TESTTMP)/c_copyrel26_gcc 2>&1)"
+	# lib/cxxrt, the setjmp C++ exception runtime, against g++'s own exceptions (x86-64)
+	./$(COMPILER) test/c_cxxrt_basic.c $(TESTTMP)/c_cxxrt26
+	@g++ -std=c++17 -w -o $(TESTTMP)/c_cxxrt26_gxx test/cxx/cxxrt_basic.cpp
+	tools/expect_same.sh c_cxxrt26 "$$(timeout 20 $(TESTTMP)/c_cxxrt26 2>&1)" "$$(timeout 20 $(TESTTMP)/c_cxxrt26_gxx 2>&1)"
+	# malloc/calloc/realloc return NULL + ENOMEM when the heap cannot grow (64-bit sizes)
+	./$(COMPILER) test/c_malloc_null.c $(TESTTMP)/c_mallocnull26
+	@gcc -w -o $(TESTTMP)/c_mallocnull26_gcc test/c_malloc_null.c
+	tools/expect_same.sh c_mallocnull26 "$$(timeout 20 $(TESTTMP)/c_mallocnull26 2>&1)" "$$(timeout 20 $(TESTTMP)/c_mallocnull26_gcc 2>&1)"
 	# `(*(T **)e)[i]` steps by sizeof(T *), not one byte (the Itanium vtable-call shape).
 	./$(COMPILER) test/c_deref_cast_subscript.c $(TESTTMP)/c_dcsub26
 	./$(COMPILER) --target=i386 test/c_deref_cast_subscript.c $(TESTTMP)/c_dcsub26_i386
