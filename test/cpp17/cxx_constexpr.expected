@@ -1,0 +1,19 @@
+div -3
+mod -1
+uwrap 4294967295
+uchar 44
+sar -1
+sizeof_ld 16
+alignof_d 8
+logic 0
+xor 4
+cond 10
+enum 21
+cmpu 0
+fact 3628800
+sumto 5050
+fib 102334155
+tparam 15
+refused overflow: signed overflow
+refused divzero: division by zero
+refused shift: a shift out of range

@@ -1,0 +1,497 @@
+{ ============================================================================
+  cxx_constexpr.inc -- C++17 constant evaluation of integral expressions on
+  the model of cxx_ast.inc. Workstream B.
+
+  Entry point:
+    CxeEval(n, var v: Int64): Boolean
+      the value of expression node n (typed by sema: CtNType), wrapped to
+      its type's width and signedness; False with CxeWhy when n is not a
+      constant expression this unit can evaluate.
+
+  Covered: integer, character and boolean literals, nullptr; unary
+  + - ~ ! ; binary arithmetic, shifts, comparisons, bitwise, && || (short
+  circuit), the conditional and comma operators; casts to integral and enum
+  types; sizeof and alignof of a type or an expression (LP64; a class from
+  CtDIVal / CtDAlign as layout fills them); names of enumerators,
+  constexpr and const-integral variables with a constant initializer, and
+  template value parameters bound by cxx_template.inc's context; calls of
+  constexpr functions, interpreted ([dcl.constexpr]): a body of local
+  variable declarations, assignments, ++/--, compound assignment, if,
+  while, for, return, blocks.
+
+  Undefined behaviour is not a constant ([expr.const]): signed overflow,
+  division by zero, an out-of-range shift. Floating point and class
+  (literal type) values are not evaluated yet.
+  ============================================================================ }
+
+var
+  CxeWhy: AnsiString = '';
+  { the interpreter's frames: (decl, value) bindings }
+  CxeEnvN: Integer = 0;
+  CxeEnvDecl: array of Integer;
+  CxeEnvVal: array of Int64;
+  CxeSteps: Integer = 0;          { a bound on interpreted statements (no runaway loops) }
+  CxeDepth: Integer = 0;          { call depth }
+
+const
+  CxeMaxSteps = 1000000;
+  CxeMaxDepth = 512;
+
+function CxeEval(n: Integer; var v: Int64): Boolean; forward;
+
+{ ---- integer types ---- }
+
+{ the width in bits and signedness of an integral (or enum, bool, pointer) type }
+function CxeIntInfo(t: Integer; var bits: Integer; var signed: Boolean): Boolean;
+var u, d: Integer;
+begin
+  Result := True; bits := 64; signed := True;
+  u := CtUnqual(t);
+  if u < 0 then begin Result := False; Exit; end;
+  case CtTKind[u] of
+    ctkEnum: begin
+      d := CtTDecl[u];
+      if (CtDType[d] >= 0) and (CtTKind[CtDType[d]] = ctkBuiltin) then Result := CxeIntInfo(CtDType[d], bits, signed)
+      else begin bits := 32; signed := True; end;
+      Exit;
+    end;
+    ctkPtr: begin bits := 64; signed := False; Exit; end;
+    ctkBuiltin: ;
+  else
+    begin Result := False; Exit; end;
+  end;
+  case CtTB[u] of
+    ctbBool: begin bits := 1; signed := False; end;
+    ctbChar, ctbSChar: begin bits := 8; signed := True; end;
+    ctbUChar, ctbChar8: begin bits := 8; signed := False; end;
+    ctbShort: begin bits := 16; signed := True; end;
+    ctbUShort, ctbChar16: begin bits := 16; signed := False; end;
+    ctbInt, ctbWChar: begin bits := 32; signed := True; end;
+    ctbUInt, ctbChar32: begin bits := 32; signed := False; end;
+    ctbLong, ctbLLong: begin bits := 64; signed := True; end;
+    ctbULong, ctbULLong, ctbNullptr: begin bits := 64; signed := False; end;
+  else
+    Result := False;   { floating, int128, void }
+  end;
+end;
+
+{ v converted to type t (the modular conversion of [conv.integral]; bool: != 0) }
+function CxeWrap(v: Int64; t: Integer): Int64;
+var bits: Integer; signed: Boolean; m: QWord;
+begin
+  Result := v;
+  if not CxeIntInfo(t, bits, signed) then Exit;
+  if bits = 1 then begin
+    if v <> 0 then Result := 1 else Result := 0;
+    Exit;
+  end;
+  if bits >= 64 then Exit;
+  m := (QWord(1) shl bits) - 1;
+  Result := Int64(QWord(v) and m);
+  if signed and ((QWord(Result) shr (bits - 1)) and 1 = 1) then Result := Int64(QWord(Result) or not m);
+end;
+
+{ is v representable in type t? (a signed result outside it is overflow) }
+function CxeFits(v: Int64; t: Integer): Boolean;
+begin
+  Result := CxeWrap(v, t) = v;
+end;
+
+function CxeIsUnsigned(t: Integer): Boolean;
+var bits: Integer; signed: Boolean;
+begin
+  Result := CxeIntInfo(t, bits, signed) and not signed;
+end;
+
+{ sizeof and alignof of a type (LP64) }
+function CxeSizeAlign(t: Integer; var size, align: Int64): Boolean;
+var u, d: Integer; es, ea: Int64;
+begin
+  Result := True;
+  u := CtUnqual(t);
+  if CtIsRef(u) then u := CtUnqual(CtNonRef(u));
+  case CtTKind[u] of
+    ctkBuiltin: case CtTB[u] of
+      ctbBool, ctbChar, ctbSChar, ctbUChar, ctbChar8: begin size := 1; align := 1; end;
+      ctbShort, ctbUShort, ctbChar16: begin size := 2; align := 2; end;
+      ctbInt, ctbUInt, ctbWChar, ctbChar32, ctbFloat: begin size := 4; align := 4; end;
+      ctbLong, ctbULong, ctbLLong, ctbULLong, ctbDouble, ctbNullptr: begin size := 8; align := 8; end;
+      ctbLDouble, ctbInt128, ctbUInt128, ctbFloat128: begin size := 16; align := 16; end;
+    else
+      Result := False;
+    end;
+    ctkPtr, ctkMemPtr: begin
+      size := 8; align := 8;
+      if (CtTKind[u] = ctkMemPtr) and (CtTKind[CtTSub[u]] = ctkFunc) then size := 16;
+    end;
+    ctkEnum: begin
+      d := CtTDecl[u];
+      if CtDType[d] >= 0 then Result := CxeSizeAlign(CtDType[d], size, align)
+      else begin size := 4; align := 4; end;
+    end;
+    ctkArray: begin
+      Result := (CtTN[u] >= 0) and CxeSizeAlign(CtTSub[u], es, ea);
+      size := es * CtTN[u]; align := ea;
+    end;
+    ctkClass: begin
+      d := CtTDecl[u];
+      Result := CtDIVal[d] > 0;
+      size := CtDIVal[d]; align := CtDAlign[d];
+      if align <= 0 then align := 1;
+    end;
+  else
+    Result := False;
+  end;
+end;
+
+{ ---- the interpreter's environment ---- }
+
+function CxeEnvFind(d: Integer): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  for i := CxeEnvN - 1 downto 0 do
+    if CxeEnvDecl[i] = d then begin Result := i; Exit; end;
+end;
+
+procedure CxeEnvPush(d: Integer; v: Int64);
+begin
+  if CxeEnvN >= Length(CxeEnvDecl) then begin
+    SetLength(CxeEnvDecl, CxeEnvN * 2 + 32); SetLength(CxeEnvVal, CxeEnvN * 2 + 32);
+  end;
+  CxeEnvDecl[CxeEnvN] := d; CxeEnvVal[CxeEnvN] := v;
+  CxeEnvN := CxeEnvN + 1;
+end;
+
+{ an arithmetic shift right (C++20 defines it; g++ has always done it) }
+function CxeSar(v: Int64; n: Int64): Int64;
+begin
+  if v >= 0 then Result := v shr n
+  else Result := not (Int64(QWord(not v) shr n));
+end;
+
+function CxeFail(const why: AnsiString): Boolean;
+begin
+  if CxeWhy = '' then CxeWhy := why;
+  Result := False;
+end;
+
+{ ---- names ---- }
+
+function CxeName(n: Integer; var v: Int64): Boolean;
+var d, k, a, bits: Integer; sg: Boolean;
+begin
+  Result := False;
+  d := CtNDecl[n];
+  if d < 0 then begin Result := CxeFail('an unresolved name: ' + CtNStr[n]); Exit; end;
+  k := CxeEnvFind(d);
+  if k >= 0 then begin v := CxeEnvVal[k]; Result := True; Exit; end;
+  case CtDKind[d] of
+    cdkEnumerator: begin v := CtDIVal[d]; Result := True; end;
+    cdkTValueParm: begin
+      a := CxtBound(d);
+      if (a >= 0) and (CtAKind[a] = 2) then begin v := CtAVal[a]; Result := True; end
+      else Result := CxeFail('an unbound template parameter ' + CtDName[d]);
+    end;
+    cdkVar, cdkField: begin
+      if (CtDBody[d] >= 0) and (((CtDFlags[d] and cdfConstexpr) <> 0) or
+         (((CtTCv[CtDType[d]] and CtCvConst) <> 0) and CxeIntInfo(CtDType[d], bits, sg))) then begin
+        Result := CxeEval(CtDBody[d], v);
+        if Result then v := CxeWrap(v, CtDType[d]);
+      end else
+        Result := CxeFail(CtDName[d] + ' is not a constant');
+    end;
+  else
+    Result := CxeFail(CtDName[d] + ' is not a constant');
+  end;
+end;
+
+{ ---- calls of constexpr functions ---- }
+
+const
+  cxeNormal = 0; cxeReturn = 1; cxeBreak = 2; cxeContinue = 3; cxeError = 4;
+
+function CxeExec(s: Integer; var ret: Int64): Integer; forward;
+
+{ store into the local named by lvalue node n }
+function CxeStore(n: Integer; v: Int64): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if (CtNKind[n] <> cnkName) or (CtNDecl[n] < 0) then begin Result := CxeFail('an assignment to a non-local'); Exit; end;
+  k := CxeEnvFind(CtNDecl[n]);
+  if k < 0 then begin Result := CxeFail('an assignment to ' + CtNStr[n] + ', which is not local'); Exit; end;
+  CxeEnvVal[k] := CxeWrap(v, CtDType[CtNDecl[n]]);
+  Result := True;
+end;
+
+function CxeCall(n: Integer; var v: Int64): Boolean;
+var f, base, m, a, k, r: Integer; args: array of Int64; ret: Int64;
+begin
+  Result := False;
+  f := CtNDecl[n];
+  if f < 0 then begin Result := CxeFail('an unresolved call'); Exit; end;
+  if (CtDFlags[f] and cdfConstexpr) = 0 then begin Result := CxeFail(CtDName[f] + ' is not constexpr'); Exit; end;
+  if CtDBody[f] < 0 then begin Result := CxeFail(CtDName[f] + ' has no body'); Exit; end;
+  if CxeDepth >= CxeMaxDepth then begin Result := CxeFail('constexpr recursion too deep'); Exit; end;
+  { evaluate the arguments in the caller's frame }
+  k := CtKidCount(n);
+  SetLength(args, k + 1);
+  a := CtNKid[n]; k := 0;
+  while a >= 0 do begin
+    if not CxeEval(a, args[k]) then Exit;
+    k := k + 1; a := CtNNext[a];
+  end;
+  base := CxeEnvN;
+  { bind the parameters in order; a missing argument takes its default }
+  m := -1;
+  if CtDInner[f] >= 0 then m := CtSFirst[CtDInner[f]];
+  r := 0;
+  while m >= 0 do begin
+    if CtDKind[m] = cdkParam then begin
+      if r < k then CxeEnvPush(m, CxeWrap(args[r], CtDType[m]))
+      else if CtDBody[m] >= 0 then begin
+        if not CxeEval(CtDBody[m], ret) then begin CxeEnvN := base; Exit; end;
+        CxeEnvPush(m, CxeWrap(ret, CtDType[m]));
+      end else begin CxeEnvN := base; Result := CxeFail('too few arguments'); Exit; end;
+      r := r + 1;
+    end;
+    m := CtDNextInScope[m];
+  end;
+  CxeDepth := CxeDepth + 1;
+  ret := 0;
+  r := CxeExec(CtDBody[f], ret);
+  CxeDepth := CxeDepth - 1;
+  CxeEnvN := base;
+  if r = cxeError then Exit;
+  if r <> cxeReturn then begin Result := CxeFail(CtDName[f] + ' did not return a value'); Exit; end;
+  v := CxeWrap(ret, CtTSub[CtDType[f]]);
+  Result := True;
+end;
+
+function CxeExec(s: Integer; var ret: Int64): Integer;
+var k, base, r: Integer; c, v: Int64;
+begin
+  Result := cxeError;
+  CxeSteps := CxeSteps + 1;
+  if CxeSteps > CxeMaxSteps then begin CxeFail('constexpr evaluation took too many steps'); Exit; end;
+  if s < 0 then begin Result := cxeNormal; Exit; end;
+  case CtNKind[s] of
+    cnkCompound: begin
+      base := CxeEnvN;
+      k := CtNKid[s];
+      Result := cxeNormal;
+      while (k >= 0) and (Result = cxeNormal) do begin
+        Result := CxeExec(k, ret);
+        k := CtNNext[k];
+      end;
+      CxeEnvN := base;
+    end;
+    cnkExprStmt: if (CtNA[s] < 0) or CxeEval(CtNA[s], v) then Result := cxeNormal;
+    cnkDeclStmt: begin
+      k := CtNKid[s];
+      Result := cxeNormal;
+      while k >= 0 do begin
+        v := 0;
+        if (CtNA[k] >= 0) and not CxeEval(CtNA[k], v) then begin Result := cxeError; Exit; end;
+        CxeEnvPush(CtNDecl[k], CxeWrap(v, CtDType[CtNDecl[k]]));
+        k := CtNNext[k];
+      end;
+    end;
+    cnkReturn: if CtNA[s] < 0 then Result := cxeReturn
+               else if CxeEval(CtNA[s], ret) then Result := cxeReturn;
+    cnkIf: begin
+      base := CxeEnvN;
+      if CtNKid[s] >= 0 then begin r := CxeExec(CtNKid[s], ret); if r <> cxeNormal then Exit; end;
+      if not CxeEval(CtNA[s], c) then begin CxeEnvN := base; Exit; end;
+      if c <> 0 then Result := CxeExec(CtNB[s], ret)
+      else if CtNC[s] >= 0 then Result := CxeExec(CtNC[s], ret)
+      else Result := cxeNormal;
+      CxeEnvN := base;
+    end;
+    cnkWhile: begin
+      Result := cxeNormal;
+      while True do begin
+        if not CxeEval(CtNA[s], c) then begin Result := cxeError; Exit; end;
+        if c = 0 then Break;
+        r := CxeExec(CtNB[s], ret);
+        if (r = cxeReturn) or (r = cxeError) then begin Result := r; Exit; end;
+        if r = cxeBreak then Break;
+      end;
+    end;
+    cnkDo: begin
+      Result := cxeNormal;
+      repeat
+        r := CxeExec(CtNB[s], ret);
+        if (r = cxeReturn) or (r = cxeError) then begin Result := r; Exit; end;
+        if r = cxeBreak then Break;
+        if not CxeEval(CtNA[s], c) then begin Result := cxeError; Exit; end;
+      until c = 0;
+    end;
+    cnkFor: begin
+      base := CxeEnvN;
+      Result := cxeNormal;
+      if CtNKid[s] >= 0 then begin r := CxeExec(CtNKid[s], ret); if r <> cxeNormal then begin Result := r; CxeEnvN := base; Exit; end; end;
+      while True do begin
+        c := 1;
+        if (CtNA[s] >= 0) and not CxeEval(CtNA[s], c) then begin Result := cxeError; Break; end;
+        if c = 0 then Break;
+        r := CxeExec(CtNB[s], ret);
+        if (r = cxeReturn) or (r = cxeError) then begin Result := r; Break; end;
+        if r = cxeBreak then Break;
+        if (CtNC[s] >= 0) and not CxeEval(CtNC[s], v) then begin Result := cxeError; Break; end;
+      end;
+      CxeEnvN := base;
+    end;
+    cnkBreak: Result := cxeBreak;
+    cnkContinue: Result := cxeContinue;
+    cnkStaticAssert: Result := cxeNormal;
+  else
+    CxeFail('a statement constexpr evaluation does not handle yet');
+  end;
+end;
+
+{ ---- expressions ---- }
+
+function CxeBinary(n: Integer; var v: Int64): Boolean;
+var op: AnsiString; a, b: Int64; t, lt, bits: Integer; uns, signed: Boolean; ua, ub: QWord;
+begin
+  Result := False;
+  op := CtNOp[n];
+  if CtNDecl[n] >= 0 then begin Result := CxeFail('an overloaded operator ' + op); Exit; end;
+  if not CxeEval(CtNA[n], a) then Exit;
+  { short circuit }
+  if op = '&&' then begin
+    if a = 0 then begin v := 0; Result := True; Exit; end;
+    if not CxeEval(CtNB[n], b) then Exit;
+    v := Ord(b <> 0); Result := True; Exit;
+  end;
+  if op = '||' then begin
+    if a <> 0 then begin v := 1; Result := True; Exit; end;
+    if not CxeEval(CtNB[n], b) then Exit;
+    v := Ord(b <> 0); Result := True; Exit;
+  end;
+  if not CxeEval(CtNB[n], b) then Exit;
+  t := CtNType[n];                        { the result type (comparisons: bool) }
+  lt := CtNType[CtNA[n]];                 { after the usual conversions sema applied, the operand type }
+  if (op = '<') or (op = '>') or (op = '<=') or (op = '>=') or (op = '==') or (op = '!=') then begin
+    uns := CxeIsUnsigned(lt) or CxeIsUnsigned(CtNType[CtNB[n]]);
+    ua := QWord(a); ub := QWord(b);
+    if op = '==' then v := Ord(a = b)
+    else if op = '!=' then v := Ord(a <> b)
+    else if uns then begin
+      if op = '<' then v := Ord(ua < ub) else if op = '>' then v := Ord(ua > ub)
+      else if op = '<=' then v := Ord(ua <= ub) else v := Ord(ua >= ub);
+    end else begin
+      if op = '<' then v := Ord(a < b) else if op = '>' then v := Ord(a > b)
+      else if op = '<=' then v := Ord(a <= b) else v := Ord(a >= b);
+    end;
+    Result := True; Exit;
+  end;
+  uns := CxeIsUnsigned(t);
+  if not CxeIntInfo(t, bits, signed) then begin Result := CxeFail('a non-integral ' + op); Exit; end;
+  if op = '+' then v := Int64(QWord(a) + QWord(b))
+  else if op = '-' then v := Int64(QWord(a) - QWord(b))
+  else if op = '*' then v := Int64(QWord(a) * QWord(b))
+  else if (op = '/') or (op = '%') then begin
+    if b = 0 then begin Result := CxeFail('division by zero'); Exit; end;
+    if uns then begin
+      if op = '/' then v := Int64(QWord(CxeWrap(a, t)) div QWord(CxeWrap(b, t)))
+      else v := Int64(QWord(CxeWrap(a, t)) mod QWord(CxeWrap(b, t)));
+    end else begin
+      if (b = -1) and (a = Low(Int64)) then begin Result := CxeFail('signed overflow'); Exit; end;
+      if op = '/' then v := a div b else v := a mod b;
+    end;
+  end
+  else if (op = '<<') or (op = '>>') then begin
+    if (b < 0) or (b >= bits) then begin Result := CxeFail('a shift out of range'); Exit; end;
+    if op = '<<' then v := Int64(QWord(a) shl b)
+    else if uns then v := Int64(QWord(CxeWrap(a, t)) shr b)
+    else v := CxeSar(a, b);
+    t := CtNType[n];
+  end
+  else if op = '&' then v := a and b
+  else if op = '|' then v := a or b
+  else if op = '^' then v := a xor b
+  else begin Result := CxeFail('operator ' + op); Exit; end;
+  { signed overflow is not a constant; unsigned wraps }
+  if (not uns) and (op <> '&') and (op <> '|') and (op <> '^') and (op <> '>>') then begin
+    if (op = '+') and (((a >= 0) and (b > 0) and (v < a)) or ((a < 0) and (b < 0) and (v >= a))) then begin
+      Result := CxeFail('signed overflow'); Exit;
+    end;
+    if not CxeFits(v, t) then begin Result := CxeFail('signed overflow'); Exit; end;
+  end;
+  v := CxeWrap(v, t);
+  Result := True;
+end;
+
+function CxeEval(n: Integer; var v: Int64): Boolean;
+var op: AnsiString; a, sz, al: Int64; t, bits: Integer; sg: Boolean;
+begin
+  Result := False;
+  if n < 0 then begin Result := CxeFail('no expression'); Exit; end;
+  case CtNKind[n] of
+    cnkIntLit, cnkCharLit, cnkBoolLit: begin v := CtNIVal[n]; Result := True; end;
+    cnkNullptr: begin v := 0; Result := True; end;
+    cnkName: Result := CxeName(n, v);
+    cnkCall: Result := CxeCall(n, v);
+    cnkUnary: begin
+      op := CtNOp[n];
+      if CtNDecl[n] >= 0 then begin Result := CxeFail('an overloaded operator ' + op); Exit; end;
+      if (op = '++') or (op = '--') then begin
+        if not CxeEval(CtNA[n], a) then Exit;
+        if op = '++' then v := a + 1 else v := a - 1;
+        if not CxeStore(CtNA[n], v) then Exit;
+        if CtNIVal[n] = 1 then v := a;   { postfix: the old value }
+        Result := True; Exit;
+      end;
+      if not CxeEval(CtNA[n], a) then Exit;
+      if op = '-' then begin
+        if (not CxeIsUnsigned(CtNType[n])) and not CxeFits(-a, CtNType[n]) then begin Result := CxeFail('signed overflow'); Exit; end;
+        v := CxeWrap(Int64(QWord(0) - QWord(a)), CtNType[n]);
+      end
+      else if op = '+' then v := CxeWrap(a, CtNType[n])
+      else if op = '~' then v := CxeWrap(not a, CtNType[n])
+      else if op = '!' then v := Ord(a = 0)
+      else begin Result := CxeFail('operator ' + op); Exit; end;
+      Result := True;
+    end;
+    cnkBinary: Result := CxeBinary(n, v);
+    cnkAssign: begin
+      op := CtNOp[n];
+      if not CxeEval(CtNB[n], a) then Exit;
+      if op <> '=' then begin
+        if not CxeEval(CtNA[n], v) then Exit;
+        op := Copy(op, 1, Length(op) - 1);
+        if op = '+' then a := v + a else if op = '-' then a := v - a else if op = '*' then a := v * a
+        else if op = '/' then begin if a = 0 then begin Result := CxeFail('division by zero'); Exit; end; a := v div a; end
+        else if op = '%' then begin if a = 0 then begin Result := CxeFail('division by zero'); Exit; end; a := v mod a; end
+        else if op = '<<' then a := v shl a else if op = '>>' then a := CxeSar(v, a)
+        else if op = '&' then a := v and a else if op = '|' then a := v or a else if op = '^' then a := v xor a
+        else begin Result := CxeFail('operator ' + CtNOp[n]); Exit; end;
+      end;
+      if not CxeStore(CtNA[n], a) then Exit;
+      v := CxeWrap(a, CtNType[CtNA[n]]);
+      Result := True;
+    end;
+    cnkCond: begin
+      if not CxeEval(CtNA[n], a) then Exit;
+      if a <> 0 then Result := CxeEval(CtNB[n], v) else Result := CxeEval(CtNC[n], v);
+    end;
+    cnkComma: Result := CxeEval(CtNA[n], a) and CxeEval(CtNB[n], v);
+    cnkCast: begin
+      t := CtNType[n];
+      if not CxeIntInfo(t, bits, sg) then begin Result := CxeFail('a cast to a non-integral type'); Exit; end;
+      if not CxeEval(CtNA[n], a) then Exit;
+      v := CxeWrap(a, t); Result := True;
+    end;
+    cnkSizeof, cnkAlignof: begin
+      if CtNA[n] >= 0 then t := CtNType[CtNA[n]] else t := CtNType2[n];
+      if not CxeSizeAlign(t, sz, al) then begin Result := CxeFail('the size of an incomplete or unsized type'); Exit; end;
+      if CtNKind[n] = cnkSizeof then v := sz else v := al;
+      Result := True;
+    end;
+  else
+    Result := CxeFail('an expression constexpr evaluation does not handle yet');
+  end;
+end;

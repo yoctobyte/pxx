@@ -20539,6 +20539,14 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cxx_template: g++ absent, NOT verified ==="; \
 	fi
+	@# C++17 constant evaluation (compiler/cxx_constexpr.inc): the values g++ computes for the same constant expressions
+	./$(COMPILER) test/cpp17/cxx_constexpr.pas $(TESTTMP)/cxx_constexpr > /dev/null
+	$(TESTTMP)/cxx_constexpr | diff -u test/cpp17/cxx_constexpr.expected -
+	@if g++ -std=c++17 -w -o $(TESTTMP)/cxx_constexpr_gxx test/cpp17/cxx_constexpr_oracle.cpp 2>/dev/null; then \
+	  $(TESTTMP)/cxx_constexpr_gxx > $(TESTTMP)/cxx_constexpr_gxx.out && grep -v '^refused' test/cpp17/cxx_constexpr.expected | diff -u - $(TESTTMP)/cxx_constexpr_gxx.out || exit 1; \
+	else \
+	  echo "=== cxx_constexpr: g++ absent, NOT verified ==="; \
+	fi
 	@# static members and namespaces, equal to g++
 	./$(COMPILER) test/cpp_static_namespace.cpp $(TESTTMP)/cpp_statns > /dev/null
 	@if g++ -w -o $(TESTTMP)/cpp_statns_gxx test/cpp_static_namespace.cpp 2>/dev/null; then \
