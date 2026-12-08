@@ -1,0 +1,138 @@
+{ Template argument deduction (compiler/cxx_template.inc) against g++: the
+  calls of cxx_template_oracle.cpp, resolved by CxoResolve (which deduces
+  and specializes), each printed as its specialization's symbol through
+  the ABI bridge. Every symbol must be one g++ emits for the oracle; lines
+  starting `refused` are calls g++ rejects. }
+program cxx_template;
+{$mode objfpc}{$H+}
+{$CASESENSITIVE ON}{$NESTEDCOMMENTS ON}  { as compiler.pas compiles it }
+
+{$include ../../compiler/cxx_abi.inc}
+{$include ../../compiler/cxx_ast.inc}
+{$include ../../compiler/cxx_abi_bridge.inc}
+{$include ../../compiler/cxx_template.inc}
+{$include ../../compiler/cxx_overload.inc}
+
+var
+  i32, ch, dbl, i64, vd, cci, tmplW, patW, instWc, instWl, dDW, d, prm: Integer;
+  t1, t2, t3, t4, t5, t6, t7, t8, t9, t11, t12: Integer;
+
+function L(const xs: array of Integer): Integer;
+var i: Integer;
+begin
+  Result := CtList(Length(xs));
+  for i := 0 to High(xs) do CtListSet(Result, i, xs[i]);
+end;
+
+function Arg(kind, t, cat: Integer; v: Int64): Integer;
+begin
+  Result := CtNode(kind, 0);
+  CtNType[Result] := t; CtNCat[Result] := cat; CtNIVal[Result] := v;
+end;
+
+function LV(t: Integer): Integer; begin Result := Arg(cnkName, t, ccLvalue, 0); end;
+function PR(t: Integer): Integer; begin Result := Arg(cnkIntLit, t, ccPrvalue, 1); end;
+
+var CurT: Integer;   { the template being declared }
+
+{ template <class Names...> : opens the template, returns its type parameters' types }
+function Tmpl(const name: AnsiString): Integer;
+begin
+  CurT := CtDeclScoped(cdkTemplate, CtGlobal, name, 0, cskTemplate);
+  Result := CurT;
+end;
+
+function TP(const name: AnsiString; idx: Integer; pack: Boolean): Integer;
+var p: Integer;
+begin
+  p := CtDecl(cdkTTypeParm, CtDInner[CurT], name, 0);
+  CtDIndex[p] := idx;
+  if pack then CtDFlags[p] := cdfPack;
+  Result := CtTyTParam(p);
+end;
+
+{ the templated function: tmpl's pattern }
+procedure Pattern(ret: Integer; const ps: array of Integer);
+var f: Integer;
+begin
+  f := CtDeclScoped(cdkFunc, CtDInner[CurT], CtDName[CurT], 0, cskFunc);
+  CtDType[f] := CtTyFunc(ret, L(ps), 0, 0, 0);
+  CtDPattern[CurT] := f;
+end;
+
+procedure CallSet(const what: AnsiString; cands, args, explicitArgs: Integer);
+var r: Integer; s: AnsiString;
+begin
+  r := CxoResolve(cands, args, -1, explicitArgs, CtGlobal);
+  if r < 0 then begin WriteLn('refused ', what, ': ', CxoWhy); Exit; end;
+  s := CxbSymbol(r, '');
+  if CxbErr <> '' then WriteLn('refused ', what, ': mangling: ', CxbErr) else WriteLn(s);
+end;
+
+procedure Call(const what: AnsiString; tmpl, args, explicitArgs: Integer);
+begin
+  CallSet(what, L([tmpl]), args, explicitArgs);
+end;
+
+var T, U, Ts, po1, po2, pw1, pw2, pr1, pr2: Integer;
+begin
+  CtReset;
+  i32 := CtTBuiltin[ctbInt]; ch := CtTBuiltin[ctbChar]; dbl := CtTBuiltin[ctbDouble];
+  i64 := CtTBuiltin[ctbLong]; vd := CtTBuiltin[ctbVoid];
+  cci := CtTyCv(ch, CtCvConst);
+
+  t1 := Tmpl('t1'); T := TP('T', 0, False); Pattern(vd, [T]);
+  t2 := Tmpl('t2'); T := TP('T', 0, False); Pattern(vd, [CtTyLRef(CtTyCv(T, CtCvConst))]);
+  t3 := Tmpl('t3'); T := TP('T', 0, False); Pattern(vd, [CtTyPtr(T)]);
+  t4 := Tmpl('t4'); T := TP('T', 0, False); Pattern(vd, [CtTyRRef(T)]);
+  t5 := Tmpl('t5'); T := TP('T', 0, False); U := TP('U', 1, False); Pattern(vd, [T, U]);
+  t6 := Tmpl('t6'); Ts := TP('Ts', 0, True); Pattern(vd, [CtTyPack(Ts)]);
+  { template <class T> struct W {}; W<char>; struct DW : W<long> {} }
+  tmplW := Tmpl('W'); T := TP('T', 0, False);
+  patW := CtDeclScoped(cdkClass, CtDInner[tmplW], 'W', 0, cskClass); CtDPattern[tmplW] := patW;
+  instWc := CxtInstantiateClass(tmplW, L([CtArg(1, ch, -1, -1, 0)]));
+  instWl := CxtInstantiateClass(tmplW, L([CtArg(1, i64, -1, -1, 0)]));
+  dDW := CtDeclScoped(cdkClass, CtGlobal, 'DW', 0, cskClass);
+  CtDBases[dDW] := L([CtBase(CtTyClass(instWl), ctaPublic, False)]);
+  t7 := Tmpl('t7'); T := TP('T', 0, False); Pattern(vd, [CtTySpecial(tmplW, L([CtArg(1, T, -1, -1, 0)]))]);
+  t8 := Tmpl('t8'); T := TP('T', 0, False);
+  Pattern(vd, [CtTyLRef(CtTyCv(CtTySpecial(tmplW, L([CtArg(1, T, -1, -1, 0)])), CtCvConst))]);
+  t9 := Tmpl('t9'); T := TP('T', 0, False); Pattern(vd, [T, T]);
+  { template <class T = int> void t11(T * = nullptr) }
+  t11 := Tmpl('t11'); T := TP('T', 0, False); CtDType[CtTDecl[T]] := i32;
+  Pattern(vd, [CtTyPtr(T)]);
+  prm := CtDecl(cdkParam, CtDInner[CtDPattern[t11]], 'p', 0);
+  CtDBody[prm] := Arg(cnkNullptr, CtTBuiltin[ctbNullptr], ccPrvalue, 0);
+  t12 := Tmpl('t12'); T := TP('T', 0, False); Pattern(T, [i32]);
+
+  Call('t1(1)', t1, L([PR(i32)]), -1);
+  Call('t1(ci)', t1, L([LV(CtTyCv(i32, CtCvConst))]), -1);
+  Call('t1(arr)', t1, L([LV(CtTyArray(i32, 3))]), -1);
+  Call('t1("s")', t1, L([Arg(cnkStrLit, CtTyArray(cci, 2), ccLvalue, 0)]), -1);
+  Call('t2(ci)', t2, L([LV(CtTyCv(i32, CtCvConst))]), -1);
+  Call('t2(arr)', t2, L([LV(CtTyArray(i32, 3))]), -1);
+  Call('t3(&i)', t3, L([PR(CtTyPtr(i32))]), -1);
+  Call('t3(&ci)', t3, L([PR(CtTyPtr(CtTyCv(i32, CtCvConst)))]), -1);
+  Call('t4(i)', t4, L([LV(i32)]), -1);
+  Call('t4(1)', t4, L([PR(i32)]), -1);
+  Call('t5(1, c)', t5, L([PR(i32), PR(ch)]), -1);
+  Call('t6(1, 2.0, c)', t6, L([PR(i32), PR(dbl), PR(ch)]), -1);
+  Call('t6()', t6, L([]), -1);
+  Call('t7(wc)', t7, L([LV(CtTyClass(instWc))]), -1);
+  Call('t8(dw)', t8, L([LV(CtTyClass(dDW))]), -1);
+  Call('t9(1, 2)', t9, L([PR(i32), PR(i32)]), -1);
+  Call('t11()', t11, L([]), -1);
+  Call('t12<double>(1)', t12, L([PR(i32)]), L([CtArg(1, dbl, -1, -1, 0)]));
+  { partial ordering: the more specialized template wins }
+  po1 := Tmpl('po'); T := TP('T', 0, False); Pattern(i32, [T]);
+  po2 := Tmpl('po'); T := TP('T', 0, False); Pattern(i32, [CtTyPtr(T)]);
+  CallSet('po(&i)', L([po1, po2]), L([PR(CtTyPtr(i32))]), -1);
+  pw1 := Tmpl('pw'); T := TP('T', 0, False); Pattern(i32, [T]);
+  pw2 := Tmpl('pw'); T := TP('T', 0, False); Pattern(i32, [CtTySpecial(tmplW, L([CtArg(1, T, -1, -1, 0)]))]);
+  CallSet('pw(wc)', L([pw1, pw2]), L([LV(CtTyClass(instWc))]), -1);
+  pr1 := Tmpl('pr'); T := TP('T', 0, False); Pattern(i32, [CtTyLRef(T)]);
+  pr2 := Tmpl('pr'); T := TP('T', 0, False); Pattern(i32, [CtTyLRef(CtTyCv(T, CtCvConst))]);
+  CallSet('pr(ci)', L([pr1, pr2]), L([LV(CtTyCv(i32, CtCvConst))]), -1);
+  { g++ refuses: T deduced as both int and char }
+  Call('t9(1, c)', t9, L([PR(i32), PR(ch)]), -1);
+end.

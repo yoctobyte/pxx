@@ -20521,6 +20521,24 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/cpp17/abi_bridge.pas $(TESTTMP)/abi_bridge > /dev/null
 	$(TESTTMP)/abi_bridge | diff -u test/cpp17/abi_bridge.expected -
 	tools/expect_same.sh abi_bridge_g++_checked "$$(grep -cxF -f test/cpp17/abi_mangle.expected test/cpp17/abi_bridge.expected)" "17"
+	@# C++17 overload resolution (compiler/cxx_overload.inc): the overload g++ picks, call by call
+	./$(COMPILER) test/cpp17/cxx_overload.pas $(TESTTMP)/cxx_overload > /dev/null
+	$(TESTTMP)/cxx_overload | diff -u test/cpp17/cxx_overload.expected -
+	@if g++ -std=c++17 -w -o $(TESTTMP)/cxx_overload_gxx test/cpp17/cxx_overload_oracle.cpp 2>/dev/null; then \
+	  $(TESTTMP)/cxx_overload_gxx > $(TESTTMP)/cxx_overload_gxx.out && grep -v '^refused' test/cpp17/cxx_overload.expected | diff -u - $(TESTTMP)/cxx_overload_gxx.out || exit 1; \
+	else \
+	  echo "=== cxx_overload: g++ absent, NOT verified ==="; \
+	fi
+	@# C++17 template argument deduction (compiler/cxx_template.inc): each deduced specialization's symbol is one g++ emits
+	./$(COMPILER) test/cpp17/cxx_template.pas $(TESTTMP)/cxx_template > /dev/null
+	$(TESTTMP)/cxx_template | diff -u test/cpp17/cxx_template.expected -
+	@if g++ -std=c++17 -c -o $(TESTTMP)/cxx_template_gxx.o test/cpp17/cxx_template_oracle.cpp 2>/dev/null; then \
+	  nm --defined-only $(TESTTMP)/cxx_template_gxx.o | awk '{print $$3}' | LC_ALL=C sort -u > $(TESTTMP)/cxx_template_gxx.syms; \
+	  grep -v '^refused' test/cpp17/cxx_template.expected | LC_ALL=C sort -u > $(TESTTMP)/cxx_template_ours.syms; \
+	  tools/expect_same.sh cxx_template_g++ "$$(LC_ALL=C comm -12 $(TESTTMP)/cxx_template_ours.syms $(TESTTMP)/cxx_template_gxx.syms | wc -l)" "20" || exit 1; \
+	else \
+	  echo "=== cxx_template: g++ absent, NOT verified ==="; \
+	fi
 	@# static members and namespaces, equal to g++
 	./$(COMPILER) test/cpp_static_namespace.cpp $(TESTTMP)/cpp_statns > /dev/null
 	@if g++ -w -o $(TESTTMP)/cpp_statns_gxx test/cpp_static_namespace.cpp 2>/dev/null; then \

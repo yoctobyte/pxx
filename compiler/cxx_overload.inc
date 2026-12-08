@@ -1,0 +1,638 @@
+{ ============================================================================
+  cxx_overload.inc -- C++17 overload resolution ([over.match], [over.best.ics],
+  [over.ics.rank]) on the model of cxx_ast.inc. Workstream B.
+
+  Entry point:
+    CxoResolve(cands, args, objNode, explicitTArgs, scope): Integer
+      cands: a CtL list of candidate decls (functions; a cdkTemplate one is
+             deduced (CxtDeduce) and competes as its specialization's
+             declaration (CxtSpecialize); include cxx_template.inc first)
+      args:  a CtL list of argument NODES, typed by sema (CtNType, CtNCat)
+      objNode: the implied object argument of a member call, or -1. When it
+             is -1 and a candidate is a non-static member function (operator
+             syntax, a @ b), the FIRST argument is its implied object.
+    Returns the chosen decl, or -1 with CxoWhy saying why (no viable
+    function / ambiguous). For the winner, CxoConvKind[i] / CxoConvDecl[i]
+    say how argument i converts: cxcIdentity, cxcStandard, cxcUser (the
+    constructor or conversion function in CxoConvDecl), cxcEllipsis.
+
+  Expressions never have reference type here: a node's CtNType is the
+  referred type and CtNCat says lvalue / xvalue / prvalue.
+
+  Not yet: list-initialization sequences (a braced argument), templates
+  access control, the -> / () surrogate call
+  functions, and C++20 rewritten candidates (not C++17).
+  ============================================================================ }
+
+const
+  cxcNone = 0; cxcIdentity = 1; cxcStandard = 2; cxcUser = 3; cxcEllipsis = 4;
+  { standard-conversion ranks }
+  cxrExact = 1; cxrPromotion = 2; cxrConversion = 3;
+
+type
+  TCxoIcs = record
+    Kind: Integer;        { cxcNone (not viable) .. cxcEllipsis; cxcIdentity counts as standard }
+    Rank: Integer;        { a standard sequence's rank (for user: its second standard sequence's) }
+    PtrToBool: Boolean;   { a pointer or member pointer converted to bool }
+    Ambiguous: Boolean;   { a user-defined conversion with more than one best way }
+    UserDecl: Integer;    { the constructor or conversion function }
+    BaseFrom, BaseTo: Integer;  { a derived-to-base conversion (class decls), else -1 }
+    BaseIsPtr: Boolean;   { ... of pointers (C* -> B*), not of class values/references }
+    RefBind: Boolean;     { the parameter is a reference }
+    RefRvalue: Boolean;   { an rvalue reference bound to an rvalue }
+    RefLvalueFn: Boolean; { an lvalue reference bound to a function lvalue }
+    RefCv: Integer;       { the cv of the referred-to parameter type }
+    QualTo: Integer;      { a pointer's final type after a qualification conversion (for the
+                            subset rule), -1 if none }
+    QualFrom: Integer;
+  end;
+
+var
+  CxoWhy: AnsiString = '';
+  CxoConvKind, CxoConvDecl: array of Integer;
+
+procedure CxoIcsClear(var s: TCxoIcs);
+begin
+  s.Kind := cxcNone; s.Rank := 0; s.PtrToBool := False; s.Ambiguous := False;
+  s.UserDecl := -1; s.BaseFrom := -1; s.BaseTo := -1; s.BaseIsPtr := False;
+  s.RefBind := False; s.RefRvalue := False; s.RefLvalueFn := False; s.RefCv := 0;
+  s.QualTo := -1; s.QualFrom := -1;
+end;
+
+{ ---- type helpers ---- }
+
+function CxoIsClass(t: Integer): Boolean;
+begin
+  Result := (t >= 0) and (CtTKind[CtUnqual(t)] = ctkClass);
+end;
+
+function CxoClassOf(t: Integer): Integer;
+begin
+  if CxoIsClass(t) then Result := CtTDecl[CtUnqual(t)] else Result := -1;
+end;
+
+function CxoIsEnum(t: Integer): Boolean;
+begin
+  Result := (t >= 0) and (CtTKind[CtUnqual(t)] = ctkEnum);
+end;
+
+function CxoIsScopedEnum(t: Integer): Boolean;
+begin
+  Result := CxoIsEnum(t) and ((CtDFlags[CtTDecl[CtUnqual(t)]] and cdfScopedEnum) <> 0);
+end;
+
+function CxoIsPtr(t: Integer): Boolean;
+begin
+  Result := (t >= 0) and (CtTKind[CtUnqual(t)] = ctkPtr);
+end;
+
+function CxoIsMemPtr(t: Integer): Boolean;
+begin
+  Result := (t >= 0) and (CtTKind[CtUnqual(t)] = ctkMemPtr);
+end;
+
+function CxoIsBuiltin(t, b: Integer): Boolean;
+var u: Integer;
+begin
+  u := CtUnqual(t);
+  Result := (CtTKind[u] = ctkBuiltin) and (CtTB[u] = b);
+end;
+
+function CxoIsNullptrT(t: Integer): Boolean;
+begin
+  Result := CxoIsBuiltin(t, ctbNullptr);
+end;
+
+{ the underlying type of an enum: its fixed type, else int }
+function CxoEnumBase(t: Integer): Integer;
+var d: Integer;
+begin
+  d := CtTDecl[CtUnqual(t)];
+  if (CtDType[d] >= 0) and (CtTKind[CtDType[d]] = ctkBuiltin) then Result := CtDType[d]
+  else Result := CtTBuiltin[ctbInt];
+end;
+
+{ is decl b a base class of decl c (proper, any depth)? }
+function CxoIsBaseOf(b, c: Integer): Boolean;
+var l, i, bt: Integer;
+begin
+  Result := False;
+  if c < 0 then Exit;
+  l := CtDBases[c];
+  for i := 0 to CtListLen(l) - 1 do begin
+    bt := CxoClassOf(CtBType[CtListAt(l, i)]);
+    if (bt = b) or CxoIsBaseOf(b, bt) then begin Result := True; Exit; end;
+  end;
+end;
+
+{ the target of an integral promotion of t, or -1 }
+function CxoPromoted(t: Integer): Integer;
+var u: Integer;
+begin
+  Result := -1;
+  u := CtUnqual(t);
+  if CtTKind[u] = ctkEnum then begin
+    if CxoIsScopedEnum(u) then Exit;
+    Result := CxoPromoted(CxoEnumBase(u));
+    if Result < 0 then Result := CtUnqual(CxoEnumBase(u));
+    Exit;
+  end;
+  if CtTKind[u] <> ctkBuiltin then Exit;
+  case CtTB[u] of
+    ctbBool, ctbChar, ctbSChar, ctbUChar, ctbShort, ctbUShort, ctbChar8, ctbChar16, ctbWChar:
+      Result := CtTBuiltin[ctbInt];
+    ctbChar32: Result := CtTBuiltin[ctbUInt];
+    ctbFloat: Result := CtTBuiltin[ctbDouble];
+  end;
+end;
+
+function CxoIsArith(t: Integer): Boolean;
+begin
+  Result := CtIsArithmetic(CtUnqual(t));
+end;
+
+{ a null pointer constant: an integer literal 0, or an expression of type nullptr_t }
+function CxoIsNullConst(n: Integer): Boolean;
+begin
+  Result := False;
+  if n < 0 then Exit;
+  if CxoIsNullptrT(CtNType[n]) then begin Result := True; Exit; end;
+  Result := (CtNKind[n] = cnkIntLit) and (CtNIVal[n] = 0);
+end;
+
+{ can pointee pf (of a pointer) convert to pointee pt by a qualification
+  conversion? Every level adds cv only, and where cv is added below the
+  top, every level above is const ([conv.qual], the simple rule). }
+function CxoQualConv(pf, pt: Integer; top: Boolean; var allConst: Boolean): Boolean;
+var cf, ct: Integer;
+begin
+  cf := CtTCv[pf]; ct := CtTCv[pt];
+  Result := False;
+  if (cf and not ct) <> 0 then Exit;                       { dropping a qualifier }
+  if (not top) and (cf <> ct) and not allConst then Exit;  { adding below a non-const level }
+  allConst := allConst and ((ct and CtCvConst) <> 0);
+  if (CtTKind[CtUnqual(pf)] = ctkPtr) and (CtTKind[CtUnqual(pt)] = ctkPtr) then
+    Result := CxoQualConv(CtTSub[CtUnqual(pf)], CtTSub[CtUnqual(pt)], False, allConst)
+  else
+    Result := CtUnqual(pf) = CtUnqual(pt);
+end;
+
+{ ---- standard conversion sequences ([conv], [over.ics.scs]) ---- }
+
+{ from (type f, expression n for the null-pointer-constant check) to type t;
+  f has had no lvalue transformation yet }
+procedure CxoStandard(f, n, t: Integer; var s: TCxoIcs);
+var uf, ut, pf, pt: Integer; allConst: Boolean;
+begin
+  CxoIcsClear(s);
+  uf := CtUnqual(f); ut := CtUnqual(t);
+  { lvalue transformations: array-to-pointer, function-to-pointer (exact) }
+  if CtTKind[uf] = ctkArray then uf := CtTyPtr(CtTSub[uf])
+  else if CtTKind[uf] = ctkFunc then uf := CtTyPtr(uf);
+  if uf = ut then begin
+    s.Kind := cxcStandard; s.Rank := cxrExact; Exit;
+  end;
+  { pointers }
+  if CtTKind[ut] = ctkPtr then begin
+    if (n >= 0) and CxoIsNullConst(n) and (CxoIsNullptrT(uf) or CtIsIntegral(uf)) then begin
+      s.Kind := cxcStandard; s.Rank := cxrConversion; Exit;
+    end;
+    if CtTKind[uf] <> ctkPtr then Exit;
+    pf := CtTSub[uf]; pt := CtTSub[ut];
+    allConst := True;
+    if CxoQualConv(pf, pt, True, allConst) then begin
+      { a qualification adjustment: exact rank }
+      s.Kind := cxcStandard; s.Rank := cxrExact; s.QualFrom := uf; s.QualTo := ut; Exit;
+    end;
+    if (CtTCv[pf] and not CtTCv[pt]) <> 0 then Exit;
+    if CxoIsBuiltin(pt, ctbVoid) and (CtTKind[CtUnqual(pf)] <> ctkFunc) then begin
+      s.Kind := cxcStandard; s.Rank := cxrConversion;
+      s.BaseFrom := -2; s.BaseTo := -2;   { X* -> void*: ranks below any base conversion }
+      s.BaseIsPtr := True; Exit;
+    end;
+    if CxoIsClass(pf) and CxoIsClass(pt) and CxoIsBaseOf(CxoClassOf(pt), CxoClassOf(pf)) then begin
+      s.Kind := cxcStandard; s.Rank := cxrConversion;
+      s.BaseFrom := CxoClassOf(pf); s.BaseTo := CxoClassOf(pt); s.BaseIsPtr := True; Exit;
+    end;
+    Exit;
+  end;
+  if CtTKind[ut] = ctkMemPtr then begin
+    if (n >= 0) and CxoIsNullConst(n) and (CxoIsNullptrT(uf) or CtIsIntegral(uf)) then begin
+      s.Kind := cxcStandard; s.Rank := cxrConversion; Exit;
+    end;
+    Exit;   { B::* -> D::* not yet }
+  end;
+  { bool: from arithmetic, unscoped enum, pointer, member pointer }
+  if CxoIsBuiltin(ut, ctbBool) then begin
+    if CxoIsArith(uf) or (CxoIsEnum(uf) and not CxoIsScopedEnum(uf)) then begin
+      s.Kind := cxcStandard; s.Rank := cxrConversion; Exit;
+    end;
+    if (CtTKind[uf] = ctkPtr) or (CtTKind[uf] = ctkMemPtr) then begin
+      s.Kind := cxcStandard; s.Rank := cxrConversion; s.PtrToBool := True; Exit;
+    end;
+    Exit;
+  end;
+  { arithmetic }
+  if CxoIsArith(ut) then begin
+    if CxoIsEnum(uf) and CxoIsScopedEnum(uf) then Exit;
+    if not (CxoIsArith(uf) or CxoIsEnum(uf)) then Exit;
+    if CxoPromoted(uf) = ut then begin s.Kind := cxcStandard; s.Rank := cxrPromotion; Exit; end;
+    s.Kind := cxcStandard; s.Rank := cxrConversion; Exit;
+  end;
+  { nullptr_t from a null pointer constant of type nullptr_t is identity (above) }
+end;
+
+{ ---- user-defined conversions ([over.ics.user], [over.match.copy]) ---- }
+
+procedure CxoIcs(f, cat, n, t: Integer; allowUser: Boolean; var s: TCxoIcs); forward;
+function CxoBetterIcs(const a, b: TCxoIcs): Integer; forward;
+procedure CxoObjIcs(objType, objCat, d: Integer; var s: TCxoIcs); forward;
+
+{ the parameter types of a function decl's type }
+function CxoParams(d: Integer): Integer;
+begin
+  Result := CtTList[CtDType[d]];
+end;
+
+{ the first member of class c's scope, or -1 }
+function CxoMembers(c: Integer): Integer;
+begin
+  if (c < 0) or (CtDInner[c] < 0) then Result := -1 else Result := CtSFirst[CtDInner[c]];
+end;
+
+{ the number of parameters of d without a default argument }
+function CxoRequired(d: Integer): Integer;
+var m, n: Integer;
+begin
+  n := CtListLen(CxoParams(d));
+  Result := n;
+  if CtDInner[d] < 0 then Exit;
+  Result := 0;
+  m := CtSFirst[CtDInner[d]];
+  while m >= 0 do begin
+    if (CtDKind[m] = cdkParam) and (CtDBody[m] < 0) then Result := Result + 1;
+    if (CtDKind[m] = cdkParam) and (CtDBody[m] >= 0) then Break;
+    m := CtDNextInScope[m];
+  end;
+  if Result > n then Result := n;
+end;
+
+{ from a source (type f, category cat) to class or non-class t through one
+  constructor of t's class or one conversion function of f's class. Picking
+  the function is itself overload resolution ([over.match.copy]): compare
+  the first conversions (the argument to the constructor's parameter, or
+  the source object to the conversion function's implied object), and only
+  between conversion functions that tie, the second standard conversion
+  (the function's result to t). }
+procedure CxoUser(f, cat, n, t: Integer; var s: TCxoIcs);
+var m, c, rt, nb, cmp: Integer; first, second, bestFirst, bestSecond: TCxoIcs; bestDecl: Integer;
+
+  procedure Offer(d: Integer; const fi, se: TCxoIcs);
+  begin
+    if bestDecl < 0 then begin
+      bestDecl := d; bestFirst := fi; bestSecond := se; nb := 1; Exit;
+    end;
+    cmp := CxoBetterIcs(fi, bestFirst);
+    if cmp = 0 then begin
+      { both conversion functions: their second conversions decide }
+      if ((CtDFlags[d] and cdfConv) <> 0) and ((CtDFlags[bestDecl] and cdfConv) <> 0) then
+        cmp := CxoBetterIcs(se, bestSecond);
+    end;
+    if cmp > 0 then begin bestDecl := d; bestFirst := fi; bestSecond := se; nb := 1; end
+    else if cmp = 0 then nb := nb + 1;
+  end;
+
+begin
+  CxoIcsClear(s);
+  bestDecl := -1; nb := 0;
+  CxoIcsClear(bestFirst); CxoIcsClear(bestSecond);
+  { converting constructors of t }
+  c := CxoClassOf(t);
+  m := CxoMembers(c);
+  while m >= 0 do begin
+    if (CtDKind[m] = cdkFunc) and ((CtDFlags[m] and cdfCtor) <> 0) and ((CtDFlags[m] and cdfExplicit) = 0)
+       and (CtDType[m] >= 0) and (CtListLen(CxoParams(m)) >= 1) and (CxoRequired(m) <= 1) then begin
+      CxoIcs(f, cat, n, CtListAt(CxoParams(m), 0), False, first);
+      if first.Kind <> cxcNone then begin
+        CxoIcsClear(second); second.Kind := cxcStandard; second.Rank := cxrExact;
+        Offer(m, first, second);
+      end;
+    end;
+    m := CtDNextInScope[m];
+  end;
+  { conversion functions of f's class }
+  c := CxoClassOf(f);
+  m := CxoMembers(c);
+  while m >= 0 do begin
+    if (CtDKind[m] = cdkFunc) and ((CtDFlags[m] and cdfConv) <> 0) and ((CtDFlags[m] and cdfExplicit) = 0)
+       and (CtDType[m] >= 0) then begin
+      CxoObjIcs(f, cat, m, first);
+      if first.Kind <> cxcNone then begin
+        rt := CtTSub[CtDType[m]];
+        if CtIsRef(rt) then CxoIcs(CtNonRef(rt), ccLvalue, -1, t, False, second)
+        else CxoIcs(rt, ccPrvalue, -1, t, False, second);
+        if second.Kind <> cxcNone then Offer(m, first, second);
+      end;
+    end;
+    m := CtDNextInScope[m];
+  end;
+  if bestDecl < 0 then Exit;
+  { a deleted function still wins and makes the call ill-formed later }
+  s := bestSecond;
+  s.Kind := cxcUser; s.UserDecl := bestDecl;
+  s.Ambiguous := nb > 1;
+end;
+
+{ ---- implicit conversion sequences ([over.best.ics]) ---- }
+
+{ cv of a type; an array's is its element's ([basic.type.qualifier]) }
+function CxoCv(t: Integer): Integer;
+begin
+  if CtTKind[t] = ctkArray then Result := CxoCv(CtTSub[t]) else Result := CtTCv[t];
+end;
+
+{ t without cv, an array's element too }
+function CxoNoCv(t: Integer): Integer;
+begin
+  if CtTKind[t] = ctkArray then Result := CtTyArray(CxoNoCv(CtTSub[t]), CtTN[t]) else Result := CtUnqual(t);
+end;
+
+{ reference-related: same type or a base class, ignoring cv }
+function CxoRefRelated(t1, t2: Integer): Boolean;
+var u1, u2: Integer;
+begin
+  u1 := CxoNoCv(t1); u2 := CxoNoCv(t2);
+  Result := (u1 = u2) or (CxoIsClass(u1) and CxoIsClass(u2) and CxoIsBaseOf(CxoClassOf(u1), CxoClassOf(u2)));
+end;
+
+{ reference-compatible: related and cv1 >= cv2 }
+function CxoRefCompatible(t1, t2: Integer): Boolean;
+begin
+  Result := CxoRefRelated(t1, t2) and ((CxoCv(t2) and not CxoCv(t1)) = 0);
+end;
+
+procedure CxoIcs(f, cat, n, t: Integer; allowUser: Boolean; var s: TCxoIcs);
+var target: Integer; isRval: Boolean;
+begin
+  CxoIcsClear(s);
+  if CtIsRef(t) then begin
+    target := CtNonRef(t);
+    isRval := CtTKind[t] = ctkRRef;
+    { binds directly: an lvalue (to T&, const T&) or an rvalue (to const T&, T&&) that is reference-compatible }
+    if CxoRefCompatible(target, f) and
+       ( ((cat = ccLvalue) and ((not isRval) or (CtTKind[CtUnqual(f)] = ctkFunc)))
+         or ((cat <> ccLvalue) and (isRval or ((CtTCv[target] and CtCvConst) <> 0) and ((CtTCv[target] and CtCvVolatile) = 0))) ) then begin
+      s.Kind := cxcStandard; s.Rank := cxrExact;
+      if CxoNoCv(target) <> CxoNoCv(f) then begin
+        s.Rank := cxrConversion; s.BaseFrom := CxoClassOf(f); s.BaseTo := CxoClassOf(target);
+      end;
+      s.RefBind := True; s.RefCv := CxoCv(target);
+      s.RefRvalue := isRval and (cat <> ccLvalue);
+      s.RefLvalueFn := (not isRval) and (CtTKind[CtUnqual(f)] = ctkFunc);
+      Exit;
+    end;
+    { otherwise a temporary: only const non-volatile lvalue references and
+      rvalue references, and not from a reference-related lvalue to T&& }
+    if not (isRval or (((CtTCv[target] and CtCvConst) <> 0) and ((CtTCv[target] and CtCvVolatile) = 0))) then Exit;
+    if isRval and CxoRefRelated(target, f) and (cat = ccLvalue) then Exit;
+    if CxoRefRelated(target, f) and ((CtTCv[f] and not CtTCv[target]) <> 0) then Exit;
+    CxoIcs(f, cat, n, CtUnqual(target), allowUser, s);
+    if s.Kind = cxcNone then Exit;
+    s.RefBind := True; s.RefCv := CtTCv[target];
+    s.RefRvalue := isRval;
+    Exit;
+  end;
+  { a class target: copy from the same class, derived-to-base, else user-defined }
+  if CxoIsClass(t) then begin
+    if CxoIsClass(f) and (CxoClassOf(f) = CxoClassOf(t)) then begin
+      s.Kind := cxcStandard; s.Rank := cxrExact; Exit;
+    end;
+    if CxoIsClass(f) and CxoIsBaseOf(CxoClassOf(t), CxoClassOf(f)) then begin
+      s.Kind := cxcStandard; s.Rank := cxrConversion;
+      s.BaseFrom := CxoClassOf(f); s.BaseTo := CxoClassOf(t); Exit;
+    end;
+    if allowUser then CxoUser(f, cat, n, t, s);
+    Exit;
+  end;
+  { a non-class target from a class source: a conversion function }
+  if CxoIsClass(f) then begin
+    if allowUser then CxoUser(f, cat, n, t, s);
+    Exit;
+  end;
+  CxoStandard(f, n, t, s);
+end;
+
+{ ---- ranking ([over.ics.rank]) ---- }
+
+{ is cv a a proper subset of cv b? }
+function CxoCvLess(a, b: Integer): Boolean;
+begin
+  Result := (a <> b) and ((a and not b) = 0);
+end;
+
+{ +1: a is better than b, -1: worse, 0: indistinguishable }
+function CxoBetterIcs(const a, b: TCxoIcs): Integer;
+var ka, kb: Integer;
+begin
+  Result := 0;
+  ka := a.Kind; kb := b.Kind;
+  if ka = cxcIdentity then ka := cxcStandard;
+  if kb = cxcIdentity then kb := cxcStandard;
+  if ka <> kb then begin
+    if ka < kb then Result := 1 else Result := -1;
+    Exit;
+  end;
+  if ka = cxcUser then begin
+    { only comparable through the same conversion function or constructor }
+    if (a.UserDecl <> b.UserDecl) or a.Ambiguous or b.Ambiguous then Exit;
+  end;
+  if ka = cxcEllipsis then Exit;
+  { rank }
+  if a.Rank <> b.Rank then begin
+    if a.Rank < b.Rank then Result := 1 else Result := -1;
+    Exit;
+  end;
+  { a conversion that does not convert a pointer to bool is better than one that does }
+  if a.PtrToBool <> b.PtrToBool then begin
+    if b.PtrToBool then Result := 1 else Result := -1;
+    Exit;
+  end;
+  { derived-to-base: to the nearer base is better; X* -> void* is worst }
+  if (a.BaseFrom <> -1) and (b.BaseFrom <> -1) and (a.BaseFrom = b.BaseFrom) and (a.BaseTo <> b.BaseTo) then begin
+    if b.BaseTo = -2 then begin Result := 1; Exit; end;
+    if a.BaseTo = -2 then begin Result := -1; Exit; end;
+    if CxoIsBaseOf(b.BaseTo, a.BaseTo) then begin Result := 1; Exit; end;
+    if CxoIsBaseOf(a.BaseTo, b.BaseTo) then begin Result := -1; Exit; end;
+  end;
+  { qualification: a's target is less cv-qualified (same underlying type) }
+  if (a.QualTo >= 0) and (b.QualTo >= 0) and (a.QualFrom = b.QualFrom) and (a.QualTo <> b.QualTo) then begin
+    if CxoCvLess(CtTCv[CtTSub[a.QualTo]], CtTCv[CtTSub[b.QualTo]]) then begin Result := 1; Exit; end;
+    if CxoCvLess(CtTCv[CtTSub[b.QualTo]], CtTCv[CtTSub[a.QualTo]]) then begin Result := -1; Exit; end;
+  end;
+  { identity is better than a qualification adjustment }
+  if (a.QualTo >= 0) <> (b.QualTo >= 0) then begin
+    if a.QualTo < 0 then Result := 1 else Result := -1;
+    Exit;
+  end;
+  { reference bindings }
+  if a.RefBind and b.RefBind then begin
+    if a.RefRvalue <> b.RefRvalue then begin
+      if a.RefRvalue then Result := 1 else Result := -1;
+      Exit;
+    end;
+    if a.RefLvalueFn <> b.RefLvalueFn then begin
+      if a.RefLvalueFn then Result := 1 else Result := -1;
+      Exit;
+    end;
+    if CxoCvLess(a.RefCv, b.RefCv) then begin Result := 1; Exit; end;
+    if CxoCvLess(b.RefCv, a.RefCv) then begin Result := -1; Exit; end;
+  end;
+end;
+
+{ ---- candidates ---- }
+
+{ a non-static member function (it has an implied object parameter) }
+function CxoIsMemberFn(d: Integer): Boolean;
+var s: Integer;
+begin
+  s := CtDScope[d];
+  while (s >= 0) and (CtSKind[s] = cskTemplate) do s := CtSParent[s];
+  Result := (s >= 0) and (CtSKind[s] = cskClass) and ((CtDFlags[d] and cdfStatic) = 0)
+    and ((CtDFlags[d] and cdfCtor) = 0);
+end;
+
+{ the implied object parameter's ICS ([over.match.funcs]): obj of class
+  type, cv-qualified, to `cv C&` (or && with a && ref-qualifier); without
+  a ref-qualifier an rvalue binds too }
+procedure CxoObjIcs(objType, objCat, d: Integer; var s: TCxoIcs);
+var ft, cls, pt: Integer;
+begin
+  CxoIcsClear(s);
+  ft := CtDType[d];
+  cls := CtTyClass(CtSOwner[CtDScope[d]]);
+  pt := CtTyCv(cls, CtTCv[ft]);
+  if CtTRefQ[ft] = 2 then CxoIcs(objType, objCat, -1, CtTyRRef(pt), False, s)
+  else if CtTRefQ[ft] = 1 then CxoIcs(objType, objCat, -1, CtTyLRef(pt), False, s)
+  else begin
+    { no ref-qualifier: as `cv C&`, but an rvalue may bind }
+    if objCat = ccLvalue then CxoIcs(objType, objCat, -1, CtTyLRef(pt), False, s)
+    else CxoIcs(objType, ccLvalue, -1, CtTyLRef(pt), False, s);
+    if s.Kind <> cxcNone then s.RefRvalue := False;
+  end;
+end;
+
+var
+  CxoCandIcs: array of TCxoIcs;    { candidates x (1 + args): slot 0 the implied object }
+  CxoCandN, CxoCandW: Integer;
+
+{ fill row r for decl d; False when not viable }
+function CxoRow(r, d, args, objNode: Integer): Boolean;
+var np, na, i, k, first, n, pt: Integer; variadic, member, objFromArgs: Boolean;
+begin
+  Result := False;
+  for i := 0 to CxoCandW - 1 do CxoIcsClear(CxoCandIcs[r * CxoCandW + i]);
+  np := CtListLen(CxoParams(d));
+  na := CtListLen(args);
+  variadic := (CtTFlags[CtDType[d]] and ctfVariadic) <> 0;
+  member := CxoIsMemberFn(d);
+  objFromArgs := member and (objNode < 0);
+  first := 0;
+  if objFromArgs then begin
+    if na < 1 then Exit;
+    n := CtListAt(args, 0);
+    CxoObjIcs(CtNType[n], CtNCat[n], d, CxoCandIcs[r * CxoCandW]);
+    if CxoCandIcs[r * CxoCandW].Kind = cxcNone then Exit;
+    first := 1;
+  end else if member and (objNode >= 0) then begin
+    CxoObjIcs(CtNType[objNode], CtNCat[objNode], d, CxoCandIcs[r * CxoCandW]);
+    if CxoCandIcs[r * CxoCandW].Kind = cxcNone then Exit;
+  end;
+  if na - first > np then begin if not variadic then Exit; end;
+  if na - first < CxoRequired(d) then Exit;
+  for i := first to na - 1 do begin
+    n := CtListAt(args, i);
+    k := r * CxoCandW + 1 + i;
+    if i - first < np then begin
+      pt := CtListAt(CxoParams(d), i - first);
+      CxoIcs(CtNType[n], CtNCat[n], n, pt, True, CxoCandIcs[k]);
+      if CxoCandIcs[k].Kind = cxcNone then Exit;
+    end else begin
+      CxoIcsClear(CxoCandIcs[k]);
+      CxoCandIcs[k].Kind := cxcEllipsis;
+    end;
+  end;
+  Result := True;
+end;
+
+{ +1 if candidate row a is better than row b ([over.match.best]) }
+function CxoBetterRow(a, da, b, db, na: Integer): Boolean;
+var i, c, better: Integer; ta, tb: Boolean;
+begin
+  Result := False;
+  better := 0;
+  for i := 0 to na do begin
+    c := CxoBetterIcs(CxoCandIcs[a * CxoCandW + i], CxoCandIcs[b * CxoCandW + i]);
+    if c < 0 then Exit;
+    if c > 0 then better := 1;
+  end;
+  if better > 0 then begin Result := True; Exit; end;
+  { a non-template is better than a template specialization }
+  ta := (CtDFlags[da] and cdfInstantiated) <> 0;
+  tb := (CtDFlags[db] and cdfInstantiated) <> 0;
+  if (not ta) and tb then begin Result := True; Exit; end;
+  { two function template specializations: the more specialized template }
+  if ta and tb and (CtDPattern[da] >= 0) and (CtDPattern[db] >= 0)
+     and (CtDKind[CtDPattern[da]] = cdkTemplate) and (CtDKind[CtDPattern[db]] = cdkTemplate) then
+    Result := CxtMoreSpecialized(CtDPattern[da], CtDPattern[db], na);
+end;
+
+function CxoResolve(cands, args, objNode, explicitTArgs, scope: Integer): Integer;
+var nc, na, i, j, best, d: Integer; viable: array of Boolean; decls: array of Integer;
+begin
+  Result := -1;
+  CxoWhy := '';
+  nc := CtListLen(cands);
+  na := CtListLen(args);
+  CxoCandW := na + 1;
+  CxoCandN := nc;
+  SetLength(CxoCandIcs, nc * CxoCandW + 1);
+  SetLength(viable, nc); SetLength(decls, nc);
+  for i := 0 to nc - 1 do begin
+    d := CtListAt(cands, i);
+    decls[i] := d;
+    viable[i] := False;
+    if CtDKind[d] = cdkTemplate then begin
+      { deduce, then compete as the specialization's declaration }
+      if CxoIsMemberFn(CtDPattern[d]) and (objNode < 0) then Continue;   { operator syntax: not yet }
+      j := CxtDeduce(d, explicitTArgs, args);
+      if j < 0 then Continue;
+      d := CxtSpecialize(d, j);
+      decls[i] := d;
+    end else if explicitTArgs >= 0 then Continue;   { f<int>(x) names templates only }
+    if (CtDKind[d] <> cdkFunc) or (CtDType[d] < 0) then Continue;
+    viable[i] := CxoRow(i, d, args, objNode);
+  end;
+  best := -1;
+  for i := 0 to nc - 1 do
+    if viable[i] then begin
+      if best < 0 then best := i
+      else if CxoBetterRow(i, decls[i], best, decls[best], na) then best := i;
+    end;
+  if best < 0 then begin CxoWhy := 'no viable function'; Exit; end;
+  for j := 0 to nc - 1 do
+    if viable[j] and (j <> best) and not CxoBetterRow(best, decls[best], j, decls[j], na) then begin
+      CxoWhy := 'ambiguous'; Exit;
+    end;
+  for i := 1 to na do
+    if CxoCandIcs[best * CxoCandW + i].Ambiguous then begin
+      CxoWhy := 'ambiguous conversion of argument ' + CtIntS(i); Exit;
+    end;
+  SetLength(CxoConvKind, na); SetLength(CxoConvDecl, na);
+  for i := 0 to na - 1 do begin
+    CxoConvKind[i] := CxoCandIcs[best * CxoCandW + 1 + i].Kind;
+    if (CxoConvKind[i] = cxcStandard) and (CxoCandIcs[best * CxoCandW + 1 + i].Rank = cxrExact)
+       and not CxoCandIcs[best * CxoCandW + 1 + i].RefBind then CxoConvKind[i] := cxcIdentity;
+    CxoConvDecl[i] := CxoCandIcs[best * CxoCandW + 1 + i].UserDecl;
+  end;
+  Result := decls[best];
+end;

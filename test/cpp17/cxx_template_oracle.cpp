@@ -1,0 +1,36 @@
+// The g++ oracle for cxx_template.pas: each call deduces a specialization;
+// the harness deduces the same ones and prints their symbols, which must be
+// among the specializations g++ emits for this file (nm).
+template <class T> void t1(T) {}
+template <class T> void t2(const T &) {}
+template <class T> void t3(T *) {}
+template <class T> void t4(T &&) {}
+template <class T, class U> void t5(T, U) {}
+template <class... Ts> void t6(Ts...) {}
+template <class T> struct W {};
+template <class T> void t7(W<T>) {}
+struct DW : W<long> {};
+template <class T> void t8(const W<T> &) {}
+template <class T> void t9(T, T) {}
+template <class T = int> void t11(T * = nullptr) {}
+template <class T> T t12(int) { return T(); }
+template <class T> int po(T) { return 1; }
+template <class T> int po(T *) { return 2; }
+template <class T> int pw(T) { return 1; }
+template <class T> int pw(W<T>) { return 2; }
+template <class T> int pr(T &) { return 1; }
+template <class T> int pr(const T &) { return 2; }
+void calls() {
+  int i = 0; const int ci = 0; int arr[3]; DW dw; W<char> wc;
+  t1(1); t1(ci); t1(arr); t1("s");
+  t2(ci); t2(arr);
+  t3(&i); t3(&ci);
+  t4(i); t4(1);
+  t5(1, 'c');
+  t6(1, 2.0, 'c'); t6();
+  t7(wc); t8(dw);
+  t9(1, 2);
+  t11();
+  t12<double>(1);
+  po(&i); pw(wc); pr(ci);
+}

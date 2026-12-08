@@ -1,0 +1,26 @@
+f int 1
+f float 2
+f char 1
+h strlit 1
+p int* 1
+k C* 2
+r lvalue 1
+r rvalue 2
+r2 rvalue 1
+r2 lvalue 2
+u int 1
+v T 1
+n 0 2
+n nullptr 1
+e enum 1
+q int* 2
+w int 1
+m nonconst 1
+m const 2
+kb C 2
+x short 2
+y char 2
+z rvalue 2
+z lvalue 1
+refused x2 short: ambiguous
+refused k int: no viable function
