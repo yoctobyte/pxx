@@ -4884,6 +4884,25 @@ begin
         elemTk := IntToTypeKind(SymTR[ASTIVal[ASTLeft[node]]].PtrBaseTk);
         recId := SymTR[ASTIVal[ASTLeft[node]]].PtrBaseRec;
       end;
+    end
+    { `*(T **)e` -- the same question asked of a CAST, whose alias row carries
+      the depth the variable's SymTR does above. It fell to the 1-byte default,
+      so `(*(void ***)e)[2]` read 2 bytes past the table instead of 16: the
+      Itanium vtable call `((what_fn)(*(void ***)obj)[2])(obj)` jumped to a
+      pointer assembled from two neighbouring slots.
+      bug-c-a-subscript-of-a-dereferenced-pointer-cast-steps-bytes }
+    else if CProgramMode and (ASTLeft[node] >= 0) and
+            (ASTKind[ASTLeft[node]] = AN_PTR_CAST) and
+            (ASTIVal[ASTLeft[node]] >= 0) and (ASTIVal[ASTLeft[node]] < AliasCount) and
+            (AliasPtrDepth[ASTIVal[ASTLeft[node]]] >= 2) then
+    begin
+      if AliasPtrDepth[ASTIVal[ASTLeft[node]]] > 2 then
+        elemTk := tyPointer
+      else
+      begin
+        elemTk := IntToTypeKind(AliasPtrBaseTk[ASTIVal[ASTLeft[node]]]);
+        recId := AliasPtrBaseRec[ASTIVal[ASTLeft[node]]];
+      end;
     end;
   end
   else if (ASTKind[node] = AN_INDEX) and (ASTLeft[node] >= 0) and
