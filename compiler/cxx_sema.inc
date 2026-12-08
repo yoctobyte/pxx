@@ -1,0 +1,1984 @@
+{ ============================================================================
+  cxx_sema.inc -- the C++17 frontend's semantic analysis (workstream A).
+
+  After cxx_parse*.inc has built decls and syntax trees, sema walks every
+  function body and variable initializer and
+  - binds each name to its decl (CtNDecl), honouring the point of
+    declaration of locals and the class scope of out-of-line members;
+  - gives each expression its type (CtNType, never a reference: a reference
+    shows as the referred type plus CtNCat = lvalue/xvalue) and category;
+  - picks the function of each call and overloaded operator through
+    cxx_overload.inc (CxoResolve), and appends default arguments;
+  - makes every implicit conversion explicit: a cnkCast with CtNIVal = 6
+    (cxcImplicit) whose CtNType is the target. A target of reference type
+    means "bind": the emitter takes the operand's address (materializing a
+    temporary for a prvalue);
+  - turns object construction into cnkConstruct (CtNDecl = the constructor,
+    -1 = the implicit default/copy one, kids = converted arguments).
+
+  The rewriting is in place: a node that needs wrapping is cloned and the
+  original handle becomes the wrapper, so parents never need fixing.
+
+  Entry point: CxsAnalyze (after CxxParse17). Not yet: templates bodies
+  (instantiation), lambdas, exceptions, range-for over classes, operator->.
+  ============================================================================ }
+
+const
+  cxcImplicit = 6;   { cnkCast CtNIVal of a sema-made conversion }
+
+var
+  CxsFn: Integer = -1;        { the function being analysed }
+  CxsThisCls: Integer = -1;   { its class, when it is a non-static member }
+  CxsThisCv: Integer = 0;
+  CxsScope: Integer = -1;     { the innermost scope at the node being analysed }
+  CxsUneval: Integer = 0;     { > 0 inside sizeof/decltype/noexcept }
+  CxsDone: array of Boolean;  { node already analysed (shared default arguments) }
+  CxsUsed: array of Boolean;  { decl is referenced (for the emitter) }
+
+procedure CxsExpr(n: Integer); forward;
+procedure CxsStmt(n: Integer); forward;
+procedure CxsConvert(n, t: Integer); forward;
+procedure CxsConvertArg(n, pt, kind, udecl: Integer); forward;
+function CxsConstructNode(tok, cls, args: Integer; direct: Boolean): Integer; forward;
+
+procedure CxsError(n: Integer; const msg: AnsiString);
+begin
+  if (n >= 0) and (n < CtNN_) and (CtNTok[n] >= 0) then CpP := CtNTok[n];
+  CpError(msg);
+end;
+
+var
+  CxsWork: array of Integer;   { functions/variables to analyse }
+  CxsWorkN: Integer = 0;
+
+procedure CxsMarkUsed(d: Integer);
+var i: Integer;
+begin
+  if d < 0 then Exit;
+  if d >= Length(CxsUsed) then
+  begin
+    i := Length(CxsUsed);
+    SetLength(CxsUsed, CtDN + 1024);
+    while i < Length(CxsUsed) do begin CxsUsed[i] := False; Inc(i); end;
+  end;
+  if CxsUsed[d] then Exit;
+  CxsUsed[d] := True;
+  if CxsWorkN >= Length(CxsWork) then SetLength(CxsWork, CxsWorkN * 2 + 64);
+  CxsWork[CxsWorkN] := d;
+  Inc(CxsWorkN);
+end;
+
+function CxsIsUsed(d: Integer): Boolean;
+begin
+  Result := (d >= 0) and (d < Length(CxsUsed)) and CxsUsed[d];
+end;
+
+{ ---------------------------------------------------------------- nodes }
+
+function CxsClone(n: Integer): Integer;
+var m: Integer;
+begin
+  m := CtNode(CtNKind[n], CtNTok[n]);
+  CtNA[m] := CtNA[n]; CtNB[m] := CtNB[n]; CtNC[m] := CtNC[n];
+  CtNKid[m] := CtNKid[n];
+  CtNType[m] := CtNType[n]; CtNType2[m] := CtNType2[n]; CtNCat[m] := CtNCat[n];
+  CtNDecl[m] := CtNDecl[n]; CtNQual[m] := CtNQual[n]; CtNTArgs[m] := CtNTArgs[n];
+  CtNList[m] := CtNList[n]; CtNScope[m] := CtNScope[n];
+  CtNIVal[m] := CtNIVal[n]; CtNFVal[m] := CtNFVal[n];
+  CtNStr[m] := CtNStr[n]; CtNOp[m] := CtNOp[n];
+  Result := m;
+end;
+
+{ n becomes a node of kind k whose A is (a copy of) the old n; CtNNext stays }
+procedure CxsWrap(n, k: Integer);
+var m: Integer;
+begin
+  m := CxsClone(n);
+  CtNKind[n] := k;
+  CtNA[n] := m; CtNB[n] := -1; CtNC[n] := -1; CtNKid[n] := -1;
+  CtNType2[n] := -1; CtNDecl[n] := -1; CtNQual[n] := -1; CtNTArgs[n] := -1;
+  CtNList[n] := -1; CtNIVal[n] := 0; CtNStr[n] := ''; CtNOp[n] := '';
+  if n >= Length(CxsDone) then SetLength(CxsDone, CtNN_ + 1024);
+  if m >= Length(CxsDone) then SetLength(CxsDone, CtNN_ + 1024);
+  CxsDone[m] := True;
+  CxsDone[n] := True;
+end;
+
+procedure CxsSetDone(n: Integer);
+begin
+  if n >= Length(CxsDone) then SetLength(CxsDone, CtNN_ + 1024);
+  CxsDone[n] := True;
+end;
+
+function CxsIsDone(n: Integer): Boolean;
+begin
+  Result := (n < Length(CxsDone)) and CxsDone[n];
+end;
+
+function CxsKids(n: Integer): Integer;
+var items: array of Integer; k, c: Integer;
+begin
+  c := 0;
+  SetLength(items, 8);
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    if c >= Length(items) then SetLength(items, c * 2);
+    items[c] := k;
+    Inc(c);
+    k := CtNNext[k];
+  end;
+  Result := CtListFrom(items, c);
+end;
+
+procedure CxsAppendKid(n, k: Integer);
+var c: Integer;
+begin
+  CtNNext[k] := -1;
+  if CtNKid[n] < 0 then begin CtNKid[n] := k; Exit; end;
+  c := CtNKid[n];
+  while CtNNext[c] >= 0 do c := CtNNext[c];
+  CtNNext[c] := k;
+end;
+
+{ ---------------------------------------------------------------- types }
+
+function CxsIsClassT(t: Integer): Boolean;
+begin
+  Result := (t >= 0) and (CtTKind[t] = ctkClass);
+end;
+
+function CxsClassOf(t: Integer): Integer;
+begin
+  if CxsIsClassT(t) then Result := CtTDecl[t] else Result := -1;
+end;
+
+function CxsIsPtr(t: Integer): Boolean;
+begin
+  Result := (t >= 0) and (CtTKind[t] = ctkPtr);
+end;
+
+function CxsIsBuiltin(t, b: Integer): Boolean;
+begin
+  t := CtUnqual(t);
+  Result := (t >= 0) and (CtTKind[t] = ctkBuiltin) and (CtTB[t] = b);
+end;
+
+function CxsIsVoid(t: Integer): Boolean;
+begin
+  Result := CxsIsBuiltin(t, ctbVoid);
+end;
+
+function CxsIsScalarArith(t: Integer): Boolean;
+begin
+  t := CtUnqual(t);
+  Result := (t >= 0) and (CtIsArithmetic(t) or (CtTKind[t] = ctkEnum));
+end;
+
+{ the integral promotion of an arithmetic/enum type }
+function CxsPromote(t: Integer): Integer;
+begin
+  t := CtUnqual(t);
+  if CtTKind[t] = ctkEnum then
+  begin
+    Result := CtTBuiltin[ctbInt];
+    Exit;
+  end;
+  Result := t;
+  if CtTKind[t] <> ctkBuiltin then Exit;
+  case CtTB[t] of
+    ctbBool, ctbChar, ctbSChar, ctbUChar, ctbShort, ctbUShort, ctbChar8, ctbChar16:
+      Result := CtTBuiltin[ctbInt];
+    ctbWChar, ctbChar32: Result := CtTBuiltin[ctbUInt];
+  end;
+end;
+
+function CxsRankOf(t: Integer): Integer;
+begin
+  case CtTB[t] of
+    ctbInt: Result := 1; ctbUInt: Result := 2; ctbLong: Result := 3; ctbULong: Result := 4;
+    ctbLLong: Result := 5; ctbULLong: Result := 6; ctbInt128: Result := 7; ctbUInt128: Result := 8;
+    ctbFloat: Result := 20; ctbDouble: Result := 21; ctbLDouble: Result := 22; ctbFloat128: Result := 23;
+  else Result := 0;
+  end;
+end;
+
+{ the usual arithmetic conversions }
+function CxsCommonArith(a, b: Integer): Integer;
+var ra, rb: Integer;
+begin
+  a := CxsPromote(a);
+  b := CxsPromote(b);
+  if a = b then begin Result := a; Exit; end;
+  ra := CxsRankOf(a);
+  rb := CxsRankOf(b);
+  { long and unsigned int: long holds every unsigned int on LP64 }
+  if ra >= rb then Result := a else Result := b;
+end;
+
+function CxsFuncRet(ft: Integer): Integer;
+begin
+  Result := CtTSub[ft];
+end;
+
+{ the category of a call/cast whose (declared) type is t }
+procedure CxsSetFromDeclared(n, t: Integer);
+begin
+  if (t >= 0) and (CtTKind[t] = ctkLRef) then
+  begin
+    CtNType[n] := CtTSub[t];
+    CtNCat[n] := ccLvalue;
+  end
+  else if (t >= 0) and (CtTKind[t] = ctkRRef) then
+  begin
+    CtNType[n] := CtTSub[t];
+    if CtTKind[CtTSub[t]] = ctkFunc then CtNCat[n] := ccLvalue else CtNCat[n] := ccXvalue;
+  end
+  else
+  begin
+    CtNType[n] := t;
+    CtNCat[n] := ccPrvalue;
+  end;
+end;
+
+{ ---------------------------------------------------------------- lookup }
+
+{ a local declared after the use is not visible yet }
+function CxsVisible(d, tok: Integer): Boolean;
+var sk: Integer;
+begin
+  Result := True;
+  if (CtDScope[d] < 0) or (tok < 0) then Exit;
+  sk := CtSKind[CtDScope[d]];
+  if (sk = cskBlock) and (CtDKind[d] <> cdkFunc) then Result := CtDTok[d] <= tok;
+end;
+
+function CxsLookupFrom(scope: Integer; const name: AnsiString; tok: Integer): Integer;
+var s, d, steps, alt: Integer;
+begin
+  Result := -1;
+  s := scope;
+  steps := 0;
+  alt := -1;
+  while s >= 0 do
+  begin
+    Inc(steps);
+    if steps > 100000 then CpError('internal: a scope is its own ancestor');
+    if (CtSKind[s] = cskBlock) or (CtSKind[s] = cskFunc) then
+    begin
+      d := CtLookupHere(s, name);
+      while (d >= 0) and not CxsVisible(d, tok) do d := CtDShadow[d];
+      if d < 0 then d := CpLookupUsing(s, name, 0);
+    end
+    else
+      d := CpLookupIn(s, name);
+    if d >= 0 then begin Result := d; Exit; end;
+    { an out-of-line definition's lexical scope: searched after its own chain }
+    if (alt < 0) and (s < Length(CpAltOf)) and (CpAltOf[s] >= 0) then alt := CpAltOf[s];
+    s := CtSParent[s];
+  end;
+  if alt >= 0 then Result := CxsLookupFrom(alt, name, tok);
+end;
+
+{ follow using-declarations and namespace aliases }
+function CxsTarget(d: Integer): Integer;
+var steps: Integer;
+begin
+  steps := 0;
+  while (d >= 0) and ((CtDKind[d] = cdkUsing) or (CtDKind[d] = cdkNsAlias)) and (CtDTarget[d] >= 0) and (steps < 64) do
+  begin
+    d := CtDTarget[d];
+    Inc(steps);
+  end;
+  Result := d;
+end;
+
+function CxsIsFuncLike(d: Integer): Boolean;
+begin
+  d := CxsTarget(d);
+  Result := (d >= 0) and ((CtDKind[d] = cdkFunc) or
+    ((CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkFunc)));
+end;
+
+{ every function or function template named like d in d's scope (and,
+  through using-declarations, elsewhere): the overload set }
+function CxsOverloadSet(d: Integer): Integer;
+var items: array of Integer; c, e, i: Integer; dup: Boolean;
+begin
+  c := 0;
+  SetLength(items, 8);
+  e := d;
+  while e >= 0 do
+  begin
+    if CxsIsFuncLike(e) and ((CtDFlags[CxsTarget(e)] and cdfGuide) = 0) then
+    begin
+      dup := False;
+      for i := 0 to c - 1 do if items[i] = CxsTarget(e) then dup := True;
+      if not dup then
+      begin
+        if c >= Length(items) then SetLength(items, c * 2);
+        items[c] := CxsTarget(e);
+        Inc(c);
+      end;
+    end;
+    e := CtDShadow[e];
+  end;
+  Result := CtListFrom(items, c);
+end;
+
+{ the class whose member function body is being analysed, from the scope chain }
+function CxsClassOfScope(s: Integer): Integer;
+begin
+  Result := -1;
+  while s >= 0 do
+  begin
+    if CtSKind[s] = cskClass then begin Result := CtSOwner[s]; Exit; end;
+    s := CtSParent[s];
+  end;
+end;
+
+function CxsMemberScopeClass(d: Integer): Integer;
+var s: Integer;
+begin
+  Result := -1;
+  s := CtDScope[d];
+  while (s >= 0) and (CtSKind[s] = cskTemplate) do s := CtSParent[s];
+  if (s >= 0) and (CtSKind[s] = cskClass) then Result := CtSOwner[s];
+end;
+
+function CxsIsNonStaticMember(d: Integer): Boolean;
+begin
+  Result := (CxsMemberScopeClass(d) >= 0) and ((CtDFlags[d] and cdfStatic) = 0) and
+            ((CtDKind[d] = cdkField) or (CtDKind[d] = cdkFunc));
+end;
+
+{ is cls derived from (or equal to) base? }
+function CxsDerivesFrom(cls, base: Integer; depth: Integer): Boolean;
+var bl, i, bt: Integer;
+begin
+  Result := cls = base;
+  if Result or (cls < 0) or (depth > 64) then Exit;
+  bl := CtDBases[cls];
+  for i := 0 to CtListLen(bl) - 1 do
+  begin
+    bt := CtUnqual(CtBType[CtListAt(bl, i)]);
+    if CxsIsClassT(bt) and CxsDerivesFrom(CtTDecl[bt], base, depth + 1) then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
+{ ---------------------------------------------------------------- this }
+
+function CxsThisNode(tok: Integer): Integer;
+begin
+  if CxsThisCls < 0 then
+  begin
+    CpP := tok;
+    CpError('a non-static member used outside a member function');
+  end;
+  Result := CtNode(cnkThis, tok);
+  CtNType[Result] := CtTyPtr(CtTyCv(CtTyClass(CxsThisCls), CxsThisCv));
+  CtNCat[Result] := ccPrvalue;
+  CxsSetDone(Result);
+end;
+
+{ *this as an lvalue }
+function CxsThisObj(tok: Integer): Integer;
+var t: Integer;
+begin
+  t := CxsThisNode(tok);
+  Result := CtNode(cnkUnary, tok);
+  CtNOp[Result] := '*';
+  CtNA[Result] := t;
+  CtNType[Result] := CtTSub[CtNType[t]];
+  CtNCat[Result] := ccLvalue;
+  CxsSetDone(Result);
+end;
+
+{ a member access node on an analysed object (always `.`, never `->`) }
+procedure CxsMakeMember(n, obj, d: Integer);
+var ft, cv: Integer;
+begin
+  CtNKind[n] := cnkMember;
+  CtNA[n] := obj;
+  CtNIVal[n] := 0;
+  CtNDecl[n] := d;
+  CtNQual[n] := -1;
+  CtNStr[n] := CtDName[d];
+  if CtDKind[d] = cdkField then
+  begin
+    ft := CtDType[d];
+    if CtIsRef(ft) then
+    begin
+      CtNType[n] := CtTSub[ft];
+      CtNCat[n] := ccLvalue;
+    end
+    else
+    begin
+      cv := CtTCv[CtNType[obj]];
+      if (CtDFlags[d] and cdfMutable) <> 0 then cv := cv and not CtCvConst;
+      CtNType[n] := CtTyCv(ft, CtTCv[ft] or cv);
+      if CtNCat[obj] = ccPrvalue then CtNCat[n] := ccXvalue else CtNCat[n] := CtNCat[obj];
+    end;
+  end
+  else
+  begin
+    CtNType[n] := CtDType[d];
+    CtNCat[n] := ccLvalue;
+  end;
+end;
+
+{ ---------------------------------------------------------------- names }
+
+procedure CxsName(n: Integer);
+var d, q: Integer; name: AnsiString;
+begin
+  name := CtNStr[n];
+  q := CtNQual[n];
+  if q = -2 then CxsError(n, 'a dependent name outside a template instantiation');
+  if q >= 0 then d := CpLookupIn(q, name)
+  else d := CxsLookupFrom(CxsScope, name, CtNTok[n]);
+  if d < 0 then CxsError(n, '`' + name + '` was not declared');
+  d := CxsTarget(d);
+  case CtDKind[d] of
+    cdkVar, cdkParam:
+      begin
+        CtNDecl[n] := d;
+        CxsMarkUsed(d);
+        if CtIsRef(CtDType[d]) then CtNType[n] := CtTSub[CtDType[d]]
+        else CtNType[n] := CtDType[d];
+        CtNCat[n] := ccLvalue;
+      end;
+    cdkField:
+      begin
+        if CxsUneval > 0 then
+        begin
+          CtNDecl[n] := d;
+          CtNType[n] := CtNonRef(CtDType[d]);
+          CtNCat[n] := ccLvalue;
+          Exit;
+        end;
+        CxsMakeMember(n, CxsThisObj(CtNTok[n]), d);
+      end;
+    cdkEnumerator:
+      begin
+        CtNDecl[n] := d;
+        CtNType[n] := CtDType[d];
+        if CtNType[n] < 0 then CtNType[n] := CtTBuiltin[ctbInt];
+        CtNCat[n] := ccPrvalue;
+      end;
+    cdkFunc, cdkTemplate:
+      begin
+        if not CxsIsFuncLike(d) then CxsError(n, '`' + name + '` is a template, not a value');
+        CtNDecl[n] := d;
+        CtNList[n] := CxsOverloadSet(d);
+        if CtDKind[d] = cdkFunc then CtNType[n] := CtDType[d];
+        CtNCat[n] := ccLvalue;
+      end;
+  else
+    CxsError(n, '`' + name + '` is not a value');
+  end;
+end;
+
+{ ---------------------------------------------------------------- conversions }
+
+{ a class object initialized from args: a constructor call (or the
+  implicit trivial default/copy) }
+function CxsHasUserCtor(cls: Integer): Boolean;
+var d: Integer;
+begin
+  Result := False;
+  if CtDInner[cls] < 0 then Exit;
+  d := CtSFirst[CtDInner[cls]];
+  while d >= 0 do
+  begin
+    if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfCtor) <> 0) then begin Result := True; Exit; end;
+    if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and ((CtDFlags[CtDPattern[d]] and cdfCtor) <> 0) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    d := CtDNextInScope[d];
+  end;
+end;
+
+function CxsCtorSet(cls: Integer): Integer;
+var items: array of Integer; c, d: Integer;
+begin
+  c := 0;
+  SetLength(items, 8);
+  if CtDInner[cls] >= 0 then
+  begin
+    d := CtSFirst[CtDInner[cls]];
+    while d >= 0 do
+    begin
+      if ((CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfCtor) <> 0)) or
+         ((CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and ((CtDFlags[CtDPattern[d]] and cdfCtor) <> 0)) then
+      begin
+        if c >= Length(items) then SetLength(items, c * 2);
+        items[c] := d;
+        Inc(c);
+      end;
+      d := CtDNextInScope[d];
+    end;
+  end;
+  Result := CtListFrom(items, c);
+end;
+
+{ the class's user-declared copy constructor: one parameter (or more with
+  defaults) of type `[cv] C &` }
+function CxsCopyCtor(cls: Integer): Integer;
+var d, pl, pt: Integer;
+begin
+  Result := -1;
+  if CtDInner[cls] < 0 then Exit;
+  d := CtSFirst[CtDInner[cls]];
+  while d >= 0 do
+  begin
+    if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfCtor) <> 0) then
+    begin
+      pl := CxoParams(d);
+      if (CtListLen(pl) >= 1) and (CxoRequired(d) <= 1) then
+      begin
+        pt := CtListAt(pl, 0);
+        if (CtTKind[pt] = ctkLRef) and (CtUnqual(CtTSub[pt]) = CtTyClass(cls)) then
+        begin
+          Result := d;
+          Exit;
+        end;
+      end;
+    end;
+    d := CtDNextInScope[d];
+  end;
+end;
+
+{ copying a cls object needs code: a copy constructor somewhere inside, or a vptr }
+function CxsNontrivialCopy(cls: Integer; depth: Integer): Boolean;
+var d, bl, i, t: Integer;
+begin
+  Result := True;
+  if CxsCopyCtor(cls) >= 0 then Exit;
+  if CxbHasVptr(cls) then Exit;
+  Result := False;
+  if depth > 32 then Exit;
+  bl := CtDBases[cls];
+  for i := 0 to CtListLen(bl) - 1 do
+    if CxsNontrivialCopy(CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])], depth + 1) then begin Result := True; Exit; end;
+  if CtDInner[cls] < 0 then Exit;
+  d := CtSFirst[CtDInner[cls]];
+  while d >= 0 do
+  begin
+    if CtDKind[d] = cdkField then
+    begin
+      t := CtUnqual(CtDType[d]);
+      while CtTKind[t] = ctkArray do t := CtUnqual(CtTSub[t]);
+      if CxsIsClassT(t) and CxsNontrivialCopy(CtTDecl[t], depth + 1) then begin Result := True; Exit; end;
+    end;
+    d := CtDNextInScope[d];
+  end;
+end;
+
+{ a conversion function of cls (or a base) to a non-class type; the one
+  returning want when there is one }
+function CxsConvFn(cls, want: Integer; depth: Integer): Integer;
+var d, bl, i, r: Integer;
+begin
+  Result := -1;
+  if (cls < 0) or (depth > 32) then Exit;
+  if CtDInner[cls] >= 0 then
+  begin
+    d := CtSFirst[CtDInner[cls]];
+    while d >= 0 do
+    begin
+      if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfConv) <> 0) then
+      begin
+        if (Result < 0) or (CtUnqual(CtNonRef(CtTSub[CtDType[d]])) = CtUnqual(want)) then Result := d;
+      end;
+      d := CtDNextInScope[d];
+    end;
+  end;
+  if Result >= 0 then Exit;
+  bl := CtDBases[cls];
+  for i := 0 to CtListLen(bl) - 1 do
+  begin
+    r := CxsConvFn(CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])], want, depth + 1);
+    if r >= 0 then begin Result := r; Exit; end;
+  end;
+end;
+
+{ a class-typed operand used by a builtin operator: through its conversion function }
+procedure CxsClassToScalar(n, want: Integer);
+var f: Integer;
+begin
+  if not CxsIsClassT(CtUnqual(CtNType[n])) then Exit;
+  f := CxsConvFn(CtTDecl[CtUnqual(CtNType[n])], want, 0);
+  if f < 0 then CxsError(n, 'no conversion from ' + CtTypeStr(CtNType[n]) + ' for a builtin operator');
+  CxsConvertArg(n, CtNonRef(CtTSub[CtDType[f]]), cxcUser, f);
+end;
+
+{ convert argument node n to parameter type pt by the way overload resolution chose }
+procedure CxsConvertArg(n, pt, kind, udecl: Integer);
+var cls, args: Integer;
+begin
+  if (kind = cxcUser) and (udecl >= 0) and ((CtDFlags[udecl] and cdfCtor) <> 0) then
+  begin
+    { a converting constructor makes a prvalue of its class }
+    cls := CxsMemberScopeClass(udecl);
+    CxsWrap(n, cnkConstruct);
+    args := CtNA[n];
+    CtNA[n] := -1;
+    CtNKid[n] := args;
+    CtNNext[args] := -1;
+    CtNDecl[n] := udecl;
+    CxsMarkUsed(udecl);
+    CtNType[n] := CtTyClass(cls);
+    CtNCat[n] := ccPrvalue;
+    CxsConvert(args, CtListAt(CxoParams(udecl), 0));
+    CxsConvert(n, pt);
+    Exit;
+  end;
+  if (kind = cxcUser) and (udecl >= 0) then
+  begin
+    { a conversion function: obj.operator T() }
+    CxsWrap(n, cnkCall);
+    args := CtNA[n];
+    CtNA[n] := CtNode(cnkMember, CtNTok[n]);
+    CxsSetDone(CtNA[n]);
+    CxsMakeMember(CtNA[n], args, udecl);
+    CtNDecl[n] := udecl;
+    CxsMarkUsed(udecl);
+    CxsSetFromDeclared(n, CxsFuncRet(CtDType[udecl]));
+    CxsConvert(n, pt);
+    Exit;
+  end;
+  CxsConvert(n, pt);
+end;
+
+{ make n (analysed) a value of type t: an implicit conversion node unless
+  nothing changes. A reference t binds. }
+procedure CxsConvert(n, t: Integer);
+var src, dst, cls, args: Integer;
+begin
+  if t < 0 then Exit;
+  src := CtNType[n];
+  if CtIsRef(t) then
+  begin
+    dst := CtTSub[t];
+    { a reference to a class from an unrelated class or a scalar of another
+      type: convert first, bind the temporary }
+    if (CtUnqual(src) <> CtUnqual(dst)) and not
+       (CxsIsClassT(CtUnqual(src)) and CxsIsClassT(CtUnqual(dst)) and
+        CxsDerivesFrom(CtTDecl[CtUnqual(src)], CtTDecl[CtUnqual(dst)], 0)) and
+       (CtTKind[dst] <> ctkFunc) then
+    begin
+      CxsConvert(n, CtUnqual(dst));
+    end;
+    CxsWrap(n, cnkCast);
+    CtNIVal[n] := cxcImplicit;
+    CtNType[n] := t;
+    CtNCat[n] := ccLvalue;
+    Exit;
+  end;
+  t := t;
+  if CtUnqual(src) = CtUnqual(t) then
+  begin
+    if CxsIsClassT(CtUnqual(t)) and (CtNCat[n] <> ccPrvalue) then
+    begin
+      { a copy of a class lvalue: the copy constructor (an implicit trivial
+        copy is a C struct copy) }
+      cls := CtTDecl[CtUnqual(t)];
+      if not CxsNontrivialCopy(cls, 0) then Exit;
+      CxsWrap(n, cnkConstruct);
+      args := CtNA[n];
+      CtNA[n] := -1;
+      CtNKid[n] := args;
+      CtNNext[args] := -1;
+      CtNType[n] := CtUnqual(t);
+      CtNCat[n] := ccPrvalue;
+      CtNDecl[n] := -1;
+      if CxsHasUserCtor(cls) then
+        CtNDecl[n] := CxoResolve(CxsCtorSet(cls), CtListFrom([args], 1), -1, -1, CxsScope);
+      if CtNDecl[n] >= 0 then
+      begin
+        CxsMarkUsed(CtNDecl[n]);
+        CxsConvert(args, CtListAt(CxoParams(CtNDecl[n]), 0));
+      end
+      else
+        CxsConvert(args, CtTyLRef(CtTyCv(CtUnqual(t), CtCvConst)));   { the implicit copy }
+    end;
+    Exit;
+  end;
+  if CxsIsClassT(CtUnqual(t)) then
+  begin
+    { derived to base by value (slicing), or a converting constructor }
+    if CxsIsClassT(CtUnqual(src)) and CxsDerivesFrom(CtTDecl[CtUnqual(src)], CtTDecl[CtUnqual(t)], 0) then
+    begin
+      CxsConvert(n, CtTyLRef(CtTyCv(CtUnqual(t), CtCvConst)));
+      CxsWrap(n, cnkUnary);
+      CtNOp[n] := '*';
+      CtNType[n] := CtTyCv(CtUnqual(t), CtCvConst);
+      CtNCat[n] := ccLvalue;
+      CxsConvert(n, t);
+      Exit;
+    end;
+    args := CxsClone(n);
+    CxsSetDone(args);
+    CtNNext[args] := -1;
+    cls := CxsConstructNode(CtNTok[n], CtTDecl[CtUnqual(t)], CtListFrom([args], 1), False);
+    { move the construct node's content into n }
+    CtNKind[n] := cnkConstruct;
+    CtNA[n] := -1; CtNB[n] := -1; CtNC[n] := -1;
+    CtNKid[n] := CtNKid[cls];
+    CtNDecl[n] := CtNDecl[cls];
+    CtNType[n] := CtNType[cls];
+    CtNCat[n] := ccPrvalue;
+    CtNIVal[n] := 0; CtNStr[n] := ''; CtNOp[n] := ''; CtNList[n] := -1;
+    Exit;
+  end;
+  { arrays and functions decay first }
+  if (CtTKind[src] = ctkArray) and (CtTKind[CtUnqual(t)] = ctkPtr) then
+  begin
+    CxsWrap(n, cnkCast);
+    CtNIVal[n] := cxcImplicit;
+    CtNType[n] := CtUnqual(t);
+    CtNCat[n] := ccPrvalue;
+    Exit;
+  end;
+  CxsWrap(n, cnkCast);
+  CtNIVal[n] := cxcImplicit;
+  CtNType[n] := CtUnqual(t);
+  CtNCat[n] := ccPrvalue;
+end;
+
+function CxsBoolT: Integer;
+begin
+  Result := CtTBuiltin[ctbBool];
+end;
+
+procedure CxsToBool(n: Integer);
+begin
+  if CxsIsBuiltin(CtNType[n], ctbBool) then Exit;
+  if CxsIsClassT(CtUnqual(CtNType[n])) then
+    CxsClassToScalar(n, CxsBoolT);   { contextual conversion: operator bool() }
+  CxsConvert(n, CxsBoolT);
+end;
+
+{ decay for a value use: arrays and functions to pointers, lvalue-to-rvalue }
+procedure CxsDecay(n: Integer);
+var t: Integer;
+begin
+  t := CtNType[n];
+  if t < 0 then Exit;
+  if CtTKind[t] = ctkArray then CxsConvert(n, CtTyPtr(CtTSub[t]))
+  else if CtTKind[t] = ctkFunc then CxsConvert(n, CtTyPtr(t));
+end;
+
+{ ---------------------------------------------------------------- calls }
+
+{ fill the default arguments call n lacks for function f }
+procedure CxsDefaults(n, f, have: Integer);
+var ps, i, p, ins, cnt, dn: Integer;
+begin
+  if CtDInner[f] < 0 then Exit;
+  ps := CtDInner[f];
+  i := 0;
+  cnt := 0;
+  p := CtSFirst[ps];
+  while p >= 0 do
+  begin
+    if CtDKind[p] = cdkParam then
+    begin
+      if i >= have then
+      begin
+        dn := CtDBody[p];
+        if dn < 0 then CxsError(n, 'too few arguments');
+        { analyse in the function's parameter scope, once; the call gets a copy wrapper }
+        if not CxsIsDone(dn) then
+        begin
+          ins := CxsScope;
+          CxsScope := ps;
+          CxsExpr(dn);
+          CxsScope := ins;
+        end;
+        ins := CtNode(cnkCast, CtNTok[n]);
+        CtNIVal[ins] := 7;   { a default argument: emit A as is }
+        CtNA[ins] := dn;
+        CtNType[ins] := CtNType[dn];
+        CtNCat[ins] := CtNCat[dn];
+        CxsSetDone(ins);
+        CxsAppendKid(n, ins);
+        CxsConvert(ins, CtDType[p]);
+        Inc(cnt);
+      end;
+      Inc(i);
+    end;
+    p := CtDNextInScope[p];
+  end;
+end;
+
+{ convert the kids of call n (from index first) to the chosen function's parameters }
+procedure CxsCallArgs(n, f, first: Integer);
+var params, k, i, np, have: Integer; variadic: Boolean; t: Integer;
+begin
+  params := CxoParams(f);
+  np := CtListLen(params);
+  variadic := (CtTFlags[CtDType[f]] and ctfVariadic) <> 0;
+  i := 0;
+  have := 0;
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    if i >= first then
+    begin
+      if i - first < np then
+        CxsConvertArg(k, CtListAt(params, i - first), CxoConvKind[i], CxoConvDecl[i])
+      else if variadic then
+      begin
+        CxsDecay(k);
+        t := CtUnqual(CtNType[k]);
+        if CxsIsBuiltin(t, ctbFloat) then CxsConvert(k, CtTBuiltin[ctbDouble])
+        else if CxsIsScalarArith(t) and CtIsIntegral(CxsPromote(t)) and (CxsPromote(t) <> t) then
+          CxsConvert(k, CxsPromote(t));
+      end;
+      Inc(have);
+    end;
+    Inc(i);
+    k := CtNNext[k];
+  end;
+  if have < np then CxsDefaults(n, f, have);
+end;
+
+function CxsResolveOrDie(n, cands, args, obj, targs: Integer; const what: AnsiString): Integer;
+begin
+  Result := CxoResolve(cands, args, obj, targs, CxsScope);
+  if Result < 0 then CxsError(n, CxoWhy + ' for a call to `' + what + '`');
+  CxsMarkUsed(Result);
+end;
+
+{ class construction from analysed args }
+function CxsConstructNode(tok, cls, args: Integer; direct: Boolean): Integer;
+var n, i, c, last: Integer;
+begin
+  n := CtNode(cnkConstruct, tok);
+  CxsSetDone(n);
+  CtNType[n] := CtTyClass(cls);
+  CtNCat[n] := ccPrvalue;
+  CtNDecl[n] := -1;
+  last := -1;
+  for i := 0 to CtListLen(args) - 1 do
+  begin
+    c := CtListAt(args, i);
+    CtNNext[c] := -1;
+    if last < 0 then CtNKid[n] := c else CtNNext[last] := c;
+    last := c;
+  end;
+  if CxsHasUserCtor(cls) and (CtListLen(args) = 1) and
+     (CtUnqual(CtNType[CtListAt(args, 0)]) = CtTyClass(cls)) and (CxsCopyCtor(cls) < 0) then
+  begin
+    { the implicit copy constructor }
+    CxsConvert(CtListAt(args, 0), CtTyLRef(CtTyCv(CtTyClass(cls), CtCvConst)));
+  end
+  else if CxsHasUserCtor(cls) then
+  begin
+    CtNDecl[n] := CxsResolveOrDie(n, CxsCtorSet(cls), args, -1, -1, CtDName[cls]);
+    CxsCallArgs(n, CtNDecl[n], 0);
+  end
+  else if CtListLen(args) = 1 then
+  begin
+    { the implicit copy: from a class of the same type }
+    c := CtListAt(args, 0);
+    CxsConvert(c, CtTyLRef(CtTyCv(CtTyClass(cls), CtCvConst)));
+  end
+  else if CtListLen(args) > 1 then
+  begin
+    CpP := tok;
+    CpError('no constructor of `' + CtDName[cls] + '` takes ' + CtIntS(CtListLen(args)) + ' arguments');
+  end;
+  Result := n;
+end;
+
+procedure CxsCall(n: Integer);
+var callee, args, cands, f, obj, k, cls, ft, first, m: Integer; name: AnsiString;
+begin
+  callee := CtNA[n];
+  { a builtin-free `T(args)` reaches here only as a cast; callee first }
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    CxsExpr(k);
+    k := CtNNext[k];
+  end;
+  args := CxsKids(n);
+  if CtNKind[callee] = cnkName then
+  begin
+    CxsExpr(callee);
+    if CtNKind[callee] = cnkName then
+    begin
+      f := CtNDecl[callee];
+      if (f >= 0) and CxsIsFuncLike(f) then
+      begin
+        name := CtNStr[callee];
+        cands := CtNList[callee];
+        { a member function named without an object: this->f(), when this exists }
+        obj := -1;
+        if (CxsMemberScopeClass(CxsTarget(f)) >= 0) and (CxsThisCls >= 0) then
+          obj := CxsThisObj(CtNTok[callee]);
+        f := CxsResolveOrDie(n, cands, args, obj, CtNTArgs[callee], name);
+        CtNDecl[n] := f;
+        CtNDecl[callee] := f;
+        CtNType[callee] := CtDType[f];
+        if CxsIsNonStaticMember(f) then
+        begin
+          if obj < 0 then CxsError(n, 'a call of a non-static member function without an object');
+          m := callee;
+          first := CtNQual[callee];
+          CxsMakeMember(m, obj, f);
+          if first >= 0 then CtNIVal[m] := 2;   { qualified: no virtual dispatch }
+        end;
+        CxsSetFromDeclared(n, CxsFuncRet(CtDType[f]));
+        CxsCallArgs(n, f, 0);
+        Exit;
+      end;
+    end;
+  end
+  else if CtNKind[callee] = cnkMember then
+  begin
+    CxsExpr(callee);
+    f := CtNDecl[callee];
+    if (f >= 0) and CxsIsFuncLike(f) then
+    begin
+      obj := CtNA[callee];
+      if CtNQual[callee] >= 0 then CtNIVal[callee] := 2;
+      if CxsIsNonStaticMember(CxsTarget(f)) or (CtDKind[CxsTarget(f)] = cdkTemplate) then
+        f := CxsResolveOrDie(n, CtNList[callee], args, obj, CtNTArgs[callee], CtNStr[callee])
+      else
+        f := CxsResolveOrDie(n, CtNList[callee], args, -1, CtNTArgs[callee], CtNStr[callee]);
+      CtNDecl[n] := f;
+      CtNDecl[callee] := f;
+      CtNType[callee] := CtDType[f];
+      CxsSetFromDeclared(n, CxsFuncRet(CtDType[f]));
+      CxsCallArgs(n, f, 0);
+      Exit;
+    end;
+  end
+  else
+    CxsExpr(callee);
+  { a call through a function pointer or a class object with operator() }
+  ft := CtNType[callee];
+  cls := CxsClassOf(CtUnqual(ft));
+  if cls >= 0 then
+  begin
+    f := CpLookupIn(CtDInner[cls], 'operator()');
+    if f < 0 then CxsError(n, 'the called object has no operator()');
+    f := CxsResolveOrDie(n, CxsOverloadSet(f), args, callee, -1, 'operator()');
+    m := CtNode(cnkMember, CtNTok[callee]);
+    CxsSetDone(m);
+    CxsMakeMember(m, callee, f);
+    CtNA[n] := m;
+    CtNDecl[n] := f;
+    CxsSetFromDeclared(n, CxsFuncRet(CtDType[f]));
+    CxsCallArgs(n, f, 0);
+    Exit;
+  end;
+  if CxsIsPtr(ft) and (CtTKind[CtTSub[ft]] = ctkFunc) then ft := CtTSub[ft];
+  if (ft < 0) or (CtTKind[ft] <> ctkFunc) then CxsError(n, 'the called expression is not a function');
+  CxsSetFromDeclared(n, CtTSub[ft]);
+  { arguments to the parameter types }
+  first := 0;
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    if first < CtListLen(CtTList[ft]) then CxsConvert(k, CtListAt(CtTList[ft], first))
+    else CxsDecay(k);
+    Inc(first);
+    k := CtNNext[k];
+  end;
+end;
+
+{ ---------------------------------------------------------------- operators }
+
+{ the operator functions a @ b may call: members of a's class, then
+  non-members found from the current scope }
+function CxsOperatorCands(const op: AnsiString; a, b: Integer): Integer;
+var items: array of Integer; c, i, d, cls: Integer; l: Integer;
+
+  procedure AddSet(s: Integer);
+  var j, e, q: Integer; dup: Boolean;
+  begin
+    for j := 0 to CtListLen(s) - 1 do
+    begin
+      e := CtListAt(s, j);
+      dup := False;
+      for q := 0 to c - 1 do if items[q] = e then dup := True;
+      if dup then Continue;
+      if c >= Length(items) then SetLength(items, c * 2 + 4);
+      items[c] := e;
+      Inc(c);
+    end;
+  end;
+
+begin
+  c := 0;
+  SetLength(items, 8);
+  cls := CxsClassOf(CtUnqual(CtNType[a]));
+  if cls >= 0 then
+  begin
+    d := CpLookupIn(CtDInner[cls], 'operator' + op);
+    if d >= 0 then AddSet(CxsOverloadSet(d));
+  end;
+  d := CxsLookupFrom(CxsScope, 'operator' + op, -1);
+  if (d >= 0) and not CxsIsNonStaticMember(CxsTarget(d)) then AddSet(CxsOverloadSet(d));
+  { argument-dependent: the namespaces (and friends) of the operands' classes }
+  for l := 0 to 1 do
+  begin
+    if l = 0 then cls := CxsClassOf(CtUnqual(CtNType[a]))
+    else if b >= 0 then cls := CxsClassOf(CtUnqual(CtNType[b]))
+    else cls := -1;
+    if cls < 0 then Continue;
+    d := CtLookupHere(CtDScope[cls], 'operator' + op);
+    if d >= 0 then AddSet(CxsOverloadSet(d));
+    { friends declared in the class live in its namespace already }
+  end;
+  Result := CtListFrom(items, c);
+end;
+
+{ try an overloaded operator for unary/binary node n; True when one was chosen }
+function CxsTryOperator(n: Integer; const op: AnsiString; a, b: Integer): Boolean;
+var cands, args, f, k: Integer;
+begin
+  Result := False;
+  if not (CxsIsClassT(CtUnqual(CtNType[a])) or (CtTKind[CtUnqual(CtNType[a])] = ctkEnum) or
+          ((b >= 0) and (CxsIsClassT(CtUnqual(CtNType[b])) or (CtTKind[CtUnqual(CtNType[b])] = ctkEnum)))) then Exit;
+  cands := CxsOperatorCands(op, a, b);
+  if CtListLen(cands) = 0 then Exit;
+  if b >= 0 then args := CtListFrom([a, b], 2) else args := CtListFrom([a], 1);
+  f := CxoResolve(cands, args, -1, -1, CxsScope);
+  if f < 0 then
+  begin
+    if CxsIsClassT(CtUnqual(CtNType[a])) or ((b >= 0) and CxsIsClassT(CtUnqual(CtNType[b]))) then
+      CxsError(n, CxoWhy + ' for `operator' + op + '`');
+    Exit;
+  end;
+  CxsMarkUsed(f);
+  { becomes a call: callee = the function (member: on a), kids = operands }
+  CtNKind[n] := cnkCall;
+  CtNDecl[n] := f;
+  CtNA[n] := CtNode(cnkName, CtNTok[n]);
+  CxsSetDone(CtNA[n]);
+  CtNDecl[CtNA[n]] := f;
+  CtNType[CtNA[n]] := CtDType[f];
+  CtNStr[CtNA[n]] := CtDName[f];
+  CtNNext[a] := -1;
+  if b >= 0 then CtNNext[b] := -1;
+  if CxsIsNonStaticMember(f) then
+  begin
+    { a.operator@(b) }
+    k := CtNA[n];
+    CxsMakeMember(k, a, f);
+    CtNKid[n] := b;
+    CtNA[n] := k;
+    CtNB[n] := -1;
+    CxsSetFromDeclared(n, CxsFuncRet(CtDType[f]));
+    if b >= 0 then
+    begin
+      { CxoConvKind is indexed by the argument list, which held a first }
+      CxoConvKind[0] := CxoConvKind[1];
+      CxoConvDecl[0] := CxoConvDecl[1];
+    end;
+    CxsCallArgs(n, f, 0);
+  end
+  else
+  begin
+    CtNKid[n] := a;
+    if b >= 0 then CtNNext[a] := b;
+    CtNB[n] := -1;
+    CxsSetFromDeclared(n, CxsFuncRet(CtDType[f]));
+    CxsCallArgs(n, f, 0);
+  end;
+  CtNOp[n] := '';
+  Result := True;
+end;
+
+procedure CxsUnary(n: Integer);
+var a, t: Integer; op: AnsiString;
+begin
+  op := CtNOp[n];
+  a := CtNA[n];
+  CxsExpr(a);
+  t := CtNType[a];
+  if ((op = '++') or (op = '--')) and (CtNIVal[n] = 1) then
+  begin
+    { postfix: operator++(int) takes a dummy int }
+    if CxsIsClassT(CtUnqual(t)) then
+    begin
+      CtNB[n] := CtNode(cnkIntLit, CtNTok[n]);
+      CtNType[CtNB[n]] := CtTBuiltin[ctbInt];
+      CxsSetDone(CtNB[n]);
+      if CxsTryOperator(n, op, a, CtNB[n]) then Exit;
+    end;
+  end
+  else if CxsTryOperator(n, op, a, -1) then Exit;
+  if op = '*' then
+  begin
+    CxsDecay(a);
+    t := CtNType[a];
+    if not CxsIsPtr(CtUnqual(t)) then CxsError(n, 'indirection through a non-pointer');
+    CtNType[n] := CtTSub[CtUnqual(t)];
+    CtNCat[n] := ccLvalue;
+  end
+  else if op = '&' then
+  begin
+    if (CtNKind[a] = cnkName) and (CtNDecl[a] >= 0) and CxsIsFuncLike(CtNDecl[a]) then
+      CtNType[n] := CtTyPtr(CtNType[a])
+    else
+    begin
+      if CtNCat[a] = ccPrvalue then CxsError(n, 'taking the address of a temporary');
+      CtNType[n] := CtTyPtr(t);
+    end;
+    CtNCat[n] := ccPrvalue;
+  end
+  else if op = '!' then
+  begin
+    CxsToBool(a);
+    CtNType[n] := CxsBoolT;
+    CtNCat[n] := ccPrvalue;
+  end
+  else if (op = '++') or (op = '--') then
+  begin
+    CtNType[n] := t;
+    if CtNIVal[n] = 1 then CtNCat[n] := ccPrvalue else CtNCat[n] := ccLvalue;
+  end
+  else if (op = '__real__') or (op = '__imag__') then
+  begin
+    t := CtUnqual(t);
+    if (CtTKind[t] = ctkTrait) and (CtTName[t] = '_Complex') then CtNType[n] := CtListAt(CtTList[t], 0)
+    else CtNType[n] := t;
+    CtNCat[n] := CtNCat[a];
+  end
+  else
+  begin
+    { - + ~ : the promoted operand }
+    CxsDecay(a);
+    if CxsIsScalarArith(CtNType[a]) then
+    begin
+      t := CxsPromote(CtNType[a]);
+      CxsConvert(a, t);
+      CtNType[n] := t;
+    end
+    else
+      CtNType[n] := CtUnqual(CtNType[a]);
+    CtNCat[n] := ccPrvalue;
+  end;
+end;
+
+function CxsIsCompare(const op: AnsiString): Boolean;
+begin
+  Result := (op = '==') or (op = '!=') or (op = '<') or (op = '>') or (op = '<=') or (op = '>=');
+end;
+
+function CxsIsNullConst(n: Integer): Boolean;
+begin
+  Result := ((CtNKind[n] = cnkIntLit) and (CtNIVal[n] = 0)) or (CtNKind[n] = cnkNullptr) or
+            CxsIsBuiltin(CtNType[n], ctbNullptr);
+end;
+
+procedure CxsBinary(n: Integer);
+var a, b, ta, tb, t: Integer; op: AnsiString;
+begin
+  op := CtNOp[n];
+  a := CtNA[n];
+  b := CtNB[n];
+  CxsExpr(a);
+  CxsExpr(b);
+  if CxsTryOperator(n, op, a, b) then Exit;
+  CtNCat[n] := ccPrvalue;
+  if (op = '&&') or (op = '||') then
+  begin
+    CxsToBool(a);
+    CxsToBool(b);
+    CtNType[n] := CxsBoolT;
+    Exit;
+  end;
+  if CxsIsClassT(CtUnqual(CtNType[a])) then CxsClassToScalar(a, CtUnqual(CtNType[b]));
+  if CxsIsClassT(CtUnqual(CtNType[b])) then CxsClassToScalar(b, CtUnqual(CtNType[a]));
+  CxsDecay(a);
+  CxsDecay(b);
+  ta := CtUnqual(CtNType[a]);
+  tb := CtUnqual(CtNType[b]);
+  if (op = '<<') or (op = '>>') then
+  begin
+    t := CxsPromote(ta);
+    CxsConvert(a, t);
+    CxsConvert(b, CxsPromote(tb));
+    CtNType[n] := t;
+    Exit;
+  end;
+  if CxsIsPtr(ta) or CxsIsPtr(tb) or CxsIsBuiltin(ta, ctbNullptr) or CxsIsBuiltin(tb, ctbNullptr) then
+  begin
+    if CxsIsCompare(op) then
+    begin
+      if CxsIsPtr(ta) and not CxsIsPtr(tb) then CxsConvert(b, ta)
+      else if CxsIsPtr(tb) and not CxsIsPtr(ta) then CxsConvert(a, tb);
+      CtNType[n] := CxsBoolT;
+    end
+    else if (op = '-') and CxsIsPtr(ta) and CxsIsPtr(tb) then
+      CtNType[n] := CtTBuiltin[ctbLong]
+    else if CxsIsPtr(ta) then
+      CtNType[n] := ta
+    else
+      CtNType[n] := tb;
+    Exit;
+  end;
+  if CxsIsScalarArith(ta) and CxsIsScalarArith(tb) then
+  begin
+    t := CxsCommonArith(ta, tb);
+    CxsConvert(a, t);
+    CxsConvert(b, t);
+    if CxsIsCompare(op) then CtNType[n] := CxsBoolT else CtNType[n] := t;
+    Exit;
+  end;
+  CxsError(n, 'invalid operands to `' + op + '` (' + CtTypeStr(ta) + ', ' + CtTypeStr(tb) + ')');
+end;
+
+procedure CxsAssign(n: Integer);
+var a, b, t: Integer; op: AnsiString;
+begin
+  op := CtNOp[n];
+  a := CtNA[n];
+  b := CtNB[n];
+  CxsExpr(a);
+  CxsExpr(b);
+  t := CtNType[a];
+  if CxsIsClassT(CtUnqual(t)) then
+  begin
+    if CxsTryOperator(n, op, a, b) then Exit;
+    { the implicit copy assignment }
+    if op <> '=' then CxsError(n, 'no `operator' + op + '` for ' + CtTypeStr(t));
+    CxsConvert(b, CtTyLRef(CtTyCv(CtUnqual(t), CtCvConst)));
+    CtNType[n] := t;
+    CtNCat[n] := ccLvalue;
+    Exit;
+  end;
+  if CxsTryOperator(n, op, a, b) then Exit;
+  if CtNCat[a] = ccPrvalue then CxsError(n, 'assignment to a temporary');
+  CxsDecay(b);
+  if op = '=' then CxsConvert(b, CtUnqual(t))
+  else if (op = '<<=') or (op = '>>=') then CxsConvert(b, CxsPromote(CtNType[b]))
+  else if CxsIsScalarArith(t) and CxsIsScalarArith(CtNType[b]) then
+    CxsConvert(b, CxsCommonArith(t, CtNType[b]));
+  CtNType[n] := t;
+  CtNCat[n] := ccLvalue;
+end;
+
+procedure CxsCond(n: Integer);
+var a, b, c, tb, tc, t: Integer;
+begin
+  a := CtNA[n]; b := CtNB[n]; c := CtNC[n];
+  CxsExpr(a);
+  CxsToBool(a);
+  CxsExpr(b);
+  CxsExpr(c);
+  tb := CtNType[b];
+  tc := CtNType[c];
+  if (tb = tc) and (CtNCat[b] = ccLvalue) and (CtNCat[c] = ccLvalue) then
+  begin
+    CtNType[n] := tb;
+    CtNCat[n] := ccLvalue;
+    Exit;
+  end;
+  CtNCat[n] := ccPrvalue;
+  if CxsIsVoid(tb) or CxsIsVoid(tc) then begin CtNType[n] := CtTBuiltin[ctbVoid]; Exit; end;
+  CxsDecay(b);
+  CxsDecay(c);
+  tb := CtUnqual(CtNType[b]);
+  tc := CtUnqual(CtNType[c]);
+  if CxsIsScalarArith(tb) and CxsIsScalarArith(tc) then t := CxsCommonArith(tb, tc)
+  else if CxsIsPtr(tb) then t := tb
+  else if CxsIsPtr(tc) then t := tc
+  else t := tb;
+  CxsConvert(b, t);
+  CxsConvert(c, t);
+  CtNType[n] := t;
+end;
+
+procedure CxsIndex(n: Integer);
+var a, b, ta: Integer;
+begin
+  a := CtNA[n]; b := CtNB[n];
+  CxsExpr(a);
+  CxsExpr(b);
+  if CxsTryOperator(n, '[]', a, b) then Exit;
+  CxsDecay(a);
+  CxsDecay(b);
+  ta := CtUnqual(CtNType[a]);
+  if not CxsIsPtr(ta) then
+  begin
+    { i[p] }
+    if CxsIsPtr(CtUnqual(CtNType[b])) then
+    begin
+      CtNA[n] := b; CtNB[n] := a;
+      a := CtNA[n]; b := CtNB[n];
+      ta := CtUnqual(CtNType[a]);
+    end
+    else
+      CxsError(n, 'subscript of a non-array');
+  end;
+  CtNType[n] := CtTSub[ta];
+  CtNCat[n] := ccLvalue;
+end;
+
+procedure CxsCast(n: Integer);
+var a, t, cls: Integer;
+begin
+  a := CtNA[n];
+  t := CtNType[n];
+  if (CtNIVal[n] = 5) and CxsIsClassT(CtUnqual(t)) then
+  begin
+    { T(args): construction }
+    cls := CtTDecl[CtUnqual(t)];
+    a := CtNKid[n];
+    if a < 0 then a := CtNA[n];
+    while a >= 0 do begin CxsExpr(a); a := CtNNext[a]; end;
+    if CtNKid[n] >= 0 then a := CxsConstructNode(CtNTok[n], cls, CxsKids(n), True)
+    else if CtNA[n] >= 0 then a := CxsConstructNode(CtNTok[n], cls, CtListFrom([CtNA[n]], 1), True)
+    else a := CxsConstructNode(CtNTok[n], cls, CtList(0), True);
+    CtNKind[n] := cnkConstruct;
+    CtNKid[n] := CtNKid[a];
+    CtNA[n] := -1;
+    CtNDecl[n] := CtNDecl[a];
+    CtNType[n] := CtNType[a];
+    CtNCat[n] := ccPrvalue;
+    CtNIVal[n] := 0;
+    Exit;
+  end;
+  if a >= 0 then CxsExpr(a);
+  if (a >= 0) and CtIsRef(t) then
+  begin
+    CxsSetFromDeclared(n, t);
+    Exit;
+  end;
+  if a >= 0 then
+  begin
+    CxsDecay(a);
+    if CxsIsClassT(CtUnqual(CtNType[a])) and not CxsIsClassT(CtUnqual(t)) and not CxsIsVoid(t) then
+      CxsClassToScalar(a, t);
+  end;
+  CtNType[n] := t;
+  CtNCat[n] := ccPrvalue;
+end;
+
+procedure CxsMember(n: Integer);
+var a, t, cls, d: Integer; name: AnsiString;
+begin
+  a := CtNA[n];
+  CxsExpr(a);
+  t := CtNType[a];
+  if CtNIVal[n] = 1 then
+  begin
+    CxsDecay(a);
+    t := CtUnqual(CtNType[a]);
+    if not CxsIsPtr(t) then CxsError(n, '`->` on a non-pointer');
+    { p->m is (*p).m }
+    CxsWrap(a, cnkUnary);
+    CtNOp[a] := '*';
+    CtNType[a] := CtTSub[t];
+    CtNCat[a] := ccLvalue;
+    t := CtTSub[t];
+    CtNIVal[n] := 0;
+  end;
+  cls := CxsClassOf(CtUnqual(t));
+  if cls < 0 then CxsError(n, 'member access on a non-class (' + CtTypeStr(t) + ')');
+  name := CtNStr[n];
+  if CtNQual[n] >= 0 then d := CpLookupIn(CtNQual[n], name)
+  else d := CpLookupIn(CtDInner[cls], name);
+  if d < 0 then CxsError(n, '`' + CtDName[cls] + '` has no member `' + name + '`');
+  d := CxsTarget(d);
+  if CxsIsFuncLike(d) then
+  begin
+    CtNDecl[n] := d;
+    CtNList[n] := CxsOverloadSet(d);
+    if CtDKind[d] = cdkFunc then CtNType[n] := CtDType[d];
+    CtNCat[n] := ccLvalue;
+    Exit;
+  end;
+  if (CtDKind[d] = cdkVar) or (CtDKind[d] = cdkEnumerator) then
+  begin
+    { a static member through an object: the object is evaluated, the member named }
+    CtNDecl[n] := d;
+    CxsMarkUsed(d);
+    CtNType[n] := CtNonRef(CtDType[d]);
+    if CtDKind[d] = cdkVar then CtNCat[n] := ccLvalue else CtNCat[n] := ccPrvalue;
+    Exit;
+  end;
+  if CtDKind[d] <> cdkField then CxsError(n, '`' + name + '` is not a data member');
+  CxsMakeMember(n, a, d);
+end;
+
+{ T{...} / a braced list used as a value of class or scalar type t }
+procedure CxsInitListTo(n, t: Integer);
+var k, cls, f: Integer;
+begin
+  t := CtUnqual(t);
+  cls := CxsClassOf(t);
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    if CtNKind[k] <> cnkInitList then CxsExpr(k);
+    k := CtNNext[k];
+  end;
+  if (cls >= 0) and CxsHasUserCtor(cls) then
+  begin
+    f := CxsConstructNode(CtNTok[n], cls, CxsKids(n), True);
+    CtNKind[n] := cnkConstruct;
+    CtNKid[n] := CtNKid[f];
+    CtNDecl[n] := CtNDecl[f];
+    CtNType[n] := CtNType[f];
+    CtNCat[n] := ccPrvalue;
+    Exit;
+  end;
+  { an aggregate: members in order; an array: elements }
+  CtNType[n] := t;
+  CtNCat[n] := ccPrvalue;
+  if cls >= 0 then
+  begin
+    f := CtSFirst[CtDInner[cls]];
+    k := CtNKid[n];
+    while k >= 0 do
+    begin
+      while (f >= 0) and ((CtDKind[f] <> cdkField)) do f := CtDNextInScope[f];
+      if f < 0 then CxsError(n, 'too many initializers');
+      if CtNKind[k] = cnkInitList then CxsInitListTo(k, CtDType[f]) else CxsConvert(k, CtDType[f]);
+      f := CtDNextInScope[f];
+      k := CtNNext[k];
+    end;
+  end
+  else if CtTKind[t] = ctkArray then
+  begin
+    k := CtNKid[n];
+    while k >= 0 do
+    begin
+      if CtNKind[k] = cnkInitList then CxsInitListTo(k, CtTSub[t]) else CxsConvert(k, CtTSub[t]);
+      k := CtNNext[k];
+    end;
+  end
+  else
+  begin
+    k := CtNKid[n];
+    if k >= 0 then CxsConvert(k, t);
+  end;
+end;
+
+procedure CxsNew(n: Integer);
+var t, cls, k, c: Integer;
+begin
+  t := CtNType2[n];
+  if CtNA[n] >= 0 then
+  begin
+    CxsExpr(CtNA[n]);
+    CxsConvert(CtNA[n], CtTBuiltin[ctbULong]);
+  end;
+  k := CtNKid[n];
+  while k >= 0 do begin CxsExpr(k); k := CtNNext[k]; end;
+  k := CtNList[n];
+  if k >= 0 then
+    for c := 0 to CtListLen(k) - 1 do CxsExpr(CtListAt(k, c));
+  cls := CxsClassOf(CtUnqual(t));
+  if (cls >= 0) and ((CtNKid[n] >= 0) or CxsHasUserCtor(cls)) then
+  begin
+    c := CxsConstructNode(CtNTok[n], cls, CxsKids(n), True);
+    CtNKid[n] := c;
+    CtNNext[c] := -1;
+  end
+  else if CtNKid[n] >= 0 then
+    CxsConvert(CtNKid[n], t);
+  if CtNA[n] >= 0 then CtNType[n] := CtTyPtr(t)
+  else if CtTKind[t] = ctkArray then CtNType[n] := CtTyPtr(CtTSub[t])
+  else CtNType[n] := CtTyPtr(t);
+  CtNCat[n] := ccPrvalue;
+end;
+
+procedure CxsExpr(n: Integer);
+var k, t: Integer;
+begin
+  if n < 0 then Exit;
+  if CxsIsDone(n) then Exit;
+  CxsSetDone(n);
+  case CtNKind[n] of
+    cnkIntLit, cnkCharLit:
+      CtNCat[n] := ccPrvalue;
+    cnkFloatLit:
+      begin
+        if CtNType[n] < 0 then CtNType[n] := CtTBuiltin[ctbDouble];
+        CtNCat[n] := ccPrvalue;
+      end;
+    cnkStrLit:
+      CtNCat[n] := ccLvalue;
+    cnkBoolLit:
+      begin CtNType[n] := CxsBoolT; CtNCat[n] := ccPrvalue; end;
+    cnkNullptr:
+      begin CtNType[n] := CtTBuiltin[ctbNullptr]; CtNCat[n] := ccPrvalue; end;
+    cnkThis:
+      begin
+        if CxsThisCls < 0 then CxsError(n, '`this` outside a member function');
+        CtNType[n] := CtTyPtr(CtTyCv(CtTyClass(CxsThisCls), CxsThisCv));
+        CtNCat[n] := ccPrvalue;
+      end;
+    cnkName: CxsName(n);
+    cnkMember: CxsMember(n);
+    cnkCall: CxsCall(n);
+    cnkUnary: CxsUnary(n);
+    cnkBinary: CxsBinary(n);
+    cnkAssign: CxsAssign(n);
+    cnkCond: CxsCond(n);
+    cnkComma:
+      begin
+        CxsExpr(CtNA[n]);
+        CxsExpr(CtNB[n]);
+        CtNType[n] := CtNType[CtNB[n]];
+        CtNCat[n] := CtNCat[CtNB[n]];
+      end;
+    cnkIndex: CxsIndex(n);
+    cnkCast: CxsCast(n);
+    cnkSizeof, cnkAlignof:
+      begin
+        if CtNA[n] >= 0 then
+        begin
+          Inc(CxsUneval);
+          CxsExpr(CtNA[n]);
+          Dec(CxsUneval);
+        end;
+        CtNType[n] := CtTBuiltin[ctbULong];
+        CtNCat[n] := ccPrvalue;
+      end;
+    cnkNew: CxsNew(n);
+    cnkDelete:
+      begin
+        CxsExpr(CtNA[n]);
+        CxsDecay(CtNA[n]);
+        t := CtUnqual(CtNType[CtNA[n]]);
+        if not CxsIsPtr(t) then CxsError(n, 'delete of a non-pointer');
+        CtNType[n] := CtTBuiltin[ctbVoid];
+        CtNCat[n] := ccPrvalue;
+      end;
+    cnkInitList:
+      begin
+        k := CtNKid[n];
+        while k >= 0 do begin CxsExpr(k); k := CtNNext[k]; end;
+        CtNCat[n] := ccPrvalue;
+      end;
+    cnkTypeTrait, cnkNoexcept:
+      begin
+        CtNType[n] := CxsBoolT;
+        CtNCat[n] := ccPrvalue;
+      end;
+    cnkBuiltinCall:
+      begin
+        k := CtNKid[n];
+        while k >= 0 do begin CxsExpr(k); CxsDecay(k); k := CtNNext[k]; end;
+        if CtNType[n] < 0 then
+        begin
+          if (CtNStr[n] = '__builtin_expect') or (CtNStr[n] = '__builtin_expect_with_probability') then
+            CtNType[n] := CtTBuiltin[ctbLong]
+          else if (CtNStr[n] = '__builtin_strlen') then CtNType[n] := CtTBuiltin[ctbULong]
+          else if (CtNStr[n] = '__builtin_unreachable') or (CtNStr[n] = '__builtin_trap') then
+            CtNType[n] := CtTBuiltin[ctbVoid]
+          else if (CtNStr[n] = '__builtin_addressof') and (CtNKid[n] >= 0) then
+            CtNType[n] := CtTyPtr(CtNType[CtNKid[n]])
+          else CtNType[n] := CtTBuiltin[ctbInt];
+        end;
+        CtNCat[n] := ccPrvalue;
+      end;
+    cnkConstruct, cnkTemp:
+      ;
+    cnkStmtExpr:
+      begin
+        CxsStmt(CtNB[n]);
+        CtNType[n] := CtTBuiltin[ctbVoid];
+        k := CtNKid[CtNB[n]];
+        while (k >= 0) and (CtNNext[k] >= 0) do k := CtNNext[k];
+        if (k >= 0) and (CtNKind[k] = cnkExprStmt) and (CtNA[k] >= 0) then CtNType[n] := CtNType[CtNA[k]];
+        CtNCat[n] := ccPrvalue;
+      end;
+  else
+    CxsError(n, 'this expression is not supported by the C++17 frontend yet (node kind ' + CtIntS(CtNKind[n]) + ')');
+  end;
+end;
+
+{ ---------------------------------------------------------------- statements }
+
+{ initialize variable decl d from init-style st and initializer node i;
+  returns the (possibly new) initializer node }
+function CxsInit(d, st, i, tok: Integer): Integer;
+var t, cls, k: Integer;
+begin
+  Result := i;
+  t := CtDType[d];
+  { auto *p = e: the initializer's (pointer) type }
+  if (t >= 0) and (CtTKind[t] = ctkPtr) and (CtTKind[CtTSub[t]] = ctkAuto) and (i >= 0) then
+  begin
+    if (CtNKind[i] = cnkInitList) and (CtNKid[i] >= 0) then i := CtNKid[i];
+    CxsExpr(i);
+    CxsDecay(i);
+    Result := i;
+    t := CtTyCv(CtUnqual(CtNType[i]), CtTCv[t]);
+    if CtTKind[t] = ctkPtr then
+      t := CtTyCv(CtTyPtr(CtTyCv(CtTSub[t], CtTCv[CtTSub[t]] or CtTCv[CtTSub[CtDType[d]]])), CtTCv[CtDType[d]]);
+    CtDType[d] := t;
+    CxsConvert(i, CtUnqual(t));
+    Exit;
+  end;
+  { auto: the initializer's type, decayed, cv dropped }
+  if (t >= 0) and (CtTKind[CtNonRef(t)] = ctkAuto) and (i >= 0) then
+  begin
+    if (CtNKind[i] = cnkInitList) and (st = 2) and (CtNKid[i] >= 0) then i := CtNKid[i];
+    if CtNKind[i] <> cnkInitList then
+    begin
+      CxsExpr(i);
+      Result := i;
+      if CtIsRef(t) then
+      begin
+        if CtTKind[t] = ctkLRef then t := CtTyLRef(CtTyCv(CtNType[i], CtTCv[CtTSub[t]] or CtTCv[CtNType[i]]))
+        else if CtNCat[i] = ccLvalue then t := CtTyLRef(CtNType[i])
+        else t := CtTyRRef(CtUnqual(CtNType[i]));
+      end
+      else
+      begin
+        CxsDecay(i);
+        t := CtTyCv(CtUnqual(CtNType[i]), CtTCv[t]);
+      end;
+      CtDType[d] := t;
+      st := 1;
+    end;
+  end;
+  if t < 0 then Exit;
+  cls := CxsClassOf(CtUnqual(t));
+  if CtIsRef(t) then
+  begin
+    if i < 0 then CxsError(-1, 'a reference without an initializer');
+    if (CtNKind[i] = cnkInitList) and (CtNKid[i] >= 0) and (CtNNext[CtNKid[i]] < 0) then i := CtNKid[i];
+    Result := i;
+    CxsExpr(i);
+    CxsConvert(i, t);
+    Exit;
+  end;
+  if cls >= 0 then
+  begin
+    if i < 0 then
+    begin
+      { default initialization }
+      if CxsHasUserCtor(cls) then Result := CxsConstructNode(tok, cls, CtList(0), True)
+      else Result := -1;
+      Exit;
+    end;
+    if (st = 2) or ((st = 3) and CxsHasUserCtor(cls)) or ((st = 1) and (CtNKind[i] = cnkInitList) and CxsHasUserCtor(cls)) then
+    begin
+      k := CtNKid[i];
+      while k >= 0 do begin CxsExpr(k); k := CtNNext[k]; end;
+      Result := CxsConstructNode(tok, cls, CxsKids(i), st <> 1);
+      Exit;
+    end;
+    if CtNKind[i] = cnkInitList then
+    begin
+      CxsInitListTo(i, t);
+      Exit;
+    end;
+    CxsExpr(i);
+    CxsConvert(i, CtUnqual(t));
+    Exit;
+  end;
+  if i < 0 then Exit;
+  if CtTKind[t] = ctkArray then
+  begin
+    if CtNKind[i] = cnkInitList then
+    begin
+      CxsInitListTo(i, t);
+      if CtTN[t] < 0 then CtDType[d] := CtTyCv(CtTyArray(CtTSub[t], CtKidCount(i)), CtTCv[t]);
+    end
+    else
+    begin
+      CxsExpr(i);
+      if (CtNKind[i] = cnkStrLit) and (CtTN[t] < 0) then CtDType[d] := CtTyArray(CtTSub[t], CtTN[CtNType[i]]);
+    end;
+    Exit;
+  end;
+  if CtNKind[i] = cnkInitList then
+  begin
+    if CtNKid[i] < 0 then
+    begin
+      { T x{}; value-initialized: a zero }
+      k := CtNode(cnkIntLit, tok);
+      CtNType[k] := CtTBuiltin[ctbInt];
+      CxsSetDone(k);
+      CxsConvert(k, CtUnqual(t));
+      Result := k;
+      Exit;
+    end;
+    i := CtNKid[i];
+    Result := i;
+  end;
+  CxsExpr(i);
+  CxsDecay(i);
+  CxsConvert(i, CtUnqual(t));
+end;
+
+procedure CxsVarDecl(n: Integer);
+var d: Integer;
+begin
+  d := CtNDecl[n];
+  CtNA[n] := CxsInit(d, CtNIVal[n], CtNA[n], CtNTok[n]);
+  if (CtNA[n] >= 0) and (CtDBody[d] >= 0) then CtDBody[d] := CtNA[n];
+end;
+
+procedure CxsCondExpr(n: Integer);
+begin
+  if n < 0 then Exit;
+  if CtNKind[n] = cnkDeclStmt then
+  begin
+    CxsStmt(n);
+    Exit;
+  end;
+  CxsExpr(n);
+  CxsToBool(n);
+end;
+
+procedure CxsStmt(n: Integer);
+var k, save, t, rt: Integer;
+begin
+  if n < 0 then Exit;
+  case CtNKind[n] of
+    cnkCompound:
+      begin
+        save := CxsScope;
+        if CtNScope[n] >= 0 then CxsScope := CtNScope[n];
+        k := CtNKid[n];
+        while k >= 0 do begin CxsStmt(k); k := CtNNext[k]; end;
+        CxsScope := save;
+      end;
+    cnkExprStmt:
+      if CtNA[n] >= 0 then CxsExpr(CtNA[n]);
+    cnkDeclStmt:
+      begin
+        k := CtNKid[n];
+        while k >= 0 do
+        begin
+          if CtNKind[k] = cnkVarDecl then CxsVarDecl(k);
+          k := CtNNext[k];
+        end;
+      end;
+    cnkVarDecl: CxsVarDecl(n);
+    cnkIf:
+      begin
+        save := CxsScope;
+        if CtNScope[n] >= 0 then CxsScope := CtNScope[n];
+        k := CtNKid[n];
+        while k >= 0 do begin CxsStmt(k); k := CtNNext[k]; end;
+        CxsCondExpr(CtNA[n]);
+        CxsStmt(CtNB[n]);
+        CxsStmt(CtNC[n]);
+        CxsScope := save;
+      end;
+    cnkWhile:
+      begin
+        save := CxsScope;
+        if CtNScope[n] >= 0 then CxsScope := CtNScope[n];
+        CxsCondExpr(CtNA[n]);
+        CxsStmt(CtNB[n]);
+        CxsScope := save;
+      end;
+    cnkDo:
+      begin
+        CxsStmt(CtNB[n]);
+        CxsCondExpr(CtNA[n]);
+      end;
+    cnkFor:
+      begin
+        save := CxsScope;
+        if CtNScope[n] >= 0 then CxsScope := CtNScope[n];
+        k := CtNKid[n];
+        while k >= 0 do begin CxsStmt(k); k := CtNNext[k]; end;
+        CxsCondExpr(CtNA[n]);
+        if CtNC[n] >= 0 then CxsExpr(CtNC[n]);
+        CxsStmt(CtNB[n]);
+        CxsScope := save;
+      end;
+    cnkSwitch:
+      begin
+        save := CxsScope;
+        if CtNScope[n] >= 0 then CxsScope := CtNScope[n];
+        k := CtNKid[n];
+        while k >= 0 do begin CxsStmt(k); k := CtNNext[k]; end;
+        CxsExpr(CtNA[n]);
+        CxsDecay(CtNA[n]);
+        if CxsIsScalarArith(CtNType[CtNA[n]]) then CxsConvert(CtNA[n], CxsPromote(CtNType[CtNA[n]]));
+        CxsStmt(CtNB[n]);
+        CxsScope := save;
+      end;
+    cnkCase:
+      begin
+        CxsExpr(CtNA[n]);
+        CxsStmt(CtNB[n]);
+      end;
+    cnkDefault, cnkLabeled:
+      CxsStmt(CtNB[n]);
+    cnkReturn:
+      if CtNA[n] >= 0 then
+      begin
+        rt := CxsFuncRet(CtDType[CxsFn]);
+        t := CtNA[n];
+        if CtNKind[t] = cnkInitList then
+        begin
+          if CxsIsClassT(CtUnqual(rt)) then CxsInitListTo(t, rt)
+          else if CtNKid[t] >= 0 then
+          begin
+            CtNA[n] := CtNKid[t];
+            CxsExpr(CtNA[n]);
+            CxsConvert(CtNA[n], rt);
+          end;
+        end
+        else
+        begin
+          CxsExpr(t);
+          if not CxsIsVoid(rt) then
+          begin
+            if not CtIsRef(rt) then CxsDecay(t);
+            if CxsIsClassT(CtUnqual(rt)) and (CtNCat[t] = ccLvalue) and (CtNKind[t] = cnkName) and
+               (CtNDecl[t] >= 0) and (CtDKind[CtNDecl[t]] <> cdkField) and not CtIsRef(CtDType[CtNDecl[t]]) and
+               (CtUnqual(CtNType[t]) = CtUnqual(rt)) then
+            begin
+              { return of a local: moved (copy elision is the emitter's) }
+              CtNCat[t] := ccXvalue;
+            end;
+            CxsConvert(t, rt);
+          end;
+        end;
+      end;
+    cnkBreak, cnkContinue, cnkGoto, cnkStaticAssert, cnkAsm:
+      ;
+  else
+    CxsError(n, 'this statement is not supported by the C++17 frontend yet (node kind ' + CtIntS(CtNKind[n]) + ')');
+  end;
+end;
+
+{ ---------------------------------------------------------------- functions }
+
+procedure CxsMemInits(f, body: Integer);
+var l, i, mi, cls, d, k, bt: Integer;
+begin
+  l := CxsKids(CtNList[body]);   { a cnkCompound of cnkMemInit }
+  cls := CxsThisCls;
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    mi := CtListAt(l, i);
+    k := CtNKid[mi];
+    while k >= 0 do begin CxsExpr(k); k := CtNNext[k]; end;
+    if CtNType2[mi] >= 0 then
+    begin
+      { a base (or a delegating constructor) }
+      bt := CtUnqual(CtNType2[mi]);
+      if not CxsIsClassT(bt) then CxsError(mi, 'a mem-initializer names a non-class');
+      CtNA[mi] := CxsConstructNode(CtNTok[mi], CtTDecl[bt], CxsKids(mi), True);
+      Continue;
+    end;
+    d := CtLookupHere(CtDInner[cls], CtNStr[mi]);
+    while (d >= 0) and (CtDKind[d] <> cdkField) and (CtDKind[d] <> cdkClass) and (CtDKind[d] <> cdkTypedef) do
+      d := CtDShadow[d];
+    if d < 0 then
+    begin
+      d := CpLookupIn(CtDInner[cls], CtNStr[mi]);
+      if (d >= 0) and CpDeclIsType(d) then
+      begin
+        bt := CtUnqual(CtDType[d]);
+        if (CtDKind[d] = cdkClass) then bt := CtTyClass(d);
+        CtNType2[mi] := bt;
+        CtNA[mi] := CxsConstructNode(CtNTok[mi], CtTDecl[bt], CxsKids(mi), True);
+        Continue;
+      end;
+      CxsError(mi, '`' + CtNStr[mi] + '` is not a member of `' + CtDName[cls] + '`');
+    end;
+    if (CtDKind[d] = cdkClass) or (CtDKind[d] = cdkTypedef) then
+    begin
+      if CtDKind[d] = cdkClass then bt := CtTyClass(d) else bt := CtUnqual(CtDType[d]);
+      CtNType2[mi] := bt;
+      CtNA[mi] := CxsConstructNode(CtNTok[mi], CtTDecl[bt], CxsKids(mi), True);
+      Continue;
+    end;
+    CtNDecl[mi] := d;
+    k := CxsClone(mi);
+    CtNKind[k] := cnkInitList;   { the parenthesized/braced arguments }
+    CtNType[k] := -1;
+    if CtNIVal[mi] = 1 then CtNA[mi] := CxsInit(d, 3, k, CtNTok[mi])
+    else CtNA[mi] := CxsInit(d, 2, k, CtNTok[mi]);
+  end;
+end;
+
+procedure CxsFunction(f: Integer);
+var body, saveFn, saveCls, saveCv, saveScope: Integer;
+begin
+  body := CtDBody[f];
+  if body < 0 then Exit;
+  saveFn := CxsFn; saveCls := CxsThisCls; saveCv := CxsThisCv; saveScope := CxsScope;
+  CxsFn := f;
+  CxsThisCls := -1;
+  CxsThisCv := 0;
+  if CxsIsNonStaticMember(f) or ((CtDFlags[f] and (cdfCtor or cdfDtor)) <> 0) then
+  begin
+    CxsThisCls := CxsMemberScopeClass(f);
+    if CtDType[f] >= 0 then CxsThisCv := CtTCv[CtDType[f]];
+  end;
+  if CtDInner[f] >= 0 then CxsScope := CtDInner[f] else CxsScope := CtDScope[f];
+  if (CtNKind[body] = cnkCompound) and (CtNScope[body] >= 0) then CxsScope := CtNScope[body];
+  if (CtNKind[body] = cnkCompound) and (CtNList[body] >= 0) then CxsMemInits(f, body);
+  if CtDInner[f] >= 0 then CxsScope := CtDInner[f];
+  CxsStmt(body);
+  CxsFn := saveFn; CxsThisCls := saveCls; CxsThisCv := saveCv; CxsScope := saveScope;
+end;
+
+function CxsIsTemplated(d: Integer): Boolean;
+var s: Integer;
+begin
+  Result := False;
+  s := CtDScope[d];
+  while s >= 0 do
+  begin
+    if CtSKind[s] = cskTemplate then begin Result := True; Exit; end;
+    s := CtSParent[s];
+  end;
+end;
+
+procedure CxsVarInit(d: Integer);
+begin
+  CxsFn := -1;
+  CxsThisCls := -1;
+  CxsScope := CtDScope[d];
+  CtDBody[d] := CxsInit(d, 1, CtDBody[d], CtDTok[d]);
+end;
+
+{ the main file's functions and namespace-scope variables, then whatever
+  they use (headers' inline functions only when called) }
+procedure CxsAnalyze;
+var d, i, w: Integer;
+begin
+  SetLength(CxsDone, CtNN_ + 1024);
+  SetLength(CxsUsed, CtDN + 1024);
+  for i := 0 to Length(CxsDone) - 1 do CxsDone[i] := False;
+  for i := 0 to Length(CxsUsed) - 1 do CxsUsed[i] := False;
+  CxsWorkN := 0;
+  for d := 0 to CtDN - 1 do
+    if ((CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkVar)) and (CtDBody[d] >= 0) and
+       (CtDTok[d] >= 0) and (CxTokFile[CtDTok[d]] = 0) and not CxsIsTemplated(d) then
+      CxsMarkUsed(d);
+  w := 0;
+  while w < CxsWorkN do
+  begin
+    d := CxsWork[w];
+    Inc(w);
+    if CxsIsTemplated(d) then Continue;
+    if (CtDKind[d] = cdkFunc) and (CtDBody[d] >= 0) then CxsFunction(d)
+    else if (CtDKind[d] = cdkVar) and (CtDBody[d] >= 0) and (CtDScope[d] >= 0) and
+            ((CtSKind[CtDScope[d]] = cskNamespace) or (CtSKind[CtDScope[d]] = cskClass)) then
+      CxsVarInit(d);
+  end;
+end;

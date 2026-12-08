@@ -338,7 +338,9 @@ function IRIndexNeedsStrCOW(base, elemSize: Integer): Boolean; forward;
 {$include crtl_names.inc}
 {$ifndef PXX_NO_CFRONT}{$include cparser.inc}{$endif}
 {$ifndef PXX_NO_CFRONT}{$include cxxfront.inc}{$endif}
-{$ifndef PXX_NO_CFRONT}{$include cxx_ast.inc}{$include cxx_parse.inc}{$include cxx_parse_expr.inc}{$include cxx_parse_decl.inc}{$endif}
+{$ifndef PXX_NO_CFRONT}{$include cxx_ast.inc}{$include cxx_parse.inc}{$include cxx_parse_expr.inc}{$include cxx_parse_decl.inc}
+  {$include cxx_template.inc}{$include cxx_overload.inc}{$include cxx_traits.inc}{$include cxx_constexpr.inc}
+  {$include cxx_abi.inc}{$include cxx_abi_bridge.inc}{$include cxx_sema.inc}{$include cxx_emit.inc}{$include cxx_eh.inc}{$endif}
 {$ifndef PXX_NO_BASIC}{$include bparser.inc}{$endif}
 {$ifndef PXX_NO_NILPY}{$include pyparser.inc}{$endif}
 {$ifndef PXX_NO_RUST}{$include rparser.inc}{$endif}
@@ -1407,7 +1409,7 @@ begin
   WriteLn('                        substitution AND the curated lib/rtl unit that serves');
   WriteLn('                        a Python module (math, json, re, zlib, ...). A host C');
   WriteLn('                        header is then reachable by its bare name.');
-  WriteLn('  --debug --dump-ir --dump-rtti --dump-cpp --cxx17-ast');
+  WriteLn('  --debug --dump-ir --dump-rtti --dump-cpp --cxx17 --cxx17-ast');
   WriteLn;
   WriteLn('environment:');
   WriteLn('  PXX_HOME=<root>       install root; its lib/ and compiler/builtin/ replace');
@@ -1736,6 +1738,7 @@ begin
   WarnMissedFold := False;
   DumpCpp := False;
   Cxx17Ast := False;
+  Cxx17 := False;
   FrameIntrinsicUsed := False;
   NoStdInc := False;
   NoHostInc := False;
@@ -2038,6 +2041,11 @@ begin
     begin
       OptLevel := Ord(option[3]) - Ord('0');
       OptLevelExplicit := True;
+      Inc(i);
+    end
+    else if option = '--cxx17' then
+    begin
+      Cxx17 := True;
       Inc(i);
     end
     else if option = '--cxx17-ast' then
@@ -4414,7 +4422,11 @@ begin
       {$ifndef PXX_NO_CFRONT}CxxParse17(Source, inFile); CpDump;{$endif}
       Halt(0);
     end;
-    if isCpp then CxxLowerToC(Source, inFile);
+    if isCpp and Cxx17 then
+    begin
+      {$ifndef PXX_NO_CFRONT}CxxParse17(Source, inFile); CxsAnalyze; Source := CxgEmit;{$endif}
+    end
+    else if isCpp then CxxLowerToC(Source, inFile);
     if FreestandingMode then CAddFreestandingBuiltins(Source)
     else CAddHostedBuiltins(Source);   { only helpers whose crtl declaration is absent }
     CAddLibBuiltinDecls(Source);       { __builtin_memcpy & co. with no header: the standard prototype }

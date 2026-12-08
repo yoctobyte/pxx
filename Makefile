@@ -20517,6 +20517,20 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cxx17 headers: /usr/include/c++/15 absent, NOT verified ==="; \
 	fi
+	@# the C++17 frontend end to end (--cxx17: parse, sema, emit C): old C++ rows, equal to g++
+	@if [ -d /usr/include/c++/15 ] && command -v g++ > /dev/null; then \
+	  for t in cpp_static_namespace cpp_classes_basic cpp_multiple_inheritance cpp_object_arrays; do \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/$$t.cpp $(TESTTMP)/cx17_$$t > $(TESTTMP)/cx17_$$t.err 2>&1 \
+	      || { echo "=== cxx17 $$t does not compile ==="; grep 'error' $(TESTTMP)/cx17_$$t.err | head -3; exit 1; }; \
+	    g++ -w -o $(TESTTMP)/cx17_$$t.gxx test/$$t.cpp || exit 1; \
+	    tools/expect_same.sh cx17_$$t "$$($(TESTTMP)/cx17_$$t)" "$$($(TESTTMP)/cx17_$$t.gxx)" || exit 1; \
+	  done; \
+	else \
+	  echo "=== cxx17 end to end: libstdc++ 15 headers or g++ absent, NOT verified ==="; \
+	fi
 	@# the C++17 frontend model (cxx_ast.inc): interning, ref collapsing, lookup
 	./$(COMPILER) test/cpp17/ast_model.pas $(TESTTMP)/ast_model > /dev/null
 	$(TESTTMP)/ast_model | diff -u test/cpp17/ast_model.expected -
