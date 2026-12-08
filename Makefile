@@ -20578,6 +20578,15 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cxx_partial_spec: g++ absent, NOT verified ==="; \
 	fi
+	@# C++ type-trait builtins (compiler/cxx_traits.inc, cxx_template.inc): 777 values equal to g++'s own builtins
+	./$(COMPILER) test/cpp17/cxx_traits.pas $(TESTTMP)/cxx_traits > /dev/null
+	$(TESTTMP)/cxx_traits | diff -u test/cpp17/cxx_traits.expected -
+	@if g++ -std=c++17 -w -o $(TESTTMP)/cxx_traits_gxx test/cpp17/cxx_traits_oracle.cpp 2>/dev/null && \
+	   g++ -std=c++17 -w -c -o $(TESTTMP)/cxx_traits_gxx.o test/cpp17/cxx_traits_oracle.cpp 2>/dev/null; then \
+	  ( $(TESTTMP)/cxx_traits_gxx; nm $(TESTTMP)/cxx_traits_gxx.o | grep -oE '_Z2utI[a-z]+EvT_' ) | diff -u test/cpp17/cxx_traits.expected - || exit 1; \
+	else \
+	  echo "=== cxx_traits: g++ absent, NOT verified ==="; \
+	fi
 	@# static members and namespaces, equal to g++
 	./$(COMPILER) test/cpp_static_namespace.cpp $(TESTTMP)/cpp_statns > /dev/null
 	@if g++ -w -o $(TESTTMP)/cpp_statns_gxx test/cpp_static_namespace.cpp 2>/dev/null; then \

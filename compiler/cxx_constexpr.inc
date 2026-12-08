@@ -14,8 +14,9 @@
   types; sizeof and alignof of a type or an expression (LP64; a class from
   CtDIVal / CtDAlign as layout fills them); names of enumerators,
   constexpr and const-integral variables with a constant initializer, and
-  template value parameters bound by cxx_template.inc's context; calls of
-  constexpr functions, interpreted ([dcl.constexpr]): a body of local
+  template value parameters bound by cxx_template.inc's context; gcc's
+  trait builtins (__is_class(T) ...) through cxx_traits.inc, which must be
+  included first; calls of constexpr functions, interpreted ([dcl.constexpr]): a body of local
   variable declarations, assignments, ++/--, compound assignment, if,
   while, for, return, blocks.
 
@@ -426,7 +427,7 @@ begin
 end;
 
 function CxeEval(n: Integer; var v: Int64): Boolean;
-var op: AnsiString; a, sz, al: Int64; t, bits: Integer; sg: Boolean;
+var op: AnsiString; a, sz, al: Int64; t, bits, k, tl: Integer; sg: Boolean;
 begin
   Result := False;
   if n < 0 then begin Result := CxeFail('no expression'); Exit; end;
@@ -484,6 +485,21 @@ begin
       if not CxeIntInfo(t, bits, sg) then begin Result := CxeFail('a cast to a non-integral type'); Exit; end;
       if not CxeEval(CtNA[n], a) then Exit;
       v := CxeWrap(a, t); Result := True;
+    end;
+    cnkTypeTrait: begin
+      { gcc's trait builtins: their operands are types (cnkTypeExpr) }
+      k := CtNKid[n]; a := 0;
+      while k >= 0 do begin a := a + 1; k := CtNNext[k]; end;
+      tl := CtList(a);
+      k := CtNKid[n]; a := 0;
+      while k >= 0 do begin
+        if CtNKind[k] = cnkTypeExpr then CtListSet(tl, a, CxtSubstType(CtNType2[k]))
+        else CtListSet(tl, a, CtNType[k]);
+        a := a + 1; k := CtNNext[k];
+      end;
+      CxrWhy := '';
+      Result := CxrValueTrait(CtNStr[n], tl, v);
+      if not Result then CxeFail(CxrWhy);
     end;
     cnkSizeof, cnkAlignof: begin
       if CtNA[n] >= 0 then t := CtNType[CtNA[n]] else t := CtNType2[n];

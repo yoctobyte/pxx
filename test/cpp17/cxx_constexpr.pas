@@ -10,6 +10,8 @@ program cxx_constexpr;
 
 {$include ../../compiler/cxx_ast.inc}
 {$include ../../compiler/cxx_template.inc}
+{$include ../../compiler/cxx_overload.inc}
+{$include ../../compiler/cxx_traits.inc}
 {$include ../../compiler/cxx_constexpr.inc}
 
 var

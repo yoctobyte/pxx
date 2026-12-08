@@ -105,9 +105,107 @@ end;
 
 { ---- substitution ---- }
 
+{ ---- gcc's type-yielding trait builtins (ctkTrait) ---- }
+
+{ an unscoped enum without a fixed type: int when every enumerator fits
+  in it and one is negative, unsigned int when none is negative and all
+  fit in it, else long / unsigned long }
+function CxtEnumUnderlying(ed: Integer): Integer;
+var m, e: Integer; lo, hi: Int64;
+begin
+  if CtDTarget[ed] >= 0 then begin Result := CtDTarget[ed]; Exit; end;
+  if (CtDFlags[ed] and cdfScopedEnum) <> 0 then begin Result := CtTBuiltin[ctbInt]; Exit; end;
+  lo := 0; hi := 0;
+  { the enum's scope holds its enumerators, or for an unscoped enum the
+    using-entries that name them (the enumerators live in the enclosing
+    scope); sema has folded their values into CtDIVal }
+  m := -1;
+  if CtDInner[ed] >= 0 then m := CtSFirst[CtDInner[ed]];
+  while m >= 0 do begin
+    e := -1;
+    if CtDKind[m] = cdkEnumerator then e := m
+    else if (CtDKind[m] = cdkUsing) and (CtDTarget[m] >= 0) and (CtDKind[CtDTarget[m]] = cdkEnumerator) then e := CtDTarget[m];
+    if e >= 0 then begin
+      if CtDIVal[e] < lo then lo := CtDIVal[e];
+      if CtDIVal[e] > hi then hi := CtDIVal[e];
+    end;
+    m := CtDNextInScope[m];
+  end;
+  if lo < 0 then begin
+    if (lo >= -2147483648) and (hi <= 2147483647) then Result := CtTBuiltin[ctbInt] else Result := CtTBuiltin[ctbLong];
+  end else begin
+    if hi <= 4294967295 then Result := CtTBuiltin[ctbUInt] else Result := CtTBuiltin[ctbULong];
+  end;
+end;
+
+function CxtTypeTrait(const name: AnsiString; types: Integer): Integer;
+var t, u: Integer;
+begin
+  Result := -1;
+  if CtListLen(types) < 1 then begin CxtWhy := name + ' without operands'; Exit; end;
+  t := CtListAt(types, 0);
+  u := CtUnqual(t);
+  if name = '__underlying_type' then begin
+    if CtTKind[u] = ctkEnum then Result := CxtEnumUnderlying(CtTDecl[u])
+    else CxtWhy := '__underlying_type of a non-enum';
+  end
+  else if name = '__remove_cv' then begin
+    if CtIsRef(t) then Result := t else Result := u;
+  end
+  else if name = '__remove_const' then begin
+    if CtIsRef(t) then Result := t else Result := CtTyCv(u, CtTCv[t] and not CtCvConst);
+  end
+  else if name = '__remove_volatile' then begin
+    if CtIsRef(t) then Result := t else Result := CtTyCv(u, CtTCv[t] and not CtCvVolatile);
+  end
+  else if name = '__remove_reference' then Result := CtNonRef(t)
+  else if name = '__remove_cvref' then Result := CtUnqual(CtNonRef(t))
+  else if name = '__remove_pointer' then begin
+    if CtTKind[u] = ctkPtr then Result := CtTSub[u] else Result := t;
+  end
+  else if name = '__remove_extent' then begin
+    if CtTKind[u] = ctkArray then Result := CtTSub[u] else Result := t;
+  end
+  else if name = '__remove_all_extents' then begin
+    Result := t;
+    while CtTKind[CtUnqual(Result)] = ctkArray do Result := CtTSub[CtUnqual(Result)];
+  end
+  else if name = '__add_pointer' then Result := CtTyPtr(CtNonRef(t))
+  else if name = '__add_lvalue_reference' then Result := CtTyLRef(CtNonRef(t))
+  else if name = '__add_rvalue_reference' then begin
+    if CtTKind[t] = ctkLRef then Result := t else Result := CtTyRRef(t);
+  end
+  else if name = '__add_const' then begin
+    if CtIsRef(t) or (CtTKind[u] = ctkFunc) then Result := t else Result := CtTyCv(u, CtTCv[t] or CtCvConst);
+  end
+  else if name = '__add_volatile' then begin
+    if CtIsRef(t) or (CtTKind[u] = ctkFunc) then Result := t else Result := CtTyCv(u, CtTCv[t] or CtCvVolatile);
+  end
+  else if name = '__add_cv' then begin
+    if CtIsRef(t) or (CtTKind[u] = ctkFunc) then Result := t else Result := CtTyCv(u, CtTCv[t] or CtCvConst or CtCvVolatile);
+  end
+  else if name = '__decay' then begin
+    t := CtNonRef(t); u := CtUnqual(t);
+    if CtTKind[u] = ctkArray then Result := CtTyPtr(CtTSub[u])
+    else if CtTKind[u] = ctkFunc then Result := CtTyPtr(u)
+    else Result := u;
+  end
+  else
+    CxtWhy := 'the trait ' + name + ' is not evaluated yet';
+end;
+
 function CxtSubstList(l: Integer): Integer; forward;
 function CxtSubstArgs(l: Integer): Integer; forward;
 function CxtInstantiateClass(tmpl, targs: Integer): Integer; forward;
+
+{ does any type of type list l depend on a template parameter? }
+function CxtArgsTypesDependent(l: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := 0 to CtListLen(l) - 1 do
+    if CtIsDependent(CtListAt(l, i)) then begin Result := True; Exit; end;
+end;
 
 function CxtArgsDependent(l: Integer): Boolean;
 var i, a: Integer;
@@ -125,7 +223,18 @@ function CxtSubstType(t: Integer): Integer;
 var a, r: Integer;
 begin
   Result := t;
-  if (t < 0) or not CtIsDependent(t) then Exit;
+  if t < 0 then Exit;
+  { a trait builtin denotes its result once its operands are known }
+  if CtTKind[t] = ctkTrait then begin
+    r := CxtSubstList(CtTList[t]);
+    if CxtArgsTypesDependent(r) then Result := CtTyTrait(CtTName[t], r)
+    else begin
+      r := CxtTypeTrait(CtTName[t], r);
+      if r >= 0 then Result := r;
+    end;
+    Exit;
+  end;
+  if not CtIsDependent(t) then Exit;
   case CtTKind[t] of
     ctkTParam: begin
       a := CxtBound(CtTDecl[t]);
