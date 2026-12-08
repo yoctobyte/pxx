@@ -434,11 +434,14 @@ end;
 
 { C's contract, not Pascal's: a request the heap cannot meet returns nil
   (PXX_ALLOC_MAYFAIL), and so does one above PTRDIFF_MAX -- a size_t that
-  arrives here negative, which PXXAlloc would otherwise round up from 8. }
+  arrives here negative, which PXXAlloc would otherwise round up from 8.
+  $20000000 is builtinheap's PXX_ALLOC_MAYFAIL, spelled as its value: lib/rtl
+  is also built by the PINNED compiler, whose builtin heap unit predates the
+  name (an older allocator ignores the bit and keeps aborting). }
 function __pxx_malloc(n: NativeInt): Pointer;
 begin
   if n < 0 then Result := nil
-  else Result := PXXAlloc(n, 8 or PXX_ALLOC_MAYFAIL);
+  else Result := PXXAlloc(n, 8 or $20000000);
 end;
 
 procedure __pxx_free(p: Pointer);
@@ -449,7 +452,7 @@ end;
 function __pxx_realloc(p: Pointer; n: NativeInt): Pointer;
 begin
   if n < 0 then Result := nil
-  else Result := PXXRealloc(p, n, 8 or PXX_ALLOC_MAYFAIL);
+  else Result := PXXRealloc(p, n, 8 or $20000000);
 end;
 
 { C's malloc_usable_size: the ACTUAL usable bytes, which exceed the request
