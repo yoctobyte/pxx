@@ -169,26 +169,25 @@ a false claim selects code the frontend then cannot compile.
 
 ## First parse error per header (added 2026-12-08, asked by the trunk)
 
-tools/cxx/cxx_first_error.py runs the trunk's command line
-(`--cxx17-ast -D__cplusplus=201703L -D__GNUG__=15 -I/usr/include/c++/15
--I/usr/include/x86_64-linux-gnu/c++/15`) on `#include <H>` for each of the
-80 headers and writes tools/cxx/cxx17-first-error.tsv. At master 77bbaf49c2
-plus the trunk then: 13 ok (the C wrappers, <new>, <limits>,
-<type_traits>, <typeinfo>, <typeindex>, <initializer_list>), 61 error,
-6 crash (SIGSEGV: <ios>, <iostream>, <istream>, <ostream>, <sstream>,
-<fstream>). Grouped by first error -- fix in this order:
+tools/cxx/cxx_first_error.py runs the trunk's C++ command line
+(`--cxx17-ast -nostdinc`, gcc's and glibc's include path, see its ARGS) on
+`#include <H>` for each of the 80 headers and writes
+tools/cxx/cxx17-first-error.tsv. Snapshot at master 4571880784 (parser
+round 2): 55 parse whole, 21 error, 4 crash (SIGSEGV: <chrono>,
+<condition_variable>, <ratio>, <shared_mutex>). Grouped by first error --
+fix in this order:
 
-| headers | where | error |
-|---|---|---|
-| 22 | ext/type_traits.h:251 | expected `)` (at `+`) |
-| 12 | crtl string.c:758 | expected `{` (at `=`): an include-path artefact -- this first run used crtl's headers; C++ mode uses glibc's (libstdc++ is configured against them), see below |
-| 8 | bits/stl_pair.h:322 | expected `;` (at `noexcept`) |
-| 5 | bits/exception_ptr.h:111 | expected a parameter type (at `_Ex`) |
-| 4 | ratio:164 | `_Res` is not a namespace or class |
-| 4 | bits/c++locale.h:62 | expected `;` (at `__c_locale`) |
-| 2 | bits/char_traits.h:225 | expected a type (at `char_type`) |
-| 1 each | any:232, atomic:733, bits/stl_function.h:533, bits/new_allocator.h:100 | |
+| headers | where | error | which |
+|---|---|---|---|
+| 7 | bits/basic_ios.tcc:46 | expected `)` (at `__state`) | ios iostream istream ostream sstream fstream iomanip |
+| 5 | ratio:437 | expected a base class (at `__ratio_less_impl_1`) | filesystem future memory_resource mutex thread |
+| 2 | bitset:1356 | expected an expression (at `)`) | bitset regex |
+| 2 | gcc include/stdarg.h:40 | expected `;` (at `__gnuc_va_list`) | codecvt locale |
+| 1 | charconv:128 | expected an expression (at `,`) | charconv |
+| 1 | bits/locale_facets.tcc:1340 | expected `;` (at `<`) | complex |
+| 1 | pstl/utils.h:29 | expected a declarator (at `)`) | execution |
+| 1 | bits/stl_list.h:2620 | expected `)` (at `<`) | list |
+| 1 | bits/random.tcc:839 | expected `>` (at `;`) | random |
 
-Rerun after trunk changes; the table is a snapshot. The script now uses
-the trunk's C++ include path (-nostdinc, gcc's and glibc's headers, see
-ARGS); the 12 crtl rows above came from the earlier crtl-header line.
+Rerun after trunk changes; the table is a snapshot. (The first run, at
+77bbaf49c2 with crtl's headers, had 13 whole; with glibc's, 25.)
