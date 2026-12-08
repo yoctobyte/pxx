@@ -108,8 +108,7 @@ begin
     CtDFlags[d] := flags;
     CtDPattern[d] := nm.SpecOf;
     CtDTArgs[d] := nm.SpecArgs;
-    CtDSpecNext[d] := CtDSpecFirst[nm.SpecOf];
-    CtDSpecFirst[nm.SpecOf] := d;
+    CpChainSpec(nm.SpecOf, d);
     if cls >= 0 then CtDAccess[d] := CpAccess;
     CpLastDecl := d;
     Result := d;
@@ -168,9 +167,10 @@ begin
       if (depth = 0) and CpIs('{') and ((prev = ')') or (prev = '}')) then Break;
       if CpIs('(') or CpIs('{') or CpIs('[') then
       begin
+        { the group's closer (the raw token before the cursor may be a mark) }
+        if CpIs('(') then prev := ')' else if CpIs('{') then prev := '}' else prev := ']';
         CpSkipGroup;
         if CpKind = CXK_EOF then Break;
-        prev := CxTokS[CpP - 1];
         Continue;
       end;
       prev := CpTok;
@@ -313,7 +313,8 @@ begin
     Exit;
   end;
   CpParseDeclSpecs(sp);
-  inClass := CtSKind[CpScope] = cskClass;
+  { a member, or a member template (its template scope sits in the class) }
+  inClass := (CtSKind[CpScope] = cskClass) or (CpEnclosingClass(CpScope) >= 0);
   if (sp.Ty < 0) and not sp.Any and not (CpIs('~') or CpIs('operator') or CpIsIdent or CpIs('::')) then
     CpError('expected a declaration');
   if sp.Ty < 0 then base := CtTBuiltin[ctbVoid]   { constructor, destructor, conversion }
@@ -342,7 +343,15 @@ begin
         so a body defined out of class sees the class's members }
       ps := CpLastParams;
       CtSOwner[ps] := d;
-      CtSParent[ps] := CtDScope[d];
+      if (CtDFlags[d] and cdfFriend) <> 0 then
+        CtSParent[ps] := CpScope    { a friend defined in class sees the class }
+      else
+      begin
+        CtSParent[ps] := CtDScope[d];
+        { `template<class G> R C<T>::f(G)`: the class first, then where the
+          definition is written (its template parameters) }
+        if (nm.Scope >= 0) and (CtDScope[d] <> CpScope) then CpSetAlt(ps, CpScope);
+      end;
       if (CtDInner[d] < 0) or CpIs('{') or CpIs(':') or CpIs('try') then CtDInner[d] := ps;
     end;
     { bit-field width }
@@ -381,7 +390,7 @@ begin
       end;
       if CpIs('{') or CpIs(':') or CpIs('try') then
       begin
-        if inClass or (CtSKind[CtDScope[d]] = cskClass) and (CpDeferN >= 0) and inClass then
+        if inClass then
           CpDeferBody(d)
         else
           CpParseFuncBody(d);
@@ -530,8 +539,7 @@ begin
     CtDFlags[d] := CtDFlags[d] or flags;
     CtDPattern[d] := prim;
     CtDTArgs[d] := args;
-    CtDSpecNext[d] := CtDSpecFirst[prim];
-    CtDSpecFirst[prim] := d;
+    CpChainSpec(prim, d);
     CpLastSpecOf := prim;
     CpLastSpecArgs := args;
   end
@@ -541,6 +549,8 @@ begin
     if name <> '' then
     begin
       if sc >= 0 then d := CtLookupHere(sc, name)
+      { `friend class X;` names an existing X found by ordinary lookup }
+      else if ((sp.Store and cpsFriend) <> 0) and not isDef then d := CpLookup(name)
       else if isDef or CpIs(';') then d := CtLookupHere(CpScope, name)
       else d := CpLookup(name);
       { through a template: the pattern }
@@ -827,8 +837,7 @@ begin
     if prim >= 0 then
     begin
       CtDPattern[ent] := prim;
-      CtDSpecNext[ent] := CtDSpecFirst[prim];
-      CtDSpecFirst[prim] := ent;
+      CpChainSpec(prim, ent);
       Exit;
     end;
   end;
@@ -930,7 +939,7 @@ begin
 end;
 
 procedure CpParseUsing;
-var sc, dep, d, t, u, tok: Integer; name: AnsiString;
+var sc, dep, d, t, u, tok: Integer; name: AnsiString; isType: Boolean;
 begin
   CpNext;
   if CpIs('namespace') then
@@ -964,7 +973,7 @@ begin
   end;
   { using-declaration: using A::b, C::d; }
   repeat
-    CpAccept('typename');
+    isType := CpAccept('typename');
     sc := CpParseQualifier(dep);
     tok := CpP;
     if CpIs('operator') or CpIs('~') then
@@ -979,6 +988,14 @@ begin
     end;
     CpAccept('...');
     if sc >= 0 then d := CpLookupIn(sc, name) else d := -1;
+    if isType and (sc = -2) then
+    begin
+      { `using typename Base::T;`: T names a (dependent) type here }
+      u := CtDecl(cdkTypedef, CpScope, name, tok);
+      CtDType[u] := CtTyDependent(dep, name, -1);
+      if CpClassOfScope(CpScope) >= 0 then CtDAccess[u] := CpAccess;
+      Continue;
+    end;
     u := CtDecl(cdkUsing, CpScope, name, tok);
     CtDTarget[u] := d;
     if sc = -2 then CtDType[u] := CtTyDependent(dep, name, -1);
@@ -1304,6 +1321,9 @@ begin
   CtReset;
   CpP := 0;
   CpSplitN := 0;
+  CpAltScope := -1;
+  SetLength(CpAltOf, 0);
+  CpParamParent := -1;
   CpScope := CtGlobal;
   CpAccess := ctaNone;
   CpTDepth := 0;

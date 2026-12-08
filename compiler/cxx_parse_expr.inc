@@ -4,7 +4,7 @@
   ============================================================================ }
 
 var
-  CpNoGt: Integer;        { > 0: inside a template argument list, `>` closes it }
+  CpMemberCtx: Boolean;   { parsing the name after `.` / `->` }
 
 function CpParseCompound(newScope: Boolean): Integer; forward;
 function CpParseStatement: Integer; forward;
@@ -12,6 +12,9 @@ function CpParseSimpleDecl(asStmt: Boolean): Integer; forward;
 function CpParseInitializer(d: Integer; var style: Int64): Integer; forward;
 function CpParseLambda: Integer; forward;
 function CpParseBraced: Integer; forward;
+function CpCannotStartOperand(const t: AnsiString): Boolean; forward;
+function CpStmtIsDecl: Boolean; forward;
+function CpLooksLikeTArgs: Boolean; forward;
 
 function CpBin(const op: AnsiString; a, b, tok: Integer): Integer;
 begin
@@ -211,12 +214,15 @@ end;
   `bool(_Bn::value)`, `T{}`. A type has parameters or a pointer
   declarator in its parentheses (`void(int)`, `int(*)()`, `void()`). }
 function CpTypeArgIsExpr: Boolean;
-var save: Integer; sp: TCpSpec; s: AnsiString;
+var save, dep: Integer; sp: TCpSpec; s: AnsiString;
 begin
   save := CpP;
   CpParseDeclSpecs(sp);
   Result := False;
   if CpIs('{') then Result := True
+  else if CpIs('(') and (CpPeek(1) = ')') and ((CpPeek(2) = '(') or (CpPeek(2) = '.') or
+          (CpPeek(2) = '->') or (CpPeek(2) = '[')) then
+    Result := True   { `less<T>()(a, b)`: a function type cannot be called }
   else if CpIs('(') then
   begin
     s := CpPeek(1);
@@ -224,6 +230,12 @@ begin
     begin
       CpNext;
       Result := not CpStartsType;
+      { `R (C::*)(A)`: a pointer to member }
+      if Result and (CpIsIdent or CpIs('::')) then
+      begin
+        CpParseQualifier(dep);
+        if CpIs('*') then Result := False;
+      end;
     end;
   end;
   CpRestore(save);
@@ -231,8 +243,11 @@ end;
 
 { after `<`: type or expression arguments up to the closing `>` }
 function CpParseTemplateArgs: Integer;
-var items: array of Integer; n, a, e, t, save, sc, dep: Integer; isPack: Boolean;
+var items: array of Integer; n, a, e, t, save, sc, dep: Integer; isPack, saveQ: Boolean;
 begin
+  { the arguments are ordinary types and expressions, even in a declarator's qualifier }
+  saveQ := CpDeclQual;
+  CpDeclQual := False;
   n := 0;
   SetLength(items, 4);
   Inc(CpNoGt);
@@ -300,6 +315,7 @@ begin
   end;
   Dec(CpNoGt);
   CpExpectGt;
+  CpDeclQual := saveQ;
   Result := CtListFrom(items, n);
 end;
 
@@ -338,7 +354,10 @@ begin
     else if sc = -2 then d := -1
     else d := CpLookup(s);
     if CpDeclIsTemplate(d) or ((sc = -2) and (CtNKind[n] = cnkName) and
-       (CxTokS[CpP - 2] = 'template')) then
+       (CxTokS[CpP - 2] = 'template')) or
+       { `obj.f<T>()`: the member is looked up in obj's class, which only
+         sema knows; take it as a template-id when the shape says so }
+       ((d < 0) and CpMemberCtx and CpLooksLikeTArgs) then
     begin
       CpNext;
       CtNTArgs[n] := CpParseTemplateArgs;
@@ -347,12 +366,44 @@ begin
   Result := n;
 end;
 
+{ at `<`: does a balanced `<...>` follow, closed before any semicolon,
+  brace, `&&` or `||` at the top, and followed by `(` or `::`? }
+function CpLooksLikeTArgs: Boolean;
+var i, angle, par, steps: Integer; t: AnsiString;
+begin
+  Result := False;
+  i := CpP + 1; angle := 1; par := 0; steps := 0;
+  while (i < CxTokN) and (steps < 400) do
+  begin
+    t := CxTokS[i];
+    Inc(steps);
+    if (t = '(') or (t = '[') then Inc(par)
+    else if (t = ')') or (t = ']') then begin Dec(par); if par < 0 then Exit; end
+    else if (t = ';') or (t = '{') or (t = '}') then Exit
+    else if par = 0 then
+    begin
+      if (t = '&&') or (t = '||') then Exit;
+      if t = '<' then Inc(angle)
+      else if t = '>' then Dec(angle)
+      else if t = '>>' then Dec(angle, 2);
+      if angle <= 0 then
+      begin
+        if (angle = 0) and (i + 1 < CxTokN) then
+          Result := (CxTokS[i + 1] = '(') or (CxTokS[i + 1] = '::');
+        Exit;
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 { `(` ... `)` already past `(`: call or init arguments; pack expansions allowed }
 procedure CpParseArgs(n: Integer; const closer: AnsiString);
-var last, e, t: Integer;
+var last, e, t, saveGt: Integer;
 begin
   last := -1;
-  Inc(CpNoGt, 0);
+  saveGt := CpNoGt;
+  CpNoGt := 0;     { inside parentheses `>` is an operator again }
   while not CpIs(closer) do
   begin
     if CpIs('{') then e := CpParseBraced
@@ -364,6 +415,7 @@ begin
     CtAddKid(n, e, last);
     if not CpAccept(',') then Break;
   end;
+  CpNoGt := saveGt;
   CpExpect(closer);
 end;
 
@@ -432,7 +484,16 @@ begin
       CpNext;
       save := CpNoGt;
       CpNoGt := 0;
-      t := CpParseExpr;
+      t := CpParseAssignExpr;
+      { `(e, ...)`: a comma fold; otherwise the comma operator continues }
+      while CpIs(',') and (CpPeek(1) <> '...') do
+      begin
+        n := CtNode(cnkComma, CpP);
+        CpNext;
+        CtNA[n] := t;
+        CtNB[n] := CpParseAssignExpr;
+        t := n;
+      end;
       { ( e op ... ) and ( e op ... op init ) }
       isFold := False;
       if (CpKind = CXK_PUNCT) and (CpPeek(1) = '...') and not CpIs(')') then
@@ -645,7 +706,9 @@ begin
       if CpIs('->') then CtNIVal[n] := 1;
       CpNext;
       CtNA[n] := e;
+      CpMemberCtx := True;
       last := CpParseIdExpr;   { member names may be qualified (`p->Base::f`) or templates }
+      CpMemberCtx := False;
       CtNStr[n] := CtNStr[last];
       CtNTArgs[n] := CtNTArgs[last];
       CtNQual[n] := CtNQual[last];
@@ -820,11 +883,12 @@ begin
   begin
     save := CpP;
     CpNext;
-    if CpStartsType then
+    { `(std::size_t(-1) / n)`, `(E())`: a functional cast in parentheses }
+    if CpStartsType and not CpTypeArgIsExpr then
     begin
       n := CtNode(cnkCast, save);
       CtNType[n] := CpParseTypeId;
-      if CpIs(')') then
+      if CpIs(')') and not CpCannotStartOperand(CpPeek(1)) then
       begin
         CpNext;
         if CpIs('{') then
@@ -845,6 +909,17 @@ begin
     CpRestore(save);
   end;
   Result := CpParsePostfix;
+end;
+
+{ a token after `(T)` that cannot begin a cast operand: then `(T)` was a
+  parenthesized expression (`(E())` constructs an E) }
+function CpCannotStartOperand(const t: AnsiString): Boolean;
+begin
+  Result := (t = ')') or (t = ';') or (t = ',') or (t = ']') or (t = '}') or (t = ':') or
+            (t = '?') or (t = '/') or (t = '%') or (t = '==') or (t = '!=') or (t = '<') or
+            (t = '>') or (t = '<=') or (t = '>=') or (t = '||') or (t = '|') or (t = '^') or
+            (t = '=') or (t = '.') or (t = '->') or (t = '+=') or (t = '-=') or (t = '*=') or
+            (t = '/=') or (t = '>>') or (t = '<<') or (t = '...');
 end;
 
 function CpPrec(const op: AnsiString): Integer;
@@ -1052,7 +1127,7 @@ end;
 { a condition: an expression, or a declaration with an initializer (if (T x = e)) }
 function CpParseCondition: Integer;
 begin
-  if CpStartsType then Result := CpParseSimpleDecl(False)
+  if CpStartsType and CpStmtIsDecl then Result := CpParseSimpleDecl(False)
   else Result := CpParseExpr;
 end;
 

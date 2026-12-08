@@ -1,0 +1,234 @@
+namespace c01
+tparam c01::C
+class c01::ct
+template c01::ct of class with 1 params
+typedef c01::ct::char_type : C public
+func c01::ct::move : func(ptr(C), ptr(C const), int) -> ptr(C) static public
+tparam C
+func c01::ct::move : func(ptr(C), ptr(C const), int) -> ptr(typename c01::ct<...>::char_type)
+  { (return a) }
+namespace c02
+tparam c02::T
+tparam c02::U
+var c02::pc : bool inline constexpr
+  = true
+template c02::pc of var with 2 params
+tparam c02::T
+tparam c02::U
+func c02::f : func(T, U) -> bool
+  { (if constexpr pc<2 args> (return (< a b)) -) (return false) }
+template c02::f of func with 2 params
+namespace c03
+tparam c03::F
+tparam c03::T
+class c03::TB
+template c03::TB of class with 2 params
+typedef c03::TB::size_type : int public
+func c03::TB::TB : func(F, int) -> void ctor public
+  { }
+tparam F
+tparam T
+namespace c04
+tparam c04::C
+tparam c04::T
+class c04::it
+template c04::it of class with 2 params
+typedef c04::it::difference_type : long public
+class c04::base bases c04::it<...>
+class c04::B2 bases c04::base
+func c04::B2::f : func(long) -> void public
+  { (decl (var n long init1 i)) }
+namespace c05
+tvparam c05::I : int
+tparam c05::E pack
+class c05::TI
+template c05::TI of class with 2 params
+tparam c05::TI::U pack
+func c05::TI::TI : func(ref(c05::TI<...> const)) -> void ctor
+  inits (meminit x (call c05::TI<...>::tail in))
+  { }
+template c05::TI::TI public of func with 1 params
+field c05::TI::x : int public
+namespace c06
+namespace c06::std
+class c06::std::ep
+tparam c06::std::E
+func c06::std::mk : func(E) -> c06::std::ep
+template c06::std::mk of func with 1 params
+tparam E
+func c06::std::mk : func(E) -> c06::std::ep friend
+namespace c07
+tparam c07::A
+class c07::inv
+template c07::inv of class with 1 params
+func c07::inv::operator bool : func() -> bool const inline constexpr conv public
+  { (return true) }
+tparam c07::T
+func c07::g : func() -> int
+  { (if constexpr (cast5 c07::inv<...> {init }) (return 1:int) -) (return 0:int) }
+template c07::g of func with 1 params
+namespace c08
+tvparam c08::B : unsigned int
+tvparam c08::D : char
+class c08::Dg
+template c08::Dg of class with 2 params
+var c08::Dg::valid : bool static inline constexpr public
+  = true
+tvparam c08::B : unsigned int
+tvparam c08::D : char
+class c08::NH
+template c08::NH of class with 2 params
+typedef c08::NH::dg : c08::Dg<...> public
+typedef c08::NH::vd : typename c08::Dg<...>::valid public
+namespace c09
+tvparam c09::I : int
+tparam c09::E pack
+class c09::TI
+template c09::TI of class with 2 params
+func c09::TI::tail : func(int) -> int static public
+tparam c09::TI::U pack
+func c09::TI::TI : func(int) -> void ctor
+  inits (meminit x (call c09::TI<...>::tail in))
+  { }
+template c09::TI::TI public of func with 1 params
+field c09::TI::x : int public
+namespace c10
+tparam c10::T
+class c10::MF
+template c10::MF of class with 1 params
+tparam R
+tparam C
+tparam A pack
+class MF specializes c10::MF
+namespace c11
+tparam c11::T
+class c11::MF
+template c11::MF of class with 1 params
+class c11::C
+var c11::v : c11::MF<...>
+namespace c12
+class c12::bv
+typedef c12::bv::ci : int public
+func c12::operator+ : func(ref(int const), long) -> int friend
+  { (decl (var t int init1 x)) (return t) }
+namespace c13
+tparam c13::I
+class c13::uid
+template c13::uid of class with 1 params
+typedef c13::uid::rt : I public
+tparam c13::uid::G
+func c13::uid::op : func(ref(G)) -> I
+template c13::uid::op public of func with 1 params
+tparam I
+tparam G
+func c13::uid::op : func(ref(G)) -> typename c13::uid<...>::rt
+  { (decl (var gr typename G::result_type)) (return 0:int) }
+namespace c14
+tvparam c14::B : bool
+tvparam c14::I : int
+func c14::ap : func(int) -> int
+template c14::ap of func with 2 params
+tvparam c14::V : int pack
+func c14::all : func() -> void
+  { (fold , (call ap<2 args> (+ V 1:int)) -); }
+template c14::all of func with 1 params
+namespace c15
+tvparam c15::B : bool
+tparam c15::X
+tparam c15::Y
+class c15::cond
+template c15::cond of class with 3 params
+typedef c15::cond::type : X public
+tvparam c15::B : bool
+tparam c15::X
+tparam c15::Y
+typedef c15::cond_t : typename c15::cond<...>::type
+template c15::cond_t of typedef with 3 params
+tparam c15::E pack
+class c15::tup
+template c15::tup of class with 1 params
+tparam c15::tup::U pack
+func c15::tup::asg : func() -> bool static inline constexpr
+  { (return true) }
+template c15::tup::asg private of func with 1 params
+func c15::tup::operator= : func(c15::cond_t<...>) -> ref(c15::tup) public
+  { (return (* this)) }
+namespace c16
+tparam c16::T pack
+class c16::va
+template c16::va of class with 1 params
+tvparam c16::va::I : long
+tparam c16::va::A pack
+func c16::va::emplace : func(rref(A...)) -> int
+template c16::va::emplace public of func with 2 params
+tparam c16::va::U
+tparam c16::va::A pack
+func c16::va::emplace : func(rref(A...)) -> int
+  { (return (call (-> this emplace) (... a))) }
+template c16::va::emplace public of func with 2 params
+namespace c17
+tparam c17::T
+tparam c17::A
+class c17::vec
+template c17::vec of class with 2 params
+tparam c17::T
+class c17::hsh
+template c17::hsh of class with 1 params
+tparam A
+class hsh specializes c17::hsh
+func hsh::operator() : func(ref(c17::vec<...> const)) -> unsigned long const public
+tparam A
+func hsh::operator() : func(ref(c17::vec<...> const)) -> unsigned long const
+  { (return 0:int) }
+namespace c18
+tparam c18::T
+tparam c18::A
+class c18::vec
+template c18::vec of class with 2 params
+tparam c18::T
+class c18::hsh
+template c18::hsh of class with 1 params
+tparam A
+class hsh specializes c18::hsh
+func hsh::f : func() -> int public
+  { (return 0:int) }
+tparam A
+namespace c19
+class c19::loc
+class c19::loc::id public
+class c19::loc::_Impl public
+func c19::loc::loc : func() -> void ctor public
+var c19::loc::_Impl::ids : array of ptr(c19::loc::id const) const static private
+namespace c20
+namespace c20::std
+enum c20::std::_Ios_Iostate
+enumerator c20::std::_S_goodbit : c20::std::_Ios_Iostate
+  = 0:int
+class c20::std::ios_base
+typedef c20::std::ios_base::iostate : c20::std::_Ios_Iostate public
+tparam c20::std::C
+tparam c20::std::T
+class c20::std::basic_ios bases c20::std::ios_base
+template c20::std::basic_ios of class with 2 params
+tparam c20::std::_CharT
+tparam c20::std::_Traits
+func c20::std::basic_ios::clear : func(c20::std::_Ios_Iostate) -> void public
+  { }
+tparam _CharT
+tparam _Traits
+namespace c21
+func c21::ms : func(ptr(void), int, unsigned long) -> ptr(void)
+func c21::ms : func(ptr(void), int, unsigned long) -> ptr(void)
+namespace c22
+tparam c22::K
+class c22::mm
+template c22::mm of class with 1 params
+tparam c22::K
+class c22::mp
+template c22::mp of class with 1 params
+tparam K1
+field c22::mp::x : int private
+tparam c22::K
+tparam K1
+field c22::mm::y : int private
+var c22::z : int

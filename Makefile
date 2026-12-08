@@ -20499,6 +20499,20 @@ test-core: $(COMPILER)
 	@# the C++17 parser (cxx_parse*.inc): declarations, declarators, classes, templates, statements
 	./$(COMPILER) --cxx17-ast test/cpp17/parse_basics.cpp $(TESTTMP)/parse_basics > $(TESTTMP)/parse_basics.out
 	diff -u test/cpp17/parse_basics.expected $(TESTTMP)/parse_basics.out
+	./$(COMPILER) --cxx17-ast test/cpp17/parse_cases.cpp $(TESTTMP)/parse_cases > $(TESTTMP)/parse_cases.out
+	diff -u test/cpp17/parse_cases.expected $(TESTTMP)/parse_cases.out
+	@# the real libstdc++ 15 headers parse whole (glibc's C headers, as libstdc++ was built against them)
+	@if [ -d /usr/include/c++/15 ]; then \
+	  for h in type_traits utility memory vector string map unordered_map algorithm tuple variant optional functional; do \
+	    printf '#include <%s>\n' $$h > $(TESTTMP)/cxxhdr.cpp; \
+	    ./$(COMPILER) --cxx17-ast -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include $(TESTTMP)/cxxhdr.cpp $(TESTTMP)/cxxhdr > /dev/null 2> $(TESTTMP)/cxxhdr.err \
+	      || { echo "=== <$$h> does not parse ==="; grep -v warning $(TESTTMP)/cxxhdr.err; exit 1; }; \
+	  done; \
+	else \
+	  echo "=== cxx17 headers: /usr/include/c++/15 absent, NOT verified ==="; \
+	fi
 	@# the C++17 frontend model (cxx_ast.inc): interning, ref collapsing, lookup
 	./$(COMPILER) test/cpp17/ast_model.pas $(TESTTMP)/ast_model > /dev/null
 	$(TESTTMP)/ast_model | diff -u test/cpp17/ast_model.expected -

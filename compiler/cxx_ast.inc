@@ -612,11 +612,22 @@ procedure CtNameIndex(d: Integer);
 var h: Cardinal; old: Integer;
 begin
   if (CtDName[d] = '') or (CtDScope[d] < 0) then Exit;
-  if (CtNameHashUsed + 1) * 2 > CtNameHashCap then CtNameRehash;
+  if (CtNameHashUsed + 1) * 2 > CtNameHashCap then
+  begin
+    { the rehash files every decl, d included (newest wins the slot); d
+      still has to shadow the previous head of its chain }
+    old := CtLookupHere(CtDScope[d], CtDName[d]);
+    CtNameRehash;
+    if old <> d then CtDShadow[d] := old;
+    Exit;
+  end;
   h := CtNameSlot(CtDScope[d], CtDName[d]);
   while CtNameHash[h] >= 0 do
   begin
     old := CtNameHash[h];
+    { the rehash just above already filed d itself (it walks every decl,
+      d included); shadowing itself would make every overload walk endless }
+    if old = d then Exit;
     if (CtDScope[old] = CtDScope[d]) and (CtDName[old] = CtDName[d]) then
     begin
       CtDShadow[d] := old;     { overloads and redeclarations: newest first }
