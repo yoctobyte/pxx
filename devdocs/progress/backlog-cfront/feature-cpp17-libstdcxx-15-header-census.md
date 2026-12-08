@@ -166,3 +166,29 @@ ready to predefine. -fno-exceptions -fno-rtti drops exactly three:
 __cpp_exceptions, __cpp_rtti and __GXX_RTTI. Predefine a macro only once
 the frontend implements the feature it advertises, as with __has_builtin:
 a false claim selects code the frontend then cannot compile.
+
+## First parse error per header (added 2026-12-08, asked by the trunk)
+
+tools/cxx/cxx_first_error.py runs the trunk's command line
+(`--cxx17-ast -D__cplusplus=201703L -D__GNUG__=15 -I/usr/include/c++/15
+-I/usr/include/x86_64-linux-gnu/c++/15`) on `#include <H>` for each of the
+80 headers and writes tools/cxx/cxx17-first-error.tsv. At master 77bbaf49c2
+plus the trunk then: 13 ok (the C wrappers, <new>, <limits>,
+<type_traits>, <typeinfo>, <typeindex>, <initializer_list>), 61 error,
+6 crash (SIGSEGV: <ios>, <iostream>, <istream>, <ostream>, <sstream>,
+<fstream>). Grouped by first error -- fix in this order:
+
+| headers | where | error |
+|---|---|---|
+| 22 | ext/type_traits.h:251 | expected `)` (at `+`) |
+| 12 | crtl string.c:758 | expected `{` (at `=`): an include-path artefact -- this first run used crtl's headers; C++ mode uses glibc's (libstdc++ is configured against them), see below |
+| 8 | bits/stl_pair.h:322 | expected `;` (at `noexcept`) |
+| 5 | bits/exception_ptr.h:111 | expected a parameter type (at `_Ex`) |
+| 4 | ratio:164 | `_Res` is not a namespace or class |
+| 4 | bits/c++locale.h:62 | expected `;` (at `__c_locale`) |
+| 2 | bits/char_traits.h:225 | expected a type (at `char_type`) |
+| 1 each | any:232, atomic:733, bits/stl_function.h:533, bits/new_allocator.h:100 | |
+
+Rerun after trunk changes; the table is a snapshot. The script now uses
+the trunk's C++ include path (-nostdinc, gcc's and glibc's headers, see
+ARGS); the 12 crtl rows above came from the earlier crtl-header line.

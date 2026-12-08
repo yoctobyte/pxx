@@ -1,0 +1,81 @@
+header	status	first_error	where
+algorithm	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+any	error	C++: expected `;` (at `&`)	any:232
+array	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+atomic	error	C++: `__base_type` is not a namespace or class (at `operator`)	atomic:733
+bitset	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+cassert	error	C++: expected `{` (at `=`)	/home/neo/pxx2/compiler/../lib/crtl/src/string.c:758
+cctype	ok		
+cerrno	ok		
+cfloat	ok		
+charconv	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+chrono	error	C++: `_Res` is not a namespace or class (at `__hi`)	ratio:164
+cinttypes	error	C++: expected `{` (at `=`)	/home/neo/pxx2/compiler/../lib/crtl/src/string.c:758
+climits	ok		
+clocale	error	C++: expected `{` (at `=`)	/home/neo/pxx2/compiler/../lib/crtl/src/string.c:758
+cmath	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+codecvt	error	C++: expected `;` (at `__c_locale`)	bits/c++locale.h:62
+complex	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+condition_variable	error	C++: `_Res` is not a namespace or class (at `__hi`)	ratio:164
+csetjmp	error	C++: expected `{` (at `=`)	/home/neo/pxx2/compiler/../lib/crtl/src/string.c:758
+csignal	error	C++: expected `{` (at `=`)	/home/neo/pxx2/compiler/../lib/crtl/src/string.c:758
+cstdarg	ok		
+cstddef	ok		
+cstdint	ok		
+cstdio	error	C++: expected `{` (at `=`)	/home/neo/pxx2/compiler/../lib/crtl/src/string.c:758
+cstdlib	error	C++: expected `{` (at `=`)	/home/neo/pxx2/compiler/../lib/crtl/src/string.c:758
+cstring	error	C++: expected `{` (at `=`)	/home/neo/pxx2/compiler/../lib/crtl/src/string.c:758
+ctime	error	C++: expected `{` (at `=`)	/home/neo/pxx2/compiler/../lib/crtl/src/string.c:758
+cwchar	error	C++: expected `{` (at `=`)	/home/neo/pxx2/compiler/../lib/crtl/src/string.c:758
+cwctype	error	C++: expected `{` (at `=`)	/home/neo/pxx2/compiler/../lib/crtl/src/string.c:758
+deque	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+exception	error	C++: expected a parameter type (at `_Ex`)	bits/exception_ptr.h:111
+execution	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+filesystem	error	C++: expected a parameter type (at `_Ex`)	bits/exception_ptr.h:111
+forward_list	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+fstream	crash	exit -11	
+functional	error	C++: expected an expression (at `)`)	bits/stl_function.h:533
+future	error	C++: expected `;` (at `noexcept`)	bits/stl_pair.h:322
+initializer_list	ok		
+iomanip	error	C++: expected `;` (at `__c_locale`)	bits/c++locale.h:62
+ios	crash	exit -11	
+iosfwd	error	C++: expected `{` (at `=`)	/home/neo/pxx2/compiler/../lib/crtl/src/string.c:758
+iostream	crash	exit -11	
+istream	crash	exit -11	
+iterator	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+limits	ok		
+list	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+locale	error	C++: expected `;` (at `__c_locale`)	bits/c++locale.h:62
+map	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+memory	error	C++: expected `;` (at `&`)	bits/new_allocator.h:100
+memory_resource	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+mutex	error	C++: expected `;` (at `noexcept`)	bits/stl_pair.h:322
+new	ok		
+numeric	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+optional	error	C++: expected a parameter type (at `_Ex`)	bits/exception_ptr.h:111
+ostream	crash	exit -11	
+queue	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+random	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+ratio	error	C++: `_Res` is not a namespace or class (at `__hi`)	ratio:164
+regex	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+scoped_allocator	error	C++: expected `;` (at `noexcept`)	bits/stl_pair.h:322
+set	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+shared_mutex	error	C++: `_Res` is not a namespace or class (at `__hi`)	ratio:164
+sstream	crash	exit -11	
+stack	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+stdexcept	error	C++: expected a parameter type (at `_Ex`)	bits/exception_ptr.h:111
+streambuf	error	C++: expected `;` (at `__c_locale`)	bits/c++locale.h:62
+string	error	C++: expected a type (at `char_type`)	bits/char_traits.h:225
+string_view	error	C++: expected a type (at `char_type`)	bits/char_traits.h:225
+system_error	error	C++: expected a parameter type (at `_Ex`)	bits/exception_ptr.h:111
+thread	error	C++: expected `;` (at `noexcept`)	bits/stl_pair.h:322
+tuple	error	C++: expected `;` (at `noexcept`)	bits/stl_pair.h:322
+type_traits	ok		
+typeindex	ok		
+typeinfo	ok		
+unordered_map	error	C++: expected `;` (at `noexcept`)	bits/stl_pair.h:322
+unordered_set	error	C++: expected `;` (at `noexcept`)	bits/stl_pair.h:322
+utility	error	C++: expected `;` (at `noexcept`)	bits/stl_pair.h:322
+valarray	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+variant	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
+vector	error	C++: expected `)` (at `+`)	ext/type_traits.h:251
