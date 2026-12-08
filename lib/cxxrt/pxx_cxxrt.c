@@ -56,6 +56,7 @@ typedef struct pxx_cxx_rec {
   pxx_cxx_frame *handler_top;       /* the frame stack while its handler runs */
   int handlers;                     /* handlers currently handling it */
   int rethrown;
+  int refs;                         /* std::exception_ptr references */
 } pxx_cxx_rec;
 
 #define PXX_CXX_REC_SIZE ((sizeof(pxx_cxx_rec) + 15) & ~(size_t)15)
@@ -79,6 +80,13 @@ static void pxx_cxx_destroy(pxx_cxx_rec *r)
   free(r);
 }
 
+/* An exception lives while a handler handles it, an exception_ptr refers to
+   it, or it is on its way to a handler. */
+static void pxx_cxx_maybe_destroy(pxx_cxx_rec *r)
+{
+  if (r->handlers == 0 && r->refs == 0 && pxx_cxx_st.propagating != r) pxx_cxx_destroy(r);
+}
+
 void *pxx_cxx_alloc_exception(size_t size)
 {
   pxx_cxx_rec *r = malloc(PXX_CXX_REC_SIZE + size);
@@ -87,7 +95,7 @@ void *pxx_cxx_alloc_exception(size_t size)
     abort();
   }
   r->type_info = 0; r->dtor = 0; r->next_caught = 0; r->handler_top = 0;
-  r->handlers = 0; r->rethrown = 0;
+  r->handlers = 0; r->rethrown = 0; r->refs = 0;
   return PXX_OBJ_OF(r);
 }
 
@@ -167,7 +175,7 @@ static void pxx_cxx_propagate(pxx_cxx_rec *r)
     if (!abandoned && h->handler_top != f) break;
     pxx_cxx_st.caught = h->next_caught;
     h->handlers--;
-    if (h != r && h->handlers == 0) pxx_cxx_destroy(h);
+    pxx_cxx_maybe_destroy(h);           /* never r: it is propagating */
   }
   pxx_cxx_st.top = f->prev;
   longjmp(f->jb, 1);
@@ -246,7 +254,7 @@ void pxx_cxx_end_catch(void)
   if (!r) return;
   pxx_cxx_st.caught = r->next_caught;
   r->handlers--;
-  if (r->handlers == 0) pxx_cxx_destroy(r);
+  pxx_cxx_maybe_destroy(r);
 }
 
 void pxx_cxx_cleanup_push(pxx_cxx_cleanup *c, void (*fn)(void *), void *obj)
@@ -272,6 +280,111 @@ int pxx_cxx_uncaught_exceptions(void)
 {
   return pxx_cxx_st.uncaught;
 }
+
+void _ZSt28__throw_bad_array_new_lengthv(void);
+
+/* ---- std::exception_ptr ------------------------------------------------
+   An exception_ptr is one pointer, _M_exception_object; here it points at
+   this runtime's thrown object, and its references are counted in the record.
+   These are libstdc++'s out-of-line members and the std:: functions, defined
+   in the program so the library and the program both use ours; the header's
+   inline copy/destroy call _M_addref/_M_release. A class with a non-trivial
+   copy constructor is returned through a hidden pointer and passed by
+   reference (Itanium C++ ABI), hence the `void **` below. */
+void _ZNSt15__exception_ptr13exception_ptr9_M_addrefEv(void **self)
+{
+  if (*self) PXX_REC_OF(*self)->refs++;
+}
+void _ZNSt15__exception_ptr13exception_ptr10_M_releaseEv(void **self)
+{
+  if (*self) {
+    pxx_cxx_rec *r = PXX_REC_OF(*self);
+    r->refs--;
+    pxx_cxx_maybe_destroy(r);
+  }
+}
+void _ZNSt15__exception_ptr13exception_ptrC1EPv(void **self, void *obj)
+{
+  *self = obj;
+  _ZNSt15__exception_ptr13exception_ptr9_M_addrefEv(self);
+}
+void _ZNSt15__exception_ptr13exception_ptrC1ERKS0_(void **self, void *const *other)
+{
+  *self = *other;
+  _ZNSt15__exception_ptr13exception_ptr9_M_addrefEv(self);
+}
+void _ZNSt15__exception_ptr13exception_ptrC2ERKS0_(void **self, void *const *other)
+{
+  _ZNSt15__exception_ptr13exception_ptrC1ERKS0_(self, other);
+}
+void _ZNSt15__exception_ptr13exception_ptrD1Ev(void **self)
+{
+  _ZNSt15__exception_ptr13exception_ptr10_M_releaseEv(self);
+  *self = 0;
+}
+void _ZNSt15__exception_ptr13exception_ptrD2Ev(void **self)
+{
+  _ZNSt15__exception_ptr13exception_ptrD1Ev(self);
+}
+void **_ZNSt15__exception_ptr13exception_ptraSERKS0_(void **self, void *const *other)
+{
+  void *old = *self;
+  *self = *other;
+  _ZNSt15__exception_ptr13exception_ptr9_M_addrefEv(self);
+  if (old) {
+    void *tmp = old;
+    _ZNSt15__exception_ptr13exception_ptr10_M_releaseEv(&tmp);
+  }
+  return self;
+}
+const void *_ZNKSt15__exception_ptr13exception_ptr20__cxa_exception_typeEv(void *const *self)
+{
+  return *self ? PXX_REC_OF(*self)->type_info : 0;
+}
+
+/* std::current_exception(): the exception the innermost handler handles */
+void **_ZSt17current_exceptionv(void **ret)
+{
+  *ret = pxx_cxx_st.caught ? PXX_OBJ_OF(pxx_cxx_st.caught) : 0;
+  _ZNSt15__exception_ptr13exception_ptr9_M_addrefEv(ret);
+  return ret;
+}
+
+/* std::rethrow_exception(exception_ptr): throw the same object again */
+void _ZSt17rethrow_exceptionNSt15__exception_ptr13exception_ptrE(void *const *p)
+{
+  pxx_cxx_rec *r;
+  if (!*p) pxx_cxx_terminate();
+  r = PXX_REC_OF(*p);
+  pxx_cxx_st.uncaught++;
+  pxx_cxx_propagate(r);
+}
+
+/* ---- the Itanium __cxa_ entry points -------------------------------------
+   What a `throw` compiles to: libstdc++'s own code throws this way (where it
+   does not call a std::__throw_* function, e.g. filesystem_error), and so
+   does std::make_exception_ptr. Ours, so those throws reach this runtime's
+   handlers. A try/catch INSIDE the library is not entered (its handlers are
+   found by the unwinder, which a longjmp bypasses) -- the accepted cost. */
+void *__cxa_allocate_exception(size_t size) { return pxx_cxx_alloc_exception(size); }
+void __cxa_free_exception(void *obj) { pxx_cxx_free_exception(obj); }
+void *__cxa_init_primary_exception(void *obj, const void *type_info, void (*dtor)(void *))
+{
+  pxx_cxx_rec *r = PXX_REC_OF(obj);
+  r->type_info = type_info;
+  r->dtor = dtor;
+  return r;
+}
+void __cxa_throw(void *obj, const void *type_info, void (*dtor)(void *))
+{
+  pxx_cxx_throw(obj, type_info, dtor);
+}
+void __cxa_rethrow(void) { pxx_cxx_rethrow(); }
+const void *__cxa_current_exception_type(void)
+{
+  return pxx_cxx_st.caught ? pxx_cxx_st.caught->type_info : 0;
+}
+void __cxa_throw_bad_array_new_length(void) { _ZSt28__throw_bad_array_new_lengthv(); }
 
 /* ---- libstdc++'s error reports, as throws of this runtime ---------------
    The library raises std::out_of_range & co. through these; defined here,

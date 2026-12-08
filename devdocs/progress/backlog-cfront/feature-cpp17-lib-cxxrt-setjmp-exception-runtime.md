@@ -45,6 +45,14 @@ summary: "lib/cxxrt: C++ exceptions on setjmp/longjmp for the C++17 frontend (wo
   c_cxxrtmore26, against g++): system_error and future_error have no
   exported constructor, so they are built as their inline constructors
   build them. Their error_category must be std::_V2's (C++11 ABI).
+- std::exception_ptr: current_exception, rethrow_exception, the
+  out-of-line members, and a reference count in the record (an exception
+  outlives its handler while an exception_ptr holds it). The __cxa_ entry
+  points a compiled `throw` uses (__cxa_allocate_exception, _init_primary,
+  _throw, _rethrow, _free) are ours too, so make_exception_ptr and the
+  library's own direct throws (filesystem_error) reach this runtime -- the
+  latter not yet exercised by a row. Row c_cxxrteptr26, against g++;
+  valgrind: no leak.
 - Row c_cxxrt26: test/c_cxxrt_basic.c, eight scenarios lowered by hand,
   against g++'s build of test/cxx/cxxrt_basic.cpp. It also matches when gcc
   builds the C.
@@ -61,8 +69,6 @@ instead-of-returning-null).
   vtables + 16) and per-type destructor thunks. Locals a handler reads after
   the try body changed them must be `volatile`.
 - Threads: the state is `_Thread_local`; not yet exercised.
-- `std::exception_ptr`/`current_exception`/`rethrow_exception` need their
-  own versions.
 - A throw crossing frames inside libstdc++.so skips their destructors
   (accepted in the plan).
 - -fno-exceptions builds (gcc itself) need none of this but `operator new`
