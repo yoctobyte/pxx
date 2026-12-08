@@ -19,7 +19,8 @@
   aggregate may have defaulted constructors). They are worked out from
   what the parser records (cdfVirtual, cdfPure, cdfDeleted, cdfDefaulted,
   cdfCtor, cdfDtor, access, bases). Constructibility and assignability
-  need overload resolution on constructors and are not here yet.
+  resolve overloads on constructors and operator=, with the implicitly
+  declared special members modelled (CxrImplicit).
   ============================================================================ }
 
 var
@@ -420,6 +421,318 @@ begin
   Result := (s.Kind <> cxcNone) and not s.Ambiguous;
 end;
 
+{ ---- constructibility and assignability ----
+
+  [meta.unary.prop]: __is_constructible(T, Args...) is whether
+  `T t(declval<Args>()...);` is well-formed, and __is_assignable(T, U)
+  whether `declval<T>() = declval<U>()` is. For a class this is overload
+  resolution over its constructors or operator= functions. The implicitly
+  declared special members the parser leaves out ([class.default.ctor],
+  [class.copy.ctor], [class.copy.assign]) are made here on demand. Each
+  goes into a side scope owned by the class, out of name lookup's reach,
+  with cdfImplicit (cdfDeleted when defined as deleted). A chosen function
+  that is deleted or not public makes the expression ill-formed. The
+  trivially_ forms also need the chosen function trivial, and the nothrow_
+  forms need it noexcept; an implicit one is noexcept when the members' and
+  bases' corresponding operations are. }
+
+var
+  CxrSideCls, CxrSideScope: array of Integer;
+  CxrSideN: Integer = 0;
+  CxrImpKey: array of Integer;   { class * 8 + kind }
+  CxrImpDecl: array of Integer;  { the implicit member, or -1 when not declared }
+  CxrImpN: Integer = 0;
+
+function CxrSideScopeOf(d: Integer): Integer;
+var i: Integer;
+begin
+  for i := 0 to CxrSideN - 1 do
+    if CxrSideCls[i] = d then begin Result := CxrSideScope[i]; Exit; end;
+  if CxrSideN >= Length(CxrSideCls) then begin
+    SetLength(CxrSideCls, CxrSideN * 2 + 8); SetLength(CxrSideScope, CxrSideN * 2 + 8);
+  end;
+  Result := CtScope(cskClass, -1, d);
+  CxrSideCls[CxrSideN] := d; CxrSideScope[CxrSideN] := Result;
+  CxrSideN := CxrSideN + 1;
+end;
+
+{ the types of d's bases and non-static data members, as a list }
+function CxrSubobjectTypes(d: Integer): Integer;
+var m, i, n: Integer; ts: array of Integer;
+begin
+  SetLength(ts, 0); n := 0;
+  for i := 0 to CtListLen(CtDBases[d]) - 1 do begin
+    SetLength(ts, n + 1); ts[n] := CtBType[CtListAt(CtDBases[d], i)]; n := n + 1;
+  end;
+  m := CxrFirst(d);
+  while m >= 0 do begin
+    if CxrIsDataMember(m) then begin SetLength(ts, n + 1); ts[n] := CtDType[m]; n := n + 1; end;
+    m := CtDNextInScope[m];
+  end;
+  Result := CtListFrom(ts, n);
+end;
+
+function CxrConstructible(t, args, mode: Integer): Boolean; forward;
+function CxrAssignable(t, u, mode: Integer): Boolean; forward;
+
+{ which special members d's user declares: declared[k] for CxrSpecial's kinds }
+procedure CxrDeclared(d: Integer; var declared: array of Boolean);
+var m, k: Integer;
+begin
+  for k := 0 to 7 do declared[k] := False;
+  m := CxrFirst(d);
+  while m >= 0 do begin
+    k := CxrSpecial(d, m);
+    if k > 0 then declared[k] := True;
+    m := CtDNextInScope[m];
+  end;
+end;
+
+{ is every subobject (base or member) of d OK for special member kind k
+  with mode (0 well-formed, 1 trivial, 2 nothrow)? }
+function CxrSubobjectsOk(d, k, mode: Integer): Boolean;
+var l, i, t, m: Integer;
+begin
+  Result := False;
+  { members that make the implicit default constructor or copy assignment deleted }
+  m := CxrFirst(d);
+  while m >= 0 do begin
+    if CxrIsDataMember(m) then begin
+      t := CtDType[m];
+      if (k = 1) and (CtDBody[m] < 0) and
+         (CtIsRef(t) or (((CtTCv[CtUnqual(t)] and CtCvConst) <> 0) or ((CtTCv[t] and CtCvConst) <> 0)) and (CxrClass(t) < 0)) then Exit;
+      if ((k = 4) or (k = 5)) and (CtIsRef(t) or ((CtTCv[t] and CtCvConst) <> 0)) then Exit;
+    end;
+    m := CtDNextInScope[m];
+  end;
+  l := CxrSubobjectTypes(d);
+  for i := 0 to CtListLen(l) - 1 do begin
+    t := CtListAt(l, i);
+    if CtIsRef(t) then Continue;
+    t := CxrElem(t);
+    case k of
+      1: if (CxrClass(t) >= 0) and not CxrConstructible(t, CtList(0), mode) then Exit;
+      2: if not CxrConstructible(t, CtListFrom([CtTyLRef(CtTyCv(t, CtCvConst))], 1), mode) then Exit;
+      3: if not CxrConstructible(t, CtListFrom([CtTyRRef(t)], 1), mode) then Exit;
+      4: if not CxrAssignable(CtTyLRef(t), CtTyLRef(CtTyCv(t, CtCvConst)), mode) then Exit;
+      5: if not CxrAssignable(CtTyLRef(t), CtTyRRef(t), mode) then Exit;
+    end;
+  end;
+  Result := True;
+end;
+
+{ the implicitly declared special member of kind k (1 default ctor, 2 copy
+  ctor, 3 move ctor, 4 copy assignment, 5 move assignment) of class d, or
+  -1 when it is not implicitly declared }
+function CxrImplicit(d, k: Integer): Integer;
+var i, sc, cls, f, ps: Integer; declared: array[0..7] of Boolean; deleted, make: Boolean;
+begin
+  for i := 0 to CxrImpN - 1 do
+    if CxrImpKey[i] = d * 8 + k then begin Result := CxrImpDecl[i]; Exit; end;
+  CxrDeclared(d, declared);
+  deleted := False;
+  case k of
+    1: begin
+      make := not (declared[1] or declared[2] or declared[3] or declared[7]);
+      if make then deleted := not CxrSubobjectsOk(d, 1, 0);
+    end;
+    2: begin
+      make := not declared[2];
+      if make then deleted := declared[3] or declared[5] or not CxrSubobjectsOk(d, 2, 0);
+    end;
+    3: begin
+      make := not (declared[2] or declared[3] or declared[4] or declared[5] or declared[6]);
+      { a defaulted move constructor defined as deleted is ignored by overload resolution }
+      if make and not CxrSubobjectsOk(d, 3, 0) then make := False;
+    end;
+    4: begin
+      make := not declared[4];
+      if make then deleted := declared[3] or declared[5] or not CxrSubobjectsOk(d, 4, 0);
+    end;
+    5: begin
+      make := not (declared[2] or declared[3] or declared[4] or declared[5] or declared[6]);
+      if make and not CxrSubobjectsOk(d, 5, 0) then make := False;
+    end;
+  else
+    make := False;
+  end;
+  f := -1;
+  if make then begin
+    sc := CxrSideScopeOf(d);
+    cls := CtTyClass(d);
+    case k of
+      1: ps := CtList(0);
+      2, 4: ps := CtListFrom([CtTyLRef(CtTyCv(cls, CtCvConst))], 1);
+    else
+      ps := CtListFrom([CtTyRRef(cls)], 1);
+    end;
+    if k <= 3 then begin
+      f := CtDecl(cdkFunc, sc, CtDName[d], 0);
+      CtDType[f] := CtTyFunc(CtTBuiltin[ctbVoid], ps, 0, 0, 0);
+      CtDFlags[f] := cdfCtor or cdfImplicit;
+    end else begin
+      f := CtDecl(cdkFunc, sc, 'operator=', 0);
+      CtDType[f] := CtTyFunc(CtTyLRef(cls), ps, 0, 0, 0);
+      CtDFlags[f] := cdfOperator or cdfImplicit;
+    end;
+    CtDAccess[f] := ctaPublic;
+    if deleted then CtDFlags[f] := CtDFlags[f] or cdfDeleted;
+  end;
+  if CxrImpN >= Length(CxrImpKey) then begin
+    SetLength(CxrImpKey, CxrImpN * 2 + 16); SetLength(CxrImpDecl, CxrImpN * 2 + 16);
+  end;
+  CxrImpKey[CxrImpN] := d * 8 + k; CxrImpDecl[CxrImpN] := f;
+  CxrImpN := CxrImpN + 1;
+  Result := f;
+end;
+
+{ declval<A>(): an lvalue for an lvalue reference, else an xvalue }
+function CxrDeclval(a: Integer): Integer;
+begin
+  Result := CtNode(cnkName, 0);
+  CtNType[Result] := CtNonRef(a);
+  if CtTKind[a] = ctkLRef then CtNCat[Result] := ccLvalue else CtNCat[Result] := ccXvalue;
+end;
+
+{ may the chosen special member r be used: not deleted, and public }
+function CxrUsable(d, r: Integer): Boolean;
+var acc: Integer;
+begin
+  Result := (r >= 0) and ((CtDFlags[r] and cdfDeleted) = 0);
+  if not Result then Exit;
+  acc := CtDAccess[r];
+  if acc = ctaNone then begin
+    if (CtDFlags[d] and cdfStruct) <> 0 then acc := ctaPublic else acc := ctaPrivate;
+  end;
+  Result := acc = ctaPublic;
+end;
+
+{ the special member kind r is for class d (its own, or implicit), for mode checks }
+function CxrKindOf(d, r: Integer): Integer;
+var i: Integer;
+begin
+  Result := CxrSpecial(d, r);
+  if Result <> 0 then Exit;
+  for i := 0 to CxrImpN - 1 do
+    if CxrImpDecl[i] = r then begin Result := CxrImpKey[i] mod 8; Exit; end;
+end;
+
+{ trivial or noexcept (mode 1, 2) as the chosen member r of class d is }
+function CxrChosenOk(d, r, mode: Integer): Boolean;
+var k: Integer; implicit_: Boolean;
+begin
+  Result := True;
+  if mode = 0 then Exit;
+  k := CxrKindOf(d, r);
+  implicit_ := (CtDFlags[r] and (cdfImplicit or cdfDefaulted)) <> 0;
+  if mode = 1 then begin
+    if not implicit_ then begin Result := False; Exit; end;
+    { [class.copy.ctor]/11, [class.copy.assign]/9: an implicit copy or
+      move operation is trivial when the class has no virtual functions or
+      bases and the one chosen for each subobject is trivial }
+    case k of
+      1: Result := CxrTrivDefault(CtTyClass(d));
+      2, 3, 4, 5: Result := not CxrPolymorphic(d) and not CxrHasVirtualBase(d) and CxrSubobjectsOk(d, k, 1);
+    else
+      Result := False;
+    end;
+  end else begin
+    if (CtDFlags[r] and cdfNoexcept) <> 0 then Exit;
+    if not implicit_ then begin Result := False; Exit; end;
+    if (k >= 1) and (k <= 5) then Result := CxrSubobjectsOk(d, k, 2) else Result := False;
+  end;
+end;
+
+function CxrConstructible(t, args, mode: Integer): Boolean;
+var u, d, n, m, i, r, nodes: Integer; cands: array of Integer; nc: Integer; s: TCxoIcs;
+begin
+  Result := False;
+  n := CtListLen(args);
+  u := CtUnqual(t);
+  if (CtTKind[u] = ctkBuiltin) and (CtTB[u] = ctbVoid) then Exit;
+  if CtTKind[u] = ctkFunc then Exit;
+  if CtIsRef(t) then begin
+    if n <> 1 then Exit;
+    CxoIcs(CtNonRef(CtListAt(args, 0)), CtNCat[CxrDeclval(CtListAt(args, 0))], -1, t, True, s);
+    Result := (s.Kind <> cxcNone) and not s.Ambiguous;
+    Exit;
+  end;
+  if CtTKind[u] = ctkArray then begin
+    if (CtTN[u] < 0) or (n <> 0) then Exit;
+    Result := CxrConstructible(CtTSub[u], args, mode);
+    Exit;
+  end;
+  d := CxrClass(u);
+  if d < 0 then begin
+    { a scalar: value-initialized, or initialized from one expression }
+    if n = 0 then begin Result := True; Exit; end;
+    if n > 1 then Exit;
+    CxoIcs(CtNonRef(CtListAt(args, 0)), CtNCat[CxrDeclval(CtListAt(args, 0))], -1, u, True, s);
+    Result := (s.Kind <> cxcNone) and not s.Ambiguous;
+    Exit;
+  end;
+  if CxrPureSet(d) <> '' then Exit;
+  { the candidates: the declared constructors and the implicit ones }
+  SetLength(cands, 0); nc := 0;
+  m := CxrFirst(d);
+  while m >= 0 do begin
+    if CxrIsFunc(m) and ((CtDFlags[m] and cdfCtor) <> 0) then begin
+      SetLength(cands, nc + 1); cands[nc] := m; nc := nc + 1;
+    end;
+    m := CtDNextInScope[m];
+  end;
+  for i := 1 to 3 do begin
+    m := CxrImplicit(d, i);
+    if m >= 0 then begin SetLength(cands, nc + 1); cands[nc] := m; nc := nc + 1; end;
+  end;
+  if nc = 0 then Exit;
+  nodes := CtList(n);
+  for i := 0 to n - 1 do CtListSet(nodes, i, CxrDeclval(CtListAt(args, i)));
+  r := CxoResolve(CtListFrom(cands, nc), nodes, -1, -1, CtGlobal);
+  Result := CxrUsable(d, r) and CxrChosenOk(d, r, mode);
+end;
+
+function CxrAssignable(t, u, mode: Integer): Boolean;
+var lt, d, m, r, obj: Integer; cands: array of Integer; nc, i: Integer; s: TCxoIcs;
+begin
+  Result := False;
+  lt := CtNonRef(t);
+  d := CxrClass(lt);
+  if d < 0 then begin
+    { built-in assignment: a modifiable lvalue, and an implicit conversion }
+    if CtTKind[t] <> ctkLRef then Exit;
+    if (CtTCv[lt] and CtCvConst) <> 0 then Exit;
+    if (CtTKind[CtUnqual(lt)] = ctkArray) or (CtTKind[CtUnqual(lt)] = ctkFunc) then Exit;
+    CxoIcs(CtNonRef(u), CtNCat[CxrDeclval(u)], -1, CtUnqual(lt), True, s);
+    Result := (s.Kind <> cxcNone) and not s.Ambiguous;
+    Exit;
+  end;
+  SetLength(cands, 0); nc := 0;
+  m := CxrFirst(d);
+  while m >= 0 do begin
+    if CxrIsFunc(m) and (CtDName[m] = 'operator=') then begin
+      SetLength(cands, nc + 1); cands[nc] := m; nc := nc + 1;
+    end;
+    m := CtDNextInScope[m];
+  end;
+  for i := 4 to 5 do begin
+    m := CxrImplicit(d, i);
+    if m >= 0 then begin SetLength(cands, nc + 1); cands[nc] := m; nc := nc + 1; end;
+  end;
+  if nc = 0 then Exit;
+  obj := CxrDeclval(t);
+  r := CxoResolve(CtListFrom(cands, nc), CtListFrom([CxrDeclval(u)], 1), obj, -1, CtGlobal);
+  Result := CxrUsable(d, r) and CxrChosenOk(d, r, mode);
+end;
+
+{ the operand list without its first type }
+function CxrRest(types: Integer): Integer;
+var i: Integer;
+begin
+  Result := CtList(CtListLen(types) - 1);
+  for i := 1 to CtListLen(types) - 1 do CtListSet(Result, i - 1, CtListAt(types, i));
+end;
+
 function CxrValueTrait(const name: AnsiString; types: Integer; var v: Int64): Boolean;
 var t, u, t2, d: Integer; b: Boolean; e: AnsiString;
 begin
@@ -463,6 +776,12 @@ begin
     b := (t2 >= 0) and (d >= 0) and (CxrClass(t2) >= 0) and CxrIsBaseOf(d, CxrClass(t2))
   else if e = '__is_convertible' then b := (t2 >= 0) and CxrConvertible(t, t2)
   else if e = '__is_convertible_to' then b := (t2 >= 0) and CxrConvertible(t, t2)
+  else if e = '__is_constructible' then b := CxrConstructible(t, CxrRest(types), 0)
+  else if e = '__is_trivially_constructible' then b := CxrConstructible(t, CxrRest(types), 1)
+  else if e = '__is_nothrow_constructible' then b := CxrConstructible(t, CxrRest(types), 2)
+  else if e = '__is_assignable' then b := (t2 >= 0) and CxrAssignable(t, t2, 0)
+  else if e = '__is_trivially_assignable' then b := (t2 >= 0) and CxrAssignable(t, t2, 1)
+  else if e = '__is_nothrow_assignable' then b := (t2 >= 0) and CxrAssignable(t, t2, 2)
   else begin
     CxrWhy := 'the trait ' + name + ' is not evaluated yet';
     Result := False; Exit;

@@ -20587,6 +20587,14 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cxx_traits: g++ absent, NOT verified ==="; \
 	fi
+	@# C++ __is_constructible / __is_assignable and their trivially_, nothrow_ forms (compiler/cxx_traits.inc): 371 values equal to g++'s own builtins
+	./$(COMPILER) test/cpp17/cxx_constructible.pas $(TESTTMP)/cxx_constructible > /dev/null
+	$(TESTTMP)/cxx_constructible | diff -u test/cpp17/cxx_constructible.expected -
+	@if g++ -std=c++17 -w -o $(TESTTMP)/cxx_constructible_gxx test/cpp17/cxx_constructible_oracle.cpp 2>/dev/null; then \
+	  $(TESTTMP)/cxx_constructible_gxx | diff -u test/cpp17/cxx_constructible.expected - || exit 1; \
+	else \
+	  echo "=== cxx_constructible: g++ absent, NOT verified ==="; \
+	fi
 	@# static members and namespaces, equal to g++
 	./$(COMPILER) test/cpp_static_namespace.cpp $(TESTTMP)/cpp_statns > /dev/null
 	@if g++ -w -o $(TESTTMP)/cpp_statns_gxx test/cpp_static_namespace.cpp 2>/dev/null; then \
