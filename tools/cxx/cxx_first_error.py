@@ -25,7 +25,11 @@ ARGS = ['--cxx17-ast', '-nostdinc', '-D__cplusplus=201703L', '-D__GNUG__=15',
         '-D__x86_64__=1', '-D__linux__=1',
         '-I/usr/include/c++/15', '-I/usr/include/x86_64-linux-gnu/c++/15',
         '-I/usr/lib/gcc/x86_64-linux-gnu/15/include',
-        '-I/usr/include/x86_64-linux-gnu', '-I/usr/include']
+        '-I/usr/include/x86_64-linux-gnu', '-I/usr/include',
+        # g++ 15's predefined __cpp_* feature macros, as the trunk's --cxx17
+        # driver will predefine them; without them the headers take their
+        # pre-C++17 branches
+        '-include', os.path.join(REPO, 'tools', 'cxx', 'gxx15-cxx17-predefs.h')]
 
 
 def headers():

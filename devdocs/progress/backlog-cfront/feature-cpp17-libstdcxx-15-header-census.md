@@ -177,24 +177,16 @@ a false claim selects code the frontend then cannot compile.
 ## First parse error per header (added 2026-12-08, asked by the trunk)
 
 tools/cxx/cxx_first_error.py runs the trunk's C++ command line
-(`--cxx17-ast -nostdinc`, gcc's and glibc's include path, see its ARGS) on
-`#include <H>` for each of the 80 headers and writes
-tools/cxx/cxx17-first-error.tsv. Snapshot at master 4571880784 (parser
-round 2): 55 parse whole, 21 error, 4 crash (SIGSEGV: <chrono>,
-<condition_variable>, <ratio>, <shared_mutex>). Grouped by first error --
-fix in this order:
+(`--cxx17-ast -nostdinc`, gcc's and glibc's include path, and `-include
+tools/cxx/gxx15-cxx17-predefs.h`, see its ARGS) on `#include <H>` for each of
+the 80 headers and writes tools/cxx/cxx17-first-error.tsv.
 
-| headers | where | error | which |
-|---|---|---|---|
-| 7 | bits/basic_ios.tcc:46 | expected `)` (at `__state`) | ios iostream istream ostream sstream fstream iomanip |
-| 5 | ratio:437 | expected a base class (at `__ratio_less_impl_1`) | filesystem future memory_resource mutex thread |
-| 2 | bitset:1356 | expected an expression (at `)`) | bitset regex |
-| 2 | gcc include/stdarg.h:40 | expected `;` (at `__gnuc_va_list`) | codecvt locale |
-| 1 | charconv:128 | expected an expression (at `,`) | charconv |
-| 1 | bits/locale_facets.tcc:1340 | expected `;` (at `<`) | complex |
-| 1 | pstl/utils.h:29 | expected a declarator (at `)`) | execution |
-| 1 | bits/stl_list.h:2620 | expected `)` (at `<`) | list |
-| 1 | bits/random.tcc:839 | expected `>` (at `;`) | random |
+**2026-12-09, master 3b39d338ca: all 80 parse whole** (0 error, 0 crash),
+with __has_builtin answering for the 44 traits the frontend evaluates.
 
-Rerun after trunk changes; the table is a snapshot. (The first run, at
-77bbaf49c2 with crtl's headers, had 13 whole; with glibc's, 25.)
+History: 77bbaf49c2 with crtl's headers 13 whole; with glibc's 25; parser
+round 2 (4571880784) 55 whole, 21 error, 4 SIGSEGV; the trait answers turned
+the 4 SIGSEGV into the ratio:437 parse error; 3b39d338ca with g++'s feature
+macros, 80. Parsing whole is not compiling: the census's next column is the
+first error past the parse (instantiation, constexpr, lowering) once the
+frontend goes on to them.
