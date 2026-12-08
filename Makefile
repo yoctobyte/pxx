@@ -20496,6 +20496,9 @@ test-core: $(COMPILER)
 	  echo "=== cpp_basic: g++ absent, NOT verified ==="; \
 	fi
 	@# the Itanium C++ mangler (compiler/cxx_abi.inc): our symbols, and each is one g++ emits for the oracle
+	@# the C++17 frontend model (cxx_ast.inc): interning, ref collapsing, lookup
+	./$(COMPILER) test/cpp17/ast_model.pas $(TESTTMP)/ast_model > /dev/null
+	$(TESTTMP)/ast_model | diff -u test/cpp17/ast_model.expected -
 	./$(COMPILER) test/cpp17/abi_mangle.pas $(TESTTMP)/abi_mangle > /dev/null
 	$(TESTTMP)/abi_mangle | LC_ALL=C sort | diff -u test/cpp17/abi_mangle.expected -
 	@if g++ -std=c++17 -c -o $(TESTTMP)/abi_mangle_gxx.o test/cpp17/abi_mangle_oracle.cpp 2>/dev/null; then \

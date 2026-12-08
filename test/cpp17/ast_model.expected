@@ -1,0 +1,27 @@
+ok   builtin interned
+ok   const int differs from int
+ok   const const int = const int
+ok   unqual(const int) = int
+ok   pointer to const int interned
+ok   print ptr(int const) const
+ok   T& & = T&
+ok   T&& & = T&
+ok   T& && = T&
+ok   T&& && = T&&
+ok   cv on a reference is dropped
+ok   cv on an array goes to the element
+ok   function types by contents
+ok   variadic differs
+ok   print func(int, ptr(int const)) -> void
+ok   print ref(geo::Pt const)
+ok   lookup finds the newest overload
+ok   overloads chain
+ok   not visible from global
+ok   inner scope sees enclosing namespace first
+ok   a local hides it
+ok   global still the global
+ok   member chain order
+ok   5001 names after rehash
+ok   3001-deep pointer interned after rehash
+ok   three kids
+ok   kid order
