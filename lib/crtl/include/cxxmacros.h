@@ -12,7 +12,8 @@
      RAII (scope-bound)     CX_SCOPED, CX_AUTOFREE
      templates              CX_VECTOR_DEFINE, cx_vec(T), cx_max, cx_min, cx_swap
      overloading            CX_OVERLOAD (on _Generic)
-     exceptions             CX_TRY / CX_CATCH / CX_END_TRY, CX_THROW, CX_RETHROW
+     exceptions             CX_TRY / CX_CATCH / CX_END_TRY, CX_THROW, CX_RETHROW,
+                            CX_LEAVE_TRY
      namespaces             CX_NS
 
    Where macros stop -- what C++ does that this cannot:
@@ -131,7 +132,11 @@ static inline void cx_autofree_(void *pp) { free(*(void **)pp); }
    } CX_CATCH(code) {
        ... cx_what() is the message; CX_RETHROW(code) passes it outward ...
    } CX_END_TRY;
-   A throw with no CX_TRY around it prints the message and aborts. */
+   A throw with no CX_TRY around it prints the message and aborts.
+   Leaving the TRY body early (return, goto, break) must go through
+   CX_LEAVE_TRY first -- `CX_LEAVE_TRY; return x;` -- or the handler stays
+   registered and a later throw jumps into a finished frame. Leaving from
+   the CATCH body needs nothing: the throw already unregistered it. */
 typedef struct cx_try_frame_ {
     jmp_buf jb;
     struct cx_try_frame_ *prev;
@@ -171,6 +176,7 @@ static inline void cx_throw_(int code, const char *what)
 #define CX_END_TRY                                               \
         }                                                        \
     }
+#define CX_LEAVE_TRY (cx_try_top_ = cx_tf_.prev)
 #define CX_THROW(code, what) cx_throw_((code), (what))
 #define CX_RETHROW(code) cx_throw_((code), cx_try_what_)
 

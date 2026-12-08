@@ -109,6 +109,17 @@ static int nested(int n)
     return 0;
 }
 
+static int early(int n)
+{
+    CX_TRY {
+        if (n == 0) { CX_LEAVE_TRY; return 7; }   /* unregisters first */
+        risky(n);
+    } CX_CATCH(e) {
+        return -e;
+    } CX_END_TRY;
+    return 0;
+}
+
 /* ---- namespaces ---- */
 static int CX_NS(geo, twice)(int x) { return 2 * x; }
 
@@ -161,6 +172,8 @@ int main()
     printf("nested(1) = %d\n", nested(1));
     printf("nested(5) = %d\n", nested(5));
     printf("depth %d\n", depth);
+    printf("early %d\n", early(0));
+    printf("after early %d\n", nested(9));
 
     printf("ns %d\n", CX_NS(geo, twice)(21));
     return 0;
