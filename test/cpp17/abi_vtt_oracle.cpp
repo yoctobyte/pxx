@@ -35,7 +35,21 @@ void VV::f() {} void VV::k() {} void VA::f() {} void VA::ga() {} void VB2::k() {
 void NE::g() {} void VP2::g() {} void X::xf() {} void Y::g() {} void Z::zf() {}
 void NE2::h() {} void W::h() {} void U::uf() {} B3::~B3() {} DD::~DD() {}
 void P::p() {} void Q2::q() {} void N::q() {} void N::p() {}
+// covariant returns
+struct R1 { virtual ~R1(); int r1; };
+struct R2 { virtual void z(); int r2; };
+struct RD : R1, R2 { int rd; };
+struct RV : virtual R2 { int rv; };
+struct CA { virtual R2 *get(); virtual R2 *vget(); };
+struct CB : CA { RD *get() override; RV *vget() override; };
+struct C0 { virtual void c0(); long x; };
+struct CC : C0, CA { RD *get() override; };
+struct CE : CB { RD *get() override; };
+R1::~R1() {} void R2::z() {} R2 *CA::get() { return 0; } R2 *CA::vget() { return 0; }
+RD *CB::get() { return 0; } RV *CB::vget() { return 0; } void C0::c0() {} RD *CC::get() { return 0; }
+RD *CE::get() { return 0; }
 VD vd; VP2 vp2; Y y; Z z; U u; DD dd; N n;
+RD rd; RV rv; CB cb; CC cc; CE ce;
 
 struct Sym { unsigned long addr, size; std::string name; };
 

@@ -10,6 +10,7 @@ program abi_vtt;
 
 var
   VV, VA, VB2, VD, NE, VP2, X, Y, Z, NE2, W, U, B3, DD, P, Q2, M, N: Integer;
+  R1, R2, RD, RV, CA, CB, C0, CC, CE: Integer;
 
 function Cls(const id: AnsiString): Integer;
 begin
@@ -24,6 +25,12 @@ end;
 procedure Virt(c: Integer; const id: AnsiString);
 begin
   CxaClsVirt(c, CxaName(CxaCName[c], cxnFunc, id), CxaList(0), 0, 0, 0);
+end;
+
+{ a virtual function returning a pointer to class r }
+procedure VirtR(c: Integer; const id: AnsiString; r: Integer);
+begin
+  CxaVirtReturns(CxaClsVirt(c, CxaName(CxaCName[c], cxnFunc, id), CxaList(0), 0, 0, 0), r);
 end;
 
 procedure Dtor(c: Integer);
@@ -80,6 +87,17 @@ begin
   Q2 := Cls('Q2'); Virt(Q2, 'q'); Fld(Q2, 4, 4);
   M := Cls('M'); Base(M, P, False); Base(M, Q2, False); Fld(M, 4, 4);
   N := Cls('N'); Base(N, M, True); Virt(N, 'q'); Virt(N, 'p');
+  { covariant returns }
+  R1 := Cls('R1'); Dtor(R1); Fld(R1, 4, 4);
+  R2 := Cls('R2'); Virt(R2, 'z'); Fld(R2, 4, 4);
+  RD := Cls('RD'); Base(RD, R1, False); Base(RD, R2, False); Fld(RD, 4, 4); Dtor(RD);
+  RV := Cls('RV'); Base(RV, R2, True); Fld(RV, 4, 4);
+  CA := Cls('CA'); VirtR(CA, 'get', R2); VirtR(CA, 'vget', R2);
+  CB := Cls('CB'); Base(CB, CA, False); VirtR(CB, 'get', RD); VirtR(CB, 'vget', RV);
+  C0 := Cls('C0'); Virt(C0, 'c0'); Fld(C0, 8, 8);
+  CC := Cls('CC'); Base(CC, C0, False); Base(CC, CA, False); VirtR(CC, 'get', RD);
+  CE := Cls('CE'); Base(CE, CB, False); VirtR(CE, 'get', RD);
+  Show(R1); Show(R2); Show(RD); Show(RV); Show(CA); Show(CB); Show(C0); Show(CC); Show(CE);
   Show(VV); Show(VA); Show(VB2); Show(VD); Show(NE); Show(VP2); Show(X); Show(Y); Show(Z);
   Show(NE2); Show(W); Show(U); Show(B3); Show(DD); Show(P); Show(Q2); Show(M); Show(N);
 end.

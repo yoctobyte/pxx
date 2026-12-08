@@ -889,6 +889,25 @@ begin
   Result := '_ZT' + h + CxaFuncEncoding(n, params, -1, cvq, refq, variadic, False);
 end;
 
+{ a call offset: h<nv>_, or v<nv>_<vcall or vbase slot>_ }
+function CxaCallOffset(nv, v: Int64): AnsiString;
+begin
+  if v = 0 then begin
+    if nv < 0 then Result := 'hn' + CxaIntStr(-nv) + '_' else Result := 'h' + CxaIntStr(nv) + '_';
+  end else begin
+    if nv < 0 then Result := 'vn' + CxaIntStr(-nv) else Result := 'v' + CxaIntStr(nv);
+    if v < 0 then Result := Result + '_n' + CxaIntStr(-v) + '_' else Result := Result + '_' + CxaIntStr(v) + '_';
+  end;
+end;
+
+{ a covariant return thunk: _ZTc<this adjustment><return adjustment><encoding> }
+function CxaMangleCovThunk(nv, vcall, rnv, rv: Int64; n, params, cvq, refq: Integer; variadic: Boolean): AnsiString;
+begin
+  CxaSubReset;
+  Result := '_ZTc' + CxaCallOffset(nv, vcall) + CxaCallOffset(rnv, rv) +
+    CxaFuncEncoding(n, params, -1, cvq, refq, variadic, False);
+end;
+
 { ============================================================================
   Part 2: class layout and vtables (Itanium ABI sections 2.4 to 2.6),
   including virtual bases. It covers indirect primary bases, vcall and
@@ -943,6 +962,7 @@ var
 
   CxaVN: Integer = 0;
   CxaVOwner, CxaVFn, CxaVParams, CxaVCV, CxaVRefQ, CxaVFlags, CxaVNext: array of Integer;
+  CxaVRet: array of Integer;   { the class a virtual function returns a pointer or reference to, or -1 }
 
   CxaRTTI: Boolean = True;        { False: -fno-rtti, the type_info slot is 0 }
 
@@ -1020,6 +1040,14 @@ end;
 
 { fn: the function's NAME node (for a destructor, any node under the class;
   the slots are named C::D1/D0); params/cvq/refq as for CxaMangleFunc }
+{ virtual function v returns a pointer or reference to class r: an
+  override returning a class derived from its base's may need a covariant
+  return thunk }
+procedure CxaVirtReturns(v, r: Integer);
+begin
+  CxaVRet[v] := r;
+end;
+
 function CxaClsVirt(c, fn, params, cvq, refq, flags: Integer): Integer;
 var m: Integer;
 begin
@@ -1027,11 +1055,12 @@ begin
     m := CxaVN * 2 + 32;
     SetLength(CxaVOwner, m); SetLength(CxaVFn, m); SetLength(CxaVParams, m);
     SetLength(CxaVCV, m); SetLength(CxaVRefQ, m); SetLength(CxaVFlags, m); SetLength(CxaVNext, m);
+    SetLength(CxaVRet, m);
   end;
   Result := CxaVN;
   CxaVOwner[Result] := c; CxaVFn[Result] := fn; CxaVParams[Result] := params;
   CxaVCV[Result] := cvq; CxaVRefQ[Result] := refq; CxaVFlags[Result] := flags;
-  CxaVNext[Result] := -1;
+  CxaVNext[Result] := -1; CxaVRet[Result] := -1;
   if CxaCVirt0[c] < 0 then CxaCVirt0[c] := Result else CxaVNext[CxaCNextVirt[c]] := Result;
   CxaCNextVirt[c] := Result;
   CxaCVirtN[c] := CxaCVirtN[c] + 1;
@@ -1380,8 +1409,32 @@ begin
 end;
 
 { the slot keys of c's primary vtable, each followed by '|' }
+function CxaRetAdj(d, b: Integer; var nv, vslot: Int64): Boolean; forward;
+
+{ a decimal number }
+function CxaIntVal(const t: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := 0;
+  for i := 1 to Length(t) do Result := Result * 10 + Ord(t[i]) - Ord('0');
+end;
+
+{ the return class of the nearest declaration of key below c along c's primary chain, or -2 }
+function CxaChainRet(c: Integer; const key: AnsiString): Integer;
+var k: Integer;
+begin
+  Result := -2;
+  while c >= 0 do begin
+    if CxaCPrimary[c] >= 0 then c := CxaBCls[CxaCPrimary[c]]
+    else c := CxaCPrimVirt[c];
+    if c < 0 then Exit;
+    k := CxaVDeclared(c, key);
+    if k >= 0 then begin Result := CxaVRet[k]; Exit; end;
+  end;
+end;
+
 function CxaSlotList(c: Integer): AnsiString;
-var v: Integer; s, k: AnsiString;
+var v, br: Integer; s, k: AnsiString; nv, vs: Int64;
 begin
   if CxaCPrimary[c] >= 0 then s := CxaSlotList(CxaBCls[CxaCPrimary[c]])
   else if CxaCPrimVirt[c] >= 0 then s := CxaSlotList(CxaCPrimVirt[c])
@@ -1389,7 +1442,13 @@ begin
   v := CxaCVirt0[c];
   while v >= 0 do begin
     k := CxaVKey(v);
-    if Pos('|' + k + '|', '|' + s) = 0 then s := s + k + '|';
+    if Pos('|' + k + '|', '|' + s) = 0 then s := s + k + '|'
+    else begin
+      { it overrides a slot of the primary chain: a covariant return that
+        needs adjusting takes a slot of its own as well }
+      br := CxaChainRet(c, k);
+      if (br >= 0) and CxaRetAdj(CxaVRet[v], br, nv, vs) then s := s + k + '@' + CxaIntStr(c) + '|';
+    end;
     v := CxaVNext[v];
   end;
   Result := s;
@@ -1416,7 +1475,7 @@ var
   { the offsets builder: entries nearest the address point first }
   CxaOfN: Integer = 0;
   CxaOfVal: array of Int64;
-  CxaOfKey: array of AnsiString;      { a vcall offset's function key; '' for a vbase offset }
+  CxaOfKey: array of AnsiString;      { a vcall offset's function key; '#<class>' for a vbase offset }
   CxaOfVisited: AnsiString = '';      { '|cls|' marks of the virtual bases given an offset }
   CxaOfKeys: AnsiString = '';         { '|key|' marks of the functions given a vcall offset }
   { address points of the last vtable group: entry index, subobject class and offset }
@@ -1582,7 +1641,8 @@ begin
     bc := CxaBCls[b];
     if CxaBVirtual[b] and (Pos('|' + CxaIntStr(bc) + '|', CxaOfVisited) = 0) then begin
       CxaOfVisited := CxaOfVisited + '|' + CxaIntStr(bc) + '|';
-      if vals then CxaOfPut(CxaVBaseOffset(CxaGLayout, bc) - vtOff, '') else CxaOfPut(0, '');
+      if vals then CxaOfPut(CxaVBaseOffset(CxaGLayout, bc) - vtOff, '#' + CxaIntStr(bc))
+      else CxaOfPut(0, '#' + CxaIntStr(bc));
     end;
     CxaOfVBases(bc, vtOff, vals);
     b := CxaBNext[b];
@@ -1659,12 +1719,55 @@ begin
     if CxaOfKey[i] = key then begin Result := -8 * Int64(3 + i); Exit; end;
 end;
 
+{ the offset of base class b in the non-virtual part of class c, or -1 }
+function CxaNVBaseOff(c, b: Integer): Integer;
+var r, k: Integer;
+begin
+  Result := -1;
+  if c = b then begin Result := 0; Exit; end;
+  r := CxaCBase0[c];
+  while r >= 0 do begin
+    if not CxaBVirtual[r] then begin
+      k := CxaNVBaseOff(CxaBCls[r], b);
+      if k >= 0 then begin Result := CxaBOff[r] + k; Exit; end;
+    end;
+    r := CxaBNext[r];
+  end;
+end;
+
+{ converting a pointer to class d into one to its base b: a fixed nv, or
+  first the offset of virtual base vb read from d's vtable slot (bytes from
+  the address point) and then nv. False when no adjustment is needed. }
+function CxaRetAdj(d, b: Integer; var nv, vslot: Int64): Boolean;
+var i, k, vb: Integer;
+begin
+  nv := 0; vslot := 0;
+  Result := False;
+  if (d < 0) or (b < 0) or (d = b) then Exit;
+  CxaLayout(d);
+  k := CxaNVBaseOff(d, b);
+  if k >= 0 then begin nv := k; Result := k <> 0; Exit; end;
+  for i := 0 to CxaListLen(CxaCVBases[d]) - 1 do begin
+    vb := CxaListAt(CxaCVBases[d], i);
+    k := CxaNVBaseOff(vb, b);
+    if k >= 0 then begin
+      CxaOfReset;
+      CxaOfAll(-1, d, False, 0, False);
+      for k := 0 to CxaOfN - 1 do
+        if CxaOfKey[k] = '#' + CxaIntStr(vb) then vslot := -8 * Int64(3 + k);
+      nv := CxaNVBaseOff(vb, b);
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
 { ---- one vtable, and the group ---- }
 
 { the symbol of virtual function v (or its destructor variant) as an entry
   of a vtable: direct, or a thunk adjusting this by nv and then (vcall <> 0)
   by the vcall offset stored vcall bytes from the address point }
-function CxaVEntry(v: Integer; const dvariant: AnsiString; nv, vcall: Int64): AnsiString;
+function CxaVEntry(v: Integer; const dvariant: AnsiString; nv, vcall, rnv, rv: Int64): AnsiString;
 var n, p: Integer;
 begin
   if (CxaVFlags[v] and cxvPure) <> 0 then begin Result := '__cxa_pure_virtual'; Exit; end;
@@ -1674,7 +1777,9 @@ begin
   end else begin
     n := CxaVFn[v]; p := CxaVParams[v];
   end;
-  if (nv = 0) and (vcall = 0) then
+  if (rnv <> 0) or (rv <> 0) then
+    Result := CxaMangleCovThunk(nv, vcall, rnv, rv, n, p, CxaVCV[v], CxaVRefQ[v], (CxaVFlags[v] and cxvVariadic) <> 0)
+  else if (nv = 0) and (vcall = 0) then
     Result := CxaMangleFunc(n, p, -1, CxaVCV[v], CxaVRefQ[v], (CxaVFlags[v] and cxvVariadic) <> 0)
   else
     Result := CxaMangleThunk(nv, vcall, n, p, CxaVCV[v], CxaVRefQ[v], (CxaVFlags[v] and cxvVariadic) <> 0);
@@ -1700,8 +1805,8 @@ end;
   the overrider the thunk adjusts by a fixed amount. Otherwise it adjusts
   to the virtual base vb holding b, then by vb's vcall offset. }
 function CxaVtMethods(s: Integer): AnsiString;
-var i, x, v, ovn, intro, bn, vb, chainN, p, lostAt, c: Integer; keys, key: AnsiString;
-    chain: array of Integer; nv, vc: Int64; inside: Boolean;
+var i, x, v, ovn, intro, bn, vb, chainN, p, lostAt, c, slotCls: Integer; keys, key: AnsiString;
+    chain: array of Integer; nv, vc, rnv, rv: Int64; inside: Boolean;
 begin
   Result := '';
   { s's primary chain, class by class; lostAt: the first lost link }
@@ -1721,6 +1826,12 @@ begin
   while keys <> '' do begin
     p := Pos('|', keys);
     key := Copy(keys, 1, p - 1); keys := Copy(keys, p + 1, Length(keys));
+    { the declaration the slot was made for: the deepest of the chain, or for key@c, c's }
+    slotCls := -1;
+    if Pos('@', key) > 0 then begin
+      slotCls := CxaIntVal(Copy(key, Pos('@', key) + 1, Length(key)));
+      key := Copy(key, 1, Pos('@', key) - 1);
+    end;
     bn := -1; intro := s;
     for i := 0 to chainN - 1 do
       if CxaVDeclared(CxaSoCls[chain[i]], key) >= 0 then begin
@@ -1731,6 +1842,10 @@ begin
     bn := chain[bn];
     v := CxaSoOverrider(intro, key, ovn);
     if v < 0 then begin Result := Result + '?|'; Continue; end;
+    if slotCls < 0 then slotCls := CxaSoCls[intro];
+    rnv := 0; rv := 0;
+    if CxaVDeclared(slotCls, key) >= 0 then
+      CxaRetAdj(CxaVRet[v], CxaVRet[CxaVDeclared(slotCls, key)], rnv, rv);
     nv := 0; vc := 0;
     if CxaSoOff[ovn] <> CxaSoOff[bn] then begin
       inside := False; x := bn;
@@ -1746,9 +1861,9 @@ begin
       end;
     end;
     if (CxaVFlags[v] and cxvDtor) <> 0 then
-      Result := Result + CxaVEntry(v, 'D1', nv, vc) + '|' + CxaVEntry(v, 'D0', nv, vc) + '|'
+      Result := Result + CxaVEntry(v, 'D1', nv, vc, 0, 0) + '|' + CxaVEntry(v, 'D0', nv, vc, 0, 0) + '|'
     else
-      Result := Result + CxaVEntry(v, '', nv, vc) + '|';
+      Result := Result + CxaVEntry(v, '', nv, vc, rnv, rv) + '|';
   end;
 end;
 
