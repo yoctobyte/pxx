@@ -8,6 +8,8 @@
                             constructor or destructor flavour ('1' complete,
                             '2' base, '0' deleting); '' for anything else.
     CxbVtableSymbol(cls)    _ZTV<class>, and CxbTypeinfoSymbol for _ZTI.
+    CxbLayout, CxbVtable, CxbVirtSlot ...   class layout and vtables; see
+                            the second part of this file.
   CxbErr is non-empty after a call that met something the ABI unit cannot
   spell yet (a decltype in a signature, a dependent name); the symbol is then
   not to be used. CtDMangled caches the default-variant symbol.
@@ -323,4 +325,404 @@ function CxbTypeinfoSymbol(t: Integer): AnsiString;
 begin
   CxbErr := '';
   Result := CxaMangleSpecial('TI', CxbType(t));
+end;
+
+{ ============================================================================
+  Class layout and vtables for the frontend (Itanium ABI 2.4 to 2.5)
+
+  CxbLayout(cls): Boolean
+    lays out class (or union) cls and writes the result into the AST:
+    CtDIVal[cls] = sizeof, CtDAlign[cls] = alignof, CtDIVal[field] = the
+    byte offset of each non-static data member, and CtBOffset[b] = each base
+    entry's offset. For a virtual base that is its offset in a complete
+    object. A bit-field (CtDTarget[field] >= 0, its width expression) gets
+    its BIT offset in CtDIVal instead; CxbBitWidth(field) is its width.
+    False with CxbErr when the layout cannot be computed (an incomplete or
+    dependent member type).
+  CxbDSize(cls), CxbHasVptr(cls), CxbVBaseOffset(cls, vb), CxbVBaseSlot(cls, vb)
+    the data size (without tail padding), whether a vptr sits at offset 0
+    (any dynamic class), a virtual base's offset in a complete cls, and the
+    vtable slot (-3, -4, ... from the address point) that holds it.
+  CxbVtable(cls): Boolean
+    cls's vtable group, entry by entry: CxbVt[0..CxbVtN-1] are strings, a
+    number, a _ZTI symbol, a function or thunk symbol, __cxa_pure_virtual or
+    __cxa_deleted_virtual. CxbVtAddr[k] is the entry index of the k-th
+    address point, and CxbVtAddrOff[k] / CxbVtAddrCls[k] the subobject
+    (offset, class decl) whose vptr points there.
+  CxbVirtSlot(fn, variant)
+    the slot of virtual function fn in the vtable of its own class, counted
+    from the address point; variant '1' or '0' picks a destructor's complete
+    or deleting entry. -1 when fn is not virtual.
+
+  What the frontend leaves and this reads: base entries (CtDBases), data
+  members (cdkField; a cdkVar without cdfStatic in a class scope too),
+  member functions with cdfVirtual / cdfPure / cdfDeleted / cdfDtor, and
+  cdfPodLayout on a class that is a POD for layout purposes (set by sema).
+  A function that overrides a virtual one of a base (same name, parameter
+  types and qualifiers) is virtual without cdfVirtual. A class without a
+  user-declared destructor whose base has a virtual one gets the implicit
+  virtual destructor's slots.
+  ============================================================================ }
+
+type
+  TCxbIntArr = array of Integer;
+
+var
+  CxbClsMemo: TCxbIntArr;      { CtD -> CxaC record, -1 not yet, -2 failed }
+  CxbFieldMemo: TCxbIntArr;    { CtD field -> CxaF record }
+  CxbBitsMemo: TCxbIntArr;     { CtD field -> bit width, read before layout overwrote CtDIVal }
+  CxbVirtMemo: TCxbIntArr;     { CtD function -> CxaV record }
+  CxbClsOfCxa: array of Integer;     { CxaC record -> CtD }
+  CxbVtN, CxbVtAddrN: Integer;
+  CxbVt: array of AnsiString;
+  CxbVtAddr, CxbVtAddrOff, CxbVtAddrCls: array of Integer;
+
+function CxbMemoAt(const memo: TCxbIntArr; i: Integer): Integer;
+begin
+  if i < Length(memo) then Result := memo[i] else Result := -1;
+end;
+
+procedure CxbMemoPut(var memo: TCxbIntArr; i, v: Integer);
+var k, old: Integer;
+begin
+  if i >= Length(memo) then begin
+    old := Length(memo);
+    SetLength(memo, i * 2 + 64);
+    for k := old to High(memo) do memo[k] := -1;
+  end;
+  memo[i] := v;
+end;
+
+function CxbIsDataMember(m: Integer): Boolean;
+begin
+  Result := (CtDKind[m] = cdkField) or ((CtDKind[m] = cdkVar) and ((CtDFlags[m] and cdfStatic) = 0) and
+            (CtDScope[m] >= 0) and (CtSKind[CtDScope[m]] = cskClass));
+end;
+
+function CxbFirst(d: Integer): Integer;
+begin
+  Result := -1;
+  if CtDInner[d] >= 0 then Result := CtSFirst[CtDInner[d]];
+end;
+
+function CxbClassOf(t: Integer): Integer;
+var u: Integer;
+begin
+  Result := -1;
+  if t < 0 then Exit;
+  u := CtUnqual(t);
+  if CtTKind[u] = ctkClass then Result := CtTDecl[u];
+end;
+
+function CxbBitWidth(f: Integer): Integer;
+begin
+  Result := CxbMemoAt(CxbBitsMemo, f);
+  if Result >= 0 then Exit;
+  Result := -1;
+  if (CtDKind[f] <> cdkField) or (CtDTarget[f] < 0) then Exit;
+  if CtNKind[CtDTarget[f]] = cnkIntLit then Result := CtNIVal[CtDTarget[f]] else Result := CtDIVal[f];
+  CxbMemoPut(CxbBitsMemo, f, Result);
+end;
+
+function CxbLayout(cls: Integer): Boolean; forward;
+
+{ the size and alignment a member of type t occupies }
+function CxbSizeAlign(t: Integer; var size, align: Integer): Boolean;
+var u, d, m, n: Integer; lo, hi: Int64;
+begin
+  Result := True;
+  if t < 0 then begin Result := False; Exit; end;
+  if CtIsRef(t) then begin size := 8; align := 8; Exit; end;
+  u := CtUnqual(t);
+  case CtTKind[u] of
+    ctkBuiltin: case CtTB[u] of
+      ctbBool, ctbChar, ctbSChar, ctbUChar, ctbChar8: begin size := 1; align := 1; end;
+      ctbShort, ctbUShort, ctbChar16: begin size := 2; align := 2; end;
+      ctbInt, ctbUInt, ctbWChar, ctbChar32, ctbFloat: begin size := 4; align := 4; end;
+      ctbLong, ctbULong, ctbLLong, ctbULLong, ctbDouble, ctbNullptr: begin size := 8; align := 8; end;
+      ctbLDouble, ctbInt128, ctbUInt128, ctbFloat128: begin size := 16; align := 16; end;
+    else
+      Result := False;
+    end;
+    ctkPtr: begin size := 8; align := 8; end;
+    ctkMemPtr: begin
+      align := 8;
+      if CtTKind[CtTSub[u]] = ctkFunc then size := 16 else size := 8;
+    end;
+    ctkEnum: begin
+      d := CtTDecl[u];
+      if CtDTarget[d] >= 0 then Result := CxbSizeAlign(CtDTarget[d], size, align)
+      else if (CtDFlags[d] and cdfScopedEnum) <> 0 then begin size := 4; align := 4; end
+      else begin
+        { an unscoped enum without a fixed type: 4 bytes unless an
+          enumerator needs more (its own scope holds them, or using-entries
+          naming them) }
+        lo := 0; hi := 0;
+        m := CxbFirst(d);
+        while m >= 0 do begin
+          n := -1;
+          if CtDKind[m] = cdkEnumerator then n := m
+          else if (CtDKind[m] = cdkUsing) and (CtDTarget[m] >= 0) and (CtDKind[CtDTarget[m]] = cdkEnumerator) then
+            n := CtDTarget[m];
+          if n >= 0 then begin
+            if CtDIVal[n] < lo then lo := CtDIVal[n];
+            if CtDIVal[n] > hi then hi := CtDIVal[n];
+          end;
+          m := CtDNextInScope[m];
+        end;
+        if (lo < -2147483648) or (hi > 4294967295) or ((lo < 0) and (hi > 2147483647)) then begin
+          size := 8; align := 8;
+        end else begin size := 4; align := 4; end;
+      end;
+    end;
+    ctkArray: begin
+      Result := (CtTN[u] >= 0) and CxbSizeAlign(CtTSub[u], size, align);
+      size := size * CtTN[u];
+    end;
+    ctkClass: begin
+      d := CtTDecl[u];
+      Result := CxbLayout(d);
+      size := CtDIVal[d]; align := CtDAlign[d];
+    end;
+  else
+    Result := False;
+  end;
+  if not Result then CxbErr := 'the size of a member type is not known';
+end;
+
+{ do function types a and b take the same parameters with the same qualifiers? }
+function CxbSameSig(a, b: Integer): Boolean;
+begin
+  Result := (a >= 0) and (b >= 0) and (CtTKind[a] = ctkFunc) and (CtTKind[b] = ctkFunc) and
+    (CtTList[a] = CtTList[b]) and (CtTCv[a] = CtTCv[b]) and (CtTRefQ[a] = CtTRefQ[b]) and
+    ((CtTFlags[a] and ctfVariadic) = (CtTFlags[b] and ctfVariadic));
+end;
+
+{ does class d or a base declare a virtual function matching m (a
+  destructor matches any destructor)? }
+function CxbIsVirtual(d, m: Integer): Boolean; forward;
+
+function CxbBaseVirtual(d, m: Integer): Boolean;
+var i, b, k: Integer;
+begin
+  Result := False;
+  for i := 0 to CtListLen(CtDBases[d]) - 1 do begin
+    b := CxbClassOf(CtBType[CtListAt(CtDBases[d], i)]);
+    if b < 0 then Continue;
+    k := CxbFirst(b);
+    while k >= 0 do begin
+      if (CtDKind[k] = cdkFunc) and
+         ((((CtDFlags[m] and cdfDtor) <> 0) and ((CtDFlags[k] and cdfDtor) <> 0)) or
+          (((CtDFlags[m] and cdfDtor) = 0) and (CtDName[k] = CtDName[m]) and CxbSameSig(CtDType[k], CtDType[m]))) and
+         CxbIsVirtual(b, k) then begin Result := True; Exit; end;
+      k := CtDNextInScope[k];
+    end;
+    if CxbBaseVirtual(b, m) then begin Result := True; Exit; end;
+  end;
+end;
+
+function CxbIsVirtual(d, m: Integer): Boolean;
+begin
+  Result := (CtDKind[m] = cdkFunc) and ((CtDFlags[m] and cdfStatic) = 0) and ((CtDFlags[m] and cdfCtor) = 0);
+  if not Result then Exit;
+  Result := ((CtDFlags[m] and (cdfVirtual or cdfPure or cdfOverride or cdfFinal)) <> 0) or CxbBaseVirtual(d, m);
+end;
+
+{ does a base of d have a virtual destructor (declared or implicit)? }
+function CxbBaseVirtualDtor(d: Integer): Boolean;
+var i, b, k: Integer;
+begin
+  Result := False;
+  for i := 0 to CtListLen(CtDBases[d]) - 1 do begin
+    b := CxbClassOf(CtBType[CtListAt(CtDBases[d], i)]);
+    if b < 0 then Continue;
+    k := CxbFirst(b);
+    while k >= 0 do begin
+      if (CtDKind[k] = cdkFunc) and ((CtDFlags[k] and cdfDtor) <> 0) and CxbIsVirtual(b, k) then begin
+        Result := True; Exit;
+      end;
+      k := CtDNextInScope[k];
+    end;
+    if CxbBaseVirtualDtor(b) then begin Result := True; Exit; end;
+  end;
+end;
+
+{ the CxaC record of class d, built on first use; -1 for a union, -2 on failure }
+function CxbClass(d: Integer): Integer;
+var c, i, b, bc, m, f, sz, al, fc, ft, v, flags, rc: Integer; hasDtor: Boolean;
+begin
+  Result := CxbMemoAt(CxbClsMemo, d);
+  if Result <> -1 then Exit;
+  if CtDKind[d] = cdkUnion then begin Result := -3; Exit; end;
+  CxbMemoPut(CxbClsMemo, d, -2);   { a cycle (a class containing itself) fails }
+  c := CxaClsNew(CxbDeclName(d), (CtDFlags[d] and cdfPodLayout) <> 0);
+  if c >= Length(CxbClsOfCxa) then SetLength(CxbClsOfCxa, c * 2 + 64);
+  CxbClsOfCxa[c] := d;
+  for i := 0 to CtListLen(CtDBases[d]) - 1 do begin
+    b := CtListAt(CtDBases[d], i);
+    bc := CxbClassOf(CtBType[b]);
+    if bc < 0 then begin CxbErr := 'a base is not a class'; Result := -2; Exit; end;
+    rc := CxbClass(bc);
+    if rc < 0 then begin CxbErr := 'a base cannot be laid out'; Result := -2; Exit; end;
+    CxaClsBase(c, rc, CtBVirtual[b]);
+  end;
+  hasDtor := False;
+  m := CxbFirst(d);
+  while m >= 0 do begin
+    if CxbIsDataMember(m) then begin
+      if not CxbSizeAlign(CtDType[m], sz, al) then begin Result := -2; Exit; end;
+      fc := -1;
+      if (not CtIsRef(CtDType[m])) and (CxbClassOf(CtDType[m]) >= 0) then begin
+        fc := CxbClass(CxbClassOf(CtDType[m]));
+        if fc < 0 then fc := -1;
+      end;
+      f := CxaClsField(c, sz, al, fc, CxbBitWidth(m));
+      CxbMemoPut(CxbFieldMemo, m, f);
+    end
+    else if (CtDKind[m] = cdkFunc) and CxbIsVirtual(d, m) then begin
+      flags := 0;
+      if (CtDFlags[m] and cdfPure) <> 0 then flags := flags or cxvPure;
+      if (CtDFlags[m] and cdfDeleted) <> 0 then flags := flags or cxvDeleted;
+      if (CtDFlags[m] and cdfDtor) <> 0 then begin flags := flags or cxvDtor; hasDtor := True; end;
+      ft := CxbType(CtDType[m]);
+      if CxaTVariadic[ft] then flags := flags or cxvVariadic;
+      v := CxaClsVirt(c, CxbDeclName(m), CxaTList[ft], CxaTCV[ft], CxaTRefQ[ft], flags);
+      CxbMemoPut(CxbVirtMemo, m, v);
+      { a pointer or reference to a class returned: covariance }
+      rc := CtTSub[CtDType[m]];
+      if (rc >= 0) and ((CtTKind[rc] = ctkPtr) or CtIsRef(rc)) and (CxbClassOf(CtTSub[rc]) >= 0) then begin
+        rc := CxbClass(CxbClassOf(CtTSub[rc]));
+        if rc >= 0 then CxaVirtReturns(v, rc);
+      end;
+    end
+    else if (CtDKind[m] = cdkFunc) and ((CtDFlags[m] and cdfDtor) <> 0) then hasDtor := True;
+    m := CtDNextInScope[m];
+  end;
+  { the implicitly declared destructor overrides a virtual one }
+  if (not hasDtor) and CxbBaseVirtualDtor(d) then
+    CxaClsVirt(c, CxaName(CxbDeclName(d), cxnRaw, 'D1'), CxaList(0), 0, 0, cxvDtor);
+  CxbMemoPut(CxbClsMemo, d, c);
+  Result := c;
+end;
+
+function CxbLayoutUnion(d: Integer): Boolean;
+var m, sz, al, size, align: Integer;
+begin
+  Result := False;
+  size := 0; align := 1;
+  m := CxbFirst(d);
+  while m >= 0 do begin
+    if CxbIsDataMember(m) then begin
+      CxbBitWidth(m);
+      if not CxbSizeAlign(CtDType[m], sz, al) then Exit;
+      if CxbBitWidth(m) >= 0 then sz := (CxbBitWidth(m) + 7) div 8;
+      if sz > size then size := sz;
+      if al > align then align := al;
+      CtDIVal[m] := 0;
+    end;
+    m := CtDNextInScope[m];
+  end;
+  if size = 0 then size := 1;
+  CtDIVal[d] := ((size + align - 1) div align) * align;
+  CtDAlign[d] := align;
+  Result := True;
+end;
+
+function CxbLayout(cls: Integer): Boolean;
+var c, i, b, m, k: Integer;
+begin
+  CxbErr := '';
+  if (CtDAlign[cls] > 0) and (CtDIVal[cls] > 0) then begin Result := True; Exit; end;
+  if CtDKind[cls] = cdkUnion then begin Result := CxbLayoutUnion(cls); Exit; end;
+  c := CxbClass(cls);
+  Result := c >= 0;
+  if not Result then begin
+    if CxbErr = '' then CxbErr := 'the class cannot be laid out';
+    Exit;
+  end;
+  CxaLayout(c);
+  if CxaCErr[c] <> '' then begin CxbErr := CxaCErr[c]; Result := False; Exit; end;
+  CtDIVal[cls] := CxaCSize[c]; CtDAlign[cls] := CxaCAlign[c];
+  { bases, in declaration order as both sides list them }
+  b := CxaCBase0[c];
+  for i := 0 to CtListLen(CtDBases[cls]) - 1 do begin
+    k := CtListAt(CtDBases[cls], i);
+    if CxaBVirtual[b] then CtBOffset[k] := CxaVBaseOffset(c, CxaBCls[b]) else CtBOffset[k] := CxaBOff[b];
+    b := CxaBNext[b];
+  end;
+  m := CxbFirst(cls);
+  while m >= 0 do begin
+    if CxbIsDataMember(m) then begin
+      k := CxbMemoAt(CxbFieldMemo, m);
+      if CxbBitWidth(m) >= 0 then CtDIVal[m] := CxaFOff[k] else CtDIVal[m] := CxaFOff[k] div 8;
+    end;
+    m := CtDNextInScope[m];
+  end;
+end;
+
+function CxbDSize(cls: Integer): Integer;
+begin
+  Result := -1;
+  if not CxbLayout(cls) then Exit;
+  if CtDKind[cls] = cdkUnion then Result := CtDIVal[cls] else Result := CxaCDSize[CxbClass(cls)];
+end;
+
+function CxbHasVptr(cls: Integer): Boolean;
+begin
+  Result := (CtDKind[cls] <> cdkUnion) and CxbLayout(cls) and CxaCDynamic[CxbClass(cls)];
+end;
+
+function CxbVBaseOffset(cls, vb: Integer): Integer;
+begin
+  Result := -1;
+  if CxbLayout(cls) and CxbLayout(vb) then Result := CxaVBaseOffset(CxbClass(cls), CxbClass(vb));
+end;
+
+function CxbVBaseSlot(cls, vb: Integer): Integer;
+begin
+  Result := 0;
+  if CxbLayout(cls) and CxbLayout(vb) then Result := CxaVBaseSlot(CxbClass(cls), CxbClass(vb));
+end;
+
+function CxbVtable(cls: Integer): Boolean;
+var i, c: Integer;
+begin
+  CxbVtN := 0; CxbVtAddrN := 0;
+  Result := CxbLayout(cls) and (CtDKind[cls] <> cdkUnion);
+  if not Result then Exit;
+  c := CxbClass(cls);
+  Result := CxaVtable(c);
+  if not Result then begin
+    if CxaCErr[c] <> '' then CxbErr := CxaCErr[c] else CxbErr := 'the class has no vtable';
+    Exit;
+  end;
+  CxbVtN := CxaVtN; SetLength(CxbVt, CxbVtN);
+  for i := 0 to CxbVtN - 1 do CxbVt[i] := CxaVt[i];
+  CxbVtAddrN := CxaVtAddrN;
+  SetLength(CxbVtAddr, CxbVtAddrN); SetLength(CxbVtAddrOff, CxbVtAddrN); SetLength(CxbVtAddrCls, CxbVtAddrN);
+  for i := 0 to CxbVtAddrN - 1 do begin
+    CxbVtAddr[i] := CxaVtAddr[i]; CxbVtAddrOff[i] := CxaVtAddrOff[i];
+    CxbVtAddrCls[i] := CxbClsOfCxa[CxaVtAddrCls[i]];
+  end;
+end;
+
+{ fn's slot in its class's primary vtable: the entry naming fn after the
+  first address point, before the next distinct one }
+function CxbVirtSlot(fn: Integer; const variant: AnsiString): Integer;
+var cls, i, stop: Integer; sym: AnsiString;
+begin
+  Result := -1;
+  cls := CtSOwner[CtDScope[fn]];
+  if not CxbIsVirtual(cls, fn) then Exit;
+  if not CxbVtable(cls) then Exit;
+  if (CtDFlags[fn] and cdfDtor) <> 0 then begin
+    if variant = '' then sym := CxbSymbol(fn, '1') else sym := CxbSymbol(fn, variant);
+  end else sym := CxbSymbol(fn, '');
+  { a class shares its address point with its primary bases: the primary
+    vtable runs to the next address point that is further on }
+  stop := CxbVtN;
+  for i := 1 to CxbVtAddrN - 1 do
+    if (CxbVtAddr[i] > CxbVtAddr[0]) and (CxbVtAddr[i] < stop) then stop := CxbVtAddr[i];
+  for i := CxbVtAddr[0] to stop - 1 do
+    if CxbVt[i] = sym then begin Result := i - CxbVtAddr[0]; Exit; end;
 end;

@@ -140,6 +140,16 @@ begin
   eC := CtDecl(cdkEnumerator, CtGlobal, 'EC', 0); CtDType[eC] := CtTyEnum(eE);
   CtDIVal[eC] := 15;
   Show('enum', Bin('+', Cast(i32, Name(eC)), Cast(i32, Name(eB)), i32));
+  { sizeof an enum: enum class ES : short {}, and enum EL { ELBIG = 1L << 40 } }
+  eE := CtDeclScoped(cdkEnum, CtGlobal, 'ES', 0, cskEnum);
+  CtDFlags[eE] := cdfScopedEnum; CtDTarget[eE] := CtTBuiltin[ctbShort];
+  n := Typed(CtNode(cnkSizeof, 0), CtTBuiltin[ctbULong], ccPrvalue); CtNType2[n] := CtTyEnum(eE);
+  Show('sizeof_es', n);
+  eE := CtDeclScoped(cdkEnum, CtGlobal, 'EL', 0, cskEnum);
+  eA := CtDecl(cdkEnumerator, CtGlobal, 'ELBIG', 0); CtDType[eA] := CtTyEnum(eE); CtDIVal[eA] := Int64(1) shl 40;
+  CtDTarget[eA] := eE; CtDTarget[CtDecl(cdkUsing, CtDInner[eE], 'ELBIG', 0)] := eA;
+  n := Typed(CtNode(cnkSizeof, 0), CtTBuiltin[ctbULong], ccPrvalue); CtNType2[n] := CtTyEnum(eE);
+  Show('sizeof_el', n);
   Show('cmpu', Bin('<', Cast(u32, Un('-', IntLit(1, i32), i32, False)), IntLit(0, u32), bl));
 
   { constexpr int fact(int n) { return n <= 1 ? 1 : n * fact(n - 1); } }

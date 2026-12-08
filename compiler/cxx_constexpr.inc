@@ -126,9 +126,8 @@ begin
       if (CtTKind[u] = ctkMemPtr) and (CtTKind[CtTSub[u]] = ctkFunc) then size := 16;
     end;
     ctkEnum: begin
-      d := CtTDecl[u];
-      if CtDType[d] >= 0 then Result := CxeSizeAlign(CtDType[d], size, align)
-      else begin size := 4; align := 4; end;
+      { the parser keeps the underlying type in CtDTarget }
+      Result := CxeSizeAlign(CxtEnumUnderlying(CtTDecl[u]), size, align);
     end;
     ctkArray: begin
       Result := (CtTN[u] >= 0) and CxeSizeAlign(CtTSub[u], es, ea);

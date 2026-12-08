@@ -9,6 +9,8 @@ logic 0
 xor 4
 cond 10
 enum 21
+sizeof_es 2
+sizeof_el 8
 cmpu 0
 fact 3628800
 sumto 5050

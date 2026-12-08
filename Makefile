@@ -20599,6 +20599,14 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cxx_constructible: g++ absent, NOT verified ==="; \
 	fi
+	@# C++ class layout and vtables through the frontend bridge (compiler/cxx_abi_bridge.inc): sizes, offsets, bit-fields, vtables and slots equal to g++
+	./$(COMPILER) test/cpp17/abi_bridge_layout.pas $(TESTTMP)/abi_bridge_layout > /dev/null
+	$(TESTTMP)/abi_bridge_layout | LC_ALL=C sort -s -k1,1 | diff -u test/cpp17/abi_bridge_layout.expected -
+	@if g++ -std=c++17 -w -rdynamic -O0 -o $(TESTTMP)/abi_bridge_layout_gxx test/cpp17/abi_bridge_layout_oracle.cpp -ldl 2>/dev/null; then \
+	  nm -S $(TESTTMP)/abi_bridge_layout_gxx | $(TESTTMP)/abi_bridge_layout_gxx | LC_ALL=C sort -s -k1,1 | diff -u test/cpp17/abi_bridge_layout.expected - || exit 1; \
+	else \
+	  echo "=== abi_bridge_layout: g++ absent, NOT verified ==="; \
+	fi
 	@# static members and namespaces, equal to g++
 	./$(COMPILER) test/cpp_static_namespace.cpp $(TESTTMP)/cpp_statns > /dev/null
 	@if g++ -w -o $(TESTTMP)/cpp_statns_gxx test/cpp_static_namespace.cpp 2>/dev/null; then \
