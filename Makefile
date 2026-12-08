@@ -30785,6 +30785,10 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_cxxrt_exception_ptr.c $(TESTTMP)/c_cxxrteptr26
 	@g++ -std=c++17 -w -o $(TESTTMP)/c_cxxrteptr26_gxx test/cxx/cxxrt_exception_ptr.cpp
 	tools/expect_same.sh c_cxxrteptr26 "$$(timeout 20 $(TESTTMP)/c_cxxrteptr26 2>&1)" "$$(timeout 20 $(TESTTMP)/c_cxxrteptr26_gxx 2>&1)"
+	# four threads throwing at once: the runtime's _Thread_local state keeps them apart
+	./$(COMPILER) --threadsafe test/c_cxxrt_threads.c $(TESTTMP)/c_cxxrtthr26
+	@g++ -std=c++17 -w -pthread -o $(TESTTMP)/c_cxxrtthr26_gxx test/cxx/cxxrt_threads.cpp
+	tools/expect_same.sh c_cxxrtthr26 "$$(timeout 60 $(TESTTMP)/c_cxxrtthr26 2>&1)" "$$(timeout 60 $(TESTTMP)/c_cxxrtthr26_gxx 2>&1)"
 	./$(COMPILER) test/c_cxxrt_terminate.c $(TESTTMP)/c_cxxrtterm26
 	@g++ -std=c++17 -w -o $(TESTTMP)/c_cxxrtterm26_gxx test/cxx/cxxrt_terminate.cpp
 	tools/expect_same.sh c_cxxrtterm26 "$$(for k in 0 1 2 3 4 5; do timeout 20 $(TESTTMP)/c_cxxrtterm26 $$k 2>&1; echo rc=$$?; done)" "$$(for k in 0 1 2 3 4 5; do timeout 20 $(TESTTMP)/c_cxxrtterm26_gxx $$k 2>&1; echo rc=$$?; done)"

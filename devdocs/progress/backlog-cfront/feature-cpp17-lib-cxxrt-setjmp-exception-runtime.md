@@ -53,6 +53,9 @@ summary: "lib/cxxrt: C++ exceptions on setjmp/longjmp for the C++17 frontend (wo
   library's own direct throws (filesystem_error) reach this runtime -- the
   latter not yet exercised by a row. Row c_cxxrteptr26, against g++;
   valgrind: no leak.
+- Threads: the state is `_Thread_local`; row c_cxxrtthr26 has four threads
+  throw, rethrow and unwind 80,000 times at once, against g++ (pxx builds
+  it with --threadsafe, as any <pthread.h> program).
 - Row c_cxxrt26: test/c_cxxrt_basic.c, eight scenarios lowered by hand,
   against g++'s build of test/cxx/cxxrt_basic.cpp. It also matches when gcc
   builds the C.
@@ -68,7 +71,6 @@ instead-of-returning-null).
   (`__class_type_info`, `__si_class_type_info`, `__vmi_class_type_info`
   vtables + 16) and per-type destructor thunks. Locals a handler reads after
   the try body changed them must be `volatile`.
-- Threads: the state is `_Thread_local`; not yet exercised.
 - A throw crossing frames inside libstdc++.so skips their destructors
   (accepted in the plan).
 - -fno-exceptions builds (gcc itself) need none of this but `operator new`
