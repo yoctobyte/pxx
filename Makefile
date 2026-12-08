@@ -20495,6 +20495,14 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cpp_basic: g++ absent, NOT verified ==="; \
 	fi
+	@# the Itanium C++ mangler (compiler/cxx_abi.inc): our symbols, and each is one g++ emits for the oracle
+	./$(COMPILER) test/cpp17/abi_mangle.pas $(TESTTMP)/abi_mangle > /dev/null
+	$(TESTTMP)/abi_mangle | LC_ALL=C sort | diff -u test/cpp17/abi_mangle.expected -
+	@if g++ -std=c++17 -c -o $(TESTTMP)/abi_mangle_gxx.o test/cpp17/abi_mangle_oracle.cpp 2>/dev/null; then \
+	  tools/expect_same.sh abi_mangle_gxx "$$(nm --defined-only $(TESTTMP)/abi_mangle_gxx.o | awk '{print $$3}' | LC_ALL=C sort -u | LC_ALL=C comm -12 - test/cpp17/abi_mangle.expected | wc -l)" "$$(wc -l < test/cpp17/abi_mangle.expected)" || exit 1; \
+	else \
+	  echo "=== abi_mangle: g++ absent, NOT verified ==="; \
+	fi
 	@# static members and namespaces, equal to g++
 	./$(COMPILER) test/cpp_static_namespace.cpp $(TESTTMP)/cpp_statns > /dev/null
 	@if g++ -w -o $(TESTTMP)/cpp_statns_gxx test/cpp_static_namespace.cpp 2>/dev/null; then \

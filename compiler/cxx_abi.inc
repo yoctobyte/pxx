@@ -1,0 +1,839 @@
+{ ============================================================================
+  cxx_abi.inc -- the Itanium C++ ABI: name mangling (and, later, the layout
+  rules for classes, vtables, virtual bases and type_info).
+
+  Ticket: feature-cpp17-a-typed-cpp17-frontend-on-libstdcxx, workstream B.
+
+  Why exactly-g++: the C++17 frontend links the system libstdc++.so.6, whose
+  out-of-line symbols (std::cout, the extern-template instantiations of
+  basic_string, ...) are found by their mangled names. A name that differs
+  from g++'s by one character is an undefined symbol at link time, or worse,
+  a different overload. The oracle is `nm` of a g++ object; the test row
+  test/cpp17/abi_mangle.pas prints our names and diffs them against it.
+
+  Self-contained on purpose: it has its own small entity model (names and
+  types, below) so it can be written and tested before the frontend's AST
+  exists. The frontend translates its resolved entities into these tables
+  and asks for a symbol; nothing here looks at tokens or the C frontend.
+
+  ## The model
+
+  A NAME (CxaN*) is one entity in a scope chain: a namespace, a class, a
+  function, a variable, or a special unqualified name (a constructor `C1`,
+  a destructor `D0`, an operator `pl`, written as the ABI spells them;
+  kind cxnRaw). Each has a parent (-1 = the global scope), optional
+  template arguments (a list in CxaArg*) and optional ABI tags.
+
+  A TYPE (CxaT*) is a builtin (the ABI's code, e.g. 'i', 'Dn'), a named
+  class or enum, a pointer, an lvalue or rvalue reference, a function type,
+  an array, a pointer to member, a template parameter (T_, T0_, ...) or a
+  pack expansion (Dp). cv-qualification is a bit set on the node
+  (1 const, 2 volatile, 4 restrict).
+
+  Lists (parameter types, template arguments) live in CxaLst: a handle h
+  is an index whose cell holds the count, followed by the items.
+
+  ## Substitutions
+
+  The ABI compresses a repeated component to S_, S0_, S1_, ... The
+  candidates are the prefixes of nested names, template names, template-ids
+  and every type except builtins, each added after it has been mangled
+  (post-order). Two components are "the same" when their mangling WITHOUT
+  substitutions is equal; that is the key stored in CxaSubKey. The std
+  abbreviations (St, Sa, Sb, Ss, Si, So, Sd) are not candidates themselves.
+
+  ## ABI tags
+
+  A name may carry tags (`__attribute__((abi_tag("x")))`, written
+  B1x after its unqualified name). A namespace's tags are inherited by its
+  members without being written (that is how std::__cxx11 tags
+  basic_string). A function or variable whose type mentions a tagged type
+  (the return type, recursing into template arguments) gets the tags its
+  parameters do not already carry, as g++ does: std::string f() is
+  _Z1fB5cxx11v.
+  ============================================================================ }
+
+const
+  cxnNamespace = 1;
+  cxnClass     = 2;   { class, struct, union, enum: anything that is a type }
+  cxnFunc      = 3;
+  cxnVar       = 4;
+  cxnRaw       = 5;   { the ident is already ABI text: C1, D0, pl, cv... }
+  cxnConv      = 6;   { conversion operator: `cv` + CxaNTy }
+  cxnLocal     = 7;   { the body of a function: CxaNFn names it, CxaNTy is its
+                        function type (cv/refq for a member); entities declared
+                        in it are its children and mangle as Z<encoding>E<name> }
+
+  cxtBuiltin = 1;
+  cxtNamed   = 2;
+  cxtPtr     = 3;
+  cxtLRef    = 4;
+  cxtRRef    = 5;
+  cxtFunc    = 6;
+  cxtArray   = 7;
+  cxtMemPtr  = 8;
+  cxtTParam  = 9;
+  cxtPack    = 10;  { a pack expansion T... : Dp <type> }
+
+  cxaType  = 1;     { template argument kinds }
+  cxaLit   = 2;     { an integer literal: CxaArgTy is the builtin type, CxaArgVal the value }
+  cxaPack  = 3;     { an argument pack: CxaArgTy is a list handle of arguments }
+  cxaTmpl  = 4;     { a template template argument: CxaArgTy is a NAME }
+
+var
+  CxaNN: Integer = 0;
+  CxaNKind, CxaNParent, CxaNArgs, CxaNTy: array of Integer;
+  CxaNIdent, CxaNTags: array of AnsiString;
+  CxaNFn, CxaNDisc: array of Integer;
+  CxaNInternal: array of Boolean;       { internal linkage at namespace scope: g++ writes L<source-name> }   { cxnLocal's function; a local entity's
+                                          occurrence number (0 = first, no discriminator) }
+
+  CxaTN: Integer = 0;
+  CxaTKind, CxaTCV, CxaTSub, CxaTSub2, CxaTList, CxaTRefQ: array of Integer;
+  CxaTCode: array of AnsiString;
+  CxaTVariadic: array of Boolean;
+
+  CxaArgN: Integer = 0;
+  CxaArgKind, CxaArgTy: array of Integer;
+  CxaArgVal: array of Int64;
+
+  CxaLstN: Integer = 0;
+  CxaLst: array of Integer;
+
+  CxaSubN: Integer = 0;
+  CxaSubKey: array of AnsiString;
+  CxaRawMode: Boolean = False;    { True: mangle without substitutions (computes keys) }
+  CxaStdNs: Integer = -1;         { the name node of ::std, created on first use }
+
+function CxaIntStr(v: Int64): AnsiString;
+var neg: Boolean; s: AnsiString;
+begin
+  if v = 0 then begin Result := '0'; Exit; end;
+  neg := v < 0;
+  if neg then v := -v;
+  s := '';
+  while v > 0 do begin
+    s := Chr(Ord('0') + Integer(v mod 10)) + s;
+    v := v div 10;
+  end;
+  if neg then s := '-' + s;
+  Result := s;
+end;
+
+function CxaSrcName(const s: AnsiString): AnsiString;
+begin
+  Result := CxaIntStr(Length(s)) + s;
+end;
+
+{ ---- construction ---- }
+
+function CxaList(n: Integer): Integer;
+var i: Integer;
+begin
+  if CxaLstN + n + 1 > Length(CxaLst) then SetLength(CxaLst, (CxaLstN + n + 1) * 2 + 64);
+  Result := CxaLstN;
+  CxaLst[CxaLstN] := n;
+  for i := 1 to n do CxaLst[CxaLstN + i] := -1;
+  CxaLstN := CxaLstN + n + 1;
+end;
+
+procedure CxaListSet(h, i, v: Integer);
+begin
+  CxaLst[h + 1 + i] := v;
+end;
+
+function CxaListLen(h: Integer): Integer;
+begin
+  if h < 0 then Result := 0 else Result := CxaLst[h];
+end;
+
+function CxaListAt(h, i: Integer): Integer;
+begin
+  Result := CxaLst[h + 1 + i];
+end;
+
+function CxaName(parent, kind: Integer; const ident: AnsiString): Integer;
+begin
+  if CxaNN >= Length(CxaNKind) then begin
+    SetLength(CxaNKind, CxaNN * 2 + 64); SetLength(CxaNParent, CxaNN * 2 + 64);
+    SetLength(CxaNArgs, CxaNN * 2 + 64); SetLength(CxaNTy, CxaNN * 2 + 64);
+    SetLength(CxaNIdent, CxaNN * 2 + 64); SetLength(CxaNTags, CxaNN * 2 + 64);
+    SetLength(CxaNFn, CxaNN * 2 + 64); SetLength(CxaNDisc, CxaNN * 2 + 64);
+    SetLength(CxaNInternal, CxaNN * 2 + 64);
+  end;
+  Result := CxaNN;
+  CxaNKind[Result] := kind; CxaNParent[Result] := parent; CxaNArgs[Result] := -1;
+  CxaNTy[Result] := -1; CxaNIdent[Result] := ident; CxaNTags[Result] := '';
+  CxaNFn[Result] := -1; CxaNDisc[Result] := 0; CxaNInternal[Result] := False;
+  CxaNN := CxaNN + 1;
+end;
+
+{ the scope of a function body: fnTy is CxaTyFunc(ret, params, variadic),
+  with CxaTCV / CxaTRefQ set for a qualified member function }
+function CxaLocalScope(fn, fnTy: Integer): Integer;
+begin
+  Result := CxaName(-1, cxnLocal, '');
+  CxaNFn[Result] := fn; CxaNTy[Result] := fnTy;
+end;
+
+function CxaStd: Integer;
+begin
+  if CxaStdNs < 0 then CxaStdNs := CxaName(-1, cxnNamespace, 'std');
+  Result := CxaStdNs;
+end;
+
+{ tags: comma separated; kept sorted and unique, as g++ writes them }
+function CxaTagsHas(const tags, t: AnsiString): Boolean;
+begin
+  Result := Pos(',' + t + ',', ',' + tags + ',') > 0;
+end;
+
+function CxaTagsAdd(const tags, t: AnsiString): AnsiString;
+var parts: array of AnsiString; n, i, j, p: Integer; s, cur: AnsiString;
+begin
+  if (t = '') or CxaTagsHas(tags, t) then begin Result := tags; Exit; end;
+  s := tags; n := 0;
+  SetLength(parts, 0);
+  while s <> '' do begin
+    p := Pos(',', s);
+    if p = 0 then begin cur := s; s := ''; end
+    else begin cur := Copy(s, 1, p - 1); s := Copy(s, p + 1, Length(s)); end;
+    SetLength(parts, n + 1); parts[n] := cur; n := n + 1;
+  end;
+  SetLength(parts, n + 1); parts[n] := t; n := n + 1;
+  for i := 1 to n - 1 do begin
+    cur := parts[i]; j := i - 1;
+    while (j >= 0) and (parts[j] > cur) do begin parts[j + 1] := parts[j]; j := j - 1; end;
+    parts[j + 1] := cur;
+  end;
+  Result := parts[0];
+  for i := 1 to n - 1 do Result := Result + ',' + parts[i];
+end;
+
+procedure CxaNameTag(n: Integer; const tag: AnsiString);
+begin
+  CxaNTags[n] := CxaTagsAdd(CxaNTags[n], tag);
+end;
+
+procedure CxaNameArgs(n, argList: Integer);
+begin
+  CxaNArgs[n] := argList;
+end;
+
+function CxaTyNew(kind: Integer): Integer;
+begin
+  if CxaTN >= Length(CxaTKind) then begin
+    SetLength(CxaTKind, CxaTN * 2 + 64); SetLength(CxaTCV, CxaTN * 2 + 64);
+    SetLength(CxaTSub, CxaTN * 2 + 64); SetLength(CxaTSub2, CxaTN * 2 + 64);
+    SetLength(CxaTList, CxaTN * 2 + 64); SetLength(CxaTRefQ, CxaTN * 2 + 64);
+    SetLength(CxaTCode, CxaTN * 2 + 64); SetLength(CxaTVariadic, CxaTN * 2 + 64);
+  end;
+  Result := CxaTN;
+  CxaTKind[Result] := kind; CxaTCV[Result] := 0; CxaTSub[Result] := -1; CxaTSub2[Result] := -1;
+  CxaTList[Result] := -1; CxaTRefQ[Result] := 0; CxaTCode[Result] := ''; CxaTVariadic[Result] := False;
+  CxaTN := CxaTN + 1;
+end;
+
+function CxaTyBuiltin(const code: AnsiString): Integer;
+begin
+  Result := CxaTyNew(cxtBuiltin); CxaTCode[Result] := code;
+end;
+
+function CxaTyNamed(n: Integer): Integer;
+begin
+  Result := CxaTyNew(cxtNamed); CxaTSub[Result] := n;
+end;
+
+function CxaTyWrap(kind, t: Integer): Integer;
+begin
+  Result := CxaTyNew(kind); CxaTSub[Result] := t;
+end;
+
+function CxaTyPtr(t: Integer): Integer;  begin Result := CxaTyWrap(cxtPtr, t); end;
+function CxaTyLRef(t: Integer): Integer; begin Result := CxaTyWrap(cxtLRef, t); end;
+function CxaTyRRef(t: Integer): Integer; begin Result := CxaTyWrap(cxtRRef, t); end;
+function CxaTyPack(t: Integer): Integer; begin Result := CxaTyWrap(cxtPack, t); end;
+
+{ a copy of t with cv bits added }
+function CxaTyCV(t, cv: Integer): Integer;
+begin
+  Result := CxaTyNew(CxaTKind[t]);
+  CxaTCV[Result] := CxaTCV[t] or cv; CxaTSub[Result] := CxaTSub[t]; CxaTSub2[Result] := CxaTSub2[t];
+  CxaTList[Result] := CxaTList[t]; CxaTRefQ[Result] := CxaTRefQ[t];
+  CxaTCode[Result] := CxaTCode[t]; CxaTVariadic[Result] := CxaTVariadic[t];
+end;
+
+{ a function type: ret, params (list handle); for a member function type,
+  cv = its cv-qualifiers and refq 1 = &, 2 = && }
+function CxaTyFunc(ret, params: Integer; variadic: Boolean): Integer;
+begin
+  Result := CxaTyNew(cxtFunc); CxaTSub[Result] := ret; CxaTList[Result] := params;
+  CxaTVariadic[Result] := variadic;
+end;
+
+function CxaTyArray(dim: Int64; elem: Integer): Integer;
+begin
+  Result := CxaTyNew(cxtArray); CxaTSub[Result] := elem; CxaTCode[Result] := CxaIntStr(dim);
+end;
+
+function CxaTyMemPtr(cls, mem: Integer): Integer;
+begin
+  Result := CxaTyNew(cxtMemPtr); CxaTSub[Result] := cls; CxaTSub2[Result] := mem;
+end;
+
+{ template parameter number idx (0-based) of the innermost template }
+function CxaTyTParam(idx: Integer): Integer;
+begin
+  Result := CxaTyNew(cxtTParam); CxaTSub[Result] := idx;
+end;
+
+function CxaArgNew(kind, ty: Integer; val: Int64): Integer;
+begin
+  if CxaArgN >= Length(CxaArgKind) then begin
+    SetLength(CxaArgKind, CxaArgN * 2 + 64); SetLength(CxaArgTy, CxaArgN * 2 + 64);
+    SetLength(CxaArgVal, CxaArgN * 2 + 64);
+  end;
+  Result := CxaArgN;
+  CxaArgKind[Result] := kind; CxaArgTy[Result] := ty; CxaArgVal[Result] := val;
+  CxaArgN := CxaArgN + 1;
+end;
+
+function CxaArgType(t: Integer): Integer;              begin Result := CxaArgNew(cxaType, t, 0); end;
+function CxaArgLit(t: Integer; v: Int64): Integer;     begin Result := CxaArgNew(cxaLit, t, v); end;
+function CxaArgPackOf(lst: Integer): Integer;          begin Result := CxaArgNew(cxaPack, lst, 0); end;
+function CxaArgTemplate(n: Integer): Integer;          begin Result := CxaArgNew(cxaTmpl, n, 0); end;
+
+{ ---- substitutions ---- }
+
+procedure CxaSubReset;
+begin
+  CxaSubN := 0;
+end;
+
+function CxaSubFind(const key: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  if CxaRawMode then Exit;
+  for i := 0 to CxaSubN - 1 do
+    if CxaSubKey[i] = key then begin Result := i; Exit; end;
+end;
+
+procedure CxaSubAdd(const key: AnsiString);
+begin
+  if CxaRawMode then Exit;
+  if CxaSubFind(key) >= 0 then Exit;
+  if CxaSubN >= Length(CxaSubKey) then SetLength(CxaSubKey, CxaSubN * 2 + 32);
+  CxaSubKey[CxaSubN] := key;
+  CxaSubN := CxaSubN + 1;
+end;
+
+{ S_, S0_, ..., S9_, SA_, ..., SZ_, S10_, ... }
+function CxaSubRef(i: Integer): AnsiString;
+const digs = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+var s: AnsiString; v: Integer;
+begin
+  if i = 0 then begin Result := 'S_'; Exit; end;
+  v := i - 1; s := '';
+  repeat
+    s := digs[(v mod 36) + 1] + s;
+    v := v div 36;
+  until v = 0;
+  Result := 'S' + s + '_';
+end;
+
+{ ---- the mangler proper ---- }
+
+function CxaMType(t: Integer): AnsiString; forward;
+function CxaMPrefix(n: Integer; addSelf: Boolean): AnsiString; forward;
+
+function CxaCVStr(cv: Integer): AnsiString;
+begin
+  Result := '';
+  if (cv and 4) <> 0 then Result := Result + 'r';
+  if (cv and 2) <> 0 then Result := Result + 'V';
+  if (cv and 1) <> 0 then Result := Result + 'K';
+end;
+
+function CxaRawType(t: Integer): AnsiString;
+var save: Boolean;
+begin
+  save := CxaRawMode; CxaRawMode := True;
+  Result := CxaMType(t);
+  CxaRawMode := save;
+end;
+
+function CxaRawPrefix(n: Integer): AnsiString;
+var save: Boolean;
+begin
+  save := CxaRawMode; CxaRawMode := True;
+  Result := CxaMPrefix(n, True);
+  CxaRawMode := save;
+end;
+
+function CxaMTArgs(lst: Integer): AnsiString; forward;
+
+function CxaMArg(a: Integer): AnsiString;
+var t: Integer;
+begin
+  case CxaArgKind[a] of
+    cxaType: Result := CxaMType(CxaArgTy[a]);
+    cxaLit: begin
+      t := CxaArgTy[a];
+      if CxaArgVal[a] < 0 then Result := 'L' + CxaTCode[t] + 'n' + CxaIntStr(-CxaArgVal[a]) + 'E'
+      else Result := 'L' + CxaTCode[t] + CxaIntStr(CxaArgVal[a]) + 'E';
+    end;
+    cxaPack: Result := 'J' + Copy(CxaMTArgs(CxaArgTy[a]), 2, MaxInt);   { I...E -> J...E }
+    cxaTmpl: Result := CxaMPrefix(CxaArgTy[a], True);
+  else
+    Result := '?';
+  end;
+end;
+
+function CxaMTArgs(lst: Integer): AnsiString;
+var i: Integer;
+begin
+  Result := 'I';
+  for i := 0 to CxaListLen(lst) - 1 do Result := Result + CxaMArg(CxaListAt(lst, i));
+  Result := Result + 'E';
+end;
+
+function CxaTagStr(const tags: AnsiString): AnsiString;
+var s, cur: AnsiString; p: Integer;
+begin
+  Result := ''; s := tags;
+  while s <> '' do begin
+    p := Pos(',', s);
+    if p = 0 then begin cur := s; s := ''; end
+    else begin cur := Copy(s, 1, p - 1); s := Copy(s, p + 1, Length(s)); end;
+    Result := Result + 'B' + CxaSrcName(cur);
+  end;
+end;
+
+{ the unqualified name of n, without template args; extraTags are added
+  (the return-type tags of a function or the type tags of a variable) }
+function CxaMUnq(n: Integer; const extraTags: AnsiString): AnsiString;
+var tags, s, cur: AnsiString; p: Integer;
+begin
+  case CxaNKind[n] of
+    cxnRaw:  Result := CxaNIdent[n];
+    cxnConv: Result := 'cv' + CxaMType(CxaNTy[n]);
+  else
+    Result := CxaSrcName(CxaNIdent[n]);
+    if CxaNInternal[n] then Result := 'L' + Result;
+  end;
+  { a namespace's tags are inherited by its members and never written }
+  if CxaNKind[n] = cxnNamespace then tags := '' else tags := CxaNTags[n];
+  s := extraTags;
+  while s <> '' do begin
+    p := Pos(',', s);
+    if p = 0 then begin cur := s; s := ''; end
+    else begin cur := Copy(s, 1, p - 1); s := Copy(s, p + 1, Length(s)); end;
+    tags := CxaTagsAdd(tags, cur);
+  end;
+  Result := Result + CxaTagStr(tags);
+end;
+
+function CxaIsStdChild(n: Integer): Boolean;
+var p: Integer;
+begin
+  p := CxaNParent[n];
+  Result := (p >= 0) and (CxaNKind[p] = cxnNamespace) and (CxaNIdent[p] = 'std')
+    and (CxaNParent[p] < 0);
+end;
+
+{ the std:: abbreviations for a whole template-id: Ss Si So Sd }
+function CxaIsCharTraitsChar(a: Integer; const tmpl: AnsiString): Boolean;
+var t, n, l: Integer;
+begin
+  Result := False;
+  if CxaArgKind[a] <> cxaType then Exit;
+  t := CxaArgTy[a];
+  if (CxaTKind[t] <> cxtNamed) or (CxaTCV[t] <> 0) then Exit;
+  n := CxaTSub[t];
+  if not CxaIsStdChild(n) or (CxaNIdent[n] <> tmpl) then Exit;
+  l := CxaNArgs[n];
+  if CxaListLen(l) <> 1 then Exit;
+  if CxaArgKind[CxaListAt(l, 0)] <> cxaType then Exit;
+  t := CxaArgTy[CxaListAt(l, 0)];
+  Result := (CxaTKind[t] = cxtBuiltin) and (CxaTCV[t] = 0) and (CxaTCode[t] = 'c');
+end;
+
+function CxaIsArgChar(a: Integer): Boolean;
+var t: Integer;
+begin
+  Result := False;
+  if CxaArgKind[a] <> cxaType then Exit;
+  t := CxaArgTy[a];
+  Result := (CxaTKind[t] = cxtBuiltin) and (CxaTCV[t] = 0) and (CxaTCode[t] = 'c');
+end;
+
+function CxaStdWhole(n: Integer): AnsiString;
+var l: Integer; id: AnsiString;
+begin
+  Result := '';
+  if not CxaIsStdChild(n) then Exit;
+  l := CxaNArgs[n]; id := CxaNIdent[n];
+  if CxaNTags[n] <> '' then Exit;
+  if (id = 'basic_string') and (CxaListLen(l) = 3) and CxaIsArgChar(CxaListAt(l, 0))
+     and CxaIsCharTraitsChar(CxaListAt(l, 1), 'char_traits')
+     and CxaIsCharTraitsChar(CxaListAt(l, 2), 'allocator') then Result := 'Ss'
+  else if (CxaListLen(l) = 2) and CxaIsArgChar(CxaListAt(l, 0))
+     and CxaIsCharTraitsChar(CxaListAt(l, 1), 'char_traits') then begin
+    if id = 'basic_istream' then Result := 'Si'
+    else if id = 'basic_ostream' then Result := 'So'
+    else if id = 'basic_iostream' then Result := 'Sd';
+  end;
+end;
+
+{ Sa, Sb: the template NAME alone }
+function CxaStdTmplName(n: Integer): AnsiString;
+begin
+  Result := '';
+  if not CxaIsStdChild(n) or (CxaNTags[n] <> '') then Exit;
+  if CxaNIdent[n] = 'allocator' then Result := 'Sa'
+  else if CxaNIdent[n] = 'basic_string' then Result := 'Sb';
+end;
+
+{ The <prefix> chain of n, ending with n itself (with its template args).
+  addSelf: n's own full component is a substitution candidate (true for
+  types and prefixes, false for the function or variable being encoded --
+  whose TEMPLATE-prefix is still a candidate). The result never carries
+  N...E; CxaMName adds those. }
+function CxaLocalEnc(L: Integer): AnsiString; forward;
+
+function CxaMPrefixEx(n: Integer; addSelf: Boolean; const extraTags: AnsiString): AnsiString;
+var key, tkey, par, ab: AnsiString; i: Integer;
+begin
+  if n < 0 then begin Result := ''; Exit; end;
+  if CxaNKind[n] = cxnLocal then begin
+    { CxaMName writes the Z...E in front; a raw key carries it so a local
+      class never matches a global one of the same name }
+    if CxaRawMode then Result := 'Z' + CxaLocalEnc(n) + 'E' else Result := '';
+    Exit;
+  end;
+  if (CxaNKind[n] = cxnNamespace) and (CxaNIdent[n] = 'std') and (CxaNParent[n] < 0) then begin
+    Result := 'St'; Exit;
+  end;
+  key := '';
+  if addSelf then begin
+    ab := CxaStdWhole(n);
+    if ab <> '' then begin Result := ab; Exit; end;
+  end;
+  if addSelf and not CxaRawMode then begin
+    key := CxaRawPrefix(n);
+    i := CxaSubFind(key);
+    if i >= 0 then begin Result := CxaSubRef(i); Exit; end;
+  end;
+  if CxaNArgs[n] >= 0 then begin
+    { template-prefix, then the args }
+    ab := CxaStdTmplName(n);
+    if ab <> '' then par := ab
+    else begin
+      if not CxaRawMode then begin
+        tkey := '#' + CxaRawPrefix(CxaNParent[n]) + CxaMUnq(n, '');
+        { a raw key for the template NAME; '#' keeps it apart from the
+          template-id, whose key is the full prefix }
+        i := CxaSubFind(tkey);
+      end else i := -1;
+      if i >= 0 then par := CxaSubRef(i)
+      else begin
+        par := CxaMPrefixEx(CxaNParent[n], True, '');
+        par := par + CxaMUnq(n, extraTags);
+        if not CxaRawMode then CxaSubAdd(tkey);
+      end;
+    end;
+    Result := par + CxaMTArgs(CxaNArgs[n]);
+  end else
+    Result := CxaMPrefixEx(CxaNParent[n], True, '') + CxaMUnq(n, extraTags);
+  if addSelf and not CxaRawMode then CxaSubAdd(key);
+end;
+
+function CxaMPrefix(n: Integer; addSelf: Boolean): AnsiString;
+begin
+  Result := CxaMPrefixEx(n, addSelf, '');
+end;
+
+{ is n written as an <unscoped-name> (no N...E)? }
+function CxaIsUnscoped(n: Integer): Boolean;
+var p: Integer;
+begin
+  p := CxaNParent[n];
+  Result := (p < 0) or (CxaNKind[p] = cxnLocal) or ((CxaNKind[p] = cxnNamespace) and (CxaNIdent[p] = 'std') and (CxaNParent[p] < 0));
+end;
+
+{ <name> of a class type, or of the entity being encoded (addSelf false);
+  cvq/refq: a member function's qualifiers, written inside N...E }
+function CxaMName(n: Integer; addSelf: Boolean; cvq, refq: Integer; const extraTags: AnsiString): AnsiString;
+var body, q, pre, disc: AnsiString; L, d: Integer;
+begin
+  { a local entity: Z <function encoding> E <name below the body> [<discriminator>] }
+  pre := ''; disc := '';
+  if not CxaRawMode then begin
+    L := CxaNParent[n];
+    while (L >= 0) and (CxaNKind[L] <> cxnLocal) do L := CxaNParent[L];
+    if L >= 0 then begin
+      if addSelf and (CxaSubFind(CxaRawPrefix(n)) >= 0) then begin
+        Result := CxaSubRef(CxaSubFind(CxaRawPrefix(n))); Exit;
+      end;
+      pre := 'Z' + CxaLocalEnc(L) + 'E';
+      if (CxaNParent[n] = L) and (CxaNDisc[n] > 0) then begin
+        d := CxaNDisc[n] - 1;
+        if d < 10 then disc := '_' + CxaIntStr(d) else disc := '__' + CxaIntStr(d) + '_';
+      end;
+    end;
+  end;
+  q := CxaCVStr(cvq);
+  if refq = 1 then q := q + 'R' else if refq = 2 then q := q + 'O';
+  if CxaIsUnscoped(n) and (q = '') then begin
+    Result := pre + CxaMPrefixEx(n, addSelf, extraTags) + disc;
+    Exit;
+  end;
+  if pre <> '' then begin
+    Result := pre + 'N' + q + CxaMPrefixEx(n, addSelf, extraTags) + 'E' + disc;
+    Exit;
+  end;
+  if addSelf and (q = '') then begin
+    { a substitution or abbreviation for the whole name stands alone }
+    body := CxaStdWhole(n);
+    if body <> '' then begin Result := body; Exit; end;
+    if CxaSubFind(CxaRawPrefix(n)) >= 0 then begin
+      Result := CxaSubRef(CxaSubFind(CxaRawPrefix(n))); Exit;
+    end;
+  end;
+  body := CxaMPrefixEx(n, addSelf, extraTags);
+  Result := 'N' + q + body + 'E';
+end;
+
+function CxaMBareFn(params: Integer; variadic: Boolean): AnsiString;
+var i: Integer;
+begin
+  Result := '';
+  for i := 0 to CxaListLen(params) - 1 do Result := Result + CxaMType(CxaListAt(params, i));
+  if variadic then Result := Result + 'z';
+  if Result = '' then Result := 'v';
+end;
+
+function CxaMTypeUnq(t: Integer): AnsiString;
+begin
+  case CxaTKind[t] of
+    cxtBuiltin: Result := CxaTCode[t];
+    cxtNamed:   Result := CxaMName(CxaTSub[t], True, 0, 0, '');
+    cxtPtr:     Result := 'P' + CxaMType(CxaTSub[t]);
+    cxtLRef:    Result := 'R' + CxaMType(CxaTSub[t]);
+    cxtRRef:    Result := 'O' + CxaMType(CxaTSub[t]);
+    cxtPack:    Result := 'Dp' + CxaMType(CxaTSub[t]);
+    cxtFunc: begin
+      Result := 'F' + CxaMType(CxaTSub[t]) + CxaMBareFn(CxaTList[t], CxaTVariadic[t]);
+      if CxaTRefQ[t] = 1 then Result := Result + 'R' else if CxaTRefQ[t] = 2 then Result := Result + 'O';
+      Result := Result + 'E';
+    end;
+    cxtArray:   Result := 'A' + CxaTCode[t] + '_' + CxaMType(CxaTSub[t]);
+    cxtMemPtr:  Result := 'M' + CxaMType(CxaTSub[t]) + CxaMType(CxaTSub2[t]);
+    cxtTParam:  if CxaTSub[t] = 0 then Result := 'T_'
+                else Result := 'T' + CxaIntStr(CxaTSub[t] - 1) + '_';
+  else
+    Result := '?';
+  end;
+end;
+
+{ <type>, with its substitution handling. A cv-qualified type: the
+  unqualified type is a candidate, then the qualified one. A function type's
+  cv-qualifiers (a member function type) bind to the F...E. }
+function CxaMType(t: Integer): AnsiString;
+var key, inner, qs: AnsiString; i, u: Integer;
+begin
+  if (CxaTKind[t] = cxtBuiltin) and (CxaTCV[t] = 0) then begin
+    Result := CxaTCode[t]; Exit;
+  end;
+  if CxaRawMode then begin
+    { keys: cv text then the unqualified raw text }
+    Result := CxaCVStr(CxaTCV[t]) + CxaMTypeUnq(t); Exit;
+  end;
+  key := CxaRawType(t);
+  i := CxaSubFind(key);
+  if i >= 0 then begin Result := CxaSubRef(i); Exit; end;
+  if CxaTCV[t] <> 0 then begin
+    qs := CxaCVStr(CxaTCV[t]);
+    if CxaTKind[t] = cxtBuiltin then inner := CxaTCode[t]
+    else begin
+      u := CxaTyCV(t, 0); CxaTCV[u] := 0;
+      inner := CxaMType(u);
+    end;
+    Result := qs + inner;
+    CxaSubAdd(key);
+    Exit;
+  end;
+  if CxaTKind[t] = cxtNamed then begin
+    { the class name's own candidates are its prefix keys, added by
+      CxaMPrefixEx; the type is that same entity }
+    Result := CxaMTypeUnq(t); Exit;
+  end;
+  Result := CxaMTypeUnq(t);
+  CxaSubAdd(key);
+end;
+
+{ ---- the tags a type mentions (for the return-type / variable-type rule) ---- }
+
+function CxaTypeTags(t: Integer): AnsiString; forward;
+
+function CxaArgListTags(l: Integer): AnsiString;
+var i, a: Integer; s, cur, sub: AnsiString; p: Integer;
+begin
+  Result := '';
+  for i := 0 to CxaListLen(l) - 1 do begin
+    a := CxaListAt(l, i);
+    sub := '';
+    if CxaArgKind[a] = cxaType then sub := CxaTypeTags(CxaArgTy[a])
+    else if CxaArgKind[a] = cxaPack then sub := CxaArgListTags(CxaArgTy[a]);
+    s := sub;
+    while s <> '' do begin
+      p := Pos(',', s);
+      if p = 0 then begin cur := s; s := ''; end
+      else begin cur := Copy(s, 1, p - 1); s := Copy(s, p + 1, Length(s)); end;
+      Result := CxaTagsAdd(Result, cur);
+    end;
+  end;
+end;
+
+function CxaTagsUnion(const a, b: AnsiString): AnsiString;
+var s, cur: AnsiString; p: Integer;
+begin
+  Result := a; s := b;
+  while s <> '' do begin
+    p := Pos(',', s);
+    if p = 0 then begin cur := s; s := ''; end
+    else begin cur := Copy(s, 1, p - 1); s := Copy(s, p + 1, Length(s)); end;
+    Result := CxaTagsAdd(Result, cur);
+  end;
+end;
+
+function CxaTagsMinus(const a, b: AnsiString): AnsiString;
+var s, cur: AnsiString; p: Integer;
+begin
+  Result := ''; s := a;
+  while s <> '' do begin
+    p := Pos(',', s);
+    if p = 0 then begin cur := s; s := ''; end
+    else begin cur := Copy(s, 1, p - 1); s := Copy(s, p + 1, Length(s)); end;
+    if not CxaTagsHas(b, cur) then Result := CxaTagsAdd(Result, cur);
+  end;
+end;
+
+function CxaNameTags(n: Integer): AnsiString;
+begin
+  Result := '';
+  while n >= 0 do begin
+    Result := CxaTagsUnion(Result, CxaNTags[n]);
+    if CxaNArgs[n] >= 0 then Result := CxaTagsUnion(Result, CxaArgListTags(CxaNArgs[n]));
+    n := CxaNParent[n];
+  end;
+end;
+
+function CxaTypeTags(t: Integer): AnsiString;
+var i: Integer;
+begin
+  Result := '';
+  if t < 0 then Exit;
+  case CxaTKind[t] of
+    cxtNamed: Result := CxaNameTags(CxaTSub[t]);
+    cxtPtr, cxtLRef, cxtRRef, cxtPack, cxtArray: Result := CxaTypeTags(CxaTSub[t]);
+    cxtMemPtr: Result := CxaTagsUnion(CxaTypeTags(CxaTSub[t]), CxaTypeTags(CxaTSub2[t]));
+    cxtFunc: begin
+      Result := CxaTypeTags(CxaTSub[t]);
+      for i := 0 to CxaListLen(CxaTList[t]) - 1 do
+        Result := CxaTagsUnion(Result, CxaTypeTags(CxaListAt(CxaTList[t], i)));
+    end;
+  end;
+end;
+
+{ ---- entry points: each returns a complete symbol ---- }
+
+{ <encoding> of a function, without the _Z. ret >= 0 only where the ABI
+  writes the return type: function template specializations (not their
+  constructors, destructors or conversion operators). }
+function CxaFuncEncoding(n, params, ret, cvq, refq: Integer; variadic: Boolean; withRet: Boolean): AnsiString;
+var extra, paramTags: AnsiString; i: Integer;
+begin
+  paramTags := CxaNameTags(n);
+  for i := 0 to CxaListLen(params) - 1 do
+    paramTags := CxaTagsUnion(paramTags, CxaTypeTags(CxaListAt(params, i)));
+  extra := CxaTagsMinus(CxaTypeTags(ret), paramTags);
+  Result := CxaMName(n, False, cvq, refq, extra);
+  if withRet and (ret >= 0) then Result := Result + CxaMType(ret);
+  Result := Result + CxaMBareFn(params, variadic);
+end;
+
+function CxaLocalEnc(L: Integer): AnsiString;
+var fn, ft: Integer; withRet: Boolean;
+begin
+  fn := CxaNFn[L]; ft := CxaNTy[L];
+  withRet := (CxaNArgs[fn] >= 0) and (CxaNKind[fn] <> cxnRaw) and (CxaNKind[fn] <> cxnConv);
+  Result := CxaFuncEncoding(fn, CxaTList[ft], CxaTSub[ft], CxaTCV[ft], CxaTRefQ[ft],
+    CxaTVariadic[ft], withRet);
+end;
+
+{ a function. ret: the return type (-1 = void/none); it is written only for
+  a template specialization (n carries template args), as the ABI says. }
+function CxaMangleFunc(n, params, ret, cvq, refq: Integer; variadic: Boolean): AnsiString;
+var withRet: Boolean;
+begin
+  CxaSubReset;
+  withRet := (CxaNArgs[n] >= 0) and (CxaNKind[n] <> cxnRaw) and (CxaNKind[n] <> cxnConv);
+  if withRet and (ret < 0) then ret := CxaTyBuiltin('v');
+  Result := '_Z' + CxaFuncEncoding(n, params, ret, cvq, refq, variadic, withRet);
+end;
+
+{ a variable at namespace or class scope. A plain global without tags is
+  not mangled, as in C. }
+function CxaVarEncoding(n, ty: Integer): AnsiString;
+var extra: AnsiString;
+begin
+  { g++ adds the type's tags to namespace- and class-scope variables only,
+    not to a function's local statics }
+  if (CxaNParent[n] >= 0) and (CxaNKind[CxaNParent[n]] = cxnLocal) then extra := ''
+  else extra := CxaTagsMinus(CxaTypeTags(ty), CxaNameTags(n));
+  Result := CxaMName(n, False, 0, 0, extra);
+end;
+
+function CxaMangleVar(n, ty: Integer): AnsiString;
+var enc: AnsiString;
+begin
+  CxaSubReset;
+  if (CxaNParent[n] < 0) and (CxaNArgs[n] < 0) and (CxaNTags[n] = '')
+     and (CxaTagsMinus(CxaTypeTags(ty), '') = '') then begin
+    Result := CxaNIdent[n]; Exit;
+  end;
+  enc := CxaVarEncoding(n, ty);
+  Result := '_Z' + enc;
+end;
+
+{ the guard variable of a function-local or inline static: _ZGV<name> }
+function CxaMangleGuard(n, ty: Integer): AnsiString;
+begin
+  CxaSubReset;
+  Result := '_ZGV' + CxaVarEncoding(n, ty);
+end;
+
+{ _ZTV (vtable), _ZTI (type_info), _ZTS (type_info name), _ZTT (VTT) of a class type }
+function CxaMangleSpecial(const which: AnsiString; clsTy: Integer): AnsiString;
+begin
+  CxaSubReset;
+  Result := '_Z' + which + CxaMType(clsTy);
+end;
+
+{ a this-adjusting thunk for a virtual function: _ZThn<off>_<encoding>
+  (non-virtual adjustment off, a positive number of bytes subtracted), or
+  with vcallOff <> 0 a virtual thunk _ZTv<off>_n<vcall>_<encoding> }
+function CxaMangleThunk(off, vcallOff: Int64; n, params, cvq, refq: Integer; variadic: Boolean): AnsiString;
+var h: AnsiString;
+begin
+  CxaSubReset;
+  if vcallOff = 0 then begin
+    if off < 0 then h := 'hn' + CxaIntStr(-off) + '_' else h := 'h' + CxaIntStr(off) + '_';
+  end else begin
+    if off < 0 then h := 'vn' + CxaIntStr(-off) else h := 'v' + CxaIntStr(off);
+    if vcallOff < 0 then h := h + '_n' + CxaIntStr(-vcallOff) + '_' else h := h + '_' + CxaIntStr(vcallOff) + '_';
+  end;
+  Result := '_ZT' + h + CxaFuncEncoding(n, params, -1, cvq, refq, variadic, False);
+end;

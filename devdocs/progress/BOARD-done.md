@@ -3522,6 +3522,7 @@ should not read it to find out what to do. Grep it freely._
 | feature-core-pyexprmode-shl-xor-suppression | A | 55 | feature | Shared parser: extend PyExprMode suppression to tkShl/tkXor | — |
 | feature-core-variant-arg-boxing | A | 60 | feature | IRLowerCallArg: box scalars passed to Variant parameters | — |
 | feature-core-variant-function-return | A | 60 | feature | Variant-returning functions (hidden-dest ABI) + variant bool printing | — |
+| feature-cpp17-itanium-name-mangler | C | 10 | feature | C++17 workstream B, part 1: compiler/cxx_abi.inc mangles names exactly as g++ does (Itanium C++ ABI), so objects from the new C++17 frontend can link against libstdc++.so.6. It is self-contained and not yet called by any frontend. 54 symbols are checked against nm of a g++ object. | — |
 | feature-cross-bootstrap-selfhost | A | 50 | feature | Cross self-host bootstrap (compiler.pas → byte-identical under QEMU) | feature-cross-selfhost-aarch64, feature-cross-selfhost-arm32, feature-cross-selfhost-i386 |
 | feature-cross-bootstrap | A | 50 | feature | Cross-architecture compiler bootstrap (AArch64/ARM32 → byte-identical self-compile) | — |
 | feature-cross-codegen-gaps | A | 50 | feature | Cross-target codegen gaps (deferred v1 shortcuts) | — |
