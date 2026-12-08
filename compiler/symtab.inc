@@ -8243,7 +8243,12 @@ begin
       bug-p-length-of-a-pointer-to-a-dynamic-array-answers-one }
     SetPtrElemArrayInfo(SymCount);
   end;
-  if CurProc < 0 then
+  { AllocStaticLocal, as AllocVar and AllocArray honour it: a routine-local
+    typed const of a dynamic array keeps its handle in BSS across calls. The
+    flag was recorded (SymStaticLocal, below) but the storage stayed a frame
+    slot, so the entry-time initialiser stored through a stack address.
+    bug-p-a-routine-local-typed-const-of-a-dynamic-array-is-refused }
+  if (CurProc < 0) or AllocStaticLocal then
   begin
     BSSSize := AlignTo(BSSSize, TARGET_PTR_SIZE);
     Syms[SymCount].Kind   := skGlobal;

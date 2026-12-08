@@ -4221,12 +4221,13 @@ begin
       declaration is handed to the var section by rewriting the tokens:
       `const a = 1; ce: T = x; b = 2;` reads as `const a = 1; var ce: T = x;
       const b = 2;`. Routine-local typed consts are STATIC (they keep their
-      value across calls), which a local var is not, so those keep today's
-      answer; so do class consts and resourcestrings. fpc 3.2.2 prints 0 and
+      value across calls), which a local var is not, so those take the arm
+      just below instead; class consts and resourcestrings keep today's
+      answer. fpc 3.2.2 prints 0 and
       3 for the two forms; pxx refused the inline one (`expected '[' before
       'of'`) and typed the TArray one as Integer.
       bug-p-a-typed-const-of-an-inline-specialize-tarray-is-an-unknown-type }
-    if (clsCi < 0) and (not isResStr) and (CurProc < 0) and
+    if (clsCi < 0) and (not isResStr) and
        (TokPos + 2 < TokCount) and (Tokens[TokPos].Kind = tkColon) and
        (((Tokens[TokPos + 1].Kind = tkArray) and (Tokens[TokPos + 2].Kind = tkOf)) or
         ((Tokens[TokPos + 1].Kind = tkIdent) and (Tokens[TokPos + 2].Kind = tkEq) and
@@ -4235,6 +4236,37 @@ begin
          ArrTypeIsDyn[FindArrayType(GetTokenStrFromRaw(Tokens[TokPos + 1].SOffset,
                                                        Tokens[TokPos + 1].SLen))])) then
     begin
+      if CurProc >= 0 then
+      begin
+        { ROUTINE-LOCAL: STATIC, as every local typed const is here -- fpc
+          keeps the array across calls (`SetLength(c, Length(c) + 1)` in one
+          call is seen by the next). BSS storage via AllocStaticLocal, and the
+          initialiser recorded on the GLOBAL path (PendingInit kind 10, run once
+          at program entry), which SymRollbackTo keeps valid because it keeps
+          static locals. The element list is a constant, so running it at entry
+          rather than first call is not observable. }
+        name := CurTok.SVal; Next;
+        Next;   { ':' }
+        ParseDeclTypeDesc;
+        AllocStaticLocal := True;
+        cIdx := AllocFromDeclTypeDesc(name);
+        AllocStaticLocal := False;
+        Expect(tkEq, '=');
+        if CurTok.Kind = tkNil then Next
+        else
+        begin
+          if (CurTok.Kind <> tkLParen) and (CurTok.Kind <> tkLBrack) then
+            Error('dynamic array initializer must be nil or an element list');
+          if SymDynElemRowLen[cIdx] > 0 then
+            Error('an element list cannot initialise a dynamic array of fixed rows');
+          v := ParseDynArrayInitElemsAST(0);
+          RegisterVarInitElem(cIdx, PI_ELEM_NONE, 10, v, 0, Ord(Syms[cIdx].TypeKind), False);
+          if ASTNodeCount > ASTArenaFloor then ASTArenaFloor := ASTNodeCount;
+        end;
+        SkipHintDirectives;
+        Eat(tkSemicolon);
+        Continue;
+      end;
       tcK := TokPos; tcDepth := 0;
       while (tcK < TokCount) and
             not ((Tokens[tcK].Kind = tkSemicolon) and (tcDepth = 0)) do
