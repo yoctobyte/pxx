@@ -1555,11 +1555,11 @@ const
     traits), each one g++ 15's own __has_builtin answers 1 for. A yes
     sends libstdc++ down its _GLIBCXX_USE_BUILTIN_TRAIT path, so a name
     goes here only when the frontend computes it -- never one it would
-    refuse. Not yet: __add_pointer, __add_lvalue_reference,
-    __add_rvalue_reference (void and cv-function edge cases). In C they
-    are identifiers and the answer stays 0, as gcc's C compiler says.
+    refuse. In C they are identifiers and the answer stays 0, as gcc's C
+    compiler says.
     Searched as ' name ', so every entry has a space on each side. }
   CP_HAS_BUILTIN_CXX =
+    ' __add_lvalue_reference __add_pointer __add_rvalue_reference ' +
     ' __decay __has_virtual_destructor __is_abstract __is_aggregate ' +
     ' __is_array __is_assignable __is_base_of __is_bounded_array ' +
     ' __is_class __is_const __is_constructible __is_convertible ' +

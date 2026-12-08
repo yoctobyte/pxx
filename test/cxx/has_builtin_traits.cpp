@@ -1,8 +1,6 @@
 // __has_builtin in C++ mode for gcc's type-trait builtins: pxx answers as g++ 15
 // does -- yes for each trait the C++17 frontend evaluates, no for names g++
 // does not have. The row compares `pascal26 --dump-cpp` with `g++ -E`.
-// (__add_pointer, __add_lvalue_reference and __add_rvalue_reference join
-// when the frontend evaluates them.)
 #if __has_builtin(__has_virtual_destructor)
 YES __has_virtual_destructor
 #else
@@ -262,4 +260,19 @@ NO __builtin_expect
 YES __is_nonsense
 #else
 NO __is_nonsense
+#endif
+#if __has_builtin(__add_pointer)
+YES __add_pointer
+#else
+NO __add_pointer
+#endif
+#if __has_builtin(__add_lvalue_reference)
+YES __add_lvalue_reference
+#else
+NO __add_lvalue_reference
+#endif
+#if __has_builtin(__add_rvalue_reference)
+YES __add_rvalue_reference
+#else
+NO __add_rvalue_reference
 #endif

@@ -51,8 +51,8 @@ counts differ from g++ by 0-10%. The two causes found:
    B, each one checked against g++ 15's own answer; row cxx_hasbi_traits26).
    Census before/after: no header regressed; <chrono>, <condition_variable>,
    <ratio> and <shared_mutex> went from SIGSEGV to the ratio:437 parse error.
-   __add_pointer/__add_lvalue_reference/__add_rvalue_reference follow when
-   the frontend evaluates them.
+   __add_pointer/__add_lvalue_reference/__add_rvalue_reference followed
+   (47 in all) once the frontend evaluated them (6183a2eab7).
 2. `#pragma GCC diagnostic/visibility push/pop` lines are consumed by
    pxx's preprocessor (g++ -E keeps them). No effect on the code.
 
