@@ -60,7 +60,11 @@ static void *pxx_alloc_aligned(size_t align, size_t size) {
   return (void *)a;
 }
 
-void *malloc(size_t size) { return __pxx_malloc((long)size); }
+void *malloc(size_t size) {
+  void *p = __pxx_malloc((long)size);
+  if (!p) errno = ENOMEM;
+  return p;
+}
 void  free(void *ptr) {
   if (pxx_is_aligned_blk(ptr)) {
     void *raw = pxx_aligned_base(ptr);
@@ -114,7 +118,11 @@ void *realloc(void *ptr, size_t size) {
     free(ptr);
     return n;
   }
-  return __pxx_realloc(ptr, (long)size);
+  {
+    void *n = __pxx_realloc(ptr, (long)size);
+    if (!n) errno = ENOMEM;
+    return n;
+  }
 }
 
 int posix_memalign(void **out, size_t align, size_t size) {
@@ -141,8 +149,8 @@ void *valloc(size_t size) { return pxx_alloc_aligned(4096, size); }
 void *calloc(size_t count, size_t size) {
   /* PXXAlloc already zeroes; just guard the multiply overflow. */
   size_t total = count * size;
-  if (size != 0 && total / size != count) return 0;   /* overflow */
-  return __pxx_malloc((long)total);
+  if (size != 0 && total / size != count) { errno = ENOMEM; return 0; }   /* overflow */
+  return malloc(total);
 }
 
 void *reallocarray(void *ptr, size_t nmemb, size_t size) {

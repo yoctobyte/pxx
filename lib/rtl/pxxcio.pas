@@ -432,9 +432,13 @@ begin
   Result := PalGetSockError(fd);
 end;
 
+{ C's contract, not Pascal's: a request the heap cannot meet returns nil
+  (PXX_ALLOC_MAYFAIL), and so does one above PTRDIFF_MAX -- a size_t that
+  arrives here negative, which PXXAlloc would otherwise round up from 8. }
 function __pxx_malloc(n: NativeInt): Pointer;
 begin
-  Result := PXXAlloc(n, 8);
+  if n < 0 then Result := nil
+  else Result := PXXAlloc(n, 8 or PXX_ALLOC_MAYFAIL);
 end;
 
 procedure __pxx_free(p: Pointer);
@@ -444,7 +448,8 @@ end;
 
 function __pxx_realloc(p: Pointer; n: NativeInt): Pointer;
 begin
-  Result := PXXRealloc(p, n, 8);
+  if n < 0 then Result := nil
+  else Result := PXXRealloc(p, n, 8 or PXX_ALLOC_MAYFAIL);
 end;
 
 { C's malloc_usable_size: the ACTUAL usable bytes, which exceed the request

@@ -130,6 +130,16 @@ const
 function PXXAlloc(size: NativeInt; align: Integer): Pointer;
 procedure PXXFree(p: Pointer);
 function PXXRealloc(p: Pointer; newSize: NativeInt; align: Integer): Pointer;
+const
+  { OR'd into PXXAlloc/PXXRealloc's align, like PXX_ALLOC_NOZERO (the unused
+    high bits of a parameter no allocator body reads as an alignment): when
+    the heap cannot grow, return nil instead of ending the process. C's
+    malloc/calloc/realloc pass it (pxxcio), because C promises the caller a
+    NULL -- a C++ operator new turns that NULL into std::bad_alloc, which a
+    program catches. Pascal's GetMem keeps the abort (FPC's runtime error 203).
+    Honoured where the heap can report failure: the native arena allocator and
+    the -dPXX_LIBC_HEAP profile; ESP-IDF's still aborts. }
+  PXX_ALLOC_MAYFAIL = $20000000;
 { Target-independent runtime: managed-string ARC helpers, mem copy/zero, and the
   dynamic-array SetLength. These use only PXXAlloc/PXXFree, so they build on
   every target including ESP. (PXXDynSetLen has an ESP-lean body that skips
@@ -1610,6 +1620,11 @@ begin
   if size <= 0 then size := 8;
   size := (size + 7) and (not NativeInt(7));
   p := Int64(pxx_libc_calloc(1, NativeUInt(size + 8)));
+  if (p = 0) and ((align and PXX_ALLOC_MAYFAIL) <> 0) then
+  begin
+    Result := nil;
+    Exit;
+  end;
   PMachineWord(p)^ := size;                             { 8-byte size header }
   Result := Pointer(p + 8);                      { payload }
   if (HeapLow = 0) or (p < HeapLow) then HeapLow := p;
@@ -1629,6 +1644,11 @@ function PXXRealloc(p: Pointer; newSize: NativeInt; align: Integer): Pointer;
 var np: Pointer; oldSize: NativeInt;
 begin
   np := PXXAlloc(newSize, align);
+  if np = nil then
+  begin
+    Result := nil;                          { PXX_ALLOC_MAYFAIL: p is untouched }
+    Exit;
+  end;
   if p <> nil then
   begin
     oldSize := NativeInt(PMachineWord(Pointer(Int64(p) - 8))^);
@@ -1752,7 +1772,7 @@ end;
 
 function PXXAlloc(size: NativeInt; align: Integer): Pointer;
 var
-  cur, prev, base, need, arena, i: Int64;
+  cur, prev, base, need, arena, i, oldPtr, oldEnd: Int64;
   bin: Integer;
 {$ifdef PXX_THREADSAFE}
   tsIgnore: Int64;
@@ -1919,6 +1939,15 @@ begin
   if need > HEAP_ARENA div 2 then
   begin
     base := HeapMmap(need);
+    if HeapMmapFailed(base) and ((align and PXX_ALLOC_MAYFAIL) <> 0) then
+    begin
+      HeapLiveBytes := HeapLiveBytes - size;
+{$ifdef PXX_THREADSAFE}
+      PXXHeapSpin := 0;
+{$endif}
+      Result := nil;
+      Exit;
+    end;
     if HeapMmapFailed(base) then PXXHeapExhausted;
     HeapMappedBytes := HeapMappedBytes + need;
     if (HeapLow = 0) or (base < HeapLow) then HeapLow := base;
@@ -1935,6 +1964,8 @@ begin
   begin
     arena := need;
     if arena < HEAP_ARENA then arena := HEAP_ARENA;
+    oldPtr := HeapPtr;
+    oldEnd := HeapEnd;
     HeapPtr := HeapMmap(arena);
     { A refused map is retried at half the size, down to 64 KiB and never
       below `need`. Linux's default overcommit heuristic refuses one mapping
@@ -1950,6 +1981,20 @@ begin
     end;
     { The check the ticket is about. Without it the -errno BECOMES the heap base
       and the `PMachineWord(base)^ := size` below faults on it. }
+    if HeapMmapFailed(HeapPtr) and ((align and PXX_ALLOC_MAYFAIL) <> 0) then
+    begin
+      { refused, and the caller takes a nil: the current arena's tail stays
+        in use for the requests that do fit, and the live count forgets this
+        one (it was added above, before anything could fail) }
+      HeapPtr := oldPtr;
+      HeapEnd := oldEnd;
+      HeapLiveBytes := HeapLiveBytes - size;
+{$ifdef PXX_THREADSAFE}
+      PXXHeapSpin := 0;
+{$endif}
+      Result := nil;
+      Exit;
+    end;
     if HeapMmapFailed(HeapPtr) then PXXHeapExhausted;
     HeapEnd := HeapPtr + arena;
     HeapMappedBytes := HeapMappedBytes + arena;   { cold path: once per arena }
@@ -2413,6 +2458,11 @@ begin
     Exit;
   end;
   np := PXXAlloc(newSize, align);
+  if np = nil then
+  begin
+    Result := nil;                          { PXX_ALLOC_MAYFAIL: p is untouched }
+    Exit;
+  end;
   dst := Int64(np);
   src := addr;
   i := 0;
