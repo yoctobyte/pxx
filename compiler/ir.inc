@@ -12934,6 +12934,17 @@ begin
         ASTLeft[vrIndex] := vrIdent; ASTRight[vrIndex] := vrIdxLit;
         if vrElemDepth > 0 then ASTTk[vrIndex] := Ord(tyPointer)
         else ASTTk[vrIndex] := Ord(vrElemTk);
+        { An element that is itself a `[...]` list, for an element that is a
+          dynamic array (`P([[1, 2], [3]])` against `P(a: array of TLA)`), is
+          retagged HERE from the constructor's own element kind and depth. Left
+          to the AN_ASSIGN below, the retag read the slot's kind -- tyPointer,
+          set two lines up for the handle store -- and built each row as an
+          array of POINTERS: `a[0][1]` printed 0 where fpc prints 2.
+          bug-a-a-nested-set-literal-assigned-to-a-dynamic-array-of-sets-segfaults }
+        if (vrElemDepth > 0) and (ASTLeft[item] >= 0) and
+           (ASTKind[ASTLeft[item]] = AN_SET_LIT) and
+           SetLitElemsArePlain(ASTLeft[item]) then
+          RetagSetLitAsArrayCtor(ASTLeft[item], vrElemTk, vrElemDepth);
         elemAddr := AllocNode(AN_ASSIGN);
         ASTLeft[elemAddr] := vrIndex;
         ASTRight[elemAddr] := ASTLeft[item];
@@ -14015,7 +14026,13 @@ begin
                                       RecFieldType(ResolveNodeRec(ASTLeft[node]),
                                                    GetASTIdentName(node)))
       else if TypeIsFrozenString(IntToTypeKind(ASTTk[node])) or
-              (IntToTypeKind(ASTTk[node]) = tySet) then
+              ((IntToTypeKind(ASTTk[node]) = tySet) and
+               { ...but `saa[1]` of an array of arrays of sets is a dyn-array
+                 HANDLE that merely carries the base kind: presenting its
+                 address made `F(saa[1])` and `sa := saa[1]` read the slot's
+                 address as the handle -- Length 0, or garbage.
+                 bug-a-a-nested-set-literal-assigned-to-a-dynamic-array-of-sets-segfaults }
+               (NodeDynDepth(node) = 0)) then
       begin
         { A frozen-string / set value IS its address (no load). Present the
           address node with the value's frozen-string tag, mirroring the AN_IDENT
@@ -18211,7 +18228,14 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         seq := IRLowerAST(ASTLeft[left]);
         Result := IRAppend(IR_STORE_MEM, outNode, seq, -1, 0, Ord(tyPointer));
       end
-      else if (IntToTypeKind(ASTTk[ASTLeft[node]]) = tySet) or
+      else if ((IntToTypeKind(ASTTk[ASTLeft[node]]) = tySet) and
+               { a WHOLE dynamic array of sets carries its ELEMENT's kind, so
+                 `sa := [s1, s2]` (sa: array of TSet) came here and copied 32
+                 bytes from the constructor's handle into the address `sa`
+                 held -- nil, a SEGFAULT; fpc prints the elements. A
+                 dyn-array destination is a handle store, made below.
+                 bug-a-a-nested-set-literal-assigned-to-a-dynamic-array-of-sets-segfaults }
+               (NodeDynDepth(ASTLeft[node]) = 0)) or
               ((ASTKind[ASTLeft[node]] = AN_IDENT) and
                (ASTIVal[ASTLeft[node]] >= 0) and
                (Syms[ASTIVal[ASTLeft[node]]].TypeKind = tySet) and

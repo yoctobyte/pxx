@@ -14382,8 +14382,15 @@ begin
      Procs[i].Params[j].IsArray and
      (not ProcParamUntyped[i * MAX_PROC_PARAMS + j]) and
      (ProcParamDynDepth[i * MAX_PROC_PARAMS + j] = 0) and
-     (((MatchArgListElemDyn[j] > 0) and
+     (((MatchArgListElemDyn[j] = 1) and
        (ProcParamElemDynDepth[i * MAX_PROC_PARAMS + j] = 0)) or
+      { a nested `[...]` element is a row or a set, so it rules out only an
+        open array of plain scalars: `P([[1, 2], [3]])` took `P(a: array of
+        LongInt)` by declaration order where fpc takes `P(a: array of TLA)`. }
+      ((MatchArgListElemDyn[j] = 2) and
+       (ProcParamElemDynDepth[i * MAX_PROC_PARAMS + j] = 0) and
+       (ProcParamElemRowLen[i * MAX_PROC_PARAMS + j] = 0) and
+       (Procs[i].Params[j].TypeKind <> tySet)) or
       ((MatchArgListElemDyn[j] < 0) and
        (ProcParamElemDynDepth[i * MAX_PROC_PARAMS + j] > 0))) then
     Result := False;

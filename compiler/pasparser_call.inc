@@ -3886,6 +3886,8 @@ begin
     mElem := ASTLeft[ASTLeft[node]];
     if NodeDynDepth(mElem) > 0 then
       MatchArgListElemDyn[i] := 1
+    else if (ASTKind[mElem] = AN_SET_LIT) or (ASTKind[mElem] = AN_ARRAY_CTOR) then
+      MatchArgListElemDyn[i] := 2   { a nested `[...]`: a row, or a set value }
     else if (ASTKind[mElem] = AN_INT_LIT) or (ASTKind[mElem] = AN_FLOAT_LIT) or
             (ASTKind[mElem] = AN_STR_LIT) or (ASTKind[mElem] = AN_BOOL_LIT) then
       MatchArgListElemDyn[i] := -1;
