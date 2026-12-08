@@ -8,6 +8,8 @@
       { return sizeof...(Ts) + (a + ... + 0) + f(a...); }                    sum<int, long>
     template<class T> struct Box { T v; T get() const; };
     template<class T> T Box<T>::get() const { T t = v; return t; }          Box<int>::get
+  Then a template argument list substituted (CxtSubstArgs): Ts*..., Ns...
+  and N under bound packs.
   `f` stays unresolved: nothing declares it, and sema resolves calls.
   sema (workstream A) compiles real templates end to end through this; the
   rows cpp_function_templates / cpp_class_templates check that against g++. }
@@ -122,6 +124,18 @@ begin
   while k >= 0 do begin Dump(k, depth + 1, sc); k := CtNNext[k]; end;
 end;
 
+procedure ShowArgs(const title: AnsiString; l: Integer);
+var i, a: Integer;
+begin
+  WriteLn('== ', title);
+  for i := 0 to CtListLen(l) - 1 do begin
+    a := CtListAt(l, i);
+    if CtAKind[a] = 1 then WriteLn('type ', TyS(CtAType[a]))
+    else if CtAKind[a] = 2 then WriteLn('value ', CtAVal[a])
+    else WriteLn('kind ', CtAKind[a]);
+  end;
+end;
+
 procedure Show(const title: AnsiString; spec: Integer);
 var m: Integer;
 begin
@@ -203,6 +217,19 @@ begin
   m := CtSFirst[CtDInner[inst]];
   while (m >= 0) and (CtDName[m] <> 'get') do m := CtDNextInScope[m];
   Show('Box<int>::get', m);
+
+  { template argument lists: Ts*..., Ns... and N under Ts = {int, long}, Ns = {1, 2}, N = 7 }
+  tS := Tmpl('args');
+  pTs := TP(cdkTTypeParm, 'Ts', 0, True);
+  pN := TP(cdkTValueParm, 'Ns', 1, True); CtDType[pN] := CtTyPack(i32);
+  pT := TP(cdkTValueParm, 'N', 2, False); CtDType[pT] := i32;
+  CxtPushCtx(CxtParams(tS), L([CtArg(4, L([CtArg(1, i32, -1, -1, 0), CtArg(1, i64, -1, -1, 0)]), -1, -1, 0),
+                               CtArg(4, L([CtArg(2, i32, -1, -1, 1), CtArg(2, i32, -1, -1, 2)]), -1, -1, 0),
+                               CtArg(2, i32, -1, -1, 7)]));
+  ex := N(cnkPackExpand); CtNA[ex] := Name('Ns');
+  ShowArgs('<Ts*..., Ns..., N, double>', CxtSubstArgs(L([CtArg(1, CtTyPack(CtTyPtr(CtTyTParam(pTs))), -1, -1, 0),
+    CtArg(2, -1, ex, -1, 0), CtArg(2, -1, Name('N'), -1, 0), CtArg(1, dbl, -1, -1, 0)])));
+  CxtPopCtx;
 
   { a template without a definition }
   tS := Tmpl('decl_only');

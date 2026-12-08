@@ -41,5 +41,12 @@ compound
   return
     name t -> var int
 again TRUE
+== <Ts*..., Ns..., N, double>
+type ptr(int)
+type ptr(long)
+value 1
+value 2
+value 7
+type double
 == decl_only<int>
 refused: decl_only has no definition to instantiate

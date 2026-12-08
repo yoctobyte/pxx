@@ -326,28 +326,77 @@ begin
   end;
 end;
 
-function CxtSubstArgs(l: Integer): Integer;
-var i, j, a, n, k, pk: Integer;
+{ the non-type template parameter named `name` bound in the context, innermost first, or -1 }
+function CxtValueParamNamed(const name: AnsiString): Integer;
+var c, i, q: Integer;
 begin
-  n := 0;
-  for i := 0 to CtListLen(l) - 1 do begin
-    pk := CxtPackExpansionArg(CtListAt(l, i));
-    if pk >= 0 then n := n + CtListLen(CtAType[pk]) else n := n + 1;
+  Result := -1;
+  for c := CxtCtxN - 1 downto 0 do
+    for i := 0 to CtListLen(CxtCtxParams[c]) - 1 do begin
+      q := CtListAt(CxtCtxParams[c], i);
+      if (CtDKind[q] = cdkTValueParm) and (CtDName[q] = name) then begin Result := q; Exit; end;
+    end;
+end;
+
+{ a template argument list under the context. A pack expansion expands:
+  a type pattern P... once per element of the pack P mentions (Ts...,
+  Ts*..., Box<Ts>...), and `Ns...` for a pack of non-type parameters to
+  their values. A non-type argument that names a bound parameter (N)
+  becomes its value. Anything else is kept, or has its type substituted. }
+function CxtSubstArgs(l: Integer): Integer;
+var i, j, a, n, cnt, saved, p, b, e: Integer; items: array of Integer;
+
+  procedure Put(x: Integer);
+  begin
+    if n >= Length(items) then SetLength(items, n * 2 + 8);
+    items[n] := x; n := n + 1;
   end;
-  Result := CtList(n);
-  k := 0;
+
+begin
+  n := 0; SetLength(items, 0);
   for i := 0 to CtListLen(l) - 1 do begin
     a := CtListAt(l, i);
-    pk := CxtPackExpansionArg(a);
-    if pk >= 0 then begin
-      for j := 0 to CtListLen(CtAType[pk]) - 1 do begin
-        CtListSet(Result, k, CtListAt(CtAType[pk], j)); k := k + 1;
+    if (CtAKind[a] = 1) and (CtAType[a] >= 0) and (CtTKind[CtAType[a]] = ctkPack) then begin
+      cnt := CxtTypePackLen(CtTSub[CtAType[a]]);
+      if cnt >= 0 then begin
+        saved := CxtPackIdx;
+        for j := 0 to cnt - 1 do begin
+          CxtPackIdx := j;
+          Put(CtArg(1, CxtSubstType(CtTSub[CtAType[a]]), -1, -1, 0));
+        end;
+        CxtPackIdx := saved;
+        Continue;
       end;
-      Continue;
+    end;
+    if (CtAKind[a] = 2) and (CtANode[a] >= 0) then begin
+      e := CtANode[a];
+      { Ns... }
+      if (CtNKind[e] = cnkPackExpand) and (CtNA[e] >= 0) and (CtNKind[CtNA[e]] = cnkName) and
+         (CtNQual[CtNA[e]] = -1) then begin
+        p := CxtValueParamNamed(CtNStr[CtNA[e]]);
+        if p >= 0 then begin
+          b := CxtBound(p);
+          if (b >= 0) and (CtAKind[b] = 4) then begin
+            for j := 0 to CtListLen(CtAType[b]) - 1 do Put(CtListAt(CtAType[b], j));
+            Continue;
+          end;
+        end;
+      end;
+      { N, or an element of Ns inside an expansion }
+      if (CtNKind[e] = cnkName) and (CtNQual[e] = -1) and (CtNTArgs[e] < 0) then begin
+        p := CxtValueParamNamed(CtNStr[e]);
+        if p >= 0 then begin
+          b := CxtBound(p);
+          if (b >= 0) and (CtAKind[b] = 4) and (CxtPackIdx >= 0) and (CxtPackIdx < CtListLen(CtAType[b])) then
+            b := CtListAt(CtAType[b], CxtPackIdx);
+          if (b >= 0) and (CtAKind[b] = 2) then begin Put(b); Continue; end;
+        end;
+      end;
     end;
     if CtAKind[a] = 1 then a := CtArg(1, CxtSubstType(CtAType[a]), CtANode[a], CtADecl[a], CtAVal[a]);
-    CtListSet(Result, k, a); k := k + 1;
+    Put(a);
   end;
+  Result := CtListFrom(items, n);
 end;
 
 { an argument list with each pack argument (kind 4) spread into its elements }
