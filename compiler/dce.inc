@@ -1474,6 +1474,16 @@ begin
     reads that, and the symbol quietly stops being emitted -- a link that fails
     on `undefined reference` if you are lucky and resolves to another object's
     copy if you are not. }
+  { A dynamic executable's exports (PlanDynamicExports, elfwriter.inc): a
+    definition a DT_NEEDED library names is called FROM the library, so no
+    edge in the image reaches it. bug-c-a-dynamic-executable-does-not-export-
+    what-its-shared-libraries-reference }
+  PlanDynamicExportsForDce;
+  if DynExportCount > 0 then
+  begin
+    DceWhyNow := DCE_WHY_EXPORT;
+    for j := 0 to DynExportCount - 1 do DceMark(DynExportProc[j]);
+  end;
   if EmitObjMode then
   begin
     DceWhyNow := DCE_WHY_EXPORT;

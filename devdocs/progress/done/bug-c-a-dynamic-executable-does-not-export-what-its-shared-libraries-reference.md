@@ -3,7 +3,7 @@ slug: bug-c-a-dynamic-executable-does-not-export-what-its-shared-libraries-refer
 track: C
 prio: 15
 type: bug
-status: open
+status: done
 owner: pxx2
 created: 2026-12-08
 found-by: pxx2, workstream C of feature-cpp17-a-typed-cpp17-frontend-on-libstdcxx
@@ -54,3 +54,24 @@ hidden-visibility definition stays local.
   frontend's emitted C will need its externs bound to libstdc++.so.6; a
   gcc-style `-l` that binds otherwise-unresolved externs by the listed
   libraries' .dynsym would serve both.
+
+## Done 2026-12-08 (pxx2)
+
+- elfwriter.inc PlanDynamicExports: for each DT_NEEDED library (resolved
+  through ld.so.cache), every program definition whose name the library's
+  .dynsym mentions, defined or imported (elfdynsym.inc ElfSoNamesSymbol),
+  is appended to the executable's .dynsym after the imports (their RELA
+  indices unchanged), GLOBAL FUNC (WEAK for a weak definition), st_value
+  patched to the code address; the one-bucket hash chain covers them.
+- Only the program's own definitions: crtl's bodies (ProcObjRuntimeCopy),
+  the Pascal runtime units (ProcUnitIdx), static, inline-only and
+  non-default-visibility definitions and `main` are never exported, so
+  libstdc++'s calls into glibc never land on crtl's different-ABI libc.
+- dce.inc roots the same set (PlanDynamicExportsForDce): the interposer is
+  called only by the library, and the pass had dropped its body.
+- Row c_dynexp26 (test/c_dynexport_interposes.c): matches gcc's build;
+  the compiler before the fix aborts in std::terminate.
+
+Still open, not part of this fix: a gcc-style `-l<name>` for C programs
+(see "Also seen" above). The C++ emitter will need its externs bound to
+libstdc++.so.6; a header named after the library does it today.

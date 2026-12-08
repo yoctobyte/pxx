@@ -30692,6 +30692,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_has_builtin.c $(TESTTMP)/c_hasbi26
 	@gcc -w -o $(TESTTMP)/c_hasbi26_gcc test/c_has_builtin.c
 	tools/expect_same.sh c_hasbi26 "$$(timeout 20 $(TESTTMP)/c_hasbi26)" "$$(timeout 20 $(TESTTMP)/c_hasbi26_gcc)"
+	# a program definition a DT_NEEDED library names is exported, so libstdc++.so.6 calls the
+	# program's std::__throw_out_of_range_fmt (GNU ld's rule); it survives DCE though nothing calls it.
+	./$(COMPILER) test/c_dynexport_interposes.c $(TESTTMP)/c_dynexp26
+	@gcc -w -Itest -o $(TESTTMP)/c_dynexp26_gcc test/c_dynexport_interposes.c -lstdc++
+	tools/expect_same.sh c_dynexp26 "$$(timeout 20 $(TESTTMP)/c_dynexp26 2>&1)" "$$(timeout 20 $(TESTTMP)/c_dynexp26_gcc 2>&1)"
 	./$(COMPILER) test/c_crtl_pathb_libs.c $(TESTTMP)/c_pathblibs26
 	@gcc -w -o $(TESTTMP)/c_pathblibs26_gcc test/c_crtl_pathb_libs.c
 	tools/expect_same.sh c_pathblibs26 "$$(timeout 20 $(TESTTMP)/c_pathblibs26)" "$$(timeout 20 $(TESTTMP)/c_pathblibs26_gcc)"

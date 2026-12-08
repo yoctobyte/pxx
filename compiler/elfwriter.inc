@@ -447,11 +447,96 @@ begin
   else
     Result := Procs[ExternalProc[extIdx]].Name;
 end;
+{ Which of the program's own definitions the executable's .dynsym exports.
+  GNU ld's rule: a definition whose name a DT_NEEDED library mentions in its
+  .dynsym, defined or imported. The library then binds to the program's copy
+  -- libstdc++.so.6's std::__throw_* calls go to the C++ runtime's
+  overrides, and a program-supplied hook a library calls by name is found.
+  pxx exported nothing, so the library silently used its own copy: a C
+  program defining _ZSt24__throw_out_of_range_fmtPKcz aborted with
+  std::out_of_range where gcc's build of it was interposed.
+
+  ONLY THE PROGRAM'S OWN DEFINITIONS. crtl is pxx's libc, compiled into the
+  program: exporting its malloc or fwrite would hand libstdc++ (which calls
+  glibc's, on glibc's FILE and heap) a different ABI under the same name.
+  The Pascal runtime's units likewise (ProcUnitIdx). Static, inline-only and
+  hidden/protected definitions never leave their translation unit. x86-64
+  only: the libraries are read from this machine's ld.so.cache.
+  bug-c-a-dynamic-executable-does-not-export-what-its-shared-libraries-reference }
+procedure PlanDynamicExports(const neededLib: array of Integer; neededCount: Integer);
+var i, j: Integer; path, nm: AnsiString; want: array of Boolean;
+begin
+  DynExportCount := 0;
+  if TargetArch <> TARGET_X86_64 then Exit;
+  SetLength(want, ProcCount);
+  for i := 0 to ProcCount - 1 do
+    want[i] := (Procs[i].BodyAddr >= 0) and (not ProcExternal[i]) and ProcCdecl[i] and
+               (not ProcCStaticLink[i]) and (not CProcInlineOnly(i)) and
+               (not ProcObjRuntimeCopy[i]) and (ProcUnitIdx[i] < 0) and
+               (ProcCVis[i] = 0) and (Procs[i].Name <> '') and
+               (not CaseEqual(Procs[i].Name, 'main'));
+  { libraries outer, names inner: ElfSoNamesSymbol keeps ONE file in memory }
+  for j := 0 to neededCount - 1 do
+  begin
+    if not LdCacheNativePathFor(Strs[neededLib[j]].Text, path) then Continue;
+    for i := 0 to ProcCount - 1 do
+    begin
+      if not want[i] then Continue;
+      nm := Procs[i].Name;
+      if (CAsmLblCount > 0) and (CAsmLabelOf(nm) <> '') then nm := CAsmLabelOf(nm);
+      if ElfSoNamesSymbol(path, nm) then
+      begin
+        want[i] := False;   { once, however many libraries name it }
+        if DynExportCount >= Length(DynExportProc) then
+          SetLength(DynExportProc, 2 * DynExportCount + 8);
+        DynExportProc[DynExportCount] := i;
+        Inc(DynExportCount);
+      end;
+    end;
+  end;
+end;
+
+{ The same plan made BEFORE dead-code elimination, from the libraries the
+  imports name (a weak-only library gets no DT_NEEDED, so it is skipped as
+  PrepareDynamicData skips it). DceMarkAll roots every proc it lists: an
+  interposer is called by the library, never by the program, so nothing in
+  the image reaches it and the pass dropped it (BodyAddr -1 -- measured on
+  the std::__throw_out_of_range_fmt case, whose body was gone before the
+  writer could export it). The writer's own call then finds the same set,
+  since rooted procs keep their bodies. }
+procedure PlanDynamicExportsForDce;
+var i, j, n, libIdx: Integer; found: Boolean; libs: array of Integer;
+begin
+  DynExportCount := 0;
+  if (ExternalCount = 0) or EmitObjMode or EmitSharedMode then Exit;
+  if (TargetArch <> TARGET_X86_64) or (TargetKernel = KERNEL_WINDOWS) then Exit;
+  SetLength(libs, ExternalCount);
+  n := 0;
+  for i := 0 to ExternalCount - 1 do
+  begin
+    if ProcWeakExternal[ExternalProc[i]] then Continue;
+    libIdx := ProcLibrary[ExternalProc[i]];
+    found := False;
+    for j := 0 to n - 1 do
+      if libs[j] = libIdx then begin found := True; Break; end;
+    if not found then begin libs[n] := libIdx; Inc(n); end;
+  end;
+  PlanDynamicExports(libs, n);
+end;
+
+function DynExportName(k: Integer): AnsiString;
+begin
+  Result := Procs[DynExportProc[k]].Name;
+  if (CAsmLblCount > 0) and (CAsmLabelOf(Result) <> '') then
+    Result := CAsmLabelOf(Result);
+end;
+
 procedure PrepareDynamicData;
 var
   i, j, libIdx, relType: Integer;
   found: Boolean;
   nameOff: array[0..MAX_EXTERNAL-1] of Integer;
+  expNameOff: array of Integer;
   neededLibStr : array[0..MAX_EXTERNAL-1] of Integer; { distinct Strs[] indices }
   neededLibOff : array[0..MAX_EXTERNAL-1] of Integer; { their dynstr offsets }
   roMark: Integer;
@@ -520,6 +605,13 @@ begin
     nameOff[i] := DataLen - DynamicStrOff;
     DataPutZ(ExternalLinkName(i));
   end;
+  PlanDynamicExports(neededLibStr, DynamicNeededCount);
+  SetLength(expNameOff, DynExportCount);
+  for i := 0 to DynExportCount - 1 do
+  begin
+    expNameOff[i] := DataLen - DynamicStrOff;
+    DataPutZ(DynExportName(i));
+  end;
   DynamicStrSize := DataLen - DynamicStrOff;
   if RoRangeCount <> roMark then
     ErrorNoPos('internal: a string literal was interned while the dynamic tables were being built');
@@ -542,15 +634,31 @@ begin
     DataPutU64(0);
     DataPutU64(0);
   end;
+  { the exports follow the imports, so an import's symbol index (its RELA
+    r_info below) is unchanged. st_value is the code address, written by
+    PatchDynamicExports once the code base is known; st_shndx only has to be
+    defined (not SHN_UNDEF) for the loader, which reads st_value. }
+  DynExportSymOff := DataLen;
+  for i := 0 to DynExportCount - 1 do
+  begin
+    DataPutU32(expNameOff[i]);
+    if ProcCWeakDef[DynExportProc[i]] then DataPutB($22) else DataPutB($12);
+    DataPutB(0);
+    DataPutU16(1);
+    DataPutU64(0);
+    DataPutU64(0);
+  end;
 
+  { SysV hash: one bucket, every symbol on one chain. The loader walks the
+    chain comparing names, so a single bucket is correct for any count. }
   DynamicHashOff := DataLen;
   DataPutU32(1); { one hash bucket }
-  DataPutU32(ExternalCount + 1);
-  if ExternalCount > 0 then DataPutU32(1) else DataPutU32(0);
+  DataPutU32(ExternalCount + DynExportCount + 1);
+  if ExternalCount + DynExportCount > 0 then DataPutU32(1) else DataPutU32(0);
   DataPutU32(0); { null symbol chain }
-  for i := 1 to ExternalCount do
+  for i := 1 to ExternalCount + DynExportCount do
   begin
-    if i < ExternalCount then DataPutU32(i + 1) else DataPutU32(0);
+    if i < ExternalCount + DynExportCount then DataPutU32(i + 1) else DataPutU32(0);
   end;
 
   { RELA r_info = (sym << 32) | type. GLOB_DAT: x86-64=6, aarch64=1025. }
@@ -575,6 +683,14 @@ begin
   DataPutDyn(9, 24);                        { DT_RELAENT }
   DataPutDyn(0, 0);                         { DT_NULL }
   DynamicSize := DataLen - DynamicOff;
+end;
+
+{ st_value of each exported definition: its code address. }
+procedure PatchDynamicExports(codeBase: Int64);
+var i: Integer;
+begin
+  for i := 0 to DynExportCount - 1 do
+    PatchDataU64(DynExportSymOff + i * 24 + 8, codeBase + Procs[DynExportProc[i]].BodyAddr);
 end;
 
 procedure PatchDynamicData(dataBase: Int64);
@@ -2330,7 +2446,10 @@ begin
     an --os=openbsd --shared library (it imports libc): WriteLn's newline
     constant at .data+0x19 became '?', byte 1 of a GOT slot address. }
   if (ExternalCount > 0) and (TargetKernel <> KERNEL_WINDOWS) and not EmitSharedMode then   { PE: PatchPEImports }
+  begin
     PatchDynamicData(dataBase);
+    PatchDynamicExports(entry);
+  end;
 
   for i := 0 to MethodFixCount-1 do
   begin

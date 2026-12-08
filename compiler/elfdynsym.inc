@@ -94,8 +94,9 @@ begin
   LoadFile(libpath, DynSymMemoBody);
 end;
 
-function ElfSoExportsSymbol(const libpath, sym: AnsiString): Boolean;
-{ Is `sym` DEFINED (not merely named) in this .so's .dynsym?
+function ElfSoFindSymbol(const libpath, sym: AnsiString; definedOnly: Boolean): Boolean;
+{ Is `sym` in this .so's .dynsym: DEFINED there (definedOnly, ElfSoExportsSymbol),
+  or merely named, as an import too (ElfSoNamesSymbol)?
 
   SHN_UNDEF entries are skipped, and that is the half that carries the meaning:
   a .dynsym lists what a library IMPORTS as well as what it exports, so a
@@ -112,7 +113,7 @@ var shoff, shentsize, shnum, i, o: Int64;
     n, k, nameOff, shndx, p: Int64;
     c: Char;
 begin
-  ElfSoExportsSymbol := False;
+  ElfSoFindSymbol := False;
   if Length(sym) = 0 then Exit;
   ElfLoadMemo(libpath);
   if not ElfIsNative64(DynSymMemoBody) then Exit;
@@ -154,7 +155,7 @@ begin
   begin
     o := symOff + k * symEntsize;
     shndx := ElfU16At(DynSymMemoBody, o + 6);
-    if shndx <= 0 then Continue;             { SHN_UNDEF: imported, not exported }
+    if definedOnly and (shndx <= 0) then Continue;   { SHN_UNDEF: imported, not exported }
     nameOff := ElfU32At(DynSymMemoBody, o);
     if (nameOff <= 0) or (nameOff >= strSize) then Continue;
     { Compare in place: building an AnsiString per symbol costs 3490 allocations
@@ -170,8 +171,26 @@ begin
     if i < Length(sym) then Continue;
     if p + i >= strOff + strSize then Continue;
     if DynSymMemoBody[p + i + 1] <> Chr(0) then Continue;   { a longer name }
-    ElfSoExportsSymbol := True;
+    ElfSoFindSymbol := True;
     Exit;
   end;
+end;
+
+function ElfSoExportsSymbol(const libpath, sym: AnsiString): Boolean;
+begin
+  ElfSoExportsSymbol := ElfSoFindSymbol(libpath, sym, True);
+end;
+
+{ Does this .so NAME `sym` in its .dynsym at all -- defining it OR importing
+  it? GNU ld's rule for what an executable exports: a definition in the
+  program whose name a DT_NEEDED library mentions. An import is the library
+  calling out to whoever defines it; a definition is one the library calls
+  through its own PLT (libstdc++'s std::__throw_* are both defined and called
+  that way), so the program's copy interposes it -- the C++ runtime's
+  std::__throw_* overrides and any program-supplied hook depend on this.
+  bug-c-a-dynamic-executable-does-not-export-what-its-shared-libraries-reference }
+function ElfSoNamesSymbol(const libpath, sym: AnsiString): Boolean;
+begin
+  ElfSoNamesSymbol := ElfSoFindSymbol(libpath, sym, False);
 end;
 

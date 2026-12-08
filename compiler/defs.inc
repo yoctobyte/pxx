@@ -6120,6 +6120,11 @@ var
   DynamicOff       : Integer;
   DynamicSize      : Integer;
   DynamicNeededCount : Integer; { distinct DT_NEEDED libraries }
+  { the program's own definitions the executable's .dynsym exports, because a
+    DT_NEEDED library names them (PlanDynamicExports, elfwriter.inc) }
+  DynExportProc : array of Integer;
+  DynExportCount : Integer;
+  DynExportSymOff : Integer;   { Data[] offset of the first exported Elf64_Sym }
   { ===== The LastType* side channel: A RETURN CHANNEL, NOT STORAGE =========
     ParseTypeKind returns a bare TTypeKind, which cannot describe a type whose
     kind is not the whole story — `string[N]`'s capacity, `PWideChar`'s element,
