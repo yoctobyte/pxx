@@ -30748,6 +30748,10 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_cxxrt26 "$$(timeout 20 $(TESTTMP)/c_cxxrt26 2>&1)" "$$(timeout 20 $(TESTTMP)/c_cxxrt26_gxx 2>&1)"
 	# every way to std::terminate (noexcept escape, no handler, terminate in a handler, none active,
 	# rethrow with nothing caught): stderr text and exit status as g++'s
+	# libstdc++'s stream/system/future/regex errors become cxxrt throws (the error_code ones built by hand)
+	./$(COMPILER) test/c_cxxrt_throw_more.c $(TESTTMP)/c_cxxrtmore26
+	@g++ -std=c++17 -w -o $(TESTTMP)/c_cxxrtmore26_gxx test/cxx/cxxrt_throw_more.cpp
+	tools/expect_same.sh c_cxxrtmore26 "$$(timeout 20 $(TESTTMP)/c_cxxrtmore26 2>&1)" "$$(timeout 20 $(TESTTMP)/c_cxxrtmore26_gxx 2>&1)"
 	./$(COMPILER) test/c_cxxrt_terminate.c $(TESTTMP)/c_cxxrtterm26
 	@g++ -std=c++17 -w -o $(TESTTMP)/c_cxxrtterm26_gxx test/cxx/cxxrt_terminate.cpp
 	tools/expect_same.sh c_cxxrtterm26 "$$(for k in 0 1 2 3 4 5; do timeout 20 $(TESTTMP)/c_cxxrtterm26 $$k 2>&1; echo rc=$$?; done)" "$$(for k in 0 1 2 3 4 5; do timeout 20 $(TESTTMP)/c_cxxrtterm26_gxx $$k 2>&1; echo rc=$$?; done)"

@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <stdarg.h>
 #include <setjmp.h>
+#include <string.h>
 #include "pxx_cxxrt.h"
 #include "stdc++.h"
 
@@ -340,6 +341,63 @@ void _ZSt22__throw_overflow_errorPKc(const char *m)
 void _ZSt23__throw_underflow_errorPKc(const char *m)
 { pxx_cxx_throw_msg(_ZNSt15underflow_errorC1EPKc, _ZTISt15underflow_error,
                     _ZNSt15underflow_errorD1Ev, m); }
+
+/* The four whose objects carry an std::error_code (texts and categories as
+   libstdc++ 15 raises them, measured). ios_base::failure and regex_error have
+   exported constructors; system_error and future_error are built the way
+   their inline constructors build them: the base class from the message,
+   then the class's own vptr and the error_code after it. */
+static void pxx_cxx_throw_ios(const char *m, struct pxx_cxx_error_code ec) __attribute__((noreturn));
+static void pxx_cxx_throw_ios(const char *m, struct pxx_cxx_error_code ec)
+{
+  void *obj = pxx_cxx_alloc_exception(32);
+  _ZNSt8ios_base7failureB5cxx11C1EPKcRKSt10error_code(obj, m, &ec);
+  pxx_cxx_throw(obj, _ZTINSt8ios_base7failureB5cxx11E, _ZNSt8ios_base7failureB5cxx11D1Ev);
+}
+void _ZSt19__throw_ios_failurePKc(const char *m)
+{
+  struct pxx_cxx_error_code ec;
+  ec.value = 1;                                  /* io_errc::stream */
+  ec.cat = _ZSt17iostream_categoryv();
+  pxx_cxx_throw_ios(m, ec);
+}
+void _ZSt19__throw_ios_failurePKci(const char *m, int err)
+{
+  struct pxx_cxx_error_code ec;
+  ec.value = err;
+  ec.cat = _ZNSt3_V216generic_categoryEv();
+  pxx_cxx_throw_ios(m, ec);
+}
+void _ZSt20__throw_system_errori(int err)
+{
+  void *obj = pxx_cxx_alloc_exception(32);
+  struct pxx_cxx_error_code *ec = (struct pxx_cxx_error_code *)((char *)obj + 16);
+  _ZNSt13runtime_errorC1EPKc(obj, strerror(err));   /* generic_category().message */
+  *(const void **)obj = _ZTVSt12system_error + 16;
+  ec->value = err;
+  ec->cat = _ZNSt3_V216generic_categoryEv();
+  pxx_cxx_throw(obj, _ZTISt12system_error, _ZNSt12system_errorD1Ev);
+}
+void _ZSt20__throw_future_errori(int code)
+{
+  static const char *const msg[5] = { "Unknown error", "Future already retrieved",
+    "Promise already satisfied", "No associated state", "Broken promise" };
+  char buf[96];
+  void *obj = pxx_cxx_alloc_exception(32);
+  struct pxx_cxx_error_code *ec = (struct pxx_cxx_error_code *)((char *)obj + 16);
+  snprintf(buf, sizeof buf, "std::future_error: %s", msg[code >= 1 && code <= 4 ? code : 0]);
+  _ZNSt11logic_errorC1EPKc(obj, buf);
+  *(const void **)obj = _ZTVSt12future_error + 16;
+  ec->value = code;
+  ec->cat = _ZSt15future_categoryv();
+  pxx_cxx_throw(obj, _ZTISt12future_error, _ZNSt12future_errorD1Ev);
+}
+void _ZSt19__throw_regex_errorNSt15regex_constants10error_typeE(int code)
+{
+  void *obj = pxx_cxx_alloc_exception(24);
+  _ZNSt11regex_errorC1ENSt15regex_constants10error_typeE(obj, code);
+  pxx_cxx_throw(obj, _ZTISt11regex_error, _ZNSt11regex_errorD1Ev);
+}
 
 /* std::uncaught_exceptions() / std::uncaught_exception(): the library's read
    ITS exception globals, which this runtime never touches */

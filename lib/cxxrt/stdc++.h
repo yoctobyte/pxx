@@ -59,6 +59,30 @@ extern char _ZTVN10__cxxabiv117__class_type_infoE[];
 extern char _ZTVN10__cxxabiv120__si_class_type_infoE[];
 extern char _ZTIi[], _ZTIPKc[];
 
+/* std::error_code is { int value; const std::error_category *cat; }, 16
+   bytes. ios_base::failure, system_error and future_error are 32 bytes: a
+   runtime_error/logic_error (vptr + message) and then that error_code.
+   regex_error is 24: a runtime_error and its regex_constants::error_type. */
+struct pxx_cxx_error_code { int value; const void *cat; };
+extern const void *_ZSt15future_categoryv(void);
+/* std::_V2::generic_category(): the C++11-ABI category; the plain
+   _ZSt16generic_categoryv is the old COW-string one, whose message() a
+   C++11 ios_base::failure reads as an empty string */
+extern const void *_ZNSt3_V216generic_categoryEv(void);
+extern const void *_ZSt17iostream_categoryv(void);
+extern char _ZTINSt8ios_base7failureB5cxx11E[], _ZTISt12system_error[], _ZTISt12future_error[],
+            _ZTISt11regex_error[];
+extern char _ZTVSt12system_error[], _ZTVSt12future_error[];
+/* std::ios_base::failure::failure(const char *, const std::error_code &) */
+extern void _ZNSt8ios_base7failureB5cxx11C1EPKcRKSt10error_code(void *, const char *,
+                                                                const struct pxx_cxx_error_code *);
+extern void _ZNSt8ios_base7failureB5cxx11D1Ev(void *);
+extern void _ZNSt12system_errorD1Ev(void *);
+extern void _ZNSt12future_errorD1Ev(void *);
+/* std::regex_error::regex_error(std::regex_constants::error_type) */
+extern void _ZNSt11regex_errorC1ENSt15regex_constants10error_typeE(void *, int);
+extern void _ZNSt11regex_errorD1Ev(void *);
+
 /* std::get_new_handler() */
 typedef void (*pxx_cxx_new_handler)(void);
 extern pxx_cxx_new_handler _ZSt15get_new_handlerv(void);

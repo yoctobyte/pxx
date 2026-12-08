@@ -32,7 +32,7 @@ summary: "lib/cxxrt: C++ exceptions on setjmp/longjmp for the C++17 frontend (wo
     (terminate), `std::uncaught_exceptions()`;
   - terminate prints libstdc++'s text (`terminate called after throwing an
     instance of 'T'` and `what():` for an std::exception);
-  - 16 of the 21 `std::__throw_*` libstdc++ exports, building the library's own
+  - all 21 `std::__throw_*` libstdc++ exports, building the library's own
     exception objects through its constructors and vtables;
   - `operator new`/`new[]`/`delete`/`delete[]` (plain, sized, nothrow), with
     the new-handler loop and std::bad_alloc.
@@ -41,6 +41,10 @@ summary: "lib/cxxrt: C++ exceptions on setjmp/longjmp for the C++17 frontend (wo
 - noexcept (pxx_cxx_noexcept_violation, lowering in pxx_cxxrt.h) and
   std::terminate interposed, so it reports this runtime's exception. Row
   c_cxxrtterm26: six ways to terminate, stderr and status as g++'s.
+- ios_base::failure, system_error, future_error and regex_error (row
+  c_cxxrtmore26, against g++): system_error and future_error have no
+  exported constructor, so they are built as their inline constructors
+  build them. Their error_category must be std::_V2's (C++11 ABI).
 - Row c_cxxrt26: test/c_cxxrt_basic.c, eight scenarios lowered by hand,
   against g++'s build of test/cxx/cxxrt_basic.cpp. It also matches when gcc
   builds the C.
@@ -57,9 +61,7 @@ instead-of-returning-null).
   vtables + 16) and per-type destructor thunks. Locals a handler reads after
   the try body changed them must be `volatile`.
 - Threads: the state is `_Thread_local`; not yet exercised.
-- Not interposed (still libstdc++'s own unwinder, so uncatchable here):
-  std::ios_base::failure, system_error, future_error, regex_error.
-  `std::exception_ptr`/`current_exception`/`rethrow_exception` need their
+- `std::exception_ptr`/`current_exception`/`rethrow_exception` need their
   own versions.
 - A throw crossing frames inside libstdc++.so skips their destructors
   (accepted in the plan).
