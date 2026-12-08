@@ -20569,6 +20569,15 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== abi_vtt: g++ absent, NOT verified ==="; \
 	fi
+	@# C++ class template specialization choice (compiler/cxx_template.inc): the chosen specialization's member symbols, emitted by g++ too
+	./$(COMPILER) test/cpp17/cxx_partial_spec.pas $(TESTTMP)/cxx_partial_spec > /dev/null
+	$(TESTTMP)/cxx_partial_spec | diff -u test/cpp17/cxx_partial_spec.expected -
+	@if g++ -std=c++17 -c -o $(TESTTMP)/cxx_partial_spec_gxx.o test/cpp17/cxx_partial_spec_oracle.cpp 2>/dev/null; then \
+	  nm --defined-only $(TESTTMP)/cxx_partial_spec_gxx.o | awk '{print $$3}' | grep -v '^_Z3usev$$' | LC_ALL=C sort > $(TESTTMP)/cxx_partial_spec_gxx.syms; \
+	  grep -v '^refused' test/cpp17/cxx_partial_spec.expected | LC_ALL=C sort | diff -u $(TESTTMP)/cxx_partial_spec_gxx.syms - || exit 1; \
+	else \
+	  echo "=== cxx_partial_spec: g++ absent, NOT verified ==="; \
+	fi
 	@# static members and namespaces, equal to g++
 	./$(COMPILER) test/cpp_static_namespace.cpp $(TESTTMP)/cpp_statns > /dev/null
 	@if g++ -w -o $(TESTTMP)/cpp_statns_gxx test/cpp_static_namespace.cpp 2>/dev/null; then \

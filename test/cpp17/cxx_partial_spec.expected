@@ -1,0 +1,12 @@
+_ZN1SIlcE2idElc
+_ZN1SIllE2idEl
+_ZN1SIPicE2idEici
+_ZN1SIPiS0_E2idEic
+_ZN1SIicE2idEv
+_ZN1SIPiPlE2idEiS1_i
+_ZN1PIJEE2idEii
+_ZN1PIJiclEE2idEi
+_ZN1PIJccEE2idEccc
+_ZN1VILi0EcE2idEcc
+_ZN1VILi3EcE2idEc
+refused A2<int, int>: ambiguous partial specializations of A2

@@ -40,6 +40,7 @@ var
   CxtSpecKey: array of AnsiString;
   { the deduction in progress: one slot per template parameter }
   CxtDedN: Integer = 0;
+  CxtSynthN: Integer = 0;   { synthesized types for partial ordering }
   CxtDedParam, CxtDedType: array of Integer;   { CtD of the parameter; the deduced type or -1 }
   CxtDedVal: array of Int64;
   CxtDedHasVal: array of Boolean;
@@ -142,7 +143,11 @@ begin
     ctkSpecial: begin
       r := CxtSubstArgs(CtTList[t]);
       if CxtArgsDependent(r) then Result := CtTyCv(CtTySpecial(CtTDecl[t], r), CtTCv[t])
-      else Result := CtTyCv(CtTyClass(CxtInstantiateClass(CtTDecl[t], r)), CtTCv[t]);
+      else begin
+        a := CxtInstantiateClass(CtTDecl[t], r);
+        if a >= 0 then Result := CtTyCv(CtTyClass(a), CtTCv[t])
+        else Result := CtTyCv(CtTySpecial(CtTDecl[t], r), CtTCv[t]);
+      end;
     end;
   end;
 end;
@@ -177,14 +182,61 @@ begin
   end;
 end;
 
-function CxtSubstArgs(l: Integer): Integer;
-var i, a: Integer;
+{ is template argument a the expansion of a parameter pack (Ts...)?
+  the pack's bound argument (kind 4) when it is bound, else -1 }
+function CxtPackExpansionArg(a: Integer): Integer;
 begin
-  Result := CtList(CtListLen(l));
+  Result := -1;
+  if (CtAKind[a] = 1) and (CtTKind[CtAType[a]] = ctkPack) and (CtTKind[CtTSub[CtAType[a]]] = ctkTParam) then begin
+    Result := CxtBound(CtTDecl[CtTSub[CtAType[a]]]);
+    if (Result >= 0) and (CtAKind[Result] <> 4) then Result := -1;
+  end;
+end;
+
+function CxtSubstArgs(l: Integer): Integer;
+var i, j, a, n, k, pk: Integer;
+begin
+  n := 0;
+  for i := 0 to CtListLen(l) - 1 do begin
+    pk := CxtPackExpansionArg(CtListAt(l, i));
+    if pk >= 0 then n := n + CtListLen(CtAType[pk]) else n := n + 1;
+  end;
+  Result := CtList(n);
+  k := 0;
   for i := 0 to CtListLen(l) - 1 do begin
     a := CtListAt(l, i);
+    pk := CxtPackExpansionArg(a);
+    if pk >= 0 then begin
+      for j := 0 to CtListLen(CtAType[pk]) - 1 do begin
+        CtListSet(Result, k, CtListAt(CtAType[pk], j)); k := k + 1;
+      end;
+      Continue;
+    end;
     if CtAKind[a] = 1 then a := CtArg(1, CxtSubstType(CtAType[a]), CtANode[a], CtADecl[a], CtAVal[a]);
-    CtListSet(Result, i, a);
+    CtListSet(Result, k, a); k := k + 1;
+  end;
+end;
+
+{ an argument list with each pack argument (kind 4) spread into its elements }
+function CxtFlatArgs(l: Integer): Integer;
+var i, j, n, k, a: Integer;
+begin
+  n := 0;
+  for i := 0 to CtListLen(l) - 1 do begin
+    a := CtListAt(l, i);
+    if CtAKind[a] = 4 then n := n + CtListLen(CtAType[a]) else n := n + 1;
+  end;
+  Result := CtList(n);
+  k := 0;
+  for i := 0 to CtListLen(l) - 1 do begin
+    a := CtListAt(l, i);
+    if CtAKind[a] = 4 then begin
+      for j := 0 to CtListLen(CtAType[a]) - 1 do begin
+        CtListSet(Result, k, CtListAt(CtAType[a], j)); k := k + 1;
+      end;
+    end else begin
+      CtListSet(Result, k, a); k := k + 1;
+    end;
   end;
 end;
 
@@ -217,12 +269,31 @@ function CxtDeduceType(p, a: Integer): Boolean; forward;
 
 { deduce from template argument lists: P's (may be dependent) against A's }
 function CxtDeduceArgs(pl, al: Integer): Boolean;
-var i, pa, aa, k: Integer;
+var i, j, pa, aa, k, pt, rest: Integer;
 begin
   Result := False;
-  if CtListLen(pl) <> CtListLen(al) then Exit;
+  al := CxtFlatArgs(al);
   for i := 0 to CtListLen(pl) - 1 do begin
-    pa := CtListAt(pl, i); aa := CtListAt(al, i);
+    pa := CtListAt(pl, i);
+    { a pack expansion P (Ts...) as the last argument deduces from all the rest }
+    if (CtAKind[pa] = 1) and (CtTKind[CtAType[pa]] = ctkPack) then begin
+      if i <> CtListLen(pl) - 1 then Exit;
+      pt := CtTSub[CtAType[pa]];
+      if CtTKind[pt] <> ctkTParam then Exit;
+      k := CxtSlot(CtTDecl[pt]);
+      if k < 0 then Exit;
+      rest := CtList(CtListLen(al) - i);
+      for j := i to CtListLen(al) - 1 do begin
+        aa := CtListAt(al, j);
+        if CtAKind[aa] <> 1 then Exit;
+        CtListSet(rest, j - i, CtAType[aa]);
+      end;
+      CxtDedPack[k] := rest;
+      Result := True;
+      Exit;
+    end;
+    if i >= CtListLen(al) then Exit;
+    aa := CtListAt(al, i);
     if (CtAKind[pa] = 1) and (CtAKind[aa] = 1) then begin
       if not CxtDeduceType(CtAType[pa], CtAType[aa]) then Exit;
     end else if (CtAKind[pa] = 2) and (CtAKind[aa] = 2) then begin
@@ -235,7 +306,7 @@ begin
       end else if CtAVal[pa] <> CtAVal[aa] then Exit;
     end else if CtAKind[pa] <> CtAKind[aa] then Exit;
   end;
-  Result := True;
+  Result := CtListLen(pl) = CtListLen(al);
 end;
 
 { the template-id P against a class type A, or one of A's bases ([temp.deduct.call]/4.3) }
@@ -449,17 +520,159 @@ end;
 
 { ---- class templates ---- }
 
-{ the class instance of class template tmpl for targs, memoized: an explicit
-  or partial specialization is not chosen yet (CtDSpecFirst); the primary
-  pattern's members are cloned with their types substituted, bases too.
-  Member function bodies are not instantiated (CxtInstantiate, on use). }
-function CxtInstantiateClass(tmpl, targs: Integer): Integer;
-var key: AnsiString; i, pat, c, m, nm, l, nl, b: Integer; params: Integer;
+{ fresh deduction slots for the parameters in list params }
+procedure CxtDedInit(params: Integer);
+var i: Integer;
 begin
-  key := 'class:' + CxtArgsKey(targs);
+  CxtDedN := CtListLen(params);
+  SetLength(CxtDedParam, CxtDedN + 1); SetLength(CxtDedType, CxtDedN + 1);
+  SetLength(CxtDedVal, CxtDedN + 1); SetLength(CxtDedHasVal, CxtDedN + 1); SetLength(CxtDedPack, CxtDedN + 1);
+  for i := 0 to CxtDedN - 1 do begin
+    CxtDedParam[i] := CtListAt(params, i); CxtDedType[i] := -1;
+    CxtDedHasVal[i] := False; CxtDedVal[i] := 0; CxtDedPack[i] := -1;
+  end;
+end;
+
+{ the deduced arguments of the slots, or -1 when one was not deduced }
+function CxtDedResult: Integer;
+var i, k, p, pk: Integer;
+begin
+  Result := CtList(CxtDedN);
+  for i := 0 to CxtDedN - 1 do begin
+    p := CxtDedParam[i];
+    if (CtDFlags[p] and cdfPack) <> 0 then begin
+      if CxtDedPack[i] < 0 then CxtDedPack[i] := CtList(0);
+      pk := CtList(CtListLen(CxtDedPack[i]));
+      for k := 0 to CtListLen(CxtDedPack[i]) - 1 do CtListSet(pk, k, CtArg(1, CtListAt(CxtDedPack[i], k), -1, -1, 0));
+      CtListSet(Result, i, CtArg(4, pk, -1, -1, 0));
+    end else if CtDKind[p] = cdkTTypeParm then begin
+      if CxtDedType[i] < 0 then begin Result := -1; Exit; end;
+      CtListSet(Result, i, CtArg(1, CxtDedType[i], -1, -1, 0));
+    end else if CtDKind[p] = cdkTValueParm then begin
+      if not CxtDedHasVal[i] then begin Result := -1; Exit; end;
+      CtListSet(Result, i, CtArg(2, CtDType[p], -1, -1, CxtDedVal[i]));
+    end else begin
+      Result := -1; Exit;
+    end;
+  end;
+end;
+
+{ does partial specialization spec match the arguments al? Its deduced
+  arguments ([temp.class.spec.match]: deduction, then the specialization's
+  arguments with those substituted must be al), or -1 }
+function CxtMatchSpec(spec, al: Integer): Integer;
+var params, back: Integer;
+begin
+  Result := -1;
+  params := CtDTParams[spec];
+  CxtDedInit(params);
+  if not CxtDeduceArgs(CtDTArgs[spec], al) then Exit;
+  Result := CxtDedResult;
+  if Result < 0 then Exit;
+  CxtPushCtx(params, Result);
+  back := CxtSubstArgs(CtDTArgs[spec]);
+  CxtPopCtx;
+  if CxtArgsKey(CxtFlatArgs(back)) <> CxtArgsKey(CxtFlatArgs(al)) then Result := -1;
+end;
+
+{ [temp.class.order]: is partial specialization s1 at least as
+  specialized as s2? s2 must match s1's arguments with s1's parameters
+  replaced by unique synthesized values }
+function CxtSpecAtLeast(s1, s2: Integer): Boolean;
+var params1, synth, i, p, d: Integer;
+begin
+  params1 := CtDTParams[s1];
+  synth := CtList(CtListLen(params1));
+  for i := 0 to CtListLen(params1) - 1 do begin
+    p := CtListAt(params1, i);
+    d := CtDecl(cdkClass, -1, '__synth' + CtIntS(CxtSynthN), 0);
+    CxtSynthN := CxtSynthN + 1;
+    if (CtDFlags[p] and cdfPack) <> 0 then
+      CtListSet(synth, i, CtArg(4, CtListFrom([CtArg(1, CtTyClass(d), -1, -1, 0)], 1), -1, -1, 0))
+    else if CtDKind[p] = cdkTValueParm then
+      CtListSet(synth, i, CtArg(2, CtDType[p], -1, -1, -1000000 - CxtSynthN))
+    else
+      CtListSet(synth, i, CtArg(1, CtTyClass(d), -1, -1, 0));
+  end;
+  CxtPushCtx(params1, synth);
+  i := CxtSubstArgs(CtDTArgs[s1]);
+  CxtPopCtx;
+  Result := CxtMatchSpec(s2, i) >= 0;
+end;
+
+{ the specialization of class template tmpl that the arguments targs
+  select: an explicit specialization, the most specialized matching
+  partial specialization (its deduced arguments in sargs), or the primary
+  (-1). -2 when the choice is ambiguous (CxtWhy). }
+function CxtChooseSpec(tmpl, targs: Integer; var sargs: Integer): Integer;
+var sp, k, best, bestArgs, nBest, i: Integer; key: AnsiString; cand, candArgs: array of Integer;
+begin
+  Result := -1; sargs := -1;
+  key := CxtArgsKey(CxtFlatArgs(targs));
+  { explicit specializations }
+  sp := CtDSpecFirst[tmpl];
+  while sp >= 0 do begin
+    if (CtDKind[sp] <> cdkTemplate) and ((CtDTParams[sp] < 0) or (CtListLen(CtDTParams[sp]) = 0)) and
+       (CtDTArgs[sp] >= 0) and (CxtArgsKey(CxtFlatArgs(CtDTArgs[sp])) = key) then begin
+      Result := sp; Exit;
+    end;
+    sp := CtDSpecNext[sp];
+  end;
+  { partial specializations that match }
+  SetLength(cand, 0); SetLength(candArgs, 0);
+  sp := CtDSpecFirst[tmpl];
+  while sp >= 0 do begin
+    if (CtDTParams[sp] >= 0) and (CtListLen(CtDTParams[sp]) > 0) and (CtDTArgs[sp] >= 0) then begin
+      k := CxtMatchSpec(sp, targs);
+      if k >= 0 then begin
+        SetLength(cand, Length(cand) + 1); SetLength(candArgs, Length(candArgs) + 1);
+        cand[High(cand)] := sp; candArgs[High(candArgs)] := k;
+      end;
+    end;
+    sp := CtDSpecNext[sp];
+  end;
+  if Length(cand) = 0 then Exit;
+  { the one more specialized than every other }
+  best := -1; bestArgs := -1; nBest := 0;
+  for k := 0 to High(cand) do begin
+    i := 0;
+    while (i <= High(cand)) and ((i = k) or (CxtSpecAtLeast(cand[k], cand[i]) and not CxtSpecAtLeast(cand[i], cand[k]))) do
+      i := i + 1;
+    if i > High(cand) then begin best := cand[k]; bestArgs := candArgs[k]; nBest := nBest + 1; end;
+  end;
+  if nBest <> 1 then begin
+    CxtWhy := 'ambiguous partial specializations of ' + CtDName[tmpl];
+    Result := -2; Exit;
+  end;
+  Result := best; sargs := bestArgs;
+end;
+
+{ the class instance of class template tmpl for targs, memoized. An
+  explicit specialization that targs name is the class itself. Otherwise
+  the members (and bases) come from the most specialized matching partial
+  specialization, with its deduced arguments substituted, or from the
+  primary pattern. Member function bodies are not instantiated
+  (CxtInstantiate, on use). -1 when the choice is ambiguous (CxtWhy). }
+function CxtInstantiateClass(tmpl, targs: Integer): Integer;
+var key: AnsiString; i, pat, c, m, nm, l, nl, b, spec, sargs: Integer; params: Integer;
+begin
+  key := 'class:' + CxtArgsKey(CxtFlatArgs(targs));
   for i := 0 to CxtSpecN - 1 do
     if (CxtSpecTmpl[i] = tmpl) and (CxtSpecKey[i] = key) then begin Result := CxtSpecDecl[i]; Exit; end;
+  spec := CxtChooseSpec(tmpl, targs, sargs);
+  if spec = -2 then begin Result := -1; Exit; end;
+  if (spec >= 0) and (sargs < 0) then begin
+    { an explicit specialization is the class itself }
+    if CxtSpecN >= Length(CxtSpecTmpl) then begin
+      SetLength(CxtSpecTmpl, CxtSpecN * 2 + 16); SetLength(CxtSpecDecl, CxtSpecN * 2 + 16);
+      SetLength(CxtSpecKey, CxtSpecN * 2 + 16);
+    end;
+    CxtSpecTmpl[CxtSpecN] := tmpl; CxtSpecDecl[CxtSpecN] := spec; CxtSpecKey[CxtSpecN] := key;
+    CxtSpecN := CxtSpecN + 1;
+    Result := spec; Exit;
+  end;
   pat := CtDPattern[tmpl];
+  if spec >= 0 then pat := spec;   { the members come from the partial specialization }
   c := CtDeclScoped(CtDKind[pat], -1, CtDName[pat], CtDTok[pat], cskClass);
   CtDScope[c] := CtDScope[tmpl];
   CtSParent[CtDInner[c]] := CtDScope[tmpl];
@@ -475,8 +688,11 @@ begin
   CxtSpecN := CxtSpecN + 1;
   Result := c;
   if pat < 0 then Exit;
-  params := CxtParams(tmpl);
-  CxtPushCtx(params, targs);
+  if spec >= 0 then begin
+    params := CtDTParams[spec]; CxtPushCtx(params, sargs);
+  end else begin
+    params := CxtParams(tmpl); CxtPushCtx(params, targs);
+  end;
   l := CtDBases[pat];
   if l >= 0 then begin
     nl := CtList(CtListLen(l));
@@ -504,8 +720,6 @@ end;
 
 { ---- partial ordering ([temp.func.order], [temp.deduct.partial]) ---- }
 
-var
-  CxtSynthN: Integer = 0;
 
 { can template t2's parameters be deduced from t1's parameter types, with
   t1's template parameters replaced by unique synthesized types? Only the
