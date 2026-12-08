@@ -1,0 +1,45 @@
+== scale<double, 3>
+type func(double) -> double
+param x : double
+parameter scope in the global scope
+compound
+  declstmt
+    vardecl decl r : double
+      binary *
+        name x -> param double
+        int 3 : int
+  return
+    name r -> var double
+again TRUE
+== sum<int, long>
+type func(int, long) -> long
+param a#0 : int
+param a#1 : long
+parameter scope in the global scope
+compound
+  return
+    binary +
+      binary +
+        int 2 : unsigned long
+        binary +
+          name a#0 -> param int
+          binary +
+            name a#1 -> param long
+            int 0 : int
+      call
+        name f -> unresolved
+        name a#0 -> param int
+        name a#1 -> param long
+again TRUE
+== Box<int>::get
+type func() -> int const
+parameter scope in Box
+compound
+  declstmt
+    vardecl decl t : int
+      name v -> field int
+  return
+    name t -> var int
+again TRUE
+== decl_only<int>
+refused: decl_only has no definition to instantiate

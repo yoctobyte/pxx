@@ -13,8 +13,11 @@
       the specialization's declaration, memoized per (tmpl, targs): a
       cdkFunc decl with CtDPattern = tmpl, CtDTArgs = targs, cdfInstantiated
       and CtDType = the pattern's type with the arguments substituted. Its
-      body is not instantiated here (CxtInstantiate, later, once the winner
-      of overload resolution is known).
+      body is not instantiated here (CxtInstantiateFunc, later, once the
+      winner of overload resolution is known).
+    CxtInstantiateFunc(spec): Boolean
+      the body of a specialization or of a class template instance's member
+      function, deep-copied from the pattern under the arguments (below).
     CxtSubstType(t): Integer
       t with every template parameter bound by the context stack replaced
       by its argument. CxtPushCtx(tmplParams, targs) / CxtPopCtx manage the
@@ -29,8 +32,12 @@
   from array bounds, template template parameters deduced from arguments.
   ============================================================================ }
 
+type
+  TCxtIntArr = array of Integer;
+
 var
   CxtWhy: AnsiString = '';
+  CxtPackIdx: Integer = -1;   { >= 0: substituting element CxtPackIdx of a pack expansion }
   { the binding stack: parameter lists and their argument lists }
   CxtCtxN: Integer = 0;
   CxtCtxParams, CxtCtxArgs: array of Integer;
@@ -249,6 +256,9 @@ begin
   case CtTKind[t] of
     ctkTParam: begin
       a := CxtBound(CtTDecl[t]);
+      { inside a pack expansion, a pack stands for its current element }
+      if (a >= 0) and (CtAKind[a] = 4) and (CxtPackIdx >= 0) and (CxtPackIdx < CtListLen(CtAType[a])) then
+        a := CtListAt(CtAType[a], CxtPackIdx);
       if (a >= 0) and (CtAKind[a] = 1) then Result := CtTyCv(CtAType[a], CtTCv[t]);
     end;
     ctkPtr:   Result := CtTyCv(CtTyPtr(CxtSubstType(CtTSub[t])), CtTCv[t]);
@@ -272,31 +282,34 @@ begin
   end;
 end;
 
-{ a type list; a pack expansion element expands to its pack's types }
+function CxtTypePackLen(t: Integer): Integer; forward;
+
+{ a type list; a pack expansion element P... expands to P once per element
+  of the pack it mentions (Ts... to the types, const Ts&... to references) }
 function CxtSubstList(l: Integer): Integer;
-var i, j, n, t, a, k, pk: Integer;
+var i, j, n, t, k, cnt, saved: Integer;
 begin
   n := 0;
   for i := 0 to CtListLen(l) - 1 do begin
     t := CtListAt(l, i);
-    if (CtTKind[t] = ctkPack) and (CtTKind[CtTSub[t]] = ctkTParam) then begin
-      a := CxtBound(CtTDecl[CtTSub[t]]);
-      if (a >= 0) and (CtAKind[a] = 4) then n := n + CtListLen(CtAType[a]) else n := n + 1;
-    end else n := n + 1;
+    cnt := -1;
+    if CtTKind[t] = ctkPack then cnt := CxtTypePackLen(CtTSub[t]);
+    if cnt >= 0 then n := n + cnt else n := n + 1;
   end;
   Result := CtList(n);
   k := 0;
   for i := 0 to CtListLen(l) - 1 do begin
     t := CtListAt(l, i);
-    if (CtTKind[t] = ctkPack) and (CtTKind[CtTSub[t]] = ctkTParam) then begin
-      a := CxtBound(CtTDecl[CtTSub[t]]);
-      if (a >= 0) and (CtAKind[a] = 4) then begin
-        pk := CtAType[a];
-        for j := 0 to CtListLen(pk) - 1 do begin
-          CtListSet(Result, k, CtAType[CtListAt(pk, j)]); k := k + 1;
-        end;
-        Continue;
+    cnt := -1;
+    if CtTKind[t] = ctkPack then cnt := CxtTypePackLen(CtTSub[t]);
+    if cnt >= 0 then begin
+      saved := CxtPackIdx;
+      for j := 0 to cnt - 1 do begin
+        CxtPackIdx := j;
+        CtListSet(Result, k, CxtSubstType(CtTSub[t])); k := k + 1;
       end;
+      CxtPackIdx := saved;
+      Continue;
     end;
     CtListSet(Result, k, CxtSubstType(t)); k := k + 1;
   end;
@@ -613,13 +626,19 @@ begin
   end;
 end;
 
+function CxtPushEnclosing(s: Integer): Integer; forward;
+
 function CxtSpecialize(tmpl, targs: Integer): Integer;
-var key: AnsiString; i, pat, d: Integer;
+var key: AnsiString; i, pat, d, pushed: Integer;
 begin
   key := CxtArgsKey(targs);
   for i := 0 to CxtSpecN - 1 do
     if (CxtSpecTmpl[i] = tmpl) and (CxtSpecKey[i] = key) then begin Result := CxtSpecDecl[i]; Exit; end;
   pat := CtDPattern[tmpl];
+  { a member template of a class template instance: the pattern's own,
+    under the instance's arguments too }
+  if (pat >= 0) and (CtDKind[pat] = cdkTemplate) then pat := CtDPattern[pat];
+  pushed := CxtPushEnclosing(CtDScope[tmpl]);
   d := CtDecl(CtDKind[pat], -1, CtDName[pat], CtDTok[pat]);
   CtDScope[d] := CtDScope[tmpl];      { not entered into the scope: lookup finds the template }
   CtDFlags[d] := CtDFlags[pat] or cdfInstantiated;
@@ -629,6 +648,7 @@ begin
   CxtPushCtx(CxtParams(tmpl), targs);
   CtDType[d] := CxtSubstType(CtDType[pat]);
   CxtPopCtx;
+  while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
   if CxtSpecN >= Length(CxtSpecTmpl) then begin
     SetLength(CxtSpecTmpl, CxtSpecN * 2 + 16); SetLength(CxtSpecDecl, CxtSpecN * 2 + 16);
     SetLength(CxtSpecKey, CxtSpecN * 2 + 16);
@@ -836,6 +856,480 @@ begin
     end;
   end;
   CxtPopCtx;
+end;
+
+{ ---- function bodies ([temp.inst]) ----
+
+  CxtInstantiateFunc(spec): Boolean
+    gives spec its body: a function template specialization (CxtSpecialize;
+    CtDPattern = the template), or a member function of a class template
+    instance (CxtInstantiateClass; CtDPattern = the pattern member). The
+    pattern's body is deep-copied under the template arguments:
+    - every type (CtNType, CtNType2, the types in CtNTArgs) is substituted;
+    - the parameter scope, block scopes and every decl in them are cloned,
+      so names in the copy find the copies. The parameter scope's parent
+      is spec's own scope: the instance class's, or the template's
+      namespace or class. Each pack of function parameters `Ts... a`
+      becomes a#0, a#1, ...;
+    - a name for a non-type template parameter becomes a cnkIntLit of
+      the argument's value;
+    - `e...` in an argument or initializer list expands per element,
+      `sizeof...(P)` becomes a literal, and a fold expression becomes its
+      chain of binary operations;
+    - a name with a dependent qualifier (CtNQual = -2) keeps its spelling,
+      with CtNType2 substituted.
+    Nothing is analysed: sema does that when it reaches spec. Sets
+    CtDBody[spec] and CtDInner[spec] (the cloned parameter scope). False
+    with CxtWhy when the pattern has no body (it is not defined, or its
+    definition is not seen). An instance that already has a body is
+    left alone. }
+
+var
+  CxiNodeMap, CxiScopeMap, CxiDeclMap: TCxtIntArr;
+  CxiOldPS, CxiNewPS, CxiSpec: Integer;
+  CxiPackName: array of AnsiString;
+  CxiPackCount: array of Integer;
+  CxiPackN: Integer;
+  CxiCurScope: Integer;     { the pattern scope the walk is in, for name lookup }
+
+procedure CxiMapPut(var m: TCxtIntArr; i, v: Integer);
+var k, old: Integer;
+begin
+  if i >= Length(m) then begin
+    old := Length(m);
+    SetLength(m, i * 2 + 256);
+    for k := old to High(m) do m[k] := -1;
+  end;
+  m[i] := v;
+end;
+
+function CxiMapAt(const m: TCxtIntArr; i: Integer): Integer;
+begin
+  if (i >= 0) and (i < Length(m)) then Result := m[i] else Result := -1;
+end;
+
+{ does scope s lie inside the pattern's parameter scope (or is it)? }
+function CxiInside(s: Integer): Boolean;
+begin
+  Result := False;
+  while s >= 0 do begin
+    if s = CxiOldPS then begin Result := True; Exit; end;
+    s := CtSParent[s];
+  end;
+end;
+
+function CxiPackOf(const name: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  for i := 0 to CxiPackN - 1 do
+    if CxiPackName[i] = name then begin Result := CxiPackCount[i]; Exit; end;
+end;
+
+function CxiScope(s: Integer): Integer; forward;
+function CxiDecl(d: Integer): Integer; forward;
+function CxiNode(n: Integer): Integer; forward;
+
+{ the length of the template parameter pack type t mentions, -1 for none }
+function CxtTypePackLen(t: Integer): Integer;
+var a, i: Integer;
+begin
+  Result := -1;
+  if t < 0 then Exit;
+  case CtTKind[t] of
+    ctkTParam: begin
+      a := CxtBound(CtTDecl[t]);
+      if (a >= 0) and (CtAKind[a] = 4) then Result := CtListLen(CtAType[a]);
+    end;
+    ctkPtr, ctkLRef, ctkRRef, ctkArray: Result := CxtTypePackLen(CtTSub[t]);
+    ctkMemPtr: begin
+      Result := CxtTypePackLen(CtTSub[t]);
+      if Result < 0 then Result := CxtTypePackLen(CtTSub2[t]);
+    end;
+    ctkFunc, ctkTrait: begin
+      if CtTKind[t] = ctkFunc then Result := CxtTypePackLen(CtTSub[t]);
+      for i := 0 to CtListLen(CtTList[t]) - 1 do
+        if Result < 0 then Result := CxtTypePackLen(CtListAt(CtTList[t], i));
+    end;
+    ctkSpecial:
+      for i := 0 to CtListLen(CtTList[t]) - 1 do begin
+        a := CtListAt(CtTList[t], i);
+        if (Result < 0) and (CtAKind[a] = 1) and (CtTKind[CtAType[a]] <> ctkPack) then
+          Result := CxtTypePackLen(CtAType[a]);
+      end;
+  end;
+end;
+
+{ the template parameter decl a name in the pattern refers to, or -1 }
+function CxiTParam(const name: AnsiString): Integer;
+var d: Integer;
+begin
+  Result := -1;
+  if CxiCurScope < 0 then Exit;
+  d := CtLookup(CxiCurScope, name);
+  if (d >= 0) and ((CtDKind[d] = cdkTValueParm) or (CtDKind[d] = cdkTTypeParm)) then Result := d;
+end;
+
+{ the length of the pack expression n expands, -1 for none }
+function CxiNodePackLen(n: Integer): Integer;
+var k, p, a: Integer;
+begin
+  Result := -1;
+  if n < 0 then Exit;
+  if CtNKind[n] = cnkPackExpand then Exit;   { a nested expansion is its own }
+  Result := CxtTypePackLen(CtNType[n]);
+  if Result < 0 then Result := CxtTypePackLen(CtNType2[n]);
+  if (Result < 0) and (CtNKind[n] = cnkName) and (CtNQual[n] = -1) then begin
+    Result := CxiPackOf(CtNStr[n]);
+    if Result < 0 then begin
+      p := CxiTParam(CtNStr[n]);
+      if p >= 0 then begin
+        a := CxtBound(p);
+        if (a >= 0) and (CtAKind[a] = 4) then Result := CtListLen(CtAType[a]);
+      end;
+    end;
+  end;
+  if Result < 0 then Result := CxiNodePackLen(CtNA[n]);
+  if Result < 0 then Result := CxiNodePackLen(CtNB[n]);
+  if Result < 0 then Result := CxiNodePackLen(CtNC[n]);
+  k := CtNKid[n];
+  while (Result < 0) and (k >= 0) do begin
+    Result := CxiNodePackLen(k);
+    k := CtNNext[k];
+  end;
+end;
+
+{ a clone of decl d into scope ns (the pattern's, d's scope already cloned) }
+procedure CxiCloneDecl(d, ns: Integer);
+var nd, j, n, t: Integer;
+begin
+  t := CtDType[d];
+  { a function parameter pack: one parameter per element }
+  if (CtDKind[d] = cdkParam) and (t >= 0) and (CtTKind[t] = ctkPack) then begin
+    n := CxtTypePackLen(CtTSub[t]);
+    if n >= 0 then begin
+      if CxiPackN >= Length(CxiPackName) then begin
+        SetLength(CxiPackName, CxiPackN * 2 + 8); SetLength(CxiPackCount, CxiPackN * 2 + 8);
+      end;
+      CxiPackName[CxiPackN] := CtDName[d]; CxiPackCount[CxiPackN] := n; CxiPackN := CxiPackN + 1;
+      for j := 0 to n - 1 do begin
+        CxtPackIdx := j;
+        nd := CtDecl(cdkParam, ns, CtDName[d] + '#' + CtIntS(j), CtDTok[d]);
+        CtDType[nd] := CxtSubstType(CtTSub[t]);
+        CtDFlags[nd] := CtDFlags[d];
+        CxtPackIdx := -1;
+        if j = 0 then CxiMapPut(CxiDeclMap, d, nd);
+      end;
+      Exit;
+    end;
+  end;
+  nd := CtDecl(CtDKind[d], ns, CtDName[d], CtDTok[d]);
+  CxiMapPut(CxiDeclMap, d, nd);
+  CtDFlags[nd] := CtDFlags[d];
+  CtDType[nd] := CxtSubstType(t);
+  CtDAccess[nd] := CtDAccess[d];
+  CtDIVal[nd] := CtDIVal[d]; CtDAlign[nd] := CtDAlign[d];
+  CtDAbiTags[nd] := CtDAbiTags[d]; CtDDisc[nd] := CtDDisc[d]; CtDSeq[nd] := CtDSeq[d];
+  CtDPattern[nd] := CtDPattern[d];
+  if CtDTArgs[d] >= 0 then CtDTArgs[nd] := CxtSubstArgs(CtDTArgs[d]);
+  if CtDBases[d] >= 0 then begin
+    n := CtList(CtListLen(CtDBases[d]));
+    for j := 0 to CtListLen(CtDBases[d]) - 1 do begin
+      t := CtListAt(CtDBases[d], j);
+      CtListSet(n, j, CtBase(CxtSubstType(CtBType[t]), CtBAccess[t], CtBVirtual[t]));
+    end;
+    CtDBases[nd] := n;
+  end;
+  case CtDKind[d] of
+    cdkUsing, cdkLabel: if CtDTarget[d] >= 0 then CtDTarget[nd] := CxiDecl(CtDTarget[d]);
+    cdkField: if CtDTarget[d] >= 0 then CtDTarget[nd] := CxiNode(CtDTarget[d]);
+  else
+    CtDTarget[nd] := CtDTarget[d];
+  end;
+  if CtDLambdaCtx[d] >= 0 then CtDLambdaCtx[nd] := CxiDecl(CtDLambdaCtx[d]);
+  if CtDInner[d] >= 0 then CtDInner[nd] := CxiScope(CtDInner[d]);
+  if CtDBody[d] >= 0 then CtDBody[nd] := CxiNode(CtDBody[d]);
+end;
+
+{ the clone of pattern scope s, made with all its decls on first use; s
+  itself when it lies outside the pattern }
+function CxiScope(s: Integer): Integer;
+var m, owner: Integer;
+begin
+  Result := s;
+  if s < 0 then Exit;
+  if s = CxiOldPS then begin Result := CxiNewPS; Exit; end;
+  Result := CxiMapAt(CxiScopeMap, s);
+  if Result >= 0 then Exit;
+  if not CxiInside(s) then begin Result := s; Exit; end;
+  owner := CtSOwner[s];
+  Result := CtScope(CtSKind[s], CxiScope(CtSParent[s]), -1);
+  CxiMapPut(CxiScopeMap, s, Result);
+  if owner >= 0 then CtSOwner[Result] := CxiDecl(owner);
+  CtSUsing[Result] := CtSUsing[s];
+  m := CtSFirst[s];
+  while m >= 0 do begin
+    if CxiMapAt(CxiDeclMap, m) < 0 then CxiCloneDecl(m, Result);
+    m := CtDNextInScope[m];
+  end;
+end;
+
+function CxiDecl(d: Integer): Integer;
+begin
+  Result := d;
+  if d < 0 then Exit;
+  if (CtDScope[d] < 0) or not CxiInside(CtDScope[d]) then Exit;
+  Result := CxiMapAt(CxiDeclMap, d);
+  if Result >= 0 then Exit;
+  CxiScope(CtDScope[d]);
+  Result := CxiMapAt(CxiDeclMap, d);
+  if Result < 0 then begin CxiCloneDecl(d, CxiScope(CtDScope[d])); Result := CxiMapAt(CxiDeclMap, d); end;
+end;
+
+function CxiChain(first: Integer): Integer; forward;
+
+{ a binary node op(a, b) as the parser builds it }
+function CxiBin(const op: AnsiString; a, b, tok: Integer): Integer;
+begin
+  if op = ',' then Result := CtNode(cnkComma, tok)
+  else if (op <> '==') and (op <> '<=') and (op <> '>=') and (op <> '!=') and (Length(op) >= 1) and
+          (op[Length(op)] = '=') then Result := CtNode(cnkAssign, tok)
+  else Result := CtNode(cnkBinary, tok);
+  CtNOp[Result] := op; CtNA[Result] := a; CtNB[Result] := b;
+end;
+
+function CxiNodeList(l: Integer): Integer;
+var i: Integer;
+begin
+  Result := l;
+  if l < 0 then Exit;
+  Result := CtList(CtListLen(l));
+  for i := 0 to CtListLen(l) - 1 do CtListSet(Result, i, CxiNode(CtListAt(l, i)));
+end;
+
+function CxiNode(n: Integer): Integer;
+var r, p, a, cnt, j, saved, e: Integer; name: AnsiString;
+begin
+  Result := n;
+  if n < 0 then Exit;
+  if CxtPackIdx < 0 then begin
+    Result := CxiMapAt(CxiNodeMap, n);
+    if Result >= 0 then Exit;
+  end;
+  saved := CxiCurScope;
+  if CtNScope[n] >= 0 then CxiCurScope := CtNScope[n];
+  { a non-type template parameter, or an element of a pack of them }
+  if (CtNKind[n] = cnkName) and (CtNQual[n] = -1) and (CtNTArgs[n] < 0) and (CxiPackOf(CtNStr[n]) < 0) then begin
+    p := CxiTParam(CtNStr[n]);
+    if (p >= 0) and (CtDKind[p] = cdkTValueParm) then begin
+      a := CxtBound(p);
+      if (a >= 0) and (CtAKind[a] = 4) and (CxtPackIdx >= 0) and (CxtPackIdx < CtListLen(CtAType[a])) then
+        a := CtListAt(CtAType[a], CxtPackIdx);
+      if (a >= 0) and (CtAKind[a] = 2) then begin
+        Result := CtNode(cnkIntLit, CtNTok[n]);
+        CtNIVal[Result] := CtAVal[a];
+        CtNType[Result] := CxtSubstType(CtDType[p]);
+        if (CtNType[Result] >= 0) and (CtTKind[CtNType[Result]] = ctkPack) then
+          CtNType[Result] := CxtSubstType(CtTSub[CtNType[Result]]);
+        CxiCurScope := saved;
+        if CxtPackIdx < 0 then CxiMapPut(CxiNodeMap, n, Result);
+        Exit;
+      end;
+    end;
+  end;
+  { sizeof...(P) }
+  if CtNKind[n] = cnkSizeofPack then begin
+    cnt := CxiPackOf(CtNStr[n]);
+    if cnt < 0 then begin
+      p := CxiTParam(CtNStr[n]);
+      if p >= 0 then begin
+        a := CxtBound(p);
+        if (a >= 0) and (CtAKind[a] = 4) then cnt := CtListLen(CtAType[a]);
+      end;
+    end;
+    if cnt >= 0 then begin
+      Result := CtNode(cnkIntLit, CtNTok[n]);
+      CtNIVal[Result] := cnt; CtNType[Result] := CtTBuiltin[ctbULong];
+      CxiCurScope := saved;
+      Exit;
+    end;
+  end;
+  { a fold expression: its chain of binary operations }
+  if CtNKind[n] = cnkFold then begin
+    cnt := CxiNodePackLen(CtNA[n]);
+    if cnt >= 0 then begin
+      Result := -1;
+      if CtNIVal[n] = 1 then begin
+        { (... op E) / (I op ... op E): left to right }
+        if CtNB[n] >= 0 then Result := CxiNode(CtNB[n]);
+        for j := 0 to cnt - 1 do begin
+          CxtPackIdx := j; e := CxiNode(CtNA[n]); CxtPackIdx := -1;
+          if Result < 0 then Result := e else Result := CxiBin(CtNOp[n], Result, e, CtNTok[n]);
+        end;
+      end else begin
+        { (E op ...) / (E op ... op I): right to left }
+        if CtNB[n] >= 0 then Result := CxiNode(CtNB[n]);
+        for j := cnt - 1 downto 0 do begin
+          CxtPackIdx := j; e := CxiNode(CtNA[n]); CxtPackIdx := -1;
+          if Result < 0 then Result := e else Result := CxiBin(CtNOp[n], e, Result, CtNTok[n]);
+        end;
+      end;
+      if Result < 0 then begin
+        { an empty pack: && is true, || false, `,` void() }
+        if CtNOp[n] = '&&' then begin Result := CtNode(cnkBoolLit, CtNTok[n]); CtNIVal[Result] := 1; end
+        else if CtNOp[n] = '||' then begin Result := CtNode(cnkBoolLit, CtNTok[n]); CtNIVal[Result] := 0; end
+        else begin
+          Result := CtNode(cnkCast, CtNTok[n]); CtNIVal[Result] := 5;
+          CtNType[Result] := CtTBuiltin[ctbVoid];
+        end;
+      end;
+      CxiCurScope := saved;
+      Exit;
+    end;
+  end;
+  r := CtNode(CtNKind[n], CtNTok[n]);
+  if CxtPackIdx < 0 then CxiMapPut(CxiNodeMap, n, r);
+  Result := r;
+  CtNIVal[r] := CtNIVal[n]; CtNFVal[r] := CtNFVal[n];
+  CtNStr[r] := CtNStr[n]; CtNOp[r] := CtNOp[n]; CtNCat[r] := CtNCat[n];
+  name := CtNStr[n];
+  { an element of a pack of function parameters }
+  if (CtNKind[n] = cnkName) and (CtNQual[n] = -1) and (CxtPackIdx >= 0) and (CxiPackOf(name) >= 0) then
+    CtNStr[r] := name + '#' + CtIntS(CxtPackIdx);
+  CtNType[r] := CxtSubstType(CtNType[n]);
+  CtNType2[r] := CxtSubstType(CtNType2[n]);
+  if CtNTArgs[n] >= 0 then CtNTArgs[r] := CxtSubstArgs(CtNTArgs[n]);
+  if CtNQual[n] >= 0 then CtNQual[r] := CxiNode(CtNQual[n]) else CtNQual[r] := CtNQual[n];
+  if CtNScope[n] >= 0 then CtNScope[r] := CxiScope(CtNScope[n]);
+  if CtNDecl[n] >= 0 then CtNDecl[r] := CxiDecl(CtNDecl[n]);
+  case CtNKind[n] of
+    cnkTypeTrait: if CtNList[n] >= 0 then CtNList[r] := CxtSubstList(CtNList[n]);
+    cnkNew, cnkCompound: CtNList[r] := CxiNodeList(CtNList[n]);
+  else
+    CtNList[r] := CtNList[n];
+  end;
+  CtNA[r] := CxiNode(CtNA[n]);
+  CtNB[r] := CxiNode(CtNB[n]);
+  CtNC[r] := CxiNode(CtNC[n]);
+  CtNKid[r] := CxiChain(CtNKid[n]);
+  CxiCurScope := saved;
+end;
+
+{ a kid chain; an element `e...` expands to one clone per pack element }
+function CxiChain(first: Integer): Integer;
+var k, cnt, j, c, last, i, n: Integer; items: array of Integer;
+begin
+  n := 0; SetLength(items, 0);
+  k := first;
+  while k >= 0 do begin
+    cnt := -1;
+    if (CtNKind[k] = cnkPackExpand) and (CxtPackIdx < 0) then cnt := CxiNodePackLen(CtNA[k]);
+    if cnt >= 0 then begin
+      for j := 0 to cnt - 1 do begin
+        CxtPackIdx := j;
+        c := CxiNode(CtNA[k]);
+        CxtPackIdx := -1;
+        SetLength(items, n + 1); items[n] := c; n := n + 1;
+      end;
+    end else begin
+      SetLength(items, n + 1); items[n] := CxiNode(k); n := n + 1;
+    end;
+    k := CtNNext[k];
+  end;
+  Result := -1; last := -1;
+  for i := 0 to n - 1 do begin
+    c := items[i];
+    if c < 0 then Continue;
+    CtNNext[c] := -1;
+    if last < 0 then Result := c else CtNNext[last] := c;
+    last := c;
+  end;
+end;
+
+{ push the contexts of the instantiated classes enclosing scope s,
+  outermost first; the number pushed }
+function CxtPushEnclosing(s: Integer): Integer;
+var cls: array of Integer; n, i, c, spec, sargs: Integer;
+begin
+  n := 0;
+  SetLength(cls, 0);
+  while s >= 0 do begin
+    if (CtSKind[s] = cskClass) and (CtSOwner[s] >= 0) then begin
+      c := CtSOwner[s];
+      if ((CtDFlags[c] and cdfInstantiated) <> 0) and (CtDPattern[c] >= 0) and
+         (CtDKind[CtDPattern[c]] = cdkTemplate) and (CtDTArgs[c] >= 0) then begin
+        SetLength(cls, n + 1); cls[n] := c; n := n + 1;
+      end;
+    end;
+    s := CtSParent[s];
+  end;
+  for i := n - 1 downto 0 do begin
+    c := cls[i];
+    spec := CxtChooseSpec(CtDPattern[c], CtDTArgs[c], sargs);
+    if (spec >= 0) and (sargs >= 0) then CxtPushCtx(CtDTParams[spec], sargs)
+    else CxtPushCtx(CxtParams(CtDPattern[c]), CtDTArgs[c]);
+  end;
+  Result := n;
+end;
+
+{ the decl holding the body of function decl f: f, or a later declaration
+  of the same entity (an out-of-line definition) }
+function CxiDefinition(f: Integer): Integer;
+var d, p: Integer;
+begin
+  Result := f;
+  if CtDBody[f] >= 0 then Exit;
+  for d := 0 to CtDN - 1 do
+    if (CtDKind[d] = cdkFunc) and (CtDBody[d] >= 0) then begin
+      p := CtDPrev[d];
+      while p >= 0 do begin
+        if p = f then begin Result := d; Exit; end;
+        p := CtDPrev[p];
+      end;
+    end;
+end;
+
+function CxtInstantiateFunc(spec: Integer): Boolean;
+var tmpl, pat, pushed, oldPS, m: Integer;
+begin
+  Result := True;
+  if CtDBody[spec] >= 0 then Exit;
+  Result := False;
+  CxtWhy := '';
+  tmpl := -1;
+  pat := CtDPattern[spec];
+  if pat < 0 then begin CxtWhy := 'not an instance'; Exit; end;
+  if CtDKind[pat] = cdkTemplate then begin
+    tmpl := pat;
+    pat := CtDPattern[tmpl];
+    { a member template of a class template instance: its pattern's }
+    if (pat >= 0) and (CtDKind[pat] = cdkTemplate) then pat := CtDPattern[pat];
+  end;
+  if pat < 0 then begin CxtWhy := 'the template has no pattern'; Exit; end;
+  pat := CxiDefinition(pat);
+  if (CtDBody[pat] < 0) or (CtDInner[pat] < 0) then begin
+    CxtWhy := CtDName[pat] + ' has no definition to instantiate'; Exit;
+  end;
+  if tmpl >= 0 then pushed := CxtPushEnclosing(CtDScope[tmpl]) else pushed := CxtPushEnclosing(CtDScope[spec]);
+  if tmpl >= 0 then begin CxtPushCtx(CxtParams(tmpl), CtDTArgs[spec]); pushed := pushed + 1; end;
+  oldPS := CtDInner[pat];
+  CxiOldPS := oldPS;
+  CxiNewPS := CtScope(CtSKind[oldPS], CtDScope[spec], spec);
+  CxiSpec := spec;
+  SetLength(CxiNodeMap, 0); SetLength(CxiScopeMap, 0); SetLength(CxiDeclMap, 0);
+  CxiPackN := 0;
+  CxtPackIdx := -1;
+  CxiCurScope := oldPS;
+  CtSUsing[CxiNewPS] := CtSUsing[oldPS];
+  m := CtSFirst[oldPS];
+  while m >= 0 do begin
+    if CxiMapAt(CxiDeclMap, m) < 0 then CxiCloneDecl(m, CxiNewPS);
+    m := CtDNextInScope[m];
+  end;
+  CtDInner[spec] := CxiNewPS;
+  CtDBody[spec] := CxiNode(CtDBody[pat]);
+  while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
+  Result := True;
 end;
 
 { ---- partial ordering ([temp.func.order], [temp.deduct.partial]) ---- }

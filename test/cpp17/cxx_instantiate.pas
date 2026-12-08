@@ -1,0 +1,214 @@
+{ Function body instantiation (CxtInstantiateFunc, compiler/cxx_template.inc):
+  pattern bodies built as the parser leaves them, instantiated, and dumped.
+  Each node prints as one line (kind, spelling, type). Each name prints what
+  lookup from its position in the COPY finds (decl kind and type), which
+  shows that the cloned scopes are wired up. The cases:
+    template<class T, int N> T scale(T x) { T r = x * N; return r; }        scale<double, 3>
+    template<class... Ts> long sum(Ts... a)
+      { return sizeof...(Ts) + (a + ... + 0) + f(a...); }                    sum<int, long>
+    template<class T> struct Box { T v; T get() const; };
+    template<class T> T Box<T>::get() const { T t = v; return t; }          Box<int>::get
+  `f` stays unresolved: nothing declares it, and sema resolves calls.
+  sema (workstream A) compiles real templates end to end through this; the
+  rows cpp_function_templates / cpp_class_templates check that against g++. }
+program cxx_instantiate;
+{$mode objfpc}{$H+}
+{$CASESENSITIVE ON}{$NESTEDCOMMENTS ON}  { as compiler.pas compiles it }
+
+{$include ../../compiler/cxx_ast.inc}
+{$include ../../compiler/cxx_template.inc}
+
+var
+  i32, i64, dbl, vd: Integer;
+  CurT: Integer;
+
+function L(const xs: array of Integer): Integer;
+var i: Integer;
+begin
+  Result := CtList(Length(xs));
+  for i := 0 to High(xs) do CtListSet(Result, i, xs[i]);
+end;
+
+function N(kind: Integer): Integer; begin Result := CtNode(kind, 0); end;
+function Name(const s: AnsiString): Integer; begin Result := N(cnkName); CtNStr[Result] := s; end;
+function Lit(v: Int64): Integer; begin Result := N(cnkIntLit); CtNIVal[Result] := v; CtNType[Result] := i32; end;
+function Bin(const op: AnsiString; a, b: Integer): Integer;
+begin Result := N(cnkBinary); CtNOp[Result] := op; CtNA[Result] := a; CtNB[Result] := b; end;
+function Ret(a: Integer): Integer; begin Result := N(cnkReturn); CtNA[Result] := a; end;
+
+function Kids(n: Integer; const ks: array of Integer): Integer;
+var i, last: Integer;
+begin
+  last := -1;
+  for i := 0 to High(ks) do CtAddKid(n, ks[i], last);
+  Result := n;
+end;
+
+{ `T name = init;` in block scope sc: the cnkDeclStmt }
+function VarDecl(sc: Integer; const name: AnsiString; t, init: Integer): Integer;
+var v, vn: Integer;
+begin
+  v := CtDecl(cdkVar, sc, name, 0); CtDType[v] := t; CtDBody[v] := init;
+  vn := N(cnkVarDecl); CtNDecl[vn] := v; CtNA[vn] := init; CtNIVal[vn] := 1;
+  Result := Kids(N(cnkDeclStmt), [vn]);
+end;
+
+function Tmpl(const name: AnsiString): Integer;
+begin
+  CurT := CtDeclScoped(cdkTemplate, CtGlobal, name, 0, cskTemplate);
+  Result := CurT;
+end;
+
+function TP(kind: Integer; const name: AnsiString; idx: Integer; pack: Boolean): Integer;
+begin
+  Result := CtDecl(kind, CtDInner[CurT], name, 0);
+  CtDIndex[Result] := idx;
+  if pack then CtDFlags[Result] := cdfPack;
+end;
+
+function KindName(k: Integer): AnsiString;
+begin
+  case k of
+    cnkCompound: Result := 'compound'; cnkDeclStmt: Result := 'declstmt'; cnkVarDecl: Result := 'vardecl';
+    cnkReturn: Result := 'return'; cnkIntLit: Result := 'int'; cnkBoolLit: Result := 'bool';
+    cnkName: Result := 'name'; cnkBinary: Result := 'binary'; cnkCall: Result := 'call';
+    cnkFold: Result := 'fold'; cnkPackExpand: Result := 'expand'; cnkSizeofPack: Result := 'sizeof...';
+  else
+    Result := 'kind' + CtIntS(k);
+  end;
+end;
+
+function TyS(t: Integer): AnsiString;
+begin
+  if t < 0 then Result := '-' else Result := CtTypeStr(t);
+end;
+
+function DKind(k: Integer): AnsiString;
+begin
+  case k of
+    cdkVar: Result := 'var'; cdkParam: Result := 'param'; cdkField: Result := 'field';
+    cdkFunc: Result := 'func'; cdkTValueParm: Result := 'template-value-param';
+    cdkTTypeParm: Result := 'template-type-param';
+  else
+    Result := 'decl' + CtIntS(k);
+  end;
+end;
+
+{ node n and its subtree; sc is the scope names at n are looked up from }
+procedure Dump(n, depth, sc: Integer);
+var s: AnsiString; k, d: Integer;
+begin
+  if n < 0 then Exit;
+  if CtNScope[n] >= 0 then sc := CtNScope[n];
+  s := StringOfChar(' ', depth * 2) + KindName(CtNKind[n]);
+  if CtNOp[n] <> '' then s := s + ' ' + CtNOp[n];
+  if CtNKind[n] = cnkIntLit then s := s + ' ' + CtIntS(CtNIVal[n]);
+  if CtNKind[n] = cnkSizeofPack then s := s + ' ' + CtNStr[n];
+  if CtNKind[n] = cnkName then begin
+    d := CtLookup(sc, CtNStr[n]);
+    s := s + ' ' + CtNStr[n] + ' -> ';
+    if d < 0 then s := s + 'unresolved' else s := s + DKind(CtDKind[d]) + ' ' + TyS(CtDType[d]);
+  end;
+  if CtNType[n] >= 0 then s := s + ' : ' + TyS(CtNType[n]);
+  if CtNDecl[n] >= 0 then begin
+    d := CtNDecl[n];
+    s := s + ' decl ' + CtDName[d] + ' : ' + TyS(CtDType[d]);
+    if (CtDKind[d] = cdkVar) and (CtDBody[d] <> CtNA[n]) then s := s + ' (init NOT shared)';
+    if CtLookup(sc, CtDName[d]) <> d then s := s + ' (NOT found by lookup)';
+  end;
+  WriteLn(s);
+  Dump(CtNA[n], depth + 1, sc); Dump(CtNB[n], depth + 1, sc); Dump(CtNC[n], depth + 1, sc);
+  k := CtNKid[n];
+  while k >= 0 do begin Dump(k, depth + 1, sc); k := CtNNext[k]; end;
+end;
+
+procedure Show(const title: AnsiString; spec: Integer);
+var m: Integer;
+begin
+  WriteLn('== ', title);
+  if not CxtInstantiateFunc(spec) then begin WriteLn('refused: ', CxtWhy); Exit; end;
+  WriteLn('type ', TyS(CtDType[spec]));
+  m := CtSFirst[CtDInner[spec]];
+  while m >= 0 do begin
+    WriteLn('param ', CtDName[m], ' : ', TyS(CtDType[m]));
+    m := CtDNextInScope[m];
+  end;
+  if CtSParent[CtDInner[spec]] >= 0 then begin
+    m := CtSOwner[CtSParent[CtDInner[spec]]];
+    if m >= 0 then WriteLn('parameter scope in ', CtDName[m]) else WriteLn('parameter scope in the global scope');
+  end;
+  Dump(CtDBody[spec], 0, CtDInner[spec]);
+  WriteLn('again ', CxtInstantiateFunc(spec));
+end;
+
+var
+  tS, pT, pN, fS, ps, blk, x, tSum, pTs, fSum, a, tBox, pBT, box, bscope, get, tDef, pDT, def, dps, dblk, inst, m, fold, call, ex: Integer;
+
+begin
+  CtReset;
+  i32 := CtTBuiltin[ctbInt]; i64 := CtTBuiltin[ctbLong]; dbl := CtTBuiltin[ctbDouble]; vd := CtTBuiltin[ctbVoid];
+
+  { template<class T, int N> T scale(T x) { T r = x * N; return r; } }
+  tS := Tmpl('scale');
+  pT := TP(cdkTTypeParm, 'T', 0, False);
+  pN := TP(cdkTValueParm, 'N', 1, False); CtDType[pN] := i32;
+  fS := CtDeclScoped(cdkFunc, CtDInner[tS], 'scale', 0, cskFunc);
+  CtDType[fS] := CtTyFunc(CtTyTParam(pT), L([CtTyTParam(pT)]), 0, 0, 0);
+  CtDPattern[tS] := fS;
+  ps := CtDInner[fS];
+  x := CtDecl(cdkParam, ps, 'x', 0); CtDType[x] := CtTyTParam(pT);
+  blk := CtScope(cskBlock, ps, -1);
+  CtDBody[fS] := Kids(N(cnkCompound), [VarDecl(blk, 'r', CtTyTParam(pT), Bin('*', Name('x'), Name('N'))), Ret(Name('r'))]);
+  CtNScope[CtDBody[fS]] := blk;
+  Show('scale<double, 3>', CxtSpecialize(tS, L([CtArg(1, dbl, -1, -1, 0), CtArg(2, i32, -1, -1, 3)])));
+
+  { template<class... Ts> long sum(Ts... a) { return sizeof...(Ts) + (a + ... + 0) + f(a...); } }
+  tSum := Tmpl('sum');
+  pTs := TP(cdkTTypeParm, 'Ts', 0, True);
+  fSum := CtDeclScoped(cdkFunc, CtDInner[tSum], 'sum', 0, cskFunc);
+  CtDType[fSum] := CtTyFunc(i64, L([CtTyPack(CtTyTParam(pTs))]), 0, 0, 0);
+  CtDPattern[tSum] := fSum;
+  ps := CtDInner[fSum];
+  a := CtDecl(cdkParam, ps, 'a', 0); CtDType[a] := CtTyPack(CtTyTParam(pTs));
+  blk := CtScope(cskBlock, ps, -1);
+  fold := N(cnkFold); CtNOp[fold] := '+'; CtNA[fold] := Name('a'); CtNB[fold] := Lit(0);
+  ex := N(cnkPackExpand); CtNA[ex] := Name('a');
+  call := Kids(N(cnkCall), [ex]); CtNA[call] := Name('f');
+  m := N(cnkSizeofPack); CtNStr[m] := 'Ts';
+  CtDBody[fSum] := Kids(N(cnkCompound), [Ret(Bin('+', Bin('+', m, fold), call))]);
+  CtNScope[CtDBody[fSum]] := blk;
+  Show('sum<int, long>', CxtSpecialize(tSum, L([CtArg(4, L([CtArg(1, i32, -1, -1, 0), CtArg(1, i64, -1, -1, 0)]), -1, -1, 0)])));
+
+  { template<class T> struct Box { T v; T get() const; }; }
+  tBox := Tmpl('Box');
+  pBT := TP(cdkTTypeParm, 'T', 0, False);
+  box := CtDeclScoped(cdkClass, CtDInner[tBox], 'Box', 0, cskClass);
+  CtDPattern[tBox] := box;
+  bscope := CtDInner[box];
+  m := CtDecl(cdkField, bscope, 'v', 0); CtDType[m] := CtTyTParam(pBT);
+  get := CtDeclScoped(cdkFunc, bscope, 'get', 0, cskFunc);
+  CtDType[get] := CtTyFunc(CtTyTParam(pBT), L([]), 0, CtCvConst, 0);
+  { template<class T> T Box<T>::get() const { T t = v; return t; } : out of line,
+    its own template scope and T, linked to the member by CtDPrev }
+  tDef := CtDeclScoped(cdkTemplate, CtGlobal, 'get', 0, cskTemplate);
+  pDT := CtDecl(cdkTTypeParm, CtDInner[tDef], 'T', 0); CtDIndex[pDT] := 0;
+  def := CtDeclScoped(cdkFunc, CtDInner[tDef], 'get', 0, cskFunc);
+  CtDType[def] := CtTyFunc(CtTyTParam(pDT), L([]), 0, CtCvConst, 0);
+  CtDPrev[def] := get;
+  dps := CtDInner[def];
+  dblk := CtScope(cskBlock, dps, -1);
+  CtDBody[def] := Kids(N(cnkCompound), [VarDecl(dblk, 't', CtTyTParam(pDT), Name('v')), Ret(Name('t'))]);
+  CtNScope[CtDBody[def]] := dblk;
+  inst := CxtInstantiateClass(tBox, L([CtArg(1, i32, -1, -1, 0)]));
+  m := CtSFirst[CtDInner[inst]];
+  while (m >= 0) and (CtDName[m] <> 'get') do m := CtDNextInScope[m];
+  Show('Box<int>::get', m);
+
+  { a template without a definition }
+  tS := Tmpl('decl_only');
+  pT := TP(cdkTTypeParm, 'T', 0, False);
+  fS := CtDeclScoped(cdkFunc, CtDInner[tS], 'decl_only', 0, cskFunc);
+  CtDType[fS] := CtTyFunc(vd, L([CtTyTParam(pT)]), 0, 0, 0);
+  CtDPattern[tS] := fS;
+  Show('decl_only<int>', CxtSpecialize(tS, L([CtArg(1, i32, -1, -1, 0)])));
+end.

@@ -20618,6 +20618,9 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/cpp17/abi_bridge_vtt.pas $(TESTTMP)/abi_bridge_vtt > /dev/null
 	$(TESTTMP)/abi_bridge_vtt | LC_ALL=C sort -s -k1,1 | diff -u test/cpp17/abi_bridge_vtt.expected -
 	grep '^_Z' test/cpp17/abi_bridge_vtt.expected | grep -vxFf test/cpp17/abi_vtt.expected | diff /dev/null -
+	@# C++ template body instantiation (CxtInstantiateFunc, cxx_template.inc): value parameters, packs, folds, out-of-line members
+	./$(COMPILER) test/cpp17/cxx_instantiate.pas $(TESTTMP)/cxx_instantiate > /dev/null
+	$(TESTTMP)/cxx_instantiate | diff -u test/cpp17/cxx_instantiate.expected -
 	@# static members and namespaces, equal to g++
 	./$(COMPILER) test/cpp_static_namespace.cpp $(TESTTMP)/cpp_statns > /dev/null
 	@if g++ -w -o $(TESTTMP)/cpp_statns_gxx test/cpp_static_namespace.cpp 2>/dev/null; then \
