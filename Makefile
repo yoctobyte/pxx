@@ -30737,6 +30737,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_cxxrt_basic.c $(TESTTMP)/c_cxxrt26
 	@g++ -std=c++17 -w -o $(TESTTMP)/c_cxxrt26_gxx test/cxx/cxxrt_basic.cpp
 	tools/expect_same.sh c_cxxrt26 "$$(timeout 20 $(TESTTMP)/c_cxxrt26 2>&1)" "$$(timeout 20 $(TESTTMP)/c_cxxrt26_gxx 2>&1)"
+	# every way to std::terminate (noexcept escape, no handler, terminate in a handler, none active,
+	# rethrow with nothing caught): stderr text and exit status as g++'s
+	./$(COMPILER) test/c_cxxrt_terminate.c $(TESTTMP)/c_cxxrtterm26
+	@g++ -std=c++17 -w -o $(TESTTMP)/c_cxxrtterm26_gxx test/cxx/cxxrt_terminate.cpp
+	tools/expect_same.sh c_cxxrtterm26 "$$(for k in 0 1 2 3 4 5; do timeout 20 $(TESTTMP)/c_cxxrtterm26 $$k 2>&1; echo rc=$$?; done)" "$$(for k in 0 1 2 3 4 5; do timeout 20 $(TESTTMP)/c_cxxrtterm26_gxx $$k 2>&1; echo rc=$$?; done)"
 	# malloc/calloc/realloc return NULL + ENOMEM when the heap cannot grow (64-bit sizes)
 	./$(COMPILER) test/c_malloc_null.c $(TESTTMP)/c_mallocnull26
 	@gcc -w -o $(TESTTMP)/c_mallocnull26_gcc test/c_malloc_null.c

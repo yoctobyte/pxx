@@ -38,6 +38,9 @@ summary: "lib/cxxrt: C++ exceptions on setjmp/longjmp for the C++17 frontend (wo
     the new-handler loop and std::bad_alloc.
 - `lib/cxxrt/stdc++.h`: the libstdc++ names used, declared from the Itanium
   ABI and `nm -D`; the file name binds them to libstdc++.so.6.
+- noexcept (pxx_cxx_noexcept_violation, lowering in pxx_cxxrt.h) and
+  std::terminate interposed, so it reports this runtime's exception. Row
+  c_cxxrtterm26: six ways to terminate, stderr and status as g++'s.
 - Row c_cxxrt26: test/c_cxxrt_basic.c, eight scenarios lowered by hand,
   against g++'s build of test/cxx/cxxrt_basic.cpp. It also matches when gcc
   builds the C.
@@ -53,8 +56,6 @@ instead-of-returning-null).
   (`__class_type_info`, `__si_class_type_info`, `__vmi_class_type_info`
   vtables + 16) and per-type destructor thunks. Locals a handler reads after
   the try body changed them must be `volatile`.
-- noexcept functions: a throw escaping one must terminate (a try frame
-  around the body that calls pxx_cxx_terminate).
 - Threads: the state is `_Thread_local`; not yet exercised.
 - Not interposed (still libstdc++'s own unwinder, so uncatchable here):
   std::ios_base::failure, system_error, future_error, regex_error.

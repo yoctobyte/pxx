@@ -123,6 +123,19 @@ void pxx_cxx_terminate(void)
   abort();
 }
 
+/* A throw reached the frame around a noexcept function's body. */
+void pxx_cxx_noexcept_violation(void)
+{
+  if (pxx_cxx_st.propagating) pxx_cxx_terminate_with(pxx_cxx_st.propagating);
+  pxx_cxx_terminate();
+}
+
+/* std::terminate(): ours, so the library's own calls and the program's report
+   the exception THIS runtime is handling (libstdc++'s handler reads its own
+   globals, which this runtime never touches, and would say "without an
+   active exception"). */
+void _ZSt9terminatev(void) { pxx_cxx_terminate(); }
+
 /* Run the destructors registered since f began, finish the handlers that the
    jump abandons, pop to f's parent and jump to f. */
 static void pxx_cxx_propagate(pxx_cxx_rec *r) __attribute__((noreturn));

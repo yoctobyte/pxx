@@ -43,6 +43,15 @@
                   pxx_cxx_throw(p, &_ZTI1E, E_dtor_thunk);
    throw;     ->  pxx_cxx_rethrow();
 
+   A noexcept function's body (a throw escaping it terminates):
+
+     { pxx_cxx_frame f_;
+       if (setjmp(f_.jb) == 0) { pxx_cxx_try_enter(&f_); ...body...; pxx_cxx_try_leave(&f_); }
+       else pxx_cxx_noexcept_violation(); }
+
+   A `return` from inside any try body must call pxx_cxx_try_leave first
+   (and pop the cleanups it passes), as the normal end does.
+
    Known imperfection (accepted in the plan): a throw that crosses frames
    INSIDE libstdc++.so skips their destructors. Errors the library raises
    through std::__throw_* become throws of this runtime (lib/cxxrt defines
@@ -87,5 +96,6 @@ void pxx_cxx_cleanup_pop(pxx_cxx_cleanup *c, int run);
 void *pxx_cxx_current_exception(void);
 int pxx_cxx_uncaught_exceptions(void);
 void pxx_cxx_terminate(void) __attribute__((noreturn));
+void pxx_cxx_noexcept_violation(void) __attribute__((noreturn));
 
 #endif
