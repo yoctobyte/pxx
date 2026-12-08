@@ -4147,7 +4147,9 @@ procedure ParseConstSection(clsCi, clsVis: Integer; isResStr: Boolean);
   gets parsed by a NESTED on-demand unit compile fired mid-value — that nested
   ParseConstSection(-1,..) sets the global to -1 for its own duration and restores
   ours after (bug-pascal-class-const-visibility, C-frontend crtl-autopull leak). }
-var name: AnsiString; v: Int64;
+var tcK, tcDepth: Integer;   { dyn-array typed const -> var, see the loop head }
+    tcIns: array[0..0] of TRawToken;
+    name: AnsiString; v: Int64;
     cTk, cElemTk: TTypeKind; cLo, cHi, cIdx, cElem, cClassIdx: Integer;
     cSem: Integer;   { typed const of an enum type: its enum index, else -1 }
     cOrdIdx: Integer;   { the sym just added for a folded ENUM const, to stamp SymSemId on }
@@ -4212,6 +4214,49 @@ begin
         (not CaseEqual(CurTok.SVal, 'label')) and
         (not CaseEqual(CurTok.SVal, 'finalization')) do
   begin
+    { A TYPED CONST OF A DYNAMIC ARRAY -- `ce: array of LongInt = nil`,
+      `= (1, 2, 3)`, or through a named dyn type / `specialize TArray<T>` --
+      is, in FPC, an initialised writable variable, and pxx already has that:
+      the var-section initialiser. So at unit or program level the
+      declaration is handed to the var section by rewriting the tokens:
+      `const a = 1; ce: T = x; b = 2;` reads as `const a = 1; var ce: T = x;
+      const b = 2;`. Routine-local typed consts are STATIC (they keep their
+      value across calls), which a local var is not, so those keep today's
+      answer; so do class consts and resourcestrings. fpc 3.2.2 prints 0 and
+      3 for the two forms; pxx refused the inline one (`expected '[' before
+      'of'`) and typed the TArray one as Integer.
+      bug-p-a-typed-const-of-an-inline-specialize-tarray-is-an-unknown-type }
+    if (clsCi < 0) and (not isResStr) and (CurProc < 0) and
+       (TokPos + 2 < TokCount) and (Tokens[TokPos].Kind = tkColon) and
+       (((Tokens[TokPos + 1].Kind = tkArray) and (Tokens[TokPos + 2].Kind = tkOf)) or
+        ((Tokens[TokPos + 1].Kind = tkIdent) and (Tokens[TokPos + 2].Kind = tkEq) and
+         (FindArrayType(GetTokenStrFromRaw(Tokens[TokPos + 1].SOffset,
+                                           Tokens[TokPos + 1].SLen)) >= 0) and
+         ArrTypeIsDyn[FindArrayType(GetTokenStrFromRaw(Tokens[TokPos + 1].SOffset,
+                                                       Tokens[TokPos + 1].SLen))])) then
+    begin
+      tcK := TokPos; tcDepth := 0;
+      while (tcK < TokCount) and
+            not ((Tokens[tcK].Kind = tkSemicolon) and (tcDepth = 0)) do
+      begin
+        if (Tokens[tcK].Kind = tkLParen) or (Tokens[tcK].Kind = tkLBrack) then Inc(tcDepth)
+        else if (Tokens[tcK].Kind = tkRParen) or (Tokens[tcK].Kind = tkRBrack) then Dec(tcDepth);
+        Inc(tcK);
+      end;
+      if (tcK + 2 < TokCount) and (Tokens[tcK + 1].Kind = tkIdent) and
+         ((Tokens[tcK + 2].Kind = tkEq) or (Tokens[tcK + 2].Kind = tkColon)) then
+      begin
+        tcIns[0].Kind := tkConst; tcIns[0].IVal := 0; tcIns[0].Line := Tokens[tcK].Line;
+        tcIns[0].SOffset := 0; tcIns[0].SLen := 0;
+        InsertTokens(tcK + 1, tcIns, 1);
+      end;
+      Dec(TokPos);
+      tcIns[0].Kind := tkVar; tcIns[0].IVal := 0; tcIns[0].Line := Tokens[TokPos].Line;
+      tcIns[0].SOffset := 0; tcIns[0].SLen := 0;
+      InsertTokens(TokPos, tcIns, 1);
+      Next;   { CurTok is now `var`: this section ends, the var section takes it }
+      Break;
+    end;
     name := CurTok.SVal; Next;
     { a const after a var, string const, set const or type of the same name
       (the var-first order is checked in ParseVarSection). Renamed after the

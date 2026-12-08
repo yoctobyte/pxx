@@ -4836,6 +4836,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/stvar26d | diff -u test/test_specialize_tarray_of_a_program_type_in_a_var_section.expected -
 	./$(COMPILER) test/test_nested_element_lists_into_dynamic_arrays.pas $(TESTTMP)/nelist26 > /dev/null
 	$(TESTTMP)/nelist26 | diff -u test/test_nested_element_lists_into_dynamic_arrays.expected -
+	./$(COMPILER) test/test_typed_const_of_a_dynamic_array.pas $(TESTTMP)/tcdyn26 > /dev/null
+	$(TESTTMP)/tcdyn26 | diff -u test/test_typed_const_of_a_dynamic_array.expected -
+	./$(COMPILER) test/test_typed_const_of_a_dynamic_array_delphi.pas $(TESTTMP)/tcdynd26 > /dev/null
+	$(TESTTMP)/tcdynd26 | diff -u test/test_typed_const_of_a_dynamic_array_delphi.expected -
 	./$(COMPILER) --target=wasm32 test/a_raise_inside_a_variant_operator_in_a_write_is_caught.pas $(TESTTMP)/vrw26.wasm > /dev/null
 	tools/run_target.sh wasm32 $(TESTTMP)/vrw26.wasm | diff -u test/a_raise_inside_a_variant_operator_in_a_write_is_caught.expected -
 	# PWideChar -> UnicodeString length, AnsiString(w) narrowing. fpc 3.2.2.

@@ -2843,7 +2843,16 @@ begin
   while i + 2 < TokCount do
   begin
     if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkLt) and
-       TokenCaseEqual(i, nm) and (PasSrcOfTok(i) = here) then
+       TokenCaseEqual(i, nm) and (PasSrcOfTok(i) = here) and
+       { A TYPED CONST has the same shape -- `ce: specialize TArray<LongInt> =
+         nil`, Delphi's `ce: TArray<LongInt> = nil` -- and is a USE. A
+         declaration follows `type`, `;` or `generic`, never `:` or
+         `specialize`; without this the const read as the program declaring
+         its own TArray, the ambient desugar sweep was skipped for the whole
+         file, and every use became `unknown type: specialize`.
+         bug-p-a-typed-const-of-an-inline-specialize-tarray-is-an-unknown-type }
+       not ((i > 0) and ((Tokens[i - 1].Kind = tkColon) or
+                         TokenCaseEqual(i - 1, 'specialize'))) then
     begin
       { walk the `<...>` group; a parameter list may carry `,` `;` `:`, the
         `class`/`record` constraint keywords and nested `<`, and nothing else.
