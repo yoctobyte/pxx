@@ -4447,6 +4447,7 @@ var
   InlineBodyHasCall  : array of Boolean; { retained body contains a call — the splice must temp-capture EVERY arg (a direct-substituted pure arg would otherwise be re-read after the inner call's side effects) }
   FrameIntrinsicUsed : Boolean; { the unit named get_frame / get_pc_addr / get_caller_stackinfo anywhere. Those intrinsics read the LIVE saved-fp chain, so the number of physical frames between a walker and its target is observable — inlining a routine deletes a frame and silently shifts every walk that passes through it (bug: test_stack_frame_intrinsics_b270 at -O3, per-site return addresses collapsed to one). Set at parse, read at the IR inline gate: known for the whole unit by then, so it is order-independent. }
   ProcFrameSensitive : array of Boolean; { this proc itself uses a frame intrinsic — never inline it, its walk is anchored to its own frame }
+  Cxx17Ast : Boolean;  { --cxx17-ast: parse a C++ file with the C++17 frontend, print its declarations, exit }
   DumpCpp : Boolean;  { --dump-cpp: print the C-preprocessed source to stdout and exit }
   NoStdInc : Boolean;  { -nostdinc: do not auto-search pxx's crtl headers nor the /usr/include host fallback }
   NoHostInc : Boolean; { --no-host-include / PXX_NO_HOST_INCLUDE=1: crtl and -I only, no /usr/include fallback (what a target without host headers sees). feature-c-no-host-include }

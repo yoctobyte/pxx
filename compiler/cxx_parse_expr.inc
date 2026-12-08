@@ -1,0 +1,1255 @@
+{ ============================================================================
+  cxx_parse_expr.inc -- the C++17 parser, part 2: expressions and statements.
+  See cxx_parse.inc.
+  ============================================================================ }
+
+var
+  CpNoGt: Integer;        { > 0: inside a template argument list, `>` closes it }
+
+function CpParseCompound(newScope: Boolean): Integer; forward;
+function CpParseStatement: Integer; forward;
+function CpParseSimpleDecl(asStmt: Boolean): Integer; forward;
+function CpParseInitializer(d: Integer; var style: Int64): Integer; forward;
+function CpParseLambda: Integer; forward;
+function CpParseBraced: Integer; forward;
+
+function CpBin(const op: AnsiString; a, b, tok: Integer): Integer;
+begin
+  Result := CtNode(cnkBinary, tok);
+  CtNOp[Result] := op; CtNA[Result] := a; CtNB[Result] := b;
+end;
+
+{ ---------------------------------------------------------------- literals }
+
+function CpHexVal(c: Char): Integer;
+begin
+  if (c >= '0') and (c <= '9') then Result := Ord(c) - Ord('0')
+  else if (c >= 'a') and (c <= 'f') then Result := Ord(c) - Ord('a') + 10
+  else if (c >= 'A') and (c <= 'F') then Result := Ord(c) - Ord('A') + 10
+  else Result := -1;
+end;
+
+function CpIntLit(const s: AnsiString; tok: Integer): Integer;
+var i, base, dv, nL: Integer; v: QWord; isU, isFloat: Boolean; digits: AnsiString;
+begin
+  { a float? }
+  isFloat := False;
+  if (Length(s) > 1) and ((s[2] = 'x') or (s[2] = 'X')) then
+  begin
+    for i := 1 to Length(s) do if (s[i] = '.') or (s[i] = 'p') or (s[i] = 'P') then isFloat := True;
+  end
+  else
+    for i := 1 to Length(s) do if (s[i] = '.') or (s[i] = 'e') or (s[i] = 'E') then isFloat := True;
+  if isFloat then
+  begin
+    Result := CtNode(cnkFloatLit, tok);
+    CtNStr[Result] := s;
+    i := Length(s);
+    if (s[i] = 'f') or (s[i] = 'F') then CtNType[Result] := CtTBuiltin[ctbFloat]
+    else if (s[i] = 'l') or (s[i] = 'L') then CtNType[Result] := CtTBuiltin[ctbLDouble]
+    else CtNType[Result] := CtTBuiltin[ctbDouble];
+    Exit;
+  end;
+  digits := '';
+  for i := 1 to Length(s) do if s[i] <> '''' then digits := digits + s[i];
+  base := 10; i := 1;
+  if (Length(digits) > 1) and (digits[1] = '0') and ((digits[2] = 'x') or (digits[2] = 'X')) then begin base := 16; i := 3; end
+  else if (Length(digits) > 1) and (digits[1] = '0') and ((digits[2] = 'b') or (digits[2] = 'B')) then begin base := 2; i := 3; end
+  else if (Length(digits) > 1) and (digits[1] = '0') then begin base := 8; i := 2; end;
+  v := 0;
+  while i <= Length(digits) do
+  begin
+    dv := CpHexVal(digits[i]);
+    if (dv < 0) or (dv >= base) then Break;
+    v := v * QWord(base) + QWord(dv);
+    Inc(i);
+  end;
+  isU := False; nL := 0;
+  while i <= Length(digits) do
+  begin
+    if (digits[i] = 'u') or (digits[i] = 'U') then isU := True
+    else if (digits[i] = 'l') or (digits[i] = 'L') then Inc(nL);
+    Inc(i);
+  end;
+  Result := CtNode(cnkIntLit, tok);
+  CtNIVal[Result] := Int64(v);
+  { [lex.icon]: the first type that holds the value; a non-decimal literal
+    may also take the unsigned type of each rank }
+  if (nL = 0) and not isU and (v <= $7FFFFFFF) then CtNType[Result] := CtTBuiltin[ctbInt]
+  else if (nL = 0) and (isU or (base <> 10)) and (v <= $FFFFFFFF) then CtNType[Result] := CtTBuiltin[ctbUInt]
+  else if (nL <= 1) and not isU and (v <= QWord($7FFFFFFFFFFFFFFF)) then CtNType[Result] := CtTBuiltin[ctbLong]
+  else if (nL <= 1) and (isU or (base <> 10)) then CtNType[Result] := CtTBuiltin[ctbULong]
+  else if not isU and (v <= QWord($7FFFFFFFFFFFFFFF)) then CtNType[Result] := CtTBuiltin[ctbLLong]
+  else CtNType[Result] := CtTBuiltin[ctbULLong];
+end;
+
+{ one (possibly escaped) character of a literal body at s[i]; advances i }
+function CpUnescape(const s: AnsiString; var i: Integer): Int64;
+var c: Char; v: Int64; n: Integer;
+begin
+  c := s[i];
+  if c <> '\' then begin Result := Ord(c); Inc(i); Exit; end;
+  Inc(i);
+  c := s[i];
+  Inc(i);
+  case c of
+    'n': Result := 10; 't': Result := 9; 'r': Result := 13; 'a': Result := 7;
+    'b': Result := 8; 'f': Result := 12; 'v': Result := 11; 'e': Result := 27;
+    '0'..'7':
+      begin
+        v := Ord(c) - Ord('0'); n := 1;
+        while (n < 3) and (i <= Length(s)) and (s[i] >= '0') and (s[i] <= '7') do
+        begin
+          v := v * 8 + Ord(s[i]) - Ord('0'); Inc(i); Inc(n);
+        end;
+        Result := v;
+      end;
+    'x':
+      begin
+        v := 0;
+        while (i <= Length(s)) and (CpHexVal(s[i]) >= 0) do begin v := v * 16 + CpHexVal(s[i]); Inc(i); end;
+        Result := v;
+      end;
+    'u', 'U':
+      begin
+        v := 0;
+        if c = 'u' then n := 4 else n := 8;
+        while (n > 0) and (i <= Length(s)) and (CpHexVal(s[i]) >= 0) do
+        begin
+          v := v * 16 + CpHexVal(s[i]); Inc(i); Dec(n);
+        end;
+        Result := v;
+      end;
+  else
+    Result := Ord(c);
+  end;
+end;
+
+{ UTF-8 bytes of a code point (for u8 / plain strings with \u escapes) }
+function CpUtf8(cp: Int64): AnsiString;
+begin
+  if cp < $80 then Result := Chr(cp)
+  else if cp < $800 then Result := Chr($C0 or (cp shr 6)) + Chr($80 or (cp and $3F))
+  else if cp < $10000 then
+    Result := Chr($E0 or (cp shr 12)) + Chr($80 or ((cp shr 6) and $3F)) + Chr($80 or (cp and $3F))
+  else
+    Result := Chr($F0 or (cp shr 18)) + Chr($80 or ((cp shr 12) and $3F)) +
+              Chr($80 or ((cp shr 6) and $3F)) + Chr($80 or (cp and $3F));
+end;
+
+function CpCharLit(const s: AnsiString; tok: Integer): Integer;
+var i: Integer; v: Int64; pre: AnsiString;
+begin
+  i := 1; pre := '';
+  while s[i] <> '''' do begin pre := pre + s[i]; Inc(i); end;
+  Inc(i);
+  v := CpUnescape(s, i);
+  Result := CtNode(cnkCharLit, tok);
+  CtNIVal[Result] := v;
+  if pre = 'L' then CtNType[Result] := CtTBuiltin[ctbWChar]
+  else if pre = 'u' then CtNType[Result] := CtTBuiltin[ctbChar16]
+  else if pre = 'U' then CtNType[Result] := CtTBuiltin[ctbChar32]
+  else if pre = 'u8' then CtNType[Result] := CtTBuiltin[ctbChar8]
+  else
+  begin
+    if v > 127 then v := v - 256;   { plain char is signed on x86-64 }
+    CtNIVal[Result] := v;
+    CtNType[Result] := CtTBuiltin[ctbChar];
+  end;
+end;
+
+{ adjacent string literals concatenate; the widest prefix wins. The node
+  stores the BYTES for narrow strings, and code units as 4-byte little-endian
+  groups for wide ones (CtNIVal = unit width) }
+function CpStrLit: Integer;
+var s, body, pre, outS: AnsiString; i, width, tok: Integer; v: Int64; units: array of Int64; n, k: Integer;
+begin
+  tok := CpP;
+  n := 0; SetLength(units, 64);
+  width := 1;
+  while CpKind = CXK_STR do
+  begin
+    s := CpTok;
+    i := 1; pre := '';
+    while s[i] <> '"' do begin pre := pre + s[i]; Inc(i); end;
+    if pre = 'L' then width := 4 else if pre = 'U' then width := 4
+    else if (pre = 'u') and (width < 2) then width := 2;
+    body := Copy(s, i + 1, Length(s) - i - 1);
+    i := 1;
+    while i <= Length(body) do
+    begin
+      v := CpUnescape(body, i);
+      if n >= Length(units) then SetLength(units, n * 2);
+      units[n] := v;
+      Inc(n);
+    end;
+    CpNext;
+  end;
+  Result := CtNode(cnkStrLit, tok);
+  CtNIVal[Result] := width;
+  outS := '';
+  if width = 1 then
+  begin
+    for k := 0 to n - 1 do
+      if units[k] > 255 then outS := outS + CpUtf8(units[k]) else outS := outS + Chr(units[k]);
+    CtNType[Result] := CtTyArray(CtTyCv(CtTBuiltin[ctbChar], CtCvConst), Length(outS) + 1);
+  end
+  else
+  begin
+    for k := 0 to n - 1 do
+      outS := outS + Chr(units[k] and $FF) + Chr((units[k] shr 8) and $FF) +
+              Chr((units[k] shr 16) and $FF) + Chr((units[k] shr 24) and $FF);
+    if width = 2 then CtNType[Result] := CtTyArray(CtTyCv(CtTBuiltin[ctbChar16], CtCvConst), n + 1)
+    else CtNType[Result] := CtTyArray(CtTyCv(CtTBuiltin[ctbWChar], CtCvConst), n + 1);
+  end;
+  CtNStr[Result] := outS;
+end;
+
+{ ---------------------------------------------------------------- template args }
+
+{ after `<`: type or expression arguments up to the closing `>` }
+function CpParseTemplateArgs: Integer;
+var items: array of Integer; n, a, e, t, save: Integer; isPack: Boolean;
+begin
+  n := 0;
+  SetLength(items, 4);
+  Inc(CpNoGt);
+  while not (CpIs('>') or CpIs('>>') or CpIs('>=') or CpIs('>>=')) do
+  begin
+    if CpStartsType then
+    begin
+      save := CpP;
+      t := CpParseTypeId;
+      { `T...` and `Ts&...` }
+      isPack := CpAccept('...');
+      if isPack then t := CtTyPack(t);
+      a := CtArg(1, t, -1, -1, 0);
+      { a type that turned out to be followed by an operator was an expression }
+      if not (CpIs(',') or CpIs('>') or CpIs('>>') or CpIs('>=') or CpIs('>>=')) then
+      begin
+        CpP := save;
+        e := CpParseAssignExpr;
+        if CpAccept('...') then
+        begin
+          t := CtNode(cnkPackExpand, CtNTok[e]); CtNA[t] := e; e := t;
+        end;
+        a := CtArg(2, -1, e, -1, 0);
+      end;
+    end
+    else
+    begin
+      e := CpParseAssignExpr;
+      if CpAccept('...') then
+      begin
+        t := CtNode(cnkPackExpand, CtNTok[e]); CtNA[t] := e; e := t;
+      end;
+      a := CtArg(2, -1, e, -1, 0);
+      if CtNKind[e] = cnkIntLit then CtAVal[a] := CtNIVal[e];
+    end;
+    if n >= Length(items) then SetLength(items, n * 2);
+    items[n] := a;
+    Inc(n);
+    if not CpAccept(',') then Break;
+  end;
+  Dec(CpNoGt);
+  CpExpectGt;
+  Result := CtListFrom(items, n);
+end;
+
+{ ---------------------------------------------------------------- primary }
+
+{ an id-expression: qualified names, template-ids, operator names, ~X }
+function CpParseIdExpr: Integer;
+var n, sc, dep, d: Integer; nm: TCpName; s: AnsiString;
+begin
+  n := CtNode(cnkName, CpP);
+  sc := CpParseQualifier(dep);
+  if sc = -2 then
+  begin
+    CtNType2[n] := dep;     { dependent qualifier: resolved at instantiation }
+    CtNQual[n] := -2;
+  end
+  else
+    CtNQual[n] := sc;
+  CpAccept('template');
+  if CpIs('operator') or CpIs('~') then
+  begin
+    CpParseDeclName(nm);
+    CtNStr[n] := nm.Ident;
+    if nm.IsConv then CtNType[n] := nm.ConvTy;
+    Result := n;
+    Exit;
+  end;
+  if not CpIsIdent then CpError('expected a name');
+  s := CpTok;
+  CtNStr[n] := s;
+  CtNTok[n] := CpP;
+  CpNext;
+  if CpIs('<') then
+  begin
+    if sc >= 0 then d := CpLookupIn(sc, s)
+    else if sc = -2 then d := -1
+    else d := CpLookup(s);
+    if CpDeclIsTemplate(d) or ((sc = -2) and (CtNKind[n] = cnkName) and
+       (CxTokS[CpP - 2] = 'template')) then
+    begin
+      CpNext;
+      CtNTArgs[n] := CpParseTemplateArgs;
+    end;
+  end;
+  Result := n;
+end;
+
+{ `(` ... `)` already past `(`: call or init arguments; pack expansions allowed }
+procedure CpParseArgs(n: Integer; const closer: AnsiString);
+var last, e, t: Integer;
+begin
+  last := -1;
+  Inc(CpNoGt, 0);
+  while not CpIs(closer) do
+  begin
+    if CpIs('{') then e := CpParseBraced
+    else e := CpParseAssignExpr;
+    if CpAccept('...') then
+    begin
+      t := CtNode(cnkPackExpand, CtNTok[e]); CtNA[t] := e; e := t;
+    end;
+    CtAddKid(n, e, last);
+    if not CpAccept(',') then Break;
+  end;
+  CpExpect(closer);
+end;
+
+function CpParseBraced: Integer;
+var n: Integer; st: Int64;
+begin
+  n := CtNode(cnkInitList, CpP);
+  CpExpect('{');
+  st := 0;
+  CpParseArgs(n, '}');
+  Result := n;
+end;
+
+function CpParseCastLike(kind: Integer): Integer;
+var n: Integer;
+begin
+  n := CtNode(cnkCast, CpP);
+  CtNIVal[n] := kind;
+  CpNext;
+  CpExpect('<');
+  Inc(CpNoGt);
+  CtNType[n] := CpParseTypeId;
+  Dec(CpNoGt);
+  CpExpectGt;
+  CpExpect('(');
+  CtNA[n] := CpParseExpr;
+  CpExpect(')');
+  Result := n;
+end;
+
+function CpParsePrimary: Integer;
+var s: AnsiString; n, t, save, k, last: Integer; isFold: Boolean;
+begin
+  s := CpTok;
+  case CpKind of
+    CXK_NUM: begin Result := CpIntLit(s, CpP); CpNext; Exit; end;
+    CXK_CHR: begin Result := CpCharLit(s, CpP); CpNext; Exit; end;
+    CXK_STR: begin Result := CpStrLit; Exit; end;
+  end;
+  if CpKind = CXK_PUNCT then
+  begin
+    if s = '(' then
+    begin
+      { GNU statement expression }
+      if CpPeek(1) = '{' then
+      begin
+        n := CtNode(cnkStmtExpr, CpP);
+        CpNext;
+        CtNB[n] := CpParseCompound(True);
+        CpExpect(')');
+        Result := n;
+        Exit;
+      end;
+      { a fold expression: ( ... op e ) }
+      if CpPeek(1) = '...' then
+      begin
+        n := CtNode(cnkFold, CpP);
+        CpNext; CpNext;
+        CtNOp[n] := CpTok; CpNext;
+        CtNA[n] := CpParseExpr;   { cast-expression, close enough }
+        CtNIVal[n] := 1;
+        CpExpect(')');
+        Result := n;
+        Exit;
+      end;
+      CpNext;
+      save := CpNoGt;
+      CpNoGt := 0;
+      t := CpParseExpr;
+      { ( e op ... ) and ( e op ... op init ) }
+      isFold := False;
+      if (CpKind = CXK_PUNCT) and (CpPeek(1) = '...') and not CpIs(')') then
+      begin
+        n := CtNode(cnkFold, CpP);
+        CtNOp[n] := CpTok;
+        CpNext; CpNext;
+        CtNA[n] := t;
+        if not CpIs(')') then
+        begin
+          CpNext;   { the repeated operator }
+          CtNB[n] := CpParseExpr;
+        end;
+        t := n;
+        isFold := True;
+      end;
+      CpNoGt := save;
+      CpExpect(')');
+      if not isFold then
+      begin
+        { keep a parenthesized marker only where it matters (decltype((x))) }
+        n := CtNode(cnkComma, CtNTok[t]);
+        CtNKind[n] := cnkComma;
+        CtNA[n] := -1; CtNB[n] := t;
+        CtNIVal[n] := 1;   { 1 = parentheses, not a comma }
+        Result := n;
+      end
+      else
+        Result := t;
+      Exit;
+    end;
+    if s = '[' then begin Result := CpParseLambda; Exit; end;
+    if s = '{' then begin Result := CpParseBraced; Exit; end;
+    if (s = '::') then
+    begin
+      if (CpPeek(1) = 'new') or (CpPeek(1) = 'delete') then begin CpNext; Result := CpParsePrimary(); Exit; end;
+      if CpStartsType then
+      begin
+        t := CpParseTypeName;
+        n := CtNode(cnkCast, CpP);
+        CtNIVal[n] := 5; CtNType[n] := t;
+        if CpIs('{') then CtAddKid(n, CpParseBraced, last)
+        else begin CpExpect('('); last := -1; CpParseArgs(n, ')'); end;
+        Result := n;
+        Exit;
+      end;
+      Result := CpParseIdExpr;
+      Exit;
+    end;
+    CpError('expected an expression');
+  end;
+  { keywords }
+  if (s = 'true') or (s = 'false') then
+  begin
+    n := CtNode(cnkBoolLit, CpP);
+    if s = 'true' then CtNIVal[n] := 1;
+    CtNType[n] := CtTBuiltin[ctbBool];
+    CpNext;
+    Result := n;
+    Exit;
+  end;
+  if (s = 'nullptr') then begin Result := CtNode(cnkNullptr, CpP); CtNType[Result] := CtTBuiltin[ctbNullptr]; CpNext; Exit; end;
+  if s = 'this' then begin Result := CtNode(cnkThis, CpP); CpNext; Exit; end;
+  if s = 'static_cast' then begin Result := CpParseCastLike(1); Exit; end;
+  if s = 'const_cast' then begin Result := CpParseCastLike(2); Exit; end;
+  if s = 'reinterpret_cast' then begin Result := CpParseCastLike(3); Exit; end;
+  if s = 'dynamic_cast' then begin Result := CpParseCastLike(4); Exit; end;
+  if (s = 'typeid') then
+  begin
+    n := CtNode(cnkTypeid, CpP);
+    CpNext; CpExpect('(');
+    if CpStartsType then CtNType2[n] := CpParseTypeId else CtNA[n] := CpParseExpr;
+    CpExpect(')');
+    Result := n;
+    Exit;
+  end;
+  if s = 'noexcept' then
+  begin
+    n := CtNode(cnkNoexcept, CpP);
+    CpNext; CpExpect('(');
+    CtNA[n] := CpParseExpr;
+    CpExpect(')');
+    Result := n;
+    Exit;
+  end;
+  if (Copy(s, 1, 2) = '__') and (CpPeek(1) = '(') and
+     ((Copy(s, 1, 5) = '__is_') or (Copy(s, 1, 6) = '__has_') or (s = '__underlying_type') or
+      (s = '__reference_binds_to_temporary') or (s = '__reference_constructs_from_temporary') or
+      (s = '__reference_converts_from_temporary') or (s = '__remove_cv') or
+      (s = '__remove_reference') or (s = '__remove_cvref') or (s = '__decay')) and
+     (s <> '__has_include') and (s <> '__has_builtin') then
+  begin
+    { a type trait: its operands are types (or, rarely, expressions) }
+    n := CtNode(cnkTypeTrait, CpP);
+    CtNStr[n] := s;
+    CpNext; CpNext;
+    k := 0;
+    last := -1;
+    while not CpIs(')') do
+    begin
+      if CpStartsType then
+      begin
+        t := CtNode(cnkTypeExpr, CpP);
+        CtNType2[t] := CpParseTypeId;
+        if CpAccept('...') then CtNType2[t] := CtTyPack(CtNType2[t]);
+      end
+      else
+        t := CpParseAssignExpr;
+      CtAddKid(n, t, last);
+      Inc(k);
+      if not CpAccept(',') then Break;
+    end;
+    CpExpect(')');
+    Result := n;
+    Exit;
+  end;
+  if (Copy(s, 1, 10) = '__builtin_') and (CpPeek(1) = '(') then
+  begin
+    n := CtNode(cnkBuiltinCall, CpP);
+    CtNStr[n] := s;
+    CpNext; CpNext;
+    last := -1;
+    while not CpIs(')') do
+    begin
+      { a few builtins take a type: __builtin_offsetof(T, m), __builtin_va_arg(ap, T),
+        __builtin_bit_cast(T, x), __builtin_types_compatible_p }
+      if CpStartsType and ((s = '__builtin_offsetof') or (s = '__builtin_va_arg') or
+         (s = '__builtin_bit_cast') or (s = '__builtin_types_compatible_p') or
+         (s = '__builtin_convertvector')) then
+      begin
+        t := CtNode(cnkTypeExpr, CpP);
+        CtNType2[t] := CpParseTypeId;
+      end
+      else if (s = '__builtin_offsetof') and (k = 1) then
+      begin
+        t := CtNode(cnkName, CpP);   { the member designator: keep as raw text }
+        CtNStr[t] := '';
+        while not (CpIs(')') and True) do
+        begin
+          CtNStr[t] := CtNStr[t] + CpTok;
+          CpNext;
+        end;
+      end
+      else
+        t := CpParseAssignExpr;
+      CtAddKid(n, t, last);
+      if not CpAccept(',') then Break;
+      k := 1;
+    end;
+    CpExpect(')');
+    Result := n;
+    Exit;
+  end;
+  { a type in expression position: T(args), T{args} }
+  if CpStartsType and not ((s = 'sizeof') or (s = 'alignof')) then
+  begin
+    save := CpP;
+    n := CtNode(cnkCast, CpP);
+    CtNIVal[n] := 5;
+    CtNType[n] := CpParseTypeId;
+    last := -1;
+    if CpIs('{') then CtAddKid(n, CpParseBraced, last)
+    else if CpIs('(') then begin CpNext; CpParseArgs(n, ')'); end
+    else
+    begin
+      { a bare type (template argument context handles this before us) }
+      CtNKind[n] := cnkTypeExpr;
+      CtNType2[n] := CtNType[n];
+      CtNType[n] := -1;
+    end;
+    Result := n;
+    Exit;
+  end;
+  if CpIsIdent or CpIs('operator') then
+  begin
+    Result := CpParseIdExpr;
+    Exit;
+  end;
+  CpError('expected an expression');
+  Result := -1;
+end;
+
+function CpParsePostfix: Integer;
+var e, n, last: Integer;
+begin
+  e := CpParsePrimary;
+  while True do
+  begin
+    if CpIs('(') then
+    begin
+      n := CtNode(cnkCall, CpP);
+      CtNA[n] := e;
+      CpNext;
+      CpParseArgs(n, ')');
+      e := n;
+    end
+    else if CpIs('[') and (CpPeek(1) <> '[') then
+    begin
+      n := CtNode(cnkIndex, CpP);
+      CpNext;
+      CtNA[n] := e;
+      if CpIs('{') then CtNB[n] := CpParseBraced else CtNB[n] := CpParseExpr;
+      CpExpect(']');
+      e := n;
+    end
+    else if CpIs('.') or CpIs('->') then
+    begin
+      n := CtNode(cnkMember, CpP);
+      if CpIs('->') then CtNIVal[n] := 1;
+      CpNext;
+      CtNA[n] := e;
+      last := CpParseIdExpr;   { member names may be qualified (`p->Base::f`) or templates }
+      CtNStr[n] := CtNStr[last];
+      CtNTArgs[n] := CtNTArgs[last];
+      CtNQual[n] := CtNQual[last];
+      CtNType[n] := CtNType[last];
+      e := n;
+    end
+    else if CpIs('++') or CpIs('--') then
+    begin
+      n := CtNode(cnkUnary, CpP);
+      CtNOp[n] := CpTok; CtNIVal[n] := 1; CtNA[n] := e;
+      CpNext;
+      e := n;
+    end
+    else
+      Break;
+  end;
+  Result := e;
+end;
+
+function CpParseUnary: Integer;
+var s: AnsiString; n, save, last, t: Integer;
+begin
+  s := CpTok;
+  if (CpKind = CXK_PUNCT) and ((s = '-') or (s = '+') or (s = '!') or (s = '~') or (s = '*') or
+     (s = '&') or (s = '++') or (s = '--')) then
+  begin
+    n := CtNode(cnkUnary, CpP);
+    CtNOp[n] := s;
+    CpNext;
+    CtNA[n] := CpParseUnary();
+    Result := n;
+    Exit;
+  end;
+  if (CpKind = CXK_PUNCT) and (s = '&&') then
+  begin
+    { GNU label address &&label }
+    n := CtNode(cnkUnary, CpP);
+    CtNOp[n] := '&&';
+    CpNext;
+    CtNStr[n] := CpTok;
+    CpNext;
+    Result := n;
+    Exit;
+  end;
+  if (s = 'sizeof') or (s = 'alignof') or (s = '__alignof__') or (s = '_Alignof') or (s = '__alignof') then
+  begin
+    if s = 'sizeof' then n := CtNode(cnkSizeof, CpP) else n := CtNode(cnkAlignof, CpP);
+    CpNext;
+    if CpIs('...') then
+    begin
+      CpNext;
+      CtNKind[n] := cnkSizeofPack;
+      CpExpect('(');
+      CtNStr[n] := CpTok;
+      CpNext;
+      CpExpect(')');
+      Result := n;
+      Exit;
+    end;
+    if CpIs('(') then
+    begin
+      save := CpP;
+      CpNext;
+      if CpStartsType then
+      begin
+        CtNType2[n] := CpParseTypeId;
+        CpExpect(')');
+        Result := n;
+        Exit;
+      end;
+      CpP := save;
+    end;
+    CtNA[n] := CpParseUnary();
+    Result := n;
+    Exit;
+  end;
+  if (s = '__extension__') then begin CpNext; Result := CpParseUnary(); Exit; end;
+  if (s = '__real__') or (s = '__imag__') then CpError('complex numbers are not supported yet');
+  if (s = 'new') then
+  begin
+    n := CtNode(cnkNew, CpP);
+    CpNext;
+    if CpIs('(') then
+    begin
+      { placement new: new (args) T, or new (T) }
+      save := CpP;
+      CpNext;
+      if CpStartsType then
+      begin
+        CtNType2[n] := CpParseTypeId;
+        CpExpect(')');
+      end
+      else
+      begin
+        CpP := save;
+        last := CtNode(cnkCall, CpP);
+        CpNext;
+        CpParseArgs(last, ')');
+        CtNList[n] := last;
+        CtNIVal[n] := CtNIVal[n] or 4;
+      end;
+    end;
+    if CtNType2[n] < 0 then
+    begin
+      if CpIs('(') then
+      begin
+        CpNext;
+        CtNType2[n] := CpParseTypeId;
+        CpExpect(')');
+      end
+      else
+      begin
+        { a new-type-id: specifiers, ptr-operators, then [count][N]...: the
+          first bound may be any expression (the element count), the rest
+          are constants of the element type; parentheses that follow are
+          the initializer, never a parameter list }
+        CtNType2[n] := CpParseConvTypeId;
+        if CpIs('[') then
+        begin
+          CpNext;
+          CtNA[n] := CpParseExpr;
+          CpExpect(']');
+          while CpIs('[') do
+          begin
+            CpNext;
+            t := CpParseConstExpr;
+            CpExpect(']');
+            if CtNKind[t] = cnkIntLit then CtNType2[n] := CtTyArray(CtNType2[n], CtNIVal[t])
+            else CtNType2[n] := CtTyArray(CtNType2[n], -2 - t);
+          end;
+        end;
+      end;
+    end;
+    if CpIs('(') then
+    begin
+      CtNIVal[n] := CtNIVal[n] or 1;
+      CpNext;
+      CpParseArgs(n, ')');
+    end
+    else if CpIs('{') then
+    begin
+      CtNIVal[n] := CtNIVal[n] or 2;
+      last := -1;
+      CtAddKid(n, CpParseBraced, last);
+    end;
+    Result := n;
+    Exit;
+  end;
+  if s = 'delete' then
+  begin
+    n := CtNode(cnkDelete, CpP);
+    CpNext;
+    if CpIs('[') then begin CpNext; CpExpect(']'); CtNIVal[n] := 1; end;
+    CtNA[n] := CpParseUnary();
+    Result := n;
+    Exit;
+  end;
+  if s = 'throw' then
+  begin
+    n := CtNode(cnkThrow, CpP);
+    CpNext;
+    if not (CpIs(')') or CpIs(';') or CpIs(',') or CpIs(':') or CpIs(']') or CpIs('}')) then
+      CtNA[n] := CpParseAssignExpr;
+    Result := n;
+    Exit;
+  end;
+  if s = 'co_await' then CpError('coroutines are C++20');
+  { a C-style cast: ( type ) cast-expression }
+  if (s = '(') and (CpKind = CXK_PUNCT) then
+  begin
+    save := CpP;
+    CpNext;
+    if CpStartsType then
+    begin
+      n := CtNode(cnkCast, save);
+      CtNType[n] := CpParseTypeId;
+      if CpIs(')') then
+      begin
+        CpNext;
+        if CpIs('{') then
+        begin
+          { a compound literal (GNU in C++): (T){...} }
+          CtNIVal[n] := 5;
+          last := -1;
+          CtAddKid(n, CpParseBraced, last);
+          Result := n;
+          Exit;
+        end;
+        CtNIVal[n] := 0;
+        CtNA[n] := CpParseUnary();
+        Result := n;
+        Exit;
+      end;
+    end;
+    CpP := save;
+  end;
+  Result := CpParsePostfix;
+end;
+
+function CpPrec(const op: AnsiString): Integer;
+begin
+  if (op = '.*') or (op = '->*') then Result := 14
+  else if (op = '*') or (op = '/') or (op = '%') then Result := 13
+  else if (op = '+') or (op = '-') then Result := 12
+  else if (op = '<<') or (op = '>>') then Result := 11
+  else if (op = '<') or (op = '>') or (op = '<=') or (op = '>=') then Result := 10
+  else if (op = '==') or (op = '!=') then Result := 9
+  else if op = '&' then Result := 8
+  else if op = '^' then Result := 7
+  else if op = '|' then Result := 6
+  else if op = '&&' then Result := 5
+  else if op = '||' then Result := 4
+  else Result := -1;
+end;
+
+function CpParseBinary(minPrec: Integer): Integer;
+var lhs, rhs, p, tok: Integer; op: AnsiString;
+begin
+  lhs := CpParseUnary;
+  while True do
+  begin
+    if CpKind <> CXK_PUNCT then Break;
+    op := CpTok;
+    if (CpNoGt > 0) and ((op = '>') or (op = '>>') or (op = '>=') or (op = '>>=')) then Break;
+    p := CpPrec(op);
+    if (p < 0) or (p < minPrec) then Break;
+    { `e op ...` is a fold, the caller's business }
+    if CpPeek(1) = '...' then Break;
+    tok := CpP;
+    CpNext;
+    rhs := CpParseBinary(p + 1);
+    lhs := CpBin(op, lhs, rhs, tok);
+  end;
+  Result := lhs;
+end;
+
+function CpIsAssignOp(const s: AnsiString): Boolean;
+begin
+  Result := (s = '=') or (s = '+=') or (s = '-=') or (s = '*=') or (s = '/=') or (s = '%=') or
+            (s = '<<=') or (s = '>>=') or (s = '&=') or (s = '|=') or (s = '^=');
+end;
+
+function CpParseAssignExpr: Integer;
+var c, n: Integer; op: AnsiString;
+begin
+  if CpIs('throw') then begin Result := CpParseUnary; Exit; end;
+  c := CpParseBinary(4);
+  if CpIs('?') then
+  begin
+    n := CtNode(cnkCond, CpP);
+    CpNext;
+    CtNA[n] := c;
+    if CpIs(':') then CtNB[n] := -1   { GNU a ?: b }
+    else CtNB[n] := CpParseExpr;
+    CpExpect(':');
+    CtNC[n] := CpParseAssignExpr();
+    Result := n;
+    Exit;
+  end;
+  op := CpTok;
+  if (CpKind = CXK_PUNCT) and CpIsAssignOp(op) and not ((CpNoGt > 0) and (op = '>>=')) then
+  begin
+    n := CtNode(cnkAssign, CpP);
+    CtNOp[n] := op;
+    CpNext;
+    CtNA[n] := c;
+    if CpIs('{') then CtNB[n] := CpParseBraced else CtNB[n] := CpParseAssignExpr();
+    Result := n;
+    Exit;
+  end;
+  Result := c;
+end;
+
+function CpParseExpr: Integer;
+var e, n: Integer;
+begin
+  e := CpParseAssignExpr;
+  while CpIs(',') and (CpNoGt = 0) do
+  begin
+    n := CtNode(cnkComma, CpP);
+    CpNext;
+    CtNA[n] := e;
+    CtNB[n] := CpParseAssignExpr;
+    e := n;
+  end;
+  Result := e;
+end;
+
+function CpParseConstExpr: Integer;
+begin
+  Result := CpParseBinary(4);
+  if CpIs('?') then
+  begin
+    { rare in a constant context; reuse the full form }
+    Result := CpParseAssignExpr;
+  end;
+end;
+
+{ ---------------------------------------------------------------- lambdas }
+
+function CpParseLambda: Integer;
+var dummyCv: Integer;
+    n, cap, last, cls, ps, saveScope, d: Integer; variadic: Boolean; params, cv, refq, flags, trailing: Integer;
+begin
+  n := CtNode(cnkLambda, CpP);
+  CpExpect('[');
+  last := -1;
+  while not CpIs(']') do
+  begin
+    if CpIs('=') and ((CpPeek(1) = ',') or (CpPeek(1) = ']')) then begin CpNext; CtNIVal[n] := 1; end
+    else if CpIs('&') and ((CpPeek(1) = ',') or (CpPeek(1) = ']')) then begin CpNext; CtNIVal[n] := 2; end
+    else
+    begin
+      cap := CtNode(cnkCapture, CpP);
+      if CpAccept('&') then CtNIVal[cap] := 1;
+      if CpIs('*') then begin CpNext; CtNStr[cap] := '*this'; CpExpect('this'); end
+      else if CpIs('this') then begin CpNext; CtNStr[cap] := 'this'; end
+      else
+      begin
+        CtNStr[cap] := CpTok;
+        CpNext;
+        CpAccept('...');
+        if CpIs('=') then begin CpNext; CtNA[cap] := CpParseAssignExpr; end
+        else if CpIs('(') or CpIs('{') then
+        begin
+          if CpIs('{') then CtNA[cap] := CpParseBraced
+          else begin CpNext; CtNA[cap] := CpParseExpr; CpExpect(')'); end;
+        end;
+      end;
+      CtAddKid(n, cap, last);
+    end;
+    if not CpAccept(',') then Break;
+  end;
+  CpExpect(']');
+  { the closure class; sema fills in its members }
+  cls := CtDeclScoped(cdkClass, CpScope, '', CtNTok[n], cskClass);
+  CtDFlags[cls] := CtDFlags[cls] or cdfClosure;
+  CtNDecl[n] := cls;
+  params := CtList(0);
+  ps := CtScope(cskFunc, CpScope, -1);
+  flags := 0; cv := CtCvConst; refq := 0; trailing := -1;
+  if CpIs('<') then CpError('template lambdas are C++20');
+  if CpIs('(') then
+  begin
+    CpNext;
+    params := CpParseParams(variadic);
+    ps := CpLastParams;
+    if variadic then flags := ctfVariadic;
+    { specifiers: mutable, constexpr; then the function tail }
+    while CpIs('mutable') or CpIs('constexpr') do
+    begin
+      if CpIs('mutable') then cv := 0;
+      CpNext;
+    end;
+    CpParseFuncTail(dummyCv, refq, flags, trailing);
+    refq := 0;
+  end;
+  d := CtDecl(cdkFunc, CtDInner[cls], 'operator()', CtNTok[n]);
+  CtDFlags[d] := CtDFlags[d] or cdfOperator or cdfInline;
+  if trailing < 0 then trailing := CtTyAuto(False);
+  CtDType[d] := CtTyFunc(trailing, params, flags, cv, 0);
+  CtDInner[d] := ps;
+  saveScope := CpScope;
+  CpScope := ps;
+  CtNB[n] := CpParseCompound(False);
+  CpScope := saveScope;
+  CtDBody[d] := CtNB[n];
+  CtDFlags[d] := CtDFlags[d] or cdfDefined;
+  Result := n;
+end;
+
+{ ---------------------------------------------------------------- statements }
+
+function CpParseCompound(newScope: Boolean): Integer;
+var n, last, saveScope: Integer;
+begin
+  n := CtNode(cnkCompound, CpP);
+  CpExpect('{');
+  saveScope := CpScope;
+  if newScope then CpScope := CtScope(cskBlock, CpScope, -1);
+  CtNScope[n] := CpScope;
+  last := -1;
+  while not CpIs('}') do
+  begin
+    if CpKind = CXK_EOF then CpError('unterminated block');
+    CtAddKid(n, CpParseStatement, last);
+  end;
+  CpNext;
+  CpScope := saveScope;
+  Result := n;
+end;
+
+{ a condition: an expression, or a declaration with an initializer (if (T x = e)) }
+function CpParseCondition: Integer;
+begin
+  if CpStartsType then Result := CpParseSimpleDecl(False)
+  else Result := CpParseExpr;
+end;
+
+function CpParseStatement: Integer;
+var n, saveScope, last, init: Integer; s: AnsiString; d: Integer;
+begin
+  CpSkipAttributes;
+  s := CpTok;
+  if CpIs('{') then begin Result := CpParseCompound(True); Exit; end;
+  if CpIs(';') then begin Result := CtNode(cnkExprStmt, CpP); CpNext; Exit; end;
+  if CpKind = CXK_IDENT then
+  begin
+    if (CpPeek(1) = ':') and (s <> 'default') and not CpStartsType then
+    begin
+      n := CtNode(cnkLabeled, CpP);
+      d := CtLookupHere(CpScope, s);
+      CtNStr[n] := s;
+      CpNext; CpNext;
+      CpSkipAttributes;
+      if CpIs('}') then CtNB[n] := CtNode(cnkExprStmt, CpP)
+      else CtNB[n] := CpParseStatement();
+      Result := n;
+      Exit;
+    end;
+    if s = 'if' then
+    begin
+      n := CtNode(cnkIf, CpP);
+      CpNext;
+      if CpAccept('constexpr') then CtNIVal[n] := 1;
+      CpExpect('(');
+      saveScope := CpScope;
+      CpScope := CtScope(cskBlock, CpScope, -1);
+      CtNScope[n] := CpScope;
+      { C++17 init-statement: if (init; cond) }
+      init := CpP;
+      CtNA[n] := CpParseCondition;
+      if CpIs(';') then
+      begin
+        CpNext;
+        last := -1;
+        if CtNKind[CtNA[n]] = cnkDeclStmt then CtAddKid(n, CtNA[n], last)
+        else
+        begin
+          d := CtNode(cnkExprStmt, init); CtNA[d] := CtNA[n]; CtAddKid(n, d, last);
+        end;
+        CtNA[n] := CpParseCondition;
+      end;
+      CpExpect(')');
+      CtNB[n] := CpParseStatement();
+      if CpAccept('else') then CtNC[n] := CpParseStatement();
+      CpScope := saveScope;
+      Result := n;
+      Exit;
+    end;
+    if s = 'switch' then
+    begin
+      n := CtNode(cnkSwitch, CpP);
+      CpNext;
+      CpExpect('(');
+      saveScope := CpScope;
+      CpScope := CtScope(cskBlock, CpScope, -1);
+      CtNScope[n] := CpScope;
+      init := CpP;
+      CtNA[n] := CpParseCondition;
+      if CpIs(';') then
+      begin
+        CpNext;
+        last := -1;
+        if CtNKind[CtNA[n]] = cnkDeclStmt then CtAddKid(n, CtNA[n], last)
+        else begin d := CtNode(cnkExprStmt, init); CtNA[d] := CtNA[n]; CtAddKid(n, d, last); end;
+        CtNA[n] := CpParseCondition;
+      end;
+      CpExpect(')');
+      CtNB[n] := CpParseStatement();
+      CpScope := saveScope;
+      Result := n;
+      Exit;
+    end;
+    if s = 'case' then
+    begin
+      n := CtNode(cnkCase, CpP);
+      CpNext;
+      CtNA[n] := CpParseConstExpr;
+      if CpIs('...') then
+      begin
+        CpNext;   { GNU case range }
+        CtNC[n] := CpParseConstExpr;
+      end;
+      CpExpect(':');
+      if CpIs('}') then CtNB[n] := CtNode(cnkExprStmt, CpP) else CtNB[n] := CpParseStatement();
+      Result := n;
+      Exit;
+    end;
+    if s = 'default' then
+    begin
+      n := CtNode(cnkDefault, CpP);
+      CpNext;
+      CpExpect(':');
+      if CpIs('}') then CtNB[n] := CtNode(cnkExprStmt, CpP) else CtNB[n] := CpParseStatement();
+      Result := n;
+      Exit;
+    end;
+    if s = 'while' then
+    begin
+      n := CtNode(cnkWhile, CpP);
+      CpNext;
+      CpExpect('(');
+      saveScope := CpScope;
+      CpScope := CtScope(cskBlock, CpScope, -1);
+      CtNScope[n] := CpScope;
+      CtNA[n] := CpParseCondition;
+      CpExpect(')');
+      CtNB[n] := CpParseStatement();
+      CpScope := saveScope;
+      Result := n;
+      Exit;
+    end;
+    if s = 'do' then
+    begin
+      n := CtNode(cnkDo, CpP);
+      CpNext;
+      CtNB[n] := CpParseStatement();
+      CpExpect('while');
+      CpExpect('(');
+      CtNA[n] := CpParseExpr;
+      CpExpect(')');
+      CpExpect(';');
+      Result := n;
+      Exit;
+    end;
+    if s = 'for' then
+    begin
+      n := CtNode(cnkFor, CpP);
+      CpNext;
+      CpExpect('(');
+      saveScope := CpScope;
+      CpScope := CtScope(cskBlock, CpScope, -1);
+      CtNScope[n] := CpScope;
+      last := -1;
+      if CpIs(';') then CpNext
+      else if CpStartsType then
+      begin
+        init := CpParseSimpleDecl(False);
+        if CpIs(':') then
+        begin
+          { range-for: the declaration has one variable, no initializer }
+          CpNext;
+          CtNKind[n] := cnkRangeFor;
+          CtNDecl[n] := CtNDecl[CtNKid[init]];
+          CtNList[n] := init;
+          if CpIs('{') then CtNA[n] := CpParseBraced else CtNA[n] := CpParseExpr;
+          CpExpect(')');
+          CtNB[n] := CpParseStatement();
+          CpScope := saveScope;
+          Result := n;
+          Exit;
+        end;
+        CtAddKid(n, init, last);
+        CpExpect(';');
+      end
+      else
+      begin
+        d := CtNode(cnkExprStmt, CpP);
+        CtNA[d] := CpParseExpr;
+        CtAddKid(n, d, last);
+        CpExpect(';');
+      end;
+      if not CpIs(';') then CtNA[n] := CpParseCondition;
+      CpExpect(';');
+      if not CpIs(')') then CtNC[n] := CpParseExpr;
+      CpExpect(')');
+      CtNB[n] := CpParseStatement();
+      CpScope := saveScope;
+      Result := n;
+      Exit;
+    end;
+    if (s = 'break') or (s = 'continue') then
+    begin
+      if s = 'break' then n := CtNode(cnkBreak, CpP) else n := CtNode(cnkContinue, CpP);
+      CpNext;
+      CpExpect(';');
+      Result := n;
+      Exit;
+    end;
+    if s = 'return' then
+    begin
+      n := CtNode(cnkReturn, CpP);
+      CpNext;
+      if not CpIs(';') then
+      begin
+        if CpIs('{') then CtNA[n] := CpParseBraced else CtNA[n] := CpParseExpr;
+      end;
+      CpExpect(';');
+      Result := n;
+      Exit;
+    end;
+    if s = 'goto' then
+    begin
+      n := CtNode(cnkGoto, CpP);
+      CpNext;
+      if CpIs('*') then begin CpNext; CtNA[n] := CpParseExpr; end   { GNU computed goto }
+      else begin CtNStr[n] := CpTok; CpNext; end;
+      CpExpect(';');
+      Result := n;
+      Exit;
+    end;
+    if s = 'try' then
+    begin
+      n := CtNode(cnkTry, CpP);
+      CpNext;
+      CtNB[n] := CpParseCompound(True);
+      last := -1;
+      while CpIs('catch') do
+      begin
+        d := CtNode(cnkHandler, CpP);
+        CpNext;
+        CpExpect('(');
+        saveScope := CpScope;
+        CpScope := CtScope(cskBlock, CpScope, -1);
+        if CpIs('...') then CpNext
+        else
+        begin
+          init := CpParseSimpleDecl(False);
+          CtNDecl[d] := CtNDecl[CtNKid[init]];
+          if CtNDecl[d] >= 0 then CtNType[d] := CtDType[CtNDecl[d]];
+        end;
+        CpExpect(')');
+        CtNB[d] := CpParseCompound(False);
+        CpScope := saveScope;
+        CtAddKid(n, d, last);
+      end;
+      Result := n;
+      Exit;
+    end;
+    if (s = 'asm') or (s = '__asm__') or (s = '__asm') then
+    begin
+      n := CtNode(cnkAsm, CpP);
+      CpNext;
+      while CpIs('volatile') or CpIs('__volatile__') or CpIs('goto') or CpIs('inline') do CpNext;
+      init := CpP;
+      CpSkipGroup;
+      CtNStr[n] := Copy(CxSrc, CxTokOff[init], CxTokEnd[CpP - 1] - CxTokOff[init] + 1);
+      CpExpect(';');
+      Result := n;
+      Exit;
+    end;
+    if (s = 'static_assert') or (s = '_Static_assert') or (s = 'using') or (s = 'typedef') or
+       (s = 'namespace') or ((s = 'enum') or (s = 'struct') or (s = 'class') or (s = 'union')) or
+       CpStartsType then
+    begin
+      Result := CpParseSimpleDecl(True);
+      Exit;
+    end;
+  end;
+  n := CtNode(cnkExprStmt, CpP);
+  CtNA[n] := CpParseExpr;
+  CpExpect(';');
+  Result := n;
+end;

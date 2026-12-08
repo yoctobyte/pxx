@@ -1,0 +1,70 @@
+namespace geo
+class geo::Pt
+field geo::Pt::x : int public
+field geo::Pt::y : int public
+var geo::fp : ptr(func(int, char) -> int)
+var geo::ref_arr : ref(array 3 of int)
+  = (* (cast0 ptr(array 3 of int) nullptr))
+var geo::names : array 2 of ptr(char const) const
+  = {init "a":array 2 of char const "b":array 2 of char const }
+typedef geo::size_type : unsigned long
+typedef geo::pair_fn : ptr(func(ref(geo::Pt), rref(geo::Pt)) -> void)
+enum geo::Color
+enumerator geo::Red : geo::Color
+enumerator geo::Green : geo::Color
+  = 5:int
+enumerator geo::Blue : geo::Color
+enum geo::Dir scoped
+enumerator geo::Dir::N : geo::Dir
+enumerator geo::Dir::S : geo::Dir
+namespace geo::v1 inline
+func geo::v1::version : func() -> int
+  { (return 1:int) }
+class Shape
+func Shape::Shape : func(int) -> void ctor public
+  inits (meminit id_ id) (meminit tag '120':char)
+  { }
+func Shape::~Shape : func() -> void virtual defaulted dtor public
+func Shape::area : func() -> double const virtual pure public
+func Shape::id : func() -> int const public
+  { (return (+ id_ later)) }
+var Shape::count : int static public
+  = 0:int
+func Shape::operator= : func(ref(Shape const)) -> ref(Shape) deleted public
+func Shape::operator bool : func() -> bool const explicit conv public
+  { (return (!= id_ 0:int)) }
+field Shape::id_ : int private
+field Shape::tag : char private
+field Shape::later : int private
+  = 2:int
+field Shape::flags : unsigned int private
+class Circle final bases Shape
+field Circle::r : double public
+func Circle::Circle : func(double) -> void ctor public
+  inits (meminit Shape 1:int) (meminit r r)
+  { }
+func Circle::area : func() -> double const override public
+  { (return (* (* 3.0:double r) r)) }
+tparam T
+tvparam N : int
+class Array
+field Array::data : array of T public
+func Array::operator[] : func(unsigned long) -> ref(T) public
+  { (return ([] data i)) }
+func Array::size : func() -> int static inline constexpr public
+  { (return N) }
+template Array of class with 2 params
+class Array specializes Array
+field Array::bits : unsigned char public
+tparam T
+func maxOf : func(T, T) -> T
+  { (return (? (> a b) a b)) }
+template maxOf of func with 1 params
+tparam Ts pack
+func sum : func(Ts...) -> int
+  { (return (fold + xs 0:int)) }
+template sum of func with 1 params
+func vexing : func(int) -> int
+  { (decl (var a int init2 {init 5:int }) (var b int init3 {init 6:int }) (var c int init1 7:int)) (decl (var arr Array<...>)) (= ([] arr 0:int) (>> (<< a 2:int) 1:int)); (decl (var n long init1 (+ (sizeof Array<...>) (sizeof a)))) (decl (var f auto init1 (lambda [&] c func(int) -> int { (return (+ (+ k c) a)) }))) (for (decl (var i int init1 0:int)) ; (< i 3:int) (++ i) (= ([] arr i) (call f i));) (for v ref(auto) : (. arr data) (*= v 2:int);) (if constexpr (== (sizeof int) 4:int) { (post++ n); } -) (if init (decl (var y int init1 (* x 2:int))) (> y 3:int) (return y) -) (switch x { (case 1:int (return (- 1:int))) (default break;) }) (decl (var s ptr(Shape) init1 (new Circle 2.0:double))) (delete s); (decl (var u unsigned int init1 (| (cast1 unsigned int x) 16:unsigned int))) (return (+ (+ (+ (call maxOf<1 args> a b) (call sum 1:int 2:int 3:int)) (cast0 int n)) (paren (? (> u 3:int) 1:int 0:int)))) }
+func ::operator() : func(int) -> int inline
+  { (return (+ (+ k c) a)) }

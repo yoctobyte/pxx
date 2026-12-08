@@ -1,0 +1,1066 @@
+{ ============================================================================
+  cxx_parse.inc -- the C++17 parser: tokens (CxLex) -> decls, scopes and
+  nodes in cxx_ast.inc. Workstream A of
+  feature-cpp17-a-typed-cpp17-frontend-on-libstdcxx.
+
+  C++ cannot be parsed without knowing which names are types (`a * b;` is a
+  declaration when `a` is a type), so the parser declares as it goes and
+  looks names up while parsing. It resolves only what parsing needs; giving
+  expressions their types is sema's job.
+
+  Declarators are parsed the classic way, inside out: for `int (*p)[3]` the
+  nested `(*p)` is skipped, the suffix `[3]` applied to the base type, then
+  the parser jumps back into the parentheses with that type as the new base.
+
+  `--cxx17-ast` parses a .cpp file and prints its declarations (CpDump);
+  test/cpp17/parse_*.cpp diff that output.
+  ============================================================================ }
+
+const
+  { CpSpec.Store bits }
+  cpsTypedef = 1; cpsStatic = 2; cpsExtern = 4; cpsInline = 8; cpsConstexpr = 16;
+  cpsVirtual = 32; cpsExplicit = 64; cpsFriend = 128; cpsMutable = 256;
+  cpsThreadLocal = 512; cpsRegister = 1024;
+
+type
+  TCpSpec = record
+    Ty: Integer;          { the base type, -1 = none seen (e.g. a constructor) }
+    Cv: Integer;
+    Store: Integer;       { cps* bits }
+    Defined: Integer;     { a class/enum defined inside the specifiers, else -1 }
+    { builtin-type word counts, combined at the end }
+    nSigned, nUnsigned, nShort, nLong, nInt, nChar, nBool, nVoid, nFloat, nDouble,
+      nWChar, nChar16, nChar32, nChar8, nInt128, nAuto: Integer;
+    Any: Boolean;         { saw at least one specifier }
+  end;
+
+  TCpName = record        { the name a declarator declares }
+    Ident: AnsiString;    { '' = abstract; 'operator+' / '~C' / 'C' (ctor) as spelled }
+    Scope: Integer;       { the scope a qualified name points into, -1 = current }
+    Tok: Integer;
+    IsOp, IsDtor, IsConv: Boolean;
+    ConvTy: Integer;
+  end;
+
+var
+  CpP: Integer;           { the current token }
+  CpScope: Integer;       { where declarations go }
+  CpAccess: Integer;      { current access in a class }
+  CpLastParams: Integer;  { the parameter scope of the most recent function declarator }
+  CpTDepth: Integer;      { template nesting depth (for template parameter numbering) }
+  CpDeferN: Integer;      { class member bodies parsed when the class is complete }
+  CpDeferTok, CpDeferDecl, CpDeferScope: array of Integer;
+
+procedure CpError(const msg: AnsiString);
+var k: Integer;
+begin
+  k := CpP;
+  if k >= CxTokN then k := CxTokN - 1;
+  if k < 0 then ErrorNoPos('C++: ' + msg)
+  else ErrorNoPos(CxFiles[CxTokFile[k]] + ':' + AIntToStr(CxTokLine[k]) + ': C++: ' + msg +
+                  ' (at `' + CxTokS[k] + '`)');
+end;
+
+{ ---------------------------------------------------------------- cursor }
+
+procedure CpSkipMarks;
+begin
+  while (CpP < CxTokN) and (CxTokKind[CpP] = CXK_MARK) do Inc(CpP);
+end;
+
+function CpTok: AnsiString;
+begin
+  CpSkipMarks;
+  if CpP < CxTokN then Result := CxTokS[CpP] else Result := '';
+end;
+
+function CpKind: Integer;
+begin
+  CpSkipMarks;
+  if CpP < CxTokN then Result := CxTokKind[CpP] else Result := CXK_EOF;
+end;
+
+{ the token n places ahead (marks skipped) }
+function CpPeek(n: Integer): AnsiString;
+var k: Integer;
+begin
+  CpSkipMarks;
+  k := CpP;
+  while (n > 0) and (k < CxTokN) do
+  begin
+    Inc(k);
+    while (k < CxTokN) and (CxTokKind[k] = CXK_MARK) do Inc(k);
+    Dec(n);
+  end;
+  if k < CxTokN then Result := CxTokS[k] else Result := '';
+end;
+
+function CpPeekKind(n: Integer): Integer;
+var k: Integer;
+begin
+  CpSkipMarks;
+  k := CpP;
+  while (n > 0) and (k < CxTokN) do
+  begin
+    Inc(k);
+    while (k < CxTokN) and (CxTokKind[k] = CXK_MARK) do Inc(k);
+    Dec(n);
+  end;
+  if k < CxTokN then Result := CxTokKind[k] else Result := CXK_EOF;
+end;
+
+procedure CpNext;
+begin
+  CpSkipMarks;
+  if CpP < CxTokN then Inc(CpP);
+end;
+
+function CpIs(const s: AnsiString): Boolean;
+begin
+  Result := (CpKind <> CXK_STR) and (CpKind <> CXK_CHR) and (CpTok = s);
+end;
+
+function CpAccept(const s: AnsiString): Boolean;
+begin
+  Result := CpIs(s);
+  if Result then CpNext;
+end;
+
+procedure CpExpect(const s: AnsiString);
+begin
+  if not CpAccept(s) then CpError('expected `' + s + '`');
+end;
+
+{ a closing `>` of a template list: splits `>>`, `>=`, `>>=` }
+procedure CpExpectGt;
+var s: AnsiString;
+begin
+  CpSkipMarks;
+  s := CpTok;
+  if s = '>' then begin CpNext; Exit; end;
+  if (Length(s) >= 2) and (s[1] = '>') and (CpKind = CXK_PUNCT) then
+  begin
+    CxTokS[CpP] := Copy(s, 2, Length(s));   { consume one `>`, leave the rest }
+    Exit;
+  end;
+  CpError('expected `>`');
+end;
+
+function CpIsIdent: Boolean;
+begin
+  Result := CpKind = CXK_IDENT;
+end;
+
+{ skip a balanced (), [], {} group starting at the current opener }
+procedure CpSkipGroup;
+var depth: Integer; s: AnsiString;
+begin
+  depth := 0;
+  repeat
+    s := CpTok;
+    if CpKind = CXK_EOF then CpError('unbalanced brackets');
+    if (CpKind = CXK_PUNCT) and ((s = '(') or (s = '[') or (s = '{')) then Inc(depth)
+    else if (CpKind = CXK_PUNCT) and ((s = ')') or (s = ']') or (s = '}')) then Dec(depth);
+    CpNext;
+  until depth = 0;
+end;
+
+{ ---------------------------------------------------------------- attributes }
+
+{ [[...]], __attribute__((...)), alignas(...), __declspec: skipped; abi_tag
+  is returned (comma separated) because the mangler needs it }
+function CpSkipAttributes: AnsiString;
+var save: Integer;
+begin
+  Result := '';
+  while True do
+  begin
+    if CpIs('[') and (CpPeek(1) = '[') then
+    begin
+      CpNext;
+      CpSkipGroup;
+      CpExpect(']');
+    end
+    else if CpIs('__attribute__') or CpIs('__attribute') or CpIs('__declspec') or CpIs('alignas') or
+            CpIs('_Alignas') then
+    begin
+      CpNext;
+      if CpIs('(') then
+      begin
+        save := CpP;
+        while (save < CxTokN) and (CxTokS[save] <> 'abi_tag') and (CxTokS[save] <> ';') and
+              (save < CpP + 64) do Inc(save);
+        if (save < CxTokN) and (CxTokS[save] = 'abi_tag') then
+        begin
+          Inc(save);
+          while (save < CxTokN) and (CxTokS[save] <> ')') do
+          begin
+            if CxTokKind[save] = CXK_STR then
+            begin
+              if Result <> '' then Result := Result + ',';
+              Result := Result + Copy(CxTokS[save], 2, Length(CxTokS[save]) - 2);
+            end;
+            Inc(save);
+          end;
+        end;
+        CpSkipGroup;
+      end;
+    end
+    else if CpIs('__extension__') or CpIs('__restrict') or CpIs('__restrict__') then
+      CpNext
+    else
+      Break;
+  end;
+end;
+
+{ ---------------------------------------------------------------- names }
+
+{ is decl d something a type name can refer to? }
+function CpDeclIsType(d: Integer): Boolean;
+begin
+  Result := (d >= 0) and ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) or
+            (CtDKind[d] = cdkEnum) or (CtDKind[d] = cdkTypedef) or (CtDKind[d] = cdkTTypeParm) or
+            ((CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and
+             ((CtDKind[CtDPattern[d]] = cdkClass) or (CtDKind[CtDPattern[d]] = cdkUnion) or
+              (CtDKind[CtDPattern[d]] = cdkTypedef))) or
+            ((CtDKind[d] = cdkUsing) and CpDeclIsType(CtDTarget[d])));
+end;
+
+function CpDeclIsTemplate(d: Integer): Boolean;
+begin
+  Result := (d >= 0) and ((CtDKind[d] = cdkTemplate) or (CtDKind[d] = cdkTTmplParm) or
+            ((CtDKind[d] = cdkUsing) and CpDeclIsTemplate(CtDTarget[d])));
+end;
+
+{ the scope a qualifier decl opens (namespace, class, enum; through aliases) }
+function CpInnerOf(d: Integer): Integer;
+var t: Integer;
+begin
+  Result := -1;
+  if d < 0 then Exit;
+  case CtDKind[d] of
+    cdkNamespace, cdkClass, cdkUnion, cdkEnum: Result := CtDInner[d];
+    cdkNsAlias, cdkUsing: Result := CpInnerOf(CtDTarget[d]);
+    cdkTemplate: Result := CpInnerOf(CtDPattern[d]);
+    cdkTypedef:
+      begin
+        t := CtDType[d];
+        if (t >= 0) and ((CtTKind[t] = ctkClass) or (CtTKind[t] = ctkEnum)) then
+          Result := CtDInner[CtTDecl[t]];
+      end;
+  end;
+end;
+
+{ lookup of a plain identifier from the current scope, walking enclosing
+  scopes and (for class scopes) the bases }
+function CpLookupBases(scope: Integer; const name: AnsiString; depth: Integer): Integer;
+var d, owner, i, bt: Integer;
+begin
+  Result := -1;
+  if (scope < 0) or (depth > 32) then Exit;
+  d := CtLookupHere(scope, name);
+  owner := CtSOwner[scope];
+  { the injected class name: inside class C, `C` is the class even though
+    its constructors are declared under that name }
+  if (d >= 0) and ((CtDFlags[d] and cdfCtor) <> 0) and (CtSKind[scope] = cskClass) and (owner >= 0) then
+    d := owner;
+  if d >= 0 then begin Result := d; Exit; end;
+  if (CtSKind[scope] = cskClass) and (owner >= 0) and (CtDBases[owner] >= 0) then
+    for i := 0 to CtListLen(CtDBases[owner]) - 1 do
+    begin
+      bt := CtBType[CtListAt(CtDBases[owner], i)];
+      if (bt >= 0) and (CtTKind[bt] = ctkClass) then
+      begin
+        d := CpLookupBases(CtDInner[CtTDecl[bt]], name, depth + 1);
+        if d >= 0 then begin Result := d; Exit; end;
+      end;
+    end;
+end;
+
+function CpLookupUsing(scope: Integer; const name: AnsiString; depth: Integer): Integer; forward;
+
+function CpLookup(const name: AnsiString): Integer;
+var s, d: Integer;
+begin
+  s := CpScope;
+  while s >= 0 do
+  begin
+    d := CpLookupBases(s, name, 0);
+    if d < 0 then d := CpLookupUsing(s, name, 0);
+    if d >= 0 then begin Result := d; Exit; end;
+    s := CtSParent[s];
+  end;
+  Result := -1;
+end;
+
+{ names brought in by `using namespace X;` in scope (CtSUsing: a chain of
+  cdkUsing decls with CtDFlags cdfImplicit, CtDTarget = the namespace) }
+function CpLookupUsing(scope: Integer; const name: AnsiString; depth: Integer): Integer;
+var u, inner, d: Integer;
+begin
+  Result := -1;
+  if depth > 16 then Exit;
+  u := CtSUsing[scope];
+  while u >= 0 do
+  begin
+    inner := CpInnerOf(CtDTarget[u]);
+    if inner >= 0 then
+    begin
+      d := CtLookupHere(inner, name);
+      if d < 0 then d := CpLookupUsing(inner, name, depth + 1);
+      if d >= 0 then begin Result := d; Exit; end;
+    end;
+    u := CtDPrev[u];   { the using-directive chain reuses CtDPrev }
+  end;
+end;
+
+{ lookup inside a given scope (after a qualifier): that scope, its bases,
+  its using-directives and its inline namespaces }
+function CpLookupIn(scope: Integer; const name: AnsiString): Integer;
+begin
+  Result := CpLookupBases(scope, name, 0);
+  if Result < 0 then Result := CpLookupUsing(scope, name, 0);
+end;
+
+function CpTypeOfDecl(d: Integer): Integer;
+begin
+  Result := -1;
+  if d < 0 then Exit;
+  case CtDKind[d] of
+    cdkClass, cdkUnion: Result := CtTyClass(d);
+    cdkEnum: Result := CtTyEnum(d);
+    cdkTypedef: Result := CtDType[d];
+    cdkTTypeParm: Result := CtTyTParam(d);
+    cdkUsing: Result := CpTypeOfDecl(CtDTarget[d]);
+  end;
+end;
+
+function CpParseTemplateArgs: Integer; forward;
+function CpParseAssignExpr: Integer; forward;
+function CpParseExpr: Integer; forward;
+function CpParseTypeId: Integer; forward;
+function CpParseConstExpr: Integer; forward;
+
+{ a nested-name-specifier: `A::B<int>::` ... Returns the scope it names
+  (-1 none parsed), or -2 when it is dependent; `depTy` then carries the
+  dependent qualifier type. A leading `::` is the global scope. }
+function CpParseQualifier(var depTy: Integer): Integer;
+var d, sc, args, save: Integer; name: AnsiString;
+begin
+  Result := -1;
+  depTy := -1;
+  if CpIs('::') then begin CpNext; Result := CtGlobal; end;
+  while CpIsIdent and ((CpPeek(1) = '::') or (CpPeek(1) = '<')) do
+  begin
+    save := CpP;
+    name := CpTok;
+    if Result = -2 then
+    begin
+      { inside a dependent qualifier everything is dependent }
+      CpNext;
+      args := -1;
+      if CpIs('<') then begin CpNext; args := CpParseTemplateArgs; end;
+      if not CpIs('::') then begin CpP := save; Exit; end;
+      CpNext;
+      depTy := CtTyDependent(depTy, name, args);
+      Continue;
+    end;
+    if Result >= 0 then d := CpLookupIn(Result, name) else d := CpLookup(name);
+    if CpPeek(1) = '<' then
+    begin
+      if not CpDeclIsTemplate(d) then Exit;   { a less-than, not a template-id }
+      CpNext; CpNext;
+      args := CpParseTemplateArgs;
+      if not CpIs('::') then begin CpP := save; Exit; end;
+      CpNext;
+      { a specialization: its members are found in the primary template's
+        scope until sema instantiates it; the qualifier is dependent }
+      depTy := CtTySpecial(d, args);
+      sc := CpInnerOf(d);
+      if (sc < 0) then begin Result := -2; Continue; end;
+      Result := sc;
+      Continue;
+    end;
+    CpNext; CpNext;   { name :: }
+    if (d >= 0) and (CtDKind[d] = cdkTTypeParm) then
+    begin
+      depTy := CtTyTParam(d);
+      Result := -2;
+      Continue;
+    end;
+    sc := CpInnerOf(d);
+    if sc < 0 then
+    begin
+      if (d >= 0) and (CtDKind[d] = cdkTypedef) and CtIsDependent(CtDType[d]) then
+      begin
+        depTy := CtDType[d];
+        Result := -2;
+        Continue;
+      end;
+      CpError('`' + name + '` is not a namespace or class');
+    end;
+    Result := sc;
+  end;
+end;
+
+{ ---------------------------------------------------------------- decl-specifiers }
+
+procedure CpSpecInit(var sp: TCpSpec);
+begin
+  FillChar(sp, SizeOf(sp), 0);
+  sp.Ty := -1;
+  sp.Defined := -1;
+end;
+
+function CpParseClassSpec(var sp: TCpSpec): Integer; forward;
+function CpParseEnumSpec(var sp: TCpSpec): Integer; forward;
+
+{ is the current token the start of a type (used to tell declarations from
+  expressions) }
+function CpStartsType: Boolean;
+var s: AnsiString; d, save, dep, sc: Integer;
+begin
+  Result := False;
+  if CpKind <> CXK_IDENT then
+  begin
+    if CpIs('::') then
+    begin
+      save := CpP;
+      sc := CpParseQualifier(dep);
+      Result := CpIsIdent and ((sc = -2) or CpDeclIsType(CpLookupIn(sc, CpTok)));
+      CpP := save;
+    end;
+    Exit;
+  end;
+  s := CpTok;
+  if (s = 'void') or (s = 'bool') or (s = 'char') or (s = 'short') or (s = 'int') or
+     (s = 'long') or (s = 'float') or (s = 'double') or (s = 'signed') or (s = 'unsigned') or
+     (s = 'wchar_t') or (s = 'char16_t') or (s = 'char32_t') or (s = 'char8_t') or
+     (s = '__int128') or (s = 'auto') or (s = 'const') or (s = 'volatile') or
+     (s = 'class') or (s = 'struct') or (s = 'union') or (s = 'enum') or (s = 'typename') or
+     (s = 'decltype') or (s = '__typeof__') or (s = '__typeof') or (s = 'typeof') or
+     (s = 'static') or (s = 'extern') or (s = 'inline') or (s = 'constexpr') or
+     (s = 'typedef') or (s = 'virtual') or (s = 'explicit') or (s = 'friend') or
+     (s = 'mutable') or (s = 'thread_local') or (s = 'register') or (s = '__signed__') or
+     (s = '_Bool') or (s = '__float128') or (s = '_Complex') or (s = '__complex__') then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if (CpPeek(1) = '::') or (CpPeek(1) = '<') then
+  begin
+    save := CpP;
+    sc := CpParseQualifier(dep);
+    if CpIsIdent and (CpP <> save) then
+    begin
+      if sc = -2 then Result := False   { dependent without `typename`: a value }
+      else Result := CpDeclIsType(CpLookupIn(sc, CpTok));
+      { a template-id that is itself a type: X<int> x; }
+    end
+    else if CpP = save then
+    begin
+      d := CpLookup(s);
+      Result := CpDeclIsType(d);
+    end
+    else
+      Result := (sc >= 0) and False;
+    { `A<int> x;`: the qualifier loop stopped at a template-id not followed by :: }
+    if (not Result) and (CpPeek(1) = '<') then
+    begin
+      CpP := save;
+      d := CpLookup(s);
+      Result := CpDeclIsType(d) and CpDeclIsTemplate(d);
+    end;
+    CpP := save;
+    Exit;
+  end;
+  d := CpLookup(s);
+  Result := CpDeclIsType(d);
+end;
+
+function CpParseDecltype: Integer;
+var e: Integer;
+begin
+  CpNext;
+  CpExpect('(');
+  if CpIs('auto') and (CpPeek(1) = ')') then
+  begin
+    CpNext; CpNext;
+    Result := CtTyAuto(True);
+    Exit;
+  end;
+  e := CpParseExpr;
+  CpExpect(')');
+  Result := CtTyDecltype(e);
+end;
+
+{ a (possibly qualified, possibly template-id) type name at the cursor;
+  -1 if the cursor is not one (cursor unmoved) }
+function CpParseTypeName: Integer;
+var save, sc, dep, d, args: Integer; name: AnsiString; typenameKw: Boolean;
+begin
+  Result := -1;
+  save := CpP;
+  typenameKw := CpAccept('typename');
+  sc := CpParseQualifier(dep);
+  if not CpIsIdent then begin CpP := save; Exit; end;
+  name := CpTok;
+  if sc = -2 then
+  begin
+    CpNext;
+    args := -1;
+    if CpIs('<') then begin CpNext; args := CpParseTemplateArgs; end;
+    Result := CtTyDependent(dep, name, args);
+    Exit;
+  end;
+  if sc >= 0 then d := CpLookupIn(sc, name) else d := CpLookup(name);
+  if not CpDeclIsType(d) then
+  begin
+    if typenameKw and (sc >= 0) then
+    begin
+      { typename A::x where A's member is not yet known: dependent }
+      CpNext;
+      Result := CtTyDependent(dep, name, -1);
+      Exit;
+    end;
+    CpP := save;
+    Exit;
+  end;
+  CpNext;
+  if CpIs('<') and CpDeclIsTemplate(d) then
+  begin
+    CpNext;
+    args := CpParseTemplateArgs;
+    Result := CtTySpecial(d, args);
+    Exit;
+  end;
+  if CtDKind[d] = cdkTemplate then
+  begin
+    { the injected class name inside its own template: X means X<params> }
+    Result := CtTySpecial(d, -1);
+    Exit;
+  end;
+  Result := CpTypeOfDecl(d);
+end;
+
+procedure CpParseDeclSpecs(var sp: TCpSpec);
+var s: AnsiString; t: Integer; tags: AnsiString;
+begin
+  CpSpecInit(sp);
+  while True do
+  begin
+    tags := CpSkipAttributes;
+    s := CpTok;
+    if CpKind <> CXK_IDENT then
+    begin
+      if CpIs('::') and (sp.Ty < 0) and (sp.nInt + sp.nChar + sp.nShort + sp.nLong + sp.nSigned +
+         sp.nUnsigned + sp.nVoid + sp.nBool + sp.nFloat + sp.nDouble = 0) then
+      begin
+        t := CpParseTypeName;
+        if t < 0 then Break;
+        sp.Ty := t; sp.Any := True;
+        Continue;
+      end;
+      Break;
+    end;
+    if s = 'typedef' then sp.Store := sp.Store or cpsTypedef
+    else if s = 'static' then sp.Store := sp.Store or cpsStatic
+    else if s = 'extern' then
+    begin
+      sp.Store := sp.Store or cpsExtern;
+      if CpPeekKind(1) = CXK_STR then Break;   { extern "C": the caller handles it }
+    end
+    else if (s = 'inline') or (s = '__inline') or (s = '__inline__') then sp.Store := sp.Store or cpsInline
+    else if s = 'constexpr' then sp.Store := sp.Store or cpsConstexpr
+    else if s = 'virtual' then sp.Store := sp.Store or cpsVirtual
+    else if s = 'explicit' then
+    begin
+      sp.Store := sp.Store or cpsExplicit;
+      if CpPeek(1) = '(' then begin CpNext; CpSkipGroup; sp.Any := True; Continue; end;
+    end
+    else if s = 'friend' then sp.Store := sp.Store or cpsFriend
+    else if s = 'mutable' then sp.Store := sp.Store or cpsMutable
+    else if (s = 'thread_local') or (s = '__thread') then sp.Store := sp.Store or cpsThreadLocal
+    else if s = 'register' then sp.Store := sp.Store or cpsRegister
+    else if (s = 'const') or (s = '__const') or (s = '__const__') then sp.Cv := sp.Cv or CtCvConst
+    else if (s = 'volatile') or (s = '__volatile__') then sp.Cv := sp.Cv or CtCvVolatile
+    else if (s = 'signed') or (s = '__signed__') or (s = '__signed') then Inc(sp.nSigned)
+    else if s = 'unsigned' then Inc(sp.nUnsigned)
+    else if s = 'short' then Inc(sp.nShort)
+    else if s = 'long' then Inc(sp.nLong)
+    else if s = 'int' then Inc(sp.nInt)
+    else if s = 'char' then Inc(sp.nChar)
+    else if (s = 'bool') or (s = '_Bool') then Inc(sp.nBool)
+    else if s = 'void' then Inc(sp.nVoid)
+    else if s = 'float' then Inc(sp.nFloat)
+    else if s = 'double' then Inc(sp.nDouble)
+    else if s = 'wchar_t' then Inc(sp.nWChar)
+    else if s = 'char16_t' then Inc(sp.nChar16)
+    else if s = 'char32_t' then Inc(sp.nChar32)
+    else if s = 'char8_t' then Inc(sp.nChar8)
+    else if (s = '__int128') or (s = '__int128_t') then Inc(sp.nInt128)
+    else if s = '__float128' then begin sp.Ty := CtTBuiltin[ctbFloat128]; end
+    else if (s = '_Complex') or (s = '__complex__') then CpError('_Complex is not supported yet')
+    else if (s = 'auto') and (sp.Ty < 0) then Inc(sp.nAuto)
+    else if (s = 'decltype') and (sp.Ty < 0) then
+    begin
+      sp.Ty := CpParseDecltype;
+      sp.Any := True;
+      Continue;
+    end
+    else if ((s = '__typeof__') or (s = '__typeof') or (s = 'typeof')) and (sp.Ty < 0) then
+    begin
+      CpNext;
+      CpExpect('(');
+      if CpStartsType then sp.Ty := CpParseTypeId
+      else sp.Ty := CtTyDecltype(CpParseExpr);
+      CpExpect(')');
+      sp.Any := True;
+      Continue;
+    end
+    else if ((s = 'class') or (s = 'struct') or (s = 'union')) and (sp.Ty < 0) then
+    begin
+      sp.Ty := CpParseClassSpec(sp);
+      sp.Any := True;
+      Continue;
+    end
+    else if (s = 'enum') and (sp.Ty < 0) then
+    begin
+      sp.Ty := CpParseEnumSpec(sp);
+      sp.Any := True;
+      Continue;
+    end
+    else
+    begin
+      { a type name, if nothing has named the type yet }
+      if (sp.Ty >= 0) or (sp.nAuto > 0) or (sp.nInt + sp.nChar + sp.nShort + sp.nLong + sp.nSigned +
+         sp.nUnsigned + sp.nVoid + sp.nBool + sp.nFloat + sp.nDouble + sp.nWChar + sp.nChar16 +
+         sp.nChar32 + sp.nChar8 + sp.nInt128 > 0) then
+        Break;
+      { a constructor `C(` inside class C, or `C::C(` outside, is not a type use }
+      if (CtSKind[CpScope] = cskClass) and (CtSOwner[CpScope] >= 0) and
+         (s = CtDName[CtSOwner[CpScope]]) and (CpPeek(1) = '(') then
+        Break;
+      if (CpPeek(1) = '::') and (CpPeek(2) = s) and (CpPeek(3) = '(') then Break;
+      if (CpPeek(1) = '::') and (CpPeek(2) = '~') then Break;
+      t := CpParseTypeName;
+      if t < 0 then Break;
+      sp.Ty := t;
+      sp.Any := True;
+      Continue;
+    end;
+    sp.Any := True;
+    CpNext;
+  end;
+  { combine the builtin words }
+  if sp.Ty >= 0 then Exit;
+  if sp.nAuto > 0 then begin sp.Ty := CtTyAuto(False); Exit; end;
+  if sp.nVoid > 0 then sp.Ty := CtTBuiltin[ctbVoid]
+  else if sp.nBool > 0 then sp.Ty := CtTBuiltin[ctbBool]
+  else if sp.nFloat > 0 then sp.Ty := CtTBuiltin[ctbFloat]
+  else if sp.nDouble > 0 then
+  begin
+    if sp.nLong > 0 then sp.Ty := CtTBuiltin[ctbLDouble] else sp.Ty := CtTBuiltin[ctbDouble];
+  end
+  else if sp.nWChar > 0 then sp.Ty := CtTBuiltin[ctbWChar]
+  else if sp.nChar16 > 0 then sp.Ty := CtTBuiltin[ctbChar16]
+  else if sp.nChar32 > 0 then sp.Ty := CtTBuiltin[ctbChar32]
+  else if sp.nChar8 > 0 then sp.Ty := CtTBuiltin[ctbChar8]
+  else if sp.nChar > 0 then
+  begin
+    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbUChar]
+    else if sp.nSigned > 0 then sp.Ty := CtTBuiltin[ctbSChar]
+    else sp.Ty := CtTBuiltin[ctbChar];
+  end
+  else if sp.nInt128 > 0 then
+  begin
+    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbUInt128] else sp.Ty := CtTBuiltin[ctbInt128];
+  end
+  else if sp.nShort > 0 then
+  begin
+    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbUShort] else sp.Ty := CtTBuiltin[ctbShort];
+  end
+  else if sp.nLong >= 2 then
+  begin
+    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbULLong] else sp.Ty := CtTBuiltin[ctbLLong];
+  end
+  else if sp.nLong = 1 then
+  begin
+    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbULong] else sp.Ty := CtTBuiltin[ctbLong];
+  end
+  else if (sp.nInt > 0) or (sp.nSigned > 0) or (sp.nUnsigned > 0) then
+  begin
+    if sp.nUnsigned > 0 then sp.Ty := CtTBuiltin[ctbUInt] else sp.Ty := CtTBuiltin[ctbInt];
+  end;
+end;
+
+{ ---------------------------------------------------------------- declarators }
+
+{ cv-qualifiers after a `*` or a member function's parameter list }
+function CpParseCv: Integer;
+begin
+  Result := 0;
+  while True do
+  begin
+    CpSkipAttributes;
+    if CpIs('const') or CpIs('__const') then begin Result := Result or CtCvConst; CpNext; end
+    else if CpIs('volatile') or CpIs('__volatile__') then begin Result := Result or CtCvVolatile; CpNext; end
+    else if CpIs('__restrict') or CpIs('__restrict__') or CpIs('restrict') then CpNext
+    else Break;
+  end;
+end;
+
+procedure CpDeclarator(base: Integer; var nm: TCpName; var ty: Integer; abstractOk: Boolean); forward;
+
+{ a parameter list `( ... )` already past `(`; returns the parameter type
+  list, sets variadic, and leaves the parameter scope in CpLastParams }
+function CpParseParams(var variadic: Boolean): Integer;
+var items: array of Integer; n, d, pt, ps, save: Integer; sp: TCpSpec; nm: TCpName; dflt: Integer;
+begin
+  variadic := False;
+  n := 0;
+  SetLength(items, 8);
+  ps := CtScope(cskFunc, CpScope, -1);
+  save := CpScope;
+  CpScope := ps;
+  if CpIs('void') and (CpPeek(1) = ')') then CpNext;
+  while not CpIs(')') do
+  begin
+    if CpIs('...') then begin CpNext; variadic := True; Break; end;
+    CpParseDeclSpecs(sp);
+    if sp.Ty < 0 then CpError('expected a parameter type');
+    pt := CtTyCv(sp.Ty, sp.Cv);
+    CpDeclarator(pt, nm, pt, True);
+    { adjustments: array -> pointer, function -> pointer }
+    if CtTKind[pt] = ctkArray then pt := CtTyPtr(CtTSub[pt])
+    else if CtTKind[pt] = ctkFunc then pt := CtTyPtr(pt);
+    d := CtDecl(cdkParam, ps, nm.Ident, nm.Tok);
+    CtDType[d] := pt;
+    CtDIndex[d] := n;
+    dflt := -1;
+    if CpAccept('=') then dflt := CpParseAssignExpr;
+    CtDBody[d] := dflt;
+    if n >= Length(items) then SetLength(items, n * 2);
+    items[n] := pt;
+    Inc(n);
+    if CpIs('...') then begin CpNext; variadic := True; Break; end;   { `int, ...` and `int...` }
+    if not CpAccept(',') then Break;
+  end;
+  CpExpect(')');
+  CpScope := save;
+  CpLastParams := ps;
+  Result := CtListFrom(items, n);
+end;
+
+{ a conversion-type-id (`operator T*()`): specifiers and ptr-operators only;
+  the parentheses after it belong to the function }
+function CpParseConvTypeId: Integer;
+var sp: TCpSpec; t: Integer;
+begin
+  CpParseDeclSpecs(sp);
+  if sp.Ty < 0 then CpError('expected a conversion type');
+  t := CtTyCv(sp.Ty, sp.Cv);
+  while True do
+  begin
+    if CpIs('*') then begin CpNext; t := CtTyCv(CtTyPtr(t), CpParseCv); end
+    else if CpIs('&') then begin CpNext; t := CtTyLRef(t); end
+    else if CpIs('&&') then begin CpNext; t := CtTyRRef(t); end
+    else Break;
+  end;
+  Result := t;
+end;
+
+{ the declarator's name: an id, a qualified id, operator X, ~C, or nothing }
+procedure CpParseDeclName(var nm: TCpName);
+var sc, dep: Integer; s: AnsiString;
+begin
+  nm.Ident := ''; nm.Scope := -1; nm.Tok := CpP; nm.IsOp := False; nm.IsDtor := False;
+  nm.IsConv := False; nm.ConvTy := -1;
+  sc := -1;
+  if CpIs('::') or (CpIsIdent and (CpPeek(1) = '::')) or
+     (CpIsIdent and (CpPeek(1) = '<') and CpDeclIsTemplate(CpLookup(CpTok))) then
+  begin
+    sc := CpParseQualifier(dep);
+    if sc = -2 then CpError('a declarator may not be qualified by a dependent name');
+  end;
+  nm.Scope := sc;
+  nm.Tok := CpP;
+  if CpIs('~') then
+  begin
+    CpNext;
+    nm.IsDtor := True;
+    nm.Ident := '~' + CpTok;
+    CpNext;
+    if CpIs('<') then begin CpNext; CpParseTemplateArgs; end;
+    Exit;
+  end;
+  if CpIs('operator') then
+  begin
+    CpNext;
+    nm.IsOp := True;
+    s := CpTok;
+    if (s = '(') and (CpPeek(1) = ')') then begin CpNext; CpNext; nm.Ident := 'operator()'; Exit; end;
+    if (s = '[') and (CpPeek(1) = ']') then begin CpNext; CpNext; nm.Ident := 'operator[]'; Exit; end;
+    if (s = 'new') or (s = 'delete') then
+    begin
+      CpNext;
+      if CpIs('[') then begin CpNext; CpExpect(']'); s := s + '[]'; end;
+      nm.Ident := 'operator ' + s;
+      Exit;
+    end;
+    if (s = '"') or ((CpKind = CXK_STR) and (CxTokS[CpP] = '""')) then
+    begin
+      CpNext;
+      nm.Ident := 'operator""' + CpTok;
+      CpNext;
+      Exit;
+    end;
+    if CpKind = CXK_PUNCT then
+    begin
+      CpNext;
+      { `>>` came as one token already; `>` followed by `>=`? keep simple }
+      nm.Ident := 'operator' + s;
+      Exit;
+    end;
+    { conversion function: operator T }
+    nm.IsConv := True;
+    nm.ConvTy := CpParseConvTypeId;
+    nm.Ident := 'operator ' + CtTypeStr(nm.ConvTy);
+    Exit;
+  end;
+  if CpIsIdent then
+  begin
+    nm.Ident := CpTok;
+    CpNext;
+    { a template-id declarator: an explicit specialization `f<int>(...)` }
+    if CpIs('<') and CpDeclIsTemplate(CpLookup(nm.Ident)) then
+    begin
+      CpNext;
+      CpParseTemplateArgs;
+    end;
+  end;
+end;
+
+{ after a function declarator's `)`: cv, ref-qualifier, noexcept, attributes,
+  trailing return type, `= 0` is the caller's }
+procedure CpParseFuncTail(var cv, refq, flags: Integer; var trailing: Integer);
+begin
+  cv := CpParseCv;
+  refq := 0;
+  if CpIs('&') then begin CpNext; refq := 1; end
+  else if CpIs('&&') then begin CpNext; refq := 2; end;
+  CpSkipAttributes;
+  if CpIs('noexcept') then
+  begin
+    CpNext;
+    flags := flags or ctfNoexcept;
+    if CpIs('(') then CpSkipGroup;   { noexcept(expr): evaluated by sema later }
+  end
+  else if CpIs('throw') then
+  begin
+    CpNext;
+    CpSkipGroup;
+  end;
+  CpSkipAttributes;
+  trailing := -1;
+  if CpIs('->') then
+  begin
+    CpNext;
+    trailing := CpParseTypeId;
+  end;
+end;
+
+{ is the `(` at the cursor the start of a nested declarator (not a parameter
+  list)? Only asked before any name was seen. }
+function CpParenIsNested(abstractOk: Boolean): Boolean;
+var s: AnsiString;
+begin
+  s := CpPeek(1);
+  if (s = '*') or (s = '&') or (s = '&&') or (s = '^') then begin Result := True; Exit; end;
+  if (s = '::') then begin Result := True; Exit; end;
+  if (s = ')') then begin Result := False; Exit; end;
+  if (s = '[') and (CpPeek(2) = '[') then begin Result := False; Exit; end;
+  if (s = '(') then begin Result := True; Exit; end;
+  if (CpPeekKind(1) = CXK_IDENT) then
+  begin
+    if (CpPeek(2) = '::') then begin Result := True; Exit; end;   { (C::*pm) }
+    { a type name starts a parameter list; anything else is a name }
+    CpNext;
+    Result := not CpStartsType;
+    Dec(CpP);
+    CpSkipMarks;
+    Exit;
+  end;
+  Result := not abstractOk;
+end;
+
+{ `(` after a declarator name: parameters, or (`int x(5)`) an initializer?
+  Parameters when empty, variadic, or starting with a type. }
+function CpParenStartsParams: Boolean;
+var save: Integer;
+begin
+  save := CpP;
+  CpNext;
+  CpSkipAttributes;
+  Result := CpIs(')') or CpIs('...') or CpStartsType;
+  CpP := save;
+end;
+
+{ the declarator proper. `base` is the type from the specifiers; on return
+  `ty` is the declared type and `nm` the name. }
+procedure CpDeclarator(base: Integer; var nm: TCpName; var ty: Integer; abstractOk: Boolean);
+var ops: array of Integer;     { prefix ops: 1 ptr, 2 lref, 3 rref, 4 memptr; cv/class in opsArg }
+    opsArg, opsCls: array of Integer;
+    nOps, i, nestedAt, sufAt, endAt, cv, refq, flags, trailing, params, cls, dep, sc, saveParams: Integer;
+    variadic: Boolean;
+    bound: Int64;
+    sufKind: array of Integer;   { 1 array, 2 function }
+    sufA, sufB, sufC, sufD, sufE: array of Integer;
+    nSuf: Integer;
+    e: Integer;
+begin
+  nm.Ident := ''; nm.Scope := -1; nm.Tok := CpP; nm.IsOp := False; nm.IsDtor := False;
+  nm.IsConv := False; nm.ConvTy := -1;
+  nOps := 0;
+  SetLength(ops, 4); SetLength(opsArg, 4); SetLength(opsCls, 4);
+  CpSkipAttributes;
+  { prefix: * & && C::* with cv }
+  while True do
+  begin
+    if nOps >= Length(ops) then
+    begin
+      SetLength(ops, nOps * 2); SetLength(opsArg, nOps * 2); SetLength(opsCls, nOps * 2);
+    end;
+    if CpIs('*') then
+    begin
+      CpNext;
+      ops[nOps] := 1; opsArg[nOps] := CpParseCv; Inc(nOps);
+    end
+    else if CpIs('&') then begin CpNext; CpSkipAttributes; ops[nOps] := 2; Inc(nOps); end
+    else if CpIs('&&') then begin CpNext; CpSkipAttributes; ops[nOps] := 3; Inc(nOps); end
+    else if (CpIsIdent or CpIs('::')) then
+    begin
+      { C::* ? }
+      i := CpP;
+      sc := CpParseQualifier(dep);
+      if CpIs('*') and (i <> CpP) then
+      begin
+        CpNext;
+        cls := -1;
+        if (sc >= 0) and (CtSOwner[sc] >= 0) then cls := CpTypeOfDecl(CtSOwner[sc])
+        else if sc = -2 then cls := dep;
+        ops[nOps] := 4; opsCls[nOps] := cls; opsArg[nOps] := CpParseCv; Inc(nOps);
+      end
+      else
+      begin
+        CpP := i;
+        Break;
+      end;
+    end
+    else
+      Break;
+  end;
+  { the direct declarator: ( nested ) or a name or nothing }
+  nestedAt := -1;
+  if CpIs('(') and CpParenIsNested(abstractOk) then
+  begin
+    nestedAt := CpP;
+    CpSkipGroup;
+  end
+  else if CpIs('...') then
+  begin
+    CpNext;            { a parameter pack declarator: `Ts... args` }
+    nm.Tok := CpP;
+    if CpIsIdent then CpParseDeclName(nm);
+    nm.Ident := nm.Ident;
+    base := CtTyPack(base);
+  end
+  else if CpIsIdent or CpIs('::') or CpIs('~') or CpIs('operator') then
+    CpParseDeclName(nm)
+  else if not abstractOk then
+    CpError('expected a declarator');
+  CpSkipAttributes;
+  { suffixes: [n] and (params) }
+  nSuf := 0;
+  SetLength(sufKind, 4); SetLength(sufA, 4); SetLength(sufB, 4); SetLength(sufC, 4);
+  SetLength(sufD, 4); SetLength(sufE, 4);
+  saveParams := -1;
+  while True do
+  begin
+    if nSuf >= Length(sufKind) then
+    begin
+      SetLength(sufKind, nSuf * 2); SetLength(sufA, nSuf * 2); SetLength(sufB, nSuf * 2);
+      SetLength(sufC, nSuf * 2); SetLength(sufD, nSuf * 2); SetLength(sufE, nSuf * 2);
+    end;
+    if CpIs('[') and (CpPeek(1) <> '[') then
+    begin
+      CpNext;
+      bound := -1;
+      e := -1;
+      if not CpIs(']') then
+      begin
+        e := CpParseExpr;
+        if CtNKind[e] = cnkIntLit then bound := CtNIVal[e]
+        else bound := -2 - e;   { not folded yet: sema folds node (-2 - bound) }
+      end;
+      CpExpect(']');
+      sufKind[nSuf] := 1; sufA[nSuf] := Integer(bound); Inc(nSuf);
+      CpSkipAttributes;
+    end
+    else if CpIs('(') and (abstractOk or (nm.Ident = '') or CpParenStartsParams) then
+    begin
+      CpNext;
+      params := CpParseParams(variadic);
+      if saveParams < 0 then saveParams := CpLastParams;
+      flags := 0;
+      if variadic then flags := ctfVariadic;
+      CpParseFuncTail(cv, refq, flags, trailing);
+      sufKind[nSuf] := 2; sufA[nSuf] := params; sufB[nSuf] := flags; sufC[nSuf] := cv;
+      sufD[nSuf] := refq; sufE[nSuf] := trailing;
+      Inc(nSuf);
+    end
+    else
+      Break;
+  end;
+  sufAt := CpP;
+  { apply: prefix ops left to right, then suffixes right to left }
+  ty := base;
+  for i := 0 to nOps - 1 do
+    case ops[i] of
+      1: ty := CtTyCv(CtTyPtr(ty), opsArg[i]);
+      2: ty := CtTyLRef(ty);
+      3: ty := CtTyRRef(ty);
+      4: ty := CtTyCv(CtTyMemPtr(ty, opsCls[i]), opsArg[i]);
+    end;
+  for i := nSuf - 1 downto 0 do
+    if sufKind[i] = 1 then ty := CtTyArray(ty, sufA[i])
+    else
+    begin
+      if sufE[i] >= 0 then ty := sufE[i];   { trailing return type replaces `auto` }
+      ty := CtTyFunc(ty, sufA[i], sufB[i], sufC[i], sufD[i]);
+    end;
+  if saveParams >= 0 then CpLastParams := saveParams;
+  { the nested declarator, with the built type as its base }
+  if nestedAt >= 0 then
+  begin
+    endAt := sufAt;
+    CpP := nestedAt + 1;
+    saveParams := CpLastParams;
+    CpDeclarator(ty, nm, ty, abstractOk);
+    CpExpect(')');
+    { the innermost function's parameters are the declared function's when
+      the nested declarator itself was a function (rare); else keep ours }
+    if CpLastParams < 0 then CpLastParams := saveParams;
+    CpP := endAt;
+  end;
+end;
+
+function CpParseTypeId: Integer;
+var sp: TCpSpec; nm: TCpName; t: Integer;
+begin
+  CpParseDeclSpecs(sp);
+  if sp.Ty < 0 then CpError('expected a type');
+  t := CtTyCv(sp.Ty, sp.Cv);
+  CpDeclarator(t, nm, t, True);
+  Result := t;
+end;

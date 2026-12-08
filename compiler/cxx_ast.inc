@@ -299,13 +299,15 @@ end;
 
 { ---------------------------------------------------------------- hashing }
 
+{ FNV-1a, 32 bits; the product is masked explicitly so overflow-checked
+  builds (fpc -Co) do not trap on the intended wraparound }
 function CtHashStr(const s: AnsiString): Cardinal;
-var i: Integer; h: Cardinal;
+var i: Integer; h: QWord;
 begin
   h := 2166136261;
   for i := 1 to Length(s) do
-    h := (h xor Ord(s[i])) * 16777619;
-  Result := h;
+    h := ((h xor QWord(Ord(s[i]))) * 16777619) and $FFFFFFFF;
+  Result := Cardinal(h);
 end;
 
 function CtIntS(v: Int64): AnsiString;

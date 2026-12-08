@@ -338,6 +338,7 @@ function IRIndexNeedsStrCOW(base, elemSize: Integer): Boolean; forward;
 {$include crtl_names.inc}
 {$ifndef PXX_NO_CFRONT}{$include cparser.inc}{$endif}
 {$ifndef PXX_NO_CFRONT}{$include cxxfront.inc}{$endif}
+{$ifndef PXX_NO_CFRONT}{$include cxx_ast.inc}{$include cxx_parse.inc}{$include cxx_parse_expr.inc}{$include cxx_parse_decl.inc}{$endif}
 {$ifndef PXX_NO_BASIC}{$include bparser.inc}{$endif}
 {$ifndef PXX_NO_NILPY}{$include pyparser.inc}{$endif}
 {$ifndef PXX_NO_RUST}{$include rparser.inc}{$endif}
@@ -1734,6 +1735,7 @@ begin
   WarnedMissedFoldBranch := False;
   WarnMissedFold := False;
   DumpCpp := False;
+  Cxx17Ast := False;
   FrameIntrinsicUsed := False;
   NoStdInc := False;
   NoHostInc := False;
@@ -2036,6 +2038,11 @@ begin
     begin
       OptLevel := Ord(option[3]) - Ord('0');
       OptLevelExplicit := True;
+      Inc(i);
+    end
+    else if option = '--cxx17-ast' then
+    begin
+      Cxx17Ast := True;
       Inc(i);
     end
     else if option = '--dump-cpp' then
@@ -4401,6 +4408,11 @@ begin
       Halt(1);
     end;
     CPreprocess(Source, SourceFileDir);
+    if isCpp and Cxx17Ast then
+    begin
+      {$ifndef PXX_NO_CFRONT}CxxParse17(Source, inFile); CpDump;{$endif}
+      Halt(0);
+    end;
     if isCpp then CxxLowerToC(Source, inFile);
     if FreestandingMode then CAddFreestandingBuiltins(Source)
     else CAddHostedBuiltins(Source);   { only helpers whose crtl declaration is absent }

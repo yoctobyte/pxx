@@ -1,0 +1,1240 @@
+{ ============================================================================
+  cxx_parse_decl.inc -- the C++17 parser, part 3: declarations, classes,
+  enums, namespaces, templates; the translation unit; the --cxx17-ast dump.
+  See cxx_parse.inc.
+  ============================================================================ }
+
+var
+  CpExternC: Integer;       { > 0 inside extern "C" }
+  CpLastDecl: Integer;      { the entity the latest declarator declared or redeclared }
+  CpLastSpecOf: Integer;    { a class head named a template-id: the primary template, else -1 }
+  CpLastSpecArgs: Integer;
+  CpTopAsserts: Integer;    { static_asserts outside functions: a cnkCompound collecting them }
+  CpTopAssertLast: Integer;
+
+function CpParseDeclaration: Integer; forward;
+function CpStartsTypeAfterColon: Boolean; forward;
+
+{ ---------------------------------------------------------------- initializers }
+
+{ after a declarator: `= e`, `= {..}`, `(args)`, `{args}`; -1 none }
+function CpParseInitializer(d: Integer; var style: Int64): Integer;
+var n: Integer;
+begin
+  Result := -1;
+  style := 0;
+  if CpIs('=') then
+  begin
+    CpNext;
+    style := 1;
+    if CpIs('{') then Result := CpParseBraced else Result := CpParseAssignExpr;
+  end
+  else if CpIs('(') then
+  begin
+    style := 2;
+    n := CtNode(cnkInitList, CpP);
+    CpNext;
+    CpParseArgs(n, ')');
+    Result := n;
+  end
+  else if CpIs('{') then
+  begin
+    style := 3;
+    Result := CpParseBraced;
+  end;
+end;
+
+{ ---------------------------------------------------------------- declaring }
+
+function CpFuncFlagsFrom(const sp: TCpSpec): Int64;
+begin
+  Result := 0;
+  if (sp.Store and cpsStatic) <> 0 then Result := Result or cdfStatic;
+  if (sp.Store and cpsExtern) <> 0 then Result := Result or cdfExtern;
+  if (sp.Store and cpsInline) <> 0 then Result := Result or cdfInline;
+  if (sp.Store and cpsConstexpr) <> 0 then Result := Result or cdfConstexpr or cdfInline;
+  if (sp.Store and cpsVirtual) <> 0 then Result := Result or cdfVirtual;
+  if (sp.Store and cpsExplicit) <> 0 then Result := Result or cdfExplicit;
+  if (sp.Store and cpsFriend) <> 0 then Result := Result or cdfFriend;
+  if (sp.Store and cpsMutable) <> 0 then Result := Result or cdfMutable;
+  if (sp.Store and cpsThreadLocal) <> 0 then Result := Result or cdfThreadLocal;
+  if CpExternC > 0 then Result := Result or cdfExternC;
+end;
+
+{ the class a scope belongs to, -1 }
+function CpClassOfScope(sc: Integer): Integer;
+begin
+  Result := -1;
+  if (sc >= 0) and (CtSKind[sc] = cskClass) then Result := CtSOwner[sc];
+end;
+
+{ declare (or find the earlier declaration of) what a declarator names }
+function CpDeclare(const sp: TCpSpec; const nm: TCpName; ty: Integer): Integer;
+var sc, kind, d, cls: Integer; flags: Int64;
+begin
+  if nm.Scope >= 0 then sc := nm.Scope else sc := CpScope;
+  flags := CpFuncFlagsFrom(sp);
+  if (sp.Store and cpsTypedef) <> 0 then kind := cdkTypedef
+  else if CtTKind[ty] = ctkFunc then kind := cdkFunc
+  else if (CtSKind[sc] = cskClass) and ((sp.Store and cpsStatic) = 0) then kind := cdkField
+  else kind := cdkVar;
+  { `int C::n = 0;` defines the static member declared in the class }
+  if (nm.Scope >= 0) and (kind = cdkField) then kind := cdkVar;
+  { friends: a friend function is a member of the enclosing namespace }
+  if ((flags and cdfFriend) <> 0) and (kind = cdkFunc) and (nm.Scope < 0) then
+  begin
+    sc := CpScope;
+    while (sc >= 0) and (CtSKind[sc] <> cskNamespace) do sc := CtSParent[sc];
+  end;
+  cls := CpClassOfScope(sc);
+  if kind = cdkFunc then
+  begin
+    if (cls >= 0) and (nm.Ident = CtDName[cls]) then flags := flags or cdfCtor;
+    if nm.IsDtor then flags := flags or cdfDtor;
+    if nm.IsConv then flags := flags or cdfConv;
+    if nm.IsOp then flags := flags or cdfOperator;
+  end;
+  { a redeclaration: same scope, same name, same type (for functions) }
+  d := CtLookupHere(sc, nm.Ident);
+  while d >= 0 do
+  begin
+    if (CtDKind[d] = kind) and ((kind <> cdkFunc) or (CtDType[d] = ty)) then Break;
+    if (CtDKind[d] = cdkVar) and (kind = cdkVar) then Break;
+    d := CtDShadow[d];
+  end;
+  if (d >= 0) and (nm.Ident <> '') and (kind <> cdkField) then
+  begin
+    CtDFlags[d] := CtDFlags[d] or (flags and not (cdfExtern));
+    if (CtDKind[d] = cdkVar) and (CtTKind[CtDType[d]] = ctkArray) and (CtTN[CtDType[d]] < 0) then
+      CtDType[d] := ty;   { int a[]; then int a[3]; }
+    CpLastDecl := d;
+    Result := d;
+    Exit;
+  end;
+  d := CtDecl(kind, sc, nm.Ident, nm.Tok);
+  CtDType[d] := ty;
+  CtDFlags[d] := flags;
+  if cls >= 0 then CtDAccess[d] := CpAccess;
+  CpLastDecl := d;
+  Result := d;
+end;
+
+{ skip a member function body (and a ctor's mem-initializers) to parse it
+  once the class is complete }
+procedure CpDeferBody(d: Integer);
+var depth: Integer; prev: AnsiString;
+begin
+  if CpDeferN >= Length(CpDeferTok) then
+  begin
+    SetLength(CpDeferTok, CpDeferN * 2 + 32);
+    SetLength(CpDeferDecl, CpDeferN * 2 + 32);
+    SetLength(CpDeferScope, CpDeferN * 2 + 32);
+  end;
+  CpDeferTok[CpDeferN] := CpP;
+  CpDeferDecl[CpDeferN] := d;
+  CpDeferScope[CpDeferN] := CpScope;
+  Inc(CpDeferN);
+  CpAccept('try');
+  if CpIs(':') then
+  begin
+    { mem-initializers: a `{` right after `)` or `}` at depth 0 is the body }
+    CpNext;
+    depth := 0;
+    prev := ':';
+    while True do
+    begin
+      if CpKind = CXK_EOF then CpError('unterminated constructor');
+      if (depth = 0) and CpIs('{') and ((prev = ')') or (prev = '}')) then Break;
+      if CpIs('(') or CpIs('{') or CpIs('[') then
+      begin
+        CpSkipGroup;
+        if CpKind = CXK_EOF then Break;
+        prev := CxTokS[CpP - 1];
+        Continue;
+      end;
+      prev := CpTok;
+      CpNext;
+    end;
+  end;
+  CpSkipGroup;
+  while CpIs('catch') do
+  begin
+    CpNext;
+    CpSkipGroup;
+    CpSkipGroup;
+  end;
+end;
+
+procedure CpParseFuncBody(d: Integer);
+var saveLast,
+    saveScope, body, inits, lastI, mi, last, tryN, h: Integer; s: AnsiString;
+begin
+  saveScope := CpScope;
+  saveLast := CpLastDecl;
+  if CtDInner[d] >= 0 then CpScope := CtDInner[d];
+  tryN := -1;
+  if CpIs('try') then
+  begin
+    CpNext;
+    tryN := CtNode(cnkTry, CpP);
+  end;
+  inits := -1;
+  if CpIs(':') then
+  begin
+    CpNext;
+    inits := CtNode(cnkCompound, CpP);
+    lastI := -1;
+    repeat
+      mi := CtNode(cnkMemInit, CpP);
+      if CpIsIdent and ((CpPeek(1) = '(') or (CpPeek(1) = '{')) and not CpDeclIsType(CpLookup(CpTok)) then
+      begin
+        CtNStr[mi] := CpTok;
+        CpNext;
+      end
+      else
+        CtNType2[mi] := CpParseTypeName;
+      if CtNType2[mi] < 0 then
+      begin
+        if CtNStr[mi] = '' then CpError('expected a member or base to initialize');
+      end;
+      if CpIs('{') then
+      begin
+        CtNIVal[mi] := 1;
+        CpNext;
+        CpParseArgs(mi, '}');
+      end
+      else
+      begin
+        CpExpect('(');
+        CpParseArgs(mi, ')');
+      end;
+      CpAccept('...');
+      CtAddKid(inits, mi, lastI);
+    until not CpAccept(',');
+  end;
+  body := CpParseCompound(False);
+  CtNList[body] := inits;
+  if tryN >= 0 then
+  begin
+    CtNB[tryN] := body;
+    last := -1;
+    while CpIs('catch') do
+    begin
+      h := CtNode(cnkHandler, CpP);
+      CpNext;
+      CpExpect('(');
+      if CpIs('...') then CpNext
+      else
+      begin
+        mi := CpParseSimpleDecl(False);
+        CtNDecl[h] := CtNDecl[CtNKid[mi]];
+      end;
+      CpExpect(')');
+      CtNB[h] := CpParseCompound(True);
+      CtAddKid(tryN, h, last);
+    end;
+    body := CtNode(cnkCompound, CtNTok[tryN]);
+    last := -1;
+    CtAddKid(body, tryN, last);
+    CtNList[body] := inits;
+  end;
+  s := '';
+  CtDBody[d] := body;
+  CtDFlags[d] := CtDFlags[d] or cdfDefined;
+  CpScope := saveScope;
+  CpLastDecl := saveLast;
+end;
+
+{ asm("name") after a declarator: the symbol it binds to }
+function CpParseAsmLabel: AnsiString;
+begin
+  Result := '';
+  if CpIs('asm') or CpIs('__asm__') or CpIs('__asm') then
+  begin
+    CpNext;
+    CpExpect('(');
+    while CpKind = CXK_STR do
+    begin
+      Result := Result + Copy(CpTok, 2, Length(CpTok) - 2);
+      CpNext;
+    end;
+    CpExpect(')');
+  end;
+end;
+
+{ a simple declaration: specifiers, then declarators with initializers or a
+  function body. asStmt: inside a function (returns a cnkDeclStmt); else
+  returns -1 or a cnkDeclStmt the caller may ignore. }
+function CpParseSimpleDecl(asStmt: Boolean): Integer;
+var sp: TCpSpec; nm: TCpName; base, ty, d, vn, last, ps, w: Integer; st: Int64; lbl, tags: AnsiString;
+    inClass: Boolean;
+begin
+  Result := CtNode(cnkDeclStmt, CpP);
+  last := -1;
+  if CpIs('static_assert') or CpIs('_Static_assert') then
+  begin
+    vn := CtNode(cnkStaticAssert, CpP);
+    CpNext;
+    CpExpect('(');
+    CtNA[vn] := CpParseAssignExpr;
+    if CpAccept(',') then
+    begin
+      if CpKind = CXK_STR then CtNStr[vn] := CtNStr[CpStrLit];
+    end;
+    CpExpect(')');
+    CpExpect(';');
+    CtAddKid(Result, vn, last);
+    Exit;
+  end;
+  if CpIs('using') or CpIs('namespace') or CpIs('template') then
+  begin
+    CpParseDeclaration;
+    Exit;
+  end;
+  CpParseDeclSpecs(sp);
+  inClass := CtSKind[CpScope] = cskClass;
+  if (sp.Ty < 0) and not sp.Any and not (CpIs('~') or CpIs('operator') or CpIsIdent or CpIs('::')) then
+    CpError('expected a declaration');
+  if sp.Ty < 0 then base := CtTBuiltin[ctbVoid]   { constructor, destructor, conversion }
+  else base := CtTyCv(sp.Ty, sp.Cv);
+  { `struct S { ... };` with no declarator }
+  if CpIs(';') then
+  begin
+    CpNext;
+    Exit;
+  end;
+  while True do
+  begin
+    CpLastParams := -1;
+    CpDeclarator(base, nm, ty, False);
+    if nm.IsConv and (CtTKind[ty] = ctkFunc) then
+      ty := CtTyFunc(nm.ConvTy, CtTList[ty], CtTFlags[ty], CtTCv[ty], CtTRefQ[ty]);
+    { `auto f() -> T`: the trailing type already replaced the return }
+    lbl := CpParseAsmLabel;
+    tags := CpSkipAttributes;
+    d := CpDeclare(sp, nm, ty);
+    if lbl <> '' then CtDLinkName[d] := lbl;
+    if tags <> '' then CtDAbiTags[d] := tags;
+    if (CtDKind[d] = cdkFunc) and (CpLastParams >= 0) then
+    begin
+      { the parameter scope: its parent is the scope the function belongs to,
+        so a body defined out of class sees the class's members }
+      ps := CpLastParams;
+      CtSOwner[ps] := d;
+      CtSParent[ps] := CtDScope[d];
+      if (CtDInner[d] < 0) or CpIs('{') or CpIs(':') or CpIs('try') then CtDInner[d] := ps;
+    end;
+    { bit-field width }
+    if inClass and CpIs(':') and (CtDKind[d] <> cdkFunc) then
+    begin
+      CpNext;
+      w := CpParseConstExpr;
+      CtDTarget[d] := w;
+      if CtNKind[w] = cnkIntLit then CtDIVal[d] := CtNIVal[w];
+    end;
+    if CtDKind[d] = cdkFunc then
+    begin
+      if CpIs('=') then
+      begin
+        CpNext;
+        if CpIs('0') then CtDFlags[d] := CtDFlags[d] or cdfPure
+        else if CpIs('default') then CtDFlags[d] := CtDFlags[d] or cdfDefaulted or cdfDefined
+        else if CpIs('delete') then CtDFlags[d] := CtDFlags[d] or cdfDeleted or cdfDefined
+        else CpError('expected 0, default or delete');
+        CpNext;
+      end;
+      { override / final after the declarator (they are contextual keywords) }
+      while CpIs('override') or CpIs('final') do
+      begin
+        if CpIs('override') then CtDFlags[d] := CtDFlags[d] or cdfOverride
+        else CtDFlags[d] := CtDFlags[d] or cdfFinal;
+        CpNext;
+        if CpIs('=') then
+        begin
+          CpNext;
+          if CpIs('0') then CtDFlags[d] := CtDFlags[d] or cdfPure
+          else if CpIs('default') then CtDFlags[d] := CtDFlags[d] or cdfDefaulted or cdfDefined
+          else if CpIs('delete') then CtDFlags[d] := CtDFlags[d] or cdfDeleted or cdfDefined;
+          CpNext;
+        end;
+      end;
+      if CpIs('{') or CpIs(':') or CpIs('try') then
+      begin
+        if inClass or (CtSKind[CtDScope[d]] = cskClass) and (CpDeferN >= 0) and inClass then
+          CpDeferBody(d)
+        else
+          CpParseFuncBody(d);
+        Exit;   { a function definition ends the declaration }
+      end;
+    end
+    else
+    begin
+      vn := CtNode(cnkVarDecl, nm.Tok);
+      CtNDecl[vn] := d;
+      CtNA[vn] := CpParseInitializer(d, st);
+      CtNIVal[vn] := st;
+      if CtNA[vn] >= 0 then CtDBody[d] := CtNA[vn];
+      CtAddKid(Result, vn, last);
+    end;
+    if not CpAccept(',') then Break;
+  end;
+  { a statement or a namespace/class member ends with `;`; a condition, a
+    for-init or a catch parameter leaves the terminator to its caller }
+  if asStmt then CpExpect(';');
+end;
+
+{ ---------------------------------------------------------------- classes }
+
+procedure CpParseBases(cls: Integer);
+var items: array of Integer; n, acc, t: Integer; virt: Boolean;
+begin
+  n := 0;
+  SetLength(items, 4);
+  repeat
+    CpSkipAttributes;
+    acc := ctaNone; virt := False;
+    while True do
+    begin
+      if CpIs('virtual') then begin virt := True; CpNext; end
+      else if CpIs('public') then begin acc := ctaPublic; CpNext; end
+      else if CpIs('protected') then begin acc := ctaProtected; CpNext; end
+      else if CpIs('private') then begin acc := ctaPrivate; CpNext; end
+      else Break;
+    end;
+    if acc = ctaNone then
+    begin
+      if (CtDFlags[cls] and cdfStruct) <> 0 then acc := ctaPublic else acc := ctaPrivate;
+    end;
+    t := CpParseTypeName;
+    if t < 0 then
+    begin
+      if CpIs('decltype') then t := CpParseDecltype
+      else CpError('expected a base class');
+    end;
+    if CpAccept('...') then t := CtTyPack(t);
+    if n >= Length(items) then SetLength(items, n * 2);
+    items[n] := CtBase(t, acc, virt);
+    Inc(n);
+  until not CpAccept(',');
+  CtDBases[cls] := CtListFrom(items, n);
+end;
+
+procedure CpParseClassBody(cls: Integer);
+var saveScope, saveAccess, deferStart, i, saveP: Integer;
+begin
+  saveScope := CpScope;
+  saveAccess := CpAccess;
+  CpScope := CtDInner[cls];
+  if (CtDFlags[cls] and cdfStruct) <> 0 then CpAccess := ctaPublic else CpAccess := ctaPrivate;
+  deferStart := CpDeferN;
+  CpExpect('{');
+  while not CpIs('}') do
+  begin
+    if CpKind = CXK_EOF then CpError('unterminated class');
+    if (CpIs('public') or CpIs('protected') or CpIs('private')) and (CpPeek(1) = ':') then
+    begin
+      if CpIs('public') then CpAccess := ctaPublic
+      else if CpIs('protected') then CpAccess := ctaProtected
+      else CpAccess := ctaPrivate;
+      CpNext; CpNext;
+      Continue;
+    end;
+    if CpIs(';') then begin CpNext; Continue; end;
+    CpParseDeclaration;
+  end;
+  CpNext;
+  CtDFlags[cls] := CtDFlags[cls] or cdfDefined;
+  { the class is complete: its member function bodies now }
+  saveP := CpP;
+  i := deferStart;
+  while i < CpDeferN do
+  begin
+    CpP := CpDeferTok[i];
+    CpScope := CpDeferScope[i];
+    CpParseFuncBody(CpDeferDecl[i]);
+    Inc(i);
+  end;
+  CpDeferN := deferStart;
+  CpP := saveP;
+  CpScope := saveScope;
+  CpAccess := saveAccess;
+end;
+
+function CpParseClassSpec(var sp: TCpSpec): Integer;
+var isFinal: Boolean;
+    key, name, tags: AnsiString; sc, dep, d, tok, args, prim, kind: Integer; isDef: Boolean; flags: Int64;
+begin
+  key := CpTok;
+  CpNext;
+  tags := CpSkipAttributes;
+  if key = 'union' then kind := cdkUnion else kind := cdkClass;
+  flags := 0;
+  if key = 'struct' then flags := cdfStruct;
+  if key = 'union' then flags := cdfStruct;   { union members default public }
+  sc := -1;
+  name := '';
+  tok := CpP;
+  args := -1;
+  prim := -1;
+  if CpIsIdent or CpIs('::') then
+  begin
+    if CpIs('::') or (CpPeek(1) = '::') then
+    begin
+      sc := CpParseQualifier(dep);
+      if sc = -2 then CpError('a class name may not be dependent here');
+    end;
+    tok := CpP;
+    name := CpTok;
+    CpNext;
+    if CpIs('<') then
+    begin
+      { a specialization head: class X<int> / class X<T*> }
+      if sc >= 0 then prim := CpLookupIn(sc, name) else prim := CpLookup(name);
+      if not CpDeclIsTemplate(prim) then CpError('`' + name + '` is not a template');
+      CpNext;
+      args := CpParseTemplateArgs;
+    end;
+  end;
+  CpSkipAttributes;
+  isFinal := False;
+  if CpIs('final') and ((CpPeek(1) = '{') or (CpPeek(1) = ':')) then begin CpNext; isFinal := True; end;
+  isDef := CpIs('{') or (CpIs(':') and (CtSKind[CpScope] <> cskClass) or (CpIs(':') and (CpPeek(1) <> ':') and
+           ((CpPeek(1) = 'public') or (CpPeek(1) = 'private') or (CpPeek(1) = 'protected') or
+            (CpPeek(1) = 'virtual') or CpStartsTypeAfterColon)));
+  if prim >= 0 then
+  begin
+    { declared in the current (template) scope, linked to the primary }
+    d := CtDeclScoped(kind, CpScope, name, tok, cskClass);
+    CtDFlags[d] := CtDFlags[d] or flags;
+    CtDPattern[d] := prim;
+    CtDTArgs[d] := args;
+    CtDSpecNext[d] := CtDSpecFirst[prim];
+    CtDSpecFirst[prim] := d;
+    CpLastSpecOf := prim;
+    CpLastSpecArgs := args;
+  end
+  else
+  begin
+    d := -1;
+    if name <> '' then
+    begin
+      if sc >= 0 then d := CtLookupHere(sc, name)
+      else if isDef or CpIs(';') then d := CtLookupHere(CpScope, name)
+      else d := CpLookup(name);
+      { through a template: the pattern }
+      if (d >= 0) and (CtDKind[d] = cdkTemplate) then d := CtDPattern[d];
+      if (d >= 0) and not ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion)) then
+      begin
+        if CpDeclIsType(d) and not isDef then
+        begin
+          Result := CpTypeOfDecl(d);
+          Exit;
+        end;
+        d := -1;
+      end;
+    end;
+    if d < 0 then
+    begin
+      if sc >= 0 then d := CtDeclScoped(kind, sc, name, tok, cskClass)
+      else if isDef or CpIs(';') or (name = '') then d := CtDeclScoped(kind, CpScope, name, tok, cskClass)
+      else
+      begin
+        { an elaborated type specifier naming a new class: declared in the
+          innermost enclosing namespace (or block) }
+        sc := CpScope;
+        while (sc >= 0) and (CtSKind[sc] = cskClass) do sc := CtSParent[sc];
+        d := CtDeclScoped(kind, sc, name, tok, cskClass);
+      end;
+      CtDFlags[d] := CtDFlags[d] or flags;
+      if CpClassOfScope(CtDScope[d]) >= 0 then CtDAccess[d] := CpAccess;
+      if name = '' then CtDFlags[d] := CtDFlags[d] or cdfAnonymous;
+    end;
+  end;
+  if tags <> '' then CtDAbiTags[d] := tags;
+  if isFinal then CtDFlags[d] := CtDFlags[d] or cdfFinal;
+  CpLastDecl := d;
+  if isDef then
+  begin
+    if ((CtDFlags[d] and cdfDefined) <> 0) and (prim < 0) then CpError('redefinition of `' + name + '`');
+    if CpAccept(':') then CpParseBases(d);
+    CpParseClassBody(d);
+    CpLastDecl := d;   { the members declared inside are not what a template prefix names }
+  end;
+  sp.Defined := d;
+  Result := CtTyClass(d);
+end;
+
+function CpStartsTypeAfterColon: Boolean;
+var save: Integer;
+begin
+  save := CpP;
+  CpNext;
+  Result := CpStartsType;
+  CpP := save;
+end;
+
+function CpParseEnumSpec(var sp: TCpSpec): Integer;
+var name: AnsiString; d, scoped, under, e, sc, dep, tok, encl: Integer; flags: Int64;
+begin
+  CpNext;
+  scoped := 0;
+  if CpIs('class') or CpIs('struct') then begin CpNext; scoped := 1; end;
+  CpSkipAttributes;
+  name := '';
+  tok := CpP;
+  sc := -1;
+  if CpIsIdent or CpIs('::') then
+  begin
+    if CpIs('::') or (CpPeek(1) = '::') then sc := CpParseQualifier(dep);
+    tok := CpP;
+    name := CpTok;
+    CpNext;
+  end;
+  under := -1;
+  if CpIs(':') then
+  begin
+    CpNext;
+    under := CpParseTypeId;
+  end;
+  d := -1;
+  if name <> '' then
+  begin
+    if sc >= 0 then d := CtLookupHere(sc, name)
+    else if CpIs('{') or CpIs(';') then d := CtLookupHere(CpScope, name)
+    else d := CpLookup(name);
+    if (d >= 0) and (CtDKind[d] <> cdkEnum) then
+    begin
+      if CpDeclIsType(d) and not CpIs('{') then begin Result := CpTypeOfDecl(d); Exit; end;
+      d := -1;
+    end;
+  end;
+  if d < 0 then
+  begin
+    if sc < 0 then sc := CpScope;
+    d := CtDeclScoped(cdkEnum, sc, name, tok, cskEnum);
+    flags := 0;
+    if scoped = 1 then flags := cdfScopedEnum;
+    CtDFlags[d] := flags;
+    if CpClassOfScope(sc) >= 0 then CtDAccess[d] := CpAccess;
+  end;
+  if under >= 0 then CtDTarget[d] := under;   { the underlying type (a type handle) }
+  CpLastDecl := d;
+  if CpIs('{') then
+  begin
+    CpNext;
+    { unscoped enumerators are also members of the enclosing scope }
+    if scoped = 1 then encl := CtDInner[d] else encl := CtDScope[d];
+    while not CpIs('}') do
+    begin
+      tok := CpP;
+      name := CpTok;
+      CpNext;
+      CpSkipAttributes;
+      e := CtDecl(cdkEnumerator, encl, name, tok);
+      CtDType[e] := CtTyEnum(d);
+      CtDTarget[e] := d;
+      if CpClassOfScope(encl) >= 0 then CtDAccess[e] := CpAccess;
+      if (scoped = 0) then
+      begin
+        { findable as Enum::name too }
+        dep := CtDecl(cdkUsing, CtDInner[d], name, tok);
+        CtDTarget[dep] := e;
+        CtDFlags[dep] := cdfImplicit;
+      end;
+      if CpAccept('=') then CtDBody[e] := CpParseConstExpr;
+      if not CpAccept(',') then Break;
+    end;
+    CpExpect('}');
+    CtDFlags[d] := CtDFlags[d] or cdfDefined;
+  end;
+  sp.Defined := d;
+  Result := CtTyEnum(d);
+end;
+
+{ ---------------------------------------------------------------- templates }
+
+function CpParseTemplateParams: Integer;
+var items: array of Integer; n, d, kind, ts, sub, saveScope: Integer; name: AnsiString; isPack: Boolean;
+    sp: TCpSpec; nm: TCpName; ty: Integer;
+begin
+  n := 0;
+  SetLength(items, 4);
+  while not CpIs('>') do
+  begin
+    isPack := False;
+    if (CpIs('typename') or CpIs('class')) and
+       ((CpPeekKind(1) = CXK_IDENT) and ((CpPeek(2) = ',') or (CpPeek(2) = '>') or (CpPeek(2) = '=')) or
+        (CpPeek(1) = ',') or (CpPeek(1) = '>') or (CpPeek(1) = '=') or (CpPeek(1) = '...')) then
+    begin
+      CpNext;
+      if CpAccept('...') then isPack := True;
+      name := '';
+      if CpIsIdent then begin name := CpTok; CpNext; end;
+      d := CtDecl(cdkTTypeParm, CpScope, name, CpP);
+      if CpAccept('=') then CtDBody[d] := CpParseTypeId;   { default: a TYPE handle }
+    end
+    else if CpIs('template') then
+    begin
+      CpNext;
+      CpExpect('<');
+      saveScope := CpScope;
+      ts := CtScope(cskTemplate, CpScope, -1);
+      CpScope := ts;
+      Inc(CpTDepth);
+      sub := CpParseTemplateParams();
+      Dec(CpTDepth);
+      CpScope := saveScope;
+      CpExpectGt;
+      if not (CpAccept('class') or CpAccept('typename')) then CpError('expected class');
+      if CpAccept('...') then isPack := True;
+      name := '';
+      if CpIsIdent then begin name := CpTok; CpNext; end;
+      d := CtDecl(cdkTTmplParm, CpScope, name, CpP);
+      CtDTParams[d] := sub;
+      if CpAccept('=') then
+      begin
+        CtDBody[d] := CpParseIdExpr;
+      end;
+    end
+    else
+    begin
+      { a non-type parameter: int N, auto V, T... Vs }
+      CpParseDeclSpecs(sp);
+      if sp.Ty < 0 then CpError('expected a template parameter');
+      ty := CtTyCv(sp.Ty, sp.Cv);
+      CpDeclarator(ty, nm, ty, True);
+      if CtTKind[ty] = ctkPack then begin isPack := True; ty := CtTSub[ty]; end;
+      d := CtDecl(cdkTValueParm, CpScope, nm.Ident, nm.Tok);
+      CtDType[d] := ty;
+      Inc(CpNoGt);
+      if CpAccept('=') then CtDBody[d] := CpParseConstExpr;
+      Dec(CpNoGt);
+    end;
+    CtDDepth[d] := CpTDepth;
+    CtDIndex[d] := n;
+    if isPack then CtDFlags[d] := CtDFlags[d] or cdfPack;
+    if n >= Length(items) then SetLength(items, n * 2);
+    items[n] := d;
+    Inc(n);
+    if not CpAccept(',') then Break;
+  end;
+  Result := CtListFrom(items, n);
+end;
+
+procedure CpParseTemplateDecl;
+var ts, params, saveScope, ent, t, prim, outer: Integer;
+begin
+  CpNext;   { template }
+  if not CpIs('<') then
+  begin
+    { an explicit instantiation: template class X<int>; -- parsed, recorded later by sema }
+    CpParseDeclaration;
+    Exit;
+  end;
+  CpNext;
+  saveScope := CpScope;
+  ts := CtScope(cskTemplate, CpScope, -1);
+  CpScope := ts;
+  params := CpParseTemplateParams;
+  CpExpectGt;
+  CpLastDecl := -1;
+  CpLastSpecOf := -1;
+  Inc(CpTDepth);
+  CpParseDeclaration;
+  Dec(CpTDepth);
+  CpScope := saveScope;
+  ent := CpLastDecl;
+  if ent < 0 then Exit;
+  if CpLastSpecOf >= 0 then
+  begin
+    { a class template specialization: already chained to its primary }
+    CtDTParams[ent] := params;
+    CpLastSpecOf := -1;
+    Exit;
+  end;
+  if CtDScope[ent] <> ts then
+  begin
+    { an out-of-line member of a class template, or a redeclaration: the
+      entity belongs elsewhere; keep the parameters it was defined with }
+    if CtDTParams[ent] < 0 then CtDTParams[ent] := params;
+    Exit;
+  end;
+  { a function template specialization `template<> void f<int>(int)`:
+    params empty and a primary of the same name outside }
+  if CtListLen(params) = 0 then
+  begin
+    prim := -1;
+    outer := saveScope;
+    if outer >= 0 then prim := CtLookupHere(outer, CtDName[ent]);
+    while (prim >= 0) and (CtDKind[prim] <> cdkTemplate) do prim := CtDShadow[prim];
+    if prim >= 0 then
+    begin
+      CtDPattern[ent] := prim;
+      CtDSpecNext[ent] := CtDSpecFirst[prim];
+      CtDSpecFirst[prim] := ent;
+      Exit;
+    end;
+  end;
+  { the template itself, visible in the enclosing scope }
+  t := CtDecl(cdkTemplate, saveScope, CtDName[ent], CtDTok[ent]);
+  CtDPattern[t] := ent;
+  CtDTParams[t] := params;
+  CtDInner[t] := ts;
+  CtSOwner[ts] := t;
+  CtDAccess[t] := CtDAccess[ent];
+  if CpClassOfScope(saveScope) >= 0 then CtDAccess[t] := CpAccess;
+  CpLastDecl := t;
+end;
+
+{ ---------------------------------------------------------------- namespaces, using }
+
+procedure CpAddUsingDirective(scope, ns: Integer);
+var u: Integer;
+begin
+  u := CtDecl(cdkUsing, -1, '', CpP);
+  CtDFlags[u] := cdfImplicit;
+  CtDTarget[u] := ns;
+  CtDPrev[u] := CtSUsing[scope];
+  CtSUsing[scope] := u;
+end;
+
+procedure CpParseNamespace(isInline: Boolean);
+var name, tags: AnsiString; d, saveScope, depth, i, dep, sc: Integer; target: Integer;
+begin
+  CpNext;
+  { namespace alias }
+  if CpIsIdent and (CpPeek(1) = '=') then
+  begin
+    name := CpTok;
+    CpNext; CpNext;
+    sc := CpParseQualifier(dep);
+    if sc >= 0 then target := CpLookupIn(sc, CpTok) else target := CpLookup(CpTok);
+    CpNext;
+    CpExpect(';');
+    d := CtDecl(cdkNsAlias, CpScope, name, CpP);
+    CtDTarget[d] := target;
+    Exit;
+  end;
+  saveScope := CpScope;
+  depth := 0;
+  repeat
+    if CpAccept('inline') then isInline := True;
+    name := '';
+    if CpIsIdent then begin name := CpTok; CpNext; end;
+    d := -1;
+    if name <> '' then
+    begin
+      d := CtLookupHere(CpScope, name);
+      if (d >= 0) and (CtDKind[d] <> cdkNamespace) then d := -1;
+    end;
+    if d < 0 then
+    begin
+      d := CtDeclScoped(cdkNamespace, CpScope, name, CpP, cskNamespace);
+      if (name = '') or isInline then CpAddUsingDirective(CpScope, d);
+      if name = '' then CtDFlags[d] := CtDFlags[d] or cdfAnonymous;
+      if isInline then CtDFlags[d] := CtDFlags[d] or cdfInline;
+    end;
+    CpScope := CtDInner[d];
+    Inc(depth);
+    isInline := False;
+  until not CpAccept('::');
+  tags := CpSkipAttributes;
+  if tags <> '' then CtDAbiTags[d] := tags;
+  CpExpect('{');
+  while not CpIs('}') do
+  begin
+    if CpKind = CXK_EOF then CpError('unterminated namespace');
+    CpParseDeclaration;
+  end;
+  CpNext;
+  i := depth;
+  CpScope := saveScope;
+end;
+
+procedure CpParseUsing;
+var sc, dep, d, t, u, tok: Integer; name: AnsiString;
+begin
+  CpNext;
+  if CpIs('namespace') then
+  begin
+    CpNext;
+    sc := CpParseQualifier(dep);
+    if sc >= 0 then d := CpLookupIn(sc, CpTok) else d := CpLookup(CpTok);
+    if (d < 0) then CpError('unknown namespace `' + CpTok + '`');
+    if CtDKind[d] = cdkNsAlias then d := CtDTarget[d];
+    CpNext;
+    CpSkipAttributes;
+    CpExpect(';');
+    CpAddUsingDirective(CpScope, d);
+    Exit;
+  end;
+  { alias declaration: using X = type; }
+  if CpIsIdent and ((CpPeek(1) = '=') or ((CpPeek(1) = '[') and (CpPeek(2) = '['))) then
+  begin
+    tok := CpP;
+    name := CpTok;
+    CpNext;
+    CpSkipAttributes;
+    CpExpect('=');
+    t := CpParseTypeId;
+    CpExpect(';');
+    d := CtDecl(cdkTypedef, CpScope, name, tok);
+    CtDType[d] := t;
+    if CpClassOfScope(CpScope) >= 0 then CtDAccess[d] := CpAccess;
+    CpLastDecl := d;
+    Exit;
+  end;
+  { using-declaration: using A::b, C::d; }
+  repeat
+    CpAccept('typename');
+    sc := CpParseQualifier(dep);
+    tok := CpP;
+    if CpIs('operator') or CpIs('~') then
+    begin
+      u := CpParseIdExpr;
+      name := CtNStr[u];
+    end
+    else
+    begin
+      name := CpTok;
+      CpNext;
+    end;
+    CpAccept('...');
+    if sc >= 0 then d := CpLookupIn(sc, name) else d := -1;
+    u := CtDecl(cdkUsing, CpScope, name, tok);
+    CtDTarget[u] := d;
+    if sc = -2 then CtDType[u] := CtTyDependent(dep, name, -1);
+    if CpClassOfScope(CpScope) >= 0 then CtDAccess[u] := CpAccess;
+    { inheriting constructors: using Base::Base }
+    if (sc >= 0) and (CtSOwner[sc] >= 0) and (CtDName[CtSOwner[sc]] = name) then
+      CtDFlags[u] := CtDFlags[u] or cdfCtor;
+  until not CpAccept(',');
+  CpExpect(';');
+end;
+
+{ ---------------------------------------------------------------- declarations }
+
+function CpParseDeclaration: Integer;
+var n, last: Integer;
+begin
+  Result := -1;
+  CpSkipAttributes;
+  if CpIs(';') then begin CpNext; Exit; end;
+  if CpIs('namespace') then begin CpParseNamespace(False); Exit; end;
+  if CpIs('inline') and (CpPeek(1) = 'namespace') then begin CpNext; CpParseNamespace(True); Exit; end;
+  if CpIs('using') then begin CpParseUsing; Exit; end;
+  if CpIs('template') then begin CpParseTemplateDecl; Exit; end;
+  if CpIs('extern') and (CpPeek(1) = 'template') then
+  begin
+    CpNext;
+    CpParseTemplateDecl;   { extern template: a declaration only }
+    Exit;
+  end;
+  if CpIs('extern') and (CpPeekKind(1) = CXK_STR) then
+  begin
+    CpNext;
+    CpNext;   { "C" / "C++" }
+    Inc(CpExternC);
+    if CpIs('{') then
+    begin
+      CpNext;
+      while not CpIs('}') do
+      begin
+        if CpKind = CXK_EOF then CpError('unterminated extern "C"');
+        CpParseDeclaration;
+      end;
+      CpNext;
+    end
+    else
+      CpParseDeclaration;
+    Dec(CpExternC);
+    Exit;
+  end;
+  if CpIs('static_assert') or CpIs('_Static_assert') then
+  begin
+    n := CpParseSimpleDecl(True);
+    if CpTopAsserts < 0 then
+    begin
+      CpTopAsserts := CtNode(cnkCompound, CtNTok[n]);
+      CpTopAssertLast := -1;
+    end;
+    CtAddKid(CpTopAsserts, CtNKid[n], CpTopAssertLast);
+    Exit;
+  end;
+  if (CpIs('asm') or CpIs('__asm__')) and (CpPeek(1) = '(') then
+  begin
+    CpNext;
+    CpSkipGroup;
+    CpExpect(';');
+    Exit;
+  end;
+  last := -1;
+  Result := CpParseSimpleDecl(True);
+end;
+
+{ ---------------------------------------------------------------- the dump }
+
+function CpNodeStr(n: Integer): AnsiString; forward;
+
+function CpKidsStr(n: Integer): AnsiString;
+var k: Integer;
+begin
+  Result := '';
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    Result := Result + ' ' + CpNodeStr(k);
+    k := CtNNext[k];
+  end;
+end;
+
+function CpOpt(n: Integer): AnsiString;
+begin
+  if n < 0 then Result := ' -' else Result := ' ' + CpNodeStr(n);
+end;
+
+function CpNodeStr(n: Integer): AnsiString;
+begin
+  if n < 0 then begin Result := '-'; Exit; end;
+  case CtNKind[n] of
+    cnkCompound: Result := '{' + CpKidsStr(n) + ' }';
+    cnkExprStmt: if CtNA[n] < 0 then Result := ';' else Result := CpNodeStr(CtNA[n]) + ';';
+    cnkDeclStmt: Result := '(decl' + CpKidsStr(n) + ')';
+    cnkVarDecl:
+      begin
+        Result := '(var ' + CtDName[CtNDecl[n]] + ' ' + CtTypeStr(CtDType[CtNDecl[n]]);
+        if CtNA[n] >= 0 then Result := Result + ' init' + CtIntS(CtNIVal[n]) + ' ' + CpNodeStr(CtNA[n]);
+        Result := Result + ')';
+      end;
+    cnkIf:
+      begin
+        Result := '(if';
+        if CtNIVal[n] = 1 then Result := Result + ' constexpr';
+        if CtNKid[n] >= 0 then Result := Result + ' init' + CpKidsStr(n);
+        Result := Result + CpOpt(CtNA[n]) + CpOpt(CtNB[n]) + CpOpt(CtNC[n]) + ')';
+      end;
+    cnkWhile: Result := '(while' + CpOpt(CtNA[n]) + CpOpt(CtNB[n]) + ')';
+    cnkDo: Result := '(do' + CpOpt(CtNB[n]) + CpOpt(CtNA[n]) + ')';
+    cnkFor: Result := '(for' + CpKidsStr(n) + ' ;' + CpOpt(CtNA[n]) + CpOpt(CtNC[n]) + CpOpt(CtNB[n]) + ')';
+    cnkRangeFor: Result := '(for ' + CtDName[CtNDecl[n]] + ' ' + CtTypeStr(CtDType[CtNDecl[n]]) + ' :' +
+                           CpOpt(CtNA[n]) + CpOpt(CtNB[n]) + ')';
+    cnkSwitch: Result := '(switch' + CpOpt(CtNA[n]) + CpOpt(CtNB[n]) + ')';
+    cnkCase: Result := '(case' + CpOpt(CtNA[n]) + CpOpt(CtNB[n]) + ')';
+    cnkDefault: Result := '(default' + CpOpt(CtNB[n]) + ')';
+    cnkBreak: Result := 'break;';
+    cnkContinue: Result := 'continue;';
+    cnkReturn: Result := '(return' + CpOpt(CtNA[n]) + ')';
+    cnkGoto: Result := '(goto ' + CtNStr[n] + ')';
+    cnkLabeled: Result := '(label ' + CtNStr[n] + CpOpt(CtNB[n]) + ')';
+    cnkTry: Result := '(try' + CpOpt(CtNB[n]) + CpKidsStr(n) + ')';
+    cnkHandler:
+      begin
+        Result := '(catch ';
+        if CtNDecl[n] >= 0 then Result := Result + CtDName[CtNDecl[n]] + ' ' + CtTypeStr(CtDType[CtNDecl[n]])
+        else Result := Result + '...';
+        Result := Result + CpOpt(CtNB[n]) + ')';
+      end;
+    cnkStaticAssert: Result := '(static_assert' + CpOpt(CtNA[n]) + ' "' + CtNStr[n] + '")';
+    cnkAsm: Result := '(asm)';
+    cnkIntLit: Result := CtIntS(CtNIVal[n]) + ':' + CtTypeStr(CtNType[n]);
+    cnkFloatLit: Result := CtNStr[n] + ':' + CtTypeStr(CtNType[n]);
+    cnkCharLit: Result := '''' + CtIntS(CtNIVal[n]) + ''':' + CtTypeStr(CtNType[n]);
+    cnkStrLit: Result := '"' + CtNStr[n] + '":' + CtTypeStr(CtNType[n]);
+    cnkBoolLit: if CtNIVal[n] = 1 then Result := 'true' else Result := 'false';
+    cnkNullptr: Result := 'nullptr';
+    cnkThis: Result := 'this';
+    cnkName:
+      begin
+        Result := CtNStr[n];
+        if CtNQual[n] >= 0 then
+        begin
+          if CtSOwner[CtNQual[n]] >= 0 then Result := CtDeclQualName(CtSOwner[CtNQual[n]]) + '::' + Result
+          else Result := '::' + Result;
+        end
+        else if CtNQual[n] = -2 then Result := CtTypeStr(CtNType2[n]) + '::' + Result;
+        if CtNTArgs[n] >= 0 then Result := Result + '<' + CtIntS(CtListLen(CtNTArgs[n])) + ' args>';
+      end;
+    cnkMember:
+      begin
+        if CtNIVal[n] = 1 then Result := '(-> ' else Result := '(. ';
+        Result := Result + CpNodeStr(CtNA[n]) + ' ' + CtNStr[n] + ')';
+      end;
+    cnkCall: Result := '(call ' + CpNodeStr(CtNA[n]) + CpKidsStr(n) + ')';
+    cnkUnary:
+      if CtNIVal[n] = 1 then Result := '(post' + CtNOp[n] + ' ' + CpNodeStr(CtNA[n]) + ')'
+      else Result := '(' + CtNOp[n] + ' ' + CpNodeStr(CtNA[n]) + ')';
+    cnkBinary: Result := '(' + CtNOp[n] + ' ' + CpNodeStr(CtNA[n]) + ' ' + CpNodeStr(CtNB[n]) + ')';
+    cnkAssign: Result := '(' + CtNOp[n] + ' ' + CpNodeStr(CtNA[n]) + ' ' + CpNodeStr(CtNB[n]) + ')';
+    cnkCond: Result := '(?' + CpOpt(CtNA[n]) + CpOpt(CtNB[n]) + CpOpt(CtNC[n]) + ')';
+    cnkComma:
+      if CtNIVal[n] = 1 then Result := '(paren ' + CpNodeStr(CtNB[n]) + ')'
+      else Result := '(, ' + CpNodeStr(CtNA[n]) + ' ' + CpNodeStr(CtNB[n]) + ')';
+    cnkIndex: Result := '([] ' + CpNodeStr(CtNA[n]) + ' ' + CpNodeStr(CtNB[n]) + ')';
+    cnkCast:
+      begin
+        Result := '(cast' + CtIntS(CtNIVal[n]) + ' ' + CtTypeStr(CtNType[n]);
+        if CtNA[n] >= 0 then Result := Result + ' ' + CpNodeStr(CtNA[n]);
+        Result := Result + CpKidsStr(n) + ')';
+      end;
+    cnkSizeof, cnkAlignof:
+      begin
+        if CtNKind[n] = cnkSizeof then Result := '(sizeof ' else Result := '(alignof ';
+        if CtNA[n] >= 0 then Result := Result + CpNodeStr(CtNA[n]) else Result := Result + CtTypeStr(CtNType2[n]);
+        Result := Result + ')';
+      end;
+    cnkNew:
+      begin
+        Result := '(new ' + CtTypeStr(CtNType2[n]);
+        if CtNA[n] >= 0 then Result := Result + ' [' + CpNodeStr(CtNA[n]) + ']';
+        if CtNList[n] >= 0 then Result := Result + ' placement' + CpKidsStr(CtNList[n]);
+        Result := Result + CpKidsStr(n) + ')';
+      end;
+    cnkDelete: if CtNIVal[n] = 1 then Result := '(delete[] ' + CpNodeStr(CtNA[n]) + ')'
+               else Result := '(delete ' + CpNodeStr(CtNA[n]) + ')';
+    cnkThrow: Result := '(throw' + CpOpt(CtNA[n]) + ')';
+    cnkLambda:
+      begin
+        Result := '(lambda';
+        if CtNIVal[n] = 1 then Result := Result + ' [=]' else if CtNIVal[n] = 2 then Result := Result + ' [&]';
+        Result := Result + CpKidsStr(n) + ' ' + CtTypeStr(CtDType[CtLookupHere(CtDInner[CtNDecl[n]], 'operator()')]) +
+                  ' ' + CpNodeStr(CtNB[n]) + ')';
+      end;
+    cnkCapture:
+      begin
+        if CtNIVal[n] = 1 then Result := '&' + CtNStr[n] else Result := CtNStr[n];
+        if CtNA[n] >= 0 then Result := Result + '=' + CpNodeStr(CtNA[n]);
+      end;
+    cnkInitList: Result := '{init' + CpKidsStr(n) + ' }';
+    cnkTypeid: Result := '(typeid' + CpOpt(CtNA[n]) + ')';
+    cnkNoexcept: Result := '(noexcept' + CpOpt(CtNA[n]) + ')';
+    cnkPackExpand: Result := '(... ' + CpNodeStr(CtNA[n]) + ')';
+    cnkFold: Result := '(fold ' + CtNOp[n] + CpOpt(CtNA[n]) + CpOpt(CtNB[n]) + ')';
+    cnkSizeofPack: Result := '(sizeof... ' + CtNStr[n] + ')';
+    cnkTypeTrait: Result := '(' + CtNStr[n] + CpKidsStr(n) + ')';
+    cnkBuiltinCall: Result := '(' + CtNStr[n] + CpKidsStr(n) + ')';
+    cnkTypeExpr: Result := '[' + CtTypeStr(CtNType2[n]) + ']';
+    cnkStmtExpr: Result := '(stmtexpr ' + CpNodeStr(CtNB[n]) + ')';
+    cnkMemInit:
+      begin
+        if CtNStr[n] <> '' then Result := '(meminit ' + CtNStr[n] else Result := '(meminit ' + CtTypeStr(CtNType2[n]);
+        Result := Result + CpKidsStr(n) + ')';
+      end;
+  else
+    Result := '(?' + CtIntS(CtNKind[n]) + ')';
+  end;
+end;
+
+function CpKindName(k: Integer): AnsiString;
+begin
+  case k of
+    cdkNamespace: Result := 'namespace'; cdkClass: Result := 'class'; cdkUnion: Result := 'union';
+    cdkEnum: Result := 'enum'; cdkEnumerator: Result := 'enumerator'; cdkFunc: Result := 'func';
+    cdkVar: Result := 'var'; cdkField: Result := 'field'; cdkParam: Result := 'param';
+    cdkTypedef: Result := 'typedef'; cdkTemplate: Result := 'template';
+    cdkTTypeParm: Result := 'tparam'; cdkTValueParm: Result := 'tvparam'; cdkTTmplParm: Result := 'ttparam';
+    cdkUsing: Result := 'using'; cdkNsAlias: Result := 'nsalias'; cdkLabel: Result := 'label';
+  else
+    Result := '?';
+  end;
+end;
+
+function CpFlagsStr(d: Integer): AnsiString;
+var f: Int64;
+begin
+  f := CtDFlags[d];
+  Result := '';
+  if (f and cdfStatic) <> 0 then Result := Result + ' static';
+  if (f and cdfExtern) <> 0 then Result := Result + ' extern';
+  if (f and cdfInline) <> 0 then Result := Result + ' inline';
+  if (f and cdfConstexpr) <> 0 then Result := Result + ' constexpr';
+  if (f and cdfVirtual) <> 0 then Result := Result + ' virtual';
+  if (f and cdfPure) <> 0 then Result := Result + ' pure';
+  if (f and cdfOverride) <> 0 then Result := Result + ' override';
+  if (f and cdfFinal) <> 0 then Result := Result + ' final';
+  if (f and cdfExplicit) <> 0 then Result := Result + ' explicit';
+  if (f and cdfDeleted) <> 0 then Result := Result + ' deleted';
+  if (f and cdfDefaulted) <> 0 then Result := Result + ' defaulted';
+  if (f and cdfExternC) <> 0 then Result := Result + ' extern-C';
+  if (f and cdfMutable) <> 0 then Result := Result + ' mutable';
+  if (f and cdfFriend) <> 0 then Result := Result + ' friend';
+  if (f and cdfScopedEnum) <> 0 then Result := Result + ' scoped';
+  if (f and cdfPack) <> 0 then Result := Result + ' pack';
+  if (f and cdfCtor) <> 0 then Result := Result + ' ctor';
+  if (f and cdfDtor) <> 0 then Result := Result + ' dtor';
+  if (f and cdfConv) <> 0 then Result := Result + ' conv';
+  if (f and cdfClosure) <> 0 then Result := Result + ' closure';
+  if (f and cdfAnonymous) <> 0 then Result := Result + ' anonymous';
+  case CtDAccess[d] of
+    ctaPublic: Result := Result + ' public';
+    ctaProtected: Result := Result + ' protected';
+    ctaPrivate: Result := Result + ' private';
+  end;
+end;
+
+{ the dump: every declaration of the program's own files, in order }
+procedure CpDump;
+var d, i, b: Integer; s: AnsiString;
+begin
+  for d := 0 to CtDN - 1 do
+  begin
+    if (CtDKind[d] = cdkUsing) and ((CtDFlags[d] and cdfImplicit) <> 0) then Continue;
+    if (CtDTok[d] >= 0) and (CtDTok[d] < CxTokN) and not CxFileLower[CxTokFile[CtDTok[d]]] then Continue;
+    if CtDKind[d] = cdkParam then Continue;
+    { locals appear inside their function's body }
+    if (CtDScope[d] >= 0) and ((CtSKind[CtDScope[d]] = cskBlock) or (CtSKind[CtDScope[d]] = cskFunc)) then Continue;
+    s := CpKindName(CtDKind[d]) + ' ' + CtDeclQualName(d);
+    if CtDType[d] >= 0 then s := s + ' : ' + CtTypeStr(CtDType[d]);
+    s := s + CpFlagsStr(d);
+    if (CtDKind[d] = cdkClass) and (CtDBases[d] >= 0) then
+    begin
+      s := s + ' bases';
+      for i := 0 to CtListLen(CtDBases[d]) - 1 do
+      begin
+        b := CtListAt(CtDBases[d], i);
+        s := s + ' ' + CtTypeStr(CtBType[b]);
+        if CtBVirtual[b] then s := s + '(virtual)';
+      end;
+    end;
+    if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) then
+      s := s + ' of ' + CpKindName(CtDKind[CtDPattern[d]]) + ' with ' + CtIntS(CtListLen(CtDTParams[d])) + ' params';
+    if (CtDPattern[d] >= 0) and (CtDKind[d] <> cdkTemplate) then
+      s := s + ' specializes ' + CtDeclQualName(CtDPattern[d]);
+    if CtDKind[d] = cdkUsing then
+    begin
+      if CtDTarget[d] >= 0 then s := s + ' -> ' + CtDeclQualName(CtDTarget[d]) else s := s + ' -> ?';
+    end;
+    if CtDLinkName[d] <> '' then s := s + ' asm(' + CtDLinkName[d] + ')';
+    WriteLn(s);
+    if (CtDKind[d] = cdkFunc) and (CtDBody[d] >= 0) then
+    begin
+      if CtNList[CtDBody[d]] >= 0 then WriteLn('  inits', CpKidsStr(CtNList[CtDBody[d]]));
+      WriteLn('  ', CpNodeStr(CtDBody[d]));
+    end
+    else if ((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkField) or (CtDKind[d] = cdkEnumerator)) and (CtDBody[d] >= 0) then
+      WriteLn('  = ', CpNodeStr(CtDBody[d]));
+  end;
+  if CpTopAsserts >= 0 then WriteLn('asserts', CpKidsStr(CpTopAsserts));
+end;
+
+{ ---------------------------------------------------------------- entry }
+
+procedure CxxParse17(var src: AnsiString; const mainNm: AnsiString);
+begin
+  CxSrc := src;
+  CxTokN := 0; CxFileN := 0;
+  CxLex(mainNm);
+  CtReset;
+  CpP := 0;
+  CpScope := CtGlobal;
+  CpAccess := ctaNone;
+  CpTDepth := 0;
+  CpDeferN := 0;
+  CpNoGt := 0;
+  CpExternC := 0;
+  CpLastDecl := -1;
+  CpLastSpecOf := -1;
+  CpTopAsserts := -1;
+  CpTopAssertLast := -1;
+  while CpKind <> CXK_EOF do
+    CpParseDeclaration;
+end;
