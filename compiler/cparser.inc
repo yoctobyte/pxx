@@ -14171,7 +14171,15 @@ var e, k, s, j, dir: Integer;
 begin
   if tokB <= tokA then Exit;
   SetLength(claimed, tokB - tokA);
-  for j := 0 to tokB - tokA - 1 do claimed[j] := False;
+  { a flagged token inside braces belongs to a nested block -- a statement
+    expression in an initializer registered it already: mark it taken }
+  dir := 0;
+  for j := tokA to tokB - 1 do
+  begin
+    if Tokens[j].Kind = tkBegin then Inc(dir);
+    claimed[j - tokA] := dir > 0;
+    if (Tokens[j].Kind = tkEnd) and (dir > 0) then Dec(dir);
+  end;
   for e := 0 to CLexCleanCount - 1 do
   begin
     { the token the attribute rode on, found by its place in the source:
@@ -15056,6 +15064,7 @@ end;
 function ParseCStmtExprAST: Integer;
 var blockNode, seqNode, stmtNode, lastSeq, scopeMark, si, hh, hj, tagMark: Integer;
     prevStmt, valNode, comma, labMark, lq, lq2: Integer;
+    clHead, clTail, clTmp, clAsn, clId: Integer;
 begin
   Expect(tkBegin, '{');
   labMark := CLocalLabCount;
@@ -15083,6 +15092,8 @@ begin
     end;
   end;
   Expect(tkEnd, '}');
+  { this scope's cleanup(fn) calls: they run after the value is computed }
+  CCleanCalls(CBlockDepth - 1, clHead, clTail);
   CCleanPop(CBlockDepth - 1);
   CTagLeaveBlock(tagMark);
   CLocalLabCount := labMark;
@@ -15125,6 +15136,30 @@ begin
   end
   else
     valNode := prevStmt;
+  if clHead >= 0 then
+  begin
+    { ({ T v __attribute__((cleanup(f))) = ...; e; }): e into a temporary,
+      then f(&v), then the temporary is the value }
+    if ASTTk[valNode] = Ord(tyRecord) then
+      Error('C: a struct-valued statement expression with a __attribute__((cleanup)) local is not supported yet');
+    clTmp := AllocVar('', TTypeKind(ASTTk[valNode]));
+    clId := AllocNode(AN_IDENT);
+    ASTIVal[clId] := clTmp;
+    ASTTk[clId] := ASTTk[valNode];
+    clAsn := AllocNode(AN_ASSIGN);
+    ASTLeft[clAsn] := clId;
+    ASTRight[clAsn] := valNode;
+    ASTTk[clAsn] := ASTTk[valNode];
+    seqNode := AllocNode(AN_SEQ);
+    ASTLeft[seqNode] := clAsn;
+    ASTRight[seqNode] := clHead;
+    if lastSeq = -1 then ASTLeft[blockNode] := seqNode
+    else ASTRight[lastSeq] := seqNode;
+    lastSeq := clTail;
+    valNode := AllocNode(AN_IDENT);
+    ASTIVal[valNode] := clTmp;
+    ASTTk[valNode] := ASTTk[clId];
+  end;
   { End of block scope: unhook this block's locals from their hash chains (same
     teardown as ParseCBlockAST). AST nodes hold sym INDICES, which stay valid, so
     a value expression referencing a block local still lowers correctly. }

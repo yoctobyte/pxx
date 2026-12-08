@@ -29,9 +29,14 @@ Fix:
   returns it; break/continue run those deeper than the enclosing loop or
   switch (CLoopDepthStk).
 
-Not yet: a goto out of the block (gcc runs the cleanups; pxx does not), a
-statement expression's own locals (dropped at its end, not run), a struct
-returned past a cleanup variable (refused by name), file-scope or
-parameter cleanup (gcc refuses those too).
+- A statement expression's own cleanup locals (2026-12-08) run after its
+  value is computed into a temporary, which then becomes the value. The
+  enclosing declaration skips flagged tokens inside braces, so they are not
+  registered a second time at its depth.
+
+Not yet: a goto out of the block (gcc runs the cleanups; pxx does not; a
+forward label's depth is unknown at the goto), a struct returned or yielded
+by a statement expression past a cleanup variable (refused by name),
+file-scope or parameter cleanup (gcc refuses those too).
 
 Test: test/c_attribute_cleanup.c, row c_cleanup (equal to gcc).

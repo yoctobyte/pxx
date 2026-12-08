@@ -410,6 +410,7 @@ AN_ASSIGN Left attrFld
 AN_ASSIGN Left caArg1
 AN_ASSIGN Left caIdent
 AN_ASSIGN Left chMid
+AN_ASSIGN Left clId
 AN_ASSIGN Left derefNode
 AN_ASSIGN Left destNode
 AN_ASSIGN Left dfltIdent
@@ -1297,6 +1298,7 @@ AN_SEQ Left assignNode
 AN_SEQ Left blk
 AN_SEQ Left call
 AN_SEQ Left callNode
+AN_SEQ Left clAsn
 AN_SEQ Left cp
 AN_SEQ Left declNode
 AN_SEQ Left exprNode
@@ -1327,6 +1329,7 @@ AN_SEQ Right AllocNode(AN_SEQ)
 AN_SEQ Right GenMakeSeq(ex, -1)
 AN_SEQ Right asmSeq
 AN_SEQ Right bodyNode
+AN_SEQ Right clHead
 AN_SEQ Right forN
 AN_SEQ Right head
 AN_SEQ Right next

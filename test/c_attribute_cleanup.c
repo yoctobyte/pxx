@@ -2,7 +2,8 @@
    at the block's end, newest first; before a return (after its value is
    computed), break or continue that leaves the block; on every declarator
    that carries it; with the attribute before the type, before the name or
-   after the declarator. It was read and dropped, so nothing ran.
+   after the declarator; inside a statement expression, after its value.
+   It was read and dropped, so nothing ran.
    bug-c-the-cleanup-attribute-was-ignored. Equal to gcc. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -57,6 +58,22 @@ static int owner(void)
     return live;
 }
 
+static int cells[3] = { 5, 6, 7 };
+
+static void stmt_exprs(void)
+{
+    int a = ({ int t __attribute__((cleanup(say))) = 40; t + 2; });
+    printf("  int %d\n", a);
+    double d = ({ int t __attribute__((cleanup(say))) = 3; t * 1.5; });
+    printf("  double %.2f\n", d);
+    int v = *({ int t __attribute__((cleanup(say))) = 1; &cells[t + 1]; });
+    printf("  deref %d\n", v);
+    ({ int t __attribute__((cleanup(say))) = 9; if (t) printf("  void body\n"); });
+    int n = ({ int o __attribute__((cleanup(say))) = 50;
+               ({ int i __attribute__((cleanup(say))) = 51; i + o; }) + 1; });
+    printf("  nested %d\n", n);
+}
+
 int main()
 {
     printf("compute\n");
@@ -75,6 +92,8 @@ int main()
         }
         printf("between\n");
     }
+    printf("stmt exprs\n");
+    stmt_exprs();
     printf("end\n");
     return 0;
 }
