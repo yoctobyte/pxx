@@ -20503,6 +20503,14 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== abi_mangle: g++ absent, NOT verified ==="; \
 	fi
+	@# Itanium class layout and vtables (compiler/cxx_abi.inc part 2): equal to what g++ builds for the oracle
+	./$(COMPILER) test/cpp17/abi_layout.pas $(TESTTMP)/abi_layout > /dev/null
+	$(TESTTMP)/abi_layout | diff -u test/cpp17/abi_layout.expected -
+	@if g++ -std=c++17 -w -fno-rtti -rdynamic -o $(TESTTMP)/abi_layout_gxx test/cpp17/abi_layout_oracle.cpp -ldl 2>/dev/null; then \
+	  $(TESTTMP)/abi_layout_gxx | diff -u test/cpp17/abi_layout.expected - || exit 1; \
+	else \
+	  echo "=== abi_layout: g++ absent, NOT verified ==="; \
+	fi
 	@# static members and namespaces, equal to g++
 	./$(COMPILER) test/cpp_static_namespace.cpp $(TESTTMP)/cpp_statns > /dev/null
 	@if g++ -w -o $(TESTTMP)/cpp_statns_gxx test/cpp_static_namespace.cpp 2>/dev/null; then \

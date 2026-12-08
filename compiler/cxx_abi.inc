@@ -837,3 +837,480 @@ begin
   end;
   Result := '_ZT' + h + CxaFuncEncoding(n, params, -1, cvq, refq, variadic, False);
 end;
+
+{ ============================================================================
+  Part 2: class layout and vtables (Itanium ABI sections 2.4 and 2.5),
+  non-virtual inheritance. Virtual bases (and with them VTTs and
+  construction vtables) are not here yet: a class with one is refused by
+  CxaLayout (CxaCErr), never laid out wrongly.
+
+  A CLASS record (CxaC*) is separate from its NAME: the name mangles, the
+  record lays out. The frontend fills in, in declaration order:
+    CxaClsNew(name, podForLayout)
+    CxaClsBase(c, baseCls, isVirtual)
+    CxaClsField(c, size, align, fieldCls, bitWidth)   -- fieldCls -1: not a class;
+                                                         bitWidth -1: not a bit-field
+    CxaClsVirt(c, fn, params, cvq, refq, flags)       -- a virtual function it declares
+  then calls CxaLayout(c) (bases first; CxaLayout lays them out on demand)
+  and reads CxaCSize/CxaCAlign/CxaCDSize, CxaBOff, CxaFOff (bits), and the
+  vtable via CxaVtable(c).
+
+  podForLayout: the class is a POD in the C++98 sense (no user-declared
+  constructor, no private or protected non-static data member, no base, no
+  virtual function, no non-POD member, no user-declared copy assignment or
+  destructor). A POD base's tail padding is never reused; any other base's
+  is (g++: struct T1 (int i; char c; T1();); struct T2 : T1 (char d;)
+  has d at 5 and sizeof 8).
+  ============================================================================ }
+
+const
+  cxvPure    = 1;   { = 0: the slot holds __cxa_pure_virtual }
+  cxvDtor    = 2;   { a virtual destructor: two slots, complete (D1) then deleting (D0) }
+  cxvDeleted = 4;   { = delete: __cxa_deleted_virtual }
+  cxvVariadic = 8;  { declared with ... }
+
+var
+  CxaCN: Integer = 0;
+  CxaCName, CxaCBase0, CxaCBaseN, CxaCField0, CxaCFieldN, CxaCVirt0, CxaCVirtN: array of Integer;
+  CxaCSize, CxaCAlign, CxaCDSize, CxaCPrimary, CxaCState: array of Integer;
+  CxaCPod, CxaCDynamic, CxaCEmpty: array of Boolean;
+  CxaCErr: array of AnsiString;
+  CxaCNextBase, CxaCNextField, CxaCNextVirt: array of Integer;  { chains while declaring }
+
+  CxaBN: Integer = 0;
+  CxaBOwner, CxaBCls, CxaBOff, CxaBNext: array of Integer;
+  CxaBVirtual: array of Boolean;
+
+  CxaFN: Integer = 0;
+  CxaFOwner, CxaFSize, CxaFAlign, CxaFCls, CxaFBits, CxaFNext: array of Integer;
+  CxaFOff: array of Int64;        { in BITS, so bit-fields and plain fields read alike }
+
+  CxaVN: Integer = 0;
+  CxaVOwner, CxaVFn, CxaVParams, CxaVCV, CxaVRefQ, CxaVFlags, CxaVNext: array of Integer;
+
+  CxaRTTI: Boolean = True;        { False: -fno-rtti, the type_info slot is 0 }
+
+  { the vtable CxaVtable built: one string per 8-byte entry, a symbol or a
+    number; CxaVtAddr[k] is the entry index of the k-th address point,
+    CxaVtAddrOff[k] the subobject offset it belongs to }
+  CxaVtN: Integer = 0;
+  CxaVt: array of AnsiString;
+  CxaVtAddrN: Integer = 0;
+  CxaVtAddr, CxaVtAddrOff: array of Integer;
+
+function CxaClsNew(name: Integer; podForLayout: Boolean): Integer;
+var m: Integer;
+begin
+  if CxaCN >= Length(CxaCName) then begin
+    m := CxaCN * 2 + 32;
+    SetLength(CxaCName, m); SetLength(CxaCBase0, m); SetLength(CxaCBaseN, m);
+    SetLength(CxaCField0, m); SetLength(CxaCFieldN, m); SetLength(CxaCVirt0, m);
+    SetLength(CxaCVirtN, m); SetLength(CxaCSize, m); SetLength(CxaCAlign, m);
+    SetLength(CxaCDSize, m); SetLength(CxaCPrimary, m); SetLength(CxaCState, m);
+    SetLength(CxaCPod, m); SetLength(CxaCDynamic, m); SetLength(CxaCEmpty, m);
+    SetLength(CxaCErr, m); SetLength(CxaCNextBase, m); SetLength(CxaCNextField, m);
+    SetLength(CxaCNextVirt, m);
+  end;
+  Result := CxaCN;
+  CxaCName[Result] := name; CxaCPod[Result] := podForLayout;
+  CxaCBase0[Result] := -1; CxaCBaseN[Result] := 0;
+  CxaCField0[Result] := -1; CxaCFieldN[Result] := 0;
+  CxaCVirt0[Result] := -1; CxaCVirtN[Result] := 0;
+  CxaCSize[Result] := 0; CxaCAlign[Result] := 1; CxaCDSize[Result] := 0;
+  CxaCPrimary[Result] := -1; CxaCState[Result] := 0;
+  CxaCDynamic[Result] := False; CxaCEmpty[Result] := False; CxaCErr[Result] := '';
+  CxaCNextBase[Result] := -1; CxaCNextField[Result] := -1; CxaCNextVirt[Result] := -1;
+  CxaCN := CxaCN + 1;
+end;
+
+function CxaClsBase(c, base: Integer; isVirtual: Boolean): Integer;
+var m: Integer;
+begin
+  if CxaBN >= Length(CxaBOwner) then begin
+    m := CxaBN * 2 + 32;
+    SetLength(CxaBOwner, m); SetLength(CxaBCls, m); SetLength(CxaBOff, m);
+    SetLength(CxaBNext, m); SetLength(CxaBVirtual, m);
+  end;
+  Result := CxaBN;
+  CxaBOwner[Result] := c; CxaBCls[Result] := base; CxaBOff[Result] := 0;
+  CxaBVirtual[Result] := isVirtual; CxaBNext[Result] := -1;
+  if CxaCBase0[c] < 0 then CxaCBase0[c] := Result else CxaBNext[CxaCNextBase[c]] := Result;
+  CxaCNextBase[c] := Result;
+  CxaCBaseN[c] := CxaCBaseN[c] + 1;
+  CxaBN := CxaBN + 1;
+end;
+
+function CxaClsField(c, size, align, fieldCls, bitWidth: Integer): Integer;
+var m: Integer;
+begin
+  if CxaFN >= Length(CxaFOwner) then begin
+    m := CxaFN * 2 + 32;
+    SetLength(CxaFOwner, m); SetLength(CxaFSize, m); SetLength(CxaFAlign, m);
+    SetLength(CxaFCls, m); SetLength(CxaFBits, m); SetLength(CxaFNext, m); SetLength(CxaFOff, m);
+  end;
+  Result := CxaFN;
+  CxaFOwner[Result] := c; CxaFSize[Result] := size; CxaFAlign[Result] := align;
+  CxaFCls[Result] := fieldCls; CxaFBits[Result] := bitWidth; CxaFOff[Result] := 0;
+  CxaFNext[Result] := -1;
+  if CxaCField0[c] < 0 then CxaCField0[c] := Result else CxaFNext[CxaCNextField[c]] := Result;
+  CxaCNextField[c] := Result;
+  CxaCFieldN[c] := CxaCFieldN[c] + 1;
+  CxaFN := CxaFN + 1;
+end;
+
+{ fn: the function's NAME node (for a destructor, any node under the class;
+  the slots are named C::D1/D0); params/cvq/refq as for CxaMangleFunc }
+function CxaClsVirt(c, fn, params, cvq, refq, flags: Integer): Integer;
+var m: Integer;
+begin
+  if CxaVN >= Length(CxaVOwner) then begin
+    m := CxaVN * 2 + 32;
+    SetLength(CxaVOwner, m); SetLength(CxaVFn, m); SetLength(CxaVParams, m);
+    SetLength(CxaVCV, m); SetLength(CxaVRefQ, m); SetLength(CxaVFlags, m); SetLength(CxaVNext, m);
+  end;
+  Result := CxaVN;
+  CxaVOwner[Result] := c; CxaVFn[Result] := fn; CxaVParams[Result] := params;
+  CxaVCV[Result] := cvq; CxaVRefQ[Result] := refq; CxaVFlags[Result] := flags;
+  CxaVNext[Result] := -1;
+  if CxaCVirt0[c] < 0 then CxaCVirt0[c] := Result else CxaVNext[CxaCNextVirt[c]] := Result;
+  CxaCNextVirt[c] := Result;
+  CxaCVirtN[c] := CxaCVirtN[c] + 1;
+  CxaVN := CxaVN + 1;
+end;
+
+{ ---- layout ---- }
+
+function CxaAlignUp(v, a: Int64): Int64;
+begin
+  if a <= 1 then Result := v else Result := ((v + a - 1) div a) * a;
+end;
+
+{ the empty-subobject bookkeeping of one layout: (class, byte offset) pairs }
+var
+  CxaEmN: Integer = 0;
+  CxaEmCls, CxaEmOff: array of Integer;
+
+procedure CxaEmAdd(c, off: Integer);
+begin
+  if CxaEmN >= Length(CxaEmCls) then begin
+    SetLength(CxaEmCls, CxaEmN * 2 + 32); SetLength(CxaEmOff, CxaEmN * 2 + 32);
+  end;
+  CxaEmCls[CxaEmN] := c; CxaEmOff[CxaEmN] := off;
+  CxaEmN := CxaEmN + 1;
+end;
+
+{ every empty class subobject of an object of class c placed at off:
+  c itself if empty, its bases', and its class-type members' }
+procedure CxaEmCollect(c, off: Integer; doAdd: Boolean; var clash: Boolean);
+var b, f, i: Integer;
+begin
+  if CxaCEmpty[c] then begin
+    for i := 0 to CxaEmN - 1 do
+      if (CxaEmCls[i] = c) and (CxaEmOff[i] = off) then clash := True;
+    if doAdd then CxaEmAdd(c, off);
+  end;
+  b := CxaCBase0[c];
+  while b >= 0 do begin
+    CxaEmCollect(CxaBCls[b], off + CxaBOff[b], doAdd, clash);
+    b := CxaBNext[b];
+  end;
+  f := CxaCField0[c];
+  while f >= 0 do begin
+    if CxaFCls[f] >= 0 then CxaEmCollect(CxaFCls[f], off + Integer(CxaFOff[f] div 8), doAdd, clash);
+    f := CxaFNext[f];
+  end;
+end;
+
+function CxaEmClash(c, off: Integer): Boolean;
+var clash: Boolean;
+begin
+  clash := False;
+  CxaEmCollect(c, off, False, clash);
+  Result := clash;
+end;
+
+procedure CxaLayout(c: Integer);
+var b, f, bc, off, dsize, align, size, saveEm: Integer;
+    bits, unitBits: Int64; saveEmCls, saveEmOff: array of Integer; i: Integer;
+    clash: Boolean;
+begin
+  if CxaCState[c] = 2 then Exit;
+  if CxaCState[c] = 1 then begin CxaCErr[c] := 'a class that contains itself'; Exit; end;
+  CxaCState[c] := 1;
+  { bases first: their layouts, and whether this class is dynamic }
+  b := CxaCBase0[c];
+  while b >= 0 do begin
+    CxaLayout(CxaBCls[b]);
+    if CxaBVirtual[b] then CxaCErr[c] := 'virtual base classes are not laid out yet';
+    if CxaCErr[CxaBCls[b]] <> '' then CxaCErr[c] := CxaCErr[CxaBCls[b]];
+    if CxaCDynamic[CxaBCls[b]] then CxaCDynamic[c] := True;
+    b := CxaBNext[b];
+  end;
+  f := CxaCField0[c];
+  while f >= 0 do begin
+    if CxaFCls[f] >= 0 then CxaLayout(CxaFCls[f]);
+    f := CxaFNext[f];
+  end;
+  if CxaCVirtN[c] > 0 then CxaCDynamic[c] := True;
+  { the primary base: the first non-virtual dynamic base }
+  b := CxaCBase0[c];
+  while b >= 0 do begin
+    if (not CxaBVirtual[b]) and CxaCDynamic[CxaBCls[b]] then begin CxaCPrimary[c] := b; Break; end;
+    b := CxaBNext[b];
+  end;
+  { this layout's empty-subobject table; nested layouts above used their own }
+  saveEm := CxaEmN;
+  SetLength(saveEmCls, saveEm); SetLength(saveEmOff, saveEm);
+  for i := 0 to saveEm - 1 do begin saveEmCls[i] := CxaEmCls[i]; saveEmOff[i] := CxaEmOff[i]; end;
+  CxaEmN := 0;
+
+  dsize := 0; align := 1; size := 0;
+  if CxaCDynamic[c] and (CxaCPrimary[c] < 0) then begin dsize := 8; align := 8; size := 8; end;
+  { the primary base at 0, then the others in declaration order }
+  if CxaCPrimary[c] >= 0 then begin
+    b := CxaCPrimary[c]; bc := CxaBCls[b];
+    CxaBOff[b] := 0;
+    clash := False; CxaEmCollect(bc, 0, True, clash);
+    if CxaCPod[bc] then dsize := CxaCSize[bc] else dsize := CxaCDSize[bc];
+    size := CxaCSize[bc];
+    if CxaCAlign[bc] > align then align := CxaCAlign[bc];
+  end;
+  b := CxaCBase0[c];
+  while b >= 0 do begin
+    if b <> CxaCPrimary[c] then begin
+      bc := CxaBCls[b];
+      if CxaCEmpty[bc] then begin
+        off := 0;
+        while CxaEmClash(bc, off) do begin
+          if off < dsize then off := CxaAlignUp(dsize, CxaCAlign[bc])
+          else off := off + CxaCAlign[bc];
+        end;
+      end else begin
+        off := CxaAlignUp(dsize, CxaCAlign[bc]);
+        while CxaEmClash(bc, off) do off := off + CxaCAlign[bc];
+      end;
+      CxaBOff[b] := off;
+      clash := False; CxaEmCollect(bc, off, True, clash);
+      if not CxaCEmpty[bc] then begin
+        if CxaCPod[bc] then dsize := off + CxaCSize[bc] else dsize := off + CxaCDSize[bc];
+      end;
+      if off + CxaCSize[bc] > size then size := off + CxaCSize[bc];
+      if CxaCAlign[bc] > align then align := CxaCAlign[bc];
+    end;
+    b := CxaBNext[b];
+  end;
+  { the data members; bits counts in bits from here }
+  bits := Int64(dsize) * 8;
+  f := CxaCField0[c];
+  while f >= 0 do begin
+    if CxaFBits[f] >= 0 then begin
+      unitBits := Int64(CxaFSize[f]) * 8;
+      if CxaFBits[f] = 0 then
+        bits := CxaAlignUp(bits, Int64(CxaFAlign[f]) * 8)  { unnamed :0 -- does not raise the alignment }
+      else begin
+        if (bits mod unitBits) + CxaFBits[f] > unitBits then bits := CxaAlignUp(bits, unitBits);
+        CxaFOff[f] := bits;
+        bits := bits + CxaFBits[f];
+        if CxaFAlign[f] > align then align := CxaFAlign[f];
+      end;
+    end else begin
+      off := CxaAlignUp((bits + 7) div 8, CxaFAlign[f]);
+      if CxaFCls[f] >= 0 then
+        while CxaEmClash(CxaFCls[f], off) do off := off + CxaFAlign[f];
+      CxaFOff[f] := Int64(off) * 8;
+      if CxaFCls[f] >= 0 then begin clash := False; CxaEmCollect(CxaFCls[f], off, True, clash); end;
+      bits := Int64(off + CxaFSize[f]) * 8;
+      if CxaFAlign[f] > align then align := CxaFAlign[f];
+    end;
+    f := CxaFNext[f];
+  end;
+  dsize := Integer((bits + 7) div 8);
+  if dsize > size then size := dsize;
+  { empty: no data (a :0 bit-field is none), not dynamic, every base empty }
+  CxaCEmpty[c] := (dsize = 0) and not CxaCDynamic[c];
+  b := CxaCBase0[c];
+  while b >= 0 do begin
+    if not CxaCEmpty[CxaBCls[b]] then CxaCEmpty[c] := False;
+    b := CxaBNext[b];
+  end;
+  if size = 0 then size := 1;
+  CxaCDSize[c] := dsize;
+  CxaCAlign[c] := align;
+  CxaCSize[c] := Integer(CxaAlignUp(size, align));
+
+  CxaEmN := saveEm;
+  for i := 0 to saveEm - 1 do begin CxaEmCls[i] := saveEmCls[i]; CxaEmOff[i] := saveEmOff[i]; end;
+  CxaCState[c] := 2;
+end;
+
+{ ---- vtables ----
+
+  The primary vtable of a class lists its primary base's slots, then each
+  virtual function it declares that is not already one of those, in
+  declaration order -- including one that overrides a function of a
+  NON-primary base (g++: struct D : B1, B2 (void h2() override;) gives
+  D::h2 a slot in D's primary vtable too). A destructor is one slot written
+  as two entries, complete then deleting.
+
+  The frontend declares a class's implicit virtual destructor (any base has
+  a virtual one) with CxaClsVirt like any other, after its own members.
+
+  Each entry of a vtable for subobject S at offset o of the most derived
+  class C is filled by the final overrider: along the path C, ..., S and
+  then S's primary chain (all at o), the first class that declares the
+  function. If that class's subobject is not at o the entry is a thunk
+  that adjusts `this` by the difference. }
+
+function CxaUnqRaw(n: Integer): AnsiString;
+var save: Boolean;
+begin
+  save := CxaRawMode; CxaRawMode := True;
+  Result := CxaMUnq(n, '');
+  CxaRawMode := save;
+end;
+
+{ the overriding key: the unqualified name, parameter types and qualifiers;
+  all destructors share one key }
+function CxaVKey(v: Integer): AnsiString;
+var i: Integer;
+begin
+  if (CxaVFlags[v] and cxvDtor) <> 0 then begin Result := '~'; Exit; end;
+  Result := CxaUnqRaw(CxaVFn[v]) + '(';
+  for i := 0 to CxaListLen(CxaVParams[v]) - 1 do Result := Result + CxaRawType(CxaListAt(CxaVParams[v], i));
+  Result := Result + ')' + CxaCVStr(CxaVCV[v]) + CxaIntStr(CxaVRefQ[v]);
+end;
+
+function CxaVDeclared(c: Integer; const key: AnsiString): Integer;
+var v: Integer;
+begin
+  Result := -1;
+  v := CxaCVirt0[c];
+  while v >= 0 do begin
+    if CxaVKey(v) = key then begin Result := v; Exit; end;
+    v := CxaVNext[v];
+  end;
+end;
+
+{ the slot keys of c's primary vtable, each followed by '|' }
+function CxaSlotList(c: Integer): AnsiString;
+var v: Integer; s, k: AnsiString;
+begin
+  if CxaCPrimary[c] >= 0 then s := CxaSlotList(CxaBCls[CxaCPrimary[c]]) else s := '';
+  v := CxaCVirt0[c];
+  while v >= 0 do begin
+    k := CxaVKey(v);
+    if Pos('|' + k + '|', '|' + s) = 0 then s := s + k + '|';
+    v := CxaVNext[v];
+  end;
+  Result := s;
+end;
+
+var
+  CxaPathN: Integer = 0;
+  CxaPathCls, CxaPathOff: array of Integer;
+
+procedure CxaPathPush(c, off: Integer);
+begin
+  if CxaPathN >= Length(CxaPathCls) then begin
+    SetLength(CxaPathCls, CxaPathN * 2 + 16); SetLength(CxaPathOff, CxaPathN * 2 + 16);
+  end;
+  CxaPathCls[CxaPathN] := c; CxaPathOff[CxaPathN] := off;
+  CxaPathN := CxaPathN + 1;
+end;
+
+procedure CxaVtPut(const e: AnsiString);
+begin
+  if CxaVtN >= Length(CxaVt) then SetLength(CxaVt, CxaVtN * 2 + 32);
+  CxaVt[CxaVtN] := e;
+  CxaVtN := CxaVtN + 1;
+end;
+
+{ the symbol of virtual function v (or its destructor variant) as seen from
+  a subobject at offset o, its overrider's class sitting at ownOff }
+function CxaVEntry(v: Integer; const dvariant: AnsiString; o, ownOff: Integer): AnsiString;
+var n, p: Integer;
+begin
+  if (CxaVFlags[v] and cxvPure) <> 0 then begin Result := '__cxa_pure_virtual'; Exit; end;
+  if (CxaVFlags[v] and cxvDeleted) <> 0 then begin Result := '__cxa_deleted_virtual'; Exit; end;
+  if dvariant <> '' then begin
+    n := CxaName(CxaCName[CxaVOwner[v]], cxnRaw, dvariant); p := CxaList(0);
+  end else begin
+    n := CxaVFn[v]; p := CxaVParams[v];
+  end;
+  if ownOff = o then
+    Result := CxaMangleFunc(n, p, -1, CxaVCV[v], CxaVRefQ[v], (CxaVFlags[v] and cxvVariadic) <> 0)
+  else
+    Result := CxaMangleThunk(ownOff - o, 0, n, p, CxaVCV[v], CxaVRefQ[v], (CxaVFlags[v] and cxvVariadic) <> 0);
+end;
+
+{ one vtable: the subobject at the top of the path }
+procedure CxaVtOne(mostDerived: Integer);
+var s, o, i, k, v, pc, ownOff, depth: Integer; keys, key: AnsiString; p: Integer;
+begin
+  s := CxaPathCls[CxaPathN - 1]; o := CxaPathOff[CxaPathN - 1];
+  CxaVtPut(CxaIntStr(-o));
+  if CxaRTTI then CxaVtPut(CxaMangleSpecial('TI', CxaTyNamed(CxaCName[mostDerived])))
+  else CxaVtPut('0');
+  if CxaVtAddrN >= Length(CxaVtAddr) then begin
+    SetLength(CxaVtAddr, CxaVtAddrN * 2 + 8); SetLength(CxaVtAddrOff, CxaVtAddrN * 2 + 8);
+  end;
+  CxaVtAddr[CxaVtAddrN] := CxaVtN; CxaVtAddrOff[CxaVtAddrN] := o;
+  CxaVtAddrN := CxaVtAddrN + 1;
+  { the path, then the primary chain below s }
+  depth := CxaPathN;
+  pc := s;
+  while CxaCPrimary[pc] >= 0 do begin
+    pc := CxaBCls[CxaCPrimary[pc]];
+    CxaPathPush(pc, o);
+  end;
+  keys := CxaSlotList(s);
+  while keys <> '' do begin
+    p := Pos('|', keys);
+    key := Copy(keys, 1, p - 1); keys := Copy(keys, p + 1, Length(keys));
+    v := -1; ownOff := o;
+    for i := 0 to CxaPathN - 1 do begin
+      k := CxaVDeclared(CxaPathCls[i], key);
+      if k >= 0 then begin v := k; ownOff := CxaPathOff[i]; Break; end;
+    end;
+    if v < 0 then begin CxaVtPut('?'); Continue; end;
+    if (CxaVFlags[v] and cxvDtor) <> 0 then begin
+      CxaVtPut(CxaVEntry(v, 'D1', o, ownOff));
+      CxaVtPut(CxaVEntry(v, 'D0', o, ownOff));
+    end else
+      CxaVtPut(CxaVEntry(v, '', o, ownOff));
+  end;
+  CxaPathN := depth;
+end;
+
+{ the secondary vtables below the subobject at the top of the path, in
+  depth-first left-to-right order; a primary base shares its derived
+  class's vtable but its own bases are still visited }
+procedure CxaVtWalk(mostDerived: Integer);
+var c, o, b: Integer;
+begin
+  c := CxaPathCls[CxaPathN - 1]; o := CxaPathOff[CxaPathN - 1];
+  b := CxaCBase0[c];
+  while b >= 0 do begin
+    if CxaCDynamic[CxaBCls[b]] then begin
+      CxaPathPush(CxaBCls[b], o + CxaBOff[b]);
+      if b <> CxaCPrimary[c] then CxaVtOne(mostDerived);
+      CxaVtWalk(mostDerived);
+      CxaPathN := CxaPathN - 1;
+    end;
+    b := CxaBNext[b];
+  end;
+end;
+
+{ the vtable group of class c into CxaVt[0..CxaVtN-1]; False when c is not
+  dynamic or cannot be laid out (CxaCErr says why) }
+function CxaVtable(c: Integer): Boolean;
+begin
+  CxaVtN := 0; CxaVtAddrN := 0; CxaPathN := 0;
+  CxaLayout(c);
+  Result := (CxaCErr[c] = '') and CxaCDynamic[c];
+  if not Result then Exit;
+  CxaPathPush(c, 0);
+  CxaVtOne(c);
+  CxaVtWalk(c);
+  CxaPathN := 0;
+end;
