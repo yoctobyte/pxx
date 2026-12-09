@@ -30,7 +30,10 @@
   (CxlAddConv, CxgLambdaConv): the conversion function returns a static
   invoker that calls operator() on a closure of its own.
 
-  Not yet: capture of *this by copy, a generic lambda's conversion
+  [*this] copies the enclosing object into a field __cself; `this` in the
+  body is its address.
+
+  Not yet: a generic lambda's conversion
   (a conversion template).
   ============================================================================ }
 
@@ -85,7 +88,7 @@ begin
   { not the captured name: a generic lambda's instances look names up
     through the closure's own scope, and must find the enclosing local
     (which CxsLambdaCapture maps to this field), not the field itself }
-  if d = -2 then f := CtDecl(cdkField, CtDInner[cls], nm, tok)
+  if d < -1 then f := CtDecl(cdkField, CtDInner[cls], nm, tok)
   else f := CtDecl(cdkField, CtDInner[cls], '__cap_' + nm, tok);
   if byRef then CtDType[f] := CtTyLRef(t) else CtDType[f] := t;
   CxlCapD[CxlCapN] := d;
@@ -146,11 +149,26 @@ end;
 
 { this->__this of the closure being analysed, as node n }
 procedure CxlOuterThisInto(n: Integer);
-var cls, k: Integer;
+var cls, k, m: Integer;
 begin
   cls := CxlClosureOf(CxsFn);
   k := CxlFind(cls, -2);
-  if k < 0 then CxsError(n, '`this` is not captured by this lambda');
+  if k < 0 then
+  begin
+    { [*this]: the address of the closure's copy }
+    k := CxlFind(cls, -3);
+    if k < 0 then CxsError(n, '`this` is not captured by this lambda');
+    m := CtNode(cnkMember, CtNTok[n]);
+    CxsMakeMember(m, CxlSelf(CtNTok[n]), CxlCapF[k]);
+    CxsSetDone(m);
+    CtNKind[n] := cnkUnary;
+    CtNOp[n] := '&';
+    CtNA[n] := m;
+    CtNType[n] := CtTyPtr(CtNType[m]);
+    CtNCat[n] := ccPrvalue;
+    CxsSetDone(n);
+    Exit;
+  end;
   CxsMakeMember(n, CxlSelf(CtNTok[n]), CxlCapF[k]);
   CtNType[n] := CtUnqual(CtNType[n]);
   CtNCat[n] := ccPrvalue;
@@ -258,7 +276,7 @@ function CxlHasThis: Boolean;
 var c: Integer;
 begin
   c := CxlClosureOf(CxsFn);
-  if c >= 0 then Result := CxlFind(c, -2) >= 0
+  if c >= 0 then Result := (CxlFind(c, -2) >= 0) or (CxlFind(c, -3) >= 0)
   else Result := CxsThisCls >= 0;
 end;
 
@@ -308,7 +326,19 @@ begin
     byRef := CtNIVal[cap] = 1;
     if CtNStr[cap] = 'this' then thisDone := True
     else if CtNStr[cap] = '*this' then
-      CxsError(cap, 'C++: capturing *this by copy is not supported yet')
+    begin
+      { the enclosing object by copy (C++17): a field __cself; `this` in
+        the body is its address }
+      if not CxlHasThis then CxsError(cap, '`*this` captured outside a member function');
+      init := CtNode(cnkUnary, CtNTok[cap]);
+      CtNOp[init] := '*';
+      CtNA[init] := CtNode(cnkThis, CtNTok[cap]);
+      CxsExpr(init);
+      t := CtUnqual(CtNType[init]);
+      CxsConvert(init, t);
+      k := CxlAddCapture(cls, -3, '__cself', t, init, False, CtNTok[cap]);
+      CxlCapPre[k] := True;
+    end
     else if CtNA[cap] >= 0 then
     begin
       { an init-capture: its type is the initializer's }
@@ -343,7 +373,7 @@ begin
   { the enclosing object: captured by `this` and by a default capture, when
     there is one -- analysed now, so the field has its type before the body
     uses it (a lambda inside a lambda captures the outer closure's __this) }
-  if (thisDone or (CtNIVal[n] <> 0)) and CxlHasThis then
+  if (thisDone or ((CtNIVal[n] <> 0) and (CxlFind(cls, -3) < 0))) and CxlHasThis then
   begin
     init := CtNode(cnkThis, CtNTok[n]);
     CxsExpr(init);
