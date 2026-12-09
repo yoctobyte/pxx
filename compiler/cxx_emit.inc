@@ -1205,6 +1205,43 @@ begin
   Result := '{' + CxgInitElems(n) + '}';
 end;
 
+{ GNU ({ stmt; ...; expr; }) as the same C construct: the statements are
+  emitted into a string of their own, the last expression statement is the
+  value. gcc's obstack macros (XOBNEW -> obstack_alloc) are the users.
+  A local with a destructor inside would need its destructor after the
+  value is computed; that is refused rather than run early. }
+function CxgStmtExpr(n: Integer): AnsiString;
+var saveBody, saveIndent, inner, value: AnsiString; k, last, mark: Integer;
+begin
+  saveBody := CxgBody;
+  saveIndent := CxgIndent;
+  CxgBody := '';
+  CxgIndent := '';
+  mark := CxgCleanN;
+  value := '';
+  last := -1;
+  k := CtNKid[CtNB[n]];
+  while k >= 0 do
+  begin
+    if CtNNext[k] < 0 then last := k
+    else CxgStmt(k);
+    k := CtNNext[k];
+  end;
+  if last >= 0 then
+  begin
+    if (CtNKind[last] = cnkExprStmt) and (CtNA[last] >= 0) then value := CxgExpr(CtNA[last])
+    else CxgStmt(last);
+  end;
+  if CxgCleanN <> mark then
+    CxsError(n, 'C++: a statement expression with a local that has a destructor is not supported yet');
+  CxgCleanN := mark;
+  inner := CxgBody;
+  CxgBody := saveBody;
+  CxgIndent := saveIndent;
+  if value <> '' then Result := '({ ' + inner + value + '; })'
+  else Result := '({ ' + inner + '(void)0; })';
+end;
+
 function CxgExpr(n: Integer): AnsiString;
 var d, k, cls, t, a: Integer; s, tmp: AnsiString;
 begin
@@ -1357,6 +1394,7 @@ begin
         Result := '((' + CxgDeclarator(t, '') + '){' + s + '})';
       end;
     cnkTypeid: Result := CxgTypeid(n);
+    cnkStmtExpr: Result := CxgStmtExpr(n);
     cnkTypeTrait, cnkNoexcept:
       if not CxgConstValue(n, Result) then Result := '0';
     cnkBuiltinCall:
