@@ -38,6 +38,7 @@ var
 procedure CxsExpr(n: Integer); forward;
 procedure CxsStmt(n: Integer); forward;
 procedure CxsConvert(n, t: Integer); forward;
+procedure CxsInitListTo(n, t: Integer); forward;
 procedure CxsConvertArg(n, pt, kind, udecl: Integer); forward;
 function CxsConstructNode(tok, cls, args: Integer; direct: Boolean): Integer; forward;
 
@@ -1285,8 +1286,20 @@ begin
   end
   else if CtListLen(args) = 1 then
   begin
-    { the implicit copy: from a class of the same type }
+    { the implicit copy: from a class of the same type (or a derived one);
+      anything else has no constructor to convert through, and converting
+      it to the class again would come straight back here }
     c := CtListAt(args, 0);
+    if not (CxsIsClassT(CtUnqual(CtNType[c])) and
+            ((CtUnqual(CtNType[c]) = CtTyClass(cls)) or
+             CxsDerivesFrom(CtTDecl[CtUnqual(CtNType[c])], cls, 0))) then
+    begin
+      CpP := tok;
+      if CtDInner[cls] < 0 then
+        CpError('`' + CtDName[cls] + '` is incomplete: no constructor takes ' + CtTypeStr(CtNType[c]))
+      else
+        CpError('no constructor of `' + CtDName[cls] + '` takes ' + CtTypeStr(CtNType[c]));
+    end;
     CxsConvert(c, CtTyLRef(CtTyCv(CtTyClass(cls), CtCvConst)));
   end
   else if CtListLen(args) > 1 then
@@ -1736,6 +1749,19 @@ begin
   t := CtNType[n];
   if (CtNIVal[n] = 5) and CxsIsClassT(CtUnqual(t)) then
   begin
+    { T{...}: list-initialisation (an aggregate, or the constructors) }
+    a := CtNKid[n];
+    if (a >= 0) and (CtNKind[a] = cnkInitList) and (CtNNext[a] < 0) then
+    begin
+      CxsInitListTo(a, t);
+      CtNKind[n] := CtNKind[a];
+      CtNKid[n] := CtNKid[a];
+      CtNA[n] := -1;
+      CtNDecl[n] := CtNDecl[a];
+      CtNType[n] := CtNType[a];
+      CtNCat[n] := ccPrvalue;
+      Exit;
+    end;
     { T(args): construction }
     cls := CtTDecl[CtUnqual(t)];
     a := CtNKid[n];
@@ -1752,6 +1778,22 @@ begin
     CtNCat[n] := ccPrvalue;
     CtNIVal[n] := 0;
     Exit;
+  end;
+  if (a < 0) and (CtNIVal[n] = 5) then
+  begin
+    { a scalar T{x} or T(x) (the operand parsed as an argument) is a cast
+      of x; T{} and T() are a value-initialised zero }
+    a := CtNKid[n];
+    if (a >= 0) and (CtNKind[a] = cnkInitList) then a := CtNKid[a];
+    if (a >= 0) and (CtNNext[a] >= 0) then CxsError(n, 'a scalar initialised from several values');
+    if a < 0 then
+    begin
+      a := CtNode(cnkIntLit, CtNTok[n]);
+      CtNIVal[a] := 0;
+      CtNType[a] := CtTBuiltin[ctbInt];
+    end;
+    CtNA[n] := a;
+    CtNKid[n] := -1;
   end;
   if a >= 0 then CxsExpr(a);
   if (a >= 0) and CtIsRef(t) then
