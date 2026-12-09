@@ -281,6 +281,8 @@ begin
   Result := False;
   for i := 0 to CtListLen(l) - 1 do begin
     a := CtListAt(l, i);
+    { an argument not deduced yet (a deduction's partial context) is not known }
+    if a < 0 then begin Result := True; Exit; end;
     if ((CtAKind[a] = 1) and CtIsDependent(CtAType[a])) or ((CtAKind[a] = 4) and CxtArgsDependent(CtAType[a])) then begin
       Result := True; Exit;
     end;
@@ -1967,6 +1969,8 @@ begin
     instance's arguments are in scope for its members }
   if (pat >= 0) and (CtDKind[pat] = cdkTemplate) then pat := CtDPattern[pat];
   if spec >= 0 then pat := spec;   { the members come from the partial specialization }
+  { a template only declared, never defined: its instance is incomplete }
+  if pat < 0 then begin Result := -1; Exit; end;
   c := CtDeclScoped(CtDKind[pat], -1, CtDName[pat], CtDTok[pat], cskClass);
   CtDScope[c] := CtDScope[tmpl];
   CtSParent[CtDInner[c]] := CtDScope[tmpl];

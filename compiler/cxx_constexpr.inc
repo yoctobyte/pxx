@@ -136,6 +136,17 @@ begin
       Result := (CtTN[u] >= 0) and CxeSizeAlign(CtTSub[u], es, ea);
       size := es * CtTN[u]; align := ea;
     end;
+    ctkSpecial: begin
+      { a template-id not instantiated yet: sizeof(T) * N with T =
+        poly_int<1, long> (gcc's auto_vec<poly_int64, 32>) }
+      Result := False;
+      if (CtTList[u] >= 0) and (CxtAliasOf(CtTDecl[u]) < 0) and not CxtArgsDependent(CtTList[u]) then
+      begin
+        d := CxtInstantiateClass(CtTDecl[u], CtTList[u]);
+        if (d >= 0) and (CtDKind[d] = cdkClass) then
+          Result := CxeSizeAlign(CtTyClass(d), size, align);
+      end;
+    end;
     ctkClass: begin
       d := CtTDecl[u];
       { a class not laid out yet (sizeof(F) <= max_size folded while
