@@ -431,6 +431,18 @@ begin
   Result := False;
   if depth > 64 then Exit;
   if CxtLiteralNode(e) then begin Result := True; Exit; end;
+  { a cast of a closed operand to a concrete builtin type (gcc's
+    UNKNOWN_LOCATION, ((location_t) 0), as int_hash's Empty) }
+  if (CtNKind[e] = cnkCast) and (CtNType[e] >= 0) and (CtTKind[CtNType[e]] = ctkBuiltin) and
+     (CtNType2[e] < 0) and (CtNTArgs[e] < 0) and (CtNDecl[e] < 0) then begin
+    k := CtNKid[e];
+    while k >= 0 do begin
+      if not CxtClosedNode(k, depth + 1) then Exit;
+      k := CtNNext[k];
+    end;
+    Result := CxtClosedNode(CtNA[e], depth + 1) and CxtClosedNode(CtNB[e], depth + 1);
+    Exit;
+  end;
   if (CtNKind[e] = cnkName) or (CtNType[e] >= 0) or (CtNType2[e] >= 0) or (CtNTArgs[e] >= 0) or
      (CtNDecl[e] >= 0) then Exit;
   if not (CxtClosedNode(CtNA[e], depth + 1) and CxtClosedNode(CtNB[e], depth + 1) and
@@ -782,7 +794,9 @@ begin
       a := CxtSubstType(CtTSub[t]);
       r := CtTList[t];
       if r >= 0 then r := CxtSubstArgs(r);
-      if CxtDependent(a) or ((r >= 0) and CxtArgsDependent(r)) then Result := CtTyDependent(a, CtTName[t], r)
+      { still dependent: keep its cv (const Key &, Key = typename
+        Traits::key_type, in gcc hash_map's hash_entry::equal) }
+      if CxtDependent(a) or ((r >= 0) and CxtArgsDependent(r)) then Result := CtTyCv(CtTyDependent(a, CtTName[t], r), CtTCv[t])
       else Result := CtTyCv(CxtMemberType(a, CtTName[t], r, t), CtTCv[t]);
     end;
     ctkTParam: begin
