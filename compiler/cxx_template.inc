@@ -427,23 +427,8 @@ end;
   member of every instance, so a type naming it depends on the arguments
   (hash_map<K, V>::hash_entry as hash_table's Descriptor) }
 function CxtNestedInPattern(d: Integer): Boolean;
-var s, o, ts, k: Integer;
 begin
-  Result := False;
-  { an instance (of a member template, scoped in the pattern: __uniq_ptr_impl's
-    _Ptr<int, default_delete<int>>) is a concrete class }
-  if (d < 0) or ((CtDFlags[d] and cdfInstantiated) <> 0) then Exit;
-  s := CtDScope[d];
-  k := 0;
-  while (s >= 0) and (CtSKind[s] = cskClass) and (k < 64) do begin
-    o := CtSOwner[s];
-    if o < 0 then Exit;
-    ts := CtDScope[o];
-    if (ts >= 0) and (CtSKind[ts] = cskTemplate) and (CtSOwner[ts] >= 0) and (CtDPattern[CtSOwner[ts]] = o) then begin
-      Result := True; Exit;
-    end;
-    s := ts; Inc(k);
-  end;
+  Result := CpNestedInPattern(d);
 end;
 
 function CxtDependent(t: Integer): Boolean;
@@ -1053,7 +1038,10 @@ begin
       end else if CtAVal[CxtFoldArg(pa)] <> CtAVal[CxtFoldArg(aa)] then Exit;
     end else if CtAKind[pa] <> CtAKind[aa] then Exit;
   end;
-  Result := CtListLen(pl) = CtListLen(al);
+  { P may leave trailing defaults out (vec<T> against vec<int, va_heap,
+    vl_ptr>, gcc's vec_alloc (vec<T> *&)); the deduced P, its defaults
+    filled in, must then equal A where it is compared }
+  Result := CtListLen(pl) <= CtListLen(al);
 end;
 
 { the template-id P against a class type A, or one of A's bases ([temp.deduct.call]/4.3) }
@@ -2804,6 +2792,9 @@ begin
   end;
   if pat < 0 then begin CxtWhy := 'the template has no pattern'; Exit; end;
   pat := CxiDefinition(pat);
+  { a pure virtual with no definition (function_summary_base<T>::is_ggc
+    () = 0, called through the vtable): nothing to instantiate }
+  if (CtDBody[pat] < 0) and ((CtDFlags[pat] and cdfPure) <> 0) then begin Result := True; Exit; end;
   if (CtDBody[pat] < 0) or (CtDInner[pat] < 0) then begin
     CxtWhy := CtDName[pat] + ' has no definition to instantiate'; Exit;
   end;

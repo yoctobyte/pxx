@@ -552,11 +552,38 @@ function CpParseConstExpr: Integer; forward;
 { a type is dependent if CtIsDependent says so, or (inside a template) a
   specialization in it has a value argument that is not a literal:
   `ratio<-_R2::num, 1>` -- CtIsDependent sees only type arguments }
+{ is class d nested (at any depth) in a class template's pattern: a
+  member of every instance, so a type naming it depends on the arguments
+  (hash_map<K, V>::hash_entry as hash_table's Descriptor, and
+  `typename hash_table<hash_entry>::iterator`). An instance (of a member
+  template, scoped in the pattern) is concrete. }
+function CpNestedInPattern(d: Integer): Boolean;
+var s, o, ts, k: Integer;
+begin
+  Result := False;
+  { an instance (of a member template, scoped in the pattern: __uniq_ptr_impl's
+    _Ptr<int, default_delete<int>>) is a concrete class }
+  if (d < 0) or ((CtDFlags[d] and cdfInstantiated) <> 0) then Exit;
+  s := CtDScope[d];
+  k := 0;
+  while (s >= 0) and (CtSKind[s] = cskClass) and (k < 64) do begin
+    o := CtSOwner[s];
+    if o < 0 then Exit;
+    ts := CtDScope[o];
+    if (ts >= 0) and (CtSKind[ts] = cskTemplate) and (CtSOwner[ts] >= 0) and (CtDPattern[CtSOwner[ts]] = o) then begin
+      Result := True; Exit;
+    end;
+    s := ts; Inc(k);
+  end;
+end;
+
 function CpTypeDependent(t: Integer): Boolean;
 begin
   Result := False;
   if t < 0 then Exit;
   if CtIsDependent(t) then begin Result := True; Exit; end;
+  { a class nested in a template's pattern }
+  if (CtTKind[t] = ctkClass) and CpNestedInPattern(CtTDecl[t]) then begin Result := True; Exit; end;
   if CtTKind[t] = ctkSpecial then Result := CpArgsDependent(CtTList[t])
   else if (CtTKind[t] in [ctkPtr, ctkLRef, ctkRRef, ctkArray, ctkPack]) and (CtTSub[t] >= 0) then
     Result := CpTypeDependent(CtTSub[t]);
