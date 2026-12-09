@@ -1,6 +1,7 @@
 // Parser quirks from gcc 15.2's own sources (pxx2's census).
 #include <stddef.h>
 #include <stdio.h>
+#include <type_traits>
 
 // a statement that starts with a ::-qualified type (text-art/types.h)
 static size_t get_idx(int c) { return (size_t)c * 2; }
@@ -26,6 +27,11 @@ const unsigned char mode_class[3] = {2, 0, 1};
 struct sstat { int a; };
 static int sstat(int x) { return x + 100; }
 
+// decltype(e):: as a nested-name-specifier in expressions and declarations
+std::true_type ft(int);
+struct DS { static const int v = 5; typedef long T; };
+DS dg();
+
 int main() {
   ::size_t idx = get_idx(21);
   ::ns::counter k = 3;
@@ -43,5 +49,9 @@ int main() {
   struct sstat st;
   st.a = sstat(1);
   printf("%d %d %d %d %d\n", h.get_info(3, &fp), (int)c, (int)mode_class[2], sz, st.a);
+  int da = decltype(ft(0))::value;
+  int db = decltype(dg())::v + 1;
+  decltype(dg())::T dc = 7;
+  printf("%d %d %ld %d\n", da, db, dc, (int)sizeof(decltype(dg())::T));
   return 0;
 }

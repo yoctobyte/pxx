@@ -677,6 +677,12 @@ begin
     Result := n;
     Exit;
   end;
+  { `decltype(f(0))::value`: a qualified name, not a type }
+  if CpDecltypeQualAhead then
+  begin
+    Result := CpParseIdExpr;
+    Exit;
+  end;
   { a type in expression position: T(args), T{args} }
   if CpStartsType and not ((s = 'sizeof') or (s = 'alignof')) then
   begin
@@ -1234,13 +1240,30 @@ end;
   type can only be an expression -- `T(x).f();`, `T{}.g();`, `T::m(x);`.
   [stmt.ambig]: anything that CAN be a declaration is one (`T(x);` declares x). }
 function CpStmtIsDecl: Boolean;
-var save: Integer; sp: TCpSpec; s: AnsiString;
+var save, k: Integer; sp: TCpSpec; s: AnsiString;
 begin
   Result := True;
   s := CpTok;
   if (s = 'static') or (s = 'extern') or (s = 'const') or (s = 'volatile') or (s = 'typedef') or
      (s = 'constexpr') or (s = 'inline') or (s = 'thread_local') or (s = 'auto') or (s = 'register') then Exit;
   save := CpP;
+  if CpDecltypeQualAhead then
+  begin
+    { decltype(e)::name: a declaration when the name is followed by a
+      declarator (an identifier, *, &), else an expression }
+    CpNext;
+    k := 0;
+    repeat
+      if CpIs('(') then Inc(k) else if CpIs(')') then Dec(k);
+      CpNext;
+    until (k = 0) or (CpKind = CXK_EOF);
+    CpNext;
+    while (CpPeek(1) = '::') and CpIsIdent do begin CpNext; CpNext; end;
+    CpNext;
+    Result := CpIsIdent or CpIs('*') or CpIs('&') or CpIs('&&');
+    CpRestore(save);
+    Exit;
+  end;
   CpParseDeclSpecs(sp);
   if CpIs('{') or CpIs('.') or CpIs('->') or CpIs('::') then Result := False
   else if CpIs('(') then

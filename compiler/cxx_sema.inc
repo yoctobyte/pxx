@@ -868,6 +868,16 @@ var d, q, c, iq: Integer; name: AnsiString;
 begin
   name := CtNStr[n];
   q := CtNQual[n];
+  if (q = -2) and (CtNType2[n] >= 0) then
+  begin
+    { `decltype(f(0))::value`: the qualifier's type is known now }
+    c := CxsResolveT(CtNType2[n]);
+    if (CtTKind[c] = ctkClass) and (CtDInner[CtTDecl[c]] >= 0) then
+    begin
+      q := CtDInner[CtTDecl[c]];
+      CtNType2[n] := -1;
+    end;
+  end;
   if q = -2 then CxsError(n, 'a dependent name outside a template instantiation');
   if (q >= 0) and (CtNType2[n] >= 0) then
   begin

@@ -787,6 +787,23 @@ begin
   end;
 end;
 
+{ `decltype(e)::` ahead: a nested-name-specifier, not a type by itself }
+function CpDecltypeQualAhead: Boolean;
+var save, k: Integer;
+begin
+  Result := False;
+  if not ((CpIs('decltype') or CpIs('__decltype')) and (CpPeek(1) = '(')) then Exit;
+  save := CpP;
+  CpNext;
+  k := 0;
+  repeat
+    if CpIs('(') then Inc(k) else if CpIs(')') then Dec(k);
+    CpNext;
+  until (k = 0) or (CpKind = CXK_EOF);
+  Result := CpIs('::');
+  CpRestore(save);
+end;
+
 { ---------------------------------------------------------------- decl-specifiers }
 
 { the class a declaration in scope sc is a member of, looking through the
@@ -1194,7 +1211,9 @@ begin
     end
     else if ((s = 'decltype') or (s = '__decltype')) and (sp.Ty < 0) then
     begin
-      sp.Ty := CpParseDecltype;
+      if CpDecltypeQualAhead then sp.Ty := CpParseTypeName
+      else sp.Ty := CpParseDecltype;
+      if sp.Ty < 0 then CpError('expected a type');
       sp.Any := True;
       Continue;
     end
