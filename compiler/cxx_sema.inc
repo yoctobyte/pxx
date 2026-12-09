@@ -51,6 +51,14 @@ var
   CxsWork: array of Integer;   { functions/variables to analyse }
   CxsWorkN: Integer = 0;
 
+{ cxx_lambda.inc (claude-pxx2) }
+procedure CxsLambda(n: Integer); forward;
+procedure CxsLambdaCapture(n, d: Integer); forward;
+function CxsLambdaThis(n: Integer): Boolean; forward;
+function CxsLambdaOuterThis(tok: Integer): Integer; forward;
+function CxsInClosure: Boolean; forward;
+function CxsCallRet(f: Integer): Integer; forward;
+
 procedure CxsMarkUsed(d: Integer);
 var i: Integer;
 begin
@@ -220,6 +228,24 @@ function CxsFuncRet(ft: Integer): Integer;
 begin
   Result := CtTSub[ft];
 end;
+
+{ an undeduced `auto` (`auto&`, `const auto&`, `auto&&`) return type }
+function CxsIsAutoRet(rt: Integer): Boolean;
+begin
+  Result := False;
+  if rt < 0 then Exit;
+  if (CtTKind[rt] = ctkLRef) or (CtTKind[rt] = ctkRRef) then rt := CtTSub[rt];
+  Result := CtTKind[CtUnqual(rt)] = ctkAuto;
+end;
+
+{ the function being analysed returns rt now }
+procedure CxsSetRet(rt: Integer);
+var ft: Integer;
+begin
+  ft := CtDType[CxsFn];
+  CtDType[CxsFn] := CtTyFunc(rt, CtTList[ft], CtTFlags[ft], CtTCv[ft], CtTRefQ[ft]);
+end;
+
 
 { the category of a call/cast whose (declared) type is t }
 { ---------------------------------------------------------------- template instances }
@@ -585,6 +611,8 @@ end;
 
 function CxsThisNode(tok: Integer): Integer;
 begin
+  { an implicit member access in a lambda body: the enclosing object's }
+  if CxsInClosure then begin Result := CxsLambdaOuterThis(tok); Exit; end;
   if CxsThisCls < 0 then
   begin
     CpP := tok;
@@ -644,6 +672,36 @@ end;
 
 { ---------------------------------------------------------------- names }
 
+
+{ is the function being analysed a lambda's operator()? }
+function CxsInClosure: Boolean;
+var c: Integer;
+begin
+  Result := False;
+  if CxsFn < 0 then Exit;
+  c := CxsMemberScopeClass(CxsFn);
+  Result := (c >= 0) and ((CtDFlags[c] and cdfClosure) <> 0);
+end;
+
+{ a variable or parameter of a function enclosing the lambda being analysed:
+  block-scoped, and outside the operator()'s own scopes }
+function CxsOuterLocal(d: Integer): Boolean;
+var s, own: Integer;
+begin
+  Result := False;
+  if (CxsFn < 0) or (CtDInner[CxsFn] < 0) then Exit;
+  if (CtDFlags[d] and (cdfStatic or cdfExtern)) <> 0 then Exit;
+  s := CtDScope[d];
+  if (s < 0) or not ((CtSKind[s] = cskBlock) or (CtSKind[s] = cskFunc)) then Exit;
+  own := CtDInner[CxsFn];
+  while s >= 0 do
+  begin
+    if s = own then Exit;
+    s := CtSParent[s];
+  end;
+  Result := True;
+end;
+
 procedure CxsName(n: Integer);
 var d, q: Integer; name: AnsiString;
 begin
@@ -662,6 +720,7 @@ begin
         if CtIsRef(CtDType[d]) then CtNType[n] := CtTSub[CtDType[d]]
         else CtNType[n] := CtDType[d];
         CtNCat[n] := ccLvalue;
+        if CxsInClosure and CxsOuterLocal(d) then CxsLambdaCapture(n, d);
       end;
     cdkField:
       begin
@@ -862,7 +921,7 @@ begin
     CxsMakeMember(CtNA[n], args, udecl);
     CtNDecl[n] := udecl;
     CxsMarkUsed(udecl);
-    CxsSetFromDeclared(n, CxsFuncRet(CtDType[udecl]));
+    CxsSetFromDeclared(n, CxsCallRet(udecl));
     CxsConvert(n, pt);
     Exit;
   end;
@@ -1156,7 +1215,7 @@ begin
           CxsMakeMember(m, obj, f);
           if first >= 0 then CtNIVal[m] := 2;   { qualified: no virtual dispatch }
         end;
-        CxsSetFromDeclared(n, CxsFuncRet(CtDType[f]));
+        CxsSetFromDeclared(n, CxsCallRet(f));
         CxsCallArgs(n, f, 0);
         Exit;
       end;
@@ -1177,7 +1236,7 @@ begin
       CtNDecl[n] := f;
       CtNDecl[callee] := f;
       CtNType[callee] := CtDType[f];
-      CxsSetFromDeclared(n, CxsFuncRet(CtDType[f]));
+      CxsSetFromDeclared(n, CxsCallRet(f));
       CxsCallArgs(n, f, 0);
       Exit;
     end;
@@ -1197,7 +1256,7 @@ begin
     CxsMakeMember(m, callee, f);
     CtNA[n] := m;
     CtNDecl[n] := f;
-    CxsSetFromDeclared(n, CxsFuncRet(CtDType[f]));
+    CxsSetFromDeclared(n, CxsCallRet(f));
     CxsCallArgs(n, f, 0);
     Exit;
   end;
@@ -1300,7 +1359,7 @@ begin
     CtNKid[n] := b;
     CtNA[n] := k;
     CtNB[n] := -1;
-    CxsSetFromDeclared(n, CxsFuncRet(CtDType[f]));
+    CxsSetFromDeclared(n, CxsCallRet(f));
     if b >= 0 then
     begin
       { CxoConvKind is indexed by the argument list, which held a first }
@@ -1314,7 +1373,7 @@ begin
     CtNKid[n] := a;
     if b >= 0 then CtNNext[a] := b;
     CtNB[n] := -1;
-    CxsSetFromDeclared(n, CxsFuncRet(CtDType[f]));
+    CxsSetFromDeclared(n, CxsCallRet(f));
     CxsCallArgs(n, f, 0);
   end;
   CtNOp[n] := '';
@@ -1756,12 +1815,14 @@ begin
         CtNCat[n] := ccPrvalue;
       end;
     cnkThis:
+      if not ((CxsFn >= 0) and CxsInClosure and CxsLambdaThis(n)) then
       begin
         if CxsThisCls < 0 then CxsError(n, '`this` outside a member function');
         CtNType[n] := CtTyPtr(CtTyCv(CtTyClass(CxsThisCls), CxsThisCv));
         CtNCat[n] := ccPrvalue;
       end;
     cnkName: CxsName(n);
+    cnkLambda: CxsLambda(n);
     cnkMember: CxsMember(n);
     cnkCall: CxsCall(n);
     cnkUnary: CxsUnary(n);
@@ -2126,6 +2187,37 @@ begin
   CtNNext[f] := -1;
 end;
 
+{ the return type a `return e;` deduces for an `auto` function (from the
+  first return; later ones convert to it) }
+var CxsRetParen: Boolean = False;   { the return operand was parenthesized }
+
+function CxsDeduceRet(e, rt: Integer): Integer;
+var base, et: Integer;
+begin
+  base := rt;
+  if (CtTKind[rt] = ctkLRef) or (CtTKind[rt] = ctkRRef) then base := CtTSub[rt];
+  et := CtNType[e];
+  if CtTKind[rt] = ctkLRef then
+    Result := CtTyLRef(CtTyCv(CtUnqual(et), CtTCv[et] or CtTCv[base]))
+  else if CtTKind[rt] = ctkRRef then
+  begin
+    { a forwarding reference: an lvalue gives T&, else T&& }
+    if CtNCat[e] = ccLvalue then Result := CtTyLRef(et) else Result := CtTyRRef(CtUnqual(et));
+  end
+  else if CtTN[CtUnqual(rt)] = 1 then
+  begin
+    { decltype(auto): an lvalue that is not a plain name is T& }
+    if (CtNCat[e] = ccLvalue) and ((CtNKind[e] <> cnkName) or CxsRetParen) then Result := CtTyLRef(et)
+    else Result := et;
+  end
+  else
+  begin
+    CxsDecay(e);
+    Result := CtUnqual(CtNType[e]);
+  end;
+  CxsSetRet(Result);
+end;
+
 procedure CxsStmt(n: Integer);
 var k, save, t, rt: Integer;
 begin
@@ -2231,7 +2323,9 @@ begin
     cnkDefault, cnkLabeled:
       CxsStmt(CtNB[n]);
     cnkReturn:
-      if CtNA[n] >= 0 then
+      if (CtNA[n] < 0) and CxsIsAutoRet(CxsFuncRet(CtDType[CxsFn])) then
+        CxsSetRet(CtTBuiltin[ctbVoid])
+      else if CtNA[n] >= 0 then
       begin
         rt := CxsFuncRet(CtDType[CxsFn]);
         t := CtNA[n];
@@ -2247,7 +2341,10 @@ begin
         end
         else
         begin
+          { decltype(auto) tells `return (x);` from `return x;` }
+          CxsRetParen := (CtNKind[t] = cnkComma) and (CtNIVal[t] = 1);
           CxsExpr(t);
+          if CxsIsAutoRet(rt) then rt := CxsDeduceRet(t, rt);
           if not CxsIsVoid(rt) then
           begin
             if not CtIsRef(rt) then CxsDecay(t);
@@ -2321,11 +2418,21 @@ begin
   end;
 end;
 
+var CxsFnDone: array of Byte;   { 1 = being analysed, 2 = analysed }
+
 procedure CxsFunction(f: Integer);
-var body, saveFn, saveCls, saveCv, saveScope: Integer;
+var body, saveFn, saveCls, saveCv, saveScope, i: Integer;
 begin
   body := CtDBody[f];
   if body < 0 then Exit;
+  if f >= Length(CxsFnDone) then
+  begin
+    i := Length(CxsFnDone);
+    SetLength(CxsFnDone, CtDN + 1024);
+    while i < Length(CxsFnDone) do begin CxsFnDone[i] := 0; Inc(i); end;
+  end;
+  if CxsFnDone[f] <> 0 then Exit;
+  CxsFnDone[f] := 1;
   CtDType[f] := CxsResolveT(CtDType[f]);
   if CxsMemberScopeClass(f) >= 0 then CxsPrepClass(CxsMemberScopeClass(f));
   if CtDInner[f] >= 0 then
@@ -2351,6 +2458,8 @@ begin
   if (CtNKind[body] = cnkCompound) and (CtNList[body] >= 0) then CxsMemInits(f, body);
   if CtDInner[f] >= 0 then CxsScope := CtDInner[f];
   CxsStmt(body);
+  if CxsIsAutoRet(CxsFuncRet(CtDType[f])) then CxsSetRet(CtTBuiltin[ctbVoid]);
+  CxsFnDone[f] := 2;
   CxsFn := saveFn; CxsThisCls := saveCls; CxsThisCv := saveCv; CxsScope := saveScope;
 end;
 
@@ -2364,6 +2473,19 @@ begin
     if CtSKind[s] = cskTemplate then begin Result := True; Exit; end;
     s := CtSParent[s];
   end;
+end;
+
+{ a call's result type: an `auto` function's, deduced from its body first }
+function CxsCallRet(f: Integer): Integer;
+begin
+  if CxsIsAutoRet(CxsFuncRet(CtDType[f])) and not CxsIsTemplated(f) then
+  begin
+    if (CtDBody[f] < 0) and (CtDPattern[f] >= 0) then CxtInstantiateFunc(f);
+    if (f < Length(CxsFnDone)) and (CxsFnDone[f] = 1) then
+      CxsError(-1, '`' + CtDName[f] + '` is used before its return type is deduced');
+    CxsFunction(f);
+  end;
+  Result := CxsFuncRet(CtDType[f]);
 end;
 
 procedure CxsVarInit(d: Integer);

@@ -340,7 +340,7 @@ function IRIndexNeedsStrCOW(base, elemSize: Integer): Boolean; forward;
 {$ifndef PXX_NO_CFRONT}{$include cxxfront.inc}{$endif}
 {$ifndef PXX_NO_CFRONT}{$include cxx_ast.inc}{$include cxx_parse.inc}{$include cxx_parse_expr.inc}{$include cxx_parse_decl.inc}
   {$include cxx_template.inc}{$include cxx_overload.inc}{$include cxx_traits.inc}{$include cxx_constexpr.inc}
-  {$include cxx_abi.inc}{$include cxx_abi_bridge.inc}{$include cxx_sema.inc}{$include cxx_emit.inc}{$include cxx_eh.inc}{$endif}
+  {$include cxx_abi.inc}{$include cxx_abi_bridge.inc}{$include cxx_sema.inc}{$include cxx_emit.inc}{$include cxx_eh.inc}{$include cxx_lambda.inc}{$endif}
 {$ifndef PXX_NO_BASIC}{$include bparser.inc}{$endif}
 {$ifndef PXX_NO_NILPY}{$include pyparser.inc}{$endif}
 {$ifndef PXX_NO_RUST}{$include rparser.inc}{$endif}

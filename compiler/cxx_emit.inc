@@ -581,6 +581,10 @@ begin
 end;
 
 { a class prvalue e constructed straight at addr, when it can be }
+{ cxx_lambda.inc (claude-pxx2) }
+function CxgLambda(n: Integer): AnsiString; forward;
+function CxgLambdaInto(n: Integer; const addr: AnsiString): AnsiString; forward;
+
 function CxgInitInto(e: Integer; const addr: AnsiString; var s: AnsiString): Boolean;
 var x: Integer;
 begin
@@ -588,6 +592,7 @@ begin
   x := CxgStripSame(e);
   if CtNKind[x] = cnkConstruct then s := CxgConstructInto(x, addr)
   else if CxgIsSretCall(x) then s := CxgCallInto(x, addr)
+  else if CtNKind[x] = cnkLambda then s := CxgLambdaInto(x, addr)
   else Result := False;
 end;
 
@@ -1093,6 +1098,7 @@ begin
       end;
     cnkStrLit: Result := CxgStrLit(CtNStr[n]);
     cnkThis: Result := 'this';
+    cnkLambda: Result := CxgLambda(n);
     cnkThrow: Result := CxgEhThrow(n);
     cnkName:
       begin
