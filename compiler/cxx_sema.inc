@@ -39,6 +39,7 @@ procedure CxsExpr(n: Integer); forward;
 procedure CxsStmt(n: Integer); forward;
 procedure CxsConvert(n, t: Integer); forward;
 procedure CxsInitListTo(n, t: Integer); forward;
+function CxsInit(d, st, i, tok: Integer): Integer; forward;
 procedure CxsConvertArg(n, pt, kind, udecl: Integer); forward;
 function CxsConstructNode(tok, cls, args: Integer; direct: Boolean): Integer; forward;
 
@@ -1088,6 +1089,13 @@ end;
 procedure CxsConvertArg(n, pt, kind, udecl: Integer);
 var cls, args: Integer;
 begin
+  if (CtNKind[n] = cnkInitList) and (CtNType[n] < 0) then
+  begin
+    { a braced list argument initializes the parameter (copy-list-init) }
+    CxsInitListTo(n, CtUnqual(CtNonRef(pt)));
+    if CtIsRef(pt) then CxsConvert(n, pt);
+    Exit;
+  end;
   if (kind = cxcUser) and (udecl >= 0) and ((CtDFlags[udecl] and cdfCtor) <> 0) then
   begin
     { a converting constructor makes a prvalue of its class }
@@ -2081,8 +2089,137 @@ begin
   Result := il;
 end;
 
+{ field f's default member initializer, analysed (a class template
+  instance's from its pattern's), or -1 }
+function CxsFieldInit(f: Integer): Integer;
+var saveScope, saveFn, saveThis: Integer;
+begin
+  Result := -1;
+  if (CtDBody[f] < 0) and (CtDPattern[f] >= 0) and (CtDKind[CtDPattern[f]] = cdkField) and
+     (CtDBody[CtDPattern[f]] >= 0) then
+    CxtInstantiateFunc(f);
+  if CtDBody[f] < 0 then Exit;
+  if not CxsIsDone(CtDBody[f]) then
+  begin
+    saveScope := CxsScope; saveFn := CxsFn; saveThis := CxsThisCls;
+    CxsScope := CtDScope[f];
+    CtDBody[f] := CxsInit(f, 1, CtDBody[f], CtDTok[f]);
+    CxsScope := saveScope; CxsFn := saveFn; CxsThisCls := saveThis;
+  end;
+  Result := CtDBody[f];
+end;
+
+{ E when t is std::initializer_list<E> (a reference to one too), else -1 }
+function CxsInitListElem(t: Integer): Integer;
+var c, a: Integer;
+begin
+  Result := -1;
+  if t < 0 then Exit;
+  c := CxsClassOf(CtUnqual(CtNonRef(t)));
+  if (c < 0) or (CtDName[c] <> 'initializer_list') or (CtDTArgs[c] < 0) or
+     (CtListLen(CtDTArgs[c]) <> 1) then Exit;
+  a := CtListAt(CtDTArgs[c], 0);
+  if CtAKind[a] <> 1 then Exit;
+  Result := CtAType[a];
+end;
+
+{ the initializer_list<E> parameter type of cls's initializer-list
+  constructor (first parameter initializer_list<E>, the rest defaulted), or
+  -1 }
+function CxsListCtor(cls: Integer): Integer;
+var d, pl: Integer;
+begin
+  Result := -1;
+  if CtDInner[cls] < 0 then Exit;
+  CxsPrepClass(cls);
+  d := CtSFirst[CtDInner[cls]];
+  while d >= 0 do
+  begin
+    if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfCtor) <> 0) then
+    begin
+      pl := CxoParams(d);
+      if (CtListLen(pl) >= 1) and (CxoRequired(d) <= 1) and
+         (CxsInitListElem(CtListAt(pl, 0)) >= 0) then
+      begin
+        Result := CtUnqual(CtNonRef(CtListAt(pl, 0)));
+        Exit;
+      end;
+    end;
+    d := CtDNextInScope[d];
+  end;
+end;
+
+{ braced list n as a std::initializer_list<E> prvalue of type t
+  ([dcl.init.list]/5): a backing array of the converted elements, and
+  { pointer to it, count } in the order libstdc++ declares the members
+  (_M_array, _M_len). The array is a C compound literal, alive to the end
+  of the enclosing block. }
+procedure CxsMakeInitList(n, t: Integer);
+var e, k, cnt, arr, ptr, len: Integer;
+begin
+  t := CtUnqual(CtNonRef(t));
+  e := CxsInitListElem(t);
+  CxsPrepClass(CxsClassOf(t));
+  cnt := 0;
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    if CtNKind[k] = cnkInitList then CxsInitListTo(k, e)
+    else
+    begin
+      CxsExpr(k);
+      CxsConvert(k, CtUnqual(e));
+    end;
+    Inc(cnt);
+    k := CtNNext[k];
+  end;
+  ptr := -1;
+  if cnt > 0 then
+  begin
+    arr := CtNode(cnkInitList, CtNTok[n]);
+    CxsSetDone(arr);
+    CtNKid[arr] := CtNKid[n];
+    CtNType[arr] := CtTyArray(CtUnqual(e), cnt);
+    CtNCat[arr] := ccPrvalue;
+    ptr := CtNode(cnkCast, CtNTok[n]);
+    CxsSetDone(ptr);
+    CtNIVal[ptr] := cxcImplicit;
+    CtNA[ptr] := arr;
+  end
+  else
+  begin
+    ptr := CtNode(cnkIntLit, CtNTok[n]);
+    CxsSetDone(ptr);
+    CtNIVal[ptr] := 0;
+  end;
+  CtNType[ptr] := CtTyPtr(CtTyCv(CtUnqual(e), CtCvConst));
+  CtNCat[ptr] := ccPrvalue;
+  len := CtNode(cnkIntLit, CtNTok[n]);
+  CxsSetDone(len);
+  CtNIVal[len] := cnt;
+  CtNType[len] := CtTBuiltin[ctbULong];
+  CtNCat[len] := ccPrvalue;
+  CtNNext[ptr] := len;
+  CtNKind[n] := cnkInitList;
+  CtNKid[n] := ptr;
+  CtNType[n] := t;
+  CtNCat[n] := ccPrvalue;
+  CxsSetDone(n);
+end;
+
+{ construct cls from braced list n through its initializer-list constructor
+  (lc = that constructor's parameter type): the construct node }
+function CxsListConstruct(n, cls, lc: Integer): Integer;
+var il: Integer;
+begin
+  il := CtNode(cnkInitList, CtNTok[n]);
+  CtNKid[il] := CtNKid[n];
+  CxsMakeInitList(il, lc);
+  Result := CxsConstructNode(CtNTok[n], cls, CtListFrom([il], 1), True);
+end;
+
 procedure CxsInitListTo(n, t: Integer);
-var k, cls, f, prev, ft: Integer;
+var k, cls, f, prev, ft, g, last, e: Integer;
 begin
   t := CtUnqual(t);
   cls := CxsClassOf(t);
@@ -2092,9 +2229,20 @@ begin
     if CtNKind[k] <> cnkInitList then CxsExpr(k);
     k := CtNNext[k];
   end;
+  if CxsInitListElem(t) >= 0 then
+  begin
+    { a braced list converted to std::initializer_list<E> itself }
+    CxsMakeInitList(n, t);
+    Exit;
+  end;
   if (cls >= 0) and CxsHasUserCtor(cls) then
   begin
-    f := CxsConstructNode(CtNTok[n], cls, CxsKids(n), True);
+    { [over.match.list]: a non-empty list tries the initializer-list
+      constructor first }
+    if (CtNKid[n] >= 0) and (CxsListCtor(cls) >= 0) then
+      f := CxsListConstruct(n, cls, CxsListCtor(cls))
+    else
+      f := CxsConstructNode(CtNTok[n], cls, CxsKids(n), True);
     CtNKind[n] := cnkConstruct;
     CtNKid[n] := CtNKid[f];
     CtNDecl[n] := CtNDecl[f];
@@ -2127,6 +2275,46 @@ begin
       f := CtDNextInScope[f];
       prev := k;
       k := CtNNext[k];
+    end;
+    { members the list leaves out take their default member initializers
+      (`struct B { int s = 5; }; B c{};` was {0}): append them, up to the
+      last that has one; the ones between are value-initialized }
+    last := -1;
+    g := f;
+    while g >= 0 do
+    begin
+      if (CtDKind[g] = cdkField) and
+         ((CtDBody[g] >= 0) or ((CtDPattern[g] >= 0) and (CtDKind[CtDPattern[g]] = cdkField) and
+                                (CtDBody[CtDPattern[g]] >= 0))) then last := g;
+      g := CtDNextInScope[g];
+    end;
+    g := f;
+    while (last >= 0) and (g >= 0) do
+    begin
+      if CtDKind[g] = cdkField then
+      begin
+        e := CxsFieldInit(g);
+        if e >= 0 then
+        begin
+          { its own paren node: the initializer is shared }
+          k := CtNode(cnkComma, CtNTok[n]);
+          CxsSetDone(k);
+          CtNIVal[k] := 1;
+          CtNA[k] := -1;
+          CtNB[k] := e;
+          CtNType[k] := CtNType[e];
+          CtNCat[k] := ccPrvalue;
+        end
+        else
+        begin
+          k := CtNode(cnkInitList, CtNTok[n]);
+          CxsInitListTo(k, CtDType[g]);
+        end;
+        if prev < 0 then CtNKid[n] := k else CtNNext[prev] := k;
+        prev := k;
+      end;
+      if g = last then Break;
+      g := CtDNextInScope[g];
     end;
   end
   else if CtTKind[t] = ctkArray then
@@ -2392,6 +2580,12 @@ begin
     if (st = 2) or ((st = 3) and CxsHasUserCtor(cls)) or ((st = 1) and (CtNKind[i] = cnkInitList) and CxsHasUserCtor(cls)) then
     begin
       k := CtNKid[i];
+      if (st <> 2) and (CtNKind[i] = cnkInitList) and (k >= 0) and (CxsListCtor(cls) >= 0) then
+      begin
+        { `std::list<int> l = {1, 2, 3}`, `V v{4, 5}` }
+        Result := CxsListConstruct(i, cls, CxsListCtor(cls));
+        Exit;
+      end;
       while k >= 0 do begin CxsExpr(k); k := CtNNext[k]; end;
       Result := CxsConstructNode(tok, cls, CxsKids(i), st <> 1);
       Exit;

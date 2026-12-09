@@ -544,6 +544,52 @@ begin
   if CtTKind[pt] = ctkFunc then Result := pt;
 end;
 
+{ the conversion of a braced list argument n to parameter type pt
+  ([over.ics.list]): to std::initializer_list<E> when every element converts
+  to E; to another class a user-defined conversion (its constructors or
+  aggregate initialization, checked when the argument is converted); to a
+  scalar the conversion of its one element. False when not viable. }
+function CxoListIcs(n, pt: Integer; var s: TCxoIcs): Boolean;
+var t, c, e, k, cnt: Integer; tmp: TCxoIcs;
+begin
+  Result := False;
+  CxoIcsClear(s);
+  t := CtUnqual(CtNonRef(pt));
+  if t < 0 then Exit;
+  if CtTKind[t] = ctkClass then
+  begin
+    c := CtTDecl[t];
+    if (CtDName[c] = 'initializer_list') and (CtDTArgs[c] >= 0) and (CtListLen(CtDTArgs[c]) = 1) then
+    begin
+      e := CtAType[CtListAt(CtDTArgs[c], 0)];
+      k := CtNKid[n];
+      while k >= 0 do
+      begin
+        if (CtNKind[k] <> cnkInitList) and (CtNType[k] >= 0) then
+        begin
+          CxoIcs(CtNType[k], CtNCat[k], k, e, True, tmp);
+          if tmp.Kind = cxcNone then Exit;
+        end;
+        k := CtNNext[k];
+      end;
+      s.Kind := cxcStandard;
+      s.Rank := cxrExact;
+    end
+    else
+      s.Kind := cxcUser;
+    Result := True;
+    Exit;
+  end;
+  cnt := 0;
+  k := CtNKid[n];
+  while k >= 0 do begin Inc(cnt); k := CtNNext[k]; end;
+  if cnt = 0 then begin s.Kind := cxcStandard; s.Rank := cxrExact; Result := True; Exit; end;
+  k := CtNKid[n];
+  if (cnt > 1) or (CtNKind[k] = cnkInitList) or (CtNType[k] < 0) then Exit;
+  CxoIcs(CtNType[k], CtNCat[k], k, t, True, s);
+  Result := s.Kind <> cxcNone;
+end;
+
 function CxoRow(r, d, args, objNode: Integer): Boolean;
 var np, na, i, k, first, n, pt: Integer; variadic, member, objFromArgs: Boolean;
 begin
@@ -581,6 +627,11 @@ begin
         CxoIcsClear(CxoCandIcs[k]);
         if not Assigned(CxoAddrOfHook) or (CxoFuncTarget(pt) < 0) or (CxoAddrOfHook(n, CxoFuncTarget(pt)) < 0) then Exit;
         CxoCandIcs[k].Kind := cxcStandard; CxoCandIcs[k].Rank := cxrExact;
+        Continue;
+      end;
+      if (CtNKind[n] = cnkInitList) and (CtNType[n] < 0) then begin
+        { f({1, 2}) }
+        if not CxoListIcs(n, pt, CxoCandIcs[k]) then Exit;
         Continue;
       end;
       CxoIcs(CtNType[n], CtNCat[n], n, pt, True, CxoCandIcs[k]);

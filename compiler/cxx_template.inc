@@ -2059,8 +2059,10 @@ begin
     Result := True;
     Exit;
   end;
-  if CtDKind[spec] = cdkVar then begin
-    if CtDKind[pat] <> cdkVar then Exit;   { not a static data member: not here }
+  if (CtDKind[spec] = cdkVar) or (CtDKind[spec] = cdkField) then begin
+    { a non-static data member: its default member initializer, likewise
+      (`T s = 0;` in a class template was never run) }
+    if CtDKind[pat] <> CtDKind[spec] then Exit;   { not a static data member: not here }
     { a static data member of a class template instance: its in-class
       initializer, instantiated on use ([temp.inst]/3). None (declared
       only, or defined out of line without one) is not an error. }

@@ -1223,7 +1223,9 @@ begin
         CxgFTN := k;   { a branch's temporaries are not destroyed (yet): only one branch made them }
       end;
     cnkComma:
-      Result := '(' + CxgExpr(CtNA[n]) + ', ' + CxgExpr(CtNB[n]) + ')';
+      { A < 0: a parenthesized expression kept as such }
+      if CtNA[n] < 0 then Result := '(' + CxgExpr(CtNB[n]) + ')'
+      else Result := '(' + CxgExpr(CtNA[n]) + ', ' + CxgExpr(CtNB[n]) + ')';
     cnkIndex:
       begin
         { a subscript of a decayed array subscripts the array itself: the C
@@ -2051,7 +2053,8 @@ begin
   begin
     if CtDKind[d] = cdkField then
     begin
-      if CtDBody[d] >= 0 then begin Result := True; Exit; end;
+      if (CtDBody[d] >= 0) or ((CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkField) and
+                               (CtDBody[CtDPattern[d]] >= 0)) then begin Result := True; Exit; end;
       t := CtUnqual(CtDType[d]);
       while CtTKind[t] = ctkArray do t := CtUnqual(CtTSub[t]);
       if CxsIsClassT(t) and CxgNeedsCtor(CtTDecl[t], depth + 1) then begin Result := True; Exit; end;
@@ -2272,9 +2275,12 @@ begin
                     ', sizeof(this->' + CtDName[d] + '))'
           else line := 'this->' + CtDName[d] + ' = ' + CxgExpr(CtNA[found]);
         end
-        else if (found < 0) and (CtDBody[d] >= 0) then
+        else if (found < 0) and ((CtDBody[d] >= 0) or
+                ((CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkField) and
+                 (CtDBody[CtDPattern[d]] >= 0) and CxtInstantiateFunc(d) and (CtDBody[d] >= 0))) then
         begin
-          { a default member initializer }
+          { a default member initializer (a class template instance's from
+            its pattern's, under the instance's arguments) }
           if not CxsIsDone(CtDBody[d]) then
           begin
             CxsScope := CtDInner[cls];
