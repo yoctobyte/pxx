@@ -873,7 +873,11 @@ begin
       if j < 0 then Continue;
       d := CxtSpecialize(d, j);
       decls[i] := d;
-    end else if explicitTArgs >= 0 then Continue;   { f<int>(x) names templates only }
+    end else if explicitTArgs >= 0 then Continue   { f<int>(x) names templates only }
+    { an explicit specialization (template<> int S::g(int)) is reached
+      through its template, not as a function of its own }
+    else if (CtDKind[d] = cdkFunc) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkTemplate) and
+            ((CtDFlags[d] and cdfInstantiated) = 0) then Continue;
     if (CtDKind[d] <> cdkFunc) or (CtDType[d] < 0) then Continue;
     viable[i] := CxoRow(i, d, args, objNode);
   end;

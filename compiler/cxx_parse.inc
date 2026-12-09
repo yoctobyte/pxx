@@ -763,9 +763,12 @@ begin
   if (d < 0) or (CtDKind[d] <> cdkTemplate) then Exit;
   sp := CpMatchSpec(d, args);
   if (sp >= 0) and (CtDInner[sp] >= 0) then Result := CtDInner[sp];
+  { a declarator's qualifier with concrete arguments names one instance:
+    `template<> int H<int>::f()` specializes H<int>'s f only (it went
+    into the pattern, every H<T> took it) }
   if (sp < 0) and Assigned(CpSpecScopeHook) and
-     ((CtListLen(args) < CpTmplParamCount(d)) or CpSpecAmbiguous or
-      ((CtDPattern[d] >= 0) and (CtDBases[CtDPattern[d]] >= 0) and not CpDeclQual)) and
+     ((CtListLen(args) < CpTmplParamCount(d)) or CpSpecAmbiguous or CpDeclQual or
+      ((CtDPattern[d] >= 0) and (CtDBases[CtDPattern[d]] >= 0))) and
      not CpArgsDependent(args) then
   begin
     k := CpSpecScopeHook(d, args);

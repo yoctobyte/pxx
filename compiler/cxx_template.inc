@@ -1581,6 +1581,26 @@ begin
   Result := CtListFrom(items, Length(items));
 end;
 
+{ the explicit specialization chained on tmpl (or, for a member template
+  of a class instance, on the template it was cloned from) whose function
+  type is t; -1 if none }
+function CxtExplicitSpecOfType(tmpl, t: Integer): Integer;
+var sp, k, tm: Integer;
+begin
+  Result := -1;
+  tm := tmpl;
+  k := 0;
+  while (tm >= 0) and (k < 4) do begin
+    sp := CtDSpecFirst[tm];
+    while sp >= 0 do begin
+      if (CtDKind[sp] = cdkFunc) and (CtDType[sp] = t) then begin Result := sp; Exit; end;
+      sp := CtDSpecNext[sp];
+    end;
+    if (CtDPattern[tm] >= 0) and (CtDKind[CtDPattern[tm]] = cdkTemplate) then tm := CtDPattern[tm] else tm := -1;
+    Inc(k);
+  end;
+end;
+
 function CxtSpecialize(tmpl, targs: Integer): Integer;
 var key: AnsiString; i, pat, d, pushed: Integer;
 begin
@@ -1606,6 +1626,13 @@ begin
   CtDType[d] := CxtSubstType(CtDType[pat]);
   CxtPopCtx;
   while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
+  { an explicit specialization whose arguments are deduced from its
+    signature (`template<> int f(char)`, gcc's `template<> template<> bool
+    is_a_helper<cgraph_node *>::test (symtab_node *)`) is this specialization }
+  if CtDKind[d] = cdkFunc then begin
+    i := CxtExplicitSpecOfType(tmpl, CtDType[d]);
+    if i >= 0 then d := i;
+  end;
   if CxtSpecN >= Length(CxtSpecTmpl) then begin
     SetLength(CxtSpecTmpl, CxtSpecN * 2 + 16); SetLength(CxtSpecDecl, CxtSpecN * 2 + 16);
     SetLength(CxtSpecKey, CxtSpecN * 2 + 16);

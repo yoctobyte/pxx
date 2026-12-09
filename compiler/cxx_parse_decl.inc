@@ -1184,6 +1184,19 @@ begin
   CpLastDecl := d;
 end;
 
+{ an explicit specialization of a member template (template<> int S::g(int))
+  is static when the member template's function is: `static` is not
+  repeated out of line (a member template of an instance: its pattern's) }
+procedure CpInheritStatic(ent, tm: Integer);
+var f, k: Integer;
+begin
+  f := CtDPattern[tm];
+  k := 0;
+  while (f >= 0) and (CtDKind[f] = cdkTemplate) and (k < 4) do begin f := CtDPattern[f]; Inc(k); end;
+  if (f >= 0) and (CtDKind[f] = cdkFunc) then
+    CtDFlags[ent] := CtDFlags[ent] or (CtDFlags[f] and cdfStatic);
+end;
+
 procedure CpParseTemplateDecl;
 var k: Integer;
     ts, params, saveScope, ent, t, prim, outer: Integer;
@@ -1261,6 +1274,24 @@ begin
     CpLastDecl := t;
     Exit;
   end;
+  { an explicit specialization of a member template, declared by a
+    qualified name (`template<> int S::g(int)`, gcc's `template<>
+    template<> bool is_a_helper <cgraph_node *>::test (symtab_node *)`):
+    chained to the member template of the class it names }
+  if (CtListLen(params) = 0) and (CtDKind[ent] = cdkFunc) and (CtDScope[ent] >= 0) and
+     (CtDScope[ent] <> ts) and (CtDScope[ent] <> saveScope) and (CtDPattern[ent] < 0) then
+  begin
+    prim := CtLookupHere(CtDScope[ent], CtDName[ent]);
+    while (prim >= 0) and (CtDKind[prim] <> cdkTemplate) do prim := CtDShadow[prim];
+    if prim >= 0 then
+    begin
+      CtDPattern[ent] := prim;
+      CpChainSpec(prim, ent);
+      { `static` is not repeated out of line }
+      CpInheritStatic(ent, prim);
+      Exit;
+    end;
+  end;
   if (CtDScope[ent] <> ts) and not ((CtSOwner[ts] >= 0) and (CtDKind[CtSOwner[ts]] = cdkTemplate) and
                                      (CtDPattern[CtSOwner[ts]] = ent)) then
   begin
@@ -1281,6 +1312,8 @@ begin
     begin
       CtDPattern[ent] := prim;
       CpChainSpec(prim, ent);
+      { `static` is not repeated out of line }
+      CpInheritStatic(ent, prim);
       Exit;
     end;
   end;
