@@ -882,7 +882,27 @@ begin
   if not CpIs('<') then
   begin
     { an explicit instantiation: template class X<int>; -- parsed, recorded later by sema }
-    CpParseDeclaration;
+    if CpIs('class') or CpIs('struct') or CpIs('union') then
+    begin
+      CpParseDeclaration;
+      Exit;
+    end;
+    { an explicit instantiation of a function or variable
+      (`extern template ostream& endl(ostream&);`, `template double
+      twice(double);`). Parsed as a declaration it was an extra
+      non-template overload without a body, chosen and mangled as a plain
+      function. Skipped: the template is instantiated here on use. A library
+      TU that must EXPORT the instantiation (libstdc++'s own sources) needs
+      the real thing: find the template, deduce from the declared type
+      (CxtDeduceFromType), instantiate with external linkage. }
+    k := 0;
+    while not ((k = 0) and CpIs(';')) and (CpKind <> CXK_EOF) do
+    begin
+      if CpIs('(') or CpIs('{') or CpIs('[') then Inc(k)
+      else if CpIs(')') or CpIs('}') or CpIs(']') then Dec(k);
+      CpNext;
+    end;
+    CpAccept(';');
     Exit;
   end;
   CpNext;
