@@ -743,12 +743,19 @@ begin
     ctkSpecial: begin
       if CtTList[t] < 0 then r := CxtSubstArgs(CxtOwnArgs(CtTDecl[t]))
       else r := CxtSubstArgs(CtTList[t]);
-      if CxtArgsDependent(r) or CxtDependent(CtTySpecial(CtTDecl[t], r)) then
-        Result := CtTyCv(CtTySpecial(CtTDecl[t], r), CtTCv[t])
+      { a template template parameter's template-id names the template it
+        is bound to (hash_table's `Allocator <value_type>::data_alloc`) }
+      i := CtTDecl[t];
+      if CtDKind[i] = cdkTTmplParm then begin
+        a := CxtBound(i);
+        if (a >= 0) and (CtAKind[a] = 3) and (CtADecl[a] >= 0) then i := CtADecl[a];
+      end;
+      if CxtArgsDependent(r) or CxtDependent(CtTySpecial(i, r)) then
+        Result := CtTyCv(CtTySpecial(i, r), CtTCv[t])
       else begin
-        a := CxtInstantiateClass(CtTDecl[t], r);
+        a := CxtInstantiateClass(i, r);
         if a >= 0 then Result := CtTyCv(CtTyClass(a), CtTCv[t])
-        else Result := CtTyCv(CtTySpecial(CtTDecl[t], r), CtTCv[t]);
+        else Result := CtTyCv(CtTySpecial(i, r), CtTCv[t]);
       end;
     end;
   end;
@@ -1470,6 +1477,21 @@ begin
   end;
 end;
 
+function CxtTTmplDefault(p: Integer): Integer;
+var d, n: Integer;
+begin
+  Result := -1;
+  n := CtDBody[p];
+  d := CtNDecl[n];
+  if (d < 0) and (CtNKind[n] = cnkName) then
+  begin
+    if CtNQual[n] >= 0 then d := CtLookupHere(CtNQual[n], CtNStr[n])
+    else if CtNQual[n] = -1 then d := CtLookup(CtDScope[p], CtNStr[n]);
+  end;
+  while (d >= 0) and (CtDKind[d] <> cdkTemplate) and (CtDKind[d] <> cdkTTmplParm) do d := CtDShadow[d];
+  if d >= 0 then Result := CtArg(3, -1, -1, d, 0);
+end;
+
 function CxtCompleteArgs(tmpl, targs: Integer): Integer;
 var params, n, i, a, p, t: Integer; items: array of Integer; failed0: Boolean;
 begin
@@ -1501,7 +1523,11 @@ begin
       else if (CtDKind[p] = cdkTValueParm) and (CtDBody[p] >= 0) then begin
         a := CxtFoldArg(CtArg(2, CtDType[p], CtDBody[p], -1, 0));
         if not CxtLiteralNode(CtANode[a]) then a := -1;
-      end;
+      end
+      else if (CtDKind[p] = cdkTTmplParm) and (CtDBody[p] >= 0) then
+        { a template template parameter's default (`class Allocator =
+          xcallocator`), looked up from where the parameter is declared }
+        a := CxtTTmplDefault(p);
       CxtPopCtx;
       if a < 0 then begin Result := targs; Exit; end;   { not completable: as it was }
     end;
