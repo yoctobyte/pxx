@@ -1064,11 +1064,28 @@ begin
   Result := Result + CxaMBareFn(params, variadic);
 end;
 
+
+{ does the encoding of function name n carry its return type? A template
+  specialization's does, except a constructor's or destructor's (raw C1..,
+  D0..) and a conversion operator's; an operator template's (raw cl, ls)
+  does }
+function CxaEncodesReturn(n: Integer): Boolean;
+var id: AnsiString;
+begin
+  Result := False;
+  if (CxaNArgs[n] < 0) or (CxaNKind[n] = cxnConv) then Exit;
+  if CxaNKind[n] = cxnRaw then begin
+    id := CxaNIdent[n];
+    if (Length(id) >= 2) and ((id[1] = 'C') or (id[1] = 'D')) and (id[2] >= '0') and (id[2] <= '9') then Exit;
+  end;
+  Result := True;
+end;
+
 function CxaLocalEnc(L: Integer): AnsiString;
 var fn, ft: Integer; withRet: Boolean;
 begin
   fn := CxaNFn[L]; ft := CxaNTy[L];
-  withRet := (CxaNArgs[fn] >= 0) and (CxaNKind[fn] <> cxnRaw) and (CxaNKind[fn] <> cxnConv);
+  withRet := CxaEncodesReturn(fn);
   Result := CxaFuncEncoding(fn, CxaTList[ft], CxaTSub[ft], CxaTCV[ft], CxaTRefQ[ft],
     CxaTVariadic[ft], withRet);
 end;
@@ -1079,7 +1096,7 @@ function CxaMangleFunc(n, params, ret, cvq, refq: Integer; variadic: Boolean): A
 var withRet: Boolean;
 begin
   CxaSubReset;
-  withRet := (CxaNArgs[n] >= 0) and (CxaNKind[n] <> cxnRaw) and (CxaNKind[n] <> cxnConv);
+  withRet := CxaEncodesReturn(n);
   if withRet and (ret < 0) then ret := CxaTyBuiltin('v');
   Result := '_Z' + CxaFuncEncoding(n, params, ret, cvq, refq, variadic, withRet);
 end;
@@ -1100,7 +1117,7 @@ function CxaEntityEncoding(n, fnTy: Integer): AnsiString;
 var withRet: Boolean;
 begin
   if fnTy < 0 then begin Result := CxaVarEncoding(n, -1); Exit; end;
-  withRet := (CxaNArgs[n] >= 0) and (CxaNKind[n] <> cxnRaw) and (CxaNKind[n] <> cxnConv);
+  withRet := CxaEncodesReturn(n);
   Result := CxaFuncEncoding(n, CxaTList[fnTy], CxaTSub[fnTy], CxaTCV[fnTy], CxaTRefQ[fnTy],
     CxaTVariadic[fnTy], withRet);
 end;

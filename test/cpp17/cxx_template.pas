@@ -265,6 +265,19 @@ begin
   po2 := Tmpl('operator<<'); T := TP('O', 0, False); U := TP('T', 1, False);
   Pattern(i32, [CtTyRRef(T), CtTyLRef(CtTyCv(U, CtCvConst))]);
   CallSet('ob << 42', L([po1, po2]), L([LV(CtTyClass(t9)), PR(i32)]), -1);
+  { auto gl = [](auto y) { return y * 2; }; gl(3); gl(1.5);
+    a generic lambda: operator() is a member template with an invented
+    parameter; the closure is UlT_E_, the return type auto (Da) }
+  d := CtDecl(cdkVar, CtGlobal, 'gl', 0);
+  t8 := CtDeclScoped(cdkClass, CtGlobal, '', 0, cskClass);
+  CtDFlags[t8] := cdfClosure; CtDSeq[t8] := 0; CtDLambdaCtx[t8] := d; CtDType[d] := CtTyClass(t8);
+  sc := CtDeclScoped(cdkTemplate, CtDInner[t8], 'operator()', 0, cskTemplate);
+  CurT := sc; T := TP('auto:1', 0, False);
+  prm := CtDeclScoped(cdkFunc, CtDInner[sc], 'operator()', 0, cskFunc);
+  CtDType[prm] := CtTyFunc(CtTyAuto(False), L([T]), 0, CtCvConst, 0); CtDFlags[prm] := cdfOperator;
+  CtDPattern[sc] := prm;
+  WriteLn(CxbSymbol(CxtSpecialize(sc, L([CtArg(1, i32, -1, -1, 0)])), ''));
+  WriteLn(CxbSymbol(CxtSpecialize(sc, L([CtArg(1, dbl, -1, -1, 0)])), ''));
   { template <class C> struct Ox { struct sentry { static int id(C); };
     int put(C); }: Ox<char> has its own sentry, and inside Ox<char>'s
     members the pattern's sentry means it }

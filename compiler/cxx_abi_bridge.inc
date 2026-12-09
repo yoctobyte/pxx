@@ -395,6 +395,9 @@ begin
     ctkClass, ctkEnum: r := CxaTyNamed(CxbDeclName(CtTDecl[t]));
     ctkMemPtr: r := CxaTyMemPtr(CxbType(CtTSub2[t]), CxbType(CtTSub[t]));
     ctkTParam: r := CxaTyTParam(CtDIndex[CtTDecl[t]]);
+    { a placeholder return type (a template's pattern keeps it): auto Da,
+      decltype(auto) Dc }
+    ctkAuto: if CtTN[t] = 1 then r := CxaTyBuiltin('Dc') else r := CxaTyBuiltin('Da');
     ctkDecltype:
       if (CtNKind[CtTN[t]] = cnkComma) and (CtNA[CtTN[t]] < 0) then begin
         { decltype((e)): parenthesized, so never the Dt of an id-expression }
@@ -531,6 +534,9 @@ begin
   if kind = cxnConv then CxaNTy[r] := CxbType(CtTSub[CtDType[CxbPatternOf(d)]]);
   if kind = cxnLambda then begin
     call := CtLookupHere(CtDInner[d], 'operator()');
+    { a generic lambda's operator() is a member template: its pattern's
+      type, the invented parameters as T_, T0_, ... (UlT_E_) }
+    if (call >= 0) and (CtDKind[call] = cdkTemplate) then call := CtDPattern[call];
     if call >= 0 then CxaNTy[r] := CxbType(CtDType[call])
     else begin CxbErr := 'a closure without operator()'; CxaNTy[r] := CxaTyFunc(CxaTyBuiltin('v'), CxaList(0), False); end;
   end;

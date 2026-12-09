@@ -1273,16 +1273,32 @@ end;
   select: an explicit specialization, the most specialized matching
   partial specialization (its deduced arguments in sargs), or the primary
   (-1). -2 when the choice is ambiguous (CxtWhy). }
+{ l flattened, its value arguments folded: template<> struct cond<true>'s
+  `true` is a literal node until folded (CtAVal 0), and must not match
+  cond<false> }
+function CxtFoldedArgs(l: Integer): Integer;
+var i, a: Integer;
+begin
+  l := CxtFlatArgs(l);
+  Result := CtList(CtListLen(l));
+  for i := 0 to CtListLen(l) - 1 do begin
+    a := CtListAt(l, i);
+    if CtAKind[a] = 2 then a := CxtFoldArg(a);
+    CtListSet(Result, i, a);
+  end;
+end;
+
 function CxtChooseSpec(tmpl, targs: Integer; var sargs: Integer): Integer;
 var sp, k, best, bestArgs, nBest, i: Integer; key: AnsiString; cand, candArgs: array of Integer;
 begin
   Result := -1; sargs := -1;
-  key := CxtArgsKey(CxtFlatArgs(targs));
+  key := CxtArgsKey(CxtFoldedArgs(targs));
   { explicit specializations }
   sp := CtDSpecFirst[tmpl];
   while sp >= 0 do begin
     if (CtDKind[sp] <> cdkTemplate) and ((CtDTParams[sp] < 0) or (CtListLen(CtDTParams[sp]) = 0)) and
-       (CtDTArgs[sp] >= 0) and (CxtArgsKey(CxtFlatArgs(CtDTArgs[sp])) = key) then begin
+       (CtDTArgs[sp] >= 0) and (CxtArgsKey(CxtFoldedArgs(CtDTArgs[sp])) = key) then begin
+      CtDTArgs[sp] := CxtFoldedArgs(CtDTArgs[sp]);   { its symbol names the values }
       Result := sp; Exit;
     end;
     sp := CtDSpecNext[sp];

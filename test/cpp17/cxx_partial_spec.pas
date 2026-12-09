@@ -15,7 +15,7 @@ program cxx_partial_spec;
 {$include ../../compiler/cxx_template.inc}
 
 var
-  i32, ch, i64, vd, tmS, tmP, tmV, tmA2, tmFn: Integer;
+  i32, ch, i64, vd, tmS, tmP, tmV, tmA2, tmFn, tmCb: Integer;
 
 function L(const xs: array of Integer): Integer;
 var i: Integer;
@@ -149,6 +149,16 @@ begin
   OpenSpec; T := TPar('R', 0, False); Tss := TPar('A', 1, True);
   Id(Spec(tmFn, L([T, Tss]), L([TA(CtTyFunc(TT(T), L([CtTyPack(TT(Tss))]), 0, 0, 0))])), [TT(T), i32]);
 
+  { template <bool B> struct Cb { static void id(int); };
+    template <> struct Cb<true> { static void id(); };
+    the explicit specialization's `true` as the parser leaves it: a literal
+    node, CtAVal not set (std::__conditional's cond<true>) }
+  tmCb := Primary('Cb'); N := NP('B', 0, CtTBuiltin[ctbBool]);
+  Id(PrimaryClass(tmCb), [i32]);
+  OpenSpec;
+  H := CtNode(cnkBoolLit, 0); CtNIVal[H] := 1; CtNType[H] := CtTBuiltin[ctbBool];
+  Id(Spec(tmCb, L([]), L([CtArg(2, CtTBuiltin[ctbBool], H, -1, 0)])), []);
+
   { template <class T, class U> struct A2 {}; A2<T, int>; A2<int, T> }
   tmA2 := Primary('A2'); T := TPar('T', 0, False); U := TPar('U', 1, False);
   Id(PrimaryClass(tmA2), []);
@@ -170,6 +180,8 @@ begin
   Show('V<3, char>', tmV, L([VA(i32, 3), TA(ch)]));
   Show('Fn<int(int, char)>', tmFn, L([TA(CtTyFunc(i32, L([i32, ch]), 0, 0, 0))]));
   Show('Fn<int()>', tmFn, L([TA(CtTyFunc(i32, L([]), 0, 0, 0))]));
+  Show('Cb<true>', tmCb, L([VA(CtTBuiltin[ctbBool], 1)]));
+  Show('Cb<false>', tmCb, L([VA(CtTBuiltin[ctbBool], 0)]));
   { g++: ambiguous partial specializations }
   Show('A2<int, int>', tmA2, L([TA(i32), TA(i32)]));
 end.

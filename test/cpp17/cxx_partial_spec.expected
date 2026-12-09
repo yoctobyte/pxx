@@ -11,4 +11,6 @@ _ZN1VILi0EcE2idEcc
 _ZN1VILi3EcE2idEc
 _ZN2FnIFiicEE2idEii
 _ZN2FnIFivEE2idEii
+_ZN2CbILb1EE2idEv
+_ZN2CbILb0EE2idEi
 refused A2<int, int>: ambiguous partial specializations of A2

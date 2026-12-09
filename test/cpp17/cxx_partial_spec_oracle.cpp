@@ -15,6 +15,8 @@ template <int N, class T> struct V { static void id(T) {} };
 template <class T> struct V<0, T> { static void id(T, T) {} };
 template <class Sg> struct Fn { static void id() {} };
 template <class R, class... A> struct Fn<R(A...)> { static void id(R, int) {} };
+template <bool B> struct Cb { static void id(int) {} };
+template <> struct Cb<true> { static void id() {} };
 template <class T, class U> struct A2 {};
 template <class T> struct A2<T, int> {};
 template <class T> struct A2<int, T> {};
@@ -32,4 +34,6 @@ void use() {
   V<3, char>::id(0);
   Fn<int(int, char)>::id(0, 0);
   Fn<int()>::id(0, 0);
+  Cb<true>::id();
+  Cb<false>::id(0);
 }
