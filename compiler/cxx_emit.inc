@@ -2501,8 +2501,12 @@ begin
             ((CtSKind[CtDScope[d]] = cskNamespace) or (CtSKind[CtDScope[d]] = cskClass)) then
       CxgGlobal(d);
   end;
-  Result := '/* C++17 frontend output */' + #10 + CxgFwd + CxgTypes + CxgProtos + CxgGlobals + CxgFuncs;
+  Result := '/* C++17 frontend output */' + #10 + CxgFwd + CxgTypes + CxgProtos + CxgGlobals;
+  { before every function body, so before main: a program pxx links runs
+    only the constructors declared ahead of main (everything it calls has a
+    prototype above) }
   if CxgInits <> '' then
     Result := Result + '__attribute__((constructor)) static void cx_global_init(void)' + #10 + '{' + #10 +
               CxgInits + '}' + #10;
+  Result := Result + CxgFuncs;
 end;

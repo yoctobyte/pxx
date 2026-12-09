@@ -672,6 +672,10 @@ begin
       Continue;
     end;
     sc := CpInnerOf(d);
+    { a typedef of a concrete specialization: sema looks the member up in
+      the instance (`typedef tr<long> T; T::x`), as for `tr<long>::x` }
+    if (sc >= 0) and (d >= 0) and (CtDKind[d] = cdkTypedef) and (CtTKind[CtDType[d]] = ctkSpecial) then
+      depTy := CtDType[d];
     { an alias of a specialization with dependent arguments }
     if (sc >= 0) and (d >= 0) and (CtDKind[d] = cdkTypedef) and (CtTKind[CtDType[d]] = ctkSpecial) and
        (CtIsDependent(CtDType[d]) or CpArgsDependent(CtTList[CtDType[d]])) then

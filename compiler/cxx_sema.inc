@@ -330,6 +330,14 @@ begin
       end;
       if (CtTList[t] >= 0) and (nl <> CtTList[t]) then
         r := CxsResolveT(r)
+      else if (CtTList[t] >= 0) and not CxtArgsDependent(CtTList[t]) and
+              (CxtAliasOf(CtTDecl[t]) >= 0) then
+      begin
+        { an alias template's specialization is its substituted pattern
+          (`__int_traits<unsigned long>` is __numeric_traits_integer<...>) }
+        r := CxtSubstType(t);
+        if r <> t then r := CxsResolveT(r);
+      end
       else if (CtTList[t] >= 0) and not CxtArgsDependent(CtTList[t]) then
       begin
         CxtWhy := '';
