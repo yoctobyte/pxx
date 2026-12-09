@@ -1031,6 +1031,17 @@ begin
     ctkArray: begin
       if CtTKind[ua] <> ctkArray then begin Result := False; Exit; end;
       Result := CxtDeduceType(CtTSub[up], CtTSub[ua]);
+      { T (&)[N]: N from A's bound (std::swap of arrays) }
+      if Result and (CtTN[up] <= -2) and (CtTN[ua] >= 0) then begin
+        n := -2 - CtTN[up];
+        k := -1;
+        if (CtNKind[n] = cnkName) and (CtNDecl[n] >= 0) and (CtDKind[CtNDecl[n]] = cdkTValueParm) then k := CxtSlot(CtNDecl[n])
+        else if (CtNKind[n] = cnkName) and (CtNQual[n] = -1) then k := CxtSlotNamed(CtNStr[n]);
+        if k >= 0 then begin
+          if CxtDedHasVal[k] and (CxtDedVal[k] <> CtTN[ua]) then begin Result := False; Exit; end;
+          CxtDedHasVal[k] := True; CxtDedVal[k] := CtTN[ua];
+        end;
+      end else if Result and (CtTN[up] >= 0) and (CtTN[ua] >= 0) and (CtTN[up] <> CtTN[ua]) then Result := False;
     end;
     ctkMemPtr: begin
       if CtTKind[ua] <> ctkMemPtr then begin Result := False; Exit; end;

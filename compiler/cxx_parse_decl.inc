@@ -71,6 +71,7 @@ end;
 
 { declare (or find the earlier declaration of) what a declarator names }
 function CpSameRedeclType(a, b: Integer): Boolean; forward;
+function CpSameRedeclParams(a, b: Integer): Boolean; forward;
 
 { parameter defaults of scope old carried to the same positions of scope
   nw, where nw gives none }
@@ -140,6 +141,12 @@ begin
   while d >= 0 do
   begin
     if (CtDKind[d] = kind) and ((kind <> cdkFunc) or CpSameRedeclType(CtDType[d], ty)) then Break;
+    { a member function that is not a template cannot be overloaded on its
+      return type alone: `typename vec<T, A, vl_embed>::pop_ret_type
+      vec<T, A, vl_embed>::pop(void)` defines the class's
+      `pop_ret_type pop(void)` however differently the two spell it (gcc's vec.h) }
+    if (kind = cdkFunc) and (CtDKind[d] = cdkFunc) and (CpClassOfScope(sc) >= 0) and
+       CpSameRedeclParams(CtDType[d], ty) then Break;
     if (CtDKind[d] = cdkVar) and (kind = cdkVar) then Break;
     { `template<class C> template<class V> Os<C> &Os<C>::ins(V) {...}`
       defines the member template declared in the class: the body goes to
@@ -303,6 +310,19 @@ begin
         Result := True;
       end;
   end;
+end;
+
+{ two function types alike but for their return types }
+function CpSameRedeclParams(a, b: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if (a < 0) or (b < 0) or (CtTKind[a] <> ctkFunc) or (CtTKind[b] <> ctkFunc) then Exit;
+  if (CtTFlags[a] <> CtTFlags[b]) or (CtTRefQ[a] <> CtTRefQ[b]) or (CtTCv[a] <> CtTCv[b]) then Exit;
+  if CtListLen(CtTList[a]) <> CtListLen(CtTList[b]) then Exit;
+  for i := 0 to CtListLen(CtTList[a]) - 1 do
+    if not CpSameRedeclType(CtListAt(CtTList[a], i), CtListAt(CtTList[b], i)) then Exit;
+  Result := True;
 end;
 
 { skip a member function body (and a ctor's mem-initializers) to parse it

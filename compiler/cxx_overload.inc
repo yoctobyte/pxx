@@ -698,7 +698,10 @@ begin
     ctkTParam: Result := (CtDIndex[CtTDecl[t]] = CtDIndex[CtTDecl[u]]) and (CtDDepth[CtTDecl[t]] = CtDDepth[CtTDecl[u]]) and
                          (CtDKind[CtTDecl[t]] = CtDKind[CtTDecl[u]]);
     ctkPtr, ctkLRef, ctkRRef, ctkPack: Result := CxoTypeEqPos(CtTSub[t], CtTSub[u], sa, sb);
-    ctkArray: Result := (CtTN[t] = CtTN[u]) and CxoTypeEqPos(CtTSub[t], CtTSub[u], sa, sb);
+    { a bound written as an expression (T (&)[N]) compares by position }
+    ctkArray: Result := ((CtTN[t] = CtTN[u]) or ((CtTN[t] <= -2) and (CtTN[u] <= -2) and
+                         CxoNodeEqPos(-2 - CtTN[t], -2 - CtTN[u], sa, sb))) and
+                        CxoTypeEqPos(CtTSub[t], CtTSub[u], sa, sb);
     ctkMemPtr: Result := CxoTypeEqPos(CtTSub[t], CtTSub[u], sa, sb) and CxoTypeEqPos(CtTSub2[t], CtTSub2[u], sa, sb);
     ctkFunc: begin
       if (CtTRefQ[t] <> CtTRefQ[u]) or (CtTFlags[t] <> CtTFlags[u]) or
@@ -790,6 +793,26 @@ begin
     if (CtDKind[x] = cdkTValueParm) and not CxoTypeEqPos(CtDType[x], CtDType[y], CtDInner[pa], CtDInner[pb]) then Exit;
   end;
   Result := CxoTypeEqPos(CtDType[pa], CtDType[pb], CtDInner[pa], CtDInner[pb]);
+  { a declaration and the definition may spell the return type
+    differently (libstdc++'s swap: _Require<...> declared in
+    <type_traits>, typename enable_if<...>::type defined in
+    <bits/move.h>): with only one of them defined, the parameters decide.
+    A pair of SFINAE overloads that differ in return type only are both
+    defined. }
+  if not Result and ((CtDBody[pa] >= 0) <> (CtDBody[pb] >= 0)) and (CtDType[pa] >= 0) and (CtDType[pb] >= 0) and
+     (CtTKind[CtDType[pa]] = ctkFunc) and (CtTKind[CtDType[pb]] = ctkFunc) and
+     (CtTFlags[CtDType[pa]] = CtTFlags[CtDType[pb]]) and (CtTRefQ[CtDType[pa]] = CtTRefQ[CtDType[pb]]) and
+     (CtTCv[CtDType[pa]] = CtTCv[CtDType[pb]]) and
+     (CtListLen(CtTList[CtDType[pa]]) = CtListLen(CtTList[CtDType[pb]])) then
+  begin
+    Result := True;
+    for i := 0 to CtListLen(CtTList[CtDType[pa]]) - 1 do
+      if not CxoTypeEqPos(CtListAt(CtTList[CtDType[pa]], i), CtListAt(CtTList[CtDType[pb]], i), CtDInner[pa], CtDInner[pb]) then
+      begin
+        Result := False;
+        Break;
+      end;
+  end;
 end;
 
 function CxoResolve0(cands, args, objNode, explicitTArgs, scope: Integer): Integer; forward;
