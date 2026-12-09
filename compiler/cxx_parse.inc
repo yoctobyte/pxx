@@ -656,6 +656,34 @@ begin
   end;
 end;
 
+{ CpArgsDependent wherever the parser is: a value argument that is not a
+  literal may name the parameters of the template it was written in }
+function CpArgsMayDepend(args: Integer): Boolean;
+var i, a: Integer;
+begin
+  Result := False;
+  for i := 0 to CtListLen(args) - 1 do
+  begin
+    a := CtListAt(args, i);
+    if (CtAKind[a] = 1) and CpTypeDependent(CtAType[a]) then Result := True;
+    if CtAKind[a] = 4 then Result := True;
+    if (CtAKind[a] = 2) and (CtANode[a] >= 0) and (CtNKind[CtANode[a]] <> cnkIntLit) and
+       (CtNKind[CtANode[a]] <> cnkBoolLit) and (CtNKind[CtANode[a]] <> cnkCharLit) then Result := True;
+  end;
+end;
+
+{ a qualifier type known up to the instance: a specialization with
+  arguments that do not depend, or a member type of one }
+function CpConcreteQual(t: Integer): Boolean;
+begin
+  Result := False;
+  if t < 0 then Exit;
+  if CtTKind[t] = ctkSpecial then
+    Result := (CtTList[t] >= 0) and not CpArgsDependent(CtTList[t])
+  else if CtTKind[t] = ctkDependent then
+    Result := ((CtTList[t] < 0) or not CpArgsDependent(CtTList[t])) and CpConcreteQual(CtTSub[t]);
+end;
+
 function CpParseQualifier(var depTy: Integer): Integer;
 var d, sc, args, save, sp, k: Integer; name: AnsiString;
 begin
@@ -761,6 +789,18 @@ begin
       Continue;
     end;
     sc := CpInnerOf(d);
+    { a member typedef of a concrete specialization whose type names the
+      template's parameters (`traits<true>::uk::value`, uk = bc<U>;
+      libstdc++'s _Traits::__unique_keys::value): the instance's member,
+      which sema resolves; the pattern's type would be U's }
+    if (d >= 0) and (CtDKind[d] = cdkTypedef) and CpConcreteQual(depTy) and
+       (CtIsDependent(CtDType[d]) or
+        ((CtTKind[CtDType[d]] = ctkSpecial) and CpArgsMayDepend(CtTList[CtDType[d]]))) then
+    begin
+      depTy := CtTyDependent(depTy, name, -1);
+      Result := -2;
+      Continue;
+    end;
     { a typedef of a concrete specialization: sema looks the member up in
       the instance (`typedef tr<long> T; T::x`), as for `tr<long>::x` }
     if (sc >= 0) and (d >= 0) and (CtDKind[d] = cdkTypedef) and (CtTKind[CtDType[d]] = ctkSpecial) then
@@ -948,8 +988,19 @@ begin
   Result := CtTyTrait(name, CtListFrom(items, n));
 end;
 
+{ the scope each decltype operand was written in, by node: sema
+  resolves it there, not where the type is used (`using t =
+  decltype(_S_test<F>(0))` names a base class member) }
+var CpDecltypeScope: array of Integer;
+
+function CpDecltypeScopeOf(e: Integer): Integer;
+begin
+  Result := -1;
+  if (e >= 0) and (e < Length(CpDecltypeScope)) then Result := CpDecltypeScope[e];
+end;
+
 function CpParseDecltype: Integer;
-var e, save: Integer;
+var e, save, i: Integer;
 begin
   CpNext;
   CpExpect('(');
@@ -964,6 +1015,13 @@ begin
   e := CpParseExpr;
   CpNoGt := save;
   CpExpect(')');
+  if e >= Length(CpDecltypeScope) then
+  begin
+    i := Length(CpDecltypeScope);
+    SetLength(CpDecltypeScope, e * 2 + 256);
+    while i < Length(CpDecltypeScope) do begin CpDecltypeScope[i] := -1; Inc(i); end;
+  end;
+  CpDecltypeScope[e] := CpScope;
   Result := CtTyDecltype(e);
 end;
 

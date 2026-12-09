@@ -881,6 +881,15 @@ function CxtDeduceSpecial(p, a: Integer): Boolean;
 var c, l, i: Integer;
 begin
   Result := False;
+  { a specialization not instantiated yet, written with the same template
+    (`pair<const int, long>` in a top-level typedef against the partial
+    specialization's pair<const _Key, _Val>): its written arguments }
+  if (CtTKind[CtUnqual(a)] = ctkSpecial) and (CtTDecl[CtUnqual(a)] = CtTDecl[p]) and
+     (CtTList[CtUnqual(a)] >= 0) and (CxtAliasOf(CtTDecl[p]) < 0) then
+  begin
+    Result := CxtDeduceArgs(CtTList[p], CtTList[CtUnqual(a)]);
+    Exit;
+  end;
   if CtTKind[CtUnqual(a)] <> ctkClass then Exit;
   c := CtTDecl[CtUnqual(a)];
   if CxtIsInstanceOf(c, CtTDecl[p]) and (CtDTArgs[c] >= 0) then begin
@@ -1269,6 +1278,63 @@ end;
 { targs for tmpl as a specialization needs them: the defaults of missing
   trailing parameters filled in, value arguments folded and given their
   parameter's type (the mangling writes it: L<type><value>E) }
+{ CxtArgsKey with types compared by structure where two handles can name
+  one type: a specialization written twice (pair<const int, long> as
+  written and as a partial specialization's substituted pattern), and the
+  cv-qualified types around them }
+function CxtArgsKeyS(l: Integer): AnsiString; forward;
+function CxtTypeKeyS(t: Integer): AnsiString;
+var c: Integer; failed: Boolean;
+begin
+  if t < 0 then begin Result := '-'; Exit; end;
+  if (CtTCv[t] <> 0) and (CtUnqual(t) <> t) then
+  begin
+    Result := 'c' + CtIntS(CtTCv[t]) + '.' + CxtTypeKeyS(CtUnqual(t));
+    Exit;
+  end;
+  case CtTKind[t] of
+    ctkSpecial:
+      begin
+        { the class instance it names, when it names one: the same key as
+          that instance's own type (a substituted pattern resolves to it) }
+        c := -1;
+        if (CtTList[t] >= 0) and (CxtAliasOf(CtTDecl[t]) < 0) and not CxtDependent(t) then
+        begin
+          failed := CxtSubstFailed;
+          c := CxtInstantiateClass(CtTDecl[t], CtTList[t]);
+          CxtSubstFailed := failed;
+        end;
+        if c >= 0 then Result := 'C' + CtIntS(c)
+        else if (CtTList[t] >= 0) and (CxtAliasOf(CtTDecl[t]) < 0) then
+          Result := 'S' + CtIntS(CtTDecl[t]) + '<' + CxtArgsKeyS(CtTList[t]) + '>'
+        else Result := CtIntS(t);
+      end;
+    ctkClass: Result := 'C' + CtIntS(CtTDecl[t]);
+    ctkPtr: Result := 'p.' + CxtTypeKeyS(CtTSub[t]);
+    ctkLRef: Result := 'r.' + CxtTypeKeyS(CtTSub[t]);
+    ctkRRef: Result := 'rr.' + CxtTypeKeyS(CtTSub[t]);
+  else
+    Result := CtIntS(t);
+  end;
+end;
+
+function CxtArgsKeyS(l: Integer): AnsiString;
+var i, a: Integer;
+begin
+  Result := '';
+  for i := 0 to CtListLen(l) - 1 do begin
+    a := CtListAt(l, i);
+    Result := Result + CtIntS(CtAKind[a]) + ':';
+    case CtAKind[a] of
+      1: Result := Result + CxtTypeKeyS(CtAType[a]);
+      2: Result := Result + CtIntS(CtAVal[a]);
+      3: Result := Result + CtIntS(CtADecl[a]);
+      4: Result := Result + '(' + CxtArgsKeyS(CtAType[a]) + ')';
+    end;
+    Result := Result + ',';
+  end;
+end;
+
 function CxtCompleteArgs(tmpl, targs: Integer): Integer;
 var params, n, i, a, p, t: Integer; items: array of Integer; failed0: Boolean;
 begin
@@ -1404,7 +1470,7 @@ begin
   CxtPushCtx(params, Result);
   back := CxtSubstArgs(CtDTArgs[spec]);
   CxtPopCtx;
-  if CxtArgsKey(CxtFlatArgs(back)) <> CxtArgsKey(CxtFlatArgs(al)) then Result := -1;
+  if CxtArgsKeyS(CxtFlatArgs(back)) <> CxtArgsKeyS(CxtFlatArgs(al)) then Result := -1;
 end;
 
 { [temp.class.order]: is partial specialization s1 at least as

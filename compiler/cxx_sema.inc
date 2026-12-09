@@ -467,7 +467,11 @@ begin
       begin
         { the C emitter used to print these as int: `decltype((a)) r = a;`
           was a copy, not a reference }
-        c := CxsDecltypeOf(Integer(CtTN[t]));
+        { in the scope it was written in, when that is a class (a member
+          alias naming a base's member); else where it is used }
+        l := CpDecltypeScopeOf(Integer(CtTN[t]));
+        if (l >= 0) and (CtSKind[l] = cskClass) then c := CxsDecltypeIn(Integer(CtTN[t]), l)
+        else c := CxsDecltypeOf(Integer(CtTN[t]));
         if (c >= 0) and (c <> t) then
         begin
           r := CxsResolveT(c);

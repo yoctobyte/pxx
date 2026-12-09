@@ -393,8 +393,39 @@ end;
 { template tmpl's arguments l: a class instance keeps them flat
   (H<int, int, long> for <R, A...>), the mangling groups the pack's, J...E }
 function CxbTmplArgList(tmpl, l: Integer): Integer;
-var k, i, n, pl, r: Integer;
+var k, i, n, pl, r, a, e, ps, ty: Integer; fresh: Boolean;
 begin
+  { a literal value argument as the parser left it (no type; a bool or
+    char literal's value not copied): a specialization written inside
+    another's arguments is never completed (`ht<int, traits<true>>`
+    mangled traits<?0> for true and false alike). The parameter's type,
+    else the literal's own, and the literal's value }
+  fresh := False;
+  if (l >= 0) and (tmpl >= 0) then
+  begin
+    ps := CtDTParams[tmpl];
+    for i := 0 to CtListLen(l) - 1 do
+    begin
+      a := CtListAt(l, i);
+      e := CtANode[a];
+      if (CtAKind[a] = 2) and (CtAType[a] < 0) and (CtADecl[a] < 0) and (e >= 0) and
+         ((CtNKind[e] = cnkIntLit) or (CtNKind[e] = cnkBoolLit) or (CtNKind[e] = cnkCharLit)) then
+      begin
+        ty := CtNType[e];
+        if (ps >= 0) and (i < CtListLen(ps)) and (CtDKind[CtListAt(ps, i)] = cdkTValueParm) and
+           (CtDType[CtListAt(ps, i)] >= 0) and not CtIsDependent(CtDType[CtListAt(ps, i)]) then
+          ty := CtDType[CtListAt(ps, i)];
+        if not fresh then
+        begin
+          r := CtList(CtListLen(l));
+          for n := 0 to CtListLen(l) - 1 do CtListSet(r, n, CtListAt(l, n));
+          l := r;
+          fresh := True;
+        end;
+        CtListSet(l, i, CtArg(2, ty, e, -1, CtNIVal[e]));
+      end;
+    end;
+  end;
   k := CxbPackIndex(tmpl);
   if (k < 0) or (l < 0) or (k > CtListLen(l)) or
      ((k < CtListLen(l)) and (CtAKind[CtListAt(l, k)] = 4)) then begin
