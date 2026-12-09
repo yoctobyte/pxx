@@ -1405,6 +1405,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-cpp-an-empty-include-file-is-reported-not-found | A | 70 | bug |  | — |
 | bug-cpp-include-not-found-diagnostic-path | A | 30 | bug | cpreproc: "C include file not found" reports the last search dir, not the requested name | — |
 | bug-cpp-too-many-c-macros-for-amdgpu-register-headers | A | 60 | bug |  | — |
+| bug-cpp17-deduction-refuses-const-t-pointer-from-a-non-const-pointer | C | 10 | bug | C++17 workstream B: template argument deduction refused P = const T* against A = int* (or an int array, which decays), so countIf(vals, 5, 10) in cpp_function_templates had no viable function. [temp.deduct.call]/4 allows a qualification conversion; the deduced A's pointee may be more cv-qualified. Fixed in CxtDeduceArg; row cxx_template gains two calls, equal to g++'s symbol. | — |
 | bug-cpyext-pyerr-format-prints-U-and-S-literally | N | 50 | bug | cpyext PyErr_Format delegates to vsnprintf, which does not know CPython's %U / %S / %R / %A object specifiers — so an extension's own error message reads \"unexpected keyword argument '%U'\", and any specifier AFTER one of them reads a misaligned argument. | — |
 | bug-cross-32bit-int64-to-double-low-word | A | 55 | bug | arm32/i386: Int64/QWord -> Double conversion converts only the LOW word — d := int64(1) shl 40 gives 0, silently | — |
 | bug-cross-32bit-shift-operand-width | A | 60 | bug | arm32/i386/riscv32: shr/shl on a 32-bit operand ran at 64-bit pair width on the sign-extended value — longint($80000000) shr 9 gave -4194304 | — |

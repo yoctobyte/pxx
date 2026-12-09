@@ -74,7 +74,7 @@ begin
   CallSet(what, L([tmpl]), args, explicitArgs);
 end;
 
-var T, U, Ts, po1, po2, pw1, pw2, pr1, pr2: Integer;
+var T, U, Ts, po1, po2, pw1, pw2, pr1, pr2, cq: Integer;
 begin
   CtReset;
   i32 := CtTBuiltin[ctbInt]; ch := CtTBuiltin[ctbChar]; dbl := CtTBuiltin[ctbDouble];
@@ -133,6 +133,11 @@ begin
   pr1 := Tmpl('pr'); T := TP('T', 0, False); Pattern(i32, [CtTyLRef(T)]);
   pr2 := Tmpl('pr'); T := TP('T', 0, False); Pattern(i32, [CtTyLRef(CtTyCv(T, CtCvConst))]);
   CallSet('pr(ci)', L([pr1, pr2]), L([LV(CtTyCv(i32, CtCvConst))]), -1);
+  { const T* from int[3] (decayed) and from const int*: a qualification conversion }
+  cq := Tmpl('cq'); T := TP('T', 0, False);
+  Pattern(i32, [CtTyPtr(CtTyCv(T, CtCvConst)), i32, CtTyLRef(CtTyCv(T, CtCvConst))]);
+  Call('cq(arr, 3, 10)', cq, L([LV(CtTyArray(i32, 3)), PR(i32), PR(i32)]), -1);
+  Call('cq(&ci, 1, 2)', cq, L([PR(CtTyPtr(CtTyCv(i32, CtCvConst))), PR(i32), PR(i32)]), -1);
   { g++ refuses: T deduced as both int and char }
   Call('t9(1, c)', t9, L([PR(i32), PR(ch)]), -1);
 end.

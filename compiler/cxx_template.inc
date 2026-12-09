@@ -575,6 +575,10 @@ begin
   else if CtTKind[CtUnqual(a)] = ctkFunc then a := CtTyPtr(CtUnqual(a))
   else a := CtUnqual(a);
   p := CtUnqual(p);
+  { [temp.deduct.call]/4: a qualification conversion may make A's pointee
+    as cv-qualified as P's (const T* from int*) }
+  if (CtTKind[p] = ctkPtr) and (CtTKind[a] = ctkPtr) and ((CtTCv[CtTSub[p]] and not CtTCv[CtTSub[a]]) <> 0) then
+    a := CtTyPtr(CtTyCv(CtUnqual(CtTSub[a]), CtTCv[CtTSub[a]] or CtTCv[CtTSub[p]]));
   Result := CxtDeduceType(p, a);
   { a pointer to a template-id may deduce from a pointer to a derived class }
   if (not Result) and (CtTKind[p] = ctkPtr) and (CtTKind[CtUnqual(CtTSub[p])] = ctkSpecial) and (CtTKind[a] = ctkPtr) then
