@@ -303,6 +303,23 @@ begin
   CtListSet(Result, np - 1, CtArg(4, pk, -1, -1, 0));
 end;
 
+{ CxtArgEntity: the function, or the variable whose address, a non-type
+  template argument names }
+function CxeArgEntity(e: Integer): Integer;
+var n, d: Integer; addr: Boolean;
+begin
+  Result := -1;
+  n := e; addr := False;
+  if (n >= 0) and (CtNKind[n] = cnkUnary) and (CtNOp[n] = '&') then begin n := CtNA[n]; addr := True; end;
+  if (n < 0) or (CtNKind[n] <> cnkName) then Exit;
+  d := CtNDecl[n];
+  if d < 0 then d := CxeTemplateName(n);
+  if (d < 0) and (CtNQual[n] = -1) then d := CpLookup(CtNStr[n]);
+  while (d >= 0) and (CtDKind[d] = cdkUsing) and (CtDTarget[d] >= 0) do d := CtDTarget[d];
+  if d < 0 then Exit;
+  if (CtDKind[d] = cdkFunc) or ((CtDKind[d] = cdkVar) and addr) then Result := d;
+end;
+
 function CxeName(n: Integer; var v: Int64): Boolean;
 var d, k, a, bits, pushed: Integer; sg: Boolean;
 begin
@@ -833,4 +850,5 @@ end;
 procedure CxeInstallHooks;
 begin
   CxtArgEval := @CxeEval;
+  CxtArgEntity := @CxeArgEntity;
 end;

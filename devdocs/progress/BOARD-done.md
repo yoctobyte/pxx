@@ -1114,6 +1114,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-explicit-specializations-ignored-or-over-applied | A | 50 | bug | C++17: explicit specializations that compiled and ran wrong | — |
 | bug-c-cxx17-friend-template-in-class-template | A | 50 | bug | C++17: the deque iterator's mixed-constness operator- | — |
 | bug-c-cxx17-function-explicit-instantiations-became-plain-overloads | C | 50 | bug |  | — |
+| bug-c-cxx17-function-template-names-itself-in-body | A | 50 | bug | C++17: `f<T> (x)` inside f's own body | — |
 | bug-c-cxx17-functional-casts-and-braced-temporaries | C | 50 | bug |  | — |
 | bug-c-cxx17-gcc-leading-colon-ctor-and-qualifier-lookup | A | 50 | bug | C++17: two qualified-name quirks from gcc's sources | — |
 | bug-c-cxx17-gcc-statement-elaborated-and-null-quirks | A | 50 | bug | C++17: four parser quirks from gcc's sources | — |
@@ -1146,6 +1147,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-static-initializers-reading-globals-and-cast-folding | C | 50 | bug |  | — |
 | bug-c-cxx17-static-member-inits-after-main-and-alias-qualifiers | C | 50 | bug |  | — |
 | bug-c-cxx17-template-body-local-class-if-constexpr | A | 50 | bug | C++17: template bodies (vector's _Guard_elts, basic_string's _Guard) | — |
+| bug-c-cxx17-template-conversions-inherited-ctor-templates-stale-ics | A | 50 | bug | C++17: template conversions (gcc hash_map, text-art, unique_ptr<D> to unique_ptr<B>) | — |
 | bug-c-cxx17-template-members-first-needed-while-emitting-bound-to-libstdcxx | C | 50 | bug |  | — |
 | bug-c-cxx17-template-template-param-qualifier-and-default | A | 50 | bug | C++17: `Allocator <value_type>::data_alloc (n)` in gcc's hash_table | — |
 | bug-c-cxx17-trailing-decltype-under-call-args | A | 50 | bug | C++17: `auto f(MI<I> it) -> decltype(mk(it.base()))` | — |
@@ -1153,6 +1155,8 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-unexpanded-alias-resolved-until-stack-overflow | C | 50 | bug |  | — |
 | bug-c-cxx17-unnamed-bitfields-padding-members-and-fno-rtti | A | 50 | bug | C++17: unnamed bit-fields, padding members, -fno-rtti | — |
 | bug-c-cxx17-unused-class-member-emitted-without-its-struct | C | 50 | bug |  | — |
+| bug-c-cxx17-va-arg-and-va-list-type | A | 50 | bug | C++17: va_arg and va_list | — |
+| bug-c-cxx17-variable-template-values-nested-member-template-ctor | A | 50 | bug | C++17: std::optional runs (variable templates, _Optional_payload_base::_Storage) | — |
 | bug-c-declarators-after-a-prototype-are-dropped | C | 50 | bug | `T f(int), g(int), x;` at file scope declared f and nothing after it. ParseCSubroutine took the prototype and skipped to the `;`. CSplitDeclarators now splits a declaration whose first declarator is a prototype, as it already did for function-pointer declarators. test/c_decls_after_prototype.c (c_declproto26). | — |
 | bug-c-definition-of-an-intrinsic-name-overwrites-the-pascal-routine | C | 55 | bug | A C function DEFINITION whose name matches a Pascal intrinsic (`sqrt` `exp` `ln` `sin` `cos` `arctan`) binds to the Pascal proc entry via case-insensitive FindProc and overwrites its BodyAddr. The Pascal implementation then becomes unreachable by ANY spelling — bare `Sqrt`, `math.Sqrt` and `cmath.sqrt` all return the C body — so a C file silently replaces the RTL's math for the whole program. This is what the ten `__crtl_*` prefixes in lib/crtl exist to dodge. | — |
 | bug-c-deref-of-a-pointer-to-array-loads-instead-of-decaying | C | 45 | bug | `*m` on `int m[3][4]` (and `*(t[1]+2)` on a 3-D one) emits a LOAD. In C, dereferencing a pointer-to-array yields the array, which decays right back to the same address — a no-op. `**m` fails to compile and `*(*(t[1]+2)+3)` segfaults. | — |

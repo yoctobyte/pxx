@@ -36,6 +36,7 @@
 type
   TCxtIntArr = array of Integer;
   TCxtArgEval = function(n: Integer; var v: Int64): Boolean;
+  TCxtArgEntity = function(e: Integer): Integer;
   TCxtDecltype = function(e, scope: Integer): Integer;
 
 var
@@ -48,6 +49,9 @@ var
     (cxx_constexpr.inc installs CxeEval with CxeInstallHooks); nil folds
     literals only }
   CxtArgEval: TCxtArgEval = nil;
+  { the function or variable a non-type template argument names (add_cb,
+    &add_cb, &var), or -1; installed beside CxtArgEval }
+  CxtArgEntity: TCxtArgEntity = nil;
   { the type of decltype(e) for an instantiated expression, its names
     looked up from scope; -1 when it is still dependent (sema installs
     CxsDecltypeIn); nil leaves it decltype }
@@ -90,6 +94,7 @@ var
   CxtDedVal: array of Int64;
   CxtDedHasVal: array of Boolean;
   CxtDedPack: array of Integer;                { a pack: the CtL list of deduced types, built up }
+  CxtDedEnt: TCxtIntArr;   { an entity value argument's function or variable, -1 }
 
 { ---- parameters and contexts ---- }
 
@@ -358,14 +363,32 @@ end;
 
 { the value of a non-type template argument's expression, when it can be
   known: a literal, a bound parameter, or what CxtArgEval says }
+{ a non-type template argument that names a function or a variable
+  (`template <int (*Cb)(int *, A)>` given add_cb): CtADecl is the entity }
+function CxtIsEntityArg(a: Integer): Boolean;
+begin
+  Result := (a >= 0) and (CtAKind[a] = 2) and (CtADecl[a] >= 0) and
+            ((CtDKind[CtADecl[a]] = cdkFunc) or (CtDKind[CtADecl[a]] = cdkVar));
+end;
+
 function CxtFoldArg(a: Integer): Integer;
-var e: Integer; v: Int64;
+var e, d: Integer; v: Int64;
 begin
   Result := a;
   if (CtAKind[a] <> 2) or (CtANode[a] < 0) then Exit;
+  if CxtIsEntityArg(a) then Exit;
   e := CtANode[a];
   if (CtNKind[e] = cnkIntLit) or (CtNKind[e] = cnkBoolLit) or (CtNKind[e] = cnkCharLit) then v := CtNIVal[e]
-  else if not (CxtBoundValueName(e, v) or (Assigned(CxtArgEval) and CxtArgEval(e, v))) then Exit
+  else if not (CxtBoundValueName(e, v) or (Assigned(CxtArgEval) and CxtArgEval(e, v))) then
+  begin
+    { not a value: perhaps an entity, which the argument then carries
+      (it was an IntLit 0 before, every callback the same instance) }
+    if (CtADecl[a] < 0) and Assigned(CxtArgEntity) then begin
+      d := CxtArgEntity(e);
+      if d >= 0 then Result := CtArg(2, CtAType[a], e, d, 0);
+    end;
+    Exit;
+  end
   else begin
     { the value replaces the expression, so the argument is a literal now }
     e := CtNode(cnkIntLit, CtNTok[CtANode[a]]);
@@ -443,7 +466,8 @@ begin
       if CtTList[t] < 0 then begin Result := True; Exit; end;
       for i := 0 to CtListLen(CtTList[t]) - 1 do begin
         a := CtListAt(CtTList[t], i);
-        if ((CtAKind[a] = 2) and not CxtLiteralNode(CtANode[a]) and not CxtClosedNode(CtANode[a], 0)) or
+        if ((CtAKind[a] = 2) and not CxtLiteralNode(CtANode[a]) and not CxtClosedNode(CtANode[a], 0) and
+            not CxtIsEntityArg(a)) or
            ((CtAKind[a] = 1) and CxtDependent(CtAType[a])) then begin Result := True; Exit; end;
       end;
     end;
@@ -1034,6 +1058,10 @@ begin
           tree.h) carries no value until it is }
         aa := CxtFoldArg(aa);
         if CxtDedHasVal[k] and (CxtDedVal[k] <> CtAVal[aa]) then Exit;
+        if CxtIsEntityArg(aa) then begin
+          if CxtDedHasVal[k] and (CxtDedEnt[k] <> CtADecl[aa]) then Exit;
+          CxtDedEnt[k] := CtADecl[aa];
+        end;
         CxtDedHasVal[k] := True; CxtDedVal[k] := CtAVal[aa];
       end else if CtAVal[CxtFoldArg(pa)] <> CtAVal[CxtFoldArg(aa)] then Exit;
     end else if CtAKind[pa] <> CtAKind[aa] then Exit;
@@ -1205,10 +1233,10 @@ begin
   Result := False;
   CxtDedN := CtListLen(params);
   SetLength(CxtDedParam, CxtDedN + 1); SetLength(CxtDedType, CxtDedN + 1);
-  SetLength(CxtDedVal, CxtDedN + 1); SetLength(CxtDedHasVal, CxtDedN + 1); SetLength(CxtDedPack, CxtDedN + 1);
+  SetLength(CxtDedVal, CxtDedN + 1); SetLength(CxtDedHasVal, CxtDedN + 1); SetLength(CxtDedPack, CxtDedN + 1); SetLength(CxtDedEnt, CxtDedN + 1);
   for i := 0 to CxtDedN - 1 do begin
     CxtDedParam[i] := CtListAt(params, i); CxtDedType[i] := -1;
-    CxtDedHasVal[i] := False; CxtDedVal[i] := 0; CxtDedPack[i] := -1;
+    CxtDedHasVal[i] := False; CxtDedVal[i] := 0; CxtDedPack[i] := -1; CxtDedEnt[i] := -1;
   end;
   { explicit arguments fill the first parameters; a pack takes the rest
   (__and_fn<_Bn...>(0)) }
@@ -1232,7 +1260,10 @@ begin
     end;
     j := CxtFoldArg(CtListAt(explicitTArgs, i));
     if CtAKind[j] = 1 then CxtDedType[i] := CxtConcreteType(CtAType[j])
-    else if CtAKind[j] = 2 then begin CxtDedHasVal[i] := True; CxtDedVal[i] := CtAVal[j]; end;
+    else if CtAKind[j] = 2 then begin
+      CxtDedHasVal[i] := True; CxtDedVal[i] := CtAVal[j];
+      if CxtIsEntityArg(j) then CxtDedEnt[i] := CtADecl[j];
+    end;
   end;
   Result := True;
 end;
@@ -1298,7 +1329,7 @@ begin
         CxtPopCtx;
         if CxtSubstFailed then begin CxtSubstFailed := False; CxtWhy := 'substitution failure: ' + CxtWhy; Result := -1; Exit; end;
       end;
-      CtListSet(Result, i, CtArg(2, pl, -1, -1, CxtDedVal[i]));
+      CtListSet(Result, i, CtArg(2, pl, -1, CxtDedEnt[i], CxtDedVal[i]));
     end else begin
       CxtWhy := 'template template parameters are not deduced yet'; Result := -1; Exit;
     end;
@@ -1468,7 +1499,8 @@ begin
     Result := Result + CtIntS(CtAKind[a]) + ':';
     case CtAKind[a] of
       1: Result := Result + CtIntS(CtAType[a]);
-      2: Result := Result + CtIntS(CtAVal[a]);
+      2: if CxtIsEntityArg(a) then Result := Result + 'e' + CtIntS(CtADecl[a])
+         else Result := Result + CtIntS(CtAVal[a]);
       3: Result := Result + CtIntS(CtADecl[a]);
       4: Result := Result + '(' + CxtArgsKey(CtAType[a]) + ')';
     end;
@@ -1530,7 +1562,8 @@ begin
     case CtAKind[a] of
       1: Result := Result + CxtTypeKeyS(CtAType[a]);
       { a value not folded (still an expression) is its own, never 0's }
-      2: if (CtANode[a] >= 0) and not CxtLiteralNode(CtANode[a]) then Result := Result + 'n' + CtIntS(CtANode[a])
+      2: if CxtIsEntityArg(a) then Result := Result + 'e' + CtIntS(CtADecl[a])
+         else if (CtANode[a] >= 0) and not CxtLiteralNode(CtANode[a]) then Result := Result + 'n' + CtIntS(CtANode[a])
          else Result := Result + CtIntS(CtAVal[a]);
       3: Result := Result + CtIntS(CtADecl[a]);
       4: Result := Result + '(' + CxtArgsKeyS(CtAType[a]) + ')';
@@ -1688,10 +1721,10 @@ var i: Integer;
 begin
   CxtDedN := CtListLen(params);
   SetLength(CxtDedParam, CxtDedN + 1); SetLength(CxtDedType, CxtDedN + 1);
-  SetLength(CxtDedVal, CxtDedN + 1); SetLength(CxtDedHasVal, CxtDedN + 1); SetLength(CxtDedPack, CxtDedN + 1);
+  SetLength(CxtDedVal, CxtDedN + 1); SetLength(CxtDedHasVal, CxtDedN + 1); SetLength(CxtDedPack, CxtDedN + 1); SetLength(CxtDedEnt, CxtDedN + 1);
   for i := 0 to CxtDedN - 1 do begin
     CxtDedParam[i] := CtListAt(params, i); CxtDedType[i] := -1;
-    CxtDedHasVal[i] := False; CxtDedVal[i] := 0; CxtDedPack[i] := -1;
+    CxtDedHasVal[i] := False; CxtDedVal[i] := 0; CxtDedPack[i] := -1; CxtDedEnt[i] := -1;
   end;
 end;
 
@@ -1712,7 +1745,7 @@ begin
       CtListSet(Result, i, CtArg(1, CxtDedType[i], -1, -1, 0));
     end else if CtDKind[p] = cdkTValueParm then begin
       if not CxtDedHasVal[i] then begin Result := -1; Exit; end;
-      CtListSet(Result, i, CtArg(2, CtDType[p], -1, -1, CxtDedVal[i]));
+      CtListSet(Result, i, CtArg(2, CtDType[p], -1, CxtDedEnt[i], CxtDedVal[i]));
     end else begin
       Result := -1; Exit;
     end;
@@ -1743,22 +1776,23 @@ end;
   deduced slots, nor leave its CxtWhy behind }
 function CxtMatchSpec(spec, al: Integer): Integer;
 var n, i: Integer; why: AnsiString;
-    sParam, sType, sPack: array of Integer; sVal: array of Int64; sHas: array of Boolean;
+    sParam, sType, sPack, sEnt: array of Integer; sVal: array of Int64; sHas: array of Boolean;
 begin
   n := CxtDedN;
   why := CxtWhy;
   SetLength(sParam, n); SetLength(sType, n); SetLength(sPack, n); SetLength(sVal, n); SetLength(sHas, n);
+  SetLength(sEnt, n);
   for i := 0 to n - 1 do begin
     sParam[i] := CxtDedParam[i]; sType[i] := CxtDedType[i]; sPack[i] := CxtDedPack[i];
-    sVal[i] := CxtDedVal[i]; sHas[i] := CxtDedHasVal[i];
+    sVal[i] := CxtDedVal[i]; sHas[i] := CxtDedHasVal[i]; sEnt[i] := CxtDedEnt[i];
   end;
   Result := CxtMatchSpec0(spec, al);
   CxtDedN := n;
   SetLength(CxtDedParam, n + 1); SetLength(CxtDedType, n + 1);
-  SetLength(CxtDedVal, n + 1); SetLength(CxtDedHasVal, n + 1); SetLength(CxtDedPack, n + 1);
+  SetLength(CxtDedVal, n + 1); SetLength(CxtDedHasVal, n + 1); SetLength(CxtDedPack, n + 1); SetLength(CxtDedEnt, n + 1);
   for i := 0 to n - 1 do begin
     CxtDedParam[i] := sParam[i]; CxtDedType[i] := sType[i]; CxtDedPack[i] := sPack[i];
-    CxtDedVal[i] := sVal[i]; CxtDedHasVal[i] := sHas[i];
+    CxtDedVal[i] := sVal[i]; CxtDedHasVal[i] := sHas[i]; CxtDedEnt[i] := sEnt[i];
   end;
   CxtWhy := why;
 end;
@@ -2586,6 +2620,19 @@ begin
       a := CxtBound(p);
       if (a >= 0) and (CtAKind[a] = 4) and (CxtPackIdx >= 0) and (CxtPackIdx < CtListLen(CtAType[a])) then
         a := CtListAt(CtAType[a], CxtPackIdx);
+      if CxtIsEntityArg(a) then begin
+        { the function (or &variable) the argument names }
+        Result := CtNode(cnkName, CtNTok[n]);
+        CtNStr[Result] := CtDName[CtADecl[a]];
+        CtNQual[Result] := CtDScope[CtADecl[a]];
+        if CtDKind[CtADecl[a]] = cdkVar then begin
+          q := CtNode(cnkUnary, CtNTok[n]);
+          CtNOp[q] := '&'; CtNA[q] := Result; Result := q;
+        end;
+        CxiCurScope := saved;
+        if CxtPackIdx < 0 then CxiMapPut(CxiNodeMap, n, Result);
+        Exit;
+      end;
       if (a >= 0) and (CtAKind[a] = 2) then begin
         Result := CtNode(cnkIntLit, CtNTok[n]);
         CtNIVal[Result] := CtAVal[a];
@@ -2916,10 +2963,10 @@ begin
   { t2's deduction slots }
   CxtDedN := CtListLen(params2);
   SetLength(CxtDedParam, CxtDedN + 1); SetLength(CxtDedType, CxtDedN + 1);
-  SetLength(CxtDedVal, CxtDedN + 1); SetLength(CxtDedHasVal, CxtDedN + 1); SetLength(CxtDedPack, CxtDedN + 1);
+  SetLength(CxtDedVal, CxtDedN + 1); SetLength(CxtDedHasVal, CxtDedN + 1); SetLength(CxtDedPack, CxtDedN + 1); SetLength(CxtDedEnt, CxtDedN + 1);
   for i := 0 to CxtDedN - 1 do begin
     CxtDedParam[i] := CtListAt(params2, i); CxtDedType[i] := -1;
-    CxtDedHasVal[i] := False; CxtDedVal[i] := 0; CxtDedPack[i] := -1;
+    CxtDedHasVal[i] := False; CxtDedVal[i] := 0; CxtDedPack[i] := -1; CxtDedEnt[i] := -1;
   end;
   for i := 0 to k - 1 do begin
     pt1 := CtListAt(CtTList[CxtFuncPatternType(t1)], i);
