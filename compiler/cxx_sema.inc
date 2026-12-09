@@ -58,6 +58,8 @@ var
 
 { cxx_lambda.inc (claude-pxx2) }
 procedure CxsLambda(n: Integer); forward;
+{ cxx_eh.inc (claude-pxx2) }
+procedure CxsTypeid(n: Integer); forward;
 procedure CxsLambdaCapture(n, d: Integer); forward;
 function CxsLambdaThis(n: Integer): Boolean; forward;
 function CxsLambdaOuterThis(tok: Integer): Integer; forward;
@@ -2586,6 +2588,7 @@ begin
         while k >= 0 do begin CxsExpr(k); k := CtNNext[k]; end;
         CtNCat[n] := ccPrvalue;
       end;
+    cnkTypeid: CxsTypeid(n);
     cnkTypeTrait, cnkNoexcept:
       begin
         CtNType[n] := CxsBoolT;

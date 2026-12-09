@@ -54,6 +54,7 @@ function CxgEhPopLine(d: Integer): AnsiString; forward;     { its cleanup line a
 function CxgEhLeaveTo(mark: Integer): AnsiString; forward;  { early exit to cleanup depth mark (-1 = return: every try): try_leave lines }
 procedure CxgEhTry(n: Integer); forward;                    { a cnkTry statement }
 function CxgEhThrow(n: Integer): AnsiString; forward;       { a cnkThrow expression }
+function CxgTypeid(n: Integer): AnsiString; forward;        { a cnkTypeid expression }
 procedure CxgEhFuncEnter(f: Integer); forward;
 procedure CxgEhFuncLeave(f: Integer); forward;
 function CxgEhFuncTail(f: Integer): AnsiString; forward;   { at the body's fall-through end, '' for most }
@@ -1340,10 +1341,16 @@ begin
         s := CxgInitElems(n);
         Result := '((' + CxgDeclarator(t, '') + '){' + s + '})';
       end;
+    cnkTypeid: Result := CxgTypeid(n);
     cnkTypeTrait, cnkNoexcept:
       if not CxgConstValue(n, Result) then Result := '0';
     cnkBuiltinCall:
-      Result := CtNStr[n] + '(' + CxgArgs(n, '') + ')';
+      { std::addressof: the object's real address, past any operator& (the
+        C has no overloads, so that is the plain address) }
+      if (CtNStr[n] = '__builtin_addressof') and (CtNKid[n] >= 0) then
+        Result := '(' + CxgAddr(CtNKid[n]) + ')'
+      else
+        Result := CtNStr[n] + '(' + CxgArgs(n, '') + ')';
   else
     begin
       CxsError(n, 'the C emitter has no rule for node kind ' + CtIntS(CtNKind[n]));

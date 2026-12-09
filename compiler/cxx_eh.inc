@@ -134,6 +134,55 @@ begin
   end;
 end;
 
+{ ---- typeid -------------------------------------------------------------- }
+
+{ std::type_info's class decl, or -1 when <typeinfo> was not included }
+function CxsTypeInfoClass: Integer;
+var ns: Integer;
+begin
+  Result := -1;
+  ns := CtLookupHere(CtGlobal, 'std');
+  if (ns < 0) or (CtDInner[ns] < 0) then Exit;
+  Result := CtLookupHere(CtDInner[ns], 'type_info');
+  if (Result >= 0) and (CtDKind[Result] <> cdkClass) then Result := -1;
+end;
+
+{ typeid(type) and typeid(expr): an lvalue of const std::type_info. The
+  operand of the expression form is evaluated only for a glvalue of a
+  polymorphic class (then the dynamic type is read through the vptr) }
+procedure CxsTypeid(n: Integer);
+var ti: Integer;
+begin
+  if CtNType2[n] >= 0 then CtNType2[n] := CxsResolveT(CtNType2[n])
+  else if CtNA[n] >= 0 then CxsExpr(CtNA[n]);
+  ti := CxsTypeInfoClass;
+  if ti < 0 then
+  begin
+    CxsError(n, 'typeid needs <typeinfo> (std::type_info is not declared)');
+    Exit;
+  end;
+  CtNType[n] := CtTyCv(CtTyClass(ti), CtCvConst);
+  CtNCat[n] := ccLvalue;
+end;
+
+function CxgTypeid(n: Integer): AnsiString;
+var t, u, cls, a: Integer; tip: AnsiString;
+begin
+  tip := CxgClassPtrT(CtTDecl[CtUnqual(CtNType[n])]);
+  a := CtNA[n];
+  if CtNType2[n] >= 0 then t := CtNType2[n] else t := CtNType[a];
+  u := CtUnqual(CtNonRef(t));
+  cls := -1;
+  if CtTKind[u] = ctkClass then cls := CtTDecl[u];
+  if (CtNType2[n] < 0) and (cls >= 0) and (CtNCat[a] <> ccPrvalue) and CxbHasVptr(cls) then
+  begin
+    { Itanium: the vtable's slot -1 is the complete object's type_info }
+    Result := '(*(' + tip + ')((*(void ***)' + CxgAddr(a) + ')[-1]))';
+    Exit;
+  end;
+  Result := '(*(' + tip + ')' + CxgEhTi(t) + ')';
+end;
+
 { ---- destructor thunks -------------------------------------------------- }
 
 { void <thunk>(void *p): the complete destructor of class cls, or of an
