@@ -65,6 +65,9 @@ procedure CxsMarkUsed(d: Integer);
 var i: Integer;
 begin
   if d < 0 then Exit;
+  { a name in an unevaluated operand is not odr-used ([basic.def.odr]/4):
+    decltype(__and_fn<_Bn...>(0)) names a function that has no definition }
+  if CxsUneval > 0 then Exit;
   if d >= Length(CxsUsed) then
   begin
     i := Length(CxsUsed);
@@ -276,6 +279,7 @@ begin
     (`struct __and_ : decltype(__detail::__and_fn<_Bn...>(0))`) }
   save := CxsScope;
   if CtDScope[cls] >= 0 then CxsScope := CtDScope[cls];
+  CxtResolveInstanceBases(cls);   { an instance's decltype bases, under its arguments }
   for i := 0 to CtListLen(bl) - 1 do
     CtBType[CtListAt(bl, i)] := CxsResolveT(CtBType[CtListAt(bl, i)]);
   CxsScope := save;
