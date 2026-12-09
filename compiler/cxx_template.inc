@@ -396,6 +396,30 @@ begin
   Result := (e < 0) or (CtNKind[e] = cnkIntLit) or (CtNKind[e] = cnkBoolLit) or (CtNKind[e] = cnkCharLit);
 end;
 
+{ an expression of literals and operators alone, with no name, type or
+  template argument in it: (256), (2048 * 64) after the preprocessor (gcc
+  tree.h's extended_tree<WIDEST_INT_MAX_PRECISION>). It folds anywhere, so
+  a template argument written as one is not value-dependent }
+function CxtClosedNode(e, depth: Integer): Boolean;
+var k: Integer;
+begin
+  Result := True;
+  if e < 0 then Exit;
+  Result := False;
+  if depth > 64 then Exit;
+  if CxtLiteralNode(e) then begin Result := True; Exit; end;
+  if (CtNKind[e] = cnkName) or (CtNType[e] >= 0) or (CtNType2[e] >= 0) or (CtNTArgs[e] >= 0) or
+     (CtNDecl[e] >= 0) then Exit;
+  if not (CxtClosedNode(CtNA[e], depth + 1) and CxtClosedNode(CtNB[e], depth + 1) and
+          CxtClosedNode(CtNC[e], depth + 1)) then Exit;
+  k := CtNKid[e];
+  while k >= 0 do begin
+    if not CxtClosedNode(k, depth + 1) then Exit;
+    k := CtNNext[k];
+  end;
+  Result := True;
+end;
+
 { CtIsDependent, and also: a non-type template argument that is still an
   expression (N, __is_integral(T), is_int<T>::value) and so is folded only
   under a context }
@@ -434,7 +458,7 @@ begin
       if CtTList[t] < 0 then begin Result := True; Exit; end;
       for i := 0 to CtListLen(CtTList[t]) - 1 do begin
         a := CtListAt(CtTList[t], i);
-        if ((CtAKind[a] = 2) and not CxtLiteralNode(CtANode[a])) or
+        if ((CtAKind[a] = 2) and not CxtLiteralNode(CtANode[a]) and not CxtClosedNode(CtANode[a], 0)) or
            ((CtAKind[a] = 1) and CxtDependent(CtAType[a])) then begin Result := True; Exit; end;
       end;
     end;
@@ -1020,7 +1044,10 @@ begin
       else if (CtANode[pa] >= 0) and (CtNKind[CtANode[pa]] = cnkName) and (CtNQual[CtANode[pa]] = -1) then
         k := CxtSlotNamed(CtNStr[CtANode[pa]]);
       if k >= 0 then begin
-        if k < 0 then Exit;
+        { A's value folded first: a written argument that is an expression
+          (et<(256)>, extended_tree<WIDEST_INT_MAX_PRECISION> in gcc's
+          tree.h) carries no value until it is }
+        aa := CxtFoldArg(aa);
         if CxtDedHasVal[k] and (CxtDedVal[k] <> CtAVal[aa]) then Exit;
         CxtDedHasVal[k] := True; CxtDedVal[k] := CtAVal[aa];
       end else if CtAVal[CxtFoldArg(pa)] <> CtAVal[CxtFoldArg(aa)] then Exit;

@@ -1195,6 +1195,21 @@ begin
     Result := CtTyDependent(dep, name, -1);
     Exit;
   end;
+  if (sc >= 0) and (dep >= 0) and (CtTKind[dep] = ctkSpecial) and
+     ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) or (CtDKind[d] = cdkEnum)) and
+     Assigned(CpSpecScopeHook) and not CtIsDependent(dep) and not CpArgsDependent(CtTList[dep]) then
+  begin
+    { `gsi<int>::array_type`, a class nested in a class template: the
+      instance's own copy, not the primary pattern's, or a member function
+      of gsi<int> taking an array_type& does not take it (gcc rtl-iter.h's
+      subrtx_iterator::array_type) }
+    k := CpSpecScopeHook(CtTDecl[dep], CtTList[dep]);
+    if (k >= 0) and (k <> sc) then
+    begin
+      c := CpLookupIn(k, name);
+      if (c >= 0) and (CtDKind[c] = CtDKind[d]) then d := c;
+    end;
+  end;
   CpNext;
   if CpIs('<') and CpDeclIsTemplate(d) then
   begin
