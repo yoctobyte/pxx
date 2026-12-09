@@ -584,12 +584,32 @@ end;
   concrete type must be the same type); -1 }
 { a value argument against a pattern's: two different literals do not fit
   (`MB<K, W, true>` against MB<int, int, false>); anything else may }
+{ the enumerator a value argument names (`wi::INL_CONST_PRECISION`), or -1 }
+function CpArgEnumerator(n: Integer): Integer;
+begin
+  Result := -1;
+  if (n < 0) or (CtNKind[n] <> cnkName) then Exit;
+  if CtNQual[n] >= 0 then Result := CpLookupIn(CtNQual[n], CtNStr[n])
+  else if CtNQual[n] = -1 then Result := CpLookup(CtNStr[n]);
+  if (Result >= 0) and (CtDKind[Result] <> cdkEnumerator) then Result := -1;
+end;
+
 function CpLitArgFits(x, y: Integer): Boolean;
-var nx, ny: Integer;
+var nx, ny, ex, ey: Integer;
 begin
   Result := True;
   nx := CtANode[x]; ny := CtANode[y];
   if (nx < 0) or (ny < 0) then Exit;
+  { two different enumerators do not fit (gcc's wi::ints_for<..,
+    INL_CONST_PRECISION> beside its CONST_PRECISION partial spec) }
+  ex := CpArgEnumerator(nx); ey := CpArgEnumerator(ny);
+  if (ex >= 0) and (ey >= 0) then begin Result := ex = ey; Exit; end;
+  { a pattern written unqualified inside its namespace is not found from
+    here: an enumerator against a plain name is compared by spelling }
+  if (ex >= 0) and (CtNKind[ny] = cnkName) and (CtNQual[ny] = -1) and (CpLookup(CtNStr[ny]) < 0) then
+  begin Result := CtNStr[ny] = CtDName[ex]; Exit; end;
+  if (ey >= 0) and (CtNKind[nx] = cnkName) and (CtNQual[nx] = -1) and (CpLookup(CtNStr[nx]) < 0) then
+  begin Result := CtNStr[nx] = CtDName[ey]; Exit; end;
   if not ((CtNKind[nx] = cnkIntLit) or (CtNKind[nx] = cnkBoolLit)) then Exit;
   if not ((CtNKind[ny] = cnkIntLit) or (CtNKind[ny] = cnkBoolLit)) then Exit;
   Result := CtNIVal[nx] = CtNIVal[ny];
@@ -669,6 +689,15 @@ begin
     end;
     if ok then
     begin
+      { an explicit specialization (template<>) that fits is the most
+        specialized there is (gcc's ints_for<gw<unextended_tree>,
+        VAR_PRECISION> beside ints_for<T, VAR_PRECISION>) }
+      if (CtDTParams[c] >= 0) and (CtListLen(CtDTParams[c]) = 0) then
+      begin
+        Result := c;
+        CpSpecAmbiguous := False;
+        Exit;
+      end;
       if Result < 0 then Result := c;
       Inc(nFit);
     end;
