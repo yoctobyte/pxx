@@ -352,6 +352,25 @@ begin
   end;
 end;
 
+{ the base of class c named nm (a class, or a template's instance), when
+  c's own name differs: -1 otherwise }
+function CpMemInitBase(c: Integer; const nm: AnsiString): Integer;
+var i, t: Integer;
+begin
+  Result := -1;
+  if (c < 0) or ((CtDKind[c] <> cdkClass) and (CtDKind[c] <> cdkUnion)) or (CtDName[c] = nm) then Exit;
+  for i := 0 to CtListLen(CtDBases[c]) - 1 do
+  begin
+    t := CtUnqual(CtBType[CtListAt(CtDBases[c], i)]);
+    if t < 0 then Continue;
+    if (CtTKind[t] = ctkClass) and (CtTDecl[t] >= 0) and (CtDName[CtTDecl[t]] = nm) then
+    begin
+      Result := t;
+      Exit;
+    end;
+  end;
+end;
+
 procedure CpParseFuncBody(d: Integer);
 var saveLast,
     saveScope, body, inits, lastI, mi, last, tryN, h: Integer; s: AnsiString;
@@ -373,7 +392,31 @@ begin
     lastI := -1;
     repeat
       mi := CtNode(cnkMemInit, CpP);
-      if CpIsIdent and ((CpPeek(1) = '(') or (CpPeek(1) = '{')) and not CpDeclIsType(CpLookup(CpTok)) then
+      { a name only a using-declaration declares here is the base itself
+        (using B::B; D(...) : B(...)): a base's member cannot be
+        mem-initialized }
+      h := -1;
+      if CpIsIdent and ((CpPeek(1) = '(') or (CpPeek(1) = '{')) then h := CpLookup(CpTok);
+      if (h >= 0) and (CtDKind[h] = cdkUsing) and (CtDTarget[h] >= 0) and (CtDScope[CtDTarget[h]] >= 0) and
+         (CtSOwner[CtDScope[CtDTarget[h]]] >= 0) then
+      begin
+        CtNType2[mi] := CtTyClass(CtSOwner[CtDScope[CtDTarget[h]]]);
+        CpNext;
+      end
+      else if (h >= 0) and (CpMemInitBase(h, CpTok) >= 0) then
+      begin
+        { with using B::B in scope, B looks up as the inheriting class
+          itself: the base of that name }
+        CtNType2[mi] := CpMemInitBase(h, CpTok);
+        CpNext;
+      end
+      else if (h >= 0) and (CtDKind[h] = cdkUsing) and (CtDType[h] >= 0) and (CtTKind[CtDType[h]] = ctkDependent) and
+              (CtTSub[CtDType[h]] >= 0) then
+      begin
+        CtNType2[mi] := CtTSub[CtDType[h]];
+        CpNext;
+      end
+      else if CpIsIdent and ((CpPeek(1) = '(') or (CpPeek(1) = '{')) and not CpDeclIsType(CpLookup(CpTok)) then
       begin
         CtNStr[mi] := CpTok;
         CpNext;

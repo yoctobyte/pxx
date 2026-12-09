@@ -55,6 +55,7 @@ end;
 var
   CxsWork: array of Integer;   { functions/variables to analyse }
   CxsWorkN: Integer = 0;
+  CxsInhMemo: array of Integer;  { per class: its inherited constructors (a list), -2 not yet made }
 
 { cxx_lambda.inc (claude-pxx2) }
 procedure CxsLambda(n: Integer); forward;
@@ -1018,11 +1019,143 @@ begin
   end;
 end;
 
+{ the parameter types of f, as a key: two constructors with the same one
+  (a derived class's own hides the inherited) }
+function CxsParamKey(f: Integer): AnsiString;
+var l, i: Integer;
+begin
+  Result := '';
+  if (f < 0) or (CtDType[f] < 0) then Exit;
+  l := CtTList[CtDType[f]];
+  for i := 0 to CtListLen(l) - 1 do Result := Result + CxtTypeKeyS(CxsResolveT(CtListAt(l, i))) + ',';
+end;
+
+{ inheriting constructors ([namespace.udecl]/3, [class.inhctor.init]):
+  `using Base::Base;` makes each constructor of Base, other than its
+  copy and move ones and those cls declares itself, a constructor
+  of cls that initializes the Base subobject from its arguments. Each is
+  made as an ordinary constructor, D(params) : Base(params) {}, kept out
+  of cls's scope (it does not suppress cls's implicit default
+  constructor). unique_ptr's __uniq_ptr_data. }
+function CxsInheritedCtors(cls: Integer): Integer;
+var items: array of Integer; c, i, j, b, bc, u, k, nd, ps, pt, body, inits, mi, mi2, last, arg, la, own: Integer;
+    l: Integer; usesIt, hidden: Boolean; key: AnsiString;
+begin
+  Result := -1;
+  if cls >= Length(CxsInhMemo) then
+  begin
+    i := Length(CxsInhMemo);
+    SetLength(CxsInhMemo, CtDN + 1024);
+    while i < Length(CxsInhMemo) do begin CxsInhMemo[i] := -2; Inc(i); end;
+  end;
+  if CxsInhMemo[cls] <> -2 then begin Result := CxsInhMemo[cls]; Exit; end;
+  CxsInhMemo[cls] := -1;
+  if (CtDInner[cls] < 0) or (CtListLen(CtDBases[cls]) = 0) then Exit;
+  c := 0;
+  SetLength(items, 8);
+  for i := 0 to CtListLen(CtDBases[cls]) - 1 do
+  begin
+    b := CtListAt(CtDBases[cls], i);
+    if (CtBType[b] < 0) or not CxsIsClassT(CtUnqual(CxsResolveT(CtBType[b]))) then Continue;
+    bc := CtTDecl[CtUnqual(CxsResolveT(CtBType[b]))];
+    usesIt := False;
+    u := CtSFirst[CtDInner[cls]];
+    while u >= 0 do
+    begin
+      if (CtDKind[u] = cdkUsing) and (CtDName[u] = CtDName[bc]) then usesIt := True;
+      u := CtDNextInScope[u];
+    end;
+    if not usesIt then Continue;
+    CxsPrepClass(bc);
+    if CtDInner[bc] < 0 then Continue;
+    k := CtSFirst[CtDInner[bc]];
+    while k >= 0 do
+    begin
+      if (CtDKind[k] = cdkFunc) and ((CtDFlags[k] and cdfCtor) <> 0) and (CtDType[k] >= 0) and
+         ((CtTFlags[CtDType[k]] and ctfVariadic) = 0) then
+      begin
+        CtDType[k] := CxsResolveT(CtDType[k]);
+        l := CtTList[CtDType[k]];
+        la := CtListLen(l);
+        { not copy/move (one Base reference); the default constructor only
+          when cls has no implicit one of its own (it declares some) }
+        if ((la = 0) and not CxsHasUserCtor(cls)) or ((la = 1) and CtIsRef(CtListAt(l, 0)) and
+           CxsIsClassT(CtUnqual(CtTSub[CtListAt(l, 0)])) and (CtTDecl[CtUnqual(CtTSub[CtListAt(l, 0)])] = bc)) then
+        begin
+          k := CtDNextInScope[k];
+          Continue;
+        end;
+        key := CxsParamKey(k);
+        hidden := False;
+        own := CtSFirst[CtDInner[cls]];
+        while own >= 0 do
+        begin
+          if (CtDKind[own] = cdkFunc) and ((CtDFlags[own] and cdfCtor) <> 0) and (CxsParamKey(own) = key) then hidden := True;
+          own := CtDNextInScope[own];
+        end;
+        if not hidden then
+        begin
+          nd := CtDecl(cdkFunc, -1, CtDName[cls], CtDTok[k]);
+          CtDScope[nd] := CtDInner[cls];
+          CtDFlags[nd] := cdfCtor or cdfInline;
+          CtDAccess[nd] := CtDAccess[k];
+          CtDType[nd] := CtDType[k];
+          ps := CtScope(cskFunc, CtDInner[cls], nd);
+          CtDInner[nd] := ps;
+          inits := CtNode(cnkCompound, CtDTok[k]);
+          mi := CtNode(cnkMemInit, CtDTok[k]);
+          CtNType2[mi] := CtBType[b];
+          last := -1;
+          for j := 0 to la - 1 do
+          begin
+            pt := CtListAt(l, j);
+            u := CtDecl(cdkParam, ps, 'cxinh' + CtIntS(j), CtDTok[k]);
+            CtDType[u] := pt;
+            { the argument: the parameter, as an xvalue when it is one
+              (std::forward<Args>(args)...) }
+            arg := CtNode(cnkName, CtDTok[k]);
+            CtNStr[arg] := CtDName[u];
+            CtNQual[arg] := -1;
+            if CtTKind[pt] = ctkRRef then
+            begin
+              mi2 := CtNode(cnkCast, CtDTok[k]);
+              CtNIVal[mi2] := 1;
+              CtNType[mi2] := pt;
+              CtNA[mi2] := arg;
+              arg := mi2;
+            end;
+            CtAddKid(mi, arg, last);
+          end;
+          last := -1;
+          CtAddKid(inits, mi, last);
+          body := CtNode(cnkCompound, CtDTok[k]);
+          CtNList[body] := inits;
+          CtNScope[body] := -1;
+          CtDBody[nd] := body;
+          if c >= Length(items) then SetLength(items, c * 2);
+          items[c] := nd;
+          Inc(c);
+        end;
+      end;
+      k := CtDNextInScope[k];
+    end;
+  end;
+  if c > 0 then CxsInhMemo[cls] := CtListFrom(items, c);
+  Result := CxsInhMemo[cls];
+end;
+
 function CxsCtorSet(cls: Integer): Integer;
-var items: array of Integer; c, d: Integer;
+var items: array of Integer; c, d, inh, i: Integer;
 begin
   c := 0;
   SetLength(items, 8);
+  inh := CxsInheritedCtors(cls);
+  for i := 0 to CtListLen(inh) - 1 do
+  begin
+    if c >= Length(items) then SetLength(items, c * 2);
+    items[c] := CtListAt(inh, i);
+    Inc(c);
+  end;
   if CtDInner[cls] >= 0 then
   begin
     d := CtSFirst[CtDInner[cls]];
@@ -1494,7 +1627,7 @@ end;
 
 { class construction from analysed args }
 function CxsConstructNode(tok, cls, args: Integer; direct: Boolean): Integer;
-var n, i, c, last: Integer;
+var n, i, c, last: Integer; hu: Boolean;
 begin
   n := CtNode(cnkConstruct, tok);
   CxsSetDone(n);
@@ -1509,7 +1642,10 @@ begin
     if last < 0 then CtNKid[n] := c else CtNNext[last] := c;
     last := c;
   end;
-  if CxsHasUserCtor(cls) and (CtListLen(args) = 1) and
+  { inherited constructors count once there are arguments; D() is still
+    the implicit default }
+  hu := CxsHasUserCtor(cls) or ((CtListLen(args) > 0) and (CtListLen(CxsInheritedCtors(cls)) > 0));
+  if hu and (CtListLen(args) = 1) and
      (CtUnqual(CtNType[CtListAt(args, 0)]) = CtTyClass(cls)) and (CxsCopyCtor(cls) < 0) and
      (CxsMoveCtor(cls) < 0) then
   begin
@@ -1518,7 +1654,7 @@ begin
     if CtNCat[CtListAt(args, 0)] <> ccLvalue then CtNIVal[n] := 1;
     CxsConvert(CtListAt(args, 0), CtTyLRef(CtTyCv(CtTyClass(cls), CtCvConst)));
   end
-  else if CxsHasUserCtor(cls) then
+  else if hu then
   begin
     CtNDecl[n] := CxsResolveOrDie(n, CxsCtorSet(cls), args, -1, -1, CtDName[cls]);
     if CtNDecl[n] < 0 then Exit;   { a failed SFINAE probe }
@@ -2374,7 +2510,8 @@ begin
     CxsMakeInitList(n, t);
     Exit;
   end;
-  if (cls >= 0) and CxsHasUserCtor(cls) then
+  if (cls >= 0) and (CxsHasUserCtor(cls) or
+     ((CtNKid[n] >= 0) and (CtListLen(CxsInheritedCtors(cls)) > 0))) then
   begin
     { [over.match.list]: a non-empty list tries the initializer-list
       constructor first }
