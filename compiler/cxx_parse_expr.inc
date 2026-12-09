@@ -374,7 +374,13 @@ begin
     if sc >= 0 then d := CpLookupIn(sc, s)
     else if sc = -2 then d := -1
     else d := CpLookup(s);
-    if CpDeclIsTemplate(d) or ((sc = -2) and (CtNKind[n] = cnkName) and
+    if CpDeclIsTemplate(d) or
+       { a function template's own name inside its body: its pattern sits in
+         the template scope, whose template is made after the body
+         (f<T>(n - 1); gcc machmode.h's dyn_cast <T> (m) in another dyn_cast) }
+       ((d >= 0) and (CtDKind[d] = cdkFunc) and (CtDScope[d] >= 0) and
+        (CtSKind[CtDScope[d]] = cskTemplate) and (CtSOwner[CtDScope[d]] < 0)) or
+       ((sc = -2) and (CtNKind[n] = cnkName) and
        (CxTokS[CpP - 2] = 'template')) or
        { `obj.f<T>()`: the member is looked up in obj's class, which only
          sema knows; take it as a template-id when the shape says so }
