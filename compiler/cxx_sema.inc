@@ -837,12 +837,43 @@ begin
   end;
 end;
 
-{ copying a cls object needs code: a copy constructor somewhere inside, or a vptr }
+{ cls's move constructor (a first parameter cls&&, the rest defaulted), or -1 }
+function CxsMoveCtor(cls: Integer): Integer;
+var d, pl, pt: Integer;
+begin
+  Result := -1;
+  if CtDInner[cls] < 0 then Exit;
+  d := CtSFirst[CtDInner[cls]];
+  while d >= 0 do
+  begin
+    if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfCtor) <> 0) then
+    begin
+      pl := CxoParams(d);
+      if (CtListLen(pl) >= 1) and (CxoRequired(d) <= 1) then
+      begin
+        pt := CtListAt(pl, 0);
+        if (CtTKind[pt] = ctkRRef) and (CtUnqual(CtTSub[pt]) = CtTyClass(cls)) then
+        begin
+          Result := d;
+          Exit;
+        end;
+      end;
+    end;
+    d := CtDNextInScope[d];
+  end;
+end;
+
+{ copying a cls object needs code: a copy constructor somewhere inside, or a vptr.
+  A user move constructor counts: it deletes the implicit copy constructor
+  ([class.copy.ctor]/6), so a copy is never a struct copy, and overload
+  resolution picks the move for an xvalue (and the Itanium ABI passes such
+  a class through memory) }
 function CxsNontrivialCopy(cls: Integer; depth: Integer): Boolean;
 var d, bl, i, t: Integer;
 begin
   Result := True;
   if CxsCopyCtor(cls) >= 0 then Exit;
+  if CxsMoveCtor(cls) >= 0 then Exit;
   if CxbHasVptr(cls) then Exit;
   Result := False;
   if depth > 32 then Exit;
@@ -1241,9 +1272,10 @@ begin
     last := c;
   end;
   if CxsHasUserCtor(cls) and (CtListLen(args) = 1) and
-     (CtUnqual(CtNType[CtListAt(args, 0)]) = CtTyClass(cls)) and (CxsCopyCtor(cls) < 0) then
+     (CtUnqual(CtNType[CtListAt(args, 0)]) = CtTyClass(cls)) and (CxsCopyCtor(cls) < 0) and
+     (CxsMoveCtor(cls) < 0) then
   begin
-    { the implicit copy constructor }
+    { the implicit copy constructor (a user move constructor deletes it) }
     CxsConvert(CtListAt(args, 0), CtTyLRef(CtTyCv(CtTyClass(cls), CtCvConst)));
   end
   else if CxsHasUserCtor(cls) then
