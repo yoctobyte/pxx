@@ -20671,7 +20671,7 @@ test-core: $(COMPILER)
 	@if g++ -std=c++17 -c -o $(TESTTMP)/cxx_dependent_mangle_gxx.o test/cpp17/cxx_dependent_mangle_oracle.cpp 2>/dev/null; then \
 	  nm --defined-only $(TESTTMP)/cxx_dependent_mangle_gxx.o | awk '{print $$3}' | LC_ALL=C sort -u > $(TESTTMP)/cxx_dependent_mangle_gxx.syms; \
 	  grep -v '^refused' test/cpp17/cxx_dependent_mangle.expected | LC_ALL=C sort -u > $(TESTTMP)/cxx_dependent_mangle_ours.syms; \
-	  tools/expect_same.sh cxx_dependent_mangle_g++ "$$(LC_ALL=C comm -12 $(TESTTMP)/cxx_dependent_mangle_ours.syms $(TESTTMP)/cxx_dependent_mangle_gxx.syms | wc -l)" "14" || exit 1; \
+	  tools/expect_same.sh cxx_dependent_mangle_g++ "$$(LC_ALL=C comm -12 $(TESTTMP)/cxx_dependent_mangle_ours.syms $(TESTTMP)/cxx_dependent_mangle_gxx.syms | wc -l)" "24" || exit 1; \
 	else \
 	  echo "=== cxx_dependent_mangle: g++ absent, NOT verified ==="; \
 	fi

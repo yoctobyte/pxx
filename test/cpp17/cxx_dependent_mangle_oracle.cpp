@@ -24,7 +24,23 @@ template <class T> auto f11(T t) -> decltype(-t) { return -t; }
 template <class T> auto f12(T *p) -> decltype(*p) { return *p; }
 template <class T> auto f13(T t) -> decltype(T(t)) { return t; }
 template <class T> auto f14(T t, T u) -> decltype(t < u) { return t < u; }
+namespace std { template <class T> T &&declval() noexcept; }
+int h(int);
+template <class... Ts> struct L {};
+struct S { int f(); int x; };
+template <class T> auto g1(T t) -> decltype(std::declval<T>() + 1) { return t + 1; }
+template <class T> auto g2(T t) -> decltype(h(t)) { return 0; }
+template <class... Ts> void g3(L<Ts *...>) {}
+template <class... Ts> auto g4(Ts... a) -> decltype(sizeof...(Ts)) { return 0; }
+template <class... Ts> auto g5(Ts... a) -> decltype(h(a...)) { return 0; }
+template <class T> auto g6(T t) -> decltype(t.f()) { return 0; }
+template <class T> auto g7(T *p) -> decltype(p->x) { return 0; }
+template <class T> auto g8(T t) -> decltype(static_cast<long>(t)) { return 0; }
+template <class T> auto g9(T t) -> decltype(t ? 1 : 2) { return 0; }
+template <class T> auto g10(T t) -> decltype(t[0]) { return t[0]; }
 void use() {
   HT h; int i = 0;
+  S s; int a[2] = {0, 0};
+  g1(1); g2(1); g3(L<int *, char *>()); g4(1, 2); g5(1); g6(s); g7(&s); g8(1); g9(1); g10(a);
   f1(1); f2(1); f3(1, 2.0); f4(h); f5(1); f6(1); f7(1); f8(h); f9('c'); f10<2>(Arr<3>()); f11(1); f12(&i); f13(1); f14(1, 2);
 }

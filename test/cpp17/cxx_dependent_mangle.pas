@@ -47,6 +47,35 @@ begin
   Result := CtTyTParam(p);
 end;
 
+{ a type parameter pack }
+function TPack(const name: AnsiString; idx: Integer): Integer;
+var p: Integer;
+begin
+  p := CtDecl(cdkTTypeParm, CtDInner[CurT], name, 0); CtDIndex[p] := idx;
+  CtDFlags[p] := cdfPack;
+  Result := CtTyTParam(p);
+end;
+
+function Call1(fn: Integer; const args: array of Integer): Integer;
+var i, last: Integer;
+begin
+  Result := N(cnkCall); CtNA[Result] := fn; last := -1;
+  for i := 0 to High(args) do CtAddKid(Result, args[i], last);
+end;
+
+function Mem(a: Integer; const name: AnsiString; arrow: Boolean): Integer;
+begin
+  Result := N(cnkMember); CtNA[Result] := a; CtNStr[Result] := name; CtNIVal[Result] := Ord(arrow);
+end;
+
+function PackA(const ts: array of Integer): Integer;
+var i, l: Integer;
+begin
+  l := CtList(Length(ts));
+  for i := 0 to High(ts) do CtListSet(l, i, TA(ts[i]));
+  Result := CtArg(4, l, -1, -1, 0);
+end;
+
 { the function: its parameters are declared by Param before Sig sets the type }
 procedure Fn;
 begin
@@ -84,7 +113,7 @@ begin
   Result := Name('value'); CtNQual[Result] := -2; CtNType2[Result] := CtTySpecial(tmIsInt, L([TA(T)]));
 end;
 
-var T, U, c, e: Integer; f: array[1..14] of Integer;
+var T, U, c, e, stdNs, tmL, st: Integer; f: array[1..14] of Integer; g: array[1..10] of Integer;
 begin
   CtReset;
   i32 := CtTBuiltin[ctbInt]; i64 := CtTBuiltin[ctbLong]; dbl := CtTBuiltin[ctbDouble];
@@ -142,6 +171,51 @@ begin
   { auto f14(T t, T u) -> decltype(t < u) }
   f[14] := Tmpl('f14'); T := TP('T', 0); Fn; Param('t', T); Param('u', T);
   Sig(DT(Bin('<', Name('t'), Name('u'))), [T, T]);
+
+  stdNs := CtDeclScoped(cdkNamespace, CtGlobal, 'std', 0, cskNamespace);
+  tmL := Tmpl('L'); TPack('Ts', 0);
+  CtDPattern[tmL] := CtDeclScoped(cdkClass, CtDInner[tmL], 'L', 0, cskClass);
+  st := CtDeclScoped(cdkClass, CtGlobal, 'S', 0, cskClass);
+
+  { auto g1(T t) -> decltype(std::declval<T>() + 1) }
+  g[1] := Tmpl('g1'); T := TP('T', 0); Fn; Param('t', T);
+  e := Name('declval'); CtNQual[e] := CtDInner[stdNs]; CtNTArgs[e] := L([TA(T)]);
+  Sig(DT(Bin('+', Call1(e, []), Lit(1))), [T]);
+  { auto g2(T t) -> decltype(h(t)) }
+  g[2] := Tmpl('g2'); T := TP('T', 0); Fn; Param('t', T); Sig(DT(Call1(Name('h'), [Name('t')])), [T]);
+  { template <class... Ts> void g3(L<Ts *...>) }
+  g[3] := Tmpl('g3'); T := TPack('Ts', 0); Fn;
+  Param('', CtTySpecial(tmL, L([TA(CtTyPack(CtTyPtr(T)))])));
+  Sig(vd, [CtTySpecial(tmL, L([TA(CtTyPack(CtTyPtr(T)))]))]);
+  { auto g4(Ts... a) -> decltype(sizeof...(Ts)) }
+  g[4] := Tmpl('g4'); T := TPack('Ts', 0); Fn; Param('a', CtTyPack(T));
+  e := N(cnkSizeofPack); CtNStr[e] := 'Ts';
+  Sig(DT(e), [CtTyPack(T)]);
+  { auto g5(Ts... a) -> decltype(h(a...)) }
+  g[5] := Tmpl('g5'); T := TPack('Ts', 0); Fn; Param('a', CtTyPack(T));
+  e := N(cnkPackExpand); CtNA[e] := Name('a');
+  Sig(DT(Call1(Name('h'), [e])), [CtTyPack(T)]);
+  { auto g6(T t) -> decltype(t.f()) }
+  g[6] := Tmpl('g6'); T := TP('T', 0); Fn; Param('t', T); Sig(DT(Call1(Mem(Name('t'), 'f', False), [])), [T]);
+  { auto g7(T *p) -> decltype(p->x) }
+  g[7] := Tmpl('g7'); T := TP('T', 0); Fn; Param('p', CtTyPtr(T)); Sig(DT(Mem(Name('p'), 'x', True)), [CtTyPtr(T)]);
+  { auto g8(T t) -> decltype(static_cast<long>(t)) }
+  g[8] := Tmpl('g8'); T := TP('T', 0); Fn; Param('t', T);
+  e := N(cnkCast); CtNIVal[e] := 1; CtNType[e] := i64; CtNA[e] := Name('t');
+  Sig(DT(e), [T]);
+  { auto g9(T t) -> decltype(t ? 1 : 2) }
+  g[9] := Tmpl('g9'); T := TP('T', 0); Fn; Param('t', T);
+  e := N(cnkCond); CtNA[e] := Name('t'); CtNB[e] := Lit(1); CtNC[e] := Lit(2);
+  Sig(DT(e), [T]);
+  { auto g10(T t) -> decltype(t[0]) }
+  g[10] := Tmpl('g10'); T := TP('T', 0); Fn; Param('t', T);
+  e := N(cnkIndex); CtNA[e] := Name('t'); CtNB[e] := Lit(0);
+  Sig(DT(e), [T]);
+
+  Show(g[1], L([TA(i32)])); Show(g[2], L([TA(i32)])); Show(g[3], L([PackA([i32, ch])]));
+  Show(g[4], L([PackA([i32, i32])])); Show(g[5], L([PackA([i32])])); Show(g[6], L([TA(CtTyClass(st))]));
+  Show(g[7], L([TA(CtTyClass(st))])); Show(g[8], L([TA(i32)])); Show(g[9], L([TA(i32)]));
+  Show(g[10], L([TA(CtTyPtr(i32))]));
 
   Show(f[1], L([TA(i32)])); Show(f[2], L([TA(i32)])); Show(f[3], L([TA(i32), TA(dbl)]));
   Show(f[4], L([TA(CtTyClass(ht))])); Show(f[5], L([TA(i32)])); Show(f[6], L([TA(i32)]));

@@ -181,6 +181,25 @@ begin
       Result := CxaExCall(CxbExpr(CtNA[n]), l);
     end;
     cnkMember: Result := CxaExMember(CxbExpr(CtNA[n]), CtNStr[n], CtNIVal[n] = 1);
+    cnkIndex: Result := CxaExBinary('ix', CxbExpr(CtNA[n]), CxbExpr(CtNB[n]));
+    cnkCond: begin
+      l := CxaList(3);
+      CxaListSet(l, 0, CxbExpr(CtNA[n])); CxaListSet(l, 1, CxbExpr(CtNB[n])); CxaListSet(l, 2, CxbExpr(CtNC[n]));
+      Result := CxaExCond(l);
+    end;
+    cnkPackExpand: Result := CxaExPackExp(CxbExpr(CtNA[n]));
+    cnkSizeofPack: begin
+      { sizeof...(P): P a template parameter pack or a function parameter pack }
+      d := -1;
+      if CxbExprScope >= 0 then d := CtLookup(CxbExprScope, CtNStr[n]);
+      if (d >= 0) and (CtDKind[d] = cdkParam) then Result := CxaExSizeofPack(CxaExFParam(CxbParamIndex(d)))
+      else if (d >= 0) and ((CtDKind[d] = cdkTTypeParm) or (CtDKind[d] = cdkTValueParm)) then
+        Result := CxaExSizeofPack(CxaExTParam(CtDIndex[d]))
+      else begin
+        CxbErr := 'sizeof... of ' + CtNStr[n] + ', not a parameter pack';
+        Result := CxaExName(CtNStr[n], -1);
+      end;
+    end;
     cnkSizeof:
       if CtNA[n] >= 0 then Result := CxaExSizeofExpr(CxbExpr(CtNA[n]))
       else Result := CxaExSizeofType(CxbType(CtNType2[n]));

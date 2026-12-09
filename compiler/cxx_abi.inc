@@ -99,6 +99,9 @@ const
   cxxeSizeofT = 10;  { st <type> }
   cxxeSizeofE = 11;  { sz A }
   cxxeCast    = 12;  { CxaEOp (cv sc cc rc dc) <type> A, or cv <type> _ <args> E for more than one }
+  cxxeSizeofPack = 13; { sZ A: A is the pack (a template or function parameter) }
+  cxxePackExp = 14;  { sp A: a pack expansion A... }
+  cxxeCond    = 15;  { qu A B C: CxaEList = the three }
 
   cxaType  = 1;     { template argument kinds }
   cxaLit   = 2;     { an integer literal: CxaArgTy is the builtin type, CxaArgVal the value }
@@ -392,6 +395,12 @@ begin Result := CxaExNew(cxxeSizeofT); CxaETy[Result] := t; end;
 function CxaExSizeofExpr(a: Integer): Integer;
 begin Result := CxaExNew(cxxeSizeofE); CxaEA[Result] := a; end;
 { code: cv (functional / C-style), sc, cc, rc, dc; args: a list of expressions }
+function CxaExSizeofPack(a: Integer): Integer;
+begin Result := CxaExNew(cxxeSizeofPack); CxaEA[Result] := a; end;
+function CxaExPackExp(a: Integer): Integer;
+begin Result := CxaExNew(cxxePackExp); CxaEA[Result] := a; end;
+function CxaExCond(lst: Integer): Integer;
+begin Result := CxaExNew(cxxeCond); CxaEList[Result] := lst; end;
 function CxaExCast(const code: AnsiString; t, args: Integer): Integer;
 begin Result := CxaExNew(cxxeCast); CxaEOp[Result] := code; CxaETy[Result] := t; CxaEList[Result] := args; end;
 
@@ -507,7 +516,9 @@ function CxaMArg(a: Integer): AnsiString;
 var t, e: Integer;
 begin
   case CxaArgKind[a] of
-    cxaType: Result := CxaMType(CxaArgTy[a]);
+    { a pack expansion among template arguments is an argument pack of it: J Dp... E }
+    cxaType: if CxaTKind[CxaArgTy[a]] = cxtPack then Result := 'J' + CxaMType(CxaArgTy[a]) + 'E'
+             else Result := CxaMType(CxaArgTy[a]);
     cxaExpr: begin
       e := CxaArgTy[a];
       if (CxaEKind[e] = cxxeLit) or (CxaEKind[e] = cxxeTParam) then Result := CxaMExpr(e)
@@ -571,6 +582,12 @@ begin
     end;
     cxxeSizeofT: Result := 'st' + CxaMType(CxaETy[e]);
     cxxeSizeofE: Result := 'sz' + CxaMExpr(CxaEA[e]);
+    cxxeSizeofPack: Result := 'sZ' + CxaMExpr(CxaEA[e]);
+    cxxePackExp: Result := 'sp' + CxaMExpr(CxaEA[e]);
+    cxxeCond: begin
+      Result := 'qu';
+      for i := 0 to CxaListLen(CxaEList[e]) - 1 do Result := Result + CxaMExpr(CxaListAt(CxaEList[e], i));
+    end;
     cxxeCast:
       if CxaListLen(CxaEList[e]) = 1 then
         Result := CxaEOp[e] + CxaMType(CxaETy[e]) + CxaMExpr(CxaListAt(CxaEList[e], 0))
