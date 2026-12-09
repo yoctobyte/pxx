@@ -2070,13 +2070,39 @@ begin
 end;
 
 procedure CxsMember(n: Integer);
-var a, t, cls, d: Integer; name: AnsiString;
+var a, t, cls, d, c, m, depth: Integer; name: AnsiString;
 begin
   a := CtNA[n];
   CxsExpr(a);
   t := CtNType[a];
   if CtNIVal[n] = 1 then
   begin
+    { x->m on a class: (x.operator->())->m, applied again while the result
+      is still a class ([over.ref]; unique_ptr, __allocated_obj) }
+    depth := 0;
+    while CxsIsClassT(CtUnqual(CtNType[a])) and (depth < 16) do
+    begin
+      Inc(depth);
+      cls := CxsClassOf(CtUnqual(CtNType[a]));
+      CxsPrepClass(cls);
+      d := CpLookupIn(CtDInner[cls], 'operator->');
+      if d < 0 then begin CxsError(n, '`->` on a class without operator->'); Exit; end;
+      d := CxsResolveOrDie(n, CxsOverloadSet(d), CtList(0), a, -1, 'operator->');
+      if d < 0 then Exit;   { a failed SFINAE probe }
+      CxsMarkUsed(d);
+      c := CtNode(cnkCall, CtNTok[n]);
+      m := CtNode(cnkMember, CtNTok[n]);
+      CxsSetDone(m);
+      CxsMakeMember(m, a, d);
+      CtNA[c] := m;
+      CtNKid[c] := -1;
+      CtNDecl[c] := d;
+      CxsSetDone(c);
+      CxsSetFromDeclared(c, CxsCallRet(d));
+      CxsCallArgs(c, d, 0);
+      a := c;
+      CtNA[n] := a;
+    end;
     CxsDecay(a);
     t := CtUnqual(CtNType[a]);
     if not CxsIsPtr(t) then begin CxsError(n, '`->` on a non-pointer'); Exit; end;
