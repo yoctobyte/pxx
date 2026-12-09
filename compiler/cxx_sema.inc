@@ -2082,6 +2082,25 @@ begin
     CtNIVal[n] := 0;
   end;
   cls := CxsClassOf(CtUnqual(t));
+  { a destructor name: ~T for the class T denotes ([class.dtor]), its own
+    destructor when declared; otherwise (a scalar, an implicit destructor)
+    a pseudo-destructor call, of type void() (`((T *)0)->~T()` in
+    __do_is_destructible_impl's test) }
+  if Copy(CtNStr[n], 1, 1) = '~' then begin
+    d := -1;
+    if cls >= 0 then begin
+      CxsPrepClass(cls);
+      d := CpLookupIn(CtDInner[cls], '~' + CtDName[cls]);
+    end;
+    { in an unevaluated operand only the type matters: void() }
+    if (d >= 0) and (CxsUneval = 0) then CtNStr[n] := '~' + CtDName[cls]
+    else begin
+      CtNDecl[n] := -1;
+      CtNType[n] := CtTyFunc(CtTBuiltin[ctbVoid], -1, 0, 0, 0);
+      CtNCat[n] := ccLvalue;
+      Exit;
+    end;
+  end;
   if cls < 0 then begin CxsError(n, 'member access on a non-class (' + CtTypeStr(t) + ')'); Exit; end;
   name := CtNStr[n];
   CxsPrepClass(cls);

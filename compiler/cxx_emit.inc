@@ -901,6 +901,12 @@ var f, callee, obj, ft, cls: Integer; s, this_, tmp, dst, pre: AnsiString;
 begin
   f := CtNDecl[n];
   callee := CtNA[n];
+  { a pseudo-destructor call (p->~T() for a scalar T, or a class without a
+    declared destructor): no effect ([expr.prim.id.dtor]) }
+  if (callee >= 0) and (CtNKind[callee] = cnkMember) and (CtNDecl[callee] < 0) and
+     (Copy(CtNStr[callee], 1, 1) = '~') then begin
+    Result := '((void)0)'; Exit;
+  end;
   dst := CxgSretDst;
   CxgSretDst := '';
   pre := '';
