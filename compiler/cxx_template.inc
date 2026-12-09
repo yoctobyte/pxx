@@ -1574,7 +1574,7 @@ begin
 end;
 
 function CxiNode(n: Integer): Integer;
-var r, p, a, cnt, j, saved, e: Integer; name: AnsiString;
+var r, p, a, cnt, j, saved, e, q: Integer; name: AnsiString;
 begin
   Result := n;
   if n < 0 then Exit;
@@ -1680,6 +1680,13 @@ begin
   if CtNTArgs[n] >= 0 then CtNTArgs[r] := CxtSubstArgs(CtNTArgs[n]);
   { CtNQual: -1 none, -2 dependent (CtNType2), else the qualifying scope }
   if CtNQual[n] >= 0 then CtNQual[r] := CxiScope(CtNQual[n]) else CtNQual[r] := CtNQual[n];
+  { a dependent qualifier that substitution made a class or an enum
+    (nt<T>::d with T = int): the name is looked up in it }
+  if (CtNQual[r] = -2) and (CtNType2[r] >= 0) and not CxtDependent(CtNType2[r]) then begin
+    q := CtUnqual(CtNType2[r]);
+    if ((CtTKind[q] = ctkClass) or (CtTKind[q] = ctkEnum)) and (CtDInner[CtTDecl[q]] >= 0) then
+      CtNQual[r] := CtDInner[CtTDecl[q]];
+  end;
   if CtNScope[n] >= 0 then CtNScope[r] := CxiScope(CtNScope[n]);
   if CtNDecl[n] >= 0 then CtNDecl[r] := CxiDecl(CtNDecl[n]);
   case CtNKind[n] of

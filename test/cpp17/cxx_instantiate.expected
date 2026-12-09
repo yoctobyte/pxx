@@ -76,5 +76,13 @@ mem-initializers:
 typedef ptr : ptr(int)
 typedef out : char
 typedef rf : ref(int)
+== bw<int>
+type func(int) -> int
+param x : int
+parameter scope in the global scope
+compound
+  return
+    name d (qualified) -> var int const
+again TRUE
 == decl_only<int>
 refused: decl_only has no definition to instantiate

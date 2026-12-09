@@ -108,8 +108,13 @@ begin
   if CtNKind[n] = cnkIntLit then s := s + ' ' + CtIntS(CtNIVal[n]);
   if (CtNKind[n] = cnkSizeofPack) or (CtNKind[n] = cnkMemInit) then s := s + ' ' + CtNStr[n];
   if CtNKind[n] = cnkName then begin
-    d := CtLookup(sc, CtNStr[n]);
-    s := s + ' ' + CtNStr[n] + ' -> ';
+    if CtNQual[n] >= 0 then d := CtLookupHere(CtNQual[n], CtNStr[n])
+    else if CtNQual[n] = -2 then d := -1
+    else d := CtLookup(sc, CtNStr[n]);
+    s := s + ' ' + CtNStr[n];
+    if CtNQual[n] = -2 then s := s + ' (dependent qualifier)';
+    if CtNQual[n] >= 0 then s := s + ' (qualified)';
+    s := s + ' -> ';
     if d < 0 then s := s + 'unresolved' else s := s + DKind(CtDKind[d]) + ' ' + TyS(CtDType[d]);
   end;
   if CtNType[n] >= 0 then s := s + ' : ' + TyS(CtNType[n]);
@@ -325,6 +330,28 @@ begin
   WriteLn('== VB<int, char>');
   m := CtSFirst[CtDInner[inst]];
   while m >= 0 do begin WriteLn('typedef ', CtDName[m], ' : ', TyS(CtDType[m])); m := CtDNextInScope[m]; end;
+
+  { template<class T> struct nt { static const int d; };
+    template<class T> int bw(T x) { return nt<T>::d; }: the dependent
+    qualifier becomes nt<int>'s scope }
+  tS := Tmpl('nt');
+  pT := TP(cdkTTypeParm, 'T', 0, False);
+  box := CtDeclScoped(cdkClass, CtDInner[tS], 'nt', 0, cskClass);
+  CtDPattern[tS] := box;
+  m := CtDecl(cdkVar, CtDInner[box], 'd', 0); CtDType[m] := CtTyCv(i32, CtCvConst); CtDFlags[m] := cdfStatic;
+  x := tS;
+  tS := Tmpl('bw');
+  pT := TP(cdkTTypeParm, 'T', 0, False);
+  fS := CtDeclScoped(cdkFunc, CtDInner[tS], 'bw', 0, cskFunc);
+  CtDType[fS] := CtTyFunc(i32, L([CtTyTParam(pT)]), 0, 0, 0);
+  CtDPattern[tS] := fS;
+  ps := CtDInner[fS];
+  a := CtDecl(cdkParam, ps, 'x', 0); CtDType[a] := CtTyTParam(pT);
+  blk := CtScope(cskBlock, ps, -1);
+  a := Name('d'); CtNQual[a] := -2; CtNType2[a] := CtTySpecial(x, L([CtArg(1, CtTyTParam(pT), -1, -1, 0)]));
+  CtDBody[fS] := Kids(N(cnkCompound), [Ret(a)]);
+  CtNScope[CtDBody[fS]] := blk;
+  Show('bw<int>', CxtSpecialize(tS, L([CtArg(1, i32, -1, -1, 0)])));
 
   { a template without a definition }
   tS := Tmpl('decl_only');
