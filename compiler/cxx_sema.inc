@@ -2324,23 +2324,18 @@ end;
 
 { the main file's functions and namespace-scope variables, then whatever
   they use (headers' inline functions only when called) }
-procedure CxsAnalyze;
-var d, i, w: Integer;
+var
+  CxsWorkPos: Integer = 0;   { the worklist is analysed up to here }
+
+{ analyse everything marked used and not analysed yet; the emitter calls it
+  again, since emitting (an implicit constructor, a vtable) can use more }
+procedure CxsDrain;
+var d: Integer;
 begin
-  SetLength(CxsDone, CtNN_ + 1024);
-  SetLength(CxsUsed, CtDN + 1024);
-  for i := 0 to Length(CxsDone) - 1 do CxsDone[i] := False;
-  for i := 0 to Length(CxsUsed) - 1 do CxsUsed[i] := False;
-  CxsWorkN := 0;
-  for d := 0 to CtDN - 1 do
-    if ((CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkVar)) and (CtDBody[d] >= 0) and
-       (CtDTok[d] >= 0) and (CxTokFile[CtDTok[d]] = 0) and not CxsIsTemplated(d) then
-      CxsMarkUsed(d);
-  w := 0;
-  while w < CxsWorkN do
+  while CxsWorkPos < CxsWorkN do
   begin
-    d := CxsWork[w];
-    Inc(w);
+    d := CxsWork[CxsWorkPos];
+    Inc(CxsWorkPos);
     if CxsIsTemplated(d) then Continue;
     if (CtDKind[d] = cdkFunc) and (CtDBody[d] < 0) and (CtDPattern[d] >= 0) then
     begin
@@ -2355,4 +2350,20 @@ begin
             ((CtSKind[CtDScope[d]] = cskNamespace) or (CtSKind[CtDScope[d]] = cskClass)) then
       CxsVarInit(d);
   end;
+end;
+
+procedure CxsAnalyze;
+var d, i: Integer;
+begin
+  SetLength(CxsDone, CtNN_ + 1024);
+  SetLength(CxsUsed, CtDN + 1024);
+  for i := 0 to Length(CxsDone) - 1 do CxsDone[i] := False;
+  for i := 0 to Length(CxsUsed) - 1 do CxsUsed[i] := False;
+  CxsWorkN := 0;
+  for d := 0 to CtDN - 1 do
+    if ((CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkVar)) and (CtDBody[d] >= 0) and
+       (CtDTok[d] >= 0) and (CxTokFile[CtDTok[d]] = 0) and not CxsIsTemplated(d) then
+      CxsMarkUsed(d);
+  CxsWorkPos := 0;
+  CxsDrain;
 end;

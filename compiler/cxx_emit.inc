@@ -1681,6 +1681,29 @@ begin
   end;
 end;
 
+{ the Itanium key function rule: a polymorphic class's vtable and
+  type_info live with its key function, the first virtual function that is
+  neither pure nor inline. When that function has no body here, they are
+  another unit's (libstdc++'s for std::exception and family) }
+function CxgVtExternal(cls: Integer): Boolean;
+var d: Integer;
+begin
+  Result := False;
+  if (cls < 0) or (CtDInner[cls] < 0) or not CxbHasVptr(cls) then Exit;
+  d := CtSFirst[CtDInner[cls]];
+  while d >= 0 do
+  begin
+    if (CtDKind[d] = cdkFunc) and CxbIsVirtual(cls, d) and
+       ((CtDFlags[d] and (cdfPure or cdfInline or cdfDeleted or cdfDefaulted)) = 0) and
+       not CxgDefinedInClass(d) then
+    begin
+      Result := CtDBody[d] < 0;
+      Exit;
+    end;
+    d := CtDNextInScope[d];
+  end;
+end;
+
 { the Itanium type_info object of class cls (after those of its bases) }
 function CxgTypeinfo(cls: Integer): AnsiString;
 var sym, nm, body: AnsiString; bl, i, n, b, bc: Integer; virt: Boolean; flags: Int64;
@@ -1690,6 +1713,11 @@ begin
   Result := sym;
   if Pos(';' + sym + ';', CxgTiSeen) > 0 then Exit;
   CxgTiSeen := CxgTiSeen + ';' + sym + ';';
+  if CxgVtExternal(cls) then
+  begin
+    CxgStdExtern('extern char ' + sym + '[];', sym);
+    Exit;
+  end;
   bl := CtDBases[cls];
   n := CtListLen(bl);
   for i := 0 to n - 1 do CxgTypeinfo(CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])]);
@@ -1885,6 +1913,11 @@ begin
   Result := CxbVtableSymbol(cls);
   if Pos(';' + Result + ';', CxgVtSeen) > 0 then Exit;
   CxgVtSeen := CxgVtSeen + ';' + Result + ';';
+  if CxgVtExternal(cls) then
+  begin
+    CxgStdExtern('extern void *' + Result + '[];', Result);
+    Exit;
+  end;
   CxbErr := '';
   if not CxbVtable(cls) then CxsError(-1, 'no vtable for class ' + CtDName[cls] + ': ' + CxbErr);
   n := CxbVtN;
@@ -2407,7 +2440,7 @@ end;
 
 { C source for the analysed program }
 function CxgEmit: AnsiString;
-var d: Integer;
+var d, w: Integer;
 begin
   CxgTypes := ''; CxgProtos := ''; CxgGlobals := ''; CxgFuncs := ''; CxgFwd := '';
   CxgInits := '';
@@ -2420,27 +2453,20 @@ begin
                'void *_Znwm(unsigned long);' + #10 + 'void *_Znam(unsigned long);' + #10 +
                'void _ZdlPv(void *);' + #10 + 'void _ZdaPv(void *);' + #10 +
                '# 1 "' + CxFiles[0] + '"' + #10;
-  for d := 0 to CtDN - 1 do
+  { in worklist order; emitting can use more (an implicit constructor
+    calls a base's), so analyse and emit until nothing new turns up }
+  w := 0;
+  while True do
   begin
-    if not CxsIsUsed(d) then Continue;
+    CxsDrain;
+    if w >= CxsWorkN then Break;
+    d := CxsWork[w];
+    Inc(w);
     if CxsIsTemplated(d) then Continue;
-    if (CtDKind[d] = cdkFunc) and (CtDBody[d] >= 0) then CxgFunction(d);
-  end;
-  for d := 0 to CtDN - 1 do
-  begin
-    if not CxsIsUsed(d) then Continue;
-    if CxsIsTemplated(d) then Continue;
-    if CtDKind[d] = cdkVar then
-    begin
-      if (CtDScope[d] >= 0) and ((CtSKind[CtDScope[d]] = cskNamespace) or (CtSKind[CtDScope[d]] = cskClass)) then
-      begin
-        { a const static member with an in-class value is folded where used }
-        if (CxsMemberScopeClass(d) >= 0) and ((CtTCv[CtDType[d]] and CtCvConst) <> 0) and
-           (CtDBody[d] >= 0) and CtIsIntegral(CtUnqual(CtDType[d])) and
-           ((CtDFlags[d] and cdfDefined) = 0) and False then Continue;
-        CxgGlobal(d);
-      end;
-    end;
+    if (CtDKind[d] = cdkFunc) and (CtDBody[d] >= 0) then CxgFunction(d)
+    else if (CtDKind[d] = cdkVar) and (CtDScope[d] >= 0) and
+            ((CtSKind[CtDScope[d]] = cskNamespace) or (CtSKind[CtDScope[d]] = cskClass)) then
+      CxgGlobal(d);
   end;
   Result := '/* C++17 frontend output */' + #10 + CxgFwd + CxgTypes + CxgProtos + CxgGlobals + CxgFuncs;
   if CxgInits <> '' then

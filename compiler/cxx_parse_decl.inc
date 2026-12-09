@@ -1123,7 +1123,7 @@ end;
 { ---------------------------------------------------------------- declarations }
 
 function CpParseDeclaration: Integer;
-var n, last: Integer;
+var n, last, saveExt: Integer;
 begin
   Result := -1;
   CpSkipAttributes;
@@ -1142,8 +1142,11 @@ begin
   if CpIs('extern') and (CpPeekKind(1) = CXK_STR) then
   begin
     CpNext;
-    CpNext;   { "C" / "C++" }
-    Inc(CpExternC);
+    { "C" / "C++": extern "C++" (all of libstdc++'s <exception>) restores
+      C++ linkage inside an extern "C" too }
+    saveExt := CpExternC;
+    if Pos('C++', CpTok) > 0 then CpExternC := 0 else Inc(CpExternC);
+    CpNext;
     if CpIs('{') then
     begin
       CpNext;
@@ -1156,7 +1159,7 @@ begin
     end
     else
       CpParseDeclaration();
-    Dec(CpExternC);
+    CpExternC := saveExt;
     Exit;
   end;
   if CpIs('static_assert') or CpIs('_Static_assert') then
