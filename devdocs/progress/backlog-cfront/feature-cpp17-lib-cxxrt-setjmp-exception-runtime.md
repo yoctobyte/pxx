@@ -65,13 +65,39 @@ calls), copy relocations (type_info and vtable imports), .dynsym exports
 (interposition), and malloc returning NULL (bug-c-malloc-ends-the-program-
 instead-of-returning-null).
 
+## The frontend lowering (2026-12-09)
+
+compiler/cxx_eh.inc lowers --cxx17 onto this runtime, which
+CxgEhAddRuntime puts in front of the emitted C (preprocessed alone with
+PXX_CXXRT_FREESTANDING: no libc header, so nothing clashes):
+
+- every local with a destructor (class arrays too) is registered when
+  constructed and popped at scope exit; try/catch is a setjmp frame and a
+  catch_match chain; throw builds the object in place; `throw;` rethrows;
+- return leaves every try body and handler of the function, break and
+  continue those entered under the current CxgLoopId;
+- noexcept (plain, `(true)`, `throw()`) enters a guard frame with no
+  setjmp: an escaping throw terminates there, before any destructor runs,
+  as g++ does; noexcept(false) and other noexcept(expr) are not guarded;
+- type_info: classes are the trunk's (Itanium key-function rule for
+  library classes), enums and pointers ours, fundamentals libstdc++'s;
+- -fno-exceptions turns all of it off.
+
+Locals changed in a try body and read in its handler need no `volatile`:
+pxx keeps them in memory across setjmp, at -O2 as well (eh_more checks it).
+
+Rows, each equal to g++: cx17_eh_basics, cx17_eh_more, cx17_eh_noexcept
+(including the terminating run: stderr and exit status), cx17_eh_lib.
+
 ## Open
 
-- The frontend: emit the lowering, the program's type_info objects
-  (`__class_type_info`, `__si_class_type_info`, `__vmi_class_type_info`
-  vtables + 16) and per-type destructor thunks. Locals a handler reads after
-  the try body changed them must be `volatile`.
 - A throw crossing frames inside libstdc++.so skips their destructors
   (accepted in the plan).
-- -fno-exceptions builds (gcc itself) need none of this but `operator new`
-  and the `__throw_*` interposers, which then print and abort.
+- noexcept(expr) (ctfNoexceptExpr): guard it once sema evaluates the
+  expression.
+- Implicitly noexcept destructors are not guarded (a throwing destructor
+  outside an unwind propagates instead of terminating).
+- -fno-exceptions builds (gcc itself) prepend no runtime: operator new and
+  the __throw_* functions are libstdc++'s own, so a library error there is
+  a real C++ throw that nothing catches (terminate, as with g++
+  -fno-exceptions). Check this at the gcc milestone.
