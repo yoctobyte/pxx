@@ -102,6 +102,17 @@ const
   cxxeSizeofPack = 13; { sZ A: A is the pack (a template or function parameter) }
   cxxePackExp = 14;  { sp A: a pack expansion A... }
   cxxeCond    = 15;  { qu A B C: CxaEList = the three }
+  cxxeFold    = 16;  { CxaEVal 0 fl, 1 fr (A), 2 fL, 3 fR (A B, source order); CxaEOp = the operator code }
+  cxxeNew     = 17;  { nw / na <placement>* _ <type> (pi <args>* E | il <args>* E | E):
+                       CxaETy, CxaEA = placement list or -1, CxaEList = initializer or -1,
+                       CxaEVal bit 1 array, bit 2 braced }
+  cxxeDelete  = 18;  { dl / da A: CxaEVal 1 = delete[] }
+  cxxeThrow   = 19;  { tw A, or tr (A = -1) }
+  cxxeBraced  = 20;  { tl <type> <args>* E, or il <args>* E (CxaETy = -1): CxaEList }
+  cxxeAlignofT = 21; { at <type> }
+  cxxeAlignofE = 22; { az A }
+  cxxeNoexcept = 23; { nx A }
+  cxxeFloatLit = 24; { L <type> <hex of the IEEE bits> E: CxaEOp = the hex digits }
 
   cxaType  = 1;     { template argument kinds }
   cxaLit   = 2;     { an integer literal: CxaArgTy is the builtin type, CxaArgVal the value }
@@ -401,6 +412,30 @@ function CxaExPackExp(a: Integer): Integer;
 begin Result := CxaExNew(cxxePackExp); CxaEA[Result] := a; end;
 function CxaExCond(lst: Integer): Integer;
 begin Result := CxaExNew(cxxeCond); CxaEList[Result] := lst; end;
+function CxaExFold(kind: Integer; const op: AnsiString; a, b: Integer): Integer;
+begin Result := CxaExNew(cxxeFold); CxaEVal[Result] := kind; CxaEOp[Result] := op; CxaEA[Result] := a; CxaEB[Result] := b; end;
+function CxaExNewE(t, placement, init: Integer; isArray, braced: Boolean): Integer;
+begin
+  Result := CxaExNew(cxxeNew); CxaETy[Result] := t; CxaEA[Result] := placement; CxaEList[Result] := init;
+  CxaEVal[Result] := Ord(isArray) or (Ord(braced) * 2);
+end;
+function CxaExDelete(a: Integer; isArray: Boolean): Integer;
+begin Result := CxaExNew(cxxeDelete); CxaEA[Result] := a; CxaEVal[Result] := Ord(isArray); end;
+function CxaExThrow(a: Integer): Integer;
+begin Result := CxaExNew(cxxeThrow); CxaEA[Result] := a; end;
+{ T{args} (t >= 0) or a bare {args} (t = -1) }
+function CxaExBraced(t, args: Integer): Integer;
+begin Result := CxaExNew(cxxeBraced); CxaETy[Result] := t; CxaEList[Result] := args; end;
+function CxaExAlignofType(t: Integer): Integer;
+begin Result := CxaExNew(cxxeAlignofT); CxaETy[Result] := t; end;
+function CxaExAlignofExpr(a: Integer): Integer;
+begin Result := CxaExNew(cxxeAlignofE); CxaEA[Result] := a; end;
+function CxaExNoexcept(a: Integer): Integer;
+begin Result := CxaExNew(cxxeNoexcept); CxaEA[Result] := a; end;
+{ hex: the value's IEEE bits as lowercase hex digits, high first (g++ writes
+  16 for a double, 8 for a float) }
+function CxaExFloatLit(t: Integer; const hex: AnsiString): Integer;
+begin Result := CxaExNew(cxxeFloatLit); CxaETy[Result] := t; CxaEOp[Result] := hex; end;
 function CxaExCast(const code: AnsiString; t, args: Integer): Integer;
 begin Result := CxaExNew(cxxeCast); CxaEOp[Result] := code; CxaETy[Result] := t; CxaEList[Result] := args; end;
 
@@ -584,6 +619,38 @@ begin
     cxxeSizeofE: Result := 'sz' + CxaMExpr(CxaEA[e]);
     cxxeSizeofPack: Result := 'sZ' + CxaMExpr(CxaEA[e]);
     cxxePackExp: Result := 'sp' + CxaMExpr(CxaEA[e]);
+    cxxeFold: begin
+      case CxaEVal[e] of
+        0: Result := 'fl'; 1: Result := 'fr'; 2: Result := 'fL';
+      else
+        Result := 'fR';
+      end;
+      Result := Result + CxaEOp[e] + CxaMExpr(CxaEA[e]);
+      if CxaEVal[e] >= 2 then Result := Result + CxaMExpr(CxaEB[e]);
+    end;
+    cxxeNew: begin
+      if (CxaEVal[e] and 1) <> 0 then Result := 'na' else Result := 'nw';
+      for i := 0 to CxaListLen(CxaEA[e]) - 1 do Result := Result + CxaMExpr(CxaListAt(CxaEA[e], i));
+      Result := Result + '_' + CxaMType(CxaETy[e]);
+      { the initializer's E ends the expression; without one, an E of its own }
+      if CxaEList[e] >= 0 then begin
+        if (CxaEVal[e] and 2) <> 0 then Result := Result + 'il' else Result := Result + 'pi';
+        for i := 0 to CxaListLen(CxaEList[e]) - 1 do Result := Result + CxaMExpr(CxaListAt(CxaEList[e], i));
+        Result := Result + 'E';
+      end else
+        Result := Result + 'E';
+    end;
+    cxxeDelete: if CxaEVal[e] = 1 then Result := 'da' + CxaMExpr(CxaEA[e]) else Result := 'dl' + CxaMExpr(CxaEA[e]);
+    cxxeThrow: if CxaEA[e] < 0 then Result := 'tr' else Result := 'tw' + CxaMExpr(CxaEA[e]);
+    cxxeBraced: begin
+      if CxaETy[e] >= 0 then Result := 'tl' + CxaMType(CxaETy[e]) else Result := 'il';
+      for i := 0 to CxaListLen(CxaEList[e]) - 1 do Result := Result + CxaMExpr(CxaListAt(CxaEList[e], i));
+      Result := Result + 'E';
+    end;
+    cxxeAlignofT: Result := 'at' + CxaMType(CxaETy[e]);
+    cxxeAlignofE: Result := 'az' + CxaMExpr(CxaEA[e]);
+    cxxeNoexcept: Result := 'nx' + CxaMExpr(CxaEA[e]);
+    cxxeFloatLit: Result := 'L' + CxaMType(CxaETy[e]) + CxaEOp[e] + 'E';
     cxxeCond: begin
       Result := 'qu';
       for i := 0 to CxaListLen(CxaEList[e]) - 1 do Result := Result + CxaMExpr(CxaListAt(CxaEList[e], i));
@@ -854,7 +921,8 @@ begin
     cxtTParam:  if CxaTSub[t] = 0 then Result := 'T_'
                 else Result := 'T' + CxaIntStr(CxaTSub[t] - 1) + '_';
     cxtDecltype:
-      case CxaEKind[CxaTSub[t]] of
+      if CxaTCode[t] = 'T' then Result := 'DT' + CxaMExpr(CxaTSub[t]) + 'E'
+      else case CxaEKind[CxaTSub[t]] of
         cxxeFParam, cxxeName, cxxeScoped, cxxeMember: Result := 'Dt' + CxaMExpr(CxaTSub[t]) + 'E';
       else
         Result := 'DT' + CxaMExpr(CxaTSub[t]) + 'E';

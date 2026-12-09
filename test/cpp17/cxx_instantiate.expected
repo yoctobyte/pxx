@@ -41,6 +41,19 @@ compound
   return
     name t -> var int
 again TRUE
+== lsum<int, long>
+type func(int, long) -> long
+param a#0 : int
+param a#1 : long
+parameter scope in the global scope
+compound
+  return
+    binary -
+      binary -
+        int 1 : int
+        name a#0 -> param int
+      name a#1 -> param long
+again TRUE
 == <Ts*..., Ns..., N, double>
 type ptr(int)
 type ptr(long)

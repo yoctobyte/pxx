@@ -38,9 +38,32 @@ template <class T> auto g7(T *p) -> decltype(p->x) { return 0; }
 template <class T> auto g8(T t) -> decltype(static_cast<long>(t)) { return 0; }
 template <class T> auto g9(T t) -> decltype(t ? 1 : 2) { return 0; }
 template <class T> auto g10(T t) -> decltype(t[0]) { return t[0]; }
+struct P { int a; int b; };
+template <class... Ts> auto k1(Ts... a) -> decltype((a + ...)) { return (a + ...); }
+template <class... Ts> auto k2(Ts... a) -> decltype((... + a)) { return (... + a); }
+template <class... Ts> auto k3(Ts... a) -> decltype((a + ... + 0)) { return (a + ... + 0); }
+template <class... Ts> auto k4(Ts... a) -> decltype((0 + ... + a)) { return (0 + ... + a); }
+template <class T> auto k5(T t) -> decltype(new T(t)) { return new T(t); }
+template <class T> auto k6(T *p) -> decltype(delete p) { delete p; }
+template <class T> auto k7(T t) -> decltype(throw t) { throw t; }
+template <class T> auto k8(T t) -> decltype(T{t}) { return T{t}; }
+template <class T> auto k9(T t) -> decltype(P{t, t}) { return P{t, t}; }
+template <class T> auto k10(T t) -> decltype(new T[3]) { return new T[3]; }
+template <class T> auto k11(T t) -> decltype(t = t) { return t; }
+template <class T> auto k12(T t) -> decltype(t++) { return t; }
+template <class T> auto k13(T t) -> decltype(++t) { return t; }
+template <class T> auto k14(T t) -> decltype((t, 1)) { return 1; }
+template <class T> auto k15(T t) -> decltype(sizeof(t)) { return 0; }
+template <class T> auto k16(T t) -> decltype(alignof(T)) { return 0; }
+template <class T> auto k17(T t) -> decltype(noexcept(t)) { return 0; }
+template <class T> auto k18(T t) -> decltype((t)) { return t; }
+template <class T> auto k19(T t) -> decltype(t + 1.5) { return 0; }
+template <class T> auto k20(T t) -> decltype(t + true) { return 0; }
 void use() {
   HT h; int i = 0;
   S s; int a[2] = {0, 0};
   g1(1); g2(1); g3(L<int *, char *>()); g4(1, 2); g5(1); g6(s); g7(&s); g8(1); g9(1); g10(a);
+  k1(1, 2); k2(1, 2); k3(1, 2); k4(1, 2); k5(1); k6(&i); k7(1); k8(1); k9(1); k10(1);
+  k11(1); k12(1); k13(1); k14(1); k15(1); k16(1); k17(1); k18(1); k19(1); k20(1);
   f1(1); f2(1); f3(1, 2.0); f4(h); f5(1); f6(1); f7(1); f8(h); f9('c'); f10<2>(Arr<3>()); f11(1); f12(&i); f13(1); f14(1, 2);
 }

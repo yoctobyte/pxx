@@ -1537,6 +1537,19 @@ begin
   end;
   { a fold expression: its chain of binary operations }
   if CtNKind[n] = cnkFold then begin
+    { ( I op ... op E ): the parser keeps the source order, so the pack is B }
+    if (CtNIVal[n] <> 1) and (CtNB[n] >= 0) and (CxiNodePackLen(CtNA[n]) < 0) then begin
+      cnt := CxiNodePackLen(CtNB[n]);
+      if cnt >= 0 then begin
+        Result := CxiNode(CtNA[n]);
+        for j := 0 to cnt - 1 do begin
+          CxtPackIdx := j; e := CxiNode(CtNB[n]); CxtPackIdx := -1;
+          Result := CxiBin(CtNOp[n], Result, e, CtNTok[n]);
+        end;
+        CxiCurScope := saved;
+        Exit;
+      end;
+    end;
     cnt := CxiNodePackLen(CtNA[n]);
     if cnt >= 0 then begin
       Result := -1;

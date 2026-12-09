@@ -219,6 +219,21 @@ begin
   while (m >= 0) and (CtDName[m] <> 'get') do m := CtDNextInScope[m];
   Show('Box<int>::get', m);
 
+  { template<class... Ts> long lsum(Ts... a) { return (1 - ... - a); }: a binary
+    left fold, which the parser keeps in source order (A = 1, B = a) }
+  tSum := Tmpl('lsum');
+  pTs := TP(cdkTTypeParm, 'Ts', 0, True);
+  fSum := CtDeclScoped(cdkFunc, CtDInner[tSum], 'lsum', 0, cskFunc);
+  CtDType[fSum] := CtTyFunc(i64, L([CtTyPack(CtTyTParam(pTs))]), 0, 0, 0);
+  CtDPattern[tSum] := fSum;
+  ps := CtDInner[fSum];
+  a := CtDecl(cdkParam, ps, 'a', 0); CtDType[a] := CtTyPack(CtTyTParam(pTs));
+  blk := CtScope(cskBlock, ps, -1);
+  fold := N(cnkFold); CtNOp[fold] := '-'; CtNA[fold] := Lit(1); CtNB[fold] := Name('a');
+  CtDBody[fSum] := Kids(N(cnkCompound), [Ret(fold)]);
+  CtNScope[CtDBody[fSum]] := blk;
+  Show('lsum<int, long>', CxtSpecialize(tSum, L([CtArg(4, L([CtArg(1, i32, -1, -1, 0), CtArg(1, i64, -1, -1, 0)]), -1, -1, 0)])));
+
   { template argument lists: Ts*..., Ns... and N under Ts = {int, long}, Ns = {1, 2}, N = 7 }
   tS := Tmpl('args');
   pTs := TP(cdkTTypeParm, 'Ts', 0, True);

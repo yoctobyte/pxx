@@ -113,7 +113,44 @@ begin
   Result := Name('value'); CtNQual[Result] := -2; CtNType2[Result] := CtTySpecial(tmIsInt, L([TA(T)]));
 end;
 
-var T, U, c, e, stdNs, tmL, st: Integer; f: array[1..14] of Integer; g: array[1..10] of Integer;
+var T, U, c, e, stdNs, tmL, st, sp: Integer; f: array[1..14] of Integer; g: array[1..10] of Integer;
+  k: array[1..20] of Integer;
+
+function Fold(const op: AnsiString; a, b, left: Integer): Integer;
+begin
+  Result := N(cnkFold); CtNOp[Result] := op; CtNA[Result] := a; CtNB[Result] := b; CtNIVal[Result] := left;
+end;
+
+{ ( e ): the parser's parenthesized marker }
+function Paren(e: Integer): Integer;
+begin
+  Result := N(cnkComma); CtNA[Result] := -1; CtNB[Result] := e;
+end;
+
+function Kid1(kind, a: Integer): Integer;
+begin
+  Result := N(kind); CtNA[Result] := a;
+end;
+
+function WithKids(n: Integer; const ks: array of Integer): Integer;
+var i, last: Integer;
+begin
+  last := -1;
+  for i := 0 to High(ks) do CtAddKid(n, ks[i], last);
+  Result := n;
+end;
+
+{ template <class T> auto name(T t) -> decltype(body) }
+procedure OneT(i: Integer; const name: AnsiString);
+begin
+  k[i] := Tmpl(name); T := TP('T', 0); Fn; Param('t', T);
+end;
+
+{ template <class... Ts> auto name(Ts... a) -> decltype(fold) }
+procedure PackFn(i: Integer; const name: AnsiString);
+begin
+  k[i] := Tmpl(name); T := TPack('Ts', 0); Fn; Param('a', CtTyPack(T));
+end;
 begin
   CtReset;
   i32 := CtTBuiltin[ctbInt]; i64 := CtTBuiltin[ctbLong]; dbl := CtTBuiltin[ctbDouble];
@@ -211,6 +248,43 @@ begin
   g[10] := Tmpl('g10'); T := TP('T', 0); Fn; Param('t', T);
   e := N(cnkIndex); CtNA[e] := Name('t'); CtNB[e] := Lit(0);
   Sig(DT(e), [T]);
+
+  sp := CtDeclScoped(cdkClass, CtGlobal, 'P', 0, cskClass);
+  PackFn(1, 'k1'); Sig(DT(Fold('+', Name('a'), -1, 0)), [CtTyPack(T)]);
+  PackFn(2, 'k2'); Sig(DT(Fold('+', Name('a'), -1, 1)), [CtTyPack(T)]);
+  PackFn(3, 'k3'); Sig(DT(Fold('+', Name('a'), Lit(0), 0)), [CtTyPack(T)]);
+  PackFn(4, 'k4'); Sig(DT(Fold('+', Lit(0), Name('a'), 0)), [CtTyPack(T)]);
+  { new T(t) }
+  OneT(5, 'k5'); e := WithKids(N(cnkNew), [Name('t')]); CtNType2[e] := T; CtNIVal[e] := 1;
+  Sig(DT(e), [T]);
+  { delete p }
+  k[6] := Tmpl('k6'); T := TP('T', 0); Fn; Param('p', CtTyPtr(T));
+  Sig(DT(Kid1(cnkDelete, Name('p'))), [CtTyPtr(T)]);
+  OneT(7, 'k7'); Sig(DT(Kid1(cnkThrow, Name('t'))), [T]);
+  { T{t} and P{t, t}: a functional cast whose one kid is the braced list }
+  OneT(8, 'k8'); e := WithKids(N(cnkCast), [WithKids(N(cnkInitList), [Name('t')])]); CtNIVal[e] := 5; CtNType[e] := T;
+  Sig(DT(e), [T]);
+  OneT(9, 'k9'); e := WithKids(N(cnkCast), [WithKids(N(cnkInitList), [Name('t'), Name('t')])]); CtNIVal[e] := 5;
+  CtNType[e] := CtTyClass(sp);
+  Sig(DT(e), [T]);
+  { new T[3] }
+  OneT(10, 'k10'); e := N(cnkNew); CtNType2[e] := T; CtNA[e] := Lit(3); Sig(DT(e), [T]);
+  OneT(11, 'k11'); e := N(cnkAssign); CtNOp[e] := '='; CtNA[e] := Name('t'); CtNB[e] := Name('t'); Sig(DT(e), [T]);
+  OneT(12, 'k12'); e := Un('++', Name('t')); CtNIVal[e] := 1; Sig(DT(e), [T]);
+  OneT(13, 'k13'); Sig(DT(Un('++', Name('t'))), [T]);
+  { decltype((t, 1)) }
+  OneT(14, 'k14'); e := N(cnkComma); CtNA[e] := Name('t'); CtNB[e] := Lit(1); Sig(DT(Paren(e)), [T]);
+  OneT(15, 'k15'); Sig(DT(Kid1(cnkSizeof, Name('t'))), [T]);
+  OneT(16, 'k16'); e := N(cnkAlignof); CtNType2[e] := T; Sig(DT(e), [T]);
+  OneT(17, 'k17'); Sig(DT(Kid1(cnkNoexcept, Name('t'))), [T]);
+  { decltype((t)) }
+  OneT(18, 'k18'); Sig(DT(Paren(Name('t'))), [T]);
+  OneT(19, 'k19'); e := N(cnkFloatLit); CtNFVal[e] := 1.5; CtNType[e] := dbl; Sig(DT(Bin('+', Name('t'), e)), [T]);
+  OneT(20, 'k20'); e := N(cnkBoolLit); CtNIVal[e] := 1; Sig(DT(Bin('+', Name('t'), e)), [T]);
+
+  Show(k[1], L([PackA([i32, i32])])); Show(k[2], L([PackA([i32, i32])]));
+  Show(k[3], L([PackA([i32, i32])])); Show(k[4], L([PackA([i32, i32])]));
+  for c := 5 to 20 do Show(k[c], L([TA(i32)]));
 
   Show(g[1], L([TA(i32)])); Show(g[2], L([TA(i32)])); Show(g[3], L([PackA([i32, ch])]));
   Show(g[4], L([PackA([i32, i32])])); Show(g[5], L([PackA([i32])])); Show(g[6], L([TA(CtTyClass(st))]));

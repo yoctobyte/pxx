@@ -131,6 +131,69 @@ begin
   end;
 end;
 
+{ does expression n mention a parameter pack (a function parameter pack,
+  a template parameter pack)? Decides which side of a binary fold is the pack }
+function CxbMentionsPack(n: Integer): Boolean;
+var d, k: Integer;
+begin
+  Result := False;
+  if n < 0 then Exit;
+  if CtNKind[n] = cnkName then begin
+    d := CtNDecl[n];
+    if (d < 0) and (CtNQual[n] = -1) and (CxbExprScope >= 0) then d := CtLookup(CxbExprScope, CtNStr[n]);
+    if d >= 0 then
+      Result := ((CtDKind[d] = cdkParam) and (CtDType[d] >= 0) and (CtTKind[CtDType[d]] = ctkPack)) or
+                (((CtDKind[d] = cdkTTypeParm) or (CtDKind[d] = cdkTValueParm)) and ((CtDFlags[d] and cdfPack) <> 0));
+    Exit;
+  end;
+  if CtNKind[n] = cnkPackExpand then Exit;   { already expanded }
+  Result := CxbMentionsPack(CtNA[n]) or CxbMentionsPack(CtNB[n]) or CxbMentionsPack(CtNC[n]);
+  k := CtNKid[n];
+  while (k >= 0) and not Result do begin Result := CxbMentionsPack(k); k := CtNNext[k]; end;
+end;
+
+{ a double's (or, isFloat, a float's) IEEE bits as lowercase hex, as g++
+  writes a floating literal in a mangled name: 1.5 -> 3ff8000000000000.
+  Normal numbers and zero. }
+function CxbFloatHex(v: Double; isFloat: Boolean): AnsiString;
+const digs = '0123456789abcdef';
+var bits: Int64; m: Double; e, i, nd, top: Integer; neg: Boolean;
+begin
+  neg := v < 0;
+  if neg then m := -v else m := v;
+  bits := 0;
+  if m <> 0 then begin
+    e := 0;
+    while m >= 2 do begin m := m / 2; e := e + 1; end;
+    while m < 1 do begin m := m * 2; e := e - 1; end;
+    m := m - 1;
+    if isFloat then bits := (Int64(e + 127) shl 23) or Round(m * 8388608.0)
+    else bits := (Int64(e + 1023) shl 52) or Round(m * 4503599627370496.0);
+  end;
+  { the sign bit is the top digit's 8, added without shifting a negative }
+  if isFloat then nd := 8 else nd := 16;
+  Result := '';
+  for i := 1 to nd do begin
+    top := bits and 15;
+    if (i = nd) and neg then top := top + 8;
+    Result := digs[top + 1] + Result;
+    bits := bits div 16;
+  end;
+end;
+
+{ the AST children of n as a list of ABI expressions }
+function CxbExpr(n: Integer): Integer; forward;
+function CxbKidExprs(n: Integer): Integer;
+var k, i, l: Integer;
+begin
+  i := 0; k := CtNKid[n];
+  while k >= 0 do begin i := i + 1; k := CtNNext[k]; end;
+  l := CxaList(i);
+  i := 0; k := CtNKid[n];
+  while k >= 0 do begin CxaListSet(l, i, CxbExpr(k)); i := i + 1; k := CtNNext[k]; end;
+  Result := l;
+end;
+
 { the ABI expression for AST expression n (a decltype operand or a template
   argument in a dependent signature) }
 function CxbExpr(n: Integer): Integer;
@@ -138,6 +201,53 @@ var d, k, l, i, t: Integer; op: AnsiString;
 begin
   Result := -1;
   case CtNKind[n] of
+    cnkFloatLit: begin
+      t := CtNType[n];
+      if t < 0 then t := CtTBuiltin[ctbDouble];
+      Result := CxaExFloatLit(CxbType(t), CxbFloatHex(CtNFVal[n], (CtTKind[t] = ctkBuiltin) and (CtTB[t] = ctbFloat)));
+    end;
+    cnkFold: begin
+      op := CxaOpCode(CtNOp[n], 2);
+      if op = '' then begin CxbErr := 'fold over ' + CtNOp[n]; op := '?'; end;
+      if CtNIVal[n] = 1 then Result := CxaExFold(0, op, CxbExpr(CtNA[n]), -1)          { ( ... op e ) }
+      else if CtNB[n] < 0 then Result := CxaExFold(1, op, CxbExpr(CtNA[n]), -1)        { ( e op ... ) }
+      else if CxbMentionsPack(CtNA[n]) then
+        Result := CxaExFold(3, op, CxbExpr(CtNA[n]), CxbExpr(CtNB[n]))                  { ( e op ... op i ) }
+      else
+        Result := CxaExFold(2, op, CxbExpr(CtNA[n]), CxbExpr(CtNB[n]));                 { ( i op ... op e ) }
+    end;
+    cnkNew: begin
+      t := CxbType(CtNType2[n]);
+      if CtNA[n] >= 0 then begin
+        if CtNKind[CtNA[n]] = cnkIntLit then t := CxaTyArray(CtNIVal[CtNA[n]], t)
+        else CxbErr := 'new of an array with a dependent bound in a signature';
+      end;
+      l := -1;
+      if ((CtNIVal[n] and 4) <> 0) and (CtNList[n] >= 0) then l := CxbKidExprs(CtNList[n]);
+      k := -1;
+      if (CtNIVal[n] and 3) <> 0 then begin
+        if ((CtNIVal[n] and 2) <> 0) and (CtNKid[n] >= 0) and (CtNKind[CtNKid[n]] = cnkInitList) and
+           (CtNNext[CtNKid[n]] < 0) then k := CxbKidExprs(CtNKid[n])
+        else k := CxbKidExprs(n);
+      end;
+      Result := CxaExNewE(t, l, k, CtNA[n] >= 0, (CtNIVal[n] and 2) <> 0);
+    end;
+    cnkDelete: Result := CxaExDelete(CxbExpr(CtNA[n]), CtNIVal[n] = 1);
+    cnkThrow: if CtNA[n] < 0 then Result := CxaExThrow(-1) else Result := CxaExThrow(CxbExpr(CtNA[n]));
+    cnkInitList: Result := CxaExBraced(-1, CxbKidExprs(n));
+    cnkComma:
+      { a parenthesized marker (A = -1) is the expression itself }
+      if CtNA[n] < 0 then Result := CxbExpr(CtNB[n])
+      else Result := CxaExBinary('cm', CxbExpr(CtNA[n]), CxbExpr(CtNB[n]));
+    cnkAssign: begin
+      op := CxaOpCode(CtNOp[n], 2);
+      if op = '' then begin CxbErr := 'operator ' + CtNOp[n] + ' in an expression'; op := '?'; end;
+      Result := CxaExBinary(op, CxbExpr(CtNA[n]), CxbExpr(CtNB[n]));
+    end;
+    cnkAlignof:
+      if CtNA[n] >= 0 then Result := CxaExAlignofExpr(CxbExpr(CtNA[n]))
+      else Result := CxaExAlignofType(CxbType(CtNType2[n]));
+    cnkNoexcept: Result := CxaExNoexcept(CxbExpr(CtNA[n]));
     cnkIntLit, cnkCharLit, cnkBoolLit: begin
       t := CtNType[n];
       if t < 0 then begin
@@ -209,6 +319,14 @@ begin
       else
         op := 'cv';
       end;
+      if (CtNIVal[n] = 5) and (CtNA[n] < 0) then begin
+        { T(args) / T{args}: the parser keeps the operands as kids }
+        if (CtNKid[n] >= 0) and (CtNKind[CtNKid[n]] = cnkInitList) and (CtNNext[CtNKid[n]] < 0) then
+          Result := CxaExBraced(CxbType(CtNType[n]), CxbKidExprs(CtNKid[n]))
+        else
+          Result := CxaExCast('cv', CxbType(CtNType[n]), CxbKidExprs(n));
+        Exit;
+      end;
       l := CxaList(1); CxaListSet(l, 0, CxbExpr(CtNA[n]));
       Result := CxaExCast(op, CxbType(CtNType[n]), l);
     end;
@@ -277,7 +395,13 @@ begin
     ctkClass, ctkEnum: r := CxaTyNamed(CxbDeclName(CtTDecl[t]));
     ctkMemPtr: r := CxaTyMemPtr(CxbType(CtTSub2[t]), CxbType(CtTSub[t]));
     ctkTParam: r := CxaTyTParam(CtDIndex[CtTDecl[t]]);
-    ctkDecltype: r := CxaTyDecltype(CxbExpr(CtTN[t]));
+    ctkDecltype:
+      if (CtNKind[CtTN[t]] = cnkComma) and (CtNA[CtTN[t]] < 0) then begin
+        { decltype((e)): parenthesized, so never the Dt of an id-expression }
+        r := CxaTyDecltype(CxbExpr(CtNB[CtTN[t]]));
+        CxaTCode[r] := 'T';
+      end else
+        r := CxaTyDecltype(CxbExpr(CtTN[t]));
     ctkDependent: begin
       { typename Q::name: a member of a class name is a nested name; of a
         template parameter or decltype, N <Q> <name> E }
