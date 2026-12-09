@@ -4663,9 +4663,12 @@ begin
 end;
 
 { Does the line end, outside a string or character literal, with the name
-  of a function-like macro (its arguments may start on the next line)? }
+  of a function-like macro (its arguments may start on the next line)? An
+  object-like macro whose replacement ends in such a name counts too: gcc's
+  target.def writes `DEFHOOK_UNDOC` at a line's end, `#define DEFHOOK_UNDOC
+  DEFHOOK`, and the arguments on the lines below. }
 function CPLineEndsWithFnMacro(const line: AnsiString): Boolean;
-var i, a, e, mi: Integer; inStr, inCh: Boolean; c: Char;
+var i, a, e, mi, depth: Integer; inStr, inCh: Boolean; c: Char;
 begin
   Result := False;
   inStr := False; inCh := False; i := 1;
@@ -4686,6 +4689,18 @@ begin
   while (a > 1) and CPIsIdentChar(line[a - 1]) do Dec(a);
   if not CPIsIdentStart(line[a]) then Exit;
   mi := CPFindMacro(line, a, e);
+  depth := 0;
+  while (mi >= 0) and not CPMFunction[mi] and (depth < 16) do
+  begin
+    e := CPMValueOff[mi] + CPMValueLen[mi] - 1;
+    while (e >= CPMValueOff[mi]) and (CPrepChars[e] in [' ', #9]) do Dec(e);
+    if (e < CPMValueOff[mi]) or not CPIsIdentChar(CPrepChars[e]) then Exit;
+    a := e;
+    while (a > CPMValueOff[mi]) and CPIsIdentChar(CPrepChars[a - 1]) do Dec(a);
+    if not CPIsIdentStart(CPrepChars[a]) then Exit;
+    mi := CPFindMacroPool(a, e - a + 1);
+    Inc(depth);
+  end;
   Result := (mi >= 0) and CPMFunction[mi];
 end;
 
