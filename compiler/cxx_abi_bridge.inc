@@ -435,6 +435,26 @@ end;
 
 { the CxaName of the scope s: -1 for the global namespace; a function body
   (any block inside it) is that function's cxnLocal node }
+{ the function type that encodes f as the context of its local entities.
+  A template specialization: the pattern's (its encoding writes the return
+  type). Otherwise the parameters with a void return: the encoding has no
+  return type, and a deduced return type may be a closure declared in f
+  itself (auto adder(int k) { return [k](int x) {...}; }), which needs
+  this very scope to be named. }
+function CxbPatternOf(d: Integer): Integer; forward;
+
+function CxbLocalFnType(f: Integer): Integer;
+var pat, t: Integer;
+begin
+  pat := CxbPatternOf(f);
+  if pat <> f then begin Result := CxbType(CtDType[pat]); Exit; end;
+  t := CtDType[f];
+  Result := CxaTyFunc(CxaTyBuiltin('v'), CxbTypeList(CtTList[t]), (CtTFlags[t] and ctfVariadic) <> 0);
+  CxaTRefQ[Result] := CtTRefQ[t];
+  CxaTNoexcept[Result] := (CtTFlags[t] and ctfNoexcept) <> 0;
+  CxaTCV[Result] := CtTCv[t];
+end;
+
 function CxbScopeName(s: Integer): Integer;
 var o, f: Integer;
 begin
@@ -448,7 +468,7 @@ begin
     CxbGrow;
     Result := CxbMemoGet(CxbLocalMemo, f);
     if Result < 0 then begin
-      Result := CxaLocalScope(CxbDeclName(f), CxbType(CtDType[f]));
+      Result := CxaLocalScope(CxbDeclName(f), CxbLocalFnType(f));
       CxbLocalMemo[f] := Result;
     end;
     Exit;

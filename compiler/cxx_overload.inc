@@ -586,8 +586,124 @@ begin
     Result := CxtMoreSpecialized(CtDPattern[da], CtDPattern[db], na);
 end;
 
+{ ---- redeclared function templates ----
+  `template<class R> void f(R);` then `template<class R> void f(R a) {}`
+  (libstdc++'s bits/algorithmfwd.h, then the definition) are one template.
+  The parser makes two decls; lookup finds both. They are the same when the
+  name, scope and template parameter kinds match and the signatures match
+  position by position (the parameter names may differ). }
+
+function CxoNodeEqPos(a, b, sa, sb: Integer): Boolean; forward;
+
+{ types t (in template ta) and u (in tb) equal, a template parameter
+  compared by its depth and position }
+function CxoTypeEqPos(t, u, sa, sb: Integer): Boolean;
+var i, x, y: Integer;
+begin
+  Result := t = u;
+  if Result or (t < 0) or (u < 0) then Exit;
+  Result := False;
+  if (CtTKind[t] <> CtTKind[u]) or (CtTCv[t] <> CtTCv[u]) then Exit;
+  case CtTKind[t] of
+    ctkTParam: Result := (CtDIndex[CtTDecl[t]] = CtDIndex[CtTDecl[u]]) and (CtDDepth[CtTDecl[t]] = CtDDepth[CtTDecl[u]]) and
+                         (CtDKind[CtTDecl[t]] = CtDKind[CtTDecl[u]]);
+    ctkPtr, ctkLRef, ctkRRef, ctkPack: Result := CxoTypeEqPos(CtTSub[t], CtTSub[u], sa, sb);
+    ctkArray: Result := (CtTN[t] = CtTN[u]) and CxoTypeEqPos(CtTSub[t], CtTSub[u], sa, sb);
+    ctkMemPtr: Result := CxoTypeEqPos(CtTSub[t], CtTSub[u], sa, sb) and CxoTypeEqPos(CtTSub2[t], CtTSub2[u], sa, sb);
+    ctkFunc: begin
+      if (CtTRefQ[t] <> CtTRefQ[u]) or (CtTFlags[t] <> CtTFlags[u]) or
+         (CtListLen(CtTList[t]) <> CtListLen(CtTList[u])) or not CxoTypeEqPos(CtTSub[t], CtTSub[u], sa, sb) then Exit;
+      for i := 0 to CtListLen(CtTList[t]) - 1 do
+        if not CxoTypeEqPos(CtListAt(CtTList[t], i), CtListAt(CtTList[u], i), sa, sb) then Exit;
+      Result := True;
+    end;
+    ctkSpecial, ctkDependent, ctkTrait: begin
+      if (CtTDecl[t] <> CtTDecl[u]) or (CtTName[t] <> CtTName[u]) then Exit;
+      if (CtTKind[t] = ctkDependent) and not CxoTypeEqPos(CtTSub[t], CtTSub[u], sa, sb) then Exit;
+      if CtListLen(CtTList[t]) <> CtListLen(CtTList[u]) then Exit;
+      for i := 0 to CtListLen(CtTList[t]) - 1 do begin
+        x := CtListAt(CtTList[t], i); y := CtListAt(CtTList[u], i);
+        if CtTKind[t] = ctkTrait then begin
+          if not CxoTypeEqPos(x, y, sa, sb) then Exit;
+          Continue;
+        end;
+        if CtAKind[x] <> CtAKind[y] then Exit;
+        case CtAKind[x] of
+          1: if not CxoTypeEqPos(CtAType[x], CtAType[y], sa, sb) then Exit;
+          2: if (CtAVal[x] <> CtAVal[y]) or not CxoNodeEqPos(CtANode[x], CtANode[y], sa, sb) then Exit;
+          3: if CtADecl[x] <> CtADecl[y] then Exit;
+        end;
+      end;
+      Result := True;
+    end;
+    ctkDecltype: Result := CxoNodeEqPos(CtTN[t], CtTN[u], sa, sb);
+  end;
+end;
+
+{ the decl a name in a signature stands for, looked up from scope s }
+function CxoSigName(n, s: Integer): Integer;
+begin
+  Result := CtNDecl[n];
+  if (Result < 0) and (CtNQual[n] = -1) and (s >= 0) then Result := CtLookup(s, CtNStr[n]);
+end;
+
+{ expressions a (names looked up in sa) and b (in sb) equal: the same shape,
+  a parameter or template parameter compared by its position }
+function CxoNodeEqPos(a, b, sa, sb: Integer): Boolean;
+var da, db, ka, kb: Integer;
+begin
+  Result := a = b;
+  if Result or (a < 0) or (b < 0) then Exit;
+  Result := False;
+  if (CtNKind[a] <> CtNKind[b]) or (CtNOp[a] <> CtNOp[b]) or (CtNIVal[a] <> CtNIVal[b]) or
+     (CtNQual[a] <> CtNQual[b]) then Exit;
+  if CtNKind[a] = cnkName then begin
+    da := CxoSigName(a, sa); db := CxoSigName(b, sb);
+    if (da >= 0) and (db >= 0) and (CtDKind[da] = CtDKind[db]) and
+       ((CtDKind[da] = cdkParam) or (CtDKind[da] = cdkTTypeParm) or (CtDKind[da] = cdkTValueParm)) then begin
+      if CtDKind[da] = cdkParam then begin
+        { the position among the function's parameters }
+        ka := 0; kb := CtSFirst[CtDScope[da]];
+        while (kb >= 0) and (kb <> da) do begin if CtDKind[kb] = cdkParam then ka := ka + 1; kb := CtDNextInScope[kb]; end;
+        kb := CtSFirst[CtDScope[db]]; da := 0;
+        while (kb >= 0) and (kb <> db) do begin if CtDKind[kb] = cdkParam then da := da + 1; kb := CtDNextInScope[kb]; end;
+        if ka <> da then Exit;
+      end else if (CtDIndex[da] <> CtDIndex[db]) or (CtDDepth[da] <> CtDDepth[db]) then Exit;
+    end else if CtNStr[a] <> CtNStr[b] then Exit;
+  end else if CtNStr[a] <> CtNStr[b] then Exit;
+  if not (CxoTypeEqPos(CtNType2[a], CtNType2[b], sa, sb) and
+          CxoNodeEqPos(CtNA[a], CtNA[b], sa, sb) and CxoNodeEqPos(CtNB[a], CtNB[b], sa, sb) and
+          CxoNodeEqPos(CtNC[a], CtNC[b], sa, sb)) then Exit;
+  if CtNKind[a] = cnkCast then
+    if not CxoTypeEqPos(CtNType[a], CtNType[b], sa, sb) then Exit;
+  ka := CtNKid[a]; kb := CtNKid[b];
+  while (ka >= 0) and (kb >= 0) do begin
+    if not CxoNodeEqPos(ka, kb, sa, sb) then Exit;
+    ka := CtNNext[ka]; kb := CtNNext[kb];
+  end;
+  Result := (ka < 0) and (kb < 0);
+end;
+
+{ are function templates a and b declarations of the same template? }
+function CxoSameTemplate(a, b: Integer): Boolean;
+var pa, pb, i, x, y: Integer;
+begin
+  Result := False;
+  if (CtDKind[a] <> cdkTemplate) or (CtDKind[b] <> cdkTemplate) or (CtDName[a] <> CtDName[b]) or
+     (CtDScope[a] <> CtDScope[b]) then Exit;
+  pa := CtDPattern[a]; pb := CtDPattern[b];
+  if (pa < 0) or (pb < 0) or (CtDKind[pa] <> cdkFunc) or (CtDKind[pb] <> cdkFunc) then Exit;
+  if CtListLen(CxtParams(a)) <> CtListLen(CxtParams(b)) then Exit;
+  for i := 0 to CtListLen(CxtParams(a)) - 1 do begin
+    x := CtListAt(CxtParams(a), i); y := CtListAt(CxtParams(b), i);
+    if (CtDKind[x] <> CtDKind[y]) or ((CtDFlags[x] and cdfPack) <> (CtDFlags[y] and cdfPack)) then Exit;
+    if (CtDKind[x] = cdkTValueParm) and not CxoTypeEqPos(CtDType[x], CtDType[y], CtDInner[pa], CtDInner[pb]) then Exit;
+  end;
+  Result := CxoTypeEqPos(CtDType[pa], CtDType[pb], CtDInner[pa], CtDInner[pb]);
+end;
+
 function CxoResolve(cands, args, objNode, explicitTArgs, scope: Integer): Integer;
-var nc, na, i, j, best, d: Integer; viable: array of Boolean; decls: array of Integer;
+var nc, na, i, j, best, d: Integer; viable, dup: array of Boolean; decls: array of Integer;
 begin
   Result := -1;
   CxoWhy := '';
@@ -596,11 +712,24 @@ begin
   CxoCandW := na + 1;
   CxoCandN := nc;
   SetLength(CxoCandIcs, nc * CxoCandW + 1);
-  SetLength(viable, nc); SetLength(decls, nc);
+  SetLength(viable, nc); SetLength(decls, nc); SetLength(dup, nc);
+  { a template declared twice competes once, as the declaration with the
+    definition (so its body can be instantiated) }
+  for i := 0 to nc - 1 do dup[i] := False;
+  for i := 0 to nc - 1 do
+    if not dup[i] and (CtDKind[CtListAt(cands, i)] = cdkTemplate) then
+      for j := i + 1 to nc - 1 do
+        if not dup[j] and CxoSameTemplate(CtListAt(cands, i), CtListAt(cands, j)) then begin
+          if (CtDBody[CtDPattern[CtListAt(cands, j)]] >= 0) and (CtDBody[CtDPattern[CtListAt(cands, i)]] < 0) then begin
+            dup[i] := True; Break;
+          end else
+            dup[j] := True;
+        end;
   for i := 0 to nc - 1 do begin
     d := CtListAt(cands, i);
     decls[i] := d;
     viable[i] := False;
+    if dup[i] then Continue;
     if CtDKind[d] = cdkTemplate then begin
       { deduce, then compete as the specialization's declaration }
       if CxoIsMemberFn(CtDPattern[d]) and (objNode < 0) then Continue;   { operator syntax: not yet }

@@ -155,6 +155,25 @@ begin
   d := CxtInstantiateClass(sc, L([CtArg(1, i32, -1, -1, 0), CtArg(2, -1, Arg(cnkIntLit, i32, ccPrvalue, 8), -1, 8)]));
   prm := CtSFirst[CtDInner[d]];
   WriteLn(CxbSymbol(prm, ''));
+  { a template declared, then defined with other parameter names (libstdc++'s
+    bits/algorithmfwd.h): one template, the definition chosen }
+  sc := Tmpl('rd'); T := TP('R', 0, False); U := TP('C', 1, False); Pattern(i32, [T, T, U]);
+  d := sc;
+  sc := Tmpl('rd'); T := TP('Iter', 0, False); U := TP('Cmp', 1, False); Pattern(i32, [T, T, U]);
+  CtDBody[CtDPattern[sc]] := Arg(cnkCompound, -1, ccPrvalue, 0);
+  CallSet('rd(arr, arr + 2, 3)', L([d, sc]), L([LV(CtTyArray(i32, 3)), PR(CtTyPtr(i32)), PR(i32)]), -1);
+  prm := CxoResolve(L([d, sc]), L([LV(CtTyArray(i32, 3)), PR(CtTyPtr(i32)), PR(i32)]), -1, -1, CtGlobal);
+  if (prm >= 0) and (CtDPattern[prm] <> sc) then WriteLn('refused rd: the declaration without the body was chosen');
+  { auto mk(int k) { struct L { ... int get(); }; return L{k}; }: mk's deduced
+    return type is its own local class, so naming L must not need mk's
+    return type (it is not in mk's encoding) }
+  d := CtDeclScoped(cdkFunc, CtGlobal, 'mk', 0, cskFunc);
+  sc := CtScope(cskBlock, CtDInner[d], -1);
+  prm := CtDeclScoped(cdkClass, sc, 'L', 0, cskClass);
+  CtDType[d] := CtTyFunc(CtTyClass(prm), L([i32]), 0, 0, 0);
+  prm := CtDeclScoped(cdkFunc, CtDInner[prm], 'get', 0, cskFunc);
+  CtDType[prm] := CtTyFunc(i32, L([]), 0, 0, 0);
+  WriteLn(CxbSymbol(prm, ''));
   { g++ refuses: T deduced as both int and char }
   Call('t9(1, c)', t9, L([PR(i32), PR(ch)]), -1);
 end.
