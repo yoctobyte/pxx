@@ -1852,7 +1852,7 @@ end;
   anything else shares the pattern's inner scope (a member function's
   parameters, until its body is instantiated). }
 procedure CxtCloneMembers(src, dst: Integer);
-var m, nm, l, nl, i, b, e, a, au: Integer; failed: Boolean; mname: AnsiString;
+var m, nm, l, nl, i, b, e, a, au: Integer; failed: Boolean; mname: AnsiString; bw: Int64;
 begin
   m := CtSFirst[src];
   while m >= 0 do begin
@@ -1884,6 +1884,16 @@ begin
     CtDAbiTags[nm] := CtDAbiTags[m];
     if CtDKind[m] = cdkEnum then begin
       CtDTarget[nm] := CtDTarget[m];   { the underlying type }
+    end;
+    { a bit-field's width, folded under the instance's arguments (`v : N`):
+      without one the field was laid out and emitted as a whole int }
+    if (CtDKind[m] = cdkField) and (CtDTarget[m] >= 0) then begin
+      if CtNKind[CtDTarget[m]] = cnkIntLit then CtDTarget[nm] := CtDTarget[m]
+      else if Assigned(CxtArgEval) and CxtArgEval(CtDTarget[m], bw) then begin
+        e := CtNode(cnkIntLit, CtNTok[CtDTarget[m]]);
+        CtNIVal[e] := bw; CtNType[e] := CtTBuiltin[ctbInt];
+        CtDTarget[nm] := e;
+      end;
     end;
     if CtDKind[m] = cdkEnumerator then begin
       { an unscoped enumerator of the class: of the instance's enum, its

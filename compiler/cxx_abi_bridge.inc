@@ -790,13 +790,29 @@ begin
   if CtTKind[u] = ctkClass then Result := CtTDecl[u];
 end;
 
+{ A width that is not a literal is a constant expression: a constant
+  variable (gcc's ira-int.h `crossed_calls_abis : NUM_ABI_IDS` with
+  `const size_t NUM_ABI_IDS = 8`), an enumerator expression, or in a class
+  template a template parameter (`v : N`, folded when the instance's
+  members are cloned: CxtCloneMembers). Those fields were left out of the
+  struct. }
 function CxbBitWidth(f: Integer): Integer;
+var w, sc: Integer; v: Int64;
 begin
   Result := CxbMemoAt(CxbBitsMemo, f);
   if Result >= 0 then Exit;
   Result := -1;
-  if (CtDKind[f] <> cdkField) or (CtDTarget[f] < 0) then Exit;
-  if CtNKind[CtDTarget[f]] = cnkIntLit then Result := CtNIVal[CtDTarget[f]] else Result := CtDIVal[f];
+  if CtDKind[f] <> cdkField then Exit;
+  w := CtDTarget[f];
+  if w < 0 then Exit;
+  if CtNKind[w] = cnkIntLit then Result := CtNIVal[w]
+  else
+  begin
+    sc := CxeScope;
+    if CtDScope[f] >= 0 then CxeScope := CtDScope[f];
+    if CxeEval(w, v) then Result := v else Result := CtDIVal[f];
+    CxeScope := sc;
+  end;
   CxbMemoPut(CxbBitsMemo, f, Result);
 end;
 

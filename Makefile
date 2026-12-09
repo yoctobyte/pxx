@@ -20667,6 +20667,27 @@ test-core: $(COMPILER)
 	      || { echo "=== cxx17 iostream_basic does not compile ==="; grep 'error' $(TESTTMP)/cx17_iostream_basic.err | head -3; exit 1; }; \
 	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_iostream_basic.gxx test/cpp17/iostream_basic.cpp || exit 1; \
 	    tools/expect_same.sh cx17_iostream_basic "$$($(TESTTMP)/cx17_iostream_basic 2>/dev/null)" "$$($(TESTTMP)/cx17_iostream_basic.gxx 2>/dev/null)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/ptr_to_array_elems.cpp $(TESTTMP)/cx17_ptr_to_array_elems > $(TESTTMP)/cx17_ptr_to_array_elems.err 2>&1 \
+	      || { echo "=== cxx17 ptr_to_array_elems does not compile ==="; grep 'error' $(TESTTMP)/cx17_ptr_to_array_elems.err | head -3; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_ptr_to_array_elems.gxx test/cpp17/ptr_to_array_elems.cpp || exit 1; \
+	    tools/expect_same.sh cx17_ptr_to_array_elems "$$($(TESTTMP)/cx17_ptr_to_array_elems)" "$$($(TESTTMP)/cx17_ptr_to_array_elems.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/bitfield_const_width.cpp $(TESTTMP)/cx17_bitfield_const_width > $(TESTTMP)/cx17_bitfield_const_width.err 2>&1 \
+	      || { echo "=== cxx17 bitfield_const_width does not compile ==="; grep 'error' $(TESTTMP)/cx17_bitfield_const_width.err | head -3; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_bitfield_const_width.gxx test/cpp17/bitfield_const_width.cpp || exit 1; \
+	    tools/expect_same.sh cx17_bitfield_const_width "$$($(TESTTMP)/cx17_bitfield_const_width)" "$$($(TESTTMP)/cx17_bitfield_const_width.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/local_class_virtual_dtor.cpp $(TESTTMP)/cx17_local_class_virtual_dtor > $(TESTTMP)/cx17_local_class_virtual_dtor.err 2>&1 \
+	      || { echo "=== cxx17 local_class_virtual_dtor does not compile ==="; grep 'error' $(TESTTMP)/cx17_local_class_virtual_dtor.err | head -3; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_local_class_virtual_dtor.gxx test/cpp17/local_class_virtual_dtor.cpp || exit 1; \
+	    tools/expect_same.sh cx17_local_class_virtual_dtor "$$($(TESTTMP)/cx17_local_class_virtual_dtor)" "$$($(TESTTMP)/cx17_local_class_virtual_dtor.gxx)" || exit 1; \
 	else \
 	  echo "=== cxx17 lambdas: libstdc++ 15 headers or g++ absent, NOT verified ==="; \
 	fi

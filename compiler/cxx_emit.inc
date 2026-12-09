@@ -59,6 +59,8 @@ procedure CxgEhFuncEnter(f: Integer); forward;
 procedure CxgEhFuncLeave(f: Integer); forward;
 function CxgEhFuncTail(f: Integer): AnsiString; forward;   { at the body's fall-through end, '' for most }
 function CxgDeclarator(t: Integer; const inner: AnsiString): AnsiString; forward;
+function CxgProtoSeen(const key: AnsiString): Boolean; forward;
+procedure CxgNeedType(t: Integer; byValue: Boolean); forward;
 function CxgBitWidth(d: Integer): AnsiString; forward;
 function CxgByRef(t: Integer): Boolean; forward;
 function CxgCallExpr(n: Integer): AnsiString; forward;
@@ -226,7 +228,21 @@ begin
     ctkPtr, ctkLRef, ctkRRef:
       begin
         l := CtTSub[t];
-        if (CtTKind[l] = ctkArray) or (CtTKind[l] = ctkFunc) then Result := CxgDeclarator(l, '(*' + inner + ')')
+        { a pointer to an array inside an array declarator, T (*name[N])[M]:
+          the C stage refuses that spelling for a struct member or a
+          parameter, so the pointee array gets a typedef of its own, as
+          gcc's source has it (ira.h: move_table *ira_register_move_cost[N]) }
+        if (CtTKind[l] = ctkArray) and (Pos('[', inner) > 0) then
+        begin
+          s := 'cxarr_' + CtIntS(l);
+          if not CxgProtoSeen('typedef ' + s) then
+          begin
+            CxgNeedType(l, True);
+            CxgTypes := CxgTypes + 'typedef ' + CxgDeclarator(l, s) + ';' + #10;
+          end;
+          Result := s + ' *' + inner;
+        end
+        else if (CtTKind[l] = ctkArray) or (CtTKind[l] = ctkFunc) then Result := CxgDeclarator(l, '(*' + inner + ')')
         else Result := CxgDeclarator(l, '*' + inner);
       end;
     ctkArray:
@@ -2063,12 +2079,22 @@ begin
   if (cls < 0) or (depth > 64) then Exit;
   pre := CxgMemberPrefix(cls);
   for i := 0 to 2 do
-    if sym = pre + 'D' + CtIntS(i) + 'Ev' then
+  begin
+    { the ABI's own spelling as well, which the vtable used: a local
+      class's members are _ZZ<function>EN<class>..., which the '_ZN' +
+      class prefix does not spell (gcc analyzer/program-state.cc's
+      my_path_context, whose implicit virtual dtor was never emitted) }
+    CxaSubReset;
+    if (sym = pre + 'D' + CtIntS(i) + 'Ev') or
+       (sym = CxaMangleFunc(CxaName(CxbDeclName(cls), cxnRaw, 'D' + CtIntS(i)), CxaList(0), -1, 0, 0, False)) then
     begin
+      CxaSubReset;
       variant := CtIntS(i);
       Result := cls;
       Exit;
     end;
+  end;
+  CxaSubReset;
   bl := CtDBases[cls];
   for i := 0 to CtListLen(bl) - 1 do
   begin
