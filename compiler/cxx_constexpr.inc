@@ -197,6 +197,10 @@ begin
   end;
   c := -1;
   if CtNQual[n] = -2 then c := CxtClassOf(CxtSubstType(CtNType2[n]))
+  { qualified by a specialization (bc<true>::value, as the parser leaves it
+    in a default argument): the instance's member, not the primary's }
+  else if (CtNType2[n] >= 0) and (CxtClassOf(CxtSubstType(CtNType2[n])) >= 0) then
+    c := CxtClassOf(CxtSubstType(CtNType2[n]))
   else if (CtSKind[CtNQual[n]] = cskClass) and (CtSOwner[CtNQual[n]] >= 0) then c := CtSOwner[CtNQual[n]]
   else begin Result := CtLookupHere(CtNQual[n], CtNStr[n]); Exit; end;
   if c >= 0 then Result := CxtMemberDecl(c, CtNStr[n]);
@@ -619,7 +623,8 @@ begin
       if not CxeEval(CtNA[n], a) then Exit;
       if a <> 0 then Result := CxeEval(CtNB[n], v) else Result := CxeEval(CtNC[n], v);
     end;
-    cnkComma: Result := CxeEval(CtNA[n], a) and CxeEval(CtNB[n], v);
+    { a comma, or the parser's parentheses marker (no left operand) }
+    cnkComma: Result := ((CtNA[n] < 0) or CxeEval(CtNA[n], a)) and CxeEval(CtNB[n], v);
     cnkCast: begin
       { in a pattern's initializer the type is the parameter's: (_Tp)(-1) }
       t := CxtSubstType(CtNType[n]);

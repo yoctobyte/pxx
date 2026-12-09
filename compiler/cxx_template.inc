@@ -36,6 +36,7 @@
 type
   TCxtIntArr = array of Integer;
   TCxtArgEval = function(n: Integer; var v: Int64): Boolean;
+  TCxtDecltype = function(e, scope: Integer): Integer;
 
 var
   CxtWhy: AnsiString = '';
@@ -47,6 +48,13 @@ var
     (cxx_constexpr.inc installs CxeEval with CxeInstallHooks); nil folds
     literals only }
   CxtArgEval: TCxtArgEval = nil;
+  { the type of decltype(e) for an instantiated expression, its names
+    looked up from scope; -1 when it is still dependent (sema installs
+    CxsDecltypeIn); nil leaves it decltype }
+  CxtDecltypeOf: TCxtDecltype = nil;
+  { > 0 while a function body is being instantiated: CxiNode's maps are
+    this instantiation's, so a decltype's expression can be cloned }
+  CxiInBody: Integer = 0;
   { the binding stack: parameter lists and their argument lists }
   CxtCtxN: Integer = 0;
   CxtCtxParams, CxtCtxArgs: array of Integer;
@@ -499,6 +507,10 @@ begin
   if (Result >= 0) and (CtDKind[Result] <> CtDKind[d]) then Result := -1;
 end;
 
+{ the instantiated counterpart of the pattern scope CxiNode is in }
+function CxiCurMapped: Integer; forward;
+function CxiNode(n: Integer): Integer; forward;
+
 function CxtSubstType(t: Integer): Integer;
 var a, r: Integer;
 begin
@@ -541,6 +553,17 @@ begin
   end;
   if not CxtDependent(t) then Exit;
   case CtTKind[t] of
+    ctkDecltype:
+      { decltype(e) in a body being instantiated: e under the arguments,
+        its type once it is no longer dependent
+        (is_pointer<decltype(std::__niter_base(__first))>) }
+      if CxiInBody > 0 then begin
+        a := CxiNode(CtTN[t]);
+        r := -1;
+        if Assigned(CxtDecltypeOf) then r := CxtDecltypeOf(a, CxiCurMapped);
+        if r >= 0 then Result := CtTyCv(r, CtTCv[t] or CtTCv[r])
+        else Result := CtTyCv(CtTyDecltype(a), CtTCv[t]);
+      end;
     ctkDependent: begin
       a := CxtSubstType(CtTSub[t]);
       r := CtTList[t];
@@ -1000,7 +1023,16 @@ begin
         if CxtLiteralNode(CtANode[k]) then begin CxtDedHasVal[i] := True; CxtDedVal[i] := CtAVal[k]; end;
       end;
       if not CxtDedHasVal[i] then begin CxtWhy := 'could not deduce ' + CtDName[p]; Result := -1; Exit; end;
-      CtListSet(Result, i, CtArg(2, CtDType[p], -1, -1, CxtDedVal[i]));
+      { its type may name the parameters before it, and fail
+        (typename enable_if<cond, bool>::type = true): not viable }
+      pl := CtDType[p];
+      if CxtDependent(pl) then begin
+        CxtPushCtx(params, Result);
+        pl := CxtSubstType(pl);
+        CxtPopCtx;
+        if CxtSubstFailed then begin CxtSubstFailed := False; CxtWhy := 'substitution failure: ' + CxtWhy; Result := -1; Exit; end;
+      end;
+      CtListSet(Result, i, CtArg(2, pl, -1, -1, CxtDedVal[i]));
     end else begin
       CxtWhy := 'template template parameters are not deduced yet'; Result := -1; Exit;
     end;
@@ -1383,11 +1415,23 @@ end;
   anything else shares the pattern's inner scope (a member function's
   parameters, until its body is instantiated). }
 procedure CxtCloneMembers(src, dst: Integer);
-var m, nm, l, nl, i, b, e, a: Integer; failed: Boolean;
+var m, nm, l, nl, i, b, e, a, au: Integer; failed: Boolean; mname: AnsiString;
 begin
   m := CtSFirst[src];
   while m >= 0 do begin
-    nm := CtDecl(CtDKind[m], dst, CtDName[m], CtDTok[m]);
+    { the unnamed field of an anonymous union or struct (`__anon_<u>`,
+      CpAnonMemberField): named after, and typed as, u's clone (cloned
+      before it, in declaration order) }
+    mname := CtDName[m];
+    au := -1;
+    if (CtDKind[m] = cdkField) and (Copy(mname, 1, 7) = '__anon_') and (CtDType[m] >= 0) and
+       (CtTKind[CtUnqual(CtDType[m])] = ctkClass) then begin
+      au := CtSFirst[dst];
+      while (au >= 0) and not (((CtDKind[au] = cdkClass) or (CtDKind[au] = cdkUnion)) and
+            (CtDPattern[au] = CtTDecl[CtUnqual(CtDType[m])])) do au := CtDNextInScope[au];
+      if au >= 0 then mname := '__anon_' + CtIntS(au);
+    end;
+    nm := CtDecl(CtDKind[m], dst, mname, CtDTok[m]);
     CtDFlags[nm] := CtDFlags[m] or cdfInstantiated;
     failed := CxtSubstFailed;
     if CtDKind[m] <> cdkUsing then CtDType[nm] := CxtSubstType(CtDType[m]);
@@ -1396,6 +1440,7 @@ begin
       and the symbol read it) }
     if (CtDKind[m] = cdkTemplate) and (CtDPattern[m] >= 0) and (CtDKind[CtDPattern[m]] = cdkFunc) then
       CtDType[nm] := CxtSubstType(CtDType[CtDPattern[m]]);
+    if au >= 0 then CtDType[nm] := CtTyCv(CtTyClass(au), CtTCv[CtDType[m]]);
     CxtSubstFailed := failed;
     CtDAccess[nm] := CtDAccess[m];
     CtDPattern[nm] := m;          { a member: its pattern is the template's member }
@@ -1507,6 +1552,23 @@ begin
   CxtSubstFailed := failed;
 end;
 
+{ CpSpecScopeHook: the inner scope of tm<args>'s instance, -1 when it has none }
+function CxtSpecScope(tm, args: Integer): Integer;
+var c: Integer; failed: Boolean;
+begin
+  Result := -1;
+  failed := CxtSubstFailed;
+  c := CxtInstantiateClass(tm, args);
+  CxtSubstFailed := failed;
+  if c >= 0 then Result := CtDInner[c];
+end;
+
+{ the parser's hooks into this unit; the driver installs them before parsing }
+procedure CxtInstallParserHooks;
+begin
+  CpSpecScopeHook := @CxtSpecScope;
+end;
+
 { ---- function bodies ([temp.inst]) ----
 
   CxtInstantiateFunc(spec): Boolean
@@ -1577,7 +1639,6 @@ end;
 
 function CxiScope(s: Integer): Integer; forward;
 function CxiDecl(d: Integer): Integer; forward;
-function CxiNode(n: Integer): Integer; forward;
 
 { the length of the template parameter pack type t mentions, -1 for none }
 function CxtTypePackLen(t: Integer): Integer;
@@ -1721,6 +1782,11 @@ begin
     if CxiMapAt(CxiDeclMap, m) < 0 then CxiCloneDecl(m, Result);
     m := CtDNextInScope[m];
   end;
+end;
+
+function CxiCurMapped: Integer;
+begin
+  Result := CxiScope(CxiCurScope);
 end;
 
 function CxiDecl(d: Integer): Integer;
@@ -1966,6 +2032,9 @@ var tmpl, pat, pushed, oldPS, m: Integer;
 begin
   Result := True;
   if CtDBody[spec] >= 0 then Exit;
+  { = default / = delete: nothing to instantiate (the class's special
+    members are synthesized as for any class) }
+  if (CtDFlags[spec] and (cdfDefaulted or cdfDeleted)) <> 0 then Exit;
   Result := False;
   CxtWhy := '';
   tmpl := -1;
@@ -2035,7 +2104,9 @@ begin
     m := CtDNextInScope[m];
   end;
   CtDInner[spec] := CxiNewPS;
+  Inc(CxiInBody);
   CtDBody[spec] := CxiNode(CtDBody[pat]);
+  Dec(CxiInBody);
   while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
   Result := True;
 end;

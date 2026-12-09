@@ -347,6 +347,17 @@ begin
   else Result := CtNType[e];
 end;
 
+{ CxtDecltypeOf: decltype(e) for e cloned into a body being instantiated,
+  its names looked up from that body's scope, not the caller's }
+function CxsDecltypeIn(e, scope: Integer): Integer;
+var save: Integer;
+begin
+  save := CxsScope;
+  if scope >= 0 then CxsScope := scope;
+  Result := CxsDecltypeOf(e);
+  CxsScope := save;
+end;
+
 { t with every non-dependent class template specialization in it replaced
   by its class instance (CxtInstantiateClass) }
 function CxsResolveT(t: Integer): Integer;
@@ -2935,6 +2946,7 @@ var d, i: Integer;
 begin
   CxeInstallHooks;   { value template arguments fold under the template context }
   CxoAddrOfHook := @CxsAddrOfOverload;   { overload-set arguments in overload resolution }
+  CxtDecltypeOf := @CxsDecltypeIn;       { decltype(e) in an instantiated body }
   SetLength(CxsDone, CtNN_ + 1024);
   SetLength(CxsUsed, CtDN + 1024);
   for i := 0 to Length(CxsDone) - 1 do CxsDone[i] := False;

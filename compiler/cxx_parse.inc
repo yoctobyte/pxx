@@ -44,7 +44,13 @@ type
     SpecOf, SpecArgs: Integer;   { `f<int>` / `v<T*>`: a specialization of template SpecOf }
   end;
 
+type
+  { the template unit's instance of tm<args> as a scope to look members up
+    in (cxx_template.inc installs it with CxtInstallParserHooks; nil: none) }
+  TCpSpecScopeHook = function(tm, args: Integer): Integer;
+
 var
+  CpSpecScopeHook: TCpSpecScopeHook = nil;
   CpP: Integer;           { the current token }
   CpScope: Integer;       { where declarations go }
   CpAccess: Integer;      { current access in a class }
@@ -620,6 +626,19 @@ begin
   end;
 end;
 
+{ how many template parameters template tm declares (a pack counts one) }
+function CpTmplParamCount(tm: Integer): Integer;
+var m: Integer;
+begin
+  Result := 0;
+  if (tm < 0) or (CtDInner[tm] < 0) then Exit;
+  m := CtSFirst[CtDInner[tm]];
+  while m >= 0 do begin
+    if (CtDKind[m] = cdkTTypeParm) or (CtDKind[m] = cdkTValueParm) or (CtDKind[m] = cdkTTmplParm) then Inc(Result);
+    m := CtDNextInScope[m];
+  end;
+end;
+
 function CpParseQualifier(var depTy: Integer): Integer;
 var d, sc, args, save, sp, k: Integer; name: AnsiString;
 begin
@@ -690,6 +709,16 @@ begin
       begin
         sp := CpMatchSpec(d, args);
         if (sp >= 0) and (CtDInner[sp] >= 0) then sc := CtDInner[sp];
+        { arguments left to their defaults, and no specialization fits the
+          written ones: one may fit once the defaults are folded
+          (make_unsigned_t<long> is __make_unsigned_selector<long, true,
+          false>), so the template unit instantiates }
+        if (sp < 0) and Assigned(CpSpecScopeHook) and (CtListLen(args) < CpTmplParamCount(d)) and
+           not CpArgsDependent(args) then
+        begin
+          k := CpSpecScopeHook(d, args);
+          if k >= 0 then sc := k;
+        end;
       end;
       if (sc < 0) or (CpArgsDependent(args) and not CpDeclQual) then begin Result := -2; Continue; end;
       Result := sc;
