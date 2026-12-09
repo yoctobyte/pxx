@@ -1525,6 +1525,19 @@ begin
       begin CtNType[n] := CxsBoolT; CtNCat[n] := ccPrvalue; end;
     cnkNullptr:
       begin CtNType[n] := CtTBuiltin[ctbNullptr]; CtNCat[n] := ccPrvalue; end;
+    cnkThrow:
+      begin
+        { throw e: the exception object is a copy of e, decayed, cv dropped
+          (a class lvalue becomes a copy construction) }
+        if CtNA[n] >= 0 then
+        begin
+          CxsExpr(CtNA[n]);
+          CxsDecay(CtNA[n]);
+          CxsConvert(CtNA[n], CtUnqual(CtNonRef(CtNType[CtNA[n]])));
+        end;
+        CtNType[n] := CtTBuiltin[ctbVoid];
+        CtNCat[n] := ccPrvalue;
+      end;
     cnkThis:
       begin
         if CxsThisCls < 0 then CxsError(n, '`this` outside a member function');
@@ -1779,6 +1792,24 @@ begin
       end;
     cnkExprStmt:
       if CtNA[n] >= 0 then CxsExpr(CtNA[n]);
+    cnkTry:
+      begin
+        CxsStmt(CtNB[n]);
+        k := CtNKid[n];
+        while k >= 0 do
+        begin
+          { a handler: its parameter lives in the handler's own block scope }
+          save := CxsScope;
+          if (CtNDecl[k] >= 0) and (CtDScope[CtNDecl[k]] >= 0) then
+          begin
+            CxsScope := CtDScope[CtNDecl[k]];
+            CtNType[k] := CtDType[CtNDecl[k]];
+          end;
+          CxsStmt(CtNB[k]);
+          CxsScope := save;
+          k := CtNNext[k];
+        end;
+      end;
     cnkDeclStmt:
       begin
         k := CtNKid[n];
