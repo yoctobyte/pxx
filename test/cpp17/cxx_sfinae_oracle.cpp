@@ -20,6 +20,9 @@ template <class T> int k(int) { return 2; }
 template <class T> int m(ptr<T>) { return 1; }
 template <class T, class = typename T::type> int n(T) { return 1; }
 template <class T> int n(T *) { return 2; }
+template <class U, class = typename U::type> using rq = int;
+template <class T> rq<T> q(T) { return 1; }
+template <class T> typename enable_if<is_int<T>::value, int>::type q(T) { return 2; }
 
 int main() {
   int i = 0;
@@ -32,5 +35,7 @@ int main() {
   std::printf("m(&i) %d\n", m(&i));
   std::printf("n(HT()) %d\n", n(HT()));
   std::printf("n(&i) %d\n", n(&i));
+  std::printf("q(1) %d\n", q(1));
+  std::printf("q(HT()) %d\n", q(HT()));
   return 0;
 }

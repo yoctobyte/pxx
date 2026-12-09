@@ -2599,7 +2599,7 @@ begin
     d := CxsWork[CxsWorkPos];
     Inc(CxsWorkPos);
     if CxsIsTemplated(d) then Continue;
-    if (CtDKind[d] = cdkFunc) and (CtDBody[d] < 0) and (CtDPattern[d] >= 0) then
+    if ((CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkVar)) and (CtDBody[d] < 0) and (CtDPattern[d] >= 0) then
     begin
       { a function template specialization or a class template instance's
         member: its body, instantiated on use }

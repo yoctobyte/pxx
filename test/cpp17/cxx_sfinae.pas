@@ -128,7 +128,7 @@ begin
   WriteLn('refused ', what, ': not a candidate');
 end;
 
-var T, U, f1, f2, g1, g2, k1, k2, m1, n1, n2, c: Integer;
+var T, U, f1, f2, g1, g2, k1, k2, m1, n1, n2, q1, q2, tmRq, c: Integer;
 begin
   CtReset;
   CxeInstallHooks;
@@ -161,6 +161,11 @@ begin
   tmPtr := Tmpl('ptr'); U := TP('U', 0, -1);
   c := CtDecl(cdkTypedef, CtDInner[tmPtr], 'ptr', 0); CtDType[c] := CtTyPtr(U);
   CtDPattern[tmPtr] := c;
+  { template <class U, class = typename U::type> using rq = int;
+    (libstdc++'s __rvalue_stream_insertion_t: the SFINAE is in a default) }
+  tmRq := Tmpl('rq'); U := TP('U', 0, -1); TP('', 1, CtTyDependent(U, 'type', -1));
+  c := CtDecl(cdkTypedef, CtDInner[tmRq], 'rq', 0); CtDType[c] := i32;
+  CtDPattern[tmRq] := c;
 
   f1 := Tmpl('f'); T := TP('T', 0, -1);
   Pattern(EnableInt(ValueOf(CtTySpecial(tmIsInt, L([TA(T)])))), [T]);
@@ -180,6 +185,10 @@ begin
   Pattern(i32, [T]);
   n2 := Tmpl('n'); T := TP('T', 0, -1);
   Pattern(i32, [CtTyPtr(T)]);
+  q1 := Tmpl('q'); T := TP('T', 0, -1);
+  Pattern(CtTySpecial(tmRq, L([TA(T)])), [T]);
+  q2 := Tmpl('q'); T := TP('T', 0, -1);
+  Pattern(EnableInt(ValueOf(CtTySpecial(tmIsInt, L([TA(T)])))), [T]);
 
   Show('f(1)', L([f1, f2]), L([PR(i32)]), -1);
   Show('f(&i)', L([f1, f2]), L([PR(CtTyPtr(i32))]), -1);
@@ -190,4 +199,6 @@ begin
   Show('m(&i)', L([m1]), L([PR(CtTyPtr(i32))]), -1);
   Show('n(HT())', L([n1, n2]), L([PR(CtTyClass(ht))]), -1);
   Show('n(&i)', L([n1, n2]), L([PR(CtTyPtr(i32))]), -1);
+  Show('q(1)', L([q1, q2]), L([PR(i32)]), -1);
+  Show('q(HT())', L([q1, q2]), L([PR(CtTyClass(ht))]), -1);
 end.

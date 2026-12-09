@@ -17,7 +17,8 @@
       winner of overload resolution is known).
     CxtInstantiateFunc(spec): Boolean
       the body of a specialization or of a class template instance's member
-      function, deep-copied from the pattern under the arguments (below).
+      function, deep-copied from the pattern under the arguments (below);
+      for an instance's static data member, its initializer (CtDBody).
     CxtSubstType(t): Integer
       t with every template parameter bound by the context stack replaced
       by its argument. CxtPushCtx(tmplParams, targs) / CxtPopCtx manage the
@@ -444,6 +445,38 @@ begin
   end;
 end;
 
+function CxtCompleteArgs(tmpl, targs: Integer): Integer; forward;
+
+{ d, a class nested in a class template's pattern (O<C>::sentry), as the
+  instance the current context's arguments make (O<char>::sentry): -1 when
+  d is not nested in a pattern, or the arguments are not all bound }
+function CxtNestedInstance(d: Integer): Integer;
+var s, o, ts, tmpl, params, args, i, a: Integer;
+begin
+  Result := -1;
+  if (d < 0) or (CtDName[d] = '') then Exit;
+  s := CtDScope[d];
+  if (s < 0) or (CtSKind[s] <> cskClass) then Exit;
+  o := CtSOwner[s];
+  if o < 0 then Exit;
+  ts := CtDScope[o];
+  if (ts >= 0) and (CtSKind[ts] = cskTemplate) and (CtSOwner[ts] >= 0) and (CtDPattern[CtSOwner[ts]] = o) then begin
+    tmpl := CtSOwner[ts];
+    params := CxtParams(tmpl);
+    args := CtList(CtListLen(params));
+    for i := 0 to CtListLen(params) - 1 do begin
+      a := CxtBound(CtListAt(params, i));
+      if a < 0 then Exit;
+      CtListSet(args, i, a);
+    end;
+    o := CxtInstantiateClass(tmpl, args);
+  end else
+    o := CxtNestedInstance(o);
+  if (o < 0) or (CtDInner[o] < 0) then Exit;
+  Result := CtLookupHere(CtDInner[o], CtDName[d]);
+  if (Result >= 0) and (CtDKind[Result] <> CtDKind[d]) then Result := -1;
+end;
+
 function CxtSubstType(t: Integer): Integer;
 var a, r: Integer;
 begin
@@ -463,11 +496,22 @@ begin
   if (CtTKind[t] = ctkSpecial) and (CxtAliasOf(CtTDecl[t]) >= 0) then begin
     r := CxtSubstArgs(CtTList[t]);
     if CxtArgsDependent(r) or CxtDependent(CtTySpecial(CtTDecl[t], r)) then begin Result := CtTyCv(CtTySpecial(CtTDecl[t], r), CtTCv[t]); Exit; end;
+    { defaulted alias parameters: substituted in order, and SFINAE when one
+      fails (libstdc++'s __rvalue_stream_insertion_t) }
+    a := CxtPushEnclosing(CtDScope[CtTDecl[t]]);
+    if CtListLen(r) < CtListLen(CxtParams(CtTDecl[t])) then r := CxtCompleteArgs(CtTDecl[t], r);
+    while a > 0 do begin CxtPopCtx; a := a - 1; end;
+    if CxtSubstFailed then begin Result := CtTyCv(CtTySpecial(CtTDecl[t], r), CtTCv[t]); Exit; end;
     a := CxtPushEnclosing(CtDScope[CtTDecl[t]]);
     CxtPushCtx(CxtParams(CtTDecl[t]), r);
     Result := CtTyCv(CxtSubstType(CtDType[CxtAliasOf(CtTDecl[t])]), CtTCv[t]);
     CxtPopCtx;
     while a > 0 do begin CxtPopCtx; a := a - 1; end;
+    Exit;
+  end;
+  if CtTKind[t] = ctkClass then begin
+    a := CxtNestedInstance(CtTDecl[t]);
+    if a >= 0 then Result := CtTyCv(CtTyClass(a), CtTCv[t]);
     Exit;
   end;
   if not CxtDependent(t) then Exit;
@@ -716,6 +760,11 @@ begin
     if i >= CtListLen(al) then Exit;
     aa := CtListAt(al, i);
     if (CtAKind[pa] = 1) and (CtAKind[aa] = 1) then begin
+      { a template argument with nothing to deduce must be the same type:
+        O<char, T> does not match O<int, long> (no conversions in here) }
+      if not CxtDependent(CtAType[pa]) then begin
+        if CtAType[pa] <> CtAType[aa] then Exit;
+      end else
       if not CxtDeduceType(CtAType[pa], CtAType[aa]) then Exit;
     end else if (CtAKind[pa] = 2) and (CtAKind[aa] = 2) then begin
       { a value parameter named directly binds; anything else must equal }
@@ -1039,7 +1088,7 @@ end;
   trailing parameters filled in, value arguments folded and given their
   parameter's type (the mangling writes it: L<type><value>E) }
 function CxtCompleteArgs(tmpl, targs: Integer): Integer;
-var params, n, i, a, p, t: Integer; items: array of Integer;
+var params, n, i, a, p, t: Integer; items: array of Integer; failed0: Boolean;
 begin
   Result := targs;
   if targs < 0 then Exit;
@@ -1058,7 +1107,14 @@ begin
     if (a < 0) and (p >= 0) then begin
       { a default may name the parameters before it }
       CxtPushCtx(params, CtListFrom(items, i));
-      if CxtTypeDefault(p) >= 0 then a := CtArg(1, CxtSubstType(CxtTypeDefault(p)), -1, -1, 0)
+      failed0 := CxtSubstFailed;
+      if CxtTypeDefault(p) >= 0 then begin
+        a := CtArg(1, CxtSubstType(CxtTypeDefault(p)), -1, -1, 0);
+        { a default that fails (_Require<...> without ::type) fails the
+          whole template-id; the later defaults are not tried, CxtSubstFailed
+          stays set for the deduction that substitutes this }
+        if CxtSubstFailed and not failed0 then begin CxtPopCtx; Result := targs; Exit; end;
+      end
       else if (CtDKind[p] = cdkTValueParm) and (CtDBody[p] >= 0) then begin
         a := CxtFoldArg(CtArg(2, CtDType[p], CtDBody[p], -1, 0));
         if not CxtLiteralNode(CtANode[a]) then a := -1;
@@ -1247,6 +1303,41 @@ end;
   specialization, with its deduced arguments substituted, or from the
   primary pattern. Member function bodies are not instantiated
   (CxtInstantiate, on use). -1 when the choice is ambiguous (CxtWhy). }
+{ the members of pattern class scope src, declared in instance scope dst
+  under the current context. A nested class gets its own copy (its scope,
+  bases and members, recursively), so O<char>::sentry is not O::sentry;
+  anything else shares the pattern's inner scope (a member function's
+  parameters, until its body is instantiated). }
+procedure CxtCloneMembers(src, dst: Integer);
+var m, nm, l, nl, i, b: Integer;
+begin
+  m := CtSFirst[src];
+  while m >= 0 do begin
+    nm := CtDecl(CtDKind[m], dst, CtDName[m], CtDTok[m]);
+    CtDFlags[nm] := CtDFlags[m] or cdfInstantiated;
+    CtDType[nm] := CxtSubstType(CtDType[m]);
+    CtDAccess[nm] := CtDAccess[m];
+    CtDPattern[nm] := m;          { a member: its pattern is the template's member }
+    CtDAbiTags[nm] := CtDAbiTags[m];
+    if ((CtDKind[m] = cdkClass) or (CtDKind[m] = cdkUnion)) and (CtDInner[m] >= 0) and
+       ((CtDFlags[m] and cdfClosure) = 0) then begin
+      CtDInner[nm] := CtScope(cskClass, dst, nm);
+      l := CtDBases[m];
+      if l >= 0 then begin
+        nl := CtList(CtListLen(l));
+        for i := 0 to CtListLen(l) - 1 do begin
+          b := CtListAt(l, i);
+          CtListSet(nl, i, CtBase(CxtSubstType(CtBType[b]), CtBAccess[b], CtBVirtual[b]));
+        end;
+        CtDBases[nm] := nl;
+      end;
+      CxtCloneMembers(CtDInner[m], CtDInner[nm]);
+    end else
+      CtDInner[nm] := CtDInner[m];  { parameters and defaults, until the body is instantiated }
+    m := CtDNextInScope[m];
+  end;
+end;
+
 function CxtInstantiateClass(tmpl, targs: Integer): Integer;
 var key: AnsiString; i, pat, c, m, nm, l, nl, b, spec, sargs, pushed: Integer; params: Integer;
     failed: Boolean;
@@ -1306,19 +1397,7 @@ begin
     end;
     CtDBases[c] := nl;
   end;
-  if CtDInner[pat] >= 0 then begin
-    m := CtSFirst[CtDInner[pat]];
-    while m >= 0 do begin
-      nm := CtDecl(CtDKind[m], CtDInner[c], CtDName[m], CtDTok[m]);
-      CtDFlags[nm] := CtDFlags[m] or cdfInstantiated;
-      CtDType[nm] := CxtSubstType(CtDType[m]);
-      CtDAccess[nm] := CtDAccess[m];
-      CtDPattern[nm] := m;          { a member: its pattern is the template's member }
-      CtDInner[nm] := CtDInner[m];  { parameters and defaults, until the body is instantiated }
-      CtDAbiTags[nm] := CtDAbiTags[m];
-      m := CtDNextInScope[m];
-    end;
-  end;
+  if CtDInner[pat] >= 0 then CxtCloneMembers(CtDInner[pat], CtDInner[c]);
   CxtPopCtx;
   while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
   CxtSubstFailed := failed;
@@ -1788,6 +1867,23 @@ begin
   tmpl := -1;
   pat := CtDPattern[spec];
   if pat < 0 then begin CxtWhy := 'not an instance'; Exit; end;
+  if CtDKind[spec] = cdkVar then begin
+    if CtDKind[pat] <> cdkVar then Exit;   { not a static data member: not here }
+    { a static data member of a class template instance: its in-class
+      initializer, instantiated on use ([temp.inst]/3). None (declared
+      only, or defined out of line without one) is not an error. }
+    if CtDBody[pat] < 0 then Exit;
+    pushed := CxtPushEnclosing(CtDScope[spec]);
+    CxiOldPS := -1; CxiNewPS := -1; CxiSpec := spec;
+    SetLength(CxiNodeMap, 0); SetLength(CxiScopeMap, 0); SetLength(CxiDeclMap, 0);
+    CxiPackN := 0;
+    CxtPackIdx := -1;
+    CxiCurScope := CtDScope[pat];
+    CtDBody[spec] := CxiNode(CtDBody[pat]);
+    while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
+    Result := True;
+    Exit;
+  end;
   if CtDKind[pat] = cdkTemplate then begin
     tmpl := pat;
     pat := CtDPattern[tmpl];

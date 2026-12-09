@@ -75,7 +75,7 @@ begin
     cnkReturn: Result := 'return'; cnkIntLit: Result := 'int'; cnkBoolLit: Result := 'bool';
     cnkName: Result := 'name'; cnkBinary: Result := 'binary'; cnkCall: Result := 'call';
     cnkFold: Result := 'fold'; cnkPackExpand: Result := 'expand'; cnkSizeofPack: Result := 'sizeof...';
-    cnkMemInit: Result := 'meminit';
+    cnkMemInit: Result := 'meminit'; cnkSizeof: Result := 'sizeof';
   else
     Result := 'kind' + CtIntS(k);
   end;
@@ -118,6 +118,7 @@ begin
     if d < 0 then s := s + 'unresolved' else s := s + DKind(CtDKind[d]) + ' ' + TyS(CtDType[d]);
   end;
   if CtNType[n] >= 0 then s := s + ' : ' + TyS(CtNType[n]);
+  if (CtNKind[n] = cnkSizeof) and (CtNType2[n] >= 0) then s := s + ' (' + TyS(CtNType2[n]) + ')';
   if CtNDecl[n] >= 0 then begin
     d := CtNDecl[n];
     s := s + ' decl ' + CtDName[d] + ' : ' + TyS(CtDType[d]);
@@ -339,6 +340,8 @@ begin
   box := CtDeclScoped(cdkClass, CtDInner[tS], 'nt', 0, cskClass);
   CtDPattern[tS] := box;
   m := CtDecl(cdkVar, CtDInner[box], 'd', 0); CtDType[m] := CtTyCv(i32, CtCvConst); CtDFlags[m] := cdfStatic;
+  a := N(cnkSizeof); CtNType2[a] := CtTyTParam(pT);
+  CtDBody[m] := Bin('*', a, Lit(8));
   x := tS;
   tS := Tmpl('bw');
   pT := TP(cdkTTypeParm, 'T', 0, False);
@@ -352,6 +355,13 @@ begin
   CtDBody[fS] := Kids(N(cnkCompound), [Ret(a)]);
   CtNScope[CtDBody[fS]] := blk;
   Show('bw<int>', CxtSpecialize(tS, L([CtArg(1, i32, -1, -1, 0)])));
+  { the static member's initializer, instantiated on use: sizeof(int) * 8 }
+  inst := CxtInstantiateClass(x, L([CtArg(1, i32, -1, -1, 0)]));
+  m := CtLookupHere(CtDInner[inst], 'd');
+  WriteLn('== nt<int>::d');
+  WriteLn('before ', CtDBody[m] >= 0);
+  WriteLn('instantiated ', CxtInstantiateFunc(m));
+  Dump(CtDBody[m], 0, CtDInner[inst]);
 
   { a template without a definition }
   tS := Tmpl('decl_only');

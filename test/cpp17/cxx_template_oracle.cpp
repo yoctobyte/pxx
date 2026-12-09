@@ -30,6 +30,10 @@ template <class T> W<T> &el(W<T> &w) { return w; }
 int sh(W<char> &(*)(W<char> &)) { return 1; }
 int sh(int) { return 0; }
 template <class T> T twice(T x) { return x + x; }
+template <class C, class T = int> struct Os {};
+template <class C> struct Ox { struct sentry { static int id(C) { return 0; } }; int put(C c) { return sentry::id(c); } };
+template <class C, class T> int ins(Os<C, T> &, const char *) { return 1; }
+template <class T> int ins(Os<char, T> &, const char *) { return 2; }
 template <class I> struct tr { typedef typename I::value_type value_type; };
 template <class I> struct tr<I *> { typedef I value_type; };
 template <class I, class C> struct It { typedef tr<I> tt; I p; };
@@ -58,6 +62,8 @@ void calls() {
   elp(wc);
   sh(el);
   twice<short>(5);
+  Os<char> os; ins(os, "x");
+  Ox<char> ox; ox.put('a');
   It<int *, Cn> ia, ib;
   ne(ia, ib);
 }

@@ -239,6 +239,36 @@ begin
     5 converts to short ([temp.arg.explicit]/6) }
   sc := Tmpl('twice'); T := TP('T', 0, False); Pattern(T, [T]);
   Call('twice<short>(5)', sc, L([PR(i32)]), L([CtArg(1, CtTBuiltin[ctbShort], -1, -1, 0)]));
+  { basic_ostream's operator<<(ostream<C,T>&, const char*) against the
+    (ostream<char,T>&, const char*) overload: the second is more specialized,
+    since Os<char, T> must not deduce from Os<S0, S1> (a template argument
+    with nothing to deduce is compared exactly) }
+  sc := Tmpl('Os'); T := TP('C', 0, False); U := TP('T', 1, False);
+  d := CtDeclScoped(cdkClass, CtDInner[sc], 'Os', 0, cskClass); CtDPattern[sc] := d;
+  t6 := sc;
+  t7 := CxtInstantiateClass(t6, L([CtArg(1, ch, -1, -1, 0), CtArg(1, i32, -1, -1, 0)]));
+  po1 := Tmpl('ins'); T := TP('C', 0, False); U := TP('T', 1, False);
+  Pattern(i32, [CtTyLRef(CtTySpecial(t6, L([CtArg(1, T, -1, -1, 0), CtArg(1, U, -1, -1, 0)]))), CtTyPtr(CtTyCv(ch, CtCvConst))]);
+  po2 := Tmpl('ins'); T := TP('T', 0, False);
+  Pattern(i32, [CtTyLRef(CtTySpecial(t6, L([CtArg(1, ch, -1, -1, 0), CtArg(1, T, -1, -1, 0)]))), CtTyPtr(CtTyCv(ch, CtCvConst))]);
+  CallSet('ins(os, "x")', L([po1, po2]), L([LV(CtTyClass(t7)), PR(CtTyPtr(CtTyCv(ch, CtCvConst)))]), -1);
+  { template <class C> struct Ox { struct sentry { static int id(C); };
+    int put(C); }: Ox<char> has its own sentry, and inside Ox<char>'s
+    members the pattern's sentry means it }
+  sc := Tmpl('Ox'); T := TP('C', 0, False);
+  d := CtDeclScoped(cdkClass, CtDInner[sc], 'Ox', 0, cskClass); CtDPattern[sc] := d;
+  t8 := CtDeclScoped(cdkClass, CtDInner[d], 'sentry', 0, cskClass);
+  prm := CtDeclScoped(cdkFunc, CtDInner[t8], 'id', 0, cskFunc);
+  CtDType[prm] := CtTyFunc(i32, L([T]), 0, 0, 0); CtDFlags[prm] := cdfStatic;
+  prm := CtDeclScoped(cdkFunc, CtDInner[d], 'put', 0, cskFunc);
+  CtDType[prm] := CtTyFunc(i32, L([T]), 0, 0, 0);
+  t9 := CxtInstantiateClass(sc, L([CtArg(1, ch, -1, -1, 0)]));
+  prm := CtLookupHere(CtDInner[t9], 'sentry');
+  if (prm < 0) or (prm = t8) then WriteLn('refused Ox<char>::sentry: not instantiated')
+  else WriteLn(CxbSymbol(CtLookupHere(CtDInner[prm], 'id'), ''));
+  CxtPushCtx(CxtParams(sc), L([CtArg(1, ch, -1, -1, 0)]));
+  if CxtSubstType(CtTyClass(t8)) <> CtTyClass(prm) then WriteLn('refused sentry in Ox<char>: the pattern''s');
+  CxtPopCtx;
   { g++ refuses: T deduced as both int and char }
   Call('t9(1, c)', t9, L([PR(i32), PR(ch)]), -1);
 end.

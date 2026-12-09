@@ -84,5 +84,11 @@ compound
   return
     name d (qualified) -> var int const
 again TRUE
+== nt<int>::d
+before FALSE
+instantiated TRUE
+binary *
+  sizeof (int)
+  int 8 : int
 == decl_only<int>
 refused: decl_only has no definition to instantiate
