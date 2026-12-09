@@ -690,7 +690,8 @@ begin
   e := d;
   while e >= 0 do
   begin
-    if CxsIsFuncLike(e) and ((CtDFlags[CxsTarget(e)] and cdfGuide) = 0) then
+    if CxsIsFuncLike(e) and ((CtDFlags[CxsTarget(e)] and cdfGuide) = 0) and
+       not CxtIsPatternFriend(CxsTarget(e)) then
     begin
       dup := False;
       for i := 0 to c - 1 do if items[i] = CxsTarget(e) then dup := True;
@@ -3191,7 +3192,9 @@ end;
 function CxsIsTemplated(d: Integer): Boolean;
 var s, p: Integer; hasParam: Boolean;
 begin
-  Result := False;
+  { a friend defined in a class template: per instance (CxtInstFriends) }
+  Result := CxtIsPatternFriend(d);
+  if Result then Exit;
   s := CtDScope[d];
   while s >= 0 do
   begin

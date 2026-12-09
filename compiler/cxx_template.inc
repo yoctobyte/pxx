@@ -1532,7 +1532,7 @@ end;
 { does partial specialization spec match the arguments al? Its deduced
   arguments ([temp.class.spec.match]: deduction, then the specialization's
   arguments with those substituted must be al), or -1 }
-function CxtMatchSpec(spec, al: Integer): Integer;
+function CxtMatchSpec0(spec, al: Integer): Integer;
 var params, back: Integer;
 begin
   Result := -1;
@@ -1545,6 +1545,32 @@ begin
   back := CxtSubstArgs(CtDTArgs[spec]);
   CxtPopCtx;
   if CxtArgsKeyS(CxtFlatArgs(back)) <> CxtArgsKeyS(CxtFlatArgs(al)) then Result := -1;
+end;
+
+{ CxtMatchSpec0 with the deduction in progress kept: choosing an enclosing
+  instance's partial specialization (CxtPushEnclosing, from CxtDedFinish
+  of a member template of A<long>) must not wipe the member template's
+  deduced slots, nor leave its CxtWhy behind }
+function CxtMatchSpec(spec, al: Integer): Integer;
+var n, i: Integer; why: AnsiString;
+    sParam, sType, sPack: array of Integer; sVal: array of Int64; sHas: array of Boolean;
+begin
+  n := CxtDedN;
+  why := CxtWhy;
+  SetLength(sParam, n); SetLength(sType, n); SetLength(sPack, n); SetLength(sVal, n); SetLength(sHas, n);
+  for i := 0 to n - 1 do begin
+    sParam[i] := CxtDedParam[i]; sType[i] := CxtDedType[i]; sPack[i] := CxtDedPack[i];
+    sVal[i] := CxtDedVal[i]; sHas[i] := CxtDedHasVal[i];
+  end;
+  Result := CxtMatchSpec0(spec, al);
+  CxtDedN := n;
+  SetLength(CxtDedParam, n + 1); SetLength(CxtDedType, n + 1);
+  SetLength(CxtDedVal, n + 1); SetLength(CxtDedHasVal, n + 1); SetLength(CxtDedPack, n + 1);
+  for i := 0 to n - 1 do begin
+    CxtDedParam[i] := sParam[i]; CxtDedType[i] := sType[i]; CxtDedPack[i] := sPack[i];
+    CxtDedVal[i] := sVal[i]; CxtDedHasVal[i] := sHas[i];
+  end;
+  CxtWhy := why;
 end;
 
 { [temp.class.order]: is partial specialization s1 at least as
@@ -1731,6 +1757,66 @@ begin
   end;
 end;
 
+{ [temp.inst]/[class.friend]: a friend function defined in a class
+  template (libstdc++'s iterator operator== / operator!=, found by
+  argument-dependent lookup) is a function of the enclosing namespace per
+  instance. The pattern's friends are skipped as candidates
+  (CxtIsPatternFriend); each instance gets its own, typed under the
+  instance's arguments, its body instantiated on use in the instance's
+  class scope (CxtFriendClassOf). }
+var
+  CxtFriendSpec, CxtFriendCls: TCxtIntArr;
+  CxtFriendN: Integer;
+
+function CxtFriendClassOf(spec: Integer): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  if (spec < 0) or ((CtDFlags[spec] and cdfFriend) = 0) then Exit;
+  for i := 0 to CxtFriendN - 1 do
+    if CxtFriendSpec[i] = spec then begin Result := CxtFriendCls[i]; Exit; end;
+end;
+
+function CxtIsPatternFriend(f: Integer): Boolean;
+var ps, cls: Integer;
+begin
+  Result := False;
+  if (f < 0) or (CtDKind[f] <> cdkFunc) or ((CtDFlags[f] and cdfFriend) = 0) or
+     ((CtDFlags[f] and cdfInstantiated) <> 0) or (CtDInner[f] < 0) then Exit;
+  ps := CtSParent[CtDInner[f]];
+  if (ps < 0) or (CtSKind[ps] <> cskClass) then Exit;
+  cls := CtSOwner[ps];
+  Result := (cls >= 0) and (CtDScope[cls] >= 0) and (CtSKind[CtDScope[cls]] = cskTemplate);
+end;
+
+procedure CxtInstFriends(pat, c: Integer);
+var ns, f, nf: Integer; failed: Boolean;
+begin
+  ns := CtDInner[pat];
+  while (ns >= 0) and (CtSKind[ns] <> cskNamespace) do ns := CtSParent[ns];
+  if ns < 0 then Exit;
+  f := CtSFirst[ns];
+  while f >= 0 do begin
+    if (CtDKind[f] = cdkFunc) and ((CtDFlags[f] and cdfFriend) <> 0) and (CtDInner[f] >= 0) and
+       (CtDBody[f] >= 0) and (CtSParent[CtDInner[f]] = CtDInner[pat]) and
+       ((CtDFlags[f] and cdfInstantiated) = 0) then begin
+      nf := CtDecl(cdkFunc, ns, CtDName[f], CtDTok[f]);
+      CtDFlags[nf] := CtDFlags[f] or cdfInstantiated;
+      failed := CxtSubstFailed;
+      CtDType[nf] := CxtSubstType(CtDType[f]);
+      CxtSubstFailed := failed;
+      CtDPattern[nf] := f;
+      CtDAccess[nf] := CtDAccess[f];
+      if CxtFriendN >= Length(CxtFriendSpec) then begin
+        SetLength(CxtFriendSpec, CxtFriendN * 2 + 16); SetLength(CxtFriendCls, CxtFriendN * 2 + 16);
+      end;
+      CxtFriendSpec[CxtFriendN] := nf; CxtFriendCls[CxtFriendN] := c;
+      CxtFriendN := CxtFriendN + 1;
+    end;
+    f := CtDNextInScope[f];
+  end;
+end;
+
 function CxtInstantiateClass(tmpl, targs: Integer): Integer;
 var key: AnsiString; i, pat, c, m, nm, l, nl, b, spec, sargs, pushed, base: Integer; params: Integer;
     failed: Boolean;
@@ -1797,6 +1883,7 @@ begin
     CtDBases[c] := nl;
   end;
   if CtDInner[pat] >= 0 then CxtCloneMembers(CtDInner[pat], CtDInner[c]);
+  if CtDInner[pat] >= 0 then CxtInstFriends(pat, c);
   CxtPopCtx;
   while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
   CxtCtxBase := base;
@@ -2390,7 +2477,7 @@ begin
 end;
 
 function CxtInstantiateFunc(spec: Integer): Boolean;
-var tmpl, pat, pushed, oldPS, m: Integer;
+var tmpl, pat, pushed, oldPS, m, fc: Integer;
 begin
   Result := True;
   if CtDBody[spec] >= 0 then Exit;
@@ -2451,11 +2538,16 @@ begin
   if (CtDBody[pat] < 0) or (CtDInner[pat] < 0) then begin
     CxtWhy := CtDName[pat] + ' has no definition to instantiate'; Exit;
   end;
-  if tmpl >= 0 then pushed := CxtPushEnclosing(CtDScope[tmpl]) else pushed := CxtPushEnclosing(CtDScope[spec]);
+  fc := CxtFriendClassOf(spec);
+  if tmpl >= 0 then pushed := CxtPushEnclosing(CtDScope[tmpl])
+  else if fc >= 0 then pushed := CxtPushEnclosing(CtDInner[fc])
+  else pushed := CxtPushEnclosing(CtDScope[spec]);
   if tmpl >= 0 then begin CxtPushCtx(CxtParams(tmpl), CtDTArgs[spec]); pushed := pushed + 1; end;
   oldPS := CtDInner[pat];
   CxiOldPS := oldPS;
-  CxiNewPS := CtScope(CtSKind[oldPS], CtDScope[spec], spec);
+  { an instance friend sees its class, as the pattern's did }
+  if fc >= 0 then CxiNewPS := CtScope(CtSKind[oldPS], CtDInner[fc], spec)
+  else CxiNewPS := CtScope(CtSKind[oldPS], CtDScope[spec], spec);
   CxiSpec := spec;
   SetLength(CxiNodeMap, 0); SetLength(CxiScopeMap, 0); SetLength(CxiDeclMap, 0);
   CxiPackN := 0;
