@@ -1,6 +1,10 @@
 { SPDX-License-Identifier: MPL-2.0 }
 const
 
+  { block ids of one compilation (BlockParent): the compiler itself passed
+    the old 32767 on 2026-12-09 }
+  MAX_BLOCK_IDS = 131071;
+
   { 32 MB. Sized by MEASUREMENT, not by guess, TWICE -- and the second time the
     measurement that mattered was on a target nobody had compiled the compiler
     for. History, because both bumps were the same mistake at different scales:
@@ -5439,7 +5443,9 @@ var
     bug-a-arm32-clobbers-r4-r10-across-a-callback-from-c }
   I386CsSaveOff : array[0..I386_CS_SAVE_MAX - 1] of Integer;
   I386CsSaveTop : Integer;
-  BlockParent: array[0..32767] of Integer;
+  { every begin..end of the compilation gets an id (lazy var scoping); the
+    compiler itself passed 32767 on 2026-12-09 }
+  BlockParent: array[0..MAX_BLOCK_IDS] of Integer;
   BlockCount: Integer;
   CurBlockId: Integer;
   ProcExternal : array of Boolean;

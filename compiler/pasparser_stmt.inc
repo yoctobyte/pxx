@@ -5396,7 +5396,7 @@ begin
   savedBlockId := CurBlockId;
   if EnableLazyVar then
   begin
-    if BlockCount >= 32767 then Error('too many blocks');
+    if BlockCount >= MAX_BLOCK_IDS then Error('too many blocks');
     Inc(BlockCount);
     BlockParent[BlockCount] := CurBlockId;
     CurBlockId := BlockCount;
