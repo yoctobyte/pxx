@@ -835,13 +835,12 @@ begin
     Result := CxtDeduceSpecial(CtUnqual(CtTSub[p]), CtTSub[a]);
 end;
 
-function CxtDeduce(tmpl, explicitTArgs, args: Integer): Integer;
-var params, ptypes, i, j, k, na, np, p, pt, packSlot, pl, pk: Integer; ok: Boolean;
+{ deduction slots for params, the explicit arguments filling the first;
+  False when there are too many }
+function CxtDedStart(params, explicitTArgs: Integer): Boolean;
+var i, j: Integer;
 begin
-  Result := -1;
-  CxtWhy := '';
-  CxtSubstFailed := False;
-  params := CxtParams(tmpl);
+  Result := False;
   CxtDedN := CtListLen(params);
   SetLength(CxtDedParam, CxtDedN + 1); SetLength(CxtDedType, CxtDedN + 1);
   SetLength(CxtDedVal, CxtDedN + 1); SetLength(CxtDedHasVal, CxtDedN + 1); SetLength(CxtDedPack, CxtDedN + 1);
@@ -856,33 +855,15 @@ begin
     if CtAKind[j] = 1 then CxtDedType[i] := CtAType[j]
     else if CtAKind[j] = 2 then begin CxtDedHasVal[i] := True; CxtDedVal[i] := CtAVal[j]; end;
   end;
-  ptypes := CtTList[CtDType[CtDPattern[tmpl]]];
-  np := CtListLen(ptypes);
-  na := CtListLen(args);
-  j := 0;   { the argument }
-  ok := True;
-  for i := 0 to np - 1 do begin
-    pt := CtListAt(ptypes, i);
-    if CtTKind[pt] = ctkPack then begin
-      { a trailing function parameter pack: each remaining argument deduces one element }
-      packSlot := -1;
-      if CtTKind[CtNonRef(CtTSub[pt])] = ctkTParam then packSlot := CxtSlot(CtTDecl[CtNonRef(CtTSub[pt])]);
-      pl := CtList(na - j);
-      for k := j to na - 1 do begin
-        if packSlot >= 0 then CxtDedType[packSlot] := -1;
-        if not CxtDeduceArg(CtTSub[pt], CtListAt(args, k)) then begin ok := False; Break; end;
-        if packSlot >= 0 then CtListSet(pl, k - j, CxtDedType[packSlot]);
-      end;
-      if packSlot >= 0 then begin CxtDedPack[packSlot] := pl; CxtDedType[packSlot] := -1; end;
-      j := na;
-      Break;
-    end;
-    if j >= na then Break;   { defaulted function parameters deduce nothing }
-    if not CxtDeduceArg(pt, CtListAt(args, j)) then begin ok := False; Break; end;
-    j := j + 1;
-  end;
-  if not ok then begin CxtWhy := 'deduction failed for argument ' + CtIntS(j + 1); Exit; end;
-  if j < na then begin CxtWhy := 'too many arguments'; Exit; end;
+  Result := True;
+end;
+
+{ after deduction: the template arguments (defaults filled, an undeduced
+  pack empty), -1 when one is missing or substituting them into the
+  function type fails }
+function CxtDedFinish(tmpl, params: Integer): Integer;
+var i, k, p, pl, pk: Integer;
+begin
   { the result; defaults for what was not deduced; an undeduced pack is empty }
   Result := CtList(CxtDedN);
   for i := 0 to CxtDedN - 1 do begin
@@ -928,6 +909,110 @@ begin
     CxtWhy := 'substitution failure: ' + CxtWhy;
     Result := -1;
   end;
+end;
+
+{ does type t mention a template parameter whose slot is at or after nFixed
+  (one the explicit arguments did not give)? [temp.arg.explicit]/6: a
+  parameter mentioning none takes the argument by implicit conversion,
+  without deduction. Unknown shapes count as mentioning one. }
+function CxtMentionsUnfixed(t, nFixed: Integer): Boolean;
+var i, a, k: Integer;
+begin
+  Result := False;
+  if (t < 0) or not CxtDependent(t) then Exit;
+  Result := True;
+  case CtTKind[t] of
+    ctkTParam: begin
+      k := CxtSlot(CtTDecl[t]);
+      Result := (k < 0) or (k >= nFixed) or ((CtDFlags[CtTDecl[t]] and cdfPack) <> 0);
+    end;
+    ctkPtr, ctkLRef, ctkRRef, ctkArray: Result := CxtMentionsUnfixed(CtTSub[t], nFixed);
+    ctkMemPtr: Result := CxtMentionsUnfixed(CtTSub[t], nFixed) or CxtMentionsUnfixed(CtTSub2[t], nFixed);
+    ctkFunc: begin
+      if CxtMentionsUnfixed(CtTSub[t], nFixed) then Exit;
+      for i := 0 to CtListLen(CtTList[t]) - 1 do
+        if CxtMentionsUnfixed(CtListAt(CtTList[t], i), nFixed) then Exit;
+      Result := False;
+    end;
+    ctkSpecial: begin
+      if CtTList[t] < 0 then Exit;
+      for i := 0 to CtListLen(CtTList[t]) - 1 do begin
+        a := CtListAt(CtTList[t], i);
+        if CtAKind[a] <> 1 then Exit;
+        if CxtMentionsUnfixed(CtAType[a], nFixed) then Exit;
+      end;
+      Result := False;
+    end;
+  end;
+end;
+
+function CxtDeduce(tmpl, explicitTArgs, args: Integer): Integer;
+var params, ptypes, i, j, k, na, np, p, pt, packSlot, pl, pk: Integer; ok: Boolean;
+begin
+  Result := -1;
+  CxtWhy := '';
+  CxtSubstFailed := False;
+  params := CxtParams(tmpl);
+  if not CxtDedStart(params, explicitTArgs) then Exit;
+  ptypes := CtTList[CtDType[CtDPattern[tmpl]]];
+  np := CtListLen(ptypes);
+  na := CtListLen(args);
+  j := 0;   { the argument }
+  ok := True;
+  for i := 0 to np - 1 do begin
+    pt := CtListAt(ptypes, i);
+    if CtTKind[pt] = ctkPack then begin
+      { a trailing function parameter pack: each remaining argument deduces one element }
+      packSlot := -1;
+      if CtTKind[CtNonRef(CtTSub[pt])] = ctkTParam then packSlot := CxtSlot(CtTDecl[CtNonRef(CtTSub[pt])]);
+      pl := CtList(na - j);
+      for k := j to na - 1 do begin
+        if packSlot >= 0 then CxtDedType[packSlot] := -1;
+        if not CxtDeduceArg(CtTSub[pt], CtListAt(args, k)) then begin ok := False; Break; end;
+        if packSlot >= 0 then CtListSet(pl, k - j, CxtDedType[packSlot]);
+      end;
+      if packSlot >= 0 then begin CxtDedPack[packSlot] := pl; CxtDedType[packSlot] := -1; end;
+      j := na;
+      Break;
+    end;
+    if j >= na then Break;   { defaulted function parameters deduce nothing }
+    { a parameter whose template parameters were all given explicitly is
+      not deduced from: twice<short>(5) converts 5 }
+    if (explicitTArgs >= 0) and not CxtMentionsUnfixed(pt, CtListLen(explicitTArgs)) then begin
+      j := j + 1; Continue;
+    end;
+    if not CxtDeduceArg(pt, CtListAt(args, j)) then begin ok := False; Break; end;
+    j := j + 1;
+  end;
+  if not ok then begin CxtWhy := 'deduction failed for argument ' + CtIntS(j + 1); Exit; end;
+  if j < na then begin CxtWhy := 'too many arguments'; Exit; end;
+  Result := CxtDedFinish(tmpl, params);
+end;
+
+{ [temp.deduct.funcaddr]: the arguments of function template tmpl whose
+  specialization has function type ftype (taking the address of an
+  overloaded name, &f or f converted to a pointer or reference to
+  function), -1 when there are none. The deduced type must then equal
+  ftype exactly. }
+function CxtDeduceFromType(tmpl, explicitTArgs, ftype: Integer): Integer;
+var params, t: Integer;
+begin
+  Result := -1;
+  CxtWhy := '';
+  CxtSubstFailed := False;
+  if (ftype < 0) or (CtTKind[ftype] <> ctkFunc) or (CtDPattern[tmpl] < 0) or (CtDKind[CtDPattern[tmpl]] <> cdkFunc) then begin
+    CxtWhy := 'not a function type'; Exit;
+  end;
+  params := CxtParams(tmpl);
+  if not CxtDedStart(params, explicitTArgs) then Exit;
+  if not CxtDeduceType(CtDType[CtDPattern[tmpl]], ftype) then begin CxtWhy := 'deduction failed for the target type'; Exit; end;
+  Result := CxtDedFinish(tmpl, params);
+  if Result < 0 then Exit;
+  CxtPushCtx(params, Result);
+  t := CxtSubstType(CtDType[CtDPattern[tmpl]]);
+  CxtPopCtx;
+  CxtSubstFailed := False;
+  if t <> ftype then begin CxtWhy := 'the specialization''s type differs from the target'; Result := -1; end;
 end;
 
 { ---- specialization of a declaration ---- }
@@ -1736,7 +1821,7 @@ end;
   t1's template parameters replaced by unique synthesized types? Only the
   first nArgs function parameters (those the call uses) take part. }
 function CxtAtLeastAsSpecialized(t1, t2, nArgs: Integer): Boolean;
-var params1, params2, synth, i, k, p, pt1, pt2, a, d: Integer;
+var params1, params2, synth, i, k, p, pt1, pt2, a, d: Integer; subst: array of Integer;
 begin
   Result := False;
   params1 := CxtParams(t1); params2 := CxtParams(t2);
@@ -1752,6 +1837,22 @@ begin
     else
       CtListSet(synth, i, CtArg(1, CtTyClass(d), -1, -1, 0));
   end;
+  k := CtListLen(CtTList[CtDType[CtDPattern[t1]]]);
+  if CtListLen(CtTList[CtDType[CtDPattern[t2]]]) < k then k := CtListLen(CtTList[CtDType[CtDPattern[t2]]]);
+  if nArgs < k then k := nArgs;
+  { t1's parameter types with the synthesized arguments, all before t2's
+    deduction slots are set up: substituting may instantiate a class
+    (It<S0, S1>) whose members pick among partial specializations by
+    deduction, which reuses those slots }
+  SetLength(subst, k + 1);
+  for i := 0 to k - 1 do begin
+    pt1 := CtListAt(CtTList[CtDType[CtDPattern[t1]]], i);
+    subst[i] := -1;
+    if CtTKind[pt1] = ctkPack then Continue;
+    CxtPushCtx(params1, synth);
+    subst[i] := CxtSubstType(pt1);
+    CxtPopCtx;
+  end;
   { t2's deduction slots }
   CxtDedN := CtListLen(params2);
   SetLength(CxtDedParam, CxtDedN + 1); SetLength(CxtDedType, CxtDedN + 1);
@@ -1760,9 +1861,6 @@ begin
     CxtDedParam[i] := CtListAt(params2, i); CxtDedType[i] := -1;
     CxtDedHasVal[i] := False; CxtDedVal[i] := 0; CxtDedPack[i] := -1;
   end;
-  k := CtListLen(CtTList[CtDType[CtDPattern[t1]]]);
-  if CtListLen(CtTList[CtDType[CtDPattern[t2]]]) < k then k := CtListLen(CtTList[CtDType[CtDPattern[t2]]]);
-  if nArgs < k then k := nArgs;
   for i := 0 to k - 1 do begin
     pt1 := CtListAt(CtTList[CtDType[CtDPattern[t1]]], i);
     pt2 := CtListAt(CtTList[CtDType[CtDPattern[t2]]], i);
@@ -1771,9 +1869,7 @@ begin
       if CtTKind[pt2] <> ctkPack then Exit;
       Continue;
     end;
-    CxtPushCtx(params1, synth);
-    a := CxtSubstType(pt1);
-    CxtPopCtx;
+    a := subst[i];
     { references and top-level cv do not take part }
     if CtIsRef(a) then a := CtNonRef(a);
     if CtIsRef(pt2) then pt2 := CtNonRef(pt2);

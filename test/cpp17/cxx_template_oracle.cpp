@@ -26,6 +26,16 @@ template <class T, int N> struct Vec { static void id() {} };
 auto mk(int k) { struct L { int v; int get() { return v; } }; return L{k}; }
 template <class R, class C> int rd(R, R, C);
 template <class Iter, class Cmp> int rd(Iter a, Iter b, Cmp c) { return 0; }
+template <class T> W<T> &el(W<T> &w) { return w; }
+int sh(W<char> &(*)(W<char> &)) { return 1; }
+int sh(int) { return 0; }
+template <class T> T twice(T x) { return x + x; }
+template <class I> struct tr { typedef typename I::value_type value_type; };
+template <class I> struct tr<I *> { typedef I value_type; };
+template <class I, class C> struct It { typedef tr<I> tt; I p; };
+struct Cn {};
+template <class Lt, class Rt, class C> int ne(const It<Lt, C> &, const It<Rt, C> &) { return 1; }
+template <class I, class C> int ne(const It<I, C> &, const It<I, C> &) { return 0; }
 void calls() {
   int i = 0; const int ci = 0; int arr[3]; DW dw; W<char> wc;
   t1(1); t1(ci); t1(arr); t1("s");
@@ -44,4 +54,10 @@ void calls() {
   Vec<int, 8>::id();
   rd(arr, arr + 2, 3);
   mk(1).get();
+  W<char> &(*elp)(W<char> &) = el;
+  elp(wc);
+  sh(el);
+  twice<short>(5);
+  It<int *, Cn> ia, ib;
+  ne(ia, ib);
 }

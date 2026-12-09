@@ -26,4 +26,9 @@ _Z6scaledIiLi3EET_S0_
 _ZN3VecIiLi8EE2idEv
 _Z2rdIPiiEiT_S1_T0_
 _ZZ2mkiEN1L3getEv
+_Z2neIPi2CnEiRK2ItIT_T0_ES7_
+_Z2elIcER1WIT_ES3_
+refused el mixed: deduction failed for the target type
+_Z2shPFR1WIcES1_E
+_Z5twiceIsET_S0_
 refused t9(1, c): no viable function

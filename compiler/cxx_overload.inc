@@ -47,7 +47,14 @@ type
     QualFrom: Integer;
   end;
 
+type
+  { [over.over]: picks the function an overload set (a cnkName with
+    CtNList and no type) stands for, given a target function type; -1 for
+    none. Installed by sema (CxsAddrOfOverload), which owns the rules. }
+  TCxoAddrOf = function(n, target: Integer): Integer;
+
 var
+  CxoAddrOfHook: TCxoAddrOf = nil;
   CxoWhy: AnsiString = '';
   CxoConvKind, CxoConvDecl: array of Integer;
 
@@ -526,6 +533,17 @@ var
   CxoCandN, CxoCandW: Integer;
 
 { fill row r for decl d; False when not viable }
+{ the function type a parameter of type pt takes an overloaded name as:
+  pointer to function, reference to function, or a function type; -1 }
+function CxoFuncTarget(pt: Integer): Integer;
+begin
+  Result := -1;
+  if pt < 0 then Exit;
+  pt := CtUnqual(CtNonRef(pt));
+  if CtTKind[pt] = ctkPtr then pt := CtUnqual(CtTSub[pt]);
+  if CtTKind[pt] = ctkFunc then Result := pt;
+end;
+
 function CxoRow(r, d, args, objNode: Integer): Boolean;
 var np, na, i, k, first, n, pt: Integer; variadic, member, objFromArgs: Boolean;
 begin
@@ -554,6 +572,14 @@ begin
     k := r * CxoCandW + 1 + i;
     if i - first < np then begin
       pt := CtListAt(CxoParams(d), i - first);
+      if (CtNType[n] < 0) and (CtNKind[n] = cnkName) and (CtNList[n] >= 0) then begin
+        { an overload set: viable, as an exact match, when it has a member
+          of the function type the parameter points or refers to }
+        CxoIcsClear(CxoCandIcs[k]);
+        if not Assigned(CxoAddrOfHook) or (CxoFuncTarget(pt) < 0) or (CxoAddrOfHook(n, CxoFuncTarget(pt)) < 0) then Exit;
+        CxoCandIcs[k].Kind := cxcStandard; CxoCandIcs[k].Rank := cxrExact;
+        Continue;
+      end;
       CxoIcs(CtNType[n], CtNCat[n], n, pt, True, CxoCandIcs[k]);
       if CxoCandIcs[k].Kind = cxcNone then Exit;
     end else begin

@@ -60,6 +60,21 @@ begin
   CtDPattern[CurT] := f;
 end;
 
+{ sema's [over.over] stand-in: the template in overload set n (a list in
+  CtNList) whose specialization has function type target }
+function TestAddrOf(n, target: Integer): Integer;
+var i, d, a: Integer;
+begin
+  Result := -1;
+  for i := 0 to CtListLen(CtNList[n]) - 1 do begin
+    d := CtListAt(CtNList[n], i);
+    if CtDKind[d] = cdkTemplate then begin
+      a := CxtDeduceFromType(d, -1, target);
+      if a >= 0 then Result := CxtSpecialize(d, a);
+    end else if CtDType[d] = target then Result := d;
+  end;
+end;
+
 procedure CallSet(const what: AnsiString; cands, args, explicitArgs: Integer);
 var r: Integer; s: AnsiString;
 begin
@@ -174,6 +189,56 @@ begin
   prm := CtDeclScoped(cdkFunc, CtDInner[prm], 'get', 0, cskFunc);
   CtDType[prm] := CtTyFunc(i32, L([]), 0, 0, 0);
   WriteLn(CxbSymbol(prm, ''));
+  { libstdc++'s __normal_iterator operator!= pair: It<I, C> has a member
+    typedef tr<I>, and tr has a partial specialization. Partial ordering
+    substitutes synthesized types into It, which instantiates tr<S0> and so
+    picks among tr's specializations by deduction; that must not disturb
+    the ordering's own deduction. The (I, C) template is more specialized. }
+  sc := Tmpl('tr'); T := TP('I', 0, False);
+  d := CtDeclScoped(cdkClass, CtDInner[sc], 'tr', 0, cskClass); CtDPattern[sc] := d;
+  prm := CtDecl(cdkTypedef, CtDInner[d], 'value_type', 0); CtDType[prm] := CtTyDependent(T, 'value_type', -1);
+  t1 := CtScope(cskTemplate, CtGlobal, -1);
+  t2 := CtDecl(cdkTTypeParm, t1, 'I', 0); CtDIndex[t2] := 0;
+  d := CtDeclScoped(cdkClass, t1, '', 0, cskClass); CtDName[d] := 'tr';
+  CtDPattern[d] := sc; CtDTArgs[d] := L([CtArg(1, CtTyPtr(CtTyTParam(t2)), -1, -1, 0)]); CtDTParams[d] := L([t2]);
+  CtDSpecNext[d] := CtDSpecFirst[sc]; CtDSpecFirst[sc] := d;
+  prm := CtDecl(cdkTypedef, CtDInner[d], 'value_type', 0); CtDType[prm] := CtTyTParam(t2);
+  t3 := sc;
+  sc := Tmpl('It'); T := TP('I', 0, False); U := TP('C', 1, False);
+  d := CtDeclScoped(cdkClass, CtDInner[sc], 'It', 0, cskClass); CtDPattern[sc] := d;
+  prm := CtDecl(cdkTypedef, CtDInner[d], 'tt', 0); CtDType[prm] := CtTySpecial(t3, L([CtArg(1, T, -1, -1, 0)]));
+  prm := CtDecl(cdkField, CtDInner[d], 'p', 0); CtDType[prm] := T;
+  t4 := sc;
+  d := CtDeclScoped(cdkClass, CtGlobal, 'Cn', 0, cskClass);
+  t5 := CxtInstantiateClass(t4, L([CtArg(1, CtTyPtr(i32), -1, -1, 0), CtArg(1, CtTyClass(d), -1, -1, 0)]));
+  po1 := Tmpl('ne'); T := TP('Lt', 0, False); U := TP('Rt', 1, False); Ts := TP('C', 2, False);
+  Pattern(i32, [CtTyLRef(CtTyCv(CtTySpecial(t4, L([CtArg(1, T, -1, -1, 0), CtArg(1, Ts, -1, -1, 0)])), CtCvConst)),
+                CtTyLRef(CtTyCv(CtTySpecial(t4, L([CtArg(1, U, -1, -1, 0), CtArg(1, Ts, -1, -1, 0)])), CtCvConst))]);
+  po2 := Tmpl('ne'); T := TP('I', 0, False); U := TP('C', 1, False);
+  Pattern(i32, [CtTyLRef(CtTyCv(CtTySpecial(t4, L([CtArg(1, T, -1, -1, 0), CtArg(1, U, -1, -1, 0)])), CtCvConst)),
+                CtTyLRef(CtTyCv(CtTySpecial(t4, L([CtArg(1, T, -1, -1, 0), CtArg(1, U, -1, -1, 0)])), CtCvConst))]);
+  CallSet('ne(ia, ib)', L([po1, po2]), L([LV(CtTyClass(t5)), LV(CtTyClass(t5))]), -1);
+  { [temp.deduct.funcaddr]: W<char> &(*p)(W<char> &) = el; deduces T = char
+    from the target type; a target no specialization has is refused }
+  sc := Tmpl('el'); T := TP('T', 0, False);
+  Pattern(CtTyLRef(CtTySpecial(tmplW, L([CtArg(1, T, -1, -1, 0)]))), [CtTyLRef(CtTySpecial(tmplW, L([CtArg(1, T, -1, -1, 0)])))]);
+  prm := CxtDeduceFromType(sc, -1, CtTyFunc(CtTyLRef(CtTyClass(instWc)), L([CtTyLRef(CtTyClass(instWc))]), 0, 0, 0));
+  if prm < 0 then WriteLn('refused el: ', CxtWhy) else WriteLn(CxbSymbol(CxtSpecialize(sc, prm), ''));
+  prm := CxtDeduceFromType(sc, -1, CtTyFunc(CtTyLRef(CtTyClass(instWc)), L([CtTyLRef(CtTyClass(instWl))]), 0, 0, 0));
+  if prm < 0 then WriteLn('refused el mixed: ', CxtWhy) else WriteLn(CxbSymbol(CxtSpecialize(sc, prm), ''));
+  { sh(el): the overload set el is viable for sh's pointer-to-function
+    parameter (through the [over.over] hook), not for int }
+  CxoAddrOfHook := @TestAddrOf;
+  t1 := CtDecl(cdkFunc, CtGlobal, 'sh', 0);
+  CtDType[t1] := CtTyFunc(i32, L([CtTyPtr(CtTyFunc(CtTyLRef(CtTyClass(instWc)), L([CtTyLRef(CtTyClass(instWc))]), 0, 0, 0))]), 0, 0, 0);
+  t2 := CtDecl(cdkFunc, CtGlobal, 'sh', 0); CtDType[t2] := CtTyFunc(i32, L([i32]), 0, 0, 0);
+  prm := Arg(cnkName, -1, ccLvalue, 0); CtNList[prm] := L([sc]);
+  CallSet('sh(el)', L([t1, t2]), L([prm]), -1);
+  CxoAddrOfHook := nil;
+  { twice<short>(5): T is given, so the parameter is not deduced from and
+    5 converts to short ([temp.arg.explicit]/6) }
+  sc := Tmpl('twice'); T := TP('T', 0, False); Pattern(T, [T]);
+  Call('twice<short>(5)', sc, L([PR(i32)]), L([CtArg(1, CtTBuiltin[ctbShort], -1, -1, 0)]));
   { g++ refuses: T deduced as both int and char }
   Call('t9(1, c)', t9, L([PR(i32), PR(ch)]), -1);
 end.
