@@ -289,7 +289,7 @@ end;
 { t with every non-dependent class template specialization in it replaced
   by its class instance (CxtInstantiateClass) }
 function CxsResolveT(t: Integer): Integer;
-var r, i, l, nl, c, nlI: Integer; ch, sf: Boolean; bv, bv2: Int64;
+var r, i, l, nl, c, nlI: Integer; ch, sf, af: Boolean; bv, bv2: Int64;
 begin
   Result := t;
   if t < 0 then Exit;
@@ -335,7 +335,17 @@ begin
       begin
         { an alias template's specialization is its substituted pattern
           (`__int_traits<unsigned long>` is __numeric_traits_integer<...>) }
+        CxtWhy := '';
+        af := CxtSubstFailed;
+        CxtSubstFailed := False;
         r := CxtSubstType(t);
+        { a substitution that failed (SFINAE in a defaulted alias parameter)
+          gives an alias specialization back, with a fresh list: keep it
+          rather than resolve it again, which would loop }
+        if CxtSubstFailed or
+           ((CtTKind[CtUnqual(r)] = ctkSpecial) and (CxtAliasOf(CtTDecl[CtUnqual(r)]) >= 0)) then
+          r := t;
+        CxtSubstFailed := af;
         if r <> t then r := CxsResolveT(r);
       end
       else if (CtTList[t] >= 0) and not CxtArgsDependent(CtTList[t]) then
