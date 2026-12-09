@@ -1097,7 +1097,9 @@ begin
         begin
           nd := CtDecl(cdkFunc, -1, CtDName[cls], CtDTok[k]);
           CtDScope[nd] := CtDInner[cls];
-          CtDFlags[nd] := cdfCtor or cdfInline;
+          { not in the name index either: a later rehash would file it
+            under its scope, and a lookup of the class name find it }
+          CtDFlags[nd] := cdfCtor or cdfInline or cdfNoLookup;
           CtDAccess[nd] := CtDAccess[k];
           CtDType[nd] := CtDType[k];
           ps := CtScope(cskFunc, CtDInner[cls], nd);

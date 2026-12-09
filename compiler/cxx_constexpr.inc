@@ -661,6 +661,13 @@ begin
       Result := True;
     end;
     cnkBinary: Result := CxeBinary(n, v);
+    { sizeof...(P) under the arguments P is bound to (a deduced signature's
+      SFINAE condition: tuple's deleted __get_helper, i >= sizeof...(_Types)) }
+    cnkSizeofPack: begin
+      k := CxtPackLenNamed(CtNStr[n]);
+      if k < 0 then begin Result := CxeFail('sizeof... of an unbound pack'); Exit; end;
+      v := k; Result := True;
+    end;
     cnkAssign: begin
       op := CtNOp[n];
       if not CxeEval(CtNB[n], a) then Exit;

@@ -372,6 +372,23 @@ begin
   Result := CtArg(2, CtAType[a], e, CtADecl[a], v);
 end;
 
+{ the number of arguments the template parameter pack called name is
+  bound to in the context, -1 when it is not bound to a pack }
+function CxtPackLenNamed(const name: AnsiString): Integer;
+var c, i, q, a: Integer;
+begin
+  Result := -1;
+  for c := CxtCtxN - 1 downto CxtCtxBase do
+    for i := 0 to CtListLen(CxtCtxParams[c]) - 1 do
+    begin
+      q := CtListAt(CxtCtxParams[c], i);
+      if (CtDName[q] <> name) or ((CtDFlags[q] and cdfPack) = 0) then Continue;
+      a := CxtBound(q);
+      if (a >= 0) and (CtAKind[a] = 4) then Result := CtListLen(CtAType[a]);
+      Exit;
+    end;
+end;
+
 function CxtLiteralNode(e: Integer): Boolean;
 begin
   Result := (e < 0) or (CtNKind[e] = cnkIntLit) or (CtNKind[e] = cnkBoolLit) or (CtNKind[e] = cnkCharLit);
