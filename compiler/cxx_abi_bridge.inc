@@ -1125,12 +1125,17 @@ end;
 { fn's slot in its class's primary vtable: the entry naming fn after the
   first address point, before the next distinct one }
 function CxbVirtSlot(fn: Integer; const variant: AnsiString): Integer;
-var cls, i, stop: Integer; sym: AnsiString;
+var cls, i, stop: Integer; sym: AnsiString; ok: Boolean;
 begin
   Result := -1;
   cls := CtSOwner[CtDScope[fn]];
   if not CxbIsVirtual(cls, fn) then Exit;
-  if not CxbVtable(cls) then Exit;
+  { a pure virtual is still called through its slot (fsb<int>::alloc's
+    is_ggc() in gcc's symbol-summary.h); find the slot by its own symbol }
+  CxaPureAsSym := (CtDFlags[fn] and cdfPure) <> 0;
+  ok := CxbVtable(cls);
+  CxaPureAsSym := False;
+  if not ok then Exit;
   if (CtDFlags[fn] and cdfDtor) <> 0 then begin
     if variant = '' then sym := CxbSymbol(fn, '1') else sym := CxbSymbol(fn, variant);
   end else sym := CxbSymbol(fn, '');

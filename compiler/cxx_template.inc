@@ -2173,6 +2173,13 @@ begin
   if c >= 0 then Result := CtDInner[c];
 end;
 
+{ set by CxtInstantiateFunc when the pattern was declared and never defined
+  in this unit: the instance is another unit's (gcc rtl-iter.h declares
+  generic_subrtx_iterator<T>::add_subrtxes_to_queue, rtlanal.cc defines it
+  and instantiates `template class generic_subrtx_iterator<...>`), so a use
+  is an external reference, as g++ makes it, not an error }
+var CxtNoDefinition: Boolean;
+
 { the parser's hooks into this unit; the driver installs them before parsing }
 procedure CxtInstallParserHooks;
 begin
@@ -2796,7 +2803,9 @@ begin
     () = 0, called through the vtable): nothing to instantiate }
   if (CtDBody[pat] < 0) and ((CtDFlags[pat] and cdfPure) <> 0) then begin Result := True; Exit; end;
   if (CtDBody[pat] < 0) or (CtDInner[pat] < 0) then begin
-    CxtWhy := CtDName[pat] + ' has no definition to instantiate'; Exit;
+    CxtWhy := CtDName[pat] + ' has no definition to instantiate';
+    CxtNoDefinition := True;
+    Exit;
   end;
   fc := CxtFriendClassOf(spec);
   if fc >= 0 then pushed := CxtPushEnclosing(CtDInner[fc])

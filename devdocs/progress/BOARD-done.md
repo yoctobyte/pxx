@@ -1108,6 +1108,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-decltype-of-a-local-as-a-template-argument | A | 50 | bug | C++17: decltype of a local as a template argument | — |
 | bug-c-cxx17-decltype-types-brace-elision-and-multidim-subscripts | A | 50 | bug | C++17: decltype types, brace elision, multi-dimensional subscripts, `__func__` | — |
 | bug-c-cxx17-defaulted-and-implicit-special-members | A | 50 | bug | C++17: defaulted and implicit special members | — |
+| bug-c-cxx17-defaulted-targs-deduction-nested-class-dependent | A | 50 | bug | C++17: gcc's vec_alloc (vec<T> *&) and hash_map::iterator | — |
 | bug-c-cxx17-emitter-lost-appended-definitions-and-misread-in-class-bodies | C | 50 | bug |  | — |
 | bug-c-cxx17-explicit-specialization-redeclared-and-member-array-inits | A | 50 | bug | C++17: explicit specialization redeclared; member array init | — |
 | bug-c-cxx17-explicit-specializations-ignored-or-over-applied | A | 50 | bug | C++17: explicit specializations that compiled and ran wrong | — |
@@ -1122,12 +1123,15 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-initializer-lists-and-default-member-initializers | A | 50 | bug | C++17: std::initializer_list; default member initializers | — |
 | bug-c-cxx17-libstdcxx-exception-classes-were-unusable | C | 50 | bug |  | — |
 | bug-c-cxx17-libstdcxx-out-of-line-members-and-instance-qualified-names | C | 50 | bug |  | — |
+| bug-c-cxx17-mem-init-template-id-base | A | 50 | bug | C++17: `function_summary<thunk_info *> (table, ggc)` | — |
+| bug-c-cxx17-member-call-static-overload-enum-conditional | A | 50 | bug | C++17: gcc's noninterposable_alias () and GET_MODE_ALIGNMENT (TYPE_MODE (t)) | — |
 | bug-c-cxx17-member-types-through-a-specialization-kept-pattern-types | C | 50 | bug |  | — |
 | bug-c-cxx17-move-only-class-copied-memberwise | C | 50 | bug |  | — |
 | bug-c-cxx17-names-through-concrete-specialization-bases | A | 50 | bug | C++17: names reached through a concrete specialization's bases | — |
 | bug-c-cxx17-nested-class-of-template-as-template-arg | A | 50 | bug | C++17: `hash_table<hash_entry> m_table` inside `hash_map<K, V>` | — |
 | bug-c-cxx17-noexcept-false-was-flagged-noexcept | C | 50 | bug |  | — |
 | bug-c-cxx17-one-class-two-c-struct-tags | C | 50 | bug |  | — |
+| bug-c-cxx17-ool-dependent-return-and-pure-virtual-instance | A | 50 | bug | C++17: gcc's poly_int::is_constant (T *) and function_summary_base::is_ggc | — |
 | bug-c-cxx17-out-of-line-pack-member-and-array-ref-binding | A | 50 | bug | C++17: emplace_back out of line, and array references | — |
 | bug-c-cxx17-overloaded-arrow-operator | A | 50 | bug | C++17: `x->m` on a class object | — |
 | bug-c-cxx17-overloaded-template-called-in-default-template-arg | A | 50 | bug | C++17: tuple's `bool _Valid = __valid_args<_UElements...>()` | — |

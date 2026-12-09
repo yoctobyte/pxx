@@ -2042,10 +2042,15 @@ end;
 { the symbol of virtual function v (or its destructor variant) as an entry
   of a vtable: direct, or a thunk adjusting this by nv and then (vcall <> 0)
   by the vcall offset stored vcall bytes from the address point }
+{ set while CxbVirtSlot looks for a pure virtual's slot: the slot named
+  by the function's own symbol instead of __cxa_pure_virtual, which every
+  pure slot shares }
+var CxaPureAsSym: Boolean;
+
 function CxaVEntry(v: Integer; const dvariant: AnsiString; nv, vcall, rnv, rv: Int64): AnsiString;
 var n, p: Integer;
 begin
-  if (CxaVFlags[v] and cxvPure) <> 0 then begin Result := '__cxa_pure_virtual'; Exit; end;
+  if ((CxaVFlags[v] and cxvPure) <> 0) and not CxaPureAsSym then begin Result := '__cxa_pure_virtual'; Exit; end;
   if (CxaVFlags[v] and cxvDeleted) <> 0 then begin Result := '__cxa_deleted_virtual'; Exit; end;
   if dvariant <> '' then begin
     n := CxaName(CxaCName[CxaVOwner[v]], cxnRaw, dvariant); p := CxaList(0);

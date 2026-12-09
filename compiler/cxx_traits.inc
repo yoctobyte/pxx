@@ -205,9 +205,11 @@ begin
     end else Result := 7;
     Exit;
   end;
+  { operator=(X) by value is a copy assignment too ([class.copy.assign]/1) }
+  if (u < 0) and (p0 >= 0) and not CtIsRef(p0) then u := CtUnqual(p0);
   if ((CtDFlags[m] and cdfOperator) <> 0) and (CtDName[m] = 'operator=') and (CtListLen(ps) = 1) and
      (u >= 0) and (CxrClass(u) = d) then begin
-    if CtTKind[p0] = ctkLRef then Result := 4 else Result := 5;
+    if CtTKind[p0] = ctkRRef then Result := 5 else Result := 4;
   end;
 end;
 

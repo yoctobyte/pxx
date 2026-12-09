@@ -2083,6 +2083,24 @@ begin
   end;
   CxsError(n, 'invalid operands to `' + op + '` (' + CtTypeStr(ta) + ', ' + CtTypeStr(tb) + ')');
 end;
+{ b's type is a's class, and the class declares no copy or move
+  assignment of its own: the implicit copy assignment is the one }
+function CxsSameClassNoUserAssign(ta, tb: Integer): Boolean;
+var ua, ub, d, f: Integer;
+begin
+  Result := False;
+  if (ta < 0) or (tb < 0) then Exit;
+  ua := CtUnqual(ta);
+  ub := CtUnqual(CtNonRef(tb));
+  if (CtTKind[ua] <> ctkClass) or (CtTKind[ub] <> ctkClass) or (CtTDecl[ua] <> CtTDecl[ub]) then Exit;
+  d := CtTDecl[ua];
+  if (d < 0) or (CtDInner[d] < 0) then Exit;
+  { implicitly declared ([class.copy.assign]: no user operator=(X), (X&),
+    (const X&), (volatile ...), (X&&); a template never counts) and not
+    defined as deleted (a member or base forbidding it) }
+  f := CxrImplicit(d, 4);
+  Result := (f >= 0) and ((CtDFlags[f] and cdfDeleted) = 0);
+end;
 
 procedure CxsAssign(n: Integer);
 var a, b, t: Integer; op: AnsiString;
@@ -2095,6 +2113,18 @@ begin
   t := CtNType[a];
   if CxsIsClassT(CtUnqual(t)) then
   begin
+    { [class.copy.assign]: a class whose own operator= takes something else
+      (ostreambuf_iterator's operator=(_CharT)) still has the implicit copy
+      assignment, and that is what `a = b` from the same class calls
+      (libstdc++ num_put::do_put's `__s = _M_insert_int(...)`) }
+    if (op = '=') and CxsSameClassNoUserAssign(t, CtNType[b]) then
+    begin
+      if CtNCat[b] <> ccLvalue then CtNIVal[n] := 1 else CtNIVal[n] := 0;
+      CxsConvert(b, CtTyLRef(CtTyCv(CtUnqual(t), CtCvConst)));
+      CtNType[n] := t;
+      CtNCat[n] := ccLvalue;
+      Exit;
+    end;
     if CxsTryOperator(n, op, a, b) then Exit;
     { the implicit copy assignment; the implicit move assignment from an
       rvalue (CtNIVal 1) }
@@ -3491,7 +3521,8 @@ begin
       { a function template specialization or a class template instance's
         member: its body, instantiated on use }
       CxtWhy := '';
-      if not CxtInstantiateFunc(d) and (CxtWhy <> '') then
+      CxtNoDefinition := False;
+      if not CxtInstantiateFunc(d) and (CxtWhy <> '') and not CxtNoDefinition then
         CxsError(-1, 'cannot instantiate ' + CtDName[d] + ': ' + CxtWhy);
     end;
     if (CtDKind[d] = cdkFunc) and (CtDBody[d] >= 0) then CxsFunction(d)
