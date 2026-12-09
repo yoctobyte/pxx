@@ -5383,6 +5383,37 @@ begin
     Exit;
   end;
 
+  { inherited FreeInstance with no ancestor override: TObject's, the
+    runtime's finalize-then-FreeMem (PXXFreeInstanceDefault) on Self.
+    decide-a-tobject-freeinstance-needs-a-root-slot }
+  if (FindUMeth(parentCi, name) < 0) and CaseEqual(name, 'FreeInstance') then
+  begin
+    if CurTok.Kind = tkLParen then
+    begin
+      Next;
+      Expect(tkRParen, ')');
+    end;
+    mpi := FindProc('PXXFreeInstanceDefault');
+    { the first pass of a restarting compile (FreeInstOverrideMet): the
+      runtime has no FreeInstance yet and this pass's output is discarded }
+    if (mpi < 0) and FreeInstRestart then
+    begin
+      Result := GenMakeSeq(-1, -1);
+      Exit;
+    end;
+    if mpi < 0 then Error('FreeInstance: PXXFreeInstanceDefault (builtinheap) not loaded');
+    node := AllocNode(AN_CALL);
+    ASTIVal[node] := mpi;
+    ASTTk[node] := Ord(Procs[mpi].RetType);
+    selfArg := AllocNode(AN_ARG);
+    ASTLeft[selfArg] := AllocNode(AN_IDENT);
+    ASTIVal[ASTLeft[selfArg]] := Procs[CurProc].Params[0].SymIdx;
+    ASTTk[ASTLeft[selfArg]] := Ord(tyClass);
+    ASTLeft[node] := selfArg;
+    Result := node;
+    Exit;
+  end;
+
   if parentCi < 0 then Error('inherited call has no parent class');
   { overload-aware: `inherited Insert(i)` must pick the parent overload
     matching THIS call's arg count (CurTok = '(' or the follower) }

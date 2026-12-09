@@ -2521,6 +2521,29 @@ begin
   end;
 end;
 
+{ the UMeth row of the FreeInstance ci runs: its own override or the
+  nearest ancestor's; -1 = TObject's default (no extended data block) }
+function ClassFreeInstMth(ci: Integer): Integer;
+begin
+  Result := -1;
+  while ci >= 0 do
+  begin
+    if UClsFreeInstMth[ci] >= 0 then begin Result := UClsFreeInstMth[ci]; Exit; end;
+    ci := UClsParent[ci];
+  end;
+end;
+
+{ a class declares `FreeInstance; override`. Unless this compilation runs
+  with dispatch on from the start (--free-instance-dispatch), it is redone
+  that way (FreeInstRestart, at the end of the parse): the runtime units,
+  and with them every Free tail already emitted inline (a unit's
+  TObjectList freeing its items), came before this class. A program without
+  an override never pays the second pass and stays byte-identical. }
+procedure FreeInstOverrideMet;
+begin
+  if not FreeInstDispatch then FreeInstRestart := True;
+end;
+
 function DeclaringClassForSlot(ci, slot: Integer): Integer;
 { WHICH CLASS owns virtual slot `slot` for an instance of ci: ci itself when it
   declares its own row for the slot (an override), else the nearest ancestor
@@ -2638,6 +2661,7 @@ begin
   UClsUnitIdx[UClsCount] := CurrentUnitIdx; UClsDeclImpl[UClsCount] := DeclInImplNow;   { declaring unit — access-control scope }
   UClsOwnerProc[UClsCount] := CurProc;   { declaring ROUTINE -- see the declaration }
   UClsVirtCount[UClsCount] := 0;
+  UClsFreeInstMth[UClsCount] := -1;
   UClsVMTOffset[UClsCount] := -1;
   UClsIsRecord[UClsCount] := False;
   UClsSealed[UClsCount] := False;

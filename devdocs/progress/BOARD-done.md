@@ -1101,6 +1101,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cstatic-init-cast-encodes-the-parked-signed-char-expectation | C | 60 | bug | cstatic_init_cast.c was written during the 2-hour window when plain char was signed, so its c3 check expects -1. The remap was reverted at 17:00 and the test was stranded — the compiler is behaving as ticketed, the expectation is not | — |
 | bug-c-cxx17-anonymous-union-members-and-parenthesized-callee | C | 50 | bug |  | — |
 | bug-c-cxx17-base-implicit-assign-and-const-param-mangling | A | 50 | bug | C++17: std::list (e2e list_deque) | — |
+| bug-c-cxx17-bitfields-sharing-a-byte-dropped | A | 50 | bug | C++17: `unsigned m_alloc : 31; unsigned m_using_auto_storage : 1;` | — |
 | bug-c-cxx17-decltype-nested-name-specifier | A | 50 | bug | C++17: decltype(e) as a nested-name-specifier | — |
 | bug-c-cxx17-decltype-of-a-local-as-a-template-argument | A | 50 | bug | C++17: decltype of a local as a template argument | — |
 | bug-c-cxx17-decltype-types-brace-elision-and-multidim-subscripts | A | 50 | bug | C++17: decltype types, brace elision, multi-dimensional subscripts, `__func__` | — |
@@ -1131,11 +1132,13 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-redeclarations-spelled-differently | A | 50 | bug | C++17: redeclarations whose return types are spelled differently | — |
 | bug-c-cxx17-self-referential-macro-and-glibc-stdout | C | 50 | bug |  | — |
 | bug-c-cxx17-sizeof-pack-in-sfinae-condition | A | 50 | bug | C++17: `__enable_if_t<(__i >= sizeof...(_Types))>` | — |
+| bug-c-cxx17-sizeof-template-instance-in-array-bound | A | 50 | bug | C++17: `unsigned char m_data[sizeof (T) * N]` with T a template-id | — |
 | bug-c-cxx17-static-cast-to-rvalue-reference-of-a-scalar | A | 50 | bug | C++17: static_cast<T&&>(t) of a scalar is the same object | — |
 | bug-c-cxx17-static-initializers-reading-globals-and-cast-folding | C | 50 | bug |  | — |
 | bug-c-cxx17-static-member-inits-after-main-and-alias-qualifiers | C | 50 | bug |  | — |
 | bug-c-cxx17-template-body-local-class-if-constexpr | A | 50 | bug | C++17: template bodies (vector's _Guard_elts, basic_string's _Guard) | — |
 | bug-c-cxx17-template-members-first-needed-while-emitting-bound-to-libstdcxx | C | 50 | bug |  | — |
+| bug-c-cxx17-template-template-param-qualifier-and-default | A | 50 | bug | C++17: `Allocator <value_type>::data_alloc (n)` in gcc's hash_table | — |
 | bug-c-cxx17-trailing-decltype-under-call-args | A | 50 | bug | C++17: `auto f(MI<I> it) -> decltype(mk(it.base()))` | — |
 | bug-c-cxx17-trailing-return-params-tag-lookup-and-temporaries | A | 50 | bug | C++17: four more gcc census shapes, one of them my regression | — |
 | bug-c-cxx17-unexpanded-alias-resolved-until-stack-overflow | C | 50 | bug |  | — |

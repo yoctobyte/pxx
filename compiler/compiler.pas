@@ -1655,6 +1655,7 @@ end;
 { ===== Main ===== }
 
 var inFile, outFile, option, exePath: AnsiString; readingOptions: Boolean; n, i, j, probeFd, emittedCode: Integer;
+    fiArgs: array of AnsiString; fiI: Integer;                { the FreeInstance restart (FreeInstRestart) }
     drStatus, drTarget, drKind: Integer; drWhy: AnsiString;   { ResolveDataRefSentinel's four outputs }
     pmArg: AnsiString; pmEq: Integer;                          { -ffile-prefix-map=OLD=NEW being read }
     rlCi, rlK, rlFi, rlRecs, rlFlds: Integer;                 { PXXDBG a.reclayout's walk of the UClass/UFld tables }
@@ -2809,6 +2810,12 @@ begin
             + 'libgtk-4-dev, or build with --gtk=3, which is the default and '
             + 'is what lib/pcl targets.');
       end;
+      Inc(i);
+    end
+    else if option = '--free-instance-dispatch' then
+    begin
+      { internal: the restart FreeInstOverrideMet asks for }
+      FreeInstDispatch := True;
       Inc(i);
     end
     else if option = '--compact-classes' then
@@ -4622,6 +4629,21 @@ begin
     output, so nothing downstream ever meets a poisoned symbol.
     feature-a-error-does-not-halt-so-a-parse-can-be-speculative }
   if ErrCount > 0 then Halt(1);
+
+  { A class overrides FreeInstance, but Free tails were already emitted
+    inline before it was met (a unit's container freeing its items): those
+    would bypass the override. Compile again with dispatch on from the start,
+    once; the program without an override never gets here.
+    decide-a-tobject-freeinstance-needs-a-root-slot }
+  if FreeInstRestart then
+  begin
+    SetLength(fiArgs, ParamCount + 2);
+    { options go before the source: the flag right after argv[0] }
+    fiArgs[0] := ParamStr(0);
+    fiArgs[1] := '--free-instance-dispatch';
+    for fiI := 1 to ParamCount do fiArgs[fiI + 1] := ParamStr(fiI);
+    if ElfRtRunSelf(fiArgs) then Halt(0) else Halt(1);
+  end;
 
   { NilPy included: isinstance() resolves class identity through the same
     RTTI backlink chain (__pxxInheritsFrom) the Pascal `is` operator uses. }

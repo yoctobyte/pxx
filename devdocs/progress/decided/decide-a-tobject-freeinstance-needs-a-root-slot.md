@@ -4,7 +4,7 @@ title: "Decide: how an override of TObject.FreeInstance dispatches (36 FPC-corpu
 track: U
 prio: 60
 type: decide
-status: backlog
+status: decided
 owner: ""
 found-by: claude-pxx
 created: 2026-12-05
@@ -58,3 +58,43 @@ B. **Fifth root slot only in programs that override FreeInstance**
 C. **Leave it refused**, and the 36 units wait.
 
 NewInstance is not needed by the corpus and is not proposed.
+
+## Decided and built, 2026-12-10 (owner, via poke)
+
+None of A/B/C as written. The owner's design is **extended class data**:
+- **No fifth root VMT slot.** A class that overrides FreeInstance, and every
+  descendant of it, carries a small block BELOW its VMT's two backlinks. Ext
+  slot i sits at VMT-24-8*i, so the block grows downward and an assigned
+  slot never moves.
+- **Ext slot 0** holds the block's slot count. Sizing is on demand with no
+  reserved slots: today it is 2 words.
+- **Ext slot 1** (EXT_SLOT_FREEINSTANCE) is the effective FreeInstance, the
+  class's own or the nearest ancestor's.
+- **One flag:** RTTI flatCount bit 25 (RTTI_FLAT_HAS_EXT) says the block is
+  there. Bits 26..31 stay free for unrelated uses.
+- **Free and Destroy tails** call PXXFreeInstance (builtinheap). It reads
+  [VMT-8] for the RTTI and tests bit 25. If set, it calls ext slot 1 with
+  the instance; if not, it runs TObject's default (PXXFreeInstanceDefault:
+  PXXClassFinalize, then FreeMem). `inherited FreeInstance` with no ancestor
+  override calls that default.
+- **Byte-identical without an override.** pxx generates code while parsing,
+  and the runtime units come before the program, so the decision cannot be
+  made by a pre-scan. Instead, meeting an override in a compile without
+  dispatch sets FreeInstRestart, and the compiler runs itself once more with
+  `--free-instance-dispatch`. That flag defines PXX_FREEINSTANCE, which is
+  the only time builtinheap builds the two routines. A program without an
+  override is unchanged byte for byte. Checked on x86-64, i386, aarch64,
+  arm32, riscv32, wasm32 and xtensa posix.
+- **--compact-classes and ESP:** independent of the root slots, so it works
+  under --compact-classes. Only overriding classes pay (2 words each).
+
+Test: test/freeinstance_override_dispatches_on_the_runtime_class matches
+fpc 3.2.2 on x86-64, -O2, i386, aarch64, arm32, riscv32 and wasm32. Under
+--compact-classes it has its own .compact.expected: Destroy through a TObject
+reference is not dispatched there, and has never been, because there are no
+root slots. xtensa posix under qemu could not be run: even a trivial program
+dies with SIGILL there, with master's compiler too.
+
+Not done: NewInstance (no corpus need).
+
+Side note: pxx's `x.Free` also sets the variable to nil; FPC's does not.

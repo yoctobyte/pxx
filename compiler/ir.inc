@@ -12315,6 +12315,19 @@ begin
       IRMarkStatementNode(IRAppend(IR_VIRTUAL_CALL, dsArg, dsArg, dsPi,
                                    ROOT_VMT_DESTROY, Ord(tyUnknown)));
     end;
+    { FreeInstance overridden somewhere: the same dispatch as Free's tail }
+    if FreeInstDispatch and (FindProc('PXXFreeInstance') >= 0) then
+    begin
+      cfCall := IRAppendCall(FindProc('PXXFreeInstance'),
+                  IRAppend(IR_ARG,
+                    IRAppend(IR_LOAD_SYM, ownTmp, -1, -1, 0, Ord(tyPointer)),
+                    -1, -1, 0, Ord(tyPointer)),
+                  -1, Ord(tyNativeInt));
+      IRIVal[cfCall] := 1;
+      IRMarkStatementNode(cfCall);
+      last := IRAppend(IR_LABEL, -1, -1, -1, skipLabel, 0);
+      Exit;
+    end;
     cfPi := FindProc('PXXClassFinalize');
     if cfPi >= 0 then
     begin
@@ -19298,6 +19311,20 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
           and a caller-owned string died (bug-heap-dict-literal-then-two-parses-
           corrupts). It also finalized an instance that was still referenced,
           since the inline call cannot see the refcount. }
+        { a program where some class overrides FreeInstance: the whole
+          tail is PXXFreeInstance, which dispatches on the runtime class's
+          extended data block. Every other program keeps the inline tail
+          below, byte for byte (an override met without dispatch restarts
+          the compile with it: FreeInstOverrideMet). }
+        if (not isNilPy) and FreeInstDispatch then
+        begin
+          cfPi := FindProc('PXXFreeInstance');
+          if cfPi < 0 then Error('FreeInstance: PXXFreeInstance (builtinheap) not loaded');
+          cfArg := IRAppend(IR_ARG, IRLowerAST(ASTLeft[ASTLeft[node]]), -1, -1, 0, Ord(tyPointer));
+          Result := IRAppendCall(cfPi, cfArg, -1, Ord(tyNativeInt));
+          IRIVal[Result] := 1;   { statement: emit for effect }
+          Exit;
+        end;
         if not isNilPy then
         begin
           cfPi := FindProc('PXXClassFinalize');

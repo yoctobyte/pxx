@@ -1,0 +1,12 @@
+kept a rc=1
+a alive: a rc=1
+destroy a
+freeinstance a
+destroy s
+freeinstance s
+sub2 freeinstance s2
+kept s2 rc=1
+destroy s2
+sub2 freeinstance s2
+freeinstance s2
+frees=3

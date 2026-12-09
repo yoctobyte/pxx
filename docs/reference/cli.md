@@ -282,6 +282,7 @@ those only when directed.
 | `--dump-cpp` | C sources: print the preprocessed source (after `#include` and `#define`) and stop, writing no output. |
 | `--cxx17` | C++ sources: compile with the new C++17 frontend (in development): parse, semantic analysis, then C for the C frontend. With `--dump-cpp`, print that C and stop. |
 | `--cxx17-ast` | C++ sources: parse with the new C++17 frontend (in development) and print every declaration with its type and every function body as an s-expression, then stop. |
+| `--free-instance-dispatch` | Internal: the compiler passes this to itself when it meets a `FreeInstance` override, and compiles again with `Free` dispatching through the class's extended data block. You never need to pass it. |
 | `--proc-map` | Dump the procedure map. |
 | `--measure-inline` / `--measure-regcall` | Emit inline / register-call instrumentation. |
 | `--warn-missed-fold` | Warn on constant-fold opportunities the optimizer missed. |

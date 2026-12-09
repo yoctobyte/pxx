@@ -1145,6 +1145,7 @@ procedure EmitRTTI;
 var ci, i, j, k, base, cnt, hdr, strIdx, etid, dtorPi: Integer;
     propCount, methCount, fieldCount, ifaceCount, firstOff, entryOff: Integer;
     regEntries, entryPos, tobjCi: Integer;
+    flatFlags: Int64;
     nm: AnsiString;
 begin
   RTTIRegistryOff := -1;
@@ -1256,7 +1257,12 @@ begin
       dtorPi := -1;
       if not UClsIsInterface[ci] then dtorPi := RttiClassDestructor(ci);
       if dtorPi >= 0 then AddMethodFix(hdr + 128, dtorPi, MFK_RTTIMETH);
-      PatchDataU64(hdr + 112, RTTI_FLAT_HAS_DTOR);
+      { bit 25: an extended class data block sits below the VMT (a
+        FreeInstance override here or in an ancestor; pasparser_decl) }
+      flatFlags := RTTI_FLAT_HAS_DTOR;
+      if (not UClsIsInterface[ci]) and (ClassFreeInstMth(ci) >= 0) then
+        flatFlags := flatFlags or RTTI_FLAT_HAS_EXT;
+      PatchDataU64(hdr + 112, flatFlags);
 
       { published properties (own). Reserve the whole array contiguously BEFORE
         filling: EmitPropInfo interns names (which append to Data[]), so records
@@ -1393,7 +1399,7 @@ begin
             AddDataPtrFix(firstOff + k * 8, UClsRTTIOff[UClsFlatBase[i]]);
             Inc(k);
           end;
-        PatchDataU64(hdr + 112, cnt or RTTI_FLAT_HAS_DTOR);
+        PatchDataU64(hdr + 112, cnt or flatFlags);
         AddDataPtrFix(hdr + 120, firstOff);
       end;
     end;

@@ -726,6 +726,13 @@ const
     32-bit reason as RTTI_IF_ID_COM; the count itself stays in the low 24 bits,
     and every reader masks with RTTI_FLAT_COUNT_MASK. }
   RTTI_FLAT_HAS_DTOR   = $1000000;
+  { bit 25: the class carries an EXTENDED CLASS DATA block below its VMT
+    (see UClsFreeInstMth). Bits 26..31 stay free. }
+  RTTI_FLAT_HAS_EXT    = $2000000;
+  { the ext block's slots, fixed once assigned; the block holds exactly
+    EXT_SLOT_COUNT words (slot 0 is that count), sized on demand }
+  EXT_SLOT_FREEINSTANCE = 1;
+  EXT_SLOT_COUNT        = 2;
   RTTI_FLAT_COUNT_MASK = $FFFFFF;
   RTTI_IF_ID_COM   = $1000000;
 
@@ -4491,6 +4498,13 @@ var
     and an ABI-splitting switch for --emit-obj the same way ThreadSafeMode is:
     two objects built with different reservations disagree about slot numbers. }
   CompactClasses : Boolean;
+  { Free and Destroy tails call PXXFreeInstance (the runtime-class dispatch)
+    instead of the inline finalize + FreeMem: only in a program where some
+    class overrides FreeInstance, so every other program is byte-identical.
+    Set by --free-instance-dispatch, which the compiler passes to itself when
+    it meets an override (FreeInstRestart). }
+  FreeInstDispatch : Boolean;
+  FreeInstRestart : Boolean;   { an override was met without dispatch: redo the compile with it }
   CompactClassesExplicit : Boolean;  { the flag was named on the command line, so --platform=esp's implied default must not overwrite it (either direction) }
   MatchQuiet : Boolean;  { suppress MatchProcCall's mismatch diagnostics for a speculative overload probe (delphi @-relax call-first attempt). }
   MatchExactOnly : Boolean;  { restrict MatchProcCall* to its EXACT phase and return -1 otherwise — the literal-typed probe in MatchCallDelphiProcAddr, which must not fall through to the compatible phases with a re-typed argument. }
@@ -8957,6 +8971,13 @@ var
   UClsUnitIdx : array[0..MAX_UCLASS-1] of Integer; { Strs[] idx of the unit that DECLARES this class/record (CurrentUnitIdx at parse), -1 = main program. The access-control unit scope for private/protected under StrictVisibility. }
   UClsDeclImpl : array[0..MAX_UCLASS-1] of Boolean; { declared in a UNIT IMPLEMENTATION section -- see DeclInImplNow }
   UClsVirtCount : array[0..MAX_UCLASS-1] of Integer;
+  { the class's own `FreeInstance; override` (a UMeth index), or -1. Not a
+    VMT slot: an overriding class and its descendants carry an EXTENDED
+    CLASS DATA block below the VMT's backlinks (ext slot i at VMT-24-8*i;
+    ext slot 0 = the block's slot count, ext slot 1 = the effective
+    FreeInstance), flagged by RTTI flatCount bit 25 (RTTI_FLAT_HAS_EXT).
+    Owner's design, 2026-12-10; decide-a-tobject-freeinstance-needs-a-root-slot }
+  UClsFreeInstMth : array[0..MAX_UCLASS-1] of Integer;
   UClsVMTOffset : array[0..MAX_UCLASS-1] of Integer;
   UClsPBase  : array[0..MAX_UCLASS-1] of Integer;
   UClsPCount : array[0..MAX_UCLASS-1] of Integer;

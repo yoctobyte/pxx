@@ -9633,7 +9633,17 @@ begin
                 Checked before the materialisation hack below, so `Destroy`
                 takes slot ROOT_VMT_DESTROY rather than a fresh one. }
               if slot < 0 then slot := RootVMTSlotOf(mname);
-              if (slot < 0) and (CaseEqual(mname, 'Destroy') or CaseEqual(mname, 'Create')) then
+              if (slot < 0) and CaseEqual(mname, 'FreeInstance') then
+              begin
+                { TObject.FreeInstance: not a VMT slot but ext slot
+                  EXT_SLOT_FREEINSTANCE of the class's extended data block
+                  (UClsFreeInstMth). Called statically by name; Free's tail
+                  reaches it through PXXFreeInstance on the runtime class. }
+                UClsFreeInstMth[ci] := mmi;
+                UMthVirSlot[mmi] := -1;
+                FreeInstOverrideMet;
+              end
+              else if (slot < 0) and (CaseEqual(mname, 'Destroy') or CaseEqual(mname, 'Create')) then
               begin
                 { FPC's TObject.Destroy (and TComponent-style virtual Create) are
                   virtual, but pxx's implicit root carries no method table, so
@@ -9767,6 +9777,22 @@ begin
           bug-a-vmt-placed-at-an-unaligned-data-offset }
         while (DataLen and 7) <> 0 do begin DataEnsure(1); Data[DataLen] := 0; Inc(DataLen); end;
         vmtStart := DataLen;
+        { EXTENDED CLASS DATA, below the two backlinks: only a class that
+          overrides FreeInstance, or descends from one. Ext slot i sits at
+          VMT-24-8*i, so the block grows downward and a slot's offset never
+          moves: emitted highest slot first. Ext slot 0 is the slot count,
+          ext slot 1 the effective FreeInstance. RTTI flatCount bit 25 says
+          the block is there (rtti_emit). Every other class: no words. }
+        if ClassFreeInstMth(ci) >= 0 then
+          for i := EXT_SLOT_COUNT - 1 downto 0 do
+          begin
+            DataEnsure(8);
+            for slot := 0 to 7 do Data[DataLen + slot] := 0;
+            if i = 0 then Data[DataLen] := EXT_SLOT_COUNT
+            else if (i = EXT_SLOT_FREEINSTANCE) and (UMthProc_[ClassFreeInstMth(ci)] >= 0) then
+              AddMethodFix(DataLen, UMthProc_[ClassFreeInstMth(ci)], MFK_VMT);
+            Inc(DataLen, 8);
+          end;
         for i := 0 to 15 do
         begin
           DataEnsure(1);

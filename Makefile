@@ -4814,6 +4814,16 @@ test-nilpy: $(COMPILER)
 	# Null is its own variant kind (VarIsNull, ordering, three-valued and/or); it converts quietly. fpc 3.2.2 except the conversions (owner 2026-12-10).
 	./$(COMPILER) test/a_variant_null_is_not_unassigned.pas $(TESTTMP)/vnull26 > /dev/null
 	$(TESTTMP)/vnull26 | diff -u test/a_variant_null_is_not_unassigned.expected -
+	# An override of TObject.FreeInstance dispatches on the runtime class (ext class data block). fpc 3.2.2.
+	./$(COMPILER) test/freeinstance_override_dispatches_on_the_runtime_class.pas $(TESTTMP)/finst26 > /dev/null
+	$(TESTTMP)/finst26 | diff -u test/freeinstance_override_dispatches_on_the_runtime_class.expected -
+	./$(COMPILER) -O2 test/freeinstance_override_dispatches_on_the_runtime_class.pas $(TESTTMP)/finst26o > /dev/null
+	$(TESTTMP)/finst26o | diff -u test/freeinstance_override_dispatches_on_the_runtime_class.expected -
+	# --compact-classes: FreeInstance still dispatches; only Destroy through a TObject reference does not (no root slots).
+	./$(COMPILER) --compact-classes test/freeinstance_override_dispatches_on_the_runtime_class.pas $(TESTTMP)/finst26c > /dev/null
+	$(TESTTMP)/finst26c | diff -u test/freeinstance_override_dispatches_on_the_runtime_class.compact.expected -
+	./$(COMPILER) --target=wasm32 test/freeinstance_override_dispatches_on_the_runtime_class.pas $(TESTTMP)/finst26.wasm > /dev/null
+	tools/run_target.sh wasm32 $(TESTTMP)/finst26.wasm | diff -u test/freeinstance_override_dispatches_on_the_runtime_class.expected -
 	# A raise inside a Variant operator in a write reaches its except, on wasm32 too. fpc 3.2.2.
 	./$(COMPILER) test/a_raise_inside_a_variant_operator_in_a_write_is_caught.pas $(TESTTMP)/vrw26 > /dev/null
 	$(TESTTMP)/vrw26 | diff -u test/a_raise_inside_a_variant_operator_in_a_write_is_caught.expected -

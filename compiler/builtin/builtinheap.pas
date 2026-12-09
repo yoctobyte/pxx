@@ -795,6 +795,12 @@ procedure PXXDynArrayRetainImmediate(arrData: Pointer; len: NativeInt; depth: In
   CALLER is already guarded, so nothing under PXX_ESP loses a symbol it uses. }
 procedure PXXClassFinalize(inst: Pointer);
 {$endif}
+{$ifdef PXX_FREEINSTANCE}
+{ TObject.FreeInstance and its dispatch on the RUNTIME class: the tail of
+  Free/Destroy in a program where some class overrides FreeInstance. }
+procedure PXXFreeInstanceDefault(inst: Pointer);
+procedure PXXFreeInstance(inst: Pointer);
+{$endif}
 { Run the record Initialize operators of a fresh instance's kind-8 fields
   (base class first), between the VMT stamp and the constructor body. feature-pascal-management-operators-on-a-class-field }
 procedure PXXClassInitialize(inst: Pointer);
@@ -5046,6 +5052,43 @@ end;
     - headered -> PXXObjRelease only; it finalizes at rc=0 and NOT before, so
       an instance still referenced elsewhere also stops being finalized early;
     - plain GetMem -> finalize here, then free, exactly the old inline order. }
+{$ifdef PXX_FREEINSTANCE}
+{ TObject.FreeInstance: the managed fields by the runtime class, then the
+  memory -- exactly the inline tail Free has in a program without an
+  override. `inherited FreeInstance` at the root lands here. }
+procedure PXXFreeInstanceDefault(inst: Pointer);
+begin
+  if inst = nil then Exit;
+{$ifndef PXX_ESP}
+  PXXClassFinalize(inst);
+{$endif}
+  FreeMem(inst);
+end;
+
+type
+  TPXXFreeInstProc = procedure(inst: Pointer);
+
+{ Free's tail when some class overrides FreeInstance (FreeInstDispatch):
+  [inst] = VMT, [VMT-8] = the class RTTI. Its flatCount word's bit 25
+  (RTTI_FLAT_HAS_EXT) says an EXTENDED CLASS DATA block sits below the VMT;
+  ext slot 1 (VMT-32) is the effective FreeInstance, called with the
+  instance as Self. Owner's design, 2026-12-10;
+  decide-a-tobject-freeinstance-needs-a-root-slot }
+procedure PXXFreeInstance(inst: Pointer);
+var vmt, rtti: Int64; fi: Pointer;
+begin
+  if inst = nil then Exit;
+  vmt := Int64(PMachineWord(inst)^);
+  rtti := Int64(PMachineWord(vmt - 8)^);
+  if (rtti <> 0) and ((PMachineWord(rtti + 112)^ and $2000000) <> 0) then
+  begin
+    fi := Pointer(PMachineWord(vmt - 24 - 8 * 1)^);
+    if fi <> nil then begin TPXXFreeInstProc(fi)(inst); Exit; end;
+  end;
+  PXXFreeInstanceDefault(inst);
+end;
+{$endif}
+
 procedure PXXObjFree(p: Pointer);
 begin
   if p = nil then Exit;

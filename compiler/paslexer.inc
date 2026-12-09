@@ -1242,6 +1242,14 @@ begin
     name := 'PXX_ESP_BARE';
     PasDefine(name);
   end;
+  { a program that overrides TObject.FreeInstance (compiled again with
+    --free-instance-dispatch): the runtime's PXXFreeInstance is built only
+    then, so every other program's runtime is byte-identical, wasm32 included }
+  if FreeInstDispatch then
+  begin
+    name := 'PXX_FREEINSTANCE';
+    PasDefine(name);
+  end;
   { Any ESP-class target (IDF or bare): the runtime sizes its lookup caches
     for SRAM instead of desktop RAM. feature-a-esp-sizes-the-nilpy-lookup-caches-for-sram }
   { TargetIsEspClass written out: util.inc is after this file in the FPC seed }
