@@ -1515,7 +1515,10 @@ begin
   pushed := CxtPushEnclosing(CtDScope[tmpl]);
   d := CtDecl(CtDKind[pat], -1, CtDName[pat], CtDTok[pat]);
   CtDScope[d] := CtDScope[tmpl];      { not entered into the scope: lookup finds the template }
-  CtDFlags[d] := CtDFlags[pat] or cdfInstantiated;
+  { cdfNoLookup: the name index's rehash files every decl with a scope,
+    and would let this one hide its template (declval<_Args>() parsed as
+    a comparison afterwards) }
+  CtDFlags[d] := CtDFlags[pat] or cdfInstantiated or cdfNoLookup;
   CtDPattern[d] := tmpl; CtDTArgs[d] := targs;
   CtDAbiTags[d] := CtDAbiTags[pat];
   CtDInner[d] := CtDInner[pat];        { the pattern's parameters (defaults); CxtInstantiate clones }
@@ -1889,7 +1892,7 @@ begin
          ((CtDFlags[p] and cdfInstantiated) = 0) then begin
         nf := CtDecl(cdkFunc, -1, CtDName[p], CtDTok[p]);
         CtDScope[nf] := ns;
-        CtDFlags[nf] := CtDFlags[p] or cdfInstantiated;
+        CtDFlags[nf] := CtDFlags[p] or cdfInstantiated or cdfNoLookup;   { the template nt is found }
         failed := CxtSubstFailed;
         CtDType[nf] := CxtSubstType(CtDType[p]);
         CxtSubstFailed := failed;

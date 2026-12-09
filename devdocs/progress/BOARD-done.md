@@ -1106,11 +1106,13 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-defaulted-and-implicit-special-members | A | 50 | bug | C++17: defaulted and implicit special members | — |
 | bug-c-cxx17-emitter-lost-appended-definitions-and-misread-in-class-bodies | C | 50 | bug |  | — |
 | bug-c-cxx17-explicit-specialization-redeclared-and-member-array-inits | A | 50 | bug | C++17: explicit specialization redeclared; member array init | — |
+| bug-c-cxx17-friend-template-in-class-template | A | 50 | bug | C++17: the deque iterator's mixed-constness operator- | — |
 | bug-c-cxx17-function-explicit-instantiations-became-plain-overloads | C | 50 | bug |  | — |
 | bug-c-cxx17-functional-casts-and-braced-temporaries | C | 50 | bug |  | — |
 | bug-c-cxx17-gcc-leading-colon-ctor-and-qualifier-lookup | A | 50 | bug | C++17: two qualified-name quirks from gcc's sources | — |
 | bug-c-cxx17-gcc-statement-elaborated-and-null-quirks | A | 50 | bug | C++17: four parser quirks from gcc's sources | — |
 | bug-c-cxx17-hidden-friends-and-member-templates-beside-partial-specs | A | 50 | bug | C++17: hidden friends, and member templates beside partial specs | — |
+| bug-c-cxx17-inheriting-constructors | A | 50 | bug | C++17: `using Base::Base;` | — |
 | bug-c-cxx17-initializer-lists-and-default-member-initializers | A | 50 | bug | C++17: std::initializer_list; default member initializers | — |
 | bug-c-cxx17-libstdcxx-exception-classes-were-unusable | C | 50 | bug |  | — |
 | bug-c-cxx17-libstdcxx-out-of-line-members-and-instance-qualified-names | C | 50 | bug |  | — |
@@ -1120,6 +1122,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-noexcept-false-was-flagged-noexcept | C | 50 | bug |  | — |
 | bug-c-cxx17-one-class-two-c-struct-tags | C | 50 | bug |  | — |
 | bug-c-cxx17-out-of-line-pack-member-and-array-ref-binding | A | 50 | bug | C++17: emplace_back out of line, and array references | — |
+| bug-c-cxx17-overloaded-arrow-operator | A | 50 | bug | C++17: `x->m` on a class object | — |
 | bug-c-cxx17-parse-time-spec-choice-enumerator-args | A | 50 | bug | C++17: tree.h:6679 "expected a parameter type (at `extended`)" | — |
 | bug-c-cxx17-parse-time-spec-fit-and-alias-template-args | A | 50 | bug | C++17: `_Map_base<...>::mapped_type` and `__umap_traits<false>` | — |
 | bug-c-cxx17-partial-spec-match-written-args-and-nested-bool-args | A | 50 | bug | C++17: four bugs behind unordered_map's mapped_type | — |
@@ -1127,7 +1130,9 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-static-cast-to-rvalue-reference-of-a-scalar | A | 50 | bug | C++17: static_cast<T&&>(t) of a scalar is the same object | — |
 | bug-c-cxx17-static-initializers-reading-globals-and-cast-folding | C | 50 | bug |  | — |
 | bug-c-cxx17-static-member-inits-after-main-and-alias-qualifiers | C | 50 | bug |  | — |
+| bug-c-cxx17-template-body-local-class-if-constexpr | A | 50 | bug | C++17: template bodies (vector's _Guard_elts, basic_string's _Guard) | — |
 | bug-c-cxx17-template-members-first-needed-while-emitting-bound-to-libstdcxx | C | 50 | bug |  | — |
+| bug-c-cxx17-trailing-decltype-under-call-args | A | 50 | bug | C++17: `auto f(MI<I> it) -> decltype(mk(it.base()))` | — |
 | bug-c-cxx17-trailing-return-params-tag-lookup-and-temporaries | A | 50 | bug | C++17: four more gcc census shapes, one of them my regression | — |
 | bug-c-cxx17-unexpanded-alias-resolved-until-stack-overflow | C | 50 | bug |  | — |
 | bug-c-cxx17-unnamed-bitfields-padding-members-and-fno-rtti | A | 50 | bug | C++17: unnamed bit-fields, padding members, -fno-rtti | — |
@@ -1458,6 +1463,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-cpp17-explicit-specialization-value-arguments-unfolded | C | 5 | bug | C++17 workstream B: template<> struct cond<true> matched cond<false>. CxtChooseSpec compared an explicit specialization's argument key built from raw CtAVal, and the parser's `true` is a literal node with CtAVal 0 until folded. So std::__conditional_t swapped its branches (frank-user: cond_t<true, int, double> gave double, cond_t<false, ...> int), breaking pair's operator=. Both sides are now folded (CxtFoldedArgs), and the matched specialization keeps folded arguments so its symbol names the value. Row cxx_partial_spec covers it. | — |
 | bug-cpp17-explicit-template-arguments-still-deduced-from-the-call | C | 5 | bug | C++17 workstream B: twice<short>(5) with template<class T> T twice(T) was 'no viable function' (frank-user): the argument was still deduced from and int conflicted with the explicit short. CxtDeduce now skips a function parameter whose template parameters the explicit arguments all give ([temp.arg.explicit]/6), and the argument converts. Row cxx_template covers it. | — |
 | bug-cpp17-forwarding-packs-and-class-packs | C | 5 | bug | A&&... packs were never viable (make_unique, emplace_back), class-pack members did not expand (std::function _M_invoke) | — |
+| bug-cpp17-function-specialization-hides-template-after-rehash | C | 5 | bug | <stdio.h>+<algorithm>+<functional> failed at functional:411; a function template specialization hid its template after a name-index rehash | — |
 | bug-cpp17-function-type-with-a-parameter-pack-never-matched | C | 5 | bug | C++17 workstream B: a partial specialization on a function type with a pack (template<class R, class... A> class Fn<R(A...)>, std::function's) was never chosen, so Fn<int(int, char)> instantiated the empty primary (frank-user). CxtDeduceType required equal parameter counts for function types; a trailing pack of parameters now takes the rest. Row cxx_partial_spec covers it. | — |
 | bug-cpp17-generic-lambda-mangling | C | 5 | bug | C++17 workstream B: a generic lambda's closure mangled as UlvE_ and its operator() instances had no return type (pxx2). The closure's signature now comes from the member template's pattern (UlT_E_), auto return types mangle as Da (decltype(auto) Dc), and an operator template's encoding carries its return type (only constructors, destructors and conversion operators omit it; CxaEncodesReturn). gl(3) gives _ZNK2glMUlT_E_clIiEEDaS_ as g++. Row cxx_template covers it. | — |
 | bug-cpp17-injected-class-name-not-substituted | C | 5 | bug | C++17 workstream B: inside its own template, the parser gives the injected class name X as CtTySpecial(X, -1), meaning X<params>. CxtSubstType treated that as non-dependent and returned it unchanged, so It<int>::self() returned It<>& and the compiler recursed until the stack overflowed. Every libstdc++ iterator and container hits it. A -1 list now counts as dependent and is substituted as the template's own parameter list (CxtOwnArgs), giving the instance for the current context. Row cxx_instantiate covers it. | — |
