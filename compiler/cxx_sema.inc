@@ -1782,10 +1782,11 @@ begin
     begin
       obj := CtNA[callee];
       if CtNQual[callee] >= 0 then CtNIVal[callee] := 2;
-      if CxsIsNonStaticMember(CxsTarget(f)) or (CtDKind[CxsTarget(f)] = cdkTemplate) then
-        f := CxsResolveOrDie(n, CtNList[callee], args, obj, CtNTArgs[callee], CtNStr[callee])
-      else
-        f := CxsResolveOrDie(n, CtNList[callee], args, -1, CtNTArgs[callee], CtNStr[callee]);
+      { the object goes to every candidate: a static one ignores it, and the
+        name found first need not be the one called (symtab_node's
+        noninterposable_alias () and static noninterposable_alias (node,
+        data), the static declared later) }
+      f := CxsResolveOrDie(n, CtNList[callee], args, obj, CtNTArgs[callee], CtNStr[callee]);
       if f < 0 then Exit;   { a failed SFINAE probe }
       CtNDecl[n] := f;
       CtNDecl[callee] := f;
@@ -2137,7 +2138,12 @@ begin
   CxsDecay(c);
   tb := CtUnqual(CtNType[b]);
   tc := CtUnqual(CtNType[c]);
-  if CxsIsScalarArith(tb) and CxsIsScalarArith(tc) then t := CxsCommonArith(tb, tc)
+  { the same type on both sides is the result's: an enum stays the enum
+    (gcc's TYPE_MODE, `v ? vector_type_mode (t) : t->type_common.mode`,
+    passed to get_mode_alignment (machine_mode)); the usual arithmetic
+    conversions only meet two different types ([expr.cond]/7) }
+  if tb = tc then t := tb
+  else if CxsIsScalarArith(tb) and CxsIsScalarArith(tc) then t := CxsCommonArith(tb, tc)
   else if CxsIsPtr(tb) then t := tb
   else if CxsIsPtr(tc) then t := tc
   else t := tb;
