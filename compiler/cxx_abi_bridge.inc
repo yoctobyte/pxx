@@ -461,7 +461,9 @@ begin
     ctkLRef:  r := CxaTyLRef(CxbType(CtTSub[t]));
     ctkRRef:  r := CxaTyRRef(CxbType(CtTSub[t]));
     ctkPack:  r := CxaTyPack(CxbType(CtTSub[t]));
-    ctkArray: if CtTN[t] < 0 then begin CxbErr := 'array of unknown bound'; r := CxaTyArray(0, CxbType(CtTSub[t])); end
+    { an array of unknown bound (extern prime_ent const prime_tab[]): A_<elem> }
+    ctkArray: if CtTN[t] = -1 then begin r := CxaTyArray(0, CxbType(CtTSub[t])); CxaTCode[r] := ''; end
+              else if CtTN[t] < 0 then begin CxbErr := 'array of unknown bound'; r := CxaTyArray(0, CxbType(CtTSub[t])); end
               else r := CxaTyArray(CtTN[t], CxbType(CtTSub[t]));
     ctkFunc: begin
       r := CxaTyFunc(CxbType(CtTSub[t]), CxbTypeList(CtTList[t]), (CtTFlags[t] and ctfVariadic) <> 0);

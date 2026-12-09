@@ -1804,11 +1804,15 @@ begin
           end;
         end;
       end;
-    cnkGoto: CxgLine('goto L' + CtIntS(CtNDecl[n]) + ';');
+    { labels are function-scoped in C as in C++: by name (the parser does
+      not bind them, and a template body's clone would need them rebound) }
+    cnkGoto:
+      if CtNA[n] >= 0 then CxgLine('goto *(' + CxgExpr(CtNA[n]) + ');')
+      else CxgLine('goto cxl_' + CtNStr[n] + ';');
     cnkTry: CxgEhTry(n);
     cnkLabeled:
       begin
-        CxgLine('L' + CtIntS(CtNDecl[n]) + ':;');
+        CxgLine('cxl_' + CtNStr[n] + ':;');
         CxgStmt(CtNB[n]);
       end;
     cnkStaticAssert: ;
