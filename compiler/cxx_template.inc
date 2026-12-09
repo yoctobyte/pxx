@@ -34,10 +34,18 @@
 
 type
   TCxtIntArr = array of Integer;
+  TCxtArgEval = function(n: Integer; var v: Int64): Boolean;
 
 var
   CxtWhy: AnsiString = '';
   CxtPackIdx: Integer = -1;   { >= 0: substituting element CxtPackIdx of a pack expansion }
+  { a substitution met something ill-formed (a member type that does not
+    exist): SFINAE removes the candidate. Set, never cleared, by CxtSubstType. }
+  CxtSubstFailed: Boolean = False;
+  { evaluates a non-type template argument's expression under the context
+    (cxx_constexpr.inc installs CxeEval with CxeInstallHooks); nil folds
+    literals only }
+  CxtArgEval: TCxtArgEval = nil;
   { the binding stack: parameter lists and their argument lists }
   CxtCtxN: Integer = 0;
   CxtCtxParams, CxtCtxArgs: array of Integer;
@@ -215,6 +223,7 @@ end;
 function CxtSubstList(l: Integer): Integer; forward;
 function CxtSubstArgs(l: Integer): Integer; forward;
 function CxtInstantiateClass(tmpl, targs: Integer): Integer; forward;
+function CxtSubstType(t: Integer): Integer; forward;
 
 { does any type of type list l depend on a template parameter? }
 function CxtArgsTypesDependent(l: Integer): Boolean;
@@ -237,6 +246,124 @@ begin
   end;
 end;
 
+{ the class decl a (non-dependent) type names: a class, or a template-id,
+  which is instantiated; -1 for anything else }
+function CxtClassOf(t: Integer): Integer;
+var u: Integer;
+begin
+  Result := -1;
+  if t < 0 then Exit;
+  u := CtUnqual(t);
+  if CtTKind[u] = ctkClass then Result := CtTDecl[u]
+  else if (CtTKind[u] = ctkSpecial) and not CxtArgsDependent(CtTList[u]) and
+          (CtDPattern[CtTDecl[u]] >= 0) and (CtDKind[CtDPattern[CtTDecl[u]]] <> cdkTypedef) then
+    Result := CxtInstantiateClass(CtTDecl[u], CtTList[u]);
+end;
+
+{ member `name` of class cls, found in cls or (depth first) its bases; -1 }
+function CxtMemberDecl(cls: Integer; const name: AnsiString): Integer;
+var i, b: Integer;
+begin
+  Result := -1;
+  if (cls < 0) or (CtDInner[cls] < 0) then Exit;
+  Result := CtLookupHere(CtDInner[cls], name);
+  if Result >= 0 then Exit;
+  for i := 0 to CtListLen(CtDBases[cls]) - 1 do begin
+    b := CxtClassOf(CtBType[CtListAt(CtDBases[cls], i)]);
+    if b >= 0 then Result := CxtMemberDecl(b, name);
+    if Result >= 0 then Exit;
+  end;
+end;
+
+{ the value of a non-type template argument's expression, when it can be
+  known: a literal, or what CxtArgEval says }
+function CxtFoldArg(a: Integer): Integer;
+var e: Integer; v: Int64;
+begin
+  Result := a;
+  if (CtAKind[a] <> 2) or (CtANode[a] < 0) then Exit;
+  e := CtANode[a];
+  if (CtNKind[e] = cnkIntLit) or (CtNKind[e] = cnkBoolLit) or (CtNKind[e] = cnkCharLit) then v := CtNIVal[e]
+  else if not (Assigned(CxtArgEval) and CxtArgEval(e, v)) then Exit
+  else begin
+    { the value replaces the expression, so the argument is a literal now }
+    e := CtNode(cnkIntLit, CtNTok[CtANode[a]]);
+    CtNIVal[e] := v; CtNType[e] := CtNType[CtANode[a]];
+  end;
+  Result := CtArg(2, CtAType[a], e, CtADecl[a], v);
+end;
+
+function CxtLiteralNode(e: Integer): Boolean;
+begin
+  Result := (e < 0) or (CtNKind[e] = cnkIntLit) or (CtNKind[e] = cnkBoolLit) or (CtNKind[e] = cnkCharLit);
+end;
+
+{ CtIsDependent, and also: a non-type template argument that is still an
+  expression (N, __is_integral(T), is_int<T>::value) and so is folded only
+  under a context }
+function CxtDependent(t: Integer): Boolean;
+var i, a: Integer;
+begin
+  Result := CtIsDependent(t);
+  if Result or (t < 0) then Exit;
+  case CtTKind[t] of
+    ctkSpecial:
+      for i := 0 to CtListLen(CtTList[t]) - 1 do begin
+        a := CtListAt(CtTList[t], i);
+        if ((CtAKind[a] = 2) and not CxtLiteralNode(CtANode[a])) or
+           ((CtAKind[a] = 1) and CxtDependent(CtAType[a])) then begin Result := True; Exit; end;
+      end;
+    ctkPtr, ctkLRef, ctkRRef, ctkArray: Result := CxtDependent(CtTSub[t]);
+    ctkMemPtr: Result := CxtDependent(CtTSub[t]) or CxtDependent(CtTSub2[t]);
+    ctkFunc: begin
+      Result := CxtDependent(CtTSub[t]);
+      for i := 0 to CtListLen(CtTList[t]) - 1 do
+        if CxtDependent(CtListAt(CtTList[t], i)) then begin Result := True; Exit; end;
+    end;
+  end;
+end;
+
+function CxtAliasOf(tmpl: Integer): Integer;
+begin
+  Result := -1;
+  if (tmpl >= 0) and (CtDKind[tmpl] = cdkTemplate) and (CtDPattern[tmpl] >= 0) and
+     (CtDKind[CtDPattern[tmpl]] = cdkTypedef) then Result := CtDPattern[tmpl];
+end;
+
+{ typename Q::name (with targs: Q::template name<targs>) once Q is known:
+  the member type, or a substitution failure }
+function CxtMemberType(q: Integer; const name: AnsiString; targs: Integer; t: Integer): Integer;
+var c, m, inst: Integer;
+begin
+  Result := t;
+  c := CxtClassOf(q);
+  if c < 0 then begin
+    CxtSubstFailed := True; CxtWhy := CtTypeStr(q) + ' is not a class'; Exit;
+  end;
+  m := CxtMemberDecl(c, name);
+  if m < 0 then begin
+    CxtSubstFailed := True; CxtWhy := 'no member ' + name + ' in ' + CtDName[c]; Exit;
+  end;
+  case CtDKind[m] of
+    cdkTypedef: Result := CtDType[m];
+    cdkClass, cdkUnion: Result := CtTyClass(m);
+    cdkEnum: Result := CtTyEnum(m);
+    cdkTemplate: begin
+      if targs < 0 then begin CxtSubstFailed := True; CxtWhy := name + ' needs template arguments'; Exit; end;
+      if CxtAliasOf(m) >= 0 then begin
+        CxtPushCtx(CxtParams(m), targs);
+        Result := CxtSubstType(CtDType[CxtAliasOf(m)]);
+        CxtPopCtx;
+      end else begin
+        inst := CxtInstantiateClass(m, targs);
+        if inst >= 0 then Result := CtTyClass(inst) else Result := CtTySpecial(m, targs);
+      end;
+    end;
+  else
+    CxtSubstFailed := True; CxtWhy := name + ' in ' + CtDName[c] + ' is not a type';
+  end;
+end;
+
 function CxtSubstType(t: Integer): Integer;
 var a, r: Integer;
 begin
@@ -252,8 +379,24 @@ begin
     end;
     Exit;
   end;
-  if not CtIsDependent(t) then Exit;
+  { an alias template's specialization denotes its substituted pattern }
+  if (CtTKind[t] = ctkSpecial) and (CxtAliasOf(CtTDecl[t]) >= 0) then begin
+    r := CxtSubstArgs(CtTList[t]);
+    if CxtArgsDependent(r) or CxtDependent(CtTySpecial(CtTDecl[t], r)) then begin Result := CtTyCv(CtTySpecial(CtTDecl[t], r), CtTCv[t]); Exit; end;
+    CxtPushCtx(CxtParams(CtTDecl[t]), r);
+    Result := CtTyCv(CxtSubstType(CtDType[CxtAliasOf(CtTDecl[t])]), CtTCv[t]);
+    CxtPopCtx;
+    Exit;
+  end;
+  if not CxtDependent(t) then Exit;
   case CtTKind[t] of
+    ctkDependent: begin
+      a := CxtSubstType(CtTSub[t]);
+      r := CtTList[t];
+      if r >= 0 then r := CxtSubstArgs(r);
+      if CxtDependent(a) or ((r >= 0) and CxtArgsDependent(r)) then Result := CtTyDependent(a, CtTName[t], r)
+      else Result := CtTyCv(CxtMemberType(a, CtTName[t], r, t), CtTCv[t]);
+    end;
     ctkTParam: begin
       a := CxtBound(CtTDecl[t]);
       { inside a pack expansion, a pack stands for its current element }
@@ -272,7 +415,8 @@ begin
     end;
     ctkSpecial: begin
       r := CxtSubstArgs(CtTList[t]);
-      if CxtArgsDependent(r) then Result := CtTyCv(CtTySpecial(CtTDecl[t], r), CtTCv[t])
+      if CxtArgsDependent(r) or CxtDependent(CtTySpecial(CtTDecl[t], r)) then
+        Result := CtTyCv(CtTySpecial(CtTDecl[t], r), CtTCv[t])
       else begin
         a := CxtInstantiateClass(CtTDecl[t], r);
         if a >= 0 then Result := CtTyCv(CtTyClass(a), CtTCv[t])
@@ -393,7 +537,8 @@ begin
         end;
       end;
     end;
-    if CtAKind[a] = 1 then a := CtArg(1, CxtSubstType(CtAType[a]), CtANode[a], CtADecl[a], CtAVal[a]);
+    if CtAKind[a] = 1 then a := CtArg(1, CxtSubstType(CtAType[a]), CtANode[a], CtADecl[a], CtAVal[a])
+    else if CtAKind[a] = 2 then a := CxtFoldArg(a);
     Put(a);
   end;
   Result := CtListFrom(items, n);
@@ -450,6 +595,17 @@ end;
 function CxtDeduceType(p, a: Integer): Boolean; forward;
 
 { deduce from template argument lists: P's (may be dependent) against A's }
+{ the deduction slot of the non-type parameter called name, or -1 }
+function CxtSlotNamed(const name: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  for i := 0 to CxtDedN - 1 do
+    if (CtDKind[CxtDedParam[i]] = cdkTValueParm) and (CtDName[CxtDedParam[i]] = name) then begin
+      Result := i; Exit;
+    end;
+end;
+
 function CxtDeduceArgs(pl, al: Integer): Boolean;
 var i, j, pa, aa, k, pt, rest: Integer;
 begin
@@ -480,12 +636,15 @@ begin
       if not CxtDeduceType(CtAType[pa], CtAType[aa]) then Exit;
     end else if (CtAKind[pa] = 2) and (CtAKind[aa] = 2) then begin
       { a value parameter named directly binds; anything else must equal }
-      if (CtADecl[pa] >= 0) and (CtDKind[CtADecl[pa]] = cdkTValueParm) then begin
-        k := CxtSlot(CtADecl[pa]);
+      k := -1;
+      if (CtADecl[pa] >= 0) and (CtDKind[CtADecl[pa]] = cdkTValueParm) then k := CxtSlot(CtADecl[pa])
+      else if (CtANode[pa] >= 0) and (CtNKind[CtANode[pa]] = cnkName) and (CtNQual[CtANode[pa]] = -1) then
+        k := CxtSlotNamed(CtNStr[CtANode[pa]]);
+      if k >= 0 then begin
         if k < 0 then Exit;
         if CxtDedHasVal[k] and (CxtDedVal[k] <> CtAVal[aa]) then Exit;
         CxtDedHasVal[k] := True; CxtDedVal[k] := CtAVal[aa];
-      end else if CtAVal[pa] <> CtAVal[aa] then Exit;
+      end else if CtAVal[CxtFoldArg(pa)] <> CtAVal[CxtFoldArg(aa)] then Exit;
     end else if CtAKind[pa] <> CtAKind[aa] then Exit;
   end;
   Result := CtListLen(pl) = CtListLen(al);
@@ -513,7 +672,7 @@ function CxtDeduceType(p, a: Integer): Boolean;
 var k, i, up, ua, pcv, acv: Integer;
 begin
   Result := True;
-  if (p < 0) or not CtIsDependent(p) then Exit;
+  if (p < 0) or not CxtDependent(p) then Exit;
   pcv := CtTCv[p]; acv := CtTCv[a];
   up := p; ua := a;
   if CtTKind[p] = ctkTParam then begin
@@ -547,7 +706,15 @@ begin
       for i := 0 to CtListLen(CtTList[up]) - 1 do
         if Result then Result := CxtDeduceType(CtListAt(CtTList[up], i), CtListAt(CtTList[ua], i));
     end;
-    ctkSpecial: Result := CxtDeduceSpecial(up, ua);
+    ctkSpecial:
+      if CxtAliasOf(CtTDecl[up]) >= 0 then begin
+        { an alias template's specialization is its pattern: P = ptr<T> is T* }
+        CxtPushCtx(CxtParams(CtTDecl[up]), CtTList[up]);
+        k := CxtSubstType(CtDType[CxtAliasOf(CtTDecl[up])]);
+        CxtPopCtx;
+        Result := CxtDeduceType(CtTyCv(k, pcv), a);
+      end else
+        Result := CxtDeduceSpecial(up, ua);
     ctkDependent: Result := True;   { a non-deduced context }
   end;
 end;
@@ -590,6 +757,7 @@ var params, ptypes, i, j, k, na, np, p, pt, packSlot, pl, pk: Integer; ok: Boole
 begin
   Result := -1;
   CxtWhy := '';
+  CxtSubstFailed := False;
   params := CxtParams(tmpl);
   CxtDedN := CtListLen(params);
   SetLength(CxtDedParam, CxtDedN + 1); SetLength(CxtDedType, CxtDedN + 1);
@@ -649,6 +817,7 @@ begin
         CxtDedType[i] := CxtSubstType(CtDType[p]);
         CxtPopCtx;
       end;
+      if CxtSubstFailed then begin CxtSubstFailed := False; CxtWhy := 'substitution failure: ' + CxtWhy; Result := -1; Exit; end;
       if CxtDedType[i] < 0 then begin CxtWhy := 'could not deduce ' + CtDName[p]; Result := -1; Exit; end;
       CtListSet(Result, i, CtArg(1, CxtDedType[i], -1, -1, 0));
     end else if CtDKind[p] = cdkTValueParm then begin
@@ -657,6 +826,17 @@ begin
     end else begin
       CxtWhy := 'template template parameters are not deduced yet'; Result := -1; Exit;
     end;
+  end;
+  { [temp.deduct]/8: substituting the arguments into the function type may
+    fail (typename enable_if<false>::type), as may a default argument
+    above; then the template is not viable }
+  CxtPushCtx(params, Result);
+  CxtSubstType(CtDType[CtDPattern[tmpl]]);
+  CxtPopCtx;
+  if CxtSubstFailed then begin
+    CxtSubstFailed := False;
+    CxtWhy := 'substitution failure: ' + CxtWhy;
+    Result := -1;
   end;
 end;
 
@@ -848,6 +1028,7 @@ end;
   (CxtInstantiate, on use). -1 when the choice is ambiguous (CxtWhy). }
 function CxtInstantiateClass(tmpl, targs: Integer): Integer;
 var key: AnsiString; i, pat, c, m, nm, l, nl, b, spec, sargs: Integer; params: Integer;
+    failed: Boolean;
 begin
   key := 'class:' + CxtArgsKey(CxtFlatArgs(targs));
   for i := 0 to CxtSpecN - 1 do
@@ -881,6 +1062,9 @@ begin
   CxtSpecN := CxtSpecN + 1;
   Result := c;
   if pat < 0 then Exit;
+  { an ill-formed member is not in a deduction's immediate context: it does
+    not make the substitution that named the class fail }
+  failed := CxtSubstFailed;
   if spec >= 0 then begin
     params := CtDTParams[spec]; CxtPushCtx(params, sargs);
   end else begin
@@ -909,6 +1093,7 @@ begin
     end;
   end;
   CxtPopCtx;
+  CxtSubstFailed := failed;
 end;
 
 { ---- function bodies ([temp.inst]) ----
@@ -1252,7 +1437,8 @@ begin
   CtNType[r] := CxtSubstType(CtNType[n]);
   CtNType2[r] := CxtSubstType(CtNType2[n]);
   if CtNTArgs[n] >= 0 then CtNTArgs[r] := CxtSubstArgs(CtNTArgs[n]);
-  if CtNQual[n] >= 0 then CtNQual[r] := CxiNode(CtNQual[n]) else CtNQual[r] := CtNQual[n];
+  { CtNQual: -1 none, -2 dependent (CtNType2), else the qualifying scope }
+  if CtNQual[n] >= 0 then CtNQual[r] := CxiScope(CtNQual[n]) else CtNQual[r] := CtNQual[n];
   if CtNScope[n] >= 0 then CtNScope[r] := CxiScope(CtNScope[n]);
   if CtNDecl[n] >= 0 then CtNDecl[r] := CxiDecl(CtNDecl[n]);
   case CtNKind[n] of

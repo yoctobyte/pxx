@@ -20568,7 +20568,7 @@ test-core: $(COMPILER)
 	@if g++ -std=c++17 -c -o $(TESTTMP)/cxx_template_gxx.o test/cpp17/cxx_template_oracle.cpp 2>/dev/null; then \
 	  nm --defined-only $(TESTTMP)/cxx_template_gxx.o | awk '{print $$3}' | LC_ALL=C sort -u > $(TESTTMP)/cxx_template_gxx.syms; \
 	  grep -v '^refused' test/cpp17/cxx_template.expected | LC_ALL=C sort -u > $(TESTTMP)/cxx_template_ours.syms; \
-	  tools/expect_same.sh cxx_template_g++ "$$(LC_ALL=C comm -12 $(TESTTMP)/cxx_template_ours.syms $(TESTTMP)/cxx_template_gxx.syms | wc -l)" "20" || exit 1; \
+	  tools/expect_same.sh cxx_template_g++ "$$(LC_ALL=C comm -12 $(TESTTMP)/cxx_template_ours.syms $(TESTTMP)/cxx_template_gxx.syms | wc -l)" "21" || exit 1; \
 	else \
 	  echo "=== cxx_template: g++ absent, NOT verified ==="; \
 	fi
@@ -20636,6 +20636,14 @@ test-core: $(COMPILER)
 	@# C++ template body instantiation (CxtInstantiateFunc, cxx_template.inc): value parameters, packs, folds, out-of-line members
 	./$(COMPILER) test/cpp17/cxx_instantiate.pas $(TESTTMP)/cxx_instantiate > /dev/null
 	$(TESTTMP)/cxx_instantiate | diff -u test/cpp17/cxx_instantiate.expected -
+	@# C++17 SFINAE in deduction (compiler/cxx_template.inc, cxx_constexpr.inc): enable_if, T::type, alias templates, default template arguments; the overload g++ picks
+	./$(COMPILER) test/cpp17/cxx_sfinae.pas $(TESTTMP)/cxx_sfinae > /dev/null
+	$(TESTTMP)/cxx_sfinae | diff -u test/cpp17/cxx_sfinae.expected -
+	@if g++ -std=c++17 -o $(TESTTMP)/cxx_sfinae_gxx test/cpp17/cxx_sfinae_oracle.cpp 2>/dev/null; then \
+	  $(TESTTMP)/cxx_sfinae_gxx | diff -u test/cpp17/cxx_sfinae.expected - || exit 1; \
+	else \
+	  echo "=== cxx_sfinae: g++ absent, NOT verified ==="; \
+	fi
 	@# static members and namespaces, equal to g++
 	./$(COMPILER) test/cpp_static_namespace.cpp $(TESTTMP)/cpp_statns > /dev/null
 	@if g++ -w -o $(TESTTMP)/cpp_statns_gxx test/cpp_static_namespace.cpp 2>/dev/null; then \

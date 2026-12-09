@@ -178,11 +178,32 @@ end;
 
 { ---- names ---- }
 
+{ a name sema has not resolved, in a template argument or a pattern
+  evaluated under the template context: a non-type template parameter
+  (unqualified), or a member of the class its qualifier names (Q::value,
+  Q dependent and substituted, or a scope); -1 }
+function CxeTemplateName(n: Integer): Integer;
+var p, c: Integer;
+begin
+  Result := -1;
+  if CtNQual[n] = -1 then begin
+    p := CxtValueParamNamed(CtNStr[n]);
+    if p >= 0 then Result := p;
+    Exit;
+  end;
+  c := -1;
+  if CtNQual[n] = -2 then c := CxtClassOf(CxtSubstType(CtNType2[n]))
+  else if (CtSKind[CtNQual[n]] = cskClass) and (CtSOwner[CtNQual[n]] >= 0) then c := CtSOwner[CtNQual[n]]
+  else begin Result := CtLookupHere(CtNQual[n], CtNStr[n]); Exit; end;
+  if c >= 0 then Result := CxtMemberDecl(c, CtNStr[n]);
+end;
+
 function CxeName(n: Integer; var v: Int64): Boolean;
-var d, k, a, bits: Integer; sg: Boolean;
+var d, k, a, bits, pushed: Integer; sg: Boolean;
 begin
   Result := False;
   d := CtNDecl[n];
+  if d < 0 then d := CxeTemplateName(n);
   if d < 0 then begin Result := CxeFail('an unresolved name: ' + CtNStr[n]); Exit; end;
   k := CxeEnvFind(d);
   if k >= 0 then begin v := CxeEnvVal[k]; Result := True; Exit; end;
@@ -190,10 +211,22 @@ begin
     cdkEnumerator: begin v := CtDIVal[d]; Result := True; end;
     cdkTValueParm: begin
       a := CxtBound(d);
+      if (a >= 0) and (CtAKind[a] = 4) and (CxtPackIdx >= 0) and (CxtPackIdx < CtListLen(CtAType[a])) then
+        a := CtListAt(CtAType[a], CxtPackIdx);
       if (a >= 0) and (CtAKind[a] = 2) then begin v := CtAVal[a]; Result := True; end
       else Result := CxeFail('an unbound template parameter ' + CtDName[d]);
     end;
     cdkVar, cdkField: begin
+      { a static member of a class template instance: its initializer is the
+        pattern's, evaluated under the instance's arguments }
+      if (CtDBody[d] < 0) and (CtDPattern[d] >= 0) and ((CtDFlags[d] and cdfInstantiated) <> 0) and
+         (CtDBody[CtDPattern[d]] >= 0) then begin
+        pushed := CxtPushEnclosing(CtDScope[d]);
+        Result := CxeEval(CtDBody[CtDPattern[d]], v);
+        while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
+        if Result then v := CxeWrap(v, CtDType[d]);
+        Exit;
+      end;
       if (CtDBody[d] >= 0) and (((CtDFlags[d] and cdfConstexpr) <> 0) or
          (((CtTCv[CtDType[d]] and CtCvConst) <> 0) and CxeIntInfo(CtDType[d], bits, sg))) then begin
         Result := CxeEval(CtDBody[d], v);
@@ -509,4 +542,11 @@ begin
   else
     Result := CxeFail('an expression constexpr evaluation does not handle yet');
   end;
+end;
+
+{ hands the template unit this evaluator for non-type template arguments
+  (CxtArgEval); the frontend calls it once before it starts }
+procedure CxeInstallHooks;
+begin
+  CxtArgEval := @CxeEval;
 end;
