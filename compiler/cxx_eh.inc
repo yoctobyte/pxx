@@ -47,7 +47,7 @@
 var
   CxgEhTryK: Integer = 0;                 { numbering of try frames in the unit }
   { the try bodies and handlers the emitter is inside, innermost last }
-  CxgEhStkKind: array of Integer;         { 1 try body (frame k), 2 handler }
+  CxgEhStkKind: array of Integer;         { 1 try body (frame k), 2 handler, 3 noexcept guard }
   CxgEhStkFrame: array of Integer;
   CxgEhStkMark: array of Integer;         { CxgCleanN at entry }
   CxgEhStkLoop: array of Integer;         { CxgLoopId at entry }
@@ -199,6 +199,8 @@ begin
     if Result <> '' then Result := Result + ' ';
     if CxgEhStkKind[k] = 1 then
       Result := Result + 'pxx_cxx_try_leave(&ehf' + CtIntS(CxgEhStkFrame[k]) + ');'
+    else if CxgEhStkKind[k] = 3 then
+      Result := Result + 'pxx_cxx_try_leave(&ehnx);'
     else
       Result := Result + 'pxx_cxx_end_catch();';
   end;
@@ -318,6 +320,17 @@ begin
             ', pxx_cxx_throw(' + tmp + ', ' + CxgEhTi(u) + ', ' + dt + '))';
 end;
 
+{ a function whose body a throw must not leave: declared noexcept (the
+  parser flags plain noexcept, noexcept(true) and throw()). Implicitly
+  noexcept destructors are not guarded. }
+function CxgEhGuarded(f: Integer): Boolean;
+var ft: Integer;
+begin
+  ft := CtDType[f];
+  Result := (ft >= 0) and (CtTKind[ft] = ctkFunc) and ((CtTFlags[ft] and ctfNoexcept) <> 0) and
+            (CtDBody[f] >= 0);
+end;
+
 { a function can be emitted while another is (an instantiation): its tries
   start above the outer one's }
 procedure CxgEhFuncEnter(f: Integer);
@@ -326,14 +339,21 @@ begin
   CxgEhBaseSave[CxgEhBaseN] := CxgEhBase;
   Inc(CxgEhBaseN);
   CxgEhBase := CxgEhStkN;
+  if CxgEhEnabled and CxgEhGuarded(f) then
+  begin
+    CxgLine('pxx_cxx_frame ehnx; pxx_cxx_noexcept_enter(&ehnx);');
+    CxgEhPush(3, 0);
+  end;
 end;
 
-{ the line at a function body's fall-through end (claude-pxx2 fills it in
-  for noexcept); '' for most functions }
+{ the fall-through end of f's body: leave its noexcept guard }
 function CxgEhFuncTail(f: Integer): AnsiString;
 begin
   Result := '';
+  if (CxgEhStkN > CxgEhBase) and (CxgEhStkKind[CxgEhBase] = 3) then
+    Result := 'pxx_cxx_try_leave(&ehnx);';
 end;
+
 
 procedure CxgEhFuncLeave(f: Integer);
 begin

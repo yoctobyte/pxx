@@ -43,11 +43,12 @@
                   pxx_cxx_throw(p, &_ZTI1E, E_dtor_thunk);
    throw;     ->  pxx_cxx_rethrow();
 
-   A noexcept function's body (a throw escaping it terminates):
+   A noexcept function's body (a throw escaping it terminates): a guard
+   frame, entered without setjmp -- a throw that reaches it terminates there,
+   before any destructor runs (as g++ does; [except.terminate] leaves it to
+   the implementation), and every exit leaves it like a try body:
 
-     { pxx_cxx_frame f_;
-       if (setjmp(f_.jb) == 0) { pxx_cxx_try_enter(&f_); ...body...; pxx_cxx_try_leave(&f_); }
-       else pxx_cxx_noexcept_violation(); }
+     pxx_cxx_frame f_; pxx_cxx_noexcept_enter(&f_);  ...body...  pxx_cxx_try_leave(&f_);
 
    A `return` from inside any try body must call pxx_cxx_try_leave first
    (and pop the cleanups it passes), as the normal end does.
@@ -92,6 +93,7 @@ typedef struct pxx_cxx_frame {
   jmp_buf jb;
   struct pxx_cxx_frame *prev;
   pxx_cxx_cleanup *cleanup_mark;   /* the cleanup stack when the try began */
+  int guard;                       /* a noexcept function's frame: a throw terminates */
 } pxx_cxx_frame;
 
 void *pxx_cxx_alloc_exception(size_t size);
@@ -100,6 +102,7 @@ void pxx_cxx_throw(void *obj, const void *type_info, void (*dtor)(void *)) __att
 void pxx_cxx_rethrow(void) __attribute__((noreturn));
 
 void pxx_cxx_try_enter(pxx_cxx_frame *f);
+void pxx_cxx_noexcept_enter(pxx_cxx_frame *f);
 void pxx_cxx_try_leave(pxx_cxx_frame *f);
 int pxx_cxx_catch_match(const void *catch_type_info, void **adjusted);
 void pxx_cxx_begin_catch(void);

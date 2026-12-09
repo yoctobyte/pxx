@@ -20534,7 +20534,7 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cxx17 end to end: libstdc++ 15 headers or g++ absent, NOT verified ==="; \
 	fi
-	@# C++ exceptions (cxx_eh.inc onto lib/cxxrt): try/catch/throw/rethrow, unwinding destructors, equal to g++
+	@# C++ exceptions (cxx_eh.inc onto lib/cxxrt): try/catch/throw/rethrow, unwinding destructors, noexcept, equal to g++
 	@if [ -d /usr/include/c++/15 ] && command -v g++ > /dev/null; then \
 	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
@@ -20550,6 +20550,22 @@ test-core: $(COMPILER)
 	      || { echo "=== cxx17 eh_more does not compile ==="; grep 'error' $(TESTTMP)/cx17_eh_more.err | head -3; exit 1; }; \
 	    g++ -w -o $(TESTTMP)/cx17_eh_more.gxx test/cpp17/eh_more.cpp || exit 1; \
 	    tools/expect_same.sh cx17_eh_more "$$($(TESTTMP)/cx17_eh_more)" "$$($(TESTTMP)/cx17_eh_more.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/eh_noexcept.cpp $(TESTTMP)/cx17_eh_noexcept > $(TESTTMP)/cx17_eh_noexcept.err 2>&1 \
+	      || { echo "=== cxx17 eh_noexcept does not compile ==="; grep 'error' $(TESTTMP)/cx17_eh_noexcept.err | head -3; exit 1; }; \
+	    g++ -w -o $(TESTTMP)/cx17_eh_noexcept.gxx test/cpp17/eh_noexcept.cpp || exit 1; \
+	    tools/expect_same.sh cx17_eh_noexcept "$$($(TESTTMP)/cx17_eh_noexcept)" "$$($(TESTTMP)/cx17_eh_noexcept.gxx)" || exit 1; \
+	    tools/expect_same.sh cx17_eh_noexcept_terminate "$$($(TESTTMP)/cx17_eh_noexcept x 2>&1; echo rc=$$?)" \
+	      "$$($(TESTTMP)/cx17_eh_noexcept.gxx x 2>&1; echo rc=$$?)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/eh_lib.cpp $(TESTTMP)/cx17_eh_lib > $(TESTTMP)/cx17_eh_lib.err 2>&1 \
+	      || { echo "=== cxx17 eh_lib does not compile ==="; grep 'error' $(TESTTMP)/cx17_eh_lib.err | head -3; exit 1; }; \
+	    g++ -w -o $(TESTTMP)/cx17_eh_lib.gxx test/cpp17/eh_lib.cpp || exit 1; \
+	    tools/expect_same.sh cx17_eh_lib "$$($(TESTTMP)/cx17_eh_lib)" "$$($(TESTTMP)/cx17_eh_lib.gxx)" || exit 1; \
 	else \
 	  echo "=== cxx17 exceptions: libstdc++ 15 headers or g++ absent, NOT verified ==="; \
 	fi

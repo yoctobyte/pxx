@@ -161,7 +161,7 @@ static void pxx_cxx_propagate(pxx_cxx_rec *r)
 {
   pxx_cxx_frame *f = pxx_cxx_st.top;
   pxx_cxx_st.propagating = r;
-  if (!f) pxx_cxx_terminate_with(r);
+  if (!f || f->guard) pxx_cxx_terminate_with(r);
   while (pxx_cxx_st.cleanups != f->cleanup_mark) {
     pxx_cxx_cleanup *c = pxx_cxx_st.cleanups;
     pxx_cxx_st.cleanups = c->prev;
@@ -221,6 +221,15 @@ void pxx_cxx_try_enter(pxx_cxx_frame *f)
 {
   f->prev = pxx_cxx_st.top;
   f->cleanup_mark = pxx_cxx_st.cleanups;
+  f->guard = 0;
+  pxx_cxx_st.top = f;
+}
+
+void pxx_cxx_noexcept_enter(pxx_cxx_frame *f)
+{
+  f->prev = pxx_cxx_st.top;
+  f->cleanup_mark = pxx_cxx_st.cleanups;
+  f->guard = 1;
   pxx_cxx_st.top = f;
 }
 
