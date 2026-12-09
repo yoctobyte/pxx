@@ -1,0 +1,21 @@
+probe	status	first error
+array	error	error: /home/neo/pxx2/tools/cxx/e2e/array.cpp:3: C++: too many initializers (at `{`)
+exception_std	error	error: /usr/include/c++/15/bits/stl_vector.h:340: C++: no viable function for a call to `_Vector_impl` (at `_M_impl`)
+function	crash	signal 11
+iostream	error	error: /home/neo/pxx2/tools/cxx/e2e/iostream.cpp:2: C++: ambiguous for `operator<<` (at `<<`)
+list_deque	error	error: /home/neo/pxx2/tools/cxx/e2e/list_deque.cpp:4: C++: no viable function for a call to `list` (at `l`)
+map	error	error: /home/neo/pxx2/tools/cxx/e2e/map.cpp:3: C++: no viable function for `operator!=` (at `for`)
+move_user	diff	
+optional	error	error: /home/neo/pxx2/tools/cxx/e2e/optional.cpp:3: C++: no viable function for a call to `optional` (at `/`)
+pair_tuple	error	error: /home/neo/pxx2/tools/cxx/e2e/pair_tuple.cpp:4: C++: no viable function for a call to `pair` (at `p`)
+set	error	error: /home/neo/pxx2/tools/cxx/e2e/set.cpp:3: C++: no viable function for a call to `set` (at `s`)
+shared_ptr	error	error: /home/neo/pxx2/tools/cxx/e2e/shared_ptr.cpp:3: C++: no viable function for a call to `make_shared` (at `(`)
+sort	error	error: /usr/include/c++/15/bit:387: C++: a dependent name outside a template instantiation (at `__digits`)
+sstream	error	error: /home/neo/pxx2/tools/cxx/e2e/sstream.cpp:4: C++: ambiguous for `operator<<` (at `<<`)
+string	error	error: /home/neo/pxx2/tools/cxx/e2e/string.cpp:3: C++: no viable function for a call to `basic_string` (at `"hello"`)
+string_view	error	error: /usr/include/c++/15/string_view:145: C++: `length` was not declared (at `length`)
+type_traits	error	error: /home/neo/pxx2/tools/cxx/e2e/type_traits.cpp:3: C++: `is_integral_v` is a template, not a value (at `is_integral_v`)
+unique_ptr	error	error: /home/neo/pxx2/tools/cxx/e2e/unique_ptr.cpp:4: C++: no viable function for a call to `make_unique` (at `(`)
+unordered_map	error	error: /home/neo/pxx2/tools/cxx/e2e/unordered_map.cpp:3: C++: no viable function for `operator[]` (at `[`)
+variant	error	error: /home/neo/pxx2/tools/cxx/e2e/variant.cpp:3: C++: no viable function for a call to `variant` (at `2.5`)
+vector	error	error: /home/neo/pxx2/tools/cxx/e2e/vector.cpp:5: C++: cannot instantiate vector: vector has no definition to instantiate (at ``)
