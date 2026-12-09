@@ -1,6 +1,6 @@
 ---
 title: "C++17: a bit-field after a POD base reuses the base's tail padding (sizeof differs from g++)"
-status: backlog
+status: done
 owner: unassigned
 area: cxx17-abi
 ---
@@ -21,3 +21,14 @@ cxx_abi.inc already keeps POD bases' tail padding for ordinary members
 (CxaCPod, line ~1527), so this is probably how bit-field placement after
 a base reads the data size. Found while fixing
 bug-c-cxx17-bitfields-sharing-a-byte-dropped (done).
+
+## Done, 2026-12-10
+
+Not bit-field specific. cxx_abi already never reuses a POD base's tail
+padding (CxaCPod), but nothing ever set cdfPodLayout, so every base counted
+as non-POD and `struct H : G { char c; }` over `struct G { int a; char b; }`
+was 8 bytes where g++ says 12. cxx_abi_bridge now computes POD for the
+purpose of layout itself (CxbPodForLayout, the C++98 definition): no base,
+no virtual, no user-declared constructor, destructor or copy assignment, no
+private or protected data, no reference member, and all members POD.
+Row: cpp17/abi_pod_base_tail_padding, equal to g++.

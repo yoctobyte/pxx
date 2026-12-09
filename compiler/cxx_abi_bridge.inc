@@ -918,6 +918,46 @@ begin
   end;
 end;
 
+{ [Itanium 1.1] POD for the purpose of layout: a POD in the C++98 sense --
+  no base, no virtual function, no user-declared constructor, destructor or
+  copy assignment, no private or protected non-static data member, no
+  reference member, and every data member POD (arrays by their element). A
+  POD base's tail padding is never reused (struct D : B { unsigned y : 4; }
+  over a 4-byte B with a 3-bit field is 8 bytes, not 4). }
+function CxbPodType(t, depth: Integer): Boolean; forward;
+function CxbPodForLayout(d, depth: Integer): Boolean;
+var m, t: Integer;
+begin
+  Result := False;
+  if (d < 0) or (depth > 32) then Exit;
+  if (CtDFlags[d] and cdfPodLayout) <> 0 then begin Result := True; Exit; end;
+  if CtListLen(CtDBases[d]) > 0 then Exit;
+  if CtDInner[d] < 0 then Exit;
+  m := CtSFirst[CtDInner[d]];
+  while m >= 0 do begin
+    if (CtDFlags[m] and cdfImplicit) = 0 then begin
+      if (CtDFlags[m] and (cdfVirtual or cdfPure or cdfCtor or cdfDtor)) <> 0 then Exit;
+      if ((CtDFlags[m] and cdfOperator) <> 0) and (CtDName[m] = 'operator=') then Exit;
+    end;
+    if ((CtDKind[m] = cdkField) or ((CtDKind[m] = cdkVar) and ((CtDFlags[m] and cdfStatic) = 0))) then begin
+      if (CtDAccess[m] = ctaPrivate) or (CtDAccess[m] = ctaProtected) then Exit;
+      t := CtDType[m];
+      if (t < 0) or CtIsRef(t) or not CxbPodType(t, depth + 1) then Exit;
+    end;
+    m := CtDNextInScope[m];
+  end;
+  Result := True;
+end;
+
+function CxbPodType(t, depth: Integer): Boolean;
+var u: Integer;
+begin
+  Result := True;
+  u := CtUnqual(t);
+  while (u >= 0) and (CtTKind[u] = ctkArray) do u := CtUnqual(CtTSub[u]);
+  if (u >= 0) and (CtTKind[u] = ctkClass) then Result := CxbPodForLayout(CtTDecl[u], depth);
+end;
+
 { the CxaC record of class d, built on first use; -1 for a union, -2 on failure }
 function CxbClass(d: Integer): Integer;
 var c, i, b, bc, m, f, sz, al, fc, ft, v, flags, rc: Integer; hasDtor: Boolean;
@@ -926,7 +966,7 @@ begin
   if Result <> -1 then Exit;
   if CtDKind[d] = cdkUnion then begin Result := -3; Exit; end;
   CxbMemoPut(CxbClsMemo, d, -2);   { a cycle (a class containing itself) fails }
-  c := CxaClsNew(CxbDeclName(d), (CtDFlags[d] and cdfPodLayout) <> 0);
+  c := CxaClsNew(CxbDeclName(d), CxbPodForLayout(d, 0));
   if c >= Length(CxbClsOfCxa) then SetLength(CxbClsOfCxa, c * 2 + 64);
   CxbClsOfCxa[c] := d;
   for i := 0 to CtListLen(CtDBases[d]) - 1 do begin

@@ -1101,6 +1101,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cstatic-init-cast-encodes-the-parked-signed-char-expectation | C | 60 | bug | cstatic_init_cast.c was written during the 2-hour window when plain char was signed, so its c3 check expects -1. The remap was reverted at 17:00 and the test was stranded — the compiler is behaving as ticketed, the expectation is not | — |
 | bug-c-cxx17-anonymous-union-members-and-parenthesized-callee | C | 50 | bug |  | — |
 | bug-c-cxx17-base-implicit-assign-and-const-param-mangling | A | 50 | bug | C++17: std::list (e2e list_deque) | — |
+| bug-c-cxx17-bitfield-after-pod-base-reuses-tail-padding | A | 50 | bug | C++17: sizeof(D) is 4, g++ says 8 | — |
 | bug-c-cxx17-bitfields-sharing-a-byte-dropped | A | 50 | bug | C++17: `unsigned m_alloc : 31; unsigned m_using_auto_storage : 1;` | — |
 | bug-c-cxx17-decltype-nested-name-specifier | A | 50 | bug | C++17: decltype(e) as a nested-name-specifier | — |
 | bug-c-cxx17-decltype-of-a-local-as-a-template-argument | A | 50 | bug | C++17: decltype of a local as a template argument | — |
