@@ -399,12 +399,36 @@ end;
 { CtIsDependent, and also: a non-type template argument that is still an
   expression (N, __is_integral(T), is_int<T>::value) and so is folded only
   under a context }
+{ is class d nested (at any depth) in a class template's pattern: a
+  member of every instance, so a type naming it depends on the arguments
+  (hash_map<K, V>::hash_entry as hash_table's Descriptor) }
+function CxtNestedInPattern(d: Integer): Boolean;
+var s, o, ts, k: Integer;
+begin
+  Result := False;
+  { an instance (of a member template, scoped in the pattern: __uniq_ptr_impl's
+    _Ptr<int, default_delete<int>>) is a concrete class }
+  if (d < 0) or ((CtDFlags[d] and cdfInstantiated) <> 0) then Exit;
+  s := CtDScope[d];
+  k := 0;
+  while (s >= 0) and (CtSKind[s] = cskClass) and (k < 64) do begin
+    o := CtSOwner[s];
+    if o < 0 then Exit;
+    ts := CtDScope[o];
+    if (ts >= 0) and (CtSKind[ts] = cskTemplate) and (CtSOwner[ts] >= 0) and (CtDPattern[CtSOwner[ts]] = o) then begin
+      Result := True; Exit;
+    end;
+    s := ts; Inc(k);
+  end;
+end;
+
 function CxtDependent(t: Integer): Boolean;
 var i, a: Integer;
 begin
   Result := CtIsDependent(t);
   if Result or (t < 0) then Exit;
   case CtTKind[t] of
+    ctkClass: Result := CxtNestedInPattern(CtTDecl[t]);
     ctkSpecial: begin
       { the injected class name: X<its own parameters> }
       if CtTList[t] < 0 then begin Result := True; Exit; end;
