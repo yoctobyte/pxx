@@ -70,6 +70,10 @@ procedure CxgNeedProto(d: Integer; const variant: AnsiString); forward;
 function CxgDefaultInit(cls: Integer; const addr: AnsiString): AnsiString; forward;
 function CxgNeedsCtor(cls: Integer; depth: Integer): Boolean; forward;
 function CxgImplCopy(cls: Integer): AnsiString; forward;
+function CxgImplCopyM(cls: Integer; move: Boolean): AnsiString; forward;
+function CxgImplAssign(cls: Integer; move: Boolean): AnsiString; forward;
+function CxgNontrivialAssign(c, depth: Integer): Boolean; forward;
+function CxgDefaultedSpecial(d: Integer; const variant: AnsiString): Boolean; forward;
 function CxgArrElem(t: Integer; var count: Int64): Integer; forward;
 function CxgArrCtor(cls: Integer): AnsiString; forward;
 function CxgArrDtor(cls: Integer): AnsiString; forward;
@@ -754,6 +758,8 @@ begin
     CxgImplDtor(-d - 2);
     Exit;
   end;
+  CxsSynthDefaulted(d);
+  if CxgDefaultedSpecial(d, variant) then Exit;
   nm := CxgFnName(d, variant);
   if CxgProtoSeen(nm) then Exit;
   { a template's member or specialization first needed while emitting: its
@@ -881,7 +887,7 @@ begin
   end;
   k := CtNKid[n];
   if (k >= 0) and CxsNontrivialCopy(cls, 0) then
-    Result := CxgImplCopy(cls) + '(' + addr + ', ' + CxgExpr(k) + ')'
+    Result := CxgImplCopyM(cls, CtNIVal[n] = 1) + '(' + addr + ', ' + CxgExpr(k) + ')'
   else if k >= 0 then
     Result := '(*(' + addr + ') = *(' + CxgExpr(k) + '))'   { the implicit copy: arg is a bound reference }
   else if CxgNeedsCtor(cls, 0) then
@@ -1238,7 +1244,12 @@ begin
       end;
     cnkAssign:
       begin
-        if CxgIsClassVal(CtNType[n]) then
+        if CxgIsClassVal(CtNType[n]) and CxgNontrivialAssign(CxsClassOf(CtUnqual(CtNType[n])), 0) then
+          { the implicit copy/move assignment, member by member (a struct
+            copy skipped the members' own operator=) }
+          Result := '(*' + CxgImplAssign(CxsClassOf(CtUnqual(CtNType[n])), CtNIVal[n] = 1) +
+                    '(&(' + CxgExpr(CtNA[n]) + '), ' + CxgExpr(CtNB[n]) + '))'
+        else if CxgIsClassVal(CtNType[n]) then
           Result := '(' + CxgExpr(CtNA[n]) + ' = *(' + CxgExpr(CtNB[n]) + '))'
         else
           Result := '(' + CxgExpr(CtNA[n]) + ' ' + CtNOp[n] + ' ' + CxgExpr(CtNB[n]) + ')';
@@ -2140,6 +2151,203 @@ begin
   else Result := '(*(' + addr + ') = ' + CxgExpr(e) + ')';
 end;
 
+{ copy (move: move) one subobject of class c from src to dst (C pointer
+  expressions) }
+function CxgCopyPartM(c: Integer; const dst, src: AnsiString; size: Integer; move: Boolean): AnsiString;
+var cc: Integer;
+begin
+  cc := -1;
+  if move then cc := CxsMoveCtor(c);
+  if cc < 0 then cc := CxsCopyCtor(c);
+  if cc >= 0 then
+  begin
+    CxsMarkUsed(cc);
+    CxgNeedProto(cc, '1');
+    Result := '  ' + CxgFnName(cc, '1') + '(' + dst + ', ' + src + ');' + #10;
+  end
+  else if CxsNontrivialCopy(c, 0) then
+    Result := '  ' + CxgImplCopyM(c, move) + '(' + dst + ', ' + src + ');' + #10
+  else
+    Result := '  __builtin_memcpy(' + dst + ', ' + src + ', ' + CtIntS(size) + ');' + #10;
+end;
+
+
+{ cls's user operator= for a copy (move: a move, else the copy one): one
+  taking cls by reference; -1 if none (one by value is not used here) }
+function CxgAssignOp(c: Integer; move: Boolean): Integer;
+var d, pl, pt, cp: Integer;
+begin
+  Result := -1;
+  cp := -1;
+  if (c < 0) or (CtDInner[c] < 0) then Exit;
+  d := CtSFirst[CtDInner[c]];
+  while d >= 0 do
+  begin
+    if (CtDKind[d] = cdkFunc) and (CtDName[d] = 'operator=') and ((CtDFlags[d] and cdfDeleted) = 0) then
+    begin
+      pl := CxoParams(d);
+      if CtListLen(pl) = 1 then
+      begin
+        pt := CtListAt(pl, 0);
+        if (CtTKind[pt] = ctkRRef) and (CtUnqual(CtTSub[pt]) = CtTyClass(c)) then
+        begin
+          if move then begin Result := d; Exit; end;
+        end
+        else if (CtTKind[pt] = ctkLRef) and (CtUnqual(CtTSub[pt]) = CtTyClass(c)) and (cp < 0) then
+          cp := d;
+      end;
+    end;
+    d := CtDNextInScope[d];
+  end;
+  Result := cp;
+end;
+
+{ does assigning a c take more than a byte copy: a user operator= in it, a
+  base or a member }
+function CxgNontrivialAssign(c, depth: Integer): Boolean;
+var d, bl, i, t: Integer;
+begin
+  Result := False;
+  if (c < 0) or (depth > 32) then Exit;
+  if (CxgAssignOp(c, False) >= 0) or (CxgAssignOp(c, True) >= 0) then begin Result := True; Exit; end;
+  bl := CtDBases[c];
+  for i := 0 to CtListLen(bl) - 1 do
+    if CxgNontrivialAssign(CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])], depth + 1) then begin Result := True; Exit; end;
+  if CtDInner[c] < 0 then Exit;
+  d := CtSFirst[CtDInner[c]];
+  while d >= 0 do
+  begin
+    if CtDKind[d] = cdkField then
+    begin
+      t := CtUnqual(CtDType[d]);
+      while CtTKind[t] = ctkArray do t := CtUnqual(CtTSub[t]);
+      if CxsIsClassT(t) and CxgNontrivialAssign(CtTDecl[t], depth + 1) then begin Result := True; Exit; end;
+    end;
+    d := CtDNextInScope[d];
+  end;
+end;
+
+{ assign (move: move-assign) one subobject of class c from src to dst }
+function CxgAssignPart(c: Integer; const dst, src: AnsiString; size: Integer; move: Boolean): AnsiString;
+var op: Integer;
+begin
+  op := CxgAssignOp(c, move);
+  if op >= 0 then
+  begin
+    CxsMarkUsed(op);
+    CxgNeedProto(op, '');
+    Result := '  ' + CxgFnName(op, '') + '(' + dst + ', ' + src + ');' + #10;
+  end
+  else if CxgNontrivialAssign(c, 0) then
+    Result := '  ' + CxgImplAssign(c, move) + '(' + dst + ', ' + src + ');' + #10
+  else
+    Result := '  __builtin_memcpy(' + dst + ', ' + src + ', ' + CtIntS(size) + ');' + #10;
+end;
+
+{ the implicit copy (move: move) assignment of cls: bases, then members,
+  each by its own operator=; returns this }
+function CxgImplAssign(cls: Integer; move: Boolean): AnsiString;
+var bl, i, d, t, k, n: Integer; body, ft: AnsiString; sz, al: Integer;
+begin
+  if move then Result := 'cximpl_massign_' + CxgTag(cls) else Result := 'cximpl_assign_' + CxgTag(cls);
+  if CxgProtoSeen(Result) then Exit;
+  CxgNeedStruct(cls);
+  ft := '(' + CxgClassPtrT(cls) + 'this, ' + CxgClassPtrT(cls) + 'src)';
+  CxgProtos := CxgProtos + 'static ' + CxgClassPtrT(cls) + Result + ft + ';' + #10;
+  body := '';
+  bl := CtDBases[cls];
+  for i := 0 to CtListLen(bl) - 1 do
+  begin
+    t := CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])];
+    if CxbDSize(t) > 0 then
+      body := body + CxgAssignPart(t, CxgPtrToBase('this', cls, t), CxgPtrToBase('src', cls, t), CxbDSize(t), move);
+  end;
+  if CtDInner[cls] >= 0 then
+  begin
+    d := CtSFirst[CtDInner[cls]];
+    while d >= 0 do
+    begin
+      if (CtDKind[d] = cdkField) and ((CtDFlags[d] and cdfAnonymous) = 0) then
+      begin
+        t := CtUnqual(CtDType[d]);
+        n := 1;
+        while CtTKind[t] = ctkArray do
+        begin
+          if CtTN[t] > 0 then n := n * CtTN[t];
+          t := CtUnqual(CtTSub[t]);
+        end;
+        if CxsIsClassT(t) and CxgNontrivialAssign(CtTDecl[t], 0) then
+        begin
+          CxbSizeAlign(t, sz, al);
+          if CtTKind[CtUnqual(CtDType[d])] = ctkArray then
+          begin
+            for k := 0 to n - 1 do
+              body := body + CxgAssignPart(CtTDecl[t],
+                '(' + CxgClassPtrT(CtTDecl[t]) + ')this->' + CtDName[d] + ' + ' + CtIntS(k),
+                '(' + CxgClassPtrT(CtTDecl[t]) + ')src->' + CtDName[d] + ' + ' + CtIntS(k), sz, move);
+          end
+          else
+            body := body + CxgAssignPart(CtTDecl[t], '&this->' + CtDName[d], '&src->' + CtDName[d], sz, move);
+        end
+        else if CtDTarget[d] >= 0 then
+          body := body + '  this->' + CtDName[d] + ' = src->' + CtDName[d] + ';' + #10
+        else
+          body := body + '  __builtin_memmove(&this->' + CtDName[d] + ', &src->' + CtDName[d] +
+                  ', sizeof(this->' + CtDName[d] + '));' + #10;
+      end;
+      d := CtDNextInScope[d];
+    end;
+  end;
+  CxgFuncs := CxgFuncs + 'static ' + CxgClassPtrT(cls) + Result + ft + #10 + '{' + #10 + body +
+              '  return this;' + #10 + '}' + #10;
+end;
+
+{ a defaulted copy or move constructor or assignment, needed as symbol
+  variant: its C function, calling the implicit one (it was never
+  emitted, so an undefined symbol). False when d is none of those. }
+function CxgDefaultedSpecial(d: Integer; const variant: AnsiString): Boolean;
+var cls, pt: Integer; pl: Integer; move, ctor: Boolean; nm, ft, helper: AnsiString;
+begin
+  Result := False;
+  if (d < 0) or (CtDKind[d] <> cdkFunc) or (CtDBody[d] >= 0) or ((CtDFlags[d] and cdfDefaulted) = 0) then Exit;
+  cls := CxsMemberScopeClass(d);
+  if cls < 0 then Exit;
+  ctor := (CtDFlags[d] and cdfCtor) <> 0;
+  if not ctor and (CtDName[d] <> 'operator=') then Exit;
+  pl := CxoParams(d);
+  if CtListLen(pl) < 1 then Exit;
+  pt := CtListAt(pl, 0);
+  if not (((CtTKind[pt] = ctkLRef) or (CtTKind[pt] = ctkRRef)) and (CtUnqual(CtTSub[pt]) = CtTyClass(cls))) then Exit;
+  move := CtTKind[pt] = ctkRRef;
+  nm := CxgFnName(d, variant);
+  Result := True;
+  if CxgProtoSeen(nm) then Exit;
+  CxgNeedStruct(cls);
+  ft := '(' + CxgClassPtrT(cls) + 'this, ' + CxgClassPtrT(cls) + 'src)';
+  if ctor then
+  begin
+    CxgProtos := CxgProtos + 'static void ' + nm + ft + ';' + #10;
+    if CxsNontrivialCopy(cls, 0) then
+    begin
+      { the helper first: making it appends to CxgFuncs }
+      helper := CxgImplCopyM(cls, move);
+      CxgFuncs := CxgFuncs + 'static void ' + nm + ft + #10 + '{' + #10 + '  ' +
+                  helper + '(this, src);' + #10 + '}' + #10;
+    end
+    else
+      CxgFuncs := CxgFuncs + 'static void ' + nm + ft + #10 + '{' + #10 +
+                  '  __builtin_memcpy(this, src, sizeof(*this));' + #10 + '}' + #10;
+  end
+  else
+  begin
+    CxgProtos := CxgProtos + 'static ' + CxgClassPtrT(cls) + nm + ft + ';' + #10;
+    { memberwise: the implicit assignment of cls's own bases and members }
+    helper := CxgImplAssign(cls, move);
+    CxgFuncs := CxgFuncs + 'static ' + CxgClassPtrT(cls) + nm + ft + #10 + '{' + #10 + '  return ' +
+                helper + '(this, src);' + #10 + '}' + #10;
+  end;
+end;
+
 { copy one subobject of class c from src to dst (C pointer expressions) }
 function CxgCopyPart(c: Integer; const dst, src: AnsiString; size: Integer): AnsiString;
 var cc: Integer;
@@ -2157,11 +2365,18 @@ begin
     Result := '  __builtin_memcpy(' + dst + ', ' + src + ', ' + CtIntS(size) + ');' + #10;
 end;
 
-{ the implicit copy constructor of cls: bases and members, then the vptrs }
+{ the implicit copy constructor of cls }
 function CxgImplCopy(cls: Integer): AnsiString;
+begin
+  Result := CxgImplCopyM(cls, False);
+end;
+
+{ the implicit copy (move: move) constructor of cls: bases and members,
+  each by its own constructor, then the vptrs }
+function CxgImplCopyM(cls: Integer; move: Boolean): AnsiString;
 var bl, i, d, t, k, n: Integer; body, ft, saveTemps: AnsiString; sz, al: Integer;
 begin
-  Result := 'cximpl_copy_' + CxgTag(cls);
+  if move then Result := 'cximpl_move_' + CxgTag(cls) else Result := 'cximpl_copy_' + CxgTag(cls);
   if CxgProtoSeen(Result) then Exit;
   CxgNeedStruct(cls);
   ft := '(' + CxgClassPtrT(cls) + 'this, ' + CxgClassPtrT(cls) + 'src)';
@@ -2172,7 +2387,7 @@ begin
   begin
     t := CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])];
     if CxbDSize(t) > 0 then
-      body := body + CxgCopyPart(t, CxgPtrToBase('this', cls, t), CxgPtrToBase('src', cls, t), CxbDSize(t));
+      body := body + CxgCopyPartM(t, CxgPtrToBase('this', cls, t), CxgPtrToBase('src', cls, t), CxbDSize(t), move);
   end;
   if CtDInner[cls] >= 0 then
   begin
@@ -2194,12 +2409,12 @@ begin
           if (CtTKind[CtUnqual(CtDType[d])] = ctkArray) then
           begin
             for k := 0 to n - 1 do
-              body := body + CxgCopyPart(CtTDecl[t],
+              body := body + CxgCopyPartM(CtTDecl[t],
                 '(' + CxgClassPtrT(CtTDecl[t]) + ')this->' + CtDName[d] + ' + ' + CtIntS(k),
-                '(' + CxgClassPtrT(CtTDecl[t]) + ')src->' + CtDName[d] + ' + ' + CtIntS(k), sz);
+                '(' + CxgClassPtrT(CtTDecl[t]) + ')src->' + CtDName[d] + ' + ' + CtIntS(k), sz, move);
           end
           else
-            body := body + CxgCopyPart(CtTDecl[t], '&this->' + CtDName[d], '&src->' + CtDName[d], sz);
+            body := body + CxgCopyPartM(CtTDecl[t], '&this->' + CtDName[d], '&src->' + CtDName[d], sz, move);
         end
         else if CtDTarget[d] >= 0 then
           body := body + '  this->' + CtDName[d] + ' = src->' + CtDName[d] + ';' + #10

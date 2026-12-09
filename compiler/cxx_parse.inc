@@ -690,6 +690,16 @@ begin
       Continue;
     end;
     if Result >= 0 then d := CpLookupIn(Result, name) else d := CpLookup(name);
+    { a name before :: finds only namespaces, types and templates
+      ([basic.lookup.qual]/1): `wi::neg_p (wi)` with a parameter `wi`
+      (gcc's wide-int-print.h) looks past the parameter }
+    while (Result < 0) and (d >= 0) and (CpPeek(1) = '::') and (CtDScope[d] >= 0) and
+          ((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkParam) or (CtDKind[d] = cdkField) or
+           (CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkEnumerator)) do
+    begin
+      if CtSParent[CtDScope[d]] < 0 then begin d := -1; Break; end;
+      d := CpLookupFrom(CtSParent[CtDScope[d]], name);
+    end;
     if CpPeek(1) = '<' then
     begin
       if not CpDeclIsTemplate(d) then Exit;   { a less-than, not a template-id }
@@ -1067,6 +1077,9 @@ begin
       if CpIs('::') and (sp.Ty < 0) and (sp.nInt + sp.nChar + sp.nShort + sp.nLong + sp.nSigned +
          sp.nUnsigned + sp.nVoid + sp.nBool + sp.nFloat + sp.nDouble = 0) then
       begin
+        { `inline ::wi::S::S(int a)` (gcc's wide-int.h): an out-of-line
+          constructor, no type here }
+        if CpQualifiedCtorAhead then Break;
         t := CpParseTypeName;
         if t < 0 then Break;
         sp.Ty := t; sp.Any := True;

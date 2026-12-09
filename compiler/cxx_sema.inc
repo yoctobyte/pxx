@@ -1435,7 +1435,9 @@ begin
      (CtUnqual(CtNType[CtListAt(args, 0)]) = CtTyClass(cls)) and (CxsCopyCtor(cls) < 0) and
      (CxsMoveCtor(cls) < 0) then
   begin
-    { the implicit copy constructor (a user move constructor deletes it) }
+    { the implicit copy constructor (a user move constructor deletes it);
+      the implicit move constructor from an rvalue (CtNIVal 1) }
+    if CtNCat[CtListAt(args, 0)] <> ccLvalue then CtNIVal[n] := 1;
     CxsConvert(CtListAt(args, 0), CtTyLRef(CtTyCv(CtTyClass(cls), CtCvConst)));
   end
   else if CxsHasUserCtor(cls) then
@@ -1459,6 +1461,7 @@ begin
       else
         CpError('no constructor of `' + CtDName[cls] + '` takes ' + CtTypeStr(CtNType[c]));
     end;
+    if (CtNCat[c] <> ccLvalue) and (CtUnqual(CtNType[c]) = CtTyClass(cls)) then CtNIVal[n] := 1;
     CxsConvert(c, CtTyLRef(CtTyCv(CtTyClass(cls), CtCvConst)));
   end
   else if CtListLen(args) > 1 then
@@ -1837,8 +1840,10 @@ begin
   if CxsIsClassT(CtUnqual(t)) then
   begin
     if CxsTryOperator(n, op, a, b) then Exit;
-    { the implicit copy assignment }
+    { the implicit copy assignment; the implicit move assignment from an
+      rvalue (CtNIVal 1) }
     if op <> '=' then CxsError(n, 'no `operator' + op + '` for ' + CtTypeStr(t));
+    if CtNCat[b] <> ccLvalue then CtNIVal[n] := 1 else CtNIVal[n] := 0;
     CxsConvert(b, CtTyLRef(CtTyCv(CtUnqual(t), CtCvConst)));
     CtNType[n] := t;
     CtNCat[n] := ccLvalue;
@@ -3116,6 +3121,18 @@ begin
   CtDBody[d] := CxsInit(d, 1, CtDBody[d], CtDTok[d]);
 end;
 
+{ `vec() = default;` / `~vec() = default;`: an empty body, with the
+  prologue (bases, members, default member initializers) and the epilogue an
+  implicit one has. Neither was ever emitted: an undefined _ZN3vecC1Ev
+  (std::vector's own default constructor). A defaulted copy or move is the
+  emitter's (CxgDefaultedSpecial). }
+procedure CxsSynthDefaulted(d: Integer);
+begin
+  if (d >= 0) and (CtDKind[d] = cdkFunc) and (CtDBody[d] < 0) and ((CtDFlags[d] and cdfDefaulted) <> 0) and
+     (((CtDFlags[d] and cdfDtor) <> 0) or (((CtDFlags[d] and cdfCtor) <> 0) and (CxoRequired(d) = 0))) then
+    CtDBody[d] := CtNode(cnkCompound, CtDTok[d]);
+end;
+
 { the main file's functions and namespace-scope variables, then whatever
   they use (headers' inline functions only when called) }
 var
@@ -3131,6 +3148,7 @@ begin
     d := CxsWork[CxsWorkPos];
     Inc(CxsWorkPos);
     if CxsIsTemplated(d) then Continue;
+    CxsSynthDefaulted(d);
     if ((CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkVar)) and (CtDBody[d] < 0) and (CtDPattern[d] >= 0) then
     begin
       { a function template specialization or a class template instance's
