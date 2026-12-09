@@ -1,44 +1,331 @@
-{ cxx_lambda.inc -- C++17 lambdas for the --cxx17 frontend: closure classes,
-  captures, and building the closure object (workstream C, claude-pxx2).
-  The hooks are called from cxx_sema.inc and cxx_emit.inc (workstream A);
-  these are their stubs until the lowering lands. }
+{ ============================================================================
+  cxx_lambda.inc -- lambdas for the C++17 frontend (workstream C)
 
-{ sema's cnkLambda: the closure class's members from the captures, the
-  operator() body analysed, CtNType[n] the closure type }
-procedure CxsLambda(n: Integer);
+  The parser makes a closure class (cdfClosure) with an inline operator()
+  whose body is the lambda's. Here:
+
+  sema
+    CxsLambda(n)             names the closure; declares a field for each
+                             explicit capture (and __this when the lambda
+                             may use the enclosing object); analyses the
+                             operator() body, which adds the implicit
+                             captures; then the capture initializers, in the
+                             enclosing context -- so in a nested lambda a
+                             capture is captured by the lambda around it in
+                             turn
+    CxsLambdaCapture(n, d)   a name n in a lambda body meaning local d of an
+                             enclosing function: n becomes this->field (a
+                             by-reference capture is a reference field)
+    CxsLambdaThis(n)         `this` in a lambda body: this->__this
+    CxsLambdaOuterThis(tok)  the same for the trunk's implicit member access
+  emit
+    CxgLambdaInto(n, addr)   fill the closure at addr, field by field
+    CxgLambda(n)             a full-expression closure temporary, filled
+
+  The closure's own `this` is built here (CxlSelf), marked CtNIVal = 1.
+  Fields are declared in capture order; capture k is initialised from
+  CxlCapInit[k], an expression of the enclosing context.
+
+  Not yet: capture of *this by copy, conversion of a capture-less lambda to
+  a function pointer, generic (auto-parameter) lambdas, lambdas in templates.
+  ============================================================================ }
+
+var
+  CxlNode: array of Integer;       { closure class decl -> its cnkLambda node }
+  CxlCapD: array of Integer;       { capture k: the captured local (an init-capture's own); -2 this }
+  CxlCapF: array of Integer;       { capture k: its field }
+  CxlCapInit: array of Integer;    { capture k: the initializer (enclosing context) }
+  CxlCapRef: array of Boolean;     { capture k: by reference }
+  CxlCapCls: array of Integer;     { capture k: whose closure }
+  CxlCapPre: array of Boolean;     { capture k: its initializer is analysed already }
+  CxlCapN: Integer = 0;
+  CxlSeq: Integer = 0;
+  CxlSigKey: array of AnsiString;  { (context, operator() parameters) seen ... }
+  CxlSigCnt: array of Integer;     { ... and how many closures had them }
+  CxlSigN: Integer = 0;
+
+function CxlClosureOf(fn: Integer): Integer;
+var c: Integer;
 begin
-  CxsError(n, 'lambdas are not supported yet');
+  Result := -1;
+  if fn < 0 then Exit;
+  c := CxsMemberScopeClass(fn);
+  if (c >= 0) and ((CtDFlags[c] and cdfClosure) <> 0) then Result := c;
 end;
 
-{ an id in a closure's operator() body naming the enclosing function's local
-  d: rewrite node n into the capture's member access }
-procedure CxsLambdaCapture(n, d: Integer);
+function CxlFind(cls, d: Integer): Integer;
+var k: Integer;
 begin
-end;
-
-{ a `this` in a closure's operator() body: True when n was rewritten to the
-  captured enclosing object (CtNIVal[n] = 1 marks the closure's own) }
-function CxsLambdaThis(n: Integer): Boolean;
-begin
-  Result := False;
-end;
-
-{ an implicit member access inside a closure's operator() body: an analysed
-  node of the enclosing object's this-pointer type (the captured this) }
-function CxsLambdaOuterThis(tok: Integer): Integer;
-begin
-  CxsError(-1, 'lambdas are not supported yet');
+  for k := 0 to CxlCapN - 1 do
+    if (CxlCapCls[k] = cls) and (CxlCapD[k] = d) then begin Result := k; Exit; end;
   Result := -1;
 end;
 
-{ the closure object of cnkLambda n, built into a full-expression temp }
-function CxgLambda(n: Integer): AnsiString;
+{ declare the capture's field nm of type t (by reference: a reference to t) }
+function CxlAddCapture(cls, d: Integer; const nm: AnsiString; t, init: Integer; byRef: Boolean;
+                       tok: Integer): Integer;
+var f: Integer;
 begin
-  Result := '0';
+  if CxlCapN >= Length(CxlCapD) then
+  begin
+    SetLength(CxlCapD, CxlCapN * 2 + 16);
+    SetLength(CxlCapF, CxlCapN * 2 + 16);
+    SetLength(CxlCapInit, CxlCapN * 2 + 16);
+    SetLength(CxlCapRef, CxlCapN * 2 + 16);
+    SetLength(CxlCapCls, CxlCapN * 2 + 16);
+    SetLength(CxlCapPre, CxlCapN * 2 + 16);
+  end;
+  f := CtDecl(cdkField, CtDInner[cls], nm, tok);
+  if byRef then CtDType[f] := CtTyLRef(t) else CtDType[f] := t;
+  CxlCapD[CxlCapN] := d;
+  CxlCapF[CxlCapN] := f;
+  CxlCapInit[CxlCapN] := init;
+  CxlCapRef[CxlCapN] := byRef;
+  CxlCapCls[CxlCapN] := cls;
+  CxlCapPre[CxlCapN] := False;
+  Result := CxlCapN;
+  Inc(CxlCapN);
 end;
 
-{ an expression that builds the closure of cnkLambda n at addr, in place }
-function CxgLambdaInto(n: Integer; const addr: AnsiString): AnsiString;
+{ a name node for local d, analysed later in the enclosing context }
+function CxlNameNode(d, tok: Integer): Integer;
 begin
-  Result := '0';
+  Result := CtNode(cnkName, tok);
+  CtNStr[Result] := CtDName[d];
+  CtNQual[Result] := -1;
+  CtNTArgs[Result] := -1;
+end;
+
+{ capture local d in cls: by copy the referenced type, cv kept }
+function CxlCaptureLocal(cls, d: Integer; byRef: Boolean; tok: Integer): Integer;
+begin
+  Result := CxlAddCapture(cls, d, CtDName[d], CtNonRef(CtDType[d]), CxlNameNode(d, tok), byRef, tok);
+end;
+
+{ *this of the closure whose operator() is being analysed }
+function CxlSelf(tok: Integer): Integer;
+var t, cls: Integer;
+begin
+  cls := CxlClosureOf(CxsFn);
+  t := CtNode(cnkThis, tok);
+  CtNIVal[t] := 1;
+  CtNType[t] := CtTyPtr(CtTyCv(CtTyClass(cls), CxsThisCv));
+  CtNCat[t] := ccPrvalue;
+  CxsSetDone(t);
+  Result := CtNode(cnkUnary, tok);
+  CtNOp[Result] := '*';
+  CtNA[Result] := t;
+  CtNType[Result] := CtTSub[CtNType[t]];
+  CtNCat[Result] := ccLvalue;
+  CxsSetDone(Result);
+end;
+
+procedure CxsLambdaCapture(n, d: Integer);
+var cls, k: Integer;
+begin
+  cls := CxlClosureOf(CxsFn);
+  if cls < 0 then Exit;
+  k := CxlFind(cls, d);
+  { not listed: the default capture decides; with none (an error in C++
+    unless d is not odr-used, as a constant is) it is copied }
+  if k < 0 then k := CxlCaptureLocal(cls, d, CtNIVal[CxlNode[cls]] = 2, CtNTok[n]);
+  CxsMakeMember(n, CxlSelf(CtNTok[n]), CxlCapF[k]);
+  CxsSetDone(n);
+end;
+
+{ this->__this of the closure being analysed, as node n }
+procedure CxlOuterThisInto(n: Integer);
+var cls, k: Integer;
+begin
+  cls := CxlClosureOf(CxsFn);
+  k := CxlFind(cls, -2);
+  if k < 0 then CxsError(n, '`this` is not captured by this lambda');
+  CxsMakeMember(n, CxlSelf(CtNTok[n]), CxlCapF[k]);
+  CtNType[n] := CtUnqual(CtNType[n]);
+  CtNCat[n] := ccPrvalue;
+  CxsSetDone(n);
+end;
+
+function CxsLambdaThis(n: Integer): Boolean;
+begin
+  Result := False;
+  if CtNIVal[n] = 1 then Exit;
+  if CxlClosureOf(CxsFn) < 0 then Exit;
+  CxlOuterThisInto(n);
+  Result := True;
+end;
+
+function CxsLambdaOuterThis(tok: Integer): Integer;
+begin
+  Result := CtNode(cnkThis, tok);
+  CxlOuterThisInto(Result);
+end;
+
+{ the Itanium closure number: lambdas are counted per parameter signature
+  within their context (the enclosing function), in source order: the
+  first is UlvE_, the next UlvE0_ }
+function CxlNumber(op: Integer): Integer;
+var key: AnsiString; ft, pl, i: Integer;
+begin
+  key := CtIntS(CxsFn) + ':';
+  ft := CtDType[op];
+  pl := CtTList[ft];
+  for i := 0 to CtListLen(pl) - 1 do key := key + CtTypeStr(CtListAt(pl, i)) + ',';
+  if (CtTFlags[ft] and ctfVariadic) <> 0 then key := key + '...';
+  for i := 0 to CxlSigN - 1 do
+    if CxlSigKey[i] = key then
+    begin
+      Result := CxlSigCnt[i];
+      Inc(CxlSigCnt[i]);
+      Exit;
+    end;
+  if CxlSigN >= Length(CxlSigKey) then
+  begin
+    SetLength(CxlSigKey, CxlSigN * 2 + 16);
+    SetLength(CxlSigCnt, CxlSigN * 2 + 16);
+  end;
+  CxlSigKey[CxlSigN] := key;
+  CxlSigCnt[CxlSigN] := 1;
+  Inc(CxlSigN);
+  Result := 0;
+end;
+
+{ does the context being analysed have an enclosing object: a member
+  function's this, or in a lambda body the one its closure captured }
+function CxlHasThis: Boolean;
+var c: Integer;
+begin
+  c := CxlClosureOf(CxsFn);
+  if c >= 0 then Result := CxlFind(c, -2) >= 0
+  else Result := CxsThisCls >= 0;
+end;
+
+procedure CxsLambda(n: Integer);
+var cls, op, cap, d, k, t, first, init, saveFn, saveCls, saveCv, saveScope, ics, v: Integer;
+    byRef, thisDone: Boolean;
+begin
+  cls := CtNDecl[n];
+  if cls >= Length(CxlNode) then SetLength(CxlNode, cls + 1024);
+  CxlNode[cls] := n;
+  Inc(CxlSeq);
+  CtDName[cls] := '__lambda' + CtIntS(CxlSeq);
+  first := CxlCapN;
+  thisDone := False;
+  op := CpLookupIn(CtDInner[cls], 'operator()');
+  { the parser leaves its parameter scope unowned: a class declared in the
+    body (a nested closure) mangles as local to this operator() }
+  if (CtDInner[op] >= 0) and (CtSOwner[CtDInner[op]] < 0) then CtSOwner[CtDInner[op]] := op;
+  CtDSeq[cls] := CxlNumber(op);
+  ics := -1;
+  cap := CtNKid[n];
+  while cap >= 0 do
+  begin
+    byRef := CtNIVal[cap] = 1;
+    if CtNStr[cap] = 'this' then thisDone := True
+    else if CtNStr[cap] = '*this' then
+      CxsError(cap, 'C++: capturing *this by copy is not supported yet')
+    else if CtNA[cap] >= 0 then
+    begin
+      { an init-capture: its type is the initializer's }
+      CxsExpr(CtNA[cap]);
+      if byRef then t := CtNType[CtNA[cap]]
+      else
+      begin
+        CxsDecay(CtNA[cap]);
+        t := CtUnqual(CtNType[CtNA[cap]]);
+      end;
+      { its name, for the body: a variable in a scope between the
+        operator()'s parameters and the enclosing block, so a use of it
+        reaches CxsLambdaCapture like an enclosing local's }
+      if ics < 0 then
+      begin
+        ics := CtScope(cskBlock, CtSParent[CtDInner[op]], -1);
+        CtSParent[CtDInner[op]] := ics;
+      end;
+      v := CtDecl(cdkVar, ics, CtNStr[cap], CtNTok[cap]);
+      if byRef then CtDType[v] := CtTyLRef(CtNonRef(t)) else CtDType[v] := t;
+      k := CxlAddCapture(cls, v, CtNStr[cap], CtNonRef(t), CtNA[cap], byRef, CtNTok[cap]);
+      CxlCapPre[k] := True;
+    end
+    else
+    begin
+      d := CxsLookupFrom(CxsScope, CtNStr[cap], CtNTok[cap]);
+      if d < 0 then CxsError(cap, '`' + CtNStr[cap] + '` was not declared');
+      CxlCaptureLocal(cls, CxsTarget(d), byRef, CtNTok[cap]);
+    end;
+    cap := CtNNext[cap];
+  end;
+  { the enclosing object: captured by `this` and by a default capture, when
+    there is one -- analysed now, so the field has its type before the body
+    uses it (a lambda inside a lambda captures the outer closure's __this) }
+  if (thisDone or (CtNIVal[n] <> 0)) and CxlHasThis then
+  begin
+    init := CtNode(cnkThis, CtNTok[n]);
+    CxsExpr(init);
+    k := CxlAddCapture(cls, -2, '__this', CtUnqual(CtNType[init]), init, False, CtNTok[n]);
+  end
+  else if thisDone then CxsError(n, '`this` captured outside a member function');
+  { the body, as the closure's operator(): the implicit captures join }
+  CxsMarkUsed(op);
+  saveFn := CxsFn; saveCls := CxsThisCls; saveCv := CxsThisCv; saveScope := CxsScope;
+  CxsFunction(op);
+  CxsFn := saveFn; CxsThisCls := saveCls; CxsThisCv := saveCv; CxsScope := saveScope;
+  { the initializers of the captured locals, in the enclosing context }
+  for k := first to CxlCapN - 1 do
+    if (CxlCapCls[k] = cls) and (CxlCapD[k] >= 0) and not CxlCapPre[k] then CxsExpr(CxlCapInit[k]);
+  CtNType[n] := CtTyClass(cls);
+  CtNCat[n] := ccPrvalue;
+end;
+
+{ ---- emit ------------------------------------------------------------------ }
+
+{ a statement line ('  x;' + LF) as an expression }
+function CxlBare(const s: AnsiString): AnsiString;
+var a, b: Integer;
+begin
+  a := 1;
+  b := Length(s);
+  while (a <= b) and (s[a] = ' ') do Inc(a);
+  while (b >= a) and ((s[b] = #10) or (s[b] = ' ') or (s[b] = ';')) do Dec(b);
+  Result := Copy(s, a, b - a + 1);
+end;
+
+function CxgLambdaInto(n: Integer; const addr: AnsiString): AnsiString;
+var cls, k, f, e, ft, sz, al: Integer; dst, s: AnsiString;
+begin
+  cls := CtNDecl[n];
+  CxgNeedStruct(cls);
+  Result := '';
+  for k := 0 to CxlCapN - 1 do
+  begin
+    if CxlCapCls[k] <> cls then Continue;
+    f := CxlCapF[k];
+    e := CxlCapInit[k];
+    ft := CtDType[f];
+    dst := '(' + addr + ')->' + CtDName[f];
+    if CxlCapRef[k] then
+      s := dst + ' = &(' + CxgExpr(e) + ')'
+    else if CxsIsClassT(CtUnqual(ft)) then
+    begin
+      if not CxgInitInto(e, '&' + dst, s) then
+      begin
+        sz := 0; al := 1;
+        CxbSizeAlign(CtUnqual(ft), sz, al);
+        s := CxlBare(CxgCopyPart(CtTDecl[CtUnqual(ft)], '&' + dst, '&(' + CxgExpr(e) + ')', sz));
+      end;
+    end
+    else
+      s := dst + ' = ' + CxgExpr(e);
+    if Result <> '' then Result := Result + ', ';
+    Result := Result + s;
+  end;
+  if Result = '' then Result := '(void)0';
+  Result := '(' + Result + ')';
+end;
+
+function CxgLambda(n: Integer): AnsiString;
+var t: AnsiString;
+begin
+  t := CxgObjTemp(CtTyClass(CtNDecl[n]));
+  Result := '(' + CxgLambdaInto(n, '&' + t) + ', ' + t + ')';
 end;
