@@ -134,6 +134,14 @@ begin
   CxsSetDone(Result);
 end;
 
+{ the closure's default capture is by reference ([&]); false for a closure
+  CxsLambda has not registered }
+function CxlDefaultByRef(cls: Integer): Boolean;
+begin
+  Result := (cls >= 0) and (cls < Length(CxlNode)) and (CxlNode[cls] > 0) and
+            (CtNIVal[CxlNode[cls]] = 2);
+end;
+
 procedure CxsLambdaCapture(n, d: Integer);
 var cls, k: Integer;
 begin
@@ -142,7 +150,7 @@ begin
   k := CxlFind(cls, d);
   { not listed: the default capture decides; with none (an error in C++
     unless d is not odr-used, as a constant is) it is copied }
-  if k < 0 then k := CxlCaptureLocal(cls, d, CtNIVal[CxlNode[cls]] = 2, CtNTok[n]);
+  if k < 0 then k := CxlCaptureLocal(cls, d, CxlDefaultByRef(cls), CtNTok[n]);
   CxsMakeMember(n, CxlSelf(CtNTok[n]), CxlCapF[k]);
   CxsSetDone(n);
 end;
@@ -257,7 +265,7 @@ begin
     d := CxsLookupFrom(scope, CtNStr[n], CtNTok[n]);
     if d >= 0 then d := CxsTarget(d);
     if CxlIsOuterLocal(d, op) and (CxlFind(cls, d) < 0) then
-      CxlCaptureLocal(cls, d, CtNIVal[CxlNode[cls]] = 2, CtNTok[n]);
+      CxlCaptureLocal(cls, d, CxlDefaultByRef(cls), CtNTok[n]);
   end;
   CxlPrescanNode(cls, op, CtNA[n], scope);
   CxlPrescanNode(cls, op, CtNB[n], scope);

@@ -20639,6 +20639,13 @@ test-core: $(COMPILER)
 	      || { echo "=== cxx17 lam_starthis does not compile ==="; grep 'error' $(TESTTMP)/cx17_lam_starthis.err | head -3; exit 1; }; \
 	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_lam_starthis.gxx test/cpp17/lam_starthis.cpp || exit 1; \
 	    tools/expect_same.sh cx17_lam_starthis "$$($(TESTTMP)/cx17_lam_starthis)" "$$($(TESTTMP)/cx17_lam_starthis.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/lam_header_member.cpp $(TESTTMP)/cx17_lam_header_member > $(TESTTMP)/cx17_lam_header_member.err 2>&1 \
+	      || { echo "=== cxx17 lam_header_member does not compile ==="; grep 'error' $(TESTTMP)/cx17_lam_header_member.err | head -3; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_lam_header_member.gxx test/cpp17/lam_header_member.cpp || exit 1; \
+	    tools/expect_same.sh cx17_lam_header_member "$$($(TESTTMP)/cx17_lam_header_member)" "$$($(TESTTMP)/cx17_lam_header_member.gxx)" || exit 1; \
 	else \
 	  echo "=== cxx17 lambdas: libstdc++ 15 headers or g++ absent, NOT verified ==="; \
 	fi

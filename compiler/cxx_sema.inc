@@ -3503,9 +3503,16 @@ begin
   for i := 0 to Length(CxsDone) - 1 do CxsDone[i] := False;
   for i := 0 to Length(CxsUsed) - 1 do CxsUsed[i] := False;
   CxsWorkN := 0;
+  { a lambda's members are not roots: CxsLambda analyses them from the
+    enclosing function, which they need (captures, the default capture).
+    They were roots when the lambda sat in the main file inside a member
+    function declared in a header (gcc's rtl-ssa/blocks.cc), and analysing
+    operator() first read the capture table of a closure CxsLambda had not
+    seen yet }
   for d := 0 to CtDN - 1 do
     if ((CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkVar)) and (CtDBody[d] >= 0) and
-       (CtDTok[d] >= 0) and (CxTokFile[CtDTok[d]] = 0) and not CxsIsTemplated(d) then
+       (CtDTok[d] >= 0) and (CxTokFile[CtDTok[d]] = 0) and not CxsIsTemplated(d) and
+       not ((CxsMemberScopeClass(d) >= 0) and ((CtDFlags[CxsMemberScopeClass(d)] and cdfClosure) <> 0)) then
       CxsMarkUsed(d);
   CxsWorkPos := 0;
   CxsDrain;
