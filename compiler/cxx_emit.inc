@@ -761,7 +761,7 @@ end;
 
 function CxgIntLit(v: Int64; t: Integer): AnsiString;
 begin
-  if v < 0 then Result := '(' + CtIntS(v) + ')' else Result := CtIntS(v);
+  Result := CtIntS(v);
   t := CtUnqual(t);
   if (t >= 0) and (CtTKind[t] = ctkBuiltin) then
     case CtTB[t] of
@@ -771,6 +771,7 @@ begin
       ctbLLong: Result := Result + 'LL';
       ctbULLong: Result := Result + 'ULL';
     end;
+  if v < 0 then Result := '(' + Result + ')';
   if v = Low(Int64) then Result := '(-9223372036854775807LL - 1)';
 end;
 
