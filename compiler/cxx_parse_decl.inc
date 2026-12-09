@@ -726,6 +726,11 @@ begin
       else if ((sp.Store and cpsFriend) <> 0) and not isDef then d := CpLookup(name)
       else if isDef or CpIs(';') then d := CtLookupHere(CpScope, name)
       else d := CpLookup(name);
+      { the tag hidden by a variable or function of the same name
+        ([basic.lookup.elab]): `struct stat` beside stat() }
+      while (d >= 0) and not ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) or
+                              (CtDKind[d] = cdkTemplate) or CpDeclIsType(d)) and (CtDShadow[d] >= 0) do
+        d := CtDShadow[d];
       { through a template: the pattern }
       if (d >= 0) and (CtDKind[d] = cdkTemplate) then d := CtDPattern[d];
       { a class template declared again (a forward declaration, then the
@@ -762,9 +767,12 @@ begin
       else
       begin
         { an elaborated type specifier naming a new class: declared in the
-          innermost enclosing namespace (or block) }
+          innermost enclosing namespace (or block); a parameter clause's
+          and a template head's scopes are passed too ([dcl.type.elab]:
+          `f(int u, class T1 *n)` declares T1 for what follows) }
         sc := CpScope;
-        while (sc >= 0) and (CtSKind[sc] = cskClass) do sc := CtSParent[sc];
+        while (sc >= 0) and ((CtSKind[sc] = cskClass) or (CtSKind[sc] = cskFunc) or
+                             (CtSKind[sc] = cskTemplate)) do sc := CtSParent[sc];
         d := CtDeclScoped(kind, sc, name, tok, cskClass);
       end;
       CtDFlags[d] := CtDFlags[d] or flags;
@@ -839,6 +847,11 @@ begin
     if sc >= 0 then d := CtLookupHere(sc, name)
     else if CpIs('{') or CpIs(';') then d := CtLookupHere(CpScope, name)
     else d := CpLookup(name);
+    { an elaborated name ignores the variables and functions that hide the
+      tag ([basic.lookup.elab]): `enum mode_class` beside a variable
+      mode_class (gcc's machmode.h) is the enum, not a new one }
+    while (d >= 0) and (CtDKind[d] <> cdkEnum) and not CpDeclIsType(d) and (CtDShadow[d] >= 0) do
+      d := CtDShadow[d];
     if (d >= 0) and (CtDKind[d] <> cdkEnum) then
     begin
       if CpDeclIsType(d) and not CpIs('{') then begin Result := CpTypeOfDecl(d); Exit; end;

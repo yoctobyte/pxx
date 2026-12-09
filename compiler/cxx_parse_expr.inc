@@ -577,6 +577,16 @@ begin
     Exit;
   end;
   if (s = 'nullptr') then begin Result := CtNode(cnkNullptr, CpP); CtNType[Result] := CtTBuiltin[ctbNullptr]; CpNext; Exit; end;
+  if (s = '__null') and (CpLookup(s) < 0) then
+  begin
+    { GNU __null (<stddef.h>'s NULL in C++): an integral null pointer
+      constant of type long, as g++ gives it on LP64 }
+    Result := CtNode(cnkIntLit, CpP);
+    CtNIVal[Result] := 0;
+    CtNType[Result] := CtTBuiltin[ctbLong];
+    CpNext;
+    Exit;
+  end;
   if s = 'this' then begin Result := CtNode(cnkThis, CpP); CpNext; Exit; end;
   if s = 'static_cast' then begin Result := CpParseCastLike(1); Exit; end;
   if s = 'const_cast' then begin Result := CpParseCastLike(2); Exit; end;
@@ -1274,6 +1284,13 @@ begin
   s := CpTok;
   if CpIs('{') then begin Result := CpParseCompound(True); Exit; end;
   if CpIs(';') then begin Result := CtNode(cnkExprStmt, CpP); CpNext; Exit; end;
+  { `::size_t idx = get_idx (coord);` (gcc's text-art/types.h): a
+    statement that starts with a ::-qualified type declares }
+  if CpIs('::') and CpStartsType and CpStmtIsDecl then
+  begin
+    Result := CpParseSimpleDecl(True);
+    Exit;
+  end;
   if CpKind = CXK_IDENT then
   begin
     if (CpPeek(1) = ':') and (s <> 'default') and not CpStartsType then
