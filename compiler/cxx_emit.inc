@@ -1139,6 +1139,9 @@ begin
           Exit;
         end;
         cls := CxsClassOf(CtUnqual(CtNType[CtNA[n]]));
+        { a member access reads the layout: the full struct, not a forward
+          declaration (a class only an inline member function uses) }
+        if cls >= 0 then CxgNeedStruct(cls);
         if (d >= 0) and (cls >= 0) and (CxsMemberScopeClass(d) <> cls) then
           Result := '(' + CxgPtrToBase(CxgAddr(CtNA[n]), cls, CxsMemberScopeClass(d)) + ')->' + CtNStr[n]
         else
@@ -2350,6 +2353,7 @@ begin
     if not ok then CxgNrvo := -1;
   end;
   CxgEhFuncEnter(f);
+  if CxsMemberScopeClass(f) >= 0 then CxgNeedStruct(CxsMemberScopeClass(f));
   pro := '';
   epi := '';
   cls := CxsMemberScopeClass(f);
