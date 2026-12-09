@@ -302,7 +302,7 @@ begin
 end;
 
 procedure CxgNeedStruct(cls: Integer);
-var s: AnsiString; bl, i, d, bt, ft, n, k, off, cur, sz, al, tmp: Integer;
+var s: AnsiString; bl, i, d, bt, ft, n, k, off, cur, sz, al, tmp, bitEnd: Integer;
     io, ik, iw: array of Integer;   { items: offset, kind (0 base, 1 field), which }
 begin
   if cls >= Length(CxgStructDone) then
@@ -369,9 +369,23 @@ begin
     end;
     cur := 0;
     k := 0;
+    bitEnd := -1;   { the bit after the last bit-field of the current run }
     for i := 0 to n - 1 do
     begin
       off := io[i];
+      { the next bit-field of a run shares the bytes the last one ended in
+        (vec_prefix's m_alloc : 31, m_using_auto_storage : 1) }
+      if (ik[i] = 1) and (CtDTarget[iw[i]] >= 0) and (bitEnd >= 0) and (CtDIVal[iw[i]] >= bitEnd) and
+         (CtDIVal[iw[i]] div 8 < cur) then
+      begin
+        d := iw[i];
+        if CtDIVal[d] > bitEnd then
+          s := s + '  ' + CxgDeclarator(CtDType[d], '') + ' : ' + CtIntS(CtDIVal[d] - bitEnd) + ';' + #10;
+        s := s + '  ' + CxgDeclarator(CtDType[d], CtDName[d]) + ' : ' + CtIntS(CxbBitWidth(d)) + ';' + #10;
+        bitEnd := CtDIVal[d] + CxbBitWidth(d);
+        cur := (bitEnd + 7) div 8;
+        Continue;
+      end;
       if off > cur then
       begin
         s := s + '  char cxpad' + CtIntS(k) + '[' + CtIntS(off - cur) + '];' + #10;
@@ -385,6 +399,7 @@ begin
         sz := CxbDSize(CtTDecl[bt]);
         s := s + '  char b' + CtIntS(iw[i]) + '[' + CtIntS(sz) + '];' + #10;
         cur := off + sz;
+        bitEnd := -1;
       end
       else
       begin
@@ -396,12 +411,14 @@ begin
           if CtDIVal[d] mod 8 <> 0 then
             s := s + '  ' + CxgDeclarator(ft, '') + ' : ' + CtIntS(CtDIVal[d] mod 8) + ';' + #10;
           s := s + '  ' + CxgDeclarator(ft, CtDName[d]) + ' : ' + CtIntS(CxbBitWidth(d)) + ';' + #10;
-          cur := (CtDIVal[d] + CxbBitWidth(d) + 7) div 8;
+          bitEnd := CtDIVal[d] + CxbBitWidth(d);
+          cur := (bitEnd + 7) div 8;
           Continue;
         end;
         if not CxbSizeAlign(ft, sz, al) then sz := 0;
         s := s + '  ' + CxgDeclarator(ft, CtDName[d]) + ';' + #10;
         cur := off + sz;
+        bitEnd := -1;
       end;
     end;
     if CtDIVal[cls] > cur then s := s + '  char cxtail[' + CtIntS(CtDIVal[cls] - cur) + '];' + #10;
