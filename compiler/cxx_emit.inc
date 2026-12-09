@@ -1104,8 +1104,26 @@ begin
   Result := True;
 end;
 
+{ a nested braced list as a C initializer: `{a, b}`, its own nested lists
+  likewise }
+function CxgInitBraces(n: Integer): AnsiString;
+var k: Integer; s: AnsiString;
+begin
+  CxgNeedType(CtUnqual(CtNType[n]), True);
+  s := '';
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    if s <> '' then s := s + ', ';
+    if CtNKind[k] = cnkInitList then s := s + CxgInitBraces(k) else s := s + CxgExpr(k);
+    k := CtNNext[k];
+  end;
+  if s = '' then s := '0';
+  Result := '{' + s + '}';
+end;
+
 function CxgExpr(n: Integer): AnsiString;
-var d, k, cls, t: Integer; s, tmp: AnsiString;
+var d, k, cls, t, a: Integer; s, tmp: AnsiString;
 begin
   if n < 0 then begin Result := ''; Exit; end;
   case CtNKind[n] of
@@ -1206,7 +1224,17 @@ begin
     cnkComma:
       Result := '(' + CxgExpr(CtNA[n]) + ', ' + CxgExpr(CtNB[n]) + ')';
     cnkIndex:
-      Result := '(' + CxgExpr(CtNA[n]) + ')[' + CxgExpr(CtNB[n]) + ']';
+      begin
+        { a subscript of a decayed array subscripts the array itself: the C
+          frontend lost the row shape of `((int (*)[2])(m))[1]` (a pointer to
+          an array, then subscripted and decayed again), so m[1][0] on an
+          `int m[2][2]` read through garbage }
+        a := CtNA[n];
+        if (CtNKind[a] = cnkCast) and (CtNIVal[a] = cxcImplicit) and (CtNA[a] >= 0) and
+           (CtNType[CtNA[a]] >= 0) and (CtTKind[CtUnqual(CtNonRef(CtNType[CtNA[a]]))] = ctkArray) then
+          a := CtNA[a];
+        Result := '(' + CxgExpr(a) + ')[' + CxgExpr(CtNB[n]) + ']';
+      end;
     cnkCast: Result := CxgCastExpr(n);
     cnkSizeof, cnkAlignof:
       begin
@@ -1232,7 +1260,11 @@ begin
         while k >= 0 do
         begin
           if s <> '' then s := s + ', ';
-          s := s + CxgExpr(k);
+          { a nested list is a brace-enclosed initializer of the element, not
+            a compound literal: an array member cannot be initialized from an
+            array expression }
+          if CtNKind[k] = cnkInitList then s := s + CxgInitBraces(k)
+          else s := s + CxgExpr(k);
           k := CtNNext[k];
         end;
         if s = '' then s := '0';

@@ -4,9 +4,8 @@ class c01::ct
 template c01::ct of class with 1 params
 typedef c01::ct::char_type : C public
 func c01::ct::move : func(ptr(C), ptr(C const), int) -> ptr(C) static public
-tparam C
-func c01::ct::move : func(ptr(C), ptr(C const), int) -> ptr(typename c01::ct<...>::char_type)
   { (return a) }
+tparam C
 namespace c02
 tparam c02::T
 tparam c02::U
@@ -53,10 +52,9 @@ namespace c06
 namespace c06::std
 class c06::std::ep
 tparam c06::std::E
-func c06::std::mk : func(E) -> c06::std::ep
+func c06::std::mk : func(E) -> c06::std::ep friend
 template c06::std::mk of func with 1 params
 tparam E
-func c06::std::mk : func(E) -> c06::std::ep friend
 namespace c07
 tparam c07::A
 class c07::inv
@@ -118,11 +116,10 @@ template c13::uid of class with 1 params
 typedef c13::uid::rt : I public
 tparam c13::uid::G
 func c13::uid::op : func(ref(G)) -> I
+  { (decl (var gr typename G::result_type)) (return 0:int) }
 template c13::uid::op public of func with 1 params
 tparam I
 tparam G
-func c13::uid::op : func(ref(G)) -> typename c13::uid<...>::rt
-  { (decl (var gr typename G::result_type)) (return 0:int) }
 namespace c14
 tvparam c14::B : bool
 tvparam c14::I : int

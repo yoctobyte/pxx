@@ -271,10 +271,14 @@ begin
   if CxsPrepped[cls] then Exit;
   CxsPrepped[cls] := True;
   bl := CtDBases[cls];
+  { a base names things from the class's enclosing scope
+    (`struct __and_ : decltype(__detail::__and_fn<_Bn...>(0))`) }
+  save := CxsScope;
+  if CtDScope[cls] >= 0 then CxsScope := CtDScope[cls];
   for i := 0 to CtListLen(bl) - 1 do
     CtBType[CtListAt(bl, i)] := CxsResolveT(CtBType[CtListAt(bl, i)]);
+  CxsScope := save;
   if CtDInner[cls] < 0 then Exit;
-  save := CxsScope;
   CxsScope := CtDInner[cls];
   d := CtSFirst[CtDInner[cls]];
   while d >= 0 do
@@ -284,6 +288,63 @@ begin
     d := CtDNextInScope[d];
   end;
   CxsScope := save;
+end;
+
+{ does a decltype operand still depend on a template parameter (a pattern's,
+  not yet substituted)? A dependent qualifier, a dependent type operand or
+  template argument, or a name declared as a template parameter }
+function CxsNodeDependent(n: Integer; depth: Integer): Boolean;
+var k, d: Integer;
+begin
+  Result := False;
+  if (n < 0) or (depth > 200) then Exit;
+  if (CtNKind[n] = cnkName) and (CtNQual[n] = -2) then begin Result := True; Exit; end;
+  if (CtNType2[n] >= 0) and CtIsDependent(CtNType2[n]) then begin Result := True; Exit; end;
+  if (CtNKind[n] = cnkCast) and (CtNType[n] >= 0) and CtIsDependent(CtNType[n]) then begin Result := True; Exit; end;
+  if (CtNTArgs[n] >= 0) and CxtArgsDependent(CtNTArgs[n]) then begin Result := True; Exit; end;
+  if CtNKind[n] = cnkName then
+  begin
+    d := CpLookup(CtNStr[n]);
+    if (CtNQual[n] < 0) and (d >= 0) and
+       ((CtDKind[d] = cdkTValueParm) or (CtDKind[d] = cdkTTypeParm)) then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+  if CxsNodeDependent(CtNA[n], depth + 1) or CxsNodeDependent(CtNB[n], depth + 1) or
+     CxsNodeDependent(CtNC[n], depth + 1) then begin Result := True; Exit; end;
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    if CxsNodeDependent(k, depth + 1) then begin Result := True; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
+{ decltype(e) ([dcl.type.decltype]): an unparenthesized name or member
+  access is its declared type; otherwise e's type, T& for an lvalue and T&&
+  for an xvalue. -1 when e still depends on template parameters }
+function CxsDecltypeOf(e: Integer): Integer;
+var isId: Boolean; saveFn, saveThis: Integer;
+begin
+  Result := -1;
+  if (e < 0) or CxsNodeDependent(e, 0) then Exit;
+  isId := (CtNKind[e] = cnkName) or (CtNKind[e] = cnkMember);
+  saveFn := CxsFn;
+  saveThis := CxsThisCls;
+  Inc(CxsUneval);
+  CxsExpr(e);
+  Dec(CxsUneval);
+  CxsFn := saveFn;
+  CxsThisCls := saveThis;
+  if isId and (CtNDecl[e] >= 0) and
+     ((CtDKind[CtNDecl[e]] = cdkVar) or (CtDKind[CtNDecl[e]] = cdkParam) or
+      (CtDKind[CtNDecl[e]] = cdkField)) then
+    Result := CtDType[CtNDecl[e]]
+  else if CtNCat[e] = ccLvalue then Result := CtTyLRef(CtNType[e])
+  else if CtNCat[e] = ccXvalue then Result := CtTyRRef(CtNType[e])
+  else Result := CtNType[e];
 end;
 
 { t with every non-dependent class template specialization in it replaced
@@ -384,6 +445,17 @@ begin
               if CtTCv[t] <> 0 then r := CtTyCv(r, CtTCv[t]);
             end;
           end;
+        end;
+      end;
+    ctkDecltype:
+      begin
+        { the C emitter used to print these as int: `decltype((a)) r = a;`
+          was a copy, not a reference }
+        c := CxsDecltypeOf(Integer(CtTN[t]));
+        if (c >= 0) and (c <> t) then
+        begin
+          r := CxsResolveT(c);
+          if CtTCv[t] <> 0 then r := CtTyCv(r, CtTCv[t]);
         end;
       end;
     ctkPtr:
@@ -757,8 +829,22 @@ begin
     c := CxsResolveT(CtNType2[n]);
     if (CtTKind[c] = ctkClass) and (CtDInner[CtTDecl[c]] >= 0) then q := CtDInner[CtTDecl[c]];
   end;
+  { a class's bases resolved before looking into it (a decltype base) }
+  if (q >= 0) and (CtSKind[q] = cskClass) and (CtSOwner[q] >= 0) then CxsPrepClass(CtSOwner[q]);
   if q >= 0 then d := CpLookupIn(q, name)
   else d := CxsLookupFrom(CxsScope, name, CtNTok[n]);
+  if (d < 0) and ((name = '__func__') or (name = '__FUNCTION__') or (name = '__PRETTY_FUNCTION__')) then
+  begin
+    { the predefined function-name string: the enclosing function's name
+      (g++'s __PRETTY_FUNCTION__ spells the whole signature; the name is
+      enough for the assertion and diagnostic messages that use it) }
+    CtNKind[n] := cnkStrLit;
+    if CxsFn >= 0 then CtNStr[n] := CtDName[CxsFn] else CtNStr[n] := 'top level';
+    CtNIVal[n] := 1;
+    CtNType[n] := CtTyArray(CtTyCv(CtTBuiltin[ctbChar], CtCvConst), Length(CtNStr[n]) + 1);
+    CtNCat[n] := ccLvalue;
+    Exit;
+  end;
   if d < 0 then CxsError(n, '`' + name + '` was not declared');
   d := CxsTarget(d);
   case CtDKind[d] of
@@ -1892,6 +1978,7 @@ begin
   cls := CxsClassOf(CtUnqual(t));
   if cls < 0 then CxsError(n, 'member access on a non-class (' + CtTypeStr(t) + ')');
   name := CtNStr[n];
+  CxsPrepClass(cls);
   if CtNQual[n] >= 0 then d := CpLookupIn(CtNQual[n], name)
   else d := CpLookupIn(CtDInner[cls], name);
   if d < 0 then CxsError(n, '`' + CtDName[cls] + '` has no member `' + name + '`');
@@ -1918,8 +2005,66 @@ begin
 end;
 
 { T{...} / a braced list used as a value of class or scalar type t }
+{ how many scalars an aggregate takes with every brace elided: an array's
+  length times its element's, a class without constructors (and bases) the
+  sum over its fields, anything else 1 }
+function CxsAggLeaves(t: Integer; depth: Integer): Integer;
+var cls, f: Integer;
+begin
+  Result := 1;
+  t := CtUnqual(t);
+  if (t < 0) or (depth > 16) then Exit;
+  if (CtTKind[t] = ctkArray) and (CtTN[t] > 0) then
+    Result := CtTN[t] * CxsAggLeaves(CtTSub[t], depth + 1)
+  else
+  begin
+    cls := CxsClassOf(t);
+    if (cls < 0) or CxsHasUserCtor(cls) or (CtListLen(CtDBases[cls]) > 0) or (CtDInner[cls] < 0) or
+       (CtDKind[cls] = cdkUnion) then Exit;
+    Result := 0;
+    f := CtSFirst[CtDInner[cls]];
+    while f >= 0 do
+    begin
+      if CtDKind[f] = cdkField then Result := Result + CxsAggLeaves(CtDType[f], depth + 1);
+      f := CtDNextInScope[f];
+    end;
+    if Result < 1 then Result := 1;
+  end;
+end;
+
+{ brace elision ([dcl.init.aggr]/16): element k of list n (after prev)
+  initializes an aggregate of type et without braces of its own, so it and
+  the elements after it, as many as et takes, become et's braced list.
+  Returns the element now standing at k's place. }
+function CxsElide(n, prev, k, et: Integer): Integer;
+var il, last, cnt, want, kt: Integer;
+begin
+  Result := k;
+  if CtNKind[k] = cnkInitList then Exit;
+  et := CtUnqual(et);
+  kt := CtUnqual(CtNType[k]);
+  if CtTKind[et] = ctkArray then
+  begin
+    { a string literal initializes a char array itself }
+    if (CtNKind[k] = cnkStrLit) or (CtTKind[kt] = ctkArray) or (CtTN[et] <= 0) then Exit;
+  end
+  else if (CxsClassOf(et) < 0) or (kt = et) or (CxsAggLeaves(et, 0) <= 1) or
+          CxsHasUserCtor(CxsClassOf(et)) or (CxsIsClassT(kt) and CxsDerivesFrom(CtTDecl[kt], CxsClassOf(et), 0)) then
+    Exit;
+  want := CxsAggLeaves(et, 0);
+  il := CtNode(cnkInitList, CtNTok[k]);
+  CtNKid[il] := k;
+  last := k;
+  cnt := 1;
+  while (cnt < want) and (CtNNext[last] >= 0) do begin last := CtNNext[last]; Inc(cnt); end;
+  CtNNext[il] := CtNNext[last];
+  CtNNext[last] := -1;
+  if prev < 0 then CtNKid[n] := il else CtNNext[prev] := il;
+  Result := il;
+end;
+
 procedure CxsInitListTo(n, t: Integer);
-var k, cls, f: Integer;
+var k, cls, f, prev, ft: Integer;
 begin
   t := CtUnqual(t);
   cls := CxsClassOf(t);
@@ -1946,21 +2091,38 @@ begin
   begin
     f := CtSFirst[CtDInner[cls]];
     k := CtNKid[n];
+    prev := -1;
     while k >= 0 do
     begin
       while (f >= 0) and ((CtDKind[f] <> cdkField)) do f := CtDNextInScope[f];
       if f < 0 then CxsError(n, 'too many initializers');
-      if CtNKind[k] = cnkInitList then CxsInitListTo(k, CtDType[f]) else CxsConvert(k, CtDType[f]);
+      ft := CtUnqual(CtDType[f]);
+      { brace elision: `std::array<int, 3> a = {1, 2, 3}` fills the member
+        array _M_elems; `Q q = {4, 5, 6}` its member P from 4 and 5 }
+      k := CxsElide(n, prev, k, ft);
+      if CtNKind[k] = cnkInitList then CxsInitListTo(k, CtDType[f])
+      else if (CtNKind[k] = cnkStrLit) and (CtTKind[ft] = ctkArray) then
+        { a char array member from a string literal: the literal itself (a
+          cast to the array type was garbage in C) }
+        CtNType[k] := ft
+      else CxsConvert(k, CtDType[f]);
       f := CtDNextInScope[f];
+      prev := k;
       k := CtNNext[k];
     end;
   end
   else if CtTKind[t] = ctkArray then
   begin
     k := CtNKid[n];
+    prev := -1;
     while k >= 0 do
     begin
-      if CtNKind[k] = cnkInitList then CxsInitListTo(k, CtTSub[t]) else CxsConvert(k, CtTSub[t]);
+      k := CxsElide(n, prev, k, CtTSub[t]);
+      if CtNKind[k] = cnkInitList then CxsInitListTo(k, CtTSub[t])
+      else if (CtNKind[k] = cnkStrLit) and (CtTKind[CtUnqual(CtTSub[t])] = ctkArray) then
+        CtNType[k] := CtUnqual(CtTSub[t])
+      else CxsConvert(k, CtTSub[t]);
+      prev := k;
       k := CtNNext[k];
     end;
   end
@@ -2081,7 +2243,10 @@ begin
           Inc(CxsUneval);
           CxsExpr(CtNA[n]);
           Dec(CxsUneval);
-        end;
+        end
+        else if CtNType2[n] >= 0 then
+          { sizeof(decltype(e)), sizeof(an instance): the resolved type }
+          CtNType2[n] := CxsResolveT(CtNType2[n]);
         CtNType[n] := CtTBuiltin[ctbULong];
         CtNCat[n] := ccPrvalue;
       end;
