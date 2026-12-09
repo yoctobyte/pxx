@@ -220,7 +220,10 @@ begin
   end;
   if (CtTKind[a] <> CtTKind[b]) or (CtTCv[a] <> CtTCv[b]) then Exit;
   case CtTKind[a] of
-    ctkPtr, ctkLRef, ctkRRef: Result := CpSameRedeclType(CtTSub[a], CtTSub[b]);
+    { `A &&...a` in vector::emplace_back's declaration and its
+      out-of-line definition in vector.tcc }
+    ctkPtr, ctkLRef, ctkRRef, ctkPack: Result := CpSameRedeclType(CtTSub[a], CtTSub[b]);
+    ctkArray: Result := (CtTN[a] = CtTN[b]) and CpSameRedeclType(CtTSub[a], CtTSub[b]);
     ctkSpecial:
       begin
         if CtTDecl[a] <> CtTDecl[b] then Exit;

@@ -834,6 +834,17 @@ begin
     Result := '(' + CxgExpr(CtNA[n]) + ', ' + CxgAddr(CtNB[n]) + ')';
     Exit;
   end;
+  { an implicit cv-adding conversion of an array lvalue (`const int
+    (&)[3]` bound to an int[3]): the same object, not a copy (C has no
+    array cast) }
+  if (CtNKind[n] = cnkCast) and (CtNIVal[n] = cxcImplicit) and (CtNA[n] >= 0) and
+     (CtNCat[CtNA[n]] <> ccPrvalue) and (CtNType[n] >= 0) and (CtNType[CtNA[n]] >= 0) and
+     (CtTKind[CtUnqual(CtNType[n])] = ctkArray) and
+     (CxoNoCv(CtNType[n]) = CxoNoCv(CtNType[CtNA[n]])) then
+  begin
+    Result := CxgAddr(CtNA[n]);
+    Exit;
+  end;
   if CtNCat[n] = ccPrvalue then
   begin
     tmp := CxgObjTemp(CtUnqual(CtNType[n]));
