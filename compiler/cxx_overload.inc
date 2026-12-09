@@ -317,6 +317,13 @@ begin
   CxtSubstFailed := failed; CxtWhy := why;
 end;
 
+{ d is a function template's specialization (not a plain function, nor a
+  member of a class template instance) }
+function CxoIsTmplSpec(d: Integer): Boolean;
+begin
+  Result := (d >= 0) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkTemplate);
+end;
+
 procedure CxoUser(f, cat, n, t: Integer; var s: TCxoIcs);
 var m, c, rt, nb, cmp, sp: Integer; first, second, bestFirst, bestSecond: TCxoIcs; bestDecl: Integer;
 
@@ -330,6 +337,20 @@ var m, c, rt, nb, cmp, sp: Integer; first, second, bestFirst, bestSecond: TCxoIc
       { both conversion functions: their second conversions decide }
       if ((CtDFlags[d] and cdfConv) <> 0) and ((CtDFlags[bestDecl] and cdfConv) <> 0) then
         cmp := CxoBetterIcs(se, bestSecond);
+    end;
+    { [over.match.best]/2.4: otherwise a non-template beats a template
+      specialization (gcc real.h format_helper(const real_format *) over
+      its `template<typename T> format_helper(const T &)`, dfp.cc:352) }
+    if cmp = 0 then begin
+      if CxoIsTmplSpec(bestDecl) and not CxoIsTmplSpec(d) then cmp := 1
+      else if CxoIsTmplSpec(d) and not CxoIsTmplSpec(bestDecl) then cmp := -1
+      { /2.5: both specializations: the more specialized template (poly_int's
+        `poly_int(const poly_int<N, Ca> &)` over `poly_int(const Cs &...)`
+        for a poly_uint16 to poly_uint64, subreg_regno_offset's SUBREG_BYTE) }
+      else if CxoIsTmplSpec(d) and CxoIsTmplSpec(bestDecl) then begin
+        if CxtMoreSpecialized(CtDPattern[d], CtDPattern[bestDecl], 1) then cmp := 1
+        else if CxtMoreSpecialized(CtDPattern[bestDecl], CtDPattern[d], 1) then cmp := -1;
+      end;
     end;
     if cmp > 0 then begin bestDecl := d; bestFirst := fi; bestSecond := se; nb := 1; end
     else if cmp = 0 then nb := nb + 1;
