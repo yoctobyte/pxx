@@ -192,6 +192,64 @@ begin
   CxtPushCtx(CxtParams(tmplK), CtListFrom([CtArg(2, i32, -1, -1, 7)], 1));
   Show('tparam', Name(vK));
   CxtPopCtx;
+  { template <int N> struct Wn { enum { width = N * 2, next }; };
+    Wn<5>::width + 100 * Wn<5>::next: an instance's enumerators have no
+    body; their values come from the pattern's under the arguments }
+  tmplK := CtDeclScoped(cdkTemplate, CtGlobal, 'Wn', 0, cskTemplate);
+  pN := CtDecl(cdkTValueParm, CtDInner[tmplK], 'N', 0); CtDType[pN] := i32;
+  sc := CtDeclScoped(cdkClass, CtDInner[tmplK], 'Wn', 0, cskClass); CtDPattern[tmplK] := sc;
+  eE := CtDeclScoped(cdkEnum, CtDInner[sc], '', 0, cskEnum);
+  eA := CtDecl(cdkEnumerator, CtDInner[sc], 'width', 0); CtDType[eA] := CtTyEnum(eE); CtDTarget[eA] := eE;
+  CtDBody[eA] := Bin('*', Name(pN), IntLit(2, i32), i32);
+  eB := CtDecl(cdkEnumerator, CtDInner[sc], 'next', 0); CtDType[eB] := CtTyEnum(eE); CtDTarget[eB] := eE;
+  f := CxtInstantiateClass(tmplK, CtListFrom([CtArg(2, i32, -1, -1, 5)], 1));
+  Show('tenum', Bin('+', Cast(i32, Name(CtLookupHere(CtDInner[f], 'width'))),
+    Bin('*', IntLit(100, i32), Cast(i32, Name(CtLookupHere(CtDInner[f], 'next'))), i32), i32));
+  { template <class T> struct Bv { enum { value = 3 }; };
+    template <class T> struct Dv : Bv<T> { using Bv<T>::value; enum { width = value + 1 }; };
+    Dv<int>::width: the using-declaration of the dependent base's member }
+  tmplK := CtDeclScoped(cdkTemplate, CtGlobal, 'Bv', 0, cskTemplate);
+  pN := CtDecl(cdkTTypeParm, CtDInner[tmplK], 'T', 0);
+  sc := CtDeclScoped(cdkClass, CtDInner[tmplK], 'Bv', 0, cskClass); CtDPattern[tmplK] := sc;
+  eE := CtDeclScoped(cdkEnum, CtDInner[sc], '', 0, cskEnum);
+  eA := CtDecl(cdkEnumerator, CtDInner[sc], 'value', 0); CtDType[eA] := CtTyEnum(eE); CtDTarget[eA] := eE;
+  CtDBody[eA] := IntLit(3, i32);
+  vK := tmplK;
+  tmplK := CtDeclScoped(cdkTemplate, CtGlobal, 'Dv', 0, cskTemplate);
+  pN := CtDecl(cdkTTypeParm, CtDInner[tmplK], 'T', 0);
+  sc := CtDeclScoped(cdkClass, CtDInner[tmplK], 'Dv', 0, cskClass); CtDPattern[tmplK] := sc;
+  CtDBases[sc] := CtListFrom([CtBase(CtTySpecial(vK, CtListFrom([CtArg(1, CtTyTParam(pN), -1, -1, 0)], 1)), ctaPublic, False)], 1);
+  a := CtDecl(cdkUsing, CtDInner[sc], 'value', 0);
+  CtDTarget[a] := -1;
+  CtDType[a] := CtTyDependent(CtTySpecial(vK, CtListFrom([CtArg(1, CtTyTParam(pN), -1, -1, 0)], 1)), 'value', -1);
+  eE := CtDeclScoped(cdkEnum, CtDInner[sc], '', 0, cskEnum);
+  eA := CtDecl(cdkEnumerator, CtDInner[sc], 'width', 0); CtDType[eA] := CtTyEnum(eE); CtDTarget[eA] := eE;
+  b := Typed(CtNode(cnkName, 0), -1, ccLvalue); CtNStr[b] := 'value';
+  CtDBody[eA] := Bin('+', b, IntLit(1, i32), i32);
+  f := CxtInstantiateClass(tmplK, CtListFrom([CtArg(1, i32, -1, -1, 0)], 1));
+  Show('tusing', Cast(i32, Name(CtLookupHere(CtDInner[f], 'width'))));
+  { template <class T> struct Ws { enum { width = sizeof(T) * 8, sgn = (T)(-1) < 0 }; }:
+    sizeof and a cast of the parameter, substituted at evaluation }
+  tmplK := CtDeclScoped(cdkTemplate, CtGlobal, 'Ws', 0, cskTemplate);
+  pN := CtDecl(cdkTTypeParm, CtDInner[tmplK], 'T', 0);
+  sc := CtDeclScoped(cdkClass, CtDInner[tmplK], 'Ws', 0, cskClass); CtDPattern[tmplK] := sc;
+  eE := CtDeclScoped(cdkEnum, CtDInner[sc], '', 0, cskEnum);
+  eA := CtDecl(cdkEnumerator, CtDInner[sc], 'width', 0); CtDType[eA] := CtTyEnum(eE); CtDTarget[eA] := eE;
+  b := Typed(CtNode(cnkSizeof, 0), CtTBuiltin[ctbULong], ccPrvalue); CtNType2[b] := CtTyTParam(pN);
+  CtDBody[eA] := Bin('*', b, IntLit(8, CtTBuiltin[ctbULong]), CtTBuiltin[ctbULong]);
+  eB := CtDecl(cdkEnumerator, CtDInner[sc], 'sgn', 0); CtDType[eB] := CtTyEnum(eE); CtDTarget[eB] := eE;
+  CtDBody[eB] := Bin('<', Cast(CtTyTParam(pN), Un('-', IntLit(1, i32), i32, False)), IntLit(0, i32), bl);
+  { sema does not analyse a pattern's initializer: its nodes carry no type
+    (the cast's type is the parser's) }
+  CtNType[CtDBody[eA]] := -1; CtNType[CtNA[CtDBody[eA]]] := -1; CtNType[CtNB[CtDBody[eA]]] := -1;
+  CtNType[CtDBody[eB]] := -1; CtNType[CtNA[CtNA[CtDBody[eB]]]] := -1; CtNType[CtNA[CtNA[CtNA[CtDBody[eB]]]]] := -1;
+  CtNType[CtNB[CtDBody[eB]]] := -1;
+  f := CxtInstantiateClass(tmplK, CtListFrom([CtArg(1, CtTBuiltin[ctbLong], -1, -1, 0)], 1));
+  a := CxtInstantiateClass(tmplK, CtListFrom([CtArg(1, u32, -1, -1, 0)], 1));
+  t := CxtInstantiateClass(tmplK, CtListFrom([CtArg(1, CtTBuiltin[ctbShort], -1, -1, 0)], 1));
+  Show('tsizeof', Bin('+', Cast(i32, Name(CtLookupHere(CtDInner[f], 'width'))),
+    Bin('+', Bin('*', IntLit(1000, i32), Cast(i32, Name(CtLookupHere(CtDInner[a], 'sgn'))), i32),
+             Bin('*', IntLit(10000, i32), Cast(i32, Name(CtLookupHere(CtDInner[t], 'sgn'))), i32), i32), i32));
 
   { not constants: g++ rejects these in a constexpr initializer }
   Show('overflow', Bin('+', IntLit(2147483647, i32), IntLit(1, i32), i32));

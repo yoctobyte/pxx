@@ -15,7 +15,7 @@ program cxx_partial_spec;
 {$include ../../compiler/cxx_template.inc}
 
 var
-  i32, ch, i64, vd, tmS, tmP, tmV, tmA2: Integer;
+  i32, ch, i64, vd, tmS, tmP, tmV, tmA2, tmFn: Integer;
 
 function L(const xs: array of Integer): Integer;
 var i: Integer;
@@ -141,6 +141,14 @@ begin
   OpenSpec; T := TPar('T', 0, False);
   Id(Spec(tmV, L([T]), L([VA(i32, 0), TA(TT(T))])), [TT(T), TT(T)]);
 
+  { template <class Sg> struct Fn { static void id(); };
+    template <class R, class... A> struct Fn<R(A...)> { static void id(R, int); };
+    std::function's shape: a pack of function parameters }
+  tmFn := Primary('Fn'); T := TPar('Sg', 0, False);
+  Id(PrimaryClass(tmFn), []);
+  OpenSpec; T := TPar('R', 0, False); Tss := TPar('A', 1, True);
+  Id(Spec(tmFn, L([T, Tss]), L([TA(CtTyFunc(TT(T), L([CtTyPack(TT(Tss))]), 0, 0, 0))])), [TT(T), i32]);
+
   { template <class T, class U> struct A2 {}; A2<T, int>; A2<int, T> }
   tmA2 := Primary('A2'); T := TPar('T', 0, False); U := TPar('U', 1, False);
   Id(PrimaryClass(tmA2), []);
@@ -160,6 +168,8 @@ begin
   Show('P<char, char>', tmP, L([PackA([ch, ch])]));
   Show('V<0, char>', tmV, L([VA(i32, 0), TA(ch)]));
   Show('V<3, char>', tmV, L([VA(i32, 3), TA(ch)]));
+  Show('Fn<int(int, char)>', tmFn, L([TA(CtTyFunc(i32, L([i32, ch]), 0, 0, 0))]));
+  Show('Fn<int()>', tmFn, L([TA(CtTyFunc(i32, L([]), 0, 0, 0))]));
   { g++: ambiguous partial specializations }
   Show('A2<int, int>', tmA2, L([TA(i32), TA(i32)]));
 end.

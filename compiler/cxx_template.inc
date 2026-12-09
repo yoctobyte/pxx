@@ -509,9 +509,12 @@ begin
     while a > 0 do begin CxtPopCtx; a := a - 1; end;
     Exit;
   end;
-  if CtTKind[t] = ctkClass then begin
+  if (CtTKind[t] = ctkClass) or (CtTKind[t] = ctkEnum) then begin
     a := CxtNestedInstance(CtTDecl[t]);
-    if a >= 0 then Result := CtTyCv(CtTyClass(a), CtTCv[t]);
+    if a >= 0 then begin
+      if CtTKind[t] = ctkEnum then Result := CtTyCv(CtTyEnum(a), CtTCv[t])
+      else Result := CtTyCv(CtTyClass(a), CtTCv[t]);
+    end;
     Exit;
   end;
   if not CxtDependent(t) then Exit;
@@ -801,7 +804,7 @@ end;
 { structural deduction of P from A; a P without template parameters
   deduces nothing and is left to the implicit conversion check }
 function CxtDeduceType(p, a: Integer): Boolean;
-var k, i, up, ua, pcv, acv: Integer;
+var k, i, up, ua, pcv, acv, n, rest: Integer;
 begin
   Result := True;
   if (p < 0) or not CxtDependent(p) then Exit;
@@ -831,7 +834,23 @@ begin
       Result := CxtDeduceType(CtTSub[up], CtTSub[ua]) and CxtDeduceType(CtTSub2[up], CtTSub2[ua]);
     end;
     ctkFunc: begin
-      if (CtTKind[ua] <> ctkFunc) or (CtListLen(CtTList[up]) <> CtListLen(CtTList[ua])) then begin
+      if CtTKind[ua] <> ctkFunc then begin Result := False; Exit; end;
+      n := CtListLen(CtTList[up]);
+      { R(A...): a trailing pack of parameters takes the rest of A's }
+      if (n > 0) and (CtTKind[CtListAt(CtTList[up], n - 1)] = ctkPack) and
+         (CtTKind[CtTSub[CtListAt(CtTList[up], n - 1)]] = ctkTParam) then begin
+        k := CxtSlot(CtTDecl[CtTSub[CtListAt(CtTList[up], n - 1)]]);
+        if (k < 0) or (CtListLen(CtTList[ua]) < n - 1) then begin Result := False; Exit; end;
+        Result := CxtDeduceType(CtTSub[up], CtTSub[ua]);
+        for i := 0 to n - 2 do
+          if Result then Result := CxtDeduceType(CtListAt(CtTList[up], i), CtListAt(CtTList[ua], i));
+        if not Result then Exit;
+        rest := CtList(CtListLen(CtTList[ua]) - (n - 1));
+        for i := n - 1 to CtListLen(CtTList[ua]) - 1 do CtListSet(rest, i - (n - 1), CtListAt(CtTList[ua], i));
+        CxtDedPack[k] := rest;
+        Exit;
+      end;
+      if CtListLen(CtTList[up]) <> CtListLen(CtTList[ua]) then begin
         Result := False; Exit;
       end;
       Result := CxtDeduceType(CtTSub[up], CtTSub[ua]);
@@ -1309,16 +1328,41 @@ end;
   anything else shares the pattern's inner scope (a member function's
   parameters, until its body is instantiated). }
 procedure CxtCloneMembers(src, dst: Integer);
-var m, nm, l, nl, i, b: Integer;
+var m, nm, l, nl, i, b, e, a: Integer; failed: Boolean;
 begin
   m := CtSFirst[src];
   while m >= 0 do begin
     nm := CtDecl(CtDKind[m], dst, CtDName[m], CtDTok[m]);
     CtDFlags[nm] := CtDFlags[m] or cdfInstantiated;
-    CtDType[nm] := CxtSubstType(CtDType[m]);
+    failed := CxtSubstFailed;
+    if CtDKind[m] <> cdkUsing then CtDType[nm] := CxtSubstType(CtDType[m]);
+    CxtSubstFailed := failed;
     CtDAccess[nm] := CtDAccess[m];
     CtDPattern[nm] := m;          { a member: its pattern is the template's member }
     CtDAbiTags[nm] := CtDAbiTags[m];
+    if CtDKind[m] = cdkEnum then begin
+      CtDTarget[nm] := CtDTarget[m];   { the underlying type }
+    end;
+    if CtDKind[m] = cdkEnumerator then begin
+      { an unscoped enumerator of the class: of the instance's enum, its
+        value folded under the arguments (enum { width = sizeof(T) * 8 }) }
+      e := CtSFirst[dst];
+      while (e >= 0) and not ((CtDKind[e] = cdkEnum) and (CtDPattern[e] = CtDTarget[m])) do e := CtDNextInScope[e];
+      if e >= 0 then begin CtDTarget[nm] := e; CtDType[nm] := CtTyEnum(e); end
+      else CtDTarget[nm] := CtDTarget[m];
+      { no body: the value is the pattern's initializer evaluated under the
+        instance's arguments, on demand (CxeName; the evaluator may not be
+        installed yet while the parser instantiates) }
+    end;
+    if CtDKind[m] = cdkUsing then begin
+      { using Base<T>::name: the member of the instance's base }
+      CtDType[nm] := CtDType[m];
+      CtDTarget[nm] := CtDTarget[m];
+      if (CtDTarget[m] < 0) and (CtDType[m] >= 0) and (CtTKind[CtDType[m]] = ctkDependent) then begin
+        a := CxtClassOf(CxtSubstType(CtTSub[CtDType[m]]));
+        if a >= 0 then CtDTarget[nm] := CxtMemberDecl(a, CtDName[m]);
+      end;
+    end;
     if ((CtDKind[m] = cdkClass) or (CtDKind[m] = cdkUnion)) and (CtDInner[m] >= 0) and
        ((CtDFlags[m] and cdfClosure) = 0) then begin
       CtDInner[nm] := CtScope(cskClass, dst, nm);

@@ -556,10 +556,13 @@ begin
   objFromArgs := member and (objNode < 0);
   first := 0;
   if objFromArgs then begin
+    { operator syntax: the object is the first operand, so its conversion
+      sits in the first argument's slot, where a non-member candidate's
+      first parameter is compared against it ([over.match.oper]) }
     if na < 1 then Exit;
     n := CtListAt(args, 0);
-    CxoObjIcs(CtNType[n], CtNCat[n], d, CxoCandIcs[r * CxoCandW]);
-    if CxoCandIcs[r * CxoCandW].Kind = cxcNone then Exit;
+    CxoObjIcs(CtNType[n], CtNCat[n], d, CxoCandIcs[r * CxoCandW + 1]);
+    if CxoCandIcs[r * CxoCandW + 1].Kind = cxcNone then Exit;
     first := 1;
   end else if member and (objNode >= 0) then begin
     CxoObjIcs(CtNType[objNode], CtNCat[objNode], d, CxoCandIcs[r * CxoCandW]);
@@ -602,9 +605,11 @@ begin
     if c > 0 then better := 1;
   end;
   if better > 0 then begin Result := True; Exit; end;
-  { a non-template is better than a template specialization }
-  ta := (CtDFlags[da] and cdfInstantiated) <> 0;
-  tb := (CtDFlags[db] and cdfInstantiated) <> 0;
+  { a non-template is better than a function template specialization; a
+    member function of a class template instance is not one (its pattern
+    is a function, not a template) }
+  ta := ((CtDFlags[da] and cdfInstantiated) <> 0) and (CtDPattern[da] >= 0) and (CtDKind[CtDPattern[da]] = cdkTemplate);
+  tb := ((CtDFlags[db] and cdfInstantiated) <> 0) and (CtDPattern[db] >= 0) and (CtDKind[CtDPattern[db]] = cdkTemplate);
   if (not ta) and tb then begin Result := True; Exit; end;
   { two function template specializations: the more specialized template }
   if ta and tb and (CtDPattern[da] >= 0) and (CtDPattern[db] >= 0)

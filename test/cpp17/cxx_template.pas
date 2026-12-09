@@ -252,6 +252,19 @@ begin
   po2 := Tmpl('ins'); T := TP('T', 0, False);
   Pattern(i32, [CtTyLRef(CtTySpecial(t6, L([CtArg(1, ch, -1, -1, 0), CtArg(1, T, -1, -1, 0)]))), CtTyPtr(CtTyCv(ch, CtCvConst))]);
   CallSet('ins(os, "x")', L([po1, po2]), L([LV(CtTyClass(t7)), PR(CtTyPtr(CtTyCv(ch, CtCvConst)))]), -1);
+  { ob << 42: Ob<char>'s member operator<<(int) against a free
+    template <class O, class T> int operator<<(O&&, const T&) (libstdc++'s
+    rvalue stream insertion): both exact, and the member of a class
+    template instance is not a template specialization, so it wins }
+  sc := Tmpl('Ob'); T := TP('C', 0, False);
+  d := CtDeclScoped(cdkClass, CtDInner[sc], 'Ob', 0, cskClass); CtDPattern[sc] := d;
+  prm := CtDeclScoped(cdkFunc, CtDInner[d], 'operator<<', 0, cskFunc);
+  CtDType[prm] := CtTyFunc(i32, L([i32]), 0, 0, 0); CtDFlags[prm] := cdfOperator;
+  t9 := CxtInstantiateClass(sc, L([CtArg(1, ch, -1, -1, 0)]));
+  po1 := CtLookupHere(CtDInner[t9], 'operator<<');
+  po2 := Tmpl('operator<<'); T := TP('O', 0, False); U := TP('T', 1, False);
+  Pattern(i32, [CtTyRRef(T), CtTyLRef(CtTyCv(U, CtCvConst))]);
+  CallSet('ob << 42', L([po1, po2]), L([LV(CtTyClass(t9)), PR(i32)]), -1);
   { template <class C> struct Ox { struct sentry { static int id(C); };
     int put(C); }: Ox<char> has its own sentry, and inside Ox<char>'s
     members the pattern's sentry means it }

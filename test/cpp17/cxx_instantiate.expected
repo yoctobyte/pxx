@@ -90,5 +90,8 @@ instantiated TRUE
 binary *
   sizeof (int)
   int 8 : int
+== w<64>
+enumerator width of the instance's enum, valued from the pattern's initializer
+enumerator next of the instance's enum, valued from the pattern's initializer
 == decl_only<int>
 refused: decl_only has no definition to instantiate

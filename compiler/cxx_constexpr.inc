@@ -182,13 +182,17 @@ end;
   evaluated under the template context: a non-type template parameter
   (unqualified), or a member of the class its qualifier names (Q::value,
   Q dependent and substituted, or a scope); -1 }
+var
+  CxeScope: Integer = -1;   { where an unbound name in a pattern's initializer is looked up }
+
 function CxeTemplateName(n: Integer): Integer;
 var p, c: Integer;
 begin
   Result := -1;
   if CtNQual[n] = -1 then begin
     p := CxtValueParamNamed(CtNStr[n]);
-    if p >= 0 then Result := p;
+    if p >= 0 then Result := p
+    else if CxeScope >= 0 then Result := CtLookup(CxeScope, CtNStr[n]);
     Exit;
   end;
   c := -1;
@@ -198,6 +202,59 @@ begin
   if c >= 0 then Result := CxtMemberDecl(c, CtNStr[n]);
 end;
 
+{ enumerator values, computed on demand: the initializer's value (for a
+  class template instance's enumerator: the pattern's, under the
+  instance's arguments), else one more than the previous enumerator of the
+  same enum, else 0. Sema's numbering (CtDIVal) may not have run yet when
+  a template argument folds, and an instance's enumerators have no body. }
+var
+  CxeEnumMemo: array of Int64;
+  CxeEnumHas: array of Boolean;
+
+function CxeEnumerator(d: Integer; var v: Int64): Boolean;
+var p, e, prev, pushed, i, old, sc: Integer;
+begin
+  if d < Length(CxeEnumHas) then
+    if CxeEnumHas[d] then begin v := CxeEnumMemo[d]; Result := True; Exit; end;
+  p := d;
+  pushed := 0;
+  if ((CtDFlags[d] and cdfInstantiated) <> 0) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkEnumerator) then begin
+    p := CtDPattern[d];
+    if CtDBody[p] >= 0 then pushed := CxtPushEnclosing(CtDScope[d]);
+  end;
+  if CtDBody[p] >= 0 then begin
+    sc := CxeScope;
+    CxeScope := CtDScope[p];
+    Result := CxeEval(CtDBody[p], v);
+    CxeScope := sc;
+    while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
+  end else if CtDTarget[d] < 0 then begin
+    { not tied to an enum (made by hand): the value sema gave it }
+    v := CtDIVal[d]; Result := True;
+  end else begin
+    prev := -1;
+    e := -1;
+    if CtDScope[d] >= 0 then e := CtSFirst[CtDScope[d]];
+    while (e >= 0) and (e <> d) do begin
+      if (CtDKind[e] = cdkEnumerator) and (CtDTarget[e] = CtDTarget[d]) then prev := e;
+      e := CtDNextInScope[e];
+    end;
+    if prev < 0 then begin v := 0; Result := True; end
+    else begin
+      Result := CxeEnumerator(prev, v);
+      if Result then v := v + 1;
+    end;
+  end;
+  if Result then begin
+    if d >= Length(CxeEnumHas) then begin
+      old := Length(CxeEnumHas);
+      SetLength(CxeEnumHas, d + 1024); SetLength(CxeEnumMemo, d + 1024);
+      for i := old to Length(CxeEnumHas) - 1 do CxeEnumHas[i] := False;
+    end;
+    CxeEnumHas[d] := True; CxeEnumMemo[d] := v;
+  end;
+end;
+
 function CxeName(n: Integer; var v: Int64): Boolean;
 var d, k, a, bits, pushed: Integer; sg: Boolean;
 begin
@@ -205,10 +262,21 @@ begin
   d := CtNDecl[n];
   if d < 0 then d := CxeTemplateName(n);
   if d < 0 then begin Result := CxeFail('an unresolved name: ' + CtNStr[n]); Exit; end;
+  { a using-declaration names its target; using Base<T>::name, still
+    dependent, the member of the base under the current arguments }
+  while (d >= 0) and (CtDKind[d] = cdkUsing) do begin
+    if CtDTarget[d] >= 0 then d := CtDTarget[d]
+    else if (CtDType[d] >= 0) and (CtTKind[CtDType[d]] = ctkDependent) then begin
+      a := CxtClassOf(CxtSubstType(CtTSub[CtDType[d]]));
+      if a < 0 then begin Result := CxeFail('a dependent using-declaration: ' + CtDName[d]); Exit; end;
+      d := CxtMemberDecl(a, CtDName[d]);
+    end else begin Result := CxeFail('an unresolved using-declaration: ' + CtDName[d]); Exit; end;
+  end;
+  if d < 0 then begin Result := CxeFail('an unresolved name: ' + CtNStr[n]); Exit; end;
   k := CxeEnvFind(d);
   if k >= 0 then begin v := CxeEnvVal[k]; Result := True; Exit; end;
   case CtDKind[d] of
-    cdkEnumerator: begin v := CtDIVal[d]; Result := True; end;
+    cdkEnumerator: Result := CxeEnumerator(d, v);
     cdkTValueParm: begin
       a := CxtBound(d);
       if (a >= 0) and (CtAKind[a] = 4) and (CxtPackIdx >= 0) and (CxtPackIdx < CtListLen(CtAType[a])) then
@@ -222,7 +290,10 @@ begin
       if (CtDBody[d] < 0) and (CtDPattern[d] >= 0) and ((CtDFlags[d] and cdfInstantiated) <> 0) and
          (CtDBody[CtDPattern[d]] >= 0) then begin
         pushed := CxtPushEnclosing(CtDScope[d]);
+        a := CxeScope;
+        CxeScope := CtDScope[CtDPattern[d]];
         Result := CxeEval(CtDBody[CtDPattern[d]], v);
+        CxeScope := a;
         while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
         if Result then v := CxeWrap(v, CtDType[d]);
         Exit;
@@ -386,6 +457,42 @@ end;
 
 { ---- expressions ---- }
 
+{ the type of n for evaluation: sema's, substituted under the current
+  context; a pattern's initializer is not analysed, so an untyped node's
+  type follows C's rules (comparisons bool, sizeof unsigned long, the
+  usual arithmetic conversions; int when nothing is known) }
+function CxeTypeOf(n: Integer): Integer;
+var a, b, ba, bb: Integer; sa, sb: Boolean; op: AnsiString;
+begin
+  Result := CtTBuiltin[ctbInt];
+  if n < 0 then Exit;
+  if CtNType[n] >= 0 then begin Result := CxtSubstType(CtNType[n]); Exit; end;
+  case CtNKind[n] of
+    cnkBoolLit: Result := CtTBuiltin[ctbBool];
+    cnkSizeof, cnkAlignof: Result := CtTBuiltin[ctbULong];
+    cnkName: if (CtNDecl[n] >= 0) and (CtDType[CtNDecl[n]] >= 0) then Result := CxtSubstType(CtDType[CtNDecl[n]]);
+    cnkUnary: if CtNOp[n] = '!' then Result := CtTBuiltin[ctbBool] else Result := CxeTypeOf(CtNA[n]);
+    cnkCond: Result := CxeTypeOf(CtNB[n]);
+    cnkComma: Result := CxeTypeOf(CtNB[n]);
+    cnkBinary: begin
+      op := CtNOp[n];
+      if (op = '<') or (op = '>') or (op = '<=') or (op = '>=') or (op = '==') or (op = '!=') or
+         (op = '&&') or (op = '||') then begin Result := CtTBuiltin[ctbBool]; Exit; end;
+      a := CxeTypeOf(CtNA[n]);
+      if (op = '<<') or (op = '>>') then b := a else b := CxeTypeOf(CtNB[n]);
+      if not CxeIntInfo(a, ba, sa) then Exit;
+      if not CxeIntInfo(b, bb, sb) then Exit;
+      if ba < 32 then begin ba := 32; sa := True; end;
+      if bb < 32 then begin bb := 32; sb := True; end;
+      if bb > ba then begin ba := bb; sa := sb; end
+      else if (bb = ba) and not sb then sa := False;
+      if ba > 32 then begin
+        if sa then Result := CtTBuiltin[ctbLong] else Result := CtTBuiltin[ctbULong];
+      end else if not sa then Result := CtTBuiltin[ctbUInt];
+    end;
+  end;
+end;
+
 function CxeBinary(n: Integer; var v: Int64): Boolean;
 var op: AnsiString; a, b: Int64; t, lt, bits: Integer; uns, signed: Boolean; ua, ub: QWord;
 begin
@@ -405,10 +512,10 @@ begin
     v := Ord(b <> 0); Result := True; Exit;
   end;
   if not CxeEval(CtNB[n], b) then Exit;
-  t := CtNType[n];                        { the result type (comparisons: bool) }
-  lt := CtNType[CtNA[n]];                 { after the usual conversions sema applied, the operand type }
+  t := CxeTypeOf(n);                      { the result type (comparisons: bool) }
+  lt := CxeTypeOf(CtNA[n]);               { after the usual conversions sema applied, the operand type }
   if (op = '<') or (op = '>') or (op = '<=') or (op = '>=') or (op = '==') or (op = '!=') then begin
-    uns := CxeIsUnsigned(lt) or CxeIsUnsigned(CtNType[CtNB[n]]);
+    uns := CxeIsUnsigned(lt) or CxeIsUnsigned(CxeTypeOf(CtNB[n]));
     ua := QWord(a); ub := QWord(b);
     if op = '==' then v := Ord(a = b)
     else if op = '!=' then v := Ord(a <> b)
@@ -479,12 +586,13 @@ begin
         Result := True; Exit;
       end;
       if not CxeEval(CtNA[n], a) then Exit;
+      t := CxeTypeOf(n);
       if op = '-' then begin
-        if (not CxeIsUnsigned(CtNType[n])) and not CxeFits(-a, CtNType[n]) then begin Result := CxeFail('signed overflow'); Exit; end;
-        v := CxeWrap(Int64(QWord(0) - QWord(a)), CtNType[n]);
+        if (not CxeIsUnsigned(t)) and not CxeFits(-a, t) then begin Result := CxeFail('signed overflow'); Exit; end;
+        v := CxeWrap(Int64(QWord(0) - QWord(a)), t);
       end
-      else if op = '+' then v := CxeWrap(a, CtNType[n])
-      else if op = '~' then v := CxeWrap(not a, CtNType[n])
+      else if op = '+' then v := CxeWrap(a, t)
+      else if op = '~' then v := CxeWrap(not a, t)
       else if op = '!' then v := Ord(a = 0)
       else begin Result := CxeFail('operator ' + op); Exit; end;
       Result := True;
@@ -513,9 +621,13 @@ begin
     end;
     cnkComma: Result := CxeEval(CtNA[n], a) and CxeEval(CtNB[n], v);
     cnkCast: begin
-      t := CtNType[n];
+      { in a pattern's initializer the type is the parameter's: (_Tp)(-1) }
+      t := CxtSubstType(CtNType[n]);
       if not CxeIntInfo(t, bits, sg) then begin Result := CxeFail('a cast to a non-integral type'); Exit; end;
-      if not CxeEval(CtNA[n], a) then Exit;
+      { T(x): the operand is a kid }
+      k := CtNA[n];
+      if k < 0 then k := CtNKid[n];
+      if not CxeEval(k, a) then Exit;
       v := CxeWrap(a, t); Result := True;
     end;
     cnkTypeTrait: begin
@@ -535,6 +647,7 @@ begin
     end;
     cnkSizeof, cnkAlignof: begin
       if CtNA[n] >= 0 then t := CtNType[CtNA[n]] else t := CtNType2[n];
+      t := CxtSubstType(t);   { sizeof(_Tp) in a pattern's initializer }
       if not CxeSizeAlign(t, sz, al) then begin Result := CxeFail('the size of an incomplete or unsized type'); Exit; end;
       if CtNKind[n] = cnkSizeof then v := sz else v := al;
       Result := True;

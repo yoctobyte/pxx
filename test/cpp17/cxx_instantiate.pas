@@ -363,6 +363,31 @@ begin
   WriteLn('instantiated ', CxtInstantiateFunc(m));
   Dump(CtDBody[m], 0, CtDInner[inst]);
 
+  { template<int N> struct w { enum { width = N, next }; }; w<64>: the
+    enumerators belong to w<64>'s own enum and carry no body; the evaluator
+    values them from the pattern's initializers (row cxx_constexpr) }
+  tS := Tmpl('w');
+  pN := TP(cdkTValueParm, 'N', 0, False); CtDType[pN] := i32;
+  box := CtDeclScoped(cdkClass, CtDInner[tS], 'w', 0, cskClass);
+  CtDPattern[tS] := box;
+  def := CtDeclScoped(cdkEnum, CtDInner[box], '', 0, cskEnum);
+  m := CtDecl(cdkEnumerator, CtDInner[box], 'width', 0); CtDType[m] := CtTyEnum(def); CtDTarget[m] := def; CtDBody[m] := Name('N');
+  m := CtDecl(cdkEnumerator, CtDInner[box], 'next', 0); CtDType[m] := CtTyEnum(def); CtDTarget[m] := def;
+  inst := CxtInstantiateClass(tS, L([CtArg(2, i32, -1, -1, 64)]));
+  WriteLn('== w<64>');
+  m := CtSFirst[CtDInner[inst]];
+  while m >= 0 do begin
+    if CtDKind[m] = cdkEnumerator then begin
+      Write('enumerator ', CtDName[m]);
+      if (CtDTarget[m] >= 0) and (CtDScope[CtDTarget[m]] = CtDInner[inst]) then Write(' of the instance''s enum')
+      else Write(' of ANOTHER enum');
+      if CtDBody[m] >= 0 then Write(' with a body (sema would analyse the pattern''s)')
+      else if CtDPattern[m] >= 0 then Write(', valued from the pattern''s initializer');
+      WriteLn;
+    end;
+    m := CtDNextInScope[m];
+  end;
+
   { a template without a definition }
   tS := Tmpl('decl_only');
   pT := TP(cdkTTypeParm, 'T', 0, False);

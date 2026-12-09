@@ -32,5 +32,6 @@ refused el mixed: deduction failed for the target type
 _Z2shPFR1WIcES1_E
 _Z5twiceIsET_S0_
 _Z3insIiEiR2OsIcT_EPKc
+_ZN2ObIcElsEi
 _ZN2OxIcE6sentry2idEc
 refused t9(1, c): no viable function

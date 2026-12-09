@@ -16,6 +16,9 @@ fact 3628800
 sumto 5050
 fib 102334155
 tparam 15
+tenum 1110
+tusing 4
+tsizeof 10064
 refused overflow: signed overflow
 refused divzero: division by zero
 refused shift: a shift out of range

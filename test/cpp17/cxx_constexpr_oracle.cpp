@@ -8,6 +8,10 @@ enum E { EA = 5, EB, EC = EA * 3 };
 enum class ES : short { esa };
 enum EL { ELBIG = 1L << 40 };
 template <int N> struct K { static constexpr int v = N * 2 + 1; };
+template <int N> struct Wn { enum { width = N * 2, next }; };
+template <class T> struct Bv { enum { value = 3 }; };
+template <class T> struct Ws { enum { width = sizeof(T) * 8, sgn = (T)(-1) < 0 }; };
+template <class T> struct Dv : Bv<T> { using Bv<T>::value; enum { width = value + 1 }; };
 #define SHOW(name, expr) do { constexpr long long x_ = (expr); printf("%s %lld\n", name, x_); } while (0)
 int main() {
   SHOW("div", -7 / 2);
@@ -28,4 +32,7 @@ int main() {
   SHOW("sumto", sumto(100));
   SHOW("fib", fib(40));
   SHOW("tparam", K<7>::v);
+  SHOW("tenum", Wn<5>::width + 100 * Wn<5>::next);
+  SHOW("tusing", Dv<int>::width);
+  SHOW("tsizeof", Ws<long>::width + 1000 * Ws<unsigned>::sgn + 10000 * Ws<short>::sgn);
 }
