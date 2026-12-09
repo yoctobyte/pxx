@@ -4,8 +4,8 @@ title: "SetCodePage / StringCodePage do not exist (FPC cmsgs.pas:459)"
 track: P
 prio: 50
 type: feature
-blocked-by: [feature-a-stamp-and-read-the-managed-string-encoding-field]
-status: backlog
+blocked-by: []
+status: done
 owner: ""
 found-by: claude-pxx
 created: 2026-12-05
@@ -40,3 +40,19 @@ CP_ACP / CP_NONE, refuse others by name) is an owner call.
 
 FPC use: cmsgs.pas:459-460, converting message text from the message file's
 page to CP_ACP.
+
+## Done, 2026-12-10: option (b), owner's call
+
+`SetCodePage(var s: RawByteString; CodePage: Word; Convert: Boolean = True)`
+and `StringCodePage(const s: RawByteString): Word` are in
+compiler/builtin/builtinwide.pas, beside DefaultSystemCodePage. Both are
+system-unit names, pulled by name from a program or a unit.
+- CP_UTF8 (65001), CP_ACP (0) and CP_NONE ($FFFF) are accepted and leave the
+  bytes unchanged.
+- Any other page is refused at run time, by number ("Runtime error:
+  SetCodePage: code page 1252 is not supported ..."), exit status 1.
+- StringCodePage is CP_UTF8 for every string.
+
+The per-string page (the encoding-field ticket) is not needed for this
+contract. Tests: setcodepage_accepts_utf8_acp_and_none (fpc 3.2.2) and
+setcodepage_refuses_other_pages.

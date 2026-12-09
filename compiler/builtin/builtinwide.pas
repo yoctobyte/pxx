@@ -94,6 +94,16 @@ function Utf8CodePointLen(P: PAnsiChar; MaxLookAhead: SizeInt;
 var
   DefaultSystemCodePage: Word = 65001;
 
+{ fpc's system-unit SetCodePage / StringCodePage, narrowed (owner,
+  2026-12-10, option b of feature-p-setcodepage-and-stringcodepage): this
+  RTL is byte-transparent and its strings carry no page, so the pages that
+  mean "these bytes, unchanged" are accepted -- CP_UTF8 (65001), CP_ACP (0)
+  and CP_NONE ($FFFF) -- and any other page is refused at run time, by
+  number, rather than answered with a page the string does not have.
+  StringCodePage is CP_UTF8 for every string. }
+procedure SetCodePage(var s: RawByteString; CodePage: Word; Convert: Boolean = True);
+function StringCodePage(const s: RawByteString): Word;
+
 implementation
 
 uses builtinheap;
@@ -730,6 +740,20 @@ begin
       if mark then Result := 0;
     end;
   end;
+end;
+
+procedure SetCodePage(var s: RawByteString; CodePage: Word; Convert: Boolean = True);
+begin
+  if (CodePage = 65001) or (CodePage = 0) or (CodePage = $FFFF) then Exit;
+  writeln('Runtime error: SetCodePage: code page ', CodePage,
+          ' is not supported -- pxx strings are UTF-8 bytes and carry no code page;',
+          ' CP_UTF8, CP_ACP and CP_NONE are accepted');
+  Halt(1);
+end;
+
+function StringCodePage(const s: RawByteString): Word;
+begin
+  Result := 65001;
 end;
 
 end.

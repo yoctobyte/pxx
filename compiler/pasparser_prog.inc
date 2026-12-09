@@ -1605,7 +1605,9 @@ begin
            { fpc's system-unit raw-buffer transcoders live in builtinwide too
              (feature-b-utf8tounicode-and-unicodetoutf8-in-the-system-surface) }
            CaseEqual(tnm, 'utf8tounicode') or CaseEqual(tnm, 'unicodetoutf8') or
-           CaseEqual(tnm, 'utf8codepointlen') or CaseEqual(tnm, 'defaultsystemcodepage') then
+           CaseEqual(tnm, 'utf8codepointlen') or CaseEqual(tnm, 'defaultsystemcodepage') or
+           { ...and so do SetCodePage / StringCodePage (feature-p-setcodepage-and-stringcodepage) }
+           CaseEqual(tnm, 'setcodepage') or CaseEqual(tnm, 'stringcodepage') then
         begin needsWide := True; Break; end;
       end;
   { `TArray<T>` — FPC declares it in the SYSTEM unit, so it is ambient there and

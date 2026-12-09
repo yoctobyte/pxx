@@ -1,0 +1,2 @@
+65001 q
+Runtime error: SetCodePage: code page 1252 is not supported -- pxx strings are UTF-8 bytes and carry no code page; CP_UTF8, CP_ACP and CP_NONE are accepted

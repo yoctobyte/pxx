@@ -4814,6 +4814,12 @@ test-nilpy: $(COMPILER)
 	# Null is its own variant kind (VarIsNull, ordering, three-valued and/or); it converts quietly. fpc 3.2.2 except the conversions (owner 2026-12-10).
 	./$(COMPILER) test/a_variant_null_is_not_unassigned.pas $(TESTTMP)/vnull26 > /dev/null
 	$(TESTTMP)/vnull26 | diff -u test/a_variant_null_is_not_unassigned.expected -
+	# SetCodePage/StringCodePage: CP_UTF8/CP_ACP/CP_NONE accepted, others refused by number (owner 2026-12-10). fpc 3.2.2 for the accepted ones.
+	./$(COMPILER) test/setcodepage_accepts_utf8_acp_and_none.pas $(TESTTMP)/scp26 > /dev/null
+	$(TESTTMP)/scp26 | diff -u test/setcodepage_accepts_utf8_acp_and_none.expected -
+	./$(COMPILER) test/setcodepage_refuses_other_pages.pas $(TESTTMP)/scpr26 > /dev/null
+	$(TESTTMP)/scpr26 > $(TESTTMP)/scpr26.out; [ $$? -eq 1 ]
+	diff -u test/setcodepage_refuses_other_pages.expected $(TESTTMP)/scpr26.out
 	# An override of TObject.FreeInstance dispatches on the runtime class (ext class data block). fpc 3.2.2.
 	./$(COMPILER) test/freeinstance_override_dispatches_on_the_runtime_class.pas $(TESTTMP)/finst26 > /dev/null
 	$(TESTTMP)/finst26 | diff -u test/freeinstance_override_dispatches_on_the_runtime_class.expected -

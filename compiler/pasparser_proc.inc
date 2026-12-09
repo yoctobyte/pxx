@@ -8751,7 +8751,8 @@ begin
           FPC widestr.pas:229 calls Utf8ToUnicode with no `uses`.
           feature-b-utf8tounicode-and-unicodetoutf8-in-the-system-surface }
         if CaseEqual(unitTnm, 'Utf8ToUnicode') or CaseEqual(unitTnm, 'UnicodeToUtf8') or
-           CaseEqual(unitTnm, 'Utf8CodePointLen') or CaseEqual(unitTnm, 'DefaultSystemCodePage') then
+           CaseEqual(unitTnm, 'Utf8CodePointLen') or CaseEqual(unitTnm, 'DefaultSystemCodePage') or
+           CaseEqual(unitTnm, 'SetCodePage') or CaseEqual(unitTnm, 'StringCodePage') then
           unitNeedsWide := True;
       end;
       { NO CLAUSE HERE FOR THE SYSTEM NAMES THAT LIVE IN `builtin`, AND THAT IS
