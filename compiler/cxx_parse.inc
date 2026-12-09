@@ -860,7 +860,7 @@ end;
 { a (possibly qualified, possibly template-id) type name at the cursor;
   -1 if the cursor is not one (cursor unmoved) }
 function CpParseTypeName: Integer;
-var save, sc, dep, d, args: Integer; name: AnsiString; typenameKw: Boolean;
+var save, sc, dep, d, args, k, c: Integer; name: AnsiString; typenameKw: Boolean;
 begin
   Result := -1;
   save := CpP;
@@ -900,8 +900,37 @@ begin
   end;
   if CtDKind[d] = cdkTemplate then
   begin
-    { the injected class name inside its own template: X means X<params> }
+    { the injected class name inside its own template: X means X<params>;
+      inside a partial specialization X<T*> of it, X means X<T*> }
+    k := CpScope;
+    while k >= 0 do
+    begin
+      c := CtSOwner[k];
+      if (CtSKind[k] = cskClass) and (c >= 0) and (CtDPattern[c] = d) and (CtDTArgs[c] >= 0) and
+         (CtDScope[c] >= 0) and (CtSKind[CtDScope[c]] = cskTemplate) then
+      begin
+        Result := CtTySpecial(d, CtDTArgs[c]);
+        Exit;
+      end;
+      k := CtSParent[k];
+    end;
     Result := CtTySpecial(d, -1);
+    Exit;
+  end;
+  if ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion)) and (CtDPattern[d] >= 0) and (CtDTArgs[d] >= 0) and
+     (CtDScope[d] >= 0) and (CtSKind[CtDScope[d]] = cskTemplate) then
+  begin
+    { a partial specialization's own name (found through its constructor) }
+    Result := CtTySpecial(CtDPattern[d], CtDTArgs[d]);
+    Exit;
+  end;
+  if ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion)) and (CtDScope[d] >= 0) and
+     (CtSKind[CtDScope[d]] = cskTemplate) and (CtSOwner[CtDScope[d]] >= 0) and
+     (CtDKind[CtSOwner[CtDScope[d]]] = cdkTemplate) and (CtDPattern[CtSOwner[CtDScope[d]]] = d) then
+  begin
+    { a class template's pattern by its own name (found through its
+      constructor): X<params>, as the template's name gives }
+    Result := CtTySpecial(CtSOwner[CtDScope[d]], -1);
     Exit;
   end;
   Result := CpTypeOfDecl(d);

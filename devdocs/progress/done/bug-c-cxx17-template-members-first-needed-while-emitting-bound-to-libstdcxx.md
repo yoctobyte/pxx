@@ -32,6 +32,13 @@ Also: sema calls CxeInstallHooks (workstream B) at start, so value template
 arguments fold under the template context; and CxsResolveT leaves a
 template's own injected name (a -1 argument list) alone.
 
+3. The injected class name, found through a constructor, was the bare
+   pattern class, which an instance cannot substitute. It now gives the same
+   `X<params>` (a -1 list) as the template's own name does. Inside a
+   partial specialization `X<T*>`, it gives `X<T*>` (the specialization's
+   argument list), so substitution yields the right instance.
+   parse_cases.expected changes accordingly (`ref(c15::tup<...>)`).
+
 ## Test
 
 The `--cxx17` Makefile row adds cpp_function_templates, cpp_modern_basics

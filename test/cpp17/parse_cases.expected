@@ -151,7 +151,7 @@ tparam c15::tup::U pack
 func c15::tup::asg : func() -> bool static inline constexpr
   { (return true) }
 template c15::tup::asg private of func with 1 params
-func c15::tup::operator= : func(c15::cond_t<...>) -> ref(c15::tup) public
+func c15::tup::operator= : func(c15::cond_t<...>) -> ref(c15::tup<...>) public
   { (return (* this)) }
 namespace c16
 tparam c16::T pack
