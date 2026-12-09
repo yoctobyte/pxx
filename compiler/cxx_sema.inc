@@ -276,7 +276,8 @@ begin
   r := t;
   case CtTKind[t] of
     ctkSpecial:
-      if not CxtArgsDependent(CtTList[t]) then
+      { a -1 list is a template's own injected name: dependent }
+      if (CtTList[t] >= 0) and not CxtArgsDependent(CtTList[t]) then
       begin
         CxtWhy := '';
         c := CxtInstantiateClass(CtTDecl[t], CtTList[t]);
@@ -2355,6 +2356,7 @@ end;
 procedure CxsAnalyze;
 var d, i: Integer;
 begin
+  CxeInstallHooks;   { value template arguments fold under the template context }
   SetLength(CxsDone, CtNN_ + 1024);
   SetLength(CxsUsed, CtDN + 1024);
   for i := 0 to Length(CxsDone) - 1 do CxsDone[i] := False;

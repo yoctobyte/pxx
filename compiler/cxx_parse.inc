@@ -1312,7 +1312,7 @@ end;
 { qual: the declarator's qualifying scope (`C::f(` -- names in the
   parentheses are looked up in C first), or -1 }
 function CpParenStartsParams(qual: Integer): Boolean;
-var save, saveScope: Integer;
+var save, saveScope: Integer; sp: TCpSpec;
 begin
   save := CpP;
   saveScope := CpScope;
@@ -1320,6 +1320,15 @@ begin
   CpNext;
   CpSkipAttributes;
   Result := CpIs(')') or CpIs('...') or CpStartsType;
+  if Result and not CpIs(')') and not CpIs('...') then
+  begin
+    { `Box<int>(7)` starts with a type but is an expression: after a
+      parameter's type comes a declarator, never `( literal` }
+    CpParseDeclSpecs(sp);
+    if CpIs('(') and ((CpPeekKind(1) = CXK_NUM) or (CpPeekKind(1) = CXK_STR) or (CpPeekKind(1) = CXK_CHR)) then
+      Result := False;
+    if CpIs('{') then Result := False;   { `T{...}`: a braced temporary }
+  end;
   CpScope := saveScope;
   { a friend `N::f(T)`: T may be the declaration's own template parameter }
   if not Result and (qual >= 0) then Result := CpStartsType;

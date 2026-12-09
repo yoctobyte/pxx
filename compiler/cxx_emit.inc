@@ -727,6 +727,10 @@ begin
   end;
   nm := CxgFnName(d, variant);
   if CxgProtoSeen(nm) then Exit;
+  { a template's member or specialization first needed while emitting: its
+    body now, so it is not taken for a library function; and emitted }
+  if (CtDBody[d] < 0) and (CtDPattern[d] >= 0) then CxtInstantiateFunc(d);
+  if CtDBody[d] >= 0 then CxsMarkUsed(d);
   if CxgStorage(d) = 'extern ' then
   begin
     { pxx binds an undefined declaration to the shared library its header is
