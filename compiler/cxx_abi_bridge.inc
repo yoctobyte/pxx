@@ -373,6 +373,47 @@ begin
   end;
 end;
 
+{ the index of template tmpl's trailing parameter pack, -1 when it has none }
+function CxbPackIndex(tmpl: Integer): Integer;
+var m, i: Integer;
+begin
+  Result := -1;
+  if (tmpl < 0) or (CtDKind[tmpl] <> cdkTemplate) or (CtDInner[tmpl] < 0) then Exit;
+  i := 0;
+  m := CtSFirst[CtDInner[tmpl]];
+  while m >= 0 do begin
+    if (CtDKind[m] = cdkTTypeParm) or (CtDKind[m] = cdkTValueParm) or (CtDKind[m] = cdkTTmplParm) then begin
+      if (CtDFlags[m] and cdfPack) <> 0 then Result := i else Result := -1;
+      Inc(i);
+    end;
+    m := CtDNextInScope[m];
+  end;
+end;
+
+{ template tmpl's arguments l: a class instance keeps them flat
+  (H<int, int, long> for <R, A...>), the mangling groups the pack's, J...E }
+function CxbTmplArgList(tmpl, l: Integer): Integer;
+var k, i, n, pl, r: Integer;
+begin
+  k := CxbPackIndex(tmpl);
+  if (k < 0) or (l < 0) or (k > CtListLen(l)) or
+     ((k < CtListLen(l)) and (CtAKind[CtListAt(l, k)] = 4)) then begin
+    Result := CxbArgList(l); Exit;
+  end;
+  { a pack expansion argument (Ts... in a dependent signature) stays as it is }
+  for i := k to CtListLen(l) - 1 do
+    if (CtAKind[CtListAt(l, i)] = 1) and (CtTKind[CtAType[CtListAt(l, i)]] = ctkPack) then begin
+      Result := CxbArgList(l); Exit;
+    end;
+  n := CtListLen(l) - k;
+  pl := CtList(n);
+  for i := 0 to n - 1 do CtListSet(pl, i, CtListAt(l, k + i));
+  r := CtList(k + 1);
+  for i := 0 to k - 1 do CtListSet(r, i, CtListAt(l, i));
+  CtListSet(r, k, CtArg(4, pl, -1, -1, 0));
+  Result := CxbArgList(r);
+end;
+
 function CxbType(t: Integer): Integer;
 var r: Integer;
 begin
@@ -419,7 +460,7 @@ begin
     ctkSpecial: begin
       r := CxaName(CxaNParent[CxbDeclName(CtTDecl[t])], cxnClass, CtDName[CtTDecl[t]]);
       CxaNTags[r] := CxaNTags[CxbDeclName(CtTDecl[t])];
-      CxaNameArgs(r, CxbArgList(CtTList[t]));
+      CxaNameArgs(r, CxbTmplArgList(CtTDecl[t], CtTList[t]));
       r := CxaTyNamed(r);
     end;
   else
@@ -562,7 +603,10 @@ begin
     end;
   end;
   { a specialization: its template arguments }
-  if CtDTArgs[d] >= 0 then CxaNameArgs(r, CxbArgList(CtDTArgs[d]));
+  if CtDTArgs[d] >= 0 then
+    if (CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) then
+      CxaNameArgs(r, CxbTmplArgList(CtDPattern[d], CtDTArgs[d]))
+    else CxaNameArgs(r, CxbArgList(CtDTArgs[d]));
   Result := r;
 end;
 

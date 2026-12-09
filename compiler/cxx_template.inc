@@ -57,6 +57,11 @@ var
   CxiInBody: Integer = 0;
   { the binding stack: parameter lists and their argument lists }
   CxtCtxN: Integer = 0;
+  { the binding stack below this is hidden: a class instance's members see
+    only its own arguments and its enclosing templates', not those of the
+    body that happened to name it (Q<F>::ne inside a member template g<F>,
+    whose F has ne's T's depth and index) }
+  CxtCtxBase: Integer = 0;
   CxtCtxParams, CxtCtxArgs: array of Integer;
   { CxtSpecialize's memo }
   CxtSpecN: Integer = 0;
@@ -114,14 +119,25 @@ end;
 
 { the argument bound to template parameter decl p, innermost context first, or -1 }
 function CxtBound(p: Integer): Integer;
-var c, i, q: Integer;
+var c, i, q, k, n, l: Integer;
 begin
   Result := -1;
-  for c := CxtCtxN - 1 downto 0 do
+  for c := CxtCtxN - 1 downto CxtCtxBase do
     for i := 0 to CtListLen(CxtCtxParams[c]) - 1 do begin
       q := CtListAt(CxtCtxParams[c], i);
       if (q = p) or ((CtDDepth[q] = CtDDepth[p]) and (CtDIndex[q] = CtDIndex[p]) and (CtDKind[q] = CtDKind[p])) then begin
         if i < CtListLen(CxtCtxArgs[c]) then Result := CtListAt(CxtCtxArgs[c], i);
+        { a class instance's arguments are flat (H<int, int, long> for
+          <R, A...>): a trailing pack parameter is bound to the rest, as
+          one pack argument (deduction binds kind 4 itself) }
+        if ((CtDFlags[q] and cdfPack) <> 0) and (i = CtListLen(CxtCtxParams[c]) - 1) and
+           ((Result < 0) or (CtAKind[Result] <> 4)) and (CxtCtxArgs[c] >= 0) then begin
+          n := CtListLen(CxtCtxArgs[c]) - i;
+          if n < 0 then n := 0;
+          l := CtList(n);
+          for k := 0 to n - 1 do CtListSet(l, k, CtListAt(CxtCtxArgs[c], i + k));
+          Result := CtArg(4, l, -1, -1, 0);
+        end;
         Exit;
       end;
     end;
@@ -650,7 +666,7 @@ function CxtValueParamNamed(const name: AnsiString): Integer;
 var c, i, q: Integer;
 begin
   Result := -1;
-  for c := CxtCtxN - 1 downto 0 do
+  for c := CxtCtxN - 1 downto CxtCtxBase do
     for i := 0 to CtListLen(CxtCtxParams[c]) - 1 do begin
       q := CtListAt(CxtCtxParams[c], i);
       if (CtDKind[q] = cdkTValueParm) and (CtDName[q] = name) then begin Result := q; Exit; end;
@@ -1488,7 +1504,7 @@ begin
 end;
 
 function CxtInstantiateClass(tmpl, targs: Integer): Integer;
-var key: AnsiString; i, pat, c, m, nm, l, nl, b, spec, sargs, pushed: Integer; params: Integer;
+var key: AnsiString; i, pat, c, m, nm, l, nl, b, spec, sargs, pushed, base: Integer; params: Integer;
     failed: Boolean;
 begin
   targs := CxtCompleteArgs(tmpl, targs);
@@ -1531,6 +1547,8 @@ begin
   { an ill-formed member is not in a deduction's immediate context: it does
     not make the substitution that named the class fail }
   failed := CxtSubstFailed;
+  base := CxtCtxBase;
+  CxtCtxBase := CxtCtxN;
   pushed := CxtPushEnclosing(CtDScope[tmpl]);
   if spec >= 0 then begin
     params := CtDTParams[spec]; CxtPushCtx(params, sargs);
@@ -1549,6 +1567,7 @@ begin
   if CtDInner[pat] >= 0 then CxtCloneMembers(CtDInner[pat], CtDInner[c]);
   CxtPopCtx;
   while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
+  CxtCtxBase := base;
   CxtSubstFailed := failed;
 end;
 
@@ -1724,7 +1743,7 @@ begin
       CxiPackName[CxiPackN] := CtDName[d]; CxiPackCount[CxiPackN] := n; CxiPackN := CxiPackN + 1;
       for j := 0 to n - 1 do begin
         CxtPackIdx := j;
-        nd := CtDecl(cdkParam, ns, CtDName[d] + '#' + CtIntS(j), CtDTok[d]);
+        nd := CtDecl(cdkParam, ns, CtDName[d] + '__pk' + CtIntS(j), CtDTok[d]);
         CtDType[nd] := CxtSubstType(CtTSub[t]);
         CtDFlags[nd] := CtDFlags[d];
         CxtPackIdx := -1;
@@ -1923,7 +1942,7 @@ begin
   name := CtNStr[n];
   { an element of a pack of function parameters }
   if (CtNKind[n] = cnkName) and (CtNQual[n] = -1) and (CxtPackIdx >= 0) and (CxiPackOf(name) >= 0) then
-    CtNStr[r] := name + '#' + CtIntS(CxtPackIdx);
+    CtNStr[r] := name + '__pk' + CtIntS(CxtPackIdx);
   CtNType[r] := CxtSubstType(CtNType[n]);
   CtNType2[r] := CxtSubstType(CtNType2[n]);
   if CtNTArgs[n] >= 0 then CtNTArgs[r] := CxtSubstArgs(CtNTArgs[n]);

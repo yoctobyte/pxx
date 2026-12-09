@@ -1471,7 +1471,9 @@ var ops: array of Integer;     { prefix ops: 1 ptr, 2 lref, 3 rref, 4 memptr; cv
     sufA, sufB, sufC, sufD, sufE: array of Integer;
     nSuf: Integer;
     e: Integer;
+    isPackDecl: Boolean;
 begin
+  isPackDecl := False;
   nm.Ident := ''; nm.Scope := -1; nm.Tok := CpP; nm.IsOp := False; nm.IsDtor := False;
   nm.IsConv := False; nm.ConvTy := -1; nm.SpecOf := -1; nm.SpecArgs := -1;
   nOps := 0;
@@ -1526,7 +1528,7 @@ begin
     nm.Tok := CpP;
     if CpIsIdent then CpParseDeclName(nm);
     nm.Ident := nm.Ident;
-    base := CtTyPack(base);
+    isPackDecl := True;   { the whole declared type is the pattern: Ts&&... is (Ts&&)... }
   end
   else if CpIs('[') and (base >= 0) and (CtTKind[CtUnqual(base)] = ctkAuto) then
   begin
@@ -1628,6 +1630,7 @@ begin
       if sufE[i] >= 0 then ty := sufE[i];   { trailing return type replaces `auto` }
       ty := CtTyFunc(ty, sufA[i], sufB[i], sufC[i], sufD[i]);
     end;
+  if isPackDecl then ty := CtTyPack(ty);
   if saveParams >= 0 then CpLastParams := saveParams;
   { the nested declarator, with the built type as its base }
   if nestedAt >= 0 then
