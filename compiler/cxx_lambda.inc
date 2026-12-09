@@ -75,7 +75,11 @@ begin
     SetLength(CxlCapCls, CxlCapN * 2 + 16);
     SetLength(CxlCapPre, CxlCapN * 2 + 16);
   end;
-  f := CtDecl(cdkField, CtDInner[cls], nm, tok);
+  { not the captured name: a generic lambda's instances look names up
+    through the closure's own scope, and must find the enclosing local
+    (which CxsLambdaCapture maps to this field), not the field itself }
+  if d = -2 then f := CtDecl(cdkField, CtDInner[cls], nm, tok)
+  else f := CtDecl(cdkField, CtDInner[cls], '__cap_' + nm, tok);
   if byRef then CtDType[f] := CtTyLRef(t) else CtDType[f] := t;
   CxlCapD[CxlCapN] := d;
   CxlCapF[CxlCapN] := f;
@@ -190,6 +194,57 @@ begin
   Result := 0;
 end;
 
+{ ---- generic lambdas: the implicit captures, found before analysis ---------
+
+  A generic lambda's operator() is a member template: its body is analysed
+  per instance, after the enclosing context is gone, so the implicit
+  captures cannot be collected then. CxlPrescan walks the unanalysed body
+  (nested lambdas' bodies too) and captures, by the default capture, every
+  name that looks up to a local of an enclosing function. A name that turns
+  out not to be odr-used (an unevaluated operand, a constant) is captured
+  anyway: harmless, and never wrong for the program's output. }
+
+{ is d a local of a function enclosing op's body (not one of the body's own) }
+function CxlIsOuterLocal(d, op: Integer): Boolean;
+var s: Integer;
+begin
+  Result := False;
+  if (d < 0) or ((CtDKind[d] <> cdkVar) and (CtDKind[d] <> cdkParam)) then Exit;
+  s := CtDScope[d];
+  if (s < 0) or ((CtSKind[s] <> cskBlock) and (CtSKind[s] <> cskFunc)) then Exit;
+  if (CtDFlags[d] and (cdfStatic or cdfExtern)) <> 0 then Exit;
+  { inside op's own scopes? walk up from d's scope to op's parameter scope }
+  while s >= 0 do
+  begin
+    if s = CtDInner[op] then Exit;
+    s := CtSParent[s];
+  end;
+  Result := True;
+end;
+
+procedure CxlPrescanNode(cls, op, n, scope: Integer);
+var k, d: Integer;
+begin
+  if n < 0 then Exit;
+  if (CtNKind[n] = cnkCompound) and (CtNScope[n] >= 0) then scope := CtNScope[n];
+  if (CtNKind[n] = cnkName) and (CtNQual[n] < 0) then
+  begin
+    d := CxsLookupFrom(scope, CtNStr[n], CtNTok[n]);
+    if d >= 0 then d := CxsTarget(d);
+    if CxlIsOuterLocal(d, op) and (CxlFind(cls, d) < 0) then
+      CxlCaptureLocal(cls, d, CtNIVal[CxlNode[cls]] = 2, CtNTok[n]);
+  end;
+  CxlPrescanNode(cls, op, CtNA[n], scope);
+  CxlPrescanNode(cls, op, CtNB[n], scope);
+  CxlPrescanNode(cls, op, CtNC[n], scope);
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    CxlPrescanNode(cls, op, k, scope);
+    k := CtNNext[k];
+  end;
+end;
+
 { does the context being analysed have an enclosing object: a member
   function's this, or in a lambda body the one its closure captured }
 function CxlHasThis: Boolean;
@@ -201,7 +256,7 @@ begin
 end;
 
 procedure CxsLambda(n: Integer);
-var cls, op, cap, d, k, t, first, init, saveFn, saveCls, saveCv, saveScope, ics, v: Integer;
+var cls, op, fn, cap, d, k, t, first, init, saveFn, saveCls, saveCv, saveScope, ics, v: Integer;
     byRef, thisDone: Boolean;
 begin
   cls := CtNDecl[n];
@@ -212,10 +267,14 @@ begin
   first := CxlCapN;
   thisDone := False;
   op := CpLookupIn(CtDInner[cls], 'operator()');
+  { a generic lambda's operator() is a member template: fn is its pattern,
+    the function every instance is cloned from }
+  fn := op;
+  if CtDKind[op] = cdkTemplate then fn := CtDPattern[op];
   { the parser leaves its parameter scope unowned: a class declared in the
     body (a nested closure) mangles as local to this operator() }
-  if (CtDInner[op] >= 0) and (CtSOwner[CtDInner[op]] < 0) then CtSOwner[CtDInner[op]] := op;
-  CtDSeq[cls] := CxlNumber(op);
+  if (CtDInner[fn] >= 0) and (CtSOwner[CtDInner[fn]] < 0) then CtSOwner[CtDInner[fn]] := fn;
+  CtDSeq[cls] := CxlNumber(fn);
   ics := -1;
   cap := CtNKid[n];
   while cap >= 0 do
@@ -239,8 +298,8 @@ begin
         reaches CxsLambdaCapture like an enclosing local's }
       if ics < 0 then
       begin
-        ics := CtScope(cskBlock, CtSParent[CtDInner[op]], -1);
-        CtSParent[CtDInner[op]] := ics;
+        ics := CtScope(cskBlock, CtSParent[CtDInner[fn]], -1);
+        CtSParent[CtDInner[fn]] := ics;
       end;
       v := CtDecl(cdkVar, ics, CtNStr[cap], CtNTok[cap]);
       if byRef then CtDType[v] := CtTyLRef(CtNonRef(t)) else CtDType[v] := t;
@@ -265,11 +324,18 @@ begin
     k := CxlAddCapture(cls, -2, '__this', CtUnqual(CtNType[init]), init, False, CtNTok[n]);
   end
   else if thisDone then CxsError(n, '`this` captured outside a member function');
-  { the body, as the closure's operator(): the implicit captures join }
-  CxsMarkUsed(op);
-  saveFn := CxsFn; saveCls := CxsThisCls; saveCv := CxsThisCv; saveScope := CxsScope;
-  CxsFunction(op);
-  CxsFn := saveFn; CxsThisCls := saveCls; CxsThisCv := saveCv; CxsScope := saveScope;
+  if fn <> op then
+    { generic: the instances are analysed on use, after this context is
+      gone, so the implicit captures are found now, before analysis }
+    CxlPrescanNode(cls, fn, CtDBody[fn], CtDInner[fn])
+  else
+  begin
+    { the body, as the closure's operator(): the implicit captures join }
+    CxsMarkUsed(op);
+    saveFn := CxsFn; saveCls := CxsThisCls; saveCv := CxsThisCv; saveScope := CxsScope;
+    CxsFunction(op);
+    CxsFn := saveFn; CxsThisCls := saveCls; CxsThisCv := saveCv; CxsScope := saveScope;
+  end;
   { the initializers of the captured locals, in the enclosing context }
   for k := first to CxlCapN - 1 do
     if (CxlCapCls[k] = cls) and (CxlCapD[k] >= 0) and not CxlCapPre[k] then CxsExpr(CxlCapInit[k]);

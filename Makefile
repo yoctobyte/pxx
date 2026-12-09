@@ -20569,7 +20569,7 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cxx17 exceptions: libstdc++ 15 headers or g++ absent, NOT verified ==="; \
 	fi
-	@# C++ lambdas (cxx_lambda.inc): captures by copy and reference, defaults, init-captures, this, nesting, equal to g++
+	@# C++ lambdas (cxx_lambda.inc): captures by copy and reference, defaults, init-captures, this, nesting, generic, equal to g++
 	@if [ -d /usr/include/c++/15 ] && command -v g++ > /dev/null; then \
 	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
@@ -20585,6 +20585,13 @@ test-core: $(COMPILER)
 	      || { echo "=== cxx17 lam_more does not compile ==="; grep 'error' $(TESTTMP)/cx17_lam_more.err | head -3; exit 1; }; \
 	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_lam_more.gxx test/cpp17/lam_more.cpp || exit 1; \
 	    tools/expect_same.sh cx17_lam_more "$$($(TESTTMP)/cx17_lam_more)" "$$($(TESTTMP)/cx17_lam_more.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/lam_generic.cpp $(TESTTMP)/cx17_lam_generic > $(TESTTMP)/cx17_lam_generic.err 2>&1 \
+	      || { echo "=== cxx17 lam_generic does not compile ==="; grep 'error' $(TESTTMP)/cx17_lam_generic.err | head -3; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_lam_generic.gxx test/cpp17/lam_generic.cpp || exit 1; \
+	    tools/expect_same.sh cx17_lam_generic "$$($(TESTTMP)/cx17_lam_generic)" "$$($(TESTTMP)/cx17_lam_generic.gxx)" || exit 1; \
 	else \
 	  echo "=== cxx17 lambdas: libstdc++ 15 headers or g++ absent, NOT verified ==="; \
 	fi
