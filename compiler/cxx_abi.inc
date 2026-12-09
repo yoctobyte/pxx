@@ -80,6 +80,25 @@ const
   cxtMemPtr  = 8;
   cxtTParam  = 9;
   cxtPack    = 10;  { a pack expansion T... : Dp <type> }
+  cxtDecltype = 11; { decltype(e): CxaTSub = the expression; Dt e E for an
+                      id-expression or member access, DT e E otherwise }
+  cxtDepMember = 12; { typename Q::name (Q not a class name: T_, decltype):
+                      N <Q> <source-name> [<template-args>] E; CxaTSub = Q,
+                      CxaTCode = name, CxaTList = template args or -1 }
+
+  { expressions (CxaE*), in decltype and in template arguments: ABI 5.1.6 }
+  cxxeLit     = 1;   { L <type> <value> E: CxaETy, CxaEVal }
+  cxxeFParam  = 2;   { fp_ fp0_ ...: CxaEVal = the parameter's index }
+  cxxeTParam  = 3;   { T_ T0_ ...: CxaEVal = the template parameter's index }
+  cxxeUnary   = 4;   { <operator-name> A: CxaEOp }
+  cxxeBinary  = 5;   { <operator-name> A B }
+  cxxeCall    = 6;   { cl A <args> E: CxaEList }
+  cxxeName    = 7;   { an unresolved name: <source-name> [<template-args>]: CxaEOp = name, CxaEList }
+  cxxeScoped  = 8;   { Q::name: sr <type Q> <source-name> [<template-args>]: CxaETy }
+  cxxeMember  = 9;   { dt / pt A <source-name>: CxaEVal 1 = -> }
+  cxxeSizeofT = 10;  { st <type> }
+  cxxeSizeofE = 11;  { sz A }
+  cxxeCast    = 12;  { CxaEOp (cv sc cc rc dc) <type> A, or cv <type> _ <args> E for more than one }
 
   cxaType  = 1;     { template argument kinds }
   cxaLit   = 2;     { an integer literal: CxaArgTy is the builtin type, CxaArgVal the value }
@@ -88,6 +107,8 @@ const
   cxaAddr  = 5;     { &entity: CxaArgTy is its NAME, CxaArgVal its function type
                       (-1: a variable); written X ad L <encoding> E E }
   cxaRef   = 6;     { an entity bound to a reference parameter: L <encoding> E }
+  cxaExpr  = 7;     { an expression: CxaArgTy is a CxaE handle; X <expr> E, but a
+                      literal is L...E and a template parameter T_ }
 
 var
   CxaNN: Integer = 0;
@@ -102,6 +123,10 @@ var
   CxaTCode: array of AnsiString;
   CxaTVariadic, CxaTNoexcept: array of Boolean;
 
+  CxaEN: Integer = 0;
+  CxaEKind, CxaEA, CxaEB, CxaEList, CxaETy: array of Integer;
+  CxaEOp: array of AnsiString;
+  CxaEVal: array of Int64;
   CxaArgN: Integer = 0;
   CxaArgKind, CxaArgTy: array of Integer;
   CxaArgVal: array of Int64;
@@ -317,6 +342,87 @@ begin
 end;
 
 function CxaArgType(t: Integer): Integer;              begin Result := CxaArgNew(cxaType, t, 0); end;
+function CxaArgExpr(e: Integer): Integer;              begin Result := CxaArgNew(cxaExpr, e, 0); end;
+
+function CxaTyDecltype(e: Integer): Integer;
+begin
+  Result := CxaTyNew(cxtDecltype); CxaTSub[Result] := e;
+end;
+
+{ typename q::name<targs> for a q that is not a class name }
+function CxaTyDependent(q: Integer; const name: AnsiString; targs: Integer): Integer;
+begin
+  Result := CxaTyNew(cxtDepMember); CxaTSub[Result] := q; CxaTCode[Result] := name; CxaTList[Result] := targs;
+end;
+
+function CxaExNew(kind: Integer): Integer;
+begin
+  if CxaEN >= Length(CxaEKind) then begin
+    SetLength(CxaEKind, CxaEN * 2 + 64); SetLength(CxaEA, CxaEN * 2 + 64); SetLength(CxaEB, CxaEN * 2 + 64);
+    SetLength(CxaEList, CxaEN * 2 + 64); SetLength(CxaETy, CxaEN * 2 + 64);
+    SetLength(CxaEOp, CxaEN * 2 + 64); SetLength(CxaEVal, CxaEN * 2 + 64);
+  end;
+  Result := CxaEN;
+  CxaEKind[Result] := kind; CxaEA[Result] := -1; CxaEB[Result] := -1; CxaEList[Result] := -1;
+  CxaETy[Result] := -1; CxaEOp[Result] := ''; CxaEVal[Result] := 0;
+  CxaEN := CxaEN + 1;
+end;
+
+function CxaExLit(t: Integer; v: Int64): Integer;
+begin Result := CxaExNew(cxxeLit); CxaETy[Result] := t; CxaEVal[Result] := v; end;
+function CxaExFParam(idx: Integer): Integer;
+begin Result := CxaExNew(cxxeFParam); CxaEVal[Result] := idx; end;
+function CxaExTParam(idx: Integer): Integer;
+begin Result := CxaExNew(cxxeTParam); CxaEVal[Result] := idx; end;
+{ op: the ABI's operator code (pl, ng, ...) }
+function CxaExUnary(const op: AnsiString; a: Integer): Integer;
+begin Result := CxaExNew(cxxeUnary); CxaEOp[Result] := op; CxaEA[Result] := a; end;
+function CxaExBinary(const op: AnsiString; a, b: Integer): Integer;
+begin Result := CxaExNew(cxxeBinary); CxaEOp[Result] := op; CxaEA[Result] := a; CxaEB[Result] := b; end;
+function CxaExCall(fn, args: Integer): Integer;
+begin Result := CxaExNew(cxxeCall); CxaEA[Result] := fn; CxaEList[Result] := args; end;
+function CxaExName(const name: AnsiString; targs: Integer): Integer;
+begin Result := CxaExNew(cxxeName); CxaEOp[Result] := name; CxaEList[Result] := targs; end;
+function CxaExScoped(q: Integer; const name: AnsiString; targs: Integer): Integer;
+begin Result := CxaExNew(cxxeScoped); CxaETy[Result] := q; CxaEOp[Result] := name; CxaEList[Result] := targs; end;
+function CxaExMember(a: Integer; const name: AnsiString; arrow: Boolean): Integer;
+begin Result := CxaExNew(cxxeMember); CxaEA[Result] := a; CxaEOp[Result] := name; CxaEVal[Result] := Ord(arrow); end;
+function CxaExSizeofType(t: Integer): Integer;
+begin Result := CxaExNew(cxxeSizeofT); CxaETy[Result] := t; end;
+function CxaExSizeofExpr(a: Integer): Integer;
+begin Result := CxaExNew(cxxeSizeofE); CxaEA[Result] := a; end;
+{ code: cv (functional / C-style), sc, cc, rc, dc; args: a list of expressions }
+function CxaExCast(const code: AnsiString; t, args: Integer): Integer;
+begin Result := CxaExNew(cxxeCast); CxaEOp[Result] := code; CxaETy[Result] := t; CxaEList[Result] := args; end;
+
+{ the ABI's <operator-name> for a C++ operator token; arity 1 or 2; '' for none }
+function CxaOpCode(const tok: AnsiString; arity: Integer): AnsiString;
+begin
+  Result := '';
+  if arity = 1 then begin
+    if tok = '+' then Result := 'ps' else if tok = '-' then Result := 'ng'
+    else if tok = '&' then Result := 'ad' else if tok = '*' then Result := 'de'
+    else if tok = '~' then Result := 'co' else if tok = '!' then Result := 'nt'
+    else if tok = '++' then Result := 'pp' else if tok = '--' then Result := 'mm';
+    Exit;
+  end;
+  if tok = '+' then Result := 'pl' else if tok = '-' then Result := 'mi'
+  else if tok = '*' then Result := 'ml' else if tok = '/' then Result := 'dv'
+  else if tok = '%' then Result := 'rm' else if tok = '&' then Result := 'an'
+  else if tok = '|' then Result := 'or' else if tok = '^' then Result := 'eo'
+  else if tok = '=' then Result := 'aS' else if tok = '+=' then Result := 'pL'
+  else if tok = '-=' then Result := 'mI' else if tok = '*=' then Result := 'mL'
+  else if tok = '/=' then Result := 'dV' else if tok = '%=' then Result := 'rM'
+  else if tok = '&=' then Result := 'aN' else if tok = '|=' then Result := 'oR'
+  else if tok = '^=' then Result := 'eO' else if tok = '<<' then Result := 'ls'
+  else if tok = '>>' then Result := 'rs' else if tok = '<<=' then Result := 'lS'
+  else if tok = '>>=' then Result := 'rS' else if tok = '==' then Result := 'eq'
+  else if tok = '!=' then Result := 'ne' else if tok = '<' then Result := 'lt'
+  else if tok = '>' then Result := 'gt' else if tok = '<=' then Result := 'le'
+  else if tok = '>=' then Result := 'ge' else if tok = '&&' then Result := 'aa'
+  else if tok = '||' then Result := 'oo' else if tok = ',' then Result := 'cm'
+  else if tok = '->*' then Result := 'pm';
+end;
 function CxaArgLit(t: Integer; v: Int64): Integer;     begin Result := CxaArgNew(cxaLit, t, v); end;
 function CxaArgPackOf(lst: Integer): Integer;          begin Result := CxaArgNew(cxaPack, lst, 0); end;
 function CxaArgTemplate(n: Integer): Integer;          begin Result := CxaArgNew(cxaTmpl, n, 0); end;
@@ -395,11 +501,18 @@ end;
 function CxaMTArgs(lst: Integer): AnsiString; forward;
 function CxaEntityEncoding(n, fnTy: Integer): AnsiString; forward;
 
+function CxaMExpr(e: Integer): AnsiString; forward;
+
 function CxaMArg(a: Integer): AnsiString;
-var t: Integer;
+var t, e: Integer;
 begin
   case CxaArgKind[a] of
     cxaType: Result := CxaMType(CxaArgTy[a]);
+    cxaExpr: begin
+      e := CxaArgTy[a];
+      if (CxaEKind[e] = cxxeLit) or (CxaEKind[e] = cxxeTParam) then Result := CxaMExpr(e)
+      else Result := 'X' + CxaMExpr(e) + 'E';
+    end;
     cxaLit: begin
       t := CxaArgTy[a];
       if CxaArgVal[a] < 0 then Result := 'L' + CxaMType(t) + 'n' + CxaIntStr(-CxaArgVal[a]) + 'E'
@@ -420,6 +533,55 @@ begin
   Result := 'I';
   for i := 0 to CxaListLen(lst) - 1 do Result := Result + CxaMArg(CxaListAt(lst, i));
   Result := Result + 'E';
+end;
+
+function CxaMParamIdx(const pre: AnsiString; idx: Int64): AnsiString;
+begin
+  if idx = 0 then Result := pre + '_' else Result := pre + CxaIntStr(idx - 1) + '_';
+end;
+
+{ <expression> (ABI 5.1.6) }
+function CxaMExpr(e: Integer): AnsiString;
+var i: Integer;
+begin
+  case CxaEKind[e] of
+    cxxeLit:
+      if CxaEVal[e] < 0 then Result := 'L' + CxaMType(CxaETy[e]) + 'n' + CxaIntStr(-CxaEVal[e]) + 'E'
+      else Result := 'L' + CxaMType(CxaETy[e]) + CxaIntStr(CxaEVal[e]) + 'E';
+    cxxeFParam: Result := CxaMParamIdx('fp', CxaEVal[e]);
+    cxxeTParam: Result := CxaMParamIdx('T', CxaEVal[e]);
+    cxxeUnary:  Result := CxaEOp[e] + CxaMExpr(CxaEA[e]);
+    cxxeBinary: Result := CxaEOp[e] + CxaMExpr(CxaEA[e]) + CxaMExpr(CxaEB[e]);
+    cxxeCall: begin
+      Result := 'cl' + CxaMExpr(CxaEA[e]);
+      for i := 0 to CxaListLen(CxaEList[e]) - 1 do Result := Result + CxaMExpr(CxaListAt(CxaEList[e], i));
+      Result := Result + 'E';
+    end;
+    cxxeName: begin
+      Result := CxaSrcName(CxaEOp[e]);
+      if CxaEList[e] >= 0 then Result := Result + CxaMTArgs(CxaEList[e]);
+    end;
+    cxxeScoped: begin
+      Result := 'sr' + CxaMType(CxaETy[e]) + CxaSrcName(CxaEOp[e]);
+      if CxaEList[e] >= 0 then Result := Result + CxaMTArgs(CxaEList[e]);
+    end;
+    cxxeMember: begin
+      if CxaEVal[e] = 1 then Result := 'pt' else Result := 'dt';
+      Result := Result + CxaMExpr(CxaEA[e]) + CxaSrcName(CxaEOp[e]);
+    end;
+    cxxeSizeofT: Result := 'st' + CxaMType(CxaETy[e]);
+    cxxeSizeofE: Result := 'sz' + CxaMExpr(CxaEA[e]);
+    cxxeCast:
+      if CxaListLen(CxaEList[e]) = 1 then
+        Result := CxaEOp[e] + CxaMType(CxaETy[e]) + CxaMExpr(CxaListAt(CxaEList[e], 0))
+      else begin
+        Result := CxaEOp[e] + CxaMType(CxaETy[e]) + '_';
+        for i := 0 to CxaListLen(CxaEList[e]) - 1 do Result := Result + CxaMExpr(CxaListAt(CxaEList[e], i));
+        Result := Result + 'E';
+      end;
+  else
+    Result := '?';
+  end;
 end;
 
 function CxaTagStr(const tags: AnsiString): AnsiString;
@@ -674,6 +836,17 @@ begin
     cxtMemPtr:  Result := 'M' + CxaMType(CxaTSub[t]) + CxaMType(CxaTSub2[t]);
     cxtTParam:  if CxaTSub[t] = 0 then Result := 'T_'
                 else Result := 'T' + CxaIntStr(CxaTSub[t] - 1) + '_';
+    cxtDecltype:
+      case CxaEKind[CxaTSub[t]] of
+        cxxeFParam, cxxeName, cxxeScoped, cxxeMember: Result := 'Dt' + CxaMExpr(CxaTSub[t]) + 'E';
+      else
+        Result := 'DT' + CxaMExpr(CxaTSub[t]) + 'E';
+      end;
+    cxtDepMember: begin
+      Result := 'N' + CxaMType(CxaTSub[t]) + CxaSrcName(CxaTCode[t]);
+      if CxaTList[t] >= 0 then Result := Result + CxaMTArgs(CxaTList[t]);
+      Result := Result + 'E';
+    end;
   else
     Result := '?';
   end;

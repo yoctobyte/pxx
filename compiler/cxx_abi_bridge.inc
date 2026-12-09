@@ -112,6 +112,93 @@ end;
 
 function CxbType(t: Integer): Integer; forward;
 function CxbDeclName(d: Integer): Integer; forward;
+function CxbArgList(l: Integer): Integer; forward;
+
+var
+  { the scope unresolved names in a signature's expressions are looked up
+    in: the parameter scope of the function being mangled }
+  CxbExprScope: Integer = -1;
+
+{ the position of parameter d among its function's parameters }
+function CxbParamIndex(d: Integer): Integer;
+var m: Integer;
+begin
+  Result := 0;
+  m := CtSFirst[CtDScope[d]];
+  while (m >= 0) and (m <> d) do begin
+    if CtDKind[m] = cdkParam then Result := Result + 1;
+    m := CtDNextInScope[m];
+  end;
+end;
+
+{ the ABI expression for AST expression n (a decltype operand or a template
+  argument in a dependent signature) }
+function CxbExpr(n: Integer): Integer;
+var d, k, l, i, t: Integer; op: AnsiString;
+begin
+  Result := -1;
+  case CtNKind[n] of
+    cnkIntLit, cnkCharLit, cnkBoolLit: begin
+      t := CtNType[n];
+      if t < 0 then begin
+        if CtNKind[n] = cnkBoolLit then t := CtTBuiltin[ctbBool]
+        else if CtNKind[n] = cnkCharLit then t := CtTBuiltin[ctbChar]
+        else t := CtTBuiltin[ctbInt];
+      end;
+      Result := CxaExLit(CxbType(t), CtNIVal[n]);
+    end;
+    cnkName: begin
+      if CtNQual[n] = -2 then begin
+        l := -1;
+        if CtNTArgs[n] >= 0 then l := CxbArgList(CtNTArgs[n]);
+        Result := CxaExScoped(CxbType(CtNType2[n]), CtNStr[n], l);
+        Exit;
+      end;
+      d := CtNDecl[n];
+      if (d < 0) and (CtNQual[n] = -1) and (CxbExprScope >= 0) then d := CtLookup(CxbExprScope, CtNStr[n]);
+      if (d >= 0) and (CtDKind[d] = cdkParam) then Result := CxaExFParam(CxbParamIndex(d))
+      else if (d >= 0) and (CtDKind[d] = cdkTValueParm) then Result := CxaExTParam(CtDIndex[d])
+      else begin
+        l := -1;
+        if CtNTArgs[n] >= 0 then l := CxbArgList(CtNTArgs[n]);
+        Result := CxaExName(CtNStr[n], l);
+      end;
+    end;
+    cnkUnary, cnkBinary: begin
+      if CtNKind[n] = cnkUnary then op := CxaOpCode(CtNOp[n], 1) else op := CxaOpCode(CtNOp[n], 2);
+      if op = '' then begin CxbErr := 'operator ' + CtNOp[n] + ' in an expression'; op := '?'; end;
+      { a prefix ++/-- is written with a _ }
+      if (CtNKind[n] = cnkUnary) and ((op = 'pp') or (op = 'mm')) and (CtNIVal[n] <> 1) then op := op + '_';
+      if CtNKind[n] = cnkUnary then Result := CxaExUnary(op, CxbExpr(CtNA[n]))
+      else Result := CxaExBinary(op, CxbExpr(CtNA[n]), CxbExpr(CtNB[n]));
+    end;
+    cnkCall: begin
+      i := 0; k := CtNKid[n];
+      while k >= 0 do begin i := i + 1; k := CtNNext[k]; end;
+      l := CxaList(i);
+      i := 0; k := CtNKid[n];
+      while k >= 0 do begin CxaListSet(l, i, CxbExpr(k)); i := i + 1; k := CtNNext[k]; end;
+      Result := CxaExCall(CxbExpr(CtNA[n]), l);
+    end;
+    cnkMember: Result := CxaExMember(CxbExpr(CtNA[n]), CtNStr[n], CtNIVal[n] = 1);
+    cnkSizeof:
+      if CtNA[n] >= 0 then Result := CxaExSizeofExpr(CxbExpr(CtNA[n]))
+      else Result := CxaExSizeofType(CxbType(CtNType2[n]));
+    cnkCast: begin
+      case CtNIVal[n] of
+        1: op := 'sc'; 2: op := 'cc'; 3: op := 'rc'; 4: op := 'dc';
+      else
+        op := 'cv';
+      end;
+      l := CxaList(1); CxaListSet(l, 0, CxbExpr(CtNA[n]));
+      Result := CxaExCast(op, CxbType(CtNType[n]), l);
+    end;
+    cnkTypeExpr: Result := CxaExSizeofType(CxbType(CtNType2[n]));   { not reached in a valid signature }
+  else
+    CxbErr := 'expression kind ' + CxaIntStr(CtNKind[n]) + ' in a signature';
+    Result := CxaExName('?', -1);
+  end;
+end;
 
 function CxbTypeList(l: Integer): Integer;
 var i: Integer;
@@ -128,7 +215,13 @@ begin
     a := CtListAt(l, i);
     case CtAKind[a] of
       1: r := CxaArgType(CxbType(CtAType[a]));
-      2: if CtADecl[a] >= 0 then begin
+      2: if (CtADecl[a] >= 0) and (CtDKind[CtADecl[a]] = cdkTValueParm) then
+           r := CxaArgExpr(CxaExTParam(CtDIndex[CtADecl[a]]))
+         else if (CtADecl[a] < 0) and (CtANode[a] >= 0) and (CtNKind[CtANode[a]] <> cnkIntLit) and
+                 (CtNKind[CtANode[a]] <> cnkBoolLit) and (CtNKind[CtANode[a]] <> cnkCharLit) then
+           { an expression in a dependent signature: X...E }
+           r := CxaArgExpr(CxbExpr(CtANode[a]))
+         else if CtADecl[a] >= 0 then begin
            { a value naming an entity: &f, &v (a reference parameter binds without &) }
            if CtDKind[CtADecl[a]] = cdkFunc then r := CxaArgAddrOf(CxbDeclName(CtADecl[a]), CxbType(CtDType[CtADecl[a]]))
            else r := CxaArgAddrOf(CxbDeclName(CtADecl[a]), -1);
@@ -165,6 +258,18 @@ begin
     ctkClass, ctkEnum: r := CxaTyNamed(CxbDeclName(CtTDecl[t]));
     ctkMemPtr: r := CxaTyMemPtr(CxbType(CtTSub2[t]), CxbType(CtTSub[t]));
     ctkTParam: r := CxaTyTParam(CtDIndex[CtTDecl[t]]);
+    ctkDecltype: r := CxaTyDecltype(CxbExpr(CtTN[t]));
+    ctkDependent: begin
+      { typename Q::name: a member of a class name is a nested name; of a
+        template parameter or decltype, N <Q> <name> E }
+      r := CxbType(CtTSub[t]);
+      if CxaTKind[r] = cxtNamed then begin
+        r := CxaName(CxaTSub[r], cxnClass, CtTName[t]);
+        if CtTList[t] >= 0 then CxaNameArgs(r, CxbArgList(CtTList[t]));
+        r := CxaTyNamed(r);
+      end else if CtTList[t] >= 0 then r := CxaTyDependent(r, CtTName[t], CxbArgList(CtTList[t]))
+      else r := CxaTyDependent(r, CtTName[t], -1);
+    end;
     ctkSpecial: begin
       r := CxaName(CxaNParent[CxbDeclName(CtTDecl[t])], cxnClass, CtDName[CtTDecl[t]]);
       CxaNTags[r] := CxaNTags[CxbDeclName(CtTDecl[t])];
@@ -309,7 +414,9 @@ begin
       n := CxaName(CxaNParent[n], cxnRaw, Copy(CxaNIdent[n], 1, 1) + variant);
     end;
     pat := CxbPatternOf(d);
+    CxbExprScope := CtDInner[pat];
     ft := CxbType(CtDType[pat]);
+    CxbExprScope := -1;
     Result := CxaMangleFunc(n, CxaTList[ft], CxaTSub[ft], CxaTCV[ft], CxaTRefQ[ft], CxaTVariadic[ft]);
   end else
     Result := CxaMangleVar(n, CxbType(CtDType[d]));

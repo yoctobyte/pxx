@@ -20663,6 +20663,16 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cxx_sfinae: g++ absent, NOT verified ==="; \
 	fi
+	@# C++17 mangling of dependent signatures (compiler/cxx_abi.inc expressions, cxx_abi_bridge.inc): decltype, typename Q::name, expressions in template arguments; each symbol one g++ emits
+	./$(COMPILER) test/cpp17/cxx_dependent_mangle.pas $(TESTTMP)/cxx_dependent_mangle > /dev/null
+	$(TESTTMP)/cxx_dependent_mangle | diff -u test/cpp17/cxx_dependent_mangle.expected -
+	@if g++ -std=c++17 -c -o $(TESTTMP)/cxx_dependent_mangle_gxx.o test/cpp17/cxx_dependent_mangle_oracle.cpp 2>/dev/null; then \
+	  nm --defined-only $(TESTTMP)/cxx_dependent_mangle_gxx.o | awk '{print $$3}' | LC_ALL=C sort -u > $(TESTTMP)/cxx_dependent_mangle_gxx.syms; \
+	  grep -v '^refused' test/cpp17/cxx_dependent_mangle.expected | LC_ALL=C sort -u > $(TESTTMP)/cxx_dependent_mangle_ours.syms; \
+	  tools/expect_same.sh cxx_dependent_mangle_g++ "$$(LC_ALL=C comm -12 $(TESTTMP)/cxx_dependent_mangle_ours.syms $(TESTTMP)/cxx_dependent_mangle_gxx.syms | wc -l)" "14" || exit 1; \
+	else \
+	  echo "=== cxx_dependent_mangle: g++ absent, NOT verified ==="; \
+	fi
 	@# static members and namespaces, equal to g++
 	./$(COMPILER) test/cpp_static_namespace.cpp $(TESTTMP)/cpp_statns > /dev/null
 	@if g++ -w -o $(TESTTMP)/cpp_statns_gxx test/cpp_static_namespace.cpp 2>/dev/null; then \
