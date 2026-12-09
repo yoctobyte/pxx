@@ -561,6 +561,7 @@ end;
 { the instantiated counterpart of the pattern scope CxiNode is in }
 function CxiCurMapped: Integer; forward;
 function CxiDecltypeIsolated(node: Integer): Integer; forward;
+function CxiInside(s: Integer): Boolean; forward;
 function CxiNode(n: Integer): Integer; forward;
 
 { the scope names of the innermost template context are looked up from:
@@ -667,7 +668,13 @@ begin
       { decltype(e) in a body being instantiated: e under the arguments,
         its type once it is no longer dependent
         (is_pointer<decltype(std::__niter_base(__first))>) }
-      if CxiInBody > 0 then begin
+      { ...unless it was written outside that body: another function's
+        trailing return type met while deducing a call in the body
+        (vector's std::__niter_base(it)), a class's member alias
+        (__is_destructible_impl's decltype(__test<_Tp>(0))). Those are
+        under their own template's arguments, not the body's maps. }
+      if (CxiInBody > 0) and not ((CpDecltypeScopeOf(CtTN[t]) >= 0) and
+         not CxiInside(CpDecltypeScopeOf(CtTN[t]))) then begin
         a := CxiNode(CtTN[t]);
         r := -1;
         if Assigned(CxtDecltypeOf) then r := CxtDecltypeOf(a, CxiCurMapped);
@@ -2312,7 +2319,7 @@ begin
 end;
 
 function CxiDecltypeIsolated0(node: Integer): Integer;
-var sNode, sScope, sDecl: TCxtIntArr; sOld, sNew, sSpec, sPackN, sCur, sIdx, sBase, a: Integer; sFail: Boolean;
+var sNode, sScope, sDecl: TCxtIntArr; sOld, sNew, sSpec, sPackN, sCur, sIdx, sBase, a, ps, m: Integer; sFail: Boolean;
     sPackName: array of AnsiString; sPackCount: array of Integer;
 begin
   sNode := CxiNodeMap; sScope := CxiScopeMap; sDecl := CxiDeclMap;
@@ -2324,10 +2331,25 @@ begin
   CxiOldPS := -1; CxiNewPS := -1; CxiSpec := -1; CxiPackN := 0; CxtPackIdx := -1;
   CxiCurScope := CxiBaseScope;
   CxiBaseScope := -1;
+  { a function template's trailing return type (decltype(mk(it))): its
+    parameters typed under the arguments, as the body would see them }
+  ps := -1;
+  if (CxiCurScope >= 0) and (CtSKind[CxiCurScope] = cskFunc) then begin
+    CxiOldPS := CxiCurScope;
+    CxiNewPS := CtScope(cskFunc, CtSParent[CxiCurScope], -1);
+    CtSOwner[CxiNewPS] := CtSOwner[CxiCurScope];
+    m := CtSFirst[CxiCurScope];
+    while m >= 0 do begin
+      if CxiMapAt(CxiDeclMap, m) < 0 then CxiCloneDecl(m, CxiNewPS);
+      m := CtDNextInScope[m];
+    end;
+    ps := CxiNewPS;
+  end;
   a := CxiNode(node);
   sFail := CxtProbeFailed; CxtProbeFailed := False;
   CxtProbe := CxtProbe + 1;
-  Result := CxtDecltypeOf(a, CxiCurScope);
+  if ps >= 0 then Result := CxtDecltypeOf(a, ps)
+  else Result := CxtDecltypeOf(a, CxiCurScope);
   CxtProbe := CxtProbe - 1;
   if CxtProbeFailed then begin Result := -1; CxtSubstFailed := True; end;
   CxtProbeFailed := sFail;
