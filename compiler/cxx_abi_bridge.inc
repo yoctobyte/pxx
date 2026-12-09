@@ -337,11 +337,15 @@ begin
   end;
 end;
 
+{ a function's parameter types: a parameter's top-level cv is not part of
+  the function's type ([dcl.fct]/5), so it is not mangled:
+  _List_node_base::_M_hook(_List_node_base* const) is _M_hookEPS0_ in
+  libstdc++.so, not ..EKPS0_ }
 function CxbTypeList(l: Integer): Integer;
 var i: Integer;
 begin
   Result := CxaList(CtListLen(l));
-  for i := 0 to CtListLen(l) - 1 do CxaListSet(Result, i, CxbType(CtListAt(l, i)));
+  for i := 0 to CtListLen(l) - 1 do CxaListSet(Result, i, CxbType(CtUnqual(CtListAt(l, i))));
 end;
 
 function CxbArgList(l: Integer): Integer;

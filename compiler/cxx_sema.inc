@@ -1689,6 +1689,8 @@ begin
   Result := n;
 end;
 
+procedure CxsAssign(n: Integer); forward;
+
 procedure CxsCall(n: Integer);
 var callee, args, cands, f, obj, k, cls, ft, first, m: Integer; name: AnsiString;
 begin
@@ -1698,6 +1700,33 @@ begin
         (CtNB[CtNA[n]] >= 0) do
     CtNA[n] := CtNB[CtNA[n]];
   callee := CtNA[n];
+  { Base::operator=(x) where Base declares none: its implicit copy/move
+    assignment, the built-in one on the Base subobject,
+    static_cast<Base &>(*this) = x (std::list's _List_size::operator=) }
+  if (CtNKind[callee] = cnkName) and (CtNStr[callee] = 'operator=') and (CtNQual[callee] >= 0) and
+     (CxsThisCls >= 0) and (CtNKid[n] >= 0) and (CtNNext[CtNKid[n]] < 0) then
+  begin
+    cls := CtSOwner[CtNQual[callee]];
+    if (cls >= 0) and ((CtDKind[cls] = cdkClass) or (CtDKind[cls] = cdkUnion)) and
+       (CpLookupIn(CtNQual[callee], 'operator=') < 0) then
+    begin
+      k := CtNode(cnkThis, CtNTok[callee]);
+      m := CtNode(cnkUnary, CtNTok[callee]);
+      CtNOp[m] := '*';
+      CtNA[m] := k;
+      k := CtNode(cnkCast, CtNTok[callee]);
+      CtNIVal[k] := 1;
+      CtNType[k] := CtTyLRef(CtTyClass(cls));
+      CtNA[k] := m;
+      CtNKind[n] := cnkAssign;
+      CtNOp[n] := '=';
+      CtNA[n] := k;
+      CtNB[n] := CtNKid[n];
+      CtNKid[n] := -1;
+      CxsAssign(n);
+      Exit;
+    end;
+  end;
   { a builtin-free `T(args)` reaches here only as a cast; callee first }
   k := CtNKid[n];
   while k >= 0 do
