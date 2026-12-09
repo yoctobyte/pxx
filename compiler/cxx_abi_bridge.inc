@@ -450,7 +450,7 @@ begin
 end;
 
 function CxbType(t: Integer): Integer;
-var r: Integer;
+var r, dn: Integer;
 begin
   CxbGrow;
   r := CxbMemoGet(CxbTypeMemo, t);
@@ -495,8 +495,13 @@ begin
       else r := CxaTyDependent(r, CtTName[t], -1);
     end;
     ctkSpecial: begin
-      r := CxaName(CxaNParent[CxbDeclName(CtTDecl[t])], cxnClass, CtDName[CtTDecl[t]]);
-      CxaNTags[r] := CxaNTags[CxbDeclName(CtTDecl[t])];
+      { the call first: CxaNParent[CxbDeclName(..)] read the array's
+        address before the call, which can grow (reallocate) it, so the
+        parent came from freed memory: a garbage name, then a segfault
+        mangling it (gcc lto-cgraph.cc, int_hash) }
+      dn := CxbDeclName(CtTDecl[t]);
+      r := CxaName(CxaNParent[dn], cxnClass, CtDName[CtTDecl[t]]);
+      CxaNTags[r] := CxaNTags[dn];
       CxaNameArgs(r, CxbTmplArgList(CtTDecl[t], CtTList[t]));
       r := CxaTyNamed(r);
     end;
@@ -1093,15 +1098,21 @@ begin
 end;
 
 function CxbDSize(cls: Integer): Integer;
+var c: Integer;
 begin
   Result := -1;
   if not CxbLayout(cls) then Exit;
-  if CtDKind[cls] = cdkUnion then Result := CtDIVal[cls] else Result := CxaCDSize[CxbClass(cls)];
+  if CtDKind[cls] = cdkUnion then Result := CtDIVal[cls]
+  else begin c := CxbClass(cls); Result := CxaCDSize[c]; end;   { the call first: it may grow CxaCDSize }
 end;
 
 function CxbHasVptr(cls: Integer): Boolean;
+var c: Integer;
 begin
-  Result := (CtDKind[cls] <> cdkUnion) and CxbLayout(cls) and CxaCDynamic[CxbClass(cls)];
+  Result := False;
+  if (CtDKind[cls] = cdkUnion) or not CxbLayout(cls) then Exit;
+  c := CxbClass(cls);   { the call first: it may grow CxaCDynamic }
+  Result := CxaCDynamic[c];
 end;
 
 function CxbVBaseOffset(cls, vb: Integer): Integer;

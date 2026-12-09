@@ -1412,7 +1412,8 @@ begin
   Result := False;
   if t < 0 then Exit;
   if (CtTKind[t] = ctkPtr) or CtIsRef(t) then t := CtTSub[t];
-  Result := CtTKind[CxsResolveT(CtUnqual(t))] = ctkFunc;
+  t := CxsResolveT(CtUnqual(t));   { first: it may make types, growing CtTKind }
+  Result := CtTKind[t] = ctkFunc;
 end;
 
 { two function types the same for [over.over]: return and parameter types
