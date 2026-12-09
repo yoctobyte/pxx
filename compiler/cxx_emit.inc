@@ -1373,6 +1373,9 @@ procedure CxgVarDecl(n: Integer);
 var d, t, i, cls, ec, e: Integer; nm, st, pt, s: AnsiString; cnt, k: Int64;
 begin
   d := CtNDecl[n];
+  { a block-scope typedef names a type, not an object: nothing to emit (its
+    uses print the type itself) }
+  if CtDKind[d] = cdkTypedef then Exit;
   t := CtDType[d];
   i := CtNA[n];
   nm := CxgLocalName(d);

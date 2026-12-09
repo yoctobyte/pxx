@@ -2651,7 +2651,12 @@ begin
   cls := CxsClassOf(CtUnqual(t));
   if CtIsRef(t) then
   begin
-    if i < 0 then begin CxsError(-1, 'a reference without an initializer'); Exit; end;
+    if i < 0 then
+    begin
+      if (tok >= 0) and (CxtProbe = 0) then CpP := tok;
+      CxsError(-1, 'a reference without an initializer');
+      Exit;
+    end;
     if (CtNKind[i] = cnkInitList) and (CtNKid[i] >= 0) and (CtNNext[CtNKid[i]] < 0) then i := CtNKid[i];
     Result := i;
     CxsExpr(i);
@@ -2728,6 +2733,15 @@ procedure CxsVarDecl(n: Integer);
 var d: Integer;
 begin
   d := CtNDecl[n];
+  { a block-scope typedef shares the declarator path, so it arrives here too:
+    resolve its type, but it has no object to initialize (a reference
+    typedef stopped as "a reference without an initializer": libstdc++'s
+    __fill_a1 `typedef ... const _Tp& ... _Up;`) }
+  if CtDKind[d] = cdkTypedef then
+  begin
+    CtDType[d] := CxsResolveT(CtDType[d]);
+    Exit;
+  end;
   CtNA[n] := CxsInit(d, CtNIVal[n], CtNA[n], CtNTok[n]);
   if (CtNA[n] >= 0) and (CtDBody[d] >= 0) then CtDBody[d] := CtNA[n];
 end;
