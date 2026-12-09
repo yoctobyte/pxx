@@ -4885,6 +4885,27 @@ begin
         recId := SymTR[ASTIVal[ASTLeft[node]]].PtrBaseRec;
       end;
     end
+    { `*f()` where f returns a T**: the same question asked of a CALL, whose
+      proc row records the depth the variable's SymTR does above. It fell to
+      the 1-byte default, so `*f() - *g()` was the BYTE distance: libstdc++'s
+      iterator difference `__lhs.base() - __rhs.base()` (base() returns
+      `T *const &`, which the C++ frontend emits as `*base(&it)`) gave 12 for
+      three ints, and every growing std::vector wrote its new element past
+      the new buffer.
+      bug-c-pointer-difference-of-dereferenced-calls-is-in-bytes }
+    else if CProgramMode and (ASTLeft[node] >= 0) and
+            ((ASTKind[ASTLeft[node]] = AN_CALL) or (ASTKind[ASTLeft[node]] = AN_CALL_IND)) and
+            (ASTIVal[ASTLeft[node]] >= 0) and
+            (ProcRetPtrDepth[ASTIVal[ASTLeft[node]]] >= 2) then
+    begin
+      if ProcRetPtrDepth[ASTIVal[ASTLeft[node]]] > 2 then
+        elemTk := tyPointer
+      else
+      begin
+        elemTk := IntToTypeKind(ProcRetPtrBaseTk[ASTIVal[ASTLeft[node]]]);
+        recId := ProcRetPtrBaseRec[ASTIVal[ASTLeft[node]]];
+      end;
+    end
     { `*(T **)e` -- the same question asked of a CAST, whose alias row carries
       the depth the variable's SymTR does above. It fell to the 1-byte default,
       so `(*(void ***)e)[2]` read 2 bytes past the table instead of 16: the

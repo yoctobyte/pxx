@@ -24146,6 +24146,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/cpreproc_macro_comment_continuation_b22926; tools/expect_same.sh cpreproc_macro_comment_continuation_b22926-rc "$$?" "42"
 	./$(COMPILER) test/cpreproc_objlike_fn_join.c $(TESTTMP)/cpreproc_objlike_fn_join26
 	$(TESTTMP)/cpreproc_objlike_fn_join26; tools/expect_same.sh cpreproc_objlike_fn_join26-rc "$$?" "42"
+	./$(COMPILER) test/c_ptrdiff_of_deref_call.c $(TESTTMP)/c_ptrdiff_of_deref_call26
+	$(TESTTMP)/c_ptrdiff_of_deref_call26; tools/expect_same.sh c_ptrdiff_of_deref_call26-rc "$$?" "42"
 	./$(COMPILER) test/cfield_ptrcast_index_b230.c $(TESTTMP)/cfield_ptrcast_index_b23026
 	$(TESTTMP)/cfield_ptrcast_index_b23026; tools/expect_same.sh cfield_ptrcast_index_b23026-rc "$$?" "42"
 	./$(COMPILER) test/ccompound_literal_scalar_b368.c $(TESTTMP)/ccompound_literal_scalar_b36826
