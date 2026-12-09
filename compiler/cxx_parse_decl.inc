@@ -844,6 +844,16 @@ begin
   isDef := CpIs('{') or (CpIs(':') and (CtSKind[CpScope] <> cskClass) or (CpIs(':') and (CpPeek(1) <> ':') and
            ((CpPeek(1) = 'public') or (CpPeek(1) = 'private') or (CpPeek(1) = 'protected') or
             (CpPeek(1) = 'virtual') or CpStartsTypeAfterColon)));
+  if (prim >= 0) and not isDef and (CtSKind[CpScope] <> cskTemplate) then
+  begin
+    { an elaborated type specifier outside any template header only names
+      the specialization (gcc's generated gt-ipa-modref.h: `struct
+      fast_function_summary<modref_summary*,va_gc> * x`). Declared as a new
+      empty specialization it replaced the instance, and the class lost its
+      constructors. }
+    Result := CtTySpecial(prim, args);
+    Exit;
+  end;
   if (prim >= 0) and not isDef and ((sp.Store and cpsFriend) <> 0) then
   begin
     { `friend class X<T>;` only names a specialization }
