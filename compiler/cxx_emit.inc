@@ -2411,7 +2411,20 @@ begin
   begin
     if i < 0 then
     begin
-      CxgGlobals := CxgGlobals + 'extern ' + CxgDeclarator(t, nm) + ';' + #10;
+      { like an undefined function: one a header declares binds to the
+        library the header is named after (`stdout` to libc, `std::cout`
+        to libstdc++.so.6); the program's own stays unmarked }
+      if (CtDTok[d] >= 0) and (CxTokFile[CtDTok[d]] <> 0) then
+      begin
+        if CxgIsCLinkage(d) then
+          CxgGlobals := CxgGlobals + '# 1 "' + CxFiles[CxTokFile[CtDTok[d]]] + '"' + #10
+        else
+          CxgGlobals := CxgGlobals + '# 1 "stdc++.h"' + #10;
+        CxgGlobals := CxgGlobals + 'extern ' + CxgDeclarator(t, nm) + ';' + #10 +
+                      '# 1 "' + CxFiles[0] + '"' + #10;
+      end
+      else
+        CxgGlobals := CxgGlobals + 'extern ' + CxgDeclarator(t, nm) + ';' + #10;
       Exit;
     end;
   end;

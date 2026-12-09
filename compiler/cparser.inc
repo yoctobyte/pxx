@@ -17005,7 +17005,12 @@ var cands: array of AnsiString; nc, i, j, al: Integer; soname, path: AnsiString;
   procedure AddCand(const so: AnsiString);
   var k: Integer;
   begin
-    if (so = '') or CaseEqual(so, 'libc.so.6') or CaseEqual(so, 'libm.so.6') then Exit;
+    if so = '' then Exit;
+    { libc's state is crtl's (errno, stdout): never imported from glibc. A
+      C++ program is the exception: it runs on libstdc++ and calls glibc's
+      stdio, so its `stdout` must be glibc's object too (claude-dupwt,
+      bug-c-cxx17-self-referential-macro-and-glibc-stdout) }
+    if (CaseEqual(so, 'libc.so.6') or CaseEqual(so, 'libm.so.6')) and not CSourceIsCxx then Exit;
     for k := 0 to nc - 1 do if cands[k] = so then Exit;
     if nc >= Length(cands) then SetLength(cands, 2 * nc + 4);
     cands[nc] := so;
@@ -17024,6 +17029,7 @@ begin
     if (ExternalProc[i] >= 0) and (ProcLibrary[ExternalProc[i]] >= 0) then
       AddCand(Strs[ProcLibrary[ExternalProc[i]]].Text);
   if CSourceIsCxx then AddCand('libstdc++.so.6');
+  if CSourceIsCxx then AddCand('libc.so.6');   { glibc's stdout, stderr, environ }
   for i := 0 to nc - 1 do
   begin
     if not LdCacheNativePathFor(cands[i], path) then Continue;

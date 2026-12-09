@@ -351,6 +351,9 @@ begin
     c := CxSrc[i];
     if c = #10 then begin Inc(line); Inc(i); atBol := True; Continue; end;
     if (c = ' ') or (c = #9) or (c = #13) or (c = #12) or (c = #11) then begin Inc(i); Continue; end;
+    { the preprocessor's markers: #1 paints a name never to re-expand
+      (`#define stdout stdout`), #2 keeps two tokens from pasting }
+    if (c = #1) or (c = #2) then begin Inc(i); Continue; end;
     if atBol and (c = '#') then
     begin
       st := i;
