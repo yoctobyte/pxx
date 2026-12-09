@@ -409,7 +409,10 @@ begin
         for i := 0 to CtListLen(l) - 1 do
         begin
           c := CtListAt(l, i);
-          if (CtAKind[c] = 1) and (CtTKind[CtAType[c]] = ctkDependent) and
+          { also decltype(e) of a local: `W<decltype(f)>::value` (the
+            std::function probe, through a lambda's type) }
+          if (CtAKind[c] = 1) and ((CtTKind[CtAType[c]] = ctkDependent) or
+                                   (CtTKind[CtAType[c]] = ctkDecltype)) and
              (CxsResolveT(CtAType[c]) <> CtAType[c]) then
           begin
             if nl = l then

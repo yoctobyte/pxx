@@ -39,6 +39,11 @@ struct acc {
 };
 auto fr(nd *node) -> decltype(node->v) { return node->v; }
 
+// decltype of a local as a template argument (the std::function probe)
+template <class T> struct W { static const int value = 7; };
+template <class T> struct Z { static const int value = sizeof(T); };
+struct S2 { int a; long b; };
+
 int main() {
   loop a, b;
   a.num = 5;
@@ -51,5 +56,9 @@ int main() {
   y.v = 7;
   x.m_children[1] = &y;
   printf("%d %d\n", acc::child(&x, 1)->v, fr(&y));
+  S2 sf{1, 2};
+  using L2 = decltype(sf);
+  auto lam = [](int q) { return q; };
+  printf("%d %d %d %d\n", W<L2>::value, W<decltype(sf)>::value, Z<decltype(sf)>::value, Z<decltype(lam)>::value);
   return 0;
 }
