@@ -62,6 +62,15 @@ var
   { >= 0: an unanalysed name in a folded template argument is looked up
     from this scope (a specialization's FLEXIBLE_PRECISION) }
   CxtFoldScope: Integer = -1;
+  CxtSubstDepth: Integer = 0;
+  { > 0: sema errors only mark CxtProbeFailed (a decltype tried in isolation) }
+  CxtProbe: Integer = 0;
+  CxtProbeFailed: Boolean = False;
+  CxtRibActive: array of Integer;       { classes whose decltype bases are being resolved }
+  CxtRibActiveN: Integer = 0;
+  CxiDtActive: array of Integer;        { decltype nodes being evaluated in isolation }
+  CxiDtActiveN: Integer = 0;
+  CxtTmplClassMemo: array of Integer;   { template scope -> its class's inner scope (-2 unknown) }
   { the binding stack: parameter lists and their argument lists }
   CxtCtxN: Integer = 0;
   { the binding stack below this is hidden: a class instance's members see
@@ -554,8 +563,21 @@ function CxiCurMapped: Integer; forward;
 function CxiDecltypeIsolated(node: Integer): Integer; forward;
 function CxiNode(n: Integer): Integer; forward;
 
+function CxtSubstType0(t: Integer): Integer; forward;
+
+{ substitution nests through aliases, packs and instances; past a depth
+  no real program reaches (g++ stops at 900 instantiations) it fails as a
+  substitution failure instead of overflowing the stack }
 function CxtSubstType(t: Integer): Integer;
-var a, r: Integer;
+begin
+  if CxtSubstDepth >= 600 then begin CxtSubstFailed := True; Result := t; Exit; end;
+  CxtSubstDepth := CxtSubstDepth + 1;
+  Result := CxtSubstType0(t);
+  CxtSubstDepth := CxtSubstDepth - 1;
+end;
+
+function CxtSubstType0(t: Integer): Integer;
+var a, r, i: Integer;
 begin
   Result := t;
   if t < 0 then Exit;
@@ -609,6 +631,47 @@ begin
       end else if (CxiBaseScope >= 0) and Assigned(CxtDecltypeOf) then begin
         r := CxiDecltypeIsolated(CtTN[t]);
         if r >= 0 then Result := CtTyCv(r, CtTCv[t] or CtTCv[r]);
+      end else if Assigned(CxtDecltypeOf) and (CxtCtxN > CxtCtxBase) and
+                  (CxtCtxArgs[CxtCtxN - 1] >= 0) and not CxtArgsDependent(CxtCtxArgs[CxtCtxN - 1]) and
+                  (CtListLen(CxtCtxParams[CxtCtxN - 1]) > 0) then begin
+        { a class member's or a partial specialization argument's decltype
+          (__is_allocator's void_t<decltype(declval<_Alloc&>().allocate(n))>):
+          under the arguments, its names looked up from the template's }
+        a := CxiBaseScope;
+        if CxtFoldScope >= 0 then CxiBaseScope := CxtFoldScope
+        else begin
+          { the template's parameter scope; a class template's members are
+            looked up from inside the class (its bases' _S_test) }
+          CxiBaseScope := CtDScope[CtListAt(CxtCtxParams[CxtCtxN - 1], 0)];
+          r := CxiBaseScope;
+          if (r >= 0) and (CtSKind[r] = cskTemplate) and (CtSOwner[r] >= 0) then begin
+            r := CtSOwner[r];
+            if (CtDKind[r] = cdkTemplate) and (CtDPattern[r] >= 0) and (CtDInner[CtDPattern[r]] >= 0) then
+              CxiBaseScope := CtDInner[CtDPattern[r]]
+            else if (CtDKind[r] = cdkClass) and (CtDInner[r] >= 0) then CxiBaseScope := CtDInner[r];
+          end else if (r >= 0) and (CtSKind[r] = cskTemplate) then begin
+            { a partial specialization's scope has no owner: its class is
+              the one declared in it }
+            if r >= Length(CxtTmplClassMemo) then begin
+              i := Length(CxtTmplClassMemo);
+              SetLength(CxtTmplClassMemo, r + 256);
+              while i < Length(CxtTmplClassMemo) do begin CxtTmplClassMemo[i] := -2; i := i + 1; end;
+            end;
+            if CxtTmplClassMemo[r] = -2 then begin
+              CxtTmplClassMemo[r] := -1;
+              for i := 0 to CtDN - 1 do
+                if (CtDScope[i] = r) and ((CtDKind[i] = cdkClass) or (CtDKind[i] = cdkUnion)) and (CtDInner[i] >= 0) then begin
+                  CxtTmplClassMemo[r] := CtDInner[i]; Break;
+                end;
+            end;
+            if CxtTmplClassMemo[r] >= 0 then CxiBaseScope := CxtTmplClassMemo[r];
+          end;
+        end;
+        if CxiBaseScope >= 0 then begin
+          r := CxiDecltypeIsolated(CtTN[t]);
+          if r >= 0 then Result := CtTyCv(r, CtTCv[t] or CtTCv[r]);
+        end;
+        CxiBaseScope := a;
       end;
     ctkDependent: begin
       a := CxtSubstType(CtTSub[t]);
@@ -1731,10 +1794,27 @@ end;
   resolved under its own arguments. The instance may have been made while
   parsing, before sema could type an expression; sema calls this before
   looking into the class (CxsPrepClass), as does member lookup here. }
+procedure CxtResolveInstanceBases0(cls: Integer); forward;
+
+{ guarded: resolving a base can look a member up in cls itself
+  (__and_<...>), which must not start over }
 procedure CxtResolveInstanceBases(cls: Integer);
+var i: Integer;
+begin
+  for i := 0 to CxtRibActiveN - 1 do
+    if CxtRibActive[i] = cls then Exit;
+  if CxtRibActiveN >= Length(CxtRibActive) then SetLength(CxtRibActive, CxtRibActiveN + 16);
+  CxtRibActive[CxtRibActiveN] := cls; CxtRibActiveN := CxtRibActiveN + 1;
+  CxtResolveInstanceBases0(cls);
+  CxtRibActiveN := CxtRibActiveN - 1;
+end;
+
+procedure CxtResolveInstanceBases0(cls: Integer);
 var tmpl, pat, l, i, b, t, pushed: Integer;
 begin
   if (cls < 0) or not Assigned(CxtDecltypeOf) then Exit;
+  { an instance inside another pattern (__or_<_Bn...>): nothing to resolve yet }
+  if (CtDTArgs[cls] >= 0) and CxtArgsDependent(CtDTArgs[cls]) then Exit;
   l := CtDBases[cls];
   if l < 0 then Exit;
   tmpl := CtDPattern[cls];
@@ -2011,8 +2091,29 @@ end;
   base): e cloned under the context with fresh maps, its type from sema;
   the instantiation state of any body in progress is kept aside. -1 when
   it can't be resolved. }
+function CxiDecltypeIsolated0(node: Integer): Integer; forward;
+
+{ guarded: a decltype whose evaluation comes back to itself (an instance
+  needing its own member's type) is left for later, not recursed into }
 function CxiDecltypeIsolated(node: Integer): Integer;
-var sNode, sScope, sDecl: TCxtIntArr; sOld, sNew, sSpec, sPackN, sCur, sIdx, sBase, a: Integer;
+var i: Integer;
+begin
+  Result := -1;
+  { only under known arguments: an instance made inside another pattern
+    (__or_<_Bn...>) has its parameters for arguments, and its decltype
+    would expand a pack into itself }
+  if (CxtCtxN > 0) and (CxtCtxArgs[CxtCtxN - 1] >= 0) and CxtArgsDependent(CxtCtxArgs[CxtCtxN - 1]) then Exit;
+  for i := 0 to CxiDtActiveN - 1 do
+    if CxiDtActive[i] = node then Exit;
+  if CxiDtActiveN >= 12 then Exit;   { nested through clones, whose node ids differ }
+  if CxiDtActiveN >= Length(CxiDtActive) then SetLength(CxiDtActive, 64);
+  CxiDtActive[CxiDtActiveN] := node; CxiDtActiveN := CxiDtActiveN + 1;
+  Result := CxiDecltypeIsolated0(node);
+  CxiDtActiveN := CxiDtActiveN - 1;
+end;
+
+function CxiDecltypeIsolated0(node: Integer): Integer;
+var sNode, sScope, sDecl: TCxtIntArr; sOld, sNew, sSpec, sPackN, sCur, sIdx, sBase, a: Integer; sFail: Boolean;
     sPackName: array of AnsiString; sPackCount: array of Integer;
 begin
   sNode := CxiNodeMap; sScope := CxiScopeMap; sDecl := CxiDeclMap;
@@ -2025,7 +2126,12 @@ begin
   CxiCurScope := CxiBaseScope;
   CxiBaseScope := -1;
   a := CxiNode(node);
+  sFail := CxtProbeFailed; CxtProbeFailed := False;
+  CxtProbe := CxtProbe + 1;
   Result := CxtDecltypeOf(a, CxiCurScope);
+  CxtProbe := CxtProbe - 1;
+  if CxtProbeFailed then begin Result := -1; CxtSubstFailed := True; end;
+  CxtProbeFailed := sFail;
   CxiNodeMap := sNode; CxiScopeMap := sScope; CxiDeclMap := sDecl;
   CxiOldPS := sOld; CxiNewPS := sNew; CxiSpec := sSpec; CxiPackN := sPackN; CxiCurScope := sCur;
   CxtPackIdx := sIdx; CxiBaseScope := sBase;

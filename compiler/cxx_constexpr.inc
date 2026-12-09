@@ -615,7 +615,7 @@ begin
 end;
 
 function CxeEval(n: Integer; var v: Int64): Boolean;
-var op: AnsiString; a, sz, al: Int64; t, bits, k, tl: Integer; sg: Boolean;
+var op: AnsiString; a, sz, al: Int64; t, bits, k, tl, j, c, sv: Integer; sg: Boolean; tys: array of Integer;
 begin
   Result := False;
   if n < 0 then begin Result := CxeFail('no expression'); Exit; end;
@@ -682,15 +682,28 @@ begin
     end;
     cnkTypeTrait: begin
       { gcc's trait builtins: their operands are types (cnkTypeExpr) }
-      k := CtNKid[n]; a := 0;
-      while k >= 0 do begin a := a + 1; k := CtNNext[k]; end;
-      tl := CtList(a);
-      k := CtNKid[n]; a := 0;
+      { an operand A... expands to its elements (__is_constructible(_Tp, _Args...)) }
+      SetLength(tys, 0); a := 0;
+      k := CtNKid[n];
       while k >= 0 do begin
-        if CtNKind[k] = cnkTypeExpr then CtListSet(tl, a, CxtSubstType(CtNType2[k]))
-        else CtListSet(tl, a, CtNType[k]);
-        a := a + 1; k := CtNNext[k];
+        if CtNKind[k] = cnkTypeExpr then t := CtNType2[k] else t := CtNType[k];
+        if (CtNKind[k] = cnkTypeExpr) and (t >= 0) and (CtTKind[t] = ctkPack) and
+           (CxtTypePackLen(CtTSub[t]) >= 0) then begin
+          c := CxtTypePackLen(CtTSub[t]);
+          sv := CxtPackIdx;
+          for j := 0 to c - 1 do begin
+            CxtPackIdx := j;
+            SetLength(tys, a + 1); tys[a] := CxtSubstType(CtTSub[t]); a := a + 1;
+          end;
+          CxtPackIdx := sv;
+        end else begin
+          if CtNKind[k] = cnkTypeExpr then t := CxtSubstType(t);
+          SetLength(tys, a + 1); tys[a] := t; a := a + 1;
+        end;
+        k := CtNNext[k];
       end;
+      tl := CtList(a);
+      for j := 0 to a - 1 do CtListSet(tl, j, tys[j]);
       CxrWhy := '';
       Result := CxrValueTrait(CtNStr[n], tl, v);
       if not Result then CxeFail(CxrWhy);

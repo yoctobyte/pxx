@@ -45,6 +45,9 @@ function CxsConstructNode(tok, cls, args: Integer; direct: Boolean): Integer; fo
 
 procedure CxsError(n: Integer; const msg: AnsiString);
 begin
+  { a decltype tried for SFINAE (a partial specialization's argument): the
+    error is the substitution failure, not the program's }
+  if CxtProbe > 0 then begin CxtProbeFailed := True; Exit; end;
   if (n >= 0) and (n < CtNN_) and (CtNTok[n] >= 0) then CpP := CtNTok[n];
   CpError(msg);
 end;
@@ -343,6 +346,7 @@ begin
   Dec(CxsUneval);
   CxsFn := saveFn;
   CxsThisCls := saveThis;
+  if (CxtProbe > 0) and CxtProbeFailed then Exit;
   if isId and (CtNDecl[e] >= 0) and
      ((CtDKind[CtNDecl[e]] = cdkVar) or (CtDKind[CtNDecl[e]] = cdkParam) or
       (CtDKind[CtNDecl[e]] = cdkField)) then
@@ -882,7 +886,7 @@ begin
       CtNType2[n] := -1;
     end;
   end;
-  if q = -2 then CxsError(n, 'a dependent name outside a template instantiation');
+  if q = -2 then begin CxsError(n, 'a dependent name outside a template instantiation'); Exit; end;
   if (q >= 0) and (CtNType2[n] >= 0) then
   begin
     { qualified by a specialization: the instance's member, not the pattern's }
@@ -911,7 +915,7 @@ begin
     CtNCat[n] := ccLvalue;
     Exit;
   end;
-  if d < 0 then CxsError(n, '`' + name + '` was not declared');
+  if d < 0 then begin CxsError(n, '`' + name + '` was not declared'); Exit; end;
   d := CxsTarget(d);
   case CtDKind[d] of
     cdkVar, cdkParam:
@@ -950,7 +954,7 @@ begin
         if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkVar) then
         begin
           { a variable template: `is_integral_v<T>` names its specialization }
-          if CtNTArgs[n] < 0 then CxsError(n, 'the variable template `' + name + '` needs template arguments');
+          if CtNTArgs[n] < 0 then begin CxsError(n, 'the variable template `' + name + '` needs template arguments'); Exit; end;
           d := CxtSpecialize(d, CtNTArgs[n]);
           CtDType[d] := CxsResolveT(CtDType[d]);
           CxsMarkUsed(d);
@@ -959,7 +963,7 @@ begin
           CtNCat[n] := ccLvalue;
           Exit;
         end;
-        if not CxsIsFuncLike(d) then CxsError(n, '`' + name + '` is a template, not a value');
+        if not CxsIsFuncLike(d) then begin CxsError(n, '`' + name + '` is a template, not a value'); Exit; end;
         CtNDecl[n] := d;
         CtNList[n] := CxsOverloadSet(d);
         { a single function has its type; an overload set has none until a
@@ -1135,7 +1139,7 @@ var f: Integer;
 begin
   if not CxsIsClassT(CtUnqual(CtNType[n])) then Exit;
   f := CxsConvFn(CtTDecl[CtUnqual(CtNType[n])], want, 0);
-  if f < 0 then CxsError(n, 'no conversion from ' + CtTypeStr(CtNType[n]) + ' for a builtin operator');
+  if f < 0 then begin CxsError(n, 'no conversion from ' + CtTypeStr(CtNType[n]) + ' for a builtin operator'); Exit; end;
   CxsConvertArg(n, CtNonRef(CtTSub[CtDType[f]]), cxcUser, f);
 end;
 
@@ -1261,7 +1265,7 @@ begin
   begin
     { an overload set to a function pointer or reference: the one that fits }
     f := CxsAddrOfOverload(n, t);
-    if f < 0 then CxsError(n, 'no function in the overload set `' + CtNStr[n] + '` fits ' + CtTypeStr(t));
+    if f < 0 then begin CxsError(n, 'no function in the overload set `' + CtNStr[n] + '` fits ' + CtTypeStr(t)); Exit; end;
     CtNDecl[n] := f;
     CtNType[n] := CtDType[f];
     CtNCat[n] := ccLvalue;
@@ -1403,7 +1407,7 @@ begin
       if i >= have then
       begin
         dn := CtDBody[p];
-        if dn < 0 then CxsError(n, 'too few arguments');
+        if dn < 0 then begin CxsError(n, 'too few arguments'); Exit; end;
         { analyse in the function's parameter scope, once; the call gets a copy wrapper }
         if not CxsIsDone(dn) then
         begin
@@ -1464,7 +1468,7 @@ function CxsResolveOrDie(n, cands, args, obj, targs: Integer; const what: AnsiSt
 begin
   CxsPrepCands(cands);
   Result := CxoResolve(cands, args, obj, targs, CxsScope);
-  if Result < 0 then CxsError(n, CxoWhy + ' for a call to `' + what + '`');
+  if Result < 0 then begin CxsError(n, CxoWhy + ' for a call to `' + what + '`'); Exit; end;
   CxsMarkUsed(Result);
 end;
 
@@ -1563,7 +1567,7 @@ begin
         CtNType[callee] := CtDType[f];
         if CxsIsNonStaticMember(f) then
         begin
-          if obj < 0 then CxsError(n, 'a call of a non-static member function without an object');
+          if obj < 0 then begin CxsError(n, 'a call of a non-static member function without an object'); Exit; end;
           m := callee;
           first := CtNQual[callee];
           CxsMakeMember(m, obj, f);
@@ -1603,7 +1607,7 @@ begin
   if cls >= 0 then
   begin
     f := CpLookupIn(CtDInner[cls], 'operator()');
-    if f < 0 then CxsError(n, 'the called object has no operator()');
+    if f < 0 then begin CxsError(n, 'the called object has no operator()'); Exit; end;
     f := CxsResolveOrDie(n, CxsOverloadSet(f), args, callee, -1, 'operator()');
     m := CtNode(cnkMember, CtNTok[callee]);
     CxsSetDone(m);
@@ -1615,7 +1619,7 @@ begin
     Exit;
   end;
   if CxsIsPtr(ft) and (CtTKind[CtTSub[ft]] = ctkFunc) then ft := CtTSub[ft];
-  if (ft < 0) or (CtTKind[ft] <> ctkFunc) then CxsError(n, 'the called expression is not a function');
+  if (ft < 0) or (CtTKind[ft] <> ctkFunc) then begin CxsError(n, 'the called expression is not a function'); Exit; end;
   CxsSetFromDeclared(n, CtTSub[ft]);
   { arguments to the parameter types }
   first := 0;
@@ -1761,7 +1765,7 @@ begin
   begin
     CxsDecay(a);
     t := CtNType[a];
-    if not CxsIsPtr(CtUnqual(t)) then CxsError(n, 'indirection through a non-pointer');
+    if not CxsIsPtr(CtUnqual(t)) then begin CxsError(n, 'indirection through a non-pointer'); Exit; end;
     CtNType[n] := CtTSub[CtUnqual(t)];
     CtNCat[n] := ccLvalue;
   end
@@ -1771,7 +1775,7 @@ begin
       CtNType[n] := CtTyPtr(CtNType[a])
     else
     begin
-      if CtNCat[a] = ccPrvalue then CxsError(n, 'taking the address of a temporary');
+      if CtNCat[a] = ccPrvalue then begin CxsError(n, 'taking the address of a temporary'); Exit; end;
       CtNType[n] := CtTyPtr(t);
     end;
     CtNCat[n] := ccPrvalue;
@@ -1896,7 +1900,7 @@ begin
     if CxsTryOperator(n, op, a, b) then Exit;
     { the implicit copy assignment; the implicit move assignment from an
       rvalue (CtNIVal 1) }
-    if op <> '=' then CxsError(n, 'no `operator' + op + '` for ' + CtTypeStr(t));
+    if op <> '=' then begin CxsError(n, 'no `operator' + op + '` for ' + CtTypeStr(t)); Exit; end;
     if CtNCat[b] <> ccLvalue then CtNIVal[n] := 1 else CtNIVal[n] := 0;
     CxsConvert(b, CtTyLRef(CtTyCv(CtUnqual(t), CtCvConst)));
     CtNType[n] := t;
@@ -1904,7 +1908,7 @@ begin
     Exit;
   end;
   if CxsTryOperator(n, op, a, b) then Exit;
-  if CtNCat[a] = ccPrvalue then CxsError(n, 'assignment to a temporary');
+  if CtNCat[a] = ccPrvalue then begin CxsError(n, 'assignment to a temporary'); Exit; end;
   CxsDecay(b);
   if op = '=' then CxsConvert(b, CtUnqual(t))
   else if (op = '<<=') or (op = '>>=') then CxsConvert(b, CxsPromote(CtNType[b]))
@@ -2015,7 +2019,7 @@ begin
       of x; T{} and T() are a value-initialised zero }
     a := CtNKid[n];
     if (a >= 0) and (CtNKind[a] = cnkInitList) then a := CtNKid[a];
-    if (a >= 0) and (CtNNext[a] >= 0) then CxsError(n, 'a scalar initialised from several values');
+    if (a >= 0) and (CtNNext[a] >= 0) then begin CxsError(n, 'a scalar initialised from several values'); Exit; end;
     if a < 0 then
     begin
       a := CtNode(cnkIntLit, CtNTok[n]);
@@ -2051,7 +2055,7 @@ begin
   begin
     CxsDecay(a);
     t := CtUnqual(CtNType[a]);
-    if not CxsIsPtr(t) then CxsError(n, '`->` on a non-pointer');
+    if not CxsIsPtr(t) then begin CxsError(n, '`->` on a non-pointer'); Exit; end;
     { p->m is (*p).m }
     CxsWrap(a, cnkUnary);
     CtNOp[a] := '*';
@@ -2061,12 +2065,12 @@ begin
     CtNIVal[n] := 0;
   end;
   cls := CxsClassOf(CtUnqual(t));
-  if cls < 0 then CxsError(n, 'member access on a non-class (' + CtTypeStr(t) + ')');
+  if cls < 0 then begin CxsError(n, 'member access on a non-class (' + CtTypeStr(t) + ')'); Exit; end;
   name := CtNStr[n];
   CxsPrepClass(cls);
   if CtNQual[n] >= 0 then d := CpLookupIn(CtNQual[n], name)
   else d := CpLookupIn(CtDInner[cls], name);
-  if d < 0 then CxsError(n, '`' + CtDName[cls] + '` has no member `' + name + '`');
+  if d < 0 then begin CxsError(n, '`' + CtDName[cls] + '` has no member `' + name + '`'); Exit; end;
   d := CxsTarget(d);
   if CxsIsFuncLike(d) then
   begin
@@ -2085,7 +2089,7 @@ begin
     if CtDKind[d] = cdkVar then CtNCat[n] := ccLvalue else CtNCat[n] := ccPrvalue;
     Exit;
   end;
-  if CtDKind[d] <> cdkField then CxsError(n, '`' + name + '` is not a data member');
+  if CtDKind[d] <> cdkField then begin CxsError(n, '`' + name + '` is not a data member'); Exit; end;
   CxsMakeMember(n, a, d);
 end;
 
@@ -2327,7 +2331,7 @@ begin
     while k >= 0 do
     begin
       while (f >= 0) and not CxsIsAggMember(f) do f := CtDNextInScope[f];
-      if f < 0 then CxsError(n, 'too many initializers');
+      if f < 0 then begin CxsError(n, 'too many initializers'); Exit; end;
       ft := CtUnqual(CtDType[f]);
       { brace elision: `std::array<int, 3> a = {1, 2, 3}` fills the member
         array _M_elems; `Q q = {4, 5, 6}` its member P from 4 and 5 }
@@ -2440,6 +2444,7 @@ procedure CxsExpr(n: Integer);
 var k, t: Integer;
 begin
   if n < 0 then Exit;
+  if (CxtProbe > 0) and CxtProbeFailed then Exit;   { a failed SFINAE probe: stop }
   if CxsIsDone(n) then Exit;
   CxsSetDone(n);
   case CtNKind[n] of
@@ -2472,7 +2477,7 @@ begin
     cnkThis:
       if not ((CxsFn >= 0) and CxsInClosure and CxsLambdaThis(n)) then
       begin
-        if CxsThisCls < 0 then CxsError(n, '`this` outside a member function');
+        if CxsThisCls < 0 then begin CxsError(n, '`this` outside a member function'); Exit; end;
         CtNType[n] := CtTyPtr(CtTyCv(CtTyClass(CxsThisCls), CxsThisCv));
         CtNCat[n] := ccPrvalue;
       end;
@@ -2528,7 +2533,7 @@ begin
         CxsExpr(CtNA[n]);
         CxsDecay(CtNA[n]);
         t := CtUnqual(CtNType[CtNA[n]]);
-        if not CxsIsPtr(t) then CxsError(n, 'delete of a non-pointer');
+        if not CxsIsPtr(t) then begin CxsError(n, 'delete of a non-pointer'); Exit; end;
         CtNType[n] := CtTBuiltin[ctbVoid];
         CtNCat[n] := ccPrvalue;
       end;
@@ -2627,7 +2632,7 @@ begin
   cls := CxsClassOf(CtUnqual(t));
   if CtIsRef(t) then
   begin
-    if i < 0 then CxsError(-1, 'a reference without an initializer');
+    if i < 0 then begin CxsError(-1, 'a reference without an initializer'); Exit; end;
     if (CtNKind[i] = cnkInitList) and (CtNKid[i] >= 0) and (CtNNext[CtNKid[i]] < 0) then i := CtNKid[i];
     Result := i;
     CxsExpr(i);
@@ -3046,7 +3051,7 @@ begin
     begin
       { a base (or a delegating constructor) }
       bt := CtUnqual(CtNType2[mi]);
-      if not CxsIsClassT(bt) then CxsError(mi, 'a mem-initializer names a non-class');
+      if not CxsIsClassT(bt) then begin CxsError(mi, 'a mem-initializer names a non-class'); Exit; end;
       CtNA[mi] := CxsConstructNode(CtNTok[mi], CtTDecl[bt], CxsKids(mi), True);
       Continue;
     end;

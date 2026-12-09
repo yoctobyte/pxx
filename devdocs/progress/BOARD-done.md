@@ -1100,6 +1100,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-csmith-seed2-segfault | A+C | 60 | bug | bug: pxx-built csmith program segfaults (csmith seed 2), -O0 | — |
 | bug-c-cstatic-init-cast-encodes-the-parked-signed-char-expectation | C | 60 | bug | cstatic_init_cast.c was written during the 2-hour window when plain char was signed, so its c3 check expects -1. The remap was reverted at 17:00 and the test was stranded — the compiler is behaving as ticketed, the expectation is not | — |
 | bug-c-cxx17-anonymous-union-members-and-parenthesized-callee | C | 50 | bug |  | — |
+| bug-c-cxx17-decltype-nested-name-specifier | A | 50 | bug | C++17: decltype(e) as a nested-name-specifier | — |
 | bug-c-cxx17-decltype-types-brace-elision-and-multidim-subscripts | A | 50 | bug | C++17: decltype types, brace elision, multi-dimensional subscripts, `__func__` | — |
 | bug-c-cxx17-defaulted-and-implicit-special-members | A | 50 | bug | C++17: defaulted and implicit special members | — |
 | bug-c-cxx17-emitter-lost-appended-definitions-and-misread-in-class-bodies | C | 50 | bug |  | — |
@@ -1107,6 +1108,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-function-explicit-instantiations-became-plain-overloads | C | 50 | bug |  | — |
 | bug-c-cxx17-functional-casts-and-braced-temporaries | C | 50 | bug |  | — |
 | bug-c-cxx17-gcc-leading-colon-ctor-and-qualifier-lookup | A | 50 | bug | C++17: two qualified-name quirks from gcc's sources | — |
+| bug-c-cxx17-gcc-statement-elaborated-and-null-quirks | A | 50 | bug | C++17: four parser quirks from gcc's sources | — |
 | bug-c-cxx17-initializer-lists-and-default-member-initializers | A | 50 | bug | C++17: std::initializer_list; default member initializers | — |
 | bug-c-cxx17-libstdcxx-exception-classes-were-unusable | C | 50 | bug |  | — |
 | bug-c-cxx17-libstdcxx-out-of-line-members-and-instance-qualified-names | C | 50 | bug |  | — |
@@ -1115,6 +1117,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-names-through-concrete-specialization-bases | A | 50 | bug | C++17: names reached through a concrete specialization's bases | — |
 | bug-c-cxx17-noexcept-false-was-flagged-noexcept | C | 50 | bug |  | — |
 | bug-c-cxx17-one-class-two-c-struct-tags | C | 50 | bug |  | — |
+| bug-c-cxx17-partial-spec-match-written-args-and-nested-bool-args | A | 50 | bug | C++17: four bugs behind unordered_map's mapped_type | — |
 | bug-c-cxx17-self-referential-macro-and-glibc-stdout | C | 50 | bug |  | — |
 | bug-c-cxx17-static-cast-to-rvalue-reference-of-a-scalar | A | 50 | bug | C++17: static_cast<T&&>(t) of a scalar is the same object | — |
 | bug-c-cxx17-static-initializers-reading-globals-and-cast-folding | C | 50 | bug |  | — |
@@ -1438,6 +1441,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-cpp17-constexpr-calls-and-member-template-defaults-in-sfinae | C | 5 | bug | pair/optional constructors ambiguous: constexpr member function calls in enable_if never evaluated; member-template defaults lost the class's arguments | — |
 | bug-cpp17-constexpr-local-as-template-argument | C | 5 | bug | a constexpr local of a function template used as a template argument (impl<c>::go) was "a dependent name outside a template instantiation" | — |
 | bug-cpp17-decltype-in-instantiated-bodies | C | 5 | bug | decltype(e) inside a function template body stayed the pattern's node (sstream basic_string.h:1883) | — |
+| bug-cpp17-decltype-in-member-aliases-and-spec-args | C | 5 | bug | decltype in a class template member or a partial specialization argument was never evaluated (__is_allocator, __result_of_impl::_S_test) | — |
 | bug-cpp17-deduction-refuses-const-t-pointer-from-a-non-const-pointer | C | 10 | bug | C++17 workstream B: template argument deduction refused P = const T* against A = int* (or an int array, which decays), so countIf(vals, 5, 10) in cpp_function_templates had no viable function. [temp.deduct.call]/4 allows a qualification conversion; the deduced A's pointee may be more cv-qualified. Fixed in CxtDeduceArg; row cxx_template gains two calls, equal to g++'s symbol. | — |
 | bug-cpp17-defaulted-members-of-class-template-instances | C | 5 | bug | vec() = default in a class template: 'vector has no definition to instantiate' | — |
 | bug-cpp17-derived-pointer-to-const-base-ambiguous | C | 5 | bug | D* against f(const B*) and f(B*) was ambiguous; the less qualified target wins (gcc rtl.h INSN_UID, 27 files) | — |
@@ -1463,6 +1467,8 @@ should not read it to find out what to do. Grep it freely._
 | bug-cpp17-spec-args-enumerators-and-static-const-initializers | C | 5 | bug | wi::binary_traits<T1, T2> chose no partial specialization: enumerator names in specialization arguments and static const members initialized with enumerators did not fold | — |
 | bug-cpp17-specialization-chosen-by-default-arguments-at-parse-time | C | 5 | bug | X<args>::name stayed dependent when X's partial specialization is chosen by defaulted arguments (make_unsigned_t<long>) | — |
 | bug-cpp17-static-data-member-initializers-of-instances-not-instantiated | C | 5 | bug | C++17 workstream B: a class template instance's static data member got no initializer (CtDBody -1), so `return nt<T>::d;` in an instantiated function compiled but read 0 (exit 224 for bw(1) - 32; g++ 0). CxtInstantiateFunc now instantiates a static member's in-class initializer on use, and sema's drain calls it for variables as well as functions (a one-line change in cxx_sema, announced to frank-user). Row cxx_instantiate covers it. | — |
+| bug-cpp17-substitution-recursion-guards | C | 5 | bug | with decltype evaluated at parse time, <unordered_map> recursed forever through __and_ base resolution and a dependent alias | — |
+| bug-cpp17-trait-builtin-over-a-pack | C | 5 | bug | __is_constructible(_Tp, _Args...) in a template never expanded _Args..., so is_constructible<int, int&&> was false and pair/string constructors SFINAEd out | — |
 | bug-cpyext-pyerr-format-prints-U-and-S-literally | N | 50 | bug | cpyext PyErr_Format delegates to vsnprintf, which does not know CPython's %U / %S / %R / %A object specifiers — so an extension's own error message reads \"unexpected keyword argument '%U'\", and any specifier AFTER one of them reads a misaligned argument. | — |
 | bug-cross-32bit-int64-to-double-low-word | A | 55 | bug | arm32/i386: Int64/QWord -> Double conversion converts only the LOW word — d := int64(1) shl 40 gives 0, silently | — |
 | bug-cross-32bit-shift-operand-width | A | 60 | bug | arm32/i386/riscv32: shr/shl on a 32-bit operand ran at 64-bit pair width on the sign-extended value — longint($80000000) shr 9 gave -4194304 | — |
