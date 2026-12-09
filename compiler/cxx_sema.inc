@@ -2895,8 +2895,26 @@ begin
       end;
     cnkBuiltinCall:
       begin
+        { a type operand (__builtin_va_arg (ap, T), __builtin_offsetof (T,
+          m), __builtin_bit_cast (T, x)) is resolved, not analysed }
         k := CtNKid[n];
-        while k >= 0 do begin CxsExpr(k); CxsDecay(k); k := CtNNext[k]; end;
+        while k >= 0 do begin
+          if CtNKind[k] = cnkTypeExpr then CtNType2[k] := CxsResolveT(CtNType2[k])
+          else if not ((CtNStr[n] = '__builtin_offsetof') and (k <> CtNKid[n])) then begin
+            CxsExpr(k);
+            { a va_list operand stays the object (an array type: decayed, the
+              C stage would get a cast pointer where it wants the va_list) }
+            if not ((Copy(CtNStr[n], 1, 13) = '__builtin_va_') and (k = CtNKid[n])) then CxsDecay(k);
+          end;
+          k := CtNNext[k];
+        end;
+        k := CtNKid[n];
+        if (k >= 0) and (CtNNext[k] >= 0) and (CtNKind[CtNNext[k]] = cnkTypeExpr) and (CtNStr[n] = '__builtin_va_arg') then
+          CtNType[n] := CtNType2[CtNNext[k]]
+        else if (k >= 0) and (CtNKind[k] = cnkTypeExpr) and (CtNStr[n] = '__builtin_bit_cast') then
+          CtNType[n] := CtNType2[k]
+        else if CtNStr[n] = '__builtin_offsetof' then
+          CtNType[n] := CtTBuiltin[ctbULong];
         if CtNType[n] < 0 then
         begin
           if (CtNStr[n] = '__builtin_expect') or (CtNStr[n] = '__builtin_expect_with_probability') then

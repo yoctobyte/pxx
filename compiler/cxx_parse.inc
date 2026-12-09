@@ -1329,7 +1329,7 @@ begin
 end;
 
 procedure CpParseDeclSpecs(var sp: TCpSpec);
-var s: AnsiString; t, save: Integer; tags: AnsiString;
+var s: AnsiString; t, save, d: Integer; tags: AnsiString;
 begin
   CpSpecInit(sp);
   while True do
@@ -1387,7 +1387,14 @@ begin
     else if s = 'char32_t' then Inc(sp.nChar32)
     else if s = 'char8_t' then Inc(sp.nChar8)
     else if (s = '__builtin_va_list') and (sp.Ty < 0) then
-      sp.Ty := CtTyTrait('__builtin_va_list', -1)   { sema gives it the target's va_list layout }
+    begin
+      { crtl's <stdarg.h>, pulled in at the first mention, declares the name
+        as a typedef (__pxx_va_elem[1]); va_list is that typedef, so a
+        __gnuc_va_list parameter (vprintf) must be the same type }
+      d := CpLookup(s);
+      if (d >= 0) and (CtDKind[d] = cdkTypedef) and (CtDType[d] >= 0) then sp.Ty := CtDType[d]
+      else sp.Ty := CtTyTrait('__builtin_va_list', -1);   { sema gives it the target's va_list layout }
+    end
     else if (s = '__int128') or (s = '__int128_t') then Inc(sp.nInt128)
     else if s = '__float128' then begin sp.Ty := CtTBuiltin[ctbFloat128]; end
     else if (s = '_Complex') or (s = '__complex__') then Inc(sp.nComplex)

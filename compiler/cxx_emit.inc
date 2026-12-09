@@ -119,6 +119,12 @@ var CxgTagMemo: array of AnsiString;
 { a class's C struct tag: its mangled type name, else cx d<decl>. Fixed at
   first use, so one class never gets two tags (a closure whose mangling
   succeeds only later would otherwise split into two C types) }
+function CxgIsVaElem(cls: Integer): Boolean;
+begin
+  Result := (cls >= 0) and (CtDName[cls] = '__pxx_va_elem') and
+            ((CtDScope[cls] < 0) or (CtSKind[CtDScope[cls]] = cskNamespace));
+end;
+
 function CxgTag(cls: Integer): AnsiString;
 var s: AnsiString; i: Integer;
 begin
@@ -129,6 +135,15 @@ begin
     while i < Length(CxgTagMemo) do begin CxgTagMemo[i] := ''; Inc(i); end;
   end;
   if (cls >= 0) and (CxgTagMemo[cls] <> '') then begin Result := CxgTagMemo[cls]; Exit; end;
+  { crtl's va_list control block (stdarg.h, pre-pulled for the C++ pass):
+    the C stage lowers va_start/va_arg on ITS type, so the class is spelled
+    as that type, and its definition comes from the stdarg include }
+  if CxgIsVaElem(cls) then
+  begin
+    Result := '__pxx_va_elem';
+    CxgTagMemo[cls] := Result;
+    Exit;
+  end;
   { an unnamed class: the C tag needs no ABI name, and two of them in one
     scope mangle alike (Ut_ is not numbered here) }
   if (cls >= 0) and (CtDName[cls] = '') and ((CtDFlags[cls] and cdfAnonymous) <> 0) and
@@ -328,6 +343,7 @@ begin
     while i < Length(CxgStructDone) do begin CxgStructDone[i] := 0; Inc(i); end;
   end;
   if (CxgStructDone[cls] = 1) or (CxgStructDone[cls] = 2) then Exit;
+  if CxgIsVaElem(cls) then begin CxgStructDone[cls] := 2; Exit; end;
   CxgStructDone[cls] := 1;
   bl := CtDBases[cls];
   for i := 0 to CtListLen(bl) - 1 do CxgNeedType(CtUnqual(CtBType[CtListAt(bl, i)]), True);
@@ -1459,6 +1475,10 @@ begin
         C has no overloads, so that is the plain address) }
       if (CtNStr[n] = '__builtin_addressof') and (CtNKid[n] >= 0) then
         Result := '(' + CxgAddr(CtNKid[n]) + ')'
+      else if (CtNStr[n] = '__builtin_va_arg') and (CtNKid[n] >= 0) and (CtNNext[CtNKid[n]] >= 0) and
+              (CtNKind[CtNNext[CtNKid[n]]] = cnkTypeExpr) then
+        { the C stage's va_arg, with the type spelled in C }
+        Result := '__builtin_va_arg(' + CxgExpr(CtNKid[n]) + ', ' + CxgDeclarator(CtNType2[CtNNext[CtNKid[n]]], '') + ')'
       else
         Result := CtNStr[n] + '(' + CxgArgs(n, '') + ')';
   else

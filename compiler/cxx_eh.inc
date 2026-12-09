@@ -471,7 +471,7 @@ function CxgVaListInclude(const src: AnsiString): AnsiString;
 var path: AnsiString;
 begin
   Result := '';
-  if Pos('__builtin_va_list', src) = 0 then Exit;
+  if (Pos('__builtin_va_list', src) = 0) and (Pos('struct __pxx_va_elem', src) = 0) then Exit;
   path := CxgLibPath('lib/crtl/include/stdarg.h');
   if path = '' then Exit;
   if path[1] <> '/' then path := '/proc/self/cwd/' + path;
