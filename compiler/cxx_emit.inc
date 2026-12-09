@@ -32,6 +32,8 @@ var
   CxgClean: array of Integer;
   CxgCleanN: Integer = 0;
   CxgLoopMark: Integer = -1;         { cleanup depth at the innermost loop/switch }
+  CxgLoopId: Integer = 0;            { identity of the innermost loop/switch (0 = none); for EH }
+  CxgLoopIdN: Integer = 0;
   CxgInits: AnsiString;              { dynamic initialization of globals }
   CxgRetSlot: Boolean = False;
 
@@ -42,7 +44,7 @@ var
   CxgEhEnabled: Boolean = False;   { false: no registration, destructors stay direct }
 procedure CxgEhRegister(d: Integer); forward;              { after a local with a destructor is constructed }
 function CxgEhPopLine(d: Integer): AnsiString; forward;     { its cleanup line at scope exit, '' = direct dtor call }
-function CxgEhLeaveTo(mark: Integer): AnsiString; forward;  { early exit to cleanup depth mark: try_leave lines }
+function CxgEhLeaveTo(mark: Integer): AnsiString; forward;  { early exit to cleanup depth mark (-1 = return: every try): try_leave lines }
 procedure CxgEhTry(n: Integer); forward;                    { a cnkTry statement }
 function CxgEhThrow(n: Integer): AnsiString; forward;       { a cnkThrow expression }
 procedure CxgEhFuncEnter(f: Integer); forward;
@@ -1219,7 +1221,7 @@ begin
 end;
 
 procedure CxgStmt(n: Integer);
-var k, saveLoop, mark, rt: Integer; save, s, r, leave: AnsiString;
+var k, saveLoop, saveId, mark, rt: Integer; save, s, r, leave: AnsiString;
 begin
   if n < 0 then Exit;
   case CtNKind[n] of
@@ -1259,6 +1261,9 @@ begin
     cnkWhile:
       begin
         saveLoop := CxgLoopMark;
+        saveId := CxgLoopId;
+        Inc(CxgLoopIdN);
+        CxgLoopId := CxgLoopIdN;
         CxgLoopMark := CxgCleanN;
         if CtNKind[CtNA[n]] = cnkDeclStmt then
         begin
@@ -1280,15 +1285,20 @@ begin
           CxgSub(CtNB[n]);
         end;
         CxgLoopMark := saveLoop;
+        CxgLoopId := saveId;
       end;
     cnkDo:
       begin
         saveLoop := CxgLoopMark;
+        saveId := CxgLoopId;
+        Inc(CxgLoopIdN);
+        CxgLoopId := CxgLoopIdN;
         CxgLoopMark := CxgCleanN;
         CxgLine('do');
         CxgSub(CtNB[n]);
         CxgLine('while (' + CxgExpr(CtNA[n]) + ');');
         CxgLoopMark := saveLoop;
+        CxgLoopId := saveId;
       end;
     cnkFor:
       begin
@@ -1299,6 +1309,9 @@ begin
         k := CtNKid[n];
         while k >= 0 do begin CxgStmt(k); k := CtNNext[k]; end;
         saveLoop := CxgLoopMark;
+        saveId := CxgLoopId;
+        Inc(CxgLoopIdN);
+        CxgLoopId := CxgLoopIdN;
         CxgLoopMark := CxgCleanN;
         s := '';
         if CtNA[n] >= 0 then s := CxgExpr(CtNA[n]);
@@ -1307,6 +1320,7 @@ begin
         CxgLine('for (; ' + s + '; ' + r + ')');
         CxgSub(CtNB[n]);
         CxgLoopMark := saveLoop;
+        CxgLoopId := saveId;
         CxgEmitCleanups(mark);
         CxgCleanN := mark;
         CxgIndent := save;
@@ -1321,10 +1335,14 @@ begin
         k := CtNKid[n];
         while k >= 0 do begin CxgStmt(k); k := CtNNext[k]; end;
         saveLoop := CxgLoopMark;
+        saveId := CxgLoopId;
+        Inc(CxgLoopIdN);
+        CxgLoopId := CxgLoopIdN;
         CxgLoopMark := CxgCleanN;
         CxgLine('switch (' + CxgExpr(CtNA[n]) + ')');
         CxgSub(CtNB[n]);
         CxgLoopMark := saveLoop;
+        CxgLoopId := saveId;
         CxgEmitCleanups(mark);
         CxgCleanN := mark;
         CxgIndent := save;
@@ -1362,7 +1380,7 @@ begin
     cnkReturn:
       begin
         leave := '';
-        if CxgEhEnabled then leave := CxgEhLeaveTo(0);
+        if CxgEhEnabled then leave := CxgEhLeaveTo(-1);
         if (CtNA[n] < 0) then
         begin
           if leave <> '' then CxgLine(leave);
