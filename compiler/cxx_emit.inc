@@ -122,6 +122,15 @@ begin
     while i < Length(CxgTagMemo) do begin CxgTagMemo[i] := ''; Inc(i); end;
   end;
   if (cls >= 0) and (CxgTagMemo[cls] <> '') then begin Result := CxgTagMemo[cls]; Exit; end;
+  { an unnamed class: the C tag needs no ABI name, and two of them in one
+    scope mangle alike (Ut_ is not numbered here) }
+  if (cls >= 0) and (CtDName[cls] = '') and ((CtDFlags[cls] and cdfAnonymous) <> 0) and
+     ((CtDFlags[cls] and cdfClosure) = 0) then
+  begin
+    Result := 'cxd' + CtIntS(cls);
+    CxgTagMemo[cls] := Result;
+    Exit;
+  end;
   CxbErr := '';
   CxaSubReset;
   s := CxaMType(CxbType(CtTyClass(cls)));

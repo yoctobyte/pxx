@@ -440,6 +440,16 @@ begin
   { `struct S { ... };` with no declarator }
   if CpIs(';') then
   begin
+    { an anonymous union (or struct) member: an unnamed field holds it, and
+      lookup in the class finds its members (CpAnonMemberField) }
+    if (sp.Defined >= 0) and (CtSKind[CpScope] = cskClass) and
+       ((CtDKind[sp.Defined] = cdkUnion) or (CtDKind[sp.Defined] = cdkClass)) and
+       ((CtDFlags[sp.Defined] and cdfAnonymous) <> 0) then
+    begin
+      d := CtDecl(cdkField, CpScope, '__anon_' + CtIntS(sp.Defined), CpP);
+      CtDType[d] := CtTyClass(sp.Defined);
+      CtDAccess[d] := CpAccess;
+    end;
     CpNext;
     Exit;
   end;

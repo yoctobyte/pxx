@@ -669,8 +669,21 @@ end;
 
 { a member access node on an analysed object (always `.`, never `->`) }
 procedure CxsMakeMember(n, obj, d: Integer);
-var ft, cv: Integer;
+var ft, cv, u, af, m: Integer;
 begin
+  { a member of an anonymous union: through the union's unnamed field
+    (`s.buf` is `s.__anon_7.buf`; nested ones recurse) }
+  if (CtDKind[d] = cdkField) and (CtDScope[d] >= 0) then
+  begin
+    u := CtSOwner[CtDScope[d]];
+    af := CpAnonMemberField(u);
+    if af >= 0 then
+    begin
+      m := CtNode(cnkMember, CtNTok[n]);
+      CxsMakeMember(m, obj, af);
+      obj := m;
+    end;
+  end;
   CtNKind[n] := cnkMember;
   CtNA[n] := obj;
   CtNIVal[n] := 0;
@@ -1354,6 +1367,11 @@ end;
 procedure CxsCall(n: Integer);
 var callee, args, cands, f, obj, k, cls, ft, first, m: Integer; name: AnsiString;
 begin
+  { a parenthesized callee, `(std::min)(a, b)` (which also keeps a
+    function-like macro from expanding): the name inside }
+  while (CtNKind[CtNA[n]] = cnkComma) and (CtNIVal[CtNA[n]] = 1) and (CtNA[CtNA[n]] < 0) and
+        (CtNB[CtNA[n]] >= 0) do
+    CtNA[n] := CtNB[CtNA[n]];
   callee := CtNA[n];
   { a builtin-free `T(args)` reaches here only as a cast; callee first }
   k := CtNKid[n];

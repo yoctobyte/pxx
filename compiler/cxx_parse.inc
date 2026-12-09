@@ -344,6 +344,22 @@ function CpEnclosingClass(sc: Integer): Integer; forward;
 
 { lookup of a plain identifier from the current scope, walking enclosing
   scopes and (for class scopes) the bases }
+{ the unnamed field (`__anon_<u>`) that gives an anonymous union or struct u
+  of a class its storage, or -1 (`struct { int a; } s;` has none: its
+  members are not the class's) }
+function CpAnonMemberField(u: Integer): Integer;
+var f: Integer;
+begin
+  Result := -1;
+  if (u < 0) or (CtDScope[u] < 0) or ((CtDFlags[u] and cdfAnonymous) = 0) then Exit;
+  f := CtSFirst[CtDScope[u]];
+  while f >= 0 do
+  begin
+    if (CtDKind[f] = cdkField) and (CtDName[f] = '__anon_' + CtIntS(u)) then begin Result := f; Exit; end;
+    f := CtDNextInScope[f];
+  end;
+end;
+
 function CpLookupBases(scope: Integer; const name: AnsiString; depth: Integer): Integer;
 var d, owner, i, bt: Integer;
 begin
@@ -373,6 +389,21 @@ begin
           (CpEnclosingClass(scope) >= 0) then
     d := CpEnclosingClass(scope);
   if d >= 0 then begin Result := d; Exit; end;
+  { the members of an anonymous union are members of the class }
+  if CtSKind[scope] = cskClass then
+  begin
+    d := CtSFirst[scope];
+    while d >= 0 do
+    begin
+      if ((CtDKind[d] = cdkUnion) or (CtDKind[d] = cdkClass)) and (CtDInner[d] >= 0) and
+         (CpAnonMemberField(d) >= 0) then
+      begin
+        Result := CpLookupBases(CtDInner[d], name, depth + 1);
+        if Result >= 0 then Exit;
+      end;
+      d := CtDNextInScope[d];
+    end;
+  end;
   if (CtSKind[scope] = cskClass) and (owner >= 0) and (CtDBases[owner] >= 0) then
     for i := 0 to CtListLen(CtDBases[owner]) - 1 do
     begin
