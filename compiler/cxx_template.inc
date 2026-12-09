@@ -364,6 +364,21 @@ function CxtPushEnclosing(s: Integer): Integer; forward;
 
 { typename Q::name (with targs: Q::template name<targs>) once Q is known:
   the member type, or a substitution failure }
+{ the class cls or a base of it whose injected class name is name
+  (typename basic_ostream<C>::ios_base): -1 when none }
+function CxtInjectedClass(cls: Integer; const name: AnsiString): Integer;
+var i, b: Integer;
+begin
+  Result := -1;
+  if cls < 0 then Exit;
+  if CtDName[cls] = name then begin Result := cls; Exit; end;
+  for i := 0 to CtListLen(CtDBases[cls]) - 1 do begin
+    b := CxtClassOf(CtBType[CtListAt(CtDBases[cls], i)]);
+    if b >= 0 then Result := CxtInjectedClass(b, name);
+    if Result >= 0 then Exit;
+  end;
+end;
+
 function CxtMemberType(q: Integer; const name: AnsiString; targs: Integer; t: Integer): Integer;
 var c, m, inst, pushed: Integer;
 begin
@@ -374,6 +389,13 @@ begin
     CxtSubstFailed := True; CxtWhy := CtTypeStr(q) + ' is not a class'; Exit;
   end;
   m := CxtMemberDecl(c, name);
+  { in a typename-specifier a class's own name is its injected class name,
+    not its constructor (std::ios_base declares ios_base()) }
+  if (targs < 0) and ((m < 0) or (CtDKind[m] = cdkFunc) or (CtDKind[m] = cdkTemplate) and
+     (CtDPattern[m] >= 0) and (CtDKind[CtDPattern[m]] = cdkFunc)) then begin
+    inst := CxtInjectedClass(c, name);
+    if inst >= 0 then m := inst;
+  end;
   if m < 0 then begin
     CxtSubstFailed := True; CxtWhy := 'no member ' + name + ' in ' + CtDName[c]; Exit;
   end;
