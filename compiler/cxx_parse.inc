@@ -1507,6 +1507,7 @@ end;
 { after a function declarator's `)`: cv, ref-qualifier, noexcept, attributes,
   trailing return type, `= 0` is the caller's }
 procedure CpParseFuncTail(var cv, refq, flags: Integer; var trailing: Integer);
+var saveSc: Integer;
 begin
   cv := CpParseCv;
   refq := 0;
@@ -1537,7 +1538,12 @@ begin
   if CpIs('->') then
   begin
     CpNext;
+    { the parameters are in scope (`-> decltype(node->m_children[index])`,
+      gcc's splay-tree-utils.h) }
+    saveSc := CpScope;
+    if CpLastParams >= 0 then CpScope := CpLastParams;
     trailing := CpParseTypeId;
+    CpScope := saveSc;
   end;
 end;
 
@@ -1583,8 +1589,10 @@ begin
     { `Box<int>(7)` starts with a type but is an expression: after a
       parameter's type comes a declarator, never `( literal` }
     CpParseDeclSpecs(sp);
-    if CpIs('(') and ((CpPeekKind(1) = CXK_NUM) or (CpPeekKind(1) = CXK_STR) or (CpPeekKind(1) = CXK_CHR)) then
-      Result := False;
+    if CpIs('(') and ((CpPeekKind(1) = CXK_NUM) or (CpPeekKind(1) = CXK_STR) or (CpPeekKind(1) = CXK_CHR) or
+                      (CpPeek(1) = 'true') or (CpPeek(1) = 'false') or (CpPeek(1) = 'nullptr') or
+                      (CpPeek(1) = 'this')) then
+      Result := False;   { `ps p (ps::metadata (true, true), n)`: a temporary (lto-partition.cc) }
     if CpIs('{') then Result := False;   { `T{...}`: a braced temporary }
   end;
   CpScope := saveScope;

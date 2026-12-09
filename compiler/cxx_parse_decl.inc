@@ -14,6 +14,7 @@ var
 
 function CpParseDeclaration: Integer; forward;
 function CpStartsTypeAfterColon: Boolean; forward;
+function CpLookupTag(const name: AnsiString): Integer; forward;
 
 { ---------------------------------------------------------------- initializers }
 
@@ -725,12 +726,10 @@ begin
       { `friend class X;` names an existing X found by ordinary lookup }
       else if ((sp.Store and cpsFriend) <> 0) and not isDef then d := CpLookup(name)
       else if isDef or CpIs(';') then d := CtLookupHere(CpScope, name)
-      else d := CpLookup(name);
+      else d := CpLookupTag(name);
       { the tag hidden by a variable or function of the same name
-        ([basic.lookup.elab]): `struct stat` beside stat() }
-      while (d >= 0) and not ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) or
-                              (CtDKind[d] = cdkTemplate) or CpDeclIsType(d)) and (CtDShadow[d] >= 0) do
-        d := CtDShadow[d];
+        ([basic.lookup.elab]): `struct stat` beside stat(), `class loop`
+        beside a parameter loop (CpLookupTag) }
       { through a template: the pattern }
       if (d >= 0) and (CtDKind[d] = cdkTemplate) then d := CtDPattern[d];
       { a class template declared again (a forward declaration, then the
@@ -818,6 +817,33 @@ begin
   CpRestore(save);
 end;
 
+{ [basic.lookup.elab]: the name after class/struct/union/enum, looked up
+  ignoring the variables, parameters and functions that hide it, scope by
+  scope outward. `copy_loop_info (class loop *loop, class loop *target)`:
+  the second `class loop` sees the parameter loop first (gcc's
+  cfgloopmanip.h); stopping there declared a second class loop. -1 when
+  no tag is visible }
+function CpLookupTag(const name: AnsiString): Integer;
+var sc, d: Integer;
+begin
+  Result := -1;
+  d := CpLookup(name);
+  while (d >= 0) and not ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) or (CtDKind[d] = cdkEnum) or
+                          (CtDKind[d] = cdkTemplate) or CpDeclIsType(d)) do
+    d := CtDShadow[d];
+  if d >= 0 then begin Result := d; Exit; end;
+  sc := CpScope;
+  while sc >= 0 do
+  begin
+    d := CtLookupHere(sc, name);
+    while (d >= 0) and not ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) or (CtDKind[d] = cdkEnum) or
+                            (CtDKind[d] = cdkTemplate) or CpDeclIsType(d)) do
+      d := CtDShadow[d];
+    if d >= 0 then begin Result := d; Exit; end;
+    sc := CtSParent[sc];
+  end;
+end;
+
 function CpParseEnumSpec(var sp: TCpSpec): Integer;
 var name: AnsiString; d, scoped, under, e, sc, dep, tok, encl: Integer; flags: Int64;
 begin
@@ -846,12 +872,10 @@ begin
   begin
     if sc >= 0 then d := CtLookupHere(sc, name)
     else if CpIs('{') or CpIs(';') then d := CtLookupHere(CpScope, name)
-    else d := CpLookup(name);
+    else d := CpLookupTag(name);
     { an elaborated name ignores the variables and functions that hide the
       tag ([basic.lookup.elab]): `enum mode_class` beside a variable
       mode_class (gcc's machmode.h) is the enum, not a new one }
-    while (d >= 0) and (CtDKind[d] <> cdkEnum) and not CpDeclIsType(d) and (CtDShadow[d] >= 0) do
-      d := CtDShadow[d];
     if (d >= 0) and (CtDKind[d] <> cdkEnum) then
     begin
       if CpDeclIsType(d) and not CpIs('{') then begin Result := CpTypeOfDecl(d); Exit; end;

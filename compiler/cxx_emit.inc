@@ -1228,6 +1228,11 @@ begin
         if cls >= 0 then CxgNeedStruct(cls);
         if (d >= 0) and (cls >= 0) and (CxsMemberScopeClass(d) <> cls) then
           Result := '(' + CxgPtrToBase(CxgAddr(CtNA[n]), cls, CxsMemberScopeClass(d)) + ')->' + CtNStr[n]
+        { (*p).m as p->m: the same member, and pxx's C frontend misreads
+          a member of a double dereference of a call, `(**f()).v`
+          (crashed a trailing-return-type test, see backlog ticket) }
+        else if (CtNKind[CtNA[n]] = cnkUnary) and (CtNOp[CtNA[n]] = '*') then
+          Result := '(' + CxgExpr(CtNA[CtNA[n]]) + ')->' + CtNStr[n]
         else
           Result := '(' + CxgExpr(CtNA[n]) + ').' + CtNStr[n];
         if (d >= 0) and (CtDKind[d] = cdkField) and CtIsRef(CtDType[d]) then Result := '(*' + Result + ')';
