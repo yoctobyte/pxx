@@ -262,7 +262,7 @@ end;
 { t with every non-dependent class template specialization in it replaced
   by its class instance (CxtInstantiateClass) }
 function CxsResolveT(t: Integer): Integer;
-var r, i, l, nl, c: Integer; ch: Boolean; bv, bv2: Int64;
+var r, i, l, nl, c, nlI: Integer; ch, sf: Boolean; bv, bv2: Int64;
 begin
   Result := t;
   if t < 0 then Exit;
@@ -276,8 +276,34 @@ begin
   r := t;
   case CtTKind[t] of
     ctkSpecial:
+    begin
+      nl := CtTList[t];
       { a -1 list is a template's own injected name: dependent }
-      if (CtTList[t] >= 0) and not CxtArgsDependent(CtTList[t]) then
+      if CtTList[t] >= 0 then
+      begin
+        { arguments first: `_Vector_base<int, A>::pointer` is a type once
+          looked into }
+        l := CtTList[t];
+        nl := l;
+        for i := 0 to CtListLen(l) - 1 do
+        begin
+          c := CtListAt(l, i);
+          if (CtAKind[c] = 1) and (CtTKind[CtAType[c]] = ctkDependent) and
+             (CxsResolveT(CtAType[c]) <> CtAType[c]) then
+          begin
+            if nl = l then
+            begin
+              nl := CtList(CtListLen(l));
+              for nlI := 0 to CtListLen(l) - 1 do CtListSet(nl, nlI, CtListAt(l, nlI));
+            end;
+            CtListSet(nl, i, CtArg(1, CxsResolveT(CtAType[c]), CtANode[c], CtADecl[c], CtAVal[c]));
+          end;
+        end;
+        if nl <> l then r := CtTyCv(CtTySpecial(CtTDecl[t], nl), CtTCv[t]);
+      end;
+      if (CtTList[t] >= 0) and (nl <> CtTList[t]) then
+        r := CxsResolveT(r)
+      else if (CtTList[t] >= 0) and not CxtArgsDependent(CtTList[t]) then
       begin
         CxtWhy := '';
         c := CxtInstantiateClass(CtTDecl[t], CtTList[t]);
@@ -288,8 +314,33 @@ begin
           CxsPrepClass(c);
         end;
       end;
+    end;
     ctkClass:
       CxsPrepClass(CtTDecl[t]);
+    ctkDependent:
+      { Q::name the parser could not look into (`Vec<int>::iterator`):
+        once Q is a class, the member type, itself resolved }
+      if (CtTList[t] < 0) or not CxtArgsDependent(CtTList[t]) then
+      begin
+        { the qualifier may itself be Q2::name, resolved first }
+        c := CxsResolveT(CtTSub[t]);
+        if CtTKind[c] = ctkClass then
+        begin
+          CxtWhy := '';
+          sf := CxtSubstFailed;
+          l := CxtMemberType(c, CtTName[t], CtTList[t], t);
+          CxtSubstFailed := sf;
+          if (l >= 0) and (l <> t) then
+          begin
+            l := CxsResolveT(l);
+            if not CxtDependent(l) then
+            begin
+              r := l;
+              if CtTCv[t] <> 0 then r := CtTyCv(r, CtTCv[t]);
+            end;
+          end;
+        end;
+      end;
     ctkPtr:
       begin
         r := CtTyPtr(CxsResolveT(CtTSub[t]));

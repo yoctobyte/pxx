@@ -890,6 +890,15 @@ begin
     CpRestore(save);
     Exit;
   end;
+  if (sc >= 0) and (dep >= 0) and (CtTKind[dep] = ctkSpecial) and (CtDKind[d] = cdkTypedef) and
+     CtIsDependent(CtDType[d]) then
+  begin
+    { `Vec<int>::iterator`: found in the primary template, its type still
+      names the template's parameters; sema reads it from the instance }
+    CpNext;
+    Result := CtTyDependent(dep, name, -1);
+    Exit;
+  end;
   CpNext;
   if CpIs('<') and CpDeclIsTemplate(d) then
   begin

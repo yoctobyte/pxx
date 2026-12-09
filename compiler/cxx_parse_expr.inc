@@ -243,7 +243,7 @@ end;
 
 { after `<`: type or expression arguments up to the closing `>` }
 function CpParseTemplateArgs: Integer;
-var items: array of Integer; n, a, e, t, save, sc, dep: Integer; isPack, saveQ: Boolean;
+var items: array of Integer; n, a, e, t, save, sc, dep, k: Integer; isPack, saveQ: Boolean;
 begin
   { the arguments are ordinary types and expressions, even in a declarator's qualifier }
   saveQ := CpDeclQual;
@@ -263,6 +263,22 @@ begin
       begin
         if sc >= 0 then t := CpLookupIn(sc, CpTok) else t := CpLookup(CpTok);
         t := CpTemplateOf(t);
+        { inside its own class, the template's name is the injected class
+          name, a type (`__normal_iterator<pointer, vector>`) }
+        if (t >= 0) and (sc = -1) then
+        begin
+          k := CpScope;
+          while k >= 0 do
+          begin
+            if (CtSKind[k] = cskClass) and (CtSOwner[k] >= 0) and
+               ((CtDPattern[t] = CtSOwner[k]) or (CtDPattern[CtSOwner[k]] = t)) then
+            begin
+              t := -1;
+              Break;
+            end;
+            k := CtSParent[k];
+          end;
+        end;
         if (t >= 0) and ((CpPeek(1) = ',') or (CpPeek(1) = '>') or (CpPeek(1) = '>>') or
            (CpPeek(1) = '...')) then
         begin
