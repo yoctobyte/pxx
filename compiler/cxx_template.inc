@@ -460,7 +460,11 @@ begin
   Result := CtIsDependent(t);
   if Result or (t < 0) then Exit;
   case CtTKind[t] of
-    ctkClass: Result := CxtNestedInPattern(CtTDecl[t]);
+    { a class or enum nested in a template's pattern: the instance has its
+      own (opt_mode<T>::from_int, gcc machmode.h, whose constructor
+      opt_mode (from_int) otherwise kept the pattern's enum and lost to
+      template<U> opt_mode (const U &)) }
+    ctkClass, ctkEnum: Result := CxtNestedInPattern(CtTDecl[t]);
     ctkSpecial: begin
       { the injected class name: X<its own parameters> }
       if CtTList[t] < 0 then begin Result := True; Exit; end;
@@ -1489,7 +1493,10 @@ begin
   if (t < 0) or (CtDPattern[tmpl] < 0) then Exit;
   params := CxtParams(tmpl);
   if not CxtDedStart(params, -1) then Exit;
-  pt := CtTSub[CxtFuncPatternType(tmpl)];
+  { into a local first: the call can grow the type arrays, and A[f()]
+    reads the block A had before the call }
+  pt := CxtFuncPatternType(tmpl);
+  pt := CtTSub[pt];
   if pt < 0 then Exit;
   a := CtNonRef(t);
   if CtIsRef(pt) then pt := CtNonRef(pt)
