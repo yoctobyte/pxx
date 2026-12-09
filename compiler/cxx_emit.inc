@@ -2531,6 +2531,19 @@ begin
   if f >= 0 then cls := CxsMemberScopeClass(f) else cls := -f - 2;
   l := -1;
   if (body >= 0) and (CtNKind[body] = cnkCompound) and (CtNList[body] >= 0) then l := CxsKids(CtNList[body]);
+  { a delegating constructor (P(int a) : P(a, 1)): the target constructs
+    the whole object, bases, vptrs and members included (it was dropped:
+    the prologue matched mem-initializers to bases and members only) }
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    mi := CtListAt(l, i);
+    if (CtNType2[mi] >= 0) and (CtNA[mi] >= 0) and CxsIsClassT(CtUnqual(CtNType2[mi])) and
+       (CtTDecl[CtUnqual(CtNType2[mi])] = cls) then
+    begin
+      Result := '  ' + CxgConstructInto(CtNA[mi], 'this') + ';' + #10;
+      Exit;
+    end;
+  end;
   bl := CtDBases[cls];
   for b := 0 to CtListLen(bl) - 1 do
   begin

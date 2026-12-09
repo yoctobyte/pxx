@@ -992,7 +992,9 @@ begin
   begin
     if CpKind <> CXK_PUNCT then Break;
     op := CpTok;
-    if (CpNoGt > 0) and ((op = '>') or (op = '>>') or (op = '>=') or (op = '>>=')) then Break;
+    { [temp.names]/3: only a `>` (or `>>`, as two) closes the list;
+      `>=` is the operator (gcc's poly_int_fullness<sizeof... (Cs) >= N>) }
+    if (CpNoGt > 0) and ((op = '>') or (op = '>>') or (op = '>>=')) then Break;
     p := CpPrec(op);
     if (p < 0) or (p < minPrec) then Break;
     { `e op ...` is a fold, the caller's business }

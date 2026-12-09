@@ -761,7 +761,17 @@ var sp, k: Integer;
 begin
   Result := sc;
   if (d < 0) or (CtDKind[d] <> cdkTemplate) then Exit;
+  { a declarator's qualifier with concrete arguments names one instance,
+    a partial specialization's included (is-a.h's is_a_helper<const T *>:
+    `template<> template<> ... is_a_helper <const gimple *>::test` went
+    into the partial specialization's pattern, cloned into every instance) }
   sp := CpMatchSpec(d, args);
+  if CpDeclQual and Assigned(CpSpecScopeHook) and not CpArgsDependent(args) and
+     not ((sp >= 0) and (CtListLen(CtDTParams[sp]) = 0)) then   { an explicit specialization is the class }
+  begin
+    k := CpSpecScopeHook(d, args);
+    if k >= 0 then begin Result := k; Exit; end;
+  end;
   if (sp >= 0) and (CtDInner[sp] >= 0) then Result := CtDInner[sp];
   { a declarator's qualifier with concrete arguments names one instance:
     `template<> int H<int>::f()` specializes H<int>'s f only (it went

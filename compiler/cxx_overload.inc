@@ -292,8 +292,33 @@ end;
   the source object to the conversion function's implied object), and only
   between conversion functions that tie, the second standard conversion
   (the function's result to t). }
+{ is template m a constructor template that converts (not explicit) }
+function CxoIsConvCtorTemplate(m: Integer): Boolean;
+var p, k: Integer;
+begin
+  p := CtDPattern[m];
+  k := 0;
+  while (p >= 0) and (CtDKind[p] = cdkTemplate) and (k < 4) do begin p := CtDPattern[p]; Inc(k); end;
+  Result := (p >= 0) and (CtDKind[p] = cdkFunc) and ((CtDFlags[p] and cdfCtor) <> 0) and
+            ((CtDFlags[p] and cdfExplicit) = 0);
+end;
+
+{ constructor template m's specialization for one argument of type f,
+  category cat; -1 when deduction fails }
+function CxoConvCtorSpec(m, f, cat: Integer): Integer;
+var a, j: Integer; failed: Boolean; why: AnsiString;
+begin
+  Result := -1;
+  failed := CxtSubstFailed; why := CxtWhy;
+  a := CtNode(cnkName, -1);
+  CtNType[a] := f; CtNCat[a] := cat;
+  j := CxtDeduce(m, -1, CtListFrom([a], 1));
+  if j >= 0 then Result := CxtSpecialize(m, j);
+  CxtSubstFailed := failed; CxtWhy := why;
+end;
+
 procedure CxoUser(f, cat, n, t: Integer; var s: TCxoIcs);
-var m, c, rt, nb, cmp: Integer; first, second, bestFirst, bestSecond: TCxoIcs; bestDecl: Integer;
+var m, c, rt, nb, cmp, sp: Integer; first, second, bestFirst, bestSecond: TCxoIcs; bestDecl: Integer;
 
   procedure Offer(d: Integer; const fi, se: TCxoIcs);
   begin
@@ -324,6 +349,20 @@ begin
       if first.Kind <> cxcNone then begin
         CxoIcsClear(second); second.Kind := cxcStandard; second.Rank := cxrExact;
         Offer(m, first, second);
+      end;
+    end
+    else if (CtDKind[m] = cdkTemplate) and CxoIsConvCtorTemplate(m) then begin
+      { a converting constructor template (gcc's poly_int
+        `template<typename ...Cs> poly_int (const Cs &...)`, 0 to
+        poly_int64): deduced from the source, then as its specialization }
+      sp := CxoConvCtorSpec(m, f, cat);
+      if (sp >= 0) and (CtDKind[sp] = cdkFunc) and (CtDType[sp] >= 0) and
+         (CtListLen(CxoParams(sp)) >= 1) and (CxoRequired(sp) <= 1) then begin
+        CxoIcs(f, cat, n, CtListAt(CxoParams(sp), 0), False, first);
+        if first.Kind <> cxcNone then begin
+          CxoIcsClear(second); second.Kind := cxcStandard; second.Rank := cxrExact;
+          Offer(sp, first, second);
+        end;
       end;
     end;
     m := CtDNextInScope[m];

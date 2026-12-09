@@ -666,7 +666,12 @@ begin
   n := CxbDeclName(d);
   if CtDKind[d] = cdkFunc then begin
     if (variant <> '') and (CxaNKind[n] = cxnRaw) then begin
+      { C2/D2: the same name, its template arguments kept (a constructor
+        template's specializations: C2IJiEE vs C2IJilEE; without them two
+        specializations shared one symbol and calls went to the wrong one) }
+      pat := CxaNArgs[n];
       n := CxaName(CxaNParent[n], cxnRaw, Copy(CxaNIdent[n], 1, 1) + variant);
+      CxaNameArgs(n, pat);
     end;
     pat := CxbPatternOf(d);
     if (CtDKind[pat] = cdkTemplate) and (CtDPattern[pat] >= 0) and (CtDType[CtDPattern[d]] >= 0) then begin

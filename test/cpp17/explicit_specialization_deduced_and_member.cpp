@@ -26,6 +26,12 @@ struct D : B {};
 template <typename T> struct is_a_helper { template <typename U> static inline bool test(U *p); };
 template <> template <> inline bool is_a_helper<D *>::test(B *p) { return p && p->type == 1; }
 template <typename T, typename U> inline bool is_a(U *p) { return is_a_helper<T>::test(p); }
+// a member specialization of an instance a partial specialization makes
+// (is_a_helper<const T *>): that instance only, not the partial's pattern
+template <typename T> struct is_a_helper<const T *> {
+  template <typename U> static inline bool test(const U *p) { return is_a_helper<T *>::test(p); }
+};
+template <> template <> inline bool is_a_helper<const D *>::test(const B *p) { return p->type == 3; }
 
 int main() {
   H<int> a; H<long> b; H<char> c;
@@ -34,5 +40,8 @@ int main() {
   printf("%d %d %d %d %d\n", f(1), f(1L), f((char)1), S::g(1.0), S::g(1));
   printf("%d %d %d %d %d %d\n", H<int>::f(), H<long>::f(), H<char>::f(), a.g(), b.g(), c.g());
   printf("%d %d\n", (int)is_a<D *>((B *)&d), (int)is_a<D *>(&e));
+  const B *ce = &e;
+  e.type = 3;
+  printf("%d\n", (int)is_a_helper<const D *>::test(ce));
   return 0;
 }
