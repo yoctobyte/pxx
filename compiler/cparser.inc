@@ -3826,6 +3826,8 @@ begin
                 (name = '__builtin_abort') or (name = '__builtin_exit') or
                 (name = '__builtin_malloc') or (name = '__builtin_calloc') or
                 (name = '__builtin_free') or
+                { libstdc++'s c++locale.h (__convert_from_v, reached by <iostream>) }
+                (name = '__builtin_vsnprintf') or (name = '__builtin_memchr') or
                 { systemd's ABS() is __builtin_imaxabs (gcc) or __builtin_llabs
                   (clang); crtl defines all four. }
                 (name = '__builtin_abs') or (name = '__builtin_labs') or

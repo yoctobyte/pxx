@@ -20653,6 +20653,20 @@ test-core: $(COMPILER)
 	      || { echo "=== cxx17 stmt_expr does not compile ==="; grep 'error' $(TESTTMP)/cx17_stmt_expr.err | head -3; exit 1; }; \
 	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_stmt_expr.gxx test/cpp17/stmt_expr.cpp || exit 1; \
 	    tools/expect_same.sh cx17_stmt_expr "$$($(TESTTMP)/cx17_stmt_expr)" "$$($(TESTTMP)/cx17_stmt_expr.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/assign_lvalue.cpp $(TESTTMP)/cx17_assign_lvalue > $(TESTTMP)/cx17_assign_lvalue.err 2>&1 \
+	      || { echo "=== cxx17 assign_lvalue does not compile ==="; grep 'error' $(TESTTMP)/cx17_assign_lvalue.err | head -3; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_assign_lvalue.gxx test/cpp17/assign_lvalue.cpp || exit 1; \
+	    tools/expect_same.sh cx17_assign_lvalue "$$($(TESTTMP)/cx17_assign_lvalue 2>/dev/null)" "$$($(TESTTMP)/cx17_assign_lvalue.gxx 2>/dev/null)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/iostream_basic.cpp $(TESTTMP)/cx17_iostream_basic > $(TESTTMP)/cx17_iostream_basic.err 2>&1 \
+	      || { echo "=== cxx17 iostream_basic does not compile ==="; grep 'error' $(TESTTMP)/cx17_iostream_basic.err | head -3; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_iostream_basic.gxx test/cpp17/iostream_basic.cpp || exit 1; \
+	    tools/expect_same.sh cx17_iostream_basic "$$($(TESTTMP)/cx17_iostream_basic 2>/dev/null)" "$$($(TESTTMP)/cx17_iostream_basic.gxx 2>/dev/null)" || exit 1; \
 	else \
 	  echo "=== cxx17 lambdas: libstdc++ 15 headers or g++ absent, NOT verified ==="; \
 	fi
@@ -24181,6 +24195,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/cpreproc_objlike_fn_join26; tools/expect_same.sh cpreproc_objlike_fn_join26-rc "$$?" "42"
 	./$(COMPILER) test/c_ptrdiff_of_deref_call.c $(TESTTMP)/c_ptrdiff_of_deref_call26
 	$(TESTTMP)/c_ptrdiff_of_deref_call26; tools/expect_same.sh c_ptrdiff_of_deref_call26-rc "$$?" "42"
+	./$(COMPILER) test/c_builtin_memchr_vsnprintf.c $(TESTTMP)/c_builtin_memchr_vsnprintf26
+	tools/expect_same.sh c_builtin_memchr_vsnprintf26 "$$($(TESTTMP)/c_builtin_memchr_vsnprintf26)" "7 1 42-x-2.5 8"
 	./$(COMPILER) test/cfield_ptrcast_index_b230.c $(TESTTMP)/cfield_ptrcast_index_b23026
 	$(TESTTMP)/cfield_ptrcast_index_b23026; tools/expect_same.sh cfield_ptrcast_index_b23026-rc "$$?" "42"
 	./$(COMPILER) test/ccompound_literal_scalar_b368.c $(TESTTMP)/ccompound_literal_scalar_b36826

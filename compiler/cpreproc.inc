@@ -5783,14 +5783,14 @@ begin
 end;
 
 procedure CAddLibBuiltinDecls(var src: AnsiString);
-const N = 21;
+const N = 22;
   { abs/labs/llabs/imaxabs: systemd's ABS() is __builtin_imaxabs (gcc) or
     __builtin_llabs (clang), in units that need not include <stdlib.h> or
     <inttypes.h>. crtl's intmax_t is long long, so its prototype is spelled so. }
   nm: array[0..N - 1] of AnsiString = ('memcpy', 'memmove', 'memset', 'memcmp',
     'strlen', 'strcmp', 'strncmp', 'strcpy', 'strncpy', 'strchr', 'strrchr',
     'strcat', 'abort', 'exit', 'malloc', 'calloc', 'free',
-    'abs', 'labs', 'llabs', 'imaxabs');
+    'abs', 'labs', 'llabs', 'imaxabs', 'memchr');
   pr: array[0..N - 1] of AnsiString = (
     'void *memcpy(void *, const void *, __typeof__(sizeof 0));',
     'void *memmove(void *, const void *, __typeof__(sizeof 0));',
@@ -5812,7 +5812,8 @@ const N = 21;
     'int abs(int);',
     'long labs(long);',
     'long long llabs(long long);',
-    'long long imaxabs(long long);');
+    'long long imaxabs(long long);',
+    'void *memchr(const void *, int, __typeof__(sizeof 0));');
 var k: Integer; protos: AnsiString;
 begin
   if Pos('__builtin_', src) = 0 then Exit;

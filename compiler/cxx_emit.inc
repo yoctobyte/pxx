@@ -831,6 +831,21 @@ begin
 end;
 
 { the address of lvalue node n (a prvalue gets a temporary) }
+{ an lvalue the C can name twice without repeating a side effect: a
+  name, this, and members, dereferences and subscripts of those }
+function CxgPureLvalue(n: Integer): Boolean;
+begin
+  Result := False;
+  if n < 0 then Exit;
+  case CtNKind[n] of
+    cnkName, cnkThis, cnkIntLit: Result := True;
+    cnkMember: Result := CxgPureLvalue(CtNA[n]);
+    cnkUnary: Result := (CtNOp[n] = '*') and (CtNDecl[n] < 0) and CxgPureLvalue(CtNA[n]);
+    cnkIndex: Result := (CtNDecl[n] < 0) and CxgPureLvalue(CtNA[n]) and CxgPureLvalue(CtNB[n]);
+    cnkCast: Result := (CtNA[n] >= 0) and CxgPureLvalue(CtNA[n]);
+  end;
+end;
+
 function CxgAddr(n: Integer): AnsiString;
 var tmp, s: AnsiString;
 begin
@@ -849,6 +864,32 @@ begin
   begin
     Result := '(' + CxgExpr(CtNA[n]) + ', ' + CxgAddr(CtNB[n]) + ')';
     Exit;
+  end;
+  { a built-in assignment or prefix ++/-- is an lvalue in C++ (libstdc++'s
+    `_Ios_Iostate& operator|=(_Ios_Iostate& __a, _Ios_Iostate __b)
+    { return __a = __a | __b; }`) but not in C: `&(a = b)` does not lower.
+    Do it, then take the address of the operand, which names it twice --
+    only when that repeats no side effect; otherwise through a pointer
+    temporary to the operand, evaluated once }
+  if (CtNCat[n] <> ccPrvalue) and (CtNDecl[n] < 0) and
+     ((CtNKind[n] = cnkAssign) or
+      ((CtNKind[n] = cnkUnary) and (CtNIVal[n] = 0) and ((CtNOp[n] = '++') or (CtNOp[n] = '--')))) then
+  begin
+    if CxgPureLvalue(CtNA[n]) then
+    begin
+      Result := '(' + CxgExpr(n) + ', ' + CxgAddr(CtNA[n]) + ')';
+      Exit;
+    end;
+    if not CxgIsClassVal(CtNType[n]) then
+    begin
+      tmp := CxgNewTemp(CtTyPtr(CtNonRef(CtNType[CtNA[n]])));
+      if CtNKind[n] = cnkAssign then
+        Result := '(' + tmp + ' = ' + CxgAddr(CtNA[n]) + ', *' + tmp + ' ' + CtNOp[n] + ' ' +
+                  CxgExpr(CtNB[n]) + ', ' + tmp + ')'
+      else
+        Result := '(' + tmp + ' = ' + CxgAddr(CtNA[n]) + ', ' + CtNOp[n] + '*' + tmp + ', ' + tmp + ')';
+      Exit;
+    end;
   end;
   { an implicit cv-adding conversion of an array lvalue (`const int
     (&)[3]` bound to an int[3]): the same object, not a copy (C has no
@@ -1895,6 +1936,13 @@ var d: Integer;
 begin
   Result := False;
   if (cls < 0) or (CtDInner[cls] < 0) or not CxbHasVptr(cls) then Exit;
+  { an implicit instance of a class template has no home unit: its vtable
+    and type_info have vague linkage, emitted wherever used (Itanium 5.2.3).
+    A key function defined out of class (std::__numpunct_cache's dtor in
+    locale_facets.tcc) does not make them another unit's: libstdc++.so
+    exports neither, and <iostream> needed them. Where a library does export
+    them, the local copy compares equal by name. }
+  if (CtDFlags[cls] and cdfInstantiated) <> 0 then Exit;
   d := CtSFirst[CtDInner[cls]];
   while d >= 0 do
   begin

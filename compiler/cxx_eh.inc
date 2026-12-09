@@ -433,7 +433,9 @@ begin
   if fd >= 0 then sysclose(fd);
 end;
 
-function CxgEhRuntimePath: AnsiString;
+{ a file of the pxx tree by its path relative to the root: PXX_HOME, the
+  configured home, then beside the compiler; '' when none has it }
+function CxgLibPath(const rel: AnsiString): AnsiString;
 var hdir: AnsiString;
 begin
   hdir := PxxGetEnv('PXX_HOME');
@@ -441,18 +443,43 @@ begin
   if Length(hdir) > 0 then
   begin
     if hdir[Length(hdir)] <> '/' then hdir := hdir + '/';
-    Result := hdir + 'lib/cxxrt/pxx_cxxrt.c';
+    Result := hdir + rel;
     if CxgEhFileExists(Result) then Exit;
   end;
   if ExeDir <> '' then
   begin
-    Result := ExeDir + '../lib/cxxrt/pxx_cxxrt.c';
+    Result := ExeDir + '../' + rel;
     if CxgEhFileExists(Result) then Exit;
-    Result := ExeDir + '../../lib/cxxrt/pxx_cxxrt.c';
+    Result := ExeDir + '../../' + rel;
     if CxgEhFileExists(Result) then Exit;
   end;
-  Result := 'lib/cxxrt/pxx_cxxrt.c';
+  Result := rel;
   if not CxgEhFileExists(Result) then Result := '';
+end;
+
+function CxgEhRuntimePath: AnsiString;
+begin
+  Result := CxgLibPath('lib/cxxrt/pxx_cxxrt.c');
+end;
+
+{ `#include "<crtl stdarg.h>"` when the emitted C names __builtin_va_list,
+  else ''. The C++ side knows the type from the preprocessed headers, but
+  the emitter prints it by name and the emitted C is not preprocessed
+  again, so its typedef (and va_list's layout) must come with the prelude:
+  libstdc++'s __convert_from_v (<iostream>) declares one in a body. }
+function CxgVaListInclude(const src: AnsiString): AnsiString;
+var path: AnsiString;
+begin
+  Result := '';
+  if Pos('__builtin_va_list', src) = 0 then Exit;
+  path := CxgLibPath('lib/crtl/include/stdarg.h');
+  if path = '' then Exit;
+  if path[1] <> '/' then path := '/proc/self/cwd/' + path;
+  Result := '#include "' + path + '"' + #10;
+  { its one user so far calls __builtin_vsnprintf, which the C stage reads
+    as vsnprintf; the prototype needs va_list, so it comes here }
+  if Pos('__builtin_vsnprintf', src) > 0 then
+    Result := Result + 'int vsnprintf(char *, __typeof__(sizeof 0), const char *, va_list);' + #10;
 end;
 
 { Put lib/cxxrt, preprocessed on its own in freestanding mode (no libc
@@ -460,9 +487,23 @@ end;
   front of the emitted C. Its std::__throw_*, __cxa_* and operator new /
   delete are then the program's own, exported for libstdc++.so.6 to call. }
 procedure CxgEhAddRuntime(var src: AnsiString);
-var path, rt, dir: AnsiString; k: Integer;
+var path, rt, dir, va: AnsiString; k: Integer;
 begin
-  if not CxgEhEnabled then Exit;
+  va := CxgVaListInclude(src);
+  { the emitted C is a unit of its own: a crtl impl the C++ headers' pass
+    pulled (stdarg.c, through the __builtin_va_list pre-pull) went to the
+    C++ frontend, not into it, so it must be pulled again here }
+  CrtlSrcPulledCount := 0;
+  if not CxgEhEnabled then
+  begin
+    { no runtime: the va_list prelude alone }
+    if va <> '' then
+    begin
+      CPreprocess(va, '');
+      src := va + #10 + '# 1 "' + CxFiles[0] + '"' + #10 + src;
+    end;
+    Exit;
+  end;
   path := CxgEhRuntimePath;
   if path = '' then
   begin
@@ -475,7 +516,7 @@ begin
   dir := Copy(dir, 1, k);
   { by file name, found in dir: a relative path (the compiler run as
     ./compiler/pascal26) would otherwise be taken relative to dir again }
-  rt := '#define PXX_CXXRT_FREESTANDING 1' + #10 + '#include "pxx_cxxrt.c"' + #10;
+  rt := va + '#define PXX_CXXRT_FREESTANDING 1' + #10 + '#include "pxx_cxxrt.c"' + #10;
   CPreprocess(rt, dir);
   src := rt + #10 + '# 1 "' + CxFiles[0] + '"' + #10 + src;
 end;
