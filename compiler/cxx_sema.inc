@@ -682,7 +682,12 @@ begin
     CtNCat[n] := ccLvalue;
     Exit;
   end;
-  t := t;
+  if CxsIsClassT(CtUnqual(src)) and not CxsIsClassT(CtUnqual(t)) and not CxsIsVoid(t) then
+  begin
+    { a class to a scalar: through its conversion function }
+    CxsClassToScalar(n, CtUnqual(t));
+    src := CtNType[n];
+  end;
   if CtUnqual(src) = CtUnqual(t) then
   begin
     if CxsIsClassT(CtUnqual(t)) and (CtNCat[n] <> ccPrvalue) then
@@ -1535,6 +1540,21 @@ begin
     cnkCond: CxsCond(n);
     cnkComma:
       begin
+        if (CtNIVal[n] = 1) and (CtNA[n] < 0) and (CtNB[n] >= 0) then
+        begin
+          { (e): analysed, the parentheses fold into e }
+          k := CtNB[n];
+          CxsExpr(k);
+          CtNKind[n] := CtNKind[k];
+          CtNA[n] := CtNA[k]; CtNB[n] := CtNB[k]; CtNC[n] := CtNC[k];
+          CtNKid[n] := CtNKid[k];
+          CtNType[n] := CtNType[k]; CtNType2[n] := CtNType2[k]; CtNCat[n] := CtNCat[k];
+          CtNDecl[n] := CtNDecl[k]; CtNQual[n] := CtNQual[k]; CtNTArgs[n] := CtNTArgs[k];
+          CtNList[n] := CtNList[k]; CtNScope[n] := CtNScope[k];
+          CtNIVal[n] := CtNIVal[k]; CtNFVal[n] := CtNFVal[k];
+          CtNStr[n] := CtNStr[k]; CtNOp[n] := CtNOp[k];
+          Exit;
+        end;
         CxsExpr(CtNA[n]);
         CxsExpr(CtNB[n]);
         CtNType[n] := CtNType[CtNB[n]];

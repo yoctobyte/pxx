@@ -35,6 +35,13 @@ var
   CxgLoopId: Integer = 0;            { identity of the innermost loop/switch (0 = none); for EH }
   CxgLoopIdN: Integer = 0;
   CxgInits: AnsiString;              { dynamic initialization of globals }
+  CxgSret: Boolean = False;          { the function returns through cxret }
+  CxgNrvo: Integer = -1;             { the local that IS *cxret (NRVO) }
+  CxgSretDst: AnsiString = '';       { CxgCallInto: where the call's result goes }
+  { full-expression temporaries with destructors: names and classes }
+  CxgFT: array of AnsiString;
+  CxgFTC: array of Integer;
+  CxgFTN: Integer = 0;
   CxgRetSlot: Boolean = False;
 
 function CxgExpr(n: Integer): AnsiString; forward;
@@ -51,8 +58,12 @@ procedure CxgEhFuncEnter(f: Integer); forward;
 procedure CxgEhFuncLeave(f: Integer); forward;
 function CxgDeclarator(t: Integer; const inner: AnsiString): AnsiString; forward;
 function CxgBitWidth(d: Integer): AnsiString; forward;
+function CxgByRef(t: Integer): Boolean; forward;
+function CxgCallExpr(n: Integer): AnsiString; forward;
+function CxgConstructInto(n: Integer; const addr: AnsiString): AnsiString; forward;
 procedure CxgNeedStruct(cls: Integer); forward;
 procedure CxgStmt(n: Integer); forward;
+procedure CxgStmtInner(n: Integer); forward;
 function CxgFnName(d: Integer; const variant: AnsiString): AnsiString; forward;
 procedure CxgNeedProto(d: Integer; const variant: AnsiString); forward;
 function CxgDefaultInit(cls: Integer; const addr: AnsiString): AnsiString; forward;
@@ -510,6 +521,75 @@ begin
   end;
 end;
 
+{ a class the Itanium ABI passes and returns through memory: a non-trivial
+  copy constructor or destructor }
+function CxgByRef(t: Integer): Boolean;
+begin
+  Result := False;
+  if t < 0 then Exit;
+  t := CtUnqual(t);
+  if not CxsIsClassT(t) then Exit;
+  Result := CxsNontrivialCopy(CtTDecl[t], 0) or CxgNeedsDtor(CtTDecl[t], 0);
+end;
+
+{ a temporary object destroyed at the end of the full expression }
+function CxgObjTemp(t: Integer): AnsiString;
+begin
+  Result := CxgNewTemp(CtUnqual(t));
+  if CxsIsClassT(CtUnqual(t)) and CxgNeedsDtor(CtTDecl[CtUnqual(t)], 0) then
+  begin
+    if CxgFTN >= Length(CxgFT) then
+    begin
+      SetLength(CxgFT, CxgFTN * 2 + 16);
+      SetLength(CxgFTC, CxgFTN * 2 + 16);
+    end;
+    CxgFT[CxgFTN] := Result;
+    CxgFTC[CxgFTN] := CtTDecl[CtUnqual(t)];
+    Inc(CxgFTN);
+  end;
+end;
+
+{ the node behind no-op casts to its own class type }
+function CxgStripSame(e: Integer): Integer;
+begin
+  while (e >= 0) and (CtNKind[e] = cnkCast) and (CtNA[e] >= 0) and CxsIsClassT(CtUnqual(CtNType[e])) and
+        (CtUnqual(CtNType[CtNA[e]]) = CtUnqual(CtNType[e])) do e := CtNA[e];
+  Result := e;
+end;
+
+{ a call that returns its class value through a hidden pointer }
+function CxgIsSretCall(e: Integer): Boolean;
+var f: Integer;
+begin
+  Result := False;
+  e := CxgStripSame(e);
+  if (e < 0) or (CtNKind[e] <> cnkCall) then Exit;
+  f := CtNDecl[e];
+  if f < 0 then Exit;
+  if CtIsRef(CtTSub[CtDType[f]]) then Exit;
+  Result := CxgByRef(CtTSub[CtDType[f]]);
+end;
+
+{ the call e, its result constructed at addr }
+function CxgCallInto(e: Integer; const addr: AnsiString): AnsiString;
+begin
+  e := CxgStripSame(e);
+  CxgSretDst := addr;
+  Result := CxgCallExpr(e);
+  CxgSretDst := '';
+end;
+
+{ a class prvalue e constructed straight at addr, when it can be }
+function CxgInitInto(e: Integer; const addr: AnsiString; var s: AnsiString): Boolean;
+var x: Integer;
+begin
+  Result := True;
+  x := CxgStripSame(e);
+  if CtNKind[x] = cnkConstruct then s := CxgConstructInto(x, addr)
+  else if CxgIsSretCall(x) then s := CxgCallInto(x, addr)
+  else Result := False;
+end;
+
 { ---------------------------------------------------------------- functions }
 
 function CxgFnName(d: Integer; const variant: AnsiString): AnsiString;
@@ -535,10 +615,18 @@ begin
   ret := CtTSub[ft];
   cls := CxsMemberScopeClass(d);
   ps := '';
+  if not CxgIsCtor(d) and not CxgIsDtor(d) and not CtIsRef(ret) and CxgByRef(ret) then
+  begin
+    { the Itanium hidden return pointer, before this }
+    CxgNeedType(CtUnqual(ret), False);
+    ps := CxgDeclarator(CtTyPtr(CtUnqual(ret)), 'cxret');
+    ret := CtTBuiltin[ctbVoid];
+  end;
   if (cls >= 0) and (((CtDFlags[d] and cdfStatic) = 0) or CxgIsCtor(d) or CxgIsDtor(d)) then
   begin
     CxgNeedType(CtTyClass(cls), False);
-    ps := CxgDeclarator(CtTyPtr(CtTyClass(cls)), 'this');
+    if ps <> '' then ps := ps + ', ';
+    ps := ps + CxgDeclarator(CtTyPtr(CtTyClass(cls)), 'this');
   end;
   if withNames and (CtDInner[d] >= 0) then
   begin
@@ -550,7 +638,10 @@ begin
         CxgNeedType(CtDType[p], not CtIsRef(CtDType[p]));
         if ps <> '' then ps := ps + ', ';
         pn := CxgLocalName(p);
-        ps := ps + CxgDeclarator(CtDType[p], pn);
+        if not CtIsRef(CtDType[p]) and CxgByRef(CtDType[p]) then
+          ps := ps + CxgDeclarator(CtTyPtr(CtUnqual(CtDType[p])), pn)   { by invisible reference }
+        else
+          ps := ps + CxgDeclarator(CtDType[p], pn);
       end;
       p := CtDNextInScope[p];
     end;
@@ -562,7 +653,10 @@ begin
     begin
       CxgNeedType(CtListAt(l, i), not CtIsRef(CtListAt(l, i)));
       if ps <> '' then ps := ps + ', ';
-      ps := ps + CxgDeclarator(CtListAt(l, i), '');
+      if not CtIsRef(CtListAt(l, i)) and CxgByRef(CtListAt(l, i)) then
+        ps := ps + CxgDeclarator(CtTyPtr(CtUnqual(CtListAt(l, i))), '')
+      else
+        ps := ps + CxgDeclarator(CtListAt(l, i), '');
     end;
   end;
   variadic := (CtTFlags[ft] and ctfVariadic) <> 0;
@@ -572,7 +666,7 @@ begin
   end;
   if ps = '' then ps := 'void';
   if CxgIsCtor(d) or CxgIsDtor(d) then ret := CtTBuiltin[ctbVoid];
-  CxgNeedType(ret, not CtIsRef(ret));
+  CxgNeedType(ret, not CtIsRef(ret) and not CxsIsVoid(ret));
   Result := CxgDeclarator(ret, nm + '(' + ps + ')');
 end;
 
@@ -682,22 +776,31 @@ end;
 
 { the address of lvalue node n (a prvalue gets a temporary) }
 function CxgAddr(n: Integer): AnsiString;
-var tmp: AnsiString;
+var tmp, s: AnsiString;
 begin
   if (CtNKind[n] = cnkUnary) and (CtNOp[n] = '*') then
   begin
     Result := CxgExpr(CtNA[n]);
     Exit;
   end;
+  if (CtNKind[n] = cnkCond) and (CtNCat[n] <> ccPrvalue) then
+  begin
+    { an lvalue conditional: C has none, so the address of either arm }
+    Result := '(' + CxgExpr(CtNA[n]) + ' ? ' + CxgAddr(CtNB[n]) + ' : ' + CxgAddr(CtNC[n]) + ')';
+    Exit;
+  end;
+  if (CtNKind[n] = cnkComma) and (CtNCat[n] <> ccPrvalue) then
+  begin
+    Result := '(' + CxgExpr(CtNA[n]) + ', ' + CxgAddr(CtNB[n]) + ')';
+    Exit;
+  end;
   if CtNCat[n] = ccPrvalue then
   begin
-    tmp := CxgNewTemp(CtUnqual(CtNType[n]));
-    if (CtNKind[n] = cnkConstruct) then
+    tmp := CxgObjTemp(CtUnqual(CtNType[n]));
+    if CxgInitInto(n, '&' + tmp, s) then
     begin
       { construct straight into the slot }
-      Result := '(' + CxgExpr(n) + ', &' + tmp + ')';
-      { CxgExpr of a construct writes into a fresh slot of its own; copy instead }
-      Result := '(' + tmp + ' = ' + CxgExpr(n) + ', &' + tmp + ')';
+      Result := '(' + s + ', &' + tmp + ')';
       Exit;
     end;
     Result := '(' + tmp + ' = ' + CxgExpr(n) + ', &' + tmp + ')';
@@ -707,14 +810,25 @@ begin
 end;
 
 function CxgArgs(n: Integer; const first: AnsiString): AnsiString;
-var k: Integer;
+var k: Integer; tmp, s: AnsiString;
 begin
   Result := first;
   k := CtNKid[n];
   while k >= 0 do
   begin
     if Result <> '' then Result := Result + ', ';
-    Result := Result + CxgExpr(k);
+    if not CtIsRef(CtNType[k]) and CxgByRef(CtNType[k]) and (CtNCat[k] = ccPrvalue) then
+    begin
+      { a by-value class argument: the caller's temporary, passed by address,
+        destroyed at the end of the full expression }
+      tmp := CxgObjTemp(CtNType[k]);
+      if CxgInitInto(k, '&' + tmp, s) then Result := Result + '(' + s + ', &' + tmp + ')'
+      else Result := Result + '(' + tmp + ' = ' + CxgExpr(k) + ', &' + tmp + ')';
+    end
+    else if not CtIsRef(CtNType[k]) and CxgByRef(CtNType[k]) then
+      Result := Result + CxgAddr(k)
+    else
+      Result := Result + CxgExpr(k);
     k := CtNNext[k];
   end;
 end;
@@ -743,10 +857,24 @@ begin
 end;
 
 function CxgCallExpr(n: Integer): AnsiString;
-var f, callee, obj, ft, cls: Integer; s, this_, tmp: AnsiString;
+var f, callee, obj, ft, cls: Integer; s, this_, tmp, dst, pre: AnsiString;
 begin
   f := CtNDecl[n];
   callee := CtNA[n];
+  dst := CxgSretDst;
+  CxgSretDst := '';
+  pre := '';
+  if (f >= 0) and not CtIsRef(CtTSub[CtDType[f]]) and CxgByRef(CtTSub[CtDType[f]]) then
+  begin
+    if dst = '' then
+    begin
+      { a bare value: a slot of its own (copied out bitwise, not destroyed here) }
+      tmp := CxgNewTemp(CtUnqual(CtTSub[CtDType[f]]));
+      Result := '(' + CxgCallInto(n, '&' + tmp) + ', ' + tmp + ')';
+      Exit;
+    end;
+    pre := dst;
+  end;
   if (f >= 0) and (CtNKind[callee] = cnkMember) and CxsIsNonStaticMember(f) then
   begin
     obj := CtNA[callee];
@@ -759,19 +887,21 @@ begin
     begin
       { through the vptr: the slot of f in its own class's vtable }
       tmp := CxgNewTemp(CtTyPtr(CtTyClass(CxsMemberScopeClass(f))));
+      if pre <> '' then pre := pre + ', ';
       s := '(' + tmp + ' = ' + this_ + ', ((' + CxgSignature(f, '(*)', False) + ')((*(void ***)' + tmp + ')[' +
-           CtIntS(CxbVirtSlot(f, '')) + ']))(' + CxgArgs(n, tmp) + '))';
+           CtIntS(CxbVirtSlot(f, '')) + ']))(' + CxgArgs(n, pre + tmp) + '))';
     end
     else
     begin
       CxgNeedProto(f, '');
-      s := CxgFnName(f, '') + '(' + CxgArgs(n, this_) + ')';
+      if pre <> '' then pre := pre + ', ';
+      s := CxgFnName(f, '') + '(' + CxgArgs(n, pre + this_) + ')';
     end;
   end
   else if f >= 0 then
   begin
     CxgNeedProto(f, '');
-    s := CxgFnName(f, '') + '(' + CxgArgs(n, '') + ')';
+    s := CxgFnName(f, '') + '(' + CxgArgs(n, pre) + ')';
   end
   else
   begin
@@ -978,8 +1108,10 @@ begin
                 Result := s;
                 Exit;
               end;
+              if (d = CxgNrvo) and (d >= 0) then begin Result := '(*cxret)'; Exit; end;
               Result := CxgVarName(d);
-              if CtIsRef(CtDType[d]) then Result := '(*' + Result + ')';
+              if CtIsRef(CtDType[d]) then Result := '(*' + Result + ')'
+              else if (CtDKind[d] = cdkParam) and CxgByRef(CtDType[d]) then Result := '(*' + Result + ')';
             end;
         else
           Result := CtDName[d];
@@ -1014,7 +1146,12 @@ begin
         else Result := '(' + CtNOp[n] + ' ' + CxgExpr(CtNA[n]) + ')';
       end;
     cnkBinary:
-      Result := '(' + CxgExpr(CtNA[n]) + ' ' + CtNOp[n] + ' ' + CxgExpr(CtNB[n]) + ')';
+      begin
+        Result := '(' + CxgExpr(CtNA[n]) + ' ' + CtNOp[n] + ' ';
+        k := CxgFTN;
+        Result := Result + CxgExpr(CtNB[n]) + ')';
+        if (CtNOp[n] = '&&') or (CtNOp[n] = '||') then CxgFTN := k;
+      end;
     cnkAssign:
       begin
         if CxgIsClassVal(CtNType[n]) then
@@ -1023,7 +1160,12 @@ begin
           Result := '(' + CxgExpr(CtNA[n]) + ' ' + CtNOp[n] + ' ' + CxgExpr(CtNB[n]) + ')';
       end;
     cnkCond:
-      Result := '(' + CxgExpr(CtNA[n]) + ' ? ' + CxgExpr(CtNB[n]) + ' : ' + CxgExpr(CtNC[n]) + ')';
+      begin
+        Result := '(' + CxgExpr(CtNA[n]) + ' ? ';
+        k := CxgFTN;
+        Result := Result + CxgExpr(CtNB[n]) + ' : ' + CxgExpr(CtNC[n]) + ')';
+        CxgFTN := k;   { a branch's temporaries are not destroyed (yet): only one branch made them }
+      end;
     cnkComma:
       Result := '(' + CxgExpr(CtNA[n]) + ', ' + CxgExpr(CtNB[n]) + ')';
     cnkIndex:
@@ -1097,8 +1239,16 @@ begin
   end;
 end;
 
+procedure CxgFlushTemps(mark: Integer);
+var i: Integer;
+begin
+  for i := CxgFTN - 1 downto mark do
+    CxgLine(CxgDtorCall(CxgFTC[i], '&' + CxgFT[i]) + ';');
+  if CxgFTN > mark then CxgFTN := mark;
+end;
+
 procedure CxgVarDecl(n: Integer);
-var d, t, i, cls, ec, e: Integer; nm, st, pt: AnsiString; cnt, k: Int64;
+var d, t, i, cls, ec, e: Integer; nm, st, pt, s: AnsiString; cnt, k: Int64;
 begin
   d := CtNDecl[n];
   t := CtDType[d];
@@ -1113,6 +1263,17 @@ begin
     Exit;
   end;
   cls := CxsClassOf(CtUnqual(t));
+  if (d = CxgNrvo) and (d >= 0) then
+  begin
+    { the named return value lives in the caller's slot }
+    if i < 0 then
+    begin
+      if CxgNeedsCtor(cls, 0) then CxgLine(CxgDefaultInit(cls, 'cxret') + ';');
+    end
+    else if CxgInitInto(i, 'cxret', s) then CxgLine(s + ';')
+    else CxgLine('*cxret = ' + CxgExpr(i) + ';');
+    Exit;
+  end;
   if CtIsRef(t) then
   begin
     CxgLine(CxgDeclarator(t, nm) + ' = ' + CxgExpr(i) + ';');
@@ -1145,10 +1306,10 @@ begin
     end;
     Exit;
   end;
-  if (cls >= 0) and (i >= 0) and (CtNKind[i] = cnkConstruct) then
+  if (cls >= 0) and (i >= 0) and CxgInitInto(i, '&' + nm, s) then
   begin
     CxgLine(st + CxgDeclarator(t, nm) + ';');
-    CxgLine(CxgConstructInto(i, '&' + nm) + ';');
+    CxgLine(s + ';');
   end
   else if i >= 0 then
   begin
@@ -1220,24 +1381,72 @@ begin
   Result := CxgExpr(n);
 end;
 
+{ does expression n make class temporaries (a call or construct of a class) }
+function CxgHasObjTemps(n: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if n < 0 then Exit;
+  if ((CtNKind[n] = cnkCall) or (CtNKind[n] = cnkConstruct)) and CxsIsClassT(CtUnqual(CtNType[n])) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if CxgHasObjTemps(CtNA[n]) or CxgHasObjTemps(CtNB[n]) or CxgHasObjTemps(CtNC[n]) then begin Result := True; Exit; end;
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    if CxgHasObjTemps(k) then begin Result := True; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
 procedure CxgStmt(n: Integer);
+var ftm: Integer;
+begin
+  if n < 0 then Exit;
+  ftm := CxgFTN;
+  CxgStmtInner(n);
+  { temporaries of a condition or a loop header: not destroyed (yet) }
+  if CxgFTN > ftm then CxgFTN := ftm;
+end;
+
+procedure CxgStmtInner(n: Integer);
 var k, saveLoop, saveId, mark, rt: Integer; save, s, r, leave: AnsiString;
 begin
   if n < 0 then Exit;
   case CtNKind[n] of
     cnkCompound: CxgBlock(n, '');
     cnkExprStmt:
-      if CtNA[n] >= 0 then CxgLine(CxgExpr(CtNA[n]) + ';') else CxgLine(';');
+      begin
+        mark := CxgFTN;
+        if CtNA[n] < 0 then CxgLine(';')
+        else if CxgIsSretCall(CtNA[n]) then
+        begin
+          { a discarded class result: a temporary, destroyed here }
+          s := CxgObjTemp(CtNType[CxgStripSame(CtNA[n])]);
+          CxgLine(CxgCallInto(CtNA[n], '&' + s) + ';');
+        end
+        else CxgLine(CxgExpr(CtNA[n]) + ';');
+        CxgFlushTemps(mark);
+      end;
     cnkDeclStmt:
       begin
         k := CtNKid[n];
         while k >= 0 do
         begin
+          mark := CxgFTN;
           if CtNKind[k] = cnkVarDecl then CxgVarDecl(k);
+          CxgFlushTemps(mark);
           k := CtNNext[k];
         end;
       end;
-    cnkVarDecl: CxgVarDecl(n);
+    cnkVarDecl:
+      begin
+        mark := CxgFTN;
+        CxgVarDecl(n);
+        CxgFlushTemps(mark);
+      end;
     cnkIf:
       begin
         mark := CxgCleanN;
@@ -1381,7 +1590,22 @@ begin
       begin
         leave := '';
         if CxgEhEnabled then leave := CxgEhLeaveTo(-1);
-        if (CtNA[n] < 0) then
+        if CxgSret and (CtNA[n] >= 0) then
+        begin
+          { into the caller's slot; nothing to do for the named return value }
+          mark := CxgFTN;
+          k := CxgStripSame(CtNA[n]);
+          if CxgNrvo < 0 then   { with NRVO, every return names the slot's own object }
+          begin
+            if CxgInitInto(CtNA[n], 'cxret', s) then CxgLine(s + ';')
+            else CxgLine('*cxret = ' + CxgExpr(CtNA[n]) + ';');
+          end;
+          CxgFlushTemps(mark);
+          if leave <> '' then CxgLine(leave);
+          CxgEmitCleanups(0);
+          CxgLine('return;');
+        end
+        else if (CtNA[n] < 0) then
         begin
           if leave <> '' then CxgLine(leave);
           CxgEmitCleanups(0);
@@ -1397,7 +1621,7 @@ begin
             CxgEmitCleanups(0);
             CxgLine('return;');
           end
-          else if (CxgCleanN = 0) and (leave = '') then
+          else if (CxgCleanN = 0) and (leave = '') and (CxgFTN = 0) and not CxgHasObjTemps(CtNA[n]) then
             CxgLine('return ' + CxgExpr(CtNA[n]) + ';')
           else
           begin
@@ -1405,7 +1629,9 @@ begin
             save := CxgIndent;
             CxgIndent := CxgIndent + '  ';
             CxgNeedType(rt, not CtIsRef(rt));
+            mark := CxgFTN;
             CxgLine(CxgDeclarator(CtUnqual(rt), 'r') + ' = ' + CxgExpr(CtNA[n]) + ';');
+            CxgFlushTemps(mark);
             if leave <> '' then CxgLine(leave);
             CxgEmitCleanups(0);
             CxgLine('return r;');
@@ -2012,9 +2238,48 @@ begin
   CxgFuncs := CxgFuncs + s;
 end;
 
+{ the local every return statement of body names, if there is one }
+procedure CxgNrvoScan(n: Integer; var d: Integer; var ok: Boolean; depth: Integer);
+var k, e: Integer;
+begin
+  if (n < 0) or not ok or (depth > 400) then Exit;
+  if CtNKind[n] = cnkReturn then
+  begin
+    e := CxgStripSame(CtNA[n]);
+    { an implicit copy of a name: the name }
+    if (e >= 0) and (CtNKind[e] = cnkConstruct) and (CtNKid[e] >= 0) and (CtNNext[CtNKid[e]] < 0) then
+    begin
+      k := CtNKid[e];
+      while (CtNKind[k] = cnkCast) and (CtNA[k] >= 0) do k := CtNA[k];
+      if CtNKind[k] = cnkName then e := k;
+    end;
+    if (e < 0) or (CtNKind[e] <> cnkName) or (CtNDecl[e] < 0) or (CtDKind[CtNDecl[e]] <> cdkVar) or
+       ((CtDFlags[CtNDecl[e]] and (cdfStatic or cdfExtern)) <> 0) or
+       (CxgVarName(CtNDecl[e]) <> CxgLocalName(CtNDecl[e])) or
+       (CtUnqual(CtDType[CtNDecl[e]]) <> CtUnqual(CtTSub[CtDType[CxsFn]])) then
+    begin
+      ok := False;
+      Exit;
+    end;
+    if (d >= 0) and (d <> CtNDecl[e]) then begin ok := False; Exit; end;
+    d := CtNDecl[e];
+    Exit;
+  end;
+  if CtNKind[n] = cnkLambda then Exit;
+  CxgNrvoScan(CtNA[n], d, ok, depth + 1);
+  CxgNrvoScan(CtNB[n], d, ok, depth + 1);
+  CxgNrvoScan(CtNC[n], d, ok, depth + 1);
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    CxgNrvoScan(k, d, ok, depth + 1);
+    k := CtNNext[k];
+  end;
+end;
+
 procedure CxgFunction(f: Integer);
-var body, saveTempN, saveCleanN, cls: Integer; saveBody, saveTemps, saveIndent, head, pro, epi, nm: AnsiString;
-    saveFn: Integer;
+var body, saveTempN, saveCleanN, cls, saveNrvo, saveFTN: Integer; saveBody, saveTemps, saveIndent, head, pro, epi, nm: AnsiString;
+    saveFn: Integer; saveSret, ok: Boolean;
 begin
   body := CtDBody[f];
   saveBody := CxgBody; saveTemps := CxgTemps; saveIndent := CxgIndent;
@@ -2026,6 +2291,16 @@ begin
   CxgTempN := 0;
   CxgCleanN := 0;
   CxgIndent := '  ';
+  saveSret := CxgSret; saveNrvo := CxgNrvo; saveFTN := CxgFTN;
+  CxgFTN := 0;
+  CxgSret := not CxgIsCtor(f) and not CxgIsDtor(f) and not CtIsRef(CtTSub[CtDType[f]]) and CxgByRef(CtTSub[CtDType[f]]);
+  CxgNrvo := -1;
+  if CxgSret then
+  begin
+    ok := True;
+    CxgNrvoScan(body, CxgNrvo, ok, 0);
+    if not ok then CxgNrvo := -1;
+  end;
   CxgEhFuncEnter(f);
   pro := '';
   epi := '';
@@ -2071,6 +2346,7 @@ begin
   end;
   CxgBody := saveBody; CxgTemps := saveTemps; CxgIndent := saveIndent;
   CxgTempN := saveTempN; CxgCleanN := saveCleanN;
+  CxgSret := saveSret; CxgNrvo := saveNrvo; CxgFTN := saveFTN;
   CxgEhFuncLeave(f);
   CxsFn := saveFn;
 end;

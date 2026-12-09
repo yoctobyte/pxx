@@ -20519,7 +20519,8 @@ test-core: $(COMPILER)
 	fi
 	@# the C++17 frontend end to end (--cxx17: parse, sema, emit C): old C++ rows, equal to g++
 	@if [ -d /usr/include/c++/15 ] && command -v g++ > /dev/null; then \
-	  for t in cpp_static_namespace cpp_classes_basic cpp_multiple_inheritance cpp_object_arrays; do \
+	  for t in cpp_static_namespace cpp_classes_basic cpp_multiple_inheritance cpp_object_arrays cpp_copy_ctor \
+	           cpp_conversion_operators cpp_operators; do \
 	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
 	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
