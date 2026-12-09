@@ -2436,9 +2436,11 @@ begin
   end;
   k := CtNKid[n];
   while k >= 0 do begin CxsExpr(k); k := CtNNext[k]; end;
-  k := CtNList[n];
-  if k >= 0 then
-    for c := 0 to CtListLen(k) - 1 do CxsExpr(CtListAt(k, c));
+  { placement arguments: the kids of the call node the parser made }
+  if CtNList[n] >= 0 then begin
+    k := CtNKid[CtNList[n]];
+    while k >= 0 do begin CxsExpr(k); k := CtNNext[k]; end;
+  end;
   cls := CxsClassOf(CtUnqual(t));
   if (cls >= 0) and ((CtNKid[n] >= 0) or CxsHasUserCtor(cls)) then
   begin

@@ -1062,6 +1062,12 @@ begin
     Exit;
   end;
   p := CxgNewTemp(CtNType[n]);
+  { new (ptr) T, the standard placement form operator new(size_t, void*):
+    the object goes where ptr points }
+  if (CtNList[n] >= 0) and (CtNKid[CtNList[n]] >= 0) and (CtNNext[CtNKid[CtNList[n]]] < 0) and
+     (CtNType[CtNKid[CtNList[n]]] >= 0) and (CtTKind[CtUnqual(CtNonRef(CtNType[CtNKid[CtNList[n]]]))] in [ctkPtr, ctkArray]) then
+    Result := '(' + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')(void *)(' + CxgExpr(CtNKid[CtNList[n]]) + ')'
+  else
   Result := '(' + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')_Znwm(sizeof(' + CxgDeclarator(elem, '') + '))';
   k := CtNKid[n];
   if (k >= 0) and (CtNKind[k] = cnkConstruct) then
