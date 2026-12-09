@@ -107,15 +107,28 @@ begin
     Result := 'cxd' + CtIntS(d) + '_' + variant;
 end;
 
+var CxgTagMemo: array of AnsiString;
+
+{ a class's C struct tag: its mangled type name, else cx d<decl>. Fixed at
+  first use, so one class never gets two tags (a closure whose mangling
+  succeeds only later would otherwise split into two C types) }
 function CxgTag(cls: Integer): AnsiString;
-var s: AnsiString;
+var s: AnsiString; i: Integer;
 begin
+  if cls >= Length(CxgTagMemo) then
+  begin
+    i := Length(CxgTagMemo);
+    SetLength(CxgTagMemo, cls + 1024);
+    while i < Length(CxgTagMemo) do begin CxgTagMemo[i] := ''; Inc(i); end;
+  end;
+  if (cls >= 0) and (CxgTagMemo[cls] <> '') then begin Result := CxgTagMemo[cls]; Exit; end;
   CxbErr := '';
   CxaSubReset;
   s := CxaMType(CxbType(CtTyClass(cls)));
   CxaSubReset;
   if (CxbErr <> '') or (s = '') then s := 'd' + CtIntS(cls);
   Result := 'cx' + s;
+  if cls >= 0 then CxgTagMemo[cls] := Result;
 end;
 
 function CxgLocalName(d: Integer): AnsiString;
