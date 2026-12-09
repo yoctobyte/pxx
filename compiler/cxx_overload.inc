@@ -792,7 +792,26 @@ begin
   Result := CxoTypeEqPos(CtDType[pa], CtDType[pb], CtDInner[pa], CtDInner[pb]);
 end;
 
+function CxoResolve0(cands, args, objNode, explicitTArgs, scope: Integer): Integer; forward;
+
+{ CxoResolve0 reentrant: deducing or specializing a candidate can
+  instantiate a body whose analysis resolves another call; that inner
+  resolution must not resize or overwrite this one's table (std::string's
+  _M_construct crashed the compiler, a range check in CxoRow) }
 function CxoResolve(cands, args, objNode, explicitTArgs, scope: Integer): Integer;
+var sIcs: array of TCxoIcs; sN, sW, i, n: Integer;
+begin
+  n := Length(CxoCandIcs);
+  SetLength(sIcs, n);
+  for i := 0 to n - 1 do sIcs[i] := CxoCandIcs[i];
+  sN := CxoCandN; sW := CxoCandW;
+  Result := CxoResolve0(cands, args, objNode, explicitTArgs, scope);
+  SetLength(CxoCandIcs, n);
+  for i := 0 to n - 1 do CxoCandIcs[i] := sIcs[i];
+  CxoCandN := sN; CxoCandW := sW;
+end;
+
+function CxoResolve0(cands, args, objNode, explicitTArgs, scope: Integer): Integer;
 var nc, na, i, j, best, d: Integer; viable, dup: array of Boolean; decls: array of Integer;
 begin
   Result := -1;

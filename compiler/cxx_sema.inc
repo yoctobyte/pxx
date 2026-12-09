@@ -2948,7 +2948,7 @@ begin
 end;
 
 procedure CxsStmt(n: Integer);
-var k, save, t, rt: Integer;
+var k, save, t, rt: Integer; cv: Int64;
 begin
   if n < 0 then Exit;
   case CtNKind[n] of
@@ -3004,6 +3004,13 @@ begin
         k := CtNKid[n];
         while k >= 0 do begin CxsStmt(k); k := CtNNext[k]; end;
         CxsCondExpr(CtNA[n]);
+        { if constexpr ([stmt.if]/2): the discarded branch is not
+          instantiated, so not analysed nor emitted (vector's
+          _M_realloc_append under _S_use_relocate()) }
+        if (CtNIVal[n] = 1) and CxeEval(CtNA[n], cv) then
+        begin
+          if cv <> 0 then CtNC[n] := -1 else CtNB[n] := -1;
+        end;
         CxsStmt(CtNB[n]);
         CxsStmt(CtNC[n]);
         CxsScope := save;

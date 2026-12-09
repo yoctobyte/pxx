@@ -563,6 +563,11 @@ begin
   Result := d;
   if (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkTemplate) and (CtDPattern[CtDPattern[d]] >= 0) then
     Result := CtDPattern[CtDPattern[d]];
+  { a class template instance's member template points at the pattern
+    class's member template: follow it to that template's function
+    (std::string's _M_construct<It>) }
+  while (Result >= 0) and (CtDKind[Result] = cdkTemplate) do Result := CtDPattern[Result];
+  if Result < 0 then Result := d;
 end;
 
 function CxbDeclName(d: Integer): Integer;

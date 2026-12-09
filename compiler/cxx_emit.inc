@@ -709,8 +709,6 @@ begin
   { inline functions and members defined in their class are emitted per
     translation unit; give them internal linkage until weak/comdat }
   Result := ((CtDFlags[d] and (cdfInline or cdfConstexpr)) <> 0) or
-            ((CxsMemberScopeClass(d) >= 0) and (CtDBody[d] >= 0) and
-             (CtDTok[CtDBody[d]] < CtDTok[d] + 0) and False) or
             ((CtDFlags[d] and cdfStatic) <> 0) and (CxsMemberScopeClass(d) < 0);
 end;
 

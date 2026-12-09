@@ -390,6 +390,11 @@ begin
     if f >= 0 then sc := CtDInner[f];
   end;
   if f < 0 then begin Result := CxeFail('an unresolved call'); Exit; end;
+  { a member of a class template instance not instantiated yet
+    (`if constexpr (_S_use_relocate())` in vector): its body now, its
+    names looked up from its parameters }
+  if (CtDBody[f] < 0) and (CtDPattern[f] >= 0) and (CtDKind[f] = cdkFunc) then
+    if CxtInstantiateFunc(f) and (CtDInner[f] >= 0) then sc := CtDInner[f];
   if (CtDFlags[f] and cdfConstexpr) = 0 then begin Result := CxeFail(CtDName[f] + ' is not constexpr'); Exit; end;
   if CtDBody[f] < 0 then begin Result := CxeFail(CtDName[f] + ' has no body'); Exit; end;
   if CxeDepth >= CxeMaxDepth then begin Result := CxeFail('constexpr recursion too deep'); Exit; end;

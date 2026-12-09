@@ -207,6 +207,53 @@ begin
     Result := CtTyCv(CtDType[m], CtTCv[t]);
 end;
 
+{ is l the argument list X<P1, P2, ...> of template tm's own parameters
+  (each argument names the parameter at its position) }
+function CpIsOwnArgs(tm, l: Integer): Boolean;
+var i, a, p, ps, m, k: Integer;
+begin
+  Result := True;
+  if (tm < 0) or (CtDKind[tm] <> cdkTemplate) then Exit;
+  ps := CtDTParams[tm];
+  { inside the class body the list is not set yet: the parameter scope's }
+  if (ps < 0) and (CtDInner[tm] >= 0) then
+  begin
+    k := 0;
+    m := CtSFirst[CtDInner[tm]];
+    while m >= 0 do
+    begin
+      if (CtDKind[m] = cdkTTypeParm) or (CtDKind[m] = cdkTValueParm) or (CtDKind[m] = cdkTTmplParm) then Inc(k);
+      m := CtDNextInScope[m];
+    end;
+    ps := CtList(k);
+    k := 0;
+    m := CtSFirst[CtDInner[tm]];
+    while m >= 0 do
+    begin
+      if (CtDKind[m] = cdkTTypeParm) or (CtDKind[m] = cdkTValueParm) or (CtDKind[m] = cdkTTmplParm) then
+      begin
+        CtListSet(ps, k, m);
+        Inc(k);
+      end;
+      m := CtDNextInScope[m];
+    end;
+  end;
+  if ps < 0 then Exit;
+  if CtListLen(ps) <> CtListLen(l) then begin Result := False; Exit; end;
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    a := CtListAt(l, i);
+    p := CtListAt(ps, i);
+    if CtAKind[a] <> 1 then Continue;   { a value or template argument: not told apart here }
+    if (CtAType[a] < 0) or (CtTKind[CtAType[a]] <> ctkTParam) or (CtTCv[CtAType[a]] <> 0) or
+       (CtDDepth[CtTDecl[CtAType[a]]] <> CtDDepth[p]) or (CtDIndex[CtTDecl[CtAType[a]]] <> CtDIndex[p]) then
+    begin
+      Result := False;
+      Exit;
+    end;
+  end;
+end;
+
 function CpSameRedeclType(a, b: Integer): Boolean;
 var i, la, lb: Integer;
 begin
@@ -228,7 +275,11 @@ begin
       begin
         if CtTDecl[a] <> CtTDecl[b] then Exit;
         la := CtTList[a]; lb := CtTList[b];
-        if (la < 0) or (lb < 0) or (la = lb) then begin Result := True; Exit; end;
+        if la = lb then begin Result := True; Exit; end;
+        { the injected class name is X<its own parameters> only: not the
+          deque iterator's _Deque_iterator<T, R2, P2> of a friend template }
+        if la < 0 then begin Result := CpIsOwnArgs(CtTDecl[a], lb); Exit; end;
+        if lb < 0 then begin Result := CpIsOwnArgs(CtTDecl[b], la); Exit; end;
         if CtListLen(la) <> CtListLen(lb) then Exit;
         for i := 0 to CtListLen(la) - 1 do
         begin

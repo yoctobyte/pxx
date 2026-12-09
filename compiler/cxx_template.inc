@@ -598,6 +598,7 @@ begin
 end;
 
 function CxtSubstType0(t: Integer): Integer; forward;
+function CxiLocalClass(d: Integer): Integer; forward;
 
 { substitution nests through aliases, packs and instances; past a depth
   no real program reaches (g++ stops at 900 instantiations) it fails as a
@@ -643,6 +644,16 @@ begin
     Exit;
   end;
   if (CtTKind[t] = ctkClass) or (CtTKind[t] = ctkEnum) then begin
+    { a class or enum local to the body being instantiated: its clone
+      (`struct _Guard_elts` in vector::_M_realloc_append) }
+    if CxiInBody > 0 then begin
+      a := CxiLocalClass(CtTDecl[t]);
+      if a <> CtTDecl[t] then begin
+        if CtTKind[t] = ctkEnum then Result := CtTyCv(CtTyEnum(a), CtTCv[t])
+        else Result := CtTyCv(CtTyClass(a), CtTCv[t]);
+        Exit;
+      end;
+    end;
     a := CxtNestedInstance(CtTDecl[t]);
     if a >= 0 then begin
       if CtTKind[t] = ctkEnum then Result := CtTyCv(CtTyEnum(a), CtTCv[t])
@@ -1796,25 +1807,47 @@ function CxtFriendClassOf(spec: Integer): Integer;
 var i: Integer;
 begin
   Result := -1;
-  if (spec < 0) or ((CtDFlags[spec] and cdfFriend) = 0) then Exit;
+  if spec < 0 then Exit;
+  { a specialization of an instance's friend template: the template's }
+  if (CtDKind[spec] = cdkFunc) and (CtDPattern[spec] >= 0) and (CtDKind[CtDPattern[spec]] = cdkTemplate) then
+    spec := CtDPattern[spec];
+  if (CtDKind[spec] <> cdkTemplate) and ((CtDFlags[spec] and cdfFriend) = 0) then Exit;
   for i := 0 to CxtFriendN - 1 do
     if CxtFriendSpec[i] = spec then begin Result := CxtFriendCls[i]; Exit; end;
+end;
+
+{ the scope a friend's parameter scope hangs off, past the template<...>
+  scope of a friend template }
+function CxtFriendHost(ps: Integer): Integer;
+begin
+  Result := ps;
+  while (Result >= 0) and (CtSKind[Result] = cskTemplate) do Result := CtSParent[Result];
 end;
 
 function CxtIsPatternFriend(f: Integer): Boolean;
 var ps, cls: Integer;
 begin
   Result := False;
+  if (f >= 0) and (CtDKind[f] = cdkTemplate) then f := CtDPattern[f];
   if (f < 0) or (CtDKind[f] <> cdkFunc) or ((CtDFlags[f] and cdfFriend) = 0) or
      ((CtDFlags[f] and cdfInstantiated) <> 0) or (CtDInner[f] < 0) then Exit;
-  ps := CtSParent[CtDInner[f]];
+  ps := CxtFriendHost(CtSParent[CtDInner[f]]);
   if (ps < 0) or (CtSKind[ps] <> cskClass) then Exit;
   cls := CtSOwner[ps];
   Result := (cls >= 0) and (CtDScope[cls] >= 0) and (CtSKind[CtDScope[cls]] = cskTemplate);
 end;
 
+procedure CxtFriendRecord(nf, c: Integer);
+begin
+  if CxtFriendN >= Length(CxtFriendSpec) then begin
+    SetLength(CxtFriendSpec, CxtFriendN * 2 + 16); SetLength(CxtFriendCls, CxtFriendN * 2 + 16);
+  end;
+  CxtFriendSpec[CxtFriendN] := nf; CxtFriendCls[CxtFriendN] := c;
+  CxtFriendN := CxtFriendN + 1;
+end;
+
 procedure CxtInstFriends(pat, c: Integer);
-var ns, f, nf: Integer; failed: Boolean;
+var ns, f, nf, p, nt: Integer; failed: Boolean;
 begin
   ns := CtDInner[pat];
   while (ns >= 0) and (CtSKind[ns] <> cskNamespace) do ns := CtSParent[ns];
@@ -1836,6 +1869,33 @@ begin
       end;
       CxtFriendSpec[CxtFriendN] := nf; CxtFriendCls[CxtFriendN] := c;
       CxtFriendN := CxtFriendN + 1;
+    end;
+    { a friend template defined in the class (the deque iterator's
+      template<class R2, class P2> friend operator-(const _Self&,
+      const _Deque_iterator<T, R2, P2>&)): a template per instance, its
+      function typed under the instance's arguments, its own parameters
+      left for deduction }
+    if (CtDKind[f] = cdkTemplate) and (CtDPattern[f] >= 0) then begin
+      p := CtDPattern[f];
+      if (CtDKind[p] = cdkFunc) and ((CtDFlags[p] and cdfFriend) <> 0) and (CtDInner[p] >= 0) and
+         (CtDBody[p] >= 0) and (CxtFriendHost(CtSParent[CtDInner[p]]) = CtDInner[pat]) and
+         ((CtDFlags[p] and cdfInstantiated) = 0) then begin
+        nf := CtDecl(cdkFunc, -1, CtDName[p], CtDTok[p]);
+        CtDScope[nf] := ns;
+        CtDFlags[nf] := CtDFlags[p] or cdfInstantiated;
+        failed := CxtSubstFailed;
+        CtDType[nf] := CxtSubstType(CtDType[p]);
+        CxtSubstFailed := failed;
+        CtDBody[nf] := CtDBody[p];
+        CtDInner[nf] := CtDInner[p];
+        CtDTParams[nf] := CtDTParams[p];
+        nt := CtDecl(cdkTemplate, ns, CtDName[f], CtDTok[f]);
+        CtDPattern[nt] := nf;
+        CtDTParams[nt] := CtDTParams[f];
+        CtDInner[nt] := CtDInner[f];
+        CtDFlags[nt] := CtDFlags[f] or cdfInstantiated;
+        CxtFriendRecord(nt, c);
+      end;
     end;
     f := CtDNextInScope[f];
   end;
@@ -2289,6 +2349,15 @@ begin
   if Result < 0 then begin CxiCloneDecl(d, CxiScope(CtDScope[d])); Result := CxiMapAt(CxiDeclMap, d); end;
 end;
 
+{ CxtSubstType's view of CxiDecl: a class declared inside the pattern
+  body maps to its clone }
+function CxiLocalClass(d: Integer): Integer;
+begin
+  Result := d;
+  if (d < 0) or (CtDScope[d] < 0) or (CxiOldPS < 0) or not CxiInside(CtDScope[d]) then Exit;
+  Result := CxiDecl(d);
+end;
+
 function CxiChain(first: Integer): Integer; forward;
 
 { a binary node op(a, b) as the parser builds it }
@@ -2578,8 +2647,8 @@ begin
     CxtWhy := CtDName[pat] + ' has no definition to instantiate'; Exit;
   end;
   fc := CxtFriendClassOf(spec);
-  if tmpl >= 0 then pushed := CxtPushEnclosing(CtDScope[tmpl])
-  else if fc >= 0 then pushed := CxtPushEnclosing(CtDInner[fc])
+  if fc >= 0 then pushed := CxtPushEnclosing(CtDInner[fc])
+  else if tmpl >= 0 then pushed := CxtPushEnclosing(CtDScope[tmpl])
   else pushed := CxtPushEnclosing(CtDScope[spec]);
   if tmpl >= 0 then begin CxtPushCtx(CxtParams(tmpl), CtDTArgs[spec]); pushed := pushed + 1; end;
   oldPS := CtDInner[pat];
@@ -2593,13 +2662,15 @@ begin
   CxtPackIdx := -1;
   CxiCurScope := oldPS;
   CtSUsing[CxiNewPS] := CtSUsing[oldPS];
+  { the body's outermost declarations live in the parameter scope: a
+    local class there maps to its clone as in the blocks (CxiLocalClass) }
+  Inc(CxiInBody);
   m := CtSFirst[oldPS];
   while m >= 0 do begin
     if CxiMapAt(CxiDeclMap, m) < 0 then CxiCloneDecl(m, CxiNewPS);
     m := CtDNextInScope[m];
   end;
   CtDInner[spec] := CxiNewPS;
-  Inc(CxiInBody);
   CtDBody[spec] := CxiNode(CtDBody[pat]);
   Dec(CxiInBody);
   while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
