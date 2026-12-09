@@ -130,6 +130,16 @@ const
 function PXXAlloc(size: NativeInt; align: Integer): Pointer;
 procedure PXXFree(p: Pointer);
 function PXXRealloc(p: Pointer; newSize: NativeInt; align: Integer): Pointer;
+const
+  { OR'd into PXXAlloc/PXXRealloc's align, like PXX_ALLOC_NOZERO (the unused
+    high bits of a parameter no allocator body reads as an alignment): when
+    the heap cannot grow, return nil instead of ending the process. C's
+    malloc/calloc/realloc pass it (pxxcio), because C promises the caller a
+    NULL -- a C++ operator new turns that NULL into std::bad_alloc, which a
+    program catches. Pascal's GetMem keeps the abort (FPC's runtime error 203).
+    Honoured where the heap can report failure: the native arena allocator and
+    the -dPXX_LIBC_HEAP profile; ESP-IDF's still aborts. }
+  PXX_ALLOC_MAYFAIL = $20000000;
 { Target-independent runtime: managed-string ARC helpers, mem copy/zero, and the
   dynamic-array SetLength. These use only PXXAlloc/PXXFree, so they build on
   every target including ESP. (PXXDynSetLen has an ESP-lean body that skips
@@ -186,6 +196,7 @@ procedure PXXStrIncRef(p: Pointer);
 procedure PXXStrDecRef(p: Pointer);
 procedure PXXStrAssign(p: Pointer; slot: Pointer);
 procedure PXXStrDecRefMask(top: Pointer; mask: LongWord);
+procedure PXXVarClearMask(top: Pointer; mask: LongWord);
 { NilPy object reclamation (devdocs/dev/nilpy-object-reclamation.md): class
   instances created by NilPy code paths are refcounted like AnsiString handles.
   The instance pointer is base+PXX_HDR_SIZE of its own heap block, rc at [inst-16] — the
@@ -782,6 +793,9 @@ procedure PXXDynArrayRetainImmediate(arrData: Pointer; len: NativeInt; depth: In
   CALLER is already guarded, so nothing under PXX_ESP loses a symbol it uses. }
 procedure PXXClassFinalize(inst: Pointer);
 {$endif}
+{ Run the record Initialize operators of a fresh instance's kind-8 fields
+  (base class first), between the VMT stamp and the constructor body. feature-pascal-management-operators-on-a-class-field }
+procedure PXXClassInitialize(inst: Pointer);
 
 implementation
 
@@ -1002,6 +1016,15 @@ const
     lane measured hello-world at (memory 2) = 128 KiB today. 16 pages is
     headroom without taxing every module for space nobody is using. }
   HEAP_ARENA = 1048576;     { 1 MiB static arena; see WasmArena }
+{$elseif defined(CPU_XTENSA)}
+  { HOSTED XTENSA IS A NO-MMU KERNEL (Gibux on the ESP32-S3): nothing faults
+    in lazily, a mapping IS the memory. The 256 MiB chunk below was refused and
+    halved to whatever PSRAM was left -- 2 MiB per process, so a shell and a
+    three-stage pipeline took the board's 8 MiB. 64 KiB arenas, a further one
+    as each fills (they need not be contiguous), and a request over half an
+    arena gets its own mapping (PXXAlloc) rather than abandoning the current
+    arena's tail. feature-xtensa-heap-grows-in-small-arenas-on-no-mmu }
+  HEAP_ARENA = 65536;
 {$else}
   HEAP_ARENA = 268435456;   { 256 MiB mmap chunk; anon pages fault in lazily }
 {$endif}
@@ -1420,17 +1443,23 @@ begin
     frames under EnsureTokCapacity, before this. }
   Result := WasmArenaBase(len);
 {$elseif defined(CPUX86_64)}
-  Result := __pxxrawsyscall(9, 0, len, 3, 34, -1, 0);
+  { flags = MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE = $4022. NORESERVE because
+    the arena is a reservation, not usage: without it Linux's overcommit
+    heuristic accounts the whole 256 MiB at map time, and a small guest or a
+    swapless router refuses it (the halving retry in PXXAlloc then catches
+    it, at the cost of smaller arenas). The BSD, Minix and Windows
+    translators drop the bit. bug-a-the-heap-arena-reserves-256-mib-... }
+  Result := __pxxrawsyscall(9, 0, len, 3, $4022, -1, 0);
 {$elseif defined(CPUAARCH64)}
-  Result := __pxxrawsyscall(222, 0, len, 3, 34, -1, 0);
+  Result := __pxxrawsyscall(222, 0, len, 3, $4022, -1, 0);
 {$elseif defined(CPU_ARM32)}
-  Result := __pxxrawsyscall(192, 0, len, 3, 34, -1, 0);
+  Result := __pxxrawsyscall(192, 0, len, 3, $4022, -1, 0);
 {$elseif defined(CPU_I386)}
-  Result := __pxxrawsyscall(192, 0, len, 3, 34, -1, 0);
+  Result := __pxxrawsyscall(192, 0, len, 3, $4022, -1, 0);
 {$elseif defined(CPU_RISCV32)}
   { hosted linux (qemu-user): generic syscall ABI mmap = 222 (byte offset, 0 here).
-    prot=PROT_READ|PROT_WRITE=3, flags=MAP_PRIVATE|MAP_ANONYMOUS=0x22=34. }
-  Result := __pxxrawsyscall(222, 0, len, 3, 34, -1, 0);
+    prot=PROT_READ|PROT_WRITE=3, flags=MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE. }
+  Result := __pxxrawsyscall(222, 0, len, 3, $4022, -1, 0);
 {$elseif defined(CPU_XTENSA)}
   { hosted linux (qemu-user). TWO numbers differ from every arm above and BOTH
     were measured under qemu-xtensa 10.2.1, not read off a table:
@@ -1591,6 +1620,11 @@ begin
   if size <= 0 then size := 8;
   size := (size + 7) and (not NativeInt(7));
   p := Int64(pxx_libc_calloc(1, NativeUInt(size + 8)));
+  if (p = 0) and ((align and PXX_ALLOC_MAYFAIL) <> 0) then
+  begin
+    Result := nil;
+    Exit;
+  end;
   PMachineWord(p)^ := size;                             { 8-byte size header }
   Result := Pointer(p + 8);                      { payload }
   if (HeapLow = 0) or (p < HeapLow) then HeapLow := p;
@@ -1610,6 +1644,11 @@ function PXXRealloc(p: Pointer; newSize: NativeInt; align: Integer): Pointer;
 var np: Pointer; oldSize: NativeInt;
 begin
   np := PXXAlloc(newSize, align);
+  if np = nil then
+  begin
+    Result := nil;                          { PXX_ALLOC_MAYFAIL: p is untouched }
+    Exit;
+  end;
   if p <> nil then
   begin
     oldSize := NativeInt(PMachineWord(Pointer(Int64(p) - 8))^);
@@ -1733,7 +1772,7 @@ end;
 
 function PXXAlloc(size: NativeInt; align: Integer): Pointer;
 var
-  cur, prev, base, need, arena, i: Int64;
+  cur, prev, base, need, arena, i, oldPtr, oldEnd: Int64;
   bin: Integer;
 {$ifdef PXX_THREADSAFE}
   tsIgnore: Int64;
@@ -1893,13 +1932,69 @@ begin
     a source that is not zero) must re-produce the guarantee here, not push it
     back onto callers. }
   need := size + 8;                         { 8-byte size header + payload }
+{$if defined(CPU_XTENSA) and not defined(PXX_ESP)}
+  { A big request gets a mapping of its own and leaves the current arena's
+    tail for the small ones (see HEAP_ARENA's xtensa arm). The block is an
+    ordinary sized block: free puts it on the free list like any other. }
+  if need > HEAP_ARENA div 2 then
+  begin
+    base := HeapMmap(need);
+    if HeapMmapFailed(base) and ((align and PXX_ALLOC_MAYFAIL) <> 0) then
+    begin
+      HeapLiveBytes := HeapLiveBytes - size;
+{$ifdef PXX_THREADSAFE}
+      PXXHeapSpin := 0;
+{$endif}
+      Result := nil;
+      Exit;
+    end;
+    if HeapMmapFailed(base) then PXXHeapExhausted;
+    HeapMappedBytes := HeapMappedBytes + need;
+    if (HeapLow = 0) or (base < HeapLow) then HeapLow := base;
+    if base + need > HeapHigh then HeapHigh := base + need;
+    PMachineWord(base)^ := size;
+    Result := Pointer(base + 8);
+{$ifdef PXX_THREADSAFE}
+    PXXHeapSpin := 0;
+{$endif}
+    Exit;
+  end;
+{$endif}
   if (HeapPtr = 0) or (HeapEnd - HeapPtr < need) then
   begin
     arena := need;
     if arena < HEAP_ARENA then arena := HEAP_ARENA;
+    oldPtr := HeapPtr;
+    oldEnd := HeapEnd;
     HeapPtr := HeapMmap(arena);
+    { A refused map is retried at half the size, down to 64 KiB and never
+      below `need`. Linux's default overcommit heuristic refuses one mapping
+      larger than RAM + swap, so on a 256 MB OpenWrt router (no swap) the
+      first 256 MiB chunk failed and every program died at its first
+      allocation, with nearly all memory free (measured 2026-11-12, OpenWrt
+      25.12.6 x86-64 in QEMU). A machine that maps the full chunk never
+      enters the loop. }
+    while HeapMmapFailed(HeapPtr) and (arena div 2 >= need) and (arena div 2 >= 65536) do
+    begin
+      arena := arena div 2;
+      HeapPtr := HeapMmap(arena);
+    end;
     { The check the ticket is about. Without it the -errno BECOMES the heap base
       and the `PMachineWord(base)^ := size` below faults on it. }
+    if HeapMmapFailed(HeapPtr) and ((align and PXX_ALLOC_MAYFAIL) <> 0) then
+    begin
+      { refused, and the caller takes a nil: the current arena's tail stays
+        in use for the requests that do fit, and the live count forgets this
+        one (it was added above, before anything could fail) }
+      HeapPtr := oldPtr;
+      HeapEnd := oldEnd;
+      HeapLiveBytes := HeapLiveBytes - size;
+{$ifdef PXX_THREADSAFE}
+      PXXHeapSpin := 0;
+{$endif}
+      Result := nil;
+      Exit;
+    end;
     if HeapMmapFailed(HeapPtr) then PXXHeapExhausted;
     HeapEnd := HeapPtr + arena;
     HeapMappedBytes := HeapMappedBytes + arena;   { cold path: once per arena }
@@ -2363,6 +2458,11 @@ begin
     Exit;
   end;
   np := PXXAlloc(newSize, align);
+  if np = nil then
+  begin
+    Result := nil;                          { PXX_ALLOC_MAYFAIL: p is untouched }
+    Exit;
+  end;
   dst := Int64(np);
   src := addr;
   i := 0;
@@ -2682,6 +2782,14 @@ begin
     the whole difference between O(n) and O(n^2) for `s += c`; without it an
     exact-fit block is full again on the very next append. }
   want := need * 2;
+{$if defined(PXX_ESP_BARE) or defined(PXX_ESP_IDF)}
+  { ESP (either profile; PXX_ESP here means bare only): the slack is capped at 16 KB. Doubling a 100 KB string asked for
+    200 KB of a ~200 KB heap. Below the cap a string still doubles, so a
+    short string never carries more slack than its own size (a flat 16 KB
+    would cost every short string appended once and kept in a list). A PC
+    keeps doubling: untouched capacity is virtual memory there. }
+  if need > 16384 then want := need + 16384;
+{$endif}
   base := Int64(PXXAlloc(want, 8));
   PXXHdrInit(base);
   { Stamp APPENDABLE: this block, and only a block from here, carries spare
@@ -3301,6 +3409,111 @@ begin
   Result := PByte(Int64(PXXLineBuf) + i)^;
 end;
 
+type
+  TPXXStdinTake = function: Int64;
+var
+  { ONE STDIN, TWO READERS. The console reader here (bare read/readln/Eof) and
+    textfile's `Input` (Eof(Input), ReadLn(Input, s)) both read fd 0, and each
+    may hold a byte the other has not seen: this side a peeked byte or the rest
+    of a line, textfile a byte Eof(Input) peeked. Each used to read fd 0 behind
+    the other's back, so `while not Eof(Input) do ReadLn(s)` lost the first byte
+    of the input and then looped for ever on the byte stuck in Input (fpc reads
+    a b c). textfile installs this hook to hand over the byte it holds, and
+    takes ours through PXXStdinTakeConsole before it reads fd 0. nil without
+    textfile, which reads exactly as before.
+    bug-p-eof-of-input-on-a-pipe-loses-the-first-line-and-never-ends }
+  PXXStdinTakeHook: TPXXStdinTake;
+
+{ One byte of stdin for the console reader: textfile's held byte first, then
+  fd 0. Same answer shape as PXXSysRead(0, @b, 1). }
+function PXXStdinReadByte(var b: Byte): Int64;
+var v: Int64;
+begin
+  if PXXStdinTakeHook <> nil then
+  begin
+    v := PXXStdinTakeHook();
+    if v >= 0 then
+    begin
+      b := Byte(v);
+      Result := 1;
+      Exit;
+    end;
+  end;
+  Result := PXXSysRead(0, Int64(@b), 1);
+end;
+
+{ The console reader's pending byte (the rest of the current line, else the
+  byte Eof peeked), consumed, or -1 when it holds none. textfile asks this
+  before reading fd 0 for Input. }
+function PXXStdinTakeConsole: Int64;
+begin
+  if PXXLinePos < PXXLineLen then
+  begin
+    Result := PXXLineAt(PXXLinePos);
+    PXXLinePos := PXXLinePos + 1;
+  end
+  else if PXXPeekValid <> 0 then
+  begin
+    Result := PXXPeekByte;
+    PXXPeekValid := 0;
+  end
+  else
+    Result := -1;
+end;
+
+{ Take back the byte textfile holds BEFORE reading our own pending bytes. That
+  byte is always the OLDEST unread one: textfile only holds a byte it took from
+  us (the front of what we hold) or read from fd 0 while we held nothing. So it
+  goes back in front: into the slot it came from when it came out of the middle
+  of a line, else into the peek slot. Measured on `Read(c)` / `Eoln(Input)`
+  alternating over 'ab': without this the console read the line's #10 ahead of
+  the 'b' textfile had peeked. }
+procedure PXXStdinReclaim;
+var v: Int64;
+begin
+  if PXXStdinTakeHook = nil then Exit;
+  v := PXXStdinTakeHook();
+  if v < 0 then Exit;
+  if (PXXLinePos > 0) and (PXXLinePos < PXXLineLen) then
+  begin
+    PXXLinePos := PXXLinePos - 1;
+    PByte(Int64(PXXLineBuf) + PXXLinePos)^ := Byte(v);
+  end
+  else
+  begin
+    PXXPeekByte := Byte(v);
+    PXXPeekValid := 1;
+  end;
+end;
+
+{ C's ungetc(c, stdin), through pxxcio: put c in FRONT of every pending stdin
+  byte, so the next reader -- C's getchar, the console's ReadLn, textfile's
+  Eof(Input) -- sees it first. textfile's held byte is reclaimed first (it is
+  newer than c only if Pascal peeked after C read, and then it must follow c).
+  Room: the peek slot when the line is spent and the slot is free, else the
+  slot just consumed in a line still being read. NOT a spent line's slot:
+  that is the #10 terminator, past PXXLineTextLen, and ReadLn returned ''
+  with the byte left behind (measured). False when neither is free (a spent
+  line AND a held peek byte); crtl then keeps c on its own pushback stack, so
+  C still reads it first and only a Pascal reader misses it. bug-c-crtl-stdin-and-pascal-input-do-not-share-a-peeked-byte }
+function PXXStdinUngetConsole(b: Int64): Boolean;
+begin
+  PXXStdinReclaim;
+  Result := True;
+  if (PXXLinePos >= PXXLineLen) and (PXXPeekValid = 0) then
+  begin
+    PXXPeekByte := Byte(b);
+    PXXPeekValid := 1;
+  end
+  else if (PXXLinePos > 0) and (PXXLinePos < PXXLineLen) then
+  begin
+    PXXLinePos := PXXLinePos - 1;
+    PByte(Int64(PXXLineBuf) + PXXLinePos)^ := Byte(b);
+  end
+  else
+    Result := False;
+end;
+
 procedure PXXReadLine;
 { THE #10 TERMINATOR IS STORED IN THE BUFFER, and that is a fix and not a
   detail. Stripping it made `read(c: Char)` — the canonical Pascal text-scan
@@ -3322,6 +3535,7 @@ procedure PXXReadLine;
   there and `read(c)` past it still yields #0. }
 var n: Int64; b: Byte; more: Boolean;
 begin
+  PXXStdinReclaim;
   if PXXLinePos < PXXLineLen then Exit;   { unconsumed input on the line }
   PXXLinePos := 0;
   PXXLineLen := 0;
@@ -3337,7 +3551,7 @@ begin
       n := 1;
     end
     else
-      n := PXXSysRead(0, Int64(@b), 1);
+      n := PXXStdinReadByte(b);
     if n <= 0 then
     begin
       more := False;                      { EOF / error: no terminator to store }
@@ -3363,9 +3577,10 @@ end;
 function PXXStdinEof: Boolean;
 var n: Int64;
 begin
+  PXXStdinReclaim;
   if PXXLinePos < PXXLineLen then begin Result := False; Exit; end;
   if PXXPeekValid <> 0 then begin Result := False; Exit; end;
-  n := PXXSysRead(0, Int64(@PXXPeekByte), 1);
+  n := PXXStdinReadByte(PXXPeekByte);
   if n <= 0 then
     Result := True
   else
@@ -3377,6 +3592,7 @@ end;
 
 procedure PXXReadDiscard;
 begin
+  PXXStdinReclaim;
   PXXLinePos := PXXLineLen;
 end;
 
@@ -5957,6 +6173,94 @@ begin
   PXXRecordRelease(inst, desc);
 end;
 
+type
+  TPXXMgmtOp = procedure(rec: Pointer);
+
+procedure PXXClassMgmtRun(inst: Pointer; doInit: Boolean);
+{ Walk a class layout descriptor's KIND-8 members: fields whose record type
+  declares Initialize/Finalize. Member: +0 offset, +8 element count, +12 a
+  self-relative reference to a side block {Initialize code: ptr @0, Finalize
+  code: ptr @8, stride: i32 @16, class depth: i32 @20} (rtti_emit.inc pass 2b).
+
+  ORDER, measured against fpc 3.2.2: Finalize runs the members as written --
+  derived class first, declaration order within a class; Initialize runs the
+  CLASSES the other way round (base first) but still in declaration order
+  within each, so it walks one depth at a time from the deepest.
+
+  This runs USER code, which may allocate, so it must never be reached from
+  PXXRecordRelease / PXXClassFinalizeManaged, whose callers may hold the heap
+  lock: it is called from PXXClassFinalize's unlocked part and from the
+  construction site. feature-pascal-management-operators-on-a-class-field }
+var
+  vmt, desc, side, code: Pointer;
+  memberCount, i, j, kind, cnt, stride, dep, maxDep, d: Integer;
+  memberPtr: Int64;
+  op: TPXXMgmtOp;
+begin
+  if inst = nil then Exit;
+  vmt := Pointer(PMachineWord(inst)^);
+  if vmt = nil then Exit;
+  desc := Pointer(PMachineWord(Pointer(Int64(vmt) - 16))^);
+  if desc = nil then Exit;
+  memberCount := PInt32(Int64(desc) + 8)^;
+  maxDep := -1;
+  memberPtr := Int64(desc) + PXX_REC_DESC_HDR;
+  i := 0;
+  while i < memberCount do
+  begin
+    if PInt32(memberPtr + 4)^ = 8 then
+    begin
+      side := Pointer(memberPtr + 12 + PInt32(memberPtr + 12)^);
+      dep := PInt32(Int64(side) + 20)^;
+      if dep > maxDep then maxDep := dep;
+    end;
+    memberPtr := memberPtr + 16;
+    i := i + 1;
+  end;
+  if maxDep < 0 then Exit;
+  if doInit then d := maxDep else d := 0;
+  while (d >= 0) and (d <= maxDep) do
+  begin
+    memberPtr := Int64(desc) + PXX_REC_DESC_HDR;
+    i := 0;
+    while i < memberCount do
+    begin
+      kind := PInt32(memberPtr + 4)^;
+      if kind = 8 then
+      begin
+        side := Pointer(memberPtr + 12 + PInt32(memberPtr + 12)^);
+        if PInt32(Int64(side) + 20)^ = d then
+        begin
+          if doInit then
+            code := Pointer(PMachineWord(side)^)
+          else
+            code := Pointer(PMachineWord(Pointer(Int64(side) + 8))^);
+          if code <> nil then
+          begin
+            op := TPXXMgmtOp(code);
+            cnt := PInt32(memberPtr + 8)^;
+            stride := PInt32(Int64(side) + 16)^;
+            j := 0;
+            while j < cnt do
+            begin
+              op(Pointer(Int64(inst) + PInt32(memberPtr)^ + Int64(j) * stride));
+              j := j + 1;
+            end;
+          end;
+        end;
+      end;
+      memberPtr := memberPtr + 16;
+      i := i + 1;
+    end;
+    if doInit then d := d - 1 else d := d + 1;
+  end;
+end;
+
+procedure PXXClassInitialize(inst: Pointer);
+begin
+  PXXClassMgmtRun(inst, True);
+end;
+
 procedure PXXClassFinalize(inst: Pointer);
 { Release a CLASS instance's managed fields on destruction, by its RUNTIME
   class: [inst] = VMT, [VMT-16] = the layout descriptor EmitLayoutRTTI emitted
@@ -6005,6 +6309,13 @@ begin
     memberPtr := memberPtr + 16;
     i := i + 1;
   end;
+
+  { Kind 8: the fields' record Finalize operators. AFTER the Destroy chain
+    (the desugar ran it before this call) and BEFORE the managed members are
+    released, which is fpc's order: the operator still sees its record's
+    strings. User code, so here in the unlocked part and never in
+    PXXClassFinalizeManaged. feature-pascal-management-operators-on-a-class-field }
+  PXXClassMgmtRun(inst, False);
 
   { NO {$ifndef PXX_TS_HARDLOCK} ANY MORE. It was here because on x86-64
     --threadsafe the heap lock is the codegen spinlock and this call's own
@@ -6996,7 +7307,7 @@ begin
     PMachineWord(dest)^ := 4;
     PInt64(Int64(dest) + 8)^ := Int64(v = 0);
   end
-  else if (tag = 1) or (tag = 2) then   { VT_INT, VT_INT64 }
+  else if (tag = 1) or (tag = 2) or (tag = 15) then   { VT_INT, VT_INT64, VT_QWORD }
   begin
     v := PInt64(Int64(src) + 8)^;
     PMachineWord(dest)^ := 1;
@@ -7120,6 +7431,23 @@ begin
   end
   else
     PXXMemZero(v, 16);
+end;
+
+{ Clear the variants at up to 32 eight-byte steps below top at once: bit i of
+  mask names the variant at top - i * 8. riscv32 on ESP clears a proc's variant
+  locals at scope exit with one call to this per window instead of an address
+  and a PXXVarClear call per local -- PXXStrDecRefMask's reason, for the
+  16-byte slots NilPy fills with every boxed argument. }
+procedure PXXVarClearMask(top: Pointer; mask: LongWord);
+var a: NativeInt;
+begin
+  a := NativeInt(top);
+  while mask <> 0 do
+  begin
+    if (mask and 1) <> 0 then PXXVarClear(Pointer(a));
+    mask := mask shr 1;
+    a := a - 8;
+  end;
 end;
 
 procedure PXXVarReleasePayload(v: Pointer);
@@ -7964,6 +8292,8 @@ begin
     iv := PInt64(Int64(v) + 8)^;
     PXXWriteDecW(iv, 0, 0);
   end
+  else if tag = 15 then                        { VT_QWORD: the payload, unsigned }
+    PXXWriteDecW(PInt64(Int64(v) + 8)^, 1, 0)
   else if tag = 3 then  { VT_DOUBLE }
     PXXWriteFloatNat(Pointer(Int64(v) + 8))
   else if tag = 5 then  { VT_CHAR }

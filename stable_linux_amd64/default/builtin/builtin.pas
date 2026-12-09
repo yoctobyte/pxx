@@ -27,6 +27,19 @@ interface
   PxxSciDigits17 and therefore softfloat, which bare deliberately skips.
   feature-a-non-float-str-on-the-bare-esp-profile }
 uses strfmt;
+{ ---- StrLen : FPC declares it in the `system` unit ----
+  `function StrLen(p: PChar): SizeInt`, nil -> 0. FPC widestr.pas:377 calls
+  it with no `uses`. lib/rtl/sysutils.pas keeps its own, which shadows this
+  one in a program that uses sysutils, as InterLocked's note below describes.
+  feature-b-strlen-in-the-system-surface }
+function StrLen(P: PAnsiChar): SizeInt;
+{ ---- Align : FPC declares both in the `system` unit ----
+  The address rounded UP to a multiple of alignment, with fpc's arithmetic
+  (rtl/inc/generic.inc): tmp := addr + (alignment - 1); tmp - tmp mod
+  alignment. FPC machoutils.pas:505 calls it with no `uses`.
+  feature-b-align-in-the-system-surface }
+function Align(Addr: PtrUInt; Alignment: PtrUInt): PtrUInt; overload;
+function Align(Addr: Pointer; Alignment: PtrUInt): Pointer; overload;
 
 { ---- InterLocked* : FPC declares these in the `system` unit --------------
 
@@ -173,10 +186,11 @@ function PCharToString(p: PChar): AnsiString;
   these two are that conversion. `cap` is the array's element count.
 
   __pxxCharArrayToStr stops at the first #0 within cap and otherwise takes all
-  cap characters -- FPC's rule, verified against 3.2.2: an
-  `array[0..7] of Char` holding 'ABC'#0'EFGH' converts to the 3-character
-  'ABC', while the same array holding eight non-NUL characters converts to all
-  eight. So it is PCharToString with a hard length bound, not a plain memcpy.
+  cap characters, which is FPC's rule for a ZERO-BASED array (verified against
+  3.2.2): an `array[0..7] of Char` holding 'ABC'#0'EFGH' converts to the
+  3-character 'ABC'. A NEGATIVE cap is the other half of the rule. FPC converts
+  a non-zero-based array in full, NULs included, and the compiler passes -cap
+  for one.
 
   __pxxStrToCharArray copies Min(Length(s), cap) characters and ZERO-fills the
   rest, which is what makes `a := 'abc'` on an 8-element array leave
@@ -277,6 +291,17 @@ function __pxxRolDWord(v: Cardinal; n: Integer): Cardinal;
 function __pxxRorDWord(v: Cardinal; n: Integer): Cardinal;
 function __pxxRolQWord(v: QWord; n: Integer): QWord;
 function __pxxRorQWord(v: QWord; n: Integer): QWord;
+
+{ FPC System SwapEndian (and BEtoN/NtoBE, which are SwapEndian on a
+  little-endian target), one helper per overload so the result keeps the
+  argument's width AND signedness without a retag. Reached through the parser
+  soft-alias beside RolDWord. }
+function __pxxSwapU16(v: Word): Word;
+function __pxxSwapI16(v: SmallInt): SmallInt;
+function __pxxSwapU32(v: Cardinal): Cardinal;
+function __pxxSwapI32(v: LongInt): LongInt;
+function __pxxSwapU64(v: QWord): QWord;
+function __pxxSwapI64(v: Int64): Int64;
 
 { The heap allocator and managed-string helpers (PXXAlloc/Free/Realloc,
   PXXStr*) moved to the `builtinheap` unit so heap-only / string-only programs
@@ -574,6 +599,9 @@ function __pxxTObjectGetHashCode(Inst: Pointer): PtrInt;
 function __pxxTObjectToString(Inst: Pointer): AnsiString;
 
 implementation
+
+{ decfloat: ValFloat takes its value from the shared correctly rounded parser }
+uses decfloat;
 
 { Advance the xorshift32 state living in RandSeed. State 0 is a fixed point of
   xorshift, so it maps to an arbitrary nonzero constant (RandSeed = 0 and
@@ -978,6 +1006,38 @@ begin
   Halt(227);                       { FPC's assertion runtime error }
 end;
 
+function __pxxSwapU16(v: Word): Word;
+begin
+  Result := Word(((v shr 8) and $FF) or ((v and $FF) shl 8));
+end;
+
+function __pxxSwapI16(v: SmallInt): SmallInt;
+begin
+  Result := SmallInt(__pxxSwapU16(Word(v)));
+end;
+
+function __pxxSwapU32(v: Cardinal): Cardinal;
+begin
+  Result := ((v shr 24) and $FF) or ((v shr 8) and $FF00) or
+            ((v and $FF00) shl 8) or ((v and $FF) shl 24);
+end;
+
+function __pxxSwapI32(v: LongInt): LongInt;
+begin
+  Result := LongInt(__pxxSwapU32(Cardinal(v)));
+end;
+
+function __pxxSwapU64(v: QWord): QWord;
+begin
+  Result := (QWord(__pxxSwapU32(Cardinal(v and $FFFFFFFF))) shl 32) or
+            QWord(__pxxSwapU32(Cardinal(v shr 32)));
+end;
+
+function __pxxSwapI64(v: Int64): Int64;
+begin
+  Result := Int64(__pxxSwapU64(QWord(v)));
+end;
+
 function __pxxRolDWord(v: Cardinal; n: Integer): Cardinal;
 begin
   n := n and 31;
@@ -1159,6 +1219,8 @@ begin
       treats them alike — the str path must too, or a 64-bit-tagged int (e.g. a
       binop result) formats as the empty string. }
     Result := StrInt(p^.Payload, 0)
+  else if p^.VType = 15 then
+    Result := StrQWord(QWord(p^.Payload), 0)      { VT_QWORD: unsigned }
   else if p^.VType = 3 then
     Result := FloatToStr(PDouble(@p^.Payload)^)
   else if p^.VType = 4 then
@@ -1200,7 +1262,7 @@ end;
 function VariantTagName(t: Int64): AnsiString;
 begin
   if t = 0 then Result := 'None'
-  else if (t = 1) or (t = 2) then Result := 'an integer'
+  else if (t = 1) or (t = 2) or (t = 15) then Result := 'an integer'
   else if t = 3 then Result := 'a float'
   else if t = 4 then Result := 'a boolean'
   else if t = 5 then Result := 'a character'
@@ -1280,7 +1342,9 @@ function PXXVarBinOpPas(dest: Pointer; left: Pointer; right: Pointer; opTk: Nati
 
   x86-64 hand-emits the same two halves in EmitVarBinOp and was fixed on
   2026-08-20 (bug-p-variant-arithmetic-on-a-string-reads-the-payload-as-a-number);
-  this is the other four targets' half.
+  this is the cross backends' half (all five call it: i386, aarch64, arm32,
+  riscv32 and xtensa -- named rather than counted, because a count is what
+  went stale here: bug-a-target-enumerations-in-comments-are-stale-and-one-of-them-hid-a-live-bug).
 
   NilPy must NOT reach this: Python's rules for these pairs are different in
   every case ('5' * 3 is '555', '5' + 3 is a TypeError). The choice is made at
@@ -1396,8 +1460,8 @@ begin
     begin
       if p^.Payload <> 0 then Result := -1 else Result := 0;
     end
-  else if (p^.VType = 1) or (p^.VType = 2) then
-    Result := p^.Payload
+  else if (p^.VType = 1) or (p^.VType = 2) or (p^.VType = 15) then
+    Result := p^.Payload       { VT_QWORD: the same 64 bits, which `q := v` wants }
   else if p^.VType = 3 then
     { ROUND, not Trunc: FPC's variant conversion table rounds half-to-even, so
       `i := v` with v = 2.75 is 3 and with v = 3.5 is 4. Truncating answered 2
@@ -1472,6 +1536,8 @@ begin
     end
   else if (p^.VType = 1) or (p^.VType = 2) then
     Result := p^.Payload
+  else if p^.VType = 15 then
+    Result := QWord(p^.Payload)                    { VT_QWORD: unsigned }
   else if p^.VType = 0 then
     Result := 0.0
   else if (p^.VType = 6) or (p^.VType = 5) then
@@ -2258,65 +2324,46 @@ end;
 procedure ValFloat(const s: AnsiString; var v: Double; var code: Integer);
 { Parse [sign] digits [.digits] [(e|E)[sign]digits] into a Double. code = 0 on
   success, else the 1-based position of the first offending character (FPC
-  convention). Pure float arithmetic — no libc. }
+  convention).
+
+  This routine only SCANS: it decides acceptance and the error position. The
+  value comes from decfloat's ParseFloatCore -- the same correctly rounded
+  parser StrToFloat uses -- because the old value path here (multiply by ten
+  per digit, then per decade of exponent) rounded once per step and returned a
+  nearby double for 1574 of 6000 repr() strings.
+  bug-b-val-of-a-float-is-not-correctly-rounded-while-strtofloat-of-the-same-string-is }
 var
   i, len, ndig: Integer;
-  neg, eneg, started: Boolean;
-  mant, scale: Double;
-  exp, expval, d: Integer;
-  c: Char;
+  started: Boolean;
 begin
   v := 0;
   code := 0;
-  mant := 0;
-  neg := False;
   started := False;
   len := Length(s);
   i := 1;
   while (i <= len) and (s[i] = ' ') do Inc(i);
-  if (i <= len) and ((s[i] = '-') or (s[i] = '+')) then
-  begin
-    neg := s[i] = '-';
-    Inc(i);
-  end;
-  { integer part. NOTE: float literals (10.0/1.0) are used throughout — a plain
-    integer literal assigned/multiplied into a Double currently misses the
-    int->float conversion (see feature-int-to-float-assign); 0.0 is safe because
-    its bit pattern is identical. }
+  if (i <= len) and ((s[i] = '-') or (s[i] = '+')) then Inc(i);
   while (i <= len) and (s[i] >= '0') and (s[i] <= '9') do
   begin
-    mant := mant * 10.0 + (Ord(s[i]) - Ord('0'));
     started := True;
     Inc(i);
   end;
-  { fractional part }
-  scale := 1.0;
   if (i <= len) and (s[i] = '.') then
   begin
     Inc(i);
     while (i <= len) and (s[i] >= '0') and (s[i] <= '9') do
     begin
-      mant := mant * 10.0 + (Ord(s[i]) - Ord('0'));
-      scale := scale * 10.0;
       started := True;
       Inc(i);
     end;
   end;
-  { exponent }
-  exp := 0;
-  eneg := False;
   if (i <= len) and ((s[i] = 'e') or (s[i] = 'E')) then
   begin
     Inc(i);
-    if (i <= len) and ((s[i] = '-') or (s[i] = '+')) then
-    begin
-      eneg := s[i] = '-';
-      Inc(i);
-    end;
+    if (i <= len) and ((s[i] = '-') or (s[i] = '+')) then Inc(i);
     ndig := 0;
     while (i <= len) and (s[i] >= '0') and (s[i] <= '9') do
     begin
-      exp := exp * 10 + (Ord(s[i]) - Ord('0'));
       Inc(ndig);
       Inc(i);
     end;
@@ -2325,20 +2372,15 @@ begin
   if (not started) or (i <= len) then
   begin
     code := i;
-    v := 0;
     Exit;
   end;
-  mant := mant / scale;
-  if neg then mant := -mant;
-  { apply exponent by repeated multiply/divide (exact powers of ten) }
-  expval := exp;
-  while expval > 0 do
+  { the scan above accepts a subset of what ParseFloatCore accepts, so this
+    cannot fail; if it ever did, report it rather than answer a wrong value }
+  if not ParseFloatCore(s, v) then
   begin
-    if eneg then mant := mant / 10.0 else mant := mant * 10.0;
-    Dec(expval);
+    v := 0;
+    code := 1;
   end;
-  v := mant;
-  code := 0;
 end;
 
 function PCharToString(p: PChar): AnsiString;
@@ -2365,6 +2407,15 @@ var i: Integer;
 begin
   Result := '';
   if p = nil then Exit;
+  { A negative cap: a char array whose lower bound is not 0, which FPC
+    converts in full, NULs included (WrapCharArrayToStringExpr).
+    bug-a-a-char-array-in-a-string-context-stops-at-the-first-nul-and-fpc-does-not }
+  if cap < 0 then
+  begin
+    SetLength(Result, -cap);
+    for i := 1 to -cap do Result[i] := p[i - 1];
+    Exit;
+  end;
   i := 0;
   while (i < cap) and (p[i] <> #0) do
   begin
@@ -2472,38 +2523,47 @@ begin
 end;
 
 function __pxxStrCopy(const s: AnsiString; index, count: Integer): AnsiString;
-var i, n, last: Integer; r: AnsiString;
+var n: Integer;
 begin
   n := Length(s);
   if index < 1 then index := 1;
   if count < 0 then count := 0;
-  { Cap count to the chars available from index BEFORE forming `last`, so the
-    2-arg form's sentinel count (MaxInt) cannot overflow `index + count - 1`. }
+  { Cap count to the chars available from index, so the 2-arg form's sentinel
+    count (MaxInt) never forms an `index + count - 1` that overflows. }
   if index > n then count := 0
   else if count > n - index + 1 then count := n - index + 1;
-  last := index + count - 1;
-  r := '';
-  i := index;
-  while i <= last do
-  begin
-    r := r + s[i];
-    i := i + 1;
-  end;
-  Result := r;
+  { One SetLength and one Move. This appended a char at a time, a realloc per
+    char: ~4 ms per 470-byte Copy on an ESP32, 30x a SetLength+Move. }
+  SetLength(Result, count);
+  count := Length(Result);   { a frozen Result holds at most its capacity }
+  if count > 0 then __pxxMove(s[index], Result[1], count);
 end;
 
 procedure __pxxStrDelete(var s: AnsiString; index, count: Integer);
+var n: Integer; r: AnsiString;
 begin
-  if (count <= 0) or (index < 1) or (index > Length(s)) then Exit;
-  { __pxxStrCopy clamps count to the string end, so an over-long count is fine. }
-  s := __pxxStrCopy(s, 1, index - 1) + __pxxStrCopy(s, index + count, Length(s));
+  n := Length(s);
+  if (count <= 0) or (index < 1) or (index > n) then Exit;
+  if count > n - index + 1 then count := n - index + 1;
+  SetLength(r, n - count);
+  if index > 1 then __pxxMove(s[1], r[1], index - 1);
+  if index + count <= n then __pxxMove(s[index + count], r[index], n - index - count + 1);
+  s := r;
 end;
 
 procedure __pxxStrInsert(const src: AnsiString; var s: AnsiString; index: Integer);
+var n, m: Integer; r: AnsiString;
 begin
+  n := Length(s);
+  m := Length(src);
+  if m = 0 then Exit;
   if index < 1 then index := 1;
-  if index > Length(s) + 1 then index := Length(s) + 1;
-  s := __pxxStrCopy(s, 1, index - 1) + src + __pxxStrCopy(s, index, Length(s));
+  if index > n + 1 then index := n + 1;
+  SetLength(r, n + m);
+  if index > 1 then __pxxMove(s[1], r[1], index - 1);
+  __pxxMove(src[1], r[index], m);
+  if index <= n then __pxxMove(s[index], r[index + m], n - index + 1);
+  s := r;
 end;
 
 function __pxxAbsInt(x: Int64): Int64;
@@ -2908,6 +2968,29 @@ begin
       end;
     rtti := PPxxPtr_(PtrUInt(rtti) + PXX_RTTI_PARENT)^;
   end;
+end;
+
+function StrLen(P: PAnsiChar): SizeInt;
+var n: SizeInt;
+begin
+  n := 0;
+  if P <> nil then
+    while P[n] <> #0 do Inc(n);
+  StrLen := n;
+end;
+
+function Align(Addr: PtrUInt; Alignment: PtrUInt): PtrUInt;
+var tmp: PtrUInt;
+begin
+  tmp := Addr + PtrUInt(Alignment - 1);
+  Align := tmp - (tmp mod Alignment);
+end;
+
+function Align(Addr: Pointer; Alignment: PtrUInt): Pointer;
+var tmp: PtrUInt;
+begin
+  tmp := PtrUInt(Addr) + (Alignment - 1);
+  Align := Pointer(tmp - (tmp mod Alignment));
 end;
 
 end.

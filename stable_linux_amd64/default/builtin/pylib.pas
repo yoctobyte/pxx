@@ -95,7 +95,11 @@ const
     while `type(f).__name__` said function, because no code carried the name }
   PYBT_FUNCTION  = 14;
   PYBT_METHOD    = 15;
-  PYBT_LAST      = 15;
+  { `object` -- `_MISSING = object()` (the sentinel idiom), `isinstance(x,
+    object)` and `B = object`. Its instances are TPyObject.
+    bug-n-object-is-the-one-builtin-type-name-that-is-not-a-value }
+  PYBT_OBJECT    = 16;
+  PYBT_LAST      = 16;
 
   { Which cursor a TPyIter is — see TPyIter. The kind decides where the next
     value comes from, so it is the whole of the object's behaviour; there is no
@@ -174,6 +178,8 @@ type
   { ...and a ZERO-argument call of a callable VALUE, pyeval's pyvar_callv0:
     a defaultdict's factory. }
   TPyCall0 = function(const cb: Variant): Variant;
+  { a lifted bound-fn's signature record; pyeval owns the object's layout }
+  TPySigOfObj = function(p: Pointer): Pointer;
   { ...and its N-argument twin for `map(f, a, b, ...)`: the callable as a
     VARIANT (pyeval's pyvar_callv<n> dispatch) and one zipped tuple, spread. }
   TPyIterStarCall = function(const cb: Variant; t: Pointer): Variant;   { t: the TPyList tuple, declared below }
@@ -1071,6 +1077,25 @@ type
     contract a seeded Random is used for (That Space Program casts a mission's
     voices from `random.Random(mission_id)`). A str seed is hashed (FNV-1a), an
     int seed is used as is, no seed draws from the module generator. }
+  { A bare `object()`: no state, no attributes, identity only. Python's
+    sentinel (`_MISSING = object()`, then `x is _MISSING`). The Pascal name
+    cannot be `object`, a reserved word, so the Python name is given by
+    pytype_name_v and the repr arm.
+    bug-n-object-is-the-one-builtin-type-name-that-is-not-a-value }
+  TPyObject = class
+  end;
+
+  { A METHOD of a builtin scalar or container taken as a VALUE --
+    `f = s.upper`, `getattr(s, "upper")`, `add = seen.add` on a variant. The
+    receiver and the name, called later through the same by-name dispatcher a
+    dynamic `recv.name(...)` call uses (pydyn_methl), from PyCallDunder.
+    bug-n-getattr-with-a-literal-method-name-on-a-builtin-container-or-str-is-refused }
+  TPyBuiltinMethod = class
+  public
+    FRecv: Variant;
+    FName: AnsiString;
+  end;
+
   TPyRandom = class
   public
     FState: Int64;
@@ -1080,9 +1105,13 @@ type
     function random: Double;
     function uniform(a, b: Double): Double;
     function randint(a, b: Int64): Int64;
-    function randrange(n: Int64): Int64;
+    function randrange(n: Int64): Int64; overload;
+    function randrange(a, b: Int64): Int64; overload;
+    function randrange(a, b, step: Int64): Int64; overload;
     function choice(const src: Variant): Variant;
     function shuffle(const src: Variant): Variant;
+    function sample(const src: Variant; k: Int64): TPyList;
+    function getrandbits(k: Int64): Int64;
   end;
 
   TPyDeque = class
@@ -1263,6 +1292,7 @@ function PyCallablePartsP(p: PPyVarRec; var code, recv: Pointer): Boolean;
 function PyVarEqCallable(p, q: PPyVarRec; var res: Boolean): Boolean;
 function PyVarIsCallableRec(p: PPyVarRec): Boolean;
 
+function PyCallableName(const v: Variant): AnsiString;   { a function value's __name__, '' if unknown }
 function PyCallableStr(const v: Variant): AnsiString;
 function PyClassRefStr(const v: Variant): AnsiString;
 { `==`/`!=` TRY for two variant slots by address, in PXXPromoVarCmpTry's
@@ -1649,6 +1679,7 @@ function pyint_from_bytes(b: TPyBytes; signed: Boolean): Int64;
   routine, and the conversions above stay the single source of the arithmetic.
   bug-nilpy-to-bytes-refuses-big-endian-and-demands-the-signed-keyword }
 function pybytes_reversed(b: TPyBytes): TPyBytes;
+function pybytes_fromhex(const s: AnsiString): TPyBytes;   { bytes.fromhex }
 { `n.bit_length()` / `n.bit_count()`. Both are defined on the MAGNITUDE — the
   sign is ignored, so (-8) answers as 8 — and both take a Variant rather than
   an Int64 so an arbitrary-precision receiver stays exact: `(2**70)` is outside
@@ -1679,6 +1710,8 @@ function pyfloat_ofint(v: Int64): Double;
 function pyfloat_is_integer(x: Double): Boolean;
 function pyfloat_conjugate(x: Double): Double;
 function pyfloat_hex(x: Double): AnsiString;
+{ float.fromhex(s): the inverse of pyfloat_hex. }
+function pyfloat_fromhex(const s: AnsiString): Double;
 function pyfloat_as_integer_ratio(x: Double): TPyList;
 { int's three methods of the same NAMES. An int is not a float here: CPython's
   (3).as_integer_ratio() is (3, 1) and (3).conjugate() is 3 — ints, not 3.0 —
@@ -1969,6 +2002,13 @@ var
   PyIterCallHook: TPyIterCall;
   PyIterStarHook: TPyIterStarCall;
   PyCall0Hook: TPyCall0;
+  { Written by every routine that makes a callable VALUE (see
+    PyEvalDispatchMark). Nothing reads it: the address taken is the point. }
+  PyEvalDispatchWitness: Pointer;
+  { installed by pyboundfn_new: the Sig of a tag-10 lifted bound-fn, which this
+    unit cannot read because the object's layout is pyeval's.
+    bug-n-a-function-value-has-no-name }
+  PyBoundFnSigHook: TPySigOfObj;
 
 { ---- cursors (TPyIter) -------------------------------------------------
   The two-call protocol: `pyiter_has` prefetches, `pyiter_take` consumes. See
@@ -2245,6 +2285,22 @@ function pycallback_call0(const cb: Variant): Int64;
 function pycallback_call1(const cb: Variant; const a0: Variant): Int64;
 { True for a value that pycallback_call* can invoke. }
 function pycallback_is(const cb: Variant): Boolean;
+{ THE WITNESS FOR THE FULL CALLABLE DISPATCH. pyeval's initialization installs
+  PyCallKey1 and pyvar_callv0 into PyIterCallHook / PyCall0Hook, and those two
+  reach the whole generic call machinery (~314 KB of riscv32 code). They are
+  only needed once a callable VALUE exists: a bound pair, a closure, a lifted
+  bound-fn, a builtin method, a class or builtin type as a value, or a
+  defaultdict factory. Every routine that makes one takes this body's address
+  (`PyEvalDispatchWitness := @PyEvalDispatchMark`), and DCE keeps those two
+  targets only when this body is live (dce.inc, DceCondRoots). Otherwise the
+  installs are re-aimed at the two Lite routines below: with no callable value
+  in the program, a key can only be a bare compiled def's address.
+  An ADDRESS and not a call, because a call to an empty body is inlined away
+  and takes its edge with it.
+  feature-nilpy-esp-code-size-blocks-dual-slot-ota }
+procedure PyEvalDispatchMark;
+function PyCallKey1Lite(key: Pointer; const a0: Variant): Variant;
+function pyvar_callv0Lite(const cb: Variant): Variant;
 { The same call with the RESULT kept — `f = obj.method` / `f = some_def` and then
   `f(a, b)` as an expression. Arities 0..3 cover every dynamic call NilPy emits a
   guard for; beyond that a receiver-less pair still runs through the plain
@@ -2509,6 +2565,8 @@ function pyconv_set(const a0: Variant): Variant;
 function pyvar_of_int(v: Int64): Variant;
 function pyvar_of_bool(b: Boolean): Variant;
 function pyvar_neg(const v: Variant): Variant;
+function pyvar_pos(const v: Variant): Variant;
+function pyvar_invert(const v: Variant): Variant;
 { Identity on a Variant. Its use is the ARGUMENT side: passing a scalar here
   boxes it through the ordinary call-argument path, which is the one place that
   knows how to make a variant out of any value — so an Integer field read and a
@@ -3007,6 +3065,7 @@ function deque(const iterable: Variant): TPyDeque; overload;
 function pydeque_new(const iterable: Variant = 0; const maxlen: Variant = 0): TPyDeque; overload;
 function pyrandom_new: TPyRandom; overload;
 function pyrandom_new(const a: Variant): TPyRandom; overload;
+function pyobject_new: TPyObject;
 { dataclasses.replace(obj, a=x, b=y) is compiled as
   pydc_set(pydc_set(pydc_clone(obj), 'a', x), 'b', y). See pydc_clone. }
 function pydc_clone(const v: Variant): Variant;
@@ -3254,6 +3313,7 @@ function PyUserObjGetattr(o: TObject; const name: AnsiString;
   is what a PRESENCE question (hasattr, getattr-with-a-default) needs. }
 function PyUserObjGetattrTry(o: TObject; const name: AnsiString;
                              var res: Variant): Boolean;
+function pybuiltinmeth_is(p: Pointer): Boolean;   { a TPyBuiltinMethod, safely on a pointer that may be a code address }
 function pydynattr_has_any_v(const v: Variant; const name: AnsiString): Boolean;   { hasattr for a COMPUTED name: the dynamic store PLUS declared fields and methods, matching what pydynattr_get_v resolves }
 procedure pydynattr_set(obj: Pointer; const name: AnsiString; const val: Variant);
 function pydynattr_has(obj: Pointer; const name: AnsiString): Boolean;
@@ -3285,6 +3345,12 @@ function pystr_del_slice(const s: AnsiString; lo, hi: Integer): Variant;
 { `type(x).__name__` for any value — see the body for why the frontend cannot
   answer this from RTTI alone (tuple and list share one class). }
 function pytype_name_v(const v: Variant): AnsiString;
+{ hasattr's answer for a list/tuple/set/frozenset, which are all TPyList: see
+  the bodies. `prior` is what the class-identity predicates answered. }
+function pyseq_hasattr_p(o: Pointer; const name: AnsiString; prior: Boolean): Boolean;
+function pyseq_hasattr_v(const v: Variant; const name: AnsiString; prior: Boolean): Boolean;
+function pyint_method_recv(const v: Variant; const mname: AnsiString): Variant;
+function pyexc_str_of(o: Pointer): AnsiString;
 
 { str methods. The frontend desugars `s.upper()` into pystr_upper(s) — see
   PyParseStrMethod. ASCII-only for now: CPython's str.upper() is full-Unicode
@@ -3451,6 +3517,11 @@ function pystr_removesuffix(const s: AnsiString; const suf: AnsiString): AnsiStr
   this unit, which is the point of exporting the question instead of the type.
   refactor-a-one-signature-record-for-every-callable-carrier }
 function PySigFindParam(sig: Pointer; const nm: AnsiString): Integer;
+{ ...and the other question the lifted carrier asks of the same record: the
+  user-space slot of the callee's `**kwargs` collector, or -1. Exported as a
+  question for the same reason (the layout stays private to this unit).
+  feature-n-a-kwargs-collecting-callee-through-a-callable-value }
+function PySigKwSlot(sig: Pointer): Integer;
 
 { The bound slot for `name` on `cls` or any ancestor. pyeval's PyHasAttr asks
   this unit the question rather than walking the parent chain a second time, so
@@ -5079,6 +5150,8 @@ var
   PyClassCallCount: Integer;
 
 function pyclasscall_of(rtti: Pointer): Pointer;
+{ Not a witness (see PyEvalDispatchMark): it converts a class value that
+  already exists, and PyBoxClassRef, which made it, is one. }
 var i: Integer; p: PPointer;
 begin
   { cached per class and never freed: a program has a fixed set of classes, so
@@ -5196,6 +5269,15 @@ begin
   end;
 end;
 
+{ the "has any object ever stored a dynamic attribute of this name" byte map:
+  4 KB on desktop, 512 B on ESP. A collision only costs the full lookup.
+  feature-a-esp-sizes-the-nilpy-lookup-caches-for-sram }
+{$ifdef PXX_ESP_TARGET}
+const PY_DYNATTR_SEEN = 512;
+{$else}
+const PY_DYNATTR_SEEN = 4096;
+{$endif}
+
 var
   PyDynAttrStore: TPyDict;   { lazily created; keys are "addr:name" }
   { A NEGATIVE FILTER in front of the store: one byte per hash of every NAME
@@ -5206,7 +5288,7 @@ var
     byte is clear has never been stored on any object, so the answer is no
     without the key. Bytes, not bits: a racing writer stores a whole byte and
     cannot clear another name's mark by a read-modify-write. }
-  PyDynAttrNameSeen: array[0..4095] of Byte;
+  PyDynAttrNameSeen: array[0..PY_DYNATTR_SEEN - 1] of Byte;   { PY_DYNATTR_SEEN: see PyDynAttrNameSlot }
 
 function PyDynAttrKey(obj: Pointer; const name: AnsiString): AnsiString;
 begin
@@ -5224,7 +5306,7 @@ begin
   if n > 0 then
     h := h + Ord(name[1]) * 31 + Ord(name[n]) * 7 + Ord(name[(n + 1) div 2]) * 17
            + Ord(name[(n + 2) div 3]) * 3;
-  Result := h and 4095;
+  Result := h and (PY_DYNATTR_SEEN - 1);
 end;
 
 procedure pydynattr_set(obj: Pointer; const name: AnsiString; const val: Variant);
@@ -5396,7 +5478,7 @@ begin
 end;
 
 function pydynattr_hasattr(obj: Pointer; const name: AnsiString): Boolean;
-var declFound: Boolean; dummy: Variant;
+var declFound: Boolean; dummy: Variant; slotKind: Int64;
 begin
   Result := pydynattr_has(obj, name);
   if Result then Exit;
@@ -5407,6 +5489,14 @@ begin
     not carry — see PyPropertyGet }
   dummy := PyPropertyGet(obj, name, declFound);
   if declFound then begin Result := True; Exit; end;
+  { a class attribute lowered as a SHARED SLOT has no instance field; it is
+    found by the receiver's runtime class, as pyclsattr_inst_get reads it.
+    bug-n-a-shared-slot-class-attribute-is-invisible-to-the-dynamic-getter }
+  if PyClsAttrSlotOf(Pointer(GetInstanceRTTI(obj)), name, slotKind) <> nil then
+  begin
+    Result := True;
+    Exit;
+  end;
   if PyFindMethByName(GetInstanceRTTI(obj), name) <> nil then
   begin
     Result := True;
@@ -5491,7 +5581,16 @@ end;
   record keeps its own copy of the name, in the RTTI's length-prefixed
   layout, so PyNameEqAt verifies a miss exactly as it does a hit. Safe
   because a class's RTTI never changes after compilation. }
+{ ESP: 1024 slots (4 KB on a 32-bit chip) instead of 8192 (32 KB, 65% of an
+  ESP NilPy image's .bss, measured by PXXDBG=a.datamap). Any power of two is
+  correct: the index is masked, and a miss only walks the RTTI. An ESP program
+  has far fewer (class, attribute) pairs than the desktop sizing assumes.
+  feature-a-esp-sizes-the-nilpy-lookup-caches-for-sram }
+{$ifdef PXX_ESP_TARGET}
+const PY_ATTRLK_SLOTS = 1024;
+{$else}
 const PY_ATTRLK_SLOTS = 8192;
+{$endif}
       PY_ATTRLK_PROBE = 4;   { slots tried from the hashed one, on lookup and fill }
 type PPyAttrLkRec = ^TPyAttrLkRec;
      TPyAttrLkRec = record Cls: Pointer; Hit: Pointer; Kind: NativeInt; NameP: Pointer;
@@ -5503,7 +5602,56 @@ function PyAttrLkIndex(cls: Pointer; const name: AnsiString; kind: NativeInt): N
   per call (`'__prop_get_' + name`), and an address hash would fill a fresh
   slot on every such call. O(1): the length and the first and last eight
   bytes, case-folded with `or $20` so the case-insensitive field walk keys
-  "Foo" and "foo" alike (folding punctuation too only costs a collision). }
+  "Foo" and "foo" alike (folding punctuation too only costs a collision).
+
+  TWO BODIES, one per word size. The 64-bit one below was the only one, and
+  on a 32-bit target its last step `h xor (h shr 32)` ZEROED the hash: on
+  riscv32 (the C3) and i386 all 512 (class, name, kind) keys of a probe went
+  to slot 0, so the 1024-slot cache was a 4-slot one and nearly every lookup
+  walked the RTTI. arm32 kept 110 slots but dropped the kind (`shl 56`).
+  The 32-bit body reads the same bytes as four words, assembled byte by byte
+  (no misaligned load on Xtensa), and mixes in 32 bits.
+  bug-n-the-attribute-lookup-cache-hashes-everything-to-slot-0-on-32-bit }
+{$ifdef CPU32}
+var h, a, b, c, d: LongWord; n, i: Integer; p: PByte;
+  function W(q: PByte): LongWord;
+  begin
+    W := LongWord(q[0]) or (LongWord(q[1]) shl 8) or (LongWord(q[2]) shl 16) or
+         (LongWord(q[3]) shl 24);
+  end;
+begin
+  n := Length(name);
+  p := PByte(Pointer(name));
+  a := 0; b := 0; c := 0; d := 0;
+  if n >= 8 then
+  begin
+    a := W(p);
+    b := W(@p[4]);
+    c := W(@p[n - 8]);
+    d := W(@p[n - 4]);
+  end
+  else
+    for i := 0 to n - 1 do
+      if i < 4 then a := (a shl 8) or p[i]
+      else b := (b shl 8) or p[i];
+  a := a or $20202020; b := b or $20202020;
+  c := c or $20202020; d := d or $20202020;
+  h := (LongWord(PtrUInt(cls)) shr 3) * $9E3779B1;
+  h := h xor (a * $85EBCA77);
+  h := (h xor (h shr 15)) * $2C1B3C6D;
+  h := h xor (b * $C2B2AE3D);
+  h := (h xor (h shr 13)) * $27D4EB2F;
+  h := h xor (c * $165667B1);
+  h := (h xor (h shr 16)) * $85EBCA6B;
+  h := h xor (d * $C2B2AE35) xor LongWord(n) xor (LongWord(kind) shl 28);
+  h := h xor (h shr 16);
+  h := h * $85EBCA6B;
+  h := h xor (h shr 13);
+  h := h * $C2B2AE35;
+  h := h xor (h shr 16);
+  Result := NativeInt(h and (PY_ATTRLK_SLOTS - 1));
+end;
+{$else}
 var h, q1, q2: NativeUInt; n, i: Integer; p: PByte;
 begin
   n := Length(name);
@@ -5528,6 +5676,7 @@ begin
   h := h xor (h shr 32);
   Result := NativeInt(h and (PY_ATTRLK_SLOTS - 1));
 end;
+{$endif}
 
 { The name's own handle when it is an IMMORTAL pooled literal, else nil.
   A literal's block is static -- it never moves and is never freed -- so the
@@ -5936,7 +6085,7 @@ begin
 end;
 
 function pydynattr_get(obj: Pointer; const name: AnsiString): Variant;
-var declFound: Boolean; gaRes: Variant;
+var declFound: Boolean; gaRes: Variant; slotAddr: Pointer; slotKind: Int64;
 begin
   { Reached with a receiver STATICALLY known to be a real class instance (or
     nil, a class-typed field/local defaulting to None) — never an int/str/etc
@@ -5962,6 +6111,17 @@ begin
     { ...then a @property, CALLED, since it has no storage of its own }
     Result := PyPropertyGet(obj, name, declFound);
     if declFound then Exit;
+    { ...then a class attribute lowered as a SHARED SLOT (a class used as a
+      value, written through the class name, or redeclared by a subclass): no
+      instance field exists, so the field step above cannot see it. Looked up
+      on the receiver's RUNTIME class, the walk pyclsattr_inst_get does.
+      bug-n-a-shared-slot-class-attribute-is-invisible-to-the-dynamic-getter }
+    slotAddr := PyClsAttrSlotOf(Pointer(GetInstanceRTTI(obj)), name, slotKind);
+    if slotAddr <> nil then
+    begin
+      Result := PyBoxByKind(slotAddr, slotKind, declFound);
+      if declFound then Exit;
+    end;
     { `obj.__class__` — the runtime twin of PyMakeClassRefOf, kept on BOTH
       getters so the two agree. The compile-time route claims this name for a
       statically class-typed receiver, so what arrives here is the residue: a
@@ -5970,6 +6130,7 @@ begin
       bug-n-self-class-cannot-be-called-as-a-constructor }
     if name = '__class__' then
     begin
+      PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
       PPyVarRec(@Result)^.VType := 11;
       PPyVarRec(@Result)^.Payload := Int64(NativeInt(GetInstanceRTTI(obj)));
       Exit;
@@ -5990,9 +6151,36 @@ end;
 function PyVarTypeName(t: Int64): AnsiString; forward;
 function PyVarTypeNameOf(const v: Variant): AnsiString; forward;
 
+{ The class's VMT, captured from the first instance made: the test below must
+  run on a pointer that may be a bare CODE address (a callable handed to map or
+  sorted), where `is` would walk a parent chain read out of instruction bytes.
+  Comparing the first word against this is a read and an equality, nothing
+  else -- the same shape pyclosure_is's magic test is. Nil until one exists,
+  and then nothing can be one. }
+var PyBuiltinMethodVMT: Pointer = nil;
+
+function pybuiltinmeth_is(p: Pointer): Boolean;
+begin
+  Result := (p <> nil) and (PyBuiltinMethodVMT <> nil)
+            and (PPointer(p)^ = PyBuiltinMethodVMT);
+end;
+
+procedure PyBuiltinMethodNew(const recv: Variant; const name: AnsiString; var res: Variant);
+var bm: TPyBuiltinMethod; tmp: Variant;
+begin
+  PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
+  bm := TPyBuiltinMethod.Create;
+  if PyBuiltinMethodVMT = nil then PyBuiltinMethodVMT := PPointer(bm)^;
+  bm.FRecv := recv;
+  bm.FName := name;
+  PyObjAsVar(bm, tmp);
+  PXXObjRelease(Pointer(bm));
+  res := tmp;
+end;
+
 function pydynattr_get_v(const v: Variant; const name: AnsiString): Variant;
 var obj: Pointer; tg: Int64; cn: AnsiString; declFound: Boolean; mi: PMethInfo;
-    gaRes: Variant; sigp: Pointer;
+    gaRes: Variant; sigp: Pointer; slotAddr: Pointer; slotKind: Int64;
 begin
   { Reached with a receiver that is a VARIANT — a for-loop element, `d.get(k)`,
     a plain unannotated parameter — whose runtime tag is NOT known at compile
@@ -6035,6 +6223,13 @@ begin
     raise AttributeError.Create('type object ''' + pybtype_name(PPyVarRec(@v)^.Payload)
       + ''' has no attribute ''' + name + '''');
   end;
+  { a FUNCTION value's name, from its signature record }
+  if ((tg = 8) or (tg = 10)) and ((name = '__name__') or (name = '__qualname__')) and
+     (PyCallableName(v) <> '') then
+  begin
+    Result := PyCallableName(v);
+    Exit;
+  end;
   obj := pyvarobj(v);
   if pydynattr_has(obj, name) then
   begin
@@ -6054,6 +6249,17 @@ begin
       lives (devdocs/dev/normalise-dont-special-case.md). }
     Result := PyPropertyGet(obj, name, declFound);
     if declFound then Exit;
+    { ...then a SHARED-SLOT class attribute, as pydynattr_get does.
+      bug-n-a-shared-slot-class-attribute-is-invisible-to-the-dynamic-getter }
+    if obj <> nil then
+    begin
+      slotAddr := PyClsAttrSlotOf(Pointer(GetInstanceRTTI(obj)), name, slotKind);
+      if slotAddr <> nil then
+      begin
+        Result := PyBoxByKind(slotAddr, slotKind, declFound);
+        if declFound then Exit;
+      end;
+    end;
     { ...and a METHOD read as a VALUE — `f = obj.scale`, `map(obj.scale, xs)`
       where the receiver is a variant. CALLING it already worked (the frontend
       resolves the call), so only the value form reached here, and it raised
@@ -6077,8 +6283,21 @@ begin
       bug-n-self-class-cannot-be-called-as-a-constructor }
     if (name = '__class__') and (obj <> nil) then
     begin
+      PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
       PPyVarRec(@Result)^.VType := 11;
       PPyVarRec(@Result)^.Payload := Int64(NativeInt(GetInstanceRTTI(obj)));
+      Exit;
+    end;
+    { a builtin CONTAINER's method (`l.sort`, `d.get`) is the by-name builtin
+      method below, not a raw {code, self} pair: pylib's Pascal signatures have
+      defaults the pair cannot fill (`sort(key: Pointer = nil; ...)` called
+      with no arguments jumped through a garbage key), and their Python names
+      are not always the class's (dict.keys is keylist) }
+    if (obj <> nil) and ((TObject(obj) is TPyList) or (TObject(obj) is TPyDict)
+       or (TObject(obj) is TPyBytes))
+       and (Copy(name, 1, 2) <> '__') and pyseq_hasattr_v(v, name, False) then
+    begin
+      PyBuiltinMethodNew(v, name, Result);
       Exit;
     end;
     if obj <> nil then
@@ -6118,6 +6337,15 @@ begin
   end
   else
     cn := PyVarTypeNameOf(v);
+  { ...a METHOD of a builtin str / number / container, read as a value:
+    `f = s.upper`, `getattr(d, "keys")`. Dunders stay refused -- they are
+    the operators, not something a program takes the value of here. }
+  if (Copy(name, 1, 2) <> '__') and pyseq_hasattr_v(v, name, False) then
+  begin
+    PyBuiltinMethodNew(v, name, Result);
+    Exit;
+  end;
+  if (tg = 7) and (obj <> nil) then cn := pytype_name_v(v);
   raise AttributeError.Create('''' + cn + ''' object has no attribute ''' + name + '''');
 end;
 
@@ -6140,6 +6368,12 @@ begin
   Result := pydynattr_has_v(v, name);
   if Result then Exit;
   tg := pyvartag(v);
+  { a str / number method: what pydynattr_get_v hands back as a builtin method }
+  if (tg <> 7) and (tg <> 11) then
+  begin
+    Result := (Copy(name, 1, 2) <> '__') and pyseq_hasattr_v(v, name, False);
+    Exit;
+  end;
   if tg <> 7 then Exit;                  { a class ref is fully answered above }
   obj := pyvarobj(v);
   if obj = nil then Exit;
@@ -6174,8 +6408,19 @@ begin
       exists to close. }
     Result := (name = '__name__') or
               (PyClsAttrSlotOf(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name, k) <> nil)
+  else if ((pyvartag(v) = 8) or (pyvartag(v) = 10)) and
+          ((name = '__name__') or (name = '__qualname__')) and
+          (PyCallableName(v) <> '') then
+    Result := True
   else
+  begin
     Result := pydynattr_has(pyvarobj(v), name);
+    { ...or a SHARED-SLOT class attribute of an object's runtime class: it has
+      no field, so the compile-time half of hasattr cannot see it either.
+      bug-n-a-shared-slot-class-attribute-is-invisible-to-the-dynamic-getter }
+    if (not Result) and (pyvartag(v) = 7) and (pyvarobj(v) <> nil) then
+      Result := PyClsAttrSlotOf(Pointer(GetInstanceRTTI(pyvarobj(v))), name, k) <> nil;
+  end;
 end;
 
 procedure pydynattr_set_v(const v: Variant; const name: AnsiString;
@@ -6193,6 +6438,13 @@ begin
     raise AttributeError.Create('type object ''' + PyClsRefName(v)
       + ''' has no attribute ''' + name + '''');
   end;
+  { ...and a SCALAR (int/str/float/bool) or None has no attribute storage at
+    all: its bits are not an object address, and handing them to
+    pydynattr_set dereferenced garbage (SIGSEGV). The getter twin always
+    checked this. bug-n-a-dynamic-attribute-store-on-a-scalar-variant-segfaults }
+  if (pyvartag(v) <> 7) or (pyvarobj(v) = nil) then
+    raise AttributeError.Create('''' + pytype_name_v(v) + ''' object has no '
+      + 'attribute ''' + name + ''' and no __dict__ for setting new attributes');
   pydynattr_set(pyvarobj(v), name, val);
 end;
 
@@ -6242,12 +6494,118 @@ begin
   else if o is TPyRange then Result := 'range'
   else if o is TPyComplex then Result := 'complex'
   else if o is TPyDeque then Result := 'deque'
+  { CPython's own names for the other pylib-backed objects a program can hold.
+    feature-n-random-random-has-no-per-instance-rng-class-and-the-state-machinery-already-exists }
+  else if o is TPyRandom then Result := 'Random'
+  else if o is TPyStat then Result := 'stat_result'
+  else if o is TPyObject then Result := 'object'
+  else if o is TPyBuiltinMethod then Result := 'builtin_function_or_method'
   else
     { spelled `TObject(obj).ClassName`, exactly as the two AttributeError sites
       above do. Written as `o.ClassName` on an already-TObject local it compiled
       into a DYNAMIC ATTRIBUTE fetch instead of the RTTI call, and a user class
       then died with "'Dog' object has no attribute 'ClassName'". }
     Result := TObject(obj).ClassName;
+end;
+
+{ list, tuple, set and frozenset are ONE class, TPyList, so hasattr's
+  class-identity predicates answered the union of all four surfaces for each:
+  hasattr([1], 'add') and hasattr((1,), 'append') were True, and
+  hasattr({1}, 'update') False. FKind is what type() already reads, so for a
+  name on any of the four surfaces the answer is that kind's own; any other
+  name (a dunder, a subclass's own method) keeps `prior`.
+  bug-n-a-list-and-a-set-share-one-class-so-introspection-cannot-tell-them-apart }
+function PySeqSurfaceHas(kind: Integer; const nm: AnsiString): Boolean;
+const
+  { the methods, then the container dunders a program probes for (CPython's
+    dir() of each type, the comparison and pickling dunders left out) }
+  LIST_M = ' append clear copy count extend index insert pop remove reverse sort '
+         + '__contains__ __iter__ __len__ __getitem__ __setitem__ __delitem__ '
+         + '__add__ __mul__ __iadd__ __imul__ __reversed__ ';
+  TUPLE_M = ' count index __contains__ __iter__ __len__ __getitem__ __add__ __mul__ ';
+  SET_M = ' add clear copy difference difference_update discard intersection '
+        + 'intersection_update isdisjoint issubset issuperset pop remove '
+        + 'symmetric_difference symmetric_difference_update union update '
+        + '__contains__ __iter__ __len__ __and__ __or__ __xor__ __sub__ '
+        + '__iand__ __ior__ __ixor__ __isub__ ';
+  FSET_M = ' copy difference intersection isdisjoint issubset issuperset '
+         + 'symmetric_difference union __contains__ __iter__ __len__ '
+         + '__and__ __or__ __xor__ __sub__ ';
+var key: AnsiString;
+begin
+  key := ' ' + nm + ' ';
+  case kind of
+    PYSEQ_LIST: Result := Pos(key, LIST_M) > 0;
+    PYSEQ_TUPLE: Result := Pos(key, TUPLE_M) > 0;
+    PYSEQ_SET: Result := Pos(key, SET_M) > 0;
+    PYSEQ_FROZENSET: Result := Pos(key, FSET_M) > 0;
+  else
+    Result := False;
+  end;
+end;
+
+function pyseq_hasattr_p(o: Pointer; const name: AnsiString; prior: Boolean): Boolean;
+var k: Integer;
+begin
+  Result := prior;
+  if o = nil then Exit;
+  if not (TObject(o) is TPyList) then Exit;
+  k := TPyList(o).FKind;
+  if (k < PYSEQ_LIST) or (k > PYSEQ_FROZENSET) then Exit;
+  if PySeqSurfaceHas(PYSEQ_LIST, name) or PySeqSurfaceHas(PYSEQ_SET, name) or
+     PySeqSurfaceHas(PYSEQ_TUPLE, name) then
+    Result := PySeqSurfaceHas(k, name);
+end;
+
+{ The builtin surfaces a DYNAMIC hasattr cannot see: the attribute lookup it
+  falls back to knows user classes, and a dict's `keys` or a str's `upper` is
+  not a field of anything. A computed name (`hasattr(x, n)`) only has this
+  answer; a literal one reaches it too when the receiver is a variant.
+  bug-n-hasattr-with-a-computed-name-cannot-see-a-builtin-method }
+function PyBuiltinSurfaceHas(const v: Variant; const nm: AnsiString): Boolean;
+const
+  DICT_M = ' clear copy fromkeys get items keys pop popitem setdefault update values '
+         + '__contains__ __iter__ __len__ __getitem__ __setitem__ __delitem__ '
+         + '__or__ __ior__ __reversed__ ';
+  STR_M = ' capitalize casefold center count encode endswith expandtabs find format '
+        + 'format_map index isalnum isalpha isascii isdecimal isdigit isidentifier '
+        + 'islower isnumeric isprintable isspace istitle isupper join ljust lower '
+        + 'lstrip maketrans partition removeprefix removesuffix replace rfind rindex '
+        + 'rjust rpartition rsplit rstrip split splitlines startswith strip swapcase '
+        + 'title translate upper zfill __contains__ __iter__ __len__ __getitem__ '
+        + '__add__ __mul__ __mod__ ';
+  INT_M = ' as_integer_ratio bit_count bit_length conjugate denominator from_bytes '
+        + 'imag is_integer numerator real to_bytes __abs__ __add__ __and__ __floordiv__ '
+        + '__index__ __int__ __float__ __invert__ __lshift__ __mod__ __mul__ __neg__ '
+        + '__or__ __pos__ __pow__ __rshift__ __sub__ __truediv__ __xor__ ';
+  FLOAT_M = ' as_integer_ratio conjugate fromhex hex imag is_integer real __abs__ '
+          + '__add__ __floordiv__ __int__ __float__ __mod__ __mul__ __neg__ __pos__ '
+          + '__pow__ __sub__ __truediv__ ';
+var p: PPyVarRec; key: AnsiString; tag: Integer;
+begin
+  Result := False;
+  key := ' ' + nm + ' ';
+  p := PPyVarRec(@v);
+  tag := p^.VType;
+  if (tag = 7) and (p^.Payload <> 0) and (TObject(Pointer(p^.Payload)) is TPyDict) then
+    Result := Pos(key, DICT_M) > 0
+  else if (tag = 5) or (tag = 6) then
+    Result := Pos(key, STR_M) > 0
+  else if tag = 3 then
+    Result := Pos(key, FLOAT_M) > 0
+  else if pyvar_is_inttag(v) then
+    Result := Pos(key, INT_M) > 0;
+end;
+
+function pyseq_hasattr_v(const v: Variant; const name: AnsiString; prior: Boolean): Boolean;
+var p: PPyVarRec;
+begin
+  p := PPyVarRec(@v);
+  if p^.VType = 7 then
+    Result := pyseq_hasattr_p(Pointer(p^.Payload), name, prior)
+  else
+    Result := prior;
+  if (not Result) and PyBuiltinSurfaceHas(v, name) then Result := True;
 end;
 
 function pyvar_is_strtag(const v: Variant): Boolean;
@@ -6335,6 +6693,23 @@ begin
   else
     cn := PyVarTypeNameOf(v);
   raise AttributeError.Create('''' + cn + ''' object has no attribute ''' + mname + '''');
+end;
+
+{ The receiver of an INT method (`x.bit_length()`, `x.to_bytes(..)`) reached
+  through a variant: the intercept claims every variant, then unboxes it, and a
+  None's empty payload unboxed as 0 -- `None.bit_length()` answered 0 where
+  CPython raises. A float, str or object receiver was refused too, but by the
+  unboxer's "expected a number" TypeError rather than CPython's AttributeError.
+  Ints, bools and promoted ints pass through untouched.
+  bug-n-an-int-method-on-a-none-receiver-returns-0-instead-of-raising }
+function pyint_method_recv(const v: Variant; const mname: AnsiString): Variant;
+var tg: Int64;
+begin
+  tg := pyvartag(v);
+  if (tg = 0) or (tg = 3) or (tg = 5) or (tg = 6) or (tg = 7) or (tg = 8) then
+    raise AttributeError.Create('''' + pytype_name_v(v) + ''' object has no attribute '''
+                                + mname + '''');
+  Result := v;
 end;
 
 { Which of the five subscriptable boxes `o` is, from ONE walk of its class
@@ -10871,6 +11246,62 @@ begin
   Result := randint(0, n - 1);
 end;
 
+{ randrange(start, stop[, step]) and sample(population, k) -- the rest of the
+  surface a seeded Random instance is used through (TSP's smoke/commentary).
+  feature-n-random-random-has-no-per-instance-rng-class-and-the-state-machinery-already-exists }
+function TPyRandom.randrange(a, b: Int64): Int64;
+begin
+  if b <= a then
+    raise ValueError.Create('empty range for randrange()');
+  Result := randint(a, b - 1);
+end;
+
+function TPyRandom.randrange(a, b, step: Int64): Int64;
+var n: Int64;
+begin
+  if step = 0 then raise ValueError.Create('zero step for randrange()');
+  if step > 0 then n := (b - a + step - 1) div step
+  else n := (a - b - step - 1) div (-step);
+  if n <= 0 then raise ValueError.Create('empty range for randrange()');
+  Result := a + step * randint(0, n - 1);
+end;
+
+function TPyRandom.sample(const src: Variant; k: Int64): TPyList;
+var l: TPyList; i, j, n: Integer; tmp: Variant;
+begin
+  l := pylist_v(src);
+  Result := TPyList.Create;
+  try
+    if l <> nil then
+      for i := 0 to l.count - 1 do Result.append(l.at(i));
+  finally
+    if l <> nil then PXXObjRelease(Pointer(l));
+  end;
+  n := Result.count;
+  if (k < 0) or (k > n) then
+  begin
+    PXXObjRelease(Pointer(Result));
+    raise ValueError.Create('Sample larger than population or is negative');
+  end;
+  { a partial Fisher-Yates from the front: the first k slots are the sample }
+  for i := 0 to Integer(k) - 1 do
+  begin
+    j := Integer(randint(i, n - 1));
+    tmp := Result.at(i);
+    Result.put(i, Result.at(j));
+    Result.put(j, tmp);
+  end;
+  while Result.count > k do Result.pop;
+end;
+
+function TPyRandom.getrandbits(k: Int64): Int64;
+begin
+  if k < 0 then raise ValueError.Create('number of bits must be non-negative');
+  if k = 0 then begin Result := 0; Exit; end;
+  if k > 63 then raise OverflowError.Create('getrandbits beyond 63 bits is not supported');
+  Result := next64 and ((Int64(1) shl k) - 1);
+end;
+
 function TPyRandom.choice(const src: Variant): Variant;
 var l: TPyList;
 begin
@@ -10987,6 +11418,12 @@ begin
   Result := TPyRandom.Create;
 end;
 
+{ `object()` called by name -- see TPyObject. }
+function pyobject_new: TPyObject;
+begin
+  Result := TPyObject.Create;
+end;
+
 function pyrandom_new(const a: Variant): TPyRandom; overload;
 begin
   Result := TPyRandom.Create;
@@ -11085,6 +11522,7 @@ end;
 
 function pydefaultdict_new(const f: Variant): TPyDict;
 begin
+  PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
   Result := TPyDict.Create;
   if pyvartag(f) <> 0 then
   begin
@@ -12532,10 +12970,40 @@ begin
   end
   else if (p^.VType = 1) or (p^.VType = 2) or (p^.VType = 4) or (p^.VType = 8193) then
     Result := 0 - v
+  { a user object behind a variant -- a list element, an unannotated
+    parameter the frontend could not type -- calls its __neg__, as a statically
+    typed one does. bug-n-unary-dunders-do-not-dispatch-on-a-variant-operand }
+  else if (p^.VType = 7) and
+          PyUserObjNoArgDunder(TObject(Pointer(p^.Payload)), '__neg__', Result) then
   else
     { Pascal's own variant subtraction would raise EVariantError here; the
       program wrote Python and gets Python's error }
-    raise TypeError.Create('bad operand type for unary -: ''' + PyVarTypeNameOf(v) + '''');
+    if p^.VType = 7 then
+      raise TypeError.Create('bad operand type for unary -: ''' + pytype_name_v(v) + '''')
+    else
+      raise TypeError.Create('bad operand type for unary -: ''' + PyVarTypeNameOf(v) + '''');
+end;
+
+{ `+v` on a variant: a number (int, float, bool -> int, big int) is itself
+  (bool becomes its int), a user object calls its __pos__, anything else is
+  CPython's TypeError. The parser used to eat the `+` as a no-op.
+  bug-n-unary-dunders-do-not-dispatch-on-a-variant-operand }
+function pyvar_pos(const v: Variant): Variant;
+var p: PPyVarRec;
+begin
+  p := PPyVarRec(@v);
+  if (p^.VType = 1) or (p^.VType = 2) or (p^.VType = 3) or (p^.VType = 8193) then
+    Result := v
+  else if p^.VType = 4 then
+    Result := 0 + v
+  else if (p^.VType = 7) and
+          PyUserObjNoArgDunder(TObject(Pointer(p^.Payload)), '__pos__', Result) then
+  else
+  begin
+    if p^.VType = 7 then
+      raise TypeError.Create('bad operand type for unary +: ''' + pytype_name_v(v) + '''');
+    raise TypeError.Create('bad operand type for unary +: ''' + PyVarTypeNameOf(v) + '''');
+  end;
 end;
 
 { NO IMPLICIT CLEANUP FRAME: the common case answers here with nothing
@@ -13109,6 +13577,21 @@ begin
   end;
   if PXXPromoVarArithTry(@Result, @a, @b, 8) <> 0 then Exit;
   Result := pyvar_of_int(pyvar_to_int(a) xor pyvar_to_int(b));
+end;
+
+{ `~v` on a variant: a user object calls its __invert__; everything else is
+  `v ^ -1`, which is ~x for every int and bool. It went straight to the xor,
+  whose dunder search looks for __xor__, so a user object with __invert__
+  answered a plausible large integer, silently.
+  bug-n-unary-dunders-do-not-dispatch-on-a-variant-operand }
+function pyvar_invert(const v: Variant): Variant;
+var p: PPyVarRec;
+begin
+  p := PPyVarRec(@v);
+  if (p^.VType = 7) and
+     PyUserObjNoArgDunder(TObject(Pointer(p^.Payload)), '__invert__', Result) then
+    Exit;
+  Result := pybitxor_v(v, -1);
 end;
 
 function pyshl_v(const a: Variant; const b: Variant): Variant;
@@ -13934,6 +14417,7 @@ begin
   if pyvartag(v) <> 7 then Exit;
   if PPyVarRec(@v)^.Payload = 0 then Exit;
   o := TObject(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
+  if o is TPyBuiltinMethod then begin callable := True; Exit; end;   { `s.upper` }
   if (o is TPyList) or (o is TPyDict) or (o is TPyBytes) then Exit;
   cls := GetInstanceRTTI(Pointer(o));
   if cls = nil then Exit;
@@ -14393,7 +14877,7 @@ function bytearray(const v: Variant): TPyBytes; overload;
   Deliberately the same tag tests, in the same order, as bytes(const v: Variant)
   — if one of them ever learns a new payload kind the other must too, and
   keeping them textually parallel is what makes that visible. }
-var p: PPyVarRec; o: TObject;
+var p: PPyVarRec; o: TObject; ul: TPyList;
 begin
   p := PPyVarRec(@v);
   if (p^.VType = 7) and (p^.Payload <> 0) then
@@ -14422,6 +14906,14 @@ begin
     if o is TPyIter then
     begin
       Result := bytearray(list(TPyIter(o)));
+      Exit;
+    end;
+    { a user iterable, as in bytes(const v) }
+    if PyUserObjIterable(o) then
+    begin
+      ul := pyseq_of_obj(o);
+      Result := bytearray(ul);
+      PXXObjRelease(Pointer(ul));
       Exit;
     end;
   end;
@@ -15176,6 +15668,46 @@ begin
     dst := PByte(NativeInt(Result.FData) + (n - 1 - k));
     dst^ := src^;
   end;
+end;
+
+{ bytes.fromhex(s): two hex digits per byte, either case, ASCII whitespace
+  allowed BETWEEN bytes (not inside one) -- CPython's rule, and its message,
+  so a program matching on the text still matches. The natural pair of
+  TPyBytes.hex (feature-nilpy-str-surface-gaps-2026-08-09). }
+function pybytes_fromhex(const s: AnsiString): TPyBytes;
+var i, n, hi, lo, cnt: Integer; buf: AnsiString;
+  function HexVal(c: Char): Integer;
+  begin
+    if (c >= '0') and (c <= '9') then HexVal := Ord(c) - Ord('0')
+    else if (c >= 'a') and (c <= 'f') then HexVal := Ord(c) - Ord('a') + 10
+    else if (c >= 'A') and (c <= 'F') then HexVal := Ord(c) - Ord('A') + 10
+    else HexVal := -1;
+  end;
+begin
+  n := Length(s);
+  SetLength(buf, n div 2 + 1);
+  cnt := 0;
+  i := 1;
+  while i <= n do
+  begin
+    if s[i] in [' ', #9, #10, #11, #12, #13] then begin Inc(i); Continue; end;
+    hi := HexVal(s[i]);
+    if hi < 0 then
+      raise ValueError.Create('non-hexadecimal number found in fromhex() arg at position '
+        + pystr_of(Int64(i - 1)));
+    if (i = n) or (s[i + 1] in [' ', #9, #10, #11, #12, #13]) then
+      raise ValueError.Create('fromhex() arg must contain an even number of hexadecimal digits');
+    lo := HexVal(s[i + 1]);
+    if lo < 0 then
+      raise ValueError.Create('non-hexadecimal number found in fromhex() arg at position '
+        + pystr_of(Int64(i)));
+    Inc(cnt);
+    buf[cnt] := Chr(hi * 16 + lo);
+    Inc(i, 2);
+  end;
+  Result := TPyBytes.Create(cnt);
+  for i := 0 to cnt - 1 do
+    PByte(NativeInt(Result.FData) + i)^ := Ord(buf[i + 1]);
 end;
 
 function pyint_from_bytes(b: TPyBytes; signed: Boolean): Int64;
@@ -16018,6 +16550,98 @@ begin
   Result := Result + pystr_of(e);
 end;
 
+{ CPython's float.fromhex(): `[sign] ['0x'] hexdigits ['.' hexdigits]
+  ['p' [sign] decimal]`, surrounding blanks allowed, plus inf / infinity / nan
+  in any case. Exact for anything pyfloat_hex prints (at most 14 significant
+  hex digits = 56 bits, so the integer-to-double step does the only rounding);
+  longer inputs keep the first 15 digits. No libm: the scale by 2**e is exact
+  multiplication by 2 or 0.5. feature-nilpy-methods-on-int-and-float }
+function pyfloat_fromhex(const s: AnsiString): Double;
+var i, n, e, esign, ndig, fracDig, d: Integer; mant: Int64; neg, any, inFrac: Boolean;
+    t, lo: AnsiString;
+  function HexVal(c: Char): Integer;
+  begin
+    if (c >= '0') and (c <= '9') then Result := Ord(c) - Ord('0')
+    else if (c >= 'a') and (c <= 'f') then Result := Ord(c) - Ord('a') + 10
+    else if (c >= 'A') and (c <= 'F') then Result := Ord(c) - Ord('A') + 10
+    else Result := -1;
+  end;
+  procedure Bad;
+  begin
+    raise ValueError.Create('invalid hexadecimal floating-point string');
+  end;
+begin
+  t := s;
+  while (Length(t) > 0) and (t[1] <= ' ') do t := Copy(t, 2, Length(t) - 1);
+  while (Length(t) > 0) and (t[Length(t)] <= ' ') do t := Copy(t, 1, Length(t) - 1);
+  n := Length(t);
+  i := 1;
+  neg := False;
+  if (i <= n) and ((t[i] = '-') or (t[i] = '+')) then begin neg := t[i] = '-'; Inc(i); end;
+  lo := Copy(t, i, n - i + 1);
+  for d := 1 to Length(lo) do
+    if (lo[d] >= 'A') and (lo[d] <= 'Z') then lo[d] := Chr(Ord(lo[d]) + 32);
+  if (lo = 'inf') or (lo = 'infinity') then
+  begin
+    Result := 1.0 / 0.0;
+    if neg then Result := -Result;
+    Exit;
+  end;
+  if lo = 'nan' then begin Result := 0.0 / 0.0; Exit; end;
+  if (i + 1 <= n) and (t[i] = '0') and ((t[i + 1] = 'x') or (t[i + 1] = 'X')) then Inc(i, 2);
+  mant := 0; ndig := 0; fracDig := 0; any := False; inFrac := False;
+  while i <= n do
+  begin
+    if (t[i] = '.') and not inFrac then begin inFrac := True; Inc(i); continue; end;
+    d := HexVal(t[i]);
+    if d < 0 then Break;
+    any := True;
+    if (mant <> 0) or (d <> 0) then
+    begin
+      if ndig < 15 then
+      begin
+        mant := mant * 16 + d;
+        Inc(ndig);
+        if inFrac then Inc(fracDig);
+      end
+      else if not inFrac then
+        Dec(fracDig);        { a dropped integer digit still scales by 16 }
+    end
+    else if inFrac then
+      Inc(fracDig);          { a leading fractional zero }
+    Inc(i);
+  end;
+  if not any then Bad;
+  e := 0;
+  if (i <= n) and ((t[i] = 'p') or (t[i] = 'P')) then
+  begin
+    Inc(i);
+    esign := 1;
+    if (i <= n) and ((t[i] = '-') or (t[i] = '+')) then
+    begin
+      if t[i] = '-' then esign := -1;
+      Inc(i);
+    end;
+    if (i > n) or (t[i] < '0') or (t[i] > '9') then Bad;
+    while (i <= n) and (t[i] >= '0') and (t[i] <= '9') do
+    begin
+      if e < 100000 then e := e * 10 + (Ord(t[i]) - Ord('0'));
+      Inc(i);
+    end;
+    e := e * esign;
+  end;
+  if i <= n then Bad;
+  e := e - 4 * fracDig;
+  Result := mant;
+  while (e > 0) and (Result <> 0.0) and (Result < 1.0e308) do begin Result := Result * 2.0; Dec(e); end;
+  if e > 0 then
+  begin
+    if Result <> 0.0 then raise OverflowError.Create('hexadecimal value too large to represent as a float');
+  end;
+  while e < 0 do begin Result := Result * 0.5; Inc(e); end;
+  if neg then Result := -Result;
+end;
+
 function pyfloat_as_integer_ratio(x: Double): TPyList;
 { The EXACT rational the double stands for, in lowest terms — the denominator
   is always a power of two, so "lowest terms" just means shifting until the
@@ -16564,9 +17188,34 @@ begin
   FHelpContext := 0;
 end;
 
-function pyos_path_isabs(const p: AnsiString): Boolean;
+{ The path separator test. On NT (--os=nt) Windows' own paths reach a
+  program -- argv[0] is Z:\dir\prog.exe under Wine -- so os.path splits on
+  '\' as well, as CPython's ntpath does. Joining still writes '/', which
+  Windows accepts, so a program prints the same paths it does on Linux. }
+function PyPathSep(c: AnsiChar): Boolean;
 begin
-  Result := (Length(p) > 0) and (p[1] = '/');
+  {$ifdef PXX_OS_WINDOWS}
+  Result := (c = '/') or (c = '\');
+  {$else}
+  Result := c = '/';
+  {$endif}
+end;
+
+{ How much of p is the drive, kept whole by dirname: 'C:' is 2 on NT, and
+  nothing elsewhere. }
+function PyPathDrive(const p: AnsiString): Integer;
+begin
+  Result := 0;
+  {$ifdef PXX_OS_WINDOWS}
+  if (Length(p) >= 2) and (p[2] = ':') and (UpCase(p[1]) in ['A'..'Z']) then Result := 2;
+  {$endif}
+end;
+
+function pyos_path_isabs(const p: AnsiString): Boolean;
+var d: Integer;
+begin
+  d := PyPathDrive(p);
+  Result := (Length(p) > d) and PyPathSep(p[d + 1]);
 end;
 
 function pyos_path_join(const a: AnsiString; const b: AnsiString): AnsiString;
@@ -16575,7 +17224,7 @@ begin
     and an empty first component contributes nothing. }
   if pyos_path_isabs(b) then begin Result := b; Exit; end;
   if Length(a) = 0 then begin Result := b; Exit; end;
-  if a[Length(a)] = '/' then Result := a + b
+  if PyPathSep(a[Length(a)]) then Result := a + b
   else Result := a + '/' + b;
 end;
 
@@ -16590,13 +17239,13 @@ begin
 end;
 
 function pyos_path_dirname(const p: AnsiString): AnsiString;
-var i: Integer;
+var i, d: Integer;
 begin
-  Result := '';
+  d := PyPathDrive(p);
   i := Length(p);
-  while (i > 0) and (p[i] <> '/') do Dec(i);
-  if i = 0 then Exit;              { no separator: dirname is empty }
-  if i = 1 then begin Result := '/'; Exit; end;   { keep the root slash }
+  while (i > d) and not PyPathSep(p[i]) do Dec(i);
+  if i = d then begin Result := Copy(p, 1, d); Exit; end;   { no separator: just the drive, if any }
+  if i = d + 1 then begin Result := Copy(p, 1, i); Exit; end;   { keep the root slash }
   Result := Copy(p, 1, i - 1);
 end;
 
@@ -16608,7 +17257,7 @@ function pyos_path_basename(const p: AnsiString): AnsiString;
 var i: Integer;
 begin
   i := Length(p);
-  while (i > 0) and (p[i] <> '/') do Dec(i);
+  while (i > PyPathDrive(p)) and not PyPathSep(p[i]) do Dec(i);
   Result := Copy(p, i + 1, Length(p) - i);
 end;
 
@@ -16654,7 +17303,7 @@ var i, lastSlash, dot: Integer;
 begin
   lastSlash := 0;
   for i := 1 to Length(p) do
-    if p[i] = '/' then lastSlash := i;
+    if PyPathSep(p[i]) then lastSlash := i;
   dot := 0;
   { scan only the BASENAME, and never accept its first character: CPython gives
     ('.bashrc', '') and ('a.b/c', '') }
@@ -16684,13 +17333,15 @@ end;
 
 function pyos_path_normpath(const p: AnsiString): AnsiString;
 var parts: array[0..255] of AnsiString; n, i, st: Integer;
-    seg: AnsiString; absPath: Boolean;
+    seg, drv: AnsiString; absPath: Boolean; d: Integer;
 begin
   if p = '' then begin Result := '.'; Exit; end;
-  absPath := p[1] = '/';
-  n := 0; st := 1;
-  for i := 1 to Length(p) + 1 do
-    if (i > Length(p)) or (p[i] = '/') then
+  d := PyPathDrive(p);
+  drv := Copy(p, 1, d);            { 'C:' on NT, kept as it is }
+  absPath := (Length(p) > d) and PyPathSep(p[d + 1]);
+  n := 0; st := d + 1;
+  for i := d + 1 to Length(p) + 1 do
+    if (i > Length(p)) or PyPathSep(p[i]) then
     begin
       seg := Copy(p, st, i - st);
       st := i + 1;
@@ -16715,8 +17366,9 @@ begin
     if Result <> '' then Result := Result + '/';
     Result := Result + parts[i];
   end;
-  if absPath then Result := '/' + Result
-  else if Result = '' then Result := '.';
+  if absPath then Result := drv + '/' + Result
+  else if Result = '' then Result := drv + '.'
+  else Result := drv + Result;
 end;
 
 function pyos_path_relpath(const p: AnsiString; const startDir: AnsiString = '.'): AnsiString;
@@ -17073,17 +17725,20 @@ end;
   what Python's abspath does (it does NOT resolve symlinks — that is realpath).
   Kept purely lexical for exactly that reason. }
 function pyos_path_abspath(const p: AnsiString): AnsiString;
-var full, comp, outp: AnsiString; i, j: Integer;
+var full, comp, outp, drv: AnsiString; i, j: Integer;
 begin
   if pyos_path_isabs(p) then full := p
   else full := pyos_path_join(pyos_getcwd, p);
+  { a drive (NT's 'C:') stays in front; the rest is written with '/' }
+  i := PyPathDrive(full);
+  drv := Copy(full, 1, i);
+  Inc(i);
   outp := '';
-  i := 1;
   while i <= Length(full) do
   begin
-    while (i <= Length(full)) and (full[i] = '/') do Inc(i);
+    while (i <= Length(full)) and PyPathSep(full[i]) do Inc(i);
     j := i;
-    while (j <= Length(full)) and (full[j] <> '/') do Inc(j);
+    while (j <= Length(full)) and not PyPathSep(full[j]) do Inc(j);
     if j > i then
     begin
       comp := Copy(full, i, j - i);
@@ -17099,7 +17754,7 @@ begin
     i := j;
   end;
   if Length(outp) = 0 then outp := '/';
-  Result := outp;
+  Result := drv + outp;
 end;
 
 procedure pysys_exit; overload;
@@ -17489,6 +18144,11 @@ begin
   path := '/dev/null' + #0;
   nul := PyPalOpen(@path[1], 1, 0);      { O_WRONLY }
   if nul < 0 then Exit;
+  { With fd already CLOSED (`prog >&-`), open() hands back fd itself: it now
+    IS /dev/null, so keep it. dup3(fd, fd) is EINVAL, and the close after it
+    closed fd again -- the next open() then took fd 1 and print() wrote into
+    that file. bug-n-sys-stdout-none-with-the-fd-closed-sends-print-into-the-next-file }
+  if nul = fd then Exit;
   PyPalDup3(nul, fd);
   PyPalClose(nul);
 end;
@@ -19713,6 +20373,31 @@ begin
   pybound_new_star := pybound_new_sig(code, recv, isFunc, starIdx, nil);
 end;
 
+procedure PyEvalDispatchMark;
+begin
+end;
+
+type TPyKeyCbLite = function(const a0: Variant): Variant;
+
+function PyCallKey1Lite(key: Pointer; const a0: Variant): Variant;
+{ PyCallKey1's last arm alone: no routine that makes a callable value is in the
+  image, so key is a compiled def's code address. }
+var f1: TPyKeyCbLite;
+begin
+  Result := pynone;
+  if key = nil then Exit;
+  f1 := TPyKeyCbLite(key);
+  Result := f1(a0);
+end;
+
+function pyvar_callv0Lite(const cb: Variant): Variant;
+{ Unreachable: its only reader is a defaultdict factory, and
+  pydefaultdict_new(f) is a witness. }
+begin
+  raise TypeError.Create('internal: a callable value with no dispatch linked (PyEvalDispatchMark)');
+  Result := pynone;
+end;
+
 function pybound_new_sig(code, recv: Pointer; isFunc: Boolean;
                          starIdx: Int64; sig: Pointer): Variant;
 var b: PPyBoundRec; r: PPyVarRec;
@@ -19721,6 +20406,7 @@ begin
     The pair OWNS +1 on its receiver; PyObjFinalize's raw arm drops it when
     the pair dies (feature-nilpy-object-reclamation slice 3). }
   PXXObjFinalizeHook := @PyObjFinalize;
+  PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
   b := PPyBoundRec(PXXObjAllocRaw(SizeOf(TPyBoundRec)));
   b^.Code := code;
   b^.Recv := recv;
@@ -20006,6 +20692,13 @@ begin
   PySigNameEq := pc[Length(nm)] = #0;
 end;
 
+function PySigKwSlot(sig: Pointer): Integer;
+begin
+  PySigKwSlot := -1;
+  if sig = nil then Exit;
+  PySigKwSlot := Integer((PPySigRec(sig)^.Star shr 16) and $FF) - 1;   { PYSIG_STAR_KWSHIFT }
+end;
+
 function PySigFindParam(sig: Pointer; const nm: AnsiString): Integer;
 var sr: PPySigRec; np: PPointer; i: Integer;
 begin
@@ -20071,10 +20764,18 @@ type
 function PyBoundCallStarSig(b: PPyBoundRec; nPos: Integer;
                             const av: array of Variant;
                             kwNames, kwVals: TPyList): Variant;
-var sr: PPySigRec; si, n, totN, i, j, hit, m: Integer;
+{ ...and a `**kwargs` collector rides the same staging (PYSIG_STAR_KWSHIFT in
+  the record's star word): its slot gets a dict of every keyword no parameter
+  claims, empty when there are none. A callee may collect either or both, so
+  si (the star slot) can be -1 here. Without the dict there was no way to call
+  such a callee through a value at all -- the collector stayed counted as a
+  required parameter so the call was refused, since dispatching without it
+  would hand the body garbage where its dict belongs.
+  feature-n-a-kwargs-collecting-callee-through-a-callable-value }
+var sr: PPySigRec; si, ks, n, totN, i, j, hit, m: Integer;
     slots: array[0..7] of Variant; bnd: array[0..7] of Boolean;
     ptr: array[0..8] of Pointer;
-    star: TPyList; kn: AnsiString; dp, code: Pointer;
+    star: TPyList; kwd: TPyDict; kn: AnsiString; dp, code: Pointer;
     q1: TPyCbQ1; q2: TPyCbQ2; q3: TPyCbQ3; q4: TPyCbQ4; q5: TPyCbQ5;
     q6: TPyCbQ6; q7: TPyCbQ7; q8: TPyCbQ8; q9: TPyCbQ9;
     r1: TPyCbQP1; r2: TPyCbQP2; r3: TPyCbQP3; r4: TPyCbQP4; r5: TPyCbQP5;
@@ -20083,32 +20784,56 @@ begin
   Result := pynone;
   sr := PPySigRec(b^.Sig);
   si := b^.StarIdx;
+  ks := Integer((sr^.Star shr 16) and $FF) - 1;   { PYSIG_STAR_KWSHIFT }
   totN := Integer(sr^.TotN);
-  { a TRAILING star is stripped from the record (EmitPySignatures), so the
-    tuple's slot is one past the recorded ones }
+  { a TRAILING star and kwargs are stripped from the record
+    (EmitPySignatures), so their slots are past the recorded ones }
   n := totN;
   if n < si + 1 then n := si + 1;
+  if n < ks + 1 then n := ks + 1;
   if n > 8 then
     raise TypeError.Create('a collecting callee reached as a value takes at '
       + 'most 8 declared parameters, got ' + pystr_of(Int64(n)));
   for i := 0 to 7 do bnd[i] := False;
+  { positional arguments fill the fixed slots; past them they go to the star
+    tuple, or are one too many when there is no star }
+  if (si < 0) and (nPos > totN) then
+    raise TypeError.Create('takes ' + pystr_of(Int64(totN))
+      + ' positional argument(s) but ' + pystr_of(Int64(nPos)) + ' were given');
   for i := 0 to nPos - 1 do
-    if i < si then
+    if (si < 0) or (i < si) then
     begin
       slots[i] := av[i];
       bnd[i] := True;
     end;
-  star := TPyList.Create;
-  for i := si to nPos - 1 do star.append(av[i]);
-  pylist_mark_tuple(star);
-  bnd[si] := True;
+  star := nil;
+  if si >= 0 then
+  begin
+    star := TPyList.Create;
+    for i := si to nPos - 1 do star.append(av[i]);
+    pylist_mark_tuple(star);
+    bnd[si] := True;
+  end;
+  kwd := nil;
+  if ks >= 0 then
+  begin
+    kwd := TPyDict.Create;
+    bnd[ks] := True;
+  end;
   if kwNames <> nil then
     for j := 0 to kwNames.count - 1 do
     begin
       kn := pystr_of(kwNames.at(j));
       hit := PySigFindParam(b^.Sig, kn);
-      if (hit < 0) or (hit = si) or (hit >= n) then
-        raise TypeError.Create('unexpected keyword argument ''' + kn + '''');
+      { only a NAMED fixed parameter binds by keyword; any other name is the
+        collector's, when there is one }
+      if (hit < 0) or (hit = si) or (hit >= totN) then
+      begin
+        if kwd = nil then
+          raise TypeError.Create('unexpected keyword argument ''' + kn + '''');
+        kwd.store(kwNames.at(j), kwVals.at(j));
+        Continue;
+      end;
       if bnd[hit] then
         raise TypeError.Create('got multiple values for argument ''' + kn + '''');
       slots[hit] := kwVals.at(j);
@@ -20132,7 +20857,9 @@ begin
   end;
   for i := 0 to n - 1 do
   begin
-    if i = si then ptr[m] := Pointer(star) else ptr[m] := @slots[i];
+    if i = si then ptr[m] := Pointer(star)
+    else if i = ks then ptr[m] := Pointer(kwd)
+    else ptr[m] := @slots[i];
     Inc(m);
   end;
   code := b^.Code;
@@ -20160,7 +20887,8 @@ begin
       8: begin r8 := TPyCbQP8(code); r8(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7]); end;
       9: begin r9 := TPyCbQP9(code); r9(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8]); end;
     end;
-  PXXObjRelease(Pointer(star));
+  if star <> nil then PXXObjRelease(Pointer(star));
+  if kwd <> nil then PXXObjRelease(Pointer(kwd));
 end;
 
 function PyBoundPairCallKwBody(pair: Pointer; nPos: Integer;
@@ -20204,7 +20932,8 @@ begin
   for i := nPos to MAXSLOT do av[i] := pynone;
   { a collecting callee with a signature: slots and positions disagree past
     the star, so it is staged on its own -- see PyBoundCallStarSig }
-  if (b^.StarIdx >= 0) and (b^.Sig <> nil) then
+  if (b^.Sig <> nil) and
+     ((b^.StarIdx >= 0) or (((PPySigRec(b^.Sig)^.Star shr 16) and $FF) <> 0)) then
   begin
     Result := PyBoundCallStarSig(b, nPos, av, kwNames, kwVals);
     Exit;
@@ -20519,7 +21248,7 @@ begin
   exe := pysys_executable;
   cut := 0;
   for i := 1 to Length(exe) do
-    if exe[i] = '/' then cut := i;
+    if PyPathSep(exe[i]) then cut := i;
   if cut > 0 then Result := Copy(exe, 1, cut) + modBase
   else Result := modBase;
 end;
@@ -20670,7 +21399,7 @@ function bytes(const v: Variant): TPyBytes; overload;
 { See the declaration for why this exists. Dispatches on the RUNTIME tag,
   because a Variant is the one argument whose Python type is not knowable when
   the overload is chosen. }
-var p: PPyVarRec; o: TObject;
+var p: PPyVarRec; o: TObject; ul: TPyList;
 begin
   p := PPyVarRec(@v);
   if (p^.VType = 7) and (p^.Payload <> 0) then
@@ -20698,6 +21427,17 @@ begin
     if o is TPyIter then
     begin
       Result := bytes(list(TPyIter(o)));
+      Exit;
+    end;
+    { A USER class implementing the iteration protocol is an iterable of ints
+      too: drained through pyseq_of_obj, the one chain that already knows it.
+      bug-n-a-user-iterator-into-some-shims-and-builtins-crashes-or-answers-wrong.
+      Mirrored in bytearray(const v). }
+    if PyUserObjIterable(o) then
+    begin
+      ul := pyseq_of_obj(o);
+      Result := bytes(ul);
+      PXXObjRelease(Pointer(ul));
       Exit;
     end;
   end;
@@ -22664,6 +23404,21 @@ begin
     PXXPromoClear(@pa);
     Exit;
   end;
+  { a user object behind a variant calls its __abs__, as a statically typed
+    one does (pyparser's abs arm). bug-n-unary-dunders-do-not-dispatch-on-a-variant-operand }
+  if (t = 7) and
+     PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@v)^.Payload)), '__abs__', Result) then
+    Exit;
+  { a COMPLEX behind a variant -- `(-8.0) ** 0.5` is one -- is its magnitude, as
+    a statically typed complex already was (pycomplex_abs). It raised
+    "expected a number, got object". bug-n-abs-of-a-complex-raises-typeerror }
+  if (t = 7) and (PPyVarRec(@v)^.Payload <> 0) and
+     (TObject(Pointer(PPyVarRec(@v)^.Payload)) is TPyComplex) then
+  begin
+    d := pycomplex_abs(TPyComplex(Pointer(PPyVarRec(@v)^.Payload)));
+    Result := d;
+    Exit;
+  end;
   if t = 3 then           { VT_DOUBLE }
   begin
     d := pyvar_to_float(v);
@@ -24250,6 +25005,39 @@ begin
     if mode[i] = 'b' then Result.FBinary := True;
 end;
 
+{ A text read under errors="replace" that stops partway through a valid UTF-8
+  sequence reads the rest of it first, so each read decodes WHOLE characters:
+  `read(1)` over 'é' (C3 A9) gave U+FFFD twice, where CPython's incremental
+  decoder gives 'é'. A byte that turns out not to be a continuation is kept --
+  it starts the next character, and decode replaces the cut sequence as
+  CPython does. Only the replace path: without it the bytes pass through
+  undecoded and two halves concatenate back to the character.
+  bug-n-errors-replace-splits-a-utf-8-character-across-two-reads }
+function PyFileFinishUtf8(fd: Int64; const s: AnsiString): AnsiString;
+var n, i, lead, need, have: Integer; ch: Byte; r: AnsiString;
+begin
+  r := s;
+  Result := r;
+  n := Length(r);
+  if n = 0 then Exit;
+  i := n;
+  while (i > 1) and (n - i < 3) and ((Ord(r[i]) and $C0) = $80) do Dec(i);
+  lead := Ord(r[i]);
+  if (lead >= $C2) and (lead <= $DF) then need := 2
+  else if (lead >= $E0) and (lead <= $EF) then need := 3
+  else if (lead >= $F0) and (lead <= $F4) then need := 4
+  else Exit;
+  have := n - i + 1;
+  while have < need do
+  begin
+    if PyPalRead(fd, @ch, 1) <= 0 then Break;
+    r := r + Chr(ch);
+    Inc(have);
+    if (ch and $C0) <> $80 then Break;
+  end;
+  Result := r;
+end;
+
 function TPyFile.read(u: Int64): Variant;
 { `f.read(n)`. TEXT mode yields a str, binary yields bytes — see FBinary. This
   arity used to yield bytes unconditionally, so `print(f.read(3))` on a text
@@ -24272,6 +25060,7 @@ begin
   end;
   s := '';
   for i := 0 to Integer(got) - 1 do s := s + Chr(PByte(NativeInt(r.FData) + i)^);
+  if FReplace then s := PyFileFinishUtf8(FFd, s);
   Result := TextOf(s);
 end;
 
@@ -24389,6 +25178,8 @@ begin
     Inc(n);
     if ch = 10 then Break;
   end;
+  if (not FBinary) and FReplace and (size >= 0) and (n >= size) then
+    s := PyFileFinishUtf8(FFd, s);
   if FBinary then Result := r else Result := TextOf(s);
 end;
 
@@ -24569,6 +25360,26 @@ begin
   end;
 end;
 
+{ The Python NAME of a function value, from its signature record's FName --
+  '' when the carrier has no record (a plain code address, tag 12, or a
+  pyeval closure). bug-n-a-function-value-has-no-name }
+function PyCallableName(const v: Variant): AnsiString;
+var sig: Pointer; sr: PPySigRec;
+begin
+  Result := '';
+  sig := nil;
+  if PPyVarRec(@v)^.Payload = 0 then Exit;
+  if pyvartag(v) = 8 then sig := pybound_sig(v)
+  else if (pyvartag(v) = 10) and (PyBoundFnSigHook <> nil) then
+    sig := PyBoundFnSigHook(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
+  if sig = nil then Exit;
+  sr := PPySigRec(sig);
+  { PYSIG_STAR_HASFNAME (256): the names array has one more pointer, the
+    def's own name, emitted only when the program reads __name__ }
+  if ((sr^.Star and 256) = 0) or (sr^.Names = nil) then Exit;
+  Result := AnsiString(PChar(PPointer(NativeInt(sr^.Names) + sr^.TotN * 8)^));
+end;
+
 function PyCallableStr(const v: Variant): AnsiString;
 const HEXD = '0123456789abcdef';
 var a: Int64; i: Integer; hx: AnsiString; lead: Boolean;
@@ -24602,6 +25413,8 @@ begin
   if hx = '' then hx := '0';
   if isBound then
     Result := '<bound method at 0x' + hx + '>'
+  else if PyCallableName(v) <> '' then
+    Result := '<function ' + PyCallableName(v) + ' at 0x' + hx + '>'
   else
     Result := '<function at 0x' + hx + '>';
 end;
@@ -24612,6 +25425,7 @@ end;
 function pybtype(code: Int64): Variant;
 var r: PPyVarRec;
 begin
+  PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
   r := PPyVarRec(@Result);
   r^.VType := 13;                     { VT_BTYPE_TAG }
   r^.Payload := code;
@@ -24645,6 +25459,7 @@ begin
     PYBT_NONETYPE:  Result := 'NoneType';
     PYBT_FUNCTION:  Result := 'function';
     PYBT_METHOD:    Result := 'method';
+    PYBT_OBJECT:    Result := 'object';
   else
     Result := '?';
   end;
@@ -24784,7 +25599,7 @@ begin
 end;
 
 procedure pybtype_call0(const t: Variant; var res: Variant);
-var tmp: Variant; e: TPyList; d: TPyDict;
+var tmp: Variant; e: TPyList; d: TPyDict; o: TPyObject;
 begin
   { the empty value of the type — `list()`, `str()`, `int()`, spelled through a
     binding. Built by handing the conversion an empty value of its own shape,
@@ -24819,6 +25634,13 @@ begin
         PXXObjRelease(Pointer(e));
         res := tmp;
       end;
+    PYBT_OBJECT:
+      begin
+        o := TPyObject.Create;
+        PyObjAsVar(o, tmp);
+        PXXObjRelease(Pointer(o));
+        res := tmp;
+      end;
   else
     raise TypeError.Create(pybtype_name(pybtype_code(t))
       + '() through a type held as a value is not supported yet');
@@ -24842,6 +25664,7 @@ begin
   if (pyvartag(x) = 7) and (PPyVarRec(@x)^.Payload <> 0) then
   begin
     o := Pointer(NativeInt(PPyVarRec(@x)^.Payload));
+    PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
     PPyVarRec(@Result)^.VType := 11;
     PPyVarRec(@Result)^.Payload := Int64(NativeInt(GetInstanceRTTI(o)));
     Exit;
@@ -24900,6 +25723,12 @@ begin
     if pybtype_code(t) = PYBT_TYPE then
     begin
       Result := (pyvartag(x) = 11) or (pyvartag(x) = 13);
+      Exit;
+    end;
+    { everything is an object }
+    if pybtype_code(t) = PYBT_OBJECT then
+    begin
+      Result := True;
       Exit;
     end;
     Result := pybtype_of_value(x) = pybtype_code(t);
@@ -25904,6 +26733,21 @@ begin
     PyUserObjStr := True;
     Exit;
   end;
+  if (mi = nil) and (o is TPyBuiltinMethod) then
+  begin
+    outS := '<built-in method ' + TPyBuiltinMethod(o).FName + ' of '
+            + pytype_name_v(TPyBuiltinMethod(o).FRecv) + ' object at '
+            + hex(Int64(NativeUInt(Pointer(o)))) + '>';
+    PyUserObjStr := True;
+    Exit;
+  end;
+  if (mi = nil) and (o is TPyObject) then
+  begin
+    { a bare object() -- CPython's `<object object at 0x..>` }
+    outS := '<object object at ' + hex(Int64(NativeUInt(Pointer(o)))) + '>';
+    PyUserObjStr := True;
+    Exit;
+  end;
   if mi = nil then
   begin
     { No dunder: CPython's DEFAULT object repr, `<__main__.Cls object at 0x..>`.
@@ -25924,6 +26768,22 @@ begin
   fn := TPyDunderFn(mi^.Code);
   outS := fn(Pointer(o));
   PyUserObjStr := True;
+end;
+
+{ str() of an exception whose STATIC type is an exception class: the RUNTIME
+  class's __str__ when it has one (a Pascal unit's URLError, a NilPy subclass),
+  else the message. The frontend used to read `msg` straight off the static
+  type, so `except Exception as e: str(e)` lost URLError's own __str__ while
+  `except URLError as e` kept it.
+  bug-n-str-of-a-pascal-declared-exception-ignores-str-when-caught-as-a-base }
+function pyexc_str_of(o: Pointer): AnsiString;
+var s: AnsiString;
+begin
+  Result := '';
+  if o = nil then begin Result := 'None'; Exit; end;
+  s := '';
+  if PyUserObjStr(TObject(o), False, s) then Result := s
+  else if TObject(o) is ExceptionBase then Result := ExceptionBase(o).Message;
 end;
 
 function pyvar_repr(const v: Variant): AnsiString;
