@@ -273,8 +273,10 @@ end;
 
 { the class decl a (non-dependent) type names: a class, or a template-id,
   which is instantiated; -1 for anything else }
+function CxtAliasOf(tmpl: Integer): Integer; forward;
+
 function CxtClassOf(t: Integer): Integer;
-var u: Integer;
+var u, r: Integer;
 begin
   Result := -1;
   if t < 0 then Exit;
@@ -282,7 +284,14 @@ begin
   if CtTKind[u] = ctkClass then Result := CtTDecl[u]
   else if (CtTKind[u] = ctkSpecial) and not CxtArgsDependent(CtTList[u]) and
           (CtDPattern[CtTDecl[u]] >= 0) and (CtDKind[CtDPattern[CtTDecl[u]]] <> cdkTypedef) then
-    Result := CxtInstantiateClass(CtTDecl[u], CtTList[u]);
+    Result := CxtInstantiateClass(CtTDecl[u], CtTList[u])
+  else if (CtTKind[u] = ctkSpecial) and (CtTList[u] >= 0) and not CxtArgsDependent(CtTList[u]) and
+          (CxtAliasOf(CtTDecl[u]) >= 0) then begin
+    { an alias template's specialization (true_type is
+      __bool_constant<true>): the class it denotes }
+    r := CxtSubstType(u);
+    if (r <> u) and (r >= 0) then Result := CxtClassOf(r);
+  end;
 end;
 
 { member `name` of class cls, found in cls or (depth first) its bases; -1 }
@@ -1007,7 +1016,7 @@ begin
     Result := CtDType[pat];
 end;
 
-function CxtDedFinish(tmpl, params: Integer): Integer;
+function CxtDedFinish0(tmpl, params: Integer): Integer;
 var i, k, p, pl, pk: Integer;
 begin
   { the result; defaults for what was not deduced; an undeduced pack is empty }
@@ -1064,6 +1073,17 @@ begin
     CxtWhy := 'substitution failure: ' + CxtWhy;
     Result := -1;
   end;
+end;
+
+{ the deduction's result: defaults, value parameters' types and the
+  function type are substituted with the enclosing instance's arguments
+  bound too (template<class U = A> in a member of pr<A>) }
+function CxtDedFinish(tmpl, params: Integer): Integer;
+var pushed: Integer;
+begin
+  pushed := CxtPushEnclosing(CtDScope[tmpl]);
+  Result := CxtDedFinish0(tmpl, params);
+  while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
 end;
 
 { does type t mention a template parameter whose slot is at or after nFixed

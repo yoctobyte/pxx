@@ -333,11 +333,43 @@ begin
   Result := True;
 end;
 
+{ the function an unanalysed call names, under the template context: a
+  template argument's `_PCCP::template _ConstructiblePair<U1, U2>()` is
+  folded before sema ever sees it. Its explicit template arguments are
+  substituted, the specialization instantiated. -1 when it can't be. }
+function CxeCallee(n: Integer): Integer;
+var c, d, targs, s: Integer;
+begin
+  Result := -1;
+  c := CtNA[n];
+  if (c < 0) or (CtNKind[c] <> cnkName) then Exit;
+  d := CtNDecl[c];
+  if d < 0 then d := CxeTemplateName(c);
+  if d < 0 then Exit;
+  if CtDKind[d] = cdkTemplate then begin
+    if CtNTArgs[c] < 0 then Exit;   { no deduction from the arguments here }
+    targs := CxtSubstArgs(CtNTArgs[c]);
+    if CxtArgsDependent(targs) then Exit;
+    s := CxtSpecialize(d, targs);
+    if s < 0 then Exit;
+    if not CxtInstantiateFunc(s) then Exit;
+    d := s;
+  end;
+  if CtDKind[d] <> cdkFunc then Exit;
+  Result := d;
+end;
+
 function CxeCall(n: Integer; var v: Int64): Boolean;
-var f, base, m, a, k, r: Integer; args: array of Int64; ret: Int64;
+var f, base, m, a, k, r, sc: Integer; args: array of Int64; ret: Int64;
 begin
   Result := False;
   f := CtNDecl[n];
+  sc := CxeScope;
+  if f < 0 then begin
+    f := CxeCallee(n);
+    { its body was never analysed: names are looked up from its parameters }
+    if f >= 0 then sc := CtDInner[f];
+  end;
   if f < 0 then begin Result := CxeFail('an unresolved call'); Exit; end;
   if (CtDFlags[f] and cdfConstexpr) = 0 then begin Result := CxeFail(CtDName[f] + ' is not constexpr'); Exit; end;
   if CtDBody[f] < 0 then begin Result := CxeFail(CtDName[f] + ' has no body'); Exit; end;
@@ -368,7 +400,10 @@ begin
   end;
   CxeDepth := CxeDepth + 1;
   ret := 0;
+  a := CxeScope;
+  CxeScope := sc;
   r := CxeExec(CtDBody[f], ret);
+  CxeScope := a;
   CxeDepth := CxeDepth - 1;
   CxeEnvN := base;
   if r = cxeError then Exit;
