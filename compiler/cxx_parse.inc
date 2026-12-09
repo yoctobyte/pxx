@@ -1295,12 +1295,20 @@ begin
   if CpIs('noexcept') then
   begin
     CpNext;
-    flags := flags or ctfNoexcept;
-    if CpIs('(') then CpSkipGroup;   { noexcept(expr): evaluated by sema later }
+    if not CpIs('(') then flags := flags or ctfNoexcept
+    else
+    begin
+      { noexcept(true) / noexcept(false); another expression: sema's }
+      if (CpPeek(1) = 'true') and (CpPeek(2) = ')') then flags := flags or ctfNoexcept
+      else if not ((CpPeek(1) = 'false') and (CpPeek(2) = ')')) then flags := flags or ctfNoexceptExpr;
+      CpSkipGroup;
+    end;
   end
   else if CpIs('throw') then
   begin
+    { throw() is noexcept(true) in C++17; a dynamic throw(T) list is ignored }
     CpNext;
+    if CpPeek(1) = ')' then flags := flags or ctfNoexcept;
     CpSkipGroup;
   end;
   CpSkipAttributes;

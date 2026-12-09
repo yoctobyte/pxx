@@ -76,6 +76,7 @@ const
   { ref-qualifier (CtTRefQ): 0 none, 1 &, 2 && }
   { CtTFlags }
   ctfVariadic = 1; ctfNoexcept = 2;
+  ctfNoexceptExpr = 4;   { noexcept(expr) other than true/false: sema evaluates it later }
 
   { ---- decl kinds ---- }
   cdkNamespace = 1;  cdkClass = 2;  cdkUnion = 3;  cdkEnum = 4;

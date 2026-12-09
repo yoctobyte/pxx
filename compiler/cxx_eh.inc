@@ -328,6 +328,13 @@ begin
   CxgEhBase := CxgEhStkN;
 end;
 
+{ the line at a function body's fall-through end (claude-pxx2 fills it in
+  for noexcept); '' for most functions }
+function CxgEhFuncTail(f: Integer): AnsiString;
+begin
+  Result := '';
+end;
+
 procedure CxgEhFuncLeave(f: Integer);
 begin
   CxgEhStkN := CxgEhBase;

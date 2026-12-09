@@ -56,6 +56,7 @@ procedure CxgEhTry(n: Integer); forward;                    { a cnkTry statement
 function CxgEhThrow(n: Integer): AnsiString; forward;       { a cnkThrow expression }
 procedure CxgEhFuncEnter(f: Integer); forward;
 procedure CxgEhFuncLeave(f: Integer); forward;
+function CxgEhFuncTail(f: Integer): AnsiString; forward;   { at the body's fall-through end, '' for most }
 function CxgDeclarator(t: Integer; const inner: AnsiString): AnsiString; forward;
 function CxgBitWidth(d: Integer): AnsiString; forward;
 function CxgByRef(t: Integer): Boolean; forward;
@@ -2319,7 +2320,7 @@ begin
 end;
 
 procedure CxgFunction(f: Integer);
-var body, saveTempN, saveCleanN, cls, saveNrvo, saveFTN: Integer; saveBody, saveTemps, saveIndent, head, pro, epi, nm: AnsiString;
+var body, saveTempN, saveCleanN, cls, saveNrvo, saveFTN: Integer; saveBody, saveTemps, saveIndent, head, pro, epi, nm, tail: AnsiString;
     saveFn: Integer; saveSret, ok: Boolean;
 begin
   body := CtDBody[f];
@@ -2358,6 +2359,11 @@ begin
   end
   else
     CxgStmt(body);
+  if CxgEhEnabled then
+  begin
+    tail := CxgEhFuncTail(f);
+    if tail <> '' then CxgLine(tail);
+  end;
   if CxgIsCtor(f) then nm := CxgFnName(f, '2')
   else if CxgIsDtor(f) then nm := CxgFnName(f, '2')
   else nm := CxgFnName(f, '');
