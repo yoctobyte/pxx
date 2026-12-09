@@ -296,6 +296,12 @@ begin
         end;
         Result := True;
       end;
+    ctkDependent:
+      { `typename if_lossless<T, C, bool>::type` in the class and out of
+        line (poly_int::is_constant (T *)): the same name in the same
+        qualifier, member template parameters told apart by position }
+      Result := (CtTName[a] = CtTName[b]) and (CtTList[a] < 0) and (CtTList[b] < 0) and
+                CpSameRedeclType(CtTSub[a], CtTSub[b]);
     ctkTParam:
       { the class's own parameter and the out-of-line definition's }
       Result := (CtDDepth[CtTDecl[a]] = CtDDepth[CtTDecl[b]]) and
