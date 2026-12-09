@@ -2265,6 +2265,11 @@ begin
         begin
           if CtNKind[CtNA[found]] = cnkConstruct then line := CxgConstructInto(CtNA[found], '&this->' + CtDName[d])
           else if CtIsRef(CtDType[d]) then line := 'this->' + CtDName[d] + ' = ' + CxgExpr(CtNA[found])
+          else if (CtTKind[CtUnqual(CtDType[d])] = ctkArray) and (CtNKind[CtNA[found]] = cnkInitList) then
+            { `Big() : v{1, 2, 3, 4}`: C cannot assign an array; copy the
+              compound literal (which zero-fills what the list leaves out) }
+            line := '__builtin_memcpy(this->' + CtDName[d] + ', ' + CxgExpr(CtNA[found]) +
+                    ', sizeof(this->' + CtDName[d] + '))'
           else line := 'this->' + CtDName[d] + ' = ' + CxgExpr(CtNA[found]);
         end
         else if (found < 0) and (CtDBody[d] >= 0) then
@@ -2276,6 +2281,9 @@ begin
             CtDBody[d] := CxsInit(d, 1, CtDBody[d], CtDTok[d]);
           end;
           if CtNKind[CtDBody[d]] = cnkConstruct then line := CxgConstructInto(CtDBody[d], '&this->' + CtDName[d])
+          else if (CtTKind[CtUnqual(CtDType[d])] = ctkArray) and (CtNKind[CtDBody[d]] = cnkInitList) then
+            line := '__builtin_memcpy(this->' + CtDName[d] + ', ' + CxgExpr(CtDBody[d]) +
+                    ', sizeof(this->' + CtDName[d] + '))'
           else line := 'this->' + CtDName[d] + ' = ' + CxgExpr(CtDBody[d]);
         end
         else if CxsIsClassT(t) and CxgNeedsCtor(CtTDecl[t], 0) then

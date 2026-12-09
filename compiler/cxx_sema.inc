@@ -1625,6 +1625,10 @@ begin
   f := CxoResolve(cands, args, -1, -1, CxsScope);
   if f < 0 then
   begin
+    { unary & and the comma always have their built-in meaning to fall back
+      on ([over.match.oper]): `this->init(&_M_stringbuf)` in <sstream> saw
+      only the ios flag enums' binary operator& and failed }
+    if ((op = '&') and (b < 0)) or (op = ',') then Exit;
     if CxsIsClassT(CtUnqual(CtNType[a])) or ((b >= 0) and CxsIsClassT(CtUnqual(CtNType[b]))) then
       CxsError(n, CxoWhy + ' for `operator' + op + '`');
     Exit;

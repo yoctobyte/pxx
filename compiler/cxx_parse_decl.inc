@@ -682,6 +682,19 @@ begin
     Result := CtTySpecial(prim, args);
     Exit;
   end;
+  if (prim >= 0) and not isDef and CpIs(';') then
+  begin
+    { `template<> struct char_traits<char>;` again after its definition
+      (<string_view> includes <iosfwd> after <bits/char_traits.h>): the
+      declaration names the defined specialization. A new empty one hid its
+      members (`char_traits<char>::length` "was not declared"). }
+    d := CpMatchSpec(prim, args);
+    if (d >= 0) and ((CtDFlags[d] and cdfDefined) <> 0) and (CtDTArgs[d] >= 0) then
+    begin
+      Result := CtTyClass(d);
+      Exit;
+    end;
+  end;
   if prim >= 0 then
   begin
     { declared in the current (template) scope, linked to the primary }
