@@ -177,9 +177,8 @@ template c17::hsh of class with 1 params
 tparam A
 class hsh specializes c17::hsh
 func hsh::operator() : func(ref(c17::vec<...> const)) -> unsigned long const public
-tparam A
-func hsh::operator() : func(ref(c17::vec<...> const)) -> unsigned long const
   { (return 0:int) }
+tparam A
 namespace c18
 tparam c18::T
 tparam c18::A

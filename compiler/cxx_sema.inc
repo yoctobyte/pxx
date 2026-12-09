@@ -703,11 +703,17 @@ begin
 end;
 
 procedure CxsName(n: Integer);
-var d, q: Integer; name: AnsiString;
+var d, q, c: Integer; name: AnsiString;
 begin
   name := CtNStr[n];
   q := CtNQual[n];
   if q = -2 then CxsError(n, 'a dependent name outside a template instantiation');
+  if (q >= 0) and (CtNType2[n] >= 0) then
+  begin
+    { qualified by a specialization: the instance's member, not the pattern's }
+    c := CxsResolveT(CtNType2[n]);
+    if (CtTKind[c] = ctkClass) and (CtDInner[CtTDecl[c]] >= 0) then q := CtDInner[CtTDecl[c]];
+  end;
   if q >= 0 then d := CpLookupIn(q, name)
   else d := CxsLookupFrom(CxsScope, name, CtNTok[n]);
   if d < 0 then CxsError(n, '`' + name + '` was not declared');
@@ -717,6 +723,9 @@ begin
       begin
         CtNDecl[n] := d;
         CxsMarkUsed(d);
+        { a declaration sema never analysed (`extern ostream cout;`): its
+          type, a typedef of a specialization, instantiated on first use }
+        CtDType[d] := CxsResolveT(CtDType[d]);
         if CtIsRef(CtDType[d]) then CtNType[n] := CtTSub[CtDType[d]]
         else CtNType[n] := CtDType[d];
         CtNCat[n] := ccLvalue;
@@ -746,7 +755,9 @@ begin
         if not CxsIsFuncLike(d) then CxsError(n, '`' + name + '` is a template, not a value');
         CtNDecl[n] := d;
         CtNList[n] := CxsOverloadSet(d);
-        if CtDKind[d] = cdkFunc then CtNType[n] := CtDType[d];
+        { a single function has its type; an overload set has none until a
+          call or a target type picks one ([over.over]) }
+        if (CtDKind[d] = cdkFunc) and (CtListLen(CtNList[n]) <= 1) then CtNType[n] := CtDType[d];
         CtNCat[n] := ccLvalue;
       end;
   else
@@ -930,10 +941,87 @@ end;
 
 { make n (analysed) a value of type t: an implicit conversion node unless
   nothing changes. A reference t binds. }
+{ a pointer or reference to a function: where an overload set may go }
+function CxsIsFuncTarget(t: Integer): Boolean;
+begin
+  Result := False;
+  if t < 0 then Exit;
+  if (CtTKind[t] = ctkPtr) or CtIsRef(t) then t := CtTSub[t];
+  Result := CtTKind[CxsResolveT(CtUnqual(t))] = ctkFunc;
+end;
+
+{ two function types the same for [over.over]: return and parameter types
+  (resolved), variadic and cv; noexcept is not part of the match }
+function CxsSameFuncType(a, b: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if (a < 0) or (b < 0) or (CtTKind[a] <> ctkFunc) or (CtTKind[b] <> ctkFunc) then Exit;
+  if CxsResolveT(CtTSub[a]) <> CxsResolveT(CtTSub[b]) then Exit;
+  if CtListLen(CtTList[a]) <> CtListLen(CtTList[b]) then Exit;
+  if ((CtTFlags[a] xor CtTFlags[b]) and ctfVariadic) <> 0 then Exit;
+  for i := 0 to CtListLen(CtTList[a]) - 1 do
+    if CxsResolveT(CtListAt(CtTList[a], i)) <> CxsResolveT(CtListAt(CtTList[b], i)) then Exit;
+  Result := True;
+end;
+
+{ [over.over]: the function an overload-set name n denotes where a value of
+  function type ft is wanted (a function pointer or reference parameter,
+  `ostream& (*)(ostream&)` for std::endl). A non-template whose type is ft
+  wins; else the one template that deduces to ft. -1 when none or more than
+  one fits. Overload resolution asks this through CxoAddrOfHook. }
+function CxsAddrOfOverload(n, ft: Integer): Integer;
+var l, i, d, f, targs, spec, nt, nf: Integer;
+begin
+  Result := -1;
+  if (n < 0) or (ft < 0) then Exit;
+  if CtTKind[ft] = ctkPtr then ft := CtTSub[ft];
+  if CtIsRef(ft) then ft := CtTSub[ft];
+  ft := CxsResolveT(CtUnqual(ft));
+  if CtTKind[ft] <> ctkFunc then Exit;
+  l := CtNList[n];
+  if l < 0 then Exit;
+  nf := 0; f := -1;
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    d := CxsTarget(CtListAt(l, i));
+    if (CtDKind[d] = cdkFunc) and not CxsIsNonStaticMember(d) and
+       CxsSameFuncType(CxsResolveT(CtDType[d]), ft) then
+    begin
+      Inc(nf); f := d;
+    end;
+  end;
+  if nf = 1 then begin Result := f; Exit; end;
+  if nf > 1 then Exit;
+  nt := 0;
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    d := CxsTarget(CtListAt(l, i));
+    if (CtDKind[d] <> cdkTemplate) or (CtDPattern[d] < 0) or (CtDKind[CtDPattern[d]] <> cdkFunc) then Continue;
+    targs := CxtDeduceFromType(d, CtNTArgs[n], ft);
+    if targs < 0 then Continue;
+    spec := CxtSpecialize(d, targs);
+    if (spec < 0) or not CxsSameFuncType(CxsResolveT(CtDType[spec]), ft) then Continue;
+    Inc(nt); f := spec;
+  end;
+  if nt = 1 then Result := f;
+end;
+
 procedure CxsConvert(n, t: Integer);
-var src, dst, cls, args: Integer;
+var src, dst, cls, args, f: Integer;
 begin
   if t < 0 then Exit;
+  if (CtNKind[n] = cnkName) and (CtNList[n] >= 0) and
+     ((CtNType[n] < 0) or (CtListLen(CtNList[n]) > 1)) and CxsIsFuncTarget(t) then
+  begin
+    { an overload set to a function pointer or reference: the one that fits }
+    f := CxsAddrOfOverload(n, t);
+    if f < 0 then CxsError(n, 'no function in the overload set `' + CtNStr[n] + '` fits ' + CtTypeStr(t));
+    CtNDecl[n] := f;
+    CtNType[n] := CtDType[f];
+    CtNCat[n] := ccLvalue;
+    CxsMarkUsed(f);
+  end;
   src := CtNType[n];
   if CtIsRef(t) then
   begin
@@ -2530,6 +2618,7 @@ procedure CxsAnalyze;
 var d, i: Integer;
 begin
   CxeInstallHooks;   { value template arguments fold under the template context }
+  CxoAddrOfHook := @CxsAddrOfOverload;   { overload-set arguments in overload resolution }
   SetLength(CxsDone, CtNN_ + 1024);
   SetLength(CxsUsed, CtDN + 1024);
   for i := 0 to Length(CxsDone) - 1 do CxsDone[i] := False;

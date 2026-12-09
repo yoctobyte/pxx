@@ -69,6 +69,8 @@ begin
 end;
 
 { declare (or find the earlier declaration of) what a declarator names }
+function CpSameRedeclType(a, b: Integer): Boolean; forward;
+
 function CpDeclare(const sp: TCpSpec; const nm: TCpName; ty: Integer): Integer;
 var sc, kind, d, cls: Integer; flags: Int64;
 begin
@@ -118,7 +120,7 @@ begin
   d := CtLookupHere(sc, nm.Ident);
   while d >= 0 do
   begin
-    if (CtDKind[d] = kind) and ((kind <> cdkFunc) or (CtDType[d] = ty)) then Break;
+    if (CtDKind[d] = kind) and ((kind <> cdkFunc) or CpSameRedeclType(CtDType[d], ty)) then Break;
     if (CtDKind[d] = cdkVar) and (kind = cdkVar) then Break;
     d := CtDShadow[d];
   end;
@@ -137,6 +139,48 @@ begin
   if cls >= 0 then CtDAccess[d] := CpAccess;
   CpLastDecl := d;
   Result := d;
+end;
+
+{ a redeclaration's type against the first one's. Equal types are one
+  interned type, except that inside a class template `O` (the injected
+  name, an argument list of -1) is what out of line is written `O<C>`:
+  `O &put(C);` and `template<class C> O<C> &O<C>::put(C)` are one member. }
+function CpSameRedeclType(a, b: Integer): Boolean;
+var i, la, lb: Integer;
+begin
+  Result := a = b;
+  if Result or (a < 0) or (b < 0) then Exit;
+  if (CtTKind[a] <> CtTKind[b]) or (CtTCv[a] <> CtTCv[b]) then Exit;
+  case CtTKind[a] of
+    ctkPtr, ctkLRef, ctkRRef: Result := CpSameRedeclType(CtTSub[a], CtTSub[b]);
+    ctkSpecial:
+      begin
+        if CtTDecl[a] <> CtTDecl[b] then Exit;
+        la := CtTList[a]; lb := CtTList[b];
+        if (la < 0) or (lb < 0) or (la = lb) then begin Result := True; Exit; end;
+        if CtListLen(la) <> CtListLen(lb) then Exit;
+        for i := 0 to CtListLen(la) - 1 do
+        begin
+          if CtAKind[CtListAt(la, i)] <> CtAKind[CtListAt(lb, i)] then Exit;
+          if (CtAKind[CtListAt(la, i)] = 1) and
+             not CpSameRedeclType(CtAType[CtListAt(la, i)], CtAType[CtListAt(lb, i)]) then Exit;
+        end;
+        Result := True;
+      end;
+    ctkTParam:
+      { the class's own parameter and the out-of-line definition's }
+      Result := (CtDDepth[CtTDecl[a]] = CtDDepth[CtTDecl[b]]) and
+                (CtDIndex[CtTDecl[a]] = CtDIndex[CtTDecl[b]]);
+    ctkFunc:
+      begin
+        if (CtTFlags[a] <> CtTFlags[b]) or (CtTRefQ[a] <> CtTRefQ[b]) then Exit;
+        if not CpSameRedeclType(CtTSub[a], CtTSub[b]) then Exit;
+        if CtListLen(CtTList[a]) <> CtListLen(CtTList[b]) then Exit;
+        for i := 0 to CtListLen(CtTList[a]) - 1 do
+          if not CpSameRedeclType(CtListAt(CtTList[a], i), CtListAt(CtTList[b], i)) then Exit;
+        Result := True;
+      end;
+  end;
 end;
 
 { skip a member function body (and a ctor's mem-initializers) to parse it
@@ -882,11 +926,10 @@ begin
   if not CpIs('<') then
   begin
     { an explicit instantiation: template class X<int>; -- parsed, recorded later by sema }
-    if CpIs('class') or CpIs('struct') or CpIs('union') then
-    begin
-      CpParseDeclaration;
-      Exit;
-    end;
+    { an explicit instantiation of a class (`extern template class
+      basic_ostream<char>;`) declared an EMPTY explicit specialization,
+      which then hid every member of the instance. Skipped like the rest:
+      instances are made on use. }
     { an explicit instantiation of a function or variable
       (`extern template ostream& endl(ostream&);`, `template double
       twice(double);`). Parsed as a declaration it was an extra

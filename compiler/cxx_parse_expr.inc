@@ -349,7 +349,12 @@ begin
     CtNQual[n] := -2;
   end
   else
+  begin
     CtNQual[n] := sc;
+    { `O<char>::count`: sc is the primary template's scope; sema looks the
+      name up again in the instance }
+    if (sc >= 0) and (dep >= 0) and (CtTKind[dep] = ctkSpecial) then CtNType2[n] := dep;
+  end;
   CpAccept('template');
   if CpIs('operator') or CpIs('~') then
   begin
