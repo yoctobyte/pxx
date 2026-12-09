@@ -958,6 +958,21 @@ begin
   Result := CtListFrom(items, n);
 end;
 
+{ a template parameter redeclared: the default the earlier one (old) gave,
+  when the later one (nw) gives none }
+procedure CpCarryTParamDefault(old, nw: Integer);
+begin
+  if CtDKind[nw] = cdkTTypeParm then
+  begin
+    if (CtDType[nw] < 0) and (CtDBody[nw] < 0) then
+    begin
+      CtDType[nw] := CtDType[old];
+      CtDBody[nw] := CtDBody[old];
+    end;
+  end
+  else if CtDBody[nw] < 0 then CtDBody[nw] := CtDBody[old];
+end;
+
 { is there a function template named name declared in scope sc? (a friend
   that redeclares one makes no second template) }
 function CpHasFuncTemplate(sc: Integer; const name: AnsiString): Boolean;
@@ -1092,7 +1107,8 @@ begin
     CpLastDecl := t;
     Exit;
   end;
-  if CtDScope[ent] <> ts then
+  if (CtDScope[ent] <> ts) and not ((CtSOwner[ts] >= 0) and (CtDKind[CtSOwner[ts]] = cdkTemplate) and
+                                     (CtDPattern[CtSOwner[ts]] = ent)) then
   begin
     { an out-of-line member of a class template, or a redeclaration: the
       entity belongs elsewhere; keep the parameters it was defined with }
@@ -1122,12 +1138,19 @@ begin
     if (CtDTParams[t] >= 0) and (CtDTParams[t] <> params) and
        (CtListLen(CtDTParams[t]) = CtListLen(params)) then
     begin
-      { a later declaration: defaults given earlier carry over }
+      { a later declaration: defaults given earlier carry over (and a
+        class template redeclared whose definition came first keeps the
+        defaults the later one adds, gcc's vec.h the other way round) }
       for k := 0 to CtListLen(params) - 1 do
-        if (CtDBody[CtListAt(params, k)] < 0) then
-          CtDBody[CtListAt(params, k)] := CtDBody[CtListAt(CtDTParams[t], k)];
+        CpCarryTParamDefault(CtListAt(CtDTParams[t], k), CtListAt(params, k));
+      if (CtDKind[ent] = cdkClass) or (CtDKind[ent] = cdkUnion) then
+        if not ((CtDFlags[ent] and cdfDefined) <> 0) or (CtSParent[CtDInner[ent]] <> ts) then
+          for k := 0 to CtListLen(params) - 1 do
+            CpCarryTParamDefault(CtListAt(params, k), CtListAt(CtDTParams[t], k));
     end;
-    if (CtDFlags[ent] and cdfDefined) <> 0 then
+    if ((CtDFlags[ent] and cdfDefined) <> 0) and
+       not (((CtDKind[ent] = cdkClass) or (CtDKind[ent] = cdkUnion)) and (CtDInner[ent] >= 0) and
+            (CtSParent[CtDInner[ent]] <> ts)) then
     begin
       CtDTParams[t] := params;   { the definition's names are the ones that count }
       CtDInner[t] := ts;

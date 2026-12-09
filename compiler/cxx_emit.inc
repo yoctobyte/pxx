@@ -977,6 +977,15 @@ begin
       Result := CxgAddr(a);
     Exit;
   end;
+  if not CtIsRef(t) and (a >= 0) and (CtNCat[n] <> ccPrvalue) and (CtNIVal[n] <> cxcImplicit) then
+  begin
+    { a cast to a reference type typed as its referent with a glvalue
+      category (`static_cast<T&&>(t)`, std::move, std::forward): the
+      operand's object, not a value cast of it (`&((int)(*t))` was the
+      address of a temporary) }
+    Result := '(*(' + CxgDeclarator(CtTyPtr(t), '') + ')' + CxgAddr(a) + ')';
+    Exit;
+  end;
   if CtIsRef(t) then
   begin
     { an explicit cast to a reference type: an lvalue of the target }

@@ -833,8 +833,38 @@ begin
   Result := True;
 end;
 
+{ q, a class scope in the pattern of instance class inst (the pattern's
+  own, or a class nested in it): the instance's corresponding scope, -1 if
+  q is neither }
+function CxsInstanceScope(q, inst: Integer): Integer;
+var names: array of AnsiString; cnt, s, i, x: Integer;
+begin
+  Result := -1;
+  cnt := 0;
+  SetLength(names, 8);
+  s := q;
+  while (s >= 0) and (CtSKind[s] = cskClass) and (CtSOwner[s] >= 0) do
+  begin
+    if (CtDName[CtSOwner[s]] = CtDName[inst]) and (CtSOwner[s] <> inst) then Break;
+    if cnt >= Length(names) then SetLength(names, cnt * 2);
+    names[cnt] := CtDName[CtSOwner[s]];
+    Inc(cnt);
+    s := CtSParent[s];
+  end;
+  if (s < 0) or (CtSKind[s] <> cskClass) or (CtSOwner[s] < 0) then Exit;
+  Result := CtDInner[inst];
+  for i := cnt - 1 downto 0 do
+  begin
+    if Result < 0 then Exit;
+    x := CtLookupHere(Result, names[i]);
+    while (x >= 0) and not ((CtDKind[x] = cdkClass) or (CtDKind[x] = cdkUnion)) do x := CtDShadow[x];
+    if x < 0 then begin Result := -1; Exit; end;
+    Result := CtDInner[x];
+  end;
+end;
+
 procedure CxsName(n: Integer);
-var d, q, c: Integer; name: AnsiString;
+var d, q, c, iq: Integer; name: AnsiString;
 begin
   name := CtNStr[n];
   q := CtNQual[n];
@@ -843,7 +873,13 @@ begin
   begin
     { qualified by a specialization: the instance's member, not the pattern's }
     c := CxsResolveT(CtNType2[n]);
-    if (CtTKind[c] = ctkClass) and (CtDInner[CtTDecl[c]] >= 0) then q := CtDInner[CtTDecl[c]];
+    if (CtTKind[c] = ctkClass) and (CtDInner[CtTDecl[c]] >= 0) then
+    begin
+      { `desc<int>::lh::hash`: a class nested in the pattern maps to the
+        instance's nested class (was the instance itself: not declared) }
+      iq := CxsInstanceScope(q, CtTDecl[c]);
+      if iq >= 0 then q := iq else q := CtDInner[CtTDecl[c]];
+    end;
   end;
   { a class's bases resolved before looking into it (a decltype base) }
   if (q >= 0) and (CtSKind[q] = cskClass) and (CtSOwner[q] >= 0) then CxsPrepClass(CtSOwner[q]);

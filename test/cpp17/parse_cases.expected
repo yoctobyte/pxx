@@ -156,11 +156,11 @@ class c16::va
 template c16::va of class with 1 params
 tvparam c16::va::I : long
 tparam c16::va::A pack
-func c16::va::emplace : func(rref(A...)) -> int
+func c16::va::emplace : func(rref(A)...) -> int
 template c16::va::emplace public of func with 2 params
 tparam c16::va::U
 tparam c16::va::A pack
-func c16::va::emplace : func(rref(A...)) -> int
+func c16::va::emplace : func(rref(A)...) -> int
   { (return (call (-> this emplace) (... a))) }
 template c16::va::emplace public of func with 2 params
 namespace c17

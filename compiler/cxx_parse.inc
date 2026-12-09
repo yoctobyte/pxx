@@ -366,6 +366,9 @@ begin
   end;
 end;
 
+var CpViaSpec: Integer = 0;   { > 0: searching a primary template standing in for a concrete specialization }
+    CpFoundViaSpec: Integer = -1;   { the concrete specialization the last lookup's result was found through, or -1 }
+
 function CpLookupBases(scope: Integer; const name: AnsiString; depth: Integer): Integer;
 var d, owner, i, bt: Integer;
 begin
@@ -373,7 +376,7 @@ begin
   if (scope < 0) or (depth > 32) then Exit;
   { each class scope is searched once per lookup: a template whose base is
     a specialization of itself (_Tuple_impl) leads back to its own scope }
-  if depth = 0 then Inc(CpLookupGen);
+  if depth = 0 then begin Inc(CpLookupGen); CpFoundViaSpec := -1; end;
   if scope >= Length(CpVisited) then
   begin
     i := Length(CpVisited);
@@ -421,11 +424,25 @@ begin
       end
       { a specialization not instantiated yet: the primary template's members
         stand in (a dependent base is not searched at all, [temp.dep]) }
-      else if (bt >= 0) and (CtTKind[bt] = ctkSpecial) and not CtIsDependent(bt) and
-              not CpArgsDependent(CtTList[bt]) then
+      else if (bt >= 0) and (CtTKind[bt] = ctkSpecial) and
+              ((not CtIsDependent(bt) and not CpArgsDependent(CtTList[bt])) or (CpViaSpec > 0)) then
       begin
+        { inside a primary that stands in for a concrete specialization, its
+          own dependent bases are concrete too: `nofree<loc>` reaches
+          ptr_hash<T>'s value_type (gcc's mem-stats.h) }
+        Inc(CpViaSpec);
         d := CpLookupBases(CpInnerOf(CtTDecl[bt]), name, depth + 1);
-        if d >= 0 then begin Result := d; Exit; end;
+        Dec(CpViaSpec);
+        if d >= 0 then
+        begin
+          { the outermost concrete specialization it was found through: a
+            dependent typedef there names the arguments, not T, so the type
+            parser defers it to the instance (sema resolves it) }
+          if (CpViaSpec = 0) and not CtIsDependent(bt) and not CpArgsDependent(CtTList[bt]) then
+            CpFoundViaSpec := bt;
+          Result := d;
+          Exit;
+        end;
       end;
     end;
 end;
@@ -723,7 +740,9 @@ begin
           written ones: one may fit once the defaults are folded
           (make_unsigned_t<long> is __make_unsigned_selector<long, true,
           false>), so the template unit instantiates }
-        if (sp < 0) and Assigned(CpSpecScopeHook) and (CtListLen(args) < CpTmplParamCount(d)) and
+        if (sp < 0) and Assigned(CpSpecScopeHook) and
+           ((CtListLen(args) < CpTmplParamCount(d)) or
+            ((CtDPattern[d] >= 0) and (CtDBases[CtDPattern[d]] >= 0) and not CpDeclQual)) and
            not CpArgsDependent(args) then
         begin
           k := CpSpecScopeHook(d, args);
@@ -934,7 +953,7 @@ end;
 { a (possibly qualified, possibly template-id) type name at the cursor;
   -1 if the cursor is not one (cursor unmoved) }
 function CpParseTypeName: Integer;
-var save, sc, dep, d, args, k, c: Integer; name: AnsiString; typenameKw: Boolean;
+var save, sc, dep, d, args, k, c, via: Integer; name: AnsiString; typenameKw: Boolean;
 begin
   Result := -1;
   save := CpP;
@@ -951,7 +970,46 @@ begin
     Result := CtTyDependent(dep, name, args);
     Exit;
   end;
+  CpFoundViaSpec := -1;
   if sc >= 0 then d := CpLookupIn(sc, name) else d := CpLookup(name);
+  via := CpFoundViaSpec;
+  if (via >= 0) and CpDeclIsType(d) and (CtDKind[d] = cdkTypedef) and CtIsDependent(CtDType[d]) then
+  begin
+    { `value_type` from a base ptr_hash<loc> (or nofree<loc>, two up): the
+      primary's typedef names T; the instance's names loc }
+    CpNext;
+    Result := CtTyDependent(via, name, -1);
+    Exit;
+  end;
+  if not CpDeclIsType(d) and (sc >= 0) and (dep >= 0) and (CtTKind[dep] = ctkSpecial) and
+     not CtIsDependent(dep) and not CpArgsDependent(CtTList[dep]) then
+  begin
+    { the primary stands in for a concrete specialization: its dependent
+      bases are concrete too (`underlying_type<E>::type` is declared in
+      its base __underlying_type_impl<_Tp>) }
+    Inc(CpViaSpec);
+    c := CpLookupIn(sc, name);
+    Dec(CpViaSpec);
+    if CpDeclIsType(c) then d := c;
+  end;
+  if not CpDeclIsType(d) and (sc >= 0) and (dep >= 0) and (CtTKind[dep] = ctkSpecial) and
+     Assigned(CpSpecScopeHook) and not CtIsDependent(dep) and not CpArgsDependent(CtTList[dep]) then
+  begin
+    { a concrete specialization whose member only a partial specialization
+      declares (`std::underlying_type<E>::type` comes from
+      __underlying_type_impl<E, true>): the instance's scope says }
+    k := CpSpecScopeHook(CtTDecl[dep], CtTList[dep]);
+    if k >= 0 then
+    begin
+      c := CpLookupIn(k, name);
+      if CpDeclIsType(c) then
+      begin
+        CpNext;
+        Result := CpTypeOfDecl(c);
+        Exit;
+      end;
+    end;
+  end;
   if not CpDeclIsType(d) then
   begin
     if typenameKw and (sc >= 0) then
