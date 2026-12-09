@@ -3317,8 +3317,11 @@ begin
     if CtNType2[mi] >= 0 then
     begin
       { a base (or a delegating constructor) }
-      bt := CtUnqual(CtNType2[mi]);
+      { a template-id base (`function_summary<thunk_info *> (table, ggc)`,
+        `auto_vec <cpp_string> (alloc)`): the instance it names }
+      bt := CtUnqual(CxsResolveT(CtNType2[mi]));
       if not CxsIsClassT(bt) then begin CxsError(mi, 'a mem-initializer names a non-class'); Exit; end;
+      CtNType2[mi] := bt;
       CtNA[mi] := CxsConstructNode(CtNTok[mi], CtTDecl[bt], CxsKids(mi), True);
       Continue;
     end;
