@@ -33,6 +33,7 @@ template <class T> T twice(T x) { return x + x; }
 template <class C, class T = int> struct Os {};
 template <class C> struct Ob { int operator<<(int) { return 0; } };
 auto gl = [](auto y) { return y * 2; };
+template <class C> struct Om { template <class V> int put(V, C) { return 0; } };
 template <class O, class T> int operator<<(O &&, const T &) { return 1; }
 template <class C> struct Ox { struct sentry { static int id(C) { return 0; } }; int put(C c) { return sentry::id(c); } };
 template <class C, class T> int ins(Os<C, T> &, const char *) { return 1; }
@@ -68,6 +69,7 @@ void calls() {
   Os<char> os; ins(os, "x");
   Ob<char> ob; ob << 42;
   gl(3); gl(1.5);
+  Om<char> om; om.put(5, 'c');
   Ox<char> ox; ox.put('a');
   It<int *, Cn> ia, ib;
   ne(ia, ib);

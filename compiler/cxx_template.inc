@@ -929,6 +929,23 @@ end;
 { after deduction: the template arguments (defaults filled, an undeduced
   pack empty), -1 when one is missing or substituting them into the
   function type fails }
+{ function template tmpl's function type, as deduction sees it. A member
+  template of a class template instance (Os<char>::ins<V>) is a clone whose
+  pattern is the template's member template: its function's type with the
+  instance's arguments substituted, its own parameters left in place }
+function CxtFuncPatternType(tmpl: Integer): Integer;
+var pat, pushed: Integer;
+begin
+  pat := CtDPattern[tmpl];
+  if (pat >= 0) and (CtDKind[pat] = cdkTemplate) and (CtDType[tmpl] >= 0) then Result := CtDType[tmpl]
+  else if (pat >= 0) and (CtDKind[pat] = cdkTemplate) and (CtDPattern[pat] >= 0) then begin
+    pushed := CxtPushEnclosing(CtDScope[tmpl]);
+    Result := CxtSubstType(CtDType[CtDPattern[pat]]);
+    while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
+  end else
+    Result := CtDType[pat];
+end;
+
 function CxtDedFinish(tmpl, params: Integer): Integer;
 var i, k, p, pl, pk: Integer;
 begin
@@ -970,7 +987,7 @@ begin
     fail (typename enable_if<false>::type), as may a default argument
     above; then the template is not viable }
   CxtPushCtx(params, Result);
-  CxtSubstType(CtDType[CtDPattern[tmpl]]);
+  CxtSubstType(CxtFuncPatternType(tmpl));
   CxtPopCtx;
   if CxtSubstFailed then begin
     CxtSubstFailed := False;
@@ -1022,7 +1039,7 @@ begin
   CxtSubstFailed := False;
   params := CxtParams(tmpl);
   if not CxtDedStart(params, explicitTArgs) then Exit;
-  ptypes := CtTList[CtDType[CtDPattern[tmpl]]];
+  ptypes := CtTList[CxtFuncPatternType(tmpl)];
   np := CtListLen(ptypes);
   na := CtListLen(args);
   j := 0;   { the argument }
@@ -1073,11 +1090,11 @@ begin
   end;
   params := CxtParams(tmpl);
   if not CxtDedStart(params, explicitTArgs) then Exit;
-  if not CxtDeduceType(CtDType[CtDPattern[tmpl]], ftype) then begin CxtWhy := 'deduction failed for the target type'; Exit; end;
+  if not CxtDeduceType(CxtFuncPatternType(tmpl), ftype) then begin CxtWhy := 'deduction failed for the target type'; Exit; end;
   Result := CxtDedFinish(tmpl, params);
   if Result < 0 then Exit;
   CxtPushCtx(params, Result);
-  t := CxtSubstType(CtDType[CtDPattern[tmpl]]);
+  t := CxtSubstType(CxtFuncPatternType(tmpl));
   CxtPopCtx;
   CxtSubstFailed := False;
   if t <> ftype then begin CxtWhy := 'the specialization''s type differs from the target'; Result := -1; end;
@@ -1352,6 +1369,11 @@ begin
     CtDFlags[nm] := CtDFlags[m] or cdfInstantiated;
     failed := CxtSubstFailed;
     if CtDKind[m] <> cdkUsing then CtDType[nm] := CxtSubstType(CtDType[m]);
+    { a member template's clone: its function's type under the instance's
+      arguments, the template's own parameters left in place (deduction
+      and the symbol read it) }
+    if (CtDKind[m] = cdkTemplate) and (CtDPattern[m] >= 0) and (CtDKind[CtDPattern[m]] = cdkFunc) then
+      CtDType[nm] := CxtSubstType(CtDType[CtDPattern[m]]);
     CxtSubstFailed := failed;
     CtDAccess[nm] := CtDAccess[m];
     CtDPattern[nm] := m;          { a member: its pattern is the template's member }

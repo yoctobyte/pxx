@@ -265,6 +265,21 @@ begin
   po2 := Tmpl('operator<<'); T := TP('O', 0, False); U := TP('T', 1, False);
   Pattern(i32, [CtTyRRef(T), CtTyLRef(CtTyCv(U, CtCvConst))]);
   CallSet('ob << 42', L([po1, po2]), L([LV(CtTyClass(t9)), PR(i32)]), -1);
+  { om.put(5, 'c'): template <class C> struct Om { template <class V> int
+    put(V, C); }. The instance's member template is a clone whose pattern
+    is the member template; deduction sees put's type with C = char
+    (libstdc++'s basic_ostream::_M_insert<long>) }
+  sc := Tmpl('Om'); T := TP('C', 0, False);
+  d := CtDeclScoped(cdkClass, CtDInner[sc], 'Om', 0, cskClass); CtDPattern[sc] := d;
+  prm := CtDeclScoped(cdkTemplate, CtDInner[d], 'put', 0, cskTemplate);
+  CurT := prm; U := TP('V', 0, False); CtDDepth[CtTDecl[U]] := 1;
+  t9 := CtDeclScoped(cdkFunc, CtDInner[prm], 'put', 0, cskFunc);
+  CtDType[t9] := CtTyFunc(i32, L([U, T]), 0, 0, 0); CtDPattern[prm] := t9;
+  t9 := CxtInstantiateClass(sc, L([CtArg(1, ch, -1, -1, 0)]));
+  po1 := CtLookupHere(CtDInner[t9], 'put');
+  po2 := CxtDeduce(po1, -1, L([PR(i32), PR(ch)]));
+  if po2 < 0 then WriteLn('refused om.put(5, c): ', CxtWhy)
+  else WriteLn(CxbSymbol(CxtSpecialize(po1, po2), ''));
   { auto gl = [](auto y) { return y * 2; }; gl(3); gl(1.5);
     a generic lambda: operator() is a member template with an invented
     parameter; the closure is UlT_E_, the return type auto (Da) }

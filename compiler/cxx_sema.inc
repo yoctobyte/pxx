@@ -542,8 +542,13 @@ end;
 function CxsIsFuncLike(d: Integer): Boolean;
 begin
   d := CxsTarget(d);
-  Result := (d >= 0) and ((CtDKind[d] = cdkFunc) or
-    ((CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkFunc)));
+  { a member template of a class template instance: its pattern is the
+    template's member template, whose pattern is the function }
+  if (d >= 0) and (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkTemplate) then
+    Result := (CtDPattern[CtDPattern[d]] >= 0) and (CtDKind[CtDPattern[CtDPattern[d]]] = cdkFunc)
+  else
+    Result := (d >= 0) and ((CtDKind[d] = cdkFunc) or
+      ((CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkFunc)));
 end;
 
 { every function or function template named like d in d's scope (and,
