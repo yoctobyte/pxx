@@ -181,3 +181,11 @@ namespace c31 {  // template<class C> struct Outer::Inner<...> sees Outer's memb
 struct outer { template<typename P> struct ptr { }; template<typename S> struct task; };
 template<typename R> struct outer::task<R(int)> { typedef ptr<R> ptr_type; ptr_type p; };
 }
+
+namespace c32 {  // a generic lambda: operator() is a member template, one invented parameter per auto
+int use(int k) {
+  auto f = [k](auto x, const auto &y, auto &&z, int w) { return x * k + y + z + w; };
+  auto g = [](int a) { return a; };
+  return g(k);
+}
+}

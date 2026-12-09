@@ -1062,9 +1062,35 @@ end;
 
 { ---------------------------------------------------------------- lambdas }
 
+{ a generic lambda's parameter type with each `auto` replaced by an invented
+  type parameter of the template scope ts (auto -> T, auto& -> T&,
+  auto&& -> T&& (a forwarding reference), const auto& -> const T&) }
+function CpInventAuto(t, ts: Integer; var count: Integer): Integer;
+var d: Integer;
+begin
+  Result := t;
+  if t < 0 then Exit;
+  case CtTKind[t] of
+    ctkAuto:
+      begin
+        { named as g++ prints them; no identifier can spell it }
+        d := CtDecl(cdkTTypeParm, ts, 'auto:' + CtIntS(count + 1), CpP);
+        CtDDepth[d] := CpTDepth;
+        CtDIndex[d] := count;
+        Inc(count);
+        Result := CtTyTParam(d);
+        if CtTCv[t] <> 0 then Result := CtTyCv(Result, CtTCv[t]);
+      end;
+    ctkLRef: Result := CtTyLRef(CpInventAuto(CtTSub[t], ts, count));
+    ctkRRef: Result := CtTyRRef(CpInventAuto(CtTSub[t], ts, count));
+    ctkPtr: Result := CtTyCv(CtTyPtr(CpInventAuto(CtTSub[t], ts, count)), CtTCv[t]);
+  end;
+end;
+
 function CpParseLambda: Integer;
 var dummyCv: Integer;
     n, cap, last, cls, ps, saveScope, d: Integer; variadic: Boolean; params, cv, refq, flags, trailing: Integer;
+    ts, nInvented, i, p, tmpl: Integer; items: array of Integer;
 begin
   n := CtNode(cnkLambda, CpP);
   CpExpect('[');
@@ -1119,7 +1145,40 @@ begin
     CpParseFuncTail(dummyCv, refq, flags, trailing);
     refq := 0;
   end;
-  d := CtDecl(cdkFunc, CtDInner[cls], 'operator()', CtNTok[n]);
+  { a generic lambda: operator() is a member function template with one
+    invented type parameter per `auto` in its parameters }
+  nInvented := 0;
+  ts := CtScope(cskTemplate, CtDInner[cls], -1);
+  SetLength(items, CtListLen(params));
+  for i := 0 to CtListLen(params) - 1 do
+    items[i] := CpInventAuto(CtListAt(params, i), ts, nInvented);
+  if nInvented > 0 then
+  begin
+    params := CtListFrom(items, Length(items));
+    p := CtSFirst[ps];
+    while p >= 0 do
+    begin
+      if (CtDKind[p] = cdkParam) and (CtDIndex[p] < Length(items)) then CtDType[p] := items[CtDIndex[p]];
+      p := CtDNextInScope[p];
+    end;
+    d := CtDecl(cdkFunc, ts, 'operator()', CtNTok[n]);
+    tmpl := CtDecl(cdkTemplate, CtDInner[cls], 'operator()', CtNTok[n]);
+    CtDPattern[tmpl] := d;
+    p := CtSFirst[ts];
+    SetLength(items, nInvented);
+    i := 0;
+    while p >= 0 do
+    begin
+      if CtDKind[p] = cdkTTypeParm then begin items[i] := p; Inc(i); end;
+      p := CtDNextInScope[p];
+    end;
+    CtDTParams[tmpl] := CtListFrom(items, i);
+    CtDTParams[d] := CtDTParams[tmpl];
+    CtDInner[tmpl] := ts;
+    CtSOwner[ts] := tmpl;
+  end
+  else
+    d := CtDecl(cdkFunc, CtDInner[cls], 'operator()', CtNTok[n]);
   CtDFlags[d] := CtDFlags[d] or cdfOperator or cdfInline;
   if trailing < 0 then trailing := CtTyAuto(False);
   CtDType[d] := CtTyFunc(trailing, params, flags, cv, 0);

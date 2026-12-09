@@ -324,3 +324,14 @@ tparam R
 class task specializes c31::outer::task
 typedef c31::outer::task::ptr_type : c31::outer::ptr<...> public
 field c31::outer::task::p : c31::outer::ptr<...> public
+namespace c32
+func c32::use : func(int) -> int
+  { (decl (var f auto init1 (lambda k <none> { (return (+ (+ (+ (* x k) y) z) w)) }))) (decl (var g auto init1 (lambda func(int) -> auto const { (return a) }))) (return (call g k)) }
+tparam c32::::auto:1
+tparam c32::::auto:2
+tparam c32::::auto:3
+func c32::::operator() : func(auto:1, ref(auto:2 const), rref(auto:3), int) -> auto const inline
+  { (return (+ (+ (+ (* x k) y) z) w)) }
+template c32::::operator() of func with 3 params
+func c32::::operator() : func(int) -> auto const inline
+  { (return a) }
