@@ -21,6 +21,8 @@ template <class T> int pw(W<T>) { return 2; }
 template <class T> int pr(T &) { return 1; }
 template <class T> int pr(const T &) { return 2; }
 template <class T> int cq(const T *, int, const T &) { return 0; }
+template <class T, int S = 10> T scaled(T v) { return v * S; }
+template <class T, int N> struct Vec { static void id() {} };
 void calls() {
   int i = 0; const int ci = 0; int arr[3]; DW dw; W<char> wc;
   t1(1); t1(ci); t1(arr); t1("s");
@@ -35,4 +37,6 @@ void calls() {
   t12<double>(1);
   po(&i); pw(wc); pr(ci);
   cq(arr, 3, 10); cq(&ci, 1, 2);
+  scaled(4); scaled<int, 3>(4);
+  Vec<int, 8>::id();
 }

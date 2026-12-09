@@ -75,6 +75,7 @@ begin
     cnkReturn: Result := 'return'; cnkIntLit: Result := 'int'; cnkBoolLit: Result := 'bool';
     cnkName: Result := 'name'; cnkBinary: Result := 'binary'; cnkCall: Result := 'call';
     cnkFold: Result := 'fold'; cnkPackExpand: Result := 'expand'; cnkSizeofPack: Result := 'sizeof...';
+    cnkMemInit: Result := 'meminit';
   else
     Result := 'kind' + CtIntS(k);
   end;
@@ -105,7 +106,7 @@ begin
   s := StringOfChar(' ', depth * 2) + KindName(CtNKind[n]);
   if CtNOp[n] <> '' then s := s + ' ' + CtNOp[n];
   if CtNKind[n] = cnkIntLit then s := s + ' ' + CtIntS(CtNIVal[n]);
-  if CtNKind[n] = cnkSizeofPack then s := s + ' ' + CtNStr[n];
+  if (CtNKind[n] = cnkSizeofPack) or (CtNKind[n] = cnkMemInit) then s := s + ' ' + CtNStr[n];
   if CtNKind[n] = cnkName then begin
     d := CtLookup(sc, CtNStr[n]);
     s := s + ' ' + CtNStr[n] + ' -> ';
@@ -230,6 +231,37 @@ begin
   ShowArgs('<Ts*..., Ns..., N, double>', CxtSubstArgs(L([CtArg(1, CtTyPack(CtTyPtr(CtTyTParam(pTs))), -1, -1, 0),
     CtArg(2, -1, ex, -1, 0), CtArg(2, -1, Name('N'), -1, 0), CtArg(1, dbl, -1, -1, 0)])));
   CxtPopCtx;
+
+  { template<class T, int N = 4> struct Arr { T items[N]; T first; Arr(T v) : first(v) {} };
+    as the parser leaves it: the bound an expression (CtTN = -2 - node), the
+    default in CtDBody, the mem-initializers in the body's CtNList }
+  tS := Tmpl('Arr');
+  pT := TP(cdkTTypeParm, 'T', 0, False);
+  pN := TP(cdkTValueParm, 'N', 1, False); CtDType[pN] := i32; CtDBody[pN] := Lit(4);
+  box := CtDeclScoped(cdkClass, CtDInner[tS], 'Arr', 0, cskClass);
+  CtDPattern[tS] := box;
+  bscope := CtDInner[box];
+  m := CtDecl(cdkField, bscope, 'items', 0);
+  CtDType[m] := CtTyArray(CtTyTParam(pT), -2 - Name('N'));
+  m := CtDecl(cdkField, bscope, 'first', 0); CtDType[m] := CtTyTParam(pT);
+  get := CtDeclScoped(cdkFunc, bscope, 'Arr', 0, cskFunc);
+  CtDType[get] := CtTyFunc(vd, L([CtTyTParam(pT)]), 0, 0, 0);
+  a := CtDecl(cdkParam, CtDInner[get], 'v', 0); CtDType[a] := CtTyTParam(pT);
+  blk := CtScope(cskBlock, CtDInner[get], -1);
+  CtDBody[get] := N(cnkCompound); CtNScope[CtDBody[get]] := blk;
+  m := N(cnkMemInit); CtNStr[m] := 'first';
+  CtNList[CtDBody[get]] := Kids(N(cnkCompound), [Kids(m, [Name('v')])]);
+  inst := CxtInstantiateClass(tS, L([CtArg(1, i32, -1, -1, 0)]));
+  ShowArgs('Arr<int> arguments', CtDTArgs[inst]);
+  m := CtSFirst[CtDInner[inst]];
+  while m >= 0 do begin
+    if CtDKind[m] = cdkField then WriteLn('field ', CtDName[m], ' : ', TyS(CtDType[m]));
+    if CtDName[m] = 'Arr' then get := m;
+    m := CtDNextInScope[m];
+  end;
+  WriteLn('instantiate ctor ', CxtInstantiateFunc(get));
+  WriteLn('mem-initializers:');
+  Dump(CtNList[CtDBody[get]], 1, CtDInner[get]);
 
   { a template without a definition }
   tS := Tmpl('decl_only');

@@ -275,8 +275,27 @@ begin
   end;
 end;
 
+function CxtValueParamNamed(const name: AnsiString): Integer; forward;
+
+{ e names a bound non-type template parameter (N): its value }
+function CxtBoundValueName(e: Integer; var v: Int64): Boolean;
+var p, a: Integer;
+begin
+  Result := False;
+  if (CtNKind[e] <> cnkName) or (CtNQual[e] <> -1) or (CtNTArgs[e] >= 0) then Exit;
+  p := CxtValueParamNamed(CtNStr[e]);
+  if p < 0 then Exit;
+  a := CxtBound(p);
+  if (a < 0) or (CtAKind[a] <> 2) then Exit;
+  { an argument still an expression has no value yet }
+  if (CtANode[a] >= 0) and (CtNKind[CtANode[a]] <> cnkIntLit) and (CtNKind[CtANode[a]] <> cnkBoolLit) and
+     (CtNKind[CtANode[a]] <> cnkCharLit) then Exit;
+  v := CtAVal[a];
+  Result := True;
+end;
+
 { the value of a non-type template argument's expression, when it can be
-  known: a literal, or what CxtArgEval says }
+  known: a literal, a bound parameter, or what CxtArgEval says }
 function CxtFoldArg(a: Integer): Integer;
 var e: Integer; v: Int64;
 begin
@@ -284,7 +303,7 @@ begin
   if (CtAKind[a] <> 2) or (CtANode[a] < 0) then Exit;
   e := CtANode[a];
   if (CtNKind[e] = cnkIntLit) or (CtNKind[e] = cnkBoolLit) or (CtNKind[e] = cnkCharLit) then v := CtNIVal[e]
-  else if not (Assigned(CxtArgEval) and CxtArgEval(e, v)) then Exit
+  else if not (CxtBoundValueName(e, v) or (Assigned(CxtArgEval) and CxtArgEval(e, v))) then Exit
   else begin
     { the value replaces the expression, so the argument is a literal now }
     e := CtNode(cnkIntLit, CtNTok[CtANode[a]]);
@@ -313,7 +332,8 @@ begin
         if ((CtAKind[a] = 2) and not CxtLiteralNode(CtANode[a])) or
            ((CtAKind[a] = 1) and CxtDependent(CtAType[a])) then begin Result := True; Exit; end;
       end;
-    ctkPtr, ctkLRef, ctkRRef, ctkArray: Result := CxtDependent(CtTSub[t]);
+    ctkPtr, ctkLRef, ctkRRef: Result := CxtDependent(CtTSub[t]);
+    ctkArray: Result := (CtTN[t] <= -2) or CxtDependent(CtTSub[t]);
     ctkMemPtr: Result := CxtDependent(CtTSub[t]) or CxtDependent(CtTSub2[t]);
     ctkFunc: begin
       Result := CxtDependent(CtTSub[t]);
@@ -364,6 +384,27 @@ begin
   end;
 end;
 
+{ a template parameter's default argument: the parser keeps it in
+  CtDBody (a type handle, or a value's expression node); hand-built
+  templates in CtDType for a type parameter. -1 for none }
+function CxtTypeDefault(p: Integer): Integer;
+begin
+  Result := -1;
+  if CtDKind[p] <> cdkTTypeParm then Exit;
+  if CtDType[p] >= 0 then Result := CtDType[p] else Result := CtDBody[p];
+end;
+
+{ an array bound the parser left as an expression (CtTN = -2 - node),
+  folded under the context; -2 - node again when it cannot be yet }
+function CxtArrayBound(t: Integer): Integer;
+var a: Integer;
+begin
+  Result := CtTN[t];
+  if Result > -2 then Exit;
+  a := CxtFoldArg(CtArg(2, -1, -2 - Result, -1, 0));
+  if CxtLiteralNode(CtANode[a]) then Result := CtAVal[a];
+end;
+
 function CxtSubstType(t: Integer): Integer;
 var a, r: Integer;
 begin
@@ -407,7 +448,7 @@ begin
     ctkPtr:   Result := CtTyCv(CtTyPtr(CxtSubstType(CtTSub[t])), CtTCv[t]);
     ctkLRef:  Result := CtTyLRef(CxtSubstType(CtTSub[t]));
     ctkRRef:  Result := CtTyRRef(CxtSubstType(CtTSub[t]));
-    ctkArray: Result := CtTyArray(CxtSubstType(CtTSub[t]), CtTN[t]);
+    ctkArray: Result := CtTyArray(CxtSubstType(CtTSub[t]), CxtArrayBound(t));
     ctkMemPtr: Result := CtTyCv(CtTyMemPtr(CxtSubstType(CtTSub[t]), CxtSubstType(CtTSub2[t])), CtTCv[t]);
     ctkFunc:  begin
       r := CtTyFunc(CxtSubstType(CtTSub[t]), CxtSubstList(CtTList[t]), CtTFlags[t], CtTCv[t], CtTRefQ[t]);
@@ -769,7 +810,7 @@ begin
   { explicit arguments fill the first parameters }
   for i := 0 to CtListLen(explicitTArgs) - 1 do begin
     if i >= CxtDedN then begin CxtWhy := 'too many template arguments'; Exit; end;
-    j := CtListAt(explicitTArgs, i);
+    j := CxtFoldArg(CtListAt(explicitTArgs, i));
     if CtAKind[j] = 1 then CxtDedType[i] := CtAType[j]
     else if CtAKind[j] = 2 then begin CxtDedHasVal[i] := True; CxtDedVal[i] := CtAVal[j]; end;
   end;
@@ -811,16 +852,23 @@ begin
       for k := 0 to CtListLen(pl) - 1 do CtListSet(pk, k, CtArg(1, CtListAt(pl, k), -1, -1, 0));
       CtListSet(Result, i, CtArg(4, pk, -1, -1, 0));
     end else if CtDKind[p] = cdkTTypeParm then begin
-      if (CxtDedType[i] < 0) and (CtDType[p] >= 0) then begin
+      if (CxtDedType[i] < 0) and (CxtTypeDefault(p) >= 0) then begin
         { a default argument may name earlier parameters }
         CxtPushCtx(params, Result);
-        CxtDedType[i] := CxtSubstType(CtDType[p]);
+        CxtDedType[i] := CxtSubstType(CxtTypeDefault(p));
         CxtPopCtx;
       end;
       if CxtSubstFailed then begin CxtSubstFailed := False; CxtWhy := 'substitution failure: ' + CxtWhy; Result := -1; Exit; end;
       if CxtDedType[i] < 0 then begin CxtWhy := 'could not deduce ' + CtDName[p]; Result := -1; Exit; end;
       CtListSet(Result, i, CtArg(1, CxtDedType[i], -1, -1, 0));
     end else if CtDKind[p] = cdkTValueParm then begin
+      if (not CxtDedHasVal[i]) and (CtDBody[p] >= 0) then begin
+        { the default, which may name the parameters before it }
+        CxtPushCtx(params, Result);
+        k := CxtFoldArg(CtArg(2, CtDType[p], CtDBody[p], -1, 0));
+        CxtPopCtx;
+        if CxtLiteralNode(CtANode[k]) then begin CxtDedHasVal[i] := True; CxtDedVal[i] := CtAVal[k]; end;
+      end;
       if not CxtDedHasVal[i] then begin CxtWhy := 'could not deduce ' + CtDName[p]; Result := -1; Exit; end;
       CtListSet(Result, i, CtArg(2, CtDType[p], -1, -1, CxtDedVal[i]));
     end else begin
@@ -861,9 +909,56 @@ end;
 
 function CxtPushEnclosing(s: Integer): Integer; forward;
 
+{ targs for tmpl as a specialization needs them: the defaults of missing
+  trailing parameters filled in, value arguments folded and given their
+  parameter's type (the mangling writes it: L<type><value>E) }
+function CxtCompleteArgs(tmpl, targs: Integer): Integer;
+var params, n, i, a, p, t: Integer; items: array of Integer;
+begin
+  Result := targs;
+  if targs < 0 then Exit;
+  params := CxtParams(tmpl);
+  n := CtListLen(targs);
+  if CtListLen(params) > n then n := CtListLen(params);
+  SetLength(items, n);
+  for i := 0 to n - 1 do begin
+    if i < CtListLen(targs) then a := CtListAt(targs, i) else a := -1;
+    if i < CtListLen(params) then p := CtListAt(params, i) else p := -1;
+    if (p >= 0) and ((CtDFlags[p] and cdfPack) <> 0) then begin
+      { a pack takes the rest as they are }
+      if a < 0 then begin SetLength(items, i); Break; end;
+      items[i] := a; Continue;
+    end;
+    if (a < 0) and (p >= 0) then begin
+      { a default may name the parameters before it }
+      CxtPushCtx(params, CtListFrom(items, i));
+      if CxtTypeDefault(p) >= 0 then a := CtArg(1, CxtSubstType(CxtTypeDefault(p)), -1, -1, 0)
+      else if (CtDKind[p] = cdkTValueParm) and (CtDBody[p] >= 0) then begin
+        a := CxtFoldArg(CtArg(2, CtDType[p], CtDBody[p], -1, 0));
+        if not CxtLiteralNode(CtANode[a]) then a := -1;
+      end;
+      CxtPopCtx;
+      if a < 0 then begin Result := targs; Exit; end;   { not completable: as it was }
+    end;
+    if (CtAKind[a] = 2) and (p >= 0) and (CtDKind[p] = cdkTValueParm) then begin
+      a := CxtFoldArg(a);
+      if CtAType[a] < 0 then begin
+        t := CtDType[p];
+        if CtIsDependent(t) then begin
+          CxtPushCtx(params, CtListFrom(items, i)); t := CxtSubstType(t); CxtPopCtx;
+        end;
+        a := CtArg(2, t, CtANode[a], CtADecl[a], CtAVal[a]);
+      end;
+    end;
+    items[i] := a;
+  end;
+  Result := CtListFrom(items, Length(items));
+end;
+
 function CxtSpecialize(tmpl, targs: Integer): Integer;
 var key: AnsiString; i, pat, d, pushed: Integer;
 begin
+  targs := CxtCompleteArgs(tmpl, targs);
   key := CxtArgsKey(targs);
   for i := 0 to CxtSpecN - 1 do
     if (CxtSpecTmpl[i] = tmpl) and (CxtSpecKey[i] = key) then begin Result := CxtSpecDecl[i]; Exit; end;
@@ -1030,6 +1125,7 @@ function CxtInstantiateClass(tmpl, targs: Integer): Integer;
 var key: AnsiString; i, pat, c, m, nm, l, nl, b, spec, sargs: Integer; params: Integer;
     failed: Boolean;
 begin
+  targs := CxtCompleteArgs(tmpl, targs);
   key := 'class:' + CxtArgsKey(CxtFlatArgs(targs));
   for i := 0 to CxtSpecN - 1 do
     if (CxtSpecTmpl[i] = tmpl) and (CxtSpecKey[i] = key) then begin Result := CxtSpecDecl[i]; Exit; end;
@@ -1443,7 +1539,9 @@ begin
   if CtNDecl[n] >= 0 then CtNDecl[r] := CxiDecl(CtNDecl[n]);
   case CtNKind[n] of
     cnkTypeTrait: if CtNList[n] >= 0 then CtNList[r] := CxtSubstList(CtNList[n]);
-    cnkNew, cnkCompound: CtNList[r] := CxiNodeList(CtNList[n]);
+    { a node: the mem-initializers (a cnkCompound of cnkMemInit), new's
+      placement call, range-for's declaration }
+    cnkNew, cnkCompound, cnkRangeFor: CtNList[r] := CxiNode(CtNList[n]);
   else
     CtNList[r] := CtNList[n];
   end;

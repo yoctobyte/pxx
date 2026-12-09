@@ -74,7 +74,7 @@ begin
   CallSet(what, L([tmpl]), args, explicitArgs);
 end;
 
-var T, U, Ts, po1, po2, pw1, pw2, pr1, pr2, cq: Integer;
+var T, U, Ts, po1, po2, pw1, pw2, pr1, pr2, cq, sc: Integer;
 begin
   CtReset;
   i32 := CtTBuiltin[ctbInt]; ch := CtTBuiltin[ctbChar]; dbl := CtTBuiltin[ctbDouble];
@@ -138,6 +138,23 @@ begin
   Pattern(i32, [CtTyPtr(CtTyCv(T, CtCvConst)), i32, CtTyLRef(CtTyCv(T, CtCvConst))]);
   Call('cq(arr, 3, 10)', cq, L([LV(CtTyArray(i32, 3)), PR(i32), PR(i32)]), -1);
   Call('cq(&ci, 1, 2)', cq, L([PR(CtTyPtr(CtTyCv(i32, CtCvConst))), PR(i32), PR(i32)]), -1);
+  { a non-type parameter's default (parser: CtDBody), and an explicit
+    value argument as a template-id leaves it (no type, a literal node) }
+  sc := Tmpl('scaled'); T := TP('T', 0, False);
+  d := CtDecl(cdkTValueParm, CtDInner[sc], 'S', 0); CtDIndex[d] := 1; CtDType[d] := i32;
+  CtDBody[d] := Arg(cnkIntLit, i32, ccPrvalue, 10);
+  Pattern(T, [T]);
+  Call('scaled(4)', sc, L([PR(i32)]), -1);
+  Call('scaled<int, 3>(4)', sc, L([PR(i32)]), L([CtArg(1, i32, -1, -1, 0), CtArg(2, -1, Arg(cnkIntLit, i32, ccPrvalue, 3), -1, 3)]));
+  { Vec<int, 8>::id, the 8 as the parser leaves it }
+  sc := Tmpl('Vec'); T := TP('T', 0, False);
+  d := CtDecl(cdkTValueParm, CtDInner[sc], 'N', 0); CtDIndex[d] := 1; CtDType[d] := i32;
+  d := CtDeclScoped(cdkClass, CtDInner[sc], 'Vec', 0, cskClass); CtDPattern[sc] := d;
+  prm := CtDeclScoped(cdkFunc, CtDInner[d], 'id', 0, cskFunc);
+  CtDType[prm] := CtTyFunc(vd, L([]), 0, 0, 0); CtDFlags[prm] := CtDFlags[prm] or cdfStatic;
+  d := CxtInstantiateClass(sc, L([CtArg(1, i32, -1, -1, 0), CtArg(2, -1, Arg(cnkIntLit, i32, ccPrvalue, 8), -1, 8)]));
+  prm := CtSFirst[CtDInner[d]];
+  WriteLn(CxbSymbol(prm, ''));
   { g++ refuses: T deduced as both int and char }
   Call('t9(1, c)', t9, L([PR(i32), PR(ch)]), -1);
 end.

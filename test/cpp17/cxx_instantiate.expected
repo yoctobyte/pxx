@@ -48,5 +48,15 @@ value 1
 value 2
 value 7
 type double
+== Arr<int> arguments
+type int
+value 4
+field items : array 4 of int
+field first : int
+instantiate ctor TRUE
+mem-initializers:
+  compound
+    meminit first
+      name v -> param int
 == decl_only<int>
 refused: decl_only has no definition to instantiate
