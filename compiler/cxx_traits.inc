@@ -779,7 +779,10 @@ begin
   else if e = '__is_trivial' then b := CxrTrivial(t)
   else if e = '__is_trivially_copyable' then b := CxrTrivCopyable(t)
   else if e = '__is_pod' then b := CxrTrivial(t) and CxrStdLayout(t)
-  else if (e = '__is_same') or (e = '__is_same_as') then b := (t2 >= 0) and (t = t2)
+  { by structure: two handles can name one specialization (an alias
+    template's expansion beside the written template-id) }
+  else if (e = '__is_same') or (e = '__is_same_as') then
+    b := (t2 >= 0) and ((t = t2) or (CxtTypeKeyS(t) = CxtTypeKeyS(t2)))
   else if e = '__is_base_of' then
     b := (t2 >= 0) and (d >= 0) and (CxrClass(t2) >= 0) and CxrIsBaseOf(d, CxrClass(t2))
   else if e = '__is_convertible' then b := (t2 >= 0) and CxrConvertible(t, t2)

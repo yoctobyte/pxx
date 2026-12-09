@@ -1443,6 +1443,17 @@ begin
         a := CtArg(2, t, CtANode[a], CtADecl[a], CtAVal[a]);
       end;
     end;
+    { an alias template's specialization is the type it names:
+      S<__umap_traits<false>> is S<_Hashtable_traits<false, false, true>> }
+    if (a >= 0) and (CtAKind[a] = 1) and (CtAType[a] >= 0) and
+       (CtTKind[CtUnqual(CtAType[a])] = ctkSpecial) and
+       (CxtAliasOf(CtTDecl[CtUnqual(CtAType[a])]) >= 0) and not CxtDependent(CtAType[a]) then
+    begin
+      failed0 := CxtSubstFailed;
+      t := CxtSubstType(CtAType[a]);
+      if not CxtSubstFailed or failed0 then a := CtArg(1, t, CtANode[a], CtADecl[a], CtAVal[a]);
+      CxtSubstFailed := failed0;
+    end;
     items[i] := a;
   end;
   Result := CtListFrom(items, Length(items));
@@ -1725,7 +1736,9 @@ var key: AnsiString; i, pat, c, m, nm, l, nl, b, spec, sargs, pushed, base: Inte
     failed: Boolean;
 begin
   targs := CxtCompleteArgs(tmpl, targs);
-  key := 'class:' + CxtArgsKey(CxtFlatArgs(targs));
+  { by structure: S<TT<false, true>> written and S<UT<false>> (an alias
+    for it) are one instance }
+  key := 'class:' + CxtArgsKeyS(CxtFlatArgs(targs));
   for i := 0 to CxtSpecN - 1 do
     if (CxtSpecTmpl[i] = tmpl) and (CxtSpecKey[i] = key) then begin Result := CxtSpecDecl[i]; Exit; end;
   spec := CxtChooseSpec(tmpl, targs, sargs);

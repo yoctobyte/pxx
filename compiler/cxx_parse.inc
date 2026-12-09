@@ -51,6 +51,7 @@ type
 
 var
   CpSpecScopeHook: TCpSpecScopeHook = nil;
+  CpSpecAmbiguous: Boolean = False;  { CpMatchSpec saw more than one fit }
   CpP: Integer;           { the current token }
   CpScope: Integer;       { where declarations go }
   CpAccess: Integer;      { current access in a class }
@@ -581,16 +582,39 @@ end;
 { the class specialization of template tm whose argument pattern fits args
   (a parameter of the specialization fits any argument of its kind; a
   concrete type must be the same type); -1 }
+{ a value argument against a pattern's: two different literals do not fit
+  (`MB<K, W, true>` against MB<int, int, false>); anything else may }
+function CpLitArgFits(x, y: Integer): Boolean;
+var nx, ny: Integer;
+begin
+  Result := True;
+  nx := CtANode[x]; ny := CtANode[y];
+  if (nx < 0) or (ny < 0) then Exit;
+  if not ((CtNKind[nx] = cnkIntLit) or (CtNKind[nx] = cnkBoolLit)) then Exit;
+  if not ((CtNKind[ny] = cnkIntLit) or (CtNKind[ny] = cnkBoolLit)) then Exit;
+  Result := CtNIVal[nx] = CtNIVal[ny];
+end;
+
 { does type y fit pattern x (x's template parameters match anything) }
 function CpTypeFits(x, y: Integer): Boolean;
 var i, a, b: Integer;
 begin
   Result := True;
   if (x < 0) or (x = y) then Exit;
+  Result := False;
+  { P = cv T fits only an A at least as cv-qualified: `_Map_base<const
+    _Key, ...>` is not unordered_map<int, ...>'s base }
+  if (y >= 0) and ((CtTCv[x] and not CtTCv[y]) <> 0) then Exit;
+  Result := True;
   if CtTKind[x] = ctkTParam then Exit;
   Result := False;
-  if (y < 0) or (CtTKind[x] <> CtTKind[y]) then Exit;
-  if CtTKind[x] = ctkSpecial then
+  if (y < 0) or (CtTCv[x] <> CtTCv[y]) then Exit;
+  x := CtUnqual(x); y := CtUnqual(y);
+  if x = y then begin Result := True; Exit; end;
+  if CtTKind[x] <> CtTKind[y] then Exit;
+  if (CtTKind[x] = ctkPtr) or (CtTKind[x] = ctkLRef) or (CtTKind[x] = ctkRRef) then
+    Result := CpTypeFits(CtTSub[x], CtTSub[y])
+  else if CtTKind[x] = ctkSpecial then
   begin
     if (CtTDecl[x] <> CtTDecl[y]) or (CtListLen(CtTList[x]) <> CtListLen(CtTList[y])) then Exit;
     for i := 0 to CtListLen(CtTList[x]) - 1 do
@@ -598,6 +622,7 @@ begin
       a := CtListAt(CtTList[x], i); b := CtListAt(CtTList[y], i);
       if CtAKind[a] <> CtAKind[b] then Exit;
       if (CtAKind[a] = 1) and not CpTypeFits(CtAType[a], CtAType[b]) then Exit;
+      if (CtAKind[a] = 2) and not CpLitArgFits(a, b) then Exit;
     end;
     Result := True;
   end;
@@ -619,9 +644,11 @@ begin
 end;
 
 function CpMatchSpec(tm, args: Integer): Integer;
-var c, sa, i, x, y: Integer; ok: Boolean;
+var c, sa, i, x, y, nFit: Integer; ok: Boolean;
 begin
   Result := -1;
+  CpSpecAmbiguous := False;
+  nFit := 0;
   if args < 0 then Exit;
   c := CtDSpecFirst[tm];
   while c >= 0 do
@@ -635,12 +662,21 @@ begin
       x := CtListAt(sa, i); y := CtListAt(args, i);
       if CtAKind[x] <> CtAKind[y] then ok := False
       else if CtAKind[x] = 1 then
-        ok := CpTypeFits(CtAType[x], CtAType[y]);
+        ok := CpTypeFits(CtAType[x], CtAType[y])
+      else if CtAKind[x] = 2 then
+        ok := CpLitArgFits(x, y);
       Inc(i);
     end;
-    if ok then begin Result := c; Exit; end;
+    if ok then
+    begin
+      if Result < 0 then Result := c;
+      Inc(nFit);
+    end;
     c := CtDSpecNext[c];
   end;
+  { more than one fits: which is more specialized is sema's question
+    (the caller asks the instantiating hook) }
+  if nFit > 1 then begin Result := -1; CpSpecAmbiguous := True; end;
 end;
 
 { how many template parameters template tm declares (a pack counts one) }
@@ -684,8 +720,32 @@ begin
     Result := ((CtTList[t] < 0) or not CpArgsDependent(CtTList[t])) and CpConcreteQual(CtTSub[t]);
 end;
 
+{ the scope that names template d's members for arguments args, given the
+  primary's scope sc: a (partial) specialization whose pattern the
+  arguments fit (`vector<bool, _Alloc>::f` is a member of vector<bool,
+  A>); else, once the arguments do not depend, the instance's when a
+  default argument, more than one fitting specialization or a base may
+  decide (make_unsigned_t<long> is __make_unsigned_selector<long, true,
+  false>) }
+function CpSpecMemberScope(d, args, sc: Integer): Integer;
+var sp, k: Integer;
+begin
+  Result := sc;
+  if (d < 0) or (CtDKind[d] <> cdkTemplate) then Exit;
+  sp := CpMatchSpec(d, args);
+  if (sp >= 0) and (CtDInner[sp] >= 0) then Result := CtDInner[sp];
+  if (sp < 0) and Assigned(CpSpecScopeHook) and
+     ((CtListLen(args) < CpTmplParamCount(d)) or CpSpecAmbiguous or
+      ((CtDPattern[d] >= 0) and (CtDBases[CtDPattern[d]] >= 0) and not CpDeclQual)) and
+     not CpArgsDependent(args) then
+  begin
+    k := CpSpecScopeHook(d, args);
+    if k >= 0 then Result := k;
+  end;
+end;
+
 function CpParseQualifier(var depTy: Integer): Integer;
-var d, sc, args, save, sp, k: Integer; name: AnsiString;
+var d, sc, args, save, k: Integer; name: AnsiString;
 begin
   Result := -1;
   depTy := -1;
@@ -757,26 +817,7 @@ begin
         are found in the primary template's scope until sema instantiates }
       d := CpTemplateOf(d);
       depTy := CtTySpecial(d, args);
-      sc := CpInnerOf(d);
-      { a (partial) specialization whose pattern the arguments fit:
-        `vector<bool, _Alloc>::f` is a member of vector<bool, A> }
-      if (d >= 0) and (CtDKind[d] = cdkTemplate) then
-      begin
-        sp := CpMatchSpec(d, args);
-        if (sp >= 0) and (CtDInner[sp] >= 0) then sc := CtDInner[sp];
-        { arguments left to their defaults, and no specialization fits the
-          written ones: one may fit once the defaults are folded
-          (make_unsigned_t<long> is __make_unsigned_selector<long, true,
-          false>), so the template unit instantiates }
-        if (sp < 0) and Assigned(CpSpecScopeHook) and
-           ((CtListLen(args) < CpTmplParamCount(d)) or
-            ((CtDPattern[d] >= 0) and (CtDBases[CtDPattern[d]] >= 0) and not CpDeclQual)) and
-           not CpArgsDependent(args) then
-        begin
-          k := CpSpecScopeHook(d, args);
-          if k >= 0 then sc := k;
-        end;
-      end;
+      sc := CpSpecMemberScope(d, args, CpInnerOf(d));
       if (sc < 0) or (CpArgsDependent(args) and not CpDeclQual) then begin Result := -2; Continue; end;
       Result := sc;
       Continue;
@@ -823,6 +864,12 @@ begin
       end;
       CpError('`' + name + '` is not a namespace or class');
     end;
+    { a typedef of a concrete specialization names that specialization's
+      members as the template-id would (`using MB = _Map_base<...>;
+      MB::mapped_type`, unordered_map's _M_h[k]) }
+    if (d >= 0) and (CtDKind[d] = cdkTypedef) and (CtTKind[CtDType[d]] = ctkSpecial) and
+       (CtTList[CtDType[d]] >= 0) then
+      sc := CpSpecMemberScope(CpTemplateOf(CtTDecl[CtDType[d]]), CtTList[CtDType[d]], sc);
     Result := sc;
   end;
 end;
