@@ -3094,6 +3094,12 @@ begin
     begin
       Inc(i);   { pxx emits no .eh_frame }
     end
+    else if (option = '-fno-rtti') or (option = '-frtti') then
+    begin
+      { C++: gcc builds with -fno-rtti. pxx emits type_info for the classes
+        that use it either way, so the flag changes nothing yet. }
+      Inc(i);
+    end
     else if (option = '-fno-exceptions') or (option = '-fexceptions') then
     begin
       { C++ (--cxx17): with exceptions, every local with a destructor is

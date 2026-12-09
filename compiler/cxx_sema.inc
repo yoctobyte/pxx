@@ -2031,6 +2031,13 @@ begin
 end;
 
 { T{...} / a braced list used as a value of class or scalar type t }
+{ a member an aggregate's braced list initializes: a data member, not an
+  unnamed bit-field }
+function CxsIsAggMember(f: Integer): Boolean;
+begin
+  Result := (CtDKind[f] = cdkField) and ((CtDFlags[f] and cdfAnonymous) = 0);
+end;
+
 { how many scalars an aggregate takes with every brace elided: an array's
   length times its element's, a class without constructors (and bases) the
   sum over its fields, anything else 1 }
@@ -2051,7 +2058,7 @@ begin
     f := CtSFirst[CtDInner[cls]];
     while f >= 0 do
     begin
-      if CtDKind[f] = cdkField then Result := Result + CxsAggLeaves(CtDType[f], depth + 1);
+      if CxsIsAggMember(f) then Result := Result + CxsAggLeaves(CtDType[f], depth + 1);
       f := CtDNextInScope[f];
     end;
     if Result < 1 then Result := 1;
@@ -2260,7 +2267,7 @@ begin
     prev := -1;
     while k >= 0 do
     begin
-      while (f >= 0) and ((CtDKind[f] <> cdkField)) do f := CtDNextInScope[f];
+      while (f >= 0) and not CxsIsAggMember(f) do f := CtDNextInScope[f];
       if f < 0 then CxsError(n, 'too many initializers');
       ft := CtUnqual(CtDType[f]);
       { brace elision: `std::array<int, 3> a = {1, 2, 3}` fills the member
@@ -2283,7 +2290,7 @@ begin
     g := f;
     while g >= 0 do
     begin
-      if (CtDKind[g] = cdkField) and
+      if CxsIsAggMember(g) and
          ((CtDBody[g] >= 0) or ((CtDPattern[g] >= 0) and (CtDKind[CtDPattern[g]] = cdkField) and
                                 (CtDBody[CtDPattern[g]] >= 0))) then last := g;
       g := CtDNextInScope[g];
@@ -2291,7 +2298,7 @@ begin
     g := f;
     while (last >= 0) and (g >= 0) do
     begin
-      if CtDKind[g] = cdkField then
+      if CxsIsAggMember(g) then
       begin
         e := CxsFieldInit(g);
         if e >= 0 then

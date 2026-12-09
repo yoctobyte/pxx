@@ -1533,6 +1533,13 @@ begin
   end
   else if CpIsIdent or CpIs('::') or CpIs('~') or CpIs('operator') then
     CpParseDeclName(nm)
+  else if CpIs(':') and (CpScope >= 0) and (CtSKind[CpScope] = cskClass) then
+  begin
+    { an unnamed bit-field `int :32;` (glibc's struct timex): padding,
+      not a member. A name of its own; flagged where its width is read. }
+    nm.Tok := CpP;
+    nm.Ident := 'cxpad' + CtIntS(CpP);
+  end
   else if not abstractOk then
     CpError('expected a declarator');
   CpSkipAttributes;

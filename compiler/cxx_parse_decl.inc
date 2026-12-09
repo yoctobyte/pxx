@@ -494,6 +494,7 @@ begin
       CpNext;
       w := CpParseConstExpr;
       CtDTarget[d] := w;
+      if Copy(CtDName[d], 1, 5) = 'cxpad' then CtDFlags[d] := CtDFlags[d] or cdfAnonymous;
       if CtNKind[w] = cnkIntLit then CtDIVal[d] := CtNIVal[w];
     end;
     if CtDKind[d] = cdkFunc then

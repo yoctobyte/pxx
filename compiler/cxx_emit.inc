@@ -1107,20 +1107,48 @@ end;
 
 { a nested braced list as a C initializer: `{a, b}`, its own nested lists
   likewise }
-function CxgInitBraces(n: Integer): AnsiString;
-var k: Integer; s: AnsiString;
+function CxgInitBraces(n: Integer): AnsiString; forward;
+
+{ the next member a class's braced list initializes, from decl f on (-1 at
+  the end) }
+function CxgNextAggMember(f: Integer): Integer;
 begin
-  CxgNeedType(CtUnqual(CtNType[n]), True);
-  s := '';
+  while (f >= 0) and not CxsIsAggMember(f) do f := CtDNextInScope[f];
+  Result := f;
+end;
+
+{ the elements of braced list n, comma-separated. For a class they are
+  designated (`.c = 3`): the C struct may hold padding members the
+  layout inserted (`char cxpad0[2]`, an unnamed bit-field) that a
+  positional initializer would fill instead }
+function CxgInitElems(n: Integer): AnsiString;
+var k, cls, f: Integer; t: Integer;
+begin
+  Result := '';
+  t := CtUnqual(CtNType[n]);
+  cls := -1;
+  if (t >= 0) and (CtTKind[t] <> ctkArray) then cls := CxsClassOf(t);
+  f := -1;
+  if (cls >= 0) and (CtDInner[cls] >= 0) then f := CxgNextAggMember(CtSFirst[CtDInner[cls]]);
   k := CtNKid[n];
   while k >= 0 do
   begin
-    if s <> '' then s := s + ', ';
-    if CtNKind[k] = cnkInitList then s := s + CxgInitBraces(k) else s := s + CxgExpr(k);
+    if Result <> '' then Result := Result + ', ';
+    if f >= 0 then
+    begin
+      Result := Result + '.' + CtDName[f] + ' = ';
+      f := CxgNextAggMember(CtDNextInScope[f]);
+    end;
+    if CtNKind[k] = cnkInitList then Result := Result + CxgInitBraces(k) else Result := Result + CxgExpr(k);
     k := CtNNext[k];
   end;
-  if s = '' then s := '0';
-  Result := '{' + s + '}';
+  if Result = '' then Result := '0';
+end;
+
+function CxgInitBraces(n: Integer): AnsiString;
+begin
+  CxgNeedType(CtUnqual(CtNType[n]), True);
+  Result := '{' + CxgInitElems(n) + '}';
 end;
 
 function CxgExpr(n: Integer): AnsiString;
@@ -1258,19 +1286,10 @@ begin
       begin
         t := CtUnqual(CtNType[n]);
         CxgNeedType(t, True);
-        s := '';
-        k := CtNKid[n];
-        while k >= 0 do
-        begin
-          if s <> '' then s := s + ', ';
-          { a nested list is a brace-enclosed initializer of the element, not
-            a compound literal: an array member cannot be initialized from an
-            array expression }
-          if CtNKind[k] = cnkInitList then s := s + CxgInitBraces(k)
-          else s := s + CxgExpr(k);
-          k := CtNNext[k];
-        end;
-        if s = '' then s := '0';
+        { a nested list is a brace-enclosed initializer of the element, not
+          a compound literal: an array member cannot be initialized from an
+          array expression }
+        s := CxgInitElems(n);
         Result := '((' + CxgDeclarator(t, '') + '){' + s + '})';
       end;
     cnkTypeTrait, cnkNoexcept:
