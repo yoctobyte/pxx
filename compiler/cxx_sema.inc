@@ -1624,6 +1624,12 @@ begin
   CxsPrepCands(cands);
   Result := CxoResolve(cands, args, obj, targs, CxsScope);
   if Result < 0 then begin CxsError(n, CxoWhy + ' for a call to `' + what + '`'); Exit; end;
+  { [dcl.fct.def.delete]/2: selecting a deleted function is ill-formed (in
+    a SFINAE probe, a substitution failure) }
+  if (CtDFlags[Result] and cdfDeleted) <> 0 then begin
+    CxsError(n, 'a call to the deleted function `' + what + '`');
+    Result := -1; Exit;
+  end;
   CxsMarkUsed(Result);
 end;
 

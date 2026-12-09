@@ -1100,6 +1100,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-csmith-seed2-segfault | A+C | 60 | bug | bug: pxx-built csmith program segfaults (csmith seed 2), -O0 | — |
 | bug-c-cstatic-init-cast-encodes-the-parked-signed-char-expectation | C | 60 | bug | cstatic_init_cast.c was written during the 2-hour window when plain char was signed, so its c3 check expects -1. The remap was reverted at 17:00 and the test was stranded — the compiler is behaving as ticketed, the expectation is not | — |
 | bug-c-cxx17-anonymous-union-members-and-parenthesized-callee | C | 50 | bug |  | — |
+| bug-c-cxx17-base-implicit-assign-and-const-param-mangling | A | 50 | bug | C++17: std::list (e2e list_deque) | — |
 | bug-c-cxx17-decltype-nested-name-specifier | A | 50 | bug | C++17: decltype(e) as a nested-name-specifier | — |
 | bug-c-cxx17-decltype-of-a-local-as-a-template-argument | A | 50 | bug | C++17: decltype of a local as a template argument | — |
 | bug-c-cxx17-decltype-types-brace-elision-and-multidim-subscripts | A | 50 | bug | C++17: decltype types, brace elision, multi-dimensional subscripts, `__func__` | — |
@@ -1123,10 +1124,13 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-one-class-two-c-struct-tags | C | 50 | bug |  | — |
 | bug-c-cxx17-out-of-line-pack-member-and-array-ref-binding | A | 50 | bug | C++17: emplace_back out of line, and array references | — |
 | bug-c-cxx17-overloaded-arrow-operator | A | 50 | bug | C++17: `x->m` on a class object | — |
+| bug-c-cxx17-overloaded-template-called-in-default-template-arg | A | 50 | bug | C++17: tuple's `bool _Valid = __valid_args<_UElements...>()` | — |
 | bug-c-cxx17-parse-time-spec-choice-enumerator-args | A | 50 | bug | C++17: tree.h:6679 "expected a parameter type (at `extended`)" | — |
 | bug-c-cxx17-parse-time-spec-fit-and-alias-template-args | A | 50 | bug | C++17: `_Map_base<...>::mapped_type` and `__umap_traits<false>` | — |
 | bug-c-cxx17-partial-spec-match-written-args-and-nested-bool-args | A | 50 | bug | C++17: four bugs behind unordered_map's mapped_type | — |
+| bug-c-cxx17-redeclarations-spelled-differently | A | 50 | bug | C++17: redeclarations whose return types are spelled differently | — |
 | bug-c-cxx17-self-referential-macro-and-glibc-stdout | C | 50 | bug |  | — |
+| bug-c-cxx17-sizeof-pack-in-sfinae-condition | A | 50 | bug | C++17: `__enable_if_t<(__i >= sizeof...(_Types))>` | — |
 | bug-c-cxx17-static-cast-to-rvalue-reference-of-a-scalar | A | 50 | bug | C++17: static_cast<T&&>(t) of a scalar is the same object | — |
 | bug-c-cxx17-static-initializers-reading-globals-and-cast-folding | C | 50 | bug |  | — |
 | bug-c-cxx17-static-member-inits-after-main-and-alias-qualifiers | C | 50 | bug |  | — |
@@ -1457,6 +1461,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-cpp17-decltype-in-member-aliases-and-spec-args | C | 5 | bug | decltype in a class template member or a partial specialization argument was never evaluated (__is_allocator, __result_of_impl::_S_test) | — |
 | bug-cpp17-deduction-refuses-const-t-pointer-from-a-non-const-pointer | C | 10 | bug | C++17 workstream B: template argument deduction refused P = const T* against A = int* (or an int array, which decays), so countIf(vals, 5, 10) in cpp_function_templates had no viable function. [temp.deduct.call]/4 allows a qualification conversion; the deduced A's pointee may be more cv-qualified. Fixed in CxtDeduceArg; row cxx_template gains two calls, equal to g++'s symbol. | — |
 | bug-cpp17-defaulted-members-of-class-template-instances | C | 5 | bug | vec() = default in a class template: 'vector has no definition to instantiate' | — |
+| bug-cpp17-deleted-function-selected-silently | C | 5 | bug | overload resolution could select a `= delete` function without an error; it then failed to link (std::__get_helper) | — |
 | bug-cpp17-derived-pointer-to-const-base-ambiguous | C | 5 | bug | D* against f(const B*) and f(B*) was ambiguous; the less qualified target wins (gcc rtl.h INSN_UID, 27 files) | — |
 | bug-cpp17-destructor-names-and-pseudo-destructors | C | 5 | bug | p->~T() looked up a member literally named ~T; is_destructible (and std::vector<int> v(n)) failed, scalar pseudo-destructors were errors | — |
 | bug-cpp17-enable-if-on-non-type-template-parameter-not-sfinae | C | 5 | bug | typename enable_if<cond, bool>::type = true on a non-type template parameter never removed a candidate (pair/optional ctors ambiguous) | — |
