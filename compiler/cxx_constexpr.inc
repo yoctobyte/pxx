@@ -284,6 +284,25 @@ begin
   end;
 end;
 
+{ variable template d's arguments l with a trailing parameter pack's
+  arguments gathered into one pack argument, as the specialization binds
+  them (std::__and_v<_Bn...>) }
+function CxeVarTmplArgs(d, l: Integer): Integer;
+var params, i, k, np: Integer; pk: Integer;
+begin
+  Result := l;
+  params := CxtParams(d);
+  np := CtListLen(params);
+  if (np = 0) or ((CtDFlags[CtListAt(params, np - 1)] and cdfPack) = 0) then Exit;
+  if (CtListLen(l) = np) and (CtAKind[CtListAt(l, np - 1)] = 4) then Exit;
+  if CtListLen(l) < np - 1 then Exit;
+  pk := CtList(CtListLen(l) - (np - 1));
+  for k := np - 1 to CtListLen(l) - 1 do CtListSet(pk, k - (np - 1), CtListAt(l, k));
+  Result := CtList(np);
+  for i := 0 to np - 2 do CtListSet(Result, i, CtListAt(l, i));
+  CtListSet(Result, np - 1, CtArg(4, pk, -1, -1, 0));
+end;
+
 function CxeName(n: Integer; var v: Int64): Boolean;
 var d, k, a, bits, pushed: Integer; sg: Boolean;
 begin
@@ -302,6 +321,33 @@ begin
     end else begin Result := CxeFail('an unresolved using-declaration: ' + CtDName[d]); Exit; end;
   end;
   if d < 0 then begin Result := CxeFail('an unresolved name: ' + CtNStr[n]); Exit; end;
+  { a variable template-id (isi<U>, std::__and_v<_Cond...> in a template
+    argument under substitution): the specialization's initializer }
+  if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkVar) then begin
+    if CtNTArgs[n] < 0 then begin Result := CxeFail('a variable template without arguments: ' + CtDName[d]); Exit; end;
+    a := CxtSubstArgs(CtNTArgs[n]);
+    if CxtArgsDependent(a) then begin Result := CxeFail('dependent arguments of ' + CtDName[d]); Exit; end;
+    { defaults filled in, a trailing pack's arguments gathered (q::all<B...>) }
+    a := CxeVarTmplArgs(d, CxtCompleteArgs(d, a));
+    { the specialization's initializer (instantiating it expands a fold
+      over the pack, (B::value && ...)), evaluated with the arguments
+      bound too }
+    CxtSubstFailed := False;
+    k := CxtSpecialize(d, a);
+    if CxtSubstFailed or (k < 0) then begin CxtSubstFailed := False; Result := CxeFail('cannot specialize ' + CtDName[d]); Exit; end;
+    if (CtDBody[k] < 0) and not CxtInstantiateFunc(k) then begin Result := CxeFail('cannot instantiate ' + CtDName[d]); Exit; end;
+    if CtDBody[k] < 0 then begin Result := CxeFail(CtDName[d] + ' has no initializer'); Exit; end;
+    pushed := CxtPushEnclosing(CtDScope[d]);
+    CxtPushCtx(CxtParams(d), a);
+    bits := CxeScope;
+    CxeScope := CtDScope[CtDPattern[d]];
+    Result := CxeEval(CtDBody[k], v);
+    CxeScope := bits;
+    CxtPopCtx;
+    while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
+    if Result then v := CxeWrap(v, CtDType[k]);
+    Exit;
+  end;
   k := CxeEnvFind(d);
   if k >= 0 then begin v := CxeEnvVal[k]; Result := True; Exit; end;
   case CtDKind[d] of

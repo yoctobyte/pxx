@@ -443,6 +443,9 @@ function CxrConvertible(f, t: Integer): Boolean;
 var s: TCxoIcs; cat, fu: Integer;
 begin
   Result := False;
+  { a template-id names its instance (default_delete<TW>), whose
+    constructors are then the ones looked at }
+  f := CxsResolveT(f); t := CxsResolveT(t);
   if (CtTKind[CtUnqual(t)] = ctkBuiltin) and (CtTB[CtUnqual(t)] = ctbVoid) then begin
     Result := (CtTKind[CtUnqual(f)] = ctkBuiltin) and (CtTB[CtUnqual(f)] = ctbVoid); Exit;
   end;

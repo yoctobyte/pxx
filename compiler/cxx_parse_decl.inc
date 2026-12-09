@@ -71,6 +71,7 @@ end;
 
 { declare (or find the earlier declaration of) what a declarator names }
 function CpSameRedeclType(a, b: Integer): Boolean; forward;
+function CpSameRedeclArg(a, b: Integer): Boolean; forward;
 function CpSameRedeclParams(a, b: Integer): Boolean; forward;
 
 { parameter defaults of scope old carried to the same positions of scope
@@ -261,6 +262,52 @@ begin
   end;
 end;
 
+{ two expressions spelled alike (a value template argument in two
+  declarations): the same node kinds, names, operators and literals, the
+  same types and template arguments, all the way down. Template
+  parameters are compared by name, so a redeclaration that renames them
+  is not recognised here (it stays a declaration of its own). }
+function CpSameExpr(a, b, depth: Integer): Boolean;
+var x, y: Integer;
+begin
+  Result := a = b;
+  if Result then Exit;
+  if (a < 0) or (b < 0) or (depth > 64) then Exit;
+  if (CtNKind[a] <> CtNKind[b]) or (CtNStr[a] <> CtNStr[b]) or (CtNOp[a] <> CtNOp[b]) or
+     (CtNIVal[a] <> CtNIVal[b]) or (CtNQual[a] <> CtNQual[b]) then Exit;
+  if not CpSameRedeclType(CtNType[a], CtNType[b]) or not CpSameRedeclType(CtNType2[a], CtNType2[b]) then Exit;
+  if not CpSameExpr(CtNA[a], CtNA[b], depth + 1) or not CpSameExpr(CtNB[a], CtNB[b], depth + 1) or
+     not CpSameExpr(CtNC[a], CtNC[b], depth + 1) then Exit;
+  x := CtNKid[a]; y := CtNKid[b];
+  while (x >= 0) and (y >= 0) do begin
+    if not CpSameExpr(x, y, depth + 1) then Exit;
+    x := CtNNext[x]; y := CtNNext[y];
+  end;
+  if (x >= 0) or (y >= 0) then Exit;
+  if (CtNTArgs[a] >= 0) <> (CtNTArgs[b] >= 0) then Exit;
+  if CtNTArgs[a] >= 0 then begin
+    if CtListLen(CtNTArgs[a]) <> CtListLen(CtNTArgs[b]) then Exit;
+    for x := 0 to CtListLen(CtNTArgs[a]) - 1 do
+      if not CpSameRedeclArg(CtListAt(CtNTArgs[a], x), CtListAt(CtNTArgs[b], x)) then Exit;
+  end;
+  Result := True;
+end;
+
+{ two template arguments alike: types as redeclarations compare them,
+  values by their literal value or else by their spelling }
+function CpSameRedeclArg(a, b: Integer): Boolean;
+begin
+  Result := False;
+  if CtAKind[a] <> CtAKind[b] then Exit;
+  case CtAKind[a] of
+    1: Result := CpSameRedeclType(CtAType[a], CtAType[b]);
+    2: if (CtANode[a] < 0) or (CtANode[b] < 0) then Result := CtAVal[a] = CtAVal[b]
+       else Result := CpSameExpr(CtANode[a], CtANode[b], 0);
+  else
+    Result := True;   { a template or a pack: not told apart here }
+  end;
+end;
+
 function CpSameRedeclType(a, b: Integer): Boolean;
 var i, la, lb: Integer;
 begin
@@ -289,11 +336,7 @@ begin
         if lb < 0 then begin Result := CpIsOwnArgs(CtTDecl[b], la); Exit; end;
         if CtListLen(la) <> CtListLen(lb) then Exit;
         for i := 0 to CtListLen(la) - 1 do
-        begin
-          if CtAKind[CtListAt(la, i)] <> CtAKind[CtListAt(lb, i)] then Exit;
-          if (CtAKind[CtListAt(la, i)] = 1) and
-             not CpSameRedeclType(CtAType[CtListAt(la, i)], CtAType[CtListAt(lb, i)]) then Exit;
-        end;
+          if not CpSameRedeclArg(CtListAt(la, i), CtListAt(lb, i)) then Exit;
         Result := True;
       end;
     ctkDependent:
@@ -1241,9 +1284,14 @@ begin
   CpExpectGt;
   CpLastDecl := -1;
   CpLastSpecOf := -1;
-  Inc(CpTDepth);
+  { `template <>` (an explicit specialization) opens no level: nothing
+    in it depends on anything, and a member template declared inside
+    (wi::int_traits <wide_int_storage>'s template <typename T1, typename
+    T2> get_binary_precision) has its parameters at the depth its
+    out-of-line definition, written without `template <>`, gives them }
+  if CtListLen(params) > 0 then Inc(CpTDepth);
   CpParseDeclaration;
-  Dec(CpTDepth);
+  if CtListLen(params) > 0 then Dec(CpTDepth);
   CpScope := saveScope;
   ent := CpLastDecl;
   if ent < 0 then Exit;

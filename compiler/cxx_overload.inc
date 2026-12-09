@@ -293,6 +293,9 @@ end;
   between conversion functions that tie, the second standard conversion
   (the function's result to t). }
 { is template m a constructor template that converts (not explicit) }
+procedure CxsPrepClass(cls: Integer); forward;   { cxx_sema.inc }
+function CxsResolveT(t: Integer): Integer; forward;   { cxx_sema.inc }
+
 function CxoIsConvCtorTemplate(m: Integer): Boolean;
 var p, k: Integer;
 begin
@@ -305,6 +308,30 @@ end;
 
 { constructor template m's specialization for one argument of type f,
   category cat; -1 when deduction fails }
+{ is m a conversion function template (not explicit) }
+function CxoIsConvFnTemplate(m: Integer): Boolean;
+var p, k: Integer;
+begin
+  p := CtDPattern[m];
+  k := 0;
+  while (p >= 0) and (CtDKind[p] = cdkTemplate) and (k < 4) do begin p := CtDPattern[p]; Inc(k); end;
+  Result := (p >= 0) and (CtDKind[p] = cdkFunc) and ((CtDFlags[p] and cdfConv) <> 0) and
+            ((CtDFlags[p] and cdfExplicit) = 0);
+end;
+
+{ conversion function template m's specialization converting to t; -1
+  when deduction fails }
+function CxoConvFnSpec(m, t: Integer): Integer;
+var j: Integer; failed: Boolean; why: AnsiString;
+begin
+  Result := -1;
+  failed := CxtSubstFailed; why := CxtWhy;
+  j := CxtDeduceConv(m, t);
+  if j >= 0 then Result := CxtSpecialize(m, j);
+  if (Result >= 0) and (CtDKind[Result] = cdkFunc) then CtDType[Result] := CxsResolveT(CtDType[Result]);
+  CxtSubstFailed := failed; CxtWhy := why;
+end;
+
 function CxoConvCtorSpec(m, f, cat: Integer): Integer;
 var a, j: Integer; failed: Boolean; why: AnsiString;
 begin
@@ -314,6 +341,9 @@ begin
   CtNType[a] := f; CtNCat[a] := cat;
   j := CxtDeduce(m, -1, CtListFrom([a], 1));
   if j >= 0 then Result := CxtSpecialize(m, j);
+  { its parameter types name instances (unique_ptr<_Up, _Ep> &&, matched
+    by reference binding against the source class) }
+  if (Result >= 0) and (CtDKind[Result] = cdkFunc) then CtDType[Result] := CxsResolveT(CtDType[Result]);
   CxtSubstFailed := failed; CxtWhy := why;
 end;
 
@@ -360,6 +390,11 @@ begin
   CxoIcsClear(s);
   bestDecl := -1; nb := 0;
   CxoIcsClear(bestFirst); CxoIcsClear(bestSecond);
+  { both classes' member types resolved: a trait (__is_convertible
+    (default_delete<TW>, default_delete<W>), unique_ptr's converting
+    constructor's constraint) can ask before anything else has }
+  CxsPrepClass(CxoClassOf(t));
+  CxsPrepClass(CxoClassOf(f));
   { converting constructors of t }
   c := CxoClassOf(t);
   m := CxoMembers(c);
@@ -400,6 +435,19 @@ begin
         if CtIsRef(rt) then CxoIcs(CtNonRef(rt), ccLvalue, -1, t, False, second)
         else CxoIcs(rt, ccPrvalue, -1, t, False, second);
         if second.Kind <> cxcNone then Offer(m, first, second);
+      end;
+    end
+    else if (CtDKind[m] = cdkTemplate) and CxoIsConvFnTemplate(m) then begin
+      { a conversion function template, deduced from the target type }
+      sp := CxoConvFnSpec(m, t);
+      if (sp >= 0) and (CtDKind[sp] = cdkFunc) and (CtDType[sp] >= 0) then begin
+        CxoObjIcs(f, cat, sp, first);
+        if first.Kind <> cxcNone then begin
+          rt := CtTSub[CtDType[sp]];
+          if CtIsRef(rt) then CxoIcs(CtNonRef(rt), ccLvalue, -1, t, False, second)
+          else CxoIcs(rt, ccPrvalue, -1, t, False, second);
+          if second.Kind <> cxcNone then Offer(sp, first, second);
+        end;
       end;
     end;
     m := CtDNextInScope[m];
@@ -658,8 +706,13 @@ begin
   Result := s.Kind <> cxcNone;
 end;
 
+{ each conversion is computed into a local and then stored: computing it
+  can resolve overloads again (a constructor template's constraint,
+  unique_ptr's _Require<is_convertible<...>>), and that resolution
+  saves and restores CxoCandIcs, reallocating it, which would leave a var
+  parameter into the array pointing at freed memory }
 function CxoRow(r, d, args, objNode: Integer): Boolean;
-var np, na, i, k, first, n, pt: Integer; variadic, member, objFromArgs: Boolean;
+var np, na, i, k, first, n, pt: Integer; variadic, member, objFromArgs, ok: Boolean; tmp: TCxoIcs;
 begin
   Result := False;
   for i := 0 to CxoCandW - 1 do CxoIcsClear(CxoCandIcs[r * CxoCandW + i]);
@@ -675,11 +728,11 @@ begin
       first parameter is compared against it ([over.match.oper]) }
     if na < 1 then Exit;
     n := CtListAt(args, 0);
-    CxoObjIcs(CtNType[n], CtNCat[n], d, CxoCandIcs[r * CxoCandW + 1]);
+    CxoObjIcs(CtNType[n], CtNCat[n], d, tmp); CxoCandIcs[r * CxoCandW + 1] := tmp;
     if CxoCandIcs[r * CxoCandW + 1].Kind = cxcNone then Exit;
     first := 1;
   end else if member and (objNode >= 0) then begin
-    CxoObjIcs(CtNType[objNode], CtNCat[objNode], d, CxoCandIcs[r * CxoCandW]);
+    CxoObjIcs(CtNType[objNode], CtNCat[objNode], d, tmp); CxoCandIcs[r * CxoCandW] := tmp;
     if CxoCandIcs[r * CxoCandW].Kind = cxcNone then Exit;
   end;
   if na - first > np then begin if not variadic then Exit; end;
@@ -699,10 +752,12 @@ begin
       end;
       if (CtNKind[n] = cnkInitList) and (CtNType[n] < 0) then begin
         { f({1, 2}) }
-        if not CxoListIcs(n, pt, CxoCandIcs[k]) then Exit;
+        ok := CxoListIcs(n, pt, tmp); CxoCandIcs[k] := tmp;
+        if not ok then Exit;
         Continue;
       end;
-      CxoIcs(CtNType[n], CtNCat[n], n, pt, True, CxoCandIcs[k]);
+      CxoIcs(CtNType[n], CtNCat[n], n, pt, True, tmp);
+      CxoCandIcs[k] := tmp;
       if CxoCandIcs[k].Kind = cxcNone then Exit;
     end else begin
       CxoIcsClear(CxoCandIcs[k]);

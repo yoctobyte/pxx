@@ -1434,6 +1434,29 @@ begin
   if t <> ftype then begin CxtWhy := 'the specialization''s type differs from the target'; Result := -1; end;
 end;
 
+{ [temp.deduct.conv]: the arguments of conversion function template tmpl
+  converting to type t (P its return type, A the type required; a
+  reference on either side is looked through, and a non-reference P
+  meets A without its cv), -1 when there are none. gcc hash_map's
+  reference_pair::operator std::pair<K, V> () }
+function CxtDeduceConv(tmpl, t: Integer): Integer;
+var params, pt, a: Integer;
+begin
+  Result := -1;
+  CxtWhy := '';
+  CxtSubstFailed := False;
+  if (t < 0) or (CtDPattern[tmpl] < 0) then Exit;
+  params := CxtParams(tmpl);
+  if not CxtDedStart(params, -1) then Exit;
+  pt := CtTSub[CxtFuncPatternType(tmpl)];
+  if pt < 0 then Exit;
+  a := CtNonRef(t);
+  if CtIsRef(pt) then pt := CtNonRef(pt)
+  else a := CtUnqual(a);
+  if not CxtDeduceType(CtUnqual(pt), CtUnqual(a)) then begin CxtWhy := 'deduction failed for the conversion''s type'; Exit; end;
+  Result := CxtDedFinish(tmpl, params);
+end;
+
 { ---- specialization of a declaration ---- }
 
 function CxtArgsKey(l: Integer): AnsiString;
@@ -2751,7 +2774,7 @@ begin
 end;
 
 function CxtInstantiateFunc(spec: Integer): Boolean;
-var tmpl, pat, pushed, oldPS, m, fc: Integer;
+var tmpl, pat, pushed, oldPS, m, fc, k: Integer;
 begin
   Result := True;
   if CtDBody[spec] >= 0 then Exit;
@@ -2804,8 +2827,11 @@ begin
   if CtDKind[pat] = cdkTemplate then begin
     tmpl := pat;
     pat := CtDPattern[tmpl];
-    { a member template of a class template instance: its pattern's }
-    if (pat >= 0) and (CtDKind[pat] = cdkTemplate) then pat := CtDPattern[pat];
+    { a member template of a class template instance: its pattern's, at
+      any depth (a constructor template of a member class template of a
+      class template: _Optional_payload_base<T>::_Storage<U>'s) }
+    k := 0;
+    while (pat >= 0) and (CtDKind[pat] = cdkTemplate) and (k < 8) do begin pat := CtDPattern[pat]; Inc(k); end;
   end;
   if pat < 0 then begin CxtWhy := 'the template has no pattern'; Exit; end;
   pat := CxiDefinition(pat);

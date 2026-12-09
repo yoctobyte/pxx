@@ -265,7 +265,7 @@ var
   CxsResMemo: array of Integer;     { type -> resolved type + 1 (0 = not yet) }
   CxsPrepped: array of Boolean;     { class decl -> its member types resolved }
 
-function CxsResolveT(t: Integer): Integer; forward;
+{ CxsResolveT is declared forward in cxx_overload.inc }
 
 { resolve the types of class cls's fields, bases and member functions }
 procedure CxsPrepClass(cls: Integer);
@@ -1037,6 +1037,56 @@ end;
   made as an ordinary constructor, D(params) : Base(params) {}, kept out
   of cls's scope (it does not suppress cls's implicit default
   constructor). unique_ptr's __uniq_ptr_data. }
+{ a constructor of class cls inherited from base constructor k (the base
+  named by type bt): it takes k's parameters and passes them on to the base
+  through a mem-initializer ([namespace.udecl]/3, [class.inhctor.init]) }
+function CxsMakeInherited(cls, bt, k: Integer): Integer;
+var nd, ps, inits, mi, last, l, la, j, pt, u, arg, mi2, body: Integer;
+begin
+  l := CtTList[CtDType[k]];
+  la := CtListLen(l);
+  nd := CtDecl(cdkFunc, -1, CtDName[cls], CtDTok[k]);
+  CtDScope[nd] := CtDInner[cls];
+  { not in the name index either: a later rehash would file it
+    under its scope, and a lookup of the class name find it }
+  CtDFlags[nd] := cdfCtor or cdfInline or cdfNoLookup;
+  CtDAccess[nd] := CtDAccess[k];
+  CtDType[nd] := CtDType[k];
+  ps := CtScope(cskFunc, CtDInner[cls], nd);
+  CtDInner[nd] := ps;
+  inits := CtNode(cnkCompound, CtDTok[k]);
+  mi := CtNode(cnkMemInit, CtDTok[k]);
+  CtNType2[mi] := bt;
+  last := -1;
+  for j := 0 to la - 1 do
+  begin
+    pt := CtListAt(l, j);
+    u := CtDecl(cdkParam, ps, 'cxinh' + CtIntS(j), CtDTok[k]);
+    CtDType[u] := pt;
+    { the argument: the parameter, as an xvalue when it is one
+      (std::forward<Args>(args)...) }
+    arg := CtNode(cnkName, CtDTok[k]);
+    CtNStr[arg] := CtDName[u];
+    CtNQual[arg] := -1;
+    if CtTKind[pt] = ctkRRef then
+    begin
+      mi2 := CtNode(cnkCast, CtDTok[k]);
+      CtNIVal[mi2] := 1;
+      CtNType[mi2] := pt;
+      CtNA[mi2] := arg;
+      arg := mi2;
+    end;
+    CtAddKid(mi, arg, last);
+  end;
+  last := -1;
+  CtAddKid(inits, mi, last);
+  body := CtNode(cnkCompound, CtDTok[k]);
+  CtNList[body] := inits;
+  CtNScope[body] := -1;
+  CtDBody[nd] := body;
+  Result := nd;
+end;
+
 function CxsInheritedCtors(cls: Integer): Integer;
 var items: array of Integer; c, i, j, b, bc, u, k, nd, ps, pt, body, inits, mi, mi2, last, arg, la, own: Integer;
     l: Integer; usesIt, hidden: Boolean; key: AnsiString;
@@ -1095,55 +1145,66 @@ begin
         end;
         if not hidden then
         begin
-          nd := CtDecl(cdkFunc, -1, CtDName[cls], CtDTok[k]);
-          CtDScope[nd] := CtDInner[cls];
-          { not in the name index either: a later rehash would file it
-            under its scope, and a lookup of the class name find it }
-          CtDFlags[nd] := cdfCtor or cdfInline or cdfNoLookup;
-          CtDAccess[nd] := CtDAccess[k];
-          CtDType[nd] := CtDType[k];
-          ps := CtScope(cskFunc, CtDInner[cls], nd);
-          CtDInner[nd] := ps;
-          inits := CtNode(cnkCompound, CtDTok[k]);
-          mi := CtNode(cnkMemInit, CtDTok[k]);
-          CtNType2[mi] := CtBType[b];
-          last := -1;
-          for j := 0 to la - 1 do
-          begin
-            pt := CtListAt(l, j);
-            u := CtDecl(cdkParam, ps, 'cxinh' + CtIntS(j), CtDTok[k]);
-            CtDType[u] := pt;
-            { the argument: the parameter, as an xvalue when it is one
-              (std::forward<Args>(args)...) }
-            arg := CtNode(cnkName, CtDTok[k]);
-            CtNStr[arg] := CtDName[u];
-            CtNQual[arg] := -1;
-            if CtTKind[pt] = ctkRRef then
-            begin
-              mi2 := CtNode(cnkCast, CtDTok[k]);
-              CtNIVal[mi2] := 1;
-              CtNType[mi2] := pt;
-              CtNA[mi2] := arg;
-              arg := mi2;
-            end;
-            CtAddKid(mi, arg, last);
-          end;
-          last := -1;
-          CtAddKid(inits, mi, last);
-          body := CtNode(cnkCompound, CtDTok[k]);
-          CtNList[body] := inits;
-          CtNScope[body] := -1;
-          CtDBody[nd] := body;
+          nd := CxsMakeInherited(cls, CtBType[b], k);
           if c >= Length(items) then SetLength(items, c * 2);
           items[c] := nd;
           Inc(c);
         end;
+      end;
+      { a constructor template (__uniq_ptr_impl's template<typename _Del>
+        __uniq_ptr_impl (pointer, _Del &&), used by __uniq_ptr_data): it
+        competes as it is; the specialization chosen gets its forwarding
+        constructor in cls (CxsInheritChosen) }
+      if (CxsTmplFunc(k) >= 0) and ((CtDFlags[CxsTmplFunc(k)] and cdfCtor) <> 0) then
+      begin
+        if c >= Length(items) then SetLength(items, c * 2);
+        items[c] := k;
+        Inc(c);
       end;
       k := CtDNextInScope[k];
     end;
   end;
   if c > 0 then CxsInhMemo[cls] := CtListFrom(items, c);
   Result := CxsInhMemo[cls];
+end;
+
+var
+  CxsInhChosenCls, CxsInhChosenBase, CxsInhChosenDecl: array of Integer;
+  CxsInhChosenN: Integer = 0;
+
+{ f chosen to construct a cls: when it is a base's constructor (a
+  specialization of an inherited constructor template), the constructor
+  cls inherits from it, made once }
+function CxsInheritChosen(cls, f: Integer): Integer;
+var i, b, bc: Integer;
+begin
+  Result := f;
+  if (f < 0) or (CtDKind[f] <> cdkFunc) or ((CtDFlags[f] and cdfCtor) = 0) then Exit;
+  bc := CxsMemberScopeClass(f);
+  if (bc < 0) or (bc = cls) then Exit;
+  for i := 0 to CxsInhChosenN - 1 do
+    if (CxsInhChosenCls[i] = cls) and (CxsInhChosenBase[i] = f) then begin Result := CxsInhChosenDecl[i]; Exit; end;
+  for i := 0 to CtListLen(CtDBases[cls]) - 1 do
+  begin
+    b := CtListAt(CtDBases[cls], i);
+    if (CtBType[b] >= 0) and CxsIsClassT(CtUnqual(CxsResolveT(CtBType[b]))) and
+       (CtTDecl[CtUnqual(CxsResolveT(CtBType[b]))] = bc) then
+    begin
+      CtDType[f] := CxsResolveT(CtDType[f]);
+      Result := CxsMakeInherited(cls, CtBType[b], f);
+      if CxsInhChosenN >= Length(CxsInhChosenCls) then
+      begin
+        SetLength(CxsInhChosenCls, CxsInhChosenN * 2 + 16);
+        SetLength(CxsInhChosenBase, CxsInhChosenN * 2 + 16);
+        SetLength(CxsInhChosenDecl, CxsInhChosenN * 2 + 16);
+      end;
+      CxsInhChosenCls[CxsInhChosenN] := cls;
+      CxsInhChosenBase[CxsInhChosenN] := f;
+      CxsInhChosenDecl[CxsInhChosenN] := Result;
+      Inc(CxsInhChosenN);
+      Exit;
+    end;
+  end;
 end;
 
 function CxsCtorSet(cls: Integer): Integer;
@@ -1469,6 +1530,7 @@ begin
       CtNDecl[n] := -1;
       if CxsHasUserCtor(cls) then
         CtNDecl[n] := CxoResolve(CxsCtorSet(cls), CtListFrom([args], 1), -1, -1, CxsScope);
+      CtNDecl[n] := CxsInheritChosen(cls, CtNDecl[n]);
       if CtNDecl[n] >= 0 then
       begin
         CxsMarkUsed(CtNDecl[n]);
@@ -1666,6 +1728,7 @@ begin
   begin
     CtNDecl[n] := CxsResolveOrDie(n, CxsCtorSet(cls), args, -1, -1, CtDName[cls]);
     if CtNDecl[n] < 0 then Exit;   { a failed SFINAE probe }
+    CtNDecl[n] := CxsInheritChosen(cls, CtNDecl[n]);
     CxsCallArgs(n, CtNDecl[n], 0);
   end
   else if CtListLen(args) = 1 then
@@ -3451,6 +3514,10 @@ begin
   s := CtDScope[d];
   while s >= 0 do
   begin
+    { a member of a class template instance is concrete, wherever the
+      instance is scoped (base<int>::St<int>, an instance of a member
+      template, sits in that template's parameter scope) }
+    if (CtSKind[s] = cskClass) and (CtSOwner[s] >= 0) and ((CtDFlags[CtSOwner[s]] and cdfInstantiated) <> 0) then Exit;
     if CtSKind[s] = cskTemplate then
     begin
       hasParam := False;
