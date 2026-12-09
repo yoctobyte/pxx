@@ -1120,6 +1120,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-noexcept-false-was-flagged-noexcept | C | 50 | bug |  | — |
 | bug-c-cxx17-one-class-two-c-struct-tags | C | 50 | bug |  | — |
 | bug-c-cxx17-out-of-line-pack-member-and-array-ref-binding | A | 50 | bug | C++17: emplace_back out of line, and array references | — |
+| bug-c-cxx17-parse-time-spec-choice-enumerator-args | A | 50 | bug | C++17: tree.h:6679 "expected a parameter type (at `extended`)" | — |
 | bug-c-cxx17-parse-time-spec-fit-and-alias-template-args | A | 50 | bug | C++17: `_Map_base<...>::mapped_type` and `__umap_traits<false>` | — |
 | bug-c-cxx17-partial-spec-match-written-args-and-nested-bool-args | A | 50 | bug | C++17: four bugs behind unordered_map's mapped_type | — |
 | bug-c-cxx17-self-referential-macro-and-glibc-stdout | C | 50 | bug |  | — |
@@ -1476,6 +1477,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-cpp17-spec-args-enumerators-and-static-const-initializers | C | 5 | bug | wi::binary_traits<T1, T2> chose no partial specialization: enumerator names in specialization arguments and static const members initialized with enumerators did not fold | — |
 | bug-cpp17-specialization-chosen-by-default-arguments-at-parse-time | C | 5 | bug | X<args>::name stayed dependent when X's partial specialization is chosen by defaulted arguments (make_unsigned_t<long>) | — |
 | bug-cpp17-static-data-member-initializers-of-instances-not-instantiated | C | 5 | bug | C++17 workstream B: a class template instance's static data member got no initializer (CtDBody -1), so `return nt<T>::d;` in an instantiated function compiled but read 0 (exit 224 for bw(1) - 32; g++ 0). CxtInstantiateFunc now instantiates a static member's in-class initializer on use, and sema's drain calls it for variables as well as functions (a one-line change in cxx_sema, announced to frank-user). Row cxx_instantiate covers it. | — |
+| bug-cpp17-static-member-template-args-and-trivial-dtor | C | 5 | bug | a class template's static member as a template argument folded wrong (std::function _Local_storage); __has_trivial_destructor missing | — |
 | bug-cpp17-substitution-recursion-guards | C | 5 | bug | with decltype evaluated at parse time, <unordered_map> recursed forever through __and_ base resolution and a dependent alias | — |
 | bug-cpp17-trait-builtin-over-a-pack | C | 5 | bug | __is_constructible(_Tp, _Args...) in a template never expanded _Args..., so is_constructible<int, int&&> was false and pair/string constructors SFINAEd out | — |
 | bug-cpyext-pyerr-format-prints-U-and-S-literally | N | 50 | bug | cpyext PyErr_Format delegates to vsnprintf, which does not know CPython's %U / %S / %R / %A object specifiers — so an extension's own error message reads \"unexpected keyword argument '%U'\", and any specifier AFTER one of them reads a misaligned argument. | — |

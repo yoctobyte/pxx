@@ -563,6 +563,40 @@ function CxiCurMapped: Integer; forward;
 function CxiDecltypeIsolated(node: Integer): Integer; forward;
 function CxiNode(n: Integer): Integer; forward;
 
+{ the scope names of the innermost template context are looked up from:
+  its template's parameter scope, or for a class template the class
+  (its members, its bases' _S_test); -1 without a context }
+function CxtCtxScope: Integer;
+var r, i: Integer;
+begin
+  Result := -1;
+  if (CxtCtxN <= CxtCtxBase) or (CxtCtxParams[CxtCtxN - 1] < 0) or (CtListLen(CxtCtxParams[CxtCtxN - 1]) = 0) then Exit;
+  Result := CtDScope[CtListAt(CxtCtxParams[CxtCtxN - 1], 0)];
+  r := Result;
+  if (r >= 0) and (CtSKind[r] = cskTemplate) and (CtSOwner[r] >= 0) then begin
+    r := CtSOwner[r];
+    if (CtDKind[r] = cdkTemplate) and (CtDPattern[r] >= 0) and (CtDInner[CtDPattern[r]] >= 0) then
+      Result := CtDInner[CtDPattern[r]]
+    else if (CtDKind[r] = cdkClass) and (CtDInner[r] >= 0) then Result := CtDInner[r];
+  end else if (r >= 0) and (CtSKind[r] = cskTemplate) then begin
+    { a partial specialization's scope has no owner: its class is the one
+      declared in it }
+    if r >= Length(CxtTmplClassMemo) then begin
+      i := Length(CxtTmplClassMemo);
+      SetLength(CxtTmplClassMemo, r + 256);
+      while i < Length(CxtTmplClassMemo) do begin CxtTmplClassMemo[i] := -2; i := i + 1; end;
+    end;
+    if CxtTmplClassMemo[r] = -2 then begin
+      CxtTmplClassMemo[r] := -1;
+      for i := 0 to CtDN - 1 do
+        if (CtDScope[i] = r) and ((CtDKind[i] = cdkClass) or (CtDKind[i] = cdkUnion)) and (CtDInner[i] >= 0) then begin
+          CxtTmplClassMemo[r] := CtDInner[i]; Break;
+        end;
+    end;
+    if CxtTmplClassMemo[r] >= 0 then Result := CxtTmplClassMemo[r];
+  end;
+end;
+
 function CxtSubstType0(t: Integer): Integer; forward;
 
 { substitution nests through aliases, packs and instances; past a depth
@@ -639,34 +673,7 @@ begin
           under the arguments, its names looked up from the template's }
         a := CxiBaseScope;
         if CxtFoldScope >= 0 then CxiBaseScope := CxtFoldScope
-        else begin
-          { the template's parameter scope; a class template's members are
-            looked up from inside the class (its bases' _S_test) }
-          CxiBaseScope := CtDScope[CtListAt(CxtCtxParams[CxtCtxN - 1], 0)];
-          r := CxiBaseScope;
-          if (r >= 0) and (CtSKind[r] = cskTemplate) and (CtSOwner[r] >= 0) then begin
-            r := CtSOwner[r];
-            if (CtDKind[r] = cdkTemplate) and (CtDPattern[r] >= 0) and (CtDInner[CtDPattern[r]] >= 0) then
-              CxiBaseScope := CtDInner[CtDPattern[r]]
-            else if (CtDKind[r] = cdkClass) and (CtDInner[r] >= 0) then CxiBaseScope := CtDInner[r];
-          end else if (r >= 0) and (CtSKind[r] = cskTemplate) then begin
-            { a partial specialization's scope has no owner: its class is
-              the one declared in it }
-            if r >= Length(CxtTmplClassMemo) then begin
-              i := Length(CxtTmplClassMemo);
-              SetLength(CxtTmplClassMemo, r + 256);
-              while i < Length(CxtTmplClassMemo) do begin CxtTmplClassMemo[i] := -2; i := i + 1; end;
-            end;
-            if CxtTmplClassMemo[r] = -2 then begin
-              CxtTmplClassMemo[r] := -1;
-              for i := 0 to CtDN - 1 do
-                if (CtDScope[i] = r) and ((CtDKind[i] = cdkClass) or (CtDKind[i] = cdkUnion)) and (CtDInner[i] >= 0) then begin
-                  CxtTmplClassMemo[r] := CtDInner[i]; Break;
-                end;
-            end;
-            if CxtTmplClassMemo[r] >= 0 then CxiBaseScope := CxtTmplClassMemo[r];
-          end;
-        end;
+        else CxiBaseScope := CxtCtxScope;
         if CxiBaseScope >= 0 then begin
           r := CxiDecltypeIsolated(CtTN[t]);
           if r >= 0 then Result := CtTyCv(r, CtTCv[t] or CtTCv[r]);
@@ -1405,7 +1412,9 @@ begin
     Result := Result + CtIntS(CtAKind[a]) + ':';
     case CtAKind[a] of
       1: Result := Result + CxtTypeKeyS(CtAType[a]);
-      2: Result := Result + CtIntS(CtAVal[a]);
+      { a value not folded (still an expression) is its own, never 0's }
+      2: if (CtANode[a] >= 0) and not CxtLiteralNode(CtANode[a]) then Result := Result + 'n' + CtIntS(CtANode[a])
+         else Result := Result + CtIntS(CtAVal[a]);
       3: Result := Result + CtIntS(CtADecl[a]);
       4: Result := Result + '(' + CxtArgsKeyS(CtAType[a]) + ')';
     end;
@@ -1839,7 +1848,7 @@ begin
   targs := CxtCompleteArgs(tmpl, targs);
   { by structure: S<TT<false, true>> written and S<UT<false>> (an alias
     for it) are one instance }
-  key := 'class:' + CxtArgsKeyS(CxtFlatArgs(targs));
+  key := 'class:' + CxtArgsKeyS(CxtFoldedArgs(targs));   { flat, values folded (`true` is 1) }
   for i := 0 to CxtSpecN - 1 do
     if (CxtSpecTmpl[i] = tmpl) and (CxtSpecKey[i] = key) then begin Result := CxtSpecDecl[i]; Exit; end;
   spec := CxtChooseSpec(tmpl, targs, sargs);
@@ -1953,9 +1962,17 @@ end;
 
 { CpSpecScopeHook: the inner scope of tm<args>'s instance, -1 when it has none }
 function CxtSpecScope(tm, args: Integer): Integer;
-var c: Integer; failed: Boolean;
+var c, i, a: Integer; failed: Boolean;
 begin
   Result := -1;
+  { a value argument that does not fold yet is value-dependent
+    (ic<bool, local> where local's initializer uses F): no instance now,
+    or it would be keyed by a value it does not have }
+  for i := 0 to CtListLen(args) - 1 do begin
+    a := CtListAt(args, i);
+    if (CtAKind[a] = 2) and (CtANode[a] >= 0) and not CxtLiteralNode(CtANode[a]) and
+       (CxtFoldArg(a) = a) then Exit;
+  end;
   failed := CxtSubstFailed;
   c := CxtInstantiateClass(tm, args);
   CxtSubstFailed := failed;

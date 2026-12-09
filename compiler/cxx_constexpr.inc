@@ -105,6 +105,9 @@ begin
 end;
 
 { sizeof and alignof of a type (LP64) }
+type TCxeLayout = function(cls: Integer): Boolean;
+var CxeLayoutHook: TCxeLayout = nil;   { cxx_abi_bridge's CxbLayout }
+
 function CxeSizeAlign(t: Integer; var size, align: Int64): Boolean;
 var u, d: Integer; es, ea: Int64;
 begin
@@ -135,6 +138,9 @@ begin
     end;
     ctkClass: begin
       d := CtTDecl[u];
+      { a class not laid out yet (sizeof(F) <= max_size folded while
+        parsing): its layout now, if it can be had }
+      if (CtDIVal[d] <= 0) and Assigned(CxeLayoutHook) then CxeLayoutHook(d);
       Result := CtDIVal[d] > 0;
       size := CtDIVal[d]; align := CtDAlign[d];
       if align <= 0 then align := 1;
@@ -198,6 +204,9 @@ begin
       constexpr bool c = sizeof(T) > 2) }
     else if (CxiInBody > 0) and (CxiCurScope >= 0) then Result := CtLookup(CxiCurScope, CtNStr[n]);
     if (Result < 0) and (CxtFoldScope >= 0) then Result := CtLookup(CxtFoldScope, CtNStr[n]);
+    { a class template's own static member as a template argument
+      (_Base_manager's integral_constant<bool, __stored_locally>) }
+    if (Result < 0) and (CxtCtxScope >= 0) then Result := CtLookup(CxtCtxScope, CtNStr[n]);
     Exit;
   end;
   c := -1;

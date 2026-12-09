@@ -411,6 +411,31 @@ begin
   Result := CxrBaseHasVirtual(d, '', -1, True);
 end;
 
+{ [class.dtor]/8: a trivial destructor is not user-provided, not virtual,
+  and every base's and data member's is trivial; a scalar's (and a
+  reference's) is trivial }
+function CxrTrivDtor(t: Integer): Boolean;
+var e, d, m, i: Integer;
+begin
+  Result := True;
+  if CtIsRef(t) then Exit;
+  e := CxrElem(t);
+  if CxrIsScalarish(e) then Exit;
+  d := CxrClass(e);
+  if d < 0 then begin Result := False; Exit; end;
+  Result := False;
+  if CxrHasVirtualDtor(d) then Exit;
+  m := CxrFirst(d);
+  while m >= 0 do begin
+    if (CxrSpecial(d, m) = 6) and (CxrUserProvided(m) or ((CtDFlags[m] and cdfDeleted) <> 0)) then Exit;
+    if CxrIsDataMember(m) and not CxrTrivDtor(CtDType[m]) then Exit;
+    m := CtDNextInScope[m];
+  end;
+  for i := 0 to CtListLen(CtDBases[d]) - 1 do
+    if not CxrTrivDtor(CtBType[CtListAt(CtDBases[d], i)]) then Exit;
+  Result := True;
+end;
+
 { [meta.rel]: is `To test() { return declval<From>(); }` well-formed? }
 function CxrConvertible(f, t: Integer): Boolean;
 var s: TCxoIcs; cat, fu: Integer;
@@ -778,6 +803,7 @@ begin
   else if e = '__is_standard_layout' then b := CxrStdLayout(t)
   else if e = '__is_trivial' then b := CxrTrivial(t)
   else if e = '__is_trivially_copyable' then b := CxrTrivCopyable(t)
+  else if e = '__has_trivial_destructor' then b := CxrTrivDtor(t)
   else if e = '__is_pod' then b := CxrTrivial(t) and CxrStdLayout(t)
   { by structure: two handles can name one specialization (an alias
     template's expansion beside the written template-id) }
