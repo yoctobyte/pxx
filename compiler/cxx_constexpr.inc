@@ -192,7 +192,12 @@ begin
   if CtNQual[n] = -1 then begin
     p := CxtValueParamNamed(CtNStr[n]);
     if p >= 0 then Result := p
-    else if CxeScope >= 0 then Result := CtLookup(CxeScope, CtNStr[n]);
+    else if CxeScope >= 0 then Result := CtLookup(CxeScope, CtNStr[n])
+    { a body being instantiated: a constexpr local of the pattern, its
+      initializer evaluated under the arguments (impl<c>::go with
+      constexpr bool c = sizeof(T) > 2) }
+    else if (CxiInBody > 0) and (CxiCurScope >= 0) then Result := CtLookup(CxiCurScope, CtNStr[n]);
+    if (Result < 0) and (CxtFoldScope >= 0) then Result := CtLookup(CxtFoldScope, CtNStr[n]);
     Exit;
   end;
   c := -1;
@@ -304,7 +309,12 @@ begin
       end;
       if (CtDBody[d] >= 0) and (((CtDFlags[d] and cdfConstexpr) <> 0) or
          (((CtTCv[CtDType[d]] and CtCvConst) <> 0) and CxeIntInfo(CtDType[d], bits, sg))) then begin
+        { its initializer's names are its own scope's (a static member
+          `= FLEXIBLE_PRECISION`, folded before sema analysed it) }
+        a := CxeScope;
+        if CtDScope[d] >= 0 then CxeScope := CtDScope[d];
         Result := CxeEval(CtDBody[d], v);
+        CxeScope := a;
         if Result then v := CxeWrap(v, CtDType[d]);
       end else
         Result := CxeFail(CtDName[d] + ' is not a constant');

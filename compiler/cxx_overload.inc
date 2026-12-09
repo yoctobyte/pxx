@@ -45,6 +45,7 @@ type
     QualTo: Integer;      { a pointer's final type after a qualification conversion (for the
                             subset rule), -1 if none }
     QualFrom: Integer;
+    BaseCv: Integer;      { a pointer conversion's target pointee cv (D* -> const B*) }
   end;
 
 type
@@ -61,7 +62,7 @@ var
 procedure CxoIcsClear(var s: TCxoIcs);
 begin
   s.Kind := cxcNone; s.Rank := 0; s.PtrToBool := False; s.Ambiguous := False;
-  s.UserDecl := -1; s.BaseFrom := -1; s.BaseTo := -1; s.BaseIsPtr := False;
+  s.UserDecl := -1; s.BaseFrom := -1; s.BaseTo := -1; s.BaseIsPtr := False; s.BaseCv := 0;
   s.RefBind := False; s.RefRvalue := False; s.RefLvalueFn := False; s.RefCv := 0;
   s.QualTo := -1; s.QualFrom := -1;
 end;
@@ -215,11 +216,11 @@ begin
     if CxoIsBuiltin(pt, ctbVoid) and (CtTKind[CtUnqual(pf)] <> ctkFunc) then begin
       s.Kind := cxcStandard; s.Rank := cxrConversion;
       s.BaseFrom := -2; s.BaseTo := -2;   { X* -> void*: ranks below any base conversion }
-      s.BaseIsPtr := True; Exit;
+      s.BaseIsPtr := True; s.BaseCv := CtTCv[pt]; Exit;
     end;
     if CxoIsClass(pf) and CxoIsClass(pt) and CxoIsBaseOf(CxoClassOf(pt), CxoClassOf(pf)) then begin
       s.Kind := cxcStandard; s.Rank := cxrConversion;
-      s.BaseFrom := CxoClassOf(pf); s.BaseTo := CxoClassOf(pt); s.BaseIsPtr := True; Exit;
+      s.BaseFrom := CxoClassOf(pf); s.BaseTo := CxoClassOf(pt); s.BaseIsPtr := True; s.BaseCv := CtTCv[pt]; Exit;
     end;
     Exit;
   end;
@@ -470,6 +471,13 @@ begin
     if a.BaseTo = -2 then begin Result := -1; Exit; end;
     if CxoIsBaseOf(b.BaseTo, a.BaseTo) then begin Result := 1; Exit; end;
     if CxoIsBaseOf(a.BaseTo, b.BaseTo) then begin Result := -1; Exit; end;
+  end;
+  { the same pointer conversion to differently qualified targets (D* to B*
+    and to const B*): the less qualified is better ([over.ics.rank]/3.2.6) }
+  if a.BaseIsPtr and b.BaseIsPtr and (a.BaseFrom = b.BaseFrom) and (a.BaseTo = b.BaseTo) and
+     (a.BaseCv <> b.BaseCv) then begin
+    if CxoCvLess(a.BaseCv, b.BaseCv) then begin Result := 1; Exit; end;
+    if CxoCvLess(b.BaseCv, a.BaseCv) then begin Result := -1; Exit; end;
   end;
   { qualification: a's target is less cv-qualified (same underlying type) }
   if (a.QualTo >= 0) and (b.QualTo >= 0) and (a.QualFrom = b.QualFrom) and (a.QualTo <> b.QualTo) then begin

@@ -59,6 +59,9 @@ var
     (__and_ : decltype(__and_fn<_Bn...>(0))) is resolved on its own, its
     names looked up from this (the pattern's) scope }
   CxiBaseScope: Integer = -1;
+  { >= 0: an unanalysed name in a folded template argument is looked up
+    from this scope (a specialization's FLEXIBLE_PRECISION) }
+  CxtFoldScope: Integer = -1;
   { the binding stack: parameter lists and their argument lists }
   CxtCtxN: Integer = 0;
   { the binding stack below this is hidden: a class instance's members see
@@ -294,7 +297,14 @@ begin
     { an alias template's specialization (true_type is
       __bool_constant<true>): the class it denotes }
     r := CxtSubstType(u);
-    if (r <> u) and (r >= 0) then Result := CxtClassOf(r);
+    { only progress is followed: substitution that left an alias
+      specialization (its arguments not all known) would come back here
+      forever (gcc's rtl-ssa, std::function) }
+    if r >= 0 then begin
+      r := CtUnqual(r);
+      if CtTKind[r] = ctkClass then Result := CtTDecl[r]
+      else if (CtTKind[r] = ctkSpecial) and (CxtAliasOf(CtTDecl[r]) < 0) then Result := CxtClassOf(r);
+    end;
   end;
 end;
 
@@ -1441,7 +1451,7 @@ begin
   end;
 end;
 
-function CxtChooseSpec(tmpl, targs: Integer; var sargs: Integer): Integer;
+function CxtChooseSpec0(tmpl, targs: Integer; var sargs: Integer): Integer;
 var sp, k, best, bestArgs, nBest, i: Integer; key: AnsiString; cand, candArgs: array of Integer;
 begin
   Result := -1; sargs := -1;
@@ -1483,6 +1493,18 @@ begin
     Result := -2; Exit;
   end;
   Result := best; sargs := bestArgs;
+end;
+
+{ the specialization tmpl<targs> uses. Names in the specializations'
+  arguments (binary_traits<T1, T2, FLEXIBLE_PRECISION, ...>) were never
+  analysed; they fold looked up from the template's scope }
+function CxtChooseSpec(tmpl, targs: Integer; var sargs: Integer): Integer;
+var saved: Integer;
+begin
+  saved := CxtFoldScope;
+  CxtFoldScope := CtDScope[tmpl];
+  Result := CxtChooseSpec0(tmpl, targs, sargs);
+  CxtFoldScope := saved;
 end;
 
 { the class instance of class template tmpl for targs, memoized. An
