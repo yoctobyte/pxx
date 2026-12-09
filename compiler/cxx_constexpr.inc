@@ -356,6 +356,23 @@ end;
   template argument's `_PCCP::template _ConstructiblePair<U1, U2>()` is
   folded before sema ever sees it. Its explicit template arguments are
   substituted, the specialization instantiated. -1 when it can't be. }
+{ can template d take n explicit arguments: no more than its parameters
+  (unless it ends in a pack), no fewer than those without defaults }
+function CxeTakesTArgs(d, n: Integer): Boolean;
+var ps, i, p, req: Integer; pack: Boolean;
+begin
+  ps := CxtParams(d);
+  req := 0;
+  pack := False;
+  for i := 0 to CtListLen(ps) - 1 do
+  begin
+    p := CtListAt(ps, i);
+    if (CtDFlags[p] and cdfPack) <> 0 then pack := True
+    else if not ((CtDBody[p] >= 0) or (CxtTypeDefault(p) >= 0)) then req := i + 1;
+  end;
+  Result := (n >= req) and (pack or (n <= CtListLen(ps)));
+end;
+
 function CxeCallee(n: Integer): Integer;
 var c, d, targs, s: Integer;
 begin
@@ -369,9 +386,22 @@ begin
     if CtNTArgs[c] < 0 then Exit;   { no deduction from the arguments here }
     targs := CxtSubstArgs(CtNTArgs[c]);
     if CxtArgsDependent(targs) then Exit;
-    s := CxtSpecialize(d, targs);
+    { overloaded templates (tuple's two __valid_args: <_Up> and <_, _,
+      _Tail...>): the first, newest first, that takes these arguments }
+    s := -1;
+    while (d >= 0) and (s < 0) do
+    begin
+      if (CtDKind[d] = cdkTemplate) and CxeTakesTArgs(d, CtListLen(targs)) then
+      begin
+        CxtSubstFailed := False;
+        s := CxtSpecialize(d, targs);
+        if CxtSubstFailed then s := -1;
+        CxtSubstFailed := False;
+        if (s >= 0) and not CxtInstantiateFunc(s) then s := -1;
+      end;
+      if s < 0 then d := CtDShadow[d];
+    end;
     if s < 0 then Exit;
-    if not CxtInstantiateFunc(s) then Exit;
     d := s;
   end;
   if CtDKind[d] <> cdkFunc then Exit;
