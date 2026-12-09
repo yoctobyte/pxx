@@ -346,19 +346,28 @@ begin
   end;
 end;
 
+{ the typedef an alias template stands for, or -1. A member template of
+  a class template instance is a clone whose CtDPattern is the member
+  template itself: look through it }
 function CxtAliasOf(tmpl: Integer): Integer;
+var p: Integer;
 begin
   Result := -1;
-  if (tmpl >= 0) and (CtDKind[tmpl] = cdkTemplate) and (CtDPattern[tmpl] >= 0) and
-     (CtDKind[CtDPattern[tmpl]] = cdkTypedef) then Result := CtDPattern[tmpl];
+  if (tmpl < 0) or (CtDKind[tmpl] <> cdkTemplate) then Exit;
+  p := CtDPattern[tmpl];
+  if (p >= 0) and (CtDKind[p] = cdkTemplate) then p := CtDPattern[p];
+  if (p >= 0) and (CtDKind[p] = cdkTypedef) then Result := p;
 end;
+
+function CxtPushEnclosing(s: Integer): Integer; forward;
 
 { typename Q::name (with targs: Q::template name<targs>) once Q is known:
   the member type, or a substitution failure }
 function CxtMemberType(q: Integer; const name: AnsiString; targs: Integer; t: Integer): Integer;
-var c, m, inst: Integer;
+var c, m, inst, pushed: Integer;
 begin
-  Result := t;
+  { on a failure: what is known, substituted (sema reports it) }
+  Result := CtTyDependent(q, name, targs);
   c := CxtClassOf(q);
   if c < 0 then begin
     CxtSubstFailed := True; CxtWhy := CtTypeStr(q) + ' is not a class'; Exit;
@@ -374,9 +383,12 @@ begin
     cdkTemplate: begin
       if targs < 0 then begin CxtSubstFailed := True; CxtWhy := name + ' needs template arguments'; Exit; end;
       if CxtAliasOf(m) >= 0 then begin
+        { the alias may name the enclosing instance's parameters too }
+        pushed := CxtPushEnclosing(CtDScope[m]);
         CxtPushCtx(CxtParams(m), targs);
         Result := CxtSubstType(CtDType[CxtAliasOf(m)]);
         CxtPopCtx;
+        while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
       end else begin
         inst := CxtInstantiateClass(m, targs);
         if inst >= 0 then Result := CtTyClass(inst) else Result := CtTySpecial(m, targs);
@@ -451,9 +463,11 @@ begin
   if (CtTKind[t] = ctkSpecial) and (CxtAliasOf(CtTDecl[t]) >= 0) then begin
     r := CxtSubstArgs(CtTList[t]);
     if CxtArgsDependent(r) or CxtDependent(CtTySpecial(CtTDecl[t], r)) then begin Result := CtTyCv(CtTySpecial(CtTDecl[t], r), CtTCv[t]); Exit; end;
+    a := CxtPushEnclosing(CtDScope[CtTDecl[t]]);
     CxtPushCtx(CxtParams(CtTDecl[t]), r);
     Result := CtTyCv(CxtSubstType(CtDType[CxtAliasOf(CtTDecl[t])]), CtTCv[t]);
     CxtPopCtx;
+    while a > 0 do begin CxtPopCtx; a := a - 1; end;
     Exit;
   end;
   if not CxtDependent(t) then Exit;
@@ -935,7 +949,6 @@ begin
   end;
 end;
 
-function CxtPushEnclosing(s: Integer): Integer; forward;
 
 { targs for tmpl as a specialization needs them: the defaults of missing
   trailing parameters filled in, value arguments folded and given their
@@ -1150,7 +1163,7 @@ end;
   primary pattern. Member function bodies are not instantiated
   (CxtInstantiate, on use). -1 when the choice is ambiguous (CxtWhy). }
 function CxtInstantiateClass(tmpl, targs: Integer): Integer;
-var key: AnsiString; i, pat, c, m, nm, l, nl, b, spec, sargs: Integer; params: Integer;
+var key: AnsiString; i, pat, c, m, nm, l, nl, b, spec, sargs, pushed: Integer; params: Integer;
     failed: Boolean;
 begin
   targs := CxtCompleteArgs(tmpl, targs);
@@ -1170,6 +1183,10 @@ begin
     Result := spec; Exit;
   end;
   pat := CtDPattern[tmpl];
+  { a member template of a class template instance: the clone's pattern is
+    the member template, whose pattern is the class; the enclosing
+    instance's arguments are in scope for its members }
+  if (pat >= 0) and (CtDKind[pat] = cdkTemplate) then pat := CtDPattern[pat];
   if spec >= 0 then pat := spec;   { the members come from the partial specialization }
   c := CtDeclScoped(CtDKind[pat], -1, CtDName[pat], CtDTok[pat], cskClass);
   CtDScope[c] := CtDScope[tmpl];
@@ -1189,6 +1206,7 @@ begin
   { an ill-formed member is not in a deduction's immediate context: it does
     not make the substitution that named the class fail }
   failed := CxtSubstFailed;
+  pushed := CxtPushEnclosing(CtDScope[tmpl]);
   if spec >= 0 then begin
     params := CtDTParams[spec]; CxtPushCtx(params, sargs);
   end else begin
@@ -1217,6 +1235,7 @@ begin
     end;
   end;
   CxtPopCtx;
+  while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
   CxtSubstFailed := failed;
 end;
 

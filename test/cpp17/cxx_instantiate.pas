@@ -268,6 +268,49 @@ begin
   WriteLn('mem-initializers:');
   Dump(CtNList[CtDBody[get]], 1, CtDInner[get]);
 
+  { template<class A> struct traits {
+      template<class U> struct rebind { typedef U *other; typedef A outer; };
+      template<class U> using ref = U &; };
+    template<class T, class A> struct VB {
+      typedef typename traits<A>::template rebind<T>::other ptr;
+      typedef typename traits<A>::template rebind<T>::outer out;
+      typedef typename traits<A>::template ref<T> rf; };
+    VB<int, char>: member templates of a class template instance, used
+    through typename Q::template name<args> (std::allocator_traits' rebind) }
+  tS := Tmpl('traits');
+  pT := TP(cdkTTypeParm, 'A', 0, False);
+  box := CtDeclScoped(cdkClass, CtDInner[tS], 'traits', 0, cskClass);
+  CtDPattern[tS] := box;
+  bscope := CtDInner[box];
+  tDef := CtDeclScoped(cdkTemplate, bscope, 'rebind', 0, cskTemplate);
+  pDT := CtDecl(cdkTTypeParm, CtDInner[tDef], 'U', 0); CtDIndex[pDT] := 0; CtDDepth[pDT] := 1;
+  def := CtDeclScoped(cdkClass, CtDInner[tDef], 'rebind', 0, cskClass);
+  CtDPattern[tDef] := def;
+  m := CtDecl(cdkTypedef, CtDInner[def], 'other', 0); CtDType[m] := CtTyPtr(CtTyTParam(pDT));
+  m := CtDecl(cdkTypedef, CtDInner[def], 'outer', 0); CtDType[m] := CtTyTParam(pT);
+  tDef := CtDeclScoped(cdkTemplate, bscope, 'ref', 0, cskTemplate);
+  pDT := CtDecl(cdkTTypeParm, CtDInner[tDef], 'U', 0); CtDIndex[pDT] := 0; CtDDepth[pDT] := 1;
+  m := CtDecl(cdkTypedef, CtDInner[tDef], 'ref', 0); CtDType[m] := CtTyLRef(CtTyTParam(pDT));
+  CtDPattern[tDef] := m;
+  x := tS;
+  tS := Tmpl('VB');
+  pT := TP(cdkTTypeParm, 'T', 0, False);
+  pN := TP(cdkTTypeParm, 'A', 1, False);
+  box := CtDeclScoped(cdkClass, CtDInner[tS], 'VB', 0, cskClass);
+  CtDPattern[tS] := box;
+  m := CtDecl(cdkTypedef, CtDInner[box], 'ptr', 0);
+  CtDType[m] := CtTyDependent(CtTySpecial(x, L([CtArg(1, CtTyTParam(pN), -1, -1, 0)])), 'rebind', L([CtArg(1, CtTyTParam(pT), -1, -1, 0)]));
+  CtDType[m] := CtTyDependent(CtDType[m], 'other', -1);
+  m := CtDecl(cdkTypedef, CtDInner[box], 'out', 0);
+  CtDType[m] := CtTyDependent(CtTyDependent(CtTySpecial(x, L([CtArg(1, CtTyTParam(pN), -1, -1, 0)])), 'rebind',
+    L([CtArg(1, CtTyTParam(pT), -1, -1, 0)])), 'outer', -1);
+  m := CtDecl(cdkTypedef, CtDInner[box], 'rf', 0);
+  CtDType[m] := CtTyDependent(CtTySpecial(x, L([CtArg(1, CtTyTParam(pN), -1, -1, 0)])), 'ref', L([CtArg(1, CtTyTParam(pT), -1, -1, 0)]));
+  inst := CxtInstantiateClass(tS, L([CtArg(1, i32, -1, -1, 0), CtArg(1, CtTBuiltin[ctbChar], -1, -1, 0)]));
+  WriteLn('== VB<int, char>');
+  m := CtSFirst[CtDInner[inst]];
+  while m >= 0 do begin WriteLn('typedef ', CtDName[m], ' : ', TyS(CtDType[m])); m := CtDNextInScope[m]; end;
+
   { a template without a definition }
   tS := Tmpl('decl_only');
   pT := TP(cdkTTypeParm, 'T', 0, False);

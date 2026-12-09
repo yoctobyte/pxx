@@ -59,5 +59,9 @@ mem-initializers:
   compound
     meminit first
       name v -> param int
+== VB<int, char>
+typedef ptr : ptr(int)
+typedef out : char
+typedef rf : ref(int)
 == decl_only<int>
 refused: decl_only has no definition to instantiate
