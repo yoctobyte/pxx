@@ -606,6 +606,7 @@ end;
 { cxx_lambda.inc (claude-pxx2) }
 function CxgLambda(n: Integer): AnsiString; forward;
 function CxgLambdaInto(n: Integer; const addr: AnsiString): AnsiString; forward;
+function CxgLambdaConv(d: Integer): Boolean; forward;   { a capture-less closure's conversion to a function pointer }
 
 function CxgInitInto(e: Integer; const addr: AnsiString; var s: AnsiString): Boolean;
 var x: Integer;
@@ -2619,6 +2620,7 @@ begin
     Inc(w);
     if CxsIsTemplated(d) then Continue;
     if (CtDKind[d] = cdkFunc) and (CtDBody[d] >= 0) then CxgFunction(d)
+    else if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfConv) <> 0) and CxgLambdaConv(d) then
     else if (CtDKind[d] = cdkVar) and (CtDScope[d] >= 0) and
             ((CtSKind[CtDScope[d]] = cskNamespace) or (CtSKind[CtDScope[d]] = cskClass)) then
       CxgGlobal(d);

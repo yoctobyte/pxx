@@ -26,8 +26,12 @@
   Fields are declared in capture order; capture k is initialised from
   CxlCapInit[k], an expression of the enclosing context.
 
-  Not yet: capture of *this by copy, conversion of a capture-less lambda to
-  a function pointer, generic (auto-parameter) lambdas, lambdas in templates.
+  A capture-less non-generic lambda converts to a pointer to function
+  (CxlAddConv, CxgLambdaConv): the conversion function returns a static
+  invoker that calls operator() on a closure of its own.
+
+  Not yet: capture of *this by copy, a generic lambda's conversion
+  (a conversion template).
   ============================================================================ }
 
 var
@@ -43,6 +47,9 @@ var
   CxlSigKey: array of AnsiString;  { (context, operator() parameters) seen ... }
   CxlSigCnt: array of Integer;     { ... and how many closures had them }
   CxlSigN: Integer = 0;
+  CxlConvD: array of Integer;      { a capture-less closure's conversion to a function pointer ... }
+  CxlConvOp: array of Integer;     { ... and that closure's operator() }
+  CxlConvN: Integer = 0;
 
 function CxlClosureOf(fn: Integer): Integer;
 var c: Integer;
@@ -255,6 +262,25 @@ begin
   else Result := CxsThisCls >= 0;
 end;
 
+{ operator R(*)(P...)() const of a capture-less closure }
+procedure CxlAddConv(cls, op, tok: Integer);
+var ft, pt, d: Integer;
+begin
+  ft := CtDType[op];
+  pt := CtTyPtr(CtTyFunc(CtTSub[ft], CtTList[ft], CtTFlags[ft], 0, 0));
+  d := CtDecl(cdkFunc, CtDInner[cls], 'operator ' + CtTypeStr(pt), tok);
+  CtDType[d] := CtTyFunc(pt, -1, 0, CtTCv[ft], 0);
+  CtDFlags[d] := CtDFlags[d] or cdfConv or cdfImplicit or cdfInline;
+  if CxlConvN >= Length(CxlConvD) then
+  begin
+    SetLength(CxlConvD, CxlConvN + 64);
+    SetLength(CxlConvOp, CxlConvN + 64);
+  end;
+  CxlConvD[CxlConvN] := d;
+  CxlConvOp[CxlConvN] := op;
+  Inc(CxlConvN);
+end;
+
 procedure CxsLambda(n: Integer);
 var cls, op, fn, cap, d, k, t, first, init, saveFn, saveCls, saveCv, saveScope, ics, v: Integer;
     byRef, thisDone: Boolean;
@@ -336,6 +362,9 @@ begin
     CxsFunction(op);
     CxsFn := saveFn; CxsThisCls := saveCls; CxsThisCv := saveCv; CxsScope := saveScope;
   end;
+  { a capture-less non-generic lambda converts to a pointer to function:
+    a conversion function of the closure, emitted with a static invoker }
+  if (fn = op) and (CtNIVal[n] = 0) and (CtNKid[n] < 0) then CxlAddConv(cls, op, CtNTok[n]);
   { the initializers of the captured locals, in the enclosing context }
   for k := first to CxlCapN - 1 do
     if (CxlCapCls[k] = cls) and (CxlCapD[k] >= 0) and not CxlCapPre[k] then CxsExpr(CxlCapInit[k]);
@@ -394,4 +423,58 @@ var t: AnsiString;
 begin
   t := CxgObjTemp(CtTyClass(CtNDecl[n]));
   Result := '(' + CxgLambdaInto(n, '&' + t) + ', ' + t + ')';
+end;
+
+{ the conversion function d of a capture-less closure, if it is one: its
+  definition and its invoker }
+function CxgLambdaConv(d: Integer): Boolean;
+var i, op, cls, p: Integer; inv, sig, thisp, call, head, tag: AnsiString; sret: Boolean;
+begin
+  Result := False;
+  op := -1;
+  for i := 0 to CxlConvN - 1 do
+    if CxlConvD[i] = d then op := CxlConvOp[i];
+  if op < 0 then Exit;
+  Result := True;
+  cls := CxsMemberScopeClass(op);
+  CxgNeedStruct(cls);
+  tag := CxgTag(cls);
+  inv := 'cxinv_' + tag;
+  { the invoker: operator()'s signature without this }
+  thisp := CxgDeclarator(CtTyPtr(CtTyClass(cls)), 'this');
+  sig := CxgSignature(op, inv, True);
+  if Pos(thisp + ', ', sig) > 0 then
+    Delete(sig, Pos(thisp + ', ', sig), Length(thisp) + 2)
+  else if Pos(', ' + thisp, sig) > 0 then
+    Delete(sig, Pos(', ' + thisp, sig), Length(thisp) + 2)
+  else if Pos(thisp, sig) > 0 then
+  begin
+    i := Pos(thisp, sig);
+    Delete(sig, i, Length(thisp));
+    Insert('void', sig, i);
+  end;
+  CxgNeedProto(op, '');
+  sret := not CtIsRef(CtTSub[CtDType[op]]) and CxgByRef(CtTSub[CtDType[op]]);
+  call := CxgFnName(op, '') + '(';
+  if sret then call := call + 'cxret, ';
+  call := call + '&cxc';
+  if CtDInner[op] >= 0 then
+  begin
+    p := CtSFirst[CtDInner[op]];
+    while p >= 0 do
+    begin
+      if CtDKind[p] = cdkParam then call := call + ', ' + CxgLocalName(p);
+      p := CtDNextInScope[p];
+    end;
+  end;
+  call := call + ')';
+  if sret or CxsIsVoid(CtTSub[CtDType[op]]) then call := '  ' + call + ';' + #10 + '  return;' + #10
+  else call := '  return ' + call + ';' + #10;
+  CxgProtos := CxgProtos + 'static ' + sig + ';' + #10;
+  CxgFuncs := CxgFuncs + 'static ' + sig + #10 + '{' + #10 + '  struct ' + tag + ' cxc;' + #10 + call + '}' + #10;
+  { the conversion function }
+  head := CxgStorage(d);
+  if head = 'extern ' then head := '';
+  CxgFuncs := CxgFuncs + head + CxgSignature(d, CxgFnName(d, ''), True) + #10 + '{' + #10 +
+              '  (void)this;' + #10 + '  return ' + inv + ';' + #10 + '}' + #10;
 end;

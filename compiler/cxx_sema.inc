@@ -1718,6 +1718,9 @@ begin
   begin
     { - + ~ : the promoted operand }
     CxsDecay(a);
+    { a class operand (no operator found): through its conversion function,
+      `+[]{...}` the function pointer of a capture-less lambda }
+    if CxsIsClassT(CtUnqual(CtNType[a])) then CxsClassToScalar(a, CtTBuiltin[ctbInt]);
     if CxsIsScalarArith(CtNType[a]) then
     begin
       t := CxsPromote(CtNType[a]);
