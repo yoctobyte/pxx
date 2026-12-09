@@ -776,6 +776,18 @@ begin
       end;
     cdkFunc, cdkTemplate:
       begin
+        if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkVar) then
+        begin
+          { a variable template: `is_integral_v<T>` names its specialization }
+          if CtNTArgs[n] < 0 then CxsError(n, 'the variable template `' + name + '` needs template arguments');
+          d := CxtSpecialize(d, CtNTArgs[n]);
+          CtDType[d] := CxsResolveT(CtDType[d]);
+          CxsMarkUsed(d);
+          CtNDecl[n] := d;
+          CtNType[n] := CtDType[d];
+          CtNCat[n] := ccLvalue;
+          Exit;
+        end;
         if not CxsIsFuncLike(d) then CxsError(n, '`' + name + '` is a template, not a value');
         CtNDecl[n] := d;
         CtNList[n] := CxsOverloadSet(d);
@@ -2648,14 +2660,29 @@ begin
   CxsFn := saveFn; CxsThisCls := saveCls; CxsThisCv := saveCv; CxsScope := saveScope;
 end;
 
+{ is d inside a template (so analysed only per instance)? An explicit
+  specialization's `template <>` scope declares no parameters and does not
+  count: `template <> struct isi<int> { static constexpr bool value = true; };`
+  is an ordinary class, and its members are emitted }
 function CxsIsTemplated(d: Integer): Boolean;
-var s: Integer;
+var s, p: Integer; hasParam: Boolean;
 begin
   Result := False;
   s := CtDScope[d];
   while s >= 0 do
   begin
-    if CtSKind[s] = cskTemplate then begin Result := True; Exit; end;
+    if CtSKind[s] = cskTemplate then
+    begin
+      hasParam := False;
+      p := CtSFirst[s];
+      while (p >= 0) and not hasParam do
+      begin
+        if (CtDKind[p] = cdkTTypeParm) or (CtDKind[p] = cdkTValueParm) or (CtDKind[p] = cdkTTmplParm) then
+          hasParam := True;
+        p := CtDNextInScope[p];
+      end;
+      if hasParam then begin Result := True; Exit; end;
+    end;
     s := CtSParent[s];
   end;
 end;

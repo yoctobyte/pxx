@@ -20521,7 +20521,7 @@ test-core: $(COMPILER)
 	@if [ -d /usr/include/c++/15 ] && command -v g++ > /dev/null; then \
 	  for t in cpp_static_namespace cpp_classes_basic cpp_multiple_inheritance cpp_object_arrays cpp_copy_ctor \
 	           cpp_conversion_operators cpp_operators cpp_function_templates cpp_modern_basics \
-	           cpp_range_for_containers cpp_class_templates cpp17/lib_exceptions cpp17/glibc_streams cpp17/member_types cpp17/auto_return cpp17/unused_classes cpp17/extern_template cpp17/out_of_line_members cpp17/move_only cpp17/functional_casts cpp17/static_members cpp17/alias_member_template; do \
+	           cpp_range_for_containers cpp_class_templates cpp17/lib_exceptions cpp17/glibc_streams cpp17/member_types cpp17/auto_return cpp17/unused_classes cpp17/extern_template cpp17/out_of_line_members cpp17/move_only cpp17/functional_casts cpp17/static_members cpp17/alias_member_template cpp17/variable_templates; do \
 	    n=$${t##*/}; \
 	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
@@ -24374,6 +24374,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/cfloat_global_array_implicit_len_b38626; tools/expect_same.sh cfloat_global_array_implicit_len_b38626-rc "$$?" "42"
 	./$(COMPILER) test/cglobal_double_init_arith_b353.c $(TESTTMP)/cglobal_double_init_arith_b35326
 	$(TESTTMP)/cglobal_double_init_arith_b35326; tools/expect_same.sh cglobal_double_init_arith_b35326-rc "$$?" "42"
+	./$(COMPILER) test/cglobal_double_init_casts.c $(TESTTMP)/cglobal_double_init_casts26
+	$(TESTTMP)/cglobal_double_init_casts26; tools/expect_same.sh cglobal_double_init_casts26-rc "$$?" "42"
 	./$(COMPILER) test/cint_mod_unsigned_b360.c $(TESTTMP)/cint_mod_unsigned_b36026
 	$(TESTTMP)/cint_mod_unsigned_b36026; tools/expect_same.sh cint_mod_unsigned_b36026-rc "$$?" "42"
 	./$(COMPILER) test/cnested_struct_deep_redef_b354.c $(TESTTMP)/cnested_struct_deep_redef_b35426

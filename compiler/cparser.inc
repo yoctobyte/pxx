@@ -420,6 +420,7 @@ function CTryParseStaticAssert: Boolean; forward;
 function CEvalConstFloatExpr: Double; forward;
 function CEvalConstFloatPrimary: Double; forward;
 function CConstFloatGroupAt(k: Integer): Boolean; forward;
+function CConstInitHasFloat(k: Integer): Boolean; forward;
 function CBraceTopLevelInitCountAt(openIdx: Integer): Integer; forward;
 function CInitCountRecordArrayAt(openIdx, recId: Integer): Integer; forward;
 procedure CSkipCInitElement; forward;
@@ -18737,7 +18738,12 @@ begin
           (`double x = 100;`). Fold with CEvalConstExpr; for a float target,
           reinterpret the integer value as its IEEE-754 double bits (the value
           lowering then narrows a tySingle slot). }
-        if TypeIsFloat(baseTk) then
+        if TypeIsFloat(baseTk) and not CConstInitHasFloat(TokPos - 1) then
+        begin
+          dvv := CEvalConstExpr;       { integer arithmetic, converted }
+          Move(dvv, initV, 8);
+        end
+        else if TypeIsFloat(baseTk) then
         begin
           dvv := CEvalConstFloatExpr;  { fold in Double (float leaves + arithmetic) }
           Move(dvv, initV, 8);         { IEEE-754 bits of the folded value }
@@ -25783,9 +25789,34 @@ begin
     case Tokens[k].Kind of
       tkLParen: Inc(depth);
       tkRParen: begin Dec(depth); if depth = 0 then begin Result := sawFloat; Exit; end; end;
-      tkFloat: sawFloat := True;
+      { a cast to float or double makes its operand a float leaf:
+        `((double)(3)) / ((double)(2))` is 1.5, which the integer folder made 1
+        (the C++ frontend emits such casts) }
+      tkFloat, tkCFloat, tkCDouble: sawFloat := True;
       tkInteger, tkPlus, tkMinus, tkStar, tkSlash, tkShl, tkShr: ;
     else Exit;
+    end;
+    Inc(k);
+  end;
+end;
+
+{ does the initializer from token k to its end (a comma, semicolon or closing brace at depth 0) have
+  a float leaf (a float literal, or a cast to float/double)? Without one it
+  is integer arithmetic converted at the end: `double d = 3 / 2;` is 1 }
+function CConstInitHasFloat(k: Integer): Boolean;
+var depth: Integer;
+begin
+  Result := False;
+  depth := 0;
+  while (k >= 0) and (k < TokCount) do
+  begin
+    case Tokens[k].Kind of
+      tkLParen, tkLBrack, tkBegin: Inc(depth);
+      tkRParen, tkRBrack: Dec(depth);
+      tkEnd: begin if depth = 0 then Exit; Dec(depth); end;
+      tkComma, tkSemicolon: if depth = 0 then Exit;
+      tkFloat, tkCFloat, tkCDouble: begin Result := True; Exit; end;
+      tkEOF: Exit;
     end;
     Inc(k);
   end;

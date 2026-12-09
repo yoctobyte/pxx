@@ -2421,8 +2421,68 @@ begin
   CxsFn := saveFn;
 end;
 
+{ an initializer C accepts at file scope: literals, and operators,
+  casts and conditionals over them; a function's or a global's address.
+  Reading a variable is not one (the C frontend took `int g = S::value;` as 0) }
+function CxgIsCConst(n: Integer): Boolean;
+var k, d: Integer;
+begin
+  Result := True;
+  if n < 0 then Exit;
+  case CtNKind[n] of
+    cnkIntLit, cnkFloatLit, cnkStrLit, cnkBoolLit, cnkCharLit, cnkSizeof, cnkInitList: Exit;
+    cnkCast:
+      begin
+        if CtNA[n] >= 0 then Result := CxgIsCConst(CtNA[n])
+        else begin
+          k := CtNKid[n];
+          while (k >= 0) and Result do begin Result := CxgIsCConst(k); k := CtNNext[k]; end;
+        end;
+        Exit;
+      end;
+    cnkUnary:
+      begin
+        if CtNOp[n] = '&' then
+        begin
+          { the address of a global or a function }
+          k := CtNA[n];
+          Result := (k >= 0) and (CtNKind[k] = cnkName) and (CtNDecl[k] >= 0) and
+                    ((CtDKind[CtNDecl[k]] = cdkFunc) or (CtDKind[CtNDecl[k]] = cdkVar));
+          if Result and (CtDKind[CtNDecl[k]] = cdkVar) and (CtDScope[CtNDecl[k]] >= 0) then
+            Result := (CtSKind[CtDScope[CtNDecl[k]]] = cskNamespace) or (CtSKind[CtDScope[CtNDecl[k]]] = cskClass);
+          Exit;
+        end;
+        Result := ((CtNOp[n] = '-') or (CtNOp[n] = '+') or (CtNOp[n] = '!') or (CtNOp[n] = '~')) and
+                  (CtNDecl[n] < 0) and CxgIsCConst(CtNA[n]);
+        Exit;
+      end;
+    cnkBinary:
+      begin
+        { not an assignment, a comma, or an overloaded operator }
+        k := Length(CtNOp[n]);
+        Result := (CtNDecl[n] < 0) and (CtNOp[n] <> ',') and
+                  not ((k >= 1) and (CtNOp[n][k] = '=') and (CtNOp[n] <> '==') and (CtNOp[n] <> '!=') and
+                       (CtNOp[n] <> '<=') and (CtNOp[n] <> '>=')) and
+                  CxgIsCConst(CtNA[n]) and CxgIsCConst(CtNB[n]);
+        Exit;
+      end;
+    cnkCond:
+      begin
+        Result := CxgIsCConst(CtNA[n]) and CxgIsCConst(CtNB[n]) and CxgIsCConst(CtNC[n]);
+        Exit;
+      end;
+    cnkName:
+      begin
+        d := CtNDecl[n];
+        Result := (d >= 0) and ((CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkEnumerator));
+        Exit;
+      end;
+  end;
+  Result := False;
+end;
+
 procedure CxgGlobal(d: Integer);
-var t, i, cls: Integer; nm, st, saveBody, saveTemps, ini: AnsiString;
+var t, i, cls: Integer; nm, st, saveBody, saveTemps, ini: AnsiString; v: Int64;
 begin
   t := CtDType[d];
   i := CtDBody[d];
@@ -2452,10 +2512,18 @@ begin
     end;
   end;
   cls := CxsClassOf(CtUnqual(t));
-  if (i >= 0) and ((CtNKind[i] = cnkConstruct) or CtIsRef(t) or
-     ((CtNKind[i] <> cnkIntLit) and (CtNKind[i] <> cnkFloatLit) and (CtNKind[i] <> cnkStrLit) and
-      (CtNKind[i] <> cnkInitList) and (CtNKind[i] <> cnkCast) and (CtNKind[i] <> cnkBoolLit) and
-      (CtNKind[i] <> cnkCharLit) and (CtNKind[i] <> cnkUnary))) then
+  { an integral constant: its value (`int g = S::value;`,
+    `constexpr bool is_integral_v<long> = is_integral<long>::value;`) }
+  if (i >= 0) and not CtIsRef(t) and (CtNKind[i] <> cnkConstruct) and
+     (CtIsIntegral(CtUnqual(t)) or (CtTKind[CtUnqual(t)] = ctkEnum)) and
+     not CxgIsCConst(i) and CxeEval(i, v) then
+  begin
+    if v = Low(Int64) then ini := '(-9223372036854775807LL - 1)'
+    else ini := CtIntS(v) + 'LL';
+    CxgGlobals := CxgGlobals + st + CxgDeclarator(t, nm) + ' = ' + ini + ';' + #10;
+    Exit;
+  end;
+  if (i >= 0) and ((CtNKind[i] = cnkConstruct) or CtIsRef(t) or not CxgIsCConst(i)) then
   begin
     { dynamic initialization: in the init function }
     CxgGlobals := CxgGlobals + st + CxgDeclarator(t, nm) + ';' + #10;

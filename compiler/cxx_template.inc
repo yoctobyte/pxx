@@ -1949,6 +1949,25 @@ begin
   tmpl := -1;
   pat := CtDPattern[spec];
   if pat < 0 then begin CxtWhy := 'not an instance'; Exit; end;
+  if (CtDKind[spec] = cdkVar) and (CtDKind[pat] = cdkTemplate) then begin
+    { a variable template's specialization (is_integral_v<long>): the
+      pattern's initializer under the arguments }
+    tmpl := pat;
+    pat := CtDPattern[tmpl];
+    if (pat < 0) or (CtDKind[pat] <> cdkVar) or (CtDBody[pat] < 0) then Exit;
+    pushed := CxtPushEnclosing(CtDScope[tmpl]);
+    CxtPushCtx(CxtParams(tmpl), CtDTArgs[spec]);
+    Inc(pushed);
+    CxiOldPS := -1; CxiNewPS := -1; CxiSpec := spec;
+    SetLength(CxiNodeMap, 0); SetLength(CxiScopeMap, 0); SetLength(CxiDeclMap, 0);
+    CxiPackN := 0;
+    CxtPackIdx := -1;
+    CxiCurScope := CtDScope[pat];
+    CtDBody[spec] := CxiNode(CtDBody[pat]);
+    while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
+    Result := True;
+    Exit;
+  end;
   if CtDKind[spec] = cdkVar then begin
     if CtDKind[pat] <> cdkVar then Exit;   { not a static data member: not here }
     { a static data member of a class template instance: its in-class
