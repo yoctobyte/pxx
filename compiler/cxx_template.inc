@@ -766,6 +766,18 @@ begin
     end;
 end;
 
+{ the type parameter of the binding stack named name, or -1 }
+function CxtTypeParamNamed(const name: AnsiString): Integer;
+var c, i, q: Integer;
+begin
+  Result := -1;
+  for c := CxtCtxN - 1 downto CxtCtxBase do
+    for i := 0 to CtListLen(CxtCtxParams[c]) - 1 do begin
+      q := CtListAt(CxtCtxParams[c], i);
+      if (CtDKind[q] = cdkTTypeParm) and (CtDName[q] = name) then begin Result := q; Exit; end;
+    end;
+end;
+
 { a template argument list under the context. A pack expansion expands:
   a type pattern P... once per element of the pack P mentions (Ts...,
   Ts*..., Box<Ts>...), and `Ns...` for a pack of non-type parameters to
@@ -802,6 +814,9 @@ begin
       if (CtNKind[e] = cnkPackExpand) and (CtNA[e] >= 0) and (CtNKind[CtNA[e]] = cnkName) and
          (CtNQual[CtNA[e]] = -1) then begin
         p := CxtValueParamNamed(CtNStr[CtNA[e]]);
+        { a type pack written where an expression could stand
+          (_S_test<_Functor, _ArgTypes...>(0)) }
+        if p < 0 then p := CxtTypeParamNamed(CtNStr[CtNA[e]]);
         if p >= 0 then begin
           b := CxtBound(p);
           if (b >= 0) and (CtAKind[b] = 4) then begin
@@ -2097,6 +2112,13 @@ begin
       end;
     end;
   end;
+  { a name's explicit template arguments: declval<_Args>()... }
+  if (Result < 0) and (CtNTArgs[n] >= 0) then
+    for k := 0 to CtListLen(CtNTArgs[n]) - 1 do begin
+      a := CtListAt(CtNTArgs[n], k);
+      if (Result < 0) and (CtAKind[a] = 1) and (CtAType[a] >= 0) and (CtTKind[CtAType[a]] <> ctkPack) then
+        Result := CxtTypePackLen(CtAType[a]);
+    end;
   if Result < 0 then Result := CxiNodePackLen(CtNA[n]);
   if Result < 0 then Result := CxiNodePackLen(CtNB[n]);
   if Result < 0 then Result := CxiNodePackLen(CtNC[n]);

@@ -1519,6 +1519,7 @@ begin
   else if CxsHasUserCtor(cls) then
   begin
     CtNDecl[n] := CxsResolveOrDie(n, CxsCtorSet(cls), args, -1, -1, CtDName[cls]);
+    if CtNDecl[n] < 0 then Exit;   { a failed SFINAE probe }
     CxsCallArgs(n, CtNDecl[n], 0);
   end
   else if CtListLen(args) = 1 then
@@ -1580,6 +1581,7 @@ begin
         if (CxsMemberScopeClass(CxsTarget(f)) >= 0) and (CxsThisCls >= 0) then
           obj := CxsThisObj(CtNTok[callee]);
         f := CxsResolveOrDie(n, cands, args, obj, CtNTArgs[callee], name);
+        if f < 0 then Exit;   { a failed SFINAE probe }
         CtNDecl[n] := f;
         CtNDecl[callee] := f;
         CtNType[callee] := CtDType[f];
@@ -1609,6 +1611,7 @@ begin
         f := CxsResolveOrDie(n, CtNList[callee], args, obj, CtNTArgs[callee], CtNStr[callee])
       else
         f := CxsResolveOrDie(n, CtNList[callee], args, -1, CtNTArgs[callee], CtNStr[callee]);
+      if f < 0 then Exit;   { a failed SFINAE probe }
       CtNDecl[n] := f;
       CtNDecl[callee] := f;
       CtNType[callee] := CtDType[f];
@@ -1627,6 +1630,7 @@ begin
     f := CpLookupIn(CtDInner[cls], 'operator()');
     if f < 0 then begin CxsError(n, 'the called object has no operator()'); Exit; end;
     f := CxsResolveOrDie(n, CxsOverloadSet(f), args, callee, -1, 'operator()');
+    if f < 0 then Exit;   { a failed SFINAE probe }
     m := CtNode(cnkMember, CtNTok[callee]);
     CxsSetDone(m);
     CxsMakeMember(m, callee, f);
