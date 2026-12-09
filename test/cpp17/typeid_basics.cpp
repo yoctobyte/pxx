@@ -2,7 +2,8 @@
 // (through the vptr for a polymorphic glvalue), compared with ==, and the
 // &typeid(T) that std::function's manager stores. The objects are the
 // Itanium ones the exception runtime uses, so they compare equal to
-// libstdc++'s.
+// libstdc++'s. Function types too: std::function's manager asks
+// typeid(_Functor) of a plain function pointer.
 #include <stdio.h>
 #include <string.h>
 #include <typeinfo>
@@ -12,6 +13,7 @@ struct Plain { int p; };
 enum Color { RED, GREEN };
 static int calls = 0;
 static Plain make() { ++calls; return Plain{3}; }
+static int twice(int x) { return 2 * x; }
 int main() {
   Derived d;
   Base &br = d;
@@ -24,5 +26,6 @@ int main() {
   printf("%s %s %s\n", typeid(int).name(), typeid(Derived).name(), typeid(br).name());
   printf("%d\n", (int)strcmp(typeid(Plain *).name(), "P5Plain"));
   printf("%d\n", typeid(void) == typeid(void));
+  printf("%s %s %d\n", typeid(twice).name(), typeid(&twice).name(), typeid(int (*)(int)) == typeid(&twice));
   return 0;
 }

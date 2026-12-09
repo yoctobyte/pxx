@@ -129,6 +129,14 @@ begin
           sym + ' = { &_ZTVN10__cxxabiv119__pointer_type_infoE[2], ' + CxgStrLit(Copy(sym, 5, MaxInt)) +
           ', ' + CtIntS(flags) + ', ' + pti + ' };' + #10;
       end;
+    ctkFunc:
+      begin
+        { __function_type_info adds nothing to type_info: std::function's
+          manager asks typeid(_Functor) of a plain function pointer }
+        CxgStdExtern('extern void *_ZTVN10__cxxabiv120__function_type_infoE[];', 'ti-func');
+        CxgGlobals := CxgGlobals + 'static struct { void *vp; char *name; } ' + sym +
+          ' = { &_ZTVN10__cxxabiv120__function_type_infoE[2], ' + CxgStrLit(Copy(sym, 5, MaxInt)) + ' };' + #10;
+      end;
   else
     CxsError(-1, 'C++: no type_info yet for this kind of thrown or caught type');
   end;
