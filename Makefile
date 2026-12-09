@@ -20521,7 +20521,7 @@ test-core: $(COMPILER)
 	@if [ -d /usr/include/c++/15 ] && command -v g++ > /dev/null; then \
 	  for t in cpp_static_namespace cpp_classes_basic cpp_multiple_inheritance cpp_object_arrays cpp_copy_ctor \
 	           cpp_conversion_operators cpp_operators cpp_function_templates cpp_modern_basics \
-	           cpp_range_for_containers cpp17/lib_exceptions; do \
+	           cpp_range_for_containers cpp_class_templates cpp17/lib_exceptions; do \
 	    n=$${t##*/}; \
 	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
