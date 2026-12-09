@@ -19,9 +19,9 @@ static struct { const void *vptr; const char *name; const void *base; } ti_B;
 
 static void init_typeinfo(void)
 {
-  ti_A.vptr = _ZTVN10__cxxabiv117__class_type_infoE + 16;
+  ti_A.vptr = &_ZTVN10__cxxabiv117__class_type_infoE[2];
   ti_A.name = "1A";
-  ti_B.vptr = _ZTVN10__cxxabiv120__si_class_type_infoE + 16;
+  ti_B.vptr = &_ZTVN10__cxxabiv120__si_class_type_infoE[2];
   ti_B.name = "1B";
   ti_B.base = &ti_A;
 }

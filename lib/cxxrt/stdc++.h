@@ -9,18 +9,26 @@
 #ifndef PXX_CXXRT_STDCXX_H
 #define PXX_CXXRT_STDCXX_H 1
 
+#ifndef PXX_CXXRT_FREESTANDING
 #include <stddef.h>
+#endif
 
 /* std::exception and its library-defined subclasses: vtables (the object's
    vptr is vtable + 16, past offset-to-top and the type_info pointer),
    type_info objects, constructors from const char *, destructors. */
 extern char _ZTISt9exception[];
-extern char _ZTVSt9bad_alloc[], _ZTISt9bad_alloc[];
-extern char _ZTVSt20bad_array_new_length[], _ZTISt20bad_array_new_length[];
-extern char _ZTVSt8bad_cast[], _ZTISt8bad_cast[];
-extern char _ZTVSt10bad_typeid[], _ZTISt10bad_typeid[];
-extern char _ZTVSt17bad_function_call[], _ZTISt17bad_function_call[];
-extern char _ZTVSt13bad_exception[], _ZTISt13bad_exception[];
+extern char _ZTISt9bad_alloc[];
+extern void *_ZTVSt9bad_alloc[];
+extern char _ZTISt20bad_array_new_length[];
+extern void *_ZTVSt20bad_array_new_length[];
+extern char _ZTISt8bad_cast[];
+extern void *_ZTVSt8bad_cast[];
+extern char _ZTISt10bad_typeid[];
+extern void *_ZTVSt10bad_typeid[];
+extern char _ZTISt17bad_function_call[];
+extern void *_ZTVSt17bad_function_call[];
+extern char _ZTISt13bad_exception[];
+extern void *_ZTVSt13bad_exception[];
 extern char _ZTISt11logic_error[], _ZTISt12domain_error[], _ZTISt16invalid_argument[],
             _ZTISt12length_error[], _ZTISt12out_of_range[];
 extern char _ZTISt13runtime_error[], _ZTISt11range_error[], _ZTISt14overflow_error[],
@@ -55,8 +63,18 @@ extern void _ZNSt15underflow_errorD1Ev(void *);
 /* The vtables a program's own type_info objects point at (vptr = vtable +
    16): a class with no base, one with a single public non-virtual base at
    offset 0. And the library's type_info for int and const char *. */
-extern char _ZTVN10__cxxabiv117__class_type_infoE[];
-extern char _ZTVN10__cxxabiv120__si_class_type_infoE[];
+extern void *_ZTVN10__cxxabiv117__class_type_infoE[];
+extern void *_ZTVN10__cxxabiv120__si_class_type_infoE[];
+/* ...and the rest of the Itanium type_info classes, for the objects the
+   C++17 frontend emits: several or virtual bases, enums, arrays, functions,
+   pointers (to a class: the library defines _ZTI only for fundamentals and
+   pointers to them) and pointers to members. */
+extern void *_ZTVN10__cxxabiv121__vmi_class_type_infoE[];
+extern void *_ZTVN10__cxxabiv116__enum_type_infoE[];
+extern void *_ZTVN10__cxxabiv117__array_type_infoE[];
+extern void *_ZTVN10__cxxabiv120__function_type_infoE[];
+extern void *_ZTVN10__cxxabiv119__pointer_type_infoE[];
+extern void *_ZTVN10__cxxabiv129__pointer_to_member_type_infoE[];
 extern char _ZTIi[], _ZTIPKc[];
 
 /* std::error_code is { int value; const std::error_category *cat; }, 16
@@ -72,7 +90,7 @@ extern const void *_ZNSt3_V216generic_categoryEv(void);
 extern const void *_ZSt17iostream_categoryv(void);
 extern char _ZTINSt8ios_base7failureB5cxx11E[], _ZTISt12system_error[], _ZTISt12future_error[],
             _ZTISt11regex_error[];
-extern char _ZTVSt12system_error[], _ZTVSt12future_error[];
+extern void *_ZTVSt12system_error[], *_ZTVSt12future_error[];
 /* std::ios_base::failure::failure(const char *, const std::error_code &) */
 extern void _ZNSt8ios_base7failureB5cxx11C1EPKcRKSt10error_code(void *, const char *,
                                                                 const struct pxx_cxx_error_code *);

@@ -3094,6 +3094,14 @@ begin
     begin
       Inc(i);   { pxx emits no .eh_frame }
     end
+    else if (option = '-fno-exceptions') or (option = '-fexceptions') then
+    begin
+      { C++ (--cxx17): with exceptions, every local with a destructor is
+        registered with lib/cxxrt and try/throw are lowered onto it; gcc
+        itself builds with -fno-exceptions, where none of that is wanted }
+      CxxNoExceptions := option = '-fno-exceptions';
+      Inc(i);
+    end
     else if (option = '-fno-builtin') or (Copy(option, 1, 13) = '-fno-builtin-') then
     begin
       { pxx substitutes nothing for a call by its library NAME: memcpy(),
@@ -4424,7 +4432,8 @@ begin
     end;
     if isCpp and Cxx17 then
     begin
-      {$ifndef PXX_NO_CFRONT}CxxParse17(Source, inFile); CxsAnalyze; Source := CxgEmit;{$endif}
+      {$ifndef PXX_NO_CFRONT}CxxParse17(Source, inFile); CxsAnalyze; CxgEhEnabled := not CxxNoExceptions;
+       Source := CxgEmit; CxgEhAddRuntime(Source);{$endif}
     end
     else if isCpp then CxxLowerToC(Source, inFile);
     if FreestandingMode then CAddFreestandingBuiltins(Source)

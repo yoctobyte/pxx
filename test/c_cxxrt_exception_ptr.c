@@ -19,7 +19,7 @@ int main(void)
 {
   exception_ptr p = 0;
   void *adj;
-  ti_Counted.vptr = _ZTVN10__cxxabiv117__class_type_infoE + 16;
+  ti_Counted.vptr = &_ZTVN10__cxxabiv117__class_type_infoE[2];
   ti_Counted.name = "7Counted";
 
   printf("empty %d\n", p != 0);

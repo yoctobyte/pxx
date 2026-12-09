@@ -62,8 +62,25 @@
 #ifndef PXX_CXXRT_H
 #define PXX_CXXRT_H 1
 
+/* PXX_CXXRT_FREESTANDING: the C++17 frontend puts this runtime in front of
+   the C it emits, which a C++ program's own declarations follow (taken from
+   glibc's headers, spelled the frontend's way). No libc header is included
+   then, so nothing here can clash with them: the few libc names used are
+   declared below and in pxx_cxxrt.c, and setjmp is pxx's own primitive.
+   Without it (a C program including this file, as the tests do) the
+   ordinary headers. */
+#ifdef PXX_CXXRT_FREESTANDING
+typedef unsigned long size_t;
+struct __jmp_buf_tag { long __jb[16]; };
+typedef struct __jmp_buf_tag jmp_buf[1];
+extern int __pxx_setjmp(void *env);
+extern void __pxx_longjmp(void *env, int val);
+#define setjmp(env) __pxx_setjmp(env)
+#define longjmp(env, val) __pxx_longjmp((env), val)
+#else
 #include <stddef.h>
 #include <setjmp.h>
+#endif
 
 typedef struct pxx_cxx_cleanup {
   void (*fn)(void *);

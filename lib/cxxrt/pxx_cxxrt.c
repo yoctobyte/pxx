@@ -11,11 +11,20 @@
    Written from the Itanium C++ ABI (type_info layout and vtable slots) and
    the behaviour of g++ 15 / libstdc++ 15 measured on this host, not from
    their sources. */
+#ifdef PXX_CXXRT_FREESTANDING
+/* see pxx_cxxrt.h: the libc names used, and nothing else */
+void *malloc(size_t);
+void free(void *);
+void abort(void) __attribute__((noreturn));
+int dprintf(int, const char *, ...);
+int snprintf(char *, size_t, const char *, ...);
+char *strerror(int);
+#else
 #include <stdio.h>
 #include <stdlib.h>
-#include <stdarg.h>
 #include <setjmp.h>
 #include <string.h>
+#endif
 #include "pxx_cxxrt.h"
 #include "stdc++.h"
 
@@ -91,7 +100,7 @@ void *pxx_cxx_alloc_exception(size_t size)
 {
   pxx_cxx_rec *r = malloc(PXX_CXX_REC_SIZE + size);
   if (!r) {
-    fputs("terminate called: out of memory allocating an exception\n", stderr);
+    dprintf(2, "terminate called: out of memory allocating an exception\n");
     abort();
   }
   r->type_info = 0; r->dtor = 0; r->next_caught = 0; r->handler_top = 0;
@@ -115,12 +124,12 @@ static void pxx_cxx_terminate_with(pxx_cxx_rec *r)
   char *dem = __cxa_demangle(name, 0, 0, &status);
   void *obj = PXX_OBJ_OF(r);
   void *base = obj;
-  fprintf(stderr, "terminate called after throwing an instance of '%s'\n",
+  dprintf(2, "terminate called after throwing an instance of '%s'\n",
           status == 0 && dem ? dem : name);
   if (!pxx_ti_is_pointer(r->type_info) &&
       pxx_ti_do_catch(_ZTISt9exception, r->type_info, &base)) {
     const char *w = ((pxx_what_fn)(*(void ***)base)[2])(base);
-    fprintf(stderr, "  what():  %s\n", w);
+    dprintf(2, "  what():  %s\n", w);
   }
   abort();
 }
@@ -128,7 +137,7 @@ static void pxx_cxx_terminate_with(pxx_cxx_rec *r)
 void pxx_cxx_terminate(void)
 {
   if (pxx_cxx_st.caught) pxx_cxx_terminate_with(pxx_cxx_st.caught);
-  fputs("terminate called without an active exception\n", stderr);
+  dprintf(2, "terminate called without an active exception\n");
   abort();
 }
 
@@ -401,12 +410,12 @@ static void pxx_cxx_throw_msg(void (*ctor)(void *, const char *), const void *ti
 
 /* a class whose only state is its vptr (bad_alloc, bad_cast, ...): the
    object is the vtable's address point, 16 bytes in */
-static void pxx_cxx_throw_vptr(const char *vtable, const void *ti, void (*dtor)(void *))
+static void pxx_cxx_throw_vptr(void **vtable, const void *ti, void (*dtor)(void *))
   __attribute__((noreturn));
-static void pxx_cxx_throw_vptr(const char *vtable, const void *ti, void (*dtor)(void *))
+static void pxx_cxx_throw_vptr(void **vtable, const void *ti, void (*dtor)(void *))
 {
   void *obj = pxx_cxx_alloc_exception(sizeof(void *));
-  *(const void **)obj = vtable + 16;
+  *(const void **)obj = &vtable[2];
   pxx_cxx_throw(obj, ti, dtor);
 }
 
@@ -436,15 +445,31 @@ void _ZSt20__throw_length_errorPKc(const char *m)
 { pxx_cxx_throw_msg(_ZNSt12length_errorC1EPKc, _ZTISt12length_error, _ZNSt12length_errorD1Ev, m); }
 void _ZSt20__throw_out_of_rangePKc(const char *m)
 { pxx_cxx_throw_msg(_ZNSt12out_of_rangeC1EPKc, _ZTISt12out_of_range, _ZNSt12out_of_rangeD1Ev, m); }
+#ifdef PXX_CXXRT_FREESTANDING
+/* Freestanding has no <stdarg.h> (pxx's va_start needs crtl's bridge, which
+   that header brings). libstdc++ passes this function only integers and
+   pointers (%zu, %lu, %s), and those travel as the first fixed parameters
+   would -- in registers on x86-64 and aarch64, on the stack in order on
+   i386 -- so four fixed ones read them, and snprintf takes the extras it
+   does not need. */
+void _ZSt24__throw_out_of_range_fmtPKcz(const char *fmt, unsigned long a1, unsigned long a2,
+                                        unsigned long a3, unsigned long a4)
+{
+  char buf[512];
+  snprintf(buf, sizeof buf, fmt, a1, a2, a3, a4);
+  pxx_cxx_throw_msg(_ZNSt12out_of_rangeC1EPKc, _ZTISt12out_of_range, _ZNSt12out_of_rangeD1Ev, buf);
+}
+#else
 void _ZSt24__throw_out_of_range_fmtPKcz(const char *fmt, ...)
 {
   char buf[512];
-  va_list ap;
-  va_start(ap, fmt);
+  __builtin_va_list ap;
+  __builtin_va_start(ap, fmt);
   vsnprintf(buf, sizeof buf, fmt, ap);
-  va_end(ap);
+  __builtin_va_end(ap);
   pxx_cxx_throw_msg(_ZNSt12out_of_rangeC1EPKc, _ZTISt12out_of_range, _ZNSt12out_of_rangeD1Ev, buf);
 }
+#endif
 void _ZSt21__throw_runtime_errorPKc(const char *m)
 { pxx_cxx_throw_msg(_ZNSt13runtime_errorC1EPKc, _ZTISt13runtime_error, _ZNSt13runtime_errorD1Ev, m); }
 void _ZSt19__throw_range_errorPKc(const char *m)
@@ -486,7 +511,7 @@ void _ZSt20__throw_system_errori(int err)
   void *obj = pxx_cxx_alloc_exception(32);
   struct pxx_cxx_error_code *ec = (struct pxx_cxx_error_code *)((char *)obj + 16);
   _ZNSt13runtime_errorC1EPKc(obj, strerror(err));   /* generic_category().message */
-  *(const void **)obj = _ZTVSt12system_error + 16;
+  *(const void **)obj = &_ZTVSt12system_error[2];
   ec->value = err;
   ec->cat = _ZNSt3_V216generic_categoryEv();
   pxx_cxx_throw(obj, _ZTISt12system_error, _ZNSt12system_errorD1Ev);
@@ -500,7 +525,7 @@ void _ZSt20__throw_future_errori(int code)
   struct pxx_cxx_error_code *ec = (struct pxx_cxx_error_code *)((char *)obj + 16);
   snprintf(buf, sizeof buf, "std::future_error: %s", msg[code >= 1 && code <= 4 ? code : 0]);
   _ZNSt11logic_errorC1EPKc(obj, buf);
-  *(const void **)obj = _ZTVSt12future_error + 16;
+  *(const void **)obj = &_ZTVSt12future_error[2];
   ec->value = code;
   ec->cat = _ZSt15future_categoryv();
   pxx_cxx_throw(obj, _ZTISt12future_error, _ZNSt12future_errorD1Ev);
