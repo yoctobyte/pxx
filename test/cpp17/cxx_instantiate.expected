@@ -53,6 +53,7 @@ type int
 value 4
 field items : array 4 of int
 field first : int
+self : func() -> ref(Arr) (the instance: TRUE)
 instantiate ctor TRUE
 mem-initializers:
   compound

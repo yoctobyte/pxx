@@ -232,7 +232,7 @@ begin
     CtArg(2, -1, ex, -1, 0), CtArg(2, -1, Name('N'), -1, 0), CtArg(1, dbl, -1, -1, 0)])));
   CxtPopCtx;
 
-  { template<class T, int N = 4> struct Arr { T items[N]; T first; Arr(T v) : first(v) {} };
+  { template<class T, int N = 4> struct Arr { T items[N]; T first; Arr &self(); Arr(T v) : first(v) {} };
     as the parser leaves it: the bound an expression (CtTN = -2 - node), the
     default in CtDBody, the mem-initializers in the body's CtNList }
   tS := Tmpl('Arr');
@@ -244,6 +244,9 @@ begin
   m := CtDecl(cdkField, bscope, 'items', 0);
   CtDType[m] := CtTyArray(CtTyTParam(pT), -2 - Name('N'));
   m := CtDecl(cdkField, bscope, 'first', 0); CtDType[m] := CtTyTParam(pT);
+  { Arr &self(); : the injected class name, as the parser gives it }
+  m := CtDeclScoped(cdkFunc, bscope, 'self', 0, cskFunc);
+  CtDType[m] := CtTyFunc(CtTyLRef(CtTySpecial(tS, -1)), L([]), 0, 0, 0);
   get := CtDeclScoped(cdkFunc, bscope, 'Arr', 0, cskFunc);
   CtDType[get] := CtTyFunc(vd, L([CtTyTParam(pT)]), 0, 0, 0);
   a := CtDecl(cdkParam, CtDInner[get], 'v', 0); CtDType[a] := CtTyTParam(pT);
@@ -256,6 +259,8 @@ begin
   m := CtSFirst[CtDInner[inst]];
   while m >= 0 do begin
     if CtDKind[m] = cdkField then WriteLn('field ', CtDName[m], ' : ', TyS(CtDType[m]));
+    if CtDName[m] = 'self' then WriteLn('self : ', TyS(CtDType[m]), ' (the instance: ',
+      CtTDecl[CtNonRef(CtTSub[CtDType[m]])] = inst, ')');
     if CtDName[m] = 'Arr' then get := m;
     m := CtDNextInScope[m];
   end;

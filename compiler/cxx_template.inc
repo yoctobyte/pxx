@@ -326,12 +326,15 @@ begin
   Result := CtIsDependent(t);
   if Result or (t < 0) then Exit;
   case CtTKind[t] of
-    ctkSpecial:
+    ctkSpecial: begin
+      { the injected class name: X<its own parameters> }
+      if CtTList[t] < 0 then begin Result := True; Exit; end;
       for i := 0 to CtListLen(CtTList[t]) - 1 do begin
         a := CtListAt(CtTList[t], i);
         if ((CtAKind[a] = 2) and not CxtLiteralNode(CtANode[a])) or
            ((CtAKind[a] = 1) and CxtDependent(CtAType[a])) then begin Result := True; Exit; end;
       end;
+    end;
     ctkPtr, ctkLRef, ctkRRef: Result := CxtDependent(CtTSub[t]);
     ctkArray: Result := (CtTN[t] <= -2) or CxtDependent(CtTSub[t]);
     ctkMemPtr: Result := CxtDependent(CtTSub[t]) or CxtDependent(CtTSub2[t]);
@@ -405,6 +408,30 @@ begin
   if CxtLiteralNode(CtANode[a]) then Result := CtAVal[a];
 end;
 
+{ the template's own parameters as an argument list: X inside its own
+  template means X<params> (the injected class name, which the parser
+  gives as CtTySpecial(X, -1)) }
+function CxtOwnArgs(tmpl: Integer): Integer;
+var params, i, p, e, a: Integer;
+begin
+  params := CxtParams(tmpl);
+  Result := CtList(CtListLen(params));
+  for i := 0 to CtListLen(params) - 1 do begin
+    p := CtListAt(params, i);
+    if CtDKind[p] = cdkTValueParm then begin
+      e := CtNode(cnkName, CtDTok[p]); CtNStr[e] := CtDName[p];
+      CtNQual[e] := -1; CtNTArgs[e] := -1; CtNDecl[e] := p;
+      if (CtDFlags[p] and cdfPack) <> 0 then begin
+        a := CtNode(cnkPackExpand, CtDTok[p]); CtNA[a] := e; e := a;
+      end;
+      CtListSet(Result, i, CtArg(2, CtDType[p], e, -1, 0));
+    end else if (CtDFlags[p] and cdfPack) <> 0 then
+      CtListSet(Result, i, CtArg(1, CtTyPack(CtTyTParam(p)), -1, -1, 0))
+    else
+      CtListSet(Result, i, CtArg(1, CtTyTParam(p), -1, -1, 0));
+  end;
+end;
+
 function CxtSubstType(t: Integer): Integer;
 var a, r: Integer;
 begin
@@ -455,7 +482,8 @@ begin
       Result := r;
     end;
     ctkSpecial: begin
-      r := CxtSubstArgs(CtTList[t]);
+      if CtTList[t] < 0 then r := CxtSubstArgs(CxtOwnArgs(CtTDecl[t]))
+      else r := CxtSubstArgs(CtTList[t]);
       if CxtArgsDependent(r) or CxtDependent(CtTySpecial(CtTDecl[t], r)) then
         Result := CtTyCv(CtTySpecial(CtTDecl[t], r), CtTCv[t])
       else begin
