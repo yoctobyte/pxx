@@ -140,19 +140,19 @@ end;
   array of cnt of them, in the shape cxxrt calls a cleanup and an
   exception's destructor }
 function CxgEhDtorThunk(cls: Integer; cnt: Int64): AnsiString;
-var key: AnsiString;
+var key, call: AnsiString;
 begin
   Result := 'cxeh_dtor_' + Copy(CxbTypeinfoSymbol(CtTyClass(cls)), 5, MaxInt);
   if cnt >= 0 then Result := Result + '_' + CtIntS(cnt);
   key := 'eh-dtor:' + Result;
   if CxgProtoSeen(key) then Exit;
   CxgProtos := CxgProtos + 'static void ' + Result + '(void *p);' + #10;
+  { the call first: CxgArrDtor/CxgDtorCall may append to CxgFuncs themselves }
   if cnt >= 0 then
-    CxgFuncs := CxgFuncs + 'static void ' + Result + '(void *p)' + #10 + '{' + #10 + '  ' +
-      CxgArrDtor(cls) + '((' + CxgClassPtrT(cls) + ')p, ' + CtIntS(cnt) + ');' + #10 + '}' + #10
+    call := CxgArrDtor(cls) + '((' + CxgClassPtrT(cls) + ')p, ' + CtIntS(cnt) + ')'
   else
-    CxgFuncs := CxgFuncs + 'static void ' + Result + '(void *p)' + #10 + '{' + #10 + '  ' +
-      CxgDtorCall(cls, '((' + CxgClassPtrT(cls) + ')p)') + ';' + #10 + '}' + #10;
+    call := CxgDtorCall(cls, '((' + CxgClassPtrT(cls) + ')p)');
+  CxgFuncs := CxgFuncs + 'static void ' + Result + '(void *p)' + #10 + '{' + #10 + '  ' + call + ';' + #10 + '}' + #10;
 end;
 
 { ---- hooks ----------------------------------------------------------------- }
@@ -207,7 +207,7 @@ end;
 { bind handler h's parameter from the adjusted pointer adj (cxxrt gives the
   object's address, or for a caught pointer the pointer value itself) }
 procedure CxgEhBindParam(h: Integer; const adj: AnsiString);
-var d, t, u, cls: Integer; nm: AnsiString;
+var d, t, u, cls, sz, al: Integer; nm, line: AnsiString;
 begin
   d := CtNDecl[h];
   if d < 0 then Exit;
@@ -224,10 +224,11 @@ begin
   begin
     cls := CtTDecl[u];
     CxgLine(CxgDeclarator(t, nm) + ';');
-    if CxsNontrivialCopy(cls, 0) then
-      CxgLine(CxgImplCopy(cls) + '(&' + nm + ', ' + adj + ');')
-    else
-      CxgLine(nm + ' = *(' + CxgClassPtrT(cls) + ')' + adj + ';');
+    { the user copy constructor if there is one, else the implicit copy }
+    if not CxbSizeAlign(u, sz, al) then sz := 0;
+    { CxgCopyPart gives '  stmt;' + newline }
+    line := CxgCopyPart(cls, '&' + nm, '((' + CxgClassPtrT(cls) + ')' + adj + ')', sz);
+    CxgLine(Copy(line, 3, Length(line) - 3));
     if CxgNeedsDtor(cls, 0) then
     begin
       CxgPushClean(d);
@@ -295,8 +296,7 @@ begin
     Result := 'pxx_cxx_rethrow()';
     Exit;
   end;
-  t := CtNType[n];
-  if t < 0 then t := CtNType[e];
+  t := CtNType[e];   { the throw node itself is void; the object has the operand's type }
   u := CtUnqual(CtNonRef(t));
   CxgNeedType(u, True);
   ty := CxgDeclarator(u, '');
@@ -305,8 +305,7 @@ begin
   if CtTKind[u] = ctkClass then
   begin
     cls := CtTDecl[u];
-    if CtNKind[e] = cnkConstruct then
-      init := CxgConstructInto(e, '((' + CxgClassPtrT(cls) + ')' + tmp + ')')
+    if CxgInitInto(e, '((' + CxgClassPtrT(cls) + ')' + tmp + ')', init) then
     else if CxsNontrivialCopy(cls, 0) then
       init := CxgImplCopy(cls) + '((' + CxgClassPtrT(cls) + ')' + tmp + ', &(' + CxgExpr(e) + '))'
     else

@@ -686,7 +686,7 @@ begin
   { a member whose body was parsed inside the class (deferred) }
   s := CxsMemberScopeClass(d);
   Result := (s >= 0) and (CtDBody[d] >= 0) and (CtDInner[s] >= 0) and
-            (CtDTok[CtDBody[d]] > CtDTok[s]) and (CtDTok[CtDBody[d]] < CtDTok[d] + 100000) and
+            (CtNTok[CtDBody[d]] > CtDTok[s]) and (CtNTok[CtDBody[d]] < CtDTok[d] + 100000) and
             (CtDInner[d] >= 0) and (CtSParent[CtDInner[d]] = CtDInner[s]);
 end;
 
@@ -1995,13 +1995,16 @@ end;
 
 { void cximpl_adtor_T(T *p, long n): destroy p[n-1] down to p[0] }
 function CxgArrDtor(cls: Integer): AnsiString;
+var call: AnsiString;
 begin
   Result := 'cximpl_adtor_' + CxgTag(cls);
   if CxgProtoSeen(Result) then Exit;
   CxgNeedStruct(cls);
   CxgProtos := CxgProtos + 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'p, long n);' + #10;
+  { the call first: it may append the implicit destructor to CxgFuncs }
+  call := CxgDtorCall(cls, 'p + n');
   CxgFuncs := CxgFuncs + 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'p, long n)' + #10 + '{' + #10 +
-              '  while (n > 0) { n--; ' + CxgDtorCall(cls, 'p + n') + '; }' + #10 + '}' + #10;
+              '  while (n > 0) { n--; ' + call + '; }' + #10 + '}' + #10;
 end;
 
 { initialize one array element at addr from initializer node e }
@@ -2353,7 +2356,7 @@ begin
 end;
 
 procedure CxgGlobal(d: Integer);
-var t, i, cls: Integer; nm, st, saveBody, saveTemps: AnsiString;
+var t, i, cls: Integer; nm, st, saveBody, saveTemps, ini: AnsiString;
 begin
   t := CtDType[d];
   i := CtDBody[d];
@@ -2391,10 +2394,12 @@ begin
   end;
   if i >= 0 then
   begin
+    { the initializer first: emitting it may append to CxgGlobals }
+    ini := CxgExpr(i);
     if CtNKind[i] = cnkInitList then
-      CxgGlobals := CxgGlobals + st + CxgDeclarator(t, nm) + ' = ' + Copy(CxgExpr(i), Pos('{', CxgExpr(i)), Length(CxgExpr(i)) - Pos('{', CxgExpr(i))) + ';' + #10
+      CxgGlobals := CxgGlobals + st + CxgDeclarator(t, nm) + ' = ' + Copy(ini, Pos('{', ini), Length(ini) - Pos('{', ini)) + ';' + #10
     else
-      CxgGlobals := CxgGlobals + st + CxgDeclarator(t, nm) + ' = ' + CxgExpr(i) + ';' + #10;
+      CxgGlobals := CxgGlobals + st + CxgDeclarator(t, nm) + ' = ' + ini + ';' + #10;
   end
   else
     CxgGlobals := CxgGlobals + st + CxgDeclarator(t, nm) + ';' + #10;
