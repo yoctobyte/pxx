@@ -763,7 +763,11 @@ begin
     if dup[i] then Continue;
     if CtDKind[d] = cdkTemplate then begin
       { deduce, then compete as the specialization's declaration }
-      if CxoIsMemberFn(CtDPattern[d]) and (objNode < 0) then Continue;   { operator syntax: not yet }
+      { the templated function (a member template of a class template
+        instance: its pattern's pattern), whose flags say constructor }
+      j := CtDPattern[d];
+      if (CtDKind[j] = cdkTemplate) and (CtDPattern[j] >= 0) then j := CtDPattern[j];
+      if CxoIsMemberFn(j) and (objNode < 0) then Continue;   { operator syntax: not yet }
       j := CxtDeduce(d, explicitTArgs, args);
       if j < 0 then Continue;
       d := CxtSpecialize(d, j);

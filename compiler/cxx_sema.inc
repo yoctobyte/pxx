@@ -549,16 +549,22 @@ begin
   Result := d;
 end;
 
+{ the function a function template d templates, or -1. A member template
+  of a class template instance is a clone whose pattern is the template's
+  member template, whose pattern is the function. }
+function CxsTmplFunc(d: Integer): Integer;
+begin
+  Result := -1;
+  if (d < 0) or (CtDKind[d] <> cdkTemplate) or (CtDPattern[d] < 0) then Exit;
+  d := CtDPattern[d];
+  if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) then d := CtDPattern[d];
+  if CtDKind[d] = cdkFunc then Result := d;
+end;
+
 function CxsIsFuncLike(d: Integer): Boolean;
 begin
   d := CxsTarget(d);
-  { a member template of a class template instance: its pattern is the
-    template's member template, whose pattern is the function }
-  if (d >= 0) and (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkTemplate) then
-    Result := (CtDPattern[CtDPattern[d]] >= 0) and (CtDKind[CtDPattern[CtDPattern[d]]] = cdkFunc)
-  else
-    Result := (d >= 0) and ((CtDKind[d] = cdkFunc) or
-      ((CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkFunc)));
+  Result := (d >= 0) and ((CtDKind[d] = cdkFunc) or (CxsTmplFunc(d) >= 0));
 end;
 
 { every function or function template named like d in d's scope (and,
@@ -814,7 +820,7 @@ begin
   while d >= 0 do
   begin
     if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfCtor) <> 0) then begin Result := True; Exit; end;
-    if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and ((CtDFlags[CtDPattern[d]] and cdfCtor) <> 0) then
+    if (CxsTmplFunc(d) >= 0) and ((CtDFlags[CxsTmplFunc(d)] and cdfCtor) <> 0) then
     begin
       Result := True;
       Exit;
@@ -834,7 +840,7 @@ begin
     while d >= 0 do
     begin
       if ((CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfCtor) <> 0)) or
-         ((CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and ((CtDFlags[CtDPattern[d]] and cdfCtor) <> 0)) then
+         ((CxsTmplFunc(d) >= 0) and ((CtDFlags[CxsTmplFunc(d)] and cdfCtor) <> 0)) then
       begin
         if c >= Length(items) then SetLength(items, c * 2);
         items[c] := d;

@@ -2041,8 +2041,8 @@ begin
     else
       CtListSet(synth, i, CtArg(1, CtTyClass(d), -1, -1, 0));
   end;
-  k := CtListLen(CtTList[CtDType[CtDPattern[t1]]]);
-  if CtListLen(CtTList[CtDType[CtDPattern[t2]]]) < k then k := CtListLen(CtTList[CtDType[CtDPattern[t2]]]);
+  k := CtListLen(CtTList[CxtFuncPatternType(t1)]);
+  if CtListLen(CtTList[CxtFuncPatternType(t2)]) < k then k := CtListLen(CtTList[CxtFuncPatternType(t2)]);
   if nArgs < k then k := nArgs;
   { t1's parameter types with the synthesized arguments, all before t2's
     deduction slots are set up: substituting may instantiate a class
@@ -2050,7 +2050,7 @@ begin
     deduction, which reuses those slots }
   SetLength(subst, k + 1);
   for i := 0 to k - 1 do begin
-    pt1 := CtListAt(CtTList[CtDType[CtDPattern[t1]]], i);
+    pt1 := CtListAt(CtTList[CxtFuncPatternType(t1)], i);
     subst[i] := -1;
     if CtTKind[pt1] = ctkPack then Continue;
     CxtPushCtx(params1, synth);
@@ -2066,8 +2066,8 @@ begin
     CxtDedHasVal[i] := False; CxtDedVal[i] := 0; CxtDedPack[i] := -1;
   end;
   for i := 0 to k - 1 do begin
-    pt1 := CtListAt(CtTList[CtDType[CtDPattern[t1]]], i);
-    pt2 := CtListAt(CtTList[CtDType[CtDPattern[t2]]], i);
+    pt1 := CtListAt(CtTList[CxtFuncPatternType(t1)], i);
+    pt2 := CtListAt(CtTList[CxtFuncPatternType(t2)], i);
     if (CtTKind[pt1] = ctkPack) or (CtTKind[pt2] = ctkPack) then begin
       { a pack is less specialized than anything else in its position }
       if CtTKind[pt2] <> ctkPack then Exit;
@@ -2090,12 +2090,12 @@ function CxtRefCvTiebreak(t1, t2, nArgs: Integer): Boolean;
 var i, k, p1, p2, c1, c2: Integer; better, worse: Boolean;
 begin
   better := False; worse := False;
-  k := CtListLen(CtTList[CtDType[CtDPattern[t1]]]);
-  if CtListLen(CtTList[CtDType[CtDPattern[t2]]]) < k then k := CtListLen(CtTList[CtDType[CtDPattern[t2]]]);
+  k := CtListLen(CtTList[CxtFuncPatternType(t1)]);
+  if CtListLen(CtTList[CxtFuncPatternType(t2)]) < k then k := CtListLen(CtTList[CxtFuncPatternType(t2)]);
   if nArgs < k then k := nArgs;
   for i := 0 to k - 1 do begin
-    p1 := CtListAt(CtTList[CtDType[CtDPattern[t1]]], i);
-    p2 := CtListAt(CtTList[CtDType[CtDPattern[t2]]], i);
+    p1 := CtListAt(CtTList[CxtFuncPatternType(t1)], i);
+    p2 := CtListAt(CtTList[CxtFuncPatternType(t2)], i);
     if CtIsRef(p1) and CtIsRef(p2) then begin
       c1 := CtTCv[CtNonRef(p1)]; c2 := CtTCv[CtNonRef(p2)];
       if (c1 <> c2) and ((c2 and not c1) = 0) then better := True;

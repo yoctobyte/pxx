@@ -71,6 +71,24 @@ end;
 { declare (or find the earlier declaration of) what a declarator names }
 function CpSameRedeclType(a, b: Integer): Boolean; forward;
 
+{ parameter defaults of scope old carried to the same positions of scope
+  nw, where nw gives none }
+procedure CpCarryDefaults(old, nw: Integer);
+var m, k: Integer;
+begin
+  m := CtSFirst[old];
+  k := CtSFirst[nw];
+  while (m >= 0) and (k >= 0) do
+  begin
+    while (m >= 0) and (CtDKind[m] <> cdkParam) do m := CtDNextInScope[m];
+    while (k >= 0) and (CtDKind[k] <> cdkParam) do k := CtDNextInScope[k];
+    if (m < 0) or (k < 0) then Exit;
+    if (CtDBody[k] < 0) and (CtDBody[m] >= 0) then CtDBody[k] := CtDBody[m];
+    m := CtDNextInScope[m];
+    k := CtDNextInScope[k];
+  end;
+end;
+
 function CpDeclare(const sp: TCpSpec; const nm: TCpName; ty: Integer): Integer;
 var sc, kind, d, cls: Integer; flags: Int64;
 begin
@@ -122,6 +140,16 @@ begin
   begin
     if (CtDKind[d] = kind) and ((kind <> cdkFunc) or CpSameRedeclType(CtDType[d], ty)) then Break;
     if (CtDKind[d] = cdkVar) and (kind = cdkVar) then Break;
+    { `template<class C> template<class V> Os<C> &Os<C>::ins(V) {...}`
+      defines the member template declared in the class: the body goes to
+      its pattern, not to a new non-template `ins` beside it }
+    if (kind = cdkFunc) and (nm.Scope >= 0) and (CtSKind[CpScope] = cskTemplate) and
+       (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkFunc) and
+       CpSameRedeclType(CtDType[CtDPattern[d]], ty) then
+    begin
+      d := CtDPattern[d];
+      Break;
+    end;
     d := CtDShadow[d];
   end;
   if (d >= 0) and (nm.Ident <> '') and (kind <> cdkField) then
@@ -145,11 +173,50 @@ end;
   interned type, except that inside a class template `O` (the injected
   name, an argument list of -1) is what out of line is written `O<C>`:
   `O &put(C);` and `template<class C> O<C> &O<C>::put(C)` are one member. }
+function CpOwnMemberType1(t: Integer): Integer; forward;
+
+{ `typename C<T>::name` written out of line, where name is a typedef of
+  the class template C itself: the typedef's type, as the in-class
+  declaration spelled it (char_traits<_CharT>::copy's return type) }
+function CpOwnMemberType(t: Integer): Integer;
+var c, m, guard: Integer;
+begin
+  { through typedefs naming typedefs (basic_string's size_type is
+    _Alloc_traits::size_type), on both sides alike }
+  Result := t;
+  guard := 0;
+  repeat
+    t := Result;
+    Result := CpOwnMemberType1(t);
+    Inc(guard);
+  until (Result = t) or (guard > 16);
+end;
+
+function CpOwnMemberType1(t: Integer): Integer;
+var c, m: Integer;
+begin
+  Result := t;
+  if (t < 0) or (CtTKind[t] <> ctkDependent) or (CtTList[t] >= 0) or (CtTSub[t] < 0) then Exit;
+  if not (CtTKind[CtTSub[t]] in [ctkSpecial, ctkClass]) then Exit;
+  c := CtTDecl[CtTSub[t]];
+  if (c >= 0) and (CtDKind[c] = cdkTemplate) then c := CtDPattern[c];
+  if (c < 0) or (CtDInner[c] < 0) then Exit;
+  m := CtLookupHere(CtDInner[c], CtTName[t]);
+  if (m >= 0) and (CtDKind[m] = cdkTypedef) and (CtDType[m] >= 0) then
+    Result := CtTyCv(CtDType[m], CtTCv[t]);
+end;
+
 function CpSameRedeclType(a, b: Integer): Boolean;
 var i, la, lb: Integer;
 begin
   Result := a = b;
   if Result or (a < 0) or (b < 0) then Exit;
+  if (CtTKind[a] <> CtTKind[b]) or (CtTKind[a] = ctkDependent) then
+  begin
+    a := CpOwnMemberType(a); b := CpOwnMemberType(b);
+    Result := a = b;
+    if Result then Exit;
+  end;
   if (CtTKind[a] <> CtTKind[b]) or (CtTCv[a] <> CtTCv[b]) then Exit;
   case CtTKind[a] of
     ctkPtr, ctkLRef, ctkRRef: Result := CpSameRedeclType(CtTSub[a], CtTSub[b]);
@@ -403,7 +470,13 @@ begin
           definition is written (its template parameters) }
         if (nm.Scope >= 0) and (CtDScope[d] <> CpScope) then CpSetAlt(ps, CpScope);
       end;
-      if (CtDInner[d] < 0) or CpIs('{') or CpIs(':') or CpIs('try') then CtDInner[d] := ps;
+      if (CtDInner[d] < 0) or CpIs('{') or CpIs(':') or CpIs('try') then
+      begin
+        { an out-of-line definition: default arguments given in the class
+          carry over (basic_string::copy's __pos = 0) }
+        if (CtDInner[d] >= 0) and (CtDInner[d] <> ps) then CpCarryDefaults(CtDInner[d], ps);
+        CtDInner[d] := ps;
+      end;
     end;
     { bit-field width }
     if inClass and CpIs(':') and (CtDKind[d] <> cdkFunc) then
