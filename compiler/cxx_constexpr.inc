@@ -107,6 +107,8 @@ end;
 { sizeof and alignof of a type (LP64) }
 type TCxeLayout = function(cls: Integer): Boolean;
 var CxeLayoutHook: TCxeLayout = nil;   { cxx_abi_bridge's CxbLayout }
+type TCxeNoexcept = function(n, scope: Integer): Boolean;
+var CxeNoexceptHook: TCxeNoexcept = nil;   { cxx_sema's CxsNoexceptIn: analyses a noexcept node }
 
 function CxeSizeAlign(t: Integer; var size, align: Int64): Boolean;
 var u, d: Integer; es, ea: Int64;
@@ -469,6 +471,16 @@ begin
   if (c < 0) or (CtNKind[c] <> cnkName) then Exit;
   d := CtNDecl[c];
   if d < 0 then d := CxeTemplateName(c);
+  { a call in a template argument the parser folds before sema
+    (`bc<f<int> ()>`): the function, as the parser's scope sees it.
+    Otherwise the argument stayed an expression and the instance's value
+    was 0 (libstdc++'s __call_is_nothrow, so __is_nothrow_invocable, so
+    unordered_map's operator[]) }
+  if (d < 0) and (CtNQual[c] = -1) and (CpScope >= 0) then
+  begin
+    d := CtLookup(CpScope, CtNStr[c]);
+    if (d >= 0) and (CtDKind[d] <> cdkTemplate) and (CtDKind[d] <> cdkFunc) then d := -1;
+  end;
   if d < 0 then Exit;
   if CtDKind[d] = cdkTemplate then begin
     if CtNTArgs[c] < 0 then Exit;   { no deduction from the arguments here }
@@ -496,6 +508,30 @@ begin
   Result := d;
 end;
 
+{ is type t a class with no data: no fields, no virtuals, only such bases }
+function CxeEmptyClass(t, depth: Integer): Boolean;
+var cls, d, bl, i: Integer;
+begin
+  Result := False;
+  if (t < 0) or (depth > 16) or (CtTKind[t] <> ctkClass) then Exit;
+  cls := CtTDecl[t];
+  if (cls < 0) or (CtDInner[cls] < 0) then Exit;
+  d := CtSFirst[CtDInner[cls]];
+  while d >= 0 do
+  begin
+    if CtDKind[d] = cdkField then Exit;
+    if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfVirtual) <> 0) then Exit;
+    d := CtDNextInScope[d];
+  end;
+  bl := CtDBases[cls];
+  for i := 0 to CtListLen(bl) - 1 do
+  begin
+    if CtBVirtual[CtListAt(bl, i)] then Exit;
+    if not CxeEmptyClass(CtUnqual(CtBType[CtListAt(bl, i)]), depth + 1) then Exit;
+  end;
+  Result := True;
+end;
+
 function CxeCall(n: Integer; var v: Int64): Boolean;
 var f, base, m, a, k, r, sc: Integer; args: array of Int64; ret: Int64;
 begin
@@ -521,7 +557,10 @@ begin
   SetLength(args, k + 1);
   a := CtNKid[n]; k := 0;
   while a >= 0 do begin
-    if not CxeEval(a, args[k]) then Exit;
+    { an empty class argument (a tag: __call_is_nt's __invoke_other{})
+      has no value to compute; only its type chose the overload }
+    if (CtNType[a] >= 0) and CxeEmptyClass(CtUnqual(CtNonRef(CxtSubstType(CtNType[a]))), 0) then args[k] := 0
+    else if not CxeEval(a, args[k]) then Exit;
     k := k + 1; a := CtNNext[a];
   end;
   base := CxeEnvN;
@@ -819,6 +858,15 @@ begin
       if not CxeEval(k, a) then Exit;
       v := CxeWrap(a, t); Result := True;
     end;
+    cnkNoexcept:
+      begin
+        { sema keeps the answer (CxsExpr): 2 can throw, 3 cannot. In a body
+          evaluated before sema reached it (a call in a template argument),
+          analysed now, its names from the evaluation's scope }
+        if (CtNIVal[n] < 2) and Assigned(CxeNoexceptHook) then CxeNoexceptHook(n, CxeScope);
+        if CtNIVal[n] >= 2 then begin v := CtNIVal[n] - 2; Result := True; end
+        else Result := CxeFail('a noexcept operand not analysed');
+      end;
     cnkTypeTrait: begin
       { gcc's trait builtins: their operands are types (cnkTypeExpr) }
       { an operand A... expands to its elements (__is_constructible(_Tp, _Args...)) }

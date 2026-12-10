@@ -20747,6 +20747,13 @@ test-core: $(COMPILER)
 	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
 	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/noexcept_operator.cpp $(TESTTMP)/cx17_noexcept_operator > $(TESTTMP)/cx17_noexcept_operator.err 2>&1 \
+	      || { echo "=== cxx17 noexcept_operator does not compile ==="; grep 'error' $(TESTTMP)/cx17_noexcept_operator.err | head -3; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_noexcept_operator.gxx test/cpp17/noexcept_operator.cpp || exit 1; \
+	    tools/expect_same.sh cx17_noexcept_operator "$$($(TESTTMP)/cx17_noexcept_operator)" "$$($(TESTTMP)/cx17_noexcept_operator.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
 	      test/cpp17/lambda_local_static.cpp $(TESTTMP)/cx17_lambda_local_static > $(TESTTMP)/cx17_lambda_local_static.err 2>&1 \
 	      || { echo "=== cxx17 lambda_local_static does not compile ==="; grep 'error' $(TESTTMP)/cx17_lambda_local_static.err | head -3; exit 1; }; \
 	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_lambda_local_static.gxx test/cpp17/lambda_local_static.cpp || exit 1; \

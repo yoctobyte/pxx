@@ -2603,6 +2603,78 @@ begin
   CtNCat[n] := ccLvalue;
 end;
 
+{ can analysed expression e throw ([except.spec]/6, approximately): a call
+  or construction of a function not declared noexcept (a conditional
+  noexcept(expr) counts as noexcept), a call through a pointer, new, throw }
+function CxsFnNoexcept(f: Integer): Boolean;
+begin
+  Result := (f >= 0) and (CtDType[f] >= 0) and
+            (((CtTFlags[CtDType[f]] and (ctfNoexcept or ctfNoexceptExpr)) <> 0) or
+             { destructors, and the compiler-made or defaulted members of
+               classes whose members do not throw (the usual case) }
+             ((CtDFlags[f] and (cdfDtor or cdfImplicit or cdfDefaulted)) <> 0));
+end;
+
+function CxsMayThrow(e, depth: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if (e < 0) or (depth > 200) then Exit;
+  case CtNKind[e] of
+    cnkThrow, cnkNew: begin Result := True; Exit; end;
+    cnkCall:
+      if (CtNDecl[e] < 0) or not CxsFnNoexcept(CtNDecl[e]) then
+        { a pseudo-destructor call has no function: it cannot throw }
+        if not ((CtNA[e] >= 0) and (CtNKind[CtNA[e]] = cnkMember) and (Copy(CtNStr[CtNA[e]], 1, 1) = '~')) then
+        begin Result := True; Exit; end;
+    cnkConstruct:
+      if (CtNDecl[e] >= 0) and not CxsFnNoexcept(CtNDecl[e]) then begin Result := True; Exit; end;
+    cnkNoexcept, cnkSizeof, cnkAlignof, cnkTypeTrait, cnkTypeid: Exit;   { unevaluated }
+  end;
+  if (CtNDecl[e] >= 0) and (CtNKind[e] in [cnkUnary, cnkBinary, cnkAssign, cnkIndex]) and
+     (CtDKind[CtNDecl[e]] = cdkFunc) and not CxsFnNoexcept(CtNDecl[e]) then
+  begin
+    { an overloaded operator }
+    Result := True;
+    Exit;
+  end;
+  if CxsMayThrow(CtNA[e], depth + 1) or CxsMayThrow(CtNB[e], depth + 1) or CxsMayThrow(CtNC[e], depth + 1) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  k := CtNKid[e];
+  while k >= 0 do
+  begin
+    if CxsMayThrow(k, depth + 1) then begin Result := True; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
+{ the constexpr evaluator's hook: noexcept node n, analysed in scope (its
+  operand's names looked up there); False when it could not be }
+function CxsNoexceptIn(n, scope: Integer): Boolean;
+var save, sp: Integer; sf, failed: Boolean;
+begin
+  Result := False;
+  if (n < 0) or (CtNKind[n] <> cnkNoexcept) or (CtNA[n] < 0) then Exit;
+  save := CxsScope;
+  if scope >= 0 then CxsScope := scope;
+  { a probe: an operand that cannot be analysed here (still dependent)
+    leaves the node unanswered, not a program error }
+  sp := CxtProbe; sf := CxtProbeFailed;
+  CxtProbe := CxtProbe + 1; CxtProbeFailed := False;
+  Inc(CxsUneval);
+  CxsExpr(CtNA[n]);
+  Dec(CxsUneval);
+  failed := CxtProbeFailed;
+  CxtProbe := sp; CxtProbeFailed := sf;
+  CxsScope := save;
+  if failed then Exit;
+  if CxsMayThrow(CtNA[n], 0) then CtNIVal[n] := 2 else CtNIVal[n] := 3;
+  Result := True;
+end;
+
 procedure CxsCast(n: Integer);
 var a, t, cls: Integer;
 begin
@@ -3268,6 +3340,17 @@ begin
     cnkTypeid: CxsTypeid(n);
     cnkTypeTrait, cnkNoexcept:
       begin
+        { noexcept(e): e analysed as an unevaluated operand; whether it can
+          throw is kept in IVal, 2 + the result, for the constexpr
+          evaluator (it was never analysed, and evaluated as 0: libstdc++'s
+          __is_nothrow_invocable false for every callable) }
+        if (CtNKind[n] = cnkNoexcept) and (CtNA[n] >= 0) and (CtNIVal[n] < 2) then
+        begin
+          Inc(CxsUneval);
+          CxsExpr(CtNA[n]);
+          Dec(CxsUneval);
+          if CxsMayThrow(CtNA[n], 0) then CtNIVal[n] := 2 else CtNIVal[n] := 3;
+        end;
         CtNType[n] := CxsBoolT;
         CtNCat[n] := ccPrvalue;
       end;
@@ -4056,6 +4139,7 @@ procedure CxsAnalyze;
 var d, i: Integer;
 begin
   CxeInstallHooks;   { value template arguments fold under the template context }
+  CxeNoexceptHook := @CxsNoexceptIn;    { noexcept(e) met by the constexpr evaluator first }
   CxoAddrOfHook := @CxsAddrOfOverload;   { overload-set arguments in overload resolution }
   CxtDecltypeOf := @CxsDecltypeIn;       { decltype(e) in an instantiated body }
   SetLength(CxsDone, CtNN_ + 1024);
