@@ -2362,7 +2362,7 @@ procedure CPExpandFunction(mi: Integer; const src: AnsiString;
 var p, last, a, b, ai, argBase, argP, k, savedSlot, q, pasteAt: Integer;
     pasteNext: Boolean;   { previous body token was `##` — next operand is pasted }
     vaEmpty: Boolean;     { `, ## __VA_ARGS__` with no variadic arguments }
-    vaSp, vaAny: Boolean; { `#__VA_ARGS__`: white space seen since the last character }
+    vaSp, vaAny: Boolean; litQ: Char; { `#__VA_ARGS__`: white space seen since the last character }
     vaOptClose, vaDepth: Integer; { `__VA_OPT__(`: where its `)` is, to drop it }
     vaHas: Boolean;
     { An argument is pre-expanded ONCE per call in C (6.10.3.1), but this
@@ -2570,11 +2570,36 @@ begin
         if (ai >= 0) and (ai < argCount) then
         begin
           AppendChar(dst, '"');
-          for k := CPArgStart[argBase + ai] to CPArgEnd[argBase + ai] do
+          { each run of white space one space, none at either end (C
+            6.10.3.2): gcc genmodes stringizes an ADJUST_FLOAT_FORMAT argument
+            spread over tab-indented lines, and its tabs reached
+            insn-modes.cc. Inside a string or character literal the text
+            stays as written. }
+          vaSp := False; vaAny := False; litQ := #0;
+          k := CPArgStart[argBase + ai];
+          while k <= CPArgEnd[argBase + ai] do
           begin
-            if (src[k] = #1) or (src[k] = #2) then Continue;   { strip paint and no-paste markers }
+            if (src[k] = #1) or (src[k] = #2) then begin Inc(k); Continue; end;   { strip paint and no-paste markers }
+            if (litQ = #0) and (src[k] in [' ', #9, #10, #13]) then begin vaSp := True; Inc(k); Continue; end;
+            if vaSp and vaAny then AppendChar(dst, ' ');
+            vaSp := False; vaAny := True;
+            if litQ <> #0 then
+            begin
+              if (src[k] = '\') and (k < CPArgEnd[argBase + ai]) then
+              begin
+                AppendChar(dst, '\'); AppendChar(dst, '\');
+                Inc(k);
+                if (src[k] = '"') or (src[k] = '\') then AppendChar(dst, '\');
+                AppendChar(dst, src[k]);
+                Inc(k);
+                Continue;
+              end;
+              if src[k] = litQ then litQ := #0;
+            end
+            else if (src[k] = '"') or (src[k] = #39) then litQ := src[k];
             if (src[k] = '"') or (src[k] = '\') then AppendChar(dst, '\');
             AppendChar(dst, src[k]);
+            Inc(k);
           end;
           AppendChar(dst, '"');
           p := q;

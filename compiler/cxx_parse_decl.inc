@@ -870,7 +870,7 @@ end;
 
 function CpParseClassSpec(var sp: TCpSpec): Integer;
 var isFinal, saveQ: Boolean; tm, save: Integer;
-    key, name, tags: AnsiString; sc, dep, d, tok, args, prim, kind: Integer; isDef: Boolean; flags: Int64;
+    key, name, tags: AnsiString; sc, dep, d, k, tok, args, prim, kind: Integer; isDef: Boolean; flags: Int64;
 begin
   key := CpTok;
   CpNext;
@@ -988,6 +988,17 @@ begin
       if (d >= 0) and (CtDKind[d] = cdkTypedef) and (CtDType[d] >= 0) and
          (CtTKind[CtUnqual(CtDType[d])] = ctkClass) and (CtDName[CtTDecl[CtUnqual(CtDType[d])]] = name) then
         d := CtTDecl[CtUnqual(CtDType[d])];
+      { a class declared, then a variable of the same name, then the class
+        defined (gcc genautomata.cc `struct description;`, `static struct
+        description *description;`, then the definition): the definition
+        completes the hidden class; a second class left the variable'''s type
+        incomplete }
+      if (d >= 0) and (sc < 0) and ((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkFunc)) then
+      begin
+        k := CtDShadow[d];
+        while (k >= 0) and not ((CtDKind[k] = cdkClass) or (CtDKind[k] = cdkUnion)) do k := CtDShadow[k];
+        if k >= 0 then d := k;
+      end;
       { through a template: the pattern }
       if (d >= 0) and (CtDKind[d] = cdkTemplate) then d := CtDPattern[d];
       { a class template declared again (a forward declaration, then the

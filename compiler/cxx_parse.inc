@@ -1303,6 +1303,16 @@ begin
     Result := CtTyDependent(via, name, -1);
     Exit;
   end;
+  if (via >= 0) and (d >= 0) and ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) or (CtDKind[d] = cdkEnum)) and
+     CpNestedInPattern(d) and (CpPeek(1) <> '<') then
+  begin
+    { `state::range` with state : list_head<decision> (gcc genrecog.cc): the
+      primary's nested class names T; the instance's own nested class does
+      not, and a constructor call made the other one }
+    CpNext;
+    Result := CtTyDependent(via, name, -1);
+    Exit;
+  end;
   if not CpDeclIsType(d) and (sc >= 0) and (dep >= 0) and (CtTKind[dep] = ctkSpecial) and
      not CtIsDependent(dep) and not CpArgsDependent(CtTList[dep]) then
   begin

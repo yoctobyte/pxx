@@ -935,6 +935,11 @@ begin
   if (CtDFlags[d] and cdfExternInst) <> 0 then Result := 'extern '   { an extern template's member }
   else if ((CtDFlags[d] and cdfExplicitInst) <> 0) and (CtDBody[d] >= 0) then Result := ''   { exported }
   else if CxgIsLocalLinkage(d) or CxgDefinedInClass(d) then Result := 'static '
+  { a template instance (`finalize<hash_map<...> >`, wi::fits_to_tree_p<...>,
+    an out-of-line member of a class template instance): every object that
+    uses it has its own, as an inline function does. Exported, it was
+    defined in every object that instantiated it (cc1 and genmatch links). }
+  else if (CtDPattern[d] >= 0) and ((CtDFlags[d] and cdfInstantiated) <> 0) and (CtDBody[d] >= 0) then Result := 'static '
   else if CtDBody[d] < 0 then Result := 'extern '
   else Result := '';
 end;
@@ -3989,6 +3994,15 @@ begin
   Result := CxsClassOf(u);
 end;
 
+{ t is a const object type (an array of const elements too) }
+function CxgConstObject(t: Integer): Boolean;
+begin
+  Result := False;
+  if (t < 0) or CtIsRef(t) then Exit;
+  while CtTKind[t] = ctkArray do t := CtTSub[t];
+  Result := (CtTCv[t] and CtCvConst) <> 0;
+end;
+
 procedure CxgGlobal(d: Integer);
 var t, i, cls, ec: Integer; nm, st, saveBody, saveTemps, ini: AnsiString; v, cnt: Int64;
 begin
@@ -3998,6 +4012,39 @@ begin
   CxgNeedType(t, not CtIsRef(t));
   st := '';
   if ((CtDFlags[d] and cdfStatic) <> 0) and (CxsMemberScopeClass(d) < 0) then st := 'static ';
+  { a static data member initialized in its class (C++17: inline, or not a
+    definition at all), or one of a class template instance: every object
+    that uses it has its own, like the in-class member functions
+    (CxgStorage). Exported, `pointer_hash<void const>::empty_zero_p` was
+    defined twice when gcc's genmatch linked. An out-of-class definition of a
+    plain class's member (cdfDefined) stays exported. }
+  cls := CxsMemberScopeClass(d);
+  if (cls >= 0) and ((CtDFlags[d] and cdfExplicitInst) = 0) and
+     (((CtDFlags[cls] and cdfInstantiated) <> 0) or ((CtDFlags[d] and cdfDefined) = 0)) and
+     ((CtDFlags[d] and cdfExtern) = 0) and (i >= 0) then
+    st := 'static ';
+  { a static data member this file only declares (`static bitmap_obstack
+    crashme;` in gcc bitmap.h, defined in bitmap.cc): extern here. As a C
+    tentative definition it was defined in every object that used it. A
+    class template instance's has no other home: its own, local. }
+  if (cls >= 0) and (i < 0) and ((CtDFlags[d] and cdfDefined) = 0) and ((CtDFlags[d] and cdfExplicitInst) = 0) then
+  begin
+    if (CtDFlags[cls] and cdfInstantiated) <> 0 then st := 'static '
+    else
+    begin
+      AppendString(CxgGlobals, 'extern ' + CxgDeclarator(t, nm) + ';' + #10);
+      Exit;
+    end;
+  end;
+  { a namespace-scope const or constexpr variable has internal linkage
+    ([basic.link]/3): one defined in a header (`constexpr opt_code
+    all_warnings`, `const addr_space_t ADDR_SPACE_SEG_FS`) is every object's
+    own. One defined in the main file keeps its linkage, since a header may
+    declare it extern. }
+  if (cls < 0) and (st = '') and ((CtDFlags[d] and cdfExtern) = 0) and (CtDTok[d] >= 0) and
+     (CxTokFile[CtDTok[d]] <> 0) and (CxgConstObject(t) or ((CtDFlags[d] and cdfConstexpr) <> 0)) and
+     (CtDAliasOf[d] = '') then
+    st := 'static ';
   if (CtDAliasOf[d] <> '') and (i < 0) then
   begin
     { `extern T v __attribute__((alias("t")))`: another name for t, defined

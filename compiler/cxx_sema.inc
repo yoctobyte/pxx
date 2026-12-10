@@ -4125,11 +4125,30 @@ end;
       for (; __begin != __end; ++__begin) { decl = *__begin; body } }
   n becomes that compound }
 procedure CxsRangeFor(n: Integer);
-var a, tok, rt, dr, db, de, s1, s2, s3, be, ee, f, c, body, lv, x, cls: Integer; suf: AnsiString;
+var a, tok, rt, dr, db, de, s1, s2, s3, be, ee, f, c, body, lv, x, cls, ns, tm: Integer; suf: AnsiString;
 begin
   tok := CtNTok[n];
   a := CtNA[n];
-  CxsExpr(a);
+  { `for (auto x : { a, b, c })`: the range is a std::initializer_list<E>,
+    E from the first element as `auto r = { ... }` deduces it (gcc
+    read-rtl.cc `for (auto attrs : { codes.attrs, ints.attrs, modes.attrs })`) }
+  tm := -1;
+  if (CtNKind[a] = cnkInitList) and (CtNKid[a] >= 0) then
+  begin
+    ns := CtLookupHere(CtGlobal, 'std');
+    if (ns >= 0) and (CtDInner[ns] >= 0) then tm := CtLookupHere(CtDInner[ns], 'initializer_list');
+    if (tm >= 0) and (CtDKind[tm] = cdkTemplate) then
+    begin
+      x := CtNKid[a];
+      CxsExpr(x);
+      CxsDecay(x);
+      x := CtUnqual(CtNonRef(CtNType[x]));
+      x := CxtInstantiateClass(tm, CtListFrom([CtArg(1, x, -1, -1, 0)], 1));
+      if x >= 0 then CxsMakeInitList(a, CtTyClass(x)) else tm := -1;
+    end
+    else tm := -1;
+  end;
+  if tm < 0 then CxsExpr(a);
   Inc(CxsSynN);
   suf := CtIntS(CxsSynN);
   rt := CtNType[a];
@@ -4834,7 +4853,8 @@ begin
     file's definition all the same (gcc toplev.cc's asm_out_file) }
   for d := 0 to CtDN - 1 do
     if (CtDKind[d] = cdkVar) and (CtDBody[d] < 0) and ((CtDFlags[d] and cdfDefined) <> 0) and
-       ((CtDFlags[d] and cdfStatic) = 0) and (CtDTok[d] >= 0) and CxFileLower[CxTokFile[CtDTok[d]]] and
+       (((CtDFlags[d] and cdfStatic) = 0) or (CxsMemberScopeClass(d) >= 0)) and   { `int *C::ptr;` too }
+       (CtDTok[d] >= 0) and CxFileLower[CxTokFile[CtDTok[d]]] and
        (CtDPattern[d] < 0) and not CxsIsTemplated(d) then
       CxsMarkUsed(d);
   CxsWorkPos := 0;
