@@ -3330,6 +3330,30 @@ begin
   CtNCat[n] := ccPrvalue;
 end;
 
+{ the type of a GCC __atomic_* / __sync_* builtin call (gcc's "Built-in
+  Functions for Memory Model Aware Atomic Operations" and "Legacy __sync
+  Built-in Functions"): the value forms give the object's type (its
+  first operand's pointee, unqualified), the predicates bool, the rest
+  void }
+function CxsAtomicType(const name: AnsiString; k: Integer): Integer;
+var p: Integer;
+begin
+  if (name = '__atomic_compare_exchange') or (name = '__atomic_compare_exchange_n') or
+     (name = '__atomic_test_and_set') or (name = '__atomic_always_lock_free') or
+     (name = '__atomic_is_lock_free') or (name = '__sync_bool_compare_and_swap') then begin
+    Result := CtTBuiltin[ctbBool]; Exit;
+  end;
+  if (name = '__atomic_load') or (name = '__atomic_store') or (name = '__atomic_store_n') or
+     (name = '__atomic_exchange') or (name = '__atomic_clear') or (name = '__atomic_thread_fence') or
+     (name = '__atomic_signal_fence') or (name = '__sync_synchronize') or (name = '__sync_lock_release') then begin
+    Result := CtTBuiltin[ctbVoid]; Exit;
+  end;
+  Result := CtTBuiltin[ctbInt];
+  if (k < 0) or (CtNType[k] < 0) then Exit;
+  p := CtUnqual(CtNonRef(CtNType[k]));
+  if CtTKind[p] = ctkPtr then Result := CtUnqual(CtTSub[p]);
+end;
+
 procedure CxsExpr(n: Integer);
 var k, t: Integer;
 begin
@@ -3481,6 +3505,8 @@ begin
             CtNType[n] := CtTBuiltin[ctbVoid]
           else if (CtNStr[n] = '__builtin_addressof') and (CtNKid[n] >= 0) then
             CtNType[n] := CtTyPtr(CtNType[CtNKid[n]])
+          else if (Copy(CtNStr[n], 1, 9) = '__atomic_') or (Copy(CtNStr[n], 1, 7) = '__sync_') then
+            CtNType[n] := CxsAtomicType(CtNStr[n], CtNKid[n])
           else CtNType[n] := CtTBuiltin[ctbInt];
         end;
         CtNCat[n] := ccPrvalue;
@@ -4052,6 +4078,17 @@ begin
       bt := CtUnqual(CxsResolveT(CtNType2[mi]));
       if not CxsIsClassT(bt) then begin CxsError(mi, 'a mem-initializer names a non-class'); Exit; end;
       CtNType2[mi] := bt;
+      { a braced base initializer is list-initialization: an aggregate base
+        takes its members from the list (atomic_flag's
+        `__atomic_flag_base{ _S_init(__i) }`) }
+      if CtNIVal[mi] = 1 then begin
+        k := CxsClone(mi);
+        CtNKind[k] := cnkInitList;
+        CtNType[k] := -1;
+        CxsInitListTo(k, bt);
+        CtNA[mi] := k;
+        Continue;
+      end;
       CtNA[mi] := CxsConstructNode(CtNTok[mi], CtTDecl[bt], CxsKids(mi), True);
       Continue;
     end;

@@ -620,7 +620,13 @@ begin
      ((Copy(s, 1, 5) = '__is_') or (Copy(s, 1, 6) = '__has_') or (s = '__underlying_type') or
       (s = '__reference_binds_to_temporary') or (s = '__reference_constructs_from_temporary') or
       (s = '__reference_converts_from_temporary')) and
-     (s <> '__has_include') and (s <> '__has_builtin') then
+     (s <> '__has_include') and (s <> '__has_builtin') and
+     { a function or variable of that name is called, not a trait
+       (libstdc++'s __is_valid_cmpexch_failure_order(__m2) became a trait
+       that folded to 0, failing std::atomic's compare_exchange assert);
+       a class template of the name does not count (std::__is_pointer
+       beside the builtin __is_pointer(T)) }
+     ((CpLookup(s) < 0) or CpDeclIsType(CpLookup(s))) then
   begin
     { a type trait: its operands are types (or, rarely, expressions) }
     n := CtNode(cnkTypeTrait, CpP);
@@ -646,7 +652,10 @@ begin
     Result := n;
     Exit;
   end;
-  if (Copy(s, 1, 10) = '__builtin_') and (CpPeek(1) = '(') then
+  { GCC's __atomic_* and __sync_* builtins too (libstdc++'s <atomic> and
+    shared_ptr's lock policy): the C stage knows them }
+  if ((Copy(s, 1, 10) = '__builtin_') or (Copy(s, 1, 9) = '__atomic_') or (Copy(s, 1, 7) = '__sync_')) and
+     (CpPeek(1) = '(') then
   begin
     n := CtNode(cnkBuiltinCall, CpP);
     CtNStr[n] := s;

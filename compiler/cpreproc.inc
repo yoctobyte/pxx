@@ -5471,6 +5471,12 @@ begin
     CPAddLiteral('__GCC_ATOMIC_INT_LOCK_FREE', '2');
     CPAddLiteral('__GCC_ATOMIC_LONG_LOCK_FREE', '2');
     CPAddLiteral('__GCC_ATOMIC_POINTER_LOCK_FREE', '2');
+    { gcc's too, which libstdc++'s <atomic> reads (atomic_flag's
+      test_and_set compares with the true value) }
+    CPAddLiteral('__GCC_ATOMIC_CHAR16_T_LOCK_FREE', '2');
+    CPAddLiteral('__GCC_ATOMIC_CHAR32_T_LOCK_FREE', '2');
+    CPAddLiteral('__GCC_ATOMIC_WCHAR_T_LOCK_FREE', '2');
+    CPAddLiteral('__GCC_ATOMIC_TEST_AND_SET_TRUEVAL', '1');
     if (TargetArch = TARGET_X86_64) or (TargetArch = TARGET_AARCH64) then
     begin
       CPAddLiteral('__GCC_HAVE_SYNC_COMPARE_AND_SWAP_8', '1');

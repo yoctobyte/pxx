@@ -2740,6 +2740,13 @@ function CxgImplDtor2(cls: Integer): AnsiString; forward;
 function CxgConstructBase(n, bc: Integer; const addr, vtt: AnsiString): AnsiString;
 begin
   Result := '';
+  { an aggregate base from a braced list: its compound literal stored }
+  if (n >= 0) and (CtNKind[n] = cnkInitList) then
+  begin
+    CxgNeedStruct(bc);
+    Result := '(*(' + CxgClassPtrT(bc) + ')(' + addr + ') = ' + CxgExpr(n) + ')';
+    Exit;
+  end;
   if vtt = '' then
   begin
     if n >= 0 then Result := CxgConstructInto(n, addr)
