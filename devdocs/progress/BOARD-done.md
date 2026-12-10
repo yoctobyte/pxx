@@ -1108,6 +1108,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-bitfield-after-pod-base-reuses-tail-padding | A | 50 | bug | C++17: sizeof(D) is 4, g++ says 8 | — |
 | bug-c-cxx17-bitfields-sharing-a-byte-dropped | A | 50 | bug | C++17: `unsigned m_alloc : 31; unsigned m_using_auto_storage : 1;` | — |
 | bug-c-cxx17-braced-default-argument-and-inline-namespace-adl | A | 50 | bug | C++17: `T p = {}` default arguments; inline namespaces in ADL | — |
+| bug-c-cxx17-braced-list-direct-init-through-copy | A | 50 | bug | C++17: one braced list in a direct-initialization | — |
 | bug-c-cxx17-braced-list-to-template-id-parameter | A | 50 | bug | C++17: conversions to a template-id parameter type | — |
 | bug-c-cxx17-braced-new-anon-member-init-switch-decl | A | 50 | bug | C++17: four gcc census rows | — |
 | bug-c-cxx17-cast-value-targ-dependent-and-cv-dropped | A | 50 | bug | C++17: gcc input.cc, `equal` in hash_table::find_with_hash | — |
@@ -1131,6 +1132,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-gcc-leading-colon-ctor-and-qualifier-lookup | A | 50 | bug | C++17: two qualified-name quirks from gcc's sources | — |
 | bug-c-cxx17-gcc-statement-elaborated-and-null-quirks | A | 50 | bug | C++17: four parser quirks from gcc's sources | — |
 | bug-c-cxx17-goto-labels-and-extern-array-of-unknown-bound | A | 50 | bug | C++17: goto, and `extern struct prime_ent const prime_tab[]` | — |
+| bug-c-cxx17-header-declared-definitions-not-emitted | A | 50 | bug | C++17: header-declared, main-file-defined functions were dropped | — |
 | bug-c-cxx17-hidden-friends-and-member-templates-beside-partial-specs | A | 50 | bug | C++17: hidden friends, and member templates beside partial specs | — |
 | bug-c-cxx17-inherited-conversion-function | A | 50 | bug | C++17: inherited conversion functions | — |
 | bug-c-cxx17-inherited-ctors-through-alias-and-conversion | A | 50 | bug | C++17: inheriting constructors named through an alias, and used for conversions | — |
@@ -3802,6 +3804,7 @@ should not read it to find out what to do. Grep it freely._
 | feature-dns-resolver-library | B | 60 | feature | DNS resolver library (`dns.pas`) with selectable backends | — |
 | feature-dotted-unit-names | A | 50 | feature | Dotted / namespace unit names in `uses` | — |
 | feature-double-to-single-narrowing | A | 50 | feature | Double literal / value → Single narrowing on assign and argument | — |
+| feature-dump-pp-preprocessed-source | A | 50 | feature | --dump-pp | — |
 | feature-dynamic-soname-discovery | A | 45 | feature | Dynamic soname discovery (no execve) | — |
 | feature-dynarray-copy-nested-element-type | A | 45 | feature | Copy() on a NESTED dynamic array (`array of array of T`) is refused. It used to segfault: the raw byte copy moved sub-array handles using the DEEPEST element's size. FPC supports it. | — |
 | feature-dynarray-insert-delete-managed-elements | A | 45 | feature | Dynarray Insert/Delete: managed elements, record/set Insert, field/element targets | — |

@@ -560,6 +560,14 @@ begin
   if m < 0 then begin
     CxtSubstFailed := True; CxtWhy := 'no member ' + name + ' in ' + CtDName[c]; Exit;
   end;
+  { a template-id names the member template, not an instance of it the
+    scope holds under the same name (__alloc_traits<A>'s rebind<pair>
+    found its rebind<_Rb_tree_node> made earlier: std::map's _ValPtr was
+    the node pointer, and _Node_traits fell back to its primary) }
+  if (targs >= 0) and ((CtDKind[m] = cdkClass) or (CtDKind[m] = cdkUnion)) and
+     ((CtDFlags[m] and cdfInstantiated) <> 0) and (CtDPattern[m] >= 0) and
+     (CtDKind[CtDPattern[m]] = cdkTemplate) then
+    m := CtDPattern[m];
   case CtDKind[m] of
     { a non-dependent template-id it names is its instance (`typedef
       wide_int result_type` in gcc's binary_traits partial specialization,
