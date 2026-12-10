@@ -1881,8 +1881,21 @@ begin
     if CtNQual[n] >= 0 then d := CtLookupHere(CtNQual[n], CtNStr[n])
     else if CtNQual[n] = -1 then d := CtLookup(CtDScope[p], CtNStr[n]);
   end;
+  { the name can find an instance of the template (xcallocator<T>, which
+    instantiation entered in the template's scope under the same name):
+    its template. Otherwise once one existed, hash_table's
+    `Allocator = xcallocator` was not completable, the instance kept its
+    one written argument, and `Lazy` was undeclared in its members (gcc
+    cfghooks.cc, through mem-stats.h) }
+  if (d >= 0) and ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion)) and (CtDPattern[d] >= 0) and
+     (CtDKind[CtDPattern[d]] = cdkTemplate) then
+    d := CtDPattern[d];
   while (d >= 0) and (CtDKind[d] <> cdkTemplate) and (CtDKind[d] <> cdkTTmplParm) do d := CtDShadow[d];
-  if d >= 0 then Result := CtArg(3, -1, -1, d, 0);
+  if d >= 0 then
+  begin
+    if CtNDecl[n] < 0 then CtNDecl[n] := d;   { found once, kept }
+    Result := CtArg(3, -1, -1, d, 0);
+  end;
 end;
 
 function CxtCompleteArgs(tmpl, targs: Integer): Integer;
