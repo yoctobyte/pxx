@@ -1579,6 +1579,19 @@ begin
   CpScope := saveScope;
 end;
 
+{ is the token before `::` that precedes position tok the identifier name }
+function CpQualLastIs(tok: Integer; const name: AnsiString): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  k := tok - 1;
+  while (k >= 0) and (CxTokKind[k] = CXK_MARK) do Dec(k);
+  if (k < 0) or (CxTokS[k] <> '::') then Exit;
+  Dec(k);
+  while (k >= 0) and (CxTokKind[k] = CXK_MARK) do Dec(k);
+  Result := (k >= 0) and (CxTokS[k] = name);
+end;
+
 procedure CpParseUsing;
 var sc, dep, d, t, u, tok: Integer; name: AnsiString; isType, isPack: Boolean;
 begin
@@ -1649,6 +1662,12 @@ begin
     if isPack then CtDFlags[u] := CtDFlags[u] or cdfPack;
     { inheriting constructors: using Base::Base }
     if (sc >= 0) and (CtSOwner[sc] >= 0) and (CtDName[CtSOwner[sc]] = name) then
+      CtDFlags[u] := CtDFlags[u] or cdfCtor
+    { `using parent::parent;` with parent an alias of a dependent base
+      (gcc iterator-utils list_iterator, wrapper_iterator<T *>): the name
+      repeating the qualifier'''s last component names the constructor
+      ([class.qual]/2) }
+    else if (sc = -2) and CpQualLastIs(tok, name) then
       CtDFlags[u] := CtDFlags[u] or cdfCtor;
   until not CpAccept(',');
   CpExpect(';');

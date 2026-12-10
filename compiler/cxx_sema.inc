@@ -1151,6 +1151,14 @@ begin
     while u >= 0 do
     begin
       if (CtDKind[u] = cdkUsing) and (CtDName[u] = CtDName[bc]) then usesIt := True;
+      { `using parent::parent;` with parent a typedef of this base }
+      if (CtDKind[u] = cdkUsing) and ((CtDFlags[u] and cdfCtor) <> 0) and (CtDName[u] <> CtDName[bc]) then
+      begin
+        own := CtLookupHere(CtDInner[cls], CtDName[u]);
+        while (own >= 0) and (CtDKind[own] <> cdkTypedef) do own := CtDShadow[own];
+        if (own >= 0) and (CtDType[own] >= 0) and CxsIsClassT(CtUnqual(CxsResolveT(CtDType[own]))) and
+           (CtTDecl[CtUnqual(CxsResolveT(CtDType[own]))] = bc) then usesIt := True;
+      end;
       u := CtDNextInScope[u];
     end;
     if not usesIt then Continue;
@@ -1422,8 +1430,16 @@ begin
   end;
   if (kind = cxcUser) and (udecl >= 0) and ((CtDFlags[udecl] and cdfCtor) <> 0) then
   begin
-    { a converting constructor makes a prvalue of its class }
+    { a converting constructor makes a prvalue of its class; an
+      inherited one (a base's constructor, chosen for the derived target)
+      becomes the derived class's forwarding constructor }
     cls := CxsMemberScopeClass(udecl);
+    if CxsIsClassT(CtUnqual(CxsResolveT(CtNonRef(pt)))) and (CtTDecl[CtUnqual(CxsResolveT(CtNonRef(pt)))] <> cls) and
+       CxsDerivesFrom(CtTDecl[CtUnqual(CxsResolveT(CtNonRef(pt)))], cls, 0) then
+    begin
+      cls := CtTDecl[CtUnqual(CxsResolveT(CtNonRef(pt)))];
+      udecl := CxsInheritChosen(cls, udecl);
+    end;
     CxsWrap(n, cnkConstruct);
     args := CtNA[n];
     CtNA[n] := -1;

@@ -295,6 +295,7 @@ end;
 { is template m a constructor template that converts (not explicit) }
 procedure CxsPrepClass(cls: Integer); forward;   { cxx_sema.inc }
 function CxsResolveT(t: Integer): Integer; forward;   { cxx_sema.inc }
+function CxsInheritedCtors(cls: Integer): Integer; forward;   { cxx_sema.inc }
 
 function CxoIsConvCtorTemplate(m: Integer): Boolean;
 var p, k: Integer;
@@ -380,7 +381,7 @@ begin
 end;
 
 procedure CxoUser(f, cat, n, t: Integer; var s: TCxoIcs);
-var m, c, rt, nb, cmp, sp: Integer; first, second, bestFirst, bestSecond: TCxoIcs; bestDecl: Integer;
+var m, c, rt, nb, cmp, sp, il, q: Integer; first, second, bestFirst, bestSecond: TCxoIcs; bestDecl: Integer;
 
   procedure Offer(d: Integer; const fi, se: TCxoIcs);
   begin
@@ -484,6 +485,38 @@ begin
       end;
     end;
     m := CtDNextInScope[m];
+  end;
+  { inherited constructors convert too (`using parent::parent;`: gcc
+    list_iterator from a use_info *, an iterator_range<use_iterator>
+    returned as the braced pair m_first_use, nullptr) }
+  if c >= 0 then begin
+    il := CxsInheritedCtors(c);
+    for q := 0 to CtListLen(il) - 1 do begin
+      m := CtListAt(il, q);
+      if (CtDKind[m] = cdkFunc) and ((CtDFlags[m] and cdfExplicit) = 0) and (CtDType[m] >= 0) and
+         (CtListLen(CxoParams(m)) >= 1) and (CxoRequired(m) <= 1) then begin
+        CxoIcs(f, cat, n, CtListAt(CxoParams(m), 0), False, first);
+        if first.Kind <> cxcNone then begin
+          CxoIcsClear(second); second.Kind := cxcStandard; second.Rank := cxrExact;
+          Offer(m, first, second);
+        end;
+      end
+      else if (CtDKind[m] = cdkTemplate) and CxoIsConvCtorTemplate(m) and (CxoClassOf(f) < 0) then begin
+        { an inherited constructor template (wrapper_iterator's
+          template<typename... Ts> wrapper_iterator (Ts...)), from a
+          non-class source only: a class source is a copy, which the
+          copy constructor makes ([over.match.funcs]/8) }
+        sp := CxoConvCtorSpec(m, f, cat);
+        if (sp >= 0) and (CtDKind[sp] = cdkFunc) and (CtDType[sp] >= 0) and
+           (CtListLen(CxoParams(sp)) >= 1) and (CxoRequired(sp) <= 1) then begin
+          CxoIcs(f, cat, n, CtListAt(CxoParams(sp), 0), False, first);
+          if first.Kind <> cxcNone then begin
+            CxoIcsClear(second); second.Kind := cxcStandard; second.Rank := cxrExact;
+            Offer(sp, first, second);
+          end;
+        end;
+      end;
+    end;
   end;
   { conversion functions of f's class and its bases ([class.conv.fct]:
     inherited like any member; gcc bitmap_view<T> converts to const_bitmap
