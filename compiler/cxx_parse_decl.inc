@@ -906,6 +906,12 @@ begin
       { the tag hidden by a variable or function of the same name
         ([basic.lookup.elab]): `struct stat` beside stat(), `class loop`
         beside a parameter loop (CpLookupTag) }
+      { `typedef struct X X;` then `struct X {...}`: the typedef names
+        the class, which this defines (gcc cpplib.h cpp_hashnode was
+        defined as a second, distinct class) }
+      if (d >= 0) and (CtDKind[d] = cdkTypedef) and (CtDType[d] >= 0) and
+         (CtTKind[CtUnqual(CtDType[d])] = ctkClass) and (CtDName[CtTDecl[CtUnqual(CtDType[d])]] = name) then
+        d := CtTDecl[CtUnqual(CtDType[d])];
       { through a template: the pattern }
       if (d >= 0) and (CtDKind[d] = cdkTemplate) then d := CtDPattern[d];
       { a class template declared again (a forward declaration, then the
