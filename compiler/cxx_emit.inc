@@ -2053,7 +2053,7 @@ begin
 end;
 
 procedure CxgStmtInner(n: Integer);
-var k, saveLoop, saveId, mark, rt: Integer; save, s, r, leave: AnsiString;
+var k, saveLoop, saveId, mark, rt, c, mk: Integer; save, s, r, leave, saveBody, extra, save2: AnsiString;
 begin
   if n < 0 then Exit;
   case CtNKind[n] of
@@ -2098,10 +2098,52 @@ begin
         while k >= 0 do begin CxgStmt(k); k := CtNNext[k]; end;
         CxgLine('if (' + CxgCondText(CtNA[n]) + ')');
         CxgSub(CtNB[n]);
-        if CtNC[n] >= 0 then
+        { an `else if` chain stays flat: each nested if was its own block in
+          an else block, two brace levels per link, and gcc's generated
+          insn-latencytab.cc (chains of hundreds) overflowed the C stage's
+          stack. A link flattens when its condition needs no lines and no
+          cleanups of its own; otherwise it is a block as before. }
+        c := CtNC[n];
+        while (c >= 0) and (CtNKind[c] = cnkIf) and (CtNKid[c] < 0) and
+              (CtNKind[CtNA[c]] <> cnkDeclStmt) do
+        begin
+          saveBody := CxgBody;
+          CxgBody := '';
+          mk := CxgCleanN;
+          s := CxgCondText(CtNA[c]);
+          extra := CxgBody;
+          CxgBody := saveBody;
+          if (extra = '') and (CxgCleanN = mk) then
+          begin
+            CxgLine('else if (' + s + ')');
+            CxgSub(CtNB[c]);
+            c := CtNC[c];
+          end
+          else
+          begin
+            CxgLine('else');
+            CxgLine('{');
+            save2 := CxgIndent;
+            CxgIndent := CxgIndent + '  ';
+            AppendString(CxgBody, extra);
+            CxgLine('if (' + s + ')');
+            CxgSub(CtNB[c]);
+            if CtNC[c] >= 0 then
+            begin
+              CxgLine('else');
+              CxgSub(CtNC[c]);
+            end;
+            CxgEmitCleanups(mk);
+            CxgCleanN := mk;
+            CxgIndent := save2;
+            CxgLine('}');
+            c := -1;
+          end;
+        end;
+        if c >= 0 then
         begin
           CxgLine('else');
-          CxgSub(CtNC[n]);
+          CxgSub(c);
         end;
         CxgEmitCleanups(mark);
         CxgCleanN := mark;

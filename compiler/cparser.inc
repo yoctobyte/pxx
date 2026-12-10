@@ -14226,6 +14226,47 @@ begin
   CLocalThreadSymCount := 0;
 end;
 
+{ `case K:`, `case LO ... HI:` or `default:` next? }
+function CIsSwitchLabelAhead: Boolean;
+begin
+  Result := (CurTok.Kind = tkIdent) and ((CurTok.SVal = 'case') or (CurTok.SVal = 'default'));
+end;
+
+{ one `case`/`default` label, as the marker node the switch lowering turns
+  into a dispatch target; CurTok is the keyword }
+function CParseSwitchLabel: Integer;
+var node: Integer;
+begin
+  if CurTok.SVal = 'default' then
+  begin
+    Next;
+    Expect(tkColon, ':');
+    node := AllocNode(AN_DEFAULT);
+    ASTSLen[node] := 1;   { C switch-default MARKER flag (distinct from the Default(T)
+                            intrinsic node, ASTSLen=0). }
+    Result := node;
+    Exit;
+  end;
+  Next;
+  node := AllocNode(AN_CASE);
+  ASTIVal[node] := CEvalConstExpr;
+  ASTSLen[node] := 1;   { C switch-case MARKER flag (distinct from a Pascal AN_CASE
+                          statement, whose ASTRight is a branch chain) — the switch
+                          lowering turns it into an IR_LABEL dispatch target. }
+  { gcc's case RANGE, `case LO ... HI:` (NetBSD: `case 'a' ... 'z':`). The
+    lexer gives `...` as three dots. HI rides as an AN_INT_LIT in ASTLeft,
+    which a plain marker leaves at -1; the dispatch scan tests both ends.
+    An empty range (LO > HI) matches nothing, as in gcc. }
+  if CurTok.Kind = tkDot then
+  begin
+    Next; Expect(tkDot, '...'); Expect(tkDot, '...');
+    ASTLeft[node] := AllocNode(AN_INT_LIT);
+    ASTIVal[ASTLeft[node]] := CEvalConstExpr;
+  end;
+  Expect(tkColon, ':');
+  Result := node;
+end;
+
 { C 6.8.1: a label PREFIXES a statement -- `name:`, `case K:` and `default:`
   each make ONE labeled statement with what follows. Returning the label alone
   detached that statement from an enclosing unbraced if: tcc's
@@ -14237,17 +14278,41 @@ end;
   stay findable: the switch's dispatch scan walks every nested statement.
   A label directly before a closing brace stays bare (GCC extension). }
 function CLabelPrefixesStatement(lab: Integer): Integer;
-var st, seq, seq2, blk: Integer;
+var st, seq, seq2, blk, n, i: Integer; labs: array of Integer;
 begin
   Result := lab;
   if (CurTok.Kind = tkEnd) or (CurTok.Kind = tkEOF) then Exit;
+  { The `case` and `default` labels that follow directly are read here, in a
+    loop, and the block is label, label, ..., statement: each label parsed
+    the next as ITS statement, so a run of N labels nested N blocks deep and
+    the recursive lowering ran out of stack at about 1600 (gcc's generated
+    insn-latencytab.cc has a run of 1642). }
+  n := 1;
+  SetLength(labs, 8);
+  labs[0] := lab;
+  while CIsSwitchLabelAhead do
+  begin
+    if n >= Length(labs) then SetLength(labs, n * 2);
+    labs[n] := CParseSwitchLabel;
+    Inc(n);
+  end;
   { Parse the statement BEFORE allocating the seq nodes: the recursive parse
     grows the AST arrays, so an `ASTLeft[new] := ParseC...` store can land in
-    a stale (reallocated-away) array. }
-  st := ParseCStatementAST();
-  seq2 := AllocNode(AN_SEQ); ASTLeft[seq2] := st; ASTRight[seq2] := -1;
-  seq := AllocNode(AN_SEQ); ASTLeft[seq] := lab; ASTRight[seq] := seq2;
-  blk := AllocNode(AN_BLOCK); ASTLeft[blk] := seq;
+    a stale (reallocated-away) array. A label right before the closing brace
+    has none. }
+  if (CurTok.Kind = tkEnd) or (CurTok.Kind = tkEOF) then st := -1
+  else st := ParseCStatementAST();
+  seq2 := -1;
+  if st >= 0 then
+  begin
+    seq2 := AllocNode(AN_SEQ); ASTLeft[seq2] := st; ASTRight[seq2] := -1;
+  end;
+  for i := n - 1 downto 0 do
+  begin
+    seq := AllocNode(AN_SEQ); ASTLeft[seq] := labs[i]; ASTRight[seq] := seq2;
+    seq2 := seq;
+  end;
+  blk := AllocNode(AN_BLOCK); ASTLeft[blk] := seq2;
   Result := blk;
 end;
 
@@ -14737,35 +14802,9 @@ begin
 
   { `case CONST:` / `default:` labels inside a switch body — emitted as marker
     nodes that the switch lowering turns into dispatch targets. }
-  if (CurTok.Kind = tkIdent) and (CurTok.SVal = 'case') then
+  if CIsSwitchLabelAhead then
   begin
-    Next;
-    node := AllocNode(AN_CASE);
-    ASTIVal[node] := CEvalConstExpr;
-    ASTSLen[node] := 1;   { C switch-case MARKER flag (distinct from a Pascal AN_CASE
-                            statement, whose ASTRight is a branch chain) — the switch
-                            lowering turns it into an IR_LABEL dispatch target. }
-    { gcc's case RANGE, `case LO ... HI:` (NetBSD: `case 'a' ... 'z':`). The
-      lexer gives `...` as three dots. HI rides as an AN_INT_LIT in ASTLeft,
-      which a plain marker leaves at -1; the dispatch scan tests both ends.
-      An empty range (LO > HI) matches nothing, as in gcc. }
-    if CurTok.Kind = tkDot then
-    begin
-      Next; Expect(tkDot, '...'); Expect(tkDot, '...');
-      ASTLeft[node] := AllocNode(AN_INT_LIT);
-      ASTIVal[ASTLeft[node]] := CEvalConstExpr;
-    end;
-    Expect(tkColon, ':');
-    Result := CLabelPrefixesStatement(node);
-    Exit;
-  end;
-  if (CurTok.Kind = tkIdent) and (CurTok.SVal = 'default') then
-  begin
-    Next;
-    Expect(tkColon, ':');
-    node := AllocNode(AN_DEFAULT);
-    ASTSLen[node] := 1;   { C switch-default MARKER flag (distinct from the Default(T)
-                            intrinsic node, ASTSLen=0). }
+    node := CParseSwitchLabel;
     Result := CLabelPrefixesStatement(node);
     Exit;
   end;

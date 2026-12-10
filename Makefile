@@ -20754,6 +20754,13 @@ test-core: $(COMPILER)
 	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
 	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/else_if_chain_flat.cpp $(TESTTMP)/cx17_else_if_chain_flat > $(TESTTMP)/cx17_else_if_chain_flat.err 2>&1 \
+	      || { echo "=== cxx17 else_if_chain_flat does not compile ==="; grep 'error' $(TESTTMP)/cx17_else_if_chain_flat.err | head -3; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_else_if_chain_flat.gxx test/cpp17/else_if_chain_flat.cpp || exit 1; \
+	    tools/expect_same.sh cx17_else_if_chain_flat "$$($(TESTTMP)/cx17_else_if_chain_flat)" "$$($(TESTTMP)/cx17_else_if_chain_flat.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
 	      test/cpp17/large_array_initializer.cpp $(TESTTMP)/cx17_large_array_initializer > $(TESTTMP)/cx17_large_array_initializer.err 2>&1 \
 	      || { echo "=== cxx17 large_array_initializer does not compile ==="; grep 'error' $(TESTTMP)/cx17_large_array_initializer.err | head -3; exit 1; }; \
 	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_large_array_initializer.gxx test/cpp17/large_array_initializer.cpp || exit 1; \
@@ -24381,6 +24388,9 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_crtl_tdsplit_b26; tools/expect_same.sh c_crtl_tdsplit_b-rc "$$?" "42"
 	./$(COMPILER) test/c_own_int64_after_stdio.c $(TESTTMP)/c_own_i64_stdio26
 	tools/expect_same.sh c_own_i64_stdio "$$($(TESTTMP)/c_own_i64_stdio26)" "5"
+	# 4000 consecutive case labels are one flat block, not 4000 nested ones (stack)
+	./$(COMPILER) test/c_switch_many_case_labels.c $(TESTTMP)/c_switch_many_labels26
+	$(TESTTMP)/c_switch_many_labels26; tools/expect_same.sh c_switch_many_labels-rc "$$?" "42"
 	./$(COMPILER) test/cdesignated_enum_index_unsized_b375.c $(TESTTMP)/cdesignated_enum_index_unsized_b37526
 	$(TESTTMP)/cdesignated_enum_index_unsized_b37526; tools/expect_same.sh cdesignated_enum_index_unsized_b37526-rc "$$?" "42"
 	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/cprintf_exact_digits_b376.c $(TESTTMP)/cprintf_exact_digits_b37626
