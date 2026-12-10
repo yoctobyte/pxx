@@ -1151,6 +1151,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-partial-spec-match-written-args-and-nested-bool-args | A | 50 | bug | C++17: four bugs behind unordered_map's mapped_type | — |
 | bug-c-cxx17-qualified-call-of-an-implicit-operator-assign | A | 50 | bug | Naming an implicit operator= explicitly is "not declared" | — |
 | bug-c-cxx17-redeclarations-spelled-differently | A | 50 | bug | C++17: redeclarations whose return types are spelled differently | — |
+| bug-c-cxx17-reference-binding-through-conversion-function | A | 50 | bug | C++17: [dcl.init.ref]/5.1.2 binding through `operator T &()` | — |
 | bug-c-cxx17-reference-casts-and-downcasts-did-not-adjust | A | 50 | bug | C++17: casts between a class and a base not at offset 0 | — |
 | bug-c-cxx17-self-referential-macro-and-glibc-stdout | C | 50 | bug |  | — |
 | bug-c-cxx17-sizeof-pack-in-sfinae-condition | A | 50 | bug | C++17: `__enable_if_t<(__i >= sizeof...(_Types))>` | — |
@@ -1165,6 +1166,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-template-template-param-qualifier-and-default | A | 50 | bug | C++17: `Allocator <value_type>::data_alloc (n)` in gcc's hash_table | — |
 | bug-c-cxx17-trailing-decltype-under-call-args | A | 50 | bug | C++17: `auto f(MI<I> it) -> decltype(mk(it.base()))` | — |
 | bug-c-cxx17-trailing-return-params-tag-lookup-and-temporaries | A | 50 | bug | C++17: four more gcc census shapes, one of them my regression | — |
+| bug-c-cxx17-trivial-destructor-of-a-template-id | A | 50 | bug | C++17: is_trivially_destructible<std::pair<...>> | — |
 | bug-c-cxx17-unexpanded-alias-resolved-until-stack-overflow | C | 50 | bug |  | — |
 | bug-c-cxx17-unnamed-bitfields-padding-members-and-fno-rtti | A | 50 | bug | C++17: unnamed bit-fields, padding members, -fno-rtti | — |
 | bug-c-cxx17-unused-class-member-emitted-without-its-struct | C | 50 | bug |  | — |

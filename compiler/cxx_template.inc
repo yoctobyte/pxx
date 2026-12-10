@@ -482,8 +482,15 @@ begin
       if CtTList[t] < 0 then begin Result := True; Exit; end;
       for i := 0 to CtListLen(CtTList[t]) - 1 do begin
         a := CtListAt(CtTList[t], i);
+        { a value argument naming no template parameter folds outside any
+          substitution (`wirs<Y::s, false>`, gcc's WIDE_INT_REF_FOR
+          (rtx_mode_t) = wide_int_ref_storage<wi::int_traits<rtx_mode_t>::
+          is_sign_extended, ...> in plain code): not dependent. Under a
+          context it would fold against the current bindings, so there a
+          name stays dependent }
         if ((CtAKind[a] = 2) and not CxtLiteralNode(CtANode[a]) and not CxtClosedNode(CtANode[a], 0) and
-            not CxtIsEntityArg(a)) or
+            not CxtIsEntityArg(a) and
+            not ((CxtCtxN = 0) and CxtLiteralNode(CtANode[CxtFoldArg(a)]))) or
            ((CtAKind[a] = 1) and CxtDependent(CtAType[a])) then begin Result := True; Exit; end;
       end;
     end;
