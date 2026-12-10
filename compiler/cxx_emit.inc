@@ -3163,7 +3163,17 @@ begin
   Result := True;
   if n < 0 then Exit;
   case CtNKind[n] of
-    cnkIntLit, cnkFloatLit, cnkStrLit, cnkBoolLit, cnkCharLit, cnkSizeof, cnkInitList: Exit;
+    cnkIntLit, cnkFloatLit, cnkStrLit, cnkBoolLit, cnkCharLit, cnkSizeof: Exit;
+    cnkInitList:
+      begin
+        { constant when its elements are: a member built by a constructor
+          call (gcc's `const modref_access_node unspecified_modref_access_node
+          = {0, -1, -1, 0, ...}`, poly_int members) is dynamic
+          initialization, its temporaries in the init function }
+        k := CtNKid[n];
+        while (k >= 0) and Result do begin Result := CxgIsCConst(k); k := CtNNext[k]; end;
+        Exit;
+      end;
     cnkCast:
       begin
         if CtNA[n] >= 0 then Result := CxgIsCConst(CtNA[n])
@@ -3210,6 +3220,7 @@ begin
         Result := (d >= 0) and ((CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkEnumerator));
         Exit;
       end;
+    cnkDesignated: begin Result := CxgIsCConst(CtNA[n]); Exit; end;
   end;
   Result := False;
 end;
