@@ -10,7 +10,8 @@ in: one header bug usually stops hundreds of files.
 file.cc is relative to gcc's source gcc/ directory (default: every host
 object's source). Writes file / status / first error, status being ok,
 error, crash or timeout, and prints the errors grouped by message and by
-where they stop. 3 at a time, under nice; ~15 min for all 639 files.
+where they stop. 3 at a time, under nice, each under a 10 GB address
+space cap (CENSUS_MEM_GB) and 600 s; ~45 min for the 690 files (gimple-match-9.cc alone ~5 min).
 
 Setup, once (no install; about 10 minutes with 3 jobs):
 
@@ -30,7 +31,7 @@ Setup, once (no install; about 10 minutes with 3 jobs):
 GCC15_BUILD is that build directory (the one holding gcc/). The compile
 flags and the object list are read from its gcc/Makefile with make -n.
 """
-import os, re, subprocess, sys
+import os, re, resource, subprocess, sys, threading
 from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 
@@ -73,6 +74,16 @@ def setup():
     return build, src, objs, flags, per
 
 
+# every compile under an address-space cap: gimple-match-6.cc once grew
+# to 17 GB at 200 MB/s, and systemd-oomd takes the whole tmux window
+# with it (CENSUS_MEM_GB, default 10; 3 jobs)
+MEM = int(os.environ.get('CENSUS_MEM_GB', '10')) << 30
+
+
+def cap():
+    resource.setrlimit(resource.RLIMIT_AS, (MEM, MEM))
+
+
 def main():
     out = sys.argv[1]
     build, src, objs, flags, per = setup()
@@ -94,8 +105,8 @@ def main():
         obj = os.path.join(tmp, re.sub(r'\W', '_', name) + '.o')
         try:
             p = subprocess.run(['nice', '-n', '15', PXX, '--cxx17', '-c', '-fno-exceptions', '-fno-rtti'] +
-                               flags + per.get(re.sub(r'\.cc$', '.o', name), []) + SYS + [f, obj], capture_output=True, text=True, timeout=300,
-                               cwd=build, env=dict(os.environ, PXX_HOME=REPO))
+                               flags + per.get(re.sub(r'\.cc$', '.o', name), []) + SYS + [f, obj], capture_output=True, text=True, timeout=600,
+                               cwd=build, env=dict(os.environ, PXX_HOME=REPO), preexec_fn=cap)
         except subprocess.TimeoutExpired:
             return name, 'timeout', ''
         text = p.stdout + p.stderr
@@ -108,12 +119,32 @@ def main():
             return name, 'error', e[:300]
         return name, 'ok' if p.returncode == 0 else 'fail', ''
 
-    with ThreadPoolExecutor(3) as ex:
-        res = list(ex.map(run, files))
-    with open(out, 'w') as fh:
-        fh.write('file\tstatus\tfirst error\n')
-        for r in res:
+    # each row is written as it comes in, and a rerun skips the files OUT
+    # already has: a census killed halfway (it takes ~15-150 min) resumes
+    # instead of starting over (CENSUS_FRESH=1 starts over)
+    done = {}
+    if os.path.exists(out) and not os.environ.get('CENSUS_FRESH'):
+        with open(out) as fh:
+            for l in fh.read().splitlines()[1:]:
+                r = l.split('\t')
+                if len(r) == 3:
+                    done[r[0]] = tuple(r)
+    else:
+        with open(out, 'w') as fh:
+            fh.write('file\tstatus\tfirst error\n')
+    lock = threading.Lock()
+
+    def run_and_record(f):
+        name = os.path.relpath(f, src) if f.startswith(src) else os.path.relpath(f, build)
+        if name in done:
+            return done[name]
+        r = run(f)
+        with lock, open(out, 'a') as fh:
             fh.write('\t'.join(r) + '\n')
+        return r
+
+    with ThreadPoolExecutor(3) as ex:
+        res = list(ex.map(run_and_record, files))
     print(', '.join('%s %d' % kv for kv in sorted(Counter(r[1] for r in res).items())))
     errs = [r[2] for r in res if r[1] == 'error']
     for k, v in Counter(re.sub(r'^\S+:\d+: ', '', e) for e in errs).most_common(25):
