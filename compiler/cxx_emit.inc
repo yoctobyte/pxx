@@ -1839,6 +1839,7 @@ begin
   if CtNKind[n] = cnkDeclStmt then
   begin
     CxgStmt(n);
+    if CtNB[n] >= 0 then begin Result := CxgExpr(CtNB[n]); Exit; end;   { a class: converted (CxsCondExpr) }
     k := CtNKid[n];
     while (k >= 0) and (CtNNext[k] >= 0) do k := CtNNext[k];
     Result := CxgLocalName(CtNDecl[k]);

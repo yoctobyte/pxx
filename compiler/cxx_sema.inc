@@ -37,6 +37,7 @@ var
 
 procedure CxsExpr(n: Integer); forward;
 procedure CxsStmt(n: Integer); forward;
+function CxsSynName(d, tok: Integer): Integer; forward;
 procedure CxsConvert(n, t: Integer); forward;
 procedure CxsInitListTo(n, t: Integer); forward;
 function CxsInit(d, st, i, tok: Integer): Integer; forward;
@@ -3351,11 +3352,25 @@ begin
 end;
 
 procedure CxsCondExpr(n: Integer);
+var k, d, e: Integer;
 begin
   if n < 0 then Exit;
   if CtNKind[n] = cnkDeclStmt then
   begin
     CxsStmt(n);
+    { `if (T x = e)` with T a class: the condition is x contextually
+      converted to bool ([stmt.pre]/4; gcc diagnostic-format-json's
+      `if (std::unique_ptr<json::object> loc_obj = ...)`). B of the
+      declaration statement holds it; the emitter tests it in place of x }
+    k := CtNKid[n];
+    while (k >= 0) and (CtNNext[k] >= 0) do k := CtNNext[k];
+    if k >= 0 then d := CtNDecl[k] else d := -1;
+    if (d >= 0) and CxsIsClassT(CtUnqual(CtDType[d])) then
+    begin
+      e := CxsSynName(d, CtNTok[n]);
+      CxsToBool(e);
+      CtNB[n] := e;
+    end;
     Exit;
   end;
   CxsExpr(n);
