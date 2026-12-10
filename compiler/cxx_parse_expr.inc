@@ -1277,7 +1277,18 @@ begin
   else if CpIs('(') then
   begin
     s := CpPeek(1);
-    if (s = '*') or (s = '&') or (s = '&&') then Result := True
+    if (s = '*') or (s = '&') or (s = '&&') then
+    begin
+      { T (*p) / T (&r)[3] / T (*fp) (int) declare; T (&x).walk () and
+        T (&x)->f () are a functional cast and a call (gcc ipa-prop.cc:
+        analysis_dom_walker (&fbi).walk (...)) }
+      k := 0;
+      repeat
+        if CpIs('(') then Inc(k) else if CpIs(')') then Dec(k);
+        CpNext;
+      until (k = 0) or (CpKind = CXK_EOF);
+      Result := CpIs(';') or CpIs('=') or CpIs(',') or CpIs('(') or CpIs('[') or CpIs('{') or CpIs(')');
+    end
     else if CpPeekKind(1) = CXK_IDENT then
     begin
       CpNext;
