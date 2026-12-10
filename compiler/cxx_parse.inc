@@ -589,6 +589,25 @@ begin
     Result := CpTypeDependent(CtTSub[t]);
 end;
 
+{ a template-id with a value pack expansion among its arguments
+  (`_Index_tuple<__integer_pack (_Num)...>`): it expands only over template
+  parameters, so a typedef of it in a primary template is the instance'''s
+  to say (std::_Build_index_tuple<3>::__type named outside a template) }
+function CpHasValueExpansion(t: Integer): Boolean;
+var i, a: Integer;
+begin
+  Result := False;
+  if t < 0 then Exit;
+  t := CtUnqual(t);
+  if (CtTKind[t] <> ctkSpecial) or (CtTList[t] < 0) then Exit;
+  for i := 0 to CtListLen(CtTList[t]) - 1 do begin
+    a := CtListAt(CtTList[t], i);
+    if (CtAKind[a] = 2) and (CtANode[a] >= 0) and (CtNKind[CtANode[a]] = cnkPackExpand) then begin
+      Result := True; Exit;
+    end;
+  end;
+end;
+
 function CpArgsDependent(args: Integer): Boolean;
 var i, a: Integer;
 begin
@@ -1214,7 +1233,7 @@ begin
     Exit;
   end;
   if (sc >= 0) and (dep >= 0) and (CtTKind[dep] = ctkSpecial) and (CtDKind[d] = cdkTypedef) and
-     CtIsDependent(CtDType[d]) then
+     (CtIsDependent(CtDType[d]) or CpHasValueExpansion(CtDType[d])) then
   begin
     { `Vec<int>::iterator`: found in the primary template, its type still
       names the template's parameters; sema reads it from the instance }

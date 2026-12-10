@@ -443,8 +443,11 @@ begin
     Result := CxtClosedNode(CtNA[e], depth + 1) and CxtClosedNode(CtNB[e], depth + 1);
     Exit;
   end;
-  if (CtNKind[e] = cnkName) or (CtNType[e] >= 0) or (CtNType2[e] >= 0) or (CtNTArgs[e] >= 0) or
-     (CtNDecl[e] >= 0) then Exit;
+  { sizeof... (T) names its pack in CtNStr alone: closed it folded with no
+    context (base integral_constant<size_t, sizeof... (T)> of
+    std::tuple_size<tuple<T...>>, whose value was then never defined) }
+  if (CtNKind[e] = cnkName) or (CtNKind[e] = cnkSizeofPack) or (CtNType[e] >= 0) or (CtNType2[e] >= 0) or
+     (CtNTArgs[e] >= 0) or (CtNDecl[e] >= 0) then Exit;
   if not (CxtClosedNode(CtNA[e], depth + 1) and CxtClosedNode(CtNB[e], depth + 1) and
           CxtClosedNode(CtNC[e], depth + 1)) then Exit;
   k := CtNKid[e];
@@ -975,6 +978,22 @@ begin
     end;
     if (CtAKind[a] = 2) and (CtANode[a] >= 0) then begin
       e := CtANode[a];
+      { __integer_pack (N)...: the values 0 .. N-1, gcc'''s builtin behind
+        std::make_index_sequence and _Build_index_tuple (piecewise pair,
+        tuple apply); N unknown yet (dependent) keeps the expansion }
+      if (CtNKind[e] = cnkPackExpand) and (CtNA[e] >= 0) and (CtNKind[CtNA[e]] = cnkCall) and
+         (CtNA[CtNA[e]] >= 0) and (CtNKind[CtNA[CtNA[e]]] = cnkName) and
+         (CtNStr[CtNA[CtNA[e]]] = '__integer_pack') and (CtNKid[CtNA[e]] >= 0) then begin
+        b := CxtFoldArg(CtArg(2, CtTBuiltin[ctbULong], CtNKid[CtNA[e]], -1, 0));
+        if (CtANode[b] >= 0) and CxtLiteralNode(CtANode[b]) and (CtAVal[b] >= 0) then begin
+          for j := 0 to CtAVal[b] - 1 do begin
+            p := CtNode(cnkIntLit, CtNTok[e]);
+            CtNIVal[p] := j; CtNType[p] := CtTBuiltin[ctbULong];
+            Put(CtArg(2, CtTBuiltin[ctbULong], p, -1, j));
+          end;
+          Continue;
+        end;
+      end;
       { Ns... }
       if (CtNKind[e] = cnkPackExpand) and (CtNA[e] >= 0) and (CtNKind[CtNA[e]] = cnkName) and
          (CtNQual[CtNA[e]] = -1) then begin
@@ -1075,6 +1094,27 @@ begin
     end;
 end;
 
+{ an element of value pack p as deduced: of p's type, as a lone value
+  parameter's result is (an argument folded from a literal has the
+  literal's type, or none, and the mangled name showed L?0E) }
+function CxtPackValueArg(p, a: Integer): Integer;
+var e: Integer;
+begin
+  e := -1;
+  if CxtIsEntityArg(a) then e := CtADecl[a];
+  Result := CtArg(2, CtDType[p], -1, e, CtAVal[a]);
+end;
+
+{ two deduced value packs, element by element (the same pack deduced twice) }
+function CxtSameValueList(a, b: Integer): Boolean;
+var i: Integer;
+begin
+  Result := CtListLen(a) = CtListLen(b);
+  if Result then
+    for i := 0 to CtListLen(a) - 1 do
+      if CtAVal[CtListAt(a, i)] <> CtAVal[CtListAt(b, i)] then begin Result := False; Exit; end;
+end;
+
 function CxtDeduceArgs(pl, al: Integer): Boolean;
 var i, j, pa, aa, k, pt, rest: Integer;
 begin
@@ -1082,6 +1122,24 @@ begin
   al := CxtFlatArgs(al);
   for i := 0 to CtListLen(pl) - 1 do begin
     pa := CtListAt(pl, i);
+    { a value pack expansion (Is...) as the last argument deduces the rest,
+      each a value (ix<I...> against _Index_tuple<0, 1>: std::pair's
+      piecewise constructor, every index_sequence) }
+    if (CtAKind[pa] = 2) and (CtANode[pa] >= 0) and (CtNKind[CtANode[pa]] = cnkPackExpand) and
+       (CtNA[CtANode[pa]] >= 0) and (CtNKind[CtNA[CtANode[pa]]] = cnkName) and (CtNQual[CtNA[CtANode[pa]]] = -1) then begin
+      k := CxtSlotNamed(CtNStr[CtNA[CtANode[pa]]]);
+      if (k < 0) or ((CtDFlags[CxtDedParam[k]] and cdfPack) = 0) or (i <> CtListLen(pl) - 1) then Exit;
+      rest := CtList(CtListLen(al) - i);
+      for j := i to CtListLen(al) - 1 do begin
+        aa := CxtFoldArg(CtListAt(al, j));
+        if CtAKind[aa] <> 2 then Exit;
+        CtListSet(rest, j - i, CxtPackValueArg(CxtDedParam[k], aa));
+      end;
+      if (CxtDedPack[k] >= 0) and not CxtSameValueList(CxtDedPack[k], rest) then Exit;
+      CxtDedPack[k] := rest;
+      Result := True;
+      Exit;
+    end;
     { a pack expansion P (Ts...) as the last argument deduces from all the rest }
     if (CtAKind[pa] = 1) and (CtTKind[CtAType[pa]] = ctkPack) then begin
       if i <> CtListLen(pl) - 1 then Exit;
@@ -1314,8 +1372,17 @@ begin
         if CtAKind[j] = 4 then begin
           { an already grouped pack argument }
           pl := CtList(CtListLen(CtAType[j]));
-          for m := 0 to CtListLen(CtAType[j]) - 1 do CtListSet(pl, m, CtAType[CtListAt(CtAType[j], m)]);
+          for m := 0 to CtListLen(CtAType[j]) - 1 do
+            if CtDKind[CxtDedParam[i]] = cdkTValueParm then CtListSet(pl, m, CxtPackValueArg(CxtDedParam[i], CxtFoldArg(CtListAt(CtAType[j], m))))
+            else CtListSet(pl, m, CtAType[CtListAt(CtAType[j], m)]);
           Break;
+        end;
+        if CtDKind[CxtDedParam[i]] = cdkTValueParm then begin
+          { a value pack given explicitly (f<1, 2> (), template <int... N>) }
+          j := CxtFoldArg(j);
+          if CtAKind[j] <> 2 then begin CxtWhy := 'a type given for a non-type pack'; Exit; end;
+          CtListSet(pl, k - i, CxtPackValueArg(CxtDedParam[i], j));
+          Continue;
         end;
         if CtAKind[j] <> 1 then begin CxtWhy := 'a non-type pack argument given explicitly'; Exit; end;
         CtListSet(pl, k - i, CxtConcreteType(CtAType[j]));
@@ -1434,7 +1501,9 @@ begin
       pl := CxtDedPack[i];
       if pl < 0 then pl := CtList(0);
       pk := CtList(CtListLen(pl));
-      for k := 0 to CtListLen(pl) - 1 do CtListSet(pk, k, CtArg(1, CtListAt(pl, k), -1, -1, 0));
+      for k := 0 to CtListLen(pl) - 1 do
+        if CtDKind[p] = cdkTValueParm then CtListSet(pk, k, CtListAt(pl, k))   { values: args already }
+        else CtListSet(pk, k, CtArg(1, CtListAt(pl, k), -1, -1, 0));
       CtListSet(Result, i, CtArg(4, pk, -1, -1, 0));
     end else if CtDKind[p] = cdkTTypeParm then begin
       if (CxtDedType[i] < 0) and (CxtTypeDefault(p) >= 0) then begin
@@ -1885,7 +1954,9 @@ begin
     if (CtDFlags[p] and cdfPack) <> 0 then begin
       if CxtDedPack[i] < 0 then CxtDedPack[i] := CtList(0);
       pk := CtList(CtListLen(CxtDedPack[i]));
-      for k := 0 to CtListLen(CxtDedPack[i]) - 1 do CtListSet(pk, k, CtArg(1, CtListAt(CxtDedPack[i], k), -1, -1, 0));
+      for k := 0 to CtListLen(CxtDedPack[i]) - 1 do
+        if CtDKind[p] = cdkTValueParm then CtListSet(pk, k, CtListAt(CxtDedPack[i], k))
+        else CtListSet(pk, k, CtArg(1, CtListAt(CxtDedPack[i], k), -1, -1, 0));
       CtListSet(Result, i, CtArg(4, pk, -1, -1, 0));
     end else if CtDKind[p] = cdkTTypeParm then begin
       if CxtDedType[i] < 0 then begin Result := -1; Exit; end;
