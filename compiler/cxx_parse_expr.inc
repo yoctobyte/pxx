@@ -772,7 +772,7 @@ begin
 end;
 
 function CpParseUnary: Integer;
-var s: AnsiString; n, save, last, t: Integer;
+var s: AnsiString; n, save, last, t, k: Integer; isParen: Boolean;
 begin
   { ::new / ::delete: the global allocation functions (sema notes the `::`) }
   if CpIs('::') and ((CpPeek(1) = 'new') or (CpPeek(1) = 'delete')) then CpNext;
@@ -934,9 +934,21 @@ begin
   if (s = '(') and (CpKind = CXK_PUNCT) then
   begin
     save := CpP;
+    { what follows the matching ) cannot begin a cast operand: a
+      parenthesized expression, never a cast, whatever it holds (gcc
+      machmode.h NARROWEST_INT_MODE: (scalar_int_mode
+      (scalar_int_mode::from_int (class_narrowest_mode[MODE_INT]))), which
+      also reads as a function type taking an array `tab[1]`) }
+    k := 0;
+    repeat
+      if CpIs('(') then Inc(k) else if CpIs(')') then Dec(k);
+      CpNext;
+    until (k = 0) or (CpKind = CXK_EOF);
+    isParen := CpCannotStartOperand(CpTok) and not CpIs('{');
+    CpRestore(save);
     CpNext;
     { `(std::size_t(-1) / n)`, `(E())`: a functional cast in parentheses }
-    if CpStartsType and not CpTypeArgIsExpr then
+    if not isParen and CpStartsType and not CpTypeArgIsExpr then
     begin
       n := CtNode(cnkCast, save);
       CtNType[n] := CpParseTypeId;
