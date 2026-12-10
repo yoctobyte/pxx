@@ -854,7 +854,7 @@ begin
 end;
 
 function CpParseQualifier(var depTy: Integer): Integer;
-var d, sc, args, save, k: Integer; name: AnsiString;
+var d, e, sc, args, save, k: Integer; name: AnsiString;
 begin
   Result := -1;
   depTy := -1;
@@ -911,6 +911,12 @@ begin
           ((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkParam) or (CtDKind[d] = cdkField) or
            (CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkEnumerator)) do
     begin
+      { a class of that name in the same scope, which the variable hides
+        for ordinary lookup (`extern struct lang_hooks lang_hooks;` then
+        `lang_hooks::PT_begin_pragma`, gcc c-ppoutput.cc) }
+      e := CtDShadow[d];
+      while (e >= 0) and not (CpDeclIsType(e) or (CtDKind[e] = cdkNamespace)) do e := CtDShadow[e];
+      if e >= 0 then begin d := e; Break; end;
       if CtSParent[CtDScope[d]] < 0 then begin d := -1; Break; end;
       d := CpLookupFrom(CtSParent[CtDScope[d]], name);
     end;

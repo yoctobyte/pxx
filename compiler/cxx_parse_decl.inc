@@ -967,7 +967,12 @@ begin
     if d < 0 then
     begin
       if sc >= 0 then d := CtDeclScoped(kind, sc, name, tok, cskClass)
-      else if isDef or CpIs(';') or (name = '') then d := CtDeclScoped(kind, CpScope, name, tok, cskClass)
+      { `friend class X;` with no X yet declares X in the innermost
+        enclosing namespace, not the class ([namespace.memdef]/3): the
+        class defined there later is the same one (gcc gimple-array-bounds
+        friend class check_array_bounds_dom_walker) }
+      else if (isDef or CpIs(';') or (name = '')) and
+              (isDef or ((sp.Store and cpsFriend) = 0)) then d := CtDeclScoped(kind, CpScope, name, tok, cskClass)
       else
       begin
         { an elaborated type specifier naming a new class: declared in the
