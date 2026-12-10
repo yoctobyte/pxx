@@ -1943,6 +1943,24 @@ begin
 end;
 
 { try an overloaded operator for unary/binary node n; True when one was chosen }
+{ does class type t (or a base) declare a non-explicit conversion function }
+function CxsHasConvFn(t, depth: Integer): Boolean;
+var c, m, i: Integer;
+begin
+  Result := False;
+  if depth > 16 then Exit;
+  c := CxsClassOf(t);
+  if (c < 0) or (CtDInner[c] < 0) then Exit;
+  m := CtSFirst[CtDInner[c]];
+  while m >= 0 do begin
+    if (CtDKind[m] in [cdkFunc, cdkTemplate]) and ((CtDFlags[m] and cdfConv) <> 0) and
+       ((CtDFlags[m] and cdfExplicit) = 0) then begin Result := True; Exit; end;
+    m := CtDNextInScope[m];
+  end;
+  for i := 0 to CtListLen(CtDBases[c]) - 1 do
+    if CxsHasConvFn(CtBType[CtListAt(CtDBases[c], i)], depth + 1) then begin Result := True; Exit; end;
+end;
+
 function CxsTryOperator(n: Integer; const op: AnsiString; a, b: Integer): Boolean;
 var cands, args, f, k: Integer;
 begin
@@ -1960,6 +1978,13 @@ begin
       on ([over.match.oper]): `this->init(&_M_stringbuf)` in <sstream> saw
       only the ios flag enums' binary operator& and failed }
     if ((op = '&') and (b < 0)) or (op = ',') then Exit;
+    { no operator function fits, but every class operand converts to a
+      scalar: the built-in candidates of [over.built] are left (gcc's
+      scalar_int_mode `iv->mode != iv->extend_mode` beside wide-int.h's
+      operator templates) }
+    if (CxoWhy = 'no viable function') and
+       (not CxsIsClassT(CtUnqual(CtNType[a])) or CxsHasConvFn(CtUnqual(CtNType[a]), 0)) and
+       ((b < 0) or not CxsIsClassT(CtUnqual(CtNType[b])) or CxsHasConvFn(CtUnqual(CtNType[b]), 0)) then Exit;
     if CxsIsClassT(CtUnqual(CtNType[a])) or ((b >= 0) and CxsIsClassT(CtUnqual(CtNType[b]))) then
       CxsError(n, CxoWhy + ' for `operator' + op + '`');
     Exit;

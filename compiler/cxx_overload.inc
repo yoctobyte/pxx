@@ -950,7 +950,7 @@ begin
 end;
 
 function CxoResolve0(cands, args, objNode, explicitTArgs, scope: Integer): Integer;
-var nc, na, i, j, best, d: Integer; viable, dup: array of Boolean; decls: array of Integer;
+var nc, na, i, j, best, d, rest, k, a1: Integer; viable, dup: array of Boolean; decls: array of Integer;
 begin
   Result := -1;
   CxoWhy := '';
@@ -983,8 +983,19 @@ begin
         instance: its pattern's pattern), whose flags say constructor }
       j := CtDPattern[d];
       if (CtDKind[j] = cdkTemplate) and (CtDPattern[j] >= 0) then j := CtDPattern[j];
-      if CxoIsMemberFn(j) and (objNode < 0) then Continue;   { operator syntax: not yet }
-      j := CxtDeduce(d, explicitTArgs, args);
+      if CxoIsMemberFn(j) and (objNode < 0) then begin
+        { operator syntax (`m_min = wi::one (p)` with generic_wide_int's
+          template<T> operator=(const T &)): the first argument is the
+          object, the rest deduce }
+        if na < 1 then Continue;
+        rest := CtList(na - 1);
+        for k := 1 to na - 1 do begin
+          a1 := CtListAt(args, k);
+          CtListSet(rest, k - 1, a1);
+        end;
+        j := CxtDeduce(d, explicitTArgs, rest);
+      end else
+        j := CxtDeduce(d, explicitTArgs, args);
       if j < 0 then Continue;
       d := CxtSpecialize(d, j);
       decls[i] := d;

@@ -1329,6 +1329,16 @@ begin
         CxtPopCtx;
         if CxtSubstFailed then begin CxtSubstFailed := False; CxtWhy := 'substitution failure: ' + CxtWhy; Result := -1; Exit; end;
       end;
+      { a function given for a pointer-to-function parameter must have its
+        type exactly ([temp.arg.nontype]): hash_map's two traverse<Arg, f>,
+        f taking `const Value &` or `Value *`, keep only the one that fits }
+      if (CxtDedEnt[i] >= 0) and (CtDKind[CxtDedEnt[i]] = cdkFunc) and (pl >= 0) and
+         (CtTKind[CtUnqual(pl)] = ctkPtr) and (CtTKind[CtUnqual(CtTSub[CtUnqual(pl)])] = ctkFunc) and
+         not CxtDependent(pl) and
+         (CtUnqual(CtTSub[CtUnqual(pl)]) <> CtUnqual(CtDType[CxtDedEnt[i]])) then begin
+        CxtWhy := CtDName[CxtDedEnt[i]] + ' does not have the type of ' + CtDName[p];
+        Result := -1; Exit;
+      end;
       CtListSet(Result, i, CtArg(2, pl, -1, CxtDedEnt[i], CxtDedVal[i]));
     end else begin
       CxtWhy := 'template template parameters are not deduced yet'; Result := -1; Exit;
