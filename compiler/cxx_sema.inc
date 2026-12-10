@@ -1333,12 +1333,22 @@ end;
   ([class.copy.ctor]/6), so a copy is never a struct copy, and overload
   resolution picks the move for an xvalue (and the Itanium ABI passes such
   a class through memory) }
+{ a constructor defaulted on its first declaration (`pair(const pair&) =
+  default;`): trivial when the bases and members are ([class.copy.ctor]/11),
+  so it does not make the class non-trivial for calls (the Itanium ABI
+  returns std::pair<bool, size_t> in registers: libstdc++.so's
+  _Prime_rehash_policy::_M_need_rehash) }
+function CxsDefaultedFirst(d: Integer): Boolean;
+begin
+  Result := (d >= 0) and ((CtDFlags[d] and cdfDefaulted) <> 0) and ((CtDFlags[d] and cdfDeleted) = 0);
+end;
+
 function CxsNontrivialCopy(cls: Integer; depth: Integer): Boolean;
 var d, bl, i, t: Integer;
 begin
   Result := True;
-  if CxsCopyCtor(cls) >= 0 then Exit;
-  if CxsMoveCtor(cls) >= 0 then Exit;
+  if (CxsCopyCtor(cls) >= 0) and not CxsDefaultedFirst(CxsCopyCtor(cls)) then Exit;
+  if (CxsMoveCtor(cls) >= 0) and not CxsDefaultedFirst(CxsMoveCtor(cls)) then Exit;
   if CxbHasVptr(cls) then Exit;
   Result := False;
   if depth > 32 then Exit;
@@ -2926,7 +2936,7 @@ end;
 { field f's default member initializer, analysed (a class template
   instance's from its pattern's), or -1 }
 function CxsFieldInit(f: Integer): Integer;
-var saveScope, saveFn, saveThis: Integer;
+var saveScope, saveFn, saveThis, saveCv: Integer;
 begin
   Result := -1;
   if (CtDBody[f] < 0) and (CtDPattern[f] >= 0) and (CtDKind[CtDPattern[f]] = cdkField) and
@@ -2935,10 +2945,18 @@ begin
   if CtDBody[f] < 0 then Exit;
   if not CxsIsDone(CtDBody[f]) then
   begin
-    saveScope := CxsScope; saveFn := CxsFn; saveThis := CxsThisCls;
+    saveScope := CxsScope; saveFn := CxsFn; saveThis := CxsThisCls; saveCv := CxsThisCv;
     CxsScope := CtDScope[f];
+    { a non-static member's initializer runs in a constructor: `this` is
+      its class's, wherever it is analysed first (hashtable's
+      _M_buckets = &_M_single_bucket, met first outside a constructor) }
+    if (CtDFlags[f] and cdfStatic) = 0 then
+    begin
+      CxsThisCls := CxsMemberScopeClass(f);
+      CxsThisCv := 0;
+    end;
     CtDBody[f] := CxsInit(f, 1, CtDBody[f], CtDTok[f]);
-    CxsScope := saveScope; CxsFn := saveFn; CxsThisCls := saveThis;
+    CxsScope := saveScope; CxsFn := saveFn; CxsThisCls := saveThis; CxsThisCv := saveCv;
   end;
   Result := CtDBody[f];
 end;

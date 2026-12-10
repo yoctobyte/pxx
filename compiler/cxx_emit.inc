@@ -662,7 +662,13 @@ end;
 function CxgNeedsDtor(cls: Integer; depth: Integer): Boolean;
 var d, bl, i, t: Integer;
 begin
-  Result := CxgDtorOf(cls) >= 0;
+  { a destructor defaulted on its first declaration and not virtual is
+    trivial when the bases' and members' are ([class.dtor]/8): no call,
+    and the class stays trivial for calls (std::pair's __pair_base has
+    `~__pair_base() = default;`, so pair<bool, size_t> came back through
+    a hidden pointer libstdc++.so never wrote) }
+  d := CxgDtorOf(cls);
+  Result := (d >= 0) and not (((CtDFlags[d] and cdfDefaulted) <> 0) and ((CtDFlags[d] and (cdfVirtual or cdfDeleted)) = 0));
   if Result or (depth > 32) then Exit;
   bl := CtDBases[cls];
   for i := 0 to CtListLen(bl) - 1 do
@@ -3170,7 +3176,7 @@ end;
 { a constructor's prologue: bases, vptrs, then members in declaration order
   (f = -cls-2: the implicit default constructor of cls) }
 function CxgCtorPrologue(f, body: Integer): AnsiString;
-var cls, l, i, mi, bl, b, bt, d, t, found, mode, c, vk, vd, off: Integer; s, line: AnsiString; cnt: Int64;
+var cls, l, i, mi, bl, b, bt, d, t, found, mode, c, vk, vd, off, sThis, sCv: Integer; s, line: AnsiString; cnt: Int64;
 begin
   mode := CxgCtorMode;
   CxgCtorMode := 0;   { consumed: a class constructed meanwhile has its own }
@@ -3268,7 +3274,11 @@ begin
           if not CxsIsDone(CtDBody[d]) then
           begin
             CxsScope := CtDInner[cls];
+            { in the constructor: `this` is cls's (&_M_single_bucket) }
+            sThis := CxsThisCls; sCv := CxsThisCv;
+            CxsThisCls := cls; CxsThisCv := 0;
             CtDBody[d] := CxsInit(d, 1, CtDBody[d], CtDTok[d]);
+            CxsThisCls := sThis; CxsThisCv := sCv;
           end;
           if CtNKind[CtDBody[d]] = cnkConstruct then line := CxgConstructInto(CtDBody[d], '&this->' + CtDName[d])
           else if (CtTKind[CtUnqual(CtDType[d])] = ctkArray) and (CtNKind[CtDBody[d]] = cnkInitList) then
