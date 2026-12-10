@@ -1988,6 +1988,29 @@ begin
   end;
 end;
 
+{ the template whose specializations a member template of a class
+  instance takes: its own chain, else the same-named member template of
+  the pattern class it was cloned from (a partial specialization declared
+  in a class template, __shared_count<_Lp>'s __not_alloc_shared_tag
+  <_Sp_alloc_shared_tag<_Tp>>, is chained on the pattern's only). Not yet:
+  a specialization naming the enclosing class's parameters (in<T *, L> of
+  O<L>) never matches; it is not taken wrongly either }
+function CxtSpecSource(tmpl: Integer): Integer;
+var s, o, t, pc, m: Integer;
+begin
+  Result := tmpl;
+  if CtDSpecFirst[tmpl] >= 0 then Exit;
+  s := CtDScope[tmpl];
+  if (s < 0) or (CtSKind[s] <> cskClass) then Exit;
+  o := CtSOwner[s];
+  if (o < 0) or ((CtDFlags[o] and cdfInstantiated) = 0) or (CtDPattern[o] < 0) then Exit;
+  t := CtDPattern[o];
+  if (CtDKind[t] = cdkTemplate) and (CtDPattern[t] >= 0) then pc := CtDPattern[t] else pc := t;
+  if (pc = o) or (CtDInner[pc] < 0) then Exit;
+  m := CtLookupHere(CtDInner[pc], CtDName[tmpl]);
+  if (m >= 0) and (m <> tmpl) and (CtDKind[m] = cdkTemplate) and (CtDSpecFirst[m] >= 0) then Result := m;
+end;
+
 function CxtChooseSpec0(tmpl, targs: Integer; var sargs: Integer): Integer;
 var sp, k, best, bestArgs, nBest, i: Integer; key: AnsiString; cand, candArgs: array of Integer;
 begin
@@ -2008,7 +2031,7 @@ begin
   end;
   key := CxtArgsKeyS(CxtFoldedArgs(targs));
   { explicit specializations }
-  sp := CtDSpecFirst[tmpl];
+  sp := CtDSpecFirst[CxtSpecSource(tmpl)];
   while sp >= 0 do begin
     if (CtDKind[sp] <> cdkTemplate) and ((CtDTParams[sp] < 0) or (CtListLen(CtDTParams[sp]) = 0)) and
        (CtDTArgs[sp] >= 0) and (CtListLen(CtDTArgs[sp]) < CtListLen(CxtParams(tmpl))) and
@@ -2027,7 +2050,7 @@ begin
   end;
   { partial specializations that match }
   SetLength(cand, 0); SetLength(candArgs, 0);
-  sp := CtDSpecFirst[tmpl];
+  sp := CtDSpecFirst[CxtSpecSource(tmpl)];
   while sp >= 0 do begin
     if (CtDTParams[sp] >= 0) and (CtListLen(CtDTParams[sp]) > 0) and (CtDTArgs[sp] >= 0) then begin
       k := CxtMatchSpec(sp, targs);
