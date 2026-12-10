@@ -848,6 +848,11 @@ begin
   CtNStr[n] := CtDName[d];
   if CtDKind[d] = cdkField then
   begin
+    { a specialization in the field's type instantiated, as a variable's is
+      when its name is used: a header struct's field sema had not analysed
+      (gcc gimple-ssa.h `hash_map<tree, tree> *decls_to_pointers`) stayed
+      the raw template-id, and emit-rtl.cc's `->get` on it found no class }
+    CtDType[d] := CxsResolveT(CtDType[d]);
     ft := CtDType[d];
     if CtIsRef(ft) then
     begin

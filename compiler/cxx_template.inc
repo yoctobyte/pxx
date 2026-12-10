@@ -38,6 +38,7 @@ type
   TCxtArgEval = function(n: Integer; var v: Int64): Boolean;
   TCxtArgEntity = function(e: Integer): Integer;
   TCxtDecltype = function(e, scope: Integer): Integer;
+  TCxtResolve = function(t: Integer): Integer;
 
 var
   CxtWhy: AnsiString = '';
@@ -56,6 +57,9 @@ var
     looked up from scope; -1 when it is still dependent (sema installs
     CxsDecltypeIn); nil leaves it decltype }
   CxtDecltypeOf: TCxtDecltype = nil;
+  { t with its non-dependent specializations instantiated (sema installs
+    CxsResolveT); nil leaves types as they are }
+  CxtResolveHook: TCxtResolve = nil;
   { > 0 while a function body is being instantiated: CxiNode's maps are
     this instantiation's, so a decltype's expression can be cloned }
   CxiInBody: Integer = 0;
@@ -1086,6 +1090,15 @@ function CxtBindType(k, a: Integer): Boolean;
 begin
   if CxtDedType[k] < 0 then begin CxtDedType[k] := a; Result := True; end
   else Result := CxtDedType[k] = a;
+  { the same type spelled two ways: an uninstantiated specialization and
+    its instance (gcc c-common.cc vec_safe_push (tree_vector_cache, vec):
+    T from vec<tree_gc_vec, va_gc>'s argument, the written
+    vec<tree, va_gc> *, and from the second argument, the instance pointer) }
+  if not Result and Assigned(CxtResolveHook) then
+  begin
+    Result := CxtResolveHook(CxtDedType[k]) = CxtResolveHook(a);
+    if Result then CxtDedType[k] := CxtResolveHook(a);
+  end;
 end;
 
 { is class decl c an instance of class template tmpl? }

@@ -434,7 +434,12 @@ const
     it here, so the number cannot drift between what a program tests for and what
     the binary reports. feature-toolchain-cli-ux }
   PXX_GENERATION     = 26;
-  MAX_CPREP_ARGS = 9216;
+  { expansion levels: deep macro nesting (gcc insn-extract.cc's ten XEXP
+    deep, each XEXP two levels through RTL_CHECK2) needed past 32 }
+  CP_MAX_EXPAND_LEVEL = 160;
+  { levels * stride (CPREP_ARGS_PER_LEVEL, below): argBase reaches
+    (level + 1) * stride }
+  MAX_CPREP_ARGS = (CP_MAX_EXPAND_LEVEL + 2) * 512;
   { Argument slots RESERVED PER EXPANSION LEVEL in CPArgStart/CPArgEnd -- the
     stride, not the array size, and it is the real limit on how many arguments
     one macro invocation may have. It was 16, which C99 5.2.4.1 puts at an
@@ -7816,18 +7821,11 @@ var
   CPrepChars    : array of Char;
   CPrepCharLen  : Integer;
   CPrepCharCap  : Integer;
-  CPActiveMacros : array[0..63] of Integer;
+  CPActiveMacros : array[0..CP_MAX_EXPAND_LEVEL + 63] of Integer;
   CPActiveMacroCount : Integer;
-  CPTempStr0, CPTempStr1, CPTempStr2, CPTempStr3, CPTempStr4, CPTempStr5, CPTempStr6, CPTempStr7,
-  CPTempStr8, CPTempStr9, CPTempStr10, CPTempStr11, CPTempStr12, CPTempStr13, CPTempStr14, CPTempStr15,
-  CPTempStr16, CPTempStr17, CPTempStr18, CPTempStr19, CPTempStr20, CPTempStr21, CPTempStr22, CPTempStr23,
-  CPTempStr24, CPTempStr25, CPTempStr26, CPTempStr27, CPTempStr28, CPTempStr29, CPTempStr30, CPTempStr31,
-  CPTempStr32 : AnsiString;
-  CPExpandedArg0, CPExpandedArg1, CPExpandedArg2, CPExpandedArg3, CPExpandedArg4, CPExpandedArg5, CPExpandedArg6, CPExpandedArg7,
-  CPExpandedArg8, CPExpandedArg9, CPExpandedArg10, CPExpandedArg11, CPExpandedArg12, CPExpandedArg13, CPExpandedArg14, CPExpandedArg15,
-  CPExpandedArg16, CPExpandedArg17, CPExpandedArg18, CPExpandedArg19, CPExpandedArg20, CPExpandedArg21, CPExpandedArg22, CPExpandedArg23,
-  CPExpandedArg24, CPExpandedArg25, CPExpandedArg26, CPExpandedArg27, CPExpandedArg28, CPExpandedArg29, CPExpandedArg30, CPExpandedArg31,
-  CPExpandedArg32 : AnsiString;
+  { per expansion level, 0..CP_MAX_EXPAND_LEVEL (cpreproc.inc CPCheckLevel) }
+  CPTempStrs     : array[0..CP_MAX_EXPAND_LEVEL] of AnsiString;
+  CPExpandedArgs : array[0..CP_MAX_EXPAND_LEVEL] of AnsiString;
   PackRecordsVal : Integer;
   { {$PACKENUM n} / {$MINENUMSIZE n} / {$Zn}: the MINIMUM storage width of an
     enum type declared from here on, in bytes. A minimum and not a size -- an
