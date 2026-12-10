@@ -623,6 +623,8 @@ function CxtCompleteArgs(tmpl, targs: Integer): Integer; forward;
 { d, a class nested in a class template's pattern (O<C>::sentry), as the
   instance the current context's arguments make (O<char>::sentry): -1 when
   d is not nested in a pattern, or the arguments are not all bound }
+var CxtNIDepth: Integer = 0;
+
 function CxtNestedInstance(d: Integer): Integer;
 var s, o, ts, tmpl, params, args, i, a: Integer;
 begin
@@ -824,6 +826,17 @@ begin
       if CtDKind[i] = cdkTTmplParm then begin
         a := CxtBound(i);
         if (a >= 0) and (CtAKind[a] = 3) and (CtADecl[a] >= 0) then i := CtADecl[a];
+      end;
+      { a member template of a class template's pattern: the instance's own
+        (tree<int>::impl, whose bases name tree<int>'s typedefs; std::
+        _Rb_tree<...>::_Rb_tree_impl<_Key_compare> : _Header_t) }
+      if (CtDKind[i] = cdkTemplate) and (CxtNIDepth = 0) and CxtNestedInPattern(i) then begin
+        { not re-entered: instantiating the enclosing class meets its own
+          members' template-ids again (std::swap through ADL never ended) }
+        Inc(CxtNIDepth);
+        a := CxtNestedInstance(i);
+        Dec(CxtNIDepth);
+        if a >= 0 then i := a;
       end;
       if CxtArgsDependent(r) or CxtDependent(CtTySpecial(i, r)) then
         Result := CtTyCv(CtTySpecial(i, r), CtTCv[t])
