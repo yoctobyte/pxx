@@ -2125,6 +2125,39 @@ begin
   end;
 end;
 
+{ `__asm__ [volatile] ("tmpl" : "=a" (x), .. : "0" (y), .. : "memory")` with
+  the operands as C expressions (the parser's CtNIVal 1 form) }
+procedure CxgAsmStmt(n: Integer);
+var k, sec, s2: Integer; s, ops: AnsiString; first: Boolean;
+begin
+  s := '__asm__ ';
+  if CtNC[n] = 1 then s := s + '__volatile__ ';
+  s := s + '(' + CtNStr[n];
+  { the highest section used decides how many colons are written }
+  sec := 0;
+  k := CtNKid[n];
+  while k >= 0 do begin if CtNIVal[k] > sec then sec := CtNIVal[k]; k := CtNNext[k]; end;
+  for s2 := 1 to sec do
+  begin
+    ops := '';
+    first := True;
+    k := CtNKid[n];
+    while k >= 0 do
+    begin
+      if CtNIVal[k] = s2 then
+      begin
+        if not first then ops := ops + ', ';
+        first := False;
+        if s2 = 3 then ops := ops + CtNStr[k]
+        else ops := ops + CtNStr[k] + ' (' + CxgExpr(CtNA[k]) + ')';
+      end;
+      k := CtNNext[k];
+    end;
+    s := s + ' : ' + ops;
+  end;
+  CxgLine(s + ');');
+end;
+
 procedure CxgStmt(n: Integer);
 var ftm: Integer;
 begin
@@ -2418,7 +2451,9 @@ begin
         CxgStmt(CtNB[n]);
       end;
     cnkStaticAssert: ;
-    cnkAsm: CxgLine('__asm__(' + CxgStrLit(CtNStr[n]) + ');');
+    cnkAsm:
+      if CtNIVal[n] = 1 then CxgAsmStmt(n)
+      else CxgLine('__asm__(' + CxgStrLit(CtNStr[n]) + ');');
   else
     CxsError(n, 'the C emitter has no rule for statement kind ' + CtIntS(CtNKind[n]));
   end;

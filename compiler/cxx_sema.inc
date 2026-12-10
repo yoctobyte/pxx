@@ -4418,7 +4418,21 @@ begin
           end;
         end;
       end;
-    cnkBreak, cnkContinue, cnkGoto, cnkStaticAssert, cnkAsm:
+    cnkAsm:
+      begin
+        { an extended asm's operand expressions (an output stays an lvalue) }
+        k := CtNKid[n];
+        while k >= 0 do
+        begin
+          if CtNA[k] >= 0 then
+          begin
+            CxsExpr(CtNA[k]);
+            if CtNIVal[k] = 2 then CxsDecay(CtNA[k]);
+          end;
+          k := CtNNext[k];
+        end;
+      end;
+    cnkBreak, cnkContinue, cnkGoto, cnkStaticAssert:
       ;
   else
     CxsError(n, 'this statement is not supported by the C++17 frontend yet (node kind ' + CtIntS(CtNKind[n]) + ')');

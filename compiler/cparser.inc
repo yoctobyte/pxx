@@ -15994,6 +15994,57 @@ begin
   if depth <> 0 then CRefuseUnterminated;
 end;
 
+{ the function tokens [a, b) name, through wrapping parentheses, casts to a
+  type and one `&`: `(g)`, `(T)(g)`, `((T)(g))`, `(T)&g`. -1 when they are
+  anything else (`(f)(x)` is a call: the group before it is not a type).
+  The C++ emitter writes `((int (*)(void))(f))` for every cast function
+  name in a table, and the forms with the name in parentheses were dropped
+  to null slots in a file-scope initializer. }
+function CFnDesigProc(a, b: Integer): Integer;
+var m, d, sv: Integer; isTy: Boolean;
+begin
+  Result := -1;
+  while (a < b) and (Tokens[a].Kind = tkLParen) do
+  begin
+    m := a + 1; d := 1;
+    while (m < b) and (d > 0) do
+    begin
+      if Tokens[m].Kind = tkLParen then Inc(d)
+      else if Tokens[m].Kind = tkRParen then Dec(d);
+      if d > 0 then Inc(m);
+    end;
+    if d <> 0 then Exit;
+    if m = b - 1 then begin Inc(a); Dec(b); Continue; end;   { wrapping }
+    sv := TokPos - 1;
+    TokPos := a + 1; Next;
+    isTy := IsCTypeTok;
+    TokPos := sv; Next;
+    if not isTy then Exit;
+    a := m + 1;                                              { a cast }
+  end;
+  if (a < b) and (Tokens[a].Kind = tkAmp) then Inc(a);
+  if (b - a = 1) and (Tokens[a].Kind = tkIdent) then Result := FindProc(GetTokenStr(a));
+end;
+
+{ the end of the initializer element starting at token k: the first comma,
+  closing brace or semicolon outside parentheses and brackets }
+function CInitElemEnd(k: Integer): Integer;
+var d: Integer;
+begin
+  d := 0;
+  while k < TokCount do
+  begin
+    case Tokens[k].Kind of
+      tkLParen, tkLBrack: Inc(d);
+      tkRParen, tkRBrack: Dec(d);
+      tkComma, tkEnd, tkSemicolon: if d <= 0 then Break;
+      tkEOF: Break;
+    end;
+    Inc(k);
+  end;
+  Result := k;
+end;
+
 function CConsumeCastProcInit(var procIdx: Integer): Boolean;
 { Consume a global aggregate initializer element of the form
   `(fn_pointer_type)function_name`. File-scope struct-array initializers use the
@@ -16008,6 +16059,15 @@ begin
   if CurTok.Kind <> tkLParen then Exit;
 
   openIdx := TokPos - 1;
+  j := CInitElemEnd(openIdx);
+  procIdx := CFnDesigProc(openIdx, j);
+  if procIdx >= 0 then
+  begin
+    TokPos := j;
+    Next;             { CurTok: the delimiter }
+    Result := True;
+    Exit;
+  end;
   j := openIdx + 1;
   depth := 1;
   while (j < TokCount) and (depth > 0) do
@@ -17544,6 +17604,7 @@ var baseTk: TTypeKind; name: AnsiString; depth, idx, recBase, fldI, fOff, fTk, f
     gPreScanInit: Boolean;  { the flat pointer-array pre-scan consumed `= {..}` before allocation }
     gSecPlace: Boolean;     { __attribute__((section)) placed this global (CApplyGlobalSection) }
     gCastK, gCastD: Integer; { the end of a `(T)` cast in front of a function name }
+    gCastProc: Integer;      { a function named through parentheses and casts }
     gHadInit: Boolean;       { the function-pointer declarator has `= ...` }
 begin
   gHadInit := False;
@@ -17785,6 +17846,11 @@ begin
         the pointer stayed 0 and calling it SIGSEGV'd). }
       Next;
       initStartTok := TokPos - 1;         { the expression, for paDeferTok below }
+      gCastProc := -1;
+      if (CurTok.Kind = tkLParen) and CConsumeCastProcInit(gCastProc) then
+        { `= (g);`, `= (T)(g);`, `= ((T)(g));` (CFnDesigProc) }
+      else
+        gCastProc := -1;
       { `= (void *)nullop;` / `= (fn_t)f;` -- a CAST in front of the function
         name is the same address. It fell to the skip below and the pointer
         stayed 0: rump's `rump_proc_vfs_init = (void *)nullop` was nil and the
@@ -17813,8 +17879,13 @@ begin
           end;
         end;
       end;
-      if CurTok.Kind = tkAmp then Next;   { optional `&` before the function name }
-      if (CurTok.Kind = tkIdent) and (FindProc(CurTok.SVal) >= 0) then
+      if (gCastProc < 0) and (CurTok.Kind = tkAmp) then Next;   { optional `&` before the function name }
+      if gCastProc >= 0 then
+      begin
+        EnsureCGIArrCapacity(0);
+        CGIArrKind[0] := 3; CGIArrSym[0] := gCastProc; nArrElems := 1;
+      end
+      else if (CurTok.Kind = tkIdent) and (FindProc(CurTok.SVal) >= 0) then
       begin
         EnsureCGIArrCapacity(0);
         CGIArrKind[0] := 3; CGIArrSym[0] := FindProc(CurTok.SVal); nArrElems := 1; Next;

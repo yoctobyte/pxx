@@ -1346,6 +1346,7 @@ end;
 function CpParseStatement: Integer;
 var csp: TCpSpec; cnm: TCpName; csave, cty: Integer;
     n, saveScope, last, init: Integer; s: AnsiString; d: Integer;
+    asmGoto: Boolean; asmText: AnsiString; asmSec: Integer;
 begin
   CpSkipAttributes;
   s := CpTok;
@@ -1596,10 +1597,86 @@ begin
     begin
       n := CtNode(cnkAsm, CpP);
       CpNext;
-      while CpIs('volatile') or CpIs('__volatile__') or CpIs('goto') or CpIs('inline') do CpNext;
+      asmGoto := False;
+      CtNC[n] := 0;
+      while CpIs('volatile') or CpIs('__volatile__') or CpIs('goto') or CpIs('inline') do
+      begin
+        if CpIs('goto') then asmGoto := True else if not CpIs('inline') then CtNC[n] := 1;
+        CpNext;
+      end;
       init := CpP;
-      CpSkipGroup;
-      CtNStr[n] := Copy(CxSrc, CxTokOff[init], CxTokEnd[CpP - 1] - CxTokOff[init] + 1);
+      if not asmGoto and CpIs('(') and (CpPeekKind(1) = CXK_STR) then
+      begin
+        { `asm [volatile] ("tmpl" : outputs : inputs : clobbers)`: the
+          operands are expressions of this function and are emitted as C
+          (CtNIVal 1); kids are the operands, CtNIVal 1 output, 2 input, 3
+          the clobber list (its text in CtNStr), the constraint (with an
+          optional `[name]`) in CtNStr and the expression in CtNA. gcc's
+          driver-i386.cc reads cpuid this way. }
+        CtNIVal[n] := 1;
+        CpNext;
+        asmText := '';
+        while CpKind = CXK_STR do
+        begin
+          if asmText <> '' then asmText := asmText + ' ';
+          asmText := asmText + CpTok;
+          CpNext;
+        end;
+        CtNStr[n] := asmText;
+        asmSec := 0;
+        last := -1;
+        while CpIs(':') do
+        begin
+          CpNext;
+          Inc(asmSec);
+          if asmSec >= 4 then CpError('asm goto labels are not supported');
+          asmText := '';
+          while not CpIs(':') and not CpIs(')') do
+          begin
+            if asmSec = 3 then
+            begin
+              if asmText <> '' then asmText := asmText + ', ';
+              asmText := asmText + CpTok;
+              CpNext;
+            end
+            else
+            begin
+              d := CtNode(cnkExprStmt, CpP);
+              CtNIVal[d] := asmSec;
+              CtNStr[d] := '';
+              if CpIs('[') then
+              begin
+                CpNext;
+                CtNStr[d] := '[' + CpTok + '] ';
+                CpNext;
+                CpExpect(']');
+              end;
+              CtNStr[d] := CtNStr[d] + CpTok;
+              CpNext;
+              CpExpect('(');
+              CtNA[d] := CpParseExpr;
+              CpExpect(')');
+              CtAddKid(n, d, last);
+            end;
+            if CpIs(',') then CpNext;
+          end;
+          if (asmSec = 3) and (asmText <> '') then
+          begin
+            d := CtNode(cnkExprStmt, CpP);
+            CtNIVal[d] := 3;
+            CtNStr[d] := asmText;
+            CtNA[d] := -1;
+            CtAddKid(n, d, last);
+          end;
+        end;
+        CpExpect(')');
+      end
+      else
+      begin
+        CtNIVal[n] := 0;
+        CpSkipGroup;
+        CtNStr[n] := Copy(CxSrc, CxTokOff[init], CxTokEnd[CpP - 1] - CxTokOff[init] + 1);
+      end;
       CpExpect(';');
       Result := n;
       Exit;

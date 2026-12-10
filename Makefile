@@ -20754,6 +20754,13 @@ test-core: $(COMPILER)
 	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
 	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/extended_asm_operands.cpp $(TESTTMP)/cx17_extended_asm_operands > $(TESTTMP)/cx17_extended_asm_operands.err 2>&1 \
+	      || { echo "=== cxx17 extended_asm_operands does not compile ==="; grep 'error' $(TESTTMP)/cx17_extended_asm_operands.err | head -3; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_extended_asm_operands.gxx test/cpp17/extended_asm_operands.cpp || exit 1; \
+	    tools/expect_same.sh cx17_extended_asm_operands "$$($(TESTTMP)/cx17_extended_asm_operands)" "$$($(TESTTMP)/cx17_extended_asm_operands.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
 	      test/cpp17/asm_label_and_var_alias.cpp $(TESTTMP)/cx17_asm_label_and_var_alias > $(TESTTMP)/cx17_asm_label_and_var_alias.err 2>&1 \
 	      || { echo "=== cxx17 asm_label_and_var_alias does not compile ==="; grep 'error' $(TESTTMP)/cx17_asm_label_and_var_alias.err | head -3; exit 1; }; \
 	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_asm_label_and_var_alias.gxx test/cpp17/asm_label_and_var_alias.cpp || exit 1; \
@@ -24404,6 +24411,9 @@ test-core: $(COMPILER)
 	# calls through a 2-D fn-pointer array indexed through parentheses
 	./$(COMPILER) test/c_fnptr_2d_paren_call.c $(TESTTMP)/c_fnptr_2d_paren_call26
 	$(TESTTMP)/c_fnptr_2d_paren_call26; tools/expect_same.sh c_fnptr_2d_paren_call-rc "$$?" "42"
+	# a function name in parentheses (and casts) initialising a fn-pointer global
+	./$(COMPILER) test/c_fnptr_paren_name_init.c $(TESTTMP)/c_fnptr_paren_name_init26
+	$(TESTTMP)/c_fnptr_paren_name_init26; tools/expect_same.sh c_fnptr_paren_name_init-rc "$$?" "42"
 	./$(COMPILER) test/cdesignated_enum_index_unsized_b375.c $(TESTTMP)/cdesignated_enum_index_unsized_b37526
 	$(TESTTMP)/cdesignated_enum_index_unsized_b37526; tools/expect_same.sh cdesignated_enum_index_unsized_b37526-rc "$$?" "42"
 	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/cprintf_exact_digits_b376.c $(TESTTMP)/cprintf_exact_digits_b37626
