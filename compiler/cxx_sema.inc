@@ -2437,7 +2437,7 @@ begin
 end;
 
 procedure CxsCond(n: Integer);
-var a, b, c, tb, tc, t: Integer;
+var a, b, c, tb, tc, t: Integer; sbc, scb: TCxoIcs; okBC, okCB: Boolean;
 begin
   a := CtNA[n]; b := CtNB[n]; c := CtNC[n];
   CxsExpr(a);
@@ -2466,6 +2466,17 @@ begin
   else if CxsIsScalarArith(tb) and CxsIsScalarArith(tc) then t := CxsCommonArith(tb, tc)
   else if CxsIsPtr(tb) then t := tb
   else if CxsIsPtr(tc) then t := tc
+  else if CxsIsClassT(tb) or CxsIsClassT(tc) then
+  begin
+    { a class operand: each converted to the other's type, the way that
+      works is the result ([expr.cond]/4): `c ? 0 : GET_MODE_SIZE (m)` is a
+      poly_uint16 (0 through its constructor), not an int }
+    CxoIcs(CtNType[b], CtNCat[b], b, tc, True, sbc);
+    CxoIcs(CtNType[c], CtNCat[c], c, tb, True, scb);
+    okBC := (sbc.Kind <> cxcNone) and not sbc.Ambiguous;
+    okCB := (scb.Kind <> cxcNone) and not scb.Ambiguous;
+    if okBC and not okCB then t := tc else t := tb;
+  end
   else t := tb;
   CxsConvert(b, t);
   CxsConvert(c, t);
