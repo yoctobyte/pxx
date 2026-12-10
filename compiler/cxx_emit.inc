@@ -1599,9 +1599,7 @@ begin
   if (k >= 0) and (CtNKind[k] = cnkConstruct) then
   begin
     { `new (p) T ()` through a constructor that is not user-provided (`vec ()
-      = default;`): value-initialization zeroes first }
-    if ((CtNIVal[n] and 3) <> 0) and (cls >= 0) and (CtNKid[k] < 0) and CxgValueInitZeroes(cls) then
-      Result := Result + ', __builtin_memset(' + p + ', 0, sizeof(' + CxgDeclarator(elem, '') + '))';
+      = default;`): CxgConstructInto zeroes first, as for T () }
     Result := Result + ', ' + CxgConstructInto(k, p);
   end
   else if k >= 0 then
