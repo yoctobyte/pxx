@@ -1032,6 +1032,46 @@ end;
 
 { at a qualified name whose last component names the class it qualifies,
   followed by `(`: a constructor declarator }
+{ `poly_int<N, C>::operator C () const` (gcc poly-int.h), `N::X::operator=`:
+  a qualified name ending in `::operator` is the declarator of an out-of-line
+  operator or conversion function, not a type. It was read as the type
+  `typename poly_int<...>::operator` declaring a function `C`, and the class's
+  conversion function was never defined. Does not move. }
+function CpQualifiedOperatorAhead: Boolean;
+var i, depth: Integer;
+begin
+  Result := False;
+  i := CpP;
+  if (i < CxTokN) and (CxTokS[i] = '::') then Inc(i);
+  while i < CxTokN do
+  begin
+    if CxTokKind[i] <> CXK_IDENT then Exit;
+    Inc(i);
+    if (i < CxTokN) and (CxTokS[i] = '<') then
+    begin
+      depth := 0;
+      while i < CxTokN do
+      begin
+        if CxTokS[i] = '<' then Inc(depth)
+        else if CxTokS[i] = '>' then Dec(depth)
+        else if CxTokS[i] = '>>' then
+        begin
+          { at depth 1 its second `>` closes an enclosing list
+            (`hash<std::vector<bool, A>>::operator()`): the name ends here }
+          if depth = 1 then Exit;
+          Dec(depth, 2);
+        end
+        else if (CxTokS[i] = ';') or (CxTokS[i] = '{') then Exit;
+        Inc(i);
+        if depth <= 0 then Break;
+      end;
+    end;
+    if (i >= CxTokN) or (CxTokS[i] <> '::') then Exit;
+    Inc(i);
+    if (i < CxTokN) and (CxTokS[i] = 'operator') then begin Result := True; Exit; end;
+  end;
+end;
+
 function CpQualifiedCtorAhead: Boolean;
 var save, sc, dep: Integer; saveQ: Boolean;
 begin
@@ -1520,6 +1560,7 @@ begin
         Break;
       { `X<T>::X(` / `N::X::X(`: an out-of-line constructor, no type here }
       if (sp.Ty < 0) and CpQualifiedCtorAhead then Break;
+      if (sp.Ty < 0) and CpQualifiedOperatorAhead then Break;
       if (CpPeek(1) = '::') and (CpPeek(2) = s) and (CpPeek(3) = '(') then Break;
       if (CpPeek(1) = '::') and (CpPeek(2) = '~') then Break;
       t := CpParseTypeName;

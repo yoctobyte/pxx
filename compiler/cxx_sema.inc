@@ -1717,7 +1717,15 @@ begin
         CxsConvert(args, CtListAt(CxoParams(CtNDecl[n]), 0));
       end
       else
-        CxsConvert(args, CtTyLRef(CtTyCv(CtUnqual(t), CtCvConst)));   { the implicit copy }
+      begin
+        { the implicit copy; from an xvalue the implicit move (`T x =
+          std::move (y);`, libstdc++'s sort `__val = std::move (*__i)`:
+          gcc text-art/ruler.cc copied a label whose styled_string has a
+          deleted copy constructor, undefined at link) }
+        if (CtNCat[args] = ccXvalue) and (CxsCopyCtor(cls) < 0) and (CxsMoveCtor(cls) < 0) then
+          CtNIVal[n] := 1;
+        CxsConvert(args, CtTyLRef(CtTyCv(CtUnqual(t), CtCvConst)));
+      end;
     end;
     Exit;
   end;
