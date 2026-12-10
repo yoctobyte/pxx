@@ -984,6 +984,15 @@ begin
     Result := CxgExpr(CtNA[n]);
     Exit;
   end;
+  if CtNKind[n] = cnkStrLit then
+  begin
+    { a string literal bound to a reference (`const char (&)[N]`, a
+      make_unique<...>("text") argument): the array's address is the
+      literal's own; pxx's C stage does not lower &"text" (IR_UNSUPPORTED
+      kind 2, gcc analyzer/sm-signal.cc) }
+    Result := '((' + CxgDeclarator(CtTyPtr(CtNonRef(CtNType[n])), '') + ')(' + CxgExpr(n) + '))';
+    Exit;
+  end;
   if (CtNKind[n] = cnkCond) and (CtNCat[n] <> ccPrvalue) then
   begin
     { an lvalue conditional: C has none, so the address of either arm }
