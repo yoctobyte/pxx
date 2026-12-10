@@ -1127,6 +1127,8 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-elaborated-template-id-declared-empty-specialization | A | 50 | bug | C++17: an elaborated template-id is a reference | — |
 | bug-c-cxx17-emitter-lost-appended-definitions-and-misread-in-class-bodies | C | 50 | bug |  | — |
 | bug-c-cxx17-empty-template-args-were-the-injected-name | A | 50 | bug | C++17: `X<>` against `X`; `sp<int> s (tag<char> (), 5)` | — |
+| bug-c-cxx17-enumerator-hides-later-class | A | 50 | bug | C++17: `loop` the enumerator vs `class loop` | — |
+| bug-c-cxx17-explicit-instantiation-exports-nothing | A | 50 | bug | C++17: `template class X<A>;` and `template void f (A);` | — |
 | bug-c-cxx17-explicit-pointer-to-template-id-argument | A | 50 | bug | C++17: traverse<vec<const T *> *, f> (&v) | — |
 | bug-c-cxx17-explicit-specialization-redeclared-and-member-array-inits | A | 50 | bug | C++17: explicit specialization redeclared; member array init | — |
 | bug-c-cxx17-explicit-specializations-ignored-or-over-applied | A | 50 | bug | C++17: explicit specializations that compiled and ran wrong | — |
@@ -1136,6 +1138,8 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-functional-casts-and-braced-temporaries | C | 50 | bug |  | — |
 | bug-c-cxx17-gcc-leading-colon-ctor-and-qualifier-lookup | A | 50 | bug | C++17: two qualified-name quirks from gcc's sources | — |
 | bug-c-cxx17-gcc-statement-elaborated-and-null-quirks | A | 50 | bug | C++17: four parser quirks from gcc's sources | — |
+| bug-c-cxx17-global-defined-without-initializer | A | 50 | bug | C++17: `FILE *asm_out_file;` was not emitted | — |
+| bug-c-cxx17-global-tables-array-assignment-and-casts | A | 50 | bug | C++17: insn-output.cc's tables | — |
 | bug-c-cxx17-goto-labels-and-extern-array-of-unknown-bound | A | 50 | bug | C++17: goto, and `extern struct prime_ent const prime_tab[]` | — |
 | bug-c-cxx17-header-declared-definitions-not-emitted | A | 50 | bug | C++17: header-declared, main-file-defined functions were dropped | — |
 | bug-c-cxx17-header-field-specialization-member-access | A | 50 | bug | C++17: a field's specialization type is instantiated on member access | — |
@@ -1185,6 +1189,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-static-member-inits-after-main-and-alias-qualifiers | C | 50 | bug |  | — |
 | bug-c-cxx17-tag-hidden-by-variable | A | 50 | bug | C++17: [basic.scope.hiding]/2, a variable hides a tag | — |
 | bug-c-cxx17-template-body-local-class-if-constexpr | A | 50 | bug | C++17: template bodies (vector's _Guard_elts, basic_string's _Guard) | — |
+| bug-c-cxx17-template-conversion-function-and-xvalue-copy-init | A | 50 | bug | C++17: two cc1 link causes | — |
 | bug-c-cxx17-template-conversions-inherited-ctor-templates-stale-ics | A | 50 | bug | C++17: template conversions (gcc hash_map, text-art, unique_ptr<D> to unique_ptr<B>) | — |
 | bug-c-cxx17-template-id-class-argument-param-types-and-pair-of-pair | A | 50 | bug | std::pair<std::pair<A, B>, C> (a, c): no viable constructor | — |
 | bug-c-cxx17-template-members-first-needed-while-emitting-bound-to-libstdcxx | C | 50 | bug |  | — |

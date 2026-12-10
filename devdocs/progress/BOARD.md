@@ -503,7 +503,7 @@ _none_
 | task-b-five-system-names-still-in-sysutils-are-waiting-on-a-pin-not-on-a-decision | B | 30 | task | ELEVEN names, not five, and the number changed because the SIX THAT MOVED CAME BACK as a deliberate duplicate on 2026-09-11. LowerCase, StrLen, StrPas, SysBackTraceStr and StringOfChar are still declared only in lib/rtl/sysutils.pas; AllocMem, DynArraySize, SetString, sLineBreak, UTF8Decode and UTF8Encode are now declared in BOTH sysutils.pas and compiler/builtin/builtin.pas. Nothing here is undecided: lib/rtl and every external corpus build with $(PXX_STABLE) against a FROZEN copy of compiler/builtin, so a name that lives only in builtin/ is invisible to them. Measured three times -- `undefined variable (LowerCase)` from inside sysutils.pas, `undefined variable (StringOfChar)` at lib_strpchar.pas:49, and on seven `undefined variable (SetString)` in external/synapse/synautil.pas plus `undefined variable (UTF8Encode)` in testjsondata.pp, which took out four tstate rows for two days. THE TRIGGER IS A PIN whose stable_linux_amd64/default/builtin/builtin.pas carries these names; grep it there, that is the whole test. Then move the five and DELETE the six duplicates from sysutils.pas. Do NOT start before that pin exists. `Error` is a twelfth name and is NOT part of this row: it is compiler-internal here and needs sysutils' exception hierarchy first. | — |
 | task-b-four-fpc-build-artefacts-are-committed-under-lib-asmcore | B | 20 | task | `lib/asmcore/asmcore_base.{o,ppu}` and `lib/asmcore/asmcore_x64.{o,ppu}` are TRACKED IN GIT -- four FPC build artefacts committed at 3d3ed9ab3, in a directory `compiler/compiler.pas` uses and `make bootstrap` compiles with fpc. They are INERT TODAY and that is measured, not assumed: fpc records the source timestamp inside a ppu and rebuilds on any mismatch in either direction, so any checkout makes the .pas disagree with the recorded time and the unit is recompiled. What they are is two committed .ppu in a source tree that nobody knows are there, in the one directory where an fpc-side compile happens. The live version of the hazard is an OPTION change, which the source-time check cannot see: a ppu built with -dFOO is silently reused by a compile without it. Remove them and add the extensions to .gitignore; verify with `make bootstrap` plus the FPC seed canary, which is the consumer that would notice. | — |
 
-## backlog-cfront (24)
+## backlog-cfront (25)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -531,6 +531,7 @@ _none_
 | feature-cpp17-libstdcxx-15-header-census | C | 10 | feature | What the 80 C++17 standard headers of libstdc++ 15 need from the compiler, after preprocessing, with exceptions/RTTI on and off: 34 non-math __builtin_*, ~243 math __builtin_*, 45 type-trait intrinsics, 17 extension keywords, 31 attributes, inline namespaces and extern templates. Exceptions off removes try/catch/typeid but changes no builtin requirement except __builtin_abort. pxx's preprocessor handles all 80 headers; it lacked __has_builtin entirely (added with this census). | — |
 | idea-c-realworld-test-targets | C | 60 | idea | Real-world C programs as compiler stress tests (brainstorm) | — |
 | meta-c-netbsd-rump-kernel-through-pxx | C | 50 | meta | STATUS 2026-11-19 (rd): the summary below this line was stale. A librump built entirely by pxx LINKS AND BOOTS since ac091638d7 (2026-11-18, frank-user: 229/229 objects renamed and archived as NetBSD does, gcc's librumpuser, \"rump kernel init complete, rv 0\"); 487/488 compile at 7deee32b0f. Every repro in Rainyday docs/rump-pxx compiles and its silent-gap check matches gcc (re-measured 2026-11-19, below; s09 fixed in 7dade5d0b0). Also: rumpnic passed with e1000 and rtl8139 attached from 471/471 pxx objects (2026-11-18, frank-user, harness ~/rump-pxx-work, frozen). USB from pxx objects (rd, 2026-11-19, devdocs/rump-usb-smoke/): 353/353 compiles of a gcc rump build with libpci_usbhc/libusb/libumass/libscsipi/libdisk, 341/341 archive members from pxx; a host-only smoke run attaches xhci0 and usb0 to a stub xHCI with a console identical to gcc's (both stop at the same usbdi assertion where the stub ends). if_wm is rumpnic's e1000 (wm0), already attached. Open: umass/sd attached to a real device (qemu-xhci + usb-storage through vfio, a VM harness Rainyday's own usbhid does not use: it has in-tree xhci/usb drivers). s01 is done too (7237dd84bf: a baked C const object is its own .rodata.<name>, as gcc; ones holding addresses stay writable like .data.rel.ro). The former CAVEAT (plain --emit-obj ran C initialisers in the init thunk, so link sets read NULL before .init_array) is gone since 6cdc4bea7e: every x86-64 C --emit-obj bakes them (feature-c-plain-emit-obj-bakes-c-initialisers). Original: 126/485 compiled, nothing linked. | — |
+| perf-cpp17-gcc-big-files | A | 50 | perf | Compile time and memory on gcc 15's big files | — |
 
 ## backlog-web (9)
 
@@ -947,9 +948,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (5164)
+## done (5169)
 
-5164 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+5169 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1173,6 +1174,7 @@ _none_
 - [p 50] [S] feature-code-size-int64-arith-and-string-building
 - [p 50] [T] feature-t-a-test-s-expected-transcript-should-live-beside-the-pas-not-in-the-makefile-recipe
 - [p 50] [C] meta-c-netbsd-rump-kernel-through-pxx [meta — a standing index, never "done"; link work to it, do not claim it]
+- [p 50] [A] perf-cpp17-gcc-big-files
 - [p 50] [C] umbrella-compile-and-run-dosbox [umbrella — a GOAL, not a unit of work; take something it blocks]
 - [p 50] [C] umbrella-pxx-compiles-systemd [umbrella — a GOAL, not a unit of work; take something it blocks]
 - [p 48] [A+O] feature-opt-heap-per-thread-cache [parked — re-claim, do not duplicate]

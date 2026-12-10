@@ -658,6 +658,18 @@ begin
       Result := cxeNormal;
       while k >= 0 do begin
         v := 0;
+        { a local array with a braced or string initializer: its elements
+          are read through the subscript (CxeIndex), the declaration binds
+          no scalar (libstdc++'s __find_uniq_type_in_pack:
+          `constexpr bool __found[__sz] = { __is_same(_Tp, _Types)... };`) }
+        if (CtNA[k] >= 0) and (CtNDecl[k] >= 0) and (CtDType[CtNDecl[k]] >= 0) and
+           (CtTKind[CtUnqual(CtDType[CtNDecl[k]])] = ctkArray) and
+           ((CtNKind[CtNA[k]] = cnkInitList) or (CtNKind[CtNA[k]] = cnkStrLit)) then begin
+          if CtDBody[CtNDecl[k]] < 0 then CtDBody[CtNDecl[k]] := CtNA[k];
+          CxeEnvPush(CtNDecl[k], 0);
+          k := CtNNext[k];
+          Continue;
+        end;
         if (CtNA[k] >= 0) and not CxeEval(CtNA[k], v) then begin Result := cxeError; Exit; end;
         CxeEnvPush(CtNDecl[k], CxeWrap(v, CtDType[CtNDecl[k]]));
         k := CtNNext[k];
@@ -843,6 +855,7 @@ begin
   if (d < 0) or not ((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkField)) or (CtDBody[d] < 0) then
   begin Result := CxeFail('a subscript of a variable without an initializer'); Exit; end;
   t := CtDType[d];
+  if t >= 0 then t := CtUnqual(t);
   if (t < 0) or (CtTKind[t] <> ctkArray) or (CtTSub[t] < 0) then begin Result := CxeFail('a subscript of a non-array'); Exit; end;
   { constexpr only: a const array is not usable in a constant expression
     (g++: "was not declared constexpr"), unlike a const integral scalar }

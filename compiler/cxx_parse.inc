@@ -837,6 +837,22 @@ end;
   default argument, more than one fitting specialization or a base may
   decide (make_unsigned_t<long> is __make_unsigned_selector<long, true,
   false>) }
+{ a partial specialization of template tm declares a parameter pack }
+function CpSpecHasPack(tm: Integer): Boolean;
+var c, i, l: Integer;
+begin
+  Result := False;
+  c := CtDSpecFirst[tm];
+  while c >= 0 do
+  begin
+    l := CtDTParams[c];
+    if l >= 0 then
+      for i := 0 to CtListLen(l) - 1 do
+        if (CtListAt(l, i) >= 0) and ((CtDFlags[CtListAt(l, i)] and cdfPack) <> 0) then begin Result := True; Exit; end;
+    c := CtDSpecNext[c];
+  end;
+end;
+
 function CpSpecMemberScope(d, args, sc: Integer): Integer;
 var sp, k: Integer;
 begin
@@ -854,6 +870,16 @@ begin
     if k >= 0 then begin Result := k; Exit; end;
   end;
   if (sp >= 0) and (CtDInner[sp] >= 0) then Result := CtDInner[sp];
+  { CpMatchSpec matches argument for argument: a partial specialization
+    with a pack (`_Nth_type<0, _Tp0, _Rest...>` beside an empty primary,
+    libstdc++'s variant without __type_pack_element) is matched by sema;
+    the primary's scope has no `type` and `_Nth_type<1, int, double>::type`
+    was a value }
+  if (sp < 0) and Assigned(CpSpecScopeHook) and not CpArgsDependent(args) and CpSpecHasPack(d) then
+  begin
+    k := CpSpecScopeHook(d, args);
+    if k >= 0 then begin Result := k; Exit; end;
+  end;
   { a declarator's qualifier with concrete arguments names one instance:
     `template<> int H<int>::f()` specializes H<int>'s f only (it went
     into the pattern, every H<T> took it) }
@@ -1341,6 +1367,19 @@ begin
       c := CpLookupIn(k, name);
       if (c >= 0) and (CtDKind[c] = CtDKind[d]) then d := c;
     end;
+  end;
+  { `W<int>::r<char>`, a member alias template of a concrete
+    specialization: its pattern names the class's parameters (T, Ts...),
+    which the primary's copy leaves unbound; sema reads the instance's
+    (libstdc++'s variant<...>::__accepted_type<T>) }
+  if (sc >= 0) and (dep >= 0) and (CtTKind[dep] = ctkSpecial) and not CtIsDependent(dep) and
+     not CpArgsDependent(CtTList[dep]) and (CpPeek(1) = '<') and (CtDKind[d] = cdkTemplate) and
+     (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkTypedef) and CtIsDependent(CtDType[CtDPattern[d]]) then
+  begin
+    CpNext; CpNext;
+    args := CpParseTemplateArgs;
+    Result := CtTyDependent(dep, name, args);
+    Exit;
   end;
   CpNext;
   if CpIs('<') and CpDeclIsTemplate(d) then

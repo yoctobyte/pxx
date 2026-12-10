@@ -544,6 +544,8 @@ begin
   end;
 end;
 
+function CxtCompleteArgs(tmpl, targs: Integer): Integer; forward;
+
 function CxtMemberType(q: Integer; const name: AnsiString; targs: Integer; t: Integer): Integer;
 var c, m, inst, pushed: Integer;
 begin
@@ -593,6 +595,16 @@ begin
       if CxtAliasOf(m) >= 0 then begin
         { the alias may name the enclosing instance's parameters too }
         pushed := CxtPushEnclosing(CtDScope[m]);
+        { defaulted alias parameters too (variant's __accepted_type<_Tp,
+          typename = enable_if_t<__not_self<_Tp>>>), SFINAE when one fails }
+        if CtListLen(targs) < CtListLen(CxtParams(m)) then begin
+          targs := CxtCompleteArgs(m, targs);
+          if CxtSubstFailed then begin
+            while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
+            Result := CtTyDependent(q, name, targs);
+            Exit;
+          end;
+        end;
         CxtPushCtx(CxtParams(m), targs);
         Result := CxtSubstType(CtDType[CxtAliasOf(m)]);
         CxtPopCtx;
@@ -659,7 +671,6 @@ begin
   end;
 end;
 
-function CxtCompleteArgs(tmpl, targs: Integer): Integer; forward;
 
 { d, a class nested in a class template's pattern (O<C>::sentry), as the
   instance the current context's arguments make (O<char>::sentry): -1 when
@@ -2011,10 +2022,32 @@ begin
 end;
 
 function CxtSpecialize(tmpl, targs: Integer): Integer;
-var key: AnsiString; i, pat, d, pushed: Integer;
+var key: AnsiString; i, pat, d, pushed, own: Integer;
 begin
   targs := CxtCompleteArgs(tmpl, targs);
   key := CxtArgsKey(targs);
+  { a member template of a class template's pattern is one template for
+    every instance: the instance it is specialized under is part of the
+    key (variant<int, double>'s __accepted_index<double &&> is 1,
+    variant<double>'s 0; the first was taken for both) }
+  if (CtDScope[tmpl] >= 0) and (CtSKind[CtDScope[tmpl]] = cskClass) then begin
+    own := CtSOwner[CtDScope[tmpl]];
+    if own >= 0 then begin
+      d := CtDScope[own];
+      if (d >= 0) and (CtSKind[d] = cskTemplate) and (CtSOwner[d] >= 0) and (CtDPattern[CtSOwner[d]] = own) then begin
+        pat := CxtParams(CtSOwner[d]);
+        key := key + '@';
+        for i := 0 to CtListLen(pat) - 1 do begin
+          pushed := CxtBound(CtListAt(pat, i));
+          if pushed < 0 then begin key := key + '?'; Break; end;
+          key := key + CxtArgsKey(CtListFrom([pushed], 1)) + ';';
+        end;
+      end else begin
+        i := CxtNestedInstance(own);
+        if (i >= 0) and (i <> own) then key := key + '@' + CtIntS(i);
+      end;
+    end;
+  end;
   for i := 0 to CxtSpecN - 1 do
     if (CxtSpecTmpl[i] = tmpl) and (CxtSpecKey[i] = key) then begin Result := CxtSpecDecl[i]; Exit; end;
   pat := CtDPattern[tmpl];
@@ -2150,7 +2183,7 @@ end;
 { [temp.class.order]: is partial specialization s1 at least as
   specialized as s2? s2 must match s1's arguments with s1's parameters
   replaced by unique synthesized values }
-function CxtSpecAtLeast(s1, s2: Integer): Boolean;
+function CxtSpecAtLeast0(s1, s2: Integer; packLen: Integer): Boolean;
 var params1, synth, i, p, d: Integer;
 begin
   params1 := CtDTParams[s1];
@@ -2159,8 +2192,10 @@ begin
     p := CtListAt(params1, i);
     d := CtDecl(cdkClass, -1, '__synth' + CtIntS(CxtSynthN), 0);
     CxtSynthN := CxtSynthN + 1;
-    if (CtDFlags[p] and cdfPack) <> 0 then
-      CtListSet(synth, i, CtArg(4, CtListFrom([CtArg(1, CtTyClass(d), -1, -1, 0)], 1), -1, -1, 0))
+    if (CtDFlags[p] and cdfPack) <> 0 then begin
+      if packLen = 0 then CtListSet(synth, i, CtArg(4, CtList(0), -1, -1, 0))
+      else CtListSet(synth, i, CtArg(4, CtListFrom([CtArg(1, CtTyClass(d), -1, -1, 0)], 1), -1, -1, 0));
+    end
     else if CtDKind[p] = cdkTValueParm then
       CtListSet(synth, i, CtArg(2, CtDType[p], -1, -1, -1000000 - CxtSynthN))
     else
@@ -2170,6 +2205,24 @@ begin
   i := CxtSubstArgs(CtDTArgs[s1]);
   CxtPopCtx;
   Result := CxtMatchSpec(s2, i) >= 0;
+end;
+
+{ [temp.class.order]: is partial specialization s1 at least as
+  specialized as s2? s2 must match s1's arguments with s1's parameters
+  replaced by unique synthesized values. A synthesized pack is matched
+  only by a pack ([temp.deduct.type]/9): s2 must match it both empty and
+  with one element. One element alone let <1, T0, T1, R...> pass for
+  <1, T0, T1, T2, R...> (libstdc++'s _Nth_type<1, int, double, char> was
+  ambiguous); empty alone let <I, H, T...> pass for <I, H> (_Tuple_impl) }
+function CxtSpecAtLeast(s1, s2: Integer): Boolean;
+var params1, i: Integer; hasPack: Boolean;
+begin
+  params1 := CtDTParams[s1];
+  hasPack := False;
+  for i := 0 to CtListLen(params1) - 1 do
+    if (CtDFlags[CtListAt(params1, i)] and cdfPack) <> 0 then hasPack := True;
+  Result := CxtSpecAtLeast0(s1, s2, 1);
+  if Result and hasPack then Result := CxtSpecAtLeast0(s1, s2, 0);
 end;
 
 { the specialization of class template tmpl that the arguments targs

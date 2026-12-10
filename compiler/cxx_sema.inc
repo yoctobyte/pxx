@@ -388,6 +388,35 @@ end;
 
 { t with every non-dependent class template specialization in it replaced
   by its class instance (CxtInstantiateClass) }
+{ a template argument list with its type arguments resolved (a member
+  type of a concrete class written Q::name<...>): the specialization is
+  named, and mangled, with the types themselves
+  (std::is_same_v<W<int>::v<1>, L<int>>) }
+function CxsResolveArgTypes(l: Integer): Integer;
+var i, c, r: Integer;
+begin
+  Result := l;
+  if l < 0 then Exit;
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    c := CtListAt(l, i);
+    if (CtAKind[c] = 1) and (CtAType[c] >= 0) and (CtTKind[CtAType[c]] = ctkDependent) then
+    begin
+      r := CxsResolveT(CtAType[c]);
+      if (r <> CtAType[c]) and not CxtDependent(r) then
+      begin
+        if Result = l then
+        begin
+          Result := CtList(CtListLen(l));
+          for c := 0 to CtListLen(l) - 1 do CtListSet(Result, c, CtListAt(l, c));
+          c := CtListAt(l, i);
+        end;
+        CtListSet(Result, i, CtArg(1, r, CtANode[c], CtADecl[c], CtAVal[c]));
+      end;
+    end;
+  end;
+end;
+
 function CxsResolveT(t: Integer): Integer;
 var r, i, l, nl, c, nlI: Integer; ch, sf, af: Boolean; bv, bv2: Int64;
 begin
@@ -466,9 +495,20 @@ begin
     ctkClass:
       CxsPrepClass(CtTDecl[t]);
     ctkDependent:
+    begin
       { Q::name the parser could not look into (`Vec<int>::iterator`):
         once Q is a class, the member type, itself resolved }
-      if (CtTList[t] < 0) or not CxtArgsDependent(CtTList[t]) then
+      { value arguments folded first: a literal is a node until then, and
+        counted as dependent (`W<int>::v<1>`, libstdc++'s
+        variant<...>::__to_type<1>) }
+      nl := CtTList[t];
+      if (nl >= 0) and not CxtArgsDependent(nl) then nl := nl
+      else if nl >= 0 then begin
+        sf := CxtSubstFailed;
+        nl := CxtFoldedArgs(nl);
+        CxtSubstFailed := sf;
+      end;
+      if (nl < 0) or not CxtArgsDependent(nl) then
       begin
         { the qualifier may itself be Q2::name, resolved first }
         c := CxsResolveT(CtTSub[t]);
@@ -476,7 +516,7 @@ begin
         begin
           CxtWhy := '';
           sf := CxtSubstFailed;
-          l := CxtMemberType(c, CtTName[t], CtTList[t], t);
+          l := CxtMemberType(c, CtTName[t], nl, t);
           CxtSubstFailed := sf;
           if (l >= 0) and (l <> t) then
           begin
@@ -489,6 +529,7 @@ begin
           end;
         end;
       end;
+    end;
     ctkDecltype:
       begin
         { the C emitter used to print these as int: `decltype((a)) r = a;`
@@ -1057,6 +1098,7 @@ begin
         begin
           { a variable template: `is_integral_v<T>` names its specialization }
           if CtNTArgs[n] < 0 then begin CxsError(n, 'the variable template `' + name + '` needs template arguments'); Exit; end;
+          CtNTArgs[n] := CxsResolveArgTypes(CtNTArgs[n]);
           d := CxtSpecialize(d, CtNTArgs[n]);
           CtDType[d] := CxsResolveT(CtDType[d]);
           CxsMarkUsed(d);
