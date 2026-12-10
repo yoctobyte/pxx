@@ -1892,12 +1892,16 @@ function CxtChooseSpec0(tmpl, targs: Integer; var sargs: Integer): Integer;
 var sp, k, best, bestArgs, nBest, i: Integer; key: AnsiString; cand, candArgs: array of Integer;
 begin
   Result := -1; sargs := -1;
-  key := CxtArgsKey(CxtFoldedArgs(targs));
+  { by structure: `template <> struct int_traits <rtx_mode_t>` names
+    std::pair<rtx, machine_mode> through a written template-id, a handle
+    of its own; the instance it selects for is another (gcc rtl.h, the
+    wide_int_ref_storage<..>(const rtx_mode_t &) in loop-doloop.cc) }
+  key := CxtArgsKeyS(CxtFoldedArgs(targs));
   { explicit specializations }
   sp := CtDSpecFirst[tmpl];
   while sp >= 0 do begin
     if (CtDKind[sp] <> cdkTemplate) and ((CtDTParams[sp] < 0) or (CtListLen(CtDTParams[sp]) = 0)) and
-       (CtDTArgs[sp] >= 0) and (CxtArgsKey(CxtFoldedArgs(CtDTArgs[sp])) = key) then begin
+       (CtDTArgs[sp] >= 0) and (CxtArgsKeyS(CxtFoldedArgs(CtDTArgs[sp])) = key) then begin
       CtDTArgs[sp] := CxtFoldedArgs(CtDTArgs[sp]);   { its symbol names the values }
       Result := sp; Exit;
     end;

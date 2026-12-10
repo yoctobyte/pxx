@@ -2222,6 +2222,10 @@ begin
       on ([over.match.oper]): `this->init(&_M_stringbuf)` in <sstream> saw
       only the ios flag enums' binary operator& and failed }
     if ((op = '&') and (b < 0)) or (op = ',') then Exit;
+    { !, && and || convert their operands to bool contextually, an explicit
+      operator bool included (gcc_assert (rc) on a std::unique_ptr:
+      analyzer/diagnostic-manager.cc) }
+    if ((op = '!') or (op = '&&') or (op = '||')) and (CxoWhy = 'no viable function') then Exit;
     { no operator function fits, but every class operand converts to a
       scalar: the built-in candidates of [over.built] are left (gcc's
       scalar_int_mode `iv->mode != iv->extend_mode` beside wide-int.h's
