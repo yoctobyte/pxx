@@ -3160,7 +3160,7 @@ begin
     end;
 end;
 
-function CxtInstantiateFunc(spec: Integer): Boolean;
+function CxtInstantiateFunc0(spec: Integer): Boolean;
 var tmpl, pat, pushed, oldPS, m, fc, k: Integer;
 begin
   Result := True;
@@ -3276,6 +3276,30 @@ begin
   Dec(CxiInBody);
   while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
   Result := True;
+end;
+
+{ a body instantiated while another is being cloned (constexpr evaluation
+  of a template argument in it: tuple's __assignable inside
+  unordered_map's operator[](const key_type&)) has its own clone state;
+  the outer clone's (node, scope and decl maps, the parameter scopes, the
+  packs) comes back after it. It was left reset, and the rest of the outer
+  body cloned without its maps: its types kept the pattern's parameters }
+function CxtInstantiateFunc(spec: Integer): Boolean;
+var sNode, sScope, sDecl: TCxtIntArr; sOld, sNew, sSpec, sPackN, sCur, sIdx: Integer;
+    sPackName: array of AnsiString; sPackCount: array of Integer;
+begin
+  if CxiInBody = 0 then begin Result := CxtInstantiateFunc0(spec); Exit; end;
+  sNode := CxiNodeMap; sScope := CxiScopeMap; sDecl := CxiDeclMap;
+  sOld := CxiOldPS; sNew := CxiNewPS; sSpec := CxiSpec; sPackN := CxiPackN; sCur := CxiCurScope;
+  sIdx := CxtPackIdx;
+  sPackName := Copy(CxiPackName, 0, Length(CxiPackName));
+  sPackCount := Copy(CxiPackCount, 0, Length(CxiPackCount));
+  CxiNodeMap := nil; CxiScopeMap := nil; CxiDeclMap := nil;
+  Result := CxtInstantiateFunc0(spec);
+  CxiNodeMap := sNode; CxiScopeMap := sScope; CxiDeclMap := sDecl;
+  CxiOldPS := sOld; CxiNewPS := sNew; CxiSpec := sSpec; CxiPackN := sPackN; CxiCurScope := sCur;
+  CxtPackIdx := sIdx;
+  CxiPackName := sPackName; CxiPackCount := sPackCount;
 end;
 
 { ---- partial ordering ([temp.func.order], [temp.deduct.partial]) ---- }

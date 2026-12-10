@@ -20754,6 +20754,13 @@ test-core: $(COMPILER)
 	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
 	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/umap_lookup_explicit_conv.cpp $(TESTTMP)/cx17_umap_lookup_explicit_conv > $(TESTTMP)/cx17_umap_lookup_explicit_conv.err 2>&1 \
+	      || { echo "=== cxx17 umap_lookup_explicit_conv does not compile ==="; grep 'error' $(TESTTMP)/cx17_umap_lookup_explicit_conv.err | head -3; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_umap_lookup_explicit_conv.gxx test/cpp17/umap_lookup_explicit_conv.cpp || exit 1; \
+	    tools/expect_same.sh cx17_umap_lookup_explicit_conv "$$($(TESTTMP)/cx17_umap_lookup_explicit_conv)" "$$($(TESTTMP)/cx17_umap_lookup_explicit_conv.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
 	      test/cpp17/defaulted_trivial_abi.cpp $(TESTTMP)/cx17_defaulted_trivial_abi > $(TESTTMP)/cx17_defaulted_trivial_abi.err 2>&1 \
 	      || { echo "=== cxx17 defaulted_trivial_abi does not compile ==="; grep 'error' $(TESTTMP)/cx17_defaulted_trivial_abi.err | head -3; exit 1; }; \
 	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_defaulted_trivial_abi.gxx test/cpp17/defaulted_trivial_abi.cpp || exit 1; \

@@ -1764,6 +1764,35 @@ begin
   CxsMarkUsed(Result);
 end;
 
+{ a conversion function of class c (or a base), explicit or not, whose
+  result is class cls (by value or by reference), or -1 }
+function CxsConvFnTo(c, cls, depth: Integer): Integer;
+var d, bl, i: Integer;
+begin
+  Result := -1;
+  if (c < 0) or (depth > 16) then Exit;
+  if CtDInner[c] >= 0 then
+  begin
+    d := CtSFirst[CtDInner[c]];
+    while d >= 0 do
+    begin
+      if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfConv) <> 0) and (CtDType[d] >= 0) and
+         (CtUnqual(CtNonRef(CxsResolveT(CtTSub[CtDType[d]]))) = CtTyClass(cls)) then
+      begin
+        Result := d;
+        Exit;
+      end;
+      d := CtDNextInScope[d];
+    end;
+  end;
+  bl := CtDBases[c];
+  for i := 0 to CtListLen(bl) - 1 do
+  begin
+    Result := CxsConvFnTo(CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])], cls, depth + 1);
+    if Result >= 0 then Exit;
+  end;
+end;
+
 { class construction from analysed args }
 function CxsConstructNode(tok, cls, args: Integer; direct: Boolean): Integer;
 var n, i, c, last: Integer; hu: Boolean;
@@ -1784,6 +1813,27 @@ begin
   { inherited constructors count once there are arguments; D() is still
     the implicit default }
   hu := CxsHasUserCtor(cls) or ((CtListLen(args) > 0) and (CtListLen(CxsInheritedCtors(cls)) > 0));
+  { direct-initialization T(s) from another class S that no constructor of
+    T takes: S's conversion function to T, an explicit one too, makes the
+    object the copy/move constructor takes ([over.match.ref]/1.1,
+    [class.conv.fct]/2; hashtable's iterator(__loc) through __location_type's
+    `explicit operator iterator()`) }
+  if direct and (CtListLen(args) = 1) then
+  begin
+    c := CtListAt(args, 0);
+    if CxsIsClassT(CtUnqual(CtNType[c])) and (CtUnqual(CtNType[c]) <> CtTyClass(cls)) and
+       not CxsDerivesFrom(CtTDecl[CtUnqual(CtNType[c])], cls, 0) and
+       (not hu or (CxoResolve(CxsCtorSet(cls), args, -1, -1, CxsScope) < 0)) then
+    begin
+      i := CxsConvFnTo(CtTDecl[CtUnqual(CtNType[c])], cls, 0);
+      if i >= 0 then
+      begin
+        CxsMarkUsed(i);
+        CxsConvertArg(c, CtNonRef(CtTSub[CtDType[i]]), cxcUser, i);
+        CtNKid[n] := c;
+      end;
+    end;
+  end;
   if hu and (CtListLen(args) = 1) and
      (CtUnqual(CtNType[CtListAt(args, 0)]) = CtTyClass(cls)) and (CxsCopyCtor(cls) < 0) and
      (CxsMoveCtor(cls) < 0) then
