@@ -1047,6 +1047,22 @@ begin
   Result := '&(' + CxgExpr(n) + ')';
 end;
 
+{ the operand of an assignment or ++/--, spelled as a C lvalue: a C++
+  lvalue conditional or comma is none in C, `(c ? a.x : b.y) = v` does not
+  lower (gcc's SET_DECL_PT_UID in tree-ssa-structalias, IR_UNSUPPORTED kind
+  67), so through the address of the selected operand }
+function CxgLhs(n: Integer): AnsiString;
+var k: Integer;
+begin
+  k := n;
+  while (k >= 0) and (CtNKind[k] = cnkComma) and (CtNA[k] < 0) do k := CtNB[k];
+  if (k >= 0) and (CtNCat[k] <> ccPrvalue) and
+     ((CtNKind[k] = cnkCond) or ((CtNKind[k] = cnkComma) and (CtNA[k] >= 0))) then
+    Result := '(*' + CxgAddr(k) + ')'
+  else
+    Result := CxgExpr(n);
+end;
+
 function CxgArgs(n: Integer; const first: AnsiString): AnsiString;
 var k: Integer; tmp, s: AnsiString;
 begin
@@ -1555,8 +1571,8 @@ begin
         else if CtNOp[n] = '&' then Result := CxgAddr(CtNA[n])
         else if (CtNOp[n] = '++') or (CtNOp[n] = '--') then
         begin
-          if CtNIVal[n] = 1 then Result := '(' + CxgExpr(CtNA[n]) + CtNOp[n] + ')'
-          else Result := '(' + CtNOp[n] + CxgExpr(CtNA[n]) + ')';
+          if CtNIVal[n] = 1 then Result := '(' + CxgLhs(CtNA[n]) + CtNOp[n] + ')'
+          else Result := '(' + CtNOp[n] + CxgLhs(CtNA[n]) + ')';
         end
         else Result := '(' + CtNOp[n] + ' ' + CxgExpr(CtNA[n]) + ')';
       end;
@@ -1575,9 +1591,9 @@ begin
           Result := '(*' + CxgImplAssign(CxsClassOf(CtUnqual(CtNType[n])), CtNIVal[n] = 1) +
                     '(&(' + CxgExpr(CtNA[n]) + '), ' + CxgExpr(CtNB[n]) + '))'
         else if CxgIsClassVal(CtNType[n]) then
-          Result := '(' + CxgExpr(CtNA[n]) + ' = *(' + CxgExpr(CtNB[n]) + '))'
+          Result := '(' + CxgLhs(CtNA[n]) + ' = *(' + CxgExpr(CtNB[n]) + '))'
         else
-          Result := '(' + CxgExpr(CtNA[n]) + ' ' + CtNOp[n] + ' ' + CxgExpr(CtNB[n]) + ')';
+          Result := '(' + CxgLhs(CtNA[n]) + ' ' + CtNOp[n] + ' ' + CxgExpr(CtNB[n]) + ')';
       end;
     cnkCond:
       begin
