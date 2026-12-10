@@ -4681,6 +4681,13 @@ begin
     ggc-page.cc's ggc_internal_alloc, of ggc_internal_alloc_ }
   for d := 0 to CtDN - 1 do
     if (CtDKind[d] = cdkFunc) and (CtDAliasOf[d] <> '') and not CxsIsTemplated(d) then CxsMarkUsed(d);
+  { a variable defined without an initializer (`int counter;`): it is this
+    file's definition all the same (gcc toplev.cc's asm_out_file) }
+  for d := 0 to CtDN - 1 do
+    if (CtDKind[d] = cdkVar) and (CtDBody[d] < 0) and ((CtDFlags[d] and cdfDefined) <> 0) and
+       ((CtDFlags[d] and cdfStatic) = 0) and (CtDTok[d] >= 0) and CxFileLower[CxTokFile[CtDTok[d]]] and
+       (CtDPattern[d] < 0) and not CxsIsTemplated(d) then
+      CxsMarkUsed(d);
   CxsWorkPos := 0;
   CxsDrain;
 end;

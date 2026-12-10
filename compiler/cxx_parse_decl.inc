@@ -683,6 +683,12 @@ begin
     tags := CpSkipAttributes;
     d := CpDeclare(sp, nm, ty);
     if lbl <> '' then CtDLinkName[d] := lbl;
+    { a variable defined here, initializer or not (`FILE *asm_out_file;` in
+      gcc toplev.cc after the header's `extern FILE *asm_out_file;`): not
+      extern any more, and a root even when this file never uses it }
+    if (CtDKind[d] = cdkVar) and ((sp.Store and (cpsExtern or cpsTypedef)) = 0) and
+       ((nm.Scope >= 0) or ((CtDScope[d] >= 0) and (CtSKind[CtDScope[d]] = cskNamespace))) then
+      CtDFlags[d] := (CtDFlags[d] or cdfDefined) and not cdfExtern;
     if (CpLastAlias <> '') and (CtDKind[d] = cdkFunc) then
     begin
       { every declaration of it: a call may name an earlier one (gcc's
