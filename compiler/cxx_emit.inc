@@ -1559,16 +1559,19 @@ begin
   if (t >= 0) and (CtTKind[t] <> ctkArray) then cls := CxsClassOf(t);
   f := -1;
   if (cls >= 0) and (CtDInner[cls] >= 0) then f := CxgNextAggMember(CtSFirst[CtDInner[cls]]);
+  { appended in place: `Result := Result + e` per element copied the whole
+    list each time and kept every copy, so a 218382-byte table (libcpp
+    uname2c_tree) needed far more than 75 GB }
   k := CtNKid[n];
   while k >= 0 do
   begin
-    if Result <> '' then Result := Result + ', ';
+    if Result <> '' then AppendString(Result, ', ');
     if f >= 0 then
     begin
-      Result := Result + '.' + CtDName[f] + ' = ';
+      AppendString(Result, '.' + CtDName[f] + ' = ');
       f := CxgNextAggMember(CtDNextInScope[f]);
     end;
-    if CtNKind[k] = cnkInitList then Result := Result + CxgInitBraces(k) else Result := Result + CxgExpr(k);
+    if CtNKind[k] = cnkInitList then AppendString(Result, CxgInitBraces(k)) else AppendString(Result, CxgExpr(k));
     k := CtNNext[k];
   end;
   if Result = '' then Result := '0';

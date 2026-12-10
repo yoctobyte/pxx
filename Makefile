@@ -20754,6 +20754,13 @@ test-core: $(COMPILER)
 	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
 	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/large_array_initializer.cpp $(TESTTMP)/cx17_large_array_initializer > $(TESTTMP)/cx17_large_array_initializer.err 2>&1 \
+	      || { echo "=== cxx17 large_array_initializer does not compile ==="; grep 'error' $(TESTTMP)/cx17_large_array_initializer.err | head -3; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_large_array_initializer.gxx test/cpp17/large_array_initializer.cpp || exit 1; \
+	    tools/expect_same.sh cx17_large_array_initializer "$$($(TESTTMP)/cx17_large_array_initializer)" "$$($(TESTTMP)/cx17_large_array_initializer.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
 	      test/cpp17/global_default_ctor_members.cpp $(TESTTMP)/cx17_global_default_ctor_members > $(TESTTMP)/cx17_global_default_ctor_members.err 2>&1 \
 	      || { echo "=== cxx17 global_default_ctor_members does not compile ==="; grep 'error' $(TESTTMP)/cx17_global_default_ctor_members.err | head -3; exit 1; }; \
 	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_global_default_ctor_members.gxx test/cpp17/global_default_ctor_members.cpp || exit 1; \
