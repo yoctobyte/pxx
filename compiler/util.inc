@@ -300,7 +300,7 @@ begin
   Result := TokCharLen;
   for i := 1 to Length(s) do
   begin
-    if TokCharLen >= STRING_CAP then Error('token char buffer overflow');
+    if TokCharLen >= TOKCHAR_CAP then Error('token char buffer overflow');
     TokChars[TokCharLen] := s[i];
     Inc(TokCharLen);
   end;

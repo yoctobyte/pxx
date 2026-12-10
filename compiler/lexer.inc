@@ -582,7 +582,7 @@ begin
     TokSrcLen[idx] := n;
     Exit;
   end;
-  if TokCharLen + n > STRING_CAP then Error('token char pool overflow');
+  if TokCharLen + n > TOKCHAR_CAP then Error('token char pool overflow');
   TokSrcOff[idx] := TokCharLen;
   TokSrcLen[idx] := n;
   i := 1;
@@ -613,8 +613,8 @@ begin
   if not PxxDbgWants('a.tokpool', '*') then Exit;
   spell := 0;
   for i := 0 to TokCount - 1 do spell := spell + TokSrcLen[i];
-  writeln('PXXDBG a.tokpool bytes=', TokCharLen, ' cap=', STRING_CAP,
-          ' pct=', (TokCharLen * 100) div STRING_CAP,
+  writeln('PXXDBG a.tokpool bytes=', TokCharLen, ' cap=', TOKCHAR_CAP,
+          ' pct=', (TokCharLen * 100) div TOKCHAR_CAP,
           ' tokens=', TokCount, ' spellings=', spell,
           ' other=', TokCharLen - spell);
 end;
@@ -957,7 +957,7 @@ begin
     TokIChecks[TokCount] := IChecksVal;
     sval := CurTok.SVal;
     len  := Length(sval);
-    if TokCharLen + len > STRING_CAP then Error('token char pool overflow');
+    if TokCharLen + len > TOKCHAR_CAP then Error('token char pool overflow');
     Tokens[TokCount].SOffset := TokCharLen;
     Tokens[TokCount].SLen    := len;
     i := 1;

@@ -715,7 +715,7 @@ begin
   Result := TokCharLen;
   for i := 1 to Length(s) do
   begin
-    if TokCharLen >= STRING_CAP then Error('token character pool overflow');
+    if TokCharLen >= TOKCHAR_CAP then Error('token character pool overflow');
     TokChars[TokCharLen] := s[i];
     Inc(TokCharLen);
   end;

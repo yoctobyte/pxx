@@ -5142,7 +5142,7 @@ begin
     TokIChecks[TokCount] := IChecksVal;
     sval := CurTok.SVal;
     len  := Length(sval);
-    if TokCharLen + len > STRING_CAP then Error('token char pool overflow');
+    if TokCharLen + len > TOKCHAR_CAP then Error('token char pool overflow');
     Tokens[TokCount].SOffset := TokCharLen;
     Tokens[TokCount].SLen    := len;
     i := 1;

@@ -594,7 +594,7 @@ begin
   PendPtrMethCi[PendPtrCount]  := MethImplOwnerCi;
   for i := 1 to Length(nm) do
   begin
-    if TokCharLen >= STRING_CAP then Error('token char buffer overflow');
+    if TokCharLen >= TOKCHAR_CAP then Error('token char buffer overflow');
     TokChars[TokCharLen] := nm[i];
     Inc(TokCharLen);
   end;
@@ -2539,7 +2539,7 @@ begin
          (Syms[sci].TypeKind = tyChar) and
          (Syms[sci].ConstVal >= 0) and (Syms[sci].ConstVal <= 255) then
       begin
-        if TokCharLen >= STRING_CAP then Error('string constant buffer overflow');
+        if TokCharLen >= TOKCHAR_CAP then Error('string constant buffer overflow');
         sOff := TokCharLen;
         TokChars[TokCharLen] := Chr(Syms[sci].ConstVal);
         Inc(TokCharLen);
@@ -2565,7 +2565,7 @@ begin
   begin
     for si := 1 to Length(CurTok.SVal) do
     begin
-      if TokCharLen >= STRING_CAP then Error('string constant buffer overflow');
+      if TokCharLen >= TOKCHAR_CAP then Error('string constant buffer overflow');
       TokChars[TokCharLen] := CurTok.SVal[si]; Inc(TokCharLen); Inc(sLen);
     end;
     Next;
@@ -2578,7 +2578,7 @@ begin
     begin
       for k := 0 to StrConstSLen[sci] - 1 do
       begin
-        if TokCharLen >= STRING_CAP then Error('string constant buffer overflow');
+        if TokCharLen >= TOKCHAR_CAP then Error('string constant buffer overflow');
         TokChars[TokCharLen] := TokChars[StrConstSOff[sci] + k];
         Inc(TokCharLen); Inc(sLen);
       end;
@@ -2599,7 +2599,7 @@ begin
          (Syms[sci].TypeKind = tyChar) and
          (Syms[sci].ConstVal >= 0) and (Syms[sci].ConstVal <= 255) then
       begin
-        if TokCharLen >= STRING_CAP then Error('string constant buffer overflow');
+        if TokCharLen >= TOKCHAR_CAP then Error('string constant buffer overflow');
         TokChars[TokCharLen] := Chr(Syms[sci].ConstVal);
         Inc(TokCharLen); Inc(sLen);
         Next;
@@ -5102,7 +5102,7 @@ begin
             begin
               for si := 1 to Length(CurTok.SVal) do
               begin
-                if TokCharLen >= STRING_CAP then Error('string constant buffer overflow');
+                if TokCharLen >= TOKCHAR_CAP then Error('string constant buffer overflow');
                 TokChars[TokCharLen] := CurTok.SVal[si]; Inc(TokCharLen); Inc(scLen);
               end;
             end
@@ -5111,7 +5111,7 @@ begin
               sci2 := FindStrConst(CurTok.SVal);
               for si := StrConstSOff[sci2] to StrConstSOff[sci2] + StrConstSLen[sci2] - 1 do
               begin
-                if TokCharLen >= STRING_CAP then Error('string constant buffer overflow');
+                if TokCharLen >= TOKCHAR_CAP then Error('string constant buffer overflow');
                 TokChars[TokCharLen] := TokChars[si]; Inc(TokCharLen); Inc(scLen);
               end;
             end
@@ -5123,7 +5123,7 @@ begin
                 blcksock's `CRLF = CR + LF` shape reaches this arm instead of the
                 string-const one above; without it the whole concatenation fell
                 through to the integer ConstEval path and produced garbage. }
-              if TokCharLen >= STRING_CAP then Error('string constant buffer overflow');
+              if TokCharLen >= TOKCHAR_CAP then Error('string constant buffer overflow');
               TokChars[TokCharLen] := Chr(Syms[CharConstSymOf(CurTok.SVal)].ConstVal and $FF);
               Inc(TokCharLen); Inc(scLen);
             end
@@ -5135,7 +5135,7 @@ begin
                 declares its own LineEnding still wins — registering it up front would
                 shadow that, which is the trap bug-pascal-builtin-pointer-type-cast
                 records. Posix line ending; Windows is not a target. }
-              if TokCharLen >= STRING_CAP then Error('string constant buffer overflow');
+              if TokCharLen >= TOKCHAR_CAP then Error('string constant buffer overflow');
               TokChars[TokCharLen] := #10; Inc(TokCharLen); Inc(scLen);
             end
             else
@@ -10516,7 +10516,7 @@ function NestStrOff(const s: AnsiString): Integer;
 var j: Integer;
 begin
   Result := TokCharLen;
-  if TokCharLen + Length(s) > STRING_CAP then Error('token char pool overflow');
+  if TokCharLen + Length(s) > TOKCHAR_CAP then Error('token char pool overflow');
   for j := 1 to Length(s) do
   begin
     TokChars[TokCharLen] := s[j];

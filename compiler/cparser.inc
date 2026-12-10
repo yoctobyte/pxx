@@ -335,7 +335,7 @@ begin
   CLocalLabNewLen[CLocalLabCount] := Length(nm);
   for k := 1 to Length(nm) do
   begin
-    if TokCharLen >= STRING_CAP then Error('C: token char buffer overflow (local label)');
+    if TokCharLen >= TOKCHAR_CAP then Error('C: token char buffer overflow (local label)');
     TokChars[TokCharLen] := nm[k];
     Inc(TokCharLen);
   end;
@@ -20782,7 +20782,7 @@ begin
       if CTyFnFindDecl(f, fromIdx, i, retStart, nameTok, lpar, rpar, endTok) then
       begin
         tname := '__pxx_typeof_fn_' + f;
-        if TokCharLen + 2 * Length(tname) + 16 > STRING_CAP then Exit;
+        if TokCharLen + 2 * Length(tname) + 16 > TOKCHAR_CAP then Exit;
         have := False;
         for d := 0 to nDone - 1 do if done[d] = f then have := True;
         if not have then
@@ -29445,7 +29445,7 @@ begin
       { anonymous: give it a tag the copies can name }
       Inc(CTdAnonSeq);
       tag := '__pxx_td_anon_' + AIntToStr(CTdAnonSeq);
-      if TokCharLen + Length(tag) > STRING_CAP then Exit;
+      if TokCharLen + Length(tag) > TOKCHAR_CAP then Exit;
       t := Tokens[b];
       t.Kind := tkIdent;
       t.IVal := 0;

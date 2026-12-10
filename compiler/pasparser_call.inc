@@ -480,7 +480,7 @@ begin
 
   nameOff := TokCharLen;
   nameLen := Length(synName);
-  if TokCharLen + nameLen > STRING_CAP then Error('token char pool overflow');
+  if TokCharLen + nameLen > TOKCHAR_CAP then Error('token char pool overflow');
   for j := 1 to nameLen do
   begin
     TokChars[TokCharLen] := synName[j];
@@ -3314,7 +3314,7 @@ begin
   Result := FindStrConst('LineEnding');
   if Result >= 0 then Exit;
   if StrConstCount >= MAX_TYPEALIAS then Error('too many string constants');
-  if TokCharLen >= STRING_CAP then Error('string constant buffer overflow');
+  if TokCharLen >= TOKCHAR_CAP then Error('string constant buffer overflow');
   StrConstName[StrConstCount] := 'LineEnding';
   StrConstOwner[StrConstCount] := -1;   { System.LineEnding is global }
   StrConstSOff[StrConstCount] := TokCharLen;
