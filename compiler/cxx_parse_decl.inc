@@ -1256,6 +1256,13 @@ begin
     CtDFlags[ent] := CtDFlags[ent] or (CtDFlags[f] and cdfStatic);
 end;
 
+var
+  { `extern template class X<args>;`: the template-ids (ctkSpecial) whose
+    instances another unit provides (CxtInstantiateClass marks them) }
+  CpExternTpl: Boolean = False;
+  CpExternInst: array of Integer;
+  CpExternInstN: Integer = 0;
+
 procedure CpParseTemplateDecl;
 var k: Integer;
     ts, params, saveScope, ent, t, prim, outer: Integer;
@@ -1276,6 +1283,25 @@ begin
       TU that must EXPORT the instantiation (libstdc++'s own sources) needs
       the real thing: find the template, deduce from the declared type
       (CxtDeduceFromType), instantiate with external linkage. }
+    { `extern template class basic_ostringstream<char>;`: the instance's
+      members (and vtable) are another unit's, libstdc++.so's here; g++
+      calls them rather than instantiating its own }
+    if CpExternTpl and (CpIs('class') or CpIs('struct')) then
+    begin
+      CpExternTpl := False;
+      CpNext;
+      t := CpParseTypeName;
+      if (t >= 0) and (CtTKind[CtUnqual(t)] = ctkSpecial) then
+      begin
+        if CpExternInstN >= Length(CpExternInst) then SetLength(CpExternInst, CpExternInstN * 2 + 16);
+        CpExternInst[CpExternInstN] := CtUnqual(t);
+        Inc(CpExternInstN);
+      end
+      else if (t >= 0) and (CtTKind[CtUnqual(t)] = ctkClass) and
+              ((CtDFlags[CtTDecl[CtUnqual(t)]] and cdfInstantiated) <> 0) then
+        CtDFlags[CtTDecl[CtUnqual(t)]] := CtDFlags[CtTDecl[CtUnqual(t)]] or cdfExternInst;
+    end;
+    CpExternTpl := False;
     k := 0;
     while not ((k = 0) and CpIs(';')) and (CpKind <> CXK_EOF) do
     begin
@@ -1570,7 +1596,9 @@ begin
   if CpIs('extern') and (CpPeek(1) = 'template') then
   begin
     CpNext;
+    CpExternTpl := True;
     CpParseTemplateDecl;   { extern template: a declaration only }
+    CpExternTpl := False;
     Exit;
   end;
   if CpIs('extern') and (CpPeekKind(1) = CXK_STR) then

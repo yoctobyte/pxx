@@ -2168,6 +2168,13 @@ begin
   CtDScope[c] := CtDScope[tmpl];
   CtSParent[CtDInner[c]] := CtDScope[tmpl];
   CtDFlags[c] := CtDFlags[pat] or cdfInstantiated;
+  for i := 0 to CpExternInstN - 1 do
+    if (CtTDecl[CpExternInst[i]] = tmpl) and
+       ('class:' + CxtArgsKeyS(CxtFoldedArgs(CxtCompleteArgs(tmpl, CtTList[CpExternInst[i]]))) = key) then
+    begin
+      CtDFlags[c] := CtDFlags[c] or cdfExternInst;
+      Break;
+    end;
   CtDPattern[c] := tmpl; CtDTArgs[c] := targs;
   CtDAbiTags[c] := CtDAbiTags[pat];
   { memoize before the members: they may name the class itself }
@@ -2867,6 +2874,23 @@ begin
   tmpl := -1;
   pat := CtDPattern[spec];
   if pat < 0 then begin CxtWhy := 'not an instance'; Exit; end;
+  { a member of an `extern template class` instance: another unit's
+    (libstdc++.so exports basic_ostringstream<char>'s constructors), an
+    external reference as g++ makes it. Not a member template's
+    specialization, nor what the body is needed for here: constexpr
+    evaluation, a deduced return type }
+  m := -1;
+  if (CtDScope[spec] >= 0) and (CtSKind[CtDScope[spec]] = cskClass) then m := CtSOwner[CtDScope[spec]];
+  if (CtDKind[spec] = cdkFunc) and (CtDKind[pat] <> cdkTemplate) and (m >= 0) and
+     ((CtDFlags[m] and cdfExternInst) <> 0) and
+     ((CtDFlags[spec] and (cdfConstexpr or cdfImplicit)) = 0) and
+     (CtTSub[CtDType[spec]] >= 0) and (CtTKind[CtUnqual(CtTSub[CtDType[spec]])] <> ctkAuto) then
+  begin
+    CtDFlags[spec] := CtDFlags[spec] or cdfExternInst;
+    CxtWhy := 'a member of an extern template instance';
+    CxtNoDefinition := True;
+    Exit;
+  end;
   if (CtDKind[spec] = cdkVar) and (CtDKind[pat] = cdkTemplate) then begin
     { a variable template's specialization (is_integral_v<long>): the
       pattern's initializer under the arguments }

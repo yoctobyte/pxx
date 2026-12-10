@@ -1106,6 +1106,20 @@ begin
   else begin c := CxbClass(cls); Result := CxaCDSize[c]; end;   { the call first: it may grow CxaCDSize }
 end;
 
+{ the bytes cls occupies as a base subobject: its data size without the
+  virtual bases, which the complete object places after its own members
+  (basic_ostream<char> is 8 bytes in basic_ostringstream, whose
+  _M_stringbuf follows it and whose basic_ios comes last); the data size
+  for a class with no virtual bases }
+function CxbNvDSize(cls: Integer): Integer;
+var c: Integer;
+begin
+  Result := -1;
+  if not CxbLayout(cls) then Exit;
+  if CtDKind[cls] = cdkUnion then Result := CtDIVal[cls]
+  else begin c := CxbClass(cls); Result := CxaCNVSize[c]; end;
+end;
+
 function CxbHasVptr(cls: Integer): Boolean;
 var c: Integer;
 begin

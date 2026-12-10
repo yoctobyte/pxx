@@ -2025,6 +2025,25 @@ var items: array of Integer; c, i, d, cls: Integer; l: Integer;
     end;
   end;
 
+  { the class's namespace and those of its bases, at any depth
+    ([basic.lookup.argdep]/2): `my << "x"`, my derived from std::ostream,
+    finds std::operator<< (basic_ostringstream lives in std::__cxx11) }
+  procedure AddClassNs(k, depth: Integer);
+  var bl, j, s, e: Integer;
+  begin
+    if (k < 0) or (depth > 16) then Exit;
+    s := CtDScope[k];
+    while (s >= 0) and (CtSKind[s] <> cskNamespace) do s := CtSParent[s];
+    if s >= 0 then begin
+      e := CtLookupHere(s, 'operator' + op);
+      if e >= 0 then AddSet(CxsOverloadSet(e));
+    end;
+    bl := CtDBases[k];
+    for j := 0 to CtListLen(bl) - 1 do
+      if CxsIsClassT(CtUnqual(CtBType[CtListAt(bl, j)])) then
+        AddClassNs(CtTDecl[CtUnqual(CtBType[CtListAt(bl, j)])], depth + 1);
+  end;
+
 begin
   c := 0;
   SetLength(items, 8);
@@ -2054,6 +2073,7 @@ begin
     if cls < 0 then Continue;
     d := CtLookupHere(CtDScope[cls], 'operator' + op);
     if d >= 0 then AddSet(CxsOverloadSet(d));
+    AddClassNs(cls, 0);
     { friends declared in the class live in its namespace already }
   end;
   Result := CtListFrom(items, c);

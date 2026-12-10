@@ -370,7 +370,7 @@ begin
     begin
       if CtBVirtual[CtListAt(bl, i)] then Continue;
       bt := CtUnqual(CtBType[CtListAt(bl, i)]);
-      if CxbDSize(CtTDecl[bt]) <= 0 then Continue;
+      if CxbNvDSize(CtTDecl[bt]) <= 0 then Continue;
       if n >= Length(io) then begin SetLength(io, n * 2); SetLength(ik, n * 2); SetLength(iw, n * 2); end;
       io[n] := CtBOffset[CtListAt(bl, i)]; ik[n] := 0; iw[n] := i; Inc(n);
     end;
@@ -429,7 +429,7 @@ begin
       if ik[i] = 0 then
       begin
         bt := CtUnqual(CtBType[CtListAt(bl, iw[i])]);
-        sz := CxbDSize(CtTDecl[bt]);
+        sz := CxbNvDSize(CtTDecl[bt]);
         s := s + '  char b' + CtIntS(iw[i]) + '[' + CtIntS(sz) + '];' + #10;
         cur := off + sz;
         bitEnd := -1;
@@ -507,23 +507,36 @@ begin
 end;
 
 { the offset of base class toCls inside class from (non-virtual paths) }
-function CxgBaseOff(from, toCls: Integer; depth: Integer): Integer;
-var bl, i, bt, sub: Integer;
+{ the offset of toCls in a complete top object, from its cur subobject at
+  offset curOff: a non-virtual step adds the base's offset, a virtual one
+  lands where top puts that virtual base (basic_ios is at 112 in
+  basic_ostringstream, not at the 8 a complete basic_ostream has it) }
+function CxgBaseOffIn(top, cur, curOff, toCls, depth: Integer): Integer;
+var bl, i, bt, b, at: Integer;
 begin
-  Result := 0;
-  if (from = toCls) or (depth > 64) then Exit;
-  CxbLayout(from);
-  bl := CtDBases[from];
+  Result := curOff;
+  if (cur = toCls) or (depth > 64) then Exit;
+  CxbLayout(cur);
+  bl := CtDBases[cur];
   for i := 0 to CtListLen(bl) - 1 do
   begin
-    bt := CtUnqual(CtBType[CtListAt(bl, i)]);
+    b := CtListAt(bl, i);
+    bt := CtUnqual(CtBType[b]);
     if CxsIsClassT(bt) and CxsDerivesFrom(CtTDecl[bt], toCls, 0) then
     begin
-      sub := CxgBaseOff(CtTDecl[bt], toCls, depth + 1);
-      Result := CtBOffset[CtListAt(bl, i)] + sub;
+      at := -1;
+      if CtBVirtual[b] then at := CxbVBaseOffset(top, CtTDecl[bt]);
+      if at < 0 then at := curOff + CtBOffset[b];
+      Result := CxgBaseOffIn(top, CtTDecl[bt], at, toCls, depth + 1);
       Exit;
     end;
   end;
+end;
+
+{ the offset of toCls in a complete from object }
+function CxgBaseOff(from, toCls: Integer; depth: Integer): Integer;
+begin
+  Result := CxgBaseOffIn(from, from, 0, toCls, depth);
 end;
 
 function CxgClassPtrT(cls: Integer): AnsiString;
@@ -857,7 +870,8 @@ end;
 
 function CxgStorage(d: Integer): AnsiString;
 begin
-  if CxgIsLocalLinkage(d) or CxgDefinedInClass(d) then Result := 'static '
+  if (CtDFlags[d] and cdfExternInst) <> 0 then Result := 'extern '   { an extern template's member }
+  else if CxgIsLocalLinkage(d) or CxgDefinedInClass(d) then Result := 'static '
   else if CtDBody[d] < 0 then Result := 'extern '
   else Result := '';
 end;
@@ -1112,7 +1126,7 @@ begin
     { a base-class member on a derived object: the base subobject }
     cls := CxsClassOf(CtUnqual(CtNType[obj]));
     if (cls >= 0) and (CxsMemberScopeClass(f) <> cls) then
-      this_ := CxgPtrToBase(this_, cls, CxsMemberScopeClass(f));
+      this_ := CxgPtrToBaseDyn(this_, cls, CxsMemberScopeClass(f));   { a virtual base: where the object's vtable says }
     if (CtNIVal[callee] <> 2) and CxbIsVirtual(CxsMemberScopeClass(f), f) and (CxbVirtSlot(f, '') >= 0) then
     begin
       { through the vptr: the slot of f in its own class's vtable }
@@ -1160,7 +1174,7 @@ begin
     fromCls := CxsClassOf(st);
     toCls := CxsClassOf(CtUnqual(CtTSub[t]));
     if (fromCls >= 0) and (toCls >= 0) and (fromCls <> toCls) and (CtNCat[a] <> ccPrvalue) then
-      Result := CxgPtrToBase(CxgAddr(a), fromCls, toCls)
+      Result := CxgPtrToBaseDyn(CxgAddr(a), fromCls, toCls)
     else if CtTKind[CtUnqual(CtTSub[t])] = ctkFunc then
       Result := CxgExpr(a)
     else
@@ -1473,7 +1487,7 @@ begin
           declaration (a class only an inline member function uses) }
         if cls >= 0 then CxgNeedStruct(cls);
         if (d >= 0) and (cls >= 0) and (CxsMemberScopeClass(d) <> cls) then
-          Result := '(' + CxgPtrToBase(CxgAddr(CtNA[n]), cls, CxsMemberScopeClass(d)) + ')->' + CtNStr[n]
+          Result := '(' + CxgPtrToBaseDyn(CxgAddr(CtNA[n]), cls, CxsMemberScopeClass(d)) + ')->' + CtNStr[n]
         { (*p).m as p->m: the same member, and pxx's C frontend misreads
           a member of a double dereference of a call, `(**f()).v`
           (crashed a trailing-return-type test, see backlog ticket) }
@@ -2075,6 +2089,9 @@ begin
     locale_facets.tcc) does not make them another unit's: libstdc++.so
     exports neither, and <iostream> needed them. Where a library does export
     them, the local copy compares equal by name. }
+  { ... unless `extern template class` names it: the unit with the
+    explicit instantiation (libstdc++.so) has them }
+  if (CtDFlags[cls] and cdfExternInst) <> 0 then begin Result := True; Exit; end;
   if (CtDFlags[cls] and cdfInstantiated) <> 0 then Exit;
   d := CtSFirst[CtDInner[cls]];
   while d >= 0 do
@@ -2612,8 +2629,8 @@ begin
   for i := 0 to CtListLen(bl) - 1 do
   begin
     t := CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])];
-    if CxbDSize(t) > 0 then
-      body := body + CxgAssignPart(t, CxgPtrToBase('this', cls, t), CxgPtrToBase('src', cls, t), CxbDSize(t), move);
+    if CxbNvDSize(t) > 0 then
+      body := body + CxgAssignPart(t, CxgPtrToBase('this', cls, t), CxgPtrToBase('src', cls, t), CxbNvDSize(t), move);
   end;
   if CtDInner[cls] >= 0 then
   begin
@@ -2739,8 +2756,8 @@ begin
   for i := 0 to CtListLen(bl) - 1 do
   begin
     t := CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])];
-    if CxbDSize(t) > 0 then
-      body := body + CxgCopyPartM(t, CxgPtrToBase('this', cls, t), CxgPtrToBase('src', cls, t), CxbDSize(t), move);
+    if CxbNvDSize(t) > 0 then
+      body := body + CxgCopyPartM(t, CxgPtrToBase('this', cls, t), CxgPtrToBase('src', cls, t), CxbNvDSize(t), move);
   end;
   if CtDInner[cls] >= 0 then
   begin
