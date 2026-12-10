@@ -2159,6 +2159,25 @@ begin
       { using Base<T>::name: the member of the instance's base }
       CtDType[nm] := CtDType[m];
       CtDTarget[nm] := CtDTarget[m];
+      if ((CtDFlags[m] and cdfPack) <> 0) and (CtDType[m] >= 0) and (CtTKind[CtDType[m]] = ctkDependent) and
+         (CxtTypePackLen(CtTSub[CtDType[m]]) >= 0) then begin
+        { using bf<I, T>::f...: one using per element (variant's
+          _Build_FUNs<index_sequence<I...>, T...> : _Build_FUN<I, T>...) }
+        l := CxtTypePackLen(CtTSub[CtDType[m]]);
+        CtDFlags[nm] := CtDFlags[nm] and not cdfPack;
+        CtDType[nm] := -1;
+        CtDTarget[nm] := -1;
+        for i := 0 to l - 1 do begin
+          if i = 0 then nl := nm else begin
+            nl := CtDecl(cdkUsing, dst, mname, CtDTok[m]);
+            CtDFlags[nl] := CtDFlags[nm]; CtDAccess[nl] := CtDAccess[m];
+          end;
+          CxtPackIdx := i;
+          a := CxtClassOf(CxtSubstType(CtTSub[CtDType[m]]));
+          CxtPackIdx := -1;
+          if a >= 0 then CtDTarget[nl] := CxtMemberDecl(a, CtDName[m]);
+        end;
+      end else
       if (CtDTarget[m] < 0) and (CtDType[m] >= 0) and (CtTKind[CtDType[m]] = ctkDependent) then begin
         a := CxtClassOf(CxtSubstType(CtTSub[CtDType[m]]));
         if a >= 0 then CtDTarget[nm] := CxtMemberDecl(a, CtDName[m]);
@@ -2293,7 +2312,7 @@ begin
 end;
 
 function CxtInstantiateClass(tmpl, targs: Integer): Integer;
-var key: AnsiString; i, pat, c, m, nm, l, nl, b, spec, sargs, pushed, base: Integer; params: Integer;
+var key: AnsiString; i, j, nb, bt, pat, c, m, nm, l, nl, b, spec, sargs, pushed, base: Integer; params: Integer; bases: array of Integer;
     failed: Boolean;
 begin
   targs := CxtCompleteArgs(tmpl, targs);
@@ -2366,13 +2385,26 @@ begin
   end;
   l := CtDBases[pat];
   if l >= 0 then begin
-    nl := CtList(CtListLen(l));
+    { a pack expansion base-specifier (m1<T>... ; variant's
+      _Build_FUN<_Ind, _Tp>...) is one base per element }
+    SetLength(bases, 0); nb := 0;
     for i := 0 to CtListLen(l) - 1 do begin
       b := CtListAt(l, i);
       if CtDInner[pat] >= 0 then CxiBaseScope := CtDInner[pat] else CxiBaseScope := CtDScope[tmpl];
-      CtListSet(nl, i, CtBase(CxtSubstType(CtBType[b]), CtBAccess[b], CtBVirtual[b]));
+      bt := CtBType[b];
+      if (bt >= 0) and (CtTKind[bt] = ctkPack) and (CxtTypePackLen(CtTSub[bt]) >= 0) then begin
+        for j := 0 to CxtTypePackLen(CtTSub[bt]) - 1 do begin
+          CxtPackIdx := j;
+          SetLength(bases, nb + 1); bases[nb] := CtBase(CxtSubstType(CtTSub[bt]), CtBAccess[b], CtBVirtual[b]); Inc(nb);
+          CxtPackIdx := -1;
+        end;
+      end else begin
+        SetLength(bases, nb + 1); bases[nb] := CtBase(CxtSubstType(bt), CtBAccess[b], CtBVirtual[b]); Inc(nb);
+      end;
       CxiBaseScope := -1;
     end;
+    nl := CtList(nb);
+    for i := 0 to nb - 1 do CtListSet(nl, i, bases[i]);
     CtDBases[c] := nl;
   end;
   if CtDInner[pat] >= 0 then CxtCloneMembers(CtDInner[pat], CtDInner[c]);

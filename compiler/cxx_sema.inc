@@ -667,9 +667,23 @@ end;
 
 { follow using-declarations and namespace aliases }
 function CxsTarget(d: Integer): Integer;
-var steps: Integer;
+var steps, c: Integer;
 begin
   steps := 0;
+  { `using bf<0, int>::f;` in a class that is no template: the parser
+    leaves the qualifier a template-id (a dependent-looking using); once
+    the qualifier is no longer dependent, its member }
+  if (d >= 0) and (CtDKind[d] = cdkUsing) and (CtDType[d] >= 0) and
+     (CtTKind[CtDType[d]] = ctkDependent) and (CtTSub[CtDType[d]] >= 0) and not CxtDependent(CtTSub[CtDType[d]]) then begin
+    c := CxtClassOf(CxtSubstType(CtTSub[CtDType[d]]));
+    if c >= 0 then begin
+      CxsPrepClass(c);
+      c := CxtMemberDecl(c, CtDName[d]);
+      if c >= 0 then CtDTarget[d] := c;
+    end;
+    { resolved once }
+    CtDType[d] := -1;
+  end;
   while (d >= 0) and ((CtDKind[d] = cdkUsing) or (CtDKind[d] = cdkNsAlias)) and (CtDTarget[d] >= 0) and (steps < 64) do
   begin
     d := CtDTarget[d];
@@ -699,24 +713,34 @@ end;
 { every function or function template named like d in d's scope (and,
   through using-declarations, elsewhere): the overload set }
 function CxsOverloadSet(d: Integer): Integer;
-var items: array of Integer; c, e, i: Integer; dup: Boolean;
+var items: array of Integer; c, e, i, t, u: Integer; dup: Boolean;
 begin
   c := 0;
   SetLength(items, 8);
   e := d;
   while e >= 0 do
   begin
-    if CxsIsFuncLike(e) and ((CtDFlags[CxsTarget(e)] and cdfGuide) = 0) and
-       not CxtIsPatternFriend(CxsTarget(e)) then
+    { a using-declaration brings in every overload its target names
+      ([namespace.udecl]/1), and the earlier usings of the same name
+      stay (using B0::f; using B1::f;, variant's _Build_FUNs) }
+    t := -1;
+    if (CtDKind[e] = cdkUsing) and (CtDTarget[e] >= 0) then t := CxsTarget(e) else t := -1;
+    if t >= 0 then u := t else u := e;
+    while u >= 0 do
     begin
-      dup := False;
-      for i := 0 to c - 1 do if items[i] = CxsTarget(e) then dup := True;
-      if not dup then
+      if CxsIsFuncLike(u) and ((CtDFlags[CxsTarget(u)] and cdfGuide) = 0) and
+         not CxtIsPatternFriend(CxsTarget(u)) then
       begin
-        if c >= Length(items) then SetLength(items, c * 2);
-        items[c] := CxsTarget(e);
-        Inc(c);
+        dup := False;
+        for i := 0 to c - 1 do if items[i] = CxsTarget(u) then dup := True;
+        if not dup then
+        begin
+          if c >= Length(items) then SetLength(items, c * 2);
+          items[c] := CxsTarget(u);
+          Inc(c);
+        end;
       end;
+      if t >= 0 then u := CtDShadow[u] else u := -1;
     end;
     e := CtDShadow[e];
   end;
@@ -906,7 +930,7 @@ begin
 end;
 
 procedure CxsName(n: Integer);
-var d, q, c, iq: Integer; name: AnsiString;
+var d, d0, q, c, iq: Integer; name: AnsiString;
 begin
   name := CtNStr[n];
   q := CtNQual[n];
@@ -950,6 +974,7 @@ begin
     Exit;
   end;
   if d < 0 then begin CxsError(n, '`' + name + '` was not declared'); Exit; end;
+  d0 := d;
   d := CxsTarget(d);
   case CtDKind[d] of
     cdkVar, cdkParam:
@@ -999,7 +1024,7 @@ begin
         end;
         if not CxsIsFuncLike(d) then begin CxsError(n, '`' + name + '` is a template, not a value'); Exit; end;
         CtNDecl[n] := d;
-        CtNList[n] := CxsOverloadSet(d);
+        CtNList[n] := CxsOverloadSet(d0);
         { a single function has its type; an overload set has none until a
           call or a target type picks one ([over.over]) }
         if (CtDKind[d] = cdkFunc) and (CtListLen(CtNList[n]) <= 1) then CtNType[n] := CtDType[d];
@@ -2667,7 +2692,7 @@ begin
 end;
 
 procedure CxsMember(n: Integer);
-var a, t, cls, d, c, m, depth: Integer; name: AnsiString;
+var a, t, cls, d, d0, c, m, depth: Integer; name: AnsiString;
 begin
   a := CtNA[n];
   CxsExpr(a);
@@ -2737,11 +2762,12 @@ begin
   if CtNQual[n] >= 0 then d := CpLookupIn(CtNQual[n], name)
   else d := CpLookupIn(CtDInner[cls], name);
   if d < 0 then begin CxsError(n, '`' + CtDName[cls] + '` has no member `' + name + '`'); Exit; end;
+  d0 := d;
   d := CxsTarget(d);
   if CxsIsFuncLike(d) then
   begin
     CtNDecl[n] := d;
-    CtNList[n] := CxsOverloadSet(d);
+    CtNList[n] := CxsOverloadSet(d0);
     if CtDKind[d] = cdkFunc then CtNType[n] := CtDType[d];
     CtNCat[n] := ccLvalue;
     Exit;

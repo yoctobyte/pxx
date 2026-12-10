@@ -1552,7 +1552,7 @@ begin
 end;
 
 procedure CpParseUsing;
-var sc, dep, d, t, u, tok: Integer; name: AnsiString; isType: Boolean;
+var sc, dep, d, t, u, tok: Integer; name: AnsiString; isType, isPack: Boolean;
 begin
   CpNext;
   if CpIs('namespace') then
@@ -1599,7 +1599,7 @@ begin
       name := CpTok;
       CpNext;
     end;
-    CpAccept('...');
+    isPack := CpAccept('...');
     if sc >= 0 then d := CpLookupIn(sc, name) else d := -1;
     if isType and (sc = -2) then
     begin
@@ -1611,8 +1611,14 @@ begin
     end;
     u := CtDecl(cdkUsing, CpScope, name, tok);
     CtDTarget[u] := d;
-    if sc = -2 then CtDType[u] := CtTyDependent(dep, name, -1);
+    if sc = -2 then CtDType[u] := CtTyDependent(dep, name, -1)
+    { a template-id qualifier with concrete arguments (`using bf<0,
+      int>::f;`): the lookup above saw the pattern; sema takes the member
+      of the instance (variant's _Build_FUNs, one using per base) }
+    else if (sc >= 0) and (dep >= 0) and (CtTKind[dep] = ctkSpecial) then CtDType[u] := CtTyDependent(dep, name, -1);
     if CpClassOfScope(CpScope) >= 0 then CtDAccess[u] := CpAccess;
+    { `using bf<I, T>::f...;`: one using per pack element, on instantiation }
+    if isPack then CtDFlags[u] := CtDFlags[u] or cdfPack;
     { inheriting constructors: using Base::Base }
     if (sc >= 0) and (CtSOwner[sc] >= 0) and (CtDName[CtSOwner[sc]] = name) then
       CtDFlags[u] := CtDFlags[u] or cdfCtor;

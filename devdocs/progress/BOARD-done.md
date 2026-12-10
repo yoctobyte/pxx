@@ -1104,6 +1104,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-base-implicit-assign-and-const-param-mangling | A | 50 | bug | C++17: std::list (e2e list_deque) | — |
 | bug-c-cxx17-bitfield-after-pod-base-reuses-tail-padding | A | 50 | bug | C++17: sizeof(D) is 4, g++ says 8 | — |
 | bug-c-cxx17-bitfields-sharing-a-byte-dropped | A | 50 | bug | C++17: `unsigned m_alloc : 31; unsigned m_using_auto_storage : 1;` | — |
+| bug-c-cxx17-braced-default-argument-and-inline-namespace-adl | A | 50 | bug | C++17: `T p = {}` default arguments; inline namespaces in ADL | — |
 | bug-c-cxx17-cast-value-targ-dependent-and-cv-dropped | A | 50 | bug | C++17: gcc input.cc, `equal` in hash_table::find_with_hash | — |
 | bug-c-cxx17-converting-ctor-templates-ge-in-targs-delegating-ctors | A | 50 | bug | C++17: gcc's `build_int_cst (type, 0)`, int to poly_int64 | — |
 | bug-c-cxx17-decltype-nested-name-specifier | A | 50 | bug | C++17: decltype(e) as a nested-name-specifier | — |
@@ -1114,6 +1115,8 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-direct-init-functional-cast-arg-taken-for-params | A | 50 | bug | C++17: a direct initialization starting with a functional cast | — |
 | bug-c-cxx17-elaborated-template-id-declared-empty-specialization | A | 50 | bug | C++17: an elaborated template-id is a reference | — |
 | bug-c-cxx17-emitter-lost-appended-definitions-and-misread-in-class-bodies | C | 50 | bug |  | — |
+| bug-c-cxx17-empty-template-args-were-the-injected-name | A | 50 | bug | C++17: `X<>` against `X`; `sp<int> s (tag<char> (), 5)` | — |
+| bug-c-cxx17-explicit-pointer-to-template-id-argument | A | 50 | bug | C++17: traverse<vec<const T *> *, f> (&v) | — |
 | bug-c-cxx17-explicit-specialization-redeclared-and-member-array-inits | A | 50 | bug | C++17: explicit specialization redeclared; member array init | — |
 | bug-c-cxx17-explicit-specializations-ignored-or-over-applied | A | 50 | bug | C++17: explicit specializations that compiled and ran wrong | — |
 | bug-c-cxx17-friend-template-in-class-template | A | 50 | bug | C++17: the deque iterator's mixed-constness operator- | — |
@@ -1124,6 +1127,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-gcc-statement-elaborated-and-null-quirks | A | 50 | bug | C++17: four parser quirks from gcc's sources | — |
 | bug-c-cxx17-goto-labels-and-extern-array-of-unknown-bound | A | 50 | bug | C++17: goto, and `extern struct prime_ent const prime_tab[]` | — |
 | bug-c-cxx17-hidden-friends-and-member-templates-beside-partial-specs | A | 50 | bug | C++17: hidden friends, and member templates beside partial specs | — |
+| bug-c-cxx17-inherited-conversion-function | A | 50 | bug | C++17: inherited conversion functions | — |
 | bug-c-cxx17-inheriting-constructors | A | 50 | bug | C++17: `using Base::Base;` | — |
 | bug-c-cxx17-initializer-lists-and-default-member-initializers | A | 50 | bug | C++17: std::initializer_list; default member initializers | — |
 | bug-c-cxx17-later-class-hides-same-named-variable | A | 50 | bug | C++17: `builtin_info[k]` after `struct builtin_info` exists | — |
@@ -1144,6 +1148,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-out-of-line-pack-member-and-array-ref-binding | A | 50 | bug | C++17: emplace_back out of line, and array references | — |
 | bug-c-cxx17-overloaded-arrow-operator | A | 50 | bug | C++17: `x->m` on a class object | — |
 | bug-c-cxx17-overloaded-template-called-in-default-template-arg | A | 50 | bug | C++17: tuple's `bool _Valid = __valid_args<_UElements...>()` | — |
+| bug-c-cxx17-param-top-level-const-same-function | A | 50 | bug | C++17: top-level cv on parameters is not part of the function type | — |
 | bug-c-cxx17-paren-ampersand-statement-taken-for-declaration | A | 50 | bug | C++17: a functional cast of `&x` followed by a member call | — |
 | bug-c-cxx17-paren-expression-read-as-cast-type-id | A | 50 | bug | C++17: a parenthesized expression that also reads as a type-id | — |
 | bug-c-cxx17-parse-time-spec-choice-enumerator-args | A | 50 | bug | C++17: tree.h:6679 "expected a parameter type (at `extended`)" | — |
@@ -1163,10 +1168,12 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-template-body-local-class-if-constexpr | A | 50 | bug | C++17: template bodies (vector's _Guard_elts, basic_string's _Guard) | — |
 | bug-c-cxx17-template-conversions-inherited-ctor-templates-stale-ics | A | 50 | bug | C++17: template conversions (gcc hash_map, text-art, unique_ptr<D> to unique_ptr<B>) | — |
 | bug-c-cxx17-template-members-first-needed-while-emitting-bound-to-libstdcxx | C | 50 | bug |  | — |
+| bug-c-cxx17-template-template-param-injected-name | A | 50 | bug | C++17: injected class name and template template parameters | — |
 | bug-c-cxx17-template-template-param-qualifier-and-default | A | 50 | bug | C++17: `Allocator <value_type>::data_alloc (n)` in gcc's hash_table | — |
 | bug-c-cxx17-trailing-decltype-under-call-args | A | 50 | bug | C++17: `auto f(MI<I> it) -> decltype(mk(it.base()))` | — |
 | bug-c-cxx17-trailing-return-params-tag-lookup-and-temporaries | A | 50 | bug | C++17: four more gcc census shapes, one of them my regression | — |
 | bug-c-cxx17-trivial-destructor-of-a-template-id | A | 50 | bug | C++17: is_trivially_destructible<std::pair<...>> | — |
+| bug-c-cxx17-typedef-then-definition-made-a-second-class | A | 50 | bug | C++17: a class defined after a typedef of its own name | — |
 | bug-c-cxx17-unexpanded-alias-resolved-until-stack-overflow | C | 50 | bug |  | — |
 | bug-c-cxx17-unnamed-bitfields-padding-members-and-fno-rtti | A | 50 | bug | C++17: unnamed bit-fields, padding members, -fno-rtti | — |
 | bug-c-cxx17-unused-class-member-emitted-without-its-struct | C | 50 | bug |  | — |
