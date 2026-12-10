@@ -981,6 +981,24 @@ begin
     Exit;
   end;
   if d < 0 then begin CxsError(n, '`' + name + '` was not declared'); Exit; end;
+  { a class, union or enum name used as a value: a variable, function or
+    enumerator of the same name in the same scope hides it, whichever was
+    declared first ([basic.scope.hiding]/2; gcc i386 x86-tune-costs.h
+    `{6, loop, false}`, enum stringop_alg's loop and cfgloop.h's class loop) }
+  if (CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) or (CtDKind[d] = cdkEnum) then
+  begin
+    c := CtDShadow[d];
+    while c >= 0 do
+    begin
+      if (CtDScope[c] = CtDScope[d]) and ((CtDKind[c] = cdkVar) or (CtDKind[c] = cdkFunc) or
+         (CtDKind[c] = cdkEnumerator) or (CtDKind[c] = cdkField)) then
+      begin
+        d := c;
+        Break;
+      end;
+      c := CtDShadow[c];
+    end;
+  end;
   d0 := d;
   d := CxsTarget(d);
   case CtDKind[d] of
