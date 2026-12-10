@@ -2168,6 +2168,38 @@ begin
     if CxsHasConvFn(CtBType[CtListAt(CtDBases[c], i)], depth + 1) then begin Result := True; Exit; end;
 end;
 
+{ [over.match.oper]/3.2: with no class operand, a non-member operator
+  function is a candidate only if a parameter is the enumeration operand's
+  type (or a reference to it): `1 << pred::not_inlined_condition` is not
+  sreal's operator<< through sreal (long), `(op << 20) | mode` is the
+  built-in | (gcc ipa-fnsummary.cc, optabs-query.h). Templates stay: their
+  parameters are only known after deduction }
+function CxsEnumOnlyCands(cands, a, b: Integer): Integer;
+var items: array of Integer; c, i, j, f, pl, pt, ot, opnd: Integer; keep: Boolean;
+begin
+  c := 0;
+  SetLength(items, CtListLen(cands) + 1);
+  for i := 0 to CtListLen(cands) - 1 do
+  begin
+    f := CtListAt(cands, i);
+    keep := CtDKind[f] <> cdkFunc;
+    if not keep and (CtDType[f] >= 0) then
+    begin
+      pl := CtTList[CtDType[f]];
+      for j := 0 to 1 do
+      begin
+        if j = 0 then opnd := a else opnd := b;
+        if (opnd < 0) or (j >= CtListLen(pl)) then Continue;
+        ot := CtUnqual(CtNType[opnd]);
+        pt := CtUnqual(CtNonRef(CtListAt(pl, j)));
+        if (CtTKind[ot] = ctkEnum) and (pt = ot) then keep := True;
+      end;
+    end;
+    if keep then begin items[c] := f; Inc(c); end;
+  end;
+  Result := CtListFrom(items, c);
+end;
+
 function CxsTryOperator(n: Integer; const op: AnsiString; a, b: Integer): Boolean;
 var cands, args, f, k: Integer;
 begin
@@ -2175,6 +2207,8 @@ begin
   if not (CxsIsClassT(CtUnqual(CtNType[a])) or (CtTKind[CtUnqual(CtNType[a])] = ctkEnum) or
           ((b >= 0) and (CxsIsClassT(CtUnqual(CtNType[b])) or (CtTKind[CtUnqual(CtNType[b])] = ctkEnum)))) then Exit;
   cands := CxsOperatorCands(op, a, b);
+  if not CxsIsClassT(CtUnqual(CtNType[a])) and ((b < 0) or not CxsIsClassT(CtUnqual(CtNType[b]))) then
+    cands := CxsEnumOnlyCands(cands, a, b);
   if CtListLen(cands) = 0 then Exit;
   CxsPrepCands(cands);
   if b >= 0 then args := CtListFrom([a, b], 2) else args := CtListFrom([a], 1);
