@@ -2427,6 +2427,10 @@ begin
   end;
   if CxsTryOperator(n, op, a, b) then Exit;
   if CtNCat[a] = ccPrvalue then begin CxsError(n, 'assignment to a temporary'); Exit; end;
+  { x op= c with c a class: the built-in operator through c's conversion
+    function, as for x op c (tree-ssa-uninit's `bb->flags |= ft_reachable`,
+    an auto_bb_flag; `=` converts in CxsConvert) }
+  if (op <> '=') and CxsIsClassT(CtUnqual(CtNType[b])) then CxsClassToScalar(b, CtUnqual(t));
   CxsDecay(b);
   if op = '=' then CxsConvert(b, CtUnqual(t))
   else if (op = '<<=') or (op = '>>=') then CxsConvert(b, CxsPromote(CtNType[b]))
