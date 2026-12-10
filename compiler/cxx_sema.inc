@@ -3603,22 +3603,54 @@ end;
 
 { initialize variable decl d from init-style st and initializer node i;
   returns the (possibly new) initializer node }
+{ does declared type dt hold auto under its pointers (auto *, auto **) }
+function CxsAutoUnderPtr(dt: Integer): Boolean;
+begin
+  Result := False;
+  while (dt >= 0) and (CtTKind[dt] = ctkPtr) do
+  begin
+    dt := CtTSub[dt];
+    if (dt >= 0) and (CtTKind[CtUnqual(dt)] = ctkAuto) then begin Result := True; Exit; end;
+  end;
+end;
+
+{ declared type dt (auto under pointers) matched against initializer type
+  it: auto takes what is left, with the cv written beside it; -1 when the
+  shapes differ }
+function CxsAutoMatch(dt, it: Integer): Integer;
+var s: Integer;
+begin
+  Result := -1;
+  if (dt < 0) or (it < 0) then Exit;
+  if CtTKind[CtUnqual(dt)] = ctkAuto then
+  begin
+    Result := CtTyCv(CtUnqual(it), CtTCv[it] or CtTCv[dt]);
+    Exit;
+  end;
+  if (CtTKind[dt] = ctkPtr) and (CtTKind[CtUnqual(it)] = ctkPtr) then
+  begin
+    s := CxsAutoMatch(CtTSub[dt], CtTSub[CtUnqual(it)]);
+    if s >= 0 then Result := CtTyCv(CtTyPtr(s), CtTCv[dt]);
+  end;
+end;
+
 function CxsInit(d, st, i, tok: Integer): Integer;
 var t, cls, k: Integer;
 begin
   Result := i;
   CtDType[d] := CxsResolveT(CtDType[d]);
   t := CtDType[d];
-  { auto *p = e: the initializer's (pointer) type }
-  if (t >= 0) and (CtTKind[t] = ctkPtr) and (CtTKind[CtTSub[t]] = ctkAuto) and (i >= 0) then
+  { auto *p = e, auto **pp = e: the initializer's (pointer) type, the
+    declared cv kept at each level (gcc rtl-ssa `auto **base =
+    static_cast<access_info **> (...)` was ptr(ptr(auto))) }
+  if (t >= 0) and CxsAutoUnderPtr(t) and (i >= 0) then
   begin
     if (CtNKind[i] = cnkInitList) and (CtNKid[i] >= 0) then i := CtNKid[i];
     CxsExpr(i);
     CxsDecay(i);
     Result := i;
-    t := CtTyCv(CtUnqual(CtNType[i]), CtTCv[t]);
-    if CtTKind[t] = ctkPtr then
-      t := CtTyCv(CtTyPtr(CtTyCv(CtTSub[t], CtTCv[CtTSub[t]] or CtTCv[CtTSub[CtDType[d]]])), CtTCv[CtDType[d]]);
+    k := CxsAutoMatch(CtDType[d], CtUnqual(CtNType[i]));
+    if k >= 0 then t := k else t := CtTyCv(CtUnqual(CtNType[i]), CtTCv[t]);
     CtDType[d] := t;
     CxsConvert(i, CtUnqual(t));
     Exit;
