@@ -1523,12 +1523,40 @@ begin
   end;
 end;
 
-function CxtDedFinish0(tmpl, params: Integer): Integer;
-var i, k, p, pl, pk: Integer;
+{ the deduction slots set back from a snapshot: a default substituted
+  while finishing a deduction can instantiate a class whose members pick
+  overloads by deduction, which reuses the global slots for its own
+  parameters (an outer slot read back afterwards held a stale or zero
+  entity: std::pair's converting constructor's `bool = true` mangled as
+  XadL_Z<declaration 0>E, its address, in gcc's gimple-match-exports.cc) }
+procedure CxtDedPut(n: Integer; const sP, sT, sPk, sE: array of Integer; const sV: array of Int64;
+                    const sH: array of Boolean);
+var i: Integer;
 begin
+  CxtDedN := n;
+  SetLength(CxtDedParam, n + 1); SetLength(CxtDedType, n + 1);
+  SetLength(CxtDedVal, n + 1); SetLength(CxtDedHasVal, n + 1); SetLength(CxtDedPack, n + 1); SetLength(CxtDedEnt, n + 1);
+  for i := 0 to n - 1 do begin
+    CxtDedParam[i] := sP[i]; CxtDedType[i] := sT[i]; CxtDedPack[i] := sPk[i];
+    CxtDedVal[i] := sV[i]; CxtDedHasVal[i] := sH[i]; CxtDedEnt[i] := sE[i];
+  end;
+end;
+
+function CxtDedFinish0(tmpl, params: Integer): Integer;
+var i, k, p, pl, pk, n, t: Integer;
+    sP, sT, sPk, sE: array of Integer; sV: array of Int64; sH: array of Boolean;
+begin
+  n := CxtDedN;
+  SetLength(sP, n + 1); SetLength(sT, n + 1); SetLength(sPk, n + 1); SetLength(sE, n + 1);
+  SetLength(sV, n + 1); SetLength(sH, n + 1);
+  for i := 0 to n - 1 do begin
+    sP[i] := CxtDedParam[i]; sT[i] := CxtDedType[i]; sPk[i] := CxtDedPack[i];
+    sV[i] := CxtDedVal[i]; sH[i] := CxtDedHasVal[i]; sE[i] := CxtDedEnt[i];
+  end;
   { the result; defaults for what was not deduced; an undeduced pack is empty }
-  Result := CtList(CxtDedN);
-  for i := 0 to CxtDedN - 1 do begin
+  Result := CtList(n);
+  for i := 0 to n - 1 do begin
+    CxtDedPut(n, sP, sT, sPk, sE, sV, sH);
     p := CxtDedParam[i];
     if (CtDFlags[p] and cdfPack) <> 0 then begin
       pl := CxtDedPack[i];
@@ -1542,8 +1570,10 @@ begin
       if (CxtDedType[i] < 0) and (CxtTypeDefault(p) >= 0) then begin
         { a default argument may name earlier parameters }
         CxtPushCtx(params, Result);
-        CxtDedType[i] := CxtSubstType(CxtTypeDefault(p));
+        t := CxtSubstType(CxtTypeDefault(p));
         CxtPopCtx;
+        CxtDedPut(n, sP, sT, sPk, sE, sV, sH);
+        CxtDedType[i] := t; sT[i] := t;
       end;
       if CxtSubstFailed then begin CxtSubstFailed := False; CxtWhy := 'substitution failure: ' + CxtWhy; Result := -1; Exit; end;
       if CxtDedType[i] < 0 then begin CxtWhy := 'could not deduce ' + CtDName[p]; Result := -1; Exit; end;
@@ -1554,7 +1584,11 @@ begin
         CxtPushCtx(params, Result);
         k := CxtFoldArg(CtArg(2, CtDType[p], CtDBody[p], -1, 0));
         CxtPopCtx;
-        if CxtLiteralNode(CtANode[k]) then begin CxtDedHasVal[i] := True; CxtDedVal[i] := CtAVal[k]; end;
+        CxtDedPut(n, sP, sT, sPk, sE, sV, sH);
+        if CxtLiteralNode(CtANode[k]) then begin
+          CxtDedHasVal[i] := True; CxtDedVal[i] := CtAVal[k]; CxtDedEnt[i] := -1;
+          sH[i] := True; sV[i] := CtAVal[k]; sE[i] := -1;
+        end;
       end;
       if not CxtDedHasVal[i] then begin CxtWhy := 'could not deduce ' + CtDName[p]; Result := -1; Exit; end;
       { its type may name the parameters before it, and fail
@@ -1564,6 +1598,7 @@ begin
         CxtPushCtx(params, Result);
         pl := CxtSubstType(pl);
         CxtPopCtx;
+        CxtDedPut(n, sP, sT, sPk, sE, sV, sH);
         if CxtSubstFailed then begin CxtSubstFailed := False; CxtWhy := 'substitution failure: ' + CxtWhy; Result := -1; Exit; end;
       end;
       { a function given for a pointer-to-function parameter must have its
@@ -1587,6 +1622,7 @@ begin
   CxtPushCtx(params, Result);
   CxtSubstType(CxtFuncPatternType(tmpl));
   CxtPopCtx;
+  CxtDedPut(n, sP, sT, sPk, sE, sV, sH);
   if CxtSubstFailed then begin
     CxtSubstFailed := False;
     CxtWhy := 'substitution failure: ' + CxtWhy;

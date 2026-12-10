@@ -1112,6 +1112,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-braced-list-to-template-id-parameter | A | 50 | bug | C++17: conversions to a template-id parameter type | — |
 | bug-c-cxx17-braced-new-anon-member-init-switch-decl | A | 50 | bug | C++17: four gcc census rows | — |
 | bug-c-cxx17-cast-value-targ-dependent-and-cv-dropped | A | 50 | bug | C++17: gcc input.cc, `equal` in hash_table::find_with_hash | — |
+| bug-c-cxx17-constexpr-array-element-case-label | A | 50 | bug | C++17: constexpr array elements in constant expressions | — |
 | bug-c-cxx17-converting-ctor-templates-ge-in-targs-delegating-ctors | A | 50 | bug | C++17: gcc's `build_int_cst (type, 0)`, int to poly_int64 | — |
 | bug-c-cxx17-decltype-nested-name-specifier | A | 50 | bug | C++17: decltype(e) as a nested-name-specifier | — |
 | bug-c-cxx17-decltype-of-a-local-as-a-template-argument | A | 50 | bug | C++17: decltype of a local as a template argument | — |
@@ -1133,6 +1134,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-gcc-statement-elaborated-and-null-quirks | A | 50 | bug | C++17: four parser quirks from gcc's sources | — |
 | bug-c-cxx17-goto-labels-and-extern-array-of-unknown-bound | A | 50 | bug | C++17: goto, and `extern struct prime_ent const prime_tab[]` | — |
 | bug-c-cxx17-header-declared-definitions-not-emitted | A | 50 | bug | C++17: header-declared, main-file-defined functions were dropped | — |
+| bug-c-cxx17-header-unsized-array-bound-at-first-use | A | 50 | bug | C++17: unsized array from a header, bound unknown at first use | — |
 | bug-c-cxx17-hidden-friends-and-member-templates-beside-partial-specs | A | 50 | bug | C++17: hidden friends, and member templates beside partial specs | — |
 | bug-c-cxx17-inherited-conversion-function | A | 50 | bug | C++17: inherited conversion functions | — |
 | bug-c-cxx17-inherited-ctors-through-alias-and-conversion | A | 50 | bug | C++17: inheriting constructors named through an alias, and used for conversions | — |
