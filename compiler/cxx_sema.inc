@@ -391,7 +391,7 @@ end;
 { a template argument list with its type arguments resolved (a member
   type of a concrete class written Q::name<...>): the specialization is
   named, and mangled, with the types themselves
-  (std::is_same_v<W<int>::v<1>, L<int>>) }
+  (std::is_same_v<W<int>::v<1>, L<int>>; is_same_v<decltype (v = 2), V &>) }
 function CxsResolveArgTypes(l: Integer): Integer;
 var i, c, r: Integer;
 begin
@@ -400,7 +400,8 @@ begin
   for i := 0 to CtListLen(l) - 1 do
   begin
     c := CtListAt(l, i);
-    if (CtAKind[c] = 1) and (CtAType[c] >= 0) and (CtTKind[CtAType[c]] = ctkDependent) then
+    if (CtAKind[c] = 1) and (CtAType[c] >= 0) and
+       ((CtTKind[CtAType[c]] = ctkDependent) or (CtTKind[CtAType[c]] = ctkDecltype)) then
     begin
       r := CxsResolveT(CtAType[c]);
       if (r <> CtAType[c]) and not CxtDependent(r) then
