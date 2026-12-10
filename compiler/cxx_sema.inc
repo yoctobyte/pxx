@@ -592,6 +592,16 @@ begin
   Result := r;
 end;
 
+{ CxsResolveT with a failed substitution not reported: the parser's
+  redeclaration match asks (CpConcreteMemberType) }
+function CxsResolveTQuiet(t: Integer): Integer;
+var sf: Boolean; why: AnsiString;
+begin
+  sf := CxtSubstFailed; why := CxtWhy;
+  Result := CxsResolveT(t);
+  CxtSubstFailed := sf; CxtWhy := why;
+end;
+
 { the candidates' declared types, resolved before overload resolution }
 procedure CxsPrepCands(l: Integer);
 var i, d: Integer;

@@ -201,6 +201,22 @@ begin
   until (Result = t) or (guard > 16);
 end;
 
+{ Q::name with Q a specialization of non-dependent arguments: the member
+  type sema resolves (looked up through Q's bases, substituted); t itself
+  otherwise }
+function CxsResolveTQuiet(t: Integer): Integer; forward;   { cxx_sema.inc }
+function CxtArgsDependent(l: Integer): Boolean; forward;   { cxx_template.inc }
+function CpConcreteMemberType(t: Integer): Integer;
+var q, r: Integer;
+begin
+  Result := t;
+  if (t < 0) or (CtTKind[t] <> ctkDependent) or (CtTList[t] >= 0) then Exit;
+  q := CtTSub[t];
+  if (q < 0) or (CtTKind[q] <> ctkSpecial) or (CtTList[q] < 0) or CxtArgsDependent(CtTList[q]) then Exit;
+  r := CxsResolveTQuiet(t);
+  if (r >= 0) and (CtTKind[r] <> ctkDependent) then Result := r;
+end;
+
 function CpOwnMemberType1(t: Integer): Integer;
 var c, m: Integer;
 begin
@@ -365,6 +381,17 @@ begin
     a := CpOwnMemberType(a); b := CpOwnMemberType(b);
     Result := a = b;
     if Result then Exit;
+    { `typename B<X>::value_type` with B<X> concrete, the typedef in a base
+      of B's pattern (gcc's nofree_ptr_hash<T> : pointer_hash<T>), against
+      the spelled-out type of an out-of-line definition: genrecog's
+      `static hashval_t hash (const value_type &)` and its
+      `test_pattern_hasher::hash (merge_state_info *const &)` }
+    if (CtTKind[a] = ctkDependent) <> (CtTKind[b] = ctkDependent) then
+    begin
+      if CtTKind[a] = ctkDependent then a := CpConcreteMemberType(a) else b := CpConcreteMemberType(b);
+      Result := a = b;
+      if Result then Exit;
+    end;
   end;
   if (CtTKind[a] <> CtTKind[b]) or (CtTCv[a] <> CtTCv[b]) then Exit;
   case CtTKind[a] of
