@@ -677,7 +677,24 @@ end;
   to E; to another class a user-defined conversion (its constructors or
   aggregate initialization, checked when the argument is converted); to a
   scalar the conversion of its one element. False when not viable. }
+function CxoListIcs0(n, pt: Integer; var s: TCxoIcs): Boolean; forward;
+
+{ a braced list for a parameter of type pt. To a reference, the list makes
+  a temporary that the reference binds ([over.ics.list]): T&& is the better
+  binding of the two, so `tok = {}` takes the move assignment over the copy
+  (gcc c-parser.cc, late-combine.cc `move_range = { a, b }`) }
 function CxoListIcs(n, pt: Integer; var s: TCxoIcs): Boolean;
+begin
+  Result := CxoListIcs0(n, pt, s);
+  if Result and (pt >= 0) and CtIsRef(pt) then
+  begin
+    s.RefBind := True;
+    s.RefRvalue := CtTKind[pt] = ctkRRef;
+    s.RefCv := CtTCv[CtNonRef(pt)];
+  end;
+end;
+
+function CxoListIcs0(n, pt: Integer; var s: TCxoIcs): Boolean;
 var t, c, e, k, cnt: Integer; tmp: TCxoIcs;
 begin
   Result := False;

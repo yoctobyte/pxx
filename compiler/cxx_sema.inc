@@ -2096,9 +2096,13 @@ var items: array of Integer; c, i, d, cls: Integer; l: Integer;
     if (k < 0) or (depth > 16) then Exit;
     s := CtDScope[k];
     while (s >= 0) and (CtSKind[s] <> cskNamespace) do s := CtSParent[s];
-    if s >= 0 then begin
+    { an inline namespace's enclosing namespace too ([namespace.def]/7):
+      std::__cxx11::basic_string + const char * finds std::operator+ }
+    while s >= 0 do begin
       e := CtLookupHere(s, 'operator' + op);
       if e >= 0 then AddSet(CxsOverloadSet(e));
+      if (CtSOwner[s] >= 0) and ((CtDFlags[CtSOwner[s]] and cdfInline) <> 0) then s := CtSParent[s]
+      else s := -1;
     end;
     bl := CtDBases[k];
     for j := 0 to CtListLen(bl) - 1 do
@@ -2152,8 +2156,12 @@ begin
   if (c < 0) or (CtDInner[c] < 0) then Exit;
   m := CtSFirst[CtDInner[c]];
   while m >= 0 do begin
+    { to a scalar: a built-in operator takes no class (std::string's
+      operator basic_string_view made `s + ".x"` add a struct) }
     if (CtDKind[m] in [cdkFunc, cdkTemplate]) and ((CtDFlags[m] and cdfConv) <> 0) and
-       ((CtDFlags[m] and cdfExplicit) = 0) then begin Result := True; Exit; end;
+       ((CtDFlags[m] and cdfExplicit) = 0) and
+       ((CtDKind[m] = cdkTemplate) or (CtDType[m] < 0) or (CtTSub[CtDType[m]] < 0) or
+        not CxsIsClassT(CtUnqual(CtNonRef(CtTSub[CtDType[m]])))) then begin Result := True; Exit; end;
     m := CtDNextInScope[m];
   end;
   for i := 0 to CtListLen(CtDBases[c]) - 1 do
@@ -2420,6 +2428,8 @@ begin
     { the implicit copy assignment; the implicit move assignment from an
       rvalue (CtNIVal 1) }
     if op <> '=' then begin CxsError(n, 'no `operator' + op + '` for ' + CtTypeStr(t)); Exit; end;
+    { `tok = {}`, `r = { a, b }`: a T list-initialized, then moved in }
+    if CtNKind[b] = cnkInitList then CxsInitListTo(b, CtUnqual(t));
     if CtNCat[b] <> ccLvalue then CtNIVal[n] := 1 else CtNIVal[n] := 0;
     CxsConvert(b, CtTyLRef(CtTyCv(CtUnqual(t), CtCvConst)));
     CtNType[n] := t;
