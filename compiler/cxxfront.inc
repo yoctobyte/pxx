@@ -340,7 +340,7 @@ procedure CxLex(const mainNm: AnsiString);
 var i, n, j, line, fi, st, k, mk: Integer;
     c: Char;
     atBol: Boolean;
-    s, fname, two, three: AnsiString;
+    s, fname, two, three, sAlt: AnsiString;
 begin
   n := Length(CxSrc);
   i := 1; line := 1; atBol := True;
@@ -428,6 +428,24 @@ begin
         if c = '"' then CxAddTok(CXK_STR, Copy(CxSrc, st, i - st), line, fi, st, i - 1)
         else CxAddTok(CXK_CHR, Copy(CxSrc, st, i - st), line, fi, st, i - 1);
         Continue;
+      end;
+      { the alternative tokens (and, or, not, bitand ...) of standard C++,
+        for the typed frontend only: pre-standard Cfront-era code may use
+        them as names. gcc analyzer/kf-lang-cp.cc: n == 1 or n == 2 }
+      if Cxx17 or Cxx17Ast then
+      begin
+        sAlt := '';
+        if s = 'and' then sAlt := '&&' else if s = 'or' then sAlt := '||'
+        else if s = 'not' then sAlt := '!' else if s = 'not_eq' then sAlt := '!='
+        else if s = 'bitand' then sAlt := '&' else if s = 'bitor' then sAlt := '|'
+        else if s = 'xor' then sAlt := '^' else if s = 'compl' then sAlt := '~'
+        else if s = 'and_eq' then sAlt := '&=' else if s = 'or_eq' then sAlt := '|='
+        else if s = 'xor_eq' then sAlt := '^=';
+        if sAlt <> '' then
+        begin
+          CxAddTok(CXK_PUNCT, sAlt, line, fi, st, i - 1);
+          Continue;
+        end;
       end;
       CxAddTok(CXK_IDENT, s, line, fi, st, i - 1);
       Continue;
