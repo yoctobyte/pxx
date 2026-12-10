@@ -2939,6 +2939,26 @@ begin
   k := first;
   while k >= 0 do begin
     cnt := -1;
+    { a type operand `A...` (a trait builtin's, __is_constructible(_Tp,
+      _Args...) in is_constructible_v's initializer): one type operand per
+      element of the pack }
+    if (CtNKind[k] = cnkTypeExpr) and (CxtPackIdx < 0) and (CtNType2[k] >= 0) and
+       (CtTKind[CtNType2[k]] = ctkPack) then begin
+      cnt := CxtTypePackLen(CtTSub[CtNType2[k]]);
+      if cnt >= 0 then begin
+        for j := 0 to cnt - 1 do begin
+          CxtPackIdx := j;
+          c := CtNode(cnkTypeExpr, CtNTok[k]);
+          CtNType2[c] := CxtSubstType(CtTSub[CtNType2[k]]);
+          if CtNType[k] >= 0 then CtNType[c] := CxtSubstType(CtNType[k]);
+          CtNCat[c] := CtNCat[k];
+          CxtPackIdx := -1;
+          SetLength(items, n + 1); items[n] := c; n := n + 1;
+        end;
+        k := CtNNext[k];
+        Continue;
+      end;
+    end;
     if (CtNKind[k] = cnkPackExpand) and (CxtPackIdx < 0) then cnt := CxiNodePackLen(CtNA[k]);
     if cnt >= 0 then begin
       for j := 0 to cnt - 1 do begin
