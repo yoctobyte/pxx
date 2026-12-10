@@ -56,6 +56,9 @@
 #define __cpp_variadic_using 201611L
 #define __GNUG__ 15
 #define __GXX_ABI_VERSION 1020
+/* empty, as g++ has it: glibc's __REDIRECT (__ASMNAME) stringizes it in
+   front of the asm label, so undefined it named __USER_LABEL_PREFIX____isoc23_strtoul */
+#define __USER_LABEL_PREFIX__
 #define __GXX_CONSTEXPR_ASM__ 1
 #define __GXX_EXPERIMENTAL_CXX0X__ 1
 #define __GXX_RTTI 1

@@ -704,6 +704,42 @@ begin
   if (Result >= 0) and (CtDKind[Result] <> CtDKind[d]) then Result := -1;
 end;
 
+{ the instance, under the current bindings, of class o when o is a class
+  template's pattern (a partial specialization's too) or a class nested in
+  one; -1 otherwise or when a parameter is unbound }
+function CxtPatternInstance(o: Integer): Integer;
+var ts, tmpl, params, args, i, a: Integer;
+begin
+  Result := -1;
+  if o < 0 then Exit;
+  ts := CtDScope[o];
+  if (ts >= 0) and (CtSKind[ts] = cskTemplate) and (CtSOwner[ts] >= 0) and (CtDPattern[CtSOwner[ts]] = o) then begin
+    tmpl := CtSOwner[ts];
+    params := CxtParams(tmpl);
+    args := CtList(CtListLen(params));
+    for i := 0 to CtListLen(params) - 1 do begin
+      a := CxtBound(CtListAt(params, i));
+      if a < 0 then Exit;
+      CtListSet(args, i, a);
+    end;
+    Result := CxtInstantiateClass(tmpl, args);
+  end
+  else if (ts >= 0) and (CtSKind[ts] = cskTemplate) and (CtSOwner[ts] < 0) and (CtDTArgs[o] >= 0) and
+          (CtDTParams[o] >= 0) and (CtSParent[ts] >= 0) then begin
+    { a partial specialization (call_summary<T *>): its pattern arguments
+      under the bindings name the primary's instance }
+    tmpl := CtLookupHere(CtSParent[ts], CtDName[o]);
+    if (tmpl < 0) or (CtDKind[tmpl] <> cdkTemplate) then Exit;
+    for i := 0 to CtListLen(CtDTParams[o]) - 1 do
+      if CxtBound(CtListAt(CtDTParams[o], i)) < 0 then Exit;
+    args := CxtSubstArgs(CtDTArgs[o]);
+    if CxtArgsDependent(args) then Exit;
+    Result := CxtInstantiateClass(tmpl, args);
+  end
+  else if CxtNestedInPattern(o) then
+    Result := CxtNestedInstance(o);
+end;
+
 { the instantiated counterpart of the pattern scope CxiNode is in }
 function CxiCurMapped: Integer; forward;
 function CxiDecltypeIsolated(node: Integer): Integer; forward;
@@ -3251,6 +3287,19 @@ begin
   if CtNTArgs[n] >= 0 then CtNTArgs[r] := CxtSubstArgs(CtNTArgs[n]);
   { CtNQual: -1 none, -2 dependent (CtNType2), else the qualifying scope }
   if CtNQual[n] >= 0 then CtNQual[r] := CxiScope(CtNQual[n]) else CtNQual[r] := CtNQual[n];
+  { a qualifier naming the class template's pattern through its injected
+    name (`call_summary::symtab_removal` in call_summary<T *>, gcc
+    symbol-summary.h), or a class nested in it
+    (`obj::get_data (block)` in base_pool_allocator<T>::allocate, gcc
+    alloc-pool.h): the instance's nested class, as CxtSubstType maps the
+    type. The pattern's member was called, undefined at link. }
+  if (CtNQual[r] >= 0) and (CtNQual[r] = CtNQual[n]) and (CtSKind[CtNQual[r]] = cskClass) and
+     (CtSOwner[CtNQual[r]] >= 0) and (CxtNIDepth = 0) then begin
+    Inc(CxtNIDepth);
+    q := CxtPatternInstance(CtSOwner[CtNQual[r]]);
+    Dec(CxtNIDepth);
+    if (q >= 0) and (CtDInner[q] >= 0) then CtNQual[r] := CtDInner[q];
+  end;
   { a dependent qualifier that substitution made a class or an enum
     (nt<T>::d with T = int): the name is looked up in it }
   if (CtNQual[r] = -2) and (CtNType2[r] >= 0) and not CxtDependent(CtNType2[r]) then begin

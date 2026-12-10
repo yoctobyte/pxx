@@ -4688,7 +4688,19 @@ begin
     if (CtDKind[d] = cdkFunc) and (CtDBody[d] >= 0) then CxsFunction(d)
     else if (CtDKind[d] = cdkVar) and (CtDBody[d] >= 0) and (CtDScope[d] >= 0) and
             ((CtSKind[CtDScope[d]] = cskNamespace) or (CtSKind[CtDScope[d]] = cskClass)) then
-      CxsVarInit(d);
+      CxsVarInit(d)
+    else if (CtDKind[d] = cdkVar) and (CtDBody[d] < 0) and (CtDScope[d] >= 0) and
+            (CtSKind[CtDScope[d]] = cskNamespace) and not CxsIsTemplated(d) then
+    begin
+      { no initializer: its type all the same, an array bound that is a
+        constant expression (gcc tree-streamer.cc
+        `unsigned char streamer_mode_table[MAX_MACHINE_MODE];`, emitted as
+        `unsigned char cxd16_[];` and so undefined at link) }
+      CxsFn := -1;
+      CxsThisCls := -1;
+      CxsScope := CtDScope[d];
+      CtDType[d] := CxsResolveT(CtDType[d]);
+    end;
   end;
 end;
 
