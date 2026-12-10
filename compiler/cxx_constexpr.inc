@@ -340,7 +340,20 @@ begin
   if d < 0 then begin Result := CxeFail('an unresolved name: ' + CtNStr[n]); Exit; end;
   { a variable template-id (isi<U>, std::__and_v<_Cond...> in a template
     argument under substitution): the specialization's initializer }
+  { a name already bound to a variable template's specialization (the
+    instantiation of a body rebinds `can<V, T>` to can<nm, nm> before its
+    initializer is instantiated: libstdc++'s std::find, if constexpr
+    (__can_use_memchr_for_find<_ValT, _Tp>)): the template's path below,
+    with the specialization's arguments }
+  k := -1;
+  if (CtDKind[d] = cdkVar) and (CtDBody[d] < 0) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkTemplate) and
+     (CtDPattern[CtDPattern[d]] >= 0) and (CtDKind[CtDPattern[CtDPattern[d]]] = cdkVar) and (CtDTArgs[d] >= 0) then begin
+    k := d;
+    d := CtDPattern[d];
+    a := CtDTArgs[k];
+  end;
   if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkVar) then begin
+    if k < 0 then begin
     if CtNTArgs[n] < 0 then begin Result := CxeFail('a variable template without arguments: ' + CtDName[d]); Exit; end;
     a := CxtSubstArgs(CtNTArgs[n]);
     if CxtArgsDependent(a) then begin Result := CxeFail('dependent arguments of ' + CtDName[d]); Exit; end;
@@ -352,6 +365,7 @@ begin
     CxtSubstFailed := False;
     k := CxtSpecialize(d, a);
     if CxtSubstFailed or (k < 0) then begin CxtSubstFailed := False; Result := CxeFail('cannot specialize ' + CtDName[d]); Exit; end;
+    end;
     if (CtDBody[k] < 0) and not CxtInstantiateFunc(k) then begin Result := CxeFail('cannot instantiate ' + CtDName[d]); Exit; end;
     if CtDBody[k] < 0 then begin Result := CxeFail(CtDName[d] + ' has no initializer'); Exit; end;
     pushed := CxtPushEnclosing(CtDScope[d]);
