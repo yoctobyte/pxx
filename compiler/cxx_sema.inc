@@ -986,6 +986,18 @@ begin
         { a declaration sema never analysed (`extern ostream cout;`): its
           type, a typedef of a specialization, instantiated on first use }
         CtDType[d] := CxsResolveT(CtDType[d]);
+        { `T a[] = {...}` not analysed yet (a header's, analysed only when
+          its use is drained): the bound from its initializer now, as
+          CxsInit sets it, or `T (&)[N]` cannot deduce N (gcc c-lang.cc
+          `{ c_objc_attribute_table }` to array_slice) }
+        if (CtDKind[d] = cdkVar) and (CtDType[d] >= 0) and (CtTKind[CtDType[d]] = ctkArray) and
+           (CtTN[CtDType[d]] < 0) and (CtDBody[d] >= 0) then
+        begin
+          if CtNKind[CtDBody[d]] = cnkInitList then
+            CtDType[d] := CtTyCv(CtTyArray(CtTSub[CtDType[d]], CtKidCount(CtDBody[d])), CtTCv[CtDType[d]])
+          else if CtNKind[CtDBody[d]] = cnkStrLit then
+            CtDType[d] := CtTyCv(CtTyArray(CtTSub[CtDType[d]], Length(CtNStr[CtDBody[d]]) + 1), CtTCv[CtDType[d]]);
+        end;
         if CtIsRef(CtDType[d]) then CtNType[n] := CtTSub[CtDType[d]]
         else CtNType[n] := CtDType[d];
         CtNCat[n] := ccLvalue;

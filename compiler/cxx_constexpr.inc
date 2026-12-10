@@ -826,6 +826,47 @@ begin
   Result := True;
 end;
 
+{ a[i] of a constexpr array with a braced or string
+  initializer: the element (gcc attribs.cc `case mode_chars[access_none]:`,
+  a static constexpr member array; the C case label could not hold the
+  access) }
+function CxeIndex(n: Integer; var v: Int64): Boolean;
+var b, d, t, i, k: Integer; ix: Int64;
+begin
+  Result := False;
+  b := CtNA[n];
+  { through sema's array-to-pointer decay (an implicit cast) }
+  while (b >= 0) and (CtNKind[b] = cnkCast) do b := CtNA[b];
+  if (b < 0) or (CtNKind[b] <> cnkName) or (CtNDecl[b] < 0) then begin Result := CxeFail('a subscript of a non-variable'); Exit; end;
+  d := CtNDecl[b];
+  while (d >= 0) and (CtDKind[d] = cdkUsing) and (CtDTarget[d] >= 0) do d := CtDTarget[d];
+  if (d < 0) or not ((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkField)) or (CtDBody[d] < 0) then
+  begin Result := CxeFail('a subscript of a variable without an initializer'); Exit; end;
+  t := CtDType[d];
+  if (t < 0) or (CtTKind[t] <> ctkArray) or (CtTSub[t] < 0) then begin Result := CxeFail('a subscript of a non-array'); Exit; end;
+  { constexpr only: a const array is not usable in a constant expression
+    (g++: "was not declared constexpr"), unlike a const integral scalar }
+  if (CtDFlags[d] and cdfConstexpr) = 0 then
+  begin Result := CxeFail('a subscript of a non-constexpr array'); Exit; end;
+  if not CxeEval(CtNB[n], ix) then Exit;
+  i := CtDBody[d];
+  if CtNKind[i] = cnkStrLit then
+  begin
+    if (ix < 0) or (ix > Length(CtNStr[i])) then begin Result := CxeFail('a subscript out of range'); Exit; end;
+    if ix = Length(CtNStr[i]) then v := 0 else v := Ord(CtNStr[i][ix + 1]);
+    v := CxeWrap(v, CtTSub[t]);
+    Result := True;
+    Exit;
+  end;
+  if CtNKind[i] <> cnkInitList then begin Result := CxeFail('a subscript of a non-list initializer'); Exit; end;
+  k := CtNKid[i];
+  while (k >= 0) and (ix > 0) do begin k := CtNNext[k]; ix := ix - 1; end;
+  if ix < 0 then begin Result := CxeFail('a negative subscript'); Exit; end;
+  if k < 0 then begin v := 0; Result := True; Exit; end;   { past the list: value-initialized }
+  Result := CxeEval(k, v);
+  if Result then v := CxeWrap(v, CtTSub[t]);
+end;
+
 function CxeEval(n: Integer; var v: Int64): Boolean;
 var op: AnsiString; a, sz, al: Int64; t, bits, k, tl, j, c, sv: Integer; sg: Boolean; tys: array of Integer;
 begin
@@ -834,6 +875,7 @@ begin
   case CtNKind[n] of
     cnkIntLit, cnkCharLit, cnkBoolLit: begin v := CtNIVal[n]; Result := True; end;
     cnkNullptr: begin v := 0; Result := True; end;
+    cnkIndex: Result := CxeIndex(n, v);
     cnkName: Result := CxeName(n, v);
     cnkCall: Result := CxeCall(n, v);
     cnkUnary: begin
