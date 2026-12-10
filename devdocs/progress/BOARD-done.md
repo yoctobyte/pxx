@@ -1131,6 +1131,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-goto-labels-and-extern-array-of-unknown-bound | A | 50 | bug | C++17: goto, and `extern struct prime_ent const prime_tab[]` | — |
 | bug-c-cxx17-hidden-friends-and-member-templates-beside-partial-specs | A | 50 | bug | C++17: hidden friends, and member templates beside partial specs | — |
 | bug-c-cxx17-inherited-conversion-function | A | 50 | bug | C++17: inherited conversion functions | — |
+| bug-c-cxx17-inherited-ctors-through-alias-and-conversion | A | 50 | bug | C++17: inheriting constructors named through an alias, and used for conversions | — |
 | bug-c-cxx17-inheriting-constructors | A | 50 | bug | C++17: `using Base::Base;` | — |
 | bug-c-cxx17-initializer-lists-and-default-member-initializers | A | 50 | bug | C++17: std::initializer_list; default member initializers | — |
 | bug-c-cxx17-later-class-hides-same-named-variable | A | 50 | bug | C++17: `builtin_info[k]` after `struct builtin_info` exists | — |
@@ -1158,6 +1159,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-parse-time-spec-fit-and-alias-template-args | A | 50 | bug | C++17: `_Map_base<...>::mapped_type` and `__umap_traits<false>` | — |
 | bug-c-cxx17-partial-spec-match-written-args-and-nested-bool-args | A | 50 | bug | C++17: four bugs behind unordered_map's mapped_type | — |
 | bug-c-cxx17-qualified-call-of-an-implicit-operator-assign | A | 50 | bug | Naming an implicit operator= explicitly is "not declared" | — |
+| bug-c-cxx17-qualifier-past-variable-and-friend-class-namespace | A | 50 | bug | C++17: two lookup fixes from the gcc census | — |
 | bug-c-cxx17-redeclarations-spelled-differently | A | 50 | bug | C++17: redeclarations whose return types are spelled differently | — |
 | bug-c-cxx17-reference-binding-through-conversion-function | A | 50 | bug | C++17: [dcl.init.ref]/5.1.2 binding through `operator T &()` | — |
 | bug-c-cxx17-reference-casts-and-downcasts-did-not-adjust | A | 50 | bug | C++17: casts between a class and a base not at offset 0 | — |
