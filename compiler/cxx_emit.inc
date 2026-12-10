@@ -71,6 +71,7 @@ procedure CxgStmt(n: Integer); forward;
 procedure CxgStmtInner(n: Integer); forward;
 function CxgFnName(d: Integer; const variant: AnsiString): AnsiString; forward;
 procedure CxgNeedProto(d: Integer; const variant: AnsiString); forward;
+function CxgIsCConst(n: Integer): Boolean; forward;
 function CxgDefaultInit(cls: Integer; const addr: AnsiString): AnsiString; forward;
 function CxgNeedsCtor(cls: Integer; depth: Integer): Boolean; forward;
 function CxgImplCopy(cls: Integer): AnsiString; forward;
@@ -1729,6 +1730,26 @@ begin
     Exit;
   end;
   cls := CxsClassOf(CtUnqual(t));
+  { a block-scope static with no or a constant initializer and nothing to
+    construct: at file scope (its name is unique). A lambda's body is a C
+    function of its own and names the enclosing function's statics without
+    capturing them (gcc ira-color's assign_hard_reg: `costs` was undeclared
+    in the lambda) }
+  ec := CxgArrElem(t, cnt);
+  if (st <> '') and not CtIsRef(t) and ((cls < 0) or not CxgNeedsCtor(cls, 0)) and
+     ((ec < 0) or not CxgNeedsCtor(ec, 0)) and ((i < 0) or CxgIsCConst(i)) then
+  begin
+    if i < 0 then s := ''
+    else if CtNKind[i] = cnkInitList then
+    begin
+      s := CxgExpr(i);
+      s := ' = ' + Copy(s, Pos('{', s), MaxInt);
+      s := Copy(s, 1, Length(s) - 1);   { the compound literal's closing paren }
+    end
+    else s := ' = ' + CxgExpr(i);
+    CxgGlobals := CxgGlobals + 'static ' + CxgDeclarator(t, nm) + s + ';' + #10;
+    Exit;
+  end;
   if (d = CxgNrvo) and (d >= 0) then
   begin
     { the named return value lives in the caller's slot }
