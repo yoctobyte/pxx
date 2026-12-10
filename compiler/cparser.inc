@@ -8254,8 +8254,29 @@ begin
   if bestIdx >= 0 then Result := CTypedefNameAt(bestIdx);
 end;
 
+{ A typedef name that the program and a crtl source pulled into the same
+  compile define differently. They are two translation units in C: GRUB's
+  posix_wrap `typedef struct grub_file FILE` is the program's, and
+  crtl/src/stdio.c keeps its own `struct _IO_FILE`. The pulled sources are
+  spliced in at the include point, so one table held both and the later
+  definition replaced the earlier for everyone. For such a name a crtl-side
+  definition is stored under CTypedefSplitPrefix + name, and a crtl-side token
+  looks that entry up (FindCTypedef). The tag table does the same (CTagKeyFor).
+  bug-c-crtl-source-typedefs-leak-into-the-program }
+const CTypedefSplitPrefix = '__pxx_crtl_td.';
+var CTypedefSplitNames: array of AnsiString;
+    CTypedefSplitCount: Integer;
+
+function CTypedefIsSplit(const name: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := 0 to CTypedefSplitCount - 1 do
+    if CTypedefSplitNames[i] = name then begin Result := True; Exit; end;
+end;
+
 { O(1) average lookup via the open-addressed hash. Slots hold idx+1; 0 = empty. }
-function FindCTypedef(const name: AnsiString): Integer;
+function FindCTypedefRaw(const name: AnsiString): Integer;
 var slot, stored: Integer;
 begin
   slot := CTypedefHashKey(name);
@@ -8266,6 +8287,17 @@ begin
     if CTypedefNameMatches(stored - 1, name) then begin Result := stored - 1; Exit; end;
     slot := (slot + 1) and 16383;
   end;
+end;
+
+function FindCTypedef(const name: AnsiString): Integer;
+begin
+  if (CTypedefSplitCount > 0) and (TokPos > 0) and CTypedefIsSplit(name) and
+     CDeclIsFromCrtl(TokPos - 1) then
+  begin
+    Result := FindCTypedefRaw(CTypedefSplitPrefix + name);
+    if Result >= 0 then Exit;
+  end;
+  Result := FindCTypedefRaw(name);
 end;
 
 procedure CTypedefHashInsert(idx: Integer; const name: AnsiString);
@@ -8491,9 +8523,60 @@ begin
   end;
 end;
 
+{ The program redefines a name a crtl source typedef'd first. The pulled
+  sources are spliced in at the include point but their function bodies are
+  parsed later, so crtl's definition must survive under its split key: copy
+  entry `idx` there before the program's definition overwrites it.
+  bug-c-crtl-source-typedefs-leak-into-the-program }
+procedure CTypedefMoveToCrtl(idx: Integer; const name: AnsiString);
+var key: AnsiString;
+    i, d: Integer;
+begin
+  key := CTypedefSplitPrefix + name;
+  if CTypedefCount >= MAX_CTYPEDEF then Error('C typedef table overflow');
+  if CTypedefCharLen + Length(key) >= 524288 then Error('C typedef chars pool overflow');
+  if CTypedefSplitCount >= Length(CTypedefSplitNames) then
+    SetLength(CTypedefSplitNames, 2 * CTypedefSplitCount + 8);
+  CTypedefSplitNames[CTypedefSplitCount] := name;
+  Inc(CTypedefSplitCount);
+  d := CTypedefCount;
+  CTypedefNameOff[d] := CTypedefCharLen;
+  CTypedefNameLen[d] := Length(key);
+  for i := 1 to Length(key) do
+  begin
+    CTypedefChars[CTypedefCharLen] := key[i];
+    Inc(CTypedefCharLen);
+  end;
+  CTypedefTk[d] := CTypedefTk[idx];
+  CTypedefElemTk[d] := CTypedefElemTk[idx];
+  CTypedefRec[d] := CTypedefRec[idx];
+  CTypedefProcSig[d] := CTypedefProcSig[idx];
+  CTypedefPtrElemProcSig[d] := CTypedefPtrElemProcSig[idx];
+  CTypedefIsFnType[d] := CTypedefIsFnType[idx];
+  CTypedefArrLen[d] := CTypedefArrLen[idx];
+  CTypedefUnsized[d] := CTypedefUnsized[idx];
+  CTypedefVlaSym[d] := CTypedefVlaSym[idx];
+  CTypedefNDims[d] := CTypedefNDims[idx];
+  for i := 0 to MAX_ARR_DIMS - 1 do
+    CTypedefDims[d * MAX_ARR_DIMS + i] := CTypedefDims[idx * MAX_ARR_DIMS + i];
+  CTypedefAlign[d] := CTypedefAlign[idx];
+  CTypedefLongRank[d] := CTypedefLongRank[idx];
+  CTypedefIsUEnum[d] := CTypedefIsUEnum[idx];
+  CTypedefPtrDepth[d] := CTypedefPtrDepth[idx];
+  CTypedefPtrBaseTk[d] := CTypedefPtrBaseTk[idx];
+  CTypedefVolatile[d] := CTypedefVolatile[idx];
+  if CTypedefVolatile[d] then Inc(CTypedefVolatileCount);
+  CTypedefDefTok[d] := CTypedefDefTok[idx];
+  CTypedefFromProg[d] := False;
+  CTypedefFromCrtl[d] := True;
+  CTypedefHashInsert(d, key);
+  Inc(CTypedefCount);
+end;
+
 procedure AddCTypedefEx(const name: AnsiString; tk: TTypeKind; elemTk, rec: Integer);
 var idx, i, newRank: Integer;
-    armed, newVol: Boolean;
+    armed, newVol, fromCrtl: Boolean;
+    key: AnsiString;
 begin
   { Consume the arming flag FIRST and unconditionally, so a source typedef that
     takes an early Exit cannot leave it set for the next builtin registration. }
@@ -8504,7 +8587,49 @@ begin
   CTypedefPendingRank := 0;
   CTypedefPendingVolatile := False;
 
-  idx := FindCTypedef(name);
+  { A crtl-side definition of a name the program itself typedef'd to a
+    different type gets crtl's own entry (see CTypedefSplitPrefix): the
+    program's `typedef struct grub_file FILE`, or `typedef long long int64_t`
+    without <stdint.h>, against crtl's, which reaches the same compile through
+    an auto-pulled crtl source -- a separate translation unit in C. Only an
+    entry a program typedef statement made is split from; a crtl header the
+    program includes is crtl's tokens, so its typedefs stay shared.
+    bug-c-crtl-source-typedefs-leak-into-the-program }
+  fromCrtl := (TokPos > 0) and CDeclIsFromCrtl(TokPos - 1);
+  key := name;
+  if fromCrtl then
+  begin
+    idx := FindCTypedefRaw(name);
+    if (idx >= 0) and CTypedefFromProg[idx] and (not CTypedefIsSplit(name)) and
+       ((CTypedefTk[idx] <> Ord(tk)) or (CTypedefElemTk[idx] <> elemTk) or
+        (CTypedefRec[idx] <> rec) or (CTypedefLongRank[idx] <> newRank)) then
+    begin
+      if CTypedefSplitCount >= Length(CTypedefSplitNames) then
+        SetLength(CTypedefSplitNames, 2 * CTypedefSplitCount + 8);
+      CTypedefSplitNames[CTypedefSplitCount] := name;
+      Inc(CTypedefSplitCount);
+    end;
+    if CTypedefIsSplit(name) then key := CTypedefSplitPrefix + name;
+  end;
+
+  { The other order: crtl's source came first and the program now redefines
+    the name to something else. Moved aside, and not an error: the two are
+    separate translation units. (A crtl header the program includes itself
+    is crtl's tokens too, so that genuine conflict is no longer refused here;
+    the leniency is the price of not telling the two apart.) }
+  if (not fromCrtl) and (TokPos > 0) then
+  begin
+    idx := FindCTypedefRaw(name);
+    if (idx >= 0) and CTypedefFromCrtl[idx] and (not CTypedefIsSplit(name)) and
+       ((CTypedefTk[idx] <> Ord(tk)) or (CTypedefElemTk[idx] <> elemTk) or
+        (CTypedefRec[idx] <> rec) or (CTypedefLongRank[idx] <> newRank)) then
+    begin
+      CTypedefMoveToCrtl(idx, name);
+      armed := False;
+    end;
+  end;
+
+  idx := FindCTypedefRaw(key);
   if idx >= 0 then
   begin
     { C11 6.7p3 permits a repeated typedef ONLY when it names the same type, and
@@ -8534,6 +8659,18 @@ begin
       "the shape that passes where you test", which is the failure mode this
       whole ticket is about. SymCLongRank already keeps the same distinction for
       _Generic; this is that idea on the typedef row. }
+    { Same kind, same width, only `long` against `long long`, and the earlier
+      definition is one of crtl's headers: the program's own wins, unrefused.
+      crtl's <stdio.h> reaches <sys/types.h> and so all of <stdint.h>, where
+      glibc's <stdio.h> exposes no int64_t, so `typedef long long int64_t`
+      after <stdio.h> compiles with gcc. Before int64_t became `long` on LP64
+      the two spellings agreed and this never came up.
+      bug-crtl-int64-t-is-long-long-where-glibc-lp64-uses-long }
+    if armed and (not fromCrtl) and (CTypedefLongRank[idx] <> newRank) and
+       (CTypedefTk[idx] = Ord(tk)) and (CTypedefElemTk[idx] = elemTk) and
+       (CTypedefRec[idx] = rec) and (CTypedefDefTok[idx] >= 0) and
+       (CPFindSub(PasSrcOfTok(CTypedefDefTok[idx]), 'lib/crtl/include/') > 0) then
+      armed := False;
     if armed and
        ((CTypedefTk[idx] <> Ord(tk)) or
         (CTypedefElemTk[idx] <> elemTk) or
@@ -8553,6 +8690,9 @@ begin
     CTypedefNDims[idx] := 0;
     CTypedefAlign[idx] := 0;
     CTypedefLongRank[idx] := newRank;
+    CTypedefFromCrtl[idx] := fromCrtl;
+    CTypedefDefTok[idx] := TokPos - 1;
+    CTypedefFromProg[idx] := (TokPos > 0) and not fromCrtl;
     CTypedefIsUEnum[idx] := False;
     CTypedefPtrDepth[idx] := 0;
     CTypedefPtrBaseTk[idx] := Ord(tyUnknown);
@@ -8561,13 +8701,13 @@ begin
     Exit;
   end;
   if CTypedefCount >= MAX_CTYPEDEF then Error('C typedef table overflow');
-  if CTypedefCharLen + Length(name) >= 524288 then Error('C typedef chars pool overflow');
+  if CTypedefCharLen + Length(key) >= 524288 then Error('C typedef chars pool overflow');
 
   CTypedefNameOff[CTypedefCount] := CTypedefCharLen;
-  CTypedefNameLen[CTypedefCount] := Length(name);
-  for i := 1 to Length(name) do
+  CTypedefNameLen[CTypedefCount] := Length(key);
+  for i := 1 to Length(key) do
   begin
-    CTypedefChars[CTypedefCharLen] := name[i];
+    CTypedefChars[CTypedefCharLen] := key[i];
     Inc(CTypedefCharLen);
   end;
 
@@ -8588,7 +8728,10 @@ begin
   CTypedefPtrBaseTk[CTypedefCount] := Ord(tyUnknown);
   CTypedefVolatile[CTypedefCount] := newVol;
   if newVol then Inc(CTypedefVolatileCount);
-  CTypedefHashInsert(CTypedefCount, name);
+  CTypedefFromProg[CTypedefCount] := (TokPos > 0) and not fromCrtl;
+  CTypedefFromCrtl[CTypedefCount] := fromCrtl;
+  CTypedefDefTok[CTypedefCount] := TokPos - 1;
+  CTypedefHashInsert(CTypedefCount, key);
   Inc(CTypedefCount);
 end;
 

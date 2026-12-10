@@ -24339,6 +24339,13 @@ test-core: $(COMPILER)
 	$(TESTTMP)/cbitfield_mixed_type_pack_b37326; tools/expect_same.sh cbitfield_mixed_type_pack_b37326-rc "$$?" "42"
 	./$(COMPILER) test/cswitch_unsigned_negative_case_b374.c $(TESTTMP)/cswitch_unsigned_negative_case_b37426
 	$(TESTTMP)/cswitch_unsigned_negative_case_b37426; tools/expect_same.sh cswitch_unsigned_negative_case_b37426-rc "$$?" "42"
+	# a crtl source's typedefs are its own: the program's FILE / int64_t stay the program's, in both orders
+	./$(COMPILER) test/c_crtl_typedef_split_after.c $(TESTTMP)/c_crtl_tdsplit_a26
+	$(TESTTMP)/c_crtl_tdsplit_a26; tools/expect_same.sh c_crtl_tdsplit_a-rc "$$?" "42"
+	./$(COMPILER) test/c_crtl_typedef_split_before.c $(TESTTMP)/c_crtl_tdsplit_b26
+	$(TESTTMP)/c_crtl_tdsplit_b26; tools/expect_same.sh c_crtl_tdsplit_b-rc "$$?" "42"
+	./$(COMPILER) test/c_own_int64_after_stdio.c $(TESTTMP)/c_own_i64_stdio26
+	tools/expect_same.sh c_own_i64_stdio "$$($(TESTTMP)/c_own_i64_stdio26)" "5"
 	./$(COMPILER) test/cdesignated_enum_index_unsized_b375.c $(TESTTMP)/cdesignated_enum_index_unsized_b37526
 	$(TESTTMP)/cdesignated_enum_index_unsized_b37526; tools/expect_same.sh cdesignated_enum_index_unsized_b37526-rc "$$?" "42"
 	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/cprintf_exact_digits_b376.c $(TESTTMP)/cprintf_exact_digits_b37626

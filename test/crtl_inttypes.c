@@ -10,48 +10,53 @@
 
    Returns 42 on success, 1..N identifying the first failing group.
 
-   NOTE: gcc does NOT return 42 here, and must not be "fixed" to. glibc's
-   int64_t is long and its intmax_t is long, where ours are long long, so the
-   64-bit and MAX groups legitimately differ. This test asserts OUR ABI. If you
-   ever port it to a gcc oracle, only the 8/16/32-bit and LEAST groups are
-   common ground. */
+   The 64-bit, LEAST64, FAST64 and MAX groups follow the data model, as
+   glibc's do: on LP64 (x86-64, aarch64 Linux) int64_t and intmax_t are long
+   and the modifier is "l"; on ILP32 and LLP64 they are long long, "ll".
+   W64 below is that modifier, so the test asserts the same table on every
+   target. bug-crtl-int64-t-is-long-long-where-glibc-lp64-uses-long */
 
 #include <inttypes.h>
 #include <string.h>
 
+#ifdef __LP64__
+#define W64 "l"
+#else
+#define W64 "ll"
+#endif
+
 int main(void) {
-  /* 64-bit: int64_t is long long here */
-  if (strcmp(PRId64, "lld") || strcmp(PRIu64, "llu") ||
-      strcmp(PRIx64, "llx") || strcmp(PRIX64, "llX") ||
-      strcmp(PRIo64, "llo") || strcmp(PRIi64, "lli")) return 1;
-  if (strcmp(SCNd64, "lld") || strcmp(SCNu64, "llu") || strcmp(SCNx64, "llx")) return 2;
+  /* 64-bit: int64_t is long on LP64, long long elsewhere */
+  if (strcmp(PRId64, W64 "d") || strcmp(PRIu64, W64 "u") ||
+      strcmp(PRIx64, W64 "x") || strcmp(PRIX64, W64 "X") ||
+      strcmp(PRIo64, W64 "o") || strcmp(PRIi64, W64 "i")) return 1;
+  if (strcmp(SCNd64, W64 "d") || strcmp(SCNu64, W64 "u") || strcmp(SCNx64, W64 "x")) return 2;
 
   /* 32/16/8-bit printing promotes to int; scanning must state the width */
   if (strcmp(PRId32, "d") || strcmp(PRIu16, "u") || strcmp(PRIx8, "x")) return 3;
   if (strcmp(SCNd8, "hhd") || strcmp(SCNd16, "hd") || strcmp(SCNd32, "d")) return 4;
   if (strcmp(SCNu8, "hhu") || strcmp(SCNx16, "hx")) return 5;
 
-  /* int_least32_t is int; int_least64_t is long long */
-  if (strcmp(PRIdLEAST32, "d") || strcmp(PRIdLEAST64, "lld")) return 6;
-  if (strcmp(SCNdLEAST16, "hd") || strcmp(SCNdLEAST64, "lld")) return 7;
+  /* int_least32_t is int; int_least64_t is int64_t */
+  if (strcmp(PRIdLEAST32, "d") || strcmp(PRIdLEAST64, W64 "d")) return 6;
+  if (strcmp(SCNdLEAST16, "hd") || strcmp(SCNdLEAST64, W64 "d")) return 7;
 
   /* int_fast16_t / int_fast32_t are LONG in our stdint.h, not int */
   if (strcmp(PRIdFAST16, "ld") || strcmp(PRIdFAST32, "ld") ||
       strcmp(PRIuFAST32, "lu")) return 8;
   if (strcmp(SCNdFAST16, "ld") || strcmp(SCNdFAST32, "ld")) return 9;
   if (strcmp(PRIdFAST8, "d") || strcmp(SCNdFAST8, "hhd")) return 10;
-  if (strcmp(PRIdFAST64, "lld")) return 11;
+  if (strcmp(PRIdFAST64, W64 "d")) return 11;
 
   /* intptr_t is long */
   if (strcmp(PRIdPTR, "ld") || strcmp(PRIuPTR, "lu") || strcmp(PRIxPTR, "lx") ||
       strcmp(PRIXPTR, "lX") || strcmp(PRIiPTR, "li") || strcmp(PRIoPTR, "lo")) return 12;
   if (strcmp(SCNdPTR, "ld") || strcmp(SCNxPTR, "lx")) return 13;
 
-  /* intmax_t is LONG LONG in our stdint.h — glibc's is long, so this group is
-     exactly where a copied table would have been wrong */
-  if (strcmp(PRIdMAX, "lld") || strcmp(PRIuMAX, "llu") || strcmp(PRIxMAX, "llx") ||
-      strcmp(PRIXMAX, "llX") || strcmp(PRIiMAX, "lli") || strcmp(PRIoMAX, "llo")) return 14;
-  if (strcmp(SCNdMAX, "lld") || strcmp(SCNuMAX, "llu")) return 15;
+  /* intmax_t is int64_t */
+  if (strcmp(PRIdMAX, W64 "d") || strcmp(PRIuMAX, W64 "u") || strcmp(PRIxMAX, W64 "x") ||
+      strcmp(PRIXMAX, W64 "X") || strcmp(PRIiMAX, W64 "i") || strcmp(PRIoMAX, W64 "o")) return 14;
+  if (strcmp(SCNdMAX, W64 "d") || strcmp(SCNuMAX, W64 "u")) return 15;
 
   /* the declared-and-now-implemented functions */
   if (imaxabs((intmax_t)-99) != 99) return 16;
