@@ -3742,8 +3742,25 @@ begin
   Result := False;
 end;
 
+{ the class of an array type's innermost elements (or -1), and how many
+  elements all its dimensions hold }
+function CxgArrElemCls(t: Integer; var cnt: Int64): Integer;
+var u: Integer;
+begin
+  Result := -1;
+  cnt := 1;
+  u := CtUnqual(t);
+  while CtTKind[u] = ctkArray do
+  begin
+    if CtTN[u] < 0 then Exit;
+    cnt := cnt * CtTN[u];
+    u := CtUnqual(CtTSub[u]);
+  end;
+  Result := CxsClassOf(u);
+end;
+
 procedure CxgGlobal(d: Integer);
-var t, i, cls: Integer; nm, st, saveBody, saveTemps, ini: AnsiString; v: Int64;
+var t, i, cls, ec: Integer; nm, st, saveBody, saveTemps, ini: AnsiString; v, cnt: Int64;
 begin
   t := CtDType[d];
   i := CtDBody[d];
@@ -3800,7 +3817,29 @@ begin
     CxgTemps := saveTemps;
     Exit;
   end;
-  if i >= 0 then
+  if (i < 0) and (cls >= 0) and CxgNeedsCtor(cls, 0) then
+  begin
+    { default initialization that runs code without a user constructor:
+      `std::map<int, int> m;`, whose `map() = default` builds _Rb_tree_impl
+      through its members' constructors. Sema makes a construct node only
+      for a user constructor, so the object stayed zero (a header node
+      linked to nothing) and the first insert crashed (gcc gcov.cc,
+      `static map<unsigned, function_info *> ident_to_fn`). A local does
+      this through CxgNeedsCtor too. }
+    CxgGlobals := CxgGlobals + st + CxgDeclarator(t, nm) + ';' + #10;
+    CxgInits := CxgInits + '  ' + CxgDefaultInit(cls, '&' + nm) + ';' + #10;
+  end
+  else if (i < 0) and (CtTKind[CtUnqual(t)] = ctkArray) and (CxgArrElemCls(t, cnt) >= 0) and
+          CxgNeedsCtor(CxgArrElemCls(t, cnt), 0) then
+  begin
+    { the same for an array of them (`static Outer outers[2];`), every
+      dimension: one run over the elements in order }
+    ec := CxgArrElemCls(t, cnt);
+    CxgGlobals := CxgGlobals + st + CxgDeclarator(t, nm) + ';' + #10;
+    CxgInits := CxgInits + '  ' + CxgArrCtor(ec) + '((' + CxgClassPtrT(ec) + ')(void *)&' + nm +
+                ', 0, ' + CtIntS(cnt) + ');' + #10;
+  end
+  else if i >= 0 then
   begin
     { the initializer first: emitting it may append to CxgGlobals }
     ini := CxgExpr(i);

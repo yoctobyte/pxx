@@ -1621,6 +1621,19 @@ begin
   if CxsIsClassT(CtUnqual(t)) then
   begin
     { derived to base by value (slicing), or a converting constructor }
+    if CxsIsClassT(CtUnqual(src)) and CxsDerivesFrom(CtTDecl[CtUnqual(src)], CtTDecl[CtUnqual(t)], 0) and
+       (CtNCat[n] = ccXvalue) and (CtTCv[src] = 0) then
+    begin
+      { an xvalue (a returned local, std::move(d)) slices through the
+        base's move constructor: bound as Base&& }
+      CxsConvert(n, CtTyRRef(CtUnqual(t)));
+      CxsWrap(n, cnkUnary);
+      CtNOp[n] := '*';
+      CtNType[n] := CtUnqual(t);
+      CtNCat[n] := ccXvalue;
+      CxsConvert(n, t);
+      Exit;
+    end;
     if CxsIsClassT(CtUnqual(src)) and CxsDerivesFrom(CtTDecl[CtUnqual(src)], CtTDecl[CtUnqual(t)], 0) then
     begin
       CxsConvert(n, CtTyLRef(CtTyCv(CtUnqual(t), CtCvConst)));
@@ -3222,6 +3235,7 @@ end;
 
 procedure CxsInitListTo(n, t: Integer);
 var k, cls, f, prev, ft, g, last, e: Integer;
+    lics: TCxoIcs;
 begin
   t := CtUnqual(t);
   cls := CxsClassOf(t);
@@ -3242,7 +3256,12 @@ begin
   begin
     { [over.match.list]: a non-empty list tries the initializer-list
       constructor first }
-    if (CtNKid[n] >= 0) and (CxsListCtor(cls) >= 0) then
+    { ...when it is viable: every element converts to E. Otherwise all the
+      constructors, with the elements as the arguments (gcc lto-partition
+      `partition_set (p.data, {it + begin, it + end})`, a vector<int> from
+      two iterators). }
+    if (CtNKid[n] >= 0) and (CxsListCtor(cls) >= 0) and
+       CxoListIcs(n, CxsListCtor(cls), lics) then
       f := CxsListConstruct(n, cls, CxsListCtor(cls))
     else
       f := CxsConstructNode(CtNTok[n], cls, CxsKids(n), True);
@@ -3636,6 +3655,7 @@ end;
 
 function CxsInit(d, st, i, tok: Integer): Integer;
 var t, cls, k: Integer;
+    lics: TCxoIcs;
 begin
   Result := i;
   CtDType[d] := CxsResolveT(CtDType[d]);
@@ -3705,14 +3725,28 @@ begin
     end;
     if (st = 2) or ((st = 3) and CxsHasUserCtor(cls)) or ((st = 1) and (CtNKind[i] = cnkInitList) and CxsHasUserCtor(cls)) then
     begin
+      { the elements first: whether the initializer-list constructor is
+        viable is whether each of them converts to E (CxsInitListTo) }
       k := CtNKid[i];
-      if (st <> 2) and (CtNKind[i] = cnkInitList) and (k >= 0) and (CxsListCtor(cls) >= 0) then
+      while k >= 0 do
+      begin
+        if (st = 2) or (CtNKind[k] <> cnkInitList) then CxsExpr(k);
+        k := CtNNext[k];
+      end;
+      k := CtNKid[i];
+      if (st <> 2) and (CtNKind[i] = cnkInitList) and (k >= 0) and (CxsListCtor(cls) >= 0) and
+         CxoListIcs(i, CxsListCtor(cls), lics) then
       begin
         { `std::list<int> l = {1, 2, 3}`, `V v{4, 5}` }
         Result := CxsListConstruct(i, cls, CxsListCtor(cls));
         Exit;
       end;
-      while k >= 0 do begin CxsExpr(k); k := CtNNext[k]; end;
+      k := CtNKid[i];
+      while k >= 0 do
+      begin
+        if (st <> 2) and (CtNKind[k] = cnkInitList) then CxsExpr(k);
+        k := CtNNext[k];
+      end;
       Result := CxsConstructNode(tok, cls, CxsKids(i), st <> 1);
       Exit;
     end;
@@ -4123,9 +4157,15 @@ begin
             if not CtIsRef(rt) then CxsDecay(t);
             if CxsIsClassT(CtUnqual(rt)) and (CtNCat[t] = ccLvalue) and (CtNKind[t] = cnkName) and
                (CtNDecl[t] >= 0) and (CtDKind[CtNDecl[t]] <> cdkField) and not CtIsRef(CtDType[CtNDecl[t]]) and
-               (CtUnqual(CtNType[t]) = CtUnqual(rt)) then
+               ((CtUnqual(CtNType[t]) = CtUnqual(rt)) or CxsIsClassT(CtUnqual(CtNType[t]))) then
             begin
-              { return of a local: moved (copy elision is the emitter's) }
+              { return of a local: moved (copy elision is the emitter's). A
+                local of another class type is moved into the return type's
+                converting constructor too ([class.copy.elision]/3, CWG1579:
+                `return arr;` with arr a unique_ptr<json::array> and the
+                function's unique_ptr<json::value>, gcc timevar.cc), and a
+                local of a derived class into the base's move constructor:
+                g++ applies P1825 in C++17 mode too. }
               CtNCat[t] := ccXvalue;
             end;
             CxsConvert(t, rt);
@@ -4389,6 +4429,7 @@ begin
   CxeInstallHooks;   { value template arguments fold under the template context }
   CxeNoexceptHook := @CxsNoexceptIn;    { noexcept(e) met by the constexpr evaluator first }
   CxeAnalyseHook := @CxsAnalyseConstexpr;   { a constexpr body analysed before it is evaluated }
+  CxePrepHook := @CxsPrepClass;   { sizeof(an instance) met by the constexpr evaluator first }
   CxoAddrOfHook := @CxsAddrOfOverload;   { overload-set arguments in overload resolution }
   CxtDecltypeOf := @CxsDecltypeIn;       { decltype(e) in an instantiated body }
   SetLength(CxsDone, CtNN_ + 1024);

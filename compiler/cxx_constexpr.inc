@@ -111,6 +111,8 @@ type TCxeNoexcept = function(n, scope: Integer): Boolean;
 var CxeNoexceptHook: TCxeNoexcept = nil;   { cxx_sema's CxsNoexceptIn: analyses a noexcept node }
 type TCxeAnalyse = procedure(f: Integer);
 var CxeAnalyseHook: TCxeAnalyse = nil;   { cxx_sema's CxsAnalyseConstexpr: a body's overloads resolved before it runs }
+type TCxePrep = procedure(cls: Integer);
+var CxePrepHook: TCxePrep = nil;   { cxx_sema's CxsPrepClass: a class's base and member types resolved }
 
 function CxeSizeAlign(t: Integer; var size, align: Int64): Boolean;
 var u, d: Integer; es, ea: Int64;
@@ -154,8 +156,18 @@ begin
     ctkClass: begin
       d := CtTDecl[u];
       { a class not laid out yet (sizeof(F) <= max_size folded while
-        parsing): its layout now, if it can be had }
-      if (CtDIVal[d] <= 0) and Assigned(CxeLayoutHook) then CxeLayoutHook(d);
+        parsing): its layout now, if it can be had. Its member types
+        resolved first (CxsPrepClass): an instance made here (the
+        ctkSpecial arm) still has `B b;` naming the template-id
+        M<int, int>, not an instance, and the layout cannot size that.
+        `__aligned_membuf<pair<const int, map<int, int>>>`, whose
+        `_M_storage[sizeof(_Tp)]` became `[]`: a map of maps divided by a
+        zero node size at run time. }
+      if (CtDIVal[d] <= 0) and Assigned(CxeLayoutHook) then
+      begin
+        if Assigned(CxePrepHook) then CxePrepHook(d);
+        CxeLayoutHook(d);
+      end;
       Result := CtDIVal[d] > 0;
       size := CtDIVal[d]; align := CtDAlign[d];
       if align <= 0 then align := 1;
