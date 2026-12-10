@@ -689,6 +689,7 @@ begin
     if (CtDKind[d] = cdkVar) and ((sp.Store and (cpsExtern or cpsTypedef)) = 0) and
        ((nm.Scope >= 0) or ((CtDScope[d] >= 0) and (CtSKind[CtDScope[d]] = cskNamespace))) then
       CtDFlags[d] := (CtDFlags[d] or cdfDefined) and not cdfExtern;
+    if (CpLastAlias <> '') and (CtDKind[d] = cdkVar) then CtDAliasOf[d] := CpLastAlias;
     if (CpLastAlias <> '') and (CtDKind[d] = cdkFunc) then
     begin
       { every declaration of it: a call may name an earlier one (gcc's

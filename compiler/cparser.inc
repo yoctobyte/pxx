@@ -8893,14 +8893,32 @@ end;
   `fpRet' is the return type already parsed by the caller; fpRetElemTk/Rec are
   its pointed-at kind/record when it is a struct pointer. Returns the Procs[]
   index of the registered signature, and sets CTypeProcSig to it. }
+{ Abstract and named fn-pointer signatures are interned: every cast
+  `(int (*)(int))x` made a new Procs entry, and gcc's generated
+  insn-output.cc (tens of thousands of such casts in its tables) ran out of
+  MAX_PROCS. A hit is checked against the proc it names (still live, still
+  a $cfnptr with this key), since a rollback can truncate Procs and reuse
+  the index. CFnSigNoIntern: the caller will write to the entry afterwards
+  (a pointer to a function returning a function pointer). }
+var
+  CFnSigKeys: array of AnsiString;
+  CFnSigKeyIdx: array of Integer;
+  CFnSigKeyN: Integer;
+  CFnSigKeyOfProc: array of AnsiString;
+  CFnSigNoIntern: Boolean;
+
 function CParseFnSigGroup(fpRet: TTypeKind; fpRetElemTk, fpRetElemRec, fpRetRec: Integer): Integer;
 var
   fpPType: TTypeKind;
-  fpSig, fpRi: Integer;
+  fpSig, fpRi, fpKi: Integer;
+  fpKey: AnsiString;
+  fpNoIntern: Boolean;
   fpMsAbi: Boolean;   { the declarator group before the parameters said ms_abi }
   fpConv: Integer;    { ...or regparm/cdecl/stdcall (ProcConv386 bits) }
   fpMk, fpMkDepth: Integer;
 begin
+  fpNoIntern := CFnSigNoIntern;   { nested fn-pointer parameters parse with interning }
+  CFnSigNoIntern := False;
   { `ret (__attribute__((ms_abi)) *name)(params)`: CurTok is the parameter
     list's `(`, Tokens[TokPos-2] the `)` closing the declarator group; the
     lexer left the mark on a token inside it (the `*`). }
@@ -8995,7 +9013,40 @@ begin
     still needs CTypeProcSig set so a cast to a function-pointer type
     (`((int(*)(const char*,int,int))p)(args)` — sqlite's osOpen syscall-table
     idiom) yields a callable value. }
+  fpKey := AIntToStr(Ord(fpRet)) + ',' + AIntToStr(fpRetElemTk) + ',' + AIntToStr(fpRetElemRec) + ',' +
+           AIntToStr(fpRetRec) + ',' + AIntToStr(Ord(fpMsAbi)) + ',' + AIntToStr(fpConv) + ',' +
+           AIntToStr(Ord(CFnSigVariadic)) + ',' + AIntToStr(CFnSigNParams) + ':';
+  for fpRi := 0 to CFnSigNParams - 1 do
+    fpKey := fpKey + AIntToStr(Ord(CFnSigPTypes[fpRi])) + '/' + AIntToStr(CFnSigPRecIds[fpRi]) + ';';
+  if not fpNoIntern then
+    for fpKi := CFnSigKeyN - 1 downto 0 do
+      if CFnSigKeys[fpKi] = fpKey then
+      begin
+        fpSig := CFnSigKeyIdx[fpKi];
+        if (fpSig < ProcCount) and (fpSig < Length(CFnSigKeyOfProc)) and
+           (Procs[fpSig].Name = '$cfnptr') and (CFnSigKeyOfProc[fpSig] = fpKey) then
+        begin
+          CTypeProcSig := fpSig;
+          Result := fpSig;
+          Exit;
+        end;
+        Break;
+      end;
   fpSig := RegisterProc('$cfnptr', True, fpRet, CFnSigNParams, CFnSigPNames, CFnSigPTypes);
+  if Length(CFnSigKeyOfProc) <= fpSig then SetLength(CFnSigKeyOfProc, fpSig * 2 + 256);
+  CFnSigKeyOfProc[fpSig] := '';
+  if not fpNoIntern then
+  begin
+    CFnSigKeyOfProc[fpSig] := fpKey;
+    if CFnSigKeyN >= Length(CFnSigKeys) then
+    begin
+      SetLength(CFnSigKeys, CFnSigKeyN * 2 + 64);
+      SetLength(CFnSigKeyIdx, CFnSigKeyN * 2 + 64);
+    end;
+    CFnSigKeys[CFnSigKeyN] := fpKey;
+    CFnSigKeyIdx[CFnSigKeyN] := fpSig;
+    Inc(CFnSigKeyN);
+  end;
   Procs[fpSig].BodyAddr := -1;
   ProcCdecl[fpSig] := True;          { C ABI (System V) for the indirect call }
   ProcMsAbi[fpSig] := fpMsAbi;
@@ -10108,7 +10159,9 @@ begin
       CParseFnSigGroup -- the same routine a function-TYPED parameter uses. Its
       outputs land in the CFnSig* globals; the pointee-returns-a-fn-pointer arm
       below reads them to register its second signature. }
+    CFnSigNoIntern := pointeeRetFn;   { ProcRetProcSig[fpSig] is written below }
     fpSig := CParseFnSigGroup(fpRet, fpRetElemTk, fpRetElemRec, fpRetRec);
+    CFnSigNoIntern := False;
     fpNParams := CFnSigNParams;
     fpVariadic := CFnSigVariadic;
     for fpRi := 0 to fpNParams - 1 do

@@ -109,8 +109,28 @@ begin
             ((CtDName[d] = 'main') and (CtDScope[d] = CtGlobal));
 end;
 
+{ is s a C identifier (an asm label usable as the emitted name) }
+function CxgIsCIdent(const s: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if (s = '') or (s[1] in ['0'..'9']) then Exit;
+  for i := 1 to Length(s) do
+    if not (s[i] in ['A'..'Z', 'a'..'z', '0'..'9', '_']) then Exit;
+  Result := True;
+end;
+
 function CxgSym(d: Integer; const variant: AnsiString): AnsiString;
 begin
+  { `T f(...) __asm__("name")` / `extern int v __asm__("name")`: the symbol
+    is the label, as g++ has it (glibc's C++ headers redirect strtol and
+    friends this way). A label that is not a C identifier keeps the usual
+    name. }
+  if (variant = '') and (d >= 0) and CxgIsCIdent(CtDLinkName[d]) then
+  begin
+    Result := CtDLinkName[d];
+    Exit;
+  end;
   if CxgIsCLinkage(d) and (variant = '') and (CxsMemberScopeClass(d) < 0) then
   begin
     Result := CtDName[d];
@@ -3873,6 +3893,14 @@ begin
   CxgNeedType(t, not CtIsRef(t));
   st := '';
   if ((CtDFlags[d] and cdfStatic) <> 0) and (CxsMemberScopeClass(d) < 0) then st := 'static ';
+  if (CtDAliasOf[d] <> '') and (i < 0) then
+  begin
+    { `extern T v __attribute__((alias("t")))`: another name for t, defined
+      here, as a function alias is }
+    AppendString(CxgGlobals, 'extern ' + CxgDeclarator(t, nm) + ' __attribute__((alias("' +
+                 CtDAliasOf[d] + '")));' + #10);
+    Exit;
+  end;
   if (CtDFlags[d] and cdfExtern) <> 0 then
   begin
     if i < 0 then

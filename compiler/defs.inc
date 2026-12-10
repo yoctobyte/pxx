@@ -203,7 +203,7 @@ const
                              splice nesting and the code size with it. }
   MAX_CALL_ARGS = 128;
   MAX_PARAM_DEPTHS = MAX_PROCS * MAX_PROC_PARAMS;
-  MAX_CALLFIX = 16384;
+  MAX_CALLFIX = 131072;   { gcc's generated insn-output.cc: ~25000 function addresses in its tables }
   { CallFixAnchor value for a riscv32 site that is the eight-byte auipc+jalr
     pair while the target is in short-slot mode (Rv32ShortSlots): a backward
     call too far for one jal. -1 stays "no anchor"; offsets are >= 0. }

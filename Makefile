@@ -20754,6 +20754,13 @@ test-core: $(COMPILER)
 	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
 	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/asm_label_and_var_alias.cpp $(TESTTMP)/cx17_asm_label_and_var_alias > $(TESTTMP)/cx17_asm_label_and_var_alias.err 2>&1 \
+	      || { echo "=== cxx17 asm_label_and_var_alias does not compile ==="; grep 'error' $(TESTTMP)/cx17_asm_label_and_var_alias.err | head -3; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_asm_label_and_var_alias.gxx test/cpp17/asm_label_and_var_alias.cpp || exit 1; \
+	    tools/expect_same.sh cx17_asm_label_and_var_alias "$$($(TESTTMP)/cx17_asm_label_and_var_alias)" "$$($(TESTTMP)/cx17_asm_label_and_var_alias.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
 	      test/cpp17/else_if_chain_flat.cpp $(TESTTMP)/cx17_else_if_chain_flat > $(TESTTMP)/cx17_else_if_chain_flat.err 2>&1 \
 	      || { echo "=== cxx17 else_if_chain_flat does not compile ==="; grep 'error' $(TESTTMP)/cx17_else_if_chain_flat.err | head -3; exit 1; }; \
 	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_else_if_chain_flat.gxx test/cpp17/else_if_chain_flat.cpp || exit 1; \
@@ -24391,6 +24398,9 @@ test-core: $(COMPILER)
 	# 4000 consecutive case labels are one flat block, not 4000 nested ones (stack)
 	./$(COMPILER) test/c_switch_many_case_labels.c $(TESTTMP)/c_switch_many_labels26
 	$(TESTTMP)/c_switch_many_labels26; tools/expect_same.sh c_switch_many_labels-rc "$$?" "42"
+	# 20000 equal fn-pointer casts share one signature (MAX_PROCS)
+	./$(COMPILER) test/c_many_fnptr_casts.c $(TESTTMP)/c_many_fnptr_casts26
+	$(TESTTMP)/c_many_fnptr_casts26; tools/expect_same.sh c_many_fnptr_casts-rc "$$?" "42"
 	./$(COMPILER) test/cdesignated_enum_index_unsized_b375.c $(TESTTMP)/cdesignated_enum_index_unsized_b37526
 	$(TESTTMP)/cdesignated_enum_index_unsized_b37526; tools/expect_same.sh cdesignated_enum_index_unsized_b37526-rc "$$?" "42"
 	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/cprintf_exact_digits_b376.c $(TESTTMP)/cprintf_exact_digits_b37626
