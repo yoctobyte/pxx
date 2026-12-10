@@ -1644,7 +1644,15 @@ begin
         begin
           ins := CxsScope;
           CxsScope := ps;
-          CxsExpr(dn);
+          { a braced default initializes the parameter (copy-list-init:
+            gcc c-parser'''s `attr_state = {}`) }
+          if (CtNKind[dn] = cnkInitList) and (CtNType[dn] < 0) then
+          begin
+            CxsInitListTo(dn, CtUnqual(CtNonRef(CtDType[p])));
+            CxsSetDone(dn);
+          end
+          else
+            CxsExpr(dn);
           CxsScope := ins;
         end;
         ins := CtNode(cnkCast, CtNTok[n]);
@@ -1801,7 +1809,9 @@ var items: array of Integer; c, i, j, e, t, cls, s, base, added: Integer; dup: B
     if (k < 0) or (depth > 16) then Exit;
     sc := CtDScope[k];
     while (sc >= 0) and (CtSKind[sc] <> cskNamespace) do sc := CtSParent[sc];
-    if sc >= 0 then
+    { the namespace, and the enclosing ones of an inline namespace
+      ([namespace.def]/7: std::__cxx11::basic_string finds std::getline) }
+    while sc >= 0 do
     begin
       f := CtLookupHere(sc, name);
       if f >= 0 then
@@ -1809,6 +1819,12 @@ var items: array of Integer; c, i, j, e, t, cls, s, base, added: Integer; dup: B
         fs := CxsOverloadSet(f);
         for q := 0 to CtListLen(fs) - 1 do Add(CtListAt(fs, q), True);
       end;
+      if (CtSOwner[sc] >= 0) and ((CtDFlags[CtSOwner[sc]] and cdfInline) <> 0) then
+      begin
+        sc := CtSParent[sc];
+        while (sc >= 0) and (CtSKind[sc] <> cskNamespace) do sc := CtSParent[sc];
+      end
+      else sc := -1;
     end;
     if CtDKind[k] = cdkEnum then Exit;
     CxsPrepClass(k);
