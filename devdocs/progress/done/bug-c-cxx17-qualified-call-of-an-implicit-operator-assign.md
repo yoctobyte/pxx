@@ -1,7 +1,7 @@
 ---
 title: "C++17: `X::operator=(v)` and `x.operator=(v)` do not find an implicitly declared assignment"
-status: backlog
-owner: unassigned
+status: done
+owner: claude-dupwt
 area: cxx-frontend
 ---
 
@@ -31,3 +31,16 @@ spelling reaches CxsTryOperator.
 The explicit-call spellings need the same: look the name up, and when only
 the implicit one exists, rewrite the call into an assignment
 (`*this_as_S = x`) rather than a call to a function nobody defines.
+
+## Fixed
+
+CxsCall's rewrite of `Base::operator= (x)` into an assignment to the base
+subobject now also takes its qualifier from a type (`CtNType2`, a
+substituted template parameter such as `storage`), not only from a scope.
+`x.operator= (v)` and `p->operator= (v)` on a class that declares no
+operator= become `x = v` / `*p = v`. stor-layout.cc and
+tree-loop-distribution.cc move past wide-int.h:1002; tree-loop-distribution.cc
+now compiles.
+
+Test: `test/cpp17/template_param_qualified_implicit_operator_assign.cpp` in
+the `--cxx17` row.

@@ -1863,12 +1863,22 @@ begin
   { Base::operator=(x) where Base declares none: its implicit copy/move
     assignment, the built-in one on the Base subobject,
     static_cast<Base &>(*this) = x (std::list's _List_size::operator=) }
-  if (CtNKind[callee] = cnkName) and (CtNStr[callee] = 'operator=') and (CtNQual[callee] >= 0) and
+  if (CtNKind[callee] = cnkName) and (CtNStr[callee] = 'operator=') and
+     ((CtNQual[callee] >= 0) or (CtNType2[callee] >= 0)) and
      (CxsThisCls >= 0) and (CtNKid[n] >= 0) and (CtNNext[CtNKid[n]] < 0) then
   begin
-    cls := CtSOwner[CtNQual[callee]];
+    { the qualifier: a scope, or a type (storage::operator= with storage a
+      substituted template parameter, gcc wide-int.h generic_wide_int) }
+    cls := -1;
+    if CtNType2[callee] >= 0 then
+    begin
+      ft := CxsResolveT(CtNType2[callee]);
+      if (ft >= 0) and (CtTKind[ft] = ctkClass) then cls := CtTDecl[ft];
+    end
+    else cls := CtSOwner[CtNQual[callee]];
+    if (cls >= 0) and ((CtDKind[cls] = cdkClass) or (CtDKind[cls] = cdkUnion)) then CxsPrepClass(cls);
     if (cls >= 0) and ((CtDKind[cls] = cdkClass) or (CtDKind[cls] = cdkUnion)) and
-       (CpLookupIn(CtNQual[callee], 'operator=') < 0) then
+       (CtDInner[cls] >= 0) and (CpLookupIn(CtDInner[cls], 'operator=') < 0) then
     begin
       k := CtNode(cnkThis, CtNTok[callee]);
       m := CtNode(cnkUnary, CtNTok[callee]);
@@ -1878,6 +1888,39 @@ begin
       CtNIVal[k] := 1;
       CtNType[k] := CtTyLRef(CtTyClass(cls));
       CtNA[k] := m;
+      CtNKind[n] := cnkAssign;
+      CtNOp[n] := '=';
+      CtNA[n] := k;
+      CtNB[n] := CtNKid[n];
+      CtNKid[n] := -1;
+      CxsAssign(n);
+      Exit;
+    end;
+  end;
+  { x.operator= (v), p->operator= (v) where the class declares none: the
+    implicit assignment, x = v }
+  if (CtNKind[callee] = cnkMember) and (CtNStr[callee] = 'operator=') and (CtNQual[callee] < 0) and
+     (CtNKid[n] >= 0) and (CtNNext[CtNKid[n]] < 0) then
+  begin
+    CxsExpr(CtNA[callee]);
+    ft := CtUnqual(CtNType[CtNA[callee]]);
+    if CtNIVal[callee] = 1 then
+    begin
+      if (ft >= 0) and (CtTKind[ft] = ctkPtr) then ft := CtUnqual(CtTSub[ft]) else ft := -1;
+    end;
+    cls := CxsClassOf(ft);
+    if (cls >= 0) and ((CtDKind[cls] = cdkClass) or (CtDKind[cls] = cdkUnion)) then CxsPrepClass(cls);
+    if (cls >= 0) and ((CtDKind[cls] = cdkClass) or (CtDKind[cls] = cdkUnion)) and
+       (CtDInner[cls] >= 0) and (CpLookupIn(CtDInner[cls], 'operator=') < 0) then
+    begin
+      k := CtNA[callee];
+      if CtNIVal[callee] = 1 then
+      begin
+        m := CtNode(cnkUnary, CtNTok[callee]);
+        CtNOp[m] := '*';
+        CtNA[m] := k;
+        k := m;
+      end;
       CtNKind[n] := cnkAssign;
       CtNOp[n] := '=';
       CtNA[n] := k;
