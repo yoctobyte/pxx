@@ -1354,6 +1354,7 @@ begin
 end;
 
 function CxtFoldedArgs(l: Integer): Integer; forward;
+function CxtArgsKeyS(l: Integer): AnsiString; forward;
 
 { the existing instance of class template tmpl for targs, -1 when none
   (never instantiates) }
@@ -1663,7 +1664,6 @@ end;
   one type: a specialization written twice (pair<const int, long> as
   written and as a partial specialization's substituted pattern), and the
   cv-qualified types around them }
-function CxtArgsKeyS(l: Integer): AnsiString; forward;
 function CxtTypeKeyS(t: Integer): AnsiString;
 var c: Integer; failed: Boolean;
 begin
