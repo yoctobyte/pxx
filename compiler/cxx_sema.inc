@@ -1761,6 +1761,66 @@ end;
 
 procedure CxsAssign(n: Integer); forward;
 
+{ argument-dependent lookup for an unqualified call f(args) ([basic.lookup.
+  argdep]): the namespaces of the class and enum arguments, joined to what
+  ordinary lookup found (d, -1 when nothing). -1 when it adds nothing, or
+  when ordinary lookup found something other than namespace-scope
+  functions (a member, a variable, a block-scope declaration). gcc's
+  add_vrange (vr, hstate) finds inchash::add_vrange through inchash::hash. }
+function CxsAdlCands(const name: AnsiString; args, d: Integer): Integer;
+var items: array of Integer; c, i, j, e, t, cls, s, base, added: Integer; dup: Boolean;
+
+  procedure Add(x: Integer; counts: Boolean);
+  var q: Integer;
+  begin
+    for q := 0 to c - 1 do if items[q] = x then Exit;
+    if c >= Length(items) then SetLength(items, c * 2 + 4);
+    items[c] := x;
+    Inc(c);
+    if counts then Inc(added);
+  end;
+
+begin
+  Result := -1;
+  c := 0; added := 0;
+  SetLength(items, 8);
+  if d >= 0 then
+  begin
+    base := CxsOverloadSet(d);
+    if CtListLen(base) = 0 then Exit;
+    for i := 0 to CtListLen(base) - 1 do
+    begin
+      e := CtListAt(base, i);
+      if (CxsMemberScopeClass(e) >= 0) or (CtDScope[e] < 0) or
+         ((CtSKind[CtDScope[e]] <> cskNamespace) and (CtSKind[CtDScope[e]] <> cskTemplate)) then Exit;
+      Add(e, False);
+    end;
+  end;
+  for i := 0 to CtListLen(args) - 1 do
+  begin
+    t := CtNType[CtListAt(args, i)];
+    if t < 0 then Continue;
+    t := CtUnqual(t);
+    if CtTKind[t] in [ctkLRef, ctkRRef] then t := CtUnqual(CtTSub[t]);
+    while (t >= 0) and (CtTKind[t] in [ctkPtr, ctkArray]) do t := CtUnqual(CtTSub[t]);
+    if t < 0 then Continue;
+    cls := -1;
+    if CtTKind[t] = ctkEnum then cls := CtTDecl[t]
+    else cls := CxsClassOf(t);
+    if cls < 0 then Continue;
+    s := CtDScope[cls];
+    while (s >= 0) and (CtSKind[s] <> cskNamespace) do s := CtSParent[s];
+    if s < 0 then Continue;
+    e := CtLookupHere(s, name);
+    if e < 0 then Continue;
+    base := CxsOverloadSet(e);
+    for j := 0 to CtListLen(base) - 1 do Add(CtListAt(base, j), True);
+  end;
+  if added = 0 then Exit;
+  Result := CtList(c);
+  for i := 0 to c - 1 do CtListSet(Result, i, items[i]);
+end;
+
 procedure CxsCall(n: Integer);
 var callee, args, cands, f, obj, k, cls, ft, first, m: Integer; name: AnsiString;
 begin
@@ -1805,6 +1865,28 @@ begin
     k := CtNNext[k];
   end;
   args := CxsKids(n);
+  if (CtNKind[callee] = cnkName) and (CtNQual[callee] < 0) and (CtNType2[callee] < 0) and
+     (CtNTArgs[callee] < 0) and (Copy(CtNStr[callee], 1, 8) <> 'operator') then
+  begin
+    cands := CxsAdlCands(CtNStr[callee], args, CxsLookupFrom(CxsScope, CtNStr[callee], CtNTok[callee]));
+    if cands >= 0 then
+    begin
+      name := CtNStr[callee];
+      CxsPrepCands(cands);
+      f := CxsResolveOrDie(n, cands, args, -1, -1, name);
+      if f < 0 then Exit;   { a failed SFINAE probe }
+      CxsSetDone(callee);
+      CtNList[callee] := cands;
+      CtNDecl[n] := f;
+      CtNDecl[callee] := f;
+      CtNType[callee] := CtDType[f];
+      CtNCat[callee] := ccLvalue;
+      CxsMarkUsed(f);
+      CxsSetFromDeclared(n, CxsCallRet(f));
+      CxsCallArgs(n, f, 0);
+      Exit;
+    end;
+  end;
   if CtNKind[callee] = cnkName then
   begin
     CxsExpr(callee);
