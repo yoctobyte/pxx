@@ -601,12 +601,19 @@ REQUIRED_ON="USE_BB_CRYPT"
 #          ASH_OFF): the ash cases run scripts, not a terminal, so they do
 #          not exercise it; pixx's console shell does (2026-11-15).
 #   head/tail  FEATURE_FANCY_HEAD/TAIL -- -c, -q, -v and multiplier suffixes.
+#   md5sum/sha1sum/sha256sum/sha512sum/sha3sum  FEATURE_MD5_SHA1_SUM_CHECK --
+#          `-c FILE', checking a list of sums; without it -c is refused and
+#          pixx's package installs (which verify with `sha256sum -c') fail
+#          (2026-12-10).
 # --usage adds SHOW_USAGE + FEATURE_VERBOSE_USAGE: an applet's usage text,
 # which allnoconfig drops, so a refused invocation exits 1 SILENTLY (Nilix's
 # switch_root "NEW_ROOT must be a mountpoint" was invisible). Opt-in, for a
 # root-filesystem build, because it is size.
 for _pair in mount:FEATURE_MOUNT_FLAGS stat:FEATURE_STAT_FILESYSTEM stat:FEATURE_STAT_FORMAT sh:SH_IS_ASH dd:FEATURE_DD_IBS_OBS test:TEST1 test:TEST2 test:FEATURE_TEST_64 od:DESKTOP ping:FEATURE_FANCY_PING ping6:FEATURE_FANCY_PING \
-             head:FEATURE_FANCY_HEAD tail:FEATURE_FANCY_TAIL; do
+             head:FEATURE_FANCY_HEAD tail:FEATURE_FANCY_TAIL \
+             md5sum:FEATURE_MD5_SHA1_SUM_CHECK sha1sum:FEATURE_MD5_SHA1_SUM_CHECK \
+             sha256sum:FEATURE_MD5_SHA1_SUM_CHECK sha512sum:FEATURE_MD5_SHA1_SUM_CHECK \
+             sha3sum:FEATURE_MD5_SHA1_SUM_CHECK; do
   printf '%s\n' $APPLETS | grep -qx "${_pair%%:*}" && REQUIRED_ON="$REQUIRED_ON ${_pair#*:}"
 done
 # Knobs with a VALUE (NAME=VALUE), set the same way and checked the same way.
