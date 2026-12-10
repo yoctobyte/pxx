@@ -386,6 +386,43 @@ var m, c, rt, nb, cmp, sp: Integer; first, second, bestFirst, bestSecond: TCxoIc
     else if cmp = 0 then nb := nb + 1;
   end;
 
+  procedure ConvOf(c, depth: Integer);
+  var m, rt, sp, bl, q: Integer; first, second: TCxoIcs;
+  begin
+    if (c < 0) or (depth > 16) then Exit;
+    if depth > 0 then CxsPrepClass(c);
+    m := CxoMembers(c);
+    while m >= 0 do begin
+    if (CtDKind[m] = cdkFunc) and ((CtDFlags[m] and cdfConv) <> 0) and ((CtDFlags[m] and cdfExplicit) = 0)
+       and (CtDType[m] >= 0) then begin
+      CxoObjIcs(f, cat, m, first);
+      if first.Kind <> cxcNone then begin
+        rt := CtTSub[CtDType[m]];
+        if CtIsRef(rt) then CxoIcs(CtNonRef(rt), ccLvalue, -1, t, False, second)
+        else CxoIcs(rt, ccPrvalue, -1, t, False, second);
+        if second.Kind <> cxcNone then Offer(m, first, second);
+      end;
+    end
+    else if (CtDKind[m] = cdkTemplate) and CxoIsConvFnTemplate(m) then begin
+      { a conversion function template, deduced from the target type }
+      sp := CxoConvFnSpec(m, t);
+      if (sp >= 0) and (CtDKind[sp] = cdkFunc) and (CtDType[sp] >= 0) then begin
+        CxoObjIcs(f, cat, sp, first);
+        if first.Kind <> cxcNone then begin
+          rt := CtTSub[CtDType[sp]];
+          if CtIsRef(rt) then CxoIcs(CtNonRef(rt), ccLvalue, -1, t, False, second)
+          else CxoIcs(rt, ccPrvalue, -1, t, False, second);
+          if second.Kind <> cxcNone then Offer(sp, first, second);
+        end;
+      end;
+    end;
+    m := CtDNextInScope[m];
+    end;
+    bl := CtDBases[c];
+    for q := 0 to CtListLen(bl) - 1 do
+      ConvOf(CxoClassOf(CtUnqual(CtBType[CtListAt(bl, q)])), depth + 1);
+  end;
+
 begin
   CxoIcsClear(s);
   bestDecl := -1; nb := 0;
@@ -423,35 +460,10 @@ begin
     end;
     m := CtDNextInScope[m];
   end;
-  { conversion functions of f's class }
-  c := CxoClassOf(f);
-  m := CxoMembers(c);
-  while m >= 0 do begin
-    if (CtDKind[m] = cdkFunc) and ((CtDFlags[m] and cdfConv) <> 0) and ((CtDFlags[m] and cdfExplicit) = 0)
-       and (CtDType[m] >= 0) then begin
-      CxoObjIcs(f, cat, m, first);
-      if first.Kind <> cxcNone then begin
-        rt := CtTSub[CtDType[m]];
-        if CtIsRef(rt) then CxoIcs(CtNonRef(rt), ccLvalue, -1, t, False, second)
-        else CxoIcs(rt, ccPrvalue, -1, t, False, second);
-        if second.Kind <> cxcNone then Offer(m, first, second);
-      end;
-    end
-    else if (CtDKind[m] = cdkTemplate) and CxoIsConvFnTemplate(m) then begin
-      { a conversion function template, deduced from the target type }
-      sp := CxoConvFnSpec(m, t);
-      if (sp >= 0) and (CtDKind[sp] = cdkFunc) and (CtDType[sp] >= 0) then begin
-        CxoObjIcs(f, cat, sp, first);
-        if first.Kind <> cxcNone then begin
-          rt := CtTSub[CtDType[sp]];
-          if CtIsRef(rt) then CxoIcs(CtNonRef(rt), ccLvalue, -1, t, False, second)
-          else CxoIcs(rt, ccPrvalue, -1, t, False, second);
-          if second.Kind <> cxcNone then Offer(sp, first, second);
-        end;
-      end;
-    end;
-    m := CtDNextInScope[m];
-  end;
+  { conversion functions of f's class and its bases ([class.conv.fct]:
+    inherited like any member; gcc bitmap_view<T> converts to const_bitmap
+    through base_bitmap_view's operator, loop-iv IOR_REG_SET_HRS) }
+  ConvOf(CxoClassOf(f), 0);
   if bestDecl < 0 then Exit;
   { a deleted function still wins and makes the call ill-formed later }
   s := bestSecond;
