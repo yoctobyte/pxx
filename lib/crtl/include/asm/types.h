@@ -26,7 +26,9 @@ typedef int16_t  __s16;
 typedef uint16_t __u16;
 typedef int32_t  __s32;
 typedef uint32_t __u32;
-typedef int64_t  __s64;
-typedef uint64_t __u64;
+/* long long on every arch, as Linux's asm-generic/int-ll64.h: e2fsprogs'
+   ext2_types.h redeclares them so (int64_t is long on LP64) */
+typedef signed long long   __s64;
+typedef unsigned long long __u64;
 
 #endif

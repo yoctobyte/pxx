@@ -24434,6 +24434,9 @@ test-core: $(COMPILER)
 	# a function name in parentheses (and casts) initialising a fn-pointer global
 	./$(COMPILER) test/c_fnptr_paren_name_init.c $(TESTTMP)/c_fnptr_paren_name_init26
 	$(TESTTMP)/c_fnptr_paren_name_init26; tools/expect_same.sh c_fnptr_paren_name_init-rc "$$?" "42"
+	# <asm/types.h> __s64/__u64 are long long, as Linux (e2fsprogs redeclares them)
+	./$(COMPILER) test/c_asm_types_s64_ll.c $(TESTTMP)/c_asm_types_s64_ll26
+	$(TESTTMP)/c_asm_types_s64_ll26; tools/expect_same.sh c_asm_types_s64_ll-rc "$$?" "42"
 	./$(COMPILER) test/cdesignated_enum_index_unsized_b375.c $(TESTTMP)/cdesignated_enum_index_unsized_b37526
 	$(TESTTMP)/cdesignated_enum_index_unsized_b37526; tools/expect_same.sh cdesignated_enum_index_unsized_b37526-rc "$$?" "42"
 	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/cprintf_exact_digits_b376.c $(TESTTMP)/cprintf_exact_digits_b37626
