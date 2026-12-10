@@ -794,6 +794,13 @@ begin
   Result := -1;
   if pt < 0 then Exit;
   pt := CtUnqual(CtNonRef(pt));
+  { a pointer to member function: the member-pointer type itself
+    (CxsAddrOfOverload picks among non-static members for it) }
+  if (CtTKind[pt] = ctkMemPtr) and (CtTSub[pt] >= 0) and (CtTKind[CtUnqual(CtTSub[pt])] = ctkFunc) then
+  begin
+    Result := pt;
+    Exit;
+  end;
   if CtTKind[pt] = ctkPtr then pt := CtUnqual(CtTSub[pt]);
   if CtTKind[pt] = ctkFunc then Result := pt;
 end;
@@ -897,7 +904,8 @@ begin
     k := r * CxoCandW + 1 + i;
     if i - first < np then begin
       pt := CtListAt(CxoParams(d), i - first);
-      if (CtNType[n] < 0) and (CtNKind[n] = cnkName) and (CtNList[n] >= 0) then begin
+      if (CtNType[n] < 0) and (CtNList[n] >= 0) and
+         ((CtNKind[n] = cnkName) or ((CtNKind[n] = cnkUnary) and (CtNOp[n] = '&'))) then begin
         { an overload set: viable, as an exact match, when it has a member
           of the function type the parameter points or refers to }
         CxoIcsClear(CxoCandIcs[k]);

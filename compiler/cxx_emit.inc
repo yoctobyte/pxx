@@ -1024,9 +1024,36 @@ begin
   end;
 end;
 
+{ a const static data member with an initializer, of integral or enum type,
+  named by n: its value, folded (it may have no definition to link to).
+  Not a pointer or a floating type: gcc tree-ssa-threadedge.cc's
+  `const basic_block jt_state::BB_MARKER = (basic_block) -1;` became the
+  integer -1, and bound to safe_push's const reference, `&((-1))`, which the
+  C stage cannot lower (IR_UNSUPPORTED kind 6) }
+function CxgConstValue(n: Integer; var s: AnsiString): Boolean; forward;
+function CxgFoldedConstMember(n: Integer; var s: AnsiString): Boolean;
+var d, u, bits: Integer; sg: Boolean;
+begin
+  Result := False;
+  if (n < 0) or (CtNKind[n] <> cnkName) then Exit;
+  d := CtNDecl[n];
+  if (d < 0) or (CtDKind[d] <> cdkVar) or (CxsMemberScopeClass(d) < 0) or (CtDBody[d] < 0) or
+     (CtDType[d] < 0) or ((CtTCv[CtDType[d]] and CtCvConst) = 0) then Exit;
+  u := CtUnqual(CtDType[d]);
+  if not ((CtTKind[u] = ctkBuiltin) or (CtTKind[u] = ctkEnum)) or not CxeIntInfo(u, bits, sg) then Exit;
+  Result := CxgConstValue(n, s);
+end;
+
 function CxgAddr(n: Integer): AnsiString;
 var tmp, s: AnsiString;
 begin
+  { a folded constant bound to a reference: a temporary holding its value }
+  if CxgFoldedConstMember(n, s) then
+  begin
+    tmp := CxgNewTemp(CtUnqual(CtNonRef(CtNType[n])));
+    Result := '(' + tmp + ' = ' + s + ', &' + tmp + ')';
+    Exit;
+  end;
   if (CtNKind[n] = cnkUnary) and (CtNOp[n] = '*') then
   begin
     Result := CxgExpr(CtNA[n]);
@@ -1656,8 +1683,7 @@ begin
             end;
           cdkVar, cdkParam:
             begin
-              if (CtDKind[d] = cdkVar) and (CxsMemberScopeClass(d) >= 0) and (CtDBody[d] >= 0) and
-                 ((CtTCv[CtDType[d]] and CtCvConst) <> 0) and CxgConstValue(n, s) then
+              if CxgFoldedConstMember(n, s) then
               begin
                 Result := s;
                 Exit;

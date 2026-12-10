@@ -1552,6 +1552,7 @@ begin
   if t < 0 then Exit;
   if (CtTKind[t] = ctkPtr) or CtIsRef(t) then t := CtTSub[t];
   t := CxsResolveT(CtUnqual(t));   { first: it may make types, growing CtTKind }
+  if (CtTKind[t] = ctkMemPtr) and (CtTSub[t] >= 0) then t := CxsResolveT(CtUnqual(CtTSub[t]));
   Result := CtTKind[t] = ctkFunc;
 end;
 
@@ -1576,10 +1577,16 @@ end;
   wins; else the one template that deduces to ft. -1 when none or more than
   one fits. Overload resolution asks this through CxoAddrOfHook. }
 function CxsAddrOfOverload(n, ft: Integer): Integer;
-var l, i, d, f, targs, spec, nt, nf: Integer;
+var l, i, d, f, targs, spec, nt, nf: Integer; mem: Boolean;
 begin
   Result := -1;
   if (n < 0) or (ft < 0) then Exit;
+  { a pointer to member function (`&state::add_equal_cond` to a
+    `void (state::*)(value *, value *)` parameter, gcc sym-exec-state.cc):
+    the non-static members of that function type }
+  ft := CxsResolveT(CtUnqual(ft));
+  mem := (CtTKind[ft] = ctkMemPtr) and (CtTSub[ft] >= 0);
+  if mem then ft := CtTSub[ft];
   if CtTKind[ft] = ctkPtr then ft := CtTSub[ft];
   if CtIsRef(ft) then ft := CtTSub[ft];
   ft := CxsResolveT(CtUnqual(ft));
@@ -1590,7 +1597,7 @@ begin
   for i := 0 to CtListLen(l) - 1 do
   begin
     d := CxsTarget(CtListAt(l, i));
-    if (CtDKind[d] = cdkFunc) and not CxsIsNonStaticMember(d) and
+    if (CtDKind[d] = cdkFunc) and (CxsIsNonStaticMember(d) = mem) and
        CxsSameFuncType(CxsResolveT(CtDType[d]), ft) then
     begin
       Inc(nf); f := d;
@@ -1625,6 +1632,18 @@ begin
     CtNDecl[n] := f;
     CtNType[n] := CtDType[f];
     CtNCat[n] := ccLvalue;
+    CxsMarkUsed(f);
+  end
+  else if (CtNKind[n] = cnkUnary) and (CtNOp[n] = '&') and (CtNType[n] < 0) and (CtNList[n] >= 0) and
+          CxsIsFuncTarget(t) then
+  begin
+    { &C::f of an overload set to a pointer to member function }
+    f := CxsAddrOfOverload(n, t);
+    if f < 0 then begin CxsError(n, 'no member function in the overload set fits ' + CtTypeStr(t)); Exit; end;
+    CtNDecl[n] := f;
+    CtNDecl[CtNA[n]] := f;
+    CtNType[n] := CtTyMemPtr(CxsResolveT(CtDType[f]), CtTyClass(CxsMemberScopeClass(f)));
+    CtNCat[n] := ccPrvalue;
     CxsMarkUsed(f);
   end;
   src := CtNType[n];
@@ -2524,8 +2543,12 @@ begin
     d := CtNDecl[a];
     if (d >= 0) and (CtDKind[d] = cdkFunc) and (CtListLen(CtNList[a]) > 1) then
     begin
-      { an overload set: not yet (the target type would pick one) }
-      CxsError(n, 'a pointer to an overloaded member function is not supported yet');
+      { an overload set: untyped until its target type picks one
+        (CxsConvert, overload resolution through CxoAddrOfHook) }
+      CtNList[n] := CtNList[a];
+      CtNType[n] := -1;
+      CtNDecl[n] := -1;
+      CtNCat[n] := ccPrvalue;
       Exit;
     end;
     if (d >= 0) and CxsIsNonStaticMember(d) and not ((CtDFlags[d] and cdfCtor) <> 0) then
@@ -3674,6 +3697,18 @@ begin
         CxsExpr(CtNA[n]);
         CxsDecay(CtNA[n]);
         t := CtUnqual(CtNType[CtNA[n]]);
+        { a class operand: through its conversion function to a pointer
+          ([expr.delete]/1; gcc tree-vect-loop.cc `delete first_loop_vinfo`,
+          an opt_pointer_wrapper with `operator T ()`) }
+        if CxsIsClassT(t) then
+        begin
+          k := CxsConvFn(CtTDecl[t], -1, 0);
+          if (k >= 0) and CxsIsPtr(CtUnqual(CtNonRef(CtTSub[CtDType[k]]))) then
+          begin
+            CxsConvertArg(CtNA[n], CtNonRef(CtTSub[CtDType[k]]), cxcUser, k);
+            t := CtUnqual(CtNType[CtNA[n]]);
+          end;
+        end;
         if not CxsIsPtr(t) then begin CxsError(n, 'delete of a non-pointer'); Exit; end;
         CtNType[n] := CtTBuiltin[ctbVoid];
         CtNCat[n] := ccPrvalue;
