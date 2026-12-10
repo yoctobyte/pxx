@@ -87,9 +87,13 @@ function CxgArrDtor(cls: Integer): AnsiString; forward;
 function CxgInitElem(e: Integer; const addr: AnsiString): AnsiString; forward;
 function CxgVptrStores(cls: Integer; const thisp: AnsiString): AnsiString; forward;
 
+{ appended in place: `CxgBody := CxgBody + ...` copied the whole function
+  body for every line, and a long function (gcc's cfgexpand.cc) took GBs }
 procedure CxgLine(const s: AnsiString);
 begin
-  CxgBody := CxgBody + CxgIndent + s + #10;
+  AppendString(CxgBody, CxgIndent);
+  AppendString(CxgBody, s);
+  AppendChar(CxgBody, #10);
 end;
 
 function CxgNL: AnsiString;
@@ -230,10 +234,10 @@ end;
 procedure CxgNeedMfp;
 begin
   if CxgProtoSeen('struct cxmfp') then Exit;
-  CxgTypes := CxgTypes + 'struct cxmfp { long p; long a; };' + #10 +
+  AppendString(CxgTypes, 'struct cxmfp { long p; long a; };' + #10 +
     'static struct cxmfp cxmfp_make (long p, long a) { struct cxmfp r; r.p = p; r.a = a; return r; }' + #10 +
     'static int cxmfp_nn (struct cxmfp x) { return x.p != 0 || (x.a & 1); }' + #10 +
-    'static int cxmfp_eq (struct cxmfp x, struct cxmfp y) { return (!cxmfp_nn (x) && !cxmfp_nn (y)) || (x.p == y.p && x.a == y.a); }' + #10;
+    'static int cxmfp_eq (struct cxmfp x, struct cxmfp y) { return (!cxmfp_nn (x) && !cxmfp_nn (y)) || (x.p == y.p && x.a == y.a); }' + #10);
 end;
 
 function CxgDeclarator(t: Integer; const inner: AnsiString): AnsiString;
@@ -277,7 +281,7 @@ begin
           if not CxgProtoSeen('typedef ' + s) then
           begin
             CxgNeedType(l, True);
-            CxgTypes := CxgTypes + 'typedef ' + CxgDeclarator(l, s) + ';' + #10;
+            AppendString(CxgTypes, 'typedef ' + CxgDeclarator(l, s) + ';' + #10);
           end;
           Result := s + ' *' + inner;
         end
@@ -479,7 +483,7 @@ begin
     end;
     if CtDIVal[cls] > cur then s := s + '  char cxtail[' + CtIntS(CtDIVal[cls] - cur) + '];' + #10;
     s := s + '} __attribute__((packed, aligned(' + CtIntS(CtDAlign[cls]) + ')));' + #10;
-    CxgTypes := CxgTypes + s;
+    AppendString(CxgTypes, s);
     CxgStructDone[cls] := 2;
     Exit;
   end;
@@ -501,7 +505,7 @@ begin
     end;
   end;
   s := s + '};' + #10;
-  CxgTypes := CxgTypes + s;
+  AppendString(CxgTypes, s);
   CxgStructDone[cls] := 2;
 end;
 
@@ -526,7 +530,7 @@ begin
   Result := 't' + CtIntS(CxgTempN);
   Inc(CxgTempN);
   CxgNeedType(t, True);
-  CxgTemps := CxgTemps + '  ' + CxgDeclarator(t, Result) + ';' + #10;
+  AppendString(CxgTemps, '  ' + CxgDeclarator(t, Result) + ';' + #10);
 end;
 
 { the offset of base class toCls inside class from (non-virtual paths) }
@@ -963,7 +967,7 @@ begin
       CxgProtos := CxgProtos + CxgStorage(d) + CxgVttSig(CxgSignature(d, nm, False)) + ';' + #10
     else
       CxgProtos := CxgProtos + CxgStorage(d) + CxgSignature(d, nm, False) + ';' + #10;
-    CxgProtos := CxgProtos + '# 1 "' + CxFiles[0] + '"' + #10;
+    AppendString(CxgProtos, '# 1 "' + CxFiles[0] + '"' + #10);
     Exit;
   end;
   if CxgTakesVtt(d, variant) then
@@ -1896,7 +1900,7 @@ begin
       s := Copy(s, 1, Length(s) - 1);   { the compound literal's closing paren }
     end
     else s := ' = ' + CxgExpr(i);
-    CxgGlobals := CxgGlobals + 'static ' + CxgDeclarator(t, nm) + s + ';' + #10;
+    AppendString(CxgGlobals, 'static ' + CxgDeclarator(t, nm) + s + ';' + #10);
     Exit;
   end;
   if (d = CxgNrvo) and (d >= 0) then
@@ -2303,7 +2307,7 @@ var
 procedure CxgStdExtern(const decl, key: AnsiString);
 begin
   if CxgProtoSeen(key) then Exit;
-  CxgProtos := CxgProtos + '# 1 "stdc++.h"' + #10 + decl + #10 + '# 1 "' + CxFiles[0] + '"' + #10;
+  AppendString(CxgProtos, '# 1 "stdc++.h"' + #10 + decl + #10 + '# 1 "' + CxFiles[0] + '"' + #10);
 end;
 
 { the class among cls and its bases whose typeinfo symbol is sym }
@@ -2362,7 +2366,7 @@ begin
   sym := CxbTypeinfoSymbol(CtTyClass(cls));
   Result := sym;
   if Pos(';' + sym + ';', CxgTiSeen) > 0 then Exit;
-  CxgTiSeen := CxgTiSeen + ';' + sym + ';';
+  AppendString(CxgTiSeen, ';' + sym + ';');
   if CxgVtExternal(cls) then
   begin
     CxgStdExtern('extern char ' + sym + '[];', sym);
@@ -2372,22 +2376,22 @@ begin
   n := CtListLen(bl);
   for i := 0 to n - 1 do CxgTypeinfo(CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])]);
   nm := '_ZTS' + Copy(sym, 5, MaxInt);
-  CxgGlobals := CxgGlobals + 'static char ' + nm + '[] = ' + CxgStrLit(Copy(sym, 5, MaxInt)) + ';' + #10;
+  AppendString(CxgGlobals, 'static char ' + nm + '[] = ' + CxgStrLit(Copy(sym, 5, MaxInt)) + ';' + #10);
   virt := False;
   for i := 0 to n - 1 do if CtBVirtual[CtListAt(bl, i)] then virt := True;
   if n = 0 then
   begin
     CxgStdExtern('extern void *_ZTVN10__cxxabiv117__class_type_infoE[];', 'ti-class');
-    CxgGlobals := CxgGlobals + 'static struct { void *vp; char *name; } ' + sym +
-      ' = { &_ZTVN10__cxxabiv117__class_type_infoE[2], ' + nm + ' };' + #10;
+    AppendString(CxgGlobals, 'static struct { void *vp; char *name; } ' + sym +
+      ' = { &_ZTVN10__cxxabiv117__class_type_infoE[2], ' + nm + ' };' + #10);
   end
   else if (n = 1) and not virt and (CtBAccess[CtListAt(bl, 0)] = ctaPublic) and
           (CtBOffset[CtListAt(bl, 0)] = 0) then
   begin
     CxgStdExtern('extern void *_ZTVN10__cxxabiv120__si_class_type_infoE[];', 'ti-si');
-    CxgGlobals := CxgGlobals + 'static struct { void *vp; char *name; void *base; } ' + sym +
+    AppendString(CxgGlobals, 'static struct { void *vp; char *name; void *base; } ' + sym +
       ' = { &_ZTVN10__cxxabiv120__si_class_type_infoE[2], ' + nm + ', &' +
-      CxbTypeinfoSymbol(CtTyClass(CtTDecl[CtUnqual(CtBType[CtListAt(bl, 0)])])) + ' };' + #10;
+      CxbTypeinfoSymbol(CtTyClass(CtTDecl[CtUnqual(CtBType[CtListAt(bl, 0)])])) + ' };' + #10);
   end
   else
   begin
@@ -2403,9 +2407,9 @@ begin
       if body <> '' then body := body + ', ';
       body := body + '{ &' + CxbTypeinfoSymbol(CtTyClass(bc)) + ', ' + CtIntS(flags) + 'L }';
     end;
-    CxgGlobals := CxgGlobals + 'static struct { void *vp; char *name; unsigned int flags; unsigned int n; ' +
+    AppendString(CxgGlobals, 'static struct { void *vp; char *name; unsigned int flags; unsigned int n; ' +
       'struct { void *ti; long of; } b[' + CtIntS(n) + ']; } ' + sym +
-      ' = { &_ZTVN10__cxxabiv121__vmi_class_type_infoE[2], ' + nm + ', 0, ' + CtIntS(n) + ', { ' + body + ' } };' + #10;
+      ' = { &_ZTVN10__cxxabiv121__vmi_class_type_infoE[2], ' + nm + ', 0, ' + CtIntS(n) + ', { ' + body + ' } };' + #10);
   end;
 end;
 
@@ -2496,9 +2500,9 @@ begin
     if variant = '0' then
     begin
       CxgNeedProto(d, '1');
-      CxgProtos := CxgProtos + 'static void ' + sym + '(void *this);' + #10;
-      CxgFuncs := CxgFuncs + 'static void ' + sym + '(void *this)' + #10 + '{' + #10 + '  ' +
-                  CxgFnName(d, '1') + '(this);' + #10 + '  _ZdlPv(this);' + #10 + '}' + #10;
+      AppendString(CxgProtos, 'static void ' + sym + '(void *this);' + #10);
+      AppendString(CxgFuncs, 'static void ' + sym + '(void *this)' + #10 + '{' + #10 + '  ' +
+                  CxgFnName(d, '1') + '(this);' + #10 + '  _ZdlPv(this);' + #10 + '}' + #10);
     end
     else
       CxgNeedProto(d, variant);
@@ -2508,11 +2512,11 @@ begin
   if c >= 0 then
   begin
     CxgNeedProto(-c - 2, 'D');
-    CxgProtos := CxgProtos + 'static void ' + sym + '(void *this);' + #10;
-    CxgFuncs := CxgFuncs + 'static void ' + sym + '(void *this)' + #10 + '{' + #10 + '  cximpl_dtor_' +
-                CxgTag(c) + '(this);' + #10;
+    AppendString(CxgProtos, 'static void ' + sym + '(void *this);' + #10);
+    AppendString(CxgFuncs, 'static void ' + sym + '(void *this)' + #10 + '{' + #10 + '  cximpl_dtor_' +
+                CxgTag(c) + '(this);' + #10);
     if variant = '0' then CxgFuncs := CxgFuncs + '  _ZdlPv(this);' + #10;
-    CxgFuncs := CxgFuncs + '}' + #10;
+    AppendString(CxgFuncs, '}' + #10);
     Exit;
   end;
   if (Copy(sym, 1, 4) = '_ZTh') or (Copy(sym, 1, 4) = '_ZTv') then
@@ -2555,15 +2559,15 @@ begin
       c := CxgImplDtorClass(cls, target, variant, 0);
       if c < 0 then
       begin
-        CxgProtos := CxgProtos + '/* thunk ' + sym + ': target not found */' + #10;
+        AppendString(CxgProtos, '/* thunk ' + sym + ': target not found */' + #10);
         Exit;
       end;
     end;
     if (d < 0) or CxgIsDtor(d) then
     begin
-      CxgProtos := CxgProtos + 'static void ' + sym + '(void *this);' + #10;
-      CxgFuncs := CxgFuncs + 'static void ' + sym + '(void *this)' + #10 + '{' + #10 + '  ' + target +
-                  '(' + athis + ');' + #10 + '}' + #10;
+      AppendString(CxgProtos, 'static void ' + sym + '(void *this);' + #10);
+      AppendString(CxgFuncs, 'static void ' + sym + '(void *this)' + #10 + '{' + #10 + '  ' + target +
+                  '(' + athis + ');' + #10 + '}' + #10);
       Exit;
     end;
     args := '(void *)' + athis;
@@ -2577,12 +2581,12 @@ begin
       end;
     end;
     if CxsIsVoid(CtTSub[CtDType[d]]) then ret := '  ' else ret := '  return ';
-    CxgProtos := CxgProtos + 'static ' + CxgSignature(d, sym, False) + ';' + #10;
-    CxgFuncs := CxgFuncs + 'static ' + CxgSignature(d, sym, True) + #10 + '{' + #10 + ret +
-                CxgFnName(d, variant) + '(' + args + ');' + #10 + '}' + #10;
+    AppendString(CxgProtos, 'static ' + CxgSignature(d, sym, False) + ';' + #10);
+    AppendString(CxgFuncs, 'static ' + CxgSignature(d, sym, True) + #10 + '{' + #10 + ret +
+                CxgFnName(d, variant) + '(' + args + ');' + #10 + '}' + #10);
     Exit;
   end;
-  CxgProtos := CxgProtos + '/* vtable entry ' + sym + ' not found */' + #10;
+  AppendString(CxgProtos, '/* vtable entry ' + sym + ' not found */' + #10);
 end;
 
 { the vtable group of cls, written once; its symbol }
@@ -2591,7 +2595,7 @@ var ents: array of AnsiString; n, i: Integer; e, body: AnsiString;
 begin
   Result := CxbVtableSymbol(cls);
   if Pos(';' + Result + ';', CxgVtSeen) > 0 then Exit;
-  CxgVtSeen := CxgVtSeen + ';' + Result + ';';
+  AppendString(CxgVtSeen, ';' + Result + ';');
   if CxgVtExternal(cls) then
   begin
     CxgStdExtern('extern void *' + Result + '[];', Result);
@@ -2627,7 +2631,7 @@ begin
       body := body + '(void *)' + e;
     end;
   end;
-  CxgGlobals := CxgGlobals + 'static void *' + Result + '[' + CtIntS(n) + '] = { ' + body + ' };' + #10;
+  AppendString(CxgGlobals, 'static void *' + Result + '[' + CtIntS(n) + '] = { ' + body + ' };' + #10);
 end;
 
 { point every vptr of a cls object at thisp to cls's vtable group }
@@ -2725,7 +2729,7 @@ var ents: array of AnsiString; n, i: Integer; e, body: AnsiString;
 begin
   Result := CxbCtorVtableSymbol(cls, off, base);
   if Pos(';' + Result + ';', CxgVtSeen) > 0 then Exit;
-  CxgVtSeen := CxgVtSeen + ';' + Result + ';';
+  AppendString(CxgVtSeen, ';' + Result + ';');
   if CxgVtExternal(cls) then
   begin
     CxgStdExtern('extern void *' + Result + '[];', Result);
@@ -2762,7 +2766,7 @@ begin
       body := body + '(void *)' + e;
     end;
   end;
-  CxgGlobals := CxgGlobals + 'static void *' + Result + '[' + CtIntS(n) + '] = { ' + body + ' };' + #10;
+  AppendString(CxgGlobals, 'static void *' + Result + '[' + CtIntS(n) + '] = { ' + body + ' };' + #10);
 end;
 
 { cls's VTT, written once (with the vtable groups it points into); its symbol }
@@ -2771,7 +2775,7 @@ var ents: array of AnsiString; cc, co: array of Integer; n, m, i: Integer; body:
 begin
   Result := CxbVTTSymbol(cls);
   if Pos(';' + Result + ';', CxgVtSeen) > 0 then Exit;
-  CxgVtSeen := CxgVtSeen + ';' + Result + ';';
+  AppendString(CxgVtSeen, ';' + Result + ';');
   if CxgVtExternal(cls) then
   begin
     CxgStdExtern('extern void *' + Result + '[];', Result);
@@ -2793,7 +2797,7 @@ begin
     if body <> '' then body := body + ', ';
     body := body + CxgTTEntry(ents[i]);
   end;
-  CxgGlobals := CxgGlobals + 'static void *' + Result + '[' + CtIntS(n) + '] = { ' + body + ' };' + #10;
+  AppendString(CxgGlobals, 'static void *' + Result + '[' + CtIntS(n) + '] = { ' + body + ' };' + #10);
 end;
 
 { the index in cls's VTT of the sub-VTT for its base subobject bc at off; -1 if none }
@@ -2925,13 +2929,13 @@ begin
   Result := 'cximpl_ctor2_' + CxgTag(cls);
   if CxgProtoSeen(Result) then Exit;
   CxgNeedStruct(cls);
-  CxgProtos := CxgProtos + 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'this, void **vtt);' + #10;
+  AppendString(CxgProtos, 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'this, void **vtt);' + #10);
   saveTemps := CxgTemps; saveBody := CxgBody; saveN := CxgTempN;
   CxgTemps := ''; CxgTempN := 0;
   CxgCtorMode := 2;
   pro := CxgCtorPrologue(-cls - 2, -1);
-  CxgFuncs := CxgFuncs + 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'this, void **vtt)' + #10 + '{' + #10 +
-              CxgTemps + pro + '}' + #10;
+  AppendString(CxgFuncs, 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'this, void **vtt)' + #10 + '{' + #10 +
+              CxgTemps + pro + '}' + #10);
   CxgTemps := saveTemps; CxgBody := saveBody; CxgTempN := saveN;
 end;
 
@@ -2958,14 +2962,14 @@ begin
   Result := 'cximpl_actor_' + CxgTag(cls);
   if CxgProtoSeen(Result) then Exit;
   CxgNeedStruct(cls);
-  CxgProtos := CxgProtos + 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'p, long i, long n);' + #10;
+  AppendString(CxgProtos, 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'p, long i, long n);' + #10);
   saveTemps := CxgTemps; saveBody := CxgBody; saveN := CxgTempN;
   CxgTemps := ''; CxgTempN := 0;
   init := CxgDefaultInit(cls, 'p + i');
   temps := CxgTemps;
   CxgTemps := saveTemps; CxgBody := saveBody; CxgTempN := saveN;
-  CxgFuncs := CxgFuncs + 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'p, long i, long n)' + #10 + '{' + #10 +
-              temps + '  for (; i < n; i++) ' + init + ';' + #10 + '}' + #10;
+  AppendString(CxgFuncs, 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'p, long i, long n)' + #10 + '{' + #10 +
+              temps + '  for (; i < n; i++) ' + init + ';' + #10 + '}' + #10);
 end;
 
 { void cximpl_adtor_T(T *p, long n): destroy p[n-1] down to p[0] }
@@ -2975,11 +2979,11 @@ begin
   Result := 'cximpl_adtor_' + CxgTag(cls);
   if CxgProtoSeen(Result) then Exit;
   CxgNeedStruct(cls);
-  CxgProtos := CxgProtos + 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'p, long n);' + #10;
+  AppendString(CxgProtos, 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'p, long n);' + #10);
   { the call first: it may append the implicit destructor to CxgFuncs }
   call := CxgDtorCall(cls, 'p + n');
-  CxgFuncs := CxgFuncs + 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'p, long n)' + #10 + '{' + #10 +
-              '  while (n > 0) { n--; ' + call + '; }' + #10 + '}' + #10;
+  AppendString(CxgFuncs, 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'p, long n)' + #10 + '{' + #10 +
+              '  while (n > 0) { n--; ' + call + '; }' + #10 + '}' + #10);
 end;
 
 { initialize one array element at addr from initializer node e }
@@ -3093,7 +3097,7 @@ begin
   if CxgProtoSeen(Result) then Exit;
   CxgNeedStruct(cls);
   ft := '(' + CxgClassPtrT(cls) + 'this, ' + CxgClassPtrT(cls) + 'src)';
-  CxgProtos := CxgProtos + 'static ' + CxgClassPtrT(cls) + Result + ft + ';' + #10;
+  AppendString(CxgProtos, 'static ' + CxgClassPtrT(cls) + Result + ft + ';' + #10);
   body := '';
   bl := CtDBases[cls];
   for i := 0 to CtListLen(bl) - 1 do
@@ -3138,8 +3142,8 @@ begin
       d := CtDNextInScope[d];
     end;
   end;
-  CxgFuncs := CxgFuncs + 'static ' + CxgClassPtrT(cls) + Result + ft + #10 + '{' + #10 + body +
-              '  return this;' + #10 + '}' + #10;
+  AppendString(CxgFuncs, 'static ' + CxgClassPtrT(cls) + Result + ft + #10 + '{' + #10 + body +
+              '  return this;' + #10 + '}' + #10);
 end;
 
 { a defaulted copy or move constructor or assignment, needed as symbol
@@ -3166,25 +3170,25 @@ begin
   ft := '(' + CxgClassPtrT(cls) + 'this, ' + CxgClassPtrT(cls) + 'src)';
   if ctor then
   begin
-    CxgProtos := CxgProtos + 'static void ' + nm + ft + ';' + #10;
+    AppendString(CxgProtos, 'static void ' + nm + ft + ';' + #10);
     if CxsNontrivialCopy(cls, 0) then
     begin
       { the helper first: making it appends to CxgFuncs }
       helper := CxgImplCopyM(cls, move);
-      CxgFuncs := CxgFuncs + 'static void ' + nm + ft + #10 + '{' + #10 + '  ' +
-                  helper + '(this, src);' + #10 + '}' + #10;
+      AppendString(CxgFuncs, 'static void ' + nm + ft + #10 + '{' + #10 + '  ' +
+                  helper + '(this, src);' + #10 + '}' + #10);
     end
     else
-      CxgFuncs := CxgFuncs + 'static void ' + nm + ft + #10 + '{' + #10 +
-                  '  __builtin_memcpy(this, src, sizeof(*this));' + #10 + '}' + #10;
+      AppendString(CxgFuncs, 'static void ' + nm + ft + #10 + '{' + #10 +
+                  '  __builtin_memcpy(this, src, sizeof(*this));' + #10 + '}' + #10);
   end
   else
   begin
-    CxgProtos := CxgProtos + 'static ' + CxgClassPtrT(cls) + nm + ft + ';' + #10;
+    AppendString(CxgProtos, 'static ' + CxgClassPtrT(cls) + nm + ft + ';' + #10);
     { memberwise: the implicit assignment of cls's own bases and members }
     helper := CxgImplAssign(cls, move);
-    CxgFuncs := CxgFuncs + 'static ' + CxgClassPtrT(cls) + nm + ft + #10 + '{' + #10 + '  return ' +
-                helper + '(this, src);' + #10 + '}' + #10;
+    AppendString(CxgFuncs, 'static ' + CxgClassPtrT(cls) + nm + ft + #10 + '{' + #10 + '  return ' +
+                helper + '(this, src);' + #10 + '}' + #10);
   end;
 end;
 
@@ -3220,7 +3224,7 @@ begin
   if CxgProtoSeen(Result) then Exit;
   CxgNeedStruct(cls);
   ft := '(' + CxgClassPtrT(cls) + 'this, ' + CxgClassPtrT(cls) + 'src)';
-  CxgProtos := CxgProtos + 'static void ' + Result + ft + ';' + #10;
+  AppendString(CxgProtos, 'static void ' + Result + ft + ';' + #10);
   body := '';
   bl := CtDBases[cls];
   for i := 0 to CtListLen(bl) - 1 do
@@ -3268,7 +3272,7 @@ begin
   saveTemps := CxgTemps;
   if CxbHasVptr(cls) then body := body + CxgVptrStores(cls, 'this');
   CxgTemps := saveTemps;
-  CxgFuncs := CxgFuncs + 'static void ' + Result + ft + #10 + '{' + #10 + body + '}' + #10;
+  AppendString(CxgFuncs, 'static void ' + Result + ft + #10 + '{' + #10 + body + '}' + #10);
 end;
 
 { default initialization of a cls object at addr }
@@ -3285,12 +3289,12 @@ begin
   Result := nm + '(' + addr + ')';
   if CxgProtoSeen(nm) then Exit;
   CxgNeedStruct(cls);
-  CxgProtos := CxgProtos + 'static void ' + nm + '(' + CxgClassPtrT(cls) + 'this);' + #10;
+  AppendString(CxgProtos, 'static void ' + nm + '(' + CxgClassPtrT(cls) + 'this);' + #10);
   saveTemps := CxgTemps; saveBody := CxgBody; saveN := CxgTempN;
   CxgTemps := ''; CxgTempN := 0;
   pro := CxgCtorPrologue(-cls - 2, -1);
-  CxgFuncs := CxgFuncs + 'static void ' + nm + '(' + CxgClassPtrT(cls) + 'this)' + #10 + '{' + #10 +
-              CxgTemps + pro + '}' + #10;
+  AppendString(CxgFuncs, 'static void ' + nm + '(' + CxgClassPtrT(cls) + 'this)' + #10 + '{' + #10 +
+              CxgTemps + pro + '}' + #10);
   CxgTemps := saveTemps; CxgBody := saveBody; CxgTempN := saveN;
 end;
 
@@ -3524,13 +3528,13 @@ begin
   Result := 'cximpl_dtor2_' + CxgTag(cls);
   if CxgProtoSeen(Result) then Exit;
   CxgNeedStruct(cls);
-  CxgProtos := CxgProtos + 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'this, void **vtt);' + #10;
+  AppendString(CxgProtos, 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'this, void **vtt);' + #10);
   saveBody := CxgBody;
   CxgCtorMode := 2;
   epi := CxgDtorEpilogue(cls);
   CxgBody := saveBody;
-  CxgFuncs := CxgFuncs + 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'this, void **vtt)' + #10 + '{' + #10 +
-              epi + '}' + #10;
+  AppendString(CxgFuncs, 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'this, void **vtt)' + #10 + '{' + #10 +
+              epi + '}' + #10);
 end;
 
 { an implicit destructor: members and bases }
@@ -3538,12 +3542,12 @@ procedure CxgImplDtor(cls: Integer);
 var s, saveBody: AnsiString;
 begin
   CxgNeedStruct(cls);
-  CxgProtos := CxgProtos + 'static void cximpl_dtor_' + CxgTag(cls) + '(struct ' + CxgTag(cls) + ' *this);' + #10;
+  AppendString(CxgProtos, 'static void cximpl_dtor_' + CxgTag(cls) + '(struct ' + CxgTag(cls) + ' *this);' + #10);
   s := 'static void cximpl_dtor_' + CxgTag(cls) + '(struct ' + CxgTag(cls) + ' *this)' + #10 + '{' + #10;
   saveBody := CxgBody;
   s := s + CxgDtorEpilogue(cls) + '}' + #10;
   CxgBody := saveBody;
-  CxgFuncs := CxgFuncs + s;
+  AppendString(CxgFuncs, s);
 end;
 
 { the local every return statement of body names, if there is one }
@@ -3651,36 +3655,36 @@ begin
   head := CxgStorage(f);
   if head = 'extern ' then head := '';
   if hv then sig := CxgVttSig(CxgSignature(f, nm, True)) else sig := CxgSignature(f, nm, True);
-  CxgFuncs := CxgFuncs + head + sig + #10 + '{' + #10 + CxgTemps + pro +
-              CxgBody;
+  AppendString(CxgFuncs, head + sig + #10 + '{' + #10 + CxgTemps + pro +
+              CxgBody);
   if epi <> '' then
   begin
     { a destructor's own body ran; then members and bases }
-    CxgFuncs := CxgFuncs + epi;
+    AppendString(CxgFuncs, epi);
   end;
-  CxgFuncs := CxgFuncs + '}' + #10;
+  AppendString(CxgFuncs, '}' + #10);
   if hv then
   begin
     { a class with virtual bases: the complete-object flavour is a function
       of its own, the same body between the complete prologue and epilogue }
-    CxgProtos := CxgProtos + head + CxgVttSig(CxgSignature(f, nm, False)) + ';' + #10;
+    AppendString(CxgProtos, head + CxgVttSig(CxgSignature(f, nm, False)) + ';' + #10);
     CxgNeedProto(f, '1');
-    CxgFuncs := CxgFuncs + head + CxgSignature(f, CxgFnName(f, '1'), True) + #10 + '{' + #10 + CxgTemps +
-                pro1 + CxgBody + epi1 + '}' + #10;
+    AppendString(CxgFuncs, head + CxgSignature(f, CxgFnName(f, '1'), True) + #10 + '{' + #10 + CxgTemps +
+                pro1 + CxgBody + epi1 + '}' + #10);
   end
   else if CxgIsCtor(f) or CxgIsDtor(f) then
   begin
     { the complete-object flavour: the base one (no virtual bases) }
-    CxgProtos := CxgProtos + head + CxgSignature(f, nm, False) + ';' + #10;
+    AppendString(CxgProtos, head + CxgSignature(f, nm, False) + ';' + #10);
     CxgNeedProto(f, '1');
-    CxgFuncs := CxgFuncs + head + CxgSignature(f, CxgFnName(f, '1'), True) + #10 + '{' + #10 + '  ' + nm + '(this';
+    AppendString(CxgFuncs, head + CxgSignature(f, CxgFnName(f, '1'), True) + #10 + '{' + #10 + '  ' + nm + '(this');
     body := CtSFirst[CtDInner[f]];
     while body >= 0 do
     begin
       if CtDKind[body] = cdkParam then CxgFuncs := CxgFuncs + ', ' + CxgLocalName(body);
       body := CtDNextInScope[body];
     end;
-    CxgFuncs := CxgFuncs + ');' + #10 + '}' + #10;
+    AppendString(CxgFuncs, ');' + #10 + '}' + #10);
   end;
   CxgBody := saveBody; CxgTemps := saveTemps; CxgIndent := saveIndent;
   CxgTempN := saveTempN; CxgCleanN := saveCleanN;
@@ -3799,11 +3803,11 @@ begin
           CxgGlobals := CxgGlobals + '# 1 "' + CxFiles[CxTokFile[CtDTok[d]]] + '"' + #10
         else
           CxgGlobals := CxgGlobals + '# 1 "stdc++.h"' + #10;
-        CxgGlobals := CxgGlobals + 'extern ' + CxgDeclarator(t, nm) + ';' + #10 +
-                      '# 1 "' + CxFiles[0] + '"' + #10;
+        AppendString(CxgGlobals, 'extern ' + CxgDeclarator(t, nm) + ';' + #10 +
+                      '# 1 "' + CxFiles[0] + '"' + #10);
       end
       else
-        CxgGlobals := CxgGlobals + 'extern ' + CxgDeclarator(t, nm) + ';' + #10;
+        AppendString(CxgGlobals, 'extern ' + CxgDeclarator(t, nm) + ';' + #10);
       Exit;
     end;
   end;
@@ -3816,13 +3820,13 @@ begin
   begin
     if v = Low(Int64) then ini := '(-9223372036854775807LL - 1)'
     else ini := CtIntS(v) + 'LL';
-    CxgGlobals := CxgGlobals + st + CxgDeclarator(t, nm) + ' = ' + ini + ';' + #10;
+    AppendString(CxgGlobals, st + CxgDeclarator(t, nm) + ' = ' + ini + ';' + #10);
     Exit;
   end;
   if (i >= 0) and ((CtNKind[i] = cnkConstruct) or CtIsRef(t) or not CxgIsCConst(i)) then
   begin
     { dynamic initialization: in the init function }
-    CxgGlobals := CxgGlobals + st + CxgDeclarator(t, nm) + ';' + #10;
+    AppendString(CxgGlobals, st + CxgDeclarator(t, nm) + ';' + #10);
     saveBody := CxgBody;
     saveTemps := CxgTemps;
     CxgBody := '';
@@ -3830,7 +3834,7 @@ begin
     CxgIndent := '  ';
     if CtNKind[i] = cnkConstruct then CxgLine(CxgConstructInto(i, '&' + nm) + ';')
     else CxgLine(nm + ' = ' + CxgExpr(i) + ';');
-    CxgInits := CxgInits + '  {' + #10 + CxgTemps + CxgBody + '  }' + #10;
+    AppendString(CxgInits, '  {' + #10 + CxgTemps + CxgBody + '  }' + #10);
     CxgBody := saveBody;
     CxgTemps := saveTemps;
     Exit;
@@ -3844,8 +3848,8 @@ begin
       linked to nothing) and the first insert crashed (gcc gcov.cc,
       `static map<unsigned, function_info *> ident_to_fn`). A local does
       this through CxgNeedsCtor too. }
-    CxgGlobals := CxgGlobals + st + CxgDeclarator(t, nm) + ';' + #10;
-    CxgInits := CxgInits + '  ' + CxgDefaultInit(cls, '&' + nm) + ';' + #10;
+    AppendString(CxgGlobals, st + CxgDeclarator(t, nm) + ';' + #10);
+    AppendString(CxgInits, '  ' + CxgDefaultInit(cls, '&' + nm) + ';' + #10);
   end
   else if (i < 0) and (CtTKind[CtUnqual(t)] = ctkArray) and (CxgArrElemCls(t, cnt) >= 0) and
           CxgNeedsCtor(CxgArrElemCls(t, cnt), 0) then
@@ -3853,9 +3857,9 @@ begin
     { the same for an array of them (`static Outer outers[2];`), every
       dimension: one run over the elements in order }
     ec := CxgArrElemCls(t, cnt);
-    CxgGlobals := CxgGlobals + st + CxgDeclarator(t, nm) + ';' + #10;
-    CxgInits := CxgInits + '  ' + CxgArrCtor(ec) + '((' + CxgClassPtrT(ec) + ')(void *)&' + nm +
-                ', 0, ' + CtIntS(cnt) + ');' + #10;
+    AppendString(CxgGlobals, st + CxgDeclarator(t, nm) + ';' + #10);
+    AppendString(CxgInits, '  ' + CxgArrCtor(ec) + '((' + CxgClassPtrT(ec) + ')(void *)&' + nm +
+                ', 0, ' + CtIntS(cnt) + ');' + #10);
   end
   else if i >= 0 then
   begin
@@ -3867,7 +3871,7 @@ begin
       CxgGlobals := CxgGlobals + st + CxgDeclarator(t, nm) + ' = ' + ini + ';' + #10;
   end
   else
-    CxgGlobals := CxgGlobals + st + CxgDeclarator(t, nm) + ';' + #10;
+    AppendString(CxgGlobals, st + CxgDeclarator(t, nm) + ';' + #10);
 end;
 
 { C source for the analysed program }
