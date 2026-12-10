@@ -422,6 +422,22 @@ pinned_rtl_canary() {
     echo "   'no pinned binary'."
     return 1
   }
+  # SELF-ARMING, the way head_rtl_canary is. The pin compiles lib/ from source,
+  # so its verdict is a function of exactly two inputs: the pinned binary
+  # (tracked, stable_linux_amd64/) and lib/. When neither differs from the
+  # merge-base -- committed, uncommitted or untracked -- the sweep can only
+  # repeat origin's verdict. Its one HEAD-dependent arm, the retry of a unit the
+  # pin failed, asks whether HEAD regressed that unit, and head_rtl_canary sweeps
+  # the same roots with HEAD whenever compiler/ changed. Measured 115s of a
+  # 686s quick gate on a compiler-only push (2026-12-10).
+  local base
+  base=$(git merge-base origin/master HEAD 2>/dev/null) || base=HEAD
+  if git diff --quiet "$base" -- lib/ stable_linux_amd64/ 2>/dev/null &&
+     [ -z "$(git ls-files --others --exclude-standard -- lib/ stable_linux_amd64/ 2>/dev/null)" ]
+  then
+    say "  SKIP  pinned builds live lib/rtl (lib/ and the pin match origin — the sweep would repeat its verdict)"
+    return 0
+  fi
   mkdir -p "$work"
 
   rtl_roots "$work"
