@@ -286,6 +286,27 @@ end.
 
 FPC prints `assert skipped`, and PXX prints `assert raised`.
 
+**`x.Free` sets `x` to `nil`.** FPC frees the object and leaves `x`
+pointing at freed memory; FPC's `FreeAndNil(x)` is the call that also clears
+it. In PXX, `x.Free` does both. Only the variable you called `Free` through is
+cleared. Copies of it still point at the freed object, in both compilers. If
+your code tests `Assigned(x)` after `x.Free`, it gets a different answer:
+
+```pascal
+program freenil;
+{$mode objfpc}
+type TA = class end;
+var x, y: TA;
+begin
+  x := TA.Create; y := x;
+  x.Free;
+  WriteLn(Assigned(x), ' ', Assigned(y));
+end.
+```
+
+FPC prints `TRUE TRUE`, and PXX prints `FALSE TRUE`. `--strict-fpc` does not
+change this.
+
 **A pointer difference always counts elements.** When one side is an untyped
 `Pointer`, FPC counts bytes. Cast to say which you mean, and both agree:
 

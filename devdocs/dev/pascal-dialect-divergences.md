@@ -558,3 +558,21 @@ string[N] rows are pxx's own expected output
 
 Direction: a real divergence, chosen for memory safety. It applies in the
 default build and under `-uPXX_MANAGED_STRING`, where every `string` is frozen.
+
+## `x.Free` sets the variable to `nil`; FPC leaves it dangling
+
+**Decided by the owner, 2026-12-10: keep it.** pxx desugars `obj.Free` to
+`if obj <> nil then begin obj.Destroy; FreeMem(obj); obj := nil end`
+(`compiler/pasparser_stmt.inc`, GenMakeFreeObject; the field form is beside
+it). FPC's `TObject.Free` cannot clear the caller's variable, so FPC leaves it
+pointing at the freed object, and offers `FreeAndNil` to clear it.
+
+Only the variable that `Free` was called through is cleared. Copies still
+dangle, in both compilers. A program that tests `Assigned(x)` after `x.Free`
+gets `FALSE` from pxx and `TRUE` from FPC 3.2.2. A programmer who expects
+FPC's behaviour there will be surprised, so the difference is listed in
+`docs/getting-started/from-fpc.md`.
+
+`--strict-fpc` does not cover it. Whether it should is an open question:
+[[compat-pascal-consider-strict-fpc-free-keeps-the-variable]].
+
