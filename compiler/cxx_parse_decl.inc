@@ -308,11 +308,34 @@ begin
   end;
 end;
 
+{ a template-id sp written against a class instance cl of the same
+  template: its written arguments are the instance's first ones (the rest
+  are defaults). gcc's auto-profile.cc: the class declared
+  find_icall_target_map (gcall *, icall_target_map *) with the typedef's
+  std::map<unsigned, gcov_type> already an instance, the out-of-line
+  definition still the template-id }
+function CpSpecialIsInstance(sp, cl: Integer): Boolean;
+var c, i, la, lb: Integer;
+begin
+  Result := False;
+  if (CtTKind[sp] <> ctkSpecial) or (CtTKind[cl] <> ctkClass) then Exit;
+  c := CtTDecl[cl];
+  if (c < 0) or ((CtDFlags[c] and cdfInstantiated) = 0) or (CtDPattern[c] <> CtTDecl[sp]) then Exit;
+  la := CtTList[sp]; lb := CtDTArgs[c];
+  if (la < 0) or (lb < 0) or (CtListLen(la) > CtListLen(lb)) then Exit;
+  for i := 0 to CtListLen(la) - 1 do
+    if not CpSameRedeclArg(CtListAt(la, i), CtListAt(lb, i)) then Exit;
+  Result := True;
+end;
+
 function CpSameRedeclType(a, b: Integer): Boolean;
 var i, la, lb: Integer;
 begin
   Result := a = b;
   if Result or (a < 0) or (b < 0) then Exit;
+  if (CtTCv[a] = CtTCv[b]) and (CpSpecialIsInstance(a, b) or CpSpecialIsInstance(b, a)) then begin
+    Result := True; Exit;
+  end;
   if (CtTKind[a] <> CtTKind[b]) or (CtTKind[a] = ctkDependent) then
   begin
     a := CpOwnMemberType(a); b := CpOwnMemberType(b);

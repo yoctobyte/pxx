@@ -332,7 +332,32 @@ begin
   CxtSubstFailed := failed; CxtWhy := why;
 end;
 
+{ one specialization per (template, source type, category): the
+  deduction does not depend on the target, and two targets of one call
+  (std::map's operator[] (const key_type &) and (key_type &&)) must see the
+  same constructor to be ranked by their reference binding
+  ([over.ics.rank]/3.3; auto-profile.cc:677) }
+var
+  CxoCcsKey: array of AnsiString;
+  CxoCcsVal: array of Integer;
+  CxoCcsN: Integer = 0;
+
+function CxoConvCtorSpec0(m, f, cat: Integer): Integer; forward;
+
 function CxoConvCtorSpec(m, f, cat: Integer): Integer;
+var key: AnsiString; i: Integer;
+begin
+  key := CtIntS(m) + ':' + CxtTypeKeyS(f) + ':' + CtIntS(cat);
+  for i := CxoCcsN - 1 downto 0 do
+    if CxoCcsKey[i] = key then begin Result := CxoCcsVal[i]; Exit; end;
+  Result := CxoConvCtorSpec0(m, f, cat);
+  if CxoCcsN >= Length(CxoCcsKey) then begin
+    SetLength(CxoCcsKey, CxoCcsN * 2 + 64); SetLength(CxoCcsVal, CxoCcsN * 2 + 64);
+  end;
+  CxoCcsKey[CxoCcsN] := key; CxoCcsVal[CxoCcsN] := Result; Inc(CxoCcsN);
+end;
+
+function CxoConvCtorSpec0(m, f, cat: Integer): Integer;
 var a, j: Integer; failed: Boolean; why: AnsiString;
 begin
   Result := -1;
@@ -574,6 +599,21 @@ begin
   Result := (a <> b) and ((a and not b) = 0);
 end;
 
+{ [over.ics.rank]/3.3's "the same conversion function or constructor":
+  one decl, or two specializations of one template with one set of
+  arguments (a converting constructor template is deduced once per target:
+  pair's pair(pair<U1, U2> &&) for both const K & and K && of std::map's
+  operator[], auto-profile.cc:677) }
+function CxoSameUserDecl(a, b: Integer): Boolean;
+begin
+  Result := a = b;
+  if Result or (a < 0) or (b < 0) then Exit;
+  Result := ((CtDFlags[a] and cdfInstantiated) <> 0) and ((CtDFlags[b] and cdfInstantiated) <> 0) and
+            (CtDPattern[a] >= 0) and (CtDPattern[a] = CtDPattern[b]) and
+            (CtDTArgs[a] >= 0) and (CtDTArgs[b] >= 0) and
+            (CxtArgsKeyS(CtDTArgs[a]) = CxtArgsKeyS(CtDTArgs[b]));
+end;
+
 { +1: a is better than b, -1: worse, 0: indistinguishable }
 function CxoBetterIcs(const a, b: TCxoIcs): Integer;
 var ka, kb: Integer;
@@ -588,7 +628,7 @@ begin
   end;
   if ka = cxcUser then begin
     { only comparable through the same conversion function or constructor }
-    if (a.UserDecl <> b.UserDecl) or a.Ambiguous or b.Ambiguous then Exit;
+    if not CxoSameUserDecl(a.UserDecl, b.UserDecl) or a.Ambiguous or b.Ambiguous then Exit;
   end;
   if ka = cxcEllipsis then Exit;
   { rank }

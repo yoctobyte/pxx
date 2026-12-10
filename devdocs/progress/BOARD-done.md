@@ -1105,6 +1105,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-bitfield-after-pod-base-reuses-tail-padding | A | 50 | bug | C++17: sizeof(D) is 4, g++ says 8 | — |
 | bug-c-cxx17-bitfields-sharing-a-byte-dropped | A | 50 | bug | C++17: `unsigned m_alloc : 31; unsigned m_using_auto_storage : 1;` | — |
 | bug-c-cxx17-braced-default-argument-and-inline-namespace-adl | A | 50 | bug | C++17: `T p = {}` default arguments; inline namespaces in ADL | — |
+| bug-c-cxx17-braced-new-anon-member-init-switch-decl | A | 50 | bug | C++17: four gcc census rows | — |
 | bug-c-cxx17-cast-value-targ-dependent-and-cv-dropped | A | 50 | bug | C++17: gcc input.cc, `equal` in hash_table::find_with_hash | — |
 | bug-c-cxx17-converting-ctor-templates-ge-in-targs-delegating-ctors | A | 50 | bug | C++17: gcc's `build_int_cst (type, 0)`, int to poly_int64 | — |
 | bug-c-cxx17-decltype-nested-name-specifier | A | 50 | bug | C++17: decltype(e) as a nested-name-specifier | — |
@@ -1178,6 +1179,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-unnamed-bitfields-padding-members-and-fno-rtti | A | 50 | bug | C++17: unnamed bit-fields, padding members, -fno-rtti | — |
 | bug-c-cxx17-unused-class-member-emitted-without-its-struct | C | 50 | bug |  | — |
 | bug-c-cxx17-va-arg-and-va-list-type | A | 50 | bug | C++17: va_arg and va_list | — |
+| bug-c-cxx17-value-packs-integer-pack-sizeof-pack-argument | A | 50 | bug | C++17: value packs, `__integer_pack`, `sizeof...` arguments | — |
 | bug-c-cxx17-variable-template-values-nested-member-template-ctor | A | 50 | bug | C++17: std::optional runs (variable templates, _Optional_payload_base::_Storage) | — |
 | bug-c-declarators-after-a-prototype-are-dropped | C | 50 | bug | `T f(int), g(int), x;` at file scope declared f and nothing after it. ParseCSubroutine took the prototype and skipped to the `;`. CSplitDeclarators now splits a declaration whose first declarator is a prototype, as it already did for function-pointer declarators. test/c_decls_after_prototype.c (c_declproto26). | — |
 | bug-c-definition-of-an-intrinsic-name-overwrites-the-pascal-routine | C | 55 | bug | A C function DEFINITION whose name matches a Pascal intrinsic (`sqrt` `exp` `ln` `sin` `cos` `arctan`) binds to the Pascal proc entry via case-insensitive FindProc and overwrites its BodyAddr. The Pascal implementation then becomes unreachable by ANY spelling — bare `Sqrt`, `math.Sqrt` and `cmath.sqrt` all return the C body — so a C file silently replaces the RTL's math for the whole program. This is what the ten `__crtl_*` prefixes in lib/crtl exist to dodge. | — |
