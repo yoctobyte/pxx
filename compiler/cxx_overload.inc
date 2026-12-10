@@ -563,7 +563,17 @@ begin
   Result := t;
   u := CtUnqual(CtNonRef(t));
   if (CtTKind[u] <> ctkSpecial) or (CtTList[u] < 0) then Exit;
-  d := CxtFindInstance(CtTDecl[u], CtTList[u]);
+  { an alias template's specialization: the type it names (gcc rtl-ssa
+    insn_call_clobbers_tree, default_splay_tree<N> through
+    splay_tree_without_parent to rooted_splay_tree) }
+  if (CxtAliasOf(CtTDecl[u]) >= 0) and not CxtDependent(u) then
+  begin
+    r := CtUnqual(CxsResolveT(u));
+    if (r < 0) or (CtTKind[r] <> ctkClass) then Exit;
+    d := CtTDecl[r];
+  end
+  else
+    d := CxtFindInstance(CtTDecl[u], CtTList[u]);
   if d < 0 then Exit;
   r := CtTyCv(CtTyClass(d), CtTCv[CtNonRef(t)]);
   if CtTKind[t] = ctkLRef then r := CtTyLRef(r)

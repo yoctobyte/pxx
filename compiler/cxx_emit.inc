@@ -221,11 +221,31 @@ begin
 end;
 
 { a declarator: the C spelling of type t around the name (or abstract) inner }
+{ a pointer to member function is a pair, laid out as the ARM C++ ABI has
+  it (functions need not sit at even addresses here, so the Itanium
+  low-bit-of-p flag does not work): p the function's address, or its
+  vtable offset for a virtual one; a twice the this adjustment, plus 1 for
+  a virtual one. A pointer to data member is the member's offset, -1 the
+  null value }
+procedure CxgNeedMfp;
+begin
+  if CxgProtoSeen('struct cxmfp') then Exit;
+  CxgTypes := CxgTypes + 'struct cxmfp { long p; long a; };' + #10 +
+    'static struct cxmfp cxmfp_make (long p, long a) { struct cxmfp r; r.p = p; r.a = a; return r; }' + #10 +
+    'static int cxmfp_nn (struct cxmfp x) { return x.p != 0 || (x.a & 1); }' + #10 +
+    'static int cxmfp_eq (struct cxmfp x, struct cxmfp y) { return (!cxmfp_nn (x) && !cxmfp_nn (y)) || (x.p == y.p && x.a == y.a); }' + #10;
+end;
+
 function CxgDeclarator(t: Integer; const inner: AnsiString): AnsiString;
 var s, p: AnsiString; i, l: Integer;
 begin
   if t < 0 then begin Result := 'int ' + inner; Exit; end;
   case CtTKind[t] of
+    ctkMemPtr:
+      begin
+        if CtTKind[CtTSub[t]] = ctkFunc then begin CxgNeedMfp; s := 'struct cxmfp'; end else s := 'long';
+        if inner = '' then Result := s else Result := s + ' ' + inner;
+      end;
     ctkBuiltin:
       begin
         s := CxgBuiltinC(CtTB[t]);
@@ -1137,8 +1157,50 @@ begin
     Result := '__builtin_memset(' + addr + ', 0, sizeof(' + CxgDeclarator(CtTyClass(cls), '') + '))';
 end;
 
+{ the C function pointer type of a member function of class cls with
+  function type ft (this first, as CxgSignature writes it) }
+function CxgMfpSig(ft, cls: Integer; const nm: AnsiString): AnsiString;
+var ret, i, l: Integer; ps: AnsiString;
+begin
+  ret := CtTSub[ft];
+  ps := '';
+  if not CtIsRef(ret) and CxgByRef(ret) then
+  begin
+    CxgNeedType(CtUnqual(ret), False);
+    ps := CxgDeclarator(CtTyPtr(CtUnqual(ret)), 'cxret') + ', ';
+    ret := CtTBuiltin[ctbVoid];
+  end;
+  CxgNeedType(CtTyClass(cls), False);
+  ps := ps + CxgDeclarator(CtTyPtr(CtTyClass(cls)), '');
+  l := CtTList[ft];
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    CxgNeedType(CtListAt(l, i), not CtIsRef(CtListAt(l, i)));
+    if not CtIsRef(CtListAt(l, i)) and CxgByRef(CtListAt(l, i)) then
+      ps := ps + ', ' + CxgDeclarator(CtTyPtr(CtUnqual(CtListAt(l, i))), '')
+    else
+      ps := ps + ', ' + CxgDeclarator(CtListAt(l, i), '');
+  end;
+  if (CtTFlags[ft] and ctfVariadic) <> 0 then ps := ps + ', ...';
+  CxgNeedType(ret, not CtIsRef(ret) and not CxsIsVoid(ret));
+  Result := CxgDeclarator(ret, nm + '(' + ps + ')');
+end;
+
+{ the address of the object a .* or ->* (node n) applies its member pointer
+  to, as a pointer to the member pointer's class }
+function CxgMemPtrObj(n: Integer): AnsiString;
+var a, ot, oc, mc: Integer;
+begin
+  a := CtNA[n];
+  if CtNOp[n] = '->*' then begin Result := CxgExpr(a); ot := CtTSub[CtUnqual(CtNType[a])]; end
+  else begin Result := CxgAddr(a); ot := CtNType[a]; end;
+  oc := CxsClassOf(CtUnqual(ot));
+  mc := CxsClassOf(CtTSub2[CtUnqual(CtNType[CtNB[n]])]);
+  if (oc >= 0) and (mc >= 0) and (oc <> mc) then Result := CxgPtrToBaseDyn(Result, oc, mc);
+end;
+
 function CxgCallExpr(n: Integer): AnsiString;
-var f, callee, obj, ft, cls: Integer; s, this_, tmp, dst, pre: AnsiString;
+var f, callee, obj, ft, cls, c, mt: Integer; s, this_, tmp, dst, pre, tf, tobj: AnsiString;
 begin
   f := CtNDecl[n];
   callee := CtNA[n];
@@ -1192,7 +1254,22 @@ begin
   end
   else
   begin
-    s := '(' + CxgExpr(callee) + ')(' + CxgArgs(n, '') + ')';
+    c := callee;
+    while (c >= 0) and (CtNKind[c] = cnkComma) and (CtNA[c] < 0) do c := CtNB[c];
+    if (c >= 0) and (CtNKind[c] = cnkBinary) and ((CtNOp[c] = '.*') or (CtNOp[c] = '->*')) then
+    begin
+      { (o.*pmf) (args): this is o adjusted by pmf.a; the function is
+        pmf.p, or the vtable entry at offset pmf.p - 1 when that is odd }
+      mt := CtUnqual(CtNType[CtNB[c]]);
+      cls := CxsClassOf(CtTSub2[mt]);
+      tf := CxgNewTemp(mt);
+      tobj := CxgNewTemp(CtTyPtr(CtTBuiltin[ctbChar]));
+      s := '(' + tf + ' = ' + CxgExpr(CtNB[c]) + ', ' + tobj + ' = (char *)(' + CxgMemPtrObj(c) + ') + (' + tf + '.a >> 1), ((' +
+           CxgMfpSig(CtTSub[mt], cls, '(*)') + ')((' + tf + '.a & 1) ? *(long *)(*(char **)' + tobj + ' + ' + tf +
+           '.p) : ' + tf + '.p))(' + CxgArgs(n, '(' + CxgDeclarator(CtTyPtr(CtTyClass(cls)), '') + ')' + tobj) + '))';
+    end
+    else
+      s := '(' + CxgExpr(callee) + ')(' + CxgArgs(n, '') + ')';
   end;
   if f >= 0 then ft := CtDType[f]
   else
@@ -1275,6 +1352,20 @@ begin
   e := CxgExpr(a);
   st := CtUnqual(CtNType[a]);
   if CxsIsVoid(t) then begin Result := '((void)(' + e + '))'; Exit; end;
+  { pointers to members: from a null constant, to bool }
+  if (CtUnqual(t) >= 0) and (CtTKind[CtUnqual(t)] = ctkMemPtr) then
+  begin
+    if (st >= 0) and (CtTKind[st] = ctkMemPtr) then Result := e
+    else if CtTKind[CtTSub[CtUnqual(t)]] = ctkFunc then begin CxgNeedMfp; Result := 'cxmfp_make(0, 0)'; end
+    else Result := '(-1L)';
+    Exit;
+  end;
+  if (st >= 0) and (CtTKind[st] = ctkMemPtr) then
+  begin
+    if CtTKind[CtTSub[st]] = ctkFunc then Result := 'cxmfp_nn(' + e + ')'
+    else Result := '((' + e + ') != -1)';
+    Exit;
+  end;
   if (st >= 0) and (CtTKind[st] = ctkArray) and CxsIsPtr(CtUnqual(t)) then
   begin
     Result := '((' + CxgDeclarator(CtUnqual(t), '') + ')(' + e + '))';
@@ -1592,6 +1683,27 @@ begin
     cnkUnary:
       begin
         if CtNOp[n] = '*' then Result := '(*' + CxgExpr(CtNA[n]) + ')'
+        else if (CtNOp[n] = '&') and (CtNDecl[n] >= 0) and (CtNType[n] >= 0) and (CtTKind[CtUnqual(CtNType[n])] = ctkMemPtr) then
+        begin
+          d := CtNDecl[n];
+          cls := CxsMemberScopeClass(d);
+          if CtDKind[d] = cdkField then
+          begin
+            CxgNeedStruct(cls);
+            Result := '((long)&((' + CxgDeclarator(CtTyPtr(CtTyClass(cls)), '') + ')0)->' + CtDName[d] + ')';
+          end
+          else
+          begin
+            CxgNeedMfp;
+            if CxbIsVirtual(cls, d) and (CxbVirtSlot(d, '') >= 0) then
+              Result := 'cxmfp_make(' + CtIntS(8 * CxbVirtSlot(d, '')) + ', 1)'
+            else
+            begin
+              CxgNeedProto(d, '');
+              Result := 'cxmfp_make((long)' + CxgFnName(d, '') + ', 0)';
+            end;
+          end;
+        end
         else if CtNOp[n] = '&' then Result := CxgAddr(CtNA[n])
         else if (CtNOp[n] = '++') or (CtNOp[n] = '--') then
         begin
@@ -1601,6 +1713,17 @@ begin
         else Result := '(' + CtNOp[n] + ' ' + CxgExpr(CtNA[n]) + ')';
       end;
     cnkBinary:
+      if (CtNOp[n] = '.*') or (CtNOp[n] = '->*') then
+        { a data member through its offset }
+        Result := '(*(' + CxgDeclarator(CtTyPtr(CtNType[n]), '') + ')((char *)(' + CxgMemPtrObj(n) + ') + ' +
+                  CxgExpr(CtNB[n]) + '))'
+      else if ((CtNOp[n] = '==') or (CtNOp[n] = '!=')) and (CtNType[CtNA[n]] >= 0) and
+              (CtTKind[CtUnqual(CtNType[CtNA[n]])] = ctkMemPtr) and (CtTKind[CtTSub[CtUnqual(CtNType[CtNA[n]])]] = ctkFunc) then
+      begin
+        Result := 'cxmfp_eq(' + CxgExpr(CtNA[n]) + ', ' + CxgExpr(CtNB[n]) + ')';
+        if CtNOp[n] = '!=' then Result := '(!' + Result + ')';
+      end
+      else
       begin
         Result := '(' + CxgExpr(CtNA[n]) + ' ' + CtNOp[n] + ' ';
         k := CxgFTN;

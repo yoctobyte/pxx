@@ -32,6 +32,7 @@ var
   CxsThisCv: Integer = 0;
   CxsScope: Integer = -1;     { the innermost scope at the node being analysed }
   CxsUneval: Integer = 0;     { > 0 inside sizeof/decltype/noexcept }
+  CxsAddrMember: Boolean = False;   { analysing the operand of &C::m: a member names itself }
   CxsDone: array of Boolean;  { node already analysed (shared default arguments) }
   CxsUsed: array of Boolean;  { decl is referenced (for the emitter) }
 
@@ -991,10 +992,16 @@ begin
       end;
     cdkField:
       begin
-        if CxsUneval > 0 then
+        if (CxsUneval > 0) or CxsAddrMember then
         begin
           CtNDecl[n] := d;
           CtNType[n] := CtNonRef(CtDType[d]);
+          { a class template's member named in a decltype evaluated under
+            the instance's arguments (a member template's trailing return
+            type, decltype (compare (m_root)) of gcc's rooted_splay_tree
+            lookup): its type under those arguments }
+          if (CxtCtxN > CxtCtxBase) and (CtNType[n] >= 0) and CxtDependent(CtNType[n]) then
+            CtNType[n] := CxtSubstType(CtNType[n]);
           CtNCat[n] := ccLvalue;
           Exit;
         end;
@@ -2411,10 +2418,32 @@ begin
 end;
 
 procedure CxsUnary(n: Integer);
-var a, t: Integer; op: AnsiString;
+var a, t, d: Integer; op: AnsiString;
 begin
   op := CtNOp[n];
   a := CtNA[n];
+  { &C::m, m a non-static member: a pointer to member ([expr.unary.op]/3),
+    typed by the member's own class; &(C::m) stays an ordinary address }
+  if (op = '&') and (CtNKind[a] = cnkName) and (CtNQual[a] >= 0) then
+  begin
+    CxsAddrMember := True;
+    CxsExpr(a);
+    CxsAddrMember := False;
+    d := CtNDecl[a];
+    if (d >= 0) and (CtDKind[d] = cdkFunc) and (CtListLen(CtNList[a]) > 1) then
+    begin
+      { an overload set: not yet (the target type would pick one) }
+      CxsError(n, 'a pointer to an overloaded member function is not supported yet');
+      Exit;
+    end;
+    if (d >= 0) and CxsIsNonStaticMember(d) and not ((CtDFlags[d] and cdfCtor) <> 0) then
+    begin
+      CtNDecl[n] := d;
+      CtNType[n] := CtTyMemPtr(CxsResolveT(CtDType[d]), CtTyClass(CxsMemberScopeClass(d)));
+      CtNCat[n] := ccPrvalue;
+      Exit;
+    end;
+  end;
   CxsExpr(a);
   t := CtNType[a];
   if ((op = '++') or (op = '--')) and (CtNIVal[n] = 1) then
@@ -2504,8 +2533,47 @@ begin
   b := CtNB[n];
   CxsExpr(a);
   CxsExpr(b);
+  if ((op = '.*') or (op = '->*')) and (CtNType[b] >= 0) and (CtTKind[CtUnqual(CtNType[b])] = ctkMemPtr) then
+  begin
+    { a member through a pointer to member: the member's type; a member
+      function only as the callee of a call ([expr.mptr.oper]) }
+    tb := CtUnqual(CtNType[b]);
+    if op = '->*' then
+    begin
+      CxsDecay(a);
+      ta := CtUnqual(CtNType[a]);
+      if not CxsIsPtr(ta) then begin CxsError(n, '->* on a non-pointer'); Exit; end;
+      ta := CtTSub[ta];
+    end
+    else
+      ta := CtNType[a];
+    if CtTKind[CtTSub[tb]] = ctkFunc then
+    begin
+      CtNType[n] := CtTSub[tb];
+      CtNCat[n] := ccPrvalue;
+    end
+    else
+    begin
+      CtNType[n] := CtTyCv(CtTSub[tb], CtTCv[CtTSub[tb]] or CtTCv[ta]);
+      if (op = '.*') and (CtNCat[a] <> ccLvalue) then CtNCat[n] := ccXvalue else CtNCat[n] := ccLvalue;
+    end;
+    Exit;
+  end;
   if CxsTryOperator(n, op, a, b) then Exit;
   CtNCat[n] := ccPrvalue;
+  { pointers to members compare for equality, with each other or a null
+    constant ([expr.eq]/4) }
+  if ((op = '==') or (op = '!=')) and
+     (((CtNType[a] >= 0) and (CtTKind[CtUnqual(CtNType[a])] = ctkMemPtr)) or
+      ((CtNType[b] >= 0) and (CtTKind[CtUnqual(CtNType[b])] = ctkMemPtr))) then
+  begin
+    if (CtNType[a] >= 0) and (CtTKind[CtUnqual(CtNType[a])] = ctkMemPtr) then t := CtUnqual(CtNType[a])
+    else t := CtUnqual(CtNType[b]);
+    CxsConvert(a, t);
+    CxsConvert(b, t);
+    CtNType[n] := CxsBoolT;
+    Exit;
+  end;
   if (op = '&&') or (op = '||') then
   begin
     CxsToBool(a);

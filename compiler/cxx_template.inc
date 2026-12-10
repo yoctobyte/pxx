@@ -1313,6 +1313,15 @@ begin
   if (n >= 0) and (CtNKind[n] = cnkInitList) and not CxtDependent(p) then begin
     Result := True; Exit;
   end;
+  { any P with no template parameter in it deduces nothing; the argument
+    converts as for a non-template ([temp.arg.explicit]/6): an alias
+    template's specialization taken by reference from a derived object
+    (gcc rtl-ssa next_call_clobbers (insn_call_clobbers_tree &, ...) given
+    an ebb_call_clobbers_info, insn_call_clobbers_tree being
+    default_splay_tree<insn_call_clobbers_note *>) }
+  if (n >= 0) and not CxtDependent(p) then begin
+    Result := True; Exit;
+  end;
   a := CtNType[n];
   if CtIsRef(p) then begin
     ref := CtNonRef(p);
@@ -2955,7 +2964,11 @@ begin
         Result := CtNode(cnkName, CtNTok[n]);
         CtNStr[Result] := CtDName[CtADecl[a]];
         CtNQual[Result] := CtDScope[CtADecl[a]];
-        if CtDKind[CtADecl[a]] = cdkVar then begin
+        { a variable, and a non-static member function (a pointer to
+          member, `template <T *(T::*Next) () const>`): its address }
+        if (CtDKind[CtADecl[a]] = cdkVar) or
+           ((CtDKind[CtADecl[a]] = cdkFunc) and (CtDScope[CtADecl[a]] >= 0) and
+            (CtSKind[CtDScope[CtADecl[a]]] = cskClass) and ((CtDFlags[CtADecl[a]] and cdfStatic) = 0)) then begin
           q := CtNode(cnkUnary, CtNTok[n]);
           CtNOp[q] := '&'; CtNA[q] := Result; Result := q;
         end;

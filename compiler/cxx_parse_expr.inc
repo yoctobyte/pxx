@@ -1313,7 +1313,11 @@ begin
     else if CpPeekKind(1) = CXK_IDENT then
     begin
       CpNext;
-      if CpStartsType then Result := True   { T(U) ... a function declaration }
+      { T (C::*pm) / T (C::*pmf) (int): a pointer to member }
+      k := 0;
+      while (CpPeekKind(k) = CXK_IDENT) and (CpPeek(k + 1) = '::') do k := k + 2;
+      if (k > 0) and (CpPeek(k) = '*') then Result := True
+      else if CpStartsType then Result := True   { T(U) ... a function declaration }
       else
       begin
         CpNext;

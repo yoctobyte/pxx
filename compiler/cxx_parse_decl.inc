@@ -328,6 +328,30 @@ begin
   Result := True;
 end;
 
+{ two expressions written alike ([temp.over.link]/5, equivalent): the
+  same tree of operators, names and literals, types compared as
+  redeclaration types }
+function CpSameExprShape(x, y, depth: Integer): Boolean;
+var kx, ky: Integer;
+begin
+  Result := x = y;
+  if Result then Exit;
+  if (x < 0) or (y < 0) or (depth > 200) then Exit;
+  if (CtNKind[x] <> CtNKind[y]) or (CtNOp[x] <> CtNOp[y]) or (CtNStr[x] <> CtNStr[y]) or
+     (CtNIVal[x] <> CtNIVal[y]) then Exit;
+  if ((CtNType2[x] >= 0) or (CtNType2[y] >= 0)) and not CpSameRedeclType(CtNType2[x], CtNType2[y]) then Exit;
+  if (CtNKind[x] = cnkCast) and not CpSameRedeclType(CtNType[x], CtNType[y]) then Exit;
+  if not (CpSameExprShape(CtNA[x], CtNA[y], depth + 1) and CpSameExprShape(CtNB[x], CtNB[y], depth + 1) and
+          CpSameExprShape(CtNC[x], CtNC[y], depth + 1)) then Exit;
+  kx := CtNKid[x]; ky := CtNKid[y];
+  while (kx >= 0) and (ky >= 0) do
+  begin
+    if not CpSameExprShape(kx, ky, depth + 1) then Exit;
+    kx := CtNNext[kx]; ky := CtNNext[ky];
+  end;
+  Result := (kx < 0) and (ky < 0);
+end;
+
 function CpSameRedeclType(a, b: Integer): Boolean;
 var i, la, lb: Integer;
 begin
@@ -368,6 +392,10 @@ begin
         qualifier, member template parameters told apart by position }
       Result := (CtTName[a] = CtTName[b]) and (CtTList[a] < 0) and (CtTList[b] < 0) and
                 CpSameRedeclType(CtTSub[a], CtTSub[b]);
+    ctkDecltype:
+      { `auto lookup (C compare) -> decltype (compare (m_root))` in the
+        class and out of line (gcc splay-tree-utils) }
+      Result := CpSameExprShape(CtTN[a], CtTN[b], 0);
     ctkTParam:
       { the class's own parameter and the out-of-line definition's }
       Result := (CtDDepth[CtTDecl[a]] = CtDDepth[CtTDecl[b]]) and
