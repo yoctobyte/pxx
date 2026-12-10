@@ -674,6 +674,7 @@ begin
   while True do
   begin
     CpLastParams := -1;
+    CpLastAlias := '';
     CpDeclarator(base, nm, ty, False);
     if nm.IsConv and (CtTKind[ty] = ctkFunc) then
       ty := CtTyFunc(nm.ConvTy, CtTList[ty], CtTFlags[ty], CtTCv[ty], CtTRefQ[ty]);
@@ -682,6 +683,17 @@ begin
     tags := CpSkipAttributes;
     d := CpDeclare(sp, nm, ty);
     if lbl <> '' then CtDLinkName[d] := lbl;
+    if (CpLastAlias <> '') and (CtDKind[d] = cdkFunc) then
+    begin
+      { every declaration of it: a call may name an earlier one (gcc's
+        ggc.h declares ggc_internal_alloc, ggc-page.cc aliases it) }
+      w := d;
+      while (w >= 0) and (CtDKind[w] = cdkFunc) do
+      begin
+        CtDAliasOf[w] := CpLastAlias;
+        w := CtDPrev[w];
+      end;
+    end;
     if tags <> '' then CtDAbiTags[d] := tags;
     if (CtDKind[d] = cdkFunc) and (CpLastParams >= 0) then
     begin

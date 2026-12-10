@@ -954,6 +954,13 @@ begin
     body now, so it is not taken for a library function; and emitted }
   if (CtDBody[d] < 0) and (CtDPattern[d] >= 0) then CxtInstantiateFunc(d);
   if CtDBody[d] >= 0 then CxsMarkUsed(d);
+  if (CtDAliasOf[d] <> '') and (CtDBody[d] < 0) then
+  begin
+    { defined here as another name for its target, not imported }
+    AppendString(CxgProtos, 'extern ' + CxgSignature(d, nm, False) + ' __attribute__((alias("' +
+                 CtDAliasOf[d] + '")));' + #10);
+    Exit;
+  end;
   if CxgStorage(d) = 'extern ' then
   begin
     { pxx binds an undefined declaration to the shared library its header is
@@ -3976,6 +3983,7 @@ begin
     Inc(w);
     if CxsIsTemplated(d) then Continue;
     if (CtDKind[d] = cdkFunc) and (CtDBody[d] >= 0) then CxgFunction(d)
+    else if (CtDKind[d] = cdkFunc) and (CtDAliasOf[d] <> '') then CxgNeedProto(d, '')
     else if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfConv) <> 0) and CxgLambdaConv(d) then
     else if (CtDKind[d] = cdkVar) and (CtDScope[d] >= 0) and
             ((CtSKind[CtDScope[d]] = cskNamespace) or (CtSKind[CtDScope[d]] = cskClass)) then

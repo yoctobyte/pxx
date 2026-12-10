@@ -217,8 +217,11 @@ end;
 
 { ---------------------------------------------------------------- attributes }
 
+var CpLastAlias: AnsiString = '';   { alias("t") seen by CpSkipAttributes }
+
 { [[...]], __attribute__((...)), alignas(...), __declspec: skipped; abi_tag
-  is returned (comma separated) because the mangler needs it }
+  is returned (comma separated) because the mangler needs it; an alias
+  target is left in CpLastAlias }
 function CpSkipAttributes: AnsiString;
 var save: Integer;
 begin
@@ -237,6 +240,17 @@ begin
       CpNext;
       if CpIs('(') then
       begin
+        save := CpP;
+        while (save < CxTokN) and (save < CpP + 64) and (CxTokS[save] <> ';') do
+        begin
+          if ((CxTokS[save] = 'alias') or (CxTokS[save] = '__alias__')) and (save + 2 < CxTokN) and
+             (CxTokS[save + 1] = '(') and (CxTokKind[save + 2] = CXK_STR) then
+          begin
+            CpLastAlias := Copy(CxTokS[save + 2], 2, Length(CxTokS[save + 2]) - 2);
+            Break;
+          end;
+          Inc(save);
+        end;
         save := CpP;
         while (save < CxTokN) and (CxTokS[save] <> 'abi_tag') and (CxTokS[save] <> ';') and
               (save < CpP + 64) do Inc(save);

@@ -4603,6 +4603,40 @@ begin
   end;
 end;
 
+function CxgDefinedInClass(d: Integer): Boolean; forward;   { cxx_emit.inc }
+
+{ a definition only this translation unit may give: a function or variable
+  with external linkage that is not inline, not constexpr, not a template's
+  and not defined in its class. A header holding one would be a duplicate
+  at link time, so wherever its tokens say they come from it is this file's.
+  gcc's generated insn-*.cc files are mostly `#line N "i386.md"` sections,
+  and pxx's preprocessor marks a #line like an include: insn-attrtab.o held
+  none of its 65 functions. Only in the program's own files (CxFileLower),
+  not system headers }
+function CxsIsOneDefinition(d: Integer): Boolean;
+var f: Int64;
+begin
+  Result := False;
+  if (CtDTok[d] < 0) or (CtDBody[d] < 0) or (CtDPattern[d] >= 0) then Exit;
+  if not CxFileLower[CxTokFile[CtDTok[d]]] then Exit;
+  f := CtDFlags[d];
+  if (f and (cdfInline or cdfConstexpr or cdfImplicit or cdfDefaulted or cdfDeleted or cdfFriend or
+             cdfInstantiated or cdfExternInst)) <> 0 then Exit;
+  if ((f and cdfStatic) <> 0) and (CxsMemberScopeClass(d) < 0) then Exit;
+  if CtDKind[d] = cdkFunc then
+  begin
+    if CxgDefinedInClass(d) then Exit;
+  end
+  else
+  begin
+    { a namespace-scope variable, or a static data member defined out of
+      its class; a const one without `extern` has internal linkage }
+    if (CtDScope[d] < 0) or (CtSKind[CtDScope[d]] <> cskNamespace) then Exit;
+    if (CtDType[d] >= 0) and ((CtTCv[CtDType[d]] and CtCvConst) <> 0) and ((f and cdfExtern) = 0) then Exit;
+  end;
+  Result := True;
+end;
+
 procedure CxsAnalyze;
 var d, i: Integer;
 begin
@@ -4631,11 +4665,15 @@ begin
     analysed when used, in its own context }
   for d := 0 to CtDN - 1 do
     if ((CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkVar)) and (CtDBody[d] >= 0) and
-       (((CtDTok[d] >= 0) and (CxTokFile[CtDTok[d]] = 0)) or
+       (((CtDTok[d] >= 0) and (CxTokFile[CtDTok[d]] = 0)) or CxsIsOneDefinition(d) or
         ((CtDPattern[d] < 0) and (CtNTok[CtDBody[d]] >= 0) and (CxTokFile[CtNTok[CtDBody[d]]] = 0))) and
        not CxsIsTemplated(d) and
        not ((CxsMemberScopeClass(d) >= 0) and ((CtDFlags[CxsMemberScopeClass(d)] and cdfClosure) <> 0)) then
       CxsMarkUsed(d);
+  { an alias (`__attribute__((alias("t")))`) defines its name here: gcc
+    ggc-page.cc's ggc_internal_alloc, of ggc_internal_alloc_ }
+  for d := 0 to CtDN - 1 do
+    if (CtDKind[d] = cdkFunc) and (CtDAliasOf[d] <> '') and not CxsIsTemplated(d) then CxsMarkUsed(d);
   CxsWorkPos := 0;
   CxsDrain;
 end;
