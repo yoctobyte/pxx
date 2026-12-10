@@ -1209,7 +1209,49 @@ end;
 
 { fn's slot in its class's primary vtable: the entry naming fn after the
   first address point, before the next distinct one }
+{ found slots, by function and variant ('' '0' '1' '2'): slot + 1, 0 when
+  not known. A virtual call needs one slot and the lookup built the class's
+  whole vtable group each time, mangled keys and all: two thirds of gcc's
+  range-op.cc, whose operator classes have dozens of virtuals. A class's
+  vtable does not change once it is laid out; a slot not found (yet) is
+  looked up again. }
+var
+  CxbSlotMemo: array[0..3] of array of Integer;
+
+function CxbSlotMemoIdx(const variant: AnsiString): Integer;
+begin
+  if variant = '' then Result := 0
+  else if variant = '0' then Result := 1
+  else if variant = '1' then Result := 2
+  else if variant = '2' then Result := 3
+  else Result := -1;
+end;
+
+function CxbVirtSlot0(fn: Integer; const variant: AnsiString): Integer; forward;
+
 function CxbVirtSlot(fn: Integer; const variant: AnsiString): Integer;
+var vi, old, k: Integer;
+begin
+  vi := CxbSlotMemoIdx(variant);
+  if (vi >= 0) and (fn >= 0) and (fn < Length(CxbSlotMemo[vi])) and (CxbSlotMemo[vi][fn] > 0) then
+  begin
+    Result := CxbSlotMemo[vi][fn] - 1;
+    Exit;
+  end;
+  Result := CxbVirtSlot0(fn, variant);
+  if (Result >= 0) and (vi >= 0) and (fn >= 0) then
+  begin
+    if fn >= Length(CxbSlotMemo[vi]) then
+    begin
+      old := Length(CxbSlotMemo[vi]);
+      SetLength(CxbSlotMemo[vi], fn * 2 + 256);
+      for k := old to High(CxbSlotMemo[vi]) do CxbSlotMemo[vi][k] := 0;
+    end;
+    CxbSlotMemo[vi][fn] := Result + 1;
+  end;
+end;
+
+function CxbVirtSlot0(fn: Integer; const variant: AnsiString): Integer;
 var cls, i, stop: Integer; sym: AnsiString; ok: Boolean;
 begin
   Result := -1;
