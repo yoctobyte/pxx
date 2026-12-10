@@ -59,12 +59,23 @@ def setup():
                        capture_output=True, text=True).stdout.replace('\\\n', ' ')
     line = next(l for l in n.splitlines() if ' -c ' in l and 'bitmap.cc' in l)
     flags = [a for a in line.split() if a.startswith(('-I', '-D'))]
-    return build, src, objs, flags
+    # and each object's own, CFLAGS-<obj> (toplev.o's -DTARGET_NAME=\"...\");
+    # echo under the shell, as make's recipe passes them, keeps the quotes
+    # a string-valued -D needs
+    rules = 'p:\n' + ''.join('\t@echo "%s|$(CFLAGS-%s)"\n' % (o, o) for o in objs)
+    per = {}
+    for l in subprocess.run(['make', '-s', '-f', 'Makefile', '-f', '-', 'p'], cwd=build, capture_output=True,
+                            text=True, input=rules).stdout.splitlines():
+        o, _, extra = l.partition('|')
+        extra = [a for a in extra.split() if a.startswith(('-I', '-D'))]
+        if extra:
+            per[o] = extra
+    return build, src, objs, flags, per
 
 
 def main():
     out = sys.argv[1]
-    build, src, objs, flags = setup()
+    build, src, objs, flags, per = setup()
     if sys.argv[2:]:
         files = [os.path.join(src, f) for f in sys.argv[2:]]
     else:
@@ -83,7 +94,7 @@ def main():
         obj = os.path.join(tmp, re.sub(r'\W', '_', name) + '.o')
         try:
             p = subprocess.run(['nice', '-n', '15', PXX, '--cxx17', '-c', '-fno-exceptions', '-fno-rtti'] +
-                               flags + SYS + [f, obj], capture_output=True, text=True, timeout=300,
+                               flags + per.get(re.sub(r'\.cc$', '.o', name), []) + SYS + [f, obj], capture_output=True, text=True, timeout=300,
                                cwd=build, env=dict(os.environ, PXX_HOME=REPO))
         except subprocess.TimeoutExpired:
             return name, 'timeout', ''
