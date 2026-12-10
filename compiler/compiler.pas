@@ -1409,7 +1409,7 @@ begin
   WriteLn('                        substitution AND the curated lib/rtl unit that serves');
   WriteLn('                        a Python module (math, json, re, zlib, ...). A host C');
   WriteLn('                        header is then reachable by its bare name.');
-  WriteLn('  --debug --dump-ir --dump-rtti --dump-cpp --cxx17 --cxx17-ast');
+  WriteLn('  --debug --dump-ir --dump-rtti --dump-cpp --dump-pp --cxx17 --cxx17-ast');
   WriteLn;
   WriteLn('environment:');
   WriteLn('  PXX_HOME=<root>       install root; its lib/ and compiler/builtin/ replace');
@@ -1738,6 +1738,7 @@ begin
   WarnedMissedFoldBranch := False;
   WarnMissedFold := False;
   DumpCpp := False;
+  DumpPp := False;
   Cxx17Ast := False;
   Cxx17 := False;
   FrameIntrinsicUsed := False;
@@ -2057,6 +2058,11 @@ begin
     else if option = '--dump-cpp' then
     begin
       DumpCpp := True;
+      Inc(i);
+    end
+    else if option = '--dump-pp' then
+    begin
+      DumpPp := True;
       Inc(i);
     end
     else if option = '--system-libs' then
@@ -4438,6 +4444,7 @@ begin
       Halt(1);
     end;
     CPreprocess(Source, SourceFileDir);
+    if DumpPp then begin write(Source); Halt(0); end;
     if isCpp and Cxx17Ast then
     begin
       {$ifndef PXX_NO_CFRONT}CxxParse17(Source, inFile); CpDump;{$endif}

@@ -891,6 +891,15 @@ function CxgDefinedInClass(d: Integer): Boolean;
 var s: Integer;
 begin
   { a member whose body was parsed inside the class (deferred) }
+  { a definition written out of line (`int C::f () {...}` in the .cc, its
+    parameter scope also seeing where it is written, CpSetAlt) is not,
+    however near the class it sits: gcc rtl-ssa/insns.cc's members were
+    emitted static and the object exported none of them }
+  if (CtDInner[d] >= 0) and (CtDInner[d] < Length(CpAltOf)) and (CpAltOf[CtDInner[d]] >= 0) then
+  begin
+    Result := False;
+    Exit;
+  end;
   s := CxsMemberScopeClass(d);
   Result := (s >= 0) and (CtDBody[d] >= 0) and (CtDInner[s] >= 0) and
             (CtNTok[CtDBody[d]] > CtDTok[s]) and (CtNTok[CtDBody[d]] < CtDTok[d] + 100000) and

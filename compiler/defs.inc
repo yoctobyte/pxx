@@ -4470,6 +4470,7 @@ var
   Cxx17 : Boolean;     { --cxx17: compile a C++ file through the C++17 frontend (parse, sema, emit C) }
   Cxx17Ast : Boolean;  { --cxx17-ast: parse a C++ file with the C++17 frontend, print its declarations, exit }
   DumpCpp : Boolean;  { --dump-cpp: print the C-preprocessed source to stdout and exit }
+  DumpPp : Boolean;   { --dump-pp: print the source as preprocessed, before any C++ lowering, and exit (for test-case reduction) }
   NoStdInc : Boolean;  { -nostdinc: do not auto-search pxx's crtl headers nor the /usr/include host fallback }
   NoHostInc : Boolean; { --no-host-include / PXX_NO_HOST_INCLUDE=1: crtl and -I only, no /usr/include fallback (what a target without host headers sees). feature-c-no-host-include }
   StrictOverload : Boolean;

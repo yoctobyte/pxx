@@ -41,6 +41,7 @@ procedure CxsStmt(n: Integer); forward;
 function CxsSynName(d, tok: Integer): Integer; forward;
 procedure CxsConvert(n, t: Integer); forward;
 procedure CxsInitListTo(n, t: Integer); forward;
+function CxsListCtor(cls: Integer): Integer; forward;
 function CxsInit(d, st, i, tok: Integer): Integer; forward;
 procedure CxsConvertArg(n, pt, kind, udecl: Integer); forward;
 function CxsConstructNode(tok, cls, args: Integer; direct: Boolean): Integer; forward;
@@ -1931,6 +1932,17 @@ begin
     if CtNCat[CtListAt(args, 0)] <> ccLvalue then CtNIVal[n] := 1;
     CxsConvert(CtListAt(args, 0), CtTyLRef(CtTyCv(CtTyClass(cls), CtCvConst)));
   end
+  else if hu and (CtListLen(args) = 1) and (CtNKind[CtListAt(args, 0)] = cnkInitList) and
+          (CtNKid[CtListAt(args, 0)] >= 0) and (CxsCopyCtor(cls) < 0) and (CxsMoveCtor(cls) < 0) and
+          (CxsListCtor(cls) < 0) then
+  begin
+    { `T x ({a, b})`: the list makes a T, which the implicit move
+      constructor takes (gcc tree-if-conv `scalar_cond_masked_key
+      pred_cond ({ cond, 1 });`) }
+    CxsInitListTo(CtListAt(args, 0), CtTyClass(cls));
+    CtNIVal[n] := 1;
+    CxsConvert(CtListAt(args, 0), CtTyLRef(CtTyCv(CtTyClass(cls), CtCvConst)));
+  end
   else if hu then
   begin
     CtNDecl[n] := CxsResolveOrDie(n, CxsCtorSet(cls), args, -1, -1, CtDName[cls]);
@@ -1944,6 +1956,8 @@ begin
       anything else has no constructor to convert through, and converting
       it to the class again would come straight back here }
     c := CtListAt(args, 0);
+    { `P p ({3, 4})` of an aggregate: the list makes a P, then moved }
+    if (CtNKind[c] = cnkInitList) and (CtNKid[c] >= 0) then CxsInitListTo(c, CtTyClass(cls));
     if not (CxsIsClassT(CtUnqual(CtNType[c])) and
             ((CtUnqual(CtNType[c]) = CtTyClass(cls)) or
              CxsDerivesFrom(CtTDecl[CtUnqual(CtNType[c])], cls, 0))) then
@@ -4557,9 +4571,17 @@ begin
     function declared in a header (gcc's rtl-ssa/blocks.cc), and analysing
     operator() first read the capture table of a closure CxsLambda had not
     seen yet }
+  { a root: declared in the main file, or defined there (a function or
+    variable declared in a header and defined in the .cc: CtDTok is the
+    header's declaration, and gcc's rtl-ssa/insns.cc, all out-of-line
+    members of header classes, compiled to an object with none of them).
+    Not a template's instance: its body is the pattern's, and it is
+    analysed when used, in its own context }
   for d := 0 to CtDN - 1 do
     if ((CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkVar)) and (CtDBody[d] >= 0) and
-       (CtDTok[d] >= 0) and (CxTokFile[CtDTok[d]] = 0) and not CxsIsTemplated(d) and
+       (((CtDTok[d] >= 0) and (CxTokFile[CtDTok[d]] = 0)) or
+        ((CtDPattern[d] < 0) and (CtNTok[CtDBody[d]] >= 0) and (CxTokFile[CtNTok[CtDBody[d]]] = 0))) and
+       not CxsIsTemplated(d) and
        not ((CxsMemberScopeClass(d) >= 0) and ((CtDFlags[CxsMemberScopeClass(d)] and cdfClosure) <> 0)) then
       CxsMarkUsed(d);
   CxsWorkPos := 0;
