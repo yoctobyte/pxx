@@ -1925,6 +1925,15 @@ begin
   begin
     d := CpLookupIn(CtDInner[cls], 'operator' + op);
     if d >= 0 then AddSet(CxsOverloadSet(d));
+    { the implicitly declared copy and move assignments compete too
+      (gcc wide-int.h `storage::operator = (x)` with an int, into a
+      fixed_wide_int_storage that declares no operator= but converts
+      from T); CxsTryOperator leaves one that wins to CxsAssign }
+    if op = '=' then
+      for i := 4 to 5 do begin
+        d := CxrImplicit(cls, i);
+        if (d >= 0) and ((CtDFlags[d] and cdfDeleted) = 0) then AddSet(CtListFrom([d], 1));
+      end;
   end;
   d := CxsLookupFrom(CxsScope, 'operator' + op, -1);
   if (d >= 0) and not CxsIsNonStaticMember(CxsTarget(d)) then AddSet(CxsOverloadSet(d));
@@ -1972,6 +1981,9 @@ begin
   CxsPrepCands(cands);
   if b >= 0 then args := CtListFrom([a, b], 2) else args := CtListFrom([a], 1);
   f := CxoResolve(cands, args, -1, -1, CxsScope);
+  { the implicit copy or move assignment: CxsAssign's member-wise copy,
+    the operand converted to the class there }
+  if (f >= 0) and (op = '=') and ((CtDFlags[f] and cdfImplicit) <> 0) then Exit;
   if f < 0 then
   begin
     { unary & and the comma always have their built-in meaning to fall back
