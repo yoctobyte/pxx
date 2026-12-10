@@ -1211,6 +1211,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-unused-class-member-emitted-without-its-struct | C | 50 | bug |  | — |
 | bug-c-cxx17-user-label-prefix-predefine | A | 50 | bug |  | — |
 | bug-c-cxx17-va-arg-and-va-list-type | A | 50 | bug | C++17: va_arg and va_list | — |
+| bug-c-cxx17-value-init-defaulted-and-aggregate | A | 50 | bug |  | — |
 | bug-c-cxx17-value-packs-integer-pack-sizeof-pack-argument | A | 50 | bug | C++17: value packs, `__integer_pack`, `sizeof...` arguments | — |
 | bug-c-cxx17-variable-template-values-nested-member-template-ctor | A | 50 | bug | C++17: std::optional runs (variable templates, _Optional_payload_base::_Storage) | — |
 | bug-c-declarators-after-a-prototype-are-dropped | C | 50 | bug | `T f(int), g(int), x;` at file scope declared f and nothing after it. ParseCSubroutine took the prototype and skipped to the `;`. CSplitDeclarators now splits a declaration whose first declarator is a prototype, as it already did for function-pointer declarators. test/c_decls_after_prototype.c (c_declproto26). | — |

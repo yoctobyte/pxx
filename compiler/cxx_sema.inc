@@ -419,6 +419,48 @@ begin
   end;
 end;
 
+{ the names in l's value arguments resolved where the template-id is
+  written: av<par, MAXP> (a namespace-scope const, gcc genrecog's
+  auto_vec<parameter, MAX_PATTERN_PARAMS>) kept MAXP unresolved, the
+  instance's N had no value and T m_data[N] no bound. Only an argument
+  not yet analysed; a failure is left to the evaluation }
+{ does expression e (through operands, depth-bounded) name something not
+  yet resolved }
+function CxsHasUnresolvedName(e, depth: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if (e < 0) or (depth > 32) then Exit;
+  if CtNKind[e] = cnkName then begin Result := CtNDecl[e] < 0; Exit; end;
+  Result := CxsHasUnresolvedName(CtNA[e], depth + 1) or CxsHasUnresolvedName(CtNB[e], depth + 1) or
+            CxsHasUnresolvedName(CtNC[e], depth + 1);
+  if Result then Exit;
+  k := CtNKid[e];
+  while (k >= 0) and not Result do begin
+    Result := CxsHasUnresolvedName(k, depth + 1);
+    k := CtNNext[k];
+  end;
+end;
+
+procedure CxsResolveValueArgs(l: Integer);
+var i, a, e: Integer; pf: Boolean;
+begin
+  if (l < 0) or (CxsScope < 0) then Exit;
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    a := CtListAt(l, i);
+    if (a < 0) or (CtAKind[a] <> 2) or (CtADecl[a] >= 0) then Continue;
+    e := CtANode[a];
+    if (e < 0) or (CtNType[e] >= 0) then Continue;
+    if not CxsHasUnresolvedName(e, 0) then Continue;
+    pf := CxtProbeFailed;
+    Inc(CxtProbe);
+    CxsExpr(e);
+    Dec(CxtProbe);
+    CxtProbeFailed := pf;
+  end;
+end;
+
 function CxsResolveT(t: Integer): Integer;
 var r, i, l, nl, c, nlI: Integer; ch, sf, af: Boolean; bv, bv2: Int64;
 begin
@@ -485,6 +527,7 @@ begin
       else if (CtTList[t] >= 0) and not CxtArgsDependent(CtTList[t]) then
       begin
         CxtWhy := '';
+        CxsResolveValueArgs(CtTList[t]);
         c := CxtInstantiateClass(CtTDecl[t], CtTList[t]);
         if c >= 0 then
         begin
