@@ -1764,6 +1764,29 @@ end;
 
 { the declarator proper. `base` is the type from the specifiers; on return
   `ty` is the declared type and `nm` the name. }
+{ a function type's parameter types without their top-level cv ([dcl.fct]/5:
+  `f (const S)` and `f (S)` are one function; gcc prime-paths declares
+  trie::insert (const array_slice<const int>) and defines it without the
+  const, which made two overloads and an ambiguous call) }
+function CpParamTypesNoTopCv(l: Integer): Integer;
+var i, t: Integer; changed: Boolean;
+begin
+  Result := l;
+  if l < 0 then Exit;
+  changed := False;
+  for i := 0 to CtListLen(l) - 1 do begin
+    t := CtListAt(l, i);
+    if (t >= 0) and (CtTCv[t] <> 0) and (CtTKind[t] <> ctkArray) and (CtTKind[t] <> ctkPack) then changed := True;
+  end;
+  if not changed then Exit;
+  Result := CtList(CtListLen(l));
+  for i := 0 to CtListLen(l) - 1 do begin
+    t := CtListAt(l, i);
+    if (t >= 0) and (CtTCv[t] <> 0) and (CtTKind[t] <> ctkArray) and (CtTKind[t] <> ctkPack) then t := CtUnqual(t);
+    CtListSet(Result, i, t);
+  end;
+end;
+
 procedure CpDeclarator(base: Integer; var nm: TCpName; var ty: Integer; abstractOk: Boolean);
 var ops: array of Integer;     { prefix ops: 1 ptr, 2 lref, 3 rref, 4 memptr; cv/class in opsArg }
     opsArg, opsCls: array of Integer;
@@ -1932,7 +1955,7 @@ begin
     else
     begin
       if sufE[i] >= 0 then ty := sufE[i];   { trailing return type replaces `auto` }
-      ty := CtTyFunc(ty, sufA[i], sufB[i], sufC[i], sufD[i]);
+      ty := CtTyFunc(ty, CpParamTypesNoTopCv(sufA[i]), sufB[i], sufC[i], sufD[i]);
     end;
   if isPackDecl then ty := CtTyPack(ty);
   if saveParams >= 0 then CpLastParams := saveParams;
