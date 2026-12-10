@@ -1262,6 +1262,20 @@ var
   CpExternTpl: Boolean = False;
   CpExternInst: array of Integer;
   CpExternInstN: Integer = 0;
+  { `template class X<args>;` (an explicit instantiation definition): this
+    unit has the instance, whatever an extern template said (libstdc++'s
+    own sources, a user TU writing both) }
+  CpDefInst: array of Integer;
+  CpDefInstN: Integer = 0;
+
+{ an explicit instantiation definition named class instance c already }
+function CpDefinedHere(c: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := 0 to CpDefInstN - 1 do
+    if (CtTKind[CpDefInst[i]] = ctkClass) and (CtTDecl[CpDefInst[i]] = c) then begin Result := True; Exit; end;
+end;
 
 procedure CpParseTemplateDecl;
 var k: Integer;
@@ -1286,20 +1300,40 @@ begin
     { `extern template class basic_ostringstream<char>;`: the instance's
       members (and vtable) are another unit's, libstdc++.so's here; g++
       calls them rather than instantiating its own }
-    if CpExternTpl and (CpIs('class') or CpIs('struct')) then
+    if CpIs('class') or CpIs('struct') then
     begin
-      CpExternTpl := False;
       CpNext;
       t := CpParseTypeName;
-      if (t >= 0) and (CtTKind[CtUnqual(t)] = ctkSpecial) then
+      if CpExternTpl then
       begin
-        if CpExternInstN >= Length(CpExternInst) then SetLength(CpExternInst, CpExternInstN * 2 + 16);
-        CpExternInst[CpExternInstN] := CtUnqual(t);
-        Inc(CpExternInstN);
+        if (t >= 0) and (CtTKind[CtUnqual(t)] = ctkSpecial) then
+        begin
+          if CpExternInstN >= Length(CpExternInst) then SetLength(CpExternInst, CpExternInstN * 2 + 16);
+          CpExternInst[CpExternInstN] := CtUnqual(t);
+          Inc(CpExternInstN);
+        end
+        else if (t >= 0) and (CtTKind[CtUnqual(t)] = ctkClass) and
+                ((CtDFlags[CtTDecl[CtUnqual(t)]] and cdfInstantiated) <> 0) and
+                not CpDefinedHere(CtTDecl[CtUnqual(t)]) then
+          CtDFlags[CtTDecl[CtUnqual(t)]] := CtDFlags[CtTDecl[CtUnqual(t)]] or cdfExternInst;
       end
-      else if (t >= 0) and (CtTKind[CtUnqual(t)] = ctkClass) and
-              ((CtDFlags[CtTDecl[CtUnqual(t)]] and cdfInstantiated) <> 0) then
-        CtDFlags[CtTDecl[CtUnqual(t)]] := CtDFlags[CtTDecl[CtUnqual(t)]] or cdfExternInst;
+      else
+      begin
+        if (t >= 0) and (CtTKind[CtUnqual(t)] = ctkSpecial) then
+        begin
+          if CpDefInstN >= Length(CpDefInst) then SetLength(CpDefInst, CpDefInstN * 2 + 16);
+          CpDefInst[CpDefInstN] := CtUnqual(t);
+          Inc(CpDefInstN);
+        end
+        else if (t >= 0) and (CtTKind[CtUnqual(t)] = ctkClass) then
+        begin
+          k := CtTDecl[CtUnqual(t)];
+          CtDFlags[k] := CtDFlags[k] and not cdfExternInst;
+          if CpDefInstN >= Length(CpDefInst) then SetLength(CpDefInst, CpDefInstN * 2 + 16);
+          CpDefInst[CpDefInstN] := CtUnqual(t);
+          Inc(CpDefInstN);
+        end;
+      end;
     end;
     CpExternTpl := False;
     k := 0;

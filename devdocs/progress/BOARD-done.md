@@ -1132,6 +1132,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-mem-init-template-id-base | A | 50 | bug | C++17: `function_summary<thunk_info *> (table, ggc)` | — |
 | bug-c-cxx17-member-call-static-overload-enum-conditional | A | 50 | bug | C++17: gcc's noninterposable_alias () and GET_MODE_ALIGNMENT (TYPE_MODE (t)) | — |
 | bug-c-cxx17-member-enum-of-class-template-not-substituted | A | 50 | bug | C++17: `opt_mode<T>::from_int` in an instance's constructor | — |
+| bug-c-cxx17-member-template-of-instance-took-pattern-std-set | A | 50 | bug | C++17: std::set runs | — |
 | bug-c-cxx17-member-types-through-a-specialization-kept-pattern-types | C | 50 | bug |  | — |
 | bug-c-cxx17-move-only-class-copied-memberwise | C | 50 | bug |  | — |
 | bug-c-cxx17-names-through-concrete-specialization-bases | A | 50 | bug | C++17: names reached through a concrete specialization's bases | — |
@@ -1148,7 +1149,9 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-parse-time-spec-choice-enumerator-args | A | 50 | bug | C++17: tree.h:6679 "expected a parameter type (at `extended`)" | — |
 | bug-c-cxx17-parse-time-spec-fit-and-alias-template-args | A | 50 | bug | C++17: `_Map_base<...>::mapped_type` and `__umap_traits<false>` | — |
 | bug-c-cxx17-partial-spec-match-written-args-and-nested-bool-args | A | 50 | bug | C++17: four bugs behind unordered_map's mapped_type | — |
+| bug-c-cxx17-qualified-call-of-an-implicit-operator-assign | A | 50 | bug | Naming an implicit operator= explicitly is "not declared" | — |
 | bug-c-cxx17-redeclarations-spelled-differently | A | 50 | bug | C++17: redeclarations whose return types are spelled differently | — |
+| bug-c-cxx17-reference-casts-and-downcasts-did-not-adjust | A | 50 | bug | C++17: casts between a class and a base not at offset 0 | — |
 | bug-c-cxx17-self-referential-macro-and-glibc-stdout | C | 50 | bug |  | — |
 | bug-c-cxx17-sizeof-pack-in-sfinae-condition | A | 50 | bug | C++17: `__enable_if_t<(__i >= sizeof...(_Types))>` | — |
 | bug-c-cxx17-sizeof-template-instance-in-array-bound | A | 50 | bug | C++17: `unsigned char m_data[sizeof (T) * N]` with T a template-id | — |

@@ -2188,6 +2188,15 @@ begin
       CtDFlags[c] := CtDFlags[c] or cdfExternInst;
       Break;
     end;
+  { ... unless this unit defines it (`template struct O<char>;` too) }
+  if (CtDFlags[c] and cdfExternInst) <> 0 then
+    for i := 0 to CpDefInstN - 1 do
+      if (CtTKind[CpDefInst[i]] = ctkSpecial) and (CtTDecl[CpDefInst[i]] = tmpl) and
+         ('class:' + CxtArgsKeyS(CxtFoldedArgs(CxtCompleteArgs(tmpl, CtTList[CpDefInst[i]]))) = key) then
+      begin
+        CtDFlags[c] := CtDFlags[c] and not cdfExternInst;
+        Break;
+      end;
   CtDPattern[c] := tmpl; CtDTArgs[c] := targs;
   CtDAbiTags[c] := CtDAbiTags[pat];
   { memoize before the members: they may name the class itself }
