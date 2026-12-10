@@ -626,7 +626,7 @@ begin
 end;
 
 function CxsLookupFrom(scope: Integer; const name: AnsiString; tok: Integer): Integer;
-var s, d, steps, alt: Integer;
+var s, d, e, steps, alt: Integer;
 begin
   Result := -1;
   s := scope;
@@ -644,6 +644,18 @@ begin
     end
     else
       d := CpLookupIn(s, name);
+    { a variable or function hides a class or enum of the same name in the
+      same scope, whichever was declared first (gcc tree-core.h's
+      builtin_info array, and tree-loop-distribution.cc's later struct
+      builtin_info) }
+    if (d >= 0) and (CtDKind[d] in [cdkClass, cdkUnion, cdkEnum]) then
+    begin
+      e := CtDShadow[d];
+      while (e >= 0) and not ((CtDKind[e] = cdkVar) or (CtDKind[e] = cdkFunc) or
+            ((CtDKind[e] = cdkTemplate) and (CtDPattern[e] >= 0) and (CtDKind[CtDPattern[e]] = cdkFunc))) do
+        e := CtDShadow[e];
+      if (e >= 0) and (CtDScope[e] = CtDScope[d]) then d := e;
+    end;
     if d >= 0 then begin Result := d; Exit; end;
     { an out-of-line definition's lexical scope: searched after its own chain }
     if (alt < 0) and (s < Length(CpAltOf)) and (CpAltOf[s] >= 0) then alt := CpAltOf[s];
