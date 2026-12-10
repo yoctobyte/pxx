@@ -1833,8 +1833,11 @@ begin
     T takes: S's conversion function to T, an explicit one too, makes the
     object the copy/move constructor takes ([over.match.ref]/1.1,
     [class.conv.fct]/2; hashtable's iterator(__loc) through __location_type's
-    `explicit operator iterator()`) }
-  if direct and (CtListLen(args) = 1) then
+    `explicit operator iterator()`). Copy-initialization too, through a
+    conversion function that is not explicit ([over.match.copy]/1.2;
+    gcc's `mode = apply_result_mode[regno]`, fixed_size_mode's copy
+    assignment from a pod_mode<fixed_size_mode> by its operator T()) }
+  if CtListLen(args) = 1 then
   begin
     c := CtListAt(args, 0);
     if CxsIsClassT(CtUnqual(CtNType[c])) and (CtUnqual(CtNType[c]) <> CtTyClass(cls)) and
@@ -1842,6 +1845,7 @@ begin
        (not hu or (CxoResolve(CxsCtorSet(cls), args, -1, -1, CxsScope) < 0)) then
     begin
       i := CxsConvFnTo(CtTDecl[CtUnqual(CtNType[c])], cls, 0);
+      if (i >= 0) and not direct and ((CtDFlags[i] and cdfExplicit) <> 0) then i := -1;
       if i >= 0 then
       begin
         CxsMarkUsed(i);
