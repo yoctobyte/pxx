@@ -1792,6 +1792,30 @@ var items: array of Integer; c, i, j, e, t, cls, s, base, added: Integer; dup: B
     if counts then Inc(added);
   end;
 
+  { the namespace of class k, and of its bases at any depth
+    ([basic.lookup.argdep]/2: my << x with my : std::ostream) }
+  procedure AddClassNs(k, depth: Integer);
+  var sc, f, q, bl: Integer; fs: Integer;
+  begin
+    if (k < 0) or (depth > 16) then Exit;
+    sc := CtDScope[k];
+    while (sc >= 0) and (CtSKind[sc] <> cskNamespace) do sc := CtSParent[sc];
+    if sc >= 0 then
+    begin
+      f := CtLookupHere(sc, name);
+      if f >= 0 then
+      begin
+        fs := CxsOverloadSet(f);
+        for q := 0 to CtListLen(fs) - 1 do Add(CtListAt(fs, q), True);
+      end;
+    end;
+    if CtDKind[k] = cdkEnum then Exit;
+    CxsPrepClass(k);
+    bl := CtDBases[k];
+    for q := 0 to CtListLen(bl) - 1 do
+      AddClassNs(CxsClassOf(CtUnqual(CtBType[CtListAt(bl, q)])), depth + 1);
+  end;
+
 begin
   Result := -1;
   c := 0; added := 0;
@@ -1820,13 +1844,7 @@ begin
     if CtTKind[t] = ctkEnum then cls := CtTDecl[t]
     else cls := CxsClassOf(t);
     if cls < 0 then Continue;
-    s := CtDScope[cls];
-    while (s >= 0) and (CtSKind[s] <> cskNamespace) do s := CtSParent[s];
-    if s < 0 then Continue;
-    e := CtLookupHere(s, name);
-    if e < 0 then Continue;
-    base := CxsOverloadSet(e);
-    for j := 0 to CtListLen(base) - 1 do Add(CtListAt(base, j), True);
+    AddClassNs(cls, 0);
   end;
   if added = 0 then Exit;
   Result := CtList(c);
