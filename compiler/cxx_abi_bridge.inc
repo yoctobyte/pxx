@@ -477,7 +477,12 @@ begin
       decltype(auto) Dc }
     ctkAuto: if CtTN[t] = 1 then r := CxaTyBuiltin('Dc') else r := CxaTyBuiltin('Da');
     ctkDecltype:
-      if (CtNKind[CtTN[t]] = cnkComma) and (CtNA[CtTN[t]] < 0) then begin
+      { decltype(nullptr), std::nullptr_t's spelling: not dependent, so the
+        type itself, Dn ([abi] mangles Dt only an instantiation-dependent
+        decltype); the expression had no mangling, unique_ptr(nullptr_t)
+        came out as ...EEDt1?E, a C-stage stray `E` }
+      if CtNKind[CtTN[t]] = cnkNullptr then r := CxaTyBuiltin('Dn')
+      else if (CtNKind[CtTN[t]] = cnkComma) and (CtNA[CtTN[t]] < 0) then begin
         { decltype((e)): parenthesized, so never the Dt of an id-expression }
         r := CxaTyDecltype(CxbExpr(CtNB[CtTN[t]]));
         CxaTCode[r] := 'T';
