@@ -558,7 +558,19 @@ begin
     CxtSubstFailed := True; CxtWhy := 'no member ' + name + ' in ' + CtDName[c]; Exit;
   end;
   case CtDKind[m] of
-    cdkTypedef: Result := CtDType[m];
+    { a non-dependent template-id it names is its instance (`typedef
+      wide_int result_type` in gcc's binary_traits partial specialization,
+      wide_int = generic_wide_int<wide_int_storage> written before
+      instantiation): one type with the argument's, `wide_int *` against
+      divmod_trunc's WI_BINARY_RESULT (T1, T2) * }
+    cdkTypedef: begin
+      Result := CtDType[m];
+      if (Result >= 0) and (CtTKind[CtUnqual(Result)] = ctkSpecial) and (CtTList[CtUnqual(Result)] >= 0) and
+         (CxtAliasOf(CtTDecl[CtUnqual(Result)]) < 0) and not CxtDependent(Result) then begin
+        inst := CxtInstantiateClass(CtTDecl[CtUnqual(Result)], CtTList[CtUnqual(Result)]);
+        if inst >= 0 then Result := CtTyCv(CtTyClass(inst), CtTCv[Result]);
+      end;
+    end;
     cdkClass, cdkUnion: Result := CtTyClass(m);
     cdkEnum: Result := CtTyEnum(m);
     cdkTemplate: begin
