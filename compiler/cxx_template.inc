@@ -1915,10 +1915,28 @@ begin
     std::pair<rtx, machine_mode> through a written template-id, a handle
     of its own; the instance it selects for is another (gcc rtl.h, the
     wide_int_ref_storage<..>(const rtx_mode_t &) in loop-doloop.cc) }
+  { both sides with their defaults ([temp.expl.spec]: `template <>
+    struct __promote<double>` is __promote<double, false>; a lookup under
+    deduction (std::pow's __promote_2<int, long>::__type) arrives
+    completed) }
+  if (CtListLen(targs) < CtListLen(CxtParams(tmpl))) and not CxtArgsDependent(targs) then begin
+    CxtSubstFailed := False;
+    k := CxtCompleteArgs(tmpl, targs);
+    if not CxtSubstFailed then targs := k;
+    CxtSubstFailed := False;
+  end;
   key := CxtArgsKeyS(CxtFoldedArgs(targs));
   { explicit specializations }
   sp := CtDSpecFirst[tmpl];
   while sp >= 0 do begin
+    if (CtDKind[sp] <> cdkTemplate) and ((CtDTParams[sp] < 0) or (CtListLen(CtDTParams[sp]) = 0)) and
+       (CtDTArgs[sp] >= 0) and (CtListLen(CtDTArgs[sp]) < CtListLen(CxtParams(tmpl))) and
+       not CxtArgsDependent(CtDTArgs[sp]) then begin
+      CxtSubstFailed := False;
+      k := CxtCompleteArgs(tmpl, CtDTArgs[sp]);
+      if not CxtSubstFailed then CtDTArgs[sp] := k;
+      CxtSubstFailed := False;
+    end;
     if (CtDKind[sp] <> cdkTemplate) and ((CtDTParams[sp] < 0) or (CtListLen(CtDTParams[sp]) = 0)) and
        (CtDTArgs[sp] >= 0) and (CxtArgsKeyS(CxtFoldedArgs(CtDTArgs[sp])) = key) then begin
       CtDTArgs[sp] := CxtFoldedArgs(CtDTArgs[sp]);   { its symbol names the values }
