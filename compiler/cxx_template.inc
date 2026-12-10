@@ -630,7 +630,14 @@ begin
         a := CtNode(cnkPackExpand, CtDTok[p]); CtNA[a] := e; e := a;
       end;
       CtListSet(Result, i, CtArg(2, CtDType[p], e, -1, 0));
-    end else if (CtDFlags[p] and cdfPack) <> 0 then
+    end else if (CtDKind[p] = cdkTTmplParm) and ((CtDFlags[p] and cdfPack) = 0) then
+      { a template template parameter: a template argument naming it, which
+        substitution maps to the bound template (hash_table<D, Lazy,
+        Allocator>'''s injected name keyed differently from hash_table<D> with
+        the default xcallocator, so its copy constructor took another
+        instance: gcc hash-map.h:151) }
+      CtListSet(Result, i, CtArg(3, -1, -1, p, 0))
+    else if (CtDFlags[p] and cdfPack) <> 0 then
       CtListSet(Result, i, CtArg(1, CtTyPack(CtTyTParam(p)), -1, -1, 0))
     else
       CtListSet(Result, i, CtArg(1, CtTyTParam(p), -1, -1, 0));
@@ -995,7 +1002,12 @@ begin
       end;
     end;
     if CtAKind[a] = 1 then a := CtArg(1, CxtSubstType(CtAType[a]), CtANode[a], CtADecl[a], CtAVal[a])
-    else if CtAKind[a] = 2 then a := CxtFoldArg(a);
+    else if CtAKind[a] = 2 then a := CxtFoldArg(a)
+    else if (CtAKind[a] = 3) and (CtADecl[a] >= 0) and (CtDKind[CtADecl[a]] = cdkTTmplParm) then begin
+      { a template template parameter: the template it is bound to }
+      b := CxtBound(CtADecl[a]);
+      if (b >= 0) and (CtAKind[b] = 3) then a := b;
+    end;
     Put(a);
   end;
   Result := CtListFrom(items, n);
