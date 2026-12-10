@@ -1099,16 +1099,20 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-csmith-seed-79-miscompile-vs-gcc | C | 55 | bug | csmith seed 79 (1588 lines, UB-free by construction) computes a different global checksum under pxx than under gcc at -O0: gcc B4981522, pxx D1BEECFE. Silent wrong value, saved with its REPRO. One hit in 250 seeds — the first since the campaign's original nine. | — |
 | bug-c-csmith-seed2-segfault | A+C | 60 | bug | bug: pxx-built csmith program segfaults (csmith seed 2), -O0 | — |
 | bug-c-cstatic-init-cast-encodes-the-parked-signed-char-expectation | C | 60 | bug | cstatic_init_cast.c was written during the 2-hour window when plain char was signed, so its c3 check expects -1. The remap was reverted at 17:00 and the test was stranded — the compiler is behaving as ticketed, the expectation is not | — |
+| bug-c-cxx17-alternative-operator-tokens | A | 50 | bug | C++17: `and`, `or`, `not` and the rest | — |
 | bug-c-cxx17-anonymous-union-members-and-parenthesized-callee | C | 50 | bug |  | — |
 | bug-c-cxx17-base-implicit-assign-and-const-param-mangling | A | 50 | bug | C++17: std::list (e2e list_deque) | — |
 | bug-c-cxx17-bitfield-after-pod-base-reuses-tail-padding | A | 50 | bug | C++17: sizeof(D) is 4, g++ says 8 | — |
 | bug-c-cxx17-bitfields-sharing-a-byte-dropped | A | 50 | bug | C++17: `unsigned m_alloc : 31; unsigned m_using_auto_storage : 1;` | — |
+| bug-c-cxx17-cast-value-targ-dependent-and-cv-dropped | A | 50 | bug | C++17: gcc input.cc, `equal` in hash_table::find_with_hash | — |
 | bug-c-cxx17-converting-ctor-templates-ge-in-targs-delegating-ctors | A | 50 | bug | C++17: gcc's `build_int_cst (type, 0)`, int to poly_int64 | — |
 | bug-c-cxx17-decltype-nested-name-specifier | A | 50 | bug | C++17: decltype(e) as a nested-name-specifier | — |
 | bug-c-cxx17-decltype-of-a-local-as-a-template-argument | A | 50 | bug | C++17: decltype of a local as a template argument | — |
 | bug-c-cxx17-decltype-types-brace-elision-and-multidim-subscripts | A | 50 | bug | C++17: decltype types, brace elision, multi-dimensional subscripts, `__func__` | — |
 | bug-c-cxx17-defaulted-and-implicit-special-members | A | 50 | bug | C++17: defaulted and implicit special members | — |
 | bug-c-cxx17-defaulted-targs-deduction-nested-class-dependent | A | 50 | bug | C++17: gcc's vec_alloc (vec<T> *&) and hash_map::iterator | — |
+| bug-c-cxx17-direct-init-functional-cast-arg-taken-for-params | A | 50 | bug | C++17: a direct initialization starting with a functional cast | — |
+| bug-c-cxx17-elaborated-template-id-declared-empty-specialization | A | 50 | bug | C++17: an elaborated template-id is a reference | — |
 | bug-c-cxx17-emitter-lost-appended-definitions-and-misread-in-class-bodies | C | 50 | bug |  | — |
 | bug-c-cxx17-explicit-specialization-redeclared-and-member-array-inits | A | 50 | bug | C++17: explicit specialization redeclared; member array init | — |
 | bug-c-cxx17-explicit-specializations-ignored-or-over-applied | A | 50 | bug | C++17: explicit specializations that compiled and ran wrong | — |
@@ -1122,20 +1126,25 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-hidden-friends-and-member-templates-beside-partial-specs | A | 50 | bug | C++17: hidden friends, and member templates beside partial specs | — |
 | bug-c-cxx17-inheriting-constructors | A | 50 | bug | C++17: `using Base::Base;` | — |
 | bug-c-cxx17-initializer-lists-and-default-member-initializers | A | 50 | bug | C++17: std::initializer_list; default member initializers | — |
+| bug-c-cxx17-later-class-hides-same-named-variable | A | 50 | bug | C++17: `builtin_info[k]` after `struct builtin_info` exists | — |
 | bug-c-cxx17-libstdcxx-exception-classes-were-unusable | C | 50 | bug |  | — |
 | bug-c-cxx17-libstdcxx-out-of-line-members-and-instance-qualified-names | C | 50 | bug |  | — |
 | bug-c-cxx17-mem-init-template-id-base | A | 50 | bug | C++17: `function_summary<thunk_info *> (table, ggc)` | — |
 | bug-c-cxx17-member-call-static-overload-enum-conditional | A | 50 | bug | C++17: gcc's noninterposable_alias () and GET_MODE_ALIGNMENT (TYPE_MODE (t)) | — |
+| bug-c-cxx17-member-enum-of-class-template-not-substituted | A | 50 | bug | C++17: `opt_mode<T>::from_int` in an instance's constructor | — |
 | bug-c-cxx17-member-types-through-a-specialization-kept-pattern-types | C | 50 | bug |  | — |
 | bug-c-cxx17-move-only-class-copied-memberwise | C | 50 | bug |  | — |
 | bug-c-cxx17-names-through-concrete-specialization-bases | A | 50 | bug | C++17: names reached through a concrete specialization's bases | — |
 | bug-c-cxx17-nested-class-of-template-as-template-arg | A | 50 | bug | C++17: `hash_table<hash_entry> m_table` inside `hash_map<K, V>` | — |
+| bug-c-cxx17-no-argument-dependent-lookup-for-calls | A | 50 | bug | C++17: ADL for `f (args)` | — |
 | bug-c-cxx17-noexcept-false-was-flagged-noexcept | C | 50 | bug |  | — |
 | bug-c-cxx17-one-class-two-c-struct-tags | C | 50 | bug |  | — |
 | bug-c-cxx17-ool-dependent-return-and-pure-virtual-instance | A | 50 | bug | C++17: gcc's poly_int::is_constant (T *) and function_summary_base::is_ggc | — |
 | bug-c-cxx17-out-of-line-pack-member-and-array-ref-binding | A | 50 | bug | C++17: emplace_back out of line, and array references | — |
 | bug-c-cxx17-overloaded-arrow-operator | A | 50 | bug | C++17: `x->m` on a class object | — |
 | bug-c-cxx17-overloaded-template-called-in-default-template-arg | A | 50 | bug | C++17: tuple's `bool _Valid = __valid_args<_UElements...>()` | — |
+| bug-c-cxx17-paren-ampersand-statement-taken-for-declaration | A | 50 | bug | C++17: a functional cast of `&x` followed by a member call | — |
+| bug-c-cxx17-paren-expression-read-as-cast-type-id | A | 50 | bug | C++17: a parenthesized expression that also reads as a type-id | — |
 | bug-c-cxx17-parse-time-spec-choice-enumerator-args | A | 50 | bug | C++17: tree.h:6679 "expected a parameter type (at `extended`)" | — |
 | bug-c-cxx17-parse-time-spec-fit-and-alias-template-args | A | 50 | bug | C++17: `_Map_base<...>::mapped_type` and `__umap_traits<false>` | — |
 | bug-c-cxx17-partial-spec-match-written-args-and-nested-bool-args | A | 50 | bug | C++17: four bugs behind unordered_map's mapped_type | — |
@@ -1145,6 +1154,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-sizeof-template-instance-in-array-bound | A | 50 | bug | C++17: `unsigned char m_data[sizeof (T) * N]` with T a template-id | — |
 | bug-c-cxx17-static-cast-to-rvalue-reference-of-a-scalar | A | 50 | bug | C++17: static_cast<T&&>(t) of a scalar is the same object | — |
 | bug-c-cxx17-static-initializers-reading-globals-and-cast-folding | C | 50 | bug |  | — |
+| bug-c-cxx17-static-member-call-in-lambda-wants-this | A | 50 | bug | C++17: `R::cmp (a, b)` in `[] (...) { ... }` inside a member function | — |
 | bug-c-cxx17-static-member-inits-after-main-and-alias-qualifiers | C | 50 | bug |  | — |
 | bug-c-cxx17-template-body-local-class-if-constexpr | A | 50 | bug | C++17: template bodies (vector's _Guard_elts, basic_string's _Guard) | — |
 | bug-c-cxx17-template-conversions-inherited-ctor-templates-stale-ics | A | 50 | bug | C++17: template conversions (gcc hash_map, text-art, unique_ptr<D> to unique_ptr<B>) | — |

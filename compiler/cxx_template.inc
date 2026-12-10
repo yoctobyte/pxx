@@ -1101,7 +1101,10 @@ begin
   if (CtTKind[CtUnqual(a)] = ctkSpecial) and (CtTDecl[CtUnqual(a)] = CtTDecl[p]) and
      (CtTList[CtUnqual(a)] >= 0) and (CxtAliasOf(CtTDecl[p]) < 0) then
   begin
-    Result := CxtDeduceArgs(CtTList[p], CtTList[CtUnqual(a)]);
+    { its defaults filled in: X<char> against X<A, B> of
+      `template <typename A, typename B = int> class X`; gcc's
+      wide_int_ref_storage<false> against int_traits' <SE, HDP> }
+    Result := CxtDeduceArgs(CtTList[p], CxtCompleteArgs(CtTDecl[p], CtTList[CtUnqual(a)]));
     Exit;
   end;
   if CtTKind[CtUnqual(a)] <> ctkClass then Exit;
