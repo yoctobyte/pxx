@@ -7378,6 +7378,20 @@ end;
   resolves the signature of a fn-pointer variable or record field. `callee`
   returns the node whose value is the function address (the var/field itself,
   never the deref) so `(*p->cb)(args)` calls through `p->cb`. }
+{ the array symbol under a chain of subscripts, -1 when the base is not a
+  plain function-pointer array. A lone subscript of a 2-D array is its row,
+  decayed: `ops + i * rowsize` (AN_BINOP +), which the walk steps through. }
+function CIndexChainBase(n: Integer): Integer;
+begin
+  Result := -1;
+  while (n >= 0) and ((ASTKind[n] = AN_INDEX) or
+        ((ASTKind[n] = AN_BINOP) and (ASTIVal[n] = Ord(tkPlus)))) do
+    n := ASTLeft[n];
+  if (n >= 0) and (ASTKind[n] = AN_IDENT) and (ASTIVal[n] >= 0) and
+     (SymElemProcSig[ASTIVal[n]] >= 0) then
+    Result := ASTIVal[n];
+end;
+
 function CNodeProcSig(node: Integer; var callee: Integer): Integer;
 var inner, recId, commaCallee, derefCount: Integer; fname: AnsiString;
 begin
@@ -7493,6 +7507,13 @@ begin
     { `arr[i](args)` — call through an element of a function-pointer array; the
       array sym carries the per-element call signature in SymElemProcSig. }
     Result := SymElemProcSig[ASTIVal[ASTLeft[inner]]]
+  else if (ASTKind[inner] = AN_INDEX) and (CIndexChainBase(inner) >= 0) then
+    { `(ops[1])[0](args)`, `((ops)[j])[i](args)`: a 2-D function-pointer array
+      indexed through parentheses, which leave the inner subscript a node of
+      its own (unparenthesised `ops[1][0]` is one). The element signature is
+      the array's, as above. gcc's i386-expand.cc calls through its
+      `(ops[k])[m](...)` tables this way. }
+    Result := SymElemProcSig[CIndexChainBase(inner)]
   else if (ASTKind[inner] = AN_INDEX) and (ASTKind[ASTLeft[inner]] = AN_FIELD) then
   begin
     { `s.f[i](args)` / `p->f[i](args)` — the same call, one level in: a STRUCT

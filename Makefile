@@ -24401,6 +24401,9 @@ test-core: $(COMPILER)
 	# 20000 equal fn-pointer casts share one signature (MAX_PROCS)
 	./$(COMPILER) test/c_many_fnptr_casts.c $(TESTTMP)/c_many_fnptr_casts26
 	$(TESTTMP)/c_many_fnptr_casts26; tools/expect_same.sh c_many_fnptr_casts-rc "$$?" "42"
+	# calls through a 2-D fn-pointer array indexed through parentheses
+	./$(COMPILER) test/c_fnptr_2d_paren_call.c $(TESTTMP)/c_fnptr_2d_paren_call26
+	$(TESTTMP)/c_fnptr_2d_paren_call26; tools/expect_same.sh c_fnptr_2d_paren_call-rc "$$?" "42"
 	./$(COMPILER) test/cdesignated_enum_index_unsized_b375.c $(TESTTMP)/cdesignated_enum_index_unsized_b37526
 	$(TESTTMP)/cdesignated_enum_index_unsized_b37526; tools/expect_same.sh cdesignated_enum_index_unsized_b37526-rc "$$?" "42"
 	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/cprintf_exact_digits_b376.c $(TESTTMP)/cprintf_exact_digits_b37626
