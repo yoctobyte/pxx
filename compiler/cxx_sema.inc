@@ -4105,6 +4105,17 @@ end;
 
 { the main file's functions and namespace-scope variables, then whatever
   they use (headers' inline functions only when called) }
+{ the constexpr evaluator's hook: constexpr function f analysed before
+  it is evaluated (not in a SFINAE probe, whose errors are swallowed) }
+procedure CxsAnalyseConstexpr(f: Integer);
+begin
+  if (f < 0) or (CxtProbe > 0) or (CtDKind[f] <> cdkFunc) or (CtDBody[f] < 0) then Exit;
+  if (CtDFlags[f] and cdfConstexpr) = 0 then Exit;
+  if CxsIsTemplated(f) then Exit;
+  if (f < Length(CxsFnDone)) and (CxsFnDone[f] <> 0) then Exit;
+  CxsFunction(f);
+end;
+
 var
   CxsWorkPos: Integer = 0;   { the worklist is analysed up to here }
 
@@ -4140,6 +4151,7 @@ var d, i: Integer;
 begin
   CxeInstallHooks;   { value template arguments fold under the template context }
   CxeNoexceptHook := @CxsNoexceptIn;    { noexcept(e) met by the constexpr evaluator first }
+  CxeAnalyseHook := @CxsAnalyseConstexpr;   { a constexpr body analysed before it is evaluated }
   CxoAddrOfHook := @CxsAddrOfOverload;   { overload-set arguments in overload resolution }
   CxtDecltypeOf := @CxsDecltypeIn;       { decltype(e) in an instantiated body }
   SetLength(CxsDone, CtNN_ + 1024);

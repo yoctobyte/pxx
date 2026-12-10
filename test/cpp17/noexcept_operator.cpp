@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <utility>
 #include <functional>
+#include <vector>
 struct H { int operator() (int) const noexcept { return 1; } };
 struct G { int operator() (int) const { return 1; } };
 struct D { int x; };
@@ -26,6 +27,11 @@ int main () {
   printf ("%d %d %d %d\n", (int) s2<int>::value, (int) s2<char>::value, (int) s3<int>::value, (int) bc<four<int> ()>::value);
   printf ("%d %d\n", (int) std::__is_nothrow_invocable<const std::hash<int> &, const int &>::value,
           (int) std::__is_nothrow_invocable<const G &, int>::value);
+  // vector's _M_realloc_append keeps `if constexpr (_S_use_relocate())`'s
+  // branch only when sema evaluates it as the emitted call does
+  std::vector<int> v;
+  for (int k = 0; k < 5; k++) v.push_back (k * k);
+  printf ("%zu %d %d\n", v.size (), v[1], v[4]);
   return 0;
 }
 int f1 (int) noexcept { return 0; }

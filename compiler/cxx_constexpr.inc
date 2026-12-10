@@ -109,6 +109,8 @@ type TCxeLayout = function(cls: Integer): Boolean;
 var CxeLayoutHook: TCxeLayout = nil;   { cxx_abi_bridge's CxbLayout }
 type TCxeNoexcept = function(n, scope: Integer): Boolean;
 var CxeNoexceptHook: TCxeNoexcept = nil;   { cxx_sema's CxsNoexceptIn: analyses a noexcept node }
+type TCxeAnalyse = procedure(f: Integer);
+var CxeAnalyseHook: TCxeAnalyse = nil;   { cxx_sema's CxsAnalyseConstexpr: a body's overloads resolved before it runs }
 
 function CxeSizeAlign(t: Integer; var size, align: Int64): Boolean;
 var u, d: Integer; es, ea: Int64;
@@ -551,6 +553,11 @@ begin
     if CxtInstantiateFunc(f) and (CtDInner[f] >= 0) then sc := CtDInner[f];
   if (CtDFlags[f] and cdfConstexpr) = 0 then begin Result := CxeFail(CtDName[f] + ' is not constexpr'); Exit; end;
   if CtDBody[f] < 0 then begin Result := CxeFail(CtDName[f] + ' has no body'); Exit; end;
+  { during sema, its body analysed first: a call in it not resolved would
+    take the first overload of its name (vector's _S_nothrow_relocate
+    (false_type), so `if constexpr (_S_use_relocate())` dropped the
+    branch the emitted call then took) }
+  if Assigned(CxeAnalyseHook) then CxeAnalyseHook(f);
   if CxeDepth >= CxeMaxDepth then begin Result := CxeFail('constexpr recursion too deep'); Exit; end;
   { evaluate the arguments in the caller's frame }
   k := CtKidCount(n);
