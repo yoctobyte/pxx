@@ -1912,7 +1912,21 @@ begin
         { a member function named without an object: this->f(), when this exists }
         obj := -1;
         if (CxsMemberScopeClass(CxsTarget(f)) >= 0) and (CxsThisCls >= 0) then
-          obj := CxsThisObj(CtNTok[callee]);
+        begin
+          { only when a candidate is non-static: a set of static ones
+            (R::cmp (a, b) in a captureless lambda, gcc
+            constraint-manager.cc) needs no this }
+          for k := 0 to CtListLen(cands) - 1 do
+          begin
+            m := CxsTarget(CtListAt(cands, k));
+            if CtDKind[m] = cdkTemplate then m := CxsTmplFunc(m);
+            if (m < 0) or CxsIsNonStaticMember(m) then
+            begin
+              obj := CxsThisObj(CtNTok[callee]);
+              Break;
+            end;
+          end;
+        end;
         f := CxsResolveOrDie(n, cands, args, obj, CtNTArgs[callee], name);
         if f < 0 then Exit;   { a failed SFINAE probe }
         CtNDecl[n] := f;
