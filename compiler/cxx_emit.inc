@@ -1484,6 +1484,27 @@ begin
     Result := e;
     Exit;
   end;
+  { to a function pointer: a null constant is plain 0, and a function (or a
+    pointer to one) of that very type needs no cast. gcc insn-output.cc's
+    operand_data[24276] and insn_data[14969] tables wrote one cast per entry,
+    and pxx's C stage makes a procedure type per cast written: "too many
+    procedures" }
+  if CxsIsPtr(CtUnqual(t)) and (CtTKind[CxsResolveT(CtUnqual(CtTSub[CtUnqual(t)]))] = ctkFunc) then
+  begin
+    if (e = '0') or (e = '(0)') then begin Result := '0'; Exit; end;
+    if (st >= 0) and (CtTKind[st] = ctkFunc) and
+       CxsSameFuncType(CxsResolveT(st), CxsResolveT(CtUnqual(CtTSub[CtUnqual(t)]))) then
+    begin
+      Result := e;
+      Exit;
+    end;
+    if CxsIsPtr(st) and (CtTKind[CxsResolveT(CtUnqual(CtTSub[st]))] = ctkFunc) and
+       CxsSameFuncType(CxsResolveT(CtUnqual(CtTSub[st])), CxsResolveT(CtUnqual(CtTSub[CtUnqual(t)]))) then
+    begin
+      Result := e;
+      Exit;
+    end;
+  end;
   CxgNeedType(CtUnqual(t), False);
   Result := '((' + CxgDeclarator(CtUnqual(t), '') + ')(' + e + '))';
 end;
@@ -3805,7 +3826,7 @@ begin
   Result := True;
   if n < 0 then Exit;
   case CtNKind[n] of
-    cnkIntLit, cnkFloatLit, cnkStrLit, cnkBoolLit, cnkCharLit, cnkSizeof: Exit;
+    cnkIntLit, cnkFloatLit, cnkStrLit, cnkBoolLit, cnkCharLit, cnkSizeof, cnkNullptr: Exit;
     cnkInitList:
       begin
         { constant when its elements are: a member built by a constructor
@@ -3829,8 +3850,15 @@ begin
       begin
         if CtNOp[n] = '&' then
         begin
-          { the address of a global or a function }
+          { the address of a global or a function, or of a global array's
+            element at a constant index (gcc insn-output.cc's insn_data
+            `&operand_data[1234]`: the table was built at run time, by an
+            array assignment C does not have) }
           k := CtNA[n];
+          while (k >= 0) and (CtNKind[k] = cnkIndex) and (CtNDecl[k] < 0) and (CtNKind[CtNB[k]] = cnkIntLit) do
+            k := CtNA[k];
+          while (k >= 0) and (CtNKind[k] = cnkCast) and (CtNA[k] >= 0) and (CtNKind[CtNA[k]] = cnkName) do
+            k := CtNA[k];
           Result := (k >= 0) and (CtNKind[k] = cnkName) and (CtNDecl[k] >= 0) and
                     ((CtDKind[CtNDecl[k]] = cdkFunc) or (CtDKind[CtNDecl[k]] = cdkVar));
           if Result and (CtDKind[CtNDecl[k]] = cdkVar) and (CtDScope[CtNDecl[k]] >= 0) then
@@ -3860,6 +3888,12 @@ begin
       begin
         d := CtNDecl[n];
         Result := (d >= 0) and ((CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkEnumerator));
+        { a global array, which decays to its address (insn_data's
+          `.multi = output_1`, a static array of strings) }
+        if not Result and (d >= 0) and (CtDKind[d] = cdkVar) and (CtDScope[d] >= 0) and
+           ((CtSKind[CtDScope[d]] = cskNamespace) or (CtSKind[CtDScope[d]] = cskClass)) and
+           (CtDType[d] >= 0) and (CtTKind[CtUnqual(CtDType[d])] = ctkArray) then
+          Result := True;
         Exit;
       end;
     cnkDesignated: begin Result := CxgIsCConst(CtNA[n]); Exit; end;
@@ -3944,6 +3978,17 @@ begin
     CxgTemps := '';
     CxgIndent := '  ';
     if CtNKind[i] = cnkConstruct then CxgLine(CxgConstructInto(i, '&' + nm) + ';')
+    else if CtTKind[CtUnqual(t)] = ctkArray then
+    begin
+      { C has no array assignment (`vals = (int [3]){f (), 2, 3};` kept
+        nothing): build it in a local, which may have such an initializer,
+        and copy the bytes }
+      ini := CxgExpr(i);
+      if CtNKind[i] = cnkInitList then ini := Copy(ini, Pos('{', ini), Length(ini) - Pos('{', ini));
+      CxgLine(CxgDeclarator(CtUnqual(t), 'cxarr') + ' = ' + ini + ';');
+      CxgLine('for (unsigned long cxi = 0; cxi < sizeof (cxarr); cxi++) ((char *)&' + nm +
+              ')[cxi] = ((char *)&cxarr)[cxi];');
+    end
     else CxgLine(nm + ' = ' + CxgExpr(i) + ';');
     AppendString(CxgInits, '  {' + #10 + CxgTemps + CxgBody + '  }' + #10);
     CxgBody := saveBody;
