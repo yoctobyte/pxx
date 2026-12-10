@@ -1,7 +1,7 @@
 ---
 title: "C++17: a template-id class template argument leaves member template parameter types unresolved (std::pair of a std::pair); resolving them exposes an endless instantiation"
-status: backlog
-owner: unassigned
+status: done
+owner: claude-dupwt
 area: cxx17-frontend
 ---
 
@@ -61,3 +61,11 @@ program above still never finishes. The deep recursion is libstdc++'s
 cycle is in trait evaluation once a pair of a pair is constructible, not
 in the resolution itself. `CxtExistingInstances` is landed for pointees
 only (the traverse fix).
+
+## Resolved
+
+Closed by bug-c-cxx17-trait-operands-template-ids-instance-member-defaults:
+trait operands written as template-ids now resolve in CxrConstructible and
+CxrAssignable. A class source maps a template-id target to its existing
+instance by lookup only, nothing instantiated. tv2.cpp (pair of pair)
+compiles without stalling, and gcc tree-ssa-loop-im.cc compiles.

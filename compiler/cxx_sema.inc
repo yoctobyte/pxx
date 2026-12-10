@@ -1537,6 +1537,9 @@ begin
     CxsMarkUsed(f);
   end;
   src := CtNType[n];
+  { the target as overload resolution saw it (CxoIcs): a closed template-id
+    is its existing instance when the source is a class }
+  if (src >= 0) and (CtTKind[CtUnqual(CtNonRef(src))] = ctkClass) then t := CxoExistingTarget(t);
   if CtIsRef(t) then
   begin
     dst := CtTSub[t];
@@ -1661,6 +1664,13 @@ end;
 procedure CxsDefaults(n, f, have: Integer);
 var ps, i, p, ins, cnt, dn: Integer;
 begin
+  { a member of a class template instance shares its pattern'''s parameters
+    (and their defaults) until its body is instantiated: instantiated now,
+    a default naming the class'''s parameters (`num_elements = N` of gcc
+    trailing_wide_ints<N>::extra_size) is the instance'''s value }
+  if (CtDBody[f] < 0) and (CtDPattern[f] >= 0) and (CtDInner[f] >= 0) and
+     (CtDInner[CtDPattern[f]] = CtDInner[f]) then
+    CxtInstantiateFunc(f);
   if CtDInner[f] < 0 then Exit;
   ps := CtDInner[f];
   i := 0;

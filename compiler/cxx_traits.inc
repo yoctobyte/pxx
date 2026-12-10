@@ -76,6 +76,19 @@ begin
   Result := CtDKind[m] = cdkFunc;
 end;
 
+{ is m a constructor template: a template whose function is a constructor
+  (in a class template instance a clone whose pattern is the member
+  template, whose pattern is the function, as CxsTmplFunc walks) }
+function CxrIsCtorTemplate(m: Integer): Boolean;
+var d: Integer;
+begin
+  Result := False;
+  if (CtDKind[m] <> cdkTemplate) or (CtDPattern[m] < 0) then Exit;
+  d := CtDPattern[m];
+  if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) then d := CtDPattern[d];
+  Result := (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfCtor) <> 0);
+end;
+
 { is member function m of class d virtual: declared so, or overriding a
   virtual function of a base (same name and type) }
 function CxrBaseHasVirtual(d: Integer; const name: AnsiString; ty: Integer; dtor: Boolean): Boolean; forward;
@@ -682,10 +695,39 @@ begin
   end;
 end;
 
+{ a trait operand written as a template-id (pi<WR>, not instantiated yet):
+  the class it names, which the trait needs complete; references and cv
+  kept }
+function CxrResolveOperand(t: Integer): Integer;
+var u, r: Integer;
+begin
+  Result := t;
+  if t < 0 then Exit;
+  u := CtUnqual(CtNonRef(t));
+  if CtTKind[u] <> ctkSpecial then Exit;
+  r := CxsResolveT(u);
+  if (r < 0) or (r = u) or (CtTKind[CtUnqual(r)] <> ctkClass) then Exit;
+  r := CtTyCv(r, CtTCv[CtNonRef(t)]);
+  if CtTKind[t] = ctkLRef then r := CtTyLRef(r)
+  else if CtTKind[t] = ctkRRef then r := CtTyRRef(r);
+  Result := r;
+end;
+
+function CxrResolveOperands(l: Integer): Integer;
+var i: Integer;
+begin
+  Result := CtList(CtListLen(l));
+  for i := 0 to CtListLen(l) - 1 do CtListSet(Result, i, CxrResolveOperand(CtListAt(l, i)));
+end;
+
 function CxrConstructible(t, args, mode: Integer): Boolean;
 var u, d, n, m, i, r, nodes: Integer; cands: array of Integer; nc: Integer; s: TCxoIcs;
 begin
   Result := False;
+  { pair<mode, poly_int<1, wide_int_ref>> from a poly_int<1, wide_int>
+    (gcc emit-rtl compare_type): the operands may be template-ids still }
+  t := CxrResolveOperand(t);
+  args := CxrResolveOperands(args);
   n := CtListLen(args);
   u := CtUnqual(t);
   if (CtTKind[u] = ctkBuiltin) and (CtTB[u] = ctbVoid) then Exit;
@@ -715,7 +757,10 @@ begin
   SetLength(cands, 0); nc := 0;
   m := CxrFirst(d);
   while m >= 0 do begin
-    if CxrIsFunc(m) and ((CtDFlags[m] and cdfCtor) <> 0) then begin
+    { a constructor template takes part too: pair<mode, poly_int<1,
+      wide_int_ref>> from a poly_int<1, wide_int> (gcc emit-rtl's
+      compare_type) needs is_constructible through it }
+    if (CxrIsFunc(m) and ((CtDFlags[m] and cdfCtor) <> 0)) or CxrIsCtorTemplate(m) then begin
       SetLength(cands, nc + 1); cands[nc] := m; nc := nc + 1;
     end;
     m := CtDNextInScope[m];
@@ -735,6 +780,8 @@ function CxrAssignable(t, u, mode: Integer): Boolean;
 var lt, d, m, r, obj: Integer; cands: array of Integer; nc, i: Integer; s: TCxoIcs;
 begin
   Result := False;
+  t := CxrResolveOperand(t);
+  u := CxrResolveOperand(u);
   lt := CtNonRef(t);
   d := CxrClass(lt);
   if d < 0 then begin

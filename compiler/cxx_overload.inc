@@ -524,6 +524,20 @@ begin
   Result := CxoRefRelated(t1, t2) and ((CxoCv(t2) and not CxoCv(t1)) = 0);
 end;
 
+function CxoExistingTarget(t: Integer): Integer;
+var u, d, r: Integer;
+begin
+  Result := t;
+  u := CtUnqual(CtNonRef(t));
+  if (CtTKind[u] <> ctkSpecial) or (CtTList[u] < 0) then Exit;
+  d := CxtFindInstance(CtTDecl[u], CtTList[u]);
+  if d < 0 then Exit;
+  r := CtTyCv(CtTyClass(d), CtTCv[CtNonRef(t)]);
+  if CtTKind[t] = ctkLRef then r := CtTyLRef(r)
+  else if CtTKind[t] = ctkRRef then r := CtTyRRef(r);
+  Result := r;
+end;
+
 procedure CxoIcs(f, cat, n, t: Integer; allowUser: Boolean; var s: TCxoIcs);
 var target: Integer; isRval: Boolean;
 begin
@@ -532,6 +546,12 @@ begin
     its instance when one exists }
   t := CxtExistingInstances(t);
   f := CxtExistingInstances(f);
+  { a class source against a closed template-id target (const T2 & of
+    std::pair<int, wide_int_ref>, T2 as the typedef wrote it): the target
+    is its existing instance, so a converting constructor can be found
+    (gcc emit-rtl compare_type). Looked up only, never instantiated }
+  if (f >= 0) and (CtTKind[CtUnqual(CtNonRef(f))] = ctkClass) then
+    t := CxoExistingTarget(t);
   if CtIsRef(t) then begin
     target := CtNonRef(t);
     isRval := CtTKind[t] = ctkRRef;
