@@ -586,6 +586,24 @@ begin
   if Result < 0 then Result := d;
 end;
 
+{ the first typedef in d's scope naming the unnamed class or enum d }
+function CxbTypedefNameFor(d: Integer): AnsiString;
+var m, t: Integer;
+begin
+  Result := '';
+  if CtDScope[d] < 0 then Exit;
+  m := CtSFirst[CtDScope[d]];
+  while m >= 0 do begin
+    if (CtDKind[m] = cdkTypedef) and (CtDName[m] <> '') and (CtDType[m] >= 0) then begin
+      t := CtDType[m];
+      if ((CtTKind[t] = ctkClass) or (CtTKind[t] = ctkEnum)) and (CtTCv[t] = 0) and (CtTDecl[t] = d) then begin
+        Result := CtDName[m]; Exit;
+      end;
+    end;
+    m := CtDNextInScope[m];
+  end;
+end;
+
 function CxbDeclName(d: Integer): Integer;
 var parent, kind, r, s, p, ctx, call: Integer; id, tags, cur: AnsiString; fl: Int64;
 begin
@@ -613,7 +631,14 @@ begin
     kind := cxnLambda;
     ctx := CtDLambdaCtx[d];
     if (ctx >= 0) and ((CtDKind[ctx] = cdkVar) or (CtDKind[ctx] = cdkField)) then parent := CxbDeclName(ctx);
-  end else if (kind = cxnClass) and (id = '') then kind := cxnUnnamed;
+  end else if (kind = cxnClass) and (id = '') then begin
+    { an unnamed class or enum with a typedef name for linkage purposes
+      ([dcl.typedef]/9: `typedef struct {...} __mbstate_t;`) mangles as
+      that name, g++'s 11__mbstate_t (std::fpos<__mbstate_t> in streambuf's
+      seekpos, which libstdc++.so exports) }
+    id := CxbTypedefNameFor(d);
+    if id = '' then kind := cxnUnnamed;
+  end;
   if kind = cxnFunc then begin
     if (fl and cdfCtor) <> 0 then begin kind := cxnRaw; id := 'C1'; end
     else if (fl and cdfDtor) <> 0 then begin kind := cxnRaw; id := 'D1'; end
