@@ -83,15 +83,29 @@ begin
 end;
 
 procedure ElfLoadMemo(const libpath: AnsiString);
-{ One-entry memo. A header that references fifty symbols asks the same library
-  fifty times and the answer is a 1.5 MB file; one entry is enough because the
-  queries arrive grouped by library, being one header's externals in
-  declaration order. }
+{ A header that references fifty symbols asks the same library fifty times
+  and the answer is a 1.5 MB file, so the file is kept. One entry was thought
+  enough, the queries arriving grouped by library; the C++ frontend's output
+  asks for its declarations in an order that alternates between libraries,
+  and gcc's c-parser.cc spent three quarters of its C stage reloading them.
+  So the last eight libraries are kept, replaced round robin; the current one
+  is DynSymMemoPath / DynSymMemoBody as before. }
+var i: Integer;
 begin
   if DynSymMemoPath = libpath then Exit;
+  for i := 0 to 7 do
+    if (DynSymCachePath[i] <> '') and (DynSymCachePath[i] = libpath) then
+    begin
+      DynSymMemoPath := libpath;
+      DynSymMemoBody := DynSymCacheBody[i];
+      Exit;
+    end;
   DynSymMemoPath := libpath;
   DynSymMemoBody := '';
   LoadFile(libpath, DynSymMemoBody);
+  DynSymCachePath[DynSymCacheNext] := libpath;
+  DynSymCacheBody[DynSymCacheNext] := DynSymMemoBody;
+  DynSymCacheNext := (DynSymCacheNext + 1) mod 8;
 end;
 
 function ElfSoFindSymbol(const libpath, sym: AnsiString; definedOnly: Boolean): Boolean;

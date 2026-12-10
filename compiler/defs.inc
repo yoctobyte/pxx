@@ -7727,6 +7727,9 @@ var
     by library -- they come from one header's externals in declaration order. }
   DynSymMemoPath     : AnsiString;
   DynSymMemoBody     : AnsiString;
+  DynSymCachePath    : array[0..7] of AnsiString;   { ElfLoadMemo's recent libraries }
+  DynSymCacheBody    : array[0..7] of AnsiString;
+  DynSymCacheNext    : Integer;
   { the last symbol ElfSoFindSymbol matched: st_info type, st_size, defined }
   ElfLastSymType     : Integer;
   ElfLastSymSize     : Int64;

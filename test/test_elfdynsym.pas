@@ -41,6 +41,9 @@ const
 var
   DynSymMemoPath: AnsiString = '';
   DynSymMemoBody: AnsiString = '';
+  DynSymCachePath: array[0..7] of AnsiString;
+  DynSymCacheBody: array[0..7] of AnsiString;
+  DynSymCacheNext: Integer = 0;
   ElfLastSymType: Integer = 0;
   ElfLastSymSize: Int64 = 0;
   ElfLastSymDefined: Boolean = False;
