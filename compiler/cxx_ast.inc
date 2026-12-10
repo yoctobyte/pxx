@@ -104,6 +104,10 @@ const
                                its template's, but lookup must keep finding the template) }
   cdfExplicitInst = $200000000; { made by an explicit instantiation definition
                               (`template class X<int>;`): external linkage }
+  cdfWasExtern = $400000000; { some declaration said `extern` (cdfExtern goes
+                              when the variable is defined): `extern const T
+                              x[];` in a header gives the definition external
+                              linkage ([basic.link]/3) }
   cdfExternInst = $100000000; { an instance named by `extern template class X<..>;`,
                               or a member of one left to the unit that instantiates it }
   cdfPodLayout = $10000000; { POD for the purpose of layout (C++98 sense): no

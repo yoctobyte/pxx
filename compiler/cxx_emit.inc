@@ -4069,8 +4069,10 @@ begin
     ([basic.link]/3): one defined in a header (`constexpr opt_code
     all_warnings`, `const addr_space_t ADDR_SPACE_SEG_FS`) is every object's
     own. One defined in the main file keeps its linkage, since a header may
-    declare it extern. }
-  if (cls < 0) and (st = '') and ((CtDFlags[d] and cdfExtern) = 0) and (CtDTok[d] >= 0) and
+    declare it extern. A header's `extern` declaration of one the main file
+    defines (rtl.h's rtx_name, hash-table.h's prime_tab) keeps it external:
+    CtDTok is that header declaration, so cdfWasExtern says so. }
+  if (cls < 0) and (st = '') and ((CtDFlags[d] and (cdfExtern or cdfWasExtern)) = 0) and (CtDTok[d] >= 0) and
      (CxTokFile[CtDTok[d]] <> 0) and (CxgConstObject(t) or ((CtDFlags[d] and cdfConstexpr) <> 0)) and
      (CtDAliasOf[d] = '') then
     st := 'static ';

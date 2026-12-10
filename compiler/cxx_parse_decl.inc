@@ -51,7 +51,7 @@ function CpFuncFlagsFrom(const sp: TCpSpec): Int64;
 begin
   Result := 0;
   if (sp.Store and cpsStatic) <> 0 then Result := Result or cdfStatic;
-  if (sp.Store and cpsExtern) <> 0 then Result := Result or cdfExtern;
+  if (sp.Store and cpsExtern) <> 0 then Result := Result or cdfExtern or cdfWasExtern;
   if (sp.Store and cpsInline) <> 0 then Result := Result or cdfInline;
   if (sp.Store and cpsConstexpr) <> 0 then Result := Result or cdfConstexpr or cdfInline;
   if (sp.Store and cpsVirtual) <> 0 then Result := Result or cdfVirtual;
