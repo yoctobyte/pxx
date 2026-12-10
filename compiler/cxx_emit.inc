@@ -1091,7 +1091,10 @@ begin
   else if CxgNeedsCtor(cls, 0) then
     Result := CxgDefaultInit(cls, addr)
   else
-    Result := '((void)0)';
+    { no constructor to run: zeroed, as T () value-initializes (std::list's
+      _List_node_header::_M_init: _List_size::operator= (_List_size ())
+      stored an uninitialized _M_size) }
+    Result := '__builtin_memset(' + addr + ', 0, sizeof(' + CxgDeclarator(CtTyClass(cls), '') + '))';
 end;
 
 function CxgCallExpr(n: Integer): AnsiString;
@@ -1161,6 +1164,19 @@ begin
   Result := s;
 end;
 
+{ base pointer p (an expression) to derived class toCls: back by the
+  base's offset (static_cast<D *> (pb), a non-virtual path); a null
+  pointer stays null when nullOk }
+function CxgPtrToDerived(const p: AnsiString; fromCls, toCls: Integer; nullOk: Boolean): AnsiString;
+var off: Integer; dt: AnsiString;
+begin
+  off := CxgBaseOff(toCls, fromCls, 0);
+  dt := CxgDeclarator(CtTyPtr(CtTyClass(toCls)), '');
+  if off = 0 then Result := '((' + dt + ')(' + p + '))'
+  else if not nullOk then Result := '((' + dt + ')((char *)(' + p + ') - ' + CtIntS(off) + '))'
+  else Result := '((' + p + ') ? (' + dt + ')((char *)(' + p + ') - ' + CtIntS(off) + ') : (' + dt + ')0)';
+end;
+
 function CxgCastExpr(n: Integer): AnsiString;
 var a, t, st, fromCls, toCls: Integer; e, tmp: AnsiString;
 begin
@@ -1187,13 +1203,33 @@ begin
       category (`static_cast<T&&>(t)`, std::move, std::forward): the
       operand's object, not a value cast of it (`&((int)(*t))` was the
       address of a temporary) }
-    Result := '(*(' + CxgDeclarator(CtTyPtr(t), '') + ')' + CxgAddr(a) + ')';
+    fromCls := CxsClassOf(CtUnqual(CtNType[a]));
+    toCls := CxsClassOf(CtUnqual(t));
+    if (fromCls >= 0) and (toCls >= 0) and (fromCls <> toCls) and CxsDerivesFrom(fromCls, toCls, 0) then
+      { derived to base: the base subobject (static_cast<B &> (d) and
+        (B &) d named the derived object's first bytes: a silent
+        miscompile for any base not at offset 0) }
+      Result := '(*' + CxgPtrToBase(CxgAddr(a), fromCls, toCls) + ')'
+    else if (fromCls >= 0) and (toCls >= 0) and (fromCls <> toCls) and CxsDerivesFrom(toCls, fromCls, 0) and
+            not CxgBasePathVirtual(toCls, fromCls, 0) then
+      Result := '(*' + CxgPtrToDerived(CxgAddr(a), fromCls, toCls, False) + ')'
+    else
+      Result := '(*(' + CxgDeclarator(CtTyPtr(t), '') + ')' + CxgAddr(a) + ')';
     Exit;
   end;
   if CtIsRef(t) then
   begin
-    { an explicit cast to a reference type: an lvalue of the target }
-    Result := '(*(' + CxgDeclarator(CtTyPtr(CtTSub[t]), '') + ')' + CxgAddr(a) + ')';
+    { an explicit cast to a reference type: an lvalue of the target, the
+      base subobject for a derived-to-base cast }
+    fromCls := CxsClassOf(CtUnqual(CtNType[a]));
+    toCls := CxsClassOf(CtUnqual(CtTSub[t]));
+    if (fromCls >= 0) and (toCls >= 0) and (fromCls <> toCls) and CxsDerivesFrom(fromCls, toCls, 0) then
+      Result := '(*' + CxgPtrToBase(CxgAddr(a), fromCls, toCls) + ')'
+    else if (fromCls >= 0) and (toCls >= 0) and (fromCls <> toCls) and CxsDerivesFrom(toCls, fromCls, 0) and
+            not CxgBasePathVirtual(toCls, fromCls, 0) then
+      Result := '(*' + CxgPtrToDerived(CxgAddr(a), fromCls, toCls, False) + ')'
+    else
+      Result := '(*(' + CxgDeclarator(CtTyPtr(CtTSub[t]), '') + ')' + CxgAddr(a) + ')';
     Exit;
   end;
   e := CxgExpr(a);
@@ -1227,6 +1263,21 @@ begin
           Result := '((' + e + ') ? ' + CxgPtrToBaseDyn(e, fromCls, toCls) +
                     ' : (' + CxgDeclarator(CtUnqual(t), '') + ')0)';
       end;
+      Exit;
+    end;
+    { base* -> derived* (static_cast, or a C-style cast): back by the
+      offset; null stays null }
+    if (fromCls >= 0) and (toCls >= 0) and (fromCls <> toCls) and CxsDerivesFrom(toCls, fromCls, 0) and
+       not CxgBasePathVirtual(toCls, fromCls, 0) and (CxgBaseOff(toCls, fromCls, 0) <> 0) then
+    begin
+      if not CxgIsIdent(e) then
+      begin
+        tmp := CxgNewTemp(st);
+        Result := '((' + tmp + ' = ' + e + ') ? (' + CxgDeclarator(CtUnqual(t), '') + ')((char *)(' + tmp + ') - ' +
+                  CtIntS(CxgBaseOff(toCls, fromCls, 0)) + ') : (' + CxgDeclarator(CtUnqual(t), '') + ')0)';
+      end
+      else
+        Result := CxgPtrToDerived(e, fromCls, toCls, True);
       Exit;
     end;
   end;
