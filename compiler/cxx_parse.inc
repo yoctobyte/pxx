@@ -1177,6 +1177,11 @@ begin
   e := CpParseExpr;
   CpNoGt := save;
   CpExpect(')');
+  { decltype(nullptr) is std::nullptr_t, known now: as a decltype it
+    counted as dependent, so `is_constructible<T *, nullptr_t &&>::value`
+    outside a template was "a dependent name" (gcc's
+    std::make_pair (nullptr, nullptr) into a pair of pointers) }
+  if CtNKind[e] = cnkNullptr then begin Result := CtTBuiltin[ctbNullptr]; Exit; end;
   if e >= Length(CpDecltypeScope) then
   begin
     i := Length(CpDecltypeScope);

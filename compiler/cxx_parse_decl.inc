@@ -704,7 +704,13 @@ begin
           carry over (basic_string::copy's __pos = 0) }
         if (CtDInner[d] >= 0) and (CtDInner[d] <> ps) then CpCarryDefaults(CtDInner[d], ps);
         CtDInner[d] := ps;
-      end;
+      end
+      else if CtDInner[d] <> ps then
+        { a redeclaration may add default arguments ([dcl.fct.default]/4):
+          gcc's `extern void pp_output_formatted_text (pretty_printer *,
+          const urlifier * = nullptr);` after the friend declaration
+          that gives none }
+        CpCarryDefaults(ps, CtDInner[d]);
     end;
     { bit-field width }
     if inClass and CpIs(':') and (CtDKind[d] <> cdkFunc) then
@@ -1694,8 +1700,10 @@ begin
     { `using parent::parent;` with parent an alias of a dependent base
       (gcc iterator-utils list_iterator, wrapper_iterator<T *>): the name
       repeating the qualifier'''s last component names the constructor
-      ([class.qual]/2) }
-    else if (sc = -2) and CpQualLastIs(tok, name) then
+      ([class.qual]/2); a concrete one too (gcc rtl-ssa's def_mux:
+      `using parent = pointer_mux<def_info, def_node>; using
+      parent::parent;`) }
+    else if CpQualLastIs(tok, name) then
       CtDFlags[u] := CtDFlags[u] or cdfCtor;
   until not CpAccept(',');
   CpExpect(';');

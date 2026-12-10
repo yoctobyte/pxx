@@ -202,7 +202,10 @@ begin
   end;
   { pointers }
   if CtTKind[ut] = ctkPtr then begin
-    if (n >= 0) and CxoIsNullConst(n) and (CxoIsNullptrT(uf) or CtIsIntegral(uf)) then begin
+    { any std::nullptr_t value converts ([conv.ptr]/1; with no expression
+      too: __is_constructible(T *, nullptr_t &&), std::pair<A *, B *>
+      from make_pair (nullptr, nullptr)); an integer only as a literal 0 }
+    if CxoIsNullptrT(uf) or ((n >= 0) and CxoIsNullConst(n) and CtIsIntegral(uf)) then begin
       s.Kind := cxcStandard; s.Rank := cxrConversion; Exit;
     end;
     if CtTKind[uf] <> ctkPtr then Exit;
@@ -225,7 +228,10 @@ begin
     Exit;
   end;
   if CtTKind[ut] = ctkMemPtr then begin
-    if (n >= 0) and CxoIsNullConst(n) and (CxoIsNullptrT(uf) or CtIsIntegral(uf)) then begin
+    { any std::nullptr_t value converts ([conv.ptr]/1; with no expression
+      too: __is_constructible(T *, nullptr_t &&), std::pair<A *, B *>
+      from make_pair (nullptr, nullptr)); an integer only as a literal 0 }
+    if CxoIsNullptrT(uf) or ((n >= 0) and CxoIsNullConst(n) and CtIsIntegral(uf)) then begin
       s.Kind := cxcStandard; s.Rank := cxrConversion; Exit;
     end;
     Exit;   { B::* -> D::* not yet }
