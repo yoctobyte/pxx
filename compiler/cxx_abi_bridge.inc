@@ -450,7 +450,7 @@ begin
 end;
 
 function CxbType(t: Integer): Integer;
-var r, dn: Integer;
+var r, dn, l: Integer; sf: Boolean;
 begin
   CxbGrow;
   r := CxbMemoGet(CxbTypeMemo, t);
@@ -507,7 +507,19 @@ begin
       dn := CxbDeclName(CtTDecl[t]);
       r := CxaName(CxaNParent[dn], cxnClass, CtDName[CtTDecl[t]]);
       CxaNTags[r] := CxaNTags[dn];
-      CxaNameArgs(r, CxbTmplArgList(CtTDecl[t], CtTList[t]));
+      { a specialization never instantiated (only pointed to: gcc's
+        `vec<string_int_pair> *` in a hook's signature) still mangles with
+        its defaulted arguments: vec<T, va_heap, vl_ptr> }
+      l := CtTList[t];
+      if (l >= 0) and (CtListLen(l) < CtListLen(CxtParams(CtTDecl[t]))) and not CxtArgsDependent(l) then
+      begin
+        sf := CxtSubstFailed;
+        CxtSubstFailed := False;
+        l := CxtCompleteArgs(CtTDecl[t], l);
+        if CxtSubstFailed then l := CtTList[t];
+        CxtSubstFailed := sf;
+      end;
+      CxaNameArgs(r, CxbTmplArgList(CtTDecl[t], l));
       r := CxaTyNamed(r);
     end;
   else
