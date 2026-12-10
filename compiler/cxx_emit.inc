@@ -59,6 +59,7 @@ procedure CxgEhFuncEnter(f: Integer); forward;
 procedure CxgEhFuncLeave(f: Integer); forward;
 function CxgEhFuncTail(f: Integer): AnsiString; forward;   { at the body's fall-through end, '' for most }
 function CxgDeclarator(t: Integer; const inner: AnsiString): AnsiString; forward;
+function CxgPtrToBase(const p: AnsiString; from, toCls: Integer): AnsiString; forward;
 function CxgProtoSeen(const key: AnsiString): Boolean; forward;
 procedure CxgNeedType(t: Integer; byValue: Boolean); forward;
 function CxgBitWidth(d: Integer): AnsiString; forward;
@@ -532,6 +533,89 @@ begin
 end;
 
 { a pointer to the toCls base of the object p (a C pointer expression) points to }
+{ a plain C identifier: safe to write more than once }
+function CxgIsIdent(const e: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := e <> '';
+  for i := 1 to Length(e) do
+    if not (e[i] in ['A'..'Z', 'a'..'z', '0'..'9', '_']) then begin Result := False; Exit; end;
+end;
+
+{ is the path from class from to its base toCls through a virtual base? }
+function CxgBasePathVirtual(from, toCls, depth: Integer): Boolean;
+var bl, i, bt, b: Integer;
+begin
+  Result := False;
+  if (from = toCls) or (depth > 64) then Exit;
+  bl := CtDBases[from];
+  for i := 0 to CtListLen(bl) - 1 do
+  begin
+    b := CtListAt(bl, i);
+    bt := CtUnqual(CtBType[b]);
+    if CxsIsClassT(bt) and ((CtTDecl[bt] = toCls) or CxsDerivesFrom(CtTDecl[bt], toCls, 0)) then
+    begin
+      Result := CtBVirtual[b] or CxgBasePathVirtual(CtTDecl[bt], toCls, depth + 1);
+      Exit;
+    end;
+  end;
+end;
+
+{ char-pointer arithmetic from p (a char * expression naming a from
+  object, evaluated as often as it is written) to its toCls base: a
+  non-virtual step adds its fixed offset; a virtual one the vbase offset
+  the object's vtable holds, since where a virtual base sits depends on the
+  complete object (a B* into a C is not a B's layout) }
+function CxgBasePath(const p: AnsiString; from, toCls, depth: Integer): AnsiString;
+var bl, i, bt, b, sl: Integer; q: AnsiString;
+begin
+  Result := p;
+  if (from = toCls) or (depth > 64) then Exit;
+  CxbLayout(from);
+  bl := CtDBases[from];
+  for i := 0 to CtListLen(bl) - 1 do
+  begin
+    b := CtListAt(bl, i);
+    bt := CtUnqual(CtBType[b]);
+    if CxsIsClassT(bt) and ((CtTDecl[bt] = toCls) or CxsDerivesFrom(CtTDecl[bt], toCls, 0)) then
+    begin
+      sl := 0;
+      if CtBVirtual[b] then sl := CxbVBaseSlot(from, CtTDecl[bt]);
+      if CtBVirtual[b] and (sl <> 0) then
+        q := '(' + p + ' + *(long *)(*(char **)' + p + ' + ' + CtIntS(sl * 8) + '))'
+      else if CtBOffset[b] <> 0 then
+        q := '(' + p + ' + ' + CtIntS(CtBOffset[b]) + ')'
+      else q := p;
+      Result := CxgBasePath(q, CtTDecl[bt], toCls, depth + 1);
+      Exit;
+    end;
+  end;
+end;
+
+{ a user-level derived* -> base* conversion: through a virtual base the
+  offset comes from the object's vtable. Not for constructors and
+  destructors, whose vptr is not set yet when they reach bases: those keep
+  CxgPtrToBase's fixed, complete-object offsets }
+function CxgPtrToBaseDyn(const p: AnsiString; from, toCls: Integer): AnsiString;
+var tmp: AnsiString;
+begin
+  if CxgBasePathVirtual(from, toCls, 0) then
+  begin
+    { p is read once per virtual step: a temporary unless it is a name }
+    if CxgIsIdent(p) then tmp := '((char *)' + p + ')'
+    else
+    begin
+      tmp := CxgNewTemp(CtTyPtr(CtTBuiltin[ctbChar]));
+      Result := '(' + tmp + ' = (char *)(' + p + '), ((' + CxgClassPtrT(toCls) + ')' +
+                CxgBasePath(tmp, from, toCls, 0) + '))';
+      Exit;
+    end;
+    Result := '((' + CxgClassPtrT(toCls) + ')' + CxgBasePath(tmp, from, toCls, 0) + ')';
+    Exit;
+  end;
+  Result := CxgPtrToBase(p, from, toCls);
+end;
+
 function CxgPtrToBase(const p: AnsiString; from, toCls: Integer): AnsiString;
 var off: Integer;
 begin
@@ -1064,7 +1148,7 @@ begin
 end;
 
 function CxgCastExpr(n: Integer): AnsiString;
-var a, t, st, fromCls, toCls: Integer; e: AnsiString;
+var a, t, st, fromCls, toCls: Integer; e, tmp: AnsiString;
 begin
   a := CtNA[n];
   t := CtNType[n];
@@ -1113,9 +1197,22 @@ begin
     toCls := CxsClassOf(CtUnqual(CtTSub[CtUnqual(t)]));
     if (fromCls >= 0) and (toCls >= 0) and (fromCls <> toCls) and CxsDerivesFrom(fromCls, toCls, 0) then
     begin
-      if CxgBaseOff(fromCls, toCls, 0) = 0 then Result := CxgPtrToBase(e, fromCls, toCls)
-      else Result := '((' + e + ') ? ' + CxgPtrToBase(e, fromCls, toCls) +
-                ' : (' + CxgDeclarator(CtUnqual(t), '') + ')0)';
+      if (CxgBaseOff(fromCls, toCls, 0) = 0) and not CxgBasePathVirtual(fromCls, toCls, 0) then
+        Result := CxgPtrToBase(e, fromCls, toCls)
+      else
+      begin
+        { null stays null; the operand once (it was written twice, so
+          `V *p = new A` allocated and constructed two A's) }
+        if not CxgIsIdent(e) then
+        begin
+          tmp := CxgNewTemp(st);
+          Result := '((' + tmp + ' = ' + e + ') ? ' + CxgPtrToBaseDyn(tmp, fromCls, toCls) +
+                    ' : (' + CxgDeclarator(CtUnqual(t), '') + ')0)';
+        end
+        else
+          Result := '((' + e + ') ? ' + CxgPtrToBaseDyn(e, fromCls, toCls) +
+                    ' : (' + CxgDeclarator(CtUnqual(t), '') + ')0)';
+      end;
       Exit;
     end;
   end;
@@ -2126,7 +2223,7 @@ end;
 { make the function a vtable names exist: a member (and its deleting
   destructor), an implicit destructor, or a this-adjusting thunk }
 procedure CxgVtFunction(cls: Integer; const sym: AnsiString);
-var d, c, k, adj, p: Integer; variant, target, args, ret: AnsiString; neg: Boolean;
+var d, c, k, adj, p, vc: Integer; variant, target, args, ret, athis: AnsiString; neg: Boolean;
 begin
   if CxgProtoSeen('vtfn-' + sym) then Exit;
   d := CxgFindFn(cls, sym, variant, 0);
@@ -2154,9 +2251,13 @@ begin
     CxgFuncs := CxgFuncs + '}' + #10;
     Exit;
   end;
-  if Copy(sym, 1, 4) = '_ZTh' then
+  if (Copy(sym, 1, 4) = '_ZTh') or (Copy(sym, 1, 4) = '_ZTv') then
   begin
-    { _ZTh[n]<offset>_<encoding>: this += (-)offset, then the target }
+    { _ZTh[n]<offset>_<encoding>: this += (-)offset, then the target.
+      _ZTv[n]<offset>_[n]<vcall>_<encoding>, a virtual thunk (a function
+      reached through a virtual base: libstdc++'s basic_ostringstream
+      dtor): this += offset, then += the vcall offset the vtable holds at
+      byte vcall from its address point }
     k := 5;
     neg := sym[k] = 'n';
     if neg then Inc(k);
@@ -2167,6 +2268,21 @@ begin
       Inc(k);
     end;
     if neg then adj := -adj;
+    athis := '((char *)this + ' + CtIntS(adj) + ')';
+    if sym[4] = 'v' then
+    begin
+      Inc(k);   { the '_' after the offset }
+      neg := (k <= Length(sym)) and (sym[k] = 'n');
+      if neg then Inc(k);
+      vc := 0;
+      while (k <= Length(sym)) and (sym[k] >= '0') and (sym[k] <= '9') do
+      begin
+        vc := vc * 10 + Ord(sym[k]) - Ord('0');
+        Inc(k);
+      end;
+      if neg then vc := -vc;
+      athis := '(' + athis + ' + *(long *)(*(char **)' + athis + ' + ' + CtIntS(vc) + '))';
+    end;
     target := '_Z' + Copy(sym, k + 1, MaxInt);
     CxgVtFunction(cls, target);
     d := CxgFindFn(cls, target, variant, 0);
@@ -2183,10 +2299,10 @@ begin
     begin
       CxgProtos := CxgProtos + 'static void ' + sym + '(void *this);' + #10;
       CxgFuncs := CxgFuncs + 'static void ' + sym + '(void *this)' + #10 + '{' + #10 + '  ' + target +
-                  '((char *)this + ' + CtIntS(adj) + ');' + #10 + '}' + #10;
+                  '(' + athis + ');' + #10 + '}' + #10;
       Exit;
     end;
-    args := '(void *)((char *)this + ' + CtIntS(adj) + ')';
+    args := '(void *)' + athis;
     if CtDInner[d] >= 0 then
     begin
       p := CtSFirst[CtDInner[d]];
@@ -2292,6 +2408,45 @@ begin
 end;
 
 function CxgCtorPrologue(f, body: Integer): AnsiString; forward;
+
+{ does class cls have virtual bases (directly or through its bases)? }
+function CxgHasVBases(cls: Integer): Boolean;
+var c: Integer;
+begin
+  Result := False;
+  if (cls < 0) or (CtDKind[cls] = cdkUnion) or not CxbLayout(cls) then Exit;
+  c := CxbClass(cls);   { first: it may grow CxaCVBases }
+  Result := CxaListLen(CxaCVBases[c]) > 0;
+end;
+
+{ base entry be of cls (non-virtual): does one of its class's virtual bases
+  sit at another offset from the base subobject in cls than in a complete
+  object of the base's class? Only then does the base's constructor, which
+  stores that virtual base's vptr at its complete-object offset, write
+  over something else (a diamond; a derived class adding members before
+  the virtual base). }
+function CxgVBaseMoved(cls, be: Integer): Boolean;
+var bc, c, k, vc, vd, inCls, inBase: Integer;
+begin
+  Result := False;
+  if CtBVirtual[be] then Exit;
+  bc := CtTDecl[CtUnqual(CtBType[be])];
+  if not CxgHasVBases(bc) then Exit;
+  c := CxbClass(bc);
+  for k := 0 to CxaListLen(CxaCVBases[c]) - 1 do
+  begin
+    vc := CxaListAt(CxaCVBases[c], k);
+    vd := CxbClsOfCxa[vc];
+    if vd < 0 then Continue;
+    inCls := CxbVBaseOffset(cls, vd);
+    inBase := CxbVBaseOffset(bc, vd);
+    if (inCls >= 0) and (inBase >= 0) and (inCls - CtBOffset[be] <> inBase) then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
 
 { the element class of a (nested) array type and its element count; -1 if none }
 function CxgArrElem(t: Integer; var count: Int64): Integer;
@@ -2680,6 +2835,15 @@ begin
   for b := 0 to CtListLen(bl) - 1 do
   begin
     bt := CtUnqual(CtBType[CtListAt(bl, b)]);
+    { a base whose class has virtual bases of its own, constructed as a
+      subobject: its constructor would place those virtual bases (and their
+      vptrs) as in a complete object of its class, over another subobject
+      of this one (a diamond: g++ 4030, pxx 4320). That needs base-object
+      constructors with a VTT; refused, not miscompiled, until then. }
+    if CxgVBaseMoved(cls, CtListAt(bl, b)) then
+      CxsError(-1, 'class ' + CtDName[cls] + ' derives from ' + CtDName[CtTDecl[bt]] +
+               ', whose virtual base sits elsewhere in it than in a complete ' + CtDName[CtTDecl[bt]] +
+               '; constructing that base subobject needs a VTT, not supported yet');
     found := -1;
     for i := 0 to CtListLen(l) - 1 do
     begin

@@ -20695,6 +20695,13 @@ test-core: $(COMPILER)
 	      || { echo "=== cxx17 va_list_member_fwd does not compile ==="; grep 'error' $(TESTTMP)/cx17_va_list_member_fwd.err | head -3; exit 1; }; \
 	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_va_list_member_fwd.gxx test/cpp17/va_list_member_fwd.cpp || exit 1; \
 	    tools/expect_same.sh cx17_va_list_member_fwd "$$($(TESTTMP)/cx17_va_list_member_fwd)" "$$($(TESTTMP)/cx17_va_list_member_fwd.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/virtual_thunks.cpp $(TESTTMP)/cx17_virtual_thunks > $(TESTTMP)/cx17_virtual_thunks.err 2>&1 \
+	      || { echo "=== cxx17 virtual_thunks does not compile ==="; grep 'error' $(TESTTMP)/cx17_virtual_thunks.err | head -3; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_virtual_thunks.gxx test/cpp17/virtual_thunks.cpp || exit 1; \
+	    tools/expect_same.sh cx17_virtual_thunks "$$($(TESTTMP)/cx17_virtual_thunks)" "$$($(TESTTMP)/cx17_virtual_thunks.gxx)" || exit 1; \
 	else \
 	  echo "=== cxx17 lambdas: libstdc++ 15 headers or g++ absent, NOT verified ==="; \
 	fi
