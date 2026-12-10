@@ -3416,6 +3416,12 @@ begin
                     ', sizeof(this->' + CtDName[d] + '))'
           else line := 'this->' + CtDName[d] + ' = ' + CxgExpr(CtDBody[d]);
         end
+        { a union's members the constructor does not name are not
+          initialized ([class.base.init]/9.2: std::variant's
+          _Variadic_union() : _M_rest() leaves _M_first, which has no
+          default constructor, alone) }
+        else if CtDKind[cls] = cdkUnion then
+          line := ''
         else if CxsIsClassT(t) and CxgNeedsCtor(CtTDecl[t], 0) then
           line := CxgDefaultInit(CtTDecl[t], '&this->' + CtDName[d])
         else if (CxgArrElem(t, cnt) >= 0) and CxgNeedsCtor(CxgArrElem(t, cnt), 0) then

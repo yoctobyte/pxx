@@ -1017,7 +1017,7 @@ begin
       end;
     cdkFunc, cdkTemplate:
       begin
-        if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkVar) then
+        if CxtIsVarTemplate(d) then
         begin
           { a variable template: `is_integral_v<T>` names its specialization }
           if CtNTArgs[n] < 0 then begin CxsError(n, 'the variable template `' + name + '` needs template arguments'); Exit; end;
@@ -1216,6 +1216,31 @@ begin
       end;
       k := CtDNextInScope[k];
     end;
+    { and those the base inherits itself ([namespace.udecl]/3: the
+      constructors named are the base's, inherited ones included;
+      std::variant's _Variant_base reaches _Variant_storage's through
+      four `using _Base::_Base` layers) }
+    l := CxsInheritedCtors(bc);
+    for j := 0 to CtListLen(l) - 1 do
+    begin
+      k := CtListAt(l, j);
+      if CtDKind[k] = cdkFunc then
+      begin
+        key := CxsParamKey(k);
+        hidden := False;
+        own := CtSFirst[CtDInner[cls]];
+        while own >= 0 do
+        begin
+          if (CtDKind[own] = cdkFunc) and ((CtDFlags[own] and cdfCtor) <> 0) and (CxsParamKey(own) = key) then hidden := True;
+          own := CtDNextInScope[own];
+        end;
+        if hidden then Continue;
+        k := CxsMakeInherited(cls, CtBType[b], k);
+      end;
+      if c >= Length(items) then SetLength(items, c * 2);
+      items[c] := k;
+      Inc(c);
+    end;
   end;
   if c > 0 then CxsInhMemo[cls] := CtListFrom(items, c);
   Result := CxsInhMemo[cls];
@@ -1229,7 +1254,7 @@ var
   specialization of an inherited constructor template), the constructor
   cls inherits from it, made once }
 function CxsInheritChosen(cls, f: Integer): Integer;
-var i, b, bc: Integer;
+var i, b, bc, mid, f1: Integer;
 begin
   Result := f;
   if (f < 0) or (CtDKind[f] <> cdkFunc) or ((CtDFlags[f] and cdfCtor) = 0) then Exit;
@@ -1257,6 +1282,29 @@ begin
       Inc(CxsInhChosenN);
       Exit;
     end;
+  end;
+  { a constructor of a base's base, inherited through that base: the
+    base's inheriting constructor first, then cls's from it }
+  for i := 0 to CtListLen(CtDBases[cls]) - 1 do
+  begin
+    b := CtListAt(CtDBases[cls], i);
+    if (CtBType[b] < 0) or not CxsIsClassT(CtUnqual(CxsResolveT(CtBType[b]))) then Continue;
+    mid := CtTDecl[CtUnqual(CxsResolveT(CtBType[b]))];
+    if not CxsDerivesFrom(mid, bc, 0) then Continue;
+    f1 := CxsInheritChosen(mid, f);
+    if f1 = f then Continue;
+    Result := CxsInheritChosen(cls, f1);
+    if CxsInhChosenN >= Length(CxsInhChosenCls) then
+    begin
+      SetLength(CxsInhChosenCls, CxsInhChosenN * 2 + 16);
+      SetLength(CxsInhChosenBase, CxsInhChosenN * 2 + 16);
+      SetLength(CxsInhChosenDecl, CxsInhChosenN * 2 + 16);
+    end;
+    CxsInhChosenCls[CxsInhChosenN] := cls;
+    CxsInhChosenBase[CxsInhChosenN] := f;
+    CxsInhChosenDecl[CxsInhChosenN] := Result;
+    Inc(CxsInhChosenN);
+    Exit;
   end;
 end;
 
@@ -3233,6 +3281,51 @@ begin
   Result := CxsConstructNode(CtNTok[n], cls, CtListFrom([il], 1), True);
 end;
 
+{ [dcl.init.list]/7: is converting n to t inside braces a narrowing
+  conversion? Floating to integer always is. Integer (or unscoped
+  enumeration) to floating is, unless n is a constant. Integer to an integer
+  that cannot hold every value of the source is, unless n is a constant
+  that fits. Floating to a smaller floating type is not checked (telling a
+  constant needs floating constant evaluation). std::variant's
+  _Build_FUN relies on it: _Arr<int>{{double}} must fail, so a double
+  chooses the double alternative. Checked in SFINAE probes only, for
+  now: outside them a constant the evaluator cannot fold (but g++ can)
+  would be a false error, where it was accepted before. }
+function CxsNarrowing(n, t: Integer): Boolean;
+var s, d, sb, db: Integer; ss, ds: Boolean; v: Int64;
+begin
+  Result := False;
+  if (n < 0) or (CtNType[n] < 0) or (t < 0) then Exit;
+  s := CtUnqual(CtNonRef(CtNType[n]));
+  d := CtUnqual(CtNonRef(t));
+  if (CtTKind[s] = ctkEnum) and ((CtDFlags[CtTDecl[s]] and cdfScopedEnum) <> 0) then Exit;
+  if CtIsFloating(s) then begin
+    Result := CtIsIntegral(d);
+    Exit;
+  end;
+  if not (CtIsIntegral(s) or (CtTKind[s] = ctkEnum)) then Exit;
+  if CtIsFloating(d) then begin
+    Result := not CxeEval(n, v);
+    Exit;
+  end;
+  if not CtIsIntegral(d) then Exit;
+  if not CxeIntInfo(s, sb, ss) or not CxeIntInfo(d, db, ds) then Exit;
+  { every source value fits: a wider (or as wide, same signedness) type }
+  if (ss = ds) and (db >= sb) then Exit;
+  if (not ss) and ds and (db > sb) then Exit;
+  if CxeEval(n, v) then begin
+    if ds then begin
+      if db >= 64 then Exit;
+      if (v >= -(Int64(1) shl (db - 1))) and (v < (Int64(1) shl (db - 1))) then Exit;
+    end else begin
+      if v < 0 then begin Result := True; Exit; end;
+      if db >= 64 then Exit;
+      if v < (Int64(1) shl db) then Exit;
+    end;
+  end;
+  Result := True;
+end;
+
 procedure CxsInitListTo(n, t: Integer);
 var k, cls, f, prev, ft, g, last, e: Integer;
     lics: TCxoIcs;
@@ -3293,7 +3386,11 @@ begin
         { a char array member from a string literal: the literal itself (a
           cast to the array type was garbage in C) }
         CtNType[k] := ft
-      else CxsConvert(k, CtDType[f]);
+      else begin
+        if (CxtProbe > 0) and CxsNarrowing(k, CtDType[f]) then
+          CxsError(k, 'a narrowing conversion from ' + CtTypeStr(CtNType[k]) + ' to ' + CtTypeStr(CtDType[f]) + ' in braces');
+        CxsConvert(k, CtDType[f]);
+      end;
       f := CtDNextInScope[f];
       prev := k;
       k := CtNNext[k];
@@ -3349,7 +3446,11 @@ begin
       if CtNKind[k] = cnkInitList then CxsInitListTo(k, CtTSub[t])
       else if (CtNKind[k] = cnkStrLit) and (CtTKind[CtUnqual(CtTSub[t])] = ctkArray) then
         CtNType[k] := CtUnqual(CtTSub[t])
-      else CxsConvert(k, CtTSub[t]);
+      else begin
+        if (CxtProbe > 0) and CxsNarrowing(k, CtTSub[t]) then
+          CxsError(k, 'a narrowing conversion from ' + CtTypeStr(CtNType[k]) + ' to ' + CtTypeStr(CtTSub[t]) + ' in braces');
+        CxsConvert(k, CtTSub[t]);
+      end;
       prev := k;
       k := CtNNext[k];
     end;
@@ -3357,7 +3458,11 @@ begin
   else
   begin
     k := CtNKid[n];
-    if k >= 0 then CxsConvert(k, t);
+    if k >= 0 then begin
+      if (CtNKind[k] <> cnkInitList) and (CxtProbe > 0) and CxsNarrowing(k, t) then
+        CxsError(k, 'a narrowing conversion from ' + CtTypeStr(CtNType[k]) + ' to ' + CtTypeStr(t) + ' in braces');
+      CxsConvert(k, t);
+    end;
   end;
 end;
 
@@ -4349,13 +4454,22 @@ end;
 
 { a call's result type: an `auto` function's, deduced from its body first }
 function CxsCallRet(f: Integer): Integer;
+var kinds, decls: array of Integer;
 begin
   if CxsIsAutoRet(CxsFuncRet(CtDType[f])) and not CxsIsTemplated(f) then
   begin
+    { the caller's resolution is kept: analysing the body resolves calls
+      of its own, refilling CxoConvKind, which the caller's CxsCallArgs
+      then read past its end (std::variant's index(), whose body
+      instantiates _Traits' fold-initialized statics) }
+    kinds := Copy(CxoConvKind, 0, Length(CxoConvKind));
+    decls := Copy(CxoConvDecl, 0, Length(CxoConvDecl));
     if (CtDBody[f] < 0) and (CtDPattern[f] >= 0) then CxtInstantiateFunc(f);
     if (f < Length(CxsFnDone)) and (CxsFnDone[f] = 1) then
       CxsError(-1, '`' + CtDName[f] + '` is used before its return type is deduced');
     CxsFunction(f);
+    CxoConvKind := kinds;
+    CxoConvDecl := decls;
   end;
   Result := CxsFuncRet(CtDType[f]);
 end;

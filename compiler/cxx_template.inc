@@ -815,6 +815,13 @@ begin
         a := CxiBaseScope;
         if CxtFoldScope >= 0 then CxiBaseScope := CxtFoldScope
         else CxiBaseScope := CxtCtxScope;
+        { names from where the decltype was written: std::declval's
+          trailing `decltype(__declval<_Tp>(0))`, met while a global
+          partial specialization's void_t<decltype(T(std::declval<U>()))>
+          is folded, is looked up in std, not from the specialization
+          (std::variant's _Build_FUN<..., void_t<decltype(_Arr<_Ti>{{
+          std::declval<_Tp>()}})>> never matched) }
+        if CpDecltypeScopeOf(CtTN[t]) >= 0 then CxiBaseScope := CpDecltypeScopeOf(CtTN[t]);
         if CxiBaseScope >= 0 then begin
           r := CxiDecltypeIsolated(CtTN[t]);
           if r >= 0 then Result := CtTyCv(r, CtTCv[t] or CtTCv[r]);
@@ -1906,6 +1913,19 @@ begin
   end;
 end;
 
+{ is template t a variable template: its pattern a variable, through the
+  class template's own member template when t was cloned into an instance
+  (std::variant<int, double>'s __accepted_index<_Tp>) }
+function CxtIsVarTemplate(t: Integer): Boolean;
+var p, guard: Integer;
+begin
+  Result := False;
+  if (t < 0) or (CtDKind[t] <> cdkTemplate) then Exit;
+  p := CtDPattern[t]; guard := 0;
+  while (p >= 0) and (CtDKind[p] = cdkTemplate) and (guard < 8) do begin p := CtDPattern[p]; guard := guard + 1; end;
+  Result := (p >= 0) and (CtDKind[p] = cdkVar);
+end;
+
 function CxtSpecialize(tmpl, targs: Integer): Integer;
 var key: AnsiString; i, pat, d, pushed: Integer;
 begin
@@ -2110,8 +2130,19 @@ begin
   if (m >= 0) and (m <> tmpl) and (CtDKind[m] = cdkTemplate) and (CtDSpecFirst[m] >= 0) then Result := m;
 end;
 
+{ does template parameter list l have a pack: a specialization's
+  arguments then end in its expansion (St<true, Ts...>), which takes the
+  rest of the arguments, not the defaults }
+function CxtHasPackParam(l: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := 0 to CtListLen(l) - 1 do
+    if (CtDFlags[CtListAt(l, i)] and cdfPack) <> 0 then begin Result := True; Exit; end;
+end;
+
 function CxtChooseSpec0(tmpl, targs: Integer; var sargs: Integer): Integer;
-var sp, k, best, bestArgs, nBest, i: Integer; key: AnsiString; cand, candArgs: array of Integer;
+var sp, k, best, bestArgs, nBest, i, short, full: Integer; key: AnsiString; cand, candArgs: array of Integer;
 begin
   Result := -1; sargs := -1;
   { by structure: `template <> struct int_traits <rtx_mode_t>` names
@@ -2152,7 +2183,25 @@ begin
   sp := CtDSpecFirst[CxtSpecSource(tmpl)];
   while sp >= 0 do begin
     if (CtDTParams[sp] >= 0) and (CtListLen(CtDTParams[sp]) > 0) and (CtDTArgs[sp] >= 0) then begin
-      k := CxtMatchSpec(sp, targs);
+      if (CtListLen(CtDTArgs[sp]) < CtListLen(targs)) and not CxtArgsDependent(targs) and
+         not CxtHasPackParam(CtDTParams[sp]) then begin
+        { written without the primary's defaulted arguments (`template
+          <class T> struct C<T *>` of `template <class T, class U = void>
+          struct C`): matched on the leading arguments, the rest are the
+          defaults completed under what it deduced }
+        short := CtList(CtListLen(CtDTArgs[sp]));
+        for i := 0 to CtListLen(CtDTArgs[sp]) - 1 do CtListSet(short, i, CtListAt(targs, i));
+        k := CxtMatchSpec(sp, short);
+        if k >= 0 then begin
+          CxtPushCtx(CtDTParams[sp], k);
+          CxtSubstFailed := False;
+          full := CxtCompleteArgs(tmpl, CxtSubstArgs(CtDTArgs[sp]));
+          CxtPopCtx;
+          if CxtSubstFailed or (CxtArgsKeyS(CxtFoldedArgs(full)) <> key) then k := -1;
+          CxtSubstFailed := False;
+        end;
+      end else
+        k := CxtMatchSpec(sp, targs);
       if k >= 0 then begin
         SetLength(cand, Length(cand) + 1); SetLength(candArgs, Length(candArgs) + 1);
         cand[High(cand)] := sp; candArgs[High(candArgs)] := k;
@@ -3184,7 +3233,7 @@ begin
 end;
 
 function CxtInstantiateFunc0(spec: Integer): Boolean;
-var tmpl, pat, pushed, oldPS, m, fc, k: Integer;
+var tmpl, pat, pushed, oldPS, m, fc, k, vs, sargs: Integer;
 begin
   Result := True;
   if CtDBody[spec] >= 0 then Exit;
@@ -3218,10 +3267,20 @@ begin
       pattern's initializer under the arguments }
     tmpl := pat;
     pat := CtDPattern[tmpl];
+    { a member variable template of a class template instance: the
+      pattern class's own (variant's __not_self<_Tp>) }
+    if (pat >= 0) and (CtDKind[pat] = cdkTemplate) then pat := CtDPattern[pat];
+    { an explicit or partial specialization that matches gives the
+      initializer, under the arguments it deduced (idx<T *> = 3;
+      std::variant's __accepted_index<_Tp, _Variant,
+      void_t<_FUN_type<_Tp, _Variant>>>) }
+    sargs := -1;
+    vs := CxtChooseSpec(tmpl, CtDTArgs[spec], sargs);
+    if (vs >= 0) and (CtDKind[vs] = cdkVar) and (CtDBody[vs] >= 0) then pat := vs else vs := -1;
     if (pat < 0) or (CtDKind[pat] <> cdkVar) or (CtDBody[pat] < 0) then Exit;
     pushed := CxtPushEnclosing(CtDScope[tmpl]);
-    CxtPushCtx(CxtParams(tmpl), CtDTArgs[spec]);
-    Inc(pushed);
+    if vs < 0 then begin CxtPushCtx(CxtParams(tmpl), CtDTArgs[spec]); Inc(pushed); end
+    else if sargs >= 0 then begin CxtPushCtx(CtDTParams[vs], sargs); Inc(pushed); end;
     CxiOldPS := -1; CxiNewPS := -1; CxiSpec := spec;
     SetLength(CxiNodeMap, 0); SetLength(CxiScopeMap, 0); SetLength(CxiDeclMap, 0);
     CxiPackN := 0;
@@ -3385,8 +3444,11 @@ begin
     if CtIsRef(a) then a := CtNonRef(a);
     if CtIsRef(pt2) then pt2 := CtNonRef(pt2);
     if not CxtDeduceType(CtUnqual(pt2), CtUnqual(a)) then Exit;
-    { a non-dependent P must match exactly }
-    if (not CtIsDependent(pt2)) and (CtUnqual(pt2) <> CtUnqual(a)) then Exit;
+    { a non-dependent P must match exactly (CxtDependent: ip<N>
+      depends on its value parameter, which CtIsDependent does not see;
+      std::variant's _Variadic_union(in_place_index_t<_Np>, ...) against
+      (in_place_index_t<0>, ...)) }
+    if (not CxtDependent(pt2)) and (CtUnqual(pt2) <> CtUnqual(a)) then Exit;
   end;
   Result := True;
 end;

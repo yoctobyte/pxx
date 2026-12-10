@@ -1100,8 +1100,10 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-csmith-seed-79-miscompile-vs-gcc | C | 55 | bug | csmith seed 79 (1588 lines, UB-free by construction) computes a different global checksum under pxx than under gcc at -O0: gcc B4981522, pxx D1BEECFE. Silent wrong value, saved with its REPRO. One hit in 250 seeds — the first since the campaign's original nine. | — |
 | bug-c-csmith-seed2-segfault | A+C | 60 | bug | bug: pxx-built csmith program segfaults (csmith seed 2), -O0 | — |
 | bug-c-cstatic-init-cast-encodes-the-parked-signed-char-expectation | C | 60 | bug | cstatic_init_cast.c was written during the 2-hour window when plain char was signed, so its c3 check expects -1. The remap was reverted at 17:00 and the test was stranded — the compiler is behaving as ticketed, the expectation is not | — |
+| bug-c-cxx17-alias-param-and-member-decltype-return | A | 50 | bug | C++17: alias-template parameters, and member decltype returns | — |
 | bug-c-cxx17-alternative-operator-tokens | A | 50 | bug | C++17: `and`, `or`, `not` and the rest | — |
 | bug-c-cxx17-anonymous-union-members-and-parenthesized-callee | C | 50 | bug |  | — |
+| bug-c-cxx17-auto-under-pointers | A | 50 | bug | C++17: auto under more than one pointer | — |
 | bug-c-cxx17-base-implicit-assign-and-const-param-mangling | A | 50 | bug | C++17: std::list (e2e list_deque) | — |
 | bug-c-cxx17-bitfield-after-pod-base-reuses-tail-padding | A | 50 | bug | C++17: sizeof(D) is 4, g++ says 8 | — |
 | bug-c-cxx17-bitfields-sharing-a-byte-dropped | A | 50 | bug | C++17: `unsigned m_alloc : 31; unsigned m_using_auto_storage : 1;` | — |
@@ -3574,6 +3576,7 @@ should not read it to find out what to do. Grep it freely._
 | feature-c-crtl-utimensat-and-futimens | C | 45 | feature | "DONE 2026-09-02. One PAL entry, not two: futimens(fd, ts) IS utimensat(fd, NULL, ts, 0), so PalUtimensat carries both and a NIL path is the futimens spelling rather than an error. The nanosecond fields pass through untouched because they also carry UTIME_NOW and UTIME_OMIT, which is how `touch -a` and `touch -m` work at all; they are marshalled as NATIVE words, since a 32-bit kernel timespec is two 32-bit fields. The syscall number was already in platform_backend.pas for every arch -- PalBackendUtimes had been using it as one fixed case. Verified byte-identical to glibc on four rows including UTIME_OMIT and ENOENT. | — |
 | feature-c-crtl-wcs-family-and-pselect | C | 70 | feature | crtl's <wchar.h> had only wcslen and wcswidth; <sys/select.h> had no pselect. st (Path B's terminal) needs wcschr and pselect. Added the C99 wcs*/wmem* string and memory family and pselect over pselect6. | — |
 | feature-c-cxx17-generic-lambda-parse-shape | C | 50 | feature |  | — |
+| feature-c-cxx17-pointers-to-members | A | 50 | feature | C++17: pointers to members | — |
 | feature-c-default-crtl-include-path | A | 50 | feature | C: auto-search pxx's crtl headers by default (+ `-nostdinc`) | — |
 | feature-c-designated-init-compound-literals | C | 45 | feature | C99 designated initializers + compound literals unsupported | — |
 | feature-c-desktop-lua-sqlite-path | C | 65 | feature | C desktop path — compile real portable C (tiny-regex → lua → sqlite) | — |

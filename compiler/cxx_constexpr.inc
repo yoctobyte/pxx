@@ -336,6 +336,21 @@ begin
   if (CtDKind[d] = cdkFunc) or ((CtDKind[d] = cdkVar) and addr) then Result := d;
 end;
 
+{ does expression n contain a fold expression (a few levels deep) }
+function CxeHasFold(n, depth: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if (n < 0) or (depth > 6) then Exit;
+  if CtNKind[n] = cnkFold then begin Result := True; Exit; end;
+  if CxeHasFold(CtNA[n], depth + 1) or CxeHasFold(CtNB[n], depth + 1) then begin Result := True; Exit; end;
+  k := CtNKid[n];
+  while k >= 0 do begin
+    if CxeHasFold(k, depth + 1) then begin Result := True; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
 function CxeName(n: Integer; var v: Int64): Boolean;
 var d, k, a, bits, pushed: Integer; sg: Boolean;
 begin
@@ -368,7 +383,7 @@ begin
     d := CtDPattern[d];
     a := CtDTArgs[k];
   end;
-  if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkVar) then begin
+  if CxtIsVarTemplate(d) then begin
     if k < 0 then begin
     if CtNTArgs[n] < 0 then begin Result := CxeFail('a variable template without arguments: ' + CtDName[d]); Exit; end;
     a := CxtSubstArgs(CtNTArgs[n]);
@@ -409,6 +424,13 @@ begin
     cdkVar, cdkField: begin
       { a static member of a class template instance: its initializer is the
         pattern's, evaluated under the instance's arguments }
+      { instantiated first, its initializer cloned under the instance's
+        arguments: a fold over the class's pack expands there
+        (variant's _Traits<_Types...>::_S_trivial_dtor, a base argument),
+        which the pattern's initializer cannot be evaluated through }
+      if (CtDBody[d] < 0) and (CtDPattern[d] >= 0) and ((CtDFlags[d] and cdfInstantiated) <> 0) and
+         (CtDBody[CtDPattern[d]] >= 0) and CxeHasFold(CtDBody[CtDPattern[d]], 0) then
+        CxtInstantiateFunc(d);
       if (CtDBody[d] < 0) and (CtDPattern[d] >= 0) and ((CtDFlags[d] and cdfInstantiated) <> 0) and
          (CtDBody[CtDPattern[d]] >= 0) then begin
         pushed := CxtPushEnclosing(CtDScope[d]);
