@@ -1714,7 +1714,7 @@ end;
 { qual: the declarator's qualifying scope (`C::f(` -- names in the
   parentheses are looked up in C first), or -1 }
 function CpParenStartsParams(qual: Integer): Boolean;
-var save, saveScope: Integer; sp: TCpSpec;
+var save, saveScope, k: Integer; sp: TCpSpec;
 begin
   save := CpP;
   saveScope := CpScope;
@@ -1732,6 +1732,29 @@ begin
                       (CpPeek(1) = 'this')) then
       Result := False;   { `ps p (ps::metadata (true, true), n)`: a temporary (lto-partition.cc) }
     if CpIs('{') then Result := False;   { `T{...}`: a braced temporary }
+    { `T x (U (a, b), c)` / `T x (U (a.f ()))`: a parenthesized declarator
+      holds no top-level comma, member access or binary operator, so U
+      (...) is a functional cast and the parentheses an initializer (gcc
+      constraint-manager.cc range r (bound (c, op == LE), ...), access-
+      diagram.cc table t (table::size_t (btm.f (), n)), gimple-match-
+      exports.cc cond_op (gimple_match_cond (res_op->ops[0], ...))) }
+    if Result and CpIs('(') then
+    begin
+      k := 0;
+      repeat
+        if CpIs('(') or CpIs('[') then Inc(k)
+        else if CpIs(')') or CpIs(']') then Dec(k)
+        else if (k = 1) and (CpIs(',') or CpIs('.') or CpIs('->') or CpIs('==') or CpIs('!=') or
+                CpIs('<=') or CpIs('>=') or CpIs('+') or CpIs('-') or CpIs('/') or CpIs('%') or
+                CpIs('?') or CpIs('||') or CpIs('&&') or CpIs('|') or CpIs('^') or CpIs('<<') or
+                CpIs('>>') or (CpKind = CXK_NUM) or (CpKind = CXK_STR)) then
+        begin
+          Result := False;
+          Break;
+        end;
+        CpNext;
+      until (k = 0) or (CpKind = CXK_EOF);
+    end;
   end;
   CpScope := saveScope;
   { a friend `N::f(T)`: T may be the declaration's own template parameter }
