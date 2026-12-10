@@ -1865,7 +1865,7 @@ begin
 end;
 
 procedure CxgVarDecl(n: Integer);
-var d, t, i, cls, ec, e: Integer; nm, st, pt, s: AnsiString; cnt, k: Int64;
+var d, t, i, cls, ec, e: Integer; nm, st, pt, s, ea, eb, dl: AnsiString; cnt, k: Int64;
 begin
   d := CtNDecl[n];
   { a block-scope typedef names a type, not an object: nothing to emit (its
@@ -1955,8 +1955,16 @@ begin
   begin
     if (CtNKind[i] = cnkInitList) then
     begin
-      CxgLine(st + CxgDeclarator(t, nm) + ' = ' + Copy(CxgExpr(i), Pos('{', CxgExpr(i)), MaxInt));
-      CxgBody := Copy(CxgBody, 1, Length(CxgBody) - 2) + ';' + #10;
+      { the compound literal's braces, its closing paren replaced by `;`.
+        The line is built finished: the old way trimmed CxgBody afterwards,
+        a copy of the whole function body per braced local, which on gcc's
+        gimple-match functions came to GBs. CxgExpr still runs twice, in
+        the same order, as it did. }
+      dl := st + CxgDeclarator(t, nm);
+      ea := CxgExpr(i);
+      eb := CxgExpr(i);
+      ea := Copy(ea, Pos('{', eb), MaxInt);
+      CxgLine(dl + ' = ' + Copy(ea, 1, Length(ea) - 1) + ';');
     end
     else
       CxgLine(st + CxgDeclarator(t, nm) + ' = ' + CxgExpr(i) + ';');

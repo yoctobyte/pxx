@@ -8199,15 +8199,14 @@ begin
       ArgSymAddrClean := not PaScanTaken[k];
       Exit;
     end;
+  { cache full: the safe answer, without the body scan it would discard
+    (a scan per argument of every call in a big function was most of a
+    gimple-match compile) }
+  if PaScanCount >= 64 then begin ArgSymAddrClean := False; Exit; end;
   taken := SymSlotEscapes(si);
-  if PaScanCount < 64 then
-  begin
-    PaScanSym[PaScanCount] := si;
-    PaScanTaken[PaScanCount] := taken;
-    Inc(PaScanCount);
-  end
-  else
-    taken := True;   { cache full: safe answer }
+  PaScanSym[PaScanCount] := si;
+  PaScanTaken[PaScanCount] := taken;
+  Inc(PaScanCount);
   ArgSymAddrClean := not taken;
 end;
 
@@ -16671,24 +16670,76 @@ end;
   the body's start; -O0/-O1 and non-x86-64 leave RcResidentCount at 0. }
 { Is `sy` loaded or stored inside a loop: between a label and a later jump
   (IR_JUMP, or IR_JUMP_IF_FALSE -- a do-while's back edge) that goes to it? }
+{ label id -> its first IR position in the function being compiled, -1 when
+  none; entries are set and cleared within one RegcallSymUsedInLoop call }
+var RegcallLblPos: array of Integer;
+
+{ Linear: it searched from the start for each jump's label and then walked
+  the range, quadratic in the function, and gcc's generated gimple-match
+  functions spent 83% of a 190 s compile here. Same answer: a jump's label is
+  the first label with its id, only a label BEFORE the jump makes a loop,
+  and the range runs from the label to the jump, both included. }
 function RegcallSymUsedInLoop(sy: Integer): Boolean;
-var k, j, t: Integer;
+var k, t, id, old, depth: Integer; maxId: Int64; inLoop: array of Integer;
 begin
   RegcallSymUsedInLoop := False;
+  maxId := -1;
+  for k := 0 to IRCount - 1 do
+    if (IRKind[k] = IR_LABEL) and (IRIVal[k] > maxId) then maxId := IRIVal[k];
+  if maxId < 0 then Exit;   { no label, no loop }
+  if maxId >= 64 * 1024 * 1024 then
+  begin
+    { label ids this large do not occur; the quadratic search stays correct }
+    for k := 0 to IRCount - 1 do
+      if (IRKind[k] = IR_JUMP) or (IRKind[k] = IR_JUMP_IF_FALSE) then
+      begin
+        t := -1;
+        for id := 0 to k - 1 do
+          if (IRKind[id] = IR_LABEL) and (IRIVal[id] = IRA[k]) then begin t := id; Break; end;
+        if t < 0 then Continue;
+        for id := t to k do
+          if ((IRKind[id] = IR_LOAD_SYM) or (IRKind[id] = IR_STORE_SYM)) and (IRA[id] = sy) then
+          begin
+            RegcallSymUsedInLoop := True;
+            Exit;
+          end;
+      end;
+    Exit;
+  end;
+  if Length(RegcallLblPos) <= maxId then
+  begin
+    old := Length(RegcallLblPos);
+    SetLength(RegcallLblPos, maxId + 1);
+    for k := old to maxId do RegcallLblPos[k] := -1;
+  end;
+  for k := 0 to IRCount - 1 do
+    if (IRKind[k] = IR_LABEL) and (IRIVal[k] >= 0) and (RegcallLblPos[IRIVal[k]] < 0) then
+      RegcallLblPos[IRIVal[k]] := k;
+  { +1 where a loop range starts, -1 just past where it ends }
+  SetLength(inLoop, IRCount + 1);
+  for k := 0 to IRCount do inLoop[k] := 0;
   for k := 0 to IRCount - 1 do
     if (IRKind[k] = IR_JUMP) or (IRKind[k] = IR_JUMP_IF_FALSE) then
     begin
-      t := -1;
-      for j := 0 to k - 1 do
-        if (IRKind[j] = IR_LABEL) and (IRIVal[j] = IRA[k]) then begin t := j; Break; end;
-      if t < 0 then Continue;
-      for j := t to k do
-        if ((IRKind[j] = IR_LOAD_SYM) or (IRKind[j] = IR_STORE_SYM)) and (IRA[j] = sy) then
-        begin
-          RegcallSymUsedInLoop := True;
-          Exit;
-        end;
+      id := IRA[k];
+      if (id < 0) or (id > maxId) then Continue;
+      t := RegcallLblPos[id];
+      if (t < 0) or (t >= k) then Continue;
+      Inc(inLoop[t]);
+      Dec(inLoop[k + 1]);
     end;
+  for k := 0 to IRCount - 1 do
+    if (IRKind[k] = IR_LABEL) and (IRIVal[k] >= 0) then RegcallLblPos[IRIVal[k]] := -1;
+  depth := 0;
+  for k := 0 to IRCount - 1 do
+  begin
+    depth := depth + inLoop[k];
+    if (depth > 0) and ((IRKind[k] = IR_LOAD_SYM) or (IRKind[k] = IR_STORE_SYM)) and (IRA[k] = sy) then
+    begin
+      RegcallSymUsedInLoop := True;
+      Exit;
+    end;
+  end;
 end;
 
 { The argument register still holding param sy (X64ArgIntactSym), or -1:
