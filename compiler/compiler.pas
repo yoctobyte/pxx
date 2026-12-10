@@ -3109,8 +3109,10 @@ begin
     end
     else if (option = '-fno-rtti') or (option = '-frtti') then
     begin
-      { C++: gcc builds with -fno-rtti. pxx emits type_info for the classes
-        that use it either way, so the flag changes nothing yet. }
+      { C++: gcc builds with -fno-rtti. A vtable's type_info slot is then
+        0 and no type_info is referenced (g++'s; the objects gcc's cc1
+        links have no _ZTI* for its classes) }
+      {$ifndef PXX_NO_CFRONT}CxaRTTI := option = '-frtti';{$endif}
       Inc(i);
     end
     else if (option = '-fno-exceptions') or (option = '-fexceptions') then

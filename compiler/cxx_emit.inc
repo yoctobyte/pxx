@@ -2483,9 +2483,42 @@ begin
   end;
 end;
 
+{ cls's vtable and type_info are this unit's to export: its key function
+  (the first virtual neither pure nor inline) is defined here, and cls is
+  not in an anonymous namespace or a function. Emitted static they were
+  never found by the other units, whose CxgVtExternal names them (gcc's
+  opt_pass, irange: ~1000 undefined references in cc1). Classes without a
+  key function and template instances keep a local copy per unit (vague
+  linkage). }
+function CxgVtHome(cls: Integer): Boolean;
+var d, s: Integer;
+begin
+  Result := False;
+  if (cls < 0) or (CtDInner[cls] < 0) or not CxbHasVptr(cls) then Exit;
+  if (CtDFlags[cls] and (cdfExternInst or cdfInstantiated)) <> 0 then Exit;
+  s := CtDScope[cls];
+  while s >= 0 do begin
+    if (CtSOwner[s] >= 0) and (CtDKind[CtSOwner[s]] = cdkNamespace) and (CtDName[CtSOwner[s]] = '') then Exit;
+    if (CtSKind[s] = cskFunc) or (CtSKind[s] = cskBlock) then Exit;
+    s := CtSParent[s];
+  end;
+  d := CtSFirst[CtDInner[cls]];
+  while d >= 0 do
+  begin
+    if (CtDKind[d] = cdkFunc) and CxbIsVirtual(cls, d) and
+       ((CtDFlags[d] and (cdfPure or cdfInline or cdfDeleted or cdfDefaulted)) = 0) and
+       not CxgDefinedInClass(d) then
+    begin
+      Result := CtDBody[d] >= 0;
+      Exit;
+    end;
+    d := CtDNextInScope[d];
+  end;
+end;
+
 { the Itanium type_info object of class cls (after those of its bases) }
 function CxgTypeinfo(cls: Integer): AnsiString;
-var sym, nm, body: AnsiString; bl, i, n, b, bc: Integer; virt: Boolean; flags: Int64;
+var sym, nm, body, st: AnsiString; bl, i, n, b, bc: Integer; virt: Boolean; flags: Int64;
 begin
   CxbLayout(cls);
   sym := CxbTypeinfoSymbol(CtTyClass(cls));
@@ -2501,20 +2534,21 @@ begin
   n := CtListLen(bl);
   for i := 0 to n - 1 do CxgTypeinfo(CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])]);
   nm := '_ZTS' + Copy(sym, 5, MaxInt);
-  AppendString(CxgGlobals, 'static char ' + nm + '[] = ' + CxgStrLit(Copy(sym, 5, MaxInt)) + ';' + #10);
+  if CxgVtHome(cls) then st := '' else st := 'static ';
+  AppendString(CxgGlobals, st + 'char ' + nm + '[] = ' + CxgStrLit(Copy(sym, 5, MaxInt)) + ';' + #10);
   virt := False;
   for i := 0 to n - 1 do if CtBVirtual[CtListAt(bl, i)] then virt := True;
   if n = 0 then
   begin
     CxgStdExtern('extern void *_ZTVN10__cxxabiv117__class_type_infoE[];', 'ti-class');
-    AppendString(CxgGlobals, 'static struct { void *vp; char *name; } ' + sym +
+    AppendString(CxgGlobals, st + 'struct { void *vp; char *name; } ' + sym +
       ' = { &_ZTVN10__cxxabiv117__class_type_infoE[2], ' + nm + ' };' + #10);
   end
   else if (n = 1) and not virt and (CtBAccess[CtListAt(bl, 0)] = ctaPublic) and
           (CtBOffset[CtListAt(bl, 0)] = 0) then
   begin
     CxgStdExtern('extern void *_ZTVN10__cxxabiv120__si_class_type_infoE[];', 'ti-si');
-    AppendString(CxgGlobals, 'static struct { void *vp; char *name; void *base; } ' + sym +
+    AppendString(CxgGlobals, st + 'struct { void *vp; char *name; void *base; } ' + sym +
       ' = { &_ZTVN10__cxxabiv120__si_class_type_infoE[2], ' + nm + ', &' +
       CxbTypeinfoSymbol(CtTyClass(CtTDecl[CtUnqual(CtBType[CtListAt(bl, 0)])])) + ' };' + #10);
   end
@@ -2532,7 +2566,7 @@ begin
       if body <> '' then body := body + ', ';
       body := body + '{ &' + CxbTypeinfoSymbol(CtTyClass(bc)) + ', ' + CtIntS(flags) + 'L }';
     end;
-    AppendString(CxgGlobals, 'static struct { void *vp; char *name; unsigned int flags; unsigned int n; ' +
+    AppendString(CxgGlobals, st + 'struct { void *vp; char *name; unsigned int flags; unsigned int n; ' +
       'struct { void *ti; long of; } b[' + CtIntS(n) + ']; } ' + sym +
       ' = { &_ZTVN10__cxxabiv121__vmi_class_type_infoE[2], ' + nm + ', 0, ' + CtIntS(n) + ', { ' + body + ' } };' + #10);
   end;
@@ -2756,7 +2790,8 @@ begin
       body := body + '(void *)' + e;
     end;
   end;
-  AppendString(CxgGlobals, 'static void *' + Result + '[' + CtIntS(n) + '] = { ' + body + ' };' + #10);
+  if CxgVtHome(cls) then e := '' else e := 'static ';
+  AppendString(CxgGlobals, e + 'void *' + Result + '[' + CtIntS(n) + '] = { ' + body + ' };' + #10);
 end;
 
 { point every vptr of a cls object at thisp to cls's vtable group }
