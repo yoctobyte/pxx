@@ -421,7 +421,9 @@ var e, d, m, i: Integer;
 begin
   Result := True;
   if CtIsRef(t) then Exit;
-  e := CxrElem(t);
+  { a template-id names its instance (std::pair<edge, edge>: gcc vec's
+    pop_ret_type was void, so `edge_pair e = edges.pop ()` failed) }
+  e := CxsResolveT(CxrElem(t));
   if CxrIsScalarish(e) then Exit;
   d := CxrClass(e);
   if d < 0 then begin Result := False; Exit; end;

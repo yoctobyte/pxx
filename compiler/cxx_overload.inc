@@ -507,6 +507,18 @@ begin
       s.RefLvalueFn := (not isRval) and (CtTKind[CtUnqual(f)] = ctkFunc);
       Exit;
     end;
+    { a class operand not reference-related: an lvalue through a
+      conversion function returning a compatible lvalue reference binds
+      directly ([dcl.init.ref]/5.1.2: gcc's value_range to vrange &) }
+    if allowUser and CxoIsClass(f) and not CxoRefRelated(target, f) and not isRval then begin
+      CxoUser(f, cat, n, t, s);
+      if (s.Kind = cxcUser) and (s.UserDecl >= 0) and ((CtDFlags[s.UserDecl] and cdfConv) <> 0) and
+         (CtTKind[CtTSub[CtDType[s.UserDecl]]] = ctkLRef) then begin
+        s.RefBind := True; s.RefCv := CxoCv(target);
+        Exit;
+      end;
+      CxoIcsClear(s);
+    end;
     { otherwise a temporary: only const non-volatile lvalue references and
       rvalue references, and not from a reference-related lvalue to T&& }
     if not (isRval or (((CtTCv[target] and CtCvConst) <> 0) and ((CtTCv[target] and CtCvVolatile) = 0))) then Exit;
