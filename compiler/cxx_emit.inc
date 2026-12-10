@@ -1515,6 +1515,28 @@ begin
   Result := '((' + CxgDeclarator(CtUnqual(t), '') + ')(' + e + '))';
 end;
 
+{ does value-initialization (`T ()`, `T {}`) zero a cls object before any
+  constructor runs? Yes unless cls has a user-provided default constructor
+  ([dcl.init]/8): an implicit one, or one defaulted on its first declaration
+  (gcc's vec: `vec () = default;`), leaves the zeroing to the initializer. }
+function CxgValueInitZeroes(cls: Integer): Boolean;
+var d: Integer;
+begin
+  Result := True;
+  if (cls < 0) or (CtDInner[cls] < 0) then Exit;
+  d := CtSFirst[CtDInner[cls]];
+  while d >= 0 do
+  begin
+    if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfCtor) <> 0) and
+       ((CtDFlags[d] and (cdfDefaulted or cdfImplicit or cdfDeleted)) = 0) and (CxoRequired(d) = 0) then
+    begin
+      Result := False;
+      Exit;
+    end;
+    d := CtDNextInScope[d];
+  end;
+end;
+
 function CxgNewExpr(n: Integer): AnsiString;
 var t, elem, cls, k: Integer; p, sz, q, c: AnsiString; cookie: Boolean;
 begin
@@ -1564,14 +1586,32 @@ begin
   Result := '(' + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')_Znwm(sizeof(' + CxgDeclarator(elem, '') + '))';
   k := CtNKid[n];
   if (k >= 0) and (CtNKind[k] = cnkConstruct) then
-    Result := Result + ', ' + CxgConstructInto(k, p)
+  begin
+    { `new (p) T ()` through a constructor that is not user-provided (`vec ()
+      = default;`): value-initialization zeroes first }
+    if ((CtNIVal[n] and 3) <> 0) and (cls >= 0) and (CtNKid[k] < 0) and CxgValueInitZeroes(cls) then
+      Result := Result + ', __builtin_memset(' + p + ', 0, sizeof(' + CxgDeclarator(elem, '') + '))';
+    Result := Result + ', ' + CxgConstructInto(k, p);
+  end
   else if k >= 0 then
     Result := Result + ', *' + p + ' = ' + CxgExpr(k)
   else if (cls >= 0) and CxgNeedsCtor(cls, 0) then
-    Result := Result + ', ' + CxgDefaultInit(cls, p)
+  begin
+    { `new T ()` of a class whose default constructor is not user-provided:
+      zeroed, then the implicit constructor (members that have one) }
+    if ((CtNIVal[n] and 3) <> 0) and CxgValueInitZeroes(cls) then
+      Result := Result + ', __builtin_memset(' + p + ', 0, sizeof(' + CxgDeclarator(elem, '') + '))';
+    Result := Result + ', ' + CxgDefaultInit(cls, p);
+  end
   else if (CtNIVal[n] and 3) <> 0 then
   begin
-    if cls < 0 then Result := Result + ', *' + p + ' = 0';
+    { `new T ()` / `new (ptr) T ()` value-initializes: a class with no
+      constructor to run is zeroed, as T () is. The placement form left the
+      old bytes: gcc's vec::safe_grow_cleared builds its elements with
+      `::new (dst) T ()`, and genmatch's vector of vectors kept a stale
+      pointer in a slot it never pushed to. }
+    if cls < 0 then Result := Result + ', *' + p + ' = 0'
+    else Result := Result + ', __builtin_memset(' + p + ', 0, sizeof(' + CxgDeclarator(elem, '') + '))';
   end;
   Result := Result + ', ' + p + ')';
 end;

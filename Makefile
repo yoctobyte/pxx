@@ -20754,6 +20754,13 @@ test-core: $(COMPILER)
 	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
 	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/placement_new_value_init.cpp $(TESTTMP)/cx17_placement_new_value_init > $(TESTTMP)/cx17_placement_new_value_init.err 2>&1 \
+	      || { echo "=== cxx17 placement_new_value_init does not compile ==="; grep 'error' $(TESTTMP)/cx17_placement_new_value_init.err | head -3; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_placement_new_value_init.gxx test/cpp17/placement_new_value_init.cpp || exit 1; \
+	    tools/expect_same.sh cx17_placement_new_value_init "$$($(TESTTMP)/cx17_placement_new_value_init)" "$$($(TESTTMP)/cx17_placement_new_value_init.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
 	      test/cpp17/extended_asm_operands.cpp $(TESTTMP)/cx17_extended_asm_operands > $(TESTTMP)/cx17_extended_asm_operands.err 2>&1 \
 	      || { echo "=== cxx17 extended_asm_operands does not compile ==="; grep 'error' $(TESTTMP)/cx17_extended_asm_operands.err | head -3; exit 1; }; \
 	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_extended_asm_operands.gxx test/cpp17/extended_asm_operands.cpp || exit 1; \
