@@ -20751,6 +20751,20 @@ test-core: $(COMPILER)
 	      || { echo "=== cxx17 lambda_local_static does not compile ==="; grep 'error' $(TESTTMP)/cx17_lambda_local_static.err | head -3; exit 1; }; \
 	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_lambda_local_static.gxx test/cpp17/lambda_local_static.cpp || exit 1; \
 	    tools/expect_same.sh cx17_lambda_local_static "$$($(TESTTMP)/cx17_lambda_local_static)" "$$($(TESTTMP)/cx17_lambda_local_static.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/vbase_diamond.cpp $(TESTTMP)/cx17_vbase_diamond > $(TESTTMP)/cx17_vbase_diamond.err 2>&1 \
+	      || { echo "=== cxx17 vbase_diamond does not compile ==="; grep 'error' $(TESTTMP)/cx17_vbase_diamond.err | head -3; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_vbase_diamond.gxx test/cpp17/vbase_diamond.cpp || exit 1; \
+	    tools/expect_same.sh cx17_vbase_diamond "$$($(TESTTMP)/cx17_vbase_diamond)" "$$($(TESTTMP)/cx17_vbase_diamond.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/vbase_stream_derived.cpp $(TESTTMP)/cx17_vbase_stream_derived > $(TESTTMP)/cx17_vbase_stream_derived.err 2>&1 \
+	      || { echo "=== cxx17 vbase_stream_derived does not compile ==="; grep 'error' $(TESTTMP)/cx17_vbase_stream_derived.err | head -3; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_vbase_stream_derived.gxx test/cpp17/vbase_stream_derived.cpp || exit 1; \
+	    tools/expect_same.sh cx17_vbase_stream_derived "$$($(TESTTMP)/cx17_vbase_stream_derived)" "$$($(TESTTMP)/cx17_vbase_stream_derived.gxx)" || exit 1; \
 	else \
 	  echo "=== cxx17 lambdas: libstdc++ 15 headers or g++ absent, NOT verified ==="; \
 	fi

@@ -72,6 +72,8 @@ procedure CxgStmtInner(n: Integer); forward;
 function CxgFnName(d: Integer; const variant: AnsiString): AnsiString; forward;
 procedure CxgNeedProto(d: Integer; const variant: AnsiString); forward;
 function CxgIsCConst(n: Integer): Boolean; forward;
+function CxgVttSig(const sig: AnsiString): AnsiString; forward;
+function CxgTakesVtt(d: Integer; const v: AnsiString): Boolean; forward;
 function CxgDefaultInit(cls: Integer; const addr: AnsiString): AnsiString; forward;
 function CxgNeedsCtor(cls: Integer; depth: Integer): Boolean; forward;
 function CxgImplCopy(cls: Integer): AnsiString; forward;
@@ -922,11 +924,17 @@ begin
       CxgProtos := CxgProtos + '# 1 "' + CxFiles[CxTokFile[CtDTok[d]]] + '"' + #10
     else
       CxgProtos := CxgProtos + '# 1 "stdc++.h"' + #10;
-    CxgProtos := CxgProtos + CxgStorage(d) + CxgSignature(d, nm, False) + ';' + #10;
+    if CxgTakesVtt(d, variant) then
+      CxgProtos := CxgProtos + CxgStorage(d) + CxgVttSig(CxgSignature(d, nm, False)) + ';' + #10
+    else
+      CxgProtos := CxgProtos + CxgStorage(d) + CxgSignature(d, nm, False) + ';' + #10;
     CxgProtos := CxgProtos + '# 1 "' + CxFiles[0] + '"' + #10;
     Exit;
   end;
-  CxgProtos := CxgProtos + CxgStorage(d) + CxgSignature(d, nm, False) + ';' + #10;
+  if CxgTakesVtt(d, variant) then
+    CxgProtos := CxgProtos + CxgStorage(d) + CxgVttSig(CxgSignature(d, nm, False)) + ';' + #10
+  else
+    CxgProtos := CxgProtos + CxgStorage(d) + CxgSignature(d, nm, False) + ';' + #10;
 end;
 
 { ---------------------------------------------------------------- expressions }
@@ -2534,33 +2542,249 @@ begin
   Result := CxaListLen(CxaCVBases[c]) > 0;
 end;
 
-{ base entry be of cls (non-virtual): does one of its class's virtual bases
-  sit at another offset from the base subobject in cls than in a complete
-  object of the base's class? Only then does the base's constructor, which
-  stores that virtual base's vptr at its complete-object offset, write
-  over something else (a diamond; a derived class adding members before
-  the virtual base). }
-function CxgVBaseMoved(cls, be: Integer): Boolean;
-var bc, c, k, vc, vd, inCls, inBase: Integer;
+{ ---- virtual bases: the complete-object (C1/D1) and base-object (C2/D2)
+  flavours of constructors and destructors (Itanium 2.6, 5.1.4). A class
+  with virtual bases has two: the complete one constructs the virtual
+  bases and stores its own vtable group; the base-object one, given a VTT
+  (`void **vtt`, after this), skips the virtual bases and stores the vptrs
+  the VTT holds, so a base subobject points at a construction vtable whose
+  vbase offsets are those of the object really being built. }
+
+var
+  CxgCtorMode: Integer = 0;   { the next prologue/epilogue: 0 by the class, 1 complete, 2 base object }
+
+{ sig (a CxgSignature) with the VTT parameter after this }
+function CxgVttSig(const sig: AnsiString): AnsiString;
+var p: Integer;
 begin
-  Result := False;
-  if CtBVirtual[be] then Exit;
-  bc := CtTDecl[CtUnqual(CtBType[be])];
-  if not CxgHasVBases(bc) then Exit;
-  c := CxbClass(bc);
-  for k := 0 to CxaListLen(CxaCVBases[c]) - 1 do
+  p := Pos('*this', sig);
+  if p = 0 then Result := sig
+  else Result := Copy(sig, 1, p + 4) + ', void **vtt' + Copy(sig, p + 5, MaxInt);
+end;
+
+{ does function d (a constructor or destructor) take a VTT in variant v? }
+function CxgTakesVtt(d: Integer; const v: AnsiString): Boolean;
+begin
+  Result := (v = '2') and (CxgIsCtor(d) or CxgIsDtor(d)) and (CxsMemberScopeClass(d) >= 0) and
+            CxgHasVBases(CxsMemberScopeClass(d));
+end;
+
+{ a VTT or construction vtable entry 'symbol+bytes' as a C initializer }
+function CxgTTEntry(const e: AnsiString): AnsiString;
+var p: Integer;
+begin
+  p := Pos('+', e);
+  if p = 0 then Result := '(void *)' + e
+  else Result := '(void *)((char *)' + Copy(e, 1, p - 1) + ' + ' + Copy(e, p + 1, MaxInt) + ')';
+end;
+
+{ the construction vtable group for base class base at off in cls }
+function CxgCtorVtable(cls, base, off: Integer): AnsiString;
+var ents: array of AnsiString; n, i: Integer; e, body: AnsiString;
+begin
+  Result := CxbCtorVtableSymbol(cls, off, base);
+  if Pos(';' + Result + ';', CxgVtSeen) > 0 then Exit;
+  CxgVtSeen := CxgVtSeen + ';' + Result + ';';
+  if CxgVtExternal(cls) then
   begin
-    vc := CxaListAt(CxaCVBases[c], k);
-    vd := CxbClsOfCxa[vc];
-    if vd < 0 then Continue;
-    inCls := CxbVBaseOffset(cls, vd);
-    inBase := CxbVBaseOffset(bc, vd);
-    if (inCls >= 0) and (inBase >= 0) and (inCls - CtBOffset[be] <> inBase) then
+    CxgStdExtern('extern void *' + Result + '[];', Result);
+    Exit;
+  end;
+  CxbErr := '';
+  if not CxbCtorVtable(cls, base, off) then CxsError(-1, 'no construction vtable for ' + CtDName[base] +
+    ' in ' + CtDName[cls] + ': ' + CxbErr);
+  n := CxbVtN;
+  SetLength(ents, n);
+  for i := 0 to n - 1 do ents[i] := CxbVt[i];
+  body := '';
+  for i := 0 to n - 1 do
+  begin
+    e := ents[i];
+    if body <> '' then body := body + ', ';
+    if e = '0' then body := body + '(void *)0'
+    else if (Length(e) > 0) and (((e[1] >= '0') and (e[1] <= '9')) or (e[1] = '-')) then
+      body := body + '(void *)(' + e + 'L)'
+    else if Copy(e, 1, 4) = '_ZTI' then
     begin
-      Result := True;
-      Exit;
+      if CxgTiClass(cls, e, 0) >= 0 then CxgTypeinfo(CxgTiClass(cls, e, 0))
+      else CxgStdExtern('extern char ' + e + '[];', e);
+      body := body + '(void *)&' + e;
+    end
+    else if (e = '__cxa_pure_virtual') or (e = '__cxa_deleted_virtual') then
+    begin
+      CxgStdExtern('extern void ' + e + '(void);', e);
+      body := body + '(void *)' + e;
+    end
+    else
+    begin
+      CxgVtFunction(base, e);
+      body := body + '(void *)' + e;
     end;
   end;
+  CxgGlobals := CxgGlobals + 'static void *' + Result + '[' + CtIntS(n) + '] = { ' + body + ' };' + #10;
+end;
+
+{ cls's VTT, written once (with the vtable groups it points into); its symbol }
+function CxgVTT(cls: Integer): AnsiString;
+var ents: array of AnsiString; cc, co: array of Integer; n, m, i: Integer; body: AnsiString;
+begin
+  Result := CxbVTTSymbol(cls);
+  if Pos(';' + Result + ';', CxgVtSeen) > 0 then Exit;
+  CxgVtSeen := CxgVtSeen + ';' + Result + ';';
+  if CxgVtExternal(cls) then
+  begin
+    CxgStdExtern('extern void *' + Result + '[];', Result);
+    Exit;
+  end;
+  CxbErr := '';
+  if not CxbVTT(cls) then CxsError(-1, 'no VTT for class ' + CtDName[cls] + ': ' + CxbErr);
+  n := CxbTTN;
+  SetLength(ents, n);
+  for i := 0 to n - 1 do ents[i] := CxbTT[i];
+  m := CxbTTCN;
+  SetLength(cc, m); SetLength(co, m);
+  for i := 0 to m - 1 do begin cc[i] := CxbTTCCls[i]; co[i] := CxbTTCOff[i]; end;
+  CxgVtable(cls);
+  for i := 0 to m - 1 do CxgCtorVtable(cls, cc[i], co[i]);
+  body := '';
+  for i := 0 to n - 1 do
+  begin
+    if body <> '' then body := body + ', ';
+    body := body + CxgTTEntry(ents[i]);
+  end;
+  CxgGlobals := CxgGlobals + 'static void *' + Result + '[' + CtIntS(n) + '] = { ' + body + ' };' + #10;
+end;
+
+{ the index in cls's VTT of the sub-VTT for its base subobject bc at off; -1 if none }
+function CxgSubVtt(cls, bc, off: Integer): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  if not CxbVTT(cls) then Exit;
+  for i := 0 to CxbTTSubN - 1 do
+    if (CxbTTSubCls[i] = bc) and (CxbTTSubOff[i] = off) then begin Result := CxbTTSubIdx[i]; Exit; end;
+end;
+
+{ the VTT argument for constructing or destroying base subobject bc at off
+  of a cls being built in mode (1 complete: cls's own VTT; 2 base object:
+  the VTT received, whose sub-VTTs sit at the same indices); '' when bc
+  takes none }
+function CxgVttArg(cls, bc, off, mode: Integer): AnsiString;
+var idx: Integer;
+begin
+  Result := '';
+  if (mode = 0) or not CxgHasVBases(bc) then Exit;
+  if mode = 1 then CxgVTT(cls);
+  idx := CxgSubVtt(cls, bc, off);
+  if idx < 0 then begin CxsError(-1, 'no sub-VTT for ' + CtDName[bc] + ' in ' + CtDName[cls]); Exit; end;
+  if mode = 1 then Result := '(&' + CxbVTTSymbol(cls) + '[' + CtIntS(idx) + '])'
+  else Result := '(vtt + ' + CtIntS(idx) + ')';
+end;
+
+{ a base-object constructor's vptr stores, from the VTT it was given: the
+  primary first, since a virtual base is found through the vbase offset in
+  the vtable it points to }
+function CxgVttVptrStores(cls: Integer): AnsiString;
+var i, k, c, vc, vd, off, voff, best, bestOff, nv: Integer; addr: AnsiString;
+    pc, po, pi: array of Integer; n: Integer;
+begin
+  Result := '';
+  if not CxbVTT(cls) then Exit;
+  n := CxbTTPtrN;
+  SetLength(pc, n); SetLength(po, n); SetLength(pi, n);
+  for i := 0 to n - 1 do begin pc[i] := CxbTTPtrCls[i]; po[i] := CxbTTPtrOff[i]; pi[i] := CxbTTPtrIdx[i]; end;
+  nv := CxbNvDSize(cls);
+  c := CxbClass(cls);
+  for i := 0 to n - 1 do
+  begin
+    off := po[i];
+    { the virtual base holding it: the nearest one at or below off, for a
+      subobject past the non-virtual part or at a virtual base's own offset }
+    best := -1; bestOff := -1;
+    for k := 0 to CxaListLen(CxaCVBases[c]) - 1 do
+    begin
+      vc := CxaListAt(CxaCVBases[c], k);
+      vd := CxbClsOfCxa[vc];
+      if vd < 0 then Continue;
+      voff := CxbVBaseOffset(cls, vd);
+      if (voff >= 0) and (voff <= off) and (voff > bestOff) and ((off >= nv) or (voff = off)) and
+         ((off > 0) or (pc[i] = vd)) then
+      begin
+        best := vd; bestOff := voff;
+      end;
+    end;
+    if (best >= 0) and not ((off = 0) and (pc[i] = cls)) then
+    begin
+      addr := '((char *)this + *(long *)(*(char **)this + ' + CtIntS(CxbVBaseSlot(cls, best) * 8) + ')';
+      if off <> bestOff then addr := addr + ' + ' + CtIntS(off - bestOff);
+      addr := addr + ')';
+    end
+    else if off = 0 then addr := '((char *)this)'
+    else addr := '((char *)this + ' + CtIntS(off) + ')';
+    Result := Result + '  *(void **)' + addr + ' = vtt[' + CtIntS(pi[i]) + '];' + #10;
+  end;
+end;
+
+function CxgImplCtor2(cls: Integer): AnsiString; forward;
+function CxgImplDtor2(cls: Integer): AnsiString; forward;
+
+{ construct base subobject bc at addr: n its mem-initializer (a construct
+  node) or -1; vtt the VTT argument when bc's base-object constructor takes
+  one (CxgVttArg) }
+function CxgConstructBase(n, bc: Integer; const addr, vtt: AnsiString): AnsiString;
+begin
+  Result := '';
+  if vtt = '' then
+  begin
+    if n >= 0 then Result := CxgConstructInto(n, addr)
+    else if CxgNeedsCtor(bc, 0) then Result := CxgDefaultInit(bc, addr);
+    Exit;
+  end;
+  if (n < 0) and CxsHasUserCtor(bc) then n := CxsConstructNode(CtDTok[bc], bc, CtList(0), True);
+  if (n >= 0) and (CtNDecl[n] >= 0) then
+  begin
+    CxgNeedStruct(bc);
+    CxgNeedProto(CtNDecl[n], '2');
+    Result := CxgFnName(CtNDecl[n], '2') + '(' + CxgArgs(n, addr + ', ' + vtt) + ')';
+    Exit;
+  end;
+  if n >= 0 then
+  begin
+    CxsError(-1, 'copying a ' + CtDName[bc] + ' base subobject (a class with virtual bases) is not supported yet');
+    Exit;
+  end;
+  Result := CxgImplCtor2(bc) + '(' + addr + ', ' + vtt + ')';
+end;
+
+{ destroy base subobject bc at addr (vtt as for CxgConstructBase) }
+function CxgDestroyBase(bc: Integer; const addr, vtt: AnsiString): AnsiString;
+var d: Integer;
+begin
+  if vtt = '' then begin Result := CxgDtorCall(bc, addr); Exit; end;
+  d := CxgDtorOf(bc);
+  if d >= 0 then
+  begin
+    CxgNeedProto(d, '2');
+    Result := CxgFnName(d, '2') + '(' + addr + ', ' + vtt + ')';
+  end
+  else Result := CxgImplDtor2(bc) + '(' + addr + ', ' + vtt + ')';
+end;
+
+{ the implicit base-object default constructor of a class with virtual bases }
+function CxgImplCtor2(cls: Integer): AnsiString;
+var pro, saveTemps, saveBody: AnsiString; saveN: Integer;
+begin
+  Result := 'cximpl_ctor2_' + CxgTag(cls);
+  if CxgProtoSeen(Result) then Exit;
+  CxgNeedStruct(cls);
+  CxgProtos := CxgProtos + 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'this, void **vtt);' + #10;
+  saveTemps := CxgTemps; saveBody := CxgBody; saveN := CxgTempN;
+  CxgTemps := ''; CxgTempN := 0;
+  CxgCtorMode := 2;
+  pro := CxgCtorPrologue(-cls - 2, -1);
+  CxgFuncs := CxgFuncs + 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'this, void **vtt)' + #10 + '{' + #10 +
+              CxgTemps + pro + '}' + #10;
+  CxgTemps := saveTemps; CxgBody := saveBody; CxgTempN := saveN;
 end;
 
 { the element class of a (nested) array type and its element count; -1 if none }
@@ -2927,8 +3151,10 @@ end;
 { a constructor's prologue: bases, vptrs, then members in declaration order
   (f = -cls-2: the implicit default constructor of cls) }
 function CxgCtorPrologue(f, body: Integer): AnsiString;
-var cls, l, i, mi, bl, b, bt, d, t, found: Integer; s, line: AnsiString; cnt: Int64;
+var cls, l, i, mi, bl, b, bt, d, t, found, mode, c, vk, vd, off: Integer; s, line: AnsiString; cnt: Int64;
 begin
+  mode := CxgCtorMode;
+  CxgCtorMode := 0;   { consumed: a class constructed meanwhile has its own }
   s := '';
   if f >= 0 then cls := CxsMemberScopeClass(f) else cls := -f - 2;
   l := -1;
@@ -2946,33 +3172,48 @@ begin
       Exit;
     end;
   end;
+  if CxgHasVBases(cls) then begin if mode = 0 then mode := 1; end else mode := 0;
+  if mode = 1 then
+  begin
+    { the complete object: its virtual bases first, each once, where the
+      complete layout puts them }
+    c := CxbClass(cls);
+    for vk := 0 to CxaListLen(CxaCVBases[c]) - 1 do
+    begin
+      vd := CxbClsOfCxa[CxaListAt(CxaCVBases[c], vk)];
+      if vd < 0 then Continue;
+      found := -1;
+      for i := 0 to CtListLen(l) - 1 do
+      begin
+        mi := CtListAt(l, i);
+        if (CtNType2[mi] >= 0) and CxsIsClassT(CtUnqual(CtNType2[mi])) and (CtTDecl[CtUnqual(CtNType2[mi])] = vd) then
+          found := mi;
+      end;
+      off := CxbVBaseOffset(cls, vd);
+      if found >= 0 then found := CtNA[found];
+      line := CxgConstructBase(found, vd, '((' + CxgClassPtrT(vd) + ')((char *)this + ' + CtIntS(off) + '))',
+                               CxgVttArg(cls, vd, off, 1));
+      if line <> '' then s := s + '  ' + line + ';' + #10;
+    end;
+  end;
   bl := CtDBases[cls];
   for b := 0 to CtListLen(bl) - 1 do
   begin
     bt := CtUnqual(CtBType[CtListAt(bl, b)]);
-    { a base whose class has virtual bases of its own, constructed as a
-      subobject: its constructor would place those virtual bases (and their
-      vptrs) as in a complete object of its class, over another subobject
-      of this one (a diamond: g++ 4030, pxx 4320). That needs base-object
-      constructors with a VTT; refused, not miscompiled, until then. }
-    if CxgVBaseMoved(cls, CtListAt(bl, b)) then
-      CxsError(-1, 'class ' + CtDName[cls] + ' derives from ' + CtDName[CtTDecl[bt]] +
-               ', whose virtual base sits elsewhere in it than in a complete ' + CtDName[CtTDecl[bt]] +
-               '; constructing that base subobject needs a VTT, not supported yet');
+    if (mode <> 0) and CtBVirtual[CtListAt(bl, b)] then Continue;   { built by the complete object }
     found := -1;
     for i := 0 to CtListLen(l) - 1 do
     begin
       mi := CtListAt(l, i);
       if (CtNType2[mi] >= 0) and (CtUnqual(CtNType2[mi]) = bt) then found := mi;
     end;
-    if (found >= 0) and (CtNA[found] >= 0) then
-      line := CxgConstructInto(CtNA[found], CxgPtrToBase('this', cls, CtTDecl[bt]))
-    else if CxgNeedsCtor(CtTDecl[bt], 0) then
-      line := CxgDefaultInit(CtTDecl[bt], CxgPtrToBase('this', cls, CtTDecl[bt]))
-    else line := '';
+    if found >= 0 then found := CtNA[found];
+    line := CxgConstructBase(found, CtTDecl[bt], CxgPtrToBase('this', cls, CtTDecl[bt]),
+                             CxgVttArg(cls, CtTDecl[bt], CtBOffset[CtListAt(bl, b)], mode));
     if line <> '' then s := s + '  ' + line + ';' + #10;
   end;
-  if CxbHasVptr(cls) then s := s + CxgVptrStores(cls, 'this');
+  if mode = 2 then s := s + CxgVttVptrStores(cls)
+  else if CxbHasVptr(cls) then s := s + CxgVptrStores(cls, 'this');
   if CtDInner[cls] >= 0 then
   begin
     d := CtSFirst[CtDInner[cls]];
@@ -3031,8 +3272,11 @@ end;
 
 { a destructor's epilogue: members in reverse, then bases }
 function CxgDtorEpilogue(cls: Integer): AnsiString;
-var items: array of Integer; c, i, d, t, bl: Integer; s: AnsiString; cnt: Int64;
+var items: array of Integer; c, i, d, t, bl, mode, vk, vd, off: Integer; s: AnsiString; cnt: Int64;
 begin
+  mode := CxgCtorMode;
+  CxgCtorMode := 0;
+  if CxgHasVBases(cls) then begin if mode = 0 then mode := 1; end else mode := 0;
   s := '';
   c := 0;
   SetLength(items, 8);
@@ -3063,10 +3307,41 @@ begin
   for i := CtListLen(bl) - 1 downto 0 do
   begin
     t := CtUnqual(CtBType[CtListAt(bl, i)]);
+    if (mode <> 0) and CtBVirtual[CtListAt(bl, i)] then Continue;   { the complete object's, below }
     if CxsIsClassT(t) and CxgNeedsDtor(CtTDecl[t], 0) then
-      s := s + '  ' + CxgDtorCall(CtTDecl[t], CxgPtrToBase('this', cls, CtTDecl[t])) + ';' + #10;
+      s := s + '  ' + CxgDestroyBase(CtTDecl[t], CxgPtrToBase('this', cls, CtTDecl[t]),
+                                     CxgVttArg(cls, CtTDecl[t], CtBOffset[CtListAt(bl, i)], mode)) + ';' + #10;
+  end;
+  if mode = 1 then
+  begin
+    { the complete object: its virtual bases last, in reverse order }
+    c := CxbClass(cls);
+    for vk := CxaListLen(CxaCVBases[c]) - 1 downto 0 do
+    begin
+      vd := CxbClsOfCxa[CxaListAt(CxaCVBases[c], vk)];
+      if (vd < 0) or not CxgNeedsDtor(vd, 0) then Continue;
+      off := CxbVBaseOffset(cls, vd);
+      s := s + '  ' + CxgDestroyBase(vd, '((' + CxgClassPtrT(vd) + ')((char *)this + ' + CtIntS(off) + '))',
+                                     CxgVttArg(cls, vd, off, 1)) + ';' + #10;
+    end;
   end;
   Result := s;
+end;
+
+{ the implicit base-object destructor of a class with virtual bases }
+function CxgImplDtor2(cls: Integer): AnsiString;
+var epi, saveBody: AnsiString;
+begin
+  Result := 'cximpl_dtor2_' + CxgTag(cls);
+  if CxgProtoSeen(Result) then Exit;
+  CxgNeedStruct(cls);
+  CxgProtos := CxgProtos + 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'this, void **vtt);' + #10;
+  saveBody := CxgBody;
+  CxgCtorMode := 2;
+  epi := CxgDtorEpilogue(cls);
+  CxgBody := saveBody;
+  CxgFuncs := CxgFuncs + 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'this, void **vtt)' + #10 + '{' + #10 +
+              epi + '}' + #10;
 end;
 
 { an implicit destructor: members and bases }
@@ -3123,6 +3398,7 @@ end;
 
 procedure CxgFunction(f: Integer);
 var body, saveTempN, saveCleanN, cls, saveNrvo, saveFTN: Integer; saveBody, saveTemps, saveIndent, head, pro, epi, nm, tail: AnsiString;
+    pro1, epi1, sig: AnsiString; hv: Boolean;
     saveFn: Integer; saveSret, ok: Boolean;
 begin
   body := CtDBody[f];
@@ -3150,11 +3426,24 @@ begin
   pro := '';
   epi := '';
   cls := CxsMemberScopeClass(f);
-  if CxgIsCtor(f) then pro := CxgCtorPrologue(f, body);
+  hv := (CxgIsCtor(f) or CxgIsDtor(f)) and CxgHasVBases(cls);
+  pro1 := ''; epi1 := '';
+  if CxgIsCtor(f) then
+  begin
+    if hv then begin CxgCtorMode := 2; pro := CxgCtorPrologue(f, body); CxgCtorMode := 1; end;
+    pro1 := CxgCtorPrologue(f, body);
+    if not hv then pro := pro1;
+  end;
   if CxgIsDtor(f) then
   begin
-    epi := CxgDtorEpilogue(cls);
-    if CxbHasVptr(cls) then pro := CxgVptrStores(cls, 'this');
+    if hv then begin CxgCtorMode := 2; epi := CxgDtorEpilogue(cls); CxgCtorMode := 1; end;
+    epi1 := CxgDtorEpilogue(cls);
+    if not hv then epi := epi1;
+    if CxbHasVptr(cls) then
+    begin
+      pro1 := CxgVptrStores(cls, 'this');
+      if hv then pro := CxgVttVptrStores(cls) else pro := pro1;
+    end;
   end;
   if CtNKind[body] = cnkCompound then
   begin
@@ -3172,7 +3461,8 @@ begin
   else nm := CxgFnName(f, '');
   head := CxgStorage(f);
   if head = 'extern ' then head := '';
-  CxgFuncs := CxgFuncs + head + CxgSignature(f, nm, True) + #10 + '{' + #10 + CxgTemps + pro +
+  if hv then sig := CxgVttSig(CxgSignature(f, nm, True)) else sig := CxgSignature(f, nm, True);
+  CxgFuncs := CxgFuncs + head + sig + #10 + '{' + #10 + CxgTemps + pro +
               CxgBody;
   if epi <> '' then
   begin
@@ -3180,9 +3470,18 @@ begin
     CxgFuncs := CxgFuncs + epi;
   end;
   CxgFuncs := CxgFuncs + '}' + #10;
-  if CxgIsCtor(f) or CxgIsDtor(f) then
+  if hv then
   begin
-    { the complete-object flavour: same as the base one (no virtual bases yet) }
+    { a class with virtual bases: the complete-object flavour is a function
+      of its own, the same body between the complete prologue and epilogue }
+    CxgProtos := CxgProtos + head + CxgVttSig(CxgSignature(f, nm, False)) + ';' + #10;
+    CxgNeedProto(f, '1');
+    CxgFuncs := CxgFuncs + head + CxgSignature(f, CxgFnName(f, '1'), True) + #10 + '{' + #10 + CxgTemps +
+                pro1 + CxgBody + epi1 + '}' + #10;
+  end
+  else if CxgIsCtor(f) or CxgIsDtor(f) then
+  begin
+    { the complete-object flavour: the base one (no virtual bases) }
     CxgProtos := CxgProtos + head + CxgSignature(f, nm, False) + ';' + #10;
     CxgNeedProto(f, '1');
     CxgFuncs := CxgFuncs + head + CxgSignature(f, CxgFnName(f, '1'), True) + #10 + '{' + #10 + '  ' + nm + '(this';

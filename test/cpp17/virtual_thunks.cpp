@@ -5,8 +5,7 @@
 // Also: a derived* -> virtual base* conversion of an expression with a
 // side effect evaluated it twice (`V *p = new A` built two A's), and now
 // reads the virtual base's offset from the vtable.
-// Classes deriving directly from the virtual base only: construction of a
-// virtual base from a base-object constructor (VTTs) is not done yet.
+// (Diamonds and deeper hierarchies: vbase_diamond.)
 #include <stdio.h>
 struct V {
   int v;
