@@ -1983,18 +1983,28 @@ end;
   arguments ([temp.class.spec.match]: deduction, then the specialization's
   arguments with those substituted must be al), or -1 }
 function CxtMatchSpec0(spec, al: Integer): Integer;
-var params, back: Integer;
+var params, back: Integer; failed: Boolean;
 begin
   Result := -1;
+  { matched with a clean failure flag: one left set by an earlier,
+    unrelated substitution (`int is not a class`) made an alias in the
+    spec's arguments give up (void_t<typename Y::tag> stayed void_t<int>),
+    and the spec did not match (__shared_ptr's __has_esft_base<_Yp2>
+    took the primary inside _M_enable_shared_from_this_with) }
+  failed := CxtSubstFailed;
+  CxtSubstFailed := False;
   params := CtDTParams[spec];
   CxtDedInit(params);
-  if not CxtDeduceArgs(CtDTArgs[spec], al) then Exit;
-  Result := CxtDedResult;
-  if Result < 0 then Exit;
-  CxtPushCtx(params, Result);
-  back := CxtSubstArgs(CtDTArgs[spec]);
-  CxtPopCtx;
-  if CxtArgsKeyS(CxtFlatArgs(back)) <> CxtArgsKeyS(CxtFlatArgs(al)) then Result := -1;
+  if CxtDeduceArgs(CtDTArgs[spec], al) then begin
+    Result := CxtDedResult;
+    if Result >= 0 then begin
+      CxtPushCtx(params, Result);
+      back := CxtSubstArgs(CtDTArgs[spec]);
+      CxtPopCtx;
+      if CxtSubstFailed or (CxtArgsKeyS(CxtFlatArgs(back)) <> CxtArgsKeyS(CxtFlatArgs(al))) then Result := -1;
+    end;
+  end else Result := -1;
+  CxtSubstFailed := failed;
 end;
 
 { CxtMatchSpec0 with the deduction in progress kept: choosing an enclosing
