@@ -113,8 +113,8 @@ begin
     ctkEnum:
       begin
         CxgStdExtern('extern void *_ZTVN10__cxxabiv116__enum_type_infoE[];', 'ti-enum');
-        CxgGlobals := CxgGlobals + 'static struct { void *vp; char *name; } ' + sym +
-          ' = { &_ZTVN10__cxxabiv116__enum_type_infoE[2], ' + CxgStrLit(Copy(sym, 5, MaxInt)) + ' };' + #10;
+        AppendString(CxgGlobals, 'static struct { void *vp; char *name; } ' + sym +
+          ' = { &_ZTVN10__cxxabiv116__enum_type_infoE[2], ' + CxgStrLit(Copy(sym, 5, MaxInt)) + ' };' + #10);
       end;
     ctkPtr:
       begin
@@ -125,17 +125,17 @@ begin
         if (CtTCv[sub] and CtCvVolatile) <> 0 then flags := flags or 2;
         pti := CxgEhTi(sub);
         CxgStdExtern('extern void *_ZTVN10__cxxabiv119__pointer_type_infoE[];', 'ti-ptr');
-        CxgGlobals := CxgGlobals + 'static struct { void *vp; char *name; unsigned int flags; void *pointee; } ' +
+        AppendString(CxgGlobals, 'static struct { void *vp; char *name; unsigned int flags; void *pointee; } ' +
           sym + ' = { &_ZTVN10__cxxabiv119__pointer_type_infoE[2], ' + CxgStrLit(Copy(sym, 5, MaxInt)) +
-          ', ' + CtIntS(flags) + ', ' + pti + ' };' + #10;
+          ', ' + CtIntS(flags) + ', ' + pti + ' };' + #10);
       end;
     ctkFunc:
       begin
         { __function_type_info adds nothing to type_info: std::function's
           manager asks typeid(_Functor) of a plain function pointer }
         CxgStdExtern('extern void *_ZTVN10__cxxabiv120__function_type_infoE[];', 'ti-func');
-        CxgGlobals := CxgGlobals + 'static struct { void *vp; char *name; } ' + sym +
-          ' = { &_ZTVN10__cxxabiv120__function_type_infoE[2], ' + CxgStrLit(Copy(sym, 5, MaxInt)) + ' };' + #10;
+        AppendString(CxgGlobals, 'static struct { void *vp; char *name; } ' + sym +
+          ' = { &_ZTVN10__cxxabiv120__function_type_infoE[2], ' + CxgStrLit(Copy(sym, 5, MaxInt)) + ' };' + #10);
       end;
   else
     CxsError(-1, 'C++: no type_info yet for this kind of thrown or caught type');
@@ -203,13 +203,13 @@ begin
   if cnt >= 0 then Result := Result + '_' + CtIntS(cnt);
   key := 'eh-dtor:' + Result;
   if CxgProtoSeen(key) then Exit;
-  CxgProtos := CxgProtos + 'static void ' + Result + '(void *p);' + #10;
+  AppendString(CxgProtos, 'static void ' + Result + '(void *p);' + #10);
   { the call first: CxgArrDtor/CxgDtorCall may append to CxgFuncs themselves }
   if cnt >= 0 then
     call := CxgArrDtor(cls) + '((' + CxgClassPtrT(cls) + ')p, ' + CtIntS(cnt) + ')'
   else
     call := CxgDtorCall(cls, '((' + CxgClassPtrT(cls) + ')p)');
-  CxgFuncs := CxgFuncs + 'static void ' + Result + '(void *p)' + #10 + '{' + #10 + '  ' + call + ';' + #10 + '}' + #10;
+  AppendString(CxgFuncs, 'static void ' + Result + '(void *p)' + #10 + '{' + #10 + '  ' + call + ';' + #10 + '}' + #10);
 end;
 
 { ---- hooks ----------------------------------------------------------------- }

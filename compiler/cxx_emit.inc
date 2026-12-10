@@ -960,20 +960,20 @@ begin
       named after: a C function to its own header (libc), a C++ one to
       stdc++.h (libstdc++.so.6) }
     if CxgIsCLinkage(d) and (CtDTok[d] >= 0) then
-      CxgProtos := CxgProtos + '# 1 "' + CxFiles[CxTokFile[CtDTok[d]]] + '"' + #10
+      AppendString(CxgProtos, '# 1 "' + CxFiles[CxTokFile[CtDTok[d]]] + '"' + #10)
     else
-      CxgProtos := CxgProtos + '# 1 "stdc++.h"' + #10;
+      AppendString(CxgProtos, '# 1 "stdc++.h"' + #10);
     if CxgTakesVtt(d, variant) then
-      CxgProtos := CxgProtos + CxgStorage(d) + CxgVttSig(CxgSignature(d, nm, False)) + ';' + #10
+      AppendString(CxgProtos, CxgStorage(d) + CxgVttSig(CxgSignature(d, nm, False)) + ';' + #10)
     else
-      CxgProtos := CxgProtos + CxgStorage(d) + CxgSignature(d, nm, False) + ';' + #10;
+      AppendString(CxgProtos, CxgStorage(d) + CxgSignature(d, nm, False) + ';' + #10);
     AppendString(CxgProtos, '# 1 "' + CxFiles[0] + '"' + #10);
     Exit;
   end;
   if CxgTakesVtt(d, variant) then
-    CxgProtos := CxgProtos + CxgStorage(d) + CxgVttSig(CxgSignature(d, nm, False)) + ';' + #10
+    AppendString(CxgProtos, CxgStorage(d) + CxgVttSig(CxgSignature(d, nm, False)) + ';' + #10)
   else
-    CxgProtos := CxgProtos + CxgStorage(d) + CxgSignature(d, nm, False) + ';' + #10;
+    AppendString(CxgProtos, CxgStorage(d) + CxgSignature(d, nm, False) + ';' + #10);
 end;
 
 { ---------------------------------------------------------------- expressions }
@@ -3800,9 +3800,9 @@ begin
       if (CtDTok[d] >= 0) and (CxTokFile[CtDTok[d]] <> 0) then
       begin
         if CxgIsCLinkage(d) then
-          CxgGlobals := CxgGlobals + '# 1 "' + CxFiles[CxTokFile[CtDTok[d]]] + '"' + #10
+          AppendString(CxgGlobals, '# 1 "' + CxFiles[CxTokFile[CtDTok[d]]] + '"' + #10)
         else
-          CxgGlobals := CxgGlobals + '# 1 "stdc++.h"' + #10;
+          AppendString(CxgGlobals, '# 1 "stdc++.h"' + #10);
         AppendString(CxgGlobals, 'extern ' + CxgDeclarator(t, nm) + ';' + #10 +
                       '# 1 "' + CxFiles[0] + '"' + #10);
       end
@@ -3866,9 +3866,9 @@ begin
     { the initializer first: emitting it may append to CxgGlobals }
     ini := CxgExpr(i);
     if CtNKind[i] = cnkInitList then
-      CxgGlobals := CxgGlobals + st + CxgDeclarator(t, nm) + ' = ' + Copy(ini, Pos('{', ini), Length(ini) - Pos('{', ini)) + ';' + #10
+      AppendString(CxgGlobals, st + CxgDeclarator(t, nm) + ' = ' + Copy(ini, Pos('{', ini), Length(ini) - Pos('{', ini)) + ';' + #10)
     else
-      CxgGlobals := CxgGlobals + st + CxgDeclarator(t, nm) + ' = ' + ini + ';' + #10;
+      AppendString(CxgGlobals, st + CxgDeclarator(t, nm) + ' = ' + ini + ';' + #10);
   end
   else
     AppendString(CxgGlobals, st + CxgDeclarator(t, nm) + ';' + #10);

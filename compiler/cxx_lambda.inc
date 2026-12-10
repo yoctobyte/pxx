@@ -508,11 +508,11 @@ begin
   call := call + ')';
   if sret or CxsIsVoid(CtTSub[CtDType[op]]) then call := '  ' + call + ';' + #10 + '  return;' + #10
   else call := '  return ' + call + ';' + #10;
-  CxgProtos := CxgProtos + 'static ' + sig + ';' + #10;
-  CxgFuncs := CxgFuncs + 'static ' + sig + #10 + '{' + #10 + '  struct ' + tag + ' cxc;' + #10 + call + '}' + #10;
+  AppendString(CxgProtos, 'static ' + sig + ';' + #10);
+  AppendString(CxgFuncs, 'static ' + sig + #10 + '{' + #10 + '  struct ' + tag + ' cxc;' + #10 + call + '}' + #10);
   { the conversion function }
   head := CxgStorage(d);
   if head = 'extern ' then head := '';
-  CxgFuncs := CxgFuncs + head + CxgSignature(d, CxgFnName(d, ''), True) + #10 + '{' + #10 +
-              '  (void)this;' + #10 + '  return ' + inv + ';' + #10 + '}' + #10;
+  AppendString(CxgFuncs, head + CxgSignature(d, CxgFnName(d, ''), True) + #10 + '{' + #10 +
+              '  (void)this;' + #10 + '  return ' + inv + ';' + #10 + '}' + #10);
 end;

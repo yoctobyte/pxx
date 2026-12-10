@@ -201,7 +201,6 @@ var
   CtTKind, CtTB, CtTCv, CtTSub, CtTSub2, CtTList, CtTRefQ, CtTFlags, CtTDecl: array of Integer;
   CtTN: array of Int64;                   { array bound / auto kind / decltype node }
   CtTName: array of AnsiString;
-  CtTKey: array of AnsiString;            { the interning key }
   CtTHash: array of Integer;              { open-addressed: type handle or -1 }
   CtTHashCap: Integer = 0;
   CtTBuiltin: array[0..ctbLast] of Integer;
@@ -322,18 +321,26 @@ begin
   Result := Cardinal(h);
 end;
 
+{ digits into a fixed buffer, one string at the end: `s := digit + s` made
+  a new string per digit, on a routine the emitter calls everywhere }
 function CtIntS(v: Int64): AnsiString;
-var neg: Boolean; s: AnsiString;
+var neg: Boolean; buf: array[0..23] of Char; k, i: Integer; u: QWord; s: AnsiString;
 begin
   if v = 0 then begin Result := '0'; Exit; end;
   neg := v < 0;
-  if neg then v := -v;
-  s := '';
-  while v > 0 do begin
-    s := Chr(Ord('0') + Integer(v mod 10)) + s;
-    v := v div 10;
+  if neg then u := QWord(-(v + 1)) + 1 else u := QWord(v);
+  k := 24;
+  while u > 0 do
+  begin
+    Dec(k);
+    buf[k] := Chr(Ord('0') + Integer(u mod 10));
+    u := u div 10;
   end;
-  if neg then s := '-' + s;
+  if neg then begin Dec(k); buf[k] := '-'; end;
+  { a fresh local: Result can share its buffer with the caller's string }
+  s := '';
+  SetLength(s, 24 - k);
+  for i := 1 to 24 - k do s[i] := buf[k + i - 1];
   Result := s;
 end;
 
@@ -346,7 +353,77 @@ begin
   n := CtTN_ * 2 + 256;
   SetLength(CtTKind, n); SetLength(CtTB, n); SetLength(CtTCv, n); SetLength(CtTSub, n);
   SetLength(CtTSub2, n); SetLength(CtTList, n); SetLength(CtTRefQ, n); SetLength(CtTFlags, n);
-  SetLength(CtTDecl, n); SetLength(CtTN, n); SetLength(CtTName, n); SetLength(CtTKey, n);
+  SetLength(CtTDecl, n); SetLength(CtTN, n); SetLength(CtTName, n);
+end;
+
+{ interning hashes and compares the fields themselves; it built a string
+  key of every field (ten numbers spelled out) on each call, hit or miss }
+function CtTMix(h: Cardinal; v: Int64): Cardinal;
+var x: QWord;
+begin
+  x := QWord(h);
+  x := ((x xor (QWord(v) and $FFFFFFFF)) * 16777619) and $FFFFFFFF;
+  x := ((x xor ((QWord(v) shr 32) and $FFFFFFFF)) * 16777619) and $FFFFFFFF;
+  Result := Cardinal(x);
+end;
+
+{ the list's contents as they were when the type was made: a list can be
+  changed later (CtListSet), and identity is the contents at interning time,
+  as the old string key had it }
+var
+  CtTLPool: array of Integer;
+  CtTLPoolN: Integer;
+  CtTLOff, CtTLLen: array of Integer;
+
+function CtTHashOf(kind, b, cv, sub, sub2, list, refq, flags, decl: Integer; n: Int64;
+                   const name: AnsiString): Cardinal;
+var h: Cardinal; i: Integer;
+begin
+  h := 2166136261;
+  h := CtTMix(h, kind); h := CtTMix(h, b); h := CtTMix(h, cv); h := CtTMix(h, sub);
+  h := CtTMix(h, sub2); h := CtTMix(h, refq); h := CtTMix(h, flags); h := CtTMix(h, decl);
+  h := CtTMix(h, n);
+  for i := 1 to Length(name) do h := CtTMix(h, Ord(name[i]));
+  { a list takes part by its contents; no list (-1) is not an empty one }
+  if list >= 0 then
+  begin
+    h := CtTMix(h, -7);
+    for i := 0 to CtListLen(list) - 1 do h := CtTMix(h, CtListAt(list, i));
+  end;
+  Result := h;
+end;
+
+{ the same hash for an interned type, from its snapshot }
+function CtTHashOfT(t: Integer): Cardinal;
+var h: Cardinal; i: Integer;
+begin
+  h := CtTHashOf(CtTKind[t], CtTB[t], CtTCv[t], CtTSub[t], CtTSub2[t], -1, CtTRefQ[t],
+                 CtTFlags[t], CtTDecl[t], CtTN[t], CtTName[t]);
+  if CtTLLen[t] >= 0 then
+  begin
+    h := CtTMix(h, -7);
+    for i := 0 to CtTLLen[t] - 1 do h := CtTMix(h, CtTLPool[CtTLOff[t] + i]);
+  end;
+  Result := h;
+end;
+
+function CtTSameAs(t, kind, b, cv, sub, sub2, list, refq, flags, decl: Integer; n: Int64;
+                   const name: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if (CtTKind[t] <> kind) or (CtTB[t] <> b) or (CtTCv[t] <> cv) or (CtTSub[t] <> sub) or
+     (CtTSub2[t] <> sub2) or (CtTRefQ[t] <> refq) or (CtTFlags[t] <> flags) or
+     (CtTDecl[t] <> decl) or (CtTN[t] <> n) then Exit;
+  if (CtTLLen[t] >= 0) <> (list >= 0) then Exit;
+  if list >= 0 then
+  begin
+    if CtTLLen[t] <> CtListLen(list) then Exit;
+    for i := 0 to CtTLLen[t] - 1 do
+      if CtTLPool[CtTLOff[t] + i] <> CtListAt(list, i) then Exit;
+  end;
+  if CtTName[t] <> name then Exit;
+  Result := True;
 end;
 
 procedure CtTRehash;
@@ -359,7 +436,7 @@ begin
   CtTHashCap := cap;
   for i := 0 to CtTN_ - 1 do
   begin
-    h := CtHashStr(CtTKey[i]) mod Cardinal(cap);
+    h := CtTHashOfT(i) mod Cardinal(cap);
     while CtTHash[h] >= 0 do h := (h + 1) mod Cardinal(cap);
     CtTHash[h] := i;
   end;
@@ -369,33 +446,36 @@ end;
   type exists. The key spells every field that takes part in identity. }
 function CtTIntern(kind, b, cv, sub, sub2, list, refq, flags, decl: Integer; n: Int64;
                    const name: AnsiString): Integer;
-var key: AnsiString; h: Cardinal; i, t: Integer;
+var h: Cardinal; t, i, ln: Integer;
 begin
-  key := CtIntS(kind) + ':' + CtIntS(b) + ':' + CtIntS(cv) + ':' + CtIntS(sub) + ':' +
-         CtIntS(sub2) + ':' + CtIntS(refq) + ':' + CtIntS(flags) + ':' + CtIntS(decl) + ':' +
-         CtIntS(n) + ':' + name + ':';
-  { a list takes part by its CONTENTS, not its handle; no list (-1) is not
-  an empty one: X (a template'''s injected name, X<its parameters>) and X<>
-  were one type, so std::tuple<> was the dependent injected tuple and never
-  resolved (std::map::operator[], forward<tuple<> &>) }
-  if list >= 0 then
-  begin
-    key := key + '[';
-    for i := 0 to CtListLen(list) - 1 do key := key + CtIntS(CtListAt(list, i)) + ',';
-  end;
   if (CtTN_ + 1) * 2 > CtTHashCap then CtTRehash;
-  h := CtHashStr(key) mod Cardinal(CtTHashCap);
+  h := CtTHashOf(kind, b, cv, sub, sub2, list, refq, flags, decl, n, name) mod Cardinal(CtTHashCap);
   while CtTHash[h] >= 0 do
   begin
     t := CtTHash[h];
-    if CtTKey[t] = key then begin Result := t; Exit; end;
+    if CtTSameAs(t, kind, b, cv, sub, sub2, list, refq, flags, decl, n, name) then begin Result := t; Exit; end;
     h := (h + 1) mod Cardinal(CtTHashCap);
   end;
   CtTGrow;
   t := CtTN_;
   CtTKind[t] := kind; CtTB[t] := b; CtTCv[t] := cv; CtTSub[t] := sub; CtTSub2[t] := sub2;
   CtTList[t] := list; CtTRefQ[t] := refq; CtTFlags[t] := flags; CtTDecl[t] := decl;
-  CtTN[t] := n; CtTName[t] := name; CtTKey[t] := key;
+  CtTN[t] := n; CtTName[t] := name;
+  if Length(CtTLOff) < Length(CtTKind) then
+  begin
+    SetLength(CtTLOff, Length(CtTKind));
+    SetLength(CtTLLen, Length(CtTKind));
+  end;
+  CtTLOff[t] := CtTLPoolN;
+  CtTLLen[t] := -1;
+  if list >= 0 then
+  begin
+    ln := CtListLen(list);
+    if CtTLPoolN + ln > Length(CtTLPool) then SetLength(CtTLPool, (CtTLPoolN + ln) * 2 + 1024);
+    for i := 0 to ln - 1 do CtTLPool[CtTLPoolN + i] := CtListAt(list, i);
+    CtTLPoolN := CtTLPoolN + ln;
+    CtTLLen[t] := ln;
+  end;
   CtTHash[h] := t;
   CtTN_ := CtTN_ + 1;
   Result := t;
@@ -883,7 +963,7 @@ end;
 procedure CtReset;
 var i: Integer;
 begin
-  CtTN_ := 0; CtLN := 0; CtDN := 0; CtBN := 0; CtAN := 0; CtSN := 0; CtNN_ := 0;
+  CtTN_ := 0; CtTLPoolN := 0; CtLN := 0; CtDN := 0; CtBN := 0; CtAN := 0; CtSN := 0; CtNN_ := 0;
   CtTHashCap := 0; SetLength(CtTHash, 0);
   CtNameHashCap := 0; CtNameHashUsed := 0; SetLength(CtNameHash, 0);
   CtGlobal := CtScope(cskNamespace, -1, -1);
