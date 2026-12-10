@@ -1341,6 +1341,75 @@ begin
     Result := CtDType[pat];
 end;
 
+function CxtFoldedArgs(l: Integer): Integer; forward;
+
+{ the existing instance of class template tmpl for targs, -1 when none
+  (never instantiates) }
+function CxtFindInstance(tmpl, targs: Integer): Integer;
+var key: AnsiString; i: Integer;
+begin
+  Result := -1;
+  if (tmpl < 0) or (CtDKind[tmpl] <> cdkTemplate) or (targs < 0) then Exit;
+  key := 'class:' + CxtArgsKeyS(CxtFoldedArgs(CxtCompleteArgs(tmpl, targs)));
+  for i := 0 to CxtSpecN - 1 do
+    if (CxtSpecTmpl[i] = tmpl) and (CxtSpecKey[i] = key) then begin Result := CxtSpecDecl[i]; Exit; end;
+end;
+
+{ type t with each closed template-id pointee that has an instance already
+  replaced by that instance class; nothing is instantiated. Pointees only:
+  the same for references and by-value made std::pair<std::pair<..>, ..>
+  constructible, which then never finished compiling (an endless
+  __or_/__and_ trait evaluation; backlog
+  bug-c-cxx17-template-id-class-argument-param-types-and-pair-of-pair) }
+function CxtExistingInstances(t: Integer): Integer;
+var u, s, d: Integer;
+begin
+  Result := t;
+  if t < 0 then Exit;
+  u := CtUnqual(t);
+  case CtTKind[u] of
+    ctkPtr: begin
+      s := CtTSub[u];
+      if (CtTKind[CtUnqual(s)] = ctkSpecial) and (CtTList[CtUnqual(s)] >= 0) then begin
+        d := CxtFindInstance(CtTDecl[CtUnqual(s)], CtTList[CtUnqual(s)]);
+        if d >= 0 then s := CtTyCv(CtTyClass(d), CtTCv[s]);
+      end
+      else s := CxtExistingInstances(s);
+      if s <> CtTSub[u] then Result := CtTyCv(CtTyPtr(s), CtTCv[t]);
+    end;
+  end;
+end;
+
+{ types a and b equal, a closed template-id counting as its existing
+  instance (a function given for `bool (*f)(..., Arg)` with Arg =
+  vec<const T *> * as written, the function taking the instance: gcc
+  hash_map::traverse<vec<...> *, add_decl_warning>) }
+function CxtSameTypeLoose(a, b, depth: Integer): Boolean;
+var ua, ub, i, d: Integer;
+begin
+  Result := a = b;
+  if Result or (a < 0) or (b < 0) or (depth > 12) then Exit;
+  if CtTCv[a] <> CtTCv[b] then Exit;
+  ua := CtUnqual(a); ub := CtUnqual(b);
+  if ua = ub then begin Result := True; Exit; end;
+  if (CtTKind[ua] = ctkSpecial) and (CtTKind[ub] = ctkClass) then begin d := ua; ua := ub; ub := d; end;
+  if (CtTKind[ua] = ctkClass) and (CtTKind[ub] = ctkSpecial) then begin
+    Result := (CtTList[ub] >= 0) and (CxtFindInstance(CtTDecl[ub], CtTList[ub]) = CtTDecl[ua]);
+    Exit;
+  end;
+  if CtTKind[ua] <> CtTKind[ub] then Exit;
+  case CtTKind[ua] of
+    ctkPtr, ctkLRef, ctkRRef: Result := CxtSameTypeLoose(CtTSub[ua], CtTSub[ub], depth + 1);
+    ctkFunc: begin
+      if (CtListLen(CtTList[ua]) <> CtListLen(CtTList[ub])) or (CtTFlags[ua] <> CtTFlags[ub]) then Exit;
+      if not CxtSameTypeLoose(CtTSub[ua], CtTSub[ub], depth + 1) then Exit;
+      for i := 0 to CtListLen(CtTList[ua]) - 1 do
+        if not CxtSameTypeLoose(CtListAt(CtTList[ua], i), CtListAt(CtTList[ub], i), depth + 1) then Exit;
+      Result := True;
+    end;
+  end;
+end;
+
 function CxtDedFinish0(tmpl, params: Integer): Integer;
 var i, k, p, pl, pk: Integer;
 begin
@@ -1388,7 +1457,7 @@ begin
       if (CxtDedEnt[i] >= 0) and (CtDKind[CxtDedEnt[i]] = cdkFunc) and (pl >= 0) and
          (CtTKind[CtUnqual(pl)] = ctkPtr) and (CtTKind[CtUnqual(CtTSub[CtUnqual(pl)])] = ctkFunc) and
          not CxtDependent(pl) and
-         (CtUnqual(CtTSub[CtUnqual(pl)]) <> CtUnqual(CtDType[CxtDedEnt[i]])) then begin
+         not CxtSameTypeLoose(CtUnqual(CtTSub[CtUnqual(pl)]), CtUnqual(CtDType[CxtDedEnt[i]]), 0) then begin
         CxtWhy := CtDName[CxtDedEnt[i]] + ' does not have the type of ' + CtDName[p];
         Result := -1; Exit;
       end;

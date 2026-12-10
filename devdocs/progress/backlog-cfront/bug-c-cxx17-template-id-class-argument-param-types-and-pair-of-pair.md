@@ -51,3 +51,13 @@ Tried 2026-12-10 (claude-dupwt), not landed:
 
 Fix the instantiation cycle first, then land the use-site resolution
 (its patch is described above).
+
+Update 2026-12-10 (claude-dupwt): with lookup-only canonicalization
+(`CxtExistingInstances`, which never instantiates) applied by value and
+through references, `std::pair<lp, unsigned> d (a, 6u)` is viable, and the
+program above still never finishes. The deep recursion is libstdc++'s
+`__or_`/`__and_` (`std::__detail::__first_t<..., __enable_if_t<!bool
+(_Bn::value)>...>`), evaluating `_Bn::value` nested to the cap. So the
+cycle is in trait evaluation once a pair of a pair is constructible, not
+in the resolution itself. `CxtExistingInstances` is landed for pointees
+only (the traverse fix).

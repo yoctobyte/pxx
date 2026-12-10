@@ -503,6 +503,10 @@ procedure CxoIcs(f, cat, n, t: Integer; allowUser: Boolean; var s: TCxoIcs);
 var target: Integer; isRval: Boolean;
 begin
   CxoIcsClear(s);
+  { a template-id as written (Arg = vec<const T *> * given explicitly) is
+    its instance when one exists }
+  t := CxtExistingInstances(t);
+  f := CxtExistingInstances(f);
   if CtIsRef(t) then begin
     target := CtNonRef(t);
     isRval := CtTKind[t] = ctkRRef;
