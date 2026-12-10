@@ -5448,11 +5448,68 @@ begin
   end;
 end;
 
+{ The relocations by position, for the store below: every initialiser store
+  asks to drop the relocations it overwrites, and a scan of the whole list
+  per store was quadratic (gcc's insn-output.cc bakes tables of 24000
+  entries with function pointers: minutes in this procedure alone). Buckets
+  of 8 bytes, a chain per bucket; valid while CDRCount = CDRIdxN, rebuilt
+  when anyone else changed the list. }
+var
+  CDRIdxHead, CDRIdxNext: array of Integer;
+  CDRIdxMask: Integer;
+  CDRIdxN: Integer = -1;
+
+procedure CDRIdxInsert(k: Integer);
+var h: Integer;
+begin
+  h := Integer((CDRPos[k] shr 3) * 40503) and CDRIdxMask;
+  CDRIdxNext[k] := CDRIdxHead[h];
+  CDRIdxHead[h] := k;
+end;
+
+procedure CDRIdxBuild;
+var k, m: Integer;
+begin
+  m := 1024;
+  while m < 2 * CDRCount + 2 do m := m * 2;
+  SetLength(CDRIdxHead, m);
+  CDRIdxMask := m - 1;
+  for k := 0 to m - 1 do CDRIdxHead[k] := -1;
+  if Length(CDRIdxNext) < Length(CDRPos) then SetLength(CDRIdxNext, Length(CDRPos));
+  for k := 0 to CDRCount - 1 do CDRIdxInsert(k);
+  CDRIdxN := CDRCount;
+end;
+
+{ does a relocation overlap [pos, pos + size)? }
+function CDRAnyIn(pos, size: Integer): Boolean;
+var bk, k: Integer;
+begin
+  Result := False;
+  if CDRIdxN <> CDRCount then CDRIdxBuild;
+  bk := (pos - TARGET_PTR_SIZE + 1) shr 3;
+  if bk < 0 then bk := 0;
+  while bk <= (pos + size - 1) shr 3 do
+  begin
+    k := CDRIdxHead[Integer(bk * 40503) and CDRIdxMask];
+    while k >= 0 do
+    begin
+      if (CDRPos[k] + TARGET_PTR_SIZE > pos) and (CDRPos[k] < pos + size) then
+      begin
+        Result := True;
+        Exit;
+      end;
+      k := CDRIdxNext[k];
+    end;
+    Inc(bk);
+  end;
+end;
+
 procedure CBakeDropRelocsIn(pos, size: Integer);
 { A later initialiser store overwrites an earlier one (a designator naming
   the same member twice): its relocation must go with its bytes. }
 var k, n: Integer;
 begin
+  if not CDRAnyIn(pos, size) then Exit;
   n := 0;
   for k := 0 to CDRCount - 1 do
     if (CDRPos[k] + TARGET_PTR_SIZE <= pos) or (CDRPos[k] >= pos + size) then
@@ -5462,6 +5519,7 @@ begin
       Inc(n);
     end;
   CDRCount := n;
+  CDRIdxN := -1;
 end;
 
 procedure CBakeAddReloc(pos, kind, target: Integer; addend: Int64);
@@ -5478,6 +5536,16 @@ begin
   CDRTarget[CDRCount] := target;
   CDRAddend[CDRCount] := addend;
   Inc(CDRCount);
+  if CDRIdxN = CDRCount - 1 then
+  begin
+    if 2 * CDRCount + 2 > Length(CDRIdxHead) then CDRIdxBuild
+    else
+    begin
+      if Length(CDRIdxNext) < Length(CDRPos) then SetLength(CDRIdxNext, Length(CDRPos));
+      CDRIdxInsert(CDRCount - 1);
+      CDRIdxN := CDRCount;
+    end;
+  end;
 end;
 
 { The shape below a node, as `kind(left right)` (`5:31` = a binop and its
