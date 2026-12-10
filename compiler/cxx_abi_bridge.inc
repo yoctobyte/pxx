@@ -611,7 +611,21 @@ begin
   r := CxbMemoGet(CxbDeclMemo, d);
   if r >= 0 then begin Result := r; Exit; end;
   fl := CtDFlags[d];
-  parent := CxbScopeName(CtDScope[d]);
+  s := CtDScope[d];
+  { a block-scope function declaration or extern variable names the
+    entity of the innermost enclosing namespace ([basic.link]/7): gcc's
+    vec.h `extern void gt_ggc_mx (T &);` inside a function template,
+    expand_expr_real_2's gimple_zero_one_valued_p }
+  if ((CtDKind[d] = cdkFunc) or ((CtDKind[d] = cdkVar) and ((fl and cdfExtern) <> 0))) and
+     ((fl and cdfClosure) = 0) then begin
+    p := s;
+    while (p >= 0) and ((CtSKind[p] = cskTemplate) or (CtSKind[p] = cskEnum)) do p := CtSParent[p];
+    if (p >= 0) and ((CtSKind[p] = cskBlock) or (CtSKind[p] = cskFunc)) then begin
+      while (p >= 0) and (CtSKind[p] <> cskNamespace) do p := CtSParent[p];
+      s := p;
+    end;
+  end;
+  parent := CxbScopeName(s);
   id := CtDName[d];
   kind := cxnFunc;
   case CtDKind[d] of

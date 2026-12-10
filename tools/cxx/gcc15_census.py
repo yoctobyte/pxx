@@ -9,7 +9,8 @@ in: one header bug usually stops hundreds of files.
 
 file.cc is relative to gcc's source gcc/ directory (default: every host
 object's source). Writes file / status / first error, status being ok,
-error, crash or timeout, and prints the errors grouped by message and by
+error, crash, timeout or empty (compiled, but no function is defined in
+the object), and prints the errors grouped by message and by
 where they stop. 3 at a time, under nice, each under a 10 GB address
 space cap (CENSUS_MEM_GB) and 600 s; ~45 min for the 690 files (gimple-match-9.cc alone ~5 min).
 
@@ -117,7 +118,18 @@ def main():
             e = m.group(1).strip().replace('/usr/include/c++/15/', '').replace(src + '/', '')
             e = re.sub(r'(\.\./)+gcc-[\d.]+/gcc/', '', e)
             return name, 'error', e[:300]
-        return name, 'ok' if p.returncode == 0 else 'fail', ''
+        if p.returncode != 0:
+            return name, 'fail', ''
+        # "ok" must also mean the object holds code: an object with no
+        # defined function symbol compiled to nothing (generated insn-*.cc
+        # whose #line sections read as headers had 0 of 65 functions)
+        try:
+            syms = subprocess.run(['nm', '--defined-only', obj], capture_output=True, text=True, timeout=60).stdout
+        except subprocess.TimeoutExpired:
+            syms = ''
+        if not any(l.split()[1] in ('T', 't', 'W', 'i') for l in syms.splitlines() if len(l.split()) >= 3):
+            return name, 'empty', 'no function is defined in the object'
+        return name, 'ok', ''
 
     # each row is written as it comes in, and a rerun skips the files OUT
     # already has: a census killed halfway (it takes ~15-150 min) resumes

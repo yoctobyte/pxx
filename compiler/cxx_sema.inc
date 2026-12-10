@@ -1792,8 +1792,15 @@ begin
     a default naming the class'''s parameters (`num_elements = N` of gcc
     trailing_wide_ints<N>::extra_size) is the instance'''s value }
   if (CtDBody[f] < 0) and (CtDPattern[f] >= 0) and (CtDInner[f] >= 0) and
-     (CtDInner[CtDPattern[f]] = CtDInner[f]) then
+     ((CtDInner[CtDPattern[f]] = CtDInner[f]) or (CtSOwner[CtDInner[f]] <> f)) then
     CxtInstantiateFunc(f);
+  { instantiated first also when f is a function template's
+    specialization still holding the pattern's parameters (its owner is
+    the pattern, not f): analysed in the pattern's context, a dependent
+    `_Alloc()` default read as a scalar T() and a literal 0 stayed written
+    into the shared node, so every later instance called allocator(0)
+    (gcc's opts-common.cc: a std::string member initializer next to a
+    string built in an out-of-line constructor) }
   if CtDInner[f] < 0 then Exit;
   ps := CtDInner[f];
   i := 0;

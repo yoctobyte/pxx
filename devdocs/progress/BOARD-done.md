@@ -1100,6 +1100,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-csmith-seed-79-miscompile-vs-gcc | C | 55 | bug | csmith seed 79 (1588 lines, UB-free by construction) computes a different global checksum under pxx than under gcc at -O0: gcc B4981522, pxx D1BEECFE. Silent wrong value, saved with its REPRO. One hit in 250 seeds — the first since the campaign's original nine. | — |
 | bug-c-csmith-seed2-segfault | A+C | 60 | bug | bug: pxx-built csmith program segfaults (csmith seed 2), -O0 | — |
 | bug-c-cstatic-init-cast-encodes-the-parked-signed-char-expectation | C | 60 | bug | cstatic_init_cast.c was written during the 2-hour window when plain char was signed, so its c3 check expects -1. The remap was reverted at 17:00 and the test was stranded — the compiler is behaving as ticketed, the expectation is not | — |
+| bug-c-cxx17-alias-attribute-dropped | A | 50 | bug | C++17: __attribute__((alias)) was dropped | — |
 | bug-c-cxx17-alias-param-and-member-decltype-return | A | 50 | bug | C++17: alias-template parameters, and member decltype returns | — |
 | bug-c-cxx17-alternative-operator-tokens | A | 50 | bug | C++17: `and`, `or`, `not` and the rest | — |
 | bug-c-cxx17-anonymous-union-members-and-parenthesized-callee | C | 50 | bug |  | — |
@@ -1112,13 +1113,16 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-braced-list-to-template-id-parameter | A | 50 | bug | C++17: conversions to a template-id parameter type | — |
 | bug-c-cxx17-braced-new-anon-member-init-switch-decl | A | 50 | bug | C++17: four gcc census rows | — |
 | bug-c-cxx17-cast-value-targ-dependent-and-cv-dropped | A | 50 | bug | C++17: gcc input.cc, `equal` in hash_table::find_with_hash | — |
+| bug-c-cxx17-const-static-pointer-member-folded-to-integer | A | 50 | bug | C++17: a const static pointer member was folded to an integer, then &((-1)) | — |
 | bug-c-cxx17-constexpr-array-element-case-label | A | 50 | bug | C++17: constexpr array elements in constant expressions | — |
 | bug-c-cxx17-converting-ctor-templates-ge-in-targs-delegating-ctors | A | 50 | bug | C++17: gcc's `build_int_cst (type, 0)`, int to poly_int64 | — |
 | bug-c-cxx17-decltype-nested-name-specifier | A | 50 | bug | C++17: decltype(e) as a nested-name-specifier | — |
 | bug-c-cxx17-decltype-of-a-local-as-a-template-argument | A | 50 | bug | C++17: decltype of a local as a template argument | — |
 | bug-c-cxx17-decltype-types-brace-elision-and-multidim-subscripts | A | 50 | bug | C++17: decltype types, brace elision, multi-dimensional subscripts, `__func__` | — |
+| bug-c-cxx17-deduce-same-type-two-spellings | A | 50 | bug | C++17: one type, two spellings, a false deduction conflict | — |
 | bug-c-cxx17-defaulted-and-implicit-special-members | A | 50 | bug | C++17: defaulted and implicit special members | — |
 | bug-c-cxx17-defaulted-targs-deduction-nested-class-dependent | A | 50 | bug | C++17: gcc's vec_alloc (vec<T> *&) and hash_map::iterator | — |
+| bug-c-cxx17-delete-through-conversion-function | A | 50 | bug | C++17: delete of a class object that converts to a pointer | — |
 | bug-c-cxx17-direct-init-functional-cast-arg-taken-for-params | A | 50 | bug | C++17: a direct initialization starting with a functional cast | — |
 | bug-c-cxx17-elaborated-template-id-declared-empty-specialization | A | 50 | bug | C++17: an elaborated template-id is a reference | — |
 | bug-c-cxx17-emitter-lost-appended-definitions-and-misread-in-class-bodies | C | 50 | bug |  | — |
@@ -1134,6 +1138,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-gcc-statement-elaborated-and-null-quirks | A | 50 | bug | C++17: four parser quirks from gcc's sources | — |
 | bug-c-cxx17-goto-labels-and-extern-array-of-unknown-bound | A | 50 | bug | C++17: goto, and `extern struct prime_ent const prime_tab[]` | — |
 | bug-c-cxx17-header-declared-definitions-not-emitted | A | 50 | bug | C++17: header-declared, main-file-defined functions were dropped | — |
+| bug-c-cxx17-header-field-specialization-member-access | A | 50 | bug | C++17: a field's specialization type is instantiated on member access | — |
 | bug-c-cxx17-header-unsized-array-bound-at-first-use | A | 50 | bug | C++17: unsized array from a header, bound unknown at first use | — |
 | bug-c-cxx17-hidden-friends-and-member-templates-beside-partial-specs | A | 50 | bug | C++17: hidden friends, and member templates beside partial specs | — |
 | bug-c-cxx17-inherited-conversion-function | A | 50 | bug | C++17: inherited conversion functions | — |
@@ -1143,6 +1148,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-later-class-hides-same-named-variable | A | 50 | bug | C++17: `builtin_info[k]` after `struct builtin_info` exists | — |
 | bug-c-cxx17-libstdcxx-exception-classes-were-unusable | C | 50 | bug |  | — |
 | bug-c-cxx17-libstdcxx-out-of-line-members-and-instance-qualified-names | C | 50 | bug |  | — |
+| bug-c-cxx17-line-directive-sections-not-emitted | A | 50 | bug | C++17: definitions after a #line naming another file were not emitted | — |
 | bug-c-cxx17-mem-init-template-id-base | A | 50 | bug | C++17: `function_summary<thunk_info *> (table, ggc)` | — |
 | bug-c-cxx17-member-call-static-overload-enum-conditional | A | 50 | bug | C++17: gcc's noninterposable_alias () and GET_MODE_ALIGNMENT (TYPE_MODE (t)) | — |
 | bug-c-cxx17-member-enum-of-class-template-not-substituted | A | 50 | bug | C++17: `opt_mode<T>::from_int` in an instance's constructor | — |
@@ -1164,6 +1170,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-parse-time-spec-choice-enumerator-args | A | 50 | bug | C++17: tree.h:6679 "expected a parameter type (at `extended`)" | — |
 | bug-c-cxx17-parse-time-spec-fit-and-alias-template-args | A | 50 | bug | C++17: `_Map_base<...>::mapped_type` and `__umap_traits<false>` | — |
 | bug-c-cxx17-partial-spec-match-written-args-and-nested-bool-args | A | 50 | bug | C++17: four bugs behind unordered_map's mapped_type | — |
+| bug-c-cxx17-pointer-to-overloaded-member-function | A | 50 | bug | C++17: &C::f of an overloaded member function, picked by the target type | — |
 | bug-c-cxx17-qualified-call-of-an-implicit-operator-assign | A | 50 | bug | Naming an implicit operator= explicitly is "not declared" | — |
 | bug-c-cxx17-qualifier-past-variable-and-friend-class-namespace | A | 50 | bug | C++17: two lookup fixes from the gcc census | — |
 | bug-c-cxx17-redeclarations-spelled-differently | A | 50 | bug | C++17: redeclarations whose return types are spelled differently | — |
@@ -1181,6 +1188,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-template-conversions-inherited-ctor-templates-stale-ics | A | 50 | bug | C++17: template conversions (gcc hash_map, text-art, unique_ptr<D> to unique_ptr<B>) | — |
 | bug-c-cxx17-template-id-class-argument-param-types-and-pair-of-pair | A | 50 | bug | std::pair<std::pair<A, B>, C> (a, c): no viable constructor | — |
 | bug-c-cxx17-template-members-first-needed-while-emitting-bound-to-libstdcxx | C | 50 | bug |  | — |
+| bug-c-cxx17-template-template-default-finds-instance | A | 50 | bug | C++17: `Allocator = xcallocator` after an xcallocator instance exists | — |
 | bug-c-cxx17-template-template-param-injected-name | A | 50 | bug | C++17: injected class name and template template parameters | — |
 | bug-c-cxx17-template-template-param-qualifier-and-default | A | 50 | bug | C++17: `Allocator <value_type>::data_alloc (n)` in gcc's hash_table | — |
 | bug-c-cxx17-trailing-decltype-under-call-args | A | 50 | bug | C++17: `auto f(MI<I> it) -> decltype(mk(it.base()))` | — |
@@ -1195,6 +1203,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-value-packs-integer-pack-sizeof-pack-argument | A | 50 | bug | C++17: value packs, `__integer_pack`, `sizeof...` arguments | — |
 | bug-c-cxx17-variable-template-values-nested-member-template-ctor | A | 50 | bug | C++17: std::optional runs (variable templates, _Optional_payload_base::_Storage) | — |
 | bug-c-declarators-after-a-prototype-are-dropped | C | 50 | bug | `T f(int), g(int), x;` at file scope declared f and nothing after it. ParseCSubroutine took the prototype and skipped to the `;`. CSplitDeclarators now splits a declaration whose first declarator is a prototype, as it already did for function-pointer declarators. test/c_decls_after_prototype.c (c_declproto26). | — |
+| bug-c-deep-macro-nesting-loses-arguments | A | 50 | bug | C preprocessor: deep macro nesting | — |
 | bug-c-definition-of-an-intrinsic-name-overwrites-the-pascal-routine | C | 55 | bug | A C function DEFINITION whose name matches a Pascal intrinsic (`sqrt` `exp` `ln` `sin` `cos` `arctan`) binds to the Pascal proc entry via case-insensitive FindProc and overwrites its BodyAddr. The Pascal implementation then becomes unreachable by ANY spelling — bare `Sqrt`, `math.Sqrt` and `cmath.sqrt` all return the C body — so a C file silently replaces the RTL's math for the whole program. This is what the ten `__crtl_*` prefixes in lib/crtl exist to dodge. | — |
 | bug-c-deref-of-a-pointer-to-array-loads-instead-of-decaying | C | 45 | bug | `*m` on `int m[3][4]` (and `*(t[1]+2)` on a 3-D one) emits a LOAD. In C, dereferencing a pointer-to-array yields the array, which decays right back to the same address — a no-op. `**m` fails to compile and `*(*(t[1]+2)+3)` segfaults. | — |
 | bug-c-designated-init-of-an-anonymous-union-member | C | 70 | bug | `.hdmi_metadata_type1 = { .eotf = ..., ... }`, a designator naming a member that lives inside an anonymous union and gives it its own brace, was read by CInitWalkRecord as the anonymous union's brace: the inner designators were then looked up in the union, not in the member's struct, and the unit was refused. wlroots' backend/drm/atomic.c (struct hdr_output_metadata) was the one unit of 248 that failed. The anonymous-brace branch now applies only to a POSITIONAL brace; a designated one goes to the member it names. Test c_desanon26 against gcc. | — |

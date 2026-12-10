@@ -1511,7 +1511,7 @@ end;
   vec<const T *> * as written, the function taking the instance: gcc
   hash_map::traverse<vec<...> *, add_decl_warning>) }
 function CxtSameTypeLoose(a, b, depth: Integer): Boolean;
-var ua, ub, i, d: Integer;
+var ua, ub, i, d: Integer; sf: Boolean;
 begin
   Result := a = b;
   if Result or (a < 0) or (b < 0) or (depth > 12) then Exit;
@@ -1521,6 +1521,20 @@ begin
   if (CtTKind[ua] = ctkSpecial) and (CtTKind[ub] = ctkClass) then begin d := ua; ua := ub; ub := d; end;
   if (CtTKind[ua] = ctkClass) and (CtTKind[ub] = ctkSpecial) then begin
     Result := (CtTList[ub] >= 0) and (CxtFindInstance(CtTDecl[ub], CtTList[ub]) = CtTDecl[ua]);
+    Exit;
+  end;
+  { two template-ids of one specialization, written with and without its
+    defaulted arguments (gcc tree-cfg's traverse<hash_set<gimple *> *,
+    verify_eh_throw_stmt_node>: hash_set<gimple *> against the parameter
+    type's hash_set<gimple *, false, default_hash_traits<gimple *>>) }
+  if (CtTKind[ua] = ctkSpecial) and (CtTKind[ub] = ctkSpecial) and (CtTDecl[ua] = CtTDecl[ub]) and
+     (CtTList[ua] >= 0) and (CtTList[ub] >= 0) and
+     not CxtArgsDependent(CtTList[ua]) and not CxtArgsDependent(CtTList[ub]) then begin
+    sf := CxtSubstFailed;
+    Result := CxtArgsKeyS(CxtFoldedArgs(CxtCompleteArgs(CtTDecl[ua], CtTList[ua]))) =
+              CxtArgsKeyS(CxtFoldedArgs(CxtCompleteArgs(CtTDecl[ub], CtTList[ub])));
+    if CxtSubstFailed then Result := False;
+    CxtSubstFailed := sf;
     Exit;
   end;
   if CtTKind[ua] <> CtTKind[ub] then Exit;
