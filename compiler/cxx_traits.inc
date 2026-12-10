@@ -648,11 +648,17 @@ end;
 
 { may the chosen special member r be used: not deleted, and public }
 function CxrUsable(d, r: Integer): Boolean;
-var acc: Integer;
+var acc, p, guard: Integer;
 begin
   Result := (r >= 0) and ((CtDFlags[r] and cdfDeleted) = 0);
   if not Result then Exit;
   acc := CtDAccess[r];
+  { a constructor template's specialization has the access of its
+    template (__shared_ptr's public `explicit __shared_ptr(_Yp*)`) }
+  p := CtDPattern[r]; guard := 0;
+  while (acc = ctaNone) and (p >= 0) and (guard < 8) do begin
+    acc := CtDAccess[p]; p := CtDPattern[p]; guard := guard + 1;
+  end;
   if acc = ctaNone then begin
     if (CtDFlags[d] and cdfStruct) <> 0 then acc := ctaPublic else acc := ctaPrivate;
   end;
