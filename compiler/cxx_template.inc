@@ -1304,6 +1304,15 @@ end;
 function CxtDeduceArg(p, n: Integer): Boolean;
 var a, ref, k: Integer;
 begin
+  { a braced list against a P with nothing to deduce ([temp.deduct.call]/1:
+    a non-deduced context unless P is initializer_list or an array): the
+    conversion is overload resolution'''s. `const T &` of a constructor
+    template in pair<pair<..>, ..> is const pair<unsigned, unsigned> &, a
+    template-id that matched no list (gcc tree-vect-slp
+    vperm.quick_push ({{p.first, 0}, ...})) }
+  if (n >= 0) and (CtNKind[n] = cnkInitList) and not CxtDependent(p) then begin
+    Result := True; Exit;
+  end;
   a := CtNType[n];
   if CtIsRef(p) then begin
     ref := CtNonRef(p);

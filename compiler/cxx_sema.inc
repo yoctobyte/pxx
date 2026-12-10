@@ -1413,7 +1413,9 @@ var cls, args: Integer;
 begin
   if (CtNKind[n] = cnkInitList) and (CtNType[n] < 0) then
   begin
-    { a braced list argument initializes the parameter (copy-list-init) }
+    { a braced list argument initializes the parameter (copy-list-init);
+      a template-id parameter type is its instance, as CxoRow saw it }
+    pt := CxoExistingTarget(pt);
     CxsInitListTo(n, CtUnqual(CtNonRef(pt)));
     if CtIsRef(pt) then CxsConvert(n, pt);
     Exit;
@@ -1538,8 +1540,8 @@ begin
   end;
   src := CtNType[n];
   { the target as overload resolution saw it (CxoIcs): a closed template-id
-    is its existing instance when the source is a class }
-  if (src >= 0) and (CtTKind[CtUnqual(CtNonRef(src))] = ctkClass) then t := CxoExistingTarget(t);
+    is its existing instance }
+  t := CxoExistingTarget(t);
   if CtIsRef(t) then
   begin
     dst := CtTSub[t];

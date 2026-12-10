@@ -546,12 +546,13 @@ begin
     its instance when one exists }
   t := CxtExistingInstances(t);
   f := CxtExistingInstances(f);
-  { a class source against a closed template-id target (const T2 & of
-    std::pair<int, wide_int_ref>, T2 as the typedef wrote it): the target
-    is its existing instance, so a converting constructor can be found
-    (gcc emit-rtl compare_type). Looked up only, never instantiated }
-  if (f >= 0) and (CtTKind[CtUnqual(CtNonRef(f))] = ctkClass) then
-    t := CxoExistingTarget(t);
+  { a closed template-id target (const T2 & of std::pair<int,
+    wide_int_ref>, T2 as the typedef wrote it; poly_uint64 from an unsigned):
+    its existing instance, so a converting constructor can be found (gcc
+    emit-rtl compare_type, tree-vect-slp). Looked up only, never
+    instantiated, and the target only: mapping the source as well made
+    pair<pair<..>, ..> loop }
+  t := CxoExistingTarget(t);
   if CtIsRef(t) then begin
     target := CtNonRef(t);
     isRval := CtTKind[t] = ctkRRef;
@@ -857,7 +858,7 @@ begin
       end;
       if (CtNKind[n] = cnkInitList) and (CtNType[n] < 0) then begin
         { f({1, 2}) }
-        ok := CxoListIcs(n, pt, tmp); CxoCandIcs[k] := tmp;
+        ok := CxoListIcs(n, CxoExistingTarget(pt), tmp); CxoCandIcs[k] := tmp;
         if not ok then Exit;
         Continue;
       end;
