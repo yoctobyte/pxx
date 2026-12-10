@@ -75,7 +75,6 @@ function CxgIsCConst(n: Integer): Boolean; forward;
 function CxgVttSig(const sig: AnsiString): AnsiString; forward;
 function CxgTakesVtt(d: Integer; const v: AnsiString): Boolean; forward;
 function CxgDefaultInit(cls: Integer; const addr: AnsiString): AnsiString; forward;
-function CxgNeedsCtor(cls: Integer; depth: Integer): Boolean; forward;
 function CxgImplCopy(cls: Integer): AnsiString; forward;
 function CxgImplCopyM(cls: Integer; move: Boolean): AnsiString; forward;
 function CxgImplAssign(cls: Integer; move: Boolean): AnsiString; forward;
@@ -1214,6 +1213,14 @@ begin
   begin
     CxgNeedProto(CtNDecl[n], '1');
     Result := CxgFnName(CtNDecl[n], '1') + '(' + CxgArgs(n, addr) + ')';
+    { a default constructor that is not user-provided (`vec () = default;`):
+      T () and T {} zero the object first ([dcl.init]/8). gcc genautomata's
+      `vla_hwint_t transition_vect = vla_hwint_t ();` kept a junk m_vec and
+      crashed in truncate. Plain `T x;` gets it too, which costs a memset and
+      changes nothing it could rely on. }
+    if (CtNKid[n] < 0) and ((CtDFlags[CtNDecl[n]] and cdfDefaulted) <> 0) and (CtDBody[CtNDecl[n]] >= 0) then
+      Result := '(__builtin_memset(' + addr + ', 0, sizeof(' + CxgDeclarator(CtTyClass(cls), '') + ')), ' +
+                Result + ')';
     Exit;
   end;
   k := CtNKid[n];
@@ -1222,7 +1229,11 @@ begin
   else if k >= 0 then
     Result := '(*(' + addr + ') = *(' + CxgExpr(k) + '))'   { the implicit copy: arg is a bound reference }
   else if CxgNeedsCtor(cls, 0) then
-    Result := CxgDefaultInit(cls, addr)
+    { T () of a class with no user-provided constructor (an aggregate
+      { int; counted c; long; }): zeroed, then the implicit constructor runs
+      the members' ones ([dcl.init]/8) }
+    Result := '(__builtin_memset(' + addr + ', 0, sizeof(' + CxgDeclarator(CtTyClass(cls), '') + ')), ' +
+              CxgDefaultInit(cls, addr) + ')'
   else
     { no constructor to run: zeroed, as T () value-initializes (std::list's
       _List_node_header::_M_init: _List_size::operator= (_List_size ())

@@ -45,6 +45,7 @@ function CxsListCtor(cls: Integer): Integer; forward;
 function CxsInit(d, st, i, tok: Integer): Integer; forward;
 procedure CxsConvertArg(n, pt, kind, udecl: Integer); forward;
 function CxsConstructNode(tok, cls, args: Integer; direct: Boolean): Integer; forward;
+function CxgNeedsCtor(cls: Integer; depth: Integer): Boolean; forward;   { cxx_emit.inc }
 
 procedure CxsError(n: Integer; const msg: AnsiString);
 begin
@@ -4005,6 +4006,15 @@ begin
         k := CtNNext[k];
       end;
       Result := CxsConstructNode(tok, cls, CxsKids(i), st <> 1);
+      Exit;
+    end;
+    if (CtNKind[i] = cnkInitList) and (CtNKid[i] < 0) and CxgNeedsCtor(cls, 0) then
+    begin
+      { `mixed m{}` of an aggregate whose member has a constructor:
+        value-initialized, so zeroed and then the members' constructors
+        (CxgConstructInto). As an empty aggregate list the member's
+        constructor never ran (gcc genmatch). }
+      Result := CxsConstructNode(tok, cls, CtList(0), True);
       Exit;
     end;
     if CtNKind[i] = cnkInitList then
