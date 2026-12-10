@@ -1354,6 +1354,12 @@ var
     own sources, a user TU writing both) }
   CpDefInst: array of Integer;
   CpDefInstN: Integer = 0;
+  { `template void dump_dec (const dump_metadata_t &, const poly_int64 &);`:
+    an explicit instantiation definition of a function template, the scope
+    and name looked up and the declared type to deduce from; sema makes and
+    emits the specialization (CxsExplicitInstances) }
+  CpFnInst: array of record Scope: Integer; Name: AnsiString; Ty, Tok: Integer; end;
+  CpFnInstN: Integer = 0;
 
 { an explicit instantiation definition named class instance c already }
 function CpDefinedHere(c: Integer): Boolean;
@@ -1367,6 +1373,7 @@ end;
 procedure CpParseTemplateDecl;
 var k: Integer;
     ts, params, saveScope, ent, t, prim, outer: Integer;
+    fsp: TCpSpec; fnm: TCpName; fty: Integer;
 begin
   CpNext;   { template }
   if not CpIs('<') then
@@ -1419,6 +1426,26 @@ begin
           if CpDefInstN >= Length(CpDefInst) then SetLength(CpDefInst, CpDefInstN * 2 + 16);
           CpDefInst[CpDefInstN] := CtUnqual(t);
           Inc(CpDefInstN);
+        end;
+      end;
+    end;
+    if not CpExternTpl and not (CpIs(';') or CpIs('class') or CpIs('struct')) and (CtSKind[CpScope] <> cskClass) then
+    begin
+      { a function's: its name and declared type, nothing declared }
+      k := CpP;
+      CpParseDeclSpecs(fsp);
+      if fsp.Ty >= 0 then
+      begin
+        CpLastParams := -1;
+        CpDeclarator(CtTyCv(fsp.Ty, fsp.Cv), fnm, fty, False);
+        if (fnm.Ident <> '') and (fty >= 0) and (CtTKind[fty] = ctkFunc) then
+        begin
+          if CpFnInstN >= Length(CpFnInst) then SetLength(CpFnInst, CpFnInstN * 2 + 16);
+          if fnm.Scope >= 0 then CpFnInst[CpFnInstN].Scope := fnm.Scope else CpFnInst[CpFnInstN].Scope := CpScope;
+          CpFnInst[CpFnInstN].Name := fnm.Ident;
+          CpFnInst[CpFnInstN].Ty := fty;
+          CpFnInst[CpFnInstN].Tok := k;
+          Inc(CpFnInstN);
         end;
       end;
     end;

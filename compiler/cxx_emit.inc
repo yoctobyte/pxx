@@ -933,6 +933,7 @@ end;
 function CxgStorage(d: Integer): AnsiString;
 begin
   if (CtDFlags[d] and cdfExternInst) <> 0 then Result := 'extern '   { an extern template's member }
+  else if ((CtDFlags[d] and cdfExplicitInst) <> 0) and (CtDBody[d] >= 0) then Result := ''   { exported }
   else if CxgIsLocalLinkage(d) or CxgDefinedInClass(d) then Result := 'static '
   else if CtDBody[d] < 0 then Result := 'extern '
   else Result := '';

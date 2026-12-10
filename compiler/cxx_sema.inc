@@ -4662,6 +4662,60 @@ begin
   Result := True;
 end;
 
+{ explicit instantiation definitions (`template class X<A>;`, `template
+  void f (A);`): this unit emits the instance's member functions, or the
+  function's specialization, used here or not (gcc rtlanal.cc's
+  generic_subrtx_iterator<...>, dumpfile.cc's dump_dec<...>: the cc1 link
+  had them undefined) }
+procedure CxsExplicitInstances;
+var i, t, c, m, d, l, j, tg, targs, spec: Integer;
+begin
+  for i := 0 to CpDefInstN - 1 do
+  begin
+    t := CxsResolveT(CpDefInst[i]);
+    if (t < 0) or (CtTKind[t] <> ctkClass) then Continue;
+    c := CtTDecl[t];
+    if (c < 0) or (CtDInner[c] < 0) then Continue;
+    CxsPrepClass(c);
+    m := CtSFirst[CtDInner[c]];
+    while m >= 0 do
+    begin
+      if (CtDKind[m] = cdkFunc) and ((CtDFlags[m] and (cdfDeleted or cdfImplicit)) = 0) then
+      begin
+        if (CtDBody[m] < 0) and (CtDPattern[m] >= 0) then CxtInstantiateFunc(m);
+        if CtDBody[m] >= 0 then
+        begin
+          CtDFlags[m] := CtDFlags[m] or cdfExplicitInst;
+          CxsMarkUsed(m);
+        end;
+      end;
+      m := CtDNextInScope[m];
+    end;
+  end;
+  for i := 0 to CpFnInstN - 1 do
+  begin
+    d := CpLookupIn(CpFnInst[i].Scope, CpFnInst[i].Name);
+    if d < 0 then Continue;
+    l := CxsOverloadSet(d);
+    for j := 0 to CtListLen(l) - 1 do
+    begin
+      tg := CxsTarget(CtListAt(l, j));
+      if (CtDKind[tg] <> cdkTemplate) or (CtDPattern[tg] < 0) or (CtDKind[CtDPattern[tg]] <> cdkFunc) then Continue;
+      targs := CxtDeduceFromType(tg, -1, CxsResolveT(CpFnInst[i].Ty));
+      if targs < 0 then Continue;
+      spec := CxtSpecialize(tg, targs);
+      if spec < 0 then Continue;
+      if CtDBody[spec] < 0 then CxtInstantiateFunc(spec);
+      if CtDBody[spec] >= 0 then
+      begin
+        CtDFlags[spec] := CtDFlags[spec] or cdfExplicitInst;
+        CxsMarkUsed(spec);
+        Break;
+      end;
+    end;
+  end;
+end;
+
 procedure CxsAnalyze;
 var d, i: Integer;
 begin
@@ -4695,6 +4749,7 @@ begin
        not CxsIsTemplated(d) and
        not ((CxsMemberScopeClass(d) >= 0) and ((CtDFlags[CxsMemberScopeClass(d)] and cdfClosure) <> 0)) then
       CxsMarkUsed(d);
+  CxsExplicitInstances;
   { an alias (`__attribute__((alias("t")))`) defines its name here: gcc
     ggc-page.cc's ggc_internal_alloc, of ggc_internal_alloc_ }
   for d := 0 to CtDN - 1 do

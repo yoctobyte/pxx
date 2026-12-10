@@ -102,6 +102,8 @@ const
                                template, CtDType = func type whose return is the deduced type }
   cdfNoLookup = $20000000;  { not in the name index (a specialization: its name is
                                its template's, but lookup must keep finding the template) }
+  cdfExplicitInst = $200000000; { made by an explicit instantiation definition
+                              (`template class X<int>;`): external linkage }
   cdfExternInst = $100000000; { an instance named by `extern template class X<..>;`,
                               or a member of one left to the unit that instantiates it }
   cdfPodLayout = $10000000; { POD for the purpose of layout (C++98 sense): no
