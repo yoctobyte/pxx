@@ -449,6 +449,36 @@ begin
   Result := CxbArgList(r);
 end;
 
+{ l with its value arguments folded (wis<(2048) * (64)> is wis<131072>),
+  typed by tmpl's parameter. A parameter whose type is itself dependent
+  (`template <typename Type, Type E>`, gcc's int_hash<location_t,
+  ((location_t) 0)>) keeps the argument as written, which
+  CxbTmplArgList types; packs are left as they are }
+function CxbFoldValueArgs(tmpl, l: Integer): Integer;
+var i, a, f, n, ps, pt: Integer;
+begin
+  Result := l;
+  if (l < 0) or (tmpl < 0) then Exit;
+  ps := CtDTParams[tmpl];
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    a := CtListAt(l, i);
+    if CtAKind[a] <> 2 then Continue;
+    if (ps < 0) or (i >= CtListLen(ps)) or (CtDKind[CtListAt(ps, i)] <> cdkTValueParm) or
+       ((CtDFlags[CtListAt(ps, i)] and cdfPack) <> 0) then Continue;
+    pt := CtDType[CtListAt(ps, i)];
+    if (pt < 0) or CtIsDependent(pt) then Continue;
+    f := CxtFoldArg(a);
+    if (f < 0) or (f = a) then Continue;
+    if Result = l then
+    begin
+      Result := CtList(CtListLen(l));
+      for n := 0 to CtListLen(l) - 1 do CtListSet(Result, n, CtListAt(l, n));
+    end;
+    CtListSet(Result, i, CtArg(2, pt, -1, -1, CtAVal[f]));
+  end;
+end;
+
 function CxbType(t: Integer): Integer;
 var r, dn, l: Integer; sf: Boolean;
 begin
@@ -511,11 +541,14 @@ begin
         `vec<string_int_pair> *` in a hook's signature) still mangles with
         its defaulted arguments: vec<T, va_heap, vl_ptr> }
       l := CtTList[t];
-      if (l >= 0) and (CtListLen(l) < CtListLen(CxtParams(CtTDecl[t]))) and not CxtArgsDependent(l) then
+      if (l >= 0) and not CxtArgsDependent(l) then
       begin
         sf := CxtSubstFailed;
         CxtSubstFailed := False;
-        l := CxtCompleteArgs(CtTDecl[t], l);
+        if CtListLen(l) < CtListLen(CxtParams(CtTDecl[t])) then l := CxtCompleteArgs(CtTDecl[t], l);
+        { and its value arguments folded: wis<(2048) * (64)> is
+          wis<131072> (gcc's widest_int_storage<WIDEST_INT_MAX_PRECISION>) }
+        if not CxtSubstFailed then l := CxbFoldValueArgs(CtTDecl[t], l);
         if CxtSubstFailed then l := CtTList[t];
         CxtSubstFailed := sf;
       end;
@@ -1041,6 +1074,18 @@ begin
 end;
 
 { the CxaC record of class d, built on first use; -1 for a union, -2 on failure }
+{ is class x d, or derived from d (through any base) }
+function CxbDerivesFrom(x, d, depth: Integer): Boolean;
+var i, b: Integer;
+begin
+  Result := x = d;
+  if Result or (x < 0) or (depth > 64) then Exit;
+  for i := 0 to CtListLen(CtDBases[x]) - 1 do begin
+    b := CxbClassOf(CtBType[CtListAt(CtDBases[x], i)]);
+    if (b >= 0) and CxbDerivesFrom(b, d, depth + 1) then begin Result := True; Exit; end;
+  end;
+end;
+
 function CxbClass(d: Integer): Integer;
 var c, i, b, bc, m, f, sz, al, fc, ft, v, flags, rc: Integer; hasDtor: Boolean;
 begin
@@ -1082,8 +1127,14 @@ begin
       v := CxaClsVirt(c, CxbDeclName(m), CxaTList[ft], CxaTCV[ft], CxaTRefQ[ft], flags);
       CxbMemoPut(CxbVirtMemo, m, v);
       { a pointer or reference to a class returned: covariance }
+      { ... unless that class derives from d, still being laid out: its
+        own layout would need d's and fail, and the failure is memoized
+        (gcc analyzer's known_function::dyn_cast_builtin_kf returns a
+        builtin_known_function *: that class then had no vtable, and
+        its pure builtin_code() was called directly, an undefined symbol) }
       rc := CtTSub[CtDType[m]];
-      if (rc >= 0) and ((CtTKind[rc] = ctkPtr) or CtIsRef(rc)) and (CxbClassOf(CtTSub[rc]) >= 0) then begin
+      if (rc >= 0) and ((CtTKind[rc] = ctkPtr) or CtIsRef(rc)) and (CxbClassOf(CtTSub[rc]) >= 0) and
+         not CxbDerivesFrom(CxbClassOf(CtTSub[rc]), d, 0) then begin
         rc := CxbClass(CxbClassOf(CtTSub[rc]));
         if rc >= 0 then CxaVirtReturns(v, rc);
       end;

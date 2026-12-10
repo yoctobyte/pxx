@@ -2530,6 +2530,26 @@ end;
   opt_pass, irange: ~1000 undefined references in cc1). Classes without a
   key function and template instances keep a local copy per unit (vague
   linkage). }
+{ cls's key function: the first virtual neither pure nor inline, or -1 }
+function CxgKeyFunction(cls: Integer): Integer;
+var d: Integer;
+begin
+  Result := -1;
+  if (cls < 0) or (CtDInner[cls] < 0) then Exit;
+  d := CtSFirst[CtDInner[cls]];
+  while d >= 0 do
+  begin
+    if (CtDKind[d] = cdkFunc) and CxbIsVirtual(cls, d) and
+       ((CtDFlags[d] and (cdfPure or cdfInline or cdfDeleted or cdfDefaulted)) = 0) and
+       not CxgDefinedInClass(d) then
+    begin
+      Result := d;
+      Exit;
+    end;
+    d := CtDNextInScope[d];
+  end;
+end;
+
 function CxgVtHome(cls: Integer): Boolean;
 var d, s: Integer;
 begin
@@ -3794,6 +3814,15 @@ var body, saveTempN, saveCleanN, cls, saveNrvo, saveFTN: Integer; saveBody, save
     pro1, epi1, sig: AnsiString; hv: Boolean;
     saveFn: Integer; saveSret, ok: Boolean;
 begin
+  { the key function's unit emits its class's vtable (and type_info) even
+    when nothing here uses them: read-md.cc defines
+    noop_reader::handle_unknown_directive and constructs no noop_reader,
+    and the generators that do had `vtable for noop_reader` undefined }
+  if (CtDScope[f] >= 0) and (CtSKind[CtDScope[f]] = cskClass) then
+  begin
+    cls := CtSOwner[CtDScope[f]];
+    if (cls >= 0) and CxgVtHome(cls) and (CxgKeyFunction(cls) = f) then CxgVtable(cls);
+  end;
   body := CtDBody[f];
   saveBody := CxgBody; saveTemps := CxgTemps; saveIndent := CxgIndent;
   saveTempN := CxgTempN; saveCleanN := CxgCleanN;

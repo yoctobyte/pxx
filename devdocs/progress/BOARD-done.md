@@ -1136,12 +1136,14 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-function-explicit-instantiations-became-plain-overloads | C | 50 | bug |  | — |
 | bug-c-cxx17-function-template-names-itself-in-body | A | 50 | bug | C++17: `f<T> (x)` inside f's own body | — |
 | bug-c-cxx17-functional-casts-and-braced-temporaries | C | 50 | bug |  | — |
+| bug-c-cxx17-gcc-generator-blockers | A | 50 | bug |  | — |
 | bug-c-cxx17-gcc-leading-colon-ctor-and-qualifier-lookup | A | 50 | bug | C++17: two qualified-name quirks from gcc's sources | — |
 | bug-c-cxx17-gcc-statement-elaborated-and-null-quirks | A | 50 | bug | C++17: four parser quirks from gcc's sources | — |
 | bug-c-cxx17-global-defined-without-initializer | A | 50 | bug | C++17: `FILE *asm_out_file;` was not emitted | — |
 | bug-c-cxx17-global-tables-array-assignment-and-casts | A | 50 | bug | C++17: insn-output.cc's tables | — |
 | bug-c-cxx17-goto-labels-and-extern-array-of-unknown-bound | A | 50 | bug | C++17: goto, and `extern struct prime_ent const prime_tab[]` | — |
 | bug-c-cxx17-header-declared-definitions-not-emitted | A | 50 | bug | C++17: header-declared, main-file-defined functions were dropped | — |
+| bug-c-cxx17-header-entities-exported-from-every-object | A | 50 | bug |  | — |
 | bug-c-cxx17-header-field-specialization-member-access | A | 50 | bug | C++17: a field's specialization type is instantiated on member access | — |
 | bug-c-cxx17-header-unsized-array-bound-at-first-use | A | 50 | bug | C++17: unsized array from a header, bound unknown at first use | — |
 | bug-c-cxx17-hidden-friends-and-member-templates-beside-partial-specs | A | 50 | bug | C++17: hidden friends, and member templates beside partial specs | — |
@@ -1184,6 +1186,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-sizeof-pack-in-sfinae-condition | A | 50 | bug | C++17: `__enable_if_t<(__i >= sizeof...(_Types))>` | — |
 | bug-c-cxx17-sizeof-template-instance-in-array-bound | A | 50 | bug | C++17: `unsigned char m_data[sizeof (T) * N]` with T a template-id | — |
 | bug-c-cxx17-static-cast-to-rvalue-reference-of-a-scalar | A | 50 | bug | C++17: static_cast<T&&>(t) of a scalar is the same object | — |
+| bug-c-cxx17-static-data-member-linkage | A | 50 | bug |  | — |
 | bug-c-cxx17-static-initializers-reading-globals-and-cast-folding | C | 50 | bug |  | — |
 | bug-c-cxx17-static-member-call-in-lambda-wants-this | A | 50 | bug | C++17: `R::cmp (a, b)` in `[] (...) { ... }` inside a member function | — |
 | bug-c-cxx17-static-member-inits-after-main-and-alias-qualifiers | C | 50 | bug |  | — |
@@ -1192,6 +1195,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-template-conversion-function-and-xvalue-copy-init | A | 50 | bug | C++17: two cc1 link causes | — |
 | bug-c-cxx17-template-conversions-inherited-ctor-templates-stale-ics | A | 50 | bug | C++17: template conversions (gcc hash_map, text-art, unique_ptr<D> to unique_ptr<B>) | — |
 | bug-c-cxx17-template-id-class-argument-param-types-and-pair-of-pair | A | 50 | bug | std::pair<std::pair<A, B>, C> (a, c): no viable constructor | — |
+| bug-c-cxx17-template-member-through-pattern-qualifier | A | 50 | bug |  | — |
 | bug-c-cxx17-template-members-first-needed-while-emitting-bound-to-libstdcxx | C | 50 | bug |  | — |
 | bug-c-cxx17-template-template-default-finds-instance | A | 50 | bug | C++17: `Allocator = xcallocator` after an xcallocator instance exists | — |
 | bug-c-cxx17-template-template-param-injected-name | A | 50 | bug | C++17: injected class name and template template parameters | — |
@@ -1202,8 +1206,10 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-trivial-destructor-of-a-template-id | A | 50 | bug | C++17: is_trivially_destructible<std::pair<...>> | — |
 | bug-c-cxx17-typedef-then-definition-made-a-second-class | A | 50 | bug | C++17: a class defined after a typedef of its own name | — |
 | bug-c-cxx17-unexpanded-alias-resolved-until-stack-overflow | C | 50 | bug |  | — |
+| bug-c-cxx17-uninitialized-global-array-constant-bound | A | 50 | bug |  | — |
 | bug-c-cxx17-unnamed-bitfields-padding-members-and-fno-rtti | A | 50 | bug | C++17: unnamed bit-fields, padding members, -fno-rtti | — |
 | bug-c-cxx17-unused-class-member-emitted-without-its-struct | C | 50 | bug |  | — |
+| bug-c-cxx17-user-label-prefix-predefine | A | 50 | bug |  | — |
 | bug-c-cxx17-va-arg-and-va-list-type | A | 50 | bug | C++17: va_arg and va_list | — |
 | bug-c-cxx17-value-packs-integer-pack-sizeof-pack-argument | A | 50 | bug | C++17: value packs, `__integer_pack`, `sizeof...` arguments | — |
 | bug-c-cxx17-variable-template-values-nested-member-template-ctor | A | 50 | bug | C++17: std::optional runs (variable templates, _Optional_payload_base::_Storage) | — |
@@ -1515,6 +1521,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-cpp-a-self-referential-macro-call-leaves-its-arguments-unexpanded | A | 80 | bug |  | — |
 | bug-cpp-an-empty-include-file-is-reported-not-found | A | 70 | bug |  | — |
 | bug-cpp-include-not-found-diagnostic-path | A | 30 | bug | cpreproc: "C include file not found" reports the last search dir, not the requested name | — |
+| bug-cpp-stringize-collapses-white-space | A | 50 | bug |  | — |
 | bug-cpp-too-many-c-macros-for-amdgpu-register-headers | A | 60 | bug |  | — |
 | bug-cpp17-a-dependent-qualifier-stays-dependent-after-instantiation | C | 5 | bug | C++17 workstream B: `return nt<T>::d;` in a function template failed in every instantiation with 'a dependent name outside a template instantiation'. CxiNode substituted the qualifier type (CtNType2) but left CtNQual at -2, which sema refuses. Once the substituted qualifier is a class or enum, CtNQual is now its scope. This blocked std::sort at <bit>'s __bit_width (__int_traits<_Tp>::__digits). Row cxx_instantiate covers it. | — |
 | bug-cpp17-a-redeclared-function-template-is-ambiguous-with-itself | C | 5 | bug | C++17 workstream B: a function template declared and then defined (template<class R> void f(R); template<class R> void f(R a) {}) was ambiguous with itself. The parser makes two decls, lookup finds both, and they tie. libstdc++ declares every algorithm in bits/algorithmfwd.h first, so std::sort(arr, arr + 3, gt) failed (reported by pxx2). CxoResolve now lets a redeclared template compete once, as the declaration with the definition. Row cxx_template covers it. | — |
