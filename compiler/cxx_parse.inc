@@ -266,6 +266,27 @@ end;
 { ---------------------------------------------------------------- names }
 
 { is decl d something a type name can refer to? }
+{ a class, union or enum name hidden by a variable, function or enumerator
+  of the same name declared in the same scope ([basic.scope.hiding]/2):
+  `const char *clause; enum clause { .. } ccode; strcmp (clause, ..)` names
+  the variable (gcc c-parser.cc). The tag stays reachable as `enum clause` }
+function CpTagHidden(d: Integer): Boolean;
+var e: Integer;
+begin
+  Result := False;
+  if (d < 0) or not ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) or (CtDKind[d] = cdkEnum)) then Exit;
+  e := CtDShadow[d];
+  while e >= 0 do
+  begin
+    if (CtDScope[e] = CtDScope[d]) and ((CtDKind[e] = cdkVar) or (CtDKind[e] = cdkFunc) or
+       (CtDKind[e] = cdkParam) or (CtDKind[e] = cdkEnumerator) or (CtDKind[e] = cdkField)) then
+    begin
+      Result := True; Exit;
+    end;
+    e := CtDShadow[e];
+  end;
+end;
+
 function CpDeclIsType(d: Integer): Boolean;
 begin
   Result := (d >= 0) and ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) or
@@ -1064,7 +1085,7 @@ begin
     else if CpP = save then
     begin
       d := CpLookup(s);
-      Result := CpDeclIsType(d);
+      Result := CpDeclIsType(d) and not CpTagHidden(d);
     end
     else
       Result := (sc >= 0) and False;
@@ -1079,7 +1100,7 @@ begin
     Exit;
   end;
   d := CpLookup(s);
-  Result := CpDeclIsType(d);
+  Result := CpDeclIsType(d) and not CpTagHidden(d);
 end;
 
 { gcc's type-yielding builtins }
