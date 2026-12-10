@@ -301,8 +301,31 @@ begin
   end;
 end;
 
+{ a class template instance's member template is a clone whose pattern is
+  the primary's member template, not the alias or class itself
+  (variant<int, double>::__to_type, once the instance exists): its own
+  templated decl }
+function CpTemplatedDecl(d: Integer): Integer;
+var n: Integer;
+begin
+  Result := -1;
+  n := 0;
+  while (d >= 0) and (CtDKind[d] = cdkTemplate) and (n < 8) do
+  begin
+    Result := CtDPattern[d];
+    if (Result < 0) or (CtDKind[Result] <> cdkTemplate) then Exit;
+    d := Result;
+    Inc(n);
+  end;
+end;
+
 function CpDeclIsType(d: Integer): Boolean;
 begin
+  if (d >= 0) and (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkTemplate) then
+  begin
+    Result := CpDeclIsType(CtDPattern[d]);
+    Exit;
+  end;
   Result := (d >= 0) and ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) or
             (CtDKind[d] = cdkEnum) or (CtDKind[d] = cdkTypedef) or (CtDKind[d] = cdkTTypeParm) or
             (CtDKind[d] = cdkTTmplParm) or
@@ -1384,7 +1407,7 @@ begin
     (libstdc++'s variant<...>::__accepted_type<T>) }
   if (sc >= 0) and (dep >= 0) and (CtTKind[dep] = ctkSpecial) and not CtIsDependent(dep) and
      not CpArgsDependent(CtTList[dep]) and (CpPeek(1) = '<') and (CtDKind[d] = cdkTemplate) and
-     (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkTypedef) and CtIsDependent(CtDType[CtDPattern[d]]) then
+     (CpTemplatedDecl(d) >= 0) and (CtDKind[CpTemplatedDecl(d)] = cdkTypedef) and CtIsDependent(CtDType[CpTemplatedDecl(d)]) then
   begin
     CpNext; CpNext;
     args := CpParseTemplateArgs;
