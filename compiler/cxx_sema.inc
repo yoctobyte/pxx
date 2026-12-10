@@ -2569,6 +2569,24 @@ begin
     CxsSetFromDeclared(n, t);
     Exit;
   end;
+  if (a >= 0) and CxsIsClassT(CtUnqual(t)) and
+     not (CxsIsClassT(CtUnqual(CtNType[a])) and (CtTDecl[CtUnqual(CtNType[a])] = CtTDecl[CtUnqual(t)])) then
+  begin
+    { (T)e and static_cast<T>(e) to a class T from another type: the
+      direct-initialization T t(e) ([expr.static.cast]/4). Only T(e) was
+      a construction; (sreal)9 / (sreal)10 in predict.cc stayed an int
+      handed to sreal::operator/ (a C error, struct from scalar) }
+    cls := CtTDecl[CtUnqual(t)];
+    a := CxsConstructNode(CtNTok[n], cls, CtListFrom([a], 1), True);
+    CtNKind[n] := cnkConstruct;
+    CtNKid[n] := CtNKid[a];
+    CtNA[n] := -1;
+    CtNDecl[n] := CtNDecl[a];
+    CtNType[n] := CtNType[a];
+    CtNCat[n] := ccPrvalue;
+    CtNIVal[n] := 0;
+    Exit;
+  end;
   if a >= 0 then
   begin
     CxsDecay(a);
