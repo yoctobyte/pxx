@@ -3113,6 +3113,33 @@ begin
     CxsExpr(CtNA[n]);
     CxsConvert(CtNA[n], CtTBuiltin[ctbULong]);
   end;
+  { new T { a, b, {} } of an aggregate (or a scalar): the braced list
+    initializes the object, as in a declaration (gcc tree-ssa-sccvn
+    pd_range, read-rtl map_value, cfgexpand entry); there is no
+    constructor to call }
+  cls := CxsClassOf(CtUnqual(t));
+  if ((CtNIVal[n] and 2) <> 0) and (CtNA[n] < 0) and (CtTKind[CtUnqual(t)] <> ctkArray) and
+     (CtNKid[n] >= 0) and (CtNKind[CtNKid[n]] = cnkInitList) and (CtNNext[CtNKid[n]] < 0) and
+     ((cls < 0) or not CxsHasUserCtor(cls)) then
+  begin
+    if CtNList[n] >= 0 then begin
+      k := CtNKid[CtNList[n]];
+      while k >= 0 do begin CxsExpr(k); k := CtNNext[k]; end;
+    end;
+    CxsInitListTo(CtNKid[n], CtUnqual(t));
+    CxsSetDone(CtNKid[n]);
+    CtNType[n] := CtTyPtr(t);
+    CtNCat[n] := ccPrvalue;
+    Exit;
+  end;
+  { new T[n]{}: value-initialized, as new T[n]() (cfgexpand
+    vars_ssa_cache's new entry[num_ssa_names]{}) }
+  if ((CtNIVal[n] and 2) <> 0) and (CtNA[n] >= 0) and (CtNKid[n] >= 0) and
+     (CtNKind[CtNKid[n]] = cnkInitList) and (CtNKid[CtNKid[n]] < 0) and (CtNNext[CtNKid[n]] < 0) then
+  begin
+    CtNKid[n] := -1;
+    CtNIVal[n] := (CtNIVal[n] and not 2) or 1;
+  end;
   k := CtNKid[n];
   while k >= 0 do begin CxsExpr(k); k := CtNNext[k]; end;
   { placement arguments: the kids of the call node the parser made }
@@ -3630,7 +3657,7 @@ begin
 end;
 
 procedure CxsStmt(n: Integer);
-var k, save, t, rt: Integer; cv: Int64;
+var k, k2, d, save, t, rt: Integer; cv: Int64;
 begin
   if n < 0 then Exit;
   case CtNKind[n] of
@@ -3725,6 +3752,25 @@ begin
       begin
         save := CxsScope;
         if CtNScope[n] >= 0 then CxsScope := CtNScope[n];
+        { switch (T x = e): the declaration is an init-statement and the
+          condition is x (gcc tree-ssa-alias `switch (auto fn = ...)`) }
+        if (CtNA[n] >= 0) and (CtNKind[CtNA[n]] = cnkDeclStmt) then
+        begin
+          d := CtNA[n];
+          k := CtNKid[d];
+          while (k >= 0) and (CtNNext[k] >= 0) do k := CtNNext[k];
+          if (k >= 0) and (CtNDecl[k] >= 0) then
+          begin
+            CtNNext[d] := -1;
+            if CtNKid[n] < 0 then CtNKid[n] := d
+            else begin
+              k2 := CtNKid[n];
+              while CtNNext[k2] >= 0 do k2 := CtNNext[k2];
+              CtNNext[k2] := d;
+            end;
+            CtNA[n] := CxsSynName(CtNDecl[k], CtNTok[d]);
+          end;
+        end;
         k := CtNKid[n];
         while k >= 0 do begin CxsStmt(k); k := CtNNext[k]; end;
         CxsExpr(CtNA[n]);
@@ -3786,6 +3832,29 @@ end;
 
 { ---------------------------------------------------------------- functions }
 
+{ the field called name in an anonymous union or struct member of the
+  class scope sc, nested ones too, or -1 (`usage_info () : flag_word (0)`
+  with flag_word in an anonymous union, gcc gimple-ssa-backprop) }
+function CxsAnonFieldIn(sc: Integer; const name: AnsiString; depth: Integer): Integer;
+var m, d: Integer;
+begin
+  Result := -1;
+  if (sc < 0) or (depth > 16) then Exit;
+  m := CtSFirst[sc];
+  while m >= 0 do
+  begin
+    if ((CtDKind[m] = cdkClass) or (CtDKind[m] = cdkUnion)) and (CpAnonMemberField(m) >= 0) and
+       (CtDInner[m] >= 0) then
+    begin
+      d := CtLookupHere(CtDInner[m], name);
+      while (d >= 0) and (CtDKind[d] <> cdkField) do d := CtDShadow[d];
+      if d < 0 then d := CxsAnonFieldIn(CtDInner[m], name, depth + 1);
+      if d >= 0 then begin Result := d; Exit; end;
+    end;
+    m := CtDNextInScope[m];
+  end;
+end;
+
 procedure CxsMemInits(f, body: Integer);
 var l, i, mi, cls, d, k, bt: Integer;
 begin
@@ -3810,6 +3879,7 @@ begin
     d := CtLookupHere(CtDInner[cls], CtNStr[mi]);
     while (d >= 0) and (CtDKind[d] <> cdkField) and (CtDKind[d] <> cdkClass) and (CtDKind[d] <> cdkTypedef) do
       d := CtDShadow[d];
+    if d < 0 then d := CxsAnonFieldIn(CtDInner[cls], CtNStr[mi], 0);
     if d < 0 then
     begin
       d := CpLookupIn(CtDInner[cls], CtNStr[mi]);

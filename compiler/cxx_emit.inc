@@ -3148,6 +3148,25 @@ end;
 
 { ---------------------------------------------------------------- definitions }
 
+{ the access path from the object to field f when f lies inside the
+  anonymous member field top (`__anon_7.flag_word`, nested ones
+  `__anon_7.__anon_9.x`), or '' }
+function CxgAnonPath(f, top, depth: Integer): AnsiString;
+var u, af: Integer;
+begin
+  Result := '';
+  if (f < 0) or (depth > 16) or (CtDScope[f] < 0) then Exit;
+  u := CtSOwner[CtDScope[f]];
+  if u < 0 then Exit;
+  af := CpAnonMemberField(u);
+  if af < 0 then Exit;
+  if af = top then Result := CtDName[af] + '.' + CtDName[f]
+  else begin
+    Result := CxgAnonPath(af, top, depth + 1);
+    if Result <> '' then Result := Result + '.' + CtDName[f];
+  end;
+end;
+
 { a constructor's prologue: bases, vptrs, then members in declaration order
   (f = -cls-2: the implicit default constructor of cls) }
 function CxgCtorPrologue(f, body: Integer): AnsiString;
@@ -3263,6 +3282,18 @@ begin
           line := CxgArrCtor(CxgArrElem(t, cnt)) + '((' + CxgClassPtrT(CxgArrElem(t, cnt)) + ')this->' +
                   CtDName[d] + ', 0, ' + CtIntS(cnt) + ')';
         if line <> '' then s := s + '  ' + line + ';' + #10;
+        { mem-initializers of fields inside this anonymous union or struct
+          member (`usage_info () : flag_word (0)`): through its path }
+        for i := 0 to CtListLen(l) - 1 do
+        begin
+          mi := CtListAt(l, i);
+          if (CtNType2[mi] >= 0) or (CtNDecl[mi] < 0) or (CtNA[mi] < 0) or (CtNDecl[mi] = d) then Continue;
+          line := CxgAnonPath(CtNDecl[mi], d, 0);
+          if line = '' then Continue;
+          if CtNKind[CtNA[mi]] = cnkConstruct then line := CxgConstructInto(CtNA[mi], '&this->' + line)
+          else line := 'this->' + line + ' = ' + CxgExpr(CtNA[mi]);
+          s := s + '  ' + line + ';' + #10;
+        end;
       end;
       d := CtDNextInScope[d];
     end;
