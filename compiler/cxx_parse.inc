@@ -1714,7 +1714,7 @@ end;
 { qual: the declarator's qualifying scope (`C::f(` -- names in the
   parentheses are looked up in C first), or -1 }
 function CpParenStartsParams(qual: Integer): Boolean;
-var save, saveScope, k: Integer; sp: TCpSpec;
+var save, saveScope, k, ang: Integer; sp: TCpSpec; atStart, prevIdent: Boolean;
 begin
   save := CpP;
   saveScope := CpScope;
@@ -1754,6 +1754,37 @@ begin
         end;
         CpNext;
       until (k = 0) or (CpKind = CXK_EOF);
+    end;
+  end;
+  { an element of the list that starts with a literal is no parameter:
+    `sp<int> s (tag<char> (), 5)` (the group after tag<char> is empty) }
+  if Result then
+  begin
+    CpRestore(save);
+    CpNext;
+    k := 1;
+    ang := 0;
+    atStart := True;
+    prevIdent := False;
+    { template argument lists (`<` right after a name) are skipped: a
+      parameter `const X<V, false> &` holds a literal after a comma }
+    while (k > 0) and (CpKind <> CXK_EOF) do
+    begin
+      if atStart and (k = 1) and (ang = 0) and ((CpKind = CXK_NUM) or (CpKind = CXK_STR) or (CpKind = CXK_CHR) or
+         CpIs('true') or CpIs('false') or CpIs('nullptr') or CpIs('this')) then
+      begin
+        Result := False;
+        Break;
+      end;
+      atStart := False;
+      if CpIs('(') or CpIs('[') or CpIs('{') then Inc(k)
+      else if CpIs(')') or CpIs(']') or CpIs('}') then Dec(k)
+      else if CpIs('<') and prevIdent then Inc(ang)
+      else if CpIs('>') and (ang > 0) then Dec(ang)
+      else if CpIs('>>') and (ang > 0) then begin Dec(ang); if ang > 0 then Dec(ang); end
+      else if (k = 1) and (ang = 0) and CpIs(',') then atStart := True;
+      prevIdent := CpIsIdent;
+      CpNext;
     end;
   end;
   CpScope := saveScope;

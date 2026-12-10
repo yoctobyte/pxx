@@ -374,9 +374,15 @@ begin
   key := CtIntS(kind) + ':' + CtIntS(b) + ':' + CtIntS(cv) + ':' + CtIntS(sub) + ':' +
          CtIntS(sub2) + ':' + CtIntS(refq) + ':' + CtIntS(flags) + ':' + CtIntS(decl) + ':' +
          CtIntS(n) + ':' + name + ':';
-  { a list takes part by its CONTENTS, not its handle }
+  { a list takes part by its CONTENTS, not its handle; no list (-1) is not
+  an empty one: X (a template'''s injected name, X<its parameters>) and X<>
+  were one type, so std::tuple<> was the dependent injected tuple and never
+  resolved (std::map::operator[], forward<tuple<> &>) }
   if list >= 0 then
+  begin
+    key := key + '[';
     for i := 0 to CtListLen(list) - 1 do key := key + CtIntS(CtListAt(list, i)) + ',';
+  end;
   if (CtTN_ + 1) * 2 > CtTHashCap then CtTRehash;
   h := CtHashStr(key) mod Cardinal(CtTHashCap);
   while CtTHash[h] >= 0 do
