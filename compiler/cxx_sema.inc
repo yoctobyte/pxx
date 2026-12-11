@@ -40,6 +40,7 @@ procedure CxsExpr(n: Integer); forward;
 procedure CxsStmt(n: Integer); forward;
 function CxsSynName(d, tok: Integer): Integer; forward;
 procedure CxsConvert(n, t: Integer); forward;
+function CxsConvFnTo(c, cls, depth: Integer): Integer; forward;
 procedure CxsInitListTo(n, t: Integer); forward;
 function CxsListCtor(cls: Integer): Integer; forward;
 function CxsInit(d, st, i, tok: Integer): Integer; forward;
@@ -1801,6 +1802,22 @@ begin
   if CtIsRef(t) then
   begin
     dst := CtTSub[t];
+    { a reference to a class from an unrelated class with a conversion
+      function to it (gcc value_range::operator const vrange &): call it and
+      bind its result. Converting to the class by value first sliced a copy
+      into an abstract base, so ranger's gimple_infer_range::range() handed
+      out a vrange whose vtable held only __cxa_pure_virtual }
+    if CxsIsClassT(CtUnqual(src)) and CxsIsClassT(CtUnqual(dst)) and
+       (CtUnqual(src) <> CtUnqual(dst)) and
+       not CxsDerivesFrom(CtTDecl[CtUnqual(src)], CtTDecl[CtUnqual(dst)], 0) then
+    begin
+      f := CxsConvFnTo(CtTDecl[CtUnqual(src)], CtTDecl[CtUnqual(dst)], 0);
+      if (f >= 0) and ((CtDFlags[f] and cdfExplicit) = 0) then
+      begin
+        CxsConvertArg(n, t, cxcUser, f);
+        Exit;
+      end;
+    end;
     { a reference to a class from an unrelated class or a scalar of another
       type: convert first, bind the temporary }
     if (CtUnqual(src) <> CtUnqual(dst)) and not
