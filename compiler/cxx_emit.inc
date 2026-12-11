@@ -140,6 +140,13 @@ begin
     Result := CtDName[d];
     Exit;
   end;
+  { a structured binding'''s whole object at namespace scope (`[a,b]`; g++
+    _ZDC1a1bE): this file'''s own, nothing else names it }
+  if (d >= 0) and (Copy(CtDName[d], 1, 1) = '[') then
+  begin
+    Result := 'cxsb' + CtIntS(d);
+    Exit;
+  end;
   CxbErr := '';
   Result := CxbSymbol(d, variant);
   if (CxbErr <> '') or (Result = '') then
@@ -196,7 +203,9 @@ end;
 
 function CxgLocalName(d: Integer): AnsiString;
 begin
-  Result := 'l' + CtIntS(d) + '_' + CtDName[d];
+  { a structured binding'''s whole object is named `[a,b]`: no C identifier }
+  if Copy(CtDName[d], 1, 1) = '[' then Result := 'l' + CtIntS(d) + '_sb'
+  else Result := 'l' + CtIntS(d) + '_' + CtDName[d];
 end;
 
 function CxgVarName(d: Integer): AnsiString;
@@ -4153,6 +4162,7 @@ begin
   CxgNeedType(t, not CtIsRef(t));
   st := '';
   if ((CtDFlags[d] and cdfStatic) <> 0) and (CxsMemberScopeClass(d) < 0) then st := 'static ';
+  if Copy(CtDName[d], 1, 1) = '[' then st := 'static ';   { a binding'''s whole object (CxgSym) }
   { a static data member initialized in its class (C++17: inline, or not a
     definition at all), or one of a class template instance: every object
     that uses it has its own, like the in-class member functions

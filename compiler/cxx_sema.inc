@@ -3193,12 +3193,56 @@ begin
   CtNCat[n] := ccPrvalue;
 end;
 
+{ the i-th non-static data member of class cls, or of its first base that
+  has any (a structured binding to an aggregate: pair, to_chars_result) }
+function CxsBindingField(cls, i, depth: Integer): Integer;
+var d, k, bl, j: Integer;
+begin
+  Result := -1;
+  if (cls < 0) or (depth > 16) then Exit;
+  CxsPrepClass(cls);
+  k := 0;
+  if CtDInner[cls] >= 0 then
+  begin
+    d := CtSFirst[CtDInner[cls]];
+    while d >= 0 do
+    begin
+      if (CtDKind[d] = cdkField) and ((CtDFlags[d] and (cdfStatic or cdfAnonymous)) = 0) then
+      begin
+        if k = i then begin Result := d; Exit; end;
+        Inc(k);
+      end;
+      d := CtDNextInScope[d];
+    end;
+  end;
+  if k > 0 then Exit;
+  bl := CtDBases[cls];
+  for j := 0 to CtListLen(bl) - 1 do
+  begin
+    Result := CxsBindingField(CxsClassOf(CtUnqual(CtBType[CtListAt(bl, j)])), i, depth + 1);
+    if Result >= 0 then Exit;
+  end;
+end;
+
 procedure CxsMember(n: Integer);
 var a, t, cls, d, d0, c, m, depth: Integer; name: AnsiString;
 begin
   a := CtNA[n];
   CxsExpr(a);
   t := CtNType[a];
+  if Copy(CtNStr[n], 1, 3) = '#sb' then
+  begin
+    { a structured binding's i-th element (CpParseSimpleDecl): the i-th data
+      member. Tuple-like types other than such classes (std::tuple) and
+      arrays are not done. }
+    cls := CxsClassOf(CtUnqual(CtNonRef(t)));
+    m := 0;
+    for c := 4 to Length(CtNStr[n]) do m := m * 10 + Ord(CtNStr[n][c]) - Ord('0');
+    d := -1;
+    if cls >= 0 then d := CxsBindingField(cls, m, 0);
+    if d < 0 then begin CxsError(n, 'a structured binding of this type is not supported'); Exit; end;
+    CtNStr[n] := CtDName[d];
+  end;
   if CtNIVal[n] = 1 then
   begin
     { x->m on a class: (x.operator->())->m, applied again while the result

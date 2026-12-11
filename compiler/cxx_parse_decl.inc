@@ -642,6 +642,41 @@ end;
 { a simple declaration: specifiers, then declarators with initializers or a
   function body. asStmt: inside a function (returns a cnkDeclStmt); else
   returns -1 or a cnkDeclStmt the caller may ignore. }
+{ a structured binding `auto&& [a, b] = init;`: the whole is a variable
+  named `[a,b]` (CpDeclarator); each name becomes `auto&& a = [a,b].#sb0`,
+  the i-th data member of it (CxsMember). Unimplemented before: libstdc++'s
+  map::emplace, `auto&& [__a, __v] = pair<_Args&...>(__args...)`, said
+  `__a` was not declared (gcc cc1plus). }
+procedure CpDeclareBindings(var sp: TCpSpec; const whole: TCpName; base: Integer; st: Int64;
+                            stmt: Integer; var last: Integer);
+var s, part: AnsiString; i, k, bd, id, m, vn: Integer; nm: TCpName;
+begin
+  s := Copy(whole.Ident, 2, Length(whole.Ident) - 2);
+  k := 0;
+  part := '';
+  for i := 1 to Length(s) + 1 do
+    if (i > Length(s)) or (s[i] = ',') then
+    begin
+      nm := whole;
+      nm.Ident := part;
+      bd := CpDeclare(sp, nm, CtTyRRef(CtUnqual(base)));
+      id := CtNode(cnkName, whole.Tok);
+      CtNStr[id] := whole.Ident;
+      m := CtNode(cnkMember, whole.Tok);
+      CtNA[m] := id;
+      CtNStr[m] := '#sb' + CtIntS(k);
+      vn := CtNode(cnkVarDecl, whole.Tok);
+      CtNDecl[vn] := bd;
+      CtNA[vn] := m;
+      CtNIVal[vn] := st;
+      CtDBody[bd] := m;
+      CtAddKid(stmt, vn, last);
+      Inc(k);
+      part := '';
+    end
+    else part := part + s[i];
+end;
+
 function CpParseSimpleDecl(asStmt: Boolean): Integer;
 var sl: Integer;
      sp: TCpSpec; nm: TCpName; base, ty, d, vn, last, ps, w: Integer; st: Int64; lbl, tags: AnsiString;
@@ -810,6 +845,8 @@ begin
       CtNIVal[vn] := st;
       if CtNA[vn] >= 0 then CtDBody[d] := CtNA[vn];
       CtAddKid(Result, vn, last);
+      if (Length(nm.Ident) > 2) and (nm.Ident[1] = '[') then
+        CpDeclareBindings(sp, nm, base, st, Result, last);
     end;
     if not CpAccept(',') then Break;
   end;
