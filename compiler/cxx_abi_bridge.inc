@@ -490,6 +490,19 @@ begin
   end;
 end;
 
+{ the non-type template parameter an array bound names, or -1: the name
+  is resolved in the signature's scope (CxbExprScope) when the parser left
+  it unresolved }
+function CxbBoundParam(n: Integer): Integer;
+var d: Integer;
+begin
+  Result := -1;
+  if (n < 0) or (CtNKind[n] <> cnkName) or (CtNQual[n] <> -1) then Exit;
+  d := CtNDecl[n];
+  if (d < 0) and (CxbExprScope >= 0) then d := CtLookup(CxbExprScope, CtNStr[n]);
+  if (d >= 0) and (CtDKind[d] = cdkTValueParm) then Result := d;
+end;
+
 function CxbType(t: Integer): Integer;
 var r, dn, l: Integer; sf: Boolean;
 begin
@@ -504,6 +517,11 @@ begin
     ctkPack:  r := CxaTyPack(CxbType(CtTSub[t]));
     { an array of unknown bound (extern prime_ent const prime_tab[]): A_<elem> }
     ctkArray: if CtTN[t] = -1 then begin r := CxaTyArray(0, CxbType(CtTSub[t])); CxaTCode[r] := ''; end
+              else if (CtTN[t] < -1) and (CxbBoundParam(-2 - CtTN[t]) >= 0) then
+                { a bound that is a non-type template parameter: A T_ _ (g++:
+                  template <int I> int len (const char (&)[I]) is
+                  _Z3lenILi5EEiRAT__Kc, not RA0_) }
+                r := CxaTyArrayDep(CxaTyTParam(CtDIndex[CxbBoundParam(-2 - CtTN[t])]), CxbType(CtTSub[t]))
               else if CtTN[t] < 0 then begin CxbErr := 'array of unknown bound'; r := CxaTyArray(0, CxbType(CtTSub[t])); end
               else r := CxaTyArray(CtTN[t], CxbType(CtTSub[t]));
     ctkFunc: begin
