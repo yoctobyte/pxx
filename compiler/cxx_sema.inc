@@ -224,6 +224,32 @@ begin
   end;
 end;
 
+{ the type node n takes part in arithmetic with: a bit-field narrower than
+  int promotes to int whatever its declared type ([conv.prom]/5), so an
+  `unsigned bi : 16` compares and subtracts as a signed int (gcc's
+  ipa_param_adjustments::get_max_base_index, `max_index < apm->base_index`
+  from max_index = -1); a 32-bit one is int or unsigned int by its sign;
+  a wider one keeps its declared type }
+function CxsArithT(n: Integer): Integer;
+var d, w, t: Integer;
+begin
+  Result := CtUnqual(CtNType[n]);
+  if (CtNKind[n] <> cnkMember) and (CtNKind[n] <> cnkName) then Exit;
+  d := CtNDecl[n];
+  if (d < 0) or (CtDKind[d] <> cdkField) then Exit;
+  t := Result;
+  if (t < 0) or not CtIsIntegral(t) then Exit;
+  w := CxbBitWidth(d);
+  if w < 0 then Exit;
+  if w < 32 then Result := CtTBuiltin[ctbInt]
+  else if w = 32 then
+  begin
+    if (CtTKind[t] = ctkBuiltin) and (CtTB[t] in [ctbUInt, ctbULong, ctbULLong]) then
+      Result := CtTBuiltin[ctbUInt]
+    else Result := CtTBuiltin[ctbInt];
+  end;
+end;
+
 function CxsRankOf(t: Integer): Integer;
 begin
   case CtTB[t] of
@@ -2817,7 +2843,7 @@ begin
     if CxsIsClassT(CtUnqual(CtNType[a])) then CxsClassToScalar(a, CtTBuiltin[ctbInt]);
     if CxsIsScalarArith(CtNType[a]) then
     begin
-      t := CxsPromote(CtNType[a]);
+      t := CxsPromote(CxsArithT(a));
       CxsConvert(a, t);
       CtNType[n] := t;
     end
@@ -2898,8 +2924,8 @@ begin
   if CxsIsClassT(CtUnqual(CtNType[b])) then CxsClassToScalar(b, CtUnqual(CtNType[a]));
   CxsDecay(a);
   CxsDecay(b);
-  ta := CtUnqual(CtNType[a]);
-  tb := CtUnqual(CtNType[b]);
+  ta := CxsArithT(a);
+  tb := CxsArithT(b);
   if (op = '<<') or (op = '>>') then
   begin
     t := CxsPromote(ta);
@@ -2996,9 +3022,9 @@ begin
   if (op <> '=') and CxsIsClassT(CtUnqual(CtNType[b])) then CxsClassToScalar(b, CtUnqual(t));
   CxsDecay(b);
   if op = '=' then CxsConvert(b, CtUnqual(t))
-  else if (op = '<<=') or (op = '>>=') then CxsConvert(b, CxsPromote(CtNType[b]))
+  else if (op = '<<=') or (op = '>>=') then CxsConvert(b, CxsPromote(CxsArithT(b)))
   else if CxsIsScalarArith(t) and CxsIsScalarArith(CtNType[b]) then
-    CxsConvert(b, CxsCommonArith(t, CtNType[b]));
+    CxsConvert(b, CxsCommonArith(t, CxsArithT(b)));
   CtNType[n] := t;
   CtNCat[n] := ccLvalue;
 end;
@@ -3030,7 +3056,7 @@ begin
     passed to get_mode_alignment (machine_mode)); the usual arithmetic
     conversions only meet two different types ([expr.cond]/7) }
   if tb = tc then t := tb
-  else if CxsIsScalarArith(tb) and CxsIsScalarArith(tc) then t := CxsCommonArith(tb, tc)
+  else if CxsIsScalarArith(tb) and CxsIsScalarArith(tc) then t := CxsCommonArith(CxsArithT(b), CxsArithT(c))
   { a class operand first, before a pointer on the other side: libcody's
     `words.size () == 2 ? words[1] : u8"malformed error response"` is a
     std::string (the literal through its constructor), not a char * (the
