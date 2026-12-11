@@ -31,6 +31,11 @@ var
   { cleanup stack: decls of locals with destructors; marks per scope }
   CxgClean: array of Integer;
   CxgCleanN: Integer = 0;
+  { the statement each cleanup entry belongs to (the innermost block, for,
+    while, do, switch or if being emitted when it was pushed): a goto
+    destroys the objects of the statements it leaves }
+  CxgCleanAt: array of Integer;
+  CxgStmtNow: Integer = -1;
   CxgLoopMark: Integer = -1;         { cleanup depth at the innermost loop/switch }
   CxgLoopId: Integer = 0;            { identity of the innermost loop/switch (0 = none); for EH }
   CxgLoopIdN: Integer = 0;
@@ -2124,7 +2129,9 @@ end;
 procedure CxgPushClean(d: Integer);
 begin
   if CxgCleanN >= Length(CxgClean) then SetLength(CxgClean, CxgCleanN * 2 + 32);
+  if CxgCleanN >= Length(CxgCleanAt) then SetLength(CxgCleanAt, Length(CxgClean));
   CxgClean[CxgCleanN] := d;
+  CxgCleanAt[CxgCleanN] := CxgStmtNow;
   Inc(CxgCleanN);
 end;
 
@@ -2290,7 +2297,18 @@ begin
   end;
 end;
 
+procedure CxgBlockInner(n: Integer; const pre: AnsiString); forward;
+
 procedure CxgBlock(n: Integer; const pre: AnsiString);
+var saveAt: Integer;
+begin
+  saveAt := CxgStmtNow;
+  CxgStmtNow := n;
+  CxgBlockInner(n, pre);
+  CxgStmtNow := saveAt;
+end;
+
+procedure CxgBlockInner(n: Integer; const pre: AnsiString);
 var k, mark: Integer; save: AnsiString;
 begin
   mark := CxgCleanN;
@@ -2404,12 +2422,53 @@ begin
   CxgLine(s + ');');
 end;
 
+{ the labeled statement named name inside statement s, or -1 }
+function CxgFindLabel(s: Integer; const name: AnsiString; depth: Integer): Integer;
+var k: Integer;
+begin
+  Result := -1;
+  if (s < 0) or (depth > 400) then Exit;
+  if (CtNKind[s] = cnkLabeled) and (CtNStr[s] = name) then begin Result := s; Exit; end;
+  if CtNKind[s] = cnkLambda then Exit;   { another function }
+  k := CtNKid[s];
+  while (k >= 0) and (Result < 0) do begin Result := CxgFindLabel(k, name, depth + 1); k := CtNNext[k]; end;
+  if Result < 0 then Result := CxgFindLabel(CtNA[s], name, depth + 1);
+  if Result < 0 then Result := CxgFindLabel(CtNB[s], name, depth + 1);
+  if Result < 0 then Result := CxgFindLabel(CtNC[s], name, depth + 1);
+end;
+
+{ how many cleanup entries stay alive at label name ([stmt.jump]/2: a jump
+  out of a scope destroys its objects; one back over a declaration destroys
+  that object too). Entry i stays if its statement contains the label and
+  it was declared before the label; the stack nests, so the first such
+  entry from the top keeps everything below it. gcc cp/tree.cc's
+  cp_walk_subtrees: `{ cp_unevaluated u; WALK_SUBTREE (x); ... }` with
+  WALK_SUBTREE's `goto out` left cp_unevaluated_operand raised }
+function CxgGotoKeep(const name: AnsiString): Integer;
+var i, lab: Integer;
+begin
+  Result := 0;
+  for i := CxgCleanN - 1 downto 0 do
+  begin
+    lab := -1;
+    if (i < Length(CxgCleanAt)) and (CxgCleanAt[i] >= 0) then lab := CxgFindLabel(CxgCleanAt[i], name, 0);
+    if (lab >= 0) and (CtNTok[lab] > CtDTok[CxgClean[i]]) then
+    begin
+      Result := i + 1;
+      Exit;
+    end;
+  end;
+end;
+
 procedure CxgStmt(n: Integer);
-var ftm: Integer;
+var ftm, saveAt: Integer;
 begin
   if n < 0 then Exit;
   ftm := CxgFTN;
+  saveAt := CxgStmtNow;
+  if CtNKind[n] in [cnkFor, cnkWhile, cnkDo, cnkSwitch, cnkIf] then CxgStmtNow := n;
   CxgStmtInner(n);
+  CxgStmtNow := saveAt;
   { temporaries of a condition or a loop header: not destroyed (yet) }
   if CxgFTN > ftm then CxgFTN := ftm;
 end;
@@ -2739,7 +2798,16 @@ begin
       not bind them, and a template body's clone would need them rebound) }
     cnkGoto:
       if CtNA[n] >= 0 then CxgLine('goto *(' + CxgExpr(CtNA[n]) + ');')
-      else CxgLine('goto cxl_' + CtNStr[n] + ';');
+      else
+      begin
+        mk := CxgGotoKeep(CtNStr[n]);
+        if mk < CxgCleanN then
+        begin
+          if CxgEhEnabled and (CxgEhLeaveTo(mk) <> '') then CxgLine(CxgEhLeaveTo(mk));
+          CxgEmitCleanups(mk);
+        end;
+        CxgLine('goto cxl_' + CtNStr[n] + ';');
+      end;
     cnkTry: CxgEhTry(n);
     cnkLabeled:
       begin
