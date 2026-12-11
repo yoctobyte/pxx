@@ -1113,6 +1113,18 @@ begin
     Result := CxgExpr(CtNA[n]);
     Exit;
   end;
+  { a BIT-FIELD has no address: a const reference to one binds a temporary
+    holding its value ([dcl.init.ref]). `&(t->type_common.precision)` gave
+    the address of the word holding it, and gcc'''s layout_type, building a
+    poly_int from TYPE_PRECISION through a const unsigned &, read the mode
+    bits too: every integer type got VOIDmode in pxx-built cc1 }
+  if (CtNDecl[n] >= 0) and (CtDKind[CtNDecl[n]] = cdkField) and (CtDTarget[CtNDecl[n]] >= 0) and
+     (CtNCat[n] <> ccPrvalue) then
+  begin
+    tmp := CxgNewTemp(CtUnqual(CtNonRef(CtNType[n])));
+    Result := '(' + tmp + ' = ' + CxgExpr(n) + ', &' + tmp + ')';
+    Exit;
+  end;
   if CtNKind[n] = cnkStrLit then
   begin
     { a string literal bound to a reference (`const char (&)[N]`, a
