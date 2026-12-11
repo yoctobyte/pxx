@@ -38,6 +38,7 @@
 #include <sys/ioctl.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <asm/types.h>
 
 /* FITRIM's argument. The kernel spells these __u64; they are 64-bit on every
    target, including the 32-bit ones, which is the whole reason it is spelled
@@ -45,9 +46,9 @@
 #ifndef _CRTL_HAVE_FSTRIM_RANGE
 #define _CRTL_HAVE_FSTRIM_RANGE 1
 struct fstrim_range {
-  uint64_t start;
-  uint64_t len;
-  uint64_t minlen;
+  __u64 start;
+  __u64 len;
+  __u64 minlen;
 };
 #endif
 

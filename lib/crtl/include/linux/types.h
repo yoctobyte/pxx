@@ -22,12 +22,15 @@
 #include <stdint.h>
 #include <asm/types.h>
 
-typedef uint16_t __le16;
-typedef uint16_t __be16;
-typedef uint32_t __le32;
-typedef uint32_t __be32;
-typedef uint64_t __le64;
-typedef uint64_t __be64;
+/* on __u16/__u32/__u64 as Linux's own, not on <stdint.h>: __u64 is long long
+   on every arch while uint64_t is long on LP64, and e2fsprogs' ext2_types.h
+   redeclares these as Linux has them ("conflicting types for __le64") */
+typedef __u16 __le16;
+typedef __u16 __be16;
+typedef __u32 __le32;
+typedef __u32 __be32;
+typedef __u64 __le64;
+typedef __u64 __be64;
 
 /* the 8-byte-aligned u64 the uapi structs use so that i386 and x86-64 agree
    on their layout (linux/gpio.h, linux/sched.h's clone_args) */
@@ -35,8 +38,8 @@ typedef uint64_t __be64;
 #define __aligned_be64 __be64 __attribute__((aligned(8)))
 #define __aligned_le64 __le64 __attribute__((aligned(8)))
 
-typedef uint16_t __sum16;
-typedef uint32_t __wsum;
+typedef __u16 __sum16;
+typedef __u32 __wsum;
 
 /* the __kernel_* POSIX types, as the kernel's own <linux/types.h> does */
 #include <linux/posix_types.h>

@@ -16,23 +16,24 @@
    tools, feature-nodisx-grub-built-by-pxx). */
 
 #include <stdint.h>
+#include <asm/types.h>
 
 struct fiemap_extent {
-    uint64_t fe_logical;      /* byte offset of the extent in the file */
-    uint64_t fe_physical;     /* byte offset of the extent on the device */
-    uint64_t fe_length;       /* its length in bytes */
-    uint64_t fe_reserved64[2];
-    uint32_t fe_flags;        /* FIEMAP_EXTENT_* */
-    uint32_t fe_reserved[3];
+    __u64 fe_logical;      /* byte offset of the extent in the file */
+    __u64 fe_physical;     /* byte offset of the extent on the device */
+    __u64 fe_length;       /* its length in bytes */
+    __u64 fe_reserved64[2];
+    __u32 fe_flags;        /* FIEMAP_EXTENT_* */
+    __u32 fe_reserved[3];
 };
 
 struct fiemap {
-    uint64_t fm_start;           /* byte offset (inclusive) to map from */
-    uint64_t fm_length;          /* bytes to map */
-    uint32_t fm_flags;           /* FIEMAP_FLAG_* in, and out */
-    uint32_t fm_mapped_extents;  /* out: extents mapped */
-    uint32_t fm_extent_count;    /* in: room in fm_extents[] (0: count only) */
-    uint32_t fm_reserved;
+    __u64 fm_start;           /* byte offset (inclusive) to map from */
+    __u64 fm_length;          /* bytes to map */
+    __u32 fm_flags;           /* FIEMAP_FLAG_* in, and out */
+    __u32 fm_mapped_extents;  /* out: extents mapped */
+    __u32 fm_extent_count;    /* in: room in fm_extents[] (0: count only) */
+    __u32 fm_reserved;
     struct fiemap_extent fm_extents[];
 };
 
