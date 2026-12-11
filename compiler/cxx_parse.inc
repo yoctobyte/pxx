@@ -1233,6 +1233,9 @@ begin
   begin
     s := CpPeek(k);
     if (s = '') or not ((s[1] in ['A'..'Z', 'a'..'z', '_'])) then Exit;
+    { decltype (e) / typeof (e) is a type, whatever e is }
+    if (s = 'decltype') or (s = 'typeof') or (s = '__typeof__') or (s = '__typeof') or
+       (s = '__underlying_type') then Exit;
     Inc(k);
     if CpPeek(k) = '::' then Inc(k) else Break;
   end;
