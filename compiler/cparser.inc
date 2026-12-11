@@ -416,6 +416,7 @@ function ParseCExpr: Integer; forward;
 function ParseCCommaExpr: Integer; forward;
 function CEvalConstExpr: Int64; forward;
 function CEvalConstDeadArm: Int64; forward;
+function CEvalConstLogOr: Int64; forward;
 function CTryParseStaticAssert: Boolean; forward;
 function CEvalConstFloatExpr: Double; forward;
 function CEvalConstFloatPrimary: Double; forward;
@@ -15738,11 +15739,11 @@ begin
         if depth = 1 then sawValue := True;
       tkQuestion, tkColon, tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe, tkAnd, tkOr, tkLogNot:
         { comparisons, logical operators and ?: (see the comment above). Integer
-          lists only: the FLOAT path folds a non-literal element with the integer
-          CEvalConstExpr, which never returns on a float operand, so
-          `double d[] = {1 ? 2.5 : 3.5}` hung pxx. A float list keeps its old path. }
-        if allowFloat then begin Result := -1; Exit; end
-        else if depth = 1 then sawValue := True;
+          lists AND float lists: a float list's element with a float leaf now
+          folds in double (CEvalConstFloatExpr has ?: and comparisons); the
+          integer folder never returned on a float operand, so
+          `double d[] = {1 ? 2.5 : 3.5}` once hung pxx. }
+        if depth = 1 then sawValue := True;
       tkFloat:
         { A float literal element — only for a FLOAT array init (allowFloat);
           for an integer array it bails to the skip path (invalid C anyway). }
@@ -17604,7 +17605,7 @@ procedure ParseCGlobalVarDecl;
 var baseTk: TTypeKind; name: AnsiString; depth, idx, recBase, fldI, fOff, fTk, fSz: Integer;
     recId, initSymIdx, procIdx, initOff, di, rangeHiG, gk: Integer; wasArr: Boolean; initV: Int64;
     gSpelled: Integer;   { CTypeSpelledStars of the first declarator }
-    initDim, initIx, initSpan: Integer;
+    initDim, initIx, initSpan, fk: Integer;
     negFloat: Boolean; signMask: Int64; dvv: Double;
     arrLen, dimCount, nArrElems, flatInitCount, ei, idx2: Integer;
     gFpNDims, gFpDi: Integer;
@@ -18918,6 +18919,18 @@ begin
             if CurTok.Kind = tkAssign then Next;      { '=' }
           end;
           negFloat := False;
+          fk := TokPos - 1;
+          if Tokens[fk].Kind in [tkMinus, tkPlus] then Inc(fk);
+          if CConstInitHasFloat(TokPos - 1) and
+             not ((Tokens[fk].Kind = tkFloat) and (Tokens[fk + 1].Kind in [tkComma, tkEnd])) then
+          begin
+            { more than a bare literal, with a float leaf: `1 ? 2.5 : 3.5`,
+              `0.5 * 3`. The integer folder below stalled on the float arm. }
+            dvv := CEvalConstFloatExpr;
+            Move(dvv, initV, 8);
+          end
+          else
+          begin
           if CurTok.Kind = tkMinus then begin negFloat := True; Next; end
           else if CurTok.Kind = tkPlus then Next;
           if CurTok.Kind = tkFloat then
@@ -18937,6 +18950,7 @@ begin
             initV := CEvalConstExpr;
             if negFloat then initV := -initV;
             dvv := initV; Move(dvv, initV, 8);
+          end;
           end;
           if (ei >= 0) and (ei < arrLen) and (PendingInitHasRoom(PendingInitCount)) then
           begin
@@ -19084,8 +19098,10 @@ begin
           { Not a bare literal — arithmetic on float leaves (`1.0/4.0`,
             `1024.0 - 0.5`, `2.0 * 3.0`). Fold in Double; skipping it (the old
             behaviour) silently left the global at 0.0. }
+          { the sign belongs to the first operand, not the whole expression:
+            `-1.0 + 3.0` is 2. Step back onto it; the primary negates. }
+          if negFloat then begin TokPos := TokPos - 2; Next; end;
           dvv := CEvalConstFloatExpr;
-          if negFloat then dvv := -dvv;
           Move(dvv, initV, 8);
           PendingInitSym[PendingInitCount]  := idx;
           PendingInitElem[PendingInitCount] := PI_ELEM_NONE;
@@ -26171,7 +26187,8 @@ begin
         `((double)(3)) / ((double)(2))` is 1.5, which the integer folder made 1
         (the C++ frontend emits such casts) }
       tkFloat, tkCFloat, tkCDouble: sawFloat := True;
-      tkInteger, tkPlus, tkMinus, tkStar, tkSlash, tkShl, tkShr: ;
+      tkInteger, tkPlus, tkMinus, tkStar, tkSlash, tkShl, tkShr,
+      tkQuestion, tkColon, tkLt, tkGt, tkLe, tkGe, tkEq, tkNeq: ;
     else Exit;
     end;
     Inc(k);
@@ -26252,13 +26269,73 @@ begin
   end;
 end;
 
-function CEvalConstFloatExpr: Double;
+function CEvalConstFloatAdd: Double;
 begin
   Result := CEvalConstFloatMul;
   while (CurTok.Kind = tkPlus) or (CurTok.Kind = tkMinus) do
   begin
     if CurTok.Kind = tkPlus then begin Next; Result := Result + CEvalConstFloatMul; end
     else begin Next; Result := Result - CEvalConstFloatMul; end;
+  end;
+end;
+
+{ Comparisons on float operands give 0 or 1: `double d = 2.5 > 1.0;` is 1. }
+function CEvalConstFloatRel: Double;
+var a, b: Double; op: Integer;
+begin
+  a := CEvalConstFloatAdd;
+  while CurTok.Kind in [tkLt, tkGt, tkLe, tkGe, tkEq, tkNeq] do
+  begin
+    op := Ord(CurTok.Kind);
+    Next;
+    b := CEvalConstFloatAdd;
+    if op = Ord(tkLt) then begin if a < b then a := 1.0 else a := 0.0; end
+    else if op = Ord(tkGt) then begin if a > b then a := 1.0 else a := 0.0; end
+    else if op = Ord(tkLe) then begin if a <= b then a := 1.0 else a := 0.0; end
+    else if op = Ord(tkGe) then begin if a >= b then a := 1.0 else a := 0.0; end
+    else if op = Ord(tkEq) then begin if a = b then a := 1.0 else a := 0.0; end
+    else begin if a <> b then a := 1.0 else a := 0.0; end;
+  end;
+  Result := a;
+end;
+
+{ A conditional whose arms are float: `double d = 1 ? 2.5 : 3.5;`. This
+  chain stopped at the `?`, so the global took the CONDITION's value (1) and
+  the rest of the initializer was skipped, silently; inside a float array
+  the integer folder stalled on the float arm and pxx hung. A condition with
+  no float leaf before its `?` goes to the integer folder, which knows
+  sizeof, casts, shifts and && ||; one with a float leaf compares in double.
+  bug-c-a-conditional-or-comparison-in-a-float-constant-initializer-is-dropped }
+function CEvalConstFloatExpr: Double;
+var k, depth: Integer; condFloat, hasQ: Boolean; t, e: Double;
+begin
+  condFloat := False; hasQ := False;
+  depth := 0;
+  k := TokPos - 1;
+  while (k >= 0) and (k < TokCount) do
+  begin
+    case Tokens[k].Kind of
+      tkLParen, tkLBrack, tkBegin: Inc(depth);
+      tkRParen, tkRBrack, tkEnd: begin if depth = 0 then Break; Dec(depth); end;
+      tkComma, tkSemicolon, tkColon, tkEOF: if depth = 0 then Break;
+      tkQuestion: if depth = 0 then begin hasQ := True; Break; end;
+      tkFloat, tkCFloat, tkCDouble: condFloat := True;
+    end;
+    Inc(k);
+  end;
+  if hasQ and not condFloat then
+    Result := CEvalConstLogOr
+  else
+    Result := CEvalConstFloatRel;
+  if CurTok.Kind = tkQuestion then
+  begin
+    Next;
+    { the parentheses make these calls: bare, the name is this function's
+      own Result }
+    t := CEvalConstFloatExpr();
+    if CurTok.Kind = tkColon then Next;
+    e := CEvalConstFloatExpr();
+    if Result <> 0.0 then Result := t else Result := e;
   end;
 end;
 

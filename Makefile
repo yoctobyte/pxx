@@ -24452,6 +24452,8 @@ test-core: $(COMPILER)
 	# a call through the fn pointer a call returned a pointer to: (*get ())(args)
 	./$(COMPILER) test/c_call_through_returned_fnptr_ptr.c $(TESTTMP)/c_call_through_returned_fnptr_ptr26
 	$(TESTTMP)/c_call_through_returned_fnptr_ptr26; tools/expect_same.sh c_call_through_returned_fnptr_ptr-rc "$$?" "42"
+	./$(COMPILER) test/c_float_conditional_static_init.c $(TESTTMP)/c_float_conditional_static_init26
+	$(TESTTMP)/c_float_conditional_static_init26; tools/expect_same.sh c_float_conditional_static_init-rc "$$?" "42"
 	./$(COMPILER) test/cdesignated_enum_index_unsized_b375.c $(TESTTMP)/cdesignated_enum_index_unsized_b37526
 	$(TESTTMP)/cdesignated_enum_index_unsized_b37526; tools/expect_same.sh cdesignated_enum_index_unsized_b37526-rc "$$?" "42"
 	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/cprintf_exact_digits_b376.c $(TESTTMP)/cprintf_exact_digits_b37626
