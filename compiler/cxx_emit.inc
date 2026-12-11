@@ -1218,7 +1218,8 @@ begin
       `vla_hwint_t transition_vect = vla_hwint_t ();` kept a junk m_vec and
       crashed in truncate. Plain `T x;` gets it too, which costs a memset and
       changes nothing it could rely on. }
-    if (CtNKid[n] < 0) and ((CtDFlags[CtNDecl[n]] and cdfDefaulted) <> 0) and (CtDBody[CtNDecl[n]] >= 0) then
+    if (CtNKid[n] < 0) and ((CtDFlags[CtNDecl[n]] and cdfDefaulted) <> 0) and (CtDBody[CtNDecl[n]] >= 0) and
+       not CxrIsEmpty(cls) then
       Result := '(__builtin_memset(' + addr + ', 0, sizeof(' + CxgDeclarator(CtTyClass(cls), '') + ')), ' +
                 Result + ')';
     Exit;
@@ -1226,8 +1227,12 @@ begin
   k := CtNKid[n];
   if (k >= 0) and CxsNontrivialCopy(cls, 0) then
     Result := CxgImplCopyM(cls, CtNIVal[n] = 1) + '(' + addr + ', ' + CxgExpr(k) + ')'
+  else if (k >= 0) and CxrIsEmpty(cls) then
+    Result := '((void)(' + CxgExpr(k) + '), (void)0)'   { an empty class: no bytes to copy (they may be another member's) }
   else if k >= 0 then
     Result := '(*(' + addr + ') = *(' + CxgExpr(k) + '))'   { the implicit copy: arg is a bound reference }
+  else if CxgNeedsCtor(cls, 0) and CxrIsEmpty(cls) then
+    Result := CxgDefaultInit(cls, addr)   { empty: nothing to zero (its byte may be another member's) }
   else if CxgNeedsCtor(cls, 0) then
     { T () of a class with no user-provided constructor (an aggregate
       { int; counted c; long; }): zeroed, then the implicit constructor runs
@@ -1238,7 +1243,8 @@ begin
     { no constructor to run: zeroed, as T () value-initializes (std::list's
       _List_node_header::_M_init: _List_size::operator= (_List_size ())
       stored an uninitialized _M_size) }
-    Result := '__builtin_memset(' + addr + ', 0, sizeof(' + CxgDeclarator(CtTyClass(cls), '') + '))';
+    if CxrIsEmpty(cls) then Result := '(void)0'
+    else Result := '__builtin_memset(' + addr + ', 0, sizeof(' + CxgDeclarator(CtTyClass(cls), '') + '))';
 end;
 
 { the C function pointer type of a member function of class cls with
@@ -1882,6 +1888,12 @@ begin
             copy skipped the members' own operator=) }
           Result := '(*' + CxgImplAssign(CxsClassOf(CtUnqual(CtNType[n])), CtNIVal[n] = 1) +
                     '(&(' + CxgExpr(CtNA[n]) + '), ' + CxgExpr(CtNB[n]) + '))'
+        else if CxgIsClassVal(CtNType[n]) and CxrIsEmpty(CxsClassOf(CtUnqual(CtNType[n]))) then
+          { an empty class has no state, and as an empty base it shares its
+            byte with the next member: a struct copy of that byte overwrote
+            the low byte of unique_ptr's pointer (tuple<P*, default_delete>,
+            gcc cc1 update_printer) }
+          Result := '((void)(' + CxgExpr(CtNB[n]) + '), ' + CxgLhs(CtNA[n]) + ')'
         else if CxgIsClassVal(CtNType[n]) then
           Result := '(' + CxgLhs(CtNA[n]) + ' = *(' + CxgExpr(CtNB[n]) + '))'
         else
