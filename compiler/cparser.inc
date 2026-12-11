@@ -4292,6 +4292,18 @@ begin
   node := CCommaValue(node);
   Result := Ord(tyInteger);
   if node < 0 then Exit;
+  { A pointer-valued `c ? &a.p : &b.p`: both arms point at the same type, so
+    the pointee is the THEN arm's. It defaulted to int, so `*(c ? &a.p : &b.p)`
+    was no pointer and `->depth` read at the arm's own address (gcc's
+    current_binding_level, cc1plus' finish_function).
+    bug-c-a-deref-of-a-conditional-of-addresses-loses-the-pointee-type }
+  if CProgramMode and (ASTKind[node] = AN_TERNARY) and (ASTTk[node] = Ord(tyPointer)) and
+     (ASTRight[node] >= 0) and (ASTKind[ASTRight[node]] = AN_PAIR) and
+     (ASTLeft[ASTRight[node]] >= 0) then
+  begin
+    Result := CNodePointeeTk(ASTLeft[ASTRight[node]]);
+    Exit;
+  end;
   { An ARRAY compound literal decays to a pointer whose pointee is the array's
     element type — so `(int[]){..}[i]` / `*(char[]){..}` load the right width. }
   if (ASTKind[node] = AN_COMPOUND_LITERAL) and Syms[ASTIVal[node]].IsArray then
@@ -4638,6 +4650,16 @@ begin
       named 'next'". }
     if (ASTLeft[node] >= 0) and (ASTKind[ASTLeft[node]] = AN_ADDR) then
       Result := CNodePtrElemRec(ASTLeft[ASTLeft[node]])
+    { `*(c ? &a.p : &b.p)` is a.p or b.p, the same as `*&a.p`: the pointed-at
+      record is a.p's. The ternary's own answer is the record OF a.p, so
+      `->depth` read field offset 0 (gcc's current_binding_level).
+      bug-c-a-deref-of-a-conditional-of-addresses-loses-the-pointee-type }
+    else if (ASTLeft[node] >= 0) and (ASTKind[CCommaValue(ASTLeft[node])] = AN_TERNARY) and
+            (ASTRight[CCommaValue(ASTLeft[node])] >= 0) and
+            (ASTKind[ASTRight[CCommaValue(ASTLeft[node])]] = AN_PAIR) and
+            (ASTLeft[ASTRight[CCommaValue(ASTLeft[node])]] >= 0) and
+            (ASTKind[ASTLeft[ASTRight[CCommaValue(ASTLeft[node])]]] = AN_ADDR) then
+      Result := CNodePtrElemRec(ASTLeft[ASTLeft[ASTRight[CCommaValue(ASTLeft[node])]]])
     else
       Result := CNodePtrElemRec(ASTLeft[node])
   else if ASTKind[node] = AN_ASSIGN then
