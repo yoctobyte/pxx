@@ -191,3 +191,22 @@ Later the same day: i386 objects no longer carry string literals no live code
 reads (Obj386DropDeadLiterals; the runtime's messages were 1.5 KB of every
 object's .data). Kernel 331965 bytes against the 389120 limit, about 57 KB
 margin; the all-pxx boot is still identical to gcc's.
+
+## Host tools, 2026-12-11 (pxx2)
+
+The host-tool replay (x86_64-efi build, 322 sources: grub-mkimage and the
+other utilities, gnulib, libgcrypt) last ran 2026-12-09 with 287 of 322.
+On master 844a1c4a56 all 322 compile:
+
+- 33 libgcrypt files stopped at `typedef grub_uint64_t uint64_t` in
+  posix_wrap/sys/types.h: grub_uint64_t is `unsigned long`, crtl's uint64_t
+  was `unsigned long long`. 64df57ea8c (int64_t is long on LP64, as glibc)
+  fixed them.
+- gnulib glthread/threadlib.c and lock.c use <pthread.h>, which pxx refuses
+  without `--threadsafe`; with it they compile. The recipe passes
+  --threadsafe for the host tools (a configuration choice, not a gap).
+
+Next: link the host tools from these objects. Each object carries the pxx
+runtime (md5.o: 208 KB of code), so the link needs --private-runtime or
+--shared-runtime, as the modules did. Then compare grub-mkimage's images with
+the gcc-built tool's, byte for byte.
