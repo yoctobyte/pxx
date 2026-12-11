@@ -6668,6 +6668,18 @@ var base, si, k, lvl, stamp, elemSz, elemRec, suffK, suffNext, d, nd: Integer;
 begin
   node := CCommaValue(node);
   Result := 0;
+  { A FUNCTION POINTER is never an array row: `*fp` is the function. A field
+    one whose parameter is `va_list *` (va_list is an array type) read here as
+    a pointer to an array, so `(*p->fp) (&ap)` became a row decay with no call
+    signature,
+    and the call was refused (before that refusal, dropped): gcc's
+    diagnostic.cc `(*m_internal_error) (this, gmsgid, &ap)`.
+    bug-c-a-deref-of-a-fn-pointer-taking-va-list-ptr-decays-as-an-array }
+  if (node >= 0) and (ASTKind[node] = AN_IDENT) and (ASTIVal[node] >= 0) and
+     (SymProcSig[ASTIVal[node]] >= 0) then Exit;
+  if (node >= 0) and (ASTKind[node] = AN_FIELD) and
+     (RecFieldProcSig(ResolveNodeRec(ASTLeft[node]),
+                      GetTokenStrFromRaw(ASTSOffset[node], ASTSLen[node])) >= 0) then Exit;
   base := node;
   stamp := 0;
   while (base >= 0) and (ASTKind[base] = AN_BINOP) do
@@ -10255,6 +10267,22 @@ begin
       ParamCount (bug-c-fnptr-void-param-dropped, the sqlite3BenignMallocHooks
       arg-count mismatch). Clear it now that the declarator is a pointer. }
     CTypeIsVoid := False;
+    { ...and the same for an ARRAY TYPEDEF met in the params: `va_list` is
+      `__pxx_va_elem[1]`, so `int (*fp) (va_list *)` left the [1] in the
+      typedef-array globals and the local read as a pointer to an array, with
+      no call signature: `(*fp) (&ap)` was refused (before that refusal, the
+      call vanished). A function pointer has no array typedef of its own.
+      bug-c-a-deref-of-a-fn-pointer-taking-va-list-ptr-decays-as-an-array }
+    CTypeTypedefArrLen := -1;
+    CTypeTypedefUnsized := False;
+    CTypeTypedefVlaSym := -1;
+    CTypeTypedefNDims := 0;
+    { likewise a pointer-to-array PARAM (`va_list *`, `char (*)[1]`): its row
+      length made the declarator take the `(*name)[N]` branch, which records
+      no call signature }
+    CTypePtrElemArrLen := 0;
+    CTypePtrArrElemPteTk := 0;
+    CTypePtrElemNDims := 0;
     if fpName <> '' then
     begin
       CTypeFnPtrName := fpName;
