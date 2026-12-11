@@ -40,6 +40,36 @@ const
 
 function CxeEval(n: Integer; var v: Int64): Boolean; forward;
 
+{ a pointer into a string literal, as an interpreter value: a tag in the
+  top 16 bits, the literal's node, the offset in the low 16 bits (so
+  pointer + n is plain addition). libcody's constexpr S2C (u8"\t"), which
+  returns s[0], in a case label: the call was left for the C stage, where
+  a case label cannot call a function }
+const CxeStrTag = $7E5A;
+{ > 0 while a call's argument or a subscript's base is evaluated: only
+  there may a string literal become such a value, and a call may not hand
+  one back to a caller outside the interpreter, so none reaches the
+  emitter as a number }
+var CxeStrOk: Integer = 0;
+
+function CxeStrOf(v: Int64; var node, off: Integer): Boolean;
+begin
+  Result := (QWord(v) shr 48) = CxeStrTag;
+  if not Result then Exit;
+  node := Integer((QWord(v) shr 16) and $FFFFFFFF);
+  off := Integer(QWord(v) and $FFFF);
+end;
+
+{ the character at offset off of string literal node (its terminating 0 at the end) }
+function CxeStrChar(node, off: Integer; var v: Int64): Boolean;
+begin
+  Result := False;
+  if (node < 0) or (node >= Length(CtNKind)) or (CtNKind[node] <> cnkStrLit) then Exit;
+  if (off < 0) or (off > Length(CtNStr[node])) then Exit;
+  if off = Length(CtNStr[node]) then v := 0 else v := Ord(CtNStr[node][off + 1]);
+  Result := True;
+end;
+
 { ---- integer types ---- }
 
 { the width in bits and signedness of an integral (or enum, bool, pointer) type }
@@ -601,7 +631,12 @@ begin
     { an empty class argument (a tag: __call_is_nt's __invoke_other{})
       has no value to compute; only its type chose the overload }
     if (CtNType[a] >= 0) and CxeEmptyClass(CtUnqual(CtNonRef(CxtSubstType(CtNType[a]))), 0) then args[k] := 0
-    else if not CxeEval(a, args[k]) then Exit;
+    else begin
+      Inc(CxeStrOk);
+      r := Ord(CxeEval(a, args[k]));
+      Dec(CxeStrOk);
+      if r = 0 then Exit;
+    end;
     k := k + 1; a := CtNNext[a];
   end;
   base := CxeEnvN;
@@ -631,6 +666,7 @@ begin
   if r = cxeError then Exit;
   if r <> cxeReturn then begin Result := CxeFail(CtDName[f] + ' did not return a value'); Exit; end;
   v := CxeWrap(ret, CtTSub[CtDType[f]]);
+  if (CxeDepth = 0) and CxeStrOf(v, a, r) then begin Result := CxeFail('a pointer into a string literal'); Exit; end;
   Result := True;
 end;
 
@@ -843,12 +879,29 @@ end;
   a static constexpr member array; the C case label could not hold the
   access) }
 function CxeIndex(n: Integer; var v: Int64): Boolean;
-var b, d, t, i, k: Integer; ix: Int64;
+var b, d, t, i, k, sn, so: Integer; ix, pv: Int64;
 begin
   Result := False;
   b := CtNA[n];
   { through sema's array-to-pointer decay (an implicit cast) }
   while (b >= 0) and (CtNKind[b] = cnkCast) do b := CtNA[b];
+  { a string literal, or a parameter or local bound to a pointer into one }
+  if (b >= 0) and ((CtNKind[b] = cnkStrLit) or
+     ((CtNKind[b] = cnkName) and (CtNDecl[b] >= 0) and (CxeEnvFind(CtNDecl[b]) >= 0))) then
+  begin
+    Inc(CxeStrOk);
+    k := Ord(CxeEval(b, pv));
+    Dec(CxeStrOk);
+    if k = 0 then Exit;
+    if CxeStrOf(pv, sn, so) then
+    begin
+      if not CxeEval(CtNB[n], ix) then Exit;
+      if not CxeStrChar(sn, so + Integer(ix), v) then begin Result := CxeFail('a subscript out of range'); Exit; end;
+      v := CxeWrap(v, CxeTypeOf(n));
+      Result := True;
+      Exit;
+    end;
+  end;
   if (b < 0) or (CtNKind[b] <> cnkName) or (CtNDecl[b] < 0) then begin Result := CxeFail('a subscript of a non-variable'); Exit; end;
   d := CtNDecl[b];
   while (d >= 0) and (CtDKind[d] = cdkUsing) and (CtDTarget[d] >= 0) do d := CtDTarget[d];
@@ -888,6 +941,10 @@ begin
   case CtNKind[n] of
     cnkIntLit, cnkCharLit, cnkBoolLit: begin v := CtNIVal[n]; Result := True; end;
     cnkNullptr: begin v := 0; Result := True; end;
+    cnkStrLit: begin
+      if CxeStrOk = 0 then begin Result := CxeFail('a string literal'); Exit; end;
+      v := Int64((QWord(CxeStrTag) shl 48) or (QWord(n) shl 16)); Result := True;
+    end;
     cnkIndex: Result := CxeIndex(n, v);
     cnkName: Result := CxeName(n, v);
     cnkCall: Result := CxeCall(n, v);
@@ -903,6 +960,11 @@ begin
       end;
       if not CxeEval(CtNA[n], a) then Exit;
       t := CxeTypeOf(n);
+      if (op = '*') and CxeStrOf(a, k, j) then begin
+        if not CxeStrChar(k, j, v) then begin Result := CxeFail('a dereference out of range'); Exit; end;
+        v := CxeWrap(v, t);
+        Result := True; Exit;
+      end;
       if op = '-' then begin
         if (not CxeIsUnsigned(t)) and not CxeFits(-a, t) then begin Result := CxeFail('signed overflow'); Exit; end;
         v := CxeWrap(Int64(QWord(0) - QWord(a)), t);
@@ -947,6 +1009,14 @@ begin
     cnkCast: begin
       { in a pattern's initializer the type is the parameter's: (_Tp)(-1) }
       t := CxtSubstType(CtNType[n]);
+      { a string literal bound to a reference to its array, or decayed to a
+        pointer: the tagged value as it is (S2C (char const (&s)[I])) }
+      if (CxeStrOk > 0) and (t >= 0) and (CtTKind[CtUnqual(t)] in [ctkPtr, ctkLRef, ctkRRef, ctkArray]) then
+      begin
+        k := CtNA[n];
+        if k < 0 then k := CtNKid[n];
+        if CxeEval(k, a) and CxeStrOf(a, j, c) then begin v := a; Result := True; Exit; end;
+      end;
       if not CxeIntInfo(t, bits, sg) then begin Result := CxeFail('a cast to a non-integral type'); Exit; end;
       { T(x): the operand is a kid }
       k := CtNA[n];
