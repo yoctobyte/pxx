@@ -35,6 +35,9 @@ var
   CxgLoopId: Integer = 0;            { identity of the innermost loop/switch (0 = none); for EH }
   CxgLoopIdN: Integer = 0;
   CxgInits: AnsiString;              { dynamic initialization of globals }
+  CxgInitKey: array of Integer;      { ... one part per global, by source position }
+  CxgInitPart: array of AnsiString;
+  CxgInitN: Integer;
   CxgSret: Boolean = False;          { the function returns through cxret }
   CxgNrvo: Integer = -1;             { the local that IS *cxret (NRVO) }
   CxgSretDst: AnsiString = '';       { CxgCallInto: where the call's result goes }
@@ -4113,6 +4116,24 @@ begin
   Result := (CtTCv[t] and CtCvConst) <> 0;
 end;
 
+{ a global's dynamic initialization, keyed by where it is in the source:
+  [basic.start.dynamic] runs one file's initializers in definition order,
+  but the work list reaches a header constant only when something uses it.
+  gcc's i386-common.cc built processor_alias_table from PTA_64BIT & co
+  before they were computed, so every CPU had no ISA flags and cc1 said
+  "CPU you selected does not support x86-64". }
+procedure CxgAddInit(key: Integer; const part: AnsiString);
+begin
+  if CxgInitN >= Length(CxgInitKey) then
+  begin
+    SetLength(CxgInitKey, CxgInitN * 2 + 16);
+    SetLength(CxgInitPart, CxgInitN * 2 + 16);
+  end;
+  CxgInitKey[CxgInitN] := key;
+  CxgInitPart[CxgInitN] := part;
+  Inc(CxgInitN);
+end;
+
 procedure CxgGlobal(d: Integer);
 var t, i, cls, ec: Integer; nm, st, saveBody, saveTemps, ini: AnsiString; v, cnt: Int64;
 begin
@@ -4220,7 +4241,8 @@ begin
               ')[cxi] = ((char *)&cxarr)[cxi];');
     end
     else CxgLine(nm + ' = ' + CxgExpr(i) + ';');
-    AppendString(CxgInits, '  {' + #10 + CxgTemps + CxgBody + '  }' + #10);
+    if CtNTok[i] >= 0 then CxgAddInit(CtNTok[i], '  {' + #10 + CxgTemps + CxgBody + '  }' + #10)
+    else CxgAddInit(CtDTok[d], '  {' + #10 + CxgTemps + CxgBody + '  }' + #10);
     CxgBody := saveBody;
     CxgTemps := saveTemps;
     Exit;
@@ -4235,7 +4257,7 @@ begin
       `static map<unsigned, function_info *> ident_to_fn`). A local does
       this through CxgNeedsCtor too. }
     AppendString(CxgGlobals, st + CxgDeclarator(t, nm) + ';' + #10);
-    AppendString(CxgInits, '  ' + CxgDefaultInit(cls, '&' + nm) + ';' + #10);
+    CxgAddInit(CtDTok[d], '  ' + CxgDefaultInit(cls, '&' + nm) + ';' + #10);
   end
   else if (i < 0) and (CtTKind[CtUnqual(t)] = ctkArray) and (CxgArrElemCls(t, cnt) >= 0) and
           CxgNeedsCtor(CxgArrElemCls(t, cnt), 0) then
@@ -4244,7 +4266,7 @@ begin
       dimension: one run over the elements in order }
     ec := CxgArrElemCls(t, cnt);
     AppendString(CxgGlobals, st + CxgDeclarator(t, nm) + ';' + #10);
-    AppendString(CxgInits, '  ' + CxgArrCtor(ec) + '((' + CxgClassPtrT(ec) + ')(void *)&' + nm +
+    CxgAddInit(CtDTok[d], '  ' + CxgArrCtor(ec) + '((' + CxgClassPtrT(ec) + ')(void *)&' + nm +
                 ', 0, ' + CtIntS(cnt) + ');' + #10);
   end
   else if i >= 0 then
@@ -4262,10 +4284,11 @@ end;
 
 { C source for the analysed program }
 function CxgEmit: AnsiString;
-var d, w: Integer;
+var d, w, j, k: Integer; part: AnsiString;
 begin
   CxgTypes := ''; CxgProtos := ''; CxgGlobals := ''; CxgFuncs := ''; CxgFwd := '';
   CxgInits := '';
+  CxgInitN := 0;
   CxgProtoN := 0;
   CxgTiSeen := '';
   CxgVtSeen := '';
@@ -4296,6 +4319,23 @@ begin
   { before every function body, so before main: a program pxx links runs
     only the constructors declared ahead of main (everything it calls has a
     prototype above) }
+  { definition order (CxgAddInit): a stable insertion sort, the parts are
+    mostly in order already }
+  for w := 1 to CxgInitN - 1 do
+  begin
+    k := CxgInitKey[w];
+    part := CxgInitPart[w];
+    j := w - 1;
+    while (j >= 0) and (CxgInitKey[j] > k) do
+    begin
+      CxgInitKey[j + 1] := CxgInitKey[j];
+      CxgInitPart[j + 1] := CxgInitPart[j];
+      Dec(j);
+    end;
+    CxgInitKey[j + 1] := k;
+    CxgInitPart[j + 1] := part;
+  end;
+  for w := 0 to CxgInitN - 1 do AppendString(CxgInits, CxgInitPart[w]);
   if CxgInits <> '' then
     Result := Result + '__attribute__((constructor)) static void cx_global_init(void)' + #10 + '{' + #10 +
               CxgInits + '}' + #10;
