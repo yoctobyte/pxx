@@ -15672,6 +15672,11 @@ begin
         end;
       tkInteger, tkMinus, tkPlus, tkStar, tkSlash, tkMod, tkShl, tkShr, tkAmp,
       tkXor, tkPipe, tkLParen, tkRParen, tkNot, tkIdent,
+      { comparisons, logical operators and ?: -- CEvalConstExpr folds them all.
+        Without them `{ 1 ? 4 : 5 }` left this path and the whole table was 0:
+        gcc'''s gimple_rhs_class_table (DEFTREECODE as nested ?:) read
+        GIMPLE_INVALID_RHS for every code and pxx-built cc1 failed every input.
+        bug-c-conditional-in-a-static-array-initializer-folds-to-zero }
       { `->` and `.`, which are the SAME token here (clexer.inc:790 lexes `->`
         to tkDot). Without this, `offsetof(T, m)` -- which stddef.h defines as
         `((size_t)&(((T*)0)->m))` -- bailed on the arrow, and the CONSEQUENCE
@@ -15717,6 +15722,13 @@ begin
           CEvalConstExpr, so anything it can fold is fine here; tkBegin (nested
           aggregate) and tkString (pointer-array) still bail to their own paths. }
         if depth = 1 then sawValue := True;
+      tkQuestion, tkColon, tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe, tkAnd, tkOr, tkLogNot:
+        { comparisons, logical operators and ?: (see the comment above). Integer
+          lists only: the FLOAT path folds a non-literal element with the integer
+          CEvalConstExpr, which never returns on a float operand, so
+          `double d[] = {1 ? 2.5 : 3.5}` hung pxx. A float list keeps its old path. }
+        if allowFloat then begin Result := -1; Exit; end
+        else if depth = 1 then sawValue := True;
       tkFloat:
         { A float literal element — only for a FLOAT array init (allowFloat);
           for an integer array it bails to the skip path (invalid C anyway). }

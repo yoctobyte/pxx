@@ -30007,6 +30007,11 @@ test-core: $(COMPILER)
 	# 0 (the pre-fix value) and from the struct sizes. Diffed against gcc: same.
 	./$(COMPILER) test/c_offsetof_in_a_static_array_initializer.c $(TESTTMP)/c_ofsstatic26
 	tools/expect_same.sh c_ofsstatic26 "$$($(TESTTMP)/c_ofsstatic26)" "OFFSETOF STATIC OK 8 12 4 16"
+	# ?: / comparisons / && || ! in a static array initializer: the flat path'''s
+	# token allowlist lacked them, so the list kept no values (gcc cc1'''s
+	# gimple_rhs_class_table read all 0). Lengths first. Diffed against gcc: same.
+	./$(COMPILER) test/c_conditional_in_a_static_array_initializer.c $(TESTTMP)/c_condstatic26
+	tools/expect_same.sh c_condstatic26 "$$($(TESTTMP)/c_condstatic26)" "COND STATIC 4 7 3 2 2 1 4 1 0 1 0 1 0"
 	# `f(s.arr)` on an array-of-STRUCT field passed the address of a
 	# one-element temp copy instead of decaying, so every store the callee
 	# made was discarded. The guard that exists to stop this asked only about
