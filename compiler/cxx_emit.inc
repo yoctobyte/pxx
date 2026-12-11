@@ -2044,6 +2044,26 @@ begin
     AppendString(CxgGlobals, 'static ' + CxgDeclarator(t, nm) + s + ';' + #10);
     Exit;
   end;
+  { any other block-scope static (a constructor to run, or an initializer
+    that is not constant): initialized once, on the first pass, behind a
+    guard ([stmt.dcl]/4). It ran its constructor on every call: genmatch's
+    `static hash_map<location_hash, int> loc_id_map;` came back empty each
+    time and the line-number table took every location twice or more. }
+  if (st <> '') and not CtIsRef(t) and (ec < 0) then
+  begin
+    CxgLine('static ' + CxgDeclarator(t, nm) + ';');
+    CxgLine('static char ' + nm + '_cxguard;');
+    CxgLine('if (!' + nm + '_cxguard)');
+    CxgLine('{');
+    CxgLine('  ' + nm + '_cxguard = 1;');
+    if (cls >= 0) and (i >= 0) and CxgInitInto(i, '&' + nm, s) then CxgLine('  ' + s + ';')
+    else if (i >= 0) and (CtNKind[i] = cnkInitList) then
+      CxgLine('  __builtin_memcpy(&' + nm + ', &' + CxgExpr(i) + ', sizeof(' + nm + '));')
+    else if i >= 0 then CxgLine('  ' + nm + ' = ' + CxgExpr(i) + ';')
+    else if (cls >= 0) and CxgNeedsCtor(cls, 0) then CxgLine('  ' + CxgDefaultInit(cls, '&' + nm) + ';');
+    CxgLine('}');
+    Exit;
+  end;
   if (d = CxgNrvo) and (d >= 0) then
   begin
     { the named return value lives in the caller's slot }
