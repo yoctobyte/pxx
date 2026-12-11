@@ -1066,6 +1066,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-command-line-undef-is-applied-after-every-define | C | 40 | bug | pxx collected -D and -U into separate lists and applied every -U after every -D, so `-U__GNUC__ -D__GNUC__=8` left __GNUC__ undefined (gcc: 8), and `-UFOO -DFOO=3` left FOO undefined. Now one list, in command-line order, as gcc does (row c_undord26). | — |
 | bug-c-comment-terminator-greedy | C | 30 | bug | C lexer: block comment possibly not terminated at the FIRST `*/` | — |
 | bug-c-compound-literal-address-of | C | 30 | bug | cfront: `*(double*)&(unsigned long long){0x...}` segfaults at runtime | — |
+| bug-c-conditional-in-a-static-array-initializer-folds-to-zero | C | 90 | bug | FIXED 2026-12-11. CBraceFlatIntInitCountAt's token allowlist (the gate to the flat-integer array-init path) had no tkQuestion, tkColon, tkEq, tkNeq, tkLt/Le/Gt/Ge, tkAnd, tkOr or tkLogNot, so any element using them sent the list to the fallback that sizes it as one element and keeps no values. CEvalConstExpr already folds all of them; only the scan had to admit them. Found through pxx-built gcc cc1: gimple.cc builds gimple_rhs_class_table from DEFTREECODE as nested ?: casts, so the table read all 0, every tree code was GIMPLE_INVALID_RHS and cc1 ICEd in gimplify on every input. Integer lists only: the float path (allowFloat) folds non-literal elements with the integer folder, which hangs on a float operand (`double d[] = {1 ? 2.5 : 3.5}`, found by pxx2), so float lists keep their old path (still 0, as before). Test test/c_conditional_in_a_static_array_initializer.c (lengths first), output diffed against gcc: same. | — |
 | bug-c-const-cast-in-array-dim | C | 50 | bug | C: `(type)` cast inside a constant expression (array dimension) | — |
 | bug-c-const-eval-bitwise-not | C | 50 | bug | C const-eval: `~` (bitwise NOT) yields wrong value | — |
 | bug-c-constructor-and-destructor-attributes-were-dropped | C | 5 | bug | __attribute__((constructor)) and ((destructor)) were parsed and dropped: no .init_array entry in an --emit-obj object, no call in a pxx-linked program. rump (-DRUMP_USE_CTOR) registers every component and module that way, so a pxx-built rump kernel would boot with none. Now the object's init/fini thunk calls them (also under --freestanding), and a program calls them from main's init proc / the finalizers. | — |
@@ -1197,6 +1198,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-static-member-inits-after-main-and-alias-qualifiers | C | 50 | bug |  | — |
 | bug-c-cxx17-structured-bindings-to-data-members | A | 50 | bug |  | — |
 | bug-c-cxx17-subscript-with-class-index | A | 50 | bug |  | — |
+| bug-c-cxx17-switch-on-class-condition | A | 50 | bug |  | — |
 | bug-c-cxx17-tag-hidden-by-variable | A | 50 | bug | C++17: [basic.scope.hiding]/2, a variable hides a tag | — |
 | bug-c-cxx17-template-body-local-class-if-constexpr | A | 50 | bug | C++17: template bodies (vector's _Guard_elts, basic_string's _Guard) | — |
 | bug-c-cxx17-template-conversion-function-and-xvalue-copy-init | A | 50 | bug | C++17: two cc1 link causes | — |

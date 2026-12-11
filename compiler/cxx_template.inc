@@ -2945,6 +2945,12 @@ begin
           Result := CxtTypePackLen(CtAType[a]);
       end;
     end;
+    { decltype(e)... expands over the pack e names: gcc recog.h's
+      insn_gen_fn::operator() casts to rtx_insn *(*) (decltype ((void) args,
+      NULL_RTX)...), one rtx parameter per argument. Uncounted, the
+      expansion stayed one int parameter, the rtx arguments were cut to 32
+      bits, and cc1 crashed in its first RTL move (gen_movsi) }
+    ctkDecltype: Result := CxiNodePackLen(CtTN[t]);
   end;
 end;
 
