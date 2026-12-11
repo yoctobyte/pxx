@@ -2045,21 +2045,84 @@ end;
 
 { the explicit specialization chained on tmpl (or, for a member template
   of a class instance, on the template it was cloned from) whose function
-  type is t; -1 if none }
-function CxtExplicitSpecOfType(tmpl, t: Integer): Integer;
-var sp, k, tm: Integer;
+  type is t and, when it names its arguments, whose arguments are targs;
+  -1 if none. The type alone cannot tell gcc value-range.h's
+  `template <> bool is_a <irange> (vrange &)` from is_a <frange>: both are
+  bool (vrange &), and is_a <irange> ran is_a <frange>'s body (cc1 on
+  hello.c: an ICE in get_legacy_range) }
+function CxtExplicitSpecOfType(tmpl, t, targs: Integer): Integer;
+var sp, k, tm: Integer; key: AnsiString;
 begin
   Result := -1;
   tm := tmpl;
   k := 0;
+  key := '';
+  if targs >= 0 then key := CxtArgsKey(targs);
   while (tm >= 0) and (k < 4) do begin
     sp := CtDSpecFirst[tm];
     while sp >= 0 do begin
-      if (CtDKind[sp] = cdkFunc) and (CtDType[sp] = t) then begin Result := sp; Exit; end;
+      if (CtDKind[sp] = cdkFunc) and (CtDType[sp] = t) and
+         ((targs < 0) or (CtDTArgs[sp] < 0) or (CxtArgsKey(CxtCompleteArgs(tm, CtDTArgs[sp])) = key)) then
+      begin Result := sp; Exit; end;
       sp := CtDSpecNext[sp];
     end;
     if (CtDPattern[tm] >= 0) and (CtDKind[CtDPattern[tm]] = cdkTemplate) then tm := CtDPattern[tm] else tm := -1;
     Inc(k);
+  end;
+end;
+
+{ does explicit function specialization d fit template t: t's function
+  type under d's written arguments is d's type }
+function CxtSpecFitsTemplate(t, d: Integer): Boolean;
+var pat, args, st: Integer; sf: Boolean;
+begin
+  Result := False;
+  if (t < 0) or (CtDKind[t] <> cdkTemplate) then Exit;
+  pat := CtDPattern[t];
+  if (pat < 0) or (CtDKind[pat] <> cdkFunc) or (CtDType[pat] < 0) then Exit;
+  sf := CxtSubstFailed;
+  args := CxtCompleteArgs(t, CtDTArgs[d]);
+  CxtPushCtx(CxtParams(t), args);
+  st := CxtSubstType(CtDType[pat]);
+  CxtPopCtx;
+  Result := not CxtSubstFailed and (st = CtDType[d]);
+  CxtSubstFailed := sf;
+end;
+
+{ explicit function specializations (template<> R f<A> (P)) moved to the
+  template of their name whose type they have. The parser chains one to
+  the first template lookup finds, before the declarator's type is known:
+  gcc value-range.h's `template <> bool is_a <irange> (vrange &)` went to
+  is_a (const vrange &), was mangled as that one's instance
+  _Z4is_aI6irangeEbRK6vrange, and the instance, defined under the same
+  name, called itself (cc1 on hello.c). Run once, before sema }
+procedure CxtRechainFuncSpecs;
+var d, tm, t2, c, prev, k: Integer;
+begin
+  for d := 0 to CtDN - 1 do
+  begin
+    if (CtDKind[d] <> cdkFunc) or (CtDTArgs[d] < 0) or (CtDType[d] < 0) or
+       ((CtDFlags[d] and cdfInstantiated) <> 0) then Continue;
+    tm := CtDPattern[d];
+    if (tm < 0) or (CtDKind[tm] <> cdkTemplate) or (CtDScope[tm] < 0) or (CtDName[tm] = '') then Continue;
+    if CxtSpecFitsTemplate(tm, d) then Continue;
+    t2 := CtLookupHere(CtDScope[tm], CtDName[tm]);
+    k := 0;
+    while (t2 >= 0) and (k < 64) do
+    begin
+      if (t2 <> tm) and CxtSpecFitsTemplate(t2, d) then Break;
+      t2 := CtDShadow[t2];
+      Inc(k);
+    end;
+    if (t2 < 0) or (k >= 64) then Continue;
+    { out of tm's chain, into t2's }
+    prev := -1; c := CtDSpecFirst[tm];
+    while (c >= 0) and (c <> d) do begin prev := c; c := CtDSpecNext[c]; end;
+    if c <> d then Continue;
+    if prev < 0 then CtDSpecFirst[tm] := CtDSpecNext[d] else CtDSpecNext[prev] := CtDSpecNext[d];
+    CtDSpecNext[d] := CtDSpecFirst[t2];
+    CtDSpecFirst[t2] := d;
+    CtDPattern[d] := t2;
   end;
 end;
 
@@ -2127,7 +2190,7 @@ begin
     signature (`template<> int f(char)`, gcc's `template<> template<> bool
     is_a_helper<cgraph_node *>::test (symtab_node *)`) is this specialization }
   if CtDKind[d] = cdkFunc then begin
-    i := CxtExplicitSpecOfType(tmpl, CtDType[d]);
+    i := CxtExplicitSpecOfType(tmpl, CtDType[d], targs);
     if i >= 0 then d := i;
   end;
   if CxtSpecN >= Length(CxtSpecTmpl) then begin
