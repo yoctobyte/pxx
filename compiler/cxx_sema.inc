@@ -4550,6 +4550,11 @@ begin
         k := CtNKid[n];
         while k >= 0 do begin CxsStmt(k); k := CtNNext[k]; end;
         CxsExpr(CtNA[n]);
+        { a class condition converts to an integer or enum ([stmt.switch]/2):
+          gcc'''s `switch (mode)` on a scalar_float_mode switched on the
+          struct itself, so default_libgcc_floating_mode_supported_p said no
+          to SFmode and cc1 built no _Float32/64/128 types }
+        if CxsIsClassT(CtUnqual(CtNonRef(CtNType[CtNA[n]]))) then CxsClassToScalar(CtNA[n], CtTBuiltin[ctbLong]);
         CxsDecay(CtNA[n]);
         if CxsIsScalarArith(CtNType[CtNA[n]]) then CxsConvert(CtNA[n], CxsPromote(CtNType[CtNA[n]]));
         CxsStmt(CtNB[n]);
