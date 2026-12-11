@@ -2,9 +2,12 @@
 /* <asm/types.h>'s __s64/__u64 are long long, as Linux's, and
    <linux/types.h>'s __le64/__be64 are __u64: e2fsprogs'
    ext2_types.h redeclares them so, and int64_t (long on LP64) made the
-   typedefs conflict (gcc: "conflicting types for __s64"). pxx neither
-   rejects the clash nor tells long from long long in _Generic yet, so here
-   the redeclaration compiles and runs; gcc -fsyntax-only on lib/crtl/include
+   typedefs conflict (gcc: "conflicting types for __s64"). pxx does not
+   refuse it on purpose: a long-vs-long-long redefinition of a typedef a crtl
+   header made lets the program's own win (cparser.inc, the typedef check:
+   crtl's <stdio.h> reaches <stdint.h> where glibc's does not), and the later
+   typedef then also decides what as_linux sees. So under pxx this checks that
+   the redeclarations compile and run; gcc -fsyntax-only on lib/crtl/include
    is the sharp check. */
 #include <asm/types.h>
 #include <linux/types.h>
