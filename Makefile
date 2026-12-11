@@ -24466,6 +24466,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_deref_conditional_of_addresses26; tools/expect_same.sh c_deref_conditional_of_addresses-rc "$$?" "42"
 	./$(COMPILER) test/c_bitfield_store_after_rhs_call.c $(TESTTMP)/c_bitfield_store_after_rhs_call26
 	$(TESTTMP)/c_bitfield_store_after_rhs_call26; tools/expect_same.sh c_bitfield_store_after_rhs_call-rc "$$?" "42"
+	./$(COMPILER) test/c_narrow_call_result_is_extended.c $(TESTTMP)/c_narrow_call_result_is_extended26
+	$(TESTTMP)/c_narrow_call_result_is_extended26; tools/expect_same.sh c_narrow_call_result_is_extended-rc "$$?" "42"
 	@! ./$(COMPILER) test/c_address_of_bitfield_is_refused_fail.c $(TESTTMP)/c_address_of_bitfield_fail26 > $(TESTTMP)/c_address_of_bitfield_fail.log 2>&1 || { echo "FAIL: &bitfield was not refused"; exit 1; }
 	@grep -q "address of bit-field" $(TESTTMP)/c_address_of_bitfield_fail.log || { echo "FAIL: &bitfield refused for the wrong reason"; cat $(TESTTMP)/c_address_of_bitfield_fail.log; exit 1; }
 	./$(COMPILER) test/cdesignated_enum_index_unsized_b375.c $(TESTTMP)/cdesignated_enum_index_unsized_b37526

@@ -8983,7 +8983,7 @@ begin
   SetLength(slotI128, n); SetLength(slotExt, n); SetLength(slotDirect, n);
 end;
 
-procedure IREmitNode(node: Integer);
+procedure IREmitNodeBody(node: Integer);
 var left, right, valNode, symIdx, si, pNil, rx, sx, foldDisp: Integer;
     resBase: Integer; bs: AnsiString;   { X64ResidentAddrReg: a resident pointer used as the base }
     wrFrozenPfx: Integer;   { length-prefix width of the frozen string being written }
@@ -15567,6 +15567,39 @@ end;
 
   Conservative by construction: anything IRFirstEvaluated is unsure about is
   simply not marked, which costs a missed optimisation and nothing else. }
+
+procedure IREmitNode(node: Integer);
+{ Every IR node's code, plus one ABI duty on the way out. The SysV x86-64
+  psABI defines only the LOW bits of a narrow return value: a _Bool comes back
+  in %al, a char in %al, a short in %ax, and the rest of %rax is whatever the
+  callee left there. gcc and g++ do leave garbage (a setcc into %al over an
+  older value), and pxx compares the whole register, so `if (f ())` on a
+  gcc-compiled _Bool f took the wrong branch. cc1 linked from pxx and g++
+  objects turned `subq $8, %rsp` into `addq $-8` that way (mode_signbit_p).
+  Extend the result of every C call with a 1- or 2-byte return type; a
+  pxx-compiled callee's value is already extended, so this costs one
+  instruction and changes nothing for it.
+  bug-c-a-narrow-return-value-is-not-extended-after-a-call }
+var retTk: TTypeKind;
+begin
+  IREmitNodeBody(node);
+  if (node >= 0) and CProgramMode and (TargetArch = TARGET_X86_64) and
+     ((IRKind[node] = IR_CALL) or (IRKind[node] = IR_CALL_IND) or
+      (IRKind[node] = IR_VIRTUAL_CALL)) then
+  begin
+    { a direct call's node may carry the PROMOTED type; the callee's
+      declared return type is the one the ABI narrowed }
+    retTk := IntToTypeKind(IRTk[node]);
+    if (IRKind[node] = IR_CALL) and (IRA[node] >= 0) and (IRA[node] < ProcCount) then
+      retTk := Procs[IRA[node]].RetType;
+    case retTk of
+      tyBoolean, tyBool8, tyChar, tyUInt8: EmitAsmX64(['movzx eax, al']);
+      tyInt8: EmitAsmX64(['movsx rax, al']);
+      tyUInt16: EmitAsmX64(['movzx eax, ax']);
+      tyInt16: EmitAsmX64(['movsx rax, ax']);
+    end;
+  end;
+end;
 
 { Is node k a TOP-LEVEL statement — i.e. does IREmitMachineCode's own case
   statement act on it? Everything else at top level is a subexpression node the
