@@ -882,7 +882,17 @@ begin
         if r >= 0 then Result := CtTyCv(r, CtTCv[t] or CtTCv[r])
         else Result := CtTyCv(CtTyDecltype(a), CtTCv[t]);
       end else if (CxiBaseScope >= 0) and Assigned(CxtDecltypeOf) then begin
+        { names from where the decltype was written: a base class
+          template's trailing return type over its own parameters
+          (gcc splay-tree-utils.h's child (node, index) ->
+          decltype (node->m_children[index]) &, reached as a base of
+          default_splay_tree_accessors_with_parent) saw no node or index
+          from the derived class's scope, stayed unresolved and became an
+          int: every child link of rtl-ssa's clobber trees was garbage }
+        a := CxiBaseScope;
+        if CpDecltypeScopeOf(CtTN[t]) >= 0 then CxiBaseScope := CpDecltypeScopeOf(CtTN[t]);
         r := CxiDecltypeIsolated(CtTN[t]);
+        CxiBaseScope := a;
         if r >= 0 then Result := CtTyCv(r, CtTCv[t] or CtTCv[r]);
       end else if Assigned(CxtDecltypeOf) and (CxtCtxN > CxtCtxBase) and
                   (CxtCtxArgs[CxtCtxN - 1] >= 0) and not CxtArgsDependent(CxtCtxArgs[CxtCtxN - 1]) and
