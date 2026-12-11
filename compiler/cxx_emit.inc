@@ -57,6 +57,9 @@ var
   CxgFT: array of AnsiString;
   CxgFTC: array of Integer;
   CxgFTN: Integer = 0;
+  { the node CxgLhs is emitting as an lvalue: a wide bit-field read gets a
+    cast to its declared type, its store must not }
+  CxgLvalNode: Integer = -1;
   CxgRetSlot: Boolean = False;
 
 function CxgExpr(n: Integer): AnsiString; forward;
@@ -1305,7 +1308,12 @@ begin
      ((CtNKind[k] = cnkCond) or ((CtNKind[k] = cnkComma) and (CtNA[k] >= 0))) then
     Result := '(*' + CxgAddr(k) + ')'
   else
+  begin
+    k := CxgLvalNode;
+    CxgLvalNode := n;
     Result := CxgExpr(n);
+    CxgLvalNode := k;
+  end;
 end;
 
 function CxgArgs(n: Integer; const first: AnsiString): AnsiString;
@@ -1977,6 +1985,15 @@ begin
         else
           Result := '(' + CxgExpr(CtNA[n]) + ').' + CtNStr[n];
         if (d >= 0) and (CtDKind[d] = cdkField) and CtIsRef(CtDType[d]) then Result := '(*' + Result + ')';
+        { a bit-field wider than int has its declared type in C++
+          arithmetic; in C (gcc's and pxx's) it keeps its own width, so
+          uint64_t m_val : 61 multiplied modulo 2^61. gcc's
+          profile_count::probability_in computes m_val * max_probability:
+          pxx-built cc1 got other branch probabilities and allocated
+          other registers. A read is cast to the declared type }
+        if (d >= 0) and (CtDKind[d] = cdkField) and (n <> CxgLvalNode) and
+           (CtDTarget[d] >= 0) and (CxbBitWidth(d) > 32) then
+          Result := '((' + CxgDeclarator(CtDType[d], '') + ')' + Result + ')';
       end;
     cnkCall: Result := CxgCallExpr(n);
     cnkUnary:
