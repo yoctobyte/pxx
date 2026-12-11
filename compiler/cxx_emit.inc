@@ -1339,7 +1339,19 @@ begin
     declared destructor): no effect ([expr.prim.id.dtor]) }
   if (callee >= 0) and (CtNKind[callee] = cnkMember) and (CtNDecl[callee] < 0) and
      (Copy(CtNStr[callee], 1, 1) = '~') then begin
-    Result := '((void)0)'; Exit;
+    { ...but a class whose implicit destructor is NOT trivial (a base or
+      member has one) is destroyed by it: gcc's ggc_delete does
+      `ptr->~T ()` on ipa_edge_args_sum_t, and ~call_summary unregisters
+      the edge-removal hook; skipped, the hook fired on freed memory and
+      pxx-built cc1 crashed on any input with a call }
+    c := -1;
+    if (CtNA[callee] >= 0) and (CtNType[CtNA[callee]] >= 0) then
+      c := CxsClassOf(CtUnqual(CtNType[CtNA[callee]]));
+    if (c >= 0) and CxgNeedsDtor(c, 0) then
+      Result := CxgDtorCall(c, CxgAddr(CtNA[callee]))
+    else
+      Result := '((void)0)';
+    Exit;
   end;
   dst := CxgSretDst;
   CxgSretDst := '';
