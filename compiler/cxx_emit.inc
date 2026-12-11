@@ -4220,6 +4220,32 @@ end;
 { an initializer C accepts at file scope: literals, and operators,
   casts and conditionals over them; a function's or a global's address.
   Reading a variable is not one (the C frontend took `int g = S::value;` as 0) }
+{ e is a member (or constant-index element) of a null pointer constant
+  cast to a class pointer, through at least one member: offsetof }
+function CxgNullMemberChain(e: Integer): Boolean;
+var seen: Boolean;
+begin
+  Result := False;
+  seen := False;
+  while e >= 0 do
+  begin
+    case CtNKind[e] of
+      cnkMember: begin seen := True; e := CtNA[e]; end;
+      cnkIndex:
+        begin
+          if (CtNDecl[e] >= 0) or (CtNB[e] < 0) or (CtNKind[CtNB[e]] <> cnkIntLit) then Exit;
+          e := CtNA[e];
+        end;
+      cnkUnary: begin if CtNOp[e] <> '*' then Exit; e := CtNA[e]; end;
+      cnkCast: e := CtNA[e];
+      cnkComma: if CtNA[e] < 0 then e := CtNB[e] else Exit;
+      cnkIntLit: begin Result := seen and (CtNIVal[e] = 0); Exit; end;
+    else
+      Exit;
+    end;
+  end;
+end;
+
 function CxgIsCConst(n: Integer): Boolean;
 var k, d: Integer;
 begin
@@ -4255,6 +4281,13 @@ begin
             `&operand_data[1234]`: the table was built at run time, by an
             array assignment C does not have) }
           k := CtNA[n];
+          { the classic offsetof, &((T *) 0)->m.n[2]: an address constant
+            the C stage folds. Taken as dynamic, gcc's rtx_code_size
+            (RTX_HDR_SIZE is offsetof (struct rtx_def, u)) was filled at
+            startup, after cselib's static value_pool had read
+            RTX_CODE_SIZE (VALUE) as 0: 8-byte VALUE rtxes overlapped and
+            pxx-built cc1 crashed in DSE at -O1 }
+          if CxgNullMemberChain(k) then Exit;
           while (k >= 0) and (CtNKind[k] = cnkIndex) and (CtNDecl[k] < 0) and (CtNKind[CtNB[k]] = cnkIntLit) do
             k := CtNA[k];
           while (k >= 0) and (CtNKind[k] = cnkCast) and (CtNA[k] >= 0) and (CtNKind[CtNA[k]] = cnkName) do
