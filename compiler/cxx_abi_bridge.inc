@@ -112,6 +112,17 @@ end;
 
 function CxbType(t: Integer): Integer; forward;
 function CxbDeclName(d: Integer): Integer; forward;
+
+{ the name of declaration d in a mangled name. crtl's va_list element,
+  struct __pxx_va_elem, is the x86-64 psABI's __va_list_tag: a function
+  taking a va_list mangles as g++'s (diagnostic_impl's PA1_13__va_list_tag),
+  or a pxx object and a g++ object of gcc do not link }
+function CxbAbiIdent(d: Integer): AnsiString;
+begin
+  Result := CtDName[d];
+  if (Result = '__pxx_va_elem') and ((CtDScope[d] < 0) or (CtSKind[CtDScope[d]] = cskNamespace)) then
+    Result := '__va_list_tag';
+end;
 function CxbArgList(l: Integer): Integer; forward;
 
 var
@@ -535,7 +546,7 @@ begin
         parent came from freed memory: a garbage name, then a segfault
         mangling it (gcc lto-cgraph.cc, int_hash) }
       dn := CxbDeclName(CtTDecl[t]);
-      r := CxaName(CxaNParent[dn], cxnClass, CtDName[CtTDecl[t]]);
+      r := CxaName(CxaNParent[dn], cxnClass, CxbAbiIdent(CtTDecl[t]));
       CxaNTags[r] := CxaNTags[dn];
       { a specialization never instantiated (only pointed to: gcc's
         `vec<string_int_pair> *` in a hook's signature) still mangles with
@@ -671,7 +682,7 @@ begin
     end;
   end;
   parent := CxbScopeName(s);
-  id := CtDName[d];
+  id := CxbAbiIdent(d);
   kind := cxnFunc;
   case CtDKind[d] of
     cdkNamespace: begin
