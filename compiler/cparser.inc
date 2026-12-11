@@ -7409,6 +7409,14 @@ begin
     Result := CNodeProcSig(ASTRight[inner], commaCallee);
     Exit;
   end;
+  if (ASTKind[inner] = AN_ASSIGN) and (derefCount = 0) then
+  begin
+    { `(fp = f)(args)`: the assigned value is the callee and the left side
+      supplies the signature. The callee stays the whole assignment, so the
+      store still happens, as the comma arm keeps its left operand. }
+    Result := CNodeProcSig(ASTLeft[inner], commaCallee);
+    Exit;
+  end;
   if ASTKind[inner] = AN_TERNARY then
   begin
     { `(c ? f : g)(args)` — busybox's copy_file.c opens with
@@ -8096,6 +8104,12 @@ begin
     else
       done := True;
   end;
+  { `(*get ())(args)` once had no signature, and the call vanished: its loads
+    were emitted, no call, no diagnostic (gcc's diagnostics all printed
+    nothing). A postfix expression followed by `(` is a call in C; one this
+    parser cannot type is refused rather than dropped. }
+  if (CurTok.Kind = tkLParen) and (node >= 0) and (ASTKind[node] <> AN_IDENT) then
+    Error('C: a call through an expression whose function type pxx cannot determine');
   Result := node;
 end;
 

@@ -3,7 +3,10 @@
    `(*get ())(args)` and `(*(*get ()))(args)` with `fn_t *get (void)`. pxx
    emitted the loads and no call at all: gcc's diagnostic-format-text.cc
    calls `(*diagnostic_text_starter (&m_context)) (*this, &diagnostic)`, and
-   every gcc diagnostic printed nothing. Exit code 42 when all calls ran. */
+   every gcc diagnostic printed nothing. Also `(q = f)(args)`, an assignment
+   as the callee, which had no signature either. A callee pxx cannot type is
+   now a compile error rather than a dropped call. Exit code 42 when all
+   calls ran. */
 typedef void (*fn_t) (int *, int);
 static void add (int *acc, int v) { *acc += v; }
 static void twice (int *acc, int v) { *acc += 2 * v; }
@@ -24,6 +27,9 @@ int main (void)
   (*starter_of (&g_ctx)) (&acc, 4); /* 11 */
   (*get2 ()) (&acc, 5);            /* 16 */
   fn_t *p = get ();
-  (*p) (&acc, 26);                 /* 42 */
+  (*p) (&acc, 20);                 /* 36 */
+  fn_t q = 0;
+  (q = twice) (&acc, 2);           /* 40: an assignment as the callee */
+  q (&acc, 1);                     /* 42: and the store happened */
   return acc;
 }
