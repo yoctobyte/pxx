@@ -660,8 +660,111 @@ begin
   end;
 end;
 
+{ ---- implicit ABI tags ([abi-tag], gcc cp/class.cc check_abi_tags) ----
+  A variable, or a function whose return type is not part of its mangled
+  name, carries the ABI tags its (return) type uses that it and its scopes
+  do not already have: gcc's `std::string attr_access::array_as_string
+  (tree) const` is _ZNK11attr_access15array_as_stringB5cxx11EP9tree_node,
+  the tag from std::__cxx11 }
+
+{ the tags on the scopes from s outwards (the owners' abi_tag) }
+function CxbScopeTags(s: Integer): AnsiString;
+var tags, cur: AnsiString; p: Integer;
+begin
+  Result := '';
+  while s >= 0 do begin
+    if (CtSOwner[s] >= 0) and (CtDAbiTags[CtSOwner[s]] <> '') then begin
+      tags := CtDAbiTags[CtSOwner[s]];
+      while tags <> '' do begin
+        p := Pos(',', tags);
+        if p = 0 then begin cur := tags; tags := ''; end
+        else begin cur := Copy(tags, 1, p - 1); tags := Copy(tags, p + 1, MaxInt); end;
+        Result := CxaTagsAdd(Result, CxbTrim(cur));
+      end;
+    end;
+    s := CtSParent[s];
+  end;
+end;
+
+function CxbTagsUnion(const a, b: AnsiString): AnsiString;
+var tags, cur: AnsiString; p: Integer;
+begin
+  Result := a; tags := b;
+  while tags <> '' do begin
+    p := Pos(',', tags);
+    if p = 0 then begin cur := tags; tags := ''; end
+    else begin cur := Copy(tags, 1, p - 1); tags := Copy(tags, p + 1, MaxInt); end;
+    Result := CxaTagsAdd(Result, CxbTrim(cur));
+  end;
+end;
+
+{ the tags of decl d and its enclosing scopes }
+function CxbDeclTags(d: Integer): AnsiString;
+begin
+  Result := CxbTagsUnion(CxbScopeTags(CtDScope[d]), CtDAbiTags[d]);
+end;
+
+{ every tag a type uses: each class or enum in it with its scopes' tags,
+  and a class template specialization's type arguments (gcc's
+  inherit_targ_abi_tags) }
+function CxbTypeTags(t, depth: Integer): AnsiString;
+var i, l, a, dc: Integer;
+begin
+  Result := '';
+  if (t < 0) or (depth > 40) then Exit;
+  t := CtUnqual(t);
+  case CtTKind[t] of
+    ctkPtr, ctkLRef, ctkRRef, ctkArray, ctkPack: Result := CxbTypeTags(CtTSub[t], depth + 1);
+    ctkMemPtr: Result := CxbTagsUnion(CxbTypeTags(CtTSub[t], depth + 1), CxbTypeTags(CtTSub2[t], depth + 1));
+    ctkFunc: begin
+      Result := CxbTypeTags(CtTSub[t], depth + 1);
+      l := CtTList[t];
+      for i := 0 to CtListLen(l) - 1 do Result := CxbTagsUnion(Result, CxbTypeTags(CtListAt(l, i), depth + 1));
+    end;
+    ctkClass, ctkEnum: begin
+      dc := CtTDecl[t];
+      if dc < 0 then Exit;
+      Result := CxbDeclTags(dc);
+      l := CtDTArgs[dc];
+      if l >= 0 then
+        for i := 0 to CtListLen(l) - 1 do begin
+          a := CtListAt(l, i);
+          if (CtAKind[a] = 1) or (CtAKind[a] = 4) then
+            if CtAKind[a] = 1 then Result := CxbTagsUnion(Result, CxbTypeTags(CtAType[a], depth + 1));
+        end;
+    end;
+  end;
+end;
+
+{ the implicit tags of d: those its type uses that d and its scopes lack }
+function CxbImplicitTags(d: Integer; fl: Int64): AnsiString;
+var t, have, cand, cur: AnsiString; ty, p: Integer;
+begin
+  Result := '';
+  ty := CtDType[d];
+  if ty < 0 then Exit;
+  if CtDKind[d] = cdkFunc then begin
+    { the return type is mangled in a template specialization's name; no
+      return type for ctors, dtors and conversions (the type is the name) }
+    if (CtDTArgs[d] >= 0) or ((fl and (cdfCtor or cdfDtor or cdfConv)) <> 0) then Exit;
+    if CtTKind[CtUnqual(ty)] <> ctkFunc then Exit;
+    cand := CxbTypeTags(CtTSub[CtUnqual(ty)], 0);
+  end else if CtDKind[d] = cdkVar then
+    cand := CxbTypeTags(ty, 0)
+  else Exit;
+  if cand = '' then Exit;
+  have := CxbDeclTags(d);
+  t := cand;
+  while t <> '' do begin
+    p := Pos(',', t);
+    if p = 0 then begin cur := t; t := ''; end
+    else begin cur := Copy(t, 1, p - 1); t := Copy(t, p + 1, MaxInt); end;
+    if not CxaTagsHas(have, cur) then Result := CxaTagsAdd(Result, cur);
+  end;
+end;
+
 function CxbDeclName(d: Integer): Integer;
-var parent, kind, r, s, p, ctx, call: Integer; id, tags, cur: AnsiString; fl: Int64;
+var parent, kind, r, s, p, ctx, call, np: Integer; id, tags, cur: AnsiString; fl: Int64;
 begin
   CxbGrow;
   r := CxbMemoGet(CxbDeclMemo, d);
@@ -715,6 +818,22 @@ begin
     else if (fl and cdfConv) <> 0 then kind := cxnConv
     else if (Copy(id, 1, 8) = 'operator') and (CxbOpCode(CxbTrim(Copy(id, 9, MaxInt))) <> '') then begin
       kind := cxnRaw; id := CxbOpCode(CxbTrim(Copy(id, 9, MaxInt)));
+      { a unary + - * & has its own code ([mangle.operator-name]: ps ng de
+        ad): a member with no parameter, a non-member with one (gcc
+        double_int::operator- () const is _ZNK10double_intngEv) }
+      if ((id = 'pl') or (id = 'mi') or (id = 'ml') or (id = 'an')) and
+         (CtDType[d] >= 0) and (CtTKind[CtDType[d]] = ctkFunc) then
+      begin
+        np := CtListLen(CtTList[CtDType[d]]);
+        { a member (its scope a class, past template scopes) has the object
+          as its first operand }
+        s := CtDScope[d];
+        while (s >= 0) and (CtSKind[s] = cskTemplate) do s := CtSParent[s];
+        if (s >= 0) and (CtSKind[s] = cskClass) and ((fl and cdfStatic) = 0) then Inc(np);
+        if np = 1 then
+          if id = 'pl' then id := 'ps' else if id = 'mi' then id := 'ng'
+          else if id = 'ml' then id := 'de' else id := 'ad';
+      end;
     end;
   end;
   r := CxaName(parent, kind, id);
@@ -739,6 +858,15 @@ begin
     if p = 0 then begin cur := tags; tags := ''; end
     else begin cur := Copy(tags, 1, p - 1); tags := Copy(tags, p + 1, MaxInt); end;
     CxaNameTag(r, CxbTrim(cur));
+  end;
+  if (kind = cxnFunc) or (kind = cxnVar) or (kind = cxnRaw) then begin
+    tags := CxbImplicitTags(d, fl);
+    while tags <> '' do begin
+      p := Pos(',', tags);
+      if p = 0 then begin cur := tags; tags := ''; end
+      else begin cur := Copy(tags, 1, p - 1); tags := Copy(tags, p + 1, MaxInt); end;
+      CxaNameTag(r, cur);
+    end;
   end;
   { internal linkage at namespace scope: static, or inside the anonymous namespace }
   if (kind = cxnFunc) or (kind = cxnVar) then begin

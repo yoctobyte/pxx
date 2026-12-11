@@ -556,7 +556,11 @@ begin
              else Result := CxaMType(CxaArgTy[a]);
     cxaExpr: begin
       e := CxaArgTy[a];
-      if (CxaEKind[e] = cxxeLit) or (CxaEKind[e] = cxxeTParam) then Result := CxaMExpr(e)
+      { a literal is an <expr-primary>, written bare; a non-type template
+        parameter is an <expression>, X T_ E (g++: gcc's pp_wide_integer
+        <N, C> (pretty_printer *, const poly_int<N, C> &) is
+        ...RK8poly_intIXT_ET0_E) }
+      if CxaEKind[e] = cxxeLit then Result := CxaMExpr(e)
       else Result := 'X' + CxaMExpr(e) + 'E';
     end;
     cxaLit: begin

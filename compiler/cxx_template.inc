@@ -2007,7 +2007,12 @@ begin
         if CxtSubstFailed and not failed0 then begin CxtPopCtx; Result := targs; Exit; end;
       end
       else if (CtDKind[p] = cdkTValueParm) and (CtDBody[p] >= 0) then begin
-        a := CxtFoldArg(CtArg(2, CtDType[p], CtDBody[p], -1, 0));
+        { the value has the parameter's type as substituted: gcc's
+          int_hash<unsigned, 4294967295u> completes Deleted = Empty with an
+          unsigned (Lj4294967295E), not a `Type` (LT_4294967295E) }
+        t := CtDType[p];
+        if CtIsDependent(t) then t := CxtSubstType(t);
+        a := CxtFoldArg(CtArg(2, t, CtDBody[p], -1, 0));
         if not CxtLiteralNode(CtANode[a]) then a := -1;
       end
       else if (CtDKind[p] = cdkTTmplParm) and (CtDBody[p] >= 0) then
