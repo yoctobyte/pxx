@@ -4619,9 +4619,21 @@ begin
         bug-c-a-pointer-to-a-pointer-to-an-array-typedef-of-pointers-loses-its-record }
       Result := CPAElemRec
     else if ASTKind[baseNode] = AN_BINOP then
+    begin
       { `(q[a])[i].f`: an index over a decayed row, whose binop carries the
         element record. bug-c-a-parenthesized-row-of-a-2d-struct-array-uses-the-slot-stride }
       Result := ASTSOffset[baseNode];
+      { `((part)[a])[i]->code` on `struct r *part[2][4]`: the row's elements
+        are POINTERS, the binop carries no record, and the pointed-at record
+        is the array's own PtrElemRec. Every field read at offset 0, so gcc's
+        REG_P (part[0][0]) in ix86_split_long_move was false and cc1 split a
+        TImode load in the order that clobbers its address register.
+        bug-c-a-row-of-a-2d-pointer-array-loses-the-pointee-record }
+      if (Result <= 0) and (ASTLeft[baseNode] >= 0) and
+         (ASTKind[ASTLeft[baseNode]] = AN_IDENT) and Syms[ASTIVal[ASTLeft[baseNode]]].IsArray and
+         (Syms[ASTIVal[ASTLeft[baseNode]]].ElemType = tyPointer) then
+        Result := Syms[ASTIVal[ASTLeft[baseNode]]].PtrElemRec;
+    end;
   end
   else if ASTKind[node] = AN_BINOP then
     Result := ASTSOffset[node]      { pointer-arith binop carries the elem rec }
