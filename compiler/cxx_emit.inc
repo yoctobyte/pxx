@@ -2610,6 +2610,20 @@ begin
           CxgIndent := save;
           CxgLine('}');
         end
+        else if CxgHasObjTemps(CtNA[n]) then
+        begin
+          { the condition is a full-expression: its temporaries die each
+            round before the body. In a C while header they were never
+            destroyed (a leak per iteration) }
+          CxgLine('for (;;) {');
+          save := CxgIndent;
+          CxgIndent := CxgIndent + '  ';
+          s := CxgCondText(CtNA[n]);
+          CxgLine('if (!(' + s + ')) break;');
+          CxgSub(CtNB[n]);
+          CxgIndent := save;
+          CxgLine('}');
+        end
         else
         begin
           CxgLine('while (' + CxgExpr(CtNA[n]) + ')');
@@ -2627,9 +2641,29 @@ begin
         Inc(CxgLoopIdN);
         CxgLoopId := CxgLoopIdN;
         CxgLoopMark := CxgCleanN;
-        CxgLine('do');
-        CxgSub(CtNB[n]);
-        CxgLine('while (' + CxgExpr(CtNA[n]) + ');');
+        if CxgHasObjTemps(CtNA[n]) then
+        begin
+          { the condition's temporaries die after it is evaluated; continue
+            goes to the condition, not to the top }
+          CxgLine('for (;;) {');
+          save := CxgIndent;
+          CxgIndent := CxgIndent + '  ';
+          CxgContLabel := 'cxcont' + CtIntS(CxgLoopId);
+          CxgContMark := CxgCleanN;
+          CxgSub(CtNB[n]);
+          CxgLine(CxgContLabel + ':;');
+          CxgContLabel := '';
+          s := CxgCondText(CtNA[n]);
+          CxgLine('if (!(' + s + ')) break;');
+          CxgIndent := save;
+          CxgLine('}');
+        end
+        else
+        begin
+          CxgLine('do');
+          CxgSub(CtNB[n]);
+          CxgLine('while (' + CxgExpr(CtNA[n]) + ');');
+        end;
         CxgLoopMark := saveLoop;
         CxgLoopId := saveId;
         CxgContLabel := saveCont; CxgContMark := saveCMark;
@@ -2649,7 +2683,6 @@ begin
         CxgLoopId := CxgLoopIdN;
         CxgLoopMark := CxgCleanN;
         r := '';
-        if (CtNC[n] >= 0) and not ((CtNA[n] >= 0) and (CtNKind[CtNA[n]] = cnkDeclStmt)) then r := CxgExpr(CtNC[n]);
         if (CtNA[n] >= 0) and (CtNKind[CtNA[n]] = cnkDeclStmt) then
         begin
           { a declaration as the condition, declared afresh each round, as
@@ -2678,9 +2711,41 @@ begin
           CxgSub(CtNB[n]);
           CxgLine(CxgContLabel + ':;');
           CxgContLabel := '';
-          if CtNC[n] >= 0 then CxgLine(CxgExpr(CtNC[n]) + ';');
+          if CtNC[n] >= 0 then
+          begin
+            mk := CxgFTN;
+            CxgLine(CxgExpr(CtNC[n]) + ';');
+            CxgFlushTemps(mk);
+          end;
           CxgEmitCleanups(CxgLoopMark);
           CxgCleanN := CxgLoopMark;
+          CxgIndent := save2;
+          CxgLine('}');
+        end
+        else if CxgHasObjTemps(CtNA[n]) or CxgHasObjTemps(CtNC[n]) then
+        begin
+          { the condition and the step are full-expressions: their
+            temporaries die each round. In a C for header they were never
+            destroyed }
+          CxgLine('for (;;) {');
+          save2 := CxgIndent;
+          CxgIndent := CxgIndent + '  ';
+          if CtNA[n] >= 0 then
+          begin
+            s := CxgCondText(CtNA[n]);
+            CxgLine('if (!(' + s + ')) break;');
+          end;
+          CxgContLabel := 'cxcont' + CtIntS(CxgLoopId);
+          CxgContMark := CxgCleanN;
+          CxgSub(CtNB[n]);
+          CxgLine(CxgContLabel + ':;');
+          CxgContLabel := '';
+          if CtNC[n] >= 0 then
+          begin
+            mk := CxgFTN;
+            CxgLine(CxgExpr(CtNC[n]) + ';');
+            CxgFlushTemps(mk);
+          end;
           CxgIndent := save2;
           CxgLine('}');
         end
@@ -2688,6 +2753,7 @@ begin
         begin
           s := '';
           if CtNA[n] >= 0 then s := CxgExpr(CtNA[n]);
+          if CtNC[n] >= 0 then r := CxgExpr(CtNC[n]);
           CxgLine('for (; ' + s + '; ' + r + ')');
           CxgSub(CtNB[n]);
         end;
@@ -2712,7 +2778,17 @@ begin
         Inc(CxgLoopIdN);
         CxgLoopId := CxgLoopIdN;
         CxgLoopMark := CxgCleanN;
-        CxgLine('switch (' + CxgExpr(CtNA[n]) + ')');
+        { the condition's temporaries die before the cases run }
+        mk := CxgFTN;
+        s := CxgExpr(CtNA[n]);
+        if CxgFTN > mk then
+        begin
+          extra := CxgNewTemp(CtUnqual(CtNonRef(CtNType[CtNA[n]])));
+          CxgLine(extra + ' = ' + s + ';');
+          CxgFlushTemps(mk);
+          s := extra;
+        end;
+        CxgLine('switch (' + s + ')');
         CxgSub(CtNB[n]);
         CxgLoopMark := saveLoop;
         CxgLoopId := saveId;

@@ -1,9 +1,10 @@
 ---
 title: "C++17: a condition's class temporaries are never destroyed"
-status: backlog
-owner: unassigned
+status: done
+owner: claude-dupwt
 area: cxx17-frontend
 created: 2026-12-10
+summary: "FIXED 2026-12-11. if conditions were fixed earlier by CxgCondText (the value in a local, temporaries flushed); while, do, for (condition and step) and switch still emitted the expression in the C header, so its temporaries were never destroyed (a leak per iteration). Now a loop whose condition or step makes class temporaries is lowered to for (;;) { if (!cond) break; body; cxcontN: step; } (do: body, label, condition), and a switch stores its value in a temporary first, flushing the temporaries. test/cpp17/else_if_chain_flat.cpp prints its destructor count again (g++ and pxx: 5). Test test/cpp17/loop_condition_temporaries_destroyed.cpp (g++ and new: live=0 made=54, old: live=54)."
 ---
 
 # C++17: `if (Guard (x).is (2))` never runs `~Guard`

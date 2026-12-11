@@ -46,8 +46,8 @@ int main ()
   std::printf ("%ld %d %d %d\n", sum, chain (0), chain (799), chain (800));
   std::printf ("%d %d %d %d %d %d\n", mixed (1, ""), mixed (2, ""), mixed (3, "three"),
                mixed (4, ""), mixed (5, ""), mixed (6, ""));
-  // dtors is not printed: a condition's temporaries are not destroyed yet
+  // every Guard made in a condition is destroyed
   // (bug-cpp17-condition-temporaries-are-never-destroyed)
-  (void) dtors;
+  std::printf ("%d\n", dtors);
   return 0;
 }
