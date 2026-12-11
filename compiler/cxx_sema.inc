@@ -44,6 +44,7 @@ procedure CxsInitListTo(n, t: Integer); forward;
 function CxsListCtor(cls: Integer): Integer; forward;
 function CxsInit(d, st, i, tok: Integer): Integer; forward;
 procedure CxsConvertArg(n, pt, kind, udecl: Integer); forward;
+procedure CxsDefaults(n, f, have: Integer); forward;
 function CxsConstructNode(tok, cls, args: Integer; direct: Boolean): Integer; forward;
 function CxgNeedsCtor(cls: Integer; depth: Integer): Boolean; forward;   { cxx_emit.inc }
 
@@ -1658,6 +1659,11 @@ begin
     CtNType[n] := CtTyClass(cls);
     CtNCat[n] := ccPrvalue;
     CxsConvert(args, CtListAt(CxoParams(udecl), 0));
+    { the converting constructor's remaining parameters take their
+      defaults: `x / 2` through gcc's `sreal (int64_t sig, int exp = 0)`
+      passed no exp at all, so the callee read a stack word (an
+      ASLR-dependent zero divisor in ipa-fnsummary) }
+    if CtListLen(CxoParams(udecl)) > 1 then CxsDefaults(n, udecl, 1);
     CxsConvert(n, pt);
     Exit;
   end;
