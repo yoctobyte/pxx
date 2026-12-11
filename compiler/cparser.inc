@@ -20247,6 +20247,13 @@ begin
   end;
   if TargetArch = TARGET_XTENSA then Exit;
   if (TargetArch = TARGET_RISCV32) and EspBareBoot then Exit;
+  { -nostdinc (and freestanding): CPullCrtlForPrototypes pulls no crtl, so
+    no __pxx_set_environ; the `environ` the headers declare is the system
+    libc's, which its own startup fills. Same exit as the pull, so the
+    init thunk and the sweep agree (gcc's libiberty and libbacktrace
+    against glibc headers: `#define _GNU_SOURCE` + <errno.h> named
+    program_invocation_name and stopped the compile). }
+  if NoStdInc or FreestandingMode then Exit;
   { --shared-runtime: environ lives in the runtime object, whose own init
     thunk fills it once; this unit only references it. }
   if SharedRuntime and EmitObjMode then Exit;

@@ -20210,6 +20210,11 @@ test-core: $(COMPILER)
 	nm $(TESTTMP)/c_nostdinc_nosynth.o | grep -q ' U htonl$$'
 	./$(COMPILER) --emit-obj --freestanding -Itest/include_kernel_trap test/c_nostdinc_no_header_synthesis.c $(TESTTMP)/c_fs_nosynth.o > /dev/null
 	nm $(TESTTMP)/c_fs_nosynth.o | grep -q ' U htonl$$'
+	# -nostdinc: `environ` and program_invocation_short_name are the system
+	# libc's (no crtl pulled, so no init-thunk environ setup), gcc-linked.
+	./$(COMPILER) --emit-obj -nostdinc test/c_nostdinc_environ_is_libcs.c $(TESTTMP)/c_nostdinc_environ.o > /dev/null
+	gcc test/c_nostdinc_environ_is_libcs_host.c $(TESTTMP)/c_nostdinc_environ.o -o $(TESTTMP)/c_nostdinc_environ
+	tools/expect_same.sh c_nostdinc_environ_is_libcs "$$($(TESTTMP)/c_nostdinc_environ)" "1 1"
 	# --emit-obj --freestanding (Nilix): no .init_array/.fini_array, no crtl body
 	# pulled in by a libc header except stdarg's helpers, a .bss without the
 	# signal alternate stack. va_arg is run through a gcc-linked driver.
