@@ -58,6 +58,12 @@ begin
 end;
 
 var
+  { set while a variable of static storage duration is initialized: a
+    std::initializer_list made there gets a backing array of static
+    storage too ([dcl.init.list]/6: the array lives as long as the list
+    object; gcc cp/parser.cc's `static auto alist = { "noreturn", ... }`
+    pointed into the stack after the first call) }
+  CxsListStatic: Boolean = False;
   CxsWork: array of Integer;   { functions/variables to analyse }
   CxsWorkN: Integer = 0;
   CxsInhMemo: array of Integer;  { per class: its inherited constructors (a list), -2 not yet made }
@@ -3525,6 +3531,7 @@ begin
     CtNKid[arr] := CtNKid[n];
     CtNType[arr] := CtTyArray(CtUnqual(e), cnt);
     CtNCat[arr] := ccPrvalue;
+    if CxsListStatic then CtNStr[arr] := 'static';
     ptr := CtNode(cnkCast, CtNTok[n]);
     CxsSetDone(ptr);
     CtNIVal[ptr] := cxcImplicit;
@@ -4051,7 +4058,22 @@ begin
   end;
 end;
 
+function CxsInitBody(d, st, i, tok: Integer): Integer; forward;
+
 function CxsInit(d, st, i, tok: Integer): Integer;
+var save: Boolean; sk: Integer;
+begin
+  save := CxsListStatic;
+  sk := -1;
+  if CtDScope[d] >= 0 then sk := CtSKind[CtDScope[d]];
+  { st 2/3 are member initializers: the member lives in its object }
+  CxsListStatic := (st < 2) and (CtDKind[d] <> cdkParam) and
+    (((CtDFlags[d] and cdfStatic) <> 0) or ((sk <> cskBlock) and (sk <> cskFunc)));
+  Result := CxsInitBody(d, st, i, tok);
+  CxsListStatic := save;
+end;
+
+function CxsInitBody(d, st, i, tok: Integer): Integer;
 var t, cls, k, ns, tm: Integer;
     lics: TCxoIcs;
 begin

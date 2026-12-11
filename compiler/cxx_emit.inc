@@ -34,6 +34,7 @@ var
   CxgLoopMark: Integer = -1;         { cleanup depth at the innermost loop/switch }
   CxgLoopId: Integer = 0;            { identity of the innermost loop/switch (0 = none); for EH }
   CxgLoopIdN: Integer = 0;
+  CxgIlaDone: AnsiString = '';   { the static initializer_list backing arrays declared }
   { a for loop whose condition declares a variable runs its step in the
     body, where that variable is in scope: `continue` there jumps to this
     label (cleaning down to CxgContMark, the body's own locals), not to the
@@ -842,6 +843,7 @@ function CxgLambdaInto(n: Integer; const addr: AnsiString): AnsiString; forward;
 function CxgLambdaConv(d: Integer): Boolean; forward;   { a capture-less closure's conversion to a function pointer }
 
 function CxgCondArmsInto(x: Integer; const addr: AnsiString; var s: AnsiString): Boolean; forward;
+function CxgStaticListArray(n, t: Integer): AnsiString; forward;
 
 function CxgInitInto(e: Integer; const addr: AnsiString; var s: AnsiString): Boolean;
 var x: Integer;
@@ -899,6 +901,37 @@ begin
   sc := sc + CxgArmTempDtors(mark);
   s := '(' + cs + ' ? (void)(' + sb + ') : (void)(' + sc + '))';
   Result := True;
+end;
+
+{ an initializer_list's backing array for a variable of static storage
+  (CxsListStatic): a static array, each element built into its slot (a
+  class element constructed in place, not copied bitwise from a
+  temporary), the expression its address }
+function CxgStaticListArray(n, t: Integer): AnsiString;
+var name, s, a: AnsiString; k, idx: Integer;
+begin
+  name := 'cxila' + CtIntS(n);
+  if Pos(' ' + name + ' ', CxgIlaDone) = 0 then
+  begin
+    CxgIlaDone := CxgIlaDone + ' ' + name + ' ';
+    AppendString(CxgGlobals, 'static ' + CxgDeclarator(t, name) + ';' + #10);
+  end;
+  Result := '(';
+  idx := 0;
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    a := '&' + name + '[' + CtIntS(idx) + ']';
+    if (CtNKind[k] <> cnkInitList) and CxgInitInto(k, a, s) then
+      Result := Result + '(void)(' + s + '), '
+    else if CtNKind[k] = cnkInitList then
+      Result := Result + '__builtin_memcpy(' + a + ', &' + CxgExpr(k) + ', sizeof ' + name + '[0]), '
+    else
+      Result := Result + name + '[' + CtIntS(idx) + '] = ' + CxgExpr(k) + ', ';
+    Inc(idx);
+    k := CtNNext[k];
+  end;
+  Result := Result + name + ')';
 end;
 
 { ---------------------------------------------------------------- functions }
@@ -2055,8 +2088,13 @@ begin
         { a nested list is a brace-enclosed initializer of the element, not
           a compound literal: an array member cannot be initialized from an
           array expression }
-        s := CxgInitElems(n);
-        Result := '((' + CxgDeclarator(t, '') + '){' + s + '})';
+        if CtNStr[n] = 'static' then
+          Result := CxgStaticListArray(n, t)
+        else
+        begin
+          s := CxgInitElems(n);
+          Result := '((' + CxgDeclarator(t, '') + '){' + s + '})';
+        end;
       end;
     cnkTypeid: Result := CxgTypeid(n);
     cnkStmtExpr: Result := CxgStmtExpr(n);
@@ -4464,7 +4502,7 @@ end;
 function CxgEmit: AnsiString;
 var d, w, j, k: Integer; part: AnsiString;
 begin
-  CxgTypes := ''; CxgProtos := ''; CxgGlobals := ''; CxgFuncs := ''; CxgFwd := '';
+  CxgTypes := ''; CxgProtos := ''; CxgGlobals := ''; CxgFuncs := ''; CxgFwd := ''; CxgIlaDone := '';
   CxgInits := '';
   CxgInitN := 0;
   CxgProtoN := 0;
