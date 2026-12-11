@@ -206,7 +206,25 @@ On master 844a1c4a56 all 322 compile:
   without `--threadsafe`; with it they compile. The recipe passes
   --threadsafe for the host tools (a configuration choice, not a gap).
 
-Next: link the host tools from these objects. Each object carries the pxx
-runtime (md5.o: 208 KB of code), so the link needs --private-runtime or
---shared-runtime, as the modules did. Then compare grub-mkimage's images with
-the gcc-built tool's, byte for byte.
+The host tools then LINK from pxx objects, with GRUB's own make and a plain
+gcc link, as busybox --separate does: swapobjs.py with
+SWAP_ARGS="--threadsafe -include predefh.h" over host-x86_64-efi.log put
+458 of 458 pxx objects into a copy of the build tree
+(/data/tmp/pxx2-grub/build-pxxhost-efi); make relinks all 20 tools
+(CCLOG must be set for the cclog.sh wrapper).
+
+They match the gcc-built tools (tools/hostcmp.sh, same inputs to both):
+- grub-mkimage -O x86_64-efi with 10 modules: the 577536-byte image is
+  byte-identical; a second image (normal halt reboot) too.
+- grub-script-check on a good and a broken script, grub-editenv
+  create/set/list and the env block's bytes, grub-mkrelpath,
+  grub-menulst2cfg, grub-mkpasswd-pbkdf2 (output length; the salt is
+  random), grub-file --is-x86_64-efi, grub-fstest ls on an ext2 image,
+  grub-mkimage --help: all identical.
+
+grub-mkstandalone -O x86_64-efi (normal, ls, a grub.cfg) is byte-identical too:
+4243456 bytes, module tar included. A boot adds nothing while the images
+are the same bytes as gcc's.
+
+Left: grub-mkrescue (both builds stop at /usr/local/share/grub/unicode.pf2,
+which only make install provides) and the i386-pc host build.
