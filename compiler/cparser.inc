@@ -4605,7 +4605,11 @@ begin
         a field. The element's record is the pointee shape's (CPAElemRec).
         No arm here was REC_NONE and `->f` read offset 0.
         bug-c-a-pointer-to-a-pointer-to-an-array-typedef-of-pointers-loses-its-record }
-      Result := CPAElemRec;
+      Result := CPAElemRec
+    else if ASTKind[baseNode] = AN_BINOP then
+      { `(q[a])[i].f`: an index over a decayed row, whose binop carries the
+        element record. bug-c-a-parenthesized-row-of-a-2d-struct-array-uses-the-slot-stride }
+      Result := ASTSOffset[baseNode];
   end
   else if ASTKind[node] = AN_BINOP then
     Result := ASTSOffset[node]      { pointer-arith binop carries the elem rec }
@@ -7723,7 +7727,13 @@ begin
             what IRPointerStride already read.
             refactor-c-the-partial-index-sentinel-should-not-be-a-type-tag }
           flatNode := BuildFlatNDIndex(nIdx);
-          rowStride := TypeSlotSize(Syms[ASTIVal[node]].ElemType);
+          { a STRUCT element is RecSize bytes, not one 8-byte slot: `(q[a])[i].y`
+            on `struct p { long x, y; } q[2][2]` stepped 8 per row element and
+            read q[0][1] for q[1][1]. The C++ emitter writes every 2-D struct
+            array access this way (cc1plus' ovl_op_info[2][N]).
+            bug-c-a-parenthesized-row-of-a-2d-struct-array-uses-the-slot-stride }
+          if Syms[ASTIVal[node]].ElemType = tyRecord then rowStride := RecSize(Syms[ASTIVal[node]].ElemRecName)
+          else rowStride := TypeSlotSize(Syms[ASTIVal[node]].ElemType);
           for ndi := nIdx to NDInfoNDims - 1 do rowStride := rowStride * NDInfoSpan[ndi];
           strideLit := AllocNode(AN_INT_LIT); ASTIVal[strideLit] := rowStride; ASTTk[strideLit] := Ord(tyInt64);
           mulNode := AllocNode(AN_BINOP); ASTIVal[mulNode] := Ord(tkStar);
@@ -7743,6 +7753,10 @@ begin
             ASTSLen[inode] := rowStride div NDInfoSpan[nIdx]
           else
             ASTSLen[inode] := rowStride;
+          { the element record, for `(q[a])[i].f` (ResolveNodeRec reads a
+            pointer-arith binop's ASTSOffset) }
+          if Syms[ASTIVal[node]].ElemType = tyRecord then
+            ASTSOffset[inode] := Syms[ASTIVal[node]].ElemRecName;
           { how many of the base's dims this row has spent, so `&m[1]` can
             say what it points at (CAddrOfArrayShape) }
           ASTNDRowSubs[inode] := nIdx;
