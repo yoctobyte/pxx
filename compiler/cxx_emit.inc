@@ -2460,12 +2460,39 @@ begin
         Inc(CxgLoopIdN);
         CxgLoopId := CxgLoopIdN;
         CxgLoopMark := CxgCleanN;
-        s := '';
-        if CtNA[n] >= 0 then s := CxgExpr(CtNA[n]);
         r := '';
         if CtNC[n] >= 0 then r := CxgExpr(CtNC[n]);
-        CxgLine('for (; ' + s + '; ' + r + ')');
-        CxgSub(CtNB[n]);
+        if (CtNA[n] >= 0) and (CtNKind[CtNA[n]] = cnkDeclStmt) then
+        begin
+          { a declaration as the condition, declared afresh each round, as
+            the while loop's (gcc cp/module.cc's trees_in::tree_list:
+            `for (tree *chain = &res; tree value = tree_node (); chain =
+            &TREE_CHAIN (*chain))`) }
+          CxgLine('for (; ; ' + r + ') {');
+          save2 := CxgIndent;
+          CxgIndent := CxgIndent + '  ';
+          CxgLoopMark := CxgCleanN;
+          s := CxgCondText(CtNA[n]);
+          { a class-typed condition variable is destroyed on the way out too }
+          CxgLine('if (!(' + s + ')) {');
+          CxgIndent := CxgIndent + '  ';
+          CxgEmitCleanups(CxgLoopMark);
+          CxgLine('break;');
+          CxgIndent := Copy(CxgIndent, 3, Length(CxgIndent));
+          CxgLine('}');
+          CxgSub(CtNB[n]);
+          CxgEmitCleanups(CxgLoopMark);
+          CxgCleanN := CxgLoopMark;
+          CxgIndent := save2;
+          CxgLine('}');
+        end
+        else
+        begin
+          s := '';
+          if CtNA[n] >= 0 then s := CxgExpr(CtNA[n]);
+          CxgLine('for (; ' + s + '; ' + r + ')');
+          CxgSub(CtNB[n]);
+        end;
         CxgLoopMark := saveLoop;
         CxgLoopId := saveId;
         CxgEmitCleanups(mark);
