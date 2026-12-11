@@ -4024,7 +4024,7 @@ begin
 end;
 
 function CxsInit(d, st, i, tok: Integer): Integer;
-var t, cls, k: Integer;
+var t, cls, k, ns, tm: Integer;
     lics: TCxoIcs;
 begin
   Result := i;
@@ -4066,6 +4066,32 @@ begin
       end;
       CtDType[d] := t;
       st := 1;
+    end
+    else if (CtNKid[i] >= 0) and (CtNType[i] < 0) and not CtIsRef(t) then
+    begin
+      { `auto l = {1, 2, 3}`: std::initializer_list<E>, E from the first
+        element ([dcl.type.auto.deduct]; gcc cp/parser.cc's
+        `static auto alist = { "noreturn", ... }`), as the range-for's
+        `for (auto x : {a, b})` does }
+      ns := CtLookupHere(CtGlobal, 'std');
+      tm := -1;
+      if (ns >= 0) and (CtDInner[ns] >= 0) then tm := CtLookupHere(CtDInner[ns], 'initializer_list');
+      if (tm >= 0) and (CtDKind[tm] = cdkTemplate) then
+      begin
+        k := CtNKid[i];
+        CxsExpr(k);
+        CxsDecay(k);
+        k := CtUnqual(CtNonRef(CtNType[k]));
+        k := CxtInstantiateClass(tm, CtListFrom([CtArg(1, k, -1, -1, 0)], 1));
+        if k >= 0 then
+        begin
+          t := CtTyCv(CtTyClass(k), CtTCv[t]);
+          CtDType[d] := t;
+          CxsMakeInitList(i, CtTyClass(k));
+          Result := i;
+          Exit;
+        end;
+      end;
     end;
   end;
   if t < 0 then Exit;
@@ -4082,6 +4108,15 @@ begin
     Result := i;
     CxsExpr(i);
     CxsConvert(i, t);
+    Exit;
+  end;
+  { `std::initializer_list<int> m = {4, 5}`, `auto l = {1, 2}`: the list is
+    the initializer_list itself ([dcl.init.list]/3.6), not an argument list
+    for its constructors (gcc cp/parser.cc's `static auto alist = {...}`) }
+  if (cls >= 0) and (i >= 0) and (CtNKind[i] = cnkInitList) and (CtNType[i] < 0) and
+     (CxsInitListElem(CtUnqual(t)) >= 0) then
+  begin
+    CxsInitListTo(i, CtUnqual(t));
     Exit;
   end;
   if cls >= 0 then

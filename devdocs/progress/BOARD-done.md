@@ -1106,6 +1106,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-anonymous-union-members-and-parenthesized-callee | C | 50 | bug |  | — |
 | bug-c-cxx17-auto-under-pointers | A | 50 | bug | C++17: auto under more than one pointer | — |
 | bug-c-cxx17-base-implicit-assign-and-const-param-mangling | A | 50 | bug | C++17: std::list (e2e list_deque) | — |
+| bug-c-cxx17-base-injected-class-name-without-ctor | A | 50 | bug |  | — |
 | bug-c-cxx17-bitfield-after-pod-base-reuses-tail-padding | A | 50 | bug | C++17: sizeof(D) is 4, g++ says 8 | — |
 | bug-c-cxx17-bitfields-sharing-a-byte-dropped | A | 50 | bug | C++17: `unsigned m_alloc : 31; unsigned m_using_auto_storage : 1;` | — |
 | bug-c-cxx17-braced-default-argument-and-inline-namespace-adl | A | 50 | bug | C++17: `T p = {}` default arguments; inline namespaces in ADL | — |
@@ -1136,6 +1137,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-friend-template-in-class-template | A | 50 | bug | C++17: the deque iterator's mixed-constness operator- | — |
 | bug-c-cxx17-function-explicit-instantiations-became-plain-overloads | C | 50 | bug |  | — |
 | bug-c-cxx17-function-template-names-itself-in-body | A | 50 | bug | C++17: `f<T> (x)` inside f's own body | — |
+| bug-c-cxx17-function-type-by-value-class-defined-first | A | 50 | bug |  | — |
 | bug-c-cxx17-functional-casts-and-braced-temporaries | C | 50 | bug |  | — |
 | bug-c-cxx17-gcc-generator-blockers | A | 50 | bug |  | — |
 | bug-c-cxx17-gcc-leading-colon-ctor-and-qualifier-lookup | A | 50 | bug | C++17: two qualified-name quirks from gcc's sources | — |
@@ -1185,6 +1187,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-reference-binding-through-conversion-function | A | 50 | bug | C++17: [dcl.init.ref]/5.1.2 binding through `operator T &()` | — |
 | bug-c-cxx17-reference-casts-and-downcasts-did-not-adjust | A | 50 | bug | C++17: casts between a class and a base not at offset 0 | — |
 | bug-c-cxx17-self-referential-macro-and-glibc-stdout | C | 50 | bug |  | — |
+| bug-c-cxx17-sizeof-functional-cast-operand | A | 50 | bug |  | — |
 | bug-c-cxx17-sizeof-pack-in-sfinae-condition | A | 50 | bug | C++17: `__enable_if_t<(__i >= sizeof...(_Types))>` | — |
 | bug-c-cxx17-sizeof-template-instance-in-array-bound | A | 50 | bug | C++17: `unsigned char m_data[sizeof (T) * N]` with T a template-id | — |
 | bug-c-cxx17-static-cast-to-rvalue-reference-of-a-scalar | A | 50 | bug | C++17: static_cast<T&&>(t) of a scalar is the same object | — |
@@ -1192,6 +1195,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-static-initializers-reading-globals-and-cast-folding | C | 50 | bug |  | — |
 | bug-c-cxx17-static-member-call-in-lambda-wants-this | A | 50 | bug | C++17: `R::cmp (a, b)` in `[] (...) { ... }` inside a member function | — |
 | bug-c-cxx17-static-member-inits-after-main-and-alias-qualifiers | C | 50 | bug |  | — |
+| bug-c-cxx17-structured-bindings-to-data-members | A | 50 | bug |  | — |
 | bug-c-cxx17-subscript-with-class-index | A | 50 | bug |  | — |
 | bug-c-cxx17-tag-hidden-by-variable | A | 50 | bug | C++17: [basic.scope.hiding]/2, a variable hides a tag | — |
 | bug-c-cxx17-template-body-local-class-if-constexpr | A | 50 | bug | C++17: template bodies (vector's _Guard_elts, basic_string's _Guard) | — |
