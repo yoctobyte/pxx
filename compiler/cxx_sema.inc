@@ -1855,7 +1855,13 @@ begin
       CtNType[n] := CtUnqual(t);
       CtNCat[n] := ccPrvalue;
       CtNDecl[n] := -1;
-      if CxsHasUserCtor(cls) then
+      { with no user copy or move constructor the implicit one copies, as
+        CxsConstructNode does for direct-initialization: resolving among
+        the user constructors alone let a constructor template win
+        (generic_wide_int's template <T> (const T &) for std::swap's
+        _Tp __tmp = std::move (__a), which read the uninitialized len of a
+        default-constructed wide_int: pxx-built cc1 crashed in ifcombine) }
+      if CxsHasUserCtor(cls) and ((CxsCopyCtor(cls) >= 0) or (CxsMoveCtor(cls) >= 0)) then
         CtNDecl[n] := CxoResolve(CxsCtorSet(cls), CtListFrom([args], 1), -1, -1, CxsScope);
       CtNDecl[n] := CxsInheritChosen(cls, CtNDecl[n]);
       if CtNDecl[n] >= 0 then
