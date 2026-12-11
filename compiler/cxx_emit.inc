@@ -4253,11 +4253,15 @@ begin
     begin
       { C has no array assignment (`vals = (int [3]){f (), 2, 3};` kept
         nothing): build it in a local, which may have such an initializer,
-        and copy the bytes }
+        and copy the bytes. The count is the DESTINATION'''s size: it is the
+        object being written. The C stage sized the local from the commas inside
+        its parenthesised `(ctor (&t, (v = 1, &v)), t)` elements, so
+        sizeof (cxarr) overran gcc'''s mode_size and zeroed mode_precision
+        behind it }
       ini := CxgExpr(i);
       if CtNKind[i] = cnkInitList then ini := Copy(ini, Pos('{', ini), Length(ini) - Pos('{', ini));
       CxgLine(CxgDeclarator(CtUnqual(t), 'cxarr') + ' = ' + ini + ';');
-      CxgLine('for (unsigned long cxi = 0; cxi < sizeof (cxarr); cxi++) ((char *)&' + nm +
+      CxgLine('for (unsigned long cxi = 0; cxi < sizeof (' + nm + '); cxi++) ((char *)&' + nm +
               ')[cxi] = ((char *)&cxarr)[cxi];');
     end
     else CxgLine(nm + ' = ' + CxgExpr(i) + ';');
