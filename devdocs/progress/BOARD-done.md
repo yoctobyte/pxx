@@ -1141,6 +1141,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-gcc-leading-colon-ctor-and-qualifier-lookup | A | 50 | bug | C++17: two qualified-name quirks from gcc's sources | — |
 | bug-c-cxx17-gcc-statement-elaborated-and-null-quirks | A | 50 | bug | C++17: four parser quirks from gcc's sources | — |
 | bug-c-cxx17-global-defined-without-initializer | A | 50 | bug | C++17: `FILE *asm_out_file;` was not emitted | — |
+| bug-c-cxx17-global-init-in-definition-order | A | 50 | bug |  | — |
 | bug-c-cxx17-global-tables-array-assignment-and-casts | A | 50 | bug | C++17: insn-output.cc's tables | — |
 | bug-c-cxx17-goto-labels-and-extern-array-of-unknown-bound | A | 50 | bug | C++17: goto, and `extern struct prime_ent const prime_tab[]` | — |
 | bug-c-cxx17-header-declared-definitions-not-emitted | A | 50 | bug | C++17: header-declared, main-file-defined functions were dropped | — |
@@ -1191,6 +1192,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-static-initializers-reading-globals-and-cast-folding | C | 50 | bug |  | — |
 | bug-c-cxx17-static-member-call-in-lambda-wants-this | A | 50 | bug | C++17: `R::cmp (a, b)` in `[] (...) { ... }` inside a member function | — |
 | bug-c-cxx17-static-member-inits-after-main-and-alias-qualifiers | C | 50 | bug |  | — |
+| bug-c-cxx17-subscript-with-class-index | A | 50 | bug |  | — |
 | bug-c-cxx17-tag-hidden-by-variable | A | 50 | bug | C++17: [basic.scope.hiding]/2, a variable hides a tag | — |
 | bug-c-cxx17-template-body-local-class-if-constexpr | A | 50 | bug | C++17: template bodies (vector's _Guard_elts, basic_string's _Guard) | — |
 | bug-c-cxx17-template-conversion-function-and-xvalue-copy-init | A | 50 | bug | C++17: two cc1 link causes | — |

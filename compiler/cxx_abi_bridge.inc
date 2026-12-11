@@ -753,6 +753,10 @@ begin
   CxbErr := '';
   if (variant = '') and (CtDMangled[d] <> '') then begin Result := CtDMangled[d]; Exit; end;
   fl := CtDFlags[d];
+  { [dcl.link]/5: C language linkage is ignored for class members (libcpp's
+    internal.h is extern "C" { }; _cpp_trigraph_map_s's constructor got
+    the bare name for C1 and C2, and C1's call of C2 called itself) }
+  if (CtDScope[d] >= 0) and (CtSKind[CtDScope[d]] = cskClass) then fl := fl and not cdfExternC;
   if ((fl and cdfExternC) <> 0) or ((CtDKind[d] = cdkFunc) and (CtDName[d] = 'main')
      and (CxbScopeName(CtDScope[d]) < 0)) then begin
     Result := CtDName[d]; CtDMangled[d] := Result; Exit;

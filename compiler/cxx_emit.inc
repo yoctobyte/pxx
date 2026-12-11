@@ -107,7 +107,9 @@ end;
 
 function CxgIsCLinkage(d: Integer): Boolean;
 begin
-  Result := ((CtDFlags[d] and cdfExternC) <> 0) or
+  { a class member has C++ linkage even in an extern "C" block ([dcl.link]/5) }
+  Result := (((CtDFlags[d] and cdfExternC) <> 0) and
+             not ((CtDScope[d] >= 0) and (CtSKind[CtDScope[d]] = cskClass))) or
             ((CtDName[d] = 'main') and (CtDScope[d] = CtGlobal));
 end;
 
