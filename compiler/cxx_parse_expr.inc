@@ -848,7 +848,7 @@ begin
     begin
       save := CpP;
       CpNext;
-      if CpStartsType then
+      if CpStartsType and not CpFunctionalCastAhead then
       begin
         CtNType2[n] := CpParseTypeId;
         CpExpect(')');

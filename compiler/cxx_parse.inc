@@ -1212,6 +1212,34 @@ begin
   Result := CpDeclIsType(d) and not CpTagHidden(d);
 end;
 
+{ at a type in sizeof/alignof ( ... ): `T (X ...)` where X cannot begin a
+  parameter declaration is a functional cast, so the operand is an
+  expression. libcody'''s Assert, `sizeof (bool (!w.empty ()))` and
+  `sizeof (bool (w.size () == 0))`, read as a function type and stopped
+  cc1plus'''s libcody. Only a type of names and `::` is looked through. }
+function CpFunctionalCastAhead: Boolean;
+var k: Integer; s: AnsiString; save: Integer;
+begin
+  Result := False;
+  k := 0;
+  if CpPeek(k) = '::' then Inc(k);
+  while True do
+  begin
+    s := CpPeek(k);
+    if (s = '') or not ((s[1] in ['A'..'Z', 'a'..'z', '_'])) then Exit;
+    Inc(k);
+    if CpPeek(k) = '::' then Inc(k) else Break;
+  end;
+  if CpPeek(k) <> '(' then Exit;
+  s := CpPeek(k + 1);
+  if (s = ')') or (s = '*') or (s = '&') or (s = '&&') or (s = '...') or (s = '[') or (s = '^') then Exit;
+  { a type name after the paren is a parameter list (`bool (int)`) }
+  save := CpP;
+  while k >= 0 do begin CpNext; Dec(k); end;
+  Result := not CpStartsType;
+  CpRestore(save);
+end;
+
 { gcc's type-yielding builtins }
 function CpIsTypeTrait(const s: AnsiString): Boolean;
 begin
