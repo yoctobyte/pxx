@@ -841,8 +841,10 @@ function CxgLambda(n: Integer): AnsiString; forward;
 function CxgLambdaInto(n: Integer; const addr: AnsiString): AnsiString; forward;
 function CxgLambdaConv(d: Integer): Boolean; forward;   { a capture-less closure's conversion to a function pointer }
 
+function CxgCondArmsInto(x: Integer; const addr: AnsiString; var s: AnsiString): Boolean; forward;
+
 function CxgInitInto(e: Integer; const addr: AnsiString; var s: AnsiString): Boolean;
-var x: Integer; sb, sc: AnsiString;
+var x: Integer;
 begin
   Result := True;
   x := CxgStripSame(e);
@@ -853,10 +855,50 @@ begin
     temporary and copied bitwise, a std::string kept its short-string
     pointer into the temporary (libcody's `words.size () == 2 ? words[1]
     : u8"malformed error response"`: free(): invalid size) }
-  else if (CtNKind[x] = cnkCond) and (CtNCat[x] = ccPrvalue) and
-          CxgInitInto(CtNB[x], addr, sb) and CxgInitInto(CtNC[x], addr, sc) then
-    s := '(' + CxgExpr(CtNA[x]) + ' ? (void)(' + sb + ') : (void)(' + sc + '))'
+  else if (CtNKind[x] = cnkCond) and (CtNCat[x] = ccPrvalue) and CxgCondArmsInto(x, addr, s) then
   else Result := False;
+end;
+
+{ class prvalue e built in a temporary of the full-expression (destroyed at
+  its end); s is a C expression naming that object }
+function CxgObjTempInto(e: Integer; var s: AnsiString): Boolean;
+var tmp, init: AnsiString; mark: Integer;
+begin
+  mark := CxgFTN;
+  tmp := CxgObjTemp(CtUnqual(CtNType[e]));
+  Result := CxgInitInto(e, '&' + tmp, init);
+  if Result then s := '(' + init + ', ' + tmp + ')'
+  else CxgFTN := mark;
+end;
+
+{ the destructor calls, as a C comma list, of the temporaries made since
+  mark; they leave the full-expression list }
+function CxgArmTempDtors(mark: Integer): AnsiString;
+var i: Integer;
+begin
+  Result := '';
+  for i := CxgFTN - 1 downto mark do
+    Result := Result + ', ' + CxgDtorCall(CxgFTC[i], '&' + CxgFT[i]);
+  if CxgFTN > mark then CxgFTN := mark;
+end;
+
+{ c ? B : C, each branch constructed at addr. Only the branch taken makes
+  its temporaries, so each destroys its own before the ?: ends (gcc
+  tree_nonzero_bits: `neg_p (s) ? rshift (n, -s) : lshift (n, s)` destroyed
+  the -s it never made, a double free in pxx-built cc1) }
+function CxgCondArmsInto(x: Integer; const addr: AnsiString; var s: AnsiString): Boolean;
+var mark0, mark: Integer; cs, sb, sc: AnsiString;
+begin
+  Result := False;
+  mark0 := CxgFTN;
+  cs := CxgExpr(CtNA[x]);
+  mark := CxgFTN;
+  if not CxgInitInto(CtNB[x], addr, sb) then begin CxgFTN := mark0; Exit; end;
+  sb := sb + CxgArmTempDtors(mark);
+  if not CxgInitInto(CtNC[x], addr, sc) then begin CxgFTN := mark0; Exit; end;
+  sc := sc + CxgArmTempDtors(mark);
+  s := '(' + cs + ' ? (void)(' + sb + ') : (void)(' + sc + '))';
+  Result := True;
 end;
 
 { ---------------------------------------------------------------- functions }
@@ -1887,6 +1929,13 @@ begin
           (crashed a trailing-return-type test, see backlog ticket) }
         else if (CtNKind[CtNA[n]] = cnkUnary) and (CtNOp[CtNA[n]] = '*') then
           Result := '(' + CxgExpr(CtNA[CtNA[n]]) + ')->' + CtNStr[n]
+        { a member of a class prvalue that needs destroying: the object is
+          a temporary of the full-expression, destroyed at its end. As a bare
+          value its slot was never destroyed (gcc tree_nonzero_bits:
+          `wi::bit_and (a, b) == 0` leaked a wide_int per call) }
+        else if (CtNCat[CtNA[n]] = ccPrvalue) and (cls >= 0) and CxgNeedsDtor(cls, 0) and
+                CxgObjTempInto(CtNA[n], s) then
+          Result := '(' + s + ').' + CtNStr[n]
         else
           Result := '(' + CxgExpr(CtNA[n]) + ').' + CtNStr[n];
         if (d >= 0) and (CtDKind[d] = cdkField) and CtIsRef(CtDType[d]) then Result := '(*' + Result + ')';
@@ -2238,7 +2287,7 @@ begin
 end;
 
 function CxgCondText(n: Integer): AnsiString;
-var k: Integer;
+var k, mark: Integer; tmp: AnsiString;
 begin
   if CtNKind[n] = cnkDeclStmt then
   begin
@@ -2249,7 +2298,19 @@ begin
     Result := CxgLocalName(CtNDecl[k]);
     Exit;
   end;
+  { the condition is a full-expression: its temporaries die before the
+    branch runs. Left on the list, a branch that returned skipped their
+    destructors (gcc tree_nonzero_bits: if (wi::bit_and (a, b) == 0)
+    return ...; leaked a wide_int) }
+  mark := CxgFTN;
   Result := CxgExpr(n);
+  if CxgFTN > mark then
+  begin
+    tmp := CxgNewTemp(CtTBuiltin[ctbBool]);
+    CxgLine(tmp + ' = (' + Result + ') != 0;');
+    CxgFlushTemps(mark);
+    Result := tmp;
+  end;
 end;
 
 { does expression n make class temporaries (a call or construct of a class) }
