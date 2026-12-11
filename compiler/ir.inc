@@ -1401,6 +1401,7 @@ function IRMaterializeIntfCast(node: Integer; doTrap: Boolean): Integer; forward
 function IRLowerBitFieldRead(fieldNode: Integer; storageAddr: Integer; storageTk: TTypeKind): Integer; forward;
 function IRLowerBitFieldStore(fieldNode, rhsValue: Integer; storageTk: TTypeKind): Integer; forward;
 function IRAddrMayCall(n, depth: Integer): Boolean; forward;
+function CASTMayWriteMemory(n, depth: Integer): Boolean; forward;
 { FORWARD BECAUSE FPC IS SINGLE-PASS AND PXX PRESCANS. Defined near the bottom
   of this file beside IRFrozenKindOfAddr, but the prefix-width call sites are in
   the lowering above it -- `make compiler/pascal26` and --tier quick are both
@@ -12756,6 +12757,7 @@ var foaSym, foaSave: Integer;
     seqBase, seqCur: Integer;       { iterative AN_SEQ spine walk — see the arm }
     spineN: Integer;            { spine table growth — see the arm }
     pcBase: Integer;                { pending by-value interface temps at statement start }
+    bfTmp: Integer;                 { bit-field store: a right-hand side pinned before the RMW }
     spillTk: TTypeKind;             { open-array copy-out result spill — PendOAWBSpillTk }
     ecSym: Integer;                 { System.ExitCode, when builtinheap is linked — see AN_HALT }
     bmDest, bmSecond, bmThird: Integer;   { __pxxblockmove/fill operands — see AN_BLOCK_MEM }
@@ -18595,6 +18597,21 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
                                 GetASTIdentName(ASTLeft[node])) > 0) then
       begin
         value := IRLowerAST(ASTRight[node]);
+        { The store is a read-modify-write of the storage unit, and the IR is
+          a tree: the old-unit load sits BEFORE the right-hand side in the
+          store's operands. A right-hand side that writes memory (a call, an
+          assignment, ++) must run first, or its store to a neighbouring
+          field is lost: cc1plus' `token->type = c_lex_with_flags (...,
+          &token->flags, ...)`. Pin such a value in a temp.
+          bug-c-a-bit-field-store-reads-its-unit-before-the-right-hand-side }
+        if CASTMayWriteMemory(ASTRight[node], 0) then
+        begin
+          bfTmp := AllocVar('', tyInt64);
+          IRAppend(IR_STORE_MEM, IRAppend(IR_SLOTADDR, bfTmp, -1, -1, 0, Ord(tyPointer)),
+                   value, -1, 0, Ord(tyInt64));
+          value := IRAppend(IR_LOAD_MEM, IRAppend(IR_SLOTADDR, bfTmp, -1, -1, 0, Ord(tyPointer)),
+                            -1, -1, 0, Ord(tyInt64));
+        end;
         lhsStoreTk := RecFieldType(ResolveNodeRec(ASTLeft[ASTLeft[node]]),
                                    GetASTIdentName(ASTLeft[node]));
         IRLowerBitFieldStore(ASTLeft[node], value, lhsStoreTk);

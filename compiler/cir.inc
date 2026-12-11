@@ -194,6 +194,27 @@ begin
   end;
 end;
 
+function CASTMayWriteMemory(n, depth: Integer): Boolean;
+{ Can evaluating this expression write memory (a call, an assignment, ++/--)?
+  Conservative: too deep answers True. Used to order a bit-field store's
+  read-modify-write after its right-hand side. }
+begin
+  Result := False;
+  if (n < 0) or (n >= ASTNodeCount) then Exit;
+  if depth > 24 then begin Result := True; Exit; end;
+  case ASTKind[n] of
+    AN_CALL, AN_CALL_IND, AN_ASSIGN, AN_INCDEC:
+      Result := True;
+    AN_INT_LIT, AN_IDENT:
+      Result := False;
+  else
+    begin
+      Result := CASTMayWriteMemory(ASTLeft[n], depth + 1);
+      if not Result then Result := CASTMayWriteMemory(ASTRight[n], depth + 1);
+    end;
+  end;
+end;
+
 function CASTLValueHasSideEffect(n, depth: Integer): Boolean;
 { Does EVALUATING this lvalue do anything observable — call, increment, assign?
   Only then is it worth pinning the node down; an ordinary `a[i] += 1` must keep
