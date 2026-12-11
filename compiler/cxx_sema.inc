@@ -3482,6 +3482,11 @@ var e, k, cnt, arr, ptr, len: Integer;
 begin
   t := CtUnqual(CtNonRef(t));
   e := CxsInitListElem(t);
+  { E as the instance class: std::initializer_list<std::string>'s argument
+    is the template-id basic_string<char>, and the backing array was
+    emitted as int [n] (std::vector<std::string> v { "x", "hello" }:
+    std::bad_alloc) }
+  if e >= 0 then e := CxsResolveT(e);
   CxsPrepClass(CxsClassOf(t));
   cnt := 0;
   k := CtNKid[n];

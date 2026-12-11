@@ -834,13 +834,20 @@ function CxgLambdaInto(n: Integer; const addr: AnsiString): AnsiString; forward;
 function CxgLambdaConv(d: Integer): Boolean; forward;   { a capture-less closure's conversion to a function pointer }
 
 function CxgInitInto(e: Integer; const addr: AnsiString; var s: AnsiString): Boolean;
-var x: Integer;
+var x: Integer; sb, sc: AnsiString;
 begin
   Result := True;
   x := CxgStripSame(e);
   if CtNKind[x] = cnkConstruct then s := CxgConstructInto(x, addr)
   else if CxgIsSretCall(x) then s := CxgCallInto(x, addr)
   else if CtNKind[x] = cnkLambda then s := CxgLambdaInto(x, addr)
+  { c ? B : C of class type: each branch constructed at addr. Built into a
+    temporary and copied bitwise, a std::string kept its short-string
+    pointer into the temporary (libcody's `words.size () == 2 ? words[1]
+    : u8"malformed error response"`: free(): invalid size) }
+  else if (CtNKind[x] = cnkCond) and (CtNCat[x] = ccPrvalue) and
+          CxgInitInto(CtNB[x], addr, sb) and CxgInitInto(CtNC[x], addr, sc) then
+    s := '(' + CxgExpr(CtNA[x]) + ' ? (void)(' + sb + ') : (void)(' + sc + '))'
   else Result := False;
 end;
 
