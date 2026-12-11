@@ -605,6 +605,12 @@ REQUIRED_ON="USE_BB_CRYPT"
 #          `-c FILE', checking a list of sums; without it -c is refused and
 #          pixx's package installs (which verify with `sha256sum -c') fail
 #          (2026-12-10).
+#   tar    FEATURE_TAR_LONG_OPTIONS + LONG_OPTS -- `--strip-components=N'
+#          (and tar's other long options); without them tar says
+#          "unrecognized option '--strip-components'" and every
+#          tools/nodisx/*/onsite.sh unpack fails on the pixx userland
+#          (2026-12-11). LONG_OPTS is global: the other applets take their
+#          long options too.
 # --usage adds SHOW_USAGE + FEATURE_VERBOSE_USAGE: an applet's usage text,
 # which allnoconfig drops, so a refused invocation exits 1 SILENTLY (Nilix's
 # switch_root "NEW_ROOT must be a mountpoint" was invisible). Opt-in, for a
@@ -613,7 +619,7 @@ for _pair in mount:FEATURE_MOUNT_FLAGS stat:FEATURE_STAT_FILESYSTEM stat:FEATURE
              head:FEATURE_FANCY_HEAD tail:FEATURE_FANCY_TAIL \
              md5sum:FEATURE_MD5_SHA1_SUM_CHECK sha1sum:FEATURE_MD5_SHA1_SUM_CHECK \
              sha256sum:FEATURE_MD5_SHA1_SUM_CHECK sha512sum:FEATURE_MD5_SHA1_SUM_CHECK \
-             sha3sum:FEATURE_MD5_SHA1_SUM_CHECK; do
+             sha3sum:FEATURE_MD5_SHA1_SUM_CHECK tar:LONG_OPTS tar:FEATURE_TAR_LONG_OPTIONS; do
   printf '%s\n' $APPLETS | grep -qx "${_pair%%:*}" && REQUIRED_ON="$REQUIRED_ON ${_pair#*:}"
 done
 # Knobs with a VALUE (NAME=VALUE), set the same way and checked the same way.
