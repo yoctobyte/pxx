@@ -360,11 +360,21 @@ begin
 end;
 
 function CxbArgList(l: Integer): Integer;
-var i, a, r: Integer;
+var i, a, r, f: Integer;
 begin
   Result := CxaList(CtListLen(l));
   for i := 0 to CtListLen(l) - 1 do begin
     a := CtListAt(l, i);
+    { a constant expression is its value: int_hash<int, 0, -1> inside
+      hash_map's arguments is Lin1E as g++ has it, not X ngLi1E E (gcc's
+      call_summary map_hash); only a dependent one stays an expression }
+    if (CtAKind[a] = 2) and (CtADecl[a] < 0) and (CtANode[a] >= 0) and (CtNKind[CtANode[a]] <> cnkIntLit) and
+       (CtNKind[CtANode[a]] <> cnkBoolLit) and (CtNKind[CtANode[a]] <> cnkCharLit) then
+    begin
+      f := CxtFoldArg(a);
+      if (f <> a) and (CtANode[f] >= 0) and (CtNKind[CtANode[f]] = cnkIntLit) and (CtADecl[f] < 0) and
+         (CtAType[f] >= 0) and not CtIsDependent(CtAType[f]) then a := f;
+    end;
     case CtAKind[a] of
       1: r := CxaArgType(CxbType(CtAType[a]));
       2: if (CtADecl[a] >= 0) and (CtDKind[CtADecl[a]] = cdkTValueParm) then
@@ -423,13 +433,35 @@ begin
     begin
       a := CtListAt(l, i);
       e := CtANode[a];
-      if (CtAKind[a] = 2) and (CtAType[a] < 0) and (CtADecl[a] < 0) and (e >= 0) and
+      { a constant expression as written (int_hash <int, 0, -1> in gcc's
+        call_summary, -1 a negation): its value, as g++ mangles it }
+      if (CtAKind[a] = 2) and (CtADecl[a] < 0) and (e >= 0) and (CtNKind[e] <> cnkIntLit) and
+         (CtNKind[e] <> cnkBoolLit) and (CtNKind[e] <> cnkCharLit) then
+      begin
+        k := CxtFoldArg(a);
+        if (k <> a) and (CtANode[k] >= 0) and (CtNKind[CtANode[k]] = cnkIntLit) and (CtADecl[k] < 0) then
+        begin
+          a := CtArg(2, -1, CtANode[k], -1, CtAVal[k]);
+          e := CtANode[a];
+        end;
+      end;
+      if (CtAKind[a] = 2) and ((CtAType[a] < 0) or (CtANode[a] <> CtANode[CtListAt(l, i)])) and (CtADecl[a] < 0) and (e >= 0) and
          ((CtNKind[e] = cnkIntLit) or (CtNKind[e] = cnkBoolLit) or (CtNKind[e] = cnkCharLit)) then
       begin
         ty := CtNType[e];
         if (ps >= 0) and (i < CtListLen(ps)) and (CtDKind[CtListAt(ps, i)] = cdkTValueParm) and
            (CtDType[CtListAt(ps, i)] >= 0) and not CtIsDependent(CtDType[CtListAt(ps, i)]) then
-          ty := CtDType[CtListAt(ps, i)];
+          ty := CtDType[CtListAt(ps, i)]
+        else if (ps >= 0) and (i < CtListLen(ps)) and (CtDKind[CtListAt(ps, i)] = cdkTValueParm) and
+           (CtDType[CtListAt(ps, i)] >= 0) and (CtTKind[CtUnqual(CtDType[CtListAt(ps, i)])] = ctkTParam) then
+        begin
+          { `template <typename Type, Type Deleted>`: the type bound to Type }
+          n := CtDIndex[CtTDecl[CtUnqual(CtDType[CtListAt(ps, i)])]];
+          if (n >= 0) and (n < i) and (CtDKind[CtListAt(ps, n)] = cdkTTypeParm) and
+             (CtDName[CtListAt(ps, n)] = CtDName[CtTDecl[CtUnqual(CtDType[CtListAt(ps, i)])]]) and
+             (CtAKind[CtListAt(l, n)] = 1) and not CtIsDependent(CtAType[CtListAt(l, n)]) then
+            ty := CtAType[CtListAt(l, n)];
+        end;
         if not fresh then
         begin
           r := CtList(CtListLen(l));
