@@ -7248,6 +7248,14 @@ begin
     begin
       Next;
       operand := ParseCUnary();
+      { C11 6.5.3.2p1: the operand of & is not a bit-field. pxx took the
+        address of the field's storage unit, silently: the C++ frontend bound
+        a `const unsigned &` to gcc's TYPE_PRECISION bit-field that way, and
+        layout_type read mode|precision<<16 as the precision, so every integer
+        type got VOIDmode in a pxx-built cc1. gcc rejects it; so does pxx. }
+      if (ASTKind[operand] = AN_FIELD) and
+         (RecFieldBitWidth(ResolveNodeRec(ASTLeft[operand]), GetASTIdentName(operand)) > 0) then
+        Error('C: cannot take the address of bit-field ''' + GetASTIdentName(operand) + '''');
       { `&(call())` is a C constraint violation only the crtl setjmp macro's
         `&(env)` can produce — when env is a POINTER-VALUED call (tcc's
         `setjmp(_tcc_setjmp(...))`, glibc array-decay style). The pointer value

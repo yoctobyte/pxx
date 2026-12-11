@@ -24456,6 +24456,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_float_conditional_static_init26; tools/expect_same.sh c_float_conditional_static_init-rc "$$?" "42"
 	./$(COMPILER) test/c_comma_expr_struct_array_init_count.c $(TESTTMP)/c_comma_expr_struct_array_init_count26
 	$(TESTTMP)/c_comma_expr_struct_array_init_count26; tools/expect_same.sh c_comma_expr_struct_array_init_count-rc "$$?" "42"
+	@! ./$(COMPILER) test/c_address_of_bitfield_is_refused_fail.c $(TESTTMP)/c_address_of_bitfield_fail26 > $(TESTTMP)/c_address_of_bitfield_fail.log 2>&1 || { echo "FAIL: &bitfield was not refused"; exit 1; }
+	@grep -q "address of bit-field" $(TESTTMP)/c_address_of_bitfield_fail.log || { echo "FAIL: &bitfield refused for the wrong reason"; cat $(TESTTMP)/c_address_of_bitfield_fail.log; exit 1; }
 	./$(COMPILER) test/cdesignated_enum_index_unsized_b375.c $(TESTTMP)/cdesignated_enum_index_unsized_b37526
 	$(TESTTMP)/cdesignated_enum_index_unsized_b37526; tools/expect_same.sh cdesignated_enum_index_unsized_b37526-rc "$$?" "42"
 	./$(COMPILER) -Ilib/crtl/include -Ilib/crtl/src test/cprintf_exact_digits_b376.c $(TESTTMP)/cprintf_exact_digits_b37626
