@@ -349,6 +349,7 @@ end;
 
 { make sure every class this type mentions is declared (by value: defined) }
 procedure CxgNeedType(t: Integer; byValue: Boolean);
+var i: Integer;
 begin
   if t < 0 then Exit;
   case CtTKind[t] of
@@ -364,7 +365,14 @@ begin
     ctkArray: CxgNeedType(CtTSub[t], byValue);
     ctkFunc:
       begin
-        CxgNeedType(CtTSub[t], False);
+        { a class passed or returned by value is defined first: the C stage
+          passed a struct whose type was still incomplete at the function
+          type by address (gcc_target's scalar_mode_supported_p hook took
+          an address for a scalar_mode, cc1 crashed in
+          ix86_scalar_mode_supported_p) }
+        CxgNeedType(CtTSub[t], True);
+        for i := 0 to CtListLen(CtTList[t]) - 1 do
+          CxgNeedType(CtListAt(CtTList[t], i), True);
       end;
   end;
 end;

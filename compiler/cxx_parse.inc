@@ -456,6 +456,12 @@ begin
   else if (d >= 0) and (CtSKind[scope] = cskTemplate) and ((CtDFlags[d] and cdfCtor) <> 0) and
           (CpEnclosingClass(scope) >= 0) then
     d := CpEnclosingClass(scope);
+  { the injected class name of a class without a user-declared constructor,
+    reached through a derived class: `using allocator::grow;` in a class
+    derived from data::allocator (gcc cp/module.cc) }
+  if (d < 0) and (CtSKind[scope] = cskClass) and (owner >= 0) and (depth > 0) and
+     (CtDName[owner] = name) then
+    d := owner;
   if d >= 0 then begin Result := d; Exit; end;
   { the members of an anonymous union are members of the class }
   if CtSKind[scope] = cskClass then
