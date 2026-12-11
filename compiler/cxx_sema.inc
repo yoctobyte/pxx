@@ -1998,7 +1998,16 @@ end;
 { convert the kids of call n (from index first) to the chosen function's parameters }
 procedure CxsCallArgs(n, f, first: Integer);
 var params, k, i, np, have: Integer; variadic: Boolean; t: Integer;
+    kinds, decls: array of Integer;
 begin
+  { the conversions of the chosen candidate, copied: converting one
+    argument can analyse the default arguments of a converting
+    constructor, whose own overload resolution refills (and resizes)
+    CxoConvKind and CxoConvDecl }
+  SetLength(kinds, Length(CxoConvKind));
+  SetLength(decls, Length(CxoConvDecl));
+  for i := 0 to Length(CxoConvKind) - 1 do kinds[i] := CxoConvKind[i];
+  for i := 0 to Length(CxoConvDecl) - 1 do decls[i] := CxoConvDecl[i];
   params := CxoParams(f);
   np := CtListLen(params);
   variadic := (CtTFlags[CtDType[f]] and ctfVariadic) <> 0;
@@ -2010,7 +2019,7 @@ begin
     if i >= first then
     begin
       if i - first < np then
-        CxsConvertArg(k, CtListAt(params, i - first), CxoConvKind[i], CxoConvDecl[i])
+        CxsConvertArg(k, CtListAt(params, i - first), kinds[i], decls[i])
       else if variadic then
       begin
         CxsDecay(k);
