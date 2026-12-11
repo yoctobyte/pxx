@@ -323,6 +323,10 @@ begin
       end;
       a := CtArg(2, -1, e, -1, 0);
       if CtNKind[e] = cnkIntLit then CtAVal[a] := CtNIVal[e];
+      { where its names are looked up: sema resolves them where the
+        template-id is used, which may be elsewhere (a typedef in a
+        namespace naming et<QP>, QP in that namespace) }
+      if CtNScope[e] < 0 then CtNScope[e] := CpScope;
     end;
     if n >= Length(items) then SetLength(items, n * 2);
     items[n] := a;

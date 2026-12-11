@@ -1126,6 +1126,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-direct-init-functional-cast-arg-taken-for-params | A | 50 | bug | C++17: a direct initialization starting with a functional cast | — |
 | bug-c-cxx17-elaborated-template-id-declared-empty-specialization | A | 50 | bug | C++17: an elaborated template-id is a reference | — |
 | bug-c-cxx17-emitter-lost-appended-definitions-and-misread-in-class-bodies | C | 50 | bug |  | — |
+| bug-c-cxx17-empty-class-assign-overwrites-overlapping-member | A | 50 | bug |  | — |
 | bug-c-cxx17-empty-template-args-were-the-injected-name | A | 50 | bug | C++17: `X<>` against `X`; `sp<int> s (tag<char> (), 5)` | — |
 | bug-c-cxx17-enumerator-hides-later-class | A | 50 | bug | C++17: `loop` the enumerator vs `class loop` | — |
 | bug-c-cxx17-explicit-instantiation-exports-nothing | A | 50 | bug | C++17: `template class X<A>;` and `template void f (A);` | — |

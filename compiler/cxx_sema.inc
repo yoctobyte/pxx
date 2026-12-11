@@ -443,20 +443,40 @@ begin
 end;
 
 procedure CxsResolveValueArgs(l: Integer);
-var i, a, e: Integer; pf: Boolean;
+var i, a, e, t, n, ss: Integer; pf: Boolean;
 begin
   if (l < 0) or (CxsScope < 0) then Exit;
   for i := 0 to CtListLen(l) - 1 do
   begin
     a := CtListAt(l, i);
+    { ... and those of a template-id argument, through pointers and
+      references (generic_wide_int<extended_tree<BIGP>>: the inner
+      instance comes from a partial specialization's deduction, which
+      read N as the unresolved name) }
+    if (a >= 0) and (CtAKind[a] = 1) then
+    begin
+      t := CtAType[a];
+      n := 0;
+      while (t >= 0) and (n < 16) and (CtTKind[t] in [ctkPtr, ctkLRef, ctkRRef, ctkArray]) do
+      begin
+        t := CtTSub[t];
+        Inc(n);
+      end;
+      if t >= 0 then t := CtUnqual(t);
+      if (t >= 0) and (CtTKind[t] = ctkSpecial) and (CtTList[t] >= 0) then CxsResolveValueArgs(CtTList[t]);
+      Continue;
+    end;
     if (a < 0) or (CtAKind[a] <> 2) or (CtADecl[a] >= 0) then Continue;
     e := CtANode[a];
     if (e < 0) or (CtNType[e] >= 0) then Continue;
     if not CxsHasUnresolvedName(e, 0) then Continue;
     pf := CxtProbeFailed;
+    ss := CxsScope;
+    if (CtNKind[e] <> cnkCompound) and (CtNScope[e] >= 0) then CxsScope := CtNScope[e];
     Inc(CxtProbe);
     CxsExpr(e);
     Dec(CxtProbe);
+    CxsScope := ss;
     CxtProbeFailed := pf;
   end;
 end;
