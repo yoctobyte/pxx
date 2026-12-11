@@ -372,6 +372,20 @@ begin
 end;
 
 { make sure every class this type mentions is declared (by value: defined) }
+{ pointer arithmetic, a subscript or a dereference strides by the pointee:
+  a class only ever used through pointers was only forward-declared, and the
+  C stage stepped `T *` over an incomplete T by one byte (gcc
+  ipa-icf-gimple.cc: vec<ipa_jump_func>::operator[] instantiated where
+  ipa_jump_func was never needed by value; jf = data + i bytes, cp-demangle
+  -O2 crashed in ipa_vr::known_p) }
+procedure CxgNeedPointee(n: Integer);
+var t: Integer;
+begin
+  if (n < 0) or (CtNType[n] < 0) then Exit;
+  t := CtUnqual(CtNonRef(CtNType[n]));
+  if (t >= 0) and (CtTKind[t] = ctkPtr) and (CtTSub[t] >= 0) then CxgNeedType(CtUnqual(CtTSub[t]), True);
+end;
+
 procedure CxgNeedType(t: Integer; byValue: Boolean);
 var i: Integer;
 begin
@@ -1998,7 +2012,7 @@ begin
     cnkCall: Result := CxgCallExpr(n);
     cnkUnary:
       begin
-        if CtNOp[n] = '*' then Result := '(*' + CxgExpr(CtNA[n]) + ')'
+        if CtNOp[n] = '*' then begin CxgNeedPointee(CtNA[n]); Result := '(*' + CxgExpr(CtNA[n]) + ')'; end
         else if (CtNOp[n] = '&') and (CtNDecl[n] >= 0) and (CtNType[n] >= 0) and (CtTKind[CtUnqual(CtNType[n])] = ctkMemPtr) then
         begin
           d := CtNDecl[n];
@@ -2023,6 +2037,7 @@ begin
         else if CtNOp[n] = '&' then Result := CxgAddr(CtNA[n])
         else if (CtNOp[n] = '++') or (CtNOp[n] = '--') then
         begin
+          CxgNeedPointee(CtNA[n]);
           if CtNIVal[n] = 1 then Result := '(' + CxgLhs(CtNA[n]) + CtNOp[n] + ')'
           else Result := '(' + CtNOp[n] + CxgLhs(CtNA[n]) + ')';
         end
@@ -2041,6 +2056,7 @@ begin
       end
       else
       begin
+        if (CtNOp[n] = '+') or (CtNOp[n] = '-') then begin CxgNeedPointee(CtNA[n]); CxgNeedPointee(CtNB[n]); end;
         Result := '(' + CxgExpr(CtNA[n]) + ' ' + CtNOp[n] + ' ';
         k := CxgFTN;
         Result := Result + CxgExpr(CtNB[n]) + ')';
@@ -2062,7 +2078,10 @@ begin
         else if CxgIsClassVal(CtNType[n]) then
           Result := '(' + CxgLhs(CtNA[n]) + ' = *(' + CxgExpr(CtNB[n]) + '))'
         else
+        begin
+          if (CtNOp[n] = '+=') or (CtNOp[n] = '-=') then CxgNeedPointee(CtNA[n]);
           Result := '(' + CxgLhs(CtNA[n]) + ' ' + CtNOp[n] + ' ' + CxgExpr(CtNB[n]) + ')';
+        end;
       end;
     cnkCond:
       begin
@@ -2085,6 +2104,8 @@ begin
         if (CtNKind[a] = cnkCast) and (CtNIVal[a] = cxcImplicit) and (CtNA[a] >= 0) and
            (CtNType[CtNA[a]] >= 0) and (CtTKind[CtUnqual(CtNonRef(CtNType[CtNA[a]]))] = ctkArray) then
           a := CtNA[a];
+        CxgNeedPointee(a);
+        CxgNeedPointee(CtNB[n]);
         Result := '(' + CxgExpr(a) + ')[' + CxgExpr(CtNB[n]) + ']';
       end;
     cnkCast: Result := CxgCastExpr(n);
