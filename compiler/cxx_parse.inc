@@ -50,6 +50,11 @@ type
   TCpSpecScopeHook = function(tm, args: Integer): Integer;
 
 var
+  { set for the one declaration of `extern "C" decl;` (no braces):
+    [dcl.link]/8 treats it as having the extern specifier, so `extern "C"
+    char x[];` declares x instead of defining it. The next decl-specifier
+    sequence takes and clears it }
+  CpLinkExternOnce: Boolean = False;
   CpSpecScopeHook: TCpSpecScopeHook = nil;
   CpSpecAmbiguous: Boolean = False;  { CpMatchSpec saw more than one fit }
   CpP: Integer;           { the current token }
@@ -252,9 +257,12 @@ begin
           Inc(save);
         end;
         save := CpP;
-        while (save < CxTokN) and (CxTokS[save] <> 'abi_tag') and (CxTokS[save] <> ';') and
-              (save < CpP + 64) do Inc(save);
-        if (save < CxTokN) and (CxTokS[save] = 'abi_tag') then
+        { abi_tag or __abi_tag__: libstdc++'s `inline namespace __cxx11
+          __attribute__((__abi_tag__ ("cxx11")))` was missed, so no
+          function returning std::string carried B5cxx11 }
+        while (save < CxTokN) and (CxTokS[save] <> 'abi_tag') and (CxTokS[save] <> '__abi_tag__') and
+              (CxTokS[save] <> ';') and (save < CpP + 64) do Inc(save);
+        if (save < CxTokN) and ((CxTokS[save] = 'abi_tag') or (CxTokS[save] = '__abi_tag__')) then
         begin
           Inc(save);
           while (save < CxTokN) and (CxTokS[save] <> ')') do
@@ -1546,6 +1554,11 @@ procedure CpParseDeclSpecs(var sp: TCpSpec);
 var s: AnsiString; t, save, d: Integer; tags: AnsiString;
 begin
   CpSpecInit(sp);
+  if CpLinkExternOnce then
+  begin
+    CpLinkExternOnce := False;
+    sp.Store := sp.Store or cpsExtern;
+  end;
   while True do
   begin
     tags := CpSkipAttributes;

@@ -1870,7 +1870,11 @@ begin
       CpNext;
     end
     else
+    begin
+      CpLinkExternOnce := True;
       CpParseDeclaration();
+      CpLinkExternOnce := False;
+    end;
     CpExternC := saveExt;
     Exit;
   end;

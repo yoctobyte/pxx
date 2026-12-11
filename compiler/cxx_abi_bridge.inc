@@ -772,6 +772,12 @@ begin
   else Exit;
   if cand = '' then Exit;
   have := CxbDeclTags(d);
+  { a tag the parameter types show is in the mangled name already (g++:
+    std::string *f (std::string *) has none, std::string *f (int) has
+    B5cxx11) }
+  if CtDKind[d] = cdkFunc then
+    for p := 0 to CtListLen(CtTList[CtUnqual(ty)]) - 1 do
+      have := CxbTagsUnion(have, CxbTypeTags(CtListAt(CtTList[CtUnqual(ty)], p), 0));
   t := cand;
   while t <> '' do begin
     p := Pos(',', t);
