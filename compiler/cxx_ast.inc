@@ -836,6 +836,29 @@ end;
 
 { ---------------------------------------------------------------- nodes }
 
+var
+  { the operands of __typeof__ (e): gcc's typeof is the type of e, never a
+    reference, where decltype (e) of an lvalue is T& }
+  CtNTypeofMark: array of Boolean;
+
+procedure CtMarkTypeof(n: Integer);
+var i, old: Integer;
+begin
+  if n < 0 then Exit;
+  if n >= Length(CtNTypeofMark) then
+  begin
+    old := Length(CtNTypeofMark);
+    SetLength(CtNTypeofMark, n * 2 + 1024);
+    for i := old to Length(CtNTypeofMark) - 1 do CtNTypeofMark[i] := False;
+  end;
+  CtNTypeofMark[n] := True;
+end;
+
+function CtIsTypeofOperand(n: Integer): Boolean;
+begin
+  Result := (n >= 0) and (n < Length(CtNTypeofMark)) and CtNTypeofMark[n];
+end;
+
 function CtNode(kind, tok: Integer): Integer;
 var n: Integer;
 begin

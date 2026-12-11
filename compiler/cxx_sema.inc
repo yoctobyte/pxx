@@ -375,6 +375,7 @@ begin
   else if CtNCat[e] = ccLvalue then Result := CtTyLRef(CtNType[e])
   else if CtNCat[e] = ccXvalue then Result := CtTyRRef(CtNType[e])
   else Result := CtNType[e];
+  if CtIsTypeofOperand(e) then Result := CtNonRef(Result);
 end;
 
 { CxtDecltypeOf: decltype(e) for e cloned into a body being instantiated,

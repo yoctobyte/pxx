@@ -1639,7 +1639,12 @@ begin
         sp.Ty := CpParseTypeId;
         if not CpIs(')') then begin CpRestore(save); sp.Ty := -1; end;
       end;
-      if sp.Ty < 0 then sp.Ty := CtTyDecltype(CpParseExpr);
+      if sp.Ty < 0 then
+      begin
+        save := CpParseExpr;
+        CtMarkTypeof(save);
+        sp.Ty := CtTyDecltype(save);
+      end;
       CpExpect(')');
       sp.Any := True;
       Continue;

@@ -3251,7 +3251,16 @@ begin
   for i := 0 to CtListLen(l) - 1 do CtListSet(Result, i, CxiNode(CtListAt(l, i)));
 end;
 
+function CxiNode0(n: Integer): Integer; forward;
+
+{ a clone of a typeof operand stays one }
 function CxiNode(n: Integer): Integer;
+begin
+  Result := CxiNode0(n);
+  if CtIsTypeofOperand(n) then CtMarkTypeof(Result);
+end;
+
+function CxiNode0(n: Integer): Integer;
 var r, p, a, cnt, j, saved, e, q: Integer; name: AnsiString;
 begin
   Result := n;
