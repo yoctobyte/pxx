@@ -34,6 +34,12 @@ var
   CxgLoopMark: Integer = -1;         { cleanup depth at the innermost loop/switch }
   CxgLoopId: Integer = 0;            { identity of the innermost loop/switch (0 = none); for EH }
   CxgLoopIdN: Integer = 0;
+  { a for loop whose condition declares a variable runs its step in the
+    body, where that variable is in scope: `continue` there jumps to this
+    label (cleaning down to CxgContMark, the body's own locals), not to the
+    C loop's step. '' in every other loop }
+  CxgContLabel: AnsiString = '';
+  CxgContMark: Integer = 0;
   CxgInits: AnsiString;              { dynamic initialization of globals }
   CxgInitKey: array of Integer;      { ... one part per global, by source position }
   CxgInitPart: array of AnsiString;
@@ -2308,7 +2314,7 @@ begin
 end;
 
 procedure CxgStmtInner(n: Integer);
-var k, saveLoop, saveId, mark, rt, c, mk: Integer; save, s, r, leave, saveBody, extra, save2: AnsiString;
+var k, saveLoop, saveId, mark, rt, c, mk, saveCMark: Integer; save, s, r, leave, saveBody, extra, save2, saveCont: AnsiString;
 begin
   if n < 0 then Exit;
   case CtNKind[n] of
@@ -2407,6 +2413,7 @@ begin
       end;
     cnkWhile:
       begin
+        saveCont := CxgContLabel; saveCMark := CxgContMark; CxgContLabel := '';
         saveLoop := CxgLoopMark;
         saveId := CxgLoopId;
         Inc(CxgLoopIdN);
@@ -2433,9 +2440,11 @@ begin
         end;
         CxgLoopMark := saveLoop;
         CxgLoopId := saveId;
+        CxgContLabel := saveCont; CxgContMark := saveCMark;
       end;
     cnkDo:
       begin
+        saveCont := CxgContLabel; saveCMark := CxgContMark; CxgContLabel := '';
         saveLoop := CxgLoopMark;
         saveId := CxgLoopId;
         Inc(CxgLoopIdN);
@@ -2446,6 +2455,7 @@ begin
         CxgLine('while (' + CxgExpr(CtNA[n]) + ');');
         CxgLoopMark := saveLoop;
         CxgLoopId := saveId;
+        CxgContLabel := saveCont; CxgContMark := saveCMark;
       end;
     cnkFor:
       begin
@@ -2455,20 +2465,26 @@ begin
         CxgIndent := CxgIndent + '  ';
         k := CtNKid[n];
         while k >= 0 do begin CxgStmt(k); k := CtNNext[k]; end;
+        saveCont := CxgContLabel; saveCMark := CxgContMark; CxgContLabel := '';
         saveLoop := CxgLoopMark;
         saveId := CxgLoopId;
         Inc(CxgLoopIdN);
         CxgLoopId := CxgLoopIdN;
         CxgLoopMark := CxgCleanN;
         r := '';
-        if CtNC[n] >= 0 then r := CxgExpr(CtNC[n]);
+        if (CtNC[n] >= 0) and not ((CtNA[n] >= 0) and (CtNKind[CtNA[n]] = cnkDeclStmt)) then r := CxgExpr(CtNC[n]);
         if (CtNA[n] >= 0) and (CtNKind[CtNA[n]] = cnkDeclStmt) then
         begin
           { a declaration as the condition, declared afresh each round, as
             the while loop's (gcc cp/module.cc's trees_in::tree_list:
             `for (tree *chain = &res; tree value = tree_node (); chain =
             &TREE_CHAIN (*chain))`) }
-          CxgLine('for (; ; ' + r + ') {');
+          { the step is in the condition variable's scope ([stmt.for]: `{
+            init; while (cond) { body; step; } }`; module.cc's next loop
+            steps with `probe = linemap_lookup (line_table, from)`, from
+            its condition): it runs in the body, after a label that
+            `continue` goes to }
+          CxgLine('for (;;) {');
           save2 := CxgIndent;
           CxgIndent := CxgIndent + '  ';
           CxgLoopMark := CxgCleanN;
@@ -2480,7 +2496,12 @@ begin
           CxgLine('break;');
           CxgIndent := Copy(CxgIndent, 3, Length(CxgIndent));
           CxgLine('}');
+          CxgContLabel := 'cxcont' + CtIntS(CxgLoopId);
+          CxgContMark := CxgCleanN;
           CxgSub(CtNB[n]);
+          CxgLine(CxgContLabel + ':;');
+          CxgContLabel := '';
+          if CtNC[n] >= 0 then CxgLine(CxgExpr(CtNC[n]) + ';');
           CxgEmitCleanups(CxgLoopMark);
           CxgCleanN := CxgLoopMark;
           CxgIndent := save2;
@@ -2495,6 +2516,7 @@ begin
         end;
         CxgLoopMark := saveLoop;
         CxgLoopId := saveId;
+        CxgContLabel := saveCont; CxgContMark := saveCMark;
         CxgEmitCleanups(mark);
         CxgCleanN := mark;
         CxgIndent := save;
@@ -2543,6 +2565,13 @@ begin
         CxgLine('break;');
       end;
     cnkContinue:
+      if CxgContLabel <> '' then
+      begin
+        if CxgEhEnabled and (CxgEhLeaveTo(CxgContMark) <> '') then CxgLine(CxgEhLeaveTo(CxgContMark));
+        CxgEmitCleanups(CxgContMark);
+        CxgLine('goto ' + CxgContLabel + ';');
+      end
+      else
       begin
         if CxgLoopMark >= 0 then
         begin
