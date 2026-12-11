@@ -2343,7 +2343,10 @@ begin
   if (CtNKind[callee] = cnkName) and (CtNQual[callee] < 0) and (CtNType2[callee] < 0) and
      (CtNTArgs[callee] < 0) and (Copy(CtNStr[callee], 1, 8) <> 'operator') then
   begin
-    cands := CxsAdlCands(CtNStr[callee], args, CxsLookupFrom(CxsScope, CtNStr[callee], CtNTok[callee]));
+    if CtNIVal[callee] = 3 then
+      cands := CxsAdlCands(CtNStr[callee], args, -1)   { a range-for's begin/end }
+    else
+      cands := CxsAdlCands(CtNStr[callee], args, CxsLookupFrom(CxsScope, CtNStr[callee], CtNTok[callee]));
     if cands >= 0 then
     begin
       name := CtNStr[callee];
@@ -4351,11 +4354,16 @@ begin
     end
     else
     begin
-      { begin(range) / end(range), found by ordinary and argument-dependent lookup }
+      { begin(range) / end(range), found by argument-dependent lookup alone
+        ([stmt.ranged]/1.3; CtNIVal 3): in a member of a class with its own
+        begin (gcc cp/module.cc's depset::hash, a hash_table, iterating a
+        vec<constructor_elt, va_gc> *), ordinary lookup found the member }
       CtNA[be] := CtNode(cnkName, tok);
+      CtNIVal[CtNA[be]] := 3;
       CtNStr[CtNA[be]] := 'begin';
       CtNKid[be] := CxsSynName(dr, tok);
       CtNA[ee] := CtNode(cnkName, tok);
+      CtNIVal[CtNA[ee]] := 3;
       CtNStr[CtNA[ee]] := 'end';
       CtNKid[ee] := CxsSynName(dr, tok);
     end;
