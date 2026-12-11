@@ -2986,8 +2986,10 @@ begin
     conversions only meet two different types ([expr.cond]/7) }
   if tb = tc then t := tb
   else if CxsIsScalarArith(tb) and CxsIsScalarArith(tc) then t := CxsCommonArith(tb, tc)
-  else if CxsIsPtr(tb) then t := tb
-  else if CxsIsPtr(tc) then t := tc
+  { a class operand first, before a pointer on the other side: libcody's
+    `words.size () == 2 ? words[1] : u8"malformed error response"` is a
+    std::string (the literal through its constructor), not a char * (the
+    string through operator string_view, which C then refused to cast) }
   else if CxsIsClassT(tb) or CxsIsClassT(tc) then
   begin
     { a class operand: each converted to the other's type, the way that
@@ -2999,6 +3001,8 @@ begin
     okCB := (scb.Kind <> cxcNone) and not scb.Ambiguous;
     if okBC and not okCB then t := tc else t := tb;
   end
+  else if CxsIsPtr(tb) then t := tb
+  else if CxsIsPtr(tc) then t := tc
   else t := tb;
   CxsConvert(b, t);
   CxsConvert(c, t);
