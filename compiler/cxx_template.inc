@@ -462,6 +462,25 @@ begin
   Result := True;
 end;
 
+{ a name sema resolved to an enumerator or a variable of namespace scope
+  (int_hash<machine_mode, E_VOIDmode, E_BLKmode>, gcc's vec_info::mode_set):
+  it means the same under any context, so it is not value-dependent. Since
+  such names are resolved where written (2c8647828e), hash_set's member
+  hash_table<Traits, Lazy> was keyed once by the int_hash instance and once
+  by the template-id, two hash_tables whose iterators did not convert
+  (gcc tree-vect-stmts.cc: no viable function for a call to `iterator`) }
+function CxtNamespaceConstNode(e: Integer): Boolean;
+var d: Integer;
+begin
+  Result := False;
+  if (e < 0) or (CtNKind[e] <> cnkName) then Exit;
+  d := CtNDecl[e];
+  if (d < 0) or not ((CtDKind[d] = cdkEnumerator) or (CtDKind[d] = cdkVar)) then Exit;
+  Result := (CtDScope[d] >= 0) and ((CtSKind[CtDScope[d]] = cskNamespace) or
+            ((CtSKind[CtDScope[d]] = cskEnum) and (CtSParent[CtDScope[d]] >= 0) and
+             (CtSKind[CtSParent[CtDScope[d]]] = cskNamespace)));
+end;
+
 { CtIsDependent, and also: a non-type template argument that is still an
   expression (N, __is_integral(T), is_int<T>::value) and so is folded only
   under a context }
@@ -496,7 +515,7 @@ begin
           context it would fold against the current bindings, so there a
           name stays dependent }
         if ((CtAKind[a] = 2) and not CxtLiteralNode(CtANode[a]) and not CxtClosedNode(CtANode[a], 0) and
-            not CxtIsEntityArg(a) and
+            not CxtIsEntityArg(a) and not CxtNamespaceConstNode(CtANode[a]) and
             not ((CxtCtxN = 0) and CxtLiteralNode(CtANode[CxtFoldArg(a)]))) or
            ((CtAKind[a] = 1) and CxtDependent(CtAType[a])) then begin Result := True; Exit; end;
       end;

@@ -200,6 +200,16 @@ begin
   if uf = ut then begin
     s.Kind := cxcStandard; s.Rank := cxrExact; Exit;
   end;
+  { a pointer to function whose type names a class template specialization
+    as written (hash_set<tree> *) against one built after that class was
+    instantiated (the instance class): one type. gcc's cp_walk_subtrees
+    passed as walk_tree_1's walk_tree_lh had no viable call in 18 files
+    of the C++ front end }
+  if (CtTKind[uf] = ctkPtr) and (CtTKind[ut] = ctkPtr) and (CtTSub[uf] >= 0) and (CtTSub[ut] >= 0) and
+     (CtTKind[CtUnqual(CtTSub[uf])] = ctkFunc) and (CtTKind[CtUnqual(CtTSub[ut])] = ctkFunc) and
+     CxtSameTypeLoose(CtTSub[uf], CtTSub[ut], 0) then begin
+    s.Kind := cxcStandard; s.Rank := cxrExact; Exit;
+  end;
   { pointers }
   if CtTKind[ut] = ctkPtr then begin
     { any std::nullptr_t value converts ([conv.ptr]/1; with no expression
@@ -253,7 +263,13 @@ begin
     if CxoPromoted(uf) = ut then begin s.Kind := cxcStandard; s.Rank := cxrPromotion; Exit; end;
     s.Kind := cxcStandard; s.Rank := cxrConversion; Exit;
   end;
-  { nullptr_t from a null pointer constant of type nullptr_t is identity (above) }
+  { nullptr_t from a null pointer constant of type nullptr_t is identity
+    (above); from an integer literal 0 (or GNU __null, NULL) it is a null
+    pointer conversion ([conv.ptr]/1): gcc's name_hint compares its
+    std::unique_ptr with `m_deferred != NULL` }
+  if CxoIsNullptrT(ut) and (n >= 0) and CxoIsNullConst(n) and CtIsIntegral(uf) then begin
+    s.Kind := cxcStandard; s.Rank := cxrConversion; Exit;
+  end;
 end;
 
 { ---- user-defined conversions ([over.ics.user], [over.match.copy]) ---- }

@@ -327,6 +327,24 @@ begin
         template-id is used, which may be elsewhere (a typedef in a
         namespace naming et<QP>, QP in that namespace) }
       if CtNScope[e] < 0 then CtNScope[e] := CpScope;
+      { a lone name of an enumerator or variable of namespace scope is
+        resolved here, so the template-id means one specialization from
+        the start: instantiated while parsing (a class member typedef
+        hash_set<int_hash<machine_mode, E_VOIDmode, E_BLKmode>>), it was
+        otherwise keyed by the unresolved names, and again by their values
+        once sema resolved them: two hash_sets (gcc tree-vect-stmts.cc) }
+      if (CtNKind[e] = cnkName) and (CtNDecl[e] < 0) and (CtNQual[e] = -1) and (CtNTArgs[e] < 0) then
+      begin
+        t := CpLookup(CtNStr[e]);
+        if (t >= 0) and ((CtDKind[t] = cdkEnumerator) or (CtDKind[t] = cdkVar)) and (CtDScope[t] >= 0) and
+           ((CtSKind[CtDScope[t]] = cskNamespace) or
+            ((CtSKind[CtDScope[t]] = cskEnum) and (CtSParent[CtDScope[t]] >= 0) and
+             (CtSKind[CtSParent[CtDScope[t]]] = cskNamespace))) then
+        begin
+          CtNDecl[e] := t;
+          if CtNType[e] < 0 then CtNType[e] := CtDType[t];
+        end;
+      end;
     end;
     if n >= Length(items) then SetLength(items, n * 2);
     items[n] := a;
