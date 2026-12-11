@@ -740,7 +740,9 @@ begin
     a hidden pointer libstdc++.so never wrote) }
   d := CxgDtorOf(cls);
   Result := (d >= 0) and not (((CtDFlags[d] and cdfDefaulted) <> 0) and ((CtDFlags[d] and (cdfVirtual or cdfDeleted)) = 0));
-  if Result or (depth > 32) then Exit;
+  { a union destroys no member implicitly ([class.dtor]/7): only its own
+    declared destructor counts }
+  if Result or (depth > 32) or (CtDKind[cls] = cdkUnion) then Exit;
   bl := CtDBases[cls];
   for i := 0 to CtListLen(bl) - 1 do
     if CxgNeedsDtor(CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])], depth + 1) then begin Result := True; Exit; end;
@@ -3883,7 +3885,11 @@ begin
   s := '';
   c := 0;
   SetLength(items, 8);
-  if CtDInner[cls] >= 0 then
+  { a union's destructor destroys no member: the program destroys the
+    active one itself (gcc's value_range::buffer_type has an empty
+    ~buffer_type () and destroys m_vrange by hand; destroying every
+    member freed the storage of the inactive ones) }
+  if (CtDInner[cls] >= 0) and (CtDKind[cls] <> cdkUnion) then
   begin
     d := CtSFirst[CtDInner[cls]];
     while d >= 0 do
