@@ -15931,7 +15931,7 @@ begin
 end;
 
 function CBraceTopLevelInitCountAt(openIdx: Integer): Integer;
-var j, depth, ei, maxSeen, dIdx: Integer; sawValue: Boolean;
+var j, depth, ei, maxSeen, dIdx, pd: Integer; sawValue: Boolean;
 begin
   Result := 0;
   depth := 1;
@@ -15945,6 +15945,7 @@ begin
     the index with the same helper. An index that does not fold leaves the
     old element count. bug-c-a-designator-in-a-pointer-array-initialiser-is-not-counted }
   ei := 0; maxSeen := -1;
+  pd := 0;
   j := openIdx + 1;
   { Stop at end of the C SOURCE, not end of the token array. By the time a
     global initializer is counted the RTL may already be APPENDED to Tokens[],
@@ -15977,8 +15978,17 @@ begin
           else
             Dec(depth);
         end;
+      { A comma inside PARENTHESES is an operator, not an element separator:
+        `struct P a[2] = { (mk (&t0, v), t0), (mk (&t2, w), t2) }` counted 8
+        elements, and the 8 beat the declared 2 -- sizeof (a) was 16, not 4.
+        gcc's insn-modes.cc, lowered from C++, copies each poly_uint16 table
+        from such an array with a loop to sizeof (cxarr): 1040 bytes into
+        260, which zeroed mode_precision, and a pxx-built cc1 crashed on every
+        input. bug-c-a-comma-expression-element-counts-as-several-in-a-struct-array-initializer }
+      tkLParen: Inc(pd);
+      tkRParen: if pd > 0 then Dec(pd);
       tkComma:
-        if depth = 1 then
+        if (depth = 1) and (pd = 0) then
         begin
           if sawValue then
           begin
