@@ -15284,7 +15284,7 @@ begin
   SetLength(ProcDbgMain, n);  SetLength(ProcGenElemTk, n);  SetLength(ProcGenElemRec, n);
   SetLength(ProcGenParamCnt, n);  SetLength(ProcGenInstSize, n);  SetLength(ProcGenArgOff, n * (SL_MAX_PARAMS + 1));  SetLength(ProcRetElemTk, n);
   SetLength(ProcRetStrElemTk, n);  SetLength(ProcRetStrCap, n);
-  SetLength(ProcRetElemRec, n);  SetLength(ProcRetPtrElemTk, n);  SetLength(ProcRetProcSig, n);  SetLength(ProcRetPtrAlias, n);
+  SetLength(ProcRetElemRec, n);  SetLength(ProcRetPtrElemTk, n);  SetLength(ProcRetProcSig, n);  SetLength(ProcRetPtrElemProcSig, n);  SetLength(ProcRetPtrAlias, n);
   SetLength(ProcRetPtrElemStrTk, n);
   SetLength(ProcRetSemId, n);
   SetLength(ProcRetSetEnumId, n);  SetLength(ProcRetSetElemTk, n);
@@ -15404,6 +15404,7 @@ begin
   ProcRetPtrElemRec[ProcCount] := REC_NONE;
   ProcRetPtrAlias[ProcCount]   := -1;   { -1, not 0: zero is a VALID alias index }
   ProcRetProcSig[ProcCount]    := -1;
+  ProcRetPtrElemProcSig[ProcCount] := -1;
   CProcHasLocalDef[ProcCount]  := False;
   ProcInline[ProcCount]        := False;
   InlineBodyRoot[ProcCount]    := -1;

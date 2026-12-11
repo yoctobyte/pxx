@@ -5719,6 +5719,7 @@ var
   ProcRetPtrElemArrLen : array of Integer;
   ProcRetPtrElemNDims  : array of Integer;
   ProcRetPtrElemDims   : array of Integer;
+  ProcRetPtrElemProcSig : array of Integer;   { the POINTEE's call signature when the result is a pointer to a function pointer (`ft *get(void)`), so `(*get())(args)` loads and calls; -1 otherwise }
   ProcRetProcSig   : array of Integer;   { call signature when the result is itself a function pointer (`fty go(void)`), so `go()(args)` is an indirect call; -1 otherwise }
   CProcHasLocalDef : array of Boolean;   { a local (in-TU) function body for this proc was seen in pass 1; a later redundant prototype (guardless header re-included by several .c) must NOT re-mark it external — keeps the pass-2 forward call internal, not a dynamic import }
   ProcRetPtrElemRec : array of Integer;  { pointed-at record id when the result is a typed pointer-to-struct }

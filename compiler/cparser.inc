@@ -7492,6 +7492,20 @@ begin
       procaddr node. Enables the C `(gzgetc)(g)` parenthesized-function-name
       call idiom (zlib's gzgetc macro fallback arm). }
     Result := ASTIVal[inner]
+  else if (ASTKind[inner] = AN_CALL) and (derefCount >= 1) and
+          (ProcRetProcSig[ASTIVal[inner]] < 0) and (ProcRetPtrElemProcSig[ASTIVal[inner]] >= 0) then
+  begin
+    { `(*get())(args)` -- get returns a POINTER to a function pointer
+      (`ft *get(void)`): one deref of the call is the load of the function
+      pointer, as in the `(*pf)(args)` arm. With no signature the call was
+      dropped, loads and all: gcc's diagnostic-format-text.cc calls
+      `(*diagnostic_text_starter (&m_context)) (*this, &diagnostic)`, and every
+      diagnostic printed nothing. }
+    Result := ProcRetPtrElemProcSig[ASTIVal[inner]];
+    callee := AllocNode(AN_DEREF);
+    ASTLeft[callee] := inner;
+    ASTTk[callee] := Ord(tyPointer);
+  end
   else if ASTKind[inner] = AN_CALL then
     { `go()(args)` — the callee is the RESULT of a call whose return type is a
       function pointer; that fn's return signature makes the second `()` an
@@ -23946,7 +23960,7 @@ var
   plInt, plSse, plN, plR0, plR1: Integer;   { PXXDBG=a.sysvplace readout only }
   plMem, plS0, plS1, plAgg: Boolean;
   byValRec: Boolean;                        { step 2: register-classified struct param }
-  retPtrElemTk, retPtrElemRec, retRecId, retProcSig: Integer;
+  retPtrElemTk, retPtrElemRec, retRecId, retProcSig, retPtrElemProcSig: Integer;
   retPtrDepth, retPtrBaseTk, retPtrBaseRec: Integer;
   retBaseConst: Boolean;                             { `const char *f()` }
   retLongRank: Integer;                              { `long *f()`: CDeclLongRank }
@@ -24039,6 +24053,7 @@ begin
     `go()(args)` lowers as an indirect call. Captured now, before param parsing
     clobbers CTypeProcSig. }
   retProcSig := CTypeProcSig;
+  retPtrElemProcSig := CTypePtrElemProcSig;   { `ft *get(void)`: the pointee's }
   mangBound := -1;
   { Capture the return type's pointed-at type so `f()^`, `f()^.field`, `f()[i]`
     on a typed-pointer result resolve the element. }
@@ -24836,7 +24851,8 @@ begin
   ProcRetPtrElemNDims[procIdx] := retPaNDims;
   for retPaK := 0 to MAX_ARR_DIMS - 1 do
     ProcRetPtrElemDims[procIdx * MAX_ARR_DIMS + retPaK] := retPaDims[retPaK];
-  if retProcSig >= 0 then ProcRetProcSig[procIdx] := retProcSig;
+  if retProcSig >= 0 then ProcRetProcSig[procIdx] := retProcSig
+  else if retPtrElemProcSig >= 0 then ProcRetPtrElemProcSig[procIdx] := retPtrElemProcSig;
   if retType = tyRecord then ProcRetRecId[procIdx] := retRecId;
   { A SysV MEMORY-class result takes rdi before any named argument, so a
     variadic function's va_start must count it as a used GP register. }
