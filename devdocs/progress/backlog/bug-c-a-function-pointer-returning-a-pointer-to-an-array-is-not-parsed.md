@@ -1,0 +1,26 @@
+---
+slug: bug-c-a-function-pointer-returning-a-pointer-to-an-array-is-not-parsed
+title: "A function pointer returning a pointer to an array is not parsed"
+track: C
+prio: 30
+type: bug
+status: open
+created: 2026-12-11
+found-by: pxx2 (checking bug-c-a-deref-of-a-fn-pointer-taking-va-list-ptr-decays-as-an-array)
+owner: unassigned
+blocked-by: []
+summary: "A FUNCTION returning a pointer to an array works (`int (*row (int))[4]`), but a POINTER to one does not, in any spelling. Inline `int (*(*rf) (int))[4]` (local or static) is 'expected C expression'; through a typedef, `typedef int (*rowp)[4]; rowp (*rf) (int) = row;` leaves rf undeclared; as a struct member, `struct S { int (*(*f) (int))[4]; }` fails to lower (IR_UNSUPPORTED). gcc gives 10 / 10 / 8 / 3 for the repros below. Rare in real C; not met in the gcc or busybox corpora so far."
+---
+
+Repros (each with `static int g4[3][4] = {...}; static int (*row (int i))[4] { return &g4[i]; }`):
+
+    int (*(*rf) (int))[4] = row; return (*rf (2))[1];               /* gcc 10 */
+    typedef int (*rowp)[4]; rowp (*rf) (int) = row; return (*rf (2))[1];
+    static int (*(*grf) (int))[4]; grf = row; return (*grf (1))[3]; /* gcc 8 */
+    struct S { int (*(*f) (int))[4]; } s = { row }; return (*s.f (0))[2];  /* gcc 3 */
+
+Likely the same family as the pointer-to-array state leaking across a
+function-pointer declarator's parameter list (fixed for parameters in
+d466325429): the trailing `[4]` belongs to the RETURN type here, and the
+declarator code has no slot for a fn pointer whose return is a pointer to
+an array.
