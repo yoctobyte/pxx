@@ -405,6 +405,7 @@ procedure CSplitDeclarators(isTypedef: Boolean); forward;
 function CRecMissingFieldKind(recId: Integer): Integer; forward;
 procedure CRefuseIncompleteObject(const name: AnsiString; recId: Integer); forward;
 procedure CRefuseIncompleteSizeof(recId: Integer); forward;
+procedure CRefuseIncompletePtrArith(p: Integer); forward;
 procedure CCheckIncompleteGlobals; forward;
 function CDeclSawStatic(typeIdx: Integer): Boolean; forward;
 function CDeclTokFlag(typeIdx, mask: Integer): Boolean; forward;
@@ -1647,6 +1648,8 @@ begin
       arm gives: ptrdiff_t is POINTER-WIDTH, and the variadic push believes this
       tag (bug-a-pointer-difference-as-vararg-pushes-8-bytes-on-32bit). The two
       now agree instead of the IR correcting the AST. }
+    if CNodeDecaysToPointer(l) then CRefuseIncompletePtrArith(l)
+    else if CNodeDecaysToPointer(r) then CRefuseIncompletePtrArith(r);
     if (cTok = Ord(tkMinus)) and CNodeDecaysToPointer(l) and CNodeDecaysToPointer(r) then
       ASTTk[node] := Ord(tyNativeInt)
     else if CNodeDecaysToPointer(l) then
@@ -1719,6 +1722,7 @@ function CMakeIncDec(lv: Integer; isInc, isPre: Boolean): Integer;
 var node, bfPrec, bfW, one, sum, asn, back: Integer; bfSigned: Boolean;
     resTk: TTypeKind;
 begin
+  if CNodeDecaysToPointer(lv) then CRefuseIncompletePtrArith(lv);
   { A BITFIELD operand: AN_INCDEC loads and stores the whole storage unit, so
     `p->cnt++` on a field above bit 0 wrote the new value at bit 0 -- over
     its neighbours -- and left the field as it was (LVGL's style_cnt:6 at bit
@@ -7700,6 +7704,7 @@ begin
       Next;
       idxExpr := ParseCExpr;
       Expect(tkRBrack, ']');
+      if CNodeDecaysToPointer(node) then CRefuseIncompletePtrArith(node);
       if (ASTKind[node] = AN_IDENT) and NodeArrNDInfo(node) then
       begin
         { Local/global multidimensional C array `a[i][j]..`: flatten the chained
@@ -27557,6 +27562,23 @@ begin
     end;
   CIncGlobCount := 0;
   TokPos := savedPos - 1; Next;
+end;
+
+{ C 6.5.6: arithmetic on a pointer needs a complete pointee, because the step
+  is its size. gcc refuses `p + 1' on a pointer to a struct declared but never
+  defined; pxx stepped by 1 byte, silently. The C++ front end once emitted only
+  `struct T;' for a class reached through pointers alone, and a pxx-built cc1
+  then read every vec<ipa_jump_func> element at byte offsets (ICF SIGSEGV).
+  bug-c-arithmetic-on-a-pointer-to-an-incomplete-struct-is-accepted }
+procedure CRefuseIncompletePtrArith(p: Integer);
+var rec: Integer;
+begin
+  if IntToTypeKind(CNodePointeeTk(p)) <> tyRecord then Exit;
+  rec := CNodePtrElemRec(p);
+  if rec <= 0 then Exit;
+  if CRecMissingFieldKind(rec) <> 1 then Exit;
+  ErrorRecover('C: arithmetic on a pointer to an INCOMPLETE struct/union type'
+    + ' -- it has no definition in scope, so its size is unknown');
 end;
 
 procedure CRefuseIncompleteSizeof(recId: Integer);
