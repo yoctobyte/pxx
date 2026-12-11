@@ -6648,6 +6648,7 @@ end;
   scan bails. That is what keeps `*(m[1]+1)` reading an int.
   bug-c-deref-of-a-pointer-to-array-loads-instead-of-decaying }
 function CDerefDecayStride(node: Integer): Integer; forward;
+function CNodeProcSig(node: Integer; var callee: Integer): Integer; forward;
 
 { The node the `*` arm builds for `*x` when x points at an array: the no-op
   decay `x + 0`, stamped with what it steps by. The subscript arm unwraps it so
@@ -6797,7 +6798,7 @@ end;
 function ParseCUnary: Integer;
 var node, operand, castElemTk, castElemRec, castDepth, castBaseTk, castBaseRec,
     argSeq, castProcSig, castPtrElemProcSig, clRecId, arrCastLen,
-    frTmp, frIdn, frAsn, frSeq, clNDims, clD, clP, labOff, labLen: Integer;
+    frTmp, frIdn, frAsn, frSeq, clNDims, clD, clP, labOff, labLen, fnDerefCallee: Integer;
     clDesig, castBaseConst, clConst: Boolean;
     castPaLen, castPaNDims, ai: Integer;
     castPaDims: array[0..MAX_ARR_DIMS - 1] of Integer;
@@ -7228,6 +7229,21 @@ begin
           ASTSLen[Result] := arrCastLen;
           Exit;
         end;
+      end;
+      { `*fp` on a FUNCTION POINTER (or a function) is the function
+        designator, which decays straight back to the same pointer (C11
+        6.3.2.1p4, 6.5.3.2p4): a no-op. It was a real load, so `p = *add1;`,
+        `p = *get (f);` and even `p = *p;` stored the CODE BYTES as a pointer
+        and the next call through p crashed. A call `(*fp) (x)` was right only
+        because the call path strips derefs. libstdc++'s tuple<..., int (*)
+        (Server *, ...)> lowers to `_M_head_impl = (*forward ((*h)))`.
+        An operand with its own call signature is a function pointer; a
+        POINTER to one (`fn *pp`) has none until dereferenced, so `*pp` stays
+        a load. bug-c-a-dereferenced-function-pointer-used-as-a-value-is-loaded }
+      if CProgramMode and (CNodeProcSig(operand, fnDerefCallee) >= 0) then
+      begin
+        Result := operand;
+        Exit;
       end;
       node := AllocNode(AN_DEREF);
       ASTLeft[node] := operand;
