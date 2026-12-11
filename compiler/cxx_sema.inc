@@ -3024,6 +3024,11 @@ begin
     else
       CxsError(n, 'subscript of a non-array');
   end;
+  { a class-typed index converts through its conversion function to an
+    integer or enum ([over.built]/14): gcc's mode_class[Pmode], a
+    scalar_int_mode with `operator machine_mode`, subscripted with the
+    object's address in C (cc1 init_derived_machine_modes) }
+  if CxsIsClassT(CtUnqual(CtNType[b])) then CxsClassToScalar(b, CtTBuiltin[ctbLong]);
   CtNType[n] := CtTSub[ta];
   CtNCat[n] := ccLvalue;
 end;
