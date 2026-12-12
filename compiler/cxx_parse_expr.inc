@@ -512,7 +512,31 @@ begin
   case CpKind of
     CXK_NUM: begin Result := CpIntLit(s, CpP); CpNext; Exit; end;
     CXK_CHR: begin Result := CpCharLit(s, CpP); CpNext; Exit; end;
-    CXK_STR: begin Result := CpStrLit; Exit; end;
+    CXK_STR:
+      begin
+        Result := CpStrLit;
+        { a user-defined string literal: `"abc"_s` is operator""_s("abc", 3)
+          (cmake's cm::static_string_view). The suffix touches the
+          literal; a separate identifier would not parse anyway }
+        if (CpKind = CXK_IDENT) and (CpP > 0) and (CxTokKind[CpP - 1] = CXK_STR) and
+           (CxTokOff[CpP] = CxTokEnd[CpP - 1] + 1) and (Copy(CpTok, 1, 1) = '_') then
+        begin
+          k := CtNode(cnkName, CpP);
+          CtNQual[k] := -1;
+          CtNStr[k] := 'operator""' + CpTok;
+          CtNTok[k] := CpP;
+          n := CtNode(cnkCall, CpP);
+          CtNA[n] := k;
+          last := -1;
+          CtAddKid(n, Result, last);
+          if CtNIVal[Result] = 1 then t := Length(CtNStr[Result])
+          else t := Length(CtNStr[Result]) div 4;
+          CtAddKid(n, CpIntLit(AIntToStr(t) + 'UL', CpP), last);
+          CpNext;
+          Result := n;
+        end;
+        Exit;
+      end;
   end;
   if CpKind = CXK_PUNCT then
   begin

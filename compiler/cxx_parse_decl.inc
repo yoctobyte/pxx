@@ -563,8 +563,10 @@ begin
         end;
       end;
       if h = -2 then
+      { (not `using std::string_view;` naming a type: that base is the type,
+        cmake's cm::static_string_view : string_view(v)) }
       else if (h >= 0) and (CtDKind[h] = cdkUsing) and (CtDTarget[h] >= 0) and (CtDScope[CtDTarget[h]] >= 0) and
-         (CtSOwner[CtDScope[CtDTarget[h]]] >= 0) then
+         (CtSOwner[CtDScope[CtDTarget[h]]] >= 0) and (CtSKind[CtDScope[CtDTarget[h]]] = cskClass) then
       begin
         CtNType2[mi] := CtTyClass(CtSOwner[CtDScope[CtDTarget[h]]]);
         CpNext;

@@ -22,7 +22,7 @@
   Conventions this file assumes of the parser (frontend, workstream A):
   - an operator function's CtDName is 'operator' followed by its token
     spelling: 'operator+', 'operator()', 'operator[]', 'operator new',
-    'operator delete[]', 'operator""_x' is not supported yet;
+    'operator delete[]', 'operator""_x' (a literal operator, li2_x);
   - a conversion function has cdfConv and its target in the return type;
   - constructors and destructors carry cdfCtor / cdfDtor;
   - the anonymous namespace is a cdkNamespace with an empty name;
@@ -872,6 +872,10 @@ begin
     if (fl and cdfCtor) <> 0 then begin kind := cxnRaw; id := 'C1'; end
     else if (fl and cdfDtor) <> 0 then begin kind := cxnRaw; id := 'D1'; end
     else if (fl and cdfConv) <> 0 then kind := cxnConv
+    { a literal operator: operator""_s is li2_s ([mangle.operator-name]) }
+    else if (Copy(id, 1, 10) = 'operator""') and (Length(id) > 10) then begin
+      kind := cxnRaw; id := 'li' + AIntToStr(Length(id) - 10) + Copy(id, 11, MaxInt);
+    end
     else if (Copy(id, 1, 8) = 'operator') and (CxbOpCode(CxbTrim(Copy(id, 9, MaxInt))) <> '') then begin
       kind := cxnRaw; id := CxbOpCode(CxbTrim(Copy(id, 9, MaxInt)));
       { a unary + - * & has its own code ([mangle.operator-name]: ps ng de
