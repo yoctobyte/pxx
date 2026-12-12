@@ -222,6 +222,20 @@ begin
     if CxeEnvDecl[i] = d then begin Result := i; Exit; end;
 end;
 
+var
+  CxeFrameBase: Integer = 0;   { the running call's first binding (its parameters) }
+
+{ a parameter or local of the running call named name, its decl, or -1:
+  the names of a body sema never analysed carry no decl, and a block's
+  local (`long r = m % n;` in a loop) is not in the parameters' scope }
+function CxeEnvNamed(const name: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  for i := CxeEnvN - 1 downto CxeFrameBase do
+    if (CxeEnvDecl[i] >= 0) and (CtDName[CxeEnvDecl[i]] = name) then begin Result := CxeEnvDecl[i]; Exit; end;
+end;
+
 procedure CxeEnvPush(d: Integer; v: Int64);
 begin
   if CxeEnvN >= Length(CxeEnvDecl) then begin
@@ -407,6 +421,7 @@ var d, k, a, bits, pushed: Integer; sg: Boolean;
 begin
   Result := False;
   d := CtNDecl[n];
+  if (d < 0) and (CtNQual[n] = -1) and (CxeDepth > 0) then d := CxeEnvNamed(CtNStr[n]);
   if d < 0 then d := CxeTemplateName(n);
   if d < 0 then begin Result := CxeFail('an unresolved name: ' + CtNStr[n]); Exit; end;
   { a using-declaration names its target; using Base<T>::name, still
@@ -545,13 +560,23 @@ function CxeExec(s: Integer; var ret: Int64): Integer; forward;
 
 { store into the local named by lvalue node n }
 function CxeStore(n: Integer; v: Int64): Boolean;
-var k: Integer;
+var k, d: Integer;
 begin
   Result := False;
-  if (CtNKind[n] <> cnkName) or (CtNDecl[n] < 0) then begin Result := CxeFail('an assignment to a non-local'); Exit; end;
-  k := CxeEnvFind(CtNDecl[n]);
+  if CtNKind[n] <> cnkName then begin Result := CxeFail('an assignment to a non-local'); Exit; end;
+  d := CtNDecl[n];
+  { a body sema never analysed (a class template's static constexpr
+    member called from a default template argument, std::chrono's
+    duration::_S_gcd in __divide's `__gcd1 = _S_gcd (_R1::num, _R2::num)`):
+    its names are looked up as CxeName reads them. `m = n` failed, the
+    default folded to 0, ratio<0, D> was ratio<0, 1>, and __is_harmonic
+    was wrong }
+  if (d < 0) and (CxeDepth > 0) then d := CxeEnvNamed(CtNStr[n]);
+  if d < 0 then d := CxeTemplateName(n);
+  if d < 0 then begin Result := CxeFail('an assignment to a non-local'); Exit; end;
+  k := CxeEnvFind(d);
   if k < 0 then begin Result := CxeFail('an assignment to ' + CtNStr[n] + ', which is not local'); Exit; end;
-  CxeEnvVal[k] := CxeWrap(v, CtDType[CtNDecl[n]]);
+  CxeEnvVal[k] := CxeWrap(v, CtDType[d]);
   Result := True;
 end;
 
@@ -715,7 +740,10 @@ begin
   ret := 0;
   a := CxeScope;
   CxeScope := sc;
+  m := CxeFrameBase;
+  CxeFrameBase := base;
   r := CxeExec(CtDBody[f], ret);
+  CxeFrameBase := m;
   CxeScope := a;
   CxeDepth := CxeDepth - 1;
   CxeEnvN := base;

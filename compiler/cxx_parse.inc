@@ -1104,6 +1104,18 @@ begin
       args := CpParseTemplateArgs;
       if not CpIs('::') then begin CpRestore(save); Exit; end;
       CpNext;
+      { a member template of a concrete specialization (`A<X>::in<Y>::v`,
+        `A<X>::h<Y>::den`): found in the primary's scope, it names the
+        class's parameters, which only the instance binds. Dependent on
+        the qualifier, as `typename A<T>::template in<Y>` is; sema looks
+        it up in the instance. std::chrono's duration::__is_harmonic }
+      if (Result >= 0) and (depTy >= 0) and (CtTKind[depTy] = ctkSpecial) and not CtIsDependent(depTy) and
+         not CpArgsDependent(CtTList[depTy]) and (d >= 0) and (CtDKind[d] = cdkTemplate) and CpNestedInPattern(d) then
+      begin
+        depTy := CtTyDependent(depTy, name, args);
+        Result := -2;
+        Continue;
+      end;
       { a specialization: which one is known only once its arguments are;
         with dependent arguments the qualifier is dependent, else members
         are found in the primary template's scope until sema instantiates }
@@ -1148,7 +1160,12 @@ begin
     end;
     if sc < 0 then
     begin
-      if (d >= 0) and (CtDKind[d] = cdkTypedef) and CtIsDependent(CtDType[d]) then
+      { a typedef of an alias template's specialization (`using R =
+        ratio_divide<P, Q>; R::den`, concrete arguments): an alias has no
+        scope of its own, sema resolves it to what it names. std::chrono's
+        __is_harmonic is one, and milliseconds' copy failed, then recursed }
+      if (d >= 0) and (CtDKind[d] = cdkTypedef) and (CtDType[d] >= 0) and
+         (CtIsDependent(CtDType[d]) or (CtTKind[CtUnqual(CtDType[d])] = ctkSpecial)) then
       begin
         depTy := CtDType[d];
         Result := -2;
@@ -1599,9 +1616,16 @@ begin
     specialization: its pattern names the class's parameters (T, Ts...),
     which the primary's copy leaves unbound; sema reads the instance's
     (libstdc++'s variant<...>::__accepted_type<T>) }
+  { Also when the pattern depends on them through value arguments only
+    (`rr<P2::num, P::den>`, which CtIsDependent does not see: std::chrono's
+    duration::__is_harmonic over __divide<_Period2, _Period>), and for a
+    member class template (`A<X>::in<Y>`): its body names them too. Both
+    read 0 or "a dependent name" through the primary's copy }
   if (sc >= 0) and (dep >= 0) and (CtTKind[dep] = ctkSpecial) and not CtIsDependent(dep) and
      not CpArgsDependent(CtTList[dep]) and (CpPeek(1) = '<') and (CtDKind[d] = cdkTemplate) and
-     (CpTemplatedDecl(d) >= 0) and (CtDKind[CpTemplatedDecl(d)] = cdkTypedef) and CtIsDependent(CtDType[CpTemplatedDecl(d)]) then
+     CpNestedInPattern(d) and (CpTemplatedDecl(d) >= 0) and
+     ((CtDKind[CpTemplatedDecl(d)] = cdkTypedef) or (CtDKind[CpTemplatedDecl(d)] = cdkClass) or
+      (CtDKind[CpTemplatedDecl(d)] = cdkUnion)) then
   begin
     CpNext; CpNext;
     args := CpParseTemplateArgs;
@@ -2070,18 +2094,39 @@ end;
 
 { is the `(` at the cursor the start of a nested declarator (not a parameter
   list)? Only asked before any name was seen. }
+{ `( Q::name` after a type: a nested declarator when a pointer to member
+  follows the qualifier (`R (C::*pm)`), or when the name is dependent;
+  parameters when it names a type (`void (ns::S const &)`,
+  `C (ns::S, ns::S)`: cmake's function-type template arguments read
+  `ns::S` as a declarator's name and wanted `)`). Only past a first name
+  that is a namespace or a type: the qualifier is parsed ahead }
+function CpParenQualIsNested: Boolean;
+var save, sc, dep, d: Integer;
+begin
+  Result := True;
+  save := CpP;
+  CpNext;
+  if CpIsIdent then begin
+    d := CpLookup(CpTok);
+    if (d < 0) or not ((CtDKind[d] = cdkNamespace) or CpDeclIsType(d)) then begin CpRestore(save); Exit; end;
+  end;
+  sc := CpParseQualifier(dep);
+  if (sc >= 0) and CpIsIdent and not CpIs('*') and CpDeclIsType(CpLookupIn(sc, CpTok)) then Result := False;
+  CpRestore(save);
+end;
+
 function CpParenIsNested(abstractOk: Boolean): Boolean;
 var s: AnsiString;
 begin
   s := CpPeek(1);
   if (s = '*') or (s = '&') or (s = '&&') or (s = '^') then begin Result := True; Exit; end;
-  if (s = '::') then begin Result := True; Exit; end;
+  if (s = '::') then begin Result := CpParenQualIsNested; Exit; end;
   if (s = ')') then begin Result := False; Exit; end;
   if (s = '[') and (CpPeek(2) = '[') then begin Result := False; Exit; end;
   if (s = '(') then begin Result := True; Exit; end;
   if (CpPeekKind(1) = CXK_IDENT) then
   begin
-    if (CpPeek(2) = '::') then begin Result := True; Exit; end;   { (C::*pm) }
+    if (CpPeek(2) = '::') then begin Result := CpParenQualIsNested; Exit; end;   { (C::*pm) }
     { a type name starts a parameter list; anything else is a name }
     CpNext;
     Result := not CpStartsType;

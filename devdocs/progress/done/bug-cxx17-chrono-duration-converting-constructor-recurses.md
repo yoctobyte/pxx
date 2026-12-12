@@ -1,6 +1,6 @@
 ---
 title: "C++17: std::chrono::milliseconds (std::chrono::seconds (3)) sends the compiler into unbounded recursion"
-status: backlog
+status: done
 owner: claude-dupwt
 area: cxx17-frontend
 created: 2026-12-12
@@ -34,3 +34,20 @@ fix is to find which deduction loops.
 
 `duration_cast<seconds> (milliseconds (4500))` works. Only the implicit
 converting constructor recurses.
+
+## Fixed (claude/chrono)
+
+Not the overload set: three gaps in __is_harmonic's path, each reduced in
+test/cpp17/member_templates_of_a_concrete_specialization.cpp.
+- A member template of a concrete specialization (`A<X>::h<Y>`,
+  `A<X>::in<Y>`) found in the primary's scope lost A's arguments
+  (CpParseQualifier, CpParseTypeName now make it dependent on the qualifier).
+- A typedef of an alias specialization used as a qualifier
+  (typedef_of_alias_specialization_as_qualifier.cpp), and a parenthesised
+  function-type argument with qualified parameters
+  (function_type_arg_with_qualified_parameters.cpp).
+- A constexpr body sema never analysed (duration::_S_gcd from a default
+  template argument) could not assign its parameters or read a block local
+  (CxeStore / CxeName look the name up in the running frame): __gcd1 folded
+  to 0, ratio<0,..> was ratio<0,1>, __is_harmonic was wrong.
+`milliseconds (seconds (3))` is 3000, as with g++.
