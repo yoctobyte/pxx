@@ -1346,6 +1346,8 @@ begin
       if CtAVal[CtListAt(a, i)] <> CtAVal[CtListAt(b, i)] then begin Result := False; Exit; end;
 end;
 
+function CxtSameTypeLoose(a, b, depth: Integer): Boolean; forward;
+
 function CxtDeduceArgs(pl, al: Integer): Boolean;
 var i, j, pa, aa, k, pt, rest: Integer;
 begin
@@ -1394,7 +1396,10 @@ begin
       { a template argument with nothing to deduce must be the same type:
         O<char, T> does not match O<int, long> (no conversions in here) }
       if not CxtDependent(CtAType[pa]) then begin
-        if CtAType[pa] <> CtAType[aa] then Exit;
+        { Tr<char> written in a partial specialization's pattern against
+          the instance Tr<char> in A: one type (libstdc++'s
+          hash<basic_string<char, char_traits<char>, _Alloc>>) }
+        if not CxtSameTypeLoose(CtAType[pa], CtAType[aa], 0) then Exit;
       end else
       if not CxtDeduceType(CtAType[pa], CtAType[aa]) then Exit;
     end else if (CtAKind[pa] = 2) and (CtAKind[aa] = 2) then begin
