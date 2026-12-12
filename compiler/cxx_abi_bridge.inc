@@ -1285,8 +1285,15 @@ begin
   end;
 end;
 
+function CxbPackOf(d: Integer): Integer;
+{ the `#pragma pack` in force where the class was declared, 0 for none }
+begin
+  Result := 0;
+  if (d >= 0) and (CtDTok[d] >= 0) then Result := CxPackAt(CtDTok[d]);
+end;
+
 function CxbClass(d: Integer): Integer;
-var c, i, b, bc, m, f, sz, al, fc, ft, v, flags, rc: Integer; hasDtor: Boolean;
+var c, i, b, bc, m, f, sz, al, fc, ft, v, flags, rc, pk: Integer; hasDtor: Boolean;
 begin
   Result := CxbMemoAt(CxbClsMemo, d);
   if Result <> -1 then Exit;
@@ -1313,6 +1320,10 @@ begin
         fc := CxbClass(CxbClassOf(CtDType[m]));
         if fc < 0 then fc := -1;
       end;
+      { `#pragma pack(N)` caps every member's alignment at N, the class's
+        own following from its members (CxPackAt: the packing at the class) }
+      pk := CxbPackOf(d);
+      if (pk > 0) and (al > pk) then al := pk;
       f := CxaClsField(c, sz, al, fc, CxbBitWidth(m));
       CxbMemoPut(CxbFieldMemo, m, f);
     end
@@ -1349,7 +1360,7 @@ begin
 end;
 
 function CxbLayoutUnion(d: Integer): Boolean;
-var m, sz, al, size, align: Integer;
+var m, sz, al, size, align, pk: Integer;
 begin
   Result := False;
   size := 0; align := 1;
@@ -1359,6 +1370,8 @@ begin
       CxbBitWidth(m);
       if not CxbSizeAlign(CtDType[m], sz, al) then Exit;
       if CxbBitWidth(m) >= 0 then sz := (CxbBitWidth(m) + 7) div 8;
+      pk := CxbPackOf(d);
+      if (pk > 0) and (al > pk) then al := pk;
       if sz > size then size := sz;
       if al > align then align := al;
       CtDIVal[m] := 0;

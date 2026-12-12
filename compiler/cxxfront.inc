@@ -55,6 +55,14 @@ var
   CxTokFile: array of Integer;
   CxTokOff, CxTokEnd: array of Integer;     { 1-based source span }
   CxTokN: Integer;
+  { `#pragma pack`, which cpreproc rewrites to `__PXX_PACK(op,n);` (see
+    CApplyPackMarker). CxLex consumes the marker, runs the pack stack in
+    source order and records each change: from token CxPackChgTok[i] on, the
+    packing is CxPackChgVal[i] (0 = the default). A class is laid out with the
+    packing at its own token (CxPackAt), so the parser's backtracking cannot
+    apply a push twice. }
+  CxPackChgTok, CxPackChgVal: array of Integer;
+  CxPackChgN: Integer;
   CxFiles: array of AnsiString;
   CxFileLower: array of Boolean;            { this file is C++ to lower }
   CxFileN: Integer;
@@ -336,8 +344,34 @@ begin
   Result := CxIsIdStart(c) or ((c >= '0') and (c <= '9'));
 end;
 
+function CxPackAt(tok: Integer): Integer;
+var lo, hi, mid: Integer;
+begin
+  Result := 0;
+  lo := 0; hi := CxPackChgN - 1;
+  while lo <= hi do
+  begin
+    mid := (lo + hi) div 2;
+    if CxPackChgTok[mid] <= tok then begin Result := CxPackChgVal[mid]; lo := mid + 1; end
+    else hi := mid - 1;
+  end;
+end;
+
+procedure CxPackRecord(tok, val: Integer);
+begin
+  if CxPackChgN >= Length(CxPackChgTok) then
+  begin
+    SetLength(CxPackChgTok, CxPackChgN * 2 + 16);
+    SetLength(CxPackChgVal, CxPackChgN * 2 + 16);
+  end;
+  CxPackChgTok[CxPackChgN] := tok;
+  CxPackChgVal[CxPackChgN] := val;
+  Inc(CxPackChgN);
+end;
+
 procedure CxLex(const mainNm: AnsiString);
-var i, n, j, line, fi, st, k, mk: Integer;
+var i, n, j, line, fi, st, k, mk, pkOp, pkN, pkCur, pkSP: Integer;
+    pkStack: array[0..31] of Integer;
     c: Char;
     atBol: Boolean;
     s, fname, two, three, sAlt: AnsiString;
@@ -346,6 +380,7 @@ begin
   i := 1; line := 1; atBol := True;
   fi := CxFileIdx(mainNm);
   CxFileLower[fi] := True;
+  CxPackChgN := 0; pkCur := 0; pkSP := 0;
   while i <= n do
   begin
     c := CxSrc[i];
@@ -354,7 +389,10 @@ begin
     { the preprocessor's markers: #1 paints a name never to re-expand
       (`#define stdout stdout`), #2 keeps two tokens from pasting }
     if (c = #1) or (c = #2) then begin Inc(i); Continue; end;
-    if atBol and (c = '#') then
+    { a line marker; cpreproc can put one after a `#pragma pack` marker on the
+      same line, so not only at the start of one (preprocessed source has no
+      other `#` outside literals) }
+    if c = '#' then
     begin
       st := i;
       j := i;
@@ -413,6 +451,37 @@ begin
     begin
       while (i <= n) and CxIsIdChar(CxSrc[i]) do Inc(i);
       s := Copy(CxSrc, st, i - st);
+      if s = '__PXX_PACK' then
+      begin
+        { `__PXX_PACK(op,n);`: op 0 set (n=0 default), 1 push (n=0 keep), 2 pop }
+        j := i;
+        while (j <= n) and (CxSrc[j] = ' ') do Inc(j);
+        if (j <= n) and (CxSrc[j] = '(') then
+        begin
+          Inc(j);
+          pkOp := 0;
+          while (j <= n) and (CxSrc[j] >= '0') and (CxSrc[j] <= '9') do
+          begin pkOp := pkOp * 10 + Ord(CxSrc[j]) - Ord('0'); Inc(j); end;
+          if (j <= n) and (CxSrc[j] = ',') then Inc(j);
+          pkN := 0;
+          while (j <= n) and (CxSrc[j] >= '0') and (CxSrc[j] <= '9') do
+          begin pkN := pkN * 10 + Ord(CxSrc[j]) - Ord('0'); Inc(j); end;
+          if (j <= n) and (CxSrc[j] = ')') then Inc(j);
+          while (j <= n) and (CxSrc[j] = ' ') do Inc(j);
+          if (j <= n) and (CxSrc[j] = ';') then Inc(j);
+          case pkOp of
+            0: pkCur := pkN;
+            1: begin
+                 if pkSP <= High(pkStack) then begin pkStack[pkSP] := pkCur; Inc(pkSP); end;
+                 if pkN > 0 then pkCur := pkN;
+               end;
+            2: if pkSP > 0 then begin Dec(pkSP); pkCur := pkStack[pkSP]; end else pkCur := 0;
+          end;
+          CxPackRecord(CxTokN, pkCur);
+          i := j;
+          Continue;
+        end;
+      end;
       { an encoding prefix glued to a string or character literal }
       if (i <= n) and ((CxSrc[i] = '"') or (CxSrc[i] = '''')) and
          ((s = 'L') or (s = 'u') or (s = 'U') or (s = 'u8')) then

@@ -575,7 +575,12 @@ begin
       d := CtDNextInScope[d];
     end;
   end;
-  s := s + '};' + #10;
+  { a union under `#pragma pack`: the C stage would align it naturally, so
+    give it the capped alignment the bridge computed (CxbLayoutUnion) }
+  if (CtDKind[cls] = cdkUnion) and (CxbPackOf(cls) > 0) and CxbLayout(cls) then
+    s := s + '} __attribute__((packed, aligned(' + CtIntS(CtDAlign[cls]) + ')));' + #10
+  else
+    s := s + '};' + #10;
   AppendString(CxgTypes, s);
   CxgStructDone[cls] := 2;
 end;
