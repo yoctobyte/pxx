@@ -1241,7 +1241,16 @@ begin
     sc := CpParseQualifier(dep);
     if CpIsIdent and (CpP <> save) then
     begin
-      if sc = -2 then Result := False   { dependent without `typename`: a value }
+      { dependent without `typename`: a value, unless a name follows it,
+        which no expression has (`Paths::const_iterator i = ...` with
+        Paths = ExternalStringHashMap<Node*>::Type, a member typedef of an
+        instance naming the template's parameter: dependent only while
+        parsing; ninja's state.cc) }
+      if sc = -2 then
+        Result := (CpPeekKind(1) = CXK_IDENT) and (CpPeek(1) <> 'and') and (CpPeek(1) <> 'or') and
+                  (CpPeek(1) <> 'bitand') and (CpPeek(1) <> 'bitor') and (CpPeek(1) <> 'xor') and
+                  (CpPeek(1) <> 'and_eq') and (CpPeek(1) <> 'or_eq') and (CpPeek(1) <> 'xor_eq') and
+                  (CpPeek(1) <> 'not_eq')
       else Result := CpDeclIsType(CpLookupIn(sc, CpTok));
       { a template-id that is itself a type: X<int> x; }
     end
