@@ -59,6 +59,13 @@ struct dirent *readdir(DIR *d) __asm__("readdir64");
 #else
 struct dirent *readdir(DIR *d);
 #endif
+/* readdir_r(3): deprecated in POSIX 2008 but still called (libarchive's
+   archive_read_disk_posix.c); a copy of readdir's entry, 0 or the error */
+#if defined(__i386__) && defined(__PXX_SYSTEM_LIBC__)
+int readdir_r(DIR *d, struct dirent *entry, struct dirent **result) __asm__("readdir64_r");
+#else
+int readdir_r(DIR *d, struct dirent *entry, struct dirent **result);
+#endif
 int closedir(DIR *d);
 void rewinddir(DIR *d);
 

@@ -111,6 +111,7 @@ struct sockaddr_in {
 #define IPV6_DROP_MEMBERSHIP 21
 #define IPV6_JOIN_GROUP      IPV6_ADD_MEMBERSHIP
 #define IPV6_LEAVE_GROUP     IPV6_DROP_MEMBERSHIP
+#define IPV6_RECVERR         25   /* linux in6.h; libuv's udp.c */
 #define IPV6_V6ONLY          26
 #define IPV6_RECVPKTINFO     49
 #define IPV6_PKTINFO         50
@@ -148,6 +149,7 @@ struct sockaddr_in {
 #define IP_RECVOPTS                 6
 #define IP_RETOPTS                  7
 #define IP_PKTINFO                  8
+#define IP_RECVERR                  11
 #define IP_PKTOPTIONS               9
 #define IP_MTU_DISCOVER             10
 #define IP_RECVERR                  11
@@ -283,5 +285,32 @@ struct ip_mreq {
   struct in_addr imr_multiaddr;
   struct in_addr imr_interface;
 };
+
+/* source-specific multicast, glibc's layouts (libuv's unix/udp.c) */
+struct ip_mreq_source {
+  struct in_addr imr_multiaddr;
+  struct in_addr imr_interface;
+  struct in_addr imr_sourceaddr;
+};
+
+struct group_req {
+  uint32_t gr_interface;
+  struct sockaddr_storage gr_group;
+};
+
+struct group_source_req {
+  uint32_t gsr_interface;
+  struct sockaddr_storage gsr_group;
+  struct sockaddr_storage gsr_source;
+};
+
+#ifndef MCAST_JOIN_GROUP
+#define MCAST_JOIN_GROUP         42
+#define MCAST_BLOCK_SOURCE       43
+#define MCAST_UNBLOCK_SOURCE     44
+#define MCAST_LEAVE_GROUP        45
+#define MCAST_JOIN_SOURCE_GROUP  46
+#define MCAST_LEAVE_SOURCE_GROUP 47
+#endif
 
 #endif

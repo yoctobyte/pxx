@@ -31,6 +31,8 @@ extern int getitimer(int which, struct itimerval *cur);
 
 extern int gettimeofday(struct timeval *tv, void *tz);
 extern int utimes(const char *filename, const struct timeval times[2]);
+extern int futimesat(int dirfd, const char *path, const struct timeval times[2]);
+extern int lutimes(const char *path, const struct timeval times[2]);
 
 /* settimeofday: DECLARED and defined, but it always fails with -1/ENOSYS — the
    PAL exposes no clock_settime/settimeofday syscall. It exists so a program

@@ -9,7 +9,7 @@
   every `identifier(` in the token stream. Regenerate after adding a crtl
   function; `python3 tools/gen_crtl_map.py --check` fails when stale.
 
-  983 functions across 100 headers. }
+  987 functions across 100 headers. }
 
 function CrtlNameBucket(c: Char): AnsiString;
 begin
@@ -80,8 +80,8 @@ begin
       ' fsetxattr:sys/xattr.h fstat:sys/stat.h fstat64:sys/stat.h fstatat:sys/stat.h ' +
       ' fstatat64:sys/stat.h fstatfs:sys/statfs.h fstatvfs:sys/statvfs.h fsync:unistd.h ' +
       ' ftell:stdio.h ftello:stdio.h ftime:sys/timeb.h ftok:sys/ipc.h ftruncate:unistd.h ' +
-      ' ftrylockfile:stdio.h ftw:ftw.h funlockfile:stdio.h futimens:time.h fwrite:stdio.h ' +
-      ' fwrite_unlocked:stdio.h ';
+      ' ftrylockfile:stdio.h ftw:ftw.h funlockfile:stdio.h futimens:time.h futimesat:sys/time.h ' +
+      ' fwrite:stdio.h fwrite_unlocked:stdio.h ';
     'g': Result :=
       ' gai_strerror:netdb.h get_current_dir_name:unistd.h getaddrinfo:netdb.h ' +
       ' getauxval:sys/auxv.h getc:stdio.h getc_unlocked:stdio.h getchar:stdio.h ' +
@@ -127,13 +127,14 @@ begin
     'k': Result :=
       ' kill:signal.h killpg:signal.h klogctl:sys/klog.h ';
     'l': Result :=
-      ' labs:stdlib.h lchown:unistd.h lcong48:stdlib.h ldexp:math.h ldexpl:math.h ldiv:stdlib.h ' +
-      ' lgetxattr:sys/xattr.h link:unistd.h linkat:unistd.h listen:sys/socket.h ' +
-      ' listxattr:sys/xattr.h llabs:stdlib.h lldiv:stdlib.h llistxattr:sys/xattr.h llrint:math.h ' +
-      ' llround:math.h localeconv:locale.h localtime:time.h localtime_r:time.h log:math.h ' +
-      ' log10:math.h log1p:math.h log2:math.h log2f:math.h logf:math.h login_tty:pty.h ' +
-      ' lrand48:stdlib.h lremovexattr:sys/xattr.h lrint:math.h lround:math.h lseek:unistd.h ' +
-      ' lseek64:unistd.h lsetxattr:sys/xattr.h lstat:sys/stat.h lstat64:sys/stat.h ';
+      ' labs:stdlib.h lchmod:sys/stat.h lchown:unistd.h lcong48:stdlib.h ldexp:math.h ' +
+      ' ldexpl:math.h ldiv:stdlib.h lgetxattr:sys/xattr.h link:unistd.h linkat:unistd.h ' +
+      ' listen:sys/socket.h listxattr:sys/xattr.h llabs:stdlib.h lldiv:stdlib.h ' +
+      ' llistxattr:sys/xattr.h llrint:math.h llround:math.h localeconv:locale.h localtime:time.h ' +
+      ' localtime_r:time.h log:math.h log10:math.h log1p:math.h log2:math.h log2f:math.h ' +
+      ' logf:math.h login_tty:pty.h lrand48:stdlib.h lremovexattr:sys/xattr.h lrint:math.h ' +
+      ' lround:math.h lseek:unistd.h lseek64:unistd.h lsetxattr:sys/xattr.h lstat:sys/stat.h ' +
+      ' lstat64:sys/stat.h lutimes:sys/time.h ';
     'm': Result :=
       ' madvise:sys/mman.h mallinfo:malloc.h mallinfo2:malloc.h malloc:stdlib.h ' +
       ' malloc_info:malloc.h malloc_trim:malloc.h malloc_usable_size:malloc.h mallopt:malloc.h ' +
@@ -195,11 +196,11 @@ begin
     'r': Result :=
       ' raise:signal.h rand:stdlib.h rand_r:stdlib.h random:stdlib.h random_r:stdlib.h ' +
       ' rawmemchr:string.h read:unistd.h readahead:fcntl.h readdir:dirent.h readdir64:dirent.h ' +
-      ' readlink:unistd.h readlinkat:unistd.h readv:sys/uio.h realloc:stdlib.h ' +
-      ' reallocarray:stdlib.h realpath:stdlib.h reboot:sys/reboot.h recv:sys/socket.h ' +
-      ' recvfrom:sys/socket.h recvmmsg:sys/socket.h recvmsg:sys/socket.h regcomp:regex.h ' +
-      ' regerror:regex.h regexec:regex.h regfree:regex.h remainder:math.h remove:stdio.h ' +
-      ' removexattr:sys/xattr.h rename:stdio.h renameat:stdio.h renameat2:stdio.h ' +
+      ' readdir_r:dirent.h readlink:unistd.h readlinkat:unistd.h readv:sys/uio.h ' +
+      ' realloc:stdlib.h reallocarray:stdlib.h realpath:stdlib.h reboot:sys/reboot.h ' +
+      ' recv:sys/socket.h recvfrom:sys/socket.h recvmmsg:sys/socket.h recvmsg:sys/socket.h ' +
+      ' regcomp:regex.h regerror:regex.h regexec:regex.h regfree:regex.h remainder:math.h ' +
+      ' remove:stdio.h removexattr:sys/xattr.h rename:stdio.h renameat:stdio.h renameat2:stdio.h ' +
       ' res_close:resolv.h res_init:resolv.h res_mkquery:resolv.h res_nclose:resolv.h ' +
       ' res_ninit:resolv.h res_nmkquery:resolv.h res_nquery:resolv.h res_nsearch:resolv.h ' +
       ' res_nsend:resolv.h res_query:resolv.h res_randomid:resolv.h res_search:resolv.h ' +

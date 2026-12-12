@@ -259,4 +259,11 @@ static void __pxx_sys_pthread_exit(void *retval) {
 #define pthread_exit(retval) __pxx_sys_pthread_exit(retval)
 #endif
 
+/* GNU thread affinity: a pxx pthread_t is the kernel tid, so these are
+   sched_{set,get}affinity on it, returning the error number like every
+   pthread_* call (libuv's unix/process.c) */
+#include <sched.h>
+int pthread_setaffinity_np(pthread_t thread, size_t cpusetsize, const cpu_set_t *cpuset);
+int pthread_getaffinity_np(pthread_t thread, size_t cpusetsize, cpu_set_t *cpuset);
+
 #endif /* _PXX_PTHREAD_H */

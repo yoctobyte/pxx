@@ -345,3 +345,10 @@ int statx(int dirfd, const char *path, int flags, unsigned int mask, struct stat
   return -1;
 #endif
 }
+
+/* lchmod(3), as glibc has it: a mode on the link itself, which Linux keeps
+   only through fchmodat2 (EOPNOTSUPP for a symlink otherwise) */
+int lchmod(const char *path, mode_t mode)
+{
+  return fchmodat(-100 /* AT_FDCWD */, path, mode, 0x100 /* AT_SYMLINK_NOFOLLOW */);
+}

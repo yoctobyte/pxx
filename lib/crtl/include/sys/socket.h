@@ -213,6 +213,8 @@ struct sockaddr_storage {
 #define SO_NO_CHECK                      11
 #define SO_PRIORITY                      12
 #define SO_LINGER                        13
+/* SO_LINGER's option value, glibc's layout (libuv's tcp.c) */
+struct linger { int l_onoff; int l_linger; };
 #define SO_BSDCOMPAT                     14
 #define SO_REUSEPORT                     15
 #define SO_PASSCRED                      16

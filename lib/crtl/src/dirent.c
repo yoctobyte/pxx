@@ -275,3 +275,21 @@ ssize_t getdents64(int fd, void *buf, size_t len)
   if (got < 0) { errno = (int)-got; return -1; }
   return (ssize_t)got;
 }
+
+int readdir_r(DIR *d, struct dirent *entry, struct dirent **result)
+{
+  int saved = errno, r;
+  struct dirent *e;
+  errno = 0;
+  e = readdir(d);
+  if (!e) {
+    r = errno;
+    errno = saved;
+    *result = 0;
+    return r;              /* 0 at the end of the directory */
+  }
+  memcpy(entry, e, sizeof *entry);
+  *result = entry;
+  errno = saved;
+  return 0;
+}

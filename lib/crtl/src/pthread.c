@@ -1150,3 +1150,17 @@ __attribute__((constructor)) static void crtl_tt_init(void)
   crtl_robust_register();
   pthread_atfork(0, 0, crtl_robust_register);
 }
+
+int pthread_setaffinity_np(pthread_t thread, size_t cpusetsize, const cpu_set_t *cpuset)
+{
+  int saved = errno, r;
+  if (sched_setaffinity((pid_t)thread, cpusetsize, cpuset) == 0) return 0;
+  r = errno; errno = saved; return r;
+}
+
+int pthread_getaffinity_np(pthread_t thread, size_t cpusetsize, cpu_set_t *cpuset)
+{
+  int saved = errno, r;
+  if (sched_getaffinity((pid_t)thread, cpusetsize, cpuset) == 0) return 0;
+  r = errno; errno = saved; return r;
+}

@@ -218,6 +218,8 @@ extern int fstatat(int dirfd, const char *path, struct stat *buf, int flags) __a
 extern int fstatat(int dirfd, const char *path, struct stat *buf, int flags);
 #endif
 extern int fchmodat(int dirfd, const char *path, mode_t mode, int flags);
+/* glibc's: fchmodat(AT_FDCWD, path, mode, AT_SYMLINK_NOFOLLOW) */
+extern int lchmod(const char *path, mode_t mode);
 extern int mkdirat(int dirfd, const char *path, mode_t mode);
 extern int mknodat(int dirfd, const char *path, mode_t mode, dev_t dev);
 extern int mkfifoat(int dirfd, const char *path, mode_t mode);

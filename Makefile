@@ -20297,6 +20297,9 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_local_pragma_pack_and_own_bswap.c $(TESTTMP)/c_lpack26 > /dev/null
 	gcc -w -o $(TESTTMP)/c_lpack26_gcc test/c_local_pragma_pack_and_own_bswap.c
 	tools/expect_same.sh c_lpack26 "$$($(TESTTMP)/c_lpack26)" "$$($(TESTTMP)/c_lpack26_gcc)"
+	./$(COMPILER) --threadsafe test/c_crtl_libuv_libarchive_gaps.c $(TESTTMP)/c_crtlgap26 > /dev/null
+	gcc -w -pthread -o $(TESTTMP)/c_crtlgap26_gcc test/c_crtl_libuv_libarchive_gaps.c
+	tools/expect_same.sh c_crtlgap26 "$$($(TESTTMP)/c_crtlgap26)" "$$($(TESTTMP)/c_crtlgap26_gcc)"
 	./$(COMPILER) test/c_inline_asm_code32_compat_mode.c $(TESTTMP)/c_code32in26 > /dev/null
 	./$(COMPILER) -O2 test/c_inline_asm_code32_compat_mode.c $(TESTTMP)/c_code32in26_o2 > /dev/null
 	tools/expect_same.sh c_code32in26 "$$($(TESTTMP)/c_code32in26)" "code32: result 0x5a5a"

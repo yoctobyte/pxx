@@ -7,6 +7,7 @@
  */
 
 #include <sys/time.h>
+#include <time.h>   /* utimensat, struct timespec: lutimes */
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <errno.h>
@@ -32,6 +33,27 @@ int utimes(const char *filename, const struct timeval times[2]) {
   int rc = __pxx_utimes(filename, atime, mtime);
   if (rc < 0) { errno = -rc; return -1; }
   return 0;
+}
+
+/* futimesat(2), the old GNU call libarchive still uses when configure found
+   it: the kernel's own, microseconds kept; ENOSYS where the target lacks it */
+int futimesat(int dirfd, const char *path, const struct timeval times[2]) {
+#ifdef SYS_futimesat
+  return (int)syscall(SYS_futimesat, (long)dirfd, (long)path, (long)times);
+#else
+  (void)dirfd; (void)path; (void)times;
+  errno = ENOSYS;
+  return -1;
+#endif
+}
+
+/* lutimes(3), glibc's: utimensat on the link itself, microseconds widened */
+int lutimes(const char *path, const struct timeval times[2]) {
+  struct timespec ts[2];
+  if (!times) return utimensat(-100 /* AT_FDCWD */, path, 0, 0x100 /* AT_SYMLINK_NOFOLLOW */);
+  ts[0].tv_sec = times[0].tv_sec; ts[0].tv_nsec = times[0].tv_usec * 1000;
+  ts[1].tv_sec = times[1].tv_sec; ts[1].tv_nsec = times[1].tv_usec * 1000;
+  return utimensat(-100 /* AT_FDCWD */, path, ts, 0x100 /* AT_SYMLINK_NOFOLLOW */);
 }
 
 /* setitimer/getitimer: the kernel's own call, where the target has its number
