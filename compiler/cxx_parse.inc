@@ -995,7 +995,11 @@ begin
     else
       Result := -2;
   end;
-  while CpIsIdent and ((CpPeek(1) = '::') or (CpPeek(1) = '<') or
+  { a cv-qualifier is no scope name: `const ::proto2::Message *` as a
+    template argument (googletest's IsAProtocolMessage) went through the
+    template-template probe as the qualifier `const::` }
+  while CpIsIdent and not (CpIs('const') or CpIs('volatile') or CpIs('__const') or CpIs('__volatile__')) and
+        ((CpPeek(1) = '::') or (CpPeek(1) = '<') or
         ((CpTok = 'template') and (Result <> -1) and (CpPeekKind(1) = CXK_IDENT))) do
   begin
     { `X::template Y<...>::`: the disambiguator }
@@ -1837,8 +1841,9 @@ begin
   while True do
   begin
     if CpIs('*') then begin CpNext; t := CtTyCv(CtTyPtr(t), CpParseCv); end
-    else if CpIs('&') then begin CpNext; t := CtTyLRef(t); end
-    else if CpIs('&&') then begin CpNext; t := CtTyRRef(t); end
+    { `T & __restrict`: libstdc++'s cxxabi.h, __upcast_result& __restrict }
+    else if CpIs('&') then begin CpNext; CpParseCv; t := CtTyLRef(t); end
+    else if CpIs('&&') then begin CpNext; CpParseCv; t := CtTyRRef(t); end
     else Break;
   end;
   Result := t;
@@ -2132,8 +2137,10 @@ begin
       CpNext;
       ops[nOps] := 1; opsArg[nOps] := CpParseCv; Inc(nOps);
     end
-    else if CpIs('&') then begin CpNext; CpSkipAttributes; ops[nOps] := 2; Inc(nOps); end
-    else if CpIs('&&') then begin CpNext; CpSkipAttributes; ops[nOps] := 3; Inc(nOps); end
+    { a reference takes no cv, but `& __restrict` is GNU (cxxabi.h's
+      __do_upcast (..., __upcast_result& __restrict __result)) }
+    else if CpIs('&') then begin CpNext; CpParseCv; ops[nOps] := 2; Inc(nOps); end
+    else if CpIs('&&') then begin CpNext; CpParseCv; ops[nOps] := 3; Inc(nOps); end
     else if (CpIsIdent or CpIs('::')) then
     begin
       { C::* ? }

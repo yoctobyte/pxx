@@ -94,6 +94,7 @@ var
   { the deduction in progress: one slot per template parameter }
   CxtDedN: Integer = 0;
   CxtSynthN: Integer = 0;   { synthesized types for partial ordering }
+  CxtOrdering: Integer = 0;   { > 0 while partial ordering substitutes synthesized arguments }
   CxtDedParam, CxtDedType: array of Integer;   { CtD of the parameter; the deduced type or -1 }
   CxtDedVal: array of Int64;
   CxtDedHasVal: array of Boolean;
@@ -831,6 +832,15 @@ begin
   { an alias template's specialization denotes its substituted pattern }
   if (CtTKind[t] = ctkSpecial) and (CxtAliasOf(CtTDecl[t]) >= 0) then begin
     r := CxtSubstArgs(CtTList[t]);
+    { while partial ordering substitutes synthesized arguments, an alias
+      whose pattern names none of its parameters is that pattern, even
+      where its arguments do not substitute: void_t<typename __synth0::type>
+      is void. libstdc++'s __common_type_fold<C, __common_type_pack<R...>,
+      __void_t<typename C::type>> against <C, R, void> was ambiguous, so
+      common_type<A, B, C> had no `type`. Outside ordering the alias stays,
+      so a partial specialization's void_t<...> still SFINAEs }
+    if (CxtOrdering > 0) and not CxtDependent(CtDType[CxtAliasOf(CtTDecl[t])]) then begin
+      Result := CtTyCv(CtDType[CxtAliasOf(CtTDecl[t])], CtTCv[t]); Exit; end;
     if CxtArgsDependent(r) or CxtDependent(CtTySpecial(CtTDecl[t], r)) then begin Result := CtTyCv(CtTySpecial(CtTDecl[t], r), CtTCv[t]); Exit; end;
     { defaulted alias parameters: substituted in order, and SFINAE when one
       fails (libstdc++'s __rvalue_stream_insertion_t) }
@@ -2378,7 +2388,9 @@ begin
       CtListSet(synth, i, CtArg(1, CtTyClass(d), -1, -1, 0));
   end;
   CxtPushCtx(params1, synth);
+  Inc(CxtOrdering);
   i := CxtSubstArgs(CtDTArgs[s1]);
+  Dec(CxtOrdering);
   CxtPopCtx;
   Result := CxtMatchSpec(s2, i) >= 0;
 end;
