@@ -381,6 +381,22 @@ begin
   end;
 end;
 
+{ does class c declare a conversion function (`operator value_type`)? }
+function CxeHasConversion(c: Integer): Boolean;
+var m: Integer;
+begin
+  Result := False;
+  if (c < 0) or (CtDInner[c] < 0) then Exit;
+  m := CtSFirst[CtDInner[c]];
+  while m >= 0 do begin
+    if ((CtDKind[m] = cdkFunc) and ((CtDFlags[m] and cdfConv) <> 0)) or
+       ((CtDKind[m] = cdkTemplate) and (CtDPattern[m] >= 0) and ((CtDFlags[CtDPattern[m]] and cdfConv) <> 0)) then begin
+      Result := True; Exit;
+    end;
+    m := CtDNextInScope[m];
+  end;
+end;
+
 function CxeName(n: Integer; var v: Int64): Boolean;
 var d, k, a, bits, pushed: Integer; sg: Boolean;
 begin
@@ -483,6 +499,28 @@ begin
         if Result then v := CxeWrap(v, CtDType[d]);
       end else
         Result := CxeFail(CtDName[d] + ' is not a constant');
+    end;
+    cdkParam: begin
+      { a parameter of an integral_constant-like class (a static `value`
+        and a conversion function) converted to its integer: the value,
+        whatever the object holds. variant's copy-assignment visitor,
+        `[this](auto&& __rhs_mem, auto __rhs_index) { constexpr size_t __j
+        = __rhs_index; using _Tj = typename _Nth_type<__j, ...>::type; }`,
+        folds __j while its body is cloned, before sema has turned
+        __rhs_index into the operator call: _Tj came out the primary's }
+      Result := False;
+      a := -1;
+      if CtDType[d] >= 0 then a := CxtClassOf(CtUnqual(CtNonRef(CtDType[d])));
+      if a >= 0 then begin
+        k := CxtMemberDecl(a, 'value');
+        if (k >= 0) and (CtDKind[k] = cdkVar) and ((CtDFlags[k] and cdfStatic) <> 0) and CxeHasConversion(a) then begin
+          bits := CtNode(cnkName, CtNTok[n]);
+          CtNStr[bits] := 'value';
+          CtNDecl[bits] := k;
+          Result := CxeName(bits, v);
+        end;
+      end;
+      if not Result then Result := CxeFail(CtDName[d] + ' is not a constant');
     end;
   else
     Result := CxeFail(CtDName[d] + ' is not a constant');

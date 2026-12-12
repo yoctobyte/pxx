@@ -413,12 +413,44 @@ end;
 
 { CxtDecltypeOf: decltype(e) for e cloned into a body being instantiated,
   its names looked up from that body's scope, not the caller's }
+{ does e (depth-bounded) name, unqualified, a local whose `auto` type is
+  not deduced yet? }
+function CxsNamesUndeducedAuto(e, depth: Integer): Boolean;
+var d, k, t: Integer;
+begin
+  Result := False;
+  if (e < 0) or (depth > 32) then Exit;
+  if (CtNKind[e] = cnkName) and (CtNQual[e] < 0) then
+  begin
+    d := CtLookup(CxsScope, CtNStr[e]);
+    if (d >= 0) and (CtDKind[d] = cdkVar) and (CtDType[d] >= 0) then
+    begin
+      t := CtUnqual(CtNonRef(CtDType[d]));
+      if (t >= 0) and (CtTKind[t] = ctkAuto) then begin Result := True; Exit; end;
+    end;
+  end;
+  Result := CxsNamesUndeducedAuto(CtNA[e], depth + 1) or CxsNamesUndeducedAuto(CtNB[e], depth + 1) or
+            CxsNamesUndeducedAuto(CtNC[e], depth + 1);
+  k := CtNKid[e];
+  while (k >= 0) and not Result do
+  begin
+    Result := CxsNamesUndeducedAuto(k, depth + 1);
+    k := CtNNext[k];
+  end;
+end;
+
 function CxsDecltypeIn(e, scope: Integer): Integer;
 var save: Integer;
 begin
   save := CxsScope;
   if scope >= 0 then CxsScope := scope;
-  Result := CxsDecltypeOf(e);
+  { a local `auto` the body declares is deduced when the body is analysed,
+    after it is cloned: decltype(l) of `auto l = [] (int &) {}` came out
+    as the undeduced auto (std::is_invocable_v<decltype (l), int &> was
+    false in every template body, and variant's _M_reset found no
+    __invoke_r). Left as a decltype, for the analysis to resolve. }
+  if CxsNamesUndeducedAuto(e, 0) then Result := -1
+  else Result := CxsDecltypeOf(e);
   CxsScope := save;
 end;
 

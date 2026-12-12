@@ -1780,13 +1780,21 @@ begin
 end;
 
 function CxtDeduce(tmpl, explicitTArgs, args: Integer): Integer;
-var params, ptypes, i, j, k, na, np, p, pt, packSlot, pl, pk: Integer; ok: Boolean;
+var params, ptypes, i, j, k, na, np, p, pt, packSlot, pl, pk, nFixed: Integer; ok: Boolean;
 begin
   Result := -1;
   CxtWhy := '';
   CxtSubstFailed := False;
   params := CxtParams(tmpl);
   if not CxtDedStart(params, explicitTArgs) then Exit;
+  { the slots the explicit arguments fixed: up to a pack, which takes all
+    the rest of them and leaves the parameters after it to deduction
+    (variant's `template <typename... _Types, typename _Tp>
+    __variant_cast(_Tp&&)` called as __variant_cast<_Types...>(*this): _Tp
+    counted as given and was never deduced) }
+  nFixed := CtListLen(explicitTArgs);
+  for i := 0 to CtListLen(params) - 1 do
+    if (i < nFixed) and ((CtDFlags[CtListAt(params, i)] and cdfPack) <> 0) then nFixed := i;
   ptypes := CtTList[CxtFuncPatternType(tmpl)];
   np := CtListLen(ptypes);
   na := CtListLen(args);
@@ -1811,7 +1819,7 @@ begin
     if j >= na then Break;   { defaulted function parameters deduce nothing }
     { a parameter whose template parameters were all given explicitly is
       not deduced from: twice<short>(5) converts 5 }
-    if (explicitTArgs >= 0) and not CxtMentionsUnfixed(pt, CtListLen(explicitTArgs)) then begin
+    if (explicitTArgs >= 0) and not CxtMentionsUnfixed(pt, nFixed) then begin
       j := j + 1; Continue;
     end;
     if not CxtDeduceArg(pt, CtListAt(args, j)) then begin ok := False; Break; end;
@@ -2327,6 +2335,13 @@ begin
     CxtSynthN := CxtSynthN + 1;
     if (CtDFlags[p] and cdfPack) <> 0 then begin
       if packLen = 0 then CtListSet(synth, i, CtArg(4, CtList(0), -1, -1, 0))
+      { a value pack's element is a value: a type there matched no
+        `seq<I...>`, so neither of variant's two __gen_vtable_impl
+        <_Multi_array<R (*)(V, Vs...), D...>, index_sequence<I...>>
+        specializations came out more specialized (ambiguous, and
+        std::visit found no __visit_invoke) }
+      else if CtDKind[p] = cdkTValueParm then
+        CtListSet(synth, i, CtArg(4, CtListFrom([CtArg(2, CtDType[p], -1, -1, -1000000 - CxtSynthN)], 1), -1, -1, 0))
       else CtListSet(synth, i, CtArg(4, CtListFrom([CtArg(1, CtTyClass(d), -1, -1, 0)], 1), -1, -1, 0));
     end
     else if CtDKind[p] = cdkTValueParm then
@@ -3105,6 +3120,14 @@ begin
   nd := CtDecl(CtDKind[d], ns, CtDName[d], CtDTok[d]);
   CxiMapPut(CxiDeclMap, d, nd);
   CtDFlags[nd] := CtDFlags[d];
+  { a template parameter keeps its depth and index: deduction finds a
+    parameter's slot by them (CxtSlot), and the types written in the clone
+    still name the pattern's parameter. A generic lambda in a template
+    body got a clone of its invented `auto:1` at depth 0, its operator()
+    type kept the depth-1 original, and every call of it failed (`could
+    not deduce auto:1`; variant's visitors) }
+  CtDDepth[nd] := CtDDepth[d];
+  CtDIndex[nd] := CtDIndex[d];
   CtDType[nd] := CxtSubstType(t);
   CtDAccess[nd] := CtDAccess[d];
   CtDIVal[nd] := CtDIVal[d]; CtDAlign[nd] := CtDAlign[d];
@@ -3438,7 +3461,7 @@ end;
 
 { a kid chain; an element `e...` expands to one clone per pack element }
 function CxiChain(first: Integer): Integer;
-var k, cnt, j, c, last, i, n: Integer; items: array of Integer;
+var k, cnt, j, c, last, i, n, outer: Integer; items: array of Integer;
 begin
   n := 0; SetLength(items, 0);
   k := first;
@@ -3464,12 +3487,23 @@ begin
         Continue;
       end;
     end;
-    if (CtNKind[k] = cnkPackExpand) and (CxtPackIdx < 0) then cnt := CxiNodePackLen(CtNA[k]);
+    { an expansion met while an outer one is being expanded (element
+      CxtPackIdx of it) is a whole expansion of its own: std::visit's
+      `static_cast<_Vp>(__variants)...` with `using _Vp =
+      decltype(__variant::__as(std::declval<_Variants>()...))` substitutes
+      _Vp per element, and the inner `...` stayed unexpanded (node kind 67).
+      Its packs are its own, so the outer index is put aside meanwhile. }
+    outer := CxtPackIdx;
+    if CtNKind[k] = cnkPackExpand then begin
+      CxtPackIdx := -1;
+      cnt := CxiNodePackLen(CtNA[k]);
+      CxtPackIdx := outer;
+    end;
     if cnt >= 0 then begin
       for j := 0 to cnt - 1 do begin
         CxtPackIdx := j;
         c := CxiNode(CtNA[k]);
-        CxtPackIdx := -1;
+        CxtPackIdx := outer;
         SetLength(items, n + 1); items[n] := c; n := n + 1;
       end;
     end else begin
