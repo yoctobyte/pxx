@@ -512,8 +512,8 @@ _none_
 | bug-c-member-of-a-double-dereference-of-a-call-crashes | C | 40 | bug | (**f()).v, a member of a double dereference of a call returning T**, compiles to code that segfaults; gcc prints the value. (*f())->v and going through a variable both work. Found through the C++17 emitter, which now prints (*p).m as p->m and so avoids it, but plain C still hits it. | — |
 | bug-c-thread-local-storage-still-shares-one-copy-off-x86-64-and-a-warning-is-all-that-stands-there | C | 40 | bug | UPDATE 2026-11-22 (claude-pxx): thrd_create is routed too (crtl has its own C11 <threads.h> over its pthreads; --system-libs renames glibc's thrd_create to palhostthread's wrapper; test c_c11thr). Item (2) for an x86-64 --emit-obj PROGRAM object is fixed since 2026-11-21 (real ELF TLS without --system-libs, c_ltlo); --shared still shares. FIXED 2026-11-20 (claude-dupwt) for item (1), the --system-libs executable on x86-64 and i386: pthread_create is routed through palhostthread (see the bottom section); (2) and (3) below stay open. RE-MEASURED 2026-11-19 (rd): the silent half below is FIXED. Statically linked, an initialised scalar, an array, a struct and a function-scope static `__thread` are per-thread and initialised from the image on x86-64, i386, aarch64 and arm32 (gcc's output; test/c_tls_threads_libc_warns.c). What still shares one copy: (1) a DYNAMIC binary (--system-libs) whose threads the loaded libc starts. A C program there calls the host pthread_create directly and its threads inherit the creator's block. On x86-64 this was SILENT until 2026-11-19 and now warns; aarch64/arm32 warned already. Fix: route those threads through PxxPthreadStart, or emit real ELF TLS (PT_TLS + fs-relative local-exec) in pxx's own dynamic link. (2) --emit-obj/--shared without --system-libs (warns; with --system-libs objects carry real ELF TLS since 877d42f8b5). (3) targets with no block install (riscv32, xtensa: no threads). The old text below is the history. | — |
 | bug-c-volatile-is-dropped-by-the-lexer | C | 60 | bug | The C lexer drops `volatile` before it becomes a token, so no symbol or type records it. Today every pass that could reuse a load either excludes C globals or declines a whole function whose tokens mention volatile (CAttrFlags $8000, CBodyMentionsVolatile). Gap: a volatile scalar local declared through a typedef (`typedef volatile int vint; vint x;`) is not seen, and any future pass that caches loads must remember the rule. Fix: record volatile on the symbol (and pointee) like const. | — |
+| bug-cxx17-atexit-and-exit-handlers-in-a-cxx-program | A | 50 | bug | A C++ program imports libc from the system; `atexit(f)` fails at run time with `symbol lookup error: undefined symbol: atexit` (glibc keeps atexit in libc_nonshared.a, not libc.so). glibc's __cxa_atexit handlers never run either (pxx's exit path is fflush + its own table). An explicit exit() is glibc's, which does not drain pxx's __pxx_atexit table (static destructors since this ticket's sibling). | — |
 | bug-cxx17-closure-capture-layout-differs-from-gxx | A | 50 | bug |  | — |
-| bug-cxx17-destructors-of-static-storage-objects-never-run | A | 50 | bug | `struct S { ~S() { printf(\"dtor\\n\"); } }; S a;` prints nothing at exit: the init function constructs globals, but nothing registers their destructors (g++: __cxa_atexit after each construction, so they run in reverse order at exit). An std::ofstream global never flushes; a global's cleanup side effects are lost. | — |
 | bug-cxx17-generic-lambda-in-member-template-param-not-declared | A | 50 | bug |  | — |
 | bug-cxx17-jsoncpp-map-copy-select-on-copy-no-viable-function | A | 50 | bug | After the substitution runaway fix, cmake's cmjsoncpp json_value.cpp stops with `no viable function` for __alloc_traits::_S_select_on_copy in the std::map<CZString,Value> copy (Value::dupPayload). Needs an earlier OStringStream use (the alias-allocator basic_ostringstream) to show; not yet reproduced standalone. | — |
 | feature-c-a-static-build-refuses-a-host-libc-symbol | A | 50 | feature |  | — |
@@ -950,9 +950,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (5245)
+## done (5250)
 
-5245 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+5250 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1155,8 +1155,8 @@ _none_
 - [p 50] [A] bug-a-the-rtti-blob-is-hard-sized-to-64-bit-fields-so-half-of-it-is-padding-on-every-32-bit-target
 - [p 50] [B] bug-b-mkkiosk-selfhost-compares-two-stages-so-a-pinned-seed-reports-no-fixedpoint
 - [p 50] [A] bug-c-conflicting-static-prototypes-accepted
+- [p 50] [A] bug-cxx17-atexit-and-exit-handlers-in-a-cxx-program
 - [p 50] [A] bug-cxx17-closure-capture-layout-differs-from-gxx
-- [p 50] [A] bug-cxx17-destructors-of-static-storage-objects-never-run
 - [p 50] [A] bug-cxx17-generic-lambda-in-member-template-param-not-declared
 - [p 50] [A] bug-cxx17-jsoncpp-map-copy-select-on-copy-no-viable-function
 - [p 50] [N] bug-n-a-bare-import-of-a-c-header-only-name-builds-a-binary-that-cannot-exec

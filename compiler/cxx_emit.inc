@@ -50,6 +50,7 @@ var
   CxgInitKey: array of Integer;      { ... one part per global, by source position }
   CxgInitPart: array of AnsiString;
   CxgInitN: Integer;
+  CxgSdtorN: Integer = 0;           { CxgStaticDtor's thunks (cxsdtorN) }
   CxgSret: Boolean = False;          { the function returns through cxret }
   CxgNrvo: Integer = -1;             { the local that IS *cxret (NRVO) }
   CxgSretDst: AnsiString = '';       { CxgCallInto: where the call's result goes }
@@ -101,6 +102,7 @@ function CxgDefaultedSpecial(d: Integer; const variant: AnsiString): Boolean; fo
 function CxgArrElem(t: Integer; var count: Int64): Integer; forward;
 function CxgArrCtor(cls: Integer): AnsiString; forward;
 function CxgArrDtor(cls: Integer): AnsiString; forward;
+function CxgStaticDtor(t: Integer; const addr: AnsiString; var ptrSet: AnsiString): AnsiString; forward;
 function CxgInitElem(e: Integer; const addr: AnsiString): AnsiString; forward;
 function CxgNextAggMember(f: Integer): Integer; forward;
 function CxgVptrStores(cls: Integer; const thisp: AnsiString): AnsiString; forward;
@@ -2350,7 +2352,7 @@ begin
 end;
 
 procedure CxgVarDecl(n: Integer);
-var d, t, i, cls, ec, e: Integer; nm, st, pt, s, ea, eb, dl: AnsiString; cnt, k: Int64;
+var d, t, i, cls, ec, e: Integer; nm, st, pt, s, ea, eb, dl, ps: AnsiString; cnt, k: Int64;
 begin
   d := CtNDecl[n];
   { a block-scope typedef names a type, not an object: nothing to emit (its
@@ -2405,6 +2407,8 @@ begin
       CxgLine('  __builtin_memcpy(&' + nm + ', &' + CxgExpr(i) + ', sizeof(' + nm + '));')
     else if i >= 0 then CxgLine('  ' + nm + ' = ' + CxgExpr(i) + ';')
     else if (cls >= 0) and CxgNeedsCtor(cls, 0) then CxgLine('  ' + CxgDefaultInit(cls, '&' + nm) + ';');
+    s := CxgStaticDtor(t, '', ps);
+    if s <> '' then CxgLine('  ' + ps + '&' + nm + '; ' + s);
     CxgLine('}');
     Exit;
   end;
@@ -4695,6 +4699,52 @@ begin
   Result := (CtTCv[t] and CtCvConst) <> 0;
 end;
 
+{ an object of static storage duration of type t is destroyed at exit, in
+  reverse order of construction ([basic.start.term]): g++ registers each
+  with __cxa_atexit right after it is constructed. The destructor call goes
+  in a file-scope thunk (cxsdtorN, appended to CxgGlobals) and the result is
+  the statement registering it, '' when t needs no destruction. addr is the
+  object's address as the thunk sees it; for a block-scope static, which the
+  thunk cannot name, pass '' and the thunk reads it through a file-scope
+  pointer cxsdtorNp that the caller sets first (ptrSet: that assignment).
+  The handler goes in the pxx runtime's own table (__pxx_atexit,
+  lib/rtl/pxxcio.pas), which the entry stub drains when main returns. A
+  C++ program imports libc, and libc.so has no atexit (glibc keeps it in
+  libc_nonshared.a), and glibc's __cxa_atexit list is never run by pxx's
+  exit path. }
+function CxgStaticDtor(t: Integer; const addr: AnsiString; var ptrSet: AnsiString): AnsiString;
+var u, ec: Integer; cnt: Int64; nm, a, call: AnsiString;
+begin
+  Result := '';
+  ptrSet := '';
+  if (t < 0) or CtIsRef(t) then Exit;
+  u := CtUnqual(t);
+  nm := 'cxsdtor' + CtIntS(CxgSdtorN);
+  a := addr;
+  if a = '' then a := nm + 'p';
+  if CxsIsClassT(u) then
+  begin
+    if not CxgNeedsDtor(CtTDecl[u], 0) then Exit;
+    call := CxgDtorCall(CtTDecl[u], '((' + CxgClassPtrT(CtTDecl[u]) + ')(void *)' + a + ')');
+  end
+  else if CtTKind[u] = ctkArray then
+  begin
+    ec := CxgArrElemCls(t, cnt);
+    if (ec < 0) or (cnt <= 0) or not CxgNeedsDtor(ec, 0) then Exit;
+    call := CxgArrDtor(ec) + '((' + CxgClassPtrT(ec) + ')(void *)' + a + ', ' + CtIntS(cnt) + ')';
+  end
+  else Exit;
+  Inc(CxgSdtorN);
+  if CxgSdtorN = 1 then AppendString(CxgGlobals, 'int __pxx_atexit(void (*)(void));' + #10);
+  if addr = '' then
+  begin
+    AppendString(CxgGlobals, 'static void *' + nm + 'p;' + #10);
+    ptrSet := nm + 'p = (void *)';
+  end;
+  AppendString(CxgGlobals, 'static void ' + nm + '(void) { ' + call + '; }' + #10);
+  Result := '__pxx_atexit(' + nm + ');';
+end;
+
 { a global's dynamic initialization, keyed by where it is in the source:
   [basic.start.dynamic] runs one file's initializers in definition order,
   but the work list reaches a header constant only when something uses it.
@@ -4714,7 +4764,7 @@ begin
 end;
 
 procedure CxgGlobal(d: Integer);
-var t, i, cls, ec: Integer; nm, st, saveBody, saveTemps, ini: AnsiString; v, cnt: Int64;
+var t, i, cls, ec: Integer; nm, st, saveBody, saveTemps, ini, ps: AnsiString; v, cnt: Int64;
 begin
   t := CtDType[d];
   i := CtDBody[d];
@@ -4826,6 +4876,8 @@ begin
     end
     else if (cls >= 0) and CxgInitInto(i, '&' + nm, ini) then CxgLine(ini + ';')
     else CxgLine(nm + ' = ' + CxgExpr(i) + ';');
+    ini := CxgStaticDtor(t, '&' + nm, ps);
+    if ini <> '' then CxgLine(ini);
     if CtNTok[i] >= 0 then CxgAddInit(CtNTok[i], '  {' + #10 + CxgTemps + CxgBody + '  }' + #10)
     else CxgAddInit(CtDTok[d], '  {' + #10 + CxgTemps + CxgBody + '  }' + #10);
     CxgBody := saveBody;
@@ -4865,6 +4917,13 @@ begin
   end
   else
     AppendString(CxgGlobals, st + CxgDeclarator(t, nm) + ';' + #10);
+  { the destructor's registration, after the construction above (the same
+    key: CxgEmit's sort is stable); for a constant-initialized object, or
+    one with nothing to construct (`struct D { ~D (); } d;`), it is all
+    that runs at start-up. The dynamic-initialization path above registers
+    its own, inside its block }
+  ini := CxgStaticDtor(t, '&' + nm, ps);
+  if ini <> '' then CxgAddInit(CtDTok[d], '  ' + ini + #10);
 end;
 
 { C source for the analysed program }
@@ -4874,6 +4933,7 @@ begin
   CxgTypes := ''; CxgProtos := ''; CxgGlobals := ''; CxgFuncs := ''; CxgFwd := ''; CxgIlaDone := '';
   CxgInits := '';
   CxgInitN := 0;
+  CxgSdtorN := 0;
   CxgProtoN := 0;
   CxgTiSeen := '';
   CxgVtSeen := '';
