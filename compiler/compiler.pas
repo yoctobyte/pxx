@@ -4454,7 +4454,7 @@ begin
     end;
     if isCpp and Cxx17 then
     begin
-      {$ifndef PXX_NO_CFRONT}CxtInstallParserHooks; CxeInstallHooks; CxtDecltypeOf := @CxsDecltypeIn; CxtResolveHook := @CxsResolveT; CxeNoexceptHook := @CxsNoexceptIn; CxeLayoutHook := @CxbLayout; CxxParse17(Source, inFile); CxsAnalyze; CxgEhEnabled := not CxxNoExceptions;
+      {$ifndef PXX_NO_CFRONT}CxtInstallParserHooks; CxeInstallHooks; CxtDecltypeOf := @CxsDecltypeIn; CxtResolveHook := @CxsResolveT; CxeNoexceptHook := @CxsNoexceptIn; CxeLayoutHook := @CxbLayout; CxePrepHook := @CxsPrepClass; CxxParse17(Source, inFile); CxsAnalyze; CxgEhEnabled := not CxxNoExceptions;
        Source := CxgEmit; CxgEhAddRuntime(Source);{$endif}
     end
     else if isCpp then CxxLowerToC(Source, inFile);
