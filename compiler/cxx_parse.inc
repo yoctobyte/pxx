@@ -1137,6 +1137,12 @@ begin
       Continue;
     end;
     CpNext; CpNext;   { name :: }
+    { a using-declaration of a typedef qualifies as the typedef does
+      (`using ::std::ostream; ostream::fmtflags`, googletest's printers) }
+    k := 0;
+    while (d >= 0) and (CtDKind[d] = cdkUsing) and (CtDTarget[d] >= 0) and (k < 64) and
+          ((CtDKind[CtDTarget[d]] = cdkTypedef) or (CtDKind[CtDTarget[d]] = cdkUsing)) do
+    begin d := CtDTarget[d]; Inc(k); end;
     if (d >= 0) and (CtDKind[d] = cdkTTypeParm) then
     begin
       depTy := CtTyTParam(d);

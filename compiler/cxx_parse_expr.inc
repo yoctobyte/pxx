@@ -820,6 +820,7 @@ begin
       CtNStr[n] := CtNStr[last];
       CtNTArgs[n] := CtNTArgs[last];
       CtNQual[n] := CtNQual[last];
+      CtNType2[n] := CtNType2[last];   { a dependent or specialization qualifier }
       CtNType[n] := CtNType[last];
       e := n;
     end

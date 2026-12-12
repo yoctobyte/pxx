@@ -25,6 +25,11 @@
 
 var
   CxrWhy: AnsiString = '';
+  { set while a base subobject's special member is checked for the
+    derived class's implicit one: the base's protected members are
+    accessible there ([class.protected]; googletest's MatcherBase declares
+    its copy and move protected, and Matcher's implicit assignments use them) }
+  CxrForBase: Boolean = False;
 
 { the class decl of class type t (cv ignored), or -1 }
 function CxrClass(t: Integer): Integer;
@@ -543,7 +548,7 @@ end;
 { is every subobject (base or member) of d OK for special member kind k
   with mode (0 well-formed, 1 trivial, 2 nothrow)? }
 function CxrSubobjectsOk(d, k, mode: Integer): Boolean;
-var l, i, t, m: Integer;
+var l, i, t, m, nb: Integer; sv, ok: Boolean;
 begin
   Result := False;
   { members that make the implicit default constructor or copy assignment deleted }
@@ -558,17 +563,23 @@ begin
     m := CtDNextInScope[m];
   end;
   l := CxrSubobjectTypes(d);
+  nb := CtListLen(CtDBases[d]);
   for i := 0 to CtListLen(l) - 1 do begin
     t := CtListAt(l, i);
     if CtIsRef(t) then Continue;
     t := CxrElem(t);
+    sv := CxrForBase;
+    CxrForBase := i < nb;
+    ok := True;
     case k of
-      1: if (CxrClass(t) >= 0) and not CxrConstructible(t, CtList(0), mode) then Exit;
-      2: if not CxrConstructible(t, CtListFrom([CtTyLRef(CtTyCv(t, CtCvConst))], 1), mode) then Exit;
-      3: if not CxrConstructible(t, CtListFrom([CtTyRRef(t)], 1), mode) then Exit;
-      4: if not CxrAssignable(CtTyLRef(t), CtTyLRef(CtTyCv(t, CtCvConst)), mode) then Exit;
-      5: if not CxrAssignable(CtTyLRef(t), CtTyRRef(t), mode) then Exit;
+      1: if (CxrClass(t) >= 0) and not CxrConstructible(t, CtList(0), mode) then ok := False;
+      2: if not CxrConstructible(t, CtListFrom([CtTyLRef(CtTyCv(t, CtCvConst))], 1), mode) then ok := False;
+      3: if not CxrConstructible(t, CtListFrom([CtTyRRef(t)], 1), mode) then ok := False;
+      4: if not CxrAssignable(CtTyLRef(t), CtTyLRef(CtTyCv(t, CtCvConst)), mode) then ok := False;
+      5: if not CxrAssignable(CtTyLRef(t), CtTyRRef(t), mode) then ok := False;
     end;
+    CxrForBase := sv;
+    if not ok then Exit;
   end;
   Result := True;
 end;
@@ -662,7 +673,7 @@ begin
   if acc = ctaNone then begin
     if (CtDFlags[d] and cdfStruct) <> 0 then acc := ctaPublic else acc := ctaPrivate;
   end;
-  Result := acc = ctaPublic;
+  Result := (acc = ctaPublic) or (CxrForBase and (acc = ctaProtected));
 end;
 
 { the special member kind r is for class d (its own, or implicit), for mode checks }

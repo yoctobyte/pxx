@@ -487,9 +487,15 @@ end;
   front of the emitted C. Its std::__throw_*, __cxa_* and operator new /
   delete are then the program's own, exported for libstdc++.so.6 to call. }
 procedure CxgEhAddRuntime(var src: AnsiString);
-var path, rt, dir, va: AnsiString; k: Integer;
+var path, rt, dir, va: AnsiString; k, ninc: Integer;
 begin
   va := CxgVaListInclude(src);
+  { the runtime is C of its own: the command line's -include files (C++
+    headers: ninja's googletest builds with `-include cstdint`) belong to
+    the translation unit, which has them already. Forced into this C,
+    cstdint's `namespace std` stopped the C parser }
+  ninc := CCmdIncludeCount;
+  CCmdIncludeCount := 0;
   { the emitted C is a unit of its own: a crtl impl the C++ headers' pass
     pulled (stdarg.c, through the __builtin_va_list pre-pull) went to the
     C++ frontend, not into it, so it must be pulled again here }
@@ -502,6 +508,7 @@ begin
       CPreprocess(va, '');
       src := va + #10 + '# 1 "' + CxFiles[0] + '"' + #10 + src;
     end;
+    CCmdIncludeCount := ninc;
     Exit;
   end;
   path := CxgEhRuntimePath;
@@ -518,5 +525,6 @@ begin
     ./compiler/pascal26) would otherwise be taken relative to dir again }
   rt := va + '#define PXX_CXXRT_FREESTANDING 1' + #10 + '#include "pxx_cxxrt.c"' + #10;
   CPreprocess(rt, dir);
+  CCmdIncludeCount := ninc;
   src := rt + #10 + '# 1 "' + CxFiles[0] + '"' + #10 + src;
 end;

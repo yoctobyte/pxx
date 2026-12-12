@@ -2208,7 +2208,7 @@ end;
 { a conversion function of class c (or a base), explicit or not, whose
   result is class cls (by value or by reference), or -1 }
 function CxsConvFnTo(c, cls, depth: Integer): Integer;
-var d, bl, i: Integer;
+var d, bl, i, sp: Integer;
 begin
   Result := -1;
   if (c < 0) or (depth > 16) then Exit;
@@ -2222,6 +2222,19 @@ begin
       begin
         Result := d;
         Exit;
+      end;
+      { a conversion function template deduced from cls (googletest's
+        ComparisonBase `template <typename Lhs> operator Matcher<Lhs> ()`,
+        `*this = Eq (s)` in Matcher<const std::string &>'s constructor) }
+      if (CtDKind[d] = cdkTemplate) and CxoIsConvFnTemplate(d) then
+      begin
+        sp := CxoConvFnSpec(d, CtTyClass(cls));
+        if (sp >= 0) and (CtDKind[sp] = cdkFunc) and (CtDType[sp] >= 0) and
+           (CtUnqual(CtNonRef(CxsResolveT(CtTSub[CtDType[sp]]))) = CtTyClass(cls)) then
+        begin
+          Result := sp;
+          Exit;
+        end;
       end;
       d := CtDNextInScope[d];
     end;
@@ -2429,6 +2442,29 @@ begin
   for i := 0 to c - 1 do CtListSet(Result, i, items[i]);
 end;
 
+{ a call argument naming one function template with all its arguments
+  (`ForEach (list, internal::Delete<TestInfo>)`, googletest's
+  ~TestSuite): the specialization, as a plain function's name is, so a
+  deduced parameter takes its type ([temp.deduct.call]/6) }
+procedure CxsTemplateIdArg(k: Integer);
+var d, f, sp: Integer;
+begin
+  if (CtNKind[k] <> cnkName) or (CtNType[k] >= 0) or (CtNTArgs[k] < 0) or (CtNDecl[k] < 0) then Exit;
+  if CtListLen(CtNList[k]) <> 1 then Exit;
+  d := CxsTarget(CtNDecl[k]);
+  if (CtDKind[d] <> cdkTemplate) or CxtIsVarTemplate(d) then Exit;
+  f := CxsTmplFunc(d);
+  if (f < 0) or CxsIsNonStaticMember(f) then Exit;
+  if CtListLen(CtNTArgs[k]) <> CtListLen(CxtParams(d)) then Exit;
+  sp := CxtSpecialize(d, CxsResolveArgTypes(CtNTArgs[k]));
+  if (sp < 0) or (CtDKind[sp] <> cdkFunc) or (CtDType[sp] < 0) then Exit;
+  CtDType[sp] := CxsResolveT(CtDType[sp]);
+  CtNDecl[k] := sp;
+  CtNList[k] := CtListFrom([sp], 1);
+  CtNTArgs[k] := -1;
+  CtNType[k] := CtDType[sp];
+end;
+
 procedure CxsCall(n: Integer);
 var callee, args, cands, f, obj, k, cls, ft, first, m: Integer; name: AnsiString;
 begin
@@ -2539,6 +2575,7 @@ begin
   while k >= 0 do
   begin
     CxsExpr(k);
+    CxsTemplateIdArg(k);
     k := CtNNext[k];
   end;
   args := CxsKids(n);
@@ -2915,6 +2952,7 @@ begin
     end;
   end;
   CxsExpr(a);
+  if op = '&' then CxsTemplateIdArg(a);   { &f<int>: that specialization }
   t := CtNType[a];
   if ((op = '++') or (op = '--')) and (CtNIVal[n] = 1) then
   begin
@@ -3434,7 +3472,7 @@ begin
 end;
 
 procedure CxsMember(n: Integer);
-var a, t, cls, d, d0, c, m, depth: Integer; name: AnsiString;
+var a, t, cls, d, d0, c, m, depth, q, qt, iq: Integer; name: AnsiString;
 begin
   a := CtNA[n];
   CxsExpr(a);
@@ -3514,7 +3552,32 @@ begin
   if cls < 0 then begin CxsError(n, 'member access on a non-class (' + CtTypeStr(t) + ')'); Exit; end;
   name := CtNStr[n];
   CxsPrepClass(cls);
-  if CtNQual[n] >= 0 then d := CpLookupIn(CtNQual[n], name)
+  { a qualifier that is a specialization (`this->B<T>::operator= (r)`,
+    __shared_ptr's move assignment from shared_ptr's; `e.B<int>::f ()`):
+    its instance's member, as CxsName finds it. Dropped, the name was
+    looked up in the object's class: the derived operator= called itself }
+  q := CtNQual[n];
+  if (q = -2) and (CtNType2[n] >= 0) then
+  begin
+    qt := CxsResolveT(CtNType2[n]);
+    if (qt >= 0) and (CtTKind[qt] = ctkClass) and (CtDInner[CtTDecl[qt]] >= 0) then
+      q := CtDInner[CtTDecl[qt]];
+  end
+  else if (q >= 0) and (CtNType2[n] >= 0) then
+  begin
+    qt := CxsResolveT(CtNType2[n]);
+    if (qt >= 0) and (CtTKind[qt] = ctkClass) and (CtDInner[CtTDecl[qt]] >= 0) then
+    begin
+      iq := CxsInstanceScope(q, CtTDecl[qt]);
+      if iq >= 0 then q := iq else q := CtDInner[CtTDecl[qt]];
+    end;
+  end;
+  if q >= 0 then
+  begin
+    CtNQual[n] := q;
+    if (CtSKind[q] = cskClass) and (CtSOwner[q] >= 0) then CxsPrepClass(CtSOwner[q]);
+    d := CpLookupIn(q, name);
+  end
   else d := CpLookupIn(CtDInner[cls], name);
   if d < 0 then begin CxsError(n, '`' + CtDName[cls] + '` has no member `' + name + '`'); Exit; end;
   d0 := d;
