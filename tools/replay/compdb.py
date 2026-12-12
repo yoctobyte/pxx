@@ -156,6 +156,9 @@ def census(outdir, res):
 
 def cmd_replay(units, outdir):
     us = [l.rstrip("\n").split("\t") for l in open(units) if l.strip()]
+    # absolute: each unit compiles with cwd=its build DIR, so a relative
+    # OUTDIR named a different place there ("could not create the output file")
+    outdir = os.path.abspath(outdir)
     os.makedirs(outdir, exist_ok=True)
     with ThreadPoolExecutor(JOBS) as ex:
         res = list(ex.map(lambda u: run(outdir, u), us))

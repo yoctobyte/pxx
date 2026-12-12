@@ -366,6 +366,8 @@ begin
 end;
 
 function ParseCBlockAST: Integer; forward;
+function CIsPackMarker: Boolean; forward;
+procedure CApplyPackMarker; forward;
 function ParseCStatementAST: Integer; forward;
 { The braced-list loop condition, called from the first such loop ~3200 lines
   above its body. pxx resolves across the whole unit; FPC resolves in source
@@ -15386,6 +15388,9 @@ begin
   lastSeq := -1;
   while CBlockContinues do
   begin
+    { `#pragma pack` in a function body (libarchive's zipx_lzma_alone_init
+      packs a local struct): the marker is no statement }
+    if CIsPackMarker then begin CApplyPackMarker; Continue; end;
     stmtNode := ParseCStatementAST;
     if stmtNode <> -1 then
     begin
