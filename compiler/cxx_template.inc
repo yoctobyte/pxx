@@ -1047,7 +1047,7 @@ end;
   their values. A non-type argument that names a bound parameter (N)
   becomes its value. Anything else is kept, or has its type substituted. }
 function CxtSubstArgs(l: Integer): Integer;
-var i, j, a, n, cnt, saved, p, b, e: Integer; items: array of Integer;
+var i, j, a, n, cnt, saved, p, b, e: Integer; items: array of Integer; sFailed: Boolean; sWhy: AnsiString;
 
   procedure Put(x: Integer);
   begin
@@ -1113,6 +1113,34 @@ begin
             b := CtListAt(CtAType[b], CxtPackIdx);
           if (b >= 0) and (CtAKind[b] = 2) then begin Put(b); Continue; end;
         end;
+      end;
+    end;
+    { `decltype (idx)::value` with no typename: the parser takes it for a
+      type (in plain code `decltype (m)::value_type` is one). The
+      instance says which: a static data member or an enumerator makes it
+      a value, folded under the arguments. As a type it never folded, and
+      variant's `_Nth_type<decltype (__rhs_index)::value>` was the first
+      alternative for every index }
+    if (CtAKind[a] = 1) and (CtAType[a] >= 0) and (CtTKind[CtAType[a]] = ctkDependent) and
+       (CtTCv[CtAType[a]] = 0) and (CtTList[CtAType[a]] < 0) and (CtTSub[CtAType[a]] >= 0) and
+       (CtTKind[CtUnqual(CtTSub[CtAType[a]])] = ctkDecltype) then begin
+      { a probe: a failure here is the type path's to report, not ours }
+      sFailed := CxtSubstFailed; sWhy := CxtWhy;
+      b := CxtSubstType(CtTSub[CtAType[a]]);
+      p := -1;
+      if not CxtSubstFailed and not CxtDependent(b) then p := CxtClassOf(b);
+      if p >= 0 then p := CxtMemberDecl(p, CtTName[CtAType[a]]);
+      CxtSubstFailed := sFailed; CxtWhy := sWhy;
+      if (p >= 0) and ((CtDKind[p] = cdkEnumerator) or
+                       ((CtDKind[p] = cdkVar) and ((CtDFlags[p] and cdfStatic) <> 0))) then begin
+        e := CtNode(cnkName, 0);
+        CtNStr[e] := CtTName[CtAType[a]];
+        CtNQual[e] := -2;
+        CtNType2[e] := b;
+        CtNDecl[e] := p;
+        CtNType[e] := CtDType[p];
+        Put(CxtFoldArg(CtArg(2, CtDType[p], e, -1, 0)));
+        Continue;
       end;
     end;
     if CtAKind[a] = 1 then a := CtArg(1, CxtSubstType(CtAType[a]), CtANode[a], CtADecl[a], CtAVal[a])

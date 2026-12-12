@@ -509,10 +509,10 @@ _none_
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
 | bug-c-conflicting-static-prototypes-accepted | A | 50 | bug | C: conflicting prototypes are not an error | — |
-| bug-c-cxx17-aggregate-init-with-base-classes | A | 50 | bug | C++17: `struct D : B { int b; }; D d{{1}, 2};` | — |
 | bug-c-member-of-a-double-dereference-of-a-call-crashes | C | 40 | bug | (**f()).v, a member of a double dereference of a call returning T**, compiles to code that segfaults; gcc prints the value. (*f())->v and going through a variable both work. Found through the C++17 emitter, which now prints (*p).m as p->m and so avoids it, but plain C still hits it. | — |
 | bug-c-thread-local-storage-still-shares-one-copy-off-x86-64-and-a-warning-is-all-that-stands-there | C | 40 | bug | UPDATE 2026-11-22 (claude-pxx): thrd_create is routed too (crtl has its own C11 <threads.h> over its pthreads; --system-libs renames glibc's thrd_create to palhostthread's wrapper; test c_c11thr). Item (2) for an x86-64 --emit-obj PROGRAM object is fixed since 2026-11-21 (real ELF TLS without --system-libs, c_ltlo); --shared still shares. FIXED 2026-11-20 (claude-dupwt) for item (1), the --system-libs executable on x86-64 and i386: pthread_create is routed through palhostthread (see the bottom section); (2) and (3) below stay open. RE-MEASURED 2026-11-19 (rd): the silent half below is FIXED. Statically linked, an initialised scalar, an array, a struct and a function-scope static `__thread` are per-thread and initialised from the image on x86-64, i386, aarch64 and arm32 (gcc's output; test/c_tls_threads_libc_warns.c). What still shares one copy: (1) a DYNAMIC binary (--system-libs) whose threads the loaded libc starts. A C program there calls the host pthread_create directly and its threads inherit the creator's block. On x86-64 this was SILENT until 2026-11-19 and now warns; aarch64/arm32 warned already. Fix: route those threads through PxxPthreadStart, or emit real ELF TLS (PT_TLS + fs-relative local-exec) in pxx's own dynamic link. (2) --emit-obj/--shared without --system-libs (warns; with --system-libs objects carry real ELF TLS since 877d42f8b5). (3) targets with no block install (riscv32, xtensa: no threads). The old text below is the history. | — |
 | bug-c-volatile-is-dropped-by-the-lexer | C | 60 | bug | The C lexer drops `volatile` before it becomes a token, so no symbol or type records it. Today every pass that could reuse a load either excludes C globals or declines a whole function whose tokens mention volatile (CAttrFlags $8000, CBodyMentionsVolatile). Gap: a volatile scalar local declared through a typedef (`typedef volatile int vint; vint x;`) is not seen, and any future pass that caches loads must remember the rule. Fix: record volatile on the symbol (and pointee) like const. | — |
+| bug-cxx17-constexpr-local-from-integral-constant-param-in-template-arg | A | 50 | bug |  | — |
 | feature-c-a-static-build-refuses-a-host-libc-symbol | A | 50 | feature |  | — |
 | feature-c-an-over-aligned-local-is-not-aligned | C | 40 | feature | A local declared `int l __attribute__((aligned(32)))`, or with an aligned typedef (`al_t l;`, aligned 16), is placed at its plain type's alignment: `&l % 32` is nonzero under pxx, 0 under gcc. Globals and struct members honour both. Up to 16 needs only slot alignment within the 16-aligned frame; above 16 needs gcc-style frame realignment (and rbp addressing that survives it). Matters for SIMD/FXSAVE buffers and DMA descriptors on the stack. | — |
 | feature-c-csmith-differential-fuzzing | C | 40 | feature | C differential fuzzing (csmith vs gcc) — campaign, PAUSED with the harness live | — |
@@ -947,9 +947,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (5215)
+## done (5221)
 
-5215 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+5221 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1152,7 +1152,7 @@ _none_
 - [p 50] [A] bug-a-the-rtti-blob-is-hard-sized-to-64-bit-fields-so-half-of-it-is-padding-on-every-32-bit-target
 - [p 50] [B] bug-b-mkkiosk-selfhost-compares-two-stages-so-a-pinned-seed-reports-no-fixedpoint
 - [p 50] [A] bug-c-conflicting-static-prototypes-accepted
-- [p 50] [A] bug-c-cxx17-aggregate-init-with-base-classes
+- [p 50] [A] bug-cxx17-constexpr-local-from-integral-constant-param-in-template-arg
 - [p 50] [N] bug-n-a-bare-import-of-a-c-header-only-name-builds-a-binary-that-cannot-exec
 - [p 50] [A] bug-p-a-fixed-array-of-dynamic-arrays-of-rows-loses-the-row
 - [p 50] [P] bug-p-a-specializations-concrete-argument-is-keyed-by-its-spelling-so-two-scopes-types-collide [parked — re-claim, do not duplicate]
