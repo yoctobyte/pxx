@@ -2047,8 +2047,11 @@ end;
   one type: a specialization written twice (pair<const int, long> as
   written and as a partial specialization's substituted pattern), and the
   cv-qualified types around them }
+var
+  CxtKeyDepth: Integer = 0;
+
 function CxtTypeKeyS(t: Integer): AnsiString;
-var c: Integer; failed: Boolean;
+var c, r: Integer; failed: Boolean;
 begin
   if t < 0 then begin Result := '-'; Exit; end;
   if (CtTCv[t] <> 0) and (CtUnqual(t) <> t) then
@@ -2067,6 +2070,22 @@ begin
           failed := CxtSubstFailed;
           c := CxtInstantiateClass(CtTDecl[t], CtTList[t]);
           CxtSubstFailed := failed;
+        end;
+        { an alias template's specialization is the type it denotes: keyed
+          by its handle, each copy of Json::Allocator<char> (jsoncpp's
+          conditional<..., std::allocator<T>>::type) was another
+          basic_string, whose members made more copies without end }
+        if (c < 0) and (CtTList[t] >= 0) and (CxtAliasOf(CtTDecl[t]) >= 0) and (CxtKeyDepth < 16) and
+           not CxtDependent(t) then
+        begin
+          failed := CxtSubstFailed;
+          CxtSubstFailed := False;
+          r := CxtSubstType(t);
+          if CxtSubstFailed then r := -1;
+          CxtSubstFailed := failed;
+          if (r >= 0) and (r <> t) then begin
+            Inc(CxtKeyDepth); Result := CxtTypeKeyS(r); Dec(CxtKeyDepth); Exit;
+          end;
         end;
         if c >= 0 then Result := 'C' + CtIntS(c)
         else if (CtTList[t] >= 0) and (CxtAliasOf(CtTDecl[t]) < 0) then
@@ -2208,9 +2227,10 @@ end;
   bool (vrange &), and is_a <irange> ran is_a <frange>'s body (cc1 on
   hello.c: an ICE in get_legacy_range) }
 function CxtExplicitSpecOfType(tmpl, t, targs: Integer): Integer;
-var sp, k, tm: Integer; key: AnsiString;
+var sp, k, tm: Integer; key, keyS: AnsiString;
 begin
   Result := -1;
+  keyS := '';
   tm := tmpl;
   k := 0;
   key := '';
@@ -2221,6 +2241,15 @@ begin
       if (CtDKind[sp] = cdkFunc) and (CtDType[sp] = t) and
          ((targs < 0) or (CtDTArgs[sp] < 0) or (CxtArgsKey(CxtCompleteArgs(tm, CtDTArgs[sp])) = key)) then
       begin Result := sp; Exit; end;
+      { the arguments written by structure: `template <> inline String
+        V::as<String> () const` against `r.as<String> ()`, two handles for
+        one basic_string. Taken for the implicit instance, the inline
+        definition was never emitted (jsoncpp's Value::as<String>) }
+      if (CtDKind[sp] = cdkFunc) and (targs >= 0) and (CtDTArgs[sp] >= 0) and (tm = tmpl) then
+      begin
+        if keyS = '' then keyS := 'S' + CxtArgsKeyS(targs);
+        if 'S' + CxtArgsKeyS(CxtCompleteArgs(tm, CtDTArgs[sp])) = keyS then begin Result := sp; Exit; end;
+      end;
       sp := CtDSpecNext[sp];
     end;
     if (CtDPattern[tm] >= 0) and (CtDKind[CtDPattern[tm]] = cdkTemplate) then tm := CtDPattern[tm] else tm := -1;
@@ -3107,8 +3136,26 @@ begin
   end;
 end;
 
+{ CpAliasTypeHook: what alias specialization t denotes, -1 when t is not
+  one or its arguments are not concrete. The outer substitution's failure
+  state is not this one's }
+function CxtAliasType(t: Integer): Integer;
+var failed: Boolean; u: Integer;
+begin
+  Result := -1;
+  u := CtUnqual(t);
+  if (CtTKind[u] <> ctkSpecial) or (CtTList[u] < 0) or (CxtAliasOf(CtTDecl[u]) < 0) then Exit;
+  if CxtDependent(t) or CxtArgsDependent(CtTList[u]) then Exit;
+  failed := CxtSubstFailed;
+  CxtSubstFailed := False;
+  Result := CxtSubstType(t);
+  if CxtSubstFailed or (Result = t) then Result := -1;
+  CxtSubstFailed := failed;
+end;
+
 procedure CxtInstallParserHooks;
 begin
+  CpAliasTypeHook := @CxtAliasType;
   CpSpecScopeHook := @CxtSpecScope;
   CpNestedDefHook := @CxtRefreshNestedClones;
 end;

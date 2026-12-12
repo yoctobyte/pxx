@@ -336,11 +336,21 @@ begin
   Result := False;
   if (CtTKind[sp] <> ctkSpecial) or (CtTKind[cl] <> ctkClass) then Exit;
   c := CtTDecl[cl];
+  { an explicit specialization (`template<> struct char_traits<char>`,
+    jsoncpp's String spelled out against the class's resolved one): the
+    class whose scope sema gives the template-id }
+  if (c >= 0) and ((CtDFlags[c] and cdfInstantiated) = 0) and (CtDInner[c] >= 0) and
+     (CtDName[c] = CtDName[CtTDecl[sp]]) and Assigned(CpSpecScopeHook) and (CtTList[sp] >= 0) and not CpArgsDependent(CtTList[sp]) then
+  begin
+    Result := CpSpecScopeHook(CtTDecl[sp], CtTList[sp]) = CtDInner[c];
+    Exit;
+  end;
   if (c < 0) or ((CtDFlags[c] and cdfInstantiated) = 0) or (CtDPattern[c] <> CtTDecl[sp]) then Exit;
   la := CtTList[sp]; lb := CtDTArgs[c];
   if (la < 0) or (lb < 0) or (CtListLen(la) > CtListLen(lb)) then Exit;
   for i := 0 to CtListLen(la) - 1 do
-    if not CpSameRedeclArg(CtListAt(la, i), CtListAt(lb, i)) then Exit;
+    if not CpSameRedeclArg(CtListAt(la, i), CtListAt(lb, i)) then
+      Exit;
   Result := True;
 end;
 
@@ -369,10 +379,25 @@ begin
 end;
 
 function CpSameRedeclType(a, b: Integer): Boolean;
-var i, la, lb: Integer;
+var i, la, lb, x: Integer;
 begin
   Result := a = b;
   if Result or (a < 0) or (b < 0) then Exit;
+  { an alias template's specialization with concrete arguments is the type
+    it denotes: jsoncpp's `const String &` (basic_string<char, traits,
+    Allocator<char>>, Allocator an alias of conditional<...>::type) in an
+    out-of-line definition, against the class's declaration whose type
+    sema had made the basic_string instance. Not matched, the definition
+    was a second operator[] and every call was ambiguous }
+  if Assigned(CpAliasTypeHook) then
+  begin
+    x := CpAliasTypeHook(a);
+    if x >= 0 then a := x;
+    x := CpAliasTypeHook(b);
+    if x >= 0 then b := x;
+    Result := a = b;
+    if Result then Exit;
+  end;
   if (CtTCv[a] = CtTCv[b]) and (CpSpecialIsInstance(a, b) or CpSpecialIsInstance(b, a)) then begin
     Result := True; Exit;
   end;

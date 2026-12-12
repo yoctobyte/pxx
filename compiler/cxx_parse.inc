@@ -49,6 +49,9 @@ type
     in (cxx_template.inc installs it with CxtInstallParserHooks; nil: none) }
   TCpSpecScopeHook = function(tm, args: Integer): Integer;
   TCpNestedDefHook = procedure(d: Integer);
+  { the type an alias template's specialization with concrete arguments
+    denotes; -1 for any other type }
+  TCpAliasTypeHook = function(t: Integer): Integer;
 
 var
   { set for the one declaration of `extern "C" decl;` (no braces):
@@ -58,6 +61,7 @@ var
   CpLinkExternOnce: Boolean = False;
   CpSpecScopeHook: TCpSpecScopeHook = nil;
   CpNestedDefHook: TCpNestedDefHook = nil;   { cxx_template's CxtRefreshNestedClones }
+  CpAliasTypeHook: TCpAliasTypeHook = nil;   { cxx_template's CxtAliasType }
   { the classes whose bodies are being parsed, outermost first: their
     members are not all known, so no layout of them may be taken yet }
   CpOpenCls: array of Integer = nil;
