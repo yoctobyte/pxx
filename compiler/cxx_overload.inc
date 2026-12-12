@@ -978,6 +978,28 @@ end;
   position by position (the parameter names may differ). }
 
 function CxoNodeEqPos(a, b, sa, sb: Integer): Boolean; forward;
+function CxoTypeEqPos(t, u, sa, sb: Integer): Boolean; forward;
+
+{ template argument lists la (in template sa) and lb (in sb) equal,
+  position by position }
+function CxoArgsEqPos(la, lb, sa, sb: Integer): Boolean;
+var i, x, y: Integer;
+begin
+  Result := la = lb;
+  if Result then Exit;
+  if (la < 0) or (lb < 0) or (CtListLen(la) <> CtListLen(lb)) then Exit;
+  for i := 0 to CtListLen(la) - 1 do begin
+    x := CtListAt(la, i); y := CtListAt(lb, i);
+    if CtAKind[x] <> CtAKind[y] then Exit;
+    case CtAKind[x] of
+      1: if not CxoTypeEqPos(CtAType[x], CtAType[y], sa, sb) then Exit;
+      2: if (CtAVal[x] <> CtAVal[y]) or not CxoNodeEqPos(CtANode[x], CtANode[y], sa, sb) then Exit;
+      3: if CtADecl[x] <> CtADecl[y] then Exit;
+      4: if not CxoArgsEqPos(CtAType[x], CtAType[y], sa, sb) then Exit;
+    end;
+  end;
+  Result := True;
+end;
 
 { types t (in template ta) and u (in tb) equal, a template parameter
   compared by its depth and position }
@@ -1007,21 +1029,13 @@ begin
     ctkSpecial, ctkDependent, ctkTrait: begin
       if (CtTDecl[t] <> CtTDecl[u]) or (CtTName[t] <> CtTName[u]) then Exit;
       if (CtTKind[t] = ctkDependent) and not CxoTypeEqPos(CtTSub[t], CtTSub[u], sa, sb) then Exit;
-      if CtListLen(CtTList[t]) <> CtListLen(CtTList[u]) then Exit;
-      for i := 0 to CtListLen(CtTList[t]) - 1 do begin
-        x := CtListAt(CtTList[t], i); y := CtListAt(CtTList[u], i);
-        if CtTKind[t] = ctkTrait then begin
-          if not CxoTypeEqPos(x, y, sa, sb) then Exit;
-          Continue;
-        end;
-        if CtAKind[x] <> CtAKind[y] then Exit;
-        case CtAKind[x] of
-          1: if not CxoTypeEqPos(CtAType[x], CtAType[y], sa, sb) then Exit;
-          2: if (CtAVal[x] <> CtAVal[y]) or not CxoNodeEqPos(CtANode[x], CtANode[y], sa, sb) then Exit;
-          3: if CtADecl[x] <> CtADecl[y] then Exit;
-        end;
-      end;
-      Result := True;
+      if CtTKind[t] = ctkTrait then begin
+        if CtListLen(CtTList[t]) <> CtListLen(CtTList[u]) then Exit;
+        for i := 0 to CtListLen(CtTList[t]) - 1 do
+          if not CxoTypeEqPos(CtListAt(CtTList[t], i), CtListAt(CtTList[u], i), sa, sb) then Exit;
+        Result := True;
+      end else
+        Result := CxoArgsEqPos(CtTList[t], CtTList[u], sa, sb);
     end;
     ctkDecltype: Result := CxoNodeEqPos(CtTN[t], CtTN[u], sa, sb);
   end;
@@ -1058,6 +1072,11 @@ begin
       end else if (CtDIndex[da] <> CtDIndex[db]) or (CtDDepth[da] <> CtDDepth[db]) then Exit;
     end else if CtNStr[a] <> CtNStr[b] then Exit;
   end else if CtNStr[a] <> CtNStr[b] then Exit;
+  { a template-id's arguments: `all<is_integral<U>>` and
+    `all<is_floating_point<U>>` (a variable template over a pack in an
+    enable_if_t condition) made two SFINAE overloads one template declared
+    twice, and only the later one competed }
+  if not CxoArgsEqPos(CtNTArgs[a], CtNTArgs[b], sa, sb) then Exit;
   if not (CxoTypeEqPos(CtNType2[a], CtNType2[b], sa, sb) and
           CxoNodeEqPos(CtNA[a], CtNA[b], sa, sb) and CxoNodeEqPos(CtNB[a], CtNB[b], sa, sb) and
           CxoNodeEqPos(CtNC[a], CtNC[b], sa, sb)) then Exit;

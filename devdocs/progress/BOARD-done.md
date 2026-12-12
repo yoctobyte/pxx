@@ -1186,6 +1186,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-c-cxx17-out-of-line-pack-member-and-array-ref-binding | A | 50 | bug | C++17: emplace_back out of line, and array references | — |
 | bug-c-cxx17-overloaded-arrow-operator | A | 50 | bug | C++17: `x->m` on a class object | — |
 | bug-c-cxx17-overloaded-template-called-in-default-template-arg | A | 50 | bug | C++17: tuple's `bool _Valid = __valid_args<_UElements...>()` | — |
+| bug-c-cxx17-pack-variable-template-in-nttp-type-merges-overloads | A | 50 | bug | C++17: `enable_if_t<all<is_integral<U>>, bool> = true` overloads | — |
 | bug-c-cxx17-param-top-level-const-same-function | A | 50 | bug | C++17: top-level cv on parameters is not part of the function type | — |
 | bug-c-cxx17-paren-ampersand-statement-taken-for-declaration | A | 50 | bug | C++17: a functional cast of `&x` followed by a member call | — |
 | bug-c-cxx17-paren-expression-read-as-cast-type-id | A | 50 | bug | C++17: a parenthesized expression that also reads as a type-id | — |
