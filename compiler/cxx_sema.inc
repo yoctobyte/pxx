@@ -37,6 +37,7 @@ var
   CxsUsed: array of Boolean;  { decl is referenced (for the emitter) }
 
 procedure CxsExpr(n: Integer); forward;
+procedure CxsCast(n: Integer); forward;
 procedure CxsStmt(n: Integer); forward;
 function CxsSynName(d, tok: Integer): Integer; forward;
 procedure CxsConvert(n, t: Integer); forward;
@@ -2437,6 +2438,32 @@ begin
         (CtNB[CtNA[n]] >= 0) do
     CtNA[n] := CtNB[CtNA[n]];
   callee := CtNA[n];
+  { `Entries::value_type (k, v)` with Entries a typedef of a member of a
+    concrete specialization (ninja's build_log.cc, Entries =
+    ExternalStringHashMap<LogEntry *>::Type): the parser could not tell
+    the member is a type and made a call; the instance says it is one, so
+    this is a functional cast }
+  if (CtNKind[callee] = cnkName) and (CtNQual[callee] = -2) and (CtNType2[callee] >= 0) and
+     (CtNTArgs[callee] < 0) then
+  begin
+    ft := CxsResolveT(CtNType2[callee]);
+    if ft >= 0 then ft := CtUnqual(ft);
+    if (ft >= 0) and (CtTKind[ft] = ctkClass) then
+    begin
+      cls := CtTDecl[ft];
+      CxsPrepClass(cls);
+      f := CxtMemberDecl(cls, CtNStr[callee]);
+      if (f >= 0) and CpDeclIsType(f) and (CtDKind[f] <> cdkTemplate) then
+      begin
+        CtNKind[n] := cnkCast;
+        CtNIVal[n] := 5;
+        CtNType[n] := CxsResolveT(CpTypeOfDecl(f));
+        CtNA[n] := -1;
+        CxsCast(n);   { n is marked done already: CxsExpr would skip it }
+        Exit;
+      end;
+    end;
+  end;
   { Base::operator=(x) where Base declares none: its implicit copy/move
     assignment, the built-in one on the Base subobject,
     static_cast<Base &>(*this) = x (std::list's _List_size::operator=) }
