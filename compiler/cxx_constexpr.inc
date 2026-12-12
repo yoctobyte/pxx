@@ -38,6 +38,24 @@ const
   CxeMaxSteps = 1000000;
   CxeMaxDepth = 512;
 
+{ does a pattern expression name template arguments that depend on a
+  parameter (a call's explicit `<T>`, a cast or trait type)? }
+function CxeNodeNamesParams(n, depth: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if (n < 0) or (depth > 64) then Exit;
+  if ((CtNTArgs[n] >= 0) and CxtArgsDependent(CtNTArgs[n])) or
+     ((CtNType2[n] >= 0) and CtIsDependent(CtNType2[n])) then begin Result := True; Exit; end;
+  if CxeNodeNamesParams(CtNA[n], depth + 1) or CxeNodeNamesParams(CtNB[n], depth + 1) or
+     CxeNodeNamesParams(CtNC[n], depth + 1) then begin Result := True; Exit; end;
+  k := CtNKid[n];
+  while k >= 0 do begin
+    if CxeNodeNamesParams(k, depth + 1) then begin Result := True; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
 function CxeEval(n: Integer; var v: Int64): Boolean; forward;
 
 { a pointer into a string literal, as an interpreter value: a tag in the
@@ -1018,7 +1036,7 @@ begin
 end;
 
 function CxeEval(n: Integer; var v: Int64): Boolean;
-var op: AnsiString; a, sz, al: Int64; t, bits, k, tl, j, c, sv: Integer; sg: Boolean; tys: array of Integer;
+var op: AnsiString; a, sz, al: Int64; t, bits, k, tl, j, c, sv, r: Integer; sg: Boolean; tys: array of Integer;
 begin
   Result := False;
   if n < 0 then begin Result := CxeFail('no expression'); Exit; end;
@@ -1147,6 +1165,15 @@ begin
     end;
     cnkSizeof, cnkAlignof: begin
       if CtNA[n] >= 0 then t := CtNType[CtNA[n]] else t := CtNType2[n];
+      { an operand expression naming the parameters, in a body being
+        instantiated: its type under the arguments, not the one sema gave
+        the pattern. googletest's sizeof(IsContainerTest<T>(0)) picks an
+        overload by SFINAE, and the pattern's pick held for every T }
+      if (CtNA[n] >= 0) and (CxiInBody > 0) and (CxtCtxN > 0) and CxeNodeNamesParams(CtNA[n], 0) and
+         Assigned(CxtDecltypeOf) then begin
+        r := CxtDecltypeOf(CxiNode(CtNA[n]), CxiCurMapped);
+        if r >= 0 then t := CtNonRef(r);
+      end;
       t := CxtSubstType(t);   { sizeof(_Tp) in a pattern's initializer }
       if not CxeSizeAlign(t, sz, al) then begin Result := CxeFail('the size of an incomplete or unsized type'); Exit; end;
       if CtNKind[n] = cnkSizeof then v := sz else v := al;

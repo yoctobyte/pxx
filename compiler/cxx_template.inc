@@ -299,6 +299,27 @@ begin
   end;
 end;
 
+{ CxtArgsDependent, but an argument not filled in yet (-1) is no
+  dependence: a default template argument is substituted while the later
+  parameters are still unset, and may name only the earlier ones
+  (googletest's IsContainerTest<C, Iterator = decltype(
+  declval<const C &>().begin()), ...>). Only there: mid-deduction an unset
+  slot is an argument not deduced yet (std::function's __invoke_r) }
+var CxtDefaultArgs: Integer = -1;   { the argument list a type parameter's default is substituted under (deduction) }
+function CxtArgsDependentSoFar(l: Integer): Boolean;
+var i, a: Integer;
+begin
+  if (l < 0) or (l <> CxtDefaultArgs) then begin Result := CxtArgsDependent(l); Exit; end;
+  Result := False;
+  for i := 0 to CtListLen(l) - 1 do begin
+    a := CtListAt(l, i);
+    if a < 0 then Continue;
+    if ((CtAKind[a] = 1) and CtIsDependent(CtAType[a])) or ((CtAKind[a] = 4) and CxtArgsDependent(CtAType[a])) then begin
+      Result := True; Exit;
+    end;
+  end;
+end;
+
 { the class decl a (non-dependent) type names: a class, or a template-id,
   which is instantiated; -1 for anything else }
 function CxtAliasOf(tmpl: Integer): Integer; forward;
@@ -915,7 +936,7 @@ begin
         CxiBaseScope := a;
         if r >= 0 then Result := CtTyCv(r, CtTCv[t] or CtTCv[r]);
       end else if Assigned(CxtDecltypeOf) and (CxtCtxN > CxtCtxBase) and
-                  (CxtCtxArgs[CxtCtxN - 1] >= 0) and not CxtArgsDependent(CxtCtxArgs[CxtCtxN - 1]) and
+                  (CxtCtxArgs[CxtCtxN - 1] >= 0) and not CxtArgsDependentSoFar(CxtCtxArgs[CxtCtxN - 1]) and
                   (CtListLen(CxtCtxParams[CxtCtxN - 1]) > 0) then begin
         { a class member's or a partial specialization argument's decltype
           (__is_allocator's void_t<decltype(declval<_Alloc&>().allocate(n))>):
@@ -1779,7 +1800,14 @@ begin
       if (CxtDedType[i] < 0) and (CxtTypeDefault(p) >= 0) then begin
         { a default argument may name earlier parameters }
         CxtPushCtx(params, Result);
+        { a namespace-scope template's only: a member template's default
+          may name the enclosing class's members, looked up in the
+          pattern (type_traits' __is_invocable_impl::_S_test's
+          decltype(_S_conv<_Tp>(_S_get()))), and stays deferred }
+        k := CxtDefaultArgs;
+        if (CtDScope[tmpl] >= 0) and (CtSKind[CtDScope[tmpl]] = cskNamespace) then CxtDefaultArgs := Result;
         t := CxtSubstType(CxtTypeDefault(p));
+        CxtDefaultArgs := k;
         CxtPopCtx;
         CxtDedPut(n, sP, sT, sPk, sE, sV, sH);
         CxtDedType[i] := t; sT[i] := t;
@@ -2882,6 +2910,16 @@ begin
   if spec >= 0 then pat := spec;   { the members come from the partial specialization }
   { a template only declared, never defined: its instance is incomplete }
   if pat < 0 then begin Result := -1; Exit; end;
+  { ... and one only declared so far (<iosfwd>'s basic_iostream, asked for
+    before <istream> defines it): no instance yet, or the memoized one
+    keeps the forward declaration's no bases and no members for good, and
+    `ss << 3` on a std::stringstream found no basic_ostream::operator<<.
+    A request after the definition makes the real one }
+  { (not a primary declared only for its partial specializations to
+    define, as hashtable_policy.h's _Rehash_base) }
+  if ((CtDFlags[pat] and cdfDefined) = 0) and not CpClassIsOpen(pat) and (CtDBases[pat] < 0) and
+     (CtDSpecFirst[CxtSpecSource(tmpl)] < 0) and
+     ((CtDInner[pat] < 0) or (CtSFirst[CtDInner[pat]] < 0)) then begin Result := -1; Exit; end;
   c := CtDeclScoped(CtDKind[pat], -1, CtDName[pat], CtDTok[pat], cskClass);
   CtDScope[c] := CtDScope[tmpl];
   CtSParent[CtDInner[c]] := CtDScope[tmpl];
@@ -3351,7 +3389,7 @@ begin
   { only under known arguments: an instance made inside another pattern
     (__or_<_Bn...>) has its parameters for arguments, and its decltype
     would expand a pack into itself }
-  if (CxtCtxN > 0) and (CxtCtxArgs[CxtCtxN - 1] >= 0) and CxtArgsDependent(CxtCtxArgs[CxtCtxN - 1]) then Exit;
+  if (CxtCtxN > 0) and (CxtCtxArgs[CxtCtxN - 1] >= 0) and CxtArgsDependentSoFar(CxtCtxArgs[CxtCtxN - 1]) then Exit;
   for i := 0 to CxiDtActiveN - 1 do
     if CxiDtActive[i] = node then Exit;
   if CxiDtActiveN >= 12 then Exit;   { nested through clones, whose node ids differ }

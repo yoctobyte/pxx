@@ -1,0 +1,8 @@
+---
+title: "C++17: sizeof(f<T>(0)) in a template body kept the pattern's overload; a decltype default template argument never failed"
+status: done
+owner: claude-dupwt
+area: cxx17-frontend
+created: 2026-12-12
+summary: "FIXED 2026-12-12; googletest's gtest-printers.h:503 (DefaultPrintTo's dispatch), behind ninja's test units. (1) CxeEval's sizeof took the operand's type from the node sema analysed in the pattern, so sizeof(IsContainerTest<T>(0)) kept the overload picked for the dependent T for every instance. An operand that names dependent template arguments (CxeNodeNamesParams) is now typed again with CxtDecltypeOf on its clone under the instance. (2) A default template argument is substituted while the later parameters are still unset (-1), and CxtArgsDependent counted those, so `class I = decltype(declval<const C &>().begin())` stayed a dependent decltype and never failed: IsContainerTest<int> kept the container overload. CxtArgsDependentSoFar skips unset slots, in CxtSubstType's decltype arm and in CxiDecltypeIsolated, but only for the very list a namespace-scope function template's default is substituted under (CxtDefaultArgs). Mid-deduction an unset slot is an argument not deduced yet, and a member template's default may name the enclosing class template's members, looked up in the pattern: type_traits' __is_invocable_impl::_S_test made is_invocable_r false and broke std::function of a lambda. Seen on the way, not fixed (in pxx58 too): is_invocable_r<char *, L, int> with L returning long is 1, g++ 0. Test test/cpp17/sizeof_of_a_sfinae_call_in_a_template_body_and_decltype_defaults.cpp."
+---
