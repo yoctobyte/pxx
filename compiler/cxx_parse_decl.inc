@@ -488,7 +488,8 @@ begin
         if CpKind = CXK_EOF then Break;
         Continue;
       end;
-      prev := CpTok;
+      { a pack expansion `B<Ts>(ts)...` before the body keeps the closer }
+      if not (CpIs('...') and ((prev = ')') or (prev = '}'))) then prev := CpTok;
       CpNext;
     end;
   end;
@@ -546,7 +547,23 @@ begin
         mem-initialized }
       h := -1;
       if CpIsIdent and ((CpPeek(1) = '(') or (CpPeek(1) = '{')) then h := CpLookup(CpTok);
-      if (h >= 0) and (CtDKind[h] = cdkUsing) and (CtDTarget[h] >= 0) and (CtDScope[CtDTarget[h]] >= 0) and
+      { `FlatTuple::FlatTupleBase (...)`: a base's injected class name
+        through the class's own (googletest's FlatTuple) }
+      if (h < 0) and CpIsIdent and (CpPeek(1) = '::') and (CpPeekKind(2) = CpPeekKind(0)) and
+         ((CpPeek(3) = '(') or (CpPeek(3) = '{')) and (CtDScope[d] >= 0) and (CtSOwner[CtDScope[d]] >= 0) then
+      begin
+        h := CpLookup(CpPeek(2));
+        if (h >= 0) and (CtDKind[h] = cdkTemplate) then h := CpBaseOfTemplate(CtSOwner[CtDScope[d]], CpTemplateOf(h))
+        else h := -1;
+        if h >= 0 then
+        begin
+          CtNType2[mi] := h;
+          CpNext; CpNext; CpNext;
+          h := -2;
+        end;
+      end;
+      if h = -2 then
+      else if (h >= 0) and (CtDKind[h] = cdkUsing) and (CtDTarget[h] >= 0) and (CtDScope[CtDTarget[h]] >= 0) and
          (CtSOwner[CtDScope[CtDTarget[h]]] >= 0) then
       begin
         CtNType2[mi] := CtTyClass(CtSOwner[CtDScope[CtDTarget[h]]]);
@@ -587,7 +604,15 @@ begin
         CpExpect('(');
         CpParseArgs(mi, ')');
       end;
-      CpAccept('...');
+      { `B<Is> (x)...`: one mem-initializer per pack element, expanded
+        where the instance's body is cloned (as a list's `e...`) }
+      if CpIs('...') then
+      begin
+        h := CtNode(cnkPackExpand, CpP);
+        CtNA[h] := mi;
+        mi := h;
+        CpNext;
+      end;
       CtAddKid(inits, mi, lastI);
     until not CpAccept(',');
   end;

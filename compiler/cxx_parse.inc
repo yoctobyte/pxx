@@ -993,6 +993,25 @@ begin
   end;
 end;
 
+{ the base of class cls that is a specialization of class template tm
+  (its injected class name names it inside cls), -1 when none is }
+function CpBaseOfTemplate(cls, tm: Integer): Integer;
+var bl, i, bt: Integer;
+begin
+  Result := -1;
+  if (cls < 0) or (tm < 0) then Exit;
+  bl := CtDBases[cls];
+  for i := 0 to CtListLen(bl) - 1 do
+  begin
+    bt := CtUnqual(CtBType[CtListAt(bl, i)]);
+    if (bt >= 0) and (CtTKind[bt] = ctkSpecial) and (CtTDecl[bt] >= 0) and (CpTemplateOf(CtTDecl[bt]) = tm) then
+    begin
+      Result := bt;
+      Exit;
+    end;
+  end;
+end;
+
 function CpParseQualifier(var depTy: Integer): Integer;
 var d, e, sc, args, save, k: Integer; name: AnsiString;
 begin
@@ -1020,8 +1039,10 @@ begin
   end;
   { a cv-qualifier is no scope name: `const ::proto2::Message *` as a
     template argument (googletest's IsAProtocolMessage) went through the
-    template-template probe as the qualifier `const::` }
-  while CpIsIdent and not (CpIs('const') or CpIs('volatile') or CpIs('__const') or CpIs('__volatile__')) and
+    template-template probe as the qualifier `const::`; nor is `typename`
+    (`typedef typename ::std::vector<T> C;`, googletest's gtest-param-util.h) }
+  while CpIsIdent and not (CpIs('const') or CpIs('volatile') or CpIs('__const') or CpIs('__volatile__') or
+        CpIs('typename')) and
         ((CpPeek(1) = '::') or (CpPeek(1) = '<') or
         ((CpTok = 'template') and (Result <> -1) and (CpPeekKind(1) = CXK_IDENT))) do
   begin
@@ -1120,6 +1141,24 @@ begin
         depTy := CtDType[d];
         Result := -2;
         Continue;
+      end;
+      { a base's injected class name through the derived class:
+        `typename FlatTuple::FlatTupleBase::Indices` and the initializer
+        `FlatTuple::FlatTupleBase (...)` (googletest's FlatTuple), the
+        template's bare name standing for the base specialization }
+      if (Result >= 0) and (CtSKind[Result] = cskClass) and (CtSOwner[Result] >= 0) then
+      begin
+        { not a member: the template found from where we stand }
+        k := d;
+        if k < 0 then k := CpLookup(name);
+        if (k >= 0) and (CtDKind[k] = cdkTemplate) then k := CpBaseOfTemplate(CtSOwner[Result], CpTemplateOf(k))
+        else k := -1;
+        if k >= 0 then
+        begin
+          depTy := k;
+          Result := -2;
+          Continue;
+        end;
       end;
       CpError('`' + name + '` is not a namespace or class');
     end;
@@ -1418,6 +1457,26 @@ end;
 
 { a (possibly qualified, possibly template-id) type name at the cursor;
   -1 if the cursor is not one (cursor unmoved) }
+{ does type t name a class template's injected class name (X with no
+  argument list, the parser's CtTySpecial(X, -1)), directly or through
+  pointers, references and arrays? `using type = IndexSequence;` inside
+  IndexSequence<Is...> (googletest): the primary's typedef stands for
+  every instance, so `IS<1, 2>::type` must be read from the instance }
+function CpNamesInjected(t: Integer): Boolean;
+begin
+  Result := False;
+  while t >= 0 do
+  begin
+    t := CtUnqual(t);
+    case CtTKind[t] of
+      ctkSpecial: begin Result := CtTList[t] < 0; Exit; end;
+      ctkPtr, ctkLRef, ctkRRef, ctkArray: t := CtTSub[t];
+    else
+      Exit;
+    end;
+  end;
+end;
+
 function CpParseTypeName: Integer;
 var save, sc, dep, d, args, k, c, via: Integer; name: AnsiString; typenameKw: Boolean;
 begin
@@ -1439,7 +1498,8 @@ begin
   CpFoundViaSpec := -1;
   if sc >= 0 then d := CpLookupIn(sc, name) else d := CpLookup(name);
   via := CpFoundViaSpec;
-  if (via >= 0) and CpDeclIsType(d) and (CtDKind[d] = cdkTypedef) and CtIsDependent(CtDType[d]) then
+  if (via >= 0) and CpDeclIsType(d) and (CtDKind[d] = cdkTypedef) and
+     (CtIsDependent(CtDType[d]) or CpNamesInjected(CtDType[d])) then
   begin
     { `value_type` from a base ptr_hash<loc> (or nofree<loc>, two up): the
       primary's typedef names T; the instance's names loc }
@@ -1499,7 +1559,7 @@ begin
     Exit;
   end;
   if (sc >= 0) and (dep >= 0) and (CtTKind[dep] = ctkSpecial) and (CtDKind[d] = cdkTypedef) and
-     (CtIsDependent(CtDType[d]) or CpHasValueExpansion(CtDType[d]) or
+     (CtIsDependent(CtDType[d]) or CpHasValueExpansion(CtDType[d]) or CpNamesInjected(CtDType[d]) or
       (CpNestedInPattern(d) and CpHasValueExpr(CtDType[d]))) then
   begin
     { `Vec<int>::iterator`: found in the primary template, its type still

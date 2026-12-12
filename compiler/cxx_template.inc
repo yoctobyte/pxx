@@ -1056,6 +1056,41 @@ end;
   Ts*..., Box<Ts>...), and `Ns...` for a pack of non-type parameters to
   their values. A non-type argument that names a bound parameter (N)
   becomes its value. Anything else is kept, or has its type substituted. }
+{ the type of the current element (CxtPackIdx) of the first bound value
+  pack expression n names (else the pack's declared type), -1 for none }
+function CxtPackElemType(n: Integer): Integer;
+var p, b, k: Integer;
+begin
+  Result := -1;
+  if n < 0 then Exit;
+  if (CtNKind[n] = cnkName) and (CtNQual[n] = -1) then begin
+    p := CxtValueParamNamed(CtNStr[n]);
+    if p >= 0 then begin
+      b := CxtBound(p);
+      if (b >= 0) and (CtAKind[b] = 4) and (CxtPackIdx >= 0) and (CxtPackIdx < CtListLen(CtAType[b])) then begin
+        b := CtListAt(CtAType[b], CxtPackIdx);
+        if (b >= 0) and (CtAKind[b] = 2) then begin
+          { an explicit argument keeps no type of its own: the pack's }
+          Result := CtAType[b];
+          if Result < 0 then Result := CtDType[p];
+          Exit;
+        end;
+      end;
+    end;
+  end;
+  Result := CxtPackElemType(CtNA[n]);
+  if Result < 0 then Result := CxtPackElemType(CtNB[n]);
+  if Result < 0 then Result := CxtPackElemType(CtNC[n]);
+  k := CtNKid[n];
+  while (Result < 0) and (k >= 0) do begin
+    Result := CxtPackElemType(k);
+    k := CtNNext[k];
+  end;
+end;
+
+{ the length of the pack expression n expands, -1 for none }
+function CxiNodePackLen(n: Integer): Integer; forward;
+
 function CxtSubstArgs(l: Integer): Integer;
 var i, j, a, n, cnt, saved, p, b, e: Integer; items: array of Integer; sFailed: Boolean; sWhy: AnsiString;
 
@@ -1112,6 +1147,29 @@ begin
             for j := 0 to CtListLen(CtAType[b]) - 1 do Put(CtListAt(CtAType[b], j));
             Continue;
           end;
+        end;
+      end;
+      { `(K + I)...`: the pattern folded once per element of the pack it
+        names (googletest's DoubleSequence, IndexSequence<I...,
+        (sizeofT + I)...>) }
+      if (CtNKind[e] = cnkPackExpand) and (CtNA[e] >= 0) and (CtNKind[CtNA[e]] <> cnkName) then begin
+        cnt := CxiNodePackLen(CtNA[e]);
+        if cnt >= 0 then begin
+          saved := CxtPackIdx;
+          for j := 0 to cnt - 1 do begin
+            CxtPackIdx := j;
+            b := CxtFoldArg(CtArg(2, CtAType[a], CtNA[e], -1, 0));
+            { the element's type: the folded value's own (the pattern
+              argument has none), as a written literal argument has }
+            if CtAType[b] < 0 then begin
+              p := CxtPackElemType(CtNA[e]);
+              if (p < 0) and (CtANode[b] >= 0) then p := CtNType[CtANode[b]];
+              if p >= 0 then b := CtArg(2, p, CtANode[b], CtADecl[b], CtAVal[b]);
+            end;
+            Put(b);
+          end;
+          CxtPackIdx := saved;
+          Continue;
         end;
       end;
       { N, or an element of Ns inside an expansion }
@@ -3079,7 +3137,6 @@ function CxiScope(s: Integer): Integer; forward;
 function CxiDecl(d: Integer): Integer; forward;
 
 { the length of the template parameter pack type t mentions, -1 for none }
-function CxiNodePackLen(n: Integer): Integer; forward;
 
 function CxtTypePackLen(t: Integer): Integer;
 var a, i: Integer;
@@ -3130,11 +3187,16 @@ end;
 
 { the template parameter decl a name in the pattern refers to, or -1 }
 function CxiTParam(const name: AnsiString): Integer;
-var d: Integer;
+var d, sc: Integer;
 begin
   Result := -1;
-  if CxiCurScope < 0 then Exit;
-  d := CtLookup(CxiCurScope, name);
+  { a base-specifier's arguments (`EB<I>...` over `int... I`; googletest's
+    FlatTupleElemBase<FlatTuple<T...>, Idx>...) are looked up from the
+    class (CxiBaseScope): CxiCurScope is then the global scope }
+  sc := CxiBaseScope;
+  if sc < 0 then sc := CxiCurScope;
+  if sc < 0 then Exit;
+  d := CtLookup(sc, name);
   if (d >= 0) and ((CtDKind[d] = cdkTValueParm) or (CtDKind[d] = cdkTTypeParm)) then Result := d;
 end;
 
@@ -3151,6 +3213,8 @@ begin
     Result := CxiPackOf(CtNStr[n]);
     if Result < 0 then begin
       p := CxiTParam(CtNStr[n]);
+      { outside a body (a template argument list), the context's own }
+      if p < 0 then p := CxtValueParamNamed(CtNStr[n]);
       if p >= 0 then begin
         a := CxtBound(p);
         if (a >= 0) and (CtAKind[a] = 4) then Result := CtListLen(CtAType[a]);
