@@ -510,7 +510,11 @@ begin
         __rhs_index into the operator call: _Tj came out the primary's }
       Result := False;
       a := -1;
-      if CtDType[d] >= 0 then a := CxtClassOf(CtUnqual(CtNonRef(CtDType[d])));
+      { the parameter's type under the current arguments: a pattern's
+        `I idx` or a generic lambda's `auto __rhs_index` is a template
+        parameter until substituted, and its class has no `value` (only
+        `integral_constant<size_t, N> idx` worked, already a class) }
+      if CtDType[d] >= 0 then a := CxtClassOf(CtUnqual(CtNonRef(CxtSubstType(CtDType[d]))));
       if a >= 0 then begin
         k := CxtMemberDecl(a, 'value');
         if (k >= 0) and (CtDKind[k] = cdkVar) and ((CtDFlags[k] and cdfStatic) <> 0) and CxeHasConversion(a) then begin

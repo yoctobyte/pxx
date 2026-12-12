@@ -1262,7 +1262,12 @@ begin
   CtDInner[d] := ps;
   saveScope := CpScope;
   CpScope := ps;
+  { a generic lambda's body is a template's: one level deeper, or a value
+    argument over its `auto` parameters (T2<decltype (idx)::value>, a
+    constexpr local of one) is taken for a concrete one at namespace scope }
+  if nInvented > 0 then Inc(CpTDepth);
   CtNB[n] := CpParseCompound(False);
+  if nInvented > 0 then Dec(CpTDepth);
   CpScope := saveScope;
   CtDBody[d] := CtNB[n];
   CtDFlags[d] := CtDFlags[d] or cdfDefined;

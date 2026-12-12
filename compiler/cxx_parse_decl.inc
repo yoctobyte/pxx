@@ -462,10 +462,12 @@ begin
     SetLength(CpDeferTok, CpDeferN * 2 + 32);
     SetLength(CpDeferDecl, CpDeferN * 2 + 32);
     SetLength(CpDeferScope, CpDeferN * 2 + 32);
+    SetLength(CpDeferTDepth, CpDeferN * 2 + 32);
   end;
   CpDeferTok[CpDeferN] := CpP;
   CpDeferDecl[CpDeferN] := d;
   CpDeferScope[CpDeferN] := CpScope;
+  CpDeferTDepth[CpDeferN] := CpTDepth;
   Inc(CpDeferN);
   CpAccept('try');
   if CpIs(':') then
@@ -892,7 +894,7 @@ begin
 end;
 
 procedure CpParseClassBody(cls: Integer);
-var saveScope, saveAccess, deferStart, i, saveP: Integer;
+var saveScope, saveAccess, deferStart, i, saveP, saveTD: Integer;
 begin
   saveScope := CpScope;
   saveAccess := CpAccess;
@@ -923,7 +925,10 @@ begin
   begin
     CpP := CpDeferTok[i];
     CpScope := CpDeferScope[i];
+    saveTD := CpTDepth;
+    CpTDepth := CpDeferTDepth[i];
     CpParseFuncBody(CpDeferDecl[i]);
+    CpTDepth := saveTD;
     Inc(i);
   end;
   CpDeferN := deferStart;

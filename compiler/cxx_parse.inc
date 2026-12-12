@@ -77,6 +77,10 @@ var
   CpTDepth: Integer;      { template nesting depth (for template parameter numbering) }
   CpDeferN: Integer;      { class member bodies parsed when the class is complete }
   CpDeferTok, CpDeferDecl, CpDeferScope: array of Integer;
+  { the template depth each deferred body was written at: a member
+    template's body in a plain class parsed at 0 took `I::value` for a
+    concrete argument }
+  CpDeferTDepth: array of Integer;
 
 procedure CpError(const msg: AnsiString);
 var k: Integer;
