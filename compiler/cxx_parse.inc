@@ -158,6 +158,7 @@ begin
 end;
 
 function CpIs(const s: AnsiString): Boolean;
+var k: Integer;
 begin
   { a parser loop that stops consuming tokens is a bug; report where }
   if CpP = CpWatchP then
@@ -166,7 +167,16 @@ begin
     if CpWatchN > 50000000 then CpError('internal: the parser makes no progress');
   end
   else begin CpWatchP := CpP; CpWatchN := 0; end;
-  Result := (CpKind <> CXK_STR) and (CpKind <> CXK_CHR) and (CpTok = s);
+  { What CpKind and CpTok answer, read once: each of them skips the marks
+    again and CpTok copies the token, and this is the parser's most frequent
+    question (7.7 percent of gcc's symtab.cc, before the literal). Past the
+    end the kind is CXK_EOF and the token empty. }
+  CpSkipMarks;
+  if CpP >= CxTokN then begin Result := s = ''; Exit; end;
+  k := CxTokKind[CpP];
+  if (k = CXK_STR) or (k = CXK_CHR) then begin Result := False; Exit; end;
+  if Length(CxTokS[CpP]) <> Length(s) then begin Result := False; Exit; end;
+  Result := CxTokS[CpP] = s;
 end;
 
 function CpAccept(const s: AnsiString): Boolean;
