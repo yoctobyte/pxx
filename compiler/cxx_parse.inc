@@ -482,6 +482,12 @@ begin
   CpVisited[scope] := CpLookupGen;
   d := CtLookupHere(scope, name);
   owner := CtSOwner[scope];
+  { `using B::B;` (inheriting constructors) is a constructor of this class
+    by B's name, not this class's injected name: B<...> there is the base
+    (cmake's cmListFileBacktrace: `friend class cmConstStack<...>;`) }
+  if (d >= 0) and (CtDKind[d] = cdkUsing) and ((CtDFlags[d] and cdfCtor) <> 0) and
+     (CtSKind[scope] = cskClass) and (owner >= 0) and (CtDName[owner] <> name) then
+    d := -1;
   { the injected class name: inside class C, `C` is the class even though
     its constructors are declared under that name }
   if (d >= 0) and (CtSKind[scope] = cskClass) and (owner >= 0) and
