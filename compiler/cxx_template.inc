@@ -2961,9 +2961,50 @@ end;
 var CxtNoDefinition: Boolean;
 
 { the parser's hooks into this unit; the driver installs them before parsing }
+{ m, a class nested in a class template's pattern, just defined out of
+  the class: every instance already made has a copy cloned from the bare
+  declaration, with no members. Fill those in under each instance's
+  arguments (CxtCloneMembers' nested-class arm, done late) }
+procedure CxtRefreshNestedClones(m: Integer);
+var os, o, ts, tmpl, i, c, nm, l, nl, j, b: Integer;
+begin
+  if (m < 0) or (CtDInner[m] < 0) then Exit;
+  os := CtDScope[m];
+  if (os < 0) or (CtSKind[os] <> cskClass) then Exit;
+  o := CtSOwner[os];
+  if o < 0 then Exit;
+  ts := CtDScope[o];
+  if (ts < 0) or (CtSKind[ts] <> cskTemplate) or (CtSOwner[ts] < 0) or (CtDPattern[CtSOwner[ts]] <> o) then Exit;
+  tmpl := CtSOwner[ts];
+  for i := 0 to CxtSpecN - 1 do
+  begin
+    if CxtSpecTmpl[i] <> tmpl then Continue;
+    c := CxtSpecDecl[i];
+    if (c < 0) or (CtDInner[c] < 0) or (CtDPattern[c] <> tmpl) then Continue;
+    nm := CtLookupHere(CtDInner[c], CtDName[m]);
+    if (nm < 0) or (CtDKind[nm] <> CtDKind[m]) then Continue;
+    if (CtDInner[nm] >= 0) and (CtDInner[nm] <> CtDInner[m]) and (CtSFirst[CtDInner[nm]] >= 0) then Continue;
+    CxtPushCtx(CxtParams(tmpl), CtDTArgs[c]);
+    if (CtDInner[nm] < 0) or (CtDInner[nm] = CtDInner[m]) then CtDInner[nm] := CtScope(cskClass, CtDInner[c], nm);
+    l := CtDBases[m];
+    if l >= 0 then begin
+      nl := CtList(CtListLen(l));
+      for j := 0 to CtListLen(l) - 1 do begin
+        b := CtListAt(l, j);
+        CtListSet(nl, j, CtBase(CxtSubstType(CtBType[b]), CtBAccess[b], CtBVirtual[b]));
+      end;
+      CtDBases[nm] := nl;
+    end;
+    CxtCloneMembers(CtDInner[m], CtDInner[nm]);
+    CtDFlags[nm] := CtDFlags[nm] or (CtDFlags[m] and cdfDefined);
+    CxtPopCtx;
+  end;
+end;
+
 procedure CxtInstallParserHooks;
 begin
   CpSpecScopeHook := @CxtSpecScope;
+  CpNestedDefHook := @CxtRefreshNestedClones;
 end;
 
 { ---- function bodies ([temp.inst]) ----

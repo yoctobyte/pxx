@@ -1145,6 +1145,12 @@ begin
       CpSetAlt(CtDInner[d], CpScope);
     if CpAccept(':') then CpParseBases(d);
     CpParseClassBody(d);
+    { a class nested in a class template, defined after an instance of the
+      template was made (`template<C> class IS<C>::sentry {...}` after
+      <istream>'s `template<> basic_istream<char>& basic_istream<char>::
+      getline (...)` instantiated basic_istream<char>): the instance's
+      copy, cloned from the bare declaration, gets the members now }
+    if (sc >= 0) and Assigned(CpNestedDefHook) then CpNestedDefHook(d);
     CpLastDecl := d;   { the members declared inside are not what a template prefix names }
   end;
   sp.Defined := d;

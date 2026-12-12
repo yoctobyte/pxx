@@ -48,6 +48,7 @@ type
   { the template unit's instance of tm<args> as a scope to look members up
     in (cxx_template.inc installs it with CxtInstallParserHooks; nil: none) }
   TCpSpecScopeHook = function(tm, args: Integer): Integer;
+  TCpNestedDefHook = procedure(d: Integer);
 
 var
   { set for the one declaration of `extern "C" decl;` (no braces):
@@ -56,6 +57,7 @@ var
     sequence takes and clears it }
   CpLinkExternOnce: Boolean = False;
   CpSpecScopeHook: TCpSpecScopeHook = nil;
+  CpNestedDefHook: TCpNestedDefHook = nil;   { cxx_template's CxtRefreshNestedClones }
   CpSpecAmbiguous: Boolean = False;  { CpMatchSpec saw more than one fit }
   CpP: Integer;           { the current token }
   CpScope: Integer;       { where declarations go }

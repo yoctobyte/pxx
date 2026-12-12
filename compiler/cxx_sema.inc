@@ -1130,6 +1130,55 @@ begin
   end;
 end;
 
+{ an unqualified function name's overload set, plus the same-named
+  functions of the namespaces that using-directives between the use and
+  the scope where lookup found the name nominate: with `using namespace
+  std;` at file scope, `remove (b, e, v)` sees std::remove beside stdio's
+  ::remove ([namespace.udir]/2; ninja's manifest_parser.cc) }
+function CxsWithUsingOverloads(base, d0: Integer; const name: AnsiString): Integer;
+var fs, sc, u, inner, e, i, j, c, m: Integer; items: array of Integer; add: Integer; dup: Boolean;
+begin
+  Result := base;
+  fs := CtDScope[CxsTarget(d0)];
+  if (fs < 0) or (CtSKind[fs] = cskClass) then Exit;
+  c := CtListLen(base);
+  SetLength(items, c + 8);
+  for i := 0 to c - 1 do items[i] := CtListAt(base, i);
+  m := c;
+  sc := CxsScope;
+  while sc >= 0 do
+  begin
+    u := CtSUsing[sc];
+    while u >= 0 do
+    begin
+      inner := CpInnerOf(CtDTarget[u]);
+      if inner >= 0 then
+      begin
+        e := CtLookupHere(inner, name);
+        if (e >= 0) and CxsIsFuncLike(CxsTarget(e)) then
+        begin
+          add := CxsOverloadSet(e);
+          for j := 0 to CtListLen(add) - 1 do
+          begin
+            dup := False;
+            for i := 0 to c - 1 do if items[i] = CtListAt(add, j) then dup := True;
+            if not dup then
+            begin
+              if c >= Length(items) then SetLength(items, c * 2 + 4);
+              items[c] := CtListAt(add, j);
+              Inc(c);
+            end;
+          end;
+        end;
+      end;
+      u := CtDPrev[u];
+    end;
+    if sc = fs then Break;
+    sc := CtSParent[sc];
+  end;
+  if c > m then Result := CtListFrom(items, c);
+end;
+
 procedure CxsName(n: Integer);
 var d, d0, q, c, iq: Integer; name: AnsiString;
 begin
@@ -1263,6 +1312,7 @@ begin
         if not CxsIsFuncLike(d) then begin CxsError(n, '`' + name + '` is a template, not a value'); Exit; end;
         CtNDecl[n] := d;
         CtNList[n] := CxsOverloadSet(d0);
+        if q = -1 then CtNList[n] := CxsWithUsingOverloads(CtNList[n], d0, name);
         { a single function has its type; an overload set has none until a
           call or a target type picks one ([over.over]) }
         if (CtDKind[d] = cdkFunc) and (CtListLen(CtNList[n]) <= 1) then CtNType[n] := CtDType[d];
@@ -2228,9 +2278,15 @@ begin
       end;
     end;
   end;
-  if hu and (CtListLen(args) = 1) and
-     (CtUnqual(CtNType[CtListAt(args, 0)]) = CtTyClass(cls)) and (CxsCopyCtor(cls) < 0) and
-     (CxsMoveCtor(cls) < 0) then
+  if hu and (CtListLen(args) = 1) and (CxsCopyCtor(cls) < 0) and (CxsMoveCtor(cls) < 0) and
+     ((CtUnqual(CtNType[CtListAt(args, 0)]) = CtTyClass(cls)) or
+      { a derived object binds the implicit copy constructor's const B &
+        too, when no user constructor takes it: a base initialised from
+        the derived object (`D (D &&t) : B (t)`, _Hashtable's move
+        constructor `: __hashtable_base (__ht)`; unordered_map's move) }
+      (CxsIsClassT(CtUnqual(CtNType[CtListAt(args, 0)])) and
+       CxsDerivesFrom(CtTDecl[CtUnqual(CtNType[CtListAt(args, 0)])], cls, 0) and
+       (CxoResolve(CxsCtorSet(cls), args, -1, -1, CxsScope) < 0))) then
   begin
     { the implicit copy constructor (a user move constructor deletes it);
       the implicit move constructor from an rvalue (CtNIVal 1) }
