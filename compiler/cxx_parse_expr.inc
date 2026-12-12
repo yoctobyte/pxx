@@ -394,7 +394,17 @@ begin
   if CpIs('<') then
   begin
     if sc >= 0 then d := CpLookupIn(sc, s)
-    else if sc = -2 then d := -1
+    else if sc = -2 then begin
+      { a dependent qualifier whose primary template declares s a member
+        template: `G<decltype (y)>::inv<3> (4)` in plain code, a decltype
+        argument only looking dependent while parsing }
+      d := -1;
+      if (dep >= 0) and (CtTKind[dep] = ctkSpecial) and (CtTDecl[dep] >= 0) and
+         (CpInnerOf(CtTDecl[dep]) >= 0) then begin
+        d := CpLookupIn(CpInnerOf(CtTDecl[dep]), s);
+        if not CpDeclIsTemplate(d) then d := -1;
+      end;
+    end
     else d := CpLookup(s);
     if CpDeclIsTemplate(d) or
        { a function template's own name inside its body: its pattern sits in
