@@ -102,6 +102,7 @@ function CxgArrElem(t: Integer; var count: Int64): Integer; forward;
 function CxgArrCtor(cls: Integer): AnsiString; forward;
 function CxgArrDtor(cls: Integer): AnsiString; forward;
 function CxgInitElem(e: Integer; const addr: AnsiString): AnsiString; forward;
+function CxgNextAggMember(f: Integer): Integer; forward;
 function CxgVptrStores(cls: Integer; const thisp: AnsiString): AnsiString; forward;
 
 { appended in place: `CxgBody := CxgBody + ...` copied the whole function
@@ -867,6 +868,62 @@ function CxgLambdaConv(d: Integer): Boolean; forward;   { a capture-less closure
 function CxgCondArmsInto(x: Integer; const addr: AnsiString; var s: AnsiString): Boolean; forward;
 function CxgStaticListArray(n, t: Integer): AnsiString; forward;
 
+{ the class of braced list n when it initializes an aggregate with bases
+  (C++17 [dcl.init.aggr]), else -1. Sema gives every base an element, the
+  first ones of the list. A base sits in the C struct as raw bytes at its
+  offset (CxgNeedStruct), which a designated initializer cannot name, so
+  such a list is built in place (CxgListInto), never as a C initializer. }
+function CxgListBases(n: Integer): Integer;
+var t: Integer;
+begin
+  Result := -1;
+  if (n < 0) or (CtNKind[n] <> cnkInitList) or (CtNKid[n] < 0) then Exit;
+  t := CtUnqual(CtNType[n]);
+  if (t < 0) or (CtTKind[t] = ctkArray) then Exit;
+  Result := CxsClassOf(t);
+  if (Result < 0) or (CtListLen(CtDBases[Result]) = 0) then Result := -1;
+end;
+
+{ build aggregate-with-bases list n at addr (a C pointer expression): a C
+  comma expression. Zeroed first (value-initialization of what the list
+  leaves out), then each base at its offset and each member in order. }
+function CxgListInto(n: Integer; const addr: AnsiString): AnsiString;
+var cls, bl, i, b, bc, k, f, ft: Integer; p, ba, ma: AnsiString;
+begin
+  cls := CxgListBases(n);
+  CxgNeedType(CtUnqual(CtNType[n]), True);
+  p := '(' + CxgClassPtrT(cls) + ')(' + addr + ')';
+  Result := '(__builtin_memset(' + p + ', 0, sizeof (*' + p + '))';
+  bl := CtDBases[cls];
+  k := CtNKid[n];
+  for i := 0 to CtListLen(bl) - 1 do
+  begin
+    if k < 0 then Break;
+    b := CtListAt(bl, i);
+    bc := CxsClassOf(CtUnqual(CtBType[b]));
+    ba := '((' + CxgClassPtrT(bc) + ')((char *)' + p + ' + ' + CtIntS(CtBOffset[b]) + '))';
+    if CxgListBases(k) >= 0 then Result := Result + ', ' + CxgListInto(k, ba)
+    else Result := Result + ', ' + CxgInitElem(k, ba);
+    k := CtNNext[k];
+  end;
+  f := CxgNextAggMember(CtSFirst[CtDInner[cls]]);
+  while (k >= 0) and (f >= 0) do
+  begin
+    ma := '(' + p + ')->' + CtDName[f];
+    ft := CtUnqual(CtDType[f]);
+    if CxgListBases(k) >= 0 then Result := Result + ', ' + CxgListInto(k, '&' + ma)
+    else if CtNKind[k] = cnkConstruct then Result := Result + ', ' + CxgConstructInto(k, '&' + ma)
+    else if (CtTKind[ft] = ctkArray) and (CtNKind[k] = cnkStrLit) then
+      Result := Result + ', __builtin_strncpy(' + ma + ', ' + CxgExpr(k) + ', sizeof (' + ma + '))'
+    else if CtTKind[ft] = ctkArray then
+      Result := Result + ', __builtin_memcpy(' + ma + ', ' + CxgExpr(k) + ', sizeof (' + ma + '))'
+    else Result := Result + ', (' + ma + ' = ' + CxgExpr(k) + ')';
+    k := CtNNext[k];
+    f := CxgNextAggMember(CtDNextInScope[f]);
+  end;
+  Result := Result + ')';
+end;
+
 function CxgInitInto(e: Integer; const addr: AnsiString; var s: AnsiString): Boolean;
 var x: Integer;
 begin
@@ -875,6 +932,7 @@ begin
   if CtNKind[x] = cnkConstruct then s := CxgConstructInto(x, addr)
   else if CxgIsSretCall(x) then s := CxgCallInto(x, addr)
   else if CtNKind[x] = cnkLambda then s := CxgLambdaInto(x, addr)
+  else if CxgListBases(x) >= 0 then s := CxgListInto(x, addr)
   { c ? B : C of class type: each branch constructed at addr. Built into a
     temporary and copied bitwise, a std::string kept its short-string
     pointer into the temporary (libcody's `words.size () == 2 ? words[1]
@@ -1882,6 +1940,9 @@ end;
 
 function CxgInitBraces(n: Integer): AnsiString;
 begin
+  { an aggregate with bases is built in a temporary, an expression of its
+    type (a block-scope C initializer may be one) }
+  if CxgListBases(n) >= 0 then begin Result := CxgExpr(n); Exit; end;
   CxgNeedType(CtUnqual(CtNType[n]), True);
   Result := '{' + CxgInitElems(n) + '}';
 end;
@@ -2133,6 +2194,11 @@ begin
           array expression }
         if CtNStr[n] = 'static' then
           Result := CxgStaticListArray(n, t)
+        else if CxgListBases(n) >= 0 then
+        begin
+          tmp := CxgNewTemp(t);
+          Result := '(' + CxgListInto(n, '&' + tmp) + ', ' + tmp + ')';
+        end
         else
         begin
           s := CxgInitElems(n);
@@ -4437,6 +4503,8 @@ begin
     cnkIntLit, cnkFloatLit, cnkStrLit, cnkBoolLit, cnkCharLit, cnkSizeof, cnkNullptr: Exit;
     cnkInitList:
       begin
+        { an aggregate with bases is built in place (CxgListInto) }
+        if CxgListBases(n) >= 0 then begin Result := False; Exit; end;
         { constant when its elements are: a member built by a constructor
           call (gcc's `const modref_access_node unspecified_modref_access_node
           = {0, -1, -1, 0, ...}`, poly_int members) is dynamic

@@ -3421,7 +3421,7 @@ end;
   length times its element's, a class without constructors (and bases) the
   sum over its fields, anything else 1 }
 function CxsAggLeaves(t: Integer; depth: Integer): Integer;
-var cls, f: Integer;
+var cls, f, i: Integer;
 begin
   Result := 1;
   t := CtUnqual(t);
@@ -3431,9 +3431,13 @@ begin
   else
   begin
     cls := CxsClassOf(t);
-    if (cls < 0) or CxsHasUserCtor(cls) or (CtListLen(CtDBases[cls]) > 0) or (CtDInner[cls] < 0) or
+    if (cls < 0) or CxsHasUserCtor(cls) or (CtDInner[cls] < 0) or
        (CtDKind[cls] = cdkUnion) then Exit;
     Result := 0;
+    { the bases' leaves first: an aggregate's bases are its first elements
+      (`D d{1, 2}` elides B's braces around the 1) }
+    for i := 0 to CtListLen(CtDBases[cls]) - 1 do
+      Result := Result + CxsAggLeaves(CxsResolveT(CtBType[CtListAt(CtDBases[cls], i)]), depth + 1);
     f := CtSFirst[CtDInner[cls]];
     while f >= 0 do
     begin
@@ -3664,7 +3668,7 @@ begin
 end;
 
 procedure CxsInitListTo(n, t: Integer);
-var k, cls, f, prev, ft, g, last, e: Integer;
+var k, cls, f, prev, ft, g, last, e, bl, bi, bt: Integer;
     lics: TCxoIcs;
 begin
   t := CtUnqual(t);
@@ -3710,6 +3714,29 @@ begin
     f := CtSFirst[CtDInner[cls]];
     k := CtNKid[n];
     prev := -1;
+    { [dcl.init.aggr]/2: the bases come first, in declaration order (`struct
+      D : B { int b; }; D d{{1}, 2};`). Every base gets an element, one the
+      list leaves out a value-initialized one, so the emitter can take the
+      first ones as the bases (CxgListBases) }
+    bl := CtDBases[cls];
+    for bi := 0 to CtListLen(bl) - 1 do
+    begin
+      bt := CtUnqual(CxsResolveT(CtBType[CtListAt(bl, bi)]));
+      if k < 0 then
+      begin
+        k := CtNode(cnkInitList, CtNTok[n]);
+        CxsInitListTo(k, bt);
+        if prev < 0 then CtNKid[n] := k else CtNNext[prev] := k;
+      end
+      else
+      begin
+        k := CxsElide(n, prev, k, bt);
+        if CtNKind[k] = cnkInitList then CxsInitListTo(k, bt)
+        else CxsConvert(k, bt);
+      end;
+      prev := k;
+      k := CtNNext[k];
+    end;
     while k >= 0 do
     begin
       while (f >= 0) and not CxsIsAggMember(f) do f := CtDNextInScope[f];
