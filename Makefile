@@ -20291,6 +20291,9 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_program_defined_null_before_crtl.c $(TESTTMP)/c_nullpre26 > /dev/null
 	gcc -w -o $(TESTTMP)/c_nullpre26_gcc test/c_program_defined_null_before_crtl.c
 	tools/expect_same.sh c_nullpre26 "$$($(TESTTMP)/c_nullpre26)" "$$($(TESTTMP)/c_nullpre26_gcc)"
+	./$(COMPILER) test/c_inttypes_then_stdlib_keeps_null.c $(TESTTMP)/c_nullit26 > /dev/null
+	gcc -w -o $(TESTTMP)/c_nullit26_gcc test/c_inttypes_then_stdlib_keeps_null.c
+	tools/expect_same.sh c_nullit26 "$$($(TESTTMP)/c_nullit26)" "$$($(TESTTMP)/c_nullit26_gcc)"
 	./$(COMPILER) test/c_inline_asm_code32_compat_mode.c $(TESTTMP)/c_code32in26 > /dev/null
 	./$(COMPILER) -O2 test/c_inline_asm_code32_compat_mode.c $(TESTTMP)/c_code32in26_o2 > /dev/null
 	tools/expect_same.sh c_code32in26 "$$($(TESTTMP)/c_code32in26)" "code32: result 0x5a5a"

@@ -3856,7 +3856,7 @@ end;
 procedure CPAutoPullCrtlImpl(depth: Integer; const hdrPath: AnsiString);
 var src, srcDir, hdrName: AnsiString;
     savedLo, savedHi: Integer;
-    tmpNull: Boolean;
+    tmpNull, sdBefore: Boolean;
 begin
   { --freestanding: a header declares, nothing is pulled. The program (a
     kernel) brings its own memcpy and friends, as under gcc -ffreestanding,
@@ -3906,9 +3906,15 @@ begin
     still hides the program's, so only this entry dies.
     bug-c-a-program-defined-null-hides-null-from-a-pulled-crtl-impl }
   tmpNull := not CPMacroDefined('NULL', 1, 4);
+  sdBefore := CPMacroDefined('PXX_CRTL_STDDEF_H', 1, 17);
   if tmpNull then CPDefine('NULL 0', 1, 6);
   CPProcessInclude(depth, srcDir);
-  if tmpNull then CPUndef('NULL', 1, 4);
+  { If the pull is what first included crtl's stddef.h, its guard now stands
+    for the program too and that stddef.h skipped its own NULL (ours was
+    there): keep ours, or a later <stddef.h>/<stdlib.h> is a no-op and NULL is
+    gone (<inttypes.h> then <stdlib.h>: 106 of cmake 3.31.9's C units). }
+  if tmpNull and (sdBefore or not CPMacroDefined('PXX_CRTL_STDDEF_H', 1, 17)) then
+    CPUndef('NULL', 1, 4);
   CPMHideLo := savedLo;
   CPMHideHi := savedHi;
 end;
