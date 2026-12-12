@@ -460,6 +460,19 @@ end;
   type of a concrete class written Q::name<...>): the specialization is
   named, and mangled, with the types themselves
   (std::is_same_v<W<int>::v<1>, L<int>>; is_same_v<decltype (v = 2), V &>) }
+{ a type argument sema may still resolve: decltype(e) or a dependent name,
+  bare or under pointers, references and array bounds (`decltype (f) &`,
+  `decltype (f) *`: both were left dependent in plain code, so
+  `callx<decltype (l) &> (l)` found no viable callx and
+  `Z<decltype (f) *>::n` was "a dependent name outside a template") }
+function CxsResolvableArg(t: Integer): Boolean;
+begin
+  while (t >= 0) and ((CtTKind[t] = ctkPtr) or (CtTKind[t] = ctkLRef) or
+                      (CtTKind[t] = ctkRRef) or (CtTKind[t] = ctkArray)) do
+    t := CtTSub[t];
+  Result := (t >= 0) and ((CtTKind[t] = ctkDependent) or (CtTKind[t] = ctkDecltype));
+end;
+
 function CxsResolveArgTypes(l: Integer): Integer;
 var i, c, r: Integer;
 begin
@@ -468,8 +481,7 @@ begin
   for i := 0 to CtListLen(l) - 1 do
   begin
     c := CtListAt(l, i);
-    if (CtAKind[c] = 1) and (CtAType[c] >= 0) and
-       ((CtTKind[CtAType[c]] = ctkDependent) or (CtTKind[CtAType[c]] = ctkDecltype)) then
+    if (CtAKind[c] = 1) and CxsResolvableArg(CtAType[c]) then
     begin
       r := CxsResolveT(CtAType[c]);
       if (r <> CtAType[c]) and not CxtDependent(r) then
@@ -577,8 +589,7 @@ begin
           c := CtListAt(l, i);
           { also decltype(e) of a local: `W<decltype(f)>::value` (the
             std::function probe, through a lambda's type) }
-          if (CtAKind[c] = 1) and ((CtTKind[CtAType[c]] = ctkDependent) or
-                                   (CtTKind[CtAType[c]] = ctkDecltype)) and
+          if (CtAKind[c] = 1) and CxsResolvableArg(CtAType[c]) and
              (CxsResolveT(CtAType[c]) <> CtAType[c]) then
           begin
             if nl = l then
@@ -2127,6 +2138,11 @@ end;
 function CxsResolveOrDie(n, cands, args, obj, targs: Integer; const what: AnsiString): Integer;
 begin
   CxsPrepCands(cands);
+  { explicit arguments written as decltype(e) (bare or `decltype (l) &`)
+    name the type of e here: deduction compared the unresolved decltype
+    with the argument, and `callx<decltype (l) &> (l)` found no viable callx
+    (std::variant's copy assignment through __do_visit) }
+  targs := CxsResolveArgTypes(targs);
   Result := CxoResolve(cands, args, obj, targs, CxsScope);
   if Result < 0 then begin CxsError(n, CxoWhy + ' for a call to `' + what + '`'); Exit; end;
   { [dcl.fct.def.delete]/2: selecting a deleted function is ill-formed (in
@@ -4585,6 +4601,11 @@ begin
   begin
     { decltype(auto): an lvalue that is not a plain name is T& }
     if (CtNCat[e] = ccLvalue) and ((CtNKind[e] <> cnkName) or CxsRetParen) then Result := CtTyLRef(et)
+    { an xvalue is T&& ([dcl.type.decltype]/1.4): std::move (x),
+      static_cast<T &&> (x). std::__variant_cast's rvalue branch returned
+      the variant by value, so variant's move constructor visited a
+      temporary copy and destroyed it: a double free }
+    else if (CtNCat[e] = ccXvalue) and ((CtNKind[e] <> cnkName) or CxsRetParen) then Result := CtTyRRef(et)
     else Result := et;
   end
   else
@@ -4887,7 +4908,7 @@ end;
 var CxsFnDone: array of Byte;   { 1 = being analysed, 2 = analysed }
 
 procedure CxsFunction(f: Integer);
-var body, saveFn, saveCls, saveCv, saveScope, i: Integer;
+var body, saveFn, saveCls, saveCv, saveScope, i, saveUneval: Integer; saveAddr: Boolean;
 begin
   body := CtDBody[f];
   if body < 0 then Exit;
@@ -4911,6 +4932,13 @@ begin
     end;
   end;
   saveFn := CxsFn; saveCls := CxsThisCls; saveCv := CxsThisCv; saveScope := CxsScope;
+  { a body is never an unevaluated operand, though its return type may be
+    deduced from inside one: std::__invoke_result's
+    decltype (std::__invoke (...)) analysed a [this] generic lambda's
+    operator()<int> first, and its `k` stayed a bare field name in the C
+    (std::variant's copy assignment, whose visitor writes this->...) }
+  saveUneval := CxsUneval; saveAddr := CxsAddrMember;
+  CxsUneval := 0; CxsAddrMember := False;
   CxsFn := f;
   CxsThisCls := -1;
   CxsThisCv := 0;
@@ -4927,6 +4955,7 @@ begin
   if CxsIsAutoRet(CxsFuncRet(CtDType[f])) then CxsSetRet(CtTBuiltin[ctbVoid]);
   CxsFnDone[f] := 2;
   CxsFn := saveFn; CxsThisCls := saveCls; CxsThisCv := saveCv; CxsScope := saveScope;
+  CxsUneval := saveUneval; CxsAddrMember := saveAddr;
 end;
 
 { is d inside a template (so analysed only per instance)? An explicit

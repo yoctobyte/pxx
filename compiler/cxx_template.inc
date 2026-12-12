@@ -3338,8 +3338,30 @@ begin
   if CtIsTypeofOperand(n) then CtMarkTypeof(Result);
 end;
 
+{ does expression n hold a call (or an operator that could be one)? An
+  if constexpr condition folded while its body is cloned must not: its
+  calls are not resolved yet, and the evaluator would take the first
+  overload of the name (vector's `if constexpr (_S_use_relocate ())`
+  took the wrong branch and push_back lost an element) }
+function CxiHasCall(n, depth: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if (n < 0) or (depth > 64) then Exit;
+  if (CtNKind[n] = cnkCall) or (CtNKind[n] = cnkNew) then begin Result := True; Exit; end;
+  { a constexpr local named: its initializer (`constexpr bool b = f ();`) }
+  if (CtNKind[n] = cnkName) and (CtNDecl[n] >= 0) and (CtDKind[CtNDecl[n]] = cdkVar) and
+     (CtDBody[CtNDecl[n]] >= 0) and CxiHasCall(CtDBody[CtNDecl[n]], depth + 1) then begin Result := True; Exit; end;
+  if CxiHasCall(CtNA[n], depth + 1) or CxiHasCall(CtNB[n], depth + 1) or CxiHasCall(CtNC[n], depth + 1) then begin Result := True; Exit; end;
+  k := CtNKid[n];
+  while k >= 0 do begin
+    if CxiHasCall(k, depth + 1) then begin Result := True; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
 function CxiNode0(n: Integer): Integer;
-var r, p, a, cnt, j, saved, e, q: Integer; name: AnsiString;
+var r, p, a, cnt, j, saved, e, q: Integer; name, sw: AnsiString; sf, ok: Boolean; cv: Int64;
 begin
   Result := n;
   if n < 0 then Exit;
@@ -3493,6 +3515,26 @@ begin
     CtNList[r] := CtNList[n];
   end;
   CtNA[r] := CxiNode(CtNA[n]);
+  { if constexpr ([stmt.if]/2, [temp.inst]/10): the discarded branch of an
+    instantiated body is not instantiated, so not substituted either. It
+    was, and a substitution failure in it failed the whole body: std::variant's
+    copy-assignment visitor for the valueless index, whose other branch
+    has `using _Tj = typename _Nth_type<__j, _Types...>::type;` with
+    __j = variant_npos, so __invoke_result had no type and `w = v` found
+    no viable __invoke. Only a condition that folds now, holds no call
+    (CxiHasCall), and has no init-statement (cloned after the condition) }
+  if (CtNKind[n] = cnkIf) and (CtNIVal[n] = 1) and (CtNKid[n] < 0) and (CxiInBody > 0) and
+     (CtNA[r] >= 0) and Assigned(CxtArgEval) and not CxiHasCall(CtNA[n], 0) then begin
+    sf := CxtSubstFailed; sw := CxtWhy;
+    ok := CxtArgEval(CtNA[r], cv);
+    CxtSubstFailed := sf; CxtWhy := sw;
+    if ok then begin
+      if cv <> 0 then begin CtNB[r] := CxiNode(CtNB[n]); CtNC[r] := -1; end
+      else begin CtNB[r] := -1; CtNC[r] := CxiNode(CtNC[n]); end;
+      CxiCurScope := saved;
+      Exit;
+    end;
+  end;
   CtNB[r] := CxiNode(CtNB[n]);
   CtNC[r] := CxiNode(CtNC[n]);
   CtNKid[r] := CxiChain(CtNKid[n]);

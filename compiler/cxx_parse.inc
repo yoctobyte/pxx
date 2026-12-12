@@ -606,9 +606,30 @@ end;
 { lookup inside a given scope (after a qualifier): that scope, its bases,
   its using-directives and its inline namespaces }
 function CpLookupIn(scope: Integer; const name: AnsiString): Integer;
+var s: Integer;
 begin
   Result := CpLookupBases(scope, name, 0);
   if Result < 0 then Result := CpLookupUsing(scope, name, 0);
+  { a function template's own name, qualified, inside its body: it joins
+    its namespace (as a cdkTemplate) only once its declaration is parsed,
+    so till then it is in its template parameter scope, a child of that
+    namespace on the way out. libstdc++'s
+    `return __variant::__get_n<_Np - 3> (...)` read as a comparison, and
+    std::get<3> and up of a variant failed to compile }
+  if (Result < 0) and (scope >= 0) then
+  begin
+    s := CpScope;
+    while (s >= 0) and (Result < 0) do
+    begin
+      if (CtSKind[s] = cskTemplate) and (CtSParent[s] = scope) then
+      begin
+        Result := CpLookupBases(s, name, 0);
+        { the template being defined, never its parameters (`ns::T`) }
+        if (Result >= 0) and (CtDKind[Result] <> cdkFunc) and (CtDKind[Result] <> cdkTemplate) then Result := -1;
+      end;
+      s := CtSParent[s];
+    end;
+  end;
 end;
 
 function CpTypeOfDecl(d: Integer): Integer;

@@ -664,6 +664,15 @@ begin
     (false_type), so `if constexpr (_S_use_relocate())` dropped the
     branch the emitted call then took) }
   if Assigned(CxeAnalyseHook) then CxeAnalyseHook(f);
+  { in a SFINAE probe the hook leaves the body alone (its errors would be
+    swallowed): its names, still unresolved, are looked up from its own
+    scope, not the caller's. integral_constant<size_t, npos>'s
+    `operator value_type () { return value; }` met first in a probe
+    (std::variant's copy assignment, the visitor's
+    `constexpr size_t __j = __rhs_index;`) gave "an unresolved name:
+    value", `if constexpr (__j == variant_npos)` kept both branches, and
+    the valueless one assigned a __variant_cookie: no viable __invoke }
+  if (CxtProbe > 0) and (CtDInner[f] >= 0) then sc := CtDInner[f];
   if CxeDepth >= CxeMaxDepth then begin Result := CxeFail('constexpr recursion too deep'); Exit; end;
   { evaluate the arguments in the caller's frame }
   k := CtKidCount(n);
