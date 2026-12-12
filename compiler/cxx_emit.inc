@@ -889,13 +889,40 @@ begin
   if (Result < 0) or (CtListLen(CtDBases[Result]) = 0) then Result := -1;
 end;
 
+{ the class of braced list n when it is built in place (CxgListInto): it
+  has bases, or one of its class members is constructed by its element
+  (a constructor, a call returning through a hidden pointer, a nested list
+  built in place). Such a member built in a temporary of the C compound
+  literal and copied by bytes kept pointers into that temporary
+  (`struct P { std::string k; }; P p{"ab"};`, std::string's short-string
+  pointer: free(): invalid pointer) }
+function CxgListInPlace(n: Integer): Integer;
+var t, k, x, f: Integer;
+begin
+  Result := CxgListBases(n);
+  if Result >= 0 then Exit;
+  if (n < 0) or (CtNKind[n] <> cnkInitList) or (CtNKid[n] < 0) or (CtNStr[n] = 'static') then Exit;
+  t := CtUnqual(CtNType[n]);
+  if (t < 0) or (CtTKind[t] = ctkArray) then Exit;
+  f := CxsClassOf(t);
+  if (f < 0) or (CtDInner[f] < 0) or (CtDKind[f] = cdkUnion) then Exit;
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    x := CxgStripSame(k);
+    if (x >= 0) and ((CtNKind[x] = cnkConstruct) or CxgIsSretCall(x) or (CxgListInPlace(x) >= 0)) then
+    begin Result := f; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
 { build aggregate-with-bases list n at addr (a C pointer expression): a C
   comma expression. Zeroed first (value-initialization of what the list
   leaves out), then each base at its offset and each member in order. }
 function CxgListInto(n: Integer; const addr: AnsiString): AnsiString;
 var cls, bl, i, b, bc, k, f, ft: Integer; p, ba, ma: AnsiString;
 begin
-  cls := CxgListBases(n);
+  cls := CxgListInPlace(n);
   CxgNeedType(CtUnqual(CtNType[n]), True);
   p := '(' + CxgClassPtrT(cls) + ')(' + addr + ')';
   Result := '(__builtin_memset(' + p + ', 0, sizeof (*' + p + '))';
@@ -907,7 +934,7 @@ begin
     b := CtListAt(bl, i);
     bc := CxsClassOf(CtUnqual(CtBType[b]));
     ba := '((' + CxgClassPtrT(bc) + ')((char *)' + p + ' + ' + CtIntS(CtBOffset[b]) + '))';
-    if CxgListBases(k) >= 0 then Result := Result + ', ' + CxgListInto(k, ba)
+    if CxgListInPlace(k) >= 0 then Result := Result + ', ' + CxgListInto(k, ba)
     else Result := Result + ', ' + CxgInitElem(k, ba);
     k := CtNNext[k];
   end;
@@ -916,8 +943,9 @@ begin
   begin
     ma := '(' + p + ')->' + CtDName[f];
     ft := CtUnqual(CtDType[f]);
-    if CxgListBases(k) >= 0 then Result := Result + ', ' + CxgListInto(k, '&' + ma)
-    else if CtNKind[k] = cnkConstruct then Result := Result + ', ' + CxgConstructInto(k, '&' + ma)
+    if CxgListInPlace(k) >= 0 then Result := Result + ', ' + CxgListInto(k, '&' + ma)
+    else if CtNKind[CxgStripSame(k)] = cnkConstruct then Result := Result + ', ' + CxgConstructInto(CxgStripSame(k), '&' + ma)
+    else if CxgIsSretCall(k) then Result := Result + ', ' + CxgCallInto(k, '&' + ma)
     else if (CtTKind[ft] = ctkArray) and (CtNKind[k] = cnkStrLit) then
       Result := Result + ', __builtin_strncpy(' + ma + ', ' + CxgExpr(k) + ', sizeof (' + ma + '))'
     else if CtTKind[ft] = ctkArray then
@@ -937,7 +965,7 @@ begin
   if CtNKind[x] = cnkConstruct then s := CxgConstructInto(x, addr)
   else if CxgIsSretCall(x) then s := CxgCallInto(x, addr)
   else if CtNKind[x] = cnkLambda then s := CxgLambdaInto(x, addr)
-  else if CxgListBases(x) >= 0 then s := CxgListInto(x, addr)
+  else if CxgListInPlace(x) >= 0 then s := CxgListInto(x, addr)
   { c ? B : C of class type: each branch constructed at addr. Built into a
     temporary and copied bitwise, a std::string kept its short-string
     pointer into the temporary (libcody's `words.size () == 2 ? words[1]
@@ -1999,7 +2027,7 @@ function CxgInitBraces(n: Integer): AnsiString;
 begin
   { an aggregate with bases is built in a temporary, an expression of its
     type (a block-scope C initializer may be one) }
-  if CxgListBases(n) >= 0 then begin Result := CxgExpr(n); Exit; end;
+  if CxgListInPlace(n) >= 0 then begin Result := CxgExpr(n); Exit; end;
   CxgNeedType(CtUnqual(CtNType[n]), True);
   Result := '{' + CxgInitElems(n) + '}';
 end;
@@ -2251,7 +2279,7 @@ begin
           array expression }
         if CtNStr[n] = 'static' then
           Result := CxgStaticListArray(n, t)
-        else if CxgListBases(n) >= 0 then
+        else if CxgListInPlace(n) >= 0 then
         begin
           tmp := CxgNewTemp(t);
           Result := '(' + CxgListInto(n, '&' + tmp) + ', ' + tmp + ')';
@@ -4561,7 +4589,7 @@ begin
     cnkInitList:
       begin
         { an aggregate with bases is built in place (CxgListInto) }
-        if CxgListBases(n) >= 0 then begin Result := False; Exit; end;
+        if CxgListInPlace(n) >= 0 then begin Result := False; Exit; end;
         { constant when its elements are: a member built by a constructor
           call (gcc's `const modref_access_node unspecified_modref_access_node
           = {0, -1, -1, 0, ...}`, poly_int members) is dynamic
@@ -4796,6 +4824,7 @@ begin
       CxgLine('for (unsigned long cxi = 0; cxi < sizeof (' + nm + '); cxi++) ((char *)&' + nm +
               ')[cxi] = ((char *)&cxarr)[cxi];');
     end
+    else if (cls >= 0) and CxgInitInto(i, '&' + nm, ini) then CxgLine(ini + ';')
     else CxgLine(nm + ' = ' + CxgExpr(i) + ';');
     if CtNTok[i] >= 0 then CxgAddInit(CtNTok[i], '  {' + #10 + CxgTemps + CxgBody + '  }' + #10)
     else CxgAddInit(CtDTok[d], '  {' + #10 + CxgTemps + CxgBody + '  }' + #10);

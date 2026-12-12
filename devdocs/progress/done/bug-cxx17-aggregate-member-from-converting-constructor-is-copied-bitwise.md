@@ -1,10 +1,10 @@
 ---
 title: "C++17: an aggregate member initialized through a converting constructor is built in a temporary and copied bitwise"
-status: open
-owner: unassigned
+status: done
+owner: claude-pxx
 area: cxx17-frontend
 created: 2026-12-12
-summary: "struct P { std::string k; }; P p{\"ab\"}; aborts in free(): the member is constructed in a temporary, then the bytes are copied into the aggregate (no copy constructor, no elision), so a self-pointer (std::string's SSO _M_p) points at the dead temporary. g++ constructs the member in place."
+summary: "FIXED 2026-12-12 (CxgListInPlace: such a list is built in place like one with bases). struct P { std::string k; }; P p{\"ab\"}; aborts in free(): the member is constructed in a temporary, then the bytes are copied into the aggregate (no copy constructor, no elision), so a self-pointer (std::string's SSO _M_p) points at the dead temporary. g++ constructs the member in place."
 ---
 
 # Aggregate member from a converting constructor
@@ -41,3 +41,17 @@ json_value runaway; jsoncpp's `PathArgument`/`Path` code does this shape.
 Fix direction: when the element's initializer selects a constructor, run it
 at the member's address (as CxgListInto does for bases) instead of
 materializing a temporary.
+
+## Fixed 2026-12-12
+
+CxgListInPlace (cxx_emit.inc) widens CxgListBases: a class list is built in
+place (CxgListInto) when it has bases or when one of its elements is a
+constructor call, a call returning the class through a hidden pointer, or a
+nested list that is itself built in place. CxgListInto constructs such a
+member at its address (CxgConstructInto / CxgCallInto). A global's dynamic
+initialization tries CxgInitInto before the assignment. Unions keep the
+old path.
+
+Test: cpp17/aggregate_member_built_by_its_constructor_in_place.
+Found alongside: destructors of static-storage objects never run
+(bug-cxx17-destructors-of-static-storage-objects-never-run).
