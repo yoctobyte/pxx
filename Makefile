@@ -23462,6 +23462,10 @@ test-core: $(COMPILER)
 	tools/run_target.sh i386 $(TESTTMP)/c_bfafp26_386 | diff -u test/c_bitfield_after_fnptr_member.i386.expected -
 	./$(COMPILER) --target=aarch64 test/c_bitfield_after_fnptr_member.c $(TESTTMP)/c_bfafp26_a64 > /dev/null
 	tools/run_target.sh aarch64 $(TESTTMP)/c_bfafp26_a64 | diff -u test/c_bitfield_after_fnptr_member.expected -
+	./$(COMPILER) test/c_bit_field_store_through_a_call_runs_it_once.c $(TESTTMP)/c_bfcall26 > /dev/null
+	$(TESTTMP)/c_bfcall26 | diff -u test/c_bit_field_store_through_a_call_runs_it_once.expected -
+	./$(COMPILER) --target=aarch64 test/c_bit_field_store_through_a_call_runs_it_once.c $(TESTTMP)/c_bfcall26_a64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/c_bfcall26_a64 | diff -u test/c_bit_field_store_through_a_call_runs_it_once.expected -
 	./$(COMPILER) '-DSQ(x)=((x)*(x))' '-DADD(a,b)=((a)+(b))' -DPLAIN=5 '-DSTR(s)=#s' '-DNOARGS()=3' test/c_cmdline_function_macro.c $(TESTTMP)/c_cmdfnm26 > /dev/null
 	$(TESTTMP)/c_cmdfnm26 | diff -u test/c_cmdline_function_macro.expected -
 	./$(COMPILER) test/c_setjmp_as_value.c $(TESTTMP)/c_sjval26 > /dev/null

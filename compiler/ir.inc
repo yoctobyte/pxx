@@ -1399,7 +1399,7 @@ function IRMaterializeIntfCast(node: Integer; doTrap: Boolean): Integer; forward
   is why the grep that scoped the carve-out could not see any of them.
   refactor-a-c-exclusive-lowering-has-no-carved-out-file-so-track-c-cannot-be-staffed }
 function IRLowerBitFieldRead(fieldNode: Integer; storageAddr: Integer; storageTk: TTypeKind): Integer; forward;
-function IRLowerBitFieldStore(fieldNode, rhsValue: Integer; storageTk: TTypeKind): Integer; forward;
+function IRLowerBitFieldStore(fieldNode, rhsValue: Integer; storageTk: TTypeKind; addr: Integer): Integer; forward;
 function IRAddrMayCall(n, depth: Integer): Boolean; forward;
 function CASTMayWriteMemory(n, depth: Integer): Boolean; forward;
 { FORWARD BECAUSE FPC IS SINGLE-PASS AND PXX PRESCANS. Defined near the bottom
@@ -12758,6 +12758,7 @@ var foaSym, foaSave: Integer;
     spineN: Integer;            { spine table growth — see the arm }
     pcBase: Integer;                { pending by-value interface temps at statement start }
     bfTmp: Integer;                 { bit-field store: a right-hand side pinned before the RMW }
+    bfAddr: Integer;                { bit-field store: its unit address, lowered once }
     spillTk: TTypeKind;             { open-array copy-out result spill — PendOAWBSpillTk }
     ecSym: Integer;                 { System.ExitCode, when builtinheap is linked — see AN_HALT }
     bmDest, bmSecond, bmThird: Integer;   { __pxxblockmove/fill operands — see AN_BLOCK_MEM }
@@ -18614,8 +18615,14 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         end;
         lhsStoreTk := RecFieldType(ResolveNodeRec(ASTLeft[ASTLeft[node]]),
                                    GetASTIdentName(ASTLeft[node]));
-        IRLowerBitFieldStore(ASTLeft[node], value, lhsStoreTk);
-        Result := IRLowerBitFieldRead(ASTLeft[node], IRLowerAddress(ASTLeft[node]), lhsStoreTk);
+        { the unit's address once, a call in it parked in a temp: the store's
+          load, its store and the read-back below all use it, and each use
+          re-walks it (gcc's cfgexpand `TREE_ADDRESSABLE (marked_parms.pop ())
+          = 0` popped twice and crashed every by-value aggregate parameter).
+          bug-c-a-bit-field-store-through-a-call-runs-the-call-twice }
+        bfAddr := IRLowerDestAddress(ASTLeft[node]);
+        IRLowerBitFieldStore(ASTLeft[node], value, lhsStoreTk, bfAddr);
+        Result := IRLowerBitFieldRead(ASTLeft[node], bfAddr, lhsStoreTk);
       end
       else if (ASTKind[ASTLeft[node]] <> AN_IDENT) and
               (NodeDynDepth(ASTLeft[node]) > 0) then

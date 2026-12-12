@@ -139,8 +139,12 @@ begin
   end;
 end;
 
-function IRLowerBitFieldStore(fieldNode, rhsValue: Integer; storageTk: TTypeKind): Integer;
-var recId, width, shift, addr, oldVal, clearMask, newBits, maskedNew, maskNode: Integer;
+{ addr is the storage unit's address, lowered once by the caller: the load
+  and the store both read it, and the IR re-walks a shared node per use, so a
+  call in it (gcc's `TREE_ADDRESSABLE (marked_parms.pop ()) = 0`) would run
+  once per use. A negative addr lowers it here (a call-free lvalue). }
+function IRLowerBitFieldStore(fieldNode, rhsValue: Integer; storageTk: TTypeKind; addr: Integer): Integer;
+var recId, width, shift, oldVal, clearMask, newBits, maskedNew, maskNode: Integer;
     fieldName: AnsiString; mask, shiftedMask: Int64;
 begin
   recId := ResolveNodeRec(ASTLeft[fieldNode]);
@@ -148,7 +152,7 @@ begin
   width := RecFieldBitWidth(recId, fieldName);
   shift := RecFieldBitShift(recId, fieldName);
   storageTk := IRBitStorageTk(RecFieldBitBytes(recId, fieldName));
-  addr := IRLowerAddress(fieldNode);
+  if addr < 0 then addr := IRLowerAddress(fieldNode);
   mask := IRBitMask(width);
   shiftedMask := mask shl shift;
   oldVal := IRAppend(IR_LOAD_MEM, addr, -1, -1, 0, Ord(storageTk));
@@ -304,19 +308,49 @@ function IRLowerCompoundAssign(node: Integer): Integer;
   to both for the duration of the RHS. Saved/restored around the recursion so a
   nested compound assignment (`a[i++] += (b[j++] += 1)`) keeps its own pinning.
   bug-c-a-compound-assignment-evaluates-its-lvalue-twice }
-var lvNode, lvTk, addr, cur, val: Integer;
+var lvNode, lvTk, addr, cur, val, tmp: Integer;
     savedAST, savedAddr, savedVal: Integer;
+    bfTk: TTypeKind; isBf: Boolean;
 begin
   lvNode := ASTLeft[node];
   lvTk := ASTTk[lvNode];
   addr := IRLowerDestAddress(lvNode);
-  cur := IRAppend(IR_LOAD_MEM, addr, -1, -1, 0, lvTk);
+  { a bit-field lvalue (`pop ()->c += 3`, and `++`/`--` desugared to it) reads
+    and stores its storage unit, never the field's whole type: a plain store
+    there cleared the neighbouring fields.
+    bug-c-a-bit-field-store-through-a-call-runs-the-call-twice }
+  isBf := (ASTKind[lvNode] = AN_FIELD) and
+          (RecFieldBitWidth(ResolveNodeRec(ASTLeft[lvNode]), GetASTIdentName(lvNode)) > 0);
+  bfTk := tyUnknown;
+  if isBf then
+  begin
+    bfTk := RecFieldType(ResolveNodeRec(ASTLeft[lvNode]), GetASTIdentName(lvNode));
+    cur := IRLowerBitFieldRead(lvNode, addr, bfTk);
+  end
+  else
+    cur := IRAppend(IR_LOAD_MEM, addr, -1, -1, 0, lvTk);
   savedAST := IRCompoundLvAST; savedAddr := IRCompoundLvAddr; savedVal := IRCompoundLvVal;
   IRCompoundLvAST := lvNode;
   IRCompoundLvAddr := addr;
   IRCompoundLvVal := cur;
   val := IRLowerAST(ASTRight[node]);
   IRCompoundLvAST := savedAST; IRCompoundLvAddr := savedAddr; IRCompoundLvVal := savedVal;
+  if isBf then
+  begin
+    { the unit's old value is loaded inside the store: a right-hand side that
+      writes memory runs first, pinned (as the plain bit-field assignment) }
+    if CASTMayWriteMemory(ASTRight[ASTRight[node]], 0) then
+    begin
+      tmp := AllocVar('', tyInt64);
+      IRAppend(IR_STORE_MEM, IRAppend(IR_SLOTADDR, tmp, -1, -1, 0, Ord(tyPointer)),
+               val, -1, 0, Ord(tyInt64));
+      val := IRAppend(IR_LOAD_MEM, IRAppend(IR_SLOTADDR, tmp, -1, -1, 0, Ord(tyPointer)),
+                      -1, -1, 0, Ord(tyInt64));
+    end;
+    IRLowerBitFieldStore(lvNode, val, bfTk, addr);
+    Result := IRLowerBitFieldRead(lvNode, addr, bfTk);
+    Exit;
+  end;
   Result := IRAppend(IR_STORE_MEM, addr, val, -1, 0, lvTk);
   { an assignment is an expression yielding the stored value (C 6.5.16), same
     load-back the ordinary scalar arms append }
