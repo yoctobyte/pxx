@@ -193,7 +193,12 @@ begin
         `__aligned_membuf<pair<const int, map<int, int>>>`, whose
         `_M_storage[sizeof(_Tp)]` became `[]`: a map of maps divided by a
         zero node size at run time. }
-      if (CtDIVal[d] <= 0) and Assigned(CxeLayoutHook) then
+      { Not a class still being parsed: one such (`struct rec {
+        std::list<rec>::iterator place; }`, gcc pair-fusion.cc, where
+        _List_node<rec>'s __aligned_membuf asks sizeof(rec)) would be
+        prepped and laid out without its later members, for good, and
+        `place` was missing from the emitted struct }
+      if (CtDIVal[d] <= 0) and Assigned(CxeLayoutHook) and not CpClassIsOpen(d) then
       begin
         if Assigned(CxePrepHook) then CxePrepHook(d);
         CxeLayoutHook(d);

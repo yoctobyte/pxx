@@ -58,6 +58,10 @@ var
   CpLinkExternOnce: Boolean = False;
   CpSpecScopeHook: TCpSpecScopeHook = nil;
   CpNestedDefHook: TCpNestedDefHook = nil;   { cxx_template's CxtRefreshNestedClones }
+  { the classes whose bodies are being parsed, outermost first: their
+    members are not all known, so no layout of them may be taken yet }
+  CpOpenCls: array of Integer = nil;
+  CpOpenN: Integer = 0;
   CpSpecAmbiguous: Boolean = False;  { CpMatchSpec saw more than one fit }
   CpP: Integer;           { the current token }
   CpScope: Integer;       { where declarations go }
@@ -114,6 +118,14 @@ begin
 end;
 
 { the token n places ahead (marks skipped) }
+function CpClassIsOpen(d: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := 0 to CpOpenN - 1 do
+    if CpOpenCls[i] = d then begin Result := True; Exit; end;
+end;
+
 function CpPeek(n: Integer): AnsiString;
 var k: Integer;
 begin

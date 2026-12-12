@@ -651,13 +651,24 @@ end;
 
 { an array bound the parser left as an expression (CtTN = -2 - node),
   folded under the context; -2 - node again when it cannot be yet }
+function CxiNode(n: Integer): Integer; forward;
+
 function CxtArrayBound(t: Integer): Integer;
-var a: Integer;
+var a, e: Integer;
 begin
   Result := CtTN[t];
   if Result > -2 then Exit;
   a := CxtFoldArg(CtArg(2, -1, -2 - Result, -1, 0));
-  if CxtLiteralNode(CtANode[a]) then Result := CtAVal[a];
+  if CxtLiteralNode(CtANode[a]) then Result := CtAVal[a]
+  else if CxtCtxN > CxtCtxBase then begin
+    { not foldable yet (`_M_storage[sizeof(_Tp)]` in __aligned_membuf<rec>,
+      made while rec is still being parsed: gcc pair-fusion.cc's
+      std::list<access_record>::iterator inside access_record): the bound
+      substituted, for sema to evaluate once rec is complete. The
+      pattern's own expression named _Tp, and the node was 0 bytes }
+    e := CxiNode(-2 - Result);
+    if e >= 0 then Result := -2 - e;
+  end;
 end;
 
 { the template's own parameters as an argument list: X inside its own
@@ -764,7 +775,6 @@ end;
 function CxiCurMapped: Integer; forward;
 function CxiDecltypeIsolated(node: Integer): Integer; forward;
 function CxiInside(s: Integer): Boolean; forward;
-function CxiNode(n: Integer): Integer; forward;
 
 { the scope names of the innermost template context are looked up from:
   its template's parameter scope, or for a class template the class

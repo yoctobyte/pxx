@@ -921,6 +921,9 @@ end;
 procedure CpParseClassBody(cls: Integer);
 var saveScope, saveAccess, deferStart, i, saveP, saveTD: Integer;
 begin
+  if CpOpenN >= Length(CpOpenCls) then SetLength(CpOpenCls, CpOpenN * 2 + 8);
+  CpOpenCls[CpOpenN] := cls;
+  Inc(CpOpenN);
   saveScope := CpScope;
   saveAccess := CpAccess;
   CpScope := CtDInner[cls];
@@ -943,6 +946,7 @@ begin
   end;
   CpNext;
   CtDFlags[cls] := CtDFlags[cls] or cdfDefined;
+  if (CpOpenN > 0) and (CpOpenCls[CpOpenN - 1] = cls) then Dec(CpOpenN);
   { the class is complete: its member function bodies now }
   saveP := CpP;
   i := deferStart;
