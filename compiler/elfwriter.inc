@@ -6421,6 +6421,55 @@ begin
   RoMergeAdded;
 end;
 
+var
+  { ObjDataIsReferenced's index of the fixup lists (see there). Rebuilt when
+    GlobFixCount, CDRCount or the symbol count move. }
+  ODRefGF: Integer = -1;
+  ODRefCDR: Integer = -1;
+  ODRefSyms: Integer = -1;
+  ODRefOff: array of Integer;
+  ODRefOffN: Integer = 0;
+  ODRefSym: array of Boolean;
+
+procedure ObjDataRefIndexBuild;
+var k, n, gap, i, j, t: Integer;
+begin
+  SetLength(ODRefOff, GlobFixCount + 1);
+  n := 0;
+  for k := 0 to GlobFixCount - 1 do
+    if not SymOffIsData(GlobFix[k].BSSoff) then
+    begin
+      ODRefOff[n] := GlobFix[k].BSSoff;
+      Inc(n);
+    end;
+  { shell sort, ascending }
+  gap := n div 2;
+  while gap > 0 do
+  begin
+    for i := gap to n - 1 do
+    begin
+      t := ODRefOff[i];
+      j := i;
+      while (j >= gap) and (ODRefOff[j - gap] > t) do
+      begin
+        ODRefOff[j] := ODRefOff[j - gap];
+        j := j - gap;
+      end;
+      ODRefOff[j] := t;
+    end;
+    gap := gap div 2;
+  end;
+  ODRefOffN := n;
+  SetLength(ODRefSym, SymCount + 1);
+  for k := 0 to SymCount do ODRefSym[k] := False;
+  for k := 0 to CDRCount - 1 do
+    if (CDRKind[k] = CDR_SYM) and (CDRTarget[k] >= 0) and (CDRTarget[k] <= SymCount) then
+      ODRefSym[CDRTarget[k]] := True;
+  ODRefGF := GlobFixCount;
+  ODRefCDR := CDRCount;
+  ODRefSyms := SymCount;
+end;
+
 function ObjDataIsReferenced(i: Integer): Boolean;
 { Does any relocation actually reach this symbol's own slot?
 
@@ -6429,24 +6478,40 @@ function ObjDataIsReferenced(i: Integer): Boolean;
   reason. The reference test is an exact match on the symbol's base, which is
   what every measured C shape produces: a constant index and a field offset are
   computed after the LEA, so `ia[5]`, `st.c` and `ta[4].y` all relocate to the
-  bare base. }
-var k: Integer;
+  bare base.
+
+  It used to scan GlobFix and the CDR list for every symbol it was asked
+  about, and the object writers ask about every symbol, several times: on gcc's
+  lto/lto-lang.cc that was 53 percent of a 52-second compile. The fixup lists
+  are complete by the time an object is written, so they are indexed once (a
+  sorted array of the non-data fixup offsets, and a flag per symbol for the
+  initialiser references) and the index is rebuilt if either list or the
+  symbol table changes size. The only in-place rewrites after that point
+  (Obj386DropDeadLiterals) touch data offsets and CDR_DATA rows, which this
+  test does not read. }
+var lo, hi, mid, off: Integer;
 begin
+  if (ODRefGF <> GlobFixCount) or (ODRefCDR <> CDRCount) or (ODRefSyms <> SymCount) then
+    ObjDataRefIndexBuild;
   ObjDataIsReferenced := False;
-  for k := 0 to GlobFixCount-1 do
-    if (not SymOffIsData(GlobFix[k].BSSoff)) and
-       (GlobFix[k].BSSoff = Syms[i].Offset) then
+  if (i >= 0) and (i <= SymCount) and ODRefSym[i] then
+  begin
+    ObjDataIsReferenced := True;
+    Exit;
+  end;
+  off := Syms[i].Offset;
+  lo := 0;
+  hi := ODRefOffN - 1;
+  while lo <= hi do
+  begin
+    mid := (lo + hi) div 2;
+    if ODRefOff[mid] = off then
     begin
       ObjDataIsReferenced := True;
       Exit;
     end;
-  { ...or an initialiser baked into .data names it (`T *p = &ext;`) }
-  for k := 0 to CDRCount-1 do
-    if (CDRKind[k] = CDR_SYM) and (CDRTarget[k] = i) then
-    begin
-      ObjDataIsReferenced := True;
-      Exit;
-    end;
+    if ODRefOff[mid] < off then lo := mid + 1 else hi := mid - 1;
+  end;
 end;
 
 function ObjDataShndx(i: Integer): Integer;
