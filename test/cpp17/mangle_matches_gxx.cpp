@@ -43,6 +43,11 @@ template <typename T> struct call_summary {
   T get (int uid) { T *v = m_map.get (uid); return v == 0 ? 0 : *v; }
 };
 int summ (call_summary<int *> *s, hash_map<int_hash <unsigned, 2 * 3 - 5>, char> *u) { return (s->get (3) != 0) + (u->get (1) != 0); }
+// a member typedef whose value argument is an expression of T, named
+// through an instance: mval<bool, true>, not mval<bool, sizeof (T) == 4>
+template <typename T, T v> struct mval { };
+template <typename T> struct mvhold { typedef mval<bool, sizeof (T) == 4> L; };
+int mvtake (mvhold<int>::L) { return 0; }
 }
 int main () {
   using namespace mz;

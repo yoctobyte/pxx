@@ -680,6 +680,32 @@ begin
   end;
 end;
 
+{ a template-id with a value argument still written as an expression
+  (`ic<bool, sizeof(T) == 4>`, `ic<bool, local>` with local a static member):
+  the expression may name the template's parameters, which CtIsDependent
+  does not see (it looks at type arguments only), so a typedef of it in a
+  primary template is the instance's to say. M<int>::L was the pattern's
+  ic<bool, sizeof(T) == 4>: mangled with T, never the same as ic<bool, true> }
+function CpHasValueExpr(t: Integer): Boolean;
+var i, a: Integer;
+begin
+  Result := False;
+  if t < 0 then Exit;
+  t := CtUnqual(t);
+  if (CtTKind[t] in [ctkPtr, ctkLRef, ctkRRef, ctkArray]) and (CtTSub[t] >= 0) then begin
+    Result := CpHasValueExpr(CtTSub[t]); Exit;
+  end;
+  if (CtTKind[t] <> ctkSpecial) or (CtTList[t] < 0) then Exit;
+  for i := 0 to CtListLen(CtTList[t]) - 1 do begin
+    a := CtListAt(CtTList[t], i);
+    if (CtAKind[a] = 2) and (CtANode[a] >= 0) and (CtNKind[CtANode[a]] <> cnkIntLit) and
+       (CtNKind[CtANode[a]] <> cnkBoolLit) then begin
+      Result := True; Exit;
+    end;
+    if (CtAKind[a] = 1) and CpHasValueExpr(CtAType[a]) then begin Result := True; Exit; end;
+  end;
+end;
+
 function CpArgsDependent(args: Integer): Boolean;
 var i, a: Integer;
 begin
@@ -1423,7 +1449,8 @@ begin
     Exit;
   end;
   if (sc >= 0) and (dep >= 0) and (CtTKind[dep] = ctkSpecial) and (CtDKind[d] = cdkTypedef) and
-     (CtIsDependent(CtDType[d]) or CpHasValueExpansion(CtDType[d])) then
+     (CtIsDependent(CtDType[d]) or CpHasValueExpansion(CtDType[d]) or
+      (CpNestedInPattern(d) and CpHasValueExpr(CtDType[d]))) then
   begin
     { `Vec<int>::iterator`: found in the primary template, its type still
       names the template's parameters; sema reads it from the instance }
