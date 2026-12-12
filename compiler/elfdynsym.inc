@@ -82,6 +82,17 @@ begin
   ElfIsNative64 := True;
 end;
 
+var
+  { ElfSoFindSymbol's per-library name index, one per ElfLoadMemo slot: a
+    hash of every .dynsym name to its entries, chained in table order. Built
+    on a slot's first lookup and dropped when the slot is replaced. }
+  DynSymMemoSlot: Integer = -1;
+  DynSymIdxBuilt: array[0..7] of Boolean;
+  DynSymIdxOk: array[0..7] of Boolean;
+  DynSymIdxHead: array[0..7] of array of Integer;
+  DynSymIdxNext: array[0..7] of array of Integer;
+  DynSymIdxSymOff, DynSymIdxEnt, DynSymIdxStrOff, DynSymIdxStrSize: array[0..7] of Int64;
+
 procedure ElfLoadMemo(const libpath: AnsiString);
 { A header that references fifty symbols asks the same library fifty times
   and the answer is a 1.5 MB file, so the file is kept. One entry was thought
@@ -98,6 +109,7 @@ begin
     begin
       DynSymMemoPath := libpath;
       DynSymMemoBody := DynSymCacheBody[i];
+      DynSymMemoSlot := i;
       Exit;
     end;
   DynSymMemoPath := libpath;
@@ -105,6 +117,8 @@ begin
   LoadFile(libpath, DynSymMemoBody);
   DynSymCachePath[DynSymCacheNext] := libpath;
   DynSymCacheBody[DynSymCacheNext] := DynSymMemoBody;
+  DynSymMemoSlot := DynSymCacheNext;
+  DynSymIdxBuilt[DynSymCacheNext] := False;
   DynSymCacheNext := (DynSymCacheNext + 1) mod 8;
 end;
 
@@ -124,7 +138,8 @@ function ElfSoFindSymbol(const libpath, sym: AnsiString; definedOnly: Boolean): 
   fixes -- the same rule the ld.so.cache reader states for itself. }
 var shoff, shentsize, shnum, i, o: Int64;
     symOff, symSize, symEntsize, symLink, strOff, strSize: Int64;
-    n, k, nameOff, shndx, p: Int64;
+    n, k, nameOff, shndx, p, h, b, nb: Int64;
+    sl: Integer;
     c: Char;
 begin
   ElfSoFindSymbol := False;
@@ -165,31 +180,77 @@ begin
   if strOff + strSize > Length(DynSymMemoBody) then Exit;
 
   n := symSize div symEntsize;
-  for k := 0 to n - 1 do
+  { The name index (see DynSymIdxHead). It used to be a scan of the whole
+    .dynsym per question, and the C++ frontend asks one per declaration:
+    gcc's insn-output.cc spent 15 percent of its compile here. A chain keeps
+    the table order, so the first entry that answers is the one the scan
+    found, ElfLast* included. }
+  sl := DynSymMemoSlot;
+  if (sl < 0) or (sl > 7) or (DynSymCachePath[sl] <> libpath) then Exit;
+  if not DynSymIdxBuilt[sl] then
+  begin
+    DynSymIdxBuilt[sl] := True;
+    DynSymIdxOk[sl] := False;
+    nb := 1;
+    while nb < 2 * n + 2 do nb := nb * 2;
+    SetLength(DynSymIdxHead[sl], nb);
+    SetLength(DynSymIdxNext[sl], n + 1);
+    for k := 0 to nb - 1 do DynSymIdxHead[sl][k] := -1;
+    { walk backwards and push at the head, so each chain is in table order }
+    for k := n - 1 downto 0 do
+    begin
+      DynSymIdxNext[sl][k] := -1;
+      o := symOff + k * symEntsize;
+      nameOff := ElfU32At(DynSymMemoBody, o);
+      if (nameOff <= 0) or (nameOff >= strSize) then Continue;
+      h := 5381;
+      p := strOff + nameOff;
+      while (p < strOff + strSize) and (DynSymMemoBody[p + 1] <> Chr(0)) do
+      begin
+        h := ((h * 33) + Ord(DynSymMemoBody[p + 1])) and $FFFFFF;
+        p := p + 1;
+      end;
+      b := h and (nb - 1);
+      DynSymIdxNext[sl][k] := DynSymIdxHead[sl][b];
+      DynSymIdxHead[sl][b] := k;
+    end;
+    DynSymIdxSymOff[sl] := symOff;
+    DynSymIdxEnt[sl] := symEntsize;
+    DynSymIdxStrOff[sl] := strOff;
+    DynSymIdxStrSize[sl] := strSize;
+    DynSymIdxOk[sl] := True;
+  end;
+  if not DynSymIdxOk[sl] then Exit;
+  h := 5381;
+  for i := 1 to Length(sym) do h := ((h * 33) + Ord(sym[i])) and $FFFFFF;
+  k := DynSymIdxHead[sl][h and (Length(DynSymIdxHead[sl]) - 1)];
+  while k >= 0 do
   begin
     o := symOff + k * symEntsize;
     shndx := ElfU16At(DynSymMemoBody, o + 6);
-    if definedOnly and (shndx <= 0) then Continue;   { SHN_UNDEF: imported, not exported }
     nameOff := ElfU32At(DynSymMemoBody, o);
-    if (nameOff <= 0) or (nameOff >= strSize) then Continue;
-    { Compare in place: building an AnsiString per symbol costs 3490 allocations
-      on libGL.so.1 alone, and the overwhelming majority differ in byte one. }
-    p := strOff + nameOff;
-    i := 0;
-    while (i < Length(sym)) and (p + i < strOff + strSize) do
+    if (not (definedOnly and (shndx <= 0))) and (nameOff > 0) and (nameOff < strSize) then
     begin
-      c := DynSymMemoBody[p + i + 1];
-      if c <> sym[i + 1] then Break;
-      i := i + 1;
+      { compare in place }
+      p := strOff + nameOff;
+      i := 0;
+      while (i < Length(sym)) and (p + i < strOff + strSize) do
+      begin
+        c := DynSymMemoBody[p + i + 1];
+        if c <> sym[i + 1] then Break;
+        i := i + 1;
+      end;
+      if (i = Length(sym)) and (p + i < strOff + strSize) and
+         (DynSymMemoBody[p + i + 1] = Chr(0)) then
+      begin
+        ElfSoFindSymbol := True;
+        ElfLastSymType := Ord(DynSymMemoBody[o + 4 + 1]) and 15;    { st_info's low nibble }
+        ElfLastSymSize := ElfU64At(DynSymMemoBody, o + 16);          { st_size }
+        ElfLastSymDefined := shndx > 0;
+        Exit;
+      end;
     end;
-    if i < Length(sym) then Continue;
-    if p + i >= strOff + strSize then Continue;
-    if DynSymMemoBody[p + i + 1] <> Chr(0) then Continue;   { a longer name }
-    ElfSoFindSymbol := True;
-    ElfLastSymType := Ord(DynSymMemoBody[o + 4 + 1]) and 15;    { st_info's low nibble }
-    ElfLastSymSize := ElfU64At(DynSymMemoBody, o + 16);          { st_size }
-    ElfLastSymDefined := shndx > 0;
-    Exit;
+    k := DynSymIdxNext[sl][k];
   end;
 end;
 
