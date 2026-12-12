@@ -1138,15 +1138,67 @@ end;
 var
   CxgProtoKey: array of AnsiString;
   CxgProtoN: Integer = 0;
+  { CxgProtoSeen's hash: open addressing over indexes into CxgProtoKey, -1
+    empty. CxgProtoHashN is the CxgProtoN it was last filled for; a reset of
+    CxgProtoN to 0 (CxgEmitUnit) is seen as a mismatch and clears it. }
+  CxgProtoHash: array of Integer;
+  CxgProtoHashN: Integer = -1;
 
-function CxgProtoSeen(const key: AnsiString): Boolean;
+function CxgProtoHashOf(const key: AnsiString): Integer;
+var i, h: Integer;
+begin
+  h := 5381;
+  for i := 1 to Length(key) do h := ((h * 33) + Ord(key[i])) and $FFFFFF;
+  Result := h;
+end;
+
+procedure CxgProtoHashPut(idx: Integer);
+var m, b: Integer;
+begin
+  m := Length(CxgProtoHash) - 1;
+  b := CxgProtoHashOf(CxgProtoKey[idx]) and m;
+  while CxgProtoHash[b] >= 0 do b := (b + 1) and m;
+  CxgProtoHash[b] := idx;
+end;
+
+procedure CxgProtoHashRebuild(cap: Integer);
 var i: Integer;
 begin
+  SetLength(CxgProtoHash, cap);
+  for i := 0 to cap - 1 do CxgProtoHash[i] := -1;
+  for i := 0 to CxgProtoN - 1 do CxgProtoHashPut(i);
+end;
+
+{ Has this prototype key been seen in this unit; records it if not. It was a
+  linear scan of every key so far, which made the prototype pass quadratic:
+  5.7 percent of gcc's insn-output.cc. }
+function CxgProtoSeen(const key: AnsiString): Boolean;
+var m, b: Integer;
+begin
   Result := True;
-  for i := 0 to CxgProtoN - 1 do if CxgProtoKey[i] = key then Exit;
+  if (CxgProtoHashN <> CxgProtoN) or (Length(CxgProtoHash) = 0) then
+  begin
+    if CxgProtoN = 0 then CxgProtoHashRebuild(1024)
+    else
+    begin
+      m := 1024;
+      while m < 4 * CxgProtoN do m := m * 2;
+      CxgProtoHashRebuild(m);
+    end;
+  end;
+  m := Length(CxgProtoHash) - 1;
+  b := CxgProtoHashOf(key) and m;
+  while CxgProtoHash[b] >= 0 do
+  begin
+    if CxgProtoKey[CxgProtoHash[b]] = key then Exit;
+    b := (b + 1) and m;
+  end;
   if CxgProtoN >= Length(CxgProtoKey) then SetLength(CxgProtoKey, CxgProtoN * 2 + 64);
   CxgProtoKey[CxgProtoN] := key;
   Inc(CxgProtoN);
+  if 2 * CxgProtoN > Length(CxgProtoHash) then CxgProtoHashRebuild(4 * Length(CxgProtoHash))
+  else CxgProtoHash[b] := CxgProtoN - 1;
+  CxgProtoHashN := CxgProtoN;
   Result := False;
 end;
 
