@@ -1596,14 +1596,48 @@ end;
 
 { is there a function template named name declared in scope sc? (a friend
   that redeclares one makes no second template) }
-function CpHasFuncTemplate(sc: Integer; const name: AnsiString): Boolean;
+{ do types a and b have one shape, template parameters compared by
+  position? (a redeclaration names its own parameters) }
+function CpSameShape(a, b, depth: Integer): Boolean;
+var i: Integer;
+begin
+  Result := a = b;
+  if Result or (a < 0) or (b < 0) or (depth > 12) then Exit;
+  if (CtTKind[a] <> CtTKind[b]) or (CtTCv[a] <> CtTCv[b]) then Exit;
+  case CtTKind[a] of
+    ctkBuiltin: Result := CtTB[a] = CtTB[b];
+    ctkClass, ctkEnum: Result := CtTDecl[a] = CtTDecl[b];
+    ctkTParam: Result := (CtDIndex[CtTDecl[a]] = CtDIndex[CtTDecl[b]]) and (CtDKind[CtTDecl[a]] = CtDKind[CtTDecl[b]]);
+    ctkAuto: Result := CtTN[a] = CtTN[b];
+    ctkPtr, ctkLRef, ctkRRef, ctkPack: Result := CpSameShape(CtTSub[a], CtTSub[b], depth + 1);
+    ctkFunc:
+      begin
+        if not CpSameShape(CtTSub[a], CtTSub[b], depth + 1) then Exit;
+        if CtListLen(CtTList[a]) <> CtListLen(CtTList[b]) then Exit;
+        for i := 0 to CtListLen(CtTList[a]) - 1 do
+          if not CpSameShape(CtListAt(CtTList[a], i), CtListAt(CtTList[b], i), depth + 1) then Exit;
+        Result := True;
+      end;
+  else
+    Result := True;   { the rest (template-ids, dependent names, decltype) taken as alike }
+  end;
+end;
+
+function CpHasFuncTemplate(sc: Integer; const name: AnsiString; ent, params: Integer): Boolean;
 var k: Integer;
 begin
   Result := False;
   k := CtLookupHere(sc, name);
   while k >= 0 do
   begin
-    if (CtDKind[k] = cdkTemplate) and (CtDPattern[k] >= 0) and (CtDKind[CtDPattern[k]] = cdkFunc) then
+    { the same template only when its shape is the same: two hidden friend
+      templates get<I> of LLVM's enumerator_result, returning std::size_t
+      and decltype(auto) with different SFINAE defaults, are two (only the
+      first was made, and get<1> of an enumerate binding had no viable
+      function) }
+    if (CtDKind[k] = cdkTemplate) and (CtDPattern[k] >= 0) and (CtDKind[CtDPattern[k]] = cdkFunc) and
+       (CtListLen(CtDTParams[k]) = CtListLen(params)) and
+       CpSameShape(CtDType[CtDPattern[k]], CtDType[ent], 0) then
     begin
       Result := True;
       Exit;
@@ -1820,7 +1854,7 @@ begin
   end;
   if (CtDScope[ent] <> ts) and (CtDKind[ent] = cdkFunc) and ((CtDFlags[ent] and cdfFriend) <> 0) and
      (CtDTParams[ent] < 0) and (CtSKind[CtDScope[ent]] = cskNamespace) and
-     not CpHasFuncTemplate(CtDScope[ent], CtDName[ent]) then
+     not CpHasFuncTemplate(CtDScope[ent], CtDName[ent], ent, params) then
   begin
     { `template<class F> friend F* f(...)`: the friend is a function
       template of the enclosing namespace }
