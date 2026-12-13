@@ -814,6 +814,44 @@ begin
       d := CtDecl(cdkField, CpScope, '__anon_' + CtIntS(sp.Defined), CpP);
       CtDType[d] := CtTyClass(sp.Defined);
       CtDAccess[d] := CpAccess;
+    end
+    { an anonymous union at block scope (llvm SHA1::final's
+      `union { std::array<uint32_t, 5> HashResult; std::array<uint8_t, 20>
+      ReturnResult; };`): an unnamed variable holds it, and each member
+      name is a reference to that member, so sizeof and & see the member }
+    else if (sp.Defined >= 0) and ((CtSKind[CpScope] = cskBlock) or (CtSKind[CpScope] = cskFunc)) and
+            ((CtDKind[sp.Defined] = cdkUnion) or (CtDKind[sp.Defined] = cdkClass)) and
+            ((CtDFlags[sp.Defined] and cdfAnonymous) <> 0) and (CtDInner[sp.Defined] >= 0) then
+    begin
+      nm.Ident := '__anon_' + CtIntS(sp.Defined);
+      nm.Scope := -1; nm.Tok := CpP;
+      nm.IsOp := False; nm.IsDtor := False; nm.IsConv := False;
+      nm.ConvTy := -1; nm.SpecOf := -1; nm.SpecArgs := -1;
+      d := CpDeclare(sp, nm, CtTyClass(sp.Defined));
+      vn := CtNode(cnkVarDecl, CpP);
+      CtNDecl[vn] := d;
+      CtAddKid(Result, vn, last);
+      w := CtSFirst[CtDInner[sp.Defined]];
+      while w >= 0 do
+      begin
+        if (CtDKind[w] = cdkField) and (CtDName[w] <> '') and (Copy(CtDName[w], 1, 7) <> '__anon_') then
+        begin
+          nm.Ident := CtDName[w];
+          d := CpDeclare(sp, nm, CtTyLRef(CtDType[w]));
+          ps := CtNode(cnkName, CpP);
+          CtNStr[ps] := '__anon_' + CtIntS(sp.Defined);
+          vn := CtNode(cnkMember, CpP);
+          CtNA[vn] := ps;
+          CtNStr[vn] := CtDName[w];
+          ps := vn;
+          vn := CtNode(cnkVarDecl, CpP);
+          CtNDecl[vn] := d;
+          CtNA[vn] := ps;
+          CtNIVal[vn] := 1;
+          CtAddKid(Result, vn, last);
+        end;
+        w := CtDNextInScope[w];
+      end;
     end;
     CpNext;
     Exit;
