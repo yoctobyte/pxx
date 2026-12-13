@@ -2857,6 +2857,63 @@ begin
   ASTIVal[Result] := bits; ASTTk[Result] := Ord(tyDouble);
 end;
 
+{ crtl math.h's functions, for gcc's __builtin_<name> (libstdc++'s <cmath>
+  std::log10, std::ceil, ... call them: cmake cmQtAutoGenerator.cxx, llvm
+  Signals.cpp "call to undeclared function: __builtin_log10"). Generated from
+  lib/crtl/include/math.h's `extern` prototypes (nan left out: its builtin
+  takes a string); CCrtlMathL are the long double forms math.h defines as
+  macros for the double one. Regenerate when math.h gains a function. }
+const
+  CCrtlMathN = 64;
+  CCrtlMathName: array[0..CCrtlMathN - 1] of AnsiString = (
+    'fabs', 'floor', 'ceil', 'trunc', 'round', 'rint', 'nearbyint', 'sqrt', 'cbrt', 'sin', 'cos',
+    'tan', 'asin', 'acos', 'atan', 'atan2', 'sinh', 'cosh', 'tanh', 'exp', 'exp2', 'exp10',
+    'exp10f', 'log', 'log2', 'log10', 'pow', 'fmod', 'frexp', 'ldexp', 'modf', 'hypot', 'copysign',
+    'nextafter', 'fabsf', 'sqrtf', 'sinf', 'cosf', 'tanf', 'asinf', 'acosf', 'atanf', 'atan2f',
+    'floorf', 'ceilf', 'fmodf', 'powf', 'expf', 'logf', 'log2f', 'truncf', 'roundf', 'fminf',
+    'fmaxf', 'fmin', 'fmax', 'scalbn', 'remainder', 'expm1', 'log1p', 'acosh', 'asinh', 'atanh',
+    'modff');
+  CCrtlMathProto: array[0..CCrtlMathN - 1] of AnsiString = (
+    'double fabs(double);', 'double floor(double);', 'double ceil(double);',
+    'double trunc(double);', 'double round(double);', 'double rint(double);',
+    'double nearbyint(double);', 'double sqrt(double);', 'double cbrt(double);',
+    'double sin(double);', 'double cos(double);', 'double tan(double);', 'double asin(double);',
+    'double acos(double);', 'double atan(double);', 'double atan2(double, double);',
+    'double sinh(double);', 'double cosh(double);', 'double tanh(double);', 'double exp(double);',
+    'double exp2(double);', 'double exp10(double);', 'float exp10f(float);', 'double log(double);',
+    'double log2(double);', 'double log10(double);', 'double pow(double, double);',
+    'double fmod(double, double);', 'double frexp(double, int *);', 'double ldexp(double, int);',
+    'double modf(double, double *);', 'double hypot(double, double);',
+    'double copysign(double, double);', 'double nextafter(double, double);', 'float fabsf(float);',
+    'float sqrtf(float);', 'float sinf(float);', 'float cosf(float);', 'float tanf(float);',
+    'float asinf(float);', 'float acosf(float);', 'float atanf(float);',
+    'float atan2f(float, float);', 'float floorf(float);', 'float ceilf(float);',
+    'float fmodf(float, float);', 'float powf(float, float);', 'float expf(float);',
+    'float logf(float);', 'float log2f(float);', 'float truncf(float);', 'float roundf(float);',
+    'float fminf(float, float);', 'float fmaxf(float, float);', 'double fmin(double, double);',
+    'double fmax(double, double);', 'double scalbn(double, int);',
+    'double remainder(double, double);', 'double expm1(double);', 'double log1p(double);',
+    'double acosh(double);', 'double asinh(double);', 'double atanh(double);',
+    'float modff(float, float *);');
+  CCrtlMathLN = 20;
+  CCrtlMathL: array[0..CCrtlMathLN - 1] of AnsiString = (
+    'sqrtl', 'fabsl', 'floorl', 'ceill', 'roundl', 'truncl', 'fmodl', 'powl', 'expl', 'logl',
+    'log2l', 'log10l', 'frexpl', 'modfl', 'sinl', 'cosl', 'tanl', 'atanl', 'atan2l', 'copysignl');
+
+{ __builtin_<f> naming a crtl math function: the function to call (f, or the
+  double form of a long double f), else '' }
+function CCrtlMathMap(const name: AnsiString): AnsiString;
+var b: AnsiString; k: Integer;
+begin
+  Result := '';
+  if Copy(name, 1, 10) <> '__builtin_' then Exit;
+  b := Copy(name, 11, Length(name) - 10);
+  for k := 0 to CCrtlMathN - 1 do
+    if CCrtlMathName[k] = b then begin Result := b; Exit; end;
+  for k := 0 to CCrtlMathLN - 1 do
+    if CCrtlMathL[k] = b then begin Result := Copy(b, 1, Length(b) - 1); Exit; end;
+end;
+
 function ParseCPrimary: Integer;
 var chooseCond: Int64; chooseA, chooseB: Integer;
     node, idx, procIdx, argHead, argTail, argNode, valNode, calleeNode: Integer;
@@ -4059,7 +4116,10 @@ begin
         else if name = '__builtin_ceill' then
           name := 'ceil'
         else if name = '__builtin_floorl' then
-          name := 'floor';
+          name := 'floor'
+        { the rest of crtl math.h (std::log10's __builtin_log10, ...) }
+        else if CCrtlMathMap(name) <> '' then
+          name := CCrtlMathMap(name);
         { A FUNCTION-POINTER PARAMETER OR LOCAL OF THIS FUNCTION SHADOWS a
           file-scope function of the same name, and it must be asked about
           BEFORE FindProc, because FindProc cannot see scope at all.

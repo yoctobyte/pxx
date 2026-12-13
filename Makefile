@@ -24522,6 +24522,9 @@ test-core: $(COMPILER)
 	# gcc's __builtin_ceil/floor and their f/l forms are the library functions (cmake cmQtAutoGenerator.cxx)
 	./$(COMPILER) test/c_builtin_ceil_floor_are_the_library_functions.c $(TESTTMP)/c_builtin_ceil_floor_are_the_library_functions26
 	$(TESTTMP)/c_builtin_ceil_floor_are_the_library_functions26; tools/expect_same.sh c_builtin_ceil_floor_are_the_library_functions-rc "$$?" "45"
+	# gcc's __builtin_<f> for crtl math.h's functions (llvm Signals.cpp's __builtin_log10)
+	./$(COMPILER) test/c_builtin_math_functions_are_crtls.c $(TESTTMP)/c_builtin_math_functions_are_crtls26
+	$(TESTTMP)/c_builtin_math_functions_are_crtls26; tools/expect_same.sh c_builtin_math_functions_are_crtls-rc "$$?" "74"
 	./$(COMPILER) test/c_paren_row_of_2d_struct_array.c $(TESTTMP)/c_paren_row_of_2d_struct_array26
 	$(TESTTMP)/c_paren_row_of_2d_struct_array26; tools/expect_same.sh c_paren_row_of_2d_struct_array-rc "$$?" "42"
 	./$(COMPILER) test/c_deref_conditional_of_addresses.c $(TESTTMP)/c_deref_conditional_of_addresses26
