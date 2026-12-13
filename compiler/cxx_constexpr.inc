@@ -687,6 +687,49 @@ begin
     end;
 end;
 
+function CxeTypeOf(n: Integer): Integer; forward;
+
+{ a function template called without template arguments in a template
+  argument the parser folds (`Sel<lg (a)>` in a class template, a a value
+  parameter; random.h's _Select_uint_least_t<std::__lg (__a) + ...>):
+  deduced from the arguments' types, the first overload, newest first,
+  that deduces and instantiates. -1 when none does }
+function CxeDeducedCallee(n, d: Integer): Integer;
+var k, t, nodes, cnt, targs, s, e: Integer;
+begin
+  Result := -1;
+  cnt := 0;
+  k := CtNKid[n];
+  while k >= 0 do begin Inc(cnt); k := CtNNext[k]; end;
+  nodes := CtList(cnt);
+  k := CtNKid[n]; cnt := 0;
+  while k >= 0 do begin
+    t := CtNType[k];
+    if t < 0 then t := CxeTypeOf(k) else t := CtNonRef(t);
+    if (t < 0) or CxtDependent(t) then Exit;
+    e := CtNode(cnkName, CtNTok[k]);
+    CtNType[e] := CtUnqual(t);
+    if CtNCat[k] = ccLvalue then CtNCat[e] := ccLvalue else CtNCat[e] := ccPrvalue;
+    CtListSet(nodes, cnt, e); Inc(cnt);
+    k := CtNNext[k];
+  end;
+  s := -1;
+  while (d >= 0) and (s < 0) do
+  begin
+    if CtDKind[d] = cdkTemplate then
+    begin
+      CxtSubstFailed := False;
+      targs := CxtDeduce(d, -1, nodes);
+      if targs >= 0 then s := CxtSpecialize(d, targs);
+      if CxtSubstFailed then s := -1;
+      CxtSubstFailed := False;
+      if (s >= 0) and not CxtInstantiateFunc(s) then s := -1;
+    end;
+    if s < 0 then d := CtDShadow[d];
+  end;
+  Result := s;
+end;
+
 function CxeCallee(n: Integer): Integer;
 var c, d, targs, s: Integer;
 begin
@@ -707,7 +750,11 @@ begin
   end;
   if d < 0 then Exit;
   if CtDKind[d] = cdkTemplate then begin
-    if CtNTArgs[c] < 0 then Exit;   { no deduction from the arguments here }
+    if CtNTArgs[c] < 0 then begin
+      d := CxeDeducedCallee(n, d);
+      if (d >= 0) and (CtDKind[d] = cdkFunc) then Result := d;
+      Exit;
+    end;
     targs := CxtSubstArgs(CtNTArgs[c]);
     if CxtArgsDependent(targs) then Exit;
     { overloaded templates (tuple's two __valid_args: <_Up> and <_, _,
@@ -1121,6 +1168,48 @@ begin
   Result := True;
 end;
 
+{ __builtin_clz/ctz/popcount/ffs/parity/clrsb and their l/ll forms on a
+  constant: the operand is 32 bits wide, or 64 for l and ll (LP64) }
+function CxeBitBuiltin(n: Integer; var v: Int64): Boolean;
+var s, base: AnsiString; a: Int64; u: QWord; bits, i: Integer;
+begin
+  Result := False;
+  s := CtNStr[n];
+  if Copy(s, Length(s) - 1, 2) = 'll' then begin base := Copy(s, 1, Length(s) - 2); bits := 64; end
+  else if Copy(s, Length(s), 1) = 'l' then begin base := Copy(s, 1, Length(s) - 1); bits := 64; end
+  else begin base := s; bits := 32; end;
+  if (base <> '__builtin_clz') and (base <> '__builtin_ctz') and (base <> '__builtin_popcount') and
+     (base <> '__builtin_ffs') and (base <> '__builtin_parity') and (base <> '__builtin_clrsb') then begin
+    Result := CxeFail('the builtin ' + s); Exit;
+  end;
+  if (CtNKid[n] < 0) or (CtNNext[CtNKid[n]] >= 0) then begin Result := CxeFail('the builtin ' + s); Exit; end;
+  if not CxeEval(CtNKid[n], a) then Exit;
+  u := QWord(a);
+  if bits = 32 then u := u and $FFFFFFFF;
+  if base = '__builtin_clz' then begin
+    if u = 0 then begin Result := CxeFail(s + ' of zero'); Exit; end;
+    v := 0;
+    for i := bits - 1 downto 0 do if ((u shr i) and 1) = 0 then Inc(v) else Break;
+  end else if base = '__builtin_ctz' then begin
+    if u = 0 then begin Result := CxeFail(s + ' of zero'); Exit; end;
+    v := 0;
+    while ((u shr v) and 1) = 0 do Inc(v);
+  end else if base = '__builtin_ffs' then begin
+    v := 0;
+    if u <> 0 then begin v := 1; while ((u shr (v - 1)) and 1) = 0 do Inc(v); end;
+  end else if base = '__builtin_clrsb' then begin
+    { the redundant sign bits: leading bits equal to the sign, less one }
+    v := 0;
+    for i := bits - 2 downto 0 do
+      if ((u shr i) and 1) = ((u shr (bits - 1)) and 1) then Inc(v) else Break;
+  end else begin
+    v := 0;
+    for i := 0 to bits - 1 do if ((u shr i) and 1) <> 0 then Inc(v);
+    if base = '__builtin_parity' then v := v and 1;
+  end;
+  Result := True;
+end;
+
 function CxeEval(n: Integer; var v: Int64): Boolean;
 var op: AnsiString; a, sz, al: Int64; t, bits, k, tl, j, c, sv, r, ps: Integer; sg: Boolean; tys: array of Integer;
 begin
@@ -1164,6 +1253,11 @@ begin
       Result := True;
     end;
     cnkBinary: Result := CxeBinary(n, v);
+    { GCC's bit builtins (std::__lg is __builtin_clzl: random.h's _Mod
+      picks _Select_uint_least_t<std::__lg (__a) + std::__lg (__m) + 2>,
+      and an unfolded one left its ::type dependent, so std::mt19937 had
+      "invalid operands to `*`") }
+    cnkBuiltinCall: Result := CxeBitBuiltin(n, v);
     { sizeof...(P) under the arguments P is bound to (a deduced signature's
       SFINAE condition: tuple's deleted __get_helper, i >= sizeof...(_Types)) }
     cnkSizeofPack: begin

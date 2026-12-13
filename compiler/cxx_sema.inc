@@ -3427,6 +3427,30 @@ begin
   CtNCat[n] := ccLvalue;
 end;
 
+{ the composite pointer type of two object pointer types ([expr.type]/4):
+  pointees alike but for cv, either one void, or one a base of the other,
+  each case with the union of their cvs. It was the first operand's type,
+  so `true ? p : cq` was N * and std::common_type_t<N *, const N *> too:
+  std::less<> on a pointer and a pointer to const had no viable
+  operator() (LLVM's BalancedPartitioning) }
+function CxsCompositePtr(tb, tc: Integer): Integer;
+var pb, pc, ub, uc, cv, cb, cc: Integer;
+begin
+  Result := tb;
+  pb := CtTSub[tb]; pc := CtTSub[tc];
+  if (pb < 0) or (pc < 0) then Exit;
+  ub := CtUnqual(pb); uc := CtUnqual(pc);
+  cv := CtTCv[pb] or CtTCv[pc];
+  if ub = uc then Result := CtTyPtr(CtTyCv(ub, cv))
+  else if CxsIsVoid(ub) then Result := CtTyPtr(CtTyCv(ub, cv))
+  else if CxsIsVoid(uc) then Result := CtTyPtr(CtTyCv(uc, cv))
+  else if CxsIsClassT(ub) and CxsIsClassT(uc) then begin
+    cb := CxsClassOf(ub); cc := CxsClassOf(uc);
+    if CxoIsBaseOf(cc, cb) then Result := CtTyPtr(CtTyCv(uc, cv))
+    else if CxoIsBaseOf(cb, cc) then Result := CtTyPtr(CtTyCv(ub, cv));
+  end;
+end;
+
 procedure CxsCond(n: Integer);
 var a, b, c, tb, tc, t: Integer; sbc, scb: TCxoIcs; okBC, okCB: Boolean;
 begin
@@ -3470,6 +3494,7 @@ begin
     okCB := (scb.Kind <> cxcNone) and not scb.Ambiguous;
     if okBC and not okCB then t := tc else t := tb;
   end
+  else if CxsIsPtr(tb) and CxsIsPtr(tc) then t := CxsCompositePtr(tb, tc)
   else if CxsIsPtr(tb) then t := tb
   else if CxsIsPtr(tc) then t := tc
   else t := tb;
