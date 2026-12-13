@@ -472,7 +472,13 @@ begin
   while (t >= 0) and ((CtTKind[t] = ctkPtr) or (CtTKind[t] = ctkLRef) or
                       (CtTKind[t] = ctkRRef) or (CtTKind[t] = ctkArray)) do
     t := CtTSub[t];
-  Result := (t >= 0) and ((CtTKind[t] = ctkDependent) or (CtTKind[t] = ctkDecltype));
+  { or a template-id over one, an alias's included: `same<B, ...>` with
+    `using B = rr<decltype ((c))>` at namespace scope, rr an alias for
+    typename rm<T>::type, kept B dependent ("a dependent name outside a
+    template instantiation"; fmt's FMT_STRING, whose char_type is
+    remove_cvref_t<decltype (s[0])>) }
+  Result := (t >= 0) and ((CtTKind[t] = ctkDependent) or (CtTKind[t] = ctkDecltype) or
+                          ((CtTKind[t] = ctkSpecial) and (CtTList[t] >= 0) and CxtDependent(t)));
 end;
 
 function CxsResolveArgTypes(l: Integer): Integer;
