@@ -1970,7 +1970,12 @@ begin
       k := CxtSlot(CtTDecl[t]);
       Result := (k < 0) or (k >= nFixed) or ((CtDFlags[CtTDecl[t]] and cdfPack) <> 0);
     end;
-    ctkPtr, ctkLRef, ctkRRef, ctkArray: Result := CxtMentionsUnfixed(CtTSub[t], nFixed);
+    ctkPtr, ctkLRef, ctkRRef: Result := CxtMentionsUnfixed(CtTSub[t], nFixed);
+    { a bound not folded (`const C (&)[N]`, N a parameter) counts as
+      unfixed: len<char> ("hello") deduces N from the argument. It was
+      never deduced from, and fmt's compile_string_to_view<char_type> (s)
+      in FMT_STRING had no viable function }
+    ctkArray: Result := (CtTN[t] <= -2) or CxtMentionsUnfixed(CtTSub[t], nFixed);
     ctkMemPtr: Result := CxtMentionsUnfixed(CtTSub[t], nFixed) or CxtMentionsUnfixed(CtTSub2[t], nFixed);
     ctkFunc: begin
       if CxtMentionsUnfixed(CtTSub[t], nFixed) then Exit;

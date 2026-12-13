@@ -2524,6 +2524,30 @@ var items: array of Integer; c, i, j, e, t, cls, s, base, added: Integer; dup: B
       AddClassNs(CxsClassOf(CtUnqual(CtBType[CtListAt(bl, q)])), depth + 1);
   end;
 
+  { the namespaces type t brings: a class's or an enum's, through
+    references, pointers and arrays; a function type's (a function or a
+    pointer to one as the argument), those of its parameter and return
+    types ([basic.lookup.argdep]/2.6: fmt's do_report_error
+    (format_system_error, ...) from namespace fmt found detail's
+    do_report_error through format_system_error's detail::buffer<char> &) }
+  procedure AddTypeNs(t, depth: Integer);
+  var k, q: Integer;
+  begin
+    if (t < 0) or (depth > 8) then Exit;
+    t := CtUnqual(t);
+    if CtTKind[t] in [ctkLRef, ctkRRef] then t := CtUnqual(CtTSub[t]);
+    while (t >= 0) and (CtTKind[t] in [ctkPtr, ctkArray]) do t := CtUnqual(CtTSub[t]);
+    if t < 0 then Exit;
+    if CtTKind[t] = ctkFunc then begin
+      AddTypeNs(CtTSub[t], depth + 1);
+      for q := 0 to CtListLen(CtTList[t]) - 1 do AddTypeNs(CtListAt(CtTList[t], q), depth + 1);
+      Exit;
+    end;
+    if CtTKind[t] = ctkEnum then k := CtTDecl[t]
+    else k := CxsClassOf(t);
+    if k >= 0 then AddClassNs(k, 0);
+  end;
+
 begin
   Result := -1;
   c := 0; added := 0;
@@ -2543,16 +2567,11 @@ begin
   for i := 0 to CtListLen(args) - 1 do
   begin
     t := CtNType[CtListAt(args, i)];
-    if t < 0 then Continue;
-    t := CtUnqual(t);
-    if CtTKind[t] in [ctkLRef, ctkRRef] then t := CtUnqual(CtTSub[t]);
-    while (t >= 0) and (CtTKind[t] in [ctkPtr, ctkArray]) do t := CtUnqual(CtTSub[t]);
-    if t < 0 then Continue;
-    cls := -1;
-    if CtTKind[t] = ctkEnum then cls := CtTDecl[t]
-    else cls := CxsClassOf(t);
-    if cls < 0 then Continue;
-    AddClassNs(cls, 0);
+    { a function named as the argument (an overload set sema has not
+      resolved yet: its first function's type) }
+    if (t < 0) and (CtNKind[CtListAt(args, i)] = cnkName) and (CtNDecl[CtListAt(args, i)] >= 0) and
+       (CtDKind[CtNDecl[CtListAt(args, i)]] = cdkFunc) then t := CtDType[CtNDecl[CtListAt(args, i)]];
+    AddTypeNs(t, 0);
   end;
   if added = 0 then Exit;
   Result := CtList(c);
