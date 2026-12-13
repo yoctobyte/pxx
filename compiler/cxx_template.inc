@@ -1017,6 +1017,15 @@ begin
       if CtDKind[i] = cdkTTmplParm then begin
         a := CxtBound(i);
         if (a >= 0) and (CtAKind[a] = 3) and (CtADecl[a] >= 0) then i := CtADecl[a];
+        { bound to an alias template: Op<A...> is the alias's pattern under
+          A..., and fails as that does. It stayed an unexpanded template-id
+          that never failed, so detector<..., void_t<Op<Args...>>, Op,
+          Args...> matched for a call that is ill-formed (nlohmann/json's
+          is_detected<to_json_function, ...> for any T) }
+        if (i <> CtTDecl[t]) and (CtDKind[i] = cdkTemplate) and (CxtAliasOf(i) >= 0) then begin
+          Result := CtTyCv(CxtSubstType(CtTySpecial(i, r)), CtTCv[t]);
+          Exit;
+        end;
       end;
       { a member template of a class template's pattern: the instance's own
         (tree<int>::impl, whose bases name tree<int>'s typedefs; std::
@@ -1446,6 +1455,18 @@ begin
         end;
         CxtDedHasVal[k] := True; CxtDedVal[k] := CtAVal[aa];
       end else if CtAVal[CxtFoldArg(pa)] <> CtAVal[CxtFoldArg(aa)] then Exit;
+    end else if (CtAKind[pa] = 3) and (CtAKind[aa] = 3) then begin
+      { a template template parameter binds the template A names
+        (`template<template<class...> class Op> struct q<void, Op>`;
+        nlohmann/json's detector<..., void_t<Op<Args...>>, Op, Args...>,
+        whose is_detected never matched, so has_to_json was false); a
+        template written in P must be A's }
+      k := -1;
+      if (CtADecl[pa] >= 0) and (CtDKind[CtADecl[pa]] = cdkTTmplParm) then k := CxtSlot(CtADecl[pa]);
+      if k >= 0 then begin
+        if CxtDedHasVal[k] and (CxtDedEnt[k] <> CtADecl[aa]) then Exit;
+        CxtDedHasVal[k] := True; CxtDedEnt[k] := CtADecl[aa];
+      end else if CtADecl[pa] <> CtADecl[aa] then Exit;
     end else if CtAKind[pa] <> CtAKind[aa] then Exit;
   end;
   { P may leave trailing defaults out (vec<T> against vec<int, va_heap,
@@ -2481,6 +2502,8 @@ begin
     end else if CtDKind[p] = cdkTValueParm then begin
       if not CxtDedHasVal[i] then begin Result := -1; Exit; end;
       CtListSet(Result, i, CtArg(2, CtDType[p], -1, CxtDedEnt[i], CxtDedVal[i]));
+    end else if (CtDKind[p] = cdkTTmplParm) and CxtDedHasVal[i] and (CxtDedEnt[i] >= 0) then begin
+      CtListSet(Result, i, CtArg(3, -1, -1, CxtDedEnt[i], 0));
     end else begin
       Result := -1; Exit;
     end;
