@@ -2117,6 +2117,16 @@ begin
         if c >= 0 then Result := 'C' + CtIntS(c)
         else if (CtTList[t] >= 0) and (CxtAliasOf(CtTDecl[t]) < 0) then
           Result := 'S' + CtIntS(CtTDecl[t]) + '<' + CxtArgsKeyS(CtTList[t]) + '>'
+        { one it cannot resolve yet (over partial ordering's synthesized
+          types: __alloc_rebind<__synth, __synth>) is keyed by what it is
+          written as: by its handle, each copy was a new allocator_traits
+          whose members made another, and std::sort on a
+          vector<std::string> never finished }
+        else if (CtTList[t] >= 0) and (CxtKeyDepth < 16) then begin
+          Inc(CxtKeyDepth);
+          Result := 'A' + CtIntS(CtTDecl[t]) + '<' + CxtArgsKeyS(CtTList[t]) + '>';
+          Dec(CxtKeyDepth);
+        end
         else Result := CtIntS(t);
       end;
     ctkClass: Result := 'C' + CtIntS(CtTDecl[t]);
