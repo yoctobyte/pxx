@@ -994,6 +994,17 @@ begin
   CtDBases[cls] := CtListFrom(items, n);
 end;
 
+{ is scope s the scope outer or inside it }
+function CpScopeWithin(s, outer: Integer): Boolean;
+begin
+  Result := False;
+  while s >= 0 do
+  begin
+    if s = outer then begin Result := True; Exit; end;
+    s := CtSParent[s];
+  end;
+end;
+
 procedure CpParseClassBody(cls: Integer);
 var saveScope, saveAccess, deferStart, i, saveP, saveTD: Integer;
 begin
@@ -1023,6 +1034,17 @@ begin
   CpNext;
   CtDFlags[cls] := CtDFlags[cls] or cdfDefined;
   if (CpOpenN > 0) and (CpOpenCls[CpOpenN - 1] = cls) then Dec(CpOpenN);
+  { a class nested in a class still being defined: its member bodies are a
+    complete-class context of the enclosing class too ([class.mem]/7), so
+    they wait for the outermost one (llvm APFloat's union Storage, whose
+    constructor template calls APFloat::usesLayout<IEEEFloat>, declared
+    after it: `<` was a comparison, node kind 76) }
+  if (CpOpenN > 0) and CpScopeWithin(CtDScope[cls], CtDInner[CpOpenCls[CpOpenN - 1]]) then
+  begin
+    CpScope := saveScope;
+    CpAccess := saveAccess;
+    Exit;
+  end;
   { the class is complete: its member function bodies now }
   saveP := CpP;
   i := deferStart;
