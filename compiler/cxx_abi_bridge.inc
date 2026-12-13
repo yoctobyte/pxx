@@ -758,7 +758,7 @@ end;
   and a class template specialization's type arguments (gcc's
   inherit_targ_abi_tags) }
 function CxbTypeTags(t, depth: Integer): AnsiString;
-var i, l, a, dc: Integer;
+var i, l, a, dc: Integer; sf: Boolean;
 begin
   Result := '';
   if (t < 0) or (depth > 40) then Exit;
@@ -770,6 +770,30 @@ begin
       Result := CxbTypeTags(CtTSub[t], depth + 1);
       l := CtTList[t];
       for i := 0 to CtListLen(l) - 1 do Result := CxbTagsUnion(Result, CxbTypeTags(CtListAt(l, i), depth + 1));
+    end;
+    { a specialization never instantiated (the return type of a virtual
+      function declared and not defined here, named only by the vtable:
+      std::pair<std::vector<std::string>, std::string> Find (int) const is
+      _ZNK1D4FindB5cxx11Ei, and its slot named _ZNK1D4FindEi was
+      undefined; cmake's cmExport*Generator) has the tags of its template
+      and of its type arguments, as its instance would; the arguments
+      defaulted too (std::vector<std::string>'s allocator) }
+    ctkSpecial: begin
+      dc := CtTDecl[t];
+      if dc < 0 then Exit;
+      Result := CxbDeclTags(dc);
+      l := CtTList[t];
+      if (l >= 0) and not CxtArgsDependent(l) and (CtDKind[dc] = cdkTemplate) and
+         (CtListLen(l) < CtListLen(CxtParams(dc))) then begin
+        sf := CxtSubstFailed;
+        l := CxtCompleteArgs(dc, l);
+        CxtSubstFailed := sf;
+      end;
+      if l >= 0 then
+        for i := 0 to CtListLen(l) - 1 do begin
+          a := CtListAt(l, i);
+          if CtAKind[a] = 1 then Result := CxbTagsUnion(Result, CxbTypeTags(CtAType[a], depth + 1));
+        end;
     end;
     ctkClass, ctkEnum: begin
       dc := CtTDecl[t];
