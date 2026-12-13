@@ -2264,7 +2264,7 @@ end;
 { qual: the declarator's qualifying scope (`C::f(` -- names in the
   parentheses are looked up in C first), or -1 }
 function CpParenStartsParams(qual: Integer): Boolean;
-var save, saveScope, k, ang: Integer; sp: TCpSpec; atStart, prevIdent: Boolean;
+var save, saveScope, k, ang, d: Integer; sp: TCpSpec; atStart, prevIdent: Boolean;
 begin
   save := CpP;
   saveScope := CpScope;
@@ -2328,6 +2328,20 @@ begin
       begin
         Result := False;
         Break;
+      end;
+      { ...nor one that starts with a name lookup finds as a value: a
+        parameter starts with its type. cmake cmQtAutoGenInitializer.cxx's
+        `std::pair<IntegerVersion, unsigned> res (IntegerVersion (),
+        toUInt (...))`, toUInt a lambda: "expected a parameter type" }
+      if atStart and (k = 1) and (ang = 0) and CpIsIdent and (CpPeek(1) <> '::') then
+      begin
+        d := CpLookup(CpTok);
+        if (d >= 0) and ((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkParam) or
+                         (CtDKind[d] = cdkEnumerator) or (CtDKind[d] = cdkFunc)) then
+        begin
+          Result := False;
+          Break;
+        end;
       end;
       atStart := False;
       if CpIs('(') or CpIs('[') or CpIs('{') then Inc(k)
