@@ -881,6 +881,24 @@ begin
       begin
         CpNext;
         if CpIs('0') then CtDFlags[d] := CtDFlags[d] or cdfPure
+        else if CpIs('default') and not inClass and
+                (((CtDFlags[d] and cdfDtor) <> 0) or
+                 (((CtDFlags[d] and cdfCtor) <> 0) and (CtDType[d] >= 0) and (CtListLen(CtTList[CtDType[d]]) = 0))) then
+        begin
+          { `Env::Env () = default;` / `File::~File () = default;` outside the
+            class: user-provided ([dcl.fct.def.default]/5), so this file's
+            external definition, and a virtual destructor so defaulted is the
+            class's key function. For a destructor or default constructor
+            that is an empty body: bases and members are still built and
+            destroyed. Taken as defaulted on the first declaration it was
+            emitted nowhere: leveldb's env.cc left Env::Env, the
+            ~SequentialFile family and their vtables and typeinfo undefined }
+          CtDBody[d] := CtNode(cnkCompound, CpP);
+          CtDFlags[d] := CtDFlags[d] or cdfDefined;
+          { written out of line, like a body in braces here
+            (CxgDefinedInClass: else emitted static and dropped) }
+          if CtDInner[d] >= 0 then CpSetAlt(CtDInner[d], CpScope);
+        end
         else if CpIs('default') then CtDFlags[d] := CtDFlags[d] or cdfDefaulted or cdfDefined
         else if CpIs('delete') then CtDFlags[d] := CtDFlags[d] or cdfDeleted or cdfDefined
         else CpError('expected 0, default or delete');

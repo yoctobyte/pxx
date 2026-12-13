@@ -4159,6 +4159,16 @@ begin
     CtNCat[n] := ccPrvalue;
     Exit;
   end;
+  { new T{a, b} of a class with constructors and no initializer_list one:
+    direct-list-initialization, the list's elements are the constructor's
+    arguments ([dcl.init.list]/3.7). Passed on as one braced argument, the
+    implicit move constructor took it (through the explicit constructor),
+    and googletest's `new FactoryImpl{std::move(factory)}` called
+    TestFactoryBase's deleted copy constructor: undefined at link }
+  if ((CtNIVal[n] and 2) <> 0) and (CtNA[n] < 0) and (cls >= 0) and (CtTKind[CtUnqual(t)] <> ctkArray) and
+     (CtNKid[n] >= 0) and (CtNKind[CtNKid[n]] = cnkInitList) and (CtNNext[CtNKid[n]] < 0) and
+     CxsHasUserCtor(cls) and (CxsListCtor(cls) < 0) then
+    CtNKid[n] := CtNKid[CtNKid[n]];
   { new T[n]{}: value-initialized, as new T[n]() (cfgexpand
     vars_ssa_cache's new entry[num_ssa_names]{}) }
   if ((CtNIVal[n] and 2) <> 0) and (CtNA[n] >= 0) and (CtNKid[n] >= 0) and

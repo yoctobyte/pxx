@@ -358,19 +358,35 @@ begin
       end;
     ctkFunc:
       begin
+        { as the functions themselves are emitted (CxgSignature): a class
+          returned by value that is not trivial for calls comes back
+          through a hidden first pointer, and one passed by value goes by
+          invisible reference. A pointer to `G ()` with G holding a
+          shared_ptr was `struct G (*)(void)`, so a call through it read a
+          struct return the function never made (googletest's
+          ParameterizedTestSuiteInfo calling the INSTANTIATE generator:
+          leveldb_tests crashed before its first test) }
         p := '';
+        if (CtTSub[t] >= 0) and not CtIsRef(CtTSub[t]) and CxgByRef(CtTSub[t]) then
+          p := CxgDeclarator(CtTyPtr(CtUnqual(CtTSub[t])), '');
         l := CtTList[t];
         for i := 0 to CtListLen(l) - 1 do
         begin
-          if i > 0 then p := p + ', ';
-          p := p + CxgDeclarator(CtListAt(l, i), '');
+          if p <> '' then p := p + ', ';
+          if not CtIsRef(CtListAt(l, i)) and CxgByRef(CtListAt(l, i)) then
+            p := p + CxgDeclarator(CtTyPtr(CtUnqual(CtListAt(l, i))), '')
+          else
+            p := p + CxgDeclarator(CtListAt(l, i), '');
         end;
         if (CtTFlags[t] and ctfVariadic) <> 0 then
         begin
           if p <> '' then p := p + ', ...' else p := '...';
         end;
         if p = '' then p := 'void';
-        Result := CxgDeclarator(CtTSub[t], inner + '(' + p + ')');
+        if (CtTSub[t] >= 0) and not CtIsRef(CtTSub[t]) and CxgByRef(CtTSub[t]) then
+          Result := 'void ' + inner + '(' + p + ')'
+        else
+          Result := CxgDeclarator(CtTSub[t], inner + '(' + p + ')');
       end;
     ctkTrait:
       begin
@@ -919,17 +935,32 @@ begin
   Result := e;
 end;
 
-{ a call that returns its class value through a hidden pointer }
+{ the function type call n calls: its declaration's, or the callee's (a
+  pointer to function, a reference, a function-typed value); -1 for none }
+function CxgCallFnType(n: Integer): Integer;
+var callee: Integer;
+begin
+  if CtNDecl[n] >= 0 then begin Result := CtDType[CtNDecl[n]]; Exit; end;
+  Result := -1;
+  callee := CtNA[n];
+  if (callee < 0) or (CtNType[callee] < 0) then Exit;
+  Result := CtUnqual(CtNonRef(CtNType[callee]));
+  if CtTKind[Result] = ctkPtr then Result := CtUnqual(CtTSub[Result]);
+  if CtTKind[Result] <> ctkFunc then Result := -1;
+end;
+
+{ a call that returns its class value through a hidden pointer (through a
+  function pointer too: copied bitwise out of a slot of its own, a
+  std::string's short buffer pointer still pointed into the slot) }
 function CxgIsSretCall(e: Integer): Boolean;
-var f: Integer;
+var ft: Integer;
 begin
   Result := False;
   e := CxgStripSame(e);
   if (e < 0) or (CtNKind[e] <> cnkCall) then Exit;
-  f := CtNDecl[e];
-  if f < 0 then Exit;
-  if CtIsRef(CtTSub[CtDType[f]]) then Exit;
-  Result := CxgByRef(CtTSub[CtDType[f]]);
+  ft := CxgCallFnType(e);
+  if (ft < 0) or (CtTSub[ft] < 0) or CtIsRef(CtTSub[ft]) then Exit;
+  Result := CxgByRef(CtTSub[ft]);
 end;
 
 { the call e, its result constructed at addr }
@@ -1689,12 +1720,13 @@ begin
   dst := CxgSretDst;
   CxgSretDst := '';
   pre := '';
-  if (f >= 0) and not CtIsRef(CtTSub[CtDType[f]]) and CxgByRef(CtTSub[CtDType[f]]) then
+  ft := CxgCallFnType(n);
+  if (ft >= 0) and (CtTSub[ft] >= 0) and not CtIsRef(CtTSub[ft]) and CxgByRef(CtTSub[ft]) then
   begin
     if dst = '' then
     begin
       { a bare value: a slot of its own (copied out bitwise, not destroyed here) }
-      tmp := CxgNewTemp(CtUnqual(CtTSub[CtDType[f]]));
+      tmp := CxgNewTemp(CtUnqual(CtTSub[ft]));
       Result := '(' + CxgCallInto(n, '&' + tmp) + ', ' + tmp + ')';
       Exit;
     end;
@@ -1745,7 +1777,7 @@ begin
            '.p) : ' + tf + '.p))(' + CxgArgs(n, '(' + CxgDeclarator(CtTyPtr(CtTyClass(cls)), '') + ')' + tobj) + '))';
     end
     else
-      s := '(' + CxgExpr(callee) + ')(' + CxgArgs(n, '') + ')';
+      s := '(' + CxgExpr(callee) + ')(' + CxgArgs(n, pre) + ')';
   end;
   if f >= 0 then ft := CtDType[f]
   else
