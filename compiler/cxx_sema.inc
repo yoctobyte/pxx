@@ -1259,6 +1259,8 @@ end;
   Only a reference or a plain (not array, not function) type here;
   arrays and functions decay, and CxsInit deduces those. }
 function CxsIsTemplated(d: Integer): Boolean; forward;
+procedure CxsVarInit(d: Integer); forward;
+var CxsVarInitDone: array of Boolean;   { CxsVarInit ran (on use, or from the worklist) }
 
 procedure CxsDeduceAutoOnUse(d: Integer);
 var t, i, sScope, sFn, sThis, sCv, it: Integer;
@@ -1266,10 +1268,22 @@ begin
   if CtDKind[d] <> cdkVar then Exit;
   t := CtDType[d];
   i := CtDBody[d];
-  if (t < 0) or (i < 0) or (CtNKind[i] = cnkInitList) or (CtDScope[d] < 0) then Exit;
+  if (t < 0) or (i < 0) or (CtDScope[d] < 0) then Exit;
   if (CtSKind[CtDScope[d]] <> cskNamespace) and (CtSKind[CtDScope[d]] <> cskClass) then Exit;
   if CtTKind[CtUnqual(CtNonRef(t))] <> ctkAuto then Exit;
   if (CtTKind[t] = ctkPtr) or CxsIsTemplated(d) then Exit;
+  if CtNKind[i] = cnkInitList then begin
+    { `static auto ruleReplaceVars = { "...", ... };` (cmake
+      cmLocalGenerator.cxx) used by a function analysed first (the
+      worklist goes by declaration, and the constructor was declared in
+      the header): the whole initialization, which makes the
+      std::initializer_list; a range-for over the bare auto found no
+      begin }
+    sScope := CxsScope; sFn := CxsFn; sThis := CxsThisCls; sCv := CxsThisCv;
+    CxsVarInit(d);
+    CxsScope := sScope; CxsFn := sFn; CxsThisCls := sThis; CxsThisCv := sCv;
+    Exit;
+  end;
   sScope := CxsScope; sFn := CxsFn; sThis := CxsThisCls; sCv := CxsThisCv;
   CxsFn := -1; CxsThisCls := -1; CxsScope := CtDScope[d];
   CxsExpr(i);
@@ -5645,7 +5659,17 @@ begin
 end;
 
 procedure CxsVarInit(d: Integer);
+var k: Integer;
 begin
+  { once: run on use (CxsDeduceAutoOnUse) and again from the worklist, the
+    second would convert the converted initializer again }
+  if d >= Length(CxsVarInitDone) then begin
+    k := Length(CxsVarInitDone);
+    SetLength(CxsVarInitDone, CtDN + 1024);
+    while k < Length(CxsVarInitDone) do begin CxsVarInitDone[k] := False; k := k + 1; end;
+  end;
+  if CxsVarInitDone[d] then Exit;
+  CxsVarInitDone[d] := True;
   CxsFn := -1;
   CxsThisCls := -1;
   CxsScope := CtDScope[d];
