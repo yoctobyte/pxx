@@ -435,12 +435,14 @@ begin
   end;
 end;
 
-{ does class c declare a conversion function (`operator value_type`)? }
-function CxeHasConversion(c: Integer): Boolean;
-var m: Integer;
+{ does class c declare a conversion function (`operator value_type`),
+  itself or in a base? A trait deriving from std::true_type has its
+  conversion in integral_constant (fmt's is_back_insert_iterator<It> ()) }
+function CxeHasConversion0(c, depth: Integer): Boolean;
+var m, bl, q: Integer;
 begin
   Result := False;
-  if (c < 0) or (CtDInner[c] < 0) then Exit;
+  if (c < 0) or (depth > 16) or (CtDInner[c] < 0) then Exit;
   m := CtSFirst[CtDInner[c]];
   while m >= 0 do begin
     if ((CtDKind[m] = cdkFunc) and ((CtDFlags[m] and cdfConv) <> 0)) or
@@ -449,6 +451,16 @@ begin
     end;
     m := CtDNextInScope[m];
   end;
+  bl := CtDBases[c];
+  for q := 0 to CtListLen(bl) - 1 do
+    if CxeHasConversion0(CxtClassOf(CtUnqual(CtBType[CtListAt(bl, q)])), depth + 1) then begin
+      Result := True; Exit;
+    end;
+end;
+
+function CxeHasConversion(c: Integer): Boolean;
+begin
+  Result := CxeHasConversion0(c, 0);
 end;
 
 function CxeName(n: Integer; var v: Int64): Boolean;
@@ -1153,6 +1165,26 @@ begin
         k := CtNA[n];
         if k < 0 then k := CtNKid[n];
         if CxeEval(k, a) and CxeStrOf(a, j, c) then begin v := a; Result := True; Exit; end;
+      end;
+      { T () or T {} of an integral_constant-like class (a static `value`
+        and a conversion function) used as an integer: the value, as a
+        parameter of one is (CxeName). fmt's
+        FMT_ENABLE_IF(is_back_insert_iterator<OutputIt>() && ...) folded
+        to 0 either way, so no copy<T> overload failed and the three were
+        ambiguous; W<(std::true_type ())> was W<false> }
+      if (t >= 0) and not CxeIntInfo(t, bits, sg) and (CtNA[n] < 0) and
+         ((CtNKid[n] < 0) or ((CtNKind[CtNKid[n]] = cnkInitList) and (CtNKid[CtNKid[n]] < 0) and (CtNNext[CtNKid[n]] < 0))) then begin
+        c := CxtClassOf(CtUnqual(t));
+        if c >= 0 then begin
+          k := CxtMemberDecl(c, 'value');
+          if (k >= 0) and (CtDKind[k] = cdkVar) and ((CtDFlags[k] and cdfStatic) <> 0) and CxeHasConversion(c) then begin
+            j := CtNode(cnkName, CtNTok[n]);
+            CtNStr[j] := 'value';
+            CtNDecl[j] := k;
+            Result := CxeName(j, v);
+            Exit;
+          end;
+        end;
       end;
       if not CxeIntInfo(t, bits, sg) then begin Result := CxeFail('a cast to a non-integral type'); Exit; end;
       { T(x): the operand is a kid }

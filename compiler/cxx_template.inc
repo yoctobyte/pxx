@@ -1396,6 +1396,8 @@ end;
 
 function CxtSameTypeLoose(a, b, depth: Integer): Boolean; forward;
 
+function CxtTypeKeyS(t: Integer): AnsiString; forward;
+
 function CxtDeduceArgs(pl, al: Integer): Boolean;
 var i, j, pa, aa, k, pt, rest: Integer;
 begin
@@ -1447,7 +1449,14 @@ begin
         { Tr<char> written in a partial specialization's pattern against
           the instance Tr<char> in A: one type (libstdc++'s
           hash<basic_string<char, char_traits<char>, _Alloc>>) }
-        if not CxtSameTypeLoose(CtAType[pa], CtAType[aa], 0) then Exit;
+        if not CxtSameTypeLoose(CtAType[pa], CtAType[aa], 0) and
+           { or one written through an alias template: std::true_type,
+             libstdc++'s __bool_constant<true>, is the instance
+             integral_constant<bool, true> (fmt's is_back_insert_iterator
+             <It, bool_constant<...>> against its true_type default
+             never matched, and fmt's three copy<T> overloads were
+             ambiguous) }
+           (CxtTypeKeyS(CtAType[pa]) <> CxtTypeKeyS(CtAType[aa])) then Exit;
       end else
       if not CxtDeduceType(CtAType[pa], CtAType[aa]) then Exit;
     end else if (CtAKind[pa] = 2) and (CtAKind[aa] = 2) then begin
@@ -1467,7 +1476,15 @@ begin
           CxtDedEnt[k] := CtADecl[aa];
         end;
         CxtDedHasVal[k] := True; CxtDedVal[k] := CtAVal[aa];
-      end else if CtAVal[CxtFoldArg(pa)] <> CtAVal[CxtFoldArg(aa)] then Exit;
+      end
+      { a value written as an expression of the parameters
+        (integral_constant<bool, sizeof (It) == 4>, fmt's
+        bool_constant<std::is_same<decltype (...), It>::value>): a
+        non-deduced context ([temp.deduct.type]/5.3). It folded to 0 here
+        and the spec never matched; a partial specialization's
+        back-substitution checks it once the rest is deduced }
+      else if not CxtIsEntityArg(pa) and (CtANode[CxtFoldArg(pa)] >= 0) and not CxtLiteralNode(CtANode[CxtFoldArg(pa)]) then
+      else if CtAVal[CxtFoldArg(pa)] <> CtAVal[CxtFoldArg(aa)] then Exit;
     end else if (CtAKind[pa] = 3) and (CtAKind[aa] = 3) then begin
       { a template template parameter binds the template A names
         (`template<template<class...> class Op> struct q<void, Op>`;
