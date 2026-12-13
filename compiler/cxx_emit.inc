@@ -2475,8 +2475,11 @@ begin
     time and the line-number table took every location twice or more. }
   if (st <> '') and not CtIsRef(t) and (ec < 0) then
   begin
-    CxgLine('static ' + CxgDeclarator(t, nm) + ';');
-    CxgLine('static char ' + nm + '_cxguard;');
+    { the object and its guard at file scope, so a lambda's body (a C
+      function of its own) names it too (cmake's static string_view
+      prop_names[] read by a captureless lambda) }
+    AppendString(CxgGlobals, 'static ' + CxgDeclarator(t, nm) + ';' + #10 +
+                 'static char ' + nm + '_cxguard;' + #10);
     CxgLine('if (!' + nm + '_cxguard)');
     CxgLine('{');
     CxgLine('  ' + nm + '_cxguard = 1;');
@@ -2509,8 +2512,18 @@ begin
   ec := CxgArrElem(t, cnt);
   if (ec >= 0) and (CxgNeedsCtor(ec, 0) or CxgNeedsDtor(ec, 0) or ((i >= 0) and (CtNKind[i] = cnkInitList))) then
   begin
-    { an array of class objects: element by element }
-    CxgLine(st + CxgDeclarator(t, nm) + ';');
+    { an array of class objects: element by element. A static one at file
+      scope, constructed once behind a guard (it was rebuilt on every call,
+      and a lambda's body did not see it) }
+    if st <> '' then
+    begin
+      AppendString(CxgGlobals, 'static ' + CxgDeclarator(t, nm) + ';' + #10 +
+                   'static char ' + nm + '_cxguard;' + #10);
+      CxgLine('if (!' + nm + '_cxguard)');
+      CxgLine('{');
+      CxgLine('  ' + nm + '_cxguard = 1;');
+    end
+    else CxgLine(CxgDeclarator(t, nm) + ';');
     pt := '((' + CxgClassPtrT(ec) + ')' + nm + ')';
     k := 0;
     if (i >= 0) and (CtNKind[i] = cnkInitList) then
@@ -2526,6 +2539,7 @@ begin
     end;
     if (k < cnt) and CxgNeedsCtor(ec, 0) then
       CxgLine(CxgArrCtor(ec) + '(' + pt + ', ' + CtIntS(k) + ', ' + CtIntS(cnt) + ');');
+    if st <> '' then CxgLine('}');
     if (st = '') and CxgNeedsDtor(ec, 0) then
     begin
       CxgPushClean(d);

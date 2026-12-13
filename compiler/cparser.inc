@@ -10629,6 +10629,22 @@ begin
       CTypePtrDepth := 1;
       CTypePtrBaseTk := Ord(tyPointer);
       CTypePtrBaseRec := REC_NONE;
+    end
+    else if (fpStars >= 3) and (not pointeeRetFn) and (CTypeProcSig >= 0) then
+    begin
+      { `ret (***name)(params)` (or a function returning one, libstdc++'s
+        _Any_data::_M_access<F *> for a function-pointer F): two or more
+        pointers away from a callable. It kept the call signature, so `*p`
+        was taken for the no-op deref of a function pointer and
+        `(*_M_access (&d)) = f;` assigned to the call itself (IR_UNSUPPORTED
+        kind 8, cmake's cpack.cxx). No signature at this level or the next. }
+      CTypePtrElemProcSig := -1;
+      CTypeProcSig := -1;
+      CTypeElemTk := Ord(tyPointer);
+      CTypeElemRec := REC_NONE;
+      CTypePtrDepth := fpStars - 1;
+      CTypePtrBaseTk := Ord(tyPointer);
+      CTypePtrBaseRec := REC_NONE;
     end;
   end;
 end;
