@@ -4207,7 +4207,30 @@ begin
     CxiPackN := 0;
     CxtPackIdx := -1;
     CxiCurScope := CtDScope[pat];
+    { a non-static member's initializer is cloned as a body is, with the
+      pattern class's scope as the root mapped to the instance's: a lambda
+      there declares its closure in that class scope, and only a clone
+      gives the instance its own `operator() (int)`. It kept the pattern's
+      `operator() (D)` (llvm cl::opt's `std::function<void (const DataType
+      &)> Callback = [] (const DataType &) {};` stopped in std::function's
+      constructor). The instance's members stand for their patterns;
+      unnamed classes (the closures, which class instantiation shares with
+      the pattern's scope) are cloned fresh. }
+    if (CtDKind[spec] = cdkField) and (CtDScope[pat] >= 0) and (CtDScope[spec] >= 0) and
+       (CtSKind[CtDScope[pat]] = cskClass) and (CtDScope[pat] <> CtDScope[spec]) then
+    begin
+      CxiOldPS := CtDScope[pat]; CxiNewPS := CtDScope[spec];
+      m := CtSFirst[CtDScope[spec]];
+      while m >= 0 do
+      begin
+        if (CtDPattern[m] >= 0) and not ((CtDKind[m] = cdkClass) and (CtDName[m] = '')) then
+          CxiMapPut(CxiDeclMap, CtDPattern[m], m);
+        m := CtDNextInScope[m];
+      end;
+    end;
+    Inc(CxiInBody);
     CtDBody[spec] := CxiNode(CtDBody[pat]);
+    Dec(CxiInBody);
     while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
     Result := True;
     Exit;
