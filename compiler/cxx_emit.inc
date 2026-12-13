@@ -2280,6 +2280,14 @@ begin
     cnkMember:
       begin
         d := CtNDecl[n];
+        { an enumerator through an object (`this->ONE_PACKAGE`, `result.EQ`,
+          cmake cmCPackIFWGenerator.cxx / cmPkgConfigResolver.cxx): its
+          value, not a field: "no member named 'EQ' in this struct/union" }
+        if (d >= 0) and (CtDKind[d] = cdkEnumerator) then
+        begin
+          if not CxgConstValue(n, Result) then Result := CtIntS(CtDIVal[d]);
+          Exit;
+        end;
         if (d >= 0) and (CtDKind[d] = cdkVar) then
         begin
           Result := CxgVarName(d);
