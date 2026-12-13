@@ -417,7 +417,16 @@ begin
   if (d < 0) and (CtNQual[n] = -1) then d := CpLookup(CtNStr[n]);
   while (d >= 0) and (CtDKind[d] = cdkUsing) and (CtDTarget[d] >= 0) do d := CtDTarget[d];
   if d < 0 then Exit;
-  if (CtDKind[d] = cdkFunc) or ((CtDKind[d] = cdkVar) and addr) then Result := d;
+  if (CtDKind[d] = cdkFunc) or ((CtDKind[d] = cdkVar) and addr) then Result := d
+  { a variable named bare that cannot be a value (a class object, which a
+    C++17 non-type parameter of class type does not take, or a variable
+    that is not const): only a reference parameter takes it (llvm
+    APFloat.cpp's `template <const fltSemantics &S>` given semIEEEdouble).
+    Before, it was an IntLit 0 and S.minExponent read member 0 of 0 }
+  else if (CtDKind[d] = cdkVar) and (CtDType[d] >= 0) and
+          ((CtTKind[CtUnqual(CtNonRef(CtDType[d]))] in [ctkClass, ctkSpecial]) or
+           (((CtDFlags[d] and cdfConstexpr) = 0) and ((CtTCv[CtDType[d]] and CtCvConst) = 0) and
+            (CtTKind[CtDType[d]] <> ctkArray))) then Result := d;
 end;
 
 { does expression n contain a fold expression (a few levels deep) }

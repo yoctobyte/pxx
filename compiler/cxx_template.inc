@@ -4003,7 +4003,10 @@ begin
         CtNQual[Result] := CtDScope[CtADecl[a]];
         { a variable, and a non-static member function (a pointer to
           member, `template <T *(T::*Next) () const>`): its address }
-        if (CtDKind[CtADecl[a]] = cdkVar) or
+        { a reference parameter (`template <const Sem &S>`) names the
+          variable itself }
+        q := CxtSubstType(CtDType[p]);
+        if ((CtDKind[CtADecl[a]] = cdkVar) and not ((q >= 0) and (CtTKind[CtUnqual(q)] in [ctkLRef, ctkRRef]))) or
            ((CtDKind[CtADecl[a]] = cdkFunc) and (CtDScope[CtADecl[a]] >= 0) and
             (CtSKind[CtDScope[CtADecl[a]]] = cskClass) and ((CtDFlags[CtADecl[a]] and cdfStatic) = 0)) then begin
           q := CtNode(cnkUnary, CtNTok[n]);
