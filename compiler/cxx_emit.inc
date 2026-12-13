@@ -2017,6 +2017,9 @@ begin
   if (CtNList[n] >= 0) and (CtNKid[CtNList[n]] >= 0) and (CtNNext[CtNKid[CtNList[n]]] < 0) and
      (CtNType[CtNKid[CtNList[n]]] >= 0) and (CtTKind[CtUnqual(CtNonRef(CtNType[CtNKid[CtNList[n]]]))] in [ctkPtr, ctkArray]) then
     Result := '(' + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')(void *)(' + CxgExpr(CtNKid[CtNList[n]]) + ')'
+  { a user placement operator new, resolved by CxsNew }
+  else if (CtNList[n] >= 0) and (CtNA[CtNList[n]] >= 0) then
+    Result := '(' + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')(void *)(' + CxgExpr(CtNList[n]) + ')'
   else
   Result := '(' + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')_Znwm(sizeof(' + CxgDeclarator(elem, '') + '))';
   k := CtNKid[n];

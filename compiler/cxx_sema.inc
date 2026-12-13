@@ -4349,6 +4349,27 @@ begin
   if CtNList[n] >= 0 then begin
     k := CtNKid[CtNList[n]];
     while k >= 0 do begin CxsExpr(k); k := CtNNext[k]; end;
+    { a placement whose first argument is a class object other than
+      std::nothrow: a user's `void *operator new (size_t, const A &)`,
+      called as operator new (sizeof (T), args...) (llvm MemoryBuffer.cpp's
+      NamedBufferAlloc, which allocates room for the buffer name too).
+      The standard (void *) form and nothrow keep their direct lowering. }
+    k := CtNKid[CtNList[n]];
+    if (k >= 0) and (CtNA[n] < 0) and (CtTKind[CtUnqual(t)] <> ctkArray) and (CtNType[k] >= 0) and
+       (CxsClassOf(CtUnqual(CtNonRef(CtNType[k]))) >= 0) and
+       (CtDName[CxsClassOf(CtUnqual(CtNonRef(CtNType[k])))] <> 'nothrow_t') then
+    begin
+      c := CtNode(cnkSizeof, CtNTok[n]);
+      CtNType2[c] := t;
+      CtNNext[c] := k;
+      CtNKid[CtNList[n]] := c;
+      k := CtNode(cnkName, CtNTok[n]);
+      CtNStr[k] := 'operator new';
+      CtNA[CtNList[n]] := k;
+      CxsSetDone(CtNList[n]);
+      CxsDone[CtNList[n]] := False;
+      CxsExpr(CtNList[n]);
+    end;
   end;
   cls := CxsClassOf(CtUnqual(t));
   if (cls >= 0) and ((CtNKid[n] >= 0) or CxsHasUserCtor(cls)) then

@@ -844,7 +844,7 @@ begin
 end;
 
 function CpParseUnary: Integer;
-var s: AnsiString; n, save, last, t, k: Integer; isParen: Boolean;
+var s: AnsiString; n, save, last, t, k: Integer; isParen, isPl: Boolean;
 begin
   { ::new / ::delete: the global allocation functions (sema notes the `::`) }
   if CpIs('::') and ((CpPeek(1) = 'new') or (CpPeek(1) = 'delete')) then CpNext;
@@ -921,8 +921,15 @@ begin
     begin
       { placement new: new (args) T, or new (T) }
       save := CpP;
+      { `new (Alloc (8)) T (...)`: a parenthesis that starts with a type
+        but is followed by a type is a placement whose argument is a class
+        object (llvm MemoryBuffer.cpp, `new (NamedBufferAlloc (BufferName))
+        MemoryBufferMem<MemoryBuffer> (...)`), not `new (type-id)` }
+      CpSkipGroup;
+      isPl := CpStartsType or CpIs('::');
+      CpRestore(save);
       CpNext;
-      if CpStartsType then
+      if CpStartsType and not isPl then
       begin
         CtNType2[n] := CpParseTypeId;
         CpExpect(')');
