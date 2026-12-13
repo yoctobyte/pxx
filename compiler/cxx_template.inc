@@ -2157,6 +2157,41 @@ begin
   end;
 end;
 
+{ does dependent type t mention a template parameter in a deduced context?
+  False when every one is under a dependent member type (`typename
+  std::iterator_traits<It>::value_type`, [temp.deduct.type]/5.1). Such a
+  parameter deduces nothing, and its argument is only converted
+  ([temp.deduct.call]/1, after deduction). Unknown shapes count as
+  deducible. }
+function CxtDeducibleIn(t: Integer): Boolean;
+var i, a: Integer;
+begin
+  Result := False;
+  if (t < 0) or not CxtDependent(t) then Exit;
+  Result := True;
+  case CtTKind[t] of
+    ctkDependent: Result := False;
+    ctkPtr, ctkLRef, ctkRRef: Result := CxtDeducibleIn(CtTSub[t]);
+    ctkArray: Result := (CtTN[t] <= -2) or CxtDeducibleIn(CtTSub[t]);
+    ctkMemPtr: Result := CxtDeducibleIn(CtTSub[t]) or CxtDeducibleIn(CtTSub2[t]);
+    ctkFunc: begin
+      if CxtDeducibleIn(CtTSub[t]) then Exit;
+      for i := 0 to CtListLen(CtTList[t]) - 1 do
+        if CxtDeducibleIn(CtListAt(CtTList[t], i)) then Exit;
+      Result := False;
+    end;
+    ctkSpecial: begin
+      if CtTList[t] < 0 then Exit;
+      for i := 0 to CtListLen(CtTList[t]) - 1 do begin
+        a := CtListAt(CtTList[t], i);
+        if CtAKind[a] <> 1 then Exit;
+        if CxtDeducibleIn(CtAType[a]) then Exit;
+      end;
+      Result := False;
+    end;
+  end;
+end;
+
 function CxtDeduce(tmpl, explicitTArgs, args: Integer): Integer;
 var params, ptypes, i, j, k, na, np, p, pt, packSlot, pl, pk, nFixed: Integer; ok: Boolean;
 begin
@@ -2198,6 +2233,13 @@ begin
     { a parameter whose template parameters were all given explicitly is
       not deduced from: twice<short>(5) converts 5 }
     if (explicitTArgs >= 0) and not CxtMentionsUnfixed(pt, nFixed) then begin
+      j := j + 1; Continue;
+    end;
+    { only non-deduced contexts: llvm's array_pod_sort (Start, End,
+      int (*)(const typename std::iterator_traits<It>::value_type *, ...))
+      given a captureless lambda, which converts once It is known
+      (OptimizedStructLayout.cpp:106) }
+    if not CxtDeducibleIn(pt) and CxtDependent(pt) then begin
       j := j + 1; Continue;
     end;
     if not CxtDeduceArg(pt, CtListAt(args, j)) then begin ok := False; Break; end;
