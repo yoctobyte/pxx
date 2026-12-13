@@ -24084,7 +24084,7 @@ procedure CHoistBlockScopeExterns;
   known as a routine is left alone. The mixed form `int f(void), x;` is not
   hoisted.
   bug-c-a-block-scope-function-prototype-is-not-a-declaration }
-var k, e, depth, savedPos, nameTok: Integer;
+var k, e, depth, savedPos, nameTok, depth2, pdepth: Integer;
     hasParen, anyNew: Boolean;
 begin
   savedPos := TokPos - 1;     { CurTok = the body's opening brace }
@@ -24130,6 +24130,34 @@ begin
           if FindSym(GetTokenStrFromRaw(Tokens[e + 1].SOffset, Tokens[e + 1].SLen)) < 0 then anyNew := True;
           e := e + 3;
           Continue;
+        end;
+        { `( * ... name )` then a parameter list or a bound: a pointer to a
+          function or to an array, an object all the same. rumpnic's
+          `extern int (**ops_p)(void *);` inside a function, defined in
+          another file, was left to the old path and undeclared. The
+          parameter list is skipped whole, its names are not declarators.
+          bug-c-a-block-scope-extern-function-pointer-is-undeclared }
+        if (Tokens[e].Kind = tkLParen) and (e + 1 < TokCount) and (Tokens[e + 1].Kind = tkStar) then
+        begin
+          depth2 := e + 1;
+          while (depth2 < TokCount) and (Tokens[depth2].Kind = tkStar) do Inc(depth2);
+          if (depth2 + 2 < TokCount) and (Tokens[depth2].Kind = tkIdent) and
+             (Tokens[depth2 + 1].Kind = tkRParen) and (Tokens[depth2 + 2].Kind in [tkLParen, tkLBrack]) then
+          begin
+            nameTok := depth2;
+            if FindSym(GetTokenStrFromRaw(Tokens[depth2].SOffset, Tokens[depth2].SLen)) < 0 then anyNew := True;
+            e := depth2 + 2;
+            if Tokens[e].Kind = tkLParen then
+            begin
+              pdepth := 0;
+              repeat
+                if Tokens[e].Kind = tkLParen then Inc(pdepth)
+                else if Tokens[e].Kind = tkRParen then Dec(pdepth);
+                Inc(e);
+              until (e >= TokCount) or (pdepth = 0);
+            end;
+            Continue;
+          end;
         end;
         if Tokens[e].Kind = tkLParen then hasParen := True;
         if (Tokens[e].Kind = tkIdent) and (Tokens[e + 1].Kind in [tkSemicolon, tkLBrack, tkComma]) then

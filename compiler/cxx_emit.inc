@@ -2461,6 +2461,49 @@ begin
   if CxgFTN > mark then CxgFTN := mark;
 end;
 
+{ `const T &r = f ();`, `T &&r = T (x);`: a class temporary bound to a
+  local reference lives as long as the reference ([class.temporary]/6).
+  It was the full-expression's temporary, destroyed at the `;`: gtest's
+  StringStreamToString (`const std::string &str = ss->str ();`) read a
+  freed buffer, so every --gtest_* flag longer than the short-string
+  buffer went unrecognized. The object is now a hidden local of its own
+  (a synthetic declaration, `<name>_lx`), built in place, destroyed with
+  the block. True when it emitted the declaration. }
+function CxgRefLocalExtends(d, t, i: Integer; const nm: AnsiString): Boolean;
+var e, cls, rc, ld: Integer; lnm, s, p: AnsiString;
+begin
+  Result := False;
+  if i < 0 then Exit;
+  e := i;
+  { the reference binding's own casts: to the reference type, to the same
+    class, to a base of it }
+  while (e >= 0) and (CtNKind[e] = cnkCast) and (CtNA[e] >= 0) and (CtNType[CtNA[e]] >= 0) and
+        CxsIsClassT(CtUnqual(CtNonRef(CtNType[e]))) and CxsIsClassT(CtUnqual(CtNonRef(CtNType[CtNA[e]]))) do
+    e := CtNA[e];
+  if (e < 0) or (CtNCat[e] <> ccPrvalue) or (CtNType[e] < 0) or CtIsRef(CtNType[e]) then Exit;
+  if not CxsIsClassT(CtUnqual(CtNType[e])) then Exit;
+  cls := CtTDecl[CtUnqual(CtNType[e])];
+  if not CxgNeedsDtor(cls, 0) then Exit;   { nothing ends its life early }
+  rc := CxsClassOf(CtUnqual(CtNonRef(t)));
+  if rc < 0 then Exit;
+  if (rc <> cls) and not CxsDerivesFrom(cls, rc, 0) then Exit;
+  { only the shapes CxgInitInto builds in place; any other keeps the old
+    full-expression temporary }
+  ld := CtDecl(cdkVar, -1, CtDName[d] + '_lx', CtDTok[d]);
+  CtDType[ld] := CtUnqual(CtNType[e]);
+  lnm := CxgLocalName(ld);
+  CxgNeedType(CtDType[ld], True);
+  if not CxgInitInto(e, '&' + lnm, s) then Exit;
+  CxgLine(CxgDeclarator(CtDType[ld], lnm) + ';');
+  CxgLine(s + ';');
+  p := '&' + lnm;
+  if rc <> cls then p := CxgPtrToBase(p, cls, rc);
+  CxgLine(CxgDeclarator(t, nm) + ' = ' + p + ';');
+  CxgPushClean(ld);
+  if CxgEhEnabled then CxgEhRegister(ld);
+  Result := True;
+end;
+
 procedure CxgVarDecl(n: Integer);
 var d, t, i, cls, ec, e: Integer; nm, st, pt, s, ea, dl, ps: AnsiString; cnt, k: Int64;
 begin
@@ -2538,6 +2581,7 @@ begin
   end;
   if CtIsRef(t) then
   begin
+    if (st = '') and CxgRefLocalExtends(d, t, i, nm) then Exit;
     CxgLine(CxgDeclarator(t, nm) + ' = ' + CxgExpr(i) + ';');
     Exit;
   end;
