@@ -1204,7 +1204,12 @@ function CxsWithUsingOverloads(base, d0: Integer; const name: AnsiString): Integ
 var fs, sc, u, inner, e, i, j, c, m: Integer; items: array of Integer; add: Integer; dup: Boolean;
 begin
   Result := base;
-  fs := CtDScope[CxsTarget(d0)];
+  { the scope lookup found the name in: a using-declaration's own scope,
+    not its target's. llvm ADL.h's `using std::begin;` in adl_detail with
+    `using namespace yaml;` at file scope (YAMLParser.cpp): std is no
+    ancestor of the use, so the walk ran to the file scope and added
+    yaml::begin, and append_range's adl_begin found begin ambiguous }
+  fs := CtDScope[d0];
   if (fs < 0) or (CtSKind[fs] = cskClass) then Exit;
   c := CtListLen(base);
   SetLength(items, c + 8);
