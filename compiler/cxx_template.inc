@@ -3150,6 +3150,12 @@ begin
   Result := -1;
   u := CtUnqual(t);
   if (CtTKind[u] <> ctkSpecial) or (CtTList[u] < 0) or (CxtAliasOf(CtTDecl[u]) < 0) then Exit;
+  { only an alias of a member type (`typename conditional<...>::type`, which
+    no structural comparison sees through): an alias of a template-id
+    compares as written, and substituting it here instantiates the class
+    at parse time, too early (gcc's default_splay_tree<N>: its accessors'
+    decltype failed and the cached instance had int members) }
+  if CtTKind[CtUnqual(CtDType[CxtAliasOf(CtTDecl[u])])] <> ctkDependent then Exit;
   if CxtDependent(t) or CxtArgsDependent(CtTList[u]) then Exit;
   failed := CxtSubstFailed;
   CxtSubstFailed := False;

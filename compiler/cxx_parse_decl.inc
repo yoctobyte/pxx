@@ -379,26 +379,11 @@ begin
   Result := (kx < 0) and (ky < 0);
 end;
 
-function CpSameRedeclType(a, b: Integer): Boolean;
-var i, la, lb, x: Integer;
+function CpSameRedeclType0(a, b: Integer): Boolean;
+var i, la, lb: Integer;
 begin
   Result := a = b;
   if Result or (a < 0) or (b < 0) then Exit;
-  { an alias template's specialization with concrete arguments is the type
-    it denotes: jsoncpp's `const String &` (basic_string<char, traits,
-    Allocator<char>>, Allocator an alias of conditional<...>::type) in an
-    out-of-line definition, against the class's declaration whose type
-    sema had made the basic_string instance. Not matched, the definition
-    was a second operator[] and every call was ambiguous }
-  if Assigned(CpAliasTypeHook) then
-  begin
-    x := CpAliasTypeHook(a);
-    if x >= 0 then a := x;
-    x := CpAliasTypeHook(b);
-    if x >= 0 then b := x;
-    Result := a = b;
-    if Result then Exit;
-  end;
   if (CtTCv[a] = CtTCv[b]) and (CpSpecialIsInstance(a, b) or CpSpecialIsInstance(b, a)) then begin
     Result := True; Exit;
   end;
@@ -463,6 +448,34 @@ begin
         Result := True;
       end;
   end;
+end;
+
+{ an alias template's specialization with concrete arguments is the type
+  it denotes: jsoncpp's `const String &` (basic_string<char, traits,
+  Allocator<char>>, Allocator an alias of conditional<...>::type) in an
+  out-of-line definition, against the class's declaration whose type
+  sema had made the basic_string instance. Not matched, the definition
+  was a second operator[] and every call was ambiguous.
+  Only when the types as written differ, and only against a class (the
+  instance sema made): substituting is instantiating, and at parse time that
+  can be too early. gcc's splay-tree-utils `default_splay_tree<N>` (an alias
+  of rooted_splay_tree<default_splay_tree_accessors<N>>), resolved for every
+  redeclaration compared, was instantiated before its accessors' decltype
+  could be, and the cached instance had int members: rtl-ssa's insn_info
+  came out with int pointer_mux fields and a pxx-built cc1plus crashed in
+  fwprop1 at -O1. }
+function CpSameRedeclType(a, b: Integer): Boolean;
+var x, y: Integer;
+begin
+  Result := CpSameRedeclType0(a, b);
+  if Result or (a < 0) or (b < 0) or not Assigned(CpAliasTypeHook) then Exit;
+  x := -1; y := -1;
+  if CtTKind[CtUnqual(b)] = ctkClass then x := CpAliasTypeHook(a);
+  if CtTKind[CtUnqual(a)] = ctkClass then y := CpAliasTypeHook(b);
+  if (x < 0) and (y < 0) then Exit;
+  if x < 0 then x := a;
+  if y < 0 then y := b;
+  Result := CpSameRedeclType0(x, y);
 end;
 
 { two function types alike but for their return types }
