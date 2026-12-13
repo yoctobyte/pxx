@@ -78,6 +78,7 @@ procedure CxsTypeid(n: Integer); forward;
 procedure CxsLambdaCapture(n, d: Integer); forward;
 function CxsLambdaThis(n: Integer): Boolean; forward;
 function CxsLambdaOuterThis(tok: Integer): Integer; forward;
+function CxsLambdaCanThis: Boolean; forward;
 function CxsInClosure: Boolean; forward;
 function CxsCallRet(f: Integer): Integer; forward;
 
@@ -2871,6 +2872,12 @@ begin
             if CtDKind[m] = cdkTemplate then m := CxsTmplFunc(m);
             if (m < 0) or CxsIsNonStaticMember(m) then
             begin
+              { a lambda that cannot reach this: the set's static members
+                only, and overload resolution decides (cmake
+                cmGeneratorExpressionNode.cxx's captureless `cmList::append
+                (list, b, e)`, a static template beside non-static ones:
+                "`this` is not captured by this lambda") }
+              if CxsInClosure and not CxsLambdaCanThis then Break;
               obj := CxsThisObj(CtNTok[callee]);
               Break;
             end;

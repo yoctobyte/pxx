@@ -207,6 +207,17 @@ begin
   CxlOuterThisInto(Result);
 end;
 
+{ can the closure being analysed reach the enclosing this: captured
+  (this or *this), or a default capture that would capture it. Not a
+  closure: True }
+function CxsLambdaCanThis: Boolean;
+var cls: Integer;
+begin
+  cls := CxlClosureOf(CxsFn);
+  Result := (cls < 0) or (CxlFind(cls, -2) >= 0) or (CxlFind(cls, -3) >= 0) or
+            ((cls < Length(CxlThisT)) and (CxlThisT[cls] >= 0));
+end;
+
 { the Itanium closure number: lambdas are counted per parameter signature
   within their context (the enclosing function), in source order: the
   first is UlvE_, the next UlvE0_ }
