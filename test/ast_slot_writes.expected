@@ -943,6 +943,7 @@ AN_COMMA Right PyMakeNone
 AN_COMMA Right PyMakeTruthy(PyMakeIdent(aSym))
 AN_COMMA Right Result
 AN_COMMA Right atRecv
+AN_COMMA Right body
 AN_COMMA Right callN
 AN_COMMA Right chMid
 AN_COMMA Right chSeq
@@ -1178,6 +1179,7 @@ AN_PAIR Left REnumField(baseNode, optRec, 'Some.0')
 AN_PAIR Left Result
 AN_PAIR Left WriteLit('true')
 AN_PAIR Left ZFieldNode(RMakeIdent(symIdx), '__val', elemTk)
+AN_PAIR Left a
 AN_PAIR Left arm
 AN_PAIR Left armN
 AN_PAIR Left armNode
@@ -1244,6 +1246,7 @@ AN_PAIR Right addrNode
 AN_PAIR Right argNode
 AN_PAIR Right arms[1]
 AN_PAIR Right atDflt
+AN_PAIR Right b
 AN_PAIR Right back
 AN_PAIR Right bodyN
 AN_PAIR Right bodyNode
@@ -1351,6 +1354,7 @@ AN_STR_FROM_CHAR Right icRd
 AN_SWITCH Left CPromoteChar(selNode)
 AN_SWITCH Right bodyNode
 AN_TERNARY Left ASTLeft[tern]
+AN_TERNARY Left CCondOf(c)
 AN_TERNARY Left CCondOf(left)
 AN_TERNARY Left CCondOf(lv)
 AN_TERNARY Left bfIsCall
@@ -1377,6 +1381,7 @@ AN_TERNARY Right dynFbPair
 AN_TERNARY Right flPair2
 AN_TERNARY Right flPairNode
 AN_TERNARY Right np
+AN_TERNARY Right p
 AN_TERNARY Right pair
 AN_TERNARY Right pairN
 AN_TERNARY Right pairNode

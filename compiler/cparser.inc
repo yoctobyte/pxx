@@ -2749,6 +2749,114 @@ begin
   if (FindProc(cur) >= 0) or (FindSym(cur) >= 0) then Result := cur;
 end;
 
+{ gcc's __builtin_isinf_sign, __builtin_isnormal and __builtin_fpclassify
+  (libstdc++'s std::isnormal and std::fpclassify; jsoncpp's json_value):
+  comparisons on the argument in a hidden double (CFloatTemp, evaluated
+  once). t != t only for a NaN; t - t == t - t only for a finite t;
+  subnormal is nonzero and inside (-MIN, MIN), MIN the smallest normal of
+  the argument's own type, since a float subnormal widens to a normal
+  double. -1 when name is none of them. }
+function CFpLit(bits: Int64): Integer;
+begin
+  Result := AllocNode(AN_FLOAT_LIT);
+  ASTIVal[Result] := bits; ASTTk[Result] := Ord(tyDouble);
+end;
+
+function CFpInt(v: Int64): Integer;
+begin
+  Result := AllocNode(AN_INT_LIT);
+  ASTIVal[Result] := v; ASTTk[Result] := Ord(tyInteger);
+end;
+
+function CFpTern(c, a, b: Integer): Integer;
+var p: Integer;
+begin
+  p := AllocNode(AN_PAIR);
+  ASTLeft[p] := a; ASTRight[p] := b;
+  Result := AllocNode(AN_TERNARY);
+  ASTLeft[Result] := CCondOf(c); ASTRight[Result] := p;
+  ASTTk[Result] := Ord(tyInteger);
+end;
+
+function CMakeFpClassBuiltin(const name: AnsiString; argHead: Integer): Integer;
+var x, sym, asn, nan, fin, zero, small, body, a, i: Integer; minBits: Int64;
+    cls: array[0..4] of Integer;
+begin
+  Result := -1;
+  if argHead < 0 then Exit;
+  if (name <> '__builtin_isinf_sign') and (name <> '__builtin_isnormal') and (name <> '__builtin_fpclassify') then Exit;
+  a := argHead;
+  if name = '__builtin_fpclassify' then
+  begin
+    for i := 0 to 4 do
+    begin
+      if a < 0 then Exit;
+      cls[i] := ASTLeft[a];
+      a := ASTRight[a];
+    end;
+    if a < 0 then Exit;
+  end;
+  x := ASTLeft[a];
+  if ASTTk[x] = Ord(tySingle) then minBits := Int64($3810000000000000)   { FLT_MIN }
+  else minBits := Int64($0010000000000000);                              { DBL_MIN }
+  asn := CFloatTemp(x, sym);
+  nan := CMakeBinop(Ord(tkNeq), CFloatRef(sym), CFloatRef(sym));
+  fin := CMakeBinop(Ord(tkEq), CMakeBinop(Ord(tkMinus), CFloatRef(sym), CFloatRef(sym)),
+                    CMakeBinop(Ord(tkMinus), CFloatRef(sym), CFloatRef(sym)));
+  zero := CMakeBinop(Ord(tkEq), CFloatRef(sym), CFloatZero);
+  small := CFpTern(CMakeBinop(Ord(tkLt), CFloatRef(sym), CFpLit(minBits)),
+                   CMakeBinop(Ord(tkGt), CFloatRef(sym), CFpLit(minBits or Int64($8000000000000000))),
+                   CFpInt(0));
+  if name = '__builtin_isinf_sign' then
+    body := CFpTern(nan, CFpInt(0), CFpTern(fin, CFpInt(0),
+              CFpTern(CMakeBinop(Ord(tkGt), CFloatRef(sym), CFloatZero), CFpInt(1), CFpInt(-1))))
+  else if name = '__builtin_isnormal' then
+    body := CFpTern(nan, CFpInt(0), CFpTern(fin, CFpTern(zero, CFpInt(0), CFpTern(small, CFpInt(0), CFpInt(1))), CFpInt(0)))
+  else
+    body := CFpTern(nan, cls[0], CFpTern(fin, CFpTern(zero, cls[4], CFpTern(small, cls[3], cls[2])), cls[1]));
+  Result := AllocNode(AN_COMMA);
+  ASTLeft[Result] := asn; ASTRight[Result] := body;
+  ASTTk[Result] := ASTTk[body];
+end;
+
+{ gcc's __builtin_nan ("n"), nanf, nanl: a quiet NaN whose payload is n
+  read as strtoull (n, 0, 0) would (empty = 0, 0x hex, leading 0 octal),
+  as a constant like __builtin_inf. libstdc++'s
+  numeric_limits<double>::quiet_NaN () is __builtin_nan (""), which
+  jsoncpp's json_reader.cpp reaches. A float NaN's payload sits where a
+  widened float NaN puts it (29 bits up). -1 when the argument is not a
+  string literal that reads as a number: gcc folds only those. }
+function CMakeNanBuiltin(const name: AnsiString; argHead: Integer): Integer;
+var s: AnsiString; i, base, dgt: Integer; v: QWord; bits: Int64;
+begin
+  Result := -1;
+  if (name <> '__builtin_nan') and (name <> '__builtin_nanf') and (name <> '__builtin_nanl') then Exit;
+  if (argHead < 0) or (ASTRight[argHead] >= 0) or (ASTKind[ASTLeft[argHead]] <> AN_STR_LIT) then Exit;
+  s := ConstStrLitValue(ASTLeft[argHead]);
+  v := 0;
+  i := 1;
+  base := 10;
+  if (Length(s) >= 2) and (s[1] = '0') and ((s[2] = 'x') or (s[2] = 'X')) then begin base := 16; i := 3; end
+  else if (Length(s) >= 1) and (s[1] = '0') then base := 8;
+  if (base = 16) and (i > Length(s)) then Exit;
+  while i <= Length(s) do
+  begin
+    if (s[i] >= '0') and (s[i] <= '9') then dgt := Ord(s[i]) - Ord('0')
+    else if (s[i] >= 'a') and (s[i] <= 'f') then dgt := Ord(s[i]) - Ord('a') + 10
+    else if (s[i] >= 'A') and (s[i] <= 'F') then dgt := Ord(s[i]) - Ord('A') + 10
+    else Exit;
+    if dgt >= base then Exit;
+    v := v * QWord(base) + QWord(dgt);
+    Inc(i);
+  end;
+  if name = '__builtin_nanf' then
+    bits := Int64($7FF8000000000000) or Int64((v and QWord($3FFFFF)) shl 29)
+  else
+    bits := Int64($7FF8000000000000) or Int64(v and QWord($7FFFFFFFFFFFF));
+  Result := AllocNode(AN_FLOAT_LIT);
+  ASTIVal[Result] := bits; ASTTk[Result] := Ord(tyDouble);
+end;
+
 function ParseCPrimary: Integer;
 var chooseCond: Int64; chooseA, chooseB: Integer;
     node, idx, procIdx, argHead, argTail, argNode, valNode, calleeNode: Integer;
@@ -3673,6 +3781,10 @@ begin
           is infinite or NaN, so isfinite is x - x == x - x and isinf is
           x == x and x - x != x - x. googletest's gtest-all.cc (std::isinf
           in FloatingPoint printing) stopped at the call. }
+        node := CMakeNanBuiltin(name, argHead);
+        if node >= 0 then begin Result := node; Exit; end;
+        node := CMakeFpClassBuiltin(name, argHead);
+        if node >= 0 then begin Result := node; Exit; end;
         if ((name = '__builtin_isinf') or (name = '__builtin_isfinite')) and (argHead >= 0) and
            (ASTRight[argHead] < 0) then
         begin
@@ -3760,7 +3872,9 @@ begin
           __builtin_huge_val (libstdc++'s numeric_limits<double>::infinity ()
           through the C++ frontend). So inf and huge_val, with their f and l
           forms, are handled here; each is the same +Inf, converted where it
-          is used. __builtin_nan{,f} is still not handled. }
+          is used. __builtin_nan and its f/l forms followed the same day
+          (jsoncpp's json_reader: numeric_limits<double>::quiet_NaN ());
+          see CMakeNanBuiltin. }
         if (name = '__builtin_inf') or (name = '__builtin_inff') or (name = '__builtin_infl') or
            (name = '__builtin_huge_val') or (name = '__builtin_huge_valf') or (name = '__builtin_huge_vall') then
         begin
