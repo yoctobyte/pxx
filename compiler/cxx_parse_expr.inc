@@ -897,9 +897,17 @@ begin
       if CpStartsType and not CpFunctionalCastAhead then
       begin
         CtNType2[n] := CpParseTypeId;
-        CpExpect(')');
-        Result := n;
-        Exit;
+        { `sizeof (ELF_Dyn ().d_un.d_val)` (cmake cmELF.cxx): `ELF_Dyn ()`
+          reads as a function type-id, and only what follows shows it
+          is an expression ([dcl.ambig.res]: a type-id when it can be one,
+          and it cannot here) }
+        if CpIs(')') then
+        begin
+          CpNext;
+          Result := n;
+          Exit;
+        end;
+        CtNType2[n] := -1;
       end;
       CpRestore(save);
     end;
