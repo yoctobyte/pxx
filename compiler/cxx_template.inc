@@ -3076,7 +3076,11 @@ begin
   c := CtDeclScoped(CtDKind[pat], -1, CtDName[pat], CtDTok[pat], cskClass);
   CtDScope[c] := CtDScope[tmpl];
   CtSParent[CtDInner[c]] := CtDScope[tmpl];
-  CtDFlags[c] := CtDFlags[pat] or cdfInstantiated;
+  { cdfNoLookup, as for a function template's instance above: once the
+    name index is rehashed (a big enough translation unit: <functional>)
+    the newest decl of a name in a scope wins, and `std::pair (a, b)` named
+    some pair<...> instance instead of the template (no viable constructor) }
+  CtDFlags[c] := CtDFlags[pat] or cdfInstantiated or cdfNoLookup;
   for i := 0 to CpExternInstN - 1 do
     if (CtTDecl[CpExternInst[i]] = tmpl) and
        ('class:' + CxtArgsKeyS(CxtFoldedArgs(CxtCompleteArgs(tmpl, CtTList[CpExternInst[i]]))) = key) then

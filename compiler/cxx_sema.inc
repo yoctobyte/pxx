@@ -3511,9 +3511,118 @@ begin
   Result := True;
 end;
 
-procedure CxsCast(n: Integer);
-var a, t, cls: Integer;
+{ ---- class template argument deduction ([over.match.class.deduct]) ----
+
+  `ArrayRef (p, n)`, `std::pair p (1, 2.0)`: a class template's name with no
+  template arguments, as the type of a functional cast or of a variable
+  with an initializer. Its explicit deduction guides
+  (`template <typename T> ArrayRef (const T *, size_t) -> ArrayRef<T>;`,
+  parsed as cdfGuide functions) are each wrapped in a function template and
+  resolved against the initializer's arguments as a call; the chosen
+  guide's return type is the class. Without it pxx took the bare name as a
+  scalar: "a scalar initialised from several values" in 7 LLVMSupport
+  units. Not yet: the implicit guides from the constructors (a class
+  template without explicit guides keeps the old path), and a braced
+  initializer (`std::vector v {1, 2}`, `std::array a {1, 2}`), which needs
+  them. }
+var
+  CxsGuideScanned: Integer = 0;          { CtDN when the guides were last collected }
+  CxsGuideOf, CxsGuideTm: array of Integer;   { guide wrapper template, and its class template }
+  CxsGuideN: Integer = 0;
+
+procedure CxsCollectGuides;
+var d, w: Integer;
 begin
+  d := CxsGuideScanned;
+  CxsGuideScanned := CtDN;
+  while d < CxsGuideScanned do
+  begin
+    if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfGuide) <> 0) and (CtDPattern[d] >= 0) and
+       (CtDTParams[d] >= 0) then
+    begin
+      w := CtDecl(cdkTemplate, -1, CtDName[d], CtDTok[d]);
+      CtDScope[w] := CtDScope[d];
+      CtDPattern[w] := d;
+      CtDTParams[w] := CtDTParams[d];
+      CtDFlags[w] := cdfNoLookup;
+      if CxsGuideN >= Length(CxsGuideOf) then
+      begin
+        SetLength(CxsGuideOf, CxsGuideN * 2 + 16);
+        SetLength(CxsGuideTm, CxsGuideN * 2 + 16);
+      end;
+      CxsGuideOf[CxsGuideN] := w;
+      CxsGuideTm[CxsGuideN] := CtDPattern[d];
+      Inc(CxsGuideN);
+    end;
+    Inc(d);
+  end;
+end;
+
+{ t (as written) a class template's name with no arguments? }
+function CxsIsCtadPlaceholder(t: Integer): Boolean;
+var u, tm: Integer;
+begin
+  Result := False;
+  if t < 0 then Exit;
+  u := CtUnqual(t);
+  if (u < 0) or (CtTKind[u] <> ctkSpecial) or (CtTList[u] >= 0) then Exit;
+  tm := CtTDecl[u];
+  Result := (tm >= 0) and (CtDKind[tm] = cdkTemplate) and (CtDPattern[tm] >= 0) and
+            ((CtDKind[CtDPattern[tm]] = cdkClass) or (CtDKind[CtDPattern[tm]] = cdkUnion));
+end;
+
+{ the class type deduced for placeholder t from argument nodes args
+  (analysed here), cv of t kept; -1 when no guide fits }
+function CxsCtadType(t, args: Integer): Integer;
+var tm, i, cands, nc, pick, r: Integer;
+begin
+  Result := -1;
+  if not CxsIsCtadPlaceholder(t) then Exit;
+  tm := CtTDecl[CtUnqual(t)];
+  CxsCollectGuides;
+  nc := 0;
+  for i := 0 to CxsGuideN - 1 do
+    if CxsGuideTm[i] = tm then Inc(nc);
+  if nc = 0 then Exit;
+  cands := CtList(nc);
+  nc := 0;
+  for i := 0 to CxsGuideN - 1 do
+    if CxsGuideTm[i] = tm then begin CtListSet(cands, nc, CxsGuideOf[i]); Inc(nc); end;
+  for i := 0 to CtListLen(args) - 1 do CxsExpr(CtListAt(args, i));
+  { the copy deduction candidate `X (X<T>) -> X<T>`: one argument that is
+    already a specialization of the template deduces its own type (`Ref r
+    = Ref (p, 2)` was Ref<Ref<double>>, through `Ref (const T &)`) }
+  if (CtListLen(args) = 1) and (CtNType[CtListAt(args, 0)] >= 0) then
+  begin
+    r := CxsClassOf(CtUnqual(CtNonRef(CtNType[CtListAt(args, 0)])));
+    if (r >= 0) and (CtDPattern[r] = tm) and (CtDTArgs[r] >= 0) then
+    begin
+      Result := CtTyCv(CtUnqual(CtNonRef(CtNType[CtListAt(args, 0)])), CtTCv[t]);
+      Exit;
+    end;
+  end;
+  pick := CxoResolve(cands, args, -1, -1, -1);
+  if (pick < 0) or (CtDType[pick] < 0) or (CtTKind[CtDType[pick]] <> ctkFunc) then Exit;
+  r := CxsResolveT(CtTSub[CtDType[pick]]);
+  if (r < 0) or not CxsIsClassT(CtUnqual(r)) then Exit;
+  Result := CtTyCv(CtUnqual(r), CtTCv[t]);
+end;
+
+procedure CxsCast(n: Integer);
+var a, t, cls, cl: Integer;
+begin
+  { T (args) / T {args} with T a class template's bare name: deduce it }
+  { (a braced T{...} is left alone: it needs the constructors' implicit
+    guides, initializer_list ones first) }
+  if (CtNIVal[n] = 5) and CxsIsCtadPlaceholder(CtNType[n]) and
+     not ((CtNKid[n] >= 0) and (CtNKind[CtNKid[n]] = cnkInitList)) then
+  begin
+    if CtNKid[n] >= 0 then cl := CxsKids(n)
+    else if CtNA[n] >= 0 then cl := CtListFrom([CtNA[n]], 1)
+    else cl := CtList(0);
+    t := CxsCtadType(CtNType[n], cl);
+    if t >= 0 then CtNType[n] := t;
+  end;
   CtNType[n] := CxsResolveT(CtNType[n]);
   a := CtNA[n];
   t := CtNType[n];
@@ -4541,10 +4650,21 @@ begin
 end;
 
 function CxsInitBody(d, st, i, tok: Integer): Integer;
-var t, cls, k, ns, tm: Integer;
+var t, cls, k, ns, tm, cl: Integer;
     lics: TCxoIcs;
 begin
   Result := i;
+  { `ArrayRef r (p, n);`, `std::pair q = {1, 2.0};`: a class template's
+    bare name, deduced from the initializer (CxsCtadType) }
+  if (i >= 0) and CxsIsCtadPlaceholder(CtDType[d]) and ((st = 2) or (CtNKind[i] <> cnkInitList)) then
+  begin
+    { `T x (a, b)` (st 2, the parenthesised list) or `T x = e`; a braced
+      list is left alone, as for T{...} above }
+    if st = 2 then cl := CxsKids(i)
+    else cl := CtListFrom([i], 1);
+    t := CxsCtadType(CtDType[d], cl);
+    if t >= 0 then CtDType[d] := t;
+  end;
   CtDType[d] := CxsResolveT(CtDType[d]);
   t := CtDType[d];
   { auto *p = e, auto **pp = e: the initializer's (pointer) type, the
