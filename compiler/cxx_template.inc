@@ -4392,11 +4392,33 @@ begin
   Result := better and not worse;
 end;
 
+{ does function template t's parameter list end in a function parameter
+  pack (`const Mods &... Ms`)? }
+function CxtHasTrailingPack(t: Integer): Boolean;
+var l: Integer;
+begin
+  Result := False;
+  if (t < 0) or (CxtFuncPatternType(t) < 0) then Exit;
+  l := CtTList[CxtFuncPatternType(t)];
+  if CtListLen(l) = 0 then Exit;
+  Result := CtTKind[CtListAt(l, CtListLen(l) - 1)] = ctkPack;
+end;
+
 function CxtMoreSpecialized(t1, t2, nArgs: Integer): Boolean;
 var a, b: Boolean;
 begin
   a := CxtAtLeastAsSpecialized(t1, t2, nArgs);
   b := CxtAtLeastAsSpecialized(t2, t1, nArgs);
-  if a and b then Result := CxtRefCvTiebreak(t1, t2, nArgs)
+  if a and b then
+  begin
+    Result := CxtRefCvTiebreak(t1, t2, nArgs);
+    { [temp.deduct.partial]/11: still tied, the one without a trailing
+      function parameter pack is more specialized. llvm cl::apply's
+      `apply (O *, const Mod &)` over `apply (O *, const Mod &, const
+      Mods &...)` with Mods empty was ambiguous (CommandLine.h:1317, every
+      cl::opt with one modifier) }
+    if not Result and not CxtRefCvTiebreak(t2, t1, nArgs) then
+      Result := CxtHasTrailingPack(t2) and not CxtHasTrailingPack(t1);
+  end
   else Result := a and not b;
 end;
