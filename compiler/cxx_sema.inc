@@ -2122,7 +2122,11 @@ begin
             gcc c-parser'''s `attr_state = {}`) }
           if (CtNKind[dn] = cnkInitList) and (CtNType[dn] < 0) then
           begin
-            CxsInitListTo(dn, CtUnqual(CtNonRef(CtDType[p])));
+            { the type resolved first: `std::string_view s = {}` on a
+              function only declared here names basic_string_view<char>
+              not yet instantiated, and no constructor was seen (cmake's
+              cmJoin(..., cm::string_view initial = {})) }
+            CxsInitListTo(dn, CtUnqual(CtNonRef(CxsResolveT(CtDType[p]))));
             CxsSetDone(dn);
           end
           else
