@@ -1385,6 +1385,22 @@ begin
     Exit;
   end;
   if d < 0 then begin CxsError(n, '`' + name + '` was not declared'); Exit; end;
+  { a member of a class template's pattern, named unqualified in a
+    probe while the pattern's parameters are bound to concrete arguments
+    (a member template's default `typename = decltype (conv<T> (get
+    ()))`, substituted under the instance's arguments): the instance's
+    member, whose types are known. The pattern's get () returned the
+    dependent typename R::type, and every such conversion failed }
+  if (CxtProbe > 0) and (q < 0) and (CtDScope[d] >= 0) and (CtSKind[CtDScope[d]] = cskClass) and
+     (CtSOwner[CtDScope[d]] >= 0) and ((CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkVar) or (CtDKind[d] = cdkTemplate)) then
+  begin
+    c := CxtBoundInstance(CtSOwner[CtDScope[d]]);
+    if (c >= 0) and (CtDInner[c] >= 0) then
+    begin
+      iq := CpLookupIn(CtDInner[c], name);
+      if iq >= 0 then d := iq;
+    end;
+  end;
   { a class, union or enum name used as a value: a variable, function or
     enumerator of the same name in the same scope hides it, whichever was
     declared first ([basic.scope.hiding]/2; gcc i386 x86-tune-costs.h

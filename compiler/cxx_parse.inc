@@ -1294,6 +1294,15 @@ begin
     if (d >= 0) and (CtDKind[d] = cdkTypedef) and (CtTKind[CtDType[d]] = ctkSpecial) and
        (CtTList[CtDType[d]] >= 0) then
       sc := CpSpecMemberScope(CpTemplateOf(CtTDecl[CtDType[d]]), CtTList[CtDType[d]], sc);
+    { a typedef naming a class outright (`S<int>::type::value`, type =
+      std::true_type, resolved to integral_constant<bool, true>): the
+      specialization before it no longer qualifies what follows. Kept,
+      sema looked value up in S<int>'s instance: not declared, for a
+      template with a defaulted parameter (libstdc++'s
+      __is_invocable_impl<R, Ret, false, __void_t<...>>::type) }
+    if (d >= 0) and (CtDKind[d] = cdkTypedef) and (CtDType[d] >= 0) and
+       (CtTKind[CtUnqual(CtDType[d])] = ctkClass) and not CtIsDependent(CtDType[d]) then
+      depTy := -1;
     Result := sc;
   end;
 end;

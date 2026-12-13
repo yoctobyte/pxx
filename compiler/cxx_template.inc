@@ -185,6 +185,28 @@ begin
     end;
 end;
 
+{ CxtBound for parameter decl p itself, not one at its depth and index
+  (another template's): -1 when p is not bound }
+function CxtBoundExact(p: Integer): Integer;
+var c, i, k, n, l: Integer;
+begin
+  Result := -1;
+  for c := CxtCtxN - 1 downto CxtCtxBase do
+    for i := 0 to CtListLen(CxtCtxParams[c]) - 1 do
+      if CtListAt(CxtCtxParams[c], i) = p then begin
+        if i < CtListLen(CxtCtxArgs[c]) then Result := CtListAt(CxtCtxArgs[c], i);
+        if ((CtDFlags[p] and cdfPack) <> 0) and (i = CtListLen(CxtCtxParams[c]) - 1) and
+           ((Result < 0) or (CtAKind[Result] <> 4)) and (CxtCtxArgs[c] >= 0) then begin
+          n := CtListLen(CxtCtxArgs[c]) - i;
+          if n < 0 then n := 0;
+          l := CtList(n);
+          for k := 0 to n - 1 do CtListSet(l, k, CtListAt(CxtCtxArgs[c], i + k));
+          Result := CtArg(4, l, -1, -1, 0);
+        end;
+        Exit;
+      end;
+end;
+
 { ---- substitution ---- }
 
 { ---- gcc's type-yielding trait builtins (ctkTrait) ---- }
@@ -2018,8 +2040,71 @@ begin
   end;
 end;
 
+{ the parameters of class pattern c: its template's (a primary's
+  pattern), or a partial specialization's own; -1 when c is no pattern }
+var CxtPartSpec, CxtPartDecl: array of Integer; CxtPartKey: array of AnsiString; CxtPartN: Integer = 0;
+
+function CxtPatternParams(c: Integer): Integer;
+var ts: Integer;
+begin
+  Result := -1;
+  if (c < 0) or ((CtDFlags[c] and cdfInstantiated) <> 0) then Exit;
+  ts := CtDScope[c];
+  if (ts < 0) or (CtSKind[ts] <> cskTemplate) then Exit;
+  if (CtSOwner[ts] >= 0) and (CtDPattern[CtSOwner[ts]] = c) then Result := CxtParams(CtSOwner[ts])
+  else if (CtSOwner[ts] < 0) and (CtDTParams[c] >= 0) then Result := CtDTParams[c];
+end;
+
+{ c, a class template's pattern (or a partial specialization) whose
+  parameters are all bound to concrete arguments in the current context:
+  c; else -1 }
+function CxtPatternBoundConcrete(c: Integer): Integer;
+var pl, i, a: Integer;
+begin
+  Result := -1;
+  pl := CxtPatternParams(c);
+  if CtListLen(pl) <= 0 then Exit;
+  for i := 0 to CtListLen(pl) - 1 do begin
+    a := CxtBoundExact(CtListAt(pl, i));
+    if a < 0 then Exit;
+    if (CtAKind[a] = 1) and CxtDependent(CtAType[a]) then Exit;
+    if (CtAKind[a] = 4) and CxtArgsDependent(CtAType[a]) then Exit;
+  end;
+  Result := c;
+end;
+
+{ the bound arguments of pattern c's parameters (CxtPatternBoundConcrete) }
+function CxtPatternBoundArgs(c: Integer): Integer;
+var pl, i: Integer;
+begin
+  pl := CxtPatternParams(c);
+  Result := CtList(CtListLen(pl));
+  for i := 0 to CtListLen(pl) - 1 do CtListSet(Result, i, CxtBoundExact(CtListAt(pl, i)));
+end;
+
+{ the instance of c's class template for the concrete arguments its
+  parameters are bound to now (CxtPatternBoundConcrete); -1 }
+function CxtBoundInstance(c: Integer): Integer;
+var pl, al, i: Integer; key: AnsiString;
+begin
+  Result := -1;
+  if CxtPatternBoundConcrete(c) < 0 then Exit;
+  { a partial specialization: the instance made from it with those
+    arguments, if there is one yet }
+  if CtSOwner[CtDScope[c]] < 0 then begin
+    key := CxtArgsKeyS(CxtFoldedArgs(CxtFlatArgs(CxtPatternBoundArgs(c))));
+    for i := 0 to CxtPartN - 1 do
+      if (CxtPartSpec[i] = c) and (CxtPartKey[i] = key) then begin Result := CxtPartDecl[i]; Exit; end;
+    Exit;
+  end;
+  pl := CxtParams(CtSOwner[CtDScope[c]]);
+  al := CtList(CtListLen(pl));
+  for i := 0 to CtListLen(pl) - 1 do CtListSet(al, i, CxtBoundExact(CtListAt(pl, i)));
+  Result := CxtInstantiateClass(CtSOwner[CtDScope[c]], al);
+end;
+
 function CxtDedFinish0(tmpl, params: Integer): Integer;
-var i, k, p, pl, pk, n, t: Integer;
+var i, k, p, pl, pk, n, t, pushed, oc: Integer;
     sP, sT, sPk, sE: array of Integer; sV: array of Int64; sH: array of Boolean;
 begin
   n := CxtDedN;
@@ -2045,17 +2130,41 @@ begin
     end else if CtDKind[p] = cdkTTypeParm then begin
       if (CxtDedType[i] < 0) and (CxtTypeDefault(p) >= 0) then begin
         { a default argument may name earlier parameters }
+        { a member template of a concrete class (a plain class, or an
+          instance, its arguments bound around the default's): the
+          default naming the class's members is substituted now, and a
+          substitution failure removes the candidate. Deferred, a
+          `typename = decltype (conv<T> (get ()))` never failed:
+          __is_invocable_impl::_S_test took any conversion, std::function
+          was constructible from a lambda of any arity, and cmake's
+          cmArgumentParser::Bind (name, lambda) was ambiguous }
+        pushed := 0;
+        oc := -1;
+        if (CtDScope[tmpl] >= 0) and (CtSKind[CtDScope[tmpl]] = cskClass) then oc := CtSOwner[CtDScope[tmpl]];
+        if (oc >= 0) and not ((((CtDFlags[oc] and cdfInstantiated) <> 0) and (CtDTArgs[oc] >= 0) and
+                               not CxtArgsDependent(CtDTArgs[oc])) or
+                              (((CtDFlags[oc] and cdfInstantiated) = 0) and (CtDTArgs[oc] < 0) and
+                               not CpNestedInPattern(oc) and
+                               not ((CtDScope[oc] >= 0) and (CtSKind[CtDScope[oc]] = cskTemplate)))) then oc := -1;
+        { the pattern's member, met while the pattern's own parameters
+          are bound to concrete arguments (an instance's member alias,
+          `using type = decltype (_S_test<_Ret, true> (1))`): those are
+          the class's arguments already }
+        if (oc < 0) and (CtDScope[tmpl] >= 0) and (CtSKind[CtDScope[tmpl]] = cskClass) then
+          oc := CxtBoundInstance(CtSOwner[CtDScope[tmpl]])
+        else if oc >= 0 then pushed := CxtPushEnclosing(CtDScope[tmpl]);
         CxtPushCtx(params, Result);
         { a namespace-scope template's only: a member template's default
           may name the enclosing class's members, looked up in the
           pattern (type_traits' __is_invocable_impl::_S_test's
           decltype(_S_conv<_Tp>(_S_get()))), and stays deferred }
         k := CxtDefaultArgs;
-        if (CtDScope[tmpl] >= 0) and ((CtSKind[CtDScope[tmpl]] = cskNamespace) or
+        if (CtDScope[tmpl] >= 0) and ((CtSKind[CtDScope[tmpl]] = cskNamespace) or (oc >= 0) or
            CxtMemberDefaultIsOwn(CxtTypeDefault(p))) then CxtDefaultArgs := Result;
         t := CxtSubstType(CxtTypeDefault(p));
         CxtDefaultArgs := k;
         CxtPopCtx;
+        while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
         CxtDedPut(n, sP, sT, sPk, sE, sV, sH);
         CxtDedType[i] := t; sT[i] := t;
       end;
@@ -3296,13 +3405,29 @@ begin
 end;
 
 function CxtInstantiateClass(tmpl, targs: Integer): Integer;
-var key: AnsiString; i, j, nb, bt, pat, c, m, nm, l, nl, b, spec, sargs, pushed, base: Integer; params: Integer; bases: array of Integer;
+var key: AnsiString; i, j, nb, bt, pat, c, m, nm, l, nl, b, spec, sargs, pushed, base, encP, encA: Integer; params: Integer; bases: array of Integer;
     failed: Boolean;
 begin
   targs := CxtCompleteArgs(tmpl, targs);
   { by structure: S<TT<false, true>> written and S<UT<false>> (an alias
     for it) are one instance }
   key := 'class:' + CxtArgsKeyS(CxtFoldedArgs(targs));   { flat, values folded (`true` is 1) }
+  { a member template of a class template's pattern (or partial
+    specialization), named while that pattern's parameters are bound to
+    concrete arguments (a member template default `enable_if_t<
+    _Callable<F>::value>` in std::function<R (Args...)>): one instance per
+    binding of the enclosing parameters too. Keyed by its own arguments
+    only, every std::function<...> shared the first one's _Callable<L>,
+    and a lambda was a viable argument for a std::function of any arity
+    (cmake's cmArgumentParser::Bind (name, lambda) was ambiguous) }
+  if (CtDScope[tmpl] >= 0) and (CtSKind[CtDScope[tmpl]] = cskClass) and (CtSOwner[CtDScope[tmpl]] >= 0) and
+     (CxtPatternBoundConcrete(CtSOwner[CtDScope[tmpl]]) >= 0) then
+  begin
+    encP := CxtPatternParams(CtSOwner[CtDScope[tmpl]]);
+    encA := CxtPatternBoundArgs(CtSOwner[CtDScope[tmpl]]);
+    key := key + '@' + CxtArgsKeyS(CxtFoldedArgs(encA));
+  end
+  else begin encP := -1; encA := -1; end;
   for i := 0 to CxtSpecN - 1 do
     if (CxtSpecTmpl[i] = tmpl) and (CxtSpecKey[i] = key) then begin Result := CxtSpecDecl[i]; Exit; end;
   spec := CxtChooseSpec(tmpl, targs, sargs);
@@ -3360,6 +3485,16 @@ begin
         Break;
       end;
   CtDPattern[c] := tmpl; CtDTArgs[c] := targs;
+  { a partial specialization's instance, found again by the arguments
+    its parameters were deduced as (CxtBoundInstance) }
+  if (spec >= 0) and (sargs >= 0) then begin
+    if CxtPartN >= Length(CxtPartSpec) then begin
+      SetLength(CxtPartSpec, CxtPartN * 2 + 16); SetLength(CxtPartKey, CxtPartN * 2 + 16);
+      SetLength(CxtPartDecl, CxtPartN * 2 + 16);
+    end;
+    CxtPartSpec[CxtPartN] := spec; CxtPartKey[CxtPartN] := CxtArgsKeyS(CxtFoldedArgs(CxtFlatArgs(sargs)));
+    CxtPartDecl[CxtPartN] := c; CxtPartN := CxtPartN + 1;
+  end;
   CtDAbiTags[c] := CtDAbiTags[pat];
   { memoize before the members: they may name the class itself }
   if CxtSpecN >= Length(CxtSpecTmpl) then begin
@@ -3384,6 +3519,8 @@ begin
   base := CxtCtxBase;
   CxtCtxBase := CxtCtxN;
   pushed := CxtPushEnclosing(CtDScope[tmpl]);
+  { the enclosing pattern's binding it is keyed by, in scope for it }
+  if encP >= 0 then begin CxtPushCtx(encP, encA); pushed := pushed + 1; end;
   if spec >= 0 then begin
     params := CtDTParams[spec]; CxtPushCtx(params, sargs);
   end else begin

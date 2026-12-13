@@ -901,6 +901,23 @@ begin
   else if e = '__is_base_of' then
     b := (t2 >= 0) and (d >= 0) and (CxrClass(t2) >= 0) and CxrIsBaseOf(d, CxrClass(t2))
   else if e = '__is_convertible' then b := (t2 >= 0) and CxrConvertible(t, t2)
+  { does T, a reference, bind to a temporary made from a U: from a prvalue
+    U, or from a U that is not reference-compatible (a conversion makes
+    the object). libstdc++ 15's __is_invocable_impl::_S_test has a
+    default bool _Dangle = __reference_converts_from_temporary(_Tp, _Res_t):
+    unevaluated, every _S_test (int) failed, std::is_invocable_r was false
+    and no std::function was constructible from a callable }
+  else if (e = '__reference_binds_to_temporary') or (e = '__reference_constructs_from_temporary') or
+          (e = '__reference_converts_from_temporary') then begin
+    b := False;
+    if (t2 >= 0) and CtIsRef(t) then begin
+      if not CtIsRef(t2) then b := CxrConvertible(t2, t)
+      else if (CxtTypeKeyS(CtUnqual(CtNonRef(t))) <> CxtTypeKeyS(CtUnqual(CtNonRef(t2)))) and
+              not ((CxrClass(CtNonRef(t)) >= 0) and (CxrClass(CtNonRef(t2)) >= 0) and
+                   CxrIsBaseOf(CxrClass(CtNonRef(t)), CxrClass(CtNonRef(t2)))) then
+        b := CxrConvertible(t2, t);
+    end;
+  end
   else if e = '__is_constructible' then b := CxrConstructible(t, CxrRest(types), 0)
   else if e = '__is_trivially_constructible' then b := CxrConstructible(t, CxrRest(types), 1)
   else if e = '__is_nothrow_constructible' then b := CxrConstructible(t, CxrRest(types), 2)
