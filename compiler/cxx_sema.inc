@@ -1315,6 +1315,30 @@ begin
     CtDType[d] := CtTyCv(CtUnqual(it), CtTCv[t]);
 end;
 
+{ a namespace-scope const (or constexpr) scalar named before the worklist
+  reached it: its initialization now, so a constant expression that reads
+  it (an array bound) evaluates an initializer sema has resolved. llvm
+  CrashRecoveryContext's `static const unsigned NumSignals =
+  std::size(Signals);`, the bound of PrevActions, which a function
+  analysed first uses: evaluated raw, the call took the wrong std::size
+  ("an unresolved name: value") and PrevActions was left sizeless and
+  unemitted }
+procedure CxsConstInitOnUse(d: Integer);
+var t, sScope, sFn, sThis, sCv: Integer;
+begin
+  if (CtDKind[d] <> cdkVar) or (CtDBody[d] < 0) or (CtDScope[d] < 0) then Exit;
+  if CtSKind[CtDScope[d]] <> cskNamespace then Exit;
+  t := CtDType[d];
+  if t < 0 then Exit;
+  if ((CtDFlags[d] and cdfConstexpr) = 0) and ((CtTCv[t] and CtCvConst) = 0) then Exit;
+  if CtTKind[CtUnqual(t)] <> ctkBuiltin then Exit;
+  if CxsIsTemplated(d) then Exit;
+  if (d < Length(CxsVarInitDone)) and CxsVarInitDone[d] then Exit;
+  sScope := CxsScope; sFn := CxsFn; sThis := CxsThisCls; sCv := CxsThisCv;
+  CxsVarInit(d);
+  CxsScope := sScope; CxsFn := sFn; CxsThisCls := sThis; CxsThisCv := sCv;
+end;
+
 procedure CxsName(n: Integer);
 var d, d0, q, c, iq: Integer; name: AnsiString;
 begin
@@ -1389,17 +1413,22 @@ begin
           type, a typedef of a specialization, instantiated on first use }
         CtDType[d] := CxsResolveT(CtDType[d]);
         CxsDeduceAutoOnUse(d);
+        CxsConstInitOnUse(d);
         { `T a[] = {...}` not analysed yet (a header's, analysed only when
           its use is drained): the bound from its initializer now, as
           CxsInit sets it, or `T (&)[N]` cannot deduce N (gcc c-lang.cc
           `{ c_objc_attribute_table }` to array_slice) }
-        if (CtDKind[d] = cdkVar) and (CtDType[d] >= 0) and (CtTKind[CtDType[d]] = ctkArray) and
-           (CtTN[CtDType[d]] < 0) and (CtDBody[d] >= 0) then
+        { a const one too (`static const int Signals[] = {...}`, its cv on the
+          array type): llvm CrashRecoveryContext's std::size (Signals) as
+          the bound of PrevActions, used by a function analysed first, left
+          the array sizeless and unemitted }
+        if (CtDKind[d] = cdkVar) and (CtDType[d] >= 0) and (CtTKind[CtUnqual(CtDType[d])] = ctkArray) and
+           (CtTN[CtUnqual(CtDType[d])] < 0) and (CtDBody[d] >= 0) then
         begin
           if CtNKind[CtDBody[d]] = cnkInitList then
-            CtDType[d] := CtTyCv(CtTyArray(CtTSub[CtDType[d]], CtKidCount(CtDBody[d])), CtTCv[CtDType[d]])
+            CtDType[d] := CtTyCv(CtTyArray(CtTSub[CtUnqual(CtDType[d])], CtKidCount(CtDBody[d])), CtTCv[CtDType[d]])
           else if CtNKind[CtDBody[d]] = cnkStrLit then
-            CtDType[d] := CtTyCv(CtTyArray(CtTSub[CtDType[d]], Length(CtNStr[CtDBody[d]]) + 1), CtTCv[CtDType[d]]);
+            CtDType[d] := CtTyCv(CtTyArray(CtTSub[CtUnqual(CtDType[d])], Length(CtNStr[CtDBody[d]]) + 1), CtTCv[CtDType[d]]);
         end;
         if CtIsRef(CtDType[d]) then CtNType[n] := CtTSub[CtDType[d]]
         else CtNType[n] := CtDType[d];

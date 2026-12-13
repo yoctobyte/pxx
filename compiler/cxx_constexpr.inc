@@ -31,6 +31,10 @@ var
   CxeEnvN: Integer = 0;
   CxeEnvDecl: array of Integer;
   CxeEnvVal: array of Int64;
+  { a reference parameter bound to an object whose value is not a
+    constant (std::size (Signals), Signals a static const array): bound,
+    but reading through it fails }
+  CxeEnvOpaque: array of Boolean;
   CxeSteps: Integer = 0;          { a bound on interpreted statements (no runaway loops) }
   CxeDepth: Integer = 0;          { call depth }
 
@@ -258,8 +262,9 @@ procedure CxeEnvPush(d: Integer; v: Int64);
 begin
   if CxeEnvN >= Length(CxeEnvDecl) then begin
     SetLength(CxeEnvDecl, CxeEnvN * 2 + 32); SetLength(CxeEnvVal, CxeEnvN * 2 + 32);
+    SetLength(CxeEnvOpaque, CxeEnvN * 2 + 32);
   end;
-  CxeEnvDecl[CxeEnvN] := d; CxeEnvVal[CxeEnvN] := v;
+  CxeEnvDecl[CxeEnvN] := d; CxeEnvVal[CxeEnvN] := v; CxeEnvOpaque[CxeEnvN] := False;
   CxeEnvN := CxeEnvN + 1;
 end;
 
@@ -533,6 +538,10 @@ begin
     Exit;
   end;
   k := CxeEnvFind(d);
+  if (k >= 0) and CxeEnvOpaque[k] then begin
+    Result := CxeFail('the object ' + CtDName[d] + ' refers to is not usable in a constant expression');
+    Exit;
+  end;
   if k >= 0 then begin v := CxeEnvVal[k]; Result := True; Exit; end;
   case CtDKind[d] of
     cdkEnumerator: Result := CxeEnumerator(d, v);
@@ -803,8 +812,25 @@ begin
   Result := True;
 end;
 
+{ does n name a variable (an argument a reference parameter can bind
+  without its value)? Resolved as CxeArgEntity does when sema has not
+  reached it yet (an array bound's initializer folded early) }
+function CxeNamesVar(n: Integer): Boolean;
+var d: Integer;
+begin
+  Result := False;
+  { through the implicit conversions sema wrapped the argument in (the
+    array bound to `const T (&)[N]`) }
+  while (n >= 0) and (CtNKind[n] = cnkCast) and (CtNIVal[n] = 6) and (CtNA[n] >= 0) do n := CtNA[n];
+  if (n < 0) or (CtNKind[n] <> cnkName) then Exit;
+  d := CtNDecl[n];
+  if (d < 0) and (CtNQual[n] = -1) then d := CpLookup(CtNStr[n]);
+  while (d >= 0) and (CtDKind[d] = cdkUsing) and (CtDTarget[d] >= 0) do d := CtDTarget[d];
+  Result := (d >= 0) and (CtDKind[d] = cdkVar);
+end;
+
 function CxeCall(n: Integer; var v: Int64): Boolean;
-var f, base, m, a, k, r, sc: Integer; args: array of Int64; ret: Int64;
+var f, base, m, a, k, r, sc: Integer; args: array of Int64; ret: Int64; opaque: array of Boolean;
 begin
   Result := False;
   f := CtNDecl[n];
@@ -840,8 +866,10 @@ begin
   { evaluate the arguments in the caller's frame }
   k := CtKidCount(n);
   SetLength(args, k + 1);
+  SetLength(opaque, k + 1);
   a := CtNKid[n]; k := 0;
   while a >= 0 do begin
+    opaque[k] := False;
     { an empty class argument (a tag: __call_is_nt's __invoke_other{})
       has no value to compute; only its type chose the overload }
     if (CtNType[a] >= 0) and CxeEmptyClass(CtUnqual(CtNonRef(CxtSubstType(CtNType[a]))), 0) then args[k] := 0
@@ -849,7 +877,18 @@ begin
       Inc(CxeStrOk);
       r := Ord(CxeEval(a, args[k]));
       Dec(CxeStrOk);
-      if r = 0 then Exit;
+      { an lvalue naming an object (an array, a variable): a reference
+        parameter can bind it without its value (llvm CrashRecoveryContext's
+        `static const unsigned NumSignals = std::size(Signals);`, which
+        stayed a runtime initializer and left PrevActions[NumSignals]
+        sizeless and unemitted). Whether the parameter is a reference is
+        known at binding }
+      if r = 0 then begin
+        if CxeNamesVar(a) then begin
+          args[k] := 0;
+          opaque[k] := True;
+        end else Exit;
+      end;
     end;
     k := k + 1; a := CtNNext[a];
   end;
@@ -860,7 +899,16 @@ begin
   r := 0;
   while m >= 0 do begin
     if CtDKind[m] = cdkParam then begin
-      if r < k then CxeEnvPush(m, CxeWrap(args[r], CtDType[m]))
+      if (r < k) and opaque[r] then begin
+        if (CtDType[m] < 0) or not (CtTKind[CtUnqual(CxtSubstType(CtDType[m]))] in [ctkLRef, ctkRRef]) then begin
+          CxeEnvN := base;
+          Result := CxeFail('the value of ' + CtDName[m] + '''s argument is not a constant');
+          Exit;
+        end;
+        CxeEnvPush(m, 0);
+        CxeEnvOpaque[CxeEnvN - 1] := True;
+      end
+      else if r < k then CxeEnvPush(m, CxeWrap(args[r], CtDType[m]))
       else if CtDBody[m] >= 0 then begin
         if not CxeEval(CtDBody[m], ret) then begin CxeEnvN := base; Exit; end;
         CxeEnvPush(m, CxeWrap(ret, CtDType[m]));
