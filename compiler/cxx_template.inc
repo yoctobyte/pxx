@@ -2640,7 +2640,19 @@ begin
     is_a_helper<cgraph_node *>::test (symtab_node *)`) is this specialization }
   if CtDKind[d] = cdkFunc then begin
     i := CxtExplicitSpecOfType(tmpl, CtDType[d], targs);
-    if i >= 0 then d := i;
+    if i >= 0 then begin
+      d := i;
+      { its written arguments carry no type for a value (`template <>
+        constexpr size_t CTLog2<1> ()`, llvm MathExtras.h): the symbol was
+        _ZN4llvm6CTLog2IL?1EEEmv. The completed arguments it matched
+        under are the same values, typed by their parameters }
+      if (CtDTArgs[d] >= 0) and (CtListLen(CtDTArgs[d]) = CtListLen(targs)) then begin
+        own := 0;
+        for pushed := 0 to CtListLen(targs) - 1 do
+          if (CtAKind[CtListAt(CtDTArgs[d], pushed)] = 2) and (CtAType[CtListAt(CtDTArgs[d], pushed)] < 0) then own := 1;
+        if own = 1 then CtDTArgs[d] := targs;
+      end;
+    end;
   end;
   if CxtSpecN >= Length(CxtSpecTmpl) then begin
     SetLength(CxtSpecTmpl, CxtSpecN * 2 + 16); SetLength(CxtSpecDecl, CxtSpecN * 2 + 16);
