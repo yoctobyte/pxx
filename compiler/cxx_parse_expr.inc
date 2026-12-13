@@ -716,7 +716,12 @@ begin
   end;
   { GCC's __atomic_* and __sync_* builtins too (libstdc++'s <atomic> and
     shared_ptr's lock policy): the C stage knows them }
-  if ((Copy(s, 1, 10) = '__builtin_') or (Copy(s, 1, 9) = '__atomic_') or (Copy(s, 1, 7) = '__sync_')) and
+  { ...unless the program declares the name: libstdc++'s
+    __gnu_cxx::__atomic_add_single (ext/atomicity.h, an inline function)
+    was called as a builtin and never emitted, "call to undeclared
+    function: __atomic_add_single" (cmake cmGeneratedFileStream.cxx) }
+  if ((Copy(s, 1, 10) = '__builtin_') or
+      (((Copy(s, 1, 9) = '__atomic_') or (Copy(s, 1, 7) = '__sync_')) and (CpLookup(s) < 0))) and
      (CpPeek(1) = '(') then
   begin
     n := CtNode(cnkBuiltinCall, CpP);
