@@ -141,6 +141,9 @@ end;
 var
   CSplitNames: array of AnsiString;
   CSplitNameCount: Integer;
+  { AST nodes a unary `*` returned unchanged: a function pointer's
+    dereference is the designator, which decays back (ParseCUnary) }
+  CDerefNoop: array of Boolean;
 
 function CIsSplitName(const name: AnsiString): Boolean;
 var k: Integer;
@@ -7286,6 +7289,10 @@ begin
         a load. bug-c-a-dereferenced-function-pointer-used-as-a-value-is-loaded }
       if CProgramMode and (CNodeProcSig(operand, fnDerefCallee) >= 0) then
       begin
+        { remembered, so a `&` over it is the pointer again (`&*fp` is fp,
+          C11 6.5.3.2p3), not the address of the variable fp }
+        if operand >= Length(CDerefNoop) then SetLength(CDerefNoop, operand * 2 + 1024);
+        CDerefNoop[operand] := True;
         Result := operand;
         Exit;
       end;
@@ -7335,6 +7342,16 @@ begin
         (an lvalue) still takes the normal address-of path. }
       if (ASTKind[operand] = AN_CALL) and
          (IntToTypeKind(ASTTk[operand]) = tyPointer) then
+      begin
+        Result := operand;
+        Exit;
+      end;
+      { `&*fp` on a function pointer: the dereference was a no-op, and the
+        address of the function it designates is fp's value. It took the
+        address of the variable fp: libstdc++'s std::forward<void(&)(int)>
+        lowers to `*(void (*)(int))&((*__t))`, so std::thread and
+        std::__invoke (w, 9) called a stack address }
+      if (operand < Length(CDerefNoop)) and CDerefNoop[operand] then
       begin
         Result := operand;
         Exit;

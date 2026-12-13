@@ -1332,7 +1332,11 @@ begin
     begin
       save := CpP;
       sc := CpParseQualifier(dep);
-      Result := CpIsIdent and ((sc = -2) or CpDeclIsType(CpLookupIn(sc, CpTok)));
+      { a tag a function of the same name hides is no type here either:
+        leveldb's `::stat(filename.c_str(), &file_stat)` beside `struct
+        ::stat file_stat;` was a functional cast to struct stat }
+      Result := CpIsIdent and ((sc = -2) or (CpDeclIsType(CpLookupIn(sc, CpTok)) and
+                not CpTagHidden(CpLookupIn(sc, CpTok))));
       CpRestore(save);
     end;
     Exit;
@@ -1341,7 +1345,7 @@ begin
   if (s = 'void') or (s = 'bool') or (s = 'char') or (s = 'short') or (s = 'int') or
      (s = 'long') or (s = 'float') or (s = 'double') or (s = 'signed') or (s = 'unsigned') or
      (s = 'wchar_t') or (s = 'char16_t') or (s = 'char32_t') or (s = 'char8_t') or
-     (s = '__int128') or (s = 'auto') or (s = 'const') or (s = 'volatile') or
+     (s = '__int128') or (s = '__int128_t') or (s = '__uint128_t') or (s = 'auto') or (s = 'const') or (s = 'volatile') or
      (s = 'class') or (s = 'struct') or (s = 'union') or (s = 'enum') or (s = 'typename') or
      (s = 'decltype') or (s = '__decltype') or (s = '__typeof__') or (s = '__typeof') or (s = 'typeof') or
      (s = 'static') or (s = 'extern') or (s = 'inline') or (s = 'constexpr') or
@@ -1370,7 +1374,7 @@ begin
                   (CpPeek(1) <> 'bitand') and (CpPeek(1) <> 'bitor') and (CpPeek(1) <> 'xor') and
                   (CpPeek(1) <> 'and_eq') and (CpPeek(1) <> 'or_eq') and (CpPeek(1) <> 'xor_eq') and
                   (CpPeek(1) <> 'not_eq')
-      else Result := CpDeclIsType(CpLookupIn(sc, CpTok));
+      else Result := CpDeclIsType(CpLookupIn(sc, CpTok)) and not CpTagHidden(CpLookupIn(sc, CpTok));
       { a template-id that is itself a type: X<int> x; }
     end
     else if CpP = save then
@@ -1823,6 +1827,9 @@ begin
       else sp.Ty := CtTyTrait('__builtin_va_list', -1);   { sema gives it the target's va_list layout }
     end
     else if (s = '__int128') or (s = '__int128_t') then Inc(sp.nInt128)
+    { gcc's predeclared unsigned name (googletest 1.15's
+      PrintTo(__uint128_t v, ...)) }
+    else if s = '__uint128_t' then begin Inc(sp.nInt128); Inc(sp.nUnsigned); end
     else if s = '__float128' then begin sp.Ty := CtTBuiltin[ctbFloat128]; end
     else if (s = '_Complex') or (s = '__complex__') then Inc(sp.nComplex)
     else if (s = 'auto') and (sp.Ty < 0) then Inc(sp.nAuto)

@@ -562,7 +562,7 @@ end;
 
 procedure CpParseFuncBody(d: Integer);
 var saveLast,
-    saveScope, body, inits, lastI, mi, last, tryN, h: Integer; s: AnsiString;
+    saveScope, body, inits, lastI, mi, last, tryN, h, ms: Integer; s: AnsiString;
 begin
   saveScope := CpScope;
   saveLast := CpLastDecl;
@@ -588,11 +588,16 @@ begin
       if CpIsIdent and ((CpPeek(1) = '(') or (CpPeek(1) = '{')) then h := CpLookup(CpTok);
       { `FlatTuple::FlatTupleBase (...)`: a base's injected class name
         through the class's own (googletest's FlatTuple) }
+      { (a constructor template's scope is its template's: the class is
+        the one above, googletest 1.15's `template <typename... Args>
+        explicit FlatTuple(FlatTupleConstructTag, Args&&...)`) }
+      ms := CtDScope[d];
+      if (ms >= 0) and (CtSKind[ms] = cskTemplate) then ms := CtSParent[ms];
       if (h < 0) and CpIsIdent and (CpPeek(1) = '::') and (CpPeekKind(2) = CpPeekKind(0)) and
-         ((CpPeek(3) = '(') or (CpPeek(3) = '{')) and (CtDScope[d] >= 0) and (CtSOwner[CtDScope[d]] >= 0) then
+         ((CpPeek(3) = '(') or (CpPeek(3) = '{')) and (ms >= 0) and (CtSKind[ms] = cskClass) and (CtSOwner[ms] >= 0) then
       begin
         h := CpLookup(CpPeek(2));
-        if (h >= 0) and (CtDKind[h] = cdkTemplate) then h := CpBaseOfTemplate(CtSOwner[CtDScope[d]], CpTemplateOf(h))
+        if (h >= 0) and (CtDKind[h] = cdkTemplate) then h := CpBaseOfTemplate(CtSOwner[ms], CpTemplateOf(h))
         else h := -1;
         if h >= 0 then
         begin
@@ -1007,6 +1012,40 @@ begin
   CpAccess := saveAccess;
 end;
 
+{ a partial specialization defined after it was only declared (libstdc++
+  15's bits/atomic_base.h `template<typename _Tp> struct atomic<_Tp*>;`,
+  defined in <atomic>): the declaration leaves the chain, so matching
+  finds the definition. It found the empty declaration first, and every
+  std::atomic<T*> was an unresolved type (`int`, member access on a
+  non-class). Same written arguments, parameter names included. }
+procedure CpUnchainDeclaredSpec(tm, args: Integer);
+var c, prev, sa, i: Integer; ok: Boolean;
+begin
+  if (tm < 0) or (args < 0) then Exit;
+  prev := -1;
+  c := CtDSpecFirst[tm];
+  while c >= 0 do
+  begin
+    sa := CtDTArgs[c];
+    ok := ((CtDKind[c] = cdkClass) or (CtDKind[c] = cdkUnion)) and ((CtDFlags[c] and cdfDefined) = 0) and
+          (sa >= 0) and (CtListLen(sa) = CtListLen(args)) and (CtDTParams[c] >= 0) and (CtListLen(CtDTParams[c]) > 0);
+    i := 0;
+    while ok and (i < CtListLen(args)) do
+    begin
+      if (CtAKind[CtListAt(sa, i)] <> 1) or (CtAKind[CtListAt(args, i)] <> 1) or
+         (CtTypeStr(CtAType[CtListAt(sa, i)]) <> CtTypeStr(CtAType[CtListAt(args, i)])) then ok := False;
+      Inc(i);
+    end;
+    if ok then
+    begin
+      if prev < 0 then CtDSpecFirst[tm] := CtDSpecNext[c] else CtDSpecNext[prev] := CtDSpecNext[c];
+      Exit;
+    end;
+    prev := c;
+    c := CtDSpecNext[c];
+  end;
+end;
+
 function CpParseClassSpec(var sp: TCpSpec): Integer;
 var isFinal, saveQ: Boolean; tm, save: Integer;
     key, name, tags: AnsiString; sc, dep, d, k, tok, args, prim, kind: Integer; isDef: Boolean; flags: Int64;
@@ -1095,6 +1134,7 @@ begin
     CtDFlags[d] := CtDFlags[d] or flags;
     CtDPattern[d] := prim;
     CtDTArgs[d] := args;
+    if isDef then CpUnchainDeclaredSpec(prim, args);
     CpChainSpec(prim, d);
     { `struct Outer::Inner<int> { ... }`: members of Outer are visible,
       then the template header }
@@ -1131,8 +1171,9 @@ begin
         defined (gcc genautomata.cc `struct description;`, `static struct
         description *description;`, then the definition): the definition
         completes the hidden class; a second class left the variable'''s type
-        incomplete }
-      if (d >= 0) and (sc < 0) and ((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkFunc)) then
+        incomplete. Qualified too: leveldb's `struct ::stat file_stat;` found
+        the function ::stat and declared a second, empty struct stat }
+      if (d >= 0) and ((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkFunc)) then
       begin
         k := CtDShadow[d];
         while (k >= 0) and not ((CtDKind[k] = cdkClass) or (CtDKind[k] = cdkUnion)) do k := CtDShadow[k];

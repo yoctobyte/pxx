@@ -3365,6 +3365,10 @@ begin
       a := CtListAt(CtNTArgs[n], k);
       if (Result < 0) and (CtAKind[a] = 1) and (CtAType[a] >= 0) and (CtTKind[CtAType[a]] <> ctkPack) then
         Result := CxtTypePackLen(CtAType[a]);
+      { a value argument naming a value pack: std::thread's _Invoker,
+        `std::__invoke(std::get<_Ind>(std::move(_M_t))...)` }
+      if (Result < 0) and (CtAKind[a] = 2) and (CtANode[a] >= 0) then
+        Result := CxiNodePackLen(CtANode[a]);
     end;
   if Result < 0 then Result := CxiNodePackLen(CtNA[n]);
   if Result < 0 then Result := CxiNodePackLen(CtNB[n]);

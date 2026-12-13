@@ -843,6 +843,65 @@ begin
   end;
 end;
 
+{ can braced list n initialize class c through one of its constructors?
+  Only a list no constructor can take is refused: c's own constructors
+  (not templates, not taking an initializer_list, none inherited) are
+  all looked at, and an element that is itself a list is taken to fit.
+  A class without them (an aggregate, an instance not made yet) fits.
+  std::set<std::pair<int, int>>::insert({1, 2}) was ambiguous with
+  insert(node_type&&): node_type's (pointer, allocator) constructor was
+  taken to fit {1, 2}. }
+function CxoListFitsCtor(n, c: Integer): Boolean;
+var d, k, cnt, np, i, pt, any: Integer; ok: Boolean; tmp: TCxoIcs;
+begin
+  Result := True;
+  if (c < 0) or (CtDInner[c] < 0) then Exit;
+  cnt := 0;
+  k := CtNKid[n];
+  while k >= 0 do begin Inc(cnt); k := CtNNext[k]; end;
+  any := 0;
+  d := CtSFirst[CtDInner[c]];
+  while d >= 0 do
+  begin
+    if CtDKind[d] = cdkUsing then Exit;
+    if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) then
+    begin
+      { a constructor template, through an instance's member template too
+        (std::pair<int, int>'s pair(const _T1&, const _T2&) with its
+        enable_if default): not checked here }
+      k := CtDPattern[d];
+      if (CtDKind[k] = cdkTemplate) and (CtDPattern[k] >= 0) then k := CtDPattern[k];
+      if (CtDKind[k] = cdkFunc) and ((CtDFlags[k] and cdfCtor) <> 0) then Exit;
+    end;
+    if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfCtor) <> 0) and (CtDType[d] >= 0) then
+    begin
+      Inc(any);
+      np := CtListLen(CxoParams(d));
+      for i := 0 to np - 1 do
+      begin
+        pt := CtUnqual(CtNonRef(CtListAt(CxoParams(d), i)));
+        if (pt >= 0) and (CtTKind[pt] = ctkClass) and (CtDName[CtTDecl[pt]] = 'initializer_list') then Exit;
+      end;
+      ok := (cnt <= np) and (cnt >= CxoRequired(d));
+      k := CtNKid[n];
+      i := 0;
+      while ok and (k >= 0) do
+      begin
+        if (CtNKind[k] <> cnkInitList) and (CtNType[k] >= 0) then
+        begin
+          CxoIcs(CtNType[k], CtNCat[k], k, CtListAt(CxoParams(d), i), True, tmp);
+          if tmp.Kind = cxcNone then ok := False;
+        end;
+        Inc(i);
+        k := CtNNext[k];
+      end;
+      if ok then Exit;
+    end;
+    d := CtDNextInScope[d];
+  end;
+  Result := any = 0;
+end;
+
 function CxoListIcs0(n, pt: Integer; var s: TCxoIcs): Boolean;
 var t, c, e, k, cnt: Integer; tmp: TCxoIcs;
 begin
@@ -870,7 +929,10 @@ begin
       s.Rank := cxrExact;
     end
     else
+    begin
+      if not CxoListFitsCtor(n, c) then Exit;
       s.Kind := cxcUser;
+    end;
     Result := True;
     Exit;
   end;
