@@ -2827,7 +2827,17 @@ begin
     if l = 0 then cls := CxsClassOf(CtUnqual(CtNType[a]))
     else if b >= 0 then cls := CxsClassOf(CtUnqual(CtNType[b]))
     else cls := -1;
-    if cls < 0 then Continue;
+    { an enumeration's innermost enclosing namespace too
+      ([basic.lookup.argdep]/2): `std::ios::in | std::ios::binary` from
+      outside std is std::operator|(_Ios_Openmode, _Ios_Openmode), an
+      openmode, not the built-in | (an int no ifstream constructor takes:
+      cmake's cmsys::ifstream fin(path, std::ios::in | std::ios::binary)) }
+    if cls < 0 then
+    begin
+      if l = 0 then i := CtUnqual(CtNType[a]) else if b >= 0 then i := CtUnqual(CtNType[b]) else i := -1;
+      if (i >= 0) and (CtTKind[i] = ctkEnum) and (CtTDecl[i] >= 0) then AddClassNs(CtTDecl[i], 0);
+      Continue;
+    end;
     d := CtLookupHere(CtDScope[cls], 'operator' + op);
     if d >= 0 then AddSet(CxsOverloadSet(d));
     AddClassNs(cls, 0);
