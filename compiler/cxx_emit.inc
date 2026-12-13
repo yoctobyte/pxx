@@ -1973,12 +1973,59 @@ begin
 end;
 
 function CxgNewExpr(n: Integer): AnsiString;
-var t, elem, cls, k: Integer; p, sz, q, c: AnsiString; cookie: Boolean;
+var t, elem, cls, k, i: Integer; p, sz, q, c: AnsiString; cookie: Boolean; cv: Int64;
 begin
   t := CtNType2[n];
   elem := CtTSub[CtNType[n]];
   CxgNeedType(elem, True);
   cls := CxsClassOf(CtUnqual(elem));
+  { new T[n]{a, b}: CxsNew made the list's items the elements'
+    initializations; the elements past them are value-initialized }
+  if ((CtNA[n] >= 0) or (CtTKind[t] = ctkArray)) and (CtNKid[n] >= 0) and
+     (CtNKind[CtNKid[n]] = cnkInitList) then
+  begin
+    cookie := (cls >= 0) and CxgNeedsDtor(cls, 0);
+    q := CxgNewTemp(CtTyBuiltin(ctbULong));
+    p := CxgNewTemp(CtNType[n]);
+    if CtNA[n] >= 0 then c := CxgExpr(CtNA[n]) else c := CtIntS(CtTN[t]);
+    Result := '(' + q + ' = (unsigned long)(' + c + '), ';
+    sz := q + ' * sizeof(' + CxgDeclarator(elem, '') + ')';
+    if cookie then
+      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')((char *)_Znam(' + sz + ' + 8) + 8), ' +
+                '((unsigned long *)' + p + ')[-1] = ' + q + ', '
+    else
+      Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')_Znam(' + sz + '), ';
+    i := 0;
+    k := CtNKid[CtNKid[n]];
+    while k >= 0 do
+    begin
+      if CtNKind[k] = cnkConstruct then
+        Result := Result + CxgConstructInto(k, '(' + p + ' + ' + CtIntS(i) + ')') + ', '
+      else
+        Result := Result + '(' + p + ')[' + CtIntS(i) + '] = ' + CxgExpr(k) + ', ';
+      Inc(i);
+      k := CtNNext[k];
+    end;
+    { a constant count the list fills leaves nothing to value-initialize
+      (and APFloat has no default constructor to do it with) }
+    if CtNA[n] >= 0 then
+    begin
+      if not CxeEval(CtNA[n], cv) then cv := High(Int64);
+    end
+    else cv := CtTN[t];
+    if cv <= i then
+    begin
+      Result := Result + p + ')';
+      Exit;
+    end;
+    if (cls < 0) or CxgValueInitZeroes(cls) or not CxgNeedsCtor(cls, 0) then
+      Result := Result + '(' + q + ' > ' + CtIntS(i) + ' ? (void)__builtin_memset(' + p + ' + ' + CtIntS(i) +
+                ', 0, (' + q + ' - ' + CtIntS(i) + ') * sizeof(' + CxgDeclarator(elem, '') + ')) : (void)0), ';
+    if (cls >= 0) and CxgNeedsCtor(cls, 0) then
+      Result := Result + CxgArrCtor(cls) + '(' + p + ', ' + CtIntS(i) + ', ' + q + '), ';
+    Result := Result + p + ')';
+    Exit;
+  end;
   if (cls >= 0) and ((CtNA[n] >= 0) or (CtTKind[t] = ctkArray)) and
      (CxgNeedsCtor(cls, 0) or CxgNeedsDtor(cls, 0)) then
   begin

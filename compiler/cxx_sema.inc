@@ -4415,7 +4415,7 @@ begin
 end;
 
 procedure CxsNew(n: Integer);
-var t, cls, k, c: Integer;
+var t, cls, k, c, el, ecls, lst, last, nx: Integer;
 begin
   CtNType2[n] := CxsResolveT(CtNType2[n]);
   CtNType[n] := CxsResolveT(CtNType[n]);
@@ -4461,6 +4461,49 @@ begin
   begin
     CtNKid[n] := -1;
     CtNIVal[n] := (CtNIVal[n] and not 2) or 1;
+  end;
+  { new T[n]{a, b}: each element is copy-initialized from its item, the
+    rest value-initialized ([expr.new]/18, [dcl.init.aggr]/5). The list
+    stays the new's one kid, its items now the elements' constructions or
+    conversions, for CxgNewExpr (llvm APFloat.cpp's
+    `new APFloat[2]{APFloat(semIEEEdouble), APFloat(semIEEEdouble)}`) }
+  if ((CtNIVal[n] and 2) <> 0) and ((CtNA[n] >= 0) or (CtTKind[CtUnqual(t)] = ctkArray)) and
+     (CtNKid[n] >= 0) and (CtNKind[CtNKid[n]] = cnkInitList) and (CtNKid[CtNKid[n]] >= 0) and
+     (CtNNext[CtNKid[n]] < 0) then
+  begin
+    if CtNA[n] >= 0 then el := t else el := CtTSub[CtUnqual(t)];
+    ecls := CxsClassOf(CtUnqual(el));
+    if CtNList[n] >= 0 then begin
+      k := CtNKid[CtNList[n]];
+      while k >= 0 do begin CxsExpr(k); k := CtNNext[k]; end;
+    end;
+    lst := CtNKid[n];
+    k := CtNKid[lst];
+    last := -1;
+    while k >= 0 do
+    begin
+      nx := CtNNext[k];
+      CtNNext[k] := -1;
+      if ecls >= 0 then
+      begin
+        if CtNKind[k] <> cnkInitList then CxsExpr(k);
+        c := CxsConstructNode(CtNTok[k], ecls, CtListFrom([k], 1), False);
+      end
+      else
+      begin
+        if CtNKind[k] = cnkInitList then CxsInitListTo(k, CtUnqual(el))
+        else begin CxsExpr(k); CxsConvert(k, el); end;
+        c := k;
+      end;
+      CtNNext[c] := -1;
+      if last < 0 then CtNKid[lst] := c else CtNNext[last] := c;
+      last := c;
+      k := nx;
+    end;
+    CxsSetDone(lst);
+    if CtNA[n] >= 0 then CtNType[n] := CtTyPtr(t) else CtNType[n] := CtTyPtr(CtTSub[CtUnqual(t)]);
+    CtNCat[n] := ccPrvalue;
+    Exit;
   end;
   k := CtNKid[n];
   while k >= 0 do begin CxsExpr(k); k := CtNNext[k]; end;
