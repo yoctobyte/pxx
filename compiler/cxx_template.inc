@@ -41,6 +41,10 @@ type
   TCxtResolve = function(t: Integer): Integer;
 
 var
+  { class instances whose members are being cloned (CxtInstantiateClass):
+    not laid out until complete (CxbClass) }
+  CxtCloningCls: array of Integer;
+  CxtCloningN: Integer = 0;
   CxtWhy: AnsiString = '';
   CxtPackIdx: Integer = -1;   { >= 0: substituting element CxtPackIdx of a pack expansion }
   { a substitution met something ill-formed (a member type that does not
@@ -2753,8 +2757,10 @@ end;
   anything else shares the pattern's inner scope (a member function's
   parameters, until its body is instantiated). }
 procedure CxtCloneMembers(src, dst: Integer);
-var m, nm, l, nl, i, b, e, a, au: Integer; failed: Boolean; mname: AnsiString; bw: Int64;
+var m, nm, l, nl, i, b, e, a, au, dn: Integer; failed: Boolean; mname: AnsiString; bw: Int64;
+    dSrc, dDst: array of Integer;
 begin
+  dn := 0;
   m := CtSFirst[src];
   while m >= 0 do begin
     { the unnamed field of an anonymous union or struct (`__anon_<u>`,
@@ -2840,17 +2846,15 @@ begin
     end;
     if ((CtDKind[m] = cdkClass) or (CtDKind[m] = cdkUnion)) and (CtDInner[m] >= 0) and
        ((CtDFlags[m] and cdfClosure) = 0) then begin
+      { its bases and members once every member of dst is declared: a
+        nested class declared before a sibling it uses (`struct data;`,
+        then `union json_value`, then data's definition holding a
+        json_value: nlohmann/json's basic_json) had that member typed as
+        the pattern's sibling, and `m_data.m_value = v` had no viable
+        operator= }
       CtDInner[nm] := CtScope(cskClass, dst, nm);
-      l := CtDBases[m];
-      if l >= 0 then begin
-        nl := CtList(CtListLen(l));
-        for i := 0 to CtListLen(l) - 1 do begin
-          b := CtListAt(l, i);
-          CtListSet(nl, i, CtBase(CxtSubstType(CtBType[b]), CtBAccess[b], CtBVirtual[b]));
-        end;
-        CtDBases[nm] := nl;
-      end;
-      CxtCloneMembers(CtDInner[m], CtDInner[nm]);
+      if dn >= Length(dSrc) then begin SetLength(dSrc, dn + 8); SetLength(dDst, dn + 8); end;
+      dSrc[dn] := m; dDst[dn] := nm; dn := dn + 1;
     end else if (CtDKind[m] = cdkEnum) and ((CtDFlags[m] and cdfScopedEnum) <> 0) and (CtDInner[m] >= 0) then begin
       { a scoped enum's enumerators: of the instance's enum, so
         X<int>::Values::One converts to a parameter of type Values }
@@ -2859,6 +2863,19 @@ begin
     end else
       CtDInner[nm] := CtDInner[m];  { parameters and defaults, until the body is instantiated }
     m := CtDNextInScope[m];
+  end;
+  for e := 0 to dn - 1 do begin
+    m := dSrc[e]; nm := dDst[e];
+    l := CtDBases[m];
+    if l >= 0 then begin
+      nl := CtList(CtListLen(l));
+      for i := 0 to CtListLen(l) - 1 do begin
+        b := CtListAt(l, i);
+        CtListSet(nl, i, CtBase(CxtSubstType(CtBType[b]), CtBAccess[b], CtBVirtual[b]));
+      end;
+      CtDBases[nm] := nl;
+    end;
+    CxtCloneMembers(CtDInner[m], CtDInner[nm]);
   end;
 end;
 
@@ -3077,7 +3094,10 @@ begin
     for i := 0 to nb - 1 do CtListSet(nl, i, bases[i]);
     CtDBases[c] := nl;
   end;
+  if CxtCloningN >= Length(CxtCloningCls) then SetLength(CxtCloningCls, CxtCloningN + 16);
+  CxtCloningCls[CxtCloningN] := c; CxtCloningN := CxtCloningN + 1;
   if CtDInner[pat] >= 0 then CxtCloneMembers(CtDInner[pat], CtDInner[c]);
+  CxtCloningN := CxtCloningN - 1;
   if CtDInner[pat] >= 0 then CxtInstFriends(pat, c);
   CxtPopCtx;
   while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
@@ -3770,9 +3790,15 @@ begin
     if (q >= 0) and (CtDInner[q] >= 0) then CtNQual[r] := CtDInner[q];
   end;
   { a dependent qualifier that substitution made a class or an enum
-    (nt<T>::d with T = int): the name is looked up in it }
+    (nt<T>::d with T = int): the name is looked up in it. A class
+    template's specialization too, as its instance: S::f (1) with S =
+    t0<int> stayed unresolved, so decltype (S::f (1)) in an alias template
+    was never a type (nlohmann/json's is_detected<to_json_function,
+    adl_serializer<T>, ...> was false, and `json j = 5;` had no viable
+    constructor) }
   if (CtNQual[r] = -2) and (CtNType2[r] >= 0) and not CxtDependent(CtNType2[r]) then begin
     q := CtUnqual(CtNType2[r]);
+    if (CtTKind[q] = ctkSpecial) and (CxtClassOf(q) >= 0) then q := CtTyClass(CxtClassOf(q));
     if ((CtTKind[q] = ctkClass) or (CtTKind[q] = ctkEnum)) and (CtDInner[CtTDecl[q]] >= 0) then
       CtNQual[r] := CtDInner[CtTDecl[q]];
   end;

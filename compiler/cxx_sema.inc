@@ -1235,6 +1235,40 @@ begin
   if c > m then Result := CtListFrom(items, c);
 end;
 
+{ a namespace-scope or static member `auto` variable named before sema
+  analysed it (in a template's SFINAE probe, a trailing return type):
+  its type from the initializer now, the initialization itself left to
+  CxsVarInit. nlohmann/json's `inline constexpr const auto &to_json =
+  detail::static_const<detail::to_json_fn>::value;` stayed `auto const &`
+  in adl_serializer's `decltype (::nlohmann::to_json (j, ...))`, so
+  has_to_json was false and `json j = 5;` found no viable constructor.
+  Only a reference or a plain (not array, not function) type here;
+  arrays and functions decay, and CxsInit deduces those. }
+function CxsIsTemplated(d: Integer): Boolean; forward;
+
+procedure CxsDeduceAutoOnUse(d: Integer);
+var t, i, sScope, sFn, sThis, sCv, it: Integer;
+begin
+  if CtDKind[d] <> cdkVar then Exit;
+  t := CtDType[d];
+  i := CtDBody[d];
+  if (t < 0) or (i < 0) or (CtNKind[i] = cnkInitList) or (CtDScope[d] < 0) then Exit;
+  if (CtSKind[CtDScope[d]] <> cskNamespace) and (CtSKind[CtDScope[d]] <> cskClass) then Exit;
+  if CtTKind[CtUnqual(CtNonRef(t))] <> ctkAuto then Exit;
+  if (CtTKind[t] = ctkPtr) or CxsIsTemplated(d) then Exit;
+  sScope := CxsScope; sFn := CxsFn; sThis := CxsThisCls; sCv := CxsThisCv;
+  CxsFn := -1; CxsThisCls := -1; CxsScope := CtDScope[d];
+  CxsExpr(i);
+  CxsScope := sScope; CxsFn := sFn; CxsThisCls := sThis; CxsThisCv := sCv;
+  it := CtNType[i];
+  if (it < 0) or (CtTKind[CtUnqual(CtNonRef(t))] <> ctkAuto) then Exit;
+  if CtTKind[t] = ctkLRef then CtDType[d] := CtTyLRef(CtTyCv(it, CtTCv[CtTSub[t]] or CtTCv[it]))
+  else if CtTKind[t] = ctkRRef then begin
+    if CtNCat[i] = ccLvalue then CtDType[d] := CtTyLRef(it) else CtDType[d] := CtTyRRef(CtUnqual(it));
+  end else if (CtTKind[CtUnqual(it)] <> ctkArray) and (CtTKind[CtUnqual(it)] <> ctkFunc) then
+    CtDType[d] := CtTyCv(CtUnqual(it), CtTCv[t]);
+end;
+
 procedure CxsName(n: Integer);
 var d, d0, q, c, iq: Integer; name: AnsiString;
 begin
@@ -1308,6 +1342,7 @@ begin
         { a declaration sema never analysed (`extern ostream cout;`): its
           type, a typedef of a specialization, instantiated on first use }
         CtDType[d] := CxsResolveT(CtDType[d]);
+        CxsDeduceAutoOnUse(d);
         { `T a[] = {...}` not analysed yet (a header's, analysed only when
           its use is drained): the bound from its initializer now, as
           CxsInit sets it, or `T (&)[N]` cannot deduce N (gcc c-lang.cc

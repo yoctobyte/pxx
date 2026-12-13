@@ -1296,12 +1296,37 @@ begin
   if (d >= 0) and (CtDTok[d] >= 0) then Result := CxPackAt(CtDTok[d]);
 end;
 
+var
+  { set when a layout met a class whose instance is still being cloned:
+    the failure is not memoized, in it or any class laid out around it }
+  CxbSawCloning: Boolean = False;
+
+function CxbClass0(d: Integer): Integer; forward;
+
 function CxbClass(d: Integer): Integer;
+var saw: Boolean;
+begin
+  saw := CxbSawCloning;
+  CxbSawCloning := False;
+  Result := CxbClass0(d);
+  if (Result = -2) and CxbSawCloning then CxbMemoPut(CxbClsMemo, d, -1);
+  CxbSawCloning := CxbSawCloning or saw;
+end;
+
+function CxbClass0(d: Integer): Integer;
 var c, i, b, bc, m, f, sz, al, fc, ft, v, flags, rc, pk: Integer; hasDtor: Boolean;
 begin
   Result := CxbMemoAt(CxbClsMemo, d);
   if Result <> -1 then Exit;
   if CtDKind[d] = cdkUnion then begin Result := -3; Exit; end;
+  { a class template instance whose members are still being cloned is
+    incomplete: laid out then, and memoized, it kept only the members
+    cloned so far (`using object_t = std::map<long, bj>; long n;
+    object_t *object;`: the map's instantiation laid bj<int> out with n
+    alone, `b.object` was "no member named" and nlohmann/json's
+    std::map<std::string, basic_json> corrupted the heap) }
+  for i := 0 to CxtCloningN - 1 do
+    if CxtCloningCls[i] = d then begin CxbSawCloning := True; CxbErr := 'an incomplete class'; Result := -2; Exit; end;
   CxbMemoPut(CxbClsMemo, d, -2);   { a cycle (a class containing itself) fails }
   c := CxaClsNew(CxbDeclName(d), CxbPodForLayout(d, 0));
   if c >= Length(CxbClsOfCxa) then SetLength(CxbClsOfCxa, c * 2 + 64);
