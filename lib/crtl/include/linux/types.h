@@ -41,6 +41,16 @@ typedef __u64 __be64;
 typedef __u16 __sum16;
 typedef __u32 __wsum;
 
+/* sparse's annotations, empty for a compiler (Linux: unless __CHECKER__).
+   <sound/asound.h>'s `typedef int __bitwise snd_pcm_state_t;` otherwise
+   named the typedef __bitwise (pixx usbhid's alsa.c, uac.c) */
+#ifndef __bitwise
+#define __bitwise
+#endif
+#ifndef __bitwise__
+#define __bitwise__ __bitwise
+#endif
+
 /* the __kernel_* POSIX types, as the kernel's own <linux/types.h> does */
 #include <linux/posix_types.h>
 
