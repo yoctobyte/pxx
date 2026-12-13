@@ -1467,7 +1467,7 @@ end;
   named by type bt): it takes k's parameters and passes them on to the base
   through a mem-initializer ([namespace.udecl]/3, [class.inhctor.init]) }
 function CxsMakeInherited(cls, bt, k: Integer): Integer;
-var nd, ps, inits, mi, last, l, la, j, pt, u, arg, mi2, body: Integer;
+var nd, ps, inits, mi, last, l, la, j, pt, u, arg, mi2, body, bp: Integer;
 begin
   l := CtTList[CtDType[k]];
   la := CtListLen(l);
@@ -1484,11 +1484,25 @@ begin
   mi := CtNode(cnkMemInit, CtDTok[k]);
   CtNType2[mi] := bt;
   last := -1;
+  { the base constructor's parameters, for their default arguments }
+  bp := -1;
+  if CtDInner[k] >= 0 then bp := CtSFirst[CtDInner[k]];
   for j := 0 to la - 1 do
   begin
     pt := CtListAt(l, j);
     u := CtDecl(cdkParam, ps, 'cxinh' + CtIntS(j), CtDTok[k]);
     CtDType[u] := pt;
+    { with the base's default argument: `D d (5)` through `using B::B;`
+      and B (int, int = 2) had no viable constructor (llvm's
+      StringMapEntry<std::nullopt_t> (key.size ()) through
+      StringMapEntryStorage (size_t, std::nullopt_t = std::nullopt);
+      FileCollector.cpp, TarWriter.cpp) }
+    while (bp >= 0) and (CtDKind[bp] <> cdkParam) do bp := CtDNextInScope[bp];
+    if bp >= 0 then
+    begin
+      CtDBody[u] := CtDBody[bp];
+      bp := CtDNextInScope[bp];
+    end;
     { the argument: the parameter, as an xvalue when it is one
       (std::forward<Args>(args)...) }
     arg := CtNode(cnkName, CtDTok[k]);
