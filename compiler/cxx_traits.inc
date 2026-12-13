@@ -772,7 +772,11 @@ begin
     Result := (s.Kind <> cxcNone) and not s.Ambiguous;
     Exit;
   end;
-  if CxrPureSet(d) <> '' then Exit;
+  { an abstract class is never a complete object, but is a base subobject:
+    a class derived from one is copy- and move-constructible (LLVM's
+    formatv adapters on format_adapter, which std::make_tuple then refused:
+    "no viable function for a call to tuple") }
+  if (CxrPureSet(d) <> '') and not CxrForBase then Exit;
   { the candidates: the declared constructors and the implicit ones }
   SetLength(cands, 0); nc := 0;
   m := CxrFirst(d);
