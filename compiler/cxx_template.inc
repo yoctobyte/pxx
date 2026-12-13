@@ -3439,8 +3439,61 @@ begin
   CxtSubstFailed := failed;
 end;
 
+{ CpAliasIsInstanceHook: does alias template-id t (`TimePoint<>`, an alias
+  of time_point<system_clock, D>) name class instance cl? t's arguments,
+  its defaults filled in, are put into the alias target's template-id
+  arguments, which must equal cl's. The target itself is not instantiated
+  (CxtAliasType's note: instantiating at parse time can be too early). }
+function CxtAliasIsInstance(t, cl: Integer): Boolean;
+var u, al, tgt, c, params, args, i, n, p, k: Integer; failed: Boolean;
+begin
+  Result := False;
+  u := CtUnqual(t);
+  if (CtTKind[u] <> ctkSpecial) or (CxtAliasOf(CtTDecl[u]) < 0) then Exit;
+  al := CxtAliasOf(CtTDecl[u]);
+  if CtDType[al] < 0 then Exit;
+  tgt := CtUnqual(CtDType[al]);
+  if (CtTKind[tgt] <> ctkSpecial) or (CtTList[tgt] < 0) then Exit;
+  if CtTKind[CtUnqual(cl)] <> ctkClass then Exit;
+  c := CtTDecl[CtUnqual(cl)];
+  if (c < 0) or ((CtDFlags[c] and cdfInstantiated) = 0) or (CtDPattern[c] <> CtTDecl[tgt]) or
+     (CtDTArgs[c] < 0) then Exit;
+  params := CxtParams(CtTDecl[u]);
+  n := CtListLen(params);
+  if (CtTList[u] >= 0) and (CtListLen(CtTList[u]) > n) then Exit;
+  failed := CxtSubstFailed;
+  CxtSubstFailed := False;
+  args := CtList(n);
+  for i := 0 to n - 1 do
+  begin
+    p := CtListAt(params, i);
+    if (CtDFlags[p] and cdfPack) <> 0 then begin CxtSubstFailed := failed; Exit; end;
+    if (CtTList[u] >= 0) and (i < CtListLen(CtTList[u])) then
+      CtListSet(args, i, CtListAt(CtTList[u], i))
+    else if (CtDKind[p] = cdkTTypeParm) and (CxtTypeDefault(p) >= 0) then
+    begin
+      CxtPushCtx(params, args);
+      k := CxtSubstType(CxtTypeDefault(p));
+      CxtPopCtx;
+      CtListSet(args, i, CtArg(1, k, -1, -1, 0));
+    end
+    else begin CxtSubstFailed := failed; Exit; end;
+  end;
+  if CxtArgsDependent(args) then begin CxtSubstFailed := failed; Exit; end;
+  CxtPushCtx(params, args);
+  k := CxtSubstArgs(CtTList[tgt]);
+  CxtPopCtx;
+  if CxtSubstFailed or (k < 0) then begin CxtSubstFailed := failed; Exit; end;
+  CxtSubstFailed := failed;
+  if CtListLen(k) > CtListLen(CtDTArgs[c]) then Exit;
+  for i := 0 to CtListLen(k) - 1 do
+    if not CpSameRedeclArg(CtListAt(k, i), CtListAt(CtDTArgs[c], i)) then Exit;
+  Result := True;
+end;
+
 procedure CxtInstallParserHooks;
 begin
+  CpAliasIsInstanceHook := @CxtAliasIsInstance;
   CpAliasTypeHook := @CxtAliasType;
   CpSpecScopeHook := @CxtSpecScope;
   CpNestedDefHook := @CxtRefreshNestedClones;

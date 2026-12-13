@@ -52,6 +52,9 @@ type
   { the type an alias template's specialization with concrete arguments
     denotes; -1 for any other type }
   TCpAliasTypeHook = function(t: Integer): Integer;
+  { does alias template-id t name class instance cl (its target's
+    arguments under t's, without instantiating the target)? }
+  TCpAliasIsInstanceHook = function(t, cl: Integer): Boolean;
 
 var
   { set for the one declaration of `extern "C" decl;` (no braces):
@@ -62,6 +65,7 @@ var
   CpSpecScopeHook: TCpSpecScopeHook = nil;
   CpNestedDefHook: TCpNestedDefHook = nil;   { cxx_template's CxtRefreshNestedClones }
   CpAliasTypeHook: TCpAliasTypeHook = nil;   { cxx_template's CxtAliasType }
+  CpAliasIsInstanceHook: TCpAliasIsInstanceHook = nil;   { cxx_template's CxtAliasIsInstance }
   { the classes whose bodies are being parsed, outermost first: their
     members are not all known, so no layout of them may be taken yet }
   CpOpenCls: array of Integer = nil;

@@ -469,6 +469,20 @@ var x, y: Integer;
 begin
   Result := CpSameRedeclType0(a, b);
   if Result or (a < 0) or (b < 0) or not Assigned(CpAliasTypeHook) then Exit;
+  { an alias template-id against the class instance it names, compared by
+    the target's arguments (no instantiation): llvm's Status (const Twine &,
+    UniqueID, llvm::sys::TimePoint<>, ...) declared in the class, whose
+    parameter sema had made the time_point instance, and defined as
+    Status::Status (..., sys::TimePoint<> MTime, ...): not matched, it was a
+    second constructor and `Status (...)` was ambiguous
+    (VirtualFileSystem.cpp:75) }
+  if Assigned(CpAliasIsInstanceHook) and (CtTCv[a] = CtTCv[b]) then
+  begin
+    if (CtTKind[CtUnqual(b)] = ctkClass) and (CtTKind[CtUnqual(a)] = ctkSpecial) and CpAliasIsInstanceHook(a, b) then
+    begin Result := True; Exit; end;
+    if (CtTKind[CtUnqual(a)] = ctkClass) and (CtTKind[CtUnqual(b)] = ctkSpecial) and CpAliasIsInstanceHook(b, a) then
+    begin Result := True; Exit; end;
+  end;
   x := -1; y := -1;
   if CtTKind[CtUnqual(b)] = ctkClass then x := CpAliasTypeHook(a);
   if CtTKind[CtUnqual(a)] = ctkClass then y := CpAliasTypeHook(b);
