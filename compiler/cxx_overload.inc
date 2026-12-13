@@ -305,10 +305,27 @@ begin
   if (c < 0) or (CtDInner[c] < 0) then Result := -1 else Result := CtSFirst[CtDInner[c]];
 end;
 
+{ an explicit specialization of a function template declares no default
+  arguments ([temp.expl.spec]/21): it has the primary template's. Taken
+  from the pattern into its parameters (once: only missing ones), so
+  `get<P> (tgt, p)` reaches `template <> bool get<bool> (..., Interp *)`
+  with `Interp * = nullptr` from the primary (cmake's getTypedProperty;
+  it was "no viable function") }
+procedure CxoSpecDefaults(d: Integer);
+var p: Integer;
+begin
+  if (d < 0) or (CtDKind[d] <> cdkFunc) or ((CtDFlags[d] and cdfInstantiated) <> 0) or
+     (CtDPattern[d] < 0) or (CtDKind[CtDPattern[d]] <> cdkTemplate) or (CtDInner[d] < 0) then Exit;
+  p := CtDPattern[CtDPattern[d]];
+  if (p >= 0) and (CtDKind[p] = cdkFunc) and (CtDInner[p] >= 0) and (CtDInner[p] <> CtDInner[d]) then
+    CpCarryDefaults(CtDInner[p], CtDInner[d]);
+end;
+
 { the number of parameters of d without a default argument }
 function CxoRequired(d: Integer): Integer;
 var m, n: Integer;
 begin
+  CxoSpecDefaults(d);
   n := CtListLen(CxoParams(d));
   Result := n;
   if CtDInner[d] < 0 then Exit;

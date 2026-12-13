@@ -2295,6 +2295,7 @@ end;
 procedure CxsDefaults(n, f, have: Integer);
 var ps, i, p, ins, cnt, dn: Integer;
 begin
+  CxoSpecDefaults(f);
   { a member of a class template instance shares its pattern'''s parameters
     (and their defaults) until its body is instantiated: instantiated now,
     a default naming the class'''s parameters (`num_elements = N` of gcc
