@@ -433,9 +433,33 @@ begin
   Result := True;
 end;
 
+{ a member of an empty class type (not an array, not a reference): it has
+  no bytes of its own to store or copy, and under [[no_unique_address]]
+  its one byte is another member's }
+function CxgEmptyField(d: Integer): Boolean;
+var t: Integer;
+begin
+  Result := False;
+  if (CtDKind[d] <> cdkField) or CtIsRef(CtDType[d]) then Exit;
+  t := CtUnqual(CtDType[d]);
+  Result := CxsIsClassT(t) and (CtDKind[CtTDecl[t]] <> cdkUnion) and CxrIsEmpty(CtTDecl[t]);
+end;
+
+{ a [[no_unique_address]] member of an empty class: it shares its offset
+  with what the layout put there }
+function CxgNuaEmpty(d: Integer): Boolean;
+var c: Integer;
+begin
+  Result := False;
+  if (CtDKind[d] <> cdkField) or ((CtDFlags[d] and cdfNoUnique) = 0) or (CtDTarget[d] >= 0) then Exit;
+  c := CxsClassOf(CtUnqual(CtDType[d]));
+  Result := (c >= 0) and (CxbDSize(c) = 0);
+end;
+
 procedure CxgNeedStruct(cls: Integer);
-var s: AnsiString; bl, i, d, bt, ft, n, k, off, cur, sz, al, tmp, bitEnd: Integer;
+var s: AnsiString; bl, i, d, bt, ft, n, k, off, cur, sz, al, tmp, bitEnd, j, gEnd, gMax: Integer;
     io, ik, iw: array of Integer;   { items: offset, kind (0 base, 1 field), which }
+    grp: Boolean;
 begin
   if cls >= Length(CxgStructDone) then
   begin
@@ -524,6 +548,45 @@ begin
         s := s + '  char cxpad' + CtIntS(k) + '[' + CtIntS(off - cur) + '];' + #10;
         Inc(k);
         cur := off;
+      end;
+      { items at one offset where an empty [[no_unique_address]] member
+        sits: an anonymous union of them, so each stays a member by its
+        name (`union { struct EH h; long x; };`) }
+      if (off >= 0) and ((off >= cur) or ((ik[i] = 1) and CxgNuaEmpty(iw[i]))) then
+      begin
+        gEnd := i;
+        while (gEnd + 1 < n) and (io[gEnd + 1] = off) do Inc(gEnd);
+        grp := False;
+        for j := i to gEnd do
+          if (ik[j] = 1) and CxgNuaEmpty(iw[j]) then grp := True;
+        for j := i to gEnd do
+          if (ik[j] = 1) and (CtDTarget[iw[j]] >= 0) then grp := False;   { not with a bit-field }
+        if grp and (gEnd > i) then
+        begin
+          s := s + '  union {' + #10;
+          gMax := 0;
+          for j := i to gEnd do
+          begin
+            if ik[j] = 0 then
+            begin
+              bt := CtUnqual(CtBType[CtListAt(bl, iw[j])]);
+              sz := CxbNvDSize(CtTDecl[bt]);
+              s := s + '    char b' + CtIntS(iw[j]) + '[' + CtIntS(sz) + '];' + #10;
+            end
+            else
+            begin
+              if not CxbSizeAlign(CtDType[iw[j]], sz, al) then sz := 0;
+              s := s + '    ' + CxgDeclarator(CtDType[iw[j]], CtDName[iw[j]]) + ';' + #10;
+            end;
+            if off + sz > gMax then gMax := off + sz;
+          end;
+          s := s + '  };' + #10;
+          if gMax > cur then cur := gMax;
+          bitEnd := -1;
+          { the group's items are done: mark them past the loop's reach }
+          for j := i + 1 to gEnd do io[j] := -1;
+          Continue;
+        end;
       end;
       if off < cur then Continue;
       if ik[i] = 0 then
@@ -927,7 +990,10 @@ begin
   cls := CxgListInPlace(n);
   CxgNeedType(CtUnqual(CtNType[n]), True);
   p := '(' + CxgClassPtrT(cls) + ')(' + addr + ')';
-  Result := '(__builtin_memset(' + p + ', 0, sizeof (*' + p + '))';
+  { an empty class has no bytes to zero: its one byte may be another
+    member's (a [[no_unique_address]] `EH<E2> e {}` over A::x) }
+  if CxrIsEmpty(cls) then Result := '((void)0'
+  else Result := '(__builtin_memset(' + p + ', 0, sizeof (*' + p + '))';
   bl := CtDBases[cls];
   k := CtNKid[n];
   for i := 0 to CtListLen(bl) - 1 do
@@ -1160,7 +1226,7 @@ function CxgStorage(d: Integer): AnsiString;
 begin
   if (CtDFlags[d] and cdfExternInst) <> 0 then Result := 'extern '   { an extern template's member }
   else if ((CtDFlags[d] and cdfExplicitInst) <> 0) and (CtDBody[d] >= 0) then Result := ''   { exported }
-  else if CxgIsLocalLinkage(d) or CxgDefinedInClass(d) then Result := 'static '
+  else if CxgIsLocalLinkage(d) or CxgDefinedInClass(d) or CxsFriendDefinedInClass(d) then Result := 'static '
   { a template instance (`finalize<hash_map<...> >`, wi::fits_to_tree_p<...>,
     an out-of-line member of a class template instance): every object that
     uses it has its own, as an inline function does. Exported, it was
@@ -3983,6 +4049,8 @@ begin
         end
         else if CtDTarget[d] >= 0 then
           body := body + '  this->' + CtDName[d] + ' = src->' + CtDName[d] + ';' + #10
+        else if CxgEmptyField(d) then
+          { no bytes to assign }
         else
           body := body + '  __builtin_memmove(&this->' + CtDName[d] + ', &src->' + CtDName[d] +
                   ', sizeof(this->' + CtDName[d] + '));' + #10;
@@ -4110,6 +4178,8 @@ begin
         end
         else if CtDTarget[d] >= 0 then
           body := body + '  this->' + CtDName[d] + ' = src->' + CtDName[d] + ';' + #10
+        else if CxgEmptyField(d) then
+          { no bytes to copy }
         else
           body := body + '  __builtin_memcpy(&this->' + CtDName[d] + ', &src->' + CtDName[d] +
                   ', sizeof(this->' + CtDName[d] + '));' + #10;
@@ -4257,6 +4327,7 @@ begin
               compound literal (which zero-fills what the list leaves out) }
             line := '__builtin_memcpy(this->' + CtDName[d] + ', ' + CxgExpr(CtNA[found]) +
                     ', sizeof(this->' + CtDName[d] + '))'
+          else if CxgEmptyField(d) then line := '(void)(' + CxgExpr(CtNA[found]) + ')'
           else line := 'this->' + CtDName[d] + ' = ' + CxgExpr(CtNA[found]);
         end
         else if (found < 0) and ((CtDBody[d] >= 0) or
@@ -4278,6 +4349,7 @@ begin
           else if (CtTKind[CtUnqual(CtDType[d])] = ctkArray) and (CtNKind[CtDBody[d]] = cnkInitList) then
             line := '__builtin_memcpy(this->' + CtDName[d] + ', ' + CxgExpr(CtDBody[d]) +
                     ', sizeof(this->' + CtDName[d] + '))'
+          else if CxgEmptyField(d) then line := '(void)(' + CxgExpr(CtDBody[d]) + ')'
           else line := 'this->' + CtDName[d] + ' = ' + CxgExpr(CtDBody[d]);
         end
         { a union's members the constructor does not name are not

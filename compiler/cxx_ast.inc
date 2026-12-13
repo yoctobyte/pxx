@@ -108,6 +108,8 @@ const
                               when the variable is defined): `extern const T
                               x[];` in a header gives the definition external
                               linkage ([basic.link]/3) }
+  cdfNoUnique = $800000000; { a member declared [[no_unique_address]]: an empty one
+                              overlaps like an empty base (Itanium ABI) }
   cdfExternInst = $100000000; { an instance named by `extern template class X<..>;`,
                               or a member of one left to the unit that instantiates it }
   cdfPodLayout = $10000000; { POD for the purpose of layout (C++98 sense): no

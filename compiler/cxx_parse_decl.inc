@@ -58,6 +58,7 @@ begin
   if (sp.Store and cpsExplicit) <> 0 then Result := Result or cdfExplicit;
   if (sp.Store and cpsFriend) <> 0 then Result := Result or cdfFriend;
   if (sp.Store and cpsMutable) <> 0 then Result := Result or cdfMutable;
+  if (sp.Store and cpsNoUnique) <> 0 then Result := Result or cdfNoUnique;
   if (sp.Store and cpsThreadLocal) <> 0 then Result := Result or cdfThreadLocal;
   if CpExternC > 0 then Result := Result or cdfExternC;
 end;

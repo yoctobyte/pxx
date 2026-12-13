@@ -20,7 +20,7 @@ const
   { CpSpec.Store bits }
   cpsTypedef = 1; cpsStatic = 2; cpsExtern = 4; cpsInline = 8; cpsConstexpr = 16;
   cpsVirtual = 32; cpsExplicit = 64; cpsFriend = 128; cpsMutable = 256;
-  cpsThreadLocal = 512; cpsRegister = 1024;
+  cpsThreadLocal = 512; cpsRegister = 1024; cpsNoUnique = 2048;
 
 type
   TCpSpec = record
@@ -255,6 +255,7 @@ end;
 { ---------------------------------------------------------------- attributes }
 
 var CpLastAlias: AnsiString = '';   { alias("t") seen by CpSkipAttributes }
+    CpLastNoUnique: Boolean = False;  { [[no_unique_address]] seen by CpSkipAttributes }
 
 { [[...]], __attribute__((...)), alignas(...), __declspec: skipped; abi_tag
   is returned (comma separated) because the mangler needs it; an alias
@@ -267,6 +268,13 @@ begin
   begin
     if CpIs('[') and (CpPeek(1) = '[') then
     begin
+      save := CpP;
+      while (save < CxTokN) and (save < CpP + 64) and (CxTokS[save] <> ']') do
+      begin
+        if (CxTokS[save] = 'no_unique_address') or (CxTokS[save] = '__no_unique_address__') then
+          CpLastNoUnique := True;
+        Inc(save);
+      end;
       CpNext;
       CpSkipGroup;
       CpExpect(']');
@@ -1748,9 +1756,12 @@ begin
     CpLinkExternOnce := False;
     sp.Store := sp.Store or cpsExtern;
   end;
+  { [[no_unique_address]] skipped by the member parser before the specifiers }
+  if CpLastNoUnique then begin sp.Store := sp.Store or cpsNoUnique; CpLastNoUnique := False; end;
   while True do
   begin
     tags := CpSkipAttributes;
+    if CpLastNoUnique then begin sp.Store := sp.Store or cpsNoUnique; CpLastNoUnique := False; end;
     s := CpTok;
     if CpKind <> CXK_IDENT then
     begin

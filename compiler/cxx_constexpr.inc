@@ -323,6 +323,23 @@ var
   CxeEnumMemo: array of Int64;
   CxeEnumHas: array of Boolean;
 
+{ an enumerator of a template's pattern (not an instance's): its value is
+  the one under the arguments in context, so it is not remembered.
+  basic_string's `enum { _S_local_capacity = 15 / sizeof(_CharT) }`,
+  folded first under wchar_t, kept 3, and every std::string after
+  <unordered_map> had a 4-byte _M_local_buf: 24 bytes, g++'s 32 }
+function CxeEnumInPattern(d: Integer): Boolean;
+var s, k: Integer;
+begin
+  Result := False;
+  if (CtDFlags[d] and cdfInstantiated) <> 0 then Exit;
+  s := CtDScope[d]; k := 0;
+  while (s >= 0) and (k < 64) do begin
+    if CtSKind[s] = cskTemplate then begin Result := True; Exit; end;
+    s := CtSParent[s]; Inc(k);
+  end;
+end;
+
 function CxeEnumerator(d: Integer; var v: Int64): Boolean;
 var p, e, prev, pushed, i, old, sc: Integer;
 begin
@@ -357,7 +374,7 @@ begin
       if Result then v := v + 1;
     end;
   end;
-  if Result then begin
+  if Result and not CxeEnumInPattern(d) then begin
     if d >= Length(CxeEnumHas) then begin
       old := Length(CxeEnumHas);
       SetLength(CxeEnumHas, d + 1024); SetLength(CxeEnumMemo, d + 1024);
@@ -1157,6 +1174,15 @@ begin
         end;
         k := CtNNext[k];
       end;
+      { a specialization is its instance: __is_empty(std::equal_to<int>)
+        saw an uninstantiated template-id, not a class, and said 0, so
+        libstdc++'s _Hashtable kept its empty hash and equality as members
+        and every unordered_map was 64 bytes, g++'s 56 (ninja's BuildLog
+        read its entries' size from the load factor) }
+      if Assigned(CxtResolveHook) then
+        for j := 0 to a - 1 do
+          if (tys[j] >= 0) and (CtTKind[CtUnqual(tys[j])] = ctkSpecial) and not CxtDependent(tys[j]) then
+            tys[j] := CxtResolveHook(tys[j]);
       tl := CtList(a);
       for j := 0 to a - 1 do CtListSet(tl, j, tys[j]);
       CxrWhy := '';

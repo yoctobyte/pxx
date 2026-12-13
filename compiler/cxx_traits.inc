@@ -191,7 +191,10 @@ begin
   if CxrPolymorphic(d) or CxrHasVirtualBase(d) then Exit;
   m := CxrFirst(d);
   while m >= 0 do begin
-    if CxrIsDataMember(m) then Exit;
+    { an empty [[no_unique_address]] member takes no room (libstdc++'s
+      _Hashtable_ebo_helper<E> is empty, as an empty base would be) }
+    if CxrIsDataMember(m) and not (((CtDFlags[m] and cdfNoUnique) <> 0) and (CxrClass(CtDType[m]) >= 0) and
+                                   not CtIsRef(CtDType[m]) and CxrIsEmpty(CxrClass(CtDType[m]))) then Exit;
     m := CtDNextInScope[m];
   end;
   for i := 0 to CtListLen(CtDBases[d]) - 1 do begin

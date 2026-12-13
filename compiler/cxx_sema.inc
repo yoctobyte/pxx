@@ -5244,6 +5244,15 @@ function CxgDefinedInClass(d: Integer): Boolean; forward;   { cxx_emit.inc }
   and pxx's preprocessor marks a #line like an include: insn-attrtab.o held
   none of its 65 functions. Only in the program's own files (CxFileLower),
   not system headers }
+{ a friend function defined inside its class (implicitly inline): its
+  parameter scope's parent is the class, where one defined at namespace
+  scope has the namespace }
+function CxsFriendDefinedInClass(d: Integer): Boolean;
+begin
+  Result := (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfFriend) <> 0) and (CtDBody[d] >= 0) and
+            (CtDInner[d] >= 0) and (CtSParent[CtDInner[d]] >= 0) and (CtSKind[CtSParent[CtDInner[d]]] = cskClass);
+end;
+
 function CxsIsOneDefinition(d: Integer): Boolean;
 var f: Int64;
 begin
@@ -5251,8 +5260,13 @@ begin
   if (CtDTok[d] < 0) or (CtDBody[d] < 0) or (CtDPattern[d] >= 0) then Exit;
   if not CxFileLower[CxTokFile[CtDTok[d]]] then Exit;
   f := CtDFlags[d];
-  if (f and (cdfInline or cdfConstexpr or cdfImplicit or cdfDefaulted or cdfDeleted or cdfFriend or
+  if (f and (cdfInline or cdfConstexpr or cdfImplicit or cdfDefaulted or cdfDeleted or
              cdfInstantiated or cdfExternInst)) <> 0 then Exit;
+  { a friend defined in its class is inline; one only declared there and
+    defined at namespace scope is not (googletest's MakeAndRegisterTestInfo,
+    a friend of TestInfo, defined in gtest.cc that gtest-all.cc includes:
+    the object had no definition and ninja_test failed to link) }
+  if ((f and cdfFriend) <> 0) and ((CtDInner[d] < 0) or CxsFriendDefinedInClass(d)) then Exit;
   if ((f and cdfStatic) <> 0) and (CxsMemberScopeClass(d) < 0) then Exit;
   if CtDKind[d] = cdkFunc then
   begin

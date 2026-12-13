@@ -1329,6 +1329,7 @@ begin
       pk := CxbPackOf(d);
       if (pk > 0) and (al > pk) then al := pk;
       f := CxaClsField(c, sz, al, fc, CxbBitWidth(m));
+      CxaFNua[f] := (CtDFlags[m] and cdfNoUnique) <> 0;
       CxbMemoPut(CxbFieldMemo, m, f);
     end
     else if (CtDKind[m] = cdkFunc) and CxbIsVirtual(d, m) then begin

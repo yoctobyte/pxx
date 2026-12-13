@@ -1238,6 +1238,7 @@ var
   CxaFN: Integer = 0;
   CxaFOwner, CxaFSize, CxaFAlign, CxaFCls, CxaFBits, CxaFNext: array of Integer;
   CxaFOff: array of Int64;        { in BITS, so bit-fields and plain fields read alike }
+  CxaFNua: array of Boolean;      { [[no_unique_address]]: an empty one is laid out as an empty base }
 
   CxaVN: Integer = 0;
   CxaVOwner, CxaVFn, CxaVParams, CxaVCV, CxaVRefQ, CxaVFlags, CxaVNext: array of Integer;
@@ -1306,11 +1307,12 @@ begin
     m := CxaFN * 2 + 32;
     SetLength(CxaFOwner, m); SetLength(CxaFSize, m); SetLength(CxaFAlign, m);
     SetLength(CxaFCls, m); SetLength(CxaFBits, m); SetLength(CxaFNext, m); SetLength(CxaFOff, m);
+    SetLength(CxaFNua, m);
   end;
   Result := CxaFN;
   CxaFOwner[Result] := c; CxaFSize[Result] := size; CxaFAlign[Result] := align;
   CxaFCls[Result] := fieldCls; CxaFBits[Result] := bitWidth; CxaFOff[Result] := 0;
-  CxaFNext[Result] := -1;
+  CxaFNext[Result] := -1; CxaFNua[Result] := False;
   if CxaCField0[c] < 0 then CxaCField0[c] := Result else CxaFNext[CxaCNextField[c]] := Result;
   CxaCNextField[c] := Result;
   CxaCFieldN[c] := CxaCFieldN[c] + 1;
@@ -1573,6 +1575,21 @@ begin
         bits := bits + CxaFBits[f];
         if CxaFAlign[f] > align then align := CxaFAlign[f];
       end;
+    end else if CxaFNua[f] and (CxaFCls[f] >= 0) and CxaCEmpty[CxaFCls[f]] then begin
+      { [[no_unique_address]] of an empty class: placed as an empty base
+        is, at the lowest offset where no subobject of its type already
+        sits, and it adds no data size (libstdc++ 15's _Hashtable_ebo_helper:
+        unordered_map is 56 bytes, as g++ lays it out) }
+      dsize := Integer((bits + 7) div 8);
+      off := 0;
+      while CxaEmClash(CxaFCls[f], off) do begin
+        if off < dsize then off := CxaAlignUp(dsize, CxaFAlign[f])
+        else off := off + CxaFAlign[f];
+      end;
+      CxaFOff[f] := Int64(off) * 8;
+      clash := False; CxaEmCollect(CxaFCls[f], off, True, clash);
+      if off + CxaFSize[f] > size then size := off + CxaFSize[f];
+      if CxaFAlign[f] > align then align := CxaFAlign[f];
     end else begin
       off := CxaAlignUp((bits + 7) div 8, CxaFAlign[f]);
       if CxaFCls[f] >= 0 then
