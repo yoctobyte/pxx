@@ -441,11 +441,29 @@ begin
   end;
 end;
 
+function CxsMemberScopeClass(d: Integer): Integer; forward;
+function CxsIsNonStaticMember(d: Integer): Boolean; forward;
 function CxsDecltypeIn(e, scope: Integer): Integer;
-var save: Integer;
+var save, sCls, sCv, f: Integer;
 begin
-  save := CxsScope;
+  save := CxsScope; sCls := CxsThisCls; sCv := CxsThisCv;
   if scope >= 0 then CxsScope := scope;
+  { written in a member function's parameter list (a trailing return
+    type): `this` is that function's, with its cv. std::map's
+    `find (const _Kt &) const -> decltype (_M_t._M_find_tr (__x))` took the
+    non-const _M_find_tr (an iterator) and its body's const_iterator had
+    no conversion: "no viable function for a call to _Rb_tree_iterator"
+    (llvm VirtualFileSystem.cpp, a std::map with std::less<>) }
+  if (scope >= 0) and (CtSKind[scope] = cskFunc) then begin
+    f := CtSOwner[scope];
+    { a template's instance: scope is the clone of its parameters, owned by it
+      (its CtDInner is the pattern's) }
+    if (f >= 0) and (CtDKind[f] = cdkFunc) and CxsIsNonStaticMember(f) and
+       (CtDType[f] >= 0) then begin
+      CxsThisCls := CxsMemberScopeClass(f);
+      CxsThisCv := CtTCv[CtDType[f]];
+    end;
+  end;
   { a local `auto` the body declares is deduced when the body is analysed,
     after it is cloned: decltype(l) of `auto l = [] (int &) {}` came out
     as the undeduced auto (std::is_invocable_v<decltype (l), int &> was
@@ -453,7 +471,7 @@ begin
     __invoke_r). Left as a decltype, for the analysis to resolve. }
   if CxsNamesUndeducedAuto(e, 0) then Result := -1
   else Result := CxsDecltypeOf(e);
-  CxsScope := save;
+  CxsScope := save; CxsThisCls := sCls; CxsThisCv := sCv;
 end;
 
 { t with every non-dependent class template specialization in it replaced
@@ -1400,6 +1418,15 @@ begin
             lookup): its type under those arguments }
           if (CxtCtxN > CxtCtxBase) and (CtNType[n] >= 0) and CxtDependent(CtNType[n]) then
             CtNType[n] := CxtSubstType(CtNType[n]);
+          { this->m: const in a const member function's trailing return
+            type (std::map's `find (const _Kt &) const -> decltype
+            (_M_t._M_find_tr (__x))` took the non-const _M_find_tr, an
+            iterator; llvm VirtualFileSystem.cpp). decltype (m) itself is
+            the declared type (CxsDecltypeOf) }
+          if (CxsUneval > 0) and not CxsAddrMember and (CxsThisCls >= 0) and (CxsThisCv <> 0) and
+             (CtNType[n] >= 0) and not CtIsRef(CtDType[d]) and ((CtDFlags[d] and cdfStatic) = 0) and
+             ((CtDFlags[d] and cdfMutable) = 0) then
+            CtNType[n] := CtTyCv(CtNType[n], CtTCv[CtNType[n]] or CxsThisCv);
           CtNCat[n] := ccLvalue;
           Exit;
         end;
