@@ -47,3 +47,16 @@ minute), or a sema trace of the candidate list at 731.
   CxtBound may still see contexts 9..14).
 - Next: trace CxiDecltypeIsolated / CxsDecltypeIn for `__declval<_Tp>(0)` at
   that depth: what `_Tp` binds to, and why the call has no viable function.
+
+## Resolution, 2026-12-13
+
+The node is std::declval's trailing decltype. An outer evaluation of
+it (about seven contexts deep) was still active when the inner one,
+for __is_allocator's `declval<_Alloc&>()`, asked for the same node.
+CxiDecltypeIsolated's recursion guard keyed on the node alone, took
+that for a decltype coming back to itself, and returned -1. The guard
+now keys on the node and the innermost context's arguments. With that,
+YAMLParser.cpp compiles. No standalone repro was found: shallow
+nestings of declval in decltype bases do not reach that guard. The
+check is the reduced file /data/tmp/testtmp/my3/yred/d.cpp, which now
+gets past line 545.

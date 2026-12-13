@@ -85,6 +85,7 @@ var
   CxtRibActive: array of Integer;       { classes whose decltype bases are being resolved }
   CxtRibActiveN: Integer = 0;
   CxiDtActive: array of Integer;        { decltype nodes being evaluated in isolation }
+  CxiDtActiveKey: array of AnsiString;  { ... and the arguments each is evaluated under }
   CxiDtActiveN: Integer = 0;
   CxtTmplClassMemo: array of Integer;   { template scope -> its class's inner scope (-2 unknown) }
   { the binding stack: parameter lists and their argument lists }
@@ -3885,18 +3886,26 @@ function CxiDecltypeIsolated0(node: Integer): Integer; forward;
 { guarded: a decltype whose evaluation comes back to itself (an instance
   needing its own member's type) is left for later, not recursed into }
 function CxiDecltypeIsolated(node: Integer): Integer;
-var i: Integer;
+var i: Integer; key: AnsiString;
 begin
   Result := -1;
   { only under known arguments: an instance made inside another pattern
     (__or_<_Bn...>) has its parameters for arguments, and its decltype
     would expand a pack into itself }
   if (CxtCtxN > 0) and (CxtCtxArgs[CxtCtxN - 1] >= 0) and CxtArgsDependentSoFar(CxtCtxArgs[CxtCtxN - 1]) then Exit;
+  { coming back to itself is the same node under the same arguments: the
+    same node under others is a nested use (std::declval's
+    decltype(__declval<_Tp>(0)) for __is_allocator's _Alloc&, nine
+    contexts inside another declval: refused, __is_allocator<allocator
+    <char>> chose its primary and std::string (n, c) had no viable
+    constructor; LLVM's YAMLParser) }
+  key := '';
+  if (CxtCtxN > 0) and (CxtCtxArgs[CxtCtxN - 1] >= 0) then key := CxtArgsKeyS(CxtCtxArgs[CxtCtxN - 1]);
   for i := 0 to CxiDtActiveN - 1 do
-    if CxiDtActive[i] = node then Exit;
+    if (CxiDtActive[i] = node) and (CxiDtActiveKey[i] = key) then Exit;
   if CxiDtActiveN >= 12 then Exit;   { nested through clones, whose node ids differ }
-  if CxiDtActiveN >= Length(CxiDtActive) then SetLength(CxiDtActive, 64);
-  CxiDtActive[CxiDtActiveN] := node; CxiDtActiveN := CxiDtActiveN + 1;
+  if CxiDtActiveN >= Length(CxiDtActive) then begin SetLength(CxiDtActive, 64); SetLength(CxiDtActiveKey, 64); end;
+  CxiDtActive[CxiDtActiveN] := node; CxiDtActiveKey[CxiDtActiveN] := key; CxiDtActiveN := CxiDtActiveN + 1;
   Result := CxiDecltypeIsolated0(node);
   CxiDtActiveN := CxiDtActiveN - 1;
 end;
