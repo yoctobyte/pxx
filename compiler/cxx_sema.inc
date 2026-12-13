@@ -1155,7 +1155,9 @@ begin
   cnt := 0;
   SetLength(names, 8);
   s := q;
-  while (s >= 0) and (CtSKind[s] = cskClass) and (CtSOwner[s] >= 0) do
+  { a scoped enum nested in the pattern maps to the instance's enum too
+    (X<int>::Values::One) }
+  while (s >= 0) and ((CtSKind[s] = cskClass) or (CtSKind[s] = cskEnum)) and (CtSOwner[s] >= 0) do
   begin
     if (CtDName[CtSOwner[s]] = CtDName[inst]) and (CtSOwner[s] <> inst) then Break;
     if cnt >= Length(names) then SetLength(names, cnt * 2);
@@ -1169,7 +1171,7 @@ begin
   begin
     if Result < 0 then Exit;
     x := CtLookupHere(Result, names[i]);
-    while (x >= 0) and not ((CtDKind[x] = cdkClass) or (CtDKind[x] = cdkUnion)) do x := CtDShadow[x];
+    while (x >= 0) and not ((CtDKind[x] = cdkClass) or (CtDKind[x] = cdkUnion) or (CtDKind[x] = cdkEnum)) do x := CtDShadow[x];
     if x < 0 then begin Result := -1; Exit; end;
     Result := CtDInner[x];
   end;

@@ -2799,8 +2799,11 @@ begin
     if CtDKind[m] = cdkEnumerator then begin
       { an unscoped enumerator of the class: of the instance's enum, its
         value folded under the arguments (enum { width = sizeof(T) * 8 }) }
-      e := CtSFirst[dst];
-      while (e >= 0) and not ((CtDKind[e] = cdkEnum) and (CtDPattern[e] = CtDTarget[m])) do e := CtDNextInScope[e];
+      if CtSKind[dst] = cskEnum then e := CtSOwner[dst]   { a scoped enum's own scope }
+      else begin
+        e := CtSFirst[dst];
+        while (e >= 0) and not ((CtDKind[e] = cdkEnum) and (CtDPattern[e] = CtDTarget[m])) do e := CtDNextInScope[e];
+      end;
       if e >= 0 then begin CtDTarget[nm] := e; CtDType[nm] := CtTyEnum(e); end
       else CtDTarget[nm] := CtDTarget[m];
       { no body: the value is the pattern's initializer evaluated under the
@@ -2847,6 +2850,11 @@ begin
         end;
         CtDBases[nm] := nl;
       end;
+      CxtCloneMembers(CtDInner[m], CtDInner[nm]);
+    end else if (CtDKind[m] = cdkEnum) and ((CtDFlags[m] and cdfScopedEnum) <> 0) and (CtDInner[m] >= 0) then begin
+      { a scoped enum's enumerators: of the instance's enum, so
+        X<int>::Values::One converts to a parameter of type Values }
+      CtDInner[nm] := CtScope(cskEnum, dst, nm);
       CxtCloneMembers(CtDInner[m], CtDInner[nm]);
     end else
       CtDInner[nm] := CtDInner[m];  { parameters and defaults, until the body is instantiated }
