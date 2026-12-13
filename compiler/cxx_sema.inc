@@ -5523,6 +5523,17 @@ begin
   { a friend defined in a class template: per instance (CxtInstFriends) }
   Result := CxtIsPatternFriend(d);
   if Result then Exit;
+  { a friend function template defined in a (non-template) class: declared
+    into the namespace, so its template-parameter scope is not on its scope
+    chain (llvm VersionTuple.h's `template <typename HasherT, endianness E>
+    friend void addHash (HashBuilder<HasherT, E> &, const VersionTuple &)`,
+    analysed as plain code: "member access on a non-class") }
+  if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfFriend) <> 0) and (CtDTParams[d] >= 0) and
+     (CtListLen(CtDTParams[d]) > 0) and (CtDTArgs[d] < 0) and ((CtDFlags[d] and cdfInstantiated) = 0) then
+  begin
+    Result := True;
+    Exit;
+  end;
   s := CtDScope[d];
   while s >= 0 do
   begin
