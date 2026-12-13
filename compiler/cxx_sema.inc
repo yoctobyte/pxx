@@ -4270,7 +4270,32 @@ begin
         begin
           if (CtNStr[n] = '__builtin_expect') or (CtNStr[n] = '__builtin_expect_with_probability') then
             CtNType[n] := CtTBuiltin[ctbLong]
-          else if (CtNStr[n] = '__builtin_strlen') then CtNType[n] := CtTBuiltin[ctbULong]
+          else if (CtNStr[n] = '__builtin_strlen') or (CtNStr[n] = '__builtin_object_size') or
+                  (CtNStr[n] = '__builtin_bswap64') then CtNType[n] := CtTBuiltin[ctbULong]
+          { a builtin that returns a pointer is not int: libstdc++ 15's
+            std::find on char pointers keeps `auto __p1 = __builtin_memchr
+            (...)`, which was an int, and the match's address was cut to 32
+            bits (ninja's SplitStringPiece crashed in memchr's caller) }
+          else if (CtNStr[n] = '__builtin_memchr') or (CtNStr[n] = '__builtin_memcpy') or
+                  (CtNStr[n] = '__builtin_memmove') or (CtNStr[n] = '__builtin_memset') or
+                  (CtNStr[n] = '__builtin_mempcpy') or (CtNStr[n] = '__builtin_alloca') or
+                  (CtNStr[n] = '__builtin_malloc') or (CtNStr[n] = '__builtin_return_address') or
+                  (CtNStr[n] = '__builtin_frame_address') or (CtNStr[n] = '__builtin_assume_aligned') or
+                  (CtNStr[n] = '__builtin_extract_return_addr') then
+            CtNType[n] := CtTyPtr(CtTBuiltin[ctbVoid])
+          else if (CtNStr[n] = '__builtin_strchr') or (CtNStr[n] = '__builtin_strrchr') or
+                  (CtNStr[n] = '__builtin_strstr') or (CtNStr[n] = '__builtin_strcpy') or
+                  (CtNStr[n] = '__builtin_strncpy') or (CtNStr[n] = '__builtin_strcat') or
+                  (CtNStr[n] = '__builtin_stpcpy') or (CtNStr[n] = '__builtin_strpbrk') then
+            CtNType[n] := CtTyPtr(CtTBuiltin[ctbChar])
+          else if CtNStr[n] = '__builtin_bswap32' then CtNType[n] := CtTBuiltin[ctbUInt]
+          else if CtNStr[n] = '__builtin_bswap16' then CtNType[n] := CtTBuiltin[ctbUShort]
+          else if (CtNStr[n] = '__builtin_huge_val') or (CtNStr[n] = '__builtin_inf') or
+                  (CtNStr[n] = '__builtin_nan') or (CtNStr[n] = '__builtin_fabs') then
+            CtNType[n] := CtTBuiltin[ctbDouble]
+          else if (CtNStr[n] = '__builtin_huge_valf') or (CtNStr[n] = '__builtin_inff') or
+                  (CtNStr[n] = '__builtin_nanf') or (CtNStr[n] = '__builtin_fabsf') then
+            CtNType[n] := CtTBuiltin[ctbFloat]
           else if (CtNStr[n] = '__builtin_unreachable') or (CtNStr[n] = '__builtin_trap') then
             CtNType[n] := CtTBuiltin[ctbVoid]
           else if (CtNStr[n] = '__builtin_addressof') and (CtNKid[n] >= 0) then
