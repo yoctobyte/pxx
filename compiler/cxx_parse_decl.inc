@@ -483,6 +483,23 @@ begin
     if (CtTKind[CtUnqual(a)] = ctkClass) and (CtTKind[CtUnqual(b)] = ctkSpecial) and CpAliasIsInstanceHook(b, a) then
     begin Result := True; Exit; end;
   end;
+  { a member alias inherited from a base template instance against the
+    template-id it aliases: llvm CommandLine.h's parser<unsigned>
+    printOptionDiff (..., OptVal Default, ...), OptVal basic_parser<DataType>'s
+    `using OptVal = OptionValue<DataType>`, defined in CommandLine.cpp with
+    OptionValue<T> D. Not matched, the definition was a second
+    printOptionDiff and OptionDiffPrinter's call was ambiguous }
+  if Assigned(CpMemberAliasHook) and (CtTCv[a] = CtTCv[b]) then
+  begin
+    x := CpMemberAliasHook(a);
+    y := CpMemberAliasHook(b);
+    if (x >= 0) or (y >= 0) then
+    begin
+      if x < 0 then x := CtUnqual(a);
+      if y < 0 then y := CtUnqual(b);
+      if CpSameRedeclType0(x, y) then begin Result := True; Exit; end;
+    end;
+  end;
   x := -1; y := -1;
   if CtTKind[CtUnqual(b)] = ctkClass then x := CpAliasTypeHook(a);
   if CtTKind[CtUnqual(a)] = ctkClass then y := CpAliasTypeHook(b);

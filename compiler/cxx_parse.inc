@@ -55,6 +55,9 @@ type
   { does alias template-id t name class instance cl (its target's
     arguments under t's, without instantiating the target)? }
   TCpAliasIsInstanceHook = function(t, cl: Integer): Boolean;
+  { what member type typename Q<args>::name with concrete args denotes, when
+    the member is an alias of a template-id (without instantiating Q); -1 }
+  TCpMemberAliasHook = function(t: Integer): Integer;
 
 var
   { set for the one declaration of `extern "C" decl;` (no braces):
@@ -66,6 +69,7 @@ var
   CpNestedDefHook: TCpNestedDefHook = nil;   { cxx_template's CxtRefreshNestedClones }
   CpAliasTypeHook: TCpAliasTypeHook = nil;   { cxx_template's CxtAliasType }
   CpAliasIsInstanceHook: TCpAliasIsInstanceHook = nil;   { cxx_template's CxtAliasIsInstance }
+  CpMemberAliasHook: TCpMemberAliasHook = nil;   { cxx_template's CxtMemberAliasType }
   { the classes whose bodies are being parsed, outermost first: their
     members are not all known, so no layout of them may be taken yet }
   CpOpenCls: array of Integer = nil;

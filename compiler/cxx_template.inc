@@ -3516,8 +3516,54 @@ begin
   Result := True;
 end;
 
+{ CpMemberAliasHook: typename Q<args>::name, args concrete, where name in
+  Q's primary pattern is an alias of a template-id (`using OptVal =
+  OptionValue<DataType>`): that template-id with Q's arguments put in.
+  Nothing is instantiated (CxtAliasType's note), and a Q with explicit or
+  partial specializations, which may declare the member otherwise, is
+  left alone. -1 otherwise. }
+function CxtMemberAliasType(t: Integer): Integer;
+var u, q, tmpl, args, pat, m, at, params, k, c: Integer; failed: Boolean;
+begin
+  Result := -1;
+  u := CtUnqual(t);
+  if (u < 0) or (CtTKind[u] <> ctkDependent) or (CtTList[u] >= 0) or (CtTSub[u] < 0) then Exit;
+  q := CtUnqual(CtTSub[u]);
+  if CtTKind[q] = ctkSpecial then
+  begin
+    tmpl := CtTDecl[q];
+    args := CtTList[q];
+  end
+  else if CtTKind[q] = ctkClass then
+  begin
+    c := CtTDecl[q];
+    if (c < 0) or ((CtDFlags[c] and cdfInstantiated) = 0) then Exit;
+    tmpl := CtDPattern[c];
+    args := CtDTArgs[c];
+  end
+  else Exit;
+  if (tmpl < 0) or (CtDKind[tmpl] <> cdkTemplate) or (args < 0) or CxtArgsDependent(args) then Exit;
+  if CtDSpecFirst[CxtSpecSource(tmpl)] >= 0 then Exit;
+  pat := CtDPattern[tmpl];
+  if (pat < 0) or (CtDKind[pat] <> cdkClass) or (CtDInner[pat] < 0) then Exit;
+  m := CtLookupHere(CtDInner[pat], CtTName[u]);
+  if (m < 0) or (CtDKind[m] <> cdkTypedef) or (CtDType[m] < 0) then Exit;
+  at := CtUnqual(CtDType[m]);
+  if (CtTKind[at] <> ctkSpecial) or (CtTList[at] < 0) or (CtTCv[CtDType[m]] <> 0) then Exit;
+  params := CxtParams(tmpl);
+  if CtListLen(params) <> CtListLen(args) then Exit;
+  failed := CxtSubstFailed;
+  CxtSubstFailed := False;
+  CxtPushCtx(params, args);
+  k := CxtSubstArgs(CtTList[at]);
+  CxtPopCtx;
+  if not CxtSubstFailed and (k >= 0) and not CxtArgsDependent(k) then Result := CtTySpecial(CtTDecl[at], k);
+  CxtSubstFailed := failed;
+end;
+
 procedure CxtInstallParserHooks;
 begin
+  CpMemberAliasHook := @CxtMemberAliasType;
   CpAliasIsInstanceHook := @CxtAliasIsInstance;
   CpAliasTypeHook := @CxtAliasType;
   CpSpecScopeHook := @CxtSpecScope;
