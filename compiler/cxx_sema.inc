@@ -72,6 +72,7 @@ var
 
 { cxx_lambda.inc (claude-pxx2) }
 procedure CxsLambda(n: Integer); forward;
+function CxsStdInitListTemplate(sc: Integer): Integer; forward;
 { cxx_eh.inc (claude-pxx2) }
 procedure CxsTypeid(n: Integer); forward;
 procedure CxsLambdaCapture(n, d: Integer); forward;
@@ -4573,6 +4574,11 @@ begin
       ns := CtLookupHere(CtGlobal, 'std');
       tm := -1;
       if (ns >= 0) and (CtDInner[ns] >= 0) then tm := CtLookupHere(CtDInner[ns], 'initializer_list');
+      { the template, not the latest instance declared under its name (each
+        initializer_list<E> is a class named initializer_list in std): with one
+        made earlier the list was no initializer_list, and a range-for looked
+        begin up by ADL alone (cmake's for (auto n : { "a"_s, "b"_s })) }
+      if (tm >= 0) and (CtDKind[tm] <> cdkTemplate) then tm := CxsStdInitListTemplate(CtDInner[ns]);
       if (tm >= 0) and (CtDKind[tm] = cdkTemplate) then
       begin
         k := CtNKid[i];
@@ -4776,6 +4782,21 @@ begin
 end;
 
 { a class's member function named name, in it or a base }
+{ std::initializer_list, the class template: the scope's members in
+  order, as lookup by name answers with the latest declaration of the name,
+  which is an instance once one is made }
+function CxsStdInitListTemplate(sc: Integer): Integer;
+var d: Integer;
+begin
+  Result := -1;
+  d := CtSFirst[sc];
+  while d >= 0 do
+  begin
+    if (CtDKind[d] = cdkTemplate) and (CtDName[d] = 'initializer_list') then begin Result := d; Exit; end;
+    d := CtDNextInScope[d];
+  end;
+end;
+
 function CxsHasMemberFn(cls: Integer; const name: AnsiString): Boolean;
 var d: Integer;
 begin
@@ -4802,6 +4823,11 @@ begin
   begin
     ns := CtLookupHere(CtGlobal, 'std');
     if (ns >= 0) and (CtDInner[ns] >= 0) then tm := CtLookupHere(CtDInner[ns], 'initializer_list');
+    { the template, not the latest instance declared under its name (each
+      initializer_list<E> is a class named initializer_list in std): with one
+      made earlier the list was no initializer_list, and a range-for looked
+      begin up by ADL alone (cmake's for (auto n : { "a"_s, "b"_s })) }
+    if (tm >= 0) and (CtDKind[tm] <> cdkTemplate) then tm := CxsStdInitListTemplate(CtDInner[ns]);
     if (tm >= 0) and (CtDKind[tm] = cdkTemplate) then
     begin
       x := CtNKid[a];
