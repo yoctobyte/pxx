@@ -100,6 +100,13 @@ var
   CxtSpecN: Integer = 0;
   CxtSpecTmpl, CxtSpecDecl: array of Integer;
   CxtSpecKey: array of AnsiString;
+  { a class template's specialization keyed before the template was
+    defined (by what it is written as, 'S...'): the instance key it will
+    have (CxtEarlyInst) and that key (CxtEarlyKey); its instance, once
+    made, keeps the early key (CxtInstEarlyKey, by decl) }
+  CxtEarlyN: Integer = 0;
+  CxtEarlyInst, CxtEarlyKey: array of AnsiString;
+  CxtInstEarlyKey: array of AnsiString;
   { the deduction in progress: one slot per template parameter }
   CxtDedN: Integer = 0;
   CxtSynthN: Integer = 0;   { synthesized types for partial ordering }
@@ -2342,6 +2349,41 @@ end;
 var
   CxtKeyDepth: Integer = 0;
 
+{ the key of class c's type: 'C' and its handle, or, for the instance of
+  a specialization first named while its template was only declared, the
+  key it had then. `template <typename T> class BT; using R =
+  cmRange<std::vector<BT<std::string>>::const_iterator>;` (cmake's
+  cmAlgorithms.h) made vector<BT<string>, allocator<BT<string>>> with the
+  allocator keyed by how BT<string> was written; after BT's definition
+  BT<string> is an instance, keyed 'C', and vector<BT<string>> was a
+  second class: its const_iterator was not R's (no viable function) }
+function CxtInstKeyS(c: Integer): AnsiString;
+begin
+  if (c >= 0) and (c < Length(CxtInstEarlyKey)) and (CxtInstEarlyKey[c] <> '') then
+    Result := CxtInstEarlyKey[c]
+  else Result := 'C' + CtIntS(c);
+end;
+
+{ specialization tmpl<targs> keyed ks while it has no instance: what its
+  instance's key will be, for CxtInstantiateClass to find }
+procedure CxtNoteEarly(tmpl, targs: Integer; const ks: AnsiString);
+var i: Integer; ik: AnsiString; failed: Boolean;
+begin
+  if (CxtKeyDepth > 4) or (tmpl < 0) or (CtDKind[tmpl] <> cdkTemplate) then Exit;
+  for i := 0 to CxtEarlyN - 1 do
+    if CxtEarlyKey[i] = ks then Exit;
+  failed := CxtSubstFailed;
+  Inc(CxtKeyDepth);
+  ik := CtIntS(tmpl) + '|class:' + CxtArgsKeyS(CxtFoldedArgs(CxtCompleteArgs(tmpl, targs)));
+  Dec(CxtKeyDepth);
+  CxtSubstFailed := failed;
+  if CxtEarlyN >= Length(CxtEarlyInst) then begin
+    SetLength(CxtEarlyInst, CxtEarlyN * 2 + 8); SetLength(CxtEarlyKey, CxtEarlyN * 2 + 8);
+  end;
+  CxtEarlyInst[CxtEarlyN] := ik; CxtEarlyKey[CxtEarlyN] := ks;
+  Inc(CxtEarlyN);
+end;
+
 function CxtTypeKeyS(t: Integer): AnsiString;
 var c, r: Integer; failed: Boolean;
 begin
@@ -2379,9 +2421,12 @@ begin
             Inc(CxtKeyDepth); Result := CxtTypeKeyS(r); Dec(CxtKeyDepth); Exit;
           end;
         end;
-        if c >= 0 then Result := 'C' + CtIntS(c)
+        if c >= 0 then Result := CxtInstKeyS(c)
         else if (CtTList[t] >= 0) and (CxtAliasOf(CtTDecl[t]) < 0) then
-          Result := 'S' + CtIntS(CtTDecl[t]) + '<' + CxtArgsKeyS(CtTList[t]) + '>'
+        begin
+          Result := 'S' + CtIntS(CtTDecl[t]) + '<' + CxtArgsKeyS(CtTList[t]) + '>';
+          if not CxtDependent(t) then CxtNoteEarly(CtTDecl[t], CtTList[t], Result);
+        end
         { one it cannot resolve yet (over partial ordering's synthesized
           types: __alloc_rebind<__synth, __synth>) is keyed by what it is
           written as: by its handle, each copy was a new allocator_traits
@@ -2394,7 +2439,7 @@ begin
         end
         else Result := CtIntS(t);
       end;
-    ctkClass: Result := 'C' + CtIntS(CtTDecl[t]);
+    ctkClass: Result := CxtInstKeyS(CtTDecl[t]);
     ctkPtr: Result := 'p.' + CxtTypeKeyS(CtTSub[t]);
     ctkLRef: Result := 'r.' + CxtTypeKeyS(CtTSub[t]);
     ctkRRef: Result := 'rr.' + CxtTypeKeyS(CtTSub[t]);
@@ -3323,6 +3368,14 @@ begin
   end;
   CxtSpecTmpl[CxtSpecN] := tmpl; CxtSpecDecl[CxtSpecN] := c; CxtSpecKey[CxtSpecN] := key;
   CxtSpecN := CxtSpecN + 1;
+  { named (and keyed) before the template's definition: it keeps that key }
+  if CxtEarlyN > 0 then
+    for i := 0 to CxtEarlyN - 1 do
+      if CxtEarlyInst[i] = CtIntS(tmpl) + '|' + key then begin
+        if c >= Length(CxtInstEarlyKey) then SetLength(CxtInstEarlyKey, c * 2 + 64);
+        CxtInstEarlyKey[c] := CxtEarlyKey[i];
+        Break;
+      end;
   Result := c;
   if pat < 0 then Exit;
   { an ill-formed member is not in a deduction's immediate context: it does
