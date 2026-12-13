@@ -2451,11 +2451,13 @@ begin
   end
   else if hu and (CtListLen(args) = 1) and (CtNKind[CtListAt(args, 0)] = cnkInitList) and
           (CtNKid[CtListAt(args, 0)] >= 0) and (CxsCopyCtor(cls) < 0) and (CxsMoveCtor(cls) < 0) and
-          (CxsListCtor(cls) < 0) then
+          (CxsListCtor(cls) < 0) and (CxoResolve(CxsCtorSet(cls), args, -1, -1, CxsScope) < 0) then
   begin
     { `T x ({a, b})`: the list makes a T, which the implicit move
       constructor takes (gcc tree-if-conv `scalar_cond_masked_key
-      pred_cond ({ cond, 1 });`) }
+      pred_cond ({ cond, 1 });`). Not when a constructor takes the list
+      itself: `G g ({"C", "CXX"})` with G (const std::vector<std::string> &)
+      (llvm) makes the vector, not a G from two elements }
     CxsInitListTo(CtListAt(args, 0), CtTyClass(cls));
     CtNIVal[n] := 1;
     CxsConvert(CtListAt(args, 0), CtTyLRef(CtTyCv(CtTyClass(cls), CtCvConst)));
