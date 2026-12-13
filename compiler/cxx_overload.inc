@@ -228,7 +228,9 @@ begin
     if (CtTCv[pf] and not CtTCv[pt]) <> 0 then Exit;
     if CxoIsBuiltin(pt, ctbVoid) and (CtTKind[CtUnqual(pf)] <> ctkFunc) then begin
       s.Kind := cxcStandard; s.Rank := cxrConversion;
-      s.BaseFrom := -2; s.BaseTo := -2;   { X* -> void*: ranks below any base conversion }
+      { X* -> void*: ranks below any base conversion from the same X }
+      if CxoIsClass(pf) then s.BaseFrom := CxoClassOf(pf) else s.BaseFrom := -2;
+      s.BaseTo := -2;
       s.BaseIsPtr := True; s.BaseCv := CtTCv[pt]; Exit;
     end;
     if CxoIsClass(pf) and CxoIsClass(pt) and CxoIsBaseOf(CxoClassOf(pt), CxoClassOf(pf)) then begin
@@ -1015,6 +1017,10 @@ begin
   Result := False;
   better := 0;
   for i := 0 to na do begin
+    { a static member's implied object parameter (no conversion recorded)
+      is neither better nor worse than another's ([over.match.best]/1) }
+    if (i = 0) and ((CxoCandIcs[a * CxoCandW].Kind = cxcNone) or
+       (CxoCandIcs[b * CxoCandW].Kind = cxcNone)) then Continue;
     c := CxoBetterIcs(CxoCandIcs[a * CxoCandW + i], CxoCandIcs[b * CxoCandW + i]);
     if c < 0 then Exit;
     if c > 0 then better := 1;
