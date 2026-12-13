@@ -638,6 +638,11 @@ begin
       begin
         { a template template parameter's specialization: dependent by nature }
         if (CtTDecl[t] >= 0) and (CtDKind[CtTDecl[t]] = cdkTTmplParm) then Result := True;
+        { the injected class name (no argument list): the current
+          instantiation, dependent. `using AllocatorBase<BumpPtrAllocatorImpl>
+          ::Allocate;` inside BumpPtrAllocatorImpl<...> (llvm Allocator.h)
+          instantiated AllocatorBase with the bare name as its argument }
+        if CtTList[t] < 0 then Result := True;
         for i := 0 to CtListLen(CtTList[t]) - 1 do
           if (CtAKind[CtListAt(CtTList[t], i)] <> 2) and CtIsDependent(CtAType[CtListAt(CtTList[t], i)]) then
             Result := True
