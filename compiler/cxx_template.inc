@@ -1638,6 +1638,24 @@ begin
       Result := True; Exit;
     end;
   end;
+  { a bare list against initializer_list<P'> ([temp.deduct.call]/1): P'
+    from each element, all agreeing. std::max ({alignof (char), alignof
+    (double)}) and any f ({1, 2, 3}) with f (initializer_list<T>) had no
+    viable function (LLVMSupport's AlignOf.h:26 in 8 units) }
+  if (n >= 0) and (CtNKind[n] = cnkInitList) and (CtNType[n] < 0) then begin
+    k := CtUnqual(CtNonRef(p));
+    if (CtTKind[k] = ctkSpecial) and (CtTDecl[k] >= 0) and (CtDName[CtTDecl[k]] = 'initializer_list') and
+       (CtListLen(CtTList[k]) = 1) and (CtAKind[CtListAt(CtTList[k], 0)] = 1) and CxtDependent(k) then begin
+      ref := CtAType[CtListAt(CtTList[k], 0)];
+      a := CtNKid[n];
+      Result := True;
+      while (a >= 0) and Result do begin
+        Result := CxtDeduceArg(ref, a);
+        a := CtNNext[a];
+      end;
+      Exit;
+    end;
+  end;
   { any P with no template parameter in it deduces nothing; the argument
     converts as for a non-template ([temp.arg.explicit]/6): an alias
     template's specialization taken by reference from a derived object

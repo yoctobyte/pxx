@@ -648,6 +648,36 @@ begin
   Result := (n >= req) and (pack or (n <= CtListLen(ps)));
 end;
 
+{ explicit arguments for template d with the ones its parameter pack
+  takes grouped into one pack argument, as sema's deduction gives them:
+  `md<C, T...> ()` under an enclosing pack came here as single arguments,
+  CxtCompleteArgs took them for md's later parameters, and md's
+  defaulted `size_t NUM_ARGS = sizeof... (T)` was never bound, "NUM_ARGS
+  was not declared" (fmt's make_descriptor<Context, T...> () in
+  make_format_args' default DESC) }
+function CxeGroupPack(d, targs: Integer): Integer;
+var ps, i, j, k, a, n, pk: Integer;
+begin
+  Result := targs;
+  ps := CxtParams(d);
+  targs := CxtFlatArgs(targs);
+  for i := 0 to CtListLen(ps) - 1 do
+    if (CtDFlags[CtListAt(ps, i)] and cdfPack) <> 0 then begin
+      if i > CtListLen(targs) then Exit;
+      n := CtListLen(targs) - i;
+      pk := CtList(n);
+      for j := 0 to n - 1 do begin
+        a := CtListAt(targs, i + j);
+        if (CtDKind[CtListAt(ps, i)] = cdkTValueParm) and (CtAKind[a] = 2) then a := CxtPackValueArg(CtListAt(ps, i), CxtFoldArg(a));
+        CtListSet(pk, j, a);
+      end;
+      Result := CtList(i + 1);
+      for k := 0 to i - 1 do CtListSet(Result, k, CtListAt(targs, k));
+      CtListSet(Result, i, CtArg(4, pk, -1, -1, 0));
+      Exit;
+    end;
+end;
+
 function CxeCallee(n: Integer): Integer;
 var c, d, targs, s: Integer;
 begin
@@ -679,7 +709,7 @@ begin
       if (CtDKind[d] = cdkTemplate) and CxeTakesTArgs(d, CtListLen(targs)) then
       begin
         CxtSubstFailed := False;
-        s := CxtSpecialize(d, targs);
+        s := CxtSpecialize(d, CxeGroupPack(d, targs));
         if CxtSubstFailed then s := -1;
         CxtSubstFailed := False;
         if (s >= 0) and not CxtInstantiateFunc(s) then s := -1;
