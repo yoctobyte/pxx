@@ -1335,8 +1335,20 @@ end;
 
 { a condition: an expression, or a declaration with an initializer (if (T x = e)) }
 function CpParseCondition: Integer;
+var save: Integer; sp: TCpSpec; isCast: Boolean;
 begin
-  if CpStartsType and CpStmtIsDecl then Result := CpParseSimpleDecl(False)
+  { a condition that declares needs `T x = e` or `T x {e}`: a type followed
+    by `(` is a functional cast (llvm YAMLParser.cpp,
+    `switch (uint8_t (Input[0]))` declared an array Input of 0 bytes) }
+  isCast := False;
+  if CpStartsType then
+  begin
+    save := CpP;
+    CpParseDeclSpecs(sp);
+    isCast := CpIs('(');
+    CpRestore(save);
+  end;
+  if CpStartsType and not isCast and CpStmtIsDecl then Result := CpParseSimpleDecl(False)
   else Result := CpParseExpr;
 end;
 
