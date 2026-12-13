@@ -694,6 +694,7 @@ end;
 { an array bound the parser left as an expression (CtTN = -2 - node),
   folded under the context; -2 - node again when it cannot be yet }
 function CxiNode(n: Integer): Integer; forward;
+function CxiScope(s: Integer): Integer; forward;
 
 function CxtArrayBound(t: Integer): Integer;
 var a, e: Integer;
@@ -876,7 +877,7 @@ begin
 end;
 
 function CxtSubstType0(t: Integer): Integer;
-var a, r, i: Integer;
+var a, r, i, e: Integer;
 begin
   Result := t;
   if t < 0 then Exit;
@@ -949,7 +950,14 @@ begin
          not CxiInside(CpDecltypeScopeOf(CtTN[t]))) then begin
         a := CxiNode(CtTN[t]);
         r := -1;
-        if Assigned(CxtDecltypeOf) then r := CxtDecltypeOf(a, CxiCurMapped);
+        { written in a parameter list nested in the body (a lambda's
+          `[] (EltTy elt) -> decltype ((elt.second))`, llvm STLExtras.h
+          make_second_range): the parameters are names there, so it is
+          resolved in that list's clone, not at the current point }
+        e := CpDecltypeScopeOf(CtTN[t]);
+        if (e >= 0) and (CtSKind[e] = cskFunc) and CxiInside(e) then e := CxiScope(e)
+        else e := CxiCurMapped;
+        if Assigned(CxtDecltypeOf) then r := CxtDecltypeOf(a, e);
         if r >= 0 then Result := CtTyCv(r, CtTCv[t] or CtTCv[r])
         else Result := CtTyCv(CtTyDecltype(a), CtTCv[t]);
       end else if (CxiBaseScope >= 0) and Assigned(CxtDecltypeOf) then begin
@@ -3506,7 +3514,6 @@ begin
     if CxiPackName[i] = name then begin Result := CxiPackCount[i]; Exit; end;
 end;
 
-function CxiScope(s: Integer): Integer; forward;
 function CxiDecl(d: Integer): Integer; forward;
 
 { the length of the template parameter pack type t mentions, -1 for none }
