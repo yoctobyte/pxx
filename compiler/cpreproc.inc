@@ -3297,6 +3297,67 @@ begin
   end;
 end;
 
+{ C++11 raw string literals: line ends in R, LR, uR, UR or u8R as a whole
+  token, and a `"` comes next }
+function CPRawPrefixEnds(const line: AnsiString): Boolean;
+var n, b: Integer;
+begin
+  Result := False;
+  n := Length(line);
+  if (n = 0) or (line[n] <> 'R') then Exit;
+  b := n - 1;
+  if (b >= 2) and (line[b] = '8') and (line[b - 1] = 'u') then b := b - 2
+  else if (b >= 1) and ((line[b] = 'L') or (line[b] = 'u') or (line[b] = 'U')) then b := b - 1;
+  Result := (b < 1) or not ((line[b] in ['A'..'Z', 'a'..'z', '0'..'9', '_', '$']));
+end;
+
+{ pos is at the `"` of R"delim( ... )delim": the literal goes into line as an
+  ordinary one, its prefix kept and R dropped, every byte that would need it
+  escaped, so the rest of the preprocessor (comments, splices, macro names)
+  and the lexer see a plain string. A raw newline becomes \n and counts as a
+  swallowed physical line, which keeps the line numbers after it. }
+procedure CPReadRawString(const src: AnsiString; var pos: Integer; var line: AnsiString);
+var delim, term: AnsiString; p, q: Integer; c: Char;
+begin
+  SetLength(line, Length(line) - 1);   { the R }
+  p := pos + 1;
+  delim := '';
+  while (p <= Length(src)) and (src[p] <> '(') and (Length(delim) < 16) do
+  begin
+    AppendChar(delim, src[p]);
+    Inc(p);
+  end;
+  if (p > Length(src)) or (src[p] <> '(') then
+  begin
+    { not a raw string after all: the R and the quote stay as they were }
+    AppendChar(line, 'R'); AppendChar(line, '"');
+    Inc(pos);
+    Exit;
+  end;
+  term := ')' + delim + '"';
+  q := p + 1;
+  AppendChar(line, '"');
+  while (q <= Length(src)) and (Copy(src, q, Length(term)) <> term) do
+  begin
+    c := src[q];
+    if c = #10 then
+    begin
+      AppendChar(line, '\'); AppendChar(line, 'n');
+      Inc(CPCurLine);
+      CPNoteSplice(Length(line));
+    end
+    else if (c = '"') or (c = '\') then
+    begin
+      AppendChar(line, '\'); AppendChar(line, c);
+    end
+    else if c = #13 then
+    else AppendChar(line, c);
+    Inc(q);
+  end;
+  AppendChar(line, '"');
+  pos := q + Length(term);
+end;
+
 procedure CPReadLine(const src: AnsiString; var pos: Integer;
   var inComment: Boolean; var line: AnsiString);
 var inString, inChar, done: Boolean; c: Char; wln, wk: Integer;
@@ -3401,6 +3462,9 @@ begin
       Inc(pos);
       done := True;
     end
+    else if (c = '"') and not inString and not inChar and (Cxx17 or Cxx17Ast) and
+            CPRawPrefixEnds(line) then
+      CPReadRawString(src, pos, line)
     else
     begin
       AppendChar(line, c);
