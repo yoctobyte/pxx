@@ -1883,6 +1883,18 @@ begin
     begin
       d := CtLookupHere(CpScope, name);
       if (d >= 0) and (CtDKind[d] <> cdkNamespace) then d := -1;
+    end
+    else
+    begin
+      { every unnamed namespace block of a scope reopens its one unnamed namespace
+        ([namespace.unnamed]): a class declared in one block and defined
+        in the next was two classes, so llvm Timer.cpp's
+        `static Name2PairMap &namedGroupedTimers();` and its definition
+        were two overloads and the call ambiguous }
+      d := CtSFirst[CpScope];
+      while (d >= 0) and not ((CtDKind[d] = cdkNamespace) and ((CtDFlags[d] and cdfAnonymous) <> 0) and
+            (CtDInner[d] >= 0)) do
+        d := CtDNextInScope[d];
     end;
     if d < 0 then
     begin
