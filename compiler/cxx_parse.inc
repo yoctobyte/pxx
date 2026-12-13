@@ -474,10 +474,12 @@ begin
 end;
 
 var CpViaSpec: Integer = 0;   { > 0: searching a primary template standing in for a concrete specialization }
+var CpSpecArgStack: array of Integer;   { the argument lists of the specializations whose primaries stand in, innermost last }
+    CpSpecArgN: Integer = 0;
     CpFoundViaSpec: Integer = -1;   { the concrete specialization the last lookup's result was found through, or -1 }
 
 function CpLookupBases(scope: Integer; const name: AnsiString; depth: Integer): Integer;
-var d, owner, i, bt: Integer;
+var d, owner, i, bt, sa, k, at: Integer;
 begin
   Result := -1;
   if (scope < 0) or (depth > 32) then Exit;
@@ -550,7 +552,10 @@ begin
           own dependent bases are concrete too: `nofree<loc>` reaches
           ptr_hash<T>'s value_type (gcc's mem-stats.h) }
         Inc(CpViaSpec);
+        if CpSpecArgN >= Length(CpSpecArgStack) then SetLength(CpSpecArgStack, CpSpecArgN + 16);
+        CpSpecArgStack[CpSpecArgN] := CtTList[bt]; Inc(CpSpecArgN);
         d := CpLookupBases(CpInnerOf(CtTDecl[bt]), name, depth + 1);
+        Dec(CpSpecArgN);
         Dec(CpViaSpec);
         if d >= 0 then
         begin
@@ -562,6 +567,36 @@ begin
           Result := d;
           Exit;
         end;
+      end
+      { the primary's base is one of its type parameters (`template <class P>
+        struct E : P`, llvm's RTTIExtends<This, Parent> : Parent): the
+        specialization's argument for it, a class or a specialization
+        (llvm's OverlayFileSystem naming FileSystem::PrintType through
+        RTTIExtends<OverlayFileSystem, FileSystem>) }
+      else if (bt >= 0) and (CtTKind[bt] = ctkTParam) and (CpViaSpec > 0) and (CpSpecArgN > 0) then
+      begin
+        { a parameter maps to the innermost specialization's argument; one
+          that is itself a parameter (E2<P> : E<P>) maps on outwards }
+        at := bt; sa := CpSpecArgN - 1;
+        while (at >= 0) and (CtTKind[at] = ctkTParam) and (CtTDecl[at] >= 0) and (sa >= 0) do
+        begin
+          k := CtDIndex[CtTDecl[at]];
+          if (CpSpecArgStack[sa] < 0) or (k < 0) or (k >= CtListLen(CpSpecArgStack[sa])) or
+             (CtAKind[CtListAt(CpSpecArgStack[sa], k)] <> 1) then begin at := -1; Break; end;
+          at := CtUnqual(CtAType[CtListAt(CpSpecArgStack[sa], k)]);
+          Dec(sa);
+        end;
+        d := -1;
+        if (at >= 0) and (CtTKind[at] = ctkClass) and (CtTDecl[at] >= 0) then
+          d := CpLookupBases(CtDInner[CtTDecl[at]], name, depth + 1)
+        else if (at >= 0) and (CtTKind[at] = ctkSpecial) and not CtIsDependent(at) then
+        begin
+          if CpSpecArgN >= Length(CpSpecArgStack) then SetLength(CpSpecArgStack, CpSpecArgN + 16);
+          CpSpecArgStack[CpSpecArgN] := CtTList[at]; Inc(CpSpecArgN);
+          d := CpLookupBases(CpInnerOf(CtTDecl[at]), name, depth + 1);
+          Dec(CpSpecArgN);
+        end;
+        if d >= 0 then begin Result := d; Exit; end;
       end;
     end;
 end;
