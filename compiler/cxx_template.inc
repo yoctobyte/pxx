@@ -528,6 +528,19 @@ begin
     ctkSpecial: begin
       { the injected class name: X<its own parameters> }
       if CtTList[t] < 0 then begin Result := True; Exit; end;
+      { a member template of a class template's pattern, even with concrete
+        arguments: `template<class C> struct impl : na {}; impl<int> m;` in
+        tree<V> is a member of the current instantiation. Instantiated
+        while the pattern was parsed, impl<int>'s base na stayed al<V *>
+        for every tree<X> (libstdc++'s _Rb_tree_impl, whose _Node_allocator
+        base was still `rebind<...>::other`: std::map's copy constructor
+        found no _S_select_on_copy in jsoncpp). Not a member alias template:
+        an instance's members name those as written (tuple's
+        _ImplicitCtor<...> constraints) }
+      if (CtTDecl[t] >= 0) and (CtDKind[CtTDecl[t]] = cdkTemplate) and (CxtAliasOf(CtTDecl[t]) < 0) and
+         CxtNestedInPattern(CtTDecl[t]) then begin
+        Result := True; Exit;
+      end;
       for i := 0 to CtListLen(CtTList[t]) - 1 do begin
         a := CtListAt(CtTList[t], i);
         { a value argument naming no template parameter folds outside any
@@ -753,6 +766,15 @@ begin
     o := CxtNestedInstance(o);
   if (o < 0) or (CtDInner[o] < 0) then Exit;
   Result := CtLookupHere(CtDInner[o], CtDName[d]);
+  { a member template finds the member template, not an instance of it
+    the scope holds under the same name (CxtMemberType's case): the second
+    _Rb_tree_impl<...> std::map's _Rb_tree asked for kept the pattern's
+    _Rb_tree_impl, its _Node_allocator base still `rebind<...>::other`,
+    and the copy constructor found no _S_select_on_copy }
+  if (Result >= 0) and (CtDKind[d] = cdkTemplate) and (CtDKind[Result] <> cdkTemplate) and
+     ((CtDFlags[Result] and cdfInstantiated) <> 0) and (CtDPattern[Result] >= 0) and
+     (CtDKind[CtDPattern[Result]] = cdkTemplate) then
+    Result := CtDPattern[Result];
   if (Result >= 0) and (CtDKind[Result] <> CtDKind[d]) then Result := -1;
 end;
 
