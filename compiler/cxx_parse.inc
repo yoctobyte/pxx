@@ -1333,6 +1333,14 @@ begin
   sp.Defined := -1;
 end;
 
+var
+  { > 0 while an alias-declaration's type-id is parsed: `struct stat` there
+    names the class lookup finds, though a `;` follows (CpParseClassSpec
+    took `using Stat = struct stat;` for `struct stat;`, declared a new,
+    empty local struct, and fmt's os.cc fstat (fd, &file_stat) had no
+    viable function) }
+  CpInAliasType: Integer = 0;
+
 function CpParseClassSpec(var sp: TCpSpec): Integer; forward;
 function CpParseEnumSpec(var sp: TCpSpec): Integer; forward;
 

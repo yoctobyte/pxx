@@ -1174,7 +1174,7 @@ begin
       if sc >= 0 then d := CpLookupIn(sc, name)
       { `friend class X;` names an existing X found by ordinary lookup }
       else if ((sp.Store and cpsFriend) <> 0) and not isDef then d := CpLookup(name)
-      else if isDef or CpIs(';') then d := CtLookupHere(CpScope, name)
+      else if isDef or (CpIs(';') and (CpInAliasType = 0)) then d := CtLookupHere(CpScope, name)
       else d := CpLookupTag(name);
       { the tag hidden by a variable or function of the same name
         ([basic.lookup.elab]): `struct stat` beside stat(), `class loop`
@@ -1912,7 +1912,9 @@ begin
     CpNext;
     CpSkipAttributes;
     CpExpect('=');
+    Inc(CpInAliasType);
     t := CpParseTypeId;
+    Dec(CpInAliasType);
     CpExpect(';');
     d := CtDecl(cdkTypedef, CpScope, name, tok);
     CtDType[d] := t;

@@ -1052,8 +1052,26 @@ begin
   if Result then v := CxeWrap(v, CtTSub[t]);
 end;
 
+{ every argument of the innermost template context that is set is known
+  (mid-deduction the slot being defaulted is still unset, which
+  CxtArgsDependent counts as dependent) }
+function CxeCtxArgsKnown: Boolean;
+var l, i, a: Integer;
+begin
+  Result := False;
+  if CxtCtxN <= 0 then Exit;
+  l := CxtCtxArgs[CxtCtxN - 1];
+  if l < 0 then Exit;
+  for i := 0 to CtListLen(l) - 1 do begin
+    a := CtListAt(l, i);
+    if a < 0 then Continue;
+    if ((CtAKind[a] = 1) and CtIsDependent(CtAType[a])) or ((CtAKind[a] = 4) and CxtArgsDependent(CtAType[a])) then Exit;
+  end;
+  Result := True;
+end;
+
 function CxeEval(n: Integer; var v: Int64): Boolean;
-var op: AnsiString; a, sz, al: Int64; t, bits, k, tl, j, c, sv, r: Integer; sg: Boolean; tys: array of Integer;
+var op: AnsiString; a, sz, al: Int64; t, bits, k, tl, j, c, sv, r, ps: Integer; sg: Boolean; tys: array of Integer;
 begin
   Result := False;
   if n < 0 then begin Result := CxeFail('no expression'); Exit; end;
@@ -1199,6 +1217,41 @@ begin
          Assigned(CxtDecltypeOf) then begin
         r := CxtDecltypeOf(CxiNode(CtNA[n]), CxiCurMapped);
         if r >= 0 then t := CtNonRef(r);
+      end
+      { outside a body (a default template argument, `enable_if<(sizeof
+        (F::_p) != 0), int>`): the operand's type as decltype (e) would
+        substitute it, so a member F lacks fails the substitution. sema
+        typed the pattern's F::_p as something, and the overload stayed
+        viable (fmt's get_file: ambiguous between the glibc and the
+        apple FILE overloads) }
+      else if (CtNA[n] >= 0) and (CxiInBody = 0) and (CxtCtxN > 0) and CxeNodeNamesParams(CtNA[n], 0) then begin
+        r := CtNA[n];
+        { `sizeof (F::m)` arrives as a comma with no left operand }
+        while (r >= 0) and (CtNKind[r] = cnkComma) and (CtNA[r] < 0) and (CtNB[r] >= 0) do r := CtNB[r];
+        if (CtNKind[r] = cnkName) and (CtNQual[r] = -2) and (CtNType2[r] >= 0) and (CtNTArgs[r] < 0) then begin
+          { F::m, F a parameter: m looked up in the class F is (a
+            non-static member named so is fine in sizeof) }
+          c := CxtClassOf(CxtSubstType(CtNType2[r]));
+          sv := -1;
+          if c >= 0 then sv := CxtMemberDecl(c, CtNStr[r]);
+          if (sv < 0) or (CtDType[sv] < 0) then begin
+            if (c >= 0) and CxeCtxArgsKnown then CxtSizeofIllFormed := True;
+            Result := CxeFail('sizeof of an ill-formed expression'); Exit;
+          end;
+          t := CtNonRef(CtDType[sv]);
+        end else begin
+          { looked up from the template's own scope: the made-up decltype
+            has no scope of its own recorded (CpDecltypeScopeOf) }
+          ps := CxiBaseScope;
+          if CxiBaseScope < 0 then CxiBaseScope := CxtCtxScope;
+          r := CxtSubstType(CtTyDecltype(CtNA[n]));
+          CxiBaseScope := ps;
+          if CxtSubstFailed or (r < 0) or CxtDependent(r) then begin
+            if CxtSubstFailed then CxtSizeofIllFormed := True;
+            Result := CxeFail('sizeof of an ill-formed expression'); Exit;
+          end;
+          t := CtNonRef(r);
+        end;
       end;
       t := CxtSubstType(t);   { sizeof(_Tp) in a pattern's initializer }
       if not CxeSizeAlign(t, sz, al) then begin Result := CxeFail('the size of an incomplete or unsized type'); Exit; end;

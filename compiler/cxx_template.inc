@@ -50,6 +50,10 @@ var
   { a substitution met something ill-formed (a member type that does not
     exist): SFINAE removes the candidate. Set, never cleared, by CxtSubstType. }
   CxtSubstFailed: Boolean = False;
+  { set by constexpr evaluation when a sizeof's operand, substituted
+    outside a body, was ill-formed (sizeof (F::_p), F without _p): the value
+    argument holding it fails its substitution (CxtSubstArgs) }
+  CxtSizeofIllFormed: Boolean = False;
   { evaluates a non-type template argument's expression under the context
     (cxx_constexpr.inc installs CxeEval with CxeInstallHooks); nil folds
     literals only }
@@ -1278,7 +1282,16 @@ begin
       end;
     end;
     if CtAKind[a] = 1 then a := CtArg(1, CxtSubstType(CtAType[a]), CtANode[a], CtADecl[a], CtAVal[a])
-    else if CtAKind[a] = 2 then a := CxtFoldArg(a)
+    else if CtAKind[a] = 2 then begin
+      { a value whose sizeof operand is ill-formed under the arguments
+        (enable_if<(sizeof (F::_p) != 0), int> for a FILE without _p):
+        SFINAE, as g++ has it. It stayed unfolded and dependent, and the
+        overload stayed viable (fmt's get_file was ambiguous) }
+      CxtSizeofIllFormed := False;
+      a := CxtFoldArg(a);
+      if CxtSizeofIllFormed and not CxtLiteralNode(CtANode[a]) then CxtSubstFailed := True;
+      CxtSizeofIllFormed := False;
+    end
     else if (CtAKind[a] = 3) and (CtADecl[a] >= 0) and (CtDKind[CtADecl[a]] = cdkTTmplParm) then begin
       { a template template parameter: the template it is bound to }
       b := CxtBound(CtADecl[a]);
@@ -2262,6 +2275,10 @@ begin
           unsigned (Lj4294967295E), not a `Type` (LT_4294967295E) }
         t := CtDType[p];
         if CtIsDependent(t) then t := CxtSubstType(t);
+        { a parameter type that fails (enable_if<false-or-ill-formed,
+          int>::type = 0, the usual SFINAE default) fails the template-id,
+          as a failing type default does }
+        if CxtSubstFailed and not failed0 then begin CxtPopCtx; Result := targs; Exit; end;
         a := CxtFoldArg(CtArg(2, t, CtDBody[p], -1, 0));
         if not CxtLiteralNode(CtANode[a]) then a := -1;
       end

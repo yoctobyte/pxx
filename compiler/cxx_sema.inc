@@ -679,10 +679,12 @@ begin
         { the C emitter used to print these as int: `decltype((a)) r = a;`
           was a copy, not a reference }
         { in the scope it was written in, when that is a class (a member
-          alias naming a base's member) or a parameter list (a trailing
-          return type naming the parameters); else where it is used }
+          alias naming a base's member), a parameter list (a trailing
+          return type naming the parameters) or a namespace (`namespace N
+          { using T = decltype (g (1)); }` used from outside N: g was "not
+          declared", fmt's detail::file_ref); else where it is used }
         l := CpDecltypeScopeOf(Integer(CtTN[t]));
-        if (l >= 0) and ((CtSKind[l] = cskClass) or (CtSKind[l] = cskFunc)) then c := CxsDecltypeIn(Integer(CtTN[t]), l)
+        if (l >= 0) and ((CtSKind[l] = cskClass) or (CtSKind[l] = cskFunc) or (CtSKind[l] = cskNamespace)) then c := CxsDecltypeIn(Integer(CtTN[t]), l)
         else c := CxsDecltypeOf(Integer(CtTN[t]));
         if (c >= 0) and (c <> t) then
         begin
