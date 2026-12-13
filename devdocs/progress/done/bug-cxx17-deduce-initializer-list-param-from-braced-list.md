@@ -13,3 +13,5 @@ after JSON.h in the 8 LLVMSupport units that include llvm/Support/JSON.h
 (JSON.cpp, ARMAttributeParser.cpp, CodeGenCoverage.cpp, ...). With
 `std::string` among Ts it fails earlier, at type_traits:3250
 `__call_is_nt` ("the called expression is not a function").
+
+Fixed by pxx in 651f19ccab (fmt6).
