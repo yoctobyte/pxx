@@ -878,6 +878,17 @@ begin
   else if e = '__is_trivial' then b := CxrTrivial(t)
   else if e = '__is_trivially_copyable' then b := CxrTrivCopyable(t)
   else if e = '__has_trivial_destructor' then b := CxrTrivDtor(t)
+  { gcc's older spellings (libstdc++'s stl_tempbuf.h:
+    __uninitialized_construct_buf_dispatch<__has_trivial_constructor(_Tp)>,
+    reached by std::stable_sort): unfolded, the argument was mangled `?` }
+  else if e = '__has_trivial_constructor' then b := CxrConstructible(t, CtList(0), 1)
+  else if e = '__has_nothrow_constructor' then b := CxrConstructible(t, CtList(0), 2)
+  else if (e = '__has_trivial_copy') or (e = '__has_nothrow_copy') then begin
+    t2 := CtList(1); CtListSet(t2, 0, CtTyLRef(CtTyCv(u, CtCvConst)));
+    if e = '__has_trivial_copy' then b := CxrConstructible(t, t2, 1) else b := CxrConstructible(t, t2, 2);
+  end
+  else if e = '__has_trivial_assign' then b := CxrAssignable(CtTyLRef(u), CtTyLRef(CtTyCv(u, CtCvConst)), 1)
+  else if e = '__has_nothrow_assign' then b := CxrAssignable(CtTyLRef(u), CtTyLRef(CtTyCv(u, CtCvConst)), 2)
   else if e = '__is_pod' then b := CxrTrivial(t) and CxrStdLayout(t)
   { by structure: two handles can name one specialization (an alias
     template's expansion beside the written template-id) }

@@ -910,36 +910,80 @@ end;
 { every function or function template named like d in d's scope (and,
   through using-declarations, elsewhere): the overload set }
 function CxsOverloadSet(d: Integer): Integer;
-var items: array of Integer; c, e, i, t, u: Integer; dup: Boolean;
+var items: array of Integer; c, sc: Integer;
+
+  procedure AddChain(e: Integer);
+  var i, t, u: Integer; dup: Boolean;
+  begin
+    while e >= 0 do
+    begin
+      { a using-declaration brings in every overload its target names
+        ([namespace.udecl]/1), and the earlier usings of the same name
+        stay (using B0::f; using B1::f;, variant's _Build_FUNs) }
+      t := -1;
+      if (CtDKind[e] = cdkUsing) and (CtDTarget[e] >= 0) then t := CxsTarget(e) else t := -1;
+      if t >= 0 then u := t else u := e;
+      while u >= 0 do
+      begin
+        if CxsIsFuncLike(u) and ((CtDFlags[CxsTarget(u)] and cdfGuide) = 0) and
+           not CxtIsPatternFriend(CxsTarget(u)) then
+        begin
+          dup := False;
+          for i := 0 to c - 1 do if items[i] = CxsTarget(u) then dup := True;
+          if not dup then
+          begin
+            if c >= Length(items) then SetLength(items, c * 2);
+            items[c] := CxsTarget(u);
+            Inc(c);
+          end;
+        end;
+        if t >= 0 then u := CtDShadow[u] else u := -1;
+      end;
+      e := CtDShadow[e];
+    end;
+  end;
+
+  { the members named like d of namespace scope s and of the inline
+    namespaces in it, at any depth }
+  procedure AddInline(s, depth: Integer);
+  var f, u, inner: Integer;
+  begin
+    if (s < 0) or (depth > 8) then Exit;
+    if depth > 0 then begin
+      f := CtLookupHere(s, CtDName[d]);
+      if (f >= 0) and (f <> d) then AddChain(f);
+    end;
+    u := CtSUsing[s];
+    while u >= 0 do
+    begin
+      if (CtDTarget[u] >= 0) and ((CtDFlags[CtDTarget[u]] and cdfInline) <> 0) then begin
+        inner := CpInnerOf(CtDTarget[u]);
+        if (inner >= 0) and (inner <> s) and (CtSParent[inner] = s) then AddInline(inner, depth + 1);
+      end;
+      u := CtDPrev[u];
+    end;
+  end;
+
 begin
   c := 0;
   SetLength(items, 8);
-  e := d;
-  while e >= 0 do
-  begin
-    { a using-declaration brings in every overload its target names
-      ([namespace.udecl]/1), and the earlier usings of the same name
-      stay (using B0::f; using B1::f;, variant's _Build_FUNs) }
-    t := -1;
-    if (CtDKind[e] = cdkUsing) and (CtDTarget[e] >= 0) then t := CxsTarget(e) else t := -1;
-    if t >= 0 then u := t else u := e;
-    while u >= 0 do
-    begin
-      if CxsIsFuncLike(u) and ((CtDFlags[CxsTarget(u)] and cdfGuide) = 0) and
-         not CxtIsPatternFriend(CxsTarget(u)) then
+  AddChain(d);
+  { [namespace.def]/7: an inline namespace's members are members of the
+    enclosing namespace too, so one overload set. std::rotate found
+    pstl's rotate (ExecutionPolicy&&, ...) in std and never the
+    three-iterator one in std::_V2: std::stable_sort and every rotate
+    call had no viable function }
+  if (d >= 0) and (CtDName[d] <> '') then begin
+    sc := CtDScope[d];
+    if (sc >= 0) and (CtSKind[sc] = cskNamespace) then begin
+      while (CtSOwner[sc] >= 0) and ((CtDFlags[CtSOwner[sc]] and cdfInline) <> 0) and
+            (CtSParent[sc] >= 0) and (CtSKind[CtSParent[sc]] = cskNamespace) do
       begin
-        dup := False;
-        for i := 0 to c - 1 do if items[i] = CxsTarget(u) then dup := True;
-        if not dup then
-        begin
-          if c >= Length(items) then SetLength(items, c * 2);
-          items[c] := CxsTarget(u);
-          Inc(c);
-        end;
+        sc := CtSParent[sc];
+        AddChain(CtLookupHere(sc, CtDName[d]));
       end;
-      if t >= 0 then u := CtDShadow[u] else u := -1;
+      AddInline(sc, 0);
     end;
-    e := CtDShadow[e];
   end;
   Result := CtListFrom(items, c);
 end;

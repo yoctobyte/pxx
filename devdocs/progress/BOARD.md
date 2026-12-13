@@ -504,7 +504,7 @@ _none_
 | task-b-five-system-names-still-in-sysutils-are-waiting-on-a-pin-not-on-a-decision | B | 30 | task | ELEVEN names, not five, and the number changed because the SIX THAT MOVED CAME BACK as a deliberate duplicate on 2026-09-11. LowerCase, StrLen, StrPas, SysBackTraceStr and StringOfChar are still declared only in lib/rtl/sysutils.pas; AllocMem, DynArraySize, SetString, sLineBreak, UTF8Decode and UTF8Encode are now declared in BOTH sysutils.pas and compiler/builtin/builtin.pas. Nothing here is undecided: lib/rtl and every external corpus build with $(PXX_STABLE) against a FROZEN copy of compiler/builtin, so a name that lives only in builtin/ is invisible to them. Measured three times -- `undefined variable (LowerCase)` from inside sysutils.pas, `undefined variable (StringOfChar)` at lib_strpchar.pas:49, and on seven `undefined variable (SetString)` in external/synapse/synautil.pas plus `undefined variable (UTF8Encode)` in testjsondata.pp, which took out four tstate rows for two days. THE TRIGGER IS A PIN whose stable_linux_amd64/default/builtin/builtin.pas carries these names; grep it there, that is the whole test. Then move the five and DELETE the six duplicates from sysutils.pas. Do NOT start before that pin exists. `Error` is a twelfth name and is NOT part of this row: it is compiler-internal here and needs sysutils' exception hierarchy first. | — |
 | task-b-four-fpc-build-artefacts-are-committed-under-lib-asmcore | B | 20 | task | `lib/asmcore/asmcore_base.{o,ppu}` and `lib/asmcore/asmcore_x64.{o,ppu}` are TRACKED IN GIT -- four FPC build artefacts committed at 3d3ed9ab3, in a directory `compiler/compiler.pas` uses and `make bootstrap` compiles with fpc. They are INERT TODAY and that is measured, not assumed: fpc records the source timestamp inside a ppu and rebuilds on any mismatch in either direction, so any checkout makes the .pas disagree with the recorded time and the unit is recompiled. What they are is two committed .ppu in a source tree that nobody knows are there, in the one directory where an fpc-side compile happens. The live version of the hazard is an OPTION change, which the source-time check cannot see: a ppu built with -dFOO is silently reused by a compile without it. Remove them and add the extensions to .gitignore; verify with `make bootstrap` plus the FPC seed canary, which is the consumer that would notice. | — |
 
-## backlog-cfront (26)
+## backlog-cfront (25)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -515,7 +515,6 @@ _none_
 | bug-cxx17-builtin-isfinite-fpclassify-undeclared | A | 50 | bug | jsoncpp json_value.cpp and json_writer.cpp, compiled --cxx17, stop at link of the emitted C with `call to undeclared function: __builtin_fpclassify` / `__builtin_isfinite`. cparser knows __builtin_isnan (x != x) only; the other classification builtins (isfinite, isinf, isinf_sign, isnormal, fpclassify, signbit) are missing. | — |
 | bug-cxx17-direct-init-with-braced-argument-parsed-as-declaration | A | 50 | bug | jsoncpp json_reader.cpp:108 `String doc(std::istreambuf_iterator<char>(is), {});` fails with `expected a parameter type (at {)`: the declaration/expression disambiguation commits to a function declarator (`U(a)` reads as a parameter) and does not back off at a braced-init-list argument, which no parameter-declaration can be. | — |
 | bug-cxx17-generic-lambda-in-member-template-param-not-declared | A | 50 | bug |  | — |
-| bug-cxx17-stable-sort-no-viable-rotate | A | 50 | bug | `std::vector<int> v{3,1,2}; std::stable_sort(v.begin(), v.end());` fails: `no viable function for a call to rotate` in __merge_without_buffer (`_BidirectionalIterator __new_middle = std::rotate(__first_cut, __middle, __second_cut);`). Pre-existing (frozen 2c6e6c7652 too); found while writing the sort-runaway test. | — |
 | feature-c-a-static-build-refuses-a-host-libc-symbol | A | 50 | feature |  | — |
 | feature-c-an-over-aligned-local-is-not-aligned | C | 40 | feature | A local declared `int l __attribute__((aligned(32)))`, or with an aligned typedef (`al_t l;`, aligned 16), is placed at its plain type's alignment: `&l % 32` is nonzero under pxx, 0 under gcc. Globals and struct members honour both. Up to 16 needs only slot alignment within the 16-aligned frame; above 16 needs gcc-style frame realignment (and rbp addressing that survives it). Matters for SIMD/FXSAVE buffers and DMA descriptors on the stack. | — |
 | feature-c-csmith-differential-fuzzing | C | 40 | feature | C differential fuzzing (csmith vs gcc) — campaign, PAUSED with the harness live | — |
@@ -950,9 +949,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (5263)
+## done (5271)
 
-5263 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+5271 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1158,7 +1157,6 @@ _none_
 - [p 50] [A] bug-cxx17-builtin-isfinite-fpclassify-undeclared
 - [p 50] [A] bug-cxx17-direct-init-with-braced-argument-parsed-as-declaration
 - [p 50] [A] bug-cxx17-generic-lambda-in-member-template-param-not-declared
-- [p 50] [A] bug-cxx17-stable-sort-no-viable-rotate
 - [p 50] [N] bug-n-a-bare-import-of-a-c-header-only-name-builds-a-binary-that-cannot-exec
 - [p 50] [A] bug-p-a-fixed-array-of-dynamic-arrays-of-rows-loses-the-row
 - [p 50] [P] bug-p-a-specializations-concrete-argument-is-keyed-by-its-spelling-so-two-scopes-types-collide [parked — re-claim, do not duplicate]
