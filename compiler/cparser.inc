@@ -7046,7 +7046,7 @@ end;
 
 function ParseCUnary: Integer;
 var node, operand, castElemTk, castElemRec, castDepth, castBaseTk, castBaseRec,
-    argSeq, castProcSig, castPtrElemProcSig, clRecId, arrCastLen,
+    argSeq, castProcSig, castPtrElemProcSig, castFpArrLen, clRecId, arrCastLen,
     frTmp, frIdn, frAsn, frSeq, clNDims, clD, clP, labOff, labLen, fnDerefCallee: Integer;
     clDesig, castBaseConst, clConst: Boolean;
     castPaLen, castPaNDims, ai: Integer;
@@ -7103,6 +7103,7 @@ begin
     castBaseTk := CTypePtrBaseTk;
     castBaseRec := CTypePtrBaseRec;
     castProcSig := CTypeProcSig;   { fn-pointer cast `(ret(*)(params))e`: callable value }
+    castFpArrLen := CTypeFnPtrArrLen;   { `(ret (*[N])(params))` before a braced list: an array of them }
     castPtrElemProcSig := CTypePtrElemProcSig;  { ptr-to-fn-ptr cast `(ft*)e`: pointee callee sig }
     { A POINTER TYPEDEF (`typedef struct D *PD;`) comes back as tyPointer with
       its pointee in CTypeElemTk/Rec but depth 0 -- the stars were in the
@@ -7147,6 +7148,11 @@ begin
       else clDims[clNDims] := CEvalConstExpr;
       Expect(tkRBrack, ']');
       Inc(clNDims);
+    end;
+    if (clNDims = 0) and (castProcSig >= 0) and (castFpArrLen >= -1) then
+    begin
+      clDims[0] := castFpArrLen;
+      clNDims := 1;
     end;
     if (castDepth = 0) and (CTypeTypedefArrLen >= 0) then
       for clD := 0 to CTypeTypedefNDims - 1 do
@@ -10461,8 +10467,14 @@ begin
           Continue;
         end;
       end
-      else if (CurTok.Kind = tkLBrack) and (fpName <> '') then
+      else if CurTok.Kind = tkLBrack then
       begin
+        { (an abstract one too, `ret (*[N])(params)`, a compound literal's
+          type, `(int (*[2]) (int))` before a braced list of &f and &g,
+          which pxx's C++ emitter writes for a pack-expanded function
+          pointer array: fmt's parse_funcs_ of &invoke_parse<T, Char>...
+          With its bound dropped the literal was one pointer, and the
+          second element was "expected close brace") }
         { Array-of-function-pointer declarator `ret (*name[N])(params)` — capture
           the dimension so the var/global is registered as an ARRAY of callable
           pointers (sqlite's sqlite3BuiltinExtensions[]). `[]` = unbounded (sized
@@ -10573,6 +10585,9 @@ begin
     CTypePtrElemArrLen := 0;
     CTypePtrArrElemPteTk := 0;
     CTypePtrElemNDims := 0;
+    { an abstract `ret (*[N])(params)` has only its dimensions: a compound
+      literal's array of function pointers (the cast reads CTypeFnPtrArrLen) }
+    if (fpName = '') and (fpNDims > 0) then CTypeFnPtrArrLen := fpArrLen;
     if fpName <> '' then
     begin
       CTypeFnPtrName := fpName;
