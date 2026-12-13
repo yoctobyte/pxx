@@ -3959,14 +3959,17 @@ begin
     end;
     { members the list leaves out take their default member initializers
       (`struct B { int s = 5; }; B c{};` was {0}): append them, up to the
-      last that has one; the ones between are value-initialized }
+      last that has one; the ones between are value-initialized. So is a
+      member of a class with something to construct: `struct T { int a; P
+      p; }; T t{1};` left p zeroed, its default constructor never run }
     last := -1;
     g := f;
     while g >= 0 do
     begin
       if CxsIsAggMember(g) and
          ((CtDBody[g] >= 0) or ((CtDPattern[g] >= 0) and (CtDKind[CtDPattern[g]] = cdkField) and
-                                (CtDBody[CtDPattern[g]] >= 0))) then last := g;
+                                (CtDBody[CtDPattern[g]] >= 0)) or
+          (CxsIsClassT(CtUnqual(CtDType[g])) and CxgNeedsCtor(CtTDecl[CtUnqual(CtDType[g])], 0))) then last := g;
       g := CtDNextInScope[g];
     end;
     g := f;
