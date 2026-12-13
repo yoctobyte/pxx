@@ -51,6 +51,7 @@ var
   CxgInitPart: array of AnsiString;
   CxgInitN: Integer;
   CxgSdtorN: Integer = 0;           { CxgStaticDtor's thunks (cxsdtorN) }
+  CxgExitUsed: Boolean = False;     { CxgSym renamed exit to cx_pxx_exit }
   CxgSret: Boolean = False;          { the function returns through cxret }
   CxgNrvo: Integer = -1;             { the local that IS *cxret (NRVO) }
   CxgSretDst: AnsiString = '';       { CxgCallInto: where the call's result goes }
@@ -156,6 +157,17 @@ begin
   if CxgIsCLinkage(d) and (variant = '') and (CxsMemberScopeClass(d) < 0) then
   begin
     Result := CtDName[d];
+    { a C++ program imports libc, whose libc.so has no atexit (glibc keeps
+      it in libc_nonshared.a: "undefined symbol: atexit" at run time), and
+      pxx's exit path never runs glibc's __cxa_atexit list. atexit is the
+      pxx runtime's table, the one main's return drains (static destructors
+      are there too, CxgStaticDtor); exit drains it, then is libc's (which
+      flushes stdio) }
+    if (CtDKind[d] = cdkFunc) and (CtDScope[d] = CtGlobal) then
+    begin
+      if Result = 'atexit' then Result := '__pxx_atexit'
+      else if Result = 'exit' then begin Result := 'cx_pxx_exit'; CxgExitUsed := True; end;
+    end;
     Exit;
   end;
   { a structured binding'''s whole object at namespace scope (`[a,b]`; g++
@@ -5006,6 +5018,7 @@ begin
   CxgInits := '';
   CxgInitN := 0;
   CxgSdtorN := 0;
+  CxgExitUsed := False;
   CxgProtoN := 0;
   CxgTiSeen := '';
   CxgVtSeen := '';
@@ -5057,4 +5070,11 @@ begin
     Result := Result + '__attribute__((constructor)) static void cx_global_init(void)' + #10 + '{' + #10 +
               CxgInits + '}' + #10;
   Result := Result + CxgFuncs;
+  { static, declared first: the prototype CxgNeedProto writes later has no
+    storage class and so keeps this internal linkage (C11 6.2.2p5); each
+    object has its own, and several link together }
+  if CxgExitUsed then
+    Result := 'static void cx_pxx_exit(int);' + #10 + Result +
+              'void exit(int);' + #10 + 'void __pxx_atexit_run(void);' + #10 +
+              'static void cx_pxx_exit(int cxcode) { __pxx_atexit_run(); exit(cxcode); }' + #10;
 end;
