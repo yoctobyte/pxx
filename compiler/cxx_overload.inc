@@ -1280,6 +1280,40 @@ begin
   Result := (ka < 0) and (kb < 0);
 end;
 
+{ keep and other declare the same function template: keep (the one that
+  competes) takes the default template arguments only other gives
+  ([temp.param]/12, defaults merge across declarations). llvm bit.h
+  forward-declares `template <typename T, typename =
+  enable_if_t<is_unsigned_v<T>>> T rotr (T, int);` and defines it as
+  `template <typename T, typename> T rotr (T V, int R)`: the definition
+  competed without the default, its second parameter could not be
+  deduced, and llvm::rotr<uint64_t> (x, 49) had no viable function
+  (Hashing.h:263, APInt.cpp, FoldingSet.cpp). A default names the
+  parameters before it by depth and index, which the two share. }
+procedure CxoMergeTDefaults(keep, other: Integer);
+var pk, po, i, x, y: Integer;
+begin
+  pk := CxtParams(keep); po := CxtParams(other);
+  if (pk < 0) or (po < 0) or (CtListLen(pk) <> CtListLen(po)) then Exit;
+  for i := 0 to CtListLen(pk) - 1 do
+  begin
+    x := CtListAt(pk, i); y := CtListAt(po, i);
+    if CtDKind[x] <> CtDKind[y] then Continue;
+    if CtDKind[x] = cdkTTypeParm then
+    begin
+      if (CxtTypeDefault(x) < 0) and (CxtTypeDefault(y) >= 0) then
+      begin
+        CtDType[x] := CtDType[y];
+        CtDBody[x] := CtDBody[y];
+      end;
+    end
+    else if CtDKind[x] = cdkTValueParm then
+    begin
+      if (CtDBody[x] < 0) and (CtDBody[y] >= 0) then CtDBody[x] := CtDBody[y];
+    end;
+  end;
+end;
+
 { are function templates a and b declarations of the same template? }
 function CxoSameTemplate(a, b: Integer): Boolean;
 var pa, pb, i, x, y: Integer;
@@ -1356,9 +1390,12 @@ begin
       for j := i + 1 to nc - 1 do
         if not dup[j] and CxoSameTemplate(CtListAt(cands, i), CtListAt(cands, j)) then begin
           if (CtDBody[CtDPattern[CtListAt(cands, j)]] >= 0) and (CtDBody[CtDPattern[CtListAt(cands, i)]] < 0) then begin
+            CxoMergeTDefaults(CtListAt(cands, j), CtListAt(cands, i));
             dup[i] := True; Break;
-          end else
+          end else begin
+            CxoMergeTDefaults(CtListAt(cands, i), CtListAt(cands, j));
             dup[j] := True;
+          end;
         end;
   for i := 0 to nc - 1 do begin
     d := CtListAt(cands, i);
