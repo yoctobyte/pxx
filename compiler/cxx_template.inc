@@ -1658,6 +1658,15 @@ begin
     { P = cv T&: P's own cv is matched off A's (the deduced A may be more
       cv-qualified than A), the rest deduces structurally }
     a := CtTyCv(CtUnqual(a), CtTCv[a] and not CtTCv[ref]);
+    { const T (&)[N] from char[20]: the reference binds to a more
+      cv-qualified array, so the element takes P's element cv first
+      (std::size (buf) of a plain char array had no viable function:
+      llvm NativeFormatting.cpp, Signals.inc) }
+    if (CtTKind[CtUnqual(ref)] = ctkArray) and (CtTKind[CtUnqual(a)] = ctkArray) and
+       (CtTSub[CtUnqual(ref)] >= 0) and (CtTSub[CtUnqual(a)] >= 0) and
+       ((CtTCv[CtTSub[CtUnqual(ref)]] and not CtTCv[CtTSub[CtUnqual(a)]]) <> 0) then
+      a := CtTyCv(CtTyArray(CtTyCv(CtUnqual(CtTSub[CtUnqual(a)]),
+             CtTCv[CtTSub[CtUnqual(a)]] or CtTCv[CtTSub[CtUnqual(ref)]]), CtTN[CtUnqual(a)]), CtTCv[a]);
     Result := CxtDeduceType(CtUnqual(ref), a);
     Exit;
   end;
