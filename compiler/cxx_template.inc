@@ -991,6 +991,11 @@ begin
         if CpDecltypeScopeOf(CtTN[t]) >= 0 then CxiBaseScope := CpDecltypeScopeOf(CtTN[t]);
         if CxiBaseScope >= 0 then begin
           r := CxiDecltypeIsolated(CtTN[t]);
+          { a member of the pattern (`A st; using t = decltype (st);`,
+            LLVM's zippy `ZippyIteratorTuple<ItType, decltype (storage),
+            ...>`) is found with the pattern's type: that under the
+            arguments too, or the alias stayed dependent }
+          if (r >= 0) and CxtDependent(r) then r := CxtSubstType(r);
           if r >= 0 then Result := CtTyCv(r, CtTCv[t] or CtTCv[r]);
         end;
         CxiBaseScope := a;
@@ -3798,7 +3803,12 @@ begin
   sPackName := Copy(CxiPackName, 0, Length(CxiPackName));
   sPackCount := Copy(CxiPackCount, 0, Length(CxiPackCount));
   CxiNodeMap := nil; CxiScopeMap := nil; CxiDeclMap := nil;
-  CxiOldPS := -1; CxiNewPS := -1; CxiSpec := -1; CxiPackN := 0; CxtPackIdx := -1;
+  { the pack index stays: `zi<decltype (f<N> ())...>` substitutes N per
+    element of the expansion it is in (an inner `...` in the operand sets
+    its own, CxiChain). Reset, every element was f<N> () of the whole pack
+    and the types were wrong: LLVM's ZippyIteratorTuple, ItType<decltype
+    (adl_begin (std::get<Ns> (...)))...>, so zip's iterators had no != }
+  CxiOldPS := -1; CxiNewPS := -1; CxiSpec := -1; CxiPackN := 0;
   CxiCurScope := CxiBaseScope;
   CxiBaseScope := -1;
   { a function template's trailing return type (decltype(mk(it))): its

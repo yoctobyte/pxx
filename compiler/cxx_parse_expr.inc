@@ -1199,6 +1199,21 @@ begin
     ctkLRef: Result := CtTyLRef(CpInventAuto(CtTSub[t], ts, count));
     ctkRRef: Result := CtTyRRef(CpInventAuto(CtTSub[t], ts, count));
     ctkPtr: Result := CtTyCv(CtTyPtr(CpInventAuto(CtTSub[t], ts, count)), CtTCv[t]);
+    { `auto &&... args`: the invented parameter is a pack. It was not
+      invented at all, so `[] (auto &&F, auto &&... Args)` took one
+      argument after F (std::apply of llvm::thread's GenericThreadProxy,
+      "no viable function for a call to __invoke"), and sizeof... (A) or a
+      fold over `auto... A` was an unsupported expression }
+    ctkPack:
+      begin
+        d := count;
+        Result := CtTyPack(CpInventAuto(CtTSub[t], ts, count));
+        if count > d then begin
+          d := CtSFirst[ts];
+          while (d >= 0) and not ((CtDKind[d] = cdkTTypeParm) and (CtDIndex[d] = count - 1)) do d := CtDNextInScope[d];
+          if d >= 0 then CtDFlags[d] := CtDFlags[d] or cdfPack;
+        end;
+      end;
   end;
 end;
 
