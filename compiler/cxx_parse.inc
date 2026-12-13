@@ -2219,7 +2219,10 @@ begin
     end;
   end;
   { an element of the list that starts with a literal is no parameter:
-    `sp<int> s (tag<char> (), 5)` (the group after tag<char> is empty) }
+    `sp<int> s (tag<char> (), 5)` (the group after tag<char> is empty).
+    Nor one that is a braced-init-list ([dcl.ambig.res]: no
+    parameter-declaration starts with an opening brace): jsoncpp's
+    String doc (std::istreambuf_iterator<char> (is), empty braces) }
   if Result then
   begin
     CpRestore(save);
@@ -2233,7 +2236,7 @@ begin
     while (k > 0) and (CpKind <> CXK_EOF) do
     begin
       if atStart and (k = 1) and (ang = 0) and ((CpKind = CXK_NUM) or (CpKind = CXK_STR) or (CpKind = CXK_CHR) or
-         CpIs('true') or CpIs('false') or CpIs('nullptr') or CpIs('this')) then
+         CpIs('true') or CpIs('false') or CpIs('nullptr') or CpIs('this') or CpIs('{')) then
       begin
         Result := False;
         Break;

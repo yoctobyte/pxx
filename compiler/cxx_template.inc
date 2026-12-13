@@ -1571,6 +1571,18 @@ begin
   if (n >= 0) and (CtNKind[n] = cnkInitList) and not CxtDependent(p) then begin
     Result := True; Exit;
   end;
+  { ... and, a bare list (not T{...}, which has its type), against a P
+    that is neither an initializer_list nor an array, whatever it holds: `template<class I> f (I, I)` called f (it, {})
+    deduces I from it alone, and the list converts to I afterwards (the
+    istreambuf_iterator range constructor of basic_string in jsoncpp's
+    json_reader) }
+  if (n >= 0) and (CtNKind[n] = cnkInitList) and (CtNType[n] < 0) then begin
+    k := CtUnqual(CtNonRef(p));
+    if (CtTKind[k] <> ctkArray) and
+       not ((CtTKind[k] = ctkSpecial) and (CtTDecl[k] >= 0) and (CtDName[CtTDecl[k]] = 'initializer_list')) then begin
+      Result := True; Exit;
+    end;
+  end;
   { any P with no template parameter in it deduces nothing; the argument
     converts as for a non-template ([temp.arg.explicit]/6): an alias
     template's specialization taken by reference from a derived object
