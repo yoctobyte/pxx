@@ -1866,6 +1866,102 @@ begin
   end;
 end;
 
+{ does expression node e (written in scope sc) name, unqualified, a member
+  of an enclosing class? }
+function CxtNodeNamesClassMember(e, sc: Integer): Boolean;
+var s, k: Integer;
+begin
+  Result := False;
+  if e < 0 then Exit;
+  if (CtNKind[e] = cnkName) and (CtNQual[e] < 0) then
+  begin
+    s := sc;
+    while (s >= 0) and (CtSKind[s] <> cskNamespace) do
+    begin
+      if CpLookupIn(s, CtNStr[e]) >= 0 then
+      begin
+        Result := CtSKind[s] = cskClass;
+        Exit;
+      end;
+      s := CtSParent[s];
+    end;
+    Exit;
+  end;
+  if CxtNodeNamesClassMember(CtNA[e], sc) or CxtNodeNamesClassMember(CtNB[e], sc) or
+     CxtNodeNamesClassMember(CtNC[e], sc) then begin Result := True; Exit; end;
+  k := CtNKid[e];
+  while k >= 0 do
+  begin
+    if CxtNodeNamesClassMember(k, sc) then begin Result := True; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
+{ may a member template's type-parameter default t be substituted under
+  the deduced arguments like a namespace-scope one's? Yes when no
+  decltype in it names a member of the enclosing class: llvm ArrayRef's
+  converting `template <typename C, typename = enable_if_t<...
+  decltype(std::declval<const C &>().data()) ...>>` stayed deferred, never
+  failed, and SmallVector<StringRef> converted to ArrayRef<const char *>
+  (Program.cpp's commandLineFitsWithinSystemLimits ambiguous). Defaults
+  that do name one (__is_invocable_impl's decltype(_S_conv<_Tp>(_S_get())))
+  stay deferred. }
+function CxtMemberDefaultIsOwn(t: Integer): Boolean; forward;
+
+{ a value template argument's expression in such a default: its qualified
+  names' template arguments checked like types (std::conjunction_v<
+  std::is_convertible<decltype (...) ...>>); an unqualified name might be
+  a class member, so it is not taken as own }
+function CxtValueArgIsOwn(e: Integer): Boolean;
+var i, a, k: Integer;
+begin
+  Result := True;
+  if e < 0 then Exit;
+  if CtNKind[e] = cnkName then
+  begin
+    if CtNQual[e] < 0 then begin Result := False; Exit; end;
+    for i := 0 to CtListLen(CtNTArgs[e]) - 1 do
+    begin
+      a := CtListAt(CtNTArgs[e], i);
+      if (CtAKind[a] = 1) and not CxtMemberDefaultIsOwn(CtAType[a]) then begin Result := False; Exit; end;
+      if (CtAKind[a] = 2) and not CxtValueArgIsOwn(CtANode[a]) then begin Result := False; Exit; end;
+    end;
+    Exit;
+  end;
+  if not (CxtValueArgIsOwn(CtNA[e]) and CxtValueArgIsOwn(CtNB[e]) and CxtValueArgIsOwn(CtNC[e])) then
+  begin Result := False; Exit; end;
+  k := CtNKid[e];
+  while k >= 0 do
+  begin
+    if not CxtValueArgIsOwn(k) then begin Result := False; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
+function CxtMemberDefaultIsOwn(t: Integer): Boolean;
+var i, a: Integer;
+begin
+  Result := True;
+  if t < 0 then Exit;
+  case CtTKind[t] of
+    ctkDecltype:
+      Result := (CpDecltypeScopeOf(CtTN[t]) >= 0) and
+                not CxtNodeNamesClassMember(CtTN[t], CpDecltypeScopeOf(CtTN[t]));
+    ctkPtr, ctkLRef, ctkRRef, ctkPack: Result := CxtMemberDefaultIsOwn(CtTSub[t]);
+    ctkSpecial, ctkDependent:
+      begin
+        if CtTKind[t] = ctkDependent then
+          if not CxtMemberDefaultIsOwn(CtTSub[t]) then begin Result := False; Exit; end;
+        for i := 0 to CtListLen(CtTList[t]) - 1 do
+        begin
+          a := CtListAt(CtTList[t], i);
+          if (CtAKind[a] = 1) and not CxtMemberDefaultIsOwn(CtAType[a]) then begin Result := False; Exit; end;
+          if (CtAKind[a] = 2) and not CxtValueArgIsOwn(CtANode[a]) then begin Result := False; Exit; end;
+        end;
+      end;
+  end;
+end;
+
 function CxtDedFinish0(tmpl, params: Integer): Integer;
 var i, k, p, pl, pk, n, t: Integer;
     sP, sT, sPk, sE: array of Integer; sV: array of Int64; sH: array of Boolean;
@@ -1899,7 +1995,8 @@ begin
           pattern (type_traits' __is_invocable_impl::_S_test's
           decltype(_S_conv<_Tp>(_S_get()))), and stays deferred }
         k := CxtDefaultArgs;
-        if (CtDScope[tmpl] >= 0) and (CtSKind[CtDScope[tmpl]] = cskNamespace) then CxtDefaultArgs := Result;
+        if (CtDScope[tmpl] >= 0) and ((CtSKind[CtDScope[tmpl]] = cskNamespace) or
+           CxtMemberDefaultIsOwn(CxtTypeDefault(p))) then CxtDefaultArgs := Result;
         t := CxtSubstType(CxtTypeDefault(p));
         CxtDefaultArgs := k;
         CxtPopCtx;
