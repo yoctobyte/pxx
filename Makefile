@@ -24519,6 +24519,9 @@ test-core: $(COMPILER)
 	# gcc's __builtin_fabs/fabsf/fabsl are the library functions (llvm FileUtilities.cpp)
 	./$(COMPILER) test/c_builtin_fabs_is_the_library_fabs.c $(TESTTMP)/c_builtin_fabs_is_the_library_fabs26
 	$(TESTTMP)/c_builtin_fabs_is_the_library_fabs26; tools/expect_same.sh c_builtin_fabs_is_the_library_fabs-rc "$$?" "42"
+	# gcc's __builtin_ceil/floor and their f/l forms are the library functions (cmake cmQtAutoGenerator.cxx)
+	./$(COMPILER) test/c_builtin_ceil_floor_are_the_library_functions.c $(TESTTMP)/c_builtin_ceil_floor_are_the_library_functions26
+	$(TESTTMP)/c_builtin_ceil_floor_are_the_library_functions26; tools/expect_same.sh c_builtin_ceil_floor_are_the_library_functions-rc "$$?" "45"
 	./$(COMPILER) test/c_paren_row_of_2d_struct_array.c $(TESTTMP)/c_paren_row_of_2d_struct_array26
 	$(TESTTMP)/c_paren_row_of_2d_struct_array26; tools/expect_same.sh c_paren_row_of_2d_struct_array-rc "$$?" "42"
 	./$(COMPILER) test/c_deref_conditional_of_addresses.c $(TESTTMP)/c_deref_conditional_of_addresses26

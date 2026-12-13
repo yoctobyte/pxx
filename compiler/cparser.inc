@@ -4046,11 +4046,20 @@ begin
                 (name = '__builtin_llabs') or (name = '__builtin_imaxabs') or
                 { llvm's FileUtilities.cpp through libstdc++'s std::abs (double)
                   (bits/std_abs.h); crtl defines fabs and fabsf }
-                (name = '__builtin_fabs') or (name = '__builtin_fabsf') then
+                (name = '__builtin_fabs') or (name = '__builtin_fabsf') or
+                { libstdc++'s <cmath> std::ceil / std::floor (cmake
+                  cmQtAutoGenerator.cxx); crtl defines all four }
+                (name = '__builtin_ceil') or (name = '__builtin_ceilf') or
+                (name = '__builtin_floor') or (name = '__builtin_floorf') then
           name := Copy(name, 11, Length(name) - 10)
-        { fabsl is crtl math.h's macro for fabs: no fabsl to call }
+        { fabsl, ceill and floorl are crtl math.h's macros for the double
+          forms: no long double function to call }
         else if name = '__builtin_fabsl' then
-          name := 'fabs';
+          name := 'fabs'
+        else if name = '__builtin_ceill' then
+          name := 'ceil'
+        else if name = '__builtin_floorl' then
+          name := 'floor';
         { A FUNCTION-POINTER PARAMETER OR LOCAL OF THIS FUNCTION SHADOWS a
           file-scope function of the same name, and it must be asked about
           BEFORE FindProc, because FindProc cannot see scope at all.

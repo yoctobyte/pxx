@@ -5673,7 +5673,7 @@ begin
 end;
 
 procedure CAddLibBuiltinDecls(var src: AnsiString);
-const N = 25;
+const N = 31;
   { abs/labs/llabs/imaxabs: systemd's ABS() is __builtin_imaxabs (gcc) or
     __builtin_llabs (clang), in units that need not include <stdlib.h> or
     <inttypes.h>. crtl's intmax_t is long long, so its prototype is spelled so. }
@@ -5684,7 +5684,10 @@ const N = 25;
     { fabs/fabsf/fabsl: libstdc++'s std::abs (double) in bits/std_abs.h, in
       units that need not include <math.h> (llvm FileUtilities.cpp); fabsl
       is crtl's macro for fabs, so it calls fabs }
-    'fabs', 'fabsf', 'fabsl');
+    'fabs', 'fabsf', 'fabsl',
+    { ceil/floor and the f/l forms: libstdc++'s <cmath> std::ceil (cmake
+      cmQtAutoGenerator.cxx); ceill and floorl are crtl's macros }
+    'ceil', 'ceilf', 'ceill', 'floor', 'floorf', 'floorl');
   pr: array[0..N - 1] of AnsiString = (
     'void *memcpy(void *, const void *, __typeof__(sizeof 0));',
     'void *memmove(void *, const void *, __typeof__(sizeof 0));',
@@ -5710,7 +5713,13 @@ const N = 25;
     'void *memchr(const void *, int, __typeof__(sizeof 0));',
     'double fabs(double);',
     'float fabsf(float);',
-    'double fabs(double);');
+    'double fabs(double);',
+    'double ceil(double);',
+    'float ceilf(float);',
+    'double ceil(double);',
+    'double floor(double);',
+    'float floorf(float);',
+    'double floor(double);');
 var k: Integer; protos: AnsiString;
 begin
   if Pos('__builtin_', src) = 0 then Exit;
