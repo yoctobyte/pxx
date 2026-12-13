@@ -1335,20 +1335,24 @@ end;
 
 { a condition: an expression, or a declaration with an initializer (if (T x = e)) }
 function CpParseCondition: Integer;
-var save: Integer; sp: TCpSpec; isCast: Boolean;
+var k: Integer; isCast, st: Boolean;
 begin
   { a condition that declares needs `T x = e` or `T x {e}`: a type followed
     by `(` is a functional cast (llvm YAMLParser.cpp,
     `switch (uint8_t (Input[0]))` declared an array Input of 0 bytes) }
+  { (a token scan, not CpParseDeclSpecs, and CpStartsType called once:
+    neither is free of side effects on template lookup, and a second call
+    broke libstdc++'s chrono and ptr_traits in cpp17 rows) }
   isCast := False;
-  if CpStartsType then
+  st := CpStartsType;
+  if st then
   begin
-    save := CpP;
-    CpParseDeclSpecs(sp);
-    isCast := CpIs('(');
-    CpRestore(save);
+    k := 0;
+    if CpPeek(0) = '::' then k := 1;
+    while (CpPeekKind(k) = CXK_IDENT) and (CpPeek(k + 1) = '::') do k := k + 2;
+    isCast := (CpPeekKind(k) = CXK_IDENT) and (CpPeek(k + 1) = '(');
   end;
-  if CpStartsType and not isCast and CpStmtIsDecl then Result := CpParseSimpleDecl(False)
+  if st and not isCast and CpStmtIsDecl then Result := CpParseSimpleDecl(False)
   else Result := CpParseExpr;
 end;
 

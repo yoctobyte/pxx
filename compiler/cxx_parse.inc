@@ -78,6 +78,7 @@ var
   CpAltDepth: Integer;
   CpLookupGen: Integer;
   CpVisited: array of Integer;   { per scope: the CpLookupGen that last searched it }
+  CpVisitedArgs: array of Integer;   { and the specialization arguments it was searched for (-1: none) }
   CpWatchP, CpWatchN: Integer;  { per scope: see CpSetAlt }
   CpParamParent: Integer; { a qualified declarator (`C::f(...)`): its parameters and
                             trailing return type are looked up in C first }
@@ -490,10 +491,17 @@ begin
   begin
     i := Length(CpVisited);
     SetLength(CpVisited, scope * 2 + 256);
-    while i < Length(CpVisited) do begin CpVisited[i] := 0; Inc(i); end;
+    SetLength(CpVisitedArgs, scope * 2 + 256);
+    while i < Length(CpVisited) do begin CpVisited[i] := 0; CpVisitedArgs[i] := -1; Inc(i); end;
   end;
-  if CpVisited[scope] = CpLookupGen then Exit;
+  { a primary standing in for two specializations on one path is searched
+    once for each: llvm's `Tracing : RTTIExtends<Tracing, Proxy>` with
+    `Proxy : RTTIExtends<Proxy, FileSystem>` reaches FileSystem through
+    the second }
+  if CpSpecArgN > 0 then sa := CpSpecArgStack[CpSpecArgN - 1] else sa := -1;
+  if (CpVisited[scope] = CpLookupGen) and (CpVisitedArgs[scope] = sa) then Exit;
   CpVisited[scope] := CpLookupGen;
+  CpVisitedArgs[scope] := sa;
   d := CtLookupHere(scope, name);
   owner := CtSOwner[scope];
   { `using B::B;` (inheriting constructors) is a constructor of this class
