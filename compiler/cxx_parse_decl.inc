@@ -1137,7 +1137,7 @@ begin
 end;
 
 function CpParseClassSpec(var sp: TCpSpec): Integer;
-var isFinal, saveQ: Boolean; tm, save: Integer;
+var isFinal, saveQ: Boolean; tm, save, saveBS: Integer;
     key, name, tags: AnsiString; sc, dep, d, k, tok, args, prim, kind: Integer; isDef: Boolean; flags: Int64;
 begin
   key := CpTok;
@@ -1352,7 +1352,19 @@ begin
       Outer's members first, then the template's parameters }
     if (sc >= 0) and (CtDInner[d] >= 0) and (CtSParent[CtDInner[d]] <> CpScope) then
       CpSetAlt(CtDInner[d], CpScope);
-    if CpAccept(':') then CpParseBases(d);
+    { the bases of a qualified definition are looked up as its body is:
+      `template <...> class IntervalMap<...>::iterator : public
+      const_iterator` names IntervalMap's member (llvm IntervalMap.h:1573,
+      "expected a base class") }
+    if CpIs(':') and (sc >= 0) and (CtDInner[d] >= 0) and (CtSParent[CtDInner[d]] <> CpScope) then
+    begin
+      CpNext;
+      saveBS := CpScope;
+      CpScope := CtDInner[d];
+      CpParseBases(d);
+      CpScope := saveBS;
+    end
+    else if CpAccept(':') then CpParseBases(d);
     CpParseClassBody(d);
     { a class nested in a class template, defined after an instance of the
       template was made (`template<C> class IS<C>::sentry {...}` after
