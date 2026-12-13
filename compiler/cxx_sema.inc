@@ -5054,6 +5054,12 @@ begin
   CtNIVal[lv] := 1;
   CtNKid[body] := CtNode(cnkDeclStmt, tok);
   CtNKid[CtNKid[body]] := lv;
+  { a structured binding `for (auto [a, b] : r)`: the names bound to the
+    element's members follow the whole (CpDeclareBindings); they were
+    dropped, so `a` was an undeduced auto (llvm FloatingPointMode.cpp's
+    `(Mask & BitTest)`) }
+  if (CtNList[n] >= 0) and (CtNKid[CtNList[n]] >= 0) then
+    CtNNext[lv] := CtNNext[CtNKid[CtNList[n]]];
   CtNNext[CtNKid[body]] := CtNB[n];
   if CtNB[n] >= 0 then CtNNext[CtNB[n]] := -1;
   CtNB[f] := body;
