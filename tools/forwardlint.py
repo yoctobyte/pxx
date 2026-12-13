@@ -153,12 +153,17 @@ def expand(path, root, seen, out, cdepth=None):
     depth = 0
     for ln, line in enumerate(raw, 1):
         code, depth = strip(line, depth)
-        m = INC.search(code)
-        if m:
-            name = m.group(1).strip().strip("'\"")
-            if not name.startswith('%'):        # {$i %DATE%} and friends
+        # every include on the line, in order: compiler.pas writes several on
+        # one line (`{$include cxx_abi.inc}{$include cxx_sema.inc}...`), and
+        # following only the first left the others unlinted (a use of
+        # CxsIsTemplated before its definition in cxx_sema.inc passed here
+        # and failed the FPC seed build)
+        incs = [m.group(1).strip().strip("'\"") for m in INC.finditer(code)]
+        incs = [n for n in incs if not n.startswith('%')]   # {$i %DATE%} and friends
+        if incs:
+            for name in incs:
                 expand(os.path.join(root, name), root, seen, out, cdepth)
-                continue
+            continue
         cond = cdepth[0] > 0 or bool(COND_ANY.search(code))
         cdepth[0] = max(0, cdepth[0]
                         + len(COND_OPEN.findall(code))
@@ -177,8 +182,12 @@ def analyse(stream):
     for pos, (_path, _ln, code, _cond) in enumerate(stream):
         m = DEF.match(code)
         if m:
-            declared.setdefault(m.group(1).lower(), pos)
             decl_lines.add(pos)
+            # a nested routine (indented) is local to its parent: a same-named
+            # local variable elsewhere (`add: Integer` beside a nested
+            # `procedure Add`) is not a use of it
+            if not code[:1].isspace():
+                declared.setdefault(m.group(1).lower(), pos)
 
     bad, notes, seen = [], [], set()
     for pos, (path, ln, code, _cond) in enumerate(stream):
