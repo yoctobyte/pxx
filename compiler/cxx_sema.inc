@@ -2614,6 +2614,15 @@ var items: array of Integer; c, i, j, e, t, cls, s, base, added: Integer; dup: B
     if CtTKind[t] = ctkEnum then k := CtTDecl[t]
     else k := CxsClassOf(t);
     if k >= 0 then AddClassNs(k, 0);
+    { a template specialization: the namespaces of its type arguments too
+      ([basic.lookup.argdep]/2.2). std::vector's iterator is
+      __gnu_cxx::__normal_iterator<T *, std::vector<T>>, and an unqualified
+      find (v.begin (), v.end (), x) found std::find only through
+      std::vector (cmake cmCTest.cxx, cmComputeLinkDepends.cxx's for_each) }
+    if (k >= 0) and (CtDKind[k] <> cdkEnum) and (CtDTArgs[k] >= 0) then
+      for q := 0 to CtListLen(CtDTArgs[k]) - 1 do
+        if CtAKind[CtListAt(CtDTArgs[k], q)] = 1 then
+          AddTypeNs(CtAType[CtListAt(CtDTArgs[k], q)], depth + 1);
   end;
 
 begin
