@@ -415,8 +415,14 @@ begin
        ((sc = -2) and (CtNKind[n] = cnkName) and
        (CxTokS[CpP - 2] = 'template')) or
        { `obj.f<T>()`: the member is looked up in obj's class, which only
-         sema knows; take it as a template-id when the shape says so }
-       ((d < 0) and CpMemberCtx and CpLooksLikeTArgs) then
+         sema knows; take it as a template-id when the shape says so. What
+         the enclosing scope calls f does not matter ([basic.lookup.classref]):
+         inside llvm's ErrorList, derived from ErrorInfoBase with its own
+         non-template isA, `E1.isA<ErrorList>()` (Error's member template)
+         was read as `E1.isA < ErrorList > ()`, the error in ~55 of
+         LLVMSupport's units. `obj.template f<T>` is a template-id outright. }
+       (CpMemberCtx and (sc < 0) and (sc <> -2) and
+        ((CxTokS[CpP - 2] = 'template') or CpLooksLikeTArgs)) then
     begin
       CpNext;
       CtNTArgs[n] := CpParseTemplateArgs;
