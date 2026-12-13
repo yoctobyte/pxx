@@ -46,6 +46,7 @@ type
                             subset rule), -1 if none }
     QualFrom: Integer;
     BaseCv: Integer;      { a pointer conversion's target pointee cv (D* -> const B*) }
+    IntoInitList: Boolean; { a braced list converted to std::initializer_list<E> }
   end;
 
 type
@@ -64,7 +65,7 @@ begin
   s.Kind := cxcNone; s.Rank := 0; s.PtrToBool := False; s.Ambiguous := False;
   s.UserDecl := -1; s.BaseFrom := -1; s.BaseTo := -1; s.BaseIsPtr := False; s.BaseCv := 0;
   s.RefBind := False; s.RefRvalue := False; s.RefLvalueFn := False; s.RefCv := 0;
-  s.QualTo := -1; s.QualFrom := -1;
+  s.QualTo := -1; s.QualFrom := -1; s.IntoInitList := False;
 end;
 
 { ---- type helpers ---- }
@@ -737,6 +738,14 @@ begin
     if ka < kb then Result := 1 else Result := -1;
     Exit;
   end;
+  { a list to std::initializer_list<E> is better than any other list
+    conversion of the same form ([over.ics.rank]/3.1): llvm Mustache.cpp's
+    `AccessorValue ({})` takes SmallVector's initializer_list constructor,
+    not its explicit SmallVector (size_t) }
+  if a.IntoInitList <> b.IntoInitList then begin
+    if a.IntoInitList then Result := 1 else Result := -1;
+    Exit;
+  end;
   if ka = cxcUser then begin
     { only comparable through the same conversion function or constructor }
     if not CxoSameUserDecl(a.UserDecl, b.UserDecl) or a.Ambiguous or b.Ambiguous then Exit;
@@ -1051,6 +1060,7 @@ begin
       end;
       s.Kind := cxcStandard;
       s.Rank := cxrExact;
+      s.IntoInitList := True;
     end
     else
     begin
