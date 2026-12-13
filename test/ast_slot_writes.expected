@@ -331,6 +331,7 @@ AN_ASM Right blkLen
 AN_ASM Right len
 AN_ASSIGN Left CAsmOps[CAsmOps[asmI].TiedTo].Expr
 AN_ASSIGN Left CAsmOps[i].Expr
+AN_ASSIGN Left CFloatRef(sym)
 AN_ASSIGN Left CloneAST(lhsNode)
 AN_ASSIGN Left CloneAST(valNode)
 AN_ASSIGN Left PyMakeCellPtr(si)
@@ -586,6 +587,7 @@ AN_ASSIGN Right valueNode
 AN_ASSIGN Right varNode
 AN_ASSIGN Right vlaAlloc
 AN_ASSIGN Right vlaMul
+AN_ASSIGN Right x
 AN_ASSIGN Right zeroNode
 AN_AS_CAST Left argAST
 AN_AS_CAST Left left
@@ -948,6 +950,7 @@ AN_COMMA Right chain
 AN_COMMA Right condNode
 AN_COMMA Right ctorValN
 AN_COMMA Right frIdn
+AN_COMMA Right fraIdn
 AN_COMMA Right idx
 AN_COMMA Right innerComma
 AN_COMMA Right k

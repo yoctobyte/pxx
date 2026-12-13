@@ -2017,7 +2017,12 @@ begin
   Result := -1;
   CxtWhy := '';
   CxtSubstFailed := False;
-  if (ftype < 0) or (CtTKind[ftype] <> ctkFunc) or (CtDPattern[tmpl] < 0) or (CtDKind[CtDPattern[tmpl]] <> cdkFunc) then begin
+  { an instance's member template has the pattern's member template for
+    its pattern (CxtFuncPatternType substitutes through it): C2<int>::A<P> }
+  if (ftype < 0) or (CtTKind[ftype] <> ctkFunc) or (CtDPattern[tmpl] < 0) or
+     not ((CtDKind[CtDPattern[tmpl]] = cdkFunc) or
+          ((CtDKind[CtDPattern[tmpl]] = cdkTemplate) and (CtDPattern[CtDPattern[tmpl]] >= 0) and
+           (CtDKind[CtDPattern[CtDPattern[tmpl]]] = cdkFunc))) then begin
     CxtWhy := 'not a function type'; Exit;
   end;
   params := CxtParams(tmpl);

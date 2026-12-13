@@ -1487,6 +1487,28 @@ begin
   end;
 end;
 
+{ x into a hidden double local: the assignment (evaluated once), sym the
+  local; CFloatRef reads it. For the float builtins (__builtin_isinf ...) }
+function CFloatRef(sym: Integer): Integer;
+begin
+  Result := AllocNode(AN_IDENT);
+  ASTIVal[Result] := sym; ASTTk[Result] := Ord(tyDouble);
+end;
+
+function CFloatZero: Integer;
+begin
+  Result := AllocNode(AN_FLOAT_LIT);
+  ASTIVal[Result] := 0; ASTTk[Result] := Ord(tyDouble);
+end;
+
+function CFloatTemp(x: Integer; var sym: Integer): Integer;
+begin
+  sym := AllocVar('', tyDouble);
+  Result := AllocNode(AN_ASSIGN);
+  ASTLeft[Result] := CFloatRef(sym); ASTRight[Result] := x;
+  ASTTk[Result] := Ord(tyDouble);
+end;
+
 function CMakeBinop(cTok, l, r: Integer): Integer;
 var node, ivalOp, bfPrec: Integer; bfSigned: Boolean; cv, cv2: Int64;
 begin
@@ -2737,7 +2759,7 @@ var chooseCond: Int64; chooseA, chooseB: Integer;
     vaRecId, ptrNode, diagIdx: Integer;
     vaN8, vaC0, vaC1, vaMask, vaTmp, vaSavedRec, vaSeq: Integer;
     vaA64Cnt, vaSzArg: Integer;
-    fraSym, fraIdn, fraArg: Integer;   { __builtin_frame_address }
+    fraSym, fraSym2, fraIdn, fraArg: Integer;   { __builtin_frame_address }
     sAl: Integer;   { CExeAliasTarget's shadow check }
     vaRvBytes, vaRvAlign: Integer;  { RV32 variadic tail slot, per ABIRV32VaArgDesc }
     vaRvByVal: Boolean;
@@ -3644,6 +3666,70 @@ begin
           ASTTk[Result] := ASTTk[ASTRight[Result]];
           Exit;
         end;
+        { the float classification and comparison builtins libstdc++'s
+          <cmath> calls (std::isinf, std::isfinite, std::isless, ...),
+          lowered like __builtin_isnan to comparisons on hidden double
+          locals, each argument evaluated once. x - x is NaN exactly when x
+          is infinite or NaN, so isfinite is x - x == x - x and isinf is
+          x == x and x - x != x - x. googletest's gtest-all.cc (std::isinf
+          in FloatingPoint printing) stopped at the call. }
+        if ((name = '__builtin_isinf') or (name = '__builtin_isfinite')) and (argHead >= 0) and
+           (ASTRight[argHead] < 0) then
+        begin
+          node := CFloatTemp(ASTLeft[argHead], fraSym);
+          fraArg := CMakeBinop(Ord(tkMinus), CFloatRef(fraSym), CFloatRef(fraSym));
+          fraIdn := CMakeBinop(Ord(tkMinus), CFloatRef(fraSym), CFloatRef(fraSym));
+          if name = '__builtin_isfinite' then
+            fraIdn := CMakeBinop(Ord(tkEq), fraArg, fraIdn)
+          else
+            fraIdn := CMakeBinop(Ord(tkAmp), CMakeBinop(Ord(tkEq), CFloatRef(fraSym), CFloatRef(fraSym)),
+                                 CMakeBinop(Ord(tkNeq), fraArg, fraIdn));
+          Result := AllocNode(AN_COMMA);
+          ASTLeft[Result] := node; ASTRight[Result] := fraIdn;
+          ASTTk[Result] := ASTTk[fraIdn];
+          Exit;
+        end;
+        { __builtin_signbit(x): x < 0, or a negative zero (1 / -0.0 is -inf).
+          A comparison cannot read a NaN's sign, so a negative NaN answers
+          0 where gcc answers 1 (googletest prints floats with it) }
+        if ((name = '__builtin_signbit') or (name = '__builtin_signbitf') or (name = '__builtin_signbitl')) and
+           (argHead >= 0) and (ASTRight[argHead] < 0) then
+        begin
+          node := CFloatTemp(ASTLeft[argHead], fraSym);
+          fraArg := AllocNode(AN_FLOAT_LIT);
+          ASTIVal[fraArg] := $3FF0000000000000; ASTTk[fraArg] := Ord(tyDouble);   { 1.0 }
+          fraIdn := AllocNode(AN_FLOAT_LIT);
+          ASTIVal[fraIdn] := 0; ASTTk[fraIdn] := Ord(tyDouble);                  { 0.0 }
+          fraIdn := CMakeBinop(Ord(tkPipe), CMakeBinop(Ord(tkLt), CFloatRef(fraSym), fraIdn),
+                      CMakeBinop(Ord(tkAmp), CMakeBinop(Ord(tkEq), CFloatRef(fraSym), CFloatZero),
+                        CMakeBinop(Ord(tkLt), CMakeBinop(Ord(tkSlash), fraArg, CFloatRef(fraSym)), CFloatZero)));
+          Result := AllocNode(AN_COMMA);
+          ASTLeft[Result] := node; ASTRight[Result] := fraIdn;
+          ASTTk[Result] := ASTTk[fraIdn];
+          Exit;
+        end;
+        if ((name = '__builtin_isgreater') or (name = '__builtin_isgreaterequal') or
+            (name = '__builtin_isless') or (name = '__builtin_islessequal') or
+            (name = '__builtin_islessgreater') or (name = '__builtin_isunordered')) and
+           (argHead >= 0) and (ASTRight[argHead] >= 0) and (ASTRight[ASTRight[argHead]] < 0) then
+        begin
+          node := CMakeBinop(Ord(tkComma), CFloatTemp(ASTLeft[argHead], fraSym),
+                             CFloatTemp(ASTLeft[ASTRight[argHead]], fraSym2));
+          if name = '__builtin_isgreater' then fraIdn := CMakeBinop(Ord(tkGt), CFloatRef(fraSym), CFloatRef(fraSym2))
+          else if name = '__builtin_isgreaterequal' then fraIdn := CMakeBinop(Ord(tkGe), CFloatRef(fraSym), CFloatRef(fraSym2))
+          else if name = '__builtin_isless' then fraIdn := CMakeBinop(Ord(tkLt), CFloatRef(fraSym), CFloatRef(fraSym2))
+          else if name = '__builtin_islessequal' then fraIdn := CMakeBinop(Ord(tkLe), CFloatRef(fraSym), CFloatRef(fraSym2))
+          else if name = '__builtin_islessgreater' then
+            fraIdn := CMakeBinop(Ord(tkPipe), CMakeBinop(Ord(tkLt), CFloatRef(fraSym), CFloatRef(fraSym2)),
+                                 CMakeBinop(Ord(tkGt), CFloatRef(fraSym), CFloatRef(fraSym2)))
+          else
+            fraIdn := CMakeBinop(Ord(tkPipe), CMakeBinop(Ord(tkNeq), CFloatRef(fraSym), CFloatRef(fraSym)),
+                                 CMakeBinop(Ord(tkNeq), CFloatRef(fraSym2), CFloatRef(fraSym2)));
+          Result := AllocNode(AN_COMMA);
+          ASTLeft[Result] := node; ASTRight[Result] := fraIdn;
+          ASTTk[Result] := ASTTk[fraIdn];
+          Exit;
+        end;
         { gcc builtin `__builtin_inf()`: the double +infinity, as a CONSTANT and
           not a call. duktape's duk_config.h:2256 is
           `#define DUK_DOUBLE_INFINITY (__builtin_inf())`, and that one line is
@@ -3665,16 +3751,18 @@ begin
           a program may legitimately define, and `__builtin_inf` is reserved to
           the implementation.
 
-          THE FAMILY IS DELIBERATELY NOT ADDED, and this was measured rather
-          than assumed 2026-09-16. Grepping the corpus for __builtin_inff,
-          __builtin_infl, __builtin_huge_val{,f}, __builtin_nan{,f} returns hits
-          -- and READING them shows every one is inside tcc/include/tccdefs.h,
-          where tcc DEFINES them as macros for its own users. They are
-          definitions in another compiler's header, not calls anything here
-          makes. Each is one line in this same shape if a corpus ever calls one;
-          adding them now would be building on a grep that was not read.
-          bug-c-builtin-inf-is-undeclared-so-duktape-cannot-compile }
-        if name = '__builtin_inf' then
+          THE FAMILY WAITED FOR A REAL CALLER. On 2026-09-16 a corpus grep for
+          __builtin_inff, __builtin_infl and __builtin_huge_val{,f} hit only
+          tcc/include/tccdefs.h, where tcc DEFINES them for its own users,
+          so they were left out rather than built on a grep nobody had read.
+          bug-c-builtin-inf-is-undeclared-so-duktape-cannot-compile
+          The caller came on 2026-12-13: googletest's gtest-all.cc calls
+          __builtin_huge_val (libstdc++'s numeric_limits<double>::infinity ()
+          through the C++ frontend). So inf and huge_val, with their f and l
+          forms, are handled here; each is the same +Inf, converted where it
+          is used. __builtin_nan{,f} is still not handled. }
+        if (name = '__builtin_inf') or (name = '__builtin_inff') or (name = '__builtin_infl') or
+           (name = '__builtin_huge_val') or (name = '__builtin_huge_valf') or (name = '__builtin_huge_vall') then
         begin
           Result := AllocNode(AN_FLOAT_LIT);
           ASTIVal[Result] := Int64($7FF0000000000000);   { IEEE-754 double +Inf }

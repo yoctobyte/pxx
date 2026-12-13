@@ -843,8 +843,22 @@ begin
   x := CtUnqual(x); y := CtUnqual(y);
   if x = y then begin Result := True; Exit; end;
   if CtTKind[x] <> CtTKind[y] then Exit;
-  if (CtTKind[x] = ctkPtr) or (CtTKind[x] = ctkLRef) or (CtTKind[x] = ctkRRef) then
+  if (CtTKind[x] = ctkPtr) or (CtTKind[x] = ctkLRef) or (CtTKind[x] = ctkRRef) or
+     (CtTKind[x] = ctkPack) then
     Result := CpTypeFits(CtTSub[x], CtTSub[y])
+  else if CtTKind[x] = ctkFunc then
+  begin
+    { a function type, parameter for parameter: gmock's
+      FunctionMocker<R (Args...)>, whose out-of-class
+      `FunctionMocker<R (Args...)>::InvokeWith (ArgumentTuple &&)` named
+      the primary (no ArgumentTuple, the member left undefined) }
+    if (CtListLen(CtTList[x]) <> CtListLen(CtTList[y])) or
+       ((CtTFlags[x] and ctfVariadic) <> (CtTFlags[y] and ctfVariadic)) or
+       (CtTRefQ[x] <> CtTRefQ[y]) or not CpTypeFits(CtTSub[x], CtTSub[y]) then Exit;
+    for i := 0 to CtListLen(CtTList[x]) - 1 do
+      if not CpTypeFits(CtListAt(CtTList[x], i), CtListAt(CtTList[y], i)) then Exit;
+    Result := True;
+  end
   else if CtTKind[x] = ctkSpecial then
   begin
     if (CtTDecl[x] <> CtTDecl[y]) or (CtListLen(CtTList[x]) <> CtListLen(CtTList[y])) then Exit;
@@ -1070,9 +1084,11 @@ begin
   { a cv-qualifier is no scope name: `const ::proto2::Message *` as a
     template argument (googletest's IsAProtocolMessage) went through the
     template-template probe as the qualifier `const::`; nor is `typename`
-    (`typedef typename ::std::vector<T> C;`, googletest's gtest-param-util.h) }
+    (`typedef typename ::std::vector<T> C;`, googletest's gtest-param-util.h);
+    nor is `operator` (`operator ::testing::Matcher<T> () const`, a
+    conversion to a globally qualified type, gmock-matchers.h) }
   while CpIsIdent and not (CpIs('const') or CpIs('volatile') or CpIs('__const') or CpIs('__volatile__') or
-        CpIs('typename')) and
+        CpIs('typename') or CpIs('operator')) and
         ((CpPeek(1) = '::') or (CpPeek(1) = '<') or
         ((CpTok = 'template') and (Result <> -1) and (CpPeekKind(1) = CXK_IDENT))) do
   begin
@@ -1335,7 +1351,12 @@ begin
       { a tag a function of the same name hides is no type here either:
         leveldb's `::stat(filename.c_str(), &file_stat)` beside `struct
         ::stat file_stat;` was a functional cast to struct stat }
-      Result := CpIsIdent and ((sc = -2) or (CpDeclIsType(CpLookupIn(sc, CpTok)) and
+      { dependent without `typename`: a type only when a name follows,
+        as unqualified below. googletest's GMOCK_KIND_OF_ is
+        `static_cast<TypeKind>(::testing::internal::KindOf<type>::value)`,
+        which read as a functional cast and wanted a `(` }
+      Result := CpIsIdent and (((sc = -2) and (CpPeekKind(1) = CXK_IDENT)) or
+                ((sc <> -2) and CpDeclIsType(CpLookupIn(sc, CpTok)) and
                 not CpTagHidden(CpLookupIn(sc, CpTok))));
       CpRestore(save);
     end;
@@ -2050,7 +2071,9 @@ begin
       CpNext;
       Exit;
     end;
-    if CpKind = CXK_PUNCT then
+    { `::` is no operator: `operator ::testing::Matcher<T> ()` converts
+      to a globally qualified type (gmock-matchers.h) }
+    if (CpKind = CXK_PUNCT) and (s <> '::') then
     begin
       CpNext;
       { `>>` came as one token already; `>` followed by `>=`? keep simple }

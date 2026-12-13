@@ -1922,8 +1922,17 @@ begin
   for i := 0 to CtListLen(l) - 1 do
   begin
     d := CxsTarget(CtListAt(l, i));
-    if (CtDKind[d] <> cdkTemplate) or (CtDPattern[d] < 0) or (CtDKind[CtDPattern[d]] <> cdkFunc) then Continue;
+    { an instance's member template has a template for its pattern
+      (C2<int>::A<P>): CxsTmplFunc looks through it }
+    if CxsTmplFunc(d) < 0 then Continue;
     targs := CxtDeduceFromType(d, CtNTArgs[n], ft);
+    { every template argument written (&MB<int>::Impl<P>): the
+      specialization, its type resolved, is the test. Deducing from the
+      target type left an instance's member template's trailing
+      decltype unevaluated, so googletest's two SFINAE-split
+      MatchAndExplainImpl<P> both missed }
+    if (targs < 0) and (CtNTArgs[n] >= 0) and (CtListLen(CtNTArgs[n]) = CtListLen(CxtParams(d))) then
+      targs := CxsResolveArgTypes(CtNTArgs[n]);
     if targs < 0 then Continue;
     spec := CxtSpecialize(d, targs);
     if (spec < 0) or not CxsSameFuncType(CxsResolveT(CtDType[spec]), ft) then Continue;
@@ -1955,7 +1964,18 @@ begin
     if f < 0 then begin CxsError(n, 'no member function in the overload set fits ' + CtTypeStr(t)); Exit; end;
     CtNDecl[n] := f;
     CtNDecl[CtNA[n]] := f;
-    CtNType[n] := CtTyMemPtr(CxsResolveT(CtDType[f]), CtTyClass(CxsMemberScopeClass(f)));
+    if CxsIsNonStaticMember(f) then
+      CtNType[n] := CtTyMemPtr(CxsResolveT(CtDType[f]), CtTyClass(CxsMemberScopeClass(f)))
+    else
+    begin
+      { &f of free functions or static members: a function pointer, its
+        operand the one chosen }
+      CtNList[CtNA[n]] := CtListFrom([f], 1);
+      CtNTArgs[CtNA[n]] := -1;
+      CtNType[CtNA[n]] := CxsResolveT(CtDType[f]);
+      CtNCat[CtNA[n]] := ccLvalue;
+      CtNType[n] := CtTyPtr(CxsResolveT(CtDType[f]));
+    end;
     CtNCat[n] := ccPrvalue;
     CxsMarkUsed(f);
   end;
@@ -3011,6 +3031,19 @@ begin
   end;
   CxsExpr(a);
   if op = '&' then CxsTemplateIdArg(a);   { &f<int>: that specialization }
+  { &f<P> of several templates (or functions) still untyped: the target
+    type picks one, like &C::f above. googletest's MatcherBase::GetVTable,
+    `{&MatchAndExplainImpl<P>, ...}` with two MatchAndExplainImpl
+    templates, one removed by SFINAE, reached the C stage as the bare name }
+  if (op = '&') and (CtNKind[a] = cnkName) and (CtNType[a] < 0) and (CtListLen(CtNList[a]) > 1) then
+  begin
+    CtNList[n] := CtNList[a];
+    CtNTArgs[n] := CtNTArgs[a];
+    CtNType[n] := -1;
+    CtNDecl[n] := -1;
+    CtNCat[n] := ccPrvalue;
+    Exit;
+  end;
   t := CtNType[a];
   if ((op = '++') or (op = '--')) and (CtNIVal[n] = 1) then
   begin

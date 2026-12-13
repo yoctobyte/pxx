@@ -1401,6 +1401,21 @@ begin
     end
     else
       Result := False;
+    { a declarator's parentheses are never followed by `.` or `->`:
+      `K (BC ()).Sep (&r)` is a functional cast and a call, though
+      `K (BC ())` alone declares a function BC (leveldb's dbformat_test,
+      InternalKeyComparator (BytewiseComparator ()).FindShortestSeparator) }
+    if Result then
+    begin
+      CpRestore(save);
+      CpParseDeclSpecs(sp);
+      k := 0;
+      repeat
+        if CpIs('(') then Inc(k) else if CpIs(')') then Dec(k);
+        CpNext;
+      until (k = 0) or (CpKind = CXK_EOF);
+      if CpIs('.') or CpIs('->') then Result := False;
+    end;
   end;
   CpRestore(save);
 end;

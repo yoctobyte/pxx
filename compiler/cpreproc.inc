@@ -1574,7 +1574,7 @@ const
     ' __is_volatile __remove_all_extents __remove_cv __remove_cvref ' +
     ' __remove_extent __remove_pointer __remove_reference ' +
     ' __underlying_type ';
-  CP_HAS_BUILTIN_COUNT = 83;
+  CP_HAS_BUILTIN_COUNT = 99;
   CPHasBuiltinNames: array[0..CP_HAS_BUILTIN_COUNT - 1] of AnsiString = (
     '__builtin_abort', '__builtin_abs', '__builtin_add_overflow',
     '__builtin_add_overflow_p', '__builtin_alloca', '__builtin_assume_aligned',
@@ -1586,6 +1586,10 @@ const
     '__builtin_ffs', '__builtin_ffsl', '__builtin_ffsll',
     '__builtin_frame_address', '__builtin_free', '__builtin_ia32_pause',
     '__builtin_imaxabs', '__builtin_inf', '__builtin_isnan', '__builtin_labs',
+    '__builtin_isinf', '__builtin_isfinite', '__builtin_isgreater', '__builtin_isgreaterequal',
+    '__builtin_isless', '__builtin_islessequal', '__builtin_islessgreater', '__builtin_isunordered',
+    '__builtin_signbit', '__builtin_signbitf', '__builtin_signbitl',
+    '__builtin_inff', '__builtin_infl', '__builtin_huge_val', '__builtin_huge_valf', '__builtin_huge_vall',
     '__builtin_llabs', '__builtin_malloc', '__builtin_memcmp',
     '__builtin_memcpy', '__builtin_memmove', '__builtin_memset',
     '__builtin_mul_overflow', '__builtin_mul_overflow_p',

@@ -494,6 +494,17 @@ begin
         Offer(m, first, second);
       end;
     end
+    else if (CtDKind[m] = cdkFunc) and ((CtDFlags[m] and cdfCtor) <> 0) and ((CtDFlags[m] and cdfExplicit) = 0)
+       and (CtDType[m] >= 0) and (CtListLen(CxoParams(m)) = 0) and
+       ((CtTFlags[CtDType[m]] and ctfVariadic) <> 0) then begin
+      { `C (...)` converts anything, through an ellipsis: googletest's
+        ElemFromList picks the Nth type with Apply (Ignore<0 * I>...,
+        R (*) (), ...), Ignore's constructor being `Ignore (...)`, so
+        FlatTuple::Get<1> had no type }
+      CxoIcsClear(first); first.Kind := cxcEllipsis;
+      CxoIcsClear(second); second.Kind := cxcStandard; second.Rank := cxrExact;
+      Offer(m, first, second);
+    end
     else if (CtDKind[m] = cdkTemplate) and CxoIsConvCtorTemplate(m) then begin
       { a converting constructor template (gcc's poly_int
         `template<typename ...Cs> poly_int (const Cs &...)`, 0 to
