@@ -794,12 +794,74 @@ end;
 { the implied object parameter's ICS ([over.match.funcs]): obj of class
   type, cv-qualified, to `cv C&` (or && with a && ref-qualifier); without
   a ref-qualifier an rvalue binds too }
+{ do function types a and b take the same parameters, with the same cv
+  and ref-qualifiers (a member hiding a base member: [namespace.udecl]/15) }
+function CxoSameSignature(a, b: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if (a < 0) or (b < 0) or (CtTKind[a] <> ctkFunc) or (CtTKind[b] <> ctkFunc) then Exit;
+  if (CtTCv[a] <> CtTCv[b]) or (CtTRefQ[a] <> CtTRefQ[b]) then Exit;
+  if ((CtTFlags[a] xor CtTFlags[b]) and ctfVariadic) <> 0 then Exit;
+  if CtListLen(CtTList[a]) <> CtListLen(CtTList[b]) then Exit;
+  for i := 0 to CtListLen(CtTList[a]) - 1 do
+    if CtListAt(CtTList[a], i) <> CtListAt(CtTList[b], i) then Exit;
+  Result := True;
+end;
+
 procedure CxoObjIcs(objType, objCat, d: Integer; var s: TCxoIcs);
-var ft, cls, pt: Integer;
+var ft, cls, pt, oc, u: Integer;
 begin
   CxoIcsClear(s);
   ft := CtDType[d];
   cls := CtTyClass(CtSOwner[CtDScope[d]]);
+  { a base's member that the object's class brings in with a
+    using-declaration: the implied object parameter is the derived class's
+    ([over.match.funcs]/4). As a derived-to-base binding the cv tiebreak
+    between `operator= (T)` and `operator= (T) volatile` never ran:
+    std::atomic<int>'s `i = -1` (using __atomic_base<int>::operator=) was
+    ambiguous (llvm Statistic.cpp, raw_socket_stream.cpp). Only then: an
+    inherited member found without one keeps its base class, or a member
+    `ostream::operator<<` taken as a stringstream's own outranked nothing
+    and tied the non-member operator<< (ambiguous `ss << "x"`) }
+  if objType >= 0 then
+  begin
+    oc := CxoClassOf(CtUnqual(CtNonRef(objType)));
+    if (oc >= 0) and (oc <> CtSOwner[CtDScope[d]]) and (CtDInner[oc] >= 0) and
+       CxoIsBaseOf(CtSOwner[CtDScope[d]], oc) then
+    begin
+      { any using-declaration of the name among oc's members (the class's
+        own overloads may come after it and be what lookup returns) }
+      u := CtSFirst[CtDInner[oc]];
+      while u >= 0 do
+      begin
+        if (CtDKind[u] = cdkUsing) and (CtDName[u] = CtDName[d]) then
+        begin
+          cls := CtTyClass(oc);
+          Break;
+        end;
+        u := CtDNextInScope[u];
+      end;
+      { ...unless oc declares the same signature itself: that one hides
+        the base's ([namespace.udecl]/15), whose worse object binding is
+        what lets the override win (`using allocator::grow;` beside an
+        overriding grow, gcc cp/module.cc; libstdc++ list's _M_base) }
+      if cls = CtTyClass(oc) then
+      begin
+        u := CtSFirst[CtDInner[oc]];
+        while u >= 0 do
+        begin
+          if (CtDKind[u] = cdkFunc) and (CtDName[u] = CtDName[d]) and (u <> d) and
+             CxoSameSignature(CtDType[u], ft) then
+          begin
+            cls := CtTyClass(CtSOwner[CtDScope[d]]);
+            Break;
+          end;
+          u := CtDNextInScope[u];
+        end;
+      end;
+    end;
+  end;
   pt := CtTyCv(cls, CtTCv[ft]);
   if CtTRefQ[ft] = 2 then CxoIcs(objType, objCat, -1, CtTyRRef(pt), False, s)
   else if CtTRefQ[ft] = 1 then CxoIcs(objType, objCat, -1, CtTyLRef(pt), False, s)
