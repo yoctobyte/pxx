@@ -1165,7 +1165,11 @@ begin
       (gcc's wide-int-print.h) looks past the parameter }
     while (Result < 0) and (d >= 0) and (CpPeek(1) = '::') and (CtDScope[d] >= 0) and
           ((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkParam) or (CtDKind[d] = cdkField) or
-           (CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkEnumerator)) do
+           (CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkEnumerator) or
+           { a non-type template parameter: llvm TrailingObjects.h's
+             `template <int Align, ...>` using `Align::Of<NextTy> ()`,
+             llvm::Align }
+           (CtDKind[d] = cdkTValueParm)) do
     begin
       { a class of that name in the same scope, which the variable hides
         for ordinary lookup (`extern struct lang_hooks lang_hooks;` then
