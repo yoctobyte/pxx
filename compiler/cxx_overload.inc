@@ -210,6 +210,18 @@ begin
      CxtSameTypeLoose(CtTSub[uf], CtTSub[ut], 0) then begin
     s.Kind := cxcStandard; s.Rank := cxrExact; Exit;
   end;
+  { a function pointer conversion ([conv.fctptr], exact rank): a noexcept
+    function, or a pointer to one, to a pointer to the same function type
+    without noexcept. fmt's do_report_error (format_system_error, ...),
+    format_system_error being noexcept, had no viable function }
+  if (CtTKind[uf] = ctkPtr) and (CtTKind[ut] = ctkPtr) and (CtTSub[uf] >= 0) and (CtTSub[ut] >= 0) then begin
+    pf := CtUnqual(CtTSub[uf]); pt := CtUnqual(CtTSub[ut]);
+    if (CtTKind[pf] = ctkFunc) and (CtTKind[pt] = ctkFunc) and ((CtTFlags[pf] and ctfNoexcept) <> 0) and
+       ((CtTFlags[pt] and ctfNoexcept) = 0) and
+       CxtSameTypeLoose(CtTyFunc(CtTSub[pf], CtTList[pf], CtTFlags[pf] and not (ctfNoexcept or ctfNoexceptExpr), CtTCv[pf], CtTRefQ[pf]), pt, 0) then begin
+      s.Kind := cxcStandard; s.Rank := cxrExact; Exit;
+    end;
+  end;
   { pointers }
   if CtTKind[ut] = ctkPtr then begin
     { any std::nullptr_t value converts ([conv.ptr]/1; with no expression

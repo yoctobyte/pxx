@@ -3626,6 +3626,26 @@ begin
   CtNType[n] := CxsResolveT(CtNType[n]);
   a := CtNA[n];
   t := CtNType[n];
+  { A {1, 2, 3} with A an array type (`using A = int[]`): a prvalue array,
+    its bound completed from the list as a variable's is. It lowers as the
+    C compound literal initializer_list's backing array is. fmt's
+    FMT_APPLY_VARIADIC, `(void) unused {0, (expr, 0)...}`, was "a scalar
+    initialised from several values" }
+  if (CtNIVal[n] = 5) and (t >= 0) and (CtTKind[CtUnqual(t)] = ctkArray) and (CtNKid[n] >= 0) and
+     (CtNKind[CtNKid[n]] = cnkInitList) and (CtNNext[CtNKid[n]] < 0) then
+  begin
+    a := CtNKid[n];
+    if CtTN[CtUnqual(t)] < 0 then
+      t := CtTyCv(CtTyArray(CtTSub[CtUnqual(t)], CtKidCount(a)), CtTCv[t]);
+    CxsInitListTo(a, t);
+    CtNKind[n] := cnkInitList;
+    CtNKid[n] := CtNKid[a];
+    CtNIVal[n] := CtNIVal[a];
+    CtNA[n] := -1;
+    CtNType[n] := t;
+    CtNCat[n] := ccPrvalue;
+    Exit;
+  end;
   if (CtNIVal[n] = 5) and CxsIsClassT(CtUnqual(t)) then
   begin
     { T{...}: list-initialisation (an aggregate, or the constructors) }
