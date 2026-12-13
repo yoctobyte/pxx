@@ -939,7 +939,7 @@ end;
   insert(node_type&&): node_type's (pointer, allocator) constructor was
   taken to fit {1, 2}. }
 function CxoListFitsCtor(n, c: Integer): Boolean;
-var d, k, cnt, np, i, pt, any: Integer; ok: Boolean; tmp: TCxoIcs;
+var d, k, cnt, np, i, pt, any, c0, e: Integer; ok: Boolean; tmp: TCxoIcs;
 begin
   Result := True;
   if (c < 0) or (CtDInner[c] < 0) then Exit;
@@ -958,7 +958,20 @@ begin
         enable_if default): not checked here }
       k := CtDPattern[d];
       if (CtDKind[k] = cdkTemplate) and (CtDPattern[k] >= 0) then k := CtDPattern[k];
-      if (CtDKind[k] = cdkFunc) and ((CtDFlags[k] and cdfCtor) <> 0) then Exit;
+      if (CtDKind[k] = cdkFunc) and ((CtDFlags[k] and cdfCtor) <> 0) then
+      begin
+        { ...except by its arity: a template taking fewer (or needing
+          more) arguments than the list has, without a pack, cannot take
+          it (llvm ArrayRef's `template <C> ArrayRef(const C &)` made
+          xxHash64({p, n}) ambiguous with the StringRef overload) }
+        if CtDType[k] < 0 then Exit;
+        if (CtTFlags[CtDType[k]] and ctfVariadic) <> 0 then Exit;
+        np := CtListLen(CxoParams(k));
+        for i := 0 to np - 1 do
+          if CtTKind[CtUnqual(CtNonRef(CtListAt(CxoParams(k), i)))] = ctkPack then Exit;
+        if (cnt <= np) and (cnt >= CxoRequired(k)) then Exit;
+        Inc(any);
+      end;
     end;
     if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfCtor) <> 0) and (CtDType[d] >= 0) then
     begin
@@ -967,8 +980,32 @@ begin
       for i := 0 to np - 1 do
       begin
         pt := CtUnqual(CtNonRef(CtListAt(CxoParams(d), i)));
-        if (pt >= 0) and (CtTKind[pt] = ctkClass) and (CtDName[CtTDecl[pt]] = 'initializer_list') then Exit;
+        if (pt >= 0) and (CtTKind[pt] = ctkClass) and (CtDName[CtTDecl[pt]] = 'initializer_list') then
+        begin
+          { an initializer_list<E> constructor takes the list when every
+            element converts to E ([over.match.list]); when one does not,
+            the other constructors are tried (ArrayRef<uint8_t>'s
+            initializer_list<uint8_t> does not take {const char *, size_t}) }
+          c0 := CtTDecl[pt];
+          if (np <> 1) or (CtDTArgs[c0] < 0) or (CtListLen(CtDTArgs[c0]) <> 1) then Exit;
+          e := CtAType[CtListAt(CtDTArgs[c0], 0)];
+          ok := e >= 0;
+          k := CtNKid[n];
+          while ok and (k >= 0) do
+          begin
+            if (CtNKind[k] <> cnkInitList) and (CtNType[k] >= 0) then
+            begin
+              CxoIcs(CtNType[k], CtNCat[k], k, e, True, tmp);
+              if tmp.Kind = cxcNone then ok := False;
+            end;
+            k := CtNNext[k];
+          end;
+          if ok or (e < 0) then Exit;
+          np := -1;
+          Break;
+        end;
       end;
+      if np < 0 then begin d := CtDNextInScope[d]; Continue; end;
       ok := (cnt <= np) and (cnt >= CxoRequired(d));
       k := CtNKid[n];
       i := 0;
