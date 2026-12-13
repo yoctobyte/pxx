@@ -1207,7 +1207,15 @@ begin
         (`friend class std::list` is std::__cxx11::list) }
       if sc >= 0 then d := CpLookupIn(sc, name)
       { `friend class X;` names an existing X found by ordinary lookup }
-      else if ((sp.Store and cpsFriend) <> 0) and not isDef then d := CpLookup(name)
+      else if ((sp.Store and cpsFriend) <> 0) and not isDef then
+      begin
+        d := CpLookup(name);
+        { an elaborated name skips non-type names ([basic.lookup.elab]):
+          llvm json::Value's `friend class Array;` beside its enumerator
+          Value::Array named a new class Array, which hid json::Array
+          from every later `Array::insert` definition }
+        if (d >= 0) and (CtDKind[d] = cdkEnumerator) then d := CpLookupTag(name);
+      end
       else if isDef or (CpIs(';') and (CpInAliasType = 0)) then d := CtLookupHere(CpScope, name)
       else d := CpLookupTag(name);
       { the tag hidden by a variable or function of the same name
