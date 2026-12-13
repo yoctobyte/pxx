@@ -46,6 +46,11 @@ var
   CxlCapCls: array of Integer;     { capture k: whose closure }
   CxlCapPre: array of Boolean;     { capture k: its initializer is analysed already }
   CxlCapN: Integer = 0;
+  { closure class -> the type its __this would have, when a default capture
+    may capture the enclosing object; it is captured on first use (g++ lays
+    implicit captures out in the order the body first uses them, and leaves
+    out a this the body never uses) }
+  CxlThisT: array of Integer;
   CxlSeq: Integer = 0;
   CxlSigKey: array of AnsiString;  { (context, operator() parameters) seen ... }
   CxlSigCnt: array of Integer;     { ... and how many closures had them }
@@ -161,6 +166,10 @@ var cls, k, m: Integer;
 begin
   cls := CxlClosureOf(CxsFn);
   k := CxlFind(cls, -2);
+  { the first use of this under a default capture captures it; its
+    initializer is analysed after the body, in the enclosing context }
+  if (k < 0) and (cls < Length(CxlThisT)) and (CxlThisT[cls] >= 0) then
+    k := CxlAddCapture(cls, -2, '__this', CxlThisT[cls], CtNode(cnkThis, CtNTok[n]), False, CtNTok[n]);
   if k < 0 then
   begin
     { [*this]: the address of the closure's copy }
@@ -255,17 +264,49 @@ begin
   Result := True;
 end;
 
+{ the type `this` has in the context being analysed (the enclosing one of
+  a lambda being declared), without analysing a node: in a lambda body that
+  would capture it in the enclosing closure. -1 when there is none, or for
+  a [*this] closure (its copy's address: analysed the old way) }
+function CxlEnclosingThisT: Integer;
+var c, k: Integer;
+begin
+  Result := -1;
+  c := CxlClosureOf(CxsFn);
+  if c >= 0 then
+  begin
+    k := CxlFind(c, -2);
+    if k >= 0 then Result := CtUnqual(CtDType[CxlCapF[k]])
+    else if (c < Length(CxlThisT)) and (CxlThisT[c] >= 0) then Result := CxlThisT[c];
+  end
+  else if CxsThisCls >= 0 then Result := CtTyPtr(CtTyCv(CtTyClass(CxsThisCls), CxsThisCv));
+end;
+
+{ a generic lambda's body uses the enclosing object: capture it now, in the
+  order of the body (CxlPrescanNode) }
+procedure CxlPrescanThis(cls, tok: Integer);
+begin
+  if (cls < Length(CxlThisT)) and (CxlThisT[cls] >= 0) and (CxlFind(cls, -2) < 0) then
+    CxlAddCapture(cls, -2, '__this', CxlThisT[cls], CtNode(cnkThis, tok), False, tok);
+end;
+
 procedure CxlPrescanNode(cls, op, n, scope: Integer);
 var k, d: Integer;
 begin
   if n < 0 then Exit;
   if (CtNKind[n] = cnkCompound) and (CtNScope[n] >= 0) then scope := CtNScope[n];
+  if (CtNKind[n] = cnkThis) and (CtNIVal[n] <> 1) then CxlPrescanThis(cls, CtNTok[n]);
   if (CtNKind[n] = cnkName) and (CtNQual[n] < 0) then
   begin
     d := CxsLookupFrom(scope, CtNStr[n], CtNTok[n]);
     if d >= 0 then d := CxsTarget(d);
     if CxlIsOuterLocal(d, op) and (CxlFind(cls, d) < 0) then
-      CxlCaptureLocal(cls, d, CxlDefaultByRef(cls), CtNTok[n]);
+      CxlCaptureLocal(cls, d, CxlDefaultByRef(cls), CtNTok[n])
+    { a non-static member of the enclosing class: implicit this->m }
+    else if (d >= 0) and ((CtDKind[d] = cdkField) or (CtDKind[d] = cdkFunc)) and
+            ((CtDFlags[d] and cdfStatic) = 0) and (CxsMemberScopeClass(d) >= 0) and
+            ((CtDFlags[CxsMemberScopeClass(d)] and cdfClosure) = 0) then
+      CxlPrescanThis(cls, CtNTok[n]);
   end;
   CxlPrescanNode(cls, op, CtNA[n], scope);
   CxlPrescanNode(cls, op, CtNB[n], scope);
@@ -284,7 +325,8 @@ function CxlHasThis: Boolean;
 var c: Integer;
 begin
   c := CxlClosureOf(CxsFn);
-  if c >= 0 then Result := (CxlFind(c, -2) >= 0) or (CxlFind(c, -3) >= 0)
+  if c >= 0 then Result := (CxlFind(c, -2) >= 0) or (CxlFind(c, -3) >= 0) or
+                           ((c < Length(CxlThisT)) and (CxlThisT[c] >= 0))
   else Result := CxsThisCls >= 0;
 end;
 
@@ -313,6 +355,13 @@ var cls, op, fn, cap, d, k, t, first, init, saveFn, saveCls, saveCv, saveScope, 
 begin
   cls := CtNDecl[n];
   if cls >= Length(CxlNode) then SetLength(CxlNode, cls + 1024);
+  if cls >= Length(CxlThisT) then
+  begin
+    k := Length(CxlThisT);
+    SetLength(CxlThisT, cls + 1024);
+    while k < Length(CxlThisT) do begin CxlThisT[k] := -1; Inc(k); end;
+  end;
+  CxlThisT[cls] := -1;
   CxlNode[cls] := n;
   Inc(CxlSeq);
   CtDName[cls] := '__lambda' + CtIntS(CxlSeq);
@@ -332,7 +381,16 @@ begin
   while cap >= 0 do
   begin
     byRef := CtNIVal[cap] = 1;
-    if CtNStr[cap] = 'this' then thisDone := True
+    if CtNStr[cap] = 'this' then
+    begin
+      { in the capture list's order, as g++ lays the fields out }
+      thisDone := True;
+      if not CxlHasThis then CxsError(cap, '`this` captured outside a member function');
+      init := CtNode(cnkThis, CtNTok[cap]);
+      CxsExpr(init);
+      k := CxlAddCapture(cls, -2, '__this', CtUnqual(CtNType[init]), init, False, CtNTok[cap]);
+      CxlCapPre[k] := True;
+    end
     else if CtNStr[cap] = '*this' then
     begin
       { the enclosing object by copy (C++17): a field __cself; `this` in
@@ -381,13 +439,18 @@ begin
   { the enclosing object: captured by `this` and by a default capture, when
     there is one -- analysed now, so the field has its type before the body
     uses it (a lambda inside a lambda captures the outer closure's __this) }
-  if (thisDone or ((CtNIVal[n] <> 0) and (CxlFind(cls, -3) < 0))) and CxlHasThis then
+  if not thisDone and (CtNIVal[n] <> 0) and (CxlFind(cls, -3) < 0) and CxlHasThis then
   begin
-    init := CtNode(cnkThis, CtNTok[n]);
-    CxsExpr(init);
-    k := CxlAddCapture(cls, -2, '__this', CtUnqual(CtNType[init]), init, False, CtNTok[n]);
-  end
-  else if thisDone then CxsError(n, '`this` captured outside a member function');
+    { a default capture: on first use (CxlOuterThisInto, CxlPrescanThis) }
+    CxlThisT[cls] := CxlEnclosingThisT;
+    if CxlThisT[cls] < 0 then
+    begin
+      init := CtNode(cnkThis, CtNTok[n]);
+      CxsExpr(init);
+      k := CxlAddCapture(cls, -2, '__this', CtUnqual(CtNType[init]), init, False, CtNTok[n]);
+      CxlCapPre[k] := True;
+    end;
+  end;
   if fn <> op then
     { generic: the instances are analysed on use, after this context is
       gone, so the implicit captures are found now, before analysis }
@@ -405,7 +468,19 @@ begin
   if (fn = op) and (CtNIVal[n] = 0) and (CtNKid[n] < 0) then CxlAddConv(cls, op, CtNTok[n]);
   { the initializers of the captured locals, in the enclosing context }
   for k := first to CxlCapN - 1 do
-    if (CxlCapCls[k] = cls) and (CxlCapD[k] >= 0) and not CxlCapPre[k] then CxsExpr(CxlCapInit[k]);
+    if (CxlCapCls[k] = cls) and ((CxlCapD[k] >= 0) or (CxlCapD[k] = -2)) and not CxlCapPre[k] then
+      CxsExpr(CxlCapInit[k]);
+  { the body's uses are all seen: a this captured later (a generic lambda's
+    instance using it where the prescan saw no use) would have no
+    initializer }
+  if (CxlThisT[cls] >= 0) and (CxlFind(cls, -2) < 0) and (fn <> op) then
+  begin
+    init := CtNode(cnkThis, CtNTok[n]);
+    CxsExpr(init);
+    k := CxlAddCapture(cls, -2, '__this', CtUnqual(CtNType[init]), init, False, CtNTok[n]);
+    CxlCapPre[k] := True;
+  end;
+  CxlThisT[cls] := -1;
   CtNType[n] := CtTyClass(cls);
   CtNCat[n] := ccPrvalue;
 end;
