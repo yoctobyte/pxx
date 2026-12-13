@@ -2740,8 +2740,10 @@ begin
     k := CtNNext[k];
   end;
   args := CxsKids(n);
+  { an ADL-only name may carry explicit template arguments: a tuple-like
+    structured binding's get<i> (e) }
   if (CtNKind[callee] = cnkName) and (CtNQual[callee] < 0) and (CtNType2[callee] < 0) and
-     (CtNTArgs[callee] < 0) and (Copy(CtNStr[callee], 1, 8) <> 'operator') then
+     ((CtNTArgs[callee] < 0) or (CtNIVal[callee] = 3)) and (Copy(CtNStr[callee], 1, 8) <> 'operator') then
   begin
     if CtNIVal[callee] = 3 then
       cands := CxsAdlCands(CtNStr[callee], args, -1)   { a range-for's begin/end }
@@ -2751,7 +2753,7 @@ begin
     begin
       name := CtNStr[callee];
       CxsPrepCands(cands);
-      f := CxsResolveOrDie(n, cands, args, -1, -1, name);
+      f := CxsResolveOrDie(n, cands, args, -1, CtNTArgs[callee], name);
       if f < 0 then Exit;   { a failed SFINAE probe }
       CxsSetDone(callee);
       CtNList[callee] := cands;
@@ -3784,6 +3786,22 @@ begin
   end;
 end;
 
+{ std::tuple_size<t> is complete, with a `value`: t is tuple-like }
+function CxsTupleLike(t: Integer): Boolean;
+var ns, tm, x: Integer;
+begin
+  Result := False;
+  ns := CtLookupHere(CtGlobal, 'std');
+  if (ns < 0) or (CtDInner[ns] < 0) then Exit;
+  tm := CtLookupHere(CtDInner[ns], 'tuple_size');
+  while (tm >= 0) and (CtDKind[tm] <> cdkTemplate) do tm := CtDShadow[tm];
+  if tm < 0 then Exit;
+  x := CxtInstantiateClass(tm, CtListFrom([CtArg(1, t, -1, -1, 0)], 1));
+  if (x < 0) or (CtDInner[x] < 0) then Exit;
+  CxsPrepClass(x);
+  Result := CpLookupIn(CtDInner[x], 'value') >= 0;
+end;
+
 procedure CxsMember(n: Integer);
 var a, t, cls, d, d0, c, m, depth, q, qt, iq: Integer; name: AnsiString;
 begin
@@ -3798,6 +3816,46 @@ begin
     cls := CxsClassOf(CtUnqual(CtNonRef(t)));
     m := 0;
     for c := 4 to Length(CtNStr[n]) do m := m * 10 + Ord(CtNStr[n][c]) - Ord('0');
+    { a tuple-like type ([dcl.struct.bind]/4: std::tuple_size<E> is
+      complete): the element is get<i> (e), a member get when E has one, or
+      found by argument-dependent lookup. std::tuple's elements are in
+      _Tuple_impl's bases, so the data-member walk below found none (LLVM's
+      zip, `for (auto [x, y] : zip (a, b))`) }
+    if (cls >= 0) and CxsTupleLike(CtUnqual(CtNonRef(t))) then
+    begin
+      q := CtNode(cnkIntLit, CtNTok[n]);
+      CtNIVal[q] := m;
+      CtNType[q] := CtTBuiltin[ctbULong];
+      CxsExpr(q);
+      CxsPrepClass(cls);
+      d0 := -1;
+      if CtDInner[cls] >= 0 then d0 := CpLookupIn(CtDInner[cls], 'get');
+      if (d0 >= 0) and (CtDKind[d0] = cdkTemplate) then
+      begin
+        c := CtNode(cnkMember, CtNTok[n]);
+        CtNA[c] := a;
+        CtNStr[c] := 'get';
+      end else begin
+        { found by argument-dependent lookup alone, as range-for's begin }
+        c := CtNode(cnkName, CtNTok[n]);
+        CtNStr[c] := 'get';
+        CtNIVal[c] := 3;
+        a := -1;
+      end;
+      CtNTArgs[c] := CtListFrom([CtArg(2, -1, q, -1, m)], 1);
+      { n becomes the call: its parent (the binding's initializer) keeps it }
+      CtNKind[n] := cnkCall;
+      CtNStr[n] := '';
+      CtNIVal[n] := 0;
+      CtNKid[n] := -1;
+      if a < 0 then begin
+        CtNKid[n] := CtNA[n];
+        CtNNext[CtNA[n]] := -1;
+      end;
+      CtNA[n] := c;
+      CxsCall(n);   { n is marked done already: CxsExpr would skip it }
+      Exit;
+    end;
     d := -1;
     if cls >= 0 then d := CxsBindingField(cls, m, 0);
     if d < 0 then begin CxsError(n, 'a structured binding of this type is not supported'); Exit; end;

@@ -1774,6 +1774,14 @@ begin
       Break;
     end;
     j := CxtFoldArg(CtListAt(explicitTArgs, i));
+    { a literal given for a type parameter: this template is not viable
+      (std::get<0> (pair) against get<_Tp, _Up> (pair<_Tp, _Up> &), which
+      made the call ambiguous). Only a literal: a type misread as a value
+      is still taken }
+    if (i < CxtDedN) and (CtDKind[CxtDedParam[i]] = cdkTTypeParm) and (CtAKind[j] = 2) and
+       (CtANode[j] >= 0) and CxtLiteralNode(CtANode[j]) then begin
+      CxtWhy := 'a value given for a type parameter'; Exit;
+    end;
     if CtAKind[j] = 1 then CxtDedType[i] := CxtConcreteType(CtAType[j])
     else if CtAKind[j] = 2 then begin
       CxtDedHasVal[i] := True; CxtDedVal[i] := CtAVal[j];
