@@ -16,3 +16,34 @@ Not reproduced in isolation:
 So it depends on context after escape(), or on the order sema meets
 things. Next step: an automatic reduction (each compile is about a
 minute), or a sema trace of the candidate list at 731.
+
+## Findings, 2026-12-13 (with frank's adl_begin fix applied)
+
+- With frank's adl_begin fix applied, lines 1..702 plus escape() compile. A
+  chunk reduction of lines 1..1112 keeps: the includes, the Scanner class
+  (242-573), escape() (703-769) and Scanner::removeStaleSimpleKeyCandidates
+  (1099-1112). Inside that function, the declaration
+  `SmallVectorImpl<SimpleKey>::iterator i = SimpleKeys.begin();` alone is
+  enough (`auto i = ...` is not). Reduced file:
+  /data/tmp/testtmp/my3/yred/d.cpp (pxx2 tree plus frank's 2b9a10df49).
+- Why 731 fails: the candidate list for basic_string lacks the
+  (size_type, char, alloc) and (const char *, alloc) constructors. Both are
+  templates guarded by _RequireAllocator<_Alloc>, and
+  `__is_allocator<std::allocator<char>>` chooses the primary (false), because
+  its partial specialization's
+  `void_t<..., decltype(declval<_Alloc&>().allocate(size_t{}))>` does not
+  match.
+- In the failing file the choice is made about 9 instantiation contexts deep
+  (CxtCtxN 15, CxtCtxBase 9, CxiBaseScope 392 set by an enclosing base-class
+  substitution). In a standalone file it is made at depth 3, with
+  CxiBaseScope -1, and matches.
+- Clearing CxiBaseScope inside CxtChooseSpec routes the decltype through the
+  partial-specialization branch of CxtSubstType0, but the match still fails:
+  CxiDecltypeIsolated of `std::declval<_Alloc&>()` (its trailing
+  `decltype(__declval<_Tp>(0))`, base scope std = 639) returns -1 there,
+  where the standalone file gets `ref(std::allocator)`. So the deep context
+  leaks into declval's decltype: probably a binding of `_Tp` or of the
+  `__declval` overloads from an outer context on the stack (CxtCtxBase 9 means
+  CxtBound may still see contexts 9..14).
+- Next: trace CxiDecltypeIsolated / CxsDecltypeIn for `__declval<_Tp>(0)` at
+  that depth: what `_Tp` binds to, and why the call has no viable function.
