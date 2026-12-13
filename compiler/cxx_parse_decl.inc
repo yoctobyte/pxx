@@ -606,6 +606,18 @@ begin
           h := -2;
         end;
       end;
+      { `D (...) : B (...)` with B a base specialization's template: the
+        injected class name of that base (llvm's
+        `template <> class parser<bool> : public basic_parser<bool>` with
+        `parser (Option &O) : basic_parser (O) {}`, and
+        `BinaryStreamRef::BinaryStreamRef (...) : BinaryStreamRefBase (Stream)`) }
+      if (h >= 0) and (CpTemplateOf(h) >= 0) and (ms >= 0) and (CtSKind[ms] = cskClass) and
+         (CtSOwner[ms] >= 0) and (CpBaseOfTemplate(CtSOwner[ms], CpTemplateOf(h)) >= 0) then
+      begin
+        CtNType2[mi] := CpBaseOfTemplate(CtSOwner[ms], CpTemplateOf(h));
+        CpNext;
+        h := -2;
+      end;
       if h = -2 then
       { (not `using std::string_view;` naming a type: that base is the type,
         cmake's cm::static_string_view : string_view(v)) }

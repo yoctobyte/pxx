@@ -1083,7 +1083,9 @@ begin
   for i := 0 to CtListLen(bl) - 1 do
   begin
     bt := CtUnqual(CtBType[CtListAt(bl, i)]);
-    if (bt >= 0) and (CtTKind[bt] = ctkSpecial) and (CtTDecl[bt] >= 0) and (CpTemplateOf(CtTDecl[bt]) = tm) then
+    if (bt >= 0) and (CtTDecl[bt] >= 0) and
+       ((CtTKind[bt] = ctkSpecial) or ((CtTKind[bt] = ctkClass) and (CtDTArgs[CtTDecl[bt]] >= 0))) and
+       (CpTemplateOf(CtTDecl[bt]) = tm) then
     begin
       Result := bt;
       Exit;
