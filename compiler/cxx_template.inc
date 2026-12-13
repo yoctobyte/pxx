@@ -4066,6 +4066,22 @@ begin
     pt1 := CtListAt(CtTList[CxtFuncPatternType(t1)], i);
     subst[i] := -1;
     if CtTKind[pt1] = ctkPack then Continue;
+    { a non-deduced context (an alias of a dependent member type:
+      __type_identity_t<basic_string_view<C, T>>) is a unique type here,
+      not what it resolves to with the synthesized arguments: else
+      string_view's operator==(sv, sv) and operator==(sv,
+      __type_identity_t<sv>) each deduce from the other, and
+      `sv == derived_of_sv` was ambiguous (cmake's "NOTFOUND"_s) }
+    d := CtUnqual(CtNonRef(pt1));
+    if (CtTKind[d] = ctkSpecial) and (CxtAliasOf(CtTDecl[d]) >= 0) and
+       (CtDType[CxtAliasOf(CtTDecl[d])] >= 0) and
+       (CtTKind[CtUnqual(CtDType[CxtAliasOf(CtTDecl[d])])] = ctkDependent) then
+    begin
+      d := CtDecl(cdkClass, -1, '__synth' + CtIntS(CxtSynthN), 0);
+      CxtSynthN := CxtSynthN + 1;
+      subst[i] := CtTyClass(d);
+      Continue;
+    end;
     CxtPushCtx(params1, synth);
     subst[i] := CxtSubstType(pt1);
     CxtPopCtx;
