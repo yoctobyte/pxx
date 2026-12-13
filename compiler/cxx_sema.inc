@@ -1142,7 +1142,16 @@ begin
     if s = own then Exit;
     s := CtSParent[s];
   end;
-  Result := True;
+  { an outer local's scope encloses the lambda's: a function template's
+    parameter cloned for its trailing return type (decltype(__cont.begin())
+    met while deducing std::begin(v) in a lambda body) is in a scope of its
+    own, and is no capture }
+  s := CtSParent[own];
+  while s >= 0 do
+  begin
+    if s = CtDScope[d] then begin Result := True; Exit; end;
+    s := CtSParent[s];
+  end;
 end;
 
 { q, a class scope in the pattern of instance class inst (the pattern's
