@@ -24516,6 +24516,9 @@ test-core: $(COMPILER)
 	# <linux/types.h> defines sparse's __bitwise empty (sound/asound.h typedefs)
 	./$(COMPILER) test/c_linux_types_bitwise_is_empty.c $(TESTTMP)/c_linux_types_bitwise_is_empty26
 	$(TESTTMP)/c_linux_types_bitwise_is_empty26; tools/expect_same.sh c_linux_types_bitwise_is_empty-rc "$$?" "42"
+	# gcc's __builtin_fabs/fabsf/fabsl are the library functions (llvm FileUtilities.cpp)
+	./$(COMPILER) test/c_builtin_fabs_is_the_library_fabs.c $(TESTTMP)/c_builtin_fabs_is_the_library_fabs26
+	$(TESTTMP)/c_builtin_fabs_is_the_library_fabs26; tools/expect_same.sh c_builtin_fabs_is_the_library_fabs-rc "$$?" "42"
 	./$(COMPILER) test/c_paren_row_of_2d_struct_array.c $(TESTTMP)/c_paren_row_of_2d_struct_array26
 	$(TESTTMP)/c_paren_row_of_2d_struct_array26; tools/expect_same.sh c_paren_row_of_2d_struct_array-rc "$$?" "42"
 	./$(COMPILER) test/c_deref_conditional_of_addresses.c $(TESTTMP)/c_deref_conditional_of_addresses26

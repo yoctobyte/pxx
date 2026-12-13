@@ -4043,8 +4043,14 @@ begin
                 { systemd's ABS() is __builtin_imaxabs (gcc) or __builtin_llabs
                   (clang); crtl defines all four. }
                 (name = '__builtin_abs') or (name = '__builtin_labs') or
-                (name = '__builtin_llabs') or (name = '__builtin_imaxabs') then
-          name := Copy(name, 11, Length(name) - 10);
+                (name = '__builtin_llabs') or (name = '__builtin_imaxabs') or
+                { llvm's FileUtilities.cpp through libstdc++'s std::abs (double)
+                  (bits/std_abs.h); crtl defines fabs and fabsf }
+                (name = '__builtin_fabs') or (name = '__builtin_fabsf') then
+          name := Copy(name, 11, Length(name) - 10)
+        { fabsl is crtl math.h's macro for fabs: no fabsl to call }
+        else if name = '__builtin_fabsl' then
+          name := 'fabs';
         { A FUNCTION-POINTER PARAMETER OR LOCAL OF THIS FUNCTION SHADOWS a
           file-scope function of the same name, and it must be asked about
           BEFORE FindProc, because FindProc cannot see scope at all.

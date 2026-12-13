@@ -5673,14 +5673,18 @@ begin
 end;
 
 procedure CAddLibBuiltinDecls(var src: AnsiString);
-const N = 22;
+const N = 25;
   { abs/labs/llabs/imaxabs: systemd's ABS() is __builtin_imaxabs (gcc) or
     __builtin_llabs (clang), in units that need not include <stdlib.h> or
     <inttypes.h>. crtl's intmax_t is long long, so its prototype is spelled so. }
   nm: array[0..N - 1] of AnsiString = ('memcpy', 'memmove', 'memset', 'memcmp',
     'strlen', 'strcmp', 'strncmp', 'strcpy', 'strncpy', 'strchr', 'strrchr',
     'strcat', 'abort', 'exit', 'malloc', 'calloc', 'free',
-    'abs', 'labs', 'llabs', 'imaxabs', 'memchr');
+    'abs', 'labs', 'llabs', 'imaxabs', 'memchr',
+    { fabs/fabsf/fabsl: libstdc++'s std::abs (double) in bits/std_abs.h, in
+      units that need not include <math.h> (llvm FileUtilities.cpp); fabsl
+      is crtl's macro for fabs, so it calls fabs }
+    'fabs', 'fabsf', 'fabsl');
   pr: array[0..N - 1] of AnsiString = (
     'void *memcpy(void *, const void *, __typeof__(sizeof 0));',
     'void *memmove(void *, const void *, __typeof__(sizeof 0));',
@@ -5703,7 +5707,10 @@ const N = 22;
     'long labs(long);',
     'long long llabs(long long);',
     'long long imaxabs(long long);',
-    'void *memchr(const void *, int, __typeof__(sizeof 0));');
+    'void *memchr(const void *, int, __typeof__(sizeof 0));',
+    'double fabs(double);',
+    'float fabsf(float);',
+    'double fabs(double);');
 var k: Integer; protos: AnsiString;
 begin
   if Pos('__builtin_', src) = 0 then Exit;
