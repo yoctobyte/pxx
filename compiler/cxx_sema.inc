@@ -870,6 +870,14 @@ begin
     end
     else
       d := CpLookupIn(s, name);
+    { a function template's own pattern, in its template-parameter scope,
+      is not a name that hides: the name finds the template, with its
+      overloads, in the scope around (nlohmann's `input_adapter (T
+      (&)[N]) -> decltype (input_adapter (array, array + N))` found only
+      itself, failed to substitute, and json::parse ("...") took the
+      pointer overload) }
+    if (d >= 0) and (CtDKind[d] = cdkFunc) and (CtSKind[s] = cskTemplate) and (CtSOwner[s] >= 0) and
+       (CtDPattern[CtSOwner[s]] = d) then d := -1;
     { a variable or function hides a class or enum of the same name in the
       same scope, whichever was declared first (gcc tree-core.h's
       builtin_info array, and tree-loop-distribution.cc's later struct

@@ -600,6 +600,12 @@ begin
     operator= (Value &&) (`Out = nullptr` was ambiguous, JSON.cpp:424) }
   open := CpClassIsOpen(d) or
           (((CtDFlags[d] and cdfDefined) = 0) and ((CtDFlags[d] and cdfInstantiated) = 0));
+  { ... or an instance whose members are still being cloned: nlohmann's
+    basic_json<>, asked about before its operator= (basic_json) was
+    cloned, kept an implicit copy assignment, and `j["n"] = nullptr` was
+    ambiguous }
+  for i := 0 to CxtCloningN - 1 do
+    if CxtCloningCls[i] = d then open := True;
   if not open then
     for i := 0 to CxrImpN - 1 do
       if CxrImpKey[i] = d * 8 + k then begin Result := CxrImpDecl[i]; Exit; end;
