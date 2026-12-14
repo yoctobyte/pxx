@@ -435,6 +435,21 @@ begin
             ((CtDKind[CtADecl[a]] = cdkFunc) or (CtDKind[CtADecl[a]] = cdkVar));
 end;
 
+{ the type an `auto` non-type template parameter takes from value
+  argument a: its own type, or its expression's; sizeof and alignof are
+  size_t; an unanalysed literal is an int }
+function CxtAutoArgType(a: Integer): Integer;
+var e: Integer;
+begin
+  Result := CtTBuiltin[ctbInt];
+  if a < 0 then Exit;
+  if (CtAType[a] >= 0) and (CtTKind[CtUnqual(CtAType[a])] <> ctkAuto) then begin Result := CtUnqual(CtAType[a]); Exit; end;
+  e := CtANode[a];
+  if e < 0 then Exit;
+  if (CtNKind[e] = cnkSizeof) or (CtNKind[e] = cnkAlignof) then Result := CtTBuiltin[ctbULong]
+  else if (CtNType[e] >= 0) and (CtTKind[CtUnqual(CtNType[e])] <> ctkAuto) then Result := CtUnqual(CtNType[e]);
+end;
+
 function CxtFoldArg(a: Integer): Integer;
 var e, d: Integer; v: Int64;
 begin
@@ -801,6 +816,21 @@ begin
       CtListSet(args, i, a);
     end;
     o := CxtInstantiateClass(tmpl, args);
+  end
+  else if (ts >= 0) and (CtSKind[ts] = cskTemplate) and (CtSOwner[ts] < 0) and (CtDTArgs[o] >= 0) and
+          (CtDTParams[o] >= 0) and (CtSParent[ts] >= 0) then begin
+    { nested in a partial specialization's pattern (as CxtPatternInstance):
+      its arguments under the bindings name the primary's instance. llvm's
+      TrailingObjectsImpl<Align, BaseTy, TopTrailingObj, PrevTy, NextTy,
+      MoreTys...>::RequiresRealignment::value named the pattern's
+      member, undeclared in C (TrieRawHashMap.cpp) }
+    tmpl := CtLookupHere(CtSParent[ts], CtDName[o]);
+    if (tmpl < 0) or (CtDKind[tmpl] <> cdkTemplate) then Exit;
+    for i := 0 to CtListLen(CtDTParams[o]) - 1 do
+      if CxtBound(CtListAt(CtDTParams[o], i)) < 0 then Exit;
+    args := CxtSubstArgs(CtDTArgs[o]);
+    if CxtArgsDependent(args) then Exit;
+    o := CxtInstantiateClass(tmpl, args);
   end else
     o := CxtNestedInstance(o);
   if (o < 0) or (CtDInner[o] < 0) then Exit;
@@ -815,6 +845,29 @@ begin
      (CtDKind[CtDPattern[Result]] = cdkTemplate) then
     Result := CtDPattern[Result];
   if (Result >= 0) and (CtDKind[Result] <> CtDKind[d]) then Result := -1;
+end;
+
+{ is d a class nested (at any depth) in a partial specialization's
+  pattern? Only for mapping it to the instance's own (CxtPatternInstance):
+  counting such classes dependent everywhere (CpNestedInPattern) broke
+  std::visit<R>'s __invoke_r }
+function CxtNestedInPartialSpec(d: Integer): Boolean;
+var s, o, ts, k: Integer;
+begin
+  Result := False;
+  if (d < 0) or ((CtDFlags[d] and cdfInstantiated) <> 0) then Exit;
+  s := CtDScope[d];
+  k := 0;
+  while (s >= 0) and (CtSKind[s] = cskClass) and (k < 64) do begin
+    o := CtSOwner[s];
+    if o < 0 then Exit;
+    ts := CtDScope[o];
+    if (ts >= 0) and (CtSKind[ts] = cskTemplate) and (CtSOwner[ts] < 0) and (CtDTArgs[o] >= 0) and
+       (CtDTParams[o] >= 0) and ((CtDFlags[o] and cdfInstantiated) = 0) then begin
+      Result := True; Exit;
+    end;
+    s := ts; Inc(k);
+  end;
 end;
 
 { the instance, under the current bindings, of class o when o is a class
@@ -849,7 +902,7 @@ begin
     if CxtArgsDependent(args) then Exit;
     Result := CxtInstantiateClass(tmpl, args);
   end
-  else if CxtNestedInPattern(o) then
+  else if CxtNestedInPattern(o) or CxtNestedInPartialSpec(o) then
     Result := CxtNestedInstance(o);
 end;
 
@@ -4265,6 +4318,12 @@ begin
         CtNType[Result] := CxtSubstType(CtDType[p]);
         if (CtNType[Result] >= 0) and (CtTKind[CtNType[Result]] = ctkPack) then
           CtNType[Result] := CxtSubstType(CtTSub[CtNType[Result]]);
+        { `template <auto A>`: the argument's type ([temp.param]/4,
+          deduced from it). It stayed `auto`, and llvm's
+          `alignTo<alignof (NextTy)> (SizeSoFar)`, `(Value + A - 1)`, had
+          invalid operands (TrailingObjects.h) }
+        if (CtNType[Result] >= 0) and (CtTKind[CtUnqual(CtNType[Result])] = ctkAuto) then
+          CtNType[Result] := CxtAutoArgType(a);
         CxiCurScope := saved;
         if CxtPackIdx < 0 then CxiMapPut(CxiNodeMap, n, Result);
         Exit;
