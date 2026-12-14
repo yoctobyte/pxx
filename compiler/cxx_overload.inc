@@ -211,6 +211,12 @@ begin
      CxtSameTypeLoose(CtTSub[uf], CtTSub[ut], 0) then begin
     s.Kind := cxcStandard; s.Rank := cxrExact; Exit;
   end;
+  { so for a pointer to member whose member type names one: cmake's
+    cmArgumentParser<Result>::BindParsedKeywords (std::vector<cm::string_view>
+    Result::*) against &Arguments::ParsedKeywords had no viable call }
+  if (CtTKind[uf] = ctkMemPtr) and (CtTKind[ut] = ctkMemPtr) and CxtSameTypeLoose(uf, ut, 0) then begin
+    s.Kind := cxcStandard; s.Rank := cxrExact; Exit;
+  end;
   { a function pointer conversion ([conv.fctptr], exact rank): a noexcept
     function, or a pointer to one, to a pointer to the same function type
     without noexcept. fmt's do_report_error (format_system_error, ...),
@@ -646,6 +652,21 @@ begin
   Result := r;
 end;
 
+{ the cv-qualifiers of t, an array's being its elements' ([basic.type.qualifier]/3):
+  an rvalue `const int[3]` binds to `const int (&)[3]`, and
+  std::begin (std::declval<const R> ()) with R an array found its
+  T (&)[N] (cmake's cm::is_input_range, cm::contains on a C array) }
+function CxoRefTopCv(t: Integer): Integer;
+var u: Integer;
+begin
+  Result := CtTCv[t];
+  u := CtUnqual(t);
+  while (u >= 0) and (CtTKind[u] = ctkArray) and (CtTSub[u] >= 0) do begin
+    Result := Result or CtTCv[CtTSub[u]];
+    u := CtUnqual(CtTSub[u]);
+  end;
+end;
+
 procedure CxoIcs(f, cat, n, t: Integer; allowUser: Boolean; var s: TCxoIcs);
 var target: Integer; isRval: Boolean;
 begin
@@ -667,7 +688,7 @@ begin
     { binds directly: an lvalue (to T&, const T&) or an rvalue (to const T&, T&&) that is reference-compatible }
     if CxoRefCompatible(target, f) and
        ( ((cat = ccLvalue) and ((not isRval) or (CtTKind[CtUnqual(f)] = ctkFunc)))
-         or ((cat <> ccLvalue) and (isRval or ((CtTCv[target] and CtCvConst) <> 0) and ((CtTCv[target] and CtCvVolatile) = 0))) ) then begin
+         or ((cat <> ccLvalue) and (isRval or ((CxoRefTopCv(target) and CtCvConst) <> 0) and ((CxoRefTopCv(target) and CtCvVolatile) = 0))) ) then begin
       s.Kind := cxcStandard; s.Rank := cxrExact;
       if CxoNoCv(target) <> CxoNoCv(f) then begin
         s.Rank := cxrConversion; s.BaseFrom := CxoClassOf(f); s.BaseTo := CxoClassOf(target);
@@ -691,7 +712,7 @@ begin
     end;
     { otherwise a temporary: only const non-volatile lvalue references and
       rvalue references, and not from a reference-related lvalue to T&& }
-    if not (isRval or (((CtTCv[target] and CtCvConst) <> 0) and ((CtTCv[target] and CtCvVolatile) = 0))) then Exit;
+    if not (isRval or (((CxoRefTopCv(target) and CtCvConst) <> 0) and ((CxoRefTopCv(target) and CtCvVolatile) = 0))) then Exit;
     if isRval and CxoRefRelated(target, f) and (cat = ccLvalue) then Exit;
     if CxoRefRelated(target, f) and ((CtTCv[f] and not CtTCv[target]) <> 0) then Exit;
     CxoIcs(f, cat, n, CtUnqual(target), allowUser, s);

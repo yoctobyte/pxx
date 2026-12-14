@@ -3353,7 +3353,11 @@ begin
     end
     else
     begin
-      CtNType[n] := CtTyCv(CtTSub[tb], CtTCv[CtTSub[tb]] or CtTCv[ta]);
+      { the member's type as a template-id resolved to its class
+        (std::vector<cm::string_view> Result::* through a class
+        template's parameter: `(r.*m).emplace_back (arg)` was member
+        access on a non-class) }
+      CtNType[n] := CtTyCv(CxsResolveT(CtTSub[tb]), CtTCv[CtTSub[tb]] or CtTCv[ta]);
       if (op = '.*') and (CtNCat[a] <> ccLvalue) then CtNCat[n] := ccXvalue else CtNCat[n] := ccLvalue;
     end;
     Exit;

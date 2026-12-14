@@ -1915,6 +1915,8 @@ begin
   if CtTKind[ua] <> CtTKind[ub] then Exit;
   case CtTKind[ua] of
     ctkPtr, ctkLRef, ctkRRef: Result := CxtSameTypeLoose(CtTSub[ua], CtTSub[ub], depth + 1);
+    ctkMemPtr: Result := CxtSameTypeLoose(CtTSub[ua], CtTSub[ub], depth + 1) and
+                         CxtSameTypeLoose(CtTSub2[ua], CtTSub2[ub], depth + 1);
     ctkFunc: begin
       if (CtListLen(CtTList[ua]) <> CtListLen(CtTList[ub])) or (CtTFlags[ua] <> CtTFlags[ub]) then Exit;
       if not CxtSameTypeLoose(CtTSub[ua], CtTSub[ub], depth + 1) then Exit;
