@@ -487,8 +487,32 @@ var CpSpecArgStack: array of Integer;   { the argument lists of the specializati
     CpSpecArgN: Integer = 0;
     CpFoundViaSpec: Integer = -1;   { the concrete specialization the last lookup's result was found through, or -1 }
 
+{ the class a member decl d is declared in, or -1 }
+function CpMemberClassOf(d: Integer): Integer;
+begin
+  Result := -1;
+  if (d < 0) or (CtDScope[d] < 0) then Exit;
+  if (CtSKind[CtDScope[d]] = cskClass) then Result := CtSOwner[CtDScope[d]];
+end;
+
+{ is class decl b a proper base of class decl c (concrete bases only)? }
+function CpIsBaseClassOf(b, c, depth: Integer): Boolean;
+var l, i, bt: Integer;
+begin
+  Result := False;
+  if (b < 0) or (c < 0) or (depth > 32) then Exit;
+  l := CtDBases[c];
+  if l < 0 then Exit;
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    bt := CtBType[CtListAt(l, i)];
+    if (bt >= 0) and (CtTKind[bt] = ctkClass) then
+      if (CtTDecl[bt] = b) or CpIsBaseClassOf(b, CtTDecl[bt], depth + 1) then begin Result := True; Exit; end;
+  end;
+end;
+
 function CpLookupBases(scope: Integer; const name: AnsiString; depth: Integer): Integer;
-var d, owner, i, bt, sa, k, at: Integer;
+var d, owner, i, bt, sa, k, at, j, d2, bt2, dc, fvs: Integer;
 begin
   Result := -1;
   if (scope < 0) or (depth > 32) then Exit;
@@ -557,7 +581,31 @@ begin
       if (bt >= 0) and (CtTKind[bt] = ctkClass) then
       begin
         d := CpLookupBases(CtDInner[CtTDecl[bt]], name, depth + 1);
-        if d >= 0 then begin Result := d; Exit; end;
+        if d >= 0 then
+        begin
+          { found below this base: a later base's member that hides it
+            dominates ([class.member.lookup]/6). With virtual F, X : C, B
+            and B declaring P, X's P is B's, not the F::P reached first
+            through C (cmake's cmExportBuildCMakeConfigGenerator calling
+            cmExportBuildFileGenerator's PopulateInterfaceProperties) }
+          dc := CpMemberClassOf(d);
+          if (dc >= 0) and (dc <> CtTDecl[bt]) then
+          begin
+            fvs := CpFoundViaSpec;
+            for j := i + 1 to CtListLen(CtDBases[owner]) - 1 do
+            begin
+              bt2 := CtBType[CtListAt(CtDBases[owner], j)];
+              if (bt2 < 0) or (CtTKind[bt2] <> ctkClass) then Continue;
+              d2 := CpLookupBases(CtDInner[CtTDecl[bt2]], name, depth + 1);
+              if (d2 >= 0) and CpIsBaseClassOf(dc, CpMemberClassOf(d2), 0) then
+              begin
+                d := d2; dc := CpMemberClassOf(d2); fvs := CpFoundViaSpec;
+              end;
+            end;
+            CpFoundViaSpec := fvs;
+          end;
+          Result := d; Exit;
+        end;
       end
       { a specialization not instantiated yet: the primary template's members
         stand in (a dependent base is not searched at all, [temp.dep]) }

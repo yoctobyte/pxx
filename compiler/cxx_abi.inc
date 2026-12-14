@@ -2459,31 +2459,20 @@ end;
 { the vtable slot, in 8-byte entries from the address point (-3, -4, ...),
   holding virtual base v's offset in c's primary vtable: the primary
   base's vbase offsets come nearest, then c's other virtual bases in
-  inheritance graph order. 0 when c has no such virtual base, or when its
-  primary base is itself virtual (vcall offsets share those slots; not
-  handled yet). }
+  inheritance graph order, with a virtual primary base's vcall offsets
+  among them. 0 when c has no such virtual base. }
 function CxaVBaseSlot(c, v: Integer): Integer;
-var order: array of Integer; n, i, p: Integer; seen: Boolean;
-
-  procedure Collect(k: Integer);
-  var q, r: Integer;
-  begin
-    if CxaCPrimary[k] >= 0 then Collect(CxaBCls[CxaCPrimary[k]]);
-    for q := 0 to CxaListLen(CxaCVBases[k]) - 1 do begin
-      seen := False;
-      for r := 0 to n - 1 do if order[r] = CxaListAt(CxaCVBases[k], q) then seen := True;
-      if not seen then begin order[n] := CxaListAt(CxaCVBases[k], q); n := n + 1; end;
-    end;
-  end;
-
+var k: Integer;
 begin
+  { read off the offsets the vtable is built with (CxaOfAll), as
+    CxaRetAdj does: with a virtual primary base its vcall offsets come
+    between, and that case had answered 0 (slot 0 is the first virtual
+    function: `struct C : virtual F` with F holding only its vptr, in a
+    diamond X : C, B, crashed in B's base constructor) }
   Result := 0;
   CxaLayout(c);
-  if CxaCPrimVirt[c] >= 0 then Exit;
-  SetLength(order, CxaListLen(CxaCVBases[c]) + 1);
-  n := 0;
-  p := c;
-  Collect(p);
-  for i := 0 to n - 1 do
-    if order[i] = v then begin Result := -3 - i; Exit; end;
+  CxaOfReset;
+  CxaOfAll(-1, c, False, 0, False);
+  for k := 0 to CxaOfN - 1 do
+    if CxaOfKey[k] = '#' + CxaIntStr(v) then begin Result := -3 - k; Exit; end;
 end;
