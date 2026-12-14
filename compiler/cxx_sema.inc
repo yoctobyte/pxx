@@ -487,10 +487,25 @@ end;
   `callx<decltype (l) &> (l)` found no viable callx and
   `Z<decltype (f) *>::n` was "a dependent name outside a template") }
 function CxsResolvableArg(t: Integer): Boolean;
+var wrapped: Boolean;
 begin
+  wrapped := False;
   while (t >= 0) and ((CtTKind[t] = ctkPtr) or (CtTKind[t] = ctkLRef) or
                       (CtTKind[t] = ctkRRef) or (CtTKind[t] = ctkArray)) do
+  begin
     t := CtTSub[t];
+    wrapped := True;
+  end;
+  { a pointer or reference to a concrete template-id: Fn<int, V<int> *>
+    kept V<int> as written, and in its _Function_handler std::forward<A>
+    (a) took a V<int> * that was not the parameter's V<int> * (no viable
+    forward at std_function.h:292, std::function<bool (std::string *)>
+    in cmake's cmSystemTools) }
+  if wrapped and (t >= 0) and (CtTKind[t] = ctkSpecial) and (CtTList[t] >= 0) then
+  begin
+    Result := True;
+    Exit;
+  end;
   { or a template-id over one, an alias's included: `same<B, ...>` with
     `using B = rr<decltype ((c))>` at namespace scope, rr an alias for
     typename rm<T>::type, kept B dependent ("a dependent name outside a
