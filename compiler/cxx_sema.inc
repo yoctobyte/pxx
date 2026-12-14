@@ -1341,8 +1341,19 @@ function CxsIsTemplated(d: Integer): Boolean; forward;
 procedure CxsVarInit(d: Integer); forward;
 var CxsVarInitDone: array of Boolean;   { CxsVarInit ran (on use, or from the worklist) }
 
+{ The initializer is the variable's definition, evaluated when the variable
+  is, never part of the operand that names it: analysed from a use inside
+  decltype or sizeof, it runs with CxsUneval cleared, or the names it uses
+  are never marked odr-used (CxsMarkUsed) and never emitted, since the
+  evaluated use that comes later finds the initializer already analysed.
+  And outside the SFINAE probe (CxtProbe) the use is in: an error in it is
+  the program's, not a substitution failure of the template being tried.
+  nlohmann's `constexpr const auto& to_json = static_const<to_json_fn>::value`
+  is first named in adl_serializer::to_json's trailing decltype, and
+  `json j = 1` failed to link with static_const<to_json_fn>::value
+  undeclared. }
 procedure CxsDeduceAutoOnUse(d: Integer);
-var t, i, sScope, sFn, sThis, sCv, it: Integer;
+var t, i, sScope, sFn, sThis, sCv, it, sUn, sPr: Integer;
 begin
   if CtDKind[d] <> cdkVar then Exit;
   t := CtDType[d];
@@ -1358,15 +1369,16 @@ begin
       the header): the whole initialization, which makes the
       std::initializer_list; a range-for over the bare auto found no
       begin }
-    sScope := CxsScope; sFn := CxsFn; sThis := CxsThisCls; sCv := CxsThisCv;
+    sScope := CxsScope; sFn := CxsFn; sThis := CxsThisCls; sCv := CxsThisCv; sUn := CxsUneval; sPr := CxtProbe;
+    CxsUneval := 0; CxtProbe := 0;
     CxsVarInit(d);
-    CxsScope := sScope; CxsFn := sFn; CxsThisCls := sThis; CxsThisCv := sCv;
+    CxsScope := sScope; CxsFn := sFn; CxsThisCls := sThis; CxsThisCv := sCv; CxsUneval := sUn; CxtProbe := sPr;
     Exit;
   end;
-  sScope := CxsScope; sFn := CxsFn; sThis := CxsThisCls; sCv := CxsThisCv;
-  CxsFn := -1; CxsThisCls := -1; CxsScope := CtDScope[d];
+  sScope := CxsScope; sFn := CxsFn; sThis := CxsThisCls; sCv := CxsThisCv; sUn := CxsUneval; sPr := CxtProbe;
+  CxsFn := -1; CxsThisCls := -1; CxsScope := CtDScope[d]; CxsUneval := 0; CxtProbe := 0;
   CxsExpr(i);
-  CxsScope := sScope; CxsFn := sFn; CxsThisCls := sThis; CxsThisCv := sCv;
+  CxsScope := sScope; CxsFn := sFn; CxsThisCls := sThis; CxsThisCv := sCv; CxsUneval := sUn; CxtProbe := sPr;
   it := CtNType[i];
   if (it < 0) or (CtTKind[CtUnqual(CtNonRef(t))] <> ctkAuto) then Exit;
   if CtTKind[t] = ctkLRef then CtDType[d] := CtTyLRef(CtTyCv(it, CtTCv[CtTSub[t]] or CtTCv[it]))
@@ -1385,7 +1397,7 @@ end;
   ("an unresolved name: value") and PrevActions was left sizeless and
   unemitted }
 procedure CxsConstInitOnUse(d: Integer);
-var t, sScope, sFn, sThis, sCv: Integer;
+var t, sScope, sFn, sThis, sCv, sUn, sPr: Integer;
 begin
   if (CtDKind[d] <> cdkVar) or (CtDBody[d] < 0) or (CtDScope[d] < 0) then Exit;
   if CtSKind[CtDScope[d]] <> cskNamespace then Exit;
@@ -1395,9 +1407,11 @@ begin
   if CtTKind[CtUnqual(t)] <> ctkBuiltin then Exit;
   if CxsIsTemplated(d) then Exit;
   if (d < Length(CxsVarInitDone)) and CxsVarInitDone[d] then Exit;
-  sScope := CxsScope; sFn := CxsFn; sThis := CxsThisCls; sCv := CxsThisCv;
+  { evaluated, as CxsDeduceAutoOnUse's }
+  sScope := CxsScope; sFn := CxsFn; sThis := CxsThisCls; sCv := CxsThisCv; sUn := CxsUneval; sPr := CxtProbe;
+  CxsUneval := 0; CxtProbe := 0;
   CxsVarInit(d);
-  CxsScope := sScope; CxsFn := sFn; CxsThisCls := sThis; CxsThisCv := sCv;
+  CxsScope := sScope; CxsFn := sFn; CxsThisCls := sThis; CxsThisCv := sCv; CxsUneval := sUn; CxtProbe := sPr;
 end;
 
 procedure CxsName(n: Integer);

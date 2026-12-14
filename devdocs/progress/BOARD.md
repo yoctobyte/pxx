@@ -519,7 +519,7 @@ _none_
 | bug-cxx17-detection-on-incomplete-class-sees-later-definition | A | 50 | bug | bug: a detection trait on a class still incomplete sees its later definition | — |
 | bug-cxx17-generic-lambda-in-member-template-param-not-declared | A | 50 | bug |  | — |
 | bug-cxx17-if-init-auto-brace-not-deduced | A | 50 | bug | bug: `if (auto t{f()}; t == 4)` leaves t an undeduced auto | — |
-| bug-cxx17-sametype-member-address-probe-and-follow-on-test-not-declared | A | 50 | bug | AMDGPUMetadata.cpp:216 `YamlInput >> HSAMetadata` has no viable operator>> because every has_*Traits probe `test<Traits<T>>(nullptr)` against `test (SameType<Signature, &U::member> *)` fails deduction. CxtMentionsUnfixed takes the &U::member value argument for an unknown shape, so pxx deduces from nullptr even though the explicit argument fixed U. Two halves, both in ~/pxx-dupwt-helpers/wip/samtype-member-sfinae.diff, with standalone repros in wip/repro (st.cpp, st2.cpp, st4.cpp match g++ with the diff). (1) CxtDeduce skips deduction when concrete explicit arguments fix every template parameter. (2) CxtSubstArgs makes `&Q::name` with Q dependent a substitution failure when Q, substituted, has no member `name`. With both, the probes are right and the llvm unit passes `>>`. It then stops at YAMLTraits.h:489, `test` was not declared: a has_*Traits<T>::value initializer is typed (sizeof's operand) in the scope of the template whose base clause evaluates it (missingTraits' integral_constant<bool, !has_X<T>::value && ...>), not in the probe class's own scope. Likely the evaluator's sizeof \"outside a body\" branch, which uses CxtCtxScope (cxx_constexpr.inc). Repro: wip/repro/ym.cpp with ~/pxx-dupwt-helpers/bin/llvmc.sh. | — |
+| bug-cxx17-lifetime-extended-initializer-list-arrays-leak | A | 50 | bug | `auto l = { A (1), A (2) };`, `std::initializer_list<A> l = ...;` and `for (auto &a : { A (1), A (2) })` keep the old compound-literal backing array: its elements are never destroyed (a leak, no wrong values). The full-expression ones are fixed (bug-cxx17-initializer-list-backing-array-never-destroyed). These need destruction at the end of the variable's scope or the loop. CxsListVar/CxsListKeep leave them unmarked; build them like CxgTempListArray and hand the elements to the scope's destructor list instead of the full-expression's. | — |
 | bug-cxx17-skipped-or-operand-in-defaulted-template-parameter-not-substituted | A | 50 | bug | bug: `json::Value = nullptr` is ambiguous; a skipped `\|\|` operand in a defaulted template parameter is not substituted | — |
 | bug-cxx17-std-extent-partial-specialization-order | A | 50 | bug | bug: std::extent<int[7]>::value -- the two array partial specializations are not ordered | — |
 | feature-c-a-static-build-refuses-a-host-libc-symbol | A | 50 | feature |  | — |
@@ -956,9 +956,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (5364)
+## done (5367)
 
-5364 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+5367 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1168,7 +1168,7 @@ _none_
 - [p 50] [A] bug-cxx17-detection-on-incomplete-class-sees-later-definition
 - [p 50] [A] bug-cxx17-generic-lambda-in-member-template-param-not-declared
 - [p 50] [A] bug-cxx17-if-init-auto-brace-not-deduced
-- [p 50] [A] bug-cxx17-sametype-member-address-probe-and-follow-on-test-not-declared
+- [p 50] [A] bug-cxx17-lifetime-extended-initializer-list-arrays-leak
 - [p 50] [A] bug-cxx17-skipped-or-operand-in-defaulted-template-parameter-not-substituted
 - [p 50] [A] bug-cxx17-std-extent-partial-specialization-order
 - [p 50] [N] bug-n-a-bare-import-of-a-c-header-only-name-builds-a-binary-that-cannot-exec
