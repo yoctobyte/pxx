@@ -24538,6 +24538,8 @@ test-core: $(COMPILER)
 	# gcc's __builtin_<f> for crtl math.h's functions (llvm Signals.cpp's __builtin_log10)
 	./$(COMPILER) test/c_builtin_math_functions_are_crtls.c $(TESTTMP)/c_builtin_math_functions_are_crtls26
 	$(TESTTMP)/c_builtin_math_functions_are_crtls26; tools/expect_same.sh c_builtin_math_functions_are_crtls-rc "$$?" "74"
+	./$(COMPILER) test/c_builtin_lround_family_is_the_library_rounding.c $(TESTTMP)/c_builtin_lround_family_is_the_library_rounding26
+	$(TESTTMP)/c_builtin_lround_family_is_the_library_rounding26; tools/expect_same.sh c_builtin_lround_family_is_the_library_rounding-rc "$$?" "57"
 	./$(COMPILER) test/c_paren_row_of_2d_struct_array.c $(TESTTMP)/c_paren_row_of_2d_struct_array26
 	$(TESTTMP)/c_paren_row_of_2d_struct_array26; tools/expect_same.sh c_paren_row_of_2d_struct_array-rc "$$?" "42"
 	./$(COMPILER) test/c_deref_conditional_of_addresses.c $(TESTTMP)/c_deref_conditional_of_addresses26

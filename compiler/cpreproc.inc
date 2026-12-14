@@ -5728,11 +5728,11 @@ begin
   for k := 0 to N - 1 do
     if CBuiltinSaw(nm[k], '(') or CBuiltinSaw(nm[k], ' ') then
       protos := protos + pr[k] + ' ';
-  { crtl math.h's functions (CCrtlMathName), and the long double forms that
-    call the double one }
+  { crtl math.h's functions (CCrtlMathName), and the long double and
+    CCrtlMathF float forms that call the double one }
   for k := 0 to CCrtlMathN - 1 do
     if CBuiltinSaw(CCrtlMathName[k], '(') or CBuiltinSaw(CCrtlMathName[k], ' ') or
-       CBuiltinSaw(CCrtlMathName[k] + 'l', '(') then
+       CBuiltinSaw(CCrtlMathName[k] + 'l', '(') or CBuiltinSaw(CCrtlMathName[k] + 'f', '(') then
       protos := protos + CCrtlMathProto[k] + ' ';
   if protos <> '' then src := protos + src;
 end;

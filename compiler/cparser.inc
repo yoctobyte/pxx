@@ -2864,7 +2864,7 @@ end;
   takes a string); CCrtlMathL are the long double forms math.h defines as
   macros for the double one. Regenerate when math.h gains a function. }
 const
-  CCrtlMathN = 64;
+  CCrtlMathN = 68;
   CCrtlMathName: array[0..CCrtlMathN - 1] of AnsiString = (
     'fabs', 'floor', 'ceil', 'trunc', 'round', 'rint', 'nearbyint', 'sqrt', 'cbrt', 'sin', 'cos',
     'tan', 'asin', 'acos', 'atan', 'atan2', 'sinh', 'cosh', 'tanh', 'exp', 'exp2', 'exp10',
@@ -2872,7 +2872,7 @@ const
     'nextafter', 'fabsf', 'sqrtf', 'sinf', 'cosf', 'tanf', 'asinf', 'acosf', 'atanf', 'atan2f',
     'floorf', 'ceilf', 'fmodf', 'powf', 'expf', 'logf', 'log2f', 'truncf', 'roundf', 'fminf',
     'fmaxf', 'fmin', 'fmax', 'scalbn', 'remainder', 'expm1', 'log1p', 'acosh', 'asinh', 'atanh',
-    'modff');
+    'modff', 'lrint', 'llrint', 'lround', 'llround');
   CCrtlMathProto: array[0..CCrtlMathN - 1] of AnsiString = (
     'double fabs(double);', 'double floor(double);', 'double ceil(double);',
     'double trunc(double);', 'double round(double);', 'double rint(double);',
@@ -2894,14 +2894,22 @@ const
     'double fmax(double, double);', 'double scalbn(double, int);',
     'double remainder(double, double);', 'double expm1(double);', 'double log1p(double);',
     'double acosh(double);', 'double asinh(double);', 'double atanh(double);',
-    'float modff(float, float *);');
-  CCrtlMathLN = 20;
+    'float modff(float, float *);', 'long lrint(double);', 'long long llrint(double);',
+    'long lround(double);', 'long long llround(double);');
+  CCrtlMathLN = 24;
   CCrtlMathL: array[0..CCrtlMathLN - 1] of AnsiString = (
     'sqrtl', 'fabsl', 'floorl', 'ceill', 'roundl', 'truncl', 'fmodl', 'powl', 'expl', 'logl',
-    'log2l', 'log10l', 'frexpl', 'modfl', 'sinl', 'cosl', 'tanl', 'atanl', 'atan2l', 'copysignl');
+    'log2l', 'log10l', 'frexpl', 'modfl', 'sinl', 'cosl', 'tanl', 'atanl', 'atan2l', 'copysignl',
+    'lrintl', 'llrintl', 'lroundl', 'llroundl');
+  { float forms crtl does not define whose double form gives the same result
+    (a float widens to double exactly): libstdc++'s std::lround (float) is
+    __builtin_lroundf (cmake cmCTestTestHandler.cxx "call to undeclared
+    function: __builtin_lroundf") }
+  CCrtlMathFN = 4;
+  CCrtlMathF: array[0..CCrtlMathFN - 1] of AnsiString = ('lrintf', 'llrintf', 'lroundf', 'llroundf');
 
 { __builtin_<f> naming a crtl math function: the function to call (f, or the
-  double form of a long double f), else '' }
+  double form of a long double f or of a CCrtlMathF float f), else '' }
 function CCrtlMathMap(const name: AnsiString): AnsiString;
 var b: AnsiString; k: Integer;
 begin
@@ -2912,6 +2920,8 @@ begin
     if CCrtlMathName[k] = b then begin Result := b; Exit; end;
   for k := 0 to CCrtlMathLN - 1 do
     if CCrtlMathL[k] = b then begin Result := Copy(b, 1, Length(b) - 1); Exit; end;
+  for k := 0 to CCrtlMathFN - 1 do
+    if CCrtlMathF[k] = b then begin Result := Copy(b, 1, Length(b) - 1); Exit; end;
 end;
 
 function ParseCPrimary: Integer;
