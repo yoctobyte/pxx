@@ -1020,6 +1020,17 @@ begin
   cnt := 0;
   k := CtNKid[n];
   while k >= 0 do begin Inc(cnt); k := CtNNext[k]; end;
+  { one element of the class itself, or of a class derived from it,
+    initializes by copy or move ([dcl.init.list]/3.2), whatever the
+    declared constructors take: std::vector<T> v (n, { T (x) }) had no
+    viable vector (size_type, const T &), the implicit copy constructor
+    not being among the declared ones (cmake's cmInstallCommand.cxx:493) }
+  if cnt = 1 then
+  begin
+    k := CtNKid[n];
+    if (CtNKind[k] <> cnkInitList) and (CtNType[k] >= 0) and CxoIsClass(CtNonRef(CtNType[k])) and
+       ((CxoClassOf(CtNonRef(CtNType[k])) = c) or CxoIsBaseOf(c, CxoClassOf(CtNonRef(CtNType[k])))) then Exit;
+  end;
   { a closure type has only its copy and move constructors (no default
     one in C++17, and it is no aggregate): one element of that type.
     std::set<T, std::function<...>> d{ { ... }, lambda } tied with the

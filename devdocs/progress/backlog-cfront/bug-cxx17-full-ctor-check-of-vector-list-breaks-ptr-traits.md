@@ -32,3 +32,34 @@ all three of `new std::vector<int> {7, 8, 9}`, `new std::vector<int> {3}` and
 
 `{ 'h', 'i' }` should be a `std::string` and not a `std::vector<std::string>`.
 With both overloads it is ambiguous in pxx.
+
+# 2026-12-14, second look (claude-dupwt)
+
+The same narrowing is what cmake.cxx:1562 needs. `opt = { "PATH", dir }`
+on a std::optional<CacheVariable> gets "no viable function for a call to
+optional": std::optional's `using _Base::_M_get;` makes every braced list
+"fit" optional, so operator= (optional &&) beats operator= (_Up &&) (_Up =
+T, its default) and then cannot build the optional. Narrowing the exit to
+inheriting constructors (a cdfCtor using, or one named after a base) fixes
+that, and reproduces the ptr_traits failure in this test.
+
+Found so far:
+
+- The failing function is pointer_to of the instance
+  __ptr_traits_ptr_to<char *, char, false>, built from the PRIMARY.
+  libstdc++'s partial specialization <_Tp *, _Tp, false> did not match.
+- CxtChooseSpec0 runs CxtMatchSpec for it twice. At CxtCtxN = 0 it matches.
+  At CxtCtxN = 2 (base 1) CxtDeduceArgs fails, with an empty CxtWhy.
+- The arguments are right (key 1:p.2,1:2,2:0, the default folded to false)
+  and not dependent.
+- Raising CxtCtxBase to CxtCtxN around CxtMatchSpec0 (the outer bindings
+  hidden) does NOT change it: still -1 at ctxN=2 base=2. So it is not
+  CxtBound pairing parameters by depth and index. Look at CxtDeduceArgs and
+  CxtDeduceType in that state next (deduction slots, CxtSlot, or
+  CxtDependent of `_Tp *`).
+
+The parked patch (narrowing, a probe for pack constructor templates in
+CxoListFitsCtor, and the CxtMatchSpec0 barrier) is in
+~/pxx-dupwt-helpers/wip/optional-using-narrowing-parked.diff.
+Repros: `std::optional<CV> o; o = { "X", "y" };` (CV an aggregate of two
+strings), plus this test.

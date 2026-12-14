@@ -4518,6 +4518,23 @@ begin
     CxsMakeInitList(n, t);
     Exit;
   end;
+  { one prvalue element of the class itself: the object is initialized
+    from it directly ([dcl.init.list]/3.2, C++17 elision), not through a
+    constructor overload over the elements. g ({ M (9) }) with M holding
+    a unique_ptr copied through M's implicit copy constructor (the
+    deleted unique_ptr copy, undefined at link) }
+  k := CtNKid[n];
+  if (cls >= 0) and (k >= 0) and (CtNNext[k] < 0) and (CtNKind[k] <> cnkInitList) and
+     (CtNType[k] >= 0) and (CtNCat[k] = ccPrvalue) and (CxsListCtor(cls) < 0) and
+     CxsIsClassT(CtUnqual(CtNType[k])) and (CtUnqual(CtNType[k]) = t) then
+  begin
+    CtNKind[n] := cnkCast;
+    CtNA[n] := k;
+    CtNKid[n] := -1;
+    CtNType[n] := t;
+    CtNCat[n] := ccPrvalue;
+    Exit;
+  end;
   if (cls >= 0) and (CxsHasUserCtor(cls) or
      ((CtNKid[n] >= 0) and (CtListLen(CxsInheritedCtors(cls)) > 0))) then
   begin
