@@ -979,6 +979,18 @@ begin
       for i := 0 to CtListLen(CtTList[t]) - 1 do
         if not Result then Result := CxtMentionsLocal(CtListAt(CtTList[t], i), depth + 1);
     end;
+    { ...or a template-id's type argument, or a member pointer's class or
+      member: cmArgumentParser<Arguments> of a struct Arguments local to a
+      function template kept the pattern's Arguments while
+      &Arguments::ValueName named the clone's, and Bind's
+      is_base_of<cT, Result> failed (cmake's
+      cmCMakeHostSystemInformationCommand.cxx:586) }
+    ctkSpecial:
+      if CtTList[t] >= 0 then
+        for i := 0 to CtListLen(CtTList[t]) - 1 do
+          if not Result and (CtAKind[CtListAt(CtTList[t], i)] = 1) then
+            Result := CxtMentionsLocal(CtAType[CtListAt(CtTList[t], i)], depth + 1);
+    ctkMemPtr: Result := CxtMentionsLocal(CtTSub[t], depth + 1) or CxtMentionsLocal(CtTSub2[t], depth + 1);
   end;
 end;
 
@@ -1126,7 +1138,19 @@ begin
     ctkLRef:  Result := CtTyLRef(CxtSubstType(CtTSub[t]));
     ctkRRef:  Result := CtTyRRef(CxtSubstType(CtTSub[t]));
     ctkArray: Result := CtTyArray(CxtSubstType(CtTSub[t]), CxtArrayBound(t));
-    ctkMemPtr: Result := CtTyCv(CtTyMemPtr(CxtSubstType(CtTSub[t]), CxtSubstType(CtTSub2[t])), CtTCv[t]);
+    ctkMemPtr: begin
+      a := CxtSubstType(CtTSub[t]);
+      { a concrete template-id member type is its instance, as decltype
+        (&A::w) has it: `W<char> A::*` of a class A local to the body
+        (substituted for A's clone) was not the same type, and Bind's
+        is_base_of check of cmake's cmArgumentParser failed }
+      if (a >= 0) and (CtTKind[a] = ctkSpecial) and (CtTList[a] >= 0) and
+         not CxtArgsDependent(CtTList[a]) and (CxtAliasOf(CtTDecl[a]) < 0) then begin
+        e := CxtInstantiateClass(CtTDecl[a], CtTList[a]);
+        if e >= 0 then a := CtTyCv(CtTyClass(e), CtTCv[a]);
+      end;
+      Result := CtTyCv(CtTyMemPtr(a, CxtSubstType(CtTSub2[t])), CtTCv[t]);
+    end;
     ctkFunc:  begin
       r := CtTyFunc(CxtSubstType(CtTSub[t]), CxtSubstList(CtTList[t]), CtTFlags[t], CtTCv[t], CtTRefQ[t]);
       Result := r;

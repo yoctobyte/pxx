@@ -498,6 +498,11 @@ begin
     remove_cvref_t<decltype (s[0])>) }
   Result := (t >= 0) and ((CtTKind[t] = ctkDependent) or (CtTKind[t] = ctkDecltype) or
                           ((CtTKind[t] = ctkSpecial) and (CtTList[t] >= 0) and CxtDependent(t)));
+  { a member pointer whose member type is a template-id: is_same<W<char>
+    A::*, decltype (&A::w)> compared the written template-id with the
+    instance and was false }
+  if not Result and (t >= 0) and (CtTKind[t] = ctkMemPtr) then
+    Result := (CtTSub[t] >= 0) and (CtTKind[CtTSub[t]] = ctkSpecial) or CxsResolvableArg(CtTSub[t]);
 end;
 
 function CxsResolveArgTypes(l: Integer): Integer;
@@ -746,6 +751,15 @@ begin
       end;
     ctkLRef: r := CtTyLRef(CxsResolveT(CtTSub[t]));
     ctkRRef: r := CtTyRRef(CxsResolveT(CtTSub[t]));
+    { a member pointer's member type and class resolved as a pointer's
+      target is: `W<char> A::*` as written stayed a template-id while
+      decltype (&A::w) had the instance, and they were not the same type
+      (cmake's cmArgumentParser Bind of a member of a template-id type) }
+    ctkMemPtr:
+      begin
+        r := CtTyMemPtr(CxsResolveT(CtTSub[t]), CxsResolveT(CtTSub2[t]));
+        if CtTCv[t] <> 0 then r := CtTyCv(r, CtTCv[t]);
+      end;
     ctkArray:
       begin
         { a bound the parser left unfolded: node -2 - bound }
