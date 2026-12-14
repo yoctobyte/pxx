@@ -3533,6 +3533,35 @@ begin
     CtNCat[n] := ccLvalue;
     Exit;
   end;
+  { two class lvalues, one binding directly to an lvalue reference to the
+    other's type (derived to base, or adding cv): an lvalue of that type
+    ([expr.cond]/4.1). cmake's `WriteBuild (cond ? os :
+    *this->GetImplFileStream (config), build)`, an std::ostream & and a
+    cmGeneratedFileStream, had no viable function: the result was a
+    prvalue copy of the stream }
+  if (CtNCat[b] = ccLvalue) and (CtNCat[c] = ccLvalue) and (tb >= 0) and (tc >= 0) and
+     CxsIsClassT(CtUnqual(CtNonRef(tb))) and CxsIsClassT(CtUnqual(CtNonRef(tc))) then
+  begin
+    t := -1;
+    if CxoRefCompatible(CtNonRef(tb), CtNonRef(tc)) and not CxoRefCompatible(CtNonRef(tc), CtNonRef(tb)) then t := CtNonRef(tb)
+    else if CxoRefCompatible(CtNonRef(tc), CtNonRef(tb)) and not CxoRefCompatible(CtNonRef(tb), CtNonRef(tc)) then t := CtNonRef(tc);
+    if t >= 0 then
+    begin
+      { each operand not of that type becomes its base subobject, an
+        lvalue (a static_cast<B &>'s cast node, IVal 1: emitted as
+        `(*base pointer)`; a conversion to the reference type was
+        already an address, and the call took the address again) }
+      if CtUnqual(CtNonRef(tb)) <> CtUnqual(t) then begin
+        CxsWrap(b, cnkCast); CtNIVal[b] := 1; CtNType[b] := t; CtNCat[b] := ccLvalue;
+      end;
+      if CtUnqual(CtNonRef(tc)) <> CtUnqual(t) then begin
+        CxsWrap(c, cnkCast); CtNIVal[c] := 1; CtNType[c] := t; CtNCat[c] := ccLvalue;
+      end;
+      CtNType[n] := t;
+      CtNCat[n] := ccLvalue;
+      Exit;
+    end;
+  end;
   CtNCat[n] := ccPrvalue;
   if CxsIsVoid(tb) or CxsIsVoid(tc) then begin CtNType[n] := CtTBuiltin[ctbVoid]; Exit; end;
   CxsDecay(b);

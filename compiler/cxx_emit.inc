@@ -2400,6 +2400,16 @@ begin
         end;
       end;
     cnkCond:
+      { an lvalue conditional used as an object (`(c ? x : y).k = 30`,
+        `(c ? i : j) = 9`): C has no lvalue conditional (the IR could
+        not lower the assignment), so the object at either arm's address.
+        Not an array (string literal arms, `w == A ? "a" : "p"`): a C
+        conditional of arrays decays already, and `*(c ? (char (*)[2]) "a"
+        : ...)` read a char where the decayed pointer was meant }
+      if (CtNCat[n] <> ccPrvalue) and (CtNType[n] >= 0) and (CtTKind[CtUnqual(CtNonRef(CtNType[n]))] <> ctkFunc) and
+         (CtTKind[CtUnqual(CtNonRef(CtNType[n]))] <> ctkArray) then
+        Result := '(*' + CxgAddr(n) + ')'
+      else
       begin
         Result := '(' + CxgExpr(CtNA[n]) + ' ? ';
         k := CxgFTN;
