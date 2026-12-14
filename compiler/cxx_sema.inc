@@ -5251,7 +5251,11 @@ begin
     k := CtNKid[n];
     while (k >= 0) and (CtNNext[k] >= 0) do k := CtNNext[k];
     if k >= 0 then d := CtNDecl[k] else d := -1;
-    if (d >= 0) and CxsIsClassT(CtUnqual(CtDType[d])) then
+    { ...a reference to a class too (cmake's `if (auto const &loc =
+      this->BmiLocation)`, a cm::optional<std::string>): the emitter now
+      tests a declared reference's object, and the object needs the
+      conversion }
+    if (d >= 0) and (CtDType[d] >= 0) and CxsIsClassT(CtUnqual(CtNonRef(CtDType[d]))) then
     begin
       e := CxsSynName(d, CtNTok[n]);
       CxsToBool(e);
