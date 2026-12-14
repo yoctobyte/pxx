@@ -399,6 +399,18 @@ begin
   while m >= 0 do begin
     if CxrIsFunc(m) and ((CtDFlags[m] and cdfCtor) <> 0) and
        (CxrUserProvided(m) or ((CtDFlags[m] and cdfExplicit) <> 0)) then Exit;
+    { `using B::B;`: inherited constructors (a struct deriving from
+      std::vector<int> with them took `{ 4, 5 }` as aggregate
+      initialization of its base, vector (4) beside a stray 5) }
+    if (CtDKind[m] = cdkUsing) and ((CtDFlags[m] and cdfCtor) <> 0) then Exit;
+    { ...also as CxsInheritedCtors finds them: a using named after a base
+      (`using std::vector<T>::vector;` in a partial specialization, not
+      flagged by the parser) }
+    if CtDKind[m] = cdkUsing then
+      for i := 0 to CtListLen(CtDBases[d]) - 1 do begin
+        b := CxrClass(CtBType[CtListAt(CtDBases[d], i)]);
+        if (b >= 0) and (CtDName[b] = CtDName[m]) then Exit;
+      end;
     if CxrIsDataMember(m) and (CtDAccess[m] <> ctaPublic) and (CtDAccess[m] <> ctaNone) then Exit;
     m := CtDNextInScope[m];
   end;
@@ -835,7 +847,12 @@ begin
   SetLength(cands, 0); nc := 0;
   m := CxrFirst(d);
   while m >= 0 do begin
-    if CxrIsFunc(m) and (CtDName[m] = 'operator=') then begin
+    { member templates too: basic_string's `template <class T>
+      _If_sv<T, basic_string &> operator= (const T &)` made
+      is_assignable<std::string &, std::string_view &> false, and
+      std::optional<std::string> = string_view had no operator=
+      (cmake's cmArgumentParser.h:338) }
+    if (CxrIsFunc(m) or (CtDKind[m] = cdkTemplate)) and (CtDName[m] = 'operator=') then begin
       SetLength(cands, nc + 1); cands[nc] := m; nc := nc + 1;
     end;
     m := CtDNextInScope[m];

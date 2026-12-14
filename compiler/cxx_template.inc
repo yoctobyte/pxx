@@ -3335,7 +3335,14 @@ begin
       end else
       if (CtDTarget[m] < 0) and (CtDType[m] >= 0) and (CtTKind[CtDType[m]] = ctkDependent) then begin
         a := CxtClassOf(CxtSubstType(CtTSub[CtDType[m]]));
-        if a >= 0 then CtDTarget[nm] := CxtMemberDecl(a, CtDName[m]);
+        { `using T::T;` (inheriting constructors through a type parameter,
+          cmake's ArgumentParser::MaybeEmpty<T> : T): the base itself,
+          for CxsInheritedCtors; its constructors are not named `T` }
+        if (CtDFlags[m] and cdfCtor) <> 0 then
+        begin
+          if a >= 0 then CtDType[nm] := CtTyClass(a);
+        end
+        else if a >= 0 then CtDTarget[nm] := CxtMemberDecl(a, CtDName[m]);
       end;
     end;
     if ((CtDKind[m] = cdkClass) or (CtDKind[m] = cdkUnion)) and (CtDInner[m] >= 0) and

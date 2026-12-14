@@ -1569,6 +1569,17 @@ end;
 function CxsMakeInherited(cls, bt, k: Integer): Integer;
 var nd, ps, inits, mi, last, l, la, j, pt, u, arg, mi2, body, bp: Integer;
 begin
+  { the base constructor's own parameters, as CxsDefaults has them: a
+    member of a class template instance shares its pattern's (and their
+    defaults) until instantiated, and the copied `allocator_type ()` of
+    std::vector (size_type, const T &, const allocator_type & =
+    allocator_type ()) named the template, not allocator<T> (cmake's
+    MaybeEmpty<std::vector<std::string>> CMakeFlags { 1, "CMAKE_FLAGS" },
+    cmCoreTryCompile.h) }
+  CxoSpecDefaults(k);
+  if (CtDBody[k] < 0) and (CtDPattern[k] >= 0) and (CtDInner[k] >= 0) and
+     ((CtDInner[CtDPattern[k]] = CtDInner[k]) or (CtSOwner[CtDInner[k]] <> k)) then
+    CxtInstantiateFunc(k);
   l := CtTList[CtDType[k]];
   la := CtListLen(l);
   nd := CtDecl(cdkFunc, -1, CtDName[cls], CtDTok[k]);
@@ -1653,6 +1664,9 @@ begin
     while u >= 0 do
     begin
       if (CtDKind[u] = cdkUsing) and (CtDName[u] = CtDName[bc]) then usesIt := True;
+      { `using T::T;` in an instance: the base it names (CxtCloneMembers) }
+      if (CtDKind[u] = cdkUsing) and ((CtDFlags[u] and cdfCtor) <> 0) and (CtDType[u] >= 0) and
+         (CtTKind[CtUnqual(CtDType[u])] = ctkClass) and (CtTDecl[CtUnqual(CtDType[u])] = bc) then usesIt := True;
       { `using parent::parent;` with parent a typedef of this base }
       if (CtDKind[u] = cdkUsing) and ((CtDFlags[u] and cdfCtor) <> 0) and (CtDName[u] <> CtDName[bc]) then
       begin
@@ -2978,6 +2992,21 @@ begin
   end;
   if CxsIsPtr(ft) and (CtTKind[CtTSub[ft]] = ctkFunc) then ft := CtTSub[ft];
   if (ft < 0) or (CtTKind[ft] <> ctkFunc) then begin CxsError(n, 'the called expression is not a function'); Exit; end;
+  { as many arguments as parameters, more only through `...` (a
+    function type has no default arguments): else not a call, and a
+    SFINAE probe fails (std::function<R (A, B, C)>'s constructor took a
+    function of two parameters, `std::declval<F &> () (a, b, c)` being
+    well-formed, and cmake's cmArgumentParser Bind overloads were
+    ambiguous: cmCoreTryCompile.cxx) }
+  first := 0;
+  k := CtNKid[n];
+  while k >= 0 do begin Inc(first); k := CtNNext[k]; end;
+  if first < CtListLen(CtTList[ft]) then begin CxsError(n, 'too few arguments'); Exit; end;
+  if (first > CtListLen(CtTList[ft])) and ((CtTFlags[ft] and ctfVariadic) = 0) then
+  begin
+    CxsError(n, 'too many arguments');
+    Exit;
+  end;
   CxsSetFromDeclared(n, CtTSub[ft]);
   { arguments to the parameter types }
   first := 0;
@@ -4293,7 +4322,7 @@ end;
   constructor (first parameter initializer_list<E>, the rest defaulted), or
   -1 }
 function CxsListCtor(cls: Integer): Integer;
-var d, pl: Integer;
+var d, pl, l, i: Integer;
 begin
   Result := -1;
   if CtDInner[cls] < 0 then Exit;
@@ -4312,6 +4341,21 @@ begin
       end;
     end;
     d := CtDNextInScope[d];
+  end;
+  { an inherited one (`using std::vector<int>::vector;`: `{ 4, 5 }` is
+    two elements, not vector (4, 5)) }
+  l := CxsInheritedCtors(cls);
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    d := CtListAt(l, i);
+    if (CtDKind[d] <> cdkFunc) or ((CtDFlags[d] and cdfCtor) = 0) then Continue;
+    pl := CxoParams(d);
+    if (CtListLen(pl) >= 1) and (CxoRequired(d) <= 1) and
+       (CxsInitListElem(CtListAt(pl, 0)) >= 0) then
+    begin
+      Result := CtUnqual(CtNonRef(CtListAt(pl, 0)));
+      Exit;
+    end;
   end;
 end;
 
