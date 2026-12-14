@@ -265,7 +265,17 @@ begin
     if CxoIsNullptrT(uf) or ((n >= 0) and CxoIsNullConst(n) and CtIsIntegral(uf)) then begin
       s.Kind := cxcStandard; s.Rank := cxrConversion; Exit;
     end;
-    Exit;   { B::* -> D::* not yet }
+    { a pointer to a member of a base, to one of the derived class
+      ([conv.mem]/2): cmake's cmCMakePkgConfigCommand binds
+      &ExtractArguments::SetEnvMode, declared in its base CommonArguments,
+      to a Continue (ExtractArguments::*)(cm::string_view) parameter }
+    if (CtTKind[uf] = ctkMemPtr) and (CtTSub[uf] >= 0) and (CtTSub[ut] >= 0) and
+       CxtSameTypeLoose(CtTSub[uf], CtTSub[ut], 0) and
+       CxoIsClass(CtTSub2[uf]) and CxoIsClass(CtTSub2[ut]) and
+       CxoIsBaseOf(CxoClassOf(CtTSub2[uf]), CxoClassOf(CtTSub2[ut])) then begin
+      s.Kind := cxcStandard; s.Rank := cxrConversion; Exit;
+    end;
+    Exit;
   end;
   { bool: from arithmetic, unscoped enum, pointer, member pointer }
   if CxoIsBuiltin(ut, ctbBool) then begin

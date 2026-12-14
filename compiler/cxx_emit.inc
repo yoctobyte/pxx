@@ -300,7 +300,9 @@ begin
   AppendString(CxgTypes, 'struct cxmfp { long p; long a; };' + #10 +
     'static struct cxmfp cxmfp_make (long p, long a) { struct cxmfp r; r.p = p; r.a = a; return r; }' + #10 +
     'static int cxmfp_nn (struct cxmfp x) { return x.p != 0 || (x.a & 1); }' + #10 +
-    'static int cxmfp_eq (struct cxmfp x, struct cxmfp y) { return (!cxmfp_nn (x) && !cxmfp_nn (y)) || (x.p == y.p && x.a == y.a); }' + #10);
+    'static int cxmfp_eq (struct cxmfp x, struct cxmfp y) { return (!cxmfp_nn (x) && !cxmfp_nn (y)) || (x.p == y.p && x.a == y.a); }' + #10 +
+    'static struct cxmfp cxmfp_adj (struct cxmfp x, long d) { x.a += d; return x; }' + #10 +
+    'static long cxmp_adj (long v, long d) { return v == -1 ? -1 : v + d; }' + #10);
 end;
 
 function CxgDeclarator(t: Integer; const inner: AnsiString): AnsiString;
@@ -1657,6 +1659,11 @@ end;
 function CxgMfpSig(ft, cls: Integer; const nm: AnsiString): AnsiString;
 var ret, i, l: Integer; ps: AnsiString;
 begin
+  { the member function type as resolved: a parameter written as an alias
+    of a class template's specialization (std::string_view) was emitted
+    as `int /* std::basic_string_view<...> */`, and the call through the
+    pointer passed the view as garbage }
+  ft := CxsResolveT(ft);
   ret := CtTSub[ft];
   ps := '';
   if not CtIsRef(ret) and CxgByRef(ret) then
@@ -1803,7 +1810,7 @@ begin
 end;
 
 function CxgCastExpr(n: Integer): AnsiString;
-var a, t, st, fromCls, toCls: Integer; e, tmp: AnsiString;
+var a, t, st, fromCls, toCls, off: Integer; e, tmp: AnsiString;
 begin
   a := CtNA[n];
   t := CtNType[n];
@@ -1863,7 +1870,34 @@ begin
   { pointers to members: from a null constant, to bool }
   if (CtUnqual(t) >= 0) and (CtTKind[CtUnqual(t)] = ctkMemPtr) then
   begin
-    if (st >= 0) and (CtTKind[st] = ctkMemPtr) then Result := e
+    if (st >= 0) and (CtTKind[st] = ctkMemPtr) then
+    begin
+      Result := e;
+      { B::* to D::*: the base's offset in D is added, to the offset of a
+        data member (-1, null, stays null) or to a member function
+        pointer's this adjustment (a, twice the bytes, beside the
+        virtual bit) }
+      fromCls := -1; toCls := -1;
+      if CxsIsClassT(CtUnqual(CtTSub2[st])) then fromCls := CtTDecl[CtUnqual(CtTSub2[st])];
+      if CxsIsClassT(CtUnqual(CtTSub2[CtUnqual(t)])) then toCls := CtTDecl[CtUnqual(CtTSub2[CtUnqual(t)])];
+      if (fromCls >= 0) and (toCls >= 0) and (fromCls <> toCls) then
+      begin
+        off := CxgBaseOff(toCls, fromCls, 0);
+        if off <> 0 then
+        begin
+          if CtTKind[CtTSub[st]] = ctkFunc then
+          begin
+            CxgNeedMfp;
+            Result := 'cxmfp_adj(' + e + ', ' + CtIntS(2 * off) + ')';
+          end
+          else
+          begin
+            CxgNeedMfp;
+            Result := 'cxmp_adj(' + e + ', ' + CtIntS(off) + ')';
+          end;
+        end;
+      end;
+    end
     else if CtTKind[CtTSub[CtUnqual(t)]] = ctkFunc then begin CxgNeedMfp; Result := 'cxmfp_make(0, 0)'; end
     else Result := '(-1L)';
     Exit;
