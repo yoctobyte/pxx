@@ -4367,7 +4367,7 @@ end;
 
 { default initialization of a cls object at addr }
 function CxgDefaultInit(cls: Integer; const addr: AnsiString): AnsiString;
-var c: Integer; nm, pro, saveTemps, saveBody: AnsiString; saveN: Integer;
+var c, i, ftMark: Integer; nm, pro, saveTemps, saveBody, dt: AnsiString; saveN: Integer;
 begin
   if CxsHasUserCtor(cls) then
   begin
@@ -4382,9 +4382,19 @@ begin
   AppendString(CxgProtos, 'static void ' + nm + '(' + CxgClassPtrT(cls) + 'this);' + #10);
   saveTemps := CxgTemps; saveBody := CxgBody; saveN := CxgTempN;
   CxgTemps := ''; CxgTempN := 0;
+  ftMark := CxgFTN;
   pro := CxgCtorPrologue(-cls - 2, -1);
+  { the member initializers' full-expression temporaries (the allocator of
+    `std::string breakMode = "never"`) are this function's locals: their
+    destructors end it. Left on the list, the caller's statement
+    destroyed them, naming a t0 it does not have (cmake's
+    dap::ExceptionInfoResponse, cmDebuggerExceptionManager.cxx) }
+  dt := '';
+  for i := CxgFTN - 1 downto ftMark do
+    dt := dt + '  ' + CxgDtorCall(CxgFTC[i], '&' + CxgFT[i]) + ';' + #10;
+  if CxgFTN > ftMark then CxgFTN := ftMark;
   AppendString(CxgFuncs, 'static void ' + nm + '(' + CxgClassPtrT(cls) + 'this)' + #10 + '{' + #10 +
-              CxgTemps + pro + '}' + #10);
+              CxgTemps + pro + dt + '}' + #10);
   CxgTemps := saveTemps; CxgBody := saveBody; CxgTempN := saveN;
 end;
 

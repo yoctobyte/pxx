@@ -995,7 +995,7 @@ end;
   insert(node_type&&): node_type's (pointer, allocator) constructor was
   taken to fit {1, 2}. }
 function CxoListFitsCtor(n, c: Integer): Boolean;
-var d, k, cnt, np, i, pt, any, c0, e: Integer; ok: Boolean; tmp: TCxoIcs;
+var d, k, cnt, np, i, pt, any, c0, e, l, j, sp: Integer; ok, pf: Boolean; tmp: TCxoIcs; sWhy: AnsiString;
 begin
   Result := True;
   if (c < 0) or (CtDInner[c] < 0) then Exit;
@@ -1025,7 +1025,48 @@ begin
         np := CtListLen(CxoParams(k));
         for i := 0 to np - 1 do
           if CtTKind[CtUnqual(CtNonRef(CtListAt(CxoParams(k), i)))] = ctkPack then Exit;
-        if (cnt <= np) and (cnt >= CxoRequired(k)) then Exit;
+        if (cnt <= np) and (cnt >= CxoRequired(k)) then begin
+          { the arity fits: so must deduction from the elements, the
+            template's defaults included (std::string's
+            basic_string (_InputIterator, _InputIterator) with its
+            _RequireInputIter took { s1, s2 } of two strings, and
+            cmake's RunSingleCommand ({ a, b, "x" }, ...) was ambiguous
+            with the std::vector<std::string> overload) }
+          l := CtList(cnt);
+          e := CtNKid[n]; i := 0;
+          while e >= 0 do begin CtListSet(l, i, e); Inc(i); e := CtNNext[e]; end;
+          sWhy := CxtWhy;
+          { ...and the elements convert to the specialization's parameters
+            (basic_string (const _CharT *, const _Alloc &), its only
+            template parameter a default, deduces from anything) }
+          { tried as a probe: a substitution error means "does not
+            take it", never a diagnostic }
+          e := CtNKid[n];
+          pf := CxtProbeFailed; CxtProbeFailed := False;
+          Inc(CxtProbe);
+          j := CxtDeduce(d, -1, l);
+          sp := -1;
+          if (j >= 0) and not CxtProbeFailed then sp := CxtSpecialize(d, j);
+          Dec(CxtProbe);
+          if CxtProbeFailed then j := -1;
+          CxtProbeFailed := pf;
+          if j >= 0 then begin
+            ok := sp >= 0;
+            if ok and (CtDType[sp] >= 0) then begin
+              e := CtNKid[n]; i := 0;
+              while ok and (e >= 0) do begin
+                if (CtNKind[e] <> cnkInitList) and (CtNType[e] >= 0) and (i < CtListLen(CxoParams(sp))) then begin
+                  CxoIcs(CtNType[e], CtNCat[e], e, CtListAt(CxoParams(sp), i), True, tmp);
+                  if tmp.Kind = cxcNone then ok := False;
+                end;
+                Inc(i); e := CtNNext[e];
+              end;
+            end;
+            CxtWhy := sWhy;
+            if ok then Exit;
+          end;
+          CxtWhy := sWhy;
+        end;
         Inc(any);
       end;
     end;
@@ -1043,7 +1084,11 @@ begin
             the other constructors are tried (ArrayRef<uint8_t>'s
             initializer_list<uint8_t> does not take {const char *, size_t}) }
           c0 := CtTDecl[pt];
-          if (np <> 1) or (CtDTArgs[c0] < 0) or (CtListLen(CtDTArgs[c0]) <> 1) then Exit;
+          { (its other parameters defaulted: basic_string
+            (initializer_list<_CharT>, const _Alloc & = _Alloc ()) took
+            any { s1, s2 } untested, and cmake's RunSingleCommand ({ a,
+            b, "x" }, ...) was ambiguous with the vector overload) }
+          if (i <> 0) or (CxoRequired(d) > 1) or (CtDTArgs[c0] < 0) or (CtListLen(CtDTArgs[c0]) <> 1) then Exit;
           e := CtAType[CtListAt(CtDTArgs[c0], 0)];
           ok := e >= 0;
           k := CtNKid[n];
