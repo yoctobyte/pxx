@@ -120,6 +120,7 @@ extern double modf(double x, double *iptr);
 extern double hypot(double x, double y);
 extern double copysign(double x, double y);
 extern double nextafter(double x, double y);
+extern float nextafterf(float x, float y);
 
 extern int isnan(double x);
 extern int isinf(double x);

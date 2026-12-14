@@ -2864,7 +2864,7 @@ end;
   takes a string); CCrtlMathL are the long double forms math.h defines as
   macros for the double one. Regenerate when math.h gains a function. }
 const
-  CCrtlMathN = 68;
+  CCrtlMathN = 69;
   CCrtlMathName: array[0..CCrtlMathN - 1] of AnsiString = (
     'fabs', 'floor', 'ceil', 'trunc', 'round', 'rint', 'nearbyint', 'sqrt', 'cbrt', 'sin', 'cos',
     'tan', 'asin', 'acos', 'atan', 'atan2', 'sinh', 'cosh', 'tanh', 'exp', 'exp2', 'exp10',
@@ -2872,7 +2872,7 @@ const
     'nextafter', 'fabsf', 'sqrtf', 'sinf', 'cosf', 'tanf', 'asinf', 'acosf', 'atanf', 'atan2f',
     'floorf', 'ceilf', 'fmodf', 'powf', 'expf', 'logf', 'log2f', 'truncf', 'roundf', 'fminf',
     'fmaxf', 'fmin', 'fmax', 'scalbn', 'remainder', 'expm1', 'log1p', 'acosh', 'asinh', 'atanh',
-    'modff', 'lrint', 'llrint', 'lround', 'llround');
+    'modff', 'lrint', 'llrint', 'lround', 'llround', 'nextafterf');
   CCrtlMathProto: array[0..CCrtlMathN - 1] of AnsiString = (
     'double fabs(double);', 'double floor(double);', 'double ceil(double);',
     'double trunc(double);', 'double round(double);', 'double rint(double);',
@@ -2895,7 +2895,8 @@ const
     'double remainder(double, double);', 'double expm1(double);', 'double log1p(double);',
     'double acosh(double);', 'double asinh(double);', 'double atanh(double);',
     'float modff(float, float *);', 'long lrint(double);', 'long long llrint(double);',
-    'long lround(double);', 'long long llround(double);');
+    'long lround(double);', 'long long llround(double);',
+    'float nextafterf(float, float);');
   CCrtlMathLN = 24;
   CCrtlMathL: array[0..CCrtlMathLN - 1] of AnsiString = (
     'sqrtl', 'fabsl', 'floorl', 'ceill', 'roundl', 'truncl', 'fmodl', 'powl', 'expl', 'logl',

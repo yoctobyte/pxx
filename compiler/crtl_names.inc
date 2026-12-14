@@ -9,7 +9,7 @@
   every `identifier(` in the token stream. Regenerate after adding a crtl
   function; `python3 tools/gen_crtl_map.py --check` fails when stale.
 
-  987 functions across 100 headers. }
+  988 functions across 100 headers. }
 
 function CrtlNameBucket(c: Char): AnsiString;
 begin
@@ -154,14 +154,15 @@ begin
       ' munmap:sys/mman.h ';
     'n': Result :=
       ' name_to_handle_at:fcntl.h nan:math.h nanosleep:time.h nearbyint:math.h ' +
-      ' newlocale:locale.h nextafter:math.h nftw:ftw.h ngettext:libintl.h nice:unistd.h ' +
-      ' nl_langinfo:langinfo.h nl_langinfo_l:langinfo.h nrand48:stdlib.h ns_get16:arpa/nameser.h ' +
-      ' ns_get32:arpa/nameser.h ns_initparse:arpa/nameser.h ns_msg_getflag:arpa/nameser.h ' +
-      ' ns_name_compress:arpa/nameser.h ns_name_ntop:arpa/nameser.h ns_name_pack:arpa/nameser.h ' +
-      ' ns_name_pton:arpa/nameser.h ns_name_uncompress:arpa/nameser.h ' +
-      ' ns_name_unpack:arpa/nameser.h ns_parserr:arpa/nameser.h ns_put16:arpa/nameser.h ' +
-      ' ns_put32:arpa/nameser.h ns_skiprr:arpa/nameser.h ntohl:netinet/in.h ntohs:netinet/in.h ' +
-      ' ntp_adjtime:sys/timex.h ntp_gettime:sys/timex.h ';
+      ' newlocale:locale.h nextafter:math.h nextafterf:math.h nftw:ftw.h ngettext:libintl.h ' +
+      ' nice:unistd.h nl_langinfo:langinfo.h nl_langinfo_l:langinfo.h nrand48:stdlib.h ' +
+      ' ns_get16:arpa/nameser.h ns_get32:arpa/nameser.h ns_initparse:arpa/nameser.h ' +
+      ' ns_msg_getflag:arpa/nameser.h ns_name_compress:arpa/nameser.h ' +
+      ' ns_name_ntop:arpa/nameser.h ns_name_pack:arpa/nameser.h ns_name_pton:arpa/nameser.h ' +
+      ' ns_name_uncompress:arpa/nameser.h ns_name_unpack:arpa/nameser.h ' +
+      ' ns_parserr:arpa/nameser.h ns_put16:arpa/nameser.h ns_put32:arpa/nameser.h ' +
+      ' ns_skiprr:arpa/nameser.h ntohl:netinet/in.h ntohs:netinet/in.h ntp_adjtime:sys/timex.h ' +
+      ' ntp_gettime:sys/timex.h ';
     'o': Result :=
       ' open:fcntl.h open64:fcntl.h open_by_handle_at:fcntl.h open_memstream:stdio.h ' +
       ' openat:fcntl.h opendir:dirent.h openlog:syslog.h openpty:pty.h ';

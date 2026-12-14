@@ -1182,6 +1182,25 @@ double nextafter(double x, double y) {
   return *(double *)&xb;
 }
 
+/* nextafterf: the same walk over a float's 32 bits. Not nextafter on the
+   widened values: the next float is not the next double (llvm
+   BalancedPartitioning.cpp calls std::nextafter (float, float)). */
+float nextafterf(float x, float y) {
+  unsigned int xb, ax;
+  if (x != x || y != y) return x + y;
+  if (x == y) return y;
+  xb = *(unsigned int *)&x;
+  ax = xb & 0x7FFFFFFFu;
+  if (ax == 0) {
+    xb = (y > x) ? 1u : 0x80000001u;
+  } else if ((x < y) == !(xb >> 31)) {
+    xb += 1;
+  } else {
+    xb -= 1;
+  }
+  return *(float *)&xb;
+}
+
 int signbit(double x) {
   return (int)(*(unsigned long long *)&x >> 63);
 }
