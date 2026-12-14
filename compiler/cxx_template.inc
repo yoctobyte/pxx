@@ -959,6 +959,29 @@ begin
   CxtSubstDepth := CxtSubstDepth - 1;
 end;
 
+{ does t name, through pointers, references, arrays or a function's
+  return and parameter types, a class or enum local to the body being
+  instantiated? Such a type is not dependent, yet the instance's copy is
+  another class: `B &set (B &)` of a struct B local to a function
+  template kept the pattern's B, and the instance's object was no
+  argument for it (fmt's bounded_output_iterator in write_padded's lambda,
+  `no constructor of B takes B`) }
+function CxtMentionsLocal(t, depth: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if (t < 0) or (depth > 16) then Exit;
+  case CtTKind[t] of
+    ctkClass, ctkEnum: Result := CxiLocalClass(CtTDecl[t]) <> CtTDecl[t];
+    ctkPtr, ctkLRef, ctkRRef, ctkArray: Result := CxtMentionsLocal(CtTSub[t], depth + 1);
+    ctkFunc: begin
+      Result := CxtMentionsLocal(CtTSub[t], depth + 1);
+      for i := 0 to CtListLen(CtTList[t]) - 1 do
+        if not Result then Result := CxtMentionsLocal(CtListAt(CtTList[t], i), depth + 1);
+    end;
+  end;
+end;
+
 function CxtSubstType0(t: Integer): Integer;
 var a, r, i, e: Integer;
 begin
@@ -1018,7 +1041,7 @@ begin
     end;
     Exit;
   end;
-  if not CxtDependent(t) then Exit;
+  if not CxtDependent(t) and not ((CxiInBody > 0) and CxtMentionsLocal(t, 0)) then Exit;
   case CtTKind[t] of
     ctkDecltype:
       { decltype(e) in a body being instantiated: e under the arguments,

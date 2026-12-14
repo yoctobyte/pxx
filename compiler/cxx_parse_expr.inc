@@ -720,7 +720,7 @@ begin
         n := CtNode(cnkCast, CpP);
         CtNIVal[n] := 5; CtNType[n] := t;
         if CpIs('{') then CtAddKid(n, CpParseBraced, last)
-        else begin CpExpect('('); last := -1; CpParseArgs(n, ')'); end;
+        else begin CpExpect('('); CtNOp[n] := '('; last := -1; CpParseArgs(n, ')'); end;
         Result := n;
         Exit;
       end;
@@ -871,7 +871,9 @@ begin
     CtNType[n] := CpParseSimpleType;
     last := -1;
     if CpIs('{') then CtAddKid(n, CpParseBraced, last)
-    else if CpIs('(') then begin CpNext; CpParseArgs(n, ')'); end
+    { CtNOp '(' marks T(args): T ({}) is T made from a value-initialised
+      argument, not T{} (fmt's parse_context<Char> ({})) }
+    else if CpIs('(') then begin CpNext; CtNOp[n] := '('; CpParseArgs(n, ')'); end
     else
     begin
       { a bare type (template argument context handles this before us) }

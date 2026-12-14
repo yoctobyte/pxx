@@ -3869,9 +3869,10 @@ begin
   end;
   if (CtNIVal[n] = 5) and CxsIsClassT(CtUnqual(t)) then
   begin
-    { T{...}: list-initialisation (an aggregate, or the constructors) }
+    { T{...}: list-initialisation (an aggregate, or the constructors);
+      not T ({...}), one braced argument (CtNOp '(') }
     a := CtNKid[n];
-    if (a >= 0) and (CtNKind[a] = cnkInitList) and (CtNNext[a] < 0) then
+    if (a >= 0) and (CtNKind[a] = cnkInitList) and (CtNNext[a] < 0) and (CtNOp[n] <> '(') then
     begin
       CxsInitListTo(a, t);
       CtNKind[n] := CtNKind[a];
