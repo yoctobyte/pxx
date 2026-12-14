@@ -2809,7 +2809,13 @@ begin
   CxtPushCtx(CxtParams(t), args);
   st := CxtSubstType(CtDType[pat]);
   CxtPopCtx;
-  Result := not CxtSubstFailed and (st = CtDType[d]);
+  { or the same type written another way: cmake's out-of-class
+    `template <> std::unique_ptr<cmList::TransformSelector>
+    cmList::TransformSelector::New<AT> (...)` against the member template's
+    `std::unique_ptr<TransformSelector>`, two template-ids of one class.
+    Every specialization stayed on the last New declared, was defined
+    under that one's name, and the calls found no definition }
+  Result := not CxtSubstFailed and ((st = CtDType[d]) or CxtSameTypeLoose(st, CtDType[d], 0));
   CxtSubstFailed := sf;
 end;
 
@@ -2829,6 +2835,12 @@ begin
        ((CtDFlags[d] and cdfInstantiated) <> 0) then Continue;
     tm := CtDPattern[d];
     if (tm < 0) or (CtDKind[tm] <> cdkTemplate) or (CtDScope[tm] < 0) or (CtDName[tm] = '') then Continue;
+    { `static` is written on the member template only: its explicit
+      specializations, defined out of the class, are static too (cmake's
+      TransformSelector::New<AT>, a member function without it, took the
+      call's first argument as its object: no viable function) }
+    if (CtDPattern[tm] >= 0) and ((CtDFlags[CtDPattern[tm]] and cdfStatic) <> 0) then
+      CtDFlags[d] := CtDFlags[d] or cdfStatic;
     if CxtSpecFitsTemplate(tm, d) then Continue;
     t2 := CtLookupHere(CtDScope[tm], CtDName[tm]);
     k := 0;
@@ -2847,6 +2859,8 @@ begin
     CtDSpecNext[d] := CtDSpecFirst[t2];
     CtDSpecFirst[t2] := d;
     CtDPattern[d] := t2;
+    if (CtDPattern[t2] >= 0) and ((CtDFlags[CtDPattern[t2]] and cdfStatic) <> 0) then
+      CtDFlags[d] := CtDFlags[d] or cdfStatic;
   end;
 end;
 

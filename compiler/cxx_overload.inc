@@ -1020,6 +1020,19 @@ begin
   cnt := 0;
   k := CtNKid[n];
   while k >= 0 do begin Inc(cnt); k := CtNNext[k]; end;
+  { a closure type has only its copy and move constructors (no default
+    one in C++17, and it is no aggregate): one element of that type.
+    std::set<T, std::function<...>> d{ { ... }, lambda } tied with the
+    iterator-range constructor template, InputIt = the closure type
+    "constructed" from the braced list (cmake's cmListCommand,
+    cmGeneratorExpressionNode) }
+  if (CtDFlags[c] and cdfClosure) <> 0 then
+  begin
+    k := CtNKid[n];
+    Result := (cnt = 1) and (CtNKind[k] <> cnkInitList) and (CtNType[k] >= 0) and
+              CxoIsClass(CtNType[k]) and (CxoClassOf(CtNType[k]) = c);
+    Exit;
+  end;
   any := 0;
   d := CtSFirst[CtDInner[c]];
   while d >= 0 do

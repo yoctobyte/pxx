@@ -2607,7 +2607,7 @@ begin
 end;
 
 procedure CxgVarDecl(n: Integer);
-var d, t, i, cls, ec, e: Integer; nm, st, pt, s, ea, dl, ps: AnsiString; cnt, k: Int64;
+var d, t, i, cls, ec, e, sm: Integer; nm, st, pt, s, ea, dl, ps: AnsiString; cnt, k: Int64;
 begin
   d := CtNDecl[n];
   { a block-scope typedef names a type, not an object: nothing to emit (its
@@ -2660,11 +2660,18 @@ begin
     CxgLine('if (!' + nm + '_cxguard)');
     CxgLine('{');
     CxgLine('  ' + nm + '_cxguard = 1;');
+    { the initializer's temporaries are destroyed inside the guard: they
+      were destroyed after it, on every pass, and from the second call on
+      freed what was never built (cmake's cmListCommand, a static
+      std::set<..., std::function<...>> built from a braced list and a
+      lambda: free(): invalid pointer) }
+    sm := CxgFTN;
     if (cls >= 0) and (i >= 0) and CxgInitInto(i, '&' + nm, s) then CxgLine('  ' + s + ';')
     else if (i >= 0) and (CtNKind[i] = cnkInitList) then
       CxgLine('  __builtin_memcpy(&' + nm + ', &' + CxgExpr(i) + ', sizeof(' + nm + '));')
     else if i >= 0 then CxgLine('  ' + nm + ' = ' + CxgExpr(i) + ';')
     else if (cls >= 0) and CxgNeedsCtor(cls, 0) then CxgLine('  ' + CxgDefaultInit(cls, '&' + nm) + ';');
+    CxgFlushTemps(sm);
     s := CxgStaticDtor(t, '', ps);
     if s <> '' then CxgLine('  ' + ps + '&' + nm + '; ' + s);
     CxgLine('}');
@@ -2702,6 +2709,7 @@ begin
       CxgLine('  ' + nm + '_cxguard = 1;');
     end
     else CxgLine(CxgDeclarator(t, nm) + ';');
+    sm := CxgFTN;
     pt := '((' + CxgClassPtrT(ec) + ')' + nm + ')';
     k := 0;
     if (i >= 0) and (CtNKind[i] = cnkInitList) then
@@ -2717,7 +2725,7 @@ begin
     end;
     if (k < cnt) and CxgNeedsCtor(ec, 0) then
       CxgLine(CxgArrCtor(ec) + '(' + pt + ', ' + CtIntS(k) + ', ' + CtIntS(cnt) + ');');
-    if st <> '' then CxgLine('}');
+    if st <> '' then begin CxgFlushTemps(sm); CxgLine('}'); end;
     if (st = '') and CxgNeedsDtor(ec, 0) then
     begin
       CxgPushClean(d);
