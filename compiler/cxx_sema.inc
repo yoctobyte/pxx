@@ -4331,6 +4331,19 @@ end;
   initializes an aggregate of type et without braces of its own, so it and
   the elements after it, as many as et takes, become et's braced list.
   Returns the element now standing at k's place. }
+{ is t (an array type) an array of a character type, one a string
+  literal initializes itself ([dcl.init.string]) }
+function CxsIsCharArray(t: Integer): Boolean;
+var e: Integer;
+begin
+  Result := False;
+  t := CtUnqual(t);
+  if (t < 0) or (CtTKind[t] <> ctkArray) then Exit;
+  e := CtUnqual(CtTSub[t]);
+  Result := (e >= 0) and (CtTKind[e] = ctkBuiltin) and
+            (CtTB[e] in [ctbChar, ctbSChar, ctbUChar, ctbWChar, ctbChar16, ctbChar32, ctbChar8]);
+end;
+
 function CxsElide(n, prev, k, et: Integer): Integer;
 var il, last, cnt, want, kt: Integer;
 begin
@@ -4340,8 +4353,11 @@ begin
   kt := CtUnqual(CtNType[k]);
   if CtTKind[et] = ctkArray then
   begin
-    { a string literal initializes a char array itself }
-    if (CtNKind[k] = cnkStrLit) or (CtTKind[kt] = ctkArray) or (CtTN[et] <= 0) then Exit;
+    { a string literal initializes a char array itself; for an array of
+      pointers it is one element (std::array<const char *, 3>{"[]", "<>",
+      "()"}, llvm FormatProviders.h: "too many initializers") }
+    if ((CtNKind[k] = cnkStrLit) and CxsIsCharArray(et)) or
+       ((CtNKind[k] <> cnkStrLit) and (CtTKind[kt] = ctkArray)) or (CtTN[et] <= 0) then Exit;
   end
   else if (CxsClassOf(et) < 0) or (kt = et) or (CxsAggLeaves(et, 0) <= 1) or
           CxsHasUserCtor(CxsClassOf(et)) or (CxsIsClassT(kt) and CxsDerivesFrom(CtTDecl[kt], CxsClassOf(et), 0)) then
@@ -4667,7 +4683,7 @@ begin
         array _M_elems; `Q q = {4, 5, 6}` its member P from 4 and 5 }
       k := CxsElide(n, prev, k, ft);
       if CtNKind[k] = cnkInitList then CxsInitListTo(k, CtDType[f])
-      else if (CtNKind[k] = cnkStrLit) and (CtTKind[ft] = ctkArray) then
+      else if (CtNKind[k] = cnkStrLit) and CxsIsCharArray(ft) then
         { a char array member from a string literal: the literal itself (a
           cast to the array type was garbage in C) }
         CtNType[k] := ft
