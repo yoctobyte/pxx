@@ -270,7 +270,7 @@ var CpLastAlias: AnsiString = '';   { alias("t") seen by CpSkipAttributes }
   is returned (comma separated) because the mangler needs it; an alias
   target is left in CpLastAlias }
 function CpSkipAttributes: AnsiString;
-var save: Integer;
+var save, grpEnd, dep: Integer;
 begin
   Result := '';
   while True do
@@ -294,8 +294,23 @@ begin
       CpNext;
       if CpIs('(') then
       begin
+        { the group's own tokens only, up to its matching close paren.
+          Scanning a fixed 64 tokens on read past it: the visibility
+          attribute of `namespace std` took the abi_tag cxx11 of the
+          `inline namespace __cxx11` that <filesystem>'s fs_fwd.h opens
+          eight lines down, so std itself was tagged and every function
+          returning a std type, std::vector of a struct, was mangled with
+          B5cxx11 in a file that included <filesystem>: cmake's
+          cmProcessTools::RunProcess was undefined at link }
+        grpEnd := CpP; dep := 0;
+        while grpEnd < CxTokN do
+        begin
+          if CxTokS[grpEnd] = '(' then Inc(dep)
+          else if CxTokS[grpEnd] = ')' then begin Dec(dep); if dep = 0 then Break; end;
+          Inc(grpEnd);
+        end;
         save := CpP;
-        while (save < CxTokN) and (save < CpP + 64) and (CxTokS[save] <> ';') do
+        while (save < grpEnd) and (CxTokS[save] <> ';') do
         begin
           if ((CxTokS[save] = 'alias') or (CxTokS[save] = '__alias__')) and (save + 2 < CxTokN) and
              (CxTokS[save + 1] = '(') and (CxTokKind[save + 2] = CXK_STR) then
@@ -309,12 +324,12 @@ begin
         { abi_tag or __abi_tag__: libstdc++'s `inline namespace __cxx11
           __attribute__((__abi_tag__ ("cxx11")))` was missed, so no
           function returning std::string carried B5cxx11 }
-        while (save < CxTokN) and (CxTokS[save] <> 'abi_tag') and (CxTokS[save] <> '__abi_tag__') and
-              (CxTokS[save] <> ';') and (save < CpP + 64) do Inc(save);
-        if (save < CxTokN) and ((CxTokS[save] = 'abi_tag') or (CxTokS[save] = '__abi_tag__')) then
+        while (save < grpEnd) and (CxTokS[save] <> 'abi_tag') and (CxTokS[save] <> '__abi_tag__') and
+              (CxTokS[save] <> ';') do Inc(save);
+        if (save < grpEnd) and ((CxTokS[save] = 'abi_tag') or (CxTokS[save] = '__abi_tag__')) then
         begin
           Inc(save);
-          while (save < CxTokN) and (CxTokS[save] <> ')') do
+          while (save < grpEnd) and (CxTokS[save] <> ')') do
           begin
             if CxTokKind[save] = CXK_STR then
             begin

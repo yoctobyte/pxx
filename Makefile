@@ -20608,6 +20608,27 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== cxx17 Itanium names: libstdc++ 15 headers or g++ absent, NOT verified ==="; \
 	fi
+	@# after #include <filesystem> the names are still g++'s (namespace std has no abi tag):
+	@# the _Z names of namespace mz that pxx -c defines for mangle_after_filesystem_matches_gxx
+	@if [ -d /usr/include/c++/15 ] && command -v g++ > /dev/null; then \
+	    ./$(COMPILER) --cxx17 -c -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/mangle_after_filesystem_matches_gxx.cpp $(TESTTMP)/cx17_mangfs.o > $(TESTTMP)/cx17_mangfs.err 2>&1 \
+	      || { echo "=== cxx17 mangle_after_filesystem_matches_gxx does not compile ==="; grep 'error' $(TESTTMP)/cx17_mangfs.err | head -3; exit 1; }; \
+	    g++ -w -c -o $(TESTTMP)/cx17_mangfs.gxx.o test/cpp17/mangle_after_filesystem_matches_gxx.cpp || exit 1; \
+	    tools/expect_same.sh cx17_mangfs_names "$$(nm --defined-only $(TESTTMP)/cx17_mangfs.o | awk '{print $$3}' | grep '^_ZN\?K\?2mz' | sort -u)" \
+	      "$$(nm --defined-only $(TESTTMP)/cx17_mangfs.gxx.o | awk '{print $$3}' | grep '^_ZN\?K\?2mz' | sort -u)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/mangle_after_filesystem_matches_gxx.cpp $(TESTTMP)/cx17_mangfs > $(TESTTMP)/cx17_mangfs.err 2>&1 \
+	      || { echo "=== cxx17 mangle_after_filesystem_matches_gxx does not compile ==="; grep 'error' $(TESTTMP)/cx17_mangfs.err | head -3; exit 1; }; \
+	    g++ -w -o $(TESTTMP)/cx17_mangfs.gxx test/cpp17/mangle_after_filesystem_matches_gxx.cpp || exit 1; \
+	    tools/expect_same.sh cx17_mangfs "$$($(TESTTMP)/cx17_mangfs)" "$$($(TESTTMP)/cx17_mangfs.gxx)" || exit 1; \
+	else \
+	  echo "=== cxx17 Itanium names after <filesystem>: libstdc++ 15 headers or g++ absent, NOT verified ==="; \
+	fi
 	@# C++ exceptions (cxx_eh.inc onto lib/cxxrt): try/catch/throw/rethrow, unwinding destructors, noexcept, equal to g++
 	@if [ -d /usr/include/c++/15 ] && command -v g++ > /dev/null; then \
 	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
