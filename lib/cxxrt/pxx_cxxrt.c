@@ -81,7 +81,13 @@ struct pxx_cxx_state {
   int uncaught;
   int in_cleanup;              /* a destructor is running during unwinding */
 };
-static _Thread_local struct pxx_cxx_state pxx_cxx_st;
+/* one state for the program: every object a C++ unit compiles into
+   carries this runtime (self-contained objects, the default), and its
+   weak definitions fold into one copy at link time. A static state was
+   one per object, so a throw in one object never reached a catch in
+   another (fmt's format_error from format.cc into the user's unit) */
+#define pxx_cxx_st __pxx_cxx_st
+__attribute__((weak)) _Thread_local struct pxx_cxx_state __pxx_cxx_st;
 
 static void pxx_cxx_destroy(pxx_cxx_rec *r)
 {
@@ -96,7 +102,7 @@ static void pxx_cxx_maybe_destroy(pxx_cxx_rec *r)
   if (r->handlers == 0 && r->refs == 0 && pxx_cxx_st.propagating != r) pxx_cxx_destroy(r);
 }
 
-void *pxx_cxx_alloc_exception(size_t size)
+__attribute__((weak)) void *pxx_cxx_alloc_exception(size_t size)
 {
   pxx_cxx_rec *r = malloc(PXX_CXX_REC_SIZE + size);
   if (!r) {
@@ -108,7 +114,7 @@ void *pxx_cxx_alloc_exception(size_t size)
   return PXX_OBJ_OF(r);
 }
 
-void pxx_cxx_free_exception(void *obj)
+__attribute__((weak)) void pxx_cxx_free_exception(void *obj)
 {
   free(PXX_REC_OF(obj));
 }
@@ -134,7 +140,7 @@ static void pxx_cxx_terminate_with(pxx_cxx_rec *r)
   abort();
 }
 
-void pxx_cxx_terminate(void)
+__attribute__((weak)) void pxx_cxx_terminate(void)
 {
   if (pxx_cxx_st.caught) pxx_cxx_terminate_with(pxx_cxx_st.caught);
   dprintf(2, "terminate called without an active exception\n");
@@ -142,7 +148,7 @@ void pxx_cxx_terminate(void)
 }
 
 /* A throw reached the frame around a noexcept function's body. */
-void pxx_cxx_noexcept_violation(void)
+__attribute__((weak)) void pxx_cxx_noexcept_violation(void)
 {
   if (pxx_cxx_st.propagating) pxx_cxx_terminate_with(pxx_cxx_st.propagating);
   pxx_cxx_terminate();
@@ -152,7 +158,7 @@ void pxx_cxx_noexcept_violation(void)
    the exception THIS runtime is handling (libstdc++'s handler reads its own
    globals, which this runtime never touches, and would say "without an
    active exception"). */
-void _ZSt9terminatev(void) { pxx_cxx_terminate(); }
+__attribute__((weak)) void _ZSt9terminatev(void) { pxx_cxx_terminate(); }
 
 /* Run the destructors registered since f began, finish the handlers that the
    jump abandons, pop to f's parent and jump to f. */
@@ -190,7 +196,7 @@ static void pxx_cxx_propagate(pxx_cxx_rec *r)
   longjmp(f->jb, 1);
 }
 
-void pxx_cxx_throw(void *obj, const void *type_info, void (*dtor)(void *))
+__attribute__((weak)) void pxx_cxx_throw(void *obj, const void *type_info, void (*dtor)(void *))
 {
   pxx_cxx_rec *r = PXX_REC_OF(obj);
   r->type_info = type_info;
@@ -203,7 +209,7 @@ void pxx_cxx_throw(void *obj, const void *type_info, void (*dtor)(void *))
   pxx_cxx_propagate(r);
 }
 
-void pxx_cxx_rethrow(void)
+__attribute__((weak)) void pxx_cxx_rethrow(void)
 {
   pxx_cxx_rec *r = pxx_cxx_st.caught;
   if (!r) pxx_cxx_terminate();
@@ -212,12 +218,12 @@ void pxx_cxx_rethrow(void)
   pxx_cxx_propagate(r);
 }
 
-void pxx_cxx_resume(void)
+__attribute__((weak)) void pxx_cxx_resume(void)
 {
   pxx_cxx_propagate(pxx_cxx_st.propagating);
 }
 
-void pxx_cxx_try_enter(pxx_cxx_frame *f)
+__attribute__((weak)) void pxx_cxx_try_enter(pxx_cxx_frame *f)
 {
   f->prev = pxx_cxx_st.top;
   f->cleanup_mark = pxx_cxx_st.cleanups;
@@ -225,7 +231,7 @@ void pxx_cxx_try_enter(pxx_cxx_frame *f)
   pxx_cxx_st.top = f;
 }
 
-void pxx_cxx_noexcept_enter(pxx_cxx_frame *f)
+__attribute__((weak)) void pxx_cxx_noexcept_enter(pxx_cxx_frame *f)
 {
   f->prev = pxx_cxx_st.top;
   f->cleanup_mark = pxx_cxx_st.cleanups;
@@ -233,7 +239,7 @@ void pxx_cxx_noexcept_enter(pxx_cxx_frame *f)
   pxx_cxx_st.top = f;
 }
 
-void pxx_cxx_try_leave(pxx_cxx_frame *f)
+__attribute__((weak)) void pxx_cxx_try_leave(pxx_cxx_frame *f)
 {
   pxx_cxx_st.top = f->prev;
 }
@@ -242,7 +248,7 @@ void pxx_cxx_try_leave(pxx_cxx_frame *f)
    propagating exception? *adjusted is what the handler binds: the object's
    address adjusted to the caught base for a class, the pointer value itself
    for a pointer -- as g++'s __cxa_begin_catch returns it. */
-int pxx_cxx_catch_match(const void *catch_type_info, void **adjusted)
+__attribute__((weak)) int pxx_cxx_catch_match(const void *catch_type_info, void **adjusted)
 {
   pxx_cxx_rec *r = pxx_cxx_st.propagating;
   void *p;
@@ -254,7 +260,7 @@ int pxx_cxx_catch_match(const void *catch_type_info, void **adjusted)
   return 0;
 }
 
-void pxx_cxx_begin_catch(void)
+__attribute__((weak)) void pxx_cxx_begin_catch(void)
 {
   pxx_cxx_rec *r = pxx_cxx_st.propagating;
   pxx_cxx_st.propagating = 0;
@@ -266,7 +272,7 @@ void pxx_cxx_begin_catch(void)
   pxx_cxx_st.caught = r;
 }
 
-void pxx_cxx_end_catch(void)
+__attribute__((weak)) void pxx_cxx_end_catch(void)
 {
   pxx_cxx_rec *r = pxx_cxx_st.caught;
   if (!r) return;
@@ -275,7 +281,7 @@ void pxx_cxx_end_catch(void)
   pxx_cxx_maybe_destroy(r);
 }
 
-void pxx_cxx_cleanup_push(pxx_cxx_cleanup *c, void (*fn)(void *), void *obj)
+__attribute__((weak)) void pxx_cxx_cleanup_push(pxx_cxx_cleanup *c, void (*fn)(void *), void *obj)
 {
   c->fn = fn;
   c->obj = obj;
@@ -283,18 +289,18 @@ void pxx_cxx_cleanup_push(pxx_cxx_cleanup *c, void (*fn)(void *), void *obj)
   pxx_cxx_st.cleanups = c;
 }
 
-void pxx_cxx_cleanup_pop(pxx_cxx_cleanup *c, int run)
+__attribute__((weak)) void pxx_cxx_cleanup_pop(pxx_cxx_cleanup *c, int run)
 {
   pxx_cxx_st.cleanups = c->prev;
   if (run) c->fn(c->obj);
 }
 
-void *pxx_cxx_current_exception(void)
+__attribute__((weak)) void *pxx_cxx_current_exception(void)
 {
   return pxx_cxx_st.caught ? PXX_OBJ_OF(pxx_cxx_st.caught) : 0;
 }
 
-int pxx_cxx_uncaught_exceptions(void)
+__attribute__((weak)) int pxx_cxx_uncaught_exceptions(void)
 {
   return pxx_cxx_st.uncaught;
 }
@@ -309,11 +315,11 @@ void _ZSt28__throw_bad_array_new_lengthv(void);
    inline copy/destroy call _M_addref/_M_release. A class with a non-trivial
    copy constructor is returned through a hidden pointer and passed by
    reference (Itanium C++ ABI), hence the `void **` below. */
-void _ZNSt15__exception_ptr13exception_ptr9_M_addrefEv(void **self)
+__attribute__((weak)) void _ZNSt15__exception_ptr13exception_ptr9_M_addrefEv(void **self)
 {
   if (*self) PXX_REC_OF(*self)->refs++;
 }
-void _ZNSt15__exception_ptr13exception_ptr10_M_releaseEv(void **self)
+__attribute__((weak)) void _ZNSt15__exception_ptr13exception_ptr10_M_releaseEv(void **self)
 {
   if (*self) {
     pxx_cxx_rec *r = PXX_REC_OF(*self);
@@ -321,30 +327,30 @@ void _ZNSt15__exception_ptr13exception_ptr10_M_releaseEv(void **self)
     pxx_cxx_maybe_destroy(r);
   }
 }
-void _ZNSt15__exception_ptr13exception_ptrC1EPv(void **self, void *obj)
+__attribute__((weak)) void _ZNSt15__exception_ptr13exception_ptrC1EPv(void **self, void *obj)
 {
   *self = obj;
   _ZNSt15__exception_ptr13exception_ptr9_M_addrefEv(self);
 }
-void _ZNSt15__exception_ptr13exception_ptrC1ERKS0_(void **self, void *const *other)
+__attribute__((weak)) void _ZNSt15__exception_ptr13exception_ptrC1ERKS0_(void **self, void *const *other)
 {
   *self = *other;
   _ZNSt15__exception_ptr13exception_ptr9_M_addrefEv(self);
 }
-void _ZNSt15__exception_ptr13exception_ptrC2ERKS0_(void **self, void *const *other)
+__attribute__((weak)) void _ZNSt15__exception_ptr13exception_ptrC2ERKS0_(void **self, void *const *other)
 {
   _ZNSt15__exception_ptr13exception_ptrC1ERKS0_(self, other);
 }
-void _ZNSt15__exception_ptr13exception_ptrD1Ev(void **self)
+__attribute__((weak)) void _ZNSt15__exception_ptr13exception_ptrD1Ev(void **self)
 {
   _ZNSt15__exception_ptr13exception_ptr10_M_releaseEv(self);
   *self = 0;
 }
-void _ZNSt15__exception_ptr13exception_ptrD2Ev(void **self)
+__attribute__((weak)) void _ZNSt15__exception_ptr13exception_ptrD2Ev(void **self)
 {
   _ZNSt15__exception_ptr13exception_ptrD1Ev(self);
 }
-void **_ZNSt15__exception_ptr13exception_ptraSERKS0_(void **self, void *const *other)
+__attribute__((weak)) void **_ZNSt15__exception_ptr13exception_ptraSERKS0_(void **self, void *const *other)
 {
   void *old = *self;
   *self = *other;
@@ -355,13 +361,13 @@ void **_ZNSt15__exception_ptr13exception_ptraSERKS0_(void **self, void *const *o
   }
   return self;
 }
-const void *_ZNKSt15__exception_ptr13exception_ptr20__cxa_exception_typeEv(void *const *self)
+__attribute__((weak)) const void *_ZNKSt15__exception_ptr13exception_ptr20__cxa_exception_typeEv(void *const *self)
 {
   return *self ? PXX_REC_OF(*self)->type_info : 0;
 }
 
 /* std::current_exception(): the exception the innermost handler handles */
-void **_ZSt17current_exceptionv(void **ret)
+__attribute__((weak)) void **_ZSt17current_exceptionv(void **ret)
 {
   *ret = pxx_cxx_st.caught ? PXX_OBJ_OF(pxx_cxx_st.caught) : 0;
   _ZNSt15__exception_ptr13exception_ptr9_M_addrefEv(ret);
@@ -369,7 +375,7 @@ void **_ZSt17current_exceptionv(void **ret)
 }
 
 /* std::rethrow_exception(exception_ptr): throw the same object again */
-void _ZSt17rethrow_exceptionNSt15__exception_ptr13exception_ptrE(void *const *p)
+__attribute__((weak)) void _ZSt17rethrow_exceptionNSt15__exception_ptr13exception_ptrE(void *const *p)
 {
   pxx_cxx_rec *r;
   if (!*p) pxx_cxx_terminate();
@@ -384,25 +390,25 @@ void _ZSt17rethrow_exceptionNSt15__exception_ptr13exception_ptrE(void *const *p)
    does std::make_exception_ptr. Ours, so those throws reach this runtime's
    handlers. A try/catch INSIDE the library is not entered (its handlers are
    found by the unwinder, which a longjmp bypasses) -- the accepted cost. */
-void *__cxa_allocate_exception(size_t size) { return pxx_cxx_alloc_exception(size); }
-void __cxa_free_exception(void *obj) { pxx_cxx_free_exception(obj); }
-void *__cxa_init_primary_exception(void *obj, const void *type_info, void (*dtor)(void *))
+__attribute__((weak)) void *__cxa_allocate_exception(size_t size) { return pxx_cxx_alloc_exception(size); }
+__attribute__((weak)) void __cxa_free_exception(void *obj) { pxx_cxx_free_exception(obj); }
+__attribute__((weak)) void *__cxa_init_primary_exception(void *obj, const void *type_info, void (*dtor)(void *))
 {
   pxx_cxx_rec *r = PXX_REC_OF(obj);
   r->type_info = type_info;
   r->dtor = dtor;
   return r;
 }
-void __cxa_throw(void *obj, const void *type_info, void (*dtor)(void *))
+__attribute__((weak)) void __cxa_throw(void *obj, const void *type_info, void (*dtor)(void *))
 {
   pxx_cxx_throw(obj, type_info, dtor);
 }
-void __cxa_rethrow(void) { pxx_cxx_rethrow(); }
-const void *__cxa_current_exception_type(void)
+__attribute__((weak)) void __cxa_rethrow(void) { pxx_cxx_rethrow(); }
+__attribute__((weak)) const void *__cxa_current_exception_type(void)
 {
   return pxx_cxx_st.caught ? pxx_cxx_st.caught->type_info : 0;
 }
-void __cxa_throw_bad_array_new_length(void) { _ZSt28__throw_bad_array_new_lengthv(); }
+__attribute__((weak)) void __cxa_throw_bad_array_new_length(void) { _ZSt28__throw_bad_array_new_lengthv(); }
 
 /* ---- libstdc++'s error reports, as throws of this runtime ---------------
    The library raises std::out_of_range & co. through these; defined here,
@@ -428,31 +434,31 @@ static void pxx_cxx_throw_vptr(void **vtable, const void *ti, void (*dtor)(void 
   pxx_cxx_throw(obj, ti, dtor);
 }
 
-void _ZSt17__throw_bad_allocv(void)
+__attribute__((weak)) void _ZSt17__throw_bad_allocv(void)
 { pxx_cxx_throw_vptr(_ZTVSt9bad_alloc, _ZTISt9bad_alloc, _ZNSt9bad_allocD1Ev); }
-void _ZSt28__throw_bad_array_new_lengthv(void)
+__attribute__((weak)) void _ZSt28__throw_bad_array_new_lengthv(void)
 { pxx_cxx_throw_vptr(_ZTVSt20bad_array_new_length, _ZTISt20bad_array_new_length,
                      _ZNSt20bad_array_new_lengthD1Ev); }
-void _ZSt16__throw_bad_castv(void)
+__attribute__((weak)) void _ZSt16__throw_bad_castv(void)
 { pxx_cxx_throw_vptr(_ZTVSt8bad_cast, _ZTISt8bad_cast, _ZNSt8bad_castD1Ev); }
-void _ZSt18__throw_bad_typeidv(void)
+__attribute__((weak)) void _ZSt18__throw_bad_typeidv(void)
 { pxx_cxx_throw_vptr(_ZTVSt10bad_typeid, _ZTISt10bad_typeid, _ZNSt10bad_typeidD1Ev); }
-void _ZSt25__throw_bad_function_callv(void)
+__attribute__((weak)) void _ZSt25__throw_bad_function_callv(void)
 { pxx_cxx_throw_vptr(_ZTVSt17bad_function_call, _ZTISt17bad_function_call,
                      _ZNSt17bad_function_callD1Ev); }
-void _ZSt21__throw_bad_exceptionv(void)
+__attribute__((weak)) void _ZSt21__throw_bad_exceptionv(void)
 { pxx_cxx_throw_vptr(_ZTVSt13bad_exception, _ZTISt13bad_exception, _ZNSt13bad_exceptionD1Ev); }
 
-void _ZSt19__throw_logic_errorPKc(const char *m)
+__attribute__((weak)) void _ZSt19__throw_logic_errorPKc(const char *m)
 { pxx_cxx_throw_msg(_ZNSt11logic_errorC1EPKc, _ZTISt11logic_error, _ZNSt11logic_errorD1Ev, m); }
-void _ZSt20__throw_domain_errorPKc(const char *m)
+__attribute__((weak)) void _ZSt20__throw_domain_errorPKc(const char *m)
 { pxx_cxx_throw_msg(_ZNSt12domain_errorC1EPKc, _ZTISt12domain_error, _ZNSt12domain_errorD1Ev, m); }
-void _ZSt24__throw_invalid_argumentPKc(const char *m)
+__attribute__((weak)) void _ZSt24__throw_invalid_argumentPKc(const char *m)
 { pxx_cxx_throw_msg(_ZNSt16invalid_argumentC1EPKc, _ZTISt16invalid_argument,
                     _ZNSt16invalid_argumentD1Ev, m); }
-void _ZSt20__throw_length_errorPKc(const char *m)
+__attribute__((weak)) void _ZSt20__throw_length_errorPKc(const char *m)
 { pxx_cxx_throw_msg(_ZNSt12length_errorC1EPKc, _ZTISt12length_error, _ZNSt12length_errorD1Ev, m); }
-void _ZSt20__throw_out_of_rangePKc(const char *m)
+__attribute__((weak)) void _ZSt20__throw_out_of_rangePKc(const char *m)
 { pxx_cxx_throw_msg(_ZNSt12out_of_rangeC1EPKc, _ZTISt12out_of_range, _ZNSt12out_of_rangeD1Ev, m); }
 #ifdef PXX_CXXRT_FREESTANDING
 /* Freestanding has no <stdarg.h> (pxx's va_start needs crtl's bridge, which
@@ -461,7 +467,7 @@ void _ZSt20__throw_out_of_rangePKc(const char *m)
    would -- in registers on x86-64 and aarch64, on the stack in order on
    i386 -- so four fixed ones read them, and snprintf takes the extras it
    does not need. */
-void _ZSt24__throw_out_of_range_fmtPKcz(const char *fmt, unsigned long a1, unsigned long a2,
+__attribute__((weak)) void _ZSt24__throw_out_of_range_fmtPKcz(const char *fmt, unsigned long a1, unsigned long a2,
                                         unsigned long a3, unsigned long a4)
 {
   char buf[512];
@@ -469,7 +475,7 @@ void _ZSt24__throw_out_of_range_fmtPKcz(const char *fmt, unsigned long a1, unsig
   pxx_cxx_throw_msg(_ZNSt12out_of_rangeC1EPKc, _ZTISt12out_of_range, _ZNSt12out_of_rangeD1Ev, buf);
 }
 #else
-void _ZSt24__throw_out_of_range_fmtPKcz(const char *fmt, ...)
+__attribute__((weak)) void _ZSt24__throw_out_of_range_fmtPKcz(const char *fmt, ...)
 {
   char buf[512];
   __builtin_va_list ap;
@@ -479,13 +485,13 @@ void _ZSt24__throw_out_of_range_fmtPKcz(const char *fmt, ...)
   pxx_cxx_throw_msg(_ZNSt12out_of_rangeC1EPKc, _ZTISt12out_of_range, _ZNSt12out_of_rangeD1Ev, buf);
 }
 #endif
-void _ZSt21__throw_runtime_errorPKc(const char *m)
+__attribute__((weak)) void _ZSt21__throw_runtime_errorPKc(const char *m)
 { pxx_cxx_throw_msg(_ZNSt13runtime_errorC1EPKc, _ZTISt13runtime_error, _ZNSt13runtime_errorD1Ev, m); }
-void _ZSt19__throw_range_errorPKc(const char *m)
+__attribute__((weak)) void _ZSt19__throw_range_errorPKc(const char *m)
 { pxx_cxx_throw_msg(_ZNSt11range_errorC1EPKc, _ZTISt11range_error, _ZNSt11range_errorD1Ev, m); }
-void _ZSt22__throw_overflow_errorPKc(const char *m)
+__attribute__((weak)) void _ZSt22__throw_overflow_errorPKc(const char *m)
 { pxx_cxx_throw_msg(_ZNSt14overflow_errorC1EPKc, _ZTISt14overflow_error, _ZNSt14overflow_errorD1Ev, m); }
-void _ZSt23__throw_underflow_errorPKc(const char *m)
+__attribute__((weak)) void _ZSt23__throw_underflow_errorPKc(const char *m)
 { pxx_cxx_throw_msg(_ZNSt15underflow_errorC1EPKc, _ZTISt15underflow_error,
                     _ZNSt15underflow_errorD1Ev, m); }
 
@@ -501,21 +507,21 @@ static void pxx_cxx_throw_ios(const char *m, struct pxx_cxx_error_code ec)
   _ZNSt8ios_base7failureB5cxx11C1EPKcRKSt10error_code(obj, m, &ec);
   pxx_cxx_throw(obj, _ZTINSt8ios_base7failureB5cxx11E, _ZNSt8ios_base7failureB5cxx11D1Ev);
 }
-void _ZSt19__throw_ios_failurePKc(const char *m)
+__attribute__((weak)) void _ZSt19__throw_ios_failurePKc(const char *m)
 {
   struct pxx_cxx_error_code ec;
   ec.value = 1;                                  /* io_errc::stream */
   ec.cat = _ZSt17iostream_categoryv();
   pxx_cxx_throw_ios(m, ec);
 }
-void _ZSt19__throw_ios_failurePKci(const char *m, int err)
+__attribute__((weak)) void _ZSt19__throw_ios_failurePKci(const char *m, int err)
 {
   struct pxx_cxx_error_code ec;
   ec.value = err;
   ec.cat = _ZNSt3_V216generic_categoryEv();
   pxx_cxx_throw_ios(m, ec);
 }
-void _ZSt20__throw_system_errori(int err)
+__attribute__((weak)) void _ZSt20__throw_system_errori(int err)
 {
   void *obj = pxx_cxx_alloc_exception(32);
   struct pxx_cxx_error_code *ec = (struct pxx_cxx_error_code *)((char *)obj + 16);
@@ -525,7 +531,7 @@ void _ZSt20__throw_system_errori(int err)
   ec->cat = _ZNSt3_V216generic_categoryEv();
   pxx_cxx_throw(obj, _ZTISt12system_error, _ZNSt12system_errorD1Ev);
 }
-void _ZSt20__throw_future_errori(int code)
+__attribute__((weak)) void _ZSt20__throw_future_errori(int code)
 {
   static const char *const msg[5] = { "Unknown error", "Future already retrieved",
     "Promise already satisfied", "No associated state", "Broken promise" };
@@ -539,7 +545,7 @@ void _ZSt20__throw_future_errori(int code)
   ec->cat = _ZSt15future_categoryv();
   pxx_cxx_throw(obj, _ZTISt12future_error, _ZNSt12future_errorD1Ev);
 }
-void _ZSt19__throw_regex_errorNSt15regex_constants10error_typeE(int code)
+__attribute__((weak)) void _ZSt19__throw_regex_errorNSt15regex_constants10error_typeE(int code)
 {
   void *obj = pxx_cxx_alloc_exception(24);
   _ZNSt11regex_errorC1ENSt15regex_constants10error_typeE(obj, code);
@@ -548,8 +554,8 @@ void _ZSt19__throw_regex_errorNSt15regex_constants10error_typeE(int code)
 
 /* std::uncaught_exceptions() / std::uncaught_exception(): the library's read
    ITS exception globals, which this runtime never touches */
-int _ZSt19uncaught_exceptionsv(void) { return pxx_cxx_st.uncaught; }
-_Bool _ZSt18uncaught_exceptionv(void) { return pxx_cxx_st.uncaught > 0; }
+__attribute__((weak)) int _ZSt19uncaught_exceptionsv(void) { return pxx_cxx_st.uncaught; }
+__attribute__((weak)) _Bool _ZSt18uncaught_exceptionv(void) { return pxx_cxx_st.uncaught > 0; }
 
 /* ---- operator new / delete ---------------------------------------------
    Ours, so allocation failure becomes this runtime's std::bad_alloc (the
@@ -569,13 +575,13 @@ static void *pxx_cxx_new(size_t n)
     h();
   }
 }
-void *_Znwm(size_t n) { return pxx_cxx_new(n); }
-void *_Znam(size_t n) { return pxx_cxx_new(n); }
-void *_ZnwmRKSt9nothrow_t(size_t n, const void *nt) { (void)nt; return malloc(n ? n : 1); }
-void *_ZnamRKSt9nothrow_t(size_t n, const void *nt) { (void)nt; return malloc(n ? n : 1); }
-void _ZdlPv(void *p) { free(p); }
-void _ZdaPv(void *p) { free(p); }
-void _ZdlPvm(void *p, size_t n) { (void)n; free(p); }
-void _ZdaPvm(void *p, size_t n) { (void)n; free(p); }
-void _ZdlPvRKSt9nothrow_t(void *p, const void *nt) { (void)nt; free(p); }
-void _ZdaPvRKSt9nothrow_t(void *p, const void *nt) { (void)nt; free(p); }
+__attribute__((weak)) void *_Znwm(size_t n) { return pxx_cxx_new(n); }
+__attribute__((weak)) void *_Znam(size_t n) { return pxx_cxx_new(n); }
+__attribute__((weak)) void *_ZnwmRKSt9nothrow_t(size_t n, const void *nt) { (void)nt; return malloc(n ? n : 1); }
+__attribute__((weak)) void *_ZnamRKSt9nothrow_t(size_t n, const void *nt) { (void)nt; return malloc(n ? n : 1); }
+__attribute__((weak)) void _ZdlPv(void *p) { free(p); }
+__attribute__((weak)) void _ZdaPv(void *p) { free(p); }
+__attribute__((weak)) void _ZdlPvm(void *p, size_t n) { (void)n; free(p); }
+__attribute__((weak)) void _ZdaPvm(void *p, size_t n) { (void)n; free(p); }
+__attribute__((weak)) void _ZdlPvRKSt9nothrow_t(void *p, const void *nt) { (void)nt; free(p); }
+__attribute__((weak)) void _ZdaPvRKSt9nothrow_t(void *p, const void *nt) { (void)nt; free(p); }

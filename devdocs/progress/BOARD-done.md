@@ -1514,6 +1514,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-case-insensitive-incomplete-builtins-funcs | A | 50 | bug | bug: case-insensitivity incomplete — builtins + function calls still case-sensitive | — |
 | bug-case-of-string-segfault-and-label-validation | A | 62 | bug | case-of-string: SEGFAULTS at runtime (worse than the missing diagnostics) | — |
 | bug-cast-deref-as-varparam-arg | A | 50 | bug | `PChar(s)^` / cast-derefs rejected as var/untyped method-call arguments | — |
+| bug-cc1plus-built-by-pxx-crashes-on-ctad-deduction-guides-test | A | 50 | bug | FIXED 2026-12-14: a condition declaring a reference tested its address (CxgCondText); gcc deduction_guides_for read an empty cache slot. Was: the only FAIL in the s9 gcc census (pxx 81417bd1e4), at every -O level. s9's cc1plus aborts with free(): invalid size; s8's (ef6ab71b2a) segfaults at 38:22. The g++-built cc1plus is fine, so it is a miscompile in pxx's gcc build that predates s8. | — |
 | bug-cdecl-indirect-over-6-integer-args | A | 50 | bug | `cdecl` indirect call with more than 6 integer args is rejected | — |
 | bug-cfront-arch-predefines-always-x86-64 | C | 75 | bug | `__x86_64__` is predefined on every target, and no other arch macro ever is | — |
 | bug-cfront-c-name-binds-to-pascal-routine-at-wrong-arity | C | 55 | bug | In a mixed Pascal+C build, a C call binds to a same-named Pascal routine at the wrong arity | — |

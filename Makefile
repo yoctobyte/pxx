@@ -20848,6 +20848,19 @@ test-core: $(COMPILER)
 	      || { echo "=== cxx17 else_if_chain_flat does not compile ==="; grep 'error' $(TESTTMP)/cx17_else_if_chain_flat.err | head -3; exit 1; }; \
 	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_else_if_chain_flat.gxx test/cpp17/else_if_chain_flat.cpp || exit 1; \
 	    tools/expect_same.sh cx17_else_if_chain_flat "$$($(TESTTMP)/cx17_else_if_chain_flat)" "$$($(TESTTMP)/cx17_else_if_chain_flat.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -c -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/exception_across_objects_main.cpp $(TESTTMP)/cx17_exception_across_objects_main.o > $(TESTTMP)/cx17_exception_across_objects_main.err 2>&1 \
+	      || { echo "=== cxx17 exception_across_objects_main does not compile ==="; grep 'error' $(TESTTMP)/cx17_exception_across_objects_main.err | head -3; exit 1; }; \
+	    ./$(COMPILER) --cxx17 -c -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/exception_across_objects_lib.cpp $(TESTTMP)/cx17_exception_across_objects_lib.o > $(TESTTMP)/cx17_exception_across_objects_lib.err 2>&1 \
+	      || { echo "=== cxx17 exception_across_objects_lib does not compile ==="; grep 'error' $(TESTTMP)/cx17_exception_across_objects_lib.err | head -3; exit 1; }; \
+	    g++ -o $(TESTTMP)/cx17_exception_across_objects $(TESTTMP)/cx17_exception_across_objects_main.o $(TESTTMP)/cx17_exception_across_objects_lib.o || { echo "=== cxx17 exception_across_objects does not link ==="; exit 1; }; \
+	    g++ -std=c++17 -w -o $(TESTTMP)/cx17_exception_across_objects.gxx test/cpp17/exception_across_objects_main.cpp test/cpp17/exception_across_objects_lib.cpp || exit 1; \
+	    tools/expect_same.sh cx17_exception_across_objects "$$($(TESTTMP)/cx17_exception_across_objects)" "$$($(TESTTMP)/cx17_exception_across_objects.gxx)" || exit 1; \
 	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
 	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \

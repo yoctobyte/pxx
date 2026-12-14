@@ -18,6 +18,12 @@
 #define __cpp_digit_separators 201309L
 #define __cpp_enumerator_attributes 201411L
 #define __cpp_exceptions 199711L
+/* g++'s GNU spelling of the same, outside the __cpp_ set this file was cut
+   from: fmt (core.h) and others test `defined(__GNUC__) &&
+   !defined(__EXCEPTIONS)` and without it built with exceptions off
+   (an assert where fmt::format_error should be thrown). libstdc++ itself
+   does not test it */
+#define __EXCEPTIONS 1
 #define __cpp_fold_expressions 201603L
 #define __cpp_generic_lambdas 201304L
 #define __cpp_guaranteed_copy_elision 201606L
