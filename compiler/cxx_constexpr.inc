@@ -61,6 +61,7 @@ begin
 end;
 
 function CxeEval(n: Integer; var v: Int64): Boolean; forward;
+function CxeCtxArgsKnown: Boolean; forward;
 
 { a pointer into a string literal, as an interpreter value: a tag in the
   top 16 bits, the literal's node, the offset in the low 16 bits (so
@@ -1067,6 +1068,20 @@ begin
   end;
 end;
 
+
+{ does the skipped operand n of && or || substitute? Only an unresolved
+  name counts against it: one that is merely not a constant (a call of a
+  non-constexpr function) is fine where it is never evaluated }
+function CxeSkippedSubstOk(n: Integer): Boolean;
+var b: Int64; why: AnsiString;
+begin
+  why := CxeWhy;
+  CxeWhy := '';
+  Result := True;
+  if not CxeEval(n, b) and (Copy(CxeWhy, 1, 19) = 'an unresolved name:') then Result := False;
+  if Result then CxeWhy := why;
+end;
+
 function CxeBinary(n: Integer; var v: Int64): Boolean;
 var op: AnsiString; a, b: Int64; t, lt, bits: Integer; uns, signed: Boolean; ua, ub: QWord;
 begin
@@ -1074,7 +1089,16 @@ begin
   op := CtNOp[n];
   if CtNDecl[n] >= 0 then begin Result := CxeFail('an overloaded operator ' + op); Exit; end;
   if not CxeEval(CtNA[n], a) then Exit;
-  { short circuit }
+  { short circuit. Under a template's arguments the skipped operand is
+    still substituted ([temp.deduct]/7: the whole expression, whatever
+    its value): a name in it that no longer resolves makes the whole
+    fail, as it would unskipped. llvm's function_ref (Callable &&,
+    enable_if_t<is_void<Ret>::value || is_convertible<decltype
+    (declval<Callable> () (declval<Params> ()...)), Ret>::value> *) took
+    a string literal, and OStream::rawValue (const char *) was ambiguous
+    with rawValue (StringRef) (JSON.cpp:264) }
+  if ((op = '&&') and (a = 0)) or ((op = '||') and (a <> 0)) then
+    if (CxtCtxN > 0) and CxeCtxArgsKnown and not CxeSkippedSubstOk(CtNB[n]) then Exit;
   if op = '&&' then begin
     if a = 0 then begin v := 0; Result := True; Exit; end;
     if not CxeEval(CtNB[n], b) then Exit;

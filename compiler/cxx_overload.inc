@@ -645,6 +645,15 @@ begin
   end
   else
     d := CxtFindInstance(CtTDecl[u], CtTList[u]);
+  { a class template's specialization not yet instantiated: a conversion
+    to it needs it complete ([temp.inst]/2), so it is instantiated now.
+    `template <class R> h (ArrayRef<Seg>, R &)` when nothing else had
+    named ArrayRef<Seg> found no converting constructor from a vector
+    (llvm JSON.cpp:360's PrintValue (R, ErrorPath, PrintValue)) }
+  if (d < 0) and (CxtAliasOf(CtTDecl[u]) < 0) and not CxtDependent(u) then begin
+    r := CtUnqual(CxsResolveT(u));
+    if (r >= 0) and (CtTKind[r] = ctkClass) then d := CtTDecl[r];
+  end;
   if d < 0 then Exit;
   r := CtTyCv(CtTyClass(d), CtTCv[CtNonRef(t)]);
   if CtTKind[t] = ctkLRef then r := CtTyLRef(r)
