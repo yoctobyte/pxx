@@ -588,7 +588,7 @@ begin
 end;
 
 function CxsResolveT(t: Integer): Integer;
-var r, i, l, nl, c, nlI: Integer; ch, sf, af: Boolean; bv, bv2: Int64;
+var r, i, l, nl, c, nlI, pe, ao: Integer; ch, sf, af, noMemo: Boolean; bv, bv2: Int64;
 begin
   Result := t;
   if t < 0 then Exit;
@@ -600,6 +600,7 @@ begin
   end;
   if CxsResMemo[t] > 0 then begin Result := CxsResMemo[t] - 1; Exit; end;
   r := t;
+  noMemo := False;
   case CtTKind[t] of
     ctkSpecial:
     begin
@@ -639,7 +640,27 @@ begin
         CxtWhy := '';
         af := CxtSubstFailed;
         CxtSubstFailed := False;
+        { a member alias template of a class template's pattern, named as
+          written in an instance's member (std::function's
+          `_Handler<_Functor>` in its constructor template): its pattern
+          names the class's own parameters (_Res (_ArgTypes...)), bound
+          by the instance the function being analysed belongs to. With
+          no binding pushed they stayed dependent, and
+          `_My_handler::_M_not_empty_function` was "a dependent name
+          outside a template instantiation" (cmake's cmArgumentParser
+          lambdas). The answer depends on that function: not memoized }
+        pe := 0;
+        ao := -1;
+        if (CtDScope[CtTDecl[t]] >= 0) and (CtSKind[CtDScope[CtTDecl[t]]] = cskClass) then
+          ao := CtSOwner[CtDScope[CtTDecl[t]]];
+        if (CxtCtxN = 0) and (ao >= 0) and ((CtDFlags[ao] and cdfInstantiated) = 0) and
+           (CxsFn >= 0) and (CtDScope[CxsFn] >= 0) then
+        begin
+          pe := CxtPushEnclosing(CtDScope[CxsFn]);
+          if pe > 0 then noMemo := True;
+        end;
         r := CxtSubstType(t);
+        while pe > 0 do begin CxtPopCtx; Dec(pe); end;
         { a substitution that failed (SFINAE in a defaulted alias parameter)
           gives an alias specialization back, with a fresh list: keep it
           rather than resolve it again, which would loop }
@@ -759,7 +780,7 @@ begin
     SetLength(CxsResMemo, CtTN_ + 1024);
     while i < Length(CxsResMemo) do begin CxsResMemo[i] := 0; Inc(i); end;
   end;
-  CxsResMemo[t] := r + 1;
+  if not noMemo then CxsResMemo[t] := r + 1;
   Result := r;
 end;
 
