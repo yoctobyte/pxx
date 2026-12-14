@@ -3438,6 +3438,27 @@ end;
 var
   CxtFriendSpec, CxtFriendCls: TCxtIntArr;
   CxtFriendN: Integer;
+  { the class each recorded friend belongs to, by decl (-1: none), so
+    lookup can ask in constant time (CxtFriendClassOf scanned the list) }
+  CxtFriendClsOf: TCxtIntArr;
+
+procedure CxtFriendNoteCls(nf, c: Integer);
+var k, old: Integer;
+begin
+  if nf >= Length(CxtFriendClsOf) then begin
+    old := Length(CxtFriendClsOf);
+    SetLength(CxtFriendClsOf, nf * 2 + 1024);
+    for k := old to Length(CxtFriendClsOf) - 1 do CxtFriendClsOf[k] := -1;
+  end;
+  CxtFriendClsOf[nf] := c;
+end;
+
+{ the class whose instance declared friend copy x (CxtInstFriends), or -1 }
+function CxtFriendCopyClass(x: Integer): Integer;
+begin
+  Result := -1;
+  if (x >= 0) and (x < Length(CxtFriendClsOf)) then Result := CxtFriendClsOf[x];
+end;
 
 function CxtFriendClassOf(spec: Integer): Integer;
 var i: Integer;
@@ -3480,6 +3501,7 @@ begin
   end;
   CxtFriendSpec[CxtFriendN] := nf; CxtFriendCls[CxtFriendN] := c;
   CxtFriendN := CxtFriendN + 1;
+  CxtFriendNoteCls(nf, c);
 end;
 
 procedure CxtInstFriends(pat, c: Integer);
@@ -3505,6 +3527,7 @@ begin
       end;
       CxtFriendSpec[CxtFriendN] := nf; CxtFriendCls[CxtFriendN] := c;
       CxtFriendN := CxtFriendN + 1;
+      CxtFriendNoteCls(nf, c);
     end;
     { a friend template defined in the class (the deque iterator's
       template<class R2, class P2> friend operator-(const _Self&,

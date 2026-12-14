@@ -1,6 +1,6 @@
 ---
 title: "C++17: cmake's cmQtAutoGenInitializer.cxx compiles without end"
-status: open
+status: done
 owner: claude-pxx2 (C stage, speed)
 created: 2026-12-14
 area: cxx17-frontend
@@ -65,3 +65,17 @@ where conversion checks against vector's constructors set off early
 allocator instantiation (CxoConvCtorSpec) too. After the walk is stopped,
 retry that ticket's repro: swap `if CtDKind[d] = cdkUsing then Exit;` for a
 base-only check, then compile cpp17/new_braced_init_calls_the_constructor_directly.
+
+# Fix (2026-12-14)
+
+The walk was lookup. CxtInstFriends puts one copy of a class template's
+friend in the enclosing namespace per instance, and ADL (CxsAdlCands) and
+operator lookup (CxsOperatorCands) took the namespace's whole overload set,
+so `a != b` on allocators deduced every `__new_allocator<X>`'s friend
+`operator!=`, and each deduction made more instances. A friend copy is now a
+candidate only through its own class ([basic.lookup.argdep]/4.2, hidden
+friends), never through ordinary lookup or another instance. The class of
+each copy is kept per decl (CxtFriendClsOf) so the check is constant time.
+
+The shortened repro (q9) compiles in 38 s; the whole unit compiles.
+Test: cpp17/class_template_friend_found_only_through_its_own_class.

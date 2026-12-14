@@ -2702,7 +2702,16 @@ var items: array of Integer; c, i, j, e, t, cls, s, base, added: Integer; dup: B
       if f >= 0 then
       begin
         fs := CxsOverloadSet(f);
-        for q := 0 to CtListLen(fs) - 1 do Add(CtListAt(fs, q), True);
+        { a class template instance's friend (CxtInstFriends puts one copy
+          per instance in the namespace) is a candidate only through its
+          own class ([basic.lookup.argdep]/4.2: hidden friends of the
+          associated classes). Every copy was a candidate: an allocator
+          `a != b` deduced each __new_allocator<X>'s friend operator!=,
+          each deduction made more instances, and cmake
+          cmQtAutoGenInitializer.cxx never finished }
+        for q := 0 to CtListLen(fs) - 1 do
+          if (CxtFriendCopyClass(CtListAt(fs, q)) < 0) or (CxtFriendCopyClass(CtListAt(fs, q)) = k) then
+            Add(CtListAt(fs, q), True);
       end;
       if (CtSOwner[sc] >= 0) and ((CtDFlags[CtSOwner[sc]] and cdfInline) <> 0) then
       begin
@@ -3077,12 +3086,19 @@ end;
 function CxsOperatorCands(const op: AnsiString; a, b: Integer): Integer;
 var items: array of Integer; c, i, d, cls: Integer; l: Integer;
 
-  procedure AddSet(s: Integer);
+  { k: the associated class whose namespace s comes from, or -1. A class
+    template instance's friend copy (CxtInstFriends) is found only through
+    its own class ([basic.lookup.argdep]/4.2), never by ordinary lookup:
+    every __new_allocator<X>'s friend operator!= was a candidate of each
+    allocator `a != b`, and each deduction made more instances (cmake
+    cmQtAutoGenInitializer.cxx never finished) }
+  procedure AddSet(s, k: Integer);
   var j, e, q: Integer; dup: Boolean;
   begin
     for j := 0 to CtListLen(s) - 1 do
     begin
       e := CtListAt(s, j);
+      if (CxtFriendCopyClass(e) >= 0) and (CxtFriendCopyClass(e) <> k) then Continue;
       dup := False;
       for q := 0 to c - 1 do if items[q] = e then dup := True;
       if dup then Continue;
@@ -3105,7 +3121,7 @@ var items: array of Integer; c, i, d, cls: Integer; l: Integer;
       std::__cxx11::basic_string + const char * finds std::operator+ }
     while s >= 0 do begin
       e := CtLookupHere(s, 'operator' + op);
-      if e >= 0 then AddSet(CxsOverloadSet(e));
+      if e >= 0 then AddSet(CxsOverloadSet(e), k);
       if (CtSOwner[s] >= 0) and ((CtDFlags[CtSOwner[s]] and cdfInline) <> 0) then s := CtSParent[s]
       else s := -1;
     end;
@@ -3122,7 +3138,7 @@ begin
   if cls >= 0 then
   begin
     d := CpLookupIn(CtDInner[cls], 'operator' + op);
-    if d >= 0 then AddSet(CxsOverloadSet(d));
+    if d >= 0 then AddSet(CxsOverloadSet(d), -1);
     { the implicitly declared copy and move assignments compete too
       (gcc wide-int.h `storage::operator = (x)` with an int, into a
       fixed_wide_int_storage that declares no operator= but converts
@@ -3130,11 +3146,11 @@ begin
     if op = '=' then
       for i := 4 to 5 do begin
         d := CxrImplicit(cls, i);
-        if (d >= 0) and ((CtDFlags[d] and cdfDeleted) = 0) then AddSet(CtListFrom([d], 1));
+        if (d >= 0) and ((CtDFlags[d] and cdfDeleted) = 0) then AddSet(CtListFrom([d], 1), -1);
       end;
   end;
   d := CxsLookupFrom(CxsScope, 'operator' + op, -1);
-  if (d >= 0) and not CxsIsNonStaticMember(CxsTarget(d)) then AddSet(CxsOverloadSet(d));
+  if (d >= 0) and not CxsIsNonStaticMember(CxsTarget(d)) then AddSet(CxsOverloadSet(d), -1);
   { argument-dependent: the namespaces (and friends) of the operands' classes }
   for l := 0 to 1 do
   begin
@@ -3153,7 +3169,7 @@ begin
       Continue;
     end;
     d := CtLookupHere(CtDScope[cls], 'operator' + op);
-    if d >= 0 then AddSet(CxsOverloadSet(d));
+    if d >= 0 then AddSet(CxsOverloadSet(d), cls);
     AddClassNs(cls, 0);
     { friends declared in the class live in its namespace already }
   end;
