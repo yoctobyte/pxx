@@ -428,7 +428,14 @@ begin
   if (CtNKind[e] = cnkName) and (CtNQual[e] < 0) then
   begin
     d := CtLookup(CxsScope, CtNStr[e]);
-    if (d >= 0) and (CtDKind[d] = cdkVar) and (CtDType[d] >= 0) then
+    { a local only: a namespace's or a class's `auto` variable is deduced on
+      use (CxsDeduceAutoOnUse), which analysing the operand does. A header's
+      `inline constexpr const auto &cpo = holder<F>::value`, named
+      unqualified in a class template member's trailing decltype, was left
+      undeduced, and the void_t probe around it always failed (a
+      qualified ::ns::cpo was not looked at here, and worked) }
+    if (d >= 0) and (CtDKind[d] = cdkVar) and (CtDType[d] >= 0) and (CtDScope[d] >= 0) and
+       (CtSKind[CtDScope[d]] <> cskNamespace) and (CtSKind[CtDScope[d]] <> cskClass) then
     begin
       t := CtUnqual(CtNonRef(CtDType[d]));
       if (t >= 0) and (CtTKind[t] = ctkAuto) then begin Result := True; Exit; end;
