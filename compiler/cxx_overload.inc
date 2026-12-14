@@ -620,6 +620,14 @@ var u1, u2: Integer;
 begin
   u1 := CxoNoCv(t1); u2 := CxoNoCv(t2);
   Result := (u1 = u2) or (CxoIsClass(u1) and CxoIsClass(u2) and CxoIsBaseOf(CxoClassOf(u1), CxoClassOf(u2)));
+  { one function type spelled two ways, a parameter's class template
+    specialization as its instance on one side and as a template-id on
+    the other (as CxoStandard has it for pointers to functions): cmake's
+    cmSubcommandTable `{ "JSON"_s, HandleJSONCommand }` inside
+    cmStringCommand, declared before with the same type, found no
+    std::forward<F &> for the function lvalue (stl_pair.h:902) }
+  if not Result and (u1 >= 0) and (u2 >= 0) and (CtTKind[u1] = ctkFunc) and (CtTKind[u2] = ctkFunc) then
+    Result := CxtSameTypeLoose(u1, u2, 0);
 end;
 
 { reference-compatible: related and cv1 >= cv2 }
@@ -699,7 +707,7 @@ begin
        ( ((cat = ccLvalue) and ((not isRval) or (CtTKind[CtUnqual(f)] = ctkFunc)))
          or ((cat <> ccLvalue) and (isRval or ((CxoRefTopCv(target) and CtCvConst) <> 0) and ((CxoRefTopCv(target) and CtCvVolatile) = 0))) ) then begin
       s.Kind := cxcStandard; s.Rank := cxrExact;
-      if CxoNoCv(target) <> CxoNoCv(f) then begin
+      if (CxoNoCv(target) <> CxoNoCv(f)) and (CtTKind[CtUnqual(f)] <> ctkFunc) then begin
         s.Rank := cxrConversion; s.BaseFrom := CxoClassOf(f); s.BaseTo := CxoClassOf(target);
       end;
       s.RefBind := True; s.RefCv := CxoCv(target);
