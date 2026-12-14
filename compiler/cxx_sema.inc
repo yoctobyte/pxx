@@ -66,6 +66,8 @@ var
     object; gcc cp/parser.cc's `static auto alist = { "noreturn", ... }`
     pointed into the stack after the first call) }
   CxsListStatic: Boolean = False;
+  CxsListVar: Integer = -1;
+  CxsListKeep: Boolean = False;
   CxsWork: array of Integer;   { functions/variables to analyse }
   CxsWorkN: Integer = 0;
   CxsInhMemo: array of Integer;  { per class: its inherited constructors (a list), -2 not yet made }
@@ -4462,7 +4464,17 @@ begin
     CtNKid[arr] := CtNKid[n];
     CtNType[arr] := CtTyArray(CtUnqual(e), cnt);
     CtNCat[arr] := ccPrvalue;
-    if CxsListStatic then CtNStr[arr] := 'static';
+    if CxsListStatic then CtNStr[arr] := 'static'
+    { a backing array that ends with the full-expression: its elements are
+      destroyed there (CxgTempListArray). Not one an initializer_list
+      variable keeps (`auto l = { ... }`, `std::initializer_list<A> l =
+      ...`) nor a range-for's range (CxsListKeep): those live as long as
+      the variable or the loop, and are not destroyed yet }
+    else if not CxsListKeep and
+            ((CxsListVar < 0) or
+             ((CtUnqual(CtNonRef(CxsResolveT(CtDType[CxsListVar]))) <> t) and
+              not CtIsDependent(CtDType[CxsListVar]) and (CtTKind[CtUnqual(CtDType[CxsListVar])] <> ctkAuto))) then
+      CtNStr[arr] := 'ila';
     ptr := CtNode(cnkCast, CtNTok[n]);
     CxsSetDone(ptr);
     CtNIVal[ptr] := cxcImplicit;
@@ -5134,7 +5146,7 @@ end;
 function CxsInitBody(d, st, i, tok: Integer): Integer; forward;
 
 function CxsInit(d, st, i, tok: Integer): Integer;
-var save: Boolean; sk: Integer;
+var save: Boolean; sk, sv: Integer;
 begin
   save := CxsListStatic;
   sk := -1;
@@ -5142,7 +5154,10 @@ begin
   { st 2/3 are member initializers: the member lives in its object }
   CxsListStatic := (st < 2) and (CtDKind[d] <> cdkParam) and
     (((CtDFlags[d] and cdfStatic) <> 0) or ((sk <> cskBlock) and (sk <> cskFunc)));
+  sv := CxsListVar;
+  CxsListVar := d;
   Result := CxsInitBody(d, st, i, tok);
+  CxsListVar := sv;
   CxsListStatic := save;
 end;
 
@@ -5451,7 +5466,7 @@ end;
       for (; __begin != __end; ++__begin) { decl = *__begin; body } }
   n becomes that compound }
 procedure CxsRangeFor(n: Integer);
-var a, tok, rt, dr, db, de, s1, s2, s3, be, ee, f, c, body, lv, x, cls, ns, tm: Integer; suf: AnsiString;
+var sk: Boolean; a, tok, rt, dr, db, de, s1, s2, s3, be, ee, f, c, body, lv, x, cls, ns, tm: Integer; suf: AnsiString;
 begin
   tok := CtNTok[n];
   a := CtNA[n];
@@ -5475,11 +5490,14 @@ begin
       CxsDecay(x);
       x := CtUnqual(CtNonRef(CtNType[x]));
       x := CxtInstantiateClass(tm, CtListFrom([CtArg(1, x, -1, -1, 0)], 1));
+      { the range's backing array lives for the whole loop }
+      sk := CxsListKeep; CxsListKeep := True;
       if x >= 0 then CxsMakeInitList(a, CtTyClass(x)) else tm := -1;
+      CxsListKeep := sk;
     end
     else tm := -1;
   end;
-  if tm < 0 then CxsExpr(a);
+  if tm < 0 then begin sk := CxsListKeep; CxsListKeep := True; CxsExpr(a); CxsListKeep := sk; end;
   Inc(CxsSynN);
   suf := CtIntS(CxsSynN);
   rt := CtNType[a];

@@ -1160,6 +1160,42 @@ begin
   Result := Result + name + ')';
 end;
 
+{ an initializer_list's backing array that ends with the full-expression
+  (CxsMakeInitList's 'ila'): a frame array, each class element built into
+  its slot and destroyed with the full-expression's temporaries. It was a
+  compound literal of copies of frame temporaries, neither ever destroyed:
+  every std::vector<std::string> v { "a", "b" } leaked its strings }
+function CxgTempListArray(n, t: Integer): AnsiString;
+var name, s, a: AnsiString; k, idx, ec: Integer;
+begin
+  name := CxgNewTemp(t);
+  ec := CtTDecl[CtUnqual(CtTSub[t])];
+  Result := '(';
+  idx := 0;
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    a := '&' + name + '[' + CtIntS(idx) + ']';
+    if (CtNKind[k] <> cnkInitList) and CxgInitInto(k, a, s) then
+      Result := Result + '(void)(' + s + '), '
+    else if CtNKind[k] = cnkInitList then
+      Result := Result + '__builtin_memcpy(' + a + ', &' + CxgExpr(k) + ', sizeof ' + name + '[0]), '
+    else
+      Result := Result + name + '[' + CtIntS(idx) + '] = ' + CxgExpr(k) + ', ';
+    if CxgFTN >= Length(CxgFT) then
+    begin
+      SetLength(CxgFT, CxgFTN * 2 + 16);
+      SetLength(CxgFTC, CxgFTN * 2 + 16);
+    end;
+    CxgFT[CxgFTN] := name + '[' + CtIntS(idx) + ']';
+    CxgFTC[CxgFTN] := ec;
+    Inc(CxgFTN);
+    Inc(idx);
+    k := CtNNext[k];
+  end;
+  Result := Result + name + ')';
+end;
+
 { ---------------------------------------------------------------- functions }
 
 function CxgFnName(d: Integer; const variant: AnsiString): AnsiString;
@@ -2493,6 +2529,9 @@ begin
           array expression }
         if CtNStr[n] = 'static' then
           Result := CxgStaticListArray(n, t)
+        else if (CtNStr[n] = 'ila') and (CtTKind[t] = ctkArray) and CxsIsClassT(CtUnqual(CtTSub[t])) and
+                CxgNeedsDtor(CtTDecl[CtUnqual(CtTSub[t])], 0) then
+          Result := CxgTempListArray(n, t)
         else if CxgListInPlace(n) >= 0 then
         begin
           tmp := CxgNewTemp(t);
