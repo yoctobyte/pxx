@@ -1795,6 +1795,16 @@ begin
     { P = cv T&: P's own cv is matched off A's (the deduced A may be more
       cv-qualified than A), the rest deduces structurally }
     a := CtTyCv(CtUnqual(a), CtTCv[a] and not CtTCv[ref]);
+    { an array's cv is its element's ([basic.type.qualifier]/3): const T &
+      from a string literal (const char[21]) deduces T = char[21]. T was
+      const char[21], and cmake's enable_if_pathable<Source> (char * after
+      decay) rejected it, so cmCMakePath::Append ("x") was ambiguous between
+      two converting overloads (cmLocalUnixMakefileGenerator3), or quietly
+      took the wrong one }
+    if (CtTCv[ref] <> 0) and (CtTKind[CtUnqual(ref)] = ctkTParam) and (CtTKind[CtUnqual(a)] = ctkArray) and
+       (CtTSub[CtUnqual(a)] >= 0) and ((CtTCv[CtTSub[CtUnqual(a)]] and CtTCv[ref]) <> 0) then
+      a := CtTyCv(CtTyArray(CtTyCv(CtUnqual(CtTSub[CtUnqual(a)]),
+             CtTCv[CtTSub[CtUnqual(a)]] and not CtTCv[ref]), CtTN[CtUnqual(a)]), CtTCv[a]);
     { const T (&)[N] from char[20]: the reference binds to a more
       cv-qualified array, so the element takes P's element cv first
       (std::size (buf) of a plain char array had no viable function:
