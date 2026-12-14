@@ -1196,6 +1196,41 @@ begin
   Result := Result + name + ')';
 end;
 
+procedure CxgPushClean(d: Integer); forward;
+
+{ an initializer_list's backing array an initializer_list variable or a
+  range-for keeps (CxsMakeInitList's 'ilv'): a synthetic local array, each
+  class element built into its slot, destroyed with the enclosing block
+  (the range-for's is the block sema lowers the loop into). It is not
+  registered for unwinding: an exception leaves it undestroyed, as the
+  old compound literal always did. `auto l = { A (7), A (8) };` leaked
+  both elements }
+function CxgKeptListArray(n, t: Integer): AnsiString;
+var name, s, a: AnsiString; k, idx, ld: Integer;
+begin
+  ld := CtDecl(cdkVar, -1, 'cxilv' + CtIntS(n), CtNTok[n]);
+  CtDType[ld] := t;
+  name := CxgLocalName(ld);
+  AppendString(CxgTemps, '  ' + CxgDeclarator(t, name) + ';' + #10);
+  Result := '(';
+  idx := 0;
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    a := '&' + name + '[' + CtIntS(idx) + ']';
+    if (CtNKind[k] <> cnkInitList) and CxgInitInto(k, a, s) then
+      Result := Result + '(void)(' + s + '), '
+    else if CtNKind[k] = cnkInitList then
+      Result := Result + '__builtin_memcpy(' + a + ', &' + CxgExpr(k) + ', sizeof ' + name + '[0]), '
+    else
+      Result := Result + name + '[' + CtIntS(idx) + '] = ' + CxgExpr(k) + ', ';
+    Inc(idx);
+    k := CtNNext[k];
+  end;
+  Result := Result + name + ')';
+  CxgPushClean(ld);
+end;
+
 { ---------------------------------------------------------------- functions }
 
 function CxgFnName(d: Integer; const variant: AnsiString): AnsiString;
@@ -2532,6 +2567,9 @@ begin
         else if (CtNStr[n] = 'ila') and (CtTKind[t] = ctkArray) and CxsIsClassT(CtUnqual(CtTSub[t])) and
                 CxgNeedsDtor(CtTDecl[CtUnqual(CtTSub[t])], 0) then
           Result := CxgTempListArray(n, t)
+        else if (CtNStr[n] = 'ilv') and (CtTKind[t] = ctkArray) and CxsIsClassT(CtUnqual(CtTSub[t])) and
+                CxgNeedsDtor(CtTDecl[CtUnqual(CtTSub[t])], 0) then
+          Result := CxgKeptListArray(n, t)
         else if CxgListInPlace(n) >= 0 then
         begin
           tmp := CxgNewTemp(t);

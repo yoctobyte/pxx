@@ -4506,12 +4506,16 @@ begin
       destroyed there (CxgTempListArray). Not one an initializer_list
       variable keeps (`auto l = { ... }`, `std::initializer_list<A> l =
       ...`) nor a range-for's range (CxsListKeep): those live as long as
-      the variable or the loop, and are not destroyed yet }
+      the variable or the loop ('ilv') }
     else if not CxsListKeep and
             ((CxsListVar < 0) or
              ((CtUnqual(CtNonRef(CxsResolveT(CtDType[CxsListVar]))) <> t) and
               not CtIsDependent(CtDType[CxsListVar]) and (CtTKind[CtUnqual(CtDType[CxsListVar])] <> ctkAuto))) then
-      CtNStr[arr] := 'ila';
+      CtNStr[arr] := 'ila'
+    else
+      { kept by the variable or the loop: destroyed with the block
+        (CxgKeptListArray) }
+      CtNStr[arr] := 'ilv';
     ptr := CtNode(cnkCast, CtNTok[n]);
     CxsSetDone(ptr);
     CtNIVal[ptr] := cxcImplicit;
