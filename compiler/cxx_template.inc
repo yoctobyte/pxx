@@ -1439,6 +1439,18 @@ begin
       { a template template parameter: the template it is bound to }
       b := CxtBound(CtADecl[a]);
       if (b >= 0) and (CtAKind[b] = 3) then a := b;
+    end
+    else if (CtAKind[a] = 4) and (CtADecl[a] >= 0) and (CtDKind[CtADecl[a]] = cdkTTmplParm) then begin
+      { `Ops...` of a template template parameter pack: the templates it
+        is bound to. Left the pack, cmake's cmRt2CtSelector<Ops...>
+        matched its partial specialization <Comp> with Comp the pack, and
+        `Comp<T> () (lhs, rhs)` was "not a function"
+        (cmConditionEvaluator.cxx) }
+      b := CxtBound(CtADecl[a]);
+      if (b >= 0) and (CtAKind[b] = 4) then begin
+        for j := 0 to CtListLen(CtAType[b]) - 1 do Put(CtListAt(CtAType[b], j));
+        Continue;
+      end;
     end;
     Put(a);
   end;
@@ -1562,6 +1574,25 @@ begin
         CtListSet(rest, j - i, CxtPackValueArg(CxtDedParam[k], aa));
       end;
       if (CxtDedPack[k] >= 0) and not CxtSameValueList(CxtDedPack[k], rest) then Exit;
+      CxtDedPack[k] := rest;
+      Result := True;
+      Exit;
+    end;
+    { a template template parameter pack (Ops...) as the last argument:
+      the rest, each a template (cmake's cmRt2CtSelector<Comp, Ops...>;
+      the partial specialization never matched and its eval was not
+      declared) }
+    if (CtAKind[pa] = 4) and (CtADecl[pa] >= 0) and (CtDKind[CtADecl[pa]] = cdkTTmplParm) and
+       ((CtDFlags[CtADecl[pa]] and cdfPack) <> 0) then begin
+      if i <> CtListLen(pl) - 1 then Exit;
+      k := CxtSlot(CtADecl[pa]);
+      if k < 0 then Exit;
+      rest := CtList(CtListLen(al) - i);
+      for j := i to CtListLen(al) - 1 do begin
+        aa := CtListAt(al, j);
+        if CtAKind[aa] <> 3 then Exit;
+        CtListSet(rest, j - i, aa);
+      end;
       CxtDedPack[k] := rest;
       Result := True;
       Exit;
@@ -1938,6 +1969,11 @@ begin
     else if CtAKind[j] = 2 then begin
       CxtDedHasVal[i] := True; CxtDedVal[i] := CtAVal[j];
       if CxtIsEntityArg(j) then CxtDedEnt[i] := CtADecl[j];
+    end
+    { a template for a template template parameter (f<std::less> (a, b)),
+      kept as CxtDedResult reads it }
+    else if (CtAKind[j] = 3) and (CtADecl[j] >= 0) then begin
+      CxtDedHasVal[i] := True; CxtDedEnt[i] := CtADecl[j];
     end;
   end;
   Result := True;
@@ -2329,7 +2365,10 @@ begin
         Result := -1; Exit;
       end;
       CtListSet(Result, i, CtArg(2, pl, -1, CxtDedEnt[i], CxtDedVal[i]));
-    end else begin
+    end else if (CtDKind[p] = cdkTTmplParm) and CxtDedHasVal[i] and (CxtDedEnt[i] >= 0) then
+      { given explicitly, or deduced from a template-id argument }
+      CtListSet(Result, i, CtArg(3, -1, -1, CxtDedEnt[i], 0))
+    else begin
       CxtWhy := 'template template parameters are not deduced yet'; Result := -1; Exit;
     end;
   end;
@@ -3024,7 +3063,7 @@ begin
       if CxtDedPack[i] < 0 then CxtDedPack[i] := CtList(0);
       pk := CtList(CtListLen(CxtDedPack[i]));
       for k := 0 to CtListLen(CxtDedPack[i]) - 1 do
-        if CtDKind[p] = cdkTValueParm then CtListSet(pk, k, CtListAt(CxtDedPack[i], k))
+        if (CtDKind[p] = cdkTValueParm) or (CtDKind[p] = cdkTTmplParm) then CtListSet(pk, k, CtListAt(CxtDedPack[i], k))
         else CtListSet(pk, k, CtArg(1, CtListAt(CxtDedPack[i], k), -1, -1, 0));
       CtListSet(Result, i, CtArg(4, pk, -1, -1, 0));
     end else if CtDKind[p] = cdkTTypeParm then begin
@@ -4453,6 +4492,9 @@ begin
         if (a >= 0) and (CtAKind[a] = 4) then cnt := CtListLen(CtAType[a]);
       end;
     end;
+    { a template template parameter pack (`sizeof... (Ops)`), which
+      CxiTParam does not name }
+    if cnt < 0 then cnt := CxtPackLenNamed(CtNStr[n]);
     if cnt >= 0 then begin
       Result := CtNode(cnkIntLit, CtNTok[n]);
       CtNIVal[Result] := cnt; CtNType[Result] := CtTBuiltin[ctbULong];

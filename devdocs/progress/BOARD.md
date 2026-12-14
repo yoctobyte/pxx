@@ -504,7 +504,7 @@ _none_
 | task-b-five-system-names-still-in-sysutils-are-waiting-on-a-pin-not-on-a-decision | B | 30 | task | ELEVEN names, not five, and the number changed because the SIX THAT MOVED CAME BACK as a deliberate duplicate on 2026-09-11. LowerCase, StrLen, StrPas, SysBackTraceStr and StringOfChar are still declared only in lib/rtl/sysutils.pas; AllocMem, DynArraySize, SetString, sLineBreak, UTF8Decode and UTF8Encode are now declared in BOTH sysutils.pas and compiler/builtin/builtin.pas. Nothing here is undecided: lib/rtl and every external corpus build with $(PXX_STABLE) against a FROZEN copy of compiler/builtin, so a name that lives only in builtin/ is invisible to them. Measured three times -- `undefined variable (LowerCase)` from inside sysutils.pas, `undefined variable (StringOfChar)` at lib_strpchar.pas:49, and on seven `undefined variable (SetString)` in external/synapse/synautil.pas plus `undefined variable (UTF8Encode)` in testjsondata.pp, which took out four tstate rows for two days. THE TRIGGER IS A PIN whose stable_linux_amd64/default/builtin/builtin.pas carries these names; grep it there, that is the whole test. Then move the five and DELETE the six duplicates from sysutils.pas. Do NOT start before that pin exists. `Error` is a twelfth name and is NOT part of this row: it is compiler-internal here and needs sysutils' exception hierarchy first. | — |
 | task-b-four-fpc-build-artefacts-are-committed-under-lib-asmcore | B | 20 | task | `lib/asmcore/asmcore_base.{o,ppu}` and `lib/asmcore/asmcore_x64.{o,ppu}` are TRACKED IN GIT -- four FPC build artefacts committed at 3d3ed9ab3, in a directory `compiler/compiler.pas` uses and `make bootstrap` compiles with fpc. They are INERT TODAY and that is measured, not assumed: fpc records the source timestamp inside a ppu and rebuilds on any mismatch in either direction, so any checkout makes the .pas disagree with the recorded time and the unit is recompiled. What they are is two committed .ppu in a source tree that nobody knows are there, in the one directory where an fpc-side compile happens. The live version of the hazard is an OPTION change, which the source-time check cannot see: a ppu built with -dFOO is silently reused by a compile without it. Remove them and add the extensions to .gitignore; verify with `make bootstrap` plus the FPC seed canary, which is the consumer that would notice. | — |
 
-## backlog-cfront (33)
+## backlog-cfront (32)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -517,7 +517,6 @@ _none_
 | bug-cxx17-builtin-isfinite-fpclassify-undeclared | A | 50 | bug | jsoncpp json_value.cpp and json_writer.cpp, compiled --cxx17, stop at link of the emitted C with `call to undeclared function: __builtin_fpclassify` / `__builtin_isfinite`. cparser knows __builtin_isnan (x != x) only; the other classification builtins (isfinite, isinf, isinf_sign, isnormal, fpclassify, signbit) are missing. | — |
 | bug-cxx17-constexpr-variable-is-not-const | A | 50 | bug | bug: a constexpr variable's type is not const-qualified | — |
 | bug-cxx17-detection-on-incomplete-class-sees-later-definition | A | 50 | bug | bug: a detection trait on a class still incomplete sees its later definition | — |
-| bug-cxx17-full-ctor-check-of-vector-list-breaks-ptr-traits | A | 50 | bug | CxoListFitsCtor returns 'fits' as soon as a class has any using-declaration. Limiting that to inheriting constructors (so vector's using _Base::_M_allocate stops making { 'h', 'i' } a vector<string>) made test cpp17/new_braced_init_calls_the_constructor_directly fail: ptr_traits.h:113 'a dependent name outside a template instantiation' (at pointer_to). | — |
 | bug-cxx17-generic-lambda-in-member-template-param-not-declared | A | 50 | bug |  | — |
 | bug-cxx17-if-init-auto-brace-not-deduced | A | 50 | bug | bug: `if (auto t{f()}; t == 4)` leaves t an undeduced auto | — |
 | bug-cxx17-sametype-member-address-probe-and-follow-on-test-not-declared | A | 50 | bug | AMDGPUMetadata.cpp:216 `YamlInput >> HSAMetadata` has no viable operator>> because every has_*Traits probe `test<Traits<T>>(nullptr)` against `test (SameType<Signature, &U::member> *)` fails deduction. CxtMentionsUnfixed takes the &U::member value argument for an unknown shape, so pxx deduces from nullptr even though the explicit argument fixed U. Two halves, both in ~/pxx-dupwt-helpers/wip/samtype-member-sfinae.diff, with standalone repros in wip/repro (st.cpp, st2.cpp, st4.cpp match g++ with the diff). (1) CxtDeduce skips deduction when concrete explicit arguments fix every template parameter. (2) CxtSubstArgs makes `&Q::name` with Q dependent a substitution failure when Q, substituted, has no member `name`. With both, the probes are right and the llvm unit passes `>>`. It then stops at YAMLTraits.h:489, `test` was not declared: a has_*Traits<T>::value initializer is typed (sizeof's operand) in the scope of the template whose base clause evaluates it (missingTraits' integral_constant<bool, !has_X<T>::value && ...>), not in the probe class's own scope. Likely the evaluator's sizeof \"outside a body\" branch, which uses CxtCtxScope (cxx_constexpr.inc). Repro: wip/repro/ym.cpp with ~/pxx-dupwt-helpers/bin/llvmc.sh. | — |
@@ -957,9 +956,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (5363)
+## done (5364)
 
-5363 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+5364 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1167,7 +1166,6 @@ _none_
 - [p 50] [A] bug-cxx17-builtin-isfinite-fpclassify-undeclared
 - [p 50] [A] bug-cxx17-constexpr-variable-is-not-const
 - [p 50] [A] bug-cxx17-detection-on-incomplete-class-sees-later-definition
-- [p 50] [A] bug-cxx17-full-ctor-check-of-vector-list-breaks-ptr-traits
 - [p 50] [A] bug-cxx17-generic-lambda-in-member-template-param-not-declared
 - [p 50] [A] bug-cxx17-if-init-auto-brace-not-deduced
 - [p 50] [A] bug-cxx17-sametype-member-address-probe-and-follow-on-test-not-declared
