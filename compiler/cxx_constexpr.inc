@@ -479,7 +479,7 @@ begin
 end;
 
 function CxeName(n: Integer; var v: Int64): Boolean;
-var d, k, a, bits, pushed: Integer; sg: Boolean;
+var d, k, a, bits, pushed, sInBody, sBase: Integer; sg: Boolean;
 begin
   Result := False;
   d := CtNDecl[n];
@@ -568,7 +568,17 @@ begin
         pushed := CxtPushEnclosing(CtDScope[d]);
         a := CxeScope;
         CxeScope := CtDScope[CtDPattern[d]];
+        { the initializer is the class template's, not part of a body being
+          instantiated nor of a base clause being substituted: an
+          operand that names the class's parameters is typed in the
+          class's scope. Inside IO::mapOptionalWithContext's instance,
+          has_SequenceMethodTraits<T>::value's `sizeof (test<...>
+          (nullptr))` was typed in that body, and `test` was not declared
+          (llvm YAMLTraits.h:489) }
+        sInBody := CxiInBody; sBase := CxiBaseScope;
+        CxiInBody := 0; CxiBaseScope := -1;
         Result := CxeEval(CtDBody[CtDPattern[d]], v);
+        CxiInBody := sInBody; CxiBaseScope := sBase;
         CxeScope := a;
         while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
         if Result then v := CxeWrap(v, CtDType[d]);

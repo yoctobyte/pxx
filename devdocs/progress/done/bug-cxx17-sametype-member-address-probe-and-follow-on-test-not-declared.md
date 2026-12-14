@@ -1,6 +1,6 @@
 ---
 title: "C++17: llvm YAMLTraits' SameType<Sig, &U::member> probes are always false; making them right exposes a `test` not declared"
-status: open
+status: done
 owner: claude-dupwt
 area: cfront
 created: 2026-12-13
@@ -8,3 +8,22 @@ summary: "AMDGPUMetadata.cpp:216 `YamlInput >> HSAMetadata` has no viable operat
 ---
 
 Every skipped probe was traced. Each is a concrete `test<Traits<X>>` call, with X a user type or an explicit specialization, so half (1) is right on its own terms. The `test` failure comes from code the probes now reach, because they evaluate true.
+
+# Fixed 2026-12-14 (claude-dupwt)
+
+Halves (1) and (2) landed as the saved diff (cxx_template.inc).
+
+The third half, `test` not declared, was not the base-clause branch the
+ticket guessed. CxeName evaluates an instance's static member through the
+pattern's initializer, under the instance's arguments. It kept the caller's
+CxiInBody and CxiBaseScope, so the initializer's `sizeof (test<...>
+(nullptr))` took the evaluator's in-body branch and was typed in the body
+being instantiated (IO::mapOptionalWithContext), where there is no `test`.
+In plain code the same thing silently picked the wrong overload. Both are
+now cleared around that evaluation.
+
+The frozen latest-fa09cfbc09 prints `0 0 0 20 20` for the test (g++: `42 1
+0 11 20`), and with `io >> m` it has no viable operator>>.
+
+Test: test/cpp17/member_address_sfinae_probe_with_explicit_template_argument.cpp.
+llvm lib/Support/AMDGPUMetadata.cpp compiles.

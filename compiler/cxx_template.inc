@@ -1305,7 +1305,7 @@ end;
 function CxiNodePackLen(n: Integer): Integer; forward;
 
 function CxtSubstArgs(l: Integer): Integer;
-var i, j, a, n, cnt, saved, p, b, e: Integer; items: array of Integer; sFailed: Boolean; sWhy: AnsiString;
+var i, j, a, n, cnt, saved, p, b, e, qt, qc: Integer; items: array of Integer; sFailed: Boolean; sWhy: AnsiString;
 
   procedure Put(x: Integer);
   begin
@@ -1434,6 +1434,23 @@ begin
       a := CxtFoldArg(a);
       if CxtSizeofIllFormed and not CxtLiteralNode(CtANode[a]) then CxtSubstFailed := True;
       CxtSizeofIllFormed := False;
+      { `&Q::name` (or Q::name) with Q dependent: under the arguments, a Q
+        without that member is a substitution failure ([temp.deduct]/8).
+        llvm YAMLTraits' has_MappingTraits<T> probes
+        SameType<Signature_mapping, &U::mapping>, and MappingTraits<Other>
+        (no mapping) must make the probe fail }
+      e := CtANode[a];
+      if (e >= 0) and (CtNKind[e] = cnkUnary) and (CtNOp[e] = '&') then e := CtNA[e];
+      if (e >= 0) and (CtNKind[e] = cnkName) and (CtNQual[e] = -2) and (CtNType2[e] >= 0) and
+         CxtDependent(CtNType2[e]) then
+      begin
+        qt := CxtSubstType(CtNType2[e]);
+        if (qt >= 0) and not CxtDependent(qt) then
+        begin
+          qc := CxtClassOf(qt);
+          if (qc < 0) or (CxtMemberDecl(qc, CtNStr[e]) < 0) then CxtSubstFailed := True;
+        end;
+      end;
     end
     else if (CtAKind[a] = 3) and (CtADecl[a] >= 0) and (CtDKind[CtADecl[a]] = cdkTTmplParm) then begin
       { a template template parameter: the template it is bound to }
@@ -2512,7 +2529,16 @@ begin
     if j >= na then Break;   { defaulted function parameters deduce nothing }
     { a parameter whose template parameters were all given explicitly is
       not deduced from: twice<short>(5) converts 5 }
-    if (explicitTArgs >= 0) and not CxtMentionsUnfixed(pt, nFixed) then begin
+    { every template parameter given explicitly (nFixed stops at a pack):
+      nothing is deduced, whatever shape the parameter has. llvm
+      YAMLTraits' has_MappingTraits probes `test<MappingTraits<T>>
+      (nullptr)` against `test (SameType<Signature_mapping, &U::mapping> *)`,
+      whose &U::mapping value argument CxtMentionsUnfixed takes for an
+      unknown shape, and the deduction from nullptr failed:
+      has_MappingTraits was false and AMDGPUMetadata.cpp's
+      `YamlInput >> HSAMetadata` had no viable operator>> }
+    if (explicitTArgs >= 0) and (((nFixed >= CtListLen(params)) and not CxtArgsDependent(explicitTArgs)) or
+                                 not CxtMentionsUnfixed(pt, nFixed)) then begin
       j := j + 1; Continue;
     end;
     { only non-deduced contexts: llvm's array_pod_sort (Start, End,
