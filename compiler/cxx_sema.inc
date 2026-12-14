@@ -322,6 +322,14 @@ begin
     while i < Length(CxsPrepped) do begin CxsPrepped[i] := False; Inc(i); end;
   end;
   if CxsPrepped[cls] then Exit;
+  { a class only declared so far, or whose body is still being parsed: an
+    instantiation can reach it (cmMakefile.h's stack of
+    unique_ptr<cmFunctionBlocker> prepared cmFunctionBlocker, whose
+    signatures name cmMakefile, then cmGlobalGenerator, then cmake). Not
+    marked prepared, or the members declared later are never resolved:
+    class cmake was laid out with int placeholders, 0x120 bytes, not 0x8a8 }
+  if ((CtDKind[cls] = cdkClass) or (CtDKind[cls] = cdkUnion)) and
+     ((CtDFlags[cls] and (cdfDefined or cdfInstantiated)) = 0) then Exit;
   CxsPrepped[cls] := True;
   bl := CtDBases[cls];
   { a base names things from the class's enclosing scope

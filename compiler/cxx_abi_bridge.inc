@@ -1443,6 +1443,12 @@ var c, i, b, m, k: Integer;
 begin
   CxbErr := '';
   if (CtDAlign[cls] > 0) and (CtDIVal[cls] > 0) then begin Result := True; Exit; end;
+  { its member and base types resolved first (CxsPrepClass): a class no
+    code names the members of (cmGeneratedFileStreamBase, held by value
+    in class cmake) kept its std::string members unresolved template-ids,
+    the layout failed, and the C stage used int placeholders }
+  CxsPrepClass(cls);
+  CxbErr := '';
   if CtDKind[cls] = cdkUnion then begin Result := CxbLayoutUnion(cls); Exit; end;
   c := CxbClass(cls);
   Result := c >= 0;
