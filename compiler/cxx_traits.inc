@@ -591,10 +591,18 @@ end;
   ctor, 3 move ctor, 4 copy assignment, 5 move assignment) of class d, or
   -1 when it is not implicitly declared }
 function CxrImplicit(d, k: Integer): Integer;
-var i, sc, cls, f, ps: Integer; declared: array[0..7] of Boolean; deleted, make: Boolean;
+var i, sc, cls, f, ps: Integer; declared: array[0..7] of Boolean; deleted, make, open: Boolean;
 begin
-  for i := 0 to CxrImpN - 1 do
-    if CxrImpKey[i] = d * 8 + k then begin Result := CxrImpDecl[i]; Exit; end;
+  { asked while d is only declared or still being defined, the answer
+    holds for what is declared so far and is not remembered: llvm's
+    json::Value, asked about through its forward declaration, kept an
+    implicit move assignment that later competed with its declared
+    operator= (Value &&) (`Out = nullptr` was ambiguous, JSON.cpp:424) }
+  open := CpClassIsOpen(d) or
+          (((CtDFlags[d] and cdfDefined) = 0) and ((CtDFlags[d] and cdfInstantiated) = 0));
+  if not open then
+    for i := 0 to CxrImpN - 1 do
+      if CxrImpKey[i] = d * 8 + k then begin Result := CxrImpDecl[i]; Exit; end;
   CxrDeclared(d, declared);
   deleted := False;
   case k of
@@ -644,12 +652,13 @@ begin
     CtDAccess[f] := ctaPublic;
     if deleted then CtDFlags[f] := CtDFlags[f] or cdfDeleted;
   end;
+  Result := f;
+  if open then Exit;
   if CxrImpN >= Length(CxrImpKey) then begin
     SetLength(CxrImpKey, CxrImpN * 2 + 16); SetLength(CxrImpDecl, CxrImpN * 2 + 16);
   end;
   CxrImpKey[CxrImpN] := d * 8 + k; CxrImpDecl[CxrImpN] := f;
   CxrImpN := CxrImpN + 1;
-  Result := f;
 end;
 
 { declval<A>(): an lvalue for an lvalue reference, else an xvalue }

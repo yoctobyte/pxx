@@ -3571,6 +3571,30 @@ begin
   end;
   CtNCat[n] := ccPrvalue;
   if CxsIsVoid(tb) or CxsIsVoid(tc) then begin CtNType[n] := CtTBuiltin[ctbVoid]; Exit; end;
+  { a class operand against an array, before the array decays: the
+    literal reaches a constructor taking `const char (&)[N]` (llvm's
+    `ErrorMessage.empty () ? "invalid JSON contents" : ErrorMessage` with
+    a StringLiteral is a StringLiteral; as a char * it was the
+    StringLiteral cast to char *, refused by C, JSON.cpp:231) }
+  if (CxsIsClassT(CtUnqual(CtNonRef(tb))) and (CtTKind[CtUnqual(CtNonRef(tc))] = ctkArray)) or
+     (CxsIsClassT(CtUnqual(CtNonRef(tc))) and (CtTKind[CtUnqual(CtNonRef(tb))] = ctkArray)) then
+  begin
+    tb := CtUnqual(CtNonRef(tb));
+    tc := CtUnqual(CtNonRef(tc));
+    CxoIcs(CtNType[b], CtNCat[b], b, tc, True, sbc);
+    CxoIcs(CtNType[c], CtNCat[c], c, tb, True, scb);
+    okBC := (sbc.Kind <> cxcNone) and not sbc.Ambiguous;
+    okCB := (scb.Kind <> cxcNone) and not scb.Ambiguous;
+    if okBC and not okCB and CxsIsClassT(tc) then t := tc
+    else if okCB and not okBC and CxsIsClassT(tb) then t := tb
+    else t := -1;
+    if t >= 0 then begin
+      CxsConvert(b, t);
+      CxsConvert(c, t);
+      CtNType[n] := t;
+      Exit;
+    end;
+  end;
   CxsDecay(b);
   CxsDecay(c);
   tb := CtUnqual(CtNType[b]);
