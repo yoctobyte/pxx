@@ -19,6 +19,7 @@
 #include <sys/resource.h>  /* nice() is getpriority + setpriority */
 #include <sys/stat.h>      /* get_current_dir_name compares $PWD with . */
 #include <stdarg.h>
+#include <time.h>       /* sleep and usleep are nanosleep */
 
 extern int __pxx_open(const char *path, int flags, int mode);
 extern long long __pxx_read(int fd, void *buf, long long n);
@@ -44,7 +45,6 @@ extern int __pxx_getgid(void);
 extern int __pxx_getegid(void);
 extern int __pxx_getppid(void);
 extern int __pxx_pipe2(int *fds, int flags);
-extern int __pxx_nanosleep(long long sec, long long nsec);
 extern int __pxx_symlink(const char *target, const char *linkpath);
 extern int __pxx_link(const char *oldpath, const char *newpath);
 extern int __pxx_dup2(int oldFd, int newFd);
@@ -746,18 +746,23 @@ int getppid(void) { return __pxx_getppid(); }
 int pipe(int fds[2]) { return sysret(__pxx_pipe2(fds, 0)); }
 int pipe2(int fds[2], int flags) { return sysret(__pxx_pipe2(fds, flags)); }
 
-/* sleep/usleep over nanosleep, which crtl already had. sleep() returns the
-   number of seconds LEFT if interrupted, which is 0 on a completed sleep — not
-   a status code, so returning 0 unconditionally would be wrong only for the
-   interrupted case the PAL does not surface. Documented rather than faked. */
+/* sleep(3) and usleep(3) over nanosleep, with glibc's results when a signal
+   interrupts them: sleep returns the whole seconds left unslept (truncated, as glibc),
+   usleep -1 with errno = EINTR. Both returned 0 before, as if the whole time
+   had passed, because the PAL's sleep did not surface the interruption. */
 unsigned int sleep(unsigned int seconds) {
-  __pxx_nanosleep((long long)seconds, 0);
-  return 0;
+  struct timespec ts, rem;
+  ts.tv_sec = (time_t)seconds; ts.tv_nsec = 0;
+  rem.tv_sec = 0; rem.tv_nsec = 0;
+  if (nanosleep(&ts, &rem) == 0) return 0;
+  return (unsigned int)rem.tv_sec;
 }
 
 int usleep(unsigned int usec) {
-  __pxx_nanosleep((long long)(usec / 1000000u), (long long)(usec % 1000000u) * 1000LL);
-  return 0;
+  struct timespec ts;
+  ts.tv_sec = (time_t)(usec / 1000000u);
+  ts.tv_nsec = (long)(usec % 1000000u) * 1000L;
+  return nanosleep(&ts, 0);
 }
 
 /* Linux is 4096 everywhere pxx targets. sysconf(_SC_PAGESIZE) is the portable

@@ -32,13 +32,38 @@ extern int __pxx_utimensat(int dirfd, const char *path,
                            long long aSec, long long aNsec,
                            long long mSec, long long mNsec, int flags);
 
-/* nanosleep: suspend for req->tv_sec + req->tv_nsec. `rem` (unslept remainder on
-   signal) is zeroed — the PAL bridge does not surface EINTR partial sleeps, which
-   sqlite's busy-wait retry does not depend on. */
+/* nanosleep(2): POSIX's -1 with errno on failure, and the unslept remainder in
+   `rem` when a signal interrupts the sleep.
+
+   It used to return the PAL's raw result (-4, not -1 with errno = EINTR) and
+   zero `rem`. That broke every caller that retries on EINTR: the pxx-built
+   rump kernel's rumpuser_clock_sleep loops `while (rv == -1 && errno ==
+   EINTR)`, so a sleep interrupted by crtl's own setxid broadcast (pthread.c,
+   CRTL_SETXID_SIG, sent to every thread when rumpnic calls setuid) stopped
+   with rv = -4, and kpause's KASSERT (rv == 0) panicked the rump kernel at
+   every start (Rainyday on real hardware, ford: no network).
+
+   Linux calls the kernel directly, so the kernel fills `rem`. crtl's struct
+   timespec is two longs, the kernel's on 64-bit targets and its
+   old_timespec32 on i386 and arm, whose nanosleep takes that one. riscv32 has
+   no nanosleep (only the time64 calls); it and the other targets keep the PAL's call:
+   its negative result is turned into -1/errno, the remainder unknown (zero). */
+#if defined(__linux__) && (defined(__x86_64__) || defined(__aarch64__) || \
+    defined(__i386__) || defined(__arm__))
+#include <sys/syscall.h>
+#include <unistd.h>
+#define CRTL_NANOSLEEP_SYSCALL 1
+#endif
+
 int nanosleep(const struct timespec *req, struct timespec *rem) {
+#ifdef CRTL_NANOSLEEP_SYSCALL
+  return (int)syscall(SYS_nanosleep, (long)req, (long)rem);
+#else
   int r = __pxx_nanosleep((long long)req->tv_sec, (long long)req->tv_nsec);
   if (rem) { rem->tv_sec = 0; rem->tv_nsec = 0; }
+  if (r < 0) { errno = -r; return -1; }
   return r;
+#endif
 }
 
 /* Defined under the __crtl_ name — see the note in include/time.h. */
@@ -657,14 +682,14 @@ int clock_nanosleep(clockid_t clk, int flags, const struct timespec *req, struct
   if (req->tv_nsec < 0 || req->tv_nsec >= 1000000000L) return EINVAL;
   if (!(flags & TIMER_ABSTIME)) {
     if (clock_gettime(clk, &now) != 0) return EINVAL;
-    return nanosleep(req, rem) == 0 ? 0 : EINTR;
+    return nanosleep(req, rem) == 0 ? 0 : errno;
   }
   if (clock_gettime(clk, &now) != 0) return EINVAL;
   d.tv_sec = req->tv_sec - now.tv_sec;
   d.tv_nsec = req->tv_nsec - now.tv_nsec;
   if (d.tv_nsec < 0) { d.tv_nsec += 1000000000L; d.tv_sec--; }
   if (d.tv_sec < 0) return 0;
-  return nanosleep(&d, 0) == 0 ? 0 : EINTR;
+  return nanosleep(&d, 0) == 0 ? 0 : errno;
 }
 
 /* ---- asctime / ctime / timegm ------------------------------------------- */

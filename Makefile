@@ -20509,6 +20509,25 @@ test-core: $(COMPILER)
 	./$(COMPILER) --threadsafe test/c_crtl_strftime_zone_and_pthread_kill.c $(TESTTMP)/cstrfz > /dev/null
 	gcc -pthread -o $(TESTTMP)/cstrfz_gcc test/c_crtl_strftime_zone_and_pthread_kill.c
 	tools/expect_same.sh cstrfz "$$($(TESTTMP)/cstrfz)" "$$($(TESTTMP)/cstrfz_gcc)"
+	# nanosleep interrupted by a signal: -1/EINTR and the remainder; sleep's
+	# seconds left, usleep's EINTR; a sleeper retrying on EINTR through crtl's
+	# setxid broadcast (the pxx-built rump kernel's kpause). gcc is the oracle,
+	# run here; i386, aarch64 and arm32 against it under qemu-user.
+	./$(COMPILER) --threadsafe test/c_crtl_nanosleep_interrupted_sets_errno_and_remainder.c $(TESTTMP)/cnsleep > /dev/null
+	gcc -pthread -o $(TESTTMP)/cnsleep_gcc test/c_crtl_nanosleep_interrupted_sets_errno_and_remainder.c
+	tools/expect_same.sh cnsleep "$$($(TESTTMP)/cnsleep)" "$$($(TESTTMP)/cnsleep_gcc)"
+	@if command -v qemu-i386 >/dev/null 2>&1; then \
+	  ./$(COMPILER) --target=i386 --threadsafe test/c_crtl_nanosleep_interrupted_sets_errno_and_remainder.c $(TESTTMP)/cnsleep_i386 > /dev/null && \
+	  tools/expect_same.sh cnsleep_i386 "$$(qemu-i386 $(TESTTMP)/cnsleep_i386)" "$$($(TESTTMP)/cnsleep_gcc)"; \
+	else echo "=== cnsleep: qemu-i386 absent, i386 NOT verified ==="; fi
+	@if command -v qemu-aarch64 >/dev/null 2>&1; then \
+	  ./$(COMPILER) --target=aarch64 --threadsafe test/c_crtl_nanosleep_interrupted_sets_errno_and_remainder.c $(TESTTMP)/cnsleep_aarch64 > /dev/null && \
+	  tools/expect_same.sh cnsleep_aarch64 "$$(qemu-aarch64 $(TESTTMP)/cnsleep_aarch64)" "$$($(TESTTMP)/cnsleep_gcc)"; \
+	else echo "=== cnsleep: qemu-aarch64 absent, aarch64 NOT verified ==="; fi
+	@if command -v qemu-arm >/dev/null 2>&1; then \
+	  ./$(COMPILER) --target=arm32 --threadsafe test/c_crtl_nanosleep_interrupted_sets_errno_and_remainder.c $(TESTTMP)/cnsleep_arm32 > /dev/null && \
+	  tools/expect_same.sh cnsleep_arm32 "$$(qemu-arm $(TESTTMP)/cnsleep_arm32)" "$$($(TESTTMP)/cnsleep_gcc)"; \
+	else echo "=== cnsleep: qemu-arm absent, arm32 NOT verified ==="; fi
 	# A 2-D array of function pointers (Nilix irq.c), both spellings, both scopes.
 	./$(COMPILER) test/c_two_dimensional_function_pointer_array.c $(TESTTMP)/c2dfp > /dev/null
 	tools/expect_same.sh c2dfp "$$($(TESTTMP)/c2dfp)" "$$(cat test/c_two_dimensional_function_pointer_array.expected)"
