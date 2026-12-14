@@ -522,9 +522,13 @@ begin
     if ((c >= '0') and (c <= '9')) or ((c = '.') and (i < n) and (CxSrc[i + 1] >= '0') and (CxSrc[i + 1] <= '9')) then
     begin
       Inc(i);
+      { a digit separator between two digits or letters of the number
+        (`1'500ms`, `0xFF'FF`: [lex.ppnumber]); it was read as the start
+        of a character literal }
       while (i <= n) and (CxIsIdChar(CxSrc[i]) or (CxSrc[i] = '.') or
             (((CxSrc[i] = '+') or (CxSrc[i] = '-')) and
-             ((CxSrc[i - 1] = 'e') or (CxSrc[i - 1] = 'E') or (CxSrc[i - 1] = 'p') or (CxSrc[i - 1] = 'P')))) do
+             ((CxSrc[i - 1] = 'e') or (CxSrc[i - 1] = 'E') or (CxSrc[i - 1] = 'p') or (CxSrc[i - 1] = 'P'))) or
+            ((CxSrc[i] = '''') and (i < n) and CxIsIdChar(CxSrc[i - 1]) and CxIsIdChar(CxSrc[i + 1]))) do
         Inc(i);
       CxAddTok(CXK_NUM, Copy(CxSrc, st, i - st), line, fi, st, i - 1);
       Continue;

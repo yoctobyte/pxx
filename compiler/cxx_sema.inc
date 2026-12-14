@@ -2570,6 +2570,12 @@ begin
              CxsDerivesFrom(CtTDecl[CtUnqual(CtNType[c])], cls, 0))) then
     begin
       CpP := tok;
+      { under a SFINAE probe the substitution's failure: libstdc++'s
+        variant _Build_FUN asks `_Arr<_Ti>{{std::declval<_Tp> ()}}` of every
+        alternative, and llvm's LockFileManager variant<OwnerUnknown,
+        OwnedByUs, OwnedByAnother> stopped at "no constructor of OwnedByUs
+        takes OwnerUnknown" }
+      if CxtProbe > 0 then begin CxtProbeFailed := True; Result := n; Exit; end;
       if CtDInner[cls] < 0 then
         CpError('`' + CtDName[cls] + '` is incomplete: no constructor takes ' + CtTypeStr(CtNType[c]))
       else
@@ -2581,6 +2587,7 @@ begin
   else if CtListLen(args) > 1 then
   begin
     CpP := tok;
+    if CxtProbe > 0 then begin CxtProbeFailed := True; Result := n; Exit; end;
     CpError('no constructor of `' + CtDName[cls] + '` takes ' + CtIntS(CtListLen(args)) + ' arguments');
   end;
   Result := n;

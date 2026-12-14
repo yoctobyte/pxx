@@ -32,6 +32,55 @@ begin
   else Result := -1;
 end;
 
+{ a numeric literal with a ud-suffix ([lex.ext]): s split into the
+  literal (body) and its suffix (suf), and whether it is a floating one.
+  False when s is a plain literal (no suffix, or only u/l/ll/f/... ) }
+function CpNumUdl(const s: AnsiString; var body, suf: AnsiString; var isFl: Boolean): Boolean;
+var i, n: Integer; hex: Boolean; r: AnsiString;
+begin
+  Result := False;
+  n := Length(s);
+  isFl := False;
+  hex := (n > 1) and (s[1] = '0') and ((s[2] = 'x') or (s[2] = 'X') or (s[2] = 'b') or (s[2] = 'B'));
+  i := 1;
+  if hex then begin
+    i := 3;
+    while (i <= n) and ((s[i] in ['0'..'9', 'a'..'f', 'A'..'F', '''']) or (s[i] = '.')) do begin
+      if s[i] = '.' then isFl := True;
+      Inc(i);
+    end;
+    if (i <= n) and ((s[i] = 'p') or (s[i] = 'P')) then begin
+      isFl := True; Inc(i);
+      if (i <= n) and ((s[i] = '+') or (s[i] = '-')) then Inc(i);
+      while (i <= n) and (s[i] in ['0'..'9']) do Inc(i);
+    end;
+  end else begin
+    while (i <= n) and ((s[i] in ['0'..'9', '''']) or (s[i] = '.')) do begin
+      if s[i] = '.' then isFl := True;
+      Inc(i);
+    end;
+    if (i < n) and ((s[i] = 'e') or (s[i] = 'E')) and
+       ((s[i + 1] in ['0'..'9']) or ((i + 1 < n) and ((s[i + 1] = '+') or (s[i + 1] = '-')) and (s[i + 2] in ['0'..'9']))) then begin
+      isFl := True; Inc(i);
+      if (s[i] = '+') or (s[i] = '-') then Inc(i);
+      while (i <= n) and (s[i] in ['0'..'9']) do Inc(i);
+    end;
+  end;
+  r := Copy(s, i, n - i + 1);
+  if r = '' then Exit;
+  { the literal's own suffixes }
+  if isFl then begin
+    if (r = 'f') or (r = 'F') or (r = 'l') or (r = 'L') then Exit;
+    if (Length(r) > 1) and ((r[1] = 'f') or (r[1] = 'F')) and (r[2] in ['0'..'9']) then Exit;   { f16, f32 }
+  end else
+    if (Length(r) <= 3) and (r[1] in ['u', 'U', 'l', 'L', 'z', 'Z']) and
+       (r[Length(r)] in ['u', 'U', 'l', 'L', 'z', 'Z']) then Exit;
+  if not ((r[1] = '_') or (r[1] in ['a'..'z', 'A'..'Z'])) then Exit;
+  body := Copy(s, 1, i - 1);
+  suf := r;
+  Result := True;
+end;
+
 function CpIntLit(const s: AnsiString; tok: Integer): Integer;
 var i, base, dv, nL: Integer; v: QWord; isU, isFloat: Boolean; digits: AnsiString;
 begin
@@ -46,7 +95,10 @@ begin
   if isFloat then
   begin
     Result := CtNode(cnkFloatLit, tok);
-    CtNStr[Result] := s;
+    { without digit separators: the C it becomes has none }
+    digits := '';
+    for i := 1 to Length(s) do if s[i] <> '''' then digits := digits + s[i];
+    CtNStr[Result] := digits;
     i := Length(s);
     if (s[i] = 'f') or (s[i] = 'F') then CtNType[Result] := CtTBuiltin[ctbFloat]
     else if (s[i] = 'l') or (s[i] = 'L') then CtNType[Result] := CtTBuiltin[ctbLDouble]
@@ -512,11 +564,53 @@ begin
 end;
 
 function CpParsePrimary: Integer;
-var s: AnsiString; n, t, save, k, last: Integer; isFold: Boolean;
+var s, body, suf: AnsiString; n, t, save, k, last, d, cooked, tmplOp: Integer; isFold, isFl: Boolean;
+    chars: array of Integer;
 begin
   s := CpTok;
   case CpKind of
-    CXK_NUM: begin Result := CpIntLit(s, CpP); CpNext; Exit; end;
+    CXK_NUM: begin
+      { a user-defined numeric literal ([lex.ext]/3,4): `10ms` is
+        operator""ms (10ULL) when a literal operator taking unsigned long
+        long (long double, for a floating literal) is visible, else the
+        literal operator template's operator""ms<'1', '0'> () (libstdc++'s
+        chrono_literals; it was read as the plain int 10, and llvm's
+        ExponentialBackoff (MaxSeconds, 10ms, 500ms) had no viable
+        constructor) }
+      if CpNumUdl(s, body, suf, isFl) then begin
+        k := CpLookup('operator""' + suf);
+        cooked := -1; tmplOp := -1;
+        d := k;
+        while d >= 0 do begin
+          if (CtDKind[d] = cdkFunc) and (CtDType[d] >= 0) and (CtListLen(CtTList[CtDType[d]]) = 1) and
+             (((not isFl) and (CtUnqual(CtListAt(CtTList[CtDType[d]], 0)) = CtTBuiltin[ctbULLong])) or
+              (isFl and (CtUnqual(CtListAt(CtTList[CtDType[d]], 0)) = CtTBuiltin[ctbLDouble]))) then cooked := d;
+          if CtDKind[d] = cdkTemplate then tmplOp := d;
+          d := CtDShadow[d];
+        end;
+        k := CtNode(cnkName, CpP);
+        CtNQual[k] := -1;
+        CtNStr[k] := 'operator""' + suf;
+        n := CtNode(cnkCall, CpP);
+        CtNA[n] := k;
+        last := -1;
+        if (cooked < 0) and (tmplOp >= 0) then begin
+          SetLength(chars, Length(body));
+          for t := 1 to Length(body) do begin
+            if body[t] = '''' then save := CpCharLit('''\''''', CpP)
+            else save := CpCharLit('''' + body[t] + '''', CpP);
+            chars[t - 1] := CtArg(2, -1, save, -1, Ord(body[t]));
+          end;
+          CtNTArgs[k] := CtListFrom(chars, Length(body));
+        end
+        else if isFl then CtAddKid(n, CpIntLit(body + 'L', CpP), last)
+        else CtAddKid(n, CpIntLit(body + 'ULL', CpP), last);
+        Result := n;
+        CpNext;
+        Exit;
+      end;
+      Result := CpIntLit(s, CpP); CpNext; Exit;
+    end;
     CXK_CHR: begin Result := CpCharLit(s, CpP); CpNext; Exit; end;
     CXK_STR:
       begin
@@ -525,7 +619,8 @@ begin
           (cmake's cm::static_string_view). The suffix touches the
           literal; a separate identifier would not parse anyway }
         if (CpKind = CXK_IDENT) and (CpP > 0) and (CxTokKind[CpP - 1] = CXK_STR) and
-           (CxTokOff[CpP] = CxTokEnd[CpP - 1] + 1) and (Copy(CpTok, 1, 1) = '_') then
+           (CxTokOff[CpP] = CxTokEnd[CpP - 1] + 1) and
+           ((Copy(CpTok, 1, 1) = '_') or (CpTok = 's') or (CpTok = 'sv')) then   { std::string_literals, string_view_literals }
         begin
           k := CtNode(cnkName, CpP);
           CtNQual[k] := -1;
