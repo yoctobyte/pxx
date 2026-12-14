@@ -2783,6 +2783,12 @@ begin
     k := CtNKid[n];
     while (k >= 0) and (CtNNext[k] >= 0) do k := CtNNext[k];
     Result := CxgLocalName(CtNDecl[k]);
+    { a reference (`if (T *&r = map.get_or_insert (k))`) is a pointer in
+      C: the condition is the object it names, not its address, which is
+      never null. gcc's deduction_guides_for took a fresh cache slot as
+      filled and read through its null pointer; cc1plus crashed on class
+      template argument deduction }
+    if (CtDType[CtNDecl[k]] >= 0) and CtIsRef(CtDType[CtNDecl[k]]) then Result := '(*' + Result + ')';
     Exit;
   end;
   { the condition is a full-expression: its temporaries die before the
