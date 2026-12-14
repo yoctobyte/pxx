@@ -1004,6 +1004,24 @@ begin
   end;
 end;
 
+{ is using-declaration u in class c an inheriting-constructor declaration }
+function CxoUsingIsInheritedCtor(c, u: Integer): Boolean;
+var i, b: Integer;
+begin
+  Result := True;
+  if (CtDFlags[u] and cdfCtor) <> 0 then Exit;
+  if CtDBases[c] >= 0 then
+    for i := 0 to CtListLen(CtDBases[c]) - 1 do begin
+      b := CxoClassOf(CtBType[CtListAt(CtDBases[c], i)]);
+      if (b >= 0) and (CtDName[b] = CtDName[u]) then Exit;
+      { a base that is still a template-id: its template's name }
+      if (b < 0) and (CtBType[CtListAt(CtDBases[c], i)] >= 0) and (CtTKind[CtUnqual(CtBType[CtListAt(CtDBases[c], i)])] = ctkSpecial) and
+         (CtTDecl[CtUnqual(CtBType[CtListAt(CtDBases[c], i)])] >= 0) and
+         (CtDName[CtTDecl[CtUnqual(CtBType[CtListAt(CtDBases[c], i)])]] = CtDName[u]) then Exit;
+    end;
+  Result := False;
+end;
+
 { can braced list n initialize class c through one of its constructors?
   Only a list no constructor can take is refused: c's own constructors
   (not templates, not taking an initializer_list, none inherited) are
@@ -1013,7 +1031,7 @@ end;
   insert(node_type&&): node_type's (pointer, allocator) constructor was
   taken to fit {1, 2}. }
 function CxoListFitsCtor(n, c: Integer): Boolean;
-var d, k, cnt, np, i, pt, any, c0, e, l, j, sp: Integer; ok, pf: Boolean; tmp: TCxoIcs; sWhy: AnsiString;
+var d, k, cnt, np, i, pt, any, c0, e, l, j, sp: Integer; ok, pf, hasPack: Boolean; tmp: TCxoIcs; sWhy: AnsiString;
 begin
   Result := True;
   if (c < 0) or (CtDInner[c] < 0) then Exit;
@@ -1048,7 +1066,13 @@ begin
   d := CtSFirst[CtDInner[c]];
   while d >= 0 do
   begin
-    if CtDKind[d] = cdkUsing then Exit;
+    { inherited constructors (`using B::B;`, flagged, or named after a
+      base as CxsInheritedCtors finds them): not checked here. Another
+      using-declaration is no constructor: std::optional's
+      `using _Base::_M_get;` made any braced list construct an optional,
+      so `opt = { "PATH", dir }` chose operator= (optional &&) and then had
+      no optional to build (cmake.cxx:1562) }
+    if (CtDKind[d] = cdkUsing) and CxoUsingIsInheritedCtor(c, d) then Exit;
     if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) then
     begin
       { a constructor template, through an instance's member template too
@@ -1065,9 +1089,16 @@ begin
         if CtDType[k] < 0 then Exit;
         if (CtTFlags[CtDType[k]] and ctfVariadic) <> 0 then Exit;
         np := CtListLen(CxoParams(k));
+        { a parameter pack takes any count, but the elements must still
+          deduce and convert: std::optional's
+          optional (in_place_t, _Args &&...) took { "PATH", dir }, so
+          `opt = { "PATH", dir }` chose operator= (optional &&) over
+          operator= (_Up &&), _Up = T, and then had no optional to build
+          (cmake.cxx:1562) }
+        hasPack := False;
         for i := 0 to np - 1 do
-          if CtTKind[CtUnqual(CtNonRef(CtListAt(CxoParams(k), i)))] = ctkPack then Exit;
-        if (cnt <= np) and (cnt >= CxoRequired(k)) then begin
+          if CtTKind[CtUnqual(CtNonRef(CtListAt(CxoParams(k), i)))] = ctkPack then hasPack := True;
+        if hasPack or ((cnt <= np) and (cnt >= CxoRequired(k))) then begin
           { the arity fits: so must deduction from the elements, the
             template's defaults included (std::string's
             basic_string (_InputIterator, _InputIterator) with its

@@ -1,6 +1,6 @@
 ---
 title: "C++17: checking every vector constructor against a braced list breaks a later ptr_traits instantiation"
-status: open
+status: done
 owner: claude-dupwt
 created: 2026-12-14
 area: cxx17-frontend
@@ -63,3 +63,33 @@ CxoListFitsCtor, and the CxtMatchSpec0 barrier) is in
 ~/pxx-dupwt-helpers/wip/optional-using-narrowing-parked.diff.
 Repros: `std::optional<CV> o; o = { "X", "y" };` (CV an aggregate of two
 strings), plus this test.
+
+# Fixed 2026-12-14 (claude-dupwt)
+
+The cause was a read through a freed array, not the template contexts. In
+CxtDeduceArgs, `CtAVal[CxtFoldArg(pa)] <> CtAVal[CxtFoldArg(aa)]` reads the
+left element through CtAVal, and the right CxtFoldArg can make an argument.
+When CtArg grows CtAVal, the left side reads the old, freed array. Both FPC
+and pascal26 load the array before the second call (a standalone Pascal
+check crashes under FPC with runtime error 216). So the `false` of
+__ptr_traits_ptr_to<_Tp *, _Tp, false> compared garbage, depending on how
+many arguments the unit had made so far. That is why it showed only in some
+units, and why the ctxN=2 traces were a red herring. Each side is now folded
+into a local first. No other line has the two-call pattern (checked by
+grep).
+
+With that fixed, the narrowing landed with it:
+
+- CxoListFitsCtor leaves out a using-declaration that is not an inheriting
+  constructor (CxoUsingIsInheritedCtor: cdfCtor, or named after a base).
+- It probes constructor templates with a parameter pack instead of
+  accepting them unchecked.
+
+Together these fix `opt = { "PATH", dir }` (cmake.cxx:1562).
+
+Tests:
+
+- test/cpp17/optional_assigned_from_a_braced_list_builds_the_value.cpp
+  (g++ `5 X y`);
+- test/cpp17/new_braced_init_calls_the_constructor_directly.cpp, which the
+  narrowing alone broke, passes again.

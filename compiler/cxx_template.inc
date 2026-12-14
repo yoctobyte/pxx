@@ -1542,7 +1542,7 @@ function CxtSameTypeLoose(a, b, depth: Integer): Boolean; forward;
 function CxtTypeKeyS(t: Integer): AnsiString; forward;
 
 function CxtDeduceArgs(pl, al: Integer): Boolean;
-var i, j, pa, aa, k, pt, rest: Integer;
+var i, j, pa, aa, k, pt, rest, fp, fa: Integer;
 begin
   Result := False;
   al := CxtFlatArgs(al);
@@ -1627,7 +1627,19 @@ begin
         and the spec never matched; a partial specialization's
         back-substitution checks it once the rest is deduced }
       else if not CxtIsEntityArg(pa) and (CtANode[CxtFoldArg(pa)] >= 0) and not CxtLiteralNode(CtANode[CxtFoldArg(pa)]) then
-      else if CtAVal[CxtFoldArg(pa)] <> CtAVal[CxtFoldArg(aa)] then Exit;
+      else begin
+        { each folded before either is read: CxtFoldArg may make an
+          argument, and CtArg growing CtAVal between the two reads left the
+          first through the freed array (both FPC and pascal26 load the
+          array before the second call). Garbage there failed the `false`
+          of __ptr_traits_ptr_to<_Tp *, _Tp, false> depending on how many
+          arguments a unit had made, so pointer_to of char * came from the
+          primary: "a dependent name outside a template instantiation" at
+          ptr_traits.h:113 }
+        fp := CxtFoldArg(pa);
+        fa := CxtFoldArg(aa);
+        if CtAVal[fp] <> CtAVal[fa] then Exit;
+      end;
     end else if (CtAKind[pa] = 3) and (CtAKind[aa] = 3) then begin
       { a template template parameter binds the template A names
         (`template<template<class...> class Op> struct q<void, Op>`;
