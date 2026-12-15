@@ -719,6 +719,9 @@ begin
         t := CpParseTypeName;
         n := CtNode(cnkCast, CpP);
         CtNIVal[n] := 5; CtNType[n] := t;
+        { the braced list is the cast's first kid: a stale `last` chained
+          it after some other node, and ::T{a, b} was T{} }
+        last := -1;
         if CpIs('{') then CtAddKid(n, CpParseBraced, last)
         else begin CpExpect('('); CtNOp[n] := '('; last := -1; CpParseArgs(n, ')'); end;
         Result := n;
