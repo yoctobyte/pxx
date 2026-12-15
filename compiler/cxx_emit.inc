@@ -2314,8 +2314,27 @@ begin
   Result := Result + ', ' + p + ')';
 end;
 
+{ the slot of cls's deleting destructor in its primary vtable when that
+  destructor is implicit and virtual because a base's is, or -1 }
+function CxgImplDtorSlot(cls: Integer): Integer;
+var x, sym: AnsiString; i, stop: Integer;
+begin
+  Result := -1;
+  if not CxbBaseVirtualDtor(cls) then Exit;
+  x := Copy(CxbVtableSymbol(cls), 5, MaxInt);
+  if x = '' then Exit;
+  if x[1] = 'N' then sym := '_Z' + Copy(x, 1, Length(x) - 1) + 'D0Ev'
+  else sym := '_ZN' + x + 'D0Ev';
+  if not CxbVtable(cls) then Exit;
+  stop := CxbVtN;
+  for i := 1 to CxbVtAddrN - 1 do
+    if (CxbVtAddr[i] > CxbVtAddr[0]) and (CxbVtAddr[i] < stop) then stop := CxbVtAddr[i];
+  for i := CxbVtAddr[0] to stop - 1 do
+    if CxbVt[i] = sym then begin Result := i - CxbVtAddr[0]; Exit; end;
+end;
+
 function CxgDeleteExpr(n: Integer): AnsiString;
-var t, cls, d: Integer; p: AnsiString;
+var t, cls, d, k: Integer; p: AnsiString;
 begin
   t := CtUnqual(CtNType[CtNA[n]]);
   cls := CxsClassOf(CtUnqual(CtTSub[t]));
@@ -2339,6 +2358,16 @@ begin
       { the deleting destructor through the vtable: slot of D0 }
       Result := '(' + p + ' = ' + CxgExpr(CtNA[n]) + ', ' + p + ' ? ((void (*)(void *))((*(void ***)' + p + ')[' +
                 CtIntS(CxgVirtSlot(d, '0')) + ']))(' + p + ') : (void)0)';
+      Exit;
+    end;
+    { an implicit destructor is virtual when a base's is ([class.dtor]/13),
+      a virtual base's too: the object may be bigger than cls and start
+      before it }
+    if d < 0 then k := CxgImplDtorSlot(cls) else k := -1;
+    if k >= 0 then
+    begin
+      Result := '(' + p + ' = ' + CxgExpr(CtNA[n]) + ', ' + p + ' ? ((void (*)(void *))((*(void ***)' + p + ')[' +
+                CtIntS(k) + ']))(' + p + ') : (void)0)';
       Exit;
     end;
     Result := '(' + p + ' = ' + CxgExpr(CtNA[n]) + ', ' + p + ' ? (' + CxgDtorCall(cls, p) + ', _ZdlPv(' + p + ')) : (void)0)';
@@ -3855,7 +3884,7 @@ end;
 { make the function a vtable names exist: a member (and its deleting
   destructor), an implicit destructor, or a this-adjusting thunk }
 procedure CxgVtFunction(cls: Integer; const sym: AnsiString);
-var d, c, k, adj, p, vc: Integer; variant, target, args, ret, athis: AnsiString; neg: Boolean;
+var d, c, k, adj, p, vc: Integer; variant, target, args, ret, athis: AnsiString; neg, sret: Boolean;
 begin
   if CxgProtoSeen('vtfn-' + sym) then Exit;
   d := CxgFindFn(cls, sym, variant, 0);
@@ -3935,6 +3964,10 @@ begin
       Exit;
     end;
     args := '(void *)' + athis;
+    { a class returned through the hidden pointer: the thunk's own cxret
+      is passed on, before this }
+    sret := not CtIsRef(CtTSub[CtDType[d]]) and CxgByRef(CtTSub[CtDType[d]]);
+    if sret then args := 'cxret, ' + args;
     if CtDInner[d] >= 0 then
     begin
       p := CtSFirst[CtDInner[d]];
@@ -3944,7 +3977,7 @@ begin
         p := CtDNextInScope[p];
       end;
     end;
-    if CxsIsVoid(CtTSub[CtDType[d]]) then ret := '  ' else ret := '  return ';
+    if sret or CxsIsVoid(CtTSub[CtDType[d]]) then ret := '  ' else ret := '  return ';
     AppendString(CxgProtos, 'static ' + CxgSignature(d, sym, False) + ';' + #10);
     AppendString(CxgFuncs, 'static ' + CxgSignature(d, sym, True) + #10 + '{' + #10 + ret +
                 CxgFnName(d, variant) + '(' + args + ');' + #10 + '}' + #10);
