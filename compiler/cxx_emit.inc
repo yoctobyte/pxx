@@ -61,6 +61,7 @@ var
   { full-expression temporaries with destructors: names and classes }
   CxgFT: array of AnsiString;
   CxgFTC: array of Integer;
+  CxgFTG: array of AnsiString;   { '' or the flag that says the temporary was made }
   CxgFTN: Integer = 0;
   { the node CxgLhs is emitting as an lvalue: a wide bit-field read gets a
     cast to its declared type, its store must not }
@@ -925,11 +926,44 @@ begin
     begin
       SetLength(CxgFT, CxgFTN * 2 + 16);
       SetLength(CxgFTC, CxgFTN * 2 + 16);
+      SetLength(CxgFTG, CxgFTN * 2 + 16);
     end;
     CxgFT[CxgFTN] := Result;
     CxgFTC[CxgFTN] := CtTDecl[CtUnqual(t)];
+    CxgFTG[CxgFTN] := '';
     Inc(CxgFTN);
   end;
+end;
+
+{ the destructor call of full-expression temporary i; one made in only
+  one arm of ?:, && or || runs only if that arm did ([class.temporary]/4
+  with [expr.cond]): its flag says so, and is cleared again for a loop's
+  next round. Unconditional, cmake's cmCTestBuildCommand
+  (`!Target.empty() ? Target : M->GetSafe("CTEST_BUILD_TARGET")`) freed
+  the std::string the true arm never built }
+function CxgFTDtor(i: Integer): AnsiString;
+begin
+  Result := CxgDtorCall(CxgFTC[i], '&' + CxgFT[i]);
+  if CxgFTG[i] <> '' then
+    Result := '(' + CxgFTG[i] + ' ? (' + Result + ', (void)(' + CxgFTG[i] + ' = 0)) : (void)0)';
+end;
+
+{ arm s made the temporaries since mark: flag each not flagged already (an
+  inner arm's flag implies this one ran) and set the flags as s runs }
+function CxgGuardArm(mark: Integer; const s: AnsiString): AnsiString;
+var i: Integer; g: AnsiString;
+begin
+  Result := s;
+  for i := CxgFTN - 1 downto mark do
+    if CxgFTG[i] = '' then
+    begin
+      g := 'tg' + CtIntS(CxgTempN);
+      Inc(CxgTempN);
+      AppendString(CxgTemps, '  int ' + g + ' = 0;' + #10);
+      CxgFTG[i] := g;
+      Result := g + ' = 1, ' + Result;
+    end;
+  if Result <> s then Result := '(' + Result + ')';
 end;
 
 { the node behind no-op casts to its own class type }
@@ -1169,7 +1203,7 @@ var i: Integer;
 begin
   Result := '';
   for i := CxgFTN - 1 downto mark do
-    Result := Result + ', ' + CxgDtorCall(CxgFTC[i], '&' + CxgFT[i]);
+    Result := Result + ', ' + CxgFTDtor(i);
   if CxgFTN > mark then CxgFTN := mark;
 end;
 
@@ -1275,9 +1309,11 @@ begin
     begin
       SetLength(CxgFT, CxgFTN * 2 + 16);
       SetLength(CxgFTC, CxgFTN * 2 + 16);
+      SetLength(CxgFTG, CxgFTN * 2 + 16);
     end;
     CxgFT[CxgFTN] := name + '[' + CtIntS(idx) + ']';
     CxgFTC[CxgFTN] := ec;
+    CxgFTG[CxgFTN] := '';
     Inc(CxgFTN);
     Inc(idx);
     k := CtNNext[k];
@@ -1648,7 +1684,7 @@ begin
 end;
 
 function CxgAddr(n: Integer): AnsiString;
-var tmp, s: AnsiString;
+var tmp, s: AnsiString; mk: Integer;
 begin
   { a folded constant bound to a reference: a temporary holding its value }
   if CxgFoldedConstMember(n, s) then
@@ -1686,7 +1722,11 @@ begin
   if (CtNKind[n] = cnkCond) and (CtNCat[n] <> ccPrvalue) then
   begin
     { an lvalue conditional: C has none, so the address of either arm }
-    Result := '(' + CxgExpr(CtNA[n]) + ' ? ' + CxgAddr(CtNB[n]) + ' : ' + CxgAddr(CtNC[n]) + ')';
+    Result := '(' + CxgExpr(CtNA[n]) + ' ? ';
+    mk := CxgFTN;
+    Result := Result + CxgGuardArm(mk, CxgAddr(CtNB[n])) + ' : ';
+    mk := CxgFTN;
+    Result := Result + CxgGuardArm(mk, CxgAddr(CtNC[n])) + ')';
     Exit;
   end;
   if (CtNKind[n] = cnkComma) and (CtNCat[n] <> ccPrvalue) then
@@ -2619,8 +2659,10 @@ begin
         if (CtNOp[n] = '+') or (CtNOp[n] = '-') then begin CxgNeedPointee(CtNA[n]); CxgNeedPointee(CtNB[n]); end;
         Result := '(' + CxgExpr(CtNA[n]) + ' ' + CtNOp[n] + ' ';
         k := CxgFTN;
-        Result := Result + CxgExpr(CtNB[n]) + ')';
-        if (CtNOp[n] = '&&') or (CtNOp[n] = '||') then CxgFTN := k;
+        if (CtNOp[n] = '&&') or (CtNOp[n] = '||') then
+          Result := Result + CxgGuardArm(k, CxgExpr(CtNB[n])) + ')'
+        else
+          Result := Result + CxgExpr(CtNB[n]) + ')';
       end;
     cnkAssign:
       begin
@@ -2657,8 +2699,9 @@ begin
       begin
         Result := '(' + CxgExpr(CtNA[n]) + ' ? ';
         k := CxgFTN;
-        Result := Result + CxgExpr(CtNB[n]) + ' : ' + CxgExpr(CtNC[n]) + ')';
-        CxgFTN := k;   { a branch's temporaries are not destroyed (yet): only one branch made them }
+        Result := Result + CxgGuardArm(k, CxgExpr(CtNB[n])) + ' : ';
+        k := CxgFTN;
+        Result := Result + CxgGuardArm(k, CxgExpr(CtNC[n])) + ')';
       end;
     cnkComma:
       { A < 0: a parenthesized expression kept as such }
@@ -2775,7 +2818,7 @@ procedure CxgFlushTemps(mark: Integer);
 var i: Integer;
 begin
   for i := CxgFTN - 1 downto mark do
-    CxgLine(CxgDtorCall(CxgFTC[i], '&' + CxgFT[i]) + ';');
+    CxgLine(CxgFTDtor(i) + ';');
   if CxgFTN > mark then CxgFTN := mark;
 end;
 
@@ -4342,7 +4385,7 @@ begin
     called it (cmake's vcall_diamond, an undeclared t0) }
   dt := '';
   for i := CxgFTN - 1 downto ftMark do
-    dt := dt + '  ' + CxgDtorCall(CxgFTC[i], '&' + CxgFT[i]) + ';' + #10;
+    dt := dt + '  ' + CxgFTDtor(i) + ';' + #10;
   if CxgFTN > ftMark then CxgFTN := ftMark;
   AppendString(CxgFuncs, 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'this, void **vtt)' + #10 + '{' + #10 +
               CxgTemps + pro + dt + '}' + #10);
@@ -4737,7 +4780,7 @@ begin
     dap::ExceptionInfoResponse, cmDebuggerExceptionManager.cxx) }
   dt := '';
   for i := CxgFTN - 1 downto ftMark do
-    dt := dt + '  ' + CxgDtorCall(CxgFTC[i], '&' + CxgFT[i]) + ';' + #10;
+    dt := dt + '  ' + CxgFTDtor(i) + ';' + #10;
   if CxgFTN > ftMark then CxgFTN := ftMark;
   AppendString(CxgFuncs, 'static void ' + nm + '(' + CxgClassPtrT(cls) + 'this)' + #10 + '{' + #10 +
               CxgTemps + pro + dt + '}' + #10);
