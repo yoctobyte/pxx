@@ -1364,11 +1364,32 @@ begin
             (CtDInner[d] >= 0) and (CtSParent[CtDInner[d]] = CtDInner[s]);
 end;
 
+{ d is declared in an unnamed namespace, so has internal linkage
+  ([basic.link]/4): every object's own. Exported, cmake's presets readers'
+  `namespace { auto const VariablesHelper = ...; }` in five files were one
+  variable under --allow-multiple-definition, built and destroyed five times. }
+function CxgInAnonNs(d: Integer): Boolean;
+var s: Integer;
+begin
+  Result := False;
+  s := CtDScope[d];
+  while s >= 0 do
+  begin
+    if (CtSKind[s] = cskNamespace) and (CtSOwner[s] >= 0) and (CtDKind[CtSOwner[s]] = cdkNamespace) and
+       ((CtDFlags[CtSOwner[s]] and cdfAnonymous) <> 0) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    s := CtSParent[s];
+  end;
+end;
+
 function CxgStorage(d: Integer): AnsiString;
 begin
   if (CtDFlags[d] and cdfExternInst) <> 0 then Result := 'extern '   { an extern template's member }
   else if ((CtDFlags[d] and cdfExplicitInst) <> 0) and (CtDBody[d] >= 0) then Result := ''   { exported }
-  else if CxgIsLocalLinkage(d) or CxgDefinedInClass(d) or CxsFriendDefinedInClass(d) then Result := 'static '
+  else if CxgIsLocalLinkage(d) or CxgDefinedInClass(d) or CxsFriendDefinedInClass(d) or CxgInAnonNs(d) then Result := 'static '
   { a template instance (`finalize<hash_map<...> >`, wi::fits_to_tree_p<...>,
     an out-of-line member of a class template instance): every object that
     uses it has its own, as an inline function does. Exported, it was
@@ -5248,6 +5269,7 @@ begin
   st := '';
   if ((CtDFlags[d] and cdfStatic) <> 0) and (CxsMemberScopeClass(d) < 0) then st := 'static ';
   if Copy(CtDName[d], 1, 1) = '[' then st := 'static ';   { a binding'''s whole object (CxgSym) }
+  if CxgInAnonNs(d) then st := 'static ';
   { a static data member initialized in its class (C++17: inline, or not a
     definition at all), or one of a class template instance: every object
     that uses it has its own, like the in-class member functions
