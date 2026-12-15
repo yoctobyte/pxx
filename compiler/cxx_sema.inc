@@ -5232,8 +5232,17 @@ begin
   save := CxsListStatic;
   sk := -1;
   if CtDScope[d] >= 0 then sk := CtSKind[CtDScope[d]];
-  { st 2/3 are member initializers: the member lives in its object }
-  CxsListStatic := (st < 2) and (CtDKind[d] <> cdkParam) and
+  { st 2/3 are member initializers (the member lives in its object) or a
+    variable's direct initialization; a variable of static storage keeps a
+    static backing array however it is initialized ([dcl.init.list]/6):
+    `static std::initializer_list<...> const keys{ ... };` in a function
+    kept a frame array, dangling from the second call (cmake's
+    cmQtAutoGenInitializer::GetQtVersion, all Qt5Autogen tests). Only
+    when the variable is that initializer_list: `static std::vector<A>
+    v{ A (1), A (2) };` passes its constructor a temporary list }
+  CxsListStatic := ((st < 2) or ((CtDKind[d] = cdkVar) and (CtDType[d] >= 0) and not CxsIsCtadPlaceholder(CtDType[d]) and
+                    (CxsInitListElem(CtUnqual(CxsResolveT(CtDType[d]))) >= 0))) and
+    (CtDKind[d] <> cdkParam) and
     (((CtDFlags[d] and cdfStatic) <> 0) or ((sk <> cskBlock) and (sk <> cskFunc)));
   sv := CxsListVar;
   CxsListVar := d;
