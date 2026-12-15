@@ -591,6 +591,27 @@ begin
       else r := CxaTyDependent(r, CtTName[t], -1);
     end;
     ctkSpecial: begin
+      { an alias template's specialization is what it denotes: jsoncpp's
+        Allocator<char>, `typename conditional<false, SecureAllocator<T>,
+        allocator<T>>::type`, mangled as N1J9AllocatorIcEE where g++ has
+        SaIcE, and cmake's ctest found no Json::Value::Members functions }
+      if (CtTList[t] >= 0) and (CxtAliasOf(CtTDecl[t]) >= 0) and not CxtDependent(t) and
+         not CxtArgsDependent(CtTList[t]) then
+      begin
+        sf := CxtSubstFailed;
+        CxtSubstFailed := False;
+        l := CxtSubstType(CtUnqual(t));
+        if not CxtSubstFailed and (l >= 0) and (l <> CtUnqual(t)) then begin
+          CxtSubstFailed := sf;
+          r := CxbType(l);
+          if CtTCv[t] <> 0 then r := CxaTyCV(r, CtTCv[t]);
+          CxbGrow;
+          CxbTypeMemo[t] := r;
+          Result := r;
+          Exit;
+        end;
+        CxtSubstFailed := sf;
+      end;
       { the call first: CxaNParent[CxbDeclName(..)] read the array's
         address before the call, which can grow (reallocate) it, so the
         parent came from freed memory: a garbage name, then a segfault
