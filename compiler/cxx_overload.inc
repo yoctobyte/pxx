@@ -744,6 +744,21 @@ begin
     if CxoRefRelated(target, f) and ((CtTCv[f] and not CtTCv[target]) <> 0) then Exit;
     CxoIcs(f, cat, n, CtUnqual(target), allowUser, s);
     if s.Kind = cxcNone then Exit;
+    { through a conversion function returning a reference, that result
+      binds the reference directly, user conversions not considered
+      ([dcl.init.ref]/5.4.1): an lvalue does not bind T&&, nor a const
+      one T&. Viable, basic_string (basic_string &&) took cmake's cmValue
+      (operator const std::string & () const) and emptied the string it
+      refers to (cmCPackGenerator.cxx `std::string tempInstallDirectory =
+      this->GetOption (...)`: "Problem creating temporary directory: /") }
+    if (s.Kind = cxcUser) and (s.UserDecl >= 0) and ((CtDFlags[s.UserDecl] and cdfConv) <> 0) and
+       (CtDType[s.UserDecl] >= 0) and CtIsRef(CtTSub[CtDType[s.UserDecl]]) and
+       ((isRval and (CtTKind[CtTSub[CtDType[s.UserDecl]]] = ctkLRef)) or
+        ((CxoCv(CtNonRef(CtTSub[CtDType[s.UserDecl]])) and not CxoCv(target)) <> 0)) then
+    begin
+      CxoIcsClear(s);
+      Exit;
+    end;
     s.RefBind := True; s.RefCv := CtTCv[target];
     s.RefRvalue := isRval;
     Exit;
