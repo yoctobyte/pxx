@@ -2938,8 +2938,38 @@ end;
   _Z4is_aI6irangeEbRK6vrange, and the instance, defined under the same
   name, called itself (cc1 on hello.c). Run once, before sema }
 procedure CxtRechainFuncSpecs;
-var d, tm, t2, c, prev, k: Integer;
+var d, tm, t2, c, prev, k, a: Integer; sf: Boolean; why: AnsiString;
 begin
+  { an explicit specialization that names no arguments (`template <> bool
+    get (int, bool *)` of `template <class T> T get (int, T *)`): its
+    arguments deduced from its type ([temp.expl.spec]/11), from the
+    template it was chained to or another of its name. Left without, both
+    specializations of cmake's cmGeneratorTarget_CompatibleInterface.cxx
+    were mangled as the primary, _Z3getiPT_, and the program crashed }
+  for d := 0 to CtDN - 1 do
+  begin
+    if (CtDKind[d] <> cdkFunc) or (CtDTArgs[d] >= 0) or (CtDType[d] < 0) or
+       ((CtDFlags[d] and (cdfInstantiated or cdfGuide)) <> 0) then Continue;
+    tm := CtDPattern[d];
+    if (tm < 0) or (CtDKind[tm] <> cdkTemplate) or (CtDScope[tm] < 0) or (CtDName[tm] = '') then Continue;
+    sf := CxtSubstFailed; why := CxtWhy;
+    t2 := tm;
+    k := 0;
+    a := -1;
+    while (t2 >= 0) and (k < 64) do
+    begin
+      if (CtDKind[t2] = cdkTemplate) and (CtDPattern[t2] >= 0) and (CtDKind[CtDPattern[t2]] = cdkFunc) then
+      begin
+        a := CxtDeduceFromType(t2, -1, CtDType[d]);
+        if a >= 0 then Break;
+      end;
+      if t2 = tm then t2 := CtLookupHere(CtDScope[tm], CtDName[tm]) else t2 := CtDShadow[t2];
+      if t2 = tm then t2 := CtDShadow[t2];
+      Inc(k);
+    end;
+    CxtSubstFailed := sf; CxtWhy := why;
+    if a >= 0 then CtDTArgs[d] := a;
+  end;
   for d := 0 to CtDN - 1 do
   begin
     if (CtDKind[d] <> cdkFunc) or (CtDTArgs[d] < 0) or (CtDType[d] < 0) or
