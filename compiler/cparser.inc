@@ -18040,6 +18040,15 @@ begin
     ElfTlsUsed := True;
     Exit;
   end;
+  { AN EXECUTABLE'S `extern __thread` THAT NO DECLARATION DEFINES (yet) names
+    another module's variable: libstdc++'s `__once_callable`, which
+    std::call_once stores through. A slot in pxx's own gs block was a
+    different object, so the store missed libstdc++'s and __once_proxy called
+    a null __once_call. Left an ordinary extern, CheckUndefinedExternData
+    refuses it by name, as it did before C++ thread_local reached the C
+    stage. A later definition in this unit comes back here and gets its slot.
+    bug-c-extern-thread-local-import-in-an-executable }
+  if (not EmitObjMode) and (idx < Length(SymObjDataExternOnly)) and SymObjDataExternOnly[idx] then Exit;
   if TryAssignThreadVarStorage(idx, '__thread', why, reason) then Exit;
 
   { THE ONE REASON THE PROGRAMMER CAN FIX IS THE ONE THAT STOPS. `why` already

@@ -2709,7 +2709,41 @@ begin
   Result := True;
 end;
 
-procedure CxgVarDecl(n: Integer);
+{ `thread_local` / `__thread` (cdfThreadLocal): the C declarations a
+  variable appended to CxgGlobals from `from` on get `__thread`, after their
+  `extern ` or `static `. It was dropped, so every thread shared one object,
+  and an extern reference to libstdc++'s `__once_callable` (std::call_once)
+  was a non-TLS one the link refused. A line inside a declaration's
+  initializer, or a `# 1` line marker, is left as it is. A dynamically
+  initialized one is still initialized once, for the main thread. }
+procedure CxgTlsMark(from: Integer);
+var tail, ln, outs: AnsiString; p, q: Integer; atStart: Boolean;
+begin
+  tail := Copy(CxgGlobals, from + 1, MaxInt);
+  outs := '';
+  atStart := True;
+  p := 1;
+  while p <= Length(tail) do
+  begin
+    q := p;
+    while (q <= Length(tail)) and (tail[q] <> #10) do Inc(q);
+    ln := Copy(tail, p, q - p);
+    if atStart and (ln <> '') and (ln[1] <> '#') then
+    begin
+      if (Copy(ln, 1, 7) = 'extern ') or (Copy(ln, 1, 7) = 'static ') then
+        ln := Copy(ln, 1, 7) + '__thread ' + Copy(ln, 8, MaxInt)
+      else
+        ln := '__thread ' + ln;
+    end;
+    atStart := (ln = '') or (ln[1] = '#') or (ln[Length(ln)] = ';');
+    outs := outs + ln;
+    if q <= Length(tail) then outs := outs + #10;
+    p := q + 1;
+  end;
+  CxgGlobals := Copy(CxgGlobals, 1, from) + outs;
+end;
+
+procedure CxgVarDeclBody(n: Integer);
 var d, t, i, cls, ec, e, sm: Integer; nm, st, pt, s, ea, dl, ps: AnsiString; cnt, k: Int64;
 begin
   d := CtNDecl[n];
@@ -2722,6 +2756,8 @@ begin
   CxgNeedType(t, not CtIsRef(t));
   st := '';
   if (CtDFlags[d] and cdfStatic) <> 0 then st := 'static ';
+  { a block-scope thread_local is static too ([basic.stc.thread]/1) }
+  if (CtDFlags[d] and cdfThreadLocal) <> 0 then st := 'static ';
   if (CtDFlags[d] and cdfExtern) <> 0 then
   begin
     CxgLine('extern ' + CxgDeclarator(t, CxgSym(d, '')) + ';');
@@ -2871,6 +2907,14 @@ begin
     CxgPushClean(d);
     if CxgEhEnabled then CxgEhRegister(d);
   end;
+end;
+
+procedure CxgVarDecl(n: Integer);
+var from: Integer;
+begin
+  from := Length(CxgGlobals);
+  CxgVarDeclBody(n);
+  if (CtNDecl[n] >= 0) and ((CtDFlags[CtNDecl[n]] and cdfThreadLocal) <> 0) then CxgTlsMark(from);
 end;
 
 procedure CxgBlockInner(n: Integer; const pre: AnsiString); forward;
@@ -5190,7 +5234,7 @@ begin
   Inc(CxgInitN);
 end;
 
-procedure CxgGlobal(d: Integer);
+procedure CxgGlobalDecl(d: Integer);
 var t, i, cls, ec: Integer; nm, st, saveBody, saveTemps, ini, ps: AnsiString; v, cnt: Int64;
 begin
   t := CtDType[d];
@@ -5361,6 +5405,14 @@ begin
     its own, inside its block }
   ini := CxgStaticDtor(t, '&' + nm, ps);
   if ini <> '' then CxgAddInit(CtDTok[d], '  ' + ini + #10);
+end;
+
+procedure CxgGlobal(d: Integer);
+var from: Integer;
+begin
+  from := Length(CxgGlobals);
+  CxgGlobalDecl(d);
+  if (CtDFlags[d] and cdfThreadLocal) <> 0 then CxgTlsMark(from);
 end;
 
 { C source for the analysed program }
