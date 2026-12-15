@@ -4293,7 +4293,7 @@ end;
 
 { the implicit base-object default constructor of a class with virtual bases }
 function CxgImplCtor2(cls: Integer): AnsiString;
-var pro, saveTemps, saveBody: AnsiString; saveN: Integer;
+var pro, saveTemps, saveBody, dt: AnsiString; saveN, i, ftMark: Integer;
 begin
   Result := 'cximpl_ctor2_' + CxgTag(cls);
   if CxgProtoSeen(Result) then Exit;
@@ -4302,9 +4302,17 @@ begin
   saveTemps := CxgTemps; saveBody := CxgBody; saveN := CxgTempN;
   CxgTemps := ''; CxgTempN := 0;
   CxgCtorMode := 2;
+  ftMark := CxgFTN;
   pro := CxgCtorPrologue(-cls - 2, -1);
+  { the member initializers' temporaries are this function's locals, as in
+    CxgImplCtor: destroyed here, not by the derived constructor that
+    called it (cmake's vcall_diamond, an undeclared t0) }
+  dt := '';
+  for i := CxgFTN - 1 downto ftMark do
+    dt := dt + '  ' + CxgDtorCall(CxgFTC[i], '&' + CxgFT[i]) + ';' + #10;
+  if CxgFTN > ftMark then CxgFTN := ftMark;
   AppendString(CxgFuncs, 'static void ' + Result + '(' + CxgClassPtrT(cls) + 'this, void **vtt)' + #10 + '{' + #10 +
-              CxgTemps + pro + '}' + #10);
+              CxgTemps + pro + dt + '}' + #10);
   CxgTemps := saveTemps; CxgBody := saveBody; CxgTempN := saveN;
 end;
 
