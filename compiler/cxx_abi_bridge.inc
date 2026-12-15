@@ -535,6 +535,68 @@ begin
   if (d >= 0) and (CtDKind[d] = cdkTValueParm) then Result := d;
 end;
 
+{ does template argument list l hold a pack or a pack expansion }
+function CxbHasPackArg(l: Integer): Boolean;
+var i, a: Integer;
+begin
+  Result := False;
+  for i := 0 to CtListLen(l) - 1 do begin
+    a := CtListAt(l, i);
+    if (CtAKind[a] = 4) or ((CtAKind[a] = 1) and (CtAType[a] >= 0) and (CtTKind[CtAType[a]] = ctkPack)) or
+       ((CtAKind[a] = 2) and (CtANode[a] >= 0) and (CtNKind[CtANode[a]] = cnkPackExpand)) then begin Result := True; Exit; end;
+  end;
+end;
+
+{ is default type t built of template parameters, builtins, classes,
+  pointers, references and template-ids of those alone: substituting it
+  makes template-ids and instantiates nothing. Mangling runs while the
+  emitter's arrays are sized to the declarations sema made; a default such
+  as `typename _Alloc::value_type`, resolved there, instantiated classes,
+  and their new declarations were written past those arrays (heap
+  corruption: a garbage type in CxbTypeMemo, a segfault mangling
+  std::vector's members) }
+function CxbSafeDefaultType(t, depth: Integer): Boolean;
+var i, a: Integer;
+begin
+  Result := False;
+  if (t < 0) or (depth > 8) then Exit;
+  case CtTKind[t] of
+    ctkTParam, ctkBuiltin, ctkClass, ctkEnum: Result := True;
+    ctkPtr, ctkLRef, ctkRRef: Result := CxbSafeDefaultType(CtTSub[t], depth + 1);
+    ctkSpecial: begin
+      if (CtTList[t] < 0) or (CtTDecl[t] < 0) or (CtDKind[CtTDecl[t]] <> cdkTemplate) or
+         (CxtAliasOf(CtTDecl[t]) >= 0) then Exit;
+      for i := 0 to CtListLen(CtTList[t]) - 1 do begin
+        a := CtListAt(CtTList[t], i);
+        if (CtAKind[a] <> 1) or not CxbSafeDefaultType(CtAType[a], depth + 1) then Exit;
+      end;
+      Result := True;
+    end;
+  end;
+end;
+
+{ are the defaults of template tmpl's parameters from index from on all
+  safe to substitute while mangling (CxbSafeDefaultType; a value default
+  a literal) }
+function CxbSafeDefaults(tmpl, from: Integer): Boolean;
+var ps, i, p, e: Integer;
+begin
+  Result := False;
+  ps := CxtParams(tmpl);
+  if ps < 0 then Exit;
+  for i := from to CtListLen(ps) - 1 do begin
+    p := CtListAt(ps, i);
+    if (CtDFlags[p] and cdfPack) <> 0 then Exit;
+    if CtDKind[p] = cdkTTypeParm then begin
+      if not CxbSafeDefaultType(CtDBody[p], 0) then Exit;
+    end else if CtDKind[p] = cdkTValueParm then begin
+      e := CtDBody[p];
+      if (e < 0) or not ((CtNKind[e] = cnkIntLit) or (CtNKind[e] = cnkBoolLit) or (CtNKind[e] = cnkCharLit)) then Exit;
+    end else Exit;
+  end;
+  Result := True;
+end;
+
 function CxbType(t: Integer): Integer;
 var r, dn, l: Integer; sf: Boolean;
 begin
@@ -623,7 +685,21 @@ begin
         `vec<string_int_pair> *` in a hook's signature) still mangles with
         its defaulted arguments: vec<T, va_heap, vl_ptr> }
       l := CtTList[t];
-      if (l >= 0) and not CxtArgsDependent(l) then
+      { dependent arguments get the defaults too, under them: `std::vector<T>
+        const &` in a function template's signature is vector<T,
+        allocator<T>>, St6vectorIT_SaIS0_EE (cmake's
+        SetImportLinkProperty<cmLinkItem> was St6vectorIT_E). Not with a
+        pack among them, whose length is not known }
+      if (l >= 0) and CxtArgsDependent(l) and not CxbHasPackArg(l) and
+         (CtListLen(l) < CtListLen(CxtParams(CtTDecl[t]))) and CxbSafeDefaults(CtTDecl[t], CtListLen(l)) then
+      begin
+        sf := CxtSubstFailed;
+        CxtSubstFailed := False;
+        l := CxtCompleteArgs(CtTDecl[t], l);
+        if CxtSubstFailed or (l < 0) then l := CtTList[t];
+        CxtSubstFailed := sf;
+      end
+      else if (l >= 0) and not CxtArgsDependent(l) then
       begin
         sf := CxtSubstFailed;
         CxtSubstFailed := False;
@@ -865,7 +941,7 @@ begin
 end;
 
 function CxbDeclName(d: Integer): Integer;
-var parent, kind, r, s, p, ctx, call, np: Integer; id, tags, cur: AnsiString; fl: Int64;
+var parent, kind, r, s, p, ctx, call, np, ty: Integer; id, tags, cur: AnsiString; fl: Int64;
 begin
   CxbGrow;
   r := CxbMemoGet(CxbDeclMemo, d);
@@ -943,14 +1019,17 @@ begin
   end;
   r := CxaName(parent, kind, id);
   CxbDeclMemo[d] := r;
-  if kind = cxnConv then CxaNTy[r] := CxbType(CtTSub[CtDType[CxbPatternOf(d)]]);
+  { the type into a local first: CxbType can grow CxaNTy, whose element
+    address an `CxaNTy[r] := CxbType (...)` takes before the call (a
+    segfault once mangling filled in dependent defaults) }
+  if kind = cxnConv then begin ty := CxbType(CtTSub[CtDType[CxbPatternOf(d)]]); CxaNTy[r] := ty; end;
   if kind = cxnLambda then begin
     call := CtLookupHere(CtDInner[d], 'operator()');
     { a generic lambda's operator() is a member template: its pattern's
       type, the invented parameters as T_, T0_, ... (UlT_E_) }
     if (call >= 0) and (CtDKind[call] = cdkTemplate) then call := CtDPattern[call];
-    if call >= 0 then CxaNTy[r] := CxbType(CtDType[call])
-    else begin CxbErr := 'a closure without operator()'; CxaNTy[r] := CxaTyFunc(CxaTyBuiltin('v'), CxaList(0), False); end;
+    if call >= 0 then begin ty := CxbType(CtDType[call]); CxaNTy[r] := ty; end
+    else begin CxbErr := 'a closure without operator()'; ty := CxaTyFunc(CxaTyBuiltin('v'), CxaList(0), False); CxaNTy[r] := ty; end;
   end;
   if (kind = cxnLambda) or (kind = cxnUnnamed) then begin
     if CtDSeq[d] > 0 then CxaNDisc[r] := CtDSeq[d];

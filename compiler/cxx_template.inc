@@ -2587,7 +2587,13 @@ begin
   t := CxtSubstType(CxtFuncPatternType(tmpl));
   CxtPopCtx;
   CxtSubstFailed := False;
-  if t <> ftype then begin CxtWhy := 'the specialization''s type differs from the target'; Result := -1; end;
+  { or the same type written another way: a parameter `const Du<double> &`
+    is a template-id in the pattern and the class instance in the target
+    (an explicit instantiation `template int f<int> (const Du<double> &)`,
+    cmake's cmDurationTo<unsigned>, which emitted nothing) }
+  if (t <> ftype) and not CxtSameTypeLoose(t, ftype, 0) then begin
+    CxtWhy := 'the specialization''s type differs from the target'; Result := -1;
+  end;
 end;
 
 { [temp.deduct.conv]: the arguments of conversion function template tmpl
