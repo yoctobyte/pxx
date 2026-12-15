@@ -771,6 +771,20 @@ begin
           end;
         end;
       end;
+      { not found in a concrete class, at any depth of the qualifier: the
+        class may be mid-instantiation, its members not all made yet.
+        nlohmann/json's internal_iterator<basic_json<...>>, made while
+        basic_json<...> was, has `typename BasicJsonType::object_t::
+        iterator object_iterator`: memoized unresolved, iter_impl's
+        `m_it.object_iterator != ...->end ()` had no viable operator!=
+        (a range-for over a json, and dump () of an object) }
+      if r = t then
+      begin
+        c := CtTSub[t];
+        i := 0;
+        while (c >= 0) and (CtTKind[c] = ctkDependent) and (i < 16) do begin c := CtTSub[c]; Inc(i); end;
+        if (c >= 0) and (CtTKind[c] = ctkClass) then noMemo := True;
+      end;
     end;
     ctkDecltype:
       begin
