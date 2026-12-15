@@ -6172,6 +6172,7 @@ begin
 end;
 
 function CxgDefinedInClass(d: Integer): Boolean; forward;   { cxx_emit.inc }
+function CxgDefaultedOutOfLine(d: Integer): Boolean; forward;   { cxx_emit.inc }
 
 { a definition only this translation unit may give: a function or variable
   with external linkage that is not inline, not constexpr, not a template's
@@ -6306,6 +6307,12 @@ begin
         ((CtDPattern[d] < 0) and (CtNTok[CtDBody[d]] >= 0) and (CxTokFile[CtNTok[CtDBody[d]]] = 0))) and
        not CxsIsTemplated(d) and
        not ((CxsMemberScopeClass(d) >= 0) and ((CtDFlags[CxsMemberScopeClass(d)] and cdfClosure) <> 0)) then
+      CxsMarkUsed(d);
+  { a copy or move special defaulted out of line in the main file: this
+    unit's definition, used here or not (CxgDefaultedOutOfLine) }
+  for d := 0 to CtDN - 1 do
+    if (CtDKind[d] = cdkFunc) and (CtDBody[d] < 0) and CxgDefaultedOutOfLine(d) and
+       (CtDTok[d] >= 0) and CxFileLower[CxTokFile[CtDTok[d]]] then
       CxsMarkUsed(d);
   CxsExplicitInstances;
   { an alias (`__attribute__((alias("t")))`) defines its name here: gcc

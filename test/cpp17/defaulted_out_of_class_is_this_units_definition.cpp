@@ -15,3 +15,28 @@ File::File () = default;
 File::~File () = default;
 Env::Env () = default;
 Env::~Env () = default;
+// A copy or move constructor or assignment defaulted out of class is
+// user-provided too: cmake's cmUVJobServerClient (`C::C (C &&) noexcept =
+// default;`, a pimpl over unique_ptr<Impl>) was emitted static, or not at
+// all, and ctest failed to link
+#include <memory>
+#include <string>
+class P {
+public:
+  class Impl;
+  P ();
+  ~P ();
+  P (P &&) noexcept;
+  P &operator= (P &&) noexcept;
+private:
+  std::unique_ptr<Impl> p_;
+};
+class P::Impl { public: int v = 1; };
+P::P () : p_ (new Impl) {}
+P::~P () = default;
+P::P (P &&) noexcept = default;
+P &P::operator= (P &&) noexcept = default;
+struct Q { std::string s; Q (); Q (const Q &); Q &operator= (const Q &); };
+Q::Q () = default;
+Q::Q (const Q &) = default;
+Q &Q::operator= (const Q &) = default;

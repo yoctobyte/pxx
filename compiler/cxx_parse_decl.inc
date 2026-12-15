@@ -980,7 +980,15 @@ begin
             (CxgDefinedInClass: else emitted static and dropped) }
           if CtDInner[d] >= 0 then CpSetAlt(CtDInner[d], CpScope);
         end
-        else if CpIs('default') then CtDFlags[d] := CtDFlags[d] or cdfDefaulted or cdfDefined
+        else if CpIs('default') then
+        begin
+          CtDFlags[d] := CtDFlags[d] or cdfDefaulted or cdfDefined;
+          { a copy or move constructor or assignment defaulted out of line
+            (`C::C (C &&) noexcept = default;`): user-provided, this
+            file's external definition (CxgDefaultedOutOfLine). Marked
+            as written out of line, like a body in braces here }
+          if not inClass and (CtDInner[d] >= 0) then CpSetAlt(CtDInner[d], CpScope);
+        end
         else if CpIs('delete') then CtDFlags[d] := CtDFlags[d] or cdfDeleted or cdfDefined
         else CpError('expected 0, default or delete');
         CpNext;

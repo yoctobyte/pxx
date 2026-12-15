@@ -4392,8 +4392,25 @@ end;
 { a defaulted copy or move constructor or assignment, needed as symbol
   variant: its C function, calling the implicit one (it was never
   emitted, so an undefined symbol). False when d is none of those. }
+{ d defaulted where it is defined out of its class, not in a template
+  instance (whose members have vague linkage): user-provided, so this
+  unit's external definition. g++ exports `C::C (C &&) noexcept =
+  default;`; pxx emitted it static where it was used, or not at all, and
+  ctest's cmCTestMultiProcessHandler had cmUVJobServerClient's move
+  constructor and assignment undefined }
+function CxgDefaultedOutOfLine(d: Integer): Boolean;
+var cls: Integer;
+begin
+  Result := False;
+  if (d < 0) or ((CtDFlags[d] and cdfDefaulted) = 0) or ((CtDFlags[d] and (cdfDeleted or cdfInline or cdfInstantiated)) <> 0) then Exit;
+  if (CtDInner[d] < 0) or (CtDInner[d] >= Length(CpAltOf)) or (CpAltOf[CtDInner[d]] < 0) then Exit;
+  cls := CxsMemberScopeClass(d);
+  if (cls < 0) or ((CtDFlags[cls] and (cdfInstantiated or cdfClosure)) <> 0) or (CtDPattern[d] >= 0) then Exit;
+  Result := not CxsIsTemplated(d);
+end;
+
 function CxgDefaultedSpecial(d: Integer; const variant: AnsiString): Boolean;
-var cls, pt: Integer; pl: Integer; move, ctor: Boolean; nm, ft, helper: AnsiString;
+var cls, pt: Integer; pl: Integer; move, ctor: Boolean; nm, ft, helper, st: AnsiString;
 begin
   Result := False;
   if (d < 0) or (CtDKind[d] <> cdkFunc) or (CtDBody[d] >= 0) or ((CtDFlags[d] and cdfDefaulted) = 0) then Exit;
@@ -4410,27 +4427,28 @@ begin
   Result := True;
   if CxgProtoSeen(nm) then Exit;
   CxgNeedStruct(cls);
+  if CxgDefaultedOutOfLine(d) then st := '' else st := 'static ';
   ft := '(' + CxgClassPtrT(cls) + 'this, ' + CxgClassPtrT(cls) + 'src)';
   if ctor then
   begin
-    AppendString(CxgProtos, 'static void ' + nm + ft + ';' + #10);
+    AppendString(CxgProtos, st + 'void ' + nm + ft + ';' + #10);
     if CxsNontrivialCopy(cls, 0) then
     begin
       { the helper first: making it appends to CxgFuncs }
       helper := CxgImplCopyM(cls, move);
-      AppendString(CxgFuncs, 'static void ' + nm + ft + #10 + '{' + #10 + '  ' +
+      AppendString(CxgFuncs, st + 'void ' + nm + ft + #10 + '{' + #10 + '  ' +
                   helper + '(this, src);' + #10 + '}' + #10);
     end
     else
-      AppendString(CxgFuncs, 'static void ' + nm + ft + #10 + '{' + #10 +
+      AppendString(CxgFuncs, st + 'void ' + nm + ft + #10 + '{' + #10 +
                   '  __builtin_memcpy(this, src, sizeof(*this));' + #10 + '}' + #10);
   end
   else
   begin
-    AppendString(CxgProtos, 'static ' + CxgClassPtrT(cls) + nm + ft + ';' + #10);
+    AppendString(CxgProtos, st + CxgClassPtrT(cls) + nm + ft + ';' + #10);
     { memberwise: the implicit assignment of cls's own bases and members }
     helper := CxgImplAssign(cls, move);
-    AppendString(CxgFuncs, 'static ' + CxgClassPtrT(cls) + nm + ft + #10 + '{' + #10 + '  return ' +
+    AppendString(CxgFuncs, st + CxgClassPtrT(cls) + nm + ft + #10 + '{' + #10 + '  return ' +
                 helper + '(this, src);' + #10 + '}' + #10);
   end;
 end;
@@ -5374,6 +5392,12 @@ begin
     Inc(w);
     if CxsIsTemplated(d) then Continue;
     if (CtDKind[d] = cdkFunc) and (CtDBody[d] >= 0) then CxgFunction(d)
+    else if (CtDKind[d] = cdkFunc) and CxgDefaultedOutOfLine(d) then
+    begin
+      { both constructor variants, as g++ exports them }
+      if (CtDFlags[d] and cdfCtor) <> 0 then begin CxgDefaultedSpecial(d, '1'); CxgDefaultedSpecial(d, '2'); end
+      else CxgDefaultedSpecial(d, '');
+    end
     else if (CtDKind[d] = cdkFunc) and (CtDAliasOf[d] <> '') then CxgNeedProto(d, '')
     else if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfConv) <> 0) and CxgLambdaConv(d) then
     else if (CtDKind[d] = cdkVar) and (CtDScope[d] >= 0) and
