@@ -575,10 +575,17 @@ begin
           has_SequenceMethodTraits<T>::value's `sizeof (test<...>
           (nullptr))` was typed in that body, and `test` was not declared
           (llvm YAMLTraits.h:489) }
+        { a constexpr function it calls is instantiated while that body's
+          maps are live: held, so CxtInstantiateFunc saves them (a local
+          `using c = integral_constant<bool, can<I>::value>` with value =
+          sup<I> () lost the body's parameters, and nlohmann's parse_impl
+          had no viable std::forward for its own parameter) }
         sInBody := CxiInBody; sBase := CxiBaseScope;
+        if sInBody > 0 then Inc(CxiInBodyHeld);
         CxiInBody := 0; CxiBaseScope := -1;
         Result := CxeEval(CtDBody[CtDPattern[d]], v);
         CxiInBody := sInBody; CxiBaseScope := sBase;
+        if sInBody > 0 then Dec(CxiInBodyHeld);
         CxeScope := a;
         while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
         if Result then v := CxeWrap(v, CtDType[d]);

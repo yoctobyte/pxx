@@ -71,6 +71,10 @@ var
   { > 0 while a function body is being instantiated: CxiNode's maps are
     this instantiation's, so a decltype's expression can be cloned }
   CxiInBody: Integer = 0;
+  { > 0 while CxiInBody is held at 0 with a body's instantiation still in
+    flight (CxeName evaluating a static member's initializer): a function
+    instantiated meanwhile must save and restore that body's maps }
+  CxiInBodyHeld: Integer = 0;
   { >= 0 while a class instance's bases are substituted: a decltype base
     (__and_ : decltype(__and_fn<_Bn...>(0))) is resolved on its own, its
     names looked up from this (the pattern's) scope }
@@ -4953,7 +4957,7 @@ function CxtInstantiateFunc(spec: Integer): Boolean;
 var sNode, sScope, sDecl: TCxtIntArr; sOld, sNew, sSpec, sPackN, sCur, sIdx: Integer;
     sPackName: array of AnsiString; sPackCount: array of Integer;
 begin
-  if CxiInBody = 0 then begin Result := CxtInstantiateFunc0(spec); Exit; end;
+  if (CxiInBody = 0) and (CxiInBodyHeld = 0) then begin Result := CxtInstantiateFunc0(spec); Exit; end;
   sNode := CxiNodeMap; sScope := CxiScopeMap; sDecl := CxiDeclMap;
   sOld := CxiOldPS; sNew := CxiNewPS; sSpec := CxiSpec; sPackN := CxiPackN; sCur := CxiCurScope;
   sIdx := CxtPackIdx;
