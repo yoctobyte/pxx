@@ -1129,6 +1129,32 @@ begin
   Result := True;
 end;
 
+{ braced list n of class elements built into array nm (of type t), slot by slot, as
+  lines of the current body }
+procedure CxgArrayInto(n, t: Integer; const nm: AnsiString);
+var k, idx, cls: Integer; s, a: AnsiString;
+begin
+  idx := 0;
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    a := '&' + nm + '[' + CtIntS(idx) + ']';
+    if CxgInitInto(k, a, s) then CxgLine(s + ';')
+    else CxgLine(nm + '[' + CtIntS(idx) + '] = ' + CxgExpr(k) + ';');
+    Inc(idx);
+    k := CtNNext[k];
+  end;
+  { the slots it leaves out: value-initialized, so (on zeroed static
+    storage) default-constructed. Left as zero bytes, `E three[3] =
+    { { "x", "y" } };` destroyed two std::strings it never made }
+  if (t >= 0) and (CtTKind[t] = ctkArray) and (CtTN[t] > idx) then
+  begin
+    cls := CxsClassOf(CtUnqual(CtTSub[t]));
+    if (cls >= 0) and CxgNeedsCtor(cls, 0) then
+      CxgLine(CxgArrCtor(cls) + '(' + nm + ', ' + CtIntS(idx) + ', ' + CtIntS(CtTN[t]) + ');');
+  end;
+end;
+
 { an initializer_list's backing array for a variable of static storage
   (CxsListStatic): a static array, each element built into its slot (a
   class element constructed in place, not copied bitwise from a
@@ -1148,7 +1174,7 @@ begin
   while k >= 0 do
   begin
     a := '&' + name + '[' + CtIntS(idx) + ']';
-    if (CtNKind[k] <> cnkInitList) and CxgInitInto(k, a, s) then
+    if CxgInitInto(k, a, s) then
       Result := Result + '(void)(' + s + '), '
     else if CtNKind[k] = cnkInitList then
       Result := Result + '__builtin_memcpy(' + a + ', &' + CxgExpr(k) + ', sizeof ' + name + '[0]), '
@@ -1176,7 +1202,7 @@ begin
   while k >= 0 do
   begin
     a := '&' + name + '[' + CtIntS(idx) + ']';
-    if (CtNKind[k] <> cnkInitList) and CxgInitInto(k, a, s) then
+    if CxgInitInto(k, a, s) then
       Result := Result + '(void)(' + s + '), '
     else if CtNKind[k] = cnkInitList then
       Result := Result + '__builtin_memcpy(' + a + ', &' + CxgExpr(k) + ', sizeof ' + name + '[0]), '
@@ -1218,7 +1244,7 @@ begin
   while k >= 0 do
   begin
     a := '&' + name + '[' + CtIntS(idx) + ']';
-    if (CtNKind[k] <> cnkInitList) and CxgInitInto(k, a, s) then
+    if CxgInitInto(k, a, s) then
       Result := Result + '(void)(' + s + '), '
     else if CtNKind[k] = cnkInitList then
       Result := Result + '__builtin_memcpy(' + a + ', &' + CxgExpr(k) + ', sizeof ' + name + '[0]), '
@@ -4198,12 +4224,16 @@ begin
 end;
 
 { initialize one array element at addr from initializer node e }
+{ (a braced element, a call returning through a hidden pointer, a ?:
+  of class type: built at addr too. Built in a temporary and assigned, a
+  std::string kept its short-string pointer into the temporary: `E
+  local[3] = { { "l1", "..." }, ... };` aborted in free() at scope exit) }
 function CxgInitElem(e: Integer; const addr: AnsiString): AnsiString;
 begin
   while (CtNKind[e] = cnkCast) and (CtNA[e] >= 0) and CxsIsClassT(CtUnqual(CtNType[e])) and
         (CtUnqual(CtNType[CtNA[e]]) = CtUnqual(CtNType[e])) do e := CtNA[e];
   if CtNKind[e] = cnkConstruct then Result := CxgConstructInto(e, addr)
-  else Result := '(*(' + addr + ') = ' + CxgExpr(e) + ')';
+  else if not CxgInitInto(e, addr, Result) then Result := '(*(' + addr + ') = ' + CxgExpr(e) + ')';
 end;
 
 { copy (move: move) one subobject of class c from src to dst (C pointer
@@ -5247,11 +5277,21 @@ begin
         its parenthesised `(ctor (&t, (v = 1, &v)), t)` elements, so
         sizeof (cxarr) overran gcc'''s mode_size and zeroed mode_precision
         behind it }
-      ini := CxgExpr(i);
-      if CtNKind[i] = cnkInitList then ini := Copy(ini, Pos('{', ini), Length(ini) - Pos('{', ini));
-      CxgLine(CxgDeclarator(CtUnqual(t), 'cxarr') + ' = ' + ini + ';');
-      CxgLine('for (unsigned long cxi = 0; cxi < sizeof (' + nm + '); cxi++) ((char *)&' + nm +
-              ')[cxi] = ((char *)&cxarr)[cxi];');
+      if (CtNKind[i] = cnkInitList) and CxsIsClassT(CtUnqual(CtTSub[CtUnqual(t)])) then
+        { class elements: each built in its slot. Built in the local and
+          copied by bytes, a std::string kept its short-string pointer into
+          the dead local (cmake's `const cmDocumentationEntry
+          cmDocumentationUsage[2] = {...}`: free(): invalid size at exit).
+          The slots the list leaves out stay zero, as static storage is }
+        CxgArrayInto(i, CtUnqual(t), nm)
+      else
+      begin
+        ini := CxgExpr(i);
+        if CtNKind[i] = cnkInitList then ini := Copy(ini, Pos('{', ini), Length(ini) - Pos('{', ini));
+        CxgLine(CxgDeclarator(CtUnqual(t), 'cxarr') + ' = ' + ini + ';');
+        CxgLine('for (unsigned long cxi = 0; cxi < sizeof (' + nm + '); cxi++) ((char *)&' + nm +
+                ')[cxi] = ((char *)&cxarr)[cxi];');
+      end;
     end
     else if (cls >= 0) and CxgInitInto(i, '&' + nm, ini) then CxgLine(ini + ';')
     else CxgLine(nm + ' = ' + CxgExpr(i) + ';');
