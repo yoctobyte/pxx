@@ -342,6 +342,20 @@ begin
   CxsScope := save;
   if CtDInner[cls] < 0 then Exit;
   CxsScope := CtDInner[cls];
+  { the fields held by value first: they are the layout, and a signature
+    or pointer resolved before them can come back to this class's size
+    (cmLinkItem (cmGeneratorTarget const *, ...) prepared cmGeneratorTarget,
+    whose std::set<cmLinkItem> wanted sizeof (cmLinkItem) while its
+    std::string Feature was still a template-id: the failed layout was
+    memoized, and cmLinkImplItem's bool sat over the base's String) }
+  d := CtSFirst[CtDInner[cls]];
+  while d >= 0 do
+  begin
+    if (CtDKind[d] = cdkField) and (CtDType[d] >= 0) and
+       not (CtTKind[CtDType[d]] in [ctkPtr, ctkLRef, ctkRRef, ctkMemPtr]) then
+      CtDType[d] := CxsResolveT(CtDType[d]);
+    d := CtDNextInScope[d];
+  end;
   d := CtSFirst[CtDInner[cls]];
   while d >= 0 do
   begin
