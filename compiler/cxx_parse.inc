@@ -896,6 +896,9 @@ begin
     a := CtListAt(args, i);
     if (CtAKind[a] = 1) and CpTypeDependent(CtAType[a]) then Result := True;
     if CtAKind[a] = 4 then Result := True;
+    { a template template parameter: `bj<OT>::first`, OT its only
+      parameter, named an instance and not the pattern }
+    if (CtAKind[a] = 3) and (CtADecl[a] >= 0) and (CtDKind[CtADecl[a]] = cdkTTmplParm) then Result := True;
     if (CtAKind[a] = 2) and (CpTDepth > 0) and (CtNKind[CtANode[a]] <> cnkIntLit) and
        (CtNKind[CtANode[a]] <> cnkBoolLit) then Result := True;
   end;
