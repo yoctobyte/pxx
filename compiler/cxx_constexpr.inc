@@ -1055,7 +1055,16 @@ begin
   case CtNKind[n] of
     cnkBoolLit: Result := CtTBuiltin[ctbBool];
     cnkSizeof, cnkAlignof: Result := CtTBuiltin[ctbULong];
-    cnkName: if (CtNDecl[n] >= 0) and (CtDType[CtNDecl[n]] >= 0) then Result := CxtSubstType(CtDType[CtNDecl[n]]);
+    cnkName: begin
+      { a name sema left unresolved (R::den of a dependent R, folded in a
+        template argument under substitution): the entity it names now.
+        Taken as int, ratio_multiply's R1::den * 60 (nano by minutes)
+        overflowed and ratio<1, 0> divided by zero (to_time_t in cmake's
+        cmXMLWriter) }
+      a := CtNDecl[n];
+      if a < 0 then a := CxeTemplateName(n);
+      if (a >= 0) and (CtDType[a] >= 0) then Result := CxtSubstType(CtDType[a]);
+    end;
     cnkUnary: if CtNOp[n] = '!' then Result := CtTBuiltin[ctbBool] else Result := CxeTypeOf(CtNA[n]);
     cnkCond: Result := CxeTypeOf(CtNB[n]);
     cnkComma: Result := CxeTypeOf(CtNB[n]);
