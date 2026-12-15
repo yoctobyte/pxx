@@ -4078,7 +4078,11 @@ begin
     if body <> '' then body := body + ', ';
     body := body + CxgTTEntry(ents[i]);
   end;
-  AppendString(CxgGlobals, 'static void *' + Result + '[' + CtIntS(n) + '] = { ' + body + ' };' + #10);
+  { the vtable's home unit exports the VTT too: an inline constructor or
+    destructor in another unit refers to it }
+  if CxgVtHome(cls) then body := 'void *' + Result + '[' + CtIntS(n) + '] = { ' + body
+  else body := 'static void *' + Result + '[' + CtIntS(n) + '] = { ' + body;
+  AppendString(CxgGlobals, body + ' };' + #10);
 end;
 
 { the index in cls's VTT of the sub-VTT for its base subobject bc at off; -1 if none }

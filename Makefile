@@ -20613,6 +20613,18 @@ test-core: $(COMPILER)
 	    g++ -no-pie -pthread -o $(TESTTMP)/cx17_tls $(TESTTMP)/cx17_tls.o || exit 1; \
 	    g++ -w -pthread -o $(TESTTMP)/cx17_tls.gxx test/cpp17/thread_local_is_per_thread_in_an_object.cpp || exit 1; \
 	    tools/expect_same.sh cx17_tls "$$($(TESTTMP)/cx17_tls)" "$$($(TESTTMP)/cx17_tls.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -c -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/vtt_exported/vtt_home.cpp $(TESTTMP)/cx17_vtt_home.o > $(TESTTMP)/cx17_vtt.err 2>&1 \
+	      || { echo "=== cxx17 vtt_exported/vtt_home does not compile ==="; grep 'error' $(TESTTMP)/cx17_vtt.err | head -3; exit 1; }; \
+	    ./$(COMPILER) --cxx17 -c -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/vtt_exported/vtt_user.cpp $(TESTTMP)/cx17_vtt_user.o > $(TESTTMP)/cx17_vtt.err 2>&1 \
+	      || { echo "=== cxx17 vtt_exported/vtt_user does not compile ==="; grep 'error' $(TESTTMP)/cx17_vtt.err | head -3; exit 1; }; \
+	    g++ -no-pie -Wl,--allow-multiple-definition -o $(TESTTMP)/cx17_vtt $(TESTTMP)/cx17_vtt_home.o $(TESTTMP)/cx17_vtt_user.o || exit 1; \
+	    tools/expect_same.sh cx17_vtt "$$($(TESTTMP)/cx17_vtt)" "7 b 7 1" || exit 1; \
 	else \
 	  echo "=== cxx17 Itanium names: libstdc++ 15 headers or g++ absent, NOT verified ==="; \
 	fi
