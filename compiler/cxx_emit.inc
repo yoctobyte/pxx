@@ -22,6 +22,9 @@
 
 var
   CxgTypes, CxgProtos, CxgGlobals, CxgFuncs, CxgFwd: AnsiString;
+  { the constant-initialized references, defined after every global they
+    can name (CxgConstRefInit) }
+  CxgLateDefs: AnsiString;
   CxgStructDone: array of Integer;   { 0 not yet, 1 in progress, 2 written }
   CxgProtoDone: array of Boolean;
   CxgBody: AnsiString;               { the function being written }
@@ -5191,6 +5194,11 @@ begin
                     ((CtDKind[CtNDecl[k]] = cdkFunc) or (CtDKind[CtNDecl[k]] = cdkVar));
           if Result and (CtDKind[CtNDecl[k]] = cdkVar) and (CtDScope[CtNDecl[k]] >= 0) then
             Result := (CtSKind[CtDScope[CtNDecl[k]]] = cskNamespace) or (CtSKind[CtDScope[CtNDecl[k]]] = cskClass);
+          { not through a reference: &r is the pointer r holds, read at
+            start-up (`const std::string *p = &ref;` was `= &(*ref)` in the
+            C data, a pointer the C stage loaded before ref was bound) }
+          if Result and (CtDKind[CtNDecl[k]] = cdkVar) and CtIsRef(CtDType[CtNDecl[k]]) then
+            Result := False;
           Exit;
         end;
         Result := ((CtNOp[n] = '-') or (CtNOp[n] = '+') or (CtNOp[n] = '!') or (CtNOp[n] = '~')) and
@@ -5319,6 +5327,50 @@ begin
   Inc(CxgInitN);
 end;
 
+{ is lvalue n a C address constant: a variable of static storage, a
+  member of one, an element of a static array at a constant index? A
+  reference bound to it is constant-initialized ([basic.start.static]/2),
+  before any dynamic initialization reads it }
+function CxgConstAddrLv(n: Integer): Boolean;
+var d, a: Integer; v: Int64;
+begin
+  Result := False;
+  if n < 0 then Exit;
+  case CtNKind[n] of
+    cnkName:
+      begin
+        d := CtNDecl[n];
+        Result := (d >= 0) and (CtDKind[d] = cdkVar) and (CtDScope[d] >= 0) and
+                  ((CtSKind[CtDScope[d]] = cskNamespace) or (CtSKind[CtDScope[d]] = cskClass)) and
+                  (CtDType[d] >= 0) and not CtIsRef(CtDType[d]) and
+                  ((CtDFlags[d] and cdfThreadLocal) = 0);
+      end;
+    cnkMember:
+      begin
+        d := CtNDecl[n];
+        Result := (CtNIVal[n] = 0) and (d >= 0) and (CtDKind[d] = cdkField) and
+                  (CtDType[d] >= 0) and not CtIsRef(CtDType[d]) and CxgConstAddrLv(CtNA[n]);
+      end;
+    cnkIndex:
+      begin
+        a := CtNA[n];
+        { through the array-to-pointer conversion, to the array itself }
+        while (a >= 0) and (CtNKind[a] = cnkCast) and (CtNA[a] >= 0) and
+              not ((CtNType[a] >= 0) and (CtTKind[CtUnqual(CtNonRef(CtNType[a]))] = ctkArray)) do
+          a := CtNA[a];
+        Result := (CtNDecl[n] < 0) and (a >= 0) and (CtNB[n] >= 0) and CxeEval(CtNB[n], v) and
+                  (CtNType[a] >= 0) and (CtTKind[CtUnqual(CtNonRef(CtNType[a]))] = ctkArray) and
+                  CxgConstAddrLv(a);
+      end;
+    cnkCast:
+      { only a cast that changes nothing but cv (a derived-to-base one may
+        go through a virtual base) }
+      Result := (CtNA[n] >= 0) and (CtNType[n] >= 0) and (CtNType[CtNA[n]] >= 0) and
+                (CtUnqual(CtNonRef(CtNType[n])) = CtUnqual(CtNonRef(CtNType[CtNA[n]]))) and
+                CxgConstAddrLv(CtNA[n]);
+  end;
+end;
+
 procedure CxgGlobalDecl(d: Integer);
 var t, i, cls, ec: Integer; nm, st, saveBody, saveTemps, ini, ps: AnsiString; v, cnt: Int64;
 begin
@@ -5404,6 +5456,19 @@ begin
     if v = Low(Int64) then ini := '(-9223372036854775807LL - 1)'
     else ini := CtIntS(v) + 'LL';
     AppendString(CxgGlobals, st + CxgDeclarator(t, nm) + ' = ' + ini + ';' + #10);
+    Exit;
+  end;
+  { a reference bound to an object of static storage: constant
+    initialization, the address in the data. Bound at start-up, it was
+    still null when an earlier initializer copied it (cmake's
+    `const std::string& DEFAULT = cmComputeLinkDepends::LinkEntry::DEFAULT;`
+    took LinkEntry::DEFAULT = cmLinkItem::DEFAULT before it was set: a
+    segfault in cmComputeLinkInformation::Compute). Declared here, as a C
+    tentative definition, and defined after every global it can name. }
+  if (i >= 0) and CtIsRef(t) and ((CtDFlags[d] and cdfThreadLocal) = 0) and CxgConstAddrLv(i) then
+  begin
+    AppendString(CxgGlobals, st + CxgDeclarator(t, nm) + ';' + #10);
+    AppendString(CxgLateDefs, st + CxgDeclarator(t, nm) + ' = ' + CxgExpr(i) + ';' + #10);
     Exit;
   end;
   if (i >= 0) and ((CtNKind[i] = cnkConstruct) or CtIsRef(t) or not CxgIsCConst(i)) then
@@ -5506,6 +5571,7 @@ function CxgEmit: AnsiString;
 var d, w, j, k: Integer; part: AnsiString;
 begin
   CxgTypes := ''; CxgProtos := ''; CxgGlobals := ''; CxgFuncs := ''; CxgFwd := ''; CxgIlaDone := '';
+  CxgLateDefs := '';
   CxgInits := '';
   CxgInitN := 0;
   CxgSdtorN := 0;
@@ -5542,7 +5608,7 @@ begin
             ((CtSKind[CtDScope[d]] = cskNamespace) or (CtSKind[CtDScope[d]] = cskClass)) then
       CxgGlobal(d);
   end;
-  Result := '/* C++17 frontend output */' + #10 + CxgFwd + CxgTypes + CxgProtos + CxgGlobals;
+  Result := '/* C++17 frontend output */' + #10 + CxgFwd + CxgTypes + CxgProtos + CxgGlobals + CxgLateDefs;
   { before every function body, so before main: a program pxx links runs
     only the constructors declared ahead of main (everything it calls has a
     prototype above) }
