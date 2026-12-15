@@ -1695,16 +1695,20 @@ begin
       CtDBody[u] := CtDBody[bp];
       bp := CtDNextInScope[bp];
     end;
-    { the argument: the parameter, as an xvalue when it is one
-      (std::forward<Args>(args)...) }
+    { the argument: the parameter forwarded (std::forward<Args>(args)...,
+      [class.inhctor.init]/1), an xvalue unless it is an lvalue reference:
+      a by-value class parameter is moved on, not copied (cmake's
+      JobCompileUicT (MappingHandleT, std::unique_ptr<std::string>) through
+      `using JobCompileT::JobCompileT;` named unique_ptr's deleted copy
+      constructor; cmQtAutoMocUic.cxx) }
     arg := CtNode(cnkName, CtDTok[k]);
     CtNStr[arg] := CtDName[u];
     CtNQual[arg] := -1;
-    if CtTKind[pt] = ctkRRef then
+    if (CtTKind[pt] = ctkRRef) or (CtTKind[pt] = ctkClass) then
     begin
       mi2 := CtNode(cnkCast, CtDTok[k]);
       CtNIVal[mi2] := 1;
-      CtNType[mi2] := pt;
+      CtNType[mi2] := CtTyRRef(pt);
       CtNA[mi2] := arg;
       arg := mi2;
     end;
