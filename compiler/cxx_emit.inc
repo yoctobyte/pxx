@@ -79,6 +79,7 @@ function CxgEhLeaveTo(mark: Integer): AnsiString; forward;  { early exit to clea
 procedure CxgEhTry(n: Integer); forward;                    { a cnkTry statement }
 function CxgEhThrow(n: Integer): AnsiString; forward;       { a cnkThrow expression }
 function CxgTypeid(n: Integer): AnsiString; forward;        { a cnkTypeid expression }
+function CxgDynCast(n: Integer): AnsiString; forward;      { a dynamic_cast needing the runtime check, '' when static }
 procedure CxgEhFuncEnter(f: Integer); forward;
 procedure CxgEhFuncLeave(f: Integer); forward;
 function CxgEhFuncTail(f: Integer): AnsiString; forward;   { at the body's fall-through end, '' for most }
@@ -2036,6 +2037,10 @@ begin
   a := CtNA[n];
   t := CtNType[n];
   if CtNIVal[n] = 7 then begin Result := CxgExpr(a); Exit; end;
+  if CtNIVal[n] = 4 then begin
+    Result := CxgDynCast(n);
+    if Result <> '' then Exit;
+  end;
   if (CtNIVal[n] = cxcImplicit) and CtIsRef(t) then
   begin
     { bind: the address, adjusted to a base }

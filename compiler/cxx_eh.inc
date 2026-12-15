@@ -191,6 +191,71 @@ begin
   Result := '(*(' + tip + ')' + CxgEhTi(t) + ')';
 end;
 
+{ ---- dynamic_cast ([expr.dynamic.cast]) --------------------------------- }
+
+{ the helpers, once per unit: libsupc++'s __dynamic_cast with no hint
+  (-1), null kept null for a pointer, std::bad_cast for a reference, and
+  void * as the complete object (the vtable's offset-to-top, slot -2) }
+procedure CxgNeedDynCast;
+begin
+  if CxgProtoSeen('dyncast-helpers') then Exit;
+  AppendString(CxgProtos,
+    'extern void *__dynamic_cast(const void *, const void *, const void *, long);' + #10 +
+    'extern void __cxa_bad_cast(void);' + #10 +
+    'static void *cxdc_ptr(const void *p, const void *s, const void *d);' + #10 +
+    'static void *cxdc_ref(const void *p, const void *s, const void *d);' + #10 +
+    'static void *cxdc_void(const void *p);' + #10);
+  AppendString(CxgFuncs,
+    'static void *cxdc_ptr(const void *p, const void *s, const void *d)' + #10 +
+    '{' + #10 + '  return p ? __dynamic_cast(p, s, d, -1) : (void *)0;' + #10 + '}' + #10 +
+    'static void *cxdc_ref(const void *p, const void *s, const void *d)' + #10 +
+    '{' + #10 + '  void *r = __dynamic_cast(p, s, d, -1);' + #10 + '  if (!r) __cxa_bad_cast();' + #10 + '  return r;' + #10 + '}' + #10 +
+    'static void *cxdc_void(const void *p)' + #10 +
+    '{' + #10 + '  return p ? (void *)((char *)p + ((const long *)*(void *const *)p)[-2]) : (void *)0;' + #10 + '}' + #10);
+end;
+
+{ dynamic_cast<T> (v) when it needs the run-time check: a downcast or a
+  cross cast of a polymorphic class, or a cast to void *. An upcast (or
+  to the same class) is the static conversion: '' leaves it to
+  CxgCastExpr. It was always the static cast: dynamic_cast<B *> of a
+  Base * to an A was non-null (cmake's cmDyndepCollation took a
+  cmInstallTargetGenerator for a cmInstallCxxModuleBmiGenerator) }
+function CxgDynCast(n: Integer): AnsiString;
+var t, a, st, dstT, srcT, fromCls, toCls: Integer; isRef: Boolean;
+begin
+  Result := '';
+  t := CtNType[n];
+  a := CtNA[n];
+  if (t < 0) or (a < 0) then Exit;
+  st := CtUnqual(CtNonRef(CtNType[a]));
+  isRef := CtIsRef(t) or ((CtNCat[n] <> ccPrvalue) and (CxsClassOf(CtUnqual(t)) >= 0));
+  if isRef then begin
+    dstT := CtUnqual(CtNonRef(t));
+    srcT := st;
+  end else begin
+    if (CtTKind[CtUnqual(t)] <> ctkPtr) or (st < 0) or (CtTKind[st] <> ctkPtr) then Exit;
+    dstT := CtUnqual(CtTSub[CtUnqual(t)]);
+    srcT := CtUnqual(CtTSub[st]);
+  end;
+  fromCls := CxsClassOf(srcT);
+  if (fromCls < 0) or not CxbHasVptr(fromCls) then Exit;
+  if (not isRef) and CxsIsVoid(dstT) then begin
+    CxgNeedDynCast;
+    Result := '((' + CxgDeclarator(t, '') + ')cxdc_void(' + CxgExpr(a) + '))';
+    Exit;
+  end;
+  toCls := CxsClassOf(dstT);
+  if toCls < 0 then Exit;
+  if (toCls = fromCls) or CxsDerivesFrom(fromCls, toCls, 0) then Exit;
+  CxgNeedDynCast;
+  if isRef then
+    Result := '(*(' + CxgDeclarator(CtTyPtr(CtNonRef(t)), '') + ')cxdc_ref(' + CxgAddr(a) + ', ' +
+      CxgEhTi(srcT) + ', ' + CxgEhTi(dstT) + '))'
+  else
+    Result := '((' + CxgDeclarator(t, '') + ')cxdc_ptr(' + CxgExpr(a) + ', ' +
+      CxgEhTi(srcT) + ', ' + CxgEhTi(dstT) + '))';
+end;
+
 { ---- destructor thunks -------------------------------------------------- }
 
 { void <thunk>(void *p): the complete destructor of class cls, or of an
