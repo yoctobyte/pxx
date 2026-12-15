@@ -1006,6 +1006,33 @@ end;
   literal and copied by bytes kept pointers into that temporary
   (`struct P { std::string k; }; P p{"ab"};`, std::string's short-string
   pointer: free(): invalid pointer) }
+function CxgListInPlace(n: Integer): Integer; forward;
+
+{ braced list n for an array whose elements are built in place: one of
+  them is (a constructor, a call returning through a hidden pointer, a
+  class list built in place, a nested such array list). As a member of a
+  class list, the array was a C compound literal's and each std::string
+  copied out by bytes (`struct A2 { std::string e[2]; }; A2 T = {{
+  "BOOL", "PATH" }};`, cmake's std::array<std::string, 7>
+  cmCacheEntryTypes, cmState.cxx: free(): invalid size at exit) }
+function CxgArrListInPlace(n: Integer): Boolean;
+var t, k, x: Integer;
+begin
+  Result := False;
+  if (n < 0) or (CtNKind[n] <> cnkInitList) or (CtNKid[n] < 0) then Exit;
+  t := CtUnqual(CtNType[n]);
+  if (t < 0) or (CtTKind[t] <> ctkArray) then Exit;
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    x := CxgStripSame(k);
+    if (x >= 0) and ((CtNKind[x] = cnkConstruct) or CxgIsSretCall(x) or
+       (CxgListInPlace(x) >= 0) or CxgArrListInPlace(x)) then
+    begin Result := True; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
 function CxgListInPlace(n: Integer): Integer;
 var t, k, x, f: Integer;
 begin
@@ -1020,10 +1047,41 @@ begin
   while k >= 0 do
   begin
     x := CxgStripSame(k);
-    if (x >= 0) and ((CtNKind[x] = cnkConstruct) or CxgIsSretCall(x) or (CxgListInPlace(x) >= 0)) then
+    if (x >= 0) and ((CtNKind[x] = cnkConstruct) or CxgIsSretCall(x) or (CxgListInPlace(x) >= 0) or
+       CxgArrListInPlace(x)) then
     begin Result := f; Exit; end;
     k := CtNNext[k];
   end;
+end;
+
+function CxgInitInto(e: Integer; const addr: AnsiString; var s: AnsiString): Boolean; forward;
+
+{ array list n built element by element into array lvalue arr (on zeroed
+  storage): a C comma expression; the slots it leaves out of a class
+  array that needs a constructor are default-constructed }
+function CxgArrListInto(n: Integer; const arr: AnsiString): AnsiString;
+var t, k, idx, cls: Integer; a, s: AnsiString;
+begin
+  t := CtUnqual(CtNType[n]);
+  Result := '((void)0';
+  idx := 0;
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    a := '(' + arr + ')[' + CtIntS(idx) + ']';
+    if CxgArrListInPlace(CxgStripSame(k)) then Result := Result + ', ' + CxgArrListInto(CxgStripSame(k), a)
+    else if CxgInitInto(k, '&' + a, s) then Result := Result + ', (void)(' + s + ')'
+    else Result := Result + ', (' + a + ' = ' + CxgExpr(k) + ')';
+    Inc(idx);
+    k := CtNNext[k];
+  end;
+  if CtTN[t] > idx then
+  begin
+    cls := CxsClassOf(CtUnqual(CtTSub[t]));
+    if (cls >= 0) and CxgNeedsCtor(cls, 0) then
+      Result := Result + ', ' + CxgArrCtor(cls) + '(' + arr + ', ' + CtIntS(idx) + ', ' + CtIntS(CtTN[t]) + ')';
+  end;
+  Result := Result + ')';
 end;
 
 { build aggregate-with-bases list n at addr (a C pointer expression): a C
@@ -1057,6 +1115,8 @@ begin
     ma := '(' + p + ')->' + CtDName[f];
     ft := CtUnqual(CtDType[f]);
     if CxgListInPlace(k) >= 0 then Result := Result + ', ' + CxgListInto(k, '&' + ma)
+    else if (CtTKind[ft] = ctkArray) and CxgArrListInPlace(CxgStripSame(k)) then
+      Result := Result + ', ' + CxgArrListInto(CxgStripSame(k), ma)
     else if CtNKind[CxgStripSame(k)] = cnkConstruct then Result := Result + ', ' + CxgConstructInto(CxgStripSame(k), '&' + ma)
     else if CxgIsSretCall(k) then Result := Result + ', ' + CxgCallInto(k, '&' + ma)
     else if (CtTKind[ft] = ctkArray) and (CtNKind[k] = cnkStrLit) then
