@@ -94,6 +94,12 @@ function CxgEhTi(t: Integer): AnsiString;
 var u, sub, flags: Integer; sym, pti: AnsiString;
 begin
   u := CtUnqual(CtNonRef(t));
+  { a handler's type written as a member type of concrete classes
+    (doctest's CHECK_THROWS_AS: `catch (const typename
+    types::remove_const<typename types::remove_reference<E>::type>::type &)`
+    outside any template) is resolved here, as sema leaves it }
+  if (u >= 0) and ((CtTKind[u] = ctkDependent) or (CtTKind[u] = ctkSpecial) or (CtTKind[u] = ctkDecltype)) then
+    u := CtUnqual(CtNonRef(CxsResolveT(u)));
   if CtTKind[u] = ctkClass then
   begin
     Result := '(void *)&' + CxgTypeinfo(CtTDecl[u]);
