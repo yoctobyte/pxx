@@ -1,6 +1,6 @@
 ---
 owner: claude-dupwt
-status: open
+status: done
 created: 2026-12-16
 area: cxx17-frontend
 summary: constexpr evaluation has no pointers into constant arrays and no std::initializer_list, and a failed array bound is silently 0

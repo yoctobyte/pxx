@@ -91,6 +91,34 @@ function CxgBitWidth(d: Integer): AnsiString; forward;
 function CxgByRef(t: Integer): Boolean; forward;
 function CxgCallExpr(n: Integer): AnsiString; forward;
 function CxgConstructInto(n: Integer; const addr: AnsiString): AnsiString; forward;
+{ a member array whose bound did not fold is a hard error: emitted as
+  `[]` it was a C flexible array member, 0 bytes, and the class silently
+  smaller than g++ lays it out (llvm AlignedCharArrayUnion's
+  `char buffer[std::max ({sizeof (T)...})]` made SmallDenseMap 8 bytes,
+  not 40; its inline buckets overwrote what followed) }
+procedure CxgCheckFieldBound(d: Integer);
+var t, k, e: Integer; v: Int64;
+begin
+  t := CtDType[d];
+  k := 0;
+  while (t >= 0) and (k < 16) do
+  begin
+    t := CtUnqual(t);
+    if CtTKind[t] <> ctkArray then Exit;
+    if CtTN[t] <= -2 then
+    begin
+      e := Integer(-2 - CtTN[t]);
+      CxeWhy := '';
+      if CxeEval(e, v) then Exit;   { folds now: the type was resolved earlier }
+      CxsError(e, 'the array bound of member ' + CtDName[d] +
+               ' is not a constant expression pxx can evaluate (' + CxeWhy + ')');
+      Exit;
+    end;
+    t := CtTSub[t];
+    Inc(k);
+  end;
+end;
+
 procedure CxgNeedStruct(cls: Integer); forward;
 procedure CxgStmt(n: Integer); forward;
 procedure CxgStmtInner(n: Integer); forward;
@@ -559,6 +587,7 @@ begin
       begin
         if CtDKind[d] = cdkField then
         begin
+          CxgCheckFieldBound(d);
           if n >= Length(io) then begin SetLength(io, n * 2); SetLength(ik, n * 2); SetLength(iw, n * 2); end;
           if CtDTarget[d] >= 0 then io[n] := CtDIVal[d] div 8 else io[n] := CtDIVal[d];
           ik[n] := 1; iw[n] := d; Inc(n);
@@ -665,6 +694,7 @@ begin
           cur := (bitEnd + 7) div 8;
           Continue;
         end;
+        CxgCheckFieldBound(d);
         if not CxbSizeAlign(ft, sz, al) then sz := 0;
         s := s + '  ' + CxgDeclarator(ft, CtDName[d]) + ';' + #10;
         cur := off + sz;
@@ -686,6 +716,7 @@ begin
       if CtDKind[d] = cdkField then
       begin
         ft := CtDType[d];
+        CxgCheckFieldBound(d);
         if CtDTarget[d] >= 0 then
           s := s + '  ' + CxgDeclarator(ft, CtDName[d]) + ' : ' + CxgBitWidth(d) + ';' + #10
         else

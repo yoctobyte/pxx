@@ -95,8 +95,19 @@ end;
 
 { the character at offset off of string literal node (its terminating 0 at the end) }
 function CxeStrChar(node, off: Integer; var v: Int64): Boolean;
+var k, i: Integer;
 begin
   Result := False;
+  { a braced list (an initializer_list's backing array, a constexpr
+    array's initializer): its element, evaluated }
+  if (node >= 0) and (node < Length(CtNKind)) and (CtNKind[node] = cnkInitList) then
+  begin
+    k := CtNKid[node]; i := 0;
+    while (k >= 0) and (i < off) do begin k := CtNNext[k]; Inc(i); end;
+    if (off < 0) or (k < 0) then Exit;
+    Result := CxeEval(k, v);
+    Exit;
+  end;
   if (node < 0) or (node >= Length(CtNKind)) or (CtNKind[node] <> cnkStrLit) then Exit;
   if (off < 0) or (off > Length(CtNStr[node])) then Exit;
   if off = Length(CtNStr[node]) then v := 0 else v := Ord(CtNStr[node][off + 1]);
@@ -590,7 +601,12 @@ begin
       a := CxtBound(d);
       if (a >= 0) and (CtAKind[a] = 4) and (CxtPackIdx >= 0) and (CxtPackIdx < CtListLen(CtAType[a])) then
         a := CtListAt(CtAType[a], CxtPackIdx);
-      if (a >= 0) and (CtAKind[a] = 2) then begin v := CtAVal[a]; Result := True; end
+      { a value argument the binding could not fold (its node an expression,
+        not a literal: `W<std::max ({2, 11})>`) has no value; its CtAVal
+        is 0 by construction, and was read as the value: N was 0 }
+      if (a >= 0) and (CtAKind[a] = 2) and (CtADecl[a] < 0) and (CtANode[a] >= 0) and
+         not CxtLiteralNode(CtANode[a]) then Result := CxeEval(CtANode[a], v)
+      else if (a >= 0) and (CtAKind[a] = 2) then begin v := CtAVal[a]; Result := True; end
       else Result := CxeFail('an unbound template parameter ' + CtDName[d]);
     end;
     cdkVar, cdkField: begin
@@ -919,8 +935,49 @@ begin
   Result := (d >= 0) and (CtDKind[d] = cdkVar);
 end;
 
+{ n names a constexpr array whose initializer is braced: v the pointer to
+  its first element }
+function CxeArrayVarPtr(n: Integer; var v: Int64): Boolean;
+var d, t: Integer;
+begin
+  Result := False;
+  d := CtNDecl[n];
+  while (d >= 0) and (CtDKind[d] = cdkUsing) and (CtDTarget[d] >= 0) do d := CtDTarget[d];
+  if (d < 0) or (CtDKind[d] <> cdkVar) or ((CtDFlags[d] and cdfConstexpr) = 0) or (CtDBody[d] < 0) or
+     (CtNKind[CtDBody[d]] <> cnkInitList) or (CtDType[d] < 0) then Exit;
+  t := CtUnqual(CtDType[d]);
+  if CtTKind[t] <> ctkArray then Exit;
+  v := Int64((QWord(CxeStrTag) shl 48) or (QWord(CtDBody[d]) shl 16));
+  Result := True;
+end;
+
+{ obj.begin (), end (), size () of a std::initializer_list the evaluator
+  holds as a pointer to a braced list's first element }
+function CxeILMember(n, f: Integer; var v: Int64; var handled: Boolean): Boolean;
+var c, obj, node, off, cnt, k: Integer; a: Int64;
+begin
+  Result := False;
+  handled := False;
+  if (CtNA[n] < 0) or (CtNKind[CtNA[n]] <> cnkMember) or (CtDScope[f] < 0) then Exit;
+  c := CtSOwner[CtDScope[f]];
+  if (c < 0) or (CtDName[c] <> 'initializer_list') then Exit;
+  if not ((CtDName[f] = 'begin') or (CtDName[f] = 'end') or (CtDName[f] = 'size')) then Exit;
+  handled := True;
+  obj := CtNA[CtNA[n]];
+  Inc(CxeStrOk);
+  k := Ord(CxeEval(obj, a));
+  Dec(CxeStrOk);
+  if k = 0 then Exit;
+  if not CxeStrOf(a, node, off) or (CtNKind[node] <> cnkInitList) then begin Result := CxeFail('an initializer_list not from a braced list'); Exit; end;
+  cnt := CtKidCount(node);
+  if CtDName[f] = 'size' then v := cnt - off
+  else if CtDName[f] = 'begin' then v := a
+  else v := a + cnt - off;
+  Result := True;
+end;
+
 function CxeCall(n: Integer; var v: Int64): Boolean;
-var f, base, m, a, k, r, sc: Integer; args: array of Int64; ret: Int64; opaque: array of Boolean;
+var f, base, m, a, k, r, sc: Integer; args: array of Int64; ret: Int64; opaque: array of Boolean; opaque0: Boolean;
 begin
   Result := False;
   f := CtNDecl[n];
@@ -931,6 +988,11 @@ begin
     if f >= 0 then sc := CtDInner[f];
   end;
   if f < 0 then begin Result := CxeFail('an unresolved call'); Exit; end;
+  begin
+    k := 0;
+    if CxeILMember(n, f, v, opaque0) then begin Result := True; Exit; end;
+    if opaque0 then Exit;
+  end;
   { a member of a class template instance not instantiated yet
     (`if constexpr (_S_use_relocate())` in vector): its body now, its
     names looked up from its parameters }
@@ -1021,7 +1083,9 @@ begin
   if r = cxeError then Exit;
   if r <> cxeReturn then begin Result := CxeFail(CtDName[f] + ' did not return a value'); Exit; end;
   v := CxeWrap(ret, CtTSub[CtDType[f]]);
-  if (CxeDepth = 0) and CxeStrOf(v, a, r) then begin Result := CxeFail('a pointer into a string literal'); Exit; end;
+  { (unless the caller takes such a pointer: an argument, a subscript's base,
+    a dereference's operand, `*std::max_element (arr, arr + 3)`) }
+  if (CxeDepth = 0) and (CxeStrOk = 0) and CxeStrOf(v, a, r) then begin Result := CxeFail('a pointer into a constant array or string literal'); Exit; end;
   Result := True;
 end;
 
@@ -1558,7 +1622,31 @@ begin
       v := Int64((QWord(CxeStrTag) shl 48) or (QWord(n) shl 16)); Result := True;
     end;
     cnkIndex: Result := CxeIndex(n, v);
-    cnkName: Result := CxeName(n, v);
+    { a braced list converted to std::initializer_list, as an argument: a
+      pointer to its first element (CxeStrOf), which begin/end/size and
+      element reads take (CxeILMember, CxeStrChar). std::max ({sizeof (T),
+      sizeof (Ts)...}) in llvm AlignedCharArrayUnion's array bound }
+    cnkInitList: begin
+      t := CxeTypeOf(n);
+      if t >= 0 then t := CtUnqual(CtNonRef(t));
+      { sema has lowered it to {backing array, length}: the pointer is to
+        the backing array's first element }
+      k := CtNKid[n];
+      while (k >= 0) and (CtNKind[k] = cnkCast) and (CtNA[k] >= 0) do k := CtNA[k];
+      if (CxeStrOk > 0) and (t >= 0) and (CtTKind[t] = ctkClass) and (CtTDecl[t] >= 0) and
+         (CtDName[CtTDecl[t]] = 'initializer_list') and (k >= 0) and (CtNKind[k] = cnkInitList) then
+      begin
+        v := Int64((QWord(CxeStrTag) shl 48) or (QWord(k) shl 16));
+        Result := True;
+      end
+      else Result := CxeFail('a braced list');
+    end;
+    cnkName: begin
+      { a constexpr array with a braced initializer, decaying to a pointer
+        where one is taken (an argument, a subscript's base) }
+      if (CxeStrOk > 0) and CxeArrayVarPtr(n, v) then begin Result := True; Exit; end;
+      Result := CxeName(n, v);
+    end;
     cnkMember: Result := CxeMember(n, v);
     cnkCall: Result := CxeCall(n, v);
     cnkUnary: begin
@@ -1571,7 +1659,10 @@ begin
         if CtNIVal[n] = 1 then v := a;   { postfix: the old value }
         Result := True; Exit;
       end;
-      if not CxeEval(CtNA[n], a) then Exit;
+      if op = '*' then Inc(CxeStrOk);
+      k := Ord(CxeEval(CtNA[n], a));
+      if op = '*' then Dec(CxeStrOk);
+      if k = 0 then Exit;
       t := CxeTypeOf(n);
       if (op = '*') and CxeStrOf(a, k, j) then begin
         if not CxeStrChar(k, j, v) then begin Result := CxeFail('a dereference out of range'); Exit; end;
