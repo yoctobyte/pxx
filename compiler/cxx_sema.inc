@@ -1123,35 +1123,49 @@ end;
 function CxsOverloadSet(d: Integer): Integer;
 var items: array of Integer; c, sc: Integer;
 
-  procedure AddChain(e: Integer);
-  var i, t, u: Integer; dup: Boolean;
+  procedure AddChain0(e, depth: Integer);
+  var i, t: Integer; dup: Boolean;
   begin
     while e >= 0 do
     begin
       { a using-declaration brings in every overload its target names
         ([namespace.udecl]/1), and the earlier usings of the same name
-        stay (using B0::f; using B1::f;, variant's _Build_FUNs) }
-      t := -1;
-      if (CtDKind[e] = cdkUsing) and (CtDTarget[e] >= 0) then t := CxsTarget(e) else t := -1;
-      if t >= 0 then u := t else u := e;
-      while u >= 0 do
+        stay (using B0::f; using B1::f;, variant's _Build_FUNs). Its
+        target's chain is walked the same way: a using found there (a
+        base's own `using PT::get;`, llvm TrailingObjectsImpl's recursion
+        through getTrailingObjectsImpl) brings its overloads in too,
+        the const and the non-const one alike }
+      if (CtDKind[e] = cdkUsing) and ((CtDTarget[e] >= 0) or (CtDType[e] >= 0)) then
       begin
-        if CxsIsFuncLike(u) and ((CtDFlags[CxsTarget(u)] and cdfGuide) = 0) and
-           not CxtIsPatternFriend(CxsTarget(u)) then
+        { CxsTarget first: it resolves a using whose qualifier was a
+          dependent-looking template-id (`using __base_type::operator=;`
+          in std::atomic<int>) }
+        t := CxsTarget(e);
+        if CtDTarget[e] >= 0 then t := CtDTarget[e];
+        while (t >= 0) and (CtDKind[t] = cdkNsAlias) and (CtDTarget[t] >= 0) do t := CtDTarget[t];
+        if (depth < 32) and (t >= 0) and (t <> e) then AddChain0(t, depth + 1);
+      end
+      else if CxsIsFuncLike(e) and ((CtDFlags[CxsTarget(e)] and cdfGuide) = 0) and
+         not CxtIsPatternFriend(CxsTarget(e)) then
+      begin
+        dup := False;
+        for i := 0 to c - 1 do if items[i] = CxsTarget(e) then dup := True;
+        if not dup then
         begin
-          dup := False;
-          for i := 0 to c - 1 do if items[i] = CxsTarget(u) then dup := True;
-          if not dup then
-          begin
-            if c >= Length(items) then SetLength(items, c * 2);
-            items[c] := CxsTarget(u);
-            Inc(c);
-          end;
+          if c >= Length(items) then SetLength(items, c * 2);
+          items[c] := CxsTarget(e);
+          Inc(c);
         end;
-        if t >= 0 then u := CtDShadow[u] else u := -1;
       end;
+      { a using's target's chain is walked by the call above only once: the
+        shadows after the target itself are its scope's overloads }
       e := CtDShadow[e];
     end;
+  end;
+
+  procedure AddChain(e: Integer);
+  begin
+    AddChain0(e, 0);
   end;
 
   { the members named like d of namespace scope s and of the inline
