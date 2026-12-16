@@ -2127,6 +2127,65 @@ end;
 function CxtFoldedArgs(l: Integer): Integer; forward;
 function CxtArgsKeyS(l: Integer): AnsiString; forward;
 
+{ the instance memo (CxtSpecTmpl/Decl/Key) indexed by template and key:
+  a linear scan of every instance ever made, on every instantiation
+  request, was most of a typed-test unit's time (llvm SmallVectorTest:
+  49 minutes). Open addressing; a slot holds entry index + 1. The memo
+  only grows, and an earlier entry stays first on its probe path, so the
+  first match is the one the scan found }
+var CxtSpecHash: array of Integer; CxtSpecHashCap: Integer = 0;
+
+function CxtSpecHashOf(tmpl: Integer; const key: AnsiString): Integer;
+var h: Int64; i: Integer;
+begin
+  h := tmpl and $3FFFFFFF;
+  for i := 1 to Length(key) do h := ((h * 16777619) xor Ord(key[i])) and $3FFFFFFF;
+  Result := Integer(h);
+end;
+
+procedure CxtSpecHashPut(e: Integer);
+var j: Integer;
+begin
+  j := CxtSpecHashOf(CxtSpecTmpl[e], CxtSpecKey[e]) and (CxtSpecHashCap - 1);
+  while CxtSpecHash[j] <> 0 do j := (j + 1) and (CxtSpecHashCap - 1);
+  CxtSpecHash[j] := e + 1;
+end;
+
+{ entry index of tmpl's instance for key, -1 when none }
+function CxtSpecLookup(tmpl: Integer; const key: AnsiString): Integer;
+var j, e: Integer;
+begin
+  Result := -1;
+  if CxtSpecHashCap = 0 then Exit;
+  j := CxtSpecHashOf(tmpl, key) and (CxtSpecHashCap - 1);
+  while CxtSpecHash[j] <> 0 do
+  begin
+    e := CxtSpecHash[j] - 1;
+    if (CxtSpecTmpl[e] = tmpl) and (CxtSpecKey[e] = key) then begin Result := e; Exit; end;
+    j := (j + 1) and (CxtSpecHashCap - 1);
+  end;
+end;
+
+procedure CxtSpecAdd(tmpl, d: Integer; const key: AnsiString);
+var i: Integer;
+begin
+  if CxtSpecN >= Length(CxtSpecTmpl) then begin
+    SetLength(CxtSpecTmpl, CxtSpecN * 2 + 16); SetLength(CxtSpecDecl, CxtSpecN * 2 + 16);
+    SetLength(CxtSpecKey, CxtSpecN * 2 + 16);
+  end;
+  CxtSpecTmpl[CxtSpecN] := tmpl; CxtSpecDecl[CxtSpecN] := d; CxtSpecKey[CxtSpecN] := key;
+  CxtSpecN := CxtSpecN + 1;
+  if CxtSpecN * 2 > CxtSpecHashCap then
+  begin
+    if CxtSpecHashCap = 0 then CxtSpecHashCap := 1024;
+    while CxtSpecN * 2 > CxtSpecHashCap do CxtSpecHashCap := CxtSpecHashCap * 2;
+    SetLength(CxtSpecHash, CxtSpecHashCap);
+    for i := 0 to CxtSpecHashCap - 1 do CxtSpecHash[i] := 0;
+    for i := 0 to CxtSpecN - 1 do CxtSpecHashPut(i);
+  end
+  else CxtSpecHashPut(CxtSpecN - 1);
+end;
+
 { the existing instance of class template tmpl for targs, -1 when none
   (never instantiates) }
 function CxtFindInstance(tmpl, targs: Integer): Integer;
@@ -2135,8 +2194,8 @@ begin
   Result := -1;
   if (tmpl < 0) or (CtDKind[tmpl] <> cdkTemplate) or (targs < 0) then Exit;
   key := 'class:' + CxtArgsKeyS(CxtFoldedArgs(CxtCompleteArgs(tmpl, targs)));
-  for i := 0 to CxtSpecN - 1 do
-    if (CxtSpecTmpl[i] = tmpl) and (CxtSpecKey[i] = key) then begin Result := CxtSpecDecl[i]; Exit; end;
+  i := CxtSpecLookup(tmpl, key);
+  if i >= 0 then begin Result := CxtSpecDecl[i]; Exit; end;
 end;
 
 { type t with each closed template-id pointee that has an instance already
@@ -3159,8 +3218,8 @@ begin
       end;
     end;
   end;
-  for i := 0 to CxtSpecN - 1 do
-    if (CxtSpecTmpl[i] = tmpl) and (CxtSpecKey[i] = key) then begin Result := CxtSpecDecl[i]; Exit; end;
+  i := CxtSpecLookup(tmpl, key);
+  if i >= 0 then begin Result := CxtSpecDecl[i]; Exit; end;
   pat := CtDPattern[tmpl];
   { a member template of a class template instance: the pattern's own,
     under the instance's arguments too }
@@ -3198,12 +3257,7 @@ begin
       end;
     end;
   end;
-  if CxtSpecN >= Length(CxtSpecTmpl) then begin
-    SetLength(CxtSpecTmpl, CxtSpecN * 2 + 16); SetLength(CxtSpecDecl, CxtSpecN * 2 + 16);
-    SetLength(CxtSpecKey, CxtSpecN * 2 + 16);
-  end;
-  CxtSpecTmpl[CxtSpecN] := tmpl; CxtSpecDecl[CxtSpecN] := d; CxtSpecKey[CxtSpecN] := key;
-  CxtSpecN := CxtSpecN + 1;
+  CxtSpecAdd(tmpl, d, key);
   Result := d;
 end;
 
@@ -3898,18 +3952,13 @@ begin
     key := key + '@' + CxtArgsKeyS(CxtFoldedArgs(encA));
   end
   else begin encP := -1; encA := -1; end;
-  for i := 0 to CxtSpecN - 1 do
-    if (CxtSpecTmpl[i] = tmpl) and (CxtSpecKey[i] = key) then begin Result := CxtSpecDecl[i]; Exit; end;
+  i := CxtSpecLookup(tmpl, key);
+  if i >= 0 then begin Result := CxtSpecDecl[i]; Exit; end;
   spec := CxtChooseSpec(tmpl, targs, sargs);
   if spec = -2 then begin Result := -1; Exit; end;
   if (spec >= 0) and (sargs < 0) then begin
     { an explicit specialization is the class itself }
-    if CxtSpecN >= Length(CxtSpecTmpl) then begin
-      SetLength(CxtSpecTmpl, CxtSpecN * 2 + 16); SetLength(CxtSpecDecl, CxtSpecN * 2 + 16);
-      SetLength(CxtSpecKey, CxtSpecN * 2 + 16);
-    end;
-    CxtSpecTmpl[CxtSpecN] := tmpl; CxtSpecDecl[CxtSpecN] := spec; CxtSpecKey[CxtSpecN] := key;
-    CxtSpecN := CxtSpecN + 1;
+    CxtSpecAdd(tmpl, spec, key);
     Result := spec; Exit;
   end;
   pat := CtDPattern[tmpl];
@@ -3967,12 +4016,7 @@ begin
   end;
   CtDAbiTags[c] := CtDAbiTags[pat];
   { memoize before the members: they may name the class itself }
-  if CxtSpecN >= Length(CxtSpecTmpl) then begin
-    SetLength(CxtSpecTmpl, CxtSpecN * 2 + 16); SetLength(CxtSpecDecl, CxtSpecN * 2 + 16);
-    SetLength(CxtSpecKey, CxtSpecN * 2 + 16);
-  end;
-  CxtSpecTmpl[CxtSpecN] := tmpl; CxtSpecDecl[CxtSpecN] := c; CxtSpecKey[CxtSpecN] := key;
-  CxtSpecN := CxtSpecN + 1;
+  CxtSpecAdd(tmpl, c, key);
   { named (and keyed) before the template's definition: it keeps that key }
   if CxtEarlyN > 0 then
     for i := 0 to CxtEarlyN - 1 do
