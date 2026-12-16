@@ -4689,7 +4689,7 @@ begin
 end;
 
 function CxiDecltypeIsolated0(node: Integer): Integer;
-var sNode, sScope, sDecl: TCxtIntArr; sOld, sNew, sSpec, sPackN, sCur, sIdx, sBase, a, ps, m: Integer; sFail: Boolean;
+var sNode, sScope, sDecl: TCxtIntArr; sOld, sNew, sSpec, sPackN, sCur, sIdx, sBase, a, ps, m: Integer; sFail, sSub: Boolean;
     sPackName: array of AnsiString; sPackCount: array of Integer;
 begin
   sNode := CxiNodeMap; sScope := CxiScopeMap; sDecl := CxiDeclMap;
@@ -4722,11 +4722,18 @@ begin
   end;
   a := CxiNode(node);
   sFail := CxtProbeFailed; CxtProbeFailed := False;
+  { a failure already met in the same substitution stays one: analysing
+    this operand instantiates and deduces, which clear the flag for their
+    own use. is_same<decltype (c.data ()), decltype (c.size ())> with no
+    data () kept only the second's success, and llvm ArrayRef's
+    constructor template from a container stayed viable for cl::list }
+  sSub := CxtSubstFailed;
   CxtProbe := CxtProbe + 1;
   if ps >= 0 then Result := CxtDecltypeOf(a, ps)
   else Result := CxtDecltypeOf(a, CxiCurScope);
   CxtProbe := CxtProbe - 1;
   if CxtProbeFailed then begin Result := -1; CxtSubstFailed := True; end;
+  if sSub then CxtSubstFailed := True;
   CxtProbeFailed := sFail;
   CxiNodeMap := sNode; CxiScopeMap := sScope; CxiDeclMap := sDecl;
   CxiOldPS := sOld; CxiNewPS := sNew; CxiSpec := sSpec; CxiPackN := sPackN; CxiCurScope := sCur;
