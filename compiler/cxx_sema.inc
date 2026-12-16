@@ -1468,6 +1468,12 @@ var d, d0, q, c, iq: Integer; name: AnsiString;
 begin
   name := CtNStr[n];
   q := CtNQual[n];
+  { a function template-id's value arguments naming a local constant
+    (`std::get<Native> (Path)` with `constexpr int Native` in the loop
+    body, llvm Path.cpp): resolved where they are written. Left to the
+    deduction, the local was not found and the argument was 0, so
+    std::get<N> read element 0 }
+  if CtNTArgs[n] >= 0 then CxsResolveValueArgs(CtNTArgs[n]);
   if (q = -2) and (CtNType2[n] >= 0) then
   begin
     { `decltype(f(0))::value`: the qualifier's type is known now }
