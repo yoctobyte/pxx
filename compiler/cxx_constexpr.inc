@@ -1380,6 +1380,91 @@ begin
   Result := True;
 end;
 
+{ the length of the template parameter pack expression n names under
+  the context (`is_same_v<T, U>` over U...), -1 when none }
+function CxeNodePackLen(n, depth: Integer): Integer;
+var k, a, i: Integer;
+begin
+  Result := -1;
+  if (n < 0) or (depth > 12) then Exit;
+  if (CtNKind[n] = cnkName) and (CtNQual[n] = -1) then Result := CxtPackLenNamed(CtNStr[n]);
+  if (Result < 0) and (CtNKind[n] = cnkName) and (CtNTArgs[n] >= 0) then
+    for i := 0 to CtListLen(CtNTArgs[n]) - 1 do begin
+      a := CtListAt(CtNTArgs[n], i);
+      if (Result < 0) and (CtAKind[a] = 1) then Result := CxtTypePackLen(CtAType[a]);
+      if (Result < 0) and (CtAKind[a] = 2) then Result := CxeNodePackLen(CtANode[a], depth + 1);
+    end;
+  { a qualifier, sizeof's type operand }
+  if (Result < 0) and (CtNType2[n] >= 0) then Result := CxtTypePackLen(CtNType2[n]);
+  if (Result < 0) and (CtNKind[n] = cnkCast) and (CtNType[n] >= 0) then Result := CxtTypePackLen(CtNType[n]);
+  if CtNKind[n] = cnkFold then Exit;   { a nested fold expands its own pack }
+  if Result < 0 then Result := CxeNodePackLen(CtNA[n], depth + 1);
+  if Result < 0 then Result := CxeNodePackLen(CtNB[n], depth + 1);
+  if Result < 0 then Result := CxeNodePackLen(CtNC[n], depth + 1);
+  k := CtNKid[n];
+  while (Result < 0) and (k >= 0) do begin Result := CxeNodePackLen(k, depth + 1); k := CtNNext[k]; end;
+end;
+
+{ x op y for a fold expression's operator }
+function CxeFoldOp(const op: AnsiString; x, y: Int64; var v: Int64): Boolean;
+begin
+  Result := True;
+  if op = '&&' then v := Ord((x <> 0) and (y <> 0))
+  else if op = '||' then v := Ord((x <> 0) or (y <> 0))
+  else if op = '+' then v := x + y else if op = '-' then v := x - y else if op = '*' then v := x * y
+  else if op = '&' then v := x and y else if op = '|' then v := x or y else if op = '^' then v := x xor y
+  else if op = ',' then v := y
+  else if op = '<<' then v := x shl y else if op = '>>' then v := CxeSar(x, y)
+  else if (op = '/') and (y <> 0) then v := x div y else if (op = '%') and (y <> 0) then v := x mod y
+  else Result := CxeFail('a fold over operator ' + op);
+end;
+
+{ ( E op ... ), ( ... op E ), ( E op ... op I ), ( I op ... op E ) under
+  the context's packs: a template argument (`array<enable_if_t<(is_same_v<
+  T, U> && ...), T>, ...>`, std::array's deduction guide) folded to 0
+  before, as any unevaluated expression }
+function CxeFold(n: Integer; var v: Int64): Boolean;
+var pk, ini, cnt, j, saved: Integer; x, acc: Int64; have: Boolean;
+begin
+  Result := False;
+  pk := CtNA[n]; ini := CtNB[n];
+  { the parser keeps the source order: ( I op ... op E ) has the pack in B }
+  if (CtNIVal[n] <> 1) and (ini >= 0) and (CxeNodePackLen(pk, 0) < 0) then begin pk := CtNB[n]; ini := CtNA[n]; end;
+  cnt := CxeNodePackLen(pk, 0);
+  if cnt < 0 then begin Result := CxeFail('a fold over an unbound pack'); Exit; end;
+  have := False; acc := 0;
+  saved := CxtPackIdx;
+  if CtNIVal[n] = 1 then begin
+    if ini >= 0 then begin if not CxeEval(ini, acc) then Exit; have := True; end;
+    for j := 0 to cnt - 1 do begin
+      CxtPackIdx := j;
+      if not CxeEval(pk, x) then begin CxtPackIdx := saved; Exit; end;
+      CxtPackIdx := saved;
+      if have then begin if not CxeFoldOp(CtNOp[n], acc, x, acc) then Exit; end
+      else begin acc := x; have := True; end;
+      { short circuit, as the chain of && / || would }
+      if ((CtNOp[n] = '&&') and (acc = 0)) or ((CtNOp[n] = '||') and (acc <> 0)) then Break;
+    end;
+  end else begin
+    if ini >= 0 then begin if not CxeEval(ini, acc) then Exit; have := True; end;
+    for j := cnt - 1 downto 0 do begin
+      CxtPackIdx := j;
+      if not CxeEval(pk, x) then begin CxtPackIdx := saved; Exit; end;
+      CxtPackIdx := saved;
+      if have then begin if not CxeFoldOp(CtNOp[n], x, acc, acc) then Exit; end
+      else begin acc := x; have := True; end;
+    end;
+  end;
+  CxtPackIdx := saved;
+  if not have then begin
+    if CtNOp[n] = '&&' then acc := 1
+    else if CtNOp[n] = '||' then acc := 0
+    else begin Result := CxeFail('an empty fold over ' + CtNOp[n]); Exit; end;
+  end;
+  v := acc;
+  Result := True;
+end;
+
 function CxeEval(n: Integer; var v: Int64): Boolean;
 var op: AnsiString; a, sz, al: Int64; t, bits, k, tl, j, c, sv, r, ps: Integer; sg: Boolean; tys: array of Integer;
 begin
@@ -1423,6 +1508,7 @@ begin
       Result := True;
     end;
     cnkBinary: Result := CxeBinary(n, v);
+    cnkFold: Result := CxeFold(n, v);
     { GCC's bit builtins (std::__lg is __builtin_clzl: random.h's _Mod
       picks _Select_uint_least_t<std::__lg (__a) + std::__lg (__m) + 2>,
       and an unfolded one left its ::type dependent, so std::mt19937 had
