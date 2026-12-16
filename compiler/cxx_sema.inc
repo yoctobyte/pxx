@@ -1116,6 +1116,13 @@ begin
       pointer overload) }
     if (d >= 0) and (CtDKind[d] = cdkFunc) and (CtSKind[s] = cskTemplate) and (CtSOwner[s] >= 0) and
        (CtDPattern[CtSOwner[s]] = d) then d := -1;
+    { nor is an explicit specialization, in its `template <>` scope: a
+      specialization is never found by name, its template is (fmt's
+      `template <> write_big (..., float value, ...)` returns `write_big
+      (out, n, double (value), ...)`, which saw the float one alone: "no
+      viable function") }
+    if (d >= 0) and (CtDKind[d] = cdkFunc) and (CtSKind[s] = cskTemplate) and (CtDPattern[d] >= 0) and
+       (CtDKind[CtDPattern[d]] = cdkTemplate) then d := -1;
     { a variable or function hides a class or enum of the same name in the
       same scope, whichever was declared first (gcc tree-core.h's
       builtin_info array, and tree-loop-distribution.cc's later struct
