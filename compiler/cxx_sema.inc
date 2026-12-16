@@ -2412,8 +2412,29 @@ end;
   `ostream& (*)(ostream&)` for std::endl). A non-template whose type is ft
   wins; else the one template that deduces to ft. -1 when none or more than
   one fits. Overload resolution asks this through CxoAddrOfHook. }
+{ is function template d the same entity as one in seen[0..cnt-1]: on the
+  CtDPrev chain either way, or declared in the same scope under the same
+  name with as many template parameters (a declaration and its later
+  definition are not chained; both specialized to the target type here,
+  they are one candidate). The index found, -1 none }
+function CxsSameTmplSeen(d: Integer; const seen: array of Integer; cnt: Integer): Integer;
+var j, w, k: Integer;
+begin
+  for j := 0 to cnt - 1 do begin
+    Result := j;
+    if seen[j] = d then Exit;
+    w := CtDPrev[d]; k := 0;
+    while (w >= 0) and (k < 64) do begin if w = seen[j] then Exit; w := CtDPrev[w]; Inc(k); end;
+    w := CtDPrev[seen[j]]; k := 0;
+    while (w >= 0) and (k < 64) do begin if w = d then Exit; w := CtDPrev[w]; Inc(k); end;
+    if (CtDScope[d] = CtDScope[seen[j]]) and (CtDName[d] = CtDName[seen[j]]) and
+       (CtListLen(CxtParams(d)) = CtListLen(CxtParams(seen[j]))) then Exit;
+  end;
+  Result := -1;
+end;
+
 function CxsAddrOfOverload(n, ft: Integer): Integer;
-var l, i, d, f, targs, spec, nt, nf: Integer; mem: Boolean;
+var l, i, j, d, f, targs, spec, nt, nf: Integer; mem: Boolean; seen: array of Integer;
 begin
   Result := -1;
   if (n < 0) or (ft < 0) then Exit;
@@ -2442,12 +2463,19 @@ begin
   if nf = 1 then begin Result := f; Exit; end;
   if nf > 1 then Exit;
   nt := 0;
+  SetLength(seen, CtListLen(l));
   for i := 0 to CtListLen(l) - 1 do
   begin
     d := CxsTarget(CtListAt(l, i));
     { an instance's member template has a template for its pattern
       (C2<int>::A<P>): CxsTmplFunc looks through it }
     if CxsTmplFunc(d) < 0 then Continue;
+    { a function template declared, then defined, is in the set twice:
+      one template, so one candidate (doctest's TEST_CASE_TEMPLATE,
+      `template <typename T> static void func ();` before its body:
+      TestCase (func<Type>, ...) found two and took neither, "no viable
+      function for a call to TestCase", 13 nlohmann unit tests) }
+
     targs := CxtDeduceFromType(d, CtNTArgs[n], ft);
     { every template argument written (&MB<int>::Impl<P>): the
       specialization, its type resolved, is the test. Deducing from the
@@ -2459,6 +2487,15 @@ begin
     if targs < 0 then Continue;
     spec := CxtSpecialize(d, targs);
     if (spec < 0) or not CxsSameFuncType(CxsResolveT(CtDType[spec]), ft) then Continue;
+    if (nt > 0) and (spec = f) then Continue;
+    j := CxsSameTmplSeen(d, seen, nt);
+    if j >= 0 then begin
+      { the same template again: keep the specialization of the one with
+        a body (the definition), which is the one emitted }
+      if (CtDBody[spec] >= 0) or ((CxsTmplFunc(d) >= 0) and (CtDBody[CxsTmplFunc(d)] >= 0)) then f := spec;
+      Continue;
+    end;
+    seen[nt] := d;
     Inc(nt); f := spec;
   end;
   if nt = 1 then Result := f;
