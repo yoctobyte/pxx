@@ -123,3 +123,10 @@
 #define __LDBL_MIN__ 3.36210314311209350626267781732175260e-4932L
 #define __LDBL_MIN_EXP__ (-16381)
 #define __LDBL_NORM_MAX__ 1.18973149535723176502126385303097021e+4932L
+/* g++ predefines _GNU_SOURCE in C++ mode (libstdc++ needs glibc's GNU
+   declarations): without it std::condition_variable::wait_until on
+   steady_clock met an undeclared pthread_cond_clockwait (bits/std_mutex.h).
+   Guarded: build systems often pass -D_GNU_SOURCE=1 as well. */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE 1
+#endif

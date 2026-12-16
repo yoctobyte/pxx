@@ -1574,7 +1574,7 @@ const
     ' __is_volatile __remove_all_extents __remove_cv __remove_cvref ' +
     ' __remove_extent __remove_pointer __remove_reference ' +
     ' __underlying_type ';
-  CP_HAS_BUILTIN_COUNT = 105;
+  CP_HAS_BUILTIN_COUNT = 106;
   CPHasBuiltinNames: array[0..CP_HAS_BUILTIN_COUNT - 1] of AnsiString = (
     '__builtin_abort', '__builtin_abs', '__builtin_add_overflow',
     '__builtin_add_overflow_p', '__builtin_alloca', '__builtin_assume_aligned',
@@ -1606,7 +1606,7 @@ const
     '__builtin_strcat', '__builtin_strchr', '__builtin_strcmp',
     '__builtin_strcpy', '__builtin_strlen', '__builtin_strncmp',
     '__builtin_strncpy', '__builtin_strrchr', '__builtin_sub_overflow',
-    '__builtin_sub_overflow_p', '__builtin_types_compatible_p',
+    '__builtin_sub_overflow_p', '__builtin_trap', '__builtin_types_compatible_p',
     '__builtin_uadd_overflow', '__builtin_uaddl_overflow',
     '__builtin_uaddll_overflow', '__builtin_umul_overflow',
     '__builtin_umull_overflow', '__builtin_umulll_overflow',

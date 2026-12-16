@@ -4122,6 +4122,10 @@ begin
           name := Copy(name, 11, Length(name) - 10)
         { fabsl, ceill and floorl are crtl math.h's macros for the double
           forms: no long double function to call }
+        { __builtin_trap: gcc's ud2, an abnormal end that never returns;
+          crtl's abort is the portable one (llvm CrashRecoveryTest) }
+        else if name = '__builtin_trap' then
+          name := 'abort'
         else if name = '__builtin_fabsl' then
           name := 'fabs'
         else if name = '__builtin_ceill' then
