@@ -3372,6 +3372,24 @@ begin
     if (CtDFlags[CtListAt(l, i)] and cdfPack) <> 0 then begin Result := True; Exit; end;
 end;
 
+{ does argument list l, as written, hold a pack expansion at its top
+  level (`C<T, Ts...>`), which may stand for the trailing arguments? One
+  inside an argument (`C<std::variant<Ts...>>`) is one argument }
+function CxtTopLevelExpansion(l: Integer): Boolean;
+var i, a: Integer;
+begin
+  Result := False;
+  for i := 0 to CtListLen(l) - 1 do begin
+    a := CtListAt(l, i);
+    if (CtAKind[a] = 4) or
+       ((CtAKind[a] = 1) and (CtAType[a] >= 0) and (CtTKind[CtAType[a]] = ctkPack)) or
+       ((CtAKind[a] = 2) and (CtANode[a] >= 0) and (CtNKind[CtANode[a]] = cnkPackExpand)) or
+       ((CtAKind[a] = 3) and (CtADecl[a] >= 0) and ((CtDFlags[CtADecl[a]] and cdfPack) <> 0)) then begin
+      Result := True; Exit;
+    end;
+  end;
+end;
+
 function CxtChooseSpec0(tmpl, targs: Integer; var sargs: Integer): Integer;
 var sp, k, best, bestArgs, nBest, i, short, full: Integer; key: AnsiString; cand, candArgs: array of Integer;
 begin
@@ -3414,8 +3432,13 @@ begin
   sp := CtDSpecFirst[CxtSpecSource(tmpl)];
   while sp >= 0 do begin
     if (CtDTParams[sp] >= 0) and (CtListLen(CtDTParams[sp]) > 0) and (CtDTArgs[sp] >= 0) then begin
+      { a pack parameter used only inside an argument
+        (`DenseMapInfo<std::variant<Ts...>>` of DenseMapInfo<T, Enable =
+        void>, llvm DenseMapInfoVariant.h) leaves the defaults to complete
+        as well: matched whole, the one argument against two, it was not
+        taken, and getHashValue was not declared }
       if (CtListLen(CtDTArgs[sp]) < CtListLen(targs)) and not CxtArgsDependent(targs) and
-         not CxtHasPackParam(CtDTParams[sp]) then begin
+         not CxtTopLevelExpansion(CtDTArgs[sp]) then begin
         { written without the primary's defaulted arguments (`template
           <class T> struct C<T *>` of `template <class T, class U = void>
           struct C`): matched on the leading arguments, the rest are the
