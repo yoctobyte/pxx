@@ -947,6 +947,75 @@ begin
   if (sk = cskBlock) and (CtDKind[d] <> cdkFunc) then Result := CtDTok[d] <= tok;
 end;
 
+function CxsVisibleNs(d, tok: Integer): Boolean; forward;
+
+{ is any declaration of name on d's chain visible at tok? Then the chain
+  stands as found: the overload set is d's (a function declared before
+  the use and defined after it is two decls of one entity, and the
+  definition must stay a candidate: nlohmann's concat_length) }
+function CxsAnyVisibleNs(d: Integer; const name: AnsiString; tok: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  k := 0;
+  while (d >= 0) and (k < 100000) do
+  begin
+    if (CtDName[d] = name) and CxsVisibleNs(d, tok) then begin Result := True; Exit; end;
+    d := CtDShadow[d];
+    Inc(k);
+  end;
+end;
+
+{ name in namespace scope s where some declaration of it is visible at
+  tok: its own chain, then through its using-directives (an unnamed
+  namespace's included), skipping a chain declared wholly after tok }
+function CxsLookupNsVisible(s: Integer; const name: AnsiString; tok, depth: Integer): Integer;
+var d, u, inner: Integer;
+begin
+  Result := -1;
+  if (s < 0) or (depth > 16) then Exit;
+  d := CtLookupHere(s, name);
+  if CxsAnyVisibleNs(d, name, tok) then begin Result := d; Exit; end;
+  u := CtSUsing[s];
+  while u >= 0 do
+  begin
+    inner := CpInnerOf(CtDTarget[u]);
+    if inner >= 0 then
+    begin
+      d := CxsLookupNsVisible(inner, name, tok, depth + 1);
+      if d >= 0 then begin Result := d; Exit; end;
+    end;
+    u := CtDPrev[u];
+  end;
+end;
+
+{ a function (or function template) of a namespace declared after token
+  tok is not visible there. Instances, and decls with no position, are }
+function CxsVisibleNs(d, tok: Integer): Boolean;
+var f, k: Integer;
+begin
+  Result := True;
+  if (tok < 0) or (CtDTok[d] < 0) or (CtDScope[d] < 0) or (CtSKind[CtDScope[d]] <> cskNamespace) then Exit;
+  if (CtDFlags[d] and cdfInstantiated) <> 0 then Exit;
+  f := d;
+  if (CtDKind[f] = cdkTemplate) and (CtDPattern[f] >= 0) then f := CtDPattern[f];
+  if CtDKind[f] <> cdkFunc then Exit;
+  Result := CtDTok[d] <= tok;
+  { a definition after the use of a function declared before it: the one
+    entity, visible (nlohmann's concat_length, declared, then defined
+    after the overloads that call it) }
+  k := 0;
+  while not Result and (k < 64) do
+  begin
+    if (CtDPrev[d] >= 0) and (CtDPrev[d] <> d) then d := CtDPrev[d]
+    else if (CtDPrev[f] >= 0) and (CtDPrev[f] <> f) then begin f := CtDPrev[f]; d := f; end
+    else Break;
+    if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) then f := CtDPattern[d] else f := d;
+    Result := (CtDTok[d] >= 0) and (CtDTok[d] <= tok);
+    Inc(k);
+  end;
+end;
+
 function CxsLookupFrom(scope: Integer; const name: AnsiString; tok: Integer): Integer;
 var s, d, e, steps, alt: Integer;
 begin
@@ -965,7 +1034,17 @@ begin
       if d < 0 then d := CpLookupUsing(s, name, 0);
     end
     else
+    begin
       d := CpLookupIn(s, name);
+      { a namespace's function declared after the use is not visible
+        there ([basic.lookup.unqual]): an earlier overload of it is, or
+        the scopes around are searched. HashingTest's TestBody, in an
+        unnamed namespace, saw that namespace's later `hash_value
+        (HashableDummy)` alone, and hash_value (42) had no viable
+        function }
+      if (d >= 0) and (CtSKind[s] = cskNamespace) and not CxsAnyVisibleNs(d, name, tok) then
+        d := CxsLookupNsVisible(s, name, tok, 0);
+    end;
     { a function template's own pattern, in its template-parameter scope,
       is not a name that hides: the name finds the template, with its
       overloads, in the scope around (nlohmann's `input_adapter (T
