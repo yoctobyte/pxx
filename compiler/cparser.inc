@@ -2905,9 +2905,15 @@ const
   { float forms crtl does not define whose double form gives the same result
     (a float widens to double exactly): libstdc++'s std::lround (float) is
     __builtin_lroundf (cmake cmCTestTestHandler.cxx "call to undeclared
-    function: __builtin_lroundf") }
-  CCrtlMathFN = 4;
-  CCrtlMathF: array[0..CCrtlMathFN - 1] of AnsiString = ('lrintf', 'llrintf', 'lroundf', 'llroundf');
+    function: __builtin_lroundf"). nlohmann's to_chars.hpp is std::ldexp
+    (float), __builtin_ldexpf: ldexp, frexp, scalbn, copysign, rint and
+    nearbyint are exact through double; the others round twice, at most an
+    ulp apart in rare cases }
+  CCrtlMathFN = 23;
+  CCrtlMathF: array[0..CCrtlMathFN - 1] of AnsiString = ('lrintf', 'llrintf', 'lroundf', 'llroundf',
+    'acoshf', 'asinhf', 'atanhf', 'cbrtf', 'copysignf', 'coshf', 'exp2f', 'expm1f', 'frexpf',
+    'hypotf', 'ldexpf', 'log10f', 'log1pf', 'nearbyintf', 'remainderf', 'rintf', 'scalbnf',
+    'sinhf', 'tanhf');
 
 { __builtin_<f> naming a crtl math function: the function to call (f, or the
   double form of a long double f or of a CCrtlMathF float f), else '' }
