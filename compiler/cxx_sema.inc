@@ -3041,6 +3041,47 @@ begin
       Exit;
     end;
   end;
+  { this->Base::operator= (v), o.Base::operator= (v) where Base declares
+    none of its own (a base's operator= is hidden by Base's implicit
+    one): that implicit assignment on the Base subobject,
+    static_cast<Base &> (o) = v (llvm OwningArrayRef's move assignment,
+    `this->MutableArrayRef<T>::operator= (Other)`; ArrayRef.h:472) }
+  if (CtNKind[callee] = cnkMember) and (CtNStr[callee] = 'operator=') and
+     ((CtNQual[callee] >= 0) or (CtNType2[callee] >= 0)) and
+     (CtNKid[n] >= 0) and (CtNNext[CtNKid[n]] < 0) then
+  begin
+    cls := -1;
+    if CtNType2[callee] >= 0 then
+    begin
+      ft := CxsResolveT(CtNType2[callee]);
+      if ft >= 0 then cls := CxsClassOf(CtUnqual(ft));
+    end
+    else if CtSOwner[CtNQual[callee]] >= 0 then cls := CtSOwner[CtNQual[callee]];
+    if (cls >= 0) and ((CtDKind[cls] = cdkClass) or (CtDKind[cls] = cdkUnion)) then CxsPrepClass(cls);
+    if (cls >= 0) and ((CtDKind[cls] = cdkClass) or (CtDKind[cls] = cdkUnion)) and
+       (CtDInner[cls] >= 0) and (CtLookupHere(CtDInner[cls], 'operator=') < 0) then
+    begin
+      k := CtNA[callee];
+      if CtNIVal[callee] = 1 then
+      begin
+        m := CtNode(cnkUnary, CtNTok[callee]);
+        CtNOp[m] := '*';
+        CtNA[m] := k;
+        k := m;
+      end;
+      m := CtNode(cnkCast, CtNTok[callee]);
+      CtNIVal[m] := 1;
+      CtNType[m] := CtTyLRef(CtTyClass(cls));
+      CtNA[m] := k;
+      CtNKind[n] := cnkAssign;
+      CtNOp[n] := '=';
+      CtNA[n] := m;
+      CtNB[n] := CtNKid[n];
+      CtNKid[n] := -1;
+      CxsAssign(n);
+      Exit;
+    end;
+  end;
   { a builtin-free `T(args)` reaches here only as a cast; callee first }
   k := CtNKid[n];
   while k >= 0 do
