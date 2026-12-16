@@ -2519,10 +2519,14 @@ begin
   begin
     { derived to base by value (slicing), or a converting constructor }
     if CxsIsClassT(CtUnqual(src)) and CxsDerivesFrom(CtTDecl[CtUnqual(src)], CtTDecl[CtUnqual(t)], 0) and
-       (CtNCat[n] = ccXvalue) and (CtTCv[src] = 0) then
+       ((CtNCat[n] = ccXvalue) or (CtNCat[n] = ccPrvalue)) and (CtTCv[src] = 0) then
     begin
       { an xvalue (a returned local, std::move(d)) slices through the
         base's move constructor: bound as Base&& }
+      { and so does a prvalue, materialized ([conv.rval]): llvm
+        Expected::takeError's `HasError ? Error (...) : Error::success ()`
+        with ErrorSuccess derived from Error called Error's deleted copy
+        constructor, undefined at link (36 SupportTests objects) }
       CxsConvert(n, CtTyRRef(CtUnqual(t)));
       CxsWrap(n, cnkUnary);
       CtNOp[n] := '*';
@@ -6743,6 +6747,9 @@ begin
     c := CtTDecl[t];
     if (c < 0) or (CtDInner[c] < 0) then Continue;
     CxsPrepClass(c);
+    { the class too: its vtable and type_info are this unit's to export
+      (CxgVtHome), for the units that see `extern template class` }
+    if (CtDFlags[c] and cdfExternInst) = 0 then CtDFlags[c] := CtDFlags[c] or cdfExplicitInst;
     m := CtSFirst[CtDInner[c]];
     while m >= 0 do
     begin

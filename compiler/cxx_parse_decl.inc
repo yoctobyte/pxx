@@ -903,6 +903,7 @@ begin
     CpLastParams := -1;
     CpLastAlias := '';
     CpLastAlign := -1;
+    CpLastWeak := False;
     CpDeclarator(base, nm, ty, False);
     if nm.IsConv and (CtTKind[ty] = ctkFunc) then
       ty := CtTyFunc(nm.ConvTy, CtTList[ty], CtTFlags[ty], CtTCv[ty], CtTRefQ[ty]);
@@ -926,6 +927,8 @@ begin
        ((nm.Scope >= 0) or ((CtDScope[d] >= 0) and (CtSKind[CtDScope[d]] = cskNamespace))) then
       CtDFlags[d] := (CtDFlags[d] or cdfDefined) and not cdfExtern;
     if (CpLastAlias <> '') and (CtDKind[d] = cdkVar) then CtDAliasOf[d] := CpLastAlias;
+    if (CtDKind[d] = cdkVar) and (((sp.Store and cpsWeak) <> 0) or CpLastWeak) then CtDWeak[d] := True;
+    CpLastWeak := False;
     if (CpLastAlias <> '') and (CtDKind[d] = cdkFunc) then
     begin
       { every declaration of it: a call may name an earlier one (gcc's

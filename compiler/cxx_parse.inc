@@ -20,7 +20,7 @@ const
   { CpSpec.Store bits }
   cpsTypedef = 1; cpsStatic = 2; cpsExtern = 4; cpsInline = 8; cpsConstexpr = 16;
   cpsVirtual = 32; cpsExplicit = 64; cpsFriend = 128; cpsMutable = 256;
-  cpsThreadLocal = 512; cpsRegister = 1024; cpsNoUnique = 2048;
+  cpsThreadLocal = 512; cpsRegister = 1024; cpsNoUnique = 2048; cpsWeak = 4096;
 
 type
   TCpSpec = record
@@ -267,6 +267,7 @@ end;
 
 var CpLastAlias: AnsiString = '';   { alias("t") seen by CpSkipAttributes }
     CpLastNoUnique: Boolean = False;  { [[no_unique_address]] seen by CpSkipAttributes }
+    CpLastWeak: Boolean = False;      { __attribute__((weak)) seen by CpSkipAttributes }
     { alignas (e), alignas (T), __attribute__ ((aligned (N))) seen by
       CpSkipAttributes: the operand node (aligned with no operand is
       the target's biggest alignment, 16), -1 = none }
@@ -329,6 +330,15 @@ begin
           if CxTokS[grpEnd] = '(' then Inc(dep)
           else if CxTokS[grpEnd] = ')' then begin Dec(dep); if dep = 0 then Break; end;
           Inc(grpEnd);
+        end;
+        save := CpP;
+        { weak (not weakref): the declaration's definition is weak
+          (llvm abi-breaking.h's VerifyDisableABIBreakingChecks, defined in
+          every unit: 329 multiple definitions in SupportTests) }
+        while (save < grpEnd) and (CxTokS[save] <> ';') do
+        begin
+          if (CxTokS[save] = 'weak') or (CxTokS[save] = '__weak__') then CpLastWeak := True;
+          Inc(save);
         end;
         save := CpP;
         while (save < grpEnd) and (CxTokS[save] <> ';') do
@@ -2218,11 +2228,13 @@ begin
   { [[no_unique_address]] skipped by the member parser before the specifiers }
   if CpLastNoUnique then begin sp.Store := sp.Store or cpsNoUnique; CpLastNoUnique := False; end;
   if CpLastAlign >= 0 then begin sp.Align := CpLastAlign; CpLastAlign := -1; end;
+  if CpLastWeak then begin sp.Store := sp.Store or cpsWeak; CpLastWeak := False; end;
   while True do
   begin
     tags := CpSkipAttributes;
     if CpLastNoUnique then begin sp.Store := sp.Store or cpsNoUnique; CpLastNoUnique := False; end;
     if CpLastAlign >= 0 then begin sp.Align := CpLastAlign; CpLastAlign := -1; end;
+    if CpLastWeak then begin sp.Store := sp.Store or cpsWeak; CpLastWeak := False; end;
     s := CpTok;
     if CpKind <> CXK_IDENT then
     begin

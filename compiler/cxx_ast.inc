@@ -235,6 +235,7 @@ var
   CtDMangled: array of AnsiString;        { cache: the symbol name, '' = not yet }
   CtDLinkName: array of AnsiString;       { the C identifier emitted for it }
   CtDAliasOf: array of AnsiString;        { __attribute__((alias("t"))): another name for t }
+  CtDWeak: array of Boolean;              { __attribute__((weak)) on a variable: a weak definition }
   CtDIVal: array of Int64;                { enumerator value; field offset; class size }
   CtDAlign: array of Integer;             { class / field alignment }
   CtDAlignReq: array of Integer;          { alignas / aligned(N): the operand node, -1 = none }
@@ -788,7 +789,7 @@ begin
     SetLength(CtDBody, n); SetLength(CtDInner, n); SetLength(CtDBases, n); SetLength(CtDTarget, n);
     SetLength(CtDPattern, n); SetLength(CtDTParams, n); SetLength(CtDTArgs, n);
     SetLength(CtDDepth, n); SetLength(CtDIndex, n); SetLength(CtDPrev, n);
-    SetLength(CtDMangled, n); SetLength(CtDLinkName, n); SetLength(CtDAliasOf, n); SetLength(CtDIVal, n);
+    SetLength(CtDMangled, n); SetLength(CtDLinkName, n); SetLength(CtDAliasOf, n); SetLength(CtDWeak, n); SetLength(CtDIVal, n);
     SetLength(CtDAlign, n); SetLength(CtDAlignReq, n); SetLength(CtDShadow, n);
     SetLength(CtDAbiTags, n); SetLength(CtDDisc, n); SetLength(CtDSeq, n); SetLength(CtDLambdaCtx, n);
     SetLength(CtDSpecFirst, n); SetLength(CtDSpecNext, n);
@@ -799,7 +800,7 @@ begin
   CtDName[Result] := name; CtDTok[Result] := tok; CtDBody[Result] := -1; CtDInner[Result] := -1;
   CtDBases[Result] := -1; CtDTarget[Result] := -1; CtDPattern[Result] := -1;
   CtDTParams[Result] := -1; CtDTArgs[Result] := -1; CtDDepth[Result] := 0; CtDIndex[Result] := 0;
-  CtDPrev[Result] := -1; CtDMangled[Result] := ''; CtDLinkName[Result] := ''; CtDAliasOf[Result] := ''; CtDIVal[Result] := 0;
+  CtDPrev[Result] := -1; CtDMangled[Result] := ''; CtDLinkName[Result] := ''; CtDAliasOf[Result] := ''; CtDWeak[Result] := False; CtDIVal[Result] := 0;
   CtDAlign[Result] := 0; CtDAlignReq[Result] := -1; CtDShadow[Result] := -1;
   CtDAbiTags[Result] := ''; CtDDisc[Result] := 0; CtDSeq[Result] := -1; CtDLambdaCtx[Result] := -1;
   CtDSpecFirst[Result] := -1; CtDSpecNext[Result] := -1;

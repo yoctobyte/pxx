@@ -3805,7 +3805,24 @@ var d, s: Integer;
 begin
   Result := False;
   if (cls < 0) or (CtDInner[cls] < 0) or not CxbHasVptr(cls) then Exit;
-  if (CtDFlags[cls] and (cdfExternInst or cdfInstantiated)) <> 0 then Exit;
+  if (CtDFlags[cls] and cdfExternInst) <> 0 then Exit;
+  { an explicit instantiation definition (`template class opt<bool>;` in
+    llvm CommandLine.cpp): the home of the instance's vtable and type_info,
+    which every unit seeing `extern template class opt<bool>;` names
+    (CxgVtExternal). Kept local, ADTTests/SupportTests had ~100 undefined
+    vtables for llvm::cl::opt<bool/int/std::string> }
+  if ((CtDFlags[cls] and cdfExplicitInst) <> 0) and ((CtDFlags[cls] and cdfInstantiated) <> 0) then
+  begin
+    s := CtDScope[cls];
+    while s >= 0 do begin
+      if (CtSOwner[s] >= 0) and (CtDKind[CtSOwner[s]] = cdkNamespace) and (CtDName[CtSOwner[s]] = '') then Exit;
+      if (CtSKind[s] = cskFunc) or (CtSKind[s] = cskBlock) then Exit;
+      s := CtSParent[s];
+    end;
+    Result := True;
+    Exit;
+  end;
+  if (CtDFlags[cls] and cdfInstantiated) <> 0 then Exit;
   s := CtDScope[cls];
   while s >= 0 do begin
     if (CtSOwner[s] >= 0) and (CtDKind[CtSOwner[s]] = cdkNamespace) and (CtDName[CtSOwner[s]] = '') then Exit;
@@ -5534,6 +5551,9 @@ begin
      (CxTokFile[CtDTok[d]] <> 0) and (CxgConstObject(t) or ((CtDFlags[d] and cdfConstexpr) <> 0)) and
      (CtDAliasOf[d] = '') then
     st := 'static ';
+  { a weak definition (every unit's copy of llvm's
+    VerifyDisableABIBreakingChecks): the linker keeps one }
+  if CtDWeak[d] and (st = '') and ((CtDFlags[d] and cdfExtern) = 0) then st := '__attribute__((weak)) ';
   if (CtDAliasOf[d] <> '') and (i < 0) then
   begin
     { `extern T v __attribute__((alias("t")))`: another name for t, defined
