@@ -1862,8 +1862,12 @@ begin
       end;
     end;
   end;
+  { (a value argument naming the parameters too: `using HashType =
+    std::array<uint8_t, HashSize>;`, llvm TrieRawHashMapTest's fixture,
+    was the pattern's array, no instance's) }
   if (via >= 0) and CpDeclIsType(d) and (CtDKind[d] = cdkTypedef) and
-     (CtIsDependent(CtDType[d]) or CpNamesInjected(CtDType[d])) then
+     (CtIsDependent(CtDType[d]) or CpNamesInjected(CtDType[d]) or
+      ((CtTKind[CtDType[d]] = ctkSpecial) and CpArgsMayDepend(CtTList[CtDType[d]]))) then
   begin
     { `value_type` from a base ptr_hash<loc> (or nofree<loc>, two up): the
       primary's typedef names T; the instance's names loc }
