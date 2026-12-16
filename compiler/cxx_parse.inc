@@ -574,6 +574,26 @@ begin
   if (d < 0) and (CtSKind[scope] = cskClass) and (owner >= 0) and (depth > 0) and
      (CtDName[owner] = name) then
     d := owner;
+  { `using Base<T>::name;` in a primary that stands in for a concrete
+    specialization: the name in Base under the specialization's arguments,
+    as the instance's using would have it. The pattern's using has no
+    target, so it was no type and no template: llvm TrailingObjects'
+    `using ParentType::OverloadToken;`, and `OverloadToken<const Init *>`
+    in DagInit read as a comparison (TableGen Record.h, frank) }
+  if (d >= 0) and (CtDKind[d] = cdkUsing) and (CtDTarget[d] < 0) and (CpViaSpec > 0) and
+     ((CtDFlags[d] and cdfCtor) = 0) and (CtDType[d] >= 0) and (CtTKind[CtDType[d]] = ctkDependent) and
+     (CtTSub[CtDType[d]] >= 0) and (CtTKind[CtTSub[CtDType[d]]] = ctkSpecial) and
+     (CtTList[CtTSub[CtDType[d]]] >= 0) then
+  begin
+    bt := CtTSub[CtDType[d]];
+    Inc(CpViaSpec);
+    if CpSpecArgN >= Length(CpSpecArgStack) then SetLength(CpSpecArgStack, CpSpecArgN + 16);
+    CpSpecArgStack[CpSpecArgN] := CtTList[bt]; Inc(CpSpecArgN);
+    d2 := CpLookupBases(CpInnerOf(CtTDecl[bt]), name, depth + 1);
+    Dec(CpSpecArgN);
+    Dec(CpViaSpec);
+    if d2 >= 0 then d := d2;
+  end;
   if d >= 0 then begin Result := d; Exit; end;
   { the members of an anonymous union are members of the class }
   if CtSKind[scope] = cskClass then
