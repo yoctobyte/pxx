@@ -360,7 +360,12 @@ begin
       end;
     ctkArray:
       begin
-        if CtTN[t] >= 0 then s := '[' + CtIntS(CtTN[t]) + ']' else s := '[]';
+        { a bound that does not fold is a GNU variable-length array
+          (`char w[n]` in a function): C keeps it, with its runtime sizeof.
+          Written as `[]`, w had no storage and sizeof (w) was 1 }
+        if CtTN[t] >= 0 then s := '[' + CtIntS(CtTN[t]) + ']'
+        else if (CtTN[t] < -1) and (CtNType[-2 - CtTN[t]] >= 0) then s := '[' + CxgExpr(-2 - CtTN[t]) + ']'
+        else s := '[]';
         Result := CxgDeclarator(CtTSub[t], inner + s);
       end;
     ctkFunc:
