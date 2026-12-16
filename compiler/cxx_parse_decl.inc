@@ -164,6 +164,12 @@ begin
   end;
   if (d >= 0) and (nm.Ident <> '') and (kind <> cdkField) then
   begin
+    { `friend const L *R::get () const;` names R's member: it grants L's
+      access to it and leaves it a member. Marked a friend, R::get lost
+      its `this` and its class's names (llvm TableGen RecTy::getListTy's
+      ListTy "not declared", befriended by ListRecTy) }
+    if ((flags and cdfFriend) <> 0) and (nm.Scope >= 0) and (CpClassOfScope(sc) >= 0) then
+      flags := flags and not cdfFriend;
     CtDFlags[d] := CtDFlags[d] or (flags and not (cdfExtern));
     if (CtDKind[d] = cdkVar) and (CtTKind[CtDType[d]] = ctkArray) and (CtTN[CtDType[d]] < 0) then
       CtDType[d] := ty;   { int a[]; then int a[3]; }
