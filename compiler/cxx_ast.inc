@@ -547,6 +547,17 @@ begin
   Result := CtTIntern(ctkFunc, 0, cv, ret, -1, params, refq, flags, -1, 0, '');
 end;
 
+{ a function type whose noexcept operand is a value template parameter's
+  name (`R (T::*) (A...) noexcept (N)`, libstdc++'s
+  __function_guide_helper): the operand's node kept as CtTN = -2 - node,
+  as an unfolded array bound is, so deduction can give N and
+  substitution fold it }
+function CtTyFuncNx(ret, params, flags, cv, refq, nxNode: Integer): Integer;
+begin
+  if nxNode < 0 then Result := CtTyFunc(ret, params, flags, cv, refq)
+  else Result := CtTIntern(ctkFunc, 0, cv, ret, -1, params, refq, flags, -1, -2 - nxNode, '');
+end;
+
 function CtTyClass(decl: Integer): Integer;
 begin
   Result := CtTIntern(ctkClass, 0, 0, -1, -1, -1, 0, 0, decl, 0, '');
@@ -660,7 +671,8 @@ begin
     ctkMemPtr: Result := CtIsDependent(CtTSub[t]) or CtIsDependent(CtTSub2[t]);
     ctkFunc:
       begin
-        Result := CtIsDependent(CtTSub[t]);
+        { noexcept (N): the operand is a parameter's (CtTyFuncNx) }
+        Result := (CtTN[t] <= -2) or CtIsDependent(CtTSub[t]);
         for i := 0 to CtListLen(CtTList[t]) - 1 do
           if CtIsDependent(CtListAt(CtTList[t], i)) then Result := True;
       end;

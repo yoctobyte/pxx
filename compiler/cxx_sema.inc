@@ -370,13 +370,38 @@ end;
 { does a decltype operand still depend on a template parameter (a pattern's,
   not yet substituted)? A dependent qualifier, a dependent type operand or
   template argument, or a name declared as a template parameter }
+{ the class a name's type qualifier names, if that qualifier resolves to
+  one now (`decltype (l)::operator ()`, `L::operator ()` with `using L =
+  decltype (l)` at block scope): tried as a probe, -1 when it does not }
+function CxsConcreteQualClass(t: Integer): Integer;
+var sp: Integer; sf: Boolean;
+begin
+  Result := -1;
+  if (t < 0) or (CxtCtxN > 0) then Exit;
+  sp := CxtProbe; sf := CxtProbeFailed;
+  CxtProbe := CxtProbe + 1; CxtProbeFailed := False;
+  t := CxsResolveTQuiet(t);
+  if not CxtProbeFailed and (t >= 0) and (CtTKind[CtUnqual(t)] = ctkClass) and not CtIsDependent(t) then
+    Result := CtTDecl[CtUnqual(t)];
+  CxtProbe := sp; CxtProbeFailed := sf;
+end;
+
 function CxsNodeDependent(n: Integer; depth: Integer): Boolean;
 var k, d: Integer;
 begin
   Result := False;
   if (n < 0) or (depth > 200) then Exit;
-  if (CtNKind[n] = cnkName) and (CtNQual[n] = -2) then begin Result := True; Exit; end;
-  if (CtNType2[n] >= 0) and CtIsDependent(CtNType2[n]) then begin Result := True; Exit; end;
+  if (CtNKind[n] = cnkName) and (CtNQual[n] = -2) then
+  begin
+    { a qualifier that is a decltype of something concrete is no
+      dependence: decltype (&decltype (l)::operator ()) was left
+      unanswered outside any template, so std::function's deduction
+      guide (__function_guide_helper<decltype (&F::operator ())>) and
+      every trait probing a lambda's call operator failed }
+    if not ((CtNType2[n] >= 0) and (CxsConcreteQualClass(CtNType2[n]) >= 0)) then Result := True;
+    if Result then Exit;
+  end
+  else if (CtNType2[n] >= 0) and CtIsDependent(CtNType2[n]) then begin Result := True; Exit; end;
   if (CtNKind[n] = cnkCast) and (CtNType[n] >= 0) and CtIsDependent(CtNType[n]) then begin Result := True; Exit; end;
   if (CtNTArgs[n] >= 0) and CxtArgsDependent(CtNTArgs[n]) then begin Result := True; Exit; end;
   if CtNKind[n] = cnkName then
@@ -1575,6 +1600,9 @@ begin
     begin
       q := CtDInner[CtTDecl[c]];
       CtNType2[n] := -1;
+      { the node is a qualified-id of that class now: `&decltype (s)::m`
+        is a pointer to member, as &S::m is }
+      CtNQual[n] := q;
     end;
   end;
   if q = -2 then begin CxsError(n, 'a dependent name outside a template instantiation'); Exit; end;
@@ -3576,7 +3604,10 @@ begin
   a := CtNA[n];
   { &C::m, m a non-static member: a pointer to member ([expr.unary.op]/3),
     typed by the member's own class; &(C::m) stays an ordinary address }
-  if (op = '&') and (CtNKind[a] = cnkName) and (CtNQual[a] >= 0) then
+  if (op = '&') and (CtNKind[a] = cnkName) and
+     ((CtNQual[a] >= 0) or
+      { &decltype (s)::m: the qualifier a class once resolved }
+      ((CtNQual[a] = -2) and (CtNType2[a] >= 0) and (CxsConcreteQualClass(CtNType2[a]) >= 0))) then
   begin
     CxsAddrMember := True;
     CxsExpr(a);

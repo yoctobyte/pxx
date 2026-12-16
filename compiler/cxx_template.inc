@@ -637,7 +637,7 @@ begin
     ctkArray: Result := (CtTN[t] <= -2) or CxtDependent(CtTSub[t]);
     ctkMemPtr: Result := CxtDependent(CtTSub[t]) or CxtDependent(CtTSub2[t]);
     ctkFunc: begin
-      Result := CxtDependent(CtTSub[t]);
+      Result := (CtTN[t] <= -2) or CxtDependent(CtTSub[t]);
       for i := 0 to CtListLen(CtTList[t]) - 1 do
         if CxtDependent(CtListAt(CtTList[t], i)) then begin Result := True; Exit; end;
     end;
@@ -1179,7 +1179,19 @@ begin
       Result := CtTyCv(CtTyMemPtr(a, CxtSubstType(CtTSub2[t])), CtTCv[t]);
     end;
     ctkFunc:  begin
-      r := CtTyFunc(CxtSubstType(CtTSub[t]), CxtSubstList(CtTList[t]), CtTFlags[t], CtTCv[t], CtTRefQ[t]);
+      { noexcept (N): folded, it is noexcept or not; still dependent, kept }
+      e := -1;
+      a := CtTFlags[t];
+      if CtTN[t] <= -2 then begin
+        e := CxtArrayBound(t);
+        if e >= 0 then begin
+          a := a and not (ctfNoexcept or ctfNoexceptExpr);
+          if e <> 0 then a := a or ctfNoexcept;
+          e := -1;
+        end
+        else e := -2 - e;
+      end;
+      r := CtTyFuncNx(CxtSubstType(CtTSub[t]), CxtSubstList(CtTList[t]), a, CtTCv[t], CtTRefQ[t], e);
       Result := r;
     end;
     ctkSpecial: begin
@@ -1899,6 +1911,17 @@ begin
         ref-qualifier) too, and gmock's testing::Property was ambiguous
         (llvm unittests/Support/ErrorTest.cpp) }
       if (CtTRefQ[up] <> CtTRefQ[ua]) or (CtTCv[up] <> CtTCv[ua]) then begin Result := False; Exit; end;
+      { noexcept (N): N is whether A is noexcept ([temp.deduct.type]/8) }
+      if CtTN[up] <= -2 then begin
+        n := -2 - CtTN[up];
+        k := -1;
+        if (CtNKind[n] = cnkName) and (CtNDecl[n] >= 0) and (CtDKind[CtNDecl[n]] = cdkTValueParm) then k := CxtSlot(CtNDecl[n]);
+        if k >= 0 then begin
+          if (CtTFlags[ua] and ctfNoexcept) <> 0 then i := 1 else i := 0;
+          if CxtDedHasVal[k] and (CxtDedVal[k] <> i) then begin Result := False; Exit; end;
+          CxtDedHasVal[k] := True; CxtDedVal[k] := i;
+        end;
+      end;
       n := CtListLen(CtTList[up]);
       { R(A...): a trailing pack of parameters takes the rest of A's }
       if (n > 0) and (CtTKind[CtListAt(CtTList[up], n - 1)] = ctkPack) and
@@ -2629,6 +2652,7 @@ begin
     ctkArray: Result := (CtTN[t] <= -2) or CxtMentionsUnfixed(CtTSub[t], nFixed);
     ctkMemPtr: Result := CxtMentionsUnfixed(CtTSub[t], nFixed) or CxtMentionsUnfixed(CtTSub2[t], nFixed);
     ctkFunc: begin
+      if CtTN[t] <= -2 then Exit;
       if CxtMentionsUnfixed(CtTSub[t], nFixed) then Exit;
       for i := 0 to CtListLen(CtTList[t]) - 1 do
         if CxtMentionsUnfixed(CtListAt(CtTList[t], i), nFixed) then Exit;
@@ -2664,6 +2688,7 @@ begin
     ctkArray: Result := (CtTN[t] <= -2) or CxtDeducibleIn(CtTSub[t]);
     ctkMemPtr: Result := CxtDeducibleIn(CtTSub[t]) or CxtDeducibleIn(CtTSub2[t]);
     ctkFunc: begin
+      if CtTN[t] <= -2 then Exit;
       if CxtDeducibleIn(CtTSub[t]) then Exit;
       for i := 0 to CtListLen(CtTList[t]) - 1 do
         if CxtDeducibleIn(CtListAt(CtTList[t], i)) then Exit;

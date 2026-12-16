@@ -2566,14 +2566,17 @@ end;
 
 { after a function declarator's `)`: cv, ref-qualifier, noexcept, attributes,
   trailing return type, `= 0` is the caller's }
+var CpLastNxNode: Integer = -1;   { CpParseFuncTail: a noexcept (N) of a value template parameter N, its node }
+
 procedure CpParseFuncTail(var cv, refq, flags: Integer; var trailing: Integer);
-var saveSc: Integer;
+var saveSc, nxd: Integer;
 begin
   cv := CpParseCv;
   refq := 0;
   if CpIs('&') then begin CpNext; refq := 1; end
   else if CpIs('&&') then begin CpNext; refq := 2; end;
   CpSkipAttributes;
+  CpLastNxNode := -1;
   if CpIs('noexcept') then
   begin
     CpNext;
@@ -2583,6 +2586,18 @@ begin
       { noexcept(true) / noexcept(false); another expression: sema's }
       if (CpPeek(1) = 'true') and (CpPeek(2) = ')') then flags := flags or ctfNoexcept
       else if not ((CpPeek(1) = 'false') and (CpPeek(2) = ')')) then flags := flags or ctfNoexceptExpr;
+      CpLastNxNode := -1;
+      if (CpPeek(2) = ')') and (CxTokKind[CpP + 1] = CXK_IDENT) then
+      begin
+        nxd := CpLookup(CpPeek(1));
+        if (nxd >= 0) and (CtDKind[nxd] = cdkTValueParm) then
+        begin
+          CpLastNxNode := CtNode(cnkName, CpP + 1);
+          CtNStr[CpLastNxNode] := CpPeek(1);
+          CtNDecl[CpLastNxNode] := nxd;
+          CtNQual[CpLastNxNode] := -1;
+        end;
+      end;
       CpSkipGroup;
     end;
   end
@@ -2631,10 +2646,26 @@ begin
 end;
 
 function CpParenIsNested(abstractOk: Boolean): Boolean;
-var s: AnsiString;
+var s: AnsiString; k, dep: Integer;
 begin
   s := CpPeek(1);
   if (s = '*') or (s = '&') or (s = '&&') or (s = '^') then begin Result := True; Exit; end;
+  { (decltype (l)::*): a pointer to a member of that class }
+  if (s = 'decltype') and (CpPeek(2) = '(') then
+  begin
+    k := CpP + 2; dep := 0;
+    while k < CxTokN do
+    begin
+      if CxTokS[k] = '(' then Inc(dep)
+      else if CxTokS[k] = ')' then begin Dec(dep); if dep = 0 then Break; end;
+      Inc(k);
+    end;
+    if (k + 2 < CxTokN) and (CxTokS[k + 1] = '::') and (CxTokS[k + 2] = '*') then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
   if (s = '::') then begin Result := CpParenQualIsNested; Exit; end;
   if (s = ')') then begin Result := False; Exit; end;
   if (s = '[') and (CpPeek(2) = '[') then begin Result := False; Exit; end;
@@ -2786,7 +2817,7 @@ var ops: array of Integer;     { prefix ops: 1 ptr, 2 lref, 3 rref, 4 memptr; cv
     variadic: Boolean;
     bound: Int64;
     sufKind: array of Integer;   { 1 array, 2 function }
-    sufA, sufB, sufC, sufD, sufE: array of Integer;
+    sufA, sufB, sufC, sufD, sufE, sufF: array of Integer;
     nSuf: Integer;
     e: Integer;
     isPackDecl: Boolean;
@@ -2813,7 +2844,9 @@ begin
       __do_upcast (..., __upcast_result& __restrict __result)) }
     else if CpIs('&') then begin CpNext; CpParseCv; ops[nOps] := 2; Inc(nOps); end
     else if CpIs('&&') then begin CpNext; CpParseCv; ops[nOps] := 3; Inc(nOps); end
-    else if (CpIsIdent or CpIs('::')) then
+    else if (CpIsIdent or CpIs('::') or
+             { decltype (l)::* (a lambda's call operator's pointer type) }
+             (CpIs('decltype') and (CpPeek(1) = '('))) then
     begin
       { C::* ? }
       i := CpP;
@@ -2881,14 +2914,14 @@ begin
   { suffixes: [n] and (params) }
   nSuf := 0;
   SetLength(sufKind, 4); SetLength(sufA, 4); SetLength(sufB, 4); SetLength(sufC, 4);
-  SetLength(sufD, 4); SetLength(sufE, 4);
+  SetLength(sufD, 4); SetLength(sufE, 4); SetLength(sufF, 4);
   saveParams := -1;
   while True do
   begin
     if nSuf >= Length(sufKind) then
     begin
       SetLength(sufKind, nSuf * 2); SetLength(sufA, nSuf * 2); SetLength(sufB, nSuf * 2);
-      SetLength(sufC, nSuf * 2); SetLength(sufD, nSuf * 2); SetLength(sufE, nSuf * 2);
+      SetLength(sufC, nSuf * 2); SetLength(sufD, nSuf * 2); SetLength(sufE, nSuf * 2); SetLength(sufF, nSuf * 2);
     end;
     if CpIs('[') and (CpPeek(1) <> '[') then
     begin
@@ -2927,7 +2960,7 @@ begin
       CpScope := saveScope;
       CpAltScope := saveAlt;
       sufKind[nSuf] := 2; sufA[nSuf] := params; sufB[nSuf] := flags; sufC[nSuf] := cv;
-      sufD[nSuf] := refq; sufE[nSuf] := trailing;
+      sufD[nSuf] := refq; sufE[nSuf] := trailing; sufF[nSuf] := CpLastNxNode;
       Inc(nSuf);
     end
     else
@@ -2948,7 +2981,7 @@ begin
     else
     begin
       if sufE[i] >= 0 then ty := sufE[i];   { trailing return type replaces `auto` }
-      ty := CtTyFunc(ty, CpParamTypesNoTopCv(sufA[i]), sufB[i], sufC[i], sufD[i]);
+      ty := CtTyFuncNx(ty, CpParamTypesNoTopCv(sufA[i]), sufB[i], sufC[i], sufD[i], sufF[i]);
     end;
   if isPackDecl then ty := CtTyPack(ty);
   if saveParams >= 0 then CpLastParams := saveParams;
