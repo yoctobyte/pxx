@@ -1196,6 +1196,27 @@ begin
   end;
 end;
 
+{ the base of class cls that is a specialization of a class template
+  named name (its injected class name, wherever the template lives:
+  `typename A::B` with A : ns::B<D>), -1 when none is }
+function CpBaseNamed(cls: Integer; const name: AnsiString): Integer;
+var bl, i, bt, tm: Integer;
+begin
+  Result := -1;
+  if cls < 0 then Exit;
+  bl := CtDBases[cls];
+  for i := 0 to CtListLen(bl) - 1 do
+  begin
+    bt := CtUnqual(CtBType[CtListAt(bl, i)]);
+    if (bt >= 0) and (CtTDecl[bt] >= 0) and
+       ((CtTKind[bt] = ctkSpecial) or ((CtTKind[bt] = ctkClass) and (CtDTArgs[CtTDecl[bt]] >= 0))) then
+    begin
+      tm := CpTemplateOf(CtTDecl[bt]);
+      if (tm >= 0) and (CtDName[tm] = name) then begin Result := bt; Exit; end;
+    end;
+  end;
+end;
+
 function CpParseQualifier(var depTy: Integer): Integer;
 var d, e, sc, args, save, k: Integer; name: AnsiString;
 begin
@@ -1775,6 +1796,25 @@ begin
   CpFoundViaSpec := -1;
   if sc >= 0 then d := CpLookupIn(sc, name) else d := CpLookup(name);
   via := CpFoundViaSpec;
+  { a base's injected class name through the derived class, as the last
+    name (`using BaseT = typename A::B;` with A : B<D>; llvm
+    iterator_adaptor_base's `typename iterator_adaptor_base::
+    iterator_facade_base`): the base specialization, as CpParseQualifier
+    takes it before a `::`. The template's bare name was no type, BaseT
+    was int and `using BaseT::operator++` brought nothing in (frank) }
+  if (sc >= 0) and (CtSKind[sc] = cskClass) and (CtSOwner[sc] >= 0) and (CpPeek(1) <> '<') then
+  begin
+    if (d < 0) or (CtDKind[d] = cdkTemplate) then
+    begin
+      k := CpBaseNamed(CtSOwner[sc], name);
+      if k >= 0 then
+      begin
+        CpNext;
+        Result := k;
+        Exit;
+      end;
+    end;
+  end;
   if (via >= 0) and CpDeclIsType(d) and (CtDKind[d] = cdkTypedef) and
      (CtIsDependent(CtDType[d]) or CpNamesInjected(CtDType[d])) then
   begin
