@@ -646,7 +646,13 @@ begin
         for i := 0 to CtListLen(CtTList[t]) - 1 do
           if (CtAKind[CtListAt(CtTList[t], i)] <> 2) and CtIsDependent(CtAType[CtListAt(CtTList[t], i)]) then
             Result := True
-          else if CtAKind[CtListAt(CtTList[t], i)] = 4 then Result := True;
+          else if CtAKind[CtListAt(CtTList[t], i)] = 4 then Result := True
+          { a template template parameter as the argument (S<B> in
+            `template <template <typename> class B> struct S : B<S<B>>`):
+            not substituted, the base was RC<S<B>>, no RC<S<RC>> (llvm
+            IntrusiveRefCntPtrTest's SimpleRefCounted, frank) }
+          else if (CtAKind[CtListAt(CtTList[t], i)] = 3) and (CtADecl[CtListAt(CtTList[t], i)] >= 0) and
+                  (CtDKind[CtADecl[CtListAt(CtTList[t], i)]] = cdkTTmplParm) then Result := True;
       end;
     ctkPtr, ctkLRef, ctkRRef, ctkArray: Result := CtIsDependent(CtTSub[t]);
     ctkMemPtr: Result := CtIsDependent(CtTSub[t]) or CtIsDependent(CtTSub2[t]);

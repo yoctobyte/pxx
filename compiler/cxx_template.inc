@@ -335,7 +335,13 @@ begin
     a := CtListAt(l, i);
     { an argument not deduced yet (a deduction's partial context) is not known }
     if a < 0 then begin Result := True; Exit; end;
-    if ((CtAKind[a] = 1) and CtIsDependent(CtAType[a])) or ((CtAKind[a] = 4) and CxtArgsDependent(CtAType[a])) then begin
+    if ((CtAKind[a] = 1) and CtIsDependent(CtAType[a])) or ((CtAKind[a] = 4) and CxtArgsDependent(CtAType[a])) or
+       { a template template parameter not substituted (S<B> in
+         `template <template <typename> class B> struct S`): S<B> was
+         instantiated as a class of its own, and B<S> (S's injected name)
+         was another RC than the base B<S<B>> (llvm IntrusiveRefCntPtrTest's
+         SimpleRefCounted, `: Base<SimpleRefCounted> (RHS)`) }
+       ((CtAKind[a] = 3) and (CtADecl[a] >= 0) and (CtDKind[CtADecl[a]] = cdkTTmplParm)) then begin
       Result := True; Exit;
     end;
   end;
@@ -356,7 +362,13 @@ begin
   for i := 0 to CtListLen(l) - 1 do begin
     a := CtListAt(l, i);
     if a < 0 then Continue;
-    if ((CtAKind[a] = 1) and CtIsDependent(CtAType[a])) or ((CtAKind[a] = 4) and CxtArgsDependent(CtAType[a])) then begin
+    if ((CtAKind[a] = 1) and CtIsDependent(CtAType[a])) or ((CtAKind[a] = 4) and CxtArgsDependent(CtAType[a])) or
+       { a template template parameter not substituted (S<B> in
+         `template <template <typename> class B> struct S`): S<B> was
+         instantiated as a class of its own, and B<S> (S's injected name)
+         was another RC than the base B<S<B>> (llvm IntrusiveRefCntPtrTest's
+         SimpleRefCounted, `: Base<SimpleRefCounted> (RHS)`) }
+       ((CtAKind[a] = 3) and (CtADecl[a] >= 0) and (CtDKind[CtADecl[a]] = cdkTTmplParm)) then begin
       Result := True; Exit;
     end;
   end;
