@@ -489,7 +489,7 @@ begin
 end;
 
 function CxeName(n: Integer; var v: Int64): Boolean;
-var d, k, a, bits, pushed, sInBody, sBase: Integer; sg: Boolean;
+var d, k, a, bits, pushed, sInBody, sBase, pc, ic: Integer; sg: Boolean;
 begin
   Result := False;
   d := CtNDecl[n];
@@ -564,6 +564,28 @@ begin
       else Result := CxeFail('an unbound template parameter ' + CtDName[d]);
     end;
     cdkVar, cdkField: begin
+      { a class template pattern's static member whose initializer folds
+        over the class's pack, named while the class's parameters are bound
+        (`std::conditional_t<ReturnsByValue, ...>` in a member type,
+        substituted as the instance is made): the instance's member, whose
+        cloned initializer expands the pack. The pattern's cannot be
+        evaluated, the argument stayed dependent, and llvm concat_iterator's
+        handle_type was no type at all ("indirection through a
+        non-pointer", STLExtras.h:1109) }
+      if (CtDPattern[d] < 0) and (CtDBody[d] >= 0) and (CtDScope[d] >= 0) and
+         (CtSKind[CtDScope[d]] = cskClass) and (CtSOwner[CtDScope[d]] >= 0) and CxeHasFold(CtDBody[d], 0) then
+      begin
+        pc := CtSOwner[CtDScope[d]];
+        if (CtDFlags[pc] and cdfInstantiated) = 0 then
+        begin
+          ic := CxtBoundInstance(pc);
+          if (ic >= 0) and (ic <> pc) and (CtDInner[ic] >= 0) then
+          begin
+            k := CtLookupHere(CtDInner[ic], CtDName[d]);
+            if (k >= 0) and (k <> d) and (CtDKind[k] = CtDKind[d]) and (CtDPattern[k] = d) then d := k;
+          end;
+        end;
+      end;
       { a static member of a class template instance: its initializer is the
         pattern's, evaluated under the instance's arguments }
       { instantiated first, its initializer cloned under the instance's
