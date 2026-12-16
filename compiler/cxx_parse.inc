@@ -1991,6 +1991,21 @@ begin
     if typenameKw and (sc >= 0) then
     begin
       { typename A::x where A's member is not yet known: dependent }
+      { (A a class template's injected class name, the member from a
+        dependent base: qualified by A<its parameters>, which sema reads as
+        the instance. With no qualifier type, llvm ImutAVLValueIterator's
+        `typename ImutAVLValueIterator::reference operator* ()` returned
+        `typename <none>::reference`) }
+      if (dep < 0) and (CtSKind[sc] = cskClass) and (CtSOwner[sc] >= 0) then
+      begin
+        c := CtSOwner[sc];
+        k := CpTemplateOf(c);
+        if (k >= 0) and (CtDKind[k] = cdkTemplate) then
+        begin
+          if (CtDPattern[c] = k) and (CtDTArgs[c] >= 0) then dep := CtTySpecial(k, CtDTArgs[c])
+          else if CtDPattern[k] = c then dep := CtTySpecial(k, -1);
+        end;
+      end;
       CpNext;
       Result := CtTyDependent(dep, name, -1);
       Exit;
