@@ -3101,7 +3101,7 @@ begin
 end;
 
 procedure CxsCall(n: Integer);
-var callee, args, cands, f, obj, k, cls, ft, first, m: Integer; name: AnsiString;
+var callee, args, cands, f, obj, k, cls, ft, first, m: Integer; name: AnsiString; contrived: Boolean;
 begin
   { a parenthesized callee, `(std::min)(a, b)` (which also keeps a
     function-like macro from expanding): the name inside }
@@ -3316,11 +3316,35 @@ begin
             end;
           end;
         end;
+        { no this (a static member, a friend defined in the class, a
+          lambda that cannot reach it): a non-static member still competes,
+          its implied object a contrived one of its class ([over.call.func]
+          /3), and is an error only when chosen. Without one, the first
+          argument became its object, and nlohmann's friend operator>'s
+          `compares_unordered (lhs, rhs)` was ambiguous between the static
+          (lhs, rhs, inverse = false) and the member (rhs, inverse) }
+        contrived := False;
+        if (obj < 0) and (CxsMemberScopeClass(CxsTarget(f)) >= 0) then
+          for k := 0 to CtListLen(cands) - 1 do
+          begin
+            m := CxsTarget(CtListAt(cands, k));
+            if CtDKind[m] = cdkTemplate then m := CxsTmplFunc(m);
+            if (m >= 0) and CxsIsNonStaticMember(m) then
+            begin
+              obj := CtNode(cnkIntLit, CtNTok[callee]);
+              CtNType[obj] := CtTyClass(CxsMemberScopeClass(CxsTarget(f)));
+              CtNCat[obj] := ccLvalue;
+              CxsSetDone(obj);
+              contrived := True;
+              Break;
+            end;
+          end;
         f := CxsResolveOrDie(n, cands, args, obj, CtNTArgs[callee], name);
         if f < 0 then Exit;   { a failed SFINAE probe }
         CtNDecl[n] := f;
         CtNDecl[callee] := f;
         CtNType[callee] := CtDType[f];
+        if contrived then obj := -1;
         if CxsIsNonStaticMember(f) then
         begin
           if obj < 0 then begin CxsError(n, 'a call of a non-static member function without an object'); Exit; end;
