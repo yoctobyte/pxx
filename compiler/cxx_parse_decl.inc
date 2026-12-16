@@ -795,7 +795,7 @@ end;
 
 function CpParseSimpleDecl(asStmt: Boolean): Integer;
 var sl: Integer;
-     sp: TCpSpec; nm: TCpName; base, ty, d, vn, last, ps, w: Integer; st: Int64; lbl, tags: AnsiString;
+     sp: TCpSpec; nm: TCpName; base, ty, d, vn, last, ps, w, saveScope, saveAlt: Integer; st: Int64; lbl, tags: AnsiString;
     inClass: Boolean;
 begin
   Result := CtNode(cnkDeclStmt, CpP);
@@ -1021,6 +1021,24 @@ begin
     begin
       vn := CtNode(cnkVarDecl, nm.Tok);
       CtNDecl[vn] := d;
+      { a static data member defined out of class: its initializer is in
+        the class's scope ([basic.scope.class]), then where the definition
+        is written (`const P::Info P::Ops[] = { {"aN", Info::Binary} }`,
+        llvm ItaniumDemangle.h's operator table). The class's names were
+        not found: "`Info` is not a namespace or class" }
+      if (nm.Scope >= 0) and (CtSKind[nm.Scope] = cskClass) and
+         (CpIs('=') or CpIs('{') or CpIs('(')) then
+      begin
+        saveScope := CpScope;
+        saveAlt := CpAltScope;
+        CpAltScope := saveScope;
+        CpScope := CtScope(cskBlock, nm.Scope, -1);
+        CpSetAlt(CpScope, saveScope);
+        CtNA[vn] := CpParseInitializer(d, st);
+        CpScope := saveScope;
+        CpAltScope := saveAlt;
+      end
+      else
       CtNA[vn] := CpParseInitializer(d, st);
       CtNIVal[vn] := st;
       if CtNA[vn] >= 0 then CtDBody[d] := CtNA[vn];

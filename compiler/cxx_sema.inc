@@ -1564,6 +1564,23 @@ begin
           else if CtNKind[CtDBody[d]] = cnkStrLit then
             CtDType[d] := CtTyCv(CtTyArray(CtTSub[CtUnqual(CtDType[d])], Length(CtNStr[CtDBody[d]]) + 1), CtTCv[CtDType[d]]);
         end;
+        { a class template instance's static member array whose bound the
+          out-of-class definition's initializer gives (`template <class T>
+          const int Q<T>::Arr[] = {1, 2, 3, 4};`, llvm ItaniumDemangle.h's
+          Ops and NumOps = sizeof (Ops) / sizeof (Ops[0])): the pattern's
+          list has as many elements under any arguments, without a pack
+          expansion. sizeof (Arr) was one element }
+        if (CtDKind[d] = cdkVar) and (CtDType[d] >= 0) and (CtTKind[CtUnqual(CtDType[d])] = ctkArray) and
+           (CtTN[CtUnqual(CtDType[d])] < 0) and (CtDBody[d] < 0) and (CtDPattern[d] >= 0) and
+           (CtDKind[CtDPattern[d]] = cdkVar) and (CtDBody[CtDPattern[d]] >= 0) and
+           (CtNKind[CtDBody[CtDPattern[d]]] = cnkInitList) then
+        begin
+          c := CtNKid[CtDBody[CtDPattern[d]]];
+          while (c >= 0) and (CtNKind[c] <> cnkPackExpand) do c := CtNNext[c];
+          if c < 0 then
+            CtDType[d] := CtTyCv(CtTyArray(CtTSub[CtUnqual(CtDType[d])], CtKidCount(CtDBody[CtDPattern[d]])),
+                                 CtTCv[CtDType[d]]);
+        end;
         if CtIsRef(CtDType[d]) then CtNType[n] := CtTSub[CtDType[d]]
         else CtNType[n] := CtDType[d];
         CtNCat[n] := ccLvalue;
