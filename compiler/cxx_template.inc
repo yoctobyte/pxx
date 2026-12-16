@@ -68,6 +68,9 @@ var
   { t with its non-dependent specializations instantiated (sema installs
     CxsResolveT); nil leaves types as they are }
   CxtResolveHook: TCxtResolve = nil;
+  { sema's resolution of a type an explicit specialization's argument
+    names (CxsResolveT) }
+  CxtSpecArgResolve: TCxtResolve = nil;
   { > 0 while a function body is being instantiated: CxiNode's maps are
     this instantiation's, so a decltype's expression can be cloned }
   CxiInBody: Integer = 0;
@@ -3558,7 +3561,7 @@ begin
 end;
 
 function CxtChooseSpec0(tmpl, targs: Integer; var sargs: Integer): Integer;
-var sp, k, best, bestArgs, nBest, i, short, full: Integer; key: AnsiString; cand, candArgs: array of Integer;
+var sp, k, best, bestArgs, nBest, i, short, full, a, r: Integer; key: AnsiString; cand, candArgs: array of Integer;
 begin
   Result := -1; sargs := -1;
   { by structure: `template <> struct int_traits <rtx_mode_t>` names
@@ -3579,6 +3582,22 @@ begin
   { explicit specializations }
   sp := CtDSpecFirst[CxtSpecSource(tmpl)];
   while sp >= 0 do begin
+    { an argument written as a member type of concrete classes (fmt's
+      `template <> struct buffer_sizes<long_double>`, long_double being
+      `std::conditional<C, long double, no_long_double>::type`): the type
+      it names. Kept as written, its key matched no use, and
+      buffer_sizes<long_double>::hex took the incomplete primary }
+    if (CtDKind[sp] <> cdkTemplate) and ((CtDTParams[sp] < 0) or (CtListLen(CtDTParams[sp]) = 0)) and
+       (CtDTArgs[sp] >= 0) and Assigned(CxtSpecArgResolve) then
+      for k := 0 to CtListLen(CtDTArgs[sp]) - 1 do begin
+        a := CtListAt(CtDTArgs[sp], k);
+        if (a >= 0) and (CtAKind[a] = 1) and (CtAType[a] >= 0) and
+           (CtTKind[CtUnqual(CtAType[a])] = ctkDependent) then begin
+          r := CxtSpecArgResolve(CtAType[a]);
+          if (r >= 0) and (r <> CtAType[a]) and not CtIsDependent(r) then
+            CtListSet(CtDTArgs[sp], k, CtArg(1, r, -1, -1, 0));
+        end;
+      end;
     if (CtDKind[sp] <> cdkTemplate) and ((CtDTParams[sp] < 0) or (CtListLen(CtDTParams[sp]) = 0)) and
        (CtDTArgs[sp] >= 0) and (CtListLen(CtDTArgs[sp]) < CtListLen(CxtParams(tmpl))) and
        not CxtArgsDependent(CtDTArgs[sp]) then begin

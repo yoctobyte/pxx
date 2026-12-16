@@ -6899,6 +6899,7 @@ begin
   CxePrepHook := @CxsPrepClass;   { sizeof(an instance) met by the constexpr evaluator first }
   CxoAddrOfHook := @CxsAddrOfOverload;   { overload-set arguments in overload resolution }
   CxtDecltypeOf := @CxsDecltypeIn;       { decltype(e) in an instantiated body }
+  CxtSpecArgResolve := @CxsResolveT;     { an explicit specialization's argument types }
   CxtRechainFuncSpecs;   { explicit function specializations on the template of their type }
   SetLength(CxsDone, CtNN_ + 1024);
   SetLength(CxsUsed, CtDN + 1024);
