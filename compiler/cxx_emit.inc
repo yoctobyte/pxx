@@ -2960,7 +2960,7 @@ begin
 end;
 
 procedure CxgVarDeclBody(n: Integer);
-var d, t, i, cls, ec, e, sm: Integer; nm, st, pt, s, ea, dl, ps, al: AnsiString; cnt, k: Int64;
+var d, t, i, cls, ec, e, sm: Integer; nm, st, pt, s, ea, dl, ps, al: AnsiString; cnt, k: Int64; sl: Boolean;
 begin
   d := CtNDecl[n];
   { a block-scope typedef names a type, not an object: nothing to emit (its
@@ -2977,6 +2977,11 @@ begin
   { alignas on the variable: the C stage aligns its slot }
   al := '';
   if CxbAlignReq(d) > 0 then al := '__attribute__((aligned(' + CtIntS(CxbAlignReq(d)) + '))) ';
+  { static storage: the attribute alone is not (an aligned automatic
+    array became a function-static behind a run-once guard, its initializer
+    run on the first call only: llvm xxhash.cpp's xxh3 `alignas (16)
+    uint64_t acc[8] = {...}`, which frank found) }
+  sl := st <> '';
   st := st + al;
   if (CtDFlags[d] and cdfExtern) <> 0 then
   begin
@@ -2990,7 +2995,7 @@ begin
     capturing them (gcc ira-color's assign_hard_reg: `costs` was undeclared
     in the lambda) }
   ec := CxgArrElem(t, cnt);
-  if (st <> '') and not CtIsRef(t) and ((cls < 0) or not CxgNeedsCtor(cls, 0)) and
+  if sl and not CtIsRef(t) and ((cls < 0) or not CxgNeedsCtor(cls, 0)) and
      ((ec < 0) or not CxgNeedsCtor(ec, 0)) and ((i < 0) or CxgIsCConst(i)) then
   begin
     if i < 0 then s := ''
@@ -3009,7 +3014,7 @@ begin
     guard ([stmt.dcl]/4). It ran its constructor on every call: genmatch's
     `static hash_map<location_hash, int> loc_id_map;` came back empty each
     time and the line-number table took every location twice or more. }
-  if (st <> '') and not CtIsRef(t) and (ec < 0) then
+  if sl and not CtIsRef(t) and (ec < 0) then
   begin
     { the object and its guard at file scope, so a lambda's body (a C
       function of its own) names it too (cmake's static string_view
@@ -3049,7 +3054,7 @@ begin
   end;
   if CtIsRef(t) then
   begin
-    if (st = '') and CxgRefLocalExtends(d, t, i, nm) then Exit;
+    if not sl and CxgRefLocalExtends(d, t, i, nm) then Exit;
     CxgLine(CxgDeclarator(t, nm) + ' = ' + CxgExpr(i) + ';');
     Exit;
   end;
@@ -3059,7 +3064,7 @@ begin
     { an array of class objects: element by element. A static one at file
       scope, constructed once behind a guard (it was rebuilt on every call,
       and a lambda's body did not see it) }
-    if st <> '' then
+    if sl then
     begin
       AppendString(CxgGlobals, 'static ' + al + CxgDeclarator(t, nm) + ';' + #10 +
                    'static char ' + nm + '_cxguard;' + #10);
@@ -3084,8 +3089,8 @@ begin
     end;
     if (k < cnt) and CxgNeedsCtor(ec, 0) then
       CxgLine(CxgArrCtor(ec) + '(' + pt + ', ' + CtIntS(k) + ', ' + CtIntS(cnt) + ');');
-    if st <> '' then begin CxgFlushTemps(sm); CxgLine('}'); end;
-    if (st = '') and CxgNeedsDtor(ec, 0) then
+    if sl then begin CxgFlushTemps(sm); CxgLine('}'); end;
+    if not sl and CxgNeedsDtor(ec, 0) then
     begin
       CxgPushClean(d);
       if CxgEhEnabled then CxgEhRegister(d);
@@ -3122,7 +3127,7 @@ begin
     CxgLine(st + CxgDeclarator(t, nm) + ';');
     if (cls >= 0) and CxgNeedsCtor(cls, 0) then CxgLine(CxgDefaultInit(cls, '&' + nm) + ';');
   end;
-  if (cls >= 0) and (st = '') and CxgNeedsDtor(cls, 0) then
+  if (cls >= 0) and not sl and CxgNeedsDtor(cls, 0) then
   begin
     CxgPushClean(d);
     if CxgEhEnabled then CxgEhRegister(d);
