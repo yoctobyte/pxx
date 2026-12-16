@@ -1299,7 +1299,12 @@ begin
     (X<int>::Values::One) }
   while (s >= 0) and ((CtSKind[s] = cskClass) or (CtSKind[s] = cskEnum)) and (CtSOwner[s] >= 0) do
   begin
-    if (CtDName[CtSOwner[s]] = CtDName[inst]) and (CtSOwner[s] <> inst) then Break;
+    { the pattern, or the instance itself: a qualifier the parser
+      already took into the instance (`R<int>::Cap` with R's later
+      parameter defaulted, llvm's ArrayRecycler<T, Align = alignof (T)>::
+      Capacity::get) maps to itself. Walked past the instance it found no
+      class and fell back to the instance's own scope: get not declared }
+    if CtDName[CtSOwner[s]] = CtDName[inst] then Break;
     if cnt >= Length(names) then SetLength(names, cnt * 2);
     names[cnt] := CtDName[CtSOwner[s]];
     Inc(cnt);
