@@ -491,6 +491,20 @@ begin
   Result := (c >= 0) and (CxbDSize(c) = 0);
 end;
 
+{ does union cls, or a member of it, carry an alignas? }
+function CxgUnionAligned(cls: Integer): Boolean;
+var d: Integer;
+begin
+  Result := CxbAlignReq(cls) > 0;
+  if Result or (CtDInner[cls] < 0) then Exit;
+  d := CtSFirst[CtDInner[cls]];
+  while (d >= 0) and not Result do
+  begin
+    if (CtDKind[d] = cdkField) and (CxbAlignReq(d) > 0) then Result := True;
+    d := CtDNextInScope[d];
+  end;
+end;
+
 procedure CxgNeedStruct(cls: Integer);
 var s: AnsiString; bl, i, d, bt, ft, n, k, off, cur, sz, al, tmp, bitEnd, j, gEnd, gMax: Integer;
     io, ik, iw: array of Integer;   { items: offset, kind (0 base, 1 field), which }
@@ -679,6 +693,11 @@ begin
     give it the capped alignment the bridge computed (CxbLayoutUnion) }
   if (CtDKind[cls] = cdkUnion) and (CxbPackOf(cls) > 0) and CxbLayout(cls) then
     s := s + '} __attribute__((packed, aligned(' + CtIntS(CtDAlign[cls]) + ')));' + #10
+  else
+  { ...and one with an alignas, on it or on a member: the alignment the
+    bridge computed, which the C stage cannot see in the members }
+  if (CtDKind[cls] = cdkUnion) and CxgUnionAligned(cls) and CxbLayout(cls) then
+    s := s + '} __attribute__((aligned(' + CtIntS(CtDAlign[cls]) + ')));' + #10
   else
     s := s + '};' + #10;
   AppendString(CxgTypes, s);
@@ -2905,7 +2924,7 @@ begin
 end;
 
 procedure CxgVarDeclBody(n: Integer);
-var d, t, i, cls, ec, e, sm: Integer; nm, st, pt, s, ea, dl, ps: AnsiString; cnt, k: Int64;
+var d, t, i, cls, ec, e, sm: Integer; nm, st, pt, s, ea, dl, ps, al: AnsiString; cnt, k: Int64;
 begin
   d := CtNDecl[n];
   { a block-scope typedef names a type, not an object: nothing to emit (its
@@ -2919,6 +2938,10 @@ begin
   if (CtDFlags[d] and cdfStatic) <> 0 then st := 'static ';
   { a block-scope thread_local is static too ([basic.stc.thread]/1) }
   if (CtDFlags[d] and cdfThreadLocal) <> 0 then st := 'static ';
+  { alignas on the variable: the C stage aligns its slot }
+  al := '';
+  if CxbAlignReq(d) > 0 then al := '__attribute__((aligned(' + CtIntS(CxbAlignReq(d)) + '))) ';
+  st := st + al;
   if (CtDFlags[d] and cdfExtern) <> 0 then
   begin
     CxgLine('extern ' + CxgDeclarator(t, CxgSym(d, '')) + ';');
@@ -2942,7 +2965,7 @@ begin
       s := Copy(s, 1, Length(s) - 1);   { the compound literal's closing paren }
     end
     else s := ' = ' + CxgExpr(i);
-    AppendString(CxgGlobals, 'static ' + CxgDeclarator(t, nm) + s + ';' + #10);
+    AppendString(CxgGlobals, 'static ' + al + CxgDeclarator(t, nm) + s + ';' + #10);
     Exit;
   end;
   { any other block-scope static (a constructor to run, or an initializer
@@ -2955,7 +2978,7 @@ begin
     { the object and its guard at file scope, so a lambda's body (a C
       function of its own) names it too (cmake's static string_view
       prop_names[] read by a captureless lambda) }
-    AppendString(CxgGlobals, 'static ' + CxgDeclarator(t, nm) + ';' + #10 +
+    AppendString(CxgGlobals, 'static ' + al + CxgDeclarator(t, nm) + ';' + #10 +
                  'static char ' + nm + '_cxguard;' + #10);
     CxgLine('if (!' + nm + '_cxguard)');
     CxgLine('{');
@@ -3002,7 +3025,7 @@ begin
       and a lambda's body did not see it) }
     if st <> '' then
     begin
-      AppendString(CxgGlobals, 'static ' + CxgDeclarator(t, nm) + ';' + #10 +
+      AppendString(CxgGlobals, 'static ' + al + CxgDeclarator(t, nm) + ';' + #10 +
                    'static char ' + nm + '_cxguard;' + #10);
       CxgLine('if (!' + nm + '_cxguard)');
       CxgLine('{');
@@ -5535,6 +5558,7 @@ begin
       Exit;
     end;
   end;
+  if CxbAlignReq(d) > 0 then st := st + '__attribute__((aligned(' + CtIntS(CxbAlignReq(d)) + '))) ';
   cls := CxsClassOf(CtUnqual(t));
   { an integral constant: its value (`int g = S::value;`,
     `constexpr bool is_integral_v<long> = is_integral<long>::value;`) }

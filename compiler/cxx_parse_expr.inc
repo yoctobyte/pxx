@@ -1487,7 +1487,7 @@ end;
 { a statement starting with a type: a declaration, unless what follows the
   type can only be an expression -- `T(x).f();`, `T{}.g();`, `T::m(x);`.
   [stmt.ambig]: anything that CAN be a declaration is one (`T(x);` declares x). }
-function CpStmtIsDecl: Boolean;
+function CpStmtIsDecl0: Boolean;
 var save, k: Integer; sp: TCpSpec; s: AnsiString;
 begin
   Result := True;
@@ -1575,6 +1575,17 @@ begin
     end;
   end;
   CpRestore(save);
+end;
+
+{ a look ahead only: an alignas the statement began with stays for the
+  declaration (`alignas (16) char b[3];` in a block lost it to the
+  tentative specifiers) }
+function CpStmtIsDecl: Boolean;
+var sa: Integer;
+begin
+  sa := CpLastAlign;
+  Result := CpStmtIsDecl0;
+  CpLastAlign := sa;
 end;
 
 function CpParseStatement: Integer;

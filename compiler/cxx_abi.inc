@@ -1223,6 +1223,7 @@ var
   CxaCN: Integer = 0;
   CxaCName, CxaCBase0, CxaCBaseN, CxaCField0, CxaCFieldN, CxaCVirt0, CxaCVirtN: array of Integer;
   CxaCSize, CxaCAlign, CxaCDSize, CxaCPrimary, CxaCState: array of Integer;
+  CxaCMinAlign: array of Integer;   { alignas on the class: its alignment is at least this }
   CxaCNVSize, CxaCNVAlign: array of Integer;   { the non-virtual part: what a base subobject occupies }
   CxaCVBases, CxaCVBOffs: array of Integer;    { CxaLst handles: the virtual bases in inheritance
                                                  graph order, and their offsets in a complete object }
@@ -1267,9 +1268,10 @@ begin
     SetLength(CxaCVBOffs, m); SetLength(CxaCPrimVirt, m);
     SetLength(CxaCPod, m); SetLength(CxaCDynamic, m); SetLength(CxaCEmpty, m);
     SetLength(CxaCErr, m); SetLength(CxaCNextBase, m); SetLength(CxaCNextField, m);
-    SetLength(CxaCNextVirt, m);
+    SetLength(CxaCNextVirt, m); SetLength(CxaCMinAlign, m);
   end;
   Result := CxaCN;
+  CxaCMinAlign[Result] := 0;
   CxaCName[Result] := name; CxaCPod[Result] := podForLayout;
   CxaCBase0[Result] := -1; CxaCBaseN[Result] := 0;
   CxaCField0[Result] := -1; CxaCFieldN[Result] := 0;
@@ -1522,6 +1524,7 @@ begin
 
   dsize := 0; align := 1; size := 0;
   if CxaCDynamic[c] and (CxaCPrimary[c] < 0) then begin dsize := 8; align := 8; size := 8; end;
+  if CxaCMinAlign[c] > align then align := CxaCMinAlign[c];
   if CxaCPrimVirt[c] >= 0 then begin
     clash := False; CxaEmCollect(CxaCPrimVirt[c], 0, True, clash);
   end;

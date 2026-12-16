@@ -33,6 +33,7 @@ type
       nWChar, nChar16, nChar32, nChar8, nInt128, nAuto: Integer;
     nComplex: Integer;
     Any: Boolean;         { saw at least one specifier }
+    Align: Integer;       { an alignas among them (CpLastAlign), -1 = none }
   end;
 
   TCpName = record        { the name a declarator declares }
@@ -266,6 +267,13 @@ end;
 
 var CpLastAlias: AnsiString = '';   { alias("t") seen by CpSkipAttributes }
     CpLastNoUnique: Boolean = False;  { [[no_unique_address]] seen by CpSkipAttributes }
+    { alignas (e), alignas (T), __attribute__ ((aligned (N))) seen by
+      CpSkipAttributes: the operand node (aligned with no operand is
+      the target's biggest alignment, 16), -1 = none }
+    CpLastAlign: Integer = -1;
+
+function CpParseAssignExpr: Integer; forward;
+function CpParseAlignOperand: Integer; forward;
 
 { [[...]], __attribute__((...)), alignas(...), __declspec: skipped; abi_tag
   is returned (comma separated) because the mangler needs it; an alias
@@ -288,6 +296,18 @@ begin
       CpNext;
       CpSkipGroup;
       CpExpect(']');
+    end
+    else if (CpIs('alignas') or CpIs('_Alignas')) and (CpPeek(1) = '(') then
+    begin
+      { kept: the layout raises the alignment of what it appertains to }
+      CpNext;
+      CpNext;
+      grpEnd := CpParseAlignOperand;
+      if (grpEnd >= 0) and ((CpLastAlign < 0) or (CtNKind[CpLastAlign] <> cnkIntLit) or
+         (CtNKind[grpEnd] <> cnkIntLit) or (CtNIVal[grpEnd] > CtNIVal[CpLastAlign])) then
+        CpLastAlign := grpEnd;
+      CpAccept('...');
+      CpExpect(')');
     end
     else if CpIs('__attribute__') or CpIs('__attribute') or CpIs('__declspec') or CpIs('alignas') or
             CpIs('_Alignas') then
@@ -318,6 +338,30 @@ begin
           begin
             CpLastAlias := Copy(CxTokS[save + 2], 2, Length(CxTokS[save + 2]) - 2);
             Break;
+          end;
+          Inc(save);
+        end;
+        { aligned (N) / __aligned__ (N) / aligned: the operand parsed in
+          place, the group then skipped as before }
+        save := CpP;
+        while (save < grpEnd) and (CxTokS[save] <> ';') do
+        begin
+          if ((CxTokS[save] = 'aligned') or (CxTokS[save] = '__aligned__')) and
+             ((save = 0) or (CxTokS[save - 1] = '(') or (CxTokS[save - 1] = ',')) then
+          begin
+            dep := CpP;
+            if (save + 1 < grpEnd) and (CxTokS[save + 1] = '(') then
+            begin
+              CpP := save + 2;
+              CpLastAlign := CpParseAssignExpr;
+            end
+            else
+            begin
+              CpLastAlign := CtNode(cnkIntLit, save);
+              CtNIVal[CpLastAlign] := 16;
+              CtNType[CpLastAlign] := CtTBuiltin[ctbInt];
+            end;
+            CpP := dep;
           end;
           Inc(save);
         end;
@@ -830,7 +874,6 @@ function CpParseTemplateArgs: Integer; forward;
 function CpIsTypeTrait(const s: AnsiString): Boolean; forward;
 function CpParseTypeTrait: Integer; forward;
 function CpParseDecltype: Integer; forward;
-function CpParseAssignExpr: Integer; forward;
 function CpParseExpr: Integer; forward;
 function CpParseTypeId: Integer; forward;
 function CpParseConstExpr: Integer; forward;
@@ -1642,6 +1685,7 @@ begin
   FillChar(sp, SizeOf(sp), 0);
   sp.Ty := -1;
   sp.Defined := -1;
+  sp.Align := -1;
 end;
 
 var
@@ -1777,6 +1821,19 @@ begin
   while k >= 0 do begin CpNext; Dec(k); end;
   Result := not CpStartsType;
   CpRestore(save);
+end;
+
+{ alignas's operand, the open paren read: a type-id is alignof of it }
+function CpParseAlignOperand: Integer;
+var t: Integer;
+begin
+  if CpStartsType and not CpFunctionalCastAhead then
+  begin
+    t := CpParseTypeId;
+    Result := CtNode(cnkAlignof, CpP);
+    CtNType2[Result] := t;
+  end
+  else Result := CpParseAssignExpr;
 end;
 
 { gcc's type-yielding builtins }
@@ -2160,10 +2217,12 @@ begin
   end;
   { [[no_unique_address]] skipped by the member parser before the specifiers }
   if CpLastNoUnique then begin sp.Store := sp.Store or cpsNoUnique; CpLastNoUnique := False; end;
+  if CpLastAlign >= 0 then begin sp.Align := CpLastAlign; CpLastAlign := -1; end;
   while True do
   begin
     tags := CpSkipAttributes;
     if CpLastNoUnique then begin sp.Store := sp.Store or cpsNoUnique; CpLastNoUnique := False; end;
+    if CpLastAlign >= 0 then begin sp.Align := CpLastAlign; CpLastAlign := -1; end;
     s := CpTok;
     if CpKind <> CXK_IDENT then
     begin

@@ -3635,6 +3635,21 @@ end;
 procedure CxtCloneNested(m, nm: Integer); forward;
 function CxtNestedDefinedLater(m: Integer): Boolean; forward;
 
+{ an alignas operand of pattern decl src, folded under the arguments in
+  force onto its instance dst (`template <int A> struct alignas (A) S`,
+  llvm TrailingObjectsAligner) }
+procedure CxtFoldAlignReq(src, dst: Integer);
+var e: Integer; v: Int64;
+begin
+  if (src < 0) or (dst < 0) or (CtDAlignReq[src] < 0) then Exit;
+  e := CtDAlignReq[src];
+  if CtNKind[e] = cnkIntLit then CtDAlignReq[dst] := e
+  else if Assigned(CxtArgEval) and CxtArgEval(e, v) then begin
+    CtDAlignReq[dst] := CtNode(cnkIntLit, CtNTok[e]);
+    CtNIVal[CtDAlignReq[dst]] := v; CtNType[CtDAlignReq[dst]] := CtTBuiltin[ctbInt];
+  end;
+end;
+
 procedure CxtCloneMembers(src, dst: Integer);
 var m, nm, l, nl, i, b, e, a, au, dn: Integer; failed: Boolean; mname: AnsiString; bw: Int64;
     dSrc, dDst: array of Integer;
@@ -3671,6 +3686,7 @@ begin
     if CtDKind[m] = cdkEnum then begin
       CtDTarget[nm] := CtDTarget[m];   { the underlying type }
     end;
+    CxtFoldAlignReq(m, nm);
     { a bit-field's width, folded under the instance's arguments (`v : N`):
       without one the field was laid out and emitted as a whole int }
     if (CtDKind[m] = cdkField) and (CtDTarget[m] >= 0) then begin
@@ -4091,6 +4107,7 @@ begin
   end;
   if CxtCloningN >= Length(CxtCloningCls) then SetLength(CxtCloningCls, CxtCloningN + 16);
   CxtCloningCls[CxtCloningN] := c; CxtCloningN := CxtCloningN + 1;
+  CxtFoldAlignReq(pat, c);
   if CtDInner[pat] >= 0 then CxtCloneMembers(CtDInner[pat], CtDInner[c]);
   CxtCloningN := CxtCloningN - 1;
   if CtDInner[pat] >= 0 then CxtInstFriends(pat, c);
@@ -4597,7 +4614,7 @@ begin
   CtDIndex[nd] := CtDIndex[d];
   CtDType[nd] := CxtSubstType(t);
   CtDAccess[nd] := CtDAccess[d];
-  CtDIVal[nd] := CtDIVal[d]; CtDAlign[nd] := CtDAlign[d];
+  CtDIVal[nd] := CtDIVal[d]; CtDAlign[nd] := CtDAlign[d]; CtDAlignReq[nd] := CtDAlignReq[d];
   CtDAbiTags[nd] := CtDAbiTags[d]; CtDDisc[nd] := CtDDisc[d]; CtDSeq[nd] := CtDSeq[d];
   CtDPattern[nd] := CtDPattern[d];
   if CtDTArgs[d] >= 0 then CtDTArgs[nd] := CxtSubstArgs(CtDTArgs[d]);

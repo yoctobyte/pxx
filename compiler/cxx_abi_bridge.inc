@@ -1217,6 +1217,21 @@ end;
   template a template parameter (`v : N`, folded when the instance's
   members are cloned: CxtCloneMembers). Those fields were left out of the
   struct. }
+{ the alignment alignas / aligned (N) asks of decl d, 0 = none (an
+  operand that does not fold, still dependent, asks nothing) }
+function CxbAlignReq(d: Integer): Integer;
+var e, sc: Integer; v: Int64;
+begin
+  Result := 0;
+  if (d < 0) or (CtDAlignReq[d] < 0) then Exit;
+  e := CtDAlignReq[d];
+  if CtNKind[e] = cnkIntLit then begin Result := CtNIVal[e]; Exit; end;
+  sc := CxeScope;
+  if CtDScope[d] >= 0 then CxeScope := CtDScope[d];
+  if CxeEval(e, v) and (v > 0) and (v <= 1 shl 28) then Result := v;
+  CxeScope := sc;
+end;
+
 function CxbBitWidth(f: Integer): Integer;
 var w, sc: Integer; v: Int64;
 begin
@@ -1453,6 +1468,7 @@ begin
     if CxtCloningCls[i] = d then begin CxbSawCloning := True; CxbErr := 'an incomplete class'; Result := -2; Exit; end;
   CxbMemoPut(CxbClsMemo, d, -2);   { a cycle (a class containing itself) fails }
   c := CxaClsNew(CxbDeclName(d), CxbPodForLayout(d, 0));
+  CxaCMinAlign[c] := CxbAlignReq(d);
   if c >= Length(CxbClsOfCxa) then SetLength(CxbClsOfCxa, c * 2 + 64);
   CxbClsOfCxa[c] := d;
   for i := 0 to CtListLen(CtDBases[d]) - 1 do begin
@@ -1477,6 +1493,8 @@ begin
         own following from its members (CxPackAt: the packing at the class) }
       pk := CxbPackOf(d);
       if (pk > 0) and (al > pk) then al := pk;
+      { alignas on the member raises it ([dcl.align]; gcc: past a pack too) }
+      if CxbAlignReq(m) > al then al := CxbAlignReq(m);
       f := CxaClsField(c, sz, al, fc, CxbBitWidth(m));
       CxaFNua[f] := (CtDFlags[m] and cdfNoUnique) <> 0;
       CxbMemoPut(CxbFieldMemo, m, f);
@@ -1526,6 +1544,7 @@ begin
       if CxbBitWidth(m) >= 0 then sz := (CxbBitWidth(m) + 7) div 8;
       pk := CxbPackOf(d);
       if (pk > 0) and (al > pk) then al := pk;
+      if CxbAlignReq(m) > al then al := CxbAlignReq(m);
       if sz > size then size := sz;
       if al > align then align := al;
       CtDIVal[m] := 0;
@@ -1533,6 +1552,7 @@ begin
     m := CtDNextInScope[m];
   end;
   if size = 0 then size := 1;
+  if CxbAlignReq(d) > align then align := CxbAlignReq(d);
   CtDIVal[d] := ((size + align - 1) div align) * align;
   CtDAlign[d] := align;
   Result := True;

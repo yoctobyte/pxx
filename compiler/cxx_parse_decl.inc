@@ -902,6 +902,7 @@ begin
   begin
     CpLastParams := -1;
     CpLastAlias := '';
+    CpLastAlign := -1;
     CpDeclarator(base, nm, ty, False);
     if nm.IsConv and (CtTKind[ty] = ctkFunc) then
       ty := CtTyFunc(nm.ConvTy, CtTList[ty], CtTFlags[ty], CtTCv[ty], CtTRefQ[ty]);
@@ -910,6 +911,14 @@ begin
     tags := CpSkipAttributes;
     d := CpDeclare(sp, nm, ty);
     if lbl <> '' then CtDLinkName[d] := lbl;
+    { alignas in the specifiers appertains to every declarator; a trailing
+      aligned (N) to its own }
+    if (CtDKind[d] = cdkField) or (CtDKind[d] = cdkVar) then
+    begin
+      if CpLastAlign >= 0 then CtDAlignReq[d] := CpLastAlign
+      else if sp.Align >= 0 then CtDAlignReq[d] := sp.Align;
+    end;
+    CpLastAlign := -1;
     { a variable defined here, initializer or not (`FILE *asm_out_file;` in
       gcc toplev.cc after the header's `extern FILE *asm_out_file;`): not
       extern any more, and a root even when this file never uses it }
@@ -1205,12 +1214,15 @@ begin
 end;
 
 function CpParseClassSpec(var sp: TCpSpec): Integer;
-var isFinal, saveQ: Boolean; tm, save, saveBS: Integer;
+var isFinal, saveQ: Boolean; tm, save, saveBS, al: Integer;
     key, name, tags: AnsiString; sc, dep, d, k, tok, args, prim, kind: Integer; isDef: Boolean; flags: Int64;
 begin
   key := CpTok;
   CpNext;
+  CpLastAlign := -1;
   tags := CpSkipAttributes;
+  al := CpLastAlign;
+  CpLastAlign := -1;
   if key = 'union' then kind := cdkUnion else kind := cdkClass;
   flags := 0;
   if key = 'struct' then flags := cdfStruct;
@@ -1433,7 +1445,16 @@ begin
       CpScope := saveBS;
     end
     else if CpAccept(':') then CpParseBases(d);
+    if al >= 0 then CtDAlignReq[d] := al;
     CpParseClassBody(d);
+    { `struct S { ... } __attribute__ ((aligned (16)))`: the type's }
+    if CpIs('__attribute__') or CpIs('__attribute') then
+    begin
+      CpLastAlign := -1;
+      CpSkipAttributes;
+      if CpLastAlign >= 0 then CtDAlignReq[d] := CpLastAlign;
+      CpLastAlign := -1;
+    end;
     { a class nested in a class template, defined after an instance of the
       template was made (`template<C> class IS<C>::sentry {...}` after
       <istream>'s `template<> basic_istream<char>& basic_istream<char>::
