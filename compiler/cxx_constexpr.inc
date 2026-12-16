@@ -310,6 +310,16 @@ begin
     Exit;
   end;
   c := -1;
+  { a dependent qualifier that turns out an enumeration (`En::Last`, En
+    an enum: llvm EnumeratedArray's `Enumeration LargestEnum =
+    Enumeration::Last`): the enumerator, found in the enum's scope }
+  if (CtNType2[n] >= 0) and ((CtNQual[n] = -2) or CxtDependent(CtNType2[n])) then begin
+    p := CtUnqual(CxtSubstType(CtNType2[n]));
+    if (p >= 0) and (CtTKind[p] = ctkEnum) and (CtTDecl[p] >= 0) then begin
+      if CtDInner[CtTDecl[p]] >= 0 then Result := CtLookupHere(CtDInner[CtTDecl[p]], CtNStr[n]);
+      Exit;
+    end;
+  end;
   if CtNQual[n] = -2 then c := CxtClassOf(CxtSubstType(CtNType2[n]))
   { qualified by a specialization (bc<true>::value, as the parser leaves it
     in a default argument): the instance's member, not the primary's }

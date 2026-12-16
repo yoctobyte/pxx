@@ -1451,8 +1451,19 @@ begin
         qt := CxtSubstType(CtNType2[e]);
         if (qt >= 0) and not CxtDependent(qt) then
         begin
-          qc := CxtClassOf(qt);
-          if (qc < 0) or (CxtMemberDecl(qc, CtNStr[e]) < 0) then CxtSubstFailed := True;
+          { an enumeration has its enumerators for members (`En::Last`
+            with En an enum: llvm EnumeratedArray's `Enumeration
+            LargestEnum = Enumeration::Last`, frank) }
+          if (CtTKind[CtUnqual(qt)] = ctkEnum) and (CtTDecl[CtUnqual(qt)] >= 0) then
+          begin
+            qc := CtTDecl[CtUnqual(qt)];
+            if (CtDInner[qc] < 0) or (CtLookupHere(CtDInner[qc], CtNStr[e]) < 0) then CxtSubstFailed := True;
+          end
+          else
+          begin
+            qc := CxtClassOf(qt);
+            if (qc < 0) or (CxtMemberDecl(qc, CtNStr[e]) < 0) then CxtSubstFailed := True;
+          end;
         end;
       end;
     end
