@@ -458,7 +458,7 @@ begin
   if (d < 0) and (CtNQual[n] = -1) then d := CpLookup(CtNStr[n]);
   while (d >= 0) and (CtDKind[d] = cdkUsing) and (CtDTarget[d] >= 0) do d := CtDTarget[d];
   if d < 0 then Exit;
-  if (CtDKind[d] = cdkFunc) or ((CtDKind[d] = cdkVar) and addr) then Result := d
+  if (CtDKind[d] = cdkFunc) or (((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkField)) and addr) then Result := d
   { a variable named bare that cannot be a value (a class object, which a
     C++17 non-type parameter of class type does not take, or a variable
     that is not const): only a reference parameter takes it (llvm

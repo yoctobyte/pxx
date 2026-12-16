@@ -664,6 +664,44 @@ begin
   end;
 end;
 
+{ value arguments naming a member of the class template pattern the
+  function being analysed is an instance member of (`read_key<&reader::
+  get_key>` in reader<J>::run, `reader` its injected name): that
+  instance's member. The pattern's get_key was called, its `string_t &`
+  parameter still J's dependent member type (nlohmann binary_reader's
+  read_object_key<&binary_reader::get_cbor_object_key>: "a cast to a
+  scalar type needs a scalar operand" in the C stage) }
+function CxsInstanceMemberArgs(l: Integer): Integer;
+var i, a, d, e, m, cls, nl: Integer;
+begin
+  Result := l;
+  cls := CxsThisCls;
+  if (l < 0) or (cls < 0) or ((CtDFlags[cls] and cdfInstantiated) = 0) or (CtDInner[cls] < 0) then Exit;
+  nl := -1;
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    a := CtListAt(l, i);
+    if (a < 0) or (CtAKind[a] <> 2) then Continue;
+    d := CtADecl[a];
+    if (d < 0) and (CtANode[a] >= 0) then begin
+      e := CtANode[a];
+      if (CtNKind[e] = cnkUnary) and (CtNOp[e] = '&') then e := CtNA[e];
+      if (e >= 0) and (CtNKind[e] = cnkName) then d := CtNDecl[e];
+    end;
+    if (d < 0) or (CtDScope[d] < 0) or (CtSKind[CtDScope[d]] <> cskClass) or
+       (CtDScope[d] = CtDInner[cls]) then Continue;
+    m := CtSFirst[CtDInner[cls]];
+    while (m >= 0) and (CtDPattern[m] <> d) do m := CtDNextInScope[m];
+    if m < 0 then Continue;
+    if nl < 0 then begin
+      nl := CtList(CtListLen(l));
+      for e := 0 to CtListLen(l) - 1 do CtListSet(nl, e, CtListAt(l, e));
+    end;
+    CtListSet(nl, i, CtArg(2, CtAType[a], CtANode[a], m, CtAVal[a]));
+  end;
+  if nl >= 0 then Result := nl;
+end;
+
 function CxsResolveT(t: Integer): Integer;
 var r, i, l, nl, c, nlI, pe, ao: Integer; ch, sf, af, noMemo: Boolean; bv, bv2: Int64;
 begin
@@ -1592,6 +1630,7 @@ begin
     deduction, the local was not found and the argument was 0, so
     std::get<N> read element 0 }
   if CtNTArgs[n] >= 0 then CxsResolveValueArgs(CtNTArgs[n]);
+  if CtNTArgs[n] >= 0 then CtNTArgs[n] := CxsInstanceMemberArgs(CtNTArgs[n]);
   if (q = -2) and (CtNType2[n] >= 0) then
   begin
     { `decltype(f(0))::value`: the qualifier's type is known now }

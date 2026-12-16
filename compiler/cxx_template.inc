@@ -448,7 +448,8 @@ end;
 function CxtIsEntityArg(a: Integer): Boolean;
 begin
   Result := (a >= 0) and (CtAKind[a] = 2) and (CtADecl[a] >= 0) and
-            ((CtDKind[CtADecl[a]] = cdkFunc) or (CtDKind[CtADecl[a]] = cdkVar));
+            ((CtDKind[CtADecl[a]] = cdkFunc) or (CtDKind[CtADecl[a]] = cdkVar) or
+             (CtDKind[CtADecl[a]] = cdkField));
 end;
 
 { the type an `auto` non-type template parameter takes from value
@@ -473,6 +474,17 @@ begin
   if (CtAKind[a] <> 2) or (CtANode[a] < 0) then Exit;
   if CxtIsEntityArg(a) then Exit;
   e := CtANode[a];
+  { `&C::m`, m a non-static data member: a pointer to member, an entity
+    (mangled XadL_Z...E), never the number its offset folds to: every
+    such argument was 0, so `this->*M` read the first member }
+  if (CtNKind[e] = cnkUnary) and (CtNOp[e] = '&') and (CtNA[e] >= 0) and (CtNKind[CtNA[e]] = cnkName) then begin
+    d := CtADecl[a];
+    if d < 0 then d := CtNDecl[CtNA[e]];
+    if (d >= 0) and (CtDKind[d] = cdkField) then begin
+      if CtADecl[a] < 0 then Result := CtArg(2, CtAType[a], e, d, 0);
+      Exit;
+    end;
+  end;
   if (CtNKind[e] = cnkIntLit) or (CtNKind[e] = cnkBoolLit) or (CtNKind[e] = cnkCharLit) then v := CtNIVal[e]
   else if not (CxtBoundValueName(e, v) or (Assigned(CxtArgEval) and CxtArgEval(e, v))) then
   begin
@@ -4899,6 +4911,7 @@ begin
           variable itself }
         q := CxtSubstType(CtDType[p]);
         if ((CtDKind[CtADecl[a]] = cdkVar) and not ((q >= 0) and (CtTKind[CtUnqual(q)] in [ctkLRef, ctkRRef]))) or
+           (CtDKind[CtADecl[a]] = cdkField) or
            ((CtDKind[CtADecl[a]] = cdkFunc) and (CtDScope[CtADecl[a]] >= 0) and
             (CtSKind[CtDScope[CtADecl[a]]] = cskClass) and ((CtDFlags[CtADecl[a]] and cdfStatic) = 0)) then begin
           q := CtNode(cnkUnary, CtNTok[n]);
