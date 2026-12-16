@@ -3201,6 +3201,17 @@ begin
   CxtWhy := why;
 end;
 
+{ the unique value a synthesized value parameter takes in partial
+  ordering: large and positive, so as an array bound (`T[N]` of
+  extent<_Tp[_Size], 0>) it is a size. Negative, it read as the bound's
+  expression node, int[N] matched no `T[N]`, neither of extent's
+  <_Tp[_Size], _Uint> and <_Tp[_Size], 0> came out more specialized and
+  std::extent<int[4][5], 1> had no value (reported by frank) }
+function CxtSynthVal: Int64;
+begin
+  Result := 1000000000 + CxtSynthN;
+end;
+
 { [temp.class.order]: is partial specialization s1 at least as
   specialized as s2? s2 must match s1's arguments with s1's parameters
   replaced by unique synthesized values }
@@ -3221,11 +3232,11 @@ begin
         specializations came out more specialized (ambiguous, and
         std::visit found no __visit_invoke) }
       else if CtDKind[p] = cdkTValueParm then
-        CtListSet(synth, i, CtArg(4, CtListFrom([CtArg(2, CtDType[p], -1, -1, -1000000 - CxtSynthN)], 1), -1, -1, 0))
+        CtListSet(synth, i, CtArg(4, CtListFrom([CtArg(2, CtDType[p], -1, -1, CxtSynthVal)], 1), -1, -1, 0))
       else CtListSet(synth, i, CtArg(4, CtListFrom([CtArg(1, CtTyClass(d), -1, -1, 0)], 1), -1, -1, 0));
     end
     else if CtDKind[p] = cdkTValueParm then
-      CtListSet(synth, i, CtArg(2, CtDType[p], -1, -1, -1000000 - CxtSynthN))
+      CtListSet(synth, i, CtArg(2, CtDType[p], -1, -1, CxtSynthVal))
     else
       CtListSet(synth, i, CtArg(1, CtTyClass(d), -1, -1, 0));
   end;
@@ -4997,7 +5008,7 @@ begin
     if (CtDFlags[p] and cdfPack) <> 0 then
       CtListSet(synth, i, CtArg(4, CtListFrom([CtArg(1, CtTyClass(d), -1, -1, 0)], 1), -1, -1, 0))
     else if CtDKind[p] = cdkTValueParm then
-      CtListSet(synth, i, CtArg(2, CtDType[p], -1, -1, -1000000 - CxtSynthN))
+      CtListSet(synth, i, CtArg(2, CtDType[p], -1, -1, CxtSynthVal))
     else
       CtListSet(synth, i, CtArg(1, CtTyClass(d), -1, -1, 0));
   end;
