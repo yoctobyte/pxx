@@ -4032,6 +4032,91 @@ begin
   end;
 end;
 
+{ class template tm's implicit deduction guides ([over.match.class.deduct]):
+  for each constructor of the pattern, a function template over tm's
+  parameters (and a constructor template's own) taking the constructor's
+  parameters and returning tm<its parameters>. The copy deduction
+  candidate is CxsCtadType's; a constructor taking the class itself is
+  left to it. Made once per template }
+var CxsImpGuideTm, CxsImpGuideList: array of Integer;
+    CxsImpGuideN: Integer = 0;
+
+function CxsImplicitGuides(tm: Integer): Integer;
+var pat, d, f, w, fn, own, tp, items, n, i, pl, u, ret, start: Integer; arr: array of Integer;
+begin
+  for i := 0 to CxsImpGuideN - 1 do
+    if CxsImpGuideTm[i] = tm then begin Result := CxsImpGuideList[i]; Exit; end;
+  { the guides made here are no explicit ones for CxsCollectGuides }
+  CxsCollectGuides;
+  start := CtDN;
+  n := 0;
+  SetLength(arr, 0);
+  pat := CtDPattern[tm];
+  if (pat >= 0) and (CtDInner[pat] >= 0) then
+  begin
+    ret := CtTySpecial(tm, CxtOwnArgs(tm));
+    d := CtSFirst[CtDInner[pat]];
+    while d >= 0 do
+    begin
+      fn := -1; own := -1;
+      if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfCtor) <> 0) then fn := d
+      else if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkFunc) and
+              ((CtDFlags[CtDPattern[d]] and cdfCtor) <> 0) then
+      begin
+        fn := CtDPattern[d]; own := CxtParams(d);
+      end;
+      if (fn >= 0) and (CtDType[fn] >= 0) and (CtTKind[CtDType[fn]] = ctkFunc) and
+         ((CtDFlags[fn] and cdfDeleted) = 0) then
+      begin
+        pl := CxoParams(fn);
+        { X (const X &), X (X &&), X (const X<T> &): the copy candidate's }
+        if CtListLen(pl) >= 1 then
+        begin
+          u := CtUnqual(CtNonRef(CtListAt(pl, 0)));
+          if (u >= 0) and (((CtTKind[u] = ctkSpecial) and (CtTDecl[u] = tm)) or
+             ((CtTKind[u] = ctkClass) and (CtTDecl[u] = pat))) then fn := -1;
+        end;
+      end else fn := -1;
+      if fn >= 0 then
+      begin
+        tp := CxtParams(tm);
+        if own >= 0 then
+        begin
+          items := CtList(CtListLen(tp) + CtListLen(own));
+          for i := 0 to CtListLen(tp) - 1 do CtListSet(items, i, CtListAt(tp, i));
+          for i := 0 to CtListLen(own) - 1 do CtListSet(items, CtListLen(tp) + i, CtListAt(own, i));
+          tp := items;
+        end;
+        f := CtDecl(cdkFunc, -1, CtDName[tm], CtDTok[fn]);
+        CtDScope[f] := CtDScope[tm];
+        CtDType[f] := CtTyFunc(ret, pl, CtTFlags[CtDType[fn]], 0, 0);
+        CtDInner[f] := CtDInner[fn];
+        CtDPattern[f] := tm;
+        CtDTParams[f] := tp;
+        CtDFlags[f] := cdfGuide or cdfNoLookup;
+        w := CtDecl(cdkTemplate, -1, CtDName[tm], CtDTok[fn]);
+        CtDScope[w] := CtDScope[tm];
+        CtDPattern[w] := f;
+        CtDTParams[w] := tp;
+        CtDFlags[w] := cdfNoLookup;
+        if n >= Length(arr) then SetLength(arr, n * 2 + 8);
+        arr[n] := w; Inc(n);
+      end;
+      d := CtDNextInScope[d];
+    end;
+  end;
+  Result := CtListFrom(arr, n);
+  if CxsGuideScanned = start then CxsGuideScanned := CtDN;
+  if CxsImpGuideN >= Length(CxsImpGuideTm) then
+  begin
+    SetLength(CxsImpGuideTm, CxsImpGuideN * 2 + 16);
+    SetLength(CxsImpGuideList, CxsImpGuideN * 2 + 16);
+  end;
+  CxsImpGuideTm[CxsImpGuideN] := tm;
+  CxsImpGuideList[CxsImpGuideN] := Result;
+  Inc(CxsImpGuideN);
+end;
+
 { t (as written) a class template's name with no arguments? }
 function CxsIsCtadPlaceholder(t: Integer): Boolean;
 var u, tm: Integer;
@@ -4057,7 +4142,6 @@ begin
   nc := 0;
   for i := 0 to CxsGuideN - 1 do
     if CxsGuideTm[i] = tm then Inc(nc);
-  if nc = 0 then Exit;
   cands := CtList(nc);
   nc := 0;
   for i := 0 to CxsGuideN - 1 do
@@ -4075,7 +4159,17 @@ begin
       Exit;
     end;
   end;
-  pick := CxoResolve(cands, args, -1, -1, -1);
+  pick := -1;
+  if nc > 0 then pick := CxoResolve(cands, args, -1, -1, -1);
+  { no explicit guide fits: the implicit ones, one per constructor
+    (`MutableArrayRef (std::begin (x), std::end (x))` through
+    MutableArrayRef (T *begin, T *end), which has no guide; `Box (4.25)`
+    through `Box (T)`) }
+  if pick < 0 then
+  begin
+    cands := CxsImplicitGuides(tm);
+    if CtListLen(cands) > 0 then pick := CxoResolve(cands, args, -1, -1, -1);
+  end;
   if (pick < 0) or (CtDType[pick] < 0) or (CtTKind[CtDType[pick]] <> ctkFunc) then Exit;
   r := CxsResolveT(CtTSub[CtDType[pick]]);
   if (r < 0) or not CxsIsClassT(CtUnqual(r)) then Exit;
@@ -5489,6 +5583,18 @@ begin
     if st = 2 then cl := CxsKids(i)
     else cl := CtListFrom([i], 1);
     t := CxsCtadType(CtDType[d], cl);
+    if t >= 0 then CtDType[d] := t;
+  end
+  { `Box b {4.25};`, `std::pair p = {1, 2.0};`: as T {args} (CxsCast) }
+  else if (i >= 0) and CxsIsCtadPlaceholder(CtDType[d]) and (CtNKind[i] = cnkInitList) then
+  begin
+    tm := CtTDecl[CtUnqual(CtDType[d])];
+    if CxsPatternHasListCtor(tm) then
+    begin
+      t := CxsCtadFromListCtor(tm, i);
+      if t >= 0 then t := CtTyCv(t, CtTCv[CtDType[d]]);
+    end
+    else t := CxsCtadType(CtDType[d], CxsKids(i));
     if t >= 0 then CtDType[d] := t;
   end;
   CtDType[d] := CxsResolveT(CtDType[d]);
