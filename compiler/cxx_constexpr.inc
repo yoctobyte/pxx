@@ -1506,7 +1506,18 @@ begin
             non-static member named so is fine in sizeof) }
           c := CxtClassOf(CxtSubstType(CtNType2[r]));
           sv := -1;
-          if c >= 0 then sv := CxtMemberDecl(c, CtNStr[r]);
+          if c >= 0 then sv := CxtMemberDecl(c, CtNStr[r])
+          else begin
+            { an enumeration's enumerator (llvm BitmaskEnum.h's
+              `sizeof (E::LLVM_BITMASK_LARGEST_ENUMERATOR) >= 0`): an
+              enum without it is the ill-formed case }
+            c := CtUnqual(CxtSubstType(CtNType2[r]));
+            if (c >= 0) and (CtTKind[c] = ctkEnum) and (CtTDecl[c] >= 0) then begin
+              c := CtTDecl[c];
+              if CtDInner[c] >= 0 then sv := CtLookupHere(CtDInner[c], CtNStr[r]);
+              while (sv >= 0) and (CtDKind[sv] = cdkUsing) and (CtDTarget[sv] >= 0) do sv := CtDTarget[sv];
+            end else c := -1;
+          end;
           if (sv < 0) or (CtDType[sv] < 0) then begin
             if (c >= 0) and CxeCtxArgsKnown then CxtSizeofIllFormed := True;
             Result := CxeFail('sizeof of an ill-formed expression'); Exit;
