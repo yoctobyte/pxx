@@ -1465,6 +1465,86 @@ begin
   Result := True;
 end;
 
+{ the variable an object expression denotes, for a member read: a
+  variable named, or one a reference or pointer template parameter is
+  bound to (`template <const fltSemantics &S>` given semIEEEsingle), or
+  `&x` / `*p` of those; -1 }
+function CxeObjectVar(e: Integer; ptr: Boolean): Integer;
+var d, a: Integer;
+begin
+  Result := -1;
+  if e < 0 then Exit;
+  while (CtNKind[e] = cnkComma) and (CtNA[e] < 0) and (CtNB[e] >= 0) do e := CtNB[e];
+  if (CtNKind[e] = cnkCast) and (CtNA[e] >= 0) then begin Result := CxeObjectVar(CtNA[e], ptr); Exit; end;
+  if ptr and (CtNKind[e] = cnkUnary) and (CtNOp[e] = '&') then begin Result := CxeObjectVar(CtNA[e], False); Exit; end;
+  if (not ptr) and (CtNKind[e] = cnkUnary) and (CtNOp[e] = '*') then begin Result := CxeObjectVar(CtNA[e], True); Exit; end;
+  if CtNKind[e] <> cnkName then Exit;
+  d := CtNDecl[e];
+  if d < 0 then d := CxeTemplateName(e);
+  while (d >= 0) and (CtDKind[d] = cdkUsing) and (CtDTarget[d] >= 0) do d := CtDTarget[d];
+  if d < 0 then Exit;
+  if CtDKind[d] = cdkTValueParm then
+  begin
+    a := CxtBound(d);
+    if a < 0 then Exit;
+    if CtADecl[a] >= 0 then d := CtADecl[a]
+    else if (CtANode[a] >= 0) and ptr then begin Result := CxeObjectVar(CtANode[a], True); Exit; end
+    else Exit;
+    if CtDKind[d] <> cdkVar then Exit;
+    Result := d;
+    Exit;
+  end;
+  { a reference variable bound to a constant object: that object }
+  if (CtDKind[d] = cdkVar) and not ptr and (CtDType[d] >= 0) and CtIsRef(CtDType[d]) and (CtDBody[d] >= 0) then
+  begin
+    Result := CxeObjectVar(CtDBody[d], False);
+    Exit;
+  end;
+  if (CtDKind[d] = cdkVar) and not ptr then Result := d;
+end;
+
+{ obj.m (or p->m) of a constexpr aggregate without bases: the initializer
+  of that field, or 0 for a field the braces leave out. APFloat's
+  `constexpr unsigned tb = S.precision - 1;` and `W<semS.precision>` were
+  0 (member access was not evaluated at all), so
+  std::array<integerPart, stored_significand_parts> had no element and
+  initFromIEEEAPInt asserted (115 ADTTests APFloat tests) }
+function CxeMember(n: Integer; var v: Int64): Boolean;
+var d, t, cls, m, idx, fi, init, k, j, bits: Integer; sg: Boolean;
+begin
+  Result := False;
+  d := CxeObjectVar(CtNA[n], CtNIVal[n] = 1);
+  if (d < 0) or (CtDBody[d] < 0) or (CtDType[d] < 0) then begin Result := CxeFail('a member of an object that is not a constant'); Exit; end;
+  if ((CtDFlags[d] and cdfConstexpr) = 0) and ((CtTCv[CtUnqual(CtNonRef(CtDType[d]))] and CtCvConst) = 0) and
+     ((CtTCv[CtDType[d]] and CtCvConst) = 0) then begin Result := CxeFail('a member of a non-const object'); Exit; end;
+  t := CtUnqual(CtNonRef(CxtSubstType(CtDType[d])));
+  if CtTKind[t] <> ctkClass then begin Result := CxeFail('a member of a non-class object'); Exit; end;
+  cls := CtTDecl[t];
+  if (cls < 0) or (CtDInner[cls] < 0) or (CtListLen(CtDBases[cls]) > 0) then begin Result := CxeFail('a member of a class with bases'); Exit; end;
+  idx := 0; fi := -1;
+  m := CtSFirst[CtDInner[cls]];
+  while m >= 0 do
+  begin
+    if (CtDKind[m] = cdkField) and ((CtDFlags[m] and cdfStatic) = 0) then
+    begin
+      if (m = CtNDecl[n]) or ((CtNDecl[n] < 0) and (CtDName[m] = CtNStr[n])) then begin fi := idx; Break; end;
+      Inc(idx);
+    end;
+    m := CtDNextInScope[m];
+  end;
+  if (fi < 0) or not CxeIntInfo(CtUnqual(CtDType[m]), bits, sg) then begin Result := CxeFail('a member constexpr evaluation does not read'); Exit; end;
+  init := CtDBody[d];
+  while (init >= 0) and (CtNKind[init] = cnkCast) and (CtNA[init] < 0) and (CtNKid[init] >= 0) and (CtNNext[CtNKid[init]] < 0) and
+        (CtNKind[CtNKid[init]] = cnkInitList) do init := CtNKid[init];
+  if (CtNKind[init] <> cnkInitList) and (CtNKind[init] <> cnkConstruct) then begin Result := CxeFail('a member of an object not initialized by braces'); Exit; end;
+  k := CtNKid[init]; j := 0;
+  while (k >= 0) and (j < fi) do begin k := CtNNext[k]; Inc(j); end;
+  if k < 0 then begin v := 0; Result := True; Exit; end;
+  if not CxeEval(k, v) then Exit;
+  v := CxeWrap(v, CtDType[m]);
+  Result := True;
+end;
+
 function CxeEval(n: Integer; var v: Int64): Boolean;
 var op: AnsiString; a, sz, al: Int64; t, bits, k, tl, j, c, sv, r, ps: Integer; sg: Boolean; tys: array of Integer;
 begin
@@ -1479,6 +1559,7 @@ begin
     end;
     cnkIndex: Result := CxeIndex(n, v);
     cnkName: Result := CxeName(n, v);
+    cnkMember: Result := CxeMember(n, v);
     cnkCall: Result := CxeCall(n, v);
     cnkUnary: begin
       op := CtNOp[n];
