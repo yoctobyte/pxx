@@ -37,6 +37,16 @@ var
   CxeEnvOpaque: array of Boolean;
   CxeSteps: Integer = 0;          { a bound on interpreted statements (no runaway loops) }
   CxeDepth: Integer = 0;          { call depth }
+  { the variables whose initializers are being evaluated, innermost last.
+    doctest registers each test with `static const int v =
+    consume (&v, ...)`: folding v's initializer evaluated the call's
+    arguments, &v evaluated v's initializer again, and the compiler's stack
+    overflowed (nlohmann's unit tests). A variable is not usable in a
+    constant expression inside its own initializer; a call's arguments are
+    evaluated before CxeDepth counts the call, so the depth is limited here
+    too }
+  CxeInitStack: array of Integer = nil;
+  CxeInitN: Integer = 0;
 
 const
   CxeMaxSteps = 1000000;
@@ -488,6 +498,21 @@ begin
   Result := CxeHasConversion0(c, 0);
 end;
 
+{ v's initializer is about to be evaluated: false (and failed) when v's
+  own initializer is already being evaluated, or they nest too deep }
+function CxeInitEnter(v: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := 0 to CxeInitN - 1 do
+    if CxeInitStack[i] = v then begin CxeFail(CtDName[v] + ' is used in its own initializer'); Exit; end;
+  if CxeInitN >= CxeMaxDepth then begin CxeFail('constexpr initializers nested too deep: ' + CtDName[v]); Exit; end;
+  if CxeInitN >= Length(CxeInitStack) then SetLength(CxeInitStack, CxeInitN * 2 + 16);
+  CxeInitStack[CxeInitN] := v;
+  Inc(CxeInitN);
+  Result := True;
+end;
+
 function CxeName(n: Integer; var v: Int64): Boolean;
 var d, k, a, bits, pushed, sInBody, sBase, pc, ic: Integer; sg: Boolean;
 begin
@@ -541,7 +566,12 @@ begin
     CxtPushCtx(CxtParams(d), a);
     bits := CxeScope;
     CxeScope := CtDScope[CtDPattern[d]];
-    Result := CxeEval(CtDBody[k], v);
+    if CxeInitEnter(d) then
+    begin
+      Result := CxeEval(CtDBody[k], v);
+      Dec(CxeInitN);
+    end
+    else Result := False;
     CxeScope := bits;
     CxtPopCtx;
     while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
@@ -615,7 +645,12 @@ begin
         sInBody := CxiInBody; sBase := CxiBaseScope;
         if sInBody > 0 then Inc(CxiInBodyHeld);
         CxiInBody := 0; CxiBaseScope := -1;
-        Result := CxeEval(CtDBody[CtDPattern[d]], v);
+        if CxeInitEnter(d) then
+        begin
+          Result := CxeEval(CtDBody[CtDPattern[d]], v);
+          Dec(CxeInitN);
+        end
+        else Result := False;
         CxiInBody := sInBody; CxiBaseScope := sBase;
         if sInBody > 0 then Dec(CxiInBodyHeld);
         CxeScope := a;
@@ -629,7 +664,12 @@ begin
           `= FLEXIBLE_PRECISION`, folded before sema analysed it) }
         a := CxeScope;
         if CtDScope[d] >= 0 then CxeScope := CtDScope[d];
-        Result := CxeEval(CtDBody[d], v);
+        if CxeInitEnter(d) then
+        begin
+          Result := CxeEval(CtDBody[d], v);
+          Dec(CxeInitN);
+        end
+        else Result := False;
         CxeScope := a;
         if Result then v := CxeWrap(v, CtDType[d]);
       end else
