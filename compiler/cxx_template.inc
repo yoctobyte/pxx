@@ -950,6 +950,8 @@ begin
 end;
 
 function CxtSubstType0(t: Integer): Integer; forward;
+function CxtInsidePattern(tm: Integer): Boolean; forward;
+
 function CxiLocalClass(d: Integer): Integer; forward;
 
 { substitution nests through aliases, packs and instances; past a depth
@@ -1160,6 +1162,19 @@ begin
       Result := r;
     end;
     ctkSpecial: begin
+      { a class template's bare name whose own parameters are not bound
+        here is no injected class name but a placeholder for class
+        template argument deduction (`ArrayRef (p, n)` in a function
+        template's body). Its parameters taken by depth and index were the
+        function template's: f<int>'s AR (p, 2) became AR<int>, and no
+        constructor took a const char * (llvm HashBuilder.h, frank) }
+      if (CtTList[t] < 0) and (CtDKind[CtTDecl[t]] = cdkTemplate) and (CtDPattern[CtTDecl[t]] >= 0) and
+         ((CtDKind[CtDPattern[CtTDecl[t]]] = cdkClass) or (CtDKind[CtDPattern[CtTDecl[t]]] = cdkUnion)) and
+         (CtListLen(CxtParams(CtTDecl[t])) > 0) and
+         (CxtBoundExact(CtListAt(CxtParams(CtTDecl[t]), 0)) < 0) and
+         not CxtInsidePattern(CtTDecl[t]) then begin
+        Result := t; Exit;
+      end;
       if CtTList[t] < 0 then r := CxtSubstArgs(CxtOwnArgs(CtTDecl[t]))
       else r := CxtSubstArgs(CtTList[t]);
       { a template template parameter's template-id names the template it
@@ -4230,6 +4245,27 @@ begin
 end;
 
 { does scope s lie inside the pattern's parameter scope (or is it)? }
+{ is the code being substituted written inside class template tm (its
+  pattern, a partial specialization of it, or a member of either)? There
+  tm's bare name is its injected class name }
+function CxtInsidePattern(tm: Integer): Boolean;
+var sc, k, o: Integer;
+begin
+  Result := False;
+  sc := CxiCurScope;
+  if sc < 0 then sc := CxtCtxScope;
+  k := 0;
+  while (sc >= 0) and (k < 128) do begin
+    if (CtSKind[sc] = cskClass) and (CtSOwner[sc] >= 0) then begin
+      o := CtSOwner[sc];
+      if (CpTemplateOf(o) = tm) or ((CtDPattern[o] >= 0) and (CpTemplateOf(CtDPattern[o]) = tm)) then begin
+        Result := True; Exit;
+      end;
+    end;
+    sc := CtSParent[sc]; Inc(k);
+  end;
+end;
+
 function CxiInside(s: Integer): Boolean;
 begin
   Result := False;
