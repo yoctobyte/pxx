@@ -1276,6 +1276,21 @@ begin
       Continue;
     end;
     if Result >= 0 then d := CpLookupIn(Result, name) else d := CpLookup(name);
+    { an inheriting constructor's using-declaration (`using Base::Base;`)
+      is no scope: before `::` the name is still the alias it hides
+      (llvm PointerUnionMembers' `using Base::operator=;` after it) }
+    if (Result < 0) and (CpPeek(1) = '::') and
+       ((d < 0) or (CtDKind[d] = cdkUsing) and ((CtDFlags[d] and cdfCtor) <> 0)) then
+    begin
+      e := CpScope;
+      while (e >= 0) and (CtSKind[e] <> cskClass) do e := CtSParent[e];
+      if e >= 0 then
+      begin
+        e := CtSFirst[e];
+        while (e >= 0) and not ((CtDName[e] = name) and CpDeclIsType(e)) do e := CtDNextInScope[e];
+        if e >= 0 then d := e;
+      end;
+    end;
     { a name before :: finds only namespaces, types and templates
       ([basic.lookup.qual]/1): `wi::neg_p (wi)` with a parameter `wi`
       (gcc's wide-int-print.h) looks past the parameter }
