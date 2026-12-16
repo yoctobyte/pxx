@@ -922,6 +922,27 @@ begin
   end;
 end;
 
+{ a value argument that names an enumerator of an enumeration outside any
+  class template's pattern (`B<H, en::little>`, `B<H, big>`): a constant,
+  however deep the template it is written in }
+function CpConcreteEnumeratorArg(n: Integer): Boolean;
+var e, o, k: Integer;
+begin
+  Result := False;
+  if (n < 0) or (CtNKind[n] <> cnkName) or (CtNTArgs[n] >= 0) then Exit;
+  e := -1;
+  if CtNQual[n] >= 0 then e := CpLookupIn(CtNQual[n], CtNStr[n])
+  else if CtNQual[n] = -1 then e := CpLookup(CtNStr[n]);
+  { `en::big` of an unscoped enumeration: the enum's scope has a using of it }
+  k := 0;
+  while (e >= 0) and (CtDKind[e] = cdkUsing) and (CtDTarget[e] >= 0) and (k < 8) do begin e := CtDTarget[e]; Inc(k); end;
+  if (e < 0) or (CtDKind[e] <> cdkEnumerator) then Exit;
+  o := e;
+  if (CtDScope[e] >= 0) and (CtSOwner[CtDScope[e]] >= 0) and (CtDKind[CtSOwner[CtDScope[e]]] = cdkEnum) then
+    o := CtSOwner[CtDScope[e]];
+  Result := not CpNestedInPattern(o);
+end;
+
 function CpArgsDependent(args: Integer): Boolean;
 var i, a: Integer;
 begin
@@ -934,8 +955,13 @@ begin
     { a template template parameter: `bj<OT>::first`, OT its only
       parameter, named an instance and not the pattern }
     if (CtAKind[a] = 3) and (CtADecl[a] >= 0) and (CtDKind[CtADecl[a]] = cdkTTmplParm) then Result := True;
+    { an enumerator outside the patterns is as concrete as a literal: with
+      `B<Hasher, en::little>::HasAddHashT` taken for dependent, the member
+      alias template was parsed as an expression, is_detected's Op became a
+      value, and the probe never failed (llvm HashBuilder.h's
+      HasAddHashT; HashingTest's hash_value(42) ambiguous, frank) }
     if (CtAKind[a] = 2) and (CpTDepth > 0) and (CtNKind[CtANode[a]] <> cnkIntLit) and
-       (CtNKind[CtANode[a]] <> cnkBoolLit) then Result := True;
+       (CtNKind[CtANode[a]] <> cnkBoolLit) and not CpConcreteEnumeratorArg(CtANode[a]) then Result := True;
   end;
 end;
 
@@ -1110,7 +1136,8 @@ begin
     if (CtAKind[a] = 1) and CpTypeDependent(CtAType[a]) then Result := True;
     if CtAKind[a] = 4 then Result := True;
     if (CtAKind[a] = 2) and (CtANode[a] >= 0) and (CtNKind[CtANode[a]] <> cnkIntLit) and
-       (CtNKind[CtANode[a]] <> cnkBoolLit) and (CtNKind[CtANode[a]] <> cnkCharLit) then Result := True;
+       (CtNKind[CtANode[a]] <> cnkBoolLit) and (CtNKind[CtANode[a]] <> cnkCharLit) and
+       not CpConcreteEnumeratorArg(CtANode[a]) then Result := True;
   end;
 end;
 
