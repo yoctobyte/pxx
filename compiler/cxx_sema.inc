@@ -1491,6 +1491,29 @@ begin
       if iq >= 0 then q := iq else q := CtDInner[CtTDecl[c]];
     end;
   end;
+  { `OptionValue::Other` with OptionValue a scoped enum of a class
+    template, the qualifier resolved by the parser in the pattern (a
+    member's body) or through a base specialization: the enum seen from
+    here is the instance's clone, and its enumerator has the clone's type.
+    The pattern's had the pattern's enum type, so run1 (OptionValue) had
+    no viable candidate (llvm CommandLineTest's cl::init (OptionValue::Val)
+    in a PrintOptionTestBase<F> member) }
+  if (q >= 0) and (CtSKind[q] = cskEnum) and (CtSOwner[q] >= 0) and (CxsScope >= 0) then
+  begin
+    c := CtSOwner[q];
+    if (CtDScope[c] >= 0) and (CtSKind[CtDScope[c]] = cskClass) and (CtSOwner[CtDScope[c]] >= 0) and
+       ((CtDFlags[CtSOwner[CtDScope[c]]] and cdfInstantiated) = 0) then
+    begin
+      iq := CxsLookupFrom(CxsScope, CtDName[c], CtNTok[n]);
+      { (an unscoped enum's clone shares the pattern's scope: its
+        enumerators, of the clone's type, are the instance class's members) }
+      if (iq >= 0) and (iq <> c) and (CtDKind[iq] = cdkEnum) and (CtDPattern[iq] = c) and (CtDInner[iq] >= 0) then
+      begin
+        if CtDInner[iq] <> q then q := CtDInner[iq]
+        else if CtDScope[iq] >= 0 then q := CtDScope[iq];
+      end;
+    end;
+  end;
   { a class's bases resolved before looking into it (a decltype base) }
   if (q >= 0) and (CtSKind[q] = cskClass) and (CtSOwner[q] >= 0) then CxsPrepClass(CtSOwner[q]);
   if q >= 0 then d := CpLookupIn(q, name)

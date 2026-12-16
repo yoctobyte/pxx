@@ -1,0 +1,19 @@
+# feature: `static_assert` is parsed and never checked
+
+The C++17 frontend parses `static_assert` (block scope, class scope and
+namespace scope, collected in CpTopAsserts) but CxsStmt treats
+cnkStaticAssert as a no-op. Nothing evaluates the condition:
+
+    static_assert(sizeof(int) == 3, "boom");   // pxx: compiles, g++: error
+    int main() { static_assert(1 == 2, "boom2"); }
+
+Valid code is unaffected, but no `static_assert` in a cpp17 row or in the
+LLVM unittests checks anything under pxx, and a wrong trait value (found
+2026-12-16: an enum non-type argument made llvm's is_detected true in a
+SFINAE return type) shows up only as a later overload error.
+
+Making a false condition an error would surface every constexpr-evaluation
+gap at once. First a census: evaluate every static_assert in the cpp17
+rows, the cmake corpus and the LLVM units, report (do not fail) those
+that come out false or unevaluable, and fix those before turning it into
+an error. Owner when picked up: the template/constexpr lane.
