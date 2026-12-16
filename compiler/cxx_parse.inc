@@ -1218,7 +1218,7 @@ begin
 end;
 
 function CpParseQualifier(var depTy: Integer): Integer;
-var d, e, sc, args, save, k: Integer; name: AnsiString;
+var d, e, sc, args, save, k, via: Integer; name: AnsiString;
 begin
   Result := -1;
   depTy := -1;
@@ -1275,7 +1275,9 @@ begin
       depTy := CtTyDependent(depTy, name, args);
       Continue;
     end;
+    CpFoundViaSpec := -1;
     if Result >= 0 then d := CpLookupIn(Result, name) else d := CpLookup(name);
+    via := CpFoundViaSpec;
     { an inheriting constructor's using-declaration (`using Base::Base;`)
       is no scope: before `::` the name is still the alias it hides
       (llvm PointerUnionMembers' `using Base::operator=;` after it) }
@@ -1379,6 +1381,21 @@ begin
     if (d >= 0) and (CtDKind[d] = cdkTTypeParm) then
     begin
       depTy := CtTyTParam(d);
+      Result := -2;
+      Continue;
+    end;
+    { a member typedef found unqualified through a concrete base
+      specialization not instantiated yet, its type naming the template's
+      parameters (`using TT = Map<D>;` in Fix<D>, TT::s () in a class
+      derived from Fix<long>): the instance's member, which sema
+      resolves, as CpParseTypeName defers it. The pattern's Map<D> stayed
+      dependent: "a dependent name outside a template instantiation" in
+      llvm TrieRawHashMapTest's TrieType::value_type (frank) }
+    if (via >= 0) and (d >= 0) and (CtDKind[d] = cdkTypedef) and (CtDType[d] >= 0) and
+       (CtIsDependent(CtDType[d]) or
+        ((CtTKind[CtDType[d]] = ctkSpecial) and CpArgsMayDepend(CtTList[CtDType[d]]))) then
+    begin
+      depTy := CtTyDependent(via, name, -1);
       Result := -2;
       Continue;
     end;
