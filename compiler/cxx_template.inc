@@ -5077,7 +5077,7 @@ end;
   t1's template parameters replaced by unique synthesized types? Only the
   first nArgs function parameters (those the call uses) take part. }
 function CxtAtLeastAsSpecialized(t1, t2, nArgs: Integer): Boolean;
-var params1, params2, synth, i, k, p, pt1, pt2, a, d: Integer; subst: array of Integer;
+var params1, params2, synth, i, k, p, pt1, pt2, a, d: Integer; subst: array of Integer; sFail: Boolean; sWhy: AnsiString;
 begin
   Result := False;
   params1 := CxtParams(t1); params2 := CxtParams(t2);
@@ -5121,9 +5121,22 @@ begin
       subst[i] := CtTyClass(d);
       Continue;
     end;
+    { a member of a synthesized type (`typename BasicJsonType::string_t
+      &&` of nlohmann's to_json) is a unique type too, and the failure to
+      find it is no substitution failure of the call being resolved:
+      left set, it failed to_json_fn's operator() around it, and with
+      JSON_HAS_FILESYSTEM `json k = "x"` had no viable constructor }
+    sFail := CxtSubstFailed; sWhy := CxtWhy;
+    CxtSubstFailed := False;
     CxtPushCtx(params1, synth);
     subst[i] := CxtSubstType(pt1);
     CxtPopCtx;
+    if CxtSubstFailed then begin
+      d := CtDecl(cdkClass, -1, '__synth' + CtIntS(CxtSynthN), 0);
+      CxtSynthN := CxtSynthN + 1;
+      subst[i] := CtTyClass(d);
+    end;
+    CxtSubstFailed := sFail; CxtWhy := sWhy;
   end;
   { t2's deduction slots }
   CxtDedN := CtListLen(params2);
