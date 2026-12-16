@@ -4366,7 +4366,14 @@ begin
   if (CxtCtxN > 0) and (CxtCtxArgs[CxtCtxN - 1] >= 0) then key := CxtArgsKeyS(CxtCtxArgs[CxtCtxN - 1]);
   for i := 0 to CxiDtActiveN - 1 do
     if (CxiDtActive[i] = node) and (CxiDtActiveKey[i] = key) then Exit;
-  if CxiDtActiveN >= 12 then Exit;   { nested through clones, whose node ids differ }
+  { nested through clones, whose node ids differ. Twelve was too few:
+    nlohmann's basic_json conversion operator probes get<V>, whose
+    has_from_json reaches from_json's is_constructible_array_type and
+    std::string's constructors, and std::declval<std::string &> first met
+    twelve decltypes deep kept an unresolved return type for good: every
+    later `declval<S &> ().append (...)` failed and concat_into had no
+    viable candidate (json::parse, dump of an object) }
+  if CxiDtActiveN >= 48 then Exit;
   if CxiDtActiveN >= Length(CxiDtActive) then begin SetLength(CxiDtActive, 64); SetLength(CxiDtActiveKey, 64); end;
   CxiDtActive[CxiDtActiveN] := node; CxiDtActiveKey[CxiDtActiveN] := key; CxiDtActiveN := CxiDtActiveN + 1;
   Result := CxiDecltypeIsolated0(node);
