@@ -452,6 +452,45 @@ end;
 
 { `text` with every whole identifier `from` (outside string and character
   literals and pp-numbers) replaced by `into`. }
+{ A quote after s[1..e] and before nextc is a digit separator (C++14, C23:
+  0x0001'E235, 1'000'000), not a character literal's opening quote, when it
+  sits inside a pp-number: the token it continues starts with a digit and an
+  alphanumeric follows. u8'x', L'x' and ,'x' stay character literals. Read as
+  a literal, the rest of the line was "inside" it and a macro argument such as
+  EXPECT_EQ(0x0001'CFA1, ...) swallowed the closing parenthesis. }
+function CPDigitSepAfter(const s: AnsiString; e: Integer; nextc: Char): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if (e < 1) or (e > Length(s)) then Exit;
+  if not (nextc in ['0'..'9', 'A'..'Z', 'a'..'z']) then Exit;
+  i := e;
+  while (i >= 1) and (s[i] in ['0'..'9', 'A'..'Z', 'a'..'z', '_', '.', #39]) do Dec(i);
+  if i + 1 > e then Exit;
+  if s[i + 1] in ['0'..'9'] then Result := True
+  else if (s[i + 1] = '.') and (i + 2 <= e) and (s[i + 2] in ['0'..'9']) then Result := True;
+end;
+
+function CPDigitSepAt(const s: AnsiString; q: Integer): Boolean;
+begin
+  Result := (q > 1) and (q < Length(s)) and CPDigitSepAfter(s, q - 1, s[q + 1]);
+end;
+
+{ the same for a macro body in CPrepChars[lo..hi]: is the quote at p a
+  digit separator? }
+function CPDigitSepInChars(p, lo, hi: Integer): Boolean;
+var i, j: Integer; s: AnsiString;
+begin
+  Result := False;
+  if (p <= lo) or (p >= hi) then Exit;
+  i := p - 1;
+  while (i >= lo) and (CPrepChars[i] in ['0'..'9', 'A'..'Z', 'a'..'z', '_', '.', #39]) do Dec(i);
+  if i + 1 > p - 1 then Exit;
+  s := '';
+  for j := i + 1 to p - 1 do s := s + CPrepChars[j];
+  Result := CPDigitSepAfter(s, Length(s), CPrepChars[p + 1]);
+end;
+
 function CPRenameIdent(const text, from, into: AnsiString): AnsiString;
 var i, j: Integer; q: Char;
 begin
@@ -459,7 +498,7 @@ begin
   i := 1;
   while i <= Length(text) do
   begin
-    if (text[i] = '"') or (text[i] = #39) then
+    if ((text[i] = '"') or (text[i] = #39)) and not ((text[i] = #39) and CPDigitSepAt(text, i)) then
     begin
       q := text[i];
       j := i + 1;
@@ -2395,7 +2434,8 @@ begin
     { A string/char literal in the body is ONE token: copy it wholesale
       (honoring `\` escapes) so a parameter name that happens to appear inside
       — `n` in "a\n" for a macro with parameter n — is NOT substituted. }
-    if (CPrepChars[p] = '"') or (CPrepChars[p] = '''') then
+    if ((CPrepChars[p] = '"') or (CPrepChars[p] = '''')) and
+       not ((CPrepChars[p] = '''') and CPDigitSepInChars(p, CPMValueOff[mi], last)) then
     begin
       pasteNext := False;
       k := Ord(CPrepChars[p]);   { quote char }
@@ -2602,7 +2642,7 @@ begin
               end;
               if src[k] = litQ then litQ := #0;
             end
-            else if (src[k] = '"') or (src[k] = #39) then litQ := src[k];
+            else if ((src[k] = '"') or (src[k] = #39)) and not ((src[k] = #39) and CPDigitSepAt(src, k)) then litQ := src[k];
             if (src[k] = '"') or (src[k] = '\') then AppendChar(dst, '\');
             AppendChar(dst, src[k]);
             Inc(k);
@@ -2788,7 +2828,7 @@ begin
   depth := 0;
   while q <= last do
   begin
-    if (src[q] = '"') or (src[q] = '''') then
+    if ((src[q] = '"') or (src[q] = '''')) and not ((src[q] = '''') and CPDigitSepAt(src, q)) then
     begin
       quote := src[q];
       Inc(q);
@@ -2934,7 +2974,7 @@ begin
   p := first;
   while p <= last do
   begin
-    if (src[p] = '"') or (src[p] = '''') then
+    if ((src[p] = '"') or (src[p] = '''')) and not ((src[p] = '''') and CPDigitSepAt(src, p)) then
     begin
       quote := src[p];
       AppendChar(dst, src[p]);
@@ -3093,7 +3133,7 @@ begin
           end;
           while (q <= last) and ((depth > 0) or (src[q] <> ')')) do
           begin
-            if (src[q] = '"') or (src[q] = '''') then
+            if ((src[q] = '"') or (src[q] = '''')) and not ((src[q] = '''') and CPDigitSepAt(src, q)) then
             begin
               { Skip string/char literals so a '(', ')', or ',' inside them does
                 not corrupt argument matching, e.g. duk_push_literal(thr,
@@ -3475,7 +3515,8 @@ begin
     begin
       AppendChar(line, c);
       if (c = '"') and not inChar then inString := not inString
-      else if (c = '''') and not inString then inChar := not inChar;
+      else if (c = '''') and not inString and (inChar or (pos >= Length(src)) or
+              not CPDigitSepAfter(line, Length(line) - 1, src[pos + 1])) then inChar := not inChar;
       if (c = '\') and (inString or inChar) and (pos < Length(src)) then
       begin
         Inc(pos);
@@ -4495,7 +4536,7 @@ begin
     if inStr then begin if c = '\' then Inc(i) else if c = '"' then inStr := False; end
     else if inCh then begin if c = '\' then Inc(i) else if c = '''' then inCh := False; end
     else if c = '"' then inStr := True
-    else if c = '''' then inCh := True
+    else if (c = '''') and not CPDigitSepAt(line, i) then inCh := True
     else if c = '(' then Inc(Result)
     else if c = ')' then Dec(Result);
     Inc(i);
@@ -4524,7 +4565,7 @@ begin
     if inStr then begin if c = '\' then Inc(i) else if c = '"' then inStr := False; end
     else if inCh then begin if c = '\' then Inc(i) else if c = '''' then inCh := False; end
     else if c = '"' then inStr := True
-    else if c = '''' then inCh := True
+    else if (c = '''') and not CPDigitSepAt(line, i) then inCh := True
     else if c = '(' then
     begin
       if sp >= Length(stack) then SetLength(stack, sp * 2 + 8);
@@ -4562,7 +4603,7 @@ begin
     if inStr then begin if c = '\' then Inc(i) else if c = '"' then inStr := False; end
     else if inCh then begin if c = '\' then Inc(i) else if c = '''' then inCh := False; end
     else if c = '"' then inStr := True
-    else if c = '''' then inCh := True;
+    else if (c = '''') and not CPDigitSepAt(line, i) then inCh := True;
     Inc(i);
   end;
   if inStr or inCh then Exit;
@@ -4618,7 +4659,7 @@ begin
   from := 1;
   while i <= n do
   begin
-    if (t[i] = '"') or (t[i] = '''') then
+    if ((t[i] = '"') or (t[i] = '''')) and not ((t[i] = '''') and CPDigitSepAt(t, i)) then
     begin
       q := t[i];
       Inc(i);

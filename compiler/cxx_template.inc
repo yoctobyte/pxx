@@ -4042,6 +4042,25 @@ begin
   CxtSubstFailed := failed;
 end;
 
+{ CpAliasTargetHook: the template-id alias template-id t (concrete
+  arguments) stands for, its arguments substituted: for a qualifier
+  (`ilist<Node>::iterator`), which needs the instance anyway. -1 when t is
+  no alias specialization or the target is no template-id }
+function CxtAliasTarget(t: Integer): Integer;
+var failed: Boolean; u: Integer;
+begin
+  Result := -1;
+  u := CtUnqual(t);
+  if (CtTKind[u] <> ctkSpecial) or (CtTList[u] < 0) or (CxtAliasOf(CtTDecl[u]) < 0) then Exit;
+  if CtTKind[CtUnqual(CtDType[CxtAliasOf(CtTDecl[u])])] <> ctkSpecial then Exit;
+  if CxtDependent(t) or CxtArgsDependent(CtTList[u]) then Exit;
+  failed := CxtSubstFailed;
+  CxtSubstFailed := False;
+  Result := CxtSubstType(t);
+  if CxtSubstFailed or (Result = t) then Result := -1;
+  CxtSubstFailed := failed;
+end;
+
 { CpAliasIsInstanceHook: does alias template-id t (`TimePoint<>`, an alias
   of time_point<system_clock, D>) name class instance cl? t's arguments,
   its defaults filled in, are put into the alias target's template-id
@@ -4144,6 +4163,7 @@ begin
   CpMemberAliasHook := @CxtMemberAliasType;
   CpAliasIsInstanceHook := @CxtAliasIsInstance;
   CpAliasTypeHook := @CxtAliasType;
+  CpAliasTargetHook := @CxtAliasTarget;
   CpSpecScopeHook := @CxtSpecScope;
   CpNestedDefHook := @CxtRefreshNestedClones;
 end;

@@ -68,6 +68,7 @@ var
   CpSpecScopeHook: TCpSpecScopeHook = nil;
   CpNestedDefHook: TCpNestedDefHook = nil;   { cxx_template's CxtRefreshNestedClones }
   CpAliasTypeHook: TCpAliasTypeHook = nil;   { cxx_template's CxtAliasType }
+  CpAliasTargetHook: TCpAliasTypeHook = nil;   { cxx_template's CxtAliasTarget }
   CpAliasIsInstanceHook: TCpAliasIsInstanceHook = nil;   { cxx_template's CxtAliasIsInstance }
   CpMemberAliasHook: TCpMemberAliasHook = nil;   { cxx_template's CxtMemberAliasType }
   { the classes whose bodies are being parsed, outermost first: their
@@ -1278,6 +1279,35 @@ begin
         are found in the primary template's scope until sema instantiates }
       d := CpTemplateOf(d);
       depTy := CtTySpecial(d, args);
+      { an alias template's specialization with concrete arguments, as a
+        qualifier: its members are the members of the class it names, bases
+        included. Looked up in the primary's copy of the target, a member a
+        base declares (llvm's ilist<T> = iplist<T>, whose iterator comes from
+        iplist_impl) was not found and `ilist<Node>::iterator E` a value }
+      if Assigned(CpAliasTargetHook) and not CpArgsDependent(args) then
+      begin
+        k := CpAliasTargetHook(depTy);
+        { substituting the target instantiates it: the instance class }
+        if (k >= 0) and (CtTKind[CtUnqual(k)] = ctkClass) and (CtTDecl[CtUnqual(k)] >= 0) and
+           (CtDInner[CtTDecl[CtUnqual(k)]] >= 0) then
+        begin
+          depTy := CtUnqual(k);
+          Result := CtDInner[CtTDecl[CtUnqual(k)]];
+          Continue;
+        end;
+        if (k >= 0) and (CtTKind[CtUnqual(k)] = ctkSpecial) and (CtTList[CtUnqual(k)] >= 0) and
+           not CpArgsDependent(CtTList[CtUnqual(k)]) and (CtTDecl[CtUnqual(k)] >= 0) and
+           (CtDKind[CtTDecl[CtUnqual(k)]] = cdkTemplate) and Assigned(CpSpecScopeHook) then
+        begin
+          e := CpSpecScopeHook(CtTDecl[CtUnqual(k)], CtTList[CtUnqual(k)]);
+          if e >= 0 then
+          begin
+            depTy := CtUnqual(k);
+            Result := e;
+            Continue;
+          end;
+        end;
+      end;
       sc := CpSpecMemberScope(d, args, CpInnerOf(d));
       if (sc < 0) or (CpArgsDependent(args) and not CpDeclQual) then begin Result := -2; Continue; end;
       Result := sc;
@@ -1565,7 +1595,7 @@ end;
   `sizeof (bool (w.size () == 0))`, read as a function type and stopped
   cc1plus'''s libcody. Only a type of names and `::` is looked through. }
 function CpFunctionalCastAhead: Boolean;
-var k: Integer; s: AnsiString; save: Integer;
+var k, i: Integer; s: AnsiString; save: Integer;
 begin
   Result := False;
   k := 0;
@@ -1583,6 +1613,15 @@ begin
   if CpPeek(k) <> '(' then Exit;
   s := CpPeek(k + 1);
   if (s = ')') or (s = '*') or (s = '&') or (s = '&&') or (s = '...') or (s = '[') or (s = '^') then Exit;
+  { `T (Q::*)(...)`, a pointer to member: a nested declarator, never a cast
+    (llvm AlignOfTest's sizeof (double (S6::*) ())) }
+  i := k + 1;
+  if CpPeek(i) = '::' then Inc(i);
+  while (CpPeek(i) <> '') and (CpPeek(i)[1] in ['A'..'Z', 'a'..'z', '_']) and (CpPeek(i + 1) = '::') do
+  begin
+    if CpPeek(i + 2) = '*' then Exit;
+    Inc(i, 2);
+  end;
   { a type name after the paren is a parameter list (`bool (int)`) }
   save := CpP;
   while k >= 0 do begin CpNext; Dec(k); end;
