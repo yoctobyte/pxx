@@ -1235,7 +1235,18 @@ begin
         begin
           CxoIcs(CtNType[k], CtNCat[k], k, e, True, tmp);
           if tmp.Kind = cxcNone then Exit;
-        end;
+        end
+        { a nested braced element to a class E: it must fit one of E's
+          constructors too, or the initializer-list constructor is not
+          viable and the elements are the arguments ([over.match.list]):
+          llvm StringMapTest's std::vector<StringRef> Expected{{"A", "B",
+          "C", "D"}} took vector (initializer_list<StringRef>) of one
+          StringRef {"A", "B", "C", "D"} ("no viable function for a call
+          to StringRef"). A scalar E keeps the old answer: its elements
+          are not analysed yet }
+        else if (CtNKind[k] = cnkInitList) and (e >= 0) and (CtTKind[CtUnqual(e)] = ctkClass) and
+                (CtDName[CtTDecl[CtUnqual(e)]] <> 'initializer_list') and
+                not CxoListIcs0(k, e, tmp) then Exit;
         k := CtNNext[k];
       end;
       s.Kind := cxcStandard;
