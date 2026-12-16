@@ -627,8 +627,13 @@ begin
       if (h < 0) and CpIsIdent and (CpPeek(1) = '::') and (CpPeekKind(2) = CpPeekKind(0)) and
          ((CpPeek(3) = '(') or (CpPeek(3) = '{')) and (ms >= 0) and (CtSKind[ms] = cskClass) and (CtSOwner[ms] >= 0) then
       begin
+        { (the name may look up as the base instance's injected class name,
+          `G::base (p)` in a class derived from base<G, int *>: its
+          template all the same. llvm IteratorTest's local
+          `InputIterator (int *It) : InputIterator::iterator_adaptor_base (It)`
+          was "a mem-initializer names a non-class") }
         h := CpLookup(CpPeek(2));
-        if (h >= 0) and (CtDKind[h] = cdkTemplate) then h := CpBaseOfTemplate(CtSOwner[ms], CpTemplateOf(h))
+        if (h >= 0) and (CpTemplateOf(h) >= 0) then h := CpBaseOfTemplate(CtSOwner[ms], CpTemplateOf(h))
         else h := -1;
         if h >= 0 then
         begin
