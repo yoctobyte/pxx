@@ -130,3 +130,14 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE 1
 #endif
+/* g++ 15.2's version. The preprocessor's own __GNUC__ 2.7 (cpreproc.inc,
+   chosen for C) held in C++ too, so code saw a gcc older than 5: fmt's
+   bundled googletest took `std::has_trivial_copy_constructor<T>` (gone
+   from libstdc++), and gcc's own sources had GCC_VERSION 2007 where g++
+   sees 15002, a different insn_data_d layout */
+#undef __GNUC__
+#define __GNUC__ 15
+#undef __GNUC_MINOR__
+#define __GNUC_MINOR__ 2
+#undef __GNUC_PATCHLEVEL__
+#define __GNUC_PATCHLEVEL__ 0

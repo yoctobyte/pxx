@@ -1621,6 +1621,7 @@ begin
      (s = 'typedef') or (s = 'virtual') or (s = 'explicit') or (s = 'friend') or
      (s = 'mutable') or (s = 'thread_local') or (s = 'register') or (s = '__signed__') or
      (s = '_Bool') or (s = '__float128') or (s = '_Complex') or (s = '__complex__') or
+     (s = '_Float32') or (s = '_Float64') or (s = '_Float32x') or (s = '_Float64x') or (s = '_Float128') or
      (s = '__builtin_va_list') or
      (CpIsTypeTrait(s) and (CpPeek(1) = '(')) then
   begin
@@ -2142,6 +2143,16 @@ begin
       PrintTo(__uint128_t v, ...)) }
     else if s = '__uint128_t' then begin Inc(sp.nInt128); Inc(sp.nUnsigned); end
     else if s = '__float128' then begin sp.Ty := CtTBuiltin[ctbFloat128]; end
+    { g++ 13 and later's ISO/IEC TS 18661-3 types, keywords in C++ too:
+      glibc's <bits/floatn.h> typedefs them only for an older g++, and
+      with __GNUC__ 15 math.h declares sqrtf64 (_Float64) and the rest.
+      Here they are the types of the same format (g++ keeps them distinct
+      for overloading and mangling, DF64_; nothing in the corpus overloads
+      on them) }
+    else if (s = '_Float32') and (sp.Ty < 0) then sp.Ty := CtTBuiltin[ctbFloat]
+    else if ((s = '_Float64') or (s = '_Float32x')) and (sp.Ty < 0) then sp.Ty := CtTBuiltin[ctbDouble]
+    else if (s = '_Float64x') and (sp.Ty < 0) then sp.Ty := CtTBuiltin[ctbLDouble]
+    else if (s = '_Float128') and (sp.Ty < 0) then sp.Ty := CtTBuiltin[ctbFloat128]
     else if (s = '_Complex') or (s = '__complex__') then Inc(sp.nComplex)
     else if (s = 'auto') and (sp.Ty < 0) then Inc(sp.nAuto)
     else if CpIsTypeTrait(s) and (CpPeek(1) = '(') and (sp.Ty < 0) then
