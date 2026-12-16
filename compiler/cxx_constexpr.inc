@@ -25,8 +25,11 @@
   (literal type) values are not evaluated yet.
   ============================================================================ }
 
+function CxsNodeDependent(n: Integer; depth: Integer): Boolean; forward;   { cxx_sema.inc }
+
 var
   CxeWhy: AnsiString = '';
+  CxeArgNest: Integer = 0;   { CxeName evaluating an unfolded value argument }
   { the interpreter's frames: (decl, value) bindings }
   CxeEnvN: Integer = 0;
   CxeEnvDecl: array of Integer;
@@ -46,6 +49,7 @@ var
     evaluated before CxeDepth counts the call, so the depth is limited here
     too }
   CxeInitStack: array of Integer = nil;
+  CxeInitInst: array of Integer = nil;   { the bound instance of each, -1 none }
   CxeInitN: Integer = 0;
 
 const
@@ -511,21 +515,62 @@ end;
 
 { v's initializer is about to be evaluated: false (and failed) when v's
   own initializer is already being evaluated, or they nest too deep }
+{ does expression n name only resolved declarations that are not template
+  parameters? An unfolded template argument evaluated by CxeName must be
+  closed: one naming a parameter (resolved or not: SmallVectorStorage<T, N>
+  written in SmallVector's pattern, N not yet bound to a declaration) is
+  still dependent, and folding it in the instance's context gave the
+  argument another parameter's value (llvm unittests/Support/Path.cpp:
+  "`N` was not declared" at SmallVector.h:1112) }
+function CxeArgClosed(n, depth: Integer): Boolean;
+var k, d: Integer;
+begin
+  Result := True;
+  if (n < 0) or (depth > 64) then Exit;
+  if CtNKind[n] = cnkName then begin
+    d := CtNDecl[n];
+    if (d < 0) or (CtDKind[d] = cdkTValueParm) or (CtDKind[d] = cdkTTypeParm) or (CtDKind[d] = cdkTTmplParm) then begin
+      Result := False; Exit;
+    end;
+  end;
+  if not CxeArgClosed(CtNA[n], depth + 1) then begin Result := False; Exit; end;
+  if not CxeArgClosed(CtNB[n], depth + 1) then begin Result := False; Exit; end;
+  if not CxeArgClosed(CtNC[n], depth + 1) then begin Result := False; Exit; end;
+  k := CtNKid[n];
+  while k >= 0 do begin
+    if not CxeArgClosed(k, depth + 1) then begin Result := False; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
 function CxeInitEnter(v: Integer): Boolean;
-var i: Integer;
+var i, inst, c: Integer;
 begin
   Result := False;
+  { a static member of a class template's pattern is evaluated under the
+    bound arguments: the same declaration for another instance is not
+    its own initializer (llvm CalculateSmallVectorDefaultInlinedElements<T>
+    ::NumElementsThatFit needs sizeof (T), T holding a SmallVector<U>, whose
+    default N is NumElementsThatFit for U; refused, N stayed unbound) }
+  inst := -1;
+  if (CtDScope[v] >= 0) and (CtSKind[CtDScope[v]] = cskClass) then begin
+    c := CtSOwner[CtDScope[v]];
+    if (c >= 0) and ((CtDFlags[c] and cdfInstantiated) = 0) then inst := CxtBoundInstance(c);
+  end;
   for i := 0 to CxeInitN - 1 do
-    if CxeInitStack[i] = v then begin CxeFail(CtDName[v] + ' is used in its own initializer'); Exit; end;
+    if (CxeInitStack[i] = v) and (CxeInitInst[i] = inst) then begin CxeFail(CtDName[v] + ' is used in its own initializer'); Exit; end;
   if CxeInitN >= CxeMaxDepth then begin CxeFail('constexpr initializers nested too deep: ' + CtDName[v]); Exit; end;
-  if CxeInitN >= Length(CxeInitStack) then SetLength(CxeInitStack, CxeInitN * 2 + 16);
+  if CxeInitN >= Length(CxeInitStack) then begin
+    SetLength(CxeInitStack, CxeInitN * 2 + 16); SetLength(CxeInitInst, CxeInitN * 2 + 16);
+  end;
   CxeInitStack[CxeInitN] := v;
+  CxeInitInst[CxeInitN] := inst;
   Inc(CxeInitN);
   Result := True;
 end;
 
 function CxeName(n: Integer; var v: Int64): Boolean;
-var d, k, a, bits, pushed, sInBody, sBase, pc, ic: Integer; sg: Boolean;
+var d, k, a, bits, pushed, sInBody, sBase, pc, ic: Integer; sg: Boolean; ws: AnsiString;
 begin
   Result := False;
   d := CtNDecl[n];
@@ -601,11 +646,23 @@ begin
       a := CxtBound(d);
       if (a >= 0) and (CtAKind[a] = 4) and (CxtPackIdx >= 0) and (CxtPackIdx < CtListLen(CtAType[a])) then
         a := CtListAt(CtAType[a], CxtPackIdx);
-      { a value argument the binding could not fold (its node an expression,
-        not a literal: `W<std::max ({2, 11})>`) has no value; its CtAVal
-        is 0 by construction, and was read as the value: N was 0 }
+      { a value argument whose node is still an expression, not a literal
+        (`W<std::max ({2, 11})>`: the binding could not fold it, and its
+        CtAVal is 0, which was read as the value). Tried here, closed and
+        non-dependent only (the expression may name a pattern's parameter,
+        or the parameter again); when it does not fold, CtAVal as before:
+        some arguments carry their folded value beside the expression
+        (llvm unittests/Support/Path.cpp's `cast + X::value`, which does
+        not fold in this context, broke SmallVector's N) }
       if (a >= 0) and (CtAKind[a] = 2) and (CtADecl[a] < 0) and (CtANode[a] >= 0) and
-         not CxtLiteralNode(CtANode[a]) then Result := CxeEval(CtANode[a], v)
+         not CxtLiteralNode(CtANode[a]) and (CxeArgNest < 16) and
+         not CxsNodeDependent(CtANode[a], 0) and CxeArgClosed(CtANode[a], 0) then begin
+        Inc(CxeArgNest);
+        ws := CxeWhy;
+        Result := CxeEval(CtANode[a], v);
+        Dec(CxeArgNest);
+        if not Result then begin CxeWhy := ws; v := CtAVal[a]; Result := True; end;
+      end
       else if (a >= 0) and (CtAKind[a] = 2) then begin v := CtAVal[a]; Result := True; end
       else Result := CxeFail('an unbound template parameter ' + CtDName[d]);
     end;
