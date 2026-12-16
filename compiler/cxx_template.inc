@@ -3668,6 +3668,20 @@ begin
       while (au >= 0) and not (((CtDKind[au] = cdkClass) or (CtDKind[au] = cdkUnion)) and
             (CtDPattern[au] = CtTDecl[CtUnqual(CtDType[m])])) do au := CtDNextInScope[au];
       if au >= 0 then mname := '__anon_' + CtIntS(au);
+    end
+    { a named field of an unnamed class declared in the pattern
+      (`struct { alignas (A) char buffer[sizeof (value_type)]; } Value;`,
+      llvm Endian.h's packed_endian_specific_integral): typed as that
+      class's clone, as a named nested class is by substitution. It kept
+      the pattern's class, its bound never substituted: 0 bytes, and the
+      bytes written through it overwrote the next member }
+    else if (CtDKind[m] = cdkField) and (CtDType[m] >= 0) and
+       (CtTKind[CtUnqual(CtDType[m])] = ctkClass) and (CtTDecl[CtUnqual(CtDType[m])] >= 0) and
+       (CtDName[CtTDecl[CtUnqual(CtDType[m])]] = '') and
+       (CtDScope[CtTDecl[CtUnqual(CtDType[m])]] = src) then begin
+      au := CtSFirst[dst];
+      while (au >= 0) and not (((CtDKind[au] = cdkClass) or (CtDKind[au] = cdkUnion)) and
+            (CtDPattern[au] = CtTDecl[CtUnqual(CtDType[m])])) do au := CtDNextInScope[au];
     end;
     nm := CtDecl(CtDKind[m], dst, mname, CtDTok[m]);
     CtDFlags[nm] := CtDFlags[m] or cdfInstantiated;
