@@ -3458,6 +3458,33 @@ begin
   end;
   CxsExpr(a);
   if op = '&' then CxsTemplateIdArg(a);   { &f<int>: that specialization }
+  { &C::g<1>, g a non-static member template: the specialization is known
+    only now, and it is a pointer to member too. Typed as a plain function
+    address, it converted to a null pointer to member function, so a call
+    through `int (S::*F[]) () const = {&S::g<N>...}` jumped to 0 (llvm
+    concat_iterator::get, STLExtrasTest) }
+  if (op = '&') and (CtNKind[a] = cnkName) and (CtNQual[a] >= 0) and (CtNType[a] < 0) and
+     (CtNTArgs[a] >= 0) and (CtNDecl[a] >= 0) and (CtListLen(CtNList[a]) = 1) then
+  begin
+    d := CxsTarget(CtNDecl[a]);
+    if (CtDKind[d] = cdkTemplate) and not CxtIsVarTemplate(d) and (CxsTmplFunc(d) >= 0) and
+       CxsIsNonStaticMember(CxsTmplFunc(d)) and (CtListLen(CtNTArgs[a]) = CtListLen(CxtParams(d))) then
+      d := CxtSpecialize(d, CxsResolveArgTypes(CtNTArgs[a]))
+    else d := -1;
+    if (d >= 0) and (CtDKind[d] = cdkFunc) and (CtDType[d] >= 0) and ((CtDFlags[d] and cdfCtor) = 0) then
+    begin
+      CtDType[d] := CxsResolveT(CtDType[d]);
+      CtNDecl[a] := d;
+      CtNList[a] := CtListFrom([d], 1);
+      CtNTArgs[a] := -1;
+      CtNType[a] := CtDType[d];
+      CxsMarkUsed(d);
+      CtNDecl[n] := d;
+      CtNType[n] := CtTyMemPtr(CxsResolveT(CtDType[d]), CtTyClass(CxsMemberScopeClass(d)));
+      CtNCat[n] := ccPrvalue;
+      Exit;
+    end;
+  end;
   { &f<P> of several templates (or functions) still untyped: the target
     type picks one, like &C::f above. googletest's MatcherBase::GetVTable,
     `{&MatchAndExplainImpl<P>, ...}` with two MatchAndExplainImpl
