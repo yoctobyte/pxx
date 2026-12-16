@@ -3113,7 +3113,11 @@ begin
           CPAppendRange(dst, src, a, b)
         else
         begin
-          if level >= 32 then Error('C macro recursion');
+          { the level arrays hold CP_MAX_EXPAND_LEVEL; a fixed 32 here was
+            left behind when they grew, and nlohmann's
+            NLOHMANN_DEFINE_TYPE_INTRUSIVE (NLOHMANN_JSON_PASTE64 calls
+            PASTE63, ... one level each) stopped with "C macro recursion" }
+          if level >= CP_MAX_EXPAND_LEVEL then Error('C macro nesting too deep');
           Inc(q);
           argc := 0;
           depth := 0;
