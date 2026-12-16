@@ -1740,9 +1740,48 @@ end;
 
 { the template-id P against a class type A, or one of A's bases ([temp.deduct.call]/4.3) }
 function CxtDeduceSpecial(p, a: Integer): Boolean;
-var c, l, i: Integer;
+var c, l, i, k, tm, had, ent: Integer;
 begin
   Result := False;
+  { P = TT<Ts...> with TT a template template parameter being deduced
+    (`template <template <typename...> class D, typename... Ts> class
+    MatcherBaseImpl<D<Ts...>>`, googlemock): TT binds A's template, then
+    the arguments deduce as for that template. It was compared as a
+    template of its own, and no partial specialization of that form
+    ever matched }
+  if (CtTDecl[p] >= 0) and (CtDKind[CtTDecl[p]] = cdkTTmplParm) and (CtTList[p] >= 0) then
+  begin
+    k := CxtSlot(CtTDecl[p]);
+    if k < 0 then Exit;
+    if (CtTKind[CtUnqual(a)] = ctkSpecial) and (CtTList[CtUnqual(a)] >= 0) and (CtTDecl[CtUnqual(a)] >= 0) and
+       (CtDKind[CtTDecl[CtUnqual(a)]] = cdkTemplate) and (CxtAliasOf(CtTDecl[CtUnqual(a)]) < 0) then
+    begin
+      tm := CtTDecl[CtUnqual(a)];
+      l := CxtCompleteArgs(tm, CtTList[CtUnqual(a)]);
+    end
+    else if CtTKind[CtUnqual(a)] = ctkClass then
+    begin
+      c := CtTDecl[CtUnqual(a)];
+      tm := CtDPattern[c];
+      if (tm >= 0) and (CtDKind[tm] <> cdkTemplate) then tm := CtDPattern[tm];
+      if (tm < 0) or (CtDKind[tm] <> cdkTemplate) or (CtDTArgs[c] < 0) then
+      begin
+        { or one of A's bases }
+        l := CtDBases[c];
+        for i := 0 to CtListLen(l) - 1 do
+          if CxtDeduceSpecial(p, CtBType[CtListAt(l, i)]) then begin Result := True; Exit; end;
+        Exit;
+      end;
+      l := CtDTArgs[c];
+    end
+    else Exit;
+    if CxtDedHasVal[k] and (CxtDedEnt[k] <> tm) then Exit;
+    had := Ord(CxtDedHasVal[k]); ent := CxtDedEnt[k];
+    CxtDedHasVal[k] := True; CxtDedEnt[k] := tm;
+    Result := CxtDeduceArgs(CtTList[p], l);
+    if not Result then begin CxtDedHasVal[k] := had <> 0; CxtDedEnt[k] := ent; end;
+    Exit;
+  end;
   { a specialization not instantiated yet, written with the same template
     (`pair<const int, long>` in a top-level typedef against the partial
     specialization's pair<const _Key, _Val>): its written arguments }

@@ -1431,6 +1431,11 @@ begin
         if k < 0 then k := CpLookup(name);
         if (k >= 0) and (CtDKind[k] = cdkTemplate) then k := CpBaseOfTemplate(CtSOwner[Result], CpTemplateOf(k))
         else k := -1;
+        { a base template not visible from here (`using M2::MB::MB;` with
+          the base `::in::MB<M2<A, B>>`, googlemock's MATCHER_P macros'
+          `using full_name::MatcherBaseImpl::MatcherBaseImpl;`): the base
+          whose template has the name }
+        if k < 0 then k := CpBaseNamed(CtSOwner[Result], name);
         if k >= 0 then
         begin
           depTy := k;
