@@ -922,6 +922,32 @@ begin
   end;
 end;
 
+{ does type t name a class or enum nested in a class template's pattern
+  (`typedef S *SP;`, `typedef std::pair<unsigned, S> NodeType;` beside
+  `class S` in Graph<N>)? The instance has its own S, so a member typedef
+  read through a concrete specialization is the instance's to say }
+function CpNamesPatternNested(t, depth: Integer): Boolean;
+var i, a: Integer;
+begin
+  Result := False;
+  if (t < 0) or (depth > 6) then Exit;
+  t := CtUnqual(t);
+  case CtTKind[t] of
+    ctkClass, ctkEnum: Result := CpNestedInPattern(CtTDecl[t]);
+    ctkPtr, ctkLRef, ctkRRef, ctkArray: Result := CpNamesPatternNested(CtTSub[t], depth + 1);
+    ctkSpecial:
+      for i := 0 to CtListLen(CtTList[t]) - 1 do begin
+        a := CtListAt(CtTList[t], i);
+        if (CtAKind[a] = 1) and CpNamesPatternNested(CtAType[a], depth + 1) then begin Result := True; Exit; end;
+      end;
+    ctkFunc: begin
+      Result := CpNamesPatternNested(CtTSub[t], depth + 1);
+      for i := 0 to CtListLen(CtTList[t]) - 1 do
+        if not Result and CpNamesPatternNested(CtListAt(CtTList[t], i), depth + 1) then Result := True;
+    end;
+  end;
+end;
+
 { a value argument that names an enumerator of an enumeration outside any
   class template's pattern (`B<H, en::little>`, `B<H, big>`): a constant,
   however deep the template it is written in }
@@ -1974,7 +2000,7 @@ begin
   end;
   if (sc >= 0) and (dep >= 0) and (CtTKind[dep] = ctkSpecial) and (CtDKind[d] = cdkTypedef) and
      (CtIsDependent(CtDType[d]) or CpHasValueExpansion(CtDType[d]) or CpNamesInjected(CtDType[d]) or
-      (CpNestedInPattern(d) and CpHasValueExpr(CtDType[d]))) then
+      (CpNestedInPattern(d) and CpHasValueExpr(CtDType[d])) or CpNamesPatternNested(CtDType[d], 0)) then
   begin
     { `Vec<int>::iterator`: found in the primary template, its type still
       names the template's parameters; sema reads it from the instance }
