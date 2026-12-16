@@ -1575,6 +1575,26 @@ begin
           end;
         end;
       end;
+      { an integral value bound to a reference to its type (`2` passed to
+        `const int &`, std::max (2, 12)): the reference stands for the value.
+        "A cast to a non-integral type" failed every constexpr call taking
+        const T &, and an array bound that called one was 0: llvm
+        AlignedCharArrayUnion's `char buffer[std::max ({sizeof (T)...})]`
+        made SmallDenseMap 8 bytes, not 40 (ADTTests' SmallDenseMap tests
+        crashed) }
+      if (t >= 0) and (CtTKind[CtUnqual(t)] in [ctkLRef, ctkRRef]) and (CtTSub[CtUnqual(t)] >= 0) and
+         CxeIntInfo(CtUnqual(CtTSub[CtUnqual(t)]), bits, sg) then
+      begin
+        k := CtNA[n];
+        if k < 0 then k := CtNKid[n];
+        if (k >= 0) and (CtNNext[k] < 0) then
+        begin
+          if not CxeEval(k, a) then Exit;
+          v := CxeWrap(a, CtUnqual(CtTSub[CtUnqual(t)]));
+          Result := True;
+          Exit;
+        end;
+      end;
       if not CxeIntInfo(t, bits, sg) then begin Result := CxeFail('a cast to a non-integral type'); Exit; end;
       { T(x): the operand is a kid }
       k := CtNA[n];
