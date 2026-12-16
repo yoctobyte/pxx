@@ -3768,7 +3768,8 @@ begin
   ps := CxtFriendHost(CtSParent[CtDInner[f]]);
   if (ps < 0) or (CtSKind[ps] <> cskClass) then Exit;
   cls := CtSOwner[ps];
-  Result := (cls >= 0) and (CtDScope[cls] >= 0) and (CtSKind[CtDScope[cls]] = cskTemplate);
+  Result := (cls >= 0) and (CtDScope[cls] >= 0) and
+            ((CtSKind[CtDScope[cls]] = cskTemplate) or CpNestedInPattern(cls));   { or a class nested in one }
 end;
 
 procedure CxtFriendRecord(nf, c: Integer);
@@ -3834,6 +3835,30 @@ begin
       end;
     end;
     f := CtDNextInScope[f];
+  end;
+end;
+
+{ the friends defined in a class nested in the pattern, per instance of
+  the nested class (llvm IntervalTree<P, V>::find_iterator's friend
+  operator== and operator!=, found by argument-dependent lookup). Only the
+  template's own class was looked at: `it != tree.find_end ()` had no
+  viable operator!= }
+procedure CxtInstNestedFriends(sc, depth: Integer);
+var x, m: Integer;
+begin
+  if (sc < 0) or (depth > 16) then Exit;
+  x := CtSFirst[sc];
+  while x >= 0 do begin
+    if ((CtDKind[x] = cdkClass) or (CtDKind[x] = cdkUnion)) and (CtDInner[x] >= 0) and
+       ((CtDFlags[x] and cdfClosure) = 0) then begin
+      m := CtDPattern[x];
+      if (m >= 0) and ((CtDKind[m] = cdkClass) or (CtDKind[m] = cdkUnion)) and (CtDInner[m] >= 0) and
+         (CtDInner[m] <> CtDInner[x]) then begin
+        CxtInstFriends(m, x);
+        CxtInstNestedFriends(CtDInner[x], depth + 1);
+      end;
+    end;
+    x := CtDNextInScope[x];
   end;
 end;
 
@@ -3988,6 +4013,7 @@ begin
   if CtDInner[pat] >= 0 then CxtCloneMembers(CtDInner[pat], CtDInner[c]);
   CxtCloningN := CxtCloningN - 1;
   if CtDInner[pat] >= 0 then CxtInstFriends(pat, c);
+  if CtDInner[c] >= 0 then CxtInstNestedFriends(CtDInner[c], 0);
   CxtPopCtx;
   while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
   CxtCtxBase := base;
