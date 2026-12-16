@@ -494,6 +494,14 @@ end;
 
 { the number of arguments the template parameter pack called name is
   bound to in the context, -1 when it is not bound to a pack }
+function CxiPackOf(const name: AnsiString): Integer; forward;
+
+{ the length of the pack called name: a template parameter pack bound in
+  the context, else a function parameter pack of the body being
+  instantiated. Without the second, `integral_constant<size_t, sizeof...
+  (ap)>` in a body (ap a function parameter pack) was never folded, its
+  `value` undeclared in C, and make_index_sequence<sizeof... (ap) - 1>
+  deduced nothing (llvm STLExtras' all_of_zip) }
 function CxtPackLenNamed(const name: AnsiString): Integer;
 var c, i, q, a: Integer;
 begin
@@ -507,6 +515,7 @@ begin
       if (a >= 0) and (CtAKind[a] = 4) then Result := CtListLen(CtAType[a]);
       Exit;
     end;
+  Result := CxiPackOf(name);
 end;
 
 function CxtLiteralNode(e: Integer): Boolean;
@@ -2045,6 +2054,22 @@ function CxtDedStart(params, explicitTArgs: Integer): Boolean;
 var i, j, k, m, pl: Integer;
 begin
   Result := False;
+  { the explicit arguments resolved first: making one's instance can
+    deduce another call (a default `bool = is_trivially_destructible<T>::
+    value`, whose is_destructible resolves a function template), and that
+    deduction resets the CxtDed* slots this one is filling. With
+    Tester<S<int>, false> () the `false` then went to the inner
+    deduction's slots, and Tester had no viable candidate (llvm
+    TypeTraitsTest's TrivialityTester<SmallVector<int>, false, false>).
+    The instances are memoized, so the loop below finds them again }
+  for i := 0 to CtListLen(explicitTArgs) - 1 do
+  begin
+    j := CxtFoldArg(CtListAt(explicitTArgs, i));
+    if CtAKind[j] = 1 then CxtConcreteType(CtAType[j])
+    else if CtAKind[j] = 4 then
+      for m := 0 to CtListLen(CtAType[j]) - 1 do
+        if CtAKind[CtListAt(CtAType[j], m)] = 1 then CxtConcreteType(CtAType[CtListAt(CtAType[j], m)]);
+  end;
   CxtDedN := CtListLen(params);
   SetLength(CxtDedParam, CxtDedN + 1); SetLength(CxtDedType, CxtDedN + 1);
   SetLength(CxtDedVal, CxtDedN + 1); SetLength(CxtDedHasVal, CxtDedN + 1); SetLength(CxtDedPack, CxtDedN + 1); SetLength(CxtDedEnt, CxtDedN + 1);
