@@ -106,6 +106,36 @@ begin
   Inc(CxlCapN);
 end;
 
+{ CxlFind, and the same local seen through a function template's pattern:
+  a generic lambda's body looks names up from the pattern, so in an
+  instance it finds the pattern's local (type S2 const &) where the
+  capture list named the instance's. The instance's local is a clone of
+  the pattern's: the same name, declared at the same token. A capture made
+  for the pattern's (dependent) one is retargeted to the instance's. Else
+  the closure got both, the pattern's laid out as an int (llvm
+  SetOperations' [&S2](const auto &E): "an assignment between a struct
+  and a scalar") }
+function CxlFindLocal(cls, d: Integer): Integer;
+var k, e: Integer;
+begin
+  Result := CxlFind(cls, d);
+  if (Result >= 0) or (d < 0) or (CtDType[d] < 0) or (CtDTok[d] < 0) then Exit;
+  for k := 0 to CxlCapN - 1 do
+  begin
+    e := CxlCapD[k];
+    if (CxlCapCls[k] <> cls) or (e < 0) or (CtDType[e] < 0) or (CtDName[e] <> CtDName[d]) or
+       (CtDTok[e] <> CtDTok[d]) then Continue;
+    Result := k;
+    if CtIsDependent(CtDType[e]) and not CtIsDependent(CtDType[d]) then
+    begin
+      CxlCapD[k] := d;
+      if CxlCapRef[k] then CtDType[CxlCapF[k]] := CtTyLRef(CtNonRef(CtDType[d]))
+      else CtDType[CxlCapF[k]] := CtNonRef(CtDType[d]);
+    end;
+    Exit;
+  end;
+end;
+
 { a name node for local d, analysed later in the enclosing context }
 function CxlNameNode(d, tok: Integer): Integer;
 begin
@@ -152,7 +182,7 @@ var cls, k: Integer;
 begin
   cls := CxlClosureOf(CxsFn);
   if cls < 0 then Exit;
-  k := CxlFind(cls, d);
+  k := CxlFindLocal(cls, d);
   { not listed: the default capture decides; with none (an error in C++
     unless d is not odr-used, as a constant is) it is copied }
   if k < 0 then k := CxlCaptureLocal(cls, d, CxlDefaultByRef(cls), CtNTok[n]);
@@ -311,7 +341,7 @@ begin
   begin
     d := CxsLookupFrom(scope, CtNStr[n], CtNTok[n]);
     if d >= 0 then d := CxsTarget(d);
-    if CxlIsOuterLocal(d, op) and (CxlFind(cls, d) < 0) then
+    if CxlIsOuterLocal(d, op) and (CxlFindLocal(cls, d) < 0) then
       CxlCaptureLocal(cls, d, CxlDefaultByRef(cls), CtNTok[n])
     { a non-static member of the enclosing class: implicit this->m }
     else if (d >= 0) and ((CtDKind[d] = cdkField) or (CtDKind[d] = cdkFunc)) and

@@ -4466,6 +4466,21 @@ end;
 { the initializer_list<E> parameter type of cls's initializer-list
   constructor (first parameter initializer_list<E>, the rest defaulted), or
   -1 }
+{ does cls have a default constructor (one callable with no argument)? }
+function CxsHasDefaultCtor(cls: Integer): Boolean;
+var d: Integer;
+begin
+  Result := True;
+  if (cls < 0) or (CtDInner[cls] < 0) or not CxsHasUserCtor(cls) then Exit;
+  d := CtSFirst[CtDInner[cls]];
+  while d >= 0 do
+  begin
+    if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfCtor) <> 0) and (CxoRequired(d) = 0) then Exit;
+    d := CtDNextInScope[d];
+  end;
+  Result := False;
+end;
+
 function CxsListCtor(cls: Integer): Integer;
 var d, pl, l, i: Integer;
 begin
@@ -4673,6 +4688,23 @@ begin
     CtNCat[n] := ccPrvalue;
     Exit;
   end;
+  { ... and of an aggregate, one element of the class or a class derived
+    from it, in any category: the object is copy-initialized from it, not
+    its first member (llvm FeatureBitset's `: Bits{B}`, a std::array from a
+    const std::array &: "no conversion from std::array const") }
+  if (cls >= 0) and (k >= 0) and (CtNNext[k] < 0) and (CtNKind[k] <> cnkInitList) and
+     (CtNType[k] >= 0) and not CxsHasUserCtor(cls) and (CxsListCtor(cls) < 0) and
+     CxsIsClassT(CtUnqual(CtNonRef(CtNType[k]))) and
+     ((CtUnqual(CtNonRef(CtNType[k])) = t) or CxoIsBaseOf(cls, CtTDecl[CtUnqual(CtNonRef(CtNType[k]))])) then
+  begin
+    CxsConvert(k, t);
+    CtNKind[n] := cnkCast;
+    CtNA[n] := k;
+    CtNKid[n] := -1;
+    CtNType[n] := t;
+    CtNCat[n] := ccPrvalue;
+    Exit;
+  end;
   if (cls >= 0) and (CxsHasUserCtor(cls) or
      ((CtNKid[n] >= 0) and (CtListLen(CxsInheritedCtors(cls)) > 0))) then
   begin
@@ -4682,7 +4714,7 @@ begin
       constructors, with the elements as the arguments (gcc lto-partition
       `partition_set (p.data, {it + begin, it + end})`, a vector<int> from
       two iterators). }
-    if (CtNKid[n] >= 0) and (CxsListCtor(cls) >= 0) and
+    if ((CtNKid[n] >= 0) or not CxsHasDefaultCtor(cls)) and (CxsListCtor(cls) >= 0) and
        CxoListIcs(n, CxsListCtor(cls), lics) then
       f := CxsListConstruct(n, cls, CxsListCtor(cls))
     else
@@ -5383,8 +5415,11 @@ begin
         k := CtNNext[k];
       end;
       k := CtNKid[i];
-      if (st <> 2) and (CtNKind[i] = cnkInitList) and (k >= 0) and (CxsListCtor(cls) >= 0) and
-         CxoListIcs(i, CxsListCtor(cls), lics) then
+      { an empty list skips that phase only for a class with a default
+        constructor ([over.match.list]/1): llvm json::Value has none,
+        so `Value D = {}` is Value (initializer_list<Value>) of nothing }
+      if (st <> 2) and (CtNKind[i] = cnkInitList) and ((k >= 0) or not CxsHasDefaultCtor(cls)) and
+         (CxsListCtor(cls) >= 0) and CxoListIcs(i, CxsListCtor(cls), lics) then
       begin
         { `std::list<int> l = {1, 2, 3}`, `V v{4, 5}` }
         Result := CxsListConstruct(i, cls, CxsListCtor(cls));

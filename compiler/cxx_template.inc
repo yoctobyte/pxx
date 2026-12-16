@@ -1742,6 +1742,23 @@ end;
 
 { structural deduction of P from A; a P without template parameters
   deduces nothing and is left to the implicit conversion check }
+{ an array type's cv is its element's ([basic.type.qualifier]/3); pxx
+  keeps it on the innermost element, the array itself unqualified }
+function CxtElemCv(t: Integer): Integer;
+begin
+  while (t >= 0) and (CtTKind[t] = ctkArray) do t := CtTSub[t];
+  if t < 0 then Result := 0 else Result := CtTCv[t];
+end;
+
+{ t with cv taken off (an array: off its innermost element) }
+function CxtDropCv(t, cv: Integer): Integer;
+begin
+  if (t >= 0) and (CtTKind[t] = ctkArray) then
+    Result := CtTIntern(ctkArray, 0, 0, CxtDropCv(CtTSub[t], cv), -1, -1, 0, 0, -1, CtTN[t], '')
+  else
+    Result := CtTyCv(CtUnqual(t), CtTCv[t] and not cv);
+end;
+
 function CxtDeduceType(p, a: Integer): Boolean;
 var k, i, up, ua, pcv, acv, n, rest: Integer;
 begin
@@ -1752,9 +1769,15 @@ begin
   if CtTKind[p] = ctkTParam then begin
     k := CxtSlot(CtTDecl[p]);
     if k < 0 then Exit;   { an outer template's parameter: already bound }
-    { P = cv T matches A = cv' U with cv subset of cv': T = U with cv' minus cv }
+    { P = cv T matches A = cv' U with cv subset of cv': T = U with cv' minus
+      cv. An array A's cv is its element's: const T (&)[N] from int[2][3]
+      binds T = int[3] (P's element const int[3] after the reference adds
+      const); read off the array, it was 0 and std::size of a 2-D array
+      had no viable function (llvm CommandLineTest) }
+    if (a >= 0) and (CtTKind[a] = ctkArray) then acv := CxtElemCv(a);
     if (pcv and not acv) <> 0 then begin Result := False; Exit; end;
-    Result := CxtBindType(k, CtTyCv(CtUnqual(a), acv and not pcv));
+    if (a >= 0) and (CtTKind[a] = ctkArray) then Result := CxtBindType(k, CxtDropCv(a, pcv))
+    else Result := CxtBindType(k, CtTyCv(CtUnqual(a), acv and not pcv));
     Exit;
   end;
   if (pcv and not acv) <> 0 then begin Result := False; Exit; end;
@@ -1785,6 +1808,11 @@ begin
     end;
     ctkFunc: begin
       if CtTKind[ua] <> ctkFunc then begin Result := False; Exit; end;
+      { a member function's cv and ref-qualifiers are part of its type and
+        match exactly: T (C::*)() const & took &E::getInfo (const, no
+        ref-qualifier) too, and gmock's testing::Property was ambiguous
+        (llvm unittests/Support/ErrorTest.cpp) }
+      if (CtTRefQ[up] <> CtTRefQ[ua]) or (CtTCv[up] <> CtTCv[ua]) then begin Result := False; Exit; end;
       n := CtListLen(CtTList[up]);
       { R(A...): a trailing pack of parameters takes the rest of A's }
       if (n > 0) and (CtTKind[CtListAt(CtTList[up], n - 1)] = ctkPack) and
@@ -1890,9 +1918,8 @@ begin
       two converting overloads (cmLocalUnixMakefileGenerator3), or quietly
       took the wrong one }
     if (CtTCv[ref] <> 0) and (CtTKind[CtUnqual(ref)] = ctkTParam) and (CtTKind[CtUnqual(a)] = ctkArray) and
-       (CtTSub[CtUnqual(a)] >= 0) and ((CtTCv[CtTSub[CtUnqual(a)]] and CtTCv[ref]) <> 0) then
-      a := CtTyCv(CtTyArray(CtTyCv(CtUnqual(CtTSub[CtUnqual(a)]),
-             CtTCv[CtTSub[CtUnqual(a)]] and not CtTCv[ref]), CtTN[CtUnqual(a)]), CtTCv[a]);
+       ((CxtElemCv(a) and CtTCv[ref]) <> 0) then
+      a := CxtDropCv(CtUnqual(a), CtTCv[ref]);   { any rank: const int[4][5] gives int[4][5] }
     { const T (&)[N] from char[20]: the reference binds to a more
       cv-qualified array, so the element takes P's element cv first
       (std::size (buf) of a plain char array had no viable function:
@@ -3426,6 +3453,9 @@ end;
   bases and members, recursively), so O<char>::sentry is not O::sentry;
   anything else shares the pattern's inner scope (a member function's
   parameters, until its body is instantiated). }
+procedure CxtCloneNested(m, nm: Integer); forward;
+function CxtNestedDefinedLater(m: Integer): Boolean; forward;
+
 procedure CxtCloneMembers(src, dst: Integer);
 var m, nm, l, nl, i, b, e, a, au, dn: Integer; failed: Boolean; mname: AnsiString; bw: Int64;
     dSrc, dDst: array of Integer;
@@ -3530,8 +3560,17 @@ begin
         the pattern's sibling, and `m_data.m_value = v` had no viable
         operator= }
       CtDInner[nm] := CtScope(cskClass, dst, nm);
-      if dn >= Length(dSrc) then begin SetLength(dSrc, dn + 8); SetLength(dDst, dn + 8); end;
-      dSrc[dn] := m; dDst[dn] := nm; dn := dn + 1;
+      { ... but a nested class defined where it is declared is complete
+        there ([class.mem]/8), and a later member may need its layout:
+        `SmallVector<SMSNode, 8> Dense;` after `struct SMSNode {...}`
+        laid SMSNode out with no field (llvm SparseMultiSet: "no member
+        named 'Prev'"). Only a definition that comes after a later sibling
+        waits }
+      if CxtNestedDefinedLater(m) then begin
+        if dn >= Length(dSrc) then begin SetLength(dSrc, dn + 8); SetLength(dDst, dn + 8); end;
+        dSrc[dn] := m; dDst[dn] := nm; dn := dn + 1;
+      end else
+        CxtCloneNested(m, nm);
     end else if (CtDKind[m] = cdkEnum) and ((CtDFlags[m] and cdfScopedEnum) <> 0) and (CtDInner[m] >= 0) then begin
       { a scoped enum's enumerators: of the instance's enum, so
         X<int>::Values::One converts to a parameter of type Values }
@@ -3541,19 +3580,41 @@ begin
       CtDInner[nm] := CtDInner[m];  { parameters and defaults, until the body is instantiated }
     m := CtDNextInScope[m];
   end;
-  for e := 0 to dn - 1 do begin
-    m := dSrc[e]; nm := dDst[e];
-    l := CtDBases[m];
-    if l >= 0 then begin
-      nl := CtList(CtListLen(l));
-      for i := 0 to CtListLen(l) - 1 do begin
-        b := CtListAt(l, i);
-        CtListSet(nl, i, CtBase(CxtSubstType(CtBType[b]), CtBAccess[b], CtBVirtual[b]));
-      end;
-      CtDBases[nm] := nl;
+  for e := 0 to dn - 1 do CxtCloneNested(dSrc[e], dDst[e]);
+end;
+
+{ nested class nm of an instance, from pattern m: its bases and members }
+procedure CxtCloneNested(m, nm: Integer);
+var l, nl, i, b: Integer;
+begin
+  l := CtDBases[m];
+  if l >= 0 then begin
+    nl := CtList(CtListLen(l));
+    for i := 0 to CtListLen(l) - 1 do begin
+      b := CtListAt(l, i);
+      CtListSet(nl, i, CtBase(CxtSubstType(CtBType[b]), CtBAccess[b], CtBVirtual[b]));
     end;
-    CxtCloneMembers(CtDInner[m], CtDInner[nm]);
+    CtDBases[nm] := nl;
   end;
+  CxtCloneMembers(CtDInner[m], CtDInner[nm]);
+end;
+
+{ is nested class m (a member of a class pattern) defined after a later
+  sibling, as `struct data;` ... `union json_value` ... `struct data {...}`
+  is: some member of it declared past the next member of the scope }
+function CxtNestedDefinedLater(m: Integer): Boolean;
+var n2, k: Integer;
+begin
+  Result := True;
+  n2 := CtDNextInScope[m];
+  if n2 < 0 then begin Result := False; Exit; end;
+  if (CtDInner[m] < 0) or (CtDTok[n2] < 0) then Exit;
+  k := CtSFirst[CtDInner[m]];
+  while k >= 0 do begin
+    if (CtDTok[k] < 0) or (CtDTok[k] > CtDTok[n2]) then Exit;
+    k := CtDNextInScope[k];
+  end;
+  Result := False;
 end;
 
 { [temp.inst]/[class.friend]: a friend function defined in a class
@@ -5069,7 +5130,13 @@ begin
       depends on its value parameter, which CtIsDependent does not see;
       std::variant's _Variadic_union(in_place_index_t<_Np>, ...) against
       (in_place_index_t<0>, ...)) }
-    if (not CxtDependent(pt2)) and (CtUnqual(pt2) <> CtUnqual(a)) then Exit;
+    { A closed template-id counts as its instance: t1's UL<Mx>& came out
+      of substitution as the instantiated class, t2's stayed as written,
+      and condition_variable::wait_until(unique_lock<mutex>&,
+      time_point<steady_clock, D>) was no more specialized than the
+      (..., time_point<C, D>) one: every wait_until was ambiguous (llvm
+      unittests/Support/Threading.cpp) }
+    if (not CxtDependent(pt2)) and not CxtSameTypeLoose(CtUnqual(pt2), CtUnqual(a), 0) then Exit;
   end;
   Result := True;
 end;
