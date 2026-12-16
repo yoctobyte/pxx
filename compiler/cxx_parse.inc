@@ -1816,6 +1816,16 @@ begin
   CpFoundViaSpec := -1;
   if sc >= 0 then d := CpLookupIn(sc, name) else d := CpLookup(name);
   via := CpFoundViaSpec;
+  { `using R<A<T>, T *, T>::R;` declares no type R in the class: R<...>
+    as a type (a mem-initializer `: R<A<T>, T *, T> (d, s, n)`) is the
+    template found outside it. llvm IndexedAccessorTest's
+    ArrayIndexedAccessorRange (frank) }
+  if (sc < 0) and (d >= 0) and (CtDKind[d] = cdkUsing) and ((CtDFlags[d] and cdfCtor) <> 0) and
+     (CtDScope[d] >= 0) and (CtSParent[CtDScope[d]] >= 0) then
+  begin
+    k := CpLookupFrom(CtSParent[CtDScope[d]], name);
+    if (k >= 0) and CpDeclIsType(k) then d := k;
+  end;
   { a base's injected class name through the derived class, as the last
     name (`using BaseT = typename A::B;` with A : B<D>; llvm
     iterator_adaptor_base's `typename iterator_adaptor_base::

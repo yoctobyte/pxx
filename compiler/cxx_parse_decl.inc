@@ -2071,7 +2071,7 @@ end;
 
 { is the token before `::` that precedes position tok the identifier name }
 function CpQualLastIs(tok: Integer; const name: AnsiString): Boolean;
-var k: Integer;
+var k, depth: Integer;
 begin
   Result := False;
   k := tok - 1;
@@ -2079,6 +2079,26 @@ begin
   if (k < 0) or (CxTokS[k] <> '::') then Exit;
   Dec(k);
   while (k >= 0) and (CxTokKind[k] = CXK_MARK) do Dec(k);
+  { a template-id (`using R<A<T>, T *, T>::R;`, llvm IndexedAccessorTest):
+    its template's name, before the argument list }
+  if (k >= 0) and ((CxTokS[k] = '>') or (CxTokS[k] = '>>')) then
+  begin
+    depth := 0;
+    while k >= 0 do
+    begin
+      if CxTokS[k] = '>' then Inc(depth)
+      else if CxTokS[k] = '>>' then Inc(depth, 2)
+      else if CxTokS[k] = '<' then
+      begin
+        Dec(depth);
+        if depth = 0 then Break;
+      end;
+      Dec(k);
+    end;
+    if k < 0 then Exit;
+    Dec(k);
+    while (k >= 0) and (CxTokKind[k] = CXK_MARK) do Dec(k);
+  end;
   Result := (k >= 0) and (CxTokS[k] = name);
 end;
 
