@@ -1826,11 +1826,19 @@ begin
       { `using T::T;` in an instance: the base it names (CxtCloneMembers) }
       if (CtDKind[u] = cdkUsing) and ((CtDFlags[u] and cdfCtor) <> 0) and (CtDType[u] >= 0) and
          (CtTKind[CtUnqual(CtDType[u])] = ctkClass) and (CtTDecl[CtUnqual(CtDType[u])] = bc) then usesIt := True;
-      { `using parent::parent;` with parent a typedef of this base }
+      { `using parent::parent;` with parent a typedef of this base: the
+        class's own, or the base's (`using BaseT = mapped_iterator_base;`
+        in llvm's mapped_iterator_base, `using BaseT::BaseT;` in a class
+        derived from it: "no constructor of CustomMapIterator takes ...") }
       if (CtDKind[u] = cdkUsing) and ((CtDFlags[u] and cdfCtor) <> 0) and (CtDName[u] <> CtDName[bc]) then
       begin
         own := CtLookupHere(CtDInner[cls], CtDName[u]);
         while (own >= 0) and (CtDKind[own] <> cdkTypedef) do own := CtDShadow[own];
+        if (own < 0) and (CtDInner[bc] >= 0) then
+        begin
+          own := CtLookupHere(CtDInner[bc], CtDName[u]);
+          while (own >= 0) and (CtDKind[own] <> cdkTypedef) do own := CtDShadow[own];
+        end;
         if (own >= 0) and (CtDType[own] >= 0) and CxsIsClassT(CtUnqual(CxsResolveT(CtDType[own]))) and
            (CtTDecl[CtUnqual(CxsResolveT(CtDType[own]))] = bc) then usesIt := True;
       end;
