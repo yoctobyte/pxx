@@ -5103,6 +5103,11 @@ begin
   CPCounter := 0;
   CPAddLiteral('__linux__', '01');
   CPAddLiteral('__unix__', '01');
+  { gcc defines these too, in strict mode as well: cmake sized its command
+    lines by `defined(__linux)`, got a limit of 0 and never used a response file }
+  CPAddLiteral('__linux', '01');
+  CPAddLiteral('__unix', '01');
+  CPAddLiteral('__gnu_linux__', '01');
   if CPAsmSource then CPAddLiteral('__ASSEMBLER__', '1');   { bug-c-line-file-func-and-predefined-macros-missing:
                                       the most commonly tested of the missing config
                                       macros; every currently-supported target is a
