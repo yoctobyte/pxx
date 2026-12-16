@@ -910,8 +910,34 @@ begin
   Result := True;
 end;
 
+{ the most derived class from oc up to (not including) owner, oc itself
+  first, with a using-declaration named name among its members, or -1.
+  A base's member brought in by `using BaseT::operator-;` in an
+  intermediate base (llvm iterator_adaptor_base under pointee_iterator)
+  belongs to that base for overload resolution, as it does in oc itself }
+function CxoUsingClassFor(oc, owner: Integer; const name: AnsiString; depth: Integer): Integer;
+var u, i, b: Integer;
+begin
+  Result := -1;
+  if (oc < 0) or (oc = owner) or (depth > 16) or (CtDInner[oc] < 0) then Exit;
+  u := CtSFirst[CtDInner[oc]];
+  while u >= 0 do
+  begin
+    if (CtDKind[u] = cdkUsing) and (CtDName[u] = name) then begin Result := oc; Exit; end;
+    u := CtDNextInScope[u];
+  end;
+  if CtDBases[oc] < 0 then Exit;
+  for i := 0 to CtListLen(CtDBases[oc]) - 1 do
+  begin
+    b := CxoClassOf(CtUnqual(CtBType[CtListAt(CtDBases[oc], i)]));
+    if (b < 0) or (b = owner) or not CxoIsBaseOf(owner, b) then Continue;
+    Result := CxoUsingClassFor(b, owner, name, depth + 1);
+    if Result >= 0 then Exit;
+  end;
+end;
+
 procedure CxoObjIcs(objType, objCat, d: Integer; var s: TCxoIcs);
-var ft, cls, pt, oc, u: Integer;
+var ft, cls, pt, oc, u, uc: Integer;
 begin
   CxoIcsClear(s);
   ft := CtDType[d];
@@ -932,24 +958,17 @@ begin
        CxoIsBaseOf(CtSOwner[CtDScope[d]], oc) then
     begin
       { any using-declaration of the name among oc's members (the class's
-        own overloads may come after it and be what lookup returns) }
-      u := CtSFirst[CtDInner[oc]];
-      while u >= 0 do
-      begin
-        if (CtDKind[u] = cdkUsing) and (CtDName[u] = CtDName[d]) then
-        begin
-          cls := CtTyClass(oc);
-          Break;
-        end;
-        u := CtDNextInScope[u];
-      end;
-      { ...unless oc declares the same signature itself: that one hides
-        the base's ([namespace.udecl]/15), whose worse object binding is
-        what lets the override win (`using allocator::grow;` beside an
+        own overloads may come after it and be what lookup returns), or
+        among those of a base of oc between it and d's class }
+      uc := CxoUsingClassFor(oc, CtSOwner[CtDScope[d]], CtDName[d], 0);
+      if uc >= 0 then cls := CtTyClass(uc);
+      { ...unless that class declares the same signature itself: that one
+        hides the base's ([namespace.udecl]/15), whose worse object binding
+        is what lets the override win (`using allocator::grow;` beside an
         overriding grow, gcc cp/module.cc; libstdc++ list's _M_base) }
-      if cls = CtTyClass(oc) then
+      if uc >= 0 then
       begin
-        u := CtSFirst[CtDInner[oc]];
+        u := CtSFirst[CtDInner[uc]];
         while u >= 0 do
         begin
           if (CtDKind[u] = cdkFunc) and (CtDName[u] = CtDName[d]) and (u <> d) and
