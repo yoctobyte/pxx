@@ -75,6 +75,7 @@ var
 { cxx_lambda.inc (claude-pxx2) }
 procedure CxsLambda(n: Integer); forward;
 function CxsStdInitListTemplate(sc: Integer): Integer; forward;
+function CxsInitListElem(t: Integer): Integer; forward;
 { cxx_eh.inc (claude-pxx2) }
 procedure CxsTypeid(n: Integer); forward;
 procedure CxsLambdaCapture(n, d: Integer); forward;
@@ -4017,12 +4018,98 @@ begin
   Result := CtTyCv(CtUnqual(r), CtTCv[t]);
 end;
 
+{ does class template tm's pattern have an initializer-list constructor
+  (first parameter std::initializer_list<...>)? }
+function CxsPatternHasListCtor(tm: Integer): Boolean;
+var pat, d, pl, u: Integer;
+begin
+  Result := True;
+  pat := CtDPattern[tm];
+  if (pat < 0) or (CtDInner[pat] < 0) then Exit;
+  d := CtSFirst[CtDInner[pat]];
+  while d >= 0 do
+  begin
+    if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfCtor) <> 0) then
+    begin
+      pl := CxoParams(d);
+      if CtListLen(pl) >= 1 then
+      begin
+        if CxsInitListElem(CtListAt(pl, 0)) >= 0 then Exit;
+        u := CtUnqual(CtNonRef(CtListAt(pl, 0)));
+        if (u >= 0) and (CtTKind[u] = ctkSpecial) and (CtTDecl[u] >= 0) and
+           (CtDName[CtTDecl[u]] = 'initializer_list') then Exit;
+      end;
+    end
+    else if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkFunc) and
+            ((CtDFlags[CtDPattern[d]] and cdfCtor) <> 0) then
+    begin
+      pl := CxoParams(CtDPattern[d]);
+      if CtListLen(pl) >= 1 then
+      begin
+        u := CtUnqual(CtNonRef(CtListAt(pl, 0)));
+        if (u >= 0) and (CtTKind[u] = ctkSpecial) and (CtTDecl[u] >= 0) and
+           (CtDName[CtTDecl[u]] = 'initializer_list') then Exit;
+      end;
+    end;
+    d := CtDNextInScope[d];
+  end;
+  Result := False;
+end;
+
+{ T {e0, ...} with class template tm's initializer-list constructor
+  `T (std::initializer_list<P>, defaulted...)`, P tm's first parameter:
+  its implicit guide deduces P from the elements as `auto l = {e0, ...}`
+  does (e0's decayed type), the other parameters from their defaults
+  (std::vector{1, 2, 3} is vector<int>; std::vector{it, it} is
+  vector<iterator>, as the standard has it). -1 when no such constructor,
+  or e0 has no type (a nested braced list) }
+function CxsCtadFromListCtor(tm, lst: Integer): Integer;
+var pat, d, pl, u, prm, e, k, sub: Integer;
+begin
+  Result := -1;
+  pat := CtDPattern[tm];
+  if (pat < 0) or (CtDInner[pat] < 0) or (CtNKid[lst] < 0) then Exit;
+  prm := CxtParams(tm);
+  if CtListLen(prm) < 1 then Exit;
+  d := CtSFirst[CtDInner[pat]];
+  while d >= 0 do
+  begin
+    if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfCtor) <> 0) then
+    begin
+      pl := CxoParams(d);
+      if (CtListLen(pl) >= 1) and (CxoRequired(d) <= 1) then
+      begin
+        u := CtUnqual(CtNonRef(CtListAt(pl, 0)));
+        if (u >= 0) and (CtTKind[u] = ctkSpecial) and (CtTDecl[u] >= 0) and
+           (CtDName[CtTDecl[u]] = 'initializer_list') and (CtTList[u] >= 0) and (CtListLen(CtTList[u]) = 1) then
+        begin
+          k := CtListAt(CtTList[u], 0);
+          if CtAKind[k] = 1 then
+          begin
+            sub := CtUnqual(CtAType[k]);
+            if (sub >= 0) and (CtTKind[sub] = ctkTParam) and (CtTDecl[sub] = CtListAt(prm, 0)) then
+            begin
+              e := CtNKid[lst];
+              if CtNKind[e] = cnkInitList then Exit;
+              CxsExpr(e);
+              CxsDecay(e);
+              if CtNType[e] < 0 then Exit;
+              k := CxtInstantiateClass(tm, CtListFrom([CtArg(1, CtUnqual(CtNonRef(CtNType[e])), -1, -1, 0)], 1));
+              if k >= 0 then Result := CtTyClass(k);
+              Exit;
+            end;
+          end;
+        end;
+      end;
+    end;
+    d := CtDNextInScope[d];
+  end;
+end;
+
 procedure CxsCast(n: Integer);
 var a, t, cls, cl: Integer;
 begin
   { T (args) / T {args} with T a class template's bare name: deduce it }
-  { (a braced T{...} is left alone: it needs the constructors' implicit
-    guides, initializer_list ones first) }
   if (CtNIVal[n] = 5) and CxsIsCtadPlaceholder(CtNType[n]) and
      not ((CtNKid[n] >= 0) and (CtNKind[CtNKid[n]] = cnkInitList)) then
   begin
@@ -4030,6 +4117,25 @@ begin
     else if CtNA[n] >= 0 then cl := CtListFrom([CtNA[n]], 1)
     else cl := CtList(0);
     t := CxsCtadType(CtNType[n], cl);
+    if t >= 0 then CtNType[n] := t;
+  end
+  { T {args}: [over.match.class.deduct] tries the initializer-list
+    constructors first, with the list as one argument. Only the explicit
+    guides are known (no implicit ones from the constructors), so a class
+    with an initializer-list constructor is left as it was; for the rest
+    the elements are the guides' arguments, as for T (args)
+    (CxsCtadFromListCtor covers the common initializer-list constructor). std::pair{1,
+    2.5} was "a scalar initialised from several values" (llvm
+    CommandLineTest's for (auto &[o, w] : {std::pair{"--bar", bar}, ...})) }
+  else if (CtNIVal[n] = 5) and CxsIsCtadPlaceholder(CtNType[n]) and (CtNKid[n] >= 0) and
+          (CtNKind[CtNKid[n]] = cnkInitList) and (CtNNext[CtNKid[n]] < 0) then
+  begin
+    if CxsPatternHasListCtor(CtTDecl[CtUnqual(CtNType[n])]) then
+    begin
+      t := CxsCtadFromListCtor(CtTDecl[CtUnqual(CtNType[n])], CtNKid[n]);
+      if t >= 0 then t := CtTyCv(t, CtTCv[CtNType[n]]);
+    end
+    else t := CxsCtadType(CtNType[n], CxsKids(CtNKid[n]));
     if t >= 0 then CtNType[n] := t;
   end;
   CtNType[n] := CxsResolveT(CtNType[n]);
