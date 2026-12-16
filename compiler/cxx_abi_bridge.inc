@@ -1062,7 +1062,19 @@ begin
     end;
   end;
   { a specialization: its template arguments }
-  if CtDTArgs[d] >= 0 then
+  { (an explicit specialization keeps its arguments as written: one
+    written short of a defaulted parameter mangles with the default, as
+    the instance does. `template <> struct format_provider<json::Value>`
+    with `typename Enable = void` defined format_provider<Value>::format,
+    the users named format_provider<Value, void>::format: llvm JSON.cpp's
+    and Chrono.cpp's, undefined for SupportTests) }
+  if (CtDTArgs[d] >= 0) and ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion)) and
+     (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkTemplate) and
+     ((CtDFlags[d] and cdfInstantiated) = 0) and
+     (CtListLen(CtDTArgs[d]) < CtListLen(CxtParams(CtDPattern[d]))) and
+     not CpArgsDependent(CtDTArgs[d]) then
+    CxaNameArgs(r, CxbTmplArgList(CtDPattern[d], CxtCompleteArgs(CtDPattern[d], CtDTArgs[d])))
+  else if CtDTArgs[d] >= 0 then
     if (CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) then
       CxaNameArgs(r, CxbTmplArgList(CtDPattern[d], CtDTArgs[d]))
     else CxaNameArgs(r, CxbArgList(CtDTArgs[d]));

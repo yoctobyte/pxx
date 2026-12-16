@@ -5146,7 +5146,11 @@ begin
   if (CtDScope[f] >= 0) and (CtSKind[CtDScope[f]] = cskClass) then
   begin
     cls := CtSOwner[CtDScope[f]];
-    if (cls >= 0) and CxgVtHome(cls) and (CxgKeyFunction(cls) = f) then CxgVtable(cls);
+    { so does an explicit instantiation definition's, key function or not:
+      llvm CommandLine.cpp's `template class opt<int>;` constructs no
+      opt<int>, and every SupportTests unit naming its vtable found none }
+    if (cls >= 0) and CxgVtHome(cls) and
+       ((CxgKeyFunction(cls) = f) or ((CtDFlags[cls] and cdfExplicitInst) <> 0)) then CxgVtable(cls);
   end;
   body := CtDBody[f];
   saveBody := CxgBody; saveTemps := CxgTemps; saveIndent := CxgIndent;
