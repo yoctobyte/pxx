@@ -1474,8 +1474,12 @@ begin
       sema looked value up in S<int>'s instance: not declared, for a
       template with a defaulted parameter (libstdc++'s
       __is_invocable_impl<R, Ret, false, __void_t<...>>::type) }
+    { The same for a typedef naming an enumeration (`json::value_t::null`,
+      value_t = detail::value_t in basic_json<>): the enumerator was looked
+      up again in basic_json's instance, and was not declared there }
     if (d >= 0) and (CtDKind[d] = cdkTypedef) and (CtDType[d] >= 0) and
-       (CtTKind[CtUnqual(CtDType[d])] = ctkClass) and not CtIsDependent(CtDType[d]) then
+       ((CtTKind[CtUnqual(CtDType[d])] = ctkClass) or (CtTKind[CtUnqual(CtDType[d])] = ctkEnum)) and
+       not CtIsDependent(CtDType[d]) then
       depTy := -1;
     Result := sc;
   end;
