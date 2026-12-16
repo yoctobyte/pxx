@@ -590,6 +590,20 @@ begin
     if CpSpecArgN >= Length(CpSpecArgStack) then SetLength(CpSpecArgStack, CpSpecArgN + 16);
     CpSpecArgStack[CpSpecArgN] := CtTList[bt]; Inc(CpSpecArgN);
     d2 := CpLookupBases(CpInnerOf(CtTDecl[bt]), name, depth + 1);
+    { a primary only declared, its members in partial specializations
+      (llvm TrailingObjectsImpl<Align, BaseTy, ..., MoreTys...>, through
+      `typedef TrailingObjectsImpl<...> ParentType; using
+      ParentType::OverloadToken;`): which one the arguments select is
+      not known while parsing, so any that has the name tells what it is }
+    if (d2 < 0) and (CpTemplateOf(CtTDecl[bt]) >= 0) then
+    begin
+      k := CtDSpecFirst[CpTemplateOf(CtTDecl[bt])];
+      while (k >= 0) and (d2 < 0) do
+      begin
+        if CtDInner[k] >= 0 then d2 := CpLookupBases(CtDInner[k], name, depth + 1);
+        k := CtDSpecNext[k];
+      end;
+    end;
     Dec(CpSpecArgN);
     Dec(CpViaSpec);
     if d2 >= 0 then d := d2;
