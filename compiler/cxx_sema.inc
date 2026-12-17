@@ -2450,6 +2450,22 @@ begin
       { `using T::T;` in an instance: the base it names (CxtCloneMembers) }
       if (CtDKind[u] = cdkUsing) and ((CtDFlags[u] and cdfCtor) <> 0) and (CtDType[u] >= 0) and
          (CtTKind[CtUnqual(CtDType[u])] = ctkClass) and (CtTDecl[CtUnqual(CtDType[u])] = bc) then usesIt := True;
+      { `using TS::TS;`, `using std::string::string;`: the qualifier a
+        typedef of this base, kept as the using's type (or the qualifier
+        of a dependent member type `TS::TS`). Looked for only in the
+        class's own scope and the base's, a typedef at namespace scope
+        was missed and std::string's constructors were not inherited
+        (nlohmann unit-bson: no viable function for huge_string_t) }
+      if (CtDKind[u] = cdkUsing) and ((CtDFlags[u] and cdfCtor) <> 0) and (CtDType[u] >= 0) and not usesIt then
+      begin
+        own := CtUnqual(CtDType[u]);
+        if (CtTKind[own] = ctkDependent) and (CtTSub[own] >= 0) then own := CtUnqual(CtTSub[own]);
+        own := CtUnqual(CxsResolveTQuiet(own));
+        { the base itself, or its pattern when the qualifier's scope was
+          the template's (std::string's basic_string) }
+        if CxsIsClassT(own) and ((CtTDecl[own] = bc) or (CtDPattern[bc] = CtTDecl[own]) or
+           ((CtDPattern[bc] >= 0) and (CtDPattern[CtDPattern[bc]] = CtTDecl[own]))) then usesIt := True;
+      end;
       { `using parent::parent;` with parent a typedef of this base: the
         class's own, or the base's (`using BaseT = mapped_iterator_base;`
         in llvm's mapped_iterator_base, `using BaseT::BaseT;` in a class

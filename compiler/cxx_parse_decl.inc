@@ -2231,7 +2231,16 @@ begin
       `using parent = pointer_mux<def_info, def_node>; using
       parent::parent;`) }
     else if CpQualLastIs(tok, name) then
+    begin
       CtDFlags[u] := CtDFlags[u] or cdfCtor;
+      { the qualifier's type kept, for sema to find the base it names
+        (`using std::string::string;` in a class derived from
+        std::string, nlohmann's unit-bson huge_string_t) }
+      if (CtDType[u] < 0) and (dep >= 0) then CtDType[u] := dep
+      else if (CtDType[u] < 0) and (sc >= 0) and (CtSOwner[sc] >= 0) and
+              (CtDKind[CtSOwner[sc]] in [cdkClass, cdkUnion]) then
+        CtDType[u] := CtTyClass(CtSOwner[sc]);
+    end;
   until not CpAccept(',');
   CpExpect(';');
 end;
