@@ -2897,11 +2897,13 @@ const
     'float modff(float, float *);', 'long lrint(double);', 'long long llrint(double);',
     'long lround(double);', 'long long llround(double);',
     'float nextafterf(float, float);');
-  CCrtlMathLN = 24;
+  { (ldexpl: fmt's format.h std::ldexp (long double), __builtin_ldexpl in
+    format-test) }
+  CCrtlMathLN = 25;
   CCrtlMathL: array[0..CCrtlMathLN - 1] of AnsiString = (
     'sqrtl', 'fabsl', 'floorl', 'ceill', 'roundl', 'truncl', 'fmodl', 'powl', 'expl', 'logl',
     'log2l', 'log10l', 'frexpl', 'modfl', 'sinl', 'cosl', 'tanl', 'atanl', 'atan2l', 'copysignl',
-    'lrintl', 'llrintl', 'lroundl', 'llroundl');
+    'lrintl', 'llrintl', 'lroundl', 'llroundl', 'ldexpl');
   { float forms crtl does not define whose double form gives the same result
     (a float widens to double exactly): libstdc++'s std::lround (float) is
     __builtin_lroundf (cmake cmCTestTestHandler.cxx "call to undeclared
