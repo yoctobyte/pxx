@@ -930,6 +930,32 @@ begin
   end;
 end;
 
+{ is typedef d's type a concrete specialization of an alias template that
+  is a member of a class template's pattern (or of a class nested in one) }
+function CpTypedefOfMemberAlias(d: Integer): Boolean;
+var t, k, s, o, ts: Integer;
+begin
+  Result := False;
+  t := CtDType[d];
+  if (t < 0) or (CtTKind[CtUnqual(t)] <> ctkSpecial) then Exit;
+  t := CtUnqual(t);
+  if (CtTList[t] < 0) or CpArgsDependent(CtTList[t]) then Exit;
+  k := CtTDecl[t];
+  { an alias template: its pattern is the typedef, or (an instance's
+    clone of a member alias template) the pattern's alias template }
+  if (k < 0) or (CtDKind[k] <> cdkTemplate) or (CtDPattern[k] < 0) or
+     not ((CtDKind[CtDPattern[k]] = cdkTypedef) or (CtDKind[CtDPattern[k]] = cdkTemplate)) then Exit;
+  s := CtDScope[k];
+  if (s >= 0) and (CtSKind[s] = cskTemplate) then s := CtSParent[s];
+  if (s < 0) or (CtSKind[s] <> cskClass) or (CtSOwner[s] < 0) then Exit;
+  o := CtSOwner[s];
+  if (CtDFlags[o] and cdfInstantiated) <> 0 then begin Result := True; Exit; end;
+  if CtDKind[CtDPattern[k]] <> cdkTypedef then Exit;
+  ts := CtDScope[o];
+  Result := ((ts >= 0) and (CtSKind[ts] = cskTemplate) and (CtSOwner[ts] >= 0) and (CtDPattern[CtSOwner[ts]] = o)) or
+            CpNestedInPattern(o);
+end;
+
 function CpTypeDependent(t: Integer): Boolean;
 begin
   Result := False;
@@ -1603,6 +1629,42 @@ begin
         ((CtTKind[CtDType[d]] = ctkSpecial) and CpArgsMayDepend(CtTList[CtDType[d]]))) then
     begin
       depTy := CtTyDependent(via, name, -1);
+      Result := -2;
+      Continue;
+    end;
+    { a typedef of a member alias template's specialization (`using MJ =
+      J::with_allocator_t<my_allocator>;`, J a class template's instance):
+      the alias's target names the enclosing instance's parameters, which
+      only sema binds. Looked up in the target's primary, MJ::json_value
+      was the pattern's nested class, its constructors taking the
+      pattern's StringType (nlohmann unit-allocator: "no viable function
+      for a call to json_value") }
+    if (d >= 0) and (CtDKind[d] = cdkTypedef) and CpTypedefOfMemberAlias(d) then
+    begin
+      { a class template instance's member alias: its target now, as for
+        the alias written as the qualifier itself }
+      k := -1;
+      if Assigned(CpAliasTargetHook) then k := CpAliasTargetHook(CtDType[d]);
+      if (k >= 0) and (CtTKind[CtUnqual(k)] = ctkClass) and (CtTDecl[CtUnqual(k)] >= 0) and
+         (CtDInner[CtTDecl[CtUnqual(k)]] >= 0) then
+      begin
+        depTy := CtUnqual(k);
+        Result := CtDInner[CtTDecl[CtUnqual(k)]];
+        Continue;
+      end;
+      if (k >= 0) and (CtTKind[CtUnqual(k)] = ctkSpecial) and (CtTList[CtUnqual(k)] >= 0) and
+         not CpArgsDependent(CtTList[CtUnqual(k)]) and (CtTDecl[CtUnqual(k)] >= 0) and
+         (CtDKind[CtTDecl[CtUnqual(k)]] = cdkTemplate) and Assigned(CpSpecScopeHook) then
+      begin
+        sc := CpSpecScopeHook(CtTDecl[CtUnqual(k)], CtTList[CtUnqual(k)]);
+        if sc >= 0 then
+        begin
+          depTy := CtUnqual(k);
+          Result := sc;
+          Continue;
+        end;
+      end;
+      depTy := CtDType[d];
       Result := -2;
       Continue;
     end;
