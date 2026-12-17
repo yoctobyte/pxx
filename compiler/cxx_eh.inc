@@ -88,6 +88,16 @@ begin
   Result := (CtTKind[u] = ctkPtr) and (CtTKind[CtUnqual(CtTSub[u])] = ctkBuiltin);
 end;
 
+{ an array type with its elements' cv dropped, at every level }
+function CxgEhArrayUnqual(u: Integer): Integer;
+var e: Integer;
+begin
+  Result := CtUnqual(u);
+  if CtTKind[Result] <> ctkArray then Exit;
+  e := CxgEhArrayUnqual(CtTSub[Result]);
+  Result := CtTyArray(e, CtTN[Result]);
+end;
+
 { C text for the address of the type_info of t as a throw and a catch see
   it: references and top-level cv dropped }
 function CxgEhTi(t: Integer): AnsiString;
@@ -105,6 +115,10 @@ begin
     Result := '(void *)&' + CxgTypeinfo(CtTDecl[u]);
     Exit;
   end;
+  { an array's cv is its elements' ([basic.type.qualifier]/3): typeid drops
+    it with the rest of the top level, typeid (const std::string[2]) is
+    A2_NSt7__cxx1112basic_string... (gtest's type names, fmt format-test) }
+  if CtTKind[u] = ctkArray then u := CxgEhArrayUnqual(u);
   sym := CxbTypeinfoSymbol(u);
   if CxgEhLibraryTi(u) then
   begin
@@ -134,6 +148,13 @@ begin
         AppendString(CxgGlobals, 'static struct { void *vp; char *name; unsigned int flags; void *pointee; } ' +
           sym + ' = { &_ZTVN10__cxxabiv119__pointer_type_infoE[2], ' + CxgStrLit(Copy(sym, 5, MaxInt)) +
           ', ' + CtIntS(flags) + ', ' + pti + ' };' + #10);
+      end;
+    ctkArray:
+      begin
+        { __array_type_info adds nothing to type_info either }
+        CxgStdExtern('extern void *_ZTVN10__cxxabiv117__array_type_infoE[];', 'ti-array');
+        AppendString(CxgGlobals, 'static struct { void *vp; char *name; } ' + sym +
+          ' = { &_ZTVN10__cxxabiv117__array_type_infoE[2], ' + CxgStrLit(Copy(sym, 5, MaxInt)) + ' };' + #10);
       end;
     ctkFunc:
       begin
