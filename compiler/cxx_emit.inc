@@ -68,6 +68,18 @@ var
   CxgLvalNode: Integer = -1;
   CxgRetSlot: Boolean = False;
 
+{ the bytes of wide string literal n, its terminator included }
+function CxgWideLitBytes(n: Integer): Int64;
+var t, e: Integer;
+begin
+  Result := 0;
+  t := CtUnqual(CtNType[n]);
+  if (t < 0) or (CtTKind[t] <> ctkArray) then Exit;
+  e := CtUnqual(CtTSub[t]);
+  if (e >= 0) and (CtTKind[e] = ctkBuiltin) and (CtTB[e] = ctbChar16) then Result := CtTN[t] * 2
+  else Result := CtTN[t] * 4;
+end;
+
 function CxgExpr(n: Integer): AnsiString; forward;
 
 { exception hooks, defined in cxx_eh.inc (workstream C) }
@@ -1230,8 +1242,14 @@ begin
       Result := Result + ', ' + CxgArrListInto(CxgStripSame(k), ma)
     else if CtNKind[CxgStripSame(k)] = cnkConstruct then Result := Result + ', ' + CxgConstructInto(CxgStripSame(k), '&' + ma)
     else if CxgIsSretCall(k) then Result := Result + ', ' + CxgCallInto(k, '&' + ma)
-    else if (CtTKind[ft] = ctkArray) and (CtNKind[k] = cnkStrLit) then
+    else if (CtTKind[ft] = ctkArray) and (CtNKind[k] = cnkStrLit) and (CtNIVal[k] <= 1) then
       Result := Result + ', __builtin_strncpy(' + ma + ', ' + CxgExpr(k) + ', sizeof (' + ma + '))'
+    else if (CtTKind[ft] = ctkArray) and (CtNKind[k] = cnkStrLit) then
+      { a wide literal: strncpy stopped at its first zero byte. The rest
+        zero-filled, as strncpy does, and no more read than it has }
+      Result := Result + ', __builtin_memset(' + ma + ', 0, sizeof (' + ma + ')), __builtin_memcpy(' + ma + ', ' +
+        CxgExpr(k) + ', ' + CtIntS(CxgWideLitBytes(k)) + ' < sizeof (' + ma + ') ? ' + CtIntS(CxgWideLitBytes(k)) +
+        ' : sizeof (' + ma + '))'
     else if CtTKind[ft] = ctkArray then
       Result := Result + ', __builtin_memcpy(' + ma + ', ' + CxgExpr(k) + ', sizeof (' + ma + '))'
     else Result := Result + ', (' + ma + ' = ' + CxgExpr(k) + ')';
@@ -1704,6 +1722,33 @@ begin
   end;
   Result := Result + '"';
 end;
+
+{ string literal node n as C text: a wide one (u"", U"", L"") as the
+  bytes of its code units at the element's width, its terminator
+  completed past the C literal's own NUL. Its units are kept as 4-byte
+  groups (CpStrLit); written out as they were, u"ab" read as 'a', 0 and
+  L"abc" had no wide terminator: std::wstring (L"abc").size () was 10 }
+function CxgStrLitNode(n: Integer): AnsiString;
+var w, i, k: Integer; s, b: AnsiString; et: Integer;
+begin
+  s := CtNStr[n];
+  if CtNIVal[n] <= 1 then begin Result := CxgStrLit(s); Exit; end;
+  w := 4;
+  et := CtUnqual(CtNType[n]);
+  if (et >= 0) and (CtTKind[et] = ctkArray) then begin
+    et := CtUnqual(CtTSub[et]);
+    if (et >= 0) and (CtTKind[et] = ctkBuiltin) and (CtTB[et] = ctbChar16) then w := 2;
+  end;
+  b := '';
+  i := 1;
+  while i + 3 <= Length(s) do begin
+    for k := 0 to w - 1 do b := b + s[i + k];
+    i := i + 4;
+  end;
+  for k := 1 to w - 1 do b := b + #0;
+  Result := CxgStrLit(b);
+end;
+
 
 function CxgIntLit(v: Int64; t: Integer): AnsiString;
 begin
@@ -2664,7 +2709,7 @@ begin
         s := CtNStr[n];
         Result := s;
       end;
-    cnkStrLit: Result := CxgStrLit(CtNStr[n]);
+    cnkStrLit: Result := CxgStrLitNode(n);
     cnkThis: Result := 'this';
     cnkLambda: Result := CxgLambda(n);
     cnkThrow: Result := CxgEhThrow(n);

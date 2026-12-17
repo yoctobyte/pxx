@@ -218,15 +218,21 @@ end;
   groups for wide ones (CtNIVal = unit width) }
 function CpStrLit: Integer;
 var s, body, pre, outS: AnsiString; i, width, tok: Integer; v: Int64; units: array of Int64; n, k: Integer;
+    u32: Boolean;
 begin
   tok := CpP;
   n := 0; SetLength(units, 64);
   width := 1;
+  u32 := False;
   while CpKind = CXK_STR do
   begin
     s := CpTok;
     i := 1; pre := '';
     while s[i] <> '"' do begin pre := pre + s[i]; Inc(i); end;
+    { U"..." is an array of char32_t, L"..." of wchar_t: both 4 bytes, but
+      U"x" typed wchar_t made no std::u32string (fmt / nlohmann's
+      U"\"" + std::u32string (n, U'a'): no viable operator+) }
+    if pre = 'U' then u32 := True else if pre = 'L' then u32 := False;
     if pre = 'L' then width := 4 else if pre = 'U' then width := 4
     else if (pre = 'u') and (width < 2) then width := 2;
     body := Copy(s, i + 1, Length(s) - i - 1);
@@ -255,6 +261,7 @@ begin
       outS := outS + Chr(units[k] and $FF) + Chr((units[k] shr 8) and $FF) +
               Chr((units[k] shr 16) and $FF) + Chr((units[k] shr 24) and $FF);
     if width = 2 then CtNType[Result] := CtTyArray(CtTyCv(CtTBuiltin[ctbChar16], CtCvConst), n + 1)
+    else if u32 then CtNType[Result] := CtTyArray(CtTyCv(CtTBuiltin[ctbChar32], CtCvConst), n + 1)
     else CtNType[Result] := CtTyArray(CtTyCv(CtTBuiltin[ctbWChar], CtCvConst), n + 1);
   end;
   CtNStr[Result] := outS;
