@@ -3495,7 +3495,7 @@ end;
   arguments ([temp.class.spec.match]: deduction, then the specialization's
   arguments with those substituted must be al), or -1 }
 function CxtMatchSpec0(spec, al: Integer): Integer;
-var params, back: Integer; failed: Boolean;
+var params, back, sInBody, sBase: Integer; failed: Boolean;
 begin
   Result := -1;
   { matched with a clean failure flag: one left set by an earlier,
@@ -3511,7 +3511,19 @@ begin
     Result := CxtDedResult;
     if Result >= 0 then begin
       CxtPushCtx(params, Result);
+      { the spec's arguments are the class template's, not part of a body
+        being instantiated: `sizeof (E::LLVM_BITMASK_LARGEST_ENUMERATOR)`
+        in llvm's is_bitmask_enum<E> partial specialization, reached from
+        a decltype (&P::Get (m)) in googletest's MatcherBase instance
+        through llvm's operator& template, was typed by the body's maps
+        and failed hard instead of failing the match (as CxeName's
+        initializer of a class template's member holds them) }
+      sInBody := CxiInBody; sBase := CxiBaseScope;
+      if sInBody > 0 then Inc(CxiInBodyHeld);
+      CxiInBody := 0; CxiBaseScope := -1;
       back := CxtSubstArgs(CtDTArgs[spec]);
+      CxiInBody := sInBody; CxiBaseScope := sBase;
+      if sInBody > 0 then Dec(CxiInBodyHeld);
       CxtPopCtx;
       if CxtSubstFailed or (CxtArgsKeyS(CxtFlatArgs(back)) <> CxtArgsKeyS(CxtFlatArgs(al))) then Result := -1;
     end;
