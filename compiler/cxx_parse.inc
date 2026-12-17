@@ -1337,6 +1337,45 @@ begin
   end;
 end;
 
+{ inside a class (or its members) derived from a specialization of
+  template d: that base's type, which the base's injected class name
+  denotes when d is named without arguments ([temp.local]/1); -1 }
+function CpInjectedBaseOf(cls, d, depth: Integer): Integer;
+var i, t: Integer;
+begin
+  Result := -1;
+  if (cls < 0) or (depth > 16) or (CtDBases[cls] < 0) then Exit;
+  for i := 0 to CtListLen(CtDBases[cls]) - 1 do
+  begin
+    t := CtUnqual(CtBType[CtListAt(CtDBases[cls], i)]);
+    if (t >= 0) and (CtTKind[t] = ctkSpecial) and (CtTList[t] >= 0) and (CpTemplateOf(CtTDecl[t]) = d) then
+    begin Result := t; Exit; end;
+    if (t >= 0) and ((CtTKind[t] = ctkClass) or (CtTKind[t] = ctkSpecial)) and (CtTDecl[t] >= 0) and
+       ((CtDKind[CtTDecl[t]] = cdkClass) or (CtDKind[CtTDecl[t]] = cdkUnion)) then
+      Result := CpInjectedBaseOf(CtTDecl[t], d, depth + 1);
+    if Result >= 0 then Exit;
+  end;
+end;
+
+function CpInjectedBase(d: Integer): Integer;
+var sc, cls, k: Integer;
+begin
+  Result := -1;
+  sc := CpScope; k := 0;
+  while (sc >= 0) and (k < 64) do
+  begin
+    if CtSKind[sc] = cskClass then
+    begin
+      cls := CtSOwner[sc];
+      { the template's own pattern: its name is its own injected one }
+      if (cls >= 0) and (CpTemplateOf(cls) = d) then Exit;
+      Result := CpInjectedBaseOf(cls, d, 0);
+      if Result >= 0 then Exit;
+    end;
+    sc := CtSParent[sc]; Inc(k);
+  end;
+end;
+
 { after CpParseQualifier returned -2 for a qualifier dependent only
   because it names a member template of a concrete specialization
   (TO<int, short>::FS<short>::): the pattern scope its next name is found
@@ -1514,6 +1553,20 @@ begin
       Continue;
     end;
     CpNext; CpNext;   { name :: }
+    { a base's injected class name: `TO::FS<Ty...>` in `class C1 : TO<C1,
+      short>` is TO<C1, short>::FS, not the primary's (llvm's
+      TrailingObjects) }
+    if (Result < 0) and (d >= 0) and (CpTemplateOf(d) >= 0) then
+    begin
+      k := CpInjectedBase(CpTemplateOf(d));
+      if k >= 0 then
+      begin
+        depTy := k;
+        sc := CpSpecMemberScope(CpTemplateOf(d), CtTList[k], CpInnerOf(CpTemplateOf(d)));
+        if (sc < 0) or CpArgsDependent(CtTList[k]) then Result := -2 else Result := sc;
+        Continue;
+      end;
+    end;
     { a using-declaration of a typedef qualifies as the typedef does
       (`using ::std::ostream; ostream::fmtflags`, googletest's printers) }
     k := 0;
@@ -2156,6 +2209,13 @@ begin
     CpNext;
     args := CpParseTemplateArgs;
     Result := CtTySpecial(CpTemplateOf(d), args);
+    Exit;
+  end;
+  { a base's injected class name (`using Base = TO;` in `class C1 :
+    TO<C1, short>`): that base }
+  if (CpTemplateOf(d) >= 0) and (CpInjectedBase(CpTemplateOf(d)) >= 0) then
+  begin
+    Result := CpInjectedBase(CpTemplateOf(d));
     Exit;
   end;
   if CtDKind[d] = cdkTemplate then
