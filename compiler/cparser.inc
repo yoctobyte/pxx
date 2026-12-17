@@ -10376,6 +10376,20 @@ begin
         CTypePtrElemDim[tdDimI] := CTypeTypedefDims[tdDimI];
         CTypePtrElemArrLen := CTypePtrElemArrLen * CTypeTypedefDims[tdDimI];
       end;
+    end
+    { ...and over an UNSIZED array typedef, `typedef char T[]; T *p`: a
+      pointer to an array of unknown bound, the bound read as 1 as the
+      `char (*p)[]` declarator reads it. It carried no shape, so `*p` loaded
+      a pointer from the array's first bytes instead of decaying to it: the
+      C++ frontend spells `const char (&)[]` this way, and llvm Chrono.h's
+      `return {D.count (), detail::unit<Period>::value}` through std::pair's
+      forwarding constructor read "h" as a pointer.
+      bug-c-a-pointer-through-an-unsized-array-typedef-or-returned-loads-instead-of-decaying }
+    else if (CTypePtrDepth = 1) and CTypeTypedefUnsized then
+    begin
+      CTypePtrElemNDims := 1;
+      CTypePtrElemDim[0] := 1;
+      CTypePtrElemArrLen := 1;
     end;
     Result := tyPointer;
     CTypeIsVoid := False;
@@ -10631,6 +10645,11 @@ begin
       while (CurTok.Kind = tkLBrack) and (CTypePtrElemNDims < MAX_ARR_DIMS) do
       begin
         Next;                          { '[' }
+        { `ret (*f (params))[]`: the first bound unknown, read as 1 as the
+          variable declarator reads it (it evaluated `]` as 0, no shape) }
+        if (CTypePtrElemNDims = 0) and (CurTok.Kind = tkRBrack) then
+          CTypePtrElemDim[0] := 1
+        else
         CTypePtrElemDim[CTypePtrElemNDims] := CEvalConstExpr;
         Expect(tkRBrack, ']');
         paArrLen := paArrLen * CTypePtrElemDim[CTypePtrElemNDims];
@@ -12363,7 +12382,11 @@ begin
         else
           lclShapeD := declPtrDepth;
         if (tdArrLen >= 1) and (lclShapeD >= 1) and (lclShapeD <= 2) then
-          SymPtrElemArrLen[idx] := tdArrLen;
+          SymPtrElemArrLen[idx] := tdArrLen
+        { `T *p` over an UNSIZED array typedef: a pointer to an array of
+          unknown bound, read as 1 (see the type parser's arm) }
+        else if lclTdUnsized and (tdArrLen < 1) and (declPtrDepth = 1) and not Syms[idx].IsArray then
+          SymPtrElemArrLen[idx] := 1;
         { a MULTI-dim array typedef (`mat4 *m`, [4][4]) is a pointer to that
           whole array: stamp every dim, as `float (*m)[4][4]` does. At depth 2
           (`mat4 **pp`) the same stamp describes the BASE pointee, which is how
@@ -19228,6 +19251,11 @@ begin
         SetSymPointerType(idx, tyPointer, CTypeElemRec, gSpelled, Ord(tyPointer), CTypePtrBaseRec);
         gPtrD := gSpelled;
       end;
+      { `T *g` over an UNSIZED array typedef: a pointer to an array of
+        unknown bound, read as 1 (see the type parser's arm) }
+      if gTdUnsized and (tdArrLen < 1) and ((gFirstDecl and (gSpelled > 0)) or (gStars > 0)) and
+         (gPtrD = 1) and not wasArr then
+        SymPtrElemArrLen[idx] := 1;
       if (tdArrLen >= 1) and ((gFirstDecl and (gSpelled > 0)) or (gStars > 0)) and
          (gPtrD >= 1) and (gPtrD <= 2) and
          ((not wasArr) or (gPtrD = 1)) and
@@ -28431,6 +28459,7 @@ var
     array bound or bit width read later can re-enter ParseCDeclType
     (`sizeof(T)`), which resets the globals. }
   fldTdArrLen, fldTdNDims, fldTdK: Integer;
+  fldTdUnsized: Boolean;   { the field's type is an unsized array typedef, `typedef T u[]` }
   fldTdAlign: Integer;   { the member type's typedef aligned(N), 0 = none }
   fldBaseConst: Boolean; { the member type's base is const (CTypeBaseConst) }
   fldLongRank: Integer;  { ...and its C long rank (CDeclLongRank) }
@@ -28718,6 +28747,7 @@ begin
       fldLongRank := CDeclLongRank;
       fTk := CApplyAttrMode(fTk, CModeForDeclarators(fieldStartIdx, TokPos - 1));   { mode(..) on a member }
       fldTdArrLen := CTypeTypedefArrLen;
+      fldTdUnsized := CTypeTypedefUnsized;
       fldTdNDims := CTypeTypedefNDims;
       fldTdAlign := 0;
       if CTypePtrDepth = 0 then fldTdAlign := CTypeTypedefAlign;
@@ -29189,6 +29219,13 @@ begin
               bfPtrElemDim[bfCount * MAX_ARR_DIMS + fldTdK] := fldTdDims[fldTdK];
             end;
             if fldTdNDims > 1 then bfPtrElemNDims[bfCount] := fldTdNDims;
+          end
+          { `u *p;` over an UNSIZED array typedef: a pointer to an array of
+            unknown bound, read as 1 (see the type parser's arm) }
+          else if (declStars = 1) and fldTdUnsized and (fldTdArrLen < 1) and not isArr then
+          begin
+            bfPtrElemArrLen[bfCount] := 1;
+            bfPtrElemDim[bfCount * MAX_ARR_DIMS] := 1;
           end;
           bfIsArr[bfCount] := isArr; bfArrLen[bfCount] := arrLen;
           bfNDims[bfCount] := fldNDims;

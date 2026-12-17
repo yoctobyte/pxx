@@ -31790,6 +31790,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_tdunsz26 | diff -u test/c_unsized_array_typedef.expected -
 	./$(COMPILER) --target=i386 test/c_unsized_array_typedef.c $(TESTTMP)/c_tdunsz26_i386 > /dev/null
 	$(TESTTMP)/c_tdunsz26_i386 | diff -u test/c_unsized_array_typedef.expected -
+	./$(COMPILER) test/c_a_pointer_through_an_unsized_array_typedef_or_a_return_decays.c $(TESTTMP)/c_tdunszptr26
+	$(TESTTMP)/c_tdunszptr26 | diff -u test/c_a_pointer_through_an_unsized_array_typedef_or_a_return_decays.expected -
+	./$(COMPILER) --target=i386 test/c_a_pointer_through_an_unsized_array_typedef_or_a_return_decays.c $(TESTTMP)/c_tdunszptr26_i386 > /dev/null
+	$(TESTTMP)/c_tdunszptr26_i386 | diff -u test/c_a_pointer_through_an_unsized_array_typedef_or_a_return_decays.expected -
 	./$(COMPILER) test/c_typeof_of_a_struct_type_name.c $(TESTTMP)/c_tyofsn26
 	$(TESTTMP)/c_tyofsn26 | diff -u test/c_typeof_of_a_struct_type_name.expected -
 	# x86-64 long double: x87 80-bit in gcc's 16/16 slot (layout, bytes, casts,
