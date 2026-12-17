@@ -142,6 +142,20 @@ begin
   d := CtLookupHere(sc, nm.Ident);
   while d >= 0 do
   begin
+    { a friend function template and a friend function are never one
+      entity, whatever their parameter types compare as: basic_json_view's
+      `friend operator== (const view &, const view &)` and
+      `template <view_mode M> friend operator== (const view &, const
+      basic_json_view<BJ, M> &)` were merged into one, and neither
+      `v == v` nor a mixed-mode comparison found a viable operator==
+      (nlohmann json_view, 6 unit tests) }
+    if (kind = cdkFunc) and ((flags and cdfFriend) <> 0) and (CtDKind[d] = cdkFunc) and
+       ((CtDFlags[d] and cdfFriend) <> 0) and
+       ((CtSKind[CpScope] = cskTemplate) <> (CtDTParams[d] >= 0)) then
+    begin
+      d := CtDShadow[d];
+      Continue;
+    end;
     if (CtDKind[d] = kind) and ((kind <> cdkFunc) or CpSameRedeclType(CtDType[d], ty)) then Break;
     { a member function that is not a template cannot be overloaded on its
       return type alone: `typename vec<T, A, vl_embed>::pop_ret_type

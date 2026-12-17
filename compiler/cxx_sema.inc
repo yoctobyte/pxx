@@ -3573,6 +3573,13 @@ var items: array of Integer; c, i, j, e, t, cls, s, base, added: Integer; dup: B
     if CtTKind[t] in [ctkLRef, ctkRRef] then t := CtUnqual(CtTSub[t]);
     while (t >= 0) and (CtTKind[t] in [ctkPtr, ctkArray]) do t := CtUnqual(CtTSub[t]);
     if t < 0 then Exit;
+    { a template argument kept as written (std::string's
+      basic_string<char>, not instantiated): its class, made. Unresolved
+      it brought no namespace, and `swap (it1, it2)` on two
+      nlohmann::detail::iter_impl<basic_json<...>> found no std::swap
+      (json unit-concepts) }
+    if (CtTKind[t] = ctkSpecial) or (CtTKind[t] = ctkDependent) then
+      t := CtUnqual(CxsResolveTQuiet(t));
     if CtTKind[t] = ctkFunc then begin
       AddTypeNs(CtTSub[t], depth + 1);
       for q := 0 to CtListLen(CtTList[t]) - 1 do AddTypeNs(CtListAt(CtTList[t], q), depth + 1);
