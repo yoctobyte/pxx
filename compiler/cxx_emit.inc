@@ -5249,8 +5249,8 @@ end;
 
 procedure CxgFunction(f: Integer);
 var body, saveTempN, saveCleanN, cls, saveNrvo, saveFTN: Integer; saveBody, saveTemps, saveIndent, head, pro, epi, nm, tail: AnsiString;
-    pro1, epi1, sig: AnsiString; hv: Boolean;
-    saveFn: Integer; saveSret, ok: Boolean;
+    pro1, epi1, sig, eh: AnsiString; hv: Boolean;
+    saveFn: Integer; saveSret, ok: Boolean; ehl: Integer;
 begin
   { the key function's unit emits its class's vtable (and type_info) even
     when nothing here uses them: read-md.cc defines
@@ -5285,7 +5285,14 @@ begin
     CxgNrvoScan(body, CxgNrvo, ok, 0);
     if not ok then CxgNrvo := -1;
   end;
+  { the noexcept guard's frame goes before a constructor's prologue: a
+    member's or base's constructor that throws (HasThrower () noexcept,
+    with a member whose constructor throws) ran before the guard and the
+    exception left the noexcept constructor ([except.spec]/5: terminate) }
+  ehl := Length(CxgBody);
   CxgEhFuncEnter(f);
+  eh := Copy(CxgBody, ehl + 1, Length(CxgBody) - ehl);
+  SetLength(CxgBody, ehl);
   if CxsMemberScopeClass(f) >= 0 then CxgNeedStruct(CxsMemberScopeClass(f));
   pro := '';
   epi := '';
@@ -5326,7 +5333,7 @@ begin
   head := CxgStorage(f);
   if head = 'extern ' then head := '';
   if hv then sig := CxgVttSig(CxgSignature(f, nm, True)) else sig := CxgSignature(f, nm, True);
-  AppendString(CxgFuncs, head + sig + #10 + '{' + #10 + CxgTemps + pro +
+  AppendString(CxgFuncs, head + sig + #10 + '{' + #10 + CxgTemps + eh + pro +
               CxgBody);
   if epi <> '' then
   begin
@@ -5341,7 +5348,7 @@ begin
     AppendString(CxgProtos, head + CxgVttSig(CxgSignature(f, nm, False)) + ';' + #10);
     CxgNeedProto(f, '1');
     AppendString(CxgFuncs, head + CxgSignature(f, CxgFnName(f, '1'), True) + #10 + '{' + #10 + CxgTemps +
-                pro1 + CxgBody + epi1 + '}' + #10);
+                eh + pro1 + CxgBody + epi1 + '}' + #10);
   end
   else if CxgIsCtor(f) or CxgIsDtor(f) then
   begin
