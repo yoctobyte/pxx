@@ -754,6 +754,20 @@ begin
     CxtSubstFailed := True; CxtWhy := CtTypeStr(q) + ' is not a class'; Exit;
   end;
   m := CxtMemberDecl(c, name);
+  { the member typedef being declared is not in scope in its own type-id:
+    `using reference = typename scc_iterator::reference;` names the
+    base's (llvm's scc_iterator over iterator_facade_base). Found as
+    itself, with no type yet, `*I` had none, and binding it to `const
+    std::vector<NodeRef> &` found no viable vector (SCCIteratorTest) }
+  if (m >= 0) and (CtDKind[m] = cdkTypedef) and (CtDType[m] < 0) and (CtDScope[m] = CtDInner[c]) then begin
+    CxtResolveInstanceBases(c);
+    m := -1;
+    for inst := 0 to CtListLen(CtDBases[c]) - 1 do
+      if m < 0 then begin
+        pushed := CxtClassOf(CtBType[CtListAt(CtDBases[c], inst)]);
+        if pushed >= 0 then m := CxtMemberDecl(pushed, name);
+      end;
+  end;
   { in a typename-specifier a class's own name is its injected class name,
     not its constructor (std::ios_base declares ios_base()) }
   if (targs < 0) and ((m < 0) or (CtDKind[m] = cdkFunc) or (CtDKind[m] = cdkTemplate) and
