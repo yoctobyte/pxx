@@ -4687,7 +4687,8 @@ begin
 end;
 
 function IRPointerStride(node: Integer): Integer;
-var elemTk: TTypeKind; recId, aliasIdx: Integer; fieldName: AnsiString;
+var elemTk: TTypeKind; recId, aliasIdx, dfRec, dfFi, dfN, dfK, dfDepth, dfBaseTk, dfBaseRec: Integer;
+    fieldName: AnsiString;
 begin
   { A comma yields its right operand, so it scales like it: `(i, p)[2]` and
     `(i, p) + 1` used the default stride and read the wrong element. }
@@ -4874,6 +4875,44 @@ begin
       Result := IRPointerStride(ASTLeft[ASTLeft[node]]);
       Exit;
     end;
+    { `*s.f` / `*p->f` on a T** member, and `**p` / `**s.f` on a T***: the
+      operand of the outer deref is its base (a variable's SymTR, a member's
+      field row) less the inner derefs. A member was not understood at all,
+      so `(*t->pa)[1]` on a `char ***pa` member read a pointer one byte in
+      and crashed: the C++ frontend writes exactly this for an indexed
+      by-reference lambda capture, `(*(this)->__cap_argv)[...]` (llvm
+      CommandLineTest, 12 crashes); and only one level was, so `(**p)[2]` on
+      an `int ***` read 2 bytes in.
+      bug-c-a-subscript-of-a-dereferenced-pointer-member-steps-bytes }
+    dfN := ASTLeft[node]; dfK := 0;
+    while (dfN >= 0) and (ASTKind[dfN] = AN_DEREF) do begin Inc(dfK); dfN := ASTLeft[dfN]; end;
+    if CProgramMode and (dfN >= 0) and ((dfK > 0) or (ASTKind[dfN] = AN_FIELD)) then
+    begin
+      dfDepth := 0; dfBaseTk := 0; dfBaseRec := REC_NONE;
+      if (ASTKind[dfN] = AN_IDENT) and (Syms[ASTIVal[dfN]].TypeKind = tyPointer) then
+      begin
+        dfDepth := SymTR[ASTIVal[dfN]].PtrDepth;
+        dfBaseTk := SymTR[ASTIVal[dfN]].PtrBaseTk; dfBaseRec := SymTR[ASTIVal[dfN]].PtrBaseRec;
+      end
+      else if (ASTKind[dfN] = AN_FIELD) and (ASTLeft[dfN] >= 0) then
+      begin
+        dfRec := ResolveNodeRec(ASTLeft[dfN]);
+        dfFi := -1;
+        if dfRec >= REC_UCLASS_BASE then dfFi := FindUField(dfRec - REC_UCLASS_BASE, GetASTIdentName(dfN));
+        if (dfFi >= 0) and (UFldTk[dfFi] = Ord(tyPointer)) and not UFldIsArray[dfFi] then
+        begin
+          dfDepth := UFldPtrDepth[dfFi];
+          dfBaseTk := UFldPtrBaseTk[dfFi]; dfBaseRec := UFldPtrBaseRec[dfFi];
+        end;
+      end;
+      dfDepth := dfDepth - dfK;   { the outer deref's operand }
+      if dfDepth >= 2 then
+      begin
+        if dfDepth > 2 then elemTk := tyPointer
+        else begin elemTk := IntToTypeKind(dfBaseTk); recId := dfBaseRec; end;
+      end;
+    end
+    else
     if (ASTLeft[node] >= 0) and (ASTKind[ASTLeft[node]] = AN_IDENT) and
        (Syms[ASTIVal[ASTLeft[node]]].TypeKind = tyPointer) and
        (SymTR[ASTIVal[ASTLeft[node]]].PtrDepth >= 2) then
