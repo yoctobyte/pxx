@@ -35,6 +35,7 @@ var
   CxsAddrMember: Boolean = False;   { analysing the operand of &C::m: a member names itself }
   CxsDone: array of Boolean;  { node already analysed (shared default arguments) }
   CxsUsed: array of Boolean;  { decl is referenced (for the emitter) }
+  CxsUsedBy: array of Integer;  { the function whose body first referenced decl, -1 none }
 
 procedure CxsExpr(n: Integer); forward;
 procedure CxsCast(n: Integer); forward;
@@ -52,6 +53,7 @@ function CxgNeedsCtor(cls: Integer; depth: Integer): Boolean; forward;   { cxx_e
 function CxsPrettyFunction(f: Integer): AnsiString; forward;
 
 procedure CxsError(n: Integer; const msg: AnsiString);
+var i, k: Integer;
 begin
   { a decltype tried for SFINAE (a partial specialization's argument): the
     error is the substitution failure, not the program's }
@@ -61,7 +63,19 @@ begin
     library template (basic_string.h:888) says nothing about which
     instance, or which caller, brought it in }
   if (CxsFn >= 0) and (CxsFn < CtDN) then
+  begin
     writeln('pascal26: note: in ', CxsPrettyFunction(CxsFn));
+    { and who brought it in: the function that first used it, and so on
+      (a template instance's error says little without its requester) }
+    k := CxsFn;
+    for i := 1 to 8 do
+    begin
+      if (k < 0) or (k >= Length(CxsUsedBy)) then Break;
+      k := CxsUsedBy[k];
+      if (k < 0) or (k >= CtDN) or (CtDKind[k] <> cdkFunc) then Break;
+      writeln('pascal26: note: used by ', CxsPrettyFunction(k));
+    end;
+  end;
   CpError(msg);
 end;
 
@@ -102,10 +116,12 @@ begin
   begin
     i := Length(CxsUsed);
     SetLength(CxsUsed, CtDN + 1024);
-    while i < Length(CxsUsed) do begin CxsUsed[i] := False; Inc(i); end;
+    SetLength(CxsUsedBy, CtDN + 1024);
+    while i < Length(CxsUsed) do begin CxsUsed[i] := False; CxsUsedBy[i] := -1; Inc(i); end;
   end;
   if CxsUsed[d] then Exit;
   CxsUsed[d] := True;
+  CxsUsedBy[d] := CxsFn;
   if CxsWorkN >= Length(CxsWork) then SetLength(CxsWork, CxsWorkN * 2 + 64);
   CxsWork[CxsWorkN] := d;
   Inc(CxsWorkN);
@@ -7614,8 +7630,9 @@ begin
   CxtRechainFuncSpecs;   { explicit function specializations on the template of their type }
   SetLength(CxsDone, CtNN_ + 1024);
   SetLength(CxsUsed, CtDN + 1024);
+  SetLength(CxsUsedBy, CtDN + 1024);
   for i := 0 to Length(CxsDone) - 1 do CxsDone[i] := False;
-  for i := 0 to Length(CxsUsed) - 1 do CxsUsed[i] := False;
+  for i := 0 to Length(CxsUsed) - 1 do begin CxsUsed[i] := False; CxsUsedBy[i] := -1; end;
   CxsWorkN := 0;
   { a lambda's members are not roots: CxsLambda analyses them from the
     enclosing function, which they need (captures, the default capture).
