@@ -337,6 +337,13 @@ begin
           CpNext;
           isPack := CpAccept('...');
           a := CtArg(3, -1, -1, t, 0);
+          { a member template of a concrete specialization (`B<of<double>
+            ::type>`): found in the primary's scope, it names the class's
+            parameters, which only the instance binds. The qualifier goes
+            with it, and substitution names the instance's member }
+          if (sc >= 0) and (dep >= 0) and (CtTKind[dep] = ctkSpecial) and not CtIsDependent(dep) and
+             not CpArgsDependent(CtTList[dep]) and CpNestedInPattern(t) then
+            a := CtArg(3, dep, -1, t, 0);
           if isPack then a := CtArg(4, CtListFrom([a], 1), -1, t, 0);
         end;
       end;

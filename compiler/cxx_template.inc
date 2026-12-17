@@ -1384,6 +1384,28 @@ end;
 { the length of the pack expression n expands, -1 for none }
 function CxiNodePackLen(n: Integer): Integer; forward;
 
+{ a template template argument naming a member template through a
+  concrete specialization (`of<double>::type`, the parser's qualifier in
+  CtAType): the instance's member. The pattern's named of's K unbound, and
+  `O<char, int>` in B<of<double>::type> was P<K, int>, no class (nlohmann's
+  json::with_object_t<object_for<key_full>::type>, frank) }
+function CxtMemberTmplArg(a: Integer): Integer;
+var qt, j: Integer;
+begin
+  Result := a;
+  if (a < 0) or (CtAKind[a] <> 3) or (CtADecl[a] < 0) or (CtAType[a] < 0) or
+     (CtDKind[CtADecl[a]] <> cdkTemplate) then Exit;
+  qt := CxtSubstType(CtAType[a]);
+  if (qt >= 0) and (CtTKind[CtUnqual(qt)] = ctkSpecial) and Assigned(CxtSpecArgResolve) then
+    qt := CxtSpecArgResolve(qt);
+  if (qt < 0) or (CtTKind[CtUnqual(qt)] <> ctkClass) or (CtTDecl[CtUnqual(qt)] < 0) or
+     (CtDInner[CtTDecl[CtUnqual(qt)]] < 0) then Exit;
+  j := CtSFirst[CtDInner[CtTDecl[CtUnqual(qt)]]];
+  while (j >= 0) and not ((CtDKind[j] = cdkTemplate) and
+        ((CtDPattern[j] = CtADecl[a]) or (CtDName[j] = CtDName[CtADecl[a]]))) do j := CtDNextInScope[j];
+  if (j >= 0) and (j <> CtADecl[a]) then Result := CtArg(3, -1, -1, j, 0);
+end;
+
 function CxtSubstArgs(l: Integer): Integer;
 var i, j, a, n, cnt, saved, p, b, e, qt, qc: Integer; items: array of Integer; sFailed: Boolean; sWhy: AnsiString;
 
@@ -1543,6 +1565,9 @@ begin
         end;
       end;
     end
+    else if (CtAKind[a] = 3) and (CtADecl[a] >= 0) and (CtAType[a] >= 0) and
+            (CtDKind[CtADecl[a]] = cdkTemplate) then
+      a := CxtMemberTmplArg(a)
     else if (CtAKind[a] = 3) and (CtADecl[a] >= 0) and (CtDKind[CtADecl[a]] = cdkTTmplParm) then begin
       { a template template parameter: the template it is bound to }
       b := CxtBound(CtADecl[a]);

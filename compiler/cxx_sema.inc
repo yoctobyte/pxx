@@ -632,6 +632,13 @@ begin
   for i := 0 to CtListLen(l) - 1 do
   begin
     a := CtListAt(l, i);
+    { a member template named through a concrete specialization: the
+      instance's (CxtMemberTmplArg) }
+    if (a >= 0) and (CtAKind[a] = 3) and (CtAType[a] >= 0) then begin
+      e := CxtMemberTmplArg(a);
+      if e <> a then CtListSet(l, i, e);
+      Continue;
+    end;
     { ... and those of a template-id argument, through pointers and
       references (generic_wide_int<extended_tree<BIGP>>: the inner
       instance comes from a partial specialization's deduction, which
