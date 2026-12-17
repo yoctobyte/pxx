@@ -3111,8 +3111,11 @@ begin
       anything else has no constructor to convert through, and converting
       it to the class again would come straight back here }
     c := CtListAt(args, 0);
-    { `P p ({3, 4})` of an aggregate: the list makes a P, then moved }
-    if (CtNKind[c] = cnkInitList) and (CtNKid[c] >= 0) then CxsInitListTo(c, CtTyClass(cls));
+    { `P p ({3, 4})` of an aggregate: the list makes a P, then moved. An
+      empty list too, a value-initialized P: `const incomplete_type &
+      external_instance = {};` (fmt format-test) had "no constructor of
+      incomplete_type takes <none>" }
+    if CtNKind[c] = cnkInitList then CxsInitListTo(c, CtTyClass(cls));
     if not (CxsIsClassT(CtUnqual(CtNType[c])) and
             ((CtUnqual(CtNType[c]) = CtTyClass(cls)) or
              CxsDerivesFrom(CtTDecl[CtUnqual(CtNType[c])], cls, 0))) then
