@@ -1543,6 +1543,12 @@ begin
       k := 0;
       while (CpPeekKind(k) = CXK_IDENT) and (CpPeek(k + 1) = '::') do k := k + 2;
       if (k > 0) and (CpPeek(k) = '*') then Result := True
+      { T (n::sv ("x", 1)): a type whose parentheses hold a literal is a
+        functional cast, never a parameter list, so the statement is an
+        expression (fmt format-test's EXPECT_THROW_MSG (utf8_to_utf16
+        (fmt::string_view ("л", 1)), ...): "expected a declarator") }
+      else if (CpPeekKind(k) = CXK_IDENT) and (CpPeek(k + 1) = '(') and
+              (CpPeekKind(k + 2) in [CXK_NUM, CXK_STR, CXK_CHR]) then Result := False
       else if CpStartsType then Result := True   { T(U) ... a function declaration }
       else
       begin
