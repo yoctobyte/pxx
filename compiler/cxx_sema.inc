@@ -7196,6 +7196,56 @@ begin
   end;
 end;
 
+{ the alignment an alignas operand e of an instance's member asks, e
+  analysed in scope first (CxtAlignEval); 0 for none }
+{ the variables an analysed expression names get their initializers
+  analysed (CxsVarInit), and theirs: the evaluator reads them as sema
+  leaves them (`alignas (Align)`, Align = std::max ({alignof (T),
+  alignof (Ts)...}): a braced list sema has not made an initializer_list
+  does not fold) }
+procedure CxsAlignVarInits(n, depth: Integer);
+var d, k, sFn, sCls, sScope: Integer;
+begin
+  if (n < 0) or (depth > 12) then Exit;
+  if (CtNKind[n] = cnkName) and (CtNDecl[n] >= 0) then
+  begin
+    d := CtNDecl[n];
+    { an instance's static member: its initializer instantiated first
+      (the evaluator otherwise read the pattern's, unanalysed) }
+    if (CtDKind[d] = cdkVar) and (CtDBody[d] < 0) and (CtDPattern[d] >= 0) and
+       (CtDBody[CtDPattern[d]] >= 0) then
+    begin
+      CxtWhy := '';
+      CxtNoDefinition := False;
+      CxtInstantiateFunc(d);
+    end;
+    if (CtDKind[d] = cdkVar) and (CtDBody[d] >= 0) and
+       ((d >= Length(CxsVarInitDone)) or not CxsVarInitDone[d]) then
+    begin
+      sFn := CxsFn; sCls := CxsThisCls; sScope := CxsScope;
+      CxsVarInit(d);
+      CxsFn := sFn; CxsThisCls := sCls; CxsScope := sScope;
+      CxsAlignVarInits(CtDBody[d], depth + 1);
+    end;
+  end;
+  CxsAlignVarInits(CtNA[n], depth + 1);
+  CxsAlignVarInits(CtNB[n], depth + 1);
+  k := CtNKid[n];
+  while k >= 0 do begin CxsAlignVarInits(k, depth + 1); k := CtNNext[k]; end;
+end;
+
+function CxsAlignEvalIn(e, scope: Integer): Integer;
+var save, sc: Integer; v: Int64;
+begin
+  Result := 0;
+  save := CxsScope; sc := CxeScope;
+  if scope >= 0 then begin CxsScope := scope; CxeScope := scope; end;
+  CxsExpr(e);
+  CxsAlignVarInits(e, 0);
+  if CxeEval(e, v) and (v > 0) and (v <= 1 shl 28) then Result := v;
+  CxsScope := save; CxeScope := sc;
+end;
+
 procedure CxsAnalyze;
 var d, i: Integer;
 begin
@@ -7205,6 +7255,7 @@ begin
   CxePrepHook := @CxsPrepClass;   { sizeof(an instance) met by the constexpr evaluator first }
   CxoAddrOfHook := @CxsAddrOfOverload;   { overload-set arguments in overload resolution }
   CxtDecltypeOf := @CxsDecltypeIn;       { decltype(e) in an instantiated body }
+  CxtAlignEval := @CxsAlignEvalIn;       { an instance member's alignas operand }
   CxtSpecArgResolve := @CxsResolveT;     { an explicit specialization's argument types }
   CxtRechainFuncSpecs;   { explicit function specializations on the template of their type }
   SetLength(CxsDone, CtNN_ + 1024);

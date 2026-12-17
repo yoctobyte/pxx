@@ -1244,7 +1244,14 @@ begin
   if CtNKind[e] = cnkIntLit then begin Result := CtNIVal[e]; Exit; end;
   sc := CxeScope;
   if CtDScope[d] >= 0 then CxeScope := CtDScope[d];
-  if CxeEval(e, v) and (v > 0) and (v <= 1 shl 28) then Result := v;
+  if CxeEval(e, v) and (v > 0) and (v <= 1 shl 28) then Result := v
+  else if ((CtDFlags[d] and cdfInstantiated) <> 0) and Assigned(CxtAlignEval) then
+  begin
+    { an instance's operand the clone substituted: analysed first (a
+      braced list as std::max's initializer_list) }
+    v := CxtAlignEval(e, CtDScope[d]);
+    if (v > 0) and (v <= 1 shl 28) then Result := v;
+  end;
   CxeScope := sc;
 end;
 

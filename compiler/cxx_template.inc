@@ -65,6 +65,10 @@ var
     looked up from scope; -1 when it is still dependent (sema installs
     CxsDecltypeIn); nil leaves it decltype }
   CxtDecltypeOf: TCxtDecltype = nil;
+  { an alignas operand of an instance's member, analysed in scope and
+    folded: the alignment it asks, 0 for none (sema installs
+    CxsAlignEvalIn); nil asks nothing }
+  CxtAlignEval: TCxtDecltype = nil;
   { t with its non-dependent specializations instantiated (sema installs
     CxsResolveT); nil leaves types as they are }
   CxtResolveHook: TCxtResolve = nil;
@@ -3919,9 +3923,14 @@ function CxtNestedDefinedLater(m: Integer): Boolean; forward;
 
 { an alignas operand of pattern decl src, folded under the arguments in
   force onto its instance dst (`template <int A> struct alignas (A) S`,
-  llvm TrailingObjectsAligner) }
+  llvm TrailingObjectsAligner). One that does not fold yet is
+  substituted, as an array bound is (CxtArrayBound), and layout
+  analyses it before folding (CxbAlignReq), so a braced list reaches
+  the evaluator as an initializer_list. llvm AlignedCharArrayUnion's
+  `alignas (Align)`, Align = std::max ({alignof (T), alignof (Ts)...}),
+  asked nothing: alignment 1 }
 procedure CxtFoldAlignReq(src, dst: Integer);
-var e: Integer; v: Int64;
+var e, a: Integer; v: Int64;
 begin
   if (src < 0) or (dst < 0) or (CtDAlignReq[src] < 0) then Exit;
   e := CtDAlignReq[src];
@@ -3929,6 +3938,11 @@ begin
   else if Assigned(CxtArgEval) and CxtArgEval(e, v) then begin
     CtDAlignReq[dst] := CtNode(cnkIntLit, CtNTok[e]);
     CtNIVal[CtDAlignReq[dst]] := v; CtNType[CtDAlignReq[dst]] := CtTBuiltin[ctbInt];
+  end
+  else if CxtCtxN > CxtCtxBase then begin
+    { substituted, for layout to analyse and fold (CxtAlignEval) }
+    if CxiInBody = 0 then a := CxiNodeFresh(e) else a := CxiNode(e);
+    if a >= 0 then CtDAlignReq[dst] := a;
   end;
 end;
 
