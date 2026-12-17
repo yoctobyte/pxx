@@ -552,7 +552,7 @@ begin
   end;
 end;
 
-function CxeInitEnter(v: Integer): Boolean;
+function CxeInitEnter(v: Integer; cycles: Boolean = True): Boolean;
 var i, inst, c: Integer;
 begin
   Result := False;
@@ -566,8 +566,17 @@ begin
     c := CtSOwner[CtDScope[v]];
     if (c >= 0) and ((CtDFlags[c] and cdfInstantiated) = 0) then inst := CxtBoundInstance(c);
   end;
-  for i := 0 to CxeInitN - 1 do
-    if (CxeInitStack[i] = v) and (CxeInitInst[i] = inst) then begin CxeFail(CtDName[v] + ' is used in its own initializer'); Exit; end;
+  { only a plain variable evaluated outside any template binding is
+    refused when met again (doctest's `static const int v = consume (&v,
+    ...)`). A variable template's initializer is evaluated with its
+    arguments bound (CxtCtxN > 0) and is only depth-limited:
+    is_trivially_copy_constructible_v<T> met again while T's class is being
+    instantiated for the first evaluation ends on its own, and refused,
+    std::optional's _M_construct had no viable overload (cmake
+    cmCMakePresetsGraphReadJSONTestPresets) }
+  if cycles and (CxtCtxN = 0) and (CtDPattern[v] < 0) and not CxtIsVarTemplate(v) then
+    for i := 0 to CxeInitN - 1 do
+      if (CxeInitStack[i] = v) and (CxeInitInst[i] = inst) then begin CxeFail(CtDName[v] + ' is used in its own initializer'); Exit; end;
   if CxeInitN >= CxeMaxDepth then begin CxeFail('constexpr initializers nested too deep: ' + CtDName[v]); Exit; end;
   if CxeInitN >= Length(CxeInitStack) then begin
     SetLength(CxeInitStack, CxeInitN * 2 + 16); SetLength(CxeInitInst, CxeInitN * 2 + 16);
@@ -631,7 +640,14 @@ begin
     CxtPushCtx(CxtParams(d), a);
     bits := CxeScope;
     CxeScope := CtDScope[CtDPattern[d]];
-    if CxeInitEnter(d) then
+    { a variable template's specialization is only depth-limited, not
+      refused when met again: is_trivially_copy_constructible_v<T> met again
+      while T's class is being instantiated for the first evaluation is not a
+      value cycle, and the second pass ends (refused, std::optional's
+      _M_construct had no viable overload: cmake
+      cmCMakePresetsGraphReadJSONTestPresets). doctest's `v = consume (&v)`
+      is a plain variable }
+    if CxeInitEnter(k, False) then
     begin
       Result := CxeEval(CtDBody[k], v);
       Dec(CxeInitN);
