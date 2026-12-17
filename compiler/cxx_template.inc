@@ -5353,6 +5353,8 @@ end;
 
 { the decl holding the body of function decl f: f, or a later declaration
   of the same entity (an out-of-line definition) }
+function CxoSameTemplate(a, b: Integer): Boolean; forward;
+
 function CxiDefinition(f: Integer): Integer;
 var d, p: Integer;
 begin
@@ -5480,6 +5482,29 @@ begin
   end;
   if pat < 0 then begin CxtWhy := 'the template has no pattern'; Exit; end;
   pat := CxiDefinition(pat);
+  { a function template declared, then defined by a later declaration of
+    the same template: reached through a using-declaration made between
+    the two (`using llvm::hash_value;` in Hashing.h's get_hashable_data,
+    before `template <typename T, typename U> hash_code hash_value (const
+    std::pair<T, U> &)` is defined), the instance named the declaration
+    and was left an undefined external (ADTTests HashingTest). The later
+    one's body, under its own template parameters. }
+  if (CtDBody[pat] < 0) and (tmpl >= 0) and (CtDKind[tmpl] = cdkTemplate) and (CtDScope[tmpl] >= 0) then
+  begin
+    k := CtSFirst[CtDScope[tmpl]];
+    while k >= 0 do
+    begin
+      if (k <> tmpl) and (CtDKind[k] = cdkTemplate) and (CtDName[k] = CtDName[tmpl]) and
+         (CtDPattern[k] >= 0) and (CtDKind[CtDPattern[k]] = cdkFunc) and (CtDBody[CtDPattern[k]] >= 0) and
+         CxoSameTemplate(tmpl, k) then
+      begin
+        tmpl := k;
+        pat := CtDPattern[k];
+        Break;
+      end;
+      k := CtDNextInScope[k];
+    end;
+  end;
   { a pure virtual with no definition (function_summary_base<T>::is_ggc
     () = 0, called through the vtable): nothing to instantiate }
   if (CtDBody[pat] < 0) and ((CtDFlags[pat] and cdfPure) <> 0) then begin Result := True; Exit; end;
