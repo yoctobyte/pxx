@@ -1273,6 +1273,12 @@ begin
     if (CtDName[c] = 'initializer_list') and (CtDTArgs[c] >= 0) and (CtListLen(CtDTArgs[c]) = 1) then
     begin
       e := CtAType[CtListAt(CtDTArgs[c], 0)];
+      { E as a class: a template-id kept as written (std::optional<int>
+        in vector<optional<int>>'s initializer_list) was no ctkClass, and
+        a nested braced element went unchecked: {{1, 2, nullopt}} took
+        the initializer-list constructor (nlohmann unit-conversions2) }
+      if (e >= 0) and (CtTKind[CtUnqual(e)] = ctkSpecial) and not CxtDependent(CtUnqual(e)) then
+        e := CxsResolveT(e);
       k := CtNKid[n];
       while k >= 0 do
       begin
