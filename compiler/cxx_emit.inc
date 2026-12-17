@@ -2070,9 +2070,14 @@ begin
       cls := CxsClassOf(CtTSub2[mt]);
       tf := CxgNewTemp(mt);
       tobj := CxgNewTemp(CtTyPtr(CtTBuiltin[ctbChar]));
+      { a class returned through the hidden pointer goes first, as for a
+        named member: (a.*Op) (b, ov) returning llvm::APInt passed no
+        result slot, and llvm checkedAdd's callee wrote its APInt through
+        the object pointer (CheckedArithmeticTest: 9 crashes) }
+      if pre <> '' then pre := pre + ', ';
       s := '(' + tf + ' = ' + CxgExpr(CtNB[c]) + ', ' + tobj + ' = (char *)(' + CxgMemPtrObj(c) + ') + (' + tf + '.a >> 1), ((' +
            CxgMfpSig(CtTSub[mt], cls, '(*)') + ')((' + tf + '.a & 1) ? *(long *)(*(char **)' + tobj + ' + ' + tf +
-           '.p) : ' + tf + '.p))(' + CxgArgs(n, '(' + CxgDeclarator(CtTyPtr(CtTyClass(cls)), '') + ')' + tobj) + '))';
+           '.p) : ' + tf + '.p))(' + CxgArgs(n, pre + '(' + CxgDeclarator(CtTyPtr(CtTyClass(cls)), '') + ')' + tobj) + '))';
     end
     else
       s := '(' + CxgExpr(callee) + ')(' + CxgArgs(n, pre) + ')';
