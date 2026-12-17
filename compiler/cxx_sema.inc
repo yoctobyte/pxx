@@ -5947,7 +5947,11 @@ begin
             CxsExpr(k);
             { a va_list operand stays the object (an array type: decayed, the
               C stage would get a cast pointer where it wants the va_list) }
-            if not ((Copy(CtNStr[n], 1, 13) = '__builtin_va_') and (k = CtNKid[n])) then CxsDecay(k);
+            { nor is addressof's: an array's address is the array's, not a
+              decayed temporary's (std::cref (str) of a char[11] referred
+              to garbage: fmt args-test strings_and_refs) }
+            if not ((Copy(CtNStr[n], 1, 13) = '__builtin_va_') and (k = CtNKid[n])) and
+               not (CtNStr[n] = '__builtin_addressof') then CxsDecay(k);
           end;
           k := CtNNext[k];
         end;
