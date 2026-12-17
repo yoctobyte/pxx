@@ -213,11 +213,24 @@ end;
 
 { the integral promotion of an arithmetic/enum type }
 function CxsPromote(t: Integer): Integer;
+var u: Integer;
 begin
   t := CtUnqual(t);
   if CtTKind[t] = ctkEnum then
   begin
+    { [conv.prom]/4: an enumeration with a fixed underlying type promotes
+      to that type promoted; without one, to int while every value fits,
+      else to the wider type that holds them. fmt's `enum : ullong {
+      is_unpacked_bit = 1ULL << 63 }` promoted to int and lost the bit, so
+      every basic_format_args read as packed ("argument not found") }
     Result := CtTBuiltin[ctbInt];
+    if CtTDecl[t] < 0 then Exit;
+    if CtDTarget[CtTDecl[t]] >= 0 then u := CtDTarget[CtTDecl[t]]
+    else u := CxtEnumUnderlying(CtTDecl[t]);
+    if (u >= 0) and (CtTKind[CtUnqual(u)] = ctkBuiltin) and
+       (CtTB[CtUnqual(u)] in [ctbLong, ctbULong, ctbLLong, ctbULLong]) then Result := CtUnqual(u)
+    else if (u >= 0) and (CtDTarget[CtTDecl[t]] >= 0) and (CtTKind[CtUnqual(u)] = ctkBuiltin) and
+       (CtTB[CtUnqual(u)] = ctbUInt) then Result := CtUnqual(u);
     Exit;
   end;
   Result := t;
