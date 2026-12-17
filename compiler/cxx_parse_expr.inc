@@ -448,7 +448,14 @@ begin
   begin
     CpParseDeclName(nm);
     CtNStr[n] := nm.Ident;
-    if nm.IsConv then CtNType[n] := nm.ConvTy;
+    if nm.IsConv then CtNType[n] := nm.ConvTy
+    { an operator function template named with its arguments:
+      `operator()<bool> (value)` (fmt printf.h's arg_converter). By shape,
+      as the template may be declared further down the class }
+    else if CpIs('<') and CpLooksLikeTArgs then begin
+      CpNext;
+      CtNTArgs[n] := CpParseTemplateArgs;
+    end;
     Result := n;
     Exit;
   end;
