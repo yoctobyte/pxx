@@ -466,8 +466,9 @@ end;
 { the type an `auto` non-type template parameter takes from value
   argument a: its own type, or its expression's; sizeof and alignof are
   size_t; an unanalysed literal is an int }
+function CxtDependent(t: Integer): Boolean; forward;
 function CxtAutoArgType(a: Integer): Integer;
-var e: Integer;
+var e, t: Integer;
 begin
   Result := CtTBuiltin[ctbInt];
   if a < 0 then Exit;
@@ -475,7 +476,17 @@ begin
   e := CtANode[a];
   if e < 0 then Exit;
   if (CtNKind[e] = cnkSizeof) or (CtNKind[e] = cnkAlignof) then Result := CtTBuiltin[ctbULong]
-  else if (CtNType[e] >= 0) and (CtTKind[CtUnqual(CtNType[e])] <> ctkAuto) then Result := CtUnqual(CtNType[e]);
+  else if (CtNType[e] >= 0) and (CtTKind[CtUnqual(CtNType[e])] <> ctkAuto) then Result := CtUnqual(CtNType[e])
+  else if (CtNKind[e] <> cnkIntLit) and Assigned(CxtDecltypeOf) then
+  begin
+    { an expression sema has not analysed: its type as decltype gives it
+      (a prvalue's own type). `alignTo<static_cast<uint8_t> (128)>` took
+      int, so llvm MathExtras' alignTo<A> computed in int, not uint8_t,
+      and its result did not wrap (MathExtras.AlignTo) }
+    t := CxtDecltypeOf(e, CtNScope[e]);
+    if (t >= 0) and (CtTKind[CtUnqual(CtNonRef(t))] <> ctkAuto) and not CxtDependent(t) then
+      Result := CtUnqual(CtNonRef(t));
+  end;
 end;
 
 function CxtFoldArg(a: Integer): Integer;
@@ -2283,6 +2294,15 @@ begin
     else if CtAKind[j] = 2 then begin
       CxtDedHasVal[i] := True; CxtDedVal[i] := CtAVal[j];
       if CxtIsEntityArg(j) then CxtDedEnt[i] := CtADecl[j];
+      { `template <auto A>` given explicitly: the type it takes, from the
+        argument as written (the fold above dropped its expression). A
+        value parameter's type slot is otherwise unused; CxtDedResult
+        reads it. alignTo<static_cast<uint8_t> (128)> (v) took the
+        placeholder, so A was an int (mangled LDa128E, g++ Lh128E) and
+        llvm MathExtras' alignTo<A> did not wrap in uint8_t }
+      if (i < CxtDedN) and (CtDKind[CxtDedParam[i]] = cdkTValueParm) and
+         (CtDType[CxtDedParam[i]] >= 0) and (CtTKind[CtUnqual(CtDType[CxtDedParam[i]])] = ctkAuto) then
+        CxtDedType[i] := CxtAutoArgType(CtListAt(explicitTArgs, i));
     end
     { a template for a template template parameter (f<std::less> (a, b)),
       kept as CxtDedResult reads it }
@@ -2737,6 +2757,7 @@ begin
         CxtWhy := CtDName[CxtDedEnt[i]] + ' does not have the type of ' + CtDName[p];
         Result := -1; Exit;
       end;
+      if (pl >= 0) and (CtTKind[CtUnqual(pl)] = ctkAuto) and (CxtDedType[i] >= 0) then pl := CxtDedType[i];
       CtListSet(Result, i, CtArg(2, pl, -1, CxtDedEnt[i], CxtDedVal[i]));
     end else if (CtDKind[p] = cdkTTmplParm) and CxtDedHasVal[i] and (CxtDedEnt[i] >= 0) then
       { given explicitly, or deduced from a template-id argument }
@@ -3006,7 +3027,15 @@ begin
     case CtAKind[a] of
       1: Result := Result + CtIntS(CtAType[a]);
       2: if CxtIsEntityArg(a) then Result := Result + 'e' + CtIntS(CtADecl[a])
-         else Result := Result + CtIntS(CtAVal[a]);
+         else begin
+           Result := Result + CtIntS(CtAVal[a]);
+           { a value of a type other than int keys with it: `template <auto
+             A>` given (uint8_t) 1 and 1 are two instances (Lh1E, Li1E),
+             and the second took the first }
+           if (CtAType[a] >= 0) and (CtUnqual(CtAType[a]) <> CtTBuiltin[ctbInt]) and
+              (CtTKind[CtUnqual(CtAType[a])] <> ctkAuto) then
+             Result := Result + 't' + CtIntS(CtUnqual(CtAType[a]));
+         end;
       3: Result := Result + CtIntS(CtADecl[a]);
       4: Result := Result + '(' + CxtArgsKey(CtAType[a]) + ')';
     end;
