@@ -1750,6 +1750,12 @@ begin
      (CtDType[d] < 0) or ((CtTCv[CtDType[d]] and CtCvConst) = 0) then Exit;
   u := CtUnqual(CtDType[d]);
   if not ((CtTKind[u] = ctkBuiltin) or (CtTKind[u] = ctkEnum)) or not CxeIntInfo(u, bits, sg) then Exit;
+  { defined in this unit (`const char Proxy::ID = 0;`): the object is
+    emitted, so its address is its own, as in any unit that only declares
+    it. llvm RTTIExtends' `&ThisT::ID` was a temporary's address in
+    VirtualFileSystem.cpp and the symbol's in the tests, so isa<> never
+    matched (VirtualFileSystemTest.Visit) }
+  if (CtDFlags[d] and cdfDefined) <> 0 then Exit;
   Result := CxgConstValue(n, s);
 end;
 
