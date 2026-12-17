@@ -781,6 +781,8 @@ end;
 function CxiNode(n: Integer): Integer; forward;
 function CxiScope(s: Integer): Integer; forward;
 
+function CxiNodeFresh(n: Integer): Integer; forward;
+
 function CxtArrayBound(t: Integer): Integer;
 var a, e: Integer;
 begin
@@ -794,7 +796,13 @@ begin
       std::list<access_record>::iterator inside access_record): the bound
       substituted, for sema to evaluate once rec is complete. The
       pattern's own expression named _Tp, and the node was 0 bytes }
-    e := CxiNode(-2 - Result);
+    { outside a body being cloned, the clone maps are whatever the last
+      clone left: a member's bound (char buffer[std::max ({sizeof (Ts)
+      ...})]) of U<char, Big> and of U<short> was one node, and both
+      instances, and llvm json::Value's storage, took the size of
+      whichever was evaluated with the arguments bound last }
+    if CxiInBody = 0 then e := CxiNodeFresh(-2 - Result)
+    else e := CxiNode(-2 - Result);
     if e >= 0 then Result := -2 - e;
   end;
 end;
@@ -1467,7 +1475,13 @@ begin
       { `(K + I)...`: the pattern folded once per element of the pack it
         names (googletest's DoubleSequence, IndexSequence<I...,
         (sizeofT + I)...>) }
-      if (CtNKind[e] = cnkPackExpand) and (CtNA[e] >= 0) and (CtNKind[CtNA[e]] <> cnkName) then begin
+      { (and `Ms::Tag...`, a member of each element of a type pack: a
+        qualified name the `Ns...` case above does not take. Left
+        unexpanded, llvm PointerSumTypeHelper's Min<MemberTs::Tag...> took
+        the primary template, which asked for Min<> again and again
+        until the compiler's stack ran out) }
+      if (CtNKind[e] = cnkPackExpand) and (CtNA[e] >= 0) and
+         ((CtNKind[CtNA[e]] <> cnkName) or (CtNQual[CtNA[e]] <> -1)) then begin
         cnt := CxiNodePackLen(CtNA[e]);
         if cnt >= 0 then begin
           saved := CxtPackIdx;
@@ -4922,6 +4936,16 @@ end;
   calls are not resolved yet, and the evaluator would take the first
   overload of the name (vector's `if constexpr (_S_use_relocate ())`
   took the wrong branch and push_back lost an element) }
+{ n cloned with clone maps of its own (none shared with a body clone) }
+function CxiNodeFresh(n: Integer): Integer;
+var sNode, sScope, sDecl: TCxtIntArr;
+begin
+  sNode := CxiNodeMap; sScope := CxiScopeMap; sDecl := CxiDeclMap;
+  CxiNodeMap := nil; CxiScopeMap := nil; CxiDeclMap := nil;
+  Result := CxiNode(n);
+  CxiNodeMap := sNode; CxiScopeMap := sScope; CxiDeclMap := sDecl;
+end;
+
 function CxiHasCall(n, depth: Integer): Boolean;
 var k: Integer;
 begin
