@@ -1033,6 +1033,54 @@ begin
   end;
 end;
 
+{ a member of a class template's pattern named from inside an instance's
+  member (the evaluation scope's chain reaches an instance of that
+  pattern): the instance's own member of the name. A member function
+  template's instance body names `may_overflow<N> ()` as the pattern's
+  template, whose specialization knows no class arguments: nlohmann's
+  binary_reader<...>::parse_ubjson_typed_run<N> folded nothing from
+  may_overflow_number_float<N> () (numeric_limits<number_float_t>) }
+function CxeScopeInstanceMember(d: Integer): Integer;
+var own, s, inst, pat, r, k: Integer;
+begin
+  Result := d;
+  if (d < 0) or (CtDScope[d] < 0) or (CtSKind[CtDScope[d]] <> cskClass) then Exit;
+  own := CtSOwner[CtDScope[d]];
+  if (own < 0) or ((CtDFlags[own] and cdfInstantiated) <> 0) then Exit;
+  { the class's parameters bound (an instance's member template body being
+    instantiated): the instance they name }
+  if CxtCtxN > 0 then
+  begin
+    inst := CxtBoundInstance(own);
+    if (inst >= 0) and (inst <> own) and (CtDInner[inst] >= 0) and (CtDInner[inst] <> CtDScope[d]) then
+    begin
+      r := CtLookupHere(CtDInner[inst], CtDName[d]);
+      if (r >= 0) and (CtDKind[r] = CtDKind[d]) then Result := r;
+    end;
+    Exit;
+  end;
+  s := CxeScope; k := 0;
+  while (s >= 0) and (k < 64) do
+  begin
+    if (CtSKind[s] = cskClass) and (CtSOwner[s] >= 0) then
+    begin
+      inst := CtSOwner[s];
+      if ((CtDFlags[inst] and cdfInstantiated) <> 0) and (CtDPattern[inst] >= 0) then
+      begin
+        pat := CtDPattern[inst];
+        if CtDKind[pat] = cdkTemplate then pat := CtDPattern[pat];
+        if (pat = own) and (CtDInner[inst] >= 0) and (CtDInner[inst] <> CtDScope[d]) then
+        begin
+          r := CtLookupHere(CtDInner[inst], CtDName[d]);
+          if (r >= 0) and (CtDKind[r] = CtDKind[d]) then Result := r;
+          Exit;
+        end;
+      end;
+    end;
+    s := CtSParent[s]; Inc(k);
+  end;
+end;
+
 function CxeCallee(n: Integer): Integer;
 var c, d, targs, s: Integer;
 begin
@@ -1053,6 +1101,7 @@ begin
   end;
   if d < 0 then Exit;
   d := CxeCloningMember(d);
+  if CtDKind[d] = cdkTemplate then d := CxeScopeInstanceMember(d);
   if CtDKind[d] = cdkTemplate then begin
     if CtNTArgs[c] < 0 then begin
       d := CxeDeducedCallee(n, d);
@@ -1559,12 +1608,64 @@ begin
   Result := (t >= 0) and (CtTKind[t] = ctkBuiltin) and ((CtTB[t] = ctbFloat) or not CtIsFloating(t));
 end;
 
+function CxeEvalF(n: Integer; var d: Double): Boolean; forward;
+
+{ a floating value returned by a call: a constexpr function of no
+  arguments whose body is one return statement (numeric_limits<float>::
+  max (), `return __FLT_MAX__;`). nlohmann's binary_reader
+  may_overflow_number_float<NumberType> () compares two such maxima as
+  long double; it folded to nothing, and set_chars_read
+  (pos, integral_constant<bool, may_overflow_number_float<N> ()>{}) had
+  no viable overload (unit-allocator). -1 when not that shape }
+function CxeEvalFCall(n: Integer; var d: Double): Integer;
+var f, b, r, sc, c: Integer;
+begin
+  Result := -1;
+  if CtNKid[n] >= 0 then Exit;
+  f := CtNDecl[n];
+  if f < 0 then begin
+    { a parenthesized callee, `(std::numeric_limits<T>::max) ()` (the
+      Windows max macro guard): the name inside }
+    c := CtNA[n];
+    while (c >= 0) and (CtNKind[c] = cnkComma) and (CtNA[c] < 0) and (CtNB[c] >= 0) do c := CtNB[c];
+    if (c >= 0) and (CtNKind[c] = cnkName) and (CtNDecl[c] >= 0) and (CtDKind[CtNDecl[c]] = cdkFunc) then f := CtNDecl[c]
+    else if (c >= 0) and (c <> CtNA[n]) then begin
+      r := CtNA[n];
+      CtNA[n] := c;
+      f := CxeCallee(n);
+      CtNA[n] := r;
+    end else f := CxeCallee(n);
+  end;
+  if (f < 0) or (CtDKind[f] <> cdkFunc) then Exit;
+  if (CtDBody[f] < 0) and (CtDPattern[f] >= 0) then CxtInstantiateFunc(f);
+  if ((CtDFlags[f] and cdfConstexpr) = 0) or (CtDBody[f] < 0) then Exit;
+  if (CtDType[f] < 0) or (CtTKind[CtDType[f]] <> ctkFunc) or not CtIsFloating(CtUnqual(CtNonRef(CtTSub[CtDType[f]]))) then Exit;
+  b := CtDBody[f];
+  if (CtNKind[b] <> cnkCompound) or (CtNKid[b] < 0) or (CtNNext[CtNKid[b]] >= 0) then Exit;
+  r := CtNKid[b];
+  if (CtNKind[r] <> cnkReturn) or (CtNA[r] < 0) then Exit;
+  if Assigned(CxeAnalyseHook) then CxeAnalyseHook(f);
+  if CxeDepth >= CxeMaxDepth then Exit;
+  sc := CxeScope;
+  if CtDInner[f] >= 0 then CxeScope := CtDInner[f];
+  Inc(CxeDepth);
+  if CxeEvalF(CtNA[r], d) then Result := 1 else Result := 0;
+  Dec(CxeDepth);
+  CxeScope := sc;
+  if (Result = 1) and (CtTB[CtUnqual(CtNonRef(CtTSub[CtDType[f]]))] = ctbFloat) then d := Single(d);
+end;
+
 function CxeEvalF(n: Integer; var d: Double): Boolean;
 var a: Int64; t, k: Integer; d2: Double; op, fs: AnsiString;
 begin
   Result := False;
   if n < 0 then begin Result := CxeFail('no expression'); Exit; end;
   case CtNKind[n] of
+    cnkCall:
+      begin
+        k := CxeEvalFCall(n, d);
+        if k >= 0 then begin Result := k = 1; Exit; end;
+      end;
     cnkFloatLit:
       begin
         { from the spelling (CtNFVal is not filled in): digit separators
