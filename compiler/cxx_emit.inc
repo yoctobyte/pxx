@@ -2357,6 +2357,10 @@ begin
                 '((unsigned long *)' + p + ')[-1] = ' + q + ', '
     else
       Result := Result + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')_Znam(' + sz + '), ';
+    { new T[n] () of a class whose default constructor is not
+      user-provided: zeroed first, as T () is }
+    if ((CtNIVal[n] and 3) <> 0) and CxgValueInitZeroes(cls) then
+      Result := Result + '__builtin_memset(' + p + ', 0, ' + sz + '), ';
     if CxgNeedsCtor(cls, 0) then Result := Result + CxgArrCtor(cls) + '(' + p + ', 0, ' + q + '), ';
     Result := Result + p + ')';
     Exit;
@@ -2364,12 +2368,31 @@ begin
   if CtNA[n] >= 0 then
   begin
     sz := '(sizeof(' + CxgDeclarator(elem, '') + ') * (' + CxgExpr(CtNA[n]) + '))';
+    { new T[n] () / new T[n] {} value-initializes every element: zeroed.
+      LLVM's APInt getClearedMemory is `new uint64_t[numWords] ()`, and a
+      65-bit APInt read its second word from whatever the heap held
+      (APIntTest: 37 failures) }
+    if (CtNIVal[n] and 3) <> 0 then
+    begin
+      q := CxgNewTemp(CtTyBuiltin(ctbULong));
+      p := CxgNewTemp(CtNType[n]);
+      Result := '(' + q + ' = ' + sz + ', ' + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')_Znam(' + q + '), ' +
+                '__builtin_memset(' + p + ', 0, ' + q + '), ' + p + ')';
+      Exit;
+    end;
     Result := '((' + CxgDeclarator(CtNType[n], '') + ')_Znam(' + sz + '))';
     Exit;
   end;
   if CtTKind[t] = ctkArray then
   begin
     sz := '(sizeof(' + CxgDeclarator(t, '') + '))';
+    if (CtNIVal[n] and 3) <> 0 then
+    begin
+      p := CxgNewTemp(CtNType[n]);
+      Result := '(' + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')_Znam(' + sz + '), ' +
+                '__builtin_memset(' + p + ', 0, ' + sz + '), ' + p + ')';
+      Exit;
+    end;
     Result := '((' + CxgDeclarator(CtNType[n], '') + ')_Znam(' + sz + '))';
     Exit;
   end;
