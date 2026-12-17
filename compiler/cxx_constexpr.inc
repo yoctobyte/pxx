@@ -316,6 +316,25 @@ end;
 var
   CxeScope: Integer = -1;   { where an unbound name in a pattern's initializer is looked up }
 
+{ name looked up from scope outwards, a class scope's bases searched too }
+function CxeLookupWithBases(scope: Integer; const name: AnsiString): Integer;
+var s: Integer;
+begin
+  Result := -1;
+  s := scope;
+  while s >= 0 do
+  begin
+    Result := CtLookupHere(s, name);
+    if Result >= 0 then Exit;
+    if (CtSKind[s] = cskClass) and (CtSOwner[s] >= 0) then
+    begin
+      Result := CxtMemberDecl(CtSOwner[s], name);
+      if Result >= 0 then Exit;
+    end;
+    s := CtSParent[s];
+  end;
+end;
+
 function CxeTemplateName(n: Integer): Integer;
 var p, c: Integer;
 begin
@@ -341,6 +360,12 @@ begin
       tests) }
     if (Result < 0) and (CtNScope[n] >= 0) then Result := CtLookup(CtNScope[n], CtNStr[n]);
     if (Result < 0) and (CxtArgNodeScope >= 0) then Result := CtLookup(CxtArgNodeScope, CtNStr[n]);
+    { a member of a base class of an enclosing class: llvm
+      PointerSumTypeTest's TEST_F bodies (classes derived from the fixture)
+      name the fixture's enumerators, `a.is<Int1> ()`. Not found, every
+      is<N> folded N to 0 and was is<Float> }
+    if (Result < 0) and (CtNScope[n] >= 0) then Result := CxeLookupWithBases(CtNScope[n], CtNStr[n]);
+    if (Result < 0) and (CxtArgNodeScope >= 0) then Result := CxeLookupWithBases(CxtArgNodeScope, CtNStr[n]);
     Exit;
   end;
   c := -1;
