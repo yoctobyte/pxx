@@ -1051,8 +1051,31 @@ var
 
 function CxeObjectInit(e: Integer; ptr: Boolean): Integer; forward;
 
+{ the length of the bound pack a pack expansion's pattern e names (the
+  first name in it that is one), or -1 }
+function CxePackLenIn(e, depth: Integer): Integer;
+var k: Integer;
+begin
+  Result := -1;
+  if (e < 0) or (depth > 64) then Exit;
+  if CtNKind[e] = cnkName then begin
+    Result := CxtPackLenNamed(CtNStr[e]);
+    if Result >= 0 then Exit;
+  end;
+  Result := CxePackLenIn(CtNA[e], depth + 1);
+  if Result >= 0 then Exit;
+  Result := CxePackLenIn(CtNB[e], depth + 1);
+  if Result >= 0 then Exit;
+  k := CtNKid[e];
+  while k >= 0 do begin
+    Result := CxePackLenIn(k, depth + 1);
+    if Result >= 0 then Exit;
+    k := CtNNext[k];
+  end;
+end;
+
 function CxeCall(n: Integer; var v: Int64): Boolean;
-var f, base, m, a, k, r, sc, sThis, newThis: Integer; args: array of Int64; ret: Int64; opaque: array of Boolean; opaque0: Boolean;
+var f, base, m, a, k, r, sc, sThis, newThis, cnt, j, savedIdx: Integer; args: array of Int64; ret: Int64; opaque: array of Boolean; opaque0: Boolean;
 begin
   Result := False;
   f := CtNDecl[n];
@@ -1101,6 +1124,31 @@ begin
   SetLength(opaque, k + 1);
   a := CtNKid[n]; k := 0;
   while a >= 0 do begin
+    { an argument pack expansion (`total<Us...> (Counts...)` in a class
+      template instance's enumerator, evaluated from the pattern under
+      the instance's arguments): one argument per element of the pack.
+      llvm TrailingObjects' FixedSizeStorage<...>::with_counts<N...>::Size
+      folded no value, and `char buffer[Size]` had no constant bound
+      (TrailingObjectsTest) }
+    if (CtNKind[a] = cnkPackExpand) and (CtNA[a] >= 0) then begin
+      cnt := CxePackLenIn(CtNA[a], 0);
+      if cnt < 0 then begin Result := CxeFail('a pack expansion of no bound pack'); Exit; end;
+      SetLength(args, Length(args) + cnt);
+      SetLength(opaque, Length(opaque) + cnt);
+      savedIdx := CxtPackIdx;
+      for j := 0 to cnt - 1 do begin
+        CxtPackIdx := j;
+        opaque[k] := False;
+        Inc(CxeStrOk);
+        r := Ord(CxeEval(CtNA[a], args[k]));
+        Dec(CxeStrOk);
+        if r = 0 then begin CxtPackIdx := savedIdx; Exit; end;
+        k := k + 1;
+      end;
+      CxtPackIdx := savedIdx;
+      a := CtNNext[a];
+      Continue;
+    end;
     opaque[k] := False;
     { an empty class argument (a tag: __call_is_nt's __invoke_other{})
       has no value to compute; only its type chose the overload }
