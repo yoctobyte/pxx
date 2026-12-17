@@ -96,6 +96,15 @@ function CxgConstructInto(n: Integer; const addr: AnsiString): AnsiString; forwa
   smaller than g++ lays it out (llvm AlignedCharArrayUnion's
   `char buffer[std::max ({sizeof (T)...})]` made SmallDenseMap 8 bytes,
   not 40; its inline buckets overwrote what followed) }
+{ an array bound the parser left as an expression, folded at emission }
+function CxgFoldBound(e: Integer; var v: Int64): Boolean;
+var why: AnsiString;
+begin
+  why := CxeWhy;
+  Result := (e >= 0) and CxeEval(e, v) and (v >= 0);
+  CxeWhy := why;
+end;
+
 procedure CxgCheckFieldBound(d: Integer);
 var t, k, e: Integer; v: Int64;
 begin
@@ -339,7 +348,7 @@ begin
 end;
 
 function CxgDeclarator(t: Integer; const inner: AnsiString): AnsiString;
-var s, p: AnsiString; i, l: Integer;
+var s, p: AnsiString; i, l: Integer; bv: Int64;
 begin
   if t < 0 then begin Result := 'int ' + inner; Exit; end;
   case CtTKind[t] of
@@ -391,7 +400,12 @@ begin
         { a bound that does not fold is a GNU variable-length array
           (`char w[n]` in a function): C keeps it, with its runtime sizeof.
           Written as `[]`, w had no storage and sizeof (w) was 1 }
+        { a bound that folds now (its types complete) is its value: llvm
+          AlignedCharArrayUnion's member `char buffer[std::max ({sizeof
+          (T)...})]` passed CxgCheckFieldBound, then was written as the
+          call, which C does not allow in a struct (ScopedPrinterTest) }
         if CtTN[t] >= 0 then s := '[' + CtIntS(CtTN[t]) + ']'
+        else if (CtTN[t] < -1) and CxgFoldBound(Integer(-2 - CtTN[t]), bv) then s := '[' + CtIntS(bv) + ']'
         else if (CtTN[t] < -1) and (CtNType[-2 - CtTN[t]] >= 0) then s := '[' + CxgExpr(-2 - CtTN[t]) + ']'
         else s := '[]';
         Result := CxgDeclarator(CtTSub[t], inner + s);
