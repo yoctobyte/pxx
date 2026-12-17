@@ -2860,9 +2860,16 @@ begin
 end;
 
 { convert the kids of call n (from index first) to the chosen function's parameters }
+var
+  { the call node CxsResolveOrDie last resolved, and CxoResolveSerial
+    right after: CxsCallArgs's conversions are that resolution's only
+    while no other ran }
+  CxsResolvedFor: Integer = -1;
+  CxsResolvedSerial: Integer = -1;
+
 procedure CxsCallArgs(n, f, first: Integer);
-var params, k, i, np, have: Integer; variadic: Boolean; t: Integer;
-    kinds, decls: array of Integer;
+var params, k, i, np, have, na: Integer; variadic, stale: Boolean; t: Integer;
+    kinds, decls: array of Integer; tmp: TCxoIcs;
 begin
   { the conversions of the chosen candidate, copied: converting one
     argument can analyse the default arguments of a converting
@@ -2875,6 +2882,32 @@ begin
   params := CxoParams(f);
   np := CtListLen(params);
   variadic := (CtTFlags[CtDType[f]] and ctfVariadic) <> 0;
+  { between the resolution and here, the callee's return type or its use
+    can instantiate code that resolves calls of its own, overwriting the
+    conversions: llvm DirectedGraphTest's scc_begin (G) found them empty
+    and read past them (a compiler segfault), and with another call's
+    left there it would convert by that call's. Then each argument's
+    conversion again, from its parameter }
+  na := CtKidCount(n);
+  stale := (Length(kinds) < na) or ((CxsResolvedFor = n) and (CxsResolvedSerial <> CxoResolveSerial));
+  if stale then
+  begin
+    SetLength(kinds, na + 1); SetLength(decls, na + 1);
+    k := CtNKid[n]; i := 0;
+    while k >= 0 do
+    begin
+      kinds[i] := cxcStandard; decls[i] := -1;
+      if (i >= first) and (i - first < np) then
+      begin
+        CxoIcsClear(tmp);
+        CxoIcs(CxoElemType(k), CtNCat[k], k, CtListAt(params, i - first), True, tmp);
+        kinds[i] := tmp.Kind;
+        if (tmp.Kind = cxcStandard) and (tmp.Rank = cxrExact) and not tmp.RefBind then kinds[i] := cxcIdentity;
+        decls[i] := tmp.UserDecl;
+      end;
+      Inc(i); k := CtNNext[k];
+    end;
+  end;
   i := 0;
   have := 0;
   k := CtNKid[n];
@@ -2909,6 +2942,7 @@ begin
     (std::variant's copy assignment through __do_visit) }
   targs := CxsResolveArgTypes(targs);
   Result := CxoResolve(cands, args, obj, targs, CxsScope);
+  CxsResolvedFor := n; CxsResolvedSerial := CxoResolveSerial;
   if Result < 0 then begin CxsError(n, CxoWhy + ' for a call to `' + what + '`'); Exit; end;
   { [dcl.fct.def.delete]/2: selecting a deleted function is ill-formed (in
     a SFINAE probe, a substitution failure) }

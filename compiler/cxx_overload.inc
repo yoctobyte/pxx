@@ -1613,9 +1613,15 @@ function CxoResolve0(cands, args, objNode, explicitTArgs, scope: Integer): Integ
   instantiate a body whose analysis resolves another call; that inner
   resolution must not resize or overwrite this one's table (std::string's
   _M_construct crashed the compiler, a range check in CxoRow) }
+var
+  { counts overload resolutions: a caller that keeps the conversions of
+    its own (CxoConvKind, CxoConvDecl) can tell another ran since }
+  CxoResolveSerial: Integer = 0;
+
 function CxoResolve(cands, args, objNode, explicitTArgs, scope: Integer): Integer;
 var sIcs: array of TCxoIcs; sN, sW, i, n: Integer;
 begin
+  Inc(CxoResolveSerial);
   n := Length(CxoCandIcs);
   SetLength(sIcs, n);
   for i := 0 to n - 1 do sIcs[i] := CxoCandIcs[i];
