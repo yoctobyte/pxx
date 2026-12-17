@@ -3111,6 +3111,14 @@ begin
       e := CtListAt(base, i);
       if (CxsMemberScopeClass(e) >= 0) or (CtDScope[e] < 0) or
          ((CtSKind[CtDScope[e]] <> cskNamespace) and (CtSKind[CtDScope[e]] <> cskTemplate)) then Exit;
+      { a class template instance's hidden friend is invisible to ordinary
+        lookup ([namespace.memdef]/3); only its own class brings it back
+        (AddClassNs). basic_json's less_general calls operator< (lhs_type,
+        rhs_type) on two value_t: its friend operator< templates took the
+        enums through the converting constructor, detail::operator<
+        (value_t, value_t) was never added (nothing counted as found), and
+        every json `a < b` was ambiguous }
+      if CxtFriendCopyClass(e) >= 0 then begin Inc(added); Continue; end;
       Add(e, False);
     end;
   end;
@@ -3309,7 +3317,11 @@ begin
   { an ADL-only name may carry explicit template arguments: a tuple-like
     structured binding's get<i> (e) }
   if (CtNKind[callee] = cnkName) and (CtNQual[callee] < 0) and (CtNType2[callee] < 0) and
-     ((CtNTArgs[callee] < 0) or (CtNIVal[callee] = 3)) and (Copy(CtNStr[callee], 1, 8) <> 'operator') then
+     ((CtNTArgs[callee] < 0) or (CtNIVal[callee] = 3)) then
+  { (an operator function named in call syntax, `operator< (a, b)`, is an
+    unqualified call like any other, ADL included [basic.lookup.argdep]/1;
+    nlohmann's less_general relies on it for detail::operator< (value_t,
+    value_t)) }
   begin
     if CtNIVal[callee] = 3 then
       cands := CxsAdlCands(CtNStr[callee], args, -1)   { a range-for's begin/end }
