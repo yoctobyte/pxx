@@ -2228,6 +2228,12 @@ begin
             end else c := -1;
           end;
           if (sv < 0) or (CtDType[sv] < 0) then begin
+            { F neither a class nor an enumeration has no members at all:
+              fmt's locale_ref (const Locale &) with FMT_ENABLE_IF (sizeof
+              (Locale::collate) != 0) stayed a converting constructor from
+              const char[2] and int (format-test: isalpha "was not
+              declared" in its body) }
+            if (c < 0) and (CxtSubstType(CtNType2[r]) >= 0) and not CxtDependent(CxtSubstType(CtNType2[r])) then c := 0;
             if (c >= 0) and CxeCtxArgsKnown then CxtSizeofIllFormed := True;
             Result := CxeFail('sizeof of an ill-formed expression'); Exit;
           end;
