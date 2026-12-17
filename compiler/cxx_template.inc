@@ -3168,6 +3168,76 @@ begin
   end;
 end;
 
+function CxtIsAliasSpec(t: Integer): Boolean;
+begin
+  Result := (t >= 0) and (CtTKind[CtUnqual(t)] = ctkSpecial) and (CtTDecl[CtUnqual(t)] >= 0) and
+            (CxtAliasOf(CtTDecl[CtUnqual(t)]) >= 0);
+end;
+
+{ does type t hold an alias template's specialization below its top
+  (a parameter or return type, a pointee, an argument)? }
+function CxtNestsAliasSpec(t, depth: Integer): Boolean;
+var i, u: Integer;
+begin
+  Result := False;
+  if (t < 0) or (depth > 12) then Exit;
+  u := CtUnqual(t);
+  case CtTKind[u] of
+    ctkPtr, ctkLRef, ctkRRef, ctkArray:
+      Result := CxtIsAliasSpec(CtTSub[u]) or CxtNestsAliasSpec(CtTSub[u], depth + 1);
+    ctkFunc: begin
+      if CxtIsAliasSpec(CtTSub[u]) or CxtNestsAliasSpec(CtTSub[u], depth + 1) then begin Result := True; Exit; end;
+      for i := 0 to CtListLen(CtTList[u]) - 1 do
+        if CxtIsAliasSpec(CtListAt(CtTList[u], i)) or CxtNestsAliasSpec(CtListAt(CtTList[u], i), depth + 1) then
+        begin Result := True; Exit; end;
+    end;
+  end;
+end;
+
+{ t with the alias specializations nested in it replaced by the types
+  they name (CxtNestsAliasSpec's places), so one compound type written
+  through an alias and without it is one type id }
+function CxtDeAlias(t, depth: Integer): Integer;
+var u, s1, l, i, e, f: Integer; changed, failed: Boolean;
+begin
+  Result := t;
+  if (t < 0) or (depth > 12) then Exit;
+  u := CtUnqual(t);
+  case CtTKind[u] of
+    ctkSpecial:
+      if CxtIsAliasSpec(u) and not CxtDependent(u) then begin
+        failed := CxtSubstFailed;
+        s1 := CxtSubstType(u);
+        if CxtSubstFailed and not failed then s1 := u;
+        CxtSubstFailed := failed;
+        if s1 <> u then Result := CtTyCv(CxtDeAlias(s1, depth + 1), CtTCv[t]);
+      end;
+    ctkPtr, ctkLRef, ctkRRef, ctkArray: begin
+      s1 := CxtDeAlias(CtTSub[u], depth + 1);
+      if s1 <> CtTSub[u] then
+        Result := CtTyCv(CtTIntern(CtTKind[u], CtTB[u], CtTCv[u], s1, CtTSub2[u], CtTList[u], CtTRefQ[u],
+                                   CtTFlags[u], CtTDecl[u], CtTN[u], CtTName[u]), CtTCv[t]);
+    end;
+    ctkFunc: begin
+      s1 := CxtDeAlias(CtTSub[u], depth + 1);
+      changed := s1 <> CtTSub[u];
+      l := CtTList[u];
+      if l >= 0 then begin
+        f := CtList(CtListLen(l));
+        for i := 0 to CtListLen(l) - 1 do begin
+          e := CxtDeAlias(CtListAt(l, i), depth + 1);
+          if e <> CtListAt(l, i) then changed := True;
+          CtListSet(f, i, e);
+        end;
+        if changed then l := f;
+      end;
+      if changed then
+        Result := CtTyCv(CtTIntern(ctkFunc, CtTB[u], CtTCv[u], s1, CtTSub2[u], l, CtTRefQ[u],
+                                   CtTFlags[u], CtTDecl[u], CtTN[u], CtTName[u]), CtTCv[t]);
+    end;
+  end;
+end;
+
 function CxtCompleteArgs(tmpl, targs: Integer): Integer;
 var params, n, i, a, p, t: Integer; items: array of Integer; failed0: Boolean;
 begin
@@ -3227,7 +3297,15 @@ begin
       end;
     end;
     { an alias template's specialization is the type it names:
-      S<__umap_traits<false>> is S<_Hashtable_traits<false, false, true>> }
+      S<__umap_traits<false>> is S<_Hashtable_traits<false, false, true>>.
+      Inside a compound type too: googletest's signatures are spelled
+      identity_t<int> () (MOCK_METHOD's GMOCK_INTERNAL_SIGNATURE), and
+      MockSpec<identity_t<int> ()> written twice made two instances, the
+      returned one with no constructor of the other's: "no viable function
+      for a call to MockSpec" at every MOCK_METHOD (fmt's core-test) }
+    if (a >= 0) and (CtAKind[a] = 1) and (CtAType[a] >= 0) and CxtNestsAliasSpec(CtAType[a], 0) and
+       not CxtDependent(CtAType[a]) then
+      a := CtArg(1, CxtDeAlias(CtAType[a], 0), CtANode[a], CtADecl[a], CtAVal[a]);
     if (a >= 0) and (CtAKind[a] = 1) and (CtAType[a] >= 0) and
        (CtTKind[CtUnqual(CtAType[a])] = ctkSpecial) and
        (CxtAliasOf(CtTDecl[CtUnqual(CtAType[a])]) >= 0) and not CxtDependent(CtAType[a]) then
