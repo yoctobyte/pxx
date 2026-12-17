@@ -607,6 +607,35 @@ begin
   Result := CpNestedInPattern(d);
 end;
 
+{ a member alias template's pattern naming its enclosing template (the
+  injected class name, or a parameter that is not the alias's own):
+  `template <class C> using vbw = wr<bj, C>;` in bj<K> }
+var CxtAliasOuterOff: Integer = 0;
+
+function CxtAliasNamesOuter(ty, own, depth: Integer): Boolean;
+var i, a: Integer;
+begin
+  Result := False;
+  if (ty < 0) or (depth > 16) then Exit;
+  case CtTKind[ty] of
+    ctkTParam: Result := (CtTDecl[ty] >= 0) and (CtDScope[CtTDecl[ty]] <> own);
+    ctkPtr, ctkLRef, ctkRRef, ctkArray, ctkPack: Result := CxtAliasNamesOuter(CtTSub[ty], own, depth + 1);
+    ctkMemPtr: Result := CxtAliasNamesOuter(CtTSub[ty], own, depth + 1) or CxtAliasNamesOuter(CtTSub2[ty], own, depth + 1);
+    ctkFunc: begin
+      Result := CxtAliasNamesOuter(CtTSub[ty], own, depth + 1);
+      for i := 0 to CtListLen(CtTList[ty]) - 1 do
+        if not Result then Result := CxtAliasNamesOuter(CtListAt(CtTList[ty], i), own, depth + 1);
+    end;
+    ctkSpecial: begin
+      if CtTList[ty] < 0 then begin Result := True; Exit; end;
+      for i := 0 to CtListLen(CtTList[ty]) - 1 do begin
+        a := CtListAt(CtTList[ty], i);
+        if (CtAKind[a] = 1) and CxtAliasNamesOuter(CtAType[a], own, depth + 1) then begin Result := True; Exit; end;
+      end;
+    end;
+  end;
+end;
+
 function CxtDependent(t: Integer): Boolean;
 var i, a: Integer;
 begin
@@ -632,6 +661,17 @@ begin
         _ImplicitCtor<...> constraints) }
       if (CtTDecl[t] >= 0) and (CtDKind[CtTDecl[t]] = cdkTemplate) and (CxtAliasOf(CtTDecl[t]) < 0) and
          CxtNestedInPattern(CtTDecl[t]) then begin
+        Result := True; Exit;
+      end;
+      { a member alias template whose pattern names the enclosing template
+        is a member of the current instantiation too: left as written, the
+        instance's member function `g (vbw<char> *)` kept the pattern's
+        type, resolved once for whichever instance came first (nlohmann's
+        to_binary_vector lambda `vector_binary_writer<uint8_t> &` in a
+        with_array_t<std::deque> json had no viable call) }
+      if (CxtAliasOuterOff = 0) and (CtTDecl[t] >= 0) and (CtDKind[CtTDecl[t]] = cdkTemplate) and (CxtAliasOf(CtTDecl[t]) >= 0) and
+         CxtNestedInPattern(CtTDecl[t]) and
+         CxtAliasNamesOuter(CtDType[CxtAliasOf(CtTDecl[t])], CtDInner[CtTDecl[t]], 0) then begin
         Result := True; Exit;
       end;
       for i := 0 to CtListLen(CtTList[t]) - 1 do begin
@@ -1084,7 +1124,12 @@ begin
       so a partial specialization's void_t<...> still SFINAEs }
     if (CxtOrdering > 0) and not CxtDependent(CtDType[CxtAliasOf(CtTDecl[t])]) then begin
       Result := CtTyCv(CtDType[CxtAliasOf(CtTDecl[t])], CtTCv[t]); Exit; end;
-    if CxtArgsDependent(r) or CxtDependent(CtTySpecial(CtTDecl[t], r)) then begin Result := CtTyCv(CtTySpecial(CtTDecl[t], r), CtTCv[t]); Exit; end;
+    { (dependent as written, not as a member of the current instantiation:
+      that is what is substituted here) }
+    CxtAliasOuterOff := CxtAliasOuterOff + 1;
+    e := Ord(CxtArgsDependent(r) or CxtDependent(CtTySpecial(CtTDecl[t], r)));
+    CxtAliasOuterOff := CxtAliasOuterOff - 1;
+    if e <> 0 then begin Result := CtTyCv(CtTySpecial(CtTDecl[t], r), CtTCv[t]); Exit; end;
     { defaulted alias parameters: substituted in order, and SFINAE when one
       fails (libstdc++'s __rvalue_stream_insertion_t) }
     a := CxtPushEnclosing(CtDScope[CtTDecl[t]]);
