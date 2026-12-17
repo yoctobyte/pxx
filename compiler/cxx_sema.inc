@@ -1202,6 +1202,35 @@ begin
   Result := (d >= 0) and ((CtDKind[d] = cdkFunc) or (CxsTmplFunc(d) >= 0));
 end;
 
+{ the target t of class-scope using-declaration e, moved from a class
+  template's pattern to the instance among e's class's bases: `using
+  TrailingObjects::getTrailingObjects;` names the base through its
+  injected class name, which resolved to the primary template, so the
+  overloads were the pattern's dependent ones and llvm
+  TrailingObjectsTest's `getTrailingObjects ()` had no viable function }
+function CxsUsingInstTarget(e, t: Integer): Integer;
+var cls, pat, bl, i, b: Integer;
+begin
+  Result := t;
+  if (t < 0) or (CtDScope[e] < 0) or (CtDScope[t] < 0) then Exit;
+  if (CtSKind[CtDScope[e]] <> cskClass) or (CtSKind[CtDScope[t]] <> cskClass) then Exit;
+  cls := CtSOwner[CtDScope[e]];
+  pat := CtSOwner[CtDScope[t]];
+  if (cls < 0) or (pat < 0) or (cls = pat) then Exit;
+  bl := CtDBases[cls];
+  for i := 0 to CtListLen(bl) - 1 do
+  begin
+    b := CtUnqual(CtBType[CtListAt(bl, i)]);
+    if (b < 0) or not CxsIsClassT(b) then Continue;
+    b := CtTDecl[b];
+    if (b = pat) or not CxtIsInstanceOf(b, pat) then Continue;
+    CxsPrepClass(b);
+    b := CxtMemberDecl(b, CtDName[e]);
+    if b >= 0 then Result := b;
+    Exit;
+  end;
+end;
+
 { every function or function template named like d in d's scope (and,
   through using-declarations, elsewhere): the overload set }
 function CxsOverloadSet(d: Integer): Integer;
@@ -1227,6 +1256,7 @@ var items: array of Integer; c, sc: Integer;
         t := CxsTarget(e);
         if CtDTarget[e] >= 0 then t := CtDTarget[e];
         while (t >= 0) and (CtDKind[t] = cdkNsAlias) and (CtDTarget[t] >= 0) do t := CtDTarget[t];
+        t := CxsUsingInstTarget(e, t);
         if (depth < 32) and (t >= 0) and (t <> e) then AddChain0(t, depth + 1);
       end
       else if CxsIsFuncLike(e) and ((CtDFlags[CxsTarget(e)] and cdfGuide) = 0) and
