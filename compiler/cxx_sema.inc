@@ -6506,6 +6506,22 @@ begin
   CxsSetRet(Result);
 end;
 
+{ does decl d name an object of automatic storage: a parameter, or a
+  block-scope variable that is not static, extern or thread_local? Only
+  such a returned name is implicitly moved ([class.copy.elision]/3).
+  `static IntrusiveRefCntPtr<FileSystem> FS (...); return FS;` (llvm
+  vfs::getRealFileSystem) moved out of the static, so every later call
+  returned null (VirtualFileSystemTest's real-FS tests crashed) }
+function CxsAutomaticVar(d: Integer): Boolean;
+begin
+  Result := False;
+  if d < 0 then Exit;
+  if CtDKind[d] = cdkParam then begin Result := True; Exit; end;
+  if CtDKind[d] <> cdkVar then Exit;
+  if (CtDFlags[d] and (cdfStatic or cdfExtern or cdfThreadLocal)) <> 0 then Exit;
+  Result := (CtDScope[d] >= 0) and ((CtSKind[CtDScope[d]] = cskBlock) or (CtSKind[CtDScope[d]] = cskFunc));
+end;
+
 procedure CxsStmt(n: Integer);
 var k, k2, d, save, t, rt: Integer; cv: Int64;
 begin
@@ -6669,6 +6685,7 @@ begin
             if not CtIsRef(rt) then CxsDecay(t);
             if CxsIsClassT(CtUnqual(rt)) and (CtNCat[t] = ccLvalue) and (CtNKind[t] = cnkName) and
                (CtNDecl[t] >= 0) and (CtDKind[CtNDecl[t]] <> cdkField) and not CtIsRef(CtDType[CtNDecl[t]]) and
+               CxsAutomaticVar(CtNDecl[t]) and
                ((CtUnqual(CtNType[t]) = CtUnqual(rt)) or CxsIsClassT(CtUnqual(CtNType[t]))) then
             begin
               { return of a local: moved (copy elision is the emitter's). A
