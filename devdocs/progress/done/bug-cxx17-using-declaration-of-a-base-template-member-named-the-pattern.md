@@ -27,3 +27,9 @@ class name inside the derived class (`template <class... Ty> using FS =
 TO::FS<Ty...>;` gets the pattern too). That went to pxx.
 
 Test: test/cpp17/using_declaration_of_a_base_template_member_names_the_instance.
+
+Follow-up: the redirect applies only when exactly one base of the
+using's class is an instance of the pattern. Taking the first of several
+collapsed std::variant's _Build_FUNs overload set (a base per
+alternative) and broke row variant_of_unrelated_empty_structs_assigns,
+which the gate caught before the push.

@@ -1209,7 +1209,7 @@ end;
   overloads were the pattern's dependent ones and llvm
   TrailingObjectsTest's `getTrailingObjects ()` had no viable function }
 function CxsUsingInstTarget(e, t: Integer): Integer;
-var cls, pat, bl, i, b: Integer;
+var cls, pat, bl, i, b, hit: Integer;
 begin
   Result := t;
   if (t < 0) or (CtDScope[e] < 0) or (CtDScope[t] < 0) then Exit;
@@ -1217,6 +1217,12 @@ begin
   cls := CtSOwner[CtDScope[e]];
   pat := CtSOwner[CtDScope[t]];
   if (cls < 0) or (pat < 0) or (cls = pat) then Exit;
+  { only one base may be an instance of the pattern: with several
+    (variant's _Build_FUNs, a base _Build_FUN<I, T, Ti> per alternative and
+    `using _Build_FUN<...>::_S_fun...;`) the using does not say which, and
+    taking the first collapsed the overload set to one _S_fun: `Owner =
+    OB {}` had no viable operator= }
+  hit := -1;
   bl := CtDBases[cls];
   for i := 0 to CtListLen(bl) - 1 do
   begin
@@ -1224,11 +1230,13 @@ begin
     if (b < 0) or not CxsIsClassT(b) then Continue;
     b := CtTDecl[b];
     if (b = pat) or not CxtIsInstanceOf(b, pat) then Continue;
-    CxsPrepClass(b);
-    b := CxtMemberDecl(b, CtDName[e]);
-    if b >= 0 then Result := b;
-    Exit;
+    if hit >= 0 then Exit;
+    hit := b;
   end;
+  if hit < 0 then Exit;
+  CxsPrepClass(hit);
+  b := CxtMemberDecl(hit, CtDName[e]);
+  if b >= 0 then Result := b;
 end;
 
 { every function or function template named like d in d's scope (and,
