@@ -1043,12 +1043,13 @@ begin
 end;
 
 var
-  { the constexpr variable a member function being evaluated runs on
-    (`C.size ()`, C a constexpr object): `this` and its implicit member
-    reads name it. -1 outside such a call }
-  CxeThisVar: Integer = -1;
+  { the initializer of the constexpr object a member function being
+    evaluated runs on (`C.size ()`, C a constexpr object, or an element
+    of a constexpr array, `StringRefs[0].size ()`): `this` and its
+    implicit member reads name it. -1 outside such a call }
+  CxeThisInit: Integer = -1;
 
-function CxeObjectVar(e: Integer; ptr: Boolean): Integer; forward;
+function CxeObjectInit(e: Integer; ptr: Boolean): Integer; forward;
 
 function CxeCall(n: Integer; var v: Int64): Boolean;
 var f, base, m, a, k, r, sc, sThis, newThis: Integer; args: array of Int64; ret: Int64; opaque: array of Boolean; opaque0: Boolean;
@@ -1093,7 +1094,7 @@ begin
     reads that object's members }
   newThis := -1;
   if (CtNA[n] >= 0) and (CtNKind[CtNA[n]] = cnkMember) and ((CtDFlags[f] and cdfStatic) = 0) then
-    newThis := CxeObjectVar(CtNA[CtNA[n]], CtNIVal[CtNA[n]] = 1);
+    newThis := CxeObjectInit(CtNA[CtNA[n]], CtNIVal[CtNA[n]] = 1);
   { evaluate the arguments in the caller's frame }
   k := CtKidCount(n);
   SetLength(args, k + 1);
@@ -1154,10 +1155,10 @@ begin
   CxeScope := sc;
   m := CxeFrameBase;
   CxeFrameBase := base;
-  sThis := CxeThisVar;
-  CxeThisVar := newThis;
+  sThis := CxeThisInit;
+  CxeThisInit := newThis;
   r := CxeExec(CtDBody[f], ret);
-  CxeThisVar := sThis;
+  CxeThisInit := sThis;
   CxeFrameBase := m;
   CxeScope := a;
   CxeDepth := CxeDepth - 1;
@@ -1487,10 +1488,30 @@ end;
 { __builtin_clz/ctz/popcount/ffs/parity/clrsb and their l/ll forms on a
   constant: the operand is 32 bits wide, or 64 for l and ll (LP64) }
 function CxeBitBuiltin(n: Integer; var v: Int64): Boolean;
-var s, base: AnsiString; a: Int64; u: QWord; bits, i: Integer;
+var s, base: AnsiString; a, u2: Int64; u: QWord; bits, i: Integer;
 begin
   Result := False;
   s := CtNStr[n];
+  { __builtin_strlen of a pointer into a string literal or constant
+    array: the characters before its 0. llvm StringRef (const char *Str)
+    : Length (Str ? strLen (Str) : 0), so `constexpr StringRef
+    StringRefs[] = {"Foo", "Bar"}` and StringRefs[0].size () folded no
+    value (StringRefTest.StringLiteral), and an
+    integral_constant<size_t, f ("abc")> argument stayed an expression
+    the emitter spelled into a name }
+  if s = '__builtin_strlen' then begin
+    if (CtNKid[n] < 0) or (CtNNext[CtNKid[n]] >= 0) then begin Result := CxeFail('the builtin ' + s); Exit; end;
+    Inc(CxeStrOk);
+    i := Ord(CxeEval(CtNKid[n], a));
+    Dec(CxeStrOk);
+    if i = 0 then Exit;
+    if not CxeStrOf(a, bits, i) then begin Result := CxeFail('__builtin_strlen of a pointer not into a constant string'); Exit; end;
+    v := 0;
+    while CxeStrChar(bits, i + Integer(v), u2) and (u2 <> 0) do v := v + 1;
+    Result := CxeStrChar(bits, i + Integer(v), u2);
+    if not Result then CxeFail('__builtin_strlen past a constant string');
+    Exit;
+  end;
   if Copy(s, Length(s) - 1, 2) = 'll' then begin base := Copy(s, 1, Length(s) - 2); bits := 64; end
   else if Copy(s, Length(s), 1) = 'l' then begin base := Copy(s, 1, Length(s) - 1); bits := 64; end
   else begin base := s; bits := 32; end;
@@ -1624,7 +1645,6 @@ begin
   if (CtNKind[e] = cnkCast) and (CtNA[e] >= 0) then begin Result := CxeObjectVar(CtNA[e], ptr); Exit; end;
   if ptr and (CtNKind[e] = cnkUnary) and (CtNOp[e] = '&') then begin Result := CxeObjectVar(CtNA[e], False); Exit; end;
   if (not ptr) and (CtNKind[e] = cnkUnary) and (CtNOp[e] = '*') then begin Result := CxeObjectVar(CtNA[e], True); Exit; end;
-  if (CtNKind[e] = cnkThis) and ptr then begin Result := CxeThisVar; Exit; end;
   if CtNKind[e] <> cnkName then Exit;
   d := CtNDecl[e];
   if d < 0 then d := CxeTemplateName(e);
@@ -1648,6 +1668,41 @@ begin
     Exit;
   end;
   if (CtDKind[d] = cdkVar) and not ptr then Result := d;
+end;
+
+{ the initializer node of the constant object e names (e is a pointer
+  to it when ptr): a const or constexpr variable's, an element of a
+  constexpr array's (`arr[k]`), or `this` in a member function running on
+  such an object. -1 when e names none }
+function CxeObjectInit(e: Integer; ptr: Boolean): Integer;
+var d, k, b: Integer; i: Int64;
+begin
+  Result := -1;
+  if e < 0 then Exit;
+  while (CtNKind[e] = cnkComma) and (CtNA[e] < 0) and (CtNB[e] >= 0) do e := CtNB[e];
+  if (CtNKind[e] = cnkCast) and (CtNA[e] >= 0) then begin Result := CxeObjectInit(CtNA[e], ptr); Exit; end;
+  if ptr and (CtNKind[e] = cnkUnary) and (CtNOp[e] = '&') then begin Result := CxeObjectInit(CtNA[e], False); Exit; end;
+  if (not ptr) and (CtNKind[e] = cnkUnary) and (CtNOp[e] = '*') then begin Result := CxeObjectInit(CtNA[e], True); Exit; end;
+  if CtNKind[e] = cnkThis then begin if ptr then Result := CxeThisInit; Exit; end;
+  if (not ptr) and (CtNKind[e] = cnkIndex) and (CtNA[e] >= 0) and (CtNB[e] >= 0) then begin
+    b := CxeObjectInit(CtNA[e], False);
+    if (b < 0) or (CtNKind[b] <> cnkInitList) or not CxeEval(CtNB[e], i) or (i < 0) then Exit;
+    k := CtNKid[b];
+    while (k >= 0) and (i > 0) do begin k := CtNNext[k]; i := i - 1; end;
+    Result := k;
+  end else begin
+    d := CxeObjectVar(e, ptr);
+    if (d < 0) or (CtDBody[d] < 0) or (CtDType[d] < 0) then Exit;
+    if ((CtDFlags[d] and cdfConstexpr) = 0) and ((CtTCv[CtUnqual(CtNonRef(CtDType[d]))] and CtCvConst) = 0) and
+       ((CtTCv[CtDType[d]] and CtCvConst) = 0) then Exit;
+    Result := CtDBody[d];
+  end;
+  while (Result >= 0) and (CtNKind[Result] = cnkCast) and (CtNA[Result] < 0) and (CtNKid[Result] >= 0) and
+        (CtNNext[CtNKid[Result]] < 0) and (CtNKind[CtNKid[Result]] = cnkInitList) do Result := CtNKid[Result];
+  { an element converted to its class (a string literal to StringRef):
+    the conversion's construction }
+  while (Result >= 0) and (CtNKind[Result] = cnkCast) and (CtNA[Result] >= 0) and (CtNKind[CtNA[Result]] = cnkConstruct) do
+    Result := CtNA[Result];
 end;
 
 { class o is c or one of c's bases, at any depth }
@@ -1713,9 +1768,9 @@ begin
           (CtNKind[CtNA[mi]] = cnkConstruct) and (CtNDecl[CtNA[mi]] >= 0) and (CtDScope[m] >= 0) and
           (CtTKind[CtUnqual(CtNType2[mi])] = ctkClass) and
           CxeHasAncestor(CtTDecl[CtUnqual(CtNType2[mi])], CtSOwner[CtDScope[m]])) do mi := CtNNext[mi];
-  sc := CxeScope; sThis := CxeThisVar; sFrame := CxeFrameBase;
+  sc := CxeScope; sThis := CxeThisInit; sFrame := CxeFrameBase;
   if CtDInner[f] >= 0 then CxeScope := CtDInner[f];
-  CxeThisVar := -1;
+  CxeThisInit := -1;
   CxeFrameBase := base;
   CxeDepth := CxeDepth + 1;
   if not own then begin
@@ -1732,7 +1787,7 @@ begin
   else if CtDBody[m] >= 0 then Result := CxeEval(CtDBody[m], v)
   else Result := CxeFail('a field its constructor leaves uninitialized');
   CxeDepth := CxeDepth - 1;
-  CxeFrameBase := sFrame; CxeThisVar := sThis; CxeScope := sc;
+  CxeFrameBase := sFrame; CxeThisInit := sThis; CxeScope := sc;
   CxeEnvN := base;
 end;
 
@@ -1746,13 +1801,6 @@ function CxeMember(n: Integer; var v: Int64): Boolean;
 var d, t, cls, m, idx, fi, init, k, j, bits: Integer; sg: Boolean;
 begin
   Result := False;
-  d := CxeObjectVar(CtNA[n], CtNIVal[n] = 1);
-  if (d < 0) or (CtDBody[d] < 0) or (CtDType[d] < 0) then begin Result := CxeFail('a member of an object that is not a constant'); Exit; end;
-  if ((CtDFlags[d] and cdfConstexpr) = 0) and ((CtTCv[CtUnqual(CtNonRef(CtDType[d]))] and CtCvConst) = 0) and
-     ((CtTCv[CtDType[d]] and CtCvConst) = 0) then begin Result := CxeFail('a member of a non-const object'); Exit; end;
-  t := CtUnqual(CtNonRef(CxtSubstType(CtDType[d])));
-  if CtTKind[t] <> ctkClass then begin Result := CxeFail('a member of a non-class object'); Exit; end;
-  cls := CtTDecl[t];
   { made by a user constructor: that field's mem-initializer under the
     constructor's arguments, not the argument in the field's position.
     llvm's `constexpr StringLiteral Content = "0123456789";` (one
@@ -1760,9 +1808,7 @@ begin
     Content.size () did not fold, so SmallString<DefaultReadChunkSize +
     Content.size ()> was SmallString<0>
     (FileSystemTest.readNativeFileToEOF) }
-  init := CtDBody[d];
-  while (init >= 0) and (CtNKind[init] = cnkCast) and (CtNA[init] < 0) and (CtNKid[init] >= 0) and (CtNNext[CtNKid[init]] < 0) and
-        (CtNKind[CtNKid[init]] = cnkInitList) do init := CtNKid[init];
+  init := CxeObjectInit(CtNA[n], CtNIVal[n] = 1);
   m := CtNDecl[n];
   if (init >= 0) and (CtNKind[init] = cnkConstruct) and (CtNDecl[init] >= 0) and (CtDKind[CtNDecl[init]] = cdkFunc) and
      (m >= 0) and (CtDKind[m] = cdkField) and ((CtDFlags[m] and cdfStatic) = 0) then
@@ -1772,6 +1818,13 @@ begin
     if Result then v := CxeWrap(v, CtDType[m]);
     Exit;
   end;
+  d := CxeObjectVar(CtNA[n], CtNIVal[n] = 1);
+  if (d < 0) or (CtDBody[d] < 0) or (CtDType[d] < 0) then begin Result := CxeFail('a member of an object that is not a constant'); Exit; end;
+  if ((CtDFlags[d] and cdfConstexpr) = 0) and ((CtTCv[CtUnqual(CtNonRef(CtDType[d]))] and CtCvConst) = 0) and
+     ((CtTCv[CtDType[d]] and CtCvConst) = 0) then begin Result := CxeFail('a member of a non-const object'); Exit; end;
+  t := CtUnqual(CtNonRef(CxtSubstType(CtDType[d])));
+  if CtTKind[t] <> ctkClass then begin Result := CxeFail('a member of a non-class object'); Exit; end;
+  cls := CtTDecl[t];
   if (cls < 0) or (CtDInner[cls] < 0) or (CtListLen(CtDBases[cls]) > 0) then begin Result := CxeFail('a member of a class with bases'); Exit; end;
   idx := 0; fi := -1;
   m := CtSFirst[CtDInner[cls]];
