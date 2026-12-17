@@ -425,13 +425,20 @@ end;
 
 { is class b a base of class d (directly or not), or d itself? }
 function CxrIsBaseOf(b, d: Integer): Boolean;
-var i: Integer;
+var i, c: Integer;
 begin
   Result := b = d;
   if Result then Exit;
   for i := 0 to CtListLen(CtDBases[d]) - 1 do
-    if (CxrClass(CtBType[CtListAt(CtDBases[d], i)]) >= 0) and
-       CxrIsBaseOf(b, CxrClass(CtBType[CtListAt(CtDBases[d], i)])) then begin Result := True; Exit; end;
+  begin
+    { a base written as a template-id names its instance, made if need be
+      (as CxrTrivDtor resolves an element): `struct F : FormatAdapter<int>`
+      had no class for a base not instantiated yet, and
+      is_base_of<format_adapter, F> was false. llvm formatv then took
+      missing_format_adapter for F (FormatVariadicTest.FormatAdapter) }
+    c := CxrClass(CxsResolveT(CtBType[CtListAt(CtDBases[d], i)]));
+    if (c >= 0) and CxrIsBaseOf(b, c) then begin Result := True; Exit; end;
+  end;
 end;
 
 function CxrHasVirtualDtor(d: Integer): Boolean;
