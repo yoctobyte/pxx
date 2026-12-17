@@ -814,6 +814,29 @@ end;
 
 function CxtCompleteArgs(tmpl, targs: Integer): Integer; forward;
 
+{ is scope s concrete code: no template's parameters on its chain (a
+  class template instance's members are concrete wherever they sit) }
+function CxtConcreteScope(s: Integer): Boolean;
+var p: Integer;
+begin
+  Result := False;
+  while s >= 0 do
+  begin
+    if (CtSKind[s] = cskClass) and (CtSOwner[s] >= 0) and ((CtDFlags[CtSOwner[s]] and cdfInstantiated) <> 0) then Break;
+    if CtSKind[s] = cskTemplate then
+    begin
+      p := CtSFirst[s];
+      while p >= 0 do
+      begin
+        if (CtDKind[p] = cdkTTypeParm) or (CtDKind[p] = cdkTValueParm) or (CtDKind[p] = cdkTTmplParm) then Exit;
+        p := CtDNextInScope[p];
+      end;
+    end;
+    s := CtSParent[s];
+  end;
+  Result := True;
+end;
+
 function CxtMemberType(q: Integer; const name: AnsiString; targs: Integer; t: Integer): Integer;
 var c, m, inst, pushed: Integer;
 begin
@@ -864,6 +887,20 @@ begin
       divmod_trunc's WI_BINARY_RESULT (T1, T2) * }
     cdkTypedef: begin
       Result := CtDType[m];
+      { a typedef of a decltype written outside any template (`using
+        difference_type = std::size_t;` after doctest's `typedef
+        decltype (sizeof (void *)) size_t;`): its type now. Left as the
+        decltype it counted as dependent, std::iterator_traits' __void_t
+        partial specialization never matched, and an iterator's
+        iterator_category was "a dependent name outside a template
+        instantiation" (nlohmann unit-user_defined_input) }
+      if (Result >= 0) and (CtTKind[CtUnqual(Result)] = ctkDecltype) and Assigned(CxtDecltypeOf) and
+         CxtConcreteScope(CtDScope[m]) then
+      begin
+        inst := CxtDecltypeOf(CtTN[CtUnqual(Result)], CtDScope[m]);
+        if (inst >= 0) and not CxtDependent(inst) and (CtTKind[CtUnqual(CtNonRef(inst))] <> ctkAuto) then
+          Result := CtTyCv(inst, CtTCv[Result] or CtTCv[inst]);
+      end;
       if (Result >= 0) and (CtTKind[CtUnqual(Result)] = ctkSpecial) and (CtTList[CtUnqual(Result)] >= 0) and
          (CxtAliasOf(CtTDecl[CtUnqual(Result)]) < 0) and not CxtDependent(Result) then begin
         inst := CxtInstantiateClass(CtTDecl[CtUnqual(Result)], CtTList[CtUnqual(Result)]);

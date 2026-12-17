@@ -3348,6 +3348,35 @@ begin
   if have < np then CxsDefaults(n, f, have);
 end;
 
+{ before a failed resolution's error: the arguments' types and the
+  candidates, as g++ lists them, so a census line says why. (lexer<...>'s
+  begin_token (integral_constant<bool, adapter_token>{}) said only "no
+  viable function"; the argument's value was the question) }
+procedure CxsNoteCall(cands, args, obj: Integer);
+var i, a: Integer; s: AnsiString;
+begin
+  if CxtProbe > 0 then Exit;
+  s := '';
+  if obj >= 0 then s := 'object ' + CxsGnuType(CtNType[obj]) + '; ';
+  for i := 0 to CtListLen(args) - 1 do
+  begin
+    a := CtListAt(args, i);
+    if i > 0 then s := s + ', ';
+    if CtNKind[a] = cnkInitList then s := s + '{...}'
+    else if CtNType[a] >= 0 then s := s + CxsGnuType(CtNType[a])
+    else s := s + '?';
+  end;
+  writeln('pascal26: note: arguments (', s, ')');
+  for i := 0 to CtListLen(cands) - 1 do
+  begin
+    if i >= 8 then begin writeln('pascal26: note:   ... ', CtListLen(cands) - 8, ' more'); Break; end;
+    a := CtListAt(cands, i);
+    if (a >= 0) and (CtDKind[a] = cdkFunc) then writeln('pascal26: note:   candidate ', CxsPrettyFunction(a))
+    else if (a >= 0) and (CtDKind[a] = cdkTemplate) and (CtDPattern[a] >= 0) then
+      writeln('pascal26: note:   candidate template ', CxsPrettyFunction(CtDPattern[a]));
+  end;
+end;
+
 function CxsResolveOrDie(n, cands, args, obj, targs: Integer; const what: AnsiString): Integer;
 begin
   CxsPrepCands(cands);
@@ -3358,7 +3387,7 @@ begin
   targs := CxsResolveArgTypes(targs);
   Result := CxoResolve(cands, args, obj, targs, CxsScope);
   CxsResolvedFor := n; CxsResolvedSerial := CxoResolveSerial;
-  if Result < 0 then begin CxsError(n, CxoWhy + ' for a call to `' + what + '`'); Exit; end;
+  if Result < 0 then begin CxsNoteCall(cands, args, obj); CxsError(n, CxoWhy + ' for a call to `' + what + '`'); Exit; end;
   { [dcl.fct.def.delete]/2: selecting a deleted function is ill-formed (in
     a SFINAE probe, a substitution failure) }
   if (CtDFlags[Result] and cdfDeleted) <> 0 then begin

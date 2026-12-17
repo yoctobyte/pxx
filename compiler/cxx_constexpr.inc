@@ -994,6 +994,45 @@ begin
   end;
 end;
 
+{ do call n's arguments, where their types are known, convert to
+  specialization f's parameters? Overloads that take the same explicit
+  template arguments differ by these: nlohmann's
+  input_adapter_supports_seek<A> (std::true_type) and (std::false_type),
+  called with is_detected<...>{}. The newest was taken whatever the
+  argument, the lexer's lazy_token_string folded to false inside its
+  members, and collect_token_chars (out, integral_constant<bool, false>)
+  matched neither overload (unit-user_defined_input) }
+function CxeArgsFit(n, f: Integer): Boolean;
+var k, i, t, p, ps: Integer; tmp: TCxoIcs; sf: Boolean; sw: AnsiString;
+begin
+  Result := True;
+  if (f < 0) or (CtDType[f] < 0) or (CtTKind[CtDType[f]] <> ctkFunc) then Exit;
+  ps := CtTList[CtDType[f]];
+  k := CtNKid[n]; i := 0;
+  while (k >= 0) and (i < CtListLen(ps)) do
+  begin
+    t := CtNType[k];
+    if t < 0 then t := CxeTypeOf(k);
+    { a pattern's initializer evaluated with the instance's arguments
+      bound: its operand types are the pattern's, substituted here }
+    sf := CxtSubstFailed; sw := CxtWhy;
+    if (t >= 0) and CxtDependent(t) then t := CxtSubstType(t);
+    if CxtSubstFailed then t := -1;
+    CxtSubstFailed := sf; CxtWhy := sw;
+    if (t >= 0) and Assigned(CxtSpecArgResolve) and not CxtDependent(t) then t := CxtSpecArgResolve(t);
+    p := CtListAt(ps, i);
+    if (p >= 0) and Assigned(CxtSpecArgResolve) and not CxtDependent(p) then p := CxtSpecArgResolve(p);
+    CxtSubstFailed := sf; CxtWhy := sw;
+    if (t >= 0) and (p >= 0) and not CxtDependent(t) and not CxtDependent(p) and
+       (CtNKind[k] <> cnkInitList) then
+    begin
+      CxoIcs(CtNonRef(t), CtNCat[k], k, p, True, tmp);
+      if tmp.Kind = cxcNone then begin Result := False; Exit; end;
+    end;
+    k := CtNNext[k]; Inc(i);
+  end;
+end;
+
 function CxeCallee(n: Integer): Integer;
 var c, d, targs, s: Integer;
 begin
@@ -1033,6 +1072,7 @@ begin
         s := CxtSpecialize(d, CxeGroupPack(d, targs));
         if CxtSubstFailed then s := -1;
         CxtSubstFailed := False;
+        if (s >= 0) and not CxeArgsFit(n, s) then s := -1;
         if (s >= 0) and not CxtInstantiateFunc(s) then s := -1;
       end;
       if s < 0 then d := CtDShadow[d];
