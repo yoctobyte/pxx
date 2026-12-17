@@ -1,0 +1,6 @@
+3 6 20 5
+callsMay(1) returned 2
+callsMay(9) terminated
+throwsItself terminated
+copies returned 3
+viaPtr terminated

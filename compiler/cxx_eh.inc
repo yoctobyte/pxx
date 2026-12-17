@@ -451,12 +451,86 @@ end;
 { a function whose body a throw must not leave: declared noexcept (the
   parser flags plain noexcept, noexcept(true) and throw()). Implicitly
   noexcept destructors are not guarded. }
+{ is function g one whose call cannot throw, by its declared type: a
+  destructor, or noexcept (true). A conditional noexcept(expr) does not
+  count here: this is the strict test that lets a guard go }
+function CxgEhNothrowFn(g: Integer): Boolean;
+begin
+  Result := (g >= 0) and (CtDKind[g] = cdkFunc) and
+            (((CtDFlags[g] and cdfDtor) <> 0) or
+             ((CtDType[g] >= 0) and (CtTKind[CtDType[g]] = ctkFunc) and
+              ((CtTFlags[CtDType[g]] and ctfNoexcept) <> 0)));
+end;
+
+{ can statement or expression n not throw, by a whitelist: every node is a
+  kind that cannot, and every function it calls is CxgEhNothrowFn. Anything
+  else (a class-typed or static local, new, throw, try, range-for, a
+  lambda, a dynamic_cast, a call through a pointer, a construction or
+  assignment by an implicit member, a class returned by value) may }
+function CxgEhNoThrow(n, depth: Integer): Boolean;
+var k, d, u: Integer;
+begin
+  Result := True;
+  if n < 0 then Exit;
+  Result := False;
+  if depth > 400 then Exit;
+  case CtNKind[n] of
+    cnkCompound, cnkExprStmt, cnkDeclStmt, cnkIf, cnkWhile, cnkDo, cnkFor, cnkSwitch, cnkCase,
+    cnkDefault, cnkBreak, cnkContinue, cnkGoto, cnkLabeled, cnkReturn,
+    cnkIntLit, cnkFloatLit, cnkCharLit, cnkStrLit, cnkBoolLit, cnkNullptr, cnkThis, cnkName,
+    cnkMember, cnkUnary, cnkBinary, cnkCond, cnkComma, cnkIndex, cnkBuiltinCall, cnkTemp,
+    cnkDelete:
+      if (CtNDecl[n] >= 0) and (CtNKind[n] in [cnkMember, cnkUnary, cnkBinary, cnkIndex, cnkComma]) and
+         (CtDKind[CtNDecl[n]] = cdkFunc) and not CxgEhNothrowFn(CtNDecl[n]) then Exit;
+    cnkStaticAssert, cnkSizeof, cnkAlignof, cnkTypeTrait, cnkNoexcept, cnkSizeofPack:
+      begin Result := True; Exit; end;   { unevaluated }
+    cnkAssign:
+      if CtNDecl[n] >= 0 then
+      begin
+        if not CxgEhNothrowFn(CtNDecl[n]) then Exit;
+      end
+      else if (CtNA[n] >= 0) and (CtNType[CtNA[n]] >= 0) and CxsIsClassT(CtUnqual(CtNonRef(CtNType[CtNA[n]]))) then
+        Exit;
+    cnkCall:
+      if not CxgEhNothrowFn(CtNDecl[n]) then Exit;
+    cnkConstruct:
+      if not CxgEhNothrowFn(CtNDecl[n]) then Exit;
+    cnkCast:
+      if (CtNIVal[n] = 4) or ((CtNDecl[n] >= 0) and not CxgEhNothrowFn(CtNDecl[n])) then Exit;
+    cnkVarDecl:
+      begin
+        d := CtNDecl[n];
+        if (d < 0) or (CtDType[d] < 0) or ((CtDFlags[d] and (cdfStatic or cdfThreadLocal)) <> 0) then Exit;
+        u := CtUnqual(CtDType[d]);
+        if CxsIsClassT(u) or (CtTKind[u] = ctkArray) then Exit;
+      end;
+  else
+    Exit;
+  end;
+  if (CtNKind[n] = cnkReturn) and (CtNA[n] >= 0) and (CtNType[CtNA[n]] >= 0) and
+     CxsIsClassT(CtUnqual(CtNType[CtNA[n]])) then Exit;
+  if not CxgEhNoThrow(CtNA[n], depth + 1) or not CxgEhNoThrow(CtNB[n], depth + 1) or
+     not CxgEhNoThrow(CtNC[n], depth + 1) then Exit;
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    if not CxgEhNoThrow(k, depth + 1) then Exit;
+    k := CtNNext[k];
+  end;
+  Result := True;
+end;
+
+{ does noexcept function f need its guard frame: a body that cannot throw
+  needs none. Every non-inlined noexcept accessor (basic_string::size,
+  max_size, capacity) pushed and popped a frame: 45% of the instructions of
+  llvm APIntTest.SolveQuadraticEquationWrap }
 function CxgEhGuarded(f: Integer): Boolean;
 var ft: Integer;
 begin
   ft := CtDType[f];
   Result := (ft >= 0) and (CtTKind[ft] = ctkFunc) and ((CtTFlags[ft] and ctfNoexcept) <> 0) and
             (CtDBody[f] >= 0);
+  if Result and ((CtDFlags[f] and cdfCtor) = 0) and CxgEhNoThrow(CtDBody[f], 0) then Result := False;
 end;
 
 { a function can be emitted while another is (an instantiation): its tries
