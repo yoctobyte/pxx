@@ -1064,6 +1064,23 @@ end;
   std::set<std::pair<int, int>>::insert({1, 2}) was ambiguous with
   insert(node_type&&): node_type's (pointer, allocator) constructor was
   taken to fit {1, 2}. }
+{ the type of a braced list's element for its conversion: the elements of
+  a nested list are not analysed yet, and carry the type as written, a
+  closed class-template specialization not instantiated (std::string's
+  basic_string<char>), which neither binds a reference to the class nor
+  is the class. Resolved, not merely looked up: nlohmann json's
+  {{"a", std::string (3, 'x')}} took basic_json (basic_json &&) of the
+  inner list, json_ref (Args &&...) from the string not viable, and built
+  the array ["a","xxx"], not the object {"a":"xxx"} }
+function CxoElemType(k: Integer): Integer;
+var t: Integer;
+begin
+  Result := CtNType[k];
+  if Result < 0 then Exit;
+  t := CtUnqual(Result);
+  if (CtTKind[t] = ctkSpecial) and not CxtDependent(t) then Result := CxsResolveT(Result);
+end;
+
 function CxoListFitsCtor(n, c: Integer): Boolean;
 var d, k, cnt, np, i, pt, any, c0, e, l, j, sp: Integer; ok, pf, hasPack: Boolean; tmp: TCxoIcs; sWhy: AnsiString;
 begin
@@ -1163,7 +1180,7 @@ begin
               e := CtNKid[n]; i := 0;
               while ok and (e >= 0) do begin
                 if (CtNKind[e] <> cnkInitList) and (CtNType[e] >= 0) and (i < CtListLen(CxoParams(sp))) then begin
-                  CxoIcs(CtNType[e], CtNCat[e], e, CtListAt(CxoParams(sp), i), True, tmp);
+                  CxoIcs(CxoElemType(e), CtNCat[e], e, CtListAt(CxoParams(sp), i), True, tmp);
                   if tmp.Kind = cxcNone then ok := False;
                 end;
                 Inc(i); e := CtNNext[e];
@@ -1203,7 +1220,7 @@ begin
           begin
             if (CtNKind[k] <> cnkInitList) and (CtNType[k] >= 0) then
             begin
-              CxoIcs(CtNType[k], CtNCat[k], k, e, True, tmp);
+              CxoIcs(CxoElemType(k), CtNCat[k], k, e, True, tmp);
               if tmp.Kind = cxcNone then ok := False;
             end;
             k := CtNNext[k];
@@ -1221,7 +1238,7 @@ begin
       begin
         if (CtNKind[k] <> cnkInitList) and (CtNType[k] >= 0) then
         begin
-          CxoIcs(CtNType[k], CtNCat[k], k, CtListAt(CxoParams(d), i), True, tmp);
+          CxoIcs(CxoElemType(k), CtNCat[k], k, CtListAt(CxoParams(d), i), True, tmp);
           if tmp.Kind = cxcNone then ok := False;
         end;
         Inc(i);
@@ -1252,7 +1269,7 @@ begin
       begin
         if (CtNKind[k] <> cnkInitList) and (CtNType[k] >= 0) then
         begin
-          CxoIcs(CtNType[k], CtNCat[k], k, e, True, tmp);
+          CxoIcs(CxoElemType(k), CtNCat[k], k, e, True, tmp);
           if tmp.Kind = cxcNone then Exit;
         end
         { a nested braced element to a class E: it must fit one of E's
@@ -1286,7 +1303,7 @@ begin
   if cnt = 0 then begin s.Kind := cxcStandard; s.Rank := cxrExact; Result := True; Exit; end;
   k := CtNKid[n];
   if (cnt > 1) or (CtNKind[k] = cnkInitList) or (CtNType[k] < 0) then Exit;
-  CxoIcs(CtNType[k], CtNCat[k], k, t, True, s);
+  CxoIcs(CxoElemType(k), CtNCat[k], k, t, True, s);
   Result := s.Kind <> cxcNone;
 end;
 
