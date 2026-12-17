@@ -1078,6 +1078,19 @@ begin
      (CtListLen(CtDTArgs[d]) < CtListLen(CxtParams(CtDPattern[d]))) and
      not CpArgsDependent(CtDTArgs[d]) then
     CxaNameArgs(r, CxbTmplArgList(CtDPattern[d], CxtCompleteArgs(CtDPattern[d], CtDTArgs[d])))
+  { an explicit specialization of a function template, its arguments as
+    written: a literal among them typed from its parameter, a defaulted
+    parameter left out completed, as the calls' instance mangles them.
+    fmt printf.h's `template <> auto find<false, char> (...)`, with
+    `typename Ptr = const T *`, read the untyped `false` past the type
+    arrays and came out as garbage, a C-stage stray EcEEbT1_S3_T0_RS3_ }
+  else if (CtDTArgs[d] >= 0) and (CtDKind[d] = cdkFunc) and (CtDPattern[d] >= 0) and
+          (CtDKind[CtDPattern[d]] = cdkTemplate) and ((CtDFlags[d] and cdfInstantiated) = 0) and
+          not CpArgsDependent(CtDTArgs[d]) then begin
+    if CtListLen(CtDTArgs[d]) < CtListLen(CxtParams(CtDPattern[d])) then
+      CxaNameArgs(r, CxbTmplArgList(CtDPattern[d], CxtCompleteArgs(CtDPattern[d], CtDTArgs[d])))
+    else CxaNameArgs(r, CxbTmplArgList(CtDPattern[d], CtDTArgs[d]));
+  end
   else if CtDTArgs[d] >= 0 then
     if (CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) then
       CxaNameArgs(r, CxbTmplArgList(CtDPattern[d], CtDTArgs[d]))

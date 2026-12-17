@@ -198,6 +198,9 @@ begin
   Result := True;
   u := CtUnqual(t);
   if CtIsRef(u) then u := CtUnqual(CtNonRef(u));
+  { no type (one that did not resolve): no size; CtTKind[-1] read past
+    the array }
+  if u < 0 then begin Result := False; Exit; end;
   case CtTKind[u] of
     ctkBuiltin: case CtTB[u] of
       ctbBool, ctbChar, ctbSChar, ctbUChar, ctbChar8: begin size := 1; align := 1; end;
