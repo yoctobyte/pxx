@@ -1392,7 +1392,19 @@ begin
         end
         else e := -2 - e;
       end;
-      r := CtTyFuncNx(CxtSubstType(CtTSub[t]), CxtSubstList(CtTList[t]), a, CtTCv[t], CtTRefQ[t], e);
+      r := CxtSubstType(CtTSub[t]);
+      { a function returning an array or a function is a deduction
+        failure ([temp.deduct]/11): nlohmann/json's
+        `ValueType value (const key_type &, const ValueType &)` with
+        ValueType = char[4] from value ("k", "bar") was chosen over the
+        ValueType && overload, and get_impl<char[4]> had no from_json }
+      if (r >= 0) and CxtDependent(CtTSub[t]) and
+         ((CtTKind[CtUnqual(r)] = ctkArray) or (CtTKind[CtUnqual(r)] = ctkFunc)) then
+      begin
+        CxtSubstFailed := True;
+        CxtWhy := 'a function returning an array or a function';
+      end;
+      r := CtTyFuncNx(r, CxtSubstList(CtTList[t]), a, CtTCv[t], CtTRefQ[t], e);
       Result := r;
     end;
     ctkSpecial: begin
@@ -5833,7 +5845,7 @@ end;
   t1's template parameters replaced by unique synthesized types? Only the
   first nArgs function parameters (those the call uses) take part. }
 function CxtAtLeastAsSpecialized(t1, t2, nArgs: Integer): Boolean;
-var params1, params2, synth, i, k, p, pt1, pt2, a, d: Integer; subst: array of Integer; sFail: Boolean; sWhy: AnsiString;
+var params1, params2, synth, i, k, p, pt1, pt2, a, d: Integer; subst: array of Integer; sFail, pFail: Boolean; sWhy: AnsiString;
 begin
   Result := False;
   params1 := CxtParams(t1); params2 := CxtParams(t2);
@@ -5901,9 +5913,22 @@ begin
       JSON_HAS_FILESYSTEM `json k = "x"` had no viable constructor }
     sFail := CxtSubstFailed; sWhy := CxtWhy;
     CxtSubstFailed := False;
+    { as a probe: substituting may instantiate a class over the
+      synthesized types, and an error in it is no error of the program.
+      nlohmann's from_json (const BJ &, std::unordered_map<K, V, H, E, A>
+      &) made unordered_map<__synth...>, whose hash-caching default
+      asked is_nothrow_invocable<const __synthH &, const __synthK &>,
+      and __call_is_nt's body stopped the compile with "the called
+      object has no operator()" (json unit-enum_keyed_maps) }
+    pFail := CxtProbeFailed;
+    CxtProbeFailed := False;
+    Inc(CxtProbe);
     CxtPushCtx(params1, synth);
     subst[i] := CxtSubstType(pt1);
     CxtPopCtx;
+    Dec(CxtProbe);
+    if CxtProbeFailed then CxtSubstFailed := True;
+    CxtProbeFailed := pFail;
     if CxtSubstFailed then begin
       d := CtDecl(cdkClass, -1, '__synth' + CtIntS(CxtSynthN), 0);
       CxtSynthN := CxtSynthN + 1;

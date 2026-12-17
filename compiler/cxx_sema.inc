@@ -49,12 +49,19 @@ procedure CxsDefaults(n, f, have: Integer); forward;
 function CxsConstructNode(tok, cls, args: Integer; direct: Boolean): Integer; forward;
 function CxgNeedsCtor(cls: Integer; depth: Integer): Boolean; forward;   { cxx_emit.inc }
 
+function CxsPrettyFunction(f: Integer): AnsiString; forward;
+
 procedure CxsError(n: Integer; const msg: AnsiString);
 begin
   { a decltype tried for SFINAE (a partial specialization's argument): the
     error is the substitution failure, not the program's }
   if CxtProbe > 0 then begin CxtProbeFailed := True; Exit; end;
   if (n >= 0) and (n < CtNN_) and (CtNTok[n] >= 0) then CpP := CtNTok[n];
+  { name the function whose body was being analysed: an error inside a
+    library template (basic_string.h:888) says nothing about which
+    instance, or which caller, brought it in }
+  if (CxsFn >= 0) and (CxsFn < CtDN) then
+    writeln('pascal26: note: in ', CxsPrettyFunction(CxsFn));
   CpError(msg);
 end;
 
@@ -732,8 +739,13 @@ begin
   if nl >= 0 then Result := nl;
 end;
 
+var
+  { set by a CxsResolveT whose answer must not be memoized; seen by the
+    calls enclosing it, which must not memoize theirs either }
+  CxsResVolatile: Boolean = False;
+
 function CxsResolveT(t: Integer): Integer;
-var r, i, l, nl, c, nlI, pe, ao: Integer; ch, sf, af, noMemo: Boolean; bv, bv2: Int64;
+var r, i, l, nl, c, nlI, pe, ao: Integer; ch, sf, af, noMemo, volOuter: Boolean; bv, bv2: Int64;
 begin
   Result := t;
   if t < 0 then Exit;
@@ -746,6 +758,8 @@ begin
   if CxsResMemo[t] > 0 then begin Result := CxsResMemo[t] - 1; Exit; end;
   r := t;
   noMemo := False;
+  volOuter := CxsResVolatile;
+  CxsResVolatile := False;
   case CtTKind[t] of
     ctkSpecial:
     begin
@@ -951,6 +965,17 @@ begin
   { (in a member function's signature an instance may be left
     incomplete, CxtSigCtx: not the answer for a use) }
   if CxtSigCtx then noMemo := True;
+  { an answer not memoized below (a member type of a class still being
+    instantiated) is not memoized here either: `const typename
+    object_t::key_type &`, iter_impl<basic_json<>>::key ()'s return
+    type, was resolved while basic_json<> had no object_t yet (a
+    decltype (declval<iter_impl>().key ()) instantiated early). The
+    dependent member type was redone at each use, but the reference
+    and function types around it kept the unresolved answer, and
+    `const std::string &k = it.key ()` made a string through
+    basic_string's string_view constructor (nlohmann/json items ()) }
+  if CxsResVolatile then noMemo := True;
+  CxsResVolatile := volOuter or noMemo;
   if not noMemo then CxsResMemo[t] := r + 1;
   Result := r;
 end;
