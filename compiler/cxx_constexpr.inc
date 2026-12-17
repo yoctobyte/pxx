@@ -1407,12 +1407,24 @@ begin
 end;
 
 function CxeBinary(n: Integer; var v: Int64): Boolean;
-var op: AnsiString; a, b: Int64; t, lt, bits: Integer; uns, signed: Boolean; ua, ub: QWord;
+var op: AnsiString; a, b: Int64; t, lt, bits, k: Integer; uns, signed: Boolean; ua, ub: QWord;
 begin
   Result := False;
   op := CtNOp[n];
   if CtNDecl[n] >= 0 then begin Result := CxeFail('an overloaded operator ' + op); Exit; end;
-  if not CxeEval(CtNA[n], a) then Exit;
+  { && and || take only their operands' truth: a string literal is a
+    non-null pointer there (assert's `(Align != 0u && "Align can't be 0.")`
+    in a constexpr function: llvm TrailingObjects' FixedSizeStorage
+    `enum { Size = totalSizeToAlloc<Tys...> (Counts...) }` through
+    alignTo/divideCeil did not fold) }
+  if (op = '&&') or (op = '||') then
+  begin
+    Inc(CxeStrOk);
+    k := Ord(CxeEval(CtNA[n], a));
+    Dec(CxeStrOk);
+    if k = 0 then Exit;
+  end
+  else if not CxeEval(CtNA[n], a) then Exit;
   { short circuit. Under a template's arguments the skipped operand is
     still substituted ([temp.deduct]/7: the whole expression, whatever
     its value): a name in it that no longer resolves makes the whole
@@ -1425,12 +1437,14 @@ begin
     if (CxtCtxN > 0) and CxeCtxArgsKnown and not CxeSkippedSubstOk(CtNB[n]) then Exit;
   if op = '&&' then begin
     if a = 0 then begin v := 0; Result := True; Exit; end;
-    if not CxeEval(CtNB[n], b) then Exit;
+    Inc(CxeStrOk); k := Ord(CxeEval(CtNB[n], b)); Dec(CxeStrOk);
+    if k = 0 then Exit;
     v := Ord(b <> 0); Result := True; Exit;
   end;
   if op = '||' then begin
     if a <> 0 then begin v := 1; Result := True; Exit; end;
-    if not CxeEval(CtNB[n], b) then Exit;
+    Inc(CxeStrOk); k := Ord(CxeEval(CtNB[n], b)); Dec(CxeStrOk);
+    if k = 0 then Exit;
     v := Ord(b <> 0); Result := True; Exit;
   end;
   if not CxeEval(CtNB[n], b) then Exit;
@@ -1979,9 +1993,9 @@ begin
         if CtNIVal[n] = 1 then v := a;   { postfix: the old value }
         Result := True; Exit;
       end;
-      if op = '*' then Inc(CxeStrOk);
+      if (op = '*') or (op = '!') then Inc(CxeStrOk);
       k := Ord(CxeEval(CtNA[n], a));
-      if op = '*' then Dec(CxeStrOk);
+      if (op = '*') or (op = '!') then Dec(CxeStrOk);
       if k = 0 then Exit;
       t := CxeTypeOf(n);
       if (op = '*') and CxeStrOf(a, k, j) then begin
@@ -2086,6 +2100,16 @@ begin
           Result := True;
           Exit;
         end;
+      end;
+      { a cast to void: the operand evaluated, its value discarded (assert's
+        `static_cast<void> (0)` arm in a constexpr function) }
+      if (t >= 0) and (CtTKind[CtUnqual(t)] = ctkBuiltin) and (CtTB[CtUnqual(t)] = ctbVoid) then
+      begin
+        k := CtNA[n];
+        if k < 0 then k := CtNKid[n];
+        if (k >= 0) and not CxeEval(k, a) then Exit;
+        v := 0; Result := True;
+        Exit;
       end;
       if not CxeIntInfo(t, bits, sg) then begin Result := CxeFail('a cast to a non-integral type'); Exit; end;
       { T(x): the operand is a kid }
