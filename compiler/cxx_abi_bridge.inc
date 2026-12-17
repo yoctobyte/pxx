@@ -1320,8 +1320,16 @@ begin
       end;
     end;
     ctkArray: begin
-      Result := (CtTN[u] >= 0) and CxbSizeAlign(CtTSub[u], size, align);
-      size := size * CtTN[u];
+      lo := CtTN[u];
+      { a bound left unfolded where it was substituted (`sizeof (_Tp)` of
+        a class still being instantiated, libstdc++'s __aligned_membuf<
+        pair<const string, basic_json>>, TrailingObjects' `char buffer[Size]`
+        with Size from sizeof (BaseTy) of the class deriving from it): folded
+        now }
+      if (lo < -1) and not (CxeEval(Integer(-2 - lo), hi) and (hi >= 0)) then hi := -1
+      else if lo < -1 then lo := hi;
+      Result := (lo >= 0) and CxbSizeAlign(CtTSub[u], size, align);
+      size := size * lo;
     end;
     ctkClass: begin
       d := CtTDecl[u];

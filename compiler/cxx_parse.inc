@@ -1337,11 +1337,19 @@ begin
   end;
 end;
 
+{ after CpParseQualifier returned -2 for a qualifier dependent only
+  because it names a member template of a concrete specialization
+  (TO<int, short>::FS<short>::): the pattern scope its next name is found
+  in, so a parse can still tell a type or template from a value; -1 for
+  a qualifier truly dependent }
+var CpQualScope: Integer = -1;
+
 function CpParseQualifier(var depTy: Integer): Integer;
 var d, e, sc, args, save, k, via: Integer; name: AnsiString;
 begin
   Result := -1;
   depTy := -1;
+  CpQualScope := -1;
   if CpIs('::') then begin CpNext; Result := CtGlobal; end
   else if CpIs('decltype') and (CpPeek(1) = '(') then
   begin
@@ -1386,13 +1394,25 @@ begin
     begin
       { inside a dependent qualifier everything is dependent; but
         `T::x < y` compares unless `template` said x is a template }
-      if (CpPeek(1) = '<') and (CxTokS[CpP - 1] <> 'template') then Exit;
+      e := -1;
+      if CpQualScope >= 0 then e := CtLookupHere(CpQualScope, name);
+      { ...a member template the concrete qualifier's pattern declares
+        (TO<C1, short>::FS<short>::with_counts<1>::type, llvm's
+        TrailingObjects FixedSizeStorage) is one without `template` }
+      if (CpPeek(1) = '<') and (CxTokS[CpP - 1] <> 'template') and
+         not ((e >= 0) and CpDeclIsTemplate(e)) then Exit;
       CpNext;
       args := -1;
       if CpIs('<') then begin CpNext; args := CpParseTemplateArgs; end;
       if not CpIs('::') then begin CpRestore(save); Exit; end;
       CpNext;
       depTy := CtTyDependent(depTy, name, args);
+      if (e >= 0) and (CtDKind[e] = cdkTemplate) and (CtDPattern[e] >= 0) and
+         ((CtDKind[CtDPattern[e]] = cdkClass) or (CtDKind[CtDPattern[e]] = cdkUnion)) then
+        CpQualScope := CtDInner[CtDPattern[e]]
+      else if (e >= 0) and ((CtDKind[e] = cdkClass) or (CtDKind[e] = cdkUnion)) then
+        CpQualScope := CtDInner[e]
+      else CpQualScope := -1;
       Continue;
     end;
     CpFoundViaSpec := -1;
@@ -1450,6 +1470,8 @@ begin
       begin
         depTy := CtTyDependent(depTy, name, args);
         Result := -2;
+        if (CtDPattern[d] >= 0) and ((CtDKind[CtDPattern[d]] = cdkClass) or (CtDKind[CtDPattern[d]] = cdkUnion)) then
+          CpQualScope := CtDInner[CtDPattern[d]];
         Continue;
       end;
       { a specialization: which one is known only once its arguments are;
@@ -1764,7 +1786,10 @@ begin
         Paths = ExternalStringHashMap<Node*>::Type, a member typedef of an
         instance naming the template's parameter: dependent only while
         parsing; ninja's state.cc) }
-      if sc = -2 then
+      { a concrete qualifier whose pattern scope is known: what the name is there }
+      if (sc = -2) and (CpQualScope >= 0) and (CtLookupHere(CpQualScope, CpTok) >= 0) then
+        Result := CpDeclIsType(CtLookupHere(CpQualScope, CpTok))
+      else if sc = -2 then
         Result := (CpPeekKind(1) = CXK_IDENT) and (CpPeek(1) <> 'and') and (CpPeek(1) <> 'or') and
                   (CpPeek(1) <> 'bitand') and (CpPeek(1) <> 'bitor') and (CpPeek(1) <> 'xor') and
                   (CpPeek(1) <> 'and_eq') and (CpPeek(1) <> 'or_eq') and (CpPeek(1) <> 'xor_eq') and

@@ -4456,7 +4456,11 @@ begin
   Result := -1;
   u := CtUnqual(t);
   if (CtTKind[u] <> ctkSpecial) or (CtTList[u] < 0) or (CxtAliasOf(CtTDecl[u]) < 0) then Exit;
-  if CtTKind[CtUnqual(CtDType[CxtAliasOf(CtTDecl[u])])] <> ctkSpecial then Exit;
+  { a template-id, or a member template-id of one (`using FixedSizeStorage
+    = TO<C1, short>::FS<Ty...>;`, llvm's TrailingObjects) }
+  if not ((CtTKind[CtUnqual(CtDType[CxtAliasOf(CtTDecl[u])])] = ctkSpecial) or
+          ((CtTKind[CtUnqual(CtDType[CxtAliasOf(CtTDecl[u])])] = ctkDependent) and
+           (CtTList[CtUnqual(CtDType[CxtAliasOf(CtTDecl[u])])] >= 0))) then Exit;
   if CxtDependent(t) or CxtArgsDependent(CtTList[u]) then Exit;
   failed := CxtSubstFailed;
   CxtSubstFailed := False;
