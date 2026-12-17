@@ -6768,6 +6768,23 @@ end;
   array sym that LEA is the base pointer, i.e. array-to-pointer decay). declaredLen
   = -1 for an unsized literal (sized from the element count). CurTok is the opening
   brace. Only scalar/pointer element types are handled here. }
+{ a scalar element of an array initializer, which C lets stand in braces
+  (C11 6.7.9p11: `int a[2] = {{1}, {2}}`, `(int [1]){{7}}`, what the C++
+  front end writes for `{{7}}`): the braces, nested or with a trailing
+  comma, around one expression. It was "expected C expression" }
+function CParseScalarInitElem: Integer;
+begin
+  if CurTok.Kind = tkBegin then
+  begin
+    Next;
+    Result := CParseScalarInitElem();   { a call: the bare name is the result }
+    Eat(tkComma);
+    Expect(tkEnd, '}');
+  end
+  else
+    Result := ParseCExpr;
+end;
+
 function CParseCompoundLiteralArr(elemTk, declaredLen: Integer): Integer;
 var tmpSym, n, i, len, idn, idxLit, inode, asn, seq, tail, node: Integer;
     elems: array[0..255] of Integer;
@@ -6777,7 +6794,7 @@ begin
   while CBlockContinues do
   begin
     if n > 255 then Error('too many array compound-literal elements');
-    elems[n] := ParseCExpr; Inc(n);
+    elems[n] := CParseScalarInitElem; Inc(n);
     if not Eat(tkComma) then Break;
   end;
   Eat(tkEnd);
@@ -11943,7 +11960,7 @@ begin
             if CurTok.Kind = tkAssign then Next;
             if curElemIdx < 0 then curElemIdx := 0;
           end;
-          CLIArrElem[cliBase + nArrElems] := ParseCExpr;
+          CLIArrElem[cliBase + nArrElems] := CParseScalarInitElem;
           CLIArrIdx[cliBase + nArrElems] := curElemIdx;
           Inc(nArrElems);
           if rangeHi >= curElemIdx then
@@ -16045,6 +16062,45 @@ begin
   TokPos := savePos - 1; Next;
 end;
 
+{ a braced scalar starting at token j, `{1}`, `{{2}}`, `{ -x , }`: the index
+  of its last closing brace, else -1 (a comma inside, an empty pair, a
+  nested aggregate). C11 6.7.9p11 lets a scalar's initializer stand in braces }
+function CBracedScalarEndAt(j: Integer): Integer;
+var k, d, p: Integer;
+begin
+  Result := -1;
+  k := 0;
+  while (j < TokCount) and (Tokens[j].Kind = tkBegin) do begin Inc(k); Inc(j); end;
+  if (k = 0) or (j >= TokCount) or (Tokens[j].Kind = tkEnd) then Exit;
+  d := 0;   { parentheses and brackets inside the value }
+  while j < TokCount do
+  begin
+    case Tokens[j].Kind of
+      tkLParen, tkLBrack: Inc(d);
+      tkRParen, tkRBrack: if d > 0 then Dec(d) else Exit;
+      tkBegin: if d = 0 then Exit;
+      tkComma: if d = 0 then
+                 begin
+                   p := j + 1;
+                   if (p >= TokCount) or (Tokens[p].Kind <> tkEnd) then Exit;
+                 end;
+      tkEnd: if d = 0 then Break;
+      tkEOF: Exit;
+    end;
+    Inc(j);
+  end;
+  { j is the first closing brace: k of them, each but the first after an
+    optional comma }
+  while (k > 0) and (j < TokCount) do
+  begin
+    if Tokens[j].Kind <> tkEnd then Exit;
+    Dec(k);
+    if k = 0 then begin Result := j; Exit; end;
+    Inc(j);
+    if (j < TokCount) and (Tokens[j].Kind = tkComma) then Inc(j);
+  end;
+end;
+
 function CBraceFlatIntInitCountAt(openIdx: Integer; allowFloat: Boolean): Integer;
 var j, depth, ei, maxSeen, dIdx, subDepth: Integer; sawValue: Boolean;
 begin
@@ -16061,7 +16117,15 @@ begin
   while (depth > 0) and (j < TokCount) do
   begin
     case Tokens[j].Kind of
-      tkBegin: begin Result := -1; Exit; end;   { nested aggregate -> not flat }
+      tkBegin:
+        { a braced scalar element is one value; any other nested brace is
+          an aggregate -> not flat }
+        if (depth = 1) and not sawValue and (CBracedScalarEndAt(j) > j) then
+        begin
+          j := CBracedScalarEndAt(j);
+          sawValue := True;
+        end
+        else begin Result := -1; Exit; end;
       tkRBrack:
         { closes a SUBSCRIPT opened mid-element (below); a designator's `]` is
           stepped over by its own arm and never reaches here }
@@ -18078,7 +18142,7 @@ end;
 
 procedure ParseCGlobalVarDecl;
 var baseTk: TTypeKind; name: AnsiString; depth, idx, recBase, fldI, fOff, fTk, fSz: Integer;
-    recId, initSymIdx, procIdx, initOff, di, rangeHiG, gk: Integer; wasArr: Boolean; initV: Int64;
+    recId, initSymIdx, procIdx, initOff, di, rangeHiG, gk, gBr: Integer; wasArr: Boolean; initV: Int64;
     gSpelled: Integer;   { CTypeSpelledStars of the first declarator }
     initDim, initIx, initSpan, fk: Integer;
     negFloat: Boolean; signMask: Int64; dvv: Double;
@@ -19337,7 +19401,12 @@ begin
             Expect(tkRBrack, ']');
             if CurTok.Kind = tkAssign then Next;      { '=' }
           end;
+          { a braced scalar element, `int g[2] = {{1}, {2}}` (C11 6.7.9p11):
+            CEvalConstExpr stopped at the brace and the element was 0 }
+          gBr := 0;
+          while CurTok.Kind = tkBegin do begin Next; Inc(gBr); end;
           initV := CBoolConstV(baseTk, CEvalConstExpr);
+          while gBr > 0 do begin Eat(tkComma); Expect(tkEnd, '}'); Dec(gBr); end;
           if rangeHiG >= ei then
           begin
             for gk := ei to rangeHiG do
@@ -19393,6 +19462,8 @@ begin
             Expect(tkRBrack, ']');
             if CurTok.Kind = tkAssign then Next;      { '=' }
           end;
+          gBr := 0;   { a braced scalar element, as for the integer arrays }
+          while CurTok.Kind = tkBegin do begin Next; Inc(gBr); end;
           negFloat := False;
           fk := TokPos - 1;
           if Tokens[fk].Kind in [tkMinus, tkPlus] then Inc(fk);
@@ -19427,6 +19498,7 @@ begin
             dvv := initV; Move(dvv, initV, 8);
           end;
           end;
+          while gBr > 0 do begin Eat(tkComma); Expect(tkEnd, '}'); Dec(gBr); end;
           if (ei >= 0) and (ei < arrLen) and (PendingInitHasRoom(PendingInitCount)) then
           begin
             PendingInitSym[PendingInitCount]  := idx;
