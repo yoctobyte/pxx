@@ -184,6 +184,33 @@ begin
   CtNNext[c] := k;
 end;
 
+{ a wide string literal k (u"", U"", L"") initializing an array: turned,
+  in place, into a brace list of its code units and terminator. pxx's C
+  stage reads the narrow bytes the literal is emitted as one per element:
+  wchar_t w[6] = L"hi" had w[1] = 0, char16_t b[] = u"hi" was six elements }
+procedure CxsWideLitToList(k: Integer);
+var s: AnsiString; i, n, e, last: Integer; v: Int64;
+begin
+  if (k < 0) or (CtNKind[k] <> cnkStrLit) or (CtNIVal[k] <= 1) then Exit;
+  s := CtNStr[k];
+  CtNKind[k] := cnkInitList;
+  CtNKid[k] := -1;
+  last := -1;
+  n := Length(s) div 4;
+  for i := 0 to n do
+  begin
+    if i < n then
+      v := Ord(s[i * 4 + 1]) or (Int64(Ord(s[i * 4 + 2])) shl 8) or (Int64(Ord(s[i * 4 + 3])) shl 16) or (Int64(Ord(s[i * 4 + 4])) shl 24)
+    else v := 0;
+    e := CtNode(cnkIntLit, CtNTok[k]);
+    CtNIVal[e] := v;
+    CtNType[e] := CtTBuiltin[ctbInt];
+    CtNNext[e] := -1;
+    if last < 0 then CtNKid[k] := e else CtNNext[last] := e;
+    last := e;
+  end;
+end;
+
 { ---------------------------------------------------------------- types }
 
 function CxsIsClassT(t: Integer): Boolean;
@@ -5889,6 +5916,11 @@ begin
         array _M_elems; `Q q = {4, 5, 6}` its member P from 4 and 5 }
       k := CxsElide(n, prev, k, ft);
       if CtNKind[k] = cnkInitList then CxsInitListTo(k, CtDType[f])
+      else if (CtNKind[k] = cnkStrLit) and (CtNIVal[k] > 1) and CxsIsCharArray(ft) then
+      begin
+        CxsWideLitToList(k);
+        CxsInitListTo(k, CtDType[f]);
+      end
       else if (CtNKind[k] = cnkStrLit) and CxsIsCharArray(ft) then
         { a char array member from a string literal: the literal itself (a
           cast to the array type was garbage in C) }
@@ -5953,6 +5985,7 @@ begin
     while k >= 0 do
     begin
       k := CxsElide(n, prev, k, CtTSub[t]);
+      if (CtNKind[k] = cnkStrLit) and (CtNIVal[k] > 1) and CxsIsCharArray(CtTSub[t]) then CxsWideLitToList(k);
       if CtNKind[k] = cnkInitList then CxsInitListTo(k, CtTSub[t])
       else if (CtNKind[k] = cnkStrLit) and (CtTKind[CtUnqual(CtTSub[t])] = ctkArray) then
         CtNType[k] := CtUnqual(CtTSub[t])
@@ -6594,6 +6627,7 @@ begin
   if i < 0 then Exit;
   if CtTKind[t] = ctkArray then
   begin
+    if (CtNKind[i] = cnkStrLit) and (CtNIVal[i] > 1) and CxsIsCharArray(t) then CxsWideLitToList(i);
     if CtNKind[i] = cnkInitList then
     begin
       CxsInitListTo(i, t);
