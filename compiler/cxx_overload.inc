@@ -307,6 +307,8 @@ end;
 
 procedure CxoIcs(f, cat, n, t: Integer; allowUser: Boolean; var s: TCxoIcs); forward;
 function CxoBetterIcs(const a, b: TCxoIcs): Integer; forward;
+var CxoNamingCls: Integer = -1;   { the class a qualified call's name was found in, or -1 }
+
 procedure CxoObjIcs(objType, objCat, d: Integer; var s: TCxoIcs); forward;
 
 { the parameter types of a function decl's type }
@@ -954,6 +956,13 @@ begin
   if objType >= 0 then
   begin
     oc := CxoClassOf(CtUnqual(CtNonRef(objType)));
+    { a qualified call: from the class its name was looked up in
+      (CxoNamingCls). `using base_t::erase;` beside `void erase (iterator)`
+      in a std::map-derived class made map's erase (const_iterator) the
+      derived class's member, its erase (iterator) the base's, and the
+      body's `base_t::erase (pos)` was ambiguous (nlohmann's
+      unit-custom-object-type void_erase_map) }
+    if (CxoNamingCls >= 0) and (oc >= 0) and CxoIsBaseOf(CxoNamingCls, oc) then oc := CxoNamingCls;
     if (oc >= 0) and (oc <> CtSOwner[CtDScope[d]]) and (CtDInner[oc] >= 0) and
        CxoIsBaseOf(CtSOwner[CtDScope[d]], oc) then
     begin

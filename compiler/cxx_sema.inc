@@ -3431,7 +3431,15 @@ begin
               Break;
             end;
           end;
+        { a qualified name (base_t::erase (pos)) names its members in the
+          class lookup found them in: a using-declaration of the derived
+          class it is called from does not make them that class's }
+        k := CxoNamingCls;
+        if ((CtNQual[callee] >= 0) or (CtNType2[callee] >= 0)) and (CtDScope[f] >= 0) then
+          CxoNamingCls := CtSOwner[CtDScope[f]]
+        else CxoNamingCls := -1;
         f := CxsResolveOrDie(n, cands, args, obj, CtNTArgs[callee], name);
+        CxoNamingCls := k;
         if f < 0 then Exit;   { a failed SFINAE probe }
         CtNDecl[n] := f;
         CtNDecl[callee] := f;
