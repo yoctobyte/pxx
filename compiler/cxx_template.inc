@@ -85,6 +85,10 @@ var
   { >= 0: an unanalysed name in a folded template argument is looked up
     from this scope (a specialization's FLEXIBLE_PRECISION) }
   CxtFoldScope: Integer = -1;
+  { the scope the parser saw the template argument being folded in
+    (CtNScope of its top node): the last place CxeTemplateName looks an
+    unresolved name up }
+  CxtArgNodeScope: Integer = -1;
   CxtSubstDepth: Integer = 0;
   { > 0: sema errors only mark CxtProbeFailed (a decltype tried in isolation) }
   CxtProbe: Integer = 0;
@@ -471,7 +475,7 @@ begin
 end;
 
 function CxtFoldArg(a: Integer): Integer;
-var e, d: Integer; v: Int64;
+var e, d, sNs: Integer; v: Int64; ok: Boolean;
 begin
   Result := a;
   if (CtAKind[a] <> 2) or (CtANode[a] < 0) then Exit;
@@ -489,7 +493,14 @@ begin
     end;
   end;
   if (CtNKind[e] = cnkIntLit) or (CtNKind[e] = cnkBoolLit) or (CtNKind[e] = cnkCharLit) then v := CtNIVal[e]
-  else if not (CxtBoundValueName(e, v) or (Assigned(CxtArgEval) and CxtArgEval(e, v))) then
+  else begin
+    sNs := CxtArgNodeScope;
+    if CtNScope[e] >= 0 then CxtArgNodeScope := CtNScope[e];
+    ok := CxtBoundValueName(e, v) or (Assigned(CxtArgEval) and CxtArgEval(e, v));
+    CxtArgNodeScope := sNs;
+  end;
+  if (CtNKind[e] = cnkIntLit) or (CtNKind[e] = cnkBoolLit) or (CtNKind[e] = cnkCharLit) then
+  else if not ok then
   begin
     { not a value: perhaps an entity, which the argument then carries
       (it was an IntLit 0 before, every callback the same instance) }

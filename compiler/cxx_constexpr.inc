@@ -332,6 +332,15 @@ begin
     { a class template's own static member as a template argument
       (_Base_manager's integral_constant<bool, __stored_locally>) }
     if (Result < 0) and (CxtCtxScope >= 0) then Result := CtLookup(CxtCtxScope, CtNStr[n]);
+    { a template argument in a function declarator, folded while the
+      declarator is parsed, before sema binds the name: the scope the
+      parser saw it in. `std::array<uint32_t, HASH_LENGTH / 4>` (an
+      enumerator of the class) failed to fold there, the parameter took an
+      array instance whose _Nm was 0, and llvm SHA1::final's
+      HashResult[i] asserted (SupportTests HashBuilderTest/3../8, 72
+      tests) }
+    if (Result < 0) and (CtNScope[n] >= 0) then Result := CtLookup(CtNScope[n], CtNStr[n]);
+    if (Result < 0) and (CxtArgNodeScope >= 0) then Result := CtLookup(CxtArgNodeScope, CtNStr[n]);
     Exit;
   end;
   c := -1;
