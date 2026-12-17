@@ -1685,7 +1685,7 @@ begin
 end;
 
 procedure CxsName(n: Integer);
-var d, d0, q, c, iq: Integer; name: AnsiString;
+var d, d0, q, c, iq, bits: Integer; name: AnsiString; v: Int64; sgn: Boolean;
 begin
   name := CtNStr[n];
   q := CtNQual[n];
@@ -1844,7 +1844,23 @@ begin
         if CtIsRef(CtDType[d]) then CtNType[n] := CtTSub[CtDType[d]]
         else CtNType[n] := CtDType[d];
         CtNCat[n] := ccLvalue;
-        if CxsInClosure and CxsOuterLocal(d) then CxsLambdaCapture(n, d);
+        if CxsInClosure and CxsOuterLocal(d) then CxsLambdaCapture(n, d)
+        { a constant local of the enclosing function, named in a local
+          class's member function: read for its value, not odr-used
+          ([basic.def.odr]/4), so its value. fmt core-test's
+          `constexpr int buffer_size = 256;` in throwing_iterator::
+          operator= was the other function's local in the emitted code:
+          "undeclared identifier 'l71168_buffer_size'" }
+        else if (CxsUneval = 0) and (CtDKind[d] = cdkVar) and CxsOuterLocal(d) and (CtDBody[d] >= 0) and
+                (((CtDFlags[d] and cdfConstexpr) <> 0) or ((CtTCv[CtNonRef(CtDType[d])] and CtCvConst) <> 0)) and
+                not CtIsRef(CtDType[d]) and CxeIntInfo(CtUnqual(CtDType[d]), bits, sgn) and CxeEval(n, v) then
+        begin
+          CtNKind[n] := cnkIntLit;
+          CtNIVal[n] := v;
+          CtNType[n] := CtUnqual(CtDType[d]);
+          CtNCat[n] := ccPrvalue;
+          CtNDecl[n] := -1;
+        end;
       end;
     cdkField:
       begin
