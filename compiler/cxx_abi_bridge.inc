@@ -1507,7 +1507,15 @@ begin
   m := CxbFirst(d);
   while m >= 0 do begin
     if CxbIsDataMember(m) then begin
-      if not CxbSizeAlign(CtDType[m], sz, al) then begin Result := -2; Exit; end;
+      if not CxbSizeAlign(CtDType[m], sz, al) then begin
+        { a member still naming a template-id (std::map<std::string,
+          std::string> DisplayName, its class not prepped yet): not
+          resolved yet, not unresolvable, so not memoized. cmCPackIFWPackage,
+          laid out early as the second of a std::map node's pair, kept the
+          failure for good, and the node's `_M_storage[sizeof(_Tp)]` never
+          folded (cmake cmCPackIFWPackage.cxx) }
+        if CtTKind[CtUnqual(CtDType[m])] = ctkSpecial then CxbSawCloning := True;
+        Result := -2; Exit; end;
       fc := -1;
       if (not CtIsRef(CtDType[m])) and (CxbClassOf(CtDType[m]) >= 0) then begin
         fc := CxbClass(CxbClassOf(CtDType[m]));

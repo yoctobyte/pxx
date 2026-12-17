@@ -105,8 +105,9 @@ begin
   CxeWhy := why;
 end;
 
+function CxgTag(cls: Integer): AnsiString; forward;
 procedure CxgCheckFieldBound(d: Integer);
-var t, k, e: Integer; v: Int64;
+var t, k, e, c: Integer; v: Int64; cs: AnsiString;
 begin
   t := CtDType[d];
   k := 0;
@@ -119,7 +120,10 @@ begin
       e := Integer(-2 - CtTN[t]);
       CxeWhy := '';
       if CxeEval(e, v) then Exit;   { folds now: the type was resolved earlier }
-      CxsError(e, 'the array bound of member ' + CtDName[d] +
+      c := -1; cs := '';
+      if (CtDScope[d] >= 0) and (CtSKind[CtDScope[d]] = cskClass) then c := CtSOwner[CtDScope[d]];
+      if c >= 0 then cs := ' of ' + CxgTag(c);
+      CxsError(e, 'the array bound of member ' + CtDName[d] + cs +
                ' is not a constant expression pxx can evaluate (' + CxeWhy + ')');
       Exit;
     end;
