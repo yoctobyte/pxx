@@ -325,7 +325,7 @@ var
 
 { resolve the types of class cls's fields, bases and member functions }
 procedure CxsPrepClass(cls: Integer);
-var d, bl, i, save: Integer;
+var d, bl, i, save: Integer; sc: Boolean;
 begin
   if cls < 0 then Exit;
   if cls >= Length(CxsPrepped) then
@@ -372,8 +372,19 @@ begin
   d := CtSFirst[CtDInner[cls]];
   while d >= 0 do
   begin
-    if (CtDKind[d] = cdkField) or (CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkVar) then
+    if (CtDKind[d] = cdkField) or (CtDKind[d] = cdkVar) then
+      CtDType[d] := CxsResolveT(CtDType[d])
+    else if CtDKind[d] = cdkFunc then begin
+      { a member function's signature: CxtSigCtx (valarray's _Expr) }
+      sc := CxtSigCtx; CxtSigCtx := True;
+      if CxtPrepN >= Length(CxtPrepTmpl) then SetLength(CxtPrepTmpl, CxtPrepN + 16);
+      CxtPrepTmpl[CxtPrepN] := -1;
+      if ((CtDFlags[cls] and cdfInstantiated) <> 0) and (CtDPattern[cls] >= 0) then CxtPrepTmpl[CxtPrepN] := CtDPattern[cls];
+      Inc(CxtPrepN);
       CtDType[d] := CxsResolveT(CtDType[d]);
+      Dec(CxtPrepN);
+      CxtSigCtx := sc;
+    end;
     d := CtDNextInScope[d];
   end;
   CxsScope := save;
@@ -937,6 +948,9 @@ begin
     SetLength(CxsResMemo, CtTN_ + 1024);
     while i < Length(CxsResMemo) do begin CxsResMemo[i] := 0; Inc(i); end;
   end;
+  { (in a member function's signature an instance may be left
+    incomplete, CxtSigCtx: not the answer for a use) }
+  if CxtSigCtx then noMemo := True;
   if not noMemo then CxsResMemo[t] := r + 1;
   Result := r;
 end;

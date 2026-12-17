@@ -45,6 +45,16 @@ var
     not laid out until complete (CxbClass) }
   CxtCloningCls: array of Integer;
   CxtCloningN: Integer = 0;
+  { set while a member function's signature is substituted or resolved
+    (CxtCloneMembers, CxsPrepClass): there CxtInstantiateClass leaves an
+    instance that nests CxtSelfNestMax of its own template's instances
+    incomplete (CxtSelfNest). A use (a call's type) resolves it outside }
+  CxtSigCtx: Boolean = False;
+  { the templates of the classes whose member signatures CxsPrepClass is
+    resolving (with CxtCloningTmpl: a template recursing through them) }
+  CxtPrepTmpl: array of Integer;
+  CxtPrepN: Integer = 0;
+  CxtSelfNestMax: Integer = 2;
   CxtWhy: AnsiString = '';
   CxtPackIdx: Integer = -1;   { >= 0: substituting element CxtPackIdx of a pack expansion }
   { a substitution met something ill-formed (a member type that does not
@@ -1037,6 +1047,76 @@ end;
 { the instantiated counterpart of the pattern scope CxiNode is in }
 function CxiCurMapped: Integer; forward;
 function CxiDecltypeIsolated(node: Integer): Integer; forward;
+
+{ are a and b one class template (its forward declaration and its
+  definition are two decls: valarray's std::_Expr) }
+function CxtSameTmpl(a, b: Integer): Boolean;
+begin
+  Result := (a = b) or ((a >= 0) and (b >= 0) and (CtDKind[a] = cdkTemplate) and (CtDKind[b] = cdkTemplate) and
+            (CtDName[a] = CtDName[b]) and (CtDScope[a] = CtDScope[b]));
+end;
+
+{ is an instance of tmpl having its members cloned or its member
+  signatures resolved up the stack? Only a template recursing through its
+  own members' signatures is left incomplete: tuple<tuple<int>> named in
+  an unrelated signature nests as deep and is made (std::tuple's
+  __assignable, whose noexcept asks __and_<is_assignable<...>>::value) }
+function CxtTmplBusy(tmpl: Integer): Boolean;
+var k: Integer;
+begin
+  Result := True;
+  for k := 0 to CxtCloningN - 1 do if CxtSameTmpl(CtDPattern[CxtCloningCls[k]], tmpl) then Exit;
+  for k := 0 to CxtPrepN - 1 do if CxtSameTmpl(CxtPrepTmpl[k], tmpl) then Exit;
+  Result := False;
+end;
+
+{ the class template whose instance (or template-id) type t is, or -1 }
+function CxtTmplOfType(t: Integer): Integer;
+var u: Integer;
+begin
+  Result := -1;
+  if t < 0 then Exit;
+  u := CtUnqual(t);
+  if (CtTKind[u] = ctkClass) and (CtTDecl[u] >= 0) and ((CtDFlags[CtTDecl[u]] and cdfInstantiated) <> 0) and
+     (CtDTArgs[CtTDecl[u]] >= 0) and (CtDPattern[CtTDecl[u]] >= 0) and (CtDKind[CtDPattern[CtTDecl[u]]] = cdkTemplate) then
+    Result := CtDPattern[CtTDecl[u]]
+  else if (CtTKind[u] = ctkSpecial) and (CtTList[u] >= 0) and (CtTDecl[u] >= 0) and (CtDKind[CtTDecl[u]] = cdkTemplate) then
+    Result := CtTDecl[u];
+end;
+
+
+{ how deep instances of class template tmpl nest inside type t, through
+  the template arguments of the classes t names (_Expr<_UnClos<op,
+  _Expr, _Expr<...>>, T> is 2 for _Expr); stops counting at limit }
+function CxtSelfNest(tmpl, t, limit: Integer): Integer;
+var u, l, i, a, d, own: Integer;
+begin
+  Result := 0;
+  if (t < 0) or (limit <= 0) then Exit;
+  u := CtUnqual(t);
+  while (u >= 0) and (CtTKind[u] in [ctkPtr, ctkLRef, ctkRRef, ctkArray]) do u := CtUnqual(CtTSub[u]);
+  if u < 0 then Exit;
+  l := -1; own := 0;
+  if (CtTKind[u] = ctkClass) and (CtTDecl[u] >= 0) and ((CtDFlags[CtTDecl[u]] and cdfInstantiated) <> 0) then begin
+    l := CtDTArgs[CtTDecl[u]];
+    { (an instance has its template's name and scope) }
+    if (CtDName[CtTDecl[u]] = CtDName[tmpl]) and (CtDScope[CtTDecl[u]] = CtDScope[tmpl]) then own := 1;
+  end
+  else if (CtTKind[u] = ctkSpecial) and (CtTList[u] >= 0) then begin
+    l := CtTList[u];
+    if CxtSameTmpl(CtTDecl[u], tmpl) then own := 1;
+  end;
+  if l < 0 then begin Result := own; Exit; end;
+  d := 0;
+  for i := 0 to CtListLen(l) - 1 do begin
+    a := CtListAt(l, i);
+    if (CtAKind[a] = 1) and (CtAType[a] >= 0) then begin
+      a := CxtSelfNest(tmpl, CtAType[a], limit - own);
+      if a > d then d := a;
+    end;
+  end;
+  Result := own + d;
+end;
 function CxiInside(s: Integer): Boolean; forward;
 
 { the scope names of the innermost template context are looked up from:
@@ -3976,7 +4056,7 @@ begin
 end;
 
 procedure CxtCloneMembers(src, dst: Integer);
-var m, nm, l, nl, i, b, e, a, au, dn: Integer; failed: Boolean; mname: AnsiString; bw: Int64;
+var m, nm, l, nl, i, b, e, a, au, dn: Integer; failed, sl: Boolean; mname: AnsiString; bw: Int64;
     dSrc, dDst: array of Integer;
 begin
   dn := 0;
@@ -4011,7 +4091,12 @@ begin
     nm := CtDecl(CtDKind[m], dst, mname, CtDTok[m]);
     CtDFlags[nm] := CtDFlags[m] or cdfInstantiated;
     failed := CxtSubstFailed;
-    if CtDKind[m] <> cdkUsing then CtDType[nm] := CxtSubstType(CtDType[m]);
+    if CtDKind[m] <> cdkUsing then begin
+      sl := CxtSigCtx;
+      CxtSigCtx := CtDKind[m] = cdkFunc;
+      CtDType[nm] := CxtSubstType(CtDType[m]);
+      CxtSigCtx := sl;
+    end;
     { a member template's clone: its function's type under the instance's
       arguments, the template's own parameters left in place (deduction
       and the symbol read it) }
@@ -4308,8 +4393,20 @@ begin
   end;
 end;
 
+function CxtInstantiateClass0(tmpl, targs: Integer; sigCtx: Boolean): Integer; forward;
+
+{ (the instance's own bases, fields and nested classes are not in the
+  signature context of whoever asked for it) }
 function CxtInstantiateClass(tmpl, targs: Integer): Integer;
-var key: AnsiString; i, j, nb, bt, pat, c, m, nm, l, nl, b, spec, sargs, pushed, base, encP, encA: Integer; params: Integer; bases: array of Integer;
+var sc: Boolean;
+begin
+  sc := CxtSigCtx; CxtSigCtx := False;
+  Result := CxtInstantiateClass0(tmpl, targs, sc);
+  CxtSigCtx := sc;
+end;
+
+function CxtInstantiateClass0(tmpl, targs: Integer; sigCtx: Boolean): Integer;
+var key: AnsiString; i, j, nb, bt, pat, c, m, nm, l, nl, b, spec, sargs, pushed, base, encP, encA, nest: Integer; params: Integer; bases: array of Integer;
     failed: Boolean;
 begin
   targs := CxtCompleteArgs(tmpl, targs);
@@ -4334,6 +4431,35 @@ begin
   else begin encP := -1; encA := -1; end;
   i := CxtSpecLookup(tmpl, key);
   if i >= 0 then begin Result := CxtSpecDecl[i]; Exit; end;
+  { an instance whose arguments nest instances of its own template too
+    deep is left incomplete: an expression template's member signatures
+    (valarray's _Expr<_Clos, _Tp>::operator+ () returning _Expr<_UnClos<
+    __unary_plus, _Expr, _Clos>, _Tp>) name a deeper instance each, and
+    making the instances they name made one _Expr after another, to the
+    depth limit or without end (std::valarray<int> alone; nlohmann's unit
+    tests through <valarray>). A declaration needs no complete type;
+    a call that uses one resolves its type outside a signature, and makes
+    it then }
+  nest := 0;
+  for j := 0 to CtListLen(targs) - 1 do begin
+    b := CtListAt(targs, j);
+    if (CtAKind[b] = 1) and (CtAType[b] >= 0) then begin
+      { this template's instances in the argument, and the argument's own
+        template's: _Expr<_UnClos<op, _Expr, _UnClos<...>>, T> grows in
+        _UnClos, the closure, not in _Expr }
+      l := CxtSelfNest(tmpl, CtAType[b], CxtSelfNestMax + 2) + 1;
+      if l > nest then nest := l;
+      bt := CxtTmplOfType(CtAType[b]);
+      if bt >= 0 then begin
+        l := CxtSelfNest(bt, CtAType[b], CxtSelfNestMax + 2);
+        if l > nest then nest := l;
+      end;
+    end;
+  end;
+  if sigCtx and (nest >= CxtSelfNestMax) and CxtTmplBusy(tmpl) then begin
+    CxtWhy := CtDName[tmpl] + ' nests its own instances too deep';
+    Result := -1; Exit;
+  end;
   spec := CxtChooseSpec(tmpl, targs, sargs);
   if spec = -2 then begin Result := -1; Exit; end;
   if (spec >= 0) and (sargs < 0) then begin
