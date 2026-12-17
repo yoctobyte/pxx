@@ -4696,7 +4696,10 @@ begin
     CtNDecl[n] := CtNDecl[a];
     CtNType[n] := CtNType[a];
     CtNCat[n] := ccPrvalue;
-    CtNIVal[n] := 0;
+    { the construction's own flag: 1 = the implicit move constructor.
+      M (std::move (m)) of an aggregate holding a unique_ptr called the
+      implicit copy (an undefined unique_ptr copy constructor at load) }
+    CtNIVal[n] := CtNIVal[a];
     Exit;
   end;
   if (a < 0) and (CtNIVal[n] = 5) then
@@ -4721,8 +4724,13 @@ begin
     CxsSetFromDeclared(n, t);
     Exit;
   end;
+  { the same class from a glvalue is a construction too, a copy or a
+    move: llvm any_cast's `static_cast<T> (std::move (*p))` moved nothing
+    and its result aliased the Any's storage (AnyTest.CopiesAndMoves).
+    Only a prvalue of the class is the object itself }
   if (a >= 0) and CxsIsClassT(CtUnqual(t)) and
-     not (CxsIsClassT(CtUnqual(CtNType[a])) and (CtTDecl[CtUnqual(CtNType[a])] = CtTDecl[CtUnqual(t)])) then
+     not (CxsIsClassT(CtUnqual(CtNType[a])) and (CtTDecl[CtUnqual(CtNType[a])] = CtTDecl[CtUnqual(t)]) and
+          (CtNCat[a] = ccPrvalue)) then
   begin
     { (T)e and static_cast<T>(e) to a class T from another type: the
       direct-initialization T t(e) ([expr.static.cast]/4). Only T(e) was
@@ -4736,7 +4744,10 @@ begin
     CtNDecl[n] := CtNDecl[a];
     CtNType[n] := CtNType[a];
     CtNCat[n] := ccPrvalue;
-    CtNIVal[n] := 0;
+    { the construction's own flag: 1 = the implicit move constructor.
+      M (std::move (m)) of an aggregate holding a unique_ptr called the
+      implicit copy (an undefined unique_ptr copy constructor at load) }
+    CtNIVal[n] := CtNIVal[a];
     Exit;
   end;
   if a >= 0 then
