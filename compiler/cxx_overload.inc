@@ -1454,7 +1454,17 @@ begin
   Result := t = u;
   if Result or (t < 0) or (u < 0) then Exit;
   Result := False;
-  if (CtTKind[t] <> CtTKind[u]) or (CtTCv[t] <> CtTCv[u]) then Exit;
+  if CtTCv[t] <> CtTCv[u] then Exit;
+  { a concrete template-id and the class instance it names, one type
+    written two ways: fmt's friend output_file (cstring_view, T...) in
+    ostream, cstring_view = basic_cstring_view<char>, came out the
+    instance there and the template-id in the namespace's definition,
+    and output_file (s) was ambiguous between the two (fmt's os-test) }
+  if (CtTKind[t] = ctkSpecial) and (CtTKind[u] = ctkClass) and not CxtDependent(t) then
+  begin Result := CxtClassOf(t) = CtTDecl[u]; Exit; end;
+  if (CtTKind[t] = ctkClass) and (CtTKind[u] = ctkSpecial) and not CxtDependent(u) then
+  begin Result := CxtClassOf(u) = CtTDecl[t]; Exit; end;
+  if CtTKind[t] <> CtTKind[u] then Exit;
   case CtTKind[t] of
     ctkTParam: Result := (CtDIndex[CtTDecl[t]] = CtDIndex[CtTDecl[u]]) and (CtDDepth[CtTDecl[t]] = CtDDepth[CtTDecl[u]]) and
                          (CtDKind[CtTDecl[t]] = CtDKind[CtTDecl[u]]);
