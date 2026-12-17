@@ -3958,9 +3958,13 @@ begin
   end;
   args := CxsKids(n);
   { an ADL-only name may carry explicit template arguments: a tuple-like
-    structured binding's get<i> (e) }
-  if (CtNKind[callee] = cnkName) and (CtNQual[callee] < 0) and (CtNType2[callee] < 0) and
-     ((CtNTArgs[callee] < 0) or (CtNIVal[callee] = 3)) then
+    structured binding's get<i> (e). And a template-id call is an
+    unqualified call like any other once its name is a template
+    ([basic.lookup.argdep], C++17 [temp.arg.explicit]/8): fmt's
+    `using std::get; ... get<Is> (declval<Tuple> ())` over the test's
+    tuple_like, whose get<N> (const tuple_like &) is global, found only
+    std::get (ranges-test) }
+  if (CtNKind[callee] = cnkName) and (CtNQual[callee] < 0) and (CtNType2[callee] < 0) then
   { (an operator function named in call syntax, `operator< (a, b)`, is an
     unqualified call like any other, ADL included [basic.lookup.argdep]/1;
     nlohmann's less_general relies on it for detail::operator< (value_t,
