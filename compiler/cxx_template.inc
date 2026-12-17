@@ -992,10 +992,23 @@ function CxiLocalClass(d: Integer): Integer; forward;
 
 { substitution nests through aliases, packs and instances; past a depth
   no real program reaches (g++ stops at 900 instantiations) it fails as a
-  substitution failure instead of overflowing the stack }
+  substitution failure instead of overflowing the stack. A deep chain
+  that is real (Node<700, T>::Next) meets the cap a few times and goes on
+  from shallower; a runaway one meets it again and again, every enclosing
+  level backing out and going on with its next member, and multiplied: a
+  std::valarray negated (nlohmann's unit tests) ran for half an hour and
+  past 17 GB. Met that often it is a fatal error, as in g++ }
+var CxtSubstCapHits: Integer = 0;
 function CxtSubstType(t: Integer): Integer;
 begin
-  if CxtSubstDepth >= 600 then begin CxtSubstFailed := True; Result := t; Exit; end;
+  if CxtSubstDepth >= 600 then
+  begin
+    Inc(CxtSubstCapHits);
+    if CxtSubstCapHits >= 2000 then
+      CpError('template instantiation depth exceeds the maximum of 600, substituting ' +
+              Copy(CtTypeStr(t), 1, 200));
+    CxtSubstFailed := True; Result := t; Exit;
+  end;
   CxtSubstDepth := CxtSubstDepth + 1;
   Result := CxtSubstType0(t);
   CxtSubstDepth := CxtSubstDepth - 1;
