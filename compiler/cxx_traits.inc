@@ -545,6 +545,8 @@ begin
 end;
 
 function CxrConstructible(t, args, mode: Integer): Boolean; forward;
+{ cxx_sema.inc: a conversion function of a class, explicit or not, to class cls }
+function CxsConvFnTo(c, cls, depth: Integer): Integer; forward;
 function CxrAssignable(t, u, mode: Integer): Boolean; forward;
 
 { which special members d's user declares: declared[k] for CxrSpecial's kinds }
@@ -825,6 +827,13 @@ begin
   for i := 0 to n - 1 do CtListSet(nodes, i, CxrDeclval(CtListAt(args, i)));
   r := CxoResolve(CtListFrom(cands, nc), nodes, -1, -1, CtGlobal);
   Result := CxrUsable(d, r) and CxrChosenOk(d, r, mode);
+  { direct-initialization from one class object also takes its explicit
+    conversion functions to the class ([over.match.copy]/1.2): a key
+    class with `explicit operator std::string () const` makes a
+    std::string (nlohmann's to_json for a CompatibleString, the
+    unit-custom-key-type-explicit test's BasicJsonType (key)) }
+  if not Result and (n = 1) and (mode = 0) and (CxrClass(CtUnqual(CtNonRef(CtListAt(args, 0)))) >= 0) then
+    Result := CxsConvFnTo(CxrClass(CtUnqual(CtNonRef(CtListAt(args, 0)))), d, 0) >= 0;
 end;
 
 function CxrAssignable(t, u, mode: Integer): Boolean;

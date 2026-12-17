@@ -41,7 +41,6 @@ procedure CxsCast(n: Integer); forward;
 procedure CxsStmt(n: Integer); forward;
 function CxsSynName(d, tok: Integer): Integer; forward;
 procedure CxsConvert(n, t: Integer); forward;
-function CxsConvFnTo(c, cls, depth: Integer): Integer; forward;
 procedure CxsInitListTo(n, t: Integer); forward;
 function CxsListCtor(cls: Integer): Integer; forward;
 function CxsInit(d, st, i, tok: Integer): Integer; forward;
