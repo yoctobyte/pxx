@@ -2845,6 +2845,47 @@ begin
   end;
 end;
 
+{ a conversion function of cls (or a base) to a pointer type (to object),
+  -1: the operand of a builtin `*` or `[]` ([over.built]/6, /14) }
+function CxsConvFnToPtr(cls: Integer; depth: Integer): Integer;
+var d, bl, i, rt: Integer;
+begin
+  Result := -1;
+  if (cls < 0) or (depth > 32) then Exit;
+  if CtDInner[cls] >= 0 then
+  begin
+    d := CtSFirst[CtDInner[cls]];
+    while d >= 0 do
+    begin
+      if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfConv) <> 0) and (CtDType[d] >= 0) then
+      begin
+        rt := CtUnqual(CtNonRef(CtTSub[CtDType[d]]));
+        if (rt >= 0) and CxsIsPtr(rt) then begin Result := d; Exit; end;
+      end;
+      d := CtDNextInScope[d];
+    end;
+  end;
+  bl := CtDBases[cls];
+  for i := 0 to CtListLen(bl) - 1 do
+  begin
+    Result := CxsConvFnToPtr(CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])], depth + 1);
+    if Result >= 0 then Exit;
+  end;
+end;
+
+{ a class operand of a builtin `*` or `[]` converted to the pointer its
+  conversion function gives (fmt's format_to_result, `operator char * ()
+  const`: `auto end = fmt::format_to (buf, ...); *end = 0;` was
+  "indirection through a non-pointer", ranges-test) }
+procedure CxsClassToPtr(n: Integer);
+var f: Integer;
+begin
+  if not CxsIsClassT(CtUnqual(CtNType[n])) then Exit;
+  f := CxsConvFnToPtr(CtTDecl[CtUnqual(CtNType[n])], 0);
+  if f < 0 then Exit;
+  CxsConvertArg(n, CtNonRef(CtTSub[CtDType[f]]), cxcUser, f);
+end;
+
 { a class-typed operand used by a builtin operator: through its conversion function }
 procedure CxsClassToScalar(n, want: Integer);
 var f: Integer;
@@ -4424,6 +4465,8 @@ begin
   else if CxsTryOperator(n, op, a, -1) then Exit;
   if op = '*' then
   begin
+    CxsClassToPtr(a);
+    a := CtNA[n];
     CxsDecay(a);
     t := CtNType[a];
     if not CxsIsPtr(CtUnqual(t)) then begin CxsError(n, 'indirection through a non-pointer'); Exit; end;
@@ -4794,6 +4837,10 @@ begin
   CxsExpr(a);
   CxsExpr(b);
   if CxsTryOperator(n, '[]', a, b) then Exit;
+  if not CxsIsPtr(CtUnqual(CtNType[b])) and (CtTKind[CtUnqual(CtNonRef(CtNType[b]))] <> ctkArray) then begin
+    CxsClassToPtr(a);
+    a := CtNA[n];
+  end;
   CxsDecay(a);
   CxsDecay(b);
   ta := CtUnqual(CtNType[a]);
