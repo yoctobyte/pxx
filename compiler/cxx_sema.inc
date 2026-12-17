@@ -1792,13 +1792,48 @@ begin
     Delete(Result, 1, Length(CxsGnuStrip));
 end;
 
+{ an array type's bounds as g++ writes them, `[4][2]`, and its element }
+function CxsGnuDims(t: Integer; var elem: Integer): AnsiString;
+var u: Integer;
+begin
+  Result := '';
+  u := CtUnqual(t);
+  while (u >= 0) and (CtTKind[u] = ctkArray) do
+  begin
+    if CtTN[u] >= 0 then Result := Result + '[' + CtIntS(CtTN[u]) + ']'
+    else Result := Result + '[]';
+    t := CtTSub[u];
+    u := CtUnqual(t);
+  end;
+  elem := t;
+end;
+
 function CxsGnuType(t: Integer): AnsiString;
-var u, cv: Integer;
+var u, cv, e: Integer; dims: AnsiString;
 begin
   Result := '?';
   if t < 0 then Exit;
   u := CtUnqual(t);
   cv := CtTCv[t];
+  { an array, and a pointer or reference to one: `char [4]`,
+    `const char (&)[4]`, `int (*)[2][3]` }
+  if CtTKind[u] = ctkArray then
+  begin
+    dims := CxsGnuDims(u, e);
+    Result := CxsGnuType(e) + ' ' + dims;
+    Exit;
+  end;
+  if ((CtTKind[u] = ctkPtr) or (CtTKind[u] = ctkLRef) or (CtTKind[u] = ctkRRef)) and
+     (CtTSub[u] >= 0) and (CtTKind[CtUnqual(CtTSub[u])] = ctkArray) then
+  begin
+    dims := CxsGnuDims(CtTSub[u], e);
+    case CtTKind[u] of
+      ctkPtr: Result := CxsGnuType(e) + ' (*)' + dims;
+      ctkLRef: Result := CxsGnuType(e) + ' (&)' + dims;
+    else Result := CxsGnuType(e) + ' (&&)' + dims;
+    end;
+    Exit;
+  end;
   case CtTKind[u] of
     ctkPtr: begin
       Result := CxsGnuType(CtTSub[u]) + '*';
@@ -1836,11 +1871,28 @@ begin
 end;
 
 { a function's parameter list as g++ prints it: `(int, double)` }
+{ the type g++ writes for a template instance: its pattern's, in the
+  template parameters' names (`n(const T&) [with T = char [4]]`) }
+function CxsGnuSigType(f: Integer): Integer;
+var p: Integer;
+begin
+  Result := CtDType[f];
+  p := CtDPattern[f];
+  if p < 0 then Exit;
+  if CtDKind[p] = cdkTemplate then
+  begin
+    p := CxtFuncPatternType(p);
+    if p >= 0 then Result := p;
+  end
+  else if (CtDKind[p] = cdkFunc) and (CtDType[p] >= 0) then
+    Result := CtDType[p];
+end;
+
 function CxsGnuParams(f: Integer): AnsiString;
 var ft, i: Integer;
 begin
   Result := '(';
-  ft := CtDType[f];
+  ft := CxsGnuSigType(f);
   if (ft >= 0) and (CtTKind[CtUnqual(ft)] = ctkFunc) then
   begin
     ft := CtUnqual(ft);
@@ -1913,7 +1965,7 @@ begin
   Result := 'top level';
   if f < 0 then Exit;
   fl := CtDFlags[f];
-  ft := CtDType[f];
+  ft := CxsGnuSigType(f);
   Result := '';
   if ((fl and cdfStatic) <> 0) and (CtDScope[f] >= 0) and (CtSKind[CtDScope[f]] = cskClass) then
     Result := 'static ';

@@ -1,0 +1,6 @@
+const char* n(const T&) [with T = int [2][3]]
+const char* n(const T&) [with T = char [4]]
+const char* m() [with T = char [4]]
+const char* m() [with T = int (*)[5]]
+const char* m() [with T = const char (&)[2]]
+const char* m() [with T = int []]
