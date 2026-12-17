@@ -4721,6 +4721,13 @@ begin
   end;
 end;
 
+{ is a cast between classes a and b one along their derivation (the same
+  class, a base or a derived class), not a conversion }
+function CxsCastRelated(a, b: Integer): Boolean;
+begin
+  Result := (a = b) or CxsDerivesFrom(a, b, 0) or CxsDerivesFrom(b, a, 0);
+end;
+
 procedure CxsCast(n: Integer);
 var a, t, cls, cl: Integer;
 begin
@@ -4831,6 +4838,16 @@ begin
   if a >= 0 then CxsExpr(a);
   if (a >= 0) and CtIsRef(t) then
   begin
+    { static_cast<const T (&)[N]> (w) of a class to a reference of a
+      non-class type: through its conversion function to that reference
+      ([expr.static.cast]/4, `T &r (w);`). The class object itself was
+      reinterpreted as the array: std::reference_wrapper's operator T &
+      skipped, fmt's unwrap (std::cref (str)) printed junk }
+    if (CtNIVal[n] = 1) and CxsIsClassT(CtUnqual(CtNType[a])) and
+       (not CxsIsClassT(CtUnqual(CtNonRef(CxsResolveT(t)))) or
+        not CxsCastRelated(CtTDecl[CtUnqual(CtNType[a])], CtTDecl[CtUnqual(CtNonRef(CxsResolveT(t)))])) and
+       (CxsConvFn(CtTDecl[CtUnqual(CtNType[a])], CxsResolveT(t), 0) >= 0) then
+      CxsClassToScalar(a, CxsResolveT(t));
     CxsSetFromDeclared(n, t);
     Exit;
   end;
