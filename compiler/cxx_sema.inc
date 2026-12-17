@@ -953,9 +953,14 @@ end;
   more than the previous (first: 0), into CtDIVal }
 var
   CxsEnumDone: array of Boolean;
+  { the enum whose enumerator initializers sema is checking: inside its
+    body an enumerator of it has the underlying type, not the enum's
+    ([dcl.enum]/5), so `owner_all = owner_read | owner_write` is the
+    built-in |, not a later operator| (perms, perms) }
+  CxsEnumBody: Integer = -1;
 
 procedure CxsEnumValues(ed: Integer);
-var e, i, save: Integer; v, nv: Int64;
+var e, i, save, sBody: Integer; v, nv: Int64;
 begin
   if ed < 0 then Exit;
   if ed >= Length(CxsEnumDone) then
@@ -968,6 +973,8 @@ begin
   CxsEnumDone[ed] := True;
   v := -1;
   save := CxsScope;
+  sBody := CxsEnumBody;
+  CxsEnumBody := ed;
   for e := ed + 1 to CtDN - 1 do
     if (CtDKind[e] = cdkEnumerator) and (CtDTarget[e] = ed) then
     begin
@@ -982,6 +989,7 @@ begin
       CtDIVal[e] := v;
     end;
   CxsScope := save;
+  CxsEnumBody := sBody;
 end;
 
 procedure CxsSetFromDeclared(n, t: Integer);
@@ -1825,6 +1833,14 @@ begin
         CxsEnumValues(CtDTarget[d]);
         CtNDecl[n] := d;
         CtNType[n] := CtDType[d];
+        if (CxsEnumBody >= 0) and (CtDTarget[d] = CxsEnumBody) then begin
+          { in its own enum's body: the fixed underlying type, else int.
+            llvm sys::fs::perms' owner_all folded to 0 through the
+            non-constexpr operator|, and every create_directory took mode
+            000 (FileSystemTest: 39 failures) }
+          if CtDTarget[CxsEnumBody] >= 0 then CtNType[n] := CtDTarget[CxsEnumBody]
+          else CtNType[n] := CtTBuiltin[ctbInt];
+        end;
         if CtNType[n] < 0 then CtNType[n] := CtTBuiltin[ctbInt];
         CtNCat[n] := ccPrvalue;
       end;
