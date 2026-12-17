@@ -1431,12 +1431,146 @@ begin
   if Result then CxeWhy := why;
 end;
 
+{ a floating operand's value: literals, casts and the arithmetic of
+  them, and an integral constant converted. Enough for libstdc++'s
+  __is_signed_helper<_Tp, true> : __bool_constant<_Tp(-1) < _Tp(0)>:
+  is_signed<double> was is_signed<false> and, under nlohmann's
+  is_compatible_number_integer_type, the substitution ran away
+  (template instantiation depth exceeds 600 in 8 unit tests) }
+function CxeIsFloatNode(n: Integer): Boolean;
+var t: Integer;
+begin
+  Result := False;
+  if n < 0 then Exit;
+  if CtNKind[n] = cnkFloatLit then begin Result := True; Exit; end;
+  { (e) before sema: a comma node with no A }
+  if (CtNType[n] < 0) and (CtNKind[n] = cnkComma) and (CtNB[n] >= 0) then begin Result := CxeIsFloatNode(CtNB[n]); Exit; end;
+  { arithmetic with a floating operand, where sema left no type }
+  if (CtNType[n] < 0) and (CtNKind[n] = cnkUnary) and (CtNDecl[n] < 0) and ((CtNOp[n] = '-') or (CtNOp[n] = '+')) then
+  begin Result := CxeIsFloatNode(CtNA[n]); Exit; end;
+  if (CtNType[n] < 0) and (CtNKind[n] = cnkBinary) and (CtNDecl[n] < 0) and
+     ((CtNOp[n] = '+') or (CtNOp[n] = '-') or (CtNOp[n] = '*') or (CtNOp[n] = '/')) then
+  begin Result := CxeIsFloatNode(CtNA[n]) or CxeIsFloatNode(CtNB[n]); Exit; end;
+  t := CxeTypeOf(n);
+  if t >= 0 then t := CtUnqual(CtNonRef(t));
+  Result := CtIsFloating(t);
+end;
+
+{ is a node float (not double) or integral: an operand that keeps the
+  usual arithmetic conversions at float }
+function CxeIsFloatOnly(n: Integer): Boolean;
+var t: Integer;
+begin
+  Result := False;
+  if n < 0 then Exit;
+  if CtNKind[n] = cnkFloatLit then
+  begin
+    Result := (CtNStr[n] <> '') and (CtNStr[n][Length(CtNStr[n])] in ['f', 'F']); Exit;
+  end;
+  if (CtNType[n] < 0) and (CtNKind[n] = cnkComma) and (CtNB[n] >= 0) then begin Result := CxeIsFloatOnly(CtNB[n]); Exit; end;
+  if (CtNType[n] < 0) and (CtNKind[n] = cnkUnary) and (CtNDecl[n] < 0) then begin Result := CxeIsFloatOnly(CtNA[n]); Exit; end;
+  if (CtNType[n] < 0) and (CtNKind[n] = cnkBinary) and (CtNDecl[n] < 0) then
+  begin Result := CxeIsFloatOnly(CtNA[n]) and CxeIsFloatOnly(CtNB[n]); Exit; end;
+  t := CxeTypeOf(n);
+  if t >= 0 then t := CtUnqual(CtNonRef(t));
+  Result := (t >= 0) and (CtTKind[t] = ctkBuiltin) and ((CtTB[t] = ctbFloat) or not CtIsFloating(t));
+end;
+
+function CxeEvalF(n: Integer; var d: Double): Boolean;
+var a: Int64; t, k: Integer; d2: Double; op, fs: AnsiString;
+begin
+  Result := False;
+  if n < 0 then begin Result := CxeFail('no expression'); Exit; end;
+  case CtNKind[n] of
+    cnkFloatLit:
+      begin
+        { from the spelling (CtNFVal is not filled in): digit separators
+          and the f/l suffix dropped; a hex float is not evaluated }
+        fs := '';
+        for k := 1 to Length(CtNStr[n]) do
+          if not (CtNStr[n][k] in ['''', 'f', 'F', 'l', 'L']) then fs := fs + CtNStr[n][k];
+        if (Length(fs) > 1) and (fs[1] = '0') and (fs[2] in ['x', 'X']) then begin Result := CxeFail('a hex floating literal'); Exit; end;
+        Val(fs, d, k);
+        if k <> 0 then begin Result := CxeFail('a floating literal'); Exit; end;
+        if (CtNStr[n] <> '') and (CtNStr[n][Length(CtNStr[n])] in ['f', 'F']) then d := Single(d);
+        Result := True; Exit;
+      end;
+    cnkUnary:
+      if (CtNDecl[n] < 0) and ((CtNOp[n] = '-') or (CtNOp[n] = '+')) then
+      begin
+        if not CxeEvalF(CtNA[n], d) then Exit;
+        if CtNOp[n] = '-' then d := -d;
+        Result := True; Exit;
+      end;
+    cnkBinary:
+      begin
+        op := CtNOp[n];
+        if (CtNDecl[n] < 0) and ((op = '+') or (op = '-') or (op = '*') or (op = '/')) and
+           (CxeIsFloatNode(CtNA[n]) or CxeIsFloatNode(CtNB[n])) then
+        begin
+          if not CxeEvalF(CtNA[n], d) then Exit;
+          if not CxeEvalF(CtNB[n], d2) then Exit;
+          if op = '+' then d := d + d2
+          else if op = '-' then d := d - d2
+          else if op = '*' then d := d * d2
+          else begin
+            if d2 = 0 then begin Result := CxeFail('a floating division by zero'); Exit; end;
+            d := d / d2;
+          end;
+          { float op float (or an integer) is float: rounded to it }
+          if CxeIsFloatOnly(CtNA[n]) and CxeIsFloatOnly(CtNB[n]) then d := Single(d);
+          Result := True; Exit;
+        end;
+      end;
+    cnkComma:
+      begin
+        { a parenthesized operand, (2.5), is a comma node with no A }
+        if CtNA[n] >= 0 then
+          if CxeIsFloatNode(CtNA[n]) then begin if not CxeEvalF(CtNA[n], d) then Exit; end
+          else if not CxeEval(CtNA[n], a) then Exit;
+        Result := CxeEvalF(CtNB[n], d); Exit;
+      end;
+    cnkCast:
+      begin
+        t := CxtSubstType(CtNType[n]);
+        if t >= 0 then t := CtUnqual(CtNonRef(t));
+        k := CtNA[n];
+        if k < 0 then k := CtNKid[n];
+        if CtIsFloating(t) and (k >= 0) and (CtNNext[k] < 0) then
+        begin
+          if not CxeEvalF(k, d) then Exit;
+          if CtTB[t] = ctbFloat then d := Single(d);
+          Result := True; Exit;
+        end;
+      end;
+  end;
+  if CxeIsFloatNode(n) then begin Result := CxeFail('a floating value'); Exit; end;
+  if not CxeEval(n, a) then Exit;
+  t := CxeTypeOf(n);
+  if (t >= 0) and CxeIsUnsigned(CtUnqual(CtNonRef(t))) then d := QWord(a) else d := a;
+  Result := True;
+end;
+
 function CxeBinary(n: Integer; var v: Int64): Boolean;
-var op: AnsiString; a, b: Int64; t, lt, bits, k: Integer; uns, signed: Boolean; ua, ub: QWord;
+var op: AnsiString; a, b: Int64; t, lt, bits, k: Integer; uns, signed: Boolean; ua, ub: QWord; fa, fb: Double;
 begin
   Result := False;
   op := CtNOp[n];
   if CtNDecl[n] >= 0 then begin Result := CxeFail('an overloaded operator ' + op); Exit; end;
+  { a comparison of floating operands (CxeEvalF) }
+  if ((op = '<') or (op = '>') or (op = '<=') or (op = '>=') or (op = '==') or (op = '!=')) and
+     (CxeIsFloatNode(CtNA[n]) or CxeIsFloatNode(CtNB[n])) then
+  begin
+    if not CxeEvalF(CtNA[n], fa) then Exit;
+    if not CxeEvalF(CtNB[n], fb) then Exit;
+    if op = '<' then v := Ord(fa < fb)
+    else if op = '>' then v := Ord(fa > fb)
+    else if op = '<=' then v := Ord(fa <= fb)
+    else if op = '>=' then v := Ord(fa >= fb)
+    else if op = '==' then v := Ord(fa = fb)
+    else v := Ord(fa <> fb);
+    Result := True; Exit;
+  end;
   { && and || take only their operands' truth: a string literal is a
     non-null pointer there (assert's `(Align != 0u && "Align can't be 0.")`
     in a constexpr function: llvm TrailingObjects' FixedSizeStorage
@@ -1969,7 +2103,7 @@ begin
 end;
 
 function CxeEval(n: Integer; var v: Int64): Boolean;
-var op: AnsiString; a, sz, al: Int64; t, bits, k, tl, j, c, sv, r, ps: Integer; sg: Boolean; tys: array of Integer;
+var op: AnsiString; a, sz, al: Int64; t, bits, k, tl, j, c, sv, r, ps: Integer; sg: Boolean; tys: array of Integer; fd: Double;
 begin
   Result := False;
   if n < 0 then begin Result := CxeFail('no expression'); Exit; end;
@@ -2140,6 +2274,13 @@ begin
       { T(x): the operand is a kid }
       k := CtNA[n];
       if k < 0 then k := CtNKid[n];
+      { a floating operand converted to an integer: truncated (CxeEvalF) }
+      if CxeIsFloatNode(k) then
+      begin
+        if not CxeEvalF(k, fd) then Exit;
+        if (fd >= 9.2e18) or (fd <= -9.2e18) or (fd <> fd) then begin Result := CxeFail('a floating value out of range'); Exit; end;
+        v := CxeWrap(Trunc(fd), t); Result := True; Exit;
+      end;
       if not CxeEval(k, a) then Exit;
       v := CxeWrap(a, t); Result := True;
     end;
