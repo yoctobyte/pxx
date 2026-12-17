@@ -2627,8 +2627,31 @@ begin
   else Result := '({ ' + inner + '(void)0; })';
 end;
 
+{ is s an identifier followed only by `[...]` subscripts (each bracket
+  group balanced)? Such an index base needs no parentheses }
+function CxgIsPlainPostfix(const s: AnsiString): Boolean;
+var i, depth: Integer;
+begin
+  Result := False;
+  if (s = '') or not (s[1] in ['A'..'Z', 'a'..'z', '_']) then Exit;
+  i := 1;
+  while (i <= Length(s)) and (s[i] in ['A'..'Z', 'a'..'z', '0'..'9', '_']) do Inc(i);
+  while i <= Length(s) do
+  begin
+    if s[i] <> '[' then Exit;
+    depth := 0;
+    repeat
+      if s[i] = '[' then Inc(depth)
+      else if s[i] = ']' then Dec(depth);
+      Inc(i);
+    until (depth = 0) or (i > Length(s));
+    if depth <> 0 then Exit;
+  end;
+  Result := True;
+end;
+
 function CxgExpr(n: Integer): AnsiString;
-var d, k, cls, t, a: Integer; s, tmp: AnsiString;
+var d, k, cls, t, a: Integer; s, tmp, sa: AnsiString;
 begin
   if n < 0 then begin Result := ''; Exit; end;
   case CtNKind[n] of
@@ -2831,7 +2854,17 @@ begin
           a := CtNA[a];
         CxgNeedPointee(a);
         CxgNeedPointee(CtNB[n]);
-        Result := '(' + CxgExpr(a) + ')[' + CxgExpr(CtNB[n]) + ']';
+        sa := CxgExpr(a);
+        { a base that is a name or a subscript chain is written bare, so
+          a chain over a multi-dimensional array stays one chain for the
+          C stage: `(((colorcodes)[bg])[bold])[c]` on llvm's `const char
+          colorcodes[2][2][16][11]` read a pointer from the table's bytes
+          (the C stage flattens `m[i][j]..` only unparenthesized; a partial
+          `(m[i])` is a row pointer without the row's shape), and
+          raw_ostream::changeColor crashed (raw_ostreamTest.Colors,
+          WithColorTest.ColorMode) }
+        if CxgIsPlainPostfix(sa) then Result := sa + '[' + CxgExpr(CtNB[n]) + ']'
+        else Result := '(' + sa + ')[' + CxgExpr(CtNB[n]) + ']';
       end;
     cnkCast: Result := CxgCastExpr(n);
     cnkSizeof, cnkAlignof:
