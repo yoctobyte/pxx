@@ -5400,7 +5400,7 @@ begin
 end;
 
 procedure CxsInitListTo(n, t: Integer);
-var k, cls, f, prev, ft, g, last, e, bl, bi, bt: Integer;
+var k, cls, f, prev, ft, g, last, e, bl, bi, bt, a: Integer;
     lics: TCxoIcs;
 begin
   t := CtUnqual(t);
@@ -5443,12 +5443,27 @@ begin
      CxsIsClassT(CtUnqual(CtNonRef(CtNType[k]))) and
      ((CtUnqual(CtNonRef(CtNType[k])) = t) or CxoIsBaseOf(cls, CtTDecl[CtUnqual(CtNonRef(CtNType[k]))])) then
   begin
-    CxsConvert(k, t);
-    CtNKind[n] := cnkCast;
-    CtNA[n] := k;
-    CtNKid[n] := -1;
-    CtNType[n] := t;
+    if (CtNCat[k] = ccPrvalue) and (CtUnqual(CtNType[k]) = t) then
+    begin
+      CtNKind[n] := cnkCast;
+      CtNA[n] := k;
+      CtNKid[n] := -1;
+      CtNType[n] := t;
+      CtNCat[n] := ccPrvalue;
+      Exit;
+    end;
+    { from a glvalue, or a derived object: a construction, the copy or
+      move. A cast of the lvalue made no object, and as the object of a
+      member call it emitted nothing: `(t1 = , &t1)` (cmake
+      cmCoreTryCompile's `cmArgumentParser<Arguments> { Base }.Bind (...)`) }
+    a := CxsConstructNode(CtNTok[n], cls, CtListFrom([k], 1), False);
+    CtNKind[n] := cnkConstruct;
+    CtNKid[n] := CtNKid[a];
+    CtNA[n] := -1;
+    CtNDecl[n] := CtNDecl[a];
+    CtNType[n] := CtNType[a];
     CtNCat[n] := ccPrvalue;
+    CtNIVal[n] := CtNIVal[a];
     Exit;
   end;
   if (cls >= 0) and (CxsHasUserCtor(cls) or
