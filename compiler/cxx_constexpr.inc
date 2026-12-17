@@ -1337,7 +1337,7 @@ end;
   type follows C's rules (comparisons bool, sizeof unsigned long, the
   usual arithmetic conversions; int when nothing is known) }
 function CxeTypeOf(n: Integer): Integer;
-var a, b, ba, bb: Integer; sa, sb: Boolean; op: AnsiString;
+var a, b, ba, bb: Integer; sa, sb, sf: Boolean; op: AnsiString;
 begin
   Result := CtTBuiltin[ctbInt];
   if n < 0 then Exit;
@@ -1354,6 +1354,21 @@ begin
       a := CtNDecl[n];
       if a < 0 then a := CxeTemplateName(n);
       if (a >= 0) and (CtDType[a] >= 0) then Result := CxtSubstType(CtDType[a]);
+    end;
+    cnkCall: begin
+      { a call sema left untyped (a default template argument, `bool
+        Enabled = (Num <= max_value<long long> () / 10)` in fmt's
+        count_fractional_digits): the callee's return type. Taken as int,
+        LLONG_MAX / 10 overflowed, the default did not fold, the instance
+        kept two of its four arguments, and its initializer's N was not
+        declared (fmt chrono.h; libstdc++'s __static_gcd became its own
+        base, and pxx overflowed its stack) }
+      sf := CxtSubstFailed;
+      a := CxeCallee(n);
+      CxtSubstFailed := sf;
+      if (a >= 0) and (CtDType[a] >= 0) and (CtTKind[CtUnqual(CtDType[a])] = ctkFunc) and
+         (CtTSub[CtUnqual(CtDType[a])] >= 0) and not CtIsDependent(CtTSub[CtUnqual(CtDType[a])]) then
+        Result := CtNonRef(CtTSub[CtUnqual(CtDType[a])]);
     end;
     cnkUnary: if CtNOp[n] = '!' then Result := CtTBuiltin[ctbBool] else Result := CxeTypeOf(CtNA[n]);
     cnkCond: Result := CxeTypeOf(CtNB[n]);
