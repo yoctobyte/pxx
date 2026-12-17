@@ -259,6 +259,10 @@ begin
       if CtNA[n] >= 0 then Result := CxaExAlignofExpr(CxbExpr(CtNA[n]))
       else Result := CxaExAlignofType(CxbType(CtNType2[n]));
     cnkNoexcept: Result := CxaExNoexcept(CxbExpr(CtNA[n]));
+    { nullptr in an expression: LDnE (g++; a call's argument in a trailing
+      decltype, nlohmann's json_pointer::object_member_impl
+      emplace_hint (..., key, nullptr), was 1?, a C-stage stray token) }
+    cnkNullptr: Result := CxaExLit(CxaTyBuiltin('Dn'), 0);
     cnkIntLit, cnkCharLit, cnkBoolLit: begin
       t := CtNType[n];
       if t < 0 then begin

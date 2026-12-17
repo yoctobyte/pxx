@@ -596,7 +596,8 @@ var i: Integer;
 begin
   case CxaEKind[e] of
     cxxeLit:
-      if CxaEVal[e] < 0 then Result := 'L' + CxaMType(CxaETy[e]) + 'n' + CxaIntStr(-CxaEVal[e]) + 'E'
+      if CxaMType(CxaETy[e]) = 'Dn' then Result := 'LDnE'
+      else if CxaEVal[e] < 0 then Result := 'L' + CxaMType(CxaETy[e]) + 'n' + CxaIntStr(-CxaEVal[e]) + 'E'
       else Result := 'L' + CxaMType(CxaETy[e]) + CxaIntStr(CxaEVal[e]) + 'E';
     cxxeFParam: Result := CxaMParamIdx('fp', CxaEVal[e]);
     cxxeTParam: Result := CxaMParamIdx('T', CxaEVal[e]);
