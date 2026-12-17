@@ -2288,6 +2288,16 @@ begin
   end;
 end;
 
+{ is m a conversion function template, explicit or not }
+function CxsIsConvTmpl(m: Integer): Boolean;
+var p, k: Integer;
+begin
+  p := CtDPattern[m];
+  k := 0;
+  while (p >= 0) and (CtDKind[p] = cdkTemplate) and (k < 4) do begin p := CtDPattern[p]; Inc(k); end;
+  Result := (p >= 0) and (CtDKind[p] = cdkFunc) and ((CtDFlags[p] and cdfConv) <> 0);
+end;
+
 { a conversion function of cls (or a base) to a non-class type; the one
   returning want when there is one }
 function CxsConvFn(cls, want: Integer; depth: Integer): Integer;
@@ -2303,6 +2313,25 @@ begin
       if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfConv) <> 0) then
       begin
         if (Result < 0) or (CtUnqual(CtNonRef(CtTSub[CtDType[d]])) = CtUnqual(want)) then Result := d;
+      end;
+      d := CtDNextInScope[d];
+    end;
+  end;
+  { a conversion function template deduced from the wanted type, when no
+    plain one gives it exactly (nlohmann's custom number type `template
+    <class T, enable_if_t<is_arithmetic<T>::value, int> = 0> explicit
+    operator T () const`, static_cast<std::uint64_t> (number_integer)) }
+  if (want >= 0) and (CtDInner[cls] >= 0) and
+     ((Result < 0) or (CtUnqual(CtNonRef(CtTSub[CtDType[Result]])) <> CtUnqual(want))) then
+  begin
+    d := CtSFirst[CtDInner[cls]];
+    while d >= 0 do
+    begin
+      if (CtDKind[d] = cdkTemplate) and CxsIsConvTmpl(d) then
+      begin
+        r := CxoConvFnSpec(d, CtUnqual(want));
+        if (r >= 0) and (CtDKind[r] = cdkFunc) and (CtDType[r] >= 0) and
+           (CtUnqual(CtNonRef(CtTSub[CtDType[r]])) = CtUnqual(want)) then begin Result := r; Exit; end;
       end;
       d := CtDNextInScope[d];
     end;
