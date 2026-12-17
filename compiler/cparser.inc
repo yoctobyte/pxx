@@ -8869,7 +8869,13 @@ begin
     CTagRec[idx] := recId; Exit;   { update (forward -> defined) }
   end;
   if CTagCount >= MAX_CTYPEDEF then Error('C tag table overflow');
-  if CTagCharLen + Length(key) >= 524288 then Error('C tag chars pool overflow');
+  if CTagCharLen + Length(key) >= Length(CTagChars) then
+  begin
+    i := Length(CTagChars) * 2;
+    if i < 524288 then i := 524288;
+    while i <= CTagCharLen + Length(key) do i := i * 2;
+    SetLength(CTagChars, i);
+  end;
   CTagNameOff[CTagCount] := CTagCharLen;
   CTagNameLen[CTagCount] := Length(key);
   for i := 1 to Length(key) do begin CTagChars[CTagCharLen] := key[i]; Inc(CTagCharLen); end;

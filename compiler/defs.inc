@@ -168,7 +168,12 @@ const
   MAX_KEYS    = 1024;
   MAX_USES_EDGES = 16384;  { one slot per `uses X` clause parsed across the whole compile }
   MAX_SYMS    = 131072;
-  MAX_PROCS   = 16384;
+  { 65536: one nlohmann unit test (unit-class_parser, every basic_json
+    instance's members and doctest's per-case routines) registers past
+    20000 routines, and 16384 refused it with `too many procedures`.
+    Procs is a fixed array of TProc (~3 KB each with its parameter slots):
+    the raise reserves about 146 MB more BSS, untouched until used }
+  MAX_PROCS   = 65536;
   { Pascal scope hiding: the compiling scope's rank, above every CompiledUnits
     position (which is bounded by that array's 256 slots). }
   HIDE_RANK_SELF = 100000;
@@ -5977,7 +5982,10 @@ var
   CTagNameOff : array[0..MAX_CTYPEDEF-1] of Integer;
   CTagNameLen : array[0..MAX_CTYPEDEF-1] of Integer;
   CTagRec     : array[0..MAX_CTYPEDEF-1] of Integer;  { REC_UCLASS_BASE + ci }
-  CTagChars   : array[0..524287] of Char;
+  { grows (AddCTag): a C++ unit lowered to C names its tags by their
+    mangled spellings, and nlohmann's unit-regression2 filled the fixed
+    512 KB pool before the 8192-tag table }
+  CTagChars   : array of Char;
   CTagCharLen : Integer;
   CTagHash    : array[0..16383] of Integer;  { name->idx+1 (0=empty), O(1) tag lookup }
   { Block scope for tags (C11 6.2.1p4): a tag DEFINED inside a block shadows an
