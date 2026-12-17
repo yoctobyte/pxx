@@ -2866,6 +2866,20 @@ begin
   ok := True;
   for i := 0 to np - 1 do begin
     pt := CtListAt(ptypes, i);
+    { a function parameter pack before the last parameter is a non-deduced
+      context ([temp.deduct.type]/5): its pack is the elements given
+      explicitly, or empty. fmt's ostream_params (T... params, int
+      new_oflag) takes (int) with T = {}; the pack took the int and the
+      trailing int had no argument ("no viable function", fmt's os-test) }
+    if (CtTKind[pt] = ctkPack) and (i < np - 1) then begin
+      packSlot := -1;
+      if CtTKind[CtNonRef(CtTSub[pt])] = ctkTParam then packSlot := CxtSlot(CtTDecl[CtNonRef(CtTSub[pt])]);
+      if packSlot < 0 then Continue;   { a pattern naming no plain parameter: none taken }
+      if CxtDedPack[packSlot] < 0 then begin CxtDedPack[packSlot] := CtList(0); CxtDedType[packSlot] := -1; end;
+      j := j + CtListLen(CxtDedPack[packSlot]);
+      if j > na then begin ok := False; Break; end;
+      Continue;
+    end;
     if CtTKind[pt] = ctkPack then begin
       { a trailing function parameter pack: each remaining argument deduces one element }
       packSlot := -1;
