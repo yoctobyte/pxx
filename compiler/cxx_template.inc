@@ -141,6 +141,51 @@ var
   CxtDedHasVal: array of Boolean;
   CxtDedPack: array of Integer;                { a pack: the CtL list of deduced types, built up }
   CxtDedEnt: TCxtIntArr;   { an entity value argument's function or variable, -1 }
+  { CxtDedPush / CxtDedPop: the deduction in progress, kept across a
+    substitution that may deduce something else in the same slots }
+  CxtDedStkI: array of Integer;
+  CxtDedStkV: array of Int64;
+  CxtDedStkIN: Integer = 0;
+  CxtDedStkVN: Integer = 0;
+
+procedure CxtDedPush;
+var i: Integer;
+begin
+  if CxtDedStkIN + 5 * CxtDedN + 1 >= Length(CxtDedStkI) then SetLength(CxtDedStkI, (CxtDedStkIN + 5 * CxtDedN + 1) * 2 + 64);
+  if CxtDedStkVN + CxtDedN >= Length(CxtDedStkV) then SetLength(CxtDedStkV, (CxtDedStkVN + CxtDedN) * 2 + 64);
+  for i := 0 to CxtDedN - 1 do begin
+    CxtDedStkI[CxtDedStkIN] := CxtDedParam[i];
+    CxtDedStkI[CxtDedStkIN + 1] := CxtDedType[i];
+    CxtDedStkI[CxtDedStkIN + 2] := CxtDedPack[i];
+    CxtDedStkI[CxtDedStkIN + 3] := Ord(CxtDedHasVal[i]);
+    CxtDedStkI[CxtDedStkIN + 4] := CxtDedEnt[i];
+    CxtDedStkIN := CxtDedStkIN + 5;
+    CxtDedStkV[CxtDedStkVN] := CxtDedVal[i];
+    CxtDedStkVN := CxtDedStkVN + 1;
+  end;
+  CxtDedStkI[CxtDedStkIN] := CxtDedN;
+  CxtDedStkIN := CxtDedStkIN + 1;
+end;
+
+procedure CxtDedPop;
+var i, n: Integer;
+begin
+  CxtDedStkIN := CxtDedStkIN - 1;
+  n := CxtDedStkI[CxtDedStkIN];
+  CxtDedN := n;
+  SetLength(CxtDedParam, n + 1); SetLength(CxtDedType, n + 1);
+  SetLength(CxtDedVal, n + 1); SetLength(CxtDedHasVal, n + 1); SetLength(CxtDedPack, n + 1); SetLength(CxtDedEnt, n + 1);
+  CxtDedStkIN := CxtDedStkIN - 5 * n;
+  CxtDedStkVN := CxtDedStkVN - n;
+  for i := 0 to n - 1 do begin
+    CxtDedParam[i] := CxtDedStkI[CxtDedStkIN + 5 * i];
+    CxtDedType[i] := CxtDedStkI[CxtDedStkIN + 5 * i + 1];
+    CxtDedPack[i] := CxtDedStkI[CxtDedStkIN + 5 * i + 2];
+    CxtDedHasVal[i] := CxtDedStkI[CxtDedStkIN + 5 * i + 3] <> 0;
+    CxtDedEnt[i] := CxtDedStkI[CxtDedStkIN + 5 * i + 4];
+    CxtDedVal[i] := CxtDedStkV[CxtDedStkVN + i];
+  end;
+end;
 
 { ---- parameters and contexts ---- }
 
@@ -5182,7 +5227,16 @@ begin
   if CxiDtActiveN >= 48 then Exit;
   if CxiDtActiveN >= Length(CxiDtActive) then begin SetLength(CxiDtActive, 64); SetLength(CxiDtActiveKey, 64); end;
   CxiDtActive[CxiDtActiveN] := node; CxiDtActiveKey[CxiDtActiveN] := key; CxiDtActiveN := CxiDtActiveN + 1;
+  { the deduction in progress too: the operand's calls deduce (declval
+    <const T &> ()) in the same slots. A partial specialization's
+    `bc<is_arithmetic<decltype (format_as (declval<const T &> ()))>::
+    value>` was substituted while its T was being deduced, T came back
+    as declval's const T &, and the specialization never matched: fmt's
+    use_format_as was false, an enum with format_as took the custom path
+    (printf-test, printf_context's arg (name): no viable function) }
+  CxtDedPush;
   Result := CxiDecltypeIsolated0(node);
+  CxtDedPop;
   CxiDtActiveN := CxiDtActiveN - 1;
 end;
 
