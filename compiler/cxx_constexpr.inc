@@ -1042,8 +1042,16 @@ begin
   Result := True;
 end;
 
+var
+  { the constexpr variable a member function being evaluated runs on
+    (`C.size ()`, C a constexpr object): `this` and its implicit member
+    reads name it. -1 outside such a call }
+  CxeThisVar: Integer = -1;
+
+function CxeObjectVar(e: Integer; ptr: Boolean): Integer; forward;
+
 function CxeCall(n: Integer; var v: Int64): Boolean;
-var f, base, m, a, k, r, sc: Integer; args: array of Int64; ret: Int64; opaque: array of Boolean; opaque0: Boolean;
+var f, base, m, a, k, r, sc, sThis, newThis: Integer; args: array of Int64; ret: Int64; opaque: array of Boolean; opaque0: Boolean;
 begin
   Result := False;
   f := CtNDecl[n];
@@ -1081,6 +1089,11 @@ begin
     the valueless one assigned a __variant_cookie: no viable __invoke }
   if (CxtProbe > 0) and (CtDInner[f] >= 0) then sc := CtDInner[f];
   if CxeDepth >= CxeMaxDepth then begin Result := CxeFail('constexpr recursion too deep'); Exit; end;
+  { a non-static member function called on a constexpr object: the body
+    reads that object's members }
+  newThis := -1;
+  if (CtNA[n] >= 0) and (CtNKind[CtNA[n]] = cnkMember) and ((CtDFlags[f] and cdfStatic) = 0) then
+    newThis := CxeObjectVar(CtNA[CtNA[n]], CtNIVal[CtNA[n]] = 1);
   { evaluate the arguments in the caller's frame }
   k := CtKidCount(n);
   SetLength(args, k + 1);
@@ -1141,7 +1154,10 @@ begin
   CxeScope := sc;
   m := CxeFrameBase;
   CxeFrameBase := base;
+  sThis := CxeThisVar;
+  CxeThisVar := newThis;
   r := CxeExec(CtDBody[f], ret);
+  CxeThisVar := sThis;
   CxeFrameBase := m;
   CxeScope := a;
   CxeDepth := CxeDepth - 1;
@@ -1608,6 +1624,7 @@ begin
   if (CtNKind[e] = cnkCast) and (CtNA[e] >= 0) then begin Result := CxeObjectVar(CtNA[e], ptr); Exit; end;
   if ptr and (CtNKind[e] = cnkUnary) and (CtNOp[e] = '&') then begin Result := CxeObjectVar(CtNA[e], False); Exit; end;
   if (not ptr) and (CtNKind[e] = cnkUnary) and (CtNOp[e] = '*') then begin Result := CxeObjectVar(CtNA[e], True); Exit; end;
+  if (CtNKind[e] = cnkThis) and ptr then begin Result := CxeThisVar; Exit; end;
   if CtNKind[e] <> cnkName then Exit;
   d := CtNDecl[e];
   if d < 0 then d := CxeTemplateName(e);
@@ -1633,6 +1650,92 @@ begin
   if (CtDKind[d] = cdkVar) and not ptr then Result := d;
 end;
 
+{ class o is c or one of c's bases, at any depth }
+function CxeHasAncestor(c, o: Integer): Boolean;
+var i, b: Integer;
+begin
+  Result := c = o;
+  if Result or (c < 0) then Exit;
+  for i := 0 to CtListLen(CtDBases[c]) - 1 do begin
+    b := CtUnqual(CtBType[CtListAt(CtDBases[c], i)]);
+    if (b >= 0) and (CtTKind[b] = ctkClass) and CxeHasAncestor(CtTDecl[b], o) then begin Result := True; Exit; end;
+  end;
+end;
+
+{ field m of the object construction node init makes: the constructor's
+  mem-initializer for m, its arguments bound to the constructor's
+  parameters, else m's default member initializer }
+function CxeCtorField(init, m: Integer; var v: Int64): Boolean;
+var f, a, k, r, base, sc, sThis, sFrame, mi, kid: Integer; args: array of Int64; ret: Int64; own: Boolean;
+begin
+  Result := False;
+  f := CtNDecl[init];
+  if (CtDBody[f] < 0) and (CtDPattern[f] >= 0) then CxtInstantiateFunc(f);
+  if (CtDFlags[f] and cdfConstexpr) = 0 then begin Result := CxeFail(CtDName[f] + ' is not a constexpr constructor'); Exit; end;
+  if CtDBody[f] < 0 then begin Result := CxeFail(CtDName[f] + ' has no body'); Exit; end;
+  if Assigned(CxeAnalyseHook) then CxeAnalyseHook(f);
+  if CxeDepth >= CxeMaxDepth then begin Result := CxeFail('constexpr recursion too deep'); Exit; end;
+  k := CtKidCount(init);
+  SetLength(args, k + 1);
+  a := CtNKid[init]; k := 0;
+  while a >= 0 do begin
+    Inc(CxeStrOk);
+    r := Ord(CxeEval(a, args[k]));
+    Dec(CxeStrOk);
+    if r = 0 then Exit;
+    k := k + 1; a := CtNNext[a];
+  end;
+  base := CxeEnvN;
+  a := -1;
+  if CtDInner[f] >= 0 then a := CtSFirst[CtDInner[f]];
+  r := 0;
+  while a >= 0 do begin
+    if CtDKind[a] = cdkParam then begin
+      if r < k then CxeEnvPush(a, CxeWrap(args[r], CtDType[a]))
+      else if CtDBody[a] >= 0 then begin
+        if not CxeEval(CtDBody[a], ret) then begin CxeEnvN := base; Exit; end;
+        CxeEnvPush(a, CxeWrap(ret, CtDType[a]));
+      end else begin CxeEnvN := base; Result := CxeFail('too few arguments'); Exit; end;
+      r := r + 1;
+    end;
+    a := CtDNextInScope[a];
+  end;
+  { m of a base (llvm StringLiteral's Length, set by its
+    `: StringRef (Str, N - 1)`): the mem-initializer constructing the
+    base that holds it, evaluated in this constructor's frame }
+  own := (CtDScope[m] >= 0) and (CtDScope[f] >= 0) and (CtSOwner[CtDScope[m]] = CtSOwner[CtDScope[f]]);
+  mi := -1;
+  if CtNList[CtDBody[f]] >= 0 then mi := CtNKid[CtNList[CtDBody[f]]];
+  if own then
+    while (mi >= 0) and not ((CtNKind[mi] = cnkMemInit) and (CtNType2[mi] < 0) and (CtNStr[mi] = CtDName[m])) do mi := CtNNext[mi]
+  else
+    while (mi >= 0) and not ((CtNKind[mi] = cnkMemInit) and (CtNType2[mi] >= 0) and (CtNA[mi] >= 0) and
+          (CtNKind[CtNA[mi]] = cnkConstruct) and (CtNDecl[CtNA[mi]] >= 0) and (CtDScope[m] >= 0) and
+          (CtTKind[CtUnqual(CtNType2[mi])] = ctkClass) and
+          CxeHasAncestor(CtTDecl[CtUnqual(CtNType2[mi])], CtSOwner[CtDScope[m]])) do mi := CtNNext[mi];
+  sc := CxeScope; sThis := CxeThisVar; sFrame := CxeFrameBase;
+  if CtDInner[f] >= 0 then CxeScope := CtDInner[f];
+  CxeThisVar := -1;
+  CxeFrameBase := base;
+  CxeDepth := CxeDepth + 1;
+  if not own then begin
+    if mi >= 0 then Result := CxeCtorField(CtNA[mi], m, v)
+    else Result := CxeFail('a base field no mem-initializer sets');
+  end
+  else if mi >= 0 then begin
+    kid := CtNKid[mi];
+    if CtNA[mi] >= 0 then kid := CtNA[mi];
+    if kid < 0 then begin v := 0; Result := True; end
+    else if CtNNext[kid] >= 0 then Result := CxeFail('a mem-initializer of several values')
+    else Result := CxeEval(kid, v);
+  end
+  else if CtDBody[m] >= 0 then Result := CxeEval(CtDBody[m], v)
+  else Result := CxeFail('a field its constructor leaves uninitialized');
+  CxeDepth := CxeDepth - 1;
+  CxeFrameBase := sFrame; CxeThisVar := sThis; CxeScope := sc;
+  CxeEnvN := base;
+end;
+
 { obj.m (or p->m) of a constexpr aggregate without bases: the initializer
   of that field, or 0 for a field the braces leave out. APFloat's
   `constexpr unsigned tb = S.precision - 1;` and `W<semS.precision>` were
@@ -1650,6 +1753,25 @@ begin
   t := CtUnqual(CtNonRef(CxtSubstType(CtDType[d])));
   if CtTKind[t] <> ctkClass then begin Result := CxeFail('a member of a non-class object'); Exit; end;
   cls := CtTDecl[t];
+  { made by a user constructor: that field's mem-initializer under the
+    constructor's arguments, not the argument in the field's position.
+    llvm's `constexpr StringLiteral Content = "0123456789";` (one
+    argument; Length a field of the base StringRef) read Length as 0 and
+    Content.size () did not fold, so SmallString<DefaultReadChunkSize +
+    Content.size ()> was SmallString<0>
+    (FileSystemTest.readNativeFileToEOF) }
+  init := CtDBody[d];
+  while (init >= 0) and (CtNKind[init] = cnkCast) and (CtNA[init] < 0) and (CtNKid[init] >= 0) and (CtNNext[CtNKid[init]] < 0) and
+        (CtNKind[CtNKid[init]] = cnkInitList) do init := CtNKid[init];
+  m := CtNDecl[n];
+  if (init >= 0) and (CtNKind[init] = cnkConstruct) and (CtNDecl[init] >= 0) and (CtDKind[CtNDecl[init]] = cdkFunc) and
+     (m >= 0) and (CtDKind[m] = cdkField) and ((CtDFlags[m] and cdfStatic) = 0) then
+  begin
+    if not CxeIntInfo(CtUnqual(CtDType[m]), bits, sg) then begin Result := CxeFail('a member constexpr evaluation does not read'); Exit; end;
+    Result := CxeCtorField(init, m, v);
+    if Result then v := CxeWrap(v, CtDType[m]);
+    Exit;
+  end;
   if (cls < 0) or (CtDInner[cls] < 0) or (CtListLen(CtDBases[cls]) > 0) then begin Result := CxeFail('a member of a class with bases'); Exit; end;
   idx := 0; fi := -1;
   m := CtSFirst[CtDInner[cls]];
