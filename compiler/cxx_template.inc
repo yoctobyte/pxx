@@ -5499,6 +5499,17 @@ begin
   CxiPackName := sPackName; CxiPackCount := sPackCount;
 end;
 
+{ two parameter types of one pattern written alike: the same node, or
+  the same template-id with the same arguments as written }
+function CxtSamePatternType(a, b: Integer): Boolean;
+begin
+  Result := (a = b) or CxtSameTypeLoose(a, b, 0);
+  if Result or (a < 0) or (b < 0) then Exit;
+  Result := (CtTKind[a] = ctkSpecial) and (CtTKind[b] = ctkSpecial) and (CtTDecl[a] = CtTDecl[b]) and
+            (CtTList[a] >= 0) and (CtTList[b] >= 0) and (CtTCv[a] = CtTCv[b]) and
+            (CxtArgsKeyS(CtTList[a]) = CxtArgsKeyS(CtTList[b]));
+end;
+
 { ---- partial ordering ([temp.func.order], [temp.deduct.partial]) ---- }
 
 
@@ -5519,6 +5530,13 @@ begin
       CtListSet(synth, i, CtArg(4, CtListFrom([CtArg(1, CtTyClass(d), -1, -1, 0)], 1), -1, -1, 0))
     else if CtDKind[p] = cdkTValueParm then
       CtListSet(synth, i, CtArg(2, CtDType[p], -1, -1, CxtSynthVal))
+    { a template template parameter stands for itself: a unique template
+      no other argument names. As a type, bj<O, A, S, B> did not
+      substitute, became one unique type, and nlohmann's std::swap
+      (basic_json<ObjectType, ArrayType, ...> &, ...) was no more
+      specialized than swap (T &, T &): `std::swap (j1, j2)` ambiguous }
+    else if CtDKind[p] = cdkTTmplParm then
+      CtListSet(synth, i, CtArg(3, -1, -1, p, 0))
     else
       CtListSet(synth, i, CtArg(1, CtTyClass(d), -1, -1, 0));
   end;
@@ -5534,6 +5552,16 @@ begin
     pt1 := CtListAt(CtTList[CxtFuncPatternType(t1)], i);
     subst[i] := -1;
     if CtTKind[pt1] = ctkPack then Continue;
+    { a parameter type written again is the same type again, synthesized
+      once: sw (bj<O, S> &, bj<O, S> &) gave two unique types, and swap
+      (T &, T &) could not deduce T from both (nlohmann's std::swap) }
+    a := -1;
+    for p := 0 to i - 1 do
+      if (a < 0) and (subst[p] >= 0) and
+         (CtTKind[CtListAt(CtTList[CxtFuncPatternType(t1)], p)] = CtTKind[pt1]) and
+         (CtTCv[CtNonRef(CtListAt(CtTList[CxtFuncPatternType(t1)], p))] = CtTCv[CtNonRef(pt1)]) and
+         CxtSamePatternType(CtUnqual(CtNonRef(CtListAt(CtTList[CxtFuncPatternType(t1)], p))), CtUnqual(CtNonRef(pt1))) then a := p;
+    if a >= 0 then begin subst[i] := subst[a]; Continue; end;
     { a non-deduced context (an alias of a dependent member type:
       __type_identity_t<basic_string_view<C, T>>) is a unique type here,
       not what it resolves to with the synthesized arguments: else
