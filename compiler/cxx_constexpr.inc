@@ -952,6 +952,45 @@ begin
   Result := s;
 end;
 
+{ a member of a class template's pattern named in an instance's member
+  signature while that instance is cloned (CxtCloningCls): the instance's
+  own member of the name. std::tuple<A, B, C>'s operator= (__conditional_t<
+  __assignable<const _Elements &...> (), ...>) folded through the
+  pattern's __assignable, whose body knows no _Elements: "a dependent
+  name outside a template instantiation" in its __and_<...>::value
+  (nlohmann unit-constructor1, any 3-element tuple of references copied).
+  A member of another instance of the template maps the same way }
+function CxeCloningMember(d: Integer): Integer;
+var own, k, inst, r, pat: Integer;
+begin
+  Result := d;
+  if (d < 0) or (CtDScope[d] < 0) or (CtSKind[CtDScope[d]] <> cskClass) then Exit;
+  own := CtSOwner[CtDScope[d]];
+  if own < 0 then Exit;
+  { a member of another instance of the same template (one-element
+    tuple<const double &> cloned while the three-element one's fold
+    named its own __assignable): its pattern class }
+  if (CtDFlags[own] and cdfInstantiated) <> 0 then begin
+    if CtDPattern[own] < 0 then Exit;
+    own := CtDPattern[own];
+    if CtDKind[own] = cdkTemplate then own := CtDPattern[own];
+    if own < 0 then Exit;
+  end;
+  for k := CxtCloningN - 1 downto 0 do begin
+    inst := CxtCloningCls[k];
+    if inst < 0 then Continue;
+    pat := CtDPattern[inst];
+    if (pat >= 0) and (CtDKind[pat] = cdkTemplate) then pat := CtDPattern[pat];
+    if (pat = own) and (CtDInner[inst] >= 0) then begin
+      if CtDScope[d] <> CtDInner[inst] then begin
+        r := CtLookupHere(CtDInner[inst], CtDName[d]);
+        if (r >= 0) and (CtDKind[r] = CtDKind[d]) then Result := r;
+      end;
+      Exit;
+    end;
+  end;
+end;
+
 function CxeCallee(n: Integer): Integer;
 var c, d, targs, s: Integer;
 begin
@@ -971,6 +1010,7 @@ begin
     if (d >= 0) and (CtDKind[d] <> cdkTemplate) and (CtDKind[d] <> cdkFunc) then d := -1;
   end;
   if d < 0 then Exit;
+  d := CxeCloningMember(d);
   if CtDKind[d] = cdkTemplate then begin
     if CtNTArgs[c] < 0 then begin
       d := CxeDeducedCallee(n, d);
