@@ -786,24 +786,36 @@ begin
 end;
 
 function CpLookupFrom(scope: Integer; const name: AnsiString): Integer;
-var s, d, alt, steps: Integer;
+var s, d, alt, steps, viaDir: Integer;
 begin
   s := scope;
   alt := -1;
   steps := 0;
+  viaDir := -1;
   Inc(CpAltDepth);
   if CpAltDepth > 8 then begin Dec(CpAltDepth); Result := -1; Exit; end;
   while s >= 0 do
   begin
     Inc(steps);
     if steps > 100000 then CpError('internal: a scope is its own ancestor');
+    { a name a block scope's using-directive brings in is found as if
+      declared in an enclosing namespace ([namespace.udir]/2), after the
+      enclosing class's members: fmt's fstring constructor's `using
+      namespace detail;` before arg_pack (), a member alias of the class
+      and a class template of detail }
+    if (viaDir >= 0) and (CtSKind[s] = cskNamespace) then begin Result := viaDir; Dec(CpAltDepth); Exit; end;
     d := CpLookupBases(s, name, 0);
-    if d < 0 then d := CpLookupUsing(s, name, 0);
+    if (d < 0) and (CtSKind[s] <> cskNamespace) then
+    begin
+      if viaDir < 0 then viaDir := CpLookupUsing(s, name, 0);
+    end
+    else if d < 0 then d := CpLookupUsing(s, name, 0);
     if d >= 0 then begin Result := d; Dec(CpAltDepth); Exit; end;
     if (alt < 0) and (s < Length(CpAltOf)) and (CpAltOf[s] >= 0) then alt := CpAltOf[s];
     s := CtSParent[s];
   end;
-  if alt >= 0 then Result := CpLookupFrom(alt, name)
+  if viaDir >= 0 then Result := viaDir
+  else if alt >= 0 then Result := CpLookupFrom(alt, name)
   else Result := -1;
   Dec(CpAltDepth);
 end;

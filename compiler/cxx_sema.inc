@@ -1094,21 +1094,26 @@ begin
 end;
 
 function CxsLookupFrom(scope: Integer; const name: AnsiString; tok: Integer): Integer;
-var s, d, e, steps, alt: Integer;
+var s, d, e, steps, alt, viaDir: Integer;
 begin
   Result := -1;
   s := scope;
   steps := 0;
   alt := -1;
+  viaDir := -1;
   while s >= 0 do
   begin
     Inc(steps);
     if steps > 100000 then CpError('internal: a scope is its own ancestor');
+    { a block's using-directive names are found as if declared in an
+      enclosing namespace ([namespace.udir]/2): after the class's members
+      (CpLookupFrom's note) }
+    if (viaDir >= 0) and (CtSKind[s] = cskNamespace) then begin Result := viaDir; Exit; end;
     if (CtSKind[s] = cskBlock) or (CtSKind[s] = cskFunc) then
     begin
       d := CtLookupHere(s, name);
       while (d >= 0) and not CxsVisible(d, tok) do d := CtDShadow[d];
-      if d < 0 then d := CpLookupUsing(s, name, 0);
+      if (d < 0) and (viaDir < 0) then viaDir := CpLookupUsing(s, name, 0);
     end
     else
     begin
@@ -1154,7 +1159,8 @@ begin
     if (alt < 0) and (s < Length(CpAltOf)) and (CpAltOf[s] >= 0) then alt := CpAltOf[s];
     s := CtSParent[s];
   end;
-  if alt >= 0 then Result := CxsLookupFrom(alt, name, tok);
+  if viaDir >= 0 then Result := viaDir
+  else if alt >= 0 then Result := CxsLookupFrom(alt, name, tok);
 end;
 
 { follow using-declarations and namespace aliases }
