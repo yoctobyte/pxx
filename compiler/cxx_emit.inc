@@ -4936,10 +4936,25 @@ begin
   end;
 end;
 
+{ the destructions of the full-expression temporaries made since mark, as
+  prologue lines; they are no longer pending }
+function CxgTakeTemps(mark: Integer): AnsiString;
+var i: Integer;
+begin
+  Result := '';
+  for i := CxgFTN - 1 downto mark do Result := Result + '  ' + CxgFTDtor(i) + ';' + #10;
+  if CxgFTN > mark then CxgFTN := mark;
+end;
+
 { a constructor's prologue: bases, vptrs, then members in declaration order
-  (f = -cls-2: the implicit default constructor of cls) }
+  (f = -cls-2: the implicit default constructor of cls). Each
+  mem-initializer is a full-expression: its temporaries die after it.
+  `D (C t) : B (std::move (t), 0)` (B (C, int)) never destroyed the C its
+  parameter was made from: llvm unique_function's callable, moved into
+  UniqueFunctionBase (CallableT Callable, ...) by value, leaked a
+  destruction (UniqueFunctionTest.MovedFromStateIsDestroyedCorrectly) }
 function CxgCtorPrologue(f, body: Integer): AnsiString;
-var cls, l, i, mi, bl, b, bt, d, t, found, mode, c, vk, vd, off, sThis, sCv: Integer; s, line: AnsiString; cnt: Int64;
+var cls, l, i, mi, bl, b, bt, d, t, found, mode, c, vk, vd, off, sThis, sCv, mk: Integer; s, line: AnsiString; cnt: Int64;
 begin
   mode := CxgCtorMode;
   CxgCtorMode := 0;   { consumed: a class constructed meanwhile has its own }
@@ -4956,7 +4971,9 @@ begin
     if (CtNType2[mi] >= 0) and (CtNA[mi] >= 0) and CxsIsClassT(CtUnqual(CtNType2[mi])) and
        (CtTDecl[CtUnqual(CtNType2[mi])] = cls) then
     begin
+      mk := CxgFTN;
       Result := '  ' + CxgConstructInto(CtNA[mi], 'this') + ';' + #10;
+      Result := Result + CxgTakeTemps(mk);
       Exit;
     end;
   end;
@@ -4979,9 +4996,11 @@ begin
       end;
       off := CxbVBaseOffset(cls, vd);
       if found >= 0 then found := CtNA[found];
+      mk := CxgFTN;
       line := CxgConstructBase(found, vd, '((' + CxgClassPtrT(vd) + ')((char *)this + ' + CtIntS(off) + '))',
                                CxgVttArg(cls, vd, off, 1));
       if line <> '' then s := s + '  ' + line + ';' + #10;
+      s := s + CxgTakeTemps(mk);
     end;
   end;
   bl := CtDBases[cls];
@@ -4996,9 +5015,11 @@ begin
       if (CtNType2[mi] >= 0) and (CtUnqual(CtNType2[mi]) = bt) then found := mi;
     end;
     if found >= 0 then found := CtNA[found];
+    mk := CxgFTN;
     line := CxgConstructBase(found, CtTDecl[bt], CxgPtrToBase('this', cls, CtTDecl[bt]),
                              CxgVttArg(cls, CtTDecl[bt], CtBOffset[CtListAt(bl, b)], mode));
     if line <> '' then s := s + '  ' + line + ';' + #10;
+    s := s + CxgTakeTemps(mk);
   end;
   if mode = 2 then s := s + CxgVttVptrStores(cls)
   else if CxbHasVptr(cls) then s := s + CxgVptrStores(cls, 'this');
@@ -5017,6 +5038,7 @@ begin
         end;
         t := CtUnqual(CtDType[d]);
         line := '';
+        mk := CxgFTN;
         if (found >= 0) and (CtNA[found] >= 0) then
         begin
           if CtNKind[CtNA[found]] = cnkConstruct then line := CxgConstructInto(CtNA[found], '&this->' + CtDName[d])
@@ -5063,6 +5085,7 @@ begin
           line := CxgArrCtor(CxgArrElem(t, cnt)) + '((' + CxgClassPtrT(CxgArrElem(t, cnt)) + ')this->' +
                   CtDName[d] + ', 0, ' + CtIntS(cnt) + ')';
         if line <> '' then s := s + '  ' + line + ';' + #10;
+        s := s + CxgTakeTemps(mk);
         { mem-initializers of fields inside this anonymous union or struct
           member (`usage_info () : flag_word (0)`): through its path }
         for i := 0 to CtListLen(l) - 1 do
@@ -5071,9 +5094,11 @@ begin
           if (CtNType2[mi] >= 0) or (CtNDecl[mi] < 0) or (CtNA[mi] < 0) or (CtNDecl[mi] = d) then Continue;
           line := CxgAnonPath(CtNDecl[mi], d, 0);
           if line = '' then Continue;
+          mk := CxgFTN;
           if CtNKind[CtNA[mi]] = cnkConstruct then line := CxgConstructInto(CtNA[mi], '&this->' + line)
           else line := 'this->' + line + ' = ' + CxgExpr(CtNA[mi]);
           s := s + '  ' + line + ';' + #10;
+          s := s + CxgTakeTemps(mk);
         end;
       end;
       d := CtDNextInScope[d];
