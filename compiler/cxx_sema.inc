@@ -459,6 +459,46 @@ begin
   CxtProbe := sp; CxtProbeFailed := sf;
 end;
 
+
+{ is type t dependent, a decltype (under cv, pointers and references)
+  judged by its operand: `using items = decltype (view ().items ());` is
+  concrete, and so is `decltype (items ().begin ())` written after it.
+  CtIsDependent calls every decltype dependent, CxsDecltypeOf declined the
+  outer one, and json_view's items iterator stayed `decltype(...)`, no
+  operator== for it (nlohmann unit-json_view, 7 units) }
+function CxsDepType(t, depth: Integer): Boolean;
+var u: Integer;
+begin
+  Result := False;
+  if t < 0 then Exit;
+  u := CtUnqual(t);
+  while (u >= 0) and (CtTKind[u] in [ctkPtr, ctkLRef, ctkRRef]) do u := CtUnqual(CtTSub[u]);
+  if (u >= 0) and (CtTKind[u] = ctkDecltype) and (Integer(CtTN[u]) >= 0) and (depth < 200) then
+    Result := CxsNodeDependent(Integer(CtTN[u]), depth + 1)
+  else Result := CtIsDependent(t);
+end;
+
+{ template arguments, a decltype type argument judged by its operand
+  (std::declval<items_type> (), items_type a concrete decltype) }
+function CxsArgsDep(l, depth: Integer): Boolean;
+var i, a, one: Integer;
+begin
+  Result := False;
+  if (l < 0) or not CxtArgsDependent(l) then Exit;
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    a := CtListAt(l, i);
+    if (a >= 0) and (CtAKind[a] = 1) then
+    begin
+      if CxsDepType(CtAType[a], depth) then begin Result := True; Exit; end;
+    end else begin
+      one := CtList(1);
+      CtListSet(one, 0, a);
+      if CxtArgsDependent(one) then begin Result := True; Exit; end;
+    end;
+  end;
+end;
+
 function CxsNodeDependent(n: Integer; depth: Integer): Boolean;
 var k, d: Integer;
 begin
@@ -474,9 +514,9 @@ begin
     if not ((CtNType2[n] >= 0) and (CxsConcreteQualClass(CtNType2[n]) >= 0)) then Result := True;
     if Result then Exit;
   end
-  else if (CtNType2[n] >= 0) and CtIsDependent(CtNType2[n]) then begin Result := True; Exit; end;
-  if (CtNKind[n] = cnkCast) and (CtNType[n] >= 0) and CtIsDependent(CtNType[n]) then begin Result := True; Exit; end;
-  if (CtNTArgs[n] >= 0) and CxtArgsDependent(CtNTArgs[n]) then begin Result := True; Exit; end;
+  else if (CtNType2[n] >= 0) and CxsDepType(CtNType2[n], depth) then begin Result := True; Exit; end;
+  if (CtNKind[n] = cnkCast) and (CtNType[n] >= 0) and CxsDepType(CtNType[n], depth) then begin Result := True; Exit; end;
+  if (CtNTArgs[n] >= 0) and CxsArgsDep(CtNTArgs[n], depth) then begin Result := True; Exit; end;
   if CtNKind[n] = cnkName then
   begin
     d := CpLookup(CtNStr[n]);
@@ -493,7 +533,7 @@ begin
     begin
       d := CpLookupFrom(CxsScope, CtNStr[n]);
       if (d >= 0) and ((CtDKind[d] = cdkParam) or (CtDKind[d] = cdkVar)) and
-         (CtDType[d] >= 0) and CtIsDependent(CtDType[d]) then
+         (CtDType[d] >= 0) and CxsDepType(CtDType[d], depth) then
       begin
         Result := True;
         Exit;
