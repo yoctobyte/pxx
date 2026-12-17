@@ -1282,7 +1282,16 @@ begin
           are not analysed yet }
         else if (CtNKind[k] = cnkInitList) and (e >= 0) and (CtTKind[CtUnqual(e)] = ctkClass) and
                 (CtDName[CtTDecl[CtUnqual(e)]] <> 'initializer_list') and
-                not CxoListIcs0(k, e, tmp) then Exit;
+                not CxoListIcs0(k, e, tmp) then Exit
+        { ... and a scalar E takes at most one value ([dcl.init.list]/3.11):
+          a nested list of several makes the initializer-list constructor
+          not viable, and the inner braces are the argument of the next
+          phase. std::vector<int> v {{1, 2, 3}} built a list of ONE int
+          from three values, (int [1]){{1, 2, 3}}, which C rejects
+          (nlohmann unit-byte_container_with_subtype) }
+        else if (CtNKind[k] = cnkInitList) and (e >= 0) and
+                (CtTKind[CtUnqual(e)] in [ctkBuiltin, ctkPtr, ctkEnum]) and
+                (CtNKid[k] >= 0) and (CtNNext[CtNKid[k]] >= 0) then Exit;
         k := CtNNext[k];
       end;
       s.Kind := cxcStandard;

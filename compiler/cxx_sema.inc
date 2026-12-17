@@ -5094,7 +5094,7 @@ end;
   (_M_array, _M_len). The array is a C compound literal, alive to the end
   of the enclosing block. }
 procedure CxsMakeInitList(n, t: Integer);
-var e, k, cnt, arr, ptr, len: Integer;
+var e, k, cnt, arr, ptr, len, prev, inner: Integer;
 begin
   t := CtUnqual(CtNonRef(t));
   e := CxsInitListElem(t);
@@ -5105,16 +5105,40 @@ begin
   if e >= 0 then e := CxsResolveT(e);
   CxsPrepClass(CxsClassOf(t));
   cnt := 0;
+  prev := -1;
   k := CtNKid[n];
   while k >= 0 do
   begin
-    if CtNKind[k] = cnkInitList then CxsInitListTo(k, e)
+    { a braced element of a scalar E ({{7}}, {{}}): the value it holds, or
+      E's zero ([dcl.init.list]/3.11, 3.12). The braces went into the C
+      backing array as (int [1]){{7}}, which pxx's C stage rejects }
+    if (CtNKind[k] = cnkInitList) and (e >= 0) and
+       (CtTKind[CtUnqual(e)] in [ctkBuiltin, ctkPtr, ctkEnum]) and
+       ((CtNKid[k] < 0) or ((CtNNext[CtNKid[k]] < 0) and (CtNKind[CtNKid[k]] <> cnkInitList))) then
+    begin
+      inner := CtNKid[k];
+      if inner < 0 then
+      begin
+        inner := CtNode(cnkIntLit, CtNTok[k]);
+        CtNIVal[inner] := 0;
+        CtNType[inner] := CtTBuiltin[ctbInt];
+        CtNCat[inner] := ccPrvalue;
+        CxsSetDone(inner);
+      end
+      else CxsExpr(inner);
+      CxsConvert(inner, CtUnqual(e));
+      CtNNext[inner] := CtNNext[k];
+      if prev < 0 then CtNKid[n] := inner else CtNNext[prev] := inner;
+      k := inner;
+    end
+    else if CtNKind[k] = cnkInitList then CxsInitListTo(k, e)
     else
     begin
       CxsExpr(k);
       CxsConvert(k, CtUnqual(e));
     end;
     Inc(cnt);
+    prev := k;
     k := CtNNext[k];
   end;
   ptr := -1;
