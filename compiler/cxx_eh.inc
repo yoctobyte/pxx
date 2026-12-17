@@ -454,12 +454,152 @@ end;
 { is function g one whose call cannot throw, by its declared type: a
   destructor, or noexcept (true). A conditional noexcept(expr) does not
   count here: this is the strict test that lets a guard go }
+function CxgEhNoThrow(n, depth: Integer): Boolean; forward;
+function CxgEhCtorNoThrow(f, depth: Integer): Boolean; forward;
+function CxgEhNothrowFn(g: Integer): Boolean; forward;
+
+{ can class cls be default-constructed without a throw: its default
+  constructor, or for a class without user constructors its bases and
+  members each, a default member initializer walked like a body }
+function CxgEhDefaultNoThrow(cls, depth: Integer): Boolean;
+var d, m, u, i: Integer;
+begin
+  Result := False;
+  if (cls < 0) or (CtDInner[cls] < 0) or (depth > 16) then Exit;
+  if CxsHasUserCtor(cls) then
+  begin
+    d := CtSFirst[CtDInner[cls]];
+    while d >= 0 do
+    begin
+      if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfCtor) <> 0) and (CxoRequired(d) = 0) then
+      begin
+        Result := CxgEhNothrowFn(d);
+        Exit;
+      end;
+      d := CtDNextInScope[d];
+    end;
+    Exit;
+  end;
+  for i := 0 to CtListLen(CtDBases[cls]) - 1 do
+    if not CxgEhDefaultNoThrow(CxsClassOf(CtUnqual(CtBType[CtListAt(CtDBases[cls], i)])), depth + 1) then Exit;
+  m := CtSFirst[CtDInner[cls]];
+  while m >= 0 do
+  begin
+    if CxbIsDataMember(m) then
+    begin
+      if CtDBody[m] >= 0 then
+      begin
+        if not CxsIsDone(CtDBody[m]) or not CxgEhNoThrow(CtDBody[m], depth + 1) then Exit;
+      end
+      else if (CtDPattern[m] >= 0) and (CtDBody[CtDPattern[m]] >= 0) then Exit
+      else
+      begin
+        u := CtUnqual(CtDType[m]);
+        while (u >= 0) and (CtTKind[u] = ctkArray) do u := CtUnqual(CtTSub[u]);
+        if (u >= 0) and CxsIsClassT(u) and not CxgEhDefaultNoThrow(CxsClassOf(u), depth + 1) then Exit;
+      end;
+    end;
+    m := CtDNextInScope[m];
+  end;
+  Result := True;
+end;
+
+{ can constructor f run without a throw: its mem-initializers, the bases
+  and class members it initializes implicitly (by default construction),
+  and its body. `allocator () noexcept { }`, `__normal_iterator (const
+  _Iterator &i) noexcept : _M_current (i) { }`: each kept a guard frame }
+function CxgEhCtorNoThrow(f, depth: Integer): Boolean;
+var body, cls, l, i, k, b, m, u: Integer; done: array of Integer;
+begin
+  Result := False;
+  body := CtDBody[f];
+  if (body < 0) or (CtNKind[body] <> cnkCompound) or (depth > 16) then Exit;
+  if (CtDScope[f] < 0) or (CtSKind[CtDScope[f]] <> cskClass) then Exit;
+  cls := CtSOwner[CtDScope[f]];
+  if (cls < 0) or (CtDInner[cls] < 0) then Exit;
+  SetLength(done, 0);
+  if CtNList[body] >= 0 then
+  begin
+    l := CxsKids(CtNList[body]);
+    for i := 0 to CtListLen(l) - 1 do
+    begin
+      k := CtListAt(l, i);
+      if CtNKind[k] <> cnkMemInit then Exit;
+      if not CxgEhNoThrow(CtNA[k], depth + 1) then Exit;
+      SetLength(done, Length(done) + 1);
+      done[High(done)] := k;
+    end;
+  end;
+  { a delegating constructor: the other constructor did the rest }
+  if (Length(done) = 1) and (CtNType2[done[0]] >= 0) and (CxsClassOf(CtUnqual(CtNType2[done[0]])) = cls) then
+  begin
+    Result := CxgEhNoThrow(body, depth + 1);
+    Exit;
+  end;
+  for i := 0 to CtListLen(CtDBases[cls]) - 1 do
+  begin
+    b := CxsClassOf(CtUnqual(CtBType[CtListAt(CtDBases[cls], i)]));
+    u := -1;
+    for k := 0 to High(done) do
+      if (CtNType2[done[k]] >= 0) and (CxsClassOf(CtUnqual(CtNType2[done[k]])) = b) then u := k;
+    if (u < 0) and not CxgEhDefaultNoThrow(b, depth + 1) then Exit;
+  end;
+  m := CtSFirst[CtDInner[cls]];
+  while m >= 0 do
+  begin
+    if CxbIsDataMember(m) then
+    begin
+      u := -1;
+      for k := 0 to High(done) do
+        if (CtNType2[done[k]] < 0) and (CtNStr[done[k]] = CtDName[m]) then u := k;
+      if u < 0 then
+      begin
+        if CtDBody[m] >= 0 then
+        begin
+          if not CxsIsDone(CtDBody[m]) or not CxgEhNoThrow(CtDBody[m], depth + 1) then Exit;
+        end
+        else if (CtDPattern[m] >= 0) and (CtDBody[CtDPattern[m]] >= 0) then Exit
+        else
+        begin
+          u := CtUnqual(CtDType[m]);
+          while (u >= 0) and (CtTKind[u] = ctkArray) do u := CtUnqual(CtTSub[u]);
+          if (u >= 0) and CxsIsClassT(u) and not CxgEhDefaultNoThrow(CxsClassOf(u), depth + 1) then Exit;
+        end;
+      end;
+    end;
+    m := CtDNextInScope[m];
+  end;
+  Result := CxgEhNoThrow(body, depth + 1);
+end;
+
+var
+  { per function decl: 0 not asked, 1 being walked, 2 cannot throw, 3 may }
+  CxgEhFnMemo: array of Byte;
+
 function CxgEhNothrowFn(g: Integer): Boolean;
 begin
   Result := (g >= 0) and (CtDKind[g] = cdkFunc) and
             (((CtDFlags[g] and cdfDtor) <> 0) or
              ((CtDType[g] >= 0) and (CtTKind[CtDType[g]] = ctkFunc) and
               ((CtTFlags[CtDType[g]] and ctfNoexcept) <> 0)));
+  if Result or (g < 0) or (CtDKind[g] <> cdkFunc) then Exit;
+  { not declared noexcept, but its body here cannot throw either: std::min,
+    basic_string::_M_is_local. A non-virtual function that is not a
+    constructor (mem-initializers are outside the body), with a body; a
+    recursion is taken as may throw. basic_string::max_size calls
+    std::min and kept its guard: 39% of llvm APIntTest
+    SolveQuadraticEquationWrap's instructions }
+  if ((CtDFlags[g] and cdfVirtual) <> 0) or (CtDBody[g] < 0) then Exit;
+  if g >= Length(CxgEhFnMemo) then SetLength(CxgEhFnMemo, CtDN + 1024);
+  case CxgEhFnMemo[g] of
+    1, 3: Exit;
+    2: begin Result := True; Exit; end;
+  end;
+  CxgEhFnMemo[g] := 1;
+  if (CtDFlags[g] and cdfCtor) <> 0 then Result := CxgEhCtorNoThrow(g, 0)
+  else Result := CxgEhNoThrow(CtDBody[g], 0);
+  if g >= Length(CxgEhFnMemo) then SetLength(CxgEhFnMemo, CtDN + 1024);
+  if Result then CxgEhFnMemo[g] := 2 else CxgEhFnMemo[g] := 3;
 end;
 
 { can statement or expression n not throw, by a whitelist: every node is a
@@ -530,7 +670,14 @@ begin
   ft := CtDType[f];
   Result := (ft >= 0) and (CtTKind[ft] = ctkFunc) and ((CtTFlags[ft] and ctfNoexcept) <> 0) and
             (CtDBody[f] >= 0);
-  if Result and ((CtDFlags[f] and cdfCtor) = 0) and CxgEhNoThrow(CtDBody[f], 0) then Result := False;
+  if Result then
+  begin
+    if (CtDFlags[f] and cdfCtor) <> 0 then
+    begin
+      if CxgEhCtorNoThrow(f, 0) then Result := False;
+    end
+    else if CxgEhNoThrow(CtDBody[f], 0) then Result := False;
+  end;
 end;
 
 { a function can be emitted while another is (an instantiation): its tries

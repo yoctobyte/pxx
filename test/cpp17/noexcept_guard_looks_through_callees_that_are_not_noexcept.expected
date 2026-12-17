@@ -1,0 +1,5 @@
+15 6
+deep(500) terminated
+viaRec(3) terminated
+viaVirt terminated
+safe returned 11
