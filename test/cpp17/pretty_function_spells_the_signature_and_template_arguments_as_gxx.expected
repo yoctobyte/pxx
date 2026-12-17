@@ -1,0 +1,12 @@
+const char* ns::name() [with D = int]
+const char* ns::name() [with D = S]
+const char* ns::name() [with D = const long unsigned int*]
+static const char* ns::C<A, N>::m() [with A = char; int N = 3]
+const char* ns::C<A, N>::k(long int, unsigned int) const [with A = short int; int N = -1]
+{anonymous}::N1::S1
+{anonymous}::N1::C1
+{anonymous}::N1::U1
+int long long int
+void g(const char*, char**, short int)
+int f(int, double)
+f

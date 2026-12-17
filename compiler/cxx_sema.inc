@@ -1697,6 +1697,227 @@ begin
   CxsScope := sScope; CxsFn := sFn; CxsThisCls := sThis; CxsThisCv := sCv; CxsUneval := sUn; CxtProbe := sPr;
 end;
 
+{ ---- __PRETTY_FUNCTION__ as g++ spells it ----
+  `const char* ns::name() [with D = int]`, `static const char* ns::C<A,
+  N>::m() [with A = char; int N = 3]`. llvm's getTypeName<T> () reads the
+  type out of the `[with DesiredTypeName = ...]` part (TypeName.h; pass
+  names), and the bare function name pxx gave had none: substr (npos)
+  threw (TypeNameTest.Names). }
+function CxsGnuScopeName(s: Integer): AnsiString; forward;
+function CxsGnuArgs(l: Integer): AnsiString; forward;
+
+var CxsGnuStrip: AnsiString = '';     { the namespaces in front of the function: not repeated in [with ...] }
+    CxsGnuPattern: Boolean = False;   { spell a class instance by its template's parameters }
+
+function CxsGnuBuiltin(b: Integer): AnsiString;
+begin
+  case b of
+    ctbShort: Result := 'short int';
+    ctbUShort: Result := 'short unsigned int';
+    ctbLong: Result := 'long int';
+    ctbULong: Result := 'long unsigned int';
+    ctbLLong: Result := 'long long int';
+    ctbULLong: Result := 'long long unsigned int';
+  else
+    Result := CtBuiltinName(b);
+  end;
+end;
+
+{ a template's parameter names, `A, N` }
+function CxsGnuParamNames(tmpl: Integer): AnsiString;
+var params, i: Integer;
+begin
+  Result := '';
+  params := CxtParams(tmpl);
+  for i := 0 to CtListLen(params) - 1 do
+  begin
+    if i > 0 then Result := Result + ', ';
+    Result := Result + CtDName[CtListAt(params, i)];
+  end;
+end;
+
+{ a class or enum's name with its scopes, an instance's arguments after it }
+function CxsGnuDeclName(d: Integer): AnsiString;
+begin
+  Result := CtDName[d];
+  if Result = '' then Result := '<unnamed>';
+  if (CtDTArgs[d] >= 0) and ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion)) then
+  begin
+    if CxsGnuPattern and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkTemplate) then
+      Result := Result + '<' + CxsGnuParamNames(CtDPattern[d]) + '>'
+    else
+      Result := Result + '<' + CxsGnuArgs(CtDTArgs[d]) + '>';
+  end;
+  Result := CxsGnuScopeName(CtDScope[d]) + Result;
+  if (CxsGnuStrip <> '') and (Copy(Result, 1, Length(CxsGnuStrip)) = CxsGnuStrip) then
+    Delete(Result, 1, Length(CxsGnuStrip));
+end;
+
+function CxsGnuType(t: Integer): AnsiString;
+var u, cv: Integer;
+begin
+  Result := '?';
+  if t < 0 then Exit;
+  u := CtUnqual(t);
+  cv := CtTCv[t];
+  case CtTKind[u] of
+    ctkPtr: begin
+      Result := CxsGnuType(CtTSub[u]) + '*';
+      if (cv and CtCvConst) <> 0 then Result := Result + ' const';
+      if (cv and CtCvVolatile) <> 0 then Result := Result + ' volatile';
+      Exit;
+    end;
+    ctkLRef: begin Result := CxsGnuType(CtTSub[u]) + '&'; Exit; end;
+    ctkRRef: begin Result := CxsGnuType(CtTSub[u]) + '&&'; Exit; end;
+    ctkBuiltin: Result := CxsGnuBuiltin(CtTB[u]);
+    ctkClass, ctkEnum: Result := CxsGnuDeclName(CtTDecl[u]);
+  else
+    Result := CtTypeStr(u);
+  end;
+  if (cv and CtCvVolatile) <> 0 then Result := 'volatile ' + Result;
+  if (cv and CtCvConst) <> 0 then Result := 'const ' + Result;
+end;
+
+function CxsGnuArgs(l: Integer): AnsiString;
+var i, a: Integer;
+begin
+  Result := '';
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    a := CtListAt(l, i);
+    if i > 0 then Result := Result + ', ';
+    case CtAKind[a] of
+      1: Result := Result + CxsGnuType(CtAType[a]);
+      2: if (CtADecl[a] >= 0) then Result := Result + CtDName[CtADecl[a]]
+         else Result := Result + CtIntS(CtAVal[a]);
+      3: if CtADecl[a] >= 0 then Result := Result + CtDName[CtADecl[a]];
+      4: Result := Result + CxsGnuArgs(CtAType[a]);
+    end;
+  end;
+end;
+
+{ a function's parameter list as g++ prints it: `(int, double)` }
+function CxsGnuParams(f: Integer): AnsiString;
+var ft, i: Integer;
+begin
+  Result := '(';
+  ft := CtDType[f];
+  if (ft >= 0) and (CtTKind[CtUnqual(ft)] = ctkFunc) then
+  begin
+    ft := CtUnqual(ft);
+    for i := 0 to CtListLen(CtTList[ft]) - 1 do
+    begin
+      if i > 0 then Result := Result + ', ';
+      Result := Result + CxsGnuType(CtListAt(CtTList[ft], i));
+    end;
+    if (CtTFlags[ft] and ctfVariadic) <> 0 then
+    begin
+      if CtListLen(CtTList[ft]) > 0 then Result := Result + ', ';
+      Result := Result + '...';
+    end;
+  end;
+  Result := Result + ')';
+end;
+
+{ the scopes in front of a name, each with `::`: namespaces (`{anonymous}`
+  for an unnamed one), classes (an instance with its arguments), and the
+  function a local class is declared in }
+function CxsGnuScopeName(s: Integer): AnsiString;
+var o: Integer;
+begin
+  Result := '';
+  while (s >= 0) and (CtSOwner[s] >= 0) do
+  begin
+    o := CtSOwner[s];
+    case CtSKind[s] of
+      cskNamespace:
+        if CxbIsAnonNs(o) or (CtDName[o] = '') then Result := '{anonymous}::' + Result
+        else Result := CtDName[o] + '::' + Result;
+      cskClass:
+        begin
+          Result := CxsGnuDeclName(o) + '::' + Result;
+          Exit;
+        end;
+      cskFunc:
+        begin
+          Result := CxsGnuScopeName(CtDScope[o]) + CtDName[o] + CxsGnuParams(o) + '::' + Result;
+          Exit;
+        end;
+    end;
+    s := CtSParent[s];
+  end;
+end;
+
+{ `D = int`, `int N = 3`: the parameters of template tmpl bound to args }
+function CxsGnuWith(tmpl, args: Integer): AnsiString;
+var params, i, p, a: Integer;
+begin
+  Result := '';
+  if (tmpl < 0) or (args < 0) then Exit;
+  params := CxtParams(tmpl);
+  for i := 0 to CtListLen(params) - 1 do
+  begin
+    if i >= CtListLen(args) then Break;
+    p := CtListAt(params, i);
+    a := CtListAt(args, i);
+    if Result <> '' then Result := Result + '; ';
+    if CtDKind[p] = cdkTValueParm then
+      Result := Result + CxsGnuType(CtAType[a]) + ' ' + CtDName[p] + ' = ' + CxsGnuArgs(CtListFrom([a], 1))
+    else
+      Result := Result + CtDName[p] + ' = ' + CxsGnuArgs(CtListFrom([a], 1));
+  end;
+end;
+
+function CxsPrettyFunction(f: Integer): AnsiString;
+var fl: Int64; ft, cls, w, s: Integer; withs: AnsiString;
+begin
+  Result := 'top level';
+  if f < 0 then Exit;
+  fl := CtDFlags[f];
+  ft := CtDType[f];
+  Result := '';
+  if ((fl and cdfStatic) <> 0) and (CtDScope[f] >= 0) and (CtSKind[CtDScope[f]] = cskClass) then
+    Result := 'static ';
+  if ((fl and (cdfCtor or cdfDtor or cdfConv)) = 0) and (ft >= 0) and (CtTKind[CtUnqual(ft)] = ctkFunc) then
+    Result := Result + CxsGnuType(CtTSub[CtUnqual(ft)]) + ' ';
+  CxsGnuPattern := True;
+  Result := Result + CxsGnuScopeName(CtDScope[f]) + CtDName[f];
+  CxsGnuPattern := False;
+  Result := Result + CxsGnuParams(f);
+  if (ft >= 0) and ((CtTCv[ft] and CtCvConst) <> 0) and (CtDScope[f] >= 0) and
+     (CtSKind[CtDScope[f]] = cskClass) then Result := Result + ' const';
+  { the template arguments in force: the enclosing class instances' and
+    the function template's own. Their types are written without the
+    function's own namespaces (`[with D = S]` in ns::name) }
+  s := CtDScope[f];
+  while (s >= 0) and (CtSKind[s] <> cskNamespace) do s := CtSParent[s];
+  CxsGnuStrip := CxsGnuScopeName(s);
+  withs := '';
+  s := CtDScope[f];
+  while (s >= 0) and (CtSOwner[s] >= 0) do
+  begin
+    cls := CtSOwner[s];
+    if (CtSKind[s] = cskClass) and (CtDTArgs[cls] >= 0) and (CtDPattern[cls] >= 0) and
+       (CtDKind[CtDPattern[cls]] = cdkTemplate) then
+    begin
+      w := CtListLen(CtDTArgs[cls]);
+      if w > 0 then
+      begin
+        if withs <> '' then withs := CxsGnuWith(CtDPattern[cls], CtDTArgs[cls]) + '; ' + withs
+        else withs := CxsGnuWith(CtDPattern[cls], CtDTArgs[cls]);
+      end;
+    end;
+    s := CtSParent[s];
+  end;
+  if (CtDTArgs[f] >= 0) and (CtDPattern[f] >= 0) and (CtDKind[CtDPattern[f]] = cdkTemplate) then
+  begin
+    if withs <> '' then withs := withs + '; ';
+    withs := withs + CxsGnuWith(CtDPattern[f], CtDTArgs[f]);
+  end;
+  CxsGnuStrip := '';
+  if withs <> '' then Result := Result + ' [with ' + withs + ']';
+end;
+
 procedure CxsName(n: Integer);
 var d, d0, q, c, iq, bits: Integer; name: AnsiString; v: Int64; sgn: Boolean;
 begin
@@ -1769,6 +1990,7 @@ begin
       enough for the assertion and diagnostic messages that use it) }
     CtNKind[n] := cnkStrLit;
     if CxsFn >= 0 then CtNStr[n] := CtDName[CxsFn] else CtNStr[n] := 'top level';
+    if (name = '__PRETTY_FUNCTION__') and (CxsFn >= 0) then CtNStr[n] := CxsPrettyFunction(CxsFn);
     CtNIVal[n] := 1;
     CtNType[n] := CtTyArray(CtTyCv(CtTBuiltin[ctbChar], CtCvConst), Length(CtNStr[n]) + 1);
     CtNCat[n] := ccLvalue;
