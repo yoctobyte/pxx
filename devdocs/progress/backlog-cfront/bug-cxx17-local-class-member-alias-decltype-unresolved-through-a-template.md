@@ -42,3 +42,16 @@ nothing: the type does not reach that arm. Likely path: format_string_char
 <S>::type -> S::char_type -> the local class member alias type
 (rcv<decltype ...>, an alias template-id) returned by CxtMemberType as is.
 Look there, and at whether the alias of a decltype resolves at all.
+
+## Progress 2026-12-22 (late)
+
+Landed 01f9ec84fb, 59401dce14 and deeee3a32c: a qualified name or a decltype the
+parser could not type, in a template argument, is typed in sema
+(CxsQualTypeArg, CxsDecltypeTypeArg). The toys cx, cw, cv2, cu, cs
+(/data/tmp/nj-red/ac) now match g++. Left: cy.cpp, the function template
+default argument `Char = fsc_t<S>`: Char stays `rcv<decltype (s[0])>` and
+the mangled name carries `?`. Tried and reverted (no change): a fallback
+in CxtSubstType0's ctkDecltype arm (that arm is never reached for it), and
+resolving a concrete class's member alias in CxtMemberType through
+CxtResolveHook. Next: find where the default argument is substituted
+(CxtDedFinish) and what type it really sees.
