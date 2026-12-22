@@ -3015,12 +3015,39 @@ end;
   parameter deduces nothing, and its argument is only converted
   ([temp.deduct.call]/1, after deduction). Unknown shapes count as
   deducible. }
+{ is t an alias template-id whose target is a dependent member type, at
+  the end of any chain of aliases (std::conditional_t<...>, typename
+  conditional<...>::type): a non-deduced context ([temp.deduct.type]/5.1).
+  fmt's `vformat_to (OutputIt, const S &, basic_format_args
+  <buffered_context<Char>>)`, Char defaulted from S and buffered_context a
+  conditional_t: Char was deduced from the format_arg_store argument, which
+  failed, where it should have been left to its default and the store
+  converted (xchar-test) }
+function CxtAliasNonDeduced(t: Integer): Boolean;
+var k, al, tt: Integer;
+begin
+  Result := False;
+  for k := 1 to 8 do
+  begin
+    if t < 0 then Exit;
+    t := CtUnqual(t);
+    if CtTKind[t] = ctkDependent then begin Result := k > 1; Exit; end;
+    if (CtTKind[t] <> ctkSpecial) or (CtTDecl[t] < 0) then Exit;
+    al := CxtAliasOf(CtTDecl[t]);
+    if al < 0 then Exit;
+    tt := CtDType[al];
+    if tt < 0 then Exit;
+    t := tt;
+  end;
+end;
+
 function CxtDeducibleIn(t: Integer): Boolean;
 var i, a: Integer;
 begin
   Result := False;
   if (t < 0) or not CxtDependent(t) then Exit;
   Result := True;
+  if CxtAliasNonDeduced(t) then begin Result := False; Exit; end;
   case CtTKind[t] of
     ctkDependent: Result := False;
     ctkPtr, ctkLRef, ctkRRef: Result := CxtDeducibleIn(CtTSub[t]);
