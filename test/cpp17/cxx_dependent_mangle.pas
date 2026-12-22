@@ -7,10 +7,7 @@ program cxx_dependent_mangle;
 {$mode objfpc}{$H+}
 {$CASESENSITIVE ON}{$NESTEDCOMMENTS ON}  { as compiler.pas compiles it }
 
-{$include ../../compiler/cxx_abi.inc}
-{$include ../../compiler/cxx_ast.inc}
-{$include ../../compiler/cxx_abi_bridge.inc}
-{$include ../../compiler/cxx_template.inc}
+{$include harness.inc}
 
 var
   i32, i64, dbl, ch, bl, vd, CurT, CurF: Integer;

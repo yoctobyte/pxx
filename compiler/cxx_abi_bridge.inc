@@ -1124,11 +1124,15 @@ begin
       CxaNameArgs(n, pat);
     end;
     pat := CxbPatternOf(d);
-    if (CtDKind[pat] = cdkTemplate) and (CtDPattern[pat] >= 0) and (CtDType[CtDPattern[d]] >= 0) then begin
+    { (asked of the clone itself: CxbPatternOf goes on to the function, so
+      asking pat never held, and Om<char>::put<int> (V, C) was
+      ...EiT_S2_, C mangled as V, where g++ has ...EiT_c) }
+    if (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkTemplate) and (CtDPattern[CtDPattern[d]] >= 0) and
+       (CtDKind[CtDPattern[CtDPattern[d]]] = cdkTemplate) and (CtDType[CtDPattern[d]] >= 0) then begin
       { a member template of a class template instance (Os<char>::put<V>):
         the instance's clone carries the function's type with the
         instance's arguments, its own parameters left as T_ }
-      CxbExprScope := CtDInner[CtDPattern[pat]];
+      CxbExprScope := CtDInner[pat];
       ft := CxbType(CtDType[CtDPattern[d]]);
     end else begin
       CxbExprScope := CtDInner[pat];

@@ -7,11 +7,7 @@ program cxx_template;
 {$mode objfpc}{$H+}
 {$CASESENSITIVE ON}{$NESTEDCOMMENTS ON}  { as compiler.pas compiles it }
 
-{$include ../../compiler/cxx_abi.inc}
-{$include ../../compiler/cxx_ast.inc}
-{$include ../../compiler/cxx_abi_bridge.inc}
-{$include ../../compiler/cxx_template.inc}
-{$include ../../compiler/cxx_overload.inc}
+{$include harness.inc}
 
 var
   i32, ch, dbl, i64, vd, cci, tmplW, patW, instWc, instWl, dDW, d, prm: Integer;
@@ -105,6 +101,7 @@ begin
   { template <class T> struct W {}; W<char>; struct DW : W<long> {} }
   tmplW := Tmpl('W'); T := TP('T', 0, False);
   patW := CtDeclScoped(cdkClass, CtDInner[tmplW], 'W', 0, cskClass); CtDPattern[tmplW] := patW;
+  CtDFlags[patW] := CtDFlags[patW] or cdfDefined;   { W {}: defined, though empty }
   instWc := CxtInstantiateClass(tmplW, L([CtArg(1, ch, -1, -1, 0)]));
   instWl := CxtInstantiateClass(tmplW, L([CtArg(1, i64, -1, -1, 0)]));
   dDW := CtDeclScoped(cdkClass, CtGlobal, 'DW', 0, cskClass);
@@ -245,6 +242,7 @@ begin
     with nothing to deduce is compared exactly) }
   sc := Tmpl('Os'); T := TP('C', 0, False); U := TP('T', 1, False);
   d := CtDeclScoped(cdkClass, CtDInner[sc], 'Os', 0, cskClass); CtDPattern[sc] := d;
+  CtDFlags[d] := CtDFlags[d] or cdfDefined;
   t6 := sc;
   t7 := CxtInstantiateClass(t6, L([CtArg(1, ch, -1, -1, 0), CtArg(1, i32, -1, -1, 0)]));
   po1 := Tmpl('ins'); T := TP('C', 0, False); U := TP('T', 1, False);

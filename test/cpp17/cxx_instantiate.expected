@@ -13,8 +13,8 @@ compound
 again TRUE
 == sum<int, long>
 type func(int, long) -> long
-param a#0 : int
-param a#1 : long
+param a__pk0 : int
+param a__pk1 : long
 parameter scope in the global scope
 compound
   return
@@ -22,14 +22,14 @@ compound
       binary +
         int 2 : unsigned long
         binary +
-          name a#0 -> param int
+          name a__pk0 -> param int
           binary +
-            name a#1 -> param long
+            name a__pk1 -> param long
             int 0 : int
       call
         name f -> unresolved
-        name a#0 -> param int
-        name a#1 -> param long
+        name a__pk0 -> param int
+        name a__pk1 -> param long
 again TRUE
 == Box<int>::get
 type func() -> int const
@@ -43,16 +43,16 @@ compound
 again TRUE
 == lsum<int, long>
 type func(int, long) -> long
-param a#0 : int
-param a#1 : long
+param a__pk0 : int
+param a__pk1 : long
 parameter scope in the global scope
 compound
   return
     binary -
       binary -
         int 1 : int
-        name a#0 -> param int
-      name a#1 -> param long
+        name a__pk0 -> param int
+      name a__pk1 -> param long
 again TRUE
 == <Ts*..., Ns..., N, double>
 type ptr(int)

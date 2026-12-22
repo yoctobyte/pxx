@@ -17,8 +17,7 @@ program cxx_instantiate;
 {$mode objfpc}{$H+}
 {$CASESENSITIVE ON}{$NESTEDCOMMENTS ON}  { as compiler.pas compiles it }
 
-{$include ../../compiler/cxx_ast.inc}
-{$include ../../compiler/cxx_template.inc}
+{$include harness.inc}
 
 var
   i32, i64, dbl, vd: Integer;

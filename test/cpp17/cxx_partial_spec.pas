@@ -9,10 +9,7 @@ program cxx_partial_spec;
 {$mode objfpc}{$H+}
 {$CASESENSITIVE ON}{$NESTEDCOMMENTS ON}  { as compiler.pas compiles it }
 
-{$include ../../compiler/cxx_abi.inc}
-{$include ../../compiler/cxx_ast.inc}
-{$include ../../compiler/cxx_abi_bridge.inc}
-{$include ../../compiler/cxx_template.inc}
+{$include harness.inc}
 
 var
   i32, ch, i64, vd, tmS, tmP, tmV, tmA2, tmFn, tmCb: Integer;

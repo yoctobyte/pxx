@@ -10,9 +10,7 @@ program abi_bridge_vtt;
 {$mode objfpc}{$H+}
 {$CASESENSITIVE ON}{$NESTEDCOMMENTS ON}  { as compiler.pas compiles it }
 
-{$include ../../compiler/cxx_ast.inc}
-{$include ../../compiler/cxx_abi.inc}
-{$include ../../compiler/cxx_abi_bridge.inc}
+{$include harness.inc}
 
 var
   i32, i8, vd: Integer;

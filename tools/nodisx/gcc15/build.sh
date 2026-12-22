@@ -5,7 +5,7 @@
 # make, one stage (--disable-bootstrap), gmp/mpfr/mpc in-tree.
 #   gcc    : the host gcc compiles it (the reference)
 #   pxx    : pxx compiles every C and C++ file of the host programs through
-#            pxxcc.py; any failure fails the build (make -k: all are listed)
+#            ../gcc47/pxxcc.py; any failure fails the build (make -k: all are listed)
 #   census : as pxx, but a file pxx fails on is logged and compiled by gcc, so
 #            one run lists all failures. Reported as CENSUS, never as PASS.
 # $PXX names the compiler. The new xgcc/xg++ then build libgcc and libstdc++,
@@ -44,7 +44,7 @@ if [ "$MODE" != gcc ]; then
   [ "$MODE" = census ] && export PXXGCC_FALLBACK=1
   : > "$L/ok.txt"; : > "$L/fail.txt"
   for l in cc cxx; do
-    printf '#!/bin/sh\nexec python3 -I %s %s "$@"\n' "$HERE/pxxcc.py" $l > "$L/pxx-$l"; chmod +x "$L/pxx-$l"
+    printf '#!/bin/sh\nexec python3 -I %s %s "$@"\n' "$HERE/../gcc47/pxxcc.py" $l > "$L/pxx-$l"; chmod +x "$L/pxx-$l"
   done
   CCX="$L/pxx-cc"; CXXX="$L/pxx-cxx"
 fi

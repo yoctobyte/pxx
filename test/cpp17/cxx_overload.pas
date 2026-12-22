@@ -7,9 +7,7 @@ program cxx_overload;
 {$mode objfpc}{$H+}
 {$CASESENSITIVE ON}{$NESTEDCOMMENTS ON}  { as compiler.pas compiles it }
 
-{$include ../../compiler/cxx_ast.inc}
-{$include ../../compiler/cxx_template.inc}
-{$include ../../compiler/cxx_overload.inc}
+{$include harness.inc}
 
 var
   i32, i64, dbl, flt, ch, sh, bl, vd, cA, cB, cC, cS, cT, cM, cE: Integer;

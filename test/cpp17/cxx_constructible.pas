@@ -8,11 +8,7 @@ program cxx_constructible;
 {$mode objfpc}{$H+}
 {$CASESENSITIVE ON}{$NESTEDCOMMENTS ON}  { as compiler.pas compiles it }
 
-{$include ../../compiler/cxx_ast.inc}
-{$include ../../compiler/cxx_template.inc}
-{$include ../../compiler/cxx_overload.inc}
-{$include ../../compiler/cxx_traits.inc}
-{$include ../../compiler/cxx_constexpr.inc}
+{$include harness.inc}
 
 var
   i32, i64, vd, dbl, flt: Integer;

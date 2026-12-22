@@ -7,9 +7,7 @@ program abi_bridge;
 {$mode objfpc}{$H+}
 {$CASESENSITIVE ON}{$NESTEDCOMMENTS ON}  { as compiler.pas compiles it }
 
-{$include ../../compiler/cxx_abi.inc}
-{$include ../../compiler/cxx_ast.inc}
-{$include ../../compiler/cxx_abi_bridge.inc}
+{$include harness.inc}
 
 var
   i32, ch, vd, lng, nsA, nsB, X, A, d, fn, tmpl, tp, inst, body, lamVar, clo, call, std, cxx11,

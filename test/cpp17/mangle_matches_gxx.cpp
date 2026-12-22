@@ -48,6 +48,15 @@ int summ (call_summary<int *> *s, hash_map<int_hash <unsigned, 2 * 3 - 5>, char>
 template <typename T, T v> struct mval { };
 template <typename T> struct mvhold { typedef mval<bool, sizeof (T) == 4> L; };
 int mvtake (mvhold<int>::L) { return 0; }
+// a class template instance's member templates: the class's parameter is
+// its argument, only their own stay T_ (put was _ZN2mz2OmIcE3putIiEEiT_S3_,
+// which overload put2 (V, V) would have shared)
+template <typename C> struct Om {
+  template <typename V> int put (V, C) { return 1; }
+  template <typename V> static C *get (V *, const Om<C> &, C) { return 0; }
+  template <typename V> auto dt (V v, C c) -> decltype (v + c) { return v + c; }
+};
+int omuse () { Om<char> o; int k = 0; return o.put (5, 'c') + (o.get (&k, o, 'c') == 0) + (int) o.dt (2.0, '\2'); }
 }
 int main () {
   using namespace mz;
@@ -58,6 +67,7 @@ int main () {
   int arr[3];
   call_summary<int *> cs {}; hash_map<int_hash <unsigned, 2 * 3 - 5>, char> hu {};
   int x = 7; cs.m_map.keys[0] = 3; cs.m_map.vals[0] = &x; hu.keys[0] = -1u; hu.keys[1] = 9;
+  printf ("%d ", omuse ());
   printf ("%d %d %d %d %d %d %s %s %d\n", len ("abcd"), cnt (arr), dump_dec (p), live (&h), (-a).v, (a - b).v,
           c.as_string (3).c_str (), labelp->c_str (), (int) (same (&label) == fresh (0)) + 10 * summ (&cs, &hu));
   return 0;

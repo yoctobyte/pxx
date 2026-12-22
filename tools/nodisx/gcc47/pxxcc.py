@@ -1,58 +1,50 @@
 #!/usr/bin/env python3
-"""pxxcc.py GCC-ARGS...: gcc 4.7.4's host compiler, with pxx doing every C compile.
+"""pxxcc.py [cc|cxx] GCC-ARGS...: the host compilers of gcc 4.7.4 (../gcc47) and
+gcc 15 (../gcc15), with pxx doing every compile. Without cc or cxx: cc.
 
-build.sh passes this as CC and CC_FOR_BUILD to make, after configure has run
-with gcc. A command that compiles one .c to a .o is translated and run by
-pxx; anything else (links, preprocessing, gmp's .s/.asm files, and every
-conftest.c: libiberty, gmp, mpfr, mpc and libcpp configure at make time
-through CC, and their answers must be gcc's, like the top-level
-configure's) goes to gcc unchanged (CC_REAL). A pxx
-failure fails the build: no object falls back to gcc.
+Each build.sh passes this as CC, CXX, CC_FOR_BUILD and CXX_FOR_BUILD to make,
+after the top-level configure ran with gcc. A command that compiles one .c
+or .cc/.cpp to a .o is translated and run by pxx; anything else (links,
+preprocessing, gmp's assembly, and conftest files: the sub-directories
+configure at make time, and their answers must be gcc's) goes to gcc/g++
+unchanged (CC_REAL, CXX_REAL).
 
-The translation: -I/-D/-U/-include pass; everything else (-O, -W, -g, -f*,
--m*, -std=) has no pxx meaning here. pxx gets --threadsafe (the objects link
-with glibc and its pthreads) and gcc's own predefines (PXXGCC_PREDEF, from
-`gcc -std=gnu89 -dM -E`, each define #undef'd first), because gcc's and
-gmp's sources pick code paths by __GNUC__ and friends.
-Env: PXX (the pxx compiler), PXXGCC_PREDEF, CC_REAL (default gcc),
+A pxx failure fails the build, and is logged. With PXXGCC_FALLBACK=1 the
+file is then compiled by gcc instead, so one run lists every failure; such a
+build is NOT a pxx-built gcc and build.sh never calls it a PASS.
+
+Only -I/-D/-U/-include and -fno-exceptions/-fno-rtti have a meaning here.
+Env: PXX, PXX_HOME, PXXGCC_PREDEF (gcc's C predefines, each #undef'd first),
+CC_REAL, CXX_REAL, PXXGCC_LOG (a directory: ok.txt, fail.txt),
+PXXGCC_MEM_GB (address space per compile, default 10), PXXGCC_TIMEOUT (s),
 PXXGCC_TRACE (print each pxx command).
 """
 import os
+import re
+import resource
 import shlex
 import subprocess
 import sys
+import time
 
 argv = sys.argv[1:]
-gcc = shlex.split(os.environ.get('CC_REAL', 'gcc'))
+lang = argv.pop(0) if argv[:1] in (['cc'], ['cxx']) else 'cc'
+real = shlex.split(os.environ.get('CXX_REAL', 'g++') if lang == 'cxx' else os.environ.get('CC_REAL', 'gcc'))
 
 
 def to_gcc():
-    os.execvp(gcc[0], gcc + argv)
+    os.execvp(real[0], real + argv)
 
 
 if '-c' not in argv or '-E' in argv or '-M' in argv or '-MM' in argv:
     to_gcc()
-srcs = [a for a in argv if not a.startswith('-') and a.endswith('.c')]
-if len(srcs) != 1 or any(a.endswith(('.s', '.S', '.asm')) for a in argv if not a.startswith('-')):
-    to_gcc()
-src = srcs[0]
-# a configure probe (the sub-directories configure at make time, through
-# CC): its answers come from gcc, like the top-level configure's
-if os.path.basename(src).startswith('conftest'):
-    to_gcc()
-if '-o' in argv:
-    out = argv[argv.index('-o') + 1]
-else:
-    out = os.path.splitext(os.path.basename(src))[0] + '.o'
-if not out.endswith('.o'):
-    to_gcc()
-
-args, deps, i = [], [], 0
+srcs, args, dep, target, out, i = [], [], None, None, None, 0
 while i < len(argv):
     a = argv[i]
+    i += 1
     if a in ('-I', '-isystem', '-iquote', '-D', '-U', '-include', '-imacros', '-o', '-MF', '-MT', '-MQ', '-x'):
-        v = argv[i + 1]
-        i += 2
+        v = argv[i]
+        i += 1
         if a in ('-I', '-isystem', '-iquote'):
             args.append('-I' + v)
         elif a in ('-D', '-U'):
@@ -60,21 +52,74 @@ while i < len(argv):
         elif a in ('-include', '-imacros'):
             args += ['-include', v]
         elif a == '-MF':
-            deps = [v]
-        continue
-    if a.startswith(('-I', '-D', '-U')):
+            dep = v
+        elif a in ('-MT', '-MQ'):
+            target = v
+        elif a == '-o':
+            out = v
+    elif a.startswith(('-I', '-D', '-U')) or a in ('-fno-exceptions', '-fno-rtti'):
         args.append(a)
-    i += 1
-cmd = [os.environ['PXX'], '--emit-obj', '--threadsafe', '-include', os.environ['PXXGCC_PREDEF']] + args + [src, out]
+    elif not a.startswith('-'):
+        srcs.append(a)
+if len(srcs) != 1 or os.path.basename(srcs[0]).startswith('conftest'):
+    to_gcc()
+src = srcs[0]
+cxx = src.endswith(('.cc', '.cpp', '.cxx')) or (lang == 'cxx' and src.endswith('.c'))
+if not cxx and not src.endswith('.c'):
+    to_gcc()
+out = out or os.path.splitext(os.path.basename(src))[0] + '.o'
+if not out.endswith('.o'):
+    to_gcc()
+
+cmd = [os.environ['PXX']]
+if cxx:
+    home = os.environ['PXX_HOME']
+    cmd += ['--cxx17', '-c'] + args + [
+        '-nostdinc', '-D__cplusplus=201703L', '-D__GNUG__=15', '-D__x86_64__=1', '-D__linux__=1',
+        '-I/usr/include/c++/15', '-I/usr/include/x86_64-linux-gnu/c++/15',
+        '-I/usr/lib/gcc/x86_64-linux-gnu/15/include', '-I/usr/include/x86_64-linux-gnu', '-I/usr/include',
+        '-include', os.path.join(home, 'tools/cxx/gxx15-cxx17-predefs.h')]
+else:
+    args = [a for a in args if a not in ('-fno-exceptions', '-fno-rtti')]
+    cmd += ['--emit-obj', '--threadsafe', '-include', os.environ['PXXGCC_PREDEF']] + args
+cmd += [src, out]
 if os.environ.get('PXXGCC_TRACE'):
     sys.stderr.write('pxxcc.py: ' + ' '.join(cmd) + '\n')
-p = subprocess.run(cmd, capture_output=True, text=True)
-if p.returncode != 0 or not os.path.exists(out):
-    sys.stderr.write(p.stdout + p.stderr)
-    sys.stderr.write('pxxcc.py: pxx failed on %s (rc %d): %s\n' % (src, p.returncode, ' '.join(cmd)))
-    sys.exit(p.returncode or 1)
-# make's dependency tracking (-MD/-MMD -MF x.Po): pxx writes none, so record
-# the object's source alone; build.sh builds a clean tree, where that holds
-for d in deps:
-    with open(d, 'w') as f:
-        f.write('%s: %s\n' % (out, src))
+
+
+def cap():
+    m = int(os.environ.get('PXXGCC_MEM_GB', '10')) << 30
+    resource.setrlimit(resource.RLIMIT_AS, (m, m))
+
+
+def log(name, text):
+    d = os.environ.get('PXXGCC_LOG')
+    if d:
+        with open(os.path.join(d, name), 'a') as f:
+            f.write(text + '\n')
+
+
+if os.path.exists(out):
+    os.unlink(out)       # a stale object must not pass for this compile's
+t0 = time.time()
+try:
+    p = subprocess.run(cmd, capture_output=True, text=True, errors='replace', preexec_fn=cap,
+                       timeout=int(os.environ.get('PXXGCC_TIMEOUT', '3600')))
+    rc, text = p.returncode, p.stdout + p.stderr
+except subprocess.TimeoutExpired:
+    rc, text = 124, 'error: timeout'
+took = '%.0f' % (time.time() - t0)
+where = os.path.relpath(os.path.abspath(src), os.environ.get('PXXGCC_TOP', '/'))
+if rc != 0 or not os.path.exists(out):
+    m = re.search(r'^.*(?:rror|out of memory).*$', text, re.M)
+    log('fail.txt', '\t'.join([where, 'rc %d' % rc, took + 's', (m.group(0) if m else text[-200:]).replace('\n', ' ')[:400],
+                               os.getcwd(), shlex.join(cmd)]))
+    sys.stderr.write('pxxcc.py: pxx failed on %s (rc %d)\n%s\n' % (src, rc, text[-2000:]))
+    if os.environ.get('PXXGCC_FALLBACK') == '1':
+        to_gcc()
+    sys.exit(rc if 0 < rc < 126 else 1)
+log('ok.txt', where + '\t' + took + 's')
+# pxx writes no dependencies: record the source alone (build.sh builds clean)
+if dep:
+    with open(dep, 'w') as f:
+        f.write('%s: %s\n' % (target or out, src))
