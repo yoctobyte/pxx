@@ -3,7 +3,7 @@ slug: bug-n-a-class-from-imported-twice-binds-every-use-to-the-later-one
 track: N
 prio: 40
 type: bug
-status: backlog
+status: done
 owner: ""
 created: 2026-11-20
 found-by: recorded in bug-n-a-from-import-alias-resolves-its-source-through-flat-scope (2026-11-11), re-measured by rd
@@ -34,3 +34,13 @@ one per scope for the whole compile, so the later import wins at every use.
 Rare in real code: importing two same-named classes into one module without
 an alias is usually a mistake there too. That is why it ranks below the value
 case it was split from.
+
+## Fixed 2026-12-22
+
+The second import becomes `import T as <hidden>` in the main program and the
+uses after it follow (PyClassRebind). A def above the second import that names
+T keeps the old single binding, and so does an imported module that does this.
+Test: test_nilpy_a_class_name_bound_by_several_statements.
+
+## Log
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

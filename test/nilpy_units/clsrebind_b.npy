@@ -1,0 +1,4 @@
+# test_nilpy_a_class_name_bound_by_several_statements
+class T:
+    def v(self):
+        return 2

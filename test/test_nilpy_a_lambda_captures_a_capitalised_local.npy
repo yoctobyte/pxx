@@ -1,0 +1,14 @@
+def g(q, Name="x"):
+    Az = q
+    AZ = 5
+    h = lambda: Az + AZ
+    k = lambda Az, Bz: Az * Bz + AZ
+    m = lambda X, y=AZ: (X, y, Name)
+    n = lambda X, x: X - x
+    def Draw(w):
+        return w + Az
+    o = lambda: Draw(3)
+    p = lambda A, B, C, D: A + B * C - D + AZ
+    return h(), k(2, 3), m(1), n(9, 2), o(), p(1, 2, 3, 4)
+print(g(2))
+print(sorted([3, 1, 2], key=lambda X: -X), (lambda K: K["a"])({"a": 1}))

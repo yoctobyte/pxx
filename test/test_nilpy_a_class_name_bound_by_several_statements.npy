@@ -1,0 +1,38 @@
+from clsrebind_a import T
+x = T().v()
+from clsrebind_b import T
+y = T().v()
+print(x, y, T.__name__)
+def lateT():
+    return T().v()
+print(lateT())
+class A:
+    v = 1
+    def r(self):
+        return self.v
+a = A()
+print(a.r(), A.__name__, isinstance(a, A))
+class A(A):
+    def r(self):
+        return 10 + super().r()
+print(A().r(), isinstance(a, A), A.__name__)
+class A:
+    def z(self):
+        return "z"
+def late():
+    return A().z()
+print(late(), a.r(), hasattr(A(), "r"))
+class A3:
+    def r(self):
+        return 1
+a = A3()
+print(A3().r(), a.r())
+class A3:
+    def r(self):
+        return 2
+    def q(self):
+        return "q"
+print(A3().r(), a.r(), A3().q(), A3.__name__)
+def f3():
+    return A3().r()
+print(f3())

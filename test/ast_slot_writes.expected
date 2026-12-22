@@ -57,6 +57,8 @@ AN_ARG Left GenMakeSelfClassFieldNode(selfIdx, fOff, fLen)
 AN_ARG Left ImplicitOpArgNode(mpi, argNo, CurASTNode)
 AN_ARG Left MakeVarRecArrayFromArgs(tailHead)
 AN_ARG Left PyBuildKeywordDictHere
+AN_ARG Left PyClassPtrNode(ci)
+AN_ARG Left PyClassPtrNode(hitCi)
 AN_ARG Left PyComplexCoerce(a)
 AN_ARG Left PyComplexCoerce(b)
 AN_ARG Left PyComplexCoerce(ppBase)
@@ -78,6 +80,7 @@ AN_ARG Left PyForceVariant(srcNode)
 AN_ARG Left PyForceVariant(tpObjNode)
 AN_ARG Left PyForceVariant(valNode)
 AN_ARG Left PyForceVariant(xNode)
+AN_ARG Left PyMakeBoundMethod(UMthProc_[UClsMBase[ci] + i], PyClassPtrNode(ci))
 AN_ARG Left PyMakeBuiltinTypeValue(12)
 AN_ARG Left PyMakeBuiltinTypeValue(16)
 AN_ARG Left PyMakeIdent(ASTIVal[CurASTNode])
@@ -94,6 +97,7 @@ AN_ARG Left PyMakeIdent(lamSyms[j])
 AN_ARG Left PyMakeIdent(listSym)
 AN_ARG Left PyMakeIdent(nfoundSym)
 AN_ARG Left PyMakeIdent(rbSym)
+AN_ARG Left PyMakeIdent(recvSym)
 AN_ARG Left PyMakeIdent(restSym)
 AN_ARG Left PyMakeIdent(rngStepSym)
 AN_ARG Left PyMakeIdent(setTmpSym)
@@ -215,6 +219,7 @@ AN_ARG Left l2
 AN_ARG Left leadLit
 AN_ARG Left left
 AN_ARG Left leftExpr
+AN_ARG Left lhsNode
 AN_ARG Left listNode
 AN_ARG Left lit
 AN_ARG Left litN
@@ -625,6 +630,7 @@ AN_BINOP Left baseFld
 AN_BINOP Left c
 AN_BINOP Left callN
 AN_BINOP Left chMid
+AN_BINOP Left clsGuardCall
 AN_BINOP Left cmp
 AN_BINOP Left cond
 AN_BINOP Left crAugRead
@@ -677,6 +683,7 @@ AN_BINOP Right ASTRight[nx]
 AN_BINOP Right AllocNode(AN_INT_LIT)
 AN_BINOP Right CurASTNode
 AN_BINOP Right ParseSetLiteralAST
+AN_BINOP Right PyClsRefIsaNode(vtTmpSym, clsCarCi[clsCarK])
 AN_BINOP Right PyMakeIdent(accSym)
 AN_BINOP Right PyMakeIdent(cbN)
 AN_BINOP Right PyMakeIdent(nSym)
@@ -760,6 +767,7 @@ AN_BLOCK Left stmtList
 AN_BLOCK Right -1
 AN_CALL Left -1
 AN_CALL Left ASTRight[lnArg]
+AN_CALL Left AllocNode(AN_ARG)
 AN_CALL Left a
 AN_CALL Left a0
 AN_CALL Left a1
@@ -786,7 +794,6 @@ AN_CALL Left chkArg
 AN_CALL Left clArgC
 AN_CALL Left clArgP
 AN_CALL Left clsArg
-AN_CALL Left clsCondArg
 AN_CALL Left clsGuardArg
 AN_CALL Left clsRefSelf
 AN_CALL Left clsSelfArg
@@ -1393,6 +1400,7 @@ AN_TERNARY Right rngPair
 AN_TERNARY Right sum
 AN_TERNARY Right thenElse
 AN_TERNARY Right valNode
+AN_TRY_EXCEPT Left PySeqAppend(PySeqAppend(-1, PyMakeFlagSet(flagSym, True)), bodyNode)
 AN_TRY_EXCEPT Left bodyNode
 AN_TRY_EXCEPT Left trySeq
 AN_TRY_EXCEPT Right actionSeq

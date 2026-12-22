@@ -3,7 +3,7 @@ slug: bug-n-a-class-defined-twice-at-module-level-fails-with-unresolved-forward
 track: N
 type: bug
 prio: 35
-status: backlog
+status: done
 owner: ""
 created: 2026-11-11
 found-by: claude (pxx session)
@@ -35,3 +35,14 @@ the first class's method shells and one shell is left without a body.
 
 Not seen in the corpus. Found when a test file reused `Below`/`Above` across
 two sections, so the cost so far is a confusing error on legal code.
+
+## Fixed 2026-12-22
+
+PyClassRebind (pylexer.inc) gives the first statement's class its own name up
+to and including the second's header, on the tokens; `class A(A):` extends the
+first. Still refused as before when a def or lambda above the second statement
+names the class (it means whichever is bound when it runs).
+Test: test_nilpy_a_class_name_bound_by_several_statements.
+
+## Log
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

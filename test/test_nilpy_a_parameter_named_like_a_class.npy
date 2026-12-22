@@ -1,0 +1,46 @@
+class A:
+    v = 1
+    def __init__(self, n=0):
+        self.n = n
+    @staticmethod
+    def s():
+        return "As"
+class B:
+    v = 2
+    def __init__(self, n=0):
+        self.n = n * 10
+    @staticmethod
+    def s():
+        return "Bs"
+k = A
+class P(k):
+    pass
+def f(A):
+    return A(3).n, A.v, A.s()
+def g(A, x=1):
+    "doc"
+    r = [A(i).n for i in range(3)]
+    h = lambda: A(x).n
+    def inner(q):
+        return A(q).n + 1
+    return r, h(), inner(5), A is B
+def al(k):
+    return k(2).n
+class H:
+    def __init__(self, A):
+        self.cls = A
+        self.made = A(4)
+    def again(self, A=B):
+        return A(6).n
+print(f(B), f(A))
+print(g(B), g(A=B, x=2), g(x=3, A=A))
+print(al(B), al(A), P(1).n, k(1).n)
+print((lambda A: A(7).n)(B), (lambda k, z: k(z).n)(B, 8))
+h = H(B)
+print(h.made.n, h.cls(1).n, h.again(), h.again(A))
+class Node:
+    def __init__(self, v, Next=None):
+        self.v = v
+def use(Node, n):
+    return Node.v + n
+print(use(Node(5), 1), A(9).n)

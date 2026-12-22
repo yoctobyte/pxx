@@ -782,6 +782,23 @@ This entry exists so a future session does not try to "fix" `sys.path`.
 Assigning to it is legal and harmless — it just has no effect on imports, the
 same way it has no effect in any AOT-compiled Python.
 
+## `sys.version_info` says 3.9, and that is an affordance (2026-12-22)
+
+`sys.version_info`, `version` and `hexversion` report 3.9.0 so that
+version-gated code selects a branch NilPy can compile. It is not a claim of
+conformance: `async def`, positional-only `/`, `match`, `except*` and PEP 695
+type parameters are not implemented. What is running is in
+`sys.implementation` (`name` is `'nilpy'`), as PEP 421 intends.
+`test_nilpy_sys_version_is_backed_by_probes` runs the features the number
+rests on.
+
+## A class inside a def is one class object (2026-12-22)
+
+CPython makes a new class each time the def runs. NilPy moves the class to
+module level when it captures nothing, so two calls return the same class
+object. A class that reads a local of the def, or has class-level state a call
+could change, is refused instead of compiled with the difference.
+
 ## The `--strict-python` flag (shipped 2026-08-13, no rules wired yet)
 
 Every divergence on this page is a **laxity**: NilPy accepts something CPython

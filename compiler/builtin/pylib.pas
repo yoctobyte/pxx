@@ -354,6 +354,24 @@ type
     property Items[i: Integer]: Variant read at write put; default;
   end;
 
+  { sys.version_info: the 5-tuple, with its fields by name }
+  TPyVersionInfo = class(TPyList)
+  public
+    major: Int64;
+    minor: Int64;
+    micro: Int64;
+    releaselevel: AnsiString;
+    serial: Int64;
+  end;
+
+  TPyImplementation = class
+  public
+    name: AnsiString;
+    cache_tag: AnsiString;
+    version: TPyVersionInfo;
+    hexversion: Int64;
+  end;
+
   { TPyDict is Python's dict: insertion-ordered key/value pairs, both held as
     16-byte variant slots, so `Dict[str, Word]` and `Dict[int, Any]` are the
     SAME runtime type. That is what the uforth census needs — VM.dict is keyed
@@ -2349,6 +2367,11 @@ procedure PyObjFinalize(objp: Pointer; rawKind: NativeInt);
 function pyinput_p(const prompt: AnsiString): AnsiString;
 function pyinput: AnsiString;
 { sys.argv: the command line as a TPyList of strings, argv[0] = program name. }
+{ a Variant: subscripts, comparisons and named fields take the dynamic paths }
+function pysys_version_info: Variant;
+function pysys_hexversion: Int64;
+function pysys_version: AnsiString;
+function pysys_implementation: TPyImplementation;
 function pysys_argv: TPyList;
 { The RESOLVED path of the running executable — /proc/self/exe, not argv[0].
   argv[0] is whatever the exec caller passed: a PATH lookup ('myapp'), a
@@ -6601,7 +6624,8 @@ begin
   obj := pyvarobj(v);
   if obj = nil then begin Result := 'NoneType'; Exit; end;
   o := TObject(obj);
-  if o is TPyList then
+  if o is TPyVersionInfo then Result := 'version_info'
+  else if o is TPyList then
   begin
     Result := PySeqKindName(TPyList(o).FKind);
   end
@@ -6628,6 +6652,7 @@ begin
   { CPython's own names for the other pylib-backed objects a program can hold.
     feature-n-random-random-has-no-per-instance-rng-class-and-the-state-machinery-already-exists }
   else if o is TPyRandom then Result := 'Random'
+  else if o is TPyImplementation then Result := 'SimpleNamespace'
   else if o is TPyStat then Result := 'stat_result'
   else if o is TPyObject then Result := 'object'
   else if o is TPyBuiltinMethod then Result := 'builtin_function_or_method'
@@ -21553,6 +21578,71 @@ function pyinput_p(const prompt: AnsiString): AnsiString;
 begin
   Write(prompt);
   pyinput_p := pyinput;
+end;
+
+{ sys.version_info, version, hexversion: the LANGUAGE level NilPy claims, which
+  test_nilpy_sys_version_is_backed_by_probes backs. One constant, three readers.
+  sys.implementation is the identity (PEP 421).
+  decide-nilpy-what-version-does-sys-version-info-claim }
+const
+  PYVER_HEX = $030900F0;       { major, minor, micro, level ($F final) + serial }
+  PYIMPL_HEX = $000100B0;      { NilPy itself: 0.1.0 beta 0 }
+
+function PyVerFromHex(h: Int64): TPyVersionInfo;
+var r: TPyVersionInfo;
+begin
+  r := TPyVersionInfo.Create;
+  r.major := (h shr 24) and 255;
+  r.minor := (h shr 16) and 255;
+  r.micro := (h shr 8) and 255;
+  r.serial := h and 15;
+  case (h shr 4) and 15 of
+    10: r.releaselevel := 'alpha';
+    11: r.releaselevel := 'beta';
+    12: r.releaselevel := 'candidate';
+  else r.releaselevel := 'final';
+  end;
+  r.append(r.major);
+  r.append(r.minor);
+  r.append(r.micro);
+  r.append(r.releaselevel);
+  r.append(r.serial);
+  r.FKind := PYSEQ_TUPLE;
+  Result := r;
+end;
+
+function pysys_version_info: Variant;
+var r: PPyVarRec;
+begin
+  Result := 0;
+  r := PPyVarRec(@Result);
+  r^.VType := 7;
+  r^.Payload := Int64(NativeInt(Pointer(PyVerFromHex(PYVER_HEX))));   { takes over rc=1 }
+end;
+
+function pysys_hexversion: Int64;
+begin
+  Result := PYVER_HEX;
+end;
+
+function pysys_version: AnsiString;
+begin
+  Result := pystr_of((PYVER_HEX shr 24) and 255) + '.' + pystr_of((PYVER_HEX shr 16) and 255)
+          + '.' + pystr_of((PYVER_HEX shr 8) and 255) + ' (NilPy '
+          + pystr_of((PYIMPL_HEX shr 24) and 255) + '.' + pystr_of((PYIMPL_HEX shr 16) and 255)
+          + '.' + pystr_of((PYIMPL_HEX shr 8) and 255) + ')';
+end;
+
+function pysys_implementation: TPyImplementation;
+var r: TPyImplementation;
+begin
+  r := TPyImplementation.Create;
+  r.name := 'nilpy';
+  r.cache_tag := 'nilpy-' + pystr_of((PYIMPL_HEX shr 24) and 255)
+               + pystr_of((PYIMPL_HEX shr 16) and 255);
+  r.version := PyVerFromHex(PYIMPL_HEX);
+  r.hexversion := PYIMPL_HEX;
+  Result := r;
 end;
 
 function pysys_argv: TPyList;

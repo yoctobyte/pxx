@@ -1,0 +1,3 @@
+# NilPy's own identity, which CPython answers differently (no python3 diff).
+import sys
+print(sys.implementation.name, sys.version_info, hex(sys.hexversion), sys.version.split()[0])

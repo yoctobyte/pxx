@@ -1082,7 +1082,7 @@ end;
 
 function ClassRttiName(ci: Integer): AnsiString;
 { The name written into the class blob, which is what ClassName reads back. }
-var nm: AnsiString; k: Integer;
+var nm: AnsiString; k, dEnd: Integer;
 begin
   nm := TokSliceStr(UClsNOff[ci], UClsNLen[ci]);
   k := SpecRowByName(nm);
@@ -1107,6 +1107,15 @@ begin
       nm := Copy(nm, 1, k - 1) + '.<locals>.' + Copy(nm, k + 9, Length(nm));
       k := Pos('__pxxloc_', nm);
     end;
+  end;
+  { ...and one of several classes of a name its statement number (PyClassRebind) }
+  k := Pos('__pxxc', nm);
+  if (k > 0) and (k + 6 <= Length(nm)) and (nm[k + 6] >= '0') and (nm[k + 6] <= '9') then
+  begin
+    dEnd := k + 6;
+    while (dEnd <= Length(nm)) and (nm[dEnd] >= '0') and
+          (nm[dEnd] <= '9') do Inc(dEnd);
+    nm := Copy(nm, 1, k - 1) + Copy(nm, dEnd, Length(nm));
   end;
   ClassRttiName := nm;
 end;

@@ -2499,6 +2499,20 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_dcvalue26 | diff -u test/test_nilpy_a_dataclass_built_through_a_class_value.expected -
 	./$(COMPILER) test/test_nilpy_a_raised_class_value_instance_outlives_the_unwind.npy $(TESTTMP)/test_nilpy_raiseval26
 	$(TESTTMP)/test_nilpy_raiseval26 | diff -u test/test_nilpy_a_raised_class_value_instance_outlives_the_unwind.expected -
+	./$(COMPILER) test/test_nilpy_a_parameter_named_like_a_class.npy $(TESTTMP)/test_nilpy_paramcls26
+	$(TESTTMP)/test_nilpy_paramcls26 | diff -u test/test_nilpy_a_parameter_named_like_a_class.expected -
+	./$(COMPILER) test/test_nilpy_a_local_or_annotated_parameter_named_like_a_class.npy $(TESTTMP)/test_nilpy_localovercls26
+	$(TESTTMP)/test_nilpy_localovercls26 | diff -u test/test_nilpy_a_local_or_annotated_parameter_named_like_a_class.expected -
+	./$(COMPILER) test/test_nilpy_a_lambda_captures_a_capitalised_local.npy $(TESTTMP)/test_nilpy_lamcase26
+	$(TESTTMP)/test_nilpy_lamcase26 | diff -u test/test_nilpy_a_lambda_captures_a_capitalised_local.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_class_name_bound_by_several_statements.npy $(TESTTMP)/test_nilpy_clsrebind26
+	$(TESTTMP)/test_nilpy_clsrebind26 | diff -u test/test_nilpy_a_class_name_bound_by_several_statements.expected -
+	./$(COMPILER) test/test_nilpy_a_class_under_a_module_level_if_or_try.npy $(TESTTMP)/test_nilpy_ifcls26
+	$(TESTTMP)/test_nilpy_ifcls26 | diff -u test/test_nilpy_a_class_under_a_module_level_if_or_try.expected -
+	./$(COMPILER) test/test_nilpy_sys_version_is_backed_by_probes.npy $(TESTTMP)/test_nilpy_sysver26
+	$(TESTTMP)/test_nilpy_sysver26 | diff -u test/test_nilpy_sys_version_is_backed_by_probes.expected -
+	./$(COMPILER) test/test_nilpy_sys_implementation_is_nilpy.npy $(TESTTMP)/test_nilpy_sysimpl26
+	$(TESTTMP)/test_nilpy_sysimpl26 | diff -u test/test_nilpy_sys_implementation_is_nilpy.expected -
 	./$(COMPILER) test/test_nilpy_name_of_a_builtin_type_held_as_a_value.npy $(TESTTMP)/test_nilpy_btypename26
 	$(TESTTMP)/test_nilpy_btypename26 | diff -u test/test_nilpy_name_of_a_builtin_type_held_as_a_value.expected -
 	# argparse: one process per case, since an argparse error or --help EXITS

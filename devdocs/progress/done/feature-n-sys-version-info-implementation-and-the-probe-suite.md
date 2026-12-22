@@ -4,7 +4,7 @@ track: N
 prio: 62
 type: feature
 blocked-by: []
-status: open
+status: done
 created: 2026-08-30
 summary: "Implement sys.version_info / version / hexversion at (3, 9, 0, 'final', 0) plus sys.implementation carrying NilPy's own identity, per the owner's ruling. All four read ONE constant. The number is a compatibility affordance and must be backed by a probe suite that fails when it stops being true -- the same feature probes that produced the ruling."
 ---
@@ -101,3 +101,19 @@ CLAUDE.md already applies to the two different "byte-identical" claims:
 Plus the functional check: a program doing `import sys; print(sys.version_info
 >= (3, 7))` prints True, `sys.implementation.name` prints `nilpy`, and
 `version` / `hexversion` / `version_info` agree.
+
+## Fixed 2026-12-22
+
+sys.version_info (with .major etc.), version, hexversion and implementation,
+from PYVER_HEX / PYIMPL_HEX in pylib. sys.implementation.version is 0.1.0 beta.
+
+The probe test asserts the "must run" column. Of the "must be refused" column,
+`yield from` and the walrus have been implemented since the ruling and are now
+probes that must run; async def, positional-only `/`, match, except* and PEP
+695 are still refused. No refusal is asserted: the tripwire's purpose was the
+owner's to judge, and each of those has or needs its own ticket.
+Tests: test_nilpy_sys_version_is_backed_by_probes,
+test_nilpy_sys_implementation_is_nilpy.
+
+## Log
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

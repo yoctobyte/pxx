@@ -1,0 +1,33 @@
+import sys
+if sys.version_info >= (3, 0):
+    class X:
+        class Y:
+            v = 1
+        def g(self):
+            return self.Y.v
+    LIM = 3
+else:
+    LIM = 2
+print(X().g(), X.Y.v, LIM)
+if LIM == 3:
+    class Z:
+        def r(self):
+            return "three"
+elif LIM == 2:
+    class Z:
+        def r(self):
+            return "two"
+else:
+    class Z:
+        def r(self):
+            return "other"
+print(Z().r(), Z.__name__)
+try:
+    class E1(Exception):
+        pass
+    raise E1("q")
+except E1 as e:
+    print("got", e)
+def mk():
+    return Z().r()
+print(mk())

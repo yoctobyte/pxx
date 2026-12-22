@@ -13250,7 +13250,7 @@ begin
         Continue;
       end;
       if nParams > High(pNames) then Error('Nil Python: too many lambda parameters');
-      pNames[nParams] := LowerCase(CurTok.SVal);
+      pNames[nParams] := CurTok.SVal;
       if starPend = 1 then lamStarIdx := nParams;
       Inc(nParams);
       if params <> '' then params := params + ',';
@@ -13357,7 +13357,7 @@ begin
     for i := 0 to dcCount - 1 do
     begin
       if lamN >= PY_MAX_CAPS then Break;
-      lamNames[lamN] := LowerCase(dcNames[i]);
+      lamNames[lamN] := dcNames[i];
       lamTypes[lamN] := Syms[dcSyms[i]].TypeKind;
       lamSyms[lamN] := dcSyms[i];
       lamRecs[lamN] := Syms[dcSyms[i]].RecName;
@@ -13370,7 +13370,7 @@ begin
       if (Tokens[i].Kind = tkIdent) and
          ((i = bStart) or (Tokens[i - 1].Kind <> tkDot)) then
       begin
-        nm := LowerCase(GetTokenStr(i));
+        nm := GetTokenStr(i);
         dup := False;
         for j := 0 to lamN - 1 do
           if lamNames[j] = nm then dup := True;
@@ -13391,7 +13391,7 @@ begin
               cn2 := PyCapName[lamCallee * PY_MAX_CAPS + k];
               dup := False;
               for j := 0 to lamN - 1 do
-                if lamNames[j] = LowerCase(cn2) then dup := True;
+                if lamNames[j] = cn2 then dup := True;
               if dup then Continue;
               capSym := PyProgSym(cn2);
               if capSym < 0 then Continue;
@@ -13405,7 +13405,7 @@ begin
                 "captures <name>, which is not in scope at this call" — which
                 is what stopped songformatter's redraw. }
               if lamN >= PY_MAX_CAPS then Break;
-              lamNames[lamN] := LowerCase(cn2);
+              lamNames[lamN] := cn2;
               lamTypes[lamN] := Syms[capSym].TypeKind;
               lamSyms[lamN] := capSym;
               lamRecs[lamN] := Syms[capSym].RecName;
@@ -13730,13 +13730,13 @@ begin
     if (Tokens[i].Kind = tkIdent) and
        ((i = bStart) or (Tokens[i - 1].Kind <> tkDot)) then
     begin
-      nm := LowerCase(GetTokenStr(i));
+      nm := GetTokenStr(i);
       dup := False;
       for j := 0 to nParams - 1 do
         if pNames[j] = nm then dup := True;
       { a name captured once is enough (values, not references) }
       for j := bStart to i - 1 do
-        if (Tokens[j].Kind = tkIdent) and (LowerCase(GetTokenStr(j)) = nm) and
+        if (Tokens[j].Kind = tkIdent) and (GetTokenStr(j) = nm) and
            ((j = bStart) or (Tokens[j - 1].Kind <> tkDot)) then dup := True;
       if dup then Continue;
       symIdx := PyProgSym(GetTokenStr(i));
@@ -16123,7 +16123,9 @@ begin
     { The MODELLED members — the ones PyParseSysStream builds a real value for. }
     Result := (nm = 'argv') or (nm = 'platform') or (nm = 'executable') or
               (nm = 'stdout') or (nm = 'stderr') or (nm = 'stdin') or
-              (nm = 'byteorder') or (nm = 'maxsize');
+              (nm = 'byteorder') or (nm = 'maxsize') or
+              (nm = 'version_info') or (nm = 'version') or
+              (nm = 'hexversion') or (nm = 'implementation');
     { ...and, for the QUALIFIED spelling only, any other sys attribute as a
       runtime "not available here". `sys._MEIPASS` is the shape — PyInstaller
       sets it and CPython raises AttributeError when it is absent, which is
@@ -16427,6 +16429,22 @@ begin
     ASTTk[Result] := Ord(tyAnsiString);
     ASTLeft[Result] := -1;
     LastExprTk := tyAnsiString;
+    Exit;
+  end;
+  if (nm = 'version_info') or (nm = 'version') or (nm = 'hexversion') or
+     (nm = 'implementation') then
+  begin
+    { the claimed language level and NilPy's own identity, from one constant in
+      pylib. feature-n-sys-version-info-implementation-and-the-probe-suite }
+    procIdx := FindProc('pysys_' + nm);
+    if procIdx < 0 then Error('Nil Python: pylib (pysys_' + nm + ') not loaded');
+    Result := AllocNode(AN_CALL);
+    ASTIVal[Result] := procIdx;
+    ASTTk[Result] := Ord(Procs[procIdx].RetType);
+    ASTRight[Result] := -1;
+    if Procs[procIdx].RetType = tyClass then ASTRight[Result] := ProcRetRecId[procIdx];
+    ASTLeft[Result] := -1;
+    LastExprTk := Procs[procIdx].RetType;
     Exit;
   end;
   if nm = 'argv' then

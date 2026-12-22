@@ -1,0 +1,33 @@
+class A:
+    v = 1
+class B:
+    v = 2
+k = A
+class P(k):
+    pass
+def f(k):
+    return k().v
+g = lambda k: k().v
+def h(xs):
+    r = []
+    for i, k in enumerate(xs):
+        r.append(k().v)
+    return r
+print(P().v, f(B), g(B), h([A, B]), k().v)
+from collections import OrderedDict
+class Vec:
+    def __init__(self, x: float):
+        self.x = x
+class Cfg:
+    def __init__(self, Vec: Vec, n: int, name: str = "q"):
+        self.v = Vec
+        self.n = n
+        self.name = name
+def ln(Vec: Vec) -> float:
+    return Vec.x * 2
+def opt(OrderedDict=None):
+    if OrderedDict is None:
+        return "none"
+    return OrderedDict["a"]
+c = Cfg(Vec(1.5), 3)
+print(c.v.x, c.n, c.name, ln(c.v), ln(Vec=Vec(2.0)), opt(), opt({"a": 5}))
