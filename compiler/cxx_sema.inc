@@ -132,6 +132,33 @@ begin
   Result := (d >= 0) and (d < Length(CxsUsed)) and CxsUsed[d];
 end;
 
+function CxsOverloadSet(d: Integer): Integer; forward;
+
+{ the usual deallocation function class cls declares (or a base does):
+  its `static void operator delete (void *)`, -1 when it has none. A
+  delete-expression and the deleting destructor call it in place of the
+  global one ([expr.delete]/9). gcc's pp_token, allocated in an obstack,
+  has a no-op one: pxx freed the obstack's memory, "free(): invalid size"
+  on cc1plus's first diagnostic }
+function CxsClassOpDelete(cls: Integer): Integer;
+var d, l, i, f, ft: Integer;
+begin
+  Result := -1;
+  if (cls < 0) or (CtDInner[cls] < 0) then Exit;
+  d := CxtMemberDecl(cls, 'operator delete');
+  if d < 0 then Exit;
+  l := CxsOverloadSet(d);
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    f := CtListAt(l, i);
+    if (f < 0) or (CtDKind[f] <> cdkFunc) then Continue;
+    ft := CtDType[f];
+    if (ft < 0) or (CtTKind[ft] <> ctkFunc) or (CtListLen(CtTList[ft]) <> 1) then Continue;
+    Result := f;
+    Exit;
+  end;
+end;
+
 { ---------------------------------------------------------------- nodes }
 
 function CxsClone(n: Integer): Integer;
@@ -6478,6 +6505,7 @@ begin
           end;
         end;
         if not CxsIsPtr(t) then begin CxsError(n, 'delete of a non-pointer'); Exit; end;
+        if CtNIVal[n] <> 1 then CxsMarkUsed(CxsClassOpDelete(CxsClassOf(CtUnqual(CtTSub[t]))));
         CtNType[n] := CtTBuiltin[ctbVoid];
         CtNCat[n] := ccPrvalue;
       end;

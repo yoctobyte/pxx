@@ -2530,6 +2530,22 @@ begin
     if CxbVt[i] = sym then begin Result := i - CxbVtAddr[0]; Exit; end;
 end;
 
+{ the deallocation of object p of class cls: the class's own operator
+  delete (CxsClassOpDelete) when it has one sema made sure exists, else
+  the global one }
+function CxgOpDeleteCall(cls: Integer; const p: AnsiString): AnsiString;
+var f: Integer;
+begin
+  f := CxsClassOpDelete(cls);
+  if (f >= 0) and (CxsIsUsed(f) or (CtDBody[f] < 0)) then
+  begin
+    CxgNeedProto(f, '');
+    Result := CxgFnName(f, '') + '(' + p + ')';
+  end
+  else
+    Result := '_ZdlPv(' + p + ')';
+end;
+
 function CxgDeleteExpr(n: Integer): AnsiString;
 var t, cls, d, k: Integer; p: AnsiString;
 begin
@@ -2567,7 +2583,12 @@ begin
                 CtIntS(k) + ']))(' + p + ') : (void)0)';
       Exit;
     end;
-    Result := '(' + p + ' = ' + CxgExpr(CtNA[n]) + ', ' + p + ' ? (' + CxgDtorCall(cls, p) + ', _ZdlPv(' + p + ')) : (void)0)';
+    Result := '(' + p + ' = ' + CxgExpr(CtNA[n]) + ', ' + p + ' ? (' + CxgDtorCall(cls, p) + ', ' + CxgOpDeleteCall(cls, p) + ') : (void)0)';
+    Exit;
+  end;
+  if cls >= 0 then
+  begin
+    Result := '(' + p + ' = ' + CxgExpr(CtNA[n]) + ', ' + CxgOpDeleteCall(cls, p) + ')';
     Exit;
   end;
   Result := '_ZdlPv(' + CxgExpr(CtNA[n]) + ')';
@@ -4140,6 +4161,14 @@ begin
   end;
 end;
 
+{ the class destructor d belongs to (cls when it cannot tell) }
+function CxgDtorOwner(d, cls: Integer): Integer;
+begin
+  Result := cls;
+  if (d >= 0) and (CtDScope[d] >= 0) and (CtSKind[CtDScope[d]] = cskClass) and (CtSOwner[CtDScope[d]] >= 0) then
+    Result := CtSOwner[CtDScope[d]];
+end;
+
 { make the function a vtable names exist: a member (and its deleting
   destructor), an implicit destructor, or a this-adjusting thunk }
 procedure CxgVtFunction(cls: Integer; const sym: AnsiString);
@@ -4154,7 +4183,7 @@ begin
       CxgNeedProto(d, '1');
       AppendString(CxgProtos, 'static void ' + sym + '(void *this);' + #10);
       AppendString(CxgFuncs, 'static void ' + sym + '(void *this)' + #10 + '{' + #10 + '  ' +
-                  CxgFnName(d, '1') + '(this);' + #10 + '  _ZdlPv(this);' + #10 + '}' + #10);
+                  CxgFnName(d, '1') + '(this);' + #10 + '  ' + CxgOpDeleteCall(CxgDtorOwner(d, cls), 'this') + ';' + #10 + '}' + #10);
     end
     else
       CxgNeedProto(d, variant);
@@ -4167,7 +4196,7 @@ begin
     AppendString(CxgProtos, 'static void ' + sym + '(void *this);' + #10);
     AppendString(CxgFuncs, 'static void ' + sym + '(void *this)' + #10 + '{' + #10 + '  cximpl_dtor_' +
                 CxgTag(c) + '(this);' + #10);
-    if variant = '0' then CxgFuncs := CxgFuncs + '  _ZdlPv(this);' + #10;
+    if variant = '0' then CxgFuncs := CxgFuncs + '  ' + CxgOpDeleteCall(c, 'this') + ';' + #10;
     AppendString(CxgFuncs, '}' + #10);
     Exit;
   end;
