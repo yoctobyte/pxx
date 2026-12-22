@@ -35,3 +35,12 @@ end of CxsAnalyze, each in the scope it was written in, none inside a
 template). Toy /data/tmp/nj-red/ac/ns.cpp with string/vector/map/variant/
 functional/memory/tuple/optional/array included: exactly the 2 asserts g++
 rejects warn, no others. Left: class-scope members, a census, then an error.
+
+## Progress 2026-12-22 (3)
+
+Class-scope static_asserts: a plain class's (nested ones too) were already
+checked through CpTopAsserts. A class template's are now checked once per
+instance made from its primary pattern (CxsCheckInstAsserts: the condition
+cloned under the instance's arguments). Toys cls.cpp, clt.cpp, ns.cpp in
+/data/tmp/nj-red/ac warn exactly where g++ errors. Left: a member
+of a partial specialization, member templates, the census, then an error.

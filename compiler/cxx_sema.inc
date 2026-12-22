@@ -7363,11 +7363,52 @@ begin
   end;
 end;
 
+{ static_assert n, a member of class template pattern o (template tmpl):
+  checked once per instance made from that pattern, its condition cloned
+  under the instance's arguments ([temp.inst]/3: the member declarations
+  of an implicit instantiation, static_asserts among them).
+  template <int N> struct E { static_assert (N > 0); }; E<0> e; is an
+  error in g++. An instance made from a partial or explicit
+  specialization has that specialization's members, not o's }
+procedure CxsCheckInstAsserts(n, o, tmpl: Integer);
+var i, c, sargs, spec, pushed, a, save, base: Integer; failed: Boolean;
+begin
+  save := CxsScope;
+  for i := 0 to CxtSpecN - 1 do begin
+    if CxtSpecTmpl[i] <> tmpl then Continue;
+    c := CxtSpecDecl[i];
+    if (c < 0) or (CtDPattern[c] <> tmpl) or (CtDInner[c] < 0) or (CtDTArgs[c] < 0) then Continue;
+    if CxtArgsDependent(CtDTArgs[c]) then Continue;
+    failed := CxtSubstFailed;
+    sargs := -1;
+    spec := CxtChooseSpec(tmpl, CtDTArgs[c], sargs);
+    CxtSubstFailed := failed;
+    if spec <> -1 then Continue;
+    base := CxtCtxBase;
+    CxtCtxBase := CxtCtxN;
+    pushed := CxtPushEnclosing(CtDScope[tmpl]);
+    CxtPushCtx(CxtParams(tmpl), CtDTArgs[c]);
+    CxiBaseScope := CtDInner[o];
+    a := CtNode(cnkStaticAssert, CtNTok[n]);
+    CtNA[a] := CxiNodeFresh(CtNA[n]);
+    CtNStr[a] := CtNStr[n];
+    CxiBaseScope := -1;
+    CxsScope := CtDInner[c];
+    if not CxtSubstFailed then CxsCheckStaticAssert(a);
+    CxsScope := save;
+    CxtPopCtx;
+    while pushed > 0 do begin CxtPopCtx; Dec(pushed); end;
+    CxtCtxBase := base;
+    CxtSubstFailed := failed;
+  end;
+end;
+
 { the namespace-scope static_asserts (CpTopAsserts), each looked up in the
   scope it was written in; one inside a template (a dependent condition)
-  is left alone }
+  is left alone, except a direct member of a class template, checked per
+  instance (CxsCheckInstAsserts) }
 procedure CxsCheckTopAsserts;
-var n, k, save: Integer; inT: Boolean;
+var n, k, save, o: Integer; inT: Boolean;
 begin
   if CpTopAsserts < 0 then Exit;
   save := CxsScope;
@@ -7383,6 +7424,13 @@ begin
       if CtNScope[n] >= 0 then CxsScope := CtNScope[n];
       CxsCheckStaticAssert(n);
       CxsScope := save;
+    end;
+    k := CtNScope[n];
+    if inT and (CtNKind[n] = cnkStaticAssert) and (k >= 0) and (CtSKind[k] = cskClass) then begin
+      o := CtSOwner[k];
+      if (o >= 0) and (CtDScope[o] >= 0) and (CtSKind[CtDScope[o]] = cskTemplate) and
+         (CtSOwner[CtDScope[o]] >= 0) and (CtDPattern[CtSOwner[CtDScope[o]]] = o) then
+        CxsCheckInstAsserts(n, o, CtSOwner[CtDScope[o]]);
     end;
     n := CtNNext[n];
   end;
