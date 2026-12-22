@@ -3,7 +3,7 @@ track: A
 prio: 60
 type: feature
 status: working
-owner: pxx2-bsd
+owner: pxx2 (taken over 2026-12-22 from pxx2-bsd, which is not running; no unlanded work found: no branch, stash or worktree of its own)
 created: 2026-11-12
 found-by: owner + pxx2 session
 blocked-by: []
@@ -763,3 +763,29 @@ direct route, and it would be withdrawn with it.
 - pxx's aarch64 assembler now encodes `mov sp, xN` / `mov xN, sp` as
   `add rd, rn, #0` (it emitted ORR, which writes xzr); nothing in the tree
   used it before, so no output changes. ObChildTramp uses it.
+
+### 2026-12-22: taken over by pxx2; the HOSTED MILESTONE holds on OpenBSD and NetBSD
+
+pxx2-bsd isn't running. Nothing of its work was unlanded: it has no
+branch, stash or worktree of its own, and the log above ends 2026-11-13
+with everything on master.
+
+Master 7383afb558 + 2 doc commits, built on plexus with `--os=openbsd`
+(libc, the default) and with `--os=netbsd` (raw syscalls). Each binary
+was copied into its VM with the tree's lib/ and compiler/ sources
+(git ls-files, 743 files), and there:
+- compiled a Pascal and a C hello-world natively, and both ran;
+- **compiled itself**: compiler.pas -> p2, and p2 is BYTE-IDENTICAL to the
+  cross-built binary (OpenBSD 8.0: sha256 3d2b841ac3a3...; NetBSD: 8585ab67c6f9...,
+  48.9 s real on 2 vCPUs). p2 then compiles the hello-worlds too.
+
+NetBSD caveat: its default soft data limit is 256 MB (`ulimit -d` 262144,
+hard 8 GB), and pxx's BSS is now 351 MB (MAX_PROCS 65536, 27c6a9140c), so
+exec says "not enough memory" until `ulimit -d unlimited`. Filed as
+feature-a-procs-and-its-parallel-tables-grow-on-demand; it is not chased
+here. OpenBSD's defaults let it run.
+
+Left for this ticket: Minix 3 hosted (i386: pxx's 351 MB BSS will meet the
+same wall harder), and the per-OS acceptance rows that are already in
+make test-openbsd / test-netbsd (not rerun today, per the owner's
+"less testing" week).
