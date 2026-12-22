@@ -43,4 +43,4 @@ produced this gap.
 The discriminator was the float literal, not the comparison: tkFloat was missing from PyLambdaBodyIsLiftable's depth-0 token set, so the body went to the interpreter. The interpreter could not call the def positionally either (`unknown call: g()`). Such bodies are compiled now. Test: test_nilpy_a_lambda_with_a_float_literal_calls_a_def.
 
 ## Log
-- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 778b0836d3.

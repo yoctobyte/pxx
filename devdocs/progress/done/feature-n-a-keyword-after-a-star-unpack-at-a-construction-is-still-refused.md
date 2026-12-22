@@ -71,4 +71,4 @@ keeps that half.
 The star is capped at the first keyword's slot and the keywords fill the rest through the `C(**d)` mapping path, which knows a @dataclass's field defaults. A ctor collecting *args takes the method path's packing whole. A ctor with **kwargs and no *args still refuses `C(*xs)` by name. Test: test_nilpy_a_construction_takes_a_star_and_keywords.
 
 ## Log
-- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 778b0836d3.

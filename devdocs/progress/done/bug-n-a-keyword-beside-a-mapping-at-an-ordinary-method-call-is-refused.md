@@ -46,4 +46,4 @@ Not on That Space Program's path: it spells this shape only at a constructor.
 PyTakeKwTailWithMapping, one helper, called from the named, fresh and dynamic receiver loops. Still refused by name (loud): the dynamic receiver when TWO classes declare the method (PyMakeDynMethCall's kwspec is a compile-time string). Test: test_nilpy_a_method_call_mixes_keywords_and_a_mapping.
 
 ## Log
-- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 778b0836d3.

@@ -55,4 +55,4 @@ the flattened copy under its own name when nothing overrode it. Test:
 test_nilpy_a_second_bases_overridden_method_is_called_explicitly.
 
 ## Log
-- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 778b0836d3.

@@ -47,4 +47,4 @@ user `def fromhex` still shadowing nothing it should not.
 bytes.fromhex and float.fromhex agree with CPython on master 962f2275e2, the ValueError texts for an odd length and a bad digit included.
 
 ## Log
-- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 778b0836d3.

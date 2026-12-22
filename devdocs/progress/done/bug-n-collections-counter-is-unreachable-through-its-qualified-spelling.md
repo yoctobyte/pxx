@@ -109,4 +109,4 @@ route over adding entries to the stdlib-call table, and consider retiring the
 collections.Counter() with no argument, a str and a list, and most_common through it, agree with CPython on master 962f2275e2.
 
 ## Log
-- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 778b0836d3.

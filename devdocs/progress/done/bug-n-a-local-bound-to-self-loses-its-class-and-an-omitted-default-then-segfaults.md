@@ -95,4 +95,4 @@ failure. Raise it if real source turns up.
 The ticket's rows answer as CPython on master 962f2275e2.
 
 ## Log
-- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 778b0836d3.
