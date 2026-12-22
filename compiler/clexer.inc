@@ -1372,7 +1372,7 @@ var
 {$endif}
   s: AnsiString;
   n: Int64;
-  done, wide: Boolean;
+  done, wide, wide16: Boolean;
   numStart, valEnd, i: Integer;
 begin
   CSkipSpace;
@@ -1387,7 +1387,18 @@ begin
   { Wide string/char prefix `L"..."` / `L'...'` — consume the `L`, then lex the
     literal normally (raw UTF-8 bytes into SVal); CurTok.IVal := 1 marks it wide
     so the array-init path decodes UTF-8 -> wchar_t codepoints (00220). }
-  wide := False;
+  wide := False; wide16 := False;
+  { `U"..."` (char32_t) is L"..." where wchar_t is 32 bits (every Linux
+    target); `u"..."` (char16_t) is wide too, marked 2: its elements are
+    16-bit units, a code point above U+FFFF a surrogate pair. The C++
+    frontend's u""/U"" reach the C text as these. }
+  if ((c = 'U') or (c = 'u')) and (SrcPos < Length(Source)) and
+     ((Source[SrcPos+1] = '"') or (Source[SrcPos+1] = '''')) then
+  begin
+    wide := True; wide16 := c = 'u';
+    Inc(SrcPos);
+    c := Source[SrcPos];
+  end;
   if (c = 'L') and (SrcPos < Length(Source)) and
      ((Source[SrcPos+1] = '"') or (Source[SrcPos+1] = '''')) then
   begin
@@ -1602,7 +1613,8 @@ begin
     end;
     if SrcPos <= Length(Source) then Inc(SrcPos);
     CurTok.Kind := tkString; CurTok.SVal := s;
-    if wide then CurTok.IVal := 1;   { wide string L"..." — decoded at parse time }
+    if wide16 then CurTok.IVal := 2
+    else if wide then CurTok.IVal := 1;   { wide string L"..." — decoded at parse time }
     Exit;
   end;
 

@@ -2647,6 +2647,20 @@ end;
 { Count the wchar_t codepoints (UTF-8 decoded, NOT including a NUL terminator)
   a single wide string token's source span decodes to — used by sizeof(L"...")
   to report the wide byte length instead of the narrow one. }
+{ the char16_t units of a u"..." body: a code point above U+FFFF is two }
+function CWide16UnitCount(soff, slen: Integer): Integer;
+var ei, advBy, n: Integer;
+begin
+  n := 0; ei := 0;
+  while ei < slen do
+  begin
+    if CWideDecodeNext(soff, slen, ei, advBy) > $FFFF then Inc(n);
+    Inc(ei, advBy);
+    Inc(n);
+  end;
+  Result := n;
+end;
+
 function CWideCodepointCount(soff, slen: Integer): Integer;
 var ei, advBy, n: Integer;
 begin
@@ -2678,9 +2692,11 @@ function CParseWideStringLit: Integer;
 const MAX_WIDE_CODEPOINTS = 1023;
 var cps: array[0..MAX_WIDE_CODEPOINTS] of Integer;
     ncp, wsoff, wslen, ei, advBy, tmpSym, i, idn, idxLit, valLit, inode, asn,
-    seq, tail, node: Integer;
+    seq, tail, node, cp: Integer;
+    u16: Boolean; el: TTypeKind;
 begin
   ncp := 0;
+  u16 := Tokens[TokPos - 1].IVal = 2;   { u"...": char16_t units }
   while CurTok.Kind = tkString do
   begin
     wsoff := Tokens[TokPos - 1].SOffset;
@@ -2688,27 +2704,33 @@ begin
     ei := 0;
     while ei < wslen do
     begin
-      if ncp > MAX_WIDE_CODEPOINTS - 1 then Error('wide string literal too long');
-      cps[ncp] := CWideDecodeNext(wsoff, wslen, ei, advBy);
+      if ncp > MAX_WIDE_CODEPOINTS - 2 then Error('wide string literal too long');
+      cp := CWideDecodeNext(wsoff, wslen, ei, advBy);
       Inc(ei, advBy);
-      Inc(ncp);
+      if u16 and (cp > $FFFF) then
+      begin
+        cps[ncp] := $D800 + ((cp - $10000) shr 10); Inc(ncp);
+        cps[ncp] := $DC00 + ((cp - $10000) and $3FF); Inc(ncp);
+      end
+      else begin cps[ncp] := cp; Inc(ncp); end;
     end;
     Next;
   end;
   cps[ncp] := 0;   { wide NUL terminator }
   Inc(ncp);
 
-  tmpSym := AllocArray('', tyInteger, 0, ncp - 1);
-  seq := CMakeZeroLocal(tmpSym, tyInteger);
+  if u16 then el := tyUInt16 else el := tyInteger;
+  tmpSym := AllocArray('', el, 0, ncp - 1);
+  seq := CMakeZeroLocal(tmpSym, el);
   tail := seq;
   for i := 0 to ncp - 1 do
   begin
-    idn := AllocNode(AN_IDENT); ASTIVal[idn] := tmpSym; ASTTk[idn] := Ord(tyInteger);
+    idn := AllocNode(AN_IDENT); ASTIVal[idn] := tmpSym; ASTTk[idn] := Ord(el);
     idxLit := AllocNode(AN_INT_LIT); ASTIVal[idxLit] := i; ASTTk[idxLit] := Ord(tyInteger);
-    inode := AllocNode(AN_INDEX); ASTLeft[inode] := idn; ASTRight[inode] := idxLit; ASTTk[inode] := Ord(tyInteger);
+    inode := AllocNode(AN_INDEX); ASTLeft[inode] := idn; ASTRight[inode] := idxLit; ASTTk[inode] := Ord(el);
     valLit := AllocNode(AN_INT_LIT); ASTIVal[valLit] := cps[i]; ASTTk[valLit] := Ord(tyInteger);
     asn := AllocNode(AN_ASSIGN); ASTLeft[asn] := inode; ASTRight[asn] := valLit;
-    ASTTk[asn] := Ord(tyInteger);
+    ASTTk[asn] := Ord(el);
     node := AllocNode(AN_SEQ); ASTLeft[node] := asn; ASTRight[node] := -1;
     ASTRight[tail] := node; tail := node;
   end;
@@ -3049,7 +3071,7 @@ begin
         a function scope to materialise its temp array in (CurProc >= 0); a
         wide literal reached in a global initializer falls through to the old
         narrow AN_STR_LIT below rather than risk a temp with no frame. }
-      if (Tokens[TokPos - 1].IVal = 1) and (CurProc >= 0) then
+      if ((Tokens[TokPos - 1].IVal = 1) or (Tokens[TokPos - 1].IVal = 2)) and (CurProc >= 0) then
       begin
         Result := CParseWideStringLit;
         Exit;
@@ -6011,7 +6033,7 @@ begin
 end;
 
 function ParseCSizeofOperand: Integer;
-var szK, szN: Integer; szWide: Boolean;
+var szK, szN: Integer; szWide, szWide16: Boolean;
     node, sz, si, depth, recId, arrLen, savedPos, procIdx, cRec, cPtrRec, cArrLen, starCount: Integer;
     cNDims, cDim, cSpanSym, cRest, cD: Integer;
     szTdI: Integer;   { walks an array typedef's inherent dims for a type-name operand }
@@ -6312,13 +6334,18 @@ begin
         address printed as `0`. Count every piece; one NUL; any wide piece
         makes the whole literal wide (C11 6.4.5).
         bug-c-sizeof-of-adjacent-string-literals-counts-only-the-first }
-      szK := TokPos - 1; szN := 0; szWide := False;
+      szK := TokPos - 1; szN := 0; szWide := False; szWide16 := False;
       while (szK < TokCount) and (Tokens[szK].Kind = tkString) do
       begin
         if Tokens[szK].IVal = 1 then
         begin
           szWide := True;
           szN := szN + CWideCodepointCount(Tokens[szK].SOffset, Tokens[szK].SLen);
+        end
+        else if Tokens[szK].IVal = 2 then
+        begin
+          szWide16 := True;
+          szN := szN + CWide16UnitCount(Tokens[szK].SOffset, Tokens[szK].SLen);
         end
         else
           szN := szN + Tokens[szK].SLen;
@@ -6327,6 +6354,7 @@ begin
       if szK > TokPos then
       begin
         if szWide then sz := (szN + 1) * TypeSlotSize(tyInteger)
+        else if szWide16 then sz := (szN + 1) * 2
         else sz := szN + 1;
       end
       else if Tokens[TokPos - 1].IVal = 1 then
@@ -6340,6 +6368,8 @@ begin
           returned the POINTER size (8) instead of sizeof(wchar_t) (4) here. }
         sz := (CWideCodepointCount(Tokens[TokPos - 1].SOffset, Tokens[TokPos - 1].SLen) + 1)
               * TypeSlotSize(tyInteger)
+      else if Tokens[TokPos - 1].IVal = 2 then
+        sz := (CWide16UnitCount(Tokens[TokPos - 1].SOffset, Tokens[TokPos - 1].SLen) + 1) * 2
       else
         sz := Tokens[TokPos - 1].SLen + 1;
       { CONSUME THE LITERAL. Left in place, CurTok was not the `)`, and the
@@ -6560,9 +6590,22 @@ begin
     { Unparenthesized `sizeof "lit"` — the char-array size (decoded length +
       NUL), same as the parenthesized case above. tcc's ld path does
       `sizeof ARMAG - 1` (ARMAG = "!<arch>\n"): the pointer-size default gave
-      7 instead of 8 and every archive-member read was off by one. }
-    sz := Tokens[TokPos - 1].SLen + 1;
-    Next;
+      7 instead of 8 and every archive-member read was off by one. Every
+      piece counts, in its own unit: `sizeof L"ab"` answered 3 (gcc 12),
+      `sizeof u"ab"` 3 (gcc 6), `sizeof "a" "b"` 2 (gcc 3) }
+    szN := 0; szWide := False; szWide16 := False;
+    while CurTok.Kind = tkString do
+    begin
+      if Tokens[TokPos - 1].IVal = 1 then
+      begin szWide := True; szN := szN + CWideCodepointCount(Tokens[TokPos - 1].SOffset, Tokens[TokPos - 1].SLen); end
+      else if Tokens[TokPos - 1].IVal = 2 then
+      begin szWide16 := True; szN := szN + CWide16UnitCount(Tokens[TokPos - 1].SOffset, Tokens[TokPos - 1].SLen); end
+      else szN := szN + Tokens[TokPos - 1].SLen;
+      Next;
+    end;
+    if szWide then sz := (szN + 1) * TypeSlotSize(tyInteger)
+    else if szWide16 then sz := (szN + 1) * 2
+    else sz := szN + 1;
   end
   else
   begin
@@ -12178,7 +12221,22 @@ begin
           while ei < wslen do
           begin
             EnsureCStrInitCapacity(CStrInitCount);
-            if Tokens[TokPos - 1].IVal = 1 then
+            if (Tokens[TokPos - 1].IVal = 2) and (CWideDecodeNext(wsoff, wslen, ei, wnb) > $FFFF) then
+            begin
+              { u"..." above U+FFFF: a surrogate pair, two char16_t elements }
+              wcp := CWideDecodeNext(wsoff, wslen, ei, wnb) - $10000;
+              Inc(ei, wnb);
+              idxLit := AllocNode(AN_INT_LIT);
+              ASTIVal[idxLit] := $D800 + (wcp shr 10); ASTTk[idxLit] := Ord(tyInteger);
+              CStrInitElem[CStrInitCount] := idxLit;
+              Inc(CStrInitCount);
+              EnsureCStrInitCapacity(CStrInitCount);
+              idxLit := AllocNode(AN_INT_LIT);
+              ASTIVal[idxLit] := $DC00 + (wcp and $3FF); ASTTk[idxLit] := Ord(tyInteger);
+              CStrInitElem[CStrInitCount] := idxLit;
+              Inc(CStrInitCount);
+            end
+            else if (Tokens[TokPos - 1].IVal = 1) or (Tokens[TokPos - 1].IVal = 2) then
             begin
               { wide string L"..." — UTF-8 decode the source bytes to one wchar_t
                 (int) codepoint per element (00220). Shared with the value-context
