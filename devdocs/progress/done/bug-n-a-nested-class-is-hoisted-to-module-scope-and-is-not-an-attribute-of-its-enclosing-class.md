@@ -96,4 +96,4 @@ Tests: test_nilpy_a_nested_class_is_an_attribute_of_its_enclosing_class,
 test_nilpy_a_nested_class_with_state_a_base_and_a_dataclass.
 
 ## Log
-- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit b9612efafe.
