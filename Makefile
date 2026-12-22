@@ -2523,6 +2523,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_setord26 | diff -u test/test_nilpy_sets_order_by_subset.expected -
 	./$(COMPILER) test/test_nilpy_function_and_bytes_dict_keys_are_found.npy $(TESTTMP)/test_nilpy_fnkey26
 	$(TESTTMP)/test_nilpy_fnkey26 | diff -u test/test_nilpy_function_and_bytes_dict_keys_are_found.expected -
+	./$(COMPILER) test/test_nilpy_a_fallback_class_in_an_except_importerror_arm.npy $(TESTTMP)/test_nilpy_fbclass26
+	$(TESTTMP)/test_nilpy_fbclass26 | diff -u test/test_nilpy_a_fallback_class_in_an_except_importerror_arm.expected -
+	./$(COMPILER) test/test_nilpy_fallback_classes_build_on_each_other.npy $(TESTTMP)/test_nilpy_fbclass2_26
+	$(TESTTMP)/test_nilpy_fbclass2_26 | diff -u test/test_nilpy_fallback_classes_build_on_each_other.expected -
+	./$(COMPILER) test/test_nilpy_classes_in_an_if_arm_build_on_each_other.npy $(TESTTMP)/test_nilpy_ifclass26
+	$(TESTTMP)/test_nilpy_ifclass26 | diff -u test/test_nilpy_classes_in_an_if_arm_build_on_each_other.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_fallback_class_in_an_imported_module.npy $(TESTTMP)/test_nilpy_fbclassm26
+	$(TESTTMP)/test_nilpy_fbclassm26 | diff -u test/test_nilpy_a_fallback_class_in_an_imported_module.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_resolved_import_wins_over_the_fallback_class.npy $(TESTTMP)/test_nilpy_fbresolved26
+	$(TESTTMP)/test_nilpy_fbresolved26 | diff -u test/test_nilpy_a_resolved_import_wins_over_the_fallback_class.expected -
 	./$(COMPILER) test/test_nilpy_an_annotation_or_a_subscript_binds_no_class_name.npy $(TESTTMP)/test_nilpy_annbind26
 	$(TESTTMP)/test_nilpy_annbind26 | diff -u test/test_nilpy_an_annotation_or_a_subscript_binds_no_class_name.expected -
 	./$(COMPILER) test/test_nilpy_a_frozen_dataclass_raises_and_hashes_by_its_fields.npy $(TESTTMP)/test_nilpy_dcfrozenrt26

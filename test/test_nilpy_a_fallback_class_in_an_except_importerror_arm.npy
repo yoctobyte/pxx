@@ -1,0 +1,23 @@
+try:
+    from nosuchmodule import Table, other
+except ImportError:
+    class Table:
+        limit = 3
+        def __init__(self, n=1):
+            self.n = n
+        def r(self):
+            return "slow"
+    def other(x):
+        return x + 1
+class Sub(Table):
+    def r(self):
+        return super().r() + "!"
+def f(t: Table) -> str:
+    return t.r()
+class Holder:
+    def __init__(self):
+        self.t = Table(7)
+print(f(Table()), Sub(4).n, Sub().r(), Holder().t.n, Table.limit)
+print(isinstance(Sub(), Table), Table.__name__, type(Table()).__name__, other(1))
+xs: list[Table] = [Table(1), Sub(2)]
+print([x.r() for x in xs])

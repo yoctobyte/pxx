@@ -1,0 +1,15 @@
+import sys
+if sys.version_info[0] >= 3:
+    class A:
+        def v(self):
+            return 1
+    class B(A):
+        def v(self):
+            return super().v() + 1
+else:
+    class A:
+        def v(self):
+            return 10
+    class B(A):
+        pass
+print(B().v(), isinstance(B(), A))

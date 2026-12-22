@@ -1,0 +1,10 @@
+try:
+    from nosuchmodule import Table
+except ImportError:
+    class Table:
+        def __init__(self, n=1):
+            self.n = n
+        def r(self):
+            return "slow " + str(self.n)
+def mk(n):
+    return Table(n)

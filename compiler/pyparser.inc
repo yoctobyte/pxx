@@ -8371,10 +8371,50 @@ end;
   The assignment still emits either way; this pass only ADDS a compile-time
   name, it never removes the variable.
   bug-n-a-class-base-that-is-an-expression-does-not-compile }
+const PY_LIVE_ARM_MAX = 256;
+var { the `except ImportError` arms the import walk found live: their token }
+    PyLiveArmAt: array[0..PY_LIVE_ARM_MAX - 1] of Integer;
+    PyLiveArmCount: Integer;
+
+{ `T = T__pxxc3` in a live arm: the fallback class PyClassRebind hoisted out of
+  it. The import of T missed, so T is that class everywhere, as a base and an
+  annotation too. }
+procedure PyRegisterFallbackClasses;
+var a, i, depth, ci: Integer; nm, alt: AnsiString;
+begin
+  for a := 0 to PyLiveArmCount - 1 do
+  begin
+    i := PyLiveArmAt[a];
+    if (i < PyScanLo) or (i >= MainProgramTokCount) then Continue;
+    depth := 0;
+    repeat
+      if Tokens[i].Kind = tkIndent then Inc(depth)
+      else if Tokens[i].Kind = tkDedent then
+      begin
+        Dec(depth);
+        if depth = 0 then Break;
+      end
+      else if (depth = 1) and (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and
+              (Tokens[i + 2].Kind = tkIdent) and (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent]) then
+      begin
+        nm := GetTokenStr(i);
+        alt := GetTokenStr(i + 2);
+        if Copy(alt, 1, Length(nm) + Length(PY_CLS_ALT)) = nm + PY_CLS_ALT then
+        begin
+          ci := FindUClassNonRecord(alt);
+          if ci >= 0 then RegisterUClassAlias(Tokens[i].SOffset, Tokens[i].SLen, ci);
+        end;
+      end;
+      Inc(i);
+    until i >= MainProgramTokCount - 2;
+  end;
+end;
+
 procedure PyRegisterClassAliases;
 var i, depth, ci: Integer;
     nm: AnsiString;
 begin
+  PyRegisterFallbackClasses;
   i := PyScanLo;
   depth := 0;
   while i < MainProgramTokCount - 2 do
@@ -56426,6 +56466,14 @@ begin
           begin
             clause := 2;
             clauseDead := guardSeen and guardMissed;
+          end;
+          if (clause = 1) and guardSeen and guardMissed then
+          begin
+            if PyLiveArmCount < PY_LIVE_ARM_MAX then
+            begin
+              PyLiveArmAt[PyLiveArmCount] := j;
+              Inc(PyLiveArmCount);
+            end;
           end;
           if clauseDead then
           begin

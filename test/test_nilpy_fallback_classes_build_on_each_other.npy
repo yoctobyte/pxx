@@ -1,0 +1,48 @@
+try:
+    from nosuchmodule import A, B
+except ImportError:
+    class A:
+        def __init__(self):
+            self.v = 1
+    class B(A):
+        def w(self):
+            return self.v + 1
+    HAVE = False
+    class C:
+        x = 5
+print(B().w(), isinstance(B(), A), HAVE, C.x, C().x)
+def g():
+    b = B()
+    return b.w()
+print(g())
+try:
+    import nosuchmodule
+except ImportError:
+    class D(B):
+        def w(self):
+            return super().w() * 10
+print(D().w())
+class Outer(A):
+    pass
+print(Outer().v)
+try:
+    from nosuchmodule import Err
+except ImportError as e:
+    class Base2:
+        pass
+    class Err(ValueError):
+        pass
+try:
+    raise Err("x")
+except Err as e:
+    print("caught", e)
+print(issubclass(Err, ValueError))
+try:
+    from collections import OrderedDict
+except ImportError:
+    class OrderedDict:
+        def __init__(self):
+            self.x = 1
+d = OrderedDict()
+d["a"] = 1
+print(len(d))

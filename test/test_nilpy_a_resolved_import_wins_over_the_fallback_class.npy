@@ -1,0 +1,25 @@
+# The module resolves under pxx, so the fallback class must not win.
+# CPython cannot import a .npy; the .expected is written by hand.
+try:
+    from nilpy_fast_table import Table
+except ImportError:
+    class Table:
+
+        def __init__(self, n=1):
+            self.n = n
+        def r(self):
+            return "slow"
+    def other(x):
+        return x + 1
+class Sub(Table):
+    def r(self):
+        return super().r() + "!"
+def f(t: Table) -> str:
+    return t.r()
+class Holder:
+    def __init__(self):
+        self.t = Table(7)
+print(f(Table()), Sub(4).n, Sub().r(), Holder().t.n)
+print(isinstance(Sub(), Table), Table.__name__, type(Table()).__name__)
+xs: list[Table] = [Table(1), Sub(2)]
+print([x.r() for x in xs])

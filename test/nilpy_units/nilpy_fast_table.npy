@@ -1,0 +1,5 @@
+class Table:
+    def __init__(self, n=1):
+        self.n = n
+    def r(self):
+        return "fast"

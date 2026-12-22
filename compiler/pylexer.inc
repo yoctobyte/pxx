@@ -1979,7 +1979,10 @@ begin
 end;
 
 { Is nm, outside [xa, xb), bound only by class statements (and by the
-  assignments rule 3 leaves)? top: no such class statement at depth 0. }
+  assignments rule 3 leaves)? top: no such class statement at depth 0. Imports
+  in [PyNcGuardA, PyNcGuardB) do not count: see PyNcFallbackArm. }
+var PyNcGuardA, PyNcGuardB: Integer;
+
 function PyNcOnlyClassBinds(lo, xa, xb: Integer; const nm: AnsiString; top: Boolean): Boolean;
 var k, d: Integer; imp: Boolean; p: AnsiString;
 begin
@@ -1996,7 +1999,8 @@ begin
              PyNcIs(k, 'del');
     if ((k < xa) or (k >= xb)) and PyNcIs(k, nm) and (k > lo) then
     begin
-      if imp or (Tokens[k - 1].Kind = tkFunction) or PyNcIs(k - 1, 'as') or
+      if imp and (k >= PyNcGuardA) and (k < PyNcGuardB) then begin end
+      else if imp or (Tokens[k - 1].Kind = tkFunction) or PyNcIs(k - 1, 'as') or
          PyNcIs(k - 1, 'for') then Exit;
       if Tokens[k - 1].Kind = tkClass then
       begin
@@ -2056,6 +2060,70 @@ begin
     else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br);
     if (k <> skip) and PyNcIs(k, nm) and ((k = 0) or (Tokens[k - 1].Kind <> tkDot)) and
        not ((br > 0) and (Tokens[k + 1].Kind = tkAssign)) then PyNcSetName(k, alt);
+  end;
+end;
+
+{ The class statement at h, under the module-level `try:` at `at`, sits in its
+  `except ImportError:` arm: the fallback for a class the try body imports. The
+  try body becomes the guard range, whose imports are not a second binding: the
+  frontend compiles one of the two arms and knows which before it looks at a
+  name. PyRegisterClassAliases gives the public name to the hidden class when
+  the arm is the live one; else the import has it.
+  bug-n-a-fallback-class-in-an-except-importerror-arm-is-refused }
+function PyNcFallbackArm(at, h: Integer): Boolean;
+var k, d, ex: Integer;
+begin
+  Result := False;
+  if (Tokens[at].Kind <> tkTry) or (Tokens[at + 1].Kind <> tkColon) then Exit;
+  d := 0;
+  ex := -1;
+  for k := at to h - 1 do
+    if Tokens[k].Kind = tkIndent then Inc(d)
+    else if Tokens[k].Kind = tkDedent then Dec(d)
+    else if (d = 0) and (Tokens[k].Kind = tkExcept) then
+    begin
+      if ex >= 0 then Exit;
+      ex := k;
+    end
+    else if (d = 0) and (ex >= 0) and (Tokens[k].Kind in [tkElse, tkFinally]) then Exit;
+  if (ex < 0) or (d <> 1) or not PyNcIs(ex + 1, 'ImportError') then Exit;
+  PyNcGuardA := at;
+  PyNcGuardB := ex;
+  Result := True;
+end;
+
+{ Token q of a class statement about to move from h to `at` is evaluated by it.
+  Fine when nothing in [at, h) binds the name. When all that does is a class
+  moved before it out of the same arm (`A = A__pxxc3`), q reads the hidden
+  name, which exists at `at`: `class A: ...` / `class B(A): ...`. }
+function PyNcSettle(at, h, q: Integer): Boolean;
+var j, d: Integer; nm, p: AnsiString;
+begin
+  nm := PyLexTokText(q);
+  Result := not PyNcBinds(at, h, -1, -1, nm);
+  if Result then Exit;
+  { the nearest such line above in the same suite, and nothing after it }
+  d := 0;
+  j := h - 1;
+  while j > at do
+  begin
+    if Tokens[j].Kind = tkDedent then Inc(d)
+    else if Tokens[j].Kind = tkIndent then
+    begin
+      if d = 0 then Exit;
+      Dec(d);
+    end
+    else if (d = 0) and PyNcIs(j, nm) and PyNcLineStart(j, at) and
+            (Tokens[j + 1].Kind = tkAssign) then
+    begin
+      p := PyLexTokText(j + 2);
+      if (Copy(p, 1, Length(nm) + Length(PY_CLS_ALT)) <> nm + PY_CLS_ALT) or
+         ((j + 4 < h) and PyNcBinds(j + 4, h, -1, -1, nm)) then Exit;
+      PyNcSetName(q, p);
+      Result := True;
+      Exit;
+    end;
+    Dec(j);
   end;
 end;
 
@@ -2195,6 +2263,11 @@ begin
     nm := PyLexTokText(k + 1);
     solo := (sEnd >= 0) and not PyNcBinds(lo, TokCount, h, sEnd, nm);
     ok := solo or ((sEnd >= 0) and PyNcOnlyClassBinds(lo, h, sEnd, nm, True));
+    if (not ok) and (sEnd >= 0) and PyNcFallbackArm(at, h) then
+    begin
+      ok := PyNcOnlyClassBinds(lo, h, sEnd, nm, True);
+      PyNcGuardA := 0; PyNcGuardB := 0;
+    end;
     { what the class statement itself evaluates must exist before `at` }
     if ok then
     begin
@@ -2208,7 +2281,7 @@ begin
           while Tokens[j].Kind <> tkNewline do
           begin
             if (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind <> tkDot) and
-               (j > e + 1) and PyNcBinds(at, h, -1, -1, PyLexTokText(j)) then ok := False;
+               (j > e + 1) and not PyNcSettle(at, h, j) then ok := False;
             Inc(j);
           end;
           e := PyNcEnd(e);
@@ -2218,7 +2291,7 @@ begin
         if Tokens[e].Kind = tkIndent then Inc(d2)
         else if Tokens[e].Kind = tkDedent then Dec(d2)
         else if (Tokens[e].Kind = tkIdent) and (e <> k + 1) and (Tokens[e - 1].Kind <> tkDot) and
-                PyNcBinds(at, h, -1, -1, PyLexTokText(e)) then ok := False;
+                not PyNcSettle(at, h, e) then ok := False;
         Inc(e);
       end;
     end;

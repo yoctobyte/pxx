@@ -1,0 +1,4 @@
+from nilpy_fallback_mod import Table, mk
+class S2(Table):
+    pass
+print(mk(3).r(), Table(4).r(), S2(5).r(), isinstance(mk(1), Table))
