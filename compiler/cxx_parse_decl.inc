@@ -225,7 +225,6 @@ end;
 { Q::name with Q a specialization of non-dependent arguments: the member
   type sema resolves (looked up through Q's bases, substituted); t itself
   otherwise }
-function CxsResolveTQuiet(t: Integer): Integer; forward;   { cxx_sema.inc }
 function CxtArgsDependent(l: Integer): Boolean; forward;   { cxx_template.inc }
 function CpConcreteMemberType(t: Integer): Integer;
 var q, r: Integer;

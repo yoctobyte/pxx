@@ -1809,6 +1809,31 @@ function CpParseEnumSpec(var sp: TCpSpec): Integer; forward;
 
 { is the current token the start of a type (used to tell declarations from
   expressions) }
+function CxsResolveTQuiet(t: Integer): Integer; forward;   { cxx_sema.inc }
+
+{ a qualifier the parser took for dependent (sc = -2) that is not: an
+  alias of a decltype outside any template, `using N2 = decltype (G ());
+  ... std::is_same<N2::ct, int>`. Resolved, the name is looked up in its
+  class: fmt's FMT_STRING local class, whose char_type the
+  format_string_char specialization reads, made is_same<...> take N2::ct
+  for a value, and xchar.h's exotic-char format (Char not char nor
+  wchar_t) was chosen for a wchar_t string (xchar-test) }
+function CpResolvedQualIsType(dep: Integer; const name: AnsiString): Boolean;
+var r, d, k: Integer;
+begin
+  Result := False;
+  if (dep < 0) or (CtIsDependent(dep) and (CtTKind[CtUnqual(dep)] <> ctkDecltype)) then Exit;
+  k := CpScope;
+  while k >= 0 do begin
+    if CtSKind[k] = cskTemplate then Exit;   { a template: the qualifier may really be dependent }
+    k := CtSParent[k];
+  end;
+  r := CtUnqual(CxsResolveTQuiet(dep));
+  if (r < 0) or (CtTKind[r] <> ctkClass) or (CtTDecl[r] < 0) or (CtDInner[CtTDecl[r]] < 0) then Exit;
+  d := CpLookupIn(CtDInner[CtTDecl[r]], name);
+  Result := CpDeclIsType(d);
+end;
+
 function CpStartsType: Boolean;
 var s: AnsiString; d, save, dep, sc: Integer;
 begin
@@ -1865,6 +1890,8 @@ begin
       { a concrete qualifier whose pattern scope is known: what the name is there }
       if (sc = -2) and (CpQualScope >= 0) and (CtLookupHere(CpQualScope, CpTok) >= 0) then
         Result := CpDeclIsType(CtLookupHere(CpQualScope, CpTok))
+      else if (sc = -2) and CpResolvedQualIsType(dep, CpTok) then
+        Result := True
       else if sc = -2 then
         Result := (CpPeekKind(1) = CXK_IDENT) and (CpPeek(1) <> 'and') and (CpPeek(1) <> 'or') and
                   (CpPeek(1) <> 'bitand') and (CpPeek(1) <> 'bitor') and (CpPeek(1) <> 'xor') and
