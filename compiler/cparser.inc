@@ -633,6 +633,14 @@ begin
     else if (tTk = tyInt64) or (eTk = tyInt64) then Result := Ord(tyInt64)
     else Result := Ord(tyInteger);
   end
+  else if TypeIsOrdinal(tTk) and ((eTk = tyPointer) or (eTk = tyString)) then
+    { `c ? 0 : "s"` (NULL is 0 in crtl): a null pointer constant against a
+      pointer is the pointer, 6.5.15p6. Typed as the int arm, the result went
+      through a 32-bit temp, which a PIE's addresses above 4 GiB do not
+      survive: gcc 4.7.4's read-rtl.c `XSTR (x, i) = (... ? NULL : "")`. }
+    Result := Ord(tyPointer)
+  else if TypeIsOrdinal(eTk) and ((tTk = tyPointer) or (tTk = tyString)) then
+    Result := Ord(tyPointer)
   else
     Result := ASTTk[thenE];
 end;

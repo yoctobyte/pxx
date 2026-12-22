@@ -3190,6 +3190,25 @@ begin
       C386Rtd := True;
       Inc(i);
     end
+    else if Copy(option, 1, 12) = '-ftls-model=' then
+    begin
+      { gcc's TLS models for an x86-64 object (--emit-obj). initial-exec makes a
+        `static` thread-local go through the GOT (R_X86_64_GOTTPOFF) like an
+        extern one already does, so the object can go into a shared library
+        that is loaded at startup (systemd's libsystemd-shared). local-exec is
+        the default. pxx has no general-dynamic: a dlopen()ed library still
+        cannot use these objects.
+        feature-c-emit-obj-objects-can-go-into-a-shared-library }
+      if option = '-ftls-model=initial-exec' then CTlsInitialExec := True
+      else if option = '-ftls-model=local-exec' then CTlsInitialExec := False
+      else
+      begin
+        writeln(StdErr, 'unsupported option: ', option,
+                ' (-ftls-model=initial-exec and local-exec are what pxx emits)');
+        Halt(1);
+      end;
+      Inc(i);
+    end
     else if Copy(option, 1, 9) = '-mcmodel=' then
     begin
       { pxx's x86-64 code reaches data and code PC-relative (R_X86_64_PC32)

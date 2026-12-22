@@ -1581,9 +1581,11 @@ procedure EmitElfTlsAddr(sym: Integer);
   which ld relaxes to local-exec when it links an executable. Neither is valid
   in a dlopen()ed shared object (that needs general-dynamic); --shared is not
   routed here. The writer picks the relocation from GlobFixTls.
+  With -ftls-model=initial-exec (CTlsInitialExec) a static one takes the
+  initial-exec form too, which ld keeps in a shared object loaded at startup.
   feature-c-thread-local-in-x86-64-objects }
 begin
-  if SymCStaticLink[sym] then
+  if SymCStaticLink[sym] and not CTlsInitialExec then
   begin
     EmitB($64); EmitB($48); EmitB($8B); EmitB($04); EmitB($25); EmitI32(0);
     EmitB($48); EmitB($8D); EmitB($80);

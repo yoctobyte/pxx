@@ -7364,6 +7364,31 @@ begin
     end;
 end;
 
+function ObjDataLocalTlsSymIdx(bssOff: Integer): Integer;
+{ The x86-64 object's symbol index of the LOCAL (static) __thread variable
+  whose slot starts at `bssOff`, or -1. The layout is the writer's: null,
+  .text, .data, .bss, the local procs, then the local data in Syms order.
+  An initial-exec reference (-ftls-model=initial-exec) to a static one needs
+  this: R_X86_64_GOTTPOFF cannot carry an offset into a section symbol, the
+  addend is the PC correction. feature-c-emit-obj-objects-can-go-into-a-shared-library }
+var k, n: Integer;
+begin
+  ObjDataLocalTlsSymIdx := -1;
+  n := 4;
+  for k := 0 to ProcCount-1 do
+    if ObjProcIsDefined(k) and (not ObjProcIsExported(k)) then n := n + 1;
+  for k := 0 to SymCount-1 do
+    if ObjDataIsLocal(k) then
+    begin
+      if SymElfTls[k] and (Syms[k].Offset = bssOff) then
+      begin
+        ObjDataLocalTlsSymIdx := n;
+        Exit;
+      end;
+      n := n + 1;
+    end;
+end;
+
 function ObjDataExportOrdinal(symIdx: Integer): Integer;
 { Position within the EXPORT group, counted with the predicate the planner and
   both writers walk -- see ObjDataImportOrdinal for why it is recomputed. }
@@ -7836,6 +7861,7 @@ begin
       `static` one. feature-c-thread-local-in-x86-64-objects }
     if (i < Length(GlobFixTls)) and (GlobFixTls[i] = 2) then
     begin
+      if dsym < 0 then dsym := ObjDataLocalTlsSymIdx(GlobFix[i].BSSoff);
       if dsym < 0 then
         ErrorNoPos('--emit-obj: internal: an initial-exec __thread reference has no symbol');
       ObjRelPush(GlobFix[i].CodePos, dsym, 22, -4);

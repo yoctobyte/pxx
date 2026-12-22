@@ -23327,6 +23327,8 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_crtl_gnu_libc_version "$$($(TESTTMP)/c_glv)" "$$(cat test/c_crtl_gnu_libc_version.expected)"
 	$(COMPILER) test/c_typeof_of_a_local_shadowing_a_function.c $(TESTTMP)/c_tyshadow > /dev/null
 	tools/expect_same.sh c_typeof_of_a_local_shadowing_a_function "$$($(TESTTMP)/c_tyshadow)" "$$(cat test/c_typeof_of_a_local_shadowing_a_function.expected)"
+	$(COMPILER) test/c_ternary_zero_against_a_pointer_is_a_pointer.c $(TESTTMP)/c_ternz > /dev/null
+	tools/expect_same.sh c_ternary_zero_against_a_pointer_is_a_pointer "$$($(TESTTMP)/c_ternz)" "$$(cat test/c_ternary_zero_against_a_pointer_is_a_pointer.expected)"
 	$(COMPILER) test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i > /dev/null
 	tools/expect_same.sh c_crtl_sse2_ssse3_intrinsics "$$($(TESTTMP)/c_sse2i)" "$$(cat test/c_crtl_sse2_ssse3_intrinsics.expected)"
 	$(COMPILER) -O2 test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i2 > /dev/null
