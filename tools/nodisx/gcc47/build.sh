@@ -42,6 +42,10 @@ if [ ! -d src/gcc-4.7.4 ]; then
   cd "$WORK"
 fi
 mkdir -p build prefix
+# pxx: libcpp's SSE2/SSE4.2 line scanner is GCC vector types and
+# __builtin_ia32_* (lex.c, under GCC_VERSION >= 4005); pxx takes the portable
+# search_line_acc_char instead. Idempotent: the pattern is gone once applied.
+[ "$MODE" = pxx ] && sed -i 's/^#if (GCC_VERSION >= 4005) && (defined(__i386__) || defined(__x86_64__))/#if 0 \&\& (GCC_VERSION >= 4005) \&\& (defined(__i386__) || defined(__x86_64__))/' "$WORK/src/gcc-4.7.4/libcpp/lex.c"
 GFLAGS="-O1 -std=gnu89 -fcommon -fpermissive -w"
 if [ "$MODE" = pxx ]; then
   gcc -std=gnu89 -dM -E - </dev/null | sed 's/^#define \([A-Za-z0-9_]*\).*/#undef \1\n&/' > "$WORK/predefh.h"
@@ -53,13 +57,31 @@ else
   CCX="gcc $GFLAGS"
 fi
 cd build
-# configure probes with gcc either way: pxx takes over at make time
-[ -f Makefile ] || CC="gcc $GFLAGS" ../src/gcc-4.7.4/configure --prefix="$WORK/prefix" \
+# configure with the compiler that builds: gcc's make re-invokes itself
+# without CC on its command line, so the host directories (libiberty, libcpp,
+# gmp, mpfr, mpc, gcc/) use the CC configure recorded. Configured with gcc,
+# they were built by gcc while only the build-machine programs went through
+# pxx (found by frank-user on gcc 15). The wrapper hands conftest probes and
+# links to gcc, so configure's answers stay gcc's.
+mkdir -p "$WORK/pxxlog"
+export PXXGCC_LOG="$WORK/pxxlog" PXXGCC_TOP="$WORK"
+[ -f Makefile ] || CC="$CCX" CC_FOR_BUILD="$CCX" ../src/gcc-4.7.4/configure --prefix="$WORK/prefix" \
   --enable-languages=c --disable-bootstrap --disable-multilib --disable-nls \
   --disable-libgomp --disable-libquadmath --disable-libssp --disable-libmudflap \
   --disable-libitm --disable-lto --disable-shared --with-system-zlib > "$WORK/configure.log" 2>&1
 make -j"$JOBS" MAKEINFO=true CC="$CCX" CC_FOR_BUILD="$CCX" > "$WORK/make.log" 2>&1 || { tail -40 "$WORK/make.log"; exit 1; }
 make MAKEINFO=true CC="$CCX" CC_FOR_BUILD="$CCX" install > "$WORK/install.log" 2>&1 || { tail -20 "$WORK/install.log"; exit 1; }
+if [ "$MODE" = pxx ]; then
+  # the guard: a host compile by plain gcc means this is not a pxx-built gcc
+  # (the new xgcc compiling libgcc is expected and does not match)
+  byp=$(grep -cE '^(libtool: compile: +)?gcc .* -c ' "$WORK/make.log" || true)
+  echo "pxx compiles: $(wc -l < "$WORK/pxxlog/ok.txt" 2>/dev/null || echo 0), bypassed to gcc: $byp"
+  # PXXGCC_FALLBACK=1 lets gcc compile what pxx refused, to list every
+  # failure in one run: such a build is never a PASS
+  nfail=$(wc -l < "$WORK/pxxlog/fail.txt" 2>/dev/null || echo 0)
+  [ "$nfail" = 0 ] || { echo "pxx failures (gcc fallback): $nfail"; cut -f1,4 "$WORK/pxxlog/fail.txt"; echo "gcc47 pxx: FAIL (fallback)"; exit 1; }
+  [ "$byp" = 0 ] || { grep -E '^(libtool: compile: +)?gcc .* -c ' "$WORK/make.log" | head -5; echo "gcc47 pxx: FAIL (compiles bypassed pxx)"; exit 1; }
+fi
 "$WORK/prefix/bin/gcc" -O2 -o "$WORK/smoke" "$HERE/smoke.c" -lm
 got=$("$WORK/smoke")
 want=$(cat "$HERE/smoke.expected")

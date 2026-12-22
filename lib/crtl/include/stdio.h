@@ -1,6 +1,12 @@
 /* SPDX-License-Identifier: Zlib */
 #ifndef PXX_CRTL_STDIO_H
 #define PXX_CRTL_STDIO_H 1
+/* glibc's guard too: code that declares its FILE * functions only after
+   <stdio.h> tests for it (gmp.h's mpz_out_str/mpz_inp_str list _STDIO_H for
+   glibc; gcc 4.7.4's mpq/out_str.c then called an undeclared function) */
+#ifndef _STDIO_H
+#define _STDIO_H 1
+#endif
 
 #include <stddef.h>
 /* off_t and ssize_t, for fseeko/ftello and getdelim/getline. glibc's <stdio.h>

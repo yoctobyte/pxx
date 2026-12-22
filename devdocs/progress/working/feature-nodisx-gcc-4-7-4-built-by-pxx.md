@@ -32,5 +32,27 @@ Recipe: tools/nodisx/gcc47/
   libiberty's config.h `#define ssize_t int`. The wrapper now sends
   conftest.c to gcc, as configure answers are gcc's in the other recipes too.
 
-Next: the pxx build to the end, then the smoke test; then
---enable-languages=c,c++, then gcc 15 from it.
+- 2026-12-22: pxx try 2 FAIL. genpreds/genconditions segfaulted:
+  read-rtl.c's `XSTR (x, i) = (... ? NULL : "")` truncated the pointer in a
+  PIE (a ternary of 0 against a pointer was typed int). Fixed in 95fd13bac6.
+- 2026-12-22: pxx try 3 printed PASS (seven, 12m43s, master 95fd13bac6),
+  but it was NOT a pxx-built gcc. 710 host compiles in make.log were plain
+  gcc: the top make re-invokes itself without CC, so libiberty, libcpp, gmp,
+  mpfr, mpc and most of gcc/ used the CC configure recorded (gcc). Only the
+  build-machine generators went through pxx. frank-user found the same in
+  gcc 15. build.sh now configures with the wrapper and fails if make.log
+  shows a host compile by gcc. Told pixx-cc (and corrected it).
+- 2026-12-22: pxx try 4 (host files really through pxx): 3 failures.
+  gmp mpq/out_str.c and inp_str.c (gmp.h declares mpz_out_str only after a
+  known <stdio.h> guard; crtl's stdio.h now defines glibc's _STDIO_H too),
+  and libcpp lex.c's SSE2/SSE4.2 scanner (GCC vector types and
+  __builtin_ia32_pcmpeqb; the recipe turns it off in pxx mode, so pxx takes
+  the portable search_line_acc_char). Try 5 runs with PXXGCC_FALLBACK=1 to
+  list every failure at once (build.sh never calls a fallback build a PASS).
+
+Next:
+- --enable-languages=c,c++ (g++ 4.7.4), then gcc 15 from it.
+- The on-site form (pixx-cc, 2026-12-22): the target has no gcc. Configure
+  probes pre-recorded at record time, links through `pxx --link` (or a
+  pxx-built ld), .S through pxx's gas or pre-assembled and marked so, and
+  onsite.sh with pxx, sh and toybox-level tools only.
