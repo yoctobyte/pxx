@@ -579,6 +579,45 @@ begin
   end;
 end;
 
+{ is alias pattern type t built of template parameters, builtins, classes,
+  pointers and references alone (substituting it makes no class) }
+function CxbAliasPlain(t, depth: Integer): Boolean;
+begin
+  Result := False;
+  if (t < 0) or (depth > 16) then Exit;
+  case CtTKind[t] of
+    ctkTParam, ctkBuiltin, ctkClass, ctkEnum: Result := True;
+    ctkPtr, ctkLRef, ctkRRef: Result := CxbAliasPlain(CtTSub[t], depth + 1);
+  end;
+end;
+
+{ alias template tmpl's pattern with dependent args, substituted where that
+  is safe while mangling (see the ctkSpecial arm of CxbType); -1 else }
+function CxbAliasExpansion(tmpl, args: Integer): Integer;
+var a, pat, q, sf: Integer; failed: Boolean;
+begin
+  Result := -1;
+  a := CxtAliasOf(tmpl);
+  if (a < 0) or (CtDType[a] < 0) then Exit;
+  pat := CtDType[a];
+  failed := CxtSubstFailed;
+  CxtSubstFailed := False;
+  CxtPushCtx(CxtParams(tmpl), args);
+  if CxbAliasPlain(CtUnqual(pat), 0) then
+    Result := CxtSubstType(pat)
+  else if (CtTKind[CtUnqual(pat)] = ctkDependent) and (CtTList[CtUnqual(pat)] < 0) and
+          (CtTSub[CtUnqual(pat)] >= 0) and (CtTKind[CtTSub[CtUnqual(pat)]] = ctkSpecial) and
+          (CtTDecl[CtTSub[CtUnqual(pat)]] >= 0) and (CxtAliasOf(CtTDecl[CtTSub[CtUnqual(pat)]]) < 0) then begin
+    q := CxtSubstType(CtTSub[CtUnqual(pat)]);
+    if (q >= 0) and (CtTKind[q] = ctkSpecial) and CxtDependent(q) then
+      Result := CtTyCv(CtTyDependent(q, CtTName[CtUnqual(pat)], -1), CtTCv[pat]);
+  end;
+  CxtPopCtx;
+  sf := Ord(CxtSubstFailed);
+  CxtSubstFailed := failed;
+  if sf <> 0 then Result := -1;
+end;
+
 { are the defaults of template tmpl's parameters from index from on all
   safe to substitute while mangling (CxbSafeDefaultType; a value default
   a literal) }
@@ -677,6 +716,26 @@ begin
           Exit;
         end;
         CxtSubstFailed := sf;
+      end;
+      { ...and with dependent arguments too (a function template's
+        signature): `std::enable_if_t<C, int> f (T)` is
+        NSt9enable_ifIXCEiE4typeE in g++, `ptr_t<T> g (T *)` is PT_. pxx
+        mangled the alias (St11enable_if_t...). Only patterns whose
+        substitution cannot instantiate a class while mangling (the
+        emitter's arrays are sized already, CxbSafeDefaultType): built of
+        parameters, pointers and references, or `typename Q<...>::name`
+        with Q<...> still dependent once substituted }
+      if (CtTList[t] >= 0) and (CxtAliasOf(CtTDecl[t]) >= 0) and not CxbHasPackArg(CtTList[t]) then
+      begin
+        l := CxbAliasExpansion(CtTDecl[t], CtTList[t]);
+        if l >= 0 then begin
+          r := CxbType(l);
+          if CtTCv[t] <> 0 then r := CxaTyCV(r, CtTCv[t]);
+          CxbGrow;
+          CxbTypeMemo[t] := r;
+          Result := r;
+          Exit;
+        end;
       end;
       { the call first: CxaNParent[CxbDeclName(..)] read the array's
         address before the call, which can grow (reallocate) it, so the
