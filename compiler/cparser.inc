@@ -26986,18 +26986,33 @@ end;
   --freestanding), and in a static initializer the integer folder read the
   float leaf as 0. }
 function CConstFloatGroupAt(k: Integer): Boolean;
-var depth: Integer; sawFloat: Boolean;
+var depth, k0: Integer; sawFloat, typeOnly: Boolean;
 begin
   Result := False;
   if (k < 0) or (k >= TokCount) then Exit;
   if Tokens[k].Kind = tkFloat then begin Result := True; Exit; end;
   if Tokens[k].Kind <> tkLParen then Exit;
-  depth := 0; sawFloat := False;
+  depth := 0; sawFloat := False; k0 := k;
   while k < TokCount do
   begin
     case Tokens[k].Kind of
       tkLParen: Inc(depth);
-      tkRParen: begin Dec(depth); if depth = 0 then begin Result := sawFloat; Exit; end; end;
+      tkRParen: begin Dec(depth); if depth = 0 then
+        begin
+          { `(double)` alone is a CAST, and a constant only if what it casts
+            is one: `(int64_t) (double) v->value.integer` (systemd sd-json.c)
+            was folded as a constant and the parse lost `v`. }
+          typeOnly := k > k0 + 1;
+          for depth := k0 + 1 to k - 1 do
+            if (Tokens[depth].Kind <> tkCFloat) and (Tokens[depth].Kind <> tkCDouble) and
+               (Tokens[depth].Kind <> tkCLong) then
+              typeOnly := False;
+          if typeOnly then
+            Result := (k + 1 < TokCount) and ((Tokens[k + 1].Kind = tkInteger) or CConstFloatGroupAt(k + 1))
+          else
+            Result := sawFloat;
+          Exit;
+        end; end;
       { a cast to float or double makes its operand a float leaf:
         `((double)(3)) / ((double)(2))` is 1.5, which the integer folder made 1
         (the C++ frontend emits such casts) }

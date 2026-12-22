@@ -64,3 +64,28 @@ int pivot_root(const char *new_root, const char *put_old) {
   return -1;
 #endif
 }
+
+/* The new mount API (glibc 2.36's wrappers): thin syscalls, -1 and errno on
+   failure as everywhere in this file. systemd 259's libsystemd links five of
+   them (feature-crtl-new-mount-api). */
+#define CRTL_MNT_SYSCALL(nr, a, b, c, d, e) \
+  return (int)syscall(nr, (long)(a), (long)(b), (long)(c), (long)(d), (long)(e), 0L)
+#ifdef SYS_fsopen
+int fsopen(const char *fs_name, unsigned int flags) { CRTL_MNT_SYSCALL(SYS_fsopen, fs_name, flags, 0, 0, 0); }
+int fsmount(int fd, unsigned int flags, unsigned int ms_flags) { CRTL_MNT_SYSCALL(SYS_fsmount, fd, flags, ms_flags, 0, 0); }
+int move_mount(int from_dfd, const char *from_pathname, int to_dfd,
+               const char *to_pathname, unsigned int flags) {
+  CRTL_MNT_SYSCALL(SYS_move_mount, from_dfd, from_pathname, to_dfd, to_pathname, flags);
+}
+int fsconfig(int fd, unsigned int cmd, const char *key, const void *value, int aux) {
+  CRTL_MNT_SYSCALL(SYS_fsconfig, fd, cmd, key, value, aux);
+}
+int fspick(int dfd, const char *path, unsigned int flags) { CRTL_MNT_SYSCALL(SYS_fspick, dfd, path, flags, 0, 0); }
+int open_tree(int dfd, const char *filename, unsigned int flags) { CRTL_MNT_SYSCALL(SYS_open_tree, dfd, filename, flags, 0, 0); }
+#endif
+#ifdef SYS_mount_setattr
+int mount_setattr(int dfd, const char *path, unsigned int flags,
+                  struct mount_attr *uattr, size_t usize) {
+  CRTL_MNT_SYSCALL(SYS_mount_setattr, dfd, path, flags, uattr, usize);
+}
+#endif

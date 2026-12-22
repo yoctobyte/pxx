@@ -714,7 +714,11 @@ begin
           if CAttrHasWord(attrText, 'stdcall') then CAttrConv386 := CAttrConv386 or 32;
           if CAttrHasWord(attrText, 'constructor') then CAttrCtor := CAttrCtor or 1;
           if CAttrHasWord(attrText, 'destructor') then CAttrCtor := CAttrCtor or 2;
-          if CAttrHasWord(attrText, 'section') then CAttrSection := CAttrSectionOf(attrText);
+          { the name from the original text, as cleanup's: attrText is
+            lowercased, and systemd's SYSTEMD_BUS_ERROR_MAP became a section
+            __start_SYSTEMD_BUS_ERROR_MAP could not find }
+          if CAttrHasWord(attrText, 'section') then
+            CAttrSection := CAttrSectionOf(Copy(Source, attrStart, Length(attrText)));
           { alias("target"): this declaration is another name for target,
             defined in this file. It was dropped, and the name stayed an
             undefined import: dhcpcd's compat/setproctitle.c,

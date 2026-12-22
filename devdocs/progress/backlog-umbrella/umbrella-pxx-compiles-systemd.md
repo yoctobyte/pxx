@@ -104,6 +104,21 @@ census was.
      GLOB_BRACE, clone() without CLONE_VM, pidfd_spawn, and fgetpwent and
      friends. Next for this slice: link the two static libraries into a
      test program and run something (pxx2's Panorama link).
+   - 2026-12-22 (pxx2): libsystemd LINKS AND RUNS. Its 209 units replayed
+     with `--threadsafe --shared-runtime` (208, then 209 after the cast fix
+     below), linked by `pxx --link` with a pxx-built API test (sd_id128
+     round trip, an sd_event timer loop, sd_bus_open_system + GetId + an
+     unknown method's error name). Output identical to the same program on
+     gcc's libsystemd.a. Fixed on the way:
+     - `(int64_t) (double) v->value.integer` (sd-json.c) was taken for a
+       float constant group and lost `v`;
+     - a section attribute's name was lowercased, so
+       `__start_SYSTEMD_BUS_ERROR_MAP` found nothing;
+     - crtl's new mount API (fsopen, fsmount, fsconfig, fspick, move_mount,
+       open_tree, mount_setattr).
+     Next: libudev.a the same way, then a test from systemd's own suite.
+     (Objects with other named sections were compiled before the section fix;
+     a fresh replay picks them up.)
 
 ## Done when
 

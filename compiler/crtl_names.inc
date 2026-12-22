@@ -9,7 +9,7 @@
   every `identifier(` in the token stream. Regenerate after adding a crtl
   function; `python3 tools/gen_crtl_map.py --check` fails when stale.
 
-  988 functions across 100 headers. }
+  995 functions across 100 headers. }
 
 function CrtlNameBucket(c: Char): AnsiString;
 begin
@@ -76,12 +76,13 @@ begin
       ' fpathconf:unistd.h fprintf:stdio.h fputc:stdio.h fputc_unlocked:stdio.h fputs:stdio.h ' +
       ' fputs_unlocked:stdio.h fread:stdio.h fread_unlocked:stdio.h free:stdlib.h ' +
       ' freeaddrinfo:netdb.h freeifaddrs:ifaddrs.h freelocale:locale.h fremovexattr:sys/xattr.h ' +
-      ' freopen:stdio.h frexp:math.h fscanf:stdio.h fseek:stdio.h fseeko:stdio.h fsetpos:stdio.h ' +
-      ' fsetxattr:sys/xattr.h fstat:sys/stat.h fstat64:sys/stat.h fstatat:sys/stat.h ' +
-      ' fstatat64:sys/stat.h fstatfs:sys/statfs.h fstatvfs:sys/statvfs.h fsync:unistd.h ' +
-      ' ftell:stdio.h ftello:stdio.h ftime:sys/timeb.h ftok:sys/ipc.h ftruncate:unistd.h ' +
-      ' ftrylockfile:stdio.h ftw:ftw.h funlockfile:stdio.h futimens:time.h futimesat:sys/time.h ' +
-      ' fwrite:stdio.h fwrite_unlocked:stdio.h ';
+      ' freopen:stdio.h frexp:math.h fscanf:stdio.h fsconfig:sys/mount.h fseek:stdio.h ' +
+      ' fseeko:stdio.h fsetpos:stdio.h fsetxattr:sys/xattr.h fsmount:sys/mount.h ' +
+      ' fsopen:sys/mount.h fspick:sys/mount.h fstat:sys/stat.h fstat64:sys/stat.h ' +
+      ' fstatat:sys/stat.h fstatat64:sys/stat.h fstatfs:sys/statfs.h fstatvfs:sys/statvfs.h ' +
+      ' fsync:unistd.h ftell:stdio.h ftello:stdio.h ftime:sys/timeb.h ftok:sys/ipc.h ' +
+      ' ftruncate:unistd.h ftrylockfile:stdio.h ftw:ftw.h funlockfile:stdio.h futimens:time.h ' +
+      ' futimesat:sys/time.h fwrite:stdio.h fwrite_unlocked:stdio.h ';
     'g': Result :=
       ' gai_strerror:netdb.h get_current_dir_name:unistd.h getaddrinfo:netdb.h ' +
       ' getauxval:sys/auxv.h getc:stdio.h getc_unlocked:stdio.h getchar:stdio.h ' +
@@ -146,12 +147,12 @@ begin
       ' mkdtemp:stdlib.h mkfifo:sys/stat.h mkfifoat:sys/stat.h mknod:sys/stat.h ' +
       ' mknodat:sys/stat.h mkostemp:stdlib.h mkstemp:stdlib.h mktemp:stdlib.h mktime:time.h ' +
       ' mlock:sys/mman.h mlockall:sys/mman.h mmap:sys/mman.h modf:math.h modff:math.h ' +
-      ' mount:sys/mount.h mprotect:sys/mman.h mq_close:mqueue.h mq_getattr:mqueue.h ' +
-      ' mq_notify:mqueue.h mq_open:mqueue.h mq_receive:mqueue.h mq_send:mqueue.h ' +
-      ' mq_setattr:mqueue.h mq_timedreceive:mqueue.h mq_timedsend:mqueue.h mq_unlink:mqueue.h ' +
-      ' mrand48:stdlib.h mremap:sys/mman.h msgctl:sys/msg.h msgget:sys/msg.h msgrcv:sys/msg.h ' +
-      ' msgsnd:sys/msg.h msync:sys/mman.h munlock:sys/mman.h munlockall:sys/mman.h ' +
-      ' munmap:sys/mman.h ';
+      ' mount:sys/mount.h mount_setattr:sys/mount.h move_mount:sys/mount.h mprotect:sys/mman.h ' +
+      ' mq_close:mqueue.h mq_getattr:mqueue.h mq_notify:mqueue.h mq_open:mqueue.h ' +
+      ' mq_receive:mqueue.h mq_send:mqueue.h mq_setattr:mqueue.h mq_timedreceive:mqueue.h ' +
+      ' mq_timedsend:mqueue.h mq_unlink:mqueue.h mrand48:stdlib.h mremap:sys/mman.h ' +
+      ' msgctl:sys/msg.h msgget:sys/msg.h msgrcv:sys/msg.h msgsnd:sys/msg.h msync:sys/mman.h ' +
+      ' munlock:sys/mman.h munlockall:sys/mman.h munmap:sys/mman.h ';
     'n': Result :=
       ' name_to_handle_at:fcntl.h nan:math.h nanosleep:time.h nearbyint:math.h ' +
       ' newlocale:locale.h nextafter:math.h nextafterf:math.h nftw:ftw.h ngettext:libintl.h ' +
@@ -165,7 +166,7 @@ begin
       ' ntp_gettime:sys/timex.h ';
     'o': Result :=
       ' open:fcntl.h open64:fcntl.h open_by_handle_at:fcntl.h open_memstream:stdio.h ' +
-      ' openat:fcntl.h opendir:dirent.h openlog:syslog.h openpty:pty.h ';
+      ' open_tree:sys/mount.h openat:fcntl.h opendir:dirent.h openlog:syslog.h openpty:pty.h ';
     'p': Result :=
       ' parse_printf_format:printf.h pathconf:unistd.h pause:unistd.h pclose:stdio.h ' +
       ' perror:stdio.h personality:sys/personality.h pidfd_getfd:sys/pidfd.h ' +
@@ -307,9 +308,9 @@ begin
     'j': Result := 128;
     'k': Result := 208;
     'l': Result := 7928;
-    'm': Result := 303088;
+    'm': Result := 311280;
     'n': Result := 491448;
-    'o': Result := 147664;
+    'o': Result := 148176;
     'p': Result := 2006712312;
     'q': Result := 416;
     'r': Result := 8176;

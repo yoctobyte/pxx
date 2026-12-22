@@ -107,4 +107,83 @@ int umount2(const char *target, int flags);
    signature and nothing collides. */
 int pivot_root(const char *new_root, const char *put_old);
 
+/* The new mount API (Linux 5.2+, mount_setattr 5.12+), as glibc 2.36
+   declares it, with glibc's guards: <linux/mount.h> defines the same struct
+   and enum, and a program that includes both (systemd does) gets them once.
+   systemd 259 calls all of these; libsystemd.a needed five at link. */
+#include <stdint.h>
+#include <stddef.h>
+#include <fcntl.h>
+#define MOUNT_ATTR_RDONLY       0x00000001
+#define MOUNT_ATTR_NOSUID       0x00000002
+#define MOUNT_ATTR_NODEV        0x00000004
+#define MOUNT_ATTR_NOEXEC       0x00000008
+#define MOUNT_ATTR__ATIME       0x00000070
+#define MOUNT_ATTR_RELATIME     0x00000000
+#define MOUNT_ATTR_NOATIME      0x00000010
+#define MOUNT_ATTR_STRICTATIME  0x00000020
+#define MOUNT_ATTR_NODIRATIME   0x00000080
+#define MOUNT_ATTR_IDMAP        0x00100000
+#define MOUNT_ATTR_NOSYMFOLLOW  0x00200000
+#ifndef MOUNT_ATTR_SIZE_VER0
+struct mount_attr {
+  uint64_t attr_set;
+  uint64_t attr_clr;
+  uint64_t propagation;
+  uint64_t userns_fd;
+};
+#endif
+#define MOUNT_ATTR_SIZE_VER0    32
+#define MOVE_MOUNT_F_SYMLINKS   0x00000001
+#define MOVE_MOUNT_F_AUTOMOUNTS 0x00000002
+#define MOVE_MOUNT_F_EMPTY_PATH 0x00000004
+#define MOVE_MOUNT_T_SYMLINKS   0x00000010
+#define MOVE_MOUNT_T_AUTOMOUNTS 0x00000020
+#define MOVE_MOUNT_T_EMPTY_PATH 0x00000040
+#define MOVE_MOUNT_SET_GROUP    0x00000100
+#define MOVE_MOUNT_BENEATH      0x00000200
+#define FSPICK_CLOEXEC          0x00000001
+#define FSPICK_SYMLINK_NOFOLLOW 0x00000002
+#define FSPICK_NO_AUTOMOUNT     0x00000004
+#define FSPICK_EMPTY_PATH       0x00000008
+#ifndef FSOPEN_CLOEXEC
+enum fsconfig_command {
+  FSCONFIG_SET_FLAG = 0,
+# define FSCONFIG_SET_FLAG FSCONFIG_SET_FLAG
+  FSCONFIG_SET_STRING = 1,
+# define FSCONFIG_SET_STRING FSCONFIG_SET_STRING
+  FSCONFIG_SET_BINARY = 2,
+# define FSCONFIG_SET_BINARY FSCONFIG_SET_BINARY
+  FSCONFIG_SET_PATH = 3,
+# define FSCONFIG_SET_PATH FSCONFIG_SET_PATH
+  FSCONFIG_SET_PATH_EMPTY = 4,
+# define FSCONFIG_SET_PATH_EMPTY FSCONFIG_SET_PATH_EMPTY
+  FSCONFIG_SET_FD = 5,
+# define FSCONFIG_SET_FD FSCONFIG_SET_FD
+  FSCONFIG_CMD_CREATE = 6,
+# define FSCONFIG_CMD_CREATE FSCONFIG_CMD_CREATE
+  FSCONFIG_CMD_RECONFIGURE = 7,
+# define FSCONFIG_CMD_RECONFIGURE FSCONFIG_CMD_RECONFIGURE
+  FSCONFIG_CMD_CREATE_EXCL = 8
+# define FSCONFIG_CMD_CREATE_EXCL FSCONFIG_CMD_CREATE_EXCL
+};
+#endif
+#define FSOPEN_CLOEXEC          0x00000001
+#define FSMOUNT_CLOEXEC         0x00000001
+#ifndef OPEN_TREE_CLONE
+# define OPEN_TREE_CLONE    1
+#endif
+#ifndef OPEN_TREE_CLOEXEC
+# define OPEN_TREE_CLOEXEC  O_CLOEXEC
+#endif
+int fsopen(const char *fs_name, unsigned int flags);
+int fsmount(int fd, unsigned int flags, unsigned int ms_flags);
+int move_mount(int from_dfd, const char *from_pathname, int to_dfd,
+               const char *to_pathname, unsigned int flags);
+int fsconfig(int fd, unsigned int cmd, const char *key, const void *value, int aux);
+int fspick(int dfd, const char *path, unsigned int flags);
+int open_tree(int dfd, const char *filename, unsigned int flags);
+int mount_setattr(int dfd, const char *path, unsigned int flags,
+                  struct mount_attr *uattr, size_t usize);
+
 #endif

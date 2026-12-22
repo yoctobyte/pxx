@@ -23251,6 +23251,16 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_cml_relocs "$$(readelf -sW $(TESTTMP)/c_cml.o | awk '$$7=="UND" && $$8!=""{print $$8}' | LC_ALL=C sort | tr '\n' ' '):$$(readelf -rW $(TESTTMP)/c_cml.o | awk '$$3 ~ /PC32|PLT32/ {print $$5}' | grep -cxE 'x|arr|pt|name|maybe|g')" "arr g maybe name pt x :0"
 	gcc -no-pie -o $(TESTTMP)/c_cml test/c_cmodel_large_main.c $(TESTTMP)/c_cml.o
 	tools/expect_same.sh c_cml_run "$$($(TESTTMP)/c_cml)" "15 1 4 3 8 1 2 p 0"
+	# a section attribute keeps its case: __start_/__stop_ find MY_SEC through pxx --link (systemd SYSTEMD_BUS_ERROR_MAP)
+	$(COMPILER) --emit-obj test/c_section_name_keeps_case.c $(TESTTMP)/c_secc.o > /dev/null
+	$(COMPILER) --link -o $(TESTTMP)/c_secc $(TESTTMP)/c_secc.o > /dev/null
+	tools/expect_same.sh c_section_name_keeps_case "$$($(TESTTMP)/c_secc)" "3 3"
+	# `(T) (double) v->m` is a cast of a cast, not a float constant group (systemd sd-json.c)
+	$(COMPILER) test/c_cast_of_a_float_cast_of_a_member.c $(TESTTMP)/c_cfcm > /dev/null
+	tools/expect_same.sh c_cast_of_a_float_cast_of_a_member "$$($(TESTTMP)/c_cfcm)" "$$(cat test/c_cast_of_a_float_cast_of_a_member.expected)"
+	# the new mount API (fsopen, open_tree, mount_setattr, ...) links from crtl (systemd libsystemd)
+	$(COMPILER) test/c_crtl_new_mount_api.c $(TESTTMP)/c_nmnt > /dev/null
+	tools/expect_same.sh c_crtl_new_mount_api "$$($(TESTTMP)/c_nmnt)" "$$(cat test/c_crtl_new_mount_api.expected)"
 	# an aligned typedef aligns members, aliases, _Alignof and globals
 	$(COMPILER) test/c_typedef_aligned.c $(TESTTMP)/c_tdal > /dev/null
 	tools/expect_same.sh c_tdal "$$($(TESTTMP)/c_tdal)" "$$(cat test/c_typedef_aligned.expected)"
