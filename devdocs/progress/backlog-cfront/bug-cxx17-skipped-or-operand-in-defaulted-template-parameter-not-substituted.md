@@ -53,3 +53,9 @@ skipped operand is then not checked, and the template stays viable.
 - Test file (expected from g++, "0 1 1 0 0 0"): t2<const char (&)[2]> (0),
   t2<Fn> (0), t3<int>, t3<long>, t4 ("a") (function-parameter form, right
   today), t5 ("a") (deduced form, with `t5 (C &&, ...)` as fallback).
+
+## Part 1 is fixed (checked 2026-12-22, claude-dupwt)
+
+`#include "llvm/Support/JSON.h"` + `void f (llvm::json::Value &Out) { Out =
+nullptr; }` compiles with no error on master 2482a4c1e4 (published
+latest). Only part 2 is open.
