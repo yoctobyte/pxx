@@ -45,4 +45,4 @@ names the class (it means whichever is bound when it runs).
 Test: test_nilpy_a_class_name_bound_by_several_statements.
 
 ## Log
-- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 1e684d8e67.

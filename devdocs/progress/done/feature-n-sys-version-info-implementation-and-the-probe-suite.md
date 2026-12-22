@@ -116,4 +116,4 @@ Tests: test_nilpy_sys_version_is_backed_by_probes,
 test_nilpy_sys_implementation_is_nilpy.
 
 ## Log
-- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 1e684d8e67.

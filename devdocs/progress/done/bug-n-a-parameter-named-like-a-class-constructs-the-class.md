@@ -45,4 +45,4 @@ test_nilpy_a_local_or_annotated_parameter_named_like_a_class,
 test_nilpy_a_lambda_captures_a_capitalised_local.
 
 ## Log
-- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 1e684d8e67.
