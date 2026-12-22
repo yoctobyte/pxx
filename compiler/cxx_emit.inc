@@ -5974,7 +5974,7 @@ begin
   Result := False;
   if (d < 0) or (CtDKind[d] <> cdkVar) or ((CtDFlags[d] and cdfThreadLocal) = 0) then Exit;
   if (CtDFlags[d] and cdfExtern) <> 0 then Exit;
-  if (CtDScope[d] < 0) or (CtSKind[CtDScope[d]] <> cskNamespace) then Exit;
+  if (CtDScope[d] < 0) or ((CtSKind[CtDScope[d]] <> cskNamespace) and (CtSKind[CtDScope[d]] <> cskClass)) then Exit;
   t := CtDType[d];
   if (t < 0) or CtIsRef(t) then Exit;
   u := CtUnqual(t);
@@ -5986,7 +5986,7 @@ begin
 end;
 
 procedure CxgGlobal(d: Integer);
-var from, n0, k, j: Integer; tl: Boolean; body, nm: AnsiString;
+var from, n0, k, j: Integer; tl: Boolean; body, nm, wd: AnsiString;
 begin
   from := Length(CxgGlobals);
   n0 := CxgInitN;
@@ -6007,8 +6007,11 @@ begin
       else body := body + CxgInitPart[k];
     CxgInitN := j;
     nm := CxgSym(d, '');
+    { `T *w(void)`; an array needs the parentheses, `T (*w(void))[N]` }
+    wd := '*cxtlw_' + nm + '(void)';
+    if CtTKind[CtUnqual(CtDType[d])] = ctkArray then wd := '(' + wd + ')';
     AppendString(CxgGlobals, 'static __thread char cxtlg_' + nm + ';' + #10 +
-      'static ' + CxgDeclarator(CtDType[d], '(*cxtlw_' + nm + '(void))') + #10 +
+      'static ' + CxgDeclarator(CtDType[d], wd) + #10 +
       '{' + #10 + '  if (!cxtlg_' + nm + ')' + #10 + '  {' + #10 + '  cxtlg_' + nm + ' = 1;' + #10 +
       body + '  }' + #10 + '  return &' + nm + ';' + #10 + '}' + #10);
   end;

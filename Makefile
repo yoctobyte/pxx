@@ -20624,6 +20624,14 @@ test-core: $(COMPILER)
 	    ./$(COMPILER) --cxx17 -c -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
 	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/a_static_thread_local_member_is_built_per_thread.cpp $(TESTTMP)/cx17_tlsmem.o > $(TESTTMP)/cx17_tlsmem.err 2>&1 \
+	      || { echo "=== cxx17 a_static_thread_local_member_is_built_per_thread does not compile ==="; grep 'error' $(TESTTMP)/cx17_tlsmem.err | head -3; exit 1; }; \
+	    g++ -no-pie -pthread -o $(TESTTMP)/cx17_tlsmem $(TESTTMP)/cx17_tlsmem.o || exit 1; \
+	    g++ -w -pthread -o $(TESTTMP)/cx17_tlsmem.gxx test/cpp17/a_static_thread_local_member_is_built_per_thread.cpp || exit 1; \
+	    tools/expect_same.sh cx17_tlsmem "$$($(TESTTMP)/cx17_tlsmem)" "$$($(TESTTMP)/cx17_tlsmem.gxx)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -c -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
 	      test/cpp17/vtt_exported/vtt_home.cpp $(TESTTMP)/cx17_vtt_home.o > $(TESTTMP)/cx17_vtt.err 2>&1 \
 	      || { echo "=== cxx17 vtt_exported/vtt_home does not compile ==="; grep 'error' $(TESTTMP)/cx17_vtt.err | head -3; exit 1; }; \
 	    ./$(COMPILER) --cxx17 -c -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
@@ -23968,6 +23976,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) -Ilib/crtl/include test/c_an_over_aligned_local_array_is_aligned.c $(TESTTMP)/c_alarr26
 	gcc -w -std=gnu99 -o $(TESTTMP)/c_alarr_gcc test/c_an_over_aligned_local_array_is_aligned.c -lm
 	tools/expect_same.sh c_alarr26 "$$($(TESTTMP)/c_alarr26)" "$$($(TESTTMP)/c_alarr_gcc)"
+	# A PARENTHESIZED FUNCTION DECLARATOR: int (*f (void)) returned a function pointer
+	# (++*f () not an lvalue). bug-c-a-parenthesized-function-declarator-returns-a-function-pointer
+	./$(COMPILER) -Ilib/crtl/include test/c_a_parenthesized_function_declarator_returns_a_pointer.c $(TESTTMP)/c_parenfn26
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_parenfn_gcc test/c_a_parenthesized_function_declarator_returns_a_pointer.c -lm
+	tools/expect_same.sh c_parenfn26 "$$($(TESTTMP)/c_parenfn26)" "$$($(TESTTMP)/c_parenfn_gcc)"
 	# A VARIADIC TAIL AFTER STACK-PASSED NAMED PARAMS: the 32-bit va_start seed
 	# capped the named bytes at the register area, so va_arg re-read the named
 	# words (arm32, riscv32); arm32 also skipped AAPCS's 8-byte pad. v445: arm32

@@ -51,5 +51,9 @@ Still open, NOT this ticket:
   threads (std::thread). gs is inherited by a foreign thread:
   decide-a-a-foreign-thread-needs-its-own-tls-block-and-the-bounds-are-the-hard-part.
 - `_ZTW` for a g++ unit is not emitted.
-- A class-scope static thread_local member is still initialized once.
 
+
+## Class-scope members too (claude-dupwt, 2026-12-22)
+
+CxgTlsLazy takes a class-scope static data member as well. Row:
+test/cpp17/a_static_thread_local_member_is_built_per_thread.cpp.

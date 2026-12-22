@@ -9930,6 +9930,7 @@ var
   retSig: Integer;                 { returned-fnptr sig when the pointee returns a fn-pointer (00124) }
   pointeeRetFn: Boolean;           { declarator is `(* (*name)(...))(...)` — pointee returns a fn-pointer }
   fnRetArr: Boolean;               { `ret (*name(params))[N]..` -- a function returning a pointer to an array }
+  fnRetPtr: Boolean;               { `ret (*name(params))` and nothing after -- a function returning ret * }
   fnRetArrK: Integer;
   paArrLen: Integer;               { pointer-to-array declarator `elem (*name)[N]` row length }
   paTwo: Boolean;                  { ...spelled `elem (**name)[N]` }
@@ -10830,7 +10831,16 @@ begin
         + ' is supported for a variable but not as a struct member or parameter;'
         + ' declare it through a typedef: typedef T rowM[M]; rowM *name[N];');
     fnRetArr := fnRetIsFunc and (CurTok.Kind = tkLBrack);
-    if fnRetArr then
+    { `int (*f (void))`, redundant parentheses: a function returning
+      `int *`. No `(` follows, so there is no returned function's
+      parameter list; read as one, f's result was a callable function
+      pointer, `*f ()` the no-op deref of one and `++*f ()` not an lvalue
+      (the C++17 emitter's thread_local wrapper is spelled this way).
+      Only the plain shape, one star and a non-pointer base.
+      bug-c-a-parenthesized-function-declarator-returns-a-function-pointer }
+    fnRetPtr := fnRetIsFunc and (not fnRetArr) and (CurTok.Kind <> tkLParen) and
+                (fpStars = 1) and (fpRet <> tyPointer);
+    if fnRetArr or fnRetPtr then
     begin
       CTypePtrElemNDims := 0;
       paArrLen := 1;
@@ -10941,7 +10951,20 @@ begin
         end;
       end;
     end;
-    if fnRetArr then
+    if fnRetPtr then
+    begin
+      CTypeProcSig := -1;
+      CTypePtrElemProcSig := -1;
+      Result := tyPointer;
+      CTypeElemTk := Ord(fpRet);
+      CTypeElemRec := baseRec;
+      CTypePtrDepth := 1;
+      CTypePtrBaseTk := Ord(fpRet);
+      CTypePtrBaseRec := baseRec;
+      CTypePtrElemArrLen := 0;
+      CTypeIsVoid := False;
+    end
+    else if fnRetArr then
     begin
       { the result: a pointer to fpRet[dims], the shape `elem (*p)[N]` gives a
         variable, and no call signature }
