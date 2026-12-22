@@ -1,0 +1,40 @@
+---
+slug: bug-c-a-crtl-const-initialised-by-code-in-one-object-is-read-only-in-another
+track: C
+prio: 45
+type: bug
+status: backlog
+owner: unassigned
+created: 2026-12-23
+found-by: pxx2 (systemd 259 tests on pxx objects, umbrella slice 2)
+---
+
+# A crtl const that one object initialises by code is read-only in another
+
+systemd's test-bus-error, linked from pxx objects (all 1161 compiled fresh
+by 95fd13bac6), segfaults before main. An init thunk from
+libsystemd-shared's bus-wait-for-jobs.c.o stores bytes into crtl's
+`in6addr_any` (offsets 0, 4, 8: one store per u6_addr32 lane). The linker
+kept another object's weak copy, which that object placed in
+`.rodata.in6addr_any`, so the store faults.
+
+In bus-wait-for-jobs.c.o `in6addr_any` is a WEAK .data symbol (section 3,
+16 bytes) set at startup by code. Other objects bake it into .rodata. Every
+copy is weak, and the linker picks one. A store through the symbol then lands
+in whichever copy won.
+
+That TU reaches the kernel's `struct in6_addr` (systemd's override
+<netinet/in.h> includes <linux/in6.h>). Its in6_u union and the nested-brace
+IN6ADDR_ANY_INIT may be what pxx does not bake. A small repro of that shape
+(tools: /data/tmp/testtmp/my3/kin/u.c) bakes into .data without code, so the
+trigger is still unknown.
+
+Two halves:
+1. Why that TU initialises crtl's in6addr_any by code at all (it should be
+   baked like the others).
+2. A const object's code initialiser must never store through the weak
+   SYMBOL into another object's copy. Either all copies are writable, or
+   the thunk writes its own copy and never a merged one.
+
+Repro: /data/tmp/testtmp/my3/sdt (overlay.sh, then build/test-bus-error);
+the map is tbe.map in the same directory.

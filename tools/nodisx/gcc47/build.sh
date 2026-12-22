@@ -52,6 +52,10 @@ if [ "$MODE" = pxx ]; then
   printf '#!/bin/sh\nexec python3 -I %s "$@"\n' "$HERE/pxxcc.py" > "$WORK/pxx-cc"
   chmod +x "$WORK/pxx-cc"
   export PXXGCC_PREDEF="$WORK/predefh.h" CC_REAL="gcc $GFLAGS" PXXGCC_STD=gnu89
+  # configure probes link against the host glibc, which has obstack_vprintf;
+  # crtl does not (nor the on-site target). gmp's obstack printf is unused by
+  # gcc, so gmp is told the function is not there.
+  export ac_cv_func_obstack_vprintf=no
   CCX="$WORK/pxx-cc"
 else
   CCX="gcc $GFLAGS"

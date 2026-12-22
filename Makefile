@@ -23360,6 +23360,14 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_typeof_of_a_local_shadowing_a_function "$$($(TESTTMP)/c_tyshadow)" "$$(cat test/c_typeof_of_a_local_shadowing_a_function.expected)"
 	$(COMPILER) test/c_ternary_zero_against_a_pointer_is_a_pointer.c $(TESTTMP)/c_ternz > /dev/null
 	tools/expect_same.sh c_ternary_zero_against_a_pointer_is_a_pointer "$$($(TESTTMP)/c_ternz)" "$$(cat test/c_ternary_zero_against_a_pointer_is_a_pointer.expected)"
+	$(COMPILER) test/c_parenthesized_member_declarator.c $(TESTTMP)/c_pmemb > /dev/null
+	tools/expect_same.sh c_parenthesized_member_declarator "$$($(TESTTMP)/c_pmemb)" "$$(cat test/c_parenthesized_member_declarator.expected)"
+	$(COMPILER) test/c_pointer_typedef_sibling_at_file_scope.c $(TESTTMP)/c_ptsib > /dev/null
+	tools/expect_same.sh c_pointer_typedef_sibling_at_file_scope "$$($(TESTTMP)/c_ptsib)" "$$(cat test/c_pointer_typedef_sibling_at_file_scope.expected)"
+	$(COMPILER) test/c_function_pointer_sibling_declarator.c $(TESTTMP)/c_fpsib > /dev/null
+	tools/expect_same.sh c_function_pointer_sibling_declarator "$$($(TESTTMP)/c_fpsib)" "$$(cat test/c_function_pointer_sibling_declarator.expected)"
+	$(COMPILER) test/c_switch_on_a_comma_expression.c $(TESTTMP)/c_swcomma > /dev/null
+	tools/expect_same.sh c_switch_on_a_comma_expression "$$($(TESTTMP)/c_swcomma)" "$$(cat test/c_switch_on_a_comma_expression.expected)"
 	$(COMPILER) test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i > /dev/null
 	tools/expect_same.sh c_crtl_sse2_ssse3_intrinsics "$$($(TESTTMP)/c_sse2i)" "$$(cat test/c_crtl_sse2_ssse3_intrinsics.expected)"
 	$(COMPILER) -O2 test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i2 > /dev/null

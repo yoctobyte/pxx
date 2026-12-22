@@ -114,6 +114,15 @@ typedef uint8_t u_int8_t;
 typedef uint16_t u_int16_t;
 typedef uint32_t u_int32_t;
 typedef uint64_t u_int64_t;
+/* quad_t: glibc's __quad_t, `long` on LP64 and `long long` otherwise. gmp's
+   printf/scanf use it when configure saw it (gcc 4.7.4's in-tree gmp). */
+#if __SIZEOF_LONG__ == 8
+typedef long quad_t;
+typedef unsigned long u_quad_t;
+#else
+typedef long long quad_t;
+typedef unsigned long long u_quad_t;
+#endif
 
 /* <sys/select.h> AT THE END, as glibc's <sys/types.h> does (line 179 of the
    host's copy). fd_set and the FD_* macros are reached that way far more often

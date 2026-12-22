@@ -11707,12 +11707,24 @@ begin
       `p[i][j]` flattens and the pointer strides by the element size. }
     if (CurTok.Kind = tkLParen) and (Tokens[TokPos].Kind = tkStar) and
        (Tokens[TokPos+1].Kind = tkIdent) and (Tokens[TokPos+2].Kind = tkRParen) and
-       (Tokens[TokPos+3].Kind = tkLBrack) then
+       ((Tokens[TokPos+3].Kind = tkLBrack) or (Tokens[TokPos+3].Kind = tkLParen)) then
     begin
       Next;                          { '(' }
       Next;                          { '*' }
       name := CurTok.SVal; Next;     { name -> ')' }
-      Next;                          { ')' -> '[' }
+      Next;                          { ')' -> '[' or '(' }
+      if CurTok.Kind = tkLParen then
+      begin
+        { Sibling FUNCTION POINTER `T a = x, (*f) (P, Q) = NULL;` (gcc 4.7.4's
+          i386.c). The return type is the declaration's base as this sibling
+          sees it; the variable is callable like the first-declarator
+          spelling. bug-c-a-function-pointer-sibling-declarator-was-dropped }
+        sibPaLen := CParseFnSigGroup(declTk, declElemTk, declElemRec, declElemRec);
+        idx := CAllocDeclVar(name, tyPointer);
+        if sibPaLen >= 0 then SymProcSig[idx] := sibPaLen;
+      end
+      else
+      begin
       Next;                          { '[' }
       sibPaLen := CEvalConstExpr;    { N }
       Expect(tkRBrack, ']');
@@ -11720,6 +11732,7 @@ begin
       SymPtrElemArrLen[idx] := sibPaLen;
       SetSymPointerType(idx, scalarTk, scalarRec,
                         1, Ord(scalarTk), scalarRec);
+      end;
       if CurTok.Kind = tkAssign then
       begin
         Next;
@@ -16293,7 +16306,7 @@ var node, selNode, bodyNode, seqNode, stmtNode, lastSeq: Integer;
 begin
   Next;                          { consume 'switch' }
   Expect(tkLParen, '(');
-  selNode := ParseCExpr;
+  selNode := ParseCCommaExpr;   { C: `switch (c = *p, len = f (c), c)` is an expression too (gcc 4.7.4 recog.c) }
   Expect(tkRParen, ')');
   bodyNode := AllocNode(AN_BLOCK);
   lastSeq := -1;
@@ -18508,6 +18521,7 @@ var baseTk: TTypeKind; name: AnsiString; depth, idx, recBase, fldI, fOff, fTk, f
     gStars: Integer;      { stars on THIS declarator, counted rather than skipped }
     gNameTok: Integer;    { token index of THIS declarator's name }
     gHadStar: Boolean;
+    gSibLvl: Integer;   { a pointer typedef's own levels under each sibling's stars }
     gBaseConst: Boolean;  { the declaration's base type is const (CTypeBaseConst) -- SymCConstObj }    { the first declarator's pointer came from a LITERAL star }
     gScalarTk, gFirstTk: TTypeKind;
     gScalarRec, gFirstRec, gFirstPtrDepth, gFirstElemTk, gFirstElemRec,
@@ -19067,6 +19081,13 @@ begin
     loop top from its own stars. A pointer from a TYPEDEF (no literal star) is
     the whole type and applies to every sibling. }
   gHadStar := (baseTk = tyPointer) and (CTypePtrDepth > 0);
+  { A POINTER TYPEDEF base (`live_range_t *a, *b;`, gcc 4.7.4's ira-int.h):
+    each sibling's stars sit over the typedef's own level, as the first
+    declarator's do and as ParseCLocalDeclAST's sibTdLvl has it. Without it
+    `b` was one level short, `r = b[i]` read a struct. }
+  gSibLvl := 0;
+  if gHadStar and (CTypeTdLvl >= 2) then gSibLvl := CTypeTdLvl
+  else if gHadStar and CTypeTdPtrFolded then gSibLvl := 1;
   gBaseConst := CTypeBaseConst;
   gFirstTk := baseTk; gFirstRec := recId;
   gFirstPtrDepth := CTypePtrDepth; gFirstElemTk := CTypeElemTk;
@@ -19096,12 +19117,12 @@ begin
     while CurTok.Kind = tkStar do begin Next; Inc(gStars); while CurTok.Kind = tkConst do Next; end;
     if not gFirstDecl then
     begin
-      if gStars > 0 then
+      if (gStars > 0) or (gSibLvl > 0) then
       begin
         baseTk := tyPointer; recId := gScalarRec;
-        CTypePtrDepth := gStars;
+        CTypePtrDepth := gStars + gSibLvl;
         CTypePtrBaseTk := Ord(gScalarTk); CTypePtrBaseRec := gScalarRec;
-        if gStars = 1 then CTypeElemTk := Ord(gScalarTk) else CTypeElemTk := Ord(tyPointer);
+        if gStars + gSibLvl = 1 then CTypeElemTk := Ord(gScalarTk) else CTypeElemTk := Ord(tyPointer);
         CTypeElemRec := gScalarRec;   { kept at depth >= 2 too, as the local path does }
         CTypePtrElemProcSig := -1;
       end
@@ -29001,6 +29022,34 @@ begin
         AIntToStr(Tokens[UClsBodyTok[ci]].Line) + ' defines it with a different body' + detail + ')');
 end;
 
+function CParenPlainDeclEnd(i: Integer): Integer;
+{ A member declarator in parentheses that only names: `( name [N]... )` then
+  `;` `,` `:` `[` or `=`. gcc 4.7.4's reload.h has
+  `enum machine_mode (x_regno_save_mode [N][M]);` and ira.h
+  `HARD_REG_SET (x_ira_reg_mode_hard_regset[N][M]);`. Returns the `)`'s index,
+  or -1. No `*` and no nested `(`, so a function pointer never matches.
+  bug-c-a-parenthesized-member-declarator-was-dropped }
+var j, d: Integer;
+begin
+  Result := -1;
+  if (i < 0) or (i + 2 >= TokCount) then Exit;
+  if (Tokens[i].Kind <> tkLParen) or (Tokens[i + 1].Kind <> tkIdent) then Exit;
+  j := i + 2;
+  while (j < TokCount) and (Tokens[j].Kind = tkLBrack) do
+  begin
+    d := 0;
+    repeat
+      if Tokens[j].Kind = tkLBrack then Inc(d)
+      else if Tokens[j].Kind = tkRBrack then Dec(d)
+      else if Tokens[j].Kind in [tkSemicolon, tkBegin, tkEnd] then Exit;
+      Inc(j);
+    until (d = 0) or (j >= TokCount);
+  end;
+  if (j + 1 >= TokCount) or (Tokens[j].Kind <> tkRParen) then Exit;
+  if not (Tokens[j + 1].Kind in [tkSemicolon, tkComma, tkColon, tkLBrack, tkAssign, tkEq]) then Exit;
+  Result := j;
+end;
+
 procedure ParseCStructInto(ci: Integer; isUnion: Boolean);
 { THE BODY WAS SEEN -- marked here rather than at the four call sites, because
   this is the one place a braced body is actually laid out. See UClsBodySeen in
@@ -29010,6 +29059,7 @@ var
   baseScalarTk, baseElemTk, baseElemRec, baseRecId, declTk, declElemTk, declElemRec, declRec: Integer;
   fldProcSig, fldElemProcSig, subci, subRecSz, subAl, sdepth, bfCount, bfCap, k: Integer;
   fpMemArrLen, fpMemSlots: Integer;   { `RET (*name[N])(..)` member: N, and its 8-byte slots }
+  parenDecl: Boolean;                 { `T (name[N]);` -- see CParenPlainDeclEnd }
   fTk: TTypeKind;
   isArr, firstDecl, subIsUnion, fldBaseIsEnum: Boolean;
   anonBitW, anonBitBytes: Integer;
@@ -29543,10 +29593,21 @@ begin
           if not Eat(tkComma) then Break;    { `T : 3, name : 4;` is legal }
           Continue;
         end;
+        parenDecl := False;
+        if (CurTok.Kind = tkLParen) and (CParenPlainDeclEnd(TokPos - 1) >= 0) then
+        begin
+          Next;
+          parenDecl := True;
+        end;
         if CurTok.Kind <> tkIdent then Break;
         fnOff := Tokens[TokPos-1].SOffset;
         fnLen := Tokens[TokPos-1].SLen;
         Next;
+        if parenDecl and (CurTok.Kind = tkRParen) then
+        begin
+          Next;
+          parenDecl := False;
+        end;
 
         isBitField := False; bitWidth := 0;
         { Named bit-field `T name : width`. Pack consecutive fields into the
@@ -29579,6 +29640,7 @@ begin
             Inc(fldNDims);
           end;
         end;
+        if parenDecl then Eat(tkRParen);
         { AN ARRAY-TYPEDEF MEMBER IS AN ARRAY. `mat4 m;` is `float m[4][4]` and
           `vec4 r[2];` is `float r[2][4]` -- the typedef's dims follow the
           bracket ones, as a local's do. Nothing here read them, so the member

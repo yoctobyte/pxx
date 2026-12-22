@@ -49,6 +49,15 @@ Recipe: tools/nodisx/gcc47/
   __builtin_ia32_pcmpeqb; the recipe turns it off in pxx mode, so pxx takes
   the portable search_line_acc_char). Try 5 runs with PXXGCC_FALLBACK=1 to
   list every failure at once (build.sh never calls a fallback build a PASS).
+- 2026-12-23: try 6 (gnu89, fallback on): every host file compiles, 1225 by
+  pxx and 13 by the gcc fallback; the resulting cc1 then segfaults on
+  libgcc's first probe. Of the 13, 10 were pxx front-end bugs, now fixed:
+  parenthesized member declarators were dropped (reload.h, ira.h; a wrong
+  struct layout across objects), a pointer typedef's file-scope sibling lost
+  a level (ira-int.h), a function-pointer sibling declarator was dropped
+  (i386.c), and `switch (a, b, c)` was refused (recog.c, reload.c). The other
+  3 are gmp: quad_t (now in crtl's <sys/types.h>) and obstack_vprintf (the
+  recipe tells gmp's configure it is absent, as it is in crtl).
 
 Next:
 - --enable-languages=c,c++ (g++ 4.7.4), then gcc 15 from it.
