@@ -1,0 +1,12 @@
+class P:
+    def __init__(self):
+        self.y = "a"
+        self.k = 1
+        self.n = None
+def mk(p):
+    return p
+xs = [P(), P()]
+xs[0].y = [2, 3]
+mk(xs[1]).k = 2.5
+xs[1].y, xs[0].k = 7, "q"
+print(xs[0].y, xs[1].k, xs[1].y, xs[0].k)

@@ -2,7 +2,7 @@
 track: N
 prio: 50
 type: bug
-status: backlog
+status: done
 owner: ""
 created: 2026-12-22
 found-by: pxx nilpy session
@@ -43,3 +43,16 @@ and adds a class compare per dynamic call. A cheaper shape: keep the static
 type and make the false arm a raise (pydynattr_no_method) when every class that
 declares the name is already an arm of the chain. Measure on a
 method-call-dominated program first.
+
+## Fixed 2026-12-22
+
+The resolved arm unboxes through `pyvarobj_meth`, which raises when the
+instance's class has no such method; the arm's static type is unchanged. A
+name that is also a field or reachable by `__getattr__` in some user class
+takes the run-time dispatcher instead, so `self.make = lambda n: ...` works.
+Cost on a loop of nothing but dynamic calls (9M): about 1.12 s to 1.20 s user,
+on a loaded machine. AttributeError texts name `list`, not `TPyList`.
+Test: test_nilpy_a_method_the_receiver_class_lacks_raises.
+
+## Log
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

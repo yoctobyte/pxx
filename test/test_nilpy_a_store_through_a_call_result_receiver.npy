@@ -1,0 +1,29 @@
+class P:
+    def __init__(self):
+        self.k = 1
+        self.o = None
+    def me(self):
+        return self
+def mk(p):
+    return p
+xs = [P(), P()]
+mk(xs[1]).k = 5
+print(xs[1].k)
+xs[0].me().k = 6
+print(xs[0].k)
+mk(xs[0]).me().k = 9
+print(xs[0].k)
+log = []
+def w(t, v):
+    log.append(t)
+    return v
+w("recv", xs[0]).k = w("val", 11)
+w("recv2", xs[0]).k += w("val2", 4)
+print(xs[0].k, log)
+P().k = 3
+mk(xs[1]).new = [1, 2]
+print(xs[1].new)
+if xs: mk(xs[1]).k = 1; mk(xs[1]).k *= 7
+print(xs[1].k)
+mk(xs[1]).o = lambda q: q + 1
+print(xs[1].o(4))

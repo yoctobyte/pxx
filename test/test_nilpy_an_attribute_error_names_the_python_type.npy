@@ -1,0 +1,16 @@
+def t(f):
+    try:
+        print(f())
+    except (AttributeError, TypeError) as e:
+        print(type(e).__name__, e)
+class A:
+    pass
+def g(o):
+    return o.zork
+def m(o):
+    return o.zork(1)
+def h(o):
+    return {o: 1}
+for o in [[1], (1, 2), {1}, {}, b"x", A(), None, 3, "s"]:
+    t(lambda: g(o))
+    t(lambda: m(o))

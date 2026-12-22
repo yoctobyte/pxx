@@ -1,0 +1,10 @@
+I.make1
+I.make1
+'N' object has no attribute 'make'
+'int' object has no attribute 'make'
+'str' object has no attribute 'make'
+'NoneType' object has no attribute 'make'
+'list' object has no attribute 'make'
+'dict' object has no attribute 'make'
+field1
+make1

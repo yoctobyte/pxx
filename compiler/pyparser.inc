@@ -23928,6 +23928,22 @@ begin
   ASTLeft[Result] := a0;
 end;
 
+{ May `o.nm(...)` be a call through an instance ATTRIBUTE rather than a method:
+  some user class has a field of that name, or a __getattr__? Then an arm
+  resolved to another class's METHOD needs the run-time fallback. }
+function PyNameMayBeInstanceCallable(const nm: AnsiString): Boolean;
+var c: Integer;
+begin
+  Result := False;
+  for c := 0 to UClsCount - 1 do
+    if (not UClsIsRecord[c]) and (not PyRecIsPylibOwnClass(REC_UCLASS_BASE + c)) and
+       ((FindUField(c, nm) >= 0) or (FindUMeth(c, '__getattr__') >= 0)) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
 function PyClassLevelOnlyMeth(const nm: AnsiString;
                               var outMmi: Integer): Boolean;
 var anyInst: Boolean;
@@ -25092,7 +25108,29 @@ begin
   unboxArg := AllocNode(AN_ARG);
   ASTLeft[unboxArg] := baseNode;
   unboxCall := AllocNode(AN_CALL);
-  ASTIVal[unboxCall] := FindProc('pyvarobj');
+  { pyvarobj_meth is pyvarobj that raises AttributeError when the receiver is
+    an instance whose class has no such method: this arm is the chain's last, so
+    without it that receiver ran hitCi's body. The value and the static type of
+    the arm are unchanged.
+    bug-n-a-method-the-receiver-class-lacks-segfaults-instead-of-raising }
+  ASTIVal[unboxCall] := -1;
+  if not PyRecIsPylibOwnClass(REC_UCLASS_BASE + hitCi) then
+    ASTIVal[unboxCall] := FindProc('pyvarobj_meth');
+  if ASTIVal[unboxCall] >= 0 then
+  begin
+    argNode := AllocNode(AN_ARG);
+    ASTLeft[argNode] := PyClassPtrNode(hitCi);
+    ASTRight[unboxArg] := argNode;
+    lastArg := AllocNode(AN_ARG);
+    ASTLeft[lastArg] := AllocNode(AN_STR_LIT);
+    ASTSOffset[ASTLeft[lastArg]] := StoredName(mname);
+    ASTSLen[ASTLeft[lastArg]] := Length(mname);
+    ASTTk[ASTLeft[lastArg]] := Ord(tyString);
+    ASTRight[argNode] := lastArg;
+    ASTRight[lastArg] := -1;
+  end
+  else
+    ASTIVal[unboxCall] := FindProc('pyvarobj');
   if ASTIVal[unboxCall] < 0 then Error('Nil Python: pylib (pyvarobj) not loaded');
   ASTTk[unboxCall] := Ord(tyPointer);
   ASTLeft[unboxCall] := unboxArg;
@@ -25524,7 +25562,8 @@ begin
      and (ProcPyStarIdx[mpi] < 0) and (ProcPyKwIdx[mpi] < 0)
      and (i >= 0) and (i <= 4) and (i <= High(argExprs) + 1)
      and ((i + 1 < Procs[mpi].ParamCount) or
-          ((CurrentUnitIdx >= 0) and (i + 1 = Procs[mpi].ParamCount))) then
+          (((CurrentUnitIdx >= 0) or PyNameMayBeInstanceCallable(mname)) and
+           (i + 1 = Procs[mpi].ParamCount))) then
   begin
     dynFbProc := FindProc('pydyn_meth' + PyIntLiteralText(i));
     if dynFbProc >= 0 then
@@ -38821,6 +38860,96 @@ begin
   Result := PySeqAppend(PySeqAppend(-1, asg), Result);
 end;
 
+{ Put the token at k to be the identifier nm (the caller saved the original). }
+procedure PyTokBecomeIdent(k: Integer; const nm: AnsiString);
+begin
+  Tokens[k].Kind := tkIdent;
+  Tokens[k].SOffset := StoredName(nm);
+  Tokens[k].SLen := Length(nm);
+end;
+
+{ `mk(x).k = v` / `mk(x).k += v`: an attribute store whose receiver is a CALL
+  result. The assignment routes all start from a NAME, so this statement died
+  on the operator. Bound to hidden locals and re-read as `$recv.k = $val`, which
+  the named-receiver route handles whole (properties, dunders, dynamic
+  attributes). The value is evaluated before the receiver for `=`, and the
+  receiver once, before the value, for `op=`: CPython's order in both.
+  -1 when the statement is not that shape; nothing is consumed then. }
+function PyParseCallRecvStore: Integer;
+var st, k, depth, opAt, dotAt, endAt, node: Integer; isAug: Boolean;
+    svDot: TTokenKind; svRecv, svVal, svNl: TRawToken; vNm, rNm: AnsiString;
+begin
+  Result := -1;
+  st := TokPos - 1;
+  if (CurTok.Kind <> tkIdent) or (TokPos >= TokCount) or
+     (Tokens[TokPos].Kind <> tkLParen) then Exit;
+  depth := 0;
+  k := st + 1;
+  while k < TokCount do
+  begin
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(depth)
+    else if depth = 0 then
+    begin
+      if (Tokens[k].Kind = tkDot) and (k + 1 < TokCount) and
+         (Tokens[k + 1].Kind = tkIdent) then Inc(k)
+      else Break;
+    end;
+    if depth < 0 then Exit;
+    Inc(k);
+  end;
+  if k >= TokCount then Exit;
+  opAt := k;
+  isAug := (PyAugBinTok(Tokens[k].Kind) <> tkEOF) or (Tokens[k].Kind = tkPowEq);
+  if not (isAug or (Tokens[k].Kind = tkAssign)) then Exit;
+  dotAt := k - 2;
+  if (Tokens[k - 1].Kind <> tkIdent) or (Tokens[dotAt].Kind <> tkDot) or
+     not (Tokens[dotAt - 1].Kind in [tkRParen, tkRBrack, tkIdent]) then Exit;
+  vNm := '';
+  endAt := -1;
+  if not isAug then
+  begin
+    TokPos := opAt + 1;
+    Next;
+    PyParseBoolExpr;
+    endAt := TokPos - 1;
+    if CurTok.Kind = tkAssign then        { a chain: not taken here }
+      Error('Nil Python: a chained assignment to an attribute of a call result '
+            + 'is not supported yet');
+    node := PyEvalOnce(PyBoxCallableValue(CurASTNode));
+    vNm := Syms[Integer(ASTIVal[node])].Name;
+  end;
+  { the receiver alone: the final `.` ends the expression while it parses }
+  svDot := Tokens[dotAt].Kind;
+  Tokens[dotAt].Kind := tkNewline;
+  TokPos := st;
+  Next;
+  PyParseBoolExpr;
+  Tokens[dotAt].Kind := svDot;
+  node := PyEvalOnce(CurASTNode);
+  rNm := Syms[Integer(ASTIVal[node])].Name;
+  svRecv := Tokens[dotAt - 1];
+  PyTokBecomeIdent(dotAt - 1, rNm);
+  if not isAug then
+  begin
+    svVal := Tokens[opAt + 1];
+    svNl := Tokens[opAt + 2];
+    PyTokBecomeIdent(opAt + 1, vNm);
+    Tokens[opAt + 2].Kind := tkNewline;
+  end;
+  TokPos := dotAt - 1;
+  Next;
+  Result := PyParseStatement;
+  Tokens[dotAt - 1] := svRecv;
+  if not isAug then
+  begin
+    Tokens[opAt + 1] := svVal;
+    Tokens[opAt + 2] := svNl;
+    TokPos := endAt;
+    Next;
+  end;
+end;
+
 function PyParseStatement: Integer;
 var chainN: Integer;   { targets in a chained assignment `a = b = v` }
     name: AnsiString; symIdx, lhsNode, node, ci, rhsNode, annIdx, delBase: Integer; tk: TTypeKind;
@@ -38866,6 +38995,8 @@ begin
     Exit;
   end;
   if PyUnpackTargetAhead then begin Result := PyParseUnpackAssign; Exit; end;
+  Result := PyParseCallRecvStore;
+  if Result >= 0 then Exit;
   { ...and if it is an unpacking target of a shape we do not support yet, say
     which shape. Untouched, `first, *rest = xs` reached the ordinary expression
     path and reported `undefined variable (first)` — pointing at a name that is
@@ -50212,11 +50343,22 @@ begin
             it := tItem[ti * 2];
             x := tItem[ti * 2 + 1];
             { a dotted target `r.NAME` or `r.a.NAME`, not a bare `self.NAME` }
-            if (x - it < 3) or (((x - it) mod 2) <> 1) then Continue;
-            j := it;
-            while (j < x) and (Tokens[j].Kind = tkIdent) and
-                  ((j + 1 = x) or (Tokens[j + 1].Kind = tkDot)) do j := j + 2;
-            if j <> x + 1 then Continue;
+            { ... or `xs[0].NAME`, `f(a).b[k].NAME`: any chain of names,
+              subscripts and calls that ends in an attribute.
+              bug-n-a-store-through-an-element-does-not-widen-the-field-it-lands-in }
+            if (x - it < 3) or (Tokens[it].Kind <> tkIdent) or
+               (Tokens[x - 1].Kind <> tkIdent) or (Tokens[x - 2].Kind <> tkDot) then Continue;
+            depth := 0;
+            j := it + 1;
+            while j < x do
+            begin
+              if Tokens[j].Kind in [tkLParen, tkLBrack] then Inc(depth)
+              else if Tokens[j].Kind in [tkRParen, tkRBrack] then Dec(depth)
+              else if (depth = 0) and (Tokens[j].Kind = tkDot) then Inc(j)
+              else if depth = 0 then Break;
+              Inc(j);
+            end;
+            if j <> x then Continue;
             if (x - it = 3) and (GetTokenStr(it) = 'self') then Continue;
             if nT = 1 then begin ri := rLo; j := rHi; end
             else begin ri := rItem[ti * 2]; j := rItem[ti * 2 + 1]; end;

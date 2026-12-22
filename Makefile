@@ -2481,6 +2481,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_dictaug26 | diff -u test/test_nilpy_a_dict_or_counter_updates_in_place.expected -
 	./$(COMPILER) test/test_nilpy_a_store_to_a_getter_only_property_raises.npy $(TESTTMP)/test_nilpy_getteronly26
 	$(TESTTMP)/test_nilpy_getteronly26 | diff -u test/test_nilpy_a_store_to_a_getter_only_property_raises.expected -
+	./$(COMPILER) test/test_nilpy_a_method_the_receiver_class_lacks_raises.npy $(TESTTMP)/test_nilpy_methlack26
+	$(TESTTMP)/test_nilpy_methlack26 | diff -u test/test_nilpy_a_method_the_receiver_class_lacks_raises.expected -
+	./$(COMPILER) test/test_nilpy_a_store_through_a_call_result_receiver.npy $(TESTTMP)/test_nilpy_callrecvst26
+	$(TESTTMP)/test_nilpy_callrecvst26 | diff -u test/test_nilpy_a_store_through_a_call_result_receiver.expected -
+	./$(COMPILER) test/test_nilpy_an_element_store_widens_the_field.npy $(TESTTMP)/test_nilpy_elemwiden26
+	$(TESTTMP)/test_nilpy_elemwiden26 | diff -u test/test_nilpy_an_element_store_widens_the_field.expected -
+	./$(COMPILER) test/test_nilpy_an_attribute_error_names_the_python_type.npy $(TESTTMP)/test_nilpy_aetype26
+	$(TESTTMP)/test_nilpy_aetype26 | diff -u test/test_nilpy_an_attribute_error_names_the_python_type.expected -
 	./$(COMPILER) test/test_nilpy_name_of_a_builtin_type_held_as_a_value.npy $(TESTTMP)/test_nilpy_btypename26
 	$(TESTTMP)/test_nilpy_btypename26 | diff -u test/test_nilpy_name_of_a_builtin_type_held_as_a_value.expected -
 	# argparse: one process per case, since an argparse error or --help EXITS

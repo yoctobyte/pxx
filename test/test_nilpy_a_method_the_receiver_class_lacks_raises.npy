@@ -1,0 +1,22 @@
+class I:
+    def make(self, n):
+        return "I.make" + str(n)
+class I2(I):
+    pass
+class N:
+    pass
+class F:
+    def __init__(self):
+        self.make = lambda n: "field" + str(n)
+class G:
+    def __getattr__(self, nm):
+        return lambda n: nm + str(n)
+def t(x):
+    try:
+        return x.make(1)
+    except AttributeError as e:
+        return str(e)
+for o in [I(), I2(), N(), 5, "s", None, [1], {}]:
+    print(t(o))
+for o in [F(), G()]:
+    print(t(o))

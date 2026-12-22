@@ -1817,6 +1817,9 @@ procedure pyvar_set_qword(dst: Pointer; q: Int64);
   this variant hold class cls or a subclass of it?" }
 procedure pyclsmeth_bind(cls: Pointer; const name: AnsiString; const m: Variant);
 function pyclsref_isa(const v: Variant; cls: Pointer): Boolean;
+{ v's object for a method call resolved to class cls; AttributeError when its own
+  class has no method `name` (PyParseVariantMethod). }
+function pyvarobj_meth(const v: Variant; cls: Pointer; const name: AnsiString): Pointer;
 procedure pysys_exit; overload;
 procedure pysys_exit(const code: Variant); overload;
 { sys.setswitchinterval / sys.getswitchinterval — the interpreter's thread switch
@@ -3370,6 +3373,8 @@ function pystr_del_slice(const s: AnsiString; lo, hi: Integer): Variant;
 { `type(x).__name__` for any value — see the body for why the frontend cannot
   answer this from RTTI alone (tuple and list share one class). }
 function pytype_name_v(const v: Variant): AnsiString;
+{ the same name for a bare instance: 'list', not 'TPyList' }
+function PyObjTypeName(obj: Pointer): AnsiString;
 { hasattr's answer for a list/tuple/set/frozenset, which are all TPyList: see
   the bodies. `prior` is what the class-identity predicates answered. }
 function pyseq_hasattr_p(o: Pointer; const name: AnsiString; prior: Boolean): Boolean;
@@ -5366,7 +5371,7 @@ begin
     bug-n-a-store-to-a-getter-only-property-masks-the-getter-from-then-on }
   if PyPropReadOnly(obj, name) then
     raise AttributeError.Create('property ''' + name + ''' of '''
-      + TObject(obj).ClassName + ''' object has no setter');
+      + PyObjTypeName(obj) + ''' object has no setter');
   if PyDynAttrStore = nil then PyDynAttrStore := TPyDict.Create;
   PyDynAttrNameSeen[PyDynAttrNameSlot(name)] := 1;   { BEFORE the store: see PyDynAttrNameSeen }
   PyDynAttrStore.store(PyDynAttrKey(obj, name), val);
@@ -6072,6 +6077,30 @@ begin
   PyClsMethStore.store(PyDynAttrKey(cls, name), m);
 end;
 
+{ The part of pyvarobj_meth for a receiver not descended from the resolved
+  class, out of line: its managed temporaries would give every dynamic method
+  call a cleanup frame. }
+procedure PyVarObjMethCheck(const v: Variant; obj: Pointer; const name: AnsiString);
+begin
+  if PyFindMethByName(PClassRTTI(GetInstanceRTTI(obj)), name) <> nil then Exit;
+  if pyseq_hasattr_v(v, name, pydynattr_hasattr(obj, name)) then Exit;
+  pydynattr_no_method(v, name);
+end;
+
+function pyvarobj_meth(const v: Variant; cls: Pointer; const name: AnsiString): Pointer;
+var curr: PClassRTTI;
+begin
+  Result := pyvarobj(v);
+  if (Result = nil) or (PPyVarRec(@v)^.VType <> 7) then Exit;
+  curr := PClassRTTI(GetInstanceRTTI(Result));
+  while curr <> nil do
+  begin
+    if Pointer(curr) = cls then Exit;     { cls or a descendant: it has the method }
+    curr := PClassRTTI(curr^.ParentRTTI);
+  end;
+  PyVarObjMethCheck(v, Result, name);
+end;
+
 function pyclsref_isa(const v: Variant; cls: Pointer): Boolean;
 var curr: PClassRTTI;
 begin
@@ -6117,7 +6146,7 @@ begin
     { __getattr__ answers here too — a class-attribute read is an attribute
       read. bug-nilpy-getattr-dunder-not-supported }
     if PyUserObjGetattr(TObject(obj), name, Result) then Exit;
-    raise AttributeError.Create('''' + TObject(obj).ClassName +
+    raise AttributeError.Create('''' + PyObjTypeName(obj) +
       ''' object has no attribute ''' + name + '''');
   end;
   Result := PyBoxByKind(a, k, found);
@@ -6211,7 +6240,7 @@ begin
       Result := gaRes;
       Exit;
     end;
-    raise AttributeError.Create('''' + TObject(obj).ClassName +
+    raise AttributeError.Create('''' + PyObjTypeName(obj) +
       ''' object has no attribute ''' + name + '''');
   end;
 end;
@@ -6403,7 +6432,7 @@ begin
       Result := gaRes;
       Exit;
     end;
-    if obj = nil then cn := 'NoneType' else cn := TObject(obj).ClassName;
+    if obj = nil then cn := 'NoneType' else cn := PyObjTypeName(obj);
   end
   else
     cn := PyVarTypeNameOf(v);
@@ -6535,6 +6564,14 @@ end;
 
   A user NilPy class still falls through to ClassName, which is already its
   Python name (bug-nilpy-type-name-reports-the-internal-pascal-class). }
+function PyObjTypeName(obj: Pointer): AnsiString;
+var r: TPyVarRec;
+begin
+  r.VType := 7;
+  r.Payload := NativeInt(obj);
+  Result := pytype_name_v(PVariant(@r)^);
+end;
+
 function pytype_name_v(const v: Variant): AnsiString;
 var obj: Pointer; tg: Int64; o: TObject;
 begin
@@ -6765,7 +6802,7 @@ begin
   if tg = 7 then
   begin
     obj := pyvarobj(v);
-    if obj = nil then cn := 'NoneType' else cn := TObject(obj).ClassName;
+    if obj = nil then cn := 'NoneType' else cn := pytype_name_v(v);
   end
   else if tg = 11 then
     raise AttributeError.Create('type object ''' + PyClsRefName(v)
@@ -8969,7 +9006,7 @@ end;
   frame (a setjmp per dict lookup). }
 procedure PyRaiseUnhashable(o: TObject);
 begin
-  raise TypeError.Create('unhashable type: ''' + o.ClassName + '''');
+  raise TypeError.Create('unhashable type: ''' + PyObjTypeName(Pointer(o)) + '''');
 end;
 
 function PyVarHashKey(p: PPyVarRec): NativeUInt;
@@ -19077,7 +19114,7 @@ begin
     idxv := pyvar_of_int(it.FPos);
     try
       if not PyUserArithCallMeth(it.FObj, PMethInfo(it.FSeqGet), idxv, pv) then
-        raise TypeError.Create('cannot iterate ''' + TObject(it.FObj).ClassName +
+        raise TypeError.Create('cannot iterate ''' + PyObjTypeName(Pointer(it.FObj)) +
               ''' by index: its __getitem__ could not be called');
     except
       on E: IndexError do begin it.FEnd := True; Exit; end;
@@ -19967,7 +20004,7 @@ begin
       Exit;
     end;
     raise TypeError.Create('iter() returned non-iterator of type ''' +
-                           TObject(ito).ClassName + '''');
+                           PyObjTypeName(Pointer(ito)) + '''');
   end;
   Result.FObj := ito;
   PXXObjRetain(Pointer(ito));
