@@ -740,6 +740,37 @@ begin
     Result := (CtTSub[t] >= 0) and (CtTKind[CtTSub[t]] = ctkSpecial) or CxsResolvableArg(CtTSub[t]);
 end;
 
+{ value argument a, `Q::m` with Q a type that resolves to a class whose m
+  is a type: that type, as a type argument; -1 otherwise. The parser could
+  not tell: Q was dependent while parsing, a decltype it could not
+  resolve yet (`using S = decltype (s); is_same<S::char_type, wchar_t>`,
+  s a lambda's result; fmt's FMT_STRING local class read through
+  format_string_char<S>, xchar-test) }
+function CxsQualTypeArg(a: Integer): Integer;
+var e, q, cls, m: Integer;
+begin
+  Result := -1;
+  if (a < 0) or (CtAKind[a] <> 2) or (CtADecl[a] >= 0) or (CtANode[a] < 0) then Exit;
+  e := CtANode[a];
+  if (CtNKind[e] <> cnkName) or (CtNQual[e] <> -2) or (CtNType2[e] < 0) or (CtNTArgs[e] >= 0) then Exit;
+  q := CxsResolveT(CtNType2[e]);
+  { a decltype the parser could not type (a lambda's call, its return
+    type deduced from the body): typed here, in the scope it is used in }
+  if (q >= 0) and (CtTKind[CtUnqual(q)] = ctkDecltype) and (CtTN[CtUnqual(q)] >= 0) and Assigned(CxtDecltypeOf) then
+  begin
+    cls := CxtDecltypeOf(CtTN[CtUnqual(q)], CxsScope);
+    if cls >= 0 then q := CtNonRef(cls);
+  end;
+  if (q < 0) or CxtDependent(q) then Exit;
+  cls := CxtClassOf(CtUnqual(q));
+  if cls < 0 then Exit;
+  m := CxtMemberDecl(cls, CtNStr[e]);
+  if (m < 0) or not CpDeclIsType(m) then Exit;
+  q := CxsResolveT(CtTyDependent(CtUnqual(q), CtNStr[e], -1));
+  if (q < 0) or CxtDependent(q) or (CtTKind[CtUnqual(q)] = ctkDependent) then Exit;
+  Result := CtArg(1, q, -1, -1, 0);
+end;
+
 function CxsResolveArgTypes(l: Integer): Integer;
 var i, c, r: Integer;
 begin
@@ -748,6 +779,17 @@ begin
   for i := 0 to CtListLen(l) - 1 do
   begin
     c := CtListAt(l, i);
+    r := CxsQualTypeArg(c);
+    if r >= 0 then
+    begin
+      if Result = l then
+      begin
+        Result := CtList(CtListLen(l));
+        for c := 0 to CtListLen(l) - 1 do CtListSet(Result, c, CtListAt(l, c));
+      end;
+      CtListSet(Result, i, r);
+      Continue;
+    end;
     if (CtAKind[c] = 1) and CxsResolvableArg(CtAType[c]) then
     begin
       r := CxsResolveT(CtAType[c]);
@@ -907,6 +949,18 @@ begin
         for i := 0 to CtListLen(l) - 1 do
         begin
           c := CtListAt(l, i);
+          { a value argument that names a type (CxsQualTypeArg) }
+          pe := CxsQualTypeArg(c);
+          if pe >= 0 then
+          begin
+            if nl = l then
+            begin
+              nl := CtList(CtListLen(l));
+              for nlI := 0 to CtListLen(l) - 1 do CtListSet(nl, nlI, CtListAt(l, nlI));
+            end;
+            CtListSet(nl, i, pe);
+            Continue;
+          end;
           { also decltype(e) of a local: `W<decltype(f)>::value` (the
             std::function probe, through a lambda's type) }
           if (CtAKind[c] = 1) and CxsResolvableArg(CtAType[c]) and
