@@ -17,7 +17,8 @@ PXX is a small native compiler with a direct frontend-to-ELF pipeline.
   xtensa; `--shared` writes a `.so` on x86-64 only. See
   [Targets](../targets/index.md#what-each-target-supports).
 - Zero-dependency binaries by default: no libc, no `DT_NEEDED`, only Linux
-  kernel syscalls at runtime — for every frontend, not just C. Linking a system
+  kernel syscalls at runtime — for every frontend, not just C (the
+  experimental C++ one, which links libstdc++, is the exception). Linking a system
   shared library is opt-in and the only thing that adds a dependency; the
   alternative is compiling that library's source in, which keeps the binary
   self-contained.
@@ -66,6 +67,8 @@ PXX is a small native compiler with a direct frontend-to-ELF pipeline.
   [Nil Python](../targets/nil-python.md), a statically-typed Python-shaped
   dialect. Both are mainline, gated frontends, not experiments — see
   [compatibility status](../reference/status.md).
+- An experimental [C++17 frontend](../targets/cpp.md), x86-64 only, which
+  compiles gcc 15.2, CMake and Ninja.
 
 ## Libraries and tools
 

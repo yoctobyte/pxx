@@ -42,7 +42,8 @@ CPython. Download: **[v0.1.0-beta.1 "Blaise"](https://github.com/yoctobyte/pxx/r
 - **Three languages, one backend:** Pascal (the Free Pascal dialect, solid),
   C (solid: SQLite, Lua, QuickJS, zlib, the Tiny C Compiler and BusyBox
   compile unmodified and match GCC's build), and Nil Python (ordinary Python
-  compiled ahead of time; best effort).
+  compiled ahead of time; best effort). C++17 is experimental, and already
+  [compiles gcc 15.2](docs/targets/cpp.md).
 - **Targets:** x86-64, i386, aarch64, arm32, riscv32 and wasm32, plus native
   firmware for the ESP32-S3 and ESP32-C3. On real C3 and S3 boards every
   example passed, Python calling Pascal ran on the C3, and 300 HTTP fetches

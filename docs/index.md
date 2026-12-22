@@ -42,10 +42,12 @@ documentation first.
   wasm32 cross targets, and ESP32 (xtensa / riscv32).
 - **Multiple frontends.** Pascal is primary, but the same backend also compiles
   C, a Python-like dialect (Nil Python), and its own assembly-source frontend —
-  see [Targets](./targets/).
+  see [Targets](./targets/). [C++17](./targets/cpp.md) is experimental, and
+  already compiles gcc 15.2.
 - **Zero-dependency output by default.** Programs link no libc and carry no
   `DT_NEEDED` entries — a static ELF whose only runtime dependency is the Linux
-  kernel. That holds for every frontend, with no flag to remember.
+  kernel. That holds for every frontend except the experimental C++ one, which
+  links libstdc++, with no flag to remember.
 - **Imports cross language lines without wrappers.** One backend, one symbol
   table, one import resolver: Nil Python can call SQLite straight from the
   system's C header, Pascal can `uses` a plain `.h`, and no FFI declarations,

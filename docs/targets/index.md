@@ -166,6 +166,7 @@ writer; it is the ESP-IDF route.
 - [Cross-compilation](./cross-compilation.md)
 - [Cross languages](./cross-languages.md)
 - [C Frontend](./c-frontend.md)
+- [C++ Frontend](./cpp.md) (experimental)
 - [Nil Python](./nil-python.md)
 - [Other frontends](./other-frontends.md)
 

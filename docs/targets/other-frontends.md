@@ -17,11 +17,15 @@ because a name in that list is **not** a support claim, and the difference
 between the two kinds is worth stating plainly rather than leaving a reader to
 infer it from silence.
 
+C++ is not in the list, because it is lowered to C and compiled by the C
+frontend. It is experimental and has [its own page](./cpp.md).
+
 ## The short version
 
 | Frontend | What it is | Build on it? |
 | --- | --- | --- |
 | Pascal, C, Nil Python | Full frontends, documented, gated by their own test suites | Yes |
+| **C++** | Experimental, but compiles gcc 15.2; x86-64 only. [Details](./cpp.md) | To try it, yes |
 | **BASIC** | A real frontend with its own dialect and regression tests | Yes, within its surface |
 | Rust, Zig | Experimental, deliberately parked at a proof-of-concept | No |
 | Ada, Fortran, Algol, Erlang, LOLCODE, Whitespace | **Skeleton probes** — one test each | No |
@@ -79,5 +83,6 @@ ambition, not current support.
 ## Next
 
 - [C Frontend](./c-frontend.md)
+- [C++ Frontend](./cpp.md)
 - [Nil Python](./nil-python.md)
 - [Cross languages](./cross-languages.md)

@@ -121,8 +121,8 @@ wrong value changed along the way, report the one you started with, or both.
   [Where it differs on purpose](../targets/nil-python.md#where-it-differs-on-purpose)).
   These are the reports that matter most.
 - **A program that relies on exact CPython, GCC or Free Pascal behaviour** that
-  PXX documents as different, such as the size of C `long double` or Nil
-  Python's `-> int` wrapping at 64 bits: not a bug. Say so if the
+  PXX documents as different, such as Nil Python's `-> int` wrapping at 64
+  bits: not a bug. Say so if the
   documentation did not make it clear.
 
 ## Next

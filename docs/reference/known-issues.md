@@ -21,7 +21,7 @@ details, the measurements and the workarounds.
 **Silently wrong: compiles, and gives a wrong answer with no message**
 
 - Pascal: `SetLength` past a `ShortString` or `string[N]`'s capacity, then filling it, writes over neighbouring variables and can crash (v441 to v451; fixed after v451): [row](#pascal-setlength-past-a-short-strings-capacity-overruns-it)
-- C `long double` is 8 bytes, not GCC's 16: [row](#c-long-double-is-8-bytes)
+- C `long double` is 8 bytes, not GCC's 16 (up to v455; fixed in v456): [row](#c-long-double-is-8-bytes)
 - riscv32 and Xtensa (the ESP32 CPUs) flush subnormal doubles to zero (up to v455; fixed after v455): [row](#riscv32-and-xtensa-arithmetic-flushes-subnormal-doubles-to-zero)
 - Nil Python: arithmetic on `None`, or a string minus a large integer, gives a number instead of `TypeError`: [Nil Python](#nil-python)
 - Nil Python: `hex`, `oct` and `bin` of a `**` result past 64 bits: [Nil Python](#nil-python)
@@ -117,16 +117,14 @@ count gives 0 where FPC gives the count's low byte (251 for -5).
 
 ### C: `long double` is 8 bytes
 
-GCC's `long double` is 16 bytes on x86-64; PXX's is 8, the same as `double`. A
-single program is consistent with itself, but a struct that contains one has a
-different size from GCC's: `struct { char c; long double y; }` is 16 bytes here
-and 32 under GCC. That matters as soon as such a struct crosses into
-GCC-compiled code or into a file format. (Measured with v425, and again on
-2026-09-28 with v450 (`c19cc2d531e4`) and the compiler built at `fce510f98d`:
-8 and 16 bytes, against GCC's 16 and 32.)
+**Fixed in v456 on x86-64, i386, aarch64 and riscv32**, where `sizeof (long double)` is now 16,
+12, 16 and 16 (measured 2026-12-22). On x86-64 `struct { char c; long double y; }`
+is 32 bytes, as with GCC. On arm32 it is 8 bytes, which is
+that platform's own ABI. Up to v455 it was 8 bytes everywhere, the same as
+`double`, so such a struct had a different size from GCC's.
 
-**Workaround:** use `double`, not `long double`, in a struct that GCC-compiled
-code or a file format shares.
+**Workaround, up to v455:** use `double`, not `long double`, in a struct that
+GCC-compiled code or a file format shares.
 
 ### riscv32 and Xtensa: arithmetic flushes subnormal doubles to zero
 

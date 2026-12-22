@@ -75,6 +75,14 @@ The C frontend compiles standard C directly to native ELF in a single pass (see
 - A number of candidate corpora (graphics, networking, and game libraries) are
   staged for bring-up but not yet claimed.
 
+## C++ frontend (experimental)
+
+C++17, x86-64 only, using the system's libstdc++ (see
+[C++ Frontend](../targets/cpp.md), which has the details and the gaps). It
+compiles gcc 15.2, and the resulting compiler's assembly output is identical
+to a g++-built one's on 448 test programs at six `-O` levels. CMake, Ninja and
+LevelDB build and work; LLVM's support libraries and nlohmann/json mostly do.
+
 ## Pascal frontend
 
 PXX is an Object Pascal **dialect** of its own. It follows FPC's behaviour for
