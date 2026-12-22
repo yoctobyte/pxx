@@ -51,7 +51,7 @@ if [ "$MODE" = pxx ]; then
   gcc -std=gnu89 -dM -E - </dev/null | sed 's/^#define \([A-Za-z0-9_]*\).*/#undef \1\n&/' > "$WORK/predefh.h"
   printf '#!/bin/sh\nexec python3 -I %s "$@"\n' "$HERE/pxxcc.py" > "$WORK/pxx-cc"
   chmod +x "$WORK/pxx-cc"
-  export PXXGCC_PREDEF="$WORK/predefh.h" CC_REAL="gcc $GFLAGS"
+  export PXXGCC_PREDEF="$WORK/predefh.h" CC_REAL="gcc $GFLAGS" PXXGCC_STD=gnu89
   CCX="$WORK/pxx-cc"
 else
   CCX="gcc $GFLAGS"

@@ -17,7 +17,7 @@ Only -I/-D/-U/-include and -fno-exceptions/-fno-rtti have a meaning here.
 Env: PXX, PXX_HOME, PXXGCC_PREDEF (gcc's C predefines, each #undef'd first),
 PXXGCC_GLIBC=1 (C against glibc's headers, not pxx's own C library: gcc 15's
 programs pass a FILE from libiberty's C to C++, which has glibc's),
-CC_REAL, CXX_REAL, PXXGCC_LOG (a directory: ok.txt, fail.txt),
+PXXGCC_STD (a C -std= for pxx, e.g. gnu89), CC_REAL, CXX_REAL, PXXGCC_LOG (a directory: ok.txt, fail.txt),
 PXXGCC_MEM_GB (address space per compile, default 10), PXXGCC_TIMEOUT (s),
 PXXGCC_TRACE (print each pxx command).
 """
@@ -84,6 +84,11 @@ if cxx:
 else:
     args = [a for a in args if a not in ('-fno-exceptions', '-fno-rtti')]
     cmd += ['--emit-obj', '--threadsafe']
+    # the C dialect the host build means, e.g. gnu89 for gcc 4.7.4: its
+    # predefines say __GNUC_GNU_INLINE__, and gmp.h's `extern __inline__`
+    # must then give no external definition (pxx's -std=gnu89 does that)
+    if os.environ.get('PXXGCC_STD'):
+        cmd += ['-std=' + os.environ['PXXGCC_STD']]
     if os.environ.get('PXXGCC_GLIBC') == '1':
         # pxx's own predefines, no __GNUC__ 15: glibc would then use _Float32
         # and friends, which pxx's C does not have
