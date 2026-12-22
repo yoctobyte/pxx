@@ -54,6 +54,8 @@ var
   CxgInitPart: array of AnsiString;
   CxgInitN: Integer;
   CxgSdtorN: Integer = 0;           { CxgStaticDtor's thunks (cxsdtorN) }
+  CxgTlsNow: Boolean = False;       { emitting a thread_local: CxgStaticDtor registers per thread }
+  CxgTlsHelp: Boolean = False;      { cxtl_atexit and its anchor are emitted }
   CxgExitUsed: Boolean = False;     { CxgSym renamed exit to cx_pxx_exit }
   CxgSret: Boolean = False;          { the function returns through cxret }
   CxgNrvo: Integer = -1;             { the local that IS *cxret (NRVO) }
@@ -150,6 +152,8 @@ procedure CxgStmtInner(n: Integer); forward;
 function CxgFnName(d: Integer; const variant: AnsiString): AnsiString; forward;
 procedure CxgNeedProto(d: Integer; const variant: AnsiString); forward;
 function CxgIsCConst(n: Integer): Boolean; forward;
+function CxgTlsLazy(d: Integer): Boolean; forward;
+procedure CxgAddInit(key: Integer; const part: AnsiString); forward;
 function CxgVttSig(const sig: AnsiString): AnsiString; forward;
 function CxgTakesVtt(d: Integer; const v: AnsiString): Boolean; forward;
 function CxgDefaultInit(cls: Integer; const addr: AnsiString): AnsiString; forward;
@@ -304,7 +308,12 @@ begin
   if (CtDKind[d] = cdkParam) or (((sk = cskBlock) or (sk = cskFunc)) and ((CtDFlags[d] and cdfExtern) = 0)) then
     Result := CxgLocalName(d)
   else
+  begin
     Result := CxgSym(d, '');
+    { a dynamically initialized namespace-scope thread_local is reached
+      through its per-thread wrapper (CxgGlobal) }
+    if CxgTlsLazy(d) then Result := '(*cxtlw_' + Result + '())';
+  end;
 end;
 
 { ---------------------------------------------------------------- types }
@@ -3095,7 +3104,11 @@ begin
     q := p;
     while (q <= Length(tail)) and (tail[q] <> #10) do Inc(q);
     ln := Copy(tail, p, q - p);
-    if atStart and (ln <> '') and (ln[1] <> '#') then
+    { the destructor thunks and the per-thread atexit helper are functions
+      and plain statics, not thread-locals }
+    if atStart and (ln <> '') and (ln[1] <> '#') and (Copy(ln, 1, 19) <> 'static void cxsdtor') and
+       (Copy(ln, 1, 16) <> 'int __pxx_atexit') and (Copy(ln, 1, 17) <> 'int __cxa_thread_') and
+       (Pos('cxtl_', ln) = 0) then
     begin
       if (Copy(ln, 1, 7) = 'extern ') or (Copy(ln, 1, 7) = 'static ') then
         ln := Copy(ln, 1, 7) + '__thread ' + Copy(ln, 8, MaxInt)
@@ -3289,7 +3302,9 @@ procedure CxgVarDecl(n: Integer);
 var from: Integer;
 begin
   from := Length(CxgGlobals);
+  CxgTlsNow := (CtNDecl[n] >= 0) and ((CtDFlags[CtNDecl[n]] and cdfThreadLocal) <> 0);
   CxgVarDeclBody(n);
+  CxgTlsNow := False;
   if (CtNDecl[n] >= 0) and ((CtDFlags[CtNDecl[n]] and cdfThreadLocal) <> 0) then CxgTlsMark(from);
 end;
 
@@ -5672,6 +5687,25 @@ begin
   end;
   AppendString(CxgGlobals, 'static void ' + nm + '(void) { ' + call + '; }' + #10);
   Result := '__pxx_atexit(' + nm + ');';
+  { a thread_local is destroyed when ITS thread exits ([basic.start.term]/1):
+    glibc's __cxa_thread_atexit_impl list, run by the thread's own exit.
+    The main thread's goes in pxx's table, which its exit path does run;
+    cxtl_main is set first thing by the init function, so a thread with
+    another anchor address is not main. }
+  if CxgTlsNow then
+  begin
+    if not CxgTlsHelp then
+    begin
+      CxgTlsHelp := True;
+      AppendString(CxgGlobals, 'static __thread char cxtl_anchor;' + #10 +
+        'static char *cxtl_main;' + #10 +
+        'int __cxa_thread_atexit_impl(void (*)(void *), void *, void *);' + #10 +
+        'static void cxtl_atexit(void (*f)(void)) { if (!cxtl_main || &cxtl_anchor == cxtl_main) ' +
+        '__pxx_atexit(f); else __cxa_thread_atexit_impl((void (*)(void *))f, 0, &cxtl_main); }' + #10);
+      CxgAddInit(-1, '  cxtl_main = &cxtl_anchor;' + #10);
+    end;
+    Result := 'cxtl_atexit(' + nm + ');';
+  end;
 end;
 
 { a global's dynamic initialization, keyed by where it is in the source:
@@ -5927,12 +5961,57 @@ begin
   if ini <> '' then CxgAddInit(CtDTok[d], '  ' + ini + #10);
 end;
 
+{ a namespace-scope thread_local that needs dynamic initialization is
+  built for EVERY thread, on its first use there ([basic.stc.thread],
+  [basic.start.dynamic]/7, what g++'s _ZTW wrapper does): its init parts go
+  in a wrapper behind a per-thread guard, and every use names
+  `(*cxtlw_X())` (CxgVarName). They ran once, at startup, for the main
+  thread only: a std::thread saw a zeroed std::string.
+  feature-cxx17-thread-local-dynamic-init-per-thread }
+function CxgTlsLazy(d: Integer): Boolean;
+var t, u, ec: Integer; cnt: Int64;
+begin
+  Result := False;
+  if (d < 0) or (CtDKind[d] <> cdkVar) or ((CtDFlags[d] and cdfThreadLocal) = 0) then Exit;
+  if (CtDFlags[d] and cdfExtern) <> 0 then Exit;
+  if (CtDScope[d] < 0) or (CtSKind[CtDScope[d]] <> cskNamespace) then Exit;
+  t := CtDType[d];
+  if (t < 0) or CtIsRef(t) then Exit;
+  u := CtUnqual(t);
+  if CxsIsClassT(u) and (CxgNeedsCtor(CtTDecl[u], 0) or CxgNeedsDtor(CtTDecl[u], 0)) then
+  begin Result := True; Exit; end;
+  ec := CxgArrElemCls(t, cnt);
+  if (ec >= 0) and (CxgNeedsCtor(ec, 0) or CxgNeedsDtor(ec, 0)) then begin Result := True; Exit; end;
+  Result := (CtDBody[d] >= 0) and not CxgIsCConst(CtDBody[d]);
+end;
+
 procedure CxgGlobal(d: Integer);
-var from: Integer;
+var from, n0, k, j: Integer; tl: Boolean; body, nm: AnsiString;
 begin
   from := Length(CxgGlobals);
+  n0 := CxgInitN;
+  tl := (CtDFlags[d] and cdfThreadLocal) <> 0;
+  CxgTlsNow := tl;
   CxgGlobalDecl(d);
-  if (CtDFlags[d] and cdfThreadLocal) <> 0 then CxgTlsMark(from);
+  CxgTlsNow := False;
+  if tl then CxgTlsMark(from);
+  if tl and CxgTlsLazy(d) then
+  begin
+    body := '';
+    j := n0;
+    for k := n0 to CxgInitN - 1 do
+      if CxgInitKey[k] = -1 then
+      begin
+        CxgInitKey[j] := CxgInitKey[k]; CxgInitPart[j] := CxgInitPart[k]; Inc(j);
+      end
+      else body := body + CxgInitPart[k];
+    CxgInitN := j;
+    nm := CxgSym(d, '');
+    AppendString(CxgGlobals, 'static __thread char cxtlg_' + nm + ';' + #10 +
+      'static ' + CxgDeclarator(CtDType[d], '(*cxtlw_' + nm + '(void))') + #10 +
+      '{' + #10 + '  if (!cxtlg_' + nm + ')' + #10 + '  {' + #10 + '  cxtlg_' + nm + ' = 1;' + #10 +
+      body + '  }' + #10 + '  return &' + nm + ';' + #10 + '}' + #10);
+  end;
 end;
 
 { C source for the analysed program }
@@ -5944,6 +6023,7 @@ begin
   CxgInits := '';
   CxgInitN := 0;
   CxgSdtorN := 0;
+  CxgTlsHelp := False;
   CxgExitUsed := False;
   CxgProtoN := 0;
   CxgTiSeen := '';
