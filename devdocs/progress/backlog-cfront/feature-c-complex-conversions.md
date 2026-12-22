@@ -1,0 +1,20 @@
+---
+title: "C: a cast to a _Complex type (complex conversion) is refused"
+status: open
+area: cfront
+created: 2026-12-22
+summary: "pxx models _Complex as layout only (feature-c-complex-types-as-layout, done). fmt's std-test, compiled --cxx17, now reaches the C stage and stops: `C: a cast to a _Complex type: complex conversion is not supported`. libstdc++'s std::complex<double> holds a `__complex__ double` and converts into it."
+---
+
+Found 2026-12-22 while fixing fmt std-test's `visit` (5bf343cae8). The
+C++ part of std-test now gets through; the emitted C fails at a cast to
+`_Complex double` (the line number in the generated C was 5957).
+
+Repro: compile fmt/test/std-test.cc --cxx17 (fmt corpus under
+/data/tmp/testtmp/dupwt/repos/fmt, flags as /data/tmp/nj-red/fmtc/census7.py),
+or a C file with `double _Complex z = (double _Complex) 1.0;`.
+
+Needs: real -> complex conversion (imaginary 0), complex -> complex between
+float/double/long double, and probably __real__/__imag__ and arithmetic
+next. Not taken yet; written down per the owner's 12-22 "less testing,
+ticket it" rule.
