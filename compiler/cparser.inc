@@ -6686,6 +6686,54 @@ begin
   TokPos := savedPos; Next;        { rewind to '(' }
 end;
 
+{ Peek, just after a unary `&`: is its operand a cast, `&(T) x` or
+  `&((T) x)`? A cast's value is not an lvalue (C11 6.5.4p5 footnote), so
+  gcc says "lvalue required as unary '&' operand". pxx took the address of
+  a narrowing cast's hidden temporary: Rainyday's put_user ((int32_t)
+  t->vnet_sz, arg), a copy_to_user (va, &(x), sizeof (x)), compiled and
+  failed at run time with EFAULT. Not a compound literal `(T){...}` (an
+  lvalue), and not a parenthesised cast a postfix operator follows,
+  `&((T *) p)->f` or `&((T *) p)[i]`. Every enclosing paren's closer is
+  checked for a postfix operator. }
+function CAmpOfCastAhead: Boolean;
+var savedPos, opens, depth: Integer;
+begin
+  Result := False;
+  savedPos := TokPos - 1;
+  opens := 0;
+  while (CurTok.Kind = tkLParen) and not CIsCastAhead do begin Inc(opens); Next; end;
+  if (CurTok.Kind = tkLParen) and CIsCastAhead then
+  begin
+    { past the cast's own type name }
+    depth := 0;
+    repeat
+      if CurTok.Kind = tkLParen then Inc(depth)
+      else if CurTok.Kind = tkRParen then Dec(depth);
+      Next;
+    until (depth = 0) or (CurTok.Kind = tkEOF);
+    if (CurTok.Kind <> tkBegin) and (CurTok.Kind <> tkEOF) then
+    begin
+      Result := True;
+      depth := 0;
+      while (opens > 0) and (CurTok.Kind <> tkEOF) do
+      begin
+        if (CurTok.Kind = tkLParen) or (CurTok.Kind = tkLBrack) or (CurTok.Kind = tkBegin) then Inc(depth)
+        else if (CurTok.Kind = tkRParen) or (CurTok.Kind = tkRBrack) or (CurTok.Kind = tkEnd) then Dec(depth);
+        Next;
+        if depth < 0 then
+        begin
+          if (CurTok.Kind = tkDot) or (CurTok.Kind = tkLBrack) or (CurTok.Kind = tkLParen) or
+             (CurTok.Kind = tkPlusPlus) or (CurTok.Kind = tkMinusMinus) then begin Result := False; Break; end;
+          depth := 0;
+          Dec(opens);
+        end;
+      end;
+      if opens > 0 then Result := False;
+    end;
+  end;
+  TokPos := savedPos; Next;
+end;
+
 { Peek: `( ident )` where ident is declared as NOTHING — not a typedef, not a
   variable, not a function — and the token after the `)` can only begin an
   operand. That shape is a cast to a type name we never saw. Without this check
@@ -7722,6 +7770,7 @@ begin
     tkAmp:    { &x address-of }
     begin
       Next;
+      if CAmpOfCastAhead then Error('C: lvalue required as unary ''&'' operand (the operand is a cast)');
       operand := ParseCUnary();
       { C11 6.5.3.2p1: the operand of & is not a bit-field. pxx took the
         address of the field's storage unit, silently: the C++ frontend bound
