@@ -27,3 +27,10 @@ one is chosen.
 
 Found 2026-12-14 while reducing cmake's cm::contains on a C array (not
 the cause there).
+
+## Done (2026-12-22)
+
+Fixed by CxtSynthVal (a synthesized value parameter is a large positive
+value, so it reads as an array bound in partial ordering). Checked on
+master 68409c26c0: the ext toy and std::extent<int[7]>,
+std::extent<int[4][5], 1> print "7 5 0 7 5", as g++.
