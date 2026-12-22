@@ -1,0 +1,24 @@
+class Keep:
+    def __init__(self, a, *r):
+        self.a = a
+        self.r = list(r)
+        self.z = r[0]
+class Drop:
+    def __init__(self, *r):
+        self.n = len(r)
+reg = [Keep, Drop]
+xs = [reg[0](i, "s" + str(i), [i]) for i in range(5)]
+ys = [reg[1]("s" + str(i), [i], i).n for i in range(5)]
+junk = [str(i) * 3 for i in range(50)]
+for x in xs:
+    print(x.a, x.r[0], x.r[1], len(x.r))
+print(ys)
+held = []
+class Stash:
+    def __init__(self, *r):
+        held.append(r)
+c = [Stash]
+for i in range(4):
+    c[0]("p" + str(i), [i])
+junk2 = [str(i) * 5 for i in range(50)]
+print([(h[0], h[1]) for h in held])

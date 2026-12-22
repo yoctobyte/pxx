@@ -521,6 +521,15 @@ type
   TVPrS1 = procedure(self: Pointer; l: TPyList);
   TVPrS2 = procedure(self: Pointer; const a: Variant; l: TPyList);
   TVPrS3 = procedure(self: Pointer; const a, b: Variant; l: TPyList);
+  TVPrS4 = procedure(self: Pointer; const a, b, c: Variant; l: TPyList);
+  TVPrS5 = procedure(self: Pointer; const a, b, c, d: Variant; l: TPyList);
+  TVPr9 = procedure(self: Pointer; const a, b, c, d, e, f, g, h, i: Variant);
+  TVPr10 = procedure(self: Pointer; const a, b, c, d, e, f, g, h, i, j: Variant);
+  TVPr11 = procedure(self: Pointer; const a, b, c, d, e, f, g, h, i, j, k: Variant);
+  TVPr12 = procedure(self: Pointer; const a, b, c, d, e, f, g, h, i, j, k, l: Variant);
+
+  { a constructor call through a class value: its arguments, then the ctor's }
+  TPyCtorArgv = array[0..11] of Variant;
   { AnsiString-return (e.g. next_token_strict), N Variant args (0..2). }
   TSFn0 = function(self: Pointer): AnsiString;
   TSFn1 = function(self: Pointer; const a: Variant): AnsiString;
@@ -4359,8 +4368,8 @@ begin
   PyMethSig := Pointer(NativeInt(pk[2 * (n + 1)]));
 end;
 
-procedure PyClassRefNew(const cb: Variant; nargs: Integer;
-                        const a0, a1, a2, a3: Variant; var res: Variant);
+procedure PyClassRefNewV(const cb: Variant; nargs: Integer;
+                         var av: TPyCtorArgv; var res: Variant);
 { `cls(args)` where `cls` holds a VT_CLASSREF variant — a NilPy class reached as
   a VALUE. Allocates the DYNAMIC class the blob names (size@InstanceSize), stamps
   its VMT, and runs its `create` through the blob's own method table, so a value
@@ -4386,17 +4395,17 @@ var
   inst: Pointer;
   pk: PInt64;
   i, n, starIdx, nFixed: Integer;
-  av: array[0..3] of Variant;    { the call's arguments, then the ctor's }
   star: TPyList;
   vp0: TVPr0; vp1: TVPr1; vp2: TVPr2; vp3: TVPr3; vp4: TVPr4;
-  vs1: TVPrS1; vs2: TVPrS2; vs3: TVPrS3; sp1: TSPr1;
+  vp5: TVPr5; vp6: TVPr6; vp7: TVPr7; vp8: TVPr8;
+  vp9: TVPr9; vp10: TVPr10; vp11: TVPr11; vp12: TVPr12;
+  vs1: TVPrS1; vs2: TVPrS2; vs3: TVPrS3; vs4: TVPrS4; vs5: TVPrS5; sp1: TSPr1;
   strCtor, filled: Boolean;
   dp: Pointer;
 begin
   res := pynone;
   cls := PClassRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload)));
   if cls = nil then Exit;
-  av[0] := a0; av[1] := a1; av[2] := a2; av[3] := a3;
   n := 0;
   starIdx := -1;
   mi := PyFindMethCI(cls, 'create');
@@ -4408,16 +4417,16 @@ begin
       Flags word (RTTI_METH_STARIDX_SHIFT) because nothing else in the reflected
       signature distinguishes it from an ordinary parameter. }
     starIdx := Integer((mi^.Flags shr 8) and 255) - 1;
-    if n > 4 then
+    if n > 12 then
       raise TypeError.Create('constructing ' + cls^.NamePtr^ + ' through a '
-        + 'class value supports at most 4 constructor parameters');
+        + 'class value supports at most 12 constructor parameters');
     if starIdx >= 0 then
     begin
       nFixed := starIdx - 1;                 { fixed user args before the star }
       if nargs < nFixed then PyRaiseArity(nargs, nFixed, nFixed);
-      if starIdx > 3 then
+      if starIdx > 5 then
         raise TypeError.Create('constructing ' + cls^.NamePtr^ + ' through a '
-          + 'class value supports at most 2 fixed parameters before *args');
+          + 'class value supports at most 4 fixed parameters before *args');
       star := TPyList.Create;
       for i := nFixed to nargs - 1 do star.append(av[i]);
     end
@@ -4463,11 +4472,16 @@ begin
       sp1(inst, pystr_of(av[0]));
     end
     else if starIdx >= 0 then
+    begin
       case starIdx of
         1: begin vs1 := TVPrS1(mi^.Code); vs1(inst, star); end;
         2: begin vs2 := TVPrS2(mi^.Code); vs2(inst, av[0], star); end;
         3: begin vs3 := TVPrS3(mi^.Code); vs3(inst, av[0], av[1], star); end;
-      end
+        4: begin vs4 := TVPrS4(mi^.Code); vs4(inst, av[0], av[1], av[2], star); end;
+        5: begin vs5 := TVPrS5(mi^.Code); vs5(inst, av[0], av[1], av[2], av[3], star); end;
+      end;
+      PXXObjRelease(Pointer(star));   { the constructor retained what it kept }
+    end
     else
       case n of
         0: begin vp0 := TVPr0(mi^.Code); vp0(inst); end;
@@ -4475,6 +4489,14 @@ begin
         2: begin vp2 := TVPr2(mi^.Code); vp2(inst, av[0], av[1]); end;
         3: begin vp3 := TVPr3(mi^.Code); vp3(inst, av[0], av[1], av[2]); end;
         4: begin vp4 := TVPr4(mi^.Code); vp4(inst, av[0], av[1], av[2], av[3]); end;
+        5: begin vp5 := TVPr5(mi^.Code); vp5(inst, av[0], av[1], av[2], av[3], av[4]); end;
+        6: begin vp6 := TVPr6(mi^.Code); vp6(inst, av[0], av[1], av[2], av[3], av[4], av[5]); end;
+        7: begin vp7 := TVPr7(mi^.Code); vp7(inst, av[0], av[1], av[2], av[3], av[4], av[5], av[6]); end;
+        8: begin vp8 := TVPr8(mi^.Code); vp8(inst, av[0], av[1], av[2], av[3], av[4], av[5], av[6], av[7]); end;
+        9: begin vp9 := TVPr9(mi^.Code); vp9(inst, av[0], av[1], av[2], av[3], av[4], av[5], av[6], av[7], av[8]); end;
+        10: begin vp10 := TVPr10(mi^.Code); vp10(inst, av[0], av[1], av[2], av[3], av[4], av[5], av[6], av[7], av[8], av[9]); end;
+        11: begin vp11 := TVPr11(mi^.Code); vp11(inst, av[0], av[1], av[2], av[3], av[4], av[5], av[6], av[7], av[8], av[9], av[10]); end;
+        12: begin vp12 := TVPr12(mi^.Code); vp12(inst, av[0], av[1], av[2], av[3], av[4], av[5], av[6], av[7], av[8], av[9], av[10], av[11]); end;
       end;
   end;
   { create(rc=1) and the slot ADOPTS it, the same as every other fresh-object
@@ -4483,16 +4505,22 @@ begin
   res := PyBoxObjNew(inst);
 end;
 
+procedure PyClassRefNew(const cb: Variant; nargs: Integer;
+                        const a0, a1, a2, a3: Variant; var res: Variant);
+var av: TPyCtorArgv;
+begin
+  av[0] := a0; av[1] := a1; av[2] := a2; av[3] := a3;
+  PyClassRefNewV(cb, nargs, av, res);
+end;
 
 { `cls(x, b=99)` -- a keyword argument to a class reached as a VALUE. Matched
   against the ctor's own parameter names from its signature record, unsupplied
   parameters take its defaults, and the now-positional call goes through
   PyClassRefNew. bug-n-a-keyword-argument-through-a-class-value-is-refused-at-runtime }
-procedure PyClassRefNewKw(const cb: Variant; nPos: Integer;
-                          const a0, a1, a2, a3: Variant;
+procedure PyClassRefNewKwV(const cb: Variant; nPos: Integer;
+                          var av: TPyCtorArgv;
                           kwNames, kwVals: TPyList; var res: Variant);
 var cls: PClassRTTI; mi: PMethInfo; sig, dp: Pointer;
-    av: array[0..3] of Variant;
     n, i, hit, nkw: Integer; supplied: Int64; kn: AnsiString;
 begin
   res := pynone;
@@ -4505,7 +4533,7 @@ begin
   begin
     if nkw > 0 then
       raise TypeError.Create(cls^.NamePtr^ + '() takes no keyword arguments');
-    PyClassRefNew(cb, nPos, a0, a1, a2, a3, res);
+    PyClassRefNewV(cb, nPos, av, res);
     Exit;
   end;
   n := Integer(mi^.Arity) - 1;
@@ -4513,17 +4541,16 @@ begin
     raise TypeError.Create('a keyword argument constructing ' + cls^.NamePtr^
       + ' through a class value is not supported yet for a constructor that '
       + 'collects *args');
-  if n > 4 then
+  if n > 12 then
     raise TypeError.Create('constructing ' + cls^.NamePtr^ + ' through a '
-      + 'class value supports at most 4 constructor parameters');
+      + 'class value supports at most 12 constructor parameters');
   sig := PyMethSig(mi, n);
   if sig = nil then
     raise TypeError.Create('constructing ' + cls^.NamePtr^ + ' through a '
       + 'class value: its constructor carries no parameter names, so a '
       + 'keyword argument cannot be matched');
   if nPos > n then PyRaiseArity(nPos, n, n);
-  av[0] := a0; av[1] := a1; av[2] := a2; av[3] := a3;
-  for i := nPos to 3 do av[i] := pynone;
+  for i := nPos to 11 do av[i] := pynone;
   supplied := 0;
   for i := 0 to nPos - 1 do supplied := supplied or (Int64(1) shl i);
   for i := 0 to nkw - 1 do
@@ -4548,7 +4575,16 @@ begin
           + 'argument at position ' + pystr_of(Int64(i + 1)));
       av[i] := PVariant(dp)^;
     end;
-  PyClassRefNew(cb, n, av[0], av[1], av[2], av[3], res);
+  PyClassRefNewV(cb, n, av, res);
+end;
+
+procedure PyClassRefNewKw(const cb: Variant; nPos: Integer;
+                          const a0, a1, a2, a3: Variant;
+                          kwNames, kwVals: TPyList; var res: Variant);
+var av: TPyCtorArgv;
+begin
+  av[0] := a0; av[1] := a1; av[2] := a2; av[3] := a3;
+  PyClassRefNewKwV(cb, nPos, av, kwNames, kwVals, res);
 end;
 
 function PyMakeClosure(fnIdx: Integer): Variant;
@@ -6927,7 +6963,7 @@ function pyvar_callv_kw_star(const cb: Variant; args, kwNames, kwVals: TPyList):
   the {code, recv} pair and the lifted bound-fn -- are served directly; the
   frontend also routes a plain `f(a, b, c, d, e, k=v)` here for that reason.
   bug-n-a-keyword-argument-through-a-callable-value-is-refused-above-four-positionals }
-var n: Integer; a: TPyBfnArgv; i: Integer; o: Pointer;
+var n: Integer; a: TPyBfnArgv; i: Integer; o: Pointer; cv: TPyCtorArgv;
 begin
   n := args.count;
   if n > 8 then
@@ -6968,6 +7004,12 @@ begin
   if (o <> nil) and pyboundfn_is(o) then
   begin
     Result := PyBoundFnCallKwV(PBoundFnObj(o), n, a, kwNames, kwVals);
+    Exit;
+  end;
+  if pyclassref_is(cb) then
+  begin
+    for i := 0 to n - 1 do cv[i] := a[i];
+    PyClassRefNewKwV(cb, n, cv, kwNames, kwVals, Result);
     Exit;
   end;
   raise TypeError.Create('a keyword argument through this kind of callable '
@@ -7129,14 +7171,17 @@ end;
   `args` stays the CALLER'S -- this does not free it. }
 function pyvar_wide_prelude(const cb: Variant; nargs: Integer; args: TPyList;
                            var res: Variant): Boolean;
-var o: Pointer; aLo, aHi: Int64;
+var o: Pointer; aLo, aHi: Int64; i: Integer; av: TPyCtorArgv;
 begin
   Result := True;
   { pycallback (the {code, recv} pair) is served by each rung itself, through
     pybound_callv5..8 -- it is the common carrier and the one that must work. }
   if pyclassref_is(cb) then
-    raise TypeError.Create('a class reached as a value constructs with at most '
-      + '4 arguments, got ' + pystr_of(Int64(nargs)));
+  begin
+    for i := 0 to nargs - 1 do av[i] := args.at(i);
+    PyClassRefNewV(cb, nargs, av, res);
+    Exit;
+  end;
   PyNotCallable(cb);
   o := PyCallableObj(cb);
   if PyClosureArityBad(o, nargs, aLo, aHi) then PyRaiseArity(nargs, aLo, aHi);

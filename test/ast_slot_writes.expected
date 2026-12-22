@@ -85,6 +85,7 @@ AN_ARG Left PyMakeBuiltinTypeValue(12)
 AN_ARG Left PyMakeBuiltinTypeValue(16)
 AN_ARG Left PyMakeIdent(ASTIVal[CurASTNode])
 AN_ARG Left PyMakeIdent(Procs[procIdx].Params[0].SymIdx)
+AN_ARG Left PyMakeIdent(Procs[procIdx].Params[i].SymIdx)
 AN_ARG Left PyMakeIdent(baseSym)
 AN_ARG Left PyMakeIdent(cSym)
 AN_ARG Left PyMakeIdent(dcSyms[i])
@@ -341,6 +342,7 @@ AN_ASSIGN Left CAsmOps[i].Expr
 AN_ASSIGN Left CFloatRef(sym)
 AN_ASSIGN Left CloneAST(lhsNode)
 AN_ASSIGN Left CloneAST(valNode)
+AN_ASSIGN Left PyDcFieldRef(Procs[procIdx].Params[0].SymIdx, k)
 AN_ASSIGN Left PyMakeCellPtr(si)
 AN_ASSIGN Left PyMakeIdent(Procs[procIdx].RetSymIdx)
 AN_ASSIGN Left PyMakeIdent(PyImpAliasSym[i])
@@ -475,6 +477,8 @@ AN_ASSIGN Right CPromoteCharTo(IntToTypeKind(ASTTk[left]), rhs)
 AN_ASSIGN Right CPromoteCharTo(declTk, initExpr)
 AN_ASSIGN Right CStrInitElem[ei]
 AN_ASSIGN Right CurASTNode
+AN_ASSIGN Right FieldValue(PyForceVariant(PyParamSlotDefaultNode(procIdx, ci, i)))
+AN_ASSIGN Right FieldValue(PyMakeIdent(Procs[procIdx].Params[i].SymIdx))
 AN_ASSIGN Right GParseExpr
 AN_ASSIGN Right MakeDynConcat(dcRead, CurASTNode)
 AN_ASSIGN Right PyCallMeth1(listCi, 'count', PyMakeIdent(caSym), -1)
@@ -566,7 +570,6 @@ AN_ASSIGN Right oneN
 AN_ASSIGN Right oneNode
 AN_ASSIGN Right opNode
 AN_ASSIGN Right operand
-AN_ASSIGN Right paramNode
 AN_ASSIGN Right powAddr
 AN_ASSIGN Right r
 AN_ASSIGN Right raTmpIdent
@@ -1207,6 +1210,7 @@ AN_PAIR Left clauseBody
 AN_PAIR Left clsRaiseCall
 AN_PAIR Left clsRefCall
 AN_PAIR Left dcall
+AN_PAIR Left dfltNode
 AN_PAIR Left dn
 AN_PAIR Left elseBody
 AN_PAIR Left elseSeq
@@ -1256,6 +1260,7 @@ AN_PAIR Right WriteLit('false')
 AN_PAIR Right addrNode
 AN_PAIR Right argNode
 AN_PAIR Right arms[1]
+AN_PAIR Right assignNode
 AN_PAIR Right atDflt
 AN_PAIR Right b
 AN_PAIR Right back

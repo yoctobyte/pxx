@@ -3234,6 +3234,7 @@ function pysig_fill_defaults(sig: Pointer; args: TPyList; want: Integer): Boolea
   signature record, or nil when there is none -- the per-slot reading of
   pysig_fill_defaults, for a caller that passes arguments by address instead
   of building a list. }
+function pydc_omitted(const v: Variant): Boolean;
 function pysig_default_slot(sig: Pointer; i: Integer): Pointer;
 function pyvar_holds(const v: Variant; k: Int64): Boolean;
 function pycontains(l: TPyList; const v: Variant): Boolean;
@@ -20743,6 +20744,15 @@ begin
   for i := args.count to want - 1 do
     args.append(PVariant(NativeInt(dp) + i * 16)^);
   Result := True;
+end;
+
+{ Did a call through a class value omit this argument of a generated dataclass
+  constructor? The signature record gives such a parameter a None carrying
+  PYSIG_DCFIELD_PAY (defs.inc): the default may be a string, an expression or a
+  factory, which no static slot can hold, so the constructor computes it. }
+function pydc_omitted(const v: Variant): Boolean;
+begin
+  Result := (PPyVarRec(@v)^.VType = 0) and (PPyVarRec(@v)^.Payload = $5D0CF1E1D);
 end;
 
 function pysig_default_slot(sig: Pointer; i: Integer): Pointer;

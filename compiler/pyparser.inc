@@ -52813,10 +52813,39 @@ begin
   PyPrependResultZero := seqNode;
 end;
 
+{ `self.<field k>`, selfSym a def's self parameter }
+function PyDcFieldRef(selfSym, k: Integer): Integer;
+var selfNode: Integer;
+begin
+  selfNode := AllocNode(AN_IDENT);
+  ASTIVal[selfNode] := selfSym;
+  ASTTk[selfNode] := Ord(tyClass);
+  Result := AllocNode(AN_FIELD);
+  ASTLeft[Result] := selfNode;
+  ASTSOffset[Result] := UFldNOff[k];
+  ASTSLen[Result] := UFldNLen[k];
+  ASTTk[Result] := UFldTk[k];
+end;
+
 procedure PyEmitDataclassCtor(ci: Integer);
 var fullName, name: AnsiString;
     procIdx, i, k, idx, nparams, savedSC, savedFS, savedSelf, patchPos: Integer;
-    selfNode, fieldNode, paramNode, assignNode, seqHead: Integer;
+    fieldNode, assignNode, dfltNode, pairNode, seqHead: Integer;
+
+  { what field k stores for the value v }
+  function FieldValue(v: Integer): Integer;
+  begin
+    Result := v;
+    if (IntToTypeKind(ASTTk[v]) <> tyVariant) or (IntToTypeKind(UFldTk[k]) = tyVariant) then Exit;
+    if (IntToTypeKind(UFldTk[k]) = tyClass) and (UFldRec_[k] >= REC_UCLASS_BASE) then
+      Result := PyUnboxVariantForStore(v, UFldRec_[k] - REC_UCLASS_BASE)
+    else
+    begin
+      PyCoerceAssignmentRHS(IntToTypeKind(UFldTk[k]), v);
+      Result := v;
+    end;
+  end;
+
 begin
   fullName := PyRawName(UClsNOff[ci], UClsNLen[ci]);
   AppendChar(fullName, '.');
@@ -52847,26 +52876,30 @@ begin
   for i := 1 to nparams - 1 do
   begin
     k := PyDcFlatUFld(ci, i - 1);   { an inherited field is stored through self too }
-    selfNode := AllocNode(AN_IDENT);
-    ASTIVal[selfNode] := Procs[procIdx].Params[0].SymIdx;
-    ASTTk[selfNode] := Ord(tyClass);
-    fieldNode := AllocNode(AN_FIELD);
-    ASTLeft[fieldNode] := selfNode;
-    ASTSOffset[fieldNode] := UFldNOff[k];
-    ASTSLen[fieldNode] := UFldNLen[k];
-    ASTTk[fieldNode] := UFldTk[k];
-    paramNode := PyMakeIdent(Procs[procIdx].Params[i].SymIdx);
-    if (Procs[procIdx].Params[i].TypeKind = tyVariant) and
-       (IntToTypeKind(UFldTk[k]) <> tyVariant) then
-    begin
-      if (IntToTypeKind(UFldTk[k]) = tyClass) and (UFldRec_[k] >= REC_UCLASS_BASE) then
-        paramNode := PyUnboxVariantForStore(paramNode, UFldRec_[k] - REC_UCLASS_BASE)
-      else
-        PyCoerceAssignmentRHS(IntToTypeKind(UFldTk[k]), paramNode);
-    end;
+    fieldNode := PyDcFieldRef(Procs[procIdx].Params[0].SymIdx, k);
     assignNode := AllocNode(AN_ASSIGN);
     ASTLeft[assignNode] := fieldNode;
-    ASTRight[assignNode] := paramNode;
+    ASTRight[assignNode] := FieldValue(PyMakeIdent(Procs[procIdx].Params[i].SymIdx));
+    { called through a class value, an omitted field arrives marked }
+    if PyClassKinUsedAsValue(ci) and PyParamSlotHasDefault(procIdx, ci, i) then
+    begin
+      dfltNode := AllocNode(AN_ASSIGN);
+      ASTLeft[dfltNode] := PyDcFieldRef(Procs[procIdx].Params[0].SymIdx, k);
+      ASTRight[dfltNode] := FieldValue(PyForceVariant(PyParamSlotDefaultNode(procIdx, ci, i)));
+      pairNode := AllocNode(AN_PAIR);
+      ASTLeft[pairNode] := dfltNode;
+      ASTRight[pairNode] := assignNode;
+      assignNode := AllocNode(AN_IF);
+      dfltNode := AllocNode(AN_ARG);
+      ASTLeft[dfltNode] := PyMakeIdent(Procs[procIdx].Params[i].SymIdx);
+      ASTRight[dfltNode] := -1;
+      ASTLeft[assignNode] := AllocNode(AN_CALL);
+      ASTIVal[ASTLeft[assignNode]] := FindProc('pydc_omitted');
+      if ASTIVal[ASTLeft[assignNode]] < 0 then Error('Nil Python: pylib (pydc_omitted) not loaded');
+      ASTTk[ASTLeft[assignNode]] := Ord(tyBoolean);
+      ASTLeft[ASTLeft[assignNode]] := dfltNode;
+      ASTRight[assignNode] := pairNode;
+    end;
     seqHead := PySeqAppend(seqHead, assignNode);
   end;
   { the generated __init__ ends by calling __post_init__, its own or a base's }

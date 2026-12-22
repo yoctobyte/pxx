@@ -2222,6 +2222,9 @@ const
   { An illegal variant tag, so "never filled in" cannot be mistaken for a value.
     Deliberately NOT 0: see the layout note above -- 0 is VT_EMPTY is None. }
   PYSIG_DFLT_UNSET = -1;
+  { The payload of a None that means "this dataclass field was not given":
+    pylib's pydc_omitted reads it. Were it ever taken for a value, it is None. }
+  PYSIG_DCFIELD_PAY = $5D0CF1E1D;
   PYSIG_OFF_CODE   = 0;
   PYSIG_OFF_REQN   = 8;
   PYSIG_OFF_TOTN   = 16;

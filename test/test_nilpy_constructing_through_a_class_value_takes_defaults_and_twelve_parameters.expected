@@ -1,0 +1,18 @@
+Cfg(a=1, b='z', c=[], d=2.5, e=True, f='computed', g={}, h=None)
+Cfg(a=1, b='q', c=[5], d=2.5, e=True, f='computed', g={}, h=None)
+[] [1]
+Cfg(a=1, b='b', c=[2], d=3.5, e=False, f='f', g={'k': 1}, h=None)
+Cfg(a=1, b='b', c=[2], d=3.5, e=False, f='ff', g={}, h='h')
+TypeError
+Sub(a=101, b='z', c=[], d=2.5, e=True, f='computed', g={}, h=None, i=9)
+Sub(a=101, b='q', c=[5], d=2.5, e=True, f='computed', g={}, h=None, i=9)
+[] [1]
+Sub(a=101, b='b', c=[2], d=3.5, e=False, f='f', g={'k': 1}, h=None, i=9)
+Sub(a=101, b='b', c=[2], d=3.5, e=False, f='ff', g={}, h='h', i=9)
+TypeError
+Cfg(a=1, b='z', c=[], d=2.5, e=True, f='computed', g={}, h=None) Cfg(a=1, b='n', c=[], d=2.5, e=True, f='computed', g={}, h=None) Sub(a=102, b='z', c=[], d=2.5, e=True, f='computed', g={}, h=None, i=3)
+(1, 2, 3, 4, 5, 6, 'gg') (1, 2, 3, 4, 5, 7, 'gg') (1, 2, 3, 4, 5, 6, 0)
+(1, 2, 3, 4, 5, 6, 'x')
+(1, 2, 3, 4, []) (1, 2, 3, 4, [5, 6, 7])
+(0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12) (1, 2, 3, 4, 5, 6, 7, 0, 9, 10, 11, 12) (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 5, 0)
+too many

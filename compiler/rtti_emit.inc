@@ -594,7 +594,7 @@ end;
 {$endif}
 
 procedure EmitPySignatures;
-var pi, k, nUser, reqN, dfltOff, firstUser, slot, pend, namesOff: Integer;
+var pi, k, j, nUser, reqN, dfltOff, firstUser, slot, pend, namesOff: Integer;
     lastDecl: Integer;   { one past the last DECLARED (non-collector) parameter }
     wantFName: Boolean;  { PYSIG_STAR_HASFNAME -- see PyProgramReadsFuncName }
     starWord: Int64;
@@ -744,6 +744,17 @@ begin
         PYSIG_DFLT_UNSET. }
       for k := 0 to nUser - 1 do
         PatchDataU64(dfltOff + k * 16, PYSIG_DFLT_UNSET);
+{$ifndef PXX_NO_NILPY}
+      { a dataclass's generated ctor has its defaults in the field table }
+      j := PyDcCiOfCtor(pi);
+      if j >= 0 then
+        for k := firstUser to lastDecl - 1 do
+          if PyDcFieldKind(j, Procs[pi].Params[k].Name) <> PYDC_NONE then
+          begin
+            PatchDataU64(dfltOff + (k - firstUser) * 16, VT_EMPTY);
+            PatchDataU64(dfltOff + (k - firstUser) * 16 + 8, PYSIG_DCFIELD_PAY);
+          end;
+{$endif}
       for k := firstUser to lastDecl - 1 do
       begin
         if not ProcParamHasDefault[pi * MAX_PROC_PARAMS + k] then Continue;
