@@ -771,6 +771,21 @@ begin
   Result := CtArg(1, q, -1, -1, 0);
 end;
 
+{ type argument a, a decltype the parser could not type, typed in the
+  current scope (CxtDecltypeOf); -1 when it is something else or stays
+  dependent }
+function CxsDecltypeTypeArg(a: Integer): Integer;
+var t, r: Integer;
+begin
+  Result := -1;
+  if (a < 0) or (CtAKind[a] <> 1) or (CtAType[a] < 0) or not Assigned(CxtDecltypeOf) then Exit;
+  t := CtUnqual(CtAType[a]);
+  if (CtTKind[t] <> ctkDecltype) or (CtTN[t] < 0) then Exit;
+  r := CxtDecltypeOf(CtTN[t], CxsScope);
+  if (r < 0) or CxtDependent(r) or (CtTKind[CtUnqual(r)] = ctkDecltype) then Exit;
+  Result := CtArg(1, CtTyCv(r, CtTCv[CtAType[a]] or CtTCv[r]), -1, -1, 0);
+end;
+
 function CxsResolveArgTypes(l: Integer): Integer;
 var i, c, r: Integer;
 begin
@@ -949,8 +964,12 @@ begin
         for i := 0 to CtListLen(l) - 1 do
         begin
           c := CtListAt(l, i);
-          { a value argument that names a type (CxsQualTypeArg) }
+          { a value argument that names a type (CxsQualTypeArg), or a type
+            argument that is a decltype the parser could not type (S =
+            decltype (s), s a lambda's result: fmt's FMT_STRING class read
+            through format_string_char<S>) }
           pe := CxsQualTypeArg(c);
+          if (pe < 0) and (CtAKind[c] = 1) then pe := CxsDecltypeTypeArg(c);
           if pe >= 0 then
           begin
             if nl = l then
