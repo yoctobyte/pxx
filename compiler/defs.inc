@@ -8087,6 +8087,7 @@ var
   CGccCmodelKernel   : Boolean;     { -mcmodel=kernel }
   CGccCmodelSet      : Boolean;     { any accepted -mcmodel= }
   CVisHiddenDefault  : Boolean;     { -fvisibility=hidden: a C definition without a visibility attribute is STV_HIDDEN. See ObjSymVisOther. }
+  CPicMode           : Boolean;     { -fPIC/-fpic: an object for a shared library. Initial-exec TLS, the pxx runtime's copies HIDDEN, calls PLT32. See ObjSymVisOther. }
   CTlsInitialExec    : Boolean;     { -ftls-model=initial-exec: a static C thread-local in an x86-64 object is reached through the GOT too, so the object can go into a shared library. See EmitElfTlsAddr. }
   CGccCmodelLarge    : Boolean;     { -mcmodel=large: an x86-64 object reaches an IMPORTED variable through a private 8-byte slot (R_X86_64_64), never PC32. See X64LargeImportSlot. }
   X64ImpSlotOf       : array of Integer;   { -mcmodel=large: per Syms index, 1 + its slot's .data offset, or 0 = none yet }

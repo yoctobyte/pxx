@@ -3190,6 +3190,21 @@ begin
       C386Rtd := True;
       Inc(i);
     end
+    else if (option = '-fPIC') or (option = '-fpic') then
+    begin
+      { An --emit-obj object that goes into a shared library: thread-locals
+        are initial-exec, the runtime's copies (crtl, the pxx RTL) are HIDDEN
+        so the library neither exports nor interposes them, and relocatable
+        calls are PLT32. Meant for C built against the host libc's headers
+        (-nostdinc and glibc's), where the runtime in an object is only pxx's
+        own helpers. With crtl inside, each library would get its own heap.
+        Function addresses and data of DEFAULT-visibility symbols are still
+        PC32, which ld refuses in -shared: use -fvisibility=hidden.
+        feature-c-emit-obj-objects-can-go-into-a-shared-library }
+      CPicMode := True;
+      CTlsInitialExec := True;
+      Inc(i);
+    end
     else if (option = '-fvisibility=hidden') or (option = '-fvisibility=default') then
     begin
       { gcc's default visibility for this unit's definitions. hidden keeps an

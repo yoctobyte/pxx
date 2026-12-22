@@ -23301,6 +23301,10 @@ test-core: $(COMPILER)
 	$(COMPILER) --emit-obj -fvisibility=hidden test/c_fvisibility_hidden.c $(TESTTMP)/c_fvis.o > /dev/null
 	gcc -c -fvisibility=hidden test/c_fvisibility_hidden.c -o $(TESTTMP)/c_fvis_gcc.o
 	tools/expect_same.sh c_fvisibility_hidden "$$(readelf -sW $(TESTTMP)/c_fvis.o | awk '$$8 ~ /^(plain|pub|hid|gdata|pdata|useall)$$/ {print $$8"="$$6}' | LC_ALL=C sort | tr '\n' ' ')" "$$(readelf -sW $(TESTTMP)/c_fvis_gcc.o | awk '$$8 ~ /^(plain|pub|hid|gdata|pdata|useall)$$/ {print $$8"="$$6}' | LC_ALL=C sort | tr '\n' ' ')"
+	$(COMPILER) --emit-obj --threadsafe -fPIC -nostdinc -D__x86_64__=1 -D__linux__=1 -D__USER_LABEL_PREFIX__= -I$$(gcc -print-file-name=include) -I/usr/include/x86_64-linux-gnu -I/usr/include test/c_fpic_shared_library_lib.c $(TESTTMP)/c_fpic.o > /dev/null
+	gcc -shared -o $(TESTTMP)/libc_fpic.so $(TESTTMP)/c_fpic.o
+	gcc -o $(TESTTMP)/c_fpic_x test/c_fpic_shared_library_main.c $(TESTTMP)/libc_fpic.so -Wl,-rpath,$(TESTTMP)
+	tools/expect_same.sh c_fpic_shared_library "$$($(TESTTMP)/c_fpic_x) $$(nm -D --defined-only $(TESTTMP)/libc_fpic.so | awk '{print $$3}' | LC_ALL=C sort | tr '\n' ' ')" "206 v407-dup-3 7 freed-by-main lib_bump lib_fmt lib_owned shared_tls "
 	# weak DATA: WEAK UND for an undefined weak extern (file and block scope), WEAK for a weak definition.
 	# Undefined weak data is reached through the GOT (REX_GOTPCRELX), so a PIE link works; a weak
 	# definition's initialiser is .data bytes, so a strong one elsewhere wins (1 1 40); pxx --link relaxes

@@ -65,3 +65,23 @@ What stands next, measured on a two-thread-local library:
 `visibility("default")` is recorded, so systemd's `_public_` still exports.
 Symbol for symbol like gcc (test c_fvisibility_hidden). crtl's copies are
 not affected.
+
+## Step 3 (2026-12-22, pxx2): -fPIC, against the host libc's headers
+
+That answers the design question for the common case. Compiled against
+glibc's headers (`-nostdinc` plus gcc's and glibc's include dirs, as
+pxxcc.py's PXXGCC_GLIBC=1 does), an object carries no crtl libc, only about
+50 pxx RTL helpers (PXXAlloc, the string helpers). `-fPIC` makes those
+HIDDEN, uses initial-exec TLS and PLT32 for relocatable calls. The library
+then exports only the user's names, and malloc/free/errno are glibc's, one
+per process. Test c_fpic_shared_library: a pxx .so used by a gcc main,
+thread-locals, and a string malloc'd in the .so and freed by main; output
+equal to gcc's.
+
+Still open:
+- crtl-headers objects in a .so (each library would get its own crtl
+  heap): not supported, -fPIC documents it.
+- Function addresses and data of DEFAULT-visibility symbols are still PC32,
+  which ld refuses in -shared (needs GOTPCREL). With -fvisibility=hidden
+  only the exported API is left, so few sites remain; measure on systemd's
+  libsystemd-shared next.

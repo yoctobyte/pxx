@@ -470,6 +470,7 @@ function ObjSymVisOther(v: Integer; runtime: Boolean): Integer;
 begin
   if v = 1 then ObjSymVisOther := 0
   else if (v = 0) and CVisHiddenDefault and (not runtime) then ObjSymVisOther := 2
+  else if (v = 0) and CPicMode and runtime then ObjSymVisOther := 2
   else ObjSymVisOther := v;
 end;
 
@@ -7955,7 +7956,14 @@ begin
     nothing. }
   for i := 0 to CallFixCount-1 do
     if ObjCallFixIsRelocatable(i) then
-      ObjRelPush(CallFix[i].CodePos, ObjProcSymIdx[CallFix[i].ProcIdx], 2, -4);
+    begin
+      { -fPIC: R_X86_64_PLT32, which ld accepts against a default-visibility
+        function in a shared library (and resolves directly otherwise) }
+      if CPicMode then
+        ObjRelPush(CallFix[i].CodePos, ObjProcSymIdx[CallFix[i].ProcIdx], 4, -4)
+      else
+        ObjRelPush(CallFix[i].CodePos, ObjProcSymIdx[CallFix[i].ProcIdx], 2, -4);
+    end;
 end;
 
 procedure ObjBuildTextRelocsA64(firstGlobal, extSym0, impSym0,
