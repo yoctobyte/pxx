@@ -34,6 +34,7 @@ type
     nComplex: Integer;
     Any: Boolean;         { saw at least one specifier }
     Align: Integer;       { an alignas among them (CpLastAlign), -1 = none }
+    Mode: AnsiString;     { a machine mode among them (CpLastMode) }
   end;
 
   TCpName = record        { the name a declarator declares }
@@ -272,6 +273,7 @@ var CpLastAlias: AnsiString = '';   { alias("t") seen by CpSkipAttributes }
       CpSkipAttributes: the operand node (aligned with no operand is
       the target's biggest alignment, 16), -1 = none }
     CpLastAlign: Integer = -1;
+    CpLastMode: AnsiString = '';      { __attribute__ ((mode (X))): X without underscores, '' = none }
 
 function CpParseAssignExpr: Integer; forward;
 function CpParseAlignOperand: Integer; forward;
@@ -351,6 +353,19 @@ begin
           end;
           Inc(save);
         end;
+        { mode (DI) / __mode__ (__DI__): the declared type's width }
+        save := CpP;
+        while save + 2 < grpEnd do
+        begin
+          if ((CxTokS[save] = 'mode') or (CxTokS[save] = '__mode__')) and (CxTokS[save + 1] = '(') and
+             (CxTokKind[save + 2] = CXK_IDENT) then
+          begin
+            CpLastMode := CxTokS[save + 2];
+            while (CpLastMode <> '') and (CpLastMode[1] = '_') do Delete(CpLastMode, 1, 1);
+            while (CpLastMode <> '') and (CpLastMode[Length(CpLastMode)] = '_') do Delete(CpLastMode, Length(CpLastMode), 1);
+          end;
+          Inc(save);
+        end;
         { aligned (N) / __aligned__ (N) / aligned: the operand parsed in
           place, the group then skipped as before }
         save := CpP;
@@ -402,6 +417,41 @@ begin
     else
       Break;
   end;
+end;
+
+{ type t under a machine mode seen by CpSkipAttributes (gcc's wide-int.cc
+  and longlong.h: `typedef unsigned int UDItype __attribute__ ((mode
+  (DI)))` is 64 bits). It was ignored, so UDItype was a 4-byte int with no
+  diagnostic. The mode is used up; one with no meaning here is an error }
+function CpApplyMode(t: Integer): Integer;
+var m: AnsiString; u, b: Integer; uns, flt: Boolean;
+begin
+  Result := t;
+  m := CpLastMode;
+  CpLastMode := '';
+  if (m = '') or (t < 0) then Exit;
+  u := CtUnqual(t);
+  if CtTKind[u] <> ctkBuiltin then
+    if (CtTKind[u] = ctkPtr) and ((m = 'DI') or (m = 'pointer') or (m = 'word')) then Exit
+    else CpError('the machine mode `' + m + '` on a type that is not arithmetic');
+  uns := CtTB[u] in [ctbUChar, ctbUShort, ctbUInt, ctbULong, ctbULLong, ctbUInt128];
+  flt := CtTB[u] in [ctbFloat, ctbDouble, ctbLDouble, ctbFloat128];
+  b := -1;
+  if flt then begin
+    if m = 'SF' then b := ctbFloat
+    else if m = 'DF' then b := ctbDouble
+    else if m = 'XF' then b := ctbLDouble
+    else if m = 'TF' then b := ctbFloat128;
+  end
+  else if (m = 'QI') or (m = 'byte') then begin if uns then b := ctbUChar else b := ctbSChar; end
+  else if m = 'HI' then begin if uns then b := ctbUShort else b := ctbShort; end
+  else if m = 'SI' then begin if uns then b := ctbUInt else b := ctbInt; end
+  else if (m = 'DI') or (m = 'word') or (m = 'pointer') or (m = 'unwind_word') then begin
+    if uns then b := ctbULong else b := ctbLong;
+  end
+  else if m = 'TI' then begin if uns then b := ctbUInt128 else b := ctbInt128; end;
+  if b < 0 then CpError('the machine mode `' + m + '` is not supported on ' + CtTypeStr(t));
+  Result := CtTyCv(CtTBuiltin[b], CtTCv[t]);
 end;
 
 { ---------------------------------------------------------------- names }
@@ -1793,7 +1843,7 @@ begin
   FillChar(sp, SizeOf(sp), 0);
   sp.Ty := -1;
   sp.Defined := -1;
-  sp.Align := -1;
+  sp.Align := -1; sp.Mode := '';
 end;
 
 var
@@ -2383,6 +2433,7 @@ begin
     if CpLastNoUnique then begin sp.Store := sp.Store or cpsNoUnique; CpLastNoUnique := False; end;
     if CpLastAlign >= 0 then begin sp.Align := CpLastAlign; CpLastAlign := -1; end;
     if CpLastWeak then begin sp.Store := sp.Store or cpsWeak; CpLastWeak := False; end;
+    if CpLastMode <> '' then begin sp.Mode := CpLastMode; CpLastMode := ''; end;
     s := CpTok;
     if CpKind <> CXK_IDENT then
     begin
@@ -3153,7 +3204,8 @@ var sp: TCpSpec; nm: TCpName; t: Integer;
 begin
   CpParseDeclSpecs(sp);
   if sp.Ty < 0 then CpError('expected a type');
-  t := CtTyCv(sp.Ty, sp.Cv);
+  CpLastMode := sp.Mode;
+  t := CtTyCv(CpApplyMode(sp.Ty), sp.Cv);
   CpDeclarator(t, nm, t, True);
   Result := t;
 end;

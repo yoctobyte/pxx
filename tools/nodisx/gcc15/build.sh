@@ -13,6 +13,10 @@
 # WORK gets dl/ (tarballs, fetched if missing), src/, build-MODE/, log-MODE/.
 #
 # - -std=gnu17 for C: gmp 6.2.1's configure probes are not C23.
+# - PXXGCC_GLIBC: see pxxcc.py. Without it genhooks passed pxx's FILE to
+#   glibc's fscanf and crashed.
+# - pxx has no vector types (feature-c-gnu-vector-types): libcpp's SSE line
+#   search and libiberty's SHA-NI sha1 are turned off, their portable C is used.
 # - --disable-lto/-plugin/-libcc1: they need shared objects (-fPIC) from pxx.
 set -e
 MODE=$1; WORK=$2; JOBS=${3:-2}
@@ -40,7 +44,10 @@ export CC_REAL="gcc -std=gnu17 -w" CXX_REAL="g++ -std=gnu++17 -w" PXXGCC_TOP="$W
 CCX=$CC_REAL; CXXX=$CXX_REAL
 if [ "$MODE" != gcc ]; then
   gcc -std=gnu17 -dM -E - </dev/null | sed 's/^#define \([A-Za-z0-9_]*\).*/#undef \1\n&/' > "$L/predefh.h"
-  export PXXGCC_PREDEF="$L/predefh.h" PXXGCC_LOG="$L"
+  sed -i 's/^#if (GCC_VERSION >= 4005) \&\& (__GNUC__ >= 5/#if !defined(PXX_NO_VECTORS) \&\& (GCC_VERSION >= 4005) \&\& (__GNUC__ >= 5/' "$WORK/src/gcc-15.2.0/libcpp/lex.cc"
+  grep -q 'defined(PXX_NO_VECTORS)' "$WORK/src/gcc-15.2.0/libcpp/lex.cc" || { echo "build.sh: lex.cc not patched" >&2; exit 1; }
+  sed -i 's/^#if\(def\| defined(\) *HAVE_X86_SHA1_HW_SUPPORT)*/#if defined(HAVE_X86_SHA1_HW_SUPPORT) \&\& !defined(PXX_NO_VECTORS)/' "$WORK/src/gcc-15.2.0/libiberty/sha1.c"
+  export PXXGCC_GLIBC=1 PXXGCC_PREDEF="$L/predefh.h" PXXGCC_LOG="$L"
   [ "$MODE" = census ] && export PXXGCC_FALLBACK=1
   : > "$L/ok.txt"; : > "$L/fail.txt"
   for l in cc cxx; do

@@ -917,12 +917,15 @@ begin
     CpLastAlias := '';
     CpLastAlign := -1;
     CpLastWeak := False;
+    CpLastMode := sp.Mode;
+    if sp.Mode <> '' then begin base := CpApplyMode(base); sp.Mode := ''; end;
     CpDeclarator(base, nm, ty, False);
     if nm.IsConv and (CtTKind[ty] = ctkFunc) then
       ty := CtTyFunc(nm.ConvTy, CtTList[ty], CtTFlags[ty], CtTCv[ty], CtTRefQ[ty]);
     { `auto f() -> T`: the trailing type already replaced the return }
     lbl := CpParseAsmLabel;
     tags := CpSkipAttributes;
+    ty := CpApplyMode(ty);
     { a constexpr object is const ([dcl.constexpr]/9): `static constexpr
       char c` is a const char to decltype and to overloading, and
       `constexpr auto v = 'b'` deduces const char (CxsInit keeps the

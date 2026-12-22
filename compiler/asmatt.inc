@@ -1999,13 +1999,45 @@ end;
   Encodes into AsmBytes exactly as AsmParseBody does, so the AN_ASM /
   IR_ASM node this produces is indistinguishable at codegen from a Pascal
   block: startOff and len name a span the blit loop copies. }
+{ An extended template's assembler dialect alternatives, `{att|intel}`: the
+  first is AT&T's, the one read here (gcc's longlong.h: `add{q} {%5,%1|%1,%5}`).
+  `%{`, `%|` and `%}` are those characters themselves, as they are after the
+  choice; an operand's `%` before any other character is left alone. }
+function AttPickDialect(const tpl: AnsiString): AnsiString;
+var i, alt: Integer; inAlt: Boolean; c: Char;
+begin
+  Result := '';
+  if Pos('{', tpl) = 0 then begin Result := tpl; Exit; end;
+  i := 1; inAlt := False; alt := 0;
+  while i <= Length(tpl) do
+  begin
+    c := tpl[i];
+    if (c = '%') and (i < Length(tpl)) then
+    begin
+      if (not inAlt) or (alt = 0) then
+      begin
+        if (tpl[i + 1] <> '{') and (tpl[i + 1] <> '|') and (tpl[i + 1] <> '}') then Result := Result + c;
+        Result := Result + tpl[i + 1];
+      end;
+      Inc(i, 2);
+      Continue;
+    end;
+    if (c = '{') and not inAlt then begin inAlt := True; alt := 0; end
+    else if (c = '|') and inAlt then Inc(alt)
+    else if (c = '}') and inAlt then inAlt := False
+    else if (not inAlt) or (alt = 0) then Result := Result + c;
+    Inc(i);
+  end;
+  if inAlt then Error('C: inline asm template has a dialect alternative { without its }');
+end;
+
 { Encode `tpl` into AsmBytes. The operand bindings must already be set by the
   caller (AttResetBindings + AttBindOperand), because a `%N` is resolved during
   this call and there is no later pass that could fix one up. }
 procedure AttEncodeTemplate(const tpl: AnsiString; isExt: Boolean;
                             var startOff, len: Integer);
 begin
-  AttSrc := tpl;
+  if isExt then AttSrc := AttPickDialect(tpl) else AttSrc := tpl;
   AttPos := 1;
   AttExtended := isExt;
   AttMaxOpnd := -1;

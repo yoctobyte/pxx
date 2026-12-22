@@ -13413,6 +13413,10 @@ begin
       Linux's and FreeBSD's bitops pass the bit number as "Ir".
       feature-c-inline-asm-flag-outputs }
     if (Length(cls) >= 2) and (Pos('r', cls) > 0) and CAsmOnlyImmAndR(cls) then cls := 'r';
+    { "rme", "rmi"...: memory allowed too (gcc's longlong.h add_ssaaaa). The
+      register still is }
+    if (Length(cls) >= 3) and (Pos('r', cls) > 0) and (Pos('m', cls) > 0) and
+       CAsmOnlyImmAndR(Copy(cls, 1, Pos('m', cls) - 1) + Copy(cls, Pos('m', cls) + 1, Length(cls))) then cls := 'r';
     { "iq"/"qi": an immediate OR a byte register (Linux's and FreeBSD's
       atomic_set_char / x86 bitops `orb %1,%0`). The register is allowed, so
       it reads as "q". bug-c-inline-asm-constraint-iq-is-unsupported }

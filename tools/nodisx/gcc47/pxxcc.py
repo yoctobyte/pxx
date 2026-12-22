@@ -15,6 +15,8 @@ build is NOT a pxx-built gcc and build.sh never calls it a PASS.
 
 Only -I/-D/-U/-include and -fno-exceptions/-fno-rtti have a meaning here.
 Env: PXX, PXX_HOME, PXXGCC_PREDEF (gcc's C predefines, each #undef'd first),
+PXXGCC_GLIBC=1 (C against glibc's headers, not pxx's own C library: gcc 15's
+programs pass a FILE from libiberty's C to C++, which has glibc's),
 CC_REAL, CXX_REAL, PXXGCC_LOG (a directory: ok.txt, fail.txt),
 PXXGCC_MEM_GB (address space per compile, default 10), PXXGCC_TIMEOUT (s),
 PXXGCC_TRACE (print each pxx command).
@@ -71,7 +73,7 @@ out = out or os.path.splitext(os.path.basename(src))[0] + '.o'
 if not out.endswith('.o'):
     to_gcc()
 
-cmd = [os.environ['PXX']]
+cmd = [os.environ['PXX'], '-DPXX_NO_VECTORS=1']
 if cxx:
     home = os.environ['PXX_HOME']
     cmd += ['--cxx17', '-c'] + args + [
@@ -81,7 +83,14 @@ if cxx:
         '-include', os.path.join(home, 'tools/cxx/gxx15-cxx17-predefs.h')]
 else:
     args = [a for a in args if a not in ('-fno-exceptions', '-fno-rtti')]
-    cmd += ['--emit-obj', '--threadsafe', '-include', os.environ['PXXGCC_PREDEF']] + args
+    cmd += ['--emit-obj', '--threadsafe']
+    if os.environ.get('PXXGCC_GLIBC') == '1':
+        # pxx's own predefines, no __GNUC__ 15: glibc would then use _Float32
+        # and friends, which pxx's C does not have
+        cmd += args + ['-nostdinc', '-D__x86_64__=1', '-D__linux__=1', '-D__USER_LABEL_PREFIX__=',
+                       '-I/usr/lib/gcc/x86_64-linux-gnu/15/include', '-I/usr/include/x86_64-linux-gnu', '-I/usr/include']
+    else:
+        cmd += ['-include', os.environ['PXXGCC_PREDEF']] + args
 cmd += [src, out]
 if os.environ.get('PXXGCC_TRACE'):
     sys.stderr.write('pxxcc.py: ' + ' '.join(cmd) + '\n')
