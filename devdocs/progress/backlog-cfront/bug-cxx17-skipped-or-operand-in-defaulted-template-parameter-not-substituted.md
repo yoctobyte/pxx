@@ -30,3 +30,26 @@ cxx_constexpr.inc). When the template argument is given explicitly and
 the condition is in a defaulted template parameter, a debug run showed
 CxtCtxN = 0 and CxeCtxArgsKnown false during that evaluation. The
 skipped operand is then not checked, and the template stays viable.
+
+## Findings for part 2 (claude-dupwt, 2026-12-22, not fixed, edits reverted)
+
+- In CxtDedFinish0's value-parameter arm the type `enable_if_t<A || B> *`
+  is substituted only `if CxtDependent(pl)`. With no context pushed, the
+  arm `not ((CxtCtxN = 0) and CxtLiteralNode(CtANode[CxtFoldArg(a)]))` in
+  CxtDependent folds `true || B` and calls it not dependent, so nothing is
+  substituted. Judged under CxtPushCtx(params, Result), or substituting
+  any template-id under a pointer, the || is then evaluated with
+  CxtCtxN = 1 and CxeCtxArgsKnown true, and CxeSkippedSubstOk fails.
+- But a failed CxeSkippedSubstOk is no proof: it says "an unresolved name:
+  value" for C = const char (&)[2] (ill-formed) and for C = Fn with
+  `void operator() (OS &)` (well-formed, g++ 1) alike. Turning it into a
+  failure (CxtSizeofIllFormed) made t2<Fn> 0 (a regression).
+- Neither CxeEval of the operand nor CxtSubstType (CtTyDecltype (operand))
+  under the context set CxtSubstFailed for the ill-formed case. The
+  missing piece: a substitution of `is_convertible<decltype (declval<C> ()
+  (declval<OS &> ())), void>::value` that fails when the call is
+  ill-formed. Probably the decltype of a call on an array reference is not
+  diagnosed as a substitution failure in CxtSubstType's decltype arm.
+- Test file (expected from g++, "0 1 1 0 0 0"): t2<const char (&)[2]> (0),
+  t2<Fn> (0), t3<int>, t3<long>, t4 ("a") (function-parameter form, right
+  today), t5 ("a") (deduced form, with `t5 (C &&, ...)` as fallback).
