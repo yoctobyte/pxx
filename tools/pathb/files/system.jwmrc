@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- pixix desktop (Path B): JWM's configuration. startx-pixx runs
+<!-- Nodisx desktop (Path B): JWM's configuration. startx-pixx runs
      `jwm -f /etc/jwm/system.jwmrc`. Everything is reachable with the mouse
      alone: a left or right click on the background opens the menu, and so
      does the Menu button in the tray. Remote viewers (RustDesk) swallow most
@@ -19,7 +19,7 @@
     </RootMenu>
 
     <!-- The first terminal, with a short welcome -->
-    <StartupCommand>st -t "pixix terminal" -e sh -c 'cat /usr/share/pixix/welcome.txt; exec sh'</StartupCommand>
+    <StartupCommand>st -t "Nodisx terminal" -e sh -c 'cat /usr/share/pixix/welcome.txt; exec sh'</StartupCommand>
 
     <Group>
         <Class>xclock</Class>

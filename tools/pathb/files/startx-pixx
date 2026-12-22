@@ -1,5 +1,5 @@
 #!/bin/sh
-# startx for pixx's pxx-built desktop (Path B) and the JWM window manager,
+# startx for Nodisx's pxx-built desktop (Path B) and the JWM window manager,
 # whose configuration (/etc/jwm/system.jwmrc) opens one st terminal with a
 # welcome. Run as root from a text console.
 #   mouse: click the desktop (or Menu in the tray) for programs and Log out
@@ -42,7 +42,7 @@ wait_x() {  # -> 0 when the server's socket is there
 # by class: p pointers (relative or absolute axes, or a mouse handler),
 # k keyboards with LEDs, l other keyboards (a power button is one: with LEDs
 # first, a real keyboard becomes the core one). From /proc/bus/input/devices;
-# without it, every event device. (pixx's pixx-desktop, MIT.)
+# without it, every event device. (Nodisx's pixx-desktop, MIT.)
 input_devices() {
   ins=
   if [ -r /proc/bus/input/devices ]; then

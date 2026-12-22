@@ -3,7 +3,7 @@
 #
 # HOST SIDE, the only step that needs gcc. busybox is Kbuild: kconfig and a
 # handful of host-compiled generators (applet tables, usage text, config
-# options) run here ONCE with gcc, on pixix's own configuration
+# options) run here ONCE with gcc, on the from-source userland's own configuration
 # (pixix.config: the .config embedded in Rainyday's busybox-pxx2829, 394
 # applets, FANCY_PING on). What they wrote travels in the recipe:
 #   gen.tar  every header the build generated (include/autoconf.h,
@@ -34,7 +34,7 @@ tar -xjf "$W/dl/$TARBALL" -C "$REF" --strip-components=1
 cd "$REF"
 cp "$T/pixix.config" .config
 yes "" | make oldconfig > "$W/busybox-oldconfig.log" 2>&1
-# the configuration must be pixix's exactly: oldconfig may not add or drop one
+# the configuration must be the from-source userland's exactly: oldconfig may not add or drop one
 grep '^CONFIG' .config | sort > "$W/busybox-cfg.now"
 grep '^CONFIG' "$T/pixix.config" | sort > "$W/busybox-cfg.want"
 cmp -s "$W/busybox-cfg.now" "$W/busybox-cfg.want" || { echo "record: oldconfig changed pixix.config" >&2; diff "$W/busybox-cfg.want" "$W/busybox-cfg.now" >&2; exit 1; }

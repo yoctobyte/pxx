@@ -15,7 +15,7 @@
 # Each runs in a fresh directory per build with relative file names. Output,
 # exit status and the database file must be identical; then each build reads
 # the other's 06 database (integrity_check and the same queries).
-# If the download directory also holds pixix's pinned amalgamation zip, its
+# If the download directory also holds the from-source userland's pinned amalgamation zip, its
 # sources are checked to be the tarball's.
 #
 #   NODISX_WORK=/data/tmp/nodisx tools/nodisx/sqlite/test.sh
@@ -47,12 +47,12 @@ fail=0
 z=$W/dl/sqlite-amalgamation-3460000.zip
 if [ -f "$z" ] && command -v unzip > /dev/null; then
   echo "712a7d09d2a22652fb06a49af516e051979a3984adb067da86760e60ed51a7f5  $z" | sha256sum -c --quiet - \
-    || { echo "WRONG   pixix's amalgamation zip does not match its pin"; fail=1; }
+    || { echo "WRONG   the from-source userland's amalgamation zip does not match its pin"; fail=1; }
   mkdir -p "$O/zip"; unzip -q "$z" -d "$O/zip"
   for f in sqlite3.c shell.c sqlite3.h sqlite3ext.h; do
-    cmp -s "$S/$f" "$O/zip/sqlite-amalgamation-3460000/$f" || { echo "WRONG   $f differs from pixix's zip"; fail=1; }
+    cmp -s "$S/$f" "$O/zip/sqlite-amalgamation-3460000/$f" || { echo "WRONG   $f differs from the from-source userland's zip"; fail=1; }
   done
-  [ $fail = 0 ] && echo "same    sources as pixix's pinned amalgamation zip"
+  [ $fail = 0 ] && echo "same    sources as the from-source userland's pinned amalgamation zip"
 fi
 
 # a CSV for 04-shell's .import

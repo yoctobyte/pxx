@@ -1,7 +1,7 @@
 #!/bin/sh
 # record.sh: write the wpa_supplicant recipe (wpa_supplicant, wpa_cli,
-# wpa_passphrase: WiFi for pixix installs) that onsite.sh replays on the
-# target. Asked for by pixx-7c; feature-nodisx-wpa-supplicant-recipe.
+# wpa_passphrase: WiFi for Nodisx installs) that onsite.sh replays on the
+# target. Asked for by a Nodisx session; feature-nodisx-wpa-supplicant-recipe.
 #
 # HOST SIDE, the only step that needs gcc. Two sources:
 #   wpa_supplicant 2.11 (BSD-3-Clause; tarball signed by Jouni Malinen)

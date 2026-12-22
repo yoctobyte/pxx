@@ -1,5 +1,5 @@
 #!/bin/sh
-# onsite.sh WORKDIR [DESTDIR]: build pixix's busybox (394 applets) from the
+# onsite.sh WORKDIR [DESTDIR]: build the from-source userland's busybox (394 applets) from the
 # recipe with only pxx, a POSIX shell and toybox-level tools (bzcat, tar,
 # sha256sum). No gcc, make or kconfig: what the configuration and the
 # host-compiled generators decided was recorded on the build host

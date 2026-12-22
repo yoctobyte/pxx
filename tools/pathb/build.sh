@@ -1,7 +1,7 @@
 #!/bin/sh
 # Path B on the HOST: pinned sources -> gcc reference build (its make logs
 # are the recipe) -> the on-site recipe -> the very steps the target runs
-# (onsite.sh: every compile and link by pxx) -> pixx's desktop bundle and
+# (onsite.sh: every compile and link by pxx) -> Nodisx's desktop bundle and
 # bundle.manifest. A target given $PATHB_WORK/recipe and the pinned tarballs
 # runs onsite.sh alone and gets the same manifest.
 #   PATHB_WORK=/some/dir tools/pathb/build.sh

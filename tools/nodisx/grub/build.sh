@@ -2,7 +2,7 @@
 # build.sh TARBALL PREFIX [PLATFORM...]: GRUB 2.14 built by pxx on the build
 # host, installed under PREFIX as `make install` does (bin/grub-mkrescue,
 # lib/grub/i386-pc, lib/grub/x86_64-efi, ...). PLATFORM: i386-pc and/or
-# x86_64-efi (default both). For pixx's lib/stage-grub.sh, which builds the
+# x86_64-efi (default both). For Nodisx's lib/stage-grub.sh, which builds the
 # same tarball with gcc.
 #
 # HOST SIDE, unlike the other nodisx recipes: GRUB's build needs gcc's

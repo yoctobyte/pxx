@@ -184,7 +184,7 @@ bug-c-the-alias-attribute-was-ignored, feature-crtl-the-libc-gaps-dhcpcd-found.
 
 ## pdpmake 2.0.3 (public domain): pdpmake
 
-A POSIX make next to GNU make in the bootstrap set (asked for by pixx-7c, who
+A POSIX make next to GNU make in the bootstrap set (asked for by a Nodisx session, which
 built it by hand first). No configure, no generated headers, no -D flags:
 `record.sh` takes the units straight from the Makefile's OBJS list (9 units,
 all at the top of the tree). `onsite.sh` checks that a two-rule makefile
@@ -194,7 +194,7 @@ PASS, 1 SKIPPED, 0 FAIL.
 
 ## wpa_supplicant 2.11 (BSD-3-Clause) on libnl-tiny (LGPL-2.1): wpa_supplicant, wpa_cli, wpa_passphrase
 
-WiFi for pixix installs (asked for by pixx-7c). `record.sh` builds libnl-tiny
+WiFi for Nodisx installs (asked for by a Nodisx session). `record.sh` builds libnl-tiny
 (OpenWrt's, pinned to a commit) by hand from its CMakeLists' source list, then
 wpa_supplicant with a given `.config`: nl80211 on libnl-tiny, internal TLS and
 libtommath (no OpenSSL), ctrl_iface for wpa_cli; no D-Bus, WPS, P2P, EAP
@@ -202,7 +202,7 @@ methods or SAE. Every gcc run is logged and `../lib/units-from-cclog.py` turns t
 into `units` and `link` (one line per program). 89 units, nothing generated.
 `onsite.sh` checks `wpa_supplicant -v` and that `wpa_passphrase IEEE password`
 gives the 802.11i test vector's PSK, and installs into DESTDIR/sbin. Joining a
-real WPA2-PSK network is still to be tested on hardware (pixx-7c, on ford).
+real WPA2-PSK network is still to be tested on hardware (a Nodisx session, on ford).
 crtl gaps it found: `__LINUX_NETLINK_H` as a shared guard, the genetlink
 `_MAX` names, `MSG_ERRQUEUE`, `SCM_WIFI_STATUS`.
 
@@ -360,13 +360,13 @@ Before, such a failure only showed at link time.
 
 ## sqlite 3.46.0 (public domain): sqlite3
 
-pixix's build, unchanged:
+The from-source userland's build, unchanged:
 - the version is the one `tools/install_lib_candidates.sh` pins;
-- the flags are pixix's `lib/stage-userland.sh` ones:
+- the flags are the from-source userland's `lib/stage-userland.sh` ones:
   `-DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_LOAD_EXTENSION -DHAVE_READLINE=0`;
 - two units, the amalgamation and `shell.c`, compiled from inside the
   source directory so `__FILE__` holds no path.
-pixix fetches the amalgamation .zip, which toybox cannot unpack, so the
+The from-source userland fetches the amalgamation .zip, which toybox cannot unpack, so the
 recipe takes the release's autoconf .tar.gz. Its four sources are
 byte-identical to the zip's; `test.sh` checks that again whenever the pinned
 zip is in the download directory. Nothing is configured or generated.
@@ -422,11 +422,11 @@ sectors. `test.sh` builds the tool with gcc from the same file and compares:
   `--reset` restores the shipped file.
 Booting an installed image is left to the Path B QEMU image.
 
-## GRUB 2.14 (GPL-3.0-or-later): built by pxx on the build host, for pixx's ISO
+## GRUB 2.14 (GPL-3.0-or-later): built by pxx on the build host, for Nodisx's ISO
 
 Unlike the recipes above, `grub/build.sh TARBALL PREFIX [PLATFORM...]` runs
-on the BUILD HOST, where pixx's lib/stage-grub.sh builds GRUB with gcc. The
-tarball is pixx's pin (pixx.lock: sha256 bc8d3c73...6d43). GRUB's build needs
+on the BUILD HOST, where Nodisx's lib/stage-grub.sh builds GRUB with gcc. The
+tarball is Nodisx's pin (pixx.lock: sha256 bc8d3c73...6d43). GRUB's build needs
 gcc's configure probes and preprocessor (the symbol and command lists),
 binutils (`ld -r` for the modules, objcopy, strip), flex, bison and gawk
 (with mawk, `grub/asorti.awk` supplies gawk's asorti). So configure runs with
@@ -527,7 +527,7 @@ the owner's decision.
 
 ## busybox 1.36.1 (GPL-2.0)
 
-pixix's busybox, its exact configuration: `pixix.config` is the `.config`
+The from-source userland's busybox, its exact configuration: `pixix.config` is the `.config`
 embedded in Rainyday's busybox-pxx2829 (396 applets, FANCY_PING on).
 kconfig and busybox's host-compiled generators (applet tables, usage text,
 config options) run once on the host. The ten headers they write are the

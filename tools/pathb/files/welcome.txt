@@ -1,4 +1,4 @@
-pixix desktop: JWM, st, xedit, xcalc, xclock, xload, xeyes and the X
+Nodisx desktop: JWM, st, xedit, xcalc, xclock, xload, xeyes and the X
 server (Xorg on DRM, else Xfbdev), every one compiled by pxx.
 
   Programs:   click the desktop, or Menu at the bottom left

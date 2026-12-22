@@ -40,7 +40,7 @@ RD=$(cd "${RAINYDAY:?set RAINYDAY to a clean Rainyday clone}" && pwd)
 KMOD=$(cd "${KMOD:-$HOME/gpu-ref/drm-kmod}" && pwd)
 FBSD=$(cd "${FBSD:-$HOME/gpu-ref/freebsd-src}" && pwd)
 LINUX=$(cd "${LINUX:-$HOME/gpu-ref/linux-6.14}" && pwd)
-# GPU_ARCH_DIR, not ARCH: build systems export ARCH as the CPU (pixx and
+# GPU_ARCH_DIR, not ARCH: build systems export ARCH as the CPU (Nodisx and
 # kbuild set ARCH=x86_64). ARCH is still read when it names a directory.
 if [ -z "${GPU_ARCH_DIR:-}" ] && [ -n "${ARCH:-}" ] && [ -d "$ARCH" ]; then GPU_ARCH_DIR=$ARCH; fi
 ARCH=$(cd "${GPU_ARCH_DIR:-${TMPDIR:-/tmp}/rainyday-gpu-arch}" && pwd)

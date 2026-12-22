@@ -9,19 +9,69 @@
    itself, or a program that includes both (systemd: <netinet/in.h>, then
    <linux/in6.h> through <linux/if_bridge.h>) gets the kernel's in6_addr,
    whose members are in6_u.u6_addr8, under crtl's s6_addr macros. */
+/* Which kernel headers ran first. systemd's own override <netinet/in.h>
+   includes <linux/in.h>, <linux/in6.h> and <linux/ipv6.h> and defines no
+   structs of its own; this header can still arrive after them (crtl's
+   <sys/socket.h> includes it), and then the kernel's structs stand. glibc
+   does the same with __USE_KERNEL_IPV6_DEFS. */
+/* The kernel's <linux/libc-compat.h> already ran (through <linux/if.h>,
+   say) and decided the kernel owns these: then its <linux/in.h> and
+   <linux/in6.h> are what defines them, so take them now, before this
+   header's own would collide with them. */
+#if defined(_LIBC_COMPAT_H) && !defined(_LINUX_IN_H) && __UAPI_DEF_IN_IPPROTO
+#include <linux/in.h>
+#endif
+#if defined(_LIBC_COMPAT_H) && !defined(_LINUX_IN6_H) && __UAPI_DEF_IN6_ADDR
+#include <linux/in6.h>
+#endif
+#ifdef _LINUX_IN_H
+#define __PXX_KERNEL_IN 1
+#endif
+#ifdef _LINUX_IN6_H
+#define __PXX_KERNEL_IN6 1
+#endif
+#ifdef _IPV6_H
+#define __PXX_KERNEL_IPV6 1
+#endif
+#ifndef __UAPI_DEF_IN_ADDR
 #define __UAPI_DEF_IN_ADDR       0
+#endif
+#ifndef __UAPI_DEF_IN_IPPROTO
 #define __UAPI_DEF_IN_IPPROTO    0
+#endif
+#ifndef __UAPI_DEF_IN_PKTINFO
 #define __UAPI_DEF_IN_PKTINFO    0
+#endif
+#ifndef __UAPI_DEF_IP_MREQ
 #define __UAPI_DEF_IP_MREQ       0
+#endif
+#ifndef __UAPI_DEF_SOCKADDR_IN
 #define __UAPI_DEF_SOCKADDR_IN   0
+#endif
+#ifndef __UAPI_DEF_IN_CLASS
 #define __UAPI_DEF_IN_CLASS      0
+#endif
+#ifndef __UAPI_DEF_IN6_ADDR
 #define __UAPI_DEF_IN6_ADDR      0
+#endif
+#ifndef __UAPI_DEF_IN6_ADDR_ALT
 #define __UAPI_DEF_IN6_ADDR_ALT  0
+#endif
+#ifndef __UAPI_DEF_SOCKADDR_IN6
 #define __UAPI_DEF_SOCKADDR_IN6  0
+#endif
+#ifndef __UAPI_DEF_IPV6_MREQ
 #define __UAPI_DEF_IPV6_MREQ     0
+#endif
+#ifndef __UAPI_DEF_IPPROTO_V6
 #define __UAPI_DEF_IPPROTO_V6    0
+#endif
+#ifndef __UAPI_DEF_IPV6_OPTIONS
 #define __UAPI_DEF_IPV6_OPTIONS  0
+#endif
+#ifndef __UAPI_DEF_IN6_PKTINFO
 #define __UAPI_DEF_IN6_PKTINFO   0
+#endif
 
 #include <stdint.h>
 #include <sys/socket.h>
@@ -38,6 +88,7 @@ uint32_t ntohl(uint32_t netlong);
 typedef uint16_t in_port_t;
 typedef uint32_t in_addr_t;
 
+#ifndef __PXX_KERNEL_IN
 struct in_addr {
   in_addr_t s_addr;
 };
@@ -48,10 +99,17 @@ struct sockaddr_in {
   struct in_addr sin_addr;
   unsigned char sin_zero[8];
 };
+#endif
 
+#ifndef IPPROTO_IP
 #define IPPROTO_IP 0
+#endif
+#ifndef IPPROTO_TCP
 #define IPPROTO_TCP 6
+#endif
+#ifndef IPPROTO_UDP
 #define IPPROTO_UDP 17
+#endif
 
 #define INADDR_ANY 0x00000000U
 
@@ -110,14 +168,30 @@ struct sockaddr_in {
 #define IN_CLASSC_HOST     (0xffffffff & ~IN_CLASSC_NET)
 #define IN_LOOPBACKNET     127
 
+#ifndef IPPROTO_ICMP
 #define IPPROTO_ICMP   1
+#endif
+#ifndef IPPROTO_IGMP
 #define IPPROTO_IGMP   2
+#endif
+#ifndef IPPROTO_IPIP
 #define IPPROTO_IPIP   4
+#endif
+#ifndef IPPROTO_EGP
 #define IPPROTO_EGP    8
+#endif
+#ifndef IPPROTO_PUP
 #define IPPROTO_PUP   12
+#endif
+#ifndef IPPROTO_IDP
 #define IPPROTO_IDP   22
+#endif
+#ifndef IPPROTO_TP
 #define IPPROTO_TP    29
+#endif
+#ifndef IPPROTO_IPV6
 #define IPPROTO_IPV6  41
+#endif
 
 /* IPPROTO_IPV6 socket options, the kernel's numbers (include/uapi/linux/in6.h) */
 #define IPV6_ADDRFORM        1
@@ -140,18 +214,42 @@ struct sockaddr_in {
 #define IPV6_HOPLIMIT        52
 #define IPV6_RECVTCLASS      66
 #define IPV6_TCLASS          67
+#ifndef IPPROTO_ROUTING
 #define IPPROTO_ROUTING 43
+#endif
+#ifndef IPPROTO_FRAGMENT
 #define IPPROTO_FRAGMENT 44
+#endif
+#ifndef IPPROTO_RSVP
 #define IPPROTO_RSVP  46
+#endif
+#ifndef IPPROTO_GRE
 #define IPPROTO_GRE   47
+#endif
+#ifndef IPPROTO_ESP
 #define IPPROTO_ESP   50
+#endif
+#ifndef IPPROTO_AH
 #define IPPROTO_AH    51
+#endif
+#ifndef IPPROTO_ICMPV6
 #define IPPROTO_ICMPV6 58
+#endif
+#ifndef IPPROTO_NONE
 #define IPPROTO_NONE  59
+#endif
+#ifndef IPPROTO_DSTOPTS
 #define IPPROTO_DSTOPTS 60
+#endif
+#ifndef IPPROTO_SCTP
 #define IPPROTO_SCTP 132
+#endif
+#ifndef IPPROTO_UDPLITE
 #define IPPROTO_UDPLITE 136
+#endif
+#ifndef IPPROTO_RAW
 #define IPPROTO_RAW  255
+#endif
 
 /* IPPROTO_IP level socket options -- setsockopt(fd, IPPROTO_IP, IP_x, ...).
    NONE OF THESE EXISTED HERE BEFORE 2026-09-04, and an absent one does not
@@ -223,6 +321,7 @@ struct sockaddr_in {
    in6_rtmsg to an ioctl, and libbb sizes its address union by the larger of
    the two. Declaring the type is what lets those compile honestly; a v6
    connect() still fails, which is the truthful outcome and not a silent one. */
+#ifndef __PXX_KERNEL_IN6
 struct in6_addr {
   union {
     uint8_t  __u6_addr8[16];
@@ -233,6 +332,7 @@ struct in6_addr {
 #define s6_addr   __in6_u.__u6_addr8
 #define s6_addr16 __in6_u.__u6_addr16
 #define s6_addr32 __in6_u.__u6_addr32
+#endif
 
 /* RFC 3493 address tests, byte-wise so they need no byte order. Each takes a
    `const struct in6_addr *`. libxcb's xcb_auth uses V4MAPPED. */
@@ -267,6 +367,7 @@ static inline int __pxx_in6_eq(const unsigned char *x, const unsigned char *y)
 }
 #define IN6_ARE_ADDR_EQUAL(a, b) __pxx_in6_eq((const unsigned char *)(a), (const unsigned char *)(b))
 
+#ifndef __PXX_KERNEL_IN6
 struct sockaddr_in6 {
   sa_family_t sin6_family;
   in_port_t   sin6_port;
@@ -274,20 +375,25 @@ struct sockaddr_in6 {
   struct in6_addr sin6_addr;
   uint32_t    sin6_scope_id;
 };
+#endif
 
 /* IP_PKTINFO's ancillary payload, glibc's layout. busybox's udp_io sizes a
    cmsg buffer by it and writes ipi_spec_dst. */
+#ifndef __PXX_KERNEL_IN
 struct in_pktinfo {
   int            ipi_ifindex;   /* interface index */
   struct in_addr ipi_spec_dst;  /* local address */
   struct in_addr ipi_addr;      /* header destination address */
 };
+#endif
 
 /* The v6 one, for completeness of the type (crtl has no IPV6_PKTINFO). */
+#ifndef __PXX_KERNEL_IPV6
 struct in6_pktinfo {
   struct in6_addr ipi6_addr;    /* src/dst IPv6 address */
   unsigned int    ipi6_ifindex; /* send/recv interface index */
 };
+#endif
 
 extern const struct in6_addr in6addr_any;
 extern const struct in6_addr in6addr_loopback;
@@ -297,11 +403,14 @@ extern const struct in6_addr in6addr_loopback;
 #define INET_ADDRSTRLEN  16
 #define INET6_ADDRSTRLEN 46
 
+#ifndef __PXX_KERNEL_IN6
 struct ipv6_mreq {
   struct in6_addr ipv6mr_multiaddr;
   unsigned int ipv6mr_interface;
 };
+#endif
 
+#ifndef __PXX_KERNEL_IN
 struct ip_mreq {
   struct in_addr imr_multiaddr;
   struct in_addr imr_interface;
@@ -324,6 +433,7 @@ struct group_source_req {
   struct sockaddr_storage gsr_group;
   struct sockaddr_storage gsr_source;
 };
+#endif
 
 #ifndef MCAST_JOIN_GROUP
 #define MCAST_JOIN_GROUP         42

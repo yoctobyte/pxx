@@ -114,7 +114,10 @@ static void __crtl_fill_sockaddr_in(struct sockaddr *addr, socklen_t *addrlen,
   in->sin_family = AF_INET;
   in->sin_port = htons((uint16_t)port);
   in->sin_addr.s_addr = htonl((uint32_t)host);
-  for (i = 0; i < 8; i++) in->sin_zero[i] = 0;
+  /* the 8 pad bytes after sin_addr, by offset: when the kernel's <linux/in.h>
+     came first the member is __pad, and its `#define sin_zero __pad` is not
+     in scope here (systemd) */
+  for (i = 8; i < (int)sizeof(struct sockaddr_in); i++) ((unsigned char *)in)[i] = 0;
   if (addrlen) *addrlen = sizeof(struct sockaddr_in);
 }
 

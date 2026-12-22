@@ -1,5 +1,5 @@
 #!/bin/sh
-# Assemble pixx's Path B desktop bundle: a root-relative tree, a tarball, its
+# Assemble Nodisx's Path B desktop bundle: a root-relative tree, a tarball, its
 # sha256, and bundle.manifest. POSIX sh and toybox-level tools only: it runs
 # on site (onsite.sh's last stage) as well as on the host.
 # Env: W (work dir), RECIPE (default $W/recipe), DL (default $W/dl).

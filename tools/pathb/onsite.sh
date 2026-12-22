@@ -1,5 +1,5 @@
 #!/bin/sh
-# Path B ON SITE: build pixx's desktop bundle from the pinned sources and a
+# Path B ON SITE: build Nodisx's desktop bundle from the pinned sources and a
 # recorded recipe, with only pxx, a POSIX shell and toybox-level tools (tar,
 # xzcat/bzcat/zcat, sed, sort, sha256sum, find, stat, cp, chmod). No gcc,
 # make, autoconf, python, ar, nm or objcopy. The host build (build.sh) runs

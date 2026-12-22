@@ -5,7 +5,7 @@
  };
  
 +/*
-+ * pixx: a console without KDGKBENT (Rainyday's, for one) answers every query
++ * Nodisx: a console without KDGKBENT (Rainyday's, for one) answers every query
 + * with an error, and the keymap stayed empty: no letters reached clients.
 + * Then fall back to the US layout of Linux's default keymap, by keycode
 + * (what K_MEDIUMRAW delivers), plain and shifted.

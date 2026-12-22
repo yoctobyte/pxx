@@ -1,6 +1,6 @@
 # Path B: an X11 desktop compiled by pxx
 
-This builds pixx's own desktop: two X servers, Xorg on Linux DRM (the
+This builds Nodisx's own desktop: two X servers, Xorg on Linux DRM (the
 modesetting driver, evdev input) and the TinyX Xfbdev framebuffer server as
 the fallback; the JWM window manager (dwm with `PIXX_WM=dwm`), the st
 terminal, xclock, xcalc, xeyes, xload, xedit, xkbcomp and LVGL's framebuffer
@@ -18,7 +18,7 @@ It builds in two places from one recipe:
   Nodisx's install path: nothing but the bootstrap set is shipped as a binary.
 
 Both produce `bundle/pixx-pathb-desktop-x86_64.tar.gz`, a root-relative tree
-(pixx pins it), and `bundle/bundle.manifest`, the sha256 and mode of every
+(Nodisx pins it), and `bundle/bundle.manifest`, the sha256 and mode of every
 file in it. **Two builds agree when their manifests are identical.** The
 tarball's own bytes depend on the tar and gzip that wrote it; GNU tar on the
 host writes a reproducible one.
