@@ -659,6 +659,11 @@ begin
     if (f >= 0) and (CtDKind[f] = cdkFunc) and CxsIsNonStaticMember(f) and
        (CtDType[f] >= 0) then begin
       CxsThisCls := CxsMemberScopeClass(f);
+      { the pattern's member function, met in an instance's member
+        signature while the instance is cloned: `this` is the instance's
+        (fmt scan.h's decltype (range_.begin ()), CxiCloningInner) }
+      if (CxsThisCls >= 0) and (CtDInner[CxsThisCls] >= 0) then
+        CxsThisCls := CtSOwner[CxiCloningInner(CtDInner[CxsThisCls])];
       CxsThisCv := CtTCv[CtDType[f]];
     end;
   end;
@@ -5600,6 +5605,15 @@ begin
     CtNIVal[n] := 0;
   end;
   cls := CxsClassOf(CtUnqual(t));
+  { a member's type not resolved yet (an instance's data member whose
+    substituted type is still the template-id: fmt scan.h's range_, named
+    in a decltype of the instance's member signature while it is cloned) }
+  if (cls < 0) and (CxsClassOf(CtUnqual(CxsResolveTQuiet(t))) >= 0) then
+  begin
+    t := CxsResolveTQuiet(t);
+    if CtNA[n] >= 0 then CtNType[CtNA[n]] := CxsResolveTQuiet(CtNType[CtNA[n]]);
+    cls := CxsClassOf(CtUnqual(t));
+  end;
   { a destructor name: ~T for the class T denotes ([class.dtor]), its own
     destructor when declared; otherwise (a scalar, an implicit destructor)
     a pseudo-destructor call, of type void() (`((T *)0)->~T()` in

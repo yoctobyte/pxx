@@ -5236,6 +5236,7 @@ end;
   the instantiation state of any body in progress is kept aside. -1 when
   it can't be resolved. }
 function CxiDecltypeIsolated0(node: Integer): Integer; forward;
+function CxeCloningMember(d: Integer): Integer; forward;
 
 { guarded: a decltype whose evaluation comes back to itself (an instance
   needing its own member's type) is left for later, not recursed into }
@@ -5280,6 +5281,28 @@ begin
   CxiDtActiveN := CxiDtActiveN - 1;
 end;
 
+{ the scope a decltype in an instance's member signature looks names up
+  in: the class instance being cloned (CxtCloningCls), not its pattern,
+  when s is the pattern's class scope. fmt scan.h's `auto begin () const
+  -> decltype (range_.begin ())` in scan_data<Range, T...> found the
+  pattern's range_, of type Range: "member access on a non-class (Range
+  const)" (scan-test) }
+function CxiCloningInner(s: Integer): Integer;
+var own, k, inst, pat: Integer;
+begin
+  Result := s;
+  if (s < 0) or (CtSKind[s] <> cskClass) then Exit;
+  own := CtSOwner[s];
+  if (own < 0) or ((CtDFlags[own] and cdfInstantiated) <> 0) then Exit;
+  for k := CxtCloningN - 1 downto 0 do begin
+    inst := CxtCloningCls[k];
+    if inst < 0 then Continue;
+    pat := CtDPattern[inst];
+    if (pat >= 0) and (CtDKind[pat] = cdkTemplate) then pat := CtDPattern[pat];
+    if (pat = own) and (CtDInner[inst] >= 0) then begin Result := CtDInner[inst]; Exit; end;
+  end;
+end;
+
 function CxiDecltypeIsolated0(node: Integer): Integer;
 var sNode, sScope, sDecl: TCxtIntArr; sOld, sNew, sSpec, sPackN, sCur, sIdx, sBase, a, ps, m: Integer; sFail, sSub: Boolean;
     sPackName: array of AnsiString; sPackCount: array of Integer;
@@ -5301,9 +5324,10 @@ begin
   { a function template's trailing return type (decltype(mk(it))): its
     parameters typed under the arguments, as the body would see them }
   ps := -1;
+  if (CxiCurScope >= 0) and (CtSKind[CxiCurScope] = cskClass) then CxiCurScope := CxiCloningInner(CxiCurScope);
   if (CxiCurScope >= 0) and (CtSKind[CxiCurScope] = cskFunc) then begin
     CxiOldPS := CxiCurScope;
-    CxiNewPS := CtScope(cskFunc, CtSParent[CxiCurScope], -1);
+    CxiNewPS := CtScope(cskFunc, CxiCloningInner(CtSParent[CxiCurScope]), -1);
     CtSOwner[CxiNewPS] := CtSOwner[CxiCurScope];
     m := CtSFirst[CxiCurScope];
     while m >= 0 do begin
@@ -5581,6 +5605,9 @@ begin
   end;
   if CtNScope[n] >= 0 then CtNScope[r] := CxiScope(CtNScope[n]);
   if CtNDecl[n] >= 0 then CtNDecl[r] := CxiDecl(CtNDecl[n]);
+  { in a decltype of an instance's member signature, a name bound to the
+    pattern class's member is the instance's (CxiCloningInner) }
+  if (CtNDecl[r] >= 0) and (CxiDtActiveN > 0) and (CxtCloningN > 0) then CtNDecl[r] := CxeCloningMember(CtNDecl[r]);
   case CtNKind[n] of
     cnkTypeTrait: if CtNList[n] >= 0 then CtNList[r] := CxtSubstList(CtNList[n]);
     { a node: the mem-initializers (a cnkCompound of cnkMemInit), new's
