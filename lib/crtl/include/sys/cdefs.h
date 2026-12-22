@@ -115,6 +115,27 @@
 #ifndef __REDIRECT_NTHNL
 #define __REDIRECT_NTHNL(name, proto, alias) name proto
 #endif
+/* Which COMPILER this is, not which libc: glibc's <features.h> and
+ * <sys/cdefs.h> answer these from __GNUC__ and __clang_major__, and so does
+ * this. pxx says __GNUC__ 2, so __GNUC_PREREQ (4, 3) is 0. Undefined, a host
+ * header crtl does not ship (complex.h -> bits/floatn.h) was a syntax error:
+ * `0 (4, 3)`. bug-c-host-headers-need-gnuc-prereq */
+#ifndef __GNUC_PREREQ
+#if defined __GNUC__ && defined __GNUC_MINOR__
+#define __GNUC_PREREQ(maj, min) \
+  ((__GNUC__ << 16) + __GNUC_MINOR__ >= ((maj) << 16) + (min))
+#else
+#define __GNUC_PREREQ(maj, min) 0
+#endif
+#endif
+#ifndef __glibc_clang_prereq
+#if defined __clang_major__ && defined __clang_minor__
+#define __glibc_clang_prereq(maj, min) \
+  ((__clang_major__ << 16) + __clang_minor__ >= ((maj) << 16) + (min))
+#else
+#define __glibc_clang_prereq(maj, min) 0
+#endif
+#endif
 #ifndef __glibc_has_builtin
 #define __glibc_has_builtin(name) 0
 #endif

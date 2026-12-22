@@ -24925,7 +24925,7 @@ var
   savedSC, savedFS, node, savedCurProc, pmi: Integer;
   pArrOfPtr2: Boolean;   { a `T **t` param over an array typedef of pointers }
   vaSaveSym, vaSaveRec, vaOverflowSym: Integer;
-  parenName, isVariadic, wasNewProc, fnRetIsFunc, forceSystemExternal, sigMatch, paramsOverflow, pFnVoid: Boolean;
+  parenName, isVariadic, wasNewProc, fnRetIsFunc, forceSystemExternal, sigMatch, paramsOverflow, pFnVoid, emptyList: Boolean;
   xnI: Integer; xnBad: Boolean;   { cross-namespace float-class check }
   mangIdx, mangAny, mangBound: Integer;   { `<unit>_pas_<Name>` candidate scan; mangAny = any candidate (for the diagnostic), mangBound = the one the signature selected }
   defPeekPos: Integer; isDefinition: Boolean;   { does a body follow? (bug-c-definition-of-an-intrinsic-name-overwrites-the-pascal-routine) }
@@ -25111,11 +25111,15 @@ begin
     Eat(tkSemicolon);
     Exit;
   end;
+  emptyList := fnRetIsFunc and (not CStdC23);   { `int (*f ())(int)`: its list is not told apart from (void) }
   if not fnRetIsFunc then
   begin
     Expect(tkLParen, '(');
     nparams := 0;
     isVariadic := False;
+    { `f ()`: before C23 it says nothing about the parameters (C17 6.7.6.3p14),
+      in C23 it is `f (void)`. -std= decides, the default is C99's rule. }
+    emptyList := (CurTok.Kind = tkRParen) and (not CStdC23);
     while (CurTok.Kind <> tkRParen) and (CurTok.Kind <> tkEOF) do
     begin
       if CurTok.Kind = tkDot then isVariadic := True;   { `...` lexes to three tkDot }
@@ -25681,18 +25685,26 @@ begin
     counts differ: gcc's "conflicting types". They shared a row, and calls
     went to whichever came last; the C++17 emitter once wrote exactly this
     for two constructor template specializations of one mangled name, and the
-    program printed garbage. Narrow: both static, both with a non-empty
-    parameter list (no `f ()`, no `(void)` against it) and neither variadic.
-    bug-c-conflicting-static-prototypes-accepted }
+    program printed garbage. `(void)` is a list of none and conflicts like any
+    other; `f ()` is one too under -std=c23 and gnu23, and before C23 leaves
+    the parameters open and conflicts with nothing (emptyList). Both static,
+    neither variadic. bug-c-conflicting-static-prototypes-accepted }
   if (procIdx >= 0) and CProgramMode and procSawStatic and ProcCdecl[procIdx] and ProcCStaticLink[procIdx] and
-     (ProcCModule[procIdx] = CModuleOfTok(TokPos - 1)) and (nparams > 0) and
-     (Procs[procIdx].ParamCount > 0) and (Procs[procIdx].ParamCount <> nparams) and
+     (ProcCModule[procIdx] = CModuleOfTok(TokPos - 1)) and
+     (Procs[procIdx].ParamCount <> nparams) and
+     (not emptyList) and (not ProcCEmptyList[procIdx]) and
      (not isVariadic) and (not ProcVariadic[procIdx]) then
     Error('conflicting types for ''' + name + ''' (' + AIntToStr(Procs[procIdx].ParamCount) +
           ' parameters, then ' + AIntToStr(nparams) + ')');
   wasNewProc := procIdx < 0;
   if wasNewProc then
+  begin
     procIdx := RegisterProc(name, isFunc, retType, nparams, pnames, ptypes);
+    ProcCEmptyList[procIdx] := emptyList;
+  end
+  { a real `(void)` since. One WITH parameters keeps the mark: the row still
+    says 0, and the declarations are read twice. }
+  else if (not emptyList) and (Procs[procIdx].ParamCount = nparams) then ProcCEmptyList[procIdx] := False;
   { a visibility on the prototype or the definition holds for the symbol }
   if procVis <> 0 then ProcCVis[procIdx] := procVis;
   { A `static` PROTOTYPE already gives the name internal linkage (C 6.2.2p3).

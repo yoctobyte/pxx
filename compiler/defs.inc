@@ -5509,6 +5509,7 @@ var
     bug-p-a-static-class-functions-address-carries-a-hidden-self }
   ProcNoSelf : array of Boolean;
   ProcObjRuntimeCopy : array of Boolean;   { this proc's BODY came from lib/crtl -- see SymObjRuntimeCopy }
+  ProcCEmptyList : array of Boolean;   { declared only as `f ()` in a pre-C23 mode: the parameters are not known }
   ProcCInlineDef : array of Boolean;   { a C DEFINITION was a C99 INLINE DEFINITION (`inline`, neither static nor extern): it provides no external definition (6.7.4p7), so the object binds it LOCAL unless ProcCExtDecl. bug-c-a-c99-inline-function-in-a-header-is-a-strong-symbol-in-every-object }
   ProcCExtDecl : array of Boolean;     { some file-scope declaration of the function asked for the external definition (`extern`, or no `inline`): ProcCInlineDef no longer makes it local }
   ProcCGnuExtInline : array of Boolean; { a gnu_inline `extern inline` DEFINITION: never the external one, whatever else is declared (gcc's gnu_inline rule) }

@@ -1,6 +1,7 @@
 ---
 title: "C: a host header crtl does not ship (complex.h -> bits/floatn.h) needs __GNUC_PREREQ / __glibc_clang_prereq"
-status: open
+status: done
+owner: claude-dupwt
 area: cfront
 created: 2026-12-22
 ---
@@ -19,3 +20,10 @@ Options (owner/crtl decision): define the two compiler-identity macros
 (not libc facts) in crtl's sys/cdefs.h, consistent with __GNUC__ = 2
 (so __GNUC_PREREQ (4, 3) is 0); or ship a crtl complex.h. Found with
 feature-c-complex-conversions.
+
+## Fixed (claude-dupwt, 2026-12-22), owner's decision: define the macros
+
+crtl's sys/cdefs.h answers __GNUC_PREREQ from __GNUC__ (2.7, so (4, 3) is 0)
+and __glibc_clang_prereq from __clang_major__ (0). __GLIBC__ stays undefined.
+Row: test/c_the_host_complex_header_parses.c. Using `I` still fails:
+feature-c-imaginary-constants.

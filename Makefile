@@ -23991,6 +23991,17 @@ test-core: $(COMPILER)
 	./$(COMPILER) -Ilib/crtl/include test/c_every_over_aligned_local_is_aligned.c $(TESTTMP)/c_alstub26
 	gcc -w -std=gnu99 -o $(TESTTMP)/c_alstub_gcc test/c_every_over_aligned_local_is_aligned.c -lm
 	tools/expect_same.sh c_alstub26 "$$($(TESTTMP)/c_alstub26)" "$$($(TESTTMP)/c_alstub_gcc)"
+	# THE HOST COMPLEX HEADER asks __GNUC_PREREQ which compiler this is.
+	# bug-c-host-headers-need-gnuc-prereq
+	./$(COMPILER) -Ilib/crtl/include test/c_the_host_complex_header_parses.c $(TESTTMP)/c_cplxhdr26
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_cplxhdr_gcc test/c_the_host_complex_header_parses.c -lm
+	tools/expect_same.sh c_cplxhdr26 "$$($(TESTTMP)/c_cplxhdr26)" "$$($(TESTTMP)/c_cplxhdr_gcc)"
+	# f () IS OPEN BEFORE C23 AND (void) FROM C23 ON. bug-c-conflicting-static-prototypes-accepted
+	@for m in c99 gnu17; do ./$(COMPILER) -std=$$m test/c_an_empty_parameter_list_follows_the_std_mode.c $(TESTTMP)/c_emptyl26 > $(TESTTMP)/c_emptyl26.err 2>&1 \
+	  || { echo "=== c_emptyl26: f () then f (int) refused with -std=$$m ==="; exit 1; }; done; \
+	for m in c23 gnu23; do if ./$(COMPILER) -std=$$m test/c_an_empty_parameter_list_follows_the_std_mode.c $(TESTTMP)/c_emptyl26 > $(TESTTMP)/c_emptyl26.err 2>&1; \
+	  then echo "=== c_emptyl26: f () then f (int) accepted with -std=$$m ==="; exit 1; fi; \
+	  grep -q "conflicting types" $(TESTTMP)/c_emptyl26.err || { echo "=== c_emptyl26: wrong error ==="; exit 1; }; done; echo "c_emptyl26 OK"
 	# A VARIADIC TAIL AFTER STACK-PASSED NAMED PARAMS: the 32-bit va_start seed
 	# capped the named bytes at the register area, so va_arg re-read the named
 	# words (arm32, riscv32); arm32 also skipped AAPCS's 8-byte pad. v445: arm32

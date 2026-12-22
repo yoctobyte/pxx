@@ -31,3 +31,12 @@ same count. Checked: the repro is refused; repeated, (void) and variadic
 prototypes compile and run as gcc's. No row (an expected-failure row type
 was not set up; owner's quick-check rule).
 
+## Empty lists, by -std= (claude-dupwt, 2026-12-22, owner's decision)
+
+`f ()` leaves the parameters open up to gnu17 (pxx's default is gnu99) and is
+`f (void)` with -std=c23/gnu23. `(void)` against a non-empty list is an error
+in every mode, as gcc has it. 8 declaration pairs in 5 modes give gcc's
+verdict. Row: test/c_an_empty_parameter_list_follows_the_std_mode.c
+(c_emptyl26, which also expects the refusal). Still `static` only. After
+`f ()`, two later prototypes that disagree with each other are not caught.
+-std=c89/gnu89 are still refused: feature-c-std-c89-and-gnu89.
