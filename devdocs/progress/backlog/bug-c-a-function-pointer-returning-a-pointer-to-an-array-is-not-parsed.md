@@ -24,3 +24,18 @@ function-pointer declarator's parameter list (fixed for parameters in
 d466325429): the trailing `[4]` belongs to the RETURN type here, and the
 declarator code has no slot for a fn pointer whose return is a pointer to
 an array.
+
+## Looked at 2026-12-22 (claude-dupwt), parked
+
+Every spelling fails on its own path, so this is four fixes, not one:
+- ParseCDeclType's `(*name(params))` arm (fnRetIsFunc/fnRetArr/fnRetPtr)
+  handles a FUNCTION returning a pointer (to an array since earlier, to a
+  scalar since 2407f8a078), but not a POINTER to such a function. The
+  inline `(*(*rf) (int))[4]` needs a third shape there: the pointee returns
+  a pointer to an array (CTypePtrElemProcSig plus a return pointee shape on
+  the signature, which ProcRet* carries only per proc).
+- The typedef spelling `rowp (*rf) (int)` never reaches the local fn-pointer
+  branch (ParseCLocalDeclAST, `CTypeFnPtrName <> ''`). The pointer-to-array
+  typedef path in ParseCDeclType takes the `(` first.
+- The struct member and file-scope forms lower to IR_UNSUPPORTED kind 53
+  from the same missing return shape.
