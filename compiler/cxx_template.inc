@@ -861,7 +861,7 @@ begin
   Result := True;
 end;
 
-function CxtMemberType(q: Integer; const name: AnsiString; targs: Integer; t: Integer): Integer;
+function CxtMemberType0(q: Integer; const name: AnsiString; targs: Integer; t: Integer): Integer;
 var c, m, inst, pushed: Integer;
 begin
   { on a failure: what is known, substituted (sema reports it) }
@@ -960,6 +960,27 @@ begin
   else
     CxtSubstFailed := True; CxtWhy := name + ' in ' + CtDName[c] + ' is not a type';
   end;
+end;
+
+{ member type name of class q: CxtMemberType0's answer. A member alias of a
+  class no template makes (a local class in a lambda) is concrete as
+  written, but what it names may be a template-id or decltype the parser
+  could not type (fmt's FMT_STRING class, `using char_type =
+  remove_cvref_t<decltype (s[0])>`, read through format_string_char<S> in
+  a function template's default argument Char). It looks dependent only
+  because it is untyped: resolved here as sema would, or Char stayed the
+  alias and the instance was mangled from the decltype expression (Dt ix
+  ... with a `?` for the literal, a C-stage stray token; fmt xchar-test) }
+function CxtMemberType(q: Integer; const name: AnsiString; targs: Integer; t: Integer): Integer;
+var c, r: Integer;
+begin
+  Result := CxtMemberType0(q, name, targs, t);
+  if (Result < 0) or not Assigned(CxtResolveHook) then Exit;
+  if not (CtTKind[CtUnqual(Result)] in [ctkSpecial, ctkDecltype]) then Exit;
+  c := CxtClassOf(q);
+  if (c < 0) or ((CtDFlags[c] and cdfInstantiated) <> 0) or (CtDPattern[c] >= 0) then Exit;
+  r := CxtResolveHook(Result);
+  if r >= 0 then Result := r;
 end;
 
 { a template parameter's default argument: the parser keeps it in
