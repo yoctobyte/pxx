@@ -545,6 +545,8 @@ begin
 end;
 
 function CxsNodeDependent(n: Integer; depth: Integer): Boolean; forward;   { cxx_sema.inc }
+var
+  CxeWhy: AnsiString = '';   { why a constant evaluation failed (cxx_constexpr.inc sets it) }
 
 function CxtFoldArg(a: Integer): Integer;
 var e, d, sNs: Integer; v: Int64; ok, sf, pf: Boolean;
@@ -592,6 +594,8 @@ begin
   if (CtNKind[e] = cnkIntLit) or (CtNKind[e] = cnkBoolLit) or (CtNKind[e] = cnkCharLit) then
   else if not ok then
   begin
+    if PxxDbgEnabled('cxe.why') then
+      writeln(StdErr, '[cxe.why] template argument, node kind ', CtNKind[e], ' `', CtNStr[e], '` at token ', CtNTok[e], ' not folded (ctx ', CxtCtxN, ', body ', CxiInBody, '): ', CxeWhy);
     { not a value: perhaps an entity, which the argument then carries
       (it was an IntLit 0 before, every callback the same instance) }
     if (CtADecl[a] < 0) and Assigned(CxtArgEntity) then begin
@@ -1693,6 +1697,8 @@ begin
   if (j >= 0) and (j <> CtADecl[a]) then Result := CtArg(3, -1, -1, j, 0);
 end;
 
+function CxiNamesLocal(n, depth: Integer): Boolean; forward;
+
 function CxtSubstArgs(l: Integer): Integer;
 var i, j, a, n, cnt, saved, p, b, e, qt, qc: Integer; items: array of Integer; sFailed: Boolean; sWhy: AnsiString;
 
@@ -1829,6 +1835,14 @@ begin
       a := CxtFoldArg(a);
       if CxtSizeofIllFormed and not CxtLiteralNode(CtANode[a]) then CxtSubstFailed := True;
       CxtSizeofIllFormed := False;
+      { not a value yet, and it names a local of the body being cloned
+        (`constexpr auto end = parse_text (str, P + 1); tail<end> (...)`):
+        the instance's own local, which sema has analysed by the time the
+        call is. The pattern's node was kept, its initializer never
+        analysed, and the argument was silently 0 (fmt FMT_COMPILE) }
+      if (CxiInBody > 0) and (CtADecl[a] < 0) and (CtANode[a] >= 0) and not CxtLiteralNode(CtANode[a]) and
+         CxiNamesLocal(CtANode[a], 0) then
+        a := CtArg(2, CtAType[a], CxiNode(CtANode[a]), -1, CtAVal[a]);
       { `&Q::name` (or Q::name) with Q dependent: under the arguments, a Q
         without that member is a substitution failure ([temp.deduct]/8).
         llvm YAMLTraits' has_MappingTraits<T> probes
@@ -5426,6 +5440,29 @@ begin
   CxiScope(CtDScope[d]);
   Result := CxiMapAt(CxiDeclMap, d);
   if Result < 0 then begin CxiCloneDecl(d, CxiScope(CtDScope[d])); Result := CxiMapAt(CxiDeclMap, d); end;
+end;
+
+{ does expression n name a variable of the body being cloned, or a name
+  not resolved yet, which could be one }
+function CxiNamesLocal(n, depth: Integer): Boolean;
+var k, d: Integer;
+begin
+  Result := False;
+  if (n < 0) or (depth > 64) then Exit;
+  if (CtNKind[n] = cnkName) and (CtNQual[n] = -1) then begin
+    d := CtNDecl[n];
+    if (d < 0) and (CtNScope[n] >= 0) then d := CtLookup(CtNScope[n], CtNStr[n]);
+    { an operand (`end + 3`) has neither yet: it may be one, and sema
+      resolves the clone from the instance's scope }
+    if (d < 0) and (CtNScope[n] < 0) then begin Result := True; Exit; end;
+    if (d >= 0) and (CtDKind[d] = cdkVar) and (CtDScope[d] >= 0) and CxiInside(CtDScope[d]) then begin Result := True; Exit; end;
+  end;
+  if CxiNamesLocal(CtNA[n], depth + 1) or CxiNamesLocal(CtNB[n], depth + 1) or CxiNamesLocal(CtNC[n], depth + 1) then begin Result := True; Exit; end;
+  k := CtNKid[n];
+  while k >= 0 do begin
+    if CxiNamesLocal(k, depth + 1) then begin Result := True; Exit; end;
+    k := CtNNext[k];
+  end;
 end;
 
 { CxtSubstType's view of CxiDecl: a class declared inside the pattern

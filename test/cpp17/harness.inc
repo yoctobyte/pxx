@@ -20,6 +20,11 @@ begin
   Str(n, Result);
 end;
 
+function PxxDbgEnabled(const key: AnsiString): Boolean;
+begin
+  Result := False;
+end;
+
 procedure ErrorNoPos(const msg: AnsiString);
 begin
   writeln('error: ', msg);

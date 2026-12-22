@@ -27,7 +27,6 @@
 
 
 var
-  CxeWhy: AnsiString = '';
   CxeArgNest: Integer = 0;   { CxeName evaluating an unfolded value argument }
   { the interpreter's frames: (decl, value) bindings }
   CxeEnvN: Integer = 0;
