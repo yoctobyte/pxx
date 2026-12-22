@@ -36,6 +36,7 @@ var
   CxsDone: array of Boolean;  { node already analysed (shared default arguments) }
   CxsUsed: array of Boolean;  { decl is referenced (for the emitter) }
   CxsUsedBy: array of Integer;  { the function whose body first referenced decl, -1 none }
+  CxsUseDepth: array of Integer;  { template instances on the CxsUsedBy chain up to decl (CxsMarkUsed) }
 
 procedure CxsExpr(n: Integer); forward;
 procedure CxsCast(n: Integer); forward;
@@ -122,6 +123,23 @@ begin
   if CxsUsed[d] then Exit;
   CxsUsed[d] := True;
   CxsUsedBy[d] := CxsFn;
+  { [temp.inst]/16 leaves the depth of nested instantiation to the
+    implementation; gcc stops at 900. A recursion of template instances
+    with no end (an if constexpr that does not fold, fmt's FMT_COMPILE
+    parse_tail: bug-cxx17-if-constexpr-on-a-class-valued-constexpr-call-
+    recurses-without-end) otherwise grows until memory runs out }
+  if Length(CxsUseDepth) < Length(CxsUsed) then begin
+    i := Length(CxsUseDepth);
+    SetLength(CxsUseDepth, Length(CxsUsed));
+    while i < Length(CxsUseDepth) do begin CxsUseDepth[i] := 0; Inc(i); end;
+  end;
+  if (CxsFn >= 0) and (CxsFn < Length(CxsUseDepth)) then CxsUseDepth[d] := CxsUseDepth[CxsFn]
+  else CxsUseDepth[d] := 0;
+  if (CtDKind[d] = cdkFunc) and (CtDPattern[d] >= 0) then begin
+    Inc(CxsUseDepth[d]);
+    if CxsUseDepth[d] > 900 then
+      CxsError(-1, 'template instantiation depth exceeds the maximum of 900, instantiating ' + CxsPrettyFunction(d));
+  end;
   if CxsWorkN >= Length(CxsWork) then SetLength(CxsWork, CxsWorkN * 2 + 64);
   CxsWork[CxsWorkN] := d;
   Inc(CxsWorkN);
@@ -7928,6 +7946,8 @@ begin
   SetLength(CxsUsedBy, CtDN + 1024);
   for i := 0 to Length(CxsDone) - 1 do CxsDone[i] := False;
   for i := 0 to Length(CxsUsed) - 1 do begin CxsUsed[i] := False; CxsUsedBy[i] := -1; end;
+  SetLength(CxsUseDepth, Length(CxsUsed));
+  for i := 0 to Length(CxsUseDepth) - 1 do CxsUseDepth[i] := 0;
   CxsWorkN := 0;
   { a lambda's members are not roots: CxsLambda analyses them from the
     enclosing function, which they need (captures, the default capture).
