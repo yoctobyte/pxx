@@ -272,4 +272,4 @@ Test: test_nilpy_two_classes_carry_one_class_level_method; row K of
 test_nilpy_a_class_held_as_a_value_reaches_a_class_level_method answers A10.
 
 ## Log
-- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 50ebcd1e41.

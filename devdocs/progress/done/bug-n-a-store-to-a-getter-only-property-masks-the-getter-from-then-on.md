@@ -84,4 +84,4 @@ and 3 answer a program that is wrong in CPython with a third behaviour.
 Test: test_nilpy_a_store_to_a_getter_only_property_raises.
 
 ## Log
-- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 50ebcd1e41.

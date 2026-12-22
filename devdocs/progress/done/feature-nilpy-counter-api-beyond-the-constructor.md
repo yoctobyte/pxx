@@ -68,4 +68,4 @@ compile time: `Counter(a=1)`, the keyword constructor.
 Tests: test_nilpy_counter_arithmetic, test_nilpy_a_dict_or_counter_updates_in_place.
 
 ## Log
-- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 50ebcd1e41.
