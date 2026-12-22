@@ -1,0 +1,22 @@
+Pt(x=1.0, y=2.5, tags=()) Pt(x=3.0, y=2.5, tags=()) FrozenInstanceError: cannot assign to field 'x' 1.0
+FrozenInstanceError: cannot assign to field 'x' FrozenInstanceError: cannot assign to field 'y' Pt(x=1.0, y=2.5, tags=())
+FrozenInstanceError: cannot assign to field 'x' FrozenInstanceError: cannot assign to field 'y' Pt(x=1.0, y=2.5, tags=())
+FrozenInstanceError: cannot assign to field 'x'
+V(n=4, norm=6.0) 6.0 True [V(n=1, norm=1.5), V(n=5, norm=7.5)] True 1
+frozen cannot assign to field 'n'
+attr cannot assign to field 'n' 4
+3.0 e
+FrozenInstanceError: cannot assign to field 'x' 3.0 f
+TypeError: unhashable type: 'list' True
+True True
+False True True 5 False
+S(a=1) True FrozenInstanceError: cannot assign to field 'a'
+True
+M(a=1) TypeError: unhashable type: 'M'
+F(x=1, y='a') True True
+TypeError: unhashable type: 'P'
+True
+one two True False
+FrozenInstanceError: cannot assign to field 'x' 1
+FrozenInstanceError: cannot assign to field 'x' 5
+FrozenInstanceError: cannot assign to field 'x'

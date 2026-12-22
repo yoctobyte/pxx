@@ -4,7 +4,7 @@ title: "@dataclass(frozen=True): the work is the store guard, not the acceptance
 track: N
 type: feature
 prio: 40
-status: backlog
+status: done
 owner: ""
 created: 2026-09-20
 found-by: frankH
@@ -44,3 +44,21 @@ Design notes for whoever takes it:
 - `frozen=True` with the default `eq=True` also generates `__hash__` in CPython,
   so a frozen dataclass may be used as a dict key or a set member. Accepting
   frozen without hashability moves the gap rather than closing it.
+
+## Fixed (2026-12-23, nilpy batch 7)
+
+A store to a field of a frozen instance raises FrozenInstanceError at run time,
+for plain and in-place stores, for a statically typed and a Variant receiver,
+and for `setattr`. `object.__setattr__(self, "x", v)` is the unguarded store.
+`frozen=True` and `unsafe_hash=True` generate `__hash__` from the fields;
+`eq=`, `repr=`, `slots=` and `weakref_slot=` are read. `__post_init__`, which
+was never called on any dataclass, now ends the generated `__init__`.
+
+Still unsupported: `del o.x`, a field as a `for` target, `kw_only=True` and
+`init=False`.
+Tests: test_nilpy_a_frozen_dataclass_raises_and_hashes_by_its_fields,
+test_nilpy_dataclass_post_init_and_super_init_defaults,
+test_nilpy_dataclass_frozen_fail.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

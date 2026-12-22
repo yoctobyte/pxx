@@ -14071,6 +14071,17 @@ end;
   NilPyUserCode-gated: a Pascal unit compiled into the same binary keeps FPC's
   rules, where a program routine and a unit routine of the same name do not
   work this way. }
+function PyAtObjectSetattr(const name: AnsiString): Boolean;
+{ `object.__setattr__(`, with CurTok on `object`: a setattr that a frozen
+  dataclass does not stop }
+begin
+  Result := (name = 'object') and (TokPos + 2 < TokCount) and
+            (Tokens[TokPos].Kind = tkDot) and
+            (Tokens[TokPos + 1].Kind = tkIdent) and
+            (GetTokenStr(TokPos + 1) = '__setattr__') and
+            (Tokens[TokPos + 2].Kind = tkLParen);
+end;
+
 function PyUserShadowsProc(const name: AnsiString): Boolean;
 var i: Integer;
 begin

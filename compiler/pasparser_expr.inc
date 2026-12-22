@@ -3361,8 +3361,11 @@ begin
         LastExprTk := IntToTypeKind(ASTTk[atDflt]);
         Exit;
       end
-      else if isNilPy and (name = 'setattr') and (not PyUserShadowsProc('setattr')) then
+      else if isNilPy and (((name = 'setattr') and (not PyUserShadowsProc('setattr'))) or
+                           PyAtObjectSetattr(name)) then
       begin
+        PyRawSetattr := name = 'object';
+        if PyRawSetattr then begin Next; Next; end;   { on `__setattr__` }
         { The third member of the attribute trio. hasattr and getattr have been
           here since the protocol landed and setattr was simply absent —
           `undefined variable (setattr)` — so the read half of a dynamic
@@ -3410,10 +3413,14 @@ begin
           argSeq := AllocNode(AN_ASSIGN);
           ASTLeft[argSeq] := node;
           ASTRight[argSeq] := atDflt;
+          if PyRawSetattr then ASTSLen[argSeq] := PY_ASSIGN_UNGUARDED;
           CurASTNode := argSeq;
           LastExprTk := tyUnknown;
           Exit;
         end;
+        if PyAnyFrozen then
+          CurASTNode := PyMakeDynAttrSetByExpr(atRecv, PyExcFoldLit(atName), atDflt)
+        else
         CurASTNode := PyMakeDynAttrSet(atRecv, atName, PyForceVariant(atDflt));
         LastExprTk := tyUnknown;
         Exit;

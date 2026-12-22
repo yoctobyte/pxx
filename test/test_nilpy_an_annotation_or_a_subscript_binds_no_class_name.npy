@@ -1,0 +1,33 @@
+class Seg:
+    n = 3
+    def __init__(self, k=0):
+        self.k = k
+class Tag:
+    pass
+reg = {}
+def a():
+    xs: list[Seg] = []
+    xs.append(Seg(1))
+    return xs[0].k
+def b():
+    reg[Seg] = 5
+    return Seg(2).k + reg[Seg]
+def c():
+    Seg.n = 9
+    return Seg(3).n
+def d(Seg):
+    reg[Tag] = Seg
+    return Seg + 1
+def e():
+    x: Seg = Seg(4)
+    p, q = Seg(5), 6
+    return x.k + p.k + q
+def f(Tag):
+    (u, v) = (Tag, Seg(7))
+    return u, v.k
+print(a(), b(), c(), d(10), e(), f(1), Seg.n)
+class K:
+    def __init__(self):
+        self.segs: list[Seg] = []
+        self.last: Seg = Seg(8)
+print(len(K().segs), K().last.k)

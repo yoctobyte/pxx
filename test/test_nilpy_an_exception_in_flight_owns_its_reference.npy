@@ -1,0 +1,202 @@
+import sys
+class MyErr(Exception):
+    def __init__(self, k):
+        super().__init__("my" + str(k))
+        self.k = k
+class Box:
+    def __init__(self, k):
+        self.err = MyErr(k)
+        self.any = [MyErr(k), None][0]
+def via(e):
+    raise e
+def viat(e: MyErr):
+    raise e
+def mk(k):
+    return MyErr(k)
+def reb(k):
+    try:
+        raise ValueError("r")
+    except ValueError as e:
+        e = MyErr(k)
+        raise e
+def callee(k):
+    try:
+        raise MyErr(k)
+    except MyErr as e:
+        via(e)
+def calleet(k):
+    try:
+        raise MyErr(k)
+    except MyErr as e:
+        viat(e)
+def fresh(k):
+    c = [MyErr, ValueError]
+    raise c[k % 2](k)
+def held(k):
+    e = {"a": MyErr(k)}
+    raise e["a"]
+def loc(k):
+    x = MyErr(k)
+    raise x
+def locvia(k):
+    x = MyErr(k)
+    via(x)
+def locviat(k):
+    x = MyErr(k)
+    viat(x)
+def fld(k):
+    b = Box(k)
+    raise b.err
+def fldv(k):
+    b = Box(k)
+    raise b.any
+def call(k):
+    raise mk(k)
+def named(k):
+    try:
+        raise MyErr(k)
+    except MyErr as e:
+        raise e
+def bare(k):
+    try:
+        raise MyErr(k)
+    except MyErr as e:
+        raise
+def bare2(k):
+    try:
+        raise MyErr(k)
+    except MyErr:
+        raise
+def nest(k):
+    try:
+        raise MyErr(k)
+    except MyErr as e:
+        try:
+            raise e
+        except MyErr:
+            raise
+def nest2(k):
+    try:
+        raise MyErr(k)
+    except MyErr as e:
+        try:
+            raise e
+        except MyErr as f:
+            raise f
+def fin(k):
+    try:
+        raise MyErr(k)
+    except MyErr as e:
+        try:
+            raise
+        finally:
+            k = k + 1
+def swallow(k):
+    try:
+        raise MyErr(k)
+    except MyErr as e:
+        try:
+            raise e
+        except MyErr:
+            pass
+        s = str(e)
+    raise MyErr(s)
+def frm(k):
+    try:
+        raise ValueError("v")
+    except ValueError as e:
+        raise MyErr(k) from e
+def loop(k):
+    for i in range(3):
+        try:
+            raise MyErr(k)
+        except MyErr as e:
+            if i == 2:
+                raise
+def bareaft(k):
+    try:
+        raise MyErr(k)
+    except MyErr as e:
+        try:
+            raise ValueError("in")
+        except ValueError:
+            pass
+        raise
+def rebare(k):
+    try:
+        raise MyErr(k)
+    except MyErr as e:
+        keep = e
+        e = ValueError("x")
+        raise
+def helper():
+    raise
+def viahelper(k):
+    try:
+        raise MyErr(k)
+    except MyErr as e:
+        helper()
+def viahelper2(k):
+    try:
+        raise MyErr(k)
+    except MyErr:
+        helper()
+def finown(k):
+    try:
+        x = MyErr(k)
+        raise x
+    finally:
+        k = 0
+def inloop(k):
+    for x in [MyErr(k), MyErr(k + 1)]:
+        try:
+            raise x
+        except MyErr as e:
+            if x is not e:
+                return "bad"
+    raise e2(k)
+def e2(k):
+    return MyErr("e2" + str(k))
+def retry(k):
+    last = None
+    for i in range(3):
+        try:
+            raise MyErr(i)
+        except MyErr as e:
+            last = e
+    raise last
+class CM:
+    def __enter__(self):
+        return self
+    def __exit__(self, a, b, c):
+        return False
+def withcm(k):
+    with CM() as c:
+        x = MyErr(k)
+        raise x
+G = MyErr("glob")
+def glob(k):
+    raise G
+def one(f, k):
+    try:
+        f(k)
+    except MyErr as e:
+        return str(e) + "/" + str(e.args)
+    except ValueError as e:
+        return "V" + str(e)
+    return "none"
+T = {"reb": reb, "callee": callee, "calleet": calleet, "fresh": fresh, "held": held, "loc": loc,
+     "locvia": locvia, "locviat": locviat, "fld": fld, "fldv": fldv, "call": call, "named": named,
+     "bare": bare, "bare2": bare2, "nest": nest, "nest2": nest2, "fin": fin, "swallow": swallow,
+     "frm": frm, "loop": loop, "glob": glob, "bareaft": bareaft, "rebare": rebare, "viahelper": viahelper, "viahelper2": viahelper2,
+     "finown": finown, "inloop": inloop, "retry": retry, "withcm": withcm}
+if len(sys.argv) < 2:
+    for r in range(3):
+        for n in T:
+            print(n, one(T[n], r))
+else:
+    f = T[sys.argv[1]]
+    t = 0
+    for i in range(int(sys.argv[2])):
+        t += len(one(f, i))
+    print(t)

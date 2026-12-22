@@ -1,0 +1,119 @@
+from dataclasses import dataclass, FrozenInstanceError, field
+def tryit(f, *a):
+    try:
+        return f(*a)
+    except Exception as e:
+        return type(e).__name__ + ": " + str(e)
+@dataclass(frozen=True)
+class Pt:
+    x: float
+    y: float = 2.5
+    tags: tuple = ()
+    def moved(self, dx):
+        return Pt(self.x + dx, self.y, self.tags)
+    def bad(self):
+        self.x = 9.0
+@dataclass(frozen=True, order=True)
+class V:
+    n: int
+    norm: float = 0.0
+    def __post_init__(self):
+        object.__setattr__(self, "norm", self.n * 1.5)
+p = Pt(1.0)
+print(p, p.moved(2.0), tryit(p.bad), p.x)
+def un(o):
+    o.x, o.y = 1.0, 2.0
+def ch(o):
+    a = o.y = 3.0
+def forv_(o):
+    for q in [1.0]:
+        pass
+print(tryit(un, p), tryit(ch, p), p)
+def sa(o, n):
+    setattr(o, n, 1)
+print(tryit(sa, p, "x"), tryit(sa, p, "y"), p)
+def sl(o):
+    setattr(o, "x", 1.0)
+print(tryit(sl, p))
+v = V(4)
+print(v, v.norm, V(3) < v, sorted([V(5), V(1)]), hash(V(4)) == hash(v), {v: 1}[V(4)])
+try:
+    v.n = 3
+except FrozenInstanceError as e:
+    print("frozen", e)
+try:
+    v.n += 3
+except AttributeError as e:
+    print("attr", e, v.n)
+class Sub(Pt):
+    def __init__(self, x, extra):
+        super().__init__(x)
+        self.extra = extra
+s = Sub(3.0, "e")
+print(s.x, s.extra)
+def subst():
+    s.x = 4.0
+s.extra = "f"
+print(tryit(subst), s.x, s.extra)
+@dataclass(frozen=True)
+class L:
+    xs: list
+print(tryit(lambda: hash(L([1]))), L([1]) == L([1]))
+@dataclass(unsafe_hash=True)
+class U:
+    a: int
+u = U(1)
+u.a = 2
+print(hash(u) == hash(U(2)), u in {U(2)})
+@dataclass(eq=False)
+class I:
+    a: int
+i = I(1)
+print(i == I(1), i == i, i in {i}, {i: 5}[i], I(1) in {i})
+@dataclass(slots=True, frozen=True)
+class S:
+    a: int
+print(S(1), S(1) == S(1), tryit(sa, S(1), "a"))
+@dataclass(repr=False)
+class R:
+    a: int
+print("object at" in repr(R(1)))
+@dataclass
+class M:
+    a: int
+m = M(1)
+m.a = 7
+sa(m, "a")
+print(m, tryit(lambda: hash(m)))
+from dataclasses import dataclass
+@dataclass
+class P:
+    x: int
+    y: str = "a"
+@dataclass(frozen=True)
+class F:
+    x: int
+    y: str = "a"
+def tryit(f):
+    try:
+        r = f()
+        return r
+    except Exception as e:
+        return type(e).__name__ + ": " + str(e)
+f = F(1)
+print(f, f == F(1), f != F(2))
+print(tryit(lambda: hash(P(1))))
+print(tryit(lambda: hash(F(1)) == hash(F(1))))
+d = {F(1): "one", F(2, "b"): "two"}
+print(d[F(1)], d.get(F(2, "b")), F(1) in {F(1)}, F(3) in d)
+def st():
+    f.x = 2
+print(tryit(st), f.x)
+def dyn(o):
+    o.x = 5
+    return o.x
+print(tryit(lambda: dyn(F(1))), tryit(lambda: dyn(P(1))))
+def aug(o):
+    o.x += 5
+    return o.x
+print(tryit(lambda: aug(F(1))))

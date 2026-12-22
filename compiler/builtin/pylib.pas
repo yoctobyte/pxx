@@ -651,6 +651,7 @@ type
     property strerror: Variant read __prop_get_strerror;
   end;
   AttributeError    = class(Exception) end;
+  FrozenInstanceError = class(AttributeError) end;   { dataclasses }
   EOFError          = class(Exception) end;
   KeyboardInterrupt = class(BaseException) end;
   RuntimeError      = class(Exception) end;
@@ -3371,6 +3372,9 @@ function PyUserObjGetattrTry(o: TObject; const name: AnsiString;
                              var res: Variant): Boolean;
 function pybuiltinmeth_is(p: Pointer): Boolean;   { a TPyBuiltinMethod, safely on a pointer that may be a code address }
 function pydynattr_has_any_v(const v: Variant; const name: AnsiString): Boolean;   { hasattr for a COMPUTED name: the dynamic store PLUS declared fields and methods, matching what pydynattr_get_v resolves }
+procedure pyfrozen_store(const name: AnsiString);
+procedure pyfrozen_set_v(const v: Variant; const name: AnsiString; const val: Variant);
+function pyhash_step(h: Int64; const v: Variant): Int64;
 procedure pydynattr_set(obj: Pointer; const name: AnsiString; const val: Variant);
 function pydynattr_has(obj: Pointer; const name: AnsiString): Boolean;
 { hasattr's wider question for a class-typed receiver — store, declared members,
@@ -5372,6 +5376,33 @@ begin
   Result := h and (PY_DYNATTR_SEEN - 1);
 end;
 
+function PyVarHashKey(p: PPyVarRec): NativeUInt; forward;
+procedure pyfrozen_store(const name: AnsiString);
+begin
+  raise FrozenInstanceError.Create('cannot assign to field ''' + name + '''');
+end;
+
+{ setattr with a computed name, in a program that has a frozen dataclass: the
+  class says so with a marker method (PyRegisterClassMembers) }
+procedure pyfrozen_set_v(const v: Variant; const name: AnsiString; const val: Variant);
+var cls: PClassRTTI;
+begin
+  if (pyvartag(v) = 7) and (pyvarobj(v) <> nil) then
+  begin
+    cls := GetInstanceRTTI(pyvarobj(v));
+    if (cls <> nil) and (PyFindDunder(cls, '__pxxfrozen__') <> nil) then pyfrozen_store(name);
+  end;
+  pydynattr_set_v(v, name, val);
+end;
+
+{ one field's step of a dataclass's generated __hash__ }
+function pyhash_step(h: Int64; const v: Variant): Int64;
+begin
+  Result := (h xor Int64(PyVarHashKey(PPyVarRec(@v)))) * 1099511628211;
+end;
+
+function PyDeclaredAttrSet(obj: Pointer; const name: AnsiString; const val: Variant): Boolean; forward;
+
 procedure pydynattr_set(obj: Pointer; const name: AnsiString; const val: Variant);
 begin
   { THE WRITE TWIN OF pydynattr_get'S nil ARM, which has raised here all along.
@@ -5402,6 +5433,10 @@ begin
     raise AttributeError.Create('property ''' + name + ''' of '''
       + PyObjTypeName(obj) + ''' object has no setter');
   if PyDynAttrStore = nil then PyDynAttrStore := TPyDict.Create;
+  { ...and a field the class DECLARES is written where every compiled read of it
+    looks. `setattr(o, name, v)` with a computed name went to the side store
+    alone: getattr answered v and `o.a` the old value. }
+  if PyDeclaredAttrSet(obj, name, val) then Exit;
   PyDynAttrNameSeen[PyDynAttrNameSlot(name)] := 1;   { BEFORE the store: see PyDynAttrNameSeen }
   PyDynAttrStore.store(PyDynAttrKey(obj, name), val);
 end;
@@ -5997,6 +6032,55 @@ begin
   else if k = 22 then PPyFV(a)^ := v
   else if k = 6 then PPyFP(a)^ := pyvarobj(v)
   else Result := False;
+end;
+
+function PyDeclaredAttrSet(obj: Pointer; const name: AnsiString; const val: Variant): Boolean;
+{ The write twin of PyDeclaredAttrGet. False: no such field. The field's compiled
+  type may be narrower than Python's (an int that nothing else ever stores a str
+  into); a value it cannot hold raises, because a store that only getattr can
+  see is a silent wrong answer to every other read. }
+var cls: PClassRTTI; fi: PFieldInfo; a, old: Pointer; k, t: Int64; ok: Boolean;
+begin
+  Result := False;
+  if obj = nil then Exit;
+  cls := GetInstanceRTTI(obj);
+  if cls = nil then Exit;
+  fi := PyFindFieldCI(cls, name);
+  if fi = nil then Exit;
+  if fi^.NamePtr^ <> name then Exit;        { Python names are case-sensitive }
+  a := Pointer(NativeInt(obj) + NativeInt(fi^.Offset));
+  k := fi^.TypeKind;
+  t := pyvartag(val);
+  if k = 22 then ok := True
+  else if k = 23 then ok := (t = 6) or (t = 5) or (t = 0)
+  else if (k = 18) or (k = 19) then ok := (t >= 1) and (t <= 4)
+  else if k = 2 then ok := t = 4
+  else if k = 6 then ok := (t = 7) or (t = 0)
+  else if (k = 27) or (k = 28) then ok := (t = 1) or (t = 2) or (t = 4) or (t = 8193)
+  else ok := (t = 1) or (t = 2) or (t = 4);
+  if ok and (k = 6) and (t = 7) and (PPyFP(a)^ <> nil) and (pyvarobj(val) <> nil) and
+     (PPointer(PPyFP(a)^)^ <> PPointer(pyvarobj(val))^) then
+    { another class than the one held: only a descendant or an ancestor of it
+      can be what the field was compiled for }
+    ok := TObject(pyvarobj(val)).InheritsFrom(TObject(PPyFP(a)^).ClassType) or
+          TObject(PPyFP(a)^).InheritsFrom(TObject(pyvarobj(val)).ClassType);
+  if ok then
+  begin
+    if k = 6 then
+    begin
+      old := PPyFP(a)^;
+      if t = 0 then PPyFP(a)^ := nil else PPyFP(a)^ := pyvarobj(val);
+      if PPyFP(a)^ <> nil then PXXObjRetain(PPyFP(a)^);
+      if old <> nil then PXXObjRelease(old);
+    end
+    else if (k = 23) and (t = 0) then PPyAnsiString(a)^ := pystr_none
+    else if (k = 27) or (k = 28) then PXXPromoFromVariant(a, @val)
+    else ok := PyStoreByKind(a, k, val);
+  end;
+  if not ok then
+    raise TypeError.Create('setattr: attribute ''' + name + ''' of ''' + PyObjTypeName(obj) +
+      ''' is compiled with a type that cannot hold a value of type ''' + pytype_name_v(val) + '''');
+  Result := True;
 end;
 
 function PyDeclaredAttrGet(obj: Pointer; const name: AnsiString;
@@ -7376,7 +7460,6 @@ const
   PYIDX_MIN = 8;
   PYIDX_HDR = 4;
 
-function PyVarHashKey(p: PPyVarRec): NativeUInt; forward;
 
 procedure PyListIdxDrop(l: TPyList);
 begin

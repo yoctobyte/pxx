@@ -1,0 +1,33 @@
+from dataclasses import dataclass
+@dataclass
+class A:
+    n: int
+    norm: float = 0.0
+    def __post_init__(self):
+        self.norm = self.n * 1.5
+print(A(4))
+@dataclass(frozen=True)
+class V:
+    n: int
+    norm: float = 0.0
+    def __post_init__(self):
+        object.__setattr__(self, "norm", self.n * 1.5)
+print(V(4))
+from dataclasses import dataclass
+@dataclass
+class Pt:
+    x: float
+    y: float = 2.5
+class Sub(Pt):
+    def __init__(self, x, extra):
+        super().__init__(x)
+        self.extra = extra
+s = Sub(3.0, "e")
+print(s.x, s.y, s.extra)
+def subst():
+    s.x = 4.0
+s.extra = "f"
+try:
+    subst()
+except AttributeError as e:
+    print(e, s.x, s.extra)

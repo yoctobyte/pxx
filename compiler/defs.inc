@@ -1850,6 +1850,14 @@ const
     and one in pasparser_expr.inc that the first generalisation missed. They now
     all ask `PyAugMarkedTok`, which is the only place the set is written down. }
   PY_BINOP_AUGMENTED = 2;
+  { ASTSLen on an AN_ASSIGN: `object.__setattr__(self, "x", v)`, the store a
+    frozen dataclass allows itself (IRPyFrozenStore) }
+  PY_ASSIGN_UNGUARDED = 7391;
+  { PyDcOpt: the @dataclass(...) options that change what is generated }
+  PYDC_FROZEN = 1;
+  PYDC_HASH   = 2;     { unsafe_hash=True }
+  PYDC_NOEQ   = 4;
+  PYDC_NOREPR = 8;
   PY_PSMEMO_MAX = 8192;   { PyParamTypeFromSites memo entries }
   PY_ENCL_MAX   = 32768;  { enclosing-construct table entries (class/def tokens) }
   PY_ENCL_DEPTH = 256;    { nesting depth the table's build stack holds }
@@ -5901,6 +5909,9 @@ var
   PyModuleDocSeen    : Boolean;
   PyModuleDocSOffset : Integer;
   PyModuleDocSLen    : Integer;
+  PyRawSetattr: Boolean;  { the setattr being parsed is object.__setattr__ }
+  PyAnyFrozen: Boolean;   { some @dataclass(frozen=True) exists }
+  PyDcOpt: array[0..MAX_UCLASS-1] of Integer;   { PYDC_* bits per class }
   PyProgramMode : Boolean; { compiling a Nil-Python .npy program. Python's `//`
     and `%` FLOOR (quotient rounds toward -inf, remainder takes the DIVISOR's
     sign) where Pascal's div/mod TRUNCATE. Same tokens (tkDiv/tkMod), opposite

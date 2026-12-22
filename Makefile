@@ -2523,6 +2523,24 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_setord26 | diff -u test/test_nilpy_sets_order_by_subset.expected -
 	./$(COMPILER) test/test_nilpy_function_and_bytes_dict_keys_are_found.npy $(TESTTMP)/test_nilpy_fnkey26
 	$(TESTTMP)/test_nilpy_fnkey26 | diff -u test/test_nilpy_function_and_bytes_dict_keys_are_found.expected -
+	./$(COMPILER) test/test_nilpy_an_annotation_or_a_subscript_binds_no_class_name.npy $(TESTTMP)/test_nilpy_annbind26
+	$(TESTTMP)/test_nilpy_annbind26 | diff -u test/test_nilpy_an_annotation_or_a_subscript_binds_no_class_name.expected -
+	./$(COMPILER) test/test_nilpy_a_frozen_dataclass_raises_and_hashes_by_its_fields.npy $(TESTTMP)/test_nilpy_dcfrozenrt26
+	$(TESTTMP)/test_nilpy_dcfrozenrt26 | diff -u test/test_nilpy_a_frozen_dataclass_raises_and_hashes_by_its_fields.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_post_init_and_super_init_defaults.npy $(TESTTMP)/test_nilpy_dcpost26
+	$(TESTTMP)/test_nilpy_dcpost26 | diff -u test/test_nilpy_dataclass_post_init_and_super_init_defaults.expected -
+	./$(COMPILER) test/test_nilpy_setattr_with_a_computed_name_writes_the_declared_field.npy $(TESTTMP)/test_nilpy_setattrdecl26
+	$(TESTTMP)/test_nilpy_setattrdecl26 | diff -u test/test_nilpy_setattr_with_a_computed_name_writes_the_declared_field.expected -
+	./$(COMPILER) -dPXX_HEAP_DEBUG test/test_nilpy_an_exception_in_flight_owns_its_reference.npy $(TESTTMP)/test_nilpy_excowns26
+	$(TESTTMP)/test_nilpy_excowns26 | diff -u test/test_nilpy_an_exception_in_flight_owns_its_reference.expected -
+	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_an_exception_in_flight_owns_its_reference.npy $(TESTTMP)/test_nilpy_excownsc26
+	tools/assert_no_leak.sh nilpy_exc_owns_callee 300 $(TESTTMP)/test_nilpy_excownsc26 callee 2000
+	tools/assert_no_leak.sh nilpy_exc_owns_calleet 300 $(TESTTMP)/test_nilpy_excownsc26 calleet 2000
+	tools/assert_no_leak.sh nilpy_exc_owns_locvia 300 $(TESTTMP)/test_nilpy_excownsc26 locvia 2000
+	tools/assert_no_leak.sh nilpy_exc_owns_rebare 300 $(TESTTMP)/test_nilpy_excownsc26 rebare 2000
+	tools/assert_no_leak.sh nilpy_exc_owns_viahelper 300 $(TESTTMP)/test_nilpy_excownsc26 viahelper 2000
+	tools/assert_no_leak.sh nilpy_exc_owns_nest2 300 $(TESTTMP)/test_nilpy_excownsc26 nest2 2000
+	tools/assert_no_leak.sh nilpy_exc_owns_bareaft 300 $(TESTTMP)/test_nilpy_excownsc26 bareaft 2000
 	./$(COMPILER) test/test_nilpy_name_of_a_builtin_type_held_as_a_value.npy $(TESTTMP)/test_nilpy_btypename26
 	$(TESTTMP)/test_nilpy_btypename26 | diff -u test/test_nilpy_name_of_a_builtin_type_held_as_a_value.expected -
 	# argparse: one process per case, since an argparse error or --help EXITS
@@ -4008,8 +4026,9 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_dcargs26 | diff -u test/test_nilpy_dataclass_decorator_args.expected -
 	./$(COMPILER) test/test_nilpy_dataclass_order.npy $(TESTTMP)/test_nilpy_dcorder26
 	$(TESTTMP)/test_nilpy_dcorder26 | diff -u test/test_nilpy_dataclass_order.expected -
-	./$(COMPILER) test/test_nilpy_dataclass_frozen_fail.npy $(TESTTMP)/test_nilpy_dcfrozen26 > $(TESTTMP)/test_nilpy_dcfrozen.log 2>&1
-	grep -q "frozen=True is accepted but not enforced" $(TESTTMP)/test_nilpy_dcfrozen.log
+	./$(COMPILER) test/test_nilpy_dataclass_frozen_fail.npy $(TESTTMP)/test_nilpy_dcfrozen26
+	! $(TESTTMP)/test_nilpy_dcfrozen26 > $(TESTTMP)/test_nilpy_dcfrozen.log 2>&1
+	grep -q "FrozenInstanceError: cannot assign to field 'v'" $(TESTTMP)/test_nilpy_dcfrozen.log
 	! ./$(COMPILER) test/test_nilpy_dataclass_unknown_option_fail.npy $(TESTTMP)/test_nilpy_dcunk26 > $(TESTTMP)/test_nilpy_dcunk.log 2>&1
 	grep -q "no option named 'sorted'" $(TESTTMP)/test_nilpy_dcunk.log
 	./$(COMPILER) test/test_nilpy_account_program.npy $(TESTTMP)/test_nilpy_acctprog26

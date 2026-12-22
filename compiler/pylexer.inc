@@ -1579,8 +1579,31 @@ end;
 { Do the statements in [a, b), outside [xa, xb), bind the name? Parameters,
   assignment and loop targets, `as`, def, class and import names. May say yes
   for a name that is only read, never no for one that is bound. }
+{ The ':' of an annotated target `x: T`, `self.x: T`, `d[k]: T` on the line
+  [k, e), or e. A one-line suite (`if c: x = 1`) opens with a keyword. }
+function PyNcAnnColon(k, e: Integer): Integer;
+var j, br: Integer;
+begin
+  Result := e;
+  if (Tokens[k].Kind <> tkIdent) or PyNcIs(k, 'else') or PyNcIs(k, 'try') or
+     PyNcIs(k, 'finally') then Exit;
+  j := k + 1;
+  br := 0;
+  while j < e do
+  begin
+    if Tokens[j].Kind = tkLBrack then Inc(br)
+    else if Tokens[j].Kind = tkRBrack then Dec(br)
+    else if br = 0 then
+    begin
+      if Tokens[j].Kind = tkColon then begin Result := j; Exit; end;
+      if (Tokens[j].Kind <> tkDot) and (Tokens[j - 1].Kind <> tkDot) then Exit;
+    end;
+    Inc(j);
+  end;
+end;
+
 function PyNcBinds(a, b, xa, xb: Integer; const nm: AnsiString): Boolean;
-var k, j, e, br: Integer; hdr: Boolean;
+var k, j, e, br, use, ann: Integer; hdr: Boolean;
 begin
   Result := True;
   k := a;
@@ -1596,12 +1619,13 @@ begin
       if Tokens[e].Kind = tkFunction then hdr := True;
       Inc(e);
     end;
+    ann := PyNcAnnColon(k, e);
     br := 0;
     for j := k to e - 1 do
     begin
       if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
       else if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
-      else if PyNcIs(j, nm) and ((j = a) or (Tokens[j - 1].Kind <> tkDot)) then
+      else if (j < ann) and PyNcIs(j, nm) and ((j = a) or (Tokens[j - 1].Kind <> tkDot)) then
       begin
         if hdr and (br <= 1) and (j > k) and
            (Tokens[j - 1].Kind in [tkFunction, tkLParen, tkComma, tkStar]) then Exit;
@@ -1620,8 +1644,27 @@ begin
       else if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Dec(br)
       else if (Tokens[j].Kind = tkAssign) and (br = 0) and not hdr then
       begin
-        for br := k to j - 1 do
-          if PyNcIs(br, nm) and ((br = k) or (Tokens[br - 1].Kind <> tkDot)) then Exit;
+        { not the annotation of `x: T = v`, nor what a subscript or a call on
+          the left evaluates: `d[T] = v` and `f(T).x = v` bind no T }
+        br := k;
+        use := 0;
+        while br < j do
+        begin
+          if br = ann then Break;
+          if Tokens[br].Kind in [tkLParen, tkLBrack] then
+          begin
+            if (use > 0) or ((br > k) and
+               ((Tokens[br - 1].Kind in [tkIdent, tkRParen, tkRBrack]))) then Inc(use);
+          end
+          else if Tokens[br].Kind in [tkRParen, tkRBrack] then
+          begin
+            if use > 0 then Dec(use);
+          end
+          else if (use = 0) and PyNcIs(br, nm) and
+                  ((br = k) or (Tokens[br - 1].Kind <> tkDot)) and
+                  not (Tokens[br + 1].Kind in [tkDot, tkLBrack, tkLParen]) then Exit;
+          Inc(br);
+        end;
         Break;
       end;
     hdr := False;

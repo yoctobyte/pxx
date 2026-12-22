@@ -215,6 +215,7 @@ function PyParseFromBytes: Integer; forward; { Nil Python int.from_bytes(...) in
 function PyIsFromBytesAhead: Boolean; forward; { Nil Python: at `int.from_bytes(`? (pyparser.inc) }
 function PyAttrFieldIdx(recvNode: Integer; const attr: AnsiString): Integer; forward; { Nil Python hasattr/getattr field lookup (pyparser.inc) }
 function PyMakeDynAttrSetByExpr(recvNode, nameNode, valNode: Integer): Integer; forward; { Nil Python setattr with a computed name (pyparser.inc) }
+function PyExcFoldLit(const t: AnsiString): Integer; forward; { a Nil Python string literal node (pyparser.inc) }
 { getattr(o, "p") where p is a PROPERTY — the read `o.p` builds (pyparser.inc) }
 function PyMakePropRead(recvNode: Integer; const attr: AnsiString): Integer; forward;
 function PyAttrExists(recvNode: Integer; const attr: AnsiString): Boolean; forward; { Nil Python hasattr: field OR method OR str/int method (pyparser.inc) }

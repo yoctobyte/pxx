@@ -394,6 +394,7 @@ var
     because a class may hand-write one and not the other, and each generated
     body is skipped independently. bug-nilpy-dataclass-no-generated-repr }
   PyDcReprProc: array[0..MAX_UCLASS-1] of Integer;
+  PyDcHashProc: array[0..MAX_UCLASS-1] of Integer;   { ...and `__hash__` }
   { `@dataclass(order=True)`: CPython then generates __lt__/__le__/__gt__/__ge__
     comparing the field tuple. The flag is filled by the member pre-pass's token
     scan rather than by PyParseDataclassArgs, because the pre-pass is the pass
@@ -664,11 +665,8 @@ end;
   as the no-op it is, and anything that would actually alter the generated
   class is refused BY NAME.
 
-  Refused rather than ignored deliberately: silently accepting `frozen=True`
-  would hand back a class that looks immutable and is not — a silent wrong
-  answer in place of today's loud one. The generated `__init__`/`__eq__`/
-  `__repr__` are unconditional here, so every non-default value is refused
-  until the corresponding generator can honour it.
+  Refused rather than ignored deliberately: init=False, kw_only=True and
+  match_args=False would hand back a class that is not the one asked for.
 
   Only the decorator's own keywords are known; an unknown name is refused too,
   matching CPython's TypeError for it. }
@@ -705,19 +703,15 @@ begin
     begin
       { accepted either way }
     end
-    { `frozen=True` is ACCEPTED, with a warning, and not enforced. The refusal
-      above guarded against a class that looks immutable and is not -- but a
-      program that works on CPython never assigns to a frozen instance (that
-      raises FrozenInstanceError), so for every such program the generated
-      class answers the same. What is lost is the error for code that would
-      have failed, and value hashing (CPython hashes eq+frozen instances by
-      their fields; here identity), which is what the warning says. Refused,
-      it walled That Space Program's director.py for a property the program
-      never exercises. }
-    else if StrEqual(name, 'frozen') and (CurTok.Kind = tkTrue) then
-      Warn('Nil Python: @dataclass frozen=True is accepted but not enforced: '
-           + 'assigning a field does not raise, and instances hash by identity, '
-           + 'not by their fields')
+    { ...and these change what is generated (PyDcOpt, read off the tokens by
+      PyClassHeaderSweep) or, for the two slots options, only what a program
+      that runs on CPython never does: add an attribute the class lacks }
+    else if StrEqual(name, 'frozen') or StrEqual(name, 'unsafe_hash') or
+            StrEqual(name, 'eq') or StrEqual(name, 'repr') or
+            StrEqual(name, 'slots') or StrEqual(name, 'weakref_slot') then
+    begin
+      { accepted either way }
+    end
     else if (CurTok.Kind = tkTrue) <> dflt then
       Error('Nil Python: @dataclass ' + name + '=' + given +
             ' is not supported (only the default is generated)');
@@ -14491,7 +14485,8 @@ end;
 function PyMakeDynAttrSetByExpr(recvNode, nameNode, valNode: Integer): Integer;
 var procIdx, a0, a1, a2, sNode, sArg: Integer;
 begin
-  procIdx := FindProc('pydynattr_set_v');
+  if PyAnyFrozen and not PyRawSetattr then procIdx := FindProc('pyfrozen_set_v')
+  else procIdx := FindProc('pydynattr_set_v');
   if procIdx < 0 then Error('Nil Python: pylib (pydynattr_set_v) not loaded');
   if IntToTypeKind(ASTTk[nameNode]) <> tyAnsiString then
   begin
@@ -28466,16 +28461,20 @@ begin
       PyBindKwArgs(mpi, selfArg, lastArg, j);
       if j > 0 then k := j;
       { the base's remaining defaulted parameters }
+      j := PyDcCiOfCtor(mpi);      { a dataclass's generated ctor: its fields' }
       while (k < Procs[mpi].ParamCount) and (k < MAX_PROC_PARAMS) and
-            ProcParamHasDefault[mpi * MAX_PROC_PARAMS + k] do
+            PyParamSlotHasDefault(mpi, j, k) do
       begin
         argNode := AllocNode(AN_ARG);
-        ASTLeft[argNode] := DefaultArgValueNode(mpi, k);
+        ASTLeft[argNode] := PyParamSlotDefaultNode(mpi, j, k);
         ASTRight[argNode] := -1;
         ASTRight[lastArg] := argNode;
         lastArg := argNode;
         Inc(k);
       end;
+      if (j >= 0) and (k < Procs[mpi].ParamCount) then
+        Error('Nil Python: super().__init__() of a dataclass is missing its argument '''
+              + Procs[mpi].Params[k].Name + '''');
       node := AllocNode(AN_CALL);
       ASTIVal[node] := mpi;
       ASTTk[node] := Ord(Procs[mpi].RetType);
@@ -51993,7 +51992,7 @@ begin
       Registered as an ordinary method so the `==` dispatch in ParseExpr picks
       it up like a hand-written one; a hand-written __eq__ WINS (it is already
       in the method table by now, and eq=False is not modelled). }
-    if not PyDcOwnsMeth(ci, '__eq__') then
+    if ((PyDcOpt[ci] and PYDC_NOEQ) = 0) and not PyDcOwnsMeth(ci, '__eq__') then
     begin
       pnames[0] := 'self'; ptypes[0] := tyClass;
       pnames[1] := 'other'; ptypes[1] := tyClass;
@@ -52013,7 +52012,7 @@ begin
       the number IS a value, so nothing raises.
       A hand-written __repr__ wins, same rule as __eq__ (repr=False is not
       modelled). bug-nilpy-dataclass-no-generated-repr }
-    if not PyDcOwnsMeth(ci, '__repr__') then
+    if ((PyDcOpt[ci] and PYDC_NOREPR) = 0) and not PyDcOwnsMeth(ci, '__repr__') then
     begin
       pnames[0] := 'self'; ptypes[0] := tyClass;
       fullName := PyRawName(UClsNOff[ci], UClsNLen[ci]);
@@ -52028,6 +52027,20 @@ begin
         body, and is simply never found. }
       AddUMeth(ci, k, Length(name), procIdx);
       PyDcReprProc[ci] := procIdx;
+    end;
+    { `__hash__` for unsafe_hash=True, and for frozen=True unless eq=False }
+    if (((PyDcOpt[ci] and PYDC_HASH) <> 0) or
+        ((PyDcOpt[ci] and (PYDC_FROZEN or PYDC_NOEQ)) = PYDC_FROZEN)) and
+       not PyDcOwnsMeth(ci, '__hash__') then
+    begin
+      pnames[0] := 'self'; ptypes[0] := tyClass;
+      fullName := PyRawName(UClsNOff[ci], UClsNLen[ci]) + '.__hash__';
+      procIdx := RegisterProc(fullName, True, tyInt64, 1, pnames, ptypes);
+      AddUMeth(ci, StoredName('__hash__'), Length('__hash__'), procIdx);
+      PyDcHashProc[ci] := procIdx;
+      { the marker pyfrozen_set_v looks for }
+      if (PyDcOpt[ci] and PYDC_FROZEN) <> 0 then
+        AddUMeth(ci, StoredName('__pxxfrozen__'), Length('__pxxfrozen__'), procIdx);
     end;
     { `@dataclass(order=True)` — the four comparison dunders, over the field
       tuple in declaration order, which is exactly what CPython generates. A
@@ -52816,6 +52829,10 @@ begin
     ASTRight[assignNode] := paramNode;
     seqHead := PySeqAppend(seqHead, assignNode);
   end;
+  { the generated __init__ ends by calling __post_init__, its own or a base's }
+  if FindUMeth(ci, '__post_init__') >= 0 then
+    seqHead := PySeqAppend(seqHead, PyBindDiscardedValue(
+      GenMakeMethodCall0(PyMakeIdent(Procs[procIdx].Params[0].SymIdx), ci, '__post_init__')));
   CompileAST(seqHead);
   EmitProcEpilog(Procs[procIdx].RetSymIdx);
   PatchProcPrologue(patchPos, FrameSize);
@@ -53130,6 +53147,61 @@ begin
   SymRollbackTo(savedSC); FrameSize := savedFS; CurProc := -1; CurSelfClass := savedSelf;
 end;
 
+procedure PyEmitDataclassHash(ci: Integer);
+{ The generated __hash__ of a frozen (or unsafe_hash) @dataclass: equal fields,
+  equal hash. A field that cannot be hashed raises, as CPython's tuple of them
+  does. }
+var procIdx, i, k, idx, savedSC, savedFS, savedSelf, patchPos: Integer;
+    fld, callN, a0, a1, acc, retNode: Integer;
+begin
+  procIdx := PyDcHashProc[ci];
+  if procIdx < 0 then Exit;
+  savedSC := SymCount; savedFS := FrameSize; savedSelf := CurSelfClass;
+  FrameSize := 0; CurProc := procIdx; CurSelfClass := REC_UCLASS_BASE + ci;
+  Procs[procIdx].ScopeBase := SymCount;
+  idx := AllocParam('self', tyClass, False, False);
+  Procs[procIdx].Params[0].SymIdx := idx;
+  Syms[idx].RecName := REC_UCLASS_BASE + ci;
+  SymSyncTypeRef(idx);
+  idx := AllocVar('$pyresult', tyInt64);
+  Procs[procIdx].RetSymIdx := idx;
+  Syms[idx].Kind := skLocal;
+  SetProcBodyAddrHere(procIdx);
+  patchPos := EmitProcPrologue; Procs[procIdx].FramePatch := patchPos;
+  EmitParamSpillsForTarget(procIdx, 1);
+  acc := PyMakeIntLit(17);
+  ASTTk[acc] := Ord(tyInt64);
+  for i := 0 to PyDcFlatCount(ci) - 1 do
+  begin
+    k := PyDcFlatUFld(ci, i);
+    fld := AllocNode(AN_FIELD);
+    ASTLeft[fld] := PyMakeIdent(Procs[procIdx].Params[0].SymIdx);
+    ASTSOffset[fld] := UFldNOff[k]; ASTSLen[fld] := UFldNLen[k];
+    ASTTk[fld] := UFldTk[k]; ASTRight[fld] := UFldRec_[k];
+    a0 := AllocNode(AN_ARG);
+    ASTLeft[a0] := acc;
+    a1 := AllocNode(AN_ARG);
+    ASTLeft[a1] := PyForceVariant(fld);
+    ASTRight[a0] := a1;
+    ASTRight[a1] := -1;
+    callN := AllocNode(AN_CALL);
+    ASTIVal[callN] := FindProc('pyhash_step');
+    if ASTIVal[callN] < 0 then Error('Nil Python: pylib (pyhash_step) not loaded');
+    ASTTk[callN] := Ord(tyInt64);
+    ASTLeft[callN] := a0;
+    acc := callN;
+  end;
+  retNode := AllocNode(AN_ASSIGN);
+  ASTLeft[retNode] := PyMakeIdent(Procs[procIdx].RetSymIdx);
+  ASTRight[retNode] := acc;
+  CompileAST(retNode);
+  EmitProcEpilog(Procs[procIdx].RetSymIdx);
+  PatchProcPrologue(patchPos, FrameSize);
+  SetProcBodyEndHere(procIdx);
+  ProcDbgMain[procIdx] := DbgTokIsDebuggable(TokPos);
+  SymRollbackTo(savedSC); FrameSize := savedFS; CurProc := -1; CurSelfClass := savedSelf;
+end;
+
 procedure PyEmitDataclassRepr(ci: Integer);
 { Emit the synthesized @dataclass `__repr__`:
   `Result := 'P(' + 'x=' + repr(self.x) + ', ' + 'y=' + repr(self.y) + ')'`,
@@ -53330,6 +53402,24 @@ begin
                  (k + 2 < MainProgramTokCount) and (Tokens[k + 1].Kind = tkAssign) and
                  (Tokens[k + 2].Kind = tkTrue) then
                 PyDcOrder[ci] := True;
+              if (Tokens[k].Kind = tkIdent) and (k + 2 < MainProgramTokCount) and
+                 (Tokens[k + 1].Kind = tkAssign) then
+              begin
+                if Tokens[k + 2].Kind = tkTrue then
+                begin
+                  if TokenCaseEqual(k, 'frozen') then
+                  begin
+                    PyDcOpt[ci] := PyDcOpt[ci] or PYDC_FROZEN;
+                    PyAnyFrozen := True;
+                  end
+                  else if TokenCaseEqual(k, 'unsafe_hash') then
+                    PyDcOpt[ci] := PyDcOpt[ci] or PYDC_HASH;
+                end
+                else if TokenCaseEqual(k, 'eq') then
+                  PyDcOpt[ci] := PyDcOpt[ci] or PYDC_NOEQ
+                else if TokenCaseEqual(k, 'repr') then
+                  PyDcOpt[ci] := PyDcOpt[ci] or PYDC_NOREPR;
+              end;
               Inc(k);
             end;
         end;
@@ -54136,7 +54226,7 @@ begin
       PyRegisterClassMembers(ci, bodyStart, bodyStart, isDC, False);
     if CurTok.Kind = tkNewline then Next;
     PySkipNewlines;
-    if isDC then begin PyEmitDataclassCtor(ci); PyEmitDataclassEq(ci); PyEmitDataclassRepr(ci); PyEmitDataclassOrder(ci, 0); PyEmitDataclassOrder(ci, 1); PyEmitDataclassOrder(ci, 2); PyEmitDataclassOrder(ci, 3); end;
+    if isDC then begin PyEmitDataclassCtor(ci); PyEmitDataclassEq(ci); PyEmitDataclassRepr(ci); PyEmitDataclassHash(ci); PyEmitDataclassOrder(ci, 0); PyEmitDataclassOrder(ci, 1); PyEmitDataclassOrder(ci, 2); PyEmitDataclassOrder(ci, 3); end;
     PyEmitGeneratorIterCursor(ci);   { a generator __iter__ makes the object iterable }
     Exit;
   end;
@@ -54375,7 +54465,7 @@ begin
     PySkipNewlines;
   end;
   if myMixN > 0 then begin PyMixReplay := False; TokPos := savedTokPos - 1; Next; end;
-  if isDC then begin PyEmitDataclassCtor(ci); PyEmitDataclassEq(ci); PyEmitDataclassRepr(ci); PyEmitDataclassOrder(ci, 0); PyEmitDataclassOrder(ci, 1); PyEmitDataclassOrder(ci, 2); PyEmitDataclassOrder(ci, 3); end;
+  if isDC then begin PyEmitDataclassCtor(ci); PyEmitDataclassEq(ci); PyEmitDataclassRepr(ci); PyEmitDataclassHash(ci); PyEmitDataclassOrder(ci, 0); PyEmitDataclassOrder(ci, 1); PyEmitDataclassOrder(ci, 2); PyEmitDataclassOrder(ci, 3); end;
     PyEmitGeneratorIterCursor(ci);   { a generator __iter__ makes the object iterable }
   { AFTER the body: the attribute slots' types are only final once every
     initialiser has been parsed (PyEmitClassAttrExpr retypes them), and the bind
@@ -57441,6 +57531,7 @@ begin
   PyOptMissingCount := 0;
   PyInferSelfCi := -1;
   PyExprHadOptionalMissing := False;
+  PyAnyFrozen := False;
   PyDcCount := 0;
   for i := 0 to PY_MAX_DC_FIELDS - 1 do PyDcClassIsDc[i] := False;
   for i := 0 to MAX_UCLASS - 1 do PyMembersHoisted[i] := False;
@@ -57452,6 +57543,8 @@ begin
     PyClsBodyE[i] := -1;
     PyClsUsedAsMixin[i] := False;
     PyDcOrder[i] := False;
+    PyDcOpt[i] := 0;
+    PyDcHashProc[i] := -1;
   end;
   for i := 0 to MAX_UCLASS * 4 - 1 do PyDcCmpProc[i] := -1;
   PyMixN := 0; PyMixSkipN := 0; PyMixReplay := False; PyMixCurBase := -1;
@@ -65516,8 +65609,10 @@ begin
         LastExprTk := IntToTypeKind(ASTTk[atDflt]);
         Exit;
       end
-      else if (name = 'setattr') and (not PyShadowedHere('setattr')) then
+      else if ((name = 'setattr') and (not PyShadowedHere('setattr'))) or PyAtObjectSetattr(name) then
       begin
+        PyRawSetattr := name = 'object';
+        if PyRawSetattr then begin Next; Next; end;   { on `__setattr__` }
         { The third member of the attribute trio. hasattr and getattr have been
           here since the protocol landed and setattr was simply absent —
           `undefined variable (setattr)` — so the read half of a dynamic
@@ -65565,10 +65660,14 @@ begin
           argSeq := AllocNode(AN_ASSIGN);
           ASTLeft[argSeq] := node;
           ASTRight[argSeq] := atDflt;
+          if PyRawSetattr then ASTSLen[argSeq] := PY_ASSIGN_UNGUARDED;
           CurASTNode := argSeq;
           LastExprTk := tyUnknown;
           Exit;
         end;
+        if PyAnyFrozen then
+          CurASTNode := PyMakeDynAttrSetByExpr(atRecv, PyExcFoldLit(atName), atDflt)
+        else
         CurASTNode := PyMakeDynAttrSet(atRecv, atName, PyForceVariant(atDflt));
         LastExprTk := tyUnknown;
         Exit;

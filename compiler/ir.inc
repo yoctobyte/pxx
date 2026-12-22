@@ -1440,29 +1440,20 @@ end;
   binder holds the object still IN FLIGHT. 3.6 blocks per trip, the object
   plus what it owns.
 
-  The pad cannot tell the two apart statically, and does not need to: the same
-  runtime identity test the Pascal arm uses does it exactly. Re-read what is in
-  flight NOW; a `raise Other(..)` or a callee's raise overwrote it, a bare
-  `raise` / `raise e` did not. Release only when they differ, and NIL the slot
-  afterwards with a raw store, so neither the frame's pad (which skips it
-  anyway) nor the module body's pre-try release (which does not) can drop it a
-  second time.
+  So the binder drops its reference HERE, always: an exception in flight owns
+  one of its own (IRPyRaise), whichever way it was raised. It used to be decided
+  by identity -- release only when what is in flight is not what the binder
+  holds -- which cannot tell `raise` handing the binder's reference on from a
+  callee raising the same object with one of its own. NIL the slot afterwards
+  with a raw store, so the module body's pre-try release cannot drop it a second
+  time.
   bug-nilpy-a-handler-binder-unwound-past-by-a-different-exception-still-leaks }
 procedure IREmitBinderUnwindRelease(binderSym: Integer);
-var skipLabel, curTmp, relPi, last: Integer;
+var relPi, last: Integer;
 begin
   if binderSym < 0 then Exit;
   relPi := FindProc('PXXObjFree');
   if relPi < 0 then Exit;
-  skipLabel := IRNewLabel;
-  curTmp := AllocVar('', tyPointer);
-  last := IRAppend(IR_EXC_STORE, curTmp, -1, -1, 0, 0);
-  last := IRAppend(IR_JUMP_IF_FALSE, skipLabel,
-            IRAppend(IR_BINOP,
-              IRAppend(IR_LOAD_SYM, curTmp, -1, -1, 0, Ord(tyPointer)),
-              IRAppend(IR_LOAD_SYM, binderSym, -1, -1, 0, Ord(tyPointer)),
-              Ord(tkNeq), 0, Ord(tyBoolean)),
-            -1, 0, 0);
   last := IRAppendCall(relPi,
             IRAppend(IR_ARG,
               IRAppend(IR_LOAD_SYM, binderSym, -1, -1, 0, Ord(tyPointer)),
@@ -1474,7 +1465,60 @@ begin
             IRAppend(IR_CONST_INT, -1, -1, -1, 0, Ord(tyPointer)),
             -1, 0, Ord(tyPointer));
   IRMarkStatementNode(last);
-  last := IRAppend(IR_LABEL, -1, -1, -1, skipLabel, 0);
+end;
+
+{ What the NilPy handler being lowered caught: a temp holding the pointer,
+  borrowed from the binder or the parked owner. -1 outside a handler. }
+var
+  IRPyHandlerObj: Integer = -1;
+
+{ NilPy `raise X` and bare `raise`. THE EXCEPTION IN FLIGHT OWNS A REFERENCE:
+  a constructor call or a function result brings its own, and pyraise_check
+  gives a variant one; a local, a field or an element is borrowed and is
+  retained here, and so is what a bare `raise` raises again. Every handler drops
+  the reference it was given on every way out, so the two sides balance without
+  asking which object is which. Before this, `raise x` on a local freed x while
+  it was in flight. -1: the ordinary lowering is right. }
+function IRPyRaise(node: Integer): Integer;
+var v, tmp, retPi, cls, last: Integer;
+begin
+  Result := -1;
+  v := ASTLeft[node];
+  if v >= 0 then
+    if (IntToTypeKind(ASTTk[v]) <> tyClass) or
+       not (ASTKind[v] in [AN_IDENT, AN_FIELD, AN_INDEX]) then Exit;
+  retPi := FindProc('PXXObjRetain');
+  if retPi < 0 then Exit;
+  cls := REC_NONE;
+  if v >= 0 then
+  begin
+    cls := ResolveNodeRec(v);
+    if cls < REC_UCLASS_BASE then cls := REC_NONE;
+    tmp := AllocVar('', tyPointer);
+    last := IRAppend(IR_STORE_SYM, tmp, IRLowerAST(v), -1, 0, Ord(tyPointer));
+    IRMarkStatementNode(last);
+  end
+  else if IRPyHandlerObj >= 0 then
+  begin
+    tmp := IRPyHandlerObj;
+    if FindUClass('BaseException') >= 0 then
+      cls := REC_UCLASS_BASE + FindUClass('BaseException');
+  end
+  else
+  begin
+    tmp := AllocVar('', tyPointer);
+    last := IRAppend(IR_EXC_STORE, tmp, -1, -1, 0, 0);
+  end;
+  last := IRAppendCall(retPi,
+            IRAppend(IR_ARG, IRAppend(IR_LOAD_SYM, tmp, -1, -1, 0, Ord(tyPointer)),
+                     -1, -1, 0, Ord(tyPointer)), -1, Ord(tyUnknown));
+  IRIVal[last] := 1;
+  IRMarkStatementNode(last);
+  if (v < 0) and (IRPyHandlerObj < 0) then
+    Result := IRAppend(IR_RAISE, -1, -1, -1, REC_NONE, 0)
+  else
+    Result := IRAppend(IR_RAISE, IRAppend(IR_LOAD_SYM, tmp, -1, -1, 0, Ord(tyPointer)),
+                       -1, -1, cls, 0);
 end;
 
 { Run the finally bodies between here and targetDepth -- the path an `exit`,
@@ -11097,6 +11141,42 @@ begin
     IRNodePyListRec := REC_UCLASS_BASE + ci;
 end;
 
+function IRPyFrozenStore(node: Integer): Integer;
+{ `o.x = v` where o's class is a @dataclass(frozen=True): the call that raises
+  FrozenInstanceError in its place, or -1. Asked where an assignment is LOWERED,
+  so the plain, augmented, unpacking and variant-receiver spellings (whose arms
+  cast to each candidate class) are one case. The generated constructor stores
+  its fields, and `object.__setattr__` is the way __post_init__ does. }
+var ci, a, lhs, mi: Integer;
+begin
+  Result := -1;
+  if ASTSLen[node] = PY_ASSIGN_UNGUARDED then Exit;
+  lhs := ASTLeft[node];
+  ci := ResolveNodeRec(ASTLeft[lhs]) - REC_UCLASS_BASE;
+  if (ci < 0) or (ci >= UClsCount) then Exit;
+  a := ci;
+  while (a >= 0) and ((PyDcOpt[a] and PYDC_FROZEN) = 0) do a := UClsParent[a];
+  if a < 0 then Exit;
+  { a plain subclass may set what the dataclass does not declare }
+  if (a <> ci) and (FindUField(a, TokSliceStr(ASTSOffset[lhs], ASTSLen[lhs])) < 0) then Exit;
+  mi := FindUMeth(a, 'create');
+  if (mi >= 0) and (UMthProc_[mi] = CurProc) then Exit;
+  mi := FindUMeth(ci, 'create');
+  if (mi >= 0) and (UMthProc_[mi] = CurProc) and ((PyDcOpt[ci] and PYDC_FROZEN) <> 0) then Exit;
+  mi := AllocNode(AN_STR_LIT);
+  ASTSOffset[mi] := ASTSOffset[lhs];
+  ASTSLen[mi] := ASTSLen[lhs];
+  ASTTk[mi] := Ord(tyString);
+  a := AllocNode(AN_ARG);
+  ASTLeft[a] := mi;
+  ASTRight[a] := -1;
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := FindProc('pyfrozen_store');
+  if ASTIVal[Result] < 0 then Error('Nil Python: pylib (pyfrozen_store) not loaded');
+  ASTTk[Result] := Ord(tyUnknown);
+  ASTLeft[Result] := a;
+end;
+
 function IRNodePyBytesRec(n: Integer): Integer;
 { The rec id when n is a TPyBytes, else -1. Sibling of IRNodePyListRec. }
 var ci: Integer;
@@ -12897,6 +12977,7 @@ var foaSym, foaSave: Integer;
     excObjSym, excMatched, excSkipLabel, excOwnTmp, excReleaseProc: Integer;
     excUnwindLabel: Integer;   { the handler BODY's own unwind pad -- see IREmitCaughtExcFree }
     excClsTmp: Integer;
+    pyOuterObj: Integer;     { IRPyHandlerObj around a handler body }
     excBinderSym: Integer;   { a NilPy `as e:` handler's binder -- IREmitBinderUnwindRelease }
     excRelProc, excRelArg, excRelCall: Integer;
     eaSym: Integer;
@@ -17201,6 +17282,15 @@ begin
       { see DynResultTempSym: cleared here so only THIS assignment's own RHS can
         set it, then consumed right after the store below. }
       DynResultTempSym := -1;
+      if PyAnyFrozen and (ASTKind[ASTLeft[node]] = AN_FIELD) then
+      begin
+        cpi := IRPyFrozenStore(node);
+        if cpi >= 0 then
+        begin
+          Result := IRLowerAST(cpi);
+          Exit;
+        end;
+      end;
       { `lv OP= rhs` with a side-effecting lvalue: the desugar shares one AST
         node between the destination and the binop's left operand, so it is
         lowered here, once, rather than walked twice. }
@@ -21083,6 +21173,15 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         rhs; store and yield the stored value (so `a = b = c` chains via the
         Right being another AN_COMPOUND_ASSIGN). }
       left := ASTLeft[node];
+      if PyAnyFrozen and (left >= 0) and (ASTKind[left] = AN_FIELD) then
+      begin
+        cpi := IRPyFrozenStore(node);
+        if cpi >= 0 then
+        begin
+          Result := IRLowerAST(cpi);
+          Exit;
+        end;
+      end;
       if not IsASTLValue(left) then Error('assignment target is not an lvalue');
       argTk := IntToTypeKind(ASTTk[left]);
       if argTk = tyUnknown then argTk := tyInteger;
@@ -21721,6 +21820,11 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
 
     AN_RAISE:
     begin
+      if NilPyUserCode then
+      begin
+        Result := IRPyRaise(node);
+        if Result >= 0 then Exit;
+      end;
       if ASTLeft[node] <> -1 then
       begin
         raiseValueNode := IRLowerAST(ASTLeft[node]);
@@ -21956,6 +22060,17 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         excBinderSym := -1;
         if NilPyUserCode and (excOwnTmp < 0) and (ASTSOffset[handlerNode] >= 0) then
           excBinderSym := ASTSOffset[handlerNode];
+        pyOuterObj := IRPyHandlerObj;
+        if NilPyUserCode then
+        begin
+          IRPyHandlerObj := excOwnTmp;
+          if excBinderSym >= 0 then
+          begin
+            { its own temp: the handler may rebind `e` }
+            IRPyHandlerObj := AllocVar('', tyPointer);
+            last := IRAppend(IR_EXC_STORE, IRPyHandlerObj, -1, -1, 0, 0);
+          end;
+        end;
         if (excOwnTmp >= 0) or (excBinderSym >= 0) then
         begin
           excUnwindLabel := IRNewLabel;
@@ -21970,6 +22085,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         end;
         last := IRDropManagedResult(ASTLeft[handlerNode], IRLowerAST(ASTLeft[handlerNode]));
         IRMarkStatementNode(last);
+        IRPyHandlerObj := pyOuterObj;
         IRFlushPostCallIntf(pcBase);
         if (excOwnTmp >= 0) or (excBinderSym >= 0) then
         begin
@@ -21986,7 +22102,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
           last := IRAppend(IR_LABEL, -1, -1, -1, excUnwindLabel, 0);
           last := IRAppend(IR_EXC_LEAVE, 1, -1, -1, 0, 0);
           if excOwnTmp >= 0 then
-            IREmitCaughtExcFree(excOwnTmp, excClsTmp, True)
+            IREmitCaughtExcFree(excOwnTmp, excClsTmp, not NilPyUserCode)
           else
             IREmitBinderUnwindRelease(excBinderSym);
           last := IRAppend(IR_RAISE, -1, -1, -1, REC_NONE, 0);

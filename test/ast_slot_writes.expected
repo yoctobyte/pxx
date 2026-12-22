@@ -121,6 +121,7 @@ AN_ARG Left PyMakeObjPtr(baseNode)
 AN_ARG Left PyMakeObjPtr(node)
 AN_ARG Left PyMakeObjPtr(recvNode)
 AN_ARG Left PyOverrideAwareDefault(baseNode, mpi, k)
+AN_ARG Left PyParamSlotDefaultNode(mpi, j, k)
 AN_ARG Left PyStarIterableNode(PyZipStarOperand(CurASTNode))
 AN_ARG Left RParseCallArg(procIdx, argSlot)
 AN_ARG Left Result
@@ -228,6 +229,7 @@ AN_ARG Left lo
 AN_ARG Left loNode
 AN_ARG Left mapFn
 AN_ARG Left mexprNode
+AN_ARG Left mi
 AN_ARG Left mselfArg
 AN_ARG Left n
 AN_ARG Left nNode
@@ -1021,6 +1023,7 @@ AN_FIELD Left CloneAST(baseNode)
 AN_FIELD Left GenMakeIdent(cselfSym, tyClass)
 AN_FIELD Left GenMakeIdent(eSym, eTk)
 AN_FIELD Left GenMakeIdent(selfIdx, tyClass)
+AN_FIELD Left PyMakeIdent(Procs[procIdx].Params[0].SymIdx)
 AN_FIELD Left PyMakeIdent(attrSym)
 AN_FIELD Left PyMakeIdent(selfSym)
 AN_FIELD Left PyMakeIdent(symIdx)

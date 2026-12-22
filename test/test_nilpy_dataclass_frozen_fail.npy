@@ -1,7 +1,6 @@
-# `@dataclass(frozen=True)` was refused here until ae615953df (10-09), which
-# accepted it with a warning for the TSP port: a program that runs on CPython
-# never assigns to a frozen instance. The row now checks that the warning is
-# given, since the class is not actually frozen.
+# `@dataclass(frozen=True)`: an uncaught store to a field ends the program with
+# FrozenInstanceError. Refused at compile time until ae615953df (10-09), accepted
+# with a warning until 2026-12-22.
 from dataclasses import dataclass
 
 

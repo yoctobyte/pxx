@@ -539,6 +539,11 @@ begin
   Error('internal: PyMakeDynAttrSetByExpr reached in a build without the NilPy frontend');
 end;
 
+function PyExcFoldLit(const t: AnsiString): Integer;
+begin
+  Error('internal: PyExcFoldLit reached in a build without the NilPy frontend');
+end;
+
 function PyMakePropRead(recvNode: Integer; const attr: AnsiString): Integer;
 begin
   Error('internal: PyMakePropRead reached in a build without the NilPy frontend');

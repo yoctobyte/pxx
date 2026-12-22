@@ -1,0 +1,22 @@
+class M:
+    def __init__(self):
+        self.a = 7
+        self.f = 1.5
+        self.s = "s"
+        self.l = [1]
+        self.o = None
+def put(o, n, v):
+    setattr(o, n, v)
+m = M()
+put(m, "a", 9)
+put(m, "f", 2.5)
+put(m, "s", "tt")
+put(m, "l", [2, 3])
+put(m, "o", 5)
+print(m.a, m.f, m.s, m.l, m.o)
+put(m, "f", 4.25)
+print(m.f, getattr(m, "f"))
+for n in ["a", "s"]:
+    print(getattr(m, n))
+put(m, "new", 1)
+print(getattr(m, "new"))
