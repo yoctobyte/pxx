@@ -62,3 +62,21 @@ test/c_an_over_aligned_local_array_is_aligned.c (c_alarr26), same as gcc at
 Still open: an over-aligned SCALAR or STRUCT local (`int l aligned(32)`,
 an aligned(32) struct type), an array WITH an initializer, a multi-dim
 one, and i386.
+
+## Step 3 (claude-dupwt, 2026-12-22): every local above 16 on x86-64
+
+An entry stub (CEmitFrameAlignStub) aligns the stack and calls the body,
+which keeps its ordinary prologue and exits; its rbp is then a multiple of N
+and every slot is aligned. CBodyFrameAlign finds N in the body's tokens:
+aligned(N), an aligned typedef, or a named struct type. Scalars, structs,
+initialized and multi-dimensional arrays all work. Row:
+test/c_every_over_aligned_local_is_aligned.c, same as gcc at -O0 to -O3.
+
+Step 2 had a WRONG-CODE BUG, on master from 52cf223c74 until this commit: an
+initialized 1-D array went through the pointer lowering too (its initializer
+had been consumed before the check), and read garbage. The pointer lowering is
+now only the fallback, for uninitialized 1-D arrays.
+
+Still open: a function that is variadic, has parameters on the stack, or
+calls __builtin_return_address gets no stub (its scalars, structs and
+initialized arrays stay 16-aligned), and i386.

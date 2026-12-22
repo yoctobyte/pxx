@@ -23986,6 +23986,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) -Ilib/crtl/include test/c_a_parenthesized_function_declarator_returns_a_pointer.c $(TESTTMP)/c_parenfn26
 	gcc -w -std=gnu99 -o $(TESTTMP)/c_parenfn_gcc test/c_a_parenthesized_function_declarator_returns_a_pointer.c -lm
 	tools/expect_same.sh c_parenfn26 "$$($(TESTTMP)/c_parenfn26)" "$$($(TESTTMP)/c_parenfn_gcc)"
+	# EVERY OVER-ALIGNED LOCAL: aligned(32)/(64) took the 16-aligned frame
+	# alignment. feature-c-an-over-aligned-local-is-not-aligned
+	./$(COMPILER) -Ilib/crtl/include test/c_every_over_aligned_local_is_aligned.c $(TESTTMP)/c_alstub26
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_alstub_gcc test/c_every_over_aligned_local_is_aligned.c -lm
+	tools/expect_same.sh c_alstub26 "$$($(TESTTMP)/c_alstub26)" "$$($(TESTTMP)/c_alstub_gcc)"
 	# A VARIADIC TAIL AFTER STACK-PASSED NAMED PARAMS: the 32-bit va_start seed
 	# capped the named bytes at the register area, so va_arg re-read the named
 	# words (arm32, riscv32); arm32 also skipped AAPCS's 8-byte pad. v445: arm32

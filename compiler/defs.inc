@@ -4315,6 +4315,7 @@ var
     ReqDataAlign carry the largest such request to the writers, which raise
     the section's alignment (objects) or bssBase (executables) to match. }
   AllocMinAlign : Integer;
+  CFrameAlign : Integer;   { the C function being compiled has its rbp aligned to this (CEmitFrameAlignStub); 0 = the ABI's 16 }
   ReqBssAlign   : Integer;
   ReqDataAlign  : Integer;
   { `--function-sections`: under --emit-obj, turn every internal call into a

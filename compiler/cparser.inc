@@ -403,6 +403,9 @@ function CTokConv386(k: Integer): Integer; forward;
 procedure CEmitMsAbiEntryStub(procIdx, nparams: Integer; const ptypes: array of TTypeKind;
   retType: TTypeKind); forward;
 procedure CMarkUsedProc(procIdx: Integer); forward;
+function CBodyFrameAlign(procIdx, nparams: Integer; const ptypes: array of TTypeKind;
+  const precid: array of Integer; retType: TTypeKind): Integer; forward;
+procedure CEmitFrameAlignStub(n: Integer); forward;
 procedure CRegisterCtor(procIdx, kind: Integer); forward;
 procedure CApplyProcSection(procIdx: Integer; const nm: AnsiString); forward;
 function CApplyGlobalSection(idx: Integer; const nm: AnsiString; isExtern: Boolean): Boolean; forward;
@@ -12441,10 +12444,14 @@ begin
         the slot offset alone cannot give it, the frame is only 16-aligned.
         Lowered like a VLA: a hidden byte buffer N-1 longer, `name` a pointer
         rounded up into it at the declaration, `$vlasz$name` its sizeof, and
-        `&name` its value (ParseCUnary). 1-D without an initializer, x86-64.
+        `&name` its value (ParseCUnary). 1-D without an initializer, x86-64,
+        and only where the entry stub (CBodyFrameAlign) could not be used.
         feature-c-an-over-aligned-local-is-not-aligned }
-      else if (AllocMinAlign > 16) and (TargetArch = TARGET_X86_64) and (not CLocalStaticDecl) and
-              (CurProc >= 0) and (dimCount = 1) and (arrLen > 0) and (CurTok.Kind <> tkAssign) then
+      else if (AllocMinAlign > 16) and (AllocMinAlign > CFrameAlign) and (TargetArch = TARGET_X86_64) and (not CLocalStaticDecl) and
+              (CurProc >= 0) and (dimCount = 1) and (arrLen > 0) and (CurTok.Kind <> tkAssign) and
+              { the initializer was read above: its element stores below
+                index an ARRAY symbol, and wrote through the pointer's slot }
+              (not hadBraceInit) and (nArrElems = 0) and (CStrInitCount = 0) and (recArrInitCount = 0) then
       begin
         alN := AllocMinAlign;
         AllocMinAlign := 0;
@@ -26031,7 +26038,10 @@ begin
     Exit;
   end;
   SetProcBodyAddrHere(procIdx);
-  if fnMsAbi then CEmitMsAbiEntryStub(procIdx, nparams, ptypes, retType);
+  CFrameAlign := 0;
+  if fnMsAbi then CEmitMsAbiEntryStub(procIdx, nparams, ptypes, retType)
+  else CFrameAlign := CBodyFrameAlign(procIdx, nparams, ptypes, precid, retType);
+  if CFrameAlign > 0 then CEmitFrameAlignStub(CFrameAlign);
   
   { Save scope }
   savedSC := SymCount;
@@ -30064,6 +30074,82 @@ begin
   EmitB($48); EmitB($81); EmitB($C4); EmitB(168); EmitB(0); EmitB(0); EmitB(0);  { add rsp,168 }
   EmitB($5E); EmitB($5F); EmitB($C3);                       { pop rsi; pop rdi; ret }
   Patch32(callPos, CodeLen - (callPos + 4));                { call: the body, right here }
+end;
+
+{ The frame alignment above 16 the body starting at CurTok asks for: the
+  largest aligned(N) in it, on a declaration, an aligned typedef or a struct
+  type it names. 0 when there is none, or when the entry stub below cannot be
+  used: a parameter or variadic tail on the stack is read at rbp+16, which is
+  the stub's frame under it, and __builtin_return_address would answer the
+  stub. Too large an answer (a name that is not a type here) only costs stack. }
+function CBodyFrameAlign(procIdx, nparams: Integer; const ptypes: array of TTypeKind;
+  const precid: array of Integer; retType: TTypeKind): Integer;
+var k, depth, gp, fp, a, ti, rec: Integer; s: AnsiString;
+begin
+  Result := 0;
+  if (TargetArch <> TARGET_X86_64) or ProcVariadic[procIdx] then Exit;
+  gp := 0; fp := 0;
+  if (retType = tyRecord) or (retType = tyExtended) then Inc(gp);   { the hidden result pointer }
+  for k := 0 to nparams - 1 do
+    if ptypes[k] = tyExtended then Exit
+    else if ptypes[k] = tyRecord then
+    begin
+      if RecSize(precid[k]) > 16 then Exit;
+      Inc(gp, 2); Inc(fp, 2);
+    end
+    else if TypeIsFloat(ptypes[k]) then Inc(fp)
+    else if TypeSlotSize(ptypes[k]) > 8 then Inc(gp, 2)
+    else Inc(gp);
+  if (gp > 6) or (fp > 8) then Exit;
+  k := TokPos - 1;
+  depth := 0;
+  while k < TokCount do
+  begin
+    if Tokens[k].Kind = tkBegin then Inc(depth)
+    else if Tokens[k].Kind = tkEnd then
+    begin
+      Dec(depth);
+      if depth <= 0 then Break;
+    end;
+    a := 0;
+    if (CAttrFlags[k] and 2) <> 0 then a := CAttrAlignValues[k] and $FFFF;
+    if Tokens[k].Kind = tkIdent then
+    begin
+      s := GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen);
+      if s = '__builtin_return_address' then begin Result := 0; Exit; end;
+      rec := -1;
+      ti := FindCTypedef(s);
+      if ti >= 0 then
+      begin
+        if CTypedefAlign[ti] > a then a := CTypedefAlign[ti];
+        if CTypedefTk[ti] = Ord(tyRecord) then rec := CTypedefRec[ti];
+      end
+      else rec := FindCTag(s);
+      if (rec >= REC_UCLASS_BASE) and (UClsAlign[rec - REC_UCLASS_BASE] > a) then
+        a := UClsAlign[rec - REC_UCLASS_BASE];
+    end;
+    if a > Result then Result := a;
+    Inc(k);
+  end;
+  if Result <= 16 then Result := 0;
+end;
+
+{ A function whose locals need more than the ABI's 16: an entry stub that
+  aligns the stack and calls the body, which follows with its ordinary
+  prologue and exits.
+    push rbp; mov rbp,rsp; and rsp,-N; sub rsp,N-16; call body; leave; ret
+  The call and the body's own push rbp take the 16 that are left, so the
+  body's rbp is a multiple of N and every slot offset, already a multiple of
+  its alignment, gives an aligned address. No argument or result register is
+  touched. feature-c-an-over-aligned-local-is-not-aligned }
+procedure CEmitFrameAlignStub(n: Integer);
+begin
+  EmitB($55);
+  EmitB($48); EmitB($89); EmitB($E5);
+  EmitB($48); EmitB($81); EmitB($E4); EmitI32(-n);
+  EmitB($48); EmitB($81); EmitB($EC); EmitI32(n - 16);
+  EmitB($E8); EmitI32(2);          { the body, right after the leave and ret }
+  EmitB($C9); EmitB($C3);
 end;
 
 procedure CMarkUsedProc(procIdx: Integer);
