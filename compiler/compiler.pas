@@ -1793,6 +1793,7 @@ begin
   LinkGcSections := True;
   LinkWrapSyms := '';
   TlsMainInstalled := False;
+  CMainProgram := False;
   PeDllTlsIdxBss := -1;
   TlsBaseUsed := False;
   BSS_TLS_IMAGE := -1;

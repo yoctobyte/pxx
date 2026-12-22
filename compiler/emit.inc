@@ -1542,6 +1542,34 @@ begin
   GlobFixTls[GlobFixCount - 1] := 3;
 end;
 
+function TlsVarByLibc: Boolean;
+{ Are a C or C++ executable's thread-locals reached through the two-way
+  access of EmitTlsVarBase? x86-64 Linux only. An object uses real ELF TLS
+  symbols (EmitElfTlsAddr) and a Pascal program keeps its threadvars on gs.
+  bug-a-a-c-thread-local-is-shared-by-threads-libc-makes }
+begin
+  Result := CMainProgram and (TargetArch = TARGET_X86_64) and (TargetKernel = KERNEL_LINUX) and
+            (not EmitObjMode) and (not EmitSharedMode) and (not TlsViaTeb) and (not KernelLibc) and
+            TlsMainInstalled and (BSS_TLS_IMAGE >= 0);
+end;
+
+procedure EmitTlsVarBase;
+{ rax = the base that SymTlsOffset counts from, for a thread-local variable:
+      mov rax, gs:[0] ; lea rax, [rax + 0]        static: pxx's own block
+      mov rax, fs:[0] ; lea rax, [rax - bias]     dynamic: libc's TLS
+  Whether the program links libc is known only when the image is written, so
+  the writer picks one (GlobFixTls 4, ApplyImageFixups). In the dynamic form
+  the variables are the executable's PT_TLS, whose template is the init
+  image: ld.so and pthread_create give every thread its own copy, also one
+  made inside libstdc++ (std::thread), which only inherits its creator's gs.
+  The fixup names the image, so the image stays referenced. }
+begin
+  EmitB($65); EmitB($48); EmitB($8B); EmitB($04); EmitB($25); EmitI32(0);
+  EmitB($48); EmitB($8D); EmitB($80);
+  EmitGlobRef(BSS_TLS_IMAGE);
+  GlobFixTls[GlobFixCount - 1] := 4;
+end;
+
 procedure EmitElfTlsAddr(sym: Integer);
 { rax = the address of C `__thread` variable `sym` in the CALLING thread, as an
   x86-64 object for a gcc/ld link reaches it: through fs, glibc's (or any ELF

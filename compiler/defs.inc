@@ -5058,7 +5058,8 @@ var
     `lea rax,[rax+disp32]`; 2 = initial-exec, R_X86_64_GOTTPOFF on
     `mov rax,[rip+disp32]`; 3 = an undefined weak variable's GOT slot,
     R_X86_64_REX_GOTPCRELX on `mov rax,[rip+disp32]` (EmitWeakDataGotAddr,
-    not TLS, but the same channel). Parallel by index; dce.inc carries it. }
+    not TLS, but the same channel). Parallel by index; dce.inc carries it. 4 = an executable's
+    thread-local base, gs or fs by the writer (EmitTlsVarBase). }
   GlobFixTls : array of Byte;
   { an undefined weak C variable whose address an EXECUTABLE lowered as the
     constant 0 (CWeakDataIsNull). Grown on demand; CheckUndefinedExternData
@@ -8047,6 +8048,7 @@ var
     item 4). Allocated in EnsureSignalBss, NOT in one arch's emitter -- see the
     note there. }
   PeDllTlsIdxBss: Integer;       { --os=nt --shared: BSS offset of the word the loader writes the DLL's TLS index into (AddressOfIndex), or -1 before the first thread-local access asks for it. An executable's index is always 0; a DLL's is whatever the loader gives it. }
+  CMainProgram    : Boolean;     { the program itself is C (or C++ through its C), its RTL units included. CProgramMode goes False inside a Pascal unit and again before the image is written; this does not. See TlsVarByLibc }
   TlsMainInstalled: Boolean;     { the entry-point code that installs the main thread's TLS block was emitted -- false for --emit-obj/--shared, which have no ELF entry, so anything reading gs: must fall back }
   TlsBaseUsed     : Boolean;     { a non-x86-64 backend emitted IR_TLSBASE. Read by the ELF writer: in a DYNAMIC binary on those targets the one thread register belongs to the libc the loader brought in, so the read falls back to the main thread's block, one shared copy. See TargetHasTlsBlock. }
   TlsSharedWarned : Boolean;     { the dynamic-binary shared-copy warning was printed; ResolveSynthImportLibraries runs once per DT_NEEDED builder }

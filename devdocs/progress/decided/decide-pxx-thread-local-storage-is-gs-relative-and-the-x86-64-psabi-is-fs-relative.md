@@ -142,3 +142,4 @@ Resolving. The fork was ruled by code, and the residual has an owner.
 
 ## Log
 - 2026-09-09 — decided; this names the commit that carried the decision, which is not always the one that carried the change — commit 4a8aae977.
+- 2026-12-22 — owner's ruling for executables pxx links: fs-based psABI TLS for programs that link libc. Done for C and C++ thread-locals in bug-a-a-c-thread-local-is-shared-by-threads-libc-makes; pxx's own block stays on gs.

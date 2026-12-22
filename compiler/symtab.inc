@@ -19553,7 +19553,7 @@ begin
     pthread_create or thrd_create reached by a name the rename does not cover.
     bug-c-thread-local-storage-still-shares-one-copy-off-x86-64-and-a-warning-is-all-that-stands-there }
   if (ExternalCount > 0) and (TargetArch = TARGET_X86_64) and (TlsUserUsed > 0)
-     and (not KernelLibc) and (not TlsSharedWarned) then
+     and (not KernelLibc) and (not TlsVarByLibc) and (not TlsSharedWarned) then
     for i := 0 to ExternalCount - 1 do
       if CaseEqual(Procs[ExternalProc[i]].Name, 'pthread_create') or
          CaseEqual(Procs[ExternalProc[i]].Name, 'thrd_create') then

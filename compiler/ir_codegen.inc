@@ -9354,6 +9354,7 @@ begin
       begin
         { a negative ival names a C `__thread` symbol in an object (ELF TLS) }
         if IRIVal[node] < 0 then EmitElfTlsAddr(Integer(-IRIVal[node] - 1))
+        else if IRIVal[node] = 2 then EmitTlsVarBase   { a variable's base, see TlsVarByLibc }
         else if TlsViaTeb then EmitTlsSelfLoad(0)
         else EmitAsmX64(['mov rax, gs:[%]', 0]);
       end;
@@ -17486,7 +17487,10 @@ begin
           ASTSLen[addrNode] := -(sym + 1);
         end
         else
-        ASTIVal[addrNode] := SymTlsOffset[sym];
+        begin
+          ASTIVal[addrNode] := SymTlsOffset[sym];
+          if TlsVarByLibc then ASTSLen[addrNode] := 2;
+        end;
         ASTLine[addrNode] := ASTLine[i];
         ASTFile[addrNode] := ASTFile[i];
         ASTKind[i]  := AN_DEREF;

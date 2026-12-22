@@ -511,6 +511,23 @@ begin
   ExeNeedsDynamic := (ExternalCount > 0) or (CopyRelCount > 0);
 end;
 
+function ExeLibcTls: Boolean;
+{ Does this executable carry its thread-locals as PT_TLS (EmitTlsVarBase)?
+  Only with libc loaded: a static image has nobody to set fs. }
+var i: Integer;
+begin
+  Result := False;
+  if (not ExeNeedsDynamic) or (not TlsVarByLibc) then Exit;
+  for i := 0 to GlobFixCount - 1 do
+    if GlobFixTls[i] = 4 then begin Result := True; Exit; end;
+end;
+
+function ExeLibcTlsSpan: Integer;
+{ PT_TLS's size, 16-aligned: ld.so ends the first module's block at fs }
+begin
+  Result := (TlsUserUsed + 15) and (not 15);
+end;
+
 procedure PlanDynamicExportsForDce;
 var i, j, n, libIdx: Integer; found: Boolean; libs: array of Integer;
 begin
@@ -2449,6 +2466,7 @@ procedure ApplyImageFixups(codeVA, dataBase, bssBase, entry: Int64);
 var
   i: Integer;
   addr: Int64;
+  libcTls: Boolean;
 begin
   { Apply data fixups (8-byte absolute) }
   for i := 0 to FixCount-1 do
@@ -2464,8 +2482,21 @@ begin
   end;
 
   { Apply global fixups (4-byte absolute) }
+  libcTls := ExeLibcTls;
   for i := 0 to GlobFixCount-1 do
   begin
+    if GlobFixTls[i] = 4 then
+    begin
+      { EmitTlsVarBase: the segment byte sits 12 before the displacement }
+      if libcTls then
+      begin
+        Code[GlobFix[i].CodePos - 12] := $64;
+        Patch32(GlobFix[i].CodePos, -(ExeLibcTlsSpan + TLS_USER_FIRST_OFF));
+      end
+      else
+        Patch32(GlobFix[i].CodePos, 0);
+      Continue;
+    end;
     { A data-resident global (a typed const array baked into .data) carries a
       BIASED offset -- the one decode point for all of them, because every
       backend reaches a global through the same EmitGlobRef. See DATA_SYM_BIAS. }
@@ -2649,6 +2680,12 @@ begin
     PrepareDynamicData;
     phCount := 5;   { + PT_INTERP + PT_DYNAMIC }
     codeOffset := DYNAMIC_CODE_OFFSET;
+  end;
+  if ExeLibcTls then
+  begin
+    Inc(phCount);   { PT_TLS }
+    codeOffset := codeOffset + PROG_HEADER_SIZE;
+    if ReqBssAlign < 16 then ReqBssAlign := 16;
   end;
   { The read-only data segment -- the two targets this writer serves, x86-64
     and aarch64 (whose data references are all absolute literal words and
@@ -2871,6 +2908,19 @@ begin
   writeU64(f,0);writeU64(f,0);writeU64(f,0);
   writeU64(f,0);writeU64(f,0);writeU64(f,$10);
   end;
+  if ExeLibcTls then
+  begin
+    { PT_TLS, R. The template is the init image in .bss: ld.so copies it from
+      memory (never from the file), once for the main thread before the entry
+      code, when it is still zero, and for every later thread, when the
+      initialisers have filled it. bssBase is 16-aligned for it. }
+    addr := bssBase + BssRemap(BSS_TLS_IMAGE);
+    if addr mod 16 <> 0 then ErrorNoPos('internal: the thread-local init image is not 16-aligned');
+    writeU32(f,7);writeU32(f,4);
+    writeU64(f,codeOffset + CodeLen + DataRwFilePos + (addr - DataRwVA(dataBase)));
+    writeU64(f,addr);writeU64(f,addr);
+    writeU64(f,ExeLibcTlsSpan);writeU64(f,ExeLibcTlsSpan);writeU64(f,16);
+  end;
   if noteLen > 0 then
   begin
     writeU32(f,4);writeU32(f,4);           { PT_NOTE, R }
@@ -2959,6 +3009,12 @@ begin
     PrepareDynamicData;
     phCount := 5;   { + PT_INTERP + PT_DYNAMIC }
     codeOffset := DYNAMIC_CODE_OFFSET;
+  end;
+  if ExeLibcTls then
+  begin
+    Inc(phCount);   { PT_TLS }
+    codeOffset := codeOffset + PROG_HEADER_SIZE;
+    if ReqBssAlign < 16 then ReqBssAlign := 16;
   end;
   { The read-only data segment -- the two targets this writer serves, x86-64
     and aarch64 (whose data references are all absolute literal words and
@@ -3191,6 +3247,19 @@ begin
     (bug-elf-missing-pt-gnu-stack) }
   writeU64(f,0);writeU64(f,0);writeU64(f,0);
   writeU64(f,0);writeU64(f,0);writeU64(f,$10);
+  end;
+  if ExeLibcTls then
+  begin
+    { PT_TLS, R. The template is the init image in .bss: ld.so copies it from
+      memory (never from the file), once for the main thread before the entry
+      code, when it is still zero, and for every later thread, when the
+      initialisers have filled it. bssBase is 16-aligned for it. }
+    addr := bssBase + BssRemap(BSS_TLS_IMAGE);
+    if addr mod 16 <> 0 then ErrorNoPos('internal: the thread-local init image is not 16-aligned');
+    writeU32(f,7);writeU32(f,4);
+    writeU64(f,codeOffset + CodeLen + DataRwFilePos + (addr - DataRwVA(dataBase)));
+    writeU64(f,addr);writeU64(f,addr);
+    writeU64(f,ExeLibcTlsSpan);writeU64(f,ExeLibcTlsSpan);writeU64(f,16);
   end;
   if noteLen > 0 then
   begin

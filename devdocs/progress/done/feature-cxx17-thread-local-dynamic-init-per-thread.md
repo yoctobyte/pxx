@@ -57,3 +57,6 @@ Still open, NOT this ticket:
 
 CxgTlsLazy takes a class-scope static data member as well. Row:
 test/cpp17/a_static_thread_local_member_is_built_per_thread.cpp.
+
+2026-12-22: the sharing in pxx-linked executables is fixed, see
+bug-a-a-c-thread-local-is-shared-by-threads-libc-makes.

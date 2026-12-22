@@ -22793,6 +22793,7 @@ var firstIdx, callPatch, mainIdx, crtlStart, userTokEnd, lai: Integer;
     knrDelta: Integer;              { token-count change of the K&R rewrite }
     finiRunner: Boolean;
 begin
+  CMainProgram := True;   { before the RTL units, so one variable has one kind of access }
   CCtorCount := 0; CDtorCount := 0; CCtorInMain := 0;
   CFsaAliasCount := 0; CFsaBindCount := 0; CAsmLblCount := 0; CFsaCallCount := 0;
   { the alias attributes the lexer found (CLexAll ran before this) }

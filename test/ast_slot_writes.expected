@@ -587,6 +587,7 @@ AN_ASSIGN Right valueNode
 AN_ASSIGN Right varNode
 AN_ASSIGN Right vlaAlloc
 AN_ASSIGN Right vlaMul
+AN_ASSIGN Right vlaSzLit
 AN_ASSIGN Right x
 AN_ASSIGN Right zeroNode
 AN_AS_CAST Left argAST
@@ -1280,6 +1281,8 @@ AN_PTR_CAST Left node
 AN_PTR_CAST Left operand
 AN_PTR_CAST Left right
 AN_PTR_CAST Left valNode
+AN_PTR_CAST Left vlaAlloc
+AN_PTR_CAST Left vlaMul
 AN_PTR_CAST Left wIdentNode
 AN_PTR_CAST Right -1
 AN_PTR_CAST Right castProcSig

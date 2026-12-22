@@ -227,3 +227,9 @@ A foreign thread that allocates but never enters a `try` still shares the
 creator's magazine. The fs owner marker (TLS_SLOT_OWNER_FS) would let the heap
 fast path make the same check; that costs a load and a compare per allocation
 and has not been measured.
+
+## 2026-12-22 (claude-dupwt): user thread-locals no longer share this
+
+A C or C++ executable that links libc now keeps its thread_local variables in
+libc's TLS (bug-a-a-c-thread-local-is-shared-by-threads-libc-makes). What is
+left here is pxx's own block: the heap magazine and the other gs slots.

@@ -602,7 +602,10 @@ begin
     end;
     if (kind = IR_LEA) or (kind = IR_SLOTADDR) then
     begin
-      tlsBase := IRAppend(IR_TLSBASE, -1, -1, -1, 0, Ord(tyPointer));
+      if TlsVarByLibc and not TlsArrToImage then
+        tlsBase := IRAppend(IR_TLSBASE, -1, -1, -1, 2, Ord(tyPointer))
+      else
+        tlsBase := IRAppend(IR_TLSBASE, -1, -1, -1, 0, Ord(tyPointer));
       if TlsArrToImage then
       begin
         { the init image is laid out like a block's USER area, and the block's
@@ -14882,7 +14885,8 @@ begin
         here, no casts in the frontend, and `__pxxTlsBase` itself is unchanged
         because its offset is zero. }
       { IRIVal 1 = reload the thread register first (__pxxTlsFsReload, i386
-        only); every other producer leaves ASTSLen 0. }
+        only); 2 = a variable's base in a C program (EmitTlsVarBase, x86-64);
+        every other producer leaves ASTSLen 0. }
       Result := IRAppend(IR_TLSBASE, -1, -1, -1, ASTSLen[node], Ord(tyPointer));
       if ASTIVal[node] <> 0 then
         Result := IRAppend(IR_BINOP, Result,
