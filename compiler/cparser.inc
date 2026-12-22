@@ -25571,6 +25571,19 @@ begin
             and (ProcCModule[procIdx] <> CModuleOfTok(TokPos - 1)) then
       procIdx := CFindExternalProcRow(name);
   end;
+  { two `static` prototypes of one name in one module whose parameter
+    counts differ: gcc's "conflicting types". They shared a row, and calls
+    went to whichever came last; the C++17 emitter once wrote exactly this
+    for two constructor template specializations of one mangled name, and the
+    program printed garbage. Narrow: both static, both with a non-empty
+    parameter list (no `f ()`, no `(void)` against it) and neither variadic.
+    bug-c-conflicting-static-prototypes-accepted }
+  if (procIdx >= 0) and CProgramMode and procSawStatic and ProcCdecl[procIdx] and ProcCStaticLink[procIdx] and
+     (ProcCModule[procIdx] = CModuleOfTok(TokPos - 1)) and (nparams > 0) and
+     (Procs[procIdx].ParamCount > 0) and (Procs[procIdx].ParamCount <> nparams) and
+     (not isVariadic) and (not ProcVariadic[procIdx]) then
+    Error('conflicting types for ''' + name + ''' (' + AIntToStr(Procs[procIdx].ParamCount) +
+          ' parameters, then ' + AIntToStr(nparams) + ')');
   wasNewProc := procIdx < 0;
   if wasNewProc then
     procIdx := RegisterProc(name, isFunc, retType, nparams, pnames, ptypes);

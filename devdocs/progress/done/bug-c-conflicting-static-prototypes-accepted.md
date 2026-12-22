@@ -1,7 +1,7 @@
 ---
 title: "C: two static prototypes of one name with different parameters are accepted"
-status: backlog
-owner: unassigned
+status: done
+owner: claude-dupwt
 area: c-frontend
 ---
 
@@ -19,3 +19,15 @@ shared a mangled name (fixed in
 bug-c-cxx17-converting-ctor-templates-ge-in-targs-delegating-ctors). The
 program then compiled and printed garbage instead of failing to build.
 An error here would have turned a silent miscompile into a build failure.
+
+## Fixed (claude-dupwt, 2026-12-22), narrowly
+
+The C proc registration refuses a second `static` prototype in the same
+module whose parameter count differs from the first: "conflicting types
+for 'f' (1 parameters, then 2)". Narrow on purpose: both static, both with a
+non-empty list, neither variadic. So `f ()` against `f (int)` stays
+accepted (gcc 15 refuses that under C23), as do different types with the
+same count. Checked: the repro is refused; repeated, (void) and variadic
+prototypes compile and run as gcc's. No row (an expected-failure row type
+was not set up; owner's quick-check rule).
+
