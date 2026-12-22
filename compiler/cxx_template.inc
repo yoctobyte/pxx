@@ -544,8 +544,10 @@ begin
   end;
 end;
 
+function CxsNodeDependent(n: Integer; depth: Integer): Boolean; forward;   { cxx_sema.inc }
+
 function CxtFoldArg(a: Integer): Integer;
-var e, d, sNs: Integer; v: Int64; ok: Boolean;
+var e, d, sNs: Integer; v: Int64; ok, sf, pf: Boolean;
 begin
   Result := a;
   if (CtAKind[a] <> 2) or (CtANode[a] < 0) then Exit;
@@ -567,6 +569,24 @@ begin
     sNs := CxtArgNodeScope;
     if CtNScope[e] >= 0 then CxtArgNodeScope := CtNScope[e];
     ok := CxtBoundValueName(e, v) or (Assigned(CxtArgEval) and CxtArgEval(e, v));
+    { not analysed yet: a cast has its type already, so CxtArgExprType never
+      asked for its operand's, and a member call in it stayed unresolved:
+      `I<(int) E ().g ()>::v` was 0. Analysed now, and tried again }
+    if (not ok) and (CtNKind[e] = cnkCast) and
+       (CxtCtxN = 0) and (CxiInBody = 0) and Assigned(CxtDecltypeOf) and Assigned(CxtArgEval) and
+       not CxsNodeDependent(e, 0) then
+    begin
+      { a probe: a name only its own scope knows (fmt's `FMT_ENABLE_IF
+        (check)`, a template parameter) is no error of the program's }
+      sf := CxtSubstFailed; pf := CxtProbeFailed;
+      CxtProbeFailed := False;
+      Inc(CxtProbe);
+      d := CxtDecltypeOf(e, CtNScope[e]);
+      Dec(CxtProbe);
+      if CxtProbeFailed then d := -1;
+      CxtSubstFailed := sf; CxtProbeFailed := pf;
+      if (d >= 0) and not CxtDependent(d) then ok := CxtArgEval(e, v);
+    end;
     CxtArgNodeScope := sNs;
   end;
   if (CtNKind[e] = cnkIntLit) or (CtNKind[e] = cnkBoolLit) or (CtNKind[e] = cnkCharLit) then

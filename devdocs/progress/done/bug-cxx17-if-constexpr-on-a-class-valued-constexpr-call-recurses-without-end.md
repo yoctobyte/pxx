@@ -1,6 +1,6 @@
 ---
 title: "C++17: an if constexpr condition that calls a member of a class-valued constexpr call does not fold; a template recursion it ends runs out of memory (fmt FMT_COMPILE: ostream-test, compile-test)"
-status: open
+status: done
 area: cxx17-frontend
 created: 2026-12-22
 ---
@@ -48,3 +48,21 @@ with its fields, from a constexpr function's return), at least for
 members read right away (`f ().size ()`). Separately, a cheap guard:
 an instantiation depth limit for function templates (gcc's 900) would
 make this an error instead of exhausting memory.
+
+## Fixed 2026-12-22
+
+The constant evaluator (cxx_constexpr.inc) holds class values: an object
+store with one value per field, for results of constexpr calls,
+constructors, conversion functions, braced lists, bases, nested members,
+arguments and locals. Subscripts of a pointer-returning call fold too.
+
+Also: a cast over a member call as a template argument (`I<(int) E ().g
+()>::v`) was silently 0, before this work as well. CxtFoldArg now has the
+cast analysed (as a probe) and evaluates it again.
+
+`PXXDBG=cxe.why` prints each `if constexpr` condition that kept both
+branches, with the evaluator's reason.
+
+Row: cpp17/class_valued_constexpr_call_folds. fmt::format (FMT_COMPILE
+("{}"), 42) compiles and prints 42; longer format strings stop on other
+causes: bug-cxx17-fmt-compile-longer-format-strings.md.

@@ -7313,9 +7313,16 @@ begin
         { if constexpr ([stmt.if]/2): the discarded branch is not
           instantiated, so not analysed nor emitted (vector's
           _M_realloc_append under _S_use_relocate()) }
-        if (CtNIVal[n] = 1) and CxeEval(CtNA[n], cv) then
+        if CtNIVal[n] = 1 then
         begin
-          if cv <> 0 then CtNC[n] := -1 else CtNB[n] := -1;
+          CxeWhy := '';
+          if CxeEval(CtNA[n], cv) then
+          begin
+            if cv <> 0 then CtNC[n] := -1 else CtNB[n] := -1;
+          end
+          { PXXDBG=cxe.why: the condition that kept both branches, and why }
+          else if PxxDbgEnabled('cxe.why') then
+            writeln(StdErr, '[cxe.why] if constexpr at token ', CtNTok[n], ': ', CxeWhy);
         end;
         CxsStmt(CtNB[n]);
         CxsStmt(CtNC[n]);

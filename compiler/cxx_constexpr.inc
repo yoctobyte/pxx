@@ -25,7 +25,6 @@
   (literal type) values are not evaluated yet.
   ============================================================================ }
 
-function CxsNodeDependent(n: Integer; depth: Integer): Boolean; forward;   { cxx_sema.inc }
 
 var
   CxeWhy: AnsiString = '';
@@ -95,6 +94,82 @@ begin
   if not Result then Exit;
   node := Integer((QWord(v) shr 16) and $FFFFFFFF);
   off := Integer(QWord(v) and $FFFF);
+end;
+
+{ a class object the evaluator made (a constexpr call's result, an argument,
+  a local), as an interpreter value: a tag and the object's number. Its
+  fields, the bases' included, are (decl, value) pairs; a field whose
+  initializer did not evaluate is known to be unknown, and only reading it
+  fails. fmt's FMT_COMPILE ends its parse recursion on
+  `if constexpr (POS != basic_string_view<Char> (fmt).size ())`: unfolded,
+  both branches stayed and the recursion never ended.
+  bug-cxx17-if-constexpr-on-a-class-valued-constexpr-call-recurses-without-end }
+const CxeObjTag = $7E5B;
+type
+  TCxeInts = array of Integer;
+  TCxeVals = array of Int64;
+  TCxeBools = array of Boolean;
+var
+  { > 0 while an object is wanted (a call's argument, the object a member
+    is read from): only there does a class expression have a value, so no
+    tag reaches the emitter as a number }
+  CxeObjOk: Integer = 0;
+  CxeThisObj: Integer = -1;   { the object `this` points at, when CxeThisInit names no initializer }
+  CxeObjN: Integer = 0;
+  CxeObjFirst, CxeObjCount: array of Integer;
+  CxeFldN: Integer = 0;
+  CxeFldDecl: array of Integer;
+  CxeFldVal: array of Int64;
+  CxeFldKnown: array of Boolean;
+
+function CxeObjOf(v: Int64; var id: Integer): Boolean;
+begin
+  Result := (QWord(v) shr 48) = CxeObjTag;
+  if Result then id := Integer(QWord(v) and $FFFFFFFF);
+end;
+
+function CxeObjTagged(id: Integer): Int64;
+begin
+  Result := Int64((QWord(CxeObjTag) shl 48) or QWord(id));
+end;
+
+function CxeObjField(id, m: Integer; const name: AnsiString; var v: Int64): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := CxeObjFirst[id] to CxeObjFirst[id] + CxeObjCount[id] - 1 do
+    if (CxeFldDecl[i] = m) or ((m < 0) and (CtDName[CxeFldDecl[i]] = name)) then begin
+      Result := CxeFldKnown[i];
+      if Result then v := CxeFldVal[i];
+      Exit;
+    end;
+end;
+
+function CxeObjValue(e: Integer; ptr: Boolean; var id: Integer): Boolean; forward;
+
+{ does initializer node init give an object's fields directly: a braced
+  list, or a call of a constructor someone wrote? Not the implicit copy
+  of another object (`sv (f)`, through f's conversion function) }
+function CxeInitDirect(init: Integer): Boolean;
+var f: Integer;
+begin
+  Result := False;
+  if init < 0 then Exit;
+  if CtNKind[init] = cnkInitList then begin Result := True; Exit; end;
+  if CtNKind[init] <> cnkConstruct then Exit;
+  f := CtNDecl[init];
+  if CtNKid[init] < 0 then begin Result := True; Exit; end;
+  Result := (f >= 0) and ((CtDBody[f] >= 0) or (CtDPattern[f] >= 0));
+end;
+
+{ is type t a class with something in it? }
+function CxeObjType(t: Integer): Boolean;
+begin
+  Result := False;
+  if t < 0 then Exit;
+  t := CtUnqual(CtNonRef(CxtSubstType(t)));
+  Result := (t >= 0) and (CtTKind[t] = ctkClass) and (CtTDecl[t] >= 0) and
+            (CtDName[CtTDecl[t]] <> 'initializer_list');
 end;
 
 { the character at offset off of string literal node (its terminating 0 at the end) }
@@ -634,6 +709,7 @@ begin
     end else begin Result := CxeFail('an unresolved using-declaration: ' + CtDName[d]); Exit; end;
   end;
   if d < 0 then begin Result := CxeFail('an unresolved name: ' + CtNStr[n]); Exit; end;
+  if (CtDKind[d] = cdkField) and (CxeThisObj >= 0) and CxeObjField(CxeThisObj, d, '', v) then begin Result := True; Exit; end;
   { a variable template-id (isi<U>, std::__and_v<_Cond...> in a template
     argument under substitution): the specialization's initializer }
   { a name already bound to a variable template's specialization (the
@@ -1256,7 +1332,7 @@ begin
 end;
 
 function CxeCall(n: Integer; var v: Int64): Boolean;
-var f, base, m, a, k, r, sc, sThis, newThis, cnt, j, savedIdx: Integer; args: array of Int64; ret: Int64; opaque: array of Boolean; opaque0: Boolean;
+var f, base, m, a, k, r, sc, sThis, newThis, sObj, newObj, cnt, j, savedIdx: Integer; args: array of Int64; ret: Int64; opaque: array of Boolean; opaque0: Boolean;
 begin
   Result := False;
   f := CtNDecl[n];
@@ -1299,6 +1375,11 @@ begin
   newThis := -1;
   if (CtNA[n] >= 0) and (CtNKind[CtNA[n]] = cnkMember) and ((CtDFlags[f] and cdfStatic) = 0) then
     newThis := CxeObjectInit(CtNA[CtNA[n]], CtNIVal[CtNA[n]] = 1);
+  { ...or on an object the evaluation made }
+  newObj := -1;
+  if (CtNA[n] >= 0) and (CtNKind[CtNA[n]] = cnkMember) and ((CtDFlags[f] and cdfStatic) = 0) and
+     (not CxeInitDirect(newThis)) then
+    if not CxeObjValue(CtNA[CtNA[n]], CtNIVal[CtNA[n]] = 1, newObj) then newObj := -1;
   { evaluate the arguments in the caller's frame }
   k := CtKidCount(n);
   SetLength(args, k + 1);
@@ -1335,9 +1416,9 @@ begin
       has no value to compute; only its type chose the overload }
     if (CtNType[a] >= 0) and CxeEmptyClass(CtUnqual(CtNonRef(CxtSubstType(CtNType[a]))), 0) then args[k] := 0
     else begin
-      Inc(CxeStrOk);
+      Inc(CxeStrOk); Inc(CxeObjOk);
       r := Ord(CxeEval(a, args[k]));
-      Dec(CxeStrOk);
+      Dec(CxeStrOk); Dec(CxeObjOk);
       { an lvalue naming an object (an array, a variable): a reference
         parameter can bind it without its value (llvm CrashRecoveryContext's
         `static const unsigned NumSignals = std::size(Signals);`, which
@@ -1386,8 +1467,11 @@ begin
   CxeFrameBase := base;
   sThis := CxeThisInit;
   CxeThisInit := newThis;
+  sObj := CxeThisObj;
+  CxeThisObj := newObj;
   r := CxeExec(CtDBody[f], ret);
   CxeThisInit := sThis;
+  CxeThisObj := sObj;
   CxeFrameBase := m;
   CxeScope := a;
   CxeDepth := CxeDepth - 1;
@@ -1398,6 +1482,7 @@ begin
   { (unless the caller takes such a pointer: an argument, a subscript's base,
     a dereference's operand, `*std::max_element (arr, arr + 3)`) }
   if (CxeDepth = 0) and (CxeStrOk = 0) and CxeStrOf(v, a, r) then begin Result := CxeFail('a pointer into a constant array or string literal'); Exit; end;
+  if (CxeObjOk = 0) and CxeObjOf(v, a) then begin Result := CxeFail('a class value'); Exit; end;
   Result := True;
 end;
 
@@ -1437,7 +1522,13 @@ begin
           k := CtNNext[k];
           Continue;
         end;
-        if (CtNA[k] >= 0) and not CxeEval(CtNA[k], v) then begin Result := cxeError; Exit; end;
+        if (CtNA[k] >= 0) and (CtNDecl[k] >= 0) and CxeObjType(CtDType[CtNDecl[k]]) then begin
+          Inc(CxeObjOk);
+          r := Ord(CxeEval(CtNA[k], v));
+          Dec(CxeObjOk);
+          if r = 0 then begin Result := cxeError; Exit; end;
+        end
+        else if (CtNA[k] >= 0) and not CxeEval(CtNA[k], v) then begin Result := cxeError; Exit; end;
         CxeEnvPush(CtNDecl[k], CxeWrap(v, CtDType[CtNDecl[k]]));
         k := CtNNext[k];
       end;
@@ -1864,7 +1955,7 @@ begin
   { through sema's array-to-pointer decay (an implicit cast) }
   while (b >= 0) and (CtNKind[b] = cnkCast) do b := CtNA[b];
   { a string literal, or a parameter or local bound to a pointer into one }
-  if (b >= 0) and ((CtNKind[b] = cnkStrLit) or
+  if (b >= 0) and ((CtNKind[b] in [cnkStrLit, cnkMember, cnkCall]) or
      ((CtNKind[b] = cnkName) and (CtNDecl[b] >= 0) and (CxeEnvFind(CtNDecl[b]) >= 0))) then
   begin
     Inc(CxeStrOk);
@@ -2165,7 +2256,7 @@ end;
   mem-initializer for m, its arguments bound to the constructor's
   parameters, else m's default member initializer }
 function CxeCtorField(init, m: Integer; var v: Int64): Boolean;
-var f, a, k, r, base, sc, sThis, sFrame, mi, kid: Integer; args: array of Int64; ret: Int64; own: Boolean;
+var f, a, k, r, base, sc, sThis, sObj, sFrame, mi, kid: Integer; args: array of Int64; ret: Int64; own: Boolean;
 begin
   Result := False;
   f := CtNDecl[init];
@@ -2178,9 +2269,9 @@ begin
   SetLength(args, k + 1);
   a := CtNKid[init]; k := 0;
   while a >= 0 do begin
-    Inc(CxeStrOk);
+    Inc(CxeStrOk); Inc(CxeObjOk);
     r := Ord(CxeEval(a, args[k]));
-    Dec(CxeStrOk);
+    Dec(CxeStrOk); Dec(CxeObjOk);
     if r = 0 then Exit;
     k := k + 1; a := CtNNext[a];
   end;
@@ -2215,6 +2306,8 @@ begin
   sc := CxeScope; sThis := CxeThisInit; sFrame := CxeFrameBase;
   if CtDInner[f] >= 0 then CxeScope := CtDInner[f];
   CxeThisInit := -1;
+  sObj := CxeThisObj;
+  CxeThisObj := -1;
   CxeFrameBase := base;
   CxeDepth := CxeDepth + 1;
   if not own then begin
@@ -2231,6 +2324,7 @@ begin
   else if CtDBody[m] >= 0 then Result := CxeEval(CtDBody[m], v)
   else Result := CxeFail('a field its constructor leaves uninitialized');
   CxeDepth := CxeDepth - 1;
+  CxeThisObj := sObj;
   CxeFrameBase := sFrame; CxeThisInit := sThis; CxeScope := sc;
   CxeEnvN := base;
 end;
@@ -2262,6 +2356,15 @@ begin
     if Result then v := CxeWrap(v, CtDType[m]);
     Exit;
   end;
+  if not CxeInitDirect(init) then
+    if CxeObjValue(CtNA[n], CtNIVal[n] = 1, k) then
+    begin
+      if not CxeObjField(k, m, CtNStr[n], v) then begin Result := CxeFail('a member whose value is not a constant'); Exit; end;
+      if (CxeObjOk = 0) and CxeObjOf(v, k) then begin Result := CxeFail('a class value'); Exit; end;
+      if (CxeDepth = 0) and (CxeStrOk = 0) and CxeStrOf(v, k, j) then begin Result := CxeFail('a pointer into a constant array or string literal'); Exit; end;
+      Result := True;
+      Exit;
+    end;
   d := CxeObjectVar(CtNA[n], CtNIVal[n] = 1);
   if (d < 0) or (CtDBody[d] < 0) or (CtDType[d] < 0) then begin Result := CxeFail('a member of an object that is not a constant'); Exit; end;
   if ((CtDFlags[d] and cdfConstexpr) = 0) and ((CtTCv[CtUnqual(CtNonRef(CtDType[d]))] and CtCvConst) = 0) and
@@ -2294,11 +2397,138 @@ begin
   Result := True;
 end;
 
+{ collect the fields of class cls (bases first) of the object being made,
+  each from init: a constructor call, a braced list (from kid k on), or
+  nothing (k < 0: value-initialized) }
+procedure CxeObjFields(cls, init: Integer; var k: Integer; depth: Integer;
+  var fd: TCxeInts; var fv: TCxeVals; var fk: TCxeBools; var cnt: Integer);
+var i, m, sub: Integer; v: Int64; ok: Boolean;
+begin
+  if (cls < 0) or (depth > 16) or (CtDInner[cls] < 0) then Exit;
+  for i := 0 to CtListLen(CtDBases[cls]) - 1 do begin
+    m := CtUnqual(CxtSubstType(CtBType[CtListAt(CtDBases[cls], i)]));
+    if (m >= 0) and (CtTKind[m] = ctkClass) then CxeObjFields(CtTDecl[m], init, k, depth + 1, fd, fv, fk, cnt);
+  end;
+  m := CtSFirst[CtDInner[cls]];
+  while m >= 0 do begin
+    if (CtDKind[m] = cdkField) and ((CtDFlags[m] and cdfStatic) = 0) then begin
+      v := 0;
+      Inc(CxeStrOk); Inc(CxeObjOk);
+      if (CtNKind[init] = cnkConstruct) and (CtNDecl[init] >= 0) then ok := CxeCtorField(init, m, v)
+      else if k >= 0 then begin ok := CxeEval(k, v); k := CtNNext[k]; end
+      else if CtDBody[m] >= 0 then ok := CxeEval(CtDBody[m], v)
+      else ok := not CxeObjType(CtDType[m]) and (CtTKind[CtUnqual(CtDType[m])] <> ctkArray);
+      Dec(CxeStrOk); Dec(CxeObjOk);
+      if ok and not CxeObjOf(v, sub) then v := CxeWrap(v, CtDType[m]);
+      if cnt >= Length(fd) then begin
+        SetLength(fd, cnt * 2 + 8); SetLength(fv, cnt * 2 + 8); SetLength(fk, cnt * 2 + 8);
+      end;
+      fd[cnt] := m; fv[cnt] := v; fk[cnt] := ok;
+      Inc(cnt);
+    end;
+    m := CtDNextInScope[m];
+  end;
+end;
+
+{ id: the class object expression e denotes (e points to it when ptr) }
+function CxeObjValue(e: Integer; ptr: Boolean; var id: Integer): Boolean;
+var d, k, t, f, i, cnt, sThis, sObj: Integer; v: Int64;
+    fd: TCxeInts; fv: TCxeVals; fk: TCxeBools;
+begin
+  Result := False;
+  if (e < 0) or (CxeDepth >= CxeMaxDepth) then Exit;
+  case CtNKind[e] of
+    cnkComma: if CtNA[e] < 0 then Result := CxeObjValue(CtNB[e], ptr, id);
+    cnkThis: if ptr and (CxeThisObj >= 0) then begin id := CxeThisObj; Result := True; end;
+    cnkUnary:
+      if CtNDecl[e] < 0 then begin
+        if ptr and (CtNOp[e] = '&') then Result := CxeObjValue(CtNA[e], False, id)
+        else if (not ptr) and (CtNOp[e] = '*') then Result := CxeObjValue(CtNA[e], True, id);
+      end;
+    cnkCond:
+      if CxeEval(CtNA[e], v) then
+        if v <> 0 then Result := CxeObjValue(CtNB[e], ptr, id) else Result := CxeObjValue(CtNC[e], ptr, id);
+    cnkCast:
+      if CtNA[e] >= 0 then Result := CxeObjValue(CtNA[e], ptr, id)
+      else if (CtNKid[e] >= 0) and (CtNNext[CtNKid[e]] < 0) and not ptr then Result := CxeObjValue(CtNKid[e], False, id);
+    cnkCall:
+      if (not ptr) and ((CtNType[e] < 0) or CxeObjType(CtNType[e])) then begin
+        Inc(CxeObjOk);
+        Result := CxeCall(e, v) and CxeObjOf(v, id);
+        Dec(CxeObjOk);
+      end;
+    cnkMember:
+      if (not ptr) and ((CtNDecl[e] < 0) or ((CtDKind[CtNDecl[e]] = cdkField) and CxeObjType(CtDType[CtNDecl[e]]))) then begin
+        Inc(CxeObjOk);
+        Result := CxeMember(e, v) and CxeObjOf(v, id);
+        Dec(CxeObjOk);
+      end;
+    cnkName:
+      if not ptr then begin
+        d := CtNDecl[e];
+        if (d < 0) and (CtNQual[e] = -1) and (CxeDepth > 0) then d := CxeEnvNamed(CtNStr[e]);
+        if d < 0 then d := CxeTemplateName(e);
+        while (d >= 0) and (CtDKind[d] = cdkUsing) and (CtDTarget[d] >= 0) do d := CtDTarget[d];
+        if d < 0 then Exit;
+        k := CxeEnvFind(d);
+        if k >= 0 then begin Result := (not CxeEnvOpaque[k]) and CxeObjOf(CxeEnvVal[k], id); Exit; end;
+        if (CtDKind[d] <> cdkVar) or (CtDBody[d] < 0) or ((CtDFlags[d] and cdfConstexpr) = 0) or
+           not CxeObjType(CtDType[d]) then Exit;
+        if not CxeInitEnter(d) then Exit;
+        sThis := CxeThisInit; sObj := CxeThisObj;
+        CxeThisInit := -1; CxeThisObj := -1;
+        Result := CxeObjValue(CtDBody[d], False, id);
+        CxeThisInit := sThis; CxeThisObj := sObj;
+        Dec(CxeInitN);
+      end;
+    cnkConstruct, cnkInitList: begin
+      if ptr or (CtNType[e] < 0) or not CxeObjType(CtNType[e]) then Exit;
+      t := CtUnqual(CtNonRef(CxtSubstType(CtNType[e])));
+      k := CtNKid[e];
+      if CtNKind[e] = cnkConstruct then begin
+        f := CtNDecl[e];
+        { no constructor chosen: the implicit default one, or the implicit
+          copy or move of the one argument, which `sv (cs)` through cs's
+          conversion function is }
+        if (f < 0) and (k >= 0) then begin
+          if CtNNext[k] < 0 then Result := CxeObjValue(k, False, id);
+          Exit;
+        end;
+        if (f >= 0) and (CtDKind[f] <> cdkFunc) then Exit;
+        { a copy or a move the class did not write: the source object }
+        if (f >= 0) and (CtDBody[f] < 0) and (CtDPattern[f] < 0) and (k >= 0) and (CtNNext[k] < 0) then begin
+          Result := CxeObjValue(k, False, id);
+          Exit;
+        end;
+      end;
+      cnt := 0;
+      CxeObjFields(CtTDecl[t], e, k, 0, fd, fv, fk, cnt);
+      if CxeFldN + cnt > Length(CxeFldDecl) then begin
+        SetLength(CxeFldDecl, (CxeFldN + cnt) * 2); SetLength(CxeFldVal, (CxeFldN + cnt) * 2);
+        SetLength(CxeFldKnown, (CxeFldN + cnt) * 2);
+      end;
+      if CxeObjN >= Length(CxeObjFirst) then begin
+        SetLength(CxeObjFirst, CxeObjN * 2 + 32); SetLength(CxeObjCount, CxeObjN * 2 + 32);
+      end;
+      id := CxeObjN; Inc(CxeObjN);
+      CxeObjFirst[id] := CxeFldN; CxeObjCount[id] := cnt;
+      for i := 0 to cnt - 1 do begin
+        CxeFldDecl[CxeFldN] := fd[i]; CxeFldVal[CxeFldN] := fv[i]; CxeFldKnown[CxeFldN] := fk[i];
+        Inc(CxeFldN);
+      end;
+      Result := True;
+    end;
+  end;
+end;
+
 function CxeEval(n: Integer; var v: Int64): Boolean;
 var op: AnsiString; a, sz, al: Int64; t, bits, k, tl, j, c, sv, r, ps: Integer; sg: Boolean; tys: array of Integer; fd: Double;
 begin
   Result := False;
   if n < 0 then begin Result := CxeFail('no expression'); Exit; end;
+  if (CxeObjOk > 0) and (CtNKind[n] in [cnkConstruct, cnkInitList, cnkCast, cnkName, cnkUnary, cnkCond, cnkComma]) and
+     CxeObjType(CtNType[n]) then
+    if CxeObjValue(n, False, k) then begin v := CxeObjTagged(k); Result := True; Exit; end;
   case CtNKind[n] of
     cnkIntLit, cnkCharLit, cnkBoolLit: begin v := CtNIVal[n]; Result := True; end;
     cnkNullptr: begin v := 0; Result := True; end;
