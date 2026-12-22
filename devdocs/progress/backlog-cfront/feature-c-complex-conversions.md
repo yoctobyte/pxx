@@ -18,3 +18,13 @@ Needs: real -> complex conversion (imaginary 0), complex -> complex between
 float/double/long double, and probably __real__/__imag__ and arithmetic
 next. Not taken yet; written down per the owner's 12-22 "less testing,
 ticket it" rule.
+
+## Progress 2026-12-22
+
+Real -> complex casts work (CUnionCastLiteral: zeroed temporary, the
+real part takes the value); test c_a_real_value_cast_to_a_complex_type_is_its_real_part.
+A cast between two different complex types is now refused by name (it was
+an identity). Left: complex -> complex per part, __real__/__imag__,
+arithmetic. Also: `#include <complex.h>` fails in #if because the host
+bits/floatn.h needs __GNUC_PREREQ and __glibc_clang_prereq, which crtl's
+empty features.h does not define (bug-c-host-headers-need-gnuc-prereq).

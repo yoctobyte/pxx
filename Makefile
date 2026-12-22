@@ -23966,6 +23966,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) -Ilib/crtl/include test/c_a_deref_of_a_cast_to_pointer_to_array_decays.c $(TESTTMP)/c_dcastarr26
 	gcc -w -std=gnu99 -o $(TESTTMP)/c_dcastarr_gcc test/c_a_deref_of_a_cast_to_pointer_to_array_decays.c -lm
 	tools/expect_same.sh c_dcastarr26 "$$($(TESTTMP)/c_dcastarr26)" "$$($(TESTTMP)/c_dcastarr_gcc)"
+	# A REAL VALUE CAST TO A COMPLEX TYPE: the real part, imaginary 0 (was
+	# refused; libstdc++'s std::complex). feature-c-complex-conversions
+	./$(COMPILER) -Ilib/crtl/include test/c_a_real_value_cast_to_a_complex_type_is_its_real_part.c $(TESTTMP)/c_cplxcast26
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_cplxcast_gcc test/c_a_real_value_cast_to_a_complex_type_is_its_real_part.c -lm
+	tools/expect_same.sh c_cplxcast26 "$$($(TESTTMP)/c_cplxcast26)" "$$($(TESTTMP)/c_cplxcast_gcc)"
 	# THE ADDRESS OF A VLA: &v was its hidden pointer slot
 	# (memset wrote over the frame). bug-c-the-address-of-a-vla-is-its-hidden-pointer-slot
 	./$(COMPILER) -Ilib/crtl/include test/c_the_address_of_a_vla_is_its_storage.c $(TESTTMP)/c_vlaaddr26

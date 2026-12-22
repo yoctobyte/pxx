@@ -7486,10 +7486,23 @@ begin
       (records are carried BY ADDRESS in this IR) yielded a value where an address
       was expected — a by-value/assign copy then read garbage and SEGV'd. Yield the
       operand unchanged (composes with the whole-record-value init path). }
+    { a real value cast to a complex type (C11 6.3.1.7): the real part, the
+      imaginary part 0 -- a zeroed temporary whose first member (the real
+      part) takes the value, as CUnionCastLiteral builds it. libstdc++'s
+      std::complex<double> (fmt std-test). A complex value cast to another
+      complex type would convert each part; not yet, and not an identity }
+    if (castDepth = 0) and (castTk = tyRecord) and CRecIsComplex(clRecId) and
+       (ASTTk[operand] = Ord(tyRecord)) and CRecIsComplex(ResolveNodeRec(operand)) and
+       (ResolveNodeRec(operand) <> clRecId) then
+      Error('C: a cast between two _Complex types: converting each part is not supported yet ' +
+            '(feature-c-complex-conversions)');
     if (castDepth = 0) and (castTk = tyRecord) and (ASTTk[operand] <> Ord(tyRecord)) and
        CRecIsComplex(clRecId) then
-      Error('C: a cast to a _Complex type: complex conversion is not supported ' +
-            '(pxx models _Complex as layout only; feature-c-complex-types-as-layout)');
+    begin
+      CRefuseRecordOperand(operand, 'a cast to a _Complex type');
+      Result := ParseCPostfixTail(CUnionCastLiteral(clRecId, operand));
+      Exit;
+    end;
     if (castDepth = 0) and (castTk = tyRecord) and (ASTTk[operand] <> Ord(tyRecord)) and
        (clRecId >= REC_UCLASS_BASE) then
     begin Result := ParseCPostfixTail(CUnionCastLiteral(clRecId, operand)); Exit; end;
