@@ -1110,6 +1110,14 @@ begin
     end;
     targs := CxtSubstArgs(CtNTArgs[c]);
     if CxtArgsDependent(targs) then Exit;
+    { a type argument with no type (a pack deduced from a braced list,
+      which deduces nothing): no specialization. tuple<pair<string, int>>
+      {{"a", 1}} tried __valid_args<?> (), and the instance's member
+      template, unlike the pattern's, specialized and analysed its body
+      with _Up unbound: "a dependent name outside a template
+      instantiation" (nlohmann unit-brace-init-copy-semantics) }
+    for s := 0 to CtListLen(targs) - 1 do
+      if (CtListAt(targs, s) >= 0) and (CtAKind[CtListAt(targs, s)] = 1) and (CtAType[CtListAt(targs, s)] < 0) then Exit;
     { overloaded templates (tuple's two __valid_args: <_Up> and <_, _,
       _Tail...>): the first, newest first, that takes these arguments }
     s := -1;
