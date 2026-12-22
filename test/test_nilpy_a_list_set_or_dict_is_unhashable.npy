@@ -1,0 +1,77 @@
+def lit(o):
+    return {o: 1}
+def st(o):
+    return {o}
+def add(o):
+    s = {0}
+    s.add(o)
+    return s
+def look(o):
+    return {1: 2}.get(o)
+def isin(o):
+    return o in {1: 2}
+def insub(o):
+    d = {}
+    d[o] = 1
+    return d
+def mk(o):
+    return set([o])
+def fz(o):
+    return frozenset([o])
+def h(o):
+    return hash(o) is not None
+def sd(o):
+    return {}.setdefault(o, 1)
+def fk(o):
+    return dict.fromkeys([o])
+def dc(o):
+    return {x: 1 for x in [o]}
+def sc(o):
+    return {x for x in [o]}
+def pairs(o):
+    return dict([(o, 1)])
+for o in [[1], {1}, {}, (1, [2]), (1, 2), frozenset([3]), "s", None, 1.5, b"x"]:
+    row = []
+    for f in [lit, st, add, look, isin, insub, mk, fz, h, sd, fk, dc, sc, pairs]:
+        try:
+            f(o)
+            row.append("ok")
+        except TypeError:
+            row.append("TE")
+    print(repr(o), " ".join(row))
+a = {frozenset([1, 2, 30]): "v"}
+print(a[frozenset([30, 2, 1])], frozenset([2, 1]) in {frozenset([1, 2])}, hash(frozenset("ab")) == hash(frozenset("ba")))
+try:
+    hash([1])
+except TypeError as e:
+    print(e)
+try:
+    print({1} in {frozenset([1])})
+except TypeError as e:
+    print("TE", e)
+from collections import Counter
+import os
+def key(*args):
+    return args
+def kw(**k):
+    return tuple(sorted(k.items()))
+d = {}
+pts = [(1, 2), (3, 4)]
+def chk(k):
+    d[k] = 1
+    return k in d
+print(chk(key(1, 2)), chk(kw(a=1, b=2)), chk(tuple([1, 2])), chk(pts[0][:1]), chk((1, 2) + (3,)), chk((1,) * 2))
+for i, p in enumerate(pts):
+    chk((i, p))
+for z in zip([1], [2]):
+    chk(z)
+for it in {"a": 1}.items():
+    chk(it)
+chk(os.path.split("/a/b")); chk("a-b".partition("-")); chk(divmod(7, 2)); chk(os.path.splitext("a.b"))
+chk(frozenset([1, 2]))
+chk(max(pts)); chk(sorted(pts)[0]); chk(Counter("aab").most_common(1)[0])
+a, *b = (1, 2, 3)
+chk(tuple(b)); chk(tuple(x for x in range(2)))
+s = set(pts)
+s.add(key(5))
+print(len(s), len(d), {(1, 2)} == {key(1, 2)}, {frozenset([1]): 2}[frozenset([1])])

@@ -1,0 +1,96 @@
+import random
+class K:
+    def __init__(self, n): self.n = n
+    def __eq__(self, o): return isinstance(o, K) and self.n == o.n
+    def __hash__(self): return self.n % 7
+    def __repr__(self): return "K%d" % self.n
+def model(seed, mk, steps):
+    # every operation against a list kept beside the set
+    rnd = random.Random(seed)
+    s = set()
+    m = []
+    bad = 0
+    for step in range(steps):
+        op = rnd.randrange(12)
+        v = mk(rnd.randrange(60))
+        if op < 5:
+            s.add(v)
+            if v not in m: m.append(v)
+        elif op == 5:
+            s.discard(v)
+            if v in m: m.remove(v)
+        elif op == 6:
+            try:
+                s.remove(v)
+                hit = True
+            except KeyError:
+                hit = False
+            except ValueError:
+                hit = False
+            if hit != (v in m): bad += 1
+            if v in m: m.remove(v)
+        elif op == 7 and m:
+            w = s.pop()
+            if w not in m: bad += 1
+            m.remove(w)
+        elif op == 8:
+            o = set([mk(rnd.randrange(60)) for _ in range(rnd.randrange(30))])
+            k = rnd.randrange(4)
+            if k == 0:
+                s |= o
+                for x in o:
+                    if x not in m: m.append(x)
+            elif k == 1:
+                s -= o
+                m = [x for x in m if x not in o]
+            elif k == 2 and rnd.randrange(3) == 0:
+                s &= o
+                m = [x for x in m if x in o]
+            elif k == 3:
+                n = [x for x in o if x not in m]
+                s ^= o
+                m = [x for x in m if x not in o] + n
+        elif op == 9 and rnd.randrange(20) == 0:
+            s.clear()
+            m = []
+        else:
+            if (v in s) != (v in m): bad += 1
+        if len(s) != len(m): bad += 1
+        if step % 50 == 0:
+            for i in range(60):
+                if (mk(i) in s) != (mk(i) in m): bad += 1
+            if s != set(m) or not (s <= set(m)): bad += 1
+            c = s.copy()
+            if c != s: bad += 1
+    return bad
+print(model(1, lambda i: i, 4000))
+print(model(2, lambda i: "k%d" % i, 4000))
+print(model(3, lambda i: (i, str(i)), 3000))
+print(model(4, lambda i: K(i), 3000))
+print(model(5, lambda i: i / 2, 3000))
+s = set(range(40))
+s ^= s
+print(s, len(s))
+s = set(range(40))
+s -= s
+print(len(s))
+a = set(range(100))
+b = set(range(50, 150))
+print(len(a & b), len(a | b), len(a - b), len(a ^ b), a.isdisjoint(b), {60, 70} <= a, a == set(reversed(range(100))))
+print({1} in {frozenset([1]), 2})
+q = [[i] for i in range(20)]
+x = q.pop(0); y = q.pop(5); q.insert(3, "z"); z = q.pop(-2)
+print(x, y, z, q)
+t = ["s%d" % i for i in range(12)]
+while t:
+    u = t.pop(len(t) // 2)
+    print(u, end=" ")
+print()
+big = set()
+for i in range(20000):
+    big.add(i * 7)
+c = 0
+for i in range(20000):
+    if i in big:
+        c += 1
+print(len(big), c)

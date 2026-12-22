@@ -1,0 +1,18 @@
+def f(): return 1
+def g(): return 2
+class C:
+    def m(self): return 1
+c = C()
+def keys():
+    return [b"ab", 2.5, 1e300, f, c.m, (b"q", f), "a", None, True, 2**70, C, int, frozenset([b"z"]), ("x", 1.0)]
+def keys2():
+    return [bytes([97, 98]), 2.5, 1e300, f, c.m, (bytes([113]), f), "xa"[1], None, 1, 2**70, C, int, frozenset([bytes([122])]), ("yx"[1], 1)]
+ks = keys()
+k2 = keys2()
+for i in range(len(ks)):
+    d = {}
+    d[ks[i]] = i
+    s = {ks[i]}
+    print(i, k2[i] in d, k2[i] in s, ks[i] == k2[i])
+for ch in "ab":
+    print(ch in {"a": 1}, ch in {"a", "c"})

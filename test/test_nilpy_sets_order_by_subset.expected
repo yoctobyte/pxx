@@ -1,0 +1,14 @@
+[True, True, False, False, False, True]
+[False, False, False, False, False, True]
+[False, True, False, True, True, False]
+[True, True, False, False, False, True]
+[False, False, False, False, False, True]
+[True, True, False, False, False, True]
+False False False False
+True True True True False
+True True True False
+True True [[1], [1, 5], [2]]
+KeyError 99
+KeyError 'q'
+2 5 1 -7 2 True True
+[True, True, False, False, False, True]

@@ -16327,29 +16327,31 @@ begin
         passes for exactly that accidental reason
         (bug-nilpy-list-ordering-compares-heap-addresses).
 
-        pylib's `pylist_cmp` already implements the real rule (element by
-        element, then the shorter sequence first) and returns -1/0/1, so this is
-        wiring — the same wiring `==`/`!=` got just above via pylist_eq, which
-        is why equality was right while ordering was not. Compare its result
-        against 0 with the SOURCE operator, which keeps <, <=, > and >= correct
-        including at equality. }
+        pylib's `pylist_ord` implements the real rule (element by element, then
+        the shorter sequence first), so this is wiring — the same wiring `==`/`!=` got just above via pylist_eq, which
+        is why equality was right while ordering was not. }
       if PyNodeIsUser(node) and
          ((Integer(ASTIVal[node]) = Ord(tkLt)) or (Integer(ASTIVal[node]) = Ord(tkLe)) or
           (Integer(ASTIVal[node]) = Ord(tkGt)) or (Integer(ASTIVal[node]) = Ord(tkGe))) and
          (IRNodePyListRec(ASTLeft[node]) >= 0) and
          (IRNodePyListRec(ASTLeft[node]) = IRNodePyListRec(ASTRight[node])) then
       begin
-        cpi := FindProc('pylist_cmp');
-        if cpi < 0 then Error('Nil Python: pylist_cmp (pylib) not loaded');
+        cpi := FindProc('pylist_ord');
+        if cpi < 0 then Error('Nil Python: pylist_ord (pylib) not loaded');
         left := IRLowerAST(ASTLeft[node]);
         first := IRAppend(IR_ARG, left, -1, -1, 0, Ord(tyClass));
         right := IRLowerAST(ASTRight[node]);
         last := IRAppend(IR_ARG, right, -1, -1, 0, Ord(tyClass));
         IRB[first] := last;
-        Result := IRAppendCall(cpi, first, -1, Ord(tyInt64));
-        Result := IRAppend(IR_BINOP, Result,
-                           IRAppend(IR_CONST_INT, -1, -1, -1, 0, Ord(tyInt64)),
-                           Integer(ASTIVal[node]), 0, Ord(tyBoolean));
+        { the operator goes along: two SETS order by subset, where all four can
+          be False }
+        right := 0;
+        if Integer(ASTIVal[node]) = Ord(tkLe) then right := 1
+        else if Integer(ASTIVal[node]) = Ord(tkGt) then right := 2
+        else if Integer(ASTIVal[node]) = Ord(tkGe) then right := 3;
+        right := IRAppend(IR_CONST_INT, -1, -1, -1, right, Ord(tyInteger));
+        IRB[last] := IRAppend(IR_ARG, right, -1, -1, 0, Ord(tyInteger));
+        Result := IRAppendCall(cpi, first, -1, Ord(tyBoolean));
         Exit;
       end;
       { BYTES order lexicographically too, and had the identical hole: two

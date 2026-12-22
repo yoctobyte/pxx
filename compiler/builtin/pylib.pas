@@ -244,6 +244,8 @@ type
       (bug-nilpy-list-tuple-and-set-are-indistinguishable-to-isinstance).
       PYSEQ_LIST is 0 so a freshly-created TPyList is a list by default. }
     FKind: Integer;
+    { a set's hash index, nil until one is needed: see PySetFind }
+    FIdx: PInteger;
     constructor Create;
     { Python's list.append returns NONE. The Self-returning form the frontend
       chains list literals through is append_self, a SEPARATE name — flipping
@@ -2552,6 +2554,9 @@ function pyaugtruediv_v(const a: Variant; const b: Variant): Variant;
   than hand-building a compare against pycmp_v's Int64. pycmp_v raises for a
   pair Python will not order (int vs str, int vs list), which is the point:
   `3 < [1, 2]` used to answer True off a heap address. }
+{ `x <op> y` on two sequences, op 0..3 = < <= > >=: lexicographic, but SUBSET
+  tests when both are sets, which no three-way answer can carry }
+function pylist_ord(x: TPyList; y: TPyList; op: Integer): Boolean;
 function pylt_v(const a: Variant; const b: Variant): Boolean;
 function pyle_v(const a: Variant; const b: Variant): Boolean;
 function pygt_v(const a: Variant; const b: Variant): Boolean;
@@ -7355,6 +7360,167 @@ begin
   FLen := 0;
   FCap := 0;
   FItems := nil;
+  FIdx := nil;
+end;
+
+{ ---- the hash index of a set ---------------------------------------------
+  A set is a TPyList, and `x in s` / `s.add(x)` walked it: 20000 adds took
+  seven seconds. FIdx is an open-addressing table of element positions,
+  built when a set of more than PYIDX_MIN elements is first searched. It is
+  only ever BEHIND the elements: appends are picked up by the next search
+  (PySetSync), a removal goes through PySetIdxRemoved, and everything that
+  moves or overwrites elements drops the table (PyListIdxDrop).
+  Header: [0] slots, [1] elements indexed, [2] slots used, dead ones included.
+  A slot is a position, -1 (never used) or -2 (dead). }
+const
+  PYIDX_MIN = 8;
+  PYIDX_HDR = 4;
+
+function PyVarHashKey(p: PPyVarRec): NativeUInt; forward;
+
+procedure PyListIdxDrop(l: TPyList);
+begin
+  if l.FIdx = nil then Exit;
+  FreeMem(l.FIdx);
+  l.FIdx := nil;
+end;
+
+procedure PySetSync(l: TPyList);
+var p: PInteger; cap, i, pos: Integer;
+begin
+  p := l.FIdx;
+  if p <> nil then
+    if (p[1] > l.FLen) or ((p[2] + l.FLen - p[1]) * 2 > p[0]) then
+    begin
+      PyListIdxDrop(l);
+      p := nil;
+    end;
+  if p = nil then
+  begin
+    cap := 32;
+    while cap < l.FLen * 4 do cap := cap * 2;
+    GetMem(p, (cap + PYIDX_HDR) * 4);
+    p[0] := cap;
+    p[1] := 0;
+    p[2] := 0;
+    p[3] := 0;
+    for i := 0 to cap - 1 do p[PYIDX_HDR + i] := -1;
+    l.FIdx := p;
+  end;
+  { one element at a time: a user __hash__ may raise }
+  while p[1] < l.FLen do
+  begin
+    i := p[1];
+    pos := Integer(PyVarHashKey(PPyVarRec(NativeInt(l.FItems) + i * 16)) and NativeUInt(p[0] - 1));
+    while p[PYIDX_HDR + pos] <> -1 do pos := (pos + 1) and (p[0] - 1);
+    p[PYIDX_HDR + pos] := i;
+    p[2] := p[2] + 1;
+    p[1] := i + 1;
+  end;
+end;
+
+{ Where the element equal to q is, or -1. An unhashable q raises.
+  In a --threadsafe program only the routines that change the set build the
+  index (PySetAdd, and a removal before it searches): threads that share a set
+  and only test it must not write to it, so a search of a set whose index is
+  behind walks it instead. }
+function PySetFind(l: TPyList; q: PPyVarRec): Integer;
+var i, pos: Integer; h: NativeUInt; p: PInteger;
+begin
+  if (l.FLen <= PYIDX_MIN)
+     {$ifdef PXX_THREADSAFE} or (l.FIdx = nil) or (l.FIdx[1] <> l.FLen) {$endif} then
+  begin
+    if q^.VType = 7 then h := PyVarHashKey(q);      { for its TypeError }
+    for i := 0 to l.FLen - 1 do
+      if PyVarEq(PPyVarRec(NativeInt(l.FItems) + i * 16), q) then
+      begin
+        Result := i;
+        Exit;
+      end;
+    Result := -1;
+    Exit;
+  end;
+  h := PyVarHashKey(q);
+  p := l.FIdx;
+  if (p = nil) or (p[1] <> l.FLen) then
+  begin
+    PySetSync(l);
+    p := l.FIdx;
+  end;
+  pos := Integer(h and NativeUInt(p[0] - 1));
+  repeat
+    i := p[PYIDX_HDR + pos];
+    if i >= 0 then
+    begin
+      if PyVarEq(PPyVarRec(NativeInt(l.FItems) + i * 16), q) then
+      begin
+        Result := i;
+        Exit;
+      end;
+    end;
+    pos := (pos + 1) and (p[0] - 1);
+  until i = -1;
+  Result := -1;
+end;
+
+procedure PySetAdd(l: TPyList; const v: Variant);
+begin
+  {$ifdef PXX_THREADSAFE}
+  if l.FLen > PYIDX_MIN then PySetSync(l);
+  {$endif}
+  if PySetFind(l, PPyVarRec(@v)) >= 0 then Exit;
+  l.append(v);
+  {$ifdef PXX_THREADSAFE}
+  if l.FLen > PYIDX_MIN then PySetSync(l);
+  {$endif}
+end;
+
+{ The same for a membership TEST or a removal, where CPython lets a set stand
+  for the equal frozenset (`{1} in {frozenset([1])}`). }
+function PySetFindLax(l: TPyList; q: PPyVarRec): Integer;
+var o: TObject; k: Integer;
+begin
+  if (q^.VType = 7) and (q^.Payload <> 0) then
+  begin
+    o := TObject(Pointer(NativeInt(q^.Payload)));
+    if (o is TPyList) and (TPyList(o).FKind = PYSEQ_SET) then
+    begin
+      Result := -1;
+      for k := 0 to l.FLen - 1 do
+        if PyVarEq(PPyVarRec(NativeInt(l.FItems) + k * 16), q) then
+        begin
+          Result := k;
+          Exit;
+        end;
+      Exit;
+    end;
+  end;
+  Result := PySetFind(l, q);
+end;
+
+{ Element i is about to go and the ones after it to move down one. }
+procedure PySetIdxRemoved(l: TPyList; i: Integer);
+var p: PInteger; pos, k: Integer;
+begin
+  p := l.FIdx;
+  if (p = nil) or (i >= p[1]) then Exit;
+  if i = p[1] - 1 then
+  begin
+    pos := Integer(PyVarHashKey(PPyVarRec(NativeInt(l.FItems) + i * 16)) and NativeUInt(p[0] - 1));
+    while (p[PYIDX_HDR + pos] <> i) and (p[PYIDX_HDR + pos] <> -1) do
+      pos := (pos + 1) and (p[0] - 1);
+    if p[PYIDX_HDR + pos] = i then
+    begin
+      p[PYIDX_HDR + pos] := -2;
+      p[1] := i;
+      Exit;
+    end;
+    { its hash changed since: the walk below finds it }
+  end;
+  for k := PYIDX_HDR to PYIDX_HDR + p[0] - 1 do
+    if p[k] = i then p[k] := -2
+    else if p[k] > i then p[k] := p[k] - 1;
+  p[1] := p[1] - 1;
 end;
 
 function TPyList.index(const v: Variant): Integer;
@@ -7376,6 +7542,17 @@ function TPyList.remove(const v: Variant): Variant;
 var i: Integer;
 begin
   Result := pynone;   { Python's in-place mutators return None }
+  if (FKind = PYSEQ_SET) or (FKind = PYSEQ_FROZENSET) then
+  begin
+    i := PySetFindLax(Self, PPyVarRec(@v));
+    if i >= 0 then
+    begin
+      pop_at(i);
+      Exit;
+    end;
+    PyKeyError(v);
+  end
+  else
   for i := 0 to FLen - 1 do
     if PyVarEq(PPyVarRec(NativeInt(FItems) + i * 16), PPyVarRec(@v)) then
     begin
@@ -7707,13 +7884,13 @@ end;
 
 function TPyList.add(const v: Variant): Variant;
 begin
-  if not pycontains(Self, v) then append(v);
+  PySetAdd(Self, v);
   Result := pynone;
 end;
 
 function TPyList.add_self(const v: Variant): TPyList;
 begin
-  if not pycontains(Self, v) then append(v);
+  PySetAdd(Self, v);
   Result := Self;
 end;
 
@@ -7726,65 +7903,71 @@ begin
     Self.add(other.at(i));
 end;
 
+{ The elements of l as a set to search. }
+function PySetSnap(l: TPyList): TPyList;
+var i: Integer;
+begin
+  Result := TPyList.Create;
+  Result.FKind := PYSEQ_SET;
+  for i := 0 to l.FLen - 1 do PyListAppendRaw(Result, l.at(i));
+end;
+
+{ Self := the elements of `keep`, which is released. The in-place set ops
+  decide everything against the sets as they were and store at the end, so
+  `s ^= s` and `s -= s` need no case of their own. }
+procedure PySetStore(l, keep: TPyList);
+var i: Integer;
+begin
+  l.clear;
+  for i := 0 to keep.FLen - 1 do PyListAppendRaw(l, keep.at(i));
+  PXXObjRelease(Pointer(keep));
+end;
+
 function TPyList.setintersect(other: TPyList): Variant;
-var i: Integer; snap: TPyList; v: Variant;
+var i: Integer; snap, keep: TPyList;
 begin
   Result := pynone;
   if (Self = nil) or (other = nil) then Exit;
-  { snapshot Self's elements first: removing renumbers them, so a straight
-    index walk over Self would skip the element after every removal }
-  snap := TPyList.Create;
-  for i := 0 to Self.count - 1 do snap.append(Self.at(i));
-  for i := 0 to snap.count - 1 do
-  begin
-    v := snap.at(i);
-    if not pycontains(other, v) then Self.remove(v);
-  end;
+  snap := PySetSnap(other);
+  keep := TPyList.Create;
+  for i := 0 to FLen - 1 do
+    if pycontains(snap, at(i)) then keep.append(at(i));
+  PySetStore(Self, keep);
   PXXObjRelease(Pointer(snap));
 end;
 
 function TPyList.setsymdiff(other: TPyList): Variant;
-var i: Integer; snapSelf, snapOther: TPyList; v: Variant;
+var i: Integer; snap, keep: TPyList;
 begin
   Result := pynone;
   if (Self = nil) or (other = nil) then Exit;
-  { BOTH sides are snapshotted: the common elements leave Self and the
-    other-only ones join it, and each decision must be made against the sets as
-    they were, not as they are becoming. `s ^= s` must end EMPTY, which is the
-    case that catches doing it in one pass. }
-  snapSelf := TPyList.Create;
-  for i := 0 to Self.count - 1 do snapSelf.append(Self.at(i));
-  snapOther := TPyList.Create;
-  for i := 0 to other.count - 1 do snapOther.append(other.at(i));
-  for i := 0 to snapSelf.count - 1 do
-  begin
-    v := snapSelf.at(i);
-    if pycontains(snapOther, v) then Self.remove(v);
-  end;
-  for i := 0 to snapOther.count - 1 do
-  begin
-    v := snapOther.at(i);
-    if not pycontains(snapSelf, v) then Self.add(v);
-  end;
-  PXXObjRelease(Pointer(snapSelf));
-  PXXObjRelease(Pointer(snapOther));
+  snap := PySetSnap(other);
+  keep := TPyList.Create;
+  keep.FKind := PYSEQ_SET;
+  for i := 0 to FLen - 1 do
+    if not pycontains(snap, at(i)) then keep.append(at(i));
+  for i := 0 to snap.FLen - 1 do
+    if not pycontains(Self, snap.at(i)) then keep.add(snap.at(i));
+  PySetStore(Self, keep);
+  PXXObjRelease(Pointer(snap));
 end;
 
 function TPyList.setdiff(other: TPyList): Variant;
-var i: Integer; snapOther: TPyList; v: Variant;
+var i: Integer; snap, keep: TPyList;
 begin
   Result := pynone;
   if (Self = nil) or (other = nil) then Exit;
-  { snapshot the OTHER side, so `s -= s` (same object) does not shrink the list
-    it is iterating }
-  snapOther := TPyList.Create;
-  for i := 0 to other.count - 1 do snapOther.append(other.at(i));
-  for i := 0 to snapOther.count - 1 do
+  snap := PySetSnap(other);
+  if snap.FLen <= 4 then
+    for i := 0 to snap.FLen - 1 do discard(snap.at(i))
+  else
   begin
-    v := snapOther.at(i);
-    if pycontains(Self, v) then Self.remove(v);
+    keep := TPyList.Create;
+    for i := 0 to FLen - 1 do
+      if not pycontains(snap, at(i)) then keep.append(at(i));
+    PySetStore(Self, keep);
   end;
-  PXXObjRelease(Pointer(snapOther));
+  PXXObjRelease(Pointer(snap));
 end;
 
 { NO IMPLICIT CLEANUP FRAME: the one raise (PyListFix's IndexError) comes before
@@ -7835,6 +8018,7 @@ var
   src, dst: PPyVarRec;
 begin
   i := PyListFix(Self, i);
+  if FIdx <> nil then PyListIdxDrop(Self);
   src := PPyVarRec(@v);
   dst := PPyVarRec(NativeInt(FItems) + i * 16);
   PyVarSlotSet(dst, src);
@@ -7853,6 +8037,7 @@ function TPyList.pop: Variant;
 begin
   if FLen = 0 then raise IndexError.Create('pop from empty list');
   Result := at(FLen - 1);                  { the caller's +1 }
+  if FIdx <> nil then PySetIdxRemoved(Self, FLen - 1);
   PyVarSlotClear(PPyVarRec(NativeInt(FItems) + (FLen - 1) * 16));
   FLen := FLen - 1;
 end;
@@ -7863,21 +8048,21 @@ begin
 end;
 
 function TPyList.pop_at(i: Integer): Variant;
-var
-  k: Integer;
 begin
   if FLen = 0 then raise IndexError.Create('pop from empty list');
   if (i >= FLen) or (i < -FLen) then
     raise IndexError.Create('pop index out of range');
   i := PyListFix(Self, i);
   Result := at(i);                         { the caller's +1 }
-  { A COUNTED shift, the same idiom pylist_del_slice uses: put/at retain the
-    value into its new slot and release the old occupant, so no slot is ever
-    an alias the refcount does not know about. The raw VType/Payload copy this
-    replaced was the whole bug. }
-  for k := i to FLen - 2 do
-    put(k, at(k + 1));
-  PyVarSlotClear(PPyVarRec(NativeInt(FItems) + (FLen - 1) * 16));
+  if FIdx <> nil then PySetIdxRemoved(Self, i);
+  { The vacated slot gives up its reference, the rest MOVE down with theirs,
+    and the slot left behind at the end is zeroed: no slot is an alias the
+    refcount does not know about, which is what the header above is about. }
+  PyVarSlotClear(PPyVarRec(NativeInt(FItems) + i * 16));
+  if i < FLen - 1 then
+    Move(PByte(NativeInt(FItems) + (i + 1) * 16)^, PByte(NativeInt(FItems) + i * 16)^,
+         (FLen - 1 - i) * 16);
+  FillChar(PByte(NativeInt(FItems) + (FLen - 1) * 16)^, 16, 0);
   FLen := FLen - 1;
 end;
 
@@ -7891,6 +8076,7 @@ begin
   if i < 0 then i := i + FLen;
   if i < 0 then i := 0;
   if i > FLen then i := FLen;
+  if FIdx <> nil then PyListIdxDrop(Self);
   PyListGrow(Self, FLen + 1);
   for k := FLen - 1 downto i do
   begin
@@ -7917,6 +8103,7 @@ end;
 procedure TPyList.clear;
 var i: Integer;
 begin
+  if FIdx <> nil then PyListIdxDrop(Self);
   for i := 0 to FLen - 1 do
     PyVarSlotClear(PPyVarRec(NativeInt(FItems) + i * 16));
   FLen := 0;
@@ -8157,9 +8344,11 @@ begin
 end;
 
 procedure TPyList.discard(const v: Variant);
+var i: Integer;
 begin
   if Self = nil then Exit;
-  if pycontains(Self, v) then Self.remove(v);
+  i := PySetFindLax(Self, PPyVarRec(@v));
+  if i >= 0 then pop_at(i);
 end;
 
 { Python `in` over a list/set-as-list. Same-tag equality only: ints/bools/
@@ -8678,6 +8867,11 @@ var
 begin
   Result := False;
   q := PPyVarRec(@v);
+  if (l.FKind = PYSEQ_SET) or (l.FKind = PYSEQ_FROZENSET) then
+  begin
+    Result := PySetFindLax(l, q) >= 0;
+    Exit;
+  end;
   for i := 0 to l.FLen - 1 do
     if PyVarEq(PPyVarRec(NativeInt(l.FItems) + i * 16), q) then
     begin
@@ -9068,7 +9262,7 @@ function PyVarHashKey(p: PPyVarRec): NativeUInt;
     identity hash, which is what PyVarEq's identity compare needs;
   - else: same VType required by PyVarEq, so hash (VType, payload).
   A wrong hash here silently loses keys, so this mirrors PyVarEq arm-for-arm. }
-var h: NativeUInt; ol: TObject; k: Integer; dv: Double;
+var h: NativeUInt; ol: TObject; k: Integer; dv: Double; cc, cr: Pointer;
 begin
   if (p^.VType = 1) or (p^.VType = 2) or (p^.VType = 4) then
     h := NativeUInt(p^.Payload)
@@ -9109,6 +9303,15 @@ begin
       trap CPython itself backed away from.
       bug-n-object-dict-key-with-eq-and-no-hash-silently-loses-the-entry }
     PyRaiseUnhashable(TObject(Pointer(NativeInt(p^.Payload))))
+  else if ((p^.VType >= 8) and (p^.VType <= 12)) and PyCallablePartsP(p, cc, cr) then
+    { a callable by WHAT IT CALLS, as PyVarEqCallable compares it: each boxing
+      of a def is a fresh pair block, so by payload `d[f]` never found f }
+    h := (NativeUInt(cc) * NativeUInt($100000001b3)) xor NativeUInt(cr)
+  else if (p^.VType = 7) and (p^.Payload <> 0) and
+          (TObject(Pointer(NativeInt(p^.Payload))) is TPyBytes) then
+    { bytes by CONTENT, as PyVarEq compares them }
+    h := PyStrBytesHash(PChar(TPyBytes(Pointer(NativeInt(p^.Payload))).FData),
+                        TPyBytes(Pointer(NativeInt(p^.Payload))).FLen) + 1
   else if (p^.VType = 7) and (p^.Payload <> 0) and
           PyUserObjHash(TObject(Pointer(NativeInt(p^.Payload))), h) then
   begin
@@ -9129,9 +9332,15 @@ begin
       compare. Recurses, so a nested tuple key hashes by its contents too. }
     ol := TObject(Pointer(NativeInt(p^.Payload)));
     h := NativeUInt(TPyList(ol).FLen) * NativeUInt($9E3779B97F4A7C15);
-    for k := 0 to Integer(TPyList(ol).FLen) - 1 do
-      h := (h xor PyVarHashKey(PPyVarRec(NativeInt(TPyList(ol).FItems) + k * 16)))
-           * NativeUInt($100000001b3);
+    { a frozenset's elements have no order: equal ones built in different
+      orders must hash equal, so theirs are summed }
+    if TPyList(ol).FKind = PYSEQ_FROZENSET then
+      for k := 0 to Integer(TPyList(ol).FLen) - 1 do
+        h := h + PyVarHashKey(PPyVarRec(NativeInt(TPyList(ol).FItems) + k * 16))
+    else
+      for k := 0 to Integer(TPyList(ol).FLen) - 1 do
+        h := (h xor PyVarHashKey(PPyVarRec(NativeInt(TPyList(ol).FItems) + k * 16)))
+             * NativeUInt($100000001b3);
   end
   else
     h := (NativeUInt(p^.VType) * NativeUInt($100000001b3)) xor NativeUInt(p^.Payload);
@@ -9174,6 +9383,7 @@ begin
 end;
 
 function pyhash_v(const v: Variant): Int64;
+var h: NativeUInt;
 { Python's `hash(x)`.
 
   PyVarHashKey is already exactly this — the dict's own key hash, written to
@@ -9188,7 +9398,28 @@ function pyhash_v(const v: Variant): Int64;
   is the INVARIANT: equal values hash equal within one run.
   bug-n-hash-builtin-is-not-implemented }
 begin
-  pyhash_v := Int64(PyVarHashKey(PPyVarRec(@v)));
+  { an int is its own hash and an object's is what its __hash__ returned; the
+    table's bit mixing is not part of the answer }
+  case PPyVarRec(@v)^.VType of
+    1, 2, 4:
+      begin
+        pyhash_v := PPyVarRec(@v)^.Payload;
+        if PPyVarRec(@v)^.Payload = -1 then pyhash_v := -2;
+        Exit;
+      end;
+    7:
+      if (PPyVarRec(@v)^.Payload <> 0) and
+         PyUserObjHash(TObject(pyvarobj(v)), h) then
+      begin
+        pyhash_v := Int64(h);
+        Exit;
+      end;
+  end;
+  h := PyVarHashKey(PPyVarRec(@v));
+  if (PPyVarRec(@v)^.VType = 3) and (Frac(PPyDouble(@PPyVarRec(@v)^.Payload)^) = 0.0) and
+     (Abs(PPyDouble(@PPyVarRec(@v)^.Payload)^) < 9.0e18) then
+    h := NativeUInt(Trunc(PPyDouble(@PPyVarRec(@v)^.Payload)^));
+  pyhash_v := Int64(h);
 end;
 
 { `max(xs, default=D)` / `min(xs, default=D)` — CPython's empty-sequence guard.
@@ -11955,8 +12186,7 @@ end;
 
 function pylist_eq(a: TPyList; b: TPyList): Boolean;
 var
-  i, j: Integer;
-  found: Boolean;
+  i: Integer;
 begin
   Result := False;
   if a = b then begin Result := True; Exit; end;
@@ -11993,12 +12223,7 @@ begin
       "every element of a is in b" is enough }
     for i := 0 to a.FLen - 1 do
     begin
-      found := False;
-      for j := 0 to b.FLen - 1 do
-        if PyVarEq(PPyVarRec(NativeInt(a.FItems) + i * 16),
-                   PPyVarRec(NativeInt(b.FItems) + j * 16)) then
-        begin found := True; Break; end;
-      if not found then Exit;
+      if PySetFind(b, PPyVarRec(NativeInt(a.FItems) + i * 16)) < 0 then Exit;
     end;
     Result := True;
     Exit;
@@ -14263,11 +14488,48 @@ end;
   `x >= nan` are both False, where pycmp_v's 0 ("equal") made them True; and
   CPython compares an int with a float EXACTLY. The try declines (0) for every
   other pair, which keeps pycmp_v's answer. }
+function pylist_ord(x: TPyList; y: TPyList; op: Integer): Boolean;
+var c: Int64;
+begin
+  if (x <> nil) and (y <> nil) and
+     ((x.FKind = PYSEQ_SET) or (x.FKind = PYSEQ_FROZENSET)) and
+     ((y.FKind = PYSEQ_SET) or (y.FKind = PYSEQ_FROZENSET)) then
+  begin
+    case op of
+      0: Result := (x.FLen < y.FLen) and x.issubset(y);
+      1: Result := (x.FLen <= y.FLen) and x.issubset(y);
+      2: Result := (y.FLen < x.FLen) and y.issubset(x);
+    else Result := (y.FLen <= x.FLen) and y.issubset(x);
+    end;
+    Exit;
+  end;
+  c := pylist_cmp(x, y);
+  case op of
+    0: Result := c < 0;
+    1: Result := c <= 0;
+    2: Result := c > 0;
+  else Result := c >= 0;
+  end;
+end;
+
+{ Two variants holding sequences, answered by pylist_ord? }
+function PyVarSeqOrd(const a, b: Variant; op: Integer; var res: Boolean): Boolean;
+var oa, ob: TObject;
+begin
+  Result := False;
+  if (PPyVarRec(@a)^.VType <> 7) or (PPyVarRec(@b)^.VType <> 7) then Exit;
+  oa := TObject(pyvarobj(a)); ob := TObject(pyvarobj(b));
+  if not ((oa is TPyList) and (ob is TPyList)) then Exit;
+  res := pylist_ord(TPyList(oa), TPyList(ob), op);
+  Result := True;
+end;
+
 function pylt_v_slow(const a: Variant; const b: Variant): Boolean;
 var pc, fc: Integer; fn: Boolean;
 begin
   if PyVarCmpFast(PPyVarRec(@a), PPyVarRec(@b), fc, fn) then begin Result := (not fn) and (fc < 0); Exit; end;
   PyOrdCheck(a, b, '<');
+  if PyVarSeqOrd(a, b, 0, Result) then Exit;
   pc := PXXPromoVarCmpTry(@a, @b, 3);
   if pc <> 0 then begin Result := pc = 2; Exit; end;
   Result := pycmp_v(a, b) < 0;
@@ -14296,6 +14558,7 @@ var pc, fc: Integer; fn: Boolean;
 begin
   if PyVarCmpFast(PPyVarRec(@a), PPyVarRec(@b), fc, fn) then begin Result := (not fn) and (fc <= 0); Exit; end;
   PyOrdCheck(a, b, '<=');
+  if PyVarSeqOrd(a, b, 1, Result) then Exit;
   pc := PXXPromoVarCmpTry(@a, @b, 4);
   if pc <> 0 then begin Result := pc = 2; Exit; end;
   Result := pycmp_v(a, b) <= 0;
@@ -14324,6 +14587,7 @@ var pc, fc: Integer; fn: Boolean;
 begin
   if PyVarCmpFast(PPyVarRec(@a), PPyVarRec(@b), fc, fn) then begin Result := (not fn) and (fc > 0); Exit; end;
   PyOrdCheck(a, b, '>');
+  if PyVarSeqOrd(a, b, 2, Result) then Exit;
   pc := PXXPromoVarCmpTry(@a, @b, 5);
   if pc <> 0 then begin Result := pc = 2; Exit; end;
   Result := pycmp_v(a, b) > 0;
@@ -14352,6 +14616,7 @@ var pc, fc: Integer; fn: Boolean;
 begin
   if PyVarCmpFast(PPyVarRec(@a), PPyVarRec(@b), fc, fn) then begin Result := (not fn) and (fc >= 0); Exit; end;
   PyOrdCheck(a, b, '>=');
+  if PyVarSeqOrd(a, b, 3, Result) then Exit;
   pc := PXXPromoVarCmpTry(@a, @b, 6);
   if pc <> 0 then begin Result := pc = 2; Exit; end;
   Result := pycmp_v(a, b) >= 0;
@@ -20522,7 +20787,8 @@ begin
     for k := 0 to l.FLen - 1 do
       PyVarSlotClear(PPyVarRec(NativeInt(l.FItems) + k * 16));
     if l.FItems <> nil then FreeMem(l.FItems);
-    l.FItems := nil; l.FLen := 0; l.FCap := 0;
+    if l.FIdx <> nil then FreeMem(l.FIdx);
+    l.FItems := nil; l.FIdx := nil; l.FLen := 0; l.FCap := 0;
     Exit;
   end;
   if fk = 2 then
@@ -24601,6 +24867,7 @@ begin
     call, and a deleted object was never freed. }
   for i := l.count - gap to l.count - 1 do
     PyVarSlotClear(PPyVarRec(NativeInt(l.FItems) + i * 16));
+  if l.FIdx <> nil then PyListIdxDrop(l);
   l.FLen := l.count - gap;
 end;
 
@@ -24647,6 +24914,7 @@ begin
     is about to be orphaned. Same spelling the finalizer uses. }
   for i := keep.count to l.FLen - 1 do
     PyVarSlotClear(PPyVarRec(NativeInt(l.FItems) + i * 16));
+  if l.FIdx <> nil then PyListIdxDrop(l);
   l.FLen := 0;
   for i := 0 to keep.count - 1 do l.append(keep.at(i));
   { RELEASE THE TEMPORARY. `keep` is a local Pascal TPyList that only ever gets
@@ -27043,9 +27311,24 @@ var cls: PClassRTTI;
 begin
   PyUserObjUnhashable := False;
   if o = nil then Exit;
-  { the pylib containers are not user classes; a TPyList doubles as the tuple
-    key type and hashes by its elements }
-  if (o is TPyList) or (o is TPyDict) or (o is TPyBytes) then Exit;
+  { a TPyList is also the tuple and the frozenset, which hash by their
+    elements; the kind tells them from a list and a set
+    (bug-n-a-list-set-or-dict-is-accepted-as-a-dict-key-or-set-member) }
+  if o is TPyList then
+  begin
+    PyUserObjUnhashable := (TPyList(o).FKind = PYSEQ_LIST) or (TPyList(o).FKind = PYSEQ_SET);
+    Exit;
+  end;
+  if o is TPyDict then
+  begin
+    PyUserObjUnhashable := True;
+    Exit;
+  end;
+  if o is TPyBytes then
+  begin
+    PyUserObjUnhashable := TPyBytes(o).FIsByteArray;
+    Exit;
+  end;
   cls := GetInstanceRTTI(Pointer(o));
   if cls = nil then Exit;
   if PyFindDunder(cls, '__eq__') = nil then Exit;      { identity-hashable }

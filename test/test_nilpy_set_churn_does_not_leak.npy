@@ -1,0 +1,20 @@
+def rss():
+    for l in open("/proc/self/status"):
+        if l.startswith("VmRSS"):
+            return int(l.split()[1])
+    return 0
+def f(n):
+    c = 0
+    for i in range(n):
+        s = set(["a%d" % j for j in range(40)])
+        s.discard("a3")
+        s -= {"a%d" % (j * 2) for j in range(20)}
+        s &= {"a%d" % j for j in range(30)}
+        l = [["x", i], ["y"], ["z"]]
+        l.pop(0)
+        c += len(s) + len(l)
+    return c
+f(200)
+a = rss()
+print(f(3000))
+print(rss() - a < 1500)

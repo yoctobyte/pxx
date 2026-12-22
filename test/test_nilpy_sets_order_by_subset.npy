@@ -1,0 +1,27 @@
+def sub(a, b):
+    return [a < b, a <= b, a > b, a >= b, a == b, a != b]
+P = [({1, 2}, {2, 1, 3}), ({1, 9}, {2, 3}), ({5}, {5}), (set(), {1}), ({3}, {1, 2}), (frozenset([1]), {1, 2})]
+for a, b in P:
+    print(sub(a, b))
+x = {1, 9}
+y = {2, 3}
+print(x < y, x <= y, x > y, x >= y)
+print({1} < {1, 2}, {1, 2} >= {2}, {2} <= {1, 2, 3}, not ({4} <= {1}), {3} > {1, 2})
+s: set = {1, 2, 3}
+r: set = {2, 1}
+print(r < s, s > r, r <= s, s <= r)
+print((1, 2) < (1, 3), [2] > [1, 5], sorted([[2], [1, 5], [1]]))
+try:
+    s.remove(99)
+except KeyError as e:
+    print("KeyError", e)
+try:
+    set("ab").remove("q")
+except KeyError as e:
+    print("KeyError", e)
+class K:
+    def __init__(self, n): self.n = n
+    def __eq__(self, o): return isinstance(o, K) and self.n == o.n
+    def __hash__(self): return self.n % 7
+print(hash(K(9)), hash(5), hash(True), hash(-7), hash(2.0), hash("a") == hash("a"), hash((1, 2)) == hash((1, 2)))
+print(sub({K(1)}, {K(1), K(2)}))

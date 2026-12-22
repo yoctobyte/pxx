@@ -2513,6 +2513,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_sysver26 | diff -u test/test_nilpy_sys_version_is_backed_by_probes.expected -
 	./$(COMPILER) test/test_nilpy_sys_implementation_is_nilpy.npy $(TESTTMP)/test_nilpy_sysimpl26
 	$(TESTTMP)/test_nilpy_sysimpl26 | diff -u test/test_nilpy_sys_implementation_is_nilpy.expected -
+	./$(COMPILER) test/test_nilpy_a_set_against_a_list_model.npy $(TESTTMP)/test_nilpy_setmodel26
+	$(TESTTMP)/test_nilpy_setmodel26 | diff -u test/test_nilpy_a_set_against_a_list_model.expected -
+	./$(COMPILER) test/test_nilpy_set_churn_does_not_leak.npy $(TESTTMP)/test_nilpy_setchurn26
+	$(TESTTMP)/test_nilpy_setchurn26 | diff -u test/test_nilpy_set_churn_does_not_leak.expected -
+	./$(COMPILER) test/test_nilpy_a_list_set_or_dict_is_unhashable.npy $(TESTTMP)/test_nilpy_unhash26
+	$(TESTTMP)/test_nilpy_unhash26 | diff -u test/test_nilpy_a_list_set_or_dict_is_unhashable.expected -
+	./$(COMPILER) test/test_nilpy_sets_order_by_subset.npy $(TESTTMP)/test_nilpy_setord26
+	$(TESTTMP)/test_nilpy_setord26 | diff -u test/test_nilpy_sets_order_by_subset.expected -
+	./$(COMPILER) test/test_nilpy_function_and_bytes_dict_keys_are_found.npy $(TESTTMP)/test_nilpy_fnkey26
+	$(TESTTMP)/test_nilpy_fnkey26 | diff -u test/test_nilpy_function_and_bytes_dict_keys_are_found.expected -
 	./$(COMPILER) test/test_nilpy_name_of_a_builtin_type_held_as_a_value.npy $(TESTTMP)/test_nilpy_btypename26
 	$(TESTTMP)/test_nilpy_btypename26 | diff -u test/test_nilpy_name_of_a_builtin_type_held_as_a_value.expected -
 	# argparse: one process per case, since an argparse error or --help EXITS
