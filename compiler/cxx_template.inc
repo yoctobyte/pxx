@@ -3824,7 +3824,7 @@ end;
   arguments ([temp.class.spec.match]: deduction, then the specialization's
   arguments with those substituted must be al), or -1 }
 function CxtMatchSpec0(spec, al: Integer): Integer;
-var params, back, sInBody, sBase: Integer; failed: Boolean;
+var params, back, sInBody, sBase, sCtxBase: Integer; failed, ok: Boolean;
 begin
   Result := -1;
   { matched with a clean failure flag: one left set by an earlier,
@@ -3836,7 +3836,20 @@ begin
   CxtSubstFailed := False;
   params := CtDTParams[spec];
   CxtDedInit(params);
-  if CxtDeduceArgs(CtDTArgs[spec], al) then begin
+  { deduced apart from any body being instantiated, as the arguments are
+    checked below: an enclosing context's parameter at the same depth and
+    index is not the spec's. In `template <typename T> int f () { return
+    A<bi<T>>::value; }`, A's `A<It, integral_constant<bool,
+    is_bii<It>::value>>` folded is_bii<It> with It bound to f's T (float,
+    not bi<float>), and the spec never matched (fmt's is_buffer_appender
+    inside get_buffer's SFINAE, base_test.get_buffer) }
+  sInBody := CxiInBody; sBase := CxiBaseScope; sCtxBase := CxtCtxBase;
+  if sInBody > 0 then Inc(CxiInBodyHeld);
+  CxiInBody := 0; CxiBaseScope := -1; CxtCtxBase := CxtCtxN;
+  ok := CxtDeduceArgs(CtDTArgs[spec], al);
+  CxiInBody := sInBody; CxiBaseScope := sBase; CxtCtxBase := sCtxBase;
+  if sInBody > 0 then Dec(CxiInBodyHeld);
+  if ok then begin
     Result := CxtDedResult;
     if Result >= 0 then begin
       CxtPushCtx(params, Result);
