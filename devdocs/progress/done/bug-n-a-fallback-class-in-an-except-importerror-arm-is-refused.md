@@ -44,4 +44,4 @@ too. Still refused, loudly: the same fallback name in two try statements, and a
 function-local variable of the class's name.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 9ace05fc77.

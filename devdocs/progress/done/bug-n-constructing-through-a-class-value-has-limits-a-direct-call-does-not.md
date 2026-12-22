@@ -43,4 +43,4 @@ work. Past the limits it still raises a TypeError that names them.
 Found on the way: the list packed for a `*args` constructor was never released.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 4ebaa67427.
