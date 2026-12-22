@@ -10487,6 +10487,23 @@ begin
     callable pointer, same as a fn-pointer typedef's `N p`. Absorb one star,
     keep Result=Pointer + the call signature; any further stars then indirect
     normally through the block below. }
+  { `T (*name)` followed by `,` `)` `;` `=`: the parentheses are redundant,
+    and it is `T *name` (gcc 4.7.4's caller-save.c, `HARD_REG_SET
+    (*to_save)`). It went to the function-pointer arm below, so `*to_save`
+    was the no-op deref of a function pointer and read the slot's address:
+    cc1 built by pxx crashed in insert_save. A following `(` (a function
+    pointer) or `[` (a pointer to an array) keeps the parentheses.
+    bug-c-a-parenthesized-pointer-declarator-was-a-function-pointer }
+  if (CurTok.Kind = tkLParen) and (TokPos + 2 < TokCount) and
+     (Tokens[TokPos].Kind = tkStar) and (Tokens[TokPos + 1].Kind = tkIdent) and
+     (Tokens[TokPos + 2].Kind = tkRParen) and
+     (Tokens[TokPos + 3].Kind in [tkComma, tkRParen, tkSemicolon, tkAssign, tkEq]) then
+  begin
+    RemoveTokens(TokPos + 2, 1);     { the `)` }
+    RemoveTokens(TokPos - 1, 1);     { the `(`, the current token }
+    Dec(TokPos);
+    Next;                            { now the `*` }
+  end;
   if tdIsFnType and (CurTok.Kind = tkStar) then
   begin
     Inc(CTypeSpelledStars);

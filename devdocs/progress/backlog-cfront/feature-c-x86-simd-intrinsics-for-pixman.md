@@ -63,3 +63,20 @@ to each other.
 Next: replay pixman with -Dsse2=enabled -Dssse3=enabled and run its tests,
 then the 4K frame time. Speed is not known yet: every intrinsic costs a
 load, an op and a store. Real vector values in xmm registers is step 2.
+
+2026-12-23, the replay (tools/nodisx/pixman/simd.sh, pixman 0.46.4, static,
+sse2+ssse3 on, mmx off, on seven): gcc 35/35; pxx 26 ok, 1 fail, 8
+timeouts at meson's 30 s x40.
+- The timeouts are speed, about 20x gcc (glyph-test 16 s vs 338 s).
+- filter-reduction-test: checksum 0x63CC8F34, expected 0x02169677. It is
+  the SAME with PIXMAN_DISABLE="sse2 ssse3" and with "ssse3", so the
+  intrinsics are not the cause: pxx's compile of the generic C paths (or
+  of the test) differs from gcc somewhere. pxx's test linked against
+  gcc's libpixman fails with the same checksum, so the culprit is on the
+  test side: filter-reduction-test.c or test/utils (libtestutils). The
+  other mix aborts on glibc's stdio-handle check, as crtl-mode objects
+  do. Next: compile those test files one by one with gcc.
+- The recipe undefines HAVE_GCC_VECTOR_EXTENSIONS, HAVE_FLOAT128,
+  HAVE_FEENABLEEXCEPT and HAVE_FEDIVBYZERO in pixman-config.h: pxx has no
+  vector_size types or __float128, and crtl no feenableexcept/FE_DIVBYZERO
+  traps. Each is a gap of its own.

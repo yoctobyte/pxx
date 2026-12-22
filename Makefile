@@ -23387,6 +23387,8 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_function_pointer_sibling_declarator "$$($(TESTTMP)/c_fpsib)" "$$(cat test/c_function_pointer_sibling_declarator.expected)"
 	$(COMPILER) test/c_switch_on_a_comma_expression.c $(TESTTMP)/c_swcomma > /dev/null
 	tools/expect_same.sh c_switch_on_a_comma_expression "$$($(TESTTMP)/c_swcomma)" "$$(cat test/c_switch_on_a_comma_expression.expected)"
+	$(COMPILER) test/c_parenthesized_pointer_declarator.c $(TESTTMP)/c_pptr > /dev/null
+	tools/expect_same.sh c_parenthesized_pointer_declarator "$$($(TESTTMP)/c_pptr)" "$$(cat test/c_parenthesized_pointer_declarator.expected)"
 	$(COMPILER) test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i > /dev/null
 	tools/expect_same.sh c_crtl_sse2_ssse3_intrinsics "$$($(TESTTMP)/c_sse2i)" "$$(cat test/c_crtl_sse2_ssse3_intrinsics.expected)"
 	$(COMPILER) -O2 test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i2 > /dev/null
