@@ -55,4 +55,4 @@ on a loaded machine. AttributeError texts name `list`, not `TPyList`.
 Test: test_nilpy_a_method_the_receiver_class_lacks_raises.
 
 ## Log
-- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit e260d308c6.

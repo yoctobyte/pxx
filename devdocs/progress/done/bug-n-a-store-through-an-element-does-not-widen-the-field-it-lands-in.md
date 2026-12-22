@@ -40,4 +40,4 @@ Tests: test_nilpy_an_element_store_widens_the_field,
 test_nilpy_a_store_through_a_call_result_receiver.
 
 ## Log
-- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit e260d308c6.
