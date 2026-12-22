@@ -17,3 +17,13 @@ gap at once. First a census: evaluate every static_assert in the cpp17
 rows, the cmake corpus and the LLVM units, report (do not fail) those
 that come out false or unevaluable, and fix those before turning it into
 an error. Owner when picked up: the template/constexpr lane.
+
+## Progress 2026-12-22
+
+Block-scope static_asserts (in function bodies, template instances
+included) are now analysed as a probe and evaluated
+(CxsCheckStaticAssert): a false one prints `pascal26: warning: FILE:LINE:
+C++: static assertion failed: MSG`, an unevaluable one says nothing.
+Still open: namespace-scope (CpTopAsserts) and class-scope asserts, then a
+census of the warnings over the rows and corpora (for the regression
+round), then making a false one an error.

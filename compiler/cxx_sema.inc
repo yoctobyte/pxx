@@ -7182,6 +7182,36 @@ begin
   Result := (CtDScope[d] >= 0) and ((CtSKind[CtDScope[d]] = cskBlock) or (CtSKind[CtDScope[d]] = cskFunc));
 end;
 
+{ a block-scope static_assert ([dcl.pre]/10): its condition analysed as a
+  probe (an error there is a gap, not the program's) and evaluated. A
+  condition that comes out false is a warning, not yet an error: a false
+  one may be a constant-evaluation gap of pxx's, and an error would stop
+  valid code. One that cannot be evaluated says nothing. Not yet: the
+  namespace- and class-scope ones (CpTopAsserts, a class's members).
+  feature-cxx17-static-assert-is-not-checked }
+procedure CxsCheckStaticAssert(n: Integer);
+var c, k: Integer; v: Int64; oldFailed: Boolean;
+begin
+  c := CtNA[n];
+  if c < 0 then Exit;
+  oldFailed := CxtProbeFailed;
+  CxtProbeFailed := False;
+  Inc(CxtProbe);
+  CxsExpr(c);
+  Dec(CxtProbe);
+  if CxtProbeFailed then begin CxtProbeFailed := oldFailed; Exit; end;
+  CxtProbeFailed := oldFailed;
+  if CxeEval(c, v) and (v = 0) then
+  begin
+    k := CtNTok[n];
+    if (k >= 0) and (k < CxTokN) then
+      writeln(StdErr, 'pascal26: warning: ', CxFiles[CxTokFile[k]], ':', CxTokLine[k],
+              ': C++: static assertion failed: ', CtNStr[n])
+    else
+      writeln(StdErr, 'pascal26: warning: C++: static assertion failed: ', CtNStr[n]);
+  end;
+end;
+
 procedure CxsStmt(n: Integer);
 var k, k2, d, save, t, rt: Integer; cv: Int64;
 begin
@@ -7227,7 +7257,8 @@ begin
         k := CtNKid[n];
         while k >= 0 do
         begin
-          if CtNKind[k] = cnkVarDecl then CxsVarDecl(k);
+          if CtNKind[k] = cnkVarDecl then CxsVarDecl(k)
+          else if CtNKind[k] = cnkStaticAssert then CxsCheckStaticAssert(k);
           k := CtNNext[k];
         end;
       end;
@@ -7375,7 +7406,8 @@ begin
           k := CtNNext[k];
         end;
       end;
-    cnkBreak, cnkContinue, cnkGoto, cnkStaticAssert:
+    cnkStaticAssert: CxsCheckStaticAssert(n);
+    cnkBreak, cnkContinue, cnkGoto:
       ;
   else
     CxsError(n, 'this statement is not supported by the C++17 frontend yet (node kind ' + CtIntS(CtNKind[n]) + ')');
