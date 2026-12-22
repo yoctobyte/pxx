@@ -5364,10 +5364,9 @@ begin
   { a function template's trailing return type (decltype(mk(it))): its
     parameters typed under the arguments, as the body would see them }
   ps := -1;
-  if (CxiCurScope >= 0) and (CtSKind[CxiCurScope] = cskClass) then CxiCurScope := CxiCloningInner(CxiCurScope);
   if (CxiCurScope >= 0) and (CtSKind[CxiCurScope] = cskFunc) then begin
     CxiOldPS := CxiCurScope;
-    CxiNewPS := CtScope(cskFunc, CxiCloningInner(CtSParent[CxiCurScope]), -1);
+    CxiNewPS := CtScope(cskFunc, CtSParent[CxiCurScope], -1);
     CtSOwner[CxiNewPS] := CtSOwner[CxiCurScope];
     m := CtSFirst[CxiCurScope];
     while m >= 0 do begin
