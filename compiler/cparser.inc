@@ -438,6 +438,7 @@ function CInitLocalAggregate(symIdx, elemTkOrd, elemRecId, arrLen,
                              nDims, dim0, elemsBelow: Integer;
                              isArr: Boolean): Integer; forward;
 procedure ParseCTypedef; forward;
+procedure CCheckVectorAttrs(upTo: Integer); forward;
 procedure ParseCEnumDecl; forward;
 procedure ParseCEnumBody; forward;
 procedure ParseCStructDecl; forward;
@@ -9262,6 +9263,7 @@ begin
   CTypedefPtrDepth[d] := CTypedefPtrDepth[idx];
   CTypedefPtrBaseTk[d] := CTypedefPtrBaseTk[idx];
   CTypedefVolatile[d] := CTypedefVolatile[idx];
+  CTypedefVec[d] := CTypedefVec[idx];
   if CTypedefVolatile[d] then Inc(CTypedefVolatileCount);
   CTypedefDefTok[d] := CTypedefDefTok[idx];
   CTypedefFromProg[d] := False;
@@ -9395,6 +9397,7 @@ begin
     CTypedefPtrBaseTk[idx] := Ord(tyUnknown);
     if newVol and not CTypedefVolatile[idx] then Inc(CTypedefVolatileCount);
     CTypedefVolatile[idx] := CTypedefVolatile[idx] or newVol;
+    CTypedefVec[idx] := CTypedefVec[idx] or CTypedefStmtVec;
     Exit;
   end;
   if CTypedefCount >= MAX_CTYPEDEF then Error('C typedef table overflow');
@@ -9424,6 +9427,7 @@ begin
   CTypedefPtrDepth[CTypedefCount] := 0;
   CTypedefPtrBaseTk[CTypedefCount] := Ord(tyUnknown);
   CTypedefVolatile[CTypedefCount] := newVol;
+  CTypedefVec[CTypedefCount] := CTypedefStmtVec;
   if newVol then Inc(CTypedefVolatileCount);
   CTypedefFromProg[CTypedefCount] := (TokPos > 0) and not fromCrtl;
   CTypedefFromCrtl[CTypedefCount] := fromCrtl;
@@ -10297,6 +10301,9 @@ begin
             if not sawBase then tdIdx := FindCTypedef(CurTok.SVal);
             if tdIdx >= 0 then
             begin
+              if CTypedefVec[tdIdx] then
+                if CTypedefStmtN > 0 then CTypedefStmtVec := True
+                else Error('C: `' + CurTok.SVal + '` is a vector type (__attribute__((vector_size))), which pxx does not have');
               base := IntToTypeKind(CTypedefTk[tdIdx]);
               baseRec := CTypedefRec[tdIdx];
               tdElemTk := CTypedefElemTk[tdIdx];
@@ -24183,6 +24190,8 @@ begin
       Next;
   end;
 
+  if crtlStart >= 0 then CCheckVectorAttrs(crtlStart) else CCheckVectorAttrs(TokCount);
+
   { pass 2 over the pulled crtl region: compile the pulled bodies. }
   if crtlStart >= 0 then
   begin
@@ -30643,7 +30652,7 @@ begin
   k := first;
   while (k >= 0) and (k < TokCount) do
   begin
-    if (CAttrFlags[k] and 128) <> 0 then begin Result := (CAttrAlignValues[k] shr 24) and $FF; Exit; end;
+    if (CAttrFlags[k] and 128) <> 0 then begin Result := (CAttrAlignValues[k] shr 24) and $3F; Exit; end;
     if Tokens[k].Kind = tkSemicolon then Exit;
     Inc(k);
   end;
@@ -30676,8 +30685,8 @@ begin
       __attribute__((mode(QI)));` marks the `;`: read it before stopping }
     if (CAttrFlags[k] and 128) <> 0 then
     begin
-      if k <= nameTok then Result := (CAttrAlignValues[k] shr 24) and $FF
-      else if after = 0 then after := (CAttrAlignValues[k] shr 24) and $FF;
+      if k <= nameTok then Result := (CAttrAlignValues[k] shr 24) and $3F
+      else if after = 0 then after := (CAttrAlignValues[k] shr 24) and $3F;
     end;
     if (depth = 0) and (Tokens[k].Kind = tkSemicolon) then Break;
     if (depth = 0) and (Tokens[k].Kind = tkComma) then Inc(commas);
@@ -31055,7 +31064,7 @@ begin
   RegisterPtrAlias(nmOff, nmLen, Ord(tyPointer), rec, 0, 0);
 end;
 
-procedure ParseCTypedef;
+procedure ParseCTypedefStmt;
 var tk: TTypeKind; nm, tagName: AnsiString;
     isAggregate, isUnion, hasTag: Boolean;
     ci, ptrStars, nmOff, nmLen: Integer;
@@ -31102,6 +31111,21 @@ begin
       Inc(tdVolEnd);
   end;
   CTypedefPendingVolatile := CRangeHasVolatile(tdFirstTok - 1, tdVolEnd);
+  { vector_size: pxx has no vector types and read `typedef char v16qi
+    __attribute__((vector_size(16)))` as char, wrong results without a word.
+    The mark is taken off here, so one left at the end (CCheckVectorAttrs)
+    sits on a declaration that is no typedef }
+  k := tdFirstTok - 1;
+  if k < 0 then k := 0;
+  while (k <= tdVolEnd) and (k < TokCount) do
+  begin
+    if (CAttrAlignValues[k] and $40000000) <> 0 then
+    begin
+      CTypedefStmtVec := True;
+      CAttrAlignValues[k] := CAttrAlignValues[k] and not $40000000;
+    end;
+    Inc(k);
+  end;
 
   isAggregate := ((CurTok.Kind = tkRecord) or
                   ((CurTok.Kind = tkIdent) and (CurTok.SVal = 'union'))) and
@@ -31532,6 +31556,31 @@ begin
   end;
   while (CurTok.Kind <> tkSemicolon) and (CurTok.Kind <> tkEOF) do Next;
   Eat(tkSemicolon);
+end;
+
+{ one typedef statement; the vector_size state belongs to it alone }
+procedure ParseCTypedef;
+var saved: Boolean;
+begin
+  saved := CTypedefStmtVec;
+  CTypedefStmtVec := False;
+  Inc(CTypedefStmtN);
+  ParseCTypedefStmt;
+  Dec(CTypedefStmtN);
+  CTypedefStmtVec := saved;
+end;
+
+{ a vector_size attribute no typedef statement took: on a variable, a member
+  or a parameter, whose type pxx would silently leave scalar }
+procedure CCheckVectorAttrs(upTo: Integer);
+var i: Integer;
+begin
+  for i := 0 to upTo - 1 do
+    if (CAttrAlignValues[i] and $40000000) <> 0 then
+    begin
+      CurTok.Line := Tokens[i].Line;
+      Error('C: __attribute__((vector_size)) on a declaration: pxx has no vector types');
+    end;
 end;
 
 { Bare top-level `enum [tag] body ;` — register the enumerators as

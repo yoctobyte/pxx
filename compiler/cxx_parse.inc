@@ -273,6 +273,8 @@ var CpLastAlias: AnsiString = '';   { alias("t") seen by CpSkipAttributes }
       CpSkipAttributes: the operand node (aligned with no operand is
       the target's biggest alignment, 16), -1 = none }
     CpLastAlign: Integer = -1;
+    CpVecCount: Integer = 0;          { typedefs marked cdfVector }
+    CpLastVector: Boolean = False;    { vector_size in a user file, seen by CpSkipAttributes }
     CpLastMode: AnsiString = '';      { __attribute__ ((mode (X))): X without underscores, '' = none }
 
 function CpParseAssignExpr: Integer; forward;
@@ -357,6 +359,8 @@ begin
         save := CpP;
         while save + 2 < grpEnd do
         begin
+          if ((CxTokS[save] = 'vector_size') or (CxTokS[save] = '__vector_size__')) and CxFileLower[CxTokFile[save]] then
+            CpLastVector := True;
           if ((CxTokS[save] = 'mode') or (CxTokS[save] = '__mode__')) and (CxTokS[save + 1] = '(') and
              (CxTokKind[save + 2] = CXK_IDENT) then
           begin
@@ -2575,8 +2579,16 @@ begin
       if (sp.Ty < 0) and CpQualifiedOperatorAhead then Break;
       if (CpPeek(1) = '::') and (CpPeek(2) = s) and (CpPeek(3) = '(') then Break;
       if (CpPeek(1) = '::') and (CpPeek(2) = '~') then Break;
+      d := CpP;
       t := CpParseTypeName;
       if t < 0 then Break;
+      if (CpVecCount > 0) and (CpP > d) and CxFileLower[CxTokFile[d]] and (CxTokKind[CpP - 1] = CXK_IDENT) then
+      begin
+        d := CpLookup(CxTokS[CpP - 1]);
+        if (d >= 0) and ((CtDFlags[d] and cdfVector) <> 0) then
+          if (sp.Store and cpsTypedef) <> 0 then CpLastVector := True
+          else CpError('`' + CtDName[d] + '` is a vector type (vector_size), which pxx does not have');
+      end;
       sp.Ty := t;
       sp.Any := True;
       Continue;

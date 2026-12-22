@@ -1,6 +1,6 @@
 ---
 title: "C: __attribute__ ((vector_size (N))) is silently ignored, wrong results without a diagnostic"
-status: open
+status: done
 area: c-frontend
 created: 2026-12-22
 ---
@@ -16,3 +16,9 @@ headers define many). Check the C++ front end as well. Then the types
 themselves (element-wise operators, subscripts, initializers,
 __builtin_ia32_*), which libcpp/lex.cc's SSE line search and the system
 <emmintrin.h> need.
+
+Done 2026-12-22, the diagnostic: naming such a type outside a typedef, or
+vector_size on any other declaration, is an error in C and in C++. Only in the
+user's own files: glibc's <link.h> and gcc's headers define vector typedefs
+that nothing uses. Row c_vecsize26. The types themselves:
+feature-c-gnu-vector-types.

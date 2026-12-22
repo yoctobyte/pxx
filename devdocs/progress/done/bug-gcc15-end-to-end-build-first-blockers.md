@@ -20,3 +20,10 @@ tools/nodisx/gcc15/build.sh census, first run on seven (20261222-212726-5afd):
   constraint "rme". Row c_asmdialect26.
 - libcpp/lex.cc and libiberty/sha1.c use SSE vectors in an optional fast path:
   turned off by the recipe (bug-c-vector-size-is-silently-ignored).
+
+Correction, same day: this run and the next one tested much less than their
+counts said. `make all` re-invokes itself without CC and CXX, so 1132 compiles
+of the host programs (all of gcc/ itself) ran the gcc that configure had
+recorded; only the build-machine copies went through pxx. The recipe now
+configures with the wrapper, and fails if make.log shows a compile that
+bypassed it.

@@ -15,6 +15,10 @@
 # - -std=gnu17 for C: gmp 6.2.1's configure probes are not C23.
 # - PXXGCC_GLIBC: see pxxcc.py. Without it genhooks passed pxx's FILE to
 #   glibc's fscanf and crashed.
+# - configure gets the wrappers, not only make: `make all` calls itself without
+#   CC and CXX and clears MAKEOVERRIDES, so every host file (gcc itself
+#   included) was silently compiled by the gcc configure had recorded.
+#   bypassed() below fails the build if that ever happens again.
 # - pxx has no vector types (feature-c-gnu-vector-types): libcpp's SSE line
 #   search and libiberty's SHA-NI sha1 are turned off, their portable C is used.
 # - --disable-lto/-plugin/-libcc1: they need shared objects (-fPIC) from pxx.
@@ -55,12 +59,14 @@ if [ "$MODE" != gcc ]; then
   done
   CCX="$L/pxx-cc"; CXXX="$L/pxx-cxx"
 fi
+# compile commands in make.log that ran the host gcc directly
+bypassed () { grep -E '^(libtool: compile: +|[[:space:]]*)(gcc|g\+\+|cc|c\+\+) ' "$L/make.log" | grep -E ' -c ' | grep -vE ' -E |\.(S|s|asm)( |$)|conftest'; }
 report () {
   [ "$MODE" = gcc ] || echo "pxx compiled $(wc -l < "$L/ok.txt") files, failed on $(wc -l < "$L/fail.txt")"
   [ "$MODE" = gcc ] || cut -f1-4 "$L/fail.txt" | cut -c1-260
 }
 cd "$B"
-CC=$CC_REAL CXX=$CXX_REAL ../src/gcc-15.2.0/configure --prefix="$P" \
+CC=$CCX CXX=$CXXX ../src/gcc-15.2.0/configure --prefix="$P" \
   --enable-languages=c,c++ --disable-bootstrap --disable-multilib --disable-nls --without-isl \
   --disable-lto --disable-plugin --disable-libcc1 --disable-shared --disable-libsanitizer --disable-libgomp \
   --disable-libquadmath --disable-libssp --disable-libvtv --disable-libitm --disable-libatomic \
@@ -70,6 +76,10 @@ set -- MAKEINFO=true CC="$CCX" CXX="$CXXX" CC_FOR_BUILD="$CCX" CXX_FOR_BUILD="$C
 make $K -j"$JOBS" "$@" > "$L/make.log" 2>&1 || { report; grep -nE '\*\*\*|rror:' "$L/make.log" | tail -30; echo "gcc15 $MODE: FAIL (make)"; exit 1; }
 make "$@" install > "$L/install.log" 2>&1 || { report; tail -20 "$L/install.log"; echo "gcc15 $MODE: FAIL (install)"; exit 1; }
 report
+if [ "$MODE" != gcc ] && [ "$(bypassed | wc -l)" != 0 ]; then
+  bypassed | cut -c1-200 | head -5
+  echo "gcc15 $MODE: FAIL ($(bypassed | wc -l) files compiled without going through pxxcc.py)"; exit 1
+fi
 bad=0
 for t in "c gcc" "cc g++"; do
   set -- $t

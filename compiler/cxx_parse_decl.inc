@@ -818,7 +818,8 @@ begin
 end;
 
 function CpParseSimpleDecl(asStmt: Boolean): Integer;
-var sl: Integer;
+var vec: Boolean;
+    sl: Integer;
      sp: TCpSpec; nm: TCpName; base, ty, d, vn, last, ps, w, saveScope, saveAlt: Integer; st: Int64; lbl, tags: AnsiString;
     inClass: Boolean;
 begin
@@ -926,6 +927,10 @@ begin
     lbl := CpParseAsmLabel;
     tags := CpSkipAttributes;
     ty := CpApplyMode(ty);
+    vec := CpLastVector;
+    CpLastVector := False;
+    if vec and ((sp.Store and cpsTypedef) = 0) then
+      CpError('vector_size on a declaration: pxx has no vector types');
     { a constexpr object is const ([dcl.constexpr]/9): `static constexpr
       char c` is a const char to decltype and to overloading, and
       `constexpr auto v = 'b'` deduces const char (CxsInit keeps the
@@ -934,6 +939,7 @@ begin
        (CtTKind[ty] <> ctkFunc) then
       ty := CtTyCv(ty, CtCvConst);
     d := CpDeclare(sp, nm, ty);
+    if vec then begin CtDFlags[d] := CtDFlags[d] or cdfVector; Inc(CpVecCount); end;
     if lbl <> '' then CtDLinkName[d] := lbl;
     { alignas in the specifiers appertains to every declarator; a trailing
       aligned (N) to its own }

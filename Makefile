@@ -24097,6 +24097,14 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_asm_dialect_alternatives_and_rme.c $(TESTTMP)/c_asmdialect26
 	gcc -w -o $(TESTTMP)/c_asmdialect_gcc test/c_asm_dialect_alternatives_and_rme.c
 	tools/expect_same.sh c_asmdialect26 "$$($(TESTTMP)/c_asmdialect26)" "$$($(TESTTMP)/c_asmdialect_gcc)"
+	# vector_size WAS READ AS THE SCALAR TYPE; naming such a type is an error now.
+	# bug-c-vector-size-is-silently-ignored
+	./$(COMPILER) test/c_vector_size_typedef_unused.c $(TESTTMP)/c_vecsize26
+	tools/expect_same.sh c_vecsize26 "$$($(TESTTMP)/c_vecsize26)" "ok"
+	@if ./$(COMPILER) test/c_vector_size_use_refused.c $(TESTTMP)/c_vecsize_use26 > $(TESTTMP)/c_vecsize_use26.log 2>&1; then echo "c_vecsize_use26: accepted"; exit 1; fi
+	grep -q "is a vector type" $(TESTTMP)/c_vecsize_use26.log
+	@if ./$(COMPILER) test/c_vector_size_declaration_refused.c $(TESTTMP)/c_vecsize_decl26 > $(TESTTMP)/c_vecsize_decl26.log 2>&1; then echo "c_vecsize_decl26: accepted"; exit 1; fi
+	grep -q "pxx has no vector types" $(TESTTMP)/c_vecsize_decl26.log
 	# A VARIADIC TAIL AFTER STACK-PASSED NAMED PARAMS: the 32-bit va_start seed
 	# capped the named bytes at the register area, so va_arg re-read the named
 	# words (arm32, riscv32); arm32 also skipped AAPCS's 8-byte pad. v445: arm32

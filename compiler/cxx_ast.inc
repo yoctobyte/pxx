@@ -108,6 +108,7 @@ const
                               when the variable is defined): `extern const T
                               x[];` in a header gives the definition external
                               linkage ([basic.link]/3) }
+  cdfVector   = $1000000000; { a typedef with vector_size, which pxx has not }
   cdfNoUnique = $800000000; { a member declared [[no_unique_address]]: an empty one
                               overlaps like an empty base (Itanium ABI) }
   cdfExternInst = $100000000; { an instance named by `extern template class X<..>;`,

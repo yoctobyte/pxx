@@ -5966,6 +5966,7 @@ var
   CEnumFixedTag : array[0..MAX_C_ENUM_FIXED-1] of AnsiString;
   CEnumFixedTk  : array[0..MAX_C_ENUM_FIXED-1] of TTypeKind;
   CEnumFixedCount : Integer;
+  CTypedefVec      : array[0..MAX_CTYPEDEF-1] of Boolean; { a vector_size type, which pxx has not: naming it outside a typedef is an error }
   CTypedefVolatile : array[0..MAX_CTYPEDEF-1] of Boolean; { the typedef statement said `volatile` (or named such a typedef): `typedef volatile int vint`. A body naming it keeps its loads and stores (CRangeHasVolatile). bug-c-volatile-is-dropped-by-the-lexer }
   CTypedefVolatileCount : Integer;   { how many are set; 0 skips the per-identifier look in CRangeHasVolatile }
   CTypedefPendingVolatile : Boolean; { ParseCTypedef -> AddCTypedefEx, as CTypedefPendingRank }
@@ -8243,6 +8244,9 @@ var
   CAttrSecNames   : array of AnsiString;
   CAttrSecCount   : Integer;
   SymSectionName  : array of AnsiString;   { by Syms index; '' = the default section }
+  CAttrVector     : Boolean;   { __attribute__((vector_size(N))) in a user file: rides the next token as CAttrAlignValues bit 30 }
+  CTypedefStmtVec : Boolean;   { the typedef statement being parsed names a vector type }
+  CTypedefStmtN   : Integer;   { > 0 inside a typedef statement }
   CAttrModeBytes  : Integer;   { __attribute__((mode(QI/HI/SI/DI/word))) width, 0 = none; rides the next token as CAttrFlags bit 128 + CAttrAlignValues bits 24..31 }
   CLexUnsignedSuffix : Boolean; { last C integer literal had a u/U suffix }
   CLexLongCount : Integer;      { last C integer literal's l/L suffix count (1=long, >=2=long long) }

@@ -690,6 +690,8 @@ begin
           else if CAttrModeName(attrText) = 'di' then CAttrModeBytes := 8
           else if (CAttrModeName(attrText) = 'word') or (CAttrModeName(attrText) = 'pointer') then
             CAttrModeBytes := TARGET_PTR_SIZE;
+          if CLexUserFile and (CAttrHasWord(attrText, 'vector_size') or CAttrHasWord(attrText, '__vector_size__')) then
+            CAttrVector := True;
           if CAttrHasWord(attrText, 'weak') then CAttrWeak := True;
           { cleanup(fn): fn(&v) when v leaves its scope (gcc). It was read and
             dropped, so the function never ran -- glib's g_autoptr leaked and a
@@ -1766,6 +1768,7 @@ begin
   CAttrAligned := False;
   CAttrAlignValue := 0;
   CAttrModeBytes := 0;
+  CAttrVector := False;
   CAttrWeak := False; CAttrVis := 0;
   CLexSawInline := False;
   CAttrGnuInline := False;
@@ -1816,6 +1819,11 @@ begin
       CAttrFlags[TokCount] := CAttrFlags[TokCount] or 128;
       CAttrAlignValues[TokCount] := (CAttrAlignValues[TokCount] and $FFFF) or (CAttrModeBytes shl 24);
       CAttrModeBytes := 0;
+    end;
+    if CAttrVector then
+    begin
+      CAttrAlignValues[TokCount] := CAttrAlignValues[TokCount] or $40000000;
+      CAttrVector := False;
     end;
     if CAttrWeak then
     begin
@@ -1941,6 +1949,7 @@ begin
   CAttrAligned := False;
   CAttrAlignValue := 0;
   CAttrModeBytes := 0;
+  CAttrVector := False;
   CAttrWeak := False; CAttrVis := 0;
   CLexSawInline := False;
   CAttrGnuInline := False;
@@ -2012,6 +2021,11 @@ begin
       CAttrFlags[TokCount] := CAttrFlags[TokCount] or 128;
       CAttrAlignValues[TokCount] := (CAttrAlignValues[TokCount] and $FFFF) or (CAttrModeBytes shl 24);
       CAttrModeBytes := 0;
+    end;
+    if CAttrVector then
+    begin
+      CAttrAlignValues[TokCount] := CAttrAlignValues[TokCount] or $40000000;
+      CAttrVector := False;
     end;
     if CAttrWeak then
     begin
