@@ -2,6 +2,27 @@
 #ifndef PXX_CRTL_NETINET_IN_H
 #define PXX_CRTL_NETINET_IN_H 1
 
+/* What this header defines, told to the kernel's <linux/libc-compat.h> (which
+   <linux/in.h> and <linux/in6.h> include): with no __GLIBC__ it defines a
+   struct or the IPPROTO_ enum only where its __UAPI_DEF_ guard is not set yet.
+   glibc sets these in libc-compat.h's own glibc branch; crtl has to say so
+   itself, or a program that includes both (systemd: <netinet/in.h>, then
+   <linux/in6.h> through <linux/if_bridge.h>) gets the kernel's in6_addr,
+   whose members are in6_u.u6_addr8, under crtl's s6_addr macros. */
+#define __UAPI_DEF_IN_ADDR       0
+#define __UAPI_DEF_IN_IPPROTO    0
+#define __UAPI_DEF_IN_PKTINFO    0
+#define __UAPI_DEF_IP_MREQ       0
+#define __UAPI_DEF_SOCKADDR_IN   0
+#define __UAPI_DEF_IN_CLASS      0
+#define __UAPI_DEF_IN6_ADDR      0
+#define __UAPI_DEF_IN6_ADDR_ALT  0
+#define __UAPI_DEF_SOCKADDR_IN6  0
+#define __UAPI_DEF_IPV6_MREQ     0
+#define __UAPI_DEF_IPPROTO_V6    0
+#define __UAPI_DEF_IPV6_OPTIONS  0
+#define __UAPI_DEF_IN6_PKTINFO   0
+
 #include <stdint.h>
 #include <sys/socket.h>
 

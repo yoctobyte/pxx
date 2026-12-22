@@ -1253,6 +1253,7 @@ end;
   narrower reader with an honest refusal beats a wider one that guesses. }
 
 function AttBaseIsKnown(const b: AnsiString): Boolean;
+var k, k2: Integer;
 begin
   Result := CaseEqual(b,'mov') or CaseEqual(b,'add') or CaseEqual(b,'adc')
          or CaseEqual(b,'sub') or CaseEqual(b,'sbb') or CaseEqual(b,'and')
@@ -1334,7 +1335,11 @@ begin
          or CaseEqual(b,'pslld') or CaseEqual(b,'psrld') or CaseEqual(b,'psrad')
          or CaseEqual(b,'psllq') or CaseEqual(b,'psrlq')
          or CaseEqual(b,'pslldq') or CaseEqual(b,'psrldq')
-         or CaseEqual(b,'pshufd')
+         or CaseEqual(b,'pshufd') or CaseEqual(b,'pshuflw') or CaseEqual(b,'pshufhw')
+         { the packed-integer set and its extract/insert/mask moves (pixman's
+           intrinsics). feature-c-x86-simd-intrinsics-for-pixman }
+         or AsmSseIntOp(b, k, k2) or CaseEqual(b,'pmovmskb')
+         or CaseEqual(b,'pextrw') or CaseEqual(b,'pinsrw')
          { libgcrypt's SHA-NI path (GRUB). feature-c-inline-asm-ssse3-and-sha-ni }
          or CaseEqual(b,'paddd') or CaseEqual(b,'paddq')
          or CaseEqual(b,'psubd') or CaseEqual(b,'psubq')

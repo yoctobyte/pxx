@@ -1,0 +1,67 @@
+#!/bin/sh
+# tools/nodisx/gcc47/build.sh CC-MODE WORK [JOBS]
+#
+# Build gcc 4.7.4 (the last gcc written in C) for x86_64-linux, C only, one
+# stage (--disable-bootstrap), with gmp/mpfr/mpc in-tree.
+#   CC-MODE gcc : the host gcc compiles it (the reference)
+#   CC-MODE pxx : pxx compiles every C file of the host programs (cc1, xgcc,
+#                 the gen* generators, gmp/mpfr/mpc, libiberty, libcpp, ...)
+#                 through pxxcc.py; $PXX names the compiler.
+# libgcc is then built by the new xgcc, as in any gcc build.
+# WORK gets dl/ (the tarballs, fetched if missing and checked against
+# SHA256), src/, build/ and prefix/. At the end the new gcc compiles and runs
+# smoke.c; the line it prints is compared with smoke.expected.
+#
+# Why a step is there:
+# - linux-unwind.h: glibc 2.26 removed `struct ucontext`; ucontext_t is the name.
+# - CFLAGS -std=gnu89 -fcommon -fpermissive (gcc mode): gcc 15 defaults to C23
+#   and makes implicit declarations and K&R leftovers errors; gcc 4.7 is gnu89.
+# - MAKEINFO=true: the tarball carries the .info files; no texinfo needed.
+# Ticket: devdocs/progress/working/feature-nodisx-gcc-4-7-4-built-by-pxx.md
+set -e
+MODE=$1; WORK=$2; JOBS=${3:-2}
+[ "$MODE" = gcc ] || [ "$MODE" = pxx ] || { echo "usage: build.sh gcc|pxx WORK [JOBS]" >&2; exit 2; }
+HERE=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$WORK/dl"
+WORK=$(cd "$WORK" && pwd)
+cd "$WORK/dl"
+for f in gcc/gcc-4.7.4/gcc-4.7.4.tar.bz2 gmp/gmp-4.3.2.tar.bz2 mpfr/mpfr-2.4.2.tar.bz2 mpc/mpc-0.8.1.tar.gz; do
+  b=$(basename $f)
+  [ -f "$b" ] || curl -sfLO "https://ftp.gnu.org/gnu/$f" || curl -sfLO "https://gcc.gnu.org/pub/gcc/infrastructure/$b"
+done
+sha256sum -c "$HERE/SHA256"
+cd "$WORK"
+if [ ! -d src/gcc-4.7.4 ]; then
+  mkdir -p src && cd src
+  tar -xjf ../dl/gcc-4.7.4.tar.bz2
+  cd gcc-4.7.4
+  tar -xjf ../../dl/gmp-4.3.2.tar.bz2 && mv gmp-4.3.2 gmp
+  tar -xjf ../../dl/mpfr-2.4.2.tar.bz2 && mv mpfr-2.4.2 mpfr
+  tar -xzf ../../dl/mpc-0.8.1.tar.gz && mv mpc-0.8.1 mpc
+  sed -i 's/struct ucontext \*uc_/ucontext_t *uc_/; s/^\tstruct ucontext uc;/\tucontext_t uc;/' libgcc/config/i386/linux-unwind.h
+  cd "$WORK"
+fi
+mkdir -p build prefix
+GFLAGS="-O1 -std=gnu89 -fcommon -fpermissive -w"
+if [ "$MODE" = pxx ]; then
+  gcc -std=gnu89 -dM -E - </dev/null | sed 's/^#define \([A-Za-z0-9_]*\).*/#undef \1\n&/' > "$WORK/predefh.h"
+  printf '#!/bin/sh\nexec python3 -I %s "$@"\n' "$HERE/pxxcc.py" > "$WORK/pxx-cc"
+  chmod +x "$WORK/pxx-cc"
+  export PXXGCC_PREDEF="$WORK/predefh.h" CC_REAL="gcc $GFLAGS"
+  CCX="$WORK/pxx-cc"
+else
+  CCX="gcc $GFLAGS"
+fi
+cd build
+# configure probes with gcc either way: pxx takes over at make time
+[ -f Makefile ] || CC="gcc $GFLAGS" ../src/gcc-4.7.4/configure --prefix="$WORK/prefix" \
+  --enable-languages=c --disable-bootstrap --disable-multilib --disable-nls \
+  --disable-libgomp --disable-libquadmath --disable-libssp --disable-libmudflap \
+  --disable-libitm --disable-lto --disable-shared --with-system-zlib > "$WORK/configure.log" 2>&1
+make -j"$JOBS" MAKEINFO=true CC="$CCX" CC_FOR_BUILD="$CCX" > "$WORK/make.log" 2>&1 || { tail -40 "$WORK/make.log"; exit 1; }
+make MAKEINFO=true CC="$CCX" CC_FOR_BUILD="$CCX" install > "$WORK/install.log" 2>&1 || { tail -20 "$WORK/install.log"; exit 1; }
+"$WORK/prefix/bin/gcc" -O2 -o "$WORK/smoke" "$HERE/smoke.c" -lm
+got=$("$WORK/smoke")
+want=$(cat "$HERE/smoke.expected")
+echo "smoke: $got"
+[ "$got" = "$want" ] && echo "gcc47 $MODE: PASS" || { echo "gcc47 $MODE: FAIL (want: $want)"; exit 1; }

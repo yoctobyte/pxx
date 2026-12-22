@@ -494,6 +494,46 @@ function AsmEncodeOneNamed(const mn: AnsiString; mnLine: Integer): Boolean; forw
   forms, none for xorps -- because these are x86 facts, not a policy either
   encoder gets to choose. If one gains an opcode the other should too.
   (feature-inline-asm-xmm-operands, phase 1) }
+{ The SSE2 / SSSE3 / SSE4.1 packed-integer ops, all `66 0F [esc] op /r`,
+  xmm <- xmm/m128 (pixman's intrinsics, which lib/crtl's <emmintrin.h> and
+  <tmmintrin.h> write as inline asm). esc is 0 for the two-byte map, $38 for
+  the three-byte one. The shifts here are the by-xmm-count forms; the
+  by-immediate ones are AsmSseShiftImm's (the encoder tries those first when
+  the source is an immediate). feature-c-x86-simd-intrinsics-for-pixman }
+function AsmSseIntOp(const mn: AnsiString; var esc, op: Integer): Boolean;
+const
+  N2 = ' paddb:FC paddw:FD paddusb:DC paddusw:DD paddsb:EC paddsw:ED' +
+       ' psubb:F8 psubw:F9 psubusb:D8 psubusw:D9 psubsb:E8 psubsw:E9' +
+       ' pmullw:D5 pmulhw:E5 pmulhuw:E4 pmuludq:F4 pmaddwd:F5 psadbw:F6' +
+       ' packsswb:63 packssdw:6B packuswb:67' +
+       ' punpcklbw:60 punpcklwd:61 punpckldq:62 punpcklqdq:6C' +
+       ' punpckhbw:68 punpckhwd:69 punpckhdq:6A punpckhqdq:6D' +
+       ' pcmpeqb:74 pcmpeqw:75 pcmpeqd:76 pcmpgtb:64 pcmpgtw:65 pcmpgtd:66' +
+       ' pavgb:E0 pavgw:E3 pminub:DA pmaxub:DE pminsw:EA pmaxsw:EE' +
+       ' psrlw:D1 psrld:D2 psrlq:D3 psraw:E1 psrad:E2 psllw:F1 pslld:F2 psllq:F3 ';
+  N3 = ' pmaddubsw:04 pmulhrsw:0B phaddw:01 phaddd:02 pabsb:1C pabsw:1D pabsd:1E' +
+       ' packusdw:2B pcmpeqq:29 pminsd:39 pminud:3B pmaxsd:3D pmaxud:3F pmulld:40' +
+       ' pminuw:3A pmaxuw:3E pminsb:38 pmaxsb:3C ';
+var k: Integer; key, hx: AnsiString;
+  function H(c: Char): Integer;
+  begin
+    if c <= '9' then H := Ord(c) - Ord('0') else H := Ord(c) - Ord('A') + 10;
+  end;
+begin
+  Result := False; esc := 0; op := 0;
+  key := ' ' + LowerCase(mn) + ':';
+  k := Pos(key, N2);
+  if k > 0 then
+  begin
+    hx := Copy(N2, k + Length(key), 2); op := H(hx[1]) * 16 + H(hx[2]); Result := True; Exit;
+  end;
+  k := Pos(key, N3);
+  if k > 0 then
+  begin
+    hx := Copy(N3, k + Length(key), 2); esc := $38; op := H(hx[1]) * 16 + H(hx[2]); Result := True;
+  end;
+end;
+
 function AsmSseOpcode(const mn: AnsiString; var pfx, op: Integer): Boolean;
 begin
   Result := True;
@@ -1106,7 +1146,7 @@ end;
 { Encode a single instruction whose mnemonic is in mn and whose operands have
   already been parsed into AsmOp[0..nops-1]. Returns False if mnemonic unknown. }
 function AsmDispatch(const mn: AnsiString; nops: Integer): Boolean;
-var opSize, rf, rh, ext, cc, r2, vpp, vld, vst: Integer; ssePfx, sseOp, sseSt: Integer; tail: AnsiString;
+var opSize, rf, rh, ext, cc, r2, vpp, vld, vst: Integer; ssePfx, sseOp, sseSt, k: Integer; tail: AnsiString;
 begin
   Result := True;
   if AsmSystemOp(mn, nops) then Exit;
@@ -1176,6 +1216,48 @@ begin
     AsmPrefixAndREX(4, AsmOpReg[0] and 7, sseSt, 1);
     AsmB($0F); AsmB($38); AsmB($2A);
     AsmModRM(AsmOpReg[0] and 7, 1);
+    Exit;
+  end;
+
+  { ---- packed integer SSE (66 0F [38] op /r) ---- }
+  if not ((nops = 2) and (AsmOpKind[1] = AOP_IMM)) and AsmSseIntOp(mn, sseSt, sseOp) then
+  begin
+    if (nops <> 2) or (AsmOpKind[0] <> AOP_REG) or (AsmOpSize[0] <> 16) or
+       ((AsmOpKind[1] = AOP_REG) and (AsmOpSize[1] <> 16)) then
+      Error('asm: ' + mn + ' needs an xmm destination and an xmm or memory source');
+    AsmB($66);
+    if AsmOpReg[0] >= 8 then AsmPrefixAndREX(4, AsmOpReg[0] and 7, 1, 1)
+    else AsmPrefixAndREX(4, AsmOpReg[0] and 7, 0, 1);
+    AsmB($0F);
+    if sseSt <> 0 then AsmB(sseSt);
+    AsmB(sseOp);
+    AsmModRM(AsmOpReg[0] and 7, 1);
+    Exit;
+  end;
+
+  { pmovmskb r32, xmm (66 0F D7 /r) and pextrw r32, xmm, imm8 (66 0F C5 /r ib):
+    the general register is ModRM.reg, the xmm is r/m.
+    pinsrw xmm, r32/m16, imm8 (66 0F C4 /r ib): the xmm is ModRM.reg. }
+  if CaseEqual(mn,'pmovmskb') or CaseEqual(mn,'pextrw') or CaseEqual(mn,'pinsrw') then
+  begin
+    if CaseEqual(mn,'pmovmskb') then begin sseOp := $D7; k := 2; end
+    else if CaseEqual(mn,'pextrw') then begin sseOp := $C5; k := 3; end
+    else begin sseOp := $C4; k := 3; end;
+    if (nops <> k) or (AsmOpKind[0] <> AOP_REG) or ((k = 3) and (AsmOpKind[2] <> AOP_IMM)) then
+      Error('asm: unsupported ' + mn + ' operand form');
+    if sseOp = $C4 then
+    begin
+      if (AsmOpSize[0] <> 16) or ((AsmOpKind[1] = AOP_REG) and (AsmOpSize[1] = 16)) then
+        Error('asm: pinsrw needs an xmm destination and a general register or memory source');
+    end
+    else if (AsmOpSize[0] = 16) or (AsmOpKind[1] <> AOP_REG) or (AsmOpSize[1] <> 16) then
+      Error('asm: ' + mn + ' needs a general register destination and an xmm source');
+    AsmB($66);
+    if AsmOpReg[0] >= 8 then AsmPrefixAndREX(4, AsmOpReg[0] and 7, 1, 1)
+    else AsmPrefixAndREX(4, AsmOpReg[0] and 7, 0, 1);
+    AsmB($0F); AsmB(sseOp);
+    AsmModRM(AsmOpReg[0] and 7, 1);
+    if k = 3 then AsmB(Integer(AsmOpVal[2] and $FF));
     Exit;
   end;
 
@@ -1258,13 +1340,16 @@ begin
     Exit;
   end;
 
-  { pshufd xmm, xmm/m128, imm8: 66 0F 70 /r ib. }
-  if CaseEqual(mn,'pshufd') then
+  { pshufd xmm, xmm/m128, imm8: 66 0F 70 /r ib; pshuflw F2, pshufhw F3. }
+  if CaseEqual(mn,'pshufd') or CaseEqual(mn,'pshuflw') or CaseEqual(mn,'pshufhw') then
   begin
     if (nops <> 3) or (AsmOpKind[0] <> AOP_REG) or (AsmOpSize[0] <> 16) or
        (AsmOpKind[2] <> AOP_IMM) then
-      Error('asm: pshufd needs an xmm destination, an xmm or memory source and an immediate');
-    AsmSseEmit($66, $70, AsmOpReg[0], 1, 4);
+      Error('asm: ' + mn + ' needs an xmm destination, an xmm or memory source and an immediate');
+    if CaseEqual(mn,'pshuflw') then ssePfx := $F2
+    else if CaseEqual(mn,'pshufhw') then ssePfx := $F3
+    else ssePfx := $66;
+    AsmSseEmit(ssePfx, $70, AsmOpReg[0], 1, 4);
     AsmB(Integer(AsmOpVal[2] and $FF));
     Exit;
   end;

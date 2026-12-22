@@ -40,3 +40,26 @@ Shape of the work:
 
 Related: done/feature-c-inline-asm-sse-and-aes-ni (the inline-asm side),
 done/feature-c-builtin-ia32-pause.
+
+## 2026-12-22 (pxx2): step 1, correct intrinsics without vector types
+
+The "pxx-only intrinsic set" road, the cheap version: crtl's <emmintrin.h>,
+<tmmintrin.h>, <xmmintrin.h>, <pmmintrin.h> and <mmintrin.h> (Zlib, written
+from the Intel guide). __m128i is a 16-aligned union passed in memory. Each
+arithmetic intrinsic is inline asm: movdqu both operands into xmm0/xmm1,
+one instruction, movdqu back. Moves, sets and shuffles by an immediate are
+C on the lanes. asmenc gained the packed-integer set (66 0F xx: add/sub
+with saturation, mullo/mulhi/madd, packs, unpacks, compares, avg/min/max,
+the by-xmm shifts; 66 0F 38 xx: pmaddubsw, pabs*, phadd*, packusdw and the
+SSE4.1 min/max/mulld), plus pshuflw/pshufhw, pmovmskb, pextrw and pinsrw.
+Test c_crtl_sse2_ssse3_intrinsics: 35 rows byte-identical to gcc's
+intrinsics, at -O0 and -O2.
+
+Covers every intrinsic pixman-sse2.c and pixman-ssse3.c use. MMX
+(pixman-mmx.c) is not done: keep -Dmmx=disabled. The ABI note: a __m128i
+argument goes in memory, not xmm, so pxx and gcc objects must not pass one
+to each other.
+
+Next: replay pixman with -Dsse2=enabled -Dssse3=enabled and run its tests,
+then the 4K frame time. Speed is not known yet: every intrinsic costs a
+load, an op and a store. Real vector values in xmm registers is step 2.

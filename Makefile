@@ -23307,6 +23307,12 @@ test-core: $(COMPILER)
 	# <gnu/libc-version.h>: crtl is not glibc, so empty (systemd libudev links it)
 	$(COMPILER) test/c_crtl_gnu_libc_version.c $(TESTTMP)/c_glv > /dev/null
 	tools/expect_same.sh c_crtl_gnu_libc_version "$$($(TESTTMP)/c_glv)" "$$(cat test/c_crtl_gnu_libc_version.expected)"
+	$(COMPILER) test/c_typeof_of_a_local_shadowing_a_function.c $(TESTTMP)/c_tyshadow > /dev/null
+	tools/expect_same.sh c_typeof_of_a_local_shadowing_a_function "$$($(TESTTMP)/c_tyshadow)" "$$(cat test/c_typeof_of_a_local_shadowing_a_function.expected)"
+	$(COMPILER) test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i > /dev/null
+	tools/expect_same.sh c_crtl_sse2_ssse3_intrinsics "$$($(TESTTMP)/c_sse2i)" "$$(cat test/c_crtl_sse2_ssse3_intrinsics.expected)"
+	$(COMPILER) -O2 test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i2 > /dev/null
+	tools/expect_same.sh c_crtl_sse2_ssse3_intrinsics_O2 "$$($(TESTTMP)/c_sse2i2)" "$$(cat test/c_crtl_sse2_ssse3_intrinsics.expected)"
 	# an aligned typedef aligns members, aliases, _Alignof and globals
 	$(COMPILER) test/c_typedef_aligned.c $(TESTTMP)/c_tdal > /dev/null
 	tools/expect_same.sh c_tdal "$$($(TESTTMP)/c_tdal)" "$$(cat test/c_typedef_aligned.expected)"

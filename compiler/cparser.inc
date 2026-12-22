@@ -21935,6 +21935,48 @@ begin
   end;
 end;
 
+{ Is f, at the typeof at token i, a LOCAL (a parameter or a block-scope
+  object) that shadows the file-scope function f? systemd's test-netlink.c
+  has `uint32_t index = 2;` and then typeof(index) through ASSERT_EQ, and
+  index is also <strings.h>'s function: the rewrite gave the local a function
+  type. The test is on tokens, from the start of the enclosing file-scope
+  declaration (so the parameter list counts) up to i: f declared as an object
+  is `T f` followed by = , ; [ or ), where T is a word that is not a
+  statement keyword. A miss (a pointer local, `T *f`) leaves the rewrite on,
+  which is the old behaviour. bug-c-typeof-of-a-local-shadowing-a-function }
+function CTyFnShadowedLocally(const f: AnsiString; fromIdx, i: Integer): Boolean;
+var k, bd, r: Integer; nk: TTokenKind; p: AnsiString;
+begin
+  Result := False; bd := 0; r := fromIdx;
+  for k := fromIdx to i - 1 do
+    case Tokens[k].Kind of
+      tkBegin: Inc(bd);
+      tkEnd: begin Dec(bd); if bd = 0 then r := k + 1; end;
+      tkSemicolon: if bd = 0 then r := k + 1;
+    end;
+  if bd <= 0 then Exit;
+  for k := r + 1 to i - 2 do
+    if (Tokens[k].Kind = tkIdent) and (CTyFnStr(k) = f) then
+    begin
+      { the word before: keywords are their own kinds, so test the text }
+      p := CTyFnStr(k - 1);
+      nk := Tokens[k - 1].Kind;
+      if (nk = tkCUnsigned) or (nk = tkCSigned) or (nk = tkCLong) or (nk = tkCShort) or
+         (nk = tkCDouble) or (nk = tkCFloat) or (nk = tkCBool) or (nk = tkCVoid) then
+        p := 'int';
+      if (p = '') or not (p[1] in ['A'..'Z', 'a'..'z', '_']) then Continue;
+      if (p = 'return') or (p = 'case') or (p = 'goto') or (p = 'sizeof') or
+         (p = 'else') or (p = 'do') then Continue;
+      { the token after: punctuation carries no text, so test the kind }
+      nk := Tokens[k + 1].Kind;
+      if (nk = tkAssign) or (nk = tkEq) or (nk = tkComma) or (nk = tkSemicolon) or
+         (nk = tkLBrack) or (nk = tkRParen) then
+      begin
+        Result := True; Exit;
+      end;
+    end;
+end;
+
 function CRewriteTypeofOfFunction(fromIdx, toIdx: Integer): Integer;
 var i, n, j, retStart, nameTok, lpar, rpar, endTok, delta: Integer;
     f, tname: AnsiString;
@@ -21970,7 +22012,8 @@ begin
        (Tokens[i + 3].Kind = tkRParen) then
     begin
       f := CTyFnStr(i + 2);
-      if CTyFnFindDecl(f, fromIdx, i, retStart, nameTok, lpar, rpar, endTok) then
+      if (not CTyFnShadowedLocally(f, fromIdx, i)) and
+         CTyFnFindDecl(f, fromIdx, i, retStart, nameTok, lpar, rpar, endTok) then
       begin
         tname := '__pxx_typeof_fn_' + f;
         if TokCharLen + 2 * Length(tname) + 16 > TOKCHAR_CAP then Exit;
