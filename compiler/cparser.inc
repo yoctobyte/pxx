@@ -7071,6 +7071,16 @@ var base, si, k, lvl, stamp, elemSz, elemRec, suffK, suffNext, d, nd: Integer;
 begin
   node := CCommaValue(node);
   Result := 0;
+  { a conditional of two pointers to arrays of one shape: `*(c ? pa : pb)` is
+    the selected array, which decays like `*pa`. With cast arms
+    (`(char (*)[2]) "x"`) it was loaded as an element, a segfault in
+    printf ("%s"). bug-c-deref-of-conditional-pointer-to-array-does-not-decay }
+  if (node >= 0) and (ASTKind[node] = AN_TERNARY) and (ASTRight[node] >= 0) then
+  begin
+    k := CDerefDecayStride(ASTLeft[ASTRight[node]]);
+    if (k > 0) and (CDerefDecayStride(ASTRight[ASTRight[node]]) = k) then Result := k;
+    if Result > 0 then Exit;
+  end;
   { A FUNCTION POINTER is never an array row: `*fp` is the function. A field
     one whose parameter is `va_list *` (va_list is an array type) read here as
     a pointer to an array, so `(*p->fp) (&ap)` became a row decay with no call
@@ -7420,6 +7430,31 @@ begin
       pointer at the PRODUCER and delete all three consumer skips --
       refactor-c-string-literal-decay-belongs-at-the-producer.
       bug-c-a-pointer-cast-of-a-string-literal-points-at-the-length-prefix }
+    { (to a POINTER TO ARRAY, `(char (*)[2]) "y"`, the literal is assigned to
+      the hidden `char (*t)[2]` the row-stepping cast below lands in, as a
+      bare AN_STR_LIT, which the assign path skips the prefix of: as an
+      identity the pointee shape was lost, and `*(char (*)[2]) "y"` loaded the
+      characters as a char *. bug-c-deref-of-conditional-pointer-to-array-does-not-decay) }
+    if (castDepth = 1) and (castPaLen > 0) and (CurProc >= 0) and (ASTKind[operand] = AN_STR_LIT) then
+    begin
+      clP := AllocVar('', tyPointer);
+      SymPtrElemArrLen[clP] := castPaLen;
+      SymPtrElemNDims[clP] := castPaNDims;
+      if castPaNDims > 1 then
+        for clD := 0 to castPaNDims - 1 do
+          SymArrDimSpan[clP * MAX_ARR_DIMS + clD] := castPaDims[clD];
+      SetSymPointerType(clP, IntToTypeKind(castElemTk), castElemRec, 1, castBaseTk, castBaseRec);
+      frIdn := AllocNode(AN_IDENT); ASTIVal[frIdn] := clP; ASTTk[frIdn] := Ord(tyPointer);
+      frAsn := AllocNode(AN_ASSIGN); ASTLeft[frAsn] := frIdn; ASTRight[frAsn] := operand;
+      ASTTk[frAsn] := Ord(tyPointer);
+      frIdn := AllocNode(AN_IDENT); ASTIVal[frIdn] := clP; ASTTk[frIdn] := Ord(tyPointer);
+      node := AllocNode(AN_COMMA);
+      ASTLeft[node] := frAsn;
+      ASTRight[node] := frIdn;
+      ASTTk[node] := Ord(tyPointer);
+      Result := node;
+      Exit;
+    end;
     if (castDepth > 0) and (ASTKind[operand] = AN_STR_LIT) then
     begin Result := operand; Exit; end;
     { `(_Bool)e` is a COMPARISON against zero, not a 1-byte truncation

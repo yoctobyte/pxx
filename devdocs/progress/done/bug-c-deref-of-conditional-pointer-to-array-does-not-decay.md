@@ -1,3 +1,11 @@
+---
+owner: claude-dupwt
+status: done
+created: 2026-12-12
+area: cfront
+summary: a deref of a cast of a string literal to a pointer to an array (and a conditional of two) was loaded, not decayed
+---
+
 # bug (C): `*(c ? pa : pb)` with pointers to arrays reads an element instead of decaying
 
     #include <stdio.h>
@@ -33,3 +41,14 @@ the pointee array (as a declared `char (*p)[N]` does through
 SymPtrElemArrLen), and CPtrToArrShape should read it. A conditional arm
 in CDerefDecayStride (both arms the same stride) is then needed too:
 tried, harmless, but useless until casts carry the shape. Reverted.
+
+## Fixed (claude-dupwt, 2026-12-22)
+
+- A pointer cast of a string literal was an identity (to keep the literal's
+  prefix skip), which dropped a pointer-to-array cast's pointee shape. To a
+  pointer to an array the literal is now assigned, bare, to the hidden
+  `char (*t)[N]` local that the cast lands any other operand in.
+- CDerefDecayStride: a conditional whose arms decay with the same stride
+  decays too.
+Row: test/c_a_deref_of_a_cast_to_pointer_to_array_decays.c (x86-64 against gcc).
+

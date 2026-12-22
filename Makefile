@@ -23923,6 +23923,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) -Ilib/crtl/include test/c_a_parenthesized_partial_index_keeps_its_row_shape.c $(TESTTMP)/c_pparidx26
 	gcc -w -std=gnu99 -o $(TESTTMP)/c_pparidx_gcc test/c_a_parenthesized_partial_index_keeps_its_row_shape.c -lm
 	tools/expect_same.sh c_pparidx26 "$$($(TESTTMP)/c_pparidx26)" "$$($(TESTTMP)/c_pparidx_gcc)"
+	# A DEREF OF A CAST TO POINTER TO ARRAY: *(char (*)[2]) "y" was loaded
+	# (segfault). bug-c-deref-of-conditional-pointer-to-array-does-not-decay
+	./$(COMPILER) -Ilib/crtl/include test/c_a_deref_of_a_cast_to_pointer_to_array_decays.c $(TESTTMP)/c_dcastarr26
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_dcastarr_gcc test/c_a_deref_of_a_cast_to_pointer_to_array_decays.c -lm
+	tools/expect_same.sh c_dcastarr26 "$$($(TESTTMP)/c_dcastarr26)" "$$($(TESTTMP)/c_dcastarr_gcc)"
 	# A VARIADIC TAIL AFTER STACK-PASSED NAMED PARAMS: the 32-bit va_start seed
 	# capped the named bytes at the register area, so va_arg re-read the named
 	# words (arm32, riscv32); arm32 also skipped AAPCS's 8-byte pad. v445: arm32
