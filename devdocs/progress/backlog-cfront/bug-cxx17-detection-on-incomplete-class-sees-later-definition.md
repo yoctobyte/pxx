@@ -18,3 +18,13 @@ Code like this is fragile in any compiler ([temp.point]: a different
 answer at two points of instantiation is ill-formed, no diagnostic
 required), so it is low priority. Found while fixing llvm JSON.cpp:424
 (claude/jnull).
+
+## Diagnosis (claude-dupwt, 2026-12-22)
+
+A namespace-scope `constexpr bool e2 = has_ma<V>::value;` before V's
+definition is 1 too, so the cause is the first possibility above,
+widened: sema (and so every class template instantiation) runs after the
+whole translation unit is parsed, when V is complete. Matching g++ needs
+the point of instantiation recorded: a class incomplete at the
+declaration's position stays incomplete to the probe. That is
+architectural. Left open, low priority (ill-formed NDR).
