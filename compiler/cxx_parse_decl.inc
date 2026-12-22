@@ -924,6 +924,13 @@ begin
     { `auto f() -> T`: the trailing type already replaced the return }
     lbl := CpParseAsmLabel;
     tags := CpSkipAttributes;
+    { a constexpr object is const ([dcl.constexpr]/9): `static constexpr
+      char c` is a const char to decltype and to overloading, and
+      `constexpr auto v = 'b'` deduces const char (CxsInit keeps the
+      declared cv). CtTyCv leaves a function or reference as it is }
+    if ((sp.Store and cpsConstexpr) <> 0) and ((sp.Store and cpsTypedef) = 0) and (ty >= 0) and
+       (CtTKind[ty] <> ctkFunc) then
+      ty := CtTyCv(ty, CtCvConst);
     d := CpDeclare(sp, nm, ty);
     if lbl <> '' then CtDLinkName[d] := lbl;
     { alignas in the specifiers appertains to every declarator; a trailing

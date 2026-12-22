@@ -1762,6 +1762,16 @@ var t, i, sScope, sFn, sThis, sCv, it, sUn, sPr: Integer;
 begin
   if CtDKind[d] <> cdkVar then Exit;
   t := CtDType[d];
+  { a class template instance's `static constexpr auto v = N;`: its
+    initializer is instantiated on use, so first, or v stayed `auto` and
+    decltype (K<'x'>::v) was no const char }
+  if (t >= 0) and (CtDBody[d] < 0) and (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkVar) and
+     (CtDBody[CtDPattern[d]] >= 0) and (CtTKind[CtUnqual(CtNonRef(t))] = ctkAuto) and not CxsIsTemplated(d) then
+  begin
+    CxtWhy := '';
+    CxtNoDefinition := False;
+    CxtInstantiateFunc(d);
+  end;
   i := CtDBody[d];
   if (t < 0) or (i < 0) or (CtDScope[d] < 0) then Exit;
   if (CtSKind[CtDScope[d]] <> cskNamespace) and (CtSKind[CtDScope[d]] <> cskClass) then Exit;
@@ -6651,6 +6661,12 @@ begin
   if (t >= 0) and (CtTKind[CtNonRef(t)] = ctkAuto) and (i >= 0) then
   begin
     if (CtNKind[i] = cnkInitList) and (st = 2) and (CtNKid[i] >= 0) then i := CtNKid[i];
+    { `auto x {e}`, one element: x's type is e's ([dcl.type.auto.deduct]/1
+      since N3922, C++17); only `auto x = {e}` makes an initializer_list.
+      It was initializer_list<int>, and `if (auto t {f ()}; t == 4)` said
+      "invalid operands to `==` (auto, int)" }
+    if (CtNKind[i] = cnkInitList) and (st = 3) and (CtNKid[i] >= 0) and (CtNNext[CtNKid[i]] < 0) and
+       (CtNKind[CtNKid[i]] <> cnkInitList) then i := CtNKid[i];
     if CtNKind[i] <> cnkInitList then
     begin
       CxsExpr(i);
