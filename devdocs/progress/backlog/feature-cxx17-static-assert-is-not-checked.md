@@ -27,3 +27,11 @@ C++: static assertion failed: MSG`, an unevaluable one says nothing.
 Still open: namespace-scope (CpTopAsserts) and class-scope asserts, then a
 census of the warnings over the rows and corpora (for the regression
 round), then making a false one an error.
+
+## Progress 2026-12-22 (2)
+
+Namespace-scope static_asserts are checked too (CxsCheckTopAsserts at the
+end of CxsAnalyze, each in the scope it was written in, none inside a
+template). Toy /data/tmp/nj-red/ac/ns.cpp with string/vector/map/variant/
+functional/memory/tuple/optional/array included: exactly the 2 asserts g++
+rejects warn, no others. Left: class-scope members, a census, then an error.

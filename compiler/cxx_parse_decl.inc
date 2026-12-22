@@ -2307,6 +2307,7 @@ begin
       CpTopAsserts := CtNode(cnkCompound, CtNTok[n]);
       CpTopAssertLast := -1;
     end;
+    CtNScope[CtNKid[n]] := CpScope;   { where its names are looked up (CxsCheckTopAsserts) }
     CtAddKid(CpTopAsserts, CtNKid[n], CpTopAssertLast);
     Exit;
   end;

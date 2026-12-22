@@ -7200,8 +7200,8 @@ end;
   probe (an error there is a gap, not the program's) and evaluated. A
   condition that comes out false is a warning, not yet an error: a false
   one may be a constant-evaluation gap of pxx's, and an error would stop
-  valid code. One that cannot be evaluated says nothing. Not yet: the
-  namespace- and class-scope ones (CpTopAsserts, a class's members).
+  valid code. One that cannot be evaluated says nothing. The
+  namespace-scope ones: CxsCheckTopAsserts. Not yet: a class's members.
   feature-cxx17-static-assert-is-not-checked }
 procedure CxsCheckStaticAssert(n: Integer);
 var c, k: Integer; v: Int64; oldFailed: Boolean;
@@ -7224,6 +7224,32 @@ begin
     else
       writeln(StdErr, 'pascal26: warning: C++: static assertion failed: ', CtNStr[n]);
   end;
+end;
+
+{ the namespace-scope static_asserts (CpTopAsserts), each looked up in the
+  scope it was written in; one inside a template (a dependent condition)
+  is left alone }
+procedure CxsCheckTopAsserts;
+var n, k, save: Integer; inT: Boolean;
+begin
+  if CpTopAsserts < 0 then Exit;
+  save := CxsScope;
+  n := CtNKid[CpTopAsserts];
+  while n >= 0 do begin
+    inT := False;
+    k := CtNScope[n];
+    while k >= 0 do begin
+      if CtSKind[k] = cskTemplate then inT := True;
+      k := CtSParent[k];
+    end;
+    if not inT and (CtNKind[n] = cnkStaticAssert) then begin
+      if CtNScope[n] >= 0 then CxsScope := CtNScope[n];
+      CxsCheckStaticAssert(n);
+      CxsScope := save;
+    end;
+    n := CtNNext[n];
+  end;
+  CxsScope := save;
 end;
 
 procedure CxsStmt(n: Integer);
@@ -7936,4 +7962,5 @@ begin
       CxsMarkUsed(d);
   CxsWorkPos := 0;
   CxsDrain;
+  CxsCheckTopAsserts;
 end;
