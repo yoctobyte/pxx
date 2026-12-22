@@ -22,7 +22,7 @@ link together.
 | **CMake** | All 478 C++ files compile. Configuring CMake's own source tree gives the same `build.ninja` as a g++-built CMake. |
 | **Ninja** | Builds, and passes its 394 tests. |
 | **LevelDB** | Builds, and passes its 211 tests (2 skipped: they need a compression library). |
-| **LLVM** | Two libraries so far, not clang: 153 of the 155 C++ files of `Support` compile, and the `ADT` unit tests pass, 1,747 of 1,747. |
+| **LLVM** | Two libraries so far, not clang: all 155 C++ files of `Support` compile, and the `ADT` unit tests pass, 1,747 of 1,747. |
 | **nlohmann/json** | 174 of the 176 unit-test files compile. |
 
 All measured on x86-64, between 13 and 22 December 2026.
