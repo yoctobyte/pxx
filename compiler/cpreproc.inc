@@ -5495,7 +5495,12 @@ begin
   else if not CStdC89 then   { C90 has no __STDC_VERSION__ }
     CPAddLiteral('__STDC_VERSION__', '199901L');
   if CGccStrictAnsi then CPAddLiteral('__STRICT_ANSI__', '1');
-  if CStdC89 then CPAddLiteral('__GNUC_GNU_INLINE__', '1');
+  { which `extern inline` this is, C90's GNU one or C99's. gmp.h asks for
+    gnu_inline only under the second name: without it every object that
+    included gmp.h exported its inlines (libgmp.a: multiple definitions).
+    bug-c-gnuc-stdc-inline-is-not-defined }
+  if CStdC89 then CPAddLiteral('__GNUC_GNU_INLINE__', '1')
+  else CPAddLiteral('__GNUC_STDC_INLINE__', '1');
   { gcc: 0 under -ffreestanding. Only the gcc SPELLING sets it; pxx's own
     --freestanding keeps the 1 it always reported, so no existing build
     changes underneath. }

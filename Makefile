@@ -24115,6 +24115,13 @@ test-core: $(COMPILER)
 	grep -q "is a vector type" $(TESTTMP)/c_vecsize_use26.log
 	@if ./$(COMPILER) test/c_vector_size_declaration_refused.c $(TESTTMP)/c_vecsize_decl26 > $(TESTTMP)/c_vecsize_decl26.log 2>&1; then echo "c_vecsize_decl26: accepted"; exit 1; fi
 	grep -q "pxx has no vector types" $(TESTTMP)/c_vecsize_decl26.log
+	# __GNUC_STDC_INLINE__: without it both objects export gmp.h-style inlines.
+	# bug-c-gnuc-stdc-inline-is-not-defined
+	./$(COMPILER) --emit-obj test/c_gnuc_stdc_inline.c $(TESTTMP)/c_stdcinl26.a.o
+	./$(COMPILER) --emit-obj test/c_gnuc_stdc_inline_2.c $(TESTTMP)/c_stdcinl26.b.o
+	gcc -no-pie -o $(TESTTMP)/c_stdcinl26 $(TESTTMP)/c_stdcinl26.a.o $(TESTTMP)/c_stdcinl26.b.o
+	gcc -w -o $(TESTTMP)/c_stdcinl_gcc test/c_gnuc_stdc_inline.c test/c_gnuc_stdc_inline_2.c
+	tools/expect_same.sh c_stdcinl26 "$$($(TESTTMP)/c_stdcinl26)" "$$($(TESTTMP)/c_stdcinl_gcc)"
 	# A VARIADIC TAIL AFTER STACK-PASSED NAMED PARAMS: the 32-bit va_start seed
 	# capped the named bytes at the register area, so va_arg re-read the named
 	# words (arm32, riscv32); arm32 also skipped AAPCS's 8-byte pad. v445: arm32

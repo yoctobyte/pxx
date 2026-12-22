@@ -8,3 +8,9 @@ created: 2026-12-22
 glibc's headers use them when the compiler claims __GNUC__ >= 7 (stdlib.h
 strtof32: "stray token at top level: '_Float32'"). The C++ front end has them.
 The first four are float, double, double, long double.
+
+Notes 2026-12-22: map the names only when __GNUC__ >= 7 is claimed (below that
+glibc does `typedef float _Float32;` itself). _Float128 has no C type in pxx to
+map to: long double has the same size but another format and another calling
+convention, so it must not be used silently. Not urgent: tools/nodisx/gcc15
+compiles C without the __GNUC__ 15 predefines.
