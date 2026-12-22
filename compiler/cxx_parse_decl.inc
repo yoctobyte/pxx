@@ -75,6 +75,16 @@ function CpSameRedeclType(a, b: Integer): Boolean; forward;
 function CpSameRedeclArg(a, b: Integer): Boolean; forward;
 function CpSameRedeclParams(a, b: Integer): Boolean; forward;
 
+{ function type t without its noexcept: no two functions differ in that
+  alone. gcc's tsystem.h says `extern void *malloc (size_t);` after glibc's
+  `... __THROW`, and every call was ambiguous }
+function CpLessNoexcept(t: Integer): Integer;
+begin
+  Result := t;
+  if (t >= 0) and (CtTKind[t] = ctkFunc) and ((CtTFlags[t] and ctfNoexcept) <> 0) and (CtTN[t] = 0) then
+    Result := CtTyFunc(CtTSub[t], CtTList[t], CtTFlags[t] and not ctfNoexcept, CtTCv[t], CtTRefQ[t]);
+end;
+
 { parameter defaults of scope old carried to the same positions of scope
   nw, where nw gives none }
 procedure CpCarryDefaults(old, nw: Integer);
@@ -156,7 +166,7 @@ begin
       d := CtDShadow[d];
       Continue;
     end;
-    if (CtDKind[d] = kind) and ((kind <> cdkFunc) or CpSameRedeclType(CtDType[d], ty)) then Break;
+    if (CtDKind[d] = kind) and ((kind <> cdkFunc) or CpSameRedeclType(CpLessNoexcept(CtDType[d]), CpLessNoexcept(ty))) then Break;
     { a member function that is not a template cannot be overloaded on its
       return type alone: `typename vec<T, A, vl_embed>::pop_ret_type
       vec<T, A, vl_embed>::pop(void)` defines the class's
@@ -534,7 +544,7 @@ var i: Integer;
 begin
   Result := False;
   if (a < 0) or (b < 0) or (CtTKind[a] <> ctkFunc) or (CtTKind[b] <> ctkFunc) then Exit;
-  if (CtTFlags[a] <> CtTFlags[b]) or (CtTRefQ[a] <> CtTRefQ[b]) or (CtTCv[a] <> CtTCv[b]) then Exit;
+  if ((CtTFlags[a] or ctfNoexcept) <> (CtTFlags[b] or ctfNoexcept)) or (CtTRefQ[a] <> CtTRefQ[b]) or (CtTCv[a] <> CtTCv[b]) then Exit;
   if CtListLen(CtTList[a]) <> CtListLen(CtTList[b]) then Exit;
   for i := 0 to CtListLen(CtTList[a]) - 1 do
     if not CpSameRedeclType(CtListAt(CtTList[a], i), CtListAt(CtTList[b], i)) then Exit;
