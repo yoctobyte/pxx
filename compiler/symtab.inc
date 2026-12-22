@@ -15262,6 +15262,7 @@ begin
   if ProcCapacity = 0 then n := 128 else n := ProcCapacity;
   while n < need do n := n * 2;
   if n > MAX_PROCS then n := MAX_PROCS;
+  SetLength(Procs, n);
   SetLength(ProcBodyIRNodes, n);  SetLength(ProcBodyMakesCall, n);  SetLength(ProcBodyEarlyExit, n);
   SetLength(ProcBodyUnresolvedCall, n);
   SetLength(ProcBodyAddrTakenParam, n);  SetLength(ProcBodyCompiled, n);  SetLength(InlineCallSites, n);

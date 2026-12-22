@@ -5445,7 +5445,7 @@ var
   SymCapacity : Integer;   { allocated length of the dynamic Syms/Sym* parallel arrays (grown by EnsureSymCapacity) }
   FrameSize : Integer;
 
-  Procs     : array[0..MAX_PROCS-1] of TProc;
+  Procs     : array of TProc;   { grown by EnsureProcCapacity (about 3 KB an entry: a fixed MAX_PROCS table was 190 MB of BSS, over NetBSD's 256 MB default data limit). feature-a-procs-and-its-parallel-tables-grow-on-demand }
   { FindProc hash index (perf-compiler-hotspots-algorithmic): buckets keyed on
     the case-FOLDED name so exact and case-insensitive candidates share one
     chain. Chains are FIFO (= registration order), so every walker keeps the
