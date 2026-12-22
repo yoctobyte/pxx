@@ -789,3 +789,20 @@ Left for this ticket: Minix 3 hosted (i386: pxx's 351 MB BSS will meet the
 same wall harder), and the per-OS acceptance rows that are already in
 make test-openbsd / test-netbsd (not rerun today, per the owner's
 "less testing" week).
+
+### 2026-12-22, later: hosted on Minix 3.4 (i386) too
+
+`--os=minix --target=i386` pascal26 in the Minix VM:
+- Pascal and C hello-worlds compile there natively, and both run.
+- It **compiles itself**, and the result is BYTE-IDENTICAL to the same tree
+  cross-built on plexus (cmp). That tree was 7383afb558, the one in the
+  tarball. This needed the VM at 3 GB: with the old default of 1 GB the
+  self-compile died after 654 s. tools/vm/minix.sh now takes
+  PXX_MINIX_MEM (default 1024 unchanged). It took 2127 s real against 45 s
+  user, so most of the time went somewhere other than pxx's CPU, which is
+  not chased here.
+- Minix's / is 128 MB, so the tree has to go under /home (/tmp fills up).
+
+So the hosted milestone holds on all three libc-family OSes. Left: the
+per-OS acceptance rows on the current master. Those are the owner's later
+regression round.

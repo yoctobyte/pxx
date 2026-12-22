@@ -26,7 +26,7 @@ case "$1" in
     if [ -f "$VMDIR/vm.pid" ] && kill -0 "$(cat "$VMDIR/vm.pid")" 2>/dev/null; then
       echo "already running"; exit 0
     fi
-    qemu-system-i386 -m 1024 -display none -daemonize \
+    qemu-system-i386 -m ${PXX_MINIX_MEM:-1024} -display none -daemonize \
       -pidfile "$VMDIR/vm.pid" -serial file:"$VMDIR/console.log" \
       -monitor unix:"$VMDIR/monitor.sock",server,nowait \
       -drive file="$IMG",if=ide,format=qcow2 \
