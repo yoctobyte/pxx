@@ -23958,6 +23958,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) -Ilib/crtl/include test/c_a_deref_of_a_cast_to_pointer_to_array_decays.c $(TESTTMP)/c_dcastarr26
 	gcc -w -std=gnu99 -o $(TESTTMP)/c_dcastarr_gcc test/c_a_deref_of_a_cast_to_pointer_to_array_decays.c -lm
 	tools/expect_same.sh c_dcastarr26 "$$($(TESTTMP)/c_dcastarr26)" "$$($(TESTTMP)/c_dcastarr_gcc)"
+	# THE ADDRESS OF A VLA: &v was its hidden pointer slot
+	# (memset wrote over the frame). bug-c-the-address-of-a-vla-is-its-hidden-pointer-slot
+	./$(COMPILER) -Ilib/crtl/include test/c_the_address_of_a_vla_is_its_storage.c $(TESTTMP)/c_vlaaddr26
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_vlaaddr_gcc test/c_the_address_of_a_vla_is_its_storage.c -lm
+	tools/expect_same.sh c_vlaaddr26 "$$($(TESTTMP)/c_vlaaddr26)" "$$($(TESTTMP)/c_vlaaddr_gcc)"
 	# A VARIADIC TAIL AFTER STACK-PASSED NAMED PARAMS: the 32-bit va_start seed
 	# capped the named bytes at the register area, so va_arg re-read the named
 	# words (arm32, riscv32); arm32 also skipped AAPCS's 8-byte pad. v445: arm32

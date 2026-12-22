@@ -7844,6 +7844,16 @@ begin
         Result := operand;
         Exit;
       end;
+      { `&v` of a VARIABLE-LENGTH ARRAY: v is lowered to a hidden pointer to
+        its alloca'd storage, so its address is that pointer's VALUE. It took
+        the pointer slot's address, and `memset (&v, 0, sizeof v)` wrote over
+        the frame. bug-c-the-address-of-a-vla-is-its-hidden-pointer-slot }
+      if (ASTKind[operand] = AN_IDENT) and (ASTIVal[operand] >= 0) and
+         (FindSym('$vlasz$' + Syms[ASTIVal[operand]].Name) >= 0) then
+      begin
+        Result := operand;
+        Exit;
+      end;
       { `&arr[i]` on a MULTI-DIM array: `arr[i]` already decayed to the row
         ADDRESS (a pointer-valued AN_BINOP, base + i*rowStride — see the
         single-subscript row decay / partial-index branches). `&` and the
