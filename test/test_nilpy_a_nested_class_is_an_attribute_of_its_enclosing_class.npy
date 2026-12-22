@@ -1,0 +1,63 @@
+class Outer:
+    class Bare:
+        V = 5
+        def __init__(self, n=1):
+            self.n = n
+        def r(self):
+            return self.n + self.V
+    def m(self):
+        return self.Bare(3).r()
+    def k(self):
+        return Outer.Bare(4).r()
+print(Outer.Bare.V)
+print(Outer.Bare(2).r())
+print(Outer().m(), Outer().k())
+o = Outer()
+print(o.Bare(7).r())
+print(isinstance(Outer.Bare(), Outer.Bare))
+b = Outer.Bare
+print(b(9).r(), b.__name__)
+class P1:
+    class Meta:
+        name = "p"
+    def nm(self):
+        return self.Meta.name
+class Q:
+    class Meta:
+        name = "q"
+    def nm(self):
+        return self.Meta.name
+print(P1().nm(), Q().nm(), P1.Meta.name, Q.Meta.name)
+class Outr:
+    class Kind:
+        A = 1
+        B = 2
+    class Sub(Kind):
+        C = 3
+    class Mid:
+        class Deep:
+            z = 9
+            def who(self):
+                return type(self).__name__
+        def d(self):
+            return self.Deep().z
+    default = Kind.B
+    def f(self, k=Kind.A):
+        return k
+    class Err(Exception):
+        pass
+    def boom(self):
+        raise self.Err("x")
+print(Outr().f(), Outr.default, Outr.Sub.C, Outr.Sub.A)
+print(Outr.Mid.Deep.z, Outr.Mid().d(), Outr.Mid.Deep().who())
+try:
+    Outr().boom()
+except Outr.Err as e:
+    print("caught", e, type(e).__name__)
+print(repr(Outr.Mid.Deep).replace("__main__.", ""), Outr.Mid.Deep.__name__, Outr.Mid.Deep.__qualname__)
+class D(Outr):
+    class Kind(Outr.Kind):
+        A = 10
+    def g(self):
+        return self.Kind.A, self.Kind.B
+print(D().g(), D.Kind.A, D().f())

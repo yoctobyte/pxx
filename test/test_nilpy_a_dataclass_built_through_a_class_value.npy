@@ -1,0 +1,27 @@
+from dataclasses import dataclass
+@dataclass
+class Cfg:
+    a: int
+    b: str = "z"
+k = Cfg
+print(k(2, "q").b)
+ks = [Cfg]
+print(ks[0](3, "r").b)
+class V:
+    def __init__(self, n):
+        self.n = n
+@dataclass
+class Big:
+    a: int
+    v: V
+    f: float = 2.5
+    ok: bool = True
+class U(Cfg):
+    pass
+def go(mk):
+    b = mk(1, V(7), 2.5, True)
+    return b.v.n + b.a, b.f, b.ok
+print(go(Big), Big(1, V(2), 3.5, False).f)
+b = Big(10**3, V(4))
+print(b.a + 1, b.v.n, b == Big(1000, b.v), Cfg(1), U(4, "w").b)
+print(Cfg.__name__, Cfg.__qualname__, k.__name__, type(k(1, 'x')).__name__)

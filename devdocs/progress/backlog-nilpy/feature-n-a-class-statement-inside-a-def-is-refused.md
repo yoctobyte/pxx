@@ -46,3 +46,14 @@ attribute-of-its-enclosing-class).
 - Until then, at least the message should name the construct ("a class
   statement inside a def is not supported; move it to module level") rather
   than "expected expression".
+
+## 2026-12-22: classes that capture nothing work
+
+The same token pass moves a def-local class to module level under a hidden
+name (repr and `__qualname__` still say `make.<locals>.P`) when nothing can
+tell. STILL REFUSED, by name: a body that reads a local or parameter of the
+enclosing def, a class-level value that is not an immutable literal, a store to
+a class attribute through the class, a name bound twice in the def, a
+conditional pair (`if a: class P .. else: class P ..`). Visible difference: two
+calls of the def give the same class object.
+Test: test_nilpy_a_class_inside_a_def. The capture case is what stays open.

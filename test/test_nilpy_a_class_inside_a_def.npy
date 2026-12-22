@@ -1,0 +1,63 @@
+def f():
+    class A:
+        def r(self):
+            return 1
+    return A().r()
+def g():
+    class A:
+        def r(self):
+            return 2
+    return A().r()
+print(f(), g())
+def make():
+    class P:
+        "doc"
+        tag = "t"
+        n: int = 3
+        def __init__(self, v):
+            self.v = v
+        def twin(self):
+            return P(self.v + 1)
+    return P(3)
+p = make()
+print(p.v, p.tag, p.n, p.twin().v, type(p).__name__)
+def test_raises():
+    class E(Exception):
+        pass
+    try:
+        raise E("boom")
+    except E as e:
+        return str(e)
+print(test_raises())
+class T:
+    def run(self, x):
+        class Stub:
+            def __init__(self, x):
+                self.x = x
+            def get(self):
+                return self.x * 2
+        s = Stub(x)
+        f = lambda q: Stub(q).get()
+        return s.get(), f(5), isinstance(s, Stub)
+print(T().run(4))
+def outer():
+    def inner():
+        class Q:
+            def hi(self):
+                return "hi"
+        return Q()
+    return inner().hi()
+print(outer())
+def two(flag):
+    if flag:
+        class B:
+            def r(self):
+                return "B"
+        return B().r()
+    return "no"
+print(two(True), two(False))
+def ret():
+    class Z:
+        k = 4
+    return Z
+print(ret()().k, ret().k, ret().__name__, ret().__qualname__)

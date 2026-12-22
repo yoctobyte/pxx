@@ -1,0 +1,41 @@
+class ErrX(Exception):
+    pass
+k = [ErrX][0]
+def f():
+    raise k("x" + str(1))
+try:
+    f()
+except ErrX as e:
+    print("caught", e, type(e).__name__)
+e2 = k("mm" + str(2))
+print(str(e2))
+def fy(i):
+    raise k("x" + str(i))
+def rss():
+    for l in open("/proc/self/status"):
+        if l.startswith("VmRSS"):
+            return int(l.split()[1])
+    return 0
+def loop(n):
+    c = 0
+    for i in range(n):
+        try:
+            fy(i)
+        except ErrX as e:
+            c += len(str(e))
+    return c
+def loop2(n, xs):
+    c = 0
+    for i in range(n):
+        try:
+            raise xs[0]
+        except ErrX as e:
+            c += len(str(e))
+    return c
+loop(1000)
+xs = [k("keep")]
+a = rss()
+loop(200000)
+loop2(5, xs)
+b = rss()
+print(b - a < 3000, str(xs[0]))

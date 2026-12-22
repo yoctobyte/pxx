@@ -2489,6 +2489,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_elemwiden26 | diff -u test/test_nilpy_an_element_store_widens_the_field.expected -
 	./$(COMPILER) test/test_nilpy_an_attribute_error_names_the_python_type.npy $(TESTTMP)/test_nilpy_aetype26
 	$(TESTTMP)/test_nilpy_aetype26 | diff -u test/test_nilpy_an_attribute_error_names_the_python_type.expected -
+	./$(COMPILER) test/test_nilpy_a_nested_class_is_an_attribute_of_its_enclosing_class.npy $(TESTTMP)/test_nilpy_nestcls26
+	$(TESTTMP)/test_nilpy_nestcls26 | diff -u test/test_nilpy_a_nested_class_is_an_attribute_of_its_enclosing_class.expected -
+	./$(COMPILER) test/test_nilpy_a_nested_class_with_state_a_base_and_a_dataclass.npy $(TESTTMP)/test_nilpy_nestclsb26
+	$(TESTTMP)/test_nilpy_nestclsb26 | diff -u test/test_nilpy_a_nested_class_with_state_a_base_and_a_dataclass.expected -
+	./$(COMPILER) test/test_nilpy_a_class_inside_a_def.npy $(TESTTMP)/test_nilpy_defcls26
+	$(TESTTMP)/test_nilpy_defcls26 | diff -u test/test_nilpy_a_class_inside_a_def.expected -
+	./$(COMPILER) test/test_nilpy_a_dataclass_built_through_a_class_value.npy $(TESTTMP)/test_nilpy_dcvalue26
+	$(TESTTMP)/test_nilpy_dcvalue26 | diff -u test/test_nilpy_a_dataclass_built_through_a_class_value.expected -
+	./$(COMPILER) test/test_nilpy_a_raised_class_value_instance_outlives_the_unwind.npy $(TESTTMP)/test_nilpy_raiseval26
+	$(TESTTMP)/test_nilpy_raiseval26 | diff -u test/test_nilpy_a_raised_class_value_instance_outlives_the_unwind.expected -
 	./$(COMPILER) test/test_nilpy_name_of_a_builtin_type_held_as_a_value.npy $(TESTTMP)/test_nilpy_btypename26
 	$(TESTTMP)/test_nilpy_btypename26 | diff -u test/test_nilpy_name_of_a_builtin_type_held_as_a_value.expected -
 	# argparse: one process per case, since an argparse error or --help EXITS

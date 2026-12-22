@@ -1,0 +1,64 @@
+class P:
+    class Node:
+        def __init__(self, v):
+            self.v = v
+            self.next = None
+    def __init__(self):
+        self.head = None
+    def push(self, v):
+        n = self.Node(v)
+        n.next = self.head
+        self.head = n
+class R(P):
+    pass
+p = R()
+p.push(1); p.push(2)
+print(p.head.v, p.head.next.v)
+print(type(p.head).__name__)
+class S(P.Node):
+    pass
+print(S(4).v)
+def f(n: P.Node) -> int:
+    return n.v
+print(f(P.Node(8)))
+from dataclasses import dataclass
+def f():
+    class A:
+        def r(self):
+            return 1
+    class B(A):
+        def s(self):
+            return self.r() + 1
+    @dataclass
+    class C:
+        x: int
+        y: int = 2
+    return A().r(), B().s(), C(1), C(1) == C(1)
+print(f()[:2], f()[3], f()[2].y)
+class W:
+    @dataclass
+    class Cfg:
+        a: int
+        b: str = "z"
+    def __init__(self):
+        self.c = W.Cfg(1)
+        self.d = self.Cfg(2, "q")
+w = W()
+print(w.c.a, w.c.b, w.d.a, w.d.b, w.c)
+class Prot:
+    class _Impl:
+        inst = None
+        @staticmethod
+        def make(n):
+            return n + 1
+        @classmethod
+        def who(cls):
+            return cls.__name__
+        @property
+        def p(self):
+            return 7
+    def use(self):
+        return self._Impl.make(3), self._Impl.who(), self._Impl().p, Prot._Impl.make(4)
+print(Prot().use())
+Prot._Impl.inst = 5
+print(Prot._Impl.inst)

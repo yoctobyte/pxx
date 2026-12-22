@@ -2589,7 +2589,7 @@ end;
   drift apart. bug-n-pyexception-leaks-through-name-and-repr }
 function MapNilPyClassRefOpName(const nm: AnsiString): AnsiString;
 begin
-  if isNilPy and CaseEqual(nm, '__name__') then
+  if isNilPy and (CaseEqual(nm, '__name__') or CaseEqual(nm, '__qualname__')) then
     MapNilPyClassRefOpName := 'ClassName'
   else
     MapNilPyClassRefOpName := nm;
@@ -2716,6 +2716,18 @@ begin
   end;
 
   Result := callNode;
+  { a nested NilPy class is registered under its __qualname__; its __name__ is
+    what follows the last dot }
+  if isNilPy and CaseEqual(opRaw, '__name__') and (FindProc('PyQualTail') >= 0) then
+  begin
+    Result := AllocNode(AN_CALL);
+    ASTIVal[Result] := FindProc('PyQualTail');
+    ASTTk[Result] := Ord(tyAnsiString);
+    ASTLeft[Result] := AllocNode(AN_ARG);
+    ASTLeft[ASTLeft[Result]] := callNode;
+    ASTRight[ASTLeft[Result]] := -1;
+    ASTRight[Result] := -1;
+  end;
 end;
 
 { True for the names GenMakeClassRefOp handles. }

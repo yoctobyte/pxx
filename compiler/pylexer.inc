@@ -1487,6 +1487,427 @@ begin
     end;
 end;
 
+{ ---- nested and function-local classes -----------------------------------
+  The class namespace is flat, so a class statement inside another class body
+  was registered under its bare name (`Outer.Inner` was refused, and two
+  classes with a `Meta` each shared one), and one inside a def was refused.
+
+  Both are lowered here, on the tokens, before anything records a position:
+
+    class Outer:                      class Outer.Inner:
+        class Inner:           =>         ...
+            ...                       class Outer:
+        kind = Inner                      Inner = Outer.Inner
+                                          kind = Outer.Inner
+
+  where `Outer.Inner` is ONE identifier token -- CPython's __qualname__, so
+  repr is right for free and __name__ is what follows the last dot. The class
+  attribute carries `self.Inner(..)`, `obj.Inner` and an override in a
+  subclass; the three tokens `Outer . Inner` elsewhere in the module become the
+  one token, so the positions that need a class by name (a base, an annotation,
+  an except clause) have one. That is skipped when the module stores to
+  `Outer.Inner`.
+
+  A class inside a def moves in front of the outermost enclosing statement,
+  under a hidden name every use in that def is renamed to -- when nothing can
+  tell: its body reads no local of an enclosing def, its class-level values
+  are immutable literals and nothing stores to them through the class.
+  Otherwise the statement stays where it is and the parser refuses it. What
+  differs from CPython: two calls of the def give the same class object.
+  bug-n-a-nested-class-is-hoisted-to-module-scope-and-is-not-an-attribute-of-its-enclosing-class
+  feature-n-a-class-statement-inside-a-def-is-refused }
+
+const PY_LOCAL_CLS = '__pxxloc_';   { `make__pxxloc_P` is `make.<locals>.P` }
+
+function PyNcIs(k: Integer; const nm: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if (Tokens[k].Kind <> tkIdent) or (Tokens[k].SLen <> Length(nm)) then Exit;
+  for i := 1 to Length(nm) do
+    if TokChars[Tokens[k].SOffset + i - 1] <> nm[i] then Exit;
+  Result := True;
+end;
+
+procedure PyNcSetName(k: Integer; const nm: AnsiString);
+var i: Integer;
+begin
+  if TokCharLen + Length(nm) >= TOKCHAR_CAP then Error('token char buffer overflow');
+  Tokens[k].Kind := tkIdent;
+  Tokens[k].SOffset := TokCharLen;
+  Tokens[k].SLen := Length(nm);
+  for i := 1 to Length(nm) do
+  begin
+    TokChars[TokCharLen] := nm[i];
+    Inc(TokCharLen);
+  end;
+end;
+
+function PyNcLineStart(k, lo: Integer): Boolean;
+begin
+  Result := (k = lo) or (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent]);
+end;
+
+{ The token after the suite of the class or def statement at k; -1 if it has
+  no indented suite. }
+function PyNcEnd(k: Integer): Integer;
+var br, d: Integer;
+begin
+  Result := -1;
+  br := 0;
+  while (k < TokCount) and not ((br = 0) and (Tokens[k].Kind = tkColon)) do
+  begin
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+    else if Tokens[k].Kind in [tkIndent, tkEOF] then Exit;
+    Inc(k);
+  end;
+  if (k + 2 >= TokCount) or (Tokens[k + 1].Kind <> tkNewline) or
+     (Tokens[k + 2].Kind <> tkIndent) then Exit;
+  k := k + 3;
+  d := 1;
+  while (k < TokCount) and (d > 0) do
+  begin
+    if Tokens[k].Kind = tkIndent then Inc(d)
+    else if Tokens[k].Kind = tkDedent then Dec(d);
+    Inc(k);
+  end;
+  if d = 0 then Result := k;
+end;
+
+{ Do the statements in [a, b), outside [xa, xb), bind the name? Parameters,
+  assignment and loop targets, `as`, def, class and import names. May say yes
+  for a name that is only read, never no for one that is bound. }
+function PyNcBinds(a, b, xa, xb: Integer; const nm: AnsiString): Boolean;
+var k, j, e, br: Integer; hdr: Boolean;
+begin
+  Result := True;
+  k := a;
+  while k < b do
+  begin
+    if (k >= xa) and (k < xb) then begin k := xb; Continue; end;
+    { one logical line }
+    e := k;
+    hdr := False;
+    while (e < b) and not ((e >= xa) and (e < xb)) and
+          not (Tokens[e].Kind in [tkNewline, tkIndent, tkDedent]) do
+    begin
+      if Tokens[e].Kind = tkFunction then hdr := True;
+      Inc(e);
+    end;
+    br := 0;
+    for j := k to e - 1 do
+    begin
+      if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+      else if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+      else if PyNcIs(j, nm) and ((j = a) or (Tokens[j - 1].Kind <> tkDot)) then
+      begin
+        if hdr and (br <= 1) and (j > k) and
+           (Tokens[j - 1].Kind in [tkFunction, tkLParen, tkComma, tkStar]) then Exit;
+        if (j > k) and (Tokens[j - 1].Kind in [tkClass, tkFor]) then Exit;
+        if (j > k) and PyNcIs(j - 1, 'as') then Exit;
+        if (br = 0) and (j + 1 < TokCount) and
+           ((Tokens[j + 1].Kind = tkAssign) or (Tokens[j + 1].Kind in
+            [tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq, tkModEq, tkTrueDivEq, tkAmpEq,
+             tkPipeEq, tkXorEq, tkShlEq, tkShrEq, tkPowEq])) then Exit;
+      end;
+    end;
+    { targets left of a depth-0 `=`, of a `for .. in`, and import names }
+    br := 0;
+    for j := e - 1 downto k do
+      if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(br)
+      else if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Dec(br)
+      else if (Tokens[j].Kind = tkAssign) and (br = 0) and not hdr then
+      begin
+        for br := k to j - 1 do
+          if PyNcIs(br, nm) and ((br = k) or (Tokens[br - 1].Kind <> tkDot)) then Exit;
+        Break;
+      end;
+    hdr := False;
+    for j := k to e - 1 do
+    begin
+      if (Tokens[j].Kind = tkFor) or (Tokens[j].Kind = tkUses) or
+         ((j = k) and (PyNcIs(j, 'from') or PyNcIs(j, 'global') or PyNcIs(j, 'nonlocal'))) then hdr := True
+      else if Tokens[j].Kind = tkIn then hdr := False
+      else if hdr and PyNcIs(j, nm) then Exit
+      { a walrus: `(n := v)` }
+      else if PyNcIs(j, nm) and (j + 2 < e) and (Tokens[j + 1].Kind = tkColon) and
+              (Tokens[j + 2].Kind = tkAssign) then Exit;
+    end;
+    k := e + 1;
+  end;
+  Result := False;
+end;
+
+{ May the class statement at c (its block is [s, e)) leave the def whose
+  statement is [da, db)? [oa, ob) is the outermost enclosing statement. }
+function PyNcLocalMayMove(c, s, e, da, db, oa: Integer; const nm: AnsiString): Boolean;
+var k, j, depth, mA, mB, ob: Integer; w: AnsiString; first: TTokenKind;
+begin
+  Result := False;
+  if PyNcBinds(da, db, s, e, nm) then Exit;     { the name is rebound }
+  { a store to a class attribute through the class would outlive the call }
+  for k := da to db - 1 do
+    if (Tokens[k].Kind = tkDot) and (PyNcIs(k - 1, nm) or PyNcIs(k - 1, 'cls') or
+        PyNcIs(k - 1, '__class__')) and
+       (Tokens[k + 1].Kind = tkIdent) and
+       (Tokens[k + 2].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq,
+        tkModEq, tkTrueDivEq, tkAmpEq, tkPipeEq, tkXorEq, tkShlEq, tkShrEq, tkPowEq]) then Exit;
+  ob := PyNcEnd(oa);
+  if ob < e then ob := db;
+  depth := 0;
+  mA := -1; mB := -1;
+  k := s;
+  while k < e do
+  begin
+    if Tokens[k].Kind = tkIndent then Inc(depth)
+    else if Tokens[k].Kind = tkDedent then Dec(depth)
+    else
+    begin
+      if (k >= mB) and (depth = 1) and PyNcLineStart(k, s) then
+      begin
+        first := Tokens[k].Kind;
+        if first = tkFunction then
+        begin
+          mA := k;
+          mB := PyNcEnd(k);
+          if mB < 0 then Exit;
+        end
+        else if (first = tkIdent) and PyNcIs(k, 'async') then Exit
+        else if first = tkIdent then
+        begin
+          { `x = <literal>`, `x: T`, `x: T = <literal>`, `pass` }
+          j := k;
+          while (j < e) and not (Tokens[j].Kind in [tkNewline, tkAssign]) do Inc(j);
+          if Tokens[j].Kind = tkAssign then
+          begin
+            Inc(j);
+            if Tokens[j].Kind = tkMinus then Inc(j);
+            if not (Tokens[j].Kind in [tkInteger, tkFloat, tkString, tkTrue, tkFalse, tkNil]) or
+               (Tokens[j + 1].Kind <> tkNewline) then Exit;
+          end;
+        end
+        else if not (first in [tkString, tkAt, tkNewline]) then Exit;
+      end;
+      { a name read from an enclosing def }
+      if (Tokens[k].Kind = tkIdent) and (k <> c + 1) and not PyNcIs(k, nm) and
+         (Tokens[k - 1].Kind <> tkDot) and
+         not ((k < mB) and (Tokens[k - 1].Kind = tkFunction)) then
+      begin
+        w := PyLexTokText(k);
+        if not ((k < mB) and not PyNcIs(mA + 1, w) and PyNcBinds(mA, mB, -1, -1, w)) then
+          if PyNcBinds(oa, ob, s, e, w) then
+          begin
+            { bound inside the outermost statement: by a def on the way in
+              (a capture), or only by the enclosing CLASS body (not visible) }
+            if PyNcBinds(da, db, s, e, w) or (Tokens[oa].Kind = tkFunction) then Exit;
+          end;
+      end;
+    end;
+    Inc(k);
+  end;
+  Result := True;
+end;
+
+{ Move [s, e) to before `at` (at <= s). }
+procedure PyNcMove(at, s, e: Integer);
+var tmp: array of TRawToken; n, i: Integer;
+begin
+  n := e - s;
+  if (n <= 0) or (at >= s) then Exit;
+  SetLength(tmp, n);
+  for i := 0 to n - 1 do tmp[i] := Tokens[s + i];
+  for i := s - 1 downto at do Tokens[i + n] := Tokens[i];
+  for i := 0 to n - 1 do Tokens[at + i] := tmp[i];
+end;
+
+procedure PyNestedClassHoist(lo: Integer);
+const NC_DEPTH = 64; NC_MAX = 512; NC_SKIP = -77;
+var k, i, j, d, best, bStart, bEnd, at, eEnd, encl, dTok, oTok, n, br, defD: Integer;
+    sk: array[0..NC_DEPTH] of Integer;          { suite kind: 0 other 1 class 2 def }
+    sTok, sSt: array[0..NC_DEPTH] of Integer;   { its keyword, its first token }
+    pend, decSt, pTok, pSt, bestTop: Integer;
+    bk, bt, bs: array[0..NC_DEPTH] of Integer;
+    leaf, full, q: AnsiString;
+    pPar, pLeaf, pFull: array[0..NC_MAX - 1] of AnsiString;
+    isA, inHdr: Boolean;
+    ins: array[0..3] of TRawToken;
+begin
+  n := 0;
+  repeat
+    { the first nested class statement that contains no other: siblings keep
+      their order, so a base still precedes the class that names it }
+    best := -1; bestTop := 0; bStart := 0;
+    d := 0; sk[0] := 0; sTok[0] := -1; sSt[0] := -1;
+    pend := 0; decSt := -1; pTok := -1; pSt := -1;
+    for k := lo to TokCount - 1 do
+    begin
+      if Tokens[k].Kind = tkIndent then
+      begin
+        Inc(d);
+        if d > NC_DEPTH then Exit;
+        sk[d] := pend; sTok[d] := pTok; sSt[d] := pSt;
+        pend := 0;
+      end
+      else if Tokens[k].Kind = tkDedent then
+      begin
+        if d > 0 then Dec(d);
+        pend := 0;
+      end
+      else if (Tokens[k].Kind <> tkNewline) and PyNcLineStart(k, lo) then
+      begin
+        i := k;
+        if PyNcIs(k, 'async') and (k + 1 < TokCount) then i := k + 1;
+        if Tokens[k].Kind = tkAt then
+        begin
+          if decSt < 0 then decSt := k;
+          pend := 0;
+        end
+        else
+        begin
+          pend := 0; pTok := i; pSt := k;
+          if decSt >= 0 then pSt := decSt;
+          decSt := -1;
+          if Tokens[i].Kind = tkFunction then pend := 2
+          else if Tokens[i].Kind = tkClass then
+          begin
+            pend := 1;
+            isA := False;
+            for j := 1 to d do if sk[j] = 2 then isA := True;
+            if (d > 0) and ((sk[d] = 1) or isA) and (Tokens[i].IVal <> NC_SKIP) and
+               (Tokens[i + 1].Kind = tkIdent) then
+            begin
+              if (best >= 0) and (i >= bEnd) then Break;
+              bEnd := PyNcEnd(i);
+              best := i; bStart := pSt; bestTop := d;
+              for j := 0 to d do begin bk[j] := sk[j]; bt[j] := sTok[j]; bs[j] := sSt[j]; end;
+            end;
+          end;
+        end;
+      end;
+    end;
+    if best < 0 then Break;
+    bEnd := PyNcEnd(best);
+    if bEnd < 0 then begin Tokens[best].IVal := NC_SKIP; Continue; end;
+    leaf := PyLexTokText(best + 1);
+    if bk[bestTop] = 1 then
+    begin
+      { in a class body }
+      full := leaf;
+      encl := bt[bestTop];
+      at := bs[bestTop];
+      if Pos('.', leaf) = 0 then
+      begin
+        q := '';
+        j := bestTop;
+        while (j > 0) and (bk[j] = 1) do
+        begin
+          if q = '' then q := PyLexTokText(bt[j] + 1)
+          else q := PyLexTokText(bt[j] + 1) + '.' + q;
+          Dec(j);
+        end;
+        full := q + '.' + leaf;
+        PyNcSetName(best + 1, full);
+        { bare uses in the rest of the enclosing body, outside its defs' bodies }
+        eEnd := PyNcEnd(encl);
+        br := 0; defD := 0; inHdr := False;
+        for k := bEnd to eEnd - 1 do
+        begin
+          if PyNcLineStart(k, lo) and (defD = 0) then
+            inHdr := (Tokens[k].Kind = tkFunction) or PyNcIs(k, 'async');
+          case Tokens[k].Kind of
+            tkIndent: if inHdr or (defD > 0) then Inc(defD);
+            tkDedent: if defD > 0 then begin Dec(defD); if defD = 0 then inHdr := False; end;
+            tkLParen, tkLBrack, tkBegin: Inc(br);
+            tkRParen, tkRBrack, tkEnd: Dec(br);
+          end;
+          if (defD = 0) and PyNcIs(k, leaf) and
+             not (Tokens[k - 1].Kind in [tkDot, tkFunction, tkClass]) and
+             (Tokens[k + 1].Kind <> tkAssign) and
+             not (inHdr and (br = 1) and (Tokens[k - 1].Kind in [tkLParen, tkComma, tkStar])) then
+            PyNcSetName(k, full);
+        end;
+        if n < NC_MAX then
+        begin
+          pPar[n] := q; pLeaf[n] := leaf; pFull[n] := full;
+          Inc(n);
+        end;
+        { `leaf = full NEWLINE` stays behind }
+        ins[0] := Tokens[best]; ins[0].Kind := tkIdent; ins[0].IVal := 0;
+        ins[1] := ins[0]; ins[1].Kind := tkAssign; ins[1].SOffset := 0; ins[1].SLen := 0;
+        ins[2] := ins[0];
+        ins[3] := ins[1]; ins[3].Kind := tkNewline;
+        InsertTokens(bEnd, ins, 4);
+        PyNcSetName(bEnd, leaf);
+        PyNcSetName(bEnd + 2, full);
+      end;
+      PyNcMove(at, bStart, bEnd);
+    end
+    else
+    begin
+      { in a def, possibly inside an `if` / `with` there }
+      dTok := -1; oTok := -1; at := -1; q := '';
+      for j := 1 to bestTop do
+        if bk[j] <> 0 then
+        begin
+          if oTok < 0 then begin oTok := bt[j]; at := bs[j]; end;
+          if bk[j] = 2 then dTok := bt[j];
+          if (q <> '') and (Copy(q, Length(q) - Length(PY_LOCAL_CLS) + 1, Length(PY_LOCAL_CLS)) <> PY_LOCAL_CLS) then q := q + '.';
+          q := q + PyLexTokText(bt[j] + 1);
+          if bk[j] = 2 then q := q + PY_LOCAL_CLS;
+        end;
+      eEnd := PyNcEnd(dTok);
+      if (eEnd < 0) or (Pos('.', q) > 0) and (Pos('.', leaf) > 0) or
+         not PyNcLocalMayMove(best, bStart, bEnd, dTok, eEnd, oTok, leaf) then
+      begin
+        Tokens[best].IVal := NC_SKIP;
+        Continue;
+      end;
+      { an identifier: a lambda's text is lexed again }
+      full := '';
+      for j := 1 to Length(q) do
+        if q[j] = '.' then full := full + '__pxxdot_' else AppendChar(full, q[j]);
+      full := full + leaf;
+      br := 0;
+      for k := dTok to eEnd - 1 do
+      begin
+        if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+        else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br);
+        if PyNcIs(k, leaf) and (Tokens[k - 1].Kind <> tkDot) and
+           not ((br > 0) and (Tokens[k + 1].Kind = tkAssign)) then
+          PyNcSetName(k, full);
+      end;
+      { a suite needs a statement: `pass NEWLINE` stays behind }
+      ins[0] := Tokens[best]; ins[0].Kind := tkIdent; ins[0].IVal := 0;
+      ins[1] := ins[0]; ins[1].Kind := tkNewline; ins[1].SOffset := 0; ins[1].SLen := 0;
+      InsertTokens(bEnd, ins, 2);
+      PyNcSetName(bEnd, 'pass');
+      PyNcMove(at, bStart, bEnd);
+    end;
+  until False;
+  { `Outer . Inner` -> one token, parents first: a parent was recorded after
+    its children }
+  for i := n - 1 downto 0 do
+  begin
+    isA := True;
+    for k := lo to TokCount - 4 do
+      if PyNcIs(k, pPar[i]) and (Tokens[k + 1].Kind = tkDot) and PyNcIs(k + 2, pLeaf[i]) and
+         (Tokens[k + 3].Kind = tkAssign) then isA := False;
+    if not isA then Continue;
+    k := lo;
+    while k < TokCount - 3 do
+    begin
+      if PyNcIs(k, pPar[i]) and (Tokens[k + 1].Kind = tkDot) and PyNcIs(k + 2, pLeaf[i]) and
+         ((k = lo) or (Tokens[k - 1].Kind <> tkDot)) then
+      begin
+        PyNcSetName(k, pFull[i]);
+        RemoveTokens(k + 1, 2);
+      end;
+      Inc(k);
+    end;
+  end;
+end;
+
 procedure PyLexAll(SupportLineNumbers: Boolean);
 var
   P: Integer;
@@ -2291,6 +2712,7 @@ begin
   end;
 
   PyEmitToken(tkEOF, 0, SrcLine, '');
+  PyNestedClassHoist(streamBase);
   PyClassBodySemicolons(streamBase, TokCount);
   PyClassReceiverSelf(streamBase, TokCount);
   PyCondDefRebind(streamBase, TokCount);

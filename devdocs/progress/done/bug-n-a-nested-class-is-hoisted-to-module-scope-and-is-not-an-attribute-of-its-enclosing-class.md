@@ -15,7 +15,7 @@ track: N
 type: bug
 prio: 45
 owner: unassigned
-status: open
+status: done
 ---
 
 ## The measurement
@@ -83,3 +83,17 @@ correctly and answers 7. The three globals ARE an implicit return channel from
 `PyParseClass` to its caller and the recursion does overwrite them -- so the
 mechanism is real and the observable is not. Anyone who rediscovers the globals
 should measure before filing; that is the whole reason this section exists.
+
+## Fixed 2026-12-22
+
+PyNestedClassHoist (pylexer.inc) rewrites the tokens before anything records a
+position: the inner class moves in front of its enclosing one, named by its
+`__qualname__` as ONE identifier (`Outer.Inner`), and `Inner = Outer.Inner`
+stays in the body. `self.Inner(..)`, an override in a subclass, bases,
+annotations and except clauses all resolve; two classes with a `Meta` each keep
+their own; `Bare` alone at module scope is no longer defined, as in CPython.
+Tests: test_nilpy_a_nested_class_is_an_attribute_of_its_enclosing_class,
+test_nilpy_a_nested_class_with_state_a_base_and_a_dataclass.
+
+## Log
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

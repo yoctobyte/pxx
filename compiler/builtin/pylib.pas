@@ -3373,6 +3373,7 @@ function pystr_del_slice(const s: AnsiString; lo, hi: Integer): Variant;
 { `type(x).__name__` for any value — see the body for why the frontend cannot
   answer this from RTTI alone (tuple and list share one class). }
 function pytype_name_v(const v: Variant): AnsiString;
+function PyQualTail(const s: AnsiString): AnsiString;
 { the same name for a bare instance: 'list', not 'TPyList' }
 function PyObjTypeName(obj: Pointer): AnsiString;
 { hasattr's answer for a list/tuple/set/frozenset, which are all TPyList: see
@@ -6155,6 +6156,17 @@ begin
       ''' has a type this read cannot box');
 end;
 
+function PyQualTail(const s: AnsiString): AnsiString;
+{ __name__ from the __qualname__ a nested class is registered under
+  (PyNestedClassHoist): what follows the last dot. }
+var i: Integer;
+begin
+  Result := s;
+  i := Length(s);
+  while (i > 0) and (s[i] <> '.') do Dec(i);
+  if i > 0 then Result := Copy(s, i + 1, Length(s) - i);
+end;
+
 function PyClsRefName(const v: Variant): AnsiString;
 { The class's own name out of the blob a VT_CLASSREF points at — for the
   AttributeError message, which names the TYPE and not an instance. PyClassRefStr
@@ -6163,7 +6175,7 @@ function PyClsRefName(const v: Variant): AnsiString;
 var cls: PClassRTTI;
 begin
   cls := PClassRTTI(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
-  if cls = nil then Result := 'type' else Result := cls^.NamePtr^;
+  if cls = nil then Result := 'type' else Result := PyQualTail(cls^.NamePtr^);
 end;
 
 function PyClsAttrRefSet(const v: Variant; const name: AnsiString;
@@ -6304,6 +6316,11 @@ begin
       lets a class that declares `__name__ = 'x'` shadow the real one.
       bug-n-pyexception-leaks-through-name-and-repr }
     if name = '__name__' then begin Result := PyClsRefName(v); Exit; end;
+    if (name = '__qualname__') and (pyvarobj(v) <> nil) then
+    begin
+      Result := PClassRTTI(pyvarobj(v))^.NamePtr^;
+      Exit;
+    end;
     raise AttributeError.Create('type object ''' + PyClsRefName(v)
       + ''' has no attribute ''' + name + '''');
   end;
@@ -6619,7 +6636,7 @@ begin
       above do. Written as `o.ClassName` on an already-TObject local it compiled
       into a DYNAMIC ATTRIBUTE fetch instead of the RTTI call, and a user class
       then died with "'Dog' object has no attribute 'ClassName'". }
-    Result := TObject(obj).ClassName;
+    Result := PyQualTail(TObject(obj).ClassName);
 end;
 
 { list, tuple, set and frozenset are ONE class, TPyList, so hasattr's
@@ -8557,6 +8574,10 @@ begin
     an `except Exception:` arm then catches as if it were one. }
   if (o = nil) or (not (o is BaseException)) then
     raise TypeError.Create('exceptions must derive from BaseException');
+  { the exception in flight owns a reference, as `raise E(..)`'s fresh one does;
+    without it the unwind released the operand's temporary and freed the object
+    before its handler read it }
+  PXXObjRetain(Pointer(o));
   Result := v;
 end;
 

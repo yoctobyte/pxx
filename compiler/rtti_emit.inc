@@ -1091,6 +1091,23 @@ begin
     ClassRttiName := SpecCanonName(k, 0);
     if ClassRttiName <> '' then Exit;
   end;
+  { a NilPy class hoisted out of a def carries its __qualname__ spelled with
+    identifier characters (PyNestedClassHoist) }
+  if Pos('__pxxloc_', nm) > 0 then
+  begin
+    k := Pos('__pxxdot_', nm);
+    while k > 0 do
+    begin
+      nm := Copy(nm, 1, k - 1) + '.' + Copy(nm, k + 9, Length(nm));
+      k := Pos('__pxxdot_', nm);
+    end;
+    k := Pos('__pxxloc_', nm);
+    while k > 0 do
+    begin
+      nm := Copy(nm, 1, k - 1) + '.<locals>.' + Copy(nm, k + 9, Length(nm));
+      k := Pos('__pxxloc_', nm);
+    end;
+  end;
   ClassRttiName := nm;
 end;
 

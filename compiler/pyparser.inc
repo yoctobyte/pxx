@@ -50623,6 +50623,7 @@ var i, j, k, depth, methodStart, nparams, procIdx, mmi, inhMmi, slot, curOff, al
     fldRec, mRetRec, pri: Integer; mRet: TTypeKind;
     ownBS, ownBE, mixIx: Integer;  { the span loop — own body, then each flattened base }
     dcCmp: Integer;   { @dataclass(order=True): 0=lt 1=le 2=gt 3=ge }
+    dcWide: Boolean;  { the dataclass is used as a value: its ctor takes variants }
     inMixin, mixHidden: Boolean;
     propGi, propSi: Integer;   { PyClsPropertyCallAt outs, unused here }
     caVal: Integer;   { class-attribute initialiser token, past any annotation }
@@ -51951,11 +51952,14 @@ begin
             + AIntToStr(MAX_PROC_PARAMS - 1) + ' fields');
     pnames[0] := 'self'; ptypes[0] := tyClass;
     nparams := 1;
+    dcWide := PyClassKinUsedAsValue(ci);
     for j := 0 to PyDcFlatCount(ci) - 1 do
     begin
       k := PyDcFlatUFld(ci, j);
       pnames[nparams] := PyRawName(UFldNOff[k], UFldNLen[k]);
       ptypes[nparams] := IntToTypeKind(UFldTk[k]);
+      { the all-variant signature PyClassRefNew calls, as for a written ctor }
+      if dcWide then ptypes[nparams] := tyVariant;
       Inc(nparams);
     end;
     fullName := PyRawName(UClsNOff[ci], UClsNLen[ci]);
@@ -52781,6 +52785,14 @@ begin
     ASTSLen[fieldNode] := UFldNLen[k];
     ASTTk[fieldNode] := UFldTk[k];
     paramNode := PyMakeIdent(Procs[procIdx].Params[i].SymIdx);
+    if (Procs[procIdx].Params[i].TypeKind = tyVariant) and
+       (IntToTypeKind(UFldTk[k]) <> tyVariant) then
+    begin
+      if (IntToTypeKind(UFldTk[k]) = tyClass) and (UFldRec_[k] >= REC_UCLASS_BASE) then
+        paramNode := PyUnboxVariantForStore(paramNode, UFldRec_[k] - REC_UCLASS_BASE)
+      else
+        PyCoerceAssignmentRHS(IntToTypeKind(UFldTk[k]), paramNode);
+    end;
     assignNode := AllocNode(AN_ASSIGN);
     ASTLeft[assignNode] := fieldNode;
     ASTRight[assignNode] := paramNode;
