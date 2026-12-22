@@ -11778,6 +11778,17 @@ begin
       CurASTNode := node;
       continue;
     end
+    else if PyExprMode and (op in [tkPlus, tkMinus, tkAmp]) and
+            PyNodeIsPyDict(left) and PyNodeIsPyDict(right) then
+    begin
+      { Counter arithmetic; the helper raises TypeError for two plain dicts,
+        which share the static class. feature-nilpy-counter-api-beyond-the-constructor }
+      if op = tkPlus then node := PyMakeDictBinCall('pydict_add', left, right)
+      else if op = tkMinus then node := PyMakeDictBinCall('pydict_sub', left, right)
+      else node := PyMakeDictBinCall('pydict_and', left, right);
+      CurASTNode := node;
+      continue;
+    end
     else if PyExprMode and (op in [tkAmp, tkPipe, tkMinus, tkXor]) and
             PyNodeIsPyList(left) and PyNodeIsPyList(right) then
     begin

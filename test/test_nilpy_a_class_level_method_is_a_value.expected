@@ -1,0 +1,6 @@
+S32 S15 S17
+['S12', 'S22']
+C15 C16 5 C15 C16
+S12 O2
+6
+3 type object 'Nope' has no attribute 'solo'

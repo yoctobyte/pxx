@@ -1,0 +1,26 @@
+# hasattr/getattr/plain read of a class-level method through a class held in
+# a variable, one name on two classes.
+class Gl:
+    n = 5
+    @staticmethod
+    def sm(a, b=2):
+        return "S" + str(a) + str(b)
+    @classmethod
+    def cm(cls, a):
+        return a * cls.n
+class Oth:
+    @staticmethod
+    def sm(a):
+        return "O" + str(a)
+class Sub(Gl):
+    n = 7
+def ap(g):
+    return g(1)
+def use(c):
+    return ap(c.sm), hasattr(c, "sm"), hasattr(c, "zz"), getattr(c, "sm")(4)
+alias = Gl
+print(use(alias), use(Oth), use(Sub))
+print(ap(alias.cm), getattr(Sub, "cm")(2), hasattr(alias, "cm"))
+print(alias.sm(1), alias.sm is not None)
+for k in [Gl, Oth]:
+    print(k.sm(10))

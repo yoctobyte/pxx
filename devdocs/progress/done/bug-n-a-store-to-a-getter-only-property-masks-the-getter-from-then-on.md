@@ -3,7 +3,7 @@ slug: bug-n-a-store-to-a-getter-only-property-masks-the-getter-from-then-on
 type: bug
 track: N
 prio: 45
-status: open
+status: done
 summary: "A store to a property that has a getter and NO setter falls through to the dynamic-attribute store, and because pydynattr_get consults that store BEFORE the property, every subsequent READ of that name returns the stored value instead of calling the getter. The defect is the MASKING, not the acceptance: a computed property silently becomes a stale data field, and a read that was correct before the write is wrong after it. Springs whenever a program assigns to a read-only property on a receiver whose class the frontend cannot name."
 owner:
 ---
@@ -74,3 +74,14 @@ so costs one afternoon.
 `PyPropertyGet` both decline silently for any accessor whose value kind is
 outside {Variant, int, double, string, Boolean}. The getter has carried that
 since it was written. A warning at the decline would be the repair for both.
+
+## Fixed 2026-12-22
+
+Reachable: `def st(o, v): o.x = v` on a getter-only class did it, and setattr
+too. The store now raises CPython's AttributeError ("property 'x' of 'Q' object
+has no setter") from pydynattr_set, so nothing is masked. Option 1: options 2
+and 3 answer a program that is wrong in CPython with a third behaviour.
+Test: test_nilpy_a_store_to_a_getter_only_property_raises.
+
+## Log
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

@@ -1,0 +1,36 @@
+# Counter + - & |, elements, total, subtract; two plain dicts under + or -
+# raise TypeError.
+from collections import Counter
+a = Counter("aabbbc")
+b = Counter({"a": 1, "b": 5, "z": 2})
+print(a + b)
+print(a - b)
+print(b - a)
+print(a & b)
+print(a | b)
+print(sorted(a.elements()), a.total(), b.total())
+b.subtract(a)
+print(b)
+b.subtract({"q": 3})
+b.subtract(["a", "a"])
+print(sorted(b.items()))
+def f(x, y):
+    return x + y, x - y, x & y, x | y
+print(f(a, Counter("abz")))
+a += Counter("cc")
+print(a)
+a -= Counter("a")
+print(a)
+print({"x": 1} | {"y": 2})
+def bad(x, y):
+    try:
+        return x + y
+    except TypeError as e:
+        return str(e)
+print(bad({"a": 1}, {"b": 1}))
+try:
+    print({"a": 1} - {"b": 1})
+except TypeError as e:
+    print(e)
+print(Counter() + Counter("a"), a["nope"])
+print(sum(a.values()))

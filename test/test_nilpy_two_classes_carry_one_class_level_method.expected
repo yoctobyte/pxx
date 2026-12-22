@@ -1,0 +1,9 @@
+A.make A1 A.make A7
+B.make B2 B.make B7
+B2.make B23 B2.make B27
+A.make A21 A.make A27
+A.make A4
+I.make4
+B2.make B24
+AE AE I.make1 A.make A21
+B.make B9

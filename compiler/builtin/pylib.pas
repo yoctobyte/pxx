@@ -489,6 +489,11 @@ type
       pair is a 2-element list — NilPy has no tuple type; indexing is identical. }
     function most_common: TPyList;
     function most_common(n: Integer): TPyList; overload;
+    { Counter.elements() / total() / subtract(x). subtract keeps zero and
+      negative counts, unlike the `-` operator. }
+    function elements: TPyList;
+    function total: Variant;
+    function subtract(const v: Variant): Variant;
     property Items[const k: Variant]: Variant read fetch write store; default;
   end;
 
@@ -1808,6 +1813,10 @@ procedure pysys_exit_uncaught;
   <unknown>". Every boxing of a tyUInt64 in a Nil Python program calls this
   (IRPyBoxQWord, ir.inc). dst is a live variant slot. }
 procedure pyvar_set_qword(dst: Pointer; q: Int64);
+{ Class-level methods as values (PyEmitClsMethBinds, pyparser.inc), and "does
+  this variant hold class cls or a subclass of it?" }
+procedure pyclsmeth_bind(cls: Pointer; const name: AnsiString; const m: Variant);
+function pyclsref_isa(const v: Variant; cls: Pointer): Boolean;
 procedure pysys_exit; overload;
 procedure pysys_exit(const code: Variant); overload;
 { sys.setswitchinterval / sys.getswitchinterval — the interpreter's thread switch
@@ -3208,6 +3217,13 @@ function pyset_or(a: TPyList; b: TPyList): TPyList;
 function pyset_sub(a: TPyList; b: TPyList): TPyList;
 function pyset_xor(a: TPyList; b: TPyList): TPyList;
 function pydict_or(a: TPyDict; b: TPyDict): TPyDict;
+{ Counter arithmetic; TypeError unless both are Counters }
+function pydict_and(a: TPyDict; b: TPyDict): TPyDict;
+function pydict_add(a: TPyDict; b: TPyDict): TPyDict;
+function pydict_sub(a: TPyDict; b: TPyDict): TPyDict;
+{ the augmented forms, IN PLACE: an alias of `a` sees the change. op as in
+  PyCounterOp; `|=` on two plain dicts is update. }
+procedure pydict_iop(a: TPyDict; b: TPyDict; op: Int64);
 { `sub in s` on a STRING is SUBSTRING containment in Python, not element
   membership. Without a case of its own it reached pycontains, which read the
   string handle as a TPyList and scanned its header words as variant slots —
@@ -5307,6 +5323,10 @@ end;
 function PyPropertySet(obj: Pointer; const name: AnsiString;
                        const val: Variant): Boolean; forward;
 
+function PyPropReadOnly(obj: Pointer; const name: AnsiString): Boolean; forward;
+
+function PyVarSetAugInPlace(const a, b: Variant; op: Integer; var res: Variant): Boolean; forward;
+
 function PyDynAttrNameSlot(const name: AnsiString): Integer;
 var n, h: Integer;
 begin
@@ -5341,6 +5361,12 @@ begin
     PyPropertySet answers False for anything it does not serve, which is
     exactly today's behaviour and never a write through the wrong convention. }
   if PyPropertySet(obj, name, val) then Exit;
+  { a getter with NO setter: storing here masked the getter from then on, so a
+    computed property froze at the written value. CPython raises.
+    bug-n-a-store-to-a-getter-only-property-masks-the-getter-from-then-on }
+  if PyPropReadOnly(obj, name) then
+    raise AttributeError.Create('property ''' + name + ''' of '''
+      + TObject(obj).ClassName + ''' object has no setter');
   if PyDynAttrStore = nil then PyDynAttrStore := TPyDict.Create;
   PyDynAttrNameSeen[PyDynAttrNameSlot(name)] := 1;   { BEFORE the store: see PyDynAttrNameSeen }
   PyDynAttrStore.store(PyDynAttrKey(obj, name), val);
@@ -5430,6 +5456,12 @@ begin
     23: begin fs := TPyPropS(mi^.Code); Result := fs(obj); found := True; end;
     2:  begin fb := TPyPropB(mi^.Code); Result := pyvar_of_bool(fb(obj)); found := True; end;
   end;
+end;
+
+function PyPropReadOnly(obj: Pointer; const name: AnsiString): Boolean;
+begin
+  Result := (PyFindPropAccessor(GetInstanceRTTI(obj), name, False) <> nil) and
+            (PyFindPropAccessor(GetInstanceRTTI(obj), name, True) = nil);
 end;
 
 function PyPropertySet(obj: Pointer; const name: AnsiString;
@@ -6029,6 +6061,33 @@ begin
   end;
 end;
 
+var
+  { "<blob>:<name>" -> the bound-method value of a @staticmethod/@classmethod
+    the program reads as a value (pyparser's PyEmitClsMethBinds). }
+  PyClsMethStore: TPyDict;
+
+procedure pyclsmeth_bind(cls: Pointer; const name: AnsiString; const m: Variant);
+begin
+  if PyClsMethStore = nil then PyClsMethStore := TPyDict.Create;
+  PyClsMethStore.store(PyDynAttrKey(cls, name), m);
+end;
+
+function pyclsref_isa(const v: Variant; cls: Pointer): Boolean;
+var curr: PClassRTTI;
+begin
+  Result := False;
+  if PPyVarRec(@v)^.VType <> 11 then Exit;
+  curr := PClassRTTI(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
+  while curr <> nil do
+  begin
+    if Pointer(curr) = cls then begin Result := True; Exit; end;
+    curr := PClassRTTI(curr^.ParentRTTI);
+  end;
+end;
+
+function PyClsMethGet(cls: Pointer; const name: AnsiString;
+                      var found: Boolean): Variant; forward;
+
 function PyClsAttrRefGet(const v: Variant; const name: AnsiString;
                          var found: Boolean): Variant;
 { `cls.attr` where `cls` holds a VT_CLASSREF variant. }
@@ -6206,6 +6265,8 @@ begin
   if tg = 11 then
   begin
     Result := PyClsAttrRefGet(v, name, declFound);
+    if declFound then Exit;
+    Result := PyClsMethGet(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name, declFound);
     if declFound then Exit;
     { `cls.__name__` where cls is a class held in a VARIABLE. The compile-time
       route answers the static spelling (`MyErr.__name__`), and a class object
@@ -6409,14 +6470,21 @@ function pydynattr_has_v(const v: Variant; const name: AnsiString): Boolean;
   unwrapped-pointer form asks — `hasattr(cls, "name")` answered False for an
   attribute the very next line read fine.
   bug-nilpy-class-attribute-through-a-class-reference-reads-garbage }
-var k: Int64;
+var k: Int64; mf: Boolean; mv: Variant;
 begin
   if pyvartag(v) = 11 then
+  begin
     { `__name__` must answer here too, or hasattr(cls, '__name__') says False
       about something the read above returns — the exact split this routine
       exists to close. }
     Result := (name = '__name__') or
-              (PyClsAttrSlotOf(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name, k) <> nil)
+              (PyClsAttrSlotOf(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name, k) <> nil);
+    if not Result then
+    begin
+      mv := PyClsMethGet(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name, mf);
+      Result := mf;
+    end;
+  end
   else if ((pyvartag(v) = 8) or (pyvartag(v) = 10)) and
           ((name = '__name__') or (name = '__qualname__')) and
           (PyCallableName(v) <> '') then
@@ -6699,6 +6767,9 @@ begin
     obj := pyvarobj(v);
     if obj = nil then cn := 'NoneType' else cn := TObject(obj).ClassName;
   end
+  else if tg = 11 then
+    raise AttributeError.Create('type object ''' + PyClsRefName(v)
+      + ''' has no attribute ''' + mname + '''')
   else
     cn := PyVarTypeNameOf(v);
   raise AttributeError.Create('''' + cn + ''' object has no attribute ''' + mname + '''');
@@ -8662,9 +8733,83 @@ end;
   key collision. Same "fell through to raw pointer arithmetic" bug as the
   set operators above; dict rules out set's own `|` since both are
   distinct tyClass identities, checked before the set arm in the caller. }
+{ c1 + c2, c1 - c2, c1 & c2 (minimum), c1 | c2 (maximum) on two Counters: a NEW
+  Counter keeping only POSITIVE counts, left's keys first. op: 0 or, 1 and,
+  2 add, 3 sub. Anything but two Counters raises, naming `sym`.
+  feature-nilpy-counter-api-beyond-the-constructor }
+function PyCounterOp(a, b: TPyDict; op: Integer; const sym: AnsiString): TPyDict;
+var i, side: Integer; keys: TPyList; k, x, y, r: Variant; src: TPyDict;
+begin
+  if (a = nil) or (b = nil) or not (a.FCounterMode and b.FCounterMode) then
+  begin
+    x := a; y := b;
+    raise TypeError.Create('unsupported operand type(s) for ' + sym + ': '''
+      + pytype_name_v(x) + ''' and ''' + pytype_name_v(y) + '''');
+  end;
+  Result := TPyDict.Create;
+  Result.FCounterMode := True;
+  for side := 0 to 1 do
+  begin
+    if side = 0 then src := a else src := b;
+    keys := src.keylist;
+    for i := 0 to keys.count - 1 do
+    begin
+      k := keys.at(i);
+      if (side = 1) and (a.indexof(k) >= 0) then Continue;
+      x := a.fetch(k);
+      y := b.fetch(k);
+      if op = 2 then r := pyadd_v(x, y)
+      else if op = 3 then r := pysub_v(x, y)
+      else if (op = 0) = pyvar_lt(x, y) then r := y
+      else r := x;
+      if pyvar_lt(0, r) then Result.store(k, r);
+    end;
+    PXXObjRelease(Pointer(keys));
+  end;
+end;
+
+function pydict_and(a: TPyDict; b: TPyDict): TPyDict;
+begin
+  Result := PyCounterOp(a, b, 1, '&');
+end;
+
+function pydict_add(a: TPyDict; b: TPyDict): TPyDict;
+begin
+  Result := PyCounterOp(a, b, 2, '+');
+end;
+
+function pydict_sub(a: TPyDict; b: TPyDict): TPyDict;
+begin
+  Result := PyCounterOp(a, b, 3, '-');
+end;
+
+procedure pydict_iop(a: TPyDict; b: TPyDict; op: Int64);
+var r: TPyDict; keys: TPyList; i: Integer;
+begin
+  if (op = 0) and (a <> nil) and (b <> nil) and not (a.FCounterMode and b.FCounterMode) then
+  begin
+    a.update(b);
+    Exit;
+  end;
+  if op = 0 then r := PyCounterOp(a, b, 0, '|=')
+  else if op = 1 then r := PyCounterOp(a, b, 1, '&=')
+  else if op = 2 then r := PyCounterOp(a, b, 2, '+=')
+  else r := PyCounterOp(a, b, 3, '-=');
+  a.clear;
+  keys := r.keylist;
+  for i := 0 to keys.count - 1 do a.store(keys.at(i), r.fetch(keys.at(i)));
+  PXXObjRelease(Pointer(keys));
+  PXXObjRelease(Pointer(r));
+end;
+
 function pydict_or(a: TPyDict; b: TPyDict): TPyDict;
 var i: Integer; keys: TPyList;
 begin
+  if (a <> nil) and (b <> nil) and a.FCounterMode and b.FCounterMode then
+  begin
+    Result := PyCounterOp(a, b, 0, '|');
+    Exit;
+  end;
   Result := TPyDict.Create;
   if a <> nil then
   begin
@@ -10941,6 +11086,57 @@ begin
   PXXObjRelease(Pointer(ks));
   PXXObjRelease(Pointer(vs));
   Result := res;
+end;
+
+procedure PyCounterOnly(d: TPyDict; const nm: AnsiString);
+var v: Variant;
+begin
+  if d.FCounterMode then Exit;
+  v := d;
+  raise AttributeError.Create('''' + pytype_name_v(v) + ''' object has no attribute '''
+                                + nm + '''');
+end;
+
+function TPyDict.elements: TPyList;
+var ks: TPyList; i: Integer; n, j: Int64;
+begin
+  PyCounterOnly(Self, 'elements');
+  Result := TPyList.Create;
+  ks := keylist;
+  for i := 0 to ks.count - 1 do
+  begin
+    n := pyvar_to_int(fetch(ks.at(i)));
+    j := 0;
+    while j < n do begin Result.append(ks.at(i)); Inc(j); end;
+  end;
+  PXXObjRelease(Pointer(ks));
+end;
+
+function TPyDict.total: Variant;
+var vs: TPyList; i: Integer; acc: Variant;
+begin
+  PyCounterOnly(Self, 'total');
+  acc := 0;
+  vs := vallist;
+  for i := 0 to vs.count - 1 do acc := pyadd_v(acc, vs.at(i));
+  PXXObjRelease(Pointer(vs));
+  Result := acc;
+end;
+
+function TPyDict.subtract(const v: Variant): Variant;
+var c: TPyDict; ks: TPyList; i: Integer; k: Variant;
+begin
+  PyCounterOnly(Self, 'subtract');
+  Result := pynone;
+  c := pycounter_new(v);
+  ks := c.keylist;
+  for i := 0 to ks.count - 1 do
+  begin
+    k := ks.at(i);
+    store(k, pysub_v(fetch(k), c.fetch(k)));
+  end;
+  PXXObjRelease(Pointer(ks));
+  PXXObjRelease(Pointer(c));
 end;
 
 function TPyDict.most_common: TPyList;
@@ -13294,6 +13490,12 @@ begin
   if (pa^.VType = 7) and (pb^.VType = 7) then
   begin
     oa := TObject(pyvarobj(a)); ob := TObject(pyvarobj(b));
+    if (oa is TPyDict) and (ob is TPyDict) then
+    begin
+      r^.VType := 7;
+      r^.Payload := Int64(NativeInt(Pointer(pydict_add(TPyDict(oa), TPyDict(ob)))));
+      Exit;
+    end;
     if (oa is TPyList) and (ob is TPyList) then
     begin
       joined := TPyList.Create;
@@ -13437,6 +13639,7 @@ begin
     structure, and the same comment, as the __add__ arm in pyadd_v.
     bug-n-augmented-assignment-to-an-unannotated-parameter-silently-loses-the-mutation }
   if PyVarUserAug(a, b, '__iadd__', Result) then Exit;
+  if PyVarSetAugInPlace(a, b, 4, Result) then Exit;
   Result := pyadd_v(a, b);
 end;
 
@@ -13472,9 +13675,11 @@ begin
     r^.VType := 7; r^.Payload := Int64(NativeInt(Pointer(rl)));
     Exit;
   end;
-  if (op = 0) and (oa <> nil) and (ob <> nil) and (oa is TPyDict) and (ob is TPyDict) then
+  if (op <> 2) and (oa <> nil) and (ob <> nil) and (oa is TPyDict) and (ob is TPyDict) then
   begin
-    rd := pydict_or(TPyDict(oa), TPyDict(ob));
+    if op = 0 then rd := pydict_or(TPyDict(oa), TPyDict(ob))
+    else if op = 1 then rd := pydict_and(TPyDict(oa), TPyDict(ob))
+    else rd := pydict_sub(TPyDict(oa), TPyDict(ob));
     r^.VType := 7; r^.Payload := Int64(NativeInt(Pointer(rd)));
     Exit;
   end;
@@ -13828,7 +14033,8 @@ end;
   bug-n-augmented-assignment-to-an-unannotated-parameter-silently-loses-the-mutation }
 { `s |= t` on a SET held in a variant mutates s -- an alias taken beforehand
   sees the new members, as in CPython -- and so do `&=` and `^=`; a DICT's
-  `|=` is update(). op: 0 = |, 1 = &, 2 = ^. A frozenset, a list, a tuple or
+  `|=` is update(), and all of a COUNTER's four. op: 0 = |, 1 = &, 2 = ^,
+  3 = - , 4 = + (Counter only). A frozenset, a list, a tuple or
   a mixed pair answers False and the caller computes a NEW value, which is
   what Python does for the immutable kinds. Without this a variant set target
   reached the integer binop and came back EMPTY (`s = var({1, 2}); s |= {3}`
@@ -13840,18 +14046,21 @@ begin
   if (pyvartag(a) <> 7) or (pyvartag(b) <> 7) then Exit;
   oa := TObject(pyvarobj(a)); ob := TObject(pyvarobj(b));
   if (oa = nil) or (ob = nil) then Exit;
-  if (oa is TPyList) and (TPyList(oa).FKind = PYSEQ_SET) and (ob is TPyList) then
+  if (op < 4) and (oa is TPyList) and (TPyList(oa).FKind = PYSEQ_SET) and
+     (ob is TPyList) then
   begin
-    if op = 0 then TPyList(oa).setupdate(TPyList(ob))
+    if op = 3 then TPyList(oa).setdiff(TPyList(ob))
+    else if op = 0 then TPyList(oa).setupdate(TPyList(ob))
     else if op = 1 then TPyList(oa).setintersect(TPyList(ob))
     else TPyList(oa).setsymdiff(TPyList(ob));
     res := a;
     Result := True;
     Exit;
   end;
-  if (op = 0) and (oa is TPyDict) and (ob is TPyDict) then
+  if (op <> 2) and (oa is TPyDict) and (ob is TPyDict) then
   begin
-    TPyDict(oa).update(TPyDict(ob));
+    if op = 4 then pydict_iop(TPyDict(oa), TPyDict(ob), 2)
+    else pydict_iop(TPyDict(oa), TPyDict(ob), op);
     res := a;
     Result := True;
   end;
@@ -13902,6 +14111,7 @@ function pyaugsub_v(const a: Variant; const b: Variant): Variant;
 begin
   if PyVarNumFast(PPyVarRec(@a), PPyVarRec(@b), PPyVarRec(@Result), 2) then Exit;
   if PyVarUserAug(a, b, '__isub__', Result) then Exit;
+  if PyVarSetAugInPlace(a, b, 3, Result) then Exit;
   Result := pysub_v(a, b);
 end;
 
@@ -20475,6 +20685,31 @@ begin
   r^.Payload := Int64(NativeInt(b));
   { the Result slot takes the construction's own +1 (ownership transfer) —
     downstream copies retain/release it like any object payload }
+end;
+
+function PyClsMethGet(cls: Pointer; const name: AnsiString;
+                      var found: Boolean): Variant;
+{ The class-level method `name` of cls or its nearest ancestor, bound to cls
+  ITSELF: an inherited classmethod read off a subclass gets the subclass. }
+var curr: PClassRTTI; k: AnsiString; mv: Variant; b: PPyBoundRec;
+begin
+  found := False;
+  Result := pynone;
+  if PyClsMethStore = nil then Exit;
+  curr := PClassRTTI(cls);
+  while curr <> nil do
+  begin
+    k := PyDynAttrKey(Pointer(curr), name);
+    if PyClsMethStore.indexof(k) >= 0 then
+    begin
+      mv := PyClsMethStore.fetch(k);
+      b := PPyBoundRec(NativeInt(PPyVarRec(@mv)^.Payload));
+      Result := pybound_new_sig(b^.Code, cls, b^.IsFunc, b^.StarIdx, b^.Sig);
+      found := True;
+      Exit;
+    end;
+    curr := PClassRTTI(curr^.ParentRTTI);
+  end;
 end;
 
 function pybound_code(const v: Variant): Pointer;

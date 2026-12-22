@@ -2467,6 +2467,20 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_lamfloat26 | diff -u test/test_nilpy_a_lambda_with_a_float_literal_calls_a_def.expected -
 	./$(COMPILER) test/test_nilpy_a_second_bases_overridden_method_is_called_explicitly.npy $(TESTTMP)/test_nilpy_base2call26
 	$(TESTTMP)/test_nilpy_base2call26 | diff -u test/test_nilpy_a_second_bases_overridden_method_is_called_explicitly.expected -
+	./$(COMPILER) test/test_nilpy_a_class_level_method_is_a_value.npy $(TESTTMP)/test_nilpy_clsmethval26
+	$(TESTTMP)/test_nilpy_clsmethval26 | diff -u test/test_nilpy_a_class_level_method_is_a_value.expected -
+	./$(COMPILER) test/test_nilpy_hasattr_and_getattr_see_a_class_level_method.npy $(TESTTMP)/test_nilpy_clsmethattr26
+	$(TESTTMP)/test_nilpy_clsmethattr26 | diff -u test/test_nilpy_hasattr_and_getattr_see_a_class_level_method.expected -
+	./$(COMPILER) test/test_nilpy_two_classes_carry_one_class_level_method.npy $(TESTTMP)/test_nilpy_clsmethtwo26
+	$(TESTTMP)/test_nilpy_clsmethtwo26 | diff -u test/test_nilpy_two_classes_carry_one_class_level_method.expected -
+	./$(COMPILER) test/test_nilpy_an_unpack_stores_through_any_target_chain.npy $(TESTTMP)/test_nilpy_unpackchain26
+	$(TESTTMP)/test_nilpy_unpackchain26 | diff -u test/test_nilpy_an_unpack_stores_through_any_target_chain.expected -
+	./$(COMPILER) test/test_nilpy_counter_arithmetic.npy $(TESTTMP)/test_nilpy_counterops26
+	$(TESTTMP)/test_nilpy_counterops26 | diff -u test/test_nilpy_counter_arithmetic.expected -
+	./$(COMPILER) test/test_nilpy_a_dict_or_counter_updates_in_place.npy $(TESTTMP)/test_nilpy_dictaug26
+	$(TESTTMP)/test_nilpy_dictaug26 | diff -u test/test_nilpy_a_dict_or_counter_updates_in_place.expected -
+	./$(COMPILER) test/test_nilpy_a_store_to_a_getter_only_property_raises.npy $(TESTTMP)/test_nilpy_getteronly26
+	$(TESTTMP)/test_nilpy_getteronly26 | diff -u test/test_nilpy_a_store_to_a_getter_only_property_raises.expected -
 	./$(COMPILER) test/test_nilpy_name_of_a_builtin_type_held_as_a_value.npy $(TESTTMP)/test_nilpy_btypename26
 	$(TESTTMP)/test_nilpy_btypename26 | diff -u test/test_nilpy_name_of_a_builtin_type_held_as_a_value.expected -
 	# argparse: one process per case, since an argparse error or --help EXITS

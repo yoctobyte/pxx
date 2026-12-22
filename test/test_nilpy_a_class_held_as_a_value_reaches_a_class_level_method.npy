@@ -136,12 +136,9 @@ show("G", lambda: alias.RENDERER)              # a class ATTRIBUTE through a val
 show("H", lambda: alias().inst(7))             # an instance made from a class value
 show("I", lambda: viadyn(InstLast(), 8))       # instance carrier declared LAST: still an instance
 
-# The two shapes still REFUSED, asserted so the limit is visible in the suite
-# rather than only in a ticket. Both want the same unbuilt mechanism: a CLASSREF
-# arm in the runtime arm chain, testing the RTTI blob the way the existing arms
-# test `pyvarobj(v) is C`. CPython answers "stat9" and "A10".
+# The class receiver picks its own carrier (pyclsref_isa).
 show("J", lambda: viadyn(StatFirst, 9))        # the name is ALSO an instance method elsewhere
-show("K LIMIT", lambda: ta.twice(10))          # two distinct class-level carriers
+show("K", lambda: ta.twice(10))          # two distinct class-level carriers
 
 # The CLASSREF ARM, which is what row J stopped being a LIMIT for: one class-level
 # carrier and any number of instance carriers, chosen by the receiver's runtime

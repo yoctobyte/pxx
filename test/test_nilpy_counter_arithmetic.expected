@@ -1,0 +1,16 @@
+Counter({'b': 8, 'a': 3, 'z': 2, 'c': 1})
+Counter({'a': 1, 'c': 1})
+Counter({'b': 2, 'z': 2})
+Counter({'b': 3, 'a': 1})
+Counter({'b': 5, 'a': 2, 'z': 2, 'c': 1})
+['a', 'a', 'b', 'b', 'b', 'c'] 6 8
+Counter({'b': 2, 'z': 2, 'a': -1, 'c': -1})
+[('a', -3), ('b', 2), ('c', -1), ('q', -3), ('z', 2)]
+(Counter({'b': 4, 'a': 3, 'c': 1, 'z': 1}), Counter({'b': 2, 'a': 1, 'c': 1}), Counter({'a': 1, 'b': 1}), Counter({'b': 3, 'a': 2, 'c': 1, 'z': 1}))
+Counter({'b': 3, 'c': 3, 'a': 2})
+Counter({'b': 3, 'c': 3, 'a': 1})
+{'x': 1, 'y': 2}
+unsupported operand type(s) for +: 'dict' and 'dict'
+unsupported operand type(s) for -: 'dict' and 'dict'
+Counter({'a': 1}) 0
+7

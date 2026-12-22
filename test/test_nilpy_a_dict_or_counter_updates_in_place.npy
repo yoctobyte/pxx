@@ -1,0 +1,42 @@
+# += -= &= |= on a dict, Counter or set target: an alias sees the change.
+from collections import Counter
+d = {"a": 1}
+e = d
+d |= {"b": 2}
+print(d, e)
+class H:
+    def __init__(self):
+        self.c = Counter("aab")
+        self.d = {"x": 1}
+h = H()
+k = h.c
+h.c += Counter("bz")
+h.d |= {"y": 2}
+print(h.c, k, h.d)
+def f():
+    c = Counter("hello")
+    al = c
+    c -= Counter("l")
+    c |= Counter("zz")
+    c &= Counter("lllzoe")
+    return c, al
+print(f())
+def g(x, y):
+    al = x
+    x |= y
+    return x, al
+print(g({"a": 1}, {"b": 1}))
+def g2(x, y):
+    al = x
+    x += y
+    return x, al
+print(g2(Counter("a"), Counter("ab")))
+try:
+    d += {"z": 1}
+except TypeError as err:
+    print(err)
+def g3(x, y):
+    al = x
+    x -= y
+    return sorted(x), sorted(al)
+print(g3({1, 2, 3}, {2}), g3({1, 2}, {1, 2}))

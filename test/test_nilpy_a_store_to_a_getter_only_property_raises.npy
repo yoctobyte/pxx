@@ -1,0 +1,26 @@
+# Storing to a property with no setter through an untyped receiver raises, and
+# the getter keeps answering: the store used to shadow it from then on.
+class Q:
+    def __init__(self):
+        self._v = 3
+    @property
+    def x(self):
+        return self._v
+class R(Q):
+    pass
+class Z:
+    def __init__(self):
+        self.x = 1
+def st(o, v):
+    try:
+        o.x = v
+    except AttributeError as e:
+        return str(e), o.x
+    return "ok", o.x
+print(st(Q(), 9), st(R(), 8), st(Z(), 7))
+q = Q()
+try:
+    setattr(q, "x", 5)
+except AttributeError as e:
+    print(e)
+print(q.x)

@@ -1,0 +1,23 @@
+# An unpack target may be any chain of attributes and subscripts:
+# `xs[0].s, xs[1].s = 5, 6`, `self.p.x, self.p.y = ...`.
+class P:
+    def __init__(self):
+        self.x = 1
+        self.y = "a"
+class Q:
+    def __init__(self):
+        self.p = P()
+        self.l = [1, 2, 3]
+        self.d = {"k": P()}
+    def go(self):
+        self.p.x, self.p.y = 10, "z"
+        self.l[0], self.d["k"].x = self.l[1], 99
+        self.d["k"].y, n = "yy", 5
+        return n
+q = Q()
+print(q.go(), q.p.x, q.p.y, q.l, q.d["k"].x, q.d["k"].y)
+xs = [P(), P()]
+xs[0].x, xs[1].x = xs[1].x + 5, xs[0].x + 7
+print(xs[0].x, xs[1].x)
+q.d["k"].x, q.p.y = (4, "t")
+print(q.d["k"].x, q.p.y)

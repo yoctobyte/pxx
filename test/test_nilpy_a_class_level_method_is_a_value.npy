@@ -1,0 +1,43 @@
+# A @staticmethod/@classmethod read as a value off a class name, an instance
+# or a class held in a variable; the bound cls is the class it was read from.
+class Gl:
+    n = 5
+    @staticmethod
+    def sm(a, b=2):
+        return "S" + str(a) + str(b)
+    @classmethod
+    def cm(cls, a):
+        return "C" + str(a) + str(cls.n)
+    @classmethod
+    def mk(cls):
+        return cls()
+    def inst(self, a):
+        return "I" + str(a)
+class Sub(Gl):
+    n = 6
+class Oth:
+    @staticmethod
+    def sm(a):
+        return "O" + str(a)
+def ap(g):
+    return g(1)
+h = Gl.sm
+print(h(3), h(1, 5), h(b=7, a=1))
+print(list(map(Gl.sm, [1, 2])))
+print(ap(Gl.cm), ap(Sub.cm), Gl.mk().n, ap(Gl().cm), ap(Sub().cm))
+d = {"a": Gl.sm, "b": Oth.sm}
+print(d["a"](1), d["b"](2))
+f = Sub.mk
+print(f().n)
+class Zed:
+    @staticmethod
+    def solo(n):
+        return n
+class Nope:
+    pass
+def ts(c):
+    try:
+        return c.solo(3)
+    except AttributeError as e:
+        return str(e)
+print(ts(Zed), ts(Nope))

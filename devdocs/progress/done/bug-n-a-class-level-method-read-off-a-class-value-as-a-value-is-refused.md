@@ -19,7 +19,7 @@ track: N
 type: bug
 prio: 45
 owner: unassigned
-status: backlog
+status: done
 ---
 
 ## What was measured
@@ -126,3 +126,17 @@ Sibling context: [[bug-n-a-class-reached-through-a-unit-alias-is-not-a-value]]
 and [[bug-n-a-from-imported-class-loses-its-methods-unless-it-is-renamed]] both
 closed the same day on that corpus; this arm and the two-carriers p40 are what is
 left of the group.
+
+## Fixed 2026-12-22
+
+PyEmitClsMethBinds publishes, at class definition, each @staticmethod/
+@classmethod whose name PyMethodUsedAsValue says is read as a value (so its ABI
+is already normalised). PyClsMethGet finds it, walking the parents, and binds it
+to the class it was read FROM. hasattr, getattr and the plain read share it.
+`h = S.f` on a class NAME was refused too ("wrong number of parameters") and is
+the same bound pair now; `k = s.g` off an instance binds the runtime class.
+Tests: test_nilpy_a_class_level_method_is_a_value,
+test_nilpy_hasattr_and_getattr_see_a_class_level_method.
+
+## Log
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

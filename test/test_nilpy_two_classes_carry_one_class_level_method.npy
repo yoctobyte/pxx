@@ -1,0 +1,34 @@
+# One class-level name on several classes, called through a class held as a
+# value: the receiver picks, a subclass before its base, and a class without
+# the method raises AttributeError.
+class A:
+    @classmethod
+    def make(cls, n=1):
+        return "A.make " + cls.__name__ + str(n)
+class B:
+    @classmethod
+    def make(cls, n=2):
+        return "B.make " + cls.__name__ + str(n)
+class B2(B):
+    @classmethod
+    def make(cls, n=3):
+        return "B2.make " + cls.__name__ + str(n)
+class A2(A):
+    pass
+class I:
+    def make(self, n):
+        return "I.make" + str(n)
+class N:
+    pass
+for k in [A, B, B2, A2]:
+    print(k.make(), k.make(7))
+for o in [A, I(), B2]:
+    print(o.make(4))
+def t(x):
+    try:
+        return x.make(1)
+    except AttributeError as e:
+        return "AE"
+print(t(N), t(5), t(I()), t(A2))
+M = B
+print(M.make(9))

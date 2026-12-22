@@ -4,7 +4,7 @@ prio: 35
 type: feature
 blocked-by: []
 summary: "collections.Counter counts and reads correctly now, but three ordinary CPython spellings are missing: `Counter({...})` (no dict overload — a COMPILE error listing the three that exist), `.elements()` (AttributeError), and Counter arithmetic `c1 - c2` / `c1 + c2` (TypeError). All three wall LOUDLY, which is the right failure mode, so this is a feature gap and not a bug."
-status: backlog
+status: done
 owner: —
 ---
 
@@ -58,3 +58,14 @@ than one addition at a time.
 Track N: `make compiler/pascal26` + a `.npy` test with a **CPython-generated**
 `.expected`, wired into `test-core` next to
 `test/test_nilpy_counter_from_a_string.npy`.
+
+## Done 2026-12-22
+
+`+ - & |` and their in-place forms, elements, total, subtract. Two plain dicts
+under + or - raise TypeError (they added the two handles, a segfault under +=),
+and `s -= t` on a set in a variant now mutates in place. Not done, and loud at
+compile time: `Counter(a=1)`, the keyword constructor.
+Tests: test_nilpy_counter_arithmetic, test_nilpy_a_dict_or_counter_updates_in_place.
+
+## Log
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

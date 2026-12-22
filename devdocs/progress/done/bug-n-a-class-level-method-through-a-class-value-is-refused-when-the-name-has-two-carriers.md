@@ -27,7 +27,7 @@ track: N
 type: bug
 prio: 40
 owner: unassigned
-status: backlog
+status: done
 ---
 
 ## What was measured
@@ -261,3 +261,15 @@ and [[bug-n-a-from-imported-class-loses-its-methods-unless-it-is-renamed]] close
 the same day on that corpus, both with the repair unattributed from their side —
 this ticket's credit of `5445b96d8` for shape (a), verified by its author against
 lekkerzeilen, is the attribution those two defer to.
+
+## Shape (b) fixed 2026-12-22
+
+One arm per declaring class (PyClassLevelCarriers), each tested with
+pyclsref_isa, which walks the receiver's parents, a subclass outside its base.
+The hoisted guard uses the same tests, so a class WITHOUT the method raises
+AttributeError; with one carrier it used to run that carrier's body.
+Test: test_nilpy_two_classes_carry_one_class_level_method; row K of
+test_nilpy_a_class_held_as_a_value_reaches_a_class_level_method answers A10.
+
+## Log
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

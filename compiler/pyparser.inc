@@ -3618,6 +3618,8 @@ begin
   end
   else if op = tkAmp then
   begin
+    if PyNodeIsPyDict(left) and PyNodeIsPyDict(right) then
+    begin Result := PyMakeDictBinCall('pydict_and', left, right); Exit; end;
     { `a & b` on two sets is intersection, not a bitwise AND on their heap
       pointers — see pyset_and's own comment
       (bug-nilpy-set-and-dict-operators-do-raw-pointer-arithmetic). }
@@ -14527,6 +14529,62 @@ end;
   is the missing link: name and slot ADDRESS, so the read and the write reach the
   same memory the three static routes do.
   bug-nilpy-class-attribute-through-a-class-reference-reads-garbage }
+function PyMethodUsedAsValue(const nm: AnsiString): Boolean; forward;
+type
+  TPyClsCarriers = array[0..15] of Integer;
+
+function PyClassPtrNode(ci: Integer): Integer;
+{ class ci's RTTI blob as a raw POINTER -- ASTRight 0, i.e. NOT the
+  VT_CLASSREF-variant lowering the `cls = A` builder asks for }
+begin
+  Result := AllocNode(AN_CLASSREF);
+  ASTIVal[Result] := ci;
+  ASTRight[Result] := 0;
+  ASTTk[Result] := Ord(tyPointer);
+end;
+
+{ The receiver a method VALUE read off an instance carries: the instance, or
+  its runtime CLASS when the method is class-level (`k = s.g`, g a
+  @classmethod: slot 0 is `cls`). }
+function PyMethValueRecv(mmi, node: Integer): Integer;
+begin
+  Result := node;
+  if (mmi >= 0) and UMthIsStatic[mmi] then Result := GenMakeRttiOfCall(node);
+end;
+
+{ Publish class ci's @staticmethod/@classmethod members that the program reads
+  as a VALUE, so `f = alias.sm`, `getattr(alias, "sm")` and `hasattr(alias, "sm")`
+  find them through a class held in a variable. Only the names read that way:
+  those are the ones whose ABI is normalised (PyMethodUsedAsValue), and nothing
+  else can ask.
+  bug-n-a-class-level-method-read-off-a-class-value-as-a-value-is-refused }
+procedure PyEmitClsMethBinds(ci: Integer);
+var i, procIdx, nameNode, a0, a1, a2, callNode: Integer; nm: AnsiString;
+begin
+  procIdx := FindProc('pyclsmeth_bind');
+  if procIdx < 0 then Exit;
+  for i := 0 to UClsMCount[ci] - 1 do
+  begin
+    if not UMthIsStatic[UClsMBase[ci] + i] then Continue;
+    nm := PyRawName(UMthNOff[UClsMBase[ci] + i], UMthNLen[UClsMBase[ci] + i]);
+    if not PyMethodUsedAsValue(nm) then Continue;
+    nameNode := AllocNode(AN_STR_LIT);
+    ASTSOffset[nameNode] := StoredName(nm);
+    ASTSLen[nameNode] := Length(nm);
+    ASTTk[nameNode] := Ord(tyString);
+    a0 := AllocNode(AN_ARG); ASTLeft[a0] := PyClassPtrNode(ci);
+    a1 := AllocNode(AN_ARG); ASTLeft[a1] := nameNode;
+    a2 := AllocNode(AN_ARG);
+    ASTLeft[a2] := PyMakeBoundMethod(UMthProc_[UClsMBase[ci] + i], PyClassPtrNode(ci));
+    ASTRight[a0] := a1; ASTRight[a1] := a2; ASTRight[a2] := -1;
+    callNode := AllocNode(AN_CALL);
+    ASTIVal[callNode] := procIdx;
+    ASTTk[callNode] := Ord(tyUnknown);
+    ASTLeft[callNode] := a0;
+    PyHoistStmt(callNode);
+  end;
+end;
+
 procedure PyEmitClsAttrBinds(ci: Integer);
 var i, procIdx, clsNode, nameNode, addrNode, kindNode: Integer;
     a0, a1, a2, a3, callNode: Integer;
@@ -14539,12 +14597,7 @@ begin
     if ClassVarCi[i] <> ci then Continue;
     if ClassVarSym[i] < 0 then Continue;
     nm := GetTokenStrFromRaw(ClassVarNOff[i], ClassVarNLen[i]);
-    { the class's RTTI blob as a raw POINTER — ASTRight 0, i.e. NOT the
-      VT_CLASSREF-variant lowering the `cls = A` builder asks for }
-    clsNode := AllocNode(AN_CLASSREF);
-    ASTIVal[clsNode] := ci;
-    ASTRight[clsNode] := 0;
-    ASTTk[clsNode] := Ord(tyPointer);
+    clsNode := PyClassPtrNode(ci);
     nameNode := AllocNode(AN_STR_LIT);
     ASTSOffset[nameNode] := StoredName(nm);
     ASTSLen[nameNode] := Length(nm);
@@ -23839,6 +23892,42 @@ begin
   Result := nStatic = 1;
 end;
 
+{ The classes that DECLARE nm at class level, in declaration order (a base
+  before its subclasses), or 0 when one of them is not compiled yet or there
+  are more than the caller's arrays hold. For the case PyClassLevelCarrier
+  refuses: two or more, told apart at run time by pyclsref_isa.
+  bug-n-a-class-level-method-through-a-class-value-is-refused-when-the-name-has-two-carriers }
+function PyClassLevelCarriers(const nm: AnsiString; var cis, mmis: TPyClsCarriers): Integer;
+var c, m: Integer;
+begin
+  Result := 0;
+  for c := 0 to UClsCount - 1 do
+  begin
+    if UClsIsRecord[c] then Continue;
+    m := FindUMeth(c, nm);
+    if (m < UClsMBase[c]) or (m >= UClsMBase[c] + UClsMCount[c]) then Continue;
+    if not UMthIsStatic[m] then Continue;
+    if (UMthProc_[m] < 0) or (Result > High(cis)) then begin Result := 0; Exit; end;
+    cis[Result] := c;
+    mmis[Result] := m;
+    Inc(Result);
+  end;
+end;
+
+{ `pyclsref_isa(recv, C)`: recv holds class C or a subclass of it }
+function PyClsRefIsaNode(recvSym, ci: Integer): Integer;
+var a0, a1: Integer;
+begin
+  a0 := AllocNode(AN_ARG); ASTLeft[a0] := PyMakeIdent(recvSym);
+  a1 := AllocNode(AN_ARG); ASTLeft[a1] := PyClassPtrNode(ci);
+  ASTRight[a0] := a1; ASTRight[a1] := -1;
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := FindProc('pyclsref_isa');
+  if ASTIVal[Result] < 0 then Error('Nil Python: pylib (pyclsref_isa) not loaded');
+  ASTTk[Result] := Ord(tyBoolean);
+  ASTLeft[Result] := a0;
+end;
+
 function PyClassLevelOnlyMeth(const nm: AnsiString;
                               var outMmi: Integer): Boolean;
 var anyInst: Boolean;
@@ -23956,6 +24045,7 @@ var ci, mmi, mpi, i, k, unboxArg, unboxCall, castNode: Integer;
     flPairNode, flTern, flArg1, flArg2, flNotNode, flRaiseCall,
     flIfNode, flPair2: Integer;
     clsOnly: Boolean; clsOnlyMmi, clsSelfCall, clsSelfArg, clsPrevArg, clsUnboxArg, clsNewArg, clsSrcArg: Integer;   { a class-level-only method through a class held as a VALUE }
+    clsCarCi, clsCarMmi: TPyClsCarriers; clsCarN, clsCarK, clsCarFit: Integer;   { two or more class-level carriers }
     clsArm, clsArmBuilt, clsAnyInst, clsRefOk: Boolean;   { ...and the same method where the name ALSO has instance carriers }
     clsArmPi, clsArmArgs, clsGuardArg, clsGuardCall, clsOrNode,
     clsUnboxA, clsUnboxC, clsRefCall, clsRefSelf, clsRefLast,
@@ -24842,6 +24932,9 @@ begin
   end;
   clsOnly := clsRefOk and (not clsAnyInst);
   clsArm := clsRefOk and clsAnyInst;
+  clsCarN := 0;
+  if not clsOwnRecv then clsCarN := PyClassLevelCarriers(mname, clsCarCi, clsCarMmi);
+  if not clsOnly then clsArm := clsCarN > 0;
   if clsOnly then
   begin
     { pyvar_is_classreftag, NOT pyvar_holds(v, 11). pyvar_holds requires tag 7 and
@@ -24862,6 +24955,9 @@ begin
   vtGuardCall := AllocNode(AN_CALL);
   ASTIVal[vtGuardCall] := i; ASTTk[vtGuardCall] := Ord(tyBoolean);
   ASTLeft[vtGuardCall] := vtGuardArg;
+  { a class that does not have the method must not run the one that does }
+  if clsOnly and (clsCarN = 1) then
+    vtGuardCall := PyClsRefIsaNode(vtTmpSym, clsCarCi[0]);
   { ...and the same widening for a CLASS receiver whose method name is ALSO
     carried by some class as an ordinary method. The guard is hoisted, so
     widening the arms without widening it changes nothing -- that is the whole
@@ -24878,6 +24974,21 @@ begin
     clsGuardCall := AllocNode(AN_CALL);
     ASTIVal[clsGuardCall] := k; ASTTk[clsGuardCall] := Ord(tyBoolean);
     ASTLeft[clsGuardCall] := clsGuardArg;
+    { only a class that HAS the method gets past the guard: any other would run
+      a carrier's body, or fall through every arm to the instance cast }
+    if clsCarN > 0 then
+    begin
+      clsGuardCall := PyClsRefIsaNode(vtTmpSym, clsCarCi[0]);
+      for clsCarK := 1 to clsCarN - 1 do
+      begin
+        clsOrNode := AllocNode(AN_BINOP);
+        ASTIVal[clsOrNode] := Ord(tkOr);
+        ASTLeft[clsOrNode] := clsGuardCall;
+        ASTRight[clsOrNode] := PyClsRefIsaNode(vtTmpSym, clsCarCi[clsCarK]);
+        ASTTk[clsOrNode] := Ord(tyBoolean);
+        clsGuardCall := clsOrNode;
+      end;
+    end;
     clsOrNode := AllocNode(AN_BINOP);
     ASTIVal[clsOrNode] := Ord(tkOr);
     ASTLeft[clsOrNode] := vtGuardCall;
@@ -25853,10 +25964,15 @@ begin
     writes no arguments and `clear(depth=True)` declares one, so without the fill
     the demo's own call site would not build.
     bug-n-a-class-level-method-through-a-class-value-is-refused-when-the-name-has-two-carriers }
-  if clsArm and (clsOnlyMmi >= 0) and (UMthProc_[clsOnlyMmi] >= 0) and
-     (i <= High(argExprs) + 1) then
+  { ONE arm per carrier, base before subclass, so the subclass's test is the
+    outer one. A carrier whose arity does not fit leaves clsArmBuilt False and
+    the fixup below raises. }
+  clsCarFit := 0;
+  if clsArm and (i <= High(argExprs) + 1) then
+  for clsCarK := 0 to clsCarN - 1 do
   begin
-    clsArmPi := UMthProc_[clsOnlyMmi];
+    clsArmPi := UMthProc_[clsCarMmi[clsCarK]];
+    if clsArmPi < 0 then Continue;
     clsArmArgs := i;
     k := clsArmArgs + 1;
     while (k < Procs[clsArmPi].ParamCount) and (k < MAX_PROC_PARAMS) and
@@ -25897,23 +26013,13 @@ begin
         ASTRight[clsRefLast] := argNode;
         clsRefLast := argNode;
       end;
-      { cond: pyvar_is_classreftag(recv) — the tag, not pyvar_holds, which
-        requires tag 7 and then asks which CONTAINER class the object is. }
-      k := FindProc('pyvar_is_classreftag');
-      if k < 0 then Error('Nil Python: pylib (pyvar_is_classreftag) not loaded');
-      clsCondArg := AllocNode(AN_ARG);
-      ASTLeft[clsCondArg] := PyMakeIdent(vtTmpSym);
-      ASTRight[clsCondArg] := -1;
-      clsCondCall := AllocNode(AN_CALL);
-      ASTIVal[clsCondCall] := k;
-      ASTTk[clsCondCall] := Ord(tyBoolean);
-      ASTLeft[clsCondCall] := clsCondArg;
-
       clsRefCall := AllocNode(AN_CALL);
       ASTIVal[clsRefCall] := clsArmPi;
       ASTTk[clsRefCall] := Ord(Procs[clsArmPi].RetType);
       ASTLeft[clsRefCall] := clsRefSelf;
 
+      { cond: the receiver holds this carrier's class, or a subclass of it }
+      clsCondCall := PyClsRefIsaNode(vtTmpSym, clsCarCi[clsCarK]);
       clsPairN := AllocNode(AN_PAIR);
       ASTLeft[clsPairN] := clsRefCall;
       ASTRight[clsPairN] := Result;
@@ -25927,7 +26033,8 @@ begin
         ASTTk[clsTern] := ASTTk[clsRefCall];
       LastExprTk := IntToTypeKind(ASTTk[clsTern]);
       Result := clsTern;
-      clsArmBuilt := True;
+      Inc(clsCarFit);
+      clsArmBuilt := clsCarFit = clsCarN;
     end;
   end;
   { The float half of the unkept-promise fixup below: the guard was widened to
@@ -35761,6 +35868,35 @@ begin
   end;
 end;
 
+function PyAugDictNode(lhsNode: Integer; binTk: TTokenKind; rhsNode: Integer): Integer;
+{ `c += d` / `c -= d` / `c &= d` / `c |= d` on a dict or Counter target: the
+  in-place pylib call, which IS the statement. Without it the two HANDLES were
+  added. -1 when the target is not a dict or the operator is another one.
+  feature-nilpy-counter-api-beyond-the-constructor }
+var op, a0, a1, a2: Integer;
+begin
+  Result := -1;
+  if not PyNodeIsPyDict(lhsNode) then Exit;
+  if IntToTypeKind(ASTTk[rhsNode]) = tyVariant then
+    rhsNode := PyCallProc1('pydict_v', rhsNode);
+  if not PyNodeIsPyDict(rhsNode) then Exit;
+  if binTk = tkOr then op := 0
+  else if binTk = tkAnd then op := 1
+  else if binTk = tkPlus then op := 2
+  else if binTk = tkMinus then op := 3
+  else Exit;
+  if FindProc('pydict_iop') < 0 then Exit;
+  a0 := AllocNode(AN_ARG); ASTLeft[a0] := lhsNode;
+  a1 := AllocNode(AN_ARG); ASTLeft[a1] := rhsNode;
+  a2 := AllocNode(AN_ARG); ASTLeft[a2] := AllocNode(AN_INT_LIT);
+  ASTIVal[ASTLeft[a2]] := op; ASTTk[ASTLeft[a2]] := Ord(tyInt64);
+  ASTRight[a0] := a1; ASTRight[a1] := a2; ASTRight[a2] := -1;
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := FindProc('pydict_iop');
+  ASTTk[Result] := Ord(tyUnknown);
+  ASTLeft[Result] := a0;
+end;
+
 function PyAugClassDunder(symIdx: Integer; binTk: TTokenKind; rhsNode: Integer): Integer;
 { `obj += x` where obj is a USER class instance: dispatch __iadd__, else fall
   back to __add__ and REBIND — Python's own rule. Returns the whole assignment
@@ -35774,6 +35910,8 @@ var ci, rec, callNode, asgn: Integer; nm: AnsiString;
 begin
   PyAugClassDunder := -1;
   if Syms[symIdx].TypeKind <> tyClass then Exit;
+  asgn := PyAugDictNode(PyMakeIdent(symIdx), binTk, rhsNode);
+  if asgn >= 0 then begin PyAugClassDunder := asgn; Exit; end;
   rec := Syms[symIdx].RecName;
   if rec < REC_UCLASS_BASE then Exit;
   if PyRecIsPylibOwnClass(rec) then Exit;   { TPyList `+=` is extend, handled above }
@@ -35823,6 +35961,8 @@ begin
   PyAugClassDunderNode := -1;
   if lhsNode < 0 then Exit;
   if IntToTypeKind(ASTTk[lhsNode]) <> tyClass then Exit;
+  asgn := PyAugDictNode(lhsNode, binTk, rhsNode);
+  if asgn >= 0 then begin PyAugClassDunderNode := asgn; Exit; end;
   rec := ResolveNodeRec(lhsNode);
   if rec < REC_UCLASS_BASE then Exit;
   if PyRecIsPylibOwnClass(rec) then Exit;   { pylib containers keep their own path }
@@ -37774,6 +37914,43 @@ begin
         subBase[nTargets] := tgtBase;
         subIdx[nTargets] := node;
       end;
+      flds[nTargets] := '';
+    end;
+    { any longer chain -- `xs[0].s, xs[1].s = 5, 6`, `self.a.b, ... = ...`. The
+      LAST step is the store; each one before it is a read that builds the
+      base. An attribute store keeps its base in subBase with subIdx -1.
+      compat-n-two-attribute-target-spellings-are-refused }
+    while (CurTok.Kind = tkLBrack) or ((CurTok.Kind = tkDot) and
+          (TokPos < TokCount) and (Tokens[TokPos].Kind = tkIdent)) do
+    begin
+      if subIdx[nTargets] >= 0 then
+        tgtBase := PyMakeSubscriptLoad(subBase[nTargets], subIdx[nTargets])
+      else if subBase[nTargets] >= 0 then
+        tgtBase := PyMakeAttrLoad(subBase[nTargets], flds[nTargets])
+      else
+      begin
+        symIdx := PyProgSym(names[nTargets]);
+        if symIdx < 0 then
+          Error('Nil Python: ' + names[nTargets] + ' is not defined, so '
+                + names[nTargets] + '.' + flds[nTargets] + ' cannot be read');
+        tgtBase := PyMakeAttrLoad(PyMakeIdent(symIdx), flds[nTargets]);
+      end;
+      subBase[nTargets] := tgtBase;
+      subIdx[nTargets] := -1;
+      flds[nTargets] := '';
+      if CurTok.Kind = tkDot then
+      begin
+        Next;
+        flds[nTargets] := CurTok.SVal;
+        Next;
+      end
+      else
+      begin
+        Next;
+        PyParseBoolExpr;
+        subIdx[nTargets] := CurASTNode;
+        Expect(tkRBrack, ']');
+      end;
     end;
     Inc(nTargets);
   until not PyEatTargetComma(oneTupleParen, tupleTarget);
@@ -37962,6 +38139,8 @@ begin
         ASTRight[unpElem] := ProcRetRecId[unpCnt];
         if subIdx[i] >= 0 then
           node := PyMakeSubscriptStore(subBase[i], subIdx[i], unpElem)
+        else if subBase[i] >= 0 then
+          node := PyMakeAttrStore(subBase[i], flds[i], unpElem)
         else
           node := PyUnpackTargetStore(names[i], flds[i], unpElem, tyVariant, REC_NONE);
         seq := PySeqAppend(seq, node);
@@ -37996,6 +38175,8 @@ begin
         unpElem := PyMakeVariantGetItem(PyMakeIdent(tmps[0]), unpIdx);
       if subIdx[i] >= 0 then
         node := PyMakeSubscriptStore(subBase[i], subIdx[i], unpElem)
+      else if subBase[i] >= 0 then
+        node := PyMakeAttrStore(subBase[i], flds[i], unpElem)
       else
         node := PyUnpackTargetStore(names[i], flds[i], unpElem, tyVariant, REC_NONE);
       seq := PySeqAppend(seq, node);
@@ -38015,6 +38196,8 @@ begin
   begin
     if subIdx[i] >= 0 then
       node := PyMakeSubscriptStore(subBase[i], subIdx[i], PyMakeIdent(tmps[i]))
+    else if subBase[i] >= 0 then
+      node := PyMakeAttrStore(subBase[i], flds[i], PyMakeIdent(tmps[i]))
     else
       node := PyUnpackTargetStore(names[i], flds[i], PyMakeIdent(tmps[i]),
                                   Syms[tmps[i]].TypeKind, Syms[tmps[i]].RecName);
@@ -38032,8 +38215,10 @@ end;
 function PySkipTargetSubscripts(i: Integer): Integer;
 var depth: Integer;
 begin
-  while (i < TokCount) and (Tokens[i].Kind = tkLBrack) do
+  while (i + 1 < TokCount) and ((Tokens[i].Kind = tkLBrack) or
+        ((Tokens[i].Kind = tkDot) and (Tokens[i + 1].Kind = tkIdent))) do
   begin
+    if Tokens[i].Kind = tkDot then begin Inc(i, 2); Continue; end;
     depth := 0;
     while i < TokCount do
     begin
@@ -54024,6 +54209,7 @@ begin
     initialiser has been parsed (PyEmitClassAttrExpr retypes them), and the bind
     carries the kind. }
   PyEmitClsAttrBinds(ci);
+  PyEmitClsMethBinds(ci);
 end;
 
 { One run of `import` / `from ... import` statements, wherever they appear.
@@ -57915,7 +58101,7 @@ begin
           if PyIsPylibContainerCi(ci) then
             node := PyMakeDynAttrGet(PyForceVariant(node), fieldName)
           else
-          node := PyMakeBoundMethod(mpi, node);
+          node := PyMakeBoundMethod(mpi, PyMethValueRecv(mmi, node));
           ASTTk[node] := Ord(tyVariant);
           outTk := tyVariant;
           Result := node;
@@ -59579,6 +59765,15 @@ begin
           end;
           if not UMthIsStatic[mmi] then
             Error('cannot call non-static method on class type directly');
+
+          { `h = S.f`, no call: the method as a VALUE, slot 0 already bound }
+          if (CurTok.Kind <> tkLParen) and not UClsIsRecord[ci] then
+          begin
+            node := PyMakeBoundMethod(mpi, PyClassPtrNode(ci));
+            tk := tyVariant; recName := REC_NONE;
+            Result := node;
+            Exit;
+          end;
 
           { Self (param 0) is the CLASS being named -- `TMyTest.Suite` passes TMyTest,
             which is precisely what makes the metaclass idiom work. Passed even with no
@@ -61497,7 +61692,7 @@ begin
           if PyIsPylibContainerCi(mci) then
             node := PyMakeDynAttrGet(PyForceVariant(node), fieldName)
           else
-          node := PyMakeBoundMethod(mpi, node);
+          node := PyMakeBoundMethod(mpi, PyMethValueRecv(mmi, node));
           tk := tyVariant; recName := REC_NONE;
           ASTTk[node] := Ord(tyVariant);
           Result := node;
@@ -69418,6 +69613,13 @@ begin
             Next; { consume class name }
             Expect(tkDot, '.');
             Next; { consume method name }
+            { `h = S.f`, no call: the method as a VALUE, slot 0 already bound }
+            if CurTok.Kind <> tkLParen then
+            begin
+              CurASTNode := PyMakeBoundMethod(mpi, PyClassPtrNode(ci));
+              LastExprTk := tyVariant;
+              Exit;
+            end;
             mselfArg := AllocNode(AN_CLASSREF);
             ASTIVal[mselfArg] := ci;
             ASTTk[mselfArg] := Ord(tyPointer);

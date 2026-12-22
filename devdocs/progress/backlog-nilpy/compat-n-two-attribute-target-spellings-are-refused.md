@@ -29,3 +29,9 @@ occurrences of either across 195 `.py` files (`/home/neo/lekkerzeilen` and
 `<name>[...].<attr> , ... =`; a multi-line target list would escape the grep). The unpack target
 parser already handles `name.attr` and `name[...]`; the second shape is the
 composition of the two. The for-target parser takes names and nested groups only.
+
+## Half done 2026-12-22
+
+The unpack half: any chain of attributes and subscripts is a target now
+(test_nilpy_an_unpack_stores_through_any_target_chain). Open: `for b.s in ...`
+and `for xs[1] in ...`, still refused by name.
