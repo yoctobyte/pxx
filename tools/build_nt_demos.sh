@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build pxx demos as Windows x64 programs (--os=windows), for a
-# live image that boots ReactOS or Linux+Wine (pixx). They draw with VT
+# live image that boots ReactOS or Linux+Wine (Nodisx). They draw with VT
 # sequences; on a console without VT processing (ReactOS) the runtime
 # carries them out itself (compiler/builtin/winabi.pas, ConWriteVT).
 # klondike.exe is the GUI solitaire (PCL over user32/gdi32,

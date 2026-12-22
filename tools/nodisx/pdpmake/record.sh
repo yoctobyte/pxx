@@ -1,7 +1,7 @@
 #!/bin/sh
 # record.sh: write the pdpmake recipe (a POSIX make, public domain) that
 # onsite.sh replays on the target, next to GNU make in the bootstrap set.
-# Asked for by pixx-7c, who first built it by hand with pxx.
+# Asked for by a Nodisx session, which first built it by hand with pxx.
 #
 # HOST SIDE. pdpmake has no configure, no generated headers and no -D
 # flags: its Makefile is one OBJS list, every unit at the top of the tree.

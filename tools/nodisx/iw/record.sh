@@ -1,7 +1,7 @@
 #!/bin/sh
 # record.sh: write the iw recipe (nl80211 configuration and scanning: iw dev,
 # iw list, iw dev wlan0 scan) that onsite.sh replays on the target. The
-# optional half of pixx-7c's WiFi request, next to wpa_supplicant.
+# optional half of a Nodisx session's WiFi request, next to wpa_supplicant.
 #
 # HOST SIDE, the only step that needs gcc. Two sources:
 #   iw 6.17 (ISC; tarball checked against kernel.org's signed sha256sums)

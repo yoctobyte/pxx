@@ -599,23 +599,23 @@ REQUIRED_ON="USE_BB_CRYPT"
 #          lines, saved), TAB completion, the fancy prompt (\u \w in PS1) and
 #          SIGWINCH, plus the two numeric knobs in REQUIRED_VAL. Opt-in (see
 #          ASH_OFF): the ash cases run scripts, not a terminal, so they do
-#          not exercise it; pixx's console shell does (2026-11-15).
+#          not exercise it; the Nodisx console shell does (2026-11-15).
 #   head/tail  FEATURE_FANCY_HEAD/TAIL -- -c, -q, -v and multiplier suffixes.
 #   md5sum/sha1sum/sha256sum/sha512sum/sha3sum  FEATURE_MD5_SHA1_SUM_CHECK --
 #          `-c FILE', checking a list of sums; without it -c is refused and
-#          pixx's package installs (which verify with `sha256sum -c') fail
+#          Nodisx package installs (which verify with `sha256sum -c') fail
 #          (2026-12-10).
 #   tar    FEATURE_TAR_LONG_OPTIONS + LONG_OPTS -- `--strip-components=N'
 #          (and tar's other long options); without them tar says
 #          "unrecognized option '--strip-components'" and every
-#          tools/nodisx/*/onsite.sh unpack fails on the pixx userland
+#          tools/nodisx/*/onsite.sh unpack fails on the Nodisx userland
 #          (2026-12-11). LONG_OPTS is global: the other applets take their
 #          long options too.
 #   tar    FEATURE_TAR_OLDGNU_COMPATIBILITY -- v7-format headers (no ustar
 #          magic): make-4.4.1, xz-5.6.3 and dosfstools-4.2 tarballs said
 #          "invalid tar magic". FEATURE_TAR_GNU_EXTENSIONS -- GNU long-name
 #          'L' entries: busybox's own tarball said "unknown typeflag: 0x4c"
-#          (2026-12-11, pixx).
+#          (2026-12-11, a Nodisx session).
 # --usage adds SHOW_USAGE + FEATURE_VERBOSE_USAGE: an applet's usage text,
 # which allnoconfig drops, so a refused invocation exits 1 SILENTLY (Nilix's
 # switch_root "NEW_ROOT must be a mountpoint" was invisible). Opt-in, for a
@@ -1389,7 +1389,7 @@ run_realargs_cases() {   # $1 = runner, $2 = install dir
   has_applet grep   && { printf '### grep -E\n';     ra_one "$runner" "$dir" grep -E '^(alpha|beta)$' "$c/words"; printf '### exit=%d\n' "$?"; }
   has_applet awk    && { printf '### awk\n';         ra_one "$runner" "$dir" awk '{ n += NF } END { print NR, n }' "$c/prose"; printf '### exit=%d\n' "$?"; }
   # A loop whose body is an `if` that is false on some pass, with an `exit`
-  # inside: an older pxx built an awk that SPUN here forever (pixx's mouse
+  # inside: an older pxx built an awk that SPUN here forever (the Nodisx mouse
   # probe stalled init). timeout turns a hang into exit 124, not a stuck run.
   has_applet awk    && { printf '### awk loop-if-exit\n'; ( cd "$dir" && printf 'piped-stdin\n' | timeout 60 $runner ./awk '/^H:/ && /mouse/ { for (i = 1; i <= NF; i++) if ($i ~ /^event/) { print "/dev/input/" $i; exit } }' "$c/devices" ); printf '### exit=%d\n' "$?"; }
   has_applet awk    && { printf '### awk for-if-never\n'; ( cd "$dir" && printf 'piped-stdin\n' | timeout 60 $runner ./awk 'BEGIN { for (i = 1; i <= 3; i++) if (i == 9) exit; print "after", i }' ); printf '### exit=%d\n' "$?"; }

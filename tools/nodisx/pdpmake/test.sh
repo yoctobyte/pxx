@@ -1,7 +1,7 @@
 #!/bin/sh
 # test.sh WORKDIR: pdpmake's own testsuite (testsuite/runtest) against the
 # on-site build and against record.sh's gcc build; the summaries must match.
-# pixx-7c's hand build gave 64 PASS, 1 SKIPPED, 0 FAIL for both.
+# A Nodisx session's hand build gave 64 PASS, 1 SKIPPED, 0 FAIL for both.
 #
 #   NODISX_WORK=/data/tmp/nodisx tools/nodisx/pdpmake/test.sh /data/tmp/nodisx/pdpmake-onsite
 set -eu
