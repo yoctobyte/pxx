@@ -33,3 +33,12 @@ mangles it as the literal's type (L...).
 Also `decltype (h ())::member` with h a lambda, as a template argument,
 cannot resolve at parse time (the lambda's return type is deduced later):
 CpResolvedQualIsType handles only qualifiers that resolve when parsed.
+
+## Tried 2026-12-22 (not it)
+
+A last-resort arm in CxtSubstType0 ctkDecltype (resolve through
+CxtResolveHook when the decltype is written outside every template) changed
+nothing: the type does not reach that arm. Likely path: format_string_char
+<S>::type -> S::char_type -> the local class member alias type
+(rcv<decltype ...>, an alias template-id) returned by CxtMemberType as is.
+Look there, and at whether the alias of a decltype resolves at all.
