@@ -115,6 +115,12 @@ end;
   the closure got both, the pattern's laid out as an int (llvm
   SetOperations' [&S2](const auto &E): "an assignment between a struct
   and a scalar") }
+function CxlIsAutoT(t: Integer): Boolean;
+begin
+  t := CtUnqual(CtNonRef(t));
+  Result := (t >= 0) and (CtTKind[t] = ctkAuto);
+end;
+
 function CxlFindLocal(cls, d: Integer): Integer;
 var k, e: Integer;
 begin
@@ -126,7 +132,12 @@ begin
     if (CxlCapCls[k] <> cls) or (e < 0) or (CtDType[e] < 0) or (CtDName[e] <> CtDName[d]) or
        (CtDTok[e] <> CtDTok[d]) then Continue;
     Result := k;
-    if CtIsDependent(CtDType[e]) and not CtIsDependent(CtDType[d]) then
+    { or an `auto` local not deduced in the pattern: fmt std.h's
+      `auto out = ctx.out (); std::visit ([&] (const auto &v) { out =
+      ... (out, v, ctx); }, value);` captured the pattern's out, of type
+      auto, and invoke_result of the lambda had no type (no viable visit) }
+    if (CtIsDependent(CtDType[e]) or CxlIsAutoT(CtDType[e])) and
+       not CtIsDependent(CtDType[d]) and not CxlIsAutoT(CtDType[d]) then
     begin
       CxlCapD[k] := d;
       if CxlCapRef[k] then CtDType[CxlCapF[k]] := CtTyLRef(CtNonRef(CtDType[d]))
