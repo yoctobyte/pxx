@@ -5,12 +5,12 @@ owner: pxx2
 prio: 20
 area: nodisx
 created: 2026-12-04
-found-by: pixx (lib/stage-grub.sh builds GRUB with gcc)
+found-by: Nodisx (lib/stage-grub.sh builds GRUB with gcc)
 ---
 
-pixx builds GRUB with the host's gcc (pixx lib/stage-grub.sh). Low
+Nodisx builds GRUB with the host's gcc (Nodisx lib/stage-grub.sh). Low
 priority: Limine is the installer's loader (tools/nodisx/limine is built
-by pxx). Kept so the pixx board (docs/COORDINATION.md) can link it.
+by pxx). Kept so the Nodisx board (docs/COORDINATION.md) can link it.
 
 First step when picked up: a census in the style of the GPU one. Log
 GRUB's gcc compiles (cclog.sh), replay them through pxx, and group the
@@ -18,7 +18,7 @@ first errors.
 
 ## Census, 2026-12-04 (pxx2)
 
-GRUB 2.14 (pixx's pinned tarball, sha256 bc8d3c73...) built by gcc for
+GRUB 2.14 (Nodisx's pinned tarball, sha256 bc8d3c73...) built by gcc for
 x86_64-efi and i386-pc. Every compile was logged through
 tools/nodisx/gpu/cclog.sh as CC and TARGET_CC, and the target compiles
 (-nostdinc/-ffreestanding: kernel and modules) were replayed through pxx with
@@ -232,7 +232,7 @@ which only make install provides) and the i386-pc host build.
 ## The recipe, 2026-12-22 (pxx2)
 
 `tools/nodisx/grub/build.sh TARBALL PREFIX [PLATFORM...]` (host side, for
-pixx's lib/stage-grub.sh): configure with gcc, make with `pxxcc.py` as CC
+Nodisx's lib/stage-grub.sh): configure with gcc, make with `pxxcc.py` as CC
 and TARGET_CC, so every compile is pxx's and a failed one stops the build.
 `test.sh PREFIX WORK` boots the result against `boot.expected` (the gcc
 build's output).
@@ -247,4 +247,4 @@ functions, and genmoddep reported a dependency circle.
 
 x86_64-efi through build.sh: 293 modules, the tools installed, and
 test.sh PASS (pxx's grub-mkimage, pxx's modules, output identical to gcc's).
-i386-pc through build.sh: 294 modules, test.sh PASS (SeaBIOS, El Torito CD, identical output). Recipe complete; pixx switches lib/stage-grub.sh when it chooses.
+i386-pc through build.sh: 294 modules, test.sh PASS (SeaBIOS, El Torito CD, identical output). Recipe complete; Nodisx switches lib/stage-grub.sh when it chooses.

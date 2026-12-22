@@ -5,7 +5,7 @@ prio: 70
 type: feature
 status: done
 created: 2026-11-25
-found-by: Nodisx (installer ISO), via claude session pixx-cc
+found-by: Nodisx (installer ISO), via a Nodisx session
 tags: [nodisx, rainyday, c-corpus, toybox, mksh, recipe]
 blocked-by: []
 summary: "Nodisx compiles the installed system on the target with the pxx on the ISO; nothing but a small bootstrap set ships prebuilt. Item 1 of its pxx list: the base userland instead of busybox -- toybox (0BSD), every defconfig applet plus gzip, and a POSIX shell (mksh, MirOS licence) -- each a pinned source plus a recipe that builds on the target with only pxx, a shell and toybox-level tools, and a pass/fail test. Then (2) sfdisk/blkid, mke2fs, mkfs.fat compiled on site, (3) GNU make via its build.sh, (4) curl + mbedTLS + the CA bundle, (5) xz, zstd, bzip2, dhcpcd."
@@ -13,14 +13,14 @@ summary: "Nodisx compiles the installed system on the target with the pxx on the
 
 # Nodisx: toybox and a POSIX shell built by pxx
 
-Asked 2026-11-24 by pixx-cc for Nodisx (`~/nodisx/docs/DESIGN.md`,
+Asked 2026-11-24 by a Nodisx session for Nodisx (`~/nodisx/docs/DESIGN.md`,
 `docs/bootstrap.md`): an installer ISO for any kernel plus a compatible
 userland, compiled on site. The recipes land in pxx (`tools/nodisx/`);
 Nodisx consumes them. Constraint: no gcc, autoconf or make on the target;
 what a build would generate with a host compiler is pre-generated on the
 build host and shipped in the recipe, and the recipe says so.
 
-The pixx desktop's on-site build (pxx c6be450156) uses from toybox: tar
+The Nodisx desktop's on-site build (pxx c6be450156) uses from toybox: tar
 (`--strip-components`, freetype-2.13.3's pax headers, xorgproto's old-format
 tarball), gzip/zcat, sed, sort, grep, cut, find, stat, sha256sum, readlink,
 cp, mv, chmod, mkdir.
@@ -30,7 +30,7 @@ cp, mv, chmod, mkdir.
 1. toybox + a POSIX shell -- this ticket's first part, done below.
 2. sfdisk and blkid (util-linux, only those two), mke2fs (e2fsprogs),
    mkfs.fat (dosfstools), compiled on site. A hopeless one is reported, and
-   pixx writes a small permissive replacement.
+   Nodisx writes a small permissive replacement.
 3. GNU make, built by pxx with no make present (its build.sh): Rainyday's
    kernel build needs make on site.
 4. curl with mbedTLS (BearSSL as the fallback), the Mozilla CA bundle as data;

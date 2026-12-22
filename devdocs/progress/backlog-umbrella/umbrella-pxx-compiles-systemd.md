@@ -6,7 +6,7 @@ prio: 50
 type: umbrella
 status: open
 created: 2026-11-27
-found-by: owner (yoctobyte), via pixx-cc
+found-by: owner (yoctobyte), via a Nodisx session
 owner: pxx2
 blocked-by: []
 summary: "Toss systemd at pxx: a large, modern, all-C code base (GNU C everywhere: cleanup attributes, typeof, statement expressions, _Generic, a lot of Linux UAPI). Done when systemd's own test suite passes on the pxx build as on gcc's, and the pxx-built systemd boots a userland to multi-user in QEMU on Linux (later on Rainyday, whose side is its own ticket there). Not for today; meant as a long-running stress source."

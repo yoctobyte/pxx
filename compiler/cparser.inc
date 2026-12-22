@@ -24250,7 +24250,7 @@ begin
         (the prologue only pushes) to __pxx_set_main_args, which fills
         program_invocation_name/_short_name from argv[0] as well as environ.
         Only environ was set here, so an object's program read NULL names:
-        util-linux sfdisk --version printed "(null) from util-linux" (pixx-7c).
+        util-linux sfdisk --version printed "(null) from util-linux" (a Nodisx session).
         i386 still sets environ alone. }
       mainArgsPi := -1;
       if (TargetArch = TARGET_X86_64) or (TargetArch = TARGET_AARCH64) then

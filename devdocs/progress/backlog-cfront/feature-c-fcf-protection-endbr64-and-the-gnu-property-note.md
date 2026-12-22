@@ -6,7 +6,7 @@ type: feature
 status: backlog
 owner: unassigned
 created: 2026-11-28
-found-by: pxx2 (libffi's unix64.S/win64.S against gcc's build; pixx-cc asked for it on record)
+found-by: pxx2 (libffi's unix64.S/win64.S against gcc's build; a Nodisx session asked for it on record)
 tags: [cfront, codegen, gasfront, security, cet]
 summary: "gcc on Ubuntu defaults to -fcf-protection: it predefines __CET__, puts endbr64 at every indirect-branch target (function entries, address-taken labels), marks indirect jumps through tables notrack, and writes a .note.gnu.property with X86_FEATURE_1_IBT|SHSTK. pxx does none of it. Its objects run correctly, but a link with pxx objects loses IBT/SHSTK for the whole program, and .S sources take their non-CET path (libffi picks 8-byte table entries). Wanted: -fcf-protection[=full|branch|return|none] with __CET__, endbr64 emission, and the property note in both the C backend and gasfront."
 ---

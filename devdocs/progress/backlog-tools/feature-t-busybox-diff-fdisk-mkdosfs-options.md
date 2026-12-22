@@ -5,10 +5,10 @@ prio: 40
 type: feature
 status: backlog
 created: 2026-11-19
-found-by: pixx-cc (in feature-crtl-runtime-gaps-from-e2fsprogs-util-linux-dosfstools)
+found-by: A Nodisx session (in feature-crtl-runtime-gaps-from-e2fsprogs-util-linux-dosfstools)
 tags: [busybox, crtl]
 blocked-by: []
-summary: "Add busybox_diff.sh `_pair` entries so pixx's disk tools build with their useful options: fdisk:FEATURE_FDISK_WRITABLE, fdisk:FEATURE_GPT_LABEL, fdisk:FEATURE_FDISK_ADVANCED, fdisk:FDISK_SUPPORT_LARGE_DISKS, mkdosfs:MKFS_VFAT. The crtl side (off64_t, lseek64) has existed since 2026-11-19; what is left is a busybox build with these on, plus the diff cases."
+summary: "Add busybox_diff.sh `_pair` entries so Nodisx's disk tools build with their useful options: fdisk:FEATURE_FDISK_WRITABLE, fdisk:FEATURE_GPT_LABEL, fdisk:FEATURE_FDISK_ADVANCED, fdisk:FDISK_SUPPORT_LARGE_DISKS, mkdosfs:MKFS_VFAT. The crtl side (off64_t, lseek64) has existed since 2026-11-19; what is left is a busybox build with these on, plus the diff cases."
 ---
 
 # busybox_diff: fdisk and mkdosfs sub-options

@@ -8,7 +8,7 @@ created: 2026-11-14
 found-by: claude-opus (toybox port)
 tags: [c-frontend, toybox]
 blocked-by: []
-summary: "A `static` function prototyped in a .h and DEFINED in a .c that another .c #includes was never emitted: CPEnclosingCModule stopped at the first .c on the include stack, so the included .c's body was treated as belonging to a different module. It now walks outward past user .c files (only crtl paths end the walk). Reported by pixx-f2 for busybox (BZ2_*, xz_dec_*)."
+summary: "A `static` function prototyped in a .h and DEFINED in a .c that another .c #includes was never emitted: CPEnclosingCModule stopped at the first .c on the include stack, so the included .c's body was treated as belonging to a different module. It now walks outward past user .c files (only crtl paths end the walk). Reported by a Nodisx session for busybox (BZ2_*, xz_dec_*)."
 ---
 
 # C: static defined in an #included .c

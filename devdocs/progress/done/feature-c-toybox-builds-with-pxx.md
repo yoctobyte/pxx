@@ -13,7 +13,7 @@ summary: "PARTIAL. toybox 0.8.15 defconfig (0BSD; https://landley.net/toybox/dow
 
 # toybox builds with pxx (x86-64)
 
-Owner request relayed by pixx-f2: toybox as the base userland for the pixx live
+Owner request relayed by a Nodisx session: toybox as the base userland for the Nodisx live
 ISO, then mksh or dash (0.8.15 defconfig has no sh, awk or tr).
 
 Method: replay the gcc `make defconfig; make V=1` compile lines through

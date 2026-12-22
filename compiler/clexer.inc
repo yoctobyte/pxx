@@ -77,7 +77,7 @@ end;
   only digits made that 0, and an alignment of 0 marks the struct body not
   simple -- the WHOLE struct went opaque and every member access read 4 bytes
   at offset 0: busybox bzip2's EState passed a truncated address as
-  s->crc32table and crashed (reported by pixx-f2).
+  s->crc32table and crashed (reported by a Nodisx session).
   bug-c-an-aligned-attribute-with-a-sizeof-argument-makes-the-struct-opaque }
 function CAttrAlignExprAt(const s: AnsiString; var j: Integer): Integer;
 var f, k: Integer; w, ty: AnsiString; ptrSz, depth: Integer; isAlign: Boolean;

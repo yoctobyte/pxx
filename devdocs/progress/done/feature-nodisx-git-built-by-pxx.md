@@ -7,7 +7,7 @@ tags: [nodisx]
 
 # Nodisx: git built by pxx
 
-- **Type:** feature (Nodisx recipe). Assigned 2026-11-27 by pixx-cc: a git
+- **Type:** feature (Nodisx recipe). Assigned 2026-11-27 by a Nodisx session: a git
   recipe in tools/nodisx, built by pxx like curl.
 - **Status:** done (2026-11-28)
 

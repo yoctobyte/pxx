@@ -22,4 +22,4 @@ gcc prints `6 6 2 6 3 5 5 3 3` for the repro. pxx printed `5 -nan 4.94066e-324 5
 ## Test
 test/c_float_increment_decrement.c, against gcc. It covers pre and post forms, as a statement and as a value; float, double and long double; an array element, a struct field directly and through a pointer, and `*p`; the `while (k-- > 0)` loop; and a double `for` counter. It matches on x86-64 at -O0 and -O2, i386, aarch64, arm32, riscv32 and xtensa. The test-core rows cover x86-64 (both), aarch64, i386 and xtensa.
 
-BusyBox needs a rebuild to pick this up (pxx2 / pixx-cc told).
+BusyBox needs a rebuild to pick this up (pxx2 / a Nodisx session told).

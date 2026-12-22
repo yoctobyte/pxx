@@ -1,11 +1,11 @@
 ---
-summary: "RESOLVED 2026-12-04: `char a[][4] = {\"ab\", \"c\", \"d\"}` at file scope was sized ONE row (sizeof 4, gcc 12) since 00bf7651fc counted the outer dimension in leaf units and took each string for one leaf. mksh's operator table opname[][4] lost every row but the first, so `$((6 * 7))` failed with \"unexpected '*'\" (nodisx on-site smoke test, reported by pixx-7c). Under an integer element type a string literal now fills one innermost row; pointer tables keep one leaf per string."
+summary: "RESOLVED 2026-12-04: `char a[][4] = {\"ab\", \"c\", \"d\"}` at file scope was sized ONE row (sizeof 4, gcc 12) since 00bf7651fc counted the outer dimension in leaf units and took each string for one leaf. mksh's operator table opname[][4] lost every row but the first, so `$((6 * 7))` failed with \"unexpected '*'\" (nodisx on-site smoke test, reported by a Nodisx session). Under an integer element type a string literal now fills one innermost row; pointer tables keep one leaf per string."
 type: bug
 track: C
 prio: 85
 status: done
 created: 2026-12-04
-found-by: pixx-7c (nodisx mksh onsite.sh)
+found-by: A Nodisx session (nodisx mksh onsite.sh)
 tags: [c-frontend, initialisers, regression]
 blocked-by: []
 ---

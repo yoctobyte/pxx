@@ -17,4 +17,4 @@ Before the uapi headers existed, a native x86-64 build silently resolved them
 from the HOST, and every cross target failed to find them. Test:
 `test/c_crtl_toybox_surface.c` (argv[1] = a fresh scratch dir), x86-64 and
 i386, expected = gcc. getopt '+' and getcwd(NULL) were also bugs reported by
-pixx-f2 (busybox/toybox).
+A Nodisx session (busybox/toybox).

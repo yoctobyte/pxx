@@ -6,7 +6,7 @@ type: feature
 status: backlog
 owner: unassigned
 created: 2026-11-28
-found-by: pxx2 (Panorama all-pxx program; pixx-cc asked for it, as with mbedTLS's AESNI_C)
+found-by: pxx2 (Panorama all-pxx program; a Nodisx session asked for it, as with mbedTLS's AESNI_C)
 tags: [cfront, crtl, simd, intrinsics, pixman, panorama, performance]
 summary: "pixman's x86 fast paths (pixman-mmx.c, pixman-sse2.c, pixman-ssse3.c) are written with <mmintrin.h>, <xmmintrin.h>, <emmintrin.h> and <tmmintrin.h>, which gcc implements over __builtin_ia32_* and vector types. pxx has neither, so the all-pxx pixman replay builds with -Dmmx=disabled -Dsse2=disabled -Dssse3=disabled, for gcc's reference build too. That is a workaround until this ticket. Panorama renders at 4K through WLR_RENDERER=pixman, so these paths carry the frame time. Wanted: the intrinsic headers pixman uses (pxx's own, written from the Intel intrinsics guide, not copied from gcc or clang), the __m64/__m128i types, and encodings in the backend."
 ---

@@ -6,7 +6,7 @@ prio: 45
 type: umbrella
 status: open
 created: 2026-11-27
-found-by: owner (yoctobyte), via pixx-cc
+found-by: owner (yoctobyte), via a Nodisx session
 owner: ""
 blocked-by: []
 summary: "Toss GNOME's C libraries at pxx: GLib/GObject/GIO first, then the rest of what GTK stands on that is C (libffi, pcre2, pixman, cairo, freetype, fontconfig, fribidi, libepoxy, graphene, gdk-pixbuf, libxkbcommon, wayland). The wall is C++: harfbuzz (needed by pango, so by GTK), Mesa's LLVM, GNOME Shell's JS engine. pxx does no C++ for now (owner, 2026-11-27), so full GNOME by pxx is not a goal; GNOME itself gets built with gcc to stress Rainyday."
@@ -31,7 +31,7 @@ So this umbrella takes the C part only, as far as it goes.
    has them already), cairo, fontconfig, fribidi, libepoxy, graphene,
    gdk-pixbuf (with libpng and libjpeg-turbo).
 3. **Input and Wayland:** libxkbcommon, wayland, wayland-protocols (shared
-   with Panorama: coordinate with panorama-ae through pixx-cc).
+   with Panorama: coordinate with panorama-ae through a Nodisx session).
 4. **Stop at the C++ wall:** harfbuzz is C++, and pango (so GTK 3 and 4)
    needs it. Record the wall and stop: no C rewrites around it.
 

@@ -1,5 +1,5 @@
 ---
-title: Nodisx -- pixix's busybox built on site by pxx; its testsuite equal to gcc's; Rainyday boots with it
+title: Nodisx -- the from-source userland's busybox built on site by pxx; its testsuite equal to gcc's; Rainyday boots with it
 status: done
 owner: claude-dupwt
 prio: 60

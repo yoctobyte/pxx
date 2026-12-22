@@ -6,7 +6,7 @@ prio: 90
 
 # C: a later function declarator in a file-scope list is dropped
 
-- **Type:** bug (C frontend). Reported 2026-11-29 by pixx-cc: Rainyday main
+- **Type:** bug (C frontend). Reported 2026-11-29 by a Nodisx session: Rainyday main
   can no longer be built by pxx. Since Rainyday f7bad35,
   kernel/net/net.h:109 declares
   `int *lo_up_of(struct ns *n), *lo_addr_of(struct ns *n);`, and netlink.c

@@ -7,7 +7,7 @@ status: done
 owner: claude-dupwt
 closed: 2026-12-05
 created: 2026-11-28
-found-by: pxx2 (wayland 1.24.0 replay; pixx-cc asked for a ticket)
+found-by: pxx2 (wayland 1.24.0 replay; a Nodisx session asked for a ticket)
 tags: [cfront, elf, object, link]
 summary: "An x86-64 C object keeps an UND symbol for an external that only a dropped static inline called. wayland's wayland-util.h has `wl_fixed_from_double` calling round(). In all 11 replayed wayland objects nm shows `U round`, with no relocation against it and no body for the inline. gcc's object names neither. done/bug-c-objects-require-externals-only-dead-code-called fixed the RELOCATIONS; the symbol-table entry stayed. Harmless to GNU ld (an unreferenced UND resolves to nothing needed), but it makes nm/readelf audits misleading, and a strict linker, `pxx --link` included, may demand a definition. Drop UND symbols that no relocation uses."
 ---

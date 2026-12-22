@@ -43,7 +43,7 @@ typedef __u32 __wsum;
 
 /* sparse's annotations, empty for a compiler (Linux: unless __CHECKER__).
    <sound/asound.h>'s `typedef int __bitwise snd_pcm_state_t;` otherwise
-   named the typedef __bitwise (pixx usbhid's alsa.c, uac.c) */
+   named the typedef __bitwise (Nodisx usbhid's alsa.c, uac.c) */
 #ifndef __bitwise
 #define __bitwise
 #endif

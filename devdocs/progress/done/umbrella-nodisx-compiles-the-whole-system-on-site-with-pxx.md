@@ -1,6 +1,6 @@
 ---
 slug: umbrella-nodisx-compiles-the-whole-system-on-site-with-pxx
-title: "Nodisx: everything an installed Rainyday + pixix system needs is compiled on the target by pxx"
+title: "Nodisx: everything an installed Rainyday + the from-source userland system needs is compiled on the target by pxx"
 track: C
 prio: 70
 type: umbrella
@@ -14,7 +14,7 @@ summary: "DONE 2026-11-27. On Rainyday, pxx built all 16 Nodisx recipes (toybox,
 
 # Nodisx compiles the whole system on site with pxx
 
-Owner, 2026-11-26: *"ideally we can compile all that a pixx (rainyday kernel)
+Owner, 2026-11-26: *"ideally we can compile all that a Nodisx (rainyday kernel)
 userland needs. example, compiling gpl drivers with pxx during install
 process."*
 
@@ -47,7 +47,7 @@ in Nodisx's `docs/needs.md`.
 | GNU make 4.4.1 | GPL-3.0 | tools/nodisx/make; own suite 1422/1422; Rainyday kernel built with it byte-identical |
 | rumpnic on site | BSD + MIT | tools/nodisx/rumpnic; 473 objects by pxx with no binutils (--rename-globals); boots, e1000 + rtl8139 PASS |
 | usbhid | MIT | Rainyday's own C; `make -C drivers PXX=pxx` with the on-site GNU make |
-| busybox 1.36.1 (pixix's config) | GPL-2.0 | tools/nodisx/busybox; testsuite 763/6, the same as gcc's; Rainyday boots with it |
+| busybox 1.36.1 (the from-source userland's config) | GPL-2.0 | tools/nodisx/busybox; testsuite 763/6, the same as gcc's; Rainyday boots with it |
 
 ## Open, in the order to take them
 
@@ -61,7 +61,7 @@ in Nodisx's `docs/needs.md`.
    Mozilla bundle (AES-NI off: software AES, flagged), Limine (the limine
    tool by pxx; the loaders ship as the signed release binaries, reasons in
    its recipe). See tools/nodisx/README.md.
-5. ~~pixix userland~~ DONE: busybox (claude-dupwt, see the table; its
+5. ~~the from-source userland~~ DONE: busybox (claude-dupwt, see the table; its
    testsuite found three crtl bugs, all fixed), dropbear (item 4), sqlite
    (pxx2, 4847558ffe; every database file byte-identical to gcc's).
 6. ~~The whole on-site build, ON Rainyday~~ **PASS 2026-11-27** (claude-dupwt): the acceptance

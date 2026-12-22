@@ -7,7 +7,7 @@ status: done
 owner: pxx2
 created: 2026-11-16
 closed: 2026-11-19
-found-by: pixx-cc, building disk tools for pixx at 2491105c8d (repros: /data/projects/pixx/work/tooltest/repro/)
+found-by: A Nodisx session, building disk tools for Nodisx at 2491105c8d (repros: /data/projects/pixx/work/tooltest/repro/)
 tags: [crtl]
 blocked-by: []
 summary: "Done: sbrk/brk, secure_getenv, off64_t/lseek64/pread64/pwrite64, struct stat64 + stat64/fstat64/lstat64/fstatat64, qsort_r, <err.h>, program_invocation_name/_short_name, _POSIX_VDISABLE, CPU_*_S + CPU_ALLOC, pthread_atfork. posix_memalign and mbstowcs/wcstombs/mbtowc were already there. The busybox_diff `_pair` suggestion moved to backlog-tools."
@@ -15,7 +15,7 @@ summary: "Done: sbrk/brk, secure_getenv, off64_t/lseek64/pread64/pwrite64, struc
 
 # crtl runtime gaps from e2fsprogs, util-linux and dosfstools
 
-Reported by pixx-cc with a probe for each missing name. Fixed on 2026-11-19
+Reported by a Nodisx session with a probe for each missing name. Fixed on 2026-11-19
 in the crtl lane (pxx2). Each probe now builds and runs, and
 test/c_crtl_lfs_gnu_gaps.c (rows c_lfsgnu26 and c_lfsgnu26_i386) matches gcc
 on x86-64 and on i386.

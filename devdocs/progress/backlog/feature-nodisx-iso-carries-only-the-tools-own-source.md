@@ -5,10 +5,10 @@ owner: claude-dupwt
 prio: 40
 area: nodisx
 created: 2026-12-04
-found-by: pixx board (docs/COORDINATION.md, row "Nodisx | pxx | mkiso-tree.sh")
+found-by: Nodisx board (docs/COORDINATION.md, row "Nodisx | pxx | mkiso-tree.sh")
 ---
 
-pixx asks that the ISO stop carrying every recipe's source tarball. Only
+Nodisx asks that the ISO stop carrying every recipe's source tarball. Only
 the tools' own sources go on the ISO; every other recipe fetches its
 tarball on site (sha256 checked against sources.list, as now). This
 shrinks the image and makes the on-site build fetch what it builds.

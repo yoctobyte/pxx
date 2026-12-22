@@ -1297,7 +1297,7 @@ static int pxx_env_put(const char *name, const char *value) {
  * exec* gets what setenv/putenv/unsetenv/clearenv made. Before this, exec*
  * passed `environ` -- still the startup envp -- and every write was lost at
  * the exec: busybox udhcpc ran its script without interface/ip/router and
- * DHCP never configured an address (pixx-cc, 2026-11-15).
+ * DHCP never configured an address (a Nodisx session, 2026-11-15).
  * bug-crtl-setenv-and-putenv-did-not-reach-an-execd-child
  *
  * Called after every write. Hidden records (first byte 1) and empty ones are

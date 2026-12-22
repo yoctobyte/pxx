@@ -5,7 +5,7 @@ owner: pxx2
 prio: 70
 area: nodisx
 created: 2026-12-22
-found-by: pixx-cc (owner's plan: the release ISO ships pxx, Rainyday and busybox; pxx builds gcc on site)
+found-by: A Nodisx session (owner's plan: the release ISO ships pxx, Rainyday and busybox; pxx builds gcc on site)
 ---
 
 The owner's chain is pxx -> gcc 4.7.4 -> gcc 15. gcc 4.7.4 is the last gcc

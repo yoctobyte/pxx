@@ -5,7 +5,7 @@ prio: 90
 type: bug
 status: done
 created: 2026-11-26
-found-by: pixx-cc (pixx's BSD menu entries): `pascal26 --os=netbsd compiler/compiler.pas` failed at 0778fedc93
+found-by: A Nodisx session (Nodisx's BSD menu entries): `pascal26 --os=netbsd compiler/compiler.pas` failed at 0778fedc93
 tags: [pascal, const-eval, bsd, regression]
 blocked-by: []
 summary: "Every --os=netbsd, --os=openbsd and --os=dragonfly compile failed, even hello world, with `not a constant` in the ABI translator (`NB_TLS_SLOT_CTID = __pxxTlsFsEntrySlotOff div 8`, from 9b65baca4d). The compiler constants (__pxxTlsBlockSize, the TLS slot offsets, __pxxSigAltStackSize) folded in an expression but the const evaluator did not know them. One table now serves both (PasCompilerConstBuiltin). Test-core: test_compiler_constants_in_const_decls, compiled for every BSD."

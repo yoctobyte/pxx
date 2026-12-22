@@ -1,14 +1,14 @@
 ---
-title: "Nodisx: a wpa_supplicant recipe (WiFi for pixix installs)"
+title: "Nodisx: a wpa_supplicant recipe (WiFi for the from-source userland installs)"
 status: done
 owner: pxx2
 prio: 30
 area: nodisx
 created: 2026-12-04
-found-by: pixx-7c (pixx-cc coordination; Alpine installs have WiFi, pixix installs cannot join a network)
+found-by: A Nodisx session (coordination; Alpine installs have WiFi, the from-source userland installs cannot join a network)
 ---
 
-Asked by pixx-7c, low priority. A tools/nodisx recipe, recorded the usual
+Asked by a Nodisx session, low priority. A tools/nodisx recipe, recorded the usual
 way (record.sh on the host, onsite.sh replays it with pxx on the target):
 
 - wpa_supplicant 2.11 (BSD-3-Clause), the smallest dependency set:
@@ -22,7 +22,7 @@ picks a 64-bit digit). pxx has it on x86-64 and aarch64; elsewhere it builds
 with -DMP_32BIT, as the cparser message says.
 
 Check: `wpa_supplicant -v` runs; `-D nl80211 -i wlan0 -c conf` joins a
-WPA2-PSK network on Linux. pixx-7c can test on ford (iwlwifi/rtw88 in pixx's
+WPA2-PSK network on Linux. A Nodisx session can test on ford (iwlwifi/rtw88 in Nodisx's
 Linux).
 
 First step: fetch the pinned tarballs into tools/nodisx/sources.lock, then a
@@ -39,7 +39,7 @@ link, wpa_passphrase matches gcc's (and the 802.11i vector), and
 build: it reads nl80211's attribute range from the kernel over generic
 netlink, then fails on the missing interface.
 
-Left: the real check, joining a WPA2-PSK network (pixx-7c on ford); iw
+Left: the real check, joining a WPA2-PSK network (a Nodisx session on ford); iw
 (optional) not done; SAE/WPA3 not configured.
 
 Daemon path (2026-12-05), no hardware: `wpa_supplicant -B -g SOCK -P PID`
@@ -55,4 +55,4 @@ The recipe is done: it builds, `wpa_passphrase` matches gcc's, and the
 daemon and wpa_cli path behave like gcc's without hardware. A real
 WPA2-PSK join has NOT been tested. That check is its own ticket now,
 blocked/feature-nodisx-wpa-supplicant-real-wpa2-join-on-ford, waiting on
-ford being powered on; pixx-7c does it.
+ford being powered on; a Nodisx session does it.
