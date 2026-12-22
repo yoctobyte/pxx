@@ -25283,6 +25283,14 @@ begin
                 pptrndims[nparams] := 0;
               end;
             end;
+            { an array of fn-pointers `cb_t cbs[N]` is a pointer to them: the
+              signature belongs to the ELEMENT, so `cbs[i](args)` calls
+              (systemd exec-util.c's `gather_stdout_callback_t const callbacks[]`) }
+            if pprocsig[nparams] >= 0 then
+            begin
+              pptrelemsig[nparams] := pprocsig[nparams];
+              pprocsig[nparams] := -1;
+            end;
             ptypes[nparams] := tyPointer;
           end;
           Inc(nparams);

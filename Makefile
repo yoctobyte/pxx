@@ -23261,6 +23261,12 @@ test-core: $(COMPILER)
 	# the new mount API (fsopen, open_tree, mount_setattr, ...) links from crtl (systemd libsystemd)
 	$(COMPILER) test/c_crtl_new_mount_api.c $(TESTTMP)/c_nmnt > /dev/null
 	tools/expect_same.sh c_crtl_new_mount_api "$$($(TESTTMP)/c_nmnt)" "$$(cat test/c_crtl_new_mount_api.expected)"
+	# an array-of-fn-pointer parameter calls its elements: `cbs[i](args)` (systemd exec-util.c)
+	$(COMPILER) test/c_fnptr_array_param_calls_its_elements.c $(TESTTMP)/c_fpap > /dev/null
+	tools/expect_same.sh c_fnptr_array_param "$$($(TESTTMP)/c_fpap)" "$$(cat test/c_fnptr_array_param_calls_its_elements.expected)"
+	# <gnu/libc-version.h>: crtl is not glibc, so empty (systemd libudev links it)
+	$(COMPILER) test/c_crtl_gnu_libc_version.c $(TESTTMP)/c_glv > /dev/null
+	tools/expect_same.sh c_crtl_gnu_libc_version "$$($(TESTTMP)/c_glv)" "$$(cat test/c_crtl_gnu_libc_version.expected)"
 	# an aligned typedef aligns members, aliases, _Alignof and globals
 	$(COMPILER) test/c_typedef_aligned.c $(TESTTMP)/c_tdal > /dev/null
 	tools/expect_same.sh c_tdal "$$($(TESTTMP)/c_tdal)" "$$(cat test/c_typedef_aligned.expected)"

@@ -116,7 +116,14 @@ census was.
        `__start_SYSTEMD_BUS_ERROR_MAP` found nothing;
      - crtl's new mount API (fsopen, fsmount, fsconfig, fspick, move_mount,
        open_tree, mount_setattr).
-     Next: libudev.a the same way, then a test from systemd's own suite.
+   - 2026-12-22 later (pxx2): libudev LINKS AND RUNS too: 453/453 units
+     (452, then exec-util.c after an array-of-fn-pointer parameter lost its
+     element signature, `callbacks[i](...)`), linked by pxx --link with an API
+     test (udev_device_new_from_syspath on lo: sysname, subsystem, the ifindex
+     attribute; udev_enumerate over "net"). Output identical to gcc's
+     libudev.a. crtl gained <gnu/libc-version.h> (empty answers: not glibc).
+     Slice 1 is done: both static libraries build and run from pxx.
+     Next: slice 2, systemd's own unit tests (meson test) on a pxx build.
      (Objects with other named sections were compiled before the section fix;
      a fresh replay picks them up.)
 

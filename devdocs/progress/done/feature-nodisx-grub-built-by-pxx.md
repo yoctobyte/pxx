@@ -1,6 +1,6 @@
 ---
 title: "Nodisx: GRUB built by pxx"
-status: backlog
+status: done
 owner: pxx2
 prio: 20
 area: nodisx
@@ -247,4 +247,4 @@ functions, and genmoddep reported a dependency circle.
 
 x86_64-efi through build.sh: 293 modules, the tools installed, and
 test.sh PASS (pxx's grub-mkimage, pxx's modules, output identical to gcc's).
-i386-pc through build.sh: not run yet.
+i386-pc through build.sh: 294 modules, test.sh PASS (SeaBIOS, El Torito CD, identical output). Recipe complete; pixx switches lib/stage-grub.sh when it chooses.

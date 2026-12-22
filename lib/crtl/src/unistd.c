@@ -16,6 +16,7 @@
 #include <grp.h>
 #include <sys/utsname.h>
 #include <sys/syscall.h>
+#include <gnu/libc-version.h>
 #include <sys/resource.h>  /* nice() is getpriority + setpriority */
 #include <sys/stat.h>      /* get_current_dir_name compares $PWD with . */
 #include <stdarg.h>
@@ -2193,6 +2194,10 @@ long fpathconf(int fd, int name)
   (void)fd;
   return crtl_pathconf(name);
 }
+
+/* <gnu/libc-version.h>: not glibc, so empty, as confstr refuses below */
+const char *gnu_get_libc_version(void) { return ""; }
+const char *gnu_get_libc_release(void) { return ""; }
 
 size_t confstr(int name, char *buf, size_t len)
 {
