@@ -1,6 +1,6 @@
 ---
 title: "Nodisx: a wpa_supplicant recipe (WiFi for pixix installs)"
-status: backlog
+status: done
 owner: pxx2
 prio: 30
 area: nodisx
@@ -48,3 +48,11 @@ gcc's behave the same: it daemonizes, the pidfile names the live process,
 `ping` answers PONG, `interface_add` of a missing interface answers FAIL,
 `terminate` exits and removes the pidfile and the socket. (CONFIG_DEBUG_FILE
 is off, so -f is not available.)
+
+## Closed 2026-12-22 (pxx2, poke's call under the owner's "fix all open tickets")
+
+The recipe is done: it builds, `wpa_passphrase` matches gcc's, and the
+daemon and wpa_cli path behave like gcc's without hardware. A real
+WPA2-PSK join has NOT been tested. That check is its own ticket now,
+blocked/feature-nodisx-wpa-supplicant-real-wpa2-join-on-ford, waiting on
+ford being powered on; pixx-7c does it.
