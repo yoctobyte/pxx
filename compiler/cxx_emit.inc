@@ -3491,7 +3491,7 @@ begin
 end;
 
 procedure CxgStmtInner(n: Integer);
-var k, saveLoop, saveId, mark, rt, c, mk, saveCMark: Integer; save, s, r, leave, saveBody, extra, save2, saveCont: AnsiString;
+var hi: AnsiString; k, saveLoop, saveId, mark, rt, c, mk, saveCMark: Integer; save, s, r, leave, saveBody, extra, save2, saveCont: AnsiString;
 begin
   if n < 0 then Exit;
   case CtNKind[n] of
@@ -3800,6 +3800,11 @@ begin
     cnkCase:
       begin
         if not CxgConstValue(CtNA[n], s) then s := CxgExpr(CtNA[n]);
+        { a GNU range `case 1 ... 5:`; its end was dropped }
+        if CtNC[n] >= 0 then begin
+          if not CxgConstValue(CtNC[n], hi) then hi := CxgExpr(CtNC[n]);
+          s := s + ' ... ' + hi;
+        end;
         CxgLine('case ' + s + ':');
         CxgStmt(CtNB[n]);
       end;

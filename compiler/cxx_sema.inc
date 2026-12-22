@@ -3420,6 +3420,35 @@ end;
 
 { ---------------------------------------------------------------- calls }
 
+{ __builtin_FILE (), __builtin_LINE () and __builtin_FUNCTION (): node n made
+  the literal for token tok in the function now analysed; False for any
+  other node }
+function CxsLocBuiltin(n, tok: Integer): Boolean;
+var s: AnsiString;
+begin
+  Result := (CtNKind[n] = cnkBuiltinCall) and (CtNKid[n] < 0) and ((CtNStr[n] = '__builtin_FILE') or
+            (CtNStr[n] = '__builtin_LINE') or (CtNStr[n] = '__builtin_FUNCTION'));
+  if not Result then Exit;
+  if (tok < 0) or (tok >= CxTokN) then tok := CxTokN - 1;
+  CtNTok[n] := tok;
+  if CtNStr[n] = '__builtin_LINE' then begin
+    CtNKind[n] := cnkIntLit;
+    CtNStr[n] := AIntToStr(CxTokLine[tok]);
+    CtNIVal[n] := CxTokLine[tok];
+    CtNType[n] := CtTBuiltin[ctbInt];
+    CtNCat[n] := ccPrvalue;
+    Exit;
+  end;
+  s := '';
+  if CtNStr[n] = '__builtin_FILE' then s := CxFiles[CxTokFile[tok]]
+  else if CxsFn >= 0 then s := CtDName[CxsFn];
+  CtNKind[n] := cnkStrLit;
+  CtNStr[n] := s;
+  CtNIVal[n] := 1;
+  CtNType[n] := CtTyArray(CtTyCv(CtTBuiltin[ctbChar], CtCvConst), Length(s) + 1);
+  CtNCat[n] := ccLvalue;
+end;
+
 { fill the default arguments call n lacks for function f }
 procedure CxsDefaults(n, f, have: Integer);
 var ps, i, p, ins, cnt, dn: Integer;
@@ -3452,6 +3481,22 @@ begin
       begin
         dn := CtDBody[p];
         if dn < 0 then begin CxsError(n, 'too few arguments'); Exit; end;
+        { `const char *file = __builtin_FILE ()`: where the call is, so each
+          call has its own (gcc dumpfile.h, gimple.h) }
+        if (CtNKind[dn] = cnkBuiltinCall) and (CtNKid[dn] < 0) and (Copy(CtNStr[dn], 1, 10) = '__builtin_') then
+        begin
+          ins := CtNode(cnkBuiltinCall, CtNTok[n]);
+          CtNStr[ins] := CtNStr[dn];
+          if CxsLocBuiltin(ins, CtNTok[n]) then
+          begin
+            CxsSetDone(ins);
+            CxsAppendKid(n, ins);
+            CxsConvert(ins, CtDType[p]);
+            Inc(cnt); Inc(i);
+            p := CtDNextInScope[p];
+            Continue;
+          end;
+        end;
         { analyse in the function's parameter scope, once; the call gets a copy wrapper }
         if not CxsIsDone(dn) then
         begin
@@ -6638,7 +6683,8 @@ begin
         CtNCat[n] := ccPrvalue;
       end;
     cnkBuiltinCall:
-      begin
+      if CxsLocBuiltin(n, CtNTok[n]) then
+      else begin
         { a type operand (__builtin_va_arg (ap, T), __builtin_offsetof (T,
           m), __builtin_bit_cast (T, x)) is resolved, not analysed }
         k := CtNKid[n];
@@ -7482,6 +7528,7 @@ begin
     cnkCase:
       begin
         CxsExpr(CtNA[n]);
+        if CtNC[n] >= 0 then CxsExpr(CtNC[n]);
         CxsStmt(CtNB[n]);
       end;
     cnkDefault, cnkLabeled:

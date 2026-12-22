@@ -19,3 +19,9 @@ Fixed 2026-12-22: text around a field, `FMT_COMPILE ("a{}b")`. A template
 argument naming a constexpr local of the template body kept the pattern's
 local and was silently 0 (row cpp17/a_template_argument_names_a_constexpr_
 local_of_its_template).
+
+Fixed 2026-12-23: `{0}`, `{:d}` and `{:>5}` (the constant evaluator handles fmt's
+parsers: bug-cxx17-constant-evaluation-lost-writes-through-references). Left:
+
+- `{0}{1}{0}`: compiles through sema, then the C++ front end's output has
+  "undeclared identifier 'get' used as value".

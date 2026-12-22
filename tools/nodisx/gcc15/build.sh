@@ -21,6 +21,8 @@
 #   bypassed() below fails the build if that ever happens again.
 # - pxx has no vector types (feature-c-gnu-vector-types): libcpp's SSE line
 #   search and libiberty's SHA-NI sha1 are turned off, their portable C is used.
+# - --enable-float128=no is mpfr's: its probe asks gcc, which has _Float128;
+#   pxx's C does not (feature-c-floatn-type-names).
 # - --disable-lto/-plugin/-libcc1: they need shared objects (-fPIC) from pxx.
 set -e
 MODE=$1; WORK=$2; JOBS=${3:-2}
@@ -68,7 +70,7 @@ report () {
 cd "$B"
 CC=$CCX CXX=$CXXX ../src/gcc-15.2.0/configure --prefix="$P" \
   --enable-languages=c,c++ --disable-bootstrap --disable-multilib --disable-nls --without-isl \
-  --disable-lto --disable-plugin --disable-libcc1 --disable-shared --disable-libsanitizer --disable-libgomp \
+  --enable-float128=no --disable-lto --disable-plugin --disable-libcc1 --disable-shared --disable-libsanitizer --disable-libgomp \
   --disable-libquadmath --disable-libssp --disable-libvtv --disable-libitm --disable-libatomic \
   > "$L/configure.log" 2>&1 || { tail -20 "$L/configure.log"; exit 1; }
 K=; [ "$MODE" = pxx ] && K=-k
