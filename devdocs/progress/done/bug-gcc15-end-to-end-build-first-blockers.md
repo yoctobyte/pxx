@@ -27,3 +27,10 @@ of the host programs (all of gcc/ itself) ran the gcc that configure had
 recorded; only the build-machine copies went through pxx. The recipe now
 configures with the wrapper, and fails if make.log shows a compile that
 bypassed it.
+
+Fourth census (2026-12-23, at 207f8148d4): 1526 files compiled by pxx, 286 by
+the gcc fallback; cc1, cc1plus and xgcc link, and the new xgcc/xg++ build
+libgcc and libstdc++. The 286: 241 mpfr (_Float128 found by its configure:
+--enable-float128=no), 40 __builtin_FILE, 3 .c files compiled as C++, 1
+designated initializer (all fixed), 1 mpc/src/get_x.c (complex arithmetic,
+compiled out in the recipe; gcc does not call it).

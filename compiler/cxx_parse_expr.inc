@@ -544,6 +544,16 @@ begin
   CpNoGt := 0;     { inside parentheses `>` is an operator again }
   while not CpIs(closer) do
   begin
+    { a designator, `.multi = x` or `.multi {x}`: the list keeps the names
+      in CtNOp (`.a.b` for `{.a = 1, .b = 2}`), its elements stay plain }
+    if (closer = '}') and CpIs('.') and (CtNKind[n] = cnkInitList) and (CpPeekKind(1) = CXK_IDENT) and
+       ((CpPeek(2) = '=') or (CpPeek(2) = '{')) and ((last < 0) or (CtNOp[n] <> '')) then
+    begin
+      CpNext;
+      CtNOp[n] := CtNOp[n] + '.' + CpTok;
+      CpNext;
+      if CpAccept('=') then ;
+    end;
     if CpIs('{') then e := CpParseBraced
     else e := CpParseAssignExpr;
     if CpAccept('...') then

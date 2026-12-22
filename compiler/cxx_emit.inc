@@ -1064,8 +1064,14 @@ end;
 { the node behind no-op casts to its own class type }
 function CxgStripSame(e: Integer): Integer;
 begin
-  while (e >= 0) and (CtNKind[e] = cnkCast) and (CtNA[e] >= 0) and CxsIsClassT(CtUnqual(CtNType[e])) and
-        (CtUnqual(CtNType[CtNA[e]]) = CtUnqual(CtNType[e])) do e := CtNA[e];
+  { (the parentheses sema puts around a default member initializer too:
+    `struct S { std::string a, t = "tt"; }; S s = {"abc"};` copied t
+    bitwise, its short buffer pointer still pointing into the temporary) }
+  while (e >= 0) and CxsIsClassT(CtUnqual(CtNType[e])) do
+    if (CtNKind[e] = cnkCast) and (CtNA[e] >= 0) and (CtUnqual(CtNType[CtNA[e]]) = CtUnqual(CtNType[e])) then e := CtNA[e]
+    else if (CtNKind[e] = cnkComma) and (CtNA[e] < 0) and (CtNIVal[e] = 1) and (CtNB[e] >= 0) and
+            (CtUnqual(CtNType[CtNB[e]]) = CtUnqual(CtNType[e])) then e := CtNB[e]
+    else Break;
   Result := e;
 end;
 
@@ -1241,12 +1247,13 @@ begin
     else Result := Result + ', ' + CxgInitElem(k, ba);
     k := CtNNext[k];
   end;
-  f := CxgNextAggMember(CtSFirst[CtDInner[cls]]);
+  f := CxsUnionPick(n, cls);
+  if f < 0 then f := CxgNextAggMember(CtSFirst[CtDInner[cls]]);
   while (k >= 0) and (f >= 0) do
   begin
     ma := '(' + p + ')->' + CtDName[f];
     ft := CtUnqual(CtDType[f]);
-    if CxgListInPlace(k) >= 0 then Result := Result + ', ' + CxgListInto(k, '&' + ma)
+    if CxgListInPlace(CxgStripSame(k)) >= 0 then Result := Result + ', ' + CxgListInto(CxgStripSame(k), '&' + ma)
     else if (CtTKind[ft] = ctkArray) and CxgArrListInPlace(CxgStripSame(k)) then
       Result := Result + ', ' + CxgArrListInto(CxgStripSame(k), ma)
     else if CtNKind[CxgStripSame(k)] = cnkConstruct then Result := Result + ', ' + CxgConstructInto(CxgStripSame(k), '&' + ma)
@@ -2370,6 +2377,15 @@ begin
   end;
 end;
 
+{ class value e constructed at addr, an aggregate's braced list member by
+  member: `new S {"a", 5}` copied the list's temporary bitwise }
+function CxgInitAt(e: Integer; const addr: AnsiString): AnsiString;
+begin
+  e := CxgStripSame(e);
+  if CxgListInPlace(e) >= 0 then Result := CxgListInto(e, addr)
+  else Result := CxgInitElem(e, addr);
+end;
+
 function CxgNewExpr(n: Integer): AnsiString;
 var t, elem, cls, k, i: Integer; p, sz, q, c: AnsiString; cookie: Boolean; cv: Int64;
 begin
@@ -2399,6 +2415,8 @@ begin
     begin
       if CtNKind[k] = cnkConstruct then
         Result := Result + CxgConstructInto(k, '(' + p + ' + ' + CtIntS(i) + ')') + ', '
+      else if cls >= 0 then
+        Result := Result + CxgInitAt(k, '(' + p + ' + ' + CtIntS(i) + ')') + ', '
       else
         Result := Result + '(' + p + ')[' + CtIntS(i) + '] = ' + CxgExpr(k) + ', ';
       Inc(i);
@@ -2497,6 +2515,8 @@ begin
       = default;`): CxgConstructInto zeroes first, as for T () }
     Result := Result + ', ' + CxgConstructInto(k, p);
   end
+  else if (k >= 0) and (cls >= 0) then
+    Result := Result + ', ' + CxgInitAt(k, p)
   else if k >= 0 then
     Result := Result + ', *' + p + ' = ' + CxgExpr(k)
   else if (cls >= 0) and CxgNeedsCtor(cls, 0) then
@@ -2637,7 +2657,8 @@ begin
   cls := -1;
   if (t >= 0) and (CtTKind[t] <> ctkArray) then cls := CxsClassOf(t);
   f := -1;
-  if (cls >= 0) and (CtDInner[cls] >= 0) then f := CxgNextAggMember(CtSFirst[CtDInner[cls]]);
+  if cls >= 0 then f := CxsUnionPick(n, cls);
+  if (f < 0) and (cls >= 0) and (CtDInner[cls] >= 0) then f := CxgNextAggMember(CtSFirst[CtDInner[cls]]);
   { appended in place: `Result := Result + e` per element copied the whole
     list each time and kept every copy, so a 218382-byte table (libcpp
     uname2c_tree) needed far more than 75 GB }
@@ -4711,8 +4732,7 @@ end;
   local[3] = { { "l1", "..." }, ... };` aborted in free() at scope exit) }
 function CxgInitElem(e: Integer; const addr: AnsiString): AnsiString;
 begin
-  while (CtNKind[e] = cnkCast) and (CtNA[e] >= 0) and CxsIsClassT(CtUnqual(CtNType[e])) and
-        (CtUnqual(CtNType[CtNA[e]]) = CtUnqual(CtNType[e])) do e := CtNA[e];
+  e := CxgStripSame(e);
   if CtNKind[e] = cnkConstruct then Result := CxgConstructInto(e, addr)
   else if not CxgInitInto(e, addr, Result) then Result := '(*(' + addr + ') = ' + CxgExpr(e) + ')';
 end;

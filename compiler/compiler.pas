@@ -4087,7 +4087,10 @@ begin
     preprocessing. feature-cpp-a-cfront-style-cpp-frontend-lowered-to-c }
   isCpp := ((n >= 4) and (Copy(inFile, n - 3, 4) = '.cpp')) or
            ((n >= 3) and (Copy(inFile, n - 2, 3) = '.cc')) or
-           ((n >= 4) and (Copy(inFile, n - 3, 4) = '.cxx'));
+           ((n >= 4) and (Copy(inFile, n - 3, 4) = '.cxx')) or
+           { --cxx17 names the language: g++ compiles a .c file as C++
+             (gcc builds libgcc's libgcov-util.c so) }
+           (isC and (Cxx17 or Cxx17Ast));
   isC := isC or isCpp;
   CSourceIsCxx := isCpp;
   isBasic := (n >= 4) and (inFile[n] = 's') and (inFile[n-1] = 'a') and (inFile[n-2] = 'b') and (inFile[n-3] = '.');

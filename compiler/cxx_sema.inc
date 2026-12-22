@@ -44,6 +44,7 @@ procedure CxsStmt(n: Integer); forward;
 function CxsSynName(d, tok: Integer): Integer; forward;
 procedure CxsConvert(n, t: Integer); forward;
 procedure CxsInitListTo(n, t: Integer); forward;
+function CxsAnonFieldIn(sc: Integer; const name: AnsiString; depth: Integer): Integer; forward;
 function CxsListCtor(cls: Integer): Integer; forward;
 function CxsInit(d, st, i, tok: Integer): Integer; forward;
 procedure CxsConvertArg(n, pt, kind, udecl: Integer); forward;
@@ -6170,8 +6171,116 @@ begin
   Result := True;
 end;
 
+{ field f's default member initializer as a list element, or an empty list }
+function CxsSkippedElem(n, f: Integer): Integer;
+var e: Integer;
+begin
+  e := CxsFieldInit(f);
+  if e < 0 then begin Result := CtNode(cnkInitList, CtNTok[n]); Exit; end;
+  { its own paren node: the initializer is shared }
+  Result := CtNode(cnkComma, CtNTok[n]);
+  CxsSetDone(Result);
+  CtNIVal[Result] := 1;
+  CtNA[Result] := -1;
+  CtNB[Result] := e;
+  CtNType[Result] := CtNType[e];
+  CtNCat[Result] := ccPrvalue;
+end;
+
+{ braced list n with designators (CtNOp `.a.c`) for aggregate cls: made the
+  plain list with an element for every member up to the last one named; of
+  a union, the member named is kept in CtNDecl (CxsUnionPick). A name in an
+  anonymous union or struct goes into a list for that member }
+procedure CxsDesignate(n, cls: Integer);
+var names, nm: AnsiString; k, nk, prev, f, il, ilast, p: Integer;
+
+  function InField(g: Integer; const s: AnsiString): Boolean;
+  var c, d: Integer;
+  begin
+    Result := CtDName[g] = s;
+    if Result then Exit;
+    c := CxsClassOf(CtUnqual(CtDType[g]));
+    if (c < 0) or (CpAnonMemberField(c) <> g) or (CtDInner[c] < 0) then Exit;
+    d := CtLookupHere(CtDInner[c], s);
+    while (d >= 0) and (CtDKind[d] <> cdkField) do d := CtDShadow[d];
+    Result := (d >= 0) or (CxsAnonFieldIn(CtDInner[c], s, 0) >= 0);
+  end;
+
+  procedure Put(e: Integer);
+  begin
+    if prev < 0 then CtNKid[n] := e else CtNNext[prev] := e;
+    CtNNext[e] := -1;
+    prev := e;
+  end;
+
+begin
+  names := CtNOp[n];
+  CtNOp[n] := '';
+  if (CtListLen(CtDBases[cls]) > 0) or CxsHasUserCtor(cls) then
+  begin
+    CxsError(n, 'a designated initializer for a class with bases or constructors');
+    Exit;
+  end;
+  k := CtNKid[n];
+  CtNKid[n] := -1;
+  prev := -1;
+  il := -1;
+  ilast := -1;
+  f := CtSFirst[CtDInner[cls]];
+  while (k >= 0) and (names <> '') do
+  begin
+    Delete(names, 1, 1);
+    p := Pos('.', names);
+    if p = 0 then p := Length(names) + 1;
+    nm := Copy(names, 1, p - 1);
+    Delete(names, 1, p - 1);
+    nk := CtNNext[k];
+    CtNNext[k] := -1;
+    if (il >= 0) and InField(CtNDecl[il], nm) then
+    begin
+      { another member of the same anonymous struct }
+      CtNOp[il] := CtNOp[il] + '.' + nm;
+      CtNNext[ilast] := k;
+      ilast := k;
+      k := nk;
+      Continue;
+    end;
+    il := -1;
+    while f >= 0 do
+    begin
+      if CxsIsAggMember(f) then
+      begin
+        if InField(f, nm) then Break;
+        if CtDKind[cls] <> cdkUnion then Put(CxsSkippedElem(n, f));
+      end;
+      f := CtDNextInScope[f];
+    end;
+    if f < 0 then
+    begin
+      CxsError(n, 'no member `' + nm + '` here for its designated initializer');
+      Exit;
+    end;
+    if CtDKind[cls] = cdkUnion then
+    begin
+      if prev >= 0 then begin CxsError(n, 'too many initializers'); Exit; end;
+      CtNDecl[n] := f;
+    end;
+    if CtDName[f] = nm then Put(k)
+    else begin
+      il := CtNode(cnkInitList, CtNTok[k]);
+      CtNOp[il] := '.' + nm;
+      CtNDecl[il] := f;
+      CtNKid[il] := k;
+      ilast := k;
+      Put(il);
+    end;
+    f := CtDNextInScope[f];
+    k := nk;
+  end;
+end;
+
 procedure CxsInitListTo(n, t: Integer);
-var k, cls, f, prev, ft, g, last, e, bl, bi, bt, a: Integer;
+var k, cls, f, prev, ft, g, last, bl, bi, bt, a: Integer;
     lics: TCxoIcs;
 begin
   t := CtUnqual(t);
@@ -6181,6 +6290,11 @@ begin
   begin
     if CtNKind[k] <> cnkInitList then CxsExpr(k);
     k := CtNNext[k];
+  end;
+  if (CtNOp[n] <> '') and (CtNOp[n][1] = '.') then
+  begin
+    if (cls < 0) or (CtDInner[cls] < 0) then begin CxsError(n, 'a designated initializer for a non-class type'); Exit; end;
+    CxsDesignate(n, cls);
   end;
   if CxsInitListElem(t) >= 0 then
   begin
@@ -6263,7 +6377,8 @@ begin
   CtNCat[n] := ccPrvalue;
   if cls >= 0 then
   begin
-    f := CtSFirst[CtDInner[cls]];
+    f := CxsUnionPick(n, cls);
+    if f < 0 then f := CtSFirst[CtDInner[cls]];
     k := CtNKid[n];
     prev := -1;
     { [dcl.init.aggr]/2: the bases come first, in declaration order (`struct
@@ -6313,6 +6428,7 @@ begin
         CxsConvert(k, CtDType[f]);
       end;
       f := CtDNextInScope[f];
+      if CtDKind[cls] = cdkUnion then f := -1;
       prev := k;
       k := CtNNext[k];
     end;
@@ -6336,23 +6452,8 @@ begin
     begin
       if CxsIsAggMember(g) then
       begin
-        e := CxsFieldInit(g);
-        if e >= 0 then
-        begin
-          { its own paren node: the initializer is shared }
-          k := CtNode(cnkComma, CtNTok[n]);
-          CxsSetDone(k);
-          CtNIVal[k] := 1;
-          CtNA[k] := -1;
-          CtNB[k] := e;
-          CtNType[k] := CtNType[e];
-          CtNCat[k] := ccPrvalue;
-        end
-        else
-        begin
-          k := CtNode(cnkInitList, CtNTok[n]);
-          CxsInitListTo(k, CtDType[g]);
-        end;
+        k := CxsSkippedElem(n, g);
+        if CtNKind[k] = cnkInitList then CxsInitListTo(k, CtDType[g]);
         if prev < 0 then CtNKid[n] := k else CtNNext[prev] := k;
         prev := k;
       end;
@@ -8097,6 +8198,19 @@ begin
   CxsScope := save; CxeScope := sc;
 end;
 
+{ is d a namespace-scope object of class type (or an array of them)? Its
+  constructor and destructor run whether anything names it or not:
+  `static struct A { A () { ... } } a;` was dropped, silently }
+function CxsMayConstruct(d: Integer): Boolean;
+var t: Integer;
+begin
+  Result := False;
+  if (CtDScope[d] < 0) or (CtSKind[CtDScope[d]] <> cskNamespace) or (CtDType[d] < 0) then Exit;
+  t := CtUnqual(CtDType[d]);
+  while (t >= 0) and (CtTKind[t] = ctkArray) do t := CtUnqual(CtTSub[t]);
+  Result := (t >= 0) and ((CtTKind[t] = ctkClass) or (CtTKind[t] = ctkSpecial));
+end;
+
 procedure CxsAnalyze;
 var d, i: Integer;
 begin
@@ -8147,11 +8261,18 @@ begin
     ggc-page.cc's ggc_internal_alloc, of ggc_internal_alloc_ }
   for d := 0 to CtDN - 1 do
     if (CtDKind[d] = cdkFunc) and (CtDAliasOf[d] <> '') and not CxsIsTemplated(d) then CxsMarkUsed(d);
+  { a class object a header of the program defines with an initializer:
+    constructed here, named or not }
+  for d := 0 to CtDN - 1 do
+    if (CtDKind[d] = cdkVar) and (CtDBody[d] >= 0) and ((CtDFlags[d] and cdfStatic) <> 0) and
+       (CtDTok[d] >= 0) and CxFileLower[CxTokFile[CtDTok[d]]] and (CtDPattern[d] < 0) and
+       CxsMayConstruct(d) and not CxsIsTemplated(d) then
+      CxsMarkUsed(d);
   { a variable defined without an initializer (`int counter;`): it is this
     file's definition all the same (gcc toplev.cc's asm_out_file) }
   for d := 0 to CtDN - 1 do
     if (CtDKind[d] = cdkVar) and (CtDBody[d] < 0) and ((CtDFlags[d] and cdfDefined) <> 0) and
-       (((CtDFlags[d] and cdfStatic) = 0) or (CxsMemberScopeClass(d) >= 0)) and   { `int *C::ptr;` too }
+       (((CtDFlags[d] and cdfStatic) = 0) or (CxsMemberScopeClass(d) >= 0) or CxsMayConstruct(d)) and   { `int *C::ptr;` too }
        (CtDTok[d] >= 0) and CxFileLower[CxTokFile[CtDTok[d]]] and
        (CtDPattern[d] < 0) and not CxsIsTemplated(d) then
       CxsMarkUsed(d);

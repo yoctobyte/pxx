@@ -23,6 +23,9 @@
 #   search and libiberty's SHA-NI sha1 are turned off, their portable C is used.
 # - --enable-float128=no is mpfr's: its probe asks gcc, which has _Float128;
 #   pxx's C does not (feature-c-floatn-type-names).
+# - mpc_get_dc and mpc_get_ldc (mpc/src/get_x.c) return a C complex number; pxx
+#   has no complex arithmetic (feature-c-imaginary-constants), and gcc does not
+#   call them: compiled out.
 # - --disable-lto/-plugin/-libcc1: they need shared objects (-fPIC) from pxx.
 set -e
 MODE=$1; WORK=$2; JOBS=${3:-2}
@@ -53,6 +56,7 @@ if [ "$MODE" != gcc ]; then
   sed -i 's/^#if (GCC_VERSION >= 4005) \&\& (__GNUC__ >= 5/#if !defined(PXX_NO_VECTORS) \&\& (GCC_VERSION >= 4005) \&\& (__GNUC__ >= 5/' "$WORK/src/gcc-15.2.0/libcpp/lex.cc"
   grep -q 'defined(PXX_NO_VECTORS)' "$WORK/src/gcc-15.2.0/libcpp/lex.cc" || { echo "build.sh: lex.cc not patched" >&2; exit 1; }
   sed -i 's/^#if\(def\| defined(\) *HAVE_X86_SHA1_HW_SUPPORT)*/#if defined(HAVE_X86_SHA1_HW_SUPPORT) \&\& !defined(PXX_NO_VECTORS)/' "$WORK/src/gcc-15.2.0/libiberty/sha1.c"
+  sed -i 's/^#ifdef HAVE_COMPLEX_H/#if defined(HAVE_COMPLEX_H) \&\& !defined(PXX_NO_VECTORS)/' "$WORK/src/gcc-15.2.0/mpc/src/get_x.c"
   export PXXGCC_GLIBC=1 PXXGCC_PREDEF="$L/predefh.h" PXXGCC_LOG="$L"
   [ "$MODE" = census ] && export PXXGCC_FALLBACK=1
   : > "$L/ok.txt"; : > "$L/fail.txt"

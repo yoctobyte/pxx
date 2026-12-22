@@ -143,6 +143,16 @@ begin
   Result := Int64((QWord(CxeObjTag) shl 48) or QWord(id));
 end;
 
+{ the member of union cls that braced list n names with a designator, or
+  -1 (the first member) }
+function CxsUnionPick(n, cls: Integer): Integer;
+begin
+  Result := -1;
+  if (cls < 0) or (CtNKind[n] <> cnkInitList) or (CtDKind[cls] <> cdkUnion) then Exit;
+  Result := CtNDecl[n];
+  if (Result >= 0) and ((CtDKind[Result] <> cdkField) or (CtDScope[Result] <> CtDInner[cls])) then Result := -1;
+end;
+
 { a reference field's value: what it refers to, a binding (by serial
   number, so one that is gone is known) and a path in it }
 const CxeRefTag = $7E5C;
@@ -2984,6 +2994,10 @@ begin
   while (init >= 0) and (CtNKind[init] = cnkCast) and (CtNA[init] < 0) and (CtNKid[init] >= 0) and (CtNNext[CtNKid[init]] < 0) and
         (CtNKind[CtNKid[init]] = cnkInitList) do init := CtNKid[init];
   if (CtNKind[init] <> cnkInitList) and (CtNKind[init] <> cnkConstruct) then begin Result := CxeFail('a member of an object not initialized by braces'); Exit; end;
+  if CxsUnionPick(init, cls) >= 0 then begin
+    if CxsUnionPick(init, cls) <> m then begin Result := CxeFail('a union member that is not the active one'); Exit; end;
+    fi := 0;
+  end;
   k := CtNKid[init]; j := 0;
   while (k >= 0) and (j < fi) do begin k := CtNNext[k]; Inc(j); end;
   if k < 0 then begin v := 0; Result := True; Exit; end;
@@ -3010,6 +3024,7 @@ begin
       v := 0;
       Inc(CxeStrOk); Inc(CxeObjOk);
       if (CtNKind[init] = cnkConstruct) and (CtNDecl[init] >= 0) then ok := CxeCtorField(init, m, v)
+      else if (CxsUnionPick(init, cls) >= 0) and (CxsUnionPick(init, cls) <> m) then ok := False
       else if k >= 0 then begin
         if (CtDType[m] >= 0) and CtIsRef(CtDType[m]) and CxeLvOf(k, False, rs, rp) then begin v := CxeMakeRef(rs, rp); ok := True; end
         else ok := CxeEval(k, v);
