@@ -3532,7 +3532,7 @@ end;
 
 { class construction from analysed args }
 function CxsConstructNode(tok, cls, args: Integer; direct: Boolean): Integer;
-var n, i, c, last: Integer; hu: Boolean;
+var n, i, c, last, cs, nc, cnt: Integer; hu: Boolean;
 begin
   n := CtNode(cnkConstruct, tok);
   CxsSetDone(n);
@@ -3605,7 +3605,38 @@ begin
   end
   else if hu then
   begin
-    CtNDecl[n] := CxsResolveOrDie(n, CxsCtorSet(cls), args, -1, -1, CtDName[cls]);
+    cs := CxsCtorSet(cls);
+    { copy-initialization takes no explicit constructor ([over.match.copy],
+      [over.match.list]). Under a SFINAE probe only, so far: libstdc++'s
+      variant asks _Arr<_Ti>{{declval<_Tp> ()}} of every alternative, and
+      an `explicit E (int)` alternative took an int. Outside a probe an
+      ill-formed `E e = 5;` is still accepted }
+    if not direct and (CxtProbe > 0) then
+    begin
+      c := CxoResolve(cs, args, -1, -1, CxsScope);
+      if (c >= 0) and ((CtDFlags[CxsTarget(c)] and cdfExplicit) <> 0) then
+      begin
+        cnt := 0;
+        for i := 0 to CtListLen(cs) - 1 do
+          if (CtDFlags[CxsTarget(CtListAt(cs, i))] and cdfExplicit) = 0 then Inc(cnt);
+        nc := CtList(cnt);
+        cnt := 0;
+        for i := 0 to CtListLen(cs) - 1 do
+          if (CtDFlags[CxsTarget(CtListAt(cs, i))] and cdfExplicit) = 0 then
+          begin
+            CtListSet(nc, cnt, CtListAt(cs, i));
+            Inc(cnt);
+          end;
+        cs := nc;
+        if (cnt = 0) or (CxoResolve(cs, args, -1, -1, CxsScope) < 0) then
+        begin
+          CxtProbeFailed := True;
+          Result := n;
+          Exit;
+        end;
+      end;
+    end;
+    CtNDecl[n] := CxsResolveOrDie(n, cs, args, -1, -1, CtDName[cls]);
     if CtNDecl[n] < 0 then Exit;   { a failed SFINAE probe }
     CtNDecl[n] := CxsInheritChosen(cls, CtNDecl[n]);
     CxsCallArgs(n, CtNDecl[n], 0);
@@ -5686,7 +5717,12 @@ begin
     if ((CtNKind[k] = cnkStrLit) and CxsIsCharArray(et)) or
        ((CtNKind[k] <> cnkStrLit) and (CtTKind[kt] = ctkArray)) or (CtTN[et] <= 0) then Exit;
   end
-  else if (CxsClassOf(et) < 0) or (kt = et) or (CxsAggLeaves(et, 0) <= 1) or
+  { (one leaf too, from a scalar: `ArrS<OA> {{5}}`, OA { int pid; } as x[0]
+    with x an OA[1]; no conversion takes int to an aggregate, so its braces
+    are elided. "no constructor of `OA` takes int", and libstdc++'s
+    variant narrowing probe _Arr<_Ti>{{declval<_Tp> ()}} ruled OA out) }
+  else if (CxsClassOf(et) < 0) or (kt = et) or
+          ((CxsAggLeaves(et, 0) <= 1) and ((kt < 0) or (CxsClassOf(kt) >= 0))) or
           CxsHasUserCtor(CxsClassOf(et)) or (CxsIsClassT(kt) and CxsDerivesFrom(CtTDecl[kt], CxsClassOf(et), 0)) then
     Exit;
   want := CxsAggLeaves(et, 0);
