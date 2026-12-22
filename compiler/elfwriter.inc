@@ -463,6 +463,16 @@ end;
   hidden/protected definitions never leave their translation unit. x86-64
   only: the libraries are read from this machine's ld.so.cache.
   bug-c-a-dynamic-executable-does-not-export-what-its-shared-libraries-reference }
+function ObjSymVisOther(v: Integer; runtime: Boolean): Integer;
+{ st_other for a C symbol whose visibility field reads `v`: 1 is an explicit
+  visibility("default"), 0 none, which -fvisibility=hidden (CVisHiddenDefault)
+  makes hidden for the unit's own definitions, not crtl's. }
+begin
+  if v = 1 then ObjSymVisOther := 0
+  else if (v = 0) and CVisHiddenDefault and (not runtime) then ObjSymVisOther := 2
+  else ObjSymVisOther := v;
+end;
+
 procedure PlanDynamicExports(const neededLib: array of Integer; neededCount: Integer);
 var i, j: Integer; path, nm: AnsiString; want: array of Boolean;
 begin
@@ -473,7 +483,7 @@ begin
     want[i] := (Procs[i].BodyAddr >= 0) and (not ProcExternal[i]) and ProcCdecl[i] and
                (not ProcCStaticLink[i]) and (not CProcInlineOnly(i)) and
                (not ProcObjRuntimeCopy[i]) and (ProcUnitIdx[i] < 0) and
-               (ProcCVis[i] = 0) and (Procs[i].Name <> '') and
+               (ObjSymVisOther(ProcCVis[i], False) = 0) and (Procs[i].Name <> '') and
                (not CaseEqual(Procs[i].Name, 'main'));
   { libraries outer, names inner: ElfSoNamesSymbol keeps ONE file in memory }
   for j := 0 to neededCount - 1 do
@@ -8652,7 +8662,8 @@ begin
     writeSym64(f, 0, $03, ODCShndx[c], 0, 0);
   for i := 0 to ProcCount-1 do
     if ObjProcIsDefined(i) and ObjProcIsExported(i) then
-      writeSym64O(f, ObjProcStrOff[i], Byte(ObjProcBind(i) or 2), ProcCVis[i], ObjTextShndx(Procs[i].BodyAddr),
+      writeSym64O(f, ObjProcStrOff[i], Byte(ObjProcBind(i) or 2),
+                 ObjSymVisOther(ProcCVis[i], ProcObjRuntimeCopy[i] or ObjProcIsBuiltinRtl(i)), ObjTextShndx(Procs[i].BodyAddr),
                  ObjTextRel(Procs[i].BodyAddr), ObjProcSize(i));
   { EXPORTED data ($11 = GLOBAL OBJECT). A tentative definition is a definition
     (C 6.9.2) and lands here with the rest -- and as a real .bss OBJECT, not
@@ -8663,7 +8674,9 @@ begin
       if ObjDataIsCommon(i) then
         writeSym64(f, ObjDataStrOff[i], $11, $FFF2, ObjCommonAlign(i), SymAllocSize[i])
       else
-        writeSym64O(f, ObjDataStrOff[i], ObjDataExportInfo(i), SymCVis[i], ObjDataSymShndx(i), ObjDataSymValue(i), SymAllocSize[i]);
+        writeSym64O(f, ObjDataStrOff[i], ObjDataExportInfo(i),
+                   ObjSymVisOther(SymCVis[i], SymObjRuntimeCopy[i] or ObjDataIsRuntimeStatic(i)),
+                   ObjDataSymShndx(i), ObjDataSymValue(i), SymAllocSize[i]);
     end;
   for i := 0 to ExternalCount-1 do
     if ObjExtSym(0, i) < 0 then

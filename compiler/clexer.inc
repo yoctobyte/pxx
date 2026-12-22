@@ -703,7 +703,11 @@ begin
           begin
             if CStrContains(attrText, '"hidden"') then CAttrVis := 2
             else if CStrContains(attrText, '"protected"') then CAttrVis := 3
-            else if CStrContains(attrText, '"internal"') then CAttrVis := 1;
+            { internal is hidden for an object's purposes. 1 is an EXPLICIT
+              default, which -fvisibility=hidden must leave exported (systemd's
+              _public_); ObjSymVisOther maps it back to 0. }
+            else if CStrContains(attrText, '"internal"') then CAttrVis := 2
+            else if CStrContains(attrText, '"default"') then CAttrVis := 1;
           end;
           if CAttrHasWord(attrText, 'gnu_inline') then CAttrGnuInline := True;
           { naked: no prologue or epilogue -- the body is basic asm alone (gcc's

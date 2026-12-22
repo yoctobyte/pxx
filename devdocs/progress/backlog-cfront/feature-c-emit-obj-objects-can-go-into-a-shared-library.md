@@ -56,6 +56,12 @@ What stands next, measured on a two-thread-local library:
   first definer's; calls need PLT32, function addresses GOTPCREL, and crtl's
   errno must be TLS to match libc). Hidden data plus interposable code mixes
   the two and splits fopen/fclose state.
-- systemd compiles with `-fvisibility=hidden` (2158 of its commands), which
-  pxx does not parse yet. The clexer has no value for an explicit
-  `visibility("default")`: 0 in the field means both.
+- systemd compiles with `-fvisibility=hidden` (2158 of its commands). Done
+  in step 2 below.
+
+## Step 2 (2026-12-22, pxx2)
+
+`-fvisibility=hidden|default` is accepted and an explicit
+`visibility("default")` is recorded, so systemd's `_public_` still exports.
+Symbol for symbol like gcc (test c_fvisibility_hidden). crtl's copies are
+not affected.

@@ -23298,6 +23298,9 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_visibility_attribute "$$(readelf -sW $(TESTTMP)/c_vis.o | awk '$$8 ~ /^(hid|proto_hid|prot|plain|hvar|pvar)$$/ {print $$8"="$$6}' | LC_ALL=C sort | tr '\n' ' ')" "$$(readelf -sW $(TESTTMP)/c_vis_gcc.o | awk '$$8 ~ /^(hid|proto_hid|prot|plain|hvar|pvar)$$/ {print $$8"="$$6}' | LC_ALL=C sort | tr '\n' ' ')"
 	gcc -o $(TESTTMP)/c_vis_x test/c_visibility_attribute_main.c $(TESTTMP)/c_vis.o
 	tools/expect_same.sh c_visibility_attribute_link "$$($(TESTTMP)/c_vis_x)" "6 6"
+	$(COMPILER) --emit-obj -fvisibility=hidden test/c_fvisibility_hidden.c $(TESTTMP)/c_fvis.o > /dev/null
+	gcc -c -fvisibility=hidden test/c_fvisibility_hidden.c -o $(TESTTMP)/c_fvis_gcc.o
+	tools/expect_same.sh c_fvisibility_hidden "$$(readelf -sW $(TESTTMP)/c_fvis.o | awk '$$8 ~ /^(plain|pub|hid|gdata|pdata|useall)$$/ {print $$8"="$$6}' | LC_ALL=C sort | tr '\n' ' ')" "$$(readelf -sW $(TESTTMP)/c_fvis_gcc.o | awk '$$8 ~ /^(plain|pub|hid|gdata|pdata|useall)$$/ {print $$8"="$$6}' | LC_ALL=C sort | tr '\n' ' ')"
 	# weak DATA: WEAK UND for an undefined weak extern (file and block scope), WEAK for a weak definition.
 	# Undefined weak data is reached through the GOT (REX_GOTPCRELX), so a PIE link works; a weak
 	# definition's initialiser is .data bytes, so a strong one elsewhere wins (1 1 40); pxx --link relaxes

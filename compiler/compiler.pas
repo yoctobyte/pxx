@@ -3190,6 +3190,15 @@ begin
       C386Rtd := True;
       Inc(i);
     end
+    else if (option = '-fvisibility=hidden') or (option = '-fvisibility=default') then
+    begin
+      { gcc's default visibility for this unit's definitions. hidden keeps an
+        unmarked definition out of a shared library's dynamic symbols; an
+        explicit visibility("default") still exports. crtl's copies are not
+        the unit's: they keep their own binding. }
+      CVisHiddenDefault := option = '-fvisibility=hidden';
+      Inc(i);
+    end
     else if Copy(option, 1, 12) = '-ftls-model=' then
     begin
       { gcc's TLS models for an x86-64 object (--emit-obj). initial-exec makes a
