@@ -1,9 +1,11 @@
 ---
+owner: claude-dupwt
+area: cfront
 summary: "(**f()).v, a member of a double dereference of a call returning T**, compiles to code that segfaults; gcc prints the value. (*f())->v and going through a variable both work. Found through the C++17 emitter, which now prints (*p).m as p->m and so avoids it, but plain C still hits it."
 type: bug
 track: C
 prio: 40
-status: open
+status: done
 created: 2026-12-09
 found-by: claude-dupwt
 tags: [c-frontend, codegen, member-access]
@@ -43,3 +45,13 @@ Not investigated in the C frontend yet. A likely place to look is the
 member-access lowering when its base is an indirection whose operand is
 itself an indirection of a call result: the call result may be used
 after the register holding it is reused.
+
+## Fixed (claude-dupwt, 2026-12-22)
+
+CNodePtrDepth and CNodePtrBaseTk had no arm for AN_CALL: a call returning
+`struct nd **` had depth 0, so `*child ()` got depth 1 and a pointer pointee,
+`**child ()` was tagged a pointer, and the `.` arm took it for `->` (one
+dereference too many). Both now read the proc's ProcRetPtrDepth and
+ProcRetPtrBaseTk. Row: test/c_a_member_of_a_double_dereference_of_a_call.c
+(x86-64 against gcc).
+

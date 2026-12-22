@@ -23913,6 +23913,11 @@ test-core: $(COMPILER)
 	tools/expect_same.sh arm32/c_fcond26_arm32 "$$(tools/run_target.sh arm32 $(TESTTMP)/c_fcond26_arm32)" "$$(cat test/c_a_floating_condition_tests_its_value.expected)"
 	./$(COMPILER) --target=riscv32 -Ilib/crtl/include test/c_a_floating_condition_tests_its_value.c $(TESTTMP)/c_fcond26_riscv32
 	tools/expect_same.sh riscv32/c_fcond26_riscv32 "$$(tools/run_target.sh riscv32 $(TESTTMP)/c_fcond26_riscv32)" "$$(cat test/c_a_floating_condition_tests_its_value.expected)"
+	# A MEMBER OF A DOUBLE DEREFERENCE OF A CALL: (**f ()).v took one load too
+	# many (segfault). bug-c-member-of-a-double-dereference-of-a-call-crashes
+	./$(COMPILER) -Ilib/crtl/include test/c_a_member_of_a_double_dereference_of_a_call.c $(TESTTMP)/c_ddcall26
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_ddcall_gcc test/c_a_member_of_a_double_dereference_of_a_call.c -lm
+	tools/expect_same.sh c_ddcall26 "$$($(TESTTMP)/c_ddcall26)" "$$($(TESTTMP)/c_ddcall_gcc)"
 	# A VARIADIC TAIL AFTER STACK-PASSED NAMED PARAMS: the 32-bit va_start seed
 	# capped the named bytes at the register area, so va_arg re-read the named
 	# words (arm32, riscv32); arm32 also skipped AAPCS's 8-byte pad. v445: arm32

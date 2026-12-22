@@ -4520,7 +4520,17 @@ begin
   else if ASTKind[node] = AN_INCDEC then
     Result := CNodePtrDepth(ASTLeft[node])
   else if ASTKind[node] = AN_ASSIGN then
-    Result := CNodePtrDepth(ASTLeft[node]);
+    Result := CNodePtrDepth(ASTLeft[node])
+  else if ASTKind[node] = AN_CALL then
+  begin
+    { a function returning `T **`: its declared depth. With none, `*f ()`
+      had depth 1 and a pointer pointee, so `(**f ()).v` was lowered as
+      `(**f ())->v`, one load too many (a segfault; gcc prints the member).
+      bug-c-member-of-a-double-dereference-of-a-call-crashes }
+    if (ASTIVal[node] >= 0) and (IntToTypeKind(ASTTk[node]) = tyPointer) and
+       (Procs[ASTIVal[node]].RetType = tyPointer) and (ProcRetPtrDepth[ASTIVal[node]] >= 1) then
+      Result := ProcRetPtrDepth[ASTIVal[node]];
+  end;
 end;
 
 function CNodePtrBaseTk(node: Integer): Integer;
@@ -4545,6 +4555,9 @@ begin
   end
   else if ASTKind[node] = AN_DEREF then
     Result := CNodePtrBaseTk(ASTLeft[node])
+  else if (ASTKind[node] = AN_CALL) and (ASTIVal[node] >= 0) and (Procs[ASTIVal[node]].RetType = tyPointer) and
+          (ProcRetPtrDepth[ASTIVal[node]] >= 1) then
+    Result := ProcRetPtrBaseTk[ASTIVal[node]]
   else if ASTKind[node] = AN_PTR_CAST then
   begin
     if (ASTIVal[node] >= 0) and (AliasPtrBaseTk[ASTIVal[node]] <> Ord(tyUnknown)) then
