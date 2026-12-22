@@ -1,0 +1,28 @@
+# `o.m(1, b=2, **d)` and `o.m(**d, a=1)` at every method-call loop: a named
+# receiver, a fresh one, one reached through a field, and a dynamic one.
+class O:
+    def m(self, a: int, b: int, c: int = 3) -> str:
+        return str(a) + str(b) + str(c)
+o = O()
+d = {"c": 9}
+print(o.m(1, 2, **d))
+print(o.m(1, b=2, **d))
+print(o.m(**d, a=1, b=2))
+print(O().m(1, b=2, **d))
+class Hold:
+    def __init__(self, o):
+        self.f = o
+class P:
+    def pm(self, a, b, c=3, d=4):
+        return (a, b, c, d)
+    def st(self, a, *r, **k):
+        return (a, r, sorted(k.items()))
+def dyn(p):
+    e = {"d": 8}
+    print(p.pm(1, b=2, **e), p.pm(**e, b=1, a=2))
+p = P()
+print(O().m(**d, a=1, b=2), p.pm(**{"a": 1}, **{"b": 2}))
+h = Hold(p)
+print(h.f.pm(1, b=2, **d), h.f.pm(1, c=2, b=3))
+dyn(p)
+print(p.st(1, 2, z=3, **d), P().st(1, z=3, **d))

@@ -481,6 +481,7 @@ var
   { True while a flattened base's body is being REPLAYED against the derived
     class, so the member sites can tell a losing definition from a real one. }
   PyMixReplay: Boolean;
+  PyMixCurBase, PyMixHostS, PyMixHostE: Integer;   { PyMixKeepHidden's inputs }
   { Construct with NO parenthesised argument list at the cursor — `raise
     ValueError`, the bare-CLASS raise, which CPython treats as `raise
     ValueError()`. Set immediately before PyClassCreate and cleared by it, so
@@ -730,6 +731,7 @@ begin
 end;
 
 function PySeqAppend(head, stmt: Integer): Integer; forward;
+function PyLibBaseExceptionCi: Integer; forward; { the root of pylib's exception tree }
 function PyLibExceptionCi: Integer; forward; { pylib's `Exception`, BY UNIT }
 { An integer literal node, for the pair-unpack indices below. }
 function PyMakeIntLit(v: Int64): Integer;
@@ -4382,11 +4384,11 @@ begin
   if CaseEqual(nm, 'Exception') then Result := PyEnsureExceptionClass
   else Result := FindUClassNonRecord(nm);
   if Result < 0 then Exit;
-  if PyLibExceptionCi < 0 then begin Result := -1; Exit; end;
+  if PyLibBaseExceptionCi < 0 then begin Result := -1; Exit; end;
   g := Result;
   while g >= 0 do
   begin
-    if g = PyLibExceptionCi then Exit;
+    if g = PyLibBaseExceptionCi then Exit;
     g := UClsParent[g];
   end;
   Result := -1;
@@ -10611,7 +10613,8 @@ begin
 end;
 
 function PyClassCreate: Integer;
-var name: AnsiString; ci, recId, node, argNode, lastArg, sizeNode: Integer;
+var kwCap: Integer;
+    name: AnsiString; ci, recId, node, argNode, lastArg, sizeNode: Integer;
     rsvCtor: AnsiString;   { the underscored spelling, probed before it is adopted }
     wasQual: Boolean;      { the construction was module-qualified (PyCtorQualUnit) }
     nArgs, i, k, dcBase, valNode, tkNode, ctorMi, ctorPi: Integer; tkF: TTypeKind;
@@ -10742,35 +10745,48 @@ begin
     Single star only: a LEADING `**` is the keyword-mapping shape, which the
     loop below takes whole -- that is what lets `C(**d, k=v)` and
     `C(**a, **b)` through, where this arm refused anything after the mapping. }
+  ctorMi := FindUMeth(ci, 'create');
+  { `C(*xs, z=9)` into a ctor that COLLECTS `*args`: the method path's packing,
+    whole. The GetMem size argument stands where Self does, at slot 0, so the
+    parameter indices line up. }
+  if (not noParens) and (ctorMi >= 0) and
+     (ProcPyStarIdx[UMthProc_[ctorMi]] >= 0) and PyArgListHasStarElem then
+  begin
+    PyParseStarMethodArgs(UMthProc_[ctorMi], node, lastArg, k);
+    Expect(tkRParen, ')');
+    Result := node;
+    LastExprTk := tyClass;
+    CurASTNode := node;
+    Exit;
+  end;
   if (CurTok.Kind = tkStar) and
      not ((TokPos < TokCount) and (Tokens[TokPos].Kind = tkStar)) then
   begin
-    ctorMi := FindUMeth(ci, 'create');
     if ctorMi < 0 then
       Error('Nil Python: *unpacking into ' + name
             + '() needs a constructor to unpack into');
     ctorPi := UMthProc_[ctorMi];
-    { A ctor that itself takes *args or **kwargs would need the LIST passed
-      through as its packed parameter rather than expanded into declared slots
-      — a different lowering. The shared expander counts EVERY signature slot,
-      the packed ones included, so it would demand one element per container
-      and fail at run time with an arity message about a call the program never
-      wrote. Refused at compile time by name instead.
-      The `**mapping` spelling is not refused here: PyStarExpandKwArgs binds a
-      mapping onto a `**kwargs` collector itself and refuses a `*args` one by
-      name. }
-    if ((ProcPyStarIdx[ctorPi] >= 0) or (ProcPyKwIdx[ctorPi] >= 0)) and
-       not ((TokPos < TokCount) and (Tokens[TokPos].Kind = tkStar)) then
+    { A ctor taking `**kwargs` alone: the starred slots and the collector would
+      both need the operand's run-time length. Refused by name. (One that
+      collects `*args` was taken above.) }
+    if ProcPyKwIdx[ctorPi] >= 0 then
       Error('Nil Python: ' + name + '(*xs) where the constructor itself takes '
-            + '*args or **kwargs is not supported yet — pass the elements '
+            + '**kwargs is not supported yet — pass the elements '
             + 'positionally');
     starHead := ASTRight[szArgNode];
-    { -1: no cap. A trailing keyword here resolves to a FIELD index, not to a
-      1-based parameter slot, and this loop carries its own nArgs/kwAny
-      bookkeeping that the expansion does not feed -- wiring the cap in would
-      risk a plausible wrong argument where today it is a clean refusal.
-      feature-n-a-keyword-after-a-star-unpack-at-a-construction-is-still-refused }
-    PyStarExpandCallArgs(ctorPi, 1, -1, starHead, lastArg);
+    { `C(*xs, k=v)`: the star stops below the first keyword's slot, and the
+      keywords fill the rest by name through the same mapping `C(**d)` uses, so
+      a @dataclass's field defaults and a hand-written ctor's are one path. }
+    kwCap := PyStarTrailingKwMinSlot(ctorPi);
+    PyStarExpandCallArgs(ctorPi, 1, kwCap, starHead, lastArg);
+    if (kwCap <> -1) and (CurTok.Kind = tkComma) then
+    begin
+      Next;
+      if kwCap < 0 then kwCap := Procs[ctorPi].ParamCount;
+      kwMapSym := PyNewContainerTemp('TPyDict', 'ctorkw');
+      PyParseKwTailIntoMapping(kwMapSym, name);
+      PyStarFillFromMapping(ctorPi, kwCap, kwMapSym, starHead, lastArg);
+    end;
     if starHead >= 0 then ASTRight[szArgNode] := starHead;
     if lastArg < 0 then lastArg := szArgNode;
     if CurTok.Kind = tkComma then
@@ -11131,7 +11147,7 @@ begin
     nArgs > 1. }
   if (ctorMi >= 0) and (nArgs = 1) and (Procs[ctorPi].ParamCount - 1 = 1) then
   begin
-    excFoldCi := PyLibExceptionCi;
+    excFoldCi := PyLibBaseExceptionCi;
     if (excFoldCi >= 0) and ((ci = excFoldCi) or IsSubclassOf(ci, excFoldCi)) then
     begin
       excFoldN := ASTRight[ASTLeft[node]];   { the single user arg }
@@ -11158,7 +11174,7 @@ begin
      (Procs[ctorPi].ParamCount - 1 = 1) and
      (Procs[ctorPi].Params[1].TypeKind in [tyString, tyAnsiString, tyVariant]) then
   begin
-    excFoldCi := PyLibExceptionCi;
+    excFoldCi := PyLibBaseExceptionCi;
     if (excFoldCi >= 0) and ((ci = excFoldCi) or IsSubclassOf(ci, excFoldCi)) then
     begin
       { pyvar_repr, NOT pyrepr_of: the latter is OVERLOADED per argument type
@@ -11242,7 +11258,7 @@ begin
   if (ctorMi >= 0) and (nArgs = 0) and (Procs[ctorPi].ParamCount - 1 = 1) and
      (Procs[ctorPi].Params[1].TypeKind = tyVariant) then
   begin
-    excFoldCi := PyLibExceptionCi;
+    excFoldCi := PyLibBaseExceptionCi;
     if (excFoldCi >= 0) and ((ci = excFoldCi) or IsSubclassOf(ci, excFoldCi)) then
     begin
       argNode := AllocNode(AN_ARG);
@@ -13039,7 +13055,7 @@ begin
       { a flat expression: the callee chain, literals, and the operators
         PyLambdaTokText knows how to write back out — plus the inner lambda's
         own `:` and `,` when this body IS a lambda }
-      if not ((Tokens[i].Kind in [tkIdent, tkDot, tkInteger, tkString,
+      if not ((Tokens[i].Kind in [tkIdent, tkDot, tkInteger, tkFloat, tkString,
                                  tkPlus, tkMinus, tkStar, tkSlash, tkDiv, tkMod,
                                  tkAmp, tkPipe, tkXor, tkShl, tkShr, tkLogNot,
                                  tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe,
@@ -22145,6 +22161,29 @@ begin
   Result := PyForceVariant(node);
 end;
 
+{ `o.m(1, b=2, **d)` / `o.m(**d, a=1)`: from the first keyword (or the `**`) on,
+  when a mapping is in the list, the whole tail binds BY NAME through one folded
+  mapping and the positional prefix keeps its slots. True = the tail was taken
+  and every slot from firstSlot is filled; CurTok is the ')'. One helper for
+  every method-call argument loop. A callee that collects `*args` is not this
+  shape (PyPackStarArgs has its own `**` arm). }
+function PyTakeKwTailWithMapping(mpi, firstSlot: Integer;
+                                 var headArg, lastArg: Integer): Boolean;
+var mapSym: Integer;
+begin
+  Result := False;
+  if ProcPyStarIdx[mpi] >= 0 then Exit;
+  if not (((CurTok.Kind = tkStar) and (TokPos < TokCount) and
+           (Tokens[TokPos].Kind = tkStar)) or
+          ((CurTok.Kind = tkIdent) and (TokPos < TokCount) and
+           (Tokens[TokPos].Kind = tkAssign))) then Exit;
+  if not PyDStarAheadInArgs then Exit;
+  mapSym := PyNewContainerTemp('TPyDict', 'mkw');
+  PyParseKwTailIntoMapping(mapSym, Procs[mpi].Name);
+  PyStarFillFromMapping(mpi, firstSlot, mapSym, headArg, lastArg);
+  Result := True;
+end;
+
 procedure PyStarFillFromMapping(procIdx, firstSlot, dictSym: Integer;
                                 var headArg, lastArg: Integer);
 var dcCi, listSym, asgn, total, required, wanted, lo, k: Integer;
@@ -22525,7 +22564,7 @@ end;
 
 procedure PyStarExpandCallArgs(procIdx, firstSlot, kwCap: Integer;
                                var headArg, lastArg: Integer);
-var listCi, listSym, asgn, total, required, wanted, lo, k: Integer;
+var dcCi, listCi, listSym, asgn, total, required, wanted, lo, k: Integer;
     slotSym, elemNode, idxArg, callNode, argNode, a2, a3, chkArg: Integer;
     hasArg, hasIdx, hasCall, ifNode, pairNode, dfltAsgn: Integer;
     nPos: Integer;
@@ -22597,8 +22636,10 @@ begin
     the cap -- `m(**d, forced=9)` is a separate shape, still refused. }
   if (kwCap > firstSlot) and (kwCap < total) then total := kwCap;
   required := total;
+  { a @dataclass's generated ctor keeps its field defaults in the PyDc tables }
+  dcCi := PyDcCiOfCtor(procIdx);
   while (required > 0) and (required - 1 < MAX_PROC_PARAMS) and
-        ProcParamHasDefault[procIdx * MAX_PROC_PARAMS + (required - 1)] do
+        PyParamSlotHasDefault(procIdx, dcCi, required - 1) do
     Dec(required);
   wanted := total - firstSlot;
   if wanted <= 0 then
@@ -22657,7 +22698,7 @@ begin
     begin
       dfltAsgn := AllocNode(AN_ASSIGN);
       ASTLeft[dfltAsgn] := PyMakeIdent(slotSym);
-      ASTRight[dfltAsgn] := PyStarSlotDefault(DefaultArgValueNode(procIdx,
+      ASTRight[dfltAsgn] := PyStarSlotDefault(PyParamSlotDefaultNode(procIdx, dcCi,
                                                                   firstSlot + k));
       PyHoistStmt(dfltAsgn);
     end;
@@ -22758,6 +22799,7 @@ begin
   cnt := 1;                          { Self occupies parameter 0 }
   while CurTok.Kind <> tkRParen do
   begin
+    if PyTakeKwTailWithMapping(mpi, cnt, head, mlastArg) then Break;
     if CurTok.Kind = tkStar then
     begin
       kwCap := PyStarTrailingKwMinSlot(mpi);
@@ -23312,6 +23354,13 @@ begin
       method path does. }
     { `c.setStrokeColorRGB(*rgb)` — a starred argument is not an expression, so
       it is diverted before ParseArgExpr ever sees the '*'. }
+    k := selfArg;
+    if (not anyKw) and PyTakeKwTailWithMapping(mpi, n + 1, k, lastArg) then
+    begin
+      kwSpread := True;
+      n := Procs[mpi].ParamCount - 1;
+      Break;
+    end;
     if (CurTok.Kind = tkStar) and (ProcPyStarIdx[mpi] < 0) then
     begin
       k := selfArg;
@@ -24973,6 +25022,13 @@ begin
     end;
     { a starred argument on a dynamically-dispatched receiver — same expansion
       as the statically-bound method path above }
+    kwIdx := selfArg;
+    if (not anyKw) and PyTakeKwTailWithMapping(hitPi, i + 1, kwIdx, lastArg) then
+    begin
+      kwSpread := True;
+      i := Procs[hitPi].ParamCount - 1;
+      Break;
+    end;
     if (CurTok.Kind = tkStar) and (ProcPyStarIdx[hitPi] < 0) then
     begin
       kwIdx := selfArg;
@@ -28943,7 +28999,7 @@ begin
     is the sysutils one, and every mimic_ unit written that way has the same
     shape. The same exception caught `as Exception` printed its message, so the
     answer depended on the catch clause. }
-  excCi := PyLibExceptionCi;
+  excCi := PyLibBaseExceptionCi;
   if excCi >= 0 then
   begin
     rootCi := UClsParent[excCi];
@@ -29656,6 +29712,17 @@ begin
   PyLibExceptionCi := FindUClassInUnit('Exception', u);
 end;
 
+{ Its parent, the class SystemExit and KeyboardInterrupt also derive from. Every
+  "is this an exception class" question asks for this one. }
+function PyLibBaseExceptionCi: Integer;
+var u: Integer;
+begin
+  PyLibBaseExceptionCi := -1;
+  u := FindUnitOrAlias('pylib');
+  if u < 0 then Exit;
+  PyLibBaseExceptionCi := FindUClassInUnit('BaseException', u);
+end;
+
 { Nil Python's `Exception` root. It is registered lazily — as an empty shell —
   because nothing declares it: a user writes `class ForthThrow(Exception)` or
   `except Exception:` and expects the base to already be there. Both sites call
@@ -30318,7 +30385,7 @@ begin
             here. A QUALIFIED `su.Exception` is not this arm — className is
             'Exception' there, unmapped by the lexer — and stays one class,
             which is what makes the two distinguishable at all. }
-          if CaseEqual(className, 'Exception') then
+          if CaseEqual(className, 'Exception') or CaseEqual(className, 'BaseException') then
           begin
             bridgeCi := PyBridgeRootCi;
             if (bridgeCi >= 0) and (nExc <= 15) then
@@ -30350,7 +30417,7 @@ begin
             here. A QUALIFIED `su.Exception` is not this arm — className is
             'Exception' there, unmapped by the lexer — and stays one class,
             which is what makes the two distinguishable at all. }
-        if CaseEqual(className, 'Exception') then
+        if CaseEqual(className, 'Exception') or CaseEqual(className, 'BaseException') then
         begin
           bridgeCi := PyBridgeRootCi;
           if bridgeCi >= 0 then
@@ -38690,11 +38757,11 @@ begin
         diagnostic — where CPython gives the very TypeError this check exists to
         produce. Boxed first, so one path answers for every non-instance shape.
         bug-nilpy-raise-of-a-bare-exception-class-is-refused-at-runtime }
-      if (PyLibExceptionCi >= 0) and
+      if (PyLibBaseExceptionCi >= 0) and
          (IntToTypeKind(ASTTk[CurASTNode]) <> tyClass) then
         CurASTNode := PyUnboxVariantToClass(
                         PyRaiseCheckVariant(PyForceVariant(CurASTNode)),
-                        PyLibExceptionCi);
+                        PyLibBaseExceptionCi);
       ASTLeft[node] := CurASTNode;
       { `raise X from e` — PEP 3134 exception chaining. The cause is metadata
         (it sets __cause__ for the traceback); the raise itself is unchanged, so
@@ -39314,7 +39381,7 @@ begin
     if CaseEqual(name, '__init__') and (CurSelfClass >= REC_UCLASS_BASE) and
        (CurTok.Kind <> tkRParen) then
     begin
-      ci := PyLibExceptionCi;
+      ci := PyLibBaseExceptionCi;
       if (ci >= 0) and (CurSelfClass - REC_UCLASS_BASE <> ci) and
          (not IsSubclassOf(CurSelfClass - REC_UCLASS_BASE, ci)) then ci := -1;
       if ci >= 0 then
@@ -47041,6 +47108,59 @@ begin
   Result := False;
 end;
 
+{ The hidden name a flattened base's OVERRIDDEN method is compiled under in its
+  host, so that `B.__init__(self)` inside `class C(A, B)` has a body to call.
+  `origName` is the source spelling: `__init__` is kept, not mapped to
+  `create`, so the hidden copy is an ordinary method and never a constructor. }
+function PyMixHiddenName(baseCi: Integer; const origName: AnsiString): AnsiString;
+begin
+  Result := '$mix_' + PyRawName(UClsNOff[baseCi], UClsNLen[baseCi]) + '_' + origName;
+end;
+
+{ The base whose span is being registered or replayed, and the host's own span:
+  set beside every PyMixBuildSkip. }
+{ Does the def at `defIdx`, which the host overrides, still have to be compiled?
+  Only when the host's own body spells `Base.name(` -- a mixin with many
+  overridden methods nobody calls costs nothing. A plain def only: an overridden
+  property accessor or static has no such call. }
+function PyMixKeepHidden(defIdx: Integer): Boolean;
+var i: Integer; nm, bn: AnsiString;
+begin
+  Result := False;
+  if PyMixCurBase < 0 then Exit;
+  if (PyPropAccessorPrefixAt(defIdx) <> '') or PyIsStaticMethodAt(defIdx) or
+     PyIsClassMethodAt(defIdx) or PyMethodShadowedAt(defIdx) then Exit;
+  nm := GetTokenStr(defIdx + 1);
+  bn := PyRawName(UClsNOff[PyMixCurBase], UClsNLen[PyMixCurBase]);
+  for i := PyMixHostS to PyMixHostE - 4 do
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkDot) and
+       (Tokens[i + 2].Kind = tkIdent) and (Tokens[i + 3].Kind = tkLParen) and
+       (GetTokenStr(i + 2) = nm) and (GetTokenStr(i) = bn) and
+       ((i = 0) or (Tokens[i - 1].Kind <> tkDot)) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+{ `B.name(self, ...)` where B is flattened into the class being compiled: the
+  hidden method's row in that class, or -1. }
+function PyMixHiddenMeth(baseCi: Integer; const origName: AnsiString): Integer;
+var host, k: Integer;
+begin
+  Result := -1;
+  if CurSelfClass < REC_UCLASS_BASE then Exit;
+  host := CurSelfClass - REC_UCLASS_BASE;
+  for k := 0 to UClsFlatN - 1 do
+    if (UClsFlatOwner[k] = host) and (UClsFlatBase[k] = baseCi) then
+    begin
+      Result := FindUMeth(host, PyMixHiddenName(baseCi, origName));
+      { not overridden: the flattened copy under its own name IS B's }
+      if Result < 0 then Result := FindUMeth(host, origName);
+      Exit;
+    end;
+end;
+
 { Every member name a body span defines at its own indentation — the def keys
   and the class-attribute names. Called on the derived class's own span and on
   each EARLIER base's span to build the losing set before a later base's span
@@ -47088,6 +47208,9 @@ procedure PyMixBuildSkip(ci, ownBS, ownBE, upTo: Integer);
 var k, g, mi: Integer;
 begin
   PyMixSkipN := 0;
+  PyMixCurBase := PyMixCi[upTo];
+  PyMixHostS := ownBS;
+  PyMixHostE := ownBE;
   PyMixCollectKeys(ownBS, ownBE);
   { Everything the REAL parent chain already supplies — but ONLY for a base
     that stands AFTER the parent in the declared list. C3 is left-to-right, so
@@ -50173,7 +50296,7 @@ var i, j, k, depth, methodStart, nparams, procIdx, mmi, inhMmi, slot, curOff, al
     fldRec, mRetRec, pri: Integer; mRet: TTypeKind;
     ownBS, ownBE, mixIx: Integer;  { the span loop — own body, then each flattened base }
     dcCmp: Integer;   { @dataclass(order=True): 0=lt 1=le 2=gt 3=ge }
-    inMixin: Boolean;
+    inMixin, mixHidden: Boolean;
     propGi, propSi: Integer;   { PyClsPropertyCallAt outs, unused here }
     caVal: Integer;   { class-attribute initialiser token, past any annotation }
     caClassW, caInstW: Boolean;   { how this attribute is written module-wide }
@@ -50237,7 +50360,7 @@ begin
     if Tokens[i].Kind = tkIndent then Inc(depth)
     else if Tokens[i].Kind = tkDedent then Dec(depth)
     else if (depth = 0) and inMixin and (Tokens[i].Kind = tkFunction) and
-            PyMixSkipHas(PyDefMemberKeyAt(i)) then
+            PyMixSkipHas(PyDefMemberKeyAt(i)) and not PyMixKeepHidden(i) then
     begin
       { this base loses the name to the derived class or to an earlier base }
       i := PySkipNestedSuite(i);
@@ -50803,6 +50926,8 @@ begin
       if PyPropAccessorPrefixAt(i) <> '' then
         name := PyPropAccessorPrefixAt(i) + origName;
       if PyMethodShadowedAt(i) then name := PyShadowedMethodName(name, i);
+      mixHidden := inMixin and PyMixSkipHas(PyDefMemberKeyAt(i));
+      if mixHidden then name := PyMixHiddenName(PyMixCurBase, origName);
       isCtor := name = 'create';
       nparams := 0;
       { @staticmethod: a HIDDEN receiver at slot 0. Python's static method
@@ -51289,7 +51414,7 @@ begin
           end;
         end;
       end
-      else if PyMethodShadowedAt(i) then
+      else if mixHidden or PyMethodShadowedAt(i) then
         { a dead earlier definition: its table entry carries the mangled name
           so no lookup of the source name can land on it }
         AddUMeth(ci, StoredName(name), Length(name), procIdx)
@@ -51315,7 +51440,7 @@ begin
         { A static method is not dispatched through the VMT, so it takes no
           virtual slot — handing it one would consume a slot the subclass's
           override numbering then disagrees about. }
-        if (not isCtor) and (not UMthIsStatic[mmi]) then
+        if (not isCtor) and (not UMthIsStatic[mmi]) and (not mixHidden) then
         begin
           { An OVERRIDE takes the slot the parent already assigned to that name,
             so a base-typed reference to a subclass instance dispatches to the
@@ -51686,7 +51811,8 @@ begin
     this one with its decorator already consumed.
     bug-nilpy-multiple-inheritance-does-not-parse }
   if PyMixReplay and (CurTok.Kind = tkFunction) and
-     PyMixSkipHas(PyDefMemberKeyAt(TokPos - 1)) then
+     PyMixSkipHas(PyDefMemberKeyAt(TokPos - 1)) and
+     not PyMixKeepHidden(TokPos - 1) then
   begin
     PySkipOverloadStubDef;
     Exit;
@@ -51727,6 +51853,8 @@ begin
   if PyPropAccessorPrefixAt(TokPos - 2) <> '' then
     name := PyPropAccessorPrefixAt(TokPos - 2) + origName;
   if PyMethodShadowedAt(TokPos - 2) then name := PyShadowedMethodName(name, TokPos - 2);
+  if PyMixReplay and PyMixSkipHas(PyDefMemberKeyAt(TokPos - 2)) then
+    name := PyMixHiddenName(PyMixCurBase, origName);
   Next;
   isCtor := name = 'create';
   Expect(tkLParen, '(');
@@ -56886,6 +57014,40 @@ begin
   end;
 end;
 
+{ sys.exit raises SystemExit, and nothing below the main body handles one the
+  program does not catch: wrap the body so that it ends the program with the
+  exception's status. Only a program that can raise it pays for the frame. }
+function PyWrapSystemExit(bodyNode: Integer): Integer;
+var i, u, p, flagSym, handler, ci: Integer; used: Boolean; nm: AnsiString;
+begin
+  Result := bodyNode;
+  used := False;
+  for i := 0 to TokCount - 1 do
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen in [4, 10]) then
+    begin
+      nm := GetTokenStr(i);
+      if (nm = 'exit') or (nm = 'SystemExit') then
+      begin
+        used := True;
+        Break;
+      end;
+    end;
+  if not used then Exit;
+  u := FindUnitOrAlias('pylib');
+  if u < 0 then Exit;
+  p := FindProcInUnit('pysys_exit_uncaught', u);
+  ci := FindUClassInUnit('SystemExit', u);
+  flagSym := FindSym('PySysExitRaises');
+  if (p < 0) or (ci < 0) or (flagSym < 0) then Exit;
+  handler := AllocNode(AN_EXC_HANDLER);
+  ASTIVal[handler] := REC_UCLASS_BASE + ci;
+  ASTSOffset[handler] := -1;
+  ASTLeft[handler] := GenMakeSeq(GenMakeCall6(p, tyUnknown, -1, -1, -1, -1, -1, -1), -1);
+  Result := AllocNode(AN_TRY_EXCEPT);
+  ASTLeft[Result] := PySeqAppend(PySeqAppend(-1, PyMakeFlagSet(flagSym, True)), bodyNode);
+  ASTRight[Result] := handler;
+end;
+
 procedure ParsePyProgram;
 var mainNode, stmt, blockNode, jmpPatch, i, savedUnitIdx, tmark: Integer; needsBuiltin: Boolean;
     pyHasExceptions: Boolean;
@@ -56934,7 +57096,7 @@ begin
     PyDcOrder[i] := False;
   end;
   for i := 0 to MAX_UCLASS * 4 - 1 do PyDcCmpProc[i] := -1;
-  PyMixN := 0; PyMixSkipN := 0; PyMixReplay := False;
+  PyMixN := 0; PyMixSkipN := 0; PyMixReplay := False; PyMixCurBase := -1;
   PyRegisterClassShells;
   { ONE prologue for every frontend (compiler/frontend_prologue.inc), in place
     of the sequence this driver used to spell out: System intrinsics ->
@@ -57276,7 +57438,7 @@ begin
   ASTLeft[blockNode] := mainNode;
   ASTTk[blockNode] := Ord(tyUnknown);
   PyExprMode := False;
-  CompileAST(WrapEspUnhandledReport(blockNode));
+  CompileAST(WrapEspUnhandledReport(PyWrapSystemExit(blockNode)));
   { Unit FINALIZATION, in reverse init order, after the program body — like
     Pascal's driver, and like FPC. `atexit.register(fn)` is a finalization
     handler, so without this an imported module's exit code never ran. }
@@ -58473,6 +58635,7 @@ var
   autoDeref, peRec: Integer;
   ccReg, ccNode: Integer; ccKey: AnsiString; ccTk: TTypeKind;   { qualified TClass.Const }
   keyNode: Integer;   { __getitem__/__setitem__ subscript key }
+  mixMmi: Integer;
   pyInitCall: Boolean;   { NilPy `Base.__init__(self, ...)` — run the ctor BODY on self, never construct }
   setTmpSym, setTmpAssign, setInnerComma: Integer;   { chained subscript-assign value }
   binNode: Integer; augTk2: TTokenKind;   { `v[k] op= x` on a variant base }
@@ -59184,6 +59347,13 @@ begin
             ctor BODY with the caller's self as receiver — exactly what
             `super().__init__` already lowers to. }
           pyInitCall := False;
+          { a FLATTENED base's own implementation, compiled into this class }
+          mixMmi := PyMixHiddenMeth(ci, fieldName);
+          if (mixMmi >= 0) and (CurTok.Kind = tkLParen) then
+          begin
+            mmi := mixMmi;
+            pyInitCall := UMthIsCtor[mmi];
+          end;
           if (mmi < 0) and (fieldName = '__init__') then
           begin
             mmi := FindUMethOverloadAhead(ci, 'create', CountCallArgsAhead);

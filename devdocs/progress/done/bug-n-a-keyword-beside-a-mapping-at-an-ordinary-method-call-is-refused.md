@@ -4,7 +4,7 @@ title: A keyword beside a **mapping at an ordinary method call is refused
 track: N
 type: bug
 prio: 40
-status: backlog
+status: done
 owner: ""
 created: 2026-09-19
 found-by: frankH
@@ -40,3 +40,10 @@ Measured 2026-09-19 at pxx f646378ff plus the constructor fold, compiler
 helpers are shared and take any callee, so this is wiring, not design.
 
 Not on That Space Program's path: it spells this shape only at a constructor.
+
+## Fixed 2026-12-22
+
+PyTakeKwTailWithMapping, one helper, called from the named, fresh and dynamic receiver loops. Still refused by name (loud): the dynamic receiver when TWO classes declare the method (PyMakeDynMethCall's kwspec is a compile-time string). Test: test_nilpy_a_method_call_mixes_keywords_and_a_mapping.
+
+## Log
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

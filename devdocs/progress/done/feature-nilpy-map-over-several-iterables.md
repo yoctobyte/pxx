@@ -4,6 +4,7 @@ prio: 40
 type: feature
 blocked-by: []
 summary: "`map(f, xs, ys)` — CPython's N-iterable map — is a PARSE error (\"Expected: )\"). The map arm reads exactly two arguments, and the whole callback path below it (PyCallKey1, pymap_iter_i, pyiter_map_i) is one-argument by construction."
+status: done
 ---
 
 # `map` over several iterables
@@ -57,3 +58,10 @@ listed here so the sweep's finding is not lost.
 A `.npy` test whose `.expected` is CPython's output for two- and
 three-iterable `map` with a lambda, a def and a bound method, plus the
 short-iterable stop; `make compiler/pascal26` + `tools/gate.sh quick`.
+
+## Closed 2026-12-22: does not reproduce
+
+Two and three iterables with a lambda, a def and a builtin, and the short-iterable stop, agree with CPython on master 962f2275e2.
+
+## Log
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

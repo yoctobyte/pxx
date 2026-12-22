@@ -1,0 +1,33 @@
+class A:
+    def __init__(self, x):
+        self.a = x
+    def show(self):
+        return "A" + str(self.a)
+class B:
+    def __init__(self, y, z=3):
+        self.b = y
+        self.z = z
+    def show(self):
+        return "B" + str(self.b) + str(self.z)
+    def only(self):
+        return "only" + str(self.b)
+class C(A, B):
+    def __init__(self):
+        A.__init__(self, 1)
+        B.__init__(self, 2)
+    def show(self):
+        return A.show(self) + B.show(self) + B.only(self)
+class D(C):
+    def show(self):
+        return "D" + C.show(self)
+class E(A, B):
+    def __init__(self, q):
+        B.__init__(self, q, z=q + 1)
+        A.__init__(self, 0)
+    def both(self):
+        return self.show() + B.show(self)
+c = C()
+print(c.a, c.b, c.z, c.show(), D().show())
+e = E(5)
+print(e.both(), e.a, e.b, e.z)
+print([x.show() for x in [c, D(), e]])

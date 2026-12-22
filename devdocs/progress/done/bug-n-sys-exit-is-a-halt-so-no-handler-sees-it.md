@@ -3,7 +3,7 @@ slug: bug-n-sys-exit-is-a-halt-so-no-handler-sees-it
 track: N
 type: bug
 prio: 35
-status: backlog
+status: done
 owner: ""
 created: 2026-09-19
 found-by: frankH
@@ -53,3 +53,10 @@ exited silently with the string pointer's low byte as the status.
 Test harnesses and argparse callers that catch the exit.
 test/test_nilpy_argparse_tsp_surface runs one process per case for exactly
 this reason. That Space Program only exits, so it does not need this.
+
+## Fixed 2026-12-22
+
+pylib has a real BaseException root; SystemExit, KeyboardInterrupt and GeneratorExit derive from it, so `except Exception` does not see them. pysys_exit raises SystemExit once the main body runs; ParsePyProgram wraps that body in an `except SystemExit` that exits with its code (only when the program's tokens mention exit/SystemExit). Before the main body (an imported module's top level) it still halts. In a thread it ends that thread. Test: test_nilpy_sys_exit_raises_systemexit.
+
+## Log
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

@@ -2,11 +2,8 @@
 # it at four of the six call shapes, each shape reaching a different one of the
 # five sites that share PyStarExpandCallArgs. THREE of the four are fixed here --
 # the three METHOD shapes, which all resolve a keyword to a 1-based parameter
-# slot through PyKwArgIndex. The CONSTRUCTOR shape is deliberately still
-# refused: its loop resolves a keyword to a FIELD index and carries its own
-# nArgs/kwAny bookkeeping that the star expansion does not feed, so wiring it
-# the same way risks a plausible wrong argument rather than a refusal. It has
-# its own ticket. Do not add a `Ctor(*xs, forced=9)` row here expecting a pass.
+# slot through PyKwArgIndex. The CONSTRUCTOR shape has its own test,
+# test_nilpy_a_construction_takes_a_star_and_keywords.
 #
 # A keyword argument is the tractable half of "an argument after *unpacking":
 # it NAMES its slot, so it does not depend on how many slots the star consumed.

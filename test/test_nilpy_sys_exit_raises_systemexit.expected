@@ -1,0 +1,13 @@
+caught 3
+fin
+c2 bye bye
+SystemExit
+(1, 2) SystemExit(1, 2) None
+x Q False True
+KeyboardInterrupt()
+None
+0 0 (0,)
+1 1 (1,)
+2 2 (2,)
+B invalid literal for int() with base 10: 'zz'
+rc=44

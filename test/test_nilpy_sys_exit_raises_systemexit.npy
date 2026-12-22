@@ -1,0 +1,55 @@
+# sys.exit raises SystemExit: an except arm and a finally see it, `except
+# Exception` does not (SystemExit, KeyboardInterrupt and GeneratorExit derive
+# from BaseException), and an uncaught one ends the program with its status.
+# The Makefile row checks the last line's 300 & 255 = 44.
+import sys
+try:
+    sys.exit(3)
+except SystemExit as e:
+    print("caught", e.code)
+def f():
+    try:
+        sys.exit("bye")
+    except Exception:
+        print("wrong")
+    finally:
+        print("fin")
+try:
+    f()
+except SystemExit as e:
+    print("c2", e.code, e)
+try:
+    raise SystemExit(4)
+except BaseException as e:
+    print(type(e).__name__)
+e = SystemExit(1, 2)
+print(e.code, repr(e), SystemExit().code)
+class Q(SystemExit):
+    pass
+try:
+    raise Q("x")
+except SystemExit as q:
+    print(q.code, type(q).__name__, isinstance(q, Exception), isinstance(q, BaseException))
+def g():
+    try:
+        raise KeyboardInterrupt
+    except Exception:
+        print("no")
+try:
+    g()
+except BaseException as b:
+    print(repr(b))
+try:
+    sys.exit()
+except SystemExit as e:
+    print(e.code)
+for i in range(3):
+    try:
+        sys.exit(i)
+    except SystemExit as e:
+        print(e.code, str(e), e.args)
+try:
+    int("zz")
+except BaseException as e:
+    print("B", e)
+sys.exit(300)

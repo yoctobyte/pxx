@@ -5,12 +5,12 @@ _ranked queue head, live locks, and what not to claim. Full grid with_
 _summaries: [`BOARD.md`](./BOARD.md). Per-track queue:_
 _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 
-`working:3 unfinished:50 blocked:8 backlog:6 backlog_new:2 backlog-umbrella:16 backlog-core:111 backlog-nilpy:92 backlog-tools:71 backlog-pascal:8 backlog-decide:48 backlog-libs:22 backlog-cfront:31 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:3 experimental:20 rainy-day:51 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:155 done:5373 rejected:90`
+`working:3 unfinished:50 blocked:9 backlog:5 backlog_new:2 backlog-umbrella:16 backlog-core:111 backlog-nilpy:83 backlog-tools:71 backlog-pascal:8 backlog-decide:48 backlog-libs:22 backlog-cfront:25 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:3 experimental:20 rainy-day:51 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:155 done:5485 rejected:90`
 
 ## Held now (working/ — do not touch these files)
 
 - `feature-port-freebsd-native` [A] — owner: pxx2-bsd
-- `feature-port-libc-family-openbsd-netbsd-minix` [A] — owner: pxx2-bsd
+- `feature-port-libc-family-openbsd-netbsd-minix` [A] — owner: pxx2 (taken over 2026-12-22 from pxx2-bsd, which is not running; no unlanded work found: no branch, stash or worktree of its own)
 - `feature-port-windows-pe` [M] — owner: the kernels session (BSD/Minix/OpenBSD ports)
 
 ## unfinished (50) — parked mid-flight; re-claim, do not duplicate
@@ -66,18 +66,19 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `refactor-a-the-durable-param-row-is-hand-copied-on-three-registration-paths` [A] — blocked-by: bug-a-a-nested-routine-cannot-capture-a-fixed-size-array
 - `refactor-p-five-dispatch-sites-for-one-named-type-cast` [P]
 
-## blocked (8) — has an unmet blocker; do not claim
+## blocked (9) — has an unmet blocker; do not claim
 
 - `bug-b-crtl-esp-close-cannot-dispatch-socket-vs-file` [B+S] — blocked-by: feature-pal-esp-posix-fd-semantics
 - `bug-c-crtl-utoa-digit-loop-is-unbounded` [C] — blocked-by: bug-b-reportlab-mimic-multi-font-heap-corruption
 - `feature-a-every-emit-obj-object-links-its-own-full-copy-of-crtl-so-n-objects-cost-n-runtimes` [A] — blocked-by: decide-a-is-a-pxx-object-a-self-contained-runtime-or-a-translation-unit
 - `feature-n-import-threading-should-imply-threadsafe` [N] — blocked-by: decide-should-a-python-program-that-imports-threading-compile-as-written
+- `feature-nodisx-wpa-supplicant-real-wpa2-join-on-ford` [A] — blocked-by: WPA2-PSK, a, ford, hardware:, join, network, on, powered, to
 - `feature-release-checksums-repro` [A] — blocked-by: decide-release-signing-key-custody
 - `regression-lib-test-crtl-atexit-2` [C]
 - `regression-test-sqlite-threads-aarch64-output-mismatch-untracked-since-08-29` [A]
 - `task-e-decompose-a-lekkerzeilen-roofs-frame-so-two-perf-tickets-stop-guessing-at-their-own-prize` [E]
 
-## Ready — top 30 of 440, ranked
+## Ready — top 30 of 424, ranked
 
 - `[p 95] [A]` perf-a-every-return-releases-every-managed-local-even-the-untouched-ones (unblocks 1)
 - `[p 95] [N]` perf-n-one-computed-getattr-in-any-imported-module-boxes-every-method-in-the-program (unblocks 1)
@@ -110,4 +111,4 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `[p 65] [A]` bug-a-a-hand-built-com-interface-cannot-be-called (unblocks 1)
 - `[p 65] [P]` bug-p-a-class-nested-type-as-a-specialization-argument-resolves-at-unit-scope (unblocks 1)
 
-_410 more ready — `tools/progress.sh ready --track X` for a lane's full queue._
+_394 more ready — `tools/progress.sh ready --track X` for a lane's full queue._

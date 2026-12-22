@@ -2,7 +2,7 @@
 track: N
 prio: 45
 type: feature
-status: backlog
+status: done
 owner: unassigned
 summary: "`class C(A, B)` whose `__init__` calls `A.__init__(self)` and `B.__init__(self)` is refused at the second call, `error: class method not found: __init__`. CPython runs both. A second base is FLATTENED (its body replayed against the derived class), and a member the derived class overrides is skipped by the C3 conflict rule, so B's own `__init__` is never compiled for C and the explicit call has nothing to reach. This is what stops a two-base class from chaining both constructors."
 ---
@@ -44,3 +44,15 @@ hidden method. The method still compiles against C's layout, which is what a
 flattened body already does for its non-conflicting members. Only replay
 skipped members that an explicit `B.name(` actually reaches, so a mixin with
 many overridden methods costs nothing extra (ESP flash/RAM).
+
+## Fixed 2026-12-22
+
+As designed above. When the host's own body spells `B.name(`, PyMixKeepHidden
+keeps B's overridden method, and it is registered and compiled in the host as
+`$mix_B_name` (PyMixHiddenName), an ordinary non-virtual method even for
+`__init__`. PyMixHiddenMeth resolves the explicit call to it, and falls back to
+the flattened copy under its own name when nothing overrode it. Test:
+test_nilpy_a_second_bases_overridden_method_is_called_explicitly.
+
+## Log
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

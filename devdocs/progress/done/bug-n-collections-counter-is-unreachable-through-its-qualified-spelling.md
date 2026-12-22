@@ -3,7 +3,7 @@ slug: bug-n-collections-counter-is-unreachable-through-its-qualified-spelling
 track: N
 prio: 35
 type: bug
-status: backlog
+status: done
 owner: ""
 created: 2026-09-09
 found-by: frankB
@@ -103,3 +103,10 @@ that resolved and has no such member"*.
 `import collections; collections.probe()` reaches it. If it does, prefer that
 route over adding entries to the stdlib-call table, and consider retiring the
 `collections.deque` entry with it.
+
+## Closed 2026-12-22: does not reproduce
+
+collections.Counter() with no argument, a str and a list, and most_common through it, agree with CPython on master 962f2275e2.
+
+## Log
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

@@ -4,7 +4,7 @@ track: N
 prio: 45
 type: feature
 blocked-by: []
-status: backlog
+status: done
 found: 2026-09-12
 found-by: frankuser
 owner: unassigned
@@ -65,3 +65,10 @@ star's run-time length to know which slot the follower lands on, which a
 compile-time expansion does not have — see
 `feature-n-a-method-call-cannot-take-an-argument-after-a-star-unpack`, which
 keeps that half.
+
+## Fixed 2026-12-22
+
+The star is capped at the first keyword's slot and the keywords fill the rest through the `C(**d)` mapping path, which knows a @dataclass's field defaults. A ctor collecting *args takes the method path's packing whole. A ctor with **kwargs and no *args still refuses `C(*xs)` by name. Test: test_nilpy_a_construction_takes_a_star_and_keywords.
+
+## Log
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

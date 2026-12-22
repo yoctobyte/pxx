@@ -12,7 +12,7 @@ track: N
 type: bug
 prio: 35
 owner: unassigned
-status: backlog
+status: done
 ---
 
 ## What was measured
@@ -89,3 +89,10 @@ Nothing measured asks for it. `o = self` is a rare spelling — it appeared here
 only because it was written as a probe to vary the receiver route while holding
 the callee fixed. The crash is loud rather than silent, which is the better
 failure. Raise it if real source turns up.
+
+## Closed 2026-12-22: does not reproduce
+
+The ticket's rows answer as CPython on master 962f2275e2.
+
+## Log
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

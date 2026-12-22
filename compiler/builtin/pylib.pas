@@ -527,7 +527,7 @@ type
     from the shared root at one offset for every descendant of either tree,
     which is what lets a bare `except Exception:` catch an RTL exception and
     still read `.msg` off it. }
-  Exception = class(ExceptionBase)
+  BaseException = class(ExceptionBase)
   public
     { A VARIANT, not an AnsiString. Every exception below this one used to take
       a string message, so the frontend rendered a non-string argument through
@@ -571,14 +571,11 @@ type
     function GetArgs: TPyList;
     property args: TPyList read GetArgs;
   end;
-  { CPython's root of every exception. An ALIAS of Exception, as IOError is of
-    OSError, because here Exception already IS that root: KeyboardInterrupt,
-    SystemExit and GeneratorExit derive from it (bug-n-sys-exit-is-a-halt-so-
-    no-handler-sees-it tracks moving them out). So `except BaseException:` and
-    `isinstance(x, BaseException)` -- micropython-lib logging.py:155 -- answer
-    what CPython answers for every exception this dialect can raise. Absent, it
-    was "unknown exception class BaseException" at compile time. }
-  BaseException     = Exception;
+  { `except Exception:` does not see the three BaseException descendants below
+    (SystemExit, KeyboardInterrupt, GeneratorExit), as in CPython. Everything
+    an exception carries is declared on BaseException, the root of this tree;
+    the comments above that say `Exception` are about that root. }
+  Exception         = class(BaseException) end;
   ValueError        = class(Exception) end;
   { Python raises this for x/0, x//0 and x%0. It had no class at all, so the
     integer paths fell through to the Pascal runtime's error 200 (which no
@@ -630,7 +627,7 @@ type
   end;
   AttributeError    = class(Exception) end;
   EOFError          = class(Exception) end;
-  KeyboardInterrupt = class(Exception) end;
+  KeyboardInterrupt = class(BaseException) end;
   RuntimeError      = class(Exception) end;
   NotImplementedError = class(RuntimeError) end;
   StopIteration     = class(Exception) end;
@@ -665,8 +662,13 @@ type
   BufferError       = class(Exception) end;
   AssertionError    = class(Exception) end;
   SystemError       = class(Exception) end;
-  SystemExit        = class(Exception) end;
-  GeneratorExit     = class(Exception) end;
+  SystemExit        = class(BaseException)
+  public
+    { CPython's rule: no argument is None, one is itself, more are the tuple }
+    function __prop_get_code: Variant;
+    property code: Variant read __prop_get_code;
+  end;
+  GeneratorExit     = class(BaseException) end;
   TimeoutError      = class(OSError) end;
   ConnectionError   = class(OSError) end;
   BrokenPipeError   = class(ConnectionError) end;
@@ -1794,11 +1796,18 @@ function pyos_getcwd: AnsiString;
   1. The last is the common application spelling — `sys.exit("No craft in
   space.")` — and it used to take an Integer, so a string argument exited SILENTLY
   with its pointer's low byte as the status (184, 192, 136 measured).
-  Still Halt, not a raised SystemExit: an `except SystemExit` or a `finally`
-  does not see it. That half is its own change — NilPy's SystemExit derives
-  from Exception, where CPython's derives from BaseException so that
-  `except Exception:` does not swallow an exit — and it has its own ticket.
-  bug-n-sys-exit-is-a-halt-so-no-handler-sees-it }
+  RAISES SystemExit when the program's main body is wrapped in the handler that
+  turns an uncaught one into the exit status (ParsePyProgram, which sets
+  PySysExitRaises and calls pysys_exit_uncaught). Before the main body runs --
+  an imported module's top level -- nothing would catch it, so it still halts. }
+var PySysExitRaises: Boolean;
+procedure pysys_exit_uncaught;
+{ Box a QWord as the Python int it is: VT_INT64 when it fits, the promotable
+  tag above 2^63. The Pascal box tag for one, VT_QWORD, is known to none of this
+  unit's readers, so `y = u.r_u64(); y + 1` raised "expected a number, got
+  <unknown>". Every boxing of a tyUInt64 in a Nil Python program calls this
+  (IRPyBoxQWord, ir.inc). dst is a live variant slot. }
+procedure pyvar_set_qword(dst: Pointer; q: Int64);
 procedure pysys_exit; overload;
 procedure pysys_exit(const code: Variant); overload;
 { sys.setswitchinterval / sys.getswitchinterval — the interpreter's thread switch
@@ -8438,7 +8447,7 @@ begin
   { `is Exception`, not merely "is an object": a LIST is tag 7 too, and
     `raise [1]` must be the TypeError CPython gives, not a raised TPyList that
     an `except Exception:` arm then catches as if it were one. }
-  if (o = nil) or (not (o is Exception)) then
+  if (o = nil) or (not (o is BaseException)) then
     raise TypeError.Create('exceptions must derive from BaseException');
   Result := v;
 end;
@@ -17061,7 +17070,7 @@ begin
     Result := TPyList(argsv).at(1);
 end;
 
-function Exception.GetArgs: TPyList;
+function BaseException.GetArgs: TPyList;
 begin
   if argsv <> nil then
   begin
@@ -17097,7 +17106,7 @@ begin
   if Length(msg) > 0 then Result.append(msg);
 end;
 
-constructor Exception.Create(const m: Variant);
+constructor BaseException.Create(const m: Variant);
 var cargs: TPyList;
 begin
   { An EMPTY tag is the no-argument form — the frontend fills an unsupplied
@@ -17154,7 +17163,7 @@ end;
   actually use — %s, %d and %% — and an unsupported spec is left VERBATIM rather
   than guessed at, so a wrong message is visible as a stray %spec instead of
   silently losing its argument. }
-constructor Exception.CreateFmt(const m: AnsiString; const args: array of const);
+constructor BaseException.CreateFmt(const m: AnsiString; const args: array of const);
 var i, ai: Integer; c: Char; outS: AnsiString;
 begin
   outS := '';
@@ -17757,12 +17766,36 @@ begin
   Result := drv + outp;
 end;
 
-procedure pysys_exit; overload;
+procedure pyvar_set_qword(dst: Pointer; q: Int64);
+var pr: PromoInt;
 begin
-  Halt(0);
+  if q >= 0 then
+  begin
+    PVariant(dst)^ := q;
+    Exit;
+  end;
+  pr := q and $7FFFFFFFFFFFFFFF;
+  pr := pr + 9223372036854775807;
+  pr := pr + 1;
+  PXXPromoToVariant(dst, @pr);
 end;
 
-procedure pysys_exit(const code: Variant); overload;
+function SystemExit.__prop_get_code: Variant;
+var a: TPyList;
+begin
+  Result := pynone;
+  if argsv = nil then Exit;
+  a := TPyList(argsv);
+  if a.count = 1 then Result := a.at(0)
+  else if a.count > 1 then
+  begin
+    PXXObjRetain(Pointer(a));
+    PPyVarRec(@Result)^.VType := 7;
+    PPyVarRec(@Result)^.Payload := Int64(NativeInt(Pointer(a)));
+  end;
+end;
+
+procedure PyExitWithCode(const code: Variant);
 var tag: Int64;
 begin
   tag := pyvartag(code);
@@ -17774,6 +17807,28 @@ begin
     Halt(0);
   end;
   pystderr_write(pystr_of(code) + #10);
+  Halt(1);
+end;
+
+procedure pysys_exit; overload;
+begin
+  if PySysExitRaises then raise SystemExit.Create(pynone);
+  Halt(0);
+end;
+
+procedure pysys_exit(const code: Variant); overload;
+begin
+  if PySysExitRaises then raise SystemExit.Create(code);
+  PyExitWithCode(code);
+end;
+
+{ The main body's `except SystemExit` arm. }
+procedure pysys_exit_uncaught;
+var o: TObject;
+begin
+  o := TObject(__pxxExceptObject);
+  PySysExitRaises := False;
+  if o is SystemExit then PyExitWithCode(SystemExit(o).code);
   Halt(1);
 end;
 
@@ -26719,7 +26774,7 @@ begin
     raised. `args` settles it: repr the ARGUMENT, whoever built the exception,
     and the two cases agree.
     bug-nilpy-exception-args-attribute-missing }
-  if (mi = nil) and wantRepr and (o is Exception) and PyExcArgsRender(o, True, outS) then
+  if (mi = nil) and wantRepr and (o is BaseException) and PyExcArgsRender(o, True, outS) then
   begin
     PyUserObjStr := True;
     Exit;

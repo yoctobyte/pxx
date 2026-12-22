@@ -2457,6 +2457,16 @@ test-nilpy: $(COMPILER)
 	# one process per case: an exit ENDS the program, so each case is its own run
 	./$(COMPILER) test/test_nilpy_sys_exit_status_follows_cpython.npy $(TESTTMP)/test_nilpy_sysexit26
 	while IFS= read -r c; do $(TESTTMP)/test_nilpy_sysexit26 $$c 2>&1; echo "rc=$$?"; done < test/test_nilpy_sys_exit_status_follows_cpython.cases | diff -u test/test_nilpy_sys_exit_status_follows_cpython.expected -
+	./$(COMPILER) test/test_nilpy_sys_exit_raises_systemexit.npy $(TESTTMP)/test_nilpy_sysexitr26
+	{ $(TESTTMP)/test_nilpy_sysexitr26; echo "rc=$$?"; } | diff -u test/test_nilpy_sys_exit_raises_systemexit.expected -
+	./$(COMPILER) test/test_nilpy_a_method_call_mixes_keywords_and_a_mapping.npy $(TESTTMP)/test_nilpy_methkwmap26
+	$(TESTTMP)/test_nilpy_methkwmap26 | diff -u test/test_nilpy_a_method_call_mixes_keywords_and_a_mapping.expected -
+	./$(COMPILER) test/test_nilpy_a_construction_takes_a_star_and_keywords.npy $(TESTTMP)/test_nilpy_ctorstarkw26
+	$(TESTTMP)/test_nilpy_ctorstarkw26 | diff -u test/test_nilpy_a_construction_takes_a_star_and_keywords.expected -
+	./$(COMPILER) test/test_nilpy_a_lambda_with_a_float_literal_calls_a_def.npy $(TESTTMP)/test_nilpy_lamfloat26
+	$(TESTTMP)/test_nilpy_lamfloat26 | diff -u test/test_nilpy_a_lambda_with_a_float_literal_calls_a_def.expected -
+	./$(COMPILER) test/test_nilpy_a_second_bases_overridden_method_is_called_explicitly.npy $(TESTTMP)/test_nilpy_base2call26
+	$(TESTTMP)/test_nilpy_base2call26 | diff -u test/test_nilpy_a_second_bases_overridden_method_is_called_explicitly.expected -
 	./$(COMPILER) test/test_nilpy_name_of_a_builtin_type_held_as_a_value.npy $(TESTTMP)/test_nilpy_btypename26
 	$(TESTTMP)/test_nilpy_btypename26 | diff -u test/test_nilpy_name_of_a_builtin_type_held_as_a_value.expected -
 	# argparse: one process per case, since an argparse error or --help EXITS

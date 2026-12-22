@@ -2,8 +2,7 @@
 # (tsp/__main__.py, tsp/view/__main__.py), diffed against CPython 3.14.4.
 #
 # ONE CASE PER PROCESS: `prog tsp <args...>` or `prog view <args...>`. An
-# argparse error or --help EXITS, and under NilPy sys.exit is a Halt that no
-# `except SystemExit` sees (bug-n-sys-exit-is-a-halt-so-no-handler-sees-it), so
+# argparse error or --help EXITS, so
 # the Makefile row runs the binary once per line of the .cases file and prints
 # the exit status after each. .expected is python3 running this same file.
 # `view --size wide` names the `type=` function in its message, which needs a

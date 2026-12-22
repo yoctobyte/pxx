@@ -4,6 +4,7 @@ prio: 25
 type: bug
 blocked-by: []
 summary: "`bytes.fromhex(\"6162\")` and `float.fromhex(\"0x1p3\")` are `undefined variable (bytes)` / `(float)` — the TYPE used as a namespace resolves only for the handful of names the stdlib table lists (int.from_bytes, dict.fromkeys, str.maketrans)."
+status: done
 ---
 
 # The classmethod constructors on builtin types are absent
@@ -40,3 +41,10 @@ the wrong trade.
 A `.npy` diffed against CPython: even and odd lengths, embedded spaces (CPython
 allows them between byte pairs), an invalid digit raising ValueError, and a
 user `def fromhex` still shadowing nothing it should not.
+
+## Closed 2026-12-22: does not reproduce
+
+bytes.fromhex and float.fromhex agree with CPython on master 962f2275e2, the ValueError texts for an odd length and a bad digit included.
+
+## Log
+- 2026-12-22 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

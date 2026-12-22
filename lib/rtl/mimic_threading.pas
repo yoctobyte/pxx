@@ -329,24 +329,29 @@ begin
     failure landed on the CHILD thread, several frames from the declaration
     that caused it. A tuple, a list and a string are all tag 7. }
   if pyvar_is_objtag(t.FArgs) then n := pylen_v(t.FArgs);
-  if n = 0 then
-    ignored := pybound_callv0(t.FTarget)
-  else if n = 1 then
-    ignored := pybound_callv1(t.FTarget, pyvar_getitem(t.FArgs, 0))
-  else if n = 2 then
-    ignored := pybound_callv2(t.FTarget,
-                              pyvar_getitem(t.FArgs, 0),
-                              pyvar_getitem(t.FArgs, 1))
-  else if n = 3 then
-    ignored := pybound_callv3(t.FTarget,
-                              pyvar_getitem(t.FArgs, 0),
-                              pyvar_getitem(t.FArgs, 1),
-                              pyvar_getitem(t.FArgs, 2))
-  else
-    { Four or more is a refusal and not a truncation. pybound_callv tops out at
-      three, and calling with the wrong arity would either crash or silently
-      drop arguments -- both worse than a message naming the limit. }
-    WriteLn(StdErr, 'threading: Thread(args=...) supports at most 3 arguments');
+  try
+    if n = 0 then
+      ignored := pybound_callv0(t.FTarget)
+    else if n = 1 then
+      ignored := pybound_callv1(t.FTarget, pyvar_getitem(t.FArgs, 0))
+    else if n = 2 then
+      ignored := pybound_callv2(t.FTarget,
+                                pyvar_getitem(t.FArgs, 0),
+                                pyvar_getitem(t.FArgs, 1))
+    else if n = 3 then
+      ignored := pybound_callv3(t.FTarget,
+                                pyvar_getitem(t.FArgs, 0),
+                                pyvar_getitem(t.FArgs, 1),
+                                pyvar_getitem(t.FArgs, 2))
+    else
+      { Four or more is a refusal and not a truncation. pybound_callv tops out at
+        three, and calling with the wrong arity would either crash or silently
+        drop arguments -- both worse than a message naming the limit. }
+      WriteLn(StdErr, 'threading: Thread(args=...) supports at most 3 arguments');
+  except
+    { sys.exit ends the thread it runs in, silently, as in CPython }
+    on SystemExit do ignored := pynone;
+  end;
   ThreadBodyDone(t);
   PyThreadLiveDec;
   { THE RETAIN TAKEN IN Thread.start, GIVEN BACK. This must be the LAST use of

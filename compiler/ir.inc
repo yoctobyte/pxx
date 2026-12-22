@@ -2033,6 +2033,39 @@ begin
   IRRtCall2 := IRAppendCall(cpi, arg0, -1, Ord(tyUnknown));
 end;
 
+{ A QWord boxed in a Nil Python program goes through pylib's pyvar_set_qword,
+  which gives it a tag pylib reads. dstAddr is an initialised variant slot; the
+  call is a statement. False: not that case, the caller boxes as it always did. }
+function IRPyBoxQWord(dstAddr, node: Integer; var res: Integer): Boolean;
+var cpi, g0, g1, v: Integer;
+begin
+  Result := False;
+  if (not isNilPy) or (IntToTypeKind(ASTTk[node]) <> tyUInt64) then Exit;
+  cpi := FindProc('pyvar_set_qword');
+  if cpi < 0 then Exit;
+  v := IRLowerAST(node);
+  g0 := IRAppend(IR_ARG, dstAddr, -1, -1, 0, Ord(tyPointer));
+  g1 := IRAppend(IR_ARG, v, -1, -1, 0, Ord(tyInt64));
+  IRB[g0] := g1;
+  res := IRAppendCall(cpi, g0, -1, Ord(tyUnknown));
+  IRMarkStatementNode(res);
+  Result := True;
+end;
+
+{ The same as a binop operand: a fresh temp, answered by address. }
+function IRPyBoxedQWordAddr(node: Integer; var res: Integer): Boolean;
+var vSym, c: Integer;
+begin
+  Result := False;
+  if (not isNilPy) or (IntToTypeKind(ASTTk[node]) <> tyUInt64) or
+     (FindProc('pyvar_set_qword') < 0) then Exit;
+  vSym := AllocVar('', tyVariant);
+  SymIsHiddenArgTemp[vSym] := True;
+  Result := IRPyBoxQWord(IRAppend(IR_LEA, vSym, -1, -1, 0, Ord(tyPointer)), node, c);
+  res := IRAppend(IR_LEA, vSym, -1, -1, 0, Ord(tyPointer));
+  IRTk[res] := Ord(tyVariant);
+end;
+
 { Three- and four-argument variants of IRPromoCall. Same linked IR_ARG chain
   (IRB = next argument) — see IRPromoCall for why that link is load-bearing. }
 function IRPromoCall3(const fname: AnsiString; a0, a1, a2: Integer; retTk: TTypeKind): Integer;
@@ -16834,7 +16867,7 @@ begin
             so the trade is worth it; inside the band it is not.
             bug-a-a-wide-unsigned-literal-boxed-into-a-variant-stores-the-wrapped-value }
           left := IRPromoBoxedVariantAddr(ASTLeft[node])
-        else
+        else if not IRPyBoxedQWordAddr(ASTLeft[node], left) then
         begin
           { box temp is a routine local (per-call/thread slot), not a shared
             global — consumed within this comparison, never outlives the frame
@@ -16848,7 +16881,7 @@ begin
         else if IsWideIntLit(ASTRight[node]) or IsWideNegLit(ASTRight[node]) or
                 TypeIsPromoInt(IntToTypeKind(ASTTk[ASTRight[node]])) then
           right := IRPromoBoxedVariantAddr(ASTRight[node])
-        else
+        else if not IRPyBoxedQWordAddr(ASTRight[node], right) then
         begin
           { box temp is a routine local (per-call/thread slot), not a shared
             global (bug-variant-boxing-temp-global-shared). }
@@ -18827,7 +18860,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
                               IRIntfInstanceWord(ASTRight[node]));
           IRMarkStatementNode(Result);
         end
-        else
+        else if not IRPyBoxQWord(leftAddr, ASTRight[node], Result) then
         begin
           value := IRLowerAST(ASTRight[node]);
           { IRC is the SOURCE KIND the variant store boxes by, and it must

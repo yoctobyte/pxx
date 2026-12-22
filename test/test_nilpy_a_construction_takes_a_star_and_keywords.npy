@@ -1,0 +1,22 @@
+# `C(*xs, k=v)`: a hand-written ctor, a @dataclass (whose field defaults live in
+# their own table), and ctors collecting *args / **kwargs.
+from dataclasses import dataclass
+class K:
+    def __init__(self, a, b, forced=0, z=5):
+        self.t = (a, b, forced, z)
+class W:
+    def __init__(self, a, *r, k=1, **kw):
+        self.t = (a, r, k, sorted(kw.items()))
+class R:
+    def __init__(self, *r):
+        self.t = tuple(r)
+@dataclass
+class D:
+    x: int
+    y: int = 2
+    z: int = 3
+xs = [1, 2]
+print(K(*xs, forced=9).t, K(*xs).t, K(1, *[2]).t, K(*xs, z=1).t, K(1, *[2], z=8).t)
+print(W(*xs, q=9).t, W(*xs).t, W(0, *xs, k=4).t, W(*xs, **{"p": 1}).t)
+print(R(*xs).t, R(*[]).t, R(0, *xs, 5).t)
+print(D(*[1], z=7), D(*xs))
