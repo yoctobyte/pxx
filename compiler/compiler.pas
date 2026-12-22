@@ -3045,11 +3045,19 @@ begin
       CGccHostedZero := True;
       Inc(i);
     end
-    else if Copy(option, 1, 5) = '-std=' then
+    else if (Copy(option, 1, 5) = '-std=') or (option = '-ansi') then
     begin
       CStdC23 := False;          { the last -std= wins, as in gcc }
+      CStdC89 := False;
       CGccStrictAnsi := False;
-      if (option = '-std=c99') or (option = '-std=c9x') or (option = '-std=iso9899:1999') then
+      if (option = '-std=c89') or (option = '-std=c90') or (option = '-ansi') or
+         (option = '-std=iso9899:1990') then
+        begin CGccStdVersion := ''; CGccStrictAnsi := True; CStdC89 := True; end
+      else if option = '-std=iso9899:199409' then
+        begin CGccStdVersion := '199409L'; CGccStrictAnsi := True; CStdC89 := True; end
+      else if (option = '-std=gnu89') or (option = '-std=gnu90') then
+        begin CGccStdVersion := ''; CStdC89 := True; end
+      else if (option = '-std=c99') or (option = '-std=c9x') or (option = '-std=iso9899:1999') then
         begin CGccStdVersion := '199901L'; CGccStrictAnsi := True; end
       else if (option = '-std=gnu99') or (option = '-std=gnu9x') then
         CGccStdVersion := '199901L'
@@ -3074,10 +3082,8 @@ begin
         begin CGccStdVersion := '202311L'; CStdC23 := True; end
       else
       begin
-        { C89/C90 has no __STDC_VERSION__ and forbids what pxx's headers use.
-          Refused rather than compiled as something the flag did not ask for. }
         writeln(StdErr, 'unsupported option: ', option,
-                ' (pxx C is C99 to C23: -std=c99/c11/c17/c23 and their gnu forms are accepted)');
+                ' (pxx C is C89 to C23: -std=c89/c99/c11/c17/c23 and their gnu forms are accepted)');
         Halt(1);
       end;
       Inc(i);

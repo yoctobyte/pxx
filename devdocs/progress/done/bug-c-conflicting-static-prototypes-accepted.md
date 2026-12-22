@@ -39,4 +39,4 @@ in every mode, as gcc has it. 8 declaration pairs in 5 modes give gcc's
 verdict. Row: test/c_an_empty_parameter_list_follows_the_std_mode.c
 (c_emptyl26, which also expects the refusal). Still `static` only. After
 `f ()`, two later prototypes that disagree with each other are not caught.
--std=c89/gnu89 are still refused: feature-c-std-c89-and-gnu89.
+-std=c89/gnu89 behave as c99 here: feature-c-std-c89-and-gnu89.

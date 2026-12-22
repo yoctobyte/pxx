@@ -3408,6 +3408,13 @@ begin
   pos := q + Length(term);
 end;
 
+function CPathIsUserC(const path: AnsiString): Boolean;
+{ One of the user's C files, as opposed to crtl or an installed header }
+begin
+  Result := (CPFindSub(path, 'lib/crtl/') = 0) and (CPFindSub(path, '<crtl-') = 0) and
+            (Copy(path, 1, 13) <> '/usr/include/') and (Copy(path, 1, 9) <> '/usr/lib/');
+end;
+
 procedure CPReadLine(const src: AnsiString; var pos: Integer;
   var inComment: Boolean; var line: AnsiString);
 var inString, inChar, done: Boolean; c: Char; wln, wk: Integer;
@@ -3487,6 +3494,15 @@ begin
       Inc(pos); Inc(pos);
       Inc(CPCurLine);     { -g: ditto — see the in-comment splice above }
       CPNoteSplice(Length(line));
+    end
+    else if (not inString) and (not inChar) and (c = '/') and
+            (pos < Length(src)) and (src[pos + 1] = '/') and
+            CStdC89 and CGccStrictAnsi and CPathIsUserC(CPCurPath) then
+    begin
+      { strict C90 has no // comment: one `/`, and the next may open a block
+        comment. The space keeps the lexer from joining two. }
+      AppendChar(line, '/'); AppendChar(line, ' ');
+      Inc(pos);
     end
     else if (not inString) and (not inChar) and (c = '/') and
             (pos < Length(src)) and (src[pos + 1] = '/') then
@@ -5476,9 +5492,10 @@ begin
     (crtl ships C99 stdint/inttypes). feature-c-accept-rainydays-gcc-kernel-cflags }
   if CGccStdVersion <> '' then
     CPAddLiteral('__STDC_VERSION__', CGccStdVersion)
-  else
+  else if not CStdC89 then   { C90 has no __STDC_VERSION__ }
     CPAddLiteral('__STDC_VERSION__', '199901L');
   if CGccStrictAnsi then CPAddLiteral('__STRICT_ANSI__', '1');
+  if CStdC89 then CPAddLiteral('__GNUC_GNU_INLINE__', '1');
   { gcc: 0 under -ffreestanding. Only the gcc SPELLING sets it; pxx's own
     --freestanding keeps the 1 it always reported, so no existing build
     changes underneath. }

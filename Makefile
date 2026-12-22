@@ -20184,12 +20184,12 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== c_fsfd: gcc absent, NOT verified ==="; \
 	fi
-	# C23 refusals: an attribute that changes code is named, not dropped; nullptr is not read as anything; c89 is still refused; gnu17 keeps true an int
+	# C23 refusals: an attribute that changes code is named, not dropped; nullptr is not read as anything; an unknown standard is refused; gnu17 keeps true an int
 	@printf 'struct [[gnu::packed]] s { char c; int i; };\nint main(void){return 0;}\n' > $(TESTTMP)/c_c23ref26a.c
 	@printf 'int main(void){ void *p = nullptr; return p != 0; }\n' > $(TESTTMP)/c_c23ref26b.c
 	@printf '#include <stdbool.h>\n#include <stdio.h>\nint main(void){ printf("%%d\\n", (int)sizeof(true)); return 0; }\n' > $(TESTTMP)/c_c23ref26c.c
 	./$(COMPILER) -std=gnu17 $(TESTTMP)/c_c23ref26c.c $(TESTTMP)/c_c23ref26c
-	tools/expect_same.sh c_c23ref26 "$$(./$(COMPILER) -std=c23 $(TESTTMP)/c_c23ref26a.c $(TESTTMP)/c_c23ref26 2>&1 | grep -c 'gnu::packed]] is not implemented'; ./$(COMPILER) -std=c23 $(TESTTMP)/c_c23ref26b.c $(TESTTMP)/c_c23ref26 2>&1 | grep -c 'undeclared identifier .nullptr. used'; ./$(COMPILER) -std=c89 $(TESTTMP)/c_c23ref26b.c $(TESTTMP)/c_c23ref26 2>&1 | grep -c 'unsupported option: -std=c89'; timeout 20 $(TESTTMP)/c_c23ref26c)" "$$(printf '1\n1\n1\n4')"
+	tools/expect_same.sh c_c23ref26 "$$(./$(COMPILER) -std=c23 $(TESTTMP)/c_c23ref26a.c $(TESTTMP)/c_c23ref26 2>&1 | grep -c 'gnu::packed]] is not implemented'; ./$(COMPILER) -std=c23 $(TESTTMP)/c_c23ref26b.c $(TESTTMP)/c_c23ref26 2>&1 | grep -c 'undeclared identifier .nullptr. used'; ./$(COMPILER) -std=c07 $(TESTTMP)/c_c23ref26b.c $(TESTTMP)/c_c23ref26 2>&1 | grep -c 'unsupported option: -std=c07'; timeout 20 $(TESTTMP)/c_c23ref26c)" "$$(printf '1\n1\n1\n4')"
 	# --no-host-include refuses a header only the host has, and says so without listing <host system dirs>
 	@printf '#include <gnu/libc-version.h>\nint main(void){return 0;}\n' > $(TESTTMP)/c_nohostref26.c
 	tools/expect_same.sh c_nohostref26 "$$(./$(COMPILER) --no-host-include $(TESTTMP)/c_nohostref26.c $(TESTTMP)/c_nohostref26 2>&1 | grep -c 'include file not found' ; PXX_NO_HOST_INCLUDE=1 ./$(COMPILER) $(TESTTMP)/c_nohostref26.c $(TESTTMP)/c_nohostref26 2>&1 | grep -c 'host system dirs')" "$$(printf '1\n0')"
@@ -24002,6 +24002,20 @@ test-core: $(COMPILER)
 	for m in c23 gnu23; do if ./$(COMPILER) -std=$$m test/c_an_empty_parameter_list_follows_the_std_mode.c $(TESTTMP)/c_emptyl26 > $(TESTTMP)/c_emptyl26.err 2>&1; \
 	  then echo "=== c_emptyl26: f () then f (int) accepted with -std=$$m ==="; exit 1; fi; \
 	  grep -q "conflicting types" $(TESTTMP)/c_emptyl26.err || { echo "=== c_emptyl26: wrong error ==="; exit 1; }; done; echo "c_emptyl26 OK"
+	# C90: IMPLICIT INT, ITS WORDS AND COMMENTS, GNU89 INLINE. feature-c-std-c89-and-gnu89
+	./$(COMPILER) -std=gnu89 test/c_c89_implicit_int.c $(TESTTMP)/c_c89int26
+	gcc -w -std=gnu89 -o $(TESTTMP)/c_c89int_gcc test/c_c89_implicit_int.c
+	tools/expect_same.sh c_c89int26 "$$($(TESTTMP)/c_c89int26)" "$$($(TESTTMP)/c_c89int_gcc)"
+	./$(COMPILER) -std=c89 test/c_c89_implicit_int.c $(TESTTMP)/c_c89ints26
+	gcc -w -std=c89 -o $(TESTTMP)/c_c89ints_gcc test/c_c89_implicit_int.c
+	tools/expect_same.sh c_c89ints26 "$$($(TESTTMP)/c_c89ints26)" "$$($(TESTTMP)/c_c89ints_gcc)"
+	./$(COMPILER) -std=c89 test/c_c89_words_and_comments.c $(TESTTMP)/c_c89words26
+	gcc -w -std=c89 -o $(TESTTMP)/c_c89words_gcc test/c_c89_words_and_comments.c
+	tools/expect_same.sh c_c89words26 "$$($(TESTTMP)/c_c89words26)" "$$($(TESTTMP)/c_c89words_gcc)"
+	./$(COMPILER) -std=gnu89 --emit-obj test/c_gnu89_inline_linkage.c $(TESTTMP)/c_c89inl26.o > /dev/null
+	tools/expect_same.sh c_c89inl26/gnu89 "$$(nm $(TESTTMP)/c_c89inl26.o | grep -E ' T (plain|ext|sta|use)$$' | cut -d' ' -f2- | sort | xargs)" "T plain T use"
+	./$(COMPILER) -std=gnu99 --emit-obj test/c_gnu89_inline_linkage.c $(TESTTMP)/c_c89inl26.o > /dev/null
+	tools/expect_same.sh c_c89inl26/gnu99 "$$(nm $(TESTTMP)/c_c89inl26.o | grep -E ' T (plain|ext|sta|use)$$' | cut -d' ' -f2- | sort | xargs)" "T ext T use"
 	# A THREAD-LOCAL WITH LIBC LINKED IS LIBC TLS.
 	# bug-a-a-c-thread-local-is-shared-by-threads-libc-makes
 	./$(COMPILER) --system-libs test/c_a_thread_local_is_per_thread_with_system_libs.c $(TESTTMP)/c_tlssys26

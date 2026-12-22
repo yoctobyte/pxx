@@ -8074,6 +8074,8 @@ var
   CGccOutFile        : AnsiString;  { -o <file>; '' = positional output }
   CGccStdVersion     : AnsiString;  { -std=: __STDC_VERSION__ value, '' = pxx default }
   CGccStrictAnsi     : Boolean;     { -std=c..  (not gnu..): __STRICT_ANSI__ }
+  CStdC89            : Boolean;     { -std=c89/c90/gnu89/gnu90 (and iso9899:199409): implicit int, gnu89 inline linkage, `restrict` a plain name; with CGccStrictAnsi also `inline`, `asm`, `typeof` plain names and no // comments. The user's own files only: crtl's use C99 throughout. feature-c-std-c89-and-gnu89 }
+  CLexUserFile       : Boolean;     { the C lexer is in one of the user's files, not in crtl or a system header }
   CStdC23            : Boolean;     { -std=c23/gnu23 (c2x, gnu2x, iso9899:2024): bool/true/false/alignas/alignof keywords, [[attributes]]; feature-c-std-c23 }
   CGccHostedZero     : Boolean;     { -ffreestanding: __STDC_HOSTED__ 0 }
   CGccNoRedZone      : Boolean;     { -mno-red-zone }

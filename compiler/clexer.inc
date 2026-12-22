@@ -2,6 +2,7 @@
 { ===== C Lexer ===== }
 
 procedure CLexLineMarker; forward;   { defined below in this file, used above its definition (regression-fpc-seed-drift-b1976-stale) }
+function CPathIsUserC(const path: AnsiString): Boolean; forward;   { cpreproc.inc }
 
 function CKeyword(const s: AnsiString): TTokenKind;
 begin
@@ -620,6 +621,11 @@ begin
         Inc(p);
       end;
       nameLen := Length(s);
+      { words C90 leaves to the program: renamed, so no later test on the
+        spelling takes them for the keyword }
+      if CStdC89 and CLexUserFile and
+         ((s = 'restrict') or (CGccStrictAnsi and ((s = 'inline') or (s = 'typeof') or (s = 'asm')))) then
+        Break;
       
       idDone := False;
       if (s = '__attribute__') or (s = '__attribute') then
@@ -1195,6 +1201,7 @@ begin
   if SrcPos <= Length(Source) then Inc(SrcPos);
   if not ok then Exit;
   SrcLine := n;
+  CLexUserFile := CPathIsUserC(path);
   { The enclosing C MODULE, tracked whether or not -g is on: the innermost `.c`
     the include stack is inside. A `.h` leaves it alone, so a file-scope static
     defined in a header is attributed to the module that included it — which is
@@ -1436,6 +1443,10 @@ begin
       __signed__` must stay false: renamed here, after preprocessing.
       bug-c-the-signed-keyword-spelling-dunder-signed-is-not-recognised }
     if (s = '__signed__') or (s = '__signed') then s := 'signed';
+    { the words CSkipSpace left alone for C90 }
+    if CStdC89 and CLexUserFile and
+       ((s = 'restrict') or (CGccStrictAnsi and ((s = 'inline') or (s = 'typeof') or (s = 'asm')))) then
+      s := '__c89_' + s;
     { C23 keywords that were C11 spellings with an underscore: the same
       meaning, renamed here after preprocessing so `#ifdef bool` stays false
       as it is in C23 (alignas is read in CSkipSpace, as _Alignas is;
@@ -1762,6 +1773,7 @@ begin
   CAttrSection := '';
   TokCount := 0; TokCharLen := 0;
   CLexVolatilePending := False;
+  CLexUserFile := True;
   repeat
     CLexOne;
     k := CurTok.Kind;

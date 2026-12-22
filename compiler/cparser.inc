@@ -21771,6 +21771,170 @@ begin
   Result := best >= 0;
 end;
 
+{ C90's IMPLICIT INT, for -std=c89 and gnu89 only:
+
+    static k ();   f (x) BODY   main () BODY   register r = 4;   const c = 1;
+
+  gets its `int` in the token stream, before the K&R rewrite and pass 1. Two
+  shapes. A run of storage classes and qualifiers that starts a declaration
+  (or a parameter), then `*`s and a name that is no type, then one of
+  `( = ; , [ )`. And at file scope a bare name, then `= ; , [` or a whole
+  parameter list not followed by another `(` (that is `T (*f)(int)`). A name
+  any typedef in the token stream declares is a type wherever it stands.
+  A closing brace starts a declaration only when it ends a function body or
+  a block: after a struct's, the names are its declarators.
+  feature-c-std-c89-and-gnu89 }
+function CRewriteImplicitInt(fromIdx, toIdx: Integer): Integer;
+var i, j, q, r, depth, pd, nspec, nTd, nBr, bd: Integer;
+    tds: array of AnsiString;
+    isBody: array of Boolean;
+    lastBody, bare, hit: Boolean;
+    w: AnsiString;
+    one: array[0..0] of TRawToken;
+
+  function IsSpec(k: Integer): Boolean;
+  var s: AnsiString;
+  begin
+    Result := Tokens[k].Kind = tkConst;
+    if Result or (Tokens[k].Kind <> tkIdent) then Exit;
+    s := CTyFnStr(k);
+    Result := (s = 'register') or (s = 'auto') or (s = 'static') or (s = 'extern');
+  end;
+
+  procedure PutInt(at: Integer);
+  var c: Integer;
+  begin
+    one[0] := Tokens[at];
+    one[0].Kind := tkInteger_T; one[0].IVal := 0;
+    w := 'int';
+    one[0].SOffset := TokCharLen; one[0].SLen := 3;
+    for c := 1 to 3 do begin TokChars[TokCharLen] := w[c]; Inc(TokCharLen); end;
+    InsertTokens(at, one, 1);
+    Inc(Result); Inc(toIdx);
+  end;
+
+  function IsPlainName(k: Integer): Boolean;
+  var s: AnsiString; m: Integer;
+  begin
+    Result := False;
+    if Tokens[k].Kind <> tkIdent then Exit;
+    s := CTyFnStr(k);
+    if CIsTopLevelSkipIdent(s) or CIsTypeofWord(s) or CIsInt128Word(s) or CIsComplexWord(s) or
+       (s = 'typedef') or (s = 'union') or (s = 'enum') or (s = 'static_assert') or
+       (Copy(s, 1, 6) = '__pxx_') or (FindCTypedef(s) >= 0) then Exit;
+    for m := 0 to nTd - 1 do if tds[m] = s then Exit;
+    Result := True;
+  end;
+
+begin
+  Result := 0;
+  nTd := 0;
+  i := fromIdx;
+  while i <= toIdx do
+  begin
+    if (Tokens[i].Kind = tkIdent) and (CTyFnStr(i) = 'typedef') then
+    begin
+      bd := 0;
+      while (i <= toIdx) and not ((Tokens[i].Kind = tkSemicolon) and (bd = 0)) do
+      begin
+        if Tokens[i].Kind = tkBegin then Inc(bd)
+        else if Tokens[i].Kind = tkEnd then Dec(bd)
+        else if (bd = 0) and (Tokens[i].Kind = tkIdent) then
+        begin
+          if nTd >= Length(tds) then SetLength(tds, nTd * 2 + 64);
+          tds[nTd] := CTyFnStr(i); Inc(nTd);
+        end;
+        Inc(i);
+      end;
+    end;
+    Inc(i);
+  end;
+  depth := 0; pd := 0; nBr := 0; lastBody := True;
+  i := fromIdx;
+  while i <= toIdx do
+  begin
+    hit := False;
+    bare := (i = fromIdx) or (Tokens[i - 1].Kind = tkSemicolon) or (Tokens[i - 1].Kind = tkBegin) or
+            ((Tokens[i - 1].Kind = tkEnd) and lastBody);
+    if bare or (Tokens[i - 1].Kind = tkLParen) or (Tokens[i - 1].Kind = tkComma) then
+    begin
+      j := i; nspec := 0;
+      while (j < toIdx) and IsSpec(j) do begin Inc(j); Inc(nspec); end;
+      q := j;
+      if nspec > 0 then
+        while (q < toIdx) and (Tokens[q].Kind = tkStar) do Inc(q);
+      if (q < toIdx) and ((nspec > 0) or (bare and (depth = 0) and (pd = 0))) and IsPlainName(q) then
+      begin
+        case Tokens[q + 1].Kind of
+          tkAssign, tkSemicolon, tkComma, tkLBrack: hit := True;
+          tkRParen: hit := nspec > 0;
+          tkLParen:
+            begin
+              r := CTyFnSkipParens(q + 1, toIdx);
+              hit := (r > 0) and ((r > toIdx) or (Tokens[r].Kind <> tkLParen));
+            end;
+        end;
+      end;
+      if hit then
+      begin
+        PutInt(j);
+        i := j + 1;                      { on the `*` or the name }
+      end;
+    end;
+    if (depth = 0) and (pd = 0) and (i + 3 < toIdx) and (Tokens[i].Kind = tkIdent) and
+       (Tokens[i + 1].Kind = tkLParen) then
+    begin
+      { f (a, b) BODY: names only, and no declarations (with some, the K&R
+        rewrite gives the rest their int) }
+      q := i + 2;
+      while (q + 1 < toIdx) and IsPlainName(q) and (Tokens[q + 1].Kind = tkComma) do q := q + 2;
+      if (q + 2 <= toIdx) and IsPlainName(q) and (Tokens[q + 1].Kind = tkRParen) and
+         (Tokens[q + 2].Kind = tkBegin) then
+        while q > i + 1 do
+        begin
+          PutInt(q);
+          q := q - 2;
+        end;
+    end;
+    case Tokens[i].Kind of
+      tkLParen: Inc(pd);
+      tkRParen: if pd > 0 then Dec(pd);
+      tkBegin:
+        begin
+          if nBr >= Length(isBody) then SetLength(isBody, nBr * 2 + 32);
+          { struct, struct TAG, `=`, `(T)` before a literal: not a block }
+          isBody[nBr] := True;
+          if i > fromIdx then
+          begin
+            if Tokens[i - 1].Kind in [tkRecord, tkAssign, tkComma, tkLParen] then isBody[nBr] := False
+            else if Tokens[i - 1].Kind = tkBegin then isBody[nBr] := isBody[nBr - 1]
+            else if Tokens[i - 1].Kind = tkIdent then
+            begin
+              w := CTyFnStr(i - 1);
+              if (w = 'union') or (w = 'enum') then isBody[nBr] := False
+              else if i - 1 > fromIdx then
+              begin
+                if Tokens[i - 2].Kind = tkRecord then isBody[nBr] := False
+                else if Tokens[i - 2].Kind = tkIdent then
+                begin
+                  w := CTyFnStr(i - 2);
+                  if (w = 'union') or (w = 'enum') then isBody[nBr] := False;
+                end;
+              end;
+            end;
+          end;
+          Inc(nBr); Inc(depth);
+        end;
+      tkEnd:
+        if nBr > 0 then
+        begin
+          Dec(nBr); Dec(depth); lastBody := isBody[nBr];
+        end;
+    end;
+    Inc(i);
+  end;
+end;
+
 function CRewriteTypeofOfFunction(fromIdx, toIdx: Integer): Integer;
 var i, n, j, retStart, nameTok, lpar, rpar, endTok, delta: Integer;
     f, tname: AnsiString;
@@ -23807,7 +23971,9 @@ begin
   CHasWideBitfield := False;
 
   { K&R definitions become prototype definitions first (feature-c-k-and-r-function-definitions) }
-  knrDelta := CRewriteKnRDefs(firstIdx, userTokEnd);
+  knrDelta := 0;
+  if CStdC89 then knrDelta := CRewriteImplicitInt(firstIdx, userTokEnd);
+  knrDelta := knrDelta + CRewriteKnRDefs(firstIdx, userTokEnd + knrDelta);
   knrDelta := knrDelta + CRewriteBracedCharStrInit(firstIdx, userTokEnd + knrDelta);
   knrDelta := knrDelta + CRewriteTypeofOfFunction(firstIdx, userTokEnd + knrDelta);
   if knrDelta <> 0 then
@@ -24971,7 +25137,8 @@ begin
     bug-a-static-c-functions-are-emitted-as-global-symbols }
   procSawStatic := CDeclSawStatic(TokPos - 1);
   procSawInline := CDeclTokFlag(TokPos - 1, $400);
-  procGnuInline := CDeclTokFlag(TokPos - 1, $800);
+  { gnu89 inline is gnu_inline for every function of the user's }
+  procGnuInline := CDeclTokFlag(TokPos - 1, $800) or (CStdC89 and not CDeclIsFromCrtl(TokPos - 1));
   procSawExtern := CDeclSawExtern(TokPos - 1);
   procSawWeak := CDeclSawWeak(TokPos - 1);
   procVis := CDeclVisibility(TokPos - 1);
