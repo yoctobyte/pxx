@@ -1,0 +1,26 @@
+PXXGRUB-START
+PXXGRUB-WIDE
+lost+found/ hello.txt sub/ z.txt 
+numbers.txt 
+hello from a memdisk
+3b7cf989127be4f7d5788452b88fb163  (e)/sub/numbers.txt
+3edb5b7c928b0defd07d961809a5659dba165c74  (e)/sub/numbers.txt
+631bd039508d588d1ead3ebb1df6018063af483d42b71e5ba189d4c345d946ec7c54841f4ced8ff
+79632182c7a78328be28ccae70ee7a4190f63b5f6793fe122  (e)/sub/numbers.txt
+d6dd8621  (e)/sub/numbers.txt
+PXXGRUB-CMP-SAME
+f.txt 
+fat file
+iso.txt 
+iso file
+PXXGRUB-GZ
+PXXGRUB-GZ-SAME
+PXXGRUB-XZ
+PXXGRUB-XZ-SAME
+PXXGRUB-CMP-NEG
+PXXGRUB-NEG-DIFF
+00000000  68 65 6c 6c 6f 20 66 72  6f 6d 20 61 20 6d 65 6d  |hello from a mem|
+00000010  64 69 73 6b 0a                                    |disk.|
+PXXGRUB-RE2 grub efi64
+tab     here
+PXXGRUB-DONE

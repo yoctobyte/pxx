@@ -228,3 +228,23 @@ are the same bytes as gcc's.
 
 Left: grub-mkrescue (both builds stop at /usr/local/share/grub/unicode.pf2,
 which only make install provides) and the i386-pc host build.
+
+## The recipe, 2026-12-22 (pxx2)
+
+`tools/nodisx/grub/build.sh TARBALL PREFIX [PLATFORM...]` (host side, for
+pixx's lib/stage-grub.sh): configure with gcc, make with `pxxcc.py` as CC
+and TARGET_CC, so every compile is pxx's and a failed one stops the build.
+`test.sh PREFIX WORK` boots the result against `boot.expected` (the gcc
+build's output).
+
+The old verifier-wrap.sh is gone. The 2026-12-05 boots passed only because
+it let PC32 against imported data through, which GRUB's loader would refuse
+("relocation out of range") once its heap sits over 2 GiB from the kernel.
+pxx now takes `-mcmodel=large`: imported variables are read through private
+R_X86_64_64 slots, and a slot only dead code loads is dropped. Without that
+drop, every module "depended" on kernel variables named in header inline
+functions, and genmoddep reported a dependency circle.
+
+x86_64-efi through build.sh: 293 modules, the tools installed, and
+test.sh PASS (pxx's grub-mkimage, pxx's modules, output identical to gcc's).
+i386-pc through build.sh: not run yet.

@@ -422,6 +422,41 @@ sectors. `test.sh` builds the tool with gcc from the same file and compares:
   `--reset` restores the shipped file.
 Booting an installed image is left to the Path B QEMU image.
 
+## GRUB 2.14 (GPL-3.0-or-later): built by pxx on the build host, for pixx's ISO
+
+Unlike the recipes above, `grub/build.sh TARBALL PREFIX [PLATFORM...]` runs
+on the BUILD HOST, where pixx's lib/stage-grub.sh builds GRUB with gcc. The
+tarball is pixx's pin (pixx.lock: sha256 bc8d3c73...6d43). GRUB's build needs
+gcc's configure probes and preprocessor (the symbol and command lists),
+binutils (`ld -r` for the modules, objcopy, strip), flex, bison and gawk
+(with mawk, `grub/asorti.awk` supplies gawk's asorti). So configure runs with
+gcc, and make runs with `grub/pxxcc.py` as both CC and TARGET_CC. That
+wrapper sends every compile of a .c or .S to pxx and everything else to gcc,
+and a compile pxx fails stops the build: no object falls back to gcc. Only
+the build-time helpers (BUILD_CC: build-grub-mkfont, the module verifier),
+which do not ship, are gcc's. Both platforms, i386-pc and x86_64-efi, are
+installed under PREFIX as `make install` lays them out.
+
+`pxxcc.py` says what it translates and why: gcc's freestanding predefines in
+the gnu99 dialect, `--target=i386 -mregparm=3 -mrtd -freg-struct-return` for
+i386-pc, `-mcmodel=large` and `-msse2` for x86_64-efi, and
+`--private-runtime`. That last one keeps pxx's runtime LOCAL in each module,
+which GRUB's loader would otherwise take as exports. libgcrypt's Intel-syntax
+.S files are off (pxx reads AT&T only), so its sha256/sha512 take the generic
+C path plus SHA-NI.
+
+`-mcmodel=large` was added to pxx for this. GRUB's module verifier and its
+loader accept PC32 only against a symbol of the same module, so pxx reaches
+every imported variable through a private 8-byte slot filled by
+R_X86_64_64. Calls to imports already went through such slots.
+
+`grub/test.sh PREFIX WORKDIR` boots the installed GRUB: x86_64-efi under
+qemu and OVMF, and i386-pc from an El Torito CD under SeaBIOS. Each runs the
+same memdisk script: ext2, FAT and iso9660 loopback, md5/sha1/sha512/crc32,
+gzio/xzio, cmp, hexdump, regexp and echo -e. Its serial output must equal
+`grub/boot.expected`, which is the gcc-built GRUB's output for the same
+memdisk.
+
 ## GNU make 4.4.1 (GPL-3.0)
 
 What the Rainyday kernel's build needs (GNU-only features), so it comes

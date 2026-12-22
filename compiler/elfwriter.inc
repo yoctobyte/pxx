@@ -8057,6 +8057,8 @@ begin
   end;
 end;
 
+procedure Obj386DropDeadImportSlots; forward;
+
 procedure CRegisterCDataImports;
 { A function a baked C initialiser points at, with no body in this object and
   never called from it, has no External entry and so no UND symbol to
@@ -8234,6 +8236,7 @@ begin
       end;
   ObjApplyAsmLabels;       { before any symbol name is measured }
   ObjNameRuntimeStatics;   { ditto }
+  Obj386DropDeadImportSlots;   { -mcmodel=large's slots only dead code loads (X64LargeImportSlot) }
   CRegisterCDataImports;   { before anything counts ExternalCount }
   ObjBssPlanImportDrops;   { before any .bss offset is written out }
   ObjPlanExtLive;          { before ObjPlanHostedSymbols lays the externals out }

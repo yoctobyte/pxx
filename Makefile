@@ -23245,6 +23245,12 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_wkd_lab "$$($(TESTTMP)/c_wkd_lab)" "1 1 40"
 	$(COMPILER) test/c_weak_data_a.c $(TESTTMP)/c_wkd_p > /dev/null
 	tools/expect_same.sh c_wkd_p "$$($(TESTTMP)/c_wkd_p)" "1 1 4"
+	# -mcmodel=large (GRUB x86_64-efi modules): imported variables through private R_X86_64_64 slots, so no
+	# PC32/PLT32 names an undefined symbol; the default model still reaches them PC32 (feature-nodisx-grub-built-by-pxx)
+	$(COMPILER) --emit-obj --freestanding -mcmodel=large test/c_cmodel_large_a.c $(TESTTMP)/c_cml.o > /dev/null
+	tools/expect_same.sh c_cml_relocs "$$(readelf -sW $(TESTTMP)/c_cml.o | awk '$$7=="UND" && $$8!=""{print $$8}' | LC_ALL=C sort | tr '\n' ' '):$$(readelf -rW $(TESTTMP)/c_cml.o | awk '$$3 ~ /PC32|PLT32/ {print $$5}' | grep -cxE 'x|arr|pt|name|maybe|g')" "arr g maybe name pt x :0"
+	gcc -no-pie -o $(TESTTMP)/c_cml test/c_cmodel_large_main.c $(TESTTMP)/c_cml.o
+	tools/expect_same.sh c_cml_run "$$($(TESTTMP)/c_cml)" "15 1 4 3 8 1 2 p 0"
 	# an aligned typedef aligns members, aliases, _Alignof and globals
 	$(COMPILER) test/c_typedef_aligned.c $(TESTTMP)/c_tdal > /dev/null
 	tools/expect_same.sh c_tdal "$$($(TESTTMP)/c_tdal)" "$$(cat test/c_typedef_aligned.expected)"

@@ -5487,6 +5487,7 @@ begin
   else
     CPAddLiteral('__STDC_HOSTED__', '01');
   if CGccCmodelKernel then CPAddLiteral('__code_model_kernel__', '1');
+  if CGccCmodelLarge then CPAddLiteral('__code_model_large__', '1');
   { <assert.h> on the system-library path: its impl (__pxx_assert_fail) is
     not pulled there and no libc exports it, so the header binds assert() to
     the libc's own __assert_fail instead (glibc and musl share its signature).

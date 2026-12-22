@@ -3189,13 +3189,20 @@ begin
         or through 64-bit absolutes (R_X86_64_64) -- never the zero-extended
         32-bit absolute (R_X86_64_32) that ties `small` to the low 2 GiB nor
         the sign-extended one kernel code may use. That is valid in the top
-        2 GiB (kernel) and the low 2 GiB (small) alike. medium/large promise
-        data BEYOND +-2 GiB of the code, which PC32 cannot reach: refused. }
+        2 GiB (kernel) and the low 2 GiB (small) alike. medium promises
+        data BEYOND +-2 GiB of the code, which PC32 cannot reach: refused.
+        large is accepted for one reason, GRUB's x86_64-efi modules: the
+        module loader and its verifier allow PC32 only to a symbol of the
+        same module, so every IMPORTED variable is reached through a private
+        8-byte slot filled by R_X86_64_64 (X64LargeImportSlot), and calls to
+        imports already go through such slots. A module's own code and data
+        stay PC32, which GRUB allows: its sections are loaded as one block. }
       if option = '-mcmodel=kernel' then CGccCmodelKernel := True
+      else if option = '-mcmodel=large' then CGccCmodelLarge := True
       else if option <> '-mcmodel=small' then
       begin
         writeln(StdErr, 'unsupported option: ', option,
-                ' (-mcmodel=small and -mcmodel=kernel are what pxx code satisfies)');
+                ' (-mcmodel=small, kernel and large are what pxx code satisfies)');
         Halt(1);
       end;
       CGccCmodelSet := True;

@@ -1454,9 +1454,57 @@ function CWeakDataViaGot(sym: Integer): Boolean;
   access to such a symbol through IR_LEA, and the x86-64 IR_LEA emits
   EmitWeakDataGotAddr. bug-c-weak-data-references-bind-locally-and-skip-the-got }
 begin
+  { -mcmodel=large sends EVERY imported variable through this door, weak or
+    not: EmitWeakDataGotAddr then reads its address from a private slot
+    (X64LargeImportSlot) instead of the GOT. }
   Result := EmitObjMode and (TargetArch = TARGET_X86_64) and
             (sym >= 0) and (sym < SymCount) and (sym < Length(SymObjDataWeak)) and
-            (Syms[sym].Kind = skGlobal) and SymObjDataWeak[sym] and ObjDataIsImport(sym);
+            (Syms[sym].Kind = skGlobal) and (SymObjDataWeak[sym] or CGccCmodelLarge) and
+            ObjDataIsImport(sym);
+end;
+
+function X64LargeImportSlot(sym: Integer): Integer;
+{ -mcmodel=large: the .data offset of the private 8-byte slot holding the
+  address of imported variable sym, made on first use. The slot is a C data
+  relocation (CDR_SYM), so the writer fills it with R_X86_64_64 against the
+  import, the only relocation GRUB's module verifier accepts against a symbol
+  of another module (PC32 and PLT32 only within the module). The code then
+  reads it rip-relative, PC32 against our own .data.
+  feature-nodisx-grub-built-by-pxx }
+var k: Integer;
+begin
+  if Length(X64ImpSlotOf) < SymCount then SetLength(X64ImpSlotOf, SymCount + 256);
+  if X64ImpSlotOf[sym] = 0 then
+  begin
+    while (DataLen mod 8) <> 0 do
+    begin
+      DataEnsure(1); Data[DataLen] := 0; Inc(DataLen);
+    end;
+    X64ImpSlotOf[sym] := DataLen + 1;
+    { listed with i386's, so Obj386DropDeadImportSlots drops a slot only dead
+      code loads (a header's static inline function nobody calls): its
+      R_X86_64_64 would name an import, and GRUB would count a dependency }
+    if X386ImpSlotCount >= Length(X386ImpSlotPos) then
+      SetLength(X386ImpSlotPos, 2 * X386ImpSlotCount + 16);
+    X386ImpSlotPos[X386ImpSlotCount] := DataLen;
+    Inc(X386ImpSlotCount);
+    if CDRCount >= Length(CDRPos) then
+    begin
+      SetLength(CDRPos, CDRCount * 2 + 64);
+      SetLength(CDRKind, CDRCount * 2 + 64);
+      SetLength(CDRTarget, CDRCount * 2 + 64);
+      SetLength(CDRAddend, CDRCount * 2 + 64);
+    end;
+    CDRPos[CDRCount] := DataLen;
+    CDRKind[CDRCount] := CDR_SYM;
+    CDRTarget[CDRCount] := sym;
+    CDRAddend[CDRCount] := 0;
+    Inc(CDRCount);
+    DataEnsure(8);
+    for k := 0 to 7 do Data[DataLen + k] := 0;
+    DataLen := DataLen + 8;
+  end;
+  Result := X64ImpSlotOf[sym] - 1;
 end;
 
 function CWeakDataIsNull(sym: Integer): Boolean;
@@ -1477,6 +1525,19 @@ procedure EmitWeakDataGotAddr(sym: Integer);
   ld relaxes it to a lea when the symbol turns out to be defined. }
 begin
   EmitB($48); EmitB($8B); EmitB($05);
+  if CGccCmodelLarge then
+  begin
+    { mov rax, [rip + slot]: a .data reference, PC32 against our own data }
+    FixupEnsure;
+    FixupPCRel[FixCount] := True;
+    FixupPicDelta[FixCount] := 0;
+    FixupHiLo[FixCount] := False;
+    Fixups[FixCount].CodePos := CodeLen;
+    Fixups[FixCount].DataOff := X64LargeImportSlot(sym);
+    Inc(FixCount);
+    EmitI32(0);
+    Exit;
+  end;
   EmitGlobRef(Syms[sym].Offset);
   GlobFixTls[GlobFixCount - 1] := 3;
 end;

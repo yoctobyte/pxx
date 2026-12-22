@@ -8080,6 +8080,8 @@ var
   CGccHardFloat      : Boolean;     { -msse/-msse2/-mhard-float: --freestanding code may use SSE float (Linux's CC_FLAGS_FPU) }
   CGccCmodelKernel   : Boolean;     { -mcmodel=kernel }
   CGccCmodelSet      : Boolean;     { any accepted -mcmodel= }
+  CGccCmodelLarge    : Boolean;     { -mcmodel=large: an x86-64 object reaches an IMPORTED variable through a private 8-byte slot (R_X86_64_64), never PC32. See X64LargeImportSlot. }
+  X64ImpSlotOf       : array of Integer;   { -mcmodel=large: per Syms index, 1 + its slot's .data offset, or 0 = none yet }
   CSspProc        : Integer;
   CSspSlot        : Integer;
   CSspAligned     : Boolean;     { CSspProc's body aligned rsp once (X64DepthOn), so its epilogue's failure call needs no realignment }
