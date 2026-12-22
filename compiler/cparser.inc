@@ -7040,6 +7040,31 @@ begin
             CPtrToArrShape(ASTLeft[node]);
 end;
 
+
+{ `*operand` as ParseCUnary's `*` arm builds it for a data pointer: the
+  no-op decay of a pointer to an array (CDerefDecayStride), else a load
+  of the pointee }
+function CDerefOf(operand: Integer): Integer;
+var lit, st: Integer;
+begin
+  st := CDerefDecayStride(operand);
+  if st > 0 then
+  begin
+    lit := AllocNode(AN_INT_LIT);
+    ASTIVal[lit] := 0; ASTTk[lit] := Ord(tyInt64);
+    Result := AllocNode(AN_BINOP);
+    ASTIVal[Result] := Ord(tkPlus);
+    ASTLeft[Result] := operand; ASTRight[Result] := lit;
+    ASTTk[Result] := Ord(tyPointer);
+    ASTSLen[Result] := st;
+    Exit;
+  end;
+  Result := AllocNode(AN_DEREF);
+  ASTLeft[Result] := operand;
+  ASTTk[Result] := CNodePointeeTk(operand);
+  if CNodePtrElemRec(operand) > 0 then ASTIVal[Result] := CNodePtrElemRec(operand);
+end;
+
 function CDerefDecayStride(node: Integer): Integer;
 var base, si, k, lvl, stamp, elemSz, elemRec, suffK, suffNext, d, nd: Integer;
     elemTk: TTypeKind;
@@ -8387,6 +8412,17 @@ begin
           ASTNDRowSubs[inode] := ndi;    { field dims spent, see the array arm }
           node := inode;
         end;
+      end
+      else if CProgramMode and (node >= 0) and (ASTKind[node] = AN_BINOP) and (ASTSLen[node] > 0) and
+              (IntToTypeKind(ASTTk[node]) = tyPointer) and not CIsDecayedDerefOfPtrToArr(node) then
+      begin
+        { a partial index closed by a parenthesis, `(m[i])[j]` /
+          `((c3)[a])[b]`: m[i] is a row pointer the flatten above left, and
+          a plain AN_INDEX over it stepped by one element and loaded. As
+          `*(m[i] + j)`, which steps by the row's stamp and decays a further
+          row. bug-c-a-parenthesized-partial-index-of-a-multidim-array-loses-its-row-shape }
+        inode := CMakeBinop(Ord(tkPlus), node, idxExpr);
+        node := CDerefOf(inode);
       end
       else
       begin

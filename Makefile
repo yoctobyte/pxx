@@ -23918,6 +23918,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) -Ilib/crtl/include test/c_a_member_of_a_double_dereference_of_a_call.c $(TESTTMP)/c_ddcall26
 	gcc -w -std=gnu99 -o $(TESTTMP)/c_ddcall_gcc test/c_a_member_of_a_double_dereference_of_a_call.c -lm
 	tools/expect_same.sh c_ddcall26 "$$($(TESTTMP)/c_ddcall26)" "$$($(TESTTMP)/c_ddcall_gcc)"
+	# A PARENTHESIZED PARTIAL INDEX: (m[i])[j] stepped by one element
+	# (segfault). bug-c-a-parenthesized-partial-index-of-a-multidim-array-loses-its-row-shape
+	./$(COMPILER) -Ilib/crtl/include test/c_a_parenthesized_partial_index_keeps_its_row_shape.c $(TESTTMP)/c_pparidx26
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_pparidx_gcc test/c_a_parenthesized_partial_index_keeps_its_row_shape.c -lm
+	tools/expect_same.sh c_pparidx26 "$$($(TESTTMP)/c_pparidx26)" "$$($(TESTTMP)/c_pparidx_gcc)"
 	# A VARIADIC TAIL AFTER STACK-PASSED NAMED PARAMS: the 32-bit va_start seed
 	# capped the named bytes at the register area, so va_arg re-read the named
 	# words (arm32, riscv32); arm32 also skipped AAPCS's 8-byte pad. v445: arm32

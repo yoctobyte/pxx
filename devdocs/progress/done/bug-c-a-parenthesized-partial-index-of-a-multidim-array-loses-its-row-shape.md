@@ -1,6 +1,6 @@
 ---
-owner: unassigned
-status: backlog
+owner: claude-dupwt
+status: done
 created: 2026-12-12
 area: cfront
 summary: `((m)[i])[j]` / `(m[i])[j]` on a multi-dimensional array reads the wrong element (or a pointer from its bytes); only an unparenthesized chain is flattened
@@ -23,3 +23,13 @@ The C++ emitter no longer writes the parentheses
 so this is now reachable only from hand-written C. Fix direction: give
 the partial-row node a pointee shape (CPtrToArrShape on it), or continue
 the flatten across a closing paren.
+
+## Fixed (claude-dupwt, 2026-12-22)
+
+The postfix `[` arm's generic branch now takes a stamped row pointer (a
+partial index, AN_BINOP with ASTSLen) as `*(row + j)`: CMakeBinop steps
+by the row's stamp and CDerefOf (the `*` arm's rule, factored out) decays a
+further row or loads the element. `(m[i])[j]`, `((m)[i])[j]`,
+`((c3)[a])[b]` and `((c3[a])[b])[c]` match gcc. Row:
+test/c_a_parenthesized_partial_index_keeps_its_row_shape.c (x86-64 against gcc).
+
