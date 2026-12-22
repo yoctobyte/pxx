@@ -55,3 +55,10 @@ in CxtSubstType0's ctkDecltype arm (that arm is never reached for it), and
 resolving a concrete class's member alias in CxtMemberType through
 CxtResolveHook. Next: find where the default argument is substituted
 (CxtDedFinish) and what type it really sees.
+
+## Fixed 2026-12-23
+
+5ed7cb0ed5: the default-argument case (cy.cpp) too. CxtMemberType resolves a
+member type of a class no template makes (CxtResolveHook); the decltype
+only looked dependent because it was untyped. All seven toys match g++.
+Not yet rerun: fmt xchar-test itself (regression round).
