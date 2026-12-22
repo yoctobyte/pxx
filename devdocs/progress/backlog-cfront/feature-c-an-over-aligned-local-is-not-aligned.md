@@ -49,3 +49,16 @@ nvme.c: aligned(128..4096) inside per-device structs) and one global
 (tsc.c kvmclock, aligned(64)). Both are already honoured. No over-aligned
 LOCAL exists there. Left unclaimed until a program needs one; the open
 options above stand.
+
+## Step 2 (claude-dupwt, 2026-12-22): 1-D arrays above 16 on x86-64
+
+Option (c), the VLA lowering: a local 1-D array with aligned(N), N > 16, and
+no initializer becomes a hidden byte buffer N-1 longer plus a pointer `name`
+rounded up into it at the declaration. `$vlasz$name` answers sizeof, and
+`&name` is the pointer's value (the &vla fix, d606b1237e). Row:
+test/c_an_over_aligned_local_array_is_aligned.c (c_alarr26), same as gcc at
+-O0 and -O2.
+
+Still open: an over-aligned SCALAR or STRUCT local (`int l aligned(32)`,
+an aligned(32) struct type), an array WITH an initializer, a multi-dim
+one, and i386.

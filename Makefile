@@ -23963,6 +23963,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) -Ilib/crtl/include test/c_the_address_of_a_vla_is_its_storage.c $(TESTTMP)/c_vlaaddr26
 	gcc -w -std=gnu99 -o $(TESTTMP)/c_vlaaddr_gcc test/c_the_address_of_a_vla_is_its_storage.c -lm
 	tools/expect_same.sh c_vlaaddr26 "$$($(TESTTMP)/c_vlaaddr26)" "$$($(TESTTMP)/c_vlaaddr_gcc)"
+	# AN OVER-ALIGNED LOCAL ARRAY: aligned(32)/(64) took the 16-aligned frame
+	# alignment. feature-c-an-over-aligned-local-is-not-aligned
+	./$(COMPILER) -Ilib/crtl/include test/c_an_over_aligned_local_array_is_aligned.c $(TESTTMP)/c_alarr26
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_alarr_gcc test/c_an_over_aligned_local_array_is_aligned.c -lm
+	tools/expect_same.sh c_alarr26 "$$($(TESTTMP)/c_alarr26)" "$$($(TESTTMP)/c_alarr_gcc)"
 	# A VARIADIC TAIL AFTER STACK-PASSED NAMED PARAMS: the 32-bit va_start seed
 	# capped the named bytes at the register area, so va_arg re-read the named
 	# words (arm32, riscv32); arm32 also skipped AAPCS's 8-byte pad. v445: arm32

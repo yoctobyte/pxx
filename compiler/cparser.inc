@@ -11279,6 +11279,7 @@ var baseTk, declTk, scalarTk: TTypeKind;
     cliBase, cliOuterTop: Integer;
     dimSpan: array[0..MAX_ARR_DIMS-1] of Integer;
     vlaDim, vlaPos, vlaElemSz, vlaSzSym, vlaAlloc, vlaMul, vlaSzLit: Integer;
+    alN, alBuf: Integer;
     lParenName: Boolean; lParenEnd: Integer;   { `T *(name[N])`, see CParenDeclNameEnd }
     lParenPtrArr: Boolean;   { `T (*name[N])[M]`, see CParenPtrArrEnd }
     lclNoStar: Boolean;      { this declarator wrote no `*`: an array typedef stays an array }
@@ -12399,6 +12400,50 @@ begin
           Continue here declared `*s` as nothing and `s` was undeclared.
           bug-c-a-pointer-declarator-after-a-vla-is-dropped }
 
+      end
+      { An OVER-ALIGNED local array, aligned(N) with N above the frame's 16:
+        the slot offset alone cannot give it, the frame is only 16-aligned.
+        Lowered like a VLA: a hidden byte buffer N-1 longer, `name` a pointer
+        rounded up into it at the declaration, `$vlasz$name` its sizeof, and
+        `&name` its value (ParseCUnary). 1-D without an initializer, x86-64.
+        feature-c-an-over-aligned-local-is-not-aligned }
+      else if (AllocMinAlign > 16) and (TargetArch = TARGET_X86_64) and (not CLocalStaticDecl) and
+              (CurProc >= 0) and (dimCount = 1) and (arrLen > 0) and (CurTok.Kind <> tkAssign) then
+      begin
+        alN := AllocMinAlign;
+        AllocMinAlign := 0;
+        if declTk = tyRecord then vlaElemSz := RecSize(scalarRec)
+        else if declPtrDepth > 0 then vlaElemSz := TARGET_PTR_SIZE
+        else vlaElemSz := TypeSlotSize(declTk);
+        if vlaElemSz < 1 then vlaElemSz := 1;
+        alBuf := CAllocDeclArray('$alb$' + name, tyUInt8, 0, arrLen * vlaElemSz + alN - 2);
+        idx := CAllocDeclVar(name, tyPointer);
+        SetSymPointerType(idx, declTk, scalarRec, declPtrDepth + 1, declBaseTk, declBaseRec);
+        vlaSzSym := CAllocDeclVar('$vlasz$' + name, tyInt64);
+        vlaSzLit := AllocNode(AN_INT_LIT); ASTIVal[vlaSzLit] := arrLen * vlaElemSz;
+        ASTTk[vlaSzLit] := Ord(tyInt64);
+        idn := AllocNode(AN_IDENT); ASTIVal[idn] := vlaSzSym; ASTTk[idn] := Ord(tyInt64);
+        asn := AllocNode(AN_ASSIGN); ASTLeft[asn] := idn; ASTRight[asn] := vlaSzLit;
+        ASTTk[asn] := Ord(tyInt64);
+        seq := AllocNode(AN_SEQ); ASTLeft[seq] := asn; ASTRight[seq] := -1;
+        if head = -1 then head := seq else ASTRight[tail] := seq;
+        tail := seq;
+        { name := (T *) (((long) &$alb$name + N - 1) & -N) }
+        idn := AllocNode(AN_IDENT); ASTIVal[idn] := alBuf; ASTTk[idn] := Ord(tyUInt8);
+        vlaAlloc := AllocNode(AN_ADDR); ASTLeft[vlaAlloc] := idn; ASTTk[vlaAlloc] := Ord(tyPointer);
+        vlaMul := AllocNode(AN_PTR_CAST); ASTLeft[vlaMul] := vlaAlloc; ASTIVal[vlaMul] := -1;
+        ASTRight[vlaMul] := -1; ASTTk[vlaMul] := Ord(tyInt64);
+        vlaSzLit := AllocNode(AN_INT_LIT); ASTIVal[vlaSzLit] := alN - 1; ASTTk[vlaSzLit] := Ord(tyInt64);
+        vlaMul := CMakeBinop(Ord(tkPlus), vlaMul, vlaSzLit);
+        vlaSzLit := AllocNode(AN_INT_LIT); ASTIVal[vlaSzLit] := -alN; ASTTk[vlaSzLit] := Ord(tyInt64);
+        vlaMul := CMakeBinop(Ord(tkAmp), vlaMul, vlaSzLit);
+        vlaAlloc := AllocNode(AN_PTR_CAST); ASTLeft[vlaAlloc] := vlaMul; ASTIVal[vlaAlloc] := -1;
+        ASTRight[vlaAlloc] := -1; ASTTk[vlaAlloc] := Ord(tyPointer);
+        idn := AllocNode(AN_IDENT); ASTIVal[idn] := idx; ASTTk[idn] := Ord(tyPointer);
+        asn := AllocNode(AN_ASSIGN); ASTLeft[asn] := idn; ASTRight[asn] := vlaAlloc;
+        ASTTk[asn] := Ord(tyPointer);
+        seq := AllocNode(AN_SEQ); ASTLeft[seq] := asn; ASTRight[seq] := -1;
+        ASTRight[tail] := seq; tail := seq;
       end
       else
       begin
