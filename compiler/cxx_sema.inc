@@ -7540,6 +7540,11 @@ end;
 procedure CxsCheckInstAsserts(n, o, tmpl: Integer);
 var i, c, sargs, spec, pushed, a, save, base: Integer; failed: Boolean;
 begin
+  { a condition with a call in it is left alone, as CxiNode0 leaves an
+    if constexpr's: its calls are not resolved in the clone, and
+    std::ratio_less's `__are_both_ratios<_R1, _R2> ()` substituted _R1
+    without end (row member_templates_of_a_concrete_specialization) }
+  if CxiHasCall(CtNA[n], 0) then Exit;
   save := CxsScope;
   for i := 0 to CxtSpecN - 1 do begin
     if CxtSpecTmpl[i] <> tmpl then Continue;
