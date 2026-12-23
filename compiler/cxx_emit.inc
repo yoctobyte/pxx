@@ -2726,7 +2726,7 @@ end;
   layout inserted (`char cxpad0[2]`, an unnamed bit-field) that a
   positional initializer would fill instead }
 function CxgInitElems(n: Integer): AnsiString;
-var k, cls, f: Integer; t: Integer;
+var k, cls, f, e: Integer; t: Integer;
 begin
   Result := '';
   t := CtUnqual(CtNType[n]);
@@ -2747,7 +2747,22 @@ begin
       AppendString(Result, '.' + CtDName[f] + ' = ');
       f := CxgNextAggMember(CtDNextInScope[f]);
     end;
-    if CtNKind[k] = cnkInitList then AppendString(Result, CxgInitBraces(k)) else AppendString(Result, CxgExpr(k));
+    { a member's default initializer, `int a[3] = {1, 2, 3}`, arrives as
+      a 'dmi' comma (CxsSkippedElem), maybe under an implicit conversion:
+      as an expression it was a compound
+      literal `.a = ((int [3]){1, 2, 3})`, an array expression the C stage
+      read as 0 (`B{}.a[1]` was 0; fmt ranges-test
+      lvalue_qualified_begin_end) }
+    e := k;
+    if (CtNKind[e] = cnkComma) and (CtNStr[e] = 'dmi') and (CtNB[e] >= 0) then e := CtNB[e];
+    while (CtNKind[e] = cnkCast) and (CtNIVal[e] = cxcImplicit) and (CtNA[e] >= 0) do e := CtNA[e];
+    { only to an array: an implicit conversion of a list to another type
+      (std::initializer_list<int> from `{1, 2, 3}`) is a real one }
+    if (CtNKind[e] = cnkInitList) and ((e = k) or
+       ((CtUnqual(CtNType[e]) >= 0) and (CtTKind[CtUnqual(CtNType[e])] = ctkArray) and
+        (CtUnqual(CtNType[k]) >= 0) and (CtTKind[CtUnqual(CtNType[k])] = ctkArray))) then
+      AppendString(Result, CxgInitBraces(e))
+    else AppendString(Result, CxgExpr(k));
     k := CtNNext[k];
   end;
   if Result = '' then Result := '0';
