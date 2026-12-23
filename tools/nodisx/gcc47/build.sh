@@ -72,8 +72,18 @@ if [ "$MODE" = pxx ]; then
     # and the assembler the new gcc calls (libgcc is built with it): pxx's
     # gas front end behind `as` (as.sh)
     cp "$HERE/as.sh" "$WORK/pxxbin/as" && chmod +x "$WORK/pxxbin/as"
+    # and the linker it calls: `pxx --link` behind `ld` (ld.sh), crtl as the
+    # C library of every program the new gcc links, through the runtime
+    # anchor object
+    cp "$HERE/ld.sh" "$WORK/pxxbin/ld" && chmod +x "$WORK/pxxbin/ld"
+    "$PXX" --emit-obj --shared-runtime "$HERE/pxxrt-anchor.c" "$WORK/pxxbin/pxxrt-anchor.o" \
+      > "$WORK/pxxbin/anchor.log" 2>&1 || { cat "$WORK/pxxbin/anchor.log"; exit 1; }
+    # and crtl's headers as the new gcc's system headers (libgcc is compiled
+    # against them, as are its programs); a copy, so the installed gcc does
+    # not name the checkout's path
+    rm -rf "$WORK/crtl-include" && cp -r "${PXX_HOME:-$HERE/../../..}/lib/crtl/include" "$WORK/crtl-include"
     export PATH="$WORK/pxxbin:$PATH" AR="$WORK/pxxbin/ar" RANLIB="$WORK/pxxbin/ranlib"
-    ASOPT="--with-as=$WORK/pxxbin/as"
+    ASOPT="--with-as=$WORK/pxxbin/as --with-ld=$WORK/pxxbin/ld --with-native-system-header-dir=$WORK/crtl-include"
   fi
   CCX="$WORK/pxx-cc"
 else

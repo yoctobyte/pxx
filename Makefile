@@ -23442,6 +23442,19 @@ test-core: $(COMPILER)
 	@! $(COMPILER) test/c_a_cast_with_no_operand_is_refused_fail.c $(TESTTMP)/c_castnop > $(TESTTMP)/c_castnop.log 2>&1 || { echo "FAIL: sizeof ((uint32_t)) was accepted"; exit 1; }
 	@grep -q "expected expression after the cast to a type name" $(TESTTMP)/c_castnop.log || { echo "FAIL: cast-without-operand refusal text"; cat $(TESTTMP)/c_castnop.log; exit 1; }
 	@echo "PASS c_a_cast_with_no_operand_is_refused"
+	# a gcc object (non-PIE: R_X86_64_32; .rodata, .eh_frame) compiled
+	# against crtl's headers, linked by `pxx --link` through
+	# tools/nodisx/gcc47/ld.sh from a glibc-shaped ld line, crtl as its libc.
+	# feature-nodisx-gcc-4-7-4-built-by-pxx
+	@if command -v gcc >/dev/null 2>&1; then \
+	  gcc -O2 -nostdinc -isystem lib/crtl/include -isystem "$$(gcc -print-file-name=include)" -fno-stack-protector -fcf-protection=none -fno-pie -c tools/nodisx/gcc47/smoke.c -o $(TESTTMP)/gccld_smoke.o || { echo "gcc_object_link: gcc FAIL"; exit 1; }; \
+	  mkdir -p $(TESTTMP)/gccld && cp tools/nodisx/gcc47/ld.sh $(TESTTMP)/gccld/ld && \
+	  ./$(COMPILER) --emit-obj --shared-runtime tools/nodisx/gcc47/pxxrt-anchor.c $(TESTTMP)/gccld/pxxrt-anchor.o > /dev/null || { echo "gcc_object_link: anchor FAIL"; exit 1; }; \
+	  PXX=./$(COMPILER) $(TESTTMP)/gccld/ld --eh-frame-hdr -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o $(TESTTMP)/gccld_smoke crt1.o crti.o crtbegin.o $(TESTTMP)/gccld_smoke.o -lm -lgcc_s -lc crtend.o crtn.o || { echo "gcc_object_link: ld.sh FAIL"; exit 1; }; \
+	  tools/expect_same.sh gcc_object_link "$$($(TESTTMP)/gccld_smoke)" "$$(cat tools/nodisx/gcc47/smoke.expected)" || exit 1; \
+	else \
+	  echo "=== gcc_object_link: gcc absent, NOT verified ==="; \
+	fi
 	$(COMPILER) --emit-obj test/link_archive_main.c $(TESTTMP)/lar_main.o > /dev/null
 	$(COMPILER) --emit-obj test/link_archive_a_member_with_a_long_name.c $(TESTTMP)/lar_a_member_with_a_long_name.o > /dev/null
 	$(COMPILER) --emit-obj test/link_archive_b.c $(TESTTMP)/lar_b.o > /dev/null

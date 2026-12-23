@@ -313,20 +313,21 @@ nbad=$(join "$W/our.syms" "$W/ld.syms" | awk '$2!=$3' | wc -l | tr -d ' ')
 [ "$nbad" = "0" ] || { join "$W/our.syms" "$W/ld.syms" | awk '$2!=$3' | head >&2; fail "$nbad of $nours globals are at a different address than ld put them"; }
 
 # ---- positive control: an allocated section that is not ours is REFUSED -----
-# The scope is pxx's own objects. `as` is binutils, like ld and readelf.
+# The scope is pxx's and gcc's objects (gcc's .rodata and .eh_frame are taken
+# since tools/nodisx/gcc47/ld.sh). `as` is binutils, like ld and readelf.
 if command -v as >/dev/null 2>&1; then
-  printf '\t.section .rodata\n\t.globl k\nk:\t.long 1\n' > "$W/ro.s"
+  printf '\t.section .foreign.table,"a"\n\t.globl k\nk:\t.long 1\n' > "$W/ro.s"
   as -o "$W/ro.o" "$W/ro.s" || fail "as could not assemble the refusal control"
   printf '%s\n%s\n' "$W/c.o" "$W/ro.o" > "$W/ro.lst"
   PXXDBG="a.objlayout:$W/ro.lst" "$COMPILER" > "$W/ro.out" 2>&1
-  grep -q "allocated section '.rodata' is not one pxx emits" "$W/ro.out" \
-    || { cat "$W/ro.out"; fail "an object with a .rodata section was not refused by name"; }
+  grep -q "allocated section '.foreign.table' is not one pxx emits" "$W/ro.out" \
+    || { cat "$W/ro.out"; fail "an object with a foreign allocated section was not refused by name"; }
   grep -q 'ELFLAY-OK' "$W/ro.out" && fail "the layout printed its OK line after a refusal"
 else
   fail "as is not on PATH -- the refusal control has no subject"
 fi
 
-echo "elf-layout: $nours globals at the same address as ld over c/d/x, sizes agree; a foreign .rodata is refused"
+echo "elf-layout: $nours globals at the same address as ld over c/d/x, sizes agree; a foreign allocated section is refused"
 
 # ---- stage 4: relocation application, against the same ld run ---------------
 # PXXDBG=a.objlink writes <list>.exe, entered at main (the entry contract is
@@ -436,13 +437,21 @@ printf '%s\n' "$W/plt.o" > "$W/plt.lst"
 PXXDBG="a.objlink:$W/plt.lst" "$COMPILER" > "$W/plt.out" 2>&1
 grep -q 'ELFLINK-OK' "$W/plt.out" \
   || { cat "$W/plt.out"; fail "an R_X86_64_PLT32 (the .asm frontend's extern call) was not linked"; }
-# A type pxx does not emit: refused by name.
+# R_X86_64_32 (gcc's non-PIE `mov $sym, %reg`) links: the image is below 4 GB.
 printf '\t.text\n\t.globl main\nmain:\tmovl\t$main, %%eax\n\tret\n' > "$W/r32.s"
 as -o "$W/r32.o" "$W/r32.s" || fail "as could not assemble the R_X86_64_32 control"
 printf '%s\n' "$W/r32.o" > "$W/r32.lst"
 PXXDBG="a.objlink:$W/r32.lst" "$COMPILER" > "$W/r32.out" 2>&1
-grep -q 'in .text -- pxx emits' "$W/r32.out" \
-  || { cat "$W/r32.out"; fail "an R_X86_64_32 was not refused by name"; }
+grep -q 'ELFLINK-OK' "$W/r32.out" \
+  || { cat "$W/r32.out"; fail "an R_X86_64_32 (gcc's non-PIE absolute) was not linked"; }
+# A type --link does not apply: refused by name. R_X86_64_16.
+printf '\t.text\n\t.globl main\nmain:\tmovw\t$main, %%ax\n\tret\n' > "$W/r16.s"
+as -o "$W/r16.o" "$W/r16.s" || fail "as could not assemble the R_X86_64_16 control"
+readelf -rW "$W/r16.o" | grep -q R_X86_64_16 || fail "the R_X86_64_16 control carries no R_X86_64_16"
+printf '%s\n' "$W/r16.o" > "$W/r16.lst"
+PXXDBG="a.objlink:$W/r16.lst" "$COMPILER" > "$W/r16.out" 2>&1
+grep -q 'R_X86_64_16 in .text -- pxx emits' "$W/r16.out" \
+  || { cat "$W/r16.out"; fail "an R_X86_64_16 was not refused by name"; }
 
 # ---- stage 5: --link, and the entry contract ---------------------------------
 # The linker supplies _start (ElfLnkPutStub), with the contract of
@@ -594,6 +603,6 @@ ta=$(secs "$W/efs_all" | awk '$1==".text" {print $5}')
   || fail "--link kept 0x$tg bytes of .text against 0x$ta without GC -- less than half should survive two copies of crtl"
 echo "elf-gc: --link drops the same $ngc sections ld --gc-sections drops (f.o's weak printf, not e.o's), the kept bytes match ld's ($gdiff differ, all in padding), and the program runs as without GC in $((0x$tg)) of $((0x$ta)) bytes of .text"
 
-echo "elf-link: relocated image matches ld byte for byte over c/d/x ($ndiff .text bytes differ, all in inter-input padding) and over a 32S/PC32/64 subject with addends; an overflowing 32S and an R_X86_64_32 are refused by name, a PLT32 links as PC32; --link's own _start runs the program as ld+pxxcrt does (argv, environ via .init_array, exit code)"
+echo "elf-link: relocated image matches ld byte for byte over c/d/x ($ndiff .text bytes differ, all in inter-input padding) and over a 32S/PC32/64 subject with addends; an overflowing 32S and an R_X86_64_16 are refused by name, an R_X86_64_32 links, a PLT32 links as PC32; --link's own _start runs the program as ld+pxxcrt does (argv, environ via .init_array, exit code)"
 echo "elf-reader: agrees with readelf on sections, symbols, undefined and relocations over a defining/referencing object pair; refuses an executable and a non-ELF file by name"
 echo "ELF-READER-ORACLE-COMPLETE"

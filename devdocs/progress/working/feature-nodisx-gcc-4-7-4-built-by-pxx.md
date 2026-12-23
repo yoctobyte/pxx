@@ -87,3 +87,27 @@ Next:
   to build libgcc and for every compile: pxx's gas and pxx --link behind
   `as`/`ld` names, or binutils built by pxx; (4) the run with pxx, sh and
   toybox only. Then g++.
+- 2026-12-23, tries 9-12 (GCC47_PROBES=pxx: configure probes by pxx
+  against crtl's headers only, links by pxx, ar/ranlib built by pxx from
+  tools/nodisx/ar, `as` = pxx's gas front end via as.sh). libdecnumber,
+  cc1, xgcc and libgcc's configure all pass; libgcov.a is built.
+  Fixed on the way: sizeof ((T)) was accepted (autoconf's AC_CHECK_TYPE
+  then wrote clashing typedefs), and the gas front end learned x87, the
+  float SSE set, @PLT/@GOTPCREL, .value, .comm/.lcomm, LEB128 of a
+  difference and .init/.fini as code. All 128 of libgcc's .s assemble.
+  Try 12 was OOM-killed in libbid: the gas front end appended a byte by
+  copying the whole section (bid64_div.s: 564 s, 8.8 GB; now 6.5 s,
+  0.6 GB, same bytes).
+- NEXT: tools/nodisx/gcc47/ld.sh, an `ld` that is `pxx --link` with crtl
+  as libc (pxxrt-anchor.o pulls crtl's runtime in); build.sh passes it
+  as --with-ld and crtl's headers as --with-native-system-header-dir, so
+  libgcc and the programs the new gcc builds see crtl only. Not yet:
+  crtbegin/crtend's .ctors walk (C++), .eh_frame_hdr/unwinding.
+- OWNER DECISION, DEFAULTED 2026-12-23 (for the morning): `pxx --link`
+  was scoped to pxx's own objects. It now also takes gcc's: R_X86_64_32
+  (non-PIE absolutes, range-checked), a bare .rodata, .eh_frame and
+  .gcc_except_table as read-only data. Needed for any program the
+  on-site gcc links. Revert = the elfreader.inc hunk of that commit.
+- Not chased: on bid64_div the gas front end picks the 5-byte jmp for a
+  displacement of exactly -128 where gas uses the 2-byte one (same
+  targets, padding absorbs it).

@@ -627,10 +627,23 @@ begin
     goes there (feature-c-const-objects-go-to-rodata-in-x86-64-objects). The
     hosted image has no read-only data segment of its own, so it lands with
     .data: read-only bytes in a writable page read the same. A bare `.rodata`
-    is still a foreign toolchain's and still refused (the elf_reader_vs_readelf
-    control). bug-a-pxx-own-linker-refused-its-rodata-cuts }
+    is gcc's, taken below. bug-a-pxx-own-linker-refused-its-rodata-cuts }
   else if Copy(nm, 1, 8) = '.rodata.' then
     begin k := ELFLNK_K_RODATA; wantTy := 1; wantFl := 2; end
+  { gcc's own read-only sections, for the programs a pxx-built gcc links
+    through `pxx --link` (tools/nodisx/gcc47/ld.sh): a bare `.rodata`, the
+    unwind tables `.eh_frame` (binutils types it SHT_X86_64_UNWIND), and
+    C++'s `.gcc_except_table`. Read-only data, with .data like .rodata.*.
+    The .eh_frame inputs are concatenated with no terminator and no
+    .eh_frame_hdr: enough for a C program, which never unwinds; C++
+    exceptions are not there yet. feature-nodisx-gcc-4-7-4-built-by-pxx }
+  else if (nm = '.rodata') or (nm = '.gcc_except_table') then
+    begin k := ELFLNK_K_RODATA; wantTy := 1; wantFl := 2; end
+  else if nm = '.eh_frame' then
+  begin
+    k := ELFLNK_K_RODATA; wantFl := 2;
+    if ty = $70000001 then wantTy := $70000001 else wantTy := 1;
+  end
   { a LINK SET: pxx writes __attribute__((section("link_set_x"))) data as a
     writable PROGBITS section of that name (a const one as read-only) }
   else if ElfLnkIsCIdent(nm) then
@@ -641,8 +654,8 @@ begin
   if k < 0 then
   begin
     ElfRdErr := 'allocated section ''' + nm + ''' is not one pxx emits -- this '
-              + 'links pxx''s own objects (.text .text.* .data .data.* .rodata.* .tdata.* .bss .bss.* .init_array .fini_array, and data sections named like a C identifier), '
-              + 'not a third-party toolchain''s';
+              + 'links pxx''s and gcc''s objects (.text .text.* .data .data.* .rodata .rodata.* .tdata.* .bss .bss.* .init_array .fini_array .eh_frame .gcc_except_table, and data sections named like a C identifier), '
+              + 'and nothing else';
     Exit;
   end;
   { ALLOC|WRITE|EXEC only; SHF_INFO_LINK and the rest are not layout-bearing }
@@ -1537,6 +1550,7 @@ begin
     9:  ElfLnkRelTypeName := 'R_X86_64_GOTPCREL';
     10: ElfLnkRelTypeName := 'R_X86_64_32';
     11: ElfLnkRelTypeName := 'R_X86_64_32S';
+    12: ElfLnkRelTypeName := 'R_X86_64_16';
     22: ElfLnkRelTypeName := 'R_X86_64_GOTTPOFF';
     23: ElfLnkRelTypeName := 'R_X86_64_TPOFF32';
     41: ElfLnkRelTypeName := 'R_X86_64_GOTPCRELX';
@@ -1748,7 +1762,11 @@ begin
     si := (info shr 32) and $FFFFFFFF;
     if rtype = 1 then width := 8
     else if (rtype = 2) or (rtype = 4) or (rtype = 11) then width := 4
-    else if FreestandingMode and (rtype = 10) then width := 4
+    { R_X86_64_32, zero-extended absolute: gcc's non-PIE code (`mov $sym,
+      %edi`), which gcc 4.7.4 writes by default. A --link image is static and
+      sits below 4 GB, so the value fits; one that does not is refused below
+      with its true value. feature-nodisx-gcc-4-7-4-built-by-pxx }
+    else if rtype = 10 then width := 4
     else if (rtype = 9) or (rtype = 41) or (rtype = 42) then width := 4   { GOTPCREL, relaxed below }
     else if (rtype = 22) or (rtype = 23) then width := 4   { GOTTPOFF, TPOFF32: thread-local, below }
     else
@@ -1756,7 +1774,7 @@ begin
       ElfRdErr := ElfLnkRelTypeName(rtype) + ' in ' + ElfRdSecName(target)
                 + ' -- pxx emits R_X86_64_64, R_X86_64_PC32, R_X86_64_PLT32, R_X86_64_32S'
                 + ', R_X86_64_REX_GOTPCRELX, R_X86_64_GOTTPOFF and R_X86_64_TPOFF32 only'
-                + ' (R_X86_64_32 too under --link --freestanding)';
+                + ' (and R_X86_64_32, gcc''s non-PIE absolute)';
       Exit;
     end;
     if (off < 0) or (off + width > secSize) then
