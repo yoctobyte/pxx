@@ -44,4 +44,4 @@ test_nilpy_an_operator_method_answers_notimplemented,
 test_nilpy_notimplemented_does_not_leak. Left: a refused `+=` says `+`.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 974bfd2d33.
