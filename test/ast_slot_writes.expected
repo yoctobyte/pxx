@@ -258,6 +258,7 @@ AN_ARG Left opNode
 AN_ARG Left openNode
 AN_ARG Left operand
 AN_ARG Left opnMode
+AN_ARG Left opnd
 AN_ARG Left padNode
 AN_ARG Left pairNode
 AN_ARG Left polAddr
@@ -390,6 +391,7 @@ AN_ASSIGN Left PyMakeIdent(discSym)
 AN_ASSIGN Left PyMakeIdent(enumStartSym)
 AN_ASSIGN Left PyMakeIdent(extraSyms[xi])
 AN_ASSIGN Left PyMakeIdent(gsym)
+AN_ASSIGN Left PyMakeIdent(i)
 AN_ASSIGN Left PyMakeIdent(iSym)
 AN_ASSIGN Left PyMakeIdent(itSym)
 AN_ASSIGN Left PyMakeIdent(listSym)
@@ -511,6 +513,7 @@ AN_ASSIGN Right MakeDynConcat(dcRead, CurASTNode)
 AN_ASSIGN Right PyCallMeth1(listCi, 'count', PyMakeIdent(caSym), -1)
 AN_ASSIGN Right PyCallMeth1(listCi, 'count', PyMakeIdent(cbSym), -1)
 AN_ASSIGN Right PyClsAttrNode(i)
+AN_ASSIGN Right PyForceVariant(CurASTNode)
 AN_ASSIGN Right PyKwTakeCall('pykw_take', head, tyVariant)
 AN_ASSIGN Right PyMakeBoolLit(v)
 AN_ASSIGN Right PyMakeIdent(Procs[procIdx].Params[i].SymIdx)
@@ -976,6 +979,7 @@ AN_COMMA Left node
 AN_COMMA Left post
 AN_COMMA Left pyPrintNode
 AN_COMMA Left right
+AN_COMMA Left seq
 AN_COMMA Left setTmpAssign
 AN_COMMA Left soAsn
 AN_COMMA Left tmpAssign
@@ -1009,6 +1013,7 @@ AN_COMMA Right chSeq
 AN_COMMA Right chain
 AN_COMMA Right condNode
 AN_COMMA Right ctorValN
+AN_COMMA Right e
 AN_COMMA Right frIdn
 AN_COMMA Right fraIdn
 AN_COMMA Right idx
@@ -1042,6 +1047,7 @@ AN_DEREF Left PyMakeCellPtr(si)
 AN_DEREF Left PyMakeCellPtr(symIdx)
 AN_DEREF Left a2
 AN_DEREF Left addrNode
+AN_DEREF Left c
 AN_DEREF Left callCur
 AN_DEREF Left callNode
 AN_DEREF Left e
@@ -1360,6 +1366,7 @@ AN_PAIR Right y
 AN_PARFOR Left callNode
 AN_PTR_CAST Left CurASTNode
 AN_PTR_CAST Left Result
+AN_PTR_CAST Left e
 AN_PTR_CAST Left left
 AN_PTR_CAST Left lit
 AN_PTR_CAST Left node
