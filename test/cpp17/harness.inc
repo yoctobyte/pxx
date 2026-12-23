@@ -78,6 +78,11 @@ begin
   Result := -1;
 end;
 
+function CxsDeclaredNoexcept(f: Integer): Boolean;
+begin
+  Result := (CtDFlags[f] and cdfNoexcept) <> 0;
+end;
+
 function CxsConvFnTo(c, cls, depth: Integer): Integer;
 begin
   Result := -1;

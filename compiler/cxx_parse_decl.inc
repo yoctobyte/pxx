@@ -1008,6 +1008,11 @@ begin
           const urlifier * = nullptr);` after the friend declaration
           that gives none }
         CpCarryDefaults(ps, CtDInner[d]);
+      if (CpLastNxTok >= 0) and (CtDNxTok[d] < 0) and (CtDType[d] >= 0) and
+         ((CtTFlags[CtDType[d]] and ctfNoexceptExpr) <> 0) then
+      begin
+        CtDNxTok[d] := CpLastNxTok; CtDNxScope[d] := ps; CtDNxDepth[d] := CpTDepth;
+      end;
     end;
     { bit-field width }
     if inClass and CpIs(':') and (CtDKind[d] <> cdkFunc) then
@@ -1113,6 +1118,27 @@ begin
   { a statement or a namespace/class member ends with `;`; a condition, a
     for-init or a catch parameter leaves the terminator to its caller }
   if asStmt then CpExpect(';');
+end;
+
+{ the condition of function declaration d's noexcept (expr), parsed when it
+  is first asked for: it is a complete-class context ([class.mem]/6:
+  allocator_traits' `noexcept (_S_nothrow_destroy<_Tp> ())` names a member
+  template declared later), and most are never asked }
+function CpNoexceptCond(d: Integer): Integer;
+var sP, sScope, sDepth, sLast, sParams, sAccess, sNx, sNxT: Integer;
+begin
+  Result := CtDNxNode[d];
+  if (Result >= 0) or (CtDNxTok[d] < 0) then Exit;
+  sP := CpP; sScope := CpScope; sDepth := CpTDepth; sLast := CpLastDecl; sParams := CpLastParams;
+  sAccess := CpAccess; sNx := CpLastNxNode; sNxT := CpLastNxTok;
+  CpP := CtDNxTok[d];
+  CpScope := CtDNxScope[d];
+  CpTDepth := CtDNxDepth[d];
+  CpNext;
+  Result := CpParseAssignExpr;
+  CtDNxNode[d] := Result;
+  CpP := sP; CpScope := sScope; CpTDepth := sDepth; CpLastDecl := sLast; CpLastParams := sParams;
+  CpAccess := sAccess; CpLastNxNode := sNx; CpLastNxTok := sNxT;
 end;
 
 { ---------------------------------------------------------------- classes }

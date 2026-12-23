@@ -29,6 +29,7 @@ var
     derived class's implicit one: the base's protected members are
     accessible there ([class.protected]; googletest's MatcherBase declares
     its copy and move protected, and Matcher's implicit assignments use them) }
+  CxrAnyAccess: Boolean = False;   { CxrSubobjectsOk asks whether a member that exists may throw }
   CxrForBase: Boolean = False;
 
 { the class decl of class type t (cv ignored), or -1 }
@@ -555,6 +556,8 @@ function CxrConstructible(t, args, mode: Integer): Boolean; forward;
 { cxx_sema.inc: a conversion function of a class, explicit or not, to class cls }
 function CxsConvFnTo(c, cls, depth: Integer): Integer; forward;
 function CxrAssignable(t, u, mode: Integer): Boolean; forward;
+{ cxx_sema.inc: is function f declared noexcept, and its condition true }
+function CxsDeclaredNoexcept(f: Integer): Boolean; forward;
 
 { which special members d's user declares: declared[k] for CxrSpecial's kinds }
 procedure CxrDeclared(d: Integer; var declared: array of Boolean);
@@ -572,7 +575,7 @@ end;
 { is every subobject (base or member) of d OK for special member kind k
   with mode (0 well-formed, 1 trivial, 2 nothrow)? }
 function CxrSubobjectsOk(d, k, mode: Integer): Boolean;
-var l, i, t, m, nb: Integer; sv, ok: Boolean;
+var l, i, t, m, nb: Integer; sv, svAny, ok: Boolean;
 begin
   Result := False;
   { members that make the implicit default constructor or copy assignment deleted }
@@ -594,6 +597,10 @@ begin
     t := CxrElem(t);
     sv := CxrForBase;
     CxrForBase := i < nb;
+    { std::pair's private base __pair_base, whose friend it is: the
+      defaulted member is there, so it can reach its subobjects' }
+    svAny := CxrAnyAccess;
+    CxrAnyAccess := mode = 2;
     ok := True;
     case k of
       1: if (CxrClass(t) >= 0) and not CxrConstructible(t, CtList(0), mode) then ok := False;
@@ -603,6 +610,7 @@ begin
       5: if not CxrAssignable(CtTyLRef(t), CtTyRRef(t), mode) then ok := False;
     end;
     CxrForBase := sv;
+    CxrAnyAccess := svAny;
     if not ok then Exit;
   end;
   Result := True;
@@ -712,7 +720,7 @@ begin
   if acc = ctaNone then begin
     if (CtDFlags[d] and cdfStruct) <> 0 then acc := ctaPublic else acc := ctaPrivate;
   end;
-  Result := (acc = ctaPublic) or (CxrForBase and (acc = ctaProtected));
+  Result := (acc = ctaPublic) or CxrAnyAccess or (CxrForBase and (acc = ctaProtected));
 end;
 
 { the special member kind r is for class d (its own, or implicit), for mode checks }
@@ -745,7 +753,9 @@ begin
       Result := False;
     end;
   end else begin
-    if (CtDFlags[r] and cdfNoexcept) <> 0 then Exit;
+    { (it tested a flag nothing set: is_nothrow_copy_constructible and
+      the like were false for every member a program declares) }
+    if CxsDeclaredNoexcept(r) then Exit;
     if not implicit_ then begin Result := False; Exit; end;
     if (k >= 1) and (k <= 5) then Result := CxrSubobjectsOk(d, k, 2) else Result := False;
   end;
@@ -777,9 +787,11 @@ begin
 end;
 
 function CxrConstructible(t, args, mode: Integer): Boolean;
-var u, d, n, m, i, r, nodes: Integer; cands: array of Integer; nc: Integer; s: TCxoIcs;
+var u, d, n, m, i, r, nodes: Integer; cands: array of Integer; nc: Integer; s: TCxoIcs; any: Boolean;
 begin
   Result := False;
+  any := CxrAnyAccess;
+  CxrAnyAccess := False;
   { pair<mode, poly_int<1, wide_int_ref>> from a poly_int<1, wide_int>
     (gcc emit-rtl compare_type): the operands may be template-ids still }
   t := CxrResolveOperand(t);
@@ -796,6 +808,7 @@ begin
   end;
   if CtTKind[u] = ctkArray then begin
     if (CtTN[u] < 0) or (n <> 0) then Exit;
+    CxrAnyAccess := any;
     Result := CxrConstructible(CtTSub[u], args, mode);
     Exit;
   end;
@@ -833,6 +846,7 @@ begin
   nodes := CtList(n);
   for i := 0 to n - 1 do CtListSet(nodes, i, CxrDeclval(CtListAt(args, i)));
   r := CxoResolve(CtListFrom(cands, nc), nodes, -1, -1, CtGlobal);
+  CxrAnyAccess := any;
   Result := CxrUsable(d, r) and CxrChosenOk(d, r, mode);
   { direct-initialization from one class object also takes its explicit
     conversion functions to the class ([over.match.copy]/1.2): a key
@@ -844,9 +858,11 @@ begin
 end;
 
 function CxrAssignable(t, u, mode: Integer): Boolean;
-var lt, d, m, r, obj: Integer; cands: array of Integer; nc, i: Integer; s: TCxoIcs;
+var lt, d, m, r, obj: Integer; cands: array of Integer; nc, i: Integer; s: TCxoIcs; any: Boolean;
 begin
   Result := False;
+  any := CxrAnyAccess;
+  CxrAnyAccess := False;
   t := CxrResolveOperand(t);
   u := CxrResolveOperand(u);
   lt := CtNonRef(t);
@@ -880,6 +896,7 @@ begin
   if nc = 0 then Exit;
   obj := CxrDeclval(t);
   r := CxoResolve(CtListFrom(cands, nc), CtListFrom([CxrDeclval(u)], 1), obj, -1, CtGlobal);
+  CxrAnyAccess := any;
   Result := CxrUsable(d, r) and CxrChosenOk(d, r, mode);
 end;
 

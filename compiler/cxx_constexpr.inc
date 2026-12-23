@@ -4312,8 +4312,27 @@ begin
         { sema keeps the answer (CxsExpr): 2 can throw, 3 cannot. In a body
           evaluated before sema reached it (a call in a template argument),
           analysed now, its names from the evaluation's scope }
-        if (CtNIVal[n] < 2) and Assigned(CxeNoexceptHook) then CxeNoexceptHook(n, CxeScope);
-        if CtNIVal[n] >= 2 then begin v := CtNIVal[n] - 2; Result := True; end
+        { under template arguments (a template argument being substituted):
+          a copy with them in, as n is every instance's. The first one's
+          answer stayed on n, and its operand's types were the parameters:
+          `__bool_constant<noexcept (swap (declval<_Tp &> (), ...))>` }
+        c := n;
+        if (CtNIVal[n] < 2) and (CtNA[n] >= 0) and (CxtCtxN > CxtCtxBase) then
+        begin
+          c := CtNode(cnkNoexcept, CtNTok[n]);
+          CtNScope[c] := CtNScope[n];
+          CtNA[c] := CxiOperandIsolated(CtNA[n]);
+          if CtNA[c] < 0 then c := n;
+        end;
+        { the copy's names are not the outer template's parameters any more }
+        sv := CxtCtxBase;
+        if c <> n then CxtCtxBase := CxtCtxN;
+        { and its calls deduce in the slots of any deduction in progress }
+        CxtDedPush;
+        if (CtNIVal[c] < 2) and Assigned(CxeNoexceptHook) then CxeNoexceptHook(c, CxeScope);
+        CxtDedPop;
+        CxtCtxBase := sv;
+        if CtNIVal[c] >= 2 then begin v := CtNIVal[c] - 2; Result := True; end
         else Result := CxeFail('a noexcept operand not analysed');
       end;
     cnkTypeTrait: begin

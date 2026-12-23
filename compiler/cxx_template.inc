@@ -5531,6 +5531,28 @@ begin
   end;
 end;
 
+{ expression node cloned under the context as an operand of its own, not as
+  a part of a body being instantiated: with that body's pattern scope still
+  set, `bool B = noexcept (...)` cloned the body around it, without end }
+function CxiOperandIsolated(node: Integer): Integer;
+var sNode, sScope, sDecl: TCxtIntArr; sOld, sNew, sSpec, sPackN, sCur, sBase: Integer;
+    sPackName: array of AnsiString; sPackCount: array of Integer;
+begin
+  sNode := CxiNodeMap; sScope := CxiScopeMap; sDecl := CxiDeclMap;
+  sOld := CxiOldPS; sNew := CxiNewPS; sSpec := CxiSpec; sPackN := CxiPackN; sCur := CxiCurScope;
+  sBase := CxiBaseScope;
+  sPackName := Copy(CxiPackName, 0, Length(CxiPackName));
+  sPackCount := Copy(CxiPackCount, 0, Length(CxiPackCount));
+  CxiNodeMap := nil; CxiScopeMap := nil; CxiDeclMap := nil;
+  CxiOldPS := -1; CxiNewPS := -1; CxiSpec := -1; CxiPackN := 0;
+  CxiCurScope := CxiBaseScope; CxiBaseScope := -1;
+  Result := CxiNode(node);
+  CxiNodeMap := sNode; CxiScopeMap := sScope; CxiDeclMap := sDecl;
+  CxiOldPS := sOld; CxiNewPS := sNew; CxiSpec := sSpec; CxiPackN := sPackN; CxiCurScope := sCur;
+  CxiBaseScope := sBase;
+  CxiPackName := sPackName; CxiPackCount := sPackCount;
+end;
+
 function CxiDecltypeIsolated0(node: Integer): Integer;
 var sNode, sScope, sDecl: TCxtIntArr; sOld, sNew, sSpec, sPackN, sCur, sIdx, sBase, a, ps, m: Integer; sFail, sSub: Boolean;
     sPackName: array of AnsiString; sPackCount: array of Integer;
@@ -6181,23 +6203,77 @@ end;
   the outer clone's (node, scope and decl maps, the parameter scopes, the
   packs) comes back after it. It was left reset, and the rest of the outer
   body cloned without its maps: its types kept the pattern's parameters }
-function CxtInstantiateFunc(spec: Integer): Boolean;
+function CxtNoexceptCond0(spec: Integer; var scope: Integer): Integer; forward;
+
+{ nx < 0: spec's body. nx >= 0: the condition of its noexcept (expr), whose
+  node comes back in nx (-1: none) and its scope in nxScope }
+function CxtInstantiateFuncOr(spec: Integer; var nx, nxScope: Integer): Boolean;
 var sNode, sScope, sDecl: TCxtIntArr; sOld, sNew, sSpec, sPackN, sCur, sIdx: Integer;
     sPackName: array of AnsiString; sPackCount: array of Integer;
 begin
-  if (CtDBody[spec] < 0) and (CtDTArgs[spec] >= 0) then CxtNoteUnfolded(spec);
-  if (CxiInBody = 0) and (CxiInBodyHeld = 0) then begin Result := CxtInstantiateFunc0(spec); Exit; end;
+  if (nx < 0) and (CxiInBody = 0) and (CxiInBodyHeld = 0) then begin Result := CxtInstantiateFunc0(spec); Exit; end;
   sNode := CxiNodeMap; sScope := CxiScopeMap; sDecl := CxiDeclMap;
   sOld := CxiOldPS; sNew := CxiNewPS; sSpec := CxiSpec; sPackN := CxiPackN; sCur := CxiCurScope;
   sIdx := CxtPackIdx;
   sPackName := Copy(CxiPackName, 0, Length(CxiPackName));
   sPackCount := Copy(CxiPackCount, 0, Length(CxiPackCount));
   CxiNodeMap := nil; CxiScopeMap := nil; CxiDeclMap := nil;
-  Result := CxtInstantiateFunc0(spec);
+  if nx < 0 then Result := CxtInstantiateFunc0(spec)
+  else begin nx := CxtNoexceptCond0(spec, nxScope); Result := nx >= 0; end;
   CxiNodeMap := sNode; CxiScopeMap := sScope; CxiDeclMap := sDecl;
   CxiOldPS := sOld; CxiNewPS := sNew; CxiSpec := sSpec; CxiPackN := sPackN; CxiCurScope := sCur;
   CxtPackIdx := sIdx;
   CxiPackName := sPackName; CxiPackCount := sPackCount;
+end;
+
+function CxtInstantiateFunc(spec: Integer): Boolean;
+var nx, sc: Integer;
+begin
+  if (CtDBody[spec] < 0) and (CtDTArgs[spec] >= 0) then CxtNoteUnfolded(spec);
+  nx := -1; sc := -1;
+  Result := CxtInstantiateFuncOr(spec, nx, sc);
+end;
+
+{ instance spec's noexcept condition: its pattern's, cloned under spec's
+  template arguments with a parameter scope of its own, as a body is }
+function CxtNoexceptCond0(spec: Integer; var scope: Integer): Integer;
+var pat, tmpl, k, fc, pushed, oldPS, m, e: Integer;
+begin
+  Result := -1;
+  pat := CtDPattern[spec]; tmpl := -1;
+  if pat < 0 then Exit;
+  if CtDKind[pat] = cdkTemplate then begin
+    tmpl := pat;
+    pat := CtDPattern[tmpl]; k := 0;
+    while (pat >= 0) and (CtDKind[pat] = cdkTemplate) and (k < 8) do begin pat := CtDPattern[pat]; Inc(k); end;
+  end;
+  if (pat < 0) or (CtDKind[pat] <> cdkFunc) or (CtDNxTok[pat] < 0) then Exit;
+  e := CpNoexceptCond(pat);
+  if e < 0 then Exit;
+  fc := CxtFriendClassOf(spec);
+  if fc >= 0 then pushed := CxtPushEnclosing(CtDInner[fc])
+  else if tmpl >= 0 then pushed := CxtPushEnclosing(CtDScope[tmpl])
+  else pushed := CxtPushEnclosing(CtDScope[spec]);
+  if tmpl >= 0 then begin CxtPushCtx(CxtParams(tmpl), CtDTArgs[spec]); pushed := pushed + 1; end;
+  oldPS := CtDNxScope[pat];
+  CxiOldPS := oldPS;
+  if fc >= 0 then CxiNewPS := CtScope(CtSKind[oldPS], CtDInner[fc], spec)
+  else CxiNewPS := CtScope(CtSKind[oldPS], CtDScope[spec], spec);
+  CxiSpec := spec;
+  CxiPackN := 0;
+  CxtPackIdx := -1;
+  CxiCurScope := oldPS;
+  CtSUsing[CxiNewPS] := CtSUsing[oldPS];
+  scope := CxiNewPS;
+  Inc(CxiInBody);
+  m := CtSFirst[oldPS];
+  while m >= 0 do begin
+    if CxiMapAt(CxiDeclMap, m) < 0 then CxiCloneDecl(m, CxiNewPS);
+    m := CtDNextInScope[m];
+  end;
+  Result := CxiNode(e);
+  Dec(CxiInBody);
+  while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
 end;
 
 { two parameter types of one pattern written alike: the same node, or

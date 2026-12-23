@@ -2872,10 +2872,12 @@ end;
 { after a function declarator's `)`: cv, ref-qualifier, noexcept, attributes,
   trailing return type, `= 0` is the caller's }
 var CpLastNxNode: Integer = -1;   { CpParseFuncTail: a noexcept (N) of a value template parameter N, its node }
+    CpLastNxTok: Integer = -1;    { and the token of any noexcept (expr)'s `(` }
 
 procedure CpParseFuncTail(var cv, refq, flags: Integer; var trailing: Integer);
-var saveSc, nxd: Integer;
+var saveSc, nxd, nxTok: Integer;
 begin
+  nxTok := -1;
   cv := CpParseCv;
   refq := 0;
   if CpIs('&') then begin CpNext; refq := 1; end
@@ -2890,7 +2892,7 @@ begin
     begin
       { noexcept(true) / noexcept(false); another expression: sema's }
       if (CpPeek(1) = 'true') and (CpPeek(2) = ')') then flags := flags or ctfNoexcept
-      else if not ((CpPeek(1) = 'false') and (CpPeek(2) = ')')) then flags := flags or ctfNoexceptExpr;
+      else if not ((CpPeek(1) = 'false') and (CpPeek(2) = ')')) then begin flags := flags or ctfNoexceptExpr; nxTok := CpP; end;
       CpLastNxNode := -1;
       if (CpPeek(2) = ')') and (CxTokKind[CpP + 1] = CXK_IDENT) then
       begin
@@ -2925,6 +2927,7 @@ begin
     trailing := CpParseTypeId;
     CpScope := saveSc;
   end;
+  CpLastNxTok := nxTok;
 end;
 
 { is the `(` at the cursor the start of a nested declarator (not a parameter

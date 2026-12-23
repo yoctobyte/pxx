@@ -1,6 +1,6 @@
 ---
 title: "C++17: a conditional noexcept (expr) counts as noexcept, so vector growth of a type with a throwing copy terminates"
-status: open
+status: done
 area: cxx17-frontend
 created: 2026-12-23
 found-by: nlohmann json unit-ordered_map, "the container is unchanged if growing it throws"
@@ -66,3 +66,26 @@ actually crosses such a choice see a difference.
   0 (CxtFoldArg of a static data member of a class template instance).
 - Leave an unfolded condition as today (noexcept) to stay safe; never let
   it become a substitution failure.
+
+## Fixed 2026-12-23
+
+- The condition's tokens, parameter scope and template depth are kept on the
+  declaration (CtDNxTok ...). It is parsed when first asked for
+  (CpNoexceptCond), so with every class complete, cloned for the instance
+  (CxtNoexceptCond0) and evaluated once (CxsNxHolds). One that cannot be
+  evaluated still counts as noexcept.
+- The trait that folded to 0: CxrChosenOk tested cdfNoexcept, which only a test
+  harness sets. So is_nothrow_copy_constructible and all its relatives were
+  false for every member a program declares. It asks the function's type now.
+- `noexcept (e)` in a template argument was analysed on the template's own
+  node, and the first instance's answer stayed for all; now on a copy with the
+  arguments in (CxiOperandIsolated).
+- An implicit copy or move can throw when a member's can; a call through a
+  pointer to a noexcept function cannot; std::pair's private base no longer
+  makes its copy a throwing one.
+
+Row cpp17/noexcept_conditions. The published compiler fails it.
+
+Not done: a function whose condition holds has no terminate guard (an exception
+leaving it reaches the caller), and `noexcept (false)` on a destructor is not
+looked at in a noexcept operand.

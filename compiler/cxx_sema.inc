@@ -5345,16 +5345,107 @@ begin
   CtNCat[n] := ccLvalue;
 end;
 
-{ can analysed expression e throw ([except.spec]/6, approximately): a call
-  or construction of a function not declared noexcept (a conditional
-  noexcept(expr) counts as noexcept), a call through a pointer, new, throw }
-function CxsFnNoexcept(f: Integer): Boolean;
+{ does the condition of f's noexcept (expr) hold: parsed, instantiated and
+  evaluated when first asked. One that cannot be evaluated here (dependent, or
+  asked again while being answered) counts as noexcept. It always did:
+  noexcept (std::__relocate_a (...)) held for a type whose copy throws, so
+  growing a vector of it terminated instead of passing the exception on }
+function CxsNxHolds(f: Integer): Boolean;
+var n, sc, save, sp, sUnev, base: Integer; sf, sSub: Boolean; sWhy, sEWhy: AnsiString; v: Int64;
+begin
+  Result := CtDNxVal[f] <> 1;
+  if CtDNxVal[f] <> 0 then Exit;
+  { the pattern itself, uninstantiated }
+  if (CtDPattern[f] < 0) and (CtDNxDepth[f] > 0) then Exit;
+  CtDNxVal[f] := 3;
+  sSub := CxtSubstFailed; sWhy := CxtWhy; sEWhy := CxeWhy;
+  sp := CxtProbe; sf := CxtProbeFailed;
+  CxtProbe := CxtProbe + 1; CxtProbeFailed := False;
+  CxtSubstFailed := False;
+  CxtDedPush;
+  if CtDNxTok[f] >= 0 then begin n := CpNoexceptCond(f); sc := CtDNxScope[f]; end
+  else begin
+    n := 0; sc := -1;
+    if not CxtInstantiateFuncOr(f, n, sc) then n := -1;
+  end;
+  if (n >= 0) and not CxtSubstFailed and not CxtProbeFailed then
+  begin
+    save := CxsScope; sUnev := CxsUneval; base := CxtCtxBase;
+    CxsScope := sc; CxsUneval := 0; CxtCtxBase := CxtCtxN;
+    CxsExpr(n);
+    if not CxtProbeFailed and CxeEval(n, v) then CtDNxVal[f] := 1 + Ord(v <> 0);
+    CxsScope := save; CxsUneval := sUnev; CxtCtxBase := base;
+  end;
+  CxtDedPop;
+  { PXXDBG=cxe.why: the condition that was not evaluated, and why }
+  if (CtDNxVal[f] = 3) and PxxDbgEnabled('cxe.why') then
+    writeln(StdErr, '[cxe.why] noexcept of ', CtDName[f], ': ', CxtWhy, ' ', CxeWhy);
+  CxtProbe := sp; CxtProbeFailed := sf;
+  CxtSubstFailed := sSub; CxtWhy := sWhy; CxeWhy := sEWhy;
+  Result := CtDNxVal[f] <> 1;
+end;
+
+function CxsDeclaredNoexcept(f: Integer): Boolean;
 begin
   Result := (f >= 0) and (CtDType[f] >= 0) and
-            (((CtTFlags[CtDType[f]] and (ctfNoexcept or ctfNoexceptExpr)) <> 0) or
-             { destructors, and the compiler-made or defaulted members of
-               classes whose members do not throw (the usual case) }
-             ((CtDFlags[f] and (cdfDtor or cdfImplicit or cdfDefaulted)) <> 0));
+            (((CtTFlags[CtDType[f]] and ctfNoexcept) <> 0) or
+             (((CtTFlags[CtDType[f]] and ctfNoexceptExpr) <> 0) and CxsNxHolds(f)));
+end;
+
+{ can analysed expression e throw ([except.spec]/6, approximately): a call
+  or construction of a function not declared noexcept, a call through a
+  pointer, new, throw }
+function CxsFnNoexcept(f: Integer): Boolean;
+var c, k: Integer;
+begin
+  Result := CxsDeclaredNoexcept(f);
+  if Result or (f < 0) then Exit;
+  Result := (CtDFlags[f] and cdfDtor) <> 0;
+  if Result or ((CtDFlags[f] and (cdfImplicit or cdfDefaulted)) = 0) then Exit;
+  { a compiler-made or defaulted member: as its class's members' are }
+  Result := True;
+  c := -1;
+  if (CtDScope[f] >= 0) and (CtSKind[CtDScope[f]] = cskClass) then c := CtSOwner[CtDScope[f]];
+  if c < 0 then Exit;
+  k := CxrKindOf(c, f);
+  if (k >= 1) and (k <= 5) then Result := CxrSubobjectsOk(c, k, 2);
+end;
+
+{ e makes a class object with no constructor named: a copy or move of
+  another object of the class, or a default one, by the implicit member.
+  Can that one throw, as its members' can }
+function CxsImplicitMayThrow(e: Integer): Boolean;
+var t, s, st, args: Integer;
+begin
+  Result := False;
+  if (CtNType[e] < 0) or CtIsRef(CtNType[e]) then Exit;
+  t := CtUnqual(CtNType[e]);
+  if (CtTKind[t] <> ctkClass) or CxtDependent(t) then Exit;
+  if CtNKind[e] = cnkCast then s := CtNA[e] else s := CtNKid[e];
+  if s < 0 then begin
+    if CtNKind[e] <> cnkConstruct then Exit;
+    args := CtList(0);
+  end
+  else begin
+    if (CtNNext[s] >= 0) or not (CtNCat[s] in [ccLvalue, ccXvalue]) or (CtNType[s] < 0) then Exit;
+    st := CtNonRef(CtNType[s]);
+    if (CtTKind[CtUnqual(st)] <> ctkClass) or (CtTDecl[CtUnqual(st)] <> CtTDecl[t]) then Exit;
+    { (an implicit move is marked so, its operand bound as a const &) }
+    if (CtNKind[e] = cnkConstruct) and (CtNIVal[e] = 1) then args := CtListFrom([CtTyRRef(CtUnqual(st))], 1)
+    else if CtNCat[s] = ccLvalue then args := CtListFrom([CtTyLRef(st)], 1) else args := CtListFrom([CtTyRRef(st)], 1);
+  end;
+  Result := CxrConstructible(t, args, 0) and not CxrConstructible(t, args, 2);
+end;
+
+{ a call through a pointer or reference to a noexcept function type }
+function CxsCalleeNoexcept(c: Integer): Boolean;
+var t: Integer;
+begin
+  Result := False;
+  if (c < 0) or (CtNType[c] < 0) then Exit;
+  t := CtUnqual(CtNonRef(CtNType[c]));
+  if CtTKind[t] = ctkPtr then t := CtUnqual(CtTSub[t]);
+  Result := (CtTKind[t] = ctkFunc) and ((CtTFlags[t] and ctfNoexcept) <> 0);
 end;
 
 function CxsMayThrow(e, depth: Integer): Boolean;
@@ -5362,10 +5453,16 @@ var k: Integer;
 begin
   Result := False;
   if (e < 0) or (depth > 200) then Exit;
+  if (CtNKind[e] in [cnkCast, cnkConstruct]) and (CtNDecl[e] < 0) and CxsImplicitMayThrow(e) then
+  begin
+    Result := True;
+    Exit;
+  end;
   case CtNKind[e] of
     cnkThrow, cnkNew: begin Result := True; Exit; end;
     cnkCall:
-      if (CtNDecl[e] < 0) or not CxsFnNoexcept(CtNDecl[e]) then
+      if ((CtNDecl[e] < 0) and not CxsCalleeNoexcept(CtNA[e])) or
+         ((CtNDecl[e] >= 0) and not CxsFnNoexcept(CtNDecl[e])) then
         { a pseudo-destructor call has no function: it cannot throw }
         if not ((CtNA[e] >= 0) and (CtNKind[CtNA[e]] = cnkMember) and (Copy(CtNStr[CtNA[e]], 1, 1) = '~')) then
         begin Result := True; Exit; end;

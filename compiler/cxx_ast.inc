@@ -228,6 +228,11 @@ var
   CtDBases: array of Integer;             { class: list of base entries (CtB*) }
   CtDTarget: array of Integer;            { using / alias / template: what it names }
   CtDPattern: array of Integer;           { template: the templated decl; instance: its template }
+  { a function declared noexcept (expr), expr not true or false: the token
+    of its `(`, the parameter scope and template depth it is written at,
+    the parsed expression (-1 before), and whether it holds (0 not
+    asked, 1 no, 2 yes, 3 being asked or not known). CxsNxHolds }
+  CtDNxTok, CtDNxScope, CtDNxDepth, CtDNxNode, CtDNxVal: array of Integer;
   CtDTParams: array of Integer;           { template: list of its template-parameter decls }
   CtDTArgs: array of Integer;             { instance / specialization: list of template args (CtA*) }
   CtDDepth, CtDIndex: array of Integer;   { template parameter position }
@@ -840,8 +845,10 @@ begin
     SetLength(CtDAlign, n); SetLength(CtDAlignReq, n); SetLength(CtDShadow, n);
     SetLength(CtDAbiTags, n); SetLength(CtDDisc, n); SetLength(CtDSeq, n); SetLength(CtDLambdaCtx, n);
     SetLength(CtDSpecFirst, n); SetLength(CtDSpecNext, n);
+    SetLength(CtDNxTok, n); SetLength(CtDNxScope, n); SetLength(CtDNxDepth, n); SetLength(CtDNxNode, n); SetLength(CtDNxVal, n);
   end;
   Result := CtDN;
+  CtDNxTok[Result] := -1; CtDNxScope[Result] := -1; CtDNxDepth[Result] := 0; CtDNxNode[Result] := -1; CtDNxVal[Result] := 0;
   CtDKind[Result] := kind; CtDScope[Result] := scope; CtDType[Result] := -1;
   CtDAccess[Result] := ctaNone; CtDNextInScope[Result] := -1; CtDFlags[Result] := 0;
   CtDName[Result] := name; CtDTok[Result] := tok; CtDBody[Result] := -1; CtDInner[Result] := -1;
