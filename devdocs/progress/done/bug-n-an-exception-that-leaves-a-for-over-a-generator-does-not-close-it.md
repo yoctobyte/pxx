@@ -40,7 +40,7 @@ try/finally. What went wrong was inside it.
 - An exception raised by a finally suite during `close()` now reaches the caller.
 - A cursor finalized while an exception passes keeps that exception in flight.
 
-Commit: PENDING-COMMIT
+Commit: 01e314b3b4
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 01e314b3b4.

@@ -45,4 +45,4 @@ test_nilpy_a_method_call_with_the_wrong_argument_count,
 ..._a_pascal_method_of_another_class_does_not_run.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 01e314b3b4.
