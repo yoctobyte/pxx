@@ -1,0 +1,45 @@
+time.struct_time(tm_year=1970, tm_mon=1, tm_mday=1, tm_hour=0, tm_min=0, tm_sec=0, tm_wday=3, tm_yday=1, tm_isdst=0) (2024, 7, 3, 11, 46, 40) CEST 3600 1 True True 9
+2024 7 3 11 46 40 2 185 1 [2024, 7, 3] 2024 1
+0 (1970, 1, 1, 1, 0, 0, 3, 1, 0) CET 3600 True CET +0100
+1711846800 (2024, 3, 31, 3, 0, 0, 6, 91, 1) CEST 7200 True CEST +0200
+1711846799 (2024, 3, 31, 1, 59, 59, 6, 91, 0) CET 3600 True CET +0100
+1729990800 (2024, 10, 27, 2, 0, 0, 6, 301, 0) CET 3600 True CET +0100
+1729990799 (2024, 10, 27, 2, 59, 59, 6, 301, 1) CEST 7200 True CEST +0200
+1729994400 (2024, 10, 27, 3, 0, 0, 6, 301, 0) CET 3600 True CET +0100
+2000000000.0 (2033, 5, 18, 5, 33, 20, 2, 138, 1) CEST 7200 True CEST +0200
+5000000000.0 (2128, 6, 11, 10, 53, 20, 4, 163, 1) CEST 7200 True CEST +0200
+Mon Jan  2 03:04:05 2024 Thu Jan  1 01:00:00 1970 1741313045.0 Fri Jan  2 00:00:00 1970
+1711848600.0 1729992600.0 1729992600.0 1729989000.0
+['2023', '11', '14', '22', '13', '20', '318', '23', '20', '10', 'PM', 'pm', 'Tue', 'Tuesday', 'Nov', 'November', 'Nov', '14', '22', '10', '2', '2', '46', '46', '2023', '46', '11/14/23', '11/14/23', '2023-11-14', '22:13:20', '22:13:20', '22:13', '10:13:20 PM', 'Tue Nov 14 22:13:20 2023', '\n', '\t', '%', '%q', '%E', '%:'] 100% é 2023%
+('5', '%q') ValueError: 'q' is a bad directive in format '%q'
+('a', '%') ValueError: stray % in format '%'
+('12 pm', '%I %p') (1900, 1, 1, 12, 0, 0, 0, 1, -1)
+('12 AM', '%I %p') (1900, 1, 1, 0, 0, 0, 0, 1, -1)
+('Mon 2024 5', '%a %Y %W') (2024, 1, 29, 0, 0, 0, 0, 29, -1)
+('2024 060', '%Y %j') (2024, 2, 29, 0, 0, 0, 3, 60, -1)
+('10:5', '%H:%M') (1900, 1, 1, 10, 5, 0, 0, 1, -1)
+(' 5 2024', '%d %Y') (2024, 1, 5, 0, 0, 0, 4, 5, -1)
+('5', '%U') (1900, 1, 1, 0, 0, 0, 0, 1, -1)
+('2024 12 3', '%Y %W %w') (2024, 3, 20, 0, 0, 0, 2, 80, -1)
+('2024 12 3', '%Y %U %w') (2024, 3, 27, 0, 0, 0, 2, 87, -1)
+('+05', '%z') ValueError: time data '+05' does not match format '%z'
+('+0530', '%z') (1900, 1, 1, 0, 0, 0, 0, 1, -1)
+('+05:30:10.5', '%z') (1900, 1, 1, 0, 0, 0, 0, 1, -1)
+('QQT', '%Z') ValueError: time data 'QQT' does not match format '%Z'
+('1  2', '%H %M') (1900, 1, 1, 1, 2, 0, 0, 1, -1)
+('12', '%H %M') ValueError: time data '12' does not match format '%H %M'
+('1a', '%H%M') ValueError: time data '1a' does not match format '%H%M'
+('135 2024', '%m%d %Y') ValueError: time data '135 2024' does not match format '%m%d %Y'
+('30 Feb 2024', '%d %b %Y') ValueError: day 30 must be in range 1..29 for month 2 in year 2024
+('2024-W05-3', '%G-W%V-%u') (2024, 1, 31, 0, 0, 0, 2, 31, -1)
+('march 3 99', '%B %d %y') (1999, 3, 3, 0, 0, 0, 2, 62, -1)
+('07/04/68', '%x') (2068, 7, 4, 0, 0, 0, 2, 186, -1)
+('x', 'x y') ValueError: time data 'x' does not match format 'x y'
+('25', '%H') ValueError: unconverted data remains: 5
+('Wed Jul  3 11:46:40 2024', '%c') (2024, 7, 3, 11, 46, 40, 2, 185, -1)
+('5 extra', '%M') ValueError: unconverted data remains:  extra
+("it's", '%Y') ValueError: time data "it's" does not match format '%Y'
+('2024', '%y') ValueError: unconverted data remains: 24
+True True True True
+month out of range
+time.struct_time(tm_year=2024, tm_mon=1, tm_mday=2, tm_hour=3, tm_min=4, tm_sec=5, tm_wday=6, tm_yday=7, tm_isdst=0) True

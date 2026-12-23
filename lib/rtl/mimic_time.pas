@@ -24,30 +24,23 @@ unit mimic_time;
 
   THE SUBSET: `monotonic`, `time`, `sleep`, `perf_counter`, and since
   2026-09-19 the calendar half That Space Program reaches for: `struct_time`,
-  `gmtime(secs)`, `strptime(s, fmt)` and `strftime(fmt[, t])`, whose format
-  directives are %Y %m %d %H %M %S %j and %%. Any other directive raises
-  ValueError naming it rather than printing something plausible. `perf_counter`
-  is `monotonic`: both read the nanosecond-sourced CLOCK_MONOTONIC here, and a
-  real program (tsp/ephem/bench.py) calls it, which outweighs the reason it
-  was once left out.
-
-  LOCAL TIME IS UTC, BY THIS RTL'S STANDING RULE AND NOT BY THIS FILE'S CHOICE.
-  sysutils has no timezone database and its GetLocalTime returns UTC (see its
-  comment there), so `strftime(fmt)` with no tuple formats the current UTC
-  time, where CPython uses localtime(). On a UTC machine the two agree. The day
-  a zone database lands in sysutils, this follows it.
+  `gmtime`, `localtime`, `mktime`, `strptime`, `strftime`, `asctime` and
+  `ctime`. The directives are C's, with the C locale's names; one that does not
+  exist is printed as it stands by strftime and refused by strptime, as CPython
+  on Linux does. `perf_counter` is `monotonic`: both read the nanosecond-sourced
+  CLOCK_MONOTONIC here. `datetime` formats and parses through this unit
+  (`_format`, `_parse`), so there is one table of directives.
 
   `struct_time` is a class with the nine `tm_*` fields, not CPython's tuple
   subclass. It INDEXES as the tuple does -- `gmtime(0)[0]` is the year, a
   negative index counts from the end, len() is 9 -- because MicroPython's
   gmtime returns a plain tuple and its libraries read it that way (ntptime's
-  `EPOCH_YEAR = gmtime(0)[0]`). It is not unpackable and has no tuple repr.
+  `EPOCH_YEAR = gmtime(0)[0]`). It iterates, unpacks and prints as one;
+  a slice needs tuple(t)[:6].
 
-  Absent, and said out loud rather than approximated: `localtime`/`mktime`
-  (they need that zone database), `monotonic_ns`/`time_ns` (trivial once
-  someone needs them; the nanoseconds are right here), and `process_time`.
-  A missing name fails at the call site naming the member, which is found in
-  one run.
+  Absent, and said out loud: `tzname`, `timezone`, `altzone` and `daylight`,
+  which are variables CPython fills in at import; `localtime().tm_zone` and
+  `.tm_gmtoff` answer the same question.
 
   THE CLOCK IDS ARE LINUX NUMBERS AND THAT IS A REAL LIMIT. 0 is CLOCK_REALTIME
   (platform.pas's own comment for PalClockGetTime says so: "PalRealtime is one
@@ -68,8 +61,16 @@ type
   public
     tm_year, tm_mon, tm_mday, tm_hour, tm_min, tm_sec: Integer;
     tm_wday, tm_yday, tm_isdst: Integer;
+    tm_zone, tm_gmtoff: Variant;
+    constructor Create; overload;
+    { struct_time((y, m, d, h, mi, s, wday, yday, isdst)) }
+    constructor Create(const seq: Variant); overload;
     function __getitem__(const k: Variant): Variant;
     function __len__: Integer;
+    function __iter__: TPyIter;
+    function __repr__: AnsiString;
+    function __eq__(const o: Variant): Boolean;
+    function __hash__: Int64;
   end;
 
 { Seconds from an arbitrary origin, never going backwards. CPython leaves the
@@ -80,6 +81,15 @@ function monotonic: Double;
 { Seconds since the Unix epoch, as a float. Can jump, in both directions --
   it is the wall clock. }
 function time: Double;
+
+{ The same clocks as whole nanoseconds. }
+function time_ns: Int64;
+function monotonic_ns: Int64;
+function perf_counter_ns: Int64;
+
+{ Processor time this process has used. }
+function process_time: Double;
+function process_time_ns: Int64;
 
 { Suspend for `seconds`, which may be fractional. }
 procedure sleep(seconds: Double);
@@ -100,13 +110,33 @@ function gmtime: struct_time; overload;
 function localtime(secs: Double): struct_time; overload;
 function localtime: struct_time; overload;
 
+{ Local time to seconds since the epoch; a field out of range carries, and
+  tm_isdst picks the pass through a repeated hour. }
+function mktime(const t: Variant): Double;
+
+{ `Thu Jan  1 00:00:00 1970`: of a tuple, or of seconds since the epoch. }
+function asctime(const t: Variant): AnsiString; overload;
+function asctime: AnsiString; overload;
+function ctime(secs: Double): AnsiString; overload;
+function ctime: AnsiString; overload;
+
+{ What strftime and strptime of this module and of datetime are made of. z and
+  zc are the offset as +0530 and +05:30, zone its name. }
+function _format(const fmt: AnsiString; y, m, d, h, mi, sec, us, wd, yd: Int64;
+                 const z, zc, zone: AnsiString): AnsiString;
+{ [y, m, d, h, mi, s, us, offset in seconds or None, its microseconds, zone or None] }
+function _parse(const s, fmt: AnsiString): TPyList;
+{ What local time adds to UTC at that instant. }
+function _utc_offset(secs: Int64): Int64;
+
 { Parse `s` against `fmt`. Fields the format does not name default to
   CPython's 1900-01-01 00:00:00, and tm_isdst is -1. A mismatch, an
   out-of-range field or unconverted trailing text raises ValueError. }
 function strptime(const s, fmt: AnsiString): struct_time;
 
 { Format `t`, or the current LOCAL time when it is omitted, as CPython does. }
-function strftime(const fmt: AnsiString; t: struct_time = nil): AnsiString;
+function strftime(const fmt: AnsiString): AnsiString; overload;
+function strftime(const fmt: AnsiString; const t: Variant): AnsiString; overload;
 
 { MicroPython's extensions to `time` (and all of `utime`, which is this module
   under its old name -- lib/rtl/mimic_utime.py). A MicroPython program and its
@@ -134,6 +164,7 @@ const
   { See the unit header on why these live here and why that is a limit. }
   PY_CLOCK_REALTIME  = 0;
   PY_CLOCK_MONOTONIC = 1;
+  PY_CLOCK_PROCESS   = 2;
   NSEC_PER_SEC       = 1000000000;
 
 { Seconds and nanoseconds to one Double.
@@ -174,6 +205,40 @@ end;
 function time: Double;
 begin
   Result := ReadClock(PY_CLOCK_REALTIME);
+end;
+
+function ReadClockNs(clockId: Integer): Int64;
+var sec, nsec: Int64;
+begin
+  sec := 0;
+  nsec := 0;
+  if PalClockGetTime(clockId, sec, nsec) <> 0 then Result := 0
+  else Result := sec * NSEC_PER_SEC + nsec;
+end;
+
+function time_ns: Int64;
+begin
+  Result := ReadClockNs(PY_CLOCK_REALTIME);
+end;
+
+function monotonic_ns: Int64;
+begin
+  Result := ReadClockNs(PY_CLOCK_MONOTONIC);
+end;
+
+function perf_counter_ns: Int64;
+begin
+  Result := ReadClockNs(PY_CLOCK_MONOTONIC);
+end;
+
+function process_time: Double;
+begin
+  Result := ReadClock(PY_CLOCK_PROCESS);
+end;
+
+function process_time_ns: Int64;
+begin
+  Result := ReadClockNs(PY_CLOCK_PROCESS);
 end;
 
 procedure sleep(seconds: Double);
@@ -330,29 +395,100 @@ end;
 
 { The two derived fields, from the date. 1970-01-01 was a Thursday, which is 3
   counting from Monday = 0. }
+constructor struct_time.Create;
+begin
+  tm_zone := pynone;
+  tm_gmtoff := pynone;
+end;
+
+constructor struct_time.Create(const seq: Variant);
+var l: TPyList;
+begin
+  tm_zone := pynone;
+  tm_gmtoff := pynone;
+  l := list(seq);
+  if l.count < 9 then
+    raise TypeError.Create('time.struct_time() takes an at least 9-sequence (' + IntToStr(l.count) + '-sequence given)');
+  tm_year := pyvar_to_int(l.at(0));
+  tm_mon := pyvar_to_int(l.at(1));
+  tm_mday := pyvar_to_int(l.at(2));
+  tm_hour := pyvar_to_int(l.at(3));
+  tm_min := pyvar_to_int(l.at(4));
+  tm_sec := pyvar_to_int(l.at(5));
+  tm_wday := pyvar_to_int(l.at(6));
+  tm_yday := pyvar_to_int(l.at(7));
+  tm_isdst := pyvar_to_int(l.at(8));
+  PXXObjRelease(Pointer(l));
+end;
+
+function StTuple(st: struct_time): TPyList;
+begin
+  Result := TPyList.Create;
+  Result.append(st.tm_year);
+  Result.append(st.tm_mon);
+  Result.append(st.tm_mday);
+  Result.append(st.tm_hour);
+  Result.append(st.tm_min);
+  Result.append(st.tm_sec);
+  Result.append(st.tm_wday);
+  Result.append(st.tm_yday);
+  Result.append(st.tm_isdst);
+  Result.FKind := PYSEQ_TUPLE;
+end;
+
 function struct_time.__getitem__(const k: Variant): Variant;
-var i: Integer;
+var i: Integer; l: TPyList;
 begin
   i := Integer(pyvar_to_int(k));
   if i < 0 then i := i + 9;
-  case i of
-    0: Result := tm_year;
-    1: Result := tm_mon;
-    2: Result := tm_mday;
-    3: Result := tm_hour;
-    4: Result := tm_min;
-    5: Result := tm_sec;
-    6: Result := tm_wday;
-    7: Result := tm_yday;
-    8: Result := tm_isdst;
-  else
-    raise IndexError.Create('tuple index out of range');
-  end;
+  if (i < 0) or (i > 8) then raise IndexError.Create('tuple index out of range');
+  l := StTuple(Self);
+  Result := l.at(i);
+  PXXObjRelease(Pointer(l));
 end;
 
 function struct_time.__len__: Integer;
 begin
   Result := 9;
+end;
+
+function struct_time.__iter__: TPyIter;
+var l: TPyList;
+begin
+  l := StTuple(Self);
+  Result := pyiter_of_list(l);
+  PXXObjRelease(Pointer(l));
+end;
+
+function struct_time.__repr__: AnsiString;
+begin
+  Result := 'time.struct_time(tm_year=' + IntToStr(tm_year) + ', tm_mon=' + IntToStr(tm_mon) +
+            ', tm_mday=' + IntToStr(tm_mday) + ', tm_hour=' + IntToStr(tm_hour) +
+            ', tm_min=' + IntToStr(tm_min) + ', tm_sec=' + IntToStr(tm_sec) +
+            ', tm_wday=' + IntToStr(tm_wday) + ', tm_yday=' + IntToStr(tm_yday) +
+            ', tm_isdst=' + IntToStr(tm_isdst) + ')';
+end;
+
+function struct_time.__eq__(const o: Variant): Boolean;
+var a, b: TPyList; i: Integer; ob: TObject;
+begin
+  Result := False;
+  if pyvartag(o) <> 7 then Exit;
+  ob := TObject(pyvarobj(o));
+  if ob is struct_time then b := StTuple(struct_time(ob))
+  else if (ob is TPyList) and (TPyList(ob).FKind = PYSEQ_TUPLE) then b := list(o)
+  else Exit;
+  a := StTuple(Self);
+  Result := b.count = 9;
+  for i := 0 to 8 do
+    if Result and not (a.at(i) = b.at(i)) then Result := False;
+  PXXObjRelease(Pointer(a));
+  PXXObjRelease(Pointer(b));
+end;
+
+function struct_time.__hash__: Int64;
+begin
+  Result := ((((tm_year * 13 + tm_mon) * 32 + tm_mday) * 24 + tm_hour) * 60 + tm_min) * 61 + tm_sec;
 end;
 
 procedure FillDerived(st: struct_time);
@@ -379,6 +515,8 @@ begin
   Result.tm_min := Integer((rem mod 3600) div 60);
   Result.tm_sec := Integer(rem mod 60);
   Result.tm_isdst := 0;
+  Result.tm_zone := 'UTC';
+  Result.tm_gmtoff := 0;
   FillDerived(Result);
 end;
 
@@ -394,6 +532,8 @@ var
   TzTransType: array of Integer; { the ttinfo each one switches to }
   TzOff: array of Int64;         { ttinfo: seconds EAST of UTC }
   TzDst: array of Integer;       { ttinfo: is_dst }
+  TzAbbr: array of AnsiString;   { ttinfo: CET, CEST }
+  TzNameNow: AnsiString;         { the name TzOffsetAt last answered for }
   TzRule: AnsiString;            { POSIX footer, '' when absent }
 
 function TzBE(const b: AnsiString; at, n: Integer): Int64;
@@ -445,11 +585,13 @@ begin
   p := p + tcnt * tsz;
   for i := 0 to tcnt - 1 do TzTransType[i] := Ord(b[p + i]);
   p := p + tcnt;
-  SetLength(TzOff, ycnt); SetLength(TzDst, ycnt);
+  SetLength(TzOff, ycnt); SetLength(TzDst, ycnt); SetLength(TzAbbr, ycnt);
   for i := 0 to ycnt - 1 do
   begin
     TzOff[i] := TzBE(b, p + i * 6, 4);
     TzDst[i] := Ord(b[p + i * 6 + 4]);
+    e := p + ycnt * 6 + Ord(b[p + i * 6 + 5]);
+    while (e <= Length(b)) and (b[e] <> #0) do begin TzAbbr[i] := TzAbbr[i] + b[e]; Inc(e); end;
   end;
   p := p + ycnt * 6 + ccnt + leap * (tsz + 4) + isstd + isut;
   { the footer: "\n<rule>\n", v2+ only }
@@ -493,6 +635,15 @@ begin
   else
     while (i <= Length(r)) and (((r[i] >= 'A') and (r[i] <= 'Z')) or
                                 ((r[i] >= 'a') and (r[i] <= 'z'))) do Inc(i);
+end;
+
+function TzRuleName(const r: AnsiString; i: Integer): AnsiString;
+var e: Integer;
+begin
+  e := i;
+  TzSkipName(r, e);
+  if (i <= Length(r)) and (r[i] = '<') then Result := Copy(r, i + 1, e - i - 2)
+  else Result := Copy(r, i, e - i);
 end;
 
 function TzNum(const r: AnsiString; var i: Integer): Int64;
@@ -552,14 +703,16 @@ end;
 
 { The offset (seconds east) and dst flag a POSIX rule gives instant t. }
 function TzRuleOffset(const r: AnsiString; t: Int64; out isdst: Integer): Int64;
-var i: Integer; stdOff, dstOff, y, mo, d, s1, s2: Int64; hasDst: Boolean;
+var i: Integer; dstName: AnsiString; stdOff, dstOff, y, mo, d, s1, s2: Int64; hasDst: Boolean;
 begin
   isdst := 0;
   i := 1;
+  TzNameNow := TzRuleName(r, i);
   TzSkipName(r, i);
   stdOff := -TzHms(r, i);                          { POSIX offsets are WEST }
   Result := stdOff;
   if i > Length(r) then Exit;
+  dstName := TzRuleName(r, i);
   TzSkipName(r, i);
   dstOff := stdOff + 3600;
   if (i <= Length(r)) and (r[i] <> ',') then dstOff := -TzHms(r, i);
@@ -573,13 +726,14 @@ begin
   if not TzRuleInstant(r, i, y, dstOff, s2) then Exit;
   if s1 < s2 then hasDst := (t >= s1) and (t < s2)     { northern }
   else hasDst := not ((t >= s2) and (t < s1));         { southern }
-  if hasDst then begin Result := dstOff; isdst := 1; end;
+  if hasDst then begin Result := dstOff; isdst := 1; TzNameNow := dstName; end;
 end;
 
 function TzOffsetAt(t: Int64; out isdst: Integer): Int64;
 var lo, hi, mid, k: Integer;
 begin
   if not TzLoaded then TzLoad;
+  TzNameNow := 'UTC';
   isdst := 0;
   Result := 0;
   if Length(TzOff) = 0 then
@@ -598,7 +752,7 @@ begin
       Result := TzRuleOffset(TzRule, t, isdst);
       Exit;
     end;
-    Result := TzOff[k]; isdst := TzDst[k];
+    Result := TzOff[k]; isdst := TzDst[k]; TzNameNow := TzAbbr[k];
     Exit;
   end;
   if (t >= TzTrans[High(TzTrans)]) and (TzRule <> '') then
@@ -615,7 +769,7 @@ begin
   k := TzTransType[lo];
   if (k >= 0) and (k < Length(TzOff)) then
   begin
-    Result := TzOff[k]; isdst := TzDst[k];
+    Result := TzOff[k]; isdst := TzDst[k]; TzNameNow := TzAbbr[k];
   end;
 end;
 
@@ -627,6 +781,8 @@ begin
   off := TzOffsetAt(whole, dst);
   Result := gmtime(Double(whole + off));
   Result.tm_isdst := dst;
+  Result.tm_zone := TzNameNow;
+  Result.tm_gmtoff := off;
 end;
 
 function gmtime: struct_time;
@@ -639,126 +795,522 @@ begin
   Result := localtime(time);
 end;
 
-function StrptimeMismatch(const s, fmt: AnsiString): ValueError;
+function _utc_offset(secs: Int64): Int64;
+var dst: Integer;
 begin
-  Result := ValueError.Create('time data ''' + s + ''' does not match format ''' + fmt + '''');
+  Result := TzOffsetAt(secs, dst);
 end;
 
-function IsSpace(c: Char): Boolean;
-begin
-  Result := (c = ' ') or (c = #9) or (c = #10) or (c = #13);
-end;
+const
+  MonthNames: array[1..12] of AnsiString = ('January', 'February', 'March', 'April', 'May',
+    'June', 'July', 'August', 'September', 'October', 'November', 'December');
+  DayNames: array[0..6] of AnsiString = ('Monday', 'Tuesday', 'Wednesday', 'Thursday',
+    'Friday', 'Saturday', 'Sunday');
 
-function strptime(const s, fmt: AnsiString): struct_time;
-var i, j, n, maxw, v: Integer;
-    c: Char;
+{ A struct_time, or a tuple of nine as the program wrote it. }
+function StOf(const t: Variant; out owned: Boolean): struct_time;
+var o: TObject;
 begin
-  Result := struct_time.Create;
-  Result.tm_year := 1900;
-  Result.tm_mon := 1;
-  Result.tm_mday := 1;
-  Result.tm_isdst := -1;
-  i := 1;
-  j := 1;
-  while j <= Length(fmt) do
+  owned := False;
+  if pyvartag(t) = 7 then
   begin
-    c := fmt[j];
-    if (c = '%') and (j < Length(fmt)) then
+    o := TObject(pyvarobj(t));
+    if o is struct_time then begin Result := struct_time(o); Exit; end;
+    if (o is TPyList) and (TPyList(o).FKind = PYSEQ_TUPLE) then
     begin
-      c := fmt[j + 1];
-      j := j + 2;
-      if c = '%' then
-      begin
-        if (i > Length(s)) or (s[i] <> '%') then raise StrptimeMismatch(s, fmt);
-        i := i + 1;
-        Continue;
-      end;
-      case c of
-        'Y': maxw := 4;
-        'm', 'd', 'H', 'M', 'S': maxw := 2;
-      else
-        raise ValueError.Create('strptime: directive %' + c + ' is not supported by this shim');
-      end;
-      n := 0;
-      v := 0;
-      while (n < maxw) and (i <= Length(s)) and (s[i] >= '0') and (s[i] <= '9') do
-      begin
-        v := v * 10 + (Ord(s[i]) - Ord('0'));
-        i := i + 1;
-        n := n + 1;
-      end;
-      if (n = 0) or ((c = 'Y') and (n <> 4)) then raise StrptimeMismatch(s, fmt);
-      case c of
-        'Y': Result.tm_year := v;
-        'm': if (v < 1) or (v > 12) then raise StrptimeMismatch(s, fmt) else Result.tm_mon := v;
-        'd': if (v < 1) or (v > 31) then raise StrptimeMismatch(s, fmt) else Result.tm_mday := v;
-        'H': if v > 23 then raise StrptimeMismatch(s, fmt) else Result.tm_hour := v;
-        'M': if v > 59 then raise StrptimeMismatch(s, fmt) else Result.tm_min := v;
-        'S': if v > 61 then raise StrptimeMismatch(s, fmt) else Result.tm_sec := v;
-      end;
-    end
-    else if IsSpace(c) then
-    begin
-      { CPython turns format whitespace into \s+: one or more of any. }
-      if (i > Length(s)) or not IsSpace(s[i]) then raise StrptimeMismatch(s, fmt);
-      while (i <= Length(s)) and IsSpace(s[i]) do i := i + 1;
-      j := j + 1;
-    end
-    else
-    begin
-      if (i > Length(s)) or (s[i] <> c) then raise StrptimeMismatch(s, fmt);
-      i := i + 1;
-      j := j + 1;
+      owned := True;
+      Result := struct_time.Create(t);
+      Exit;
     end;
   end;
-  if i <= Length(s) then
-    raise ValueError.Create('unconverted data remains: ' + Copy(s, i, Length(s) - i + 1));
-  if Result.tm_mday > DaysInMonth(Result.tm_year, Result.tm_mon) then
-    raise ValueError.Create('day ' + IntToStr(Result.tm_mday) + ' must be in range 1..'
-      + IntToStr(DaysInMonth(Result.tm_year, Result.tm_mon)) + ' for month '
-      + IntToStr(Result.tm_mon) + ' in year ' + IntToStr(Result.tm_year));
-  FillDerived(Result);
+  raise TypeError.Create('Tuple or struct_time argument required');
 end;
 
-function Pad(v, width: Integer): AnsiString;
+{ Seconds since the epoch of a local wall clock; isdst says which pass when the
+  hour is there twice, and which side when it is not there at all. }
+function LocalToEpoch(wall: Int64; isdst: Integer): Int64;
+var a, b, o1, o2: Int64; d1, d2: Integer;
+begin
+  o1 := TzOffsetAt(wall - 86400, d1);
+  o2 := TzOffsetAt(wall + 86400, d2);
+  a := wall - o1;
+  b := wall - o2;
+  if TzOffsetAt(a, d1) = o1 then
+  begin
+    { unsaid is standard time, glibc's answer }
+    if (o1 <> o2) and (TzOffsetAt(b, d2) = o2) and ((d2 <> 0) = (isdst > 0)) and (d1 <> d2) then
+      Result := b
+    else
+      Result := a;
+  end
+  else if TzOffsetAt(b, d2) = o2 then Result := b
+  else Result := a;
+end;
+
+function mktime(const t: Variant): Double;
+var st: struct_time; owned: Boolean; y, m: Int64;
+begin
+  st := StOf(t, owned);
+  { the month carries into the year, all else into the seconds }
+  m := st.tm_mon - 1;
+  y := st.tm_year + FloorDiv(m, 12);
+  m := m - FloorDiv(m, 12) * 12 + 1;
+  Result := LocalToEpoch((DaysFromCivil(y, m, 1) + st.tm_mday - 1) * 86400 +
+                         Int64(st.tm_hour) * 3600 + Int64(st.tm_min) * 60 + st.tm_sec, st.tm_isdst);
+  if owned then PXXObjRelease(Pointer(st));
+end;
+
+function Pad(v: Int64; width: Integer): AnsiString;
 begin
   Result := IntToStr(v);
   while Length(Result) < width do Result := '0' + Result;
 end;
 
-function strftime(const fmt: AnsiString; t: struct_time = nil): AnsiString;
-var j: Integer;
-    c: Char;
+function PadSp(v: Int64): AnsiString;
 begin
-  if t = nil then t := localtime(time);
+  Result := IntToStr(v);
+  if Length(Result) < 2 then Result := ' ' + Result;
+end;
+
+{ ISO 8601: week 1 holds the year's first Thursday. }
+procedure IsoWeek(y, yd, wd: Int64; out iy, iw: Int64);
+var len: Int64;
+begin
+  iy := y;
+  iw := FloorDiv(yd - 1 - wd + 10, 7);
+  if iw < 1 then
+  begin
+    iy := y - 1;
+    len := 365;
+    if IsLeap(iy) then len := 366;
+    iw := FloorDiv(yd + len - 1 - wd + 10, 7);
+  end
+  else if iw = 53 then
+  begin
+    len := 365;
+    if IsLeap(y) then len := 366;
+    { that Thursday is in the next year }
+    if yd - 1 - wd + 3 >= len then begin iy := y + 1; iw := 1; end;
+  end;
+end;
+
+function _format(const fmt: AnsiString; y, m, d, h, mi, sec, us, wd, yd: Int64;
+                 const z, zc, zone: AnsiString): AnsiString;
+var j: Integer; c: Char; h12, iy, iw: Int64; ap, t: AnsiString;
+begin
   Result := '';
+  h12 := (h + 11) mod 12 + 1;
+  if h < 12 then ap := 'AM' else ap := 'PM';
   j := 1;
   while j <= Length(fmt) do
   begin
     c := fmt[j];
-    if (c = '%') and (j < Length(fmt)) then
-    begin
-      c := fmt[j + 1];
-      j := j + 2;
-      case c of
-        'Y': Result := Result + IntToStr(t.tm_year);
-        'm': Result := Result + Pad(t.tm_mon, 2);
-        'd': Result := Result + Pad(t.tm_mday, 2);
-        'H': Result := Result + Pad(t.tm_hour, 2);
-        'M': Result := Result + Pad(t.tm_min, 2);
-        'S': Result := Result + Pad(t.tm_sec, 2);
-        'j': Result := Result + Pad(t.tm_yday, 3);
-        '%': Result := Result + '%';
-      else
-        raise ValueError.Create('strftime: directive %' + c + ' is not supported by this shim');
-      end;
-    end
+    Inc(j);
+    if (c <> '%') or (j > Length(fmt)) then begin Result := Result + c; Continue; end;
+    c := fmt[j];
+    Inc(j);
+    case c of
+      'Y': t := Pad(y, 4);
+      'm': t := Pad(m, 2);
+      'd': t := Pad(d, 2);
+      'H': t := Pad(h, 2);
+      'M': t := Pad(mi, 2);
+      'S': t := Pad(sec, 2);
+      'f': t := Pad(us, 6);
+      'j': t := Pad(yd, 3);
+      'y': t := Pad(y mod 100, 2);
+      'C': t := Pad(y div 100, 2);
+      'I': t := Pad(h12, 2);
+      'p': t := ap;
+      'P': t := LowerCase(ap);
+      'a': t := Copy(DayNames[wd], 1, 3);
+      'A': t := DayNames[wd];
+      'b', 'h': t := Copy(MonthNames[m], 1, 3);
+      'B': t := MonthNames[m];
+      'e': t := PadSp(d);
+      'k': t := PadSp(h);
+      'l': t := PadSp(h12);
+      'w': t := IntToStr((wd + 1) mod 7);
+      'u': t := IntToStr(wd + 1);
+      'U': t := Pad((yd + 6 - (wd + 1) mod 7) div 7, 2);
+      'W': t := Pad((yd + 6 - wd) div 7, 2);
+      'G', 'V':
+        begin
+          IsoWeek(y, yd, wd, iy, iw);
+          if c = 'G' then t := Pad(iy, 4) else t := Pad(iw, 2);
+        end;
+      'z': t := z;
+      'Z': t := zone;
+      'D', 'x': t := Pad(m, 2) + '/' + Pad(d, 2) + '/' + Pad(y mod 100, 2);
+      'F': t := Pad(y, 4) + '-' + Pad(m, 2) + '-' + Pad(d, 2);
+      'T', 'X': t := Pad(h, 2) + ':' + Pad(mi, 2) + ':' + Pad(sec, 2);
+      'R': t := Pad(h, 2) + ':' + Pad(mi, 2);
+      'r': t := Pad(h12, 2) + ':' + Pad(mi, 2) + ':' + Pad(sec, 2) + ' ' + ap;
+      'c': t := Copy(DayNames[wd], 1, 3) + ' ' + Copy(MonthNames[m], 1, 3) + ' ' + PadSp(d) + ' ' +
+                Pad(h, 2) + ':' + Pad(mi, 2) + ':' + Pad(sec, 2) + ' ' + IntToStr(y);
+      's': t := IntToStr(LocalToEpoch((DaysFromCivil(y, m, d) * 24 + h) * 3600 + mi * 60 + sec, -1));
+      'n': t := #10;
+      't': t := #9;
+      '%': t := '%';
+      ':':
+        if (j <= Length(fmt)) and (fmt[j] = 'z') then begin t := zc; Inc(j); end
+        else t := '%:';
     else
+      t := '%' + c;
+    end;
+    Result := Result + t;
+  end;
+end;
+
+function ZoneText(const st: struct_time; const sep: AnsiString): AnsiString;
+var n: Int64;
+begin
+  Result := '';
+  if pyvartag(st.tm_gmtoff) = 0 then n := 0 else n := pyvar_to_int(st.tm_gmtoff);
+  if n < 0 then begin Result := '-'; n := -n; end else Result := '+';
+  Result := Result + Pad(n div 3600, 2) + sep + Pad(n div 60 mod 60, 2);
+end;
+
+function AtLeast1(v: Integer): Integer;
+begin
+  if v < 1 then Result := 1 else Result := v;
+end;
+
+function strftime(const fmt: AnsiString; const t: Variant): AnsiString;
+var st: struct_time; owned: Boolean; zone: AnsiString; dst: Integer; off: Int64;
+begin
+  st := StOf(t, owned);
+  if (st.tm_mon < 0) or (st.tm_mon > 12) then raise ValueError.Create('month out of range');
+  if (st.tm_mday < 0) or (st.tm_mday > 31) then raise ValueError.Create('day of month out of range');
+  if (st.tm_hour < 0) or (st.tm_hour > 23) then raise ValueError.Create('hour out of range');
+  if (st.tm_min < 0) or (st.tm_min > 59) then raise ValueError.Create('minute out of range');
+  if (st.tm_sec < 0) or (st.tm_sec > 61) then raise ValueError.Create('seconds out of range');
+  if (st.tm_yday < 0) or (st.tm_yday > 366) then raise ValueError.Create('day of year out of range');
+  if pyvartag(st.tm_zone) = 0 then
+  begin
+    { a tuple says nothing of its zone: the local one, by its own tm_isdst }
+    off := TzOffsetAt(DaysFromCivil(st.tm_year, AtLeast1(st.tm_mon), AtLeast1(st.tm_mday)) * 86400, dst);
+    zone := TzNameNow;
+  end
+  else
+  begin
+    off := pyvar_to_int(st.tm_gmtoff);
+    zone := VariantToStr(st.tm_zone);
+  end;
+  if owned then st.tm_gmtoff := off;
+  Result := _format(fmt, st.tm_year, AtLeast1(st.tm_mon), AtLeast1(st.tm_mday), st.tm_hour, st.tm_min,
+                    st.tm_sec, 0, (st.tm_wday mod 7 + 7) mod 7, AtLeast1(st.tm_yday),
+                    ZoneText(st, ''), ZoneText(st, ':'), zone);
+  if owned then PXXObjRelease(Pointer(st));
+end;
+
+function strftime(const fmt: AnsiString): AnsiString;
+var st: struct_time;
+begin
+  st := localtime(time);
+  Result := strftime(fmt, st);
+  PXXObjRelease(Pointer(st));
+end;
+
+function asctime(const t: Variant): AnsiString;
+begin
+  Result := strftime('%c', t);
+end;
+
+function asctime: AnsiString;
+begin
+  Result := strftime('%c');
+end;
+
+function ctime(secs: Double): AnsiString;
+var st: struct_time;
+begin
+  st := localtime(secs);
+  Result := strftime('%c', st);
+  PXXObjRelease(Pointer(st));
+end;
+
+function ctime: AnsiString;
+begin
+  Result := strftime('%c');
+end;
+
+function StrptimeMismatch(const s, fmt: AnsiString): ValueError;
+begin
+  Result := ValueError.Create('time data ' + pyrepr_of(s) + ' does not match format ' + pyrepr_of(fmt));
+end;
+
+function IsSpace(c: Char): Boolean;
+begin
+  Result := (c = ' ') or ((c >= #9) and (c <= #13));
+end;
+
+{ The longest run of at most w digits at i whose value is lo..hi, as CPython's
+  patterns take it (`%m` of "13" is 1 and leaves the 3); -1 when there is none. }
+function TakeNum(const s: AnsiString; var i: Integer; w, lo, hi: Integer): Int64;
+var n, k: Integer; v: Int64;
+begin
+  Result := -1;
+  n := 0;
+  while (n < w) and (i + n <= Length(s)) and (s[i + n] >= '0') and (s[i + n] <= '9') do Inc(n);
+  while n > 0 do
+  begin
+    v := 0;
+    for k := 0 to n - 1 do v := v * 10 + Ord(s[i + k]) - 48;
+    if (v >= lo) and (v <= hi) then begin Result := v; i := i + n; Exit; end;
+    Dec(n);
+  end;
+end;
+
+{ Does `name`, or its first three letters, stand in s at i in any case? }
+function TakeName(const s: AnsiString; var i: Integer; const name: AnsiString; short: Boolean): Boolean;
+var n: Integer;
+begin
+  n := Length(name);
+  if short then n := 3;
+  Result := LowerCase(Copy(s, i, n)) = LowerCase(Copy(name, 1, n));
+  if Result then i := i + n;
+end;
+
+{ +hh:mm[:ss[.ffffff]], +hhmm[ss], Z. }
+function TakeOffset(const s: AnsiString; var i: Integer; out secs, us: Int64): Boolean;
+var neg, colon: Boolean; h, m, x, k: Integer;
+begin
+  Result := False;
+  secs := 0; us := 0;
+  if i > Length(s) then Exit;
+  if (s[i] = 'Z') or (s[i] = 'z') then begin Inc(i); Result := True; Exit; end;
+  if (s[i] <> '+') and (s[i] <> '-') then Exit;
+  neg := s[i] = '-';
+  k := i + 1;
+  if (k + 1 > Length(s)) or not ((s[k + 1] >= '0') and (s[k + 1] <= '9')) then Exit;
+  h := TakeNum(s, k, 2, 0, 99);
+  colon := (k <= Length(s)) and (s[k] = ':');
+  if colon then Inc(k);
+  if (h < 0) or (k + 1 > Length(s)) then Exit;
+  m := TakeNum(s, k, 2, 0, 59);
+  if m < 0 then Exit;
+  secs := h * 3600 + m * 60;
+  x := k;
+  if colon and (x <= Length(s)) and (s[x] = ':') then Inc(x);
+  if (x > k) or not colon then
+  begin
+    h := x;
+    m := TakeNum(s, x, 2, 0, 59);
+    if (m >= 0) and (x = h + 2) then
     begin
-      Result := Result + c;
-      j := j + 1;
+      secs := secs + m;
+      k := x;
+      if (x < Length(s)) and (s[x] = '.') and (s[x + 1] >= '0') and (s[x + 1] <= '9') then
+      begin
+        Inc(x);
+        h := 0;
+        while (h < 6) and (x <= Length(s)) and (s[x] >= '0') and (s[x] <= '9') do
+        begin
+          us := us * 10 + Ord(s[x]) - 48;
+          Inc(x); Inc(h);
+        end;
+        while h < 6 do begin us := us * 10; Inc(h); end;
+        k := x;
+      end;
     end;
   end;
+  if neg then begin secs := -secs; us := -us; end;
+  i := k;
+  Result := True;
+end;
+
+function _parse(const s, fmt: AnsiString): TPyList;
+var i, j, k, n: Integer; c: Char; f, zone: AnsiString; ok, haveOff: Boolean;
+    y, m, d, h, mi, sec, us, h12, ap, yday, wd, wkU, wkW, iy, iw, v, off, offUs, first: Int64;
+begin
+  { the composite directives, written out }
+  f := '';
+  j := 1;
+  while j <= Length(fmt) do
+  begin
+    if (fmt[j] = '%') and (j < Length(fmt)) then
+    begin
+      case fmt[j + 1] of
+        'T', 'X': f := f + '%H:%M:%S';
+        'D', 'x': f := f + '%m/%d/%y';
+        'F': f := f + '%Y-%m-%d';
+        'R': f := f + '%H:%M';
+        'r': f := f + '%I:%M:%S %p';
+        'c': f := f + '%a %b %d %H:%M:%S %Y';
+      else
+        f := f + '%' + fmt[j + 1];
+      end;
+      j := j + 2;
+    end
+    else begin f := f + fmt[j]; Inc(j); end;
+  end;
+  y := -1; m := 1; d := 1; h := 0; mi := 0; sec := 0; us := 0; h12 := -1; ap := -1;
+  yday := -1; wd := -1; wkU := -1; wkW := -1; iy := -1; iw := -1;
+  off := 0; offUs := 0; haveOff := False; zone := '';
+  i := 1;
+  j := 1;
+  while j <= Length(f) do
+  begin
+    c := f[j];
+    Inc(j);
+    if IsSpace(c) then
+    begin
+      { format whitespace is one or more of any }
+      while (j <= Length(f)) and IsSpace(f[j]) do Inc(j);
+      if (i > Length(s)) or not IsSpace(s[i]) then raise StrptimeMismatch(s, fmt);
+      while (i <= Length(s)) and IsSpace(s[i]) do Inc(i);
+      Continue;
+    end;
+    if c <> '%' then
+    begin
+      if (i > Length(s)) or (LowerCase(s[i]) <> LowerCase(c)) then raise StrptimeMismatch(s, fmt);
+      Inc(i);
+      Continue;
+    end;
+    if j > Length(f) then raise ValueError.Create('stray % in format ' + pyrepr_of(fmt));
+    c := f[j];
+    Inc(j);
+    ok := True;
+    v := 0;
+    case c of
+      'Y': begin n := i; y := TakeNum(s, i, 4, 0, 9999); ok := i = n + 4; end;
+      'G': begin n := i; iy := TakeNum(s, i, 4, 0, 9999); ok := i = n + 4; end;
+      'm': begin v := TakeNum(s, i, 2, 1, 12); m := v; end;
+      'd', 'e':
+        begin
+          if (i <= Length(s)) and (s[i] = ' ') then Inc(i);
+          v := TakeNum(s, i, 2, 1, 31);
+          d := v;
+        end;
+      'H': begin v := TakeNum(s, i, 2, 0, 23); h := v; end;
+      'I': begin v := TakeNum(s, i, 2, 1, 12); h12 := v; end;
+      'M': begin v := TakeNum(s, i, 2, 0, 59); mi := v; end;
+      'S': begin v := TakeNum(s, i, 2, 0, 61); sec := v; end;
+      'f':
+        begin
+          n := i;
+          v := TakeNum(s, i, 6, 0, 999999);
+          us := v;
+          for k := i - n to 5 do us := us * 10;
+        end;
+      'y':
+        begin
+          n := i;
+          v := TakeNum(s, i, 2, 0, 99);
+          ok := i = n + 2;
+          if v < 69 then y := v + 2000 else y := v + 1900;
+        end;
+      'j': begin v := TakeNum(s, i, 3, 1, 366); yday := v; end;
+      'U': begin v := TakeNum(s, i, 2, 0, 53); wkU := v; end;
+      'W': begin v := TakeNum(s, i, 2, 0, 53); wkW := v; end;
+      'V': begin v := TakeNum(s, i, 2, 1, 53); iw := v; end;
+      'w': begin v := TakeNum(s, i, 1, 0, 6); wd := (v + 6) mod 7; end;
+      'u': begin v := TakeNum(s, i, 1, 1, 7); wd := v - 1; end;
+      'b', 'h', 'B':
+        begin
+          ok := False;
+          for k := 1 to 12 do
+            if (not ok) and TakeName(s, i, MonthNames[k], c <> 'B') then begin ok := True; m := k; end;
+        end;
+      'a', 'A':
+        begin
+          ok := False;
+          for k := 0 to 6 do
+            if (not ok) and TakeName(s, i, DayNames[k], c = 'a') then begin ok := True; wd := k; end;
+        end;
+      'p':
+        begin
+          if LowerCase(Copy(s, i, 2)) = 'am' then ap := 0
+          else if LowerCase(Copy(s, i, 2)) = 'pm' then ap := 1
+          else ok := False;
+          i := i + 2;
+        end;
+      'z': begin ok := TakeOffset(s, i, off, offUs); haveOff := True; end;
+      'Z':
+        begin
+          n := i;
+          while (i <= Length(s)) and (((s[i] >= 'A') and (s[i] <= 'Z')) or ((s[i] >= 'a') and (s[i] <= 'z'))) do Inc(i);
+          zone := Copy(s, n, i - n);
+          ok := (LowerCase(zone) = 'utc') or (LowerCase(zone) = 'gmt');
+          if not ok then
+          begin
+            { this zone's own two names }
+            TzOffsetAt(ReadClockNs(PY_CLOCK_REALTIME) div NSEC_PER_SEC, k);
+            ok := LowerCase(zone) = LowerCase(TzNameNow);
+            if not ok then
+            begin
+              TzOffsetAt(ReadClockNs(PY_CLOCK_REALTIME) div NSEC_PER_SEC + 182 * 86400, k);
+              ok := LowerCase(zone) = LowerCase(TzNameNow);
+            end;
+          end;
+        end;
+      '%':
+        begin
+          ok := (i <= Length(s)) and (s[i] = '%');
+          Inc(i);
+        end;
+    else
+      raise ValueError.Create(pyrepr_of(AnsiString(c)) + ' is a bad directive in format ' + pyrepr_of(fmt));
+    end;
+    if (not ok) or (v < 0) then raise StrptimeMismatch(s, fmt);
+  end;
+  if i <= Length(s) then
+    raise ValueError.Create('unconverted data remains: ' + Copy(s, i, Length(s) - i + 1));
+  if h12 >= 0 then
+  begin
+    h := h12 mod 12;
+    if ap = 1 then h := h + 12;
+  end;
+  if (iy >= 0) and (iw >= 0) and (wd >= 0) then
+  begin
+    { the Monday of ISO week 1, then on }
+    first := DaysFromCivil(iy, 1, 4);
+    first := first - (first + 3 - FloorDiv(first + 3, 7) * 7);
+    CivilFromDays(first + (iw - 1) * 7 + wd, y, m, d);
+  end;
+  if y < 0 then y := 1900;
+  if ((wkU >= 0) or (wkW >= 0)) and (wd >= 0) and (yday < 0) then
+  begin
+    first := DaysFromCivil(y, 1, 1);
+    v := first + 3 - FloorDiv(first + 3, 7) * 7;           { its weekday, Monday 0 }
+    if wkW >= 0 then yday := (wkW - 1) * 7 + (7 - v) mod 7 + wd + 1
+    else yday := (wkU - 1) * 7 + (6 - v + 7) mod 7 + (wd + 1) mod 7 + 1;
+  end;
+  if yday > -1 then CivilFromDays(DaysFromCivil(y, 1, 1) + yday - 1, y, m, d);
+  if d > DaysInMonth(y, m) then
+    raise ValueError.Create('day ' + IntToStr(d) + ' must be in range 1..' + IntToStr(DaysInMonth(y, m)) +
+      ' for month ' + IntToStr(m) + ' in year ' + IntToStr(y));
+  Result := TPyList.Create;
+  Result.append(y); Result.append(m); Result.append(d);
+  Result.append(h); Result.append(mi); Result.append(sec); Result.append(us);
+  if haveOff then Result.append(off) else Result.append(pynone);
+  Result.append(offUs);
+  if zone <> '' then Result.append(zone) else Result.append(pynone);
+end;
+
+function strptime(const s, fmt: AnsiString): struct_time;
+var l: TPyList;
+begin
+  l := _parse(s, fmt);
+  Result := struct_time.Create;
+  Result.tm_year := pyvar_to_int(l.at(0));
+  Result.tm_mon := pyvar_to_int(l.at(1));
+  Result.tm_mday := pyvar_to_int(l.at(2));
+  Result.tm_hour := pyvar_to_int(l.at(3));
+  Result.tm_min := pyvar_to_int(l.at(4));
+  Result.tm_sec := pyvar_to_int(l.at(5));
+  Result.tm_isdst := -1;
+  if pyvartag(l.at(7)) <> 0 then Result.tm_gmtoff := l.at(7);
+  if pyvartag(l.at(9)) <> 0 then
+  begin
+    Result.tm_zone := l.at(9);
+    { a zone named is standard or summer time }
+    if (LowerCase(VariantToStr(l.at(9))) = 'utc') or (LowerCase(VariantToStr(l.at(9))) = 'gmt') then
+      Result.tm_isdst := 0;
+  end;
+  PXXObjRelease(Pointer(l));
+  FillDerived(Result);
 end;
 
 end.

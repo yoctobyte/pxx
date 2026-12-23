@@ -1,0 +1,81 @@
+# datetime: date, time, datetime, timedelta, timezone against CPython's values.
+# Run with TZ=CET-1CEST,M3.5.0,M10.5.0/3.
+import datetime
+import time
+from datetime import timedelta, timezone
+
+d = datetime.date(2024, 2, 29)
+print(d, repr(d), d.year, d.month, d.day, d.weekday(), d.isoweekday(), d.toordinal(), d.isocalendar(), d.isocalendar()[1])
+print(d + timedelta(days=1), d - timedelta(weeks=1), timedelta(1) + d, d - datetime.date(2023, 2, 28), d.replace(year=2020), d.ctime())
+print(d.strftime("%Y/%m/%d %a %b %j %U %W %V"), f"{d:%d.%m.%y}", f"{d}", d.isoformat(), tuple(d.timetuple()))
+print(datetime.date.fromordinal(1), datetime.date.min, datetime.date.max, datetime.date.resolution, datetime.date.fromisoformat("20240102"))
+print(datetime.date.fromisocalendar(2020, 53, 7), datetime.date.fromisoformat("2021-W01-3"), datetime.date.fromtimestamp(0))
+e = datetime.date(2024, 3, 1)
+print(d < e, d <= e, d > e, d == e, d != e, d == datetime.date(2024, 2, 29), max(d, e), sorted([e, d]), {d: 1}[datetime.date(2024, 2, 29)], hash(d) == hash(d.replace()))
+
+t = datetime.time(3, 4, 5, 678)
+print(t, repr(t), datetime.time(), repr(datetime.time(7)), t.isoformat("minutes"), t.isoformat(timespec="milliseconds"), t.replace(hour=9), t < datetime.time(4))
+print(datetime.time.fromisoformat("04:05:06.7+01:00"), repr(datetime.time.fromisoformat("0405")), t.strftime("%H-%M-%S-%f"), datetime.time.max, bool(datetime.time()))
+
+x = datetime.datetime(2024, 1, 2, 3, 4, 5, 678)
+print(x, repr(x), str(x), x.isoformat(), x.isoformat(" ", "minutes"), x.date(), x.time(), x.hour, x.minute, x.second, x.microsecond, x.tzinfo)
+print(x - timedelta(hours=5, seconds=3), x + timedelta(days=400, microseconds=-679), x - datetime.datetime(2023, 12, 31), x.weekday(), x.ctime())
+print(x.strftime("%A %d %B %Y %I:%M:%S.%f %p"), f"{x:%H:%M}", x.timestamp(), datetime.datetime.fromtimestamp(1720000000.25), x.replace(hour=0, microsecond=0))
+print(datetime.datetime.strptime("2024-05-06 07:08", "%Y-%m-%d %H:%M"), repr(datetime.datetime.strptime("Mar 5 24 1.5 PM", "%b %d %y %I.%M %p")))
+print(repr(datetime.datetime.strptime("2024-01-01T00:00:00.25+0530", "%Y-%m-%dT%H:%M:%S.%f%z")), repr(datetime.datetime.strptime("1 1 2024 UTC +0000", "%d %m %Y %Z %z")))
+print(datetime.datetime.combine(d, t), datetime.datetime.min, datetime.datetime.max, datetime.datetime.combine(d, datetime.time(1, tzinfo=timezone.utc)))
+for s in ("2024-05-06T07:08:09", "2024-05-06 07:08", "20240506T070809", "2024-05-06", "2024-05-06T07:08:09.123456+02:00", "2024-05-06T07:08:09Z", "2024-W19-1T01", "2024-05-06T07:08:09,5-03:30"):
+    print(repr(datetime.datetime.fromisoformat(s)))
+y = datetime.datetime(2024, 1, 2)
+print(x > y, x == y, x != y, min(x, y), x == d, sorted([x, y])[0], x in {x: 1}, isinstance(x, datetime.date), type(x).__name__, type(x - y).__name__)
+
+u = timezone.utc
+z = timezone(timedelta(hours=5, minutes=30))
+n = timezone(timedelta(hours=-3), "BRT")
+a = datetime.datetime(2024, 7, 1, 12, 0, tzinfo=u)
+print(a, repr(a), a.astimezone(z), a.astimezone(n), a.astimezone(n).tzname(), a.astimezone(), a.timestamp(), a.utcoffset(), a.dst(), a.tzname())
+print(a == a.astimezone(z), a - a.astimezone(n), hash(a) == hash(a.astimezone(z)), a.astimezone(z).strftime("%z %Z %:z"), tuple(a.astimezone(z).utctimetuple())[:6])
+print(repr(u), repr(z), repr(n), str(u), str(z), str(n), z == timezone(timedelta(minutes=330)), timezone.min, timezone(timedelta(seconds=-1)))
+print(datetime.datetime.fromtimestamp(0, u), datetime.datetime.fromtimestamp(1e9, z), x.replace(tzinfo=u).isoformat(), a.time(), a.timetz(), a.replace(tzinfo=None))
+print(x.astimezone(u), x.astimezone().isoformat(), datetime.UTC is u)
+
+# the hour that is there twice, and the one that is not
+for s in (1729989000, 1729992600, 1711846799, 1711846800):
+    p = datetime.datetime.fromtimestamp(s)
+    print(p, p.fold, p.timestamp() == s, repr(p), p.astimezone().tzname())
+print(datetime.datetime(2024, 3, 31, 2, 30).timestamp(), datetime.datetime(2024, 3, 31, 2, 30, fold=1).timestamp())
+
+q = timedelta(days=1, hours=2, minutes=3, seconds=4, milliseconds=5, microseconds=6)
+print(q, repr(q), q.days, q.seconds, q.microseconds, q.total_seconds(), -q, repr(-q), abs(-q) == q, +q, q * 2, 3 * q, q / 2, q // 7, q / timedelta(hours=1), q // timedelta(hours=1), q % timedelta(hours=1))
+print(timedelta(), repr(timedelta()), timedelta(1.5), timedelta(seconds=0.1), timedelta(weeks=-1), timedelta(microseconds=0.5), timedelta(microseconds=1.5), timedelta(0, 90) * 1.5, timedelta(1) / 0.7)
+print(timedelta(1) > timedelta(0), timedelta(1) == timedelta(hours=24), bool(timedelta()), bool(q), timedelta.max, timedelta.min, timedelta.resolution, divmod(q, timedelta(minutes=7)))
+print(sum([timedelta(1), timedelta(2)], timedelta()), max(timedelta(1), timedelta(2)), {timedelta(1): "one"}[timedelta(hours=24)])
+
+
+class Zone(datetime.tzinfo):
+    def utcoffset(self, dt):
+        return timedelta(hours=1) + self.dst(dt)
+
+    def dst(self, dt):
+        return timedelta(hours=1) if 4 <= dt.month < 10 else timedelta(0)
+
+    def tzname(self, dt):
+        return "S" if self.dst(dt) else "W"
+
+
+w = datetime.datetime(2024, 6, 1, 12, tzinfo=Zone())
+print(w, w.tzname(), w.astimezone(u), a.astimezone(Zone()), w.replace(month=1).isoformat(), w - a)
+
+for f in (lambda: datetime.date(2023, 2, 29), lambda: datetime.date(2023, 13, 1), lambda: datetime.date(0, 1, 1), lambda: datetime.time(24),
+          lambda: datetime.datetime(2024, 1, 1, 0, 60), lambda: datetime.date.fromisoformat("2024-1-1"), lambda: datetime.datetime.fromisoformat("nope"),
+          lambda: datetime.datetime.strptime("x", "%Y"), lambda: datetime.datetime.strptime("2024 1", "%Y"), lambda: a < x, lambda: a - x, lambda: d < x,
+          lambda: datetime.date.max + timedelta(1), lambda: q / 0, lambda: d + 1, lambda: timezone(timedelta(1)), lambda: q < 5, lambda: d + d,
+          lambda: datetime.datetime.strptime("31 Feb 2024", "%d %b %Y"), lambda: timedelta(10**9), lambda: q + 1, lambda: x - 1):
+    try:
+        print("no error", f())
+    except Exception as err:
+        print(type(err).__name__ + ":", err)
+
+now = datetime.datetime.now()
+print(abs((now - datetime.datetime.fromtimestamp(time.time())).total_seconds()) < 5, datetime.date.today() == now.date(),
+      abs(datetime.datetime.now(u).timestamp() - time.time()) < 5, datetime.datetime.now(u).tzinfo is u)

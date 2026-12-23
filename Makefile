@@ -6318,6 +6318,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_bool_of_a_fresh_object.npy $(TESTTMP)/test_nilpy_boolfresh
+	$(TESTTMP)/test_nilpy_boolfresh | diff -u test/test_nilpy_bool_of_a_fresh_object.expected -
+	./$(COMPILER) test/test_nilpy_time_module.npy $(TESTTMP)/test_nilpy_timemod
+	TZ='CET-1CEST,M3.5.0,M10.5.0/3' $(TESTTMP)/test_nilpy_timemod | diff -u test/test_nilpy_time_module.expected -
+	./$(COMPILER) test/test_nilpy_datetime.npy $(TESTTMP)/test_nilpy_datetime
+	TZ='CET-1CEST,M3.5.0,M10.5.0/3' $(TESTTMP)/test_nilpy_datetime | diff -u test/test_nilpy_datetime.expected -
 	./$(COMPILER) test/test_nilpy_sort_by_plain_keys.npy $(TESTTMP)/test_nilpy_sortplain
 	$(TESTTMP)/test_nilpy_sortplain | diff -u test/test_nilpy_sort_by_plain_keys.expected -
 	./$(COMPILER) test/test_nilpy_plain_text_routines.npy $(TESTTMP)/test_nilpy_plaintext

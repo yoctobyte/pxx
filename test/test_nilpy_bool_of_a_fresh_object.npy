@@ -1,0 +1,27 @@
+# bool() of a freshly built object is a real True, never a piece of its address.
+class T:
+    def __init__(self, a=0):
+        self.a = a
+class U:
+    def __init__(self, a=0):
+        self.a = a
+    def __len__(self):
+        return self.a
+x = T()
+print(bool(T()), not bool(T()), not T(), not x, bool(x))
+k = 0
+for i in range(2):
+    if not bool(T()):
+        k += 1
+    if not x:
+        k += 10
+    if not T():
+        k += 100
+    if bool(T()):
+        k += 1000
+    if T():
+        k += 10000
+print(k, bool(U()), bool(U(3)), not U(), not U(1))
+def mk(a):
+    return T(a)
+print(all(bool(mk(i)) is True for i in range(600)), sum(not bool(T(i)) for i in range(600)), bool(mk(1)) == True, bool(2.5), bool(0.0), bool(7), not bool(7), bool("a"), bool([]), bool(10**30), int(bool(T())), [bool(T()), bool(None)])

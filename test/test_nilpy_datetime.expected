@@ -1,0 +1,61 @@
+2024-02-29 datetime.date(2024, 2, 29) 2024 2 29 3 4 738945 datetime.IsoCalendarDate(year=2024, week=9, weekday=4) 9
+2024-03-01 2024-02-22 2024-03-01 366 days, 0:00:00 2020-02-29 Thu Feb 29 00:00:00 2024
+2024/02/29 Thu Feb 060 08 09 09 29.02.24 2024-02-29 2024-02-29 (2024, 2, 29, 0, 0, 0, 3, 60, -1)
+0001-01-01 0001-01-01 9999-12-31 1 day, 0:00:00 2024-01-02
+2021-01-03 2021-01-06 1970-01-01
+True True False False True True 2024-03-01 [datetime.date(2024, 2, 29), datetime.date(2024, 3, 1)] 1 True
+03:04:05.000678 datetime.time(3, 4, 5, 678) 00:00:00 datetime.time(7, 0) 03:04 03:04:05.000 09:04:05.000678 True
+04:05:06.700000+01:00 datetime.time(4, 5) 03-04-05-000678 23:59:59.999999 True
+2024-01-02 03:04:05.000678 datetime.datetime(2024, 1, 2, 3, 4, 5, 678) 2024-01-02 03:04:05.000678 2024-01-02T03:04:05.000678 2024-01-02 03:04 2024-01-02 03:04:05.000678 3 4 5 678 None
+2024-01-01 22:04:02.000678 2025-02-05 03:04:04.999999 2 days, 3:04:05.000678 1 Tue Jan  2 03:04:05 2024
+Tuesday 02 January 2024 03:04:05.000678 AM 03:04 1704161045.000678 2024-07-03 11:46:40.250000 2024-01-02 00:04:05
+2024-05-06 07:08:00 datetime.datetime(2024, 3, 5, 13, 5)
+datetime.datetime(2024, 1, 1, 0, 0, 0, 250000, tzinfo=datetime.timezone(datetime.timedelta(seconds=19800))) datetime.datetime(2024, 1, 1, 0, 0, tzinfo=datetime.timezone(datetime.timedelta(0), 'UTC'))
+2024-02-29 03:04:05.000678 0001-01-01 00:00:00 9999-12-31 23:59:59.999999 2024-02-29 01:00:00+00:00
+datetime.datetime(2024, 5, 6, 7, 8, 9)
+datetime.datetime(2024, 5, 6, 7, 8)
+datetime.datetime(2024, 5, 6, 7, 8, 9)
+datetime.datetime(2024, 5, 6, 0, 0)
+datetime.datetime(2024, 5, 6, 7, 8, 9, 123456, tzinfo=datetime.timezone(datetime.timedelta(seconds=7200)))
+datetime.datetime(2024, 5, 6, 7, 8, 9, tzinfo=datetime.timezone.utc)
+datetime.datetime(2024, 5, 6, 1, 0)
+datetime.datetime(2024, 5, 6, 7, 8, 9, 500000, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=73800)))
+True False True 2024-01-02 00:00:00 False 2024-01-02 00:00:00 True True datetime timedelta
+2024-07-01 12:00:00+00:00 datetime.datetime(2024, 7, 1, 12, 0, tzinfo=datetime.timezone.utc) 2024-07-01 17:30:00+05:30 2024-07-01 09:00:00-03:00 BRT 2024-07-01 14:00:00+02:00 1719835200.0 0:00:00 None UTC
+True 0:00:00 True +0530 UTC+05:30 +05:30 (2024, 7, 1, 12, 0, 0)
+datetime.timezone.utc datetime.timezone(datetime.timedelta(seconds=19800)) datetime.timezone(datetime.timedelta(days=-1, seconds=75600), 'BRT') UTC UTC+05:30 BRT True UTC-23:59 UTC-00:00:01
+1970-01-01 00:00:00+00:00 2001-09-09 07:16:40+05:30 2024-01-02T03:04:05.000678+00:00 12:00:00 12:00:00+00:00 2024-07-01 12:00:00
+2024-01-02 02:04:05.000678+00:00 2024-01-02T03:04:05.000678+01:00 True
+2024-10-27 02:30:00 0 True datetime.datetime(2024, 10, 27, 2, 30) CEST
+2024-10-27 02:30:00 1 True datetime.datetime(2024, 10, 27, 2, 30, fold=1) CET
+2024-03-31 01:59:59 0 True datetime.datetime(2024, 3, 31, 1, 59, 59) CET
+2024-03-31 03:00:00 0 True datetime.datetime(2024, 3, 31, 3, 0) CEST
+1711848600.0 1711845000.0
+1 day, 2:03:04.005006 datetime.timedelta(days=1, seconds=7384, microseconds=5006) 1 7384 5006 93784.005006 -2 days, 21:56:55.994994 datetime.timedelta(days=-2, seconds=79015, microseconds=994994) True 1 day, 2:03:04.005006 2 days, 4:06:08.010012 3 days, 6:09:12.015018 13:01:32.002503 3:43:17.715000 26.051112501666665 26 0:03:04.005006
+0:00:00 datetime.timedelta(0) 1 day, 12:00:00 0:00:00.100000 -7 days, 0:00:00 0:00:00 0:00:00.000002 0:02:15 1 day, 10:17:08.571429
+True True False True 999999999 days, 23:59:59.999999 -999999999 days, 0:00:00 0:00:00.000001 (223, datetime.timedelta(seconds=124, microseconds=5006))
+3 days, 0:00:00 2 days, 0:00:00 one
+2024-06-01 12:00:00+02:00 S 2024-06-01 10:00:00+00:00 2024-07-01 14:00:00+02:00 2024-01-01T12:00:00+01:00 -31 days, 22:00:00
+ValueError: day 29 must be in range 1..28 for month 2 in year 2023
+ValueError: month must be in 1..12, not 13
+ValueError: year must be in 1..9999, not 0
+ValueError: hour must be in 0..23, not 24
+ValueError: minute must be in 0..59, not 60
+ValueError: Invalid isoformat string: '2024-1-1'
+ValueError: Invalid isoformat string: 'nope'
+ValueError: time data 'x' does not match format '%Y'
+ValueError: unconverted data remains:  1
+TypeError: can't compare offset-naive and offset-aware datetimes
+TypeError: can't subtract offset-naive and offset-aware datetimes
+TypeError: '<' not supported between instances of 'datetime.date' and 'datetime.datetime'
+OverflowError: date value out of range
+ZeroDivisionError: division by zero
+TypeError: unsupported operand type(s) for +: 'datetime.date' and 'int'
+ValueError: offset must be a timedelta strictly between -timedelta(hours=24) and timedelta(hours=24), not datetime.timedelta(days=1)
+TypeError: '<' not supported between instances of 'datetime.timedelta' and 'int'
+TypeError: unsupported operand type(s) for +: 'datetime.date' and 'datetime.date'
+ValueError: day 31 must be in range 1..29 for month 2 in year 2024
+OverflowError: days=1000000000; must have magnitude <= 999999999
+TypeError: unsupported operand type(s) for +: 'datetime.timedelta' and 'int'
+TypeError: unsupported operand type(s) for -: 'datetime.datetime' and 'int'
+True True True True

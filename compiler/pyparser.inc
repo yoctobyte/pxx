@@ -7358,6 +7358,8 @@ begin
         Result := FindUClassInUnit(rsv, u);
       if (Result >= 0) and UClsIsRecord[Result] then Result := -1;
     end;
+    { its own function of that name, then: no class of another module }
+    if (Result < 0) and (FindProcInUnit(nm, u) >= 0) then Exit;
   end;
   if (Result < 0) and PyIsExactCtorName(nm) then
     Result := FindUClassNonRecord(nm);
@@ -65511,7 +65513,10 @@ begin
       test/test_nilpy_a_qualified_function_is_not_a_case_folded_class.npy }
     if (Tokens[ti + 2].Kind = tkLParen) and (FindUnitOrAlias(nm) >= 0) and
        (PyIsExactCtorNameInUnit(GetTokenStr(ti + 1), FindUnitOrAlias(nm)) or
-        PyIsExactCtorName(PyMapReservedMember(GetTokenStr(ti + 1)))) then
+        { the module's own function comes before a class of another module:
+          `time.time()` beside `import datetime`, which has a class `time` }
+        ((FindProcInUnit(GetTokenStr(ti + 1), FindUnitOrAlias(nm)) < 0) and
+         PyIsExactCtorName(PyMapReservedMember(GetTokenStr(ti + 1))))) then
     begin
       unitIdx := FindUnitOrAlias(nm);
       Result := k;
@@ -69232,9 +69237,10 @@ begin
           drifting apart again — the whole reason PyClassTruthyDunder exists. }
         Next; Expect(tkLParen, '('); ParseArgExpr;
         atDflt := PyMakeTruthy(CurASTNode);
-        if (atDflt = CurASTNode) and (IntToTypeKind(ASTTk[CurASTNode]) <> tyBoolean) then
+        if IntToTypeKind(ASTTk[atDflt]) <> tyBoolean then
         begin
-          { PyMakeTruthy has no rule for this operand and hands it back raw —
+          { PyMakeTruthy has no rule for this operand and hands it back raw, or
+            raw behind the binding that owns a fresh `T()` —
             a number, or a class with neither dunder. As a CONDITION that is
             already correct (non-zero / non-nil is truthy), but bool() must
             yield an actual Boolean, so compare against zero explicitly. For a
@@ -69242,10 +69248,10 @@ begin
             "any instance is true" and still evaluates the argument. }
           atRecv := AllocNode(AN_INT_LIT);
           ASTIVal[atRecv] := 0;
-          ASTTk[atRecv] := ASTTk[CurASTNode];
+          ASTTk[atRecv] := ASTTk[atDflt];
           atFld := AllocNode(AN_BINOP);
           ASTIVal[atFld] := Ord(tkNeq);
-          ASTLeft[atFld] := CurASTNode;
+          ASTLeft[atFld] := atDflt;
           ASTRight[atFld] := atRecv;
           ASTTk[atFld] := Ord(tyBoolean);
           atDflt := atFld;
