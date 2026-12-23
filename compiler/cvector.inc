@@ -98,6 +98,13 @@ begin
   LastTypeRecId := rec;
   Result := AllocVar('', tyRecord);
   LastTypeRecId := saved;
+  if Result >= Length(CVecTmpStamp) then
+  begin
+    saved := Length(CVecTmpStamp);
+    SetLength(CVecTmpStamp, Result + 1024);
+    while saved < Length(CVecTmpStamp) do begin CVecTmpStamp[saved] := 0; Inc(saved); end;
+  end;
+  CVecTmpStamp[Result] := CurProc + 1;
 end;
 
 { target := e, appended to seq }
@@ -439,6 +446,342 @@ begin
     'z': Emit(op, CVarRef(sym, tyRecord), CVarRef(sym, tyRecord));
     'm': Emit(op or VEC_OP_MOVD, a[0], -1);
   end;
+  Result := CVecValue(seq, sym);
+end;
+
+{ ---- small static functions on vectors, inlined at -O2 ----
+
+  pixman's helpers (`static force_inline __m128i pix_multiply_1x128 (__m128i a,
+  __m128i b)`) cost more as calls than what they compute. A static function
+  whose body is straight-line code on 16-byte vectors, integers and pointers,
+  with at most one return, at the end, is kept as a tree when it is defined,
+  and a call of it becomes a copy: statements, then the value, with new
+  locals. Kept nodes live in Vb*, outside the tree arena, which is reused for
+  every function. A local or parameter is a slot there: an identifier with
+  IVal = -1000 - slot. }
+type
+  TCVecInts = array of Integer;
+  TCVecLongs = array of Int64;
+var
+  VbN: Integer = 0;
+  VbKind, VbLeft, VbRight, VbSOff, VbSLen, VbTk: TCVecInts;
+  VbIVal: TCVecLongs;
+  VbSlotN: Integer = 0;
+  VbSlotSym, VbSlotTk, VbSlotRec, VbSlotFlags: TCVecInts;   { flags: 1 written, 2 its address or itself used but under a vector deref }
+  VbProc: TCVecInts;        { by procedure: 1 + its row, 0 none }
+  VbRowN: Integer = 0;
+  VbRowStmts, VbRowRet, VbRowSlot0, VbRowSlots, VbRowStores: TCVecInts;
+  VbOk, VbSawVec, VbStores: Boolean;
+  VbSlot0, VbScope: Integer;
+
+function CVecIs16(rec: Integer): Boolean;
+begin
+  Result := (CVecFind(rec) >= 0) and (CVecBytes[CVecFind(rec)] = 16);
+end;
+
+function VbNo: Integer;
+begin
+  VbOk := False;
+  Result := -1;
+end;
+
+{ the slot of the function's own symbol s }
+function VbSlotOf(s: Integer): Integer;
+var i: Integer; tk: TTypeKind;
+begin
+  for i := VbSlot0 to VbSlotN - 1 do if VbSlotSym[i] = s then begin Result := i - VbSlot0; Exit; end;
+  tk := Syms[s].TypeKind;
+  if Syms[s].IsArray or Syms[s].IsRef or not (Syms[s].Kind in [skLocal, skParam]) or
+     not ((IsIntTypeKind(tk) and (TypeSlotSize(tk) <= 8)) or (tk = tyPointer) or
+          ((tk = tyRecord) and CVecIs16(SymTR[s].RecId))) then begin Result := VbNo; Exit; end;
+  if VbSlotN >= Length(VbSlotSym) then
+  begin
+    SetLength(VbSlotSym, VbSlotN * 2 + 64); SetLength(VbSlotTk, VbSlotN * 2 + 64);
+    SetLength(VbSlotRec, VbSlotN * 2 + 64); SetLength(VbSlotFlags, VbSlotN * 2 + 64);
+  end;
+  VbSlotSym[VbSlotN] := s; VbSlotTk[VbSlotN] := Ord(tk); VbSlotRec[VbSlotN] := REC_NONE; VbSlotFlags[VbSlotN] := 0;
+  if tk = tyRecord then VbSlotRec[VbSlotN] := SymTR[s].RecId;
+  Result := VbSlotN - VbSlot0;
+  Inc(VbSlotN);
+end;
+
+function VbLocalIdent(n: Integer): Boolean;
+begin
+  Result := (n >= 0) and (ASTKind[n] = AN_IDENT) and (ASTIVal[n] >= VbScope);
+end;
+
+{ keep the tree at n; parent: what it is an operand of }
+function VbKeep(n, parent: Integer): Integer;
+var r, s, l: Integer; iv: Int64;
+begin
+  Result := -1;
+  if (n < 0) or not VbOk then Exit;
+  if (VbN > 100000) or (ASTUnaligned[n] <> ASTUnaligned[0]) then begin Result := VbNo; Exit; end;
+  iv := ASTIVal[n];
+  l := ASTLeft[n];
+  case ASTKind[n] of
+    AN_SEQ, AN_BLOCK, AN_ARG, AN_INT_LIT, AN_COMMA, AN_NEG, AN_NOT, AN_BINOP, AN_PTR_CAST, AN_FIELD, AN_INDEX: ;
+    AN_CALL:
+    begin
+      if iv < 0 then begin Result := VbNo; Exit; end;
+      VbStores := True;
+    end;
+    AN_BLOCK_MEM:
+    begin
+      if iv < VEC_OP_FLAG then begin Result := VbNo; Exit; end;
+      VbSawVec := True;
+      if VbLocalIdent(ASTLeft[l]) then
+      begin
+        s := VbSlotOf(Integer(ASTIVal[ASTLeft[l]]));
+        if s >= 0 then VbSlotFlags[VbSlot0 + s] := VbSlotFlags[VbSlot0 + s] or 1;
+      end;
+    end;
+    AN_ASSIGN, AN_ADDR:
+      if VbLocalIdent(l) then
+      begin
+        s := VbSlotOf(Integer(ASTIVal[l]));
+        if s >= 0 then VbSlotFlags[VbSlot0 + s] := VbSlotFlags[VbSlot0 + s] or 1;
+      end
+      else VbStores := True;
+    AN_DEREF:
+      if (ASTTk[n] <> Ord(tyRecord)) or not CVecIs16(Integer(iv)) then
+        begin if not ((l >= 0) and (ASTKind[l] = AN_PTR_CAST)) then begin Result := VbNo; Exit; end; end
+      else if VbLocalIdent(l) and (Syms[ASTIVal[l]].TypeKind = tyPointer) then
+      begin
+        s := VbSlotOf(Integer(ASTIVal[l]));
+        if s >= 0 then
+          if (VbSlotRec[VbSlot0 + s] <> REC_NONE) and (VbSlotRec[VbSlot0 + s] <> iv) then
+            VbSlotFlags[VbSlot0 + s] := VbSlotFlags[VbSlot0 + s] or 2
+          else VbSlotRec[VbSlot0 + s] := Integer(iv);
+      end;
+    AN_IDENT:
+      if iv >= VbScope then
+      begin
+        s := VbSlotOf(Integer(iv));
+        if s < 0 then Exit;
+        if VbSlotTk[VbSlot0 + s] = Ord(tyPointer) then
+        begin
+          if not (parent in [AN_DEREF, AN_PTR_CAST, AN_ARG, AN_ASSIGN]) then begin Result := VbNo; Exit; end;
+          if parent <> AN_DEREF then VbSlotFlags[VbSlot0 + s] := VbSlotFlags[VbSlot0 + s] or 2;
+        end;
+        iv := -1000 - s;
+      end
+      else if (iv < 0) or (Syms[iv].Kind <> skGlobal) or (SymTlsOffset[iv] >= 0) then begin Result := VbNo; Exit; end;
+    AN_COMPOUND_LITERAL:
+    begin
+      if iv < VbScope then begin Result := VbNo; Exit; end;
+      s := VbSlotOf(Integer(iv));
+      if s < 0 then Exit;
+      VbSlotFlags[VbSlot0 + s] := VbSlotFlags[VbSlot0 + s] or 1;
+      iv := -1000 - s;
+    end;
+  else
+    begin
+      DbgInlineDeclinedStmt(CurProc, ASTKind[n]);
+      Result := VbNo;
+      Exit;
+    end;
+  end;
+  if VbN >= Length(VbKind) then
+  begin
+    r := VbN * 2 + 256;
+    SetLength(VbKind, r); SetLength(VbLeft, r); SetLength(VbRight, r); SetLength(VbSOff, r);
+    SetLength(VbSLen, r); SetLength(VbTk, r); SetLength(VbIVal, r);
+  end;
+  r := VbN;
+  Inc(VbN);
+  VbKind[r] := ASTKind[n]; VbSOff[r] := ASTSOffset[n]; VbSLen[r] := ASTSLen[n]; VbTk[r] := ASTTk[n]; VbIVal[r] := iv;
+  VbLeft[r] := l; VbRight[r] := ASTRight[n];
+  if ASTLeftIsChild(n) then begin s := VbKeep(l, ASTKind[n]); VbLeft[r] := s; end;
+  if ASTRightIsChild(n) then begin s := VbKeep(ASTRight[n], ASTKind[n]); VbRight[r] := s; end;
+  Result := r;
+end;
+
+{ keep function procIdx's body when calls of it can be copies }
+procedure CVecKeepBody(procIdx, body: Integer);
+var i, s, n0, chain, last, st, ret, q: Integer; tk: TTypeKind;
+begin
+  if (TargetArch <> TARGET_X86_64) or CGccGeneralRegs or (OptLevel < 2) or (CVecN = 0) then Exit;
+  if (procIdx < 0) or not ProcCStaticLink[procIdx] or ProcVariadic[procIdx] or (body < 0) or
+     (ASTKind[body] <> AN_BLOCK) or CBodyMentionsVolatile then Exit;
+  if (Procs[procIdx].RetType = tyRecord) and not CVecIs16(ProcRetRecId[procIdx]) then Exit;
+  if (Procs[procIdx].RetType <> tyRecord) and Procs[procIdx].IsFunc then Exit;
+  n0 := VbN; VbSlot0 := VbSlotN; VbScope := Procs[procIdx].ScopeBase;
+  VbOk := True; VbSawVec := False; VbStores := False;
+  { the parameters are the first slots, in order }
+  for i := 0 to Procs[procIdx].ParamCount - 1 do
+  begin
+    s := Procs[procIdx].Params[i].SymIdx;
+    if (s < VbScope) or (VbSlotOf(s) <> i) then VbOk := False;
+    if not VbOk then Break;
+  end;
+  ret := -1; chain := -1; last := -1;
+  st := ASTLeft[body];
+  while (st >= 0) and VbOk do
+  begin
+    if ASTKind[st] <> AN_SEQ then begin VbOk := False; Break; end;
+    if (ASTLeft[st] >= 0) and (ASTKind[ASTLeft[st]] = AN_EXIT) then
+    begin
+      if ASTRight[st] >= 0 then VbOk := False
+      else ret := VbKeep(ASTLeft[ASTLeft[st]], AN_ASSIGN);
+      Break;
+    end;
+    q := VbKeep(ASTLeft[st], AN_SEQ);
+    if q >= 0 then
+    begin
+      { a statement list of Vb nodes, linked through a node of its own }
+      if VbN >= Length(VbKind) then
+      begin
+        s := VbN * 2 + 256;
+        SetLength(VbKind, s); SetLength(VbLeft, s); SetLength(VbRight, s); SetLength(VbSOff, s);
+        SetLength(VbSLen, s); SetLength(VbTk, s); SetLength(VbIVal, s);
+      end;
+      VbKind[VbN] := AN_SEQ; VbLeft[VbN] := q; VbRight[VbN] := -1; VbSOff[VbN] := 0; VbSLen[VbN] := 0; VbTk[VbN] := 0; VbIVal[VbN] := 0;
+      if last >= 0 then VbRight[last] := VbN else chain := VbN;
+      last := VbN;
+      Inc(VbN);
+    end;
+    st := ASTRight[st];
+  end;
+  tk := Procs[procIdx].RetType;
+  if not VbOk or not VbSawVec or (VbN - n0 > 1500) or ((tk = tyRecord) <> (ret >= 0)) then
+  begin
+    VbN := n0; VbSlotN := VbSlot0;
+    Exit;
+  end;
+  if VbRowN >= Length(VbRowStmts) then
+  begin
+    s := VbRowN * 2 + 32;
+    SetLength(VbRowStmts, s); SetLength(VbRowRet, s); SetLength(VbRowSlot0, s); SetLength(VbRowSlots, s); SetLength(VbRowStores, s);
+  end;
+  VbRowStmts[VbRowN] := chain; VbRowRet[VbRowN] := ret; VbRowSlot0[VbRowN] := VbSlot0;
+  VbRowSlots[VbRowN] := VbSlotN - VbSlot0; VbRowStores[VbRowN] := Ord(VbStores);
+  Inc(VbRowN);
+  if procIdx >= Length(VbProc) then
+  begin
+    s := Length(VbProc);
+    SetLength(VbProc, procIdx + 1024);
+    while s < Length(VbProc) do begin VbProc[s] := 0; Inc(s); end;
+  end;
+  VbProc[procIdx] := VbRowN;
+  DbgInlineRetained(procIdx, 5);
+end;
+
+{ a call of procIdx with argument list args as a copy of its body; -1: a call }
+function CVecInline(procIdx, args: Integer): Integer;
+var row, i, n, a, seq, sym, s0, e: Integer; imm: Int64;
+    slotSym, slotDeref: TCVecInts; slotLit: TCVecLongs; slotIsLit: array of Boolean;
+
+  function Copy1(n: Integer): Integer;
+  var s, l: Integer;
+  begin
+    if n < 0 then begin Copy1 := -1; Exit; end;
+    if (VbKind[n] = AN_IDENT) and (VbIVal[n] <= -1000) then
+    begin
+      s := Integer(-1000 - VbIVal[n]);
+      if slotIsLit[s] then begin Copy1 := CVecIntLit(slotLit[s]); Exit; end;
+      Copy1 := CVarRef(slotSym[s], IntToTypeKind(VbTk[n]));
+      Exit;
+    end;
+    if (VbKind[n] = AN_DEREF) and (VbKind[VbLeft[n]] = AN_IDENT) and (VbIVal[VbLeft[n]] <= -1000) then
+    begin
+      s := Integer(-1000 - VbIVal[VbLeft[n]]);
+      if slotDeref[s] >= 0 then begin Copy1 := CVarRef(slotDeref[s], tyRecord); Exit; end;
+    end;
+    l := AllocNode(VbKind[n]);
+    ASTIVal[l] := VbIVal[n]; ASTSOffset[l] := VbSOff[n]; ASTSLen[l] := VbSLen[n]; ASTTk[l] := VbTk[n];
+    if VbKind[n] = AN_COMPOUND_LITERAL then ASTIVal[l] := slotSym[Integer(-1000 - VbIVal[n])];
+    if ASTLeftIsChild(l) then begin s := Copy1(VbLeft[n]); ASTLeft[l] := s; end else ASTLeft[l] := VbLeft[n];
+    if ASTRightIsChild(l) then begin s := Copy1(VbRight[n]); ASTRight[l] := s; end else ASTRight[l] := VbRight[n];
+    Copy1 := l;
+  end;
+
+begin
+  Result := -1;
+  if (procIdx < 0) or (procIdx >= Length(VbProc)) or (VbProc[procIdx] = 0) or (CurProc < 0) or CGccGeneralRegs then Exit;
+  row := VbProc[procIdx] - 1;
+  n := 0; a := args;
+  while a >= 0 do begin Inc(n); a := ASTRight[a]; end;
+  if n <> Procs[procIdx].ParamCount then Exit;
+  s0 := VbRowSlot0[row];
+  { a vector parameter takes a vector of its own type }
+  a := args;
+  for i := 0 to n - 1 do
+  begin
+    e := ASTLeft[a];
+    if (VbSlotTk[s0 + i] = Ord(tyRecord)) and (not CIsVecNode(e) or (ResolveNodeRec(e) <> VbSlotRec[s0 + i])) then Exit;
+    a := ASTRight[a];
+  end;
+  SetLength(slotSym, VbRowSlots[row] + 1); SetLength(slotDeref, VbRowSlots[row] + 1);
+  SetLength(slotLit, VbRowSlots[row] + 1); SetLength(slotIsLit, VbRowSlots[row] + 1);
+  seq := -1;
+  a := args;
+  for i := 0 to VbRowSlots[row] - 1 do
+  begin
+    slotSym[i] := -1; slotDeref[i] := -1; slotIsLit[i] := False; slotLit[i] := 0;
+    e := -1;
+    if i < n then begin e := ASTLeft[a]; a := ASTRight[a]; end;
+    if VbSlotTk[s0 + i] = Ord(tyRecord) then
+    begin
+      { an argument that is a new value already, or a local nothing in the
+        body can change, needs no copy }
+      if (e >= 0) and ((VbSlotFlags[s0 + i] and 1) = 0) then
+        if (ASTKind[e] = AN_COMPOUND_LITERAL) and (ASTLeft[e] >= 0) and (ASTKind[ASTLeft[e]] = AN_SEQ) then
+        begin
+          CSeqAppend(seq, ASTLeft[e]);
+          slotSym[i] := Integer(ASTIVal[e]);
+        end
+        else if (ASTKind[e] = AN_IDENT) and (VbRowStores[row] = 0) and (Syms[ASTIVal[e]].Kind in [skLocal, skParam]) then
+          slotSym[i] := Integer(ASTIVal[e]);
+      if slotSym[i] < 0 then
+      begin
+        slotSym[i] := CVecVar(VbSlotRec[s0 + i]);
+        if e >= 0 then CVecStore(seq, CVarRef(slotSym[i], tyRecord), e);
+      end;
+      Continue;
+    end;
+    if (e >= 0) and ((VbSlotFlags[s0 + i] and 1) = 0) then
+      if VbSlotTk[s0 + i] = Ord(tyPointer) then
+      begin
+        { `*p` of an argument `&v` is v }
+        if (VbSlotFlags[s0 + i] = 0) and (ASTKind[e] = AN_ADDR) and (ASTKind[ASTLeft[e]] = AN_IDENT) and
+           CIsVecNode(ASTLeft[e]) and (ResolveNodeRec(ASTLeft[e]) = VbSlotRec[s0 + i]) and
+           (Syms[ASTIVal[ASTLeft[e]]].Kind in [skLocal, skParam, skGlobal]) then
+        begin
+          slotDeref[i] := Integer(ASTIVal[ASTLeft[e]]);
+          Continue;
+        end;
+      end
+      else if ASTConstIntValue(e, imm, 0) and (imm >= -2147483648) and (imm <= 2147483647) then
+      begin
+        slotIsLit[i] := True; slotLit[i] := imm;
+        Continue;
+      end;
+    slotSym[i] := AllocVar('', IntToTypeKind(VbSlotTk[s0 + i]));
+    if e >= 0 then CVecStore(seq, CVarRef(slotSym[i], IntToTypeKind(VbSlotTk[s0 + i])), e);
+  end;
+  i := VbRowStmts[row];
+  while i >= 0 do
+  begin
+    CSeqAppend(seq, Copy1(VbLeft[i]));
+    i := VbRight[i];
+  end;
+  if VbRowRet[row] < 0 then
+  begin
+    sym := AllocVar('', tyInteger);
+    if seq < 0 then CVecStore(seq, CVarRef(sym, tyInteger), CVecIntLit(0));
+    Result := AllocNode(AN_COMMA);
+    e := CVecValue(seq, sym);
+    ASTLeft[Result] := e; ASTRight[Result] := CVecIntLit(0); ASTTk[Result] := Ord(tyInteger);
+    Exit;
+  end;
+  e := Copy1(VbRowRet[row]);
+  if (ASTKind[e] = AN_COMPOUND_LITERAL) and (ASTLeft[e] >= 0) and (ASTKind[ASTLeft[e]] = AN_SEQ) then
+  begin
+    CSeqAppend(seq, ASTLeft[e]);
+    sym := Integer(ASTIVal[e]);
+  end
+  else sym := CVecTemp(seq, e);
   Result := CVecValue(seq, sym);
 end;
 

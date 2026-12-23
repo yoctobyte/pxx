@@ -105,7 +105,16 @@ pixman-style OVER loop: 10.9 s before, 0.33 s now, gcc -O0 0.36 s, gcc -O2
 0.035 s. The compiler's own build got a few percent faster from the copies.
 80 random programs at 3 levels print what gcc's build prints.
 
-Left for speed: `static inline` functions with vector arguments are not
-inlined (pixman's pix_multiply and friends), the dead stores, extract, insert,
-movemask and the _mm_set family (still calls).
 Rows c_sse2_values_in_registers, c_struct_copy_sizes.
+
+Later the same day: at -O2, a small static function of straight-line vector
+code is copied into its callers (cvector.inc CVecKeepBody, CVecInline), with
+`*p` of an argument `&v` being v itself (the same loop: 0.15 s), and a vector
+temporary is stored only when its register is given up while a read is left
+(ir_codegen.inc X64VcScan, X64VcDirty; 0.08 s at -O2, gcc -O2 0.035 s).
+100 random programs with such helpers print what gcc's build prints, at the
+default level, -O2 and -O3. Row c_sse2_inlined_helpers.
+
+Left for speed: helpers with an `if` or a loop stay calls; a named local is
+still stored at every write; extract, insert, movemask and the _mm_set family
+are functions (inlined ones, lane by lane).

@@ -9054,7 +9054,12 @@ end;
   short list in X64VecKeeps drops the whole cache. A load after a store of
   the same local, which is what a chain of intrinsics is made of, costs no
   memory round trip then. xmm2..xmm7: argument and scratch registers, never
-  live across a statement, xmm0 and xmm1 being the float code's }
+  live across a statement, xmm0 and xmm1 being the float code's.
+  A temporary the front end made (CVecTmpStamp) is written before it is read on
+  every path, and all its uses are ahead of its store in the text, so its
+  store waits (X64VcDirty): it happens when the register is given up while a
+  use is left, and never otherwise. A local whose address goes nowhere but
+  into these operations (not X64VcEsc) survives a store through a pointer }
 const
   X64VC_FIRST = 2; X64VC_LAST = 7; X64VC_MAX = 16;
 var
@@ -9062,6 +9067,10 @@ var
   X64VcSym: array[0..15] of Integer;
   X64VcReg: array[0..15] of Integer;
   X64VcNext: Integer = 2;
+  X64VcDirty: array[0..15] of Boolean;
+  X64VcRefs: array of Integer;
+  X64VcUses: array of Integer;          { by symbol: reads by vector operations not emitted yet }
+  X64VcEsc: array of Boolean;    { by symbol: used in any other way }
 
 { the vector local address node n names, -1 for any other }
 function X64VecLocal(n: Integer): Integer;
@@ -9098,6 +9107,93 @@ begin
   end;
 end;
 
+{ is node n one whose 16-byte vector operands go through the cache? }
+function X64VcOperation(n: Integer): Boolean;
+begin
+  Result := ((IRKind[n] = IR_BLOCK_MEM) and (IRIVal[n] >= VEC_OP_FLAG)) or
+            ((IRKind[n] = IR_COPY_REC) and (IRIVal[n] = 16) and
+             ((X64VecLocal(IRA[n]) >= 0) or (X64VecLocal(IRB[n]) >= 0)));
+end;
+
+{ the uses of every vector local in the body about to be emitted }
+procedure X64VcScan;
+var i, s: Integer; hasAsm: Boolean;
+
+  procedure Used(n: Integer; isRead: Boolean);
+  begin
+    s := X64VecLocal(n);
+    if s < 0 then Exit;
+    if isRead then Inc(X64VcUses[s]);
+    X64VcRefs[s] := X64VcRefs[s] - 1;
+  end;
+
+begin
+  X64VcN := 0;
+  if CGccGeneralRegs or (CVecN = 0) then Exit;
+  hasAsm := False;
+  if Length(X64VcUses) < SymCount then
+  begin
+    SetLength(X64VcUses, SymCount + 256); SetLength(X64VcEsc, SymCount + 256); SetLength(X64VcRefs, SymCount + 256);
+  end;
+  for i := 0 to SymCount - 1 do begin X64VcUses[i] := 0; X64VcEsc[i] := False; X64VcRefs[i] := 0; end;
+  for i := 0 to IRCount - 1 do
+    case IRKind[i] of
+      IR_LEA: if (IRA[i] >= 0) and (IRA[i] < SymCount) then Inc(X64VcRefs[IRA[i]]);
+      IR_LOAD_SYM, IR_STORE_SYM, IR_ZERO_SYM, IR_SLOTADDR:
+        if (IRA[i] >= 0) and (IRA[i] < SymCount) then X64VcEsc[IRA[i]] := True;
+      IR_ASM: hasAsm := True;
+    end;
+  for i := 0 to IRCount - 1 do
+    if X64VcOperation(i) then
+    begin
+      Used(IRA[i], False);
+      if (IRKind[i] = IR_COPY_REC) or ((IRIVal[i] and VEC_OP_FORM) <> VEC_OP_MOVD) then
+      begin
+        Used(IRB[i], True);
+        if (IRKind[i] = IR_BLOCK_MEM) and (IRC[i] <> IRB[i]) then Used(IRC[i], True);
+      end;
+    end;
+  { an operand of inline assembly names its symbol in the text }
+  for i := 0 to SymCount - 1 do if hasAsm or (X64VcRefs[i] <> 0) then X64VcEsc[i] := True;
+end;
+
+{ the slot of vector local s, for a load ($10) or a store ($11) of register r }
+procedure X64VcSlot(op, r, s: Integer);
+begin
+  EmitB($0F); EmitB(op); EmitB($85 + r * 8);           { movups xmmR, [rbp+off] / the reverse }
+  EmitI32(Syms[s].Offset);
+end;
+
+{ row i leaves the cache: its store, when one is owed }
+procedure X64VcWriteBack(i: Integer);
+begin
+  if X64VcDirty[i] and (X64VcEsc[X64VcSym[i]] or (X64VcUses[X64VcSym[i]] > 0)) then
+    X64VcSlot($11, X64VcReg[i], X64VcSym[i]);
+  X64VcDirty[i] := False;
+end;
+
+{ a temporary, by CVecVar's mark: not a user's local, whose uses may come
+  before its store in a loop }
+function X64VcTemp(s: Integer): Boolean;
+begin
+  Result := (s < Length(CVecTmpStamp)) and (CVecTmpStamp[s] = CurProc + 1) and not X64VcEsc[s];
+end;
+
+{ drop every row, or (kept) only those a store through a pointer can change }
+procedure X64VcFlush(kept: Boolean);
+var i, k: Integer;
+begin
+  k := 0;
+  for i := 0 to X64VcN - 1 do
+    if kept and not X64VcEsc[X64VcSym[i]] then
+    begin
+      X64VcSym[k] := X64VcSym[i]; X64VcReg[k] := X64VcReg[i]; X64VcDirty[k] := X64VcDirty[i];
+      Inc(k);
+    end
+    else X64VcWriteBack(i);
+  X64VcN := k;
+end;
+
 procedure X64VcForget(sym: Integer);
 var i, k: Integer;
 begin
@@ -9105,7 +9201,7 @@ begin
   for i := 0 to X64VcN - 1 do
     if X64VcSym[i] <> sym then
     begin
-      X64VcSym[k] := X64VcSym[i]; X64VcReg[k] := X64VcReg[i];
+      X64VcSym[k] := X64VcSym[i]; X64VcReg[k] := X64VcReg[i]; X64VcDirty[k] := X64VcDirty[i];
       Inc(k);
     end;
   X64VcN := k;
@@ -9114,8 +9210,8 @@ end;
 procedure X64VcSet(sym, reg: Integer);
 begin
   X64VcForget(sym);
-  if X64VcN >= X64VC_MAX then X64VcN := 0;
-  X64VcSym[X64VcN] := sym; X64VcReg[X64VcN] := reg;
+  if X64VcN >= X64VC_MAX then X64VcFlush(False);
+  X64VcSym[X64VcN] := sym; X64VcReg[X64VcN] := reg; X64VcDirty[X64VcN] := False;
   Inc(X64VcN);
 end;
 
@@ -9123,6 +9219,12 @@ end;
 function X64VcAlloc(a, b: Integer): Integer;
 var i, r, k: Integer; used: Boolean;
 begin
+  { a temporary nothing reads any more frees its register }
+  i := 0;
+  while i < X64VcN do
+    if X64VcTemp(X64VcSym[i]) and (X64VcUses[X64VcSym[i]] = 0) then
+      X64VcForget(X64VcSym[i])
+    else Inc(i);
   for r := X64VC_FIRST to X64VC_LAST do
   begin
     used := (r = a) or (r = b);
@@ -9138,9 +9240,10 @@ begin
   for i := 0 to X64VcN - 1 do
     if X64VcReg[i] <> r then
     begin
-      X64VcSym[k] := X64VcSym[i]; X64VcReg[k] := X64VcReg[i];
+      X64VcSym[k] := X64VcSym[i]; X64VcReg[k] := X64VcReg[i]; X64VcDirty[k] := X64VcDirty[i];
       Inc(k);
-    end;
+    end
+    else X64VcWriteBack(i);
   X64VcN := k;
   Result := r;
 end;
@@ -9152,20 +9255,40 @@ var i, s: Integer;
 begin
   s := X64VecLocal(n);
   if s >= 0 then
+  begin
+    if X64VcUses[s] > 0 then Dec(X64VcUses[s]);
     for i := 0 to X64VcN - 1 do
       if X64VcSym[i] = s then begin Result := X64VcReg[i]; Exit; end;
-  IREmitNode(n);
-  Result := X64VcAlloc(keep, -1);
-  EmitB($0F); EmitB($10); EmitB($00 + Result * 8);     { movups xmmR, [rax] }
+  end;
+  if (s >= 0) and not ABIParamSlotHoldsValueAddr(s) then
+  begin
+    Result := X64VcAlloc(keep, -1);
+    X64VcSlot($10, Result, s);
+  end
+  else
+  begin
+    IREmitNode(n);
+    Result := X64VcAlloc(keep, -1);
+    EmitB($0F); EmitB($10); EmitB($00 + Result * 8);   { movups xmmR, [rax] }
+  end;
   if s >= 0 then X64VcSet(s, Result);
 end;
 
 { store register r at the vector local's address node n, and remember it }
 procedure X64VcStore(n, r: Integer);
+var s: Integer;
 begin
+  s := X64VecLocal(n);
+  if (s >= 0) and not ABIParamSlotHoldsValueAddr(s) then
+  begin
+    X64VcSet(s, r);
+    if X64VcTemp(s) then X64VcDirty[X64VcN - 1] := True
+    else X64VcSlot($11, r, s);
+    Exit;
+  end;
   IREmitNode(n);
   EmitB($0F); EmitB($11); EmitB($00 + r * 8);          { movups [rax], xmmR }
-  X64VcSet(X64VecLocal(n), r);
+  if s >= 0 then X64VcSet(s, r);
 end;
 
 procedure X64EmitVecOp(node: Integer);
@@ -9228,14 +9351,15 @@ begin
   r := -1;
   IREmitNode(IRA[node]);                               { rax = dest, which may drop the cache }
   for i := 0 to X64VcN - 1 do if X64VcSym[i] = s then r := X64VcReg[i];
-  if r < 0 then
+  if r >= 0 then begin if X64VcUses[s] > 0 then Dec(X64VcUses[s]); end
+  else
   begin
     EmitAsmX64(['mov rdi, rax']);
     r := X64VcLoad(IRB[node], -1);
     EmitAsmX64(['mov rax, rdi']);
   end;
   EmitB($0F); EmitB($11); EmitB($00 + r * 8);          { movups [rax], xmmR }
-  X64VcN := 0;                                         { it may point into a cached local }
+  X64VcFlush(True);                                    { it may point into a cached local }
   Result := True;
 end;
 
@@ -15842,10 +15966,7 @@ procedure IREmitNode(node: Integer);
   bug-c-a-narrow-return-value-is-not-extended-after-a-call }
 var retTk: TTypeKind;
 begin
-  if (X64VcN > 0) and (node >= 0) and not X64VecKeeps(node) and
-     not ((IRKind[node] = IR_BLOCK_MEM) and (IRIVal[node] >= VEC_OP_FLAG)) and
-     not ((IRKind[node] = IR_COPY_REC) and (IRIVal[node] = 16) and
-          ((X64VecLocal(IRA[node]) >= 0) or (X64VecLocal(IRB[node]) >= 0))) then X64VcN := 0;
+  if (X64VcN > 0) and (node >= 0) and not X64VecKeeps(node) and not X64VcOperation(node) then X64VcFlush(False);
   IREmitNodeBody(node);
   if (node >= 0) and CProgramMode and (TargetArch = TARGET_X86_64) and
      ((IRKind[node] = IR_CALL) or (IRKind[node] = IR_CALL_IND) or
@@ -16379,11 +16500,11 @@ begin
         end;
       end;
 
-  X64VcN := 0;
+  X64VcScan;
   for i := 0 to IRCount - 1 do
   begin
     { a label is reached from elsewhere too; a condition may be a float compare }
-    if (IRKind[i] = IR_LABEL) or (IRKind[i] = IR_JUMP_IF_FALSE) then X64VcN := 0;
+    if (X64VcN > 0) and ((IRKind[i] = IR_LABEL) or (IRKind[i] = IR_JUMP_IF_FALSE) or (IRKind[i] = IR_JUMP)) then X64VcFlush(False);
     DbgRecordRow(i);   { DWARF -g line table }
     if X64DepthOn then X64KnownDepth := 0;   { a statement row starts at the base }
     { CodeLen as this statement begins — the redundant-load arm compares against

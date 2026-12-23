@@ -7206,6 +7206,7 @@ begin
   SymAbsAliased[SymCount] := False;   { recycled slot: an earlier scope's `absolute` must not leak in }
   DbgReportSymPtr(SymCount, name);
   Result := SymCount; SymHashInsert(Result); Inc(SymCount); StampDeclSeq(Result);
+  if Result < Length(CVecTmpStamp) then CVecTmpStamp[Result] := 0;   { a number used again: no vector temporary }
 end;
 
 { Allocate a record variable of a KNOWN record type.

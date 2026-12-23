@@ -8284,6 +8284,7 @@ var
   CVecTextN       : Integer;
   CVecSeen        : Boolean;   { some token has the mark }
   CVecPend        : Integer;   { the typedef statement being parsed has the attribute: log2 of N for its base type, -1 none }
+  CVecTmpStamp    : array of Integer;   { by symbol: 1 + the procedure CVecVar made it a temporary of }
   CVecN           : Integer;   { the vector types made so far (cvector.inc): record, element kind, size }
   CVecRec, CVecTk, CVecBytes : array of Integer;
   CTypedefStmtN   : Integer;   { > 0 inside a typedef statement }

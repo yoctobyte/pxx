@@ -4611,6 +4611,7 @@ begin
           node := -1;
           if (Length(name) > 4) and (name[1] = '_') and (Copy(name, 1, 4) = '_mm_') then
             node := CVecIntrinsic(name, procIdx, argHead);
+          if (node < 0) and (VbRowN > 0) then node := CVecInline(procIdx, argHead);
           if node < 0 then
           begin
             node := AllocNode(AN_CALL);
@@ -27611,6 +27612,7 @@ begin
   CBodyMentionsVolatile := CRangeHasVolatile(volFromTok - 1, TokPos);
   if PxxDbgWants('a.reload', '*') then
     WriteLn('PXXDBG a.reload body ', Procs[procIdx].Name, ' volatile ', CBodyMentionsVolatile);
+  CVecKeepBody(procIdx, node);
   CBodyCompiling := True;
   CompileAST(node);
   CBodyCompiling := False;
