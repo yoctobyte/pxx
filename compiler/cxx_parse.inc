@@ -1228,6 +1228,13 @@ begin
   if (ey >= 0) and (CtNKind[nx] = cnkName) and (CtNQual[nx] = -1) and (CpLookup(CtNStr[nx]) < 0) then
   begin Result := CtNStr[nx] = CtDName[ey]; Exit; end;
   if not ((CtNKind[nx] = cnkIntLit) or (CtNKind[nx] = cnkBoolLit)) then Exit;
+  { a declarator's qualifier that names its own template's value parameter
+    (`template <int N, class T> int Node<N, T>::hits = 0;`) is the primary,
+    not the partial specialization Node<0, T>: the definition went into the
+    specialization and the primary's member had none }
+  if CpDeclQual and (CtNKind[ny] = cnkName) and (CtNQual[ny] = -1) and (CpLookup(CtNStr[ny]) >= 0) and
+     (CtDKind[CpLookup(CtNStr[ny])] = cdkTValueParm) then
+  begin Result := False; Exit; end;
   if not ((CtNKind[ny] = cnkIntLit) or (CtNKind[ny] = cnkBoolLit)) then Exit;
   Result := CtNIVal[nx] = CtNIVal[ny];
 end;
