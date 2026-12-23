@@ -339,7 +339,11 @@ AN_ASM Right blkLen
 AN_ASM Right len
 AN_ASSIGN Left CAsmOps[CAsmOps[asmI].TiedTo].Expr
 AN_ASSIGN Left CAsmOps[i].Expr
+AN_ASSIGN Left CComplexPart(sym, rec, 0)
+AN_ASSIGN Left CComplexPart(sym, rec, 1)
 AN_ASSIGN Left CFloatRef(sym)
+AN_ASSIGN Left CVarRef(Result, tk)
+AN_ASSIGN Left CVarRef(sym, tyRecord)
 AN_ASSIGN Left CloneAST(lhsNode)
 AN_ASSIGN Left CloneAST(valNode)
 AN_ASSIGN Left PyDcFieldRef(Procs[procIdx].Params[0].SymIdx, k)
@@ -471,6 +475,7 @@ AN_ASSIGN Right CAsmOps[i].Expr
 AN_ASSIGN Right CConvertAsIfAssigned(IntToTypeKind(ASTTk[left]), ASTRight[node])
 AN_ASSIGN Right CConvertAsIfAssigned(IntToTypeKind(ASTTk[lv]), sum)
 AN_ASSIGN Right CConvertAsIfAssigned(declTk, ASTRight[asn])
+AN_ASSIGN Right CConvertAsIfAssigned(tk, e)
 AN_ASSIGN Right CNormalizeToBool(declTk, CLIArrElem[cliBase + ei])
 AN_ASSIGN Right CNormalizeToBool(tyBool8, CMakeBinop(Ord(tkMinus), lv, one))
 AN_ASSIGN Right CPromoteCharTo(IntToTypeKind(ASTTk[left]), rhs)
@@ -550,6 +555,7 @@ AN_ASSIGN Right exprNode
 AN_ASSIGN Right fieldNode
 AN_ASSIGN Right ident
 AN_ASSIGN Right idn
+AN_ASSIGN Right imE
 AN_ASSIGN Right incN
 AN_ASSIGN Right incNode
 AN_ASSIGN Right initExpr
@@ -574,6 +580,7 @@ AN_ASSIGN Right powAddr
 AN_ASSIGN Right r
 AN_ASSIGN Right raTmpIdent
 AN_ASSIGN Right rawNode
+AN_ASSIGN Right reE
 AN_ASSIGN Right rhs
 AN_ASSIGN Right rhsNode
 AN_ASSIGN Right right
@@ -761,6 +768,7 @@ AN_BLOCK Left AllocNode(AN_SEQ)
 AN_BLOCK Left WsStmtList
 AN_BLOCK Left asmSeq
 AN_BLOCK Left bHead
+AN_BLOCK Left body
 AN_BLOCK Left head
 AN_BLOCK Left mainNode
 AN_BLOCK Left node
@@ -917,6 +925,8 @@ AN_CLASSREF Right 0
 AN_CLASSREF Right 1
 AN_CLASS_CAST Left CurASTNode
 AN_CLASS_CAST Left unboxCall
+AN_COMMA Left CComplexValue(rec, seq, CFloatZero, -1)
+AN_COMMA Left CVecValue(seq, sym)
 AN_COMMA Left GenMakeAssign(GenMakeIdent(acTmp, tyAnsiString), CurASTNode)
 AN_COMMA Left Result
 AN_COMMA Left arm
@@ -944,6 +954,7 @@ AN_COMMA Left wAsg
 AN_COMMA Right ASTLeft[lastArg]
 AN_COMMA Right ASTLeft[n]
 AN_COMMA Right AllocNode(AN_INT_LIT)
+AN_COMMA Right CConvertAsIfAssigned(tk, CVecMember(CVarRef(sym, tyRecord), rec, 1))
 AN_COMMA Right CMakeBinop(Ord(tkNeq), fraArg, fraIdn)
 AN_COMMA Right CurASTNode
 AN_COMMA Right GenMakeIdent(acTmp, tyAnsiString)
@@ -970,6 +981,7 @@ AN_COMMA Right innerComma
 AN_COMMA Right k
 AN_COMMA Right node
 AN_COMMA Right one
+AN_COMMA Right reE
 AN_COMMA Right res
 AN_COMMA Right setInnerComma
 AN_COMMA Right sub
@@ -1015,6 +1027,7 @@ AN_DYN_INSERT Left valNode
 AN_EXC_HANDLER Left GenMakeSeq(GenMakeCall6(p, tyUnknown, -1, -1, -1, -1, -1, -1), -1)
 AN_EXC_HANDLER Left actionSeq
 AN_EXIT Left -1
+AN_EXIT Left CComplexConvert(ProcRetRecId[CurProc], ASTLeft[node])
 AN_EXIT Left CConvertAsIfAssigned(Procs[CurProc].RetType, ASTLeft[node])
 AN_EXIT Left CurASTNode
 AN_EXIT Left ParseCCommaExpr
@@ -1037,6 +1050,7 @@ AN_FIELD Left atRecv
 AN_FIELD Left baseFld
 AN_FIELD Left baseNode
 AN_FIELD Left castNode
+AN_FIELD Left e
 AN_FIELD Left identNode
 AN_FIELD Left idn
 AN_FIELD Left lastArg
@@ -1096,6 +1110,7 @@ AN_IF Right unpElem
 AN_INCDEC Left CurASTNode
 AN_INCDEC Left lv
 AN_INDEX Left ASTLeft[node]
+AN_INDEX Left CVecMember(e, rec, 0)
 AN_INDEX Left CloneAST(baseNode)
 AN_INDEX Left CloneAST(target)
 AN_INDEX Left GenMakeContainerNode(ckind, csym, cselfSym, cfOff, cfLen, ctemplate, contTk)
@@ -1119,6 +1134,7 @@ AN_INDEX Right argNode
 AN_INDEX Right faLit
 AN_INDEX Right fieldNode
 AN_INDEX Right flatNode
+AN_INDEX Right idx
 AN_INDEX Right idxExpr
 AN_INDEX Right idxLit
 AN_INDEX Right idxNode
@@ -1159,6 +1175,7 @@ AN_NEG Left FParsePrimary()
 AN_NEG Left GParsePrimary()
 AN_NEG Left RParseUnary()
 AN_NEG Left ZParseUnary()
+AN_NEG Left a
 AN_NEG Left left
 AN_NEG Left operand
 AN_NOT Left GParsePrimary()
@@ -1246,6 +1263,7 @@ AN_PAIR Left thenNode
 AN_PAIR Left thenS
 AN_PAIR Left thenSeq
 AN_PAIR Left vtRaiseCall
+AN_PAIR Left x
 AN_PAIR Right -1
 AN_PAIR Right AllocNode(AN_INT_LIT)
 AN_PAIR Right CurASTNode
@@ -1289,6 +1307,7 @@ AN_PAIR Right right
 AN_PAIR Right rngLt
 AN_PAIR Right stmtNode
 AN_PAIR Right tern
+AN_PAIR Right y
 AN_PARFOR Left callNode
 AN_PTR_CAST Left CurASTNode
 AN_PTR_CAST Left left
@@ -1432,6 +1451,7 @@ AN_VIRTUAL_CALL Right UMthVirSlot[hitMmi]
 AN_VIRTUAL_CALL Right UMthVirSlot[mmi]
 AN_VIRTUAL_CALL Right UMthVirSlot[smmii]
 AN_WHILE Left CCondOf(cond)
+AN_WHILE Left CMakeBinop(Ord(tkLt), CVarRef(isym, tyInteger), CVecIntLit(n))
 AN_WHILE Left RParseExpr
 AN_WHILE Left callNext
 AN_WHILE Left cmpNode
@@ -1448,6 +1468,7 @@ AN_WHILE Right bodyN
 AN_WHILE Right bodyNode
 AN_WHILE Right bodySeq
 AN_WHILE Right innerSeq
+AN_WHILE Right w
 AN_WRITE Left -1
 AN_WRITE Left a2
 AN_WRITE Left arg
