@@ -24,7 +24,8 @@ PXXGCC_PROBES=pxx (configure's compiles, links and -E by pxx too),
 PXXGCC_NOHOST=1 (crtl's headers only, no /usr/include),
 PXXGCC_CMDLOG=1 (with PXXGCC_LOG: cmds.txt gets `cc|link <TAB> cwd <TAB> argv`
 for every pxx compile and link that is not a configure probe, the lines an
-on-site recipe replays).
+on-site recipe replays),
+PXXGCC_OPT (pxx's own level, e.g. -O2; the build's -O flags are dropped).
 """
 import os
 import re
@@ -227,7 +228,7 @@ out = out or os.path.splitext(os.path.basename(src))[0] + '.o'
 if not out.endswith('.o'):
     to_gcc()
 
-cmd = [os.environ['PXX'], '-DPXX_NO_VECTORS=1']
+cmd = [os.environ['PXX'], '-DPXX_NO_VECTORS=1'] + os.environ.get('PXXGCC_OPT', '').split()
 if cxx:
     home = os.environ['PXX_HOME']
     cmd += ['--cxx17', '-c'] + args + [

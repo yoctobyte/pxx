@@ -2,9 +2,9 @@
 # simd.sh WORK [JOBS]: pixman 0.46.4 with SSE2 and SSSE3 on, built twice,
 # once by gcc and once with pxx compiling every .c (tools/nodisx/gcc47/pxxcc.py),
 # static, then pixman's own test suite in both. Prints both summaries and
-# the tests whose result differs. -t 40: pxx code runs about 20x slower than
-# gcc -O2 here (every intrinsic is a memory round trip), and correctness is
-# what the run measures.
+# the tests whose result differs, and the seconds of the slow ones. pxx
+# compiles with PXXGCC_OPT (default -O2), gcc with the release build's -O3.
+# -t 40: correctness is what the run measures, not a time limit.
 # feature-c-x86-simd-intrinsics-for-pixman
 # Needs: gcc, ninja, python3 with venv (meson is installed into WORK), PXX.
 set -e
@@ -48,7 +48,7 @@ if [ ! -d pxx ]; then
 fi
 mkdir -p pxxlog
 : > pxxlog/fail.txt
-PXX=$PXX PXXGCC_PREDEF=$WORK/predefh.h PXXGCC_LOG=$WORK/pxxlog PXXGCC_TOP=$WORK \
+PXXGCC_OPT=${PXXGCC_OPT--O2} PXX=$PXX PXXGCC_PREDEF=$WORK/predefh.h PXXGCC_LOG=$WORK/pxxlog PXXGCC_TOP=$WORK \
   ninja -C pxx -k 0 -j "$JOBS" >pxx-build.log 2>&1 || echo "pxx build: ninja failed, see pxx-build.log"
 echo "pxx compile failures: $(wc -l < pxxlog/fail.txt)"
 cut -f1,4 pxxlog/fail.txt | head -20
@@ -61,3 +61,8 @@ for b in gcc pxx; do
 done
 echo "== differ (gcc | pxx)"
 diff gcc-res.txt pxx-res.txt || true
+echo "== seconds (gcc pxx), tests of 5 s and more"
+for b in gcc pxx; do
+  sed -n 's/^ *[0-9]*\/[0-9]* *\([^ ]*\) .* \([0-9.]*\)s *$/\1 \2/p' $b-test.log | sort >$b-time.txt
+done
+join gcc-time.txt pxx-time.txt | awk '$3 >= 5 || $2 >= 5'
