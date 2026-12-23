@@ -57,6 +57,11 @@ template <typename C> struct Om {
   template <typename V> auto dt (V v, C c) -> decltype (v + c) { return v + c; }
 };
 int omuse () { Om<char> o; int k = 0; return o.put (5, 'c') + (o.get (&k, o, 'c') == 0) + (int) o.dt (2.0, '\2'); }
+// _Complex T is C <T>, substitutable: it was `i`, and an overload on
+// _Complex double and on _Complex float was one function
+int cx1 (_Complex double) { return 1; }
+int cx2 (_Complex float, _Complex float) { return 2; }
+int cx3 (_Complex double *, const _Complex double &) { return 3; }
 }
 int main () {
   using namespace mz;

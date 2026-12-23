@@ -1,5 +1,5 @@
 ---
-title: "C++17: std::complex math (abs, arg, exp, sqrt, pow ...) needs the C99 complex builtins"
+title: "C++17: std::complex<long double> math still needs the C99 complex builtins (float/double done)"
 status: open
 area: cxx17-frontend / cfront
 created: 2026-12-23
@@ -36,3 +36,18 @@ Ways to do it, not chosen yet:
 
 Neither fmt nor json needs it: fmt std-test formats complex values
 through real ()/imag ().
+
+## 2026-12-23: float and double done
+
+claude/inlinespec: `__builtin_c<fn>` and `__builtin_c<fn>f` are libm's
+`c<fn>` / `c<fn>f` (CxgComplexLibm in cxx_emit; prototypes declared once),
+bound to libm.so.6 (CIsComplexLibmName in cparser); sema types the results
+(cabs/carg the part type, the others the complex). Two more bugs were in the
+way: `_Complex T` had no Itanium mangling (`i`), so libstdc++'s
+__complex_abs (complex<double>) and (complex<float>) were one function, now
+`C <T>`; and the builtins were typed int. Test:
+cpp17/std_complex_math_calls_the_libm_complex_functions.
+
+Still open: the `l` forms. libm's take an 80-bit long double and return a
+_Complex long double in st0/st1; pxx's long double is 8 bytes, so neither
+calling cabsl nor aliasing to cabs is right until long double is.

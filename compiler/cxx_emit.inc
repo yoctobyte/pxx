@@ -1675,6 +1675,41 @@ end;
 { Has this prototype key been seen in this unit; records it if not. It was a
   linear scan of every key so far, which made the prototype pass quadratic:
   5.7 percent of gcc's insn-output.cc. }
+
+{ gcc's complex math builtins, which libstdc++'s <complex> calls
+  (`__builtin_cabs (__z.__rep ())` for std::abs and so on): the libm
+  function of the name, declared once for the unit. SysV passes and returns
+  `_Complex double` as the C stage's struct of two doubles (two SSE
+  eightbytes) and `_Complex float` as one of two floats (one), so the call
+  is libm's. Not the long double forms: libm's take an 80-bit long double,
+  pxx's is 8 bytes. nm is the builtin's name; callee is set to libm's. }
+function CxgComplexLibm(const nm: AnsiString; var callee: AnsiString): Boolean;
+const
+  fns: array[0..18] of AnsiString = ('abs', 'arg', 'cos', 'cosh', 'exp', 'log', 'sin', 'sinh', 'sqrt', 'tan', 'tanh',
+                                     'pow', 'acos', 'asin', 'atan', 'acosh', 'asinh', 'atanh', 'proj');
+var base, fn, ct, rt, proto: AnsiString; i: Integer; isF: Boolean;
+begin
+  Result := False;
+  if Copy(nm, 1, 11) <> '__builtin_c' then Exit;
+  base := Copy(nm, 12, Length(nm));
+  isF := False;
+  fn := '';
+  for i := Low(fns) to High(fns) do
+    if base = fns[i] then fn := base
+    else if base = fns[i] + 'f' then begin fn := fns[i]; isF := True; end;
+  if fn = '' then Exit;
+  if isF then begin ct := '_Complex float'; rt := 'float'; end else begin ct := '_Complex double'; rt := 'double'; end;
+  callee := 'c' + base;
+  if not CxgProtoSeen('complex-libm ' + callee) then
+  begin
+    if (fn = 'abs') or (fn = 'arg') then proto := rt + ' ' + callee + '(' + ct + ');'
+    else if fn = 'pow' then proto := ct + ' ' + callee + '(' + ct + ', ' + ct + ');'
+    else proto := ct + ' ' + callee + '(' + ct + ');';
+    AppendString(CxgTypes, '# 1 "complex.h"' + #10 + 'extern ' + proto + #10 + '# 1 "' + CxFiles[0] + '"' + #10);
+  end;
+  Result := True;
+end;
+
 function CxgProtoSeen(const key: AnsiString): Boolean;
 var m, b: Integer;
 begin
@@ -2788,7 +2823,7 @@ begin
 end;
 
 function CxgExpr(n: Integer): AnsiString;
-var d, k, cls, t, a: Integer; s, tmp, sa: AnsiString;
+var d, k, cls, t, a: Integer; s, tmp, sa, callee: AnsiString;
 begin
   if n < 0 then begin Result := ''; Exit; end;
   case CtNKind[n] of
@@ -3078,6 +3113,8 @@ begin
               (CtNKind[CtNNext[CtNKid[n]]] = cnkTypeExpr) then
         { the C stage's va_arg, with the type spelled in C }
         Result := '__builtin_va_arg(' + CxgExpr(CtNKid[n]) + ', ' + CxgDeclarator(CtNType2[CtNNext[CtNKid[n]]], '') + ')'
+      else if CxgComplexLibm(CtNStr[n], callee) then
+        Result := callee + '(' + CxgArgs(n, '') + ')'
       else
         Result := CtNStr[n] + '(' + CxgArgs(n, '') + ')';
   else

@@ -7295,6 +7295,19 @@ begin
             CtNType[n] := CtTyPtr(CtNType[CtNKid[n]])
           else if (Copy(CtNStr[n], 1, 9) = '__atomic_') or (Copy(CtNStr[n], 1, 7) = '__sync_') then
             CtNType[n] := CxsAtomicType(CtNStr[n], CtNKid[n])
+          { gcc's complex math (`__builtin_cproj (__z.__rep ())`, libstdc++'s
+            <complex>): cabs and carg give the part type, the others a
+            complex of the argument's type. Typed int, std::proj's result
+            was cast to a scalar, which the C stage refuses on a _Complex }
+          else if (Copy(CtNStr[n], 1, 11) = '__builtin_c') and (CtNKid[n] >= 0) and
+                  CxsIsComplexT(CtUnqual(CtNonRef(CtNType[CtNKid[n]]))) then
+          begin
+            if (CtNStr[n] = '__builtin_cabs') or (CtNStr[n] = '__builtin_cabsf') or (CtNStr[n] = '__builtin_cabsl') or
+               (CtNStr[n] = '__builtin_carg') or (CtNStr[n] = '__builtin_cargf') or (CtNStr[n] = '__builtin_cargl') then
+              CtNType[n] := CtListAt(CtTList[CtUnqual(CtNonRef(CtNType[CtNKid[n]]))], 0)
+            else
+              CtNType[n] := CtUnqual(CtNonRef(CtNType[CtNKid[n]]));
+          end
           else CtNType[n] := CtTBuiltin[ctbInt];
         end;
         CtNCat[n] := ccPrvalue;

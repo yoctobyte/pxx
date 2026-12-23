@@ -25744,6 +25744,22 @@ begin
       end;
     end;
 end;
+{ C99's complex functions (cabs, csqrt, cpowf, cexpl ...): glibc has them
+  in libm.so.6, as the real ones. Bound to libc they were undefined at run
+  time, or found through whatever else loaded libm (a C++ program's
+  libstdc++) }
+function CIsComplexLibmName(const name: AnsiString): Boolean;
+const
+  fns: array[0..20] of AnsiString = ('abs', 'arg', 'cos', 'cosh', 'exp', 'log', 'sin', 'sinh', 'sqrt', 'tan', 'tanh',
+                                     'pow', 'acos', 'asin', 'atan', 'acosh', 'asinh', 'atanh', 'proj', 'imag', 'real');
+var base: AnsiString; i: Integer;
+begin
+  Result := False;
+  if (Length(name) < 4) or (name[1] <> 'c') then Exit;
+  base := Copy(name, 2, Length(name));
+  for i := Low(fns) to High(fns) do
+    if (base = fns[i]) or (base = fns[i] + 'f') or (base = fns[i] + 'l') then begin Result := True; Exit; end;
+end;
 procedure ParseCSubroutine;
 var
   retType, ptype: TTypeKind;
@@ -25971,7 +25987,8 @@ begin
      (name = 'ceil') or (name = 'fabs') or (name = 'sin') or (name = 'cos') or
      (name = 'tan') or (name = 'asin') or (name = 'acos') or (name = 'atan') or
      (name = 'atan2') or (name = 'exp') or (name = 'log') or (name = 'frexp') or
-     (name = 'ldexp') or (name = 'sinh') or (name = 'cosh') or (name = 'tanh') then
+     (name = 'ldexp') or (name = 'sinh') or (name = 'cosh') or (name = 'tanh') or
+     CIsComplexLibmName(name) then
     extLib := 'libm.so.6'
   else if (CurrentCLibrary = '') and CHeaderLibraryFor(TokPos - 1, name, hdrLib) then
     extLib := hdrLib;

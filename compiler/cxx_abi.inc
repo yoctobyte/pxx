@@ -85,6 +85,8 @@ const
   cxtDepMember = 12; { typename Q::name (Q not a class name: T_, decltype):
                       N <Q> <source-name> [<template-args>] E; CxaTSub = Q,
                       CxaTCode = name, CxaTList = template args or -1 }
+  cxtComplex = 13;  { _Complex T (gcc's __complex__): C <type>, substitutable
+                      as a pointer is; CxaTSub = T }
 
   { expressions (CxaE*), in decltype and in template arguments: ABI 5.1.6 }
   cxxeLit     = 1;   { L <type> <value> E: CxaETy, CxaEVal }
@@ -920,6 +922,7 @@ begin
     cxtLRef:    Result := 'R' + CxaMType(CxaTSub[t]);
     cxtRRef:    Result := 'O' + CxaMType(CxaTSub[t]);
     cxtPack:    Result := 'Dp' + CxaMType(CxaTSub[t]);
+    cxtComplex: Result := 'C' + CxaMType(CxaTSub[t]);
     cxtFunc: begin
       if CxaTNoexcept[t] then Result := 'DoF' else Result := 'F';
       Result := Result + CxaMType(CxaTSub[t]) + CxaMBareFn(CxaTList[t], CxaTVariadic[t]);
@@ -1050,7 +1053,7 @@ begin
   if t < 0 then Exit;
   case CxaTKind[t] of
     cxtNamed: Result := CxaNameTags(CxaTSub[t]);
-    cxtPtr, cxtLRef, cxtRRef, cxtPack, cxtArray: Result := CxaTypeTags(CxaTSub[t]);
+    cxtPtr, cxtLRef, cxtRRef, cxtPack, cxtArray, cxtComplex: Result := CxaTypeTags(CxaTSub[t]);
     cxtMemPtr: Result := CxaTagsUnion(CxaTypeTags(CxaTSub[t]), CxaTypeTags(CxaTSub2[t]));
     cxtFunc: begin
       Result := CxaTypeTags(CxaTSub[t]);

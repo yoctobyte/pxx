@@ -688,6 +688,11 @@ begin
         r := CxaTyArray(CtVecBytes(t) div l, CxbType(CtVecElem(t)));
         CxaTCode[r] := 'v' + CxaTCode[r];
       end
+      { _Complex double: Cd. It was a type with no mangling, made `i`, and
+        libstdc++'s __complex_abs (complex<double>) and (complex<float>)
+        were one function: std::abs of either read garbage }
+      else if (CtTName[t] = '_Complex') and (CtListLen(CtTList[t]) = 1) then
+        r := CxaTyWrap(cxtComplex, CxbType(CtListAt(CtTList[t], 0)))
       else begin CxbErr := 'a type with no mangling: ' + CtTypeStr(t); r := CxaTyBuiltin('i'); end;
     ctkTParam: r := CxaTyTParam(CtDIndex[CtTDecl[t]]);
     { a placeholder return type (a template's pattern keeps it): auto Da,
