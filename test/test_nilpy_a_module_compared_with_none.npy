@@ -1,0 +1,16 @@
+import json
+import os.path as p
+try:
+    import nosuch
+except ImportError:
+    nosuch = None
+print(json is None, p is not None, nosuch is None)
+def f():
+    if json is not None and nosuch is None:
+        return 1
+    return 2
+print(f())
+if json:
+    print("t")
+if not nosuch:
+    print("n")

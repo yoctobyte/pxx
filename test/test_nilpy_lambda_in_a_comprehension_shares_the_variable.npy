@@ -1,0 +1,42 @@
+print([f() for f in [lambda: j for j in range(3)]])
+def z():
+    return [f() for f in [lambda: j for j in range(3)]]
+print(z())
+def w():
+    fs = {k: (lambda: k) for k in "ab"}
+    return [f() for f in fs.values()], [f() for f in list((lambda: i * 2) for i in range(3))]
+print(w())
+def a(xs):
+    fs = [lambda: x for x in xs]
+    print([f() for f in fs])
+    fs = [lambda: (i, x) for i, x in enumerate(xs)]
+    print([f() for f in fs])
+    fs = [lambda x=x: x for x in xs]
+    print([f() for f in fs])
+    print([f(1) for f in [lambda y: x + str(y) for x in "abc"]])
+    print([list(map(lambda y: y * k, [1, 2])) for k in range(3)])
+    print([sorted([3, 1, 2], key=lambda v: v * s) for s in (1, -1)])
+    print([f() for f in [lambda: (p, q) for p in range(2) for q in "xy" if p or q]])
+    print({k: f() for k, f in {n: (lambda: n) for n in "ab"}.items()})
+    fs = []
+    for r in range(2):
+        fs += [lambda: r * 10 + t for t in range(3)]
+    print([f() for f in fs])
+    print([f() for f in [lambda: (a, b, c) for a, b, c in [(1, 2, 3), (4, 5, 6)]]])
+    x = "outer"
+    print([f() for f in [lambda: x for x in xs]], x)
+a([1, 2.5, "z"])
+def g(xs):
+    for n in range(2):
+        yield [f() for f in [lambda: x * n for x in xs]]
+print(list(g([1, 2, 3])))
+class K:
+    def m(self, xs):
+        return [f() for f in [lambda: (self.t, x) for x in xs]]
+    t = 4
+print(K().m([1, 2]))
+def outer():
+    def inner(xs):
+        return [lambda: x for x in xs]
+    return [f() for f in inner([5, 6])]
+print(outer())

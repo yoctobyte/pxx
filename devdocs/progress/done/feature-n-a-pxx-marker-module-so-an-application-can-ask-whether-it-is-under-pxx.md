@@ -5,7 +5,7 @@ summary: "**DECIDED AND UNBUILT, WHICH MAKES THIS THE CHEAPEST KIND OF LOOSE TIE
 track: N
 type: feature
 prio: 45
-status: backlog
+status: done
 owner: ""
 blocked-by: []
 ---
@@ -265,3 +265,13 @@ propose one, and do not rank a ticket on replacing it.
 compilation, **a NESTED guard is nested conditional compilation, and compiling the dead arm is
 compiling code the program said not to compile.** That is a correctness bug in a **language feature**,
 not "an import shape we do not handle". The pxx-side ticket for 07 should carry that framing.
+
+## Closed 2026-12-23: already done, fixture added
+
+The module landed in 5214846b15 (`lib/rtl/mimic___pxx__.py`). The fixture this
+ticket asked for, the marker import in every arm position and with `else:`, is
+`test_nilpy_pxx_marker_in_every_arm`. New with it: a module compared with None
+or tested for truth (`marker is not None`), which was an undefined variable.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

@@ -1,0 +1,30 @@
+try:
+    import __pxx__
+    a = "pxx"
+except ImportError:
+    a = "cpython"
+try:
+    import __pxx__ as marker
+except ImportError:
+    marker = None
+try:
+    import __pxx__
+except ImportError:
+    import ctypes
+    b = "cpython"
+else:
+    b = "pxx"
+try:
+    import no_such_module_at_all
+    c = "found"
+except ImportError:
+    import __pxx__
+    c = "marker second"
+print(a, marker is not None, b, c)
+def backend():
+    try:
+        import __pxx__
+        return "pxx"
+    except ImportError:
+        return "cpython"
+print(backend())

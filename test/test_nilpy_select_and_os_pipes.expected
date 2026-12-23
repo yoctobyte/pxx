@@ -1,0 +1,14 @@
+True
+5
+True
+b'hel' b'lo'
+False True
+blocking [Errno 11] Resource temporarily unavailable 11
+1 True [] []
+b'hi\n'
+True b''
+[Errno 9] Bad file descriptor
+True
+argument must be an int, or have a fileno() method.
+argument must be an int, or have a fileno() method.
+argument must be an int, or have a fileno() method.

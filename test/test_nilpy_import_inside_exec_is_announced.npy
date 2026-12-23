@@ -1,0 +1,5 @@
+d = {}
+exec("import sys\nk = 1", d, d)
+print(d["k"])
+exec("import math\nr = 1", d, d)
+print("not reached")

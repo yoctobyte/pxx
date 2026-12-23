@@ -1,0 +1,39 @@
+import os
+import select
+import subprocess
+r, w = os.pipe()
+print(select.select([r], [w], [], 0) == ([], [w], []))
+print(os.write(w, b"hello"))
+print(select.select([r], [], [], 5) == ([r], [], []))
+print(os.read(r, 3), os.read(r, 10))
+os.set_blocking(r, False)
+print(os.get_blocking(r), os.get_blocking(w))
+try:
+    os.read(r, 1)
+except BlockingIOError as e:
+    print("blocking", e, e.errno)
+p = subprocess.Popen(["sh", "-c", "sleep 0.2; echo hi"], stdout=subprocess.PIPE)
+a, b, c = select.select([r, p.stdout], [], [], 10)
+print(len(a), a[0] is p.stdout, b, c)
+print(os.read(p.stdout.fileno(), 100))
+p.wait()
+os.close(w)
+print(select.select([r], [], [], 5)[0] == [r], os.read(r, 5))
+os.close(r)
+try:
+    os.close(r)
+except OSError as e:
+    print(e)
+class F:
+    def __init__(self, n):
+        self.n = n
+    def fileno(self):
+        return self.n
+r, w = os.pipe()
+f = F(w)
+print(select.select([], [f], [], 1)[1][0] is f)
+for bad in ("x", None, 1.5):
+    try:
+        select.select([bad], [], [], 0)
+    except TypeError as e:
+        print(e)

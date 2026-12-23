@@ -4163,7 +4163,7 @@ test-nilpy: $(COMPILER)
 	@# unbound Body.step( by a case-insensitive lookup; the skip is case-sensitive now.
 	./$(COMPILER) test/test_nilpy_a_bare_parameter_is_typed_as_a_class_from_its_call_sites.npy $(TESTTMP)/test_nilpy_clssites26
 	$(TESTTMP)/test_nilpy_clssites26 | diff -u test/test_nilpy_a_bare_parameter_is_typed_as_a_class_from_its_call_sites.expected -
-	tools/expect_same.sh test_nilpy_clssites_census "$$(PXXDBG=n.psites ./$(COMPILER) test/test_nilpy_a_bare_parameter_is_typed_as_a_class_from_its_call_sites.npy $(TESTTMP)/test_nilpy_clssites26 2>&1 | grep -E '^PXXDBG n.psites [A-Za-z_]+[.][a-z]+ ' | grep -v 'sites=0 gaveup=0' | LC_ALL=C sort -u | tr '\n' ' ')" "$$(printf 'PXXDBG n.psites Body.pos mode=0 sites=1 gaveup=0 tk=6 cls=Vec PXXDBG n.psites Body.vel mode=0 sites=1 gaveup=0 tk=6 cls=Vec PXXDBG n.psites Node.nxt mode=0 sites=1 gaveup=1 tk=0 PXXDBG n.psites Node.val mode=0 sites=1 gaveup=0 tk=13 PXXDBG n.psites Vec.x mode=0 sites=8 gaveup=0 tk=19 PXXDBG n.psites Vec.y mode=0 sites=8 gaveup=0 tk=19 PXXDBG n.psites describe.o mode=2 sites=2 gaveup=1 tk=0 PXXDBG n.psites dot.o mode=1 sites=3 gaveup=0 tk=6 cls=Vec PXXDBG n.psites first.v mode=2 sites=2 gaveup=1 tk=0 PXXDBG n.psites plus.o mode=1 sites=2 gaveup=1 tk=0 PXXDBG n.psites rebound.v mode=2 sites=1 gaveup=0 tk=0 PXXDBG n.psites step.dt mode=1 sites=1 gaveup=0 tk=19 ')"
+	tools/expect_same.sh test_nilpy_clssites_census "$$(PXXDBG=n.psites ./$(COMPILER) test/test_nilpy_a_bare_parameter_is_typed_as_a_class_from_its_call_sites.npy $(TESTTMP)/test_nilpy_clssites26 2>&1 | grep -E '^PXXDBG n.psites [A-Za-z_]+[.][a-z]+ ' | grep -v 'sites=0 gaveup=0' | LC_ALL=C sort -u | tr '\n' ' ')" "$$(printf 'PXXDBG n.psites Body.pos mode=0 sites=1 gaveup=0 tk=6 cls=Vec PXXDBG n.psites Body.vel mode=0 sites=1 gaveup=0 tk=6 cls=Vec PXXDBG n.psites Node.nxt mode=0 sites=1 gaveup=1 tk=0 PXXDBG n.psites Node.val mode=0 sites=3 gaveup=0 tk=13 PXXDBG n.psites Vec.x mode=0 sites=8 gaveup=0 tk=19 PXXDBG n.psites Vec.y mode=0 sites=8 gaveup=0 tk=19 PXXDBG n.psites describe.o mode=2 sites=2 gaveup=1 tk=0 PXXDBG n.psites dot.o mode=1 sites=3 gaveup=0 tk=6 cls=Vec PXXDBG n.psites first.v mode=2 sites=2 gaveup=1 tk=0 PXXDBG n.psites plus.o mode=1 sites=2 gaveup=1 tk=0 PXXDBG n.psites rebound.v mode=2 sites=1 gaveup=0 tk=0 PXXDBG n.psites step.dt mode=1 sites=1 gaveup=0 tk=19 ')"
 	@# A MODULE-LEVEL CONSTANT passed as an argument is a typed call site: bound
 	@# once in the file, at depth 0, as a plain `NAME = expr` of scalar type
 	@# (step.dt from DT = 1.0 / 60.0). Controls keep the variant: a `global`
@@ -6290,6 +6290,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_pxx_marker_in_every_arm.npy $(TESTTMP)/test_nilpy_pxxarms26
+	$(TESTTMP)/test_nilpy_pxxarms26 | diff -u test/test_nilpy_pxx_marker_in_every_arm.expected -
+	./$(COMPILER) test/test_nilpy_a_module_compared_with_none.npy $(TESTTMP)/test_nilpy_modnone26
+	$(TESTTMP)/test_nilpy_modnone26 | diff -u test/test_nilpy_a_module_compared_with_none.expected -
+	./$(COMPILER) test/test_nilpy_math_remainder_ulp_nextafter.npy $(TESTTMP)/test_nilpy_mathrem26
+	$(TESTTMP)/test_nilpy_mathrem26 | diff -u test/test_nilpy_math_remainder_ulp_nextafter.expected -
+	./$(COMPILER) test/test_nilpy_lambda_in_a_comprehension_shares_the_variable.npy $(TESTTMP)/test_nilpy_lamcomp26
+	$(TESTTMP)/test_nilpy_lamcomp26 | diff -u test/test_nilpy_lambda_in_a_comprehension_shares_the_variable.expected -
+	./$(COMPILER) test/test_nilpy_select_and_os_pipes.npy $(TESTTMP)/test_nilpy_selpipe26
+	$(TESTTMP)/test_nilpy_selpipe26 | diff -u test/test_nilpy_select_and_os_pipes.expected -
+	./$(COMPILER) test/test_nilpy_import_inside_exec_is_announced.npy $(TESTTMP)/test_nilpy_execimp26
+	tools/expect_same.sh nilpy_import_inside_exec "$$($(TESTTMP)/test_nilpy_execimp26 2>&1 | cut -c1-53)" "$$(printf '1\npyeval: import of math inside exec() is not supported')"
 	./$(COMPILER) test/test_nilpy_call_just_before_a_redefinition.npy $(TESTTMP)/test_nilpy_redefcall26
 	$(TESTTMP)/test_nilpy_redefcall26 | diff -u test/test_nilpy_call_just_before_a_redefinition.expected -
 	./$(COMPILER) test/test_nilpy_walrus_bound_twice.npy $(TESTTMP)/test_nilpy_walrus226

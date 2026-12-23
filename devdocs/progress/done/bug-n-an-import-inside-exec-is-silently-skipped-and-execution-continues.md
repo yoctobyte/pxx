@@ -4,6 +4,7 @@ prio: 25
 type: bug
 blocked-by: []
 summary: "`exec(\"import math\\nr = math.floor(3.7)\", d, d)` — pyeval's tree-walker discards the import statement without a word and keeps going, so the failure surfaces later as `pyeval: name not defined: math`, naming the module rather than the skipped import. When the imported name is never used there is no error at all and the remaining statements bind normally, which is the accepted-and-ignored failure mode the ambient-exec refusal was explicitly built to avoid."
+status: done
 ---
 
 # An `import` inside `exec` is silently skipped, and execution continues
@@ -79,3 +80,13 @@ worth one look while the file is open.
 
 Both snippets above, against `$(PXX_STABLE)`, diffed against `python3`. A fix must
 keep the ordinary case green: `d = {}; exec("x = 1", d, d)` still binds `x`.
+
+## Fixed
+
+An `import` (or `from .. import`) the walker cannot serve stops at the import,
+names the module and gives the working spelling. `import sys`, a name the
+namespace already holds, and a branch that does not run stay silent. Test:
+`test_nilpy_import_inside_exec_is_announced`.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

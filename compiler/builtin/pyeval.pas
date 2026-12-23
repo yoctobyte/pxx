@@ -6414,7 +6414,7 @@ begin
 end;
 
 procedure ExecStatement;
-var v: Variant;
+var v: Variant; nm: AnsiString;
 begin
   StmtWasCompound := False;
   { compound statements (self-terminating at DEDENT). Set the flag AFTER the call
@@ -6437,15 +6437,31 @@ begin
     Exit;
   end;
   if IsKw('pass') then begin Advance; Exit; end;
+  if IsKw('from') and Executing then
+    EvalError('from ... import inside exec() is not supported; import it in the' +
+              ' program and pass what the code needs in the namespace dict');
   if IsKw('import') then
   begin
-    { `import sys` / `import time` — the module NAMES resolve through the
-      targeted intercepts (sys.stdout.write etc.); the statement itself is
-      consumed and ignored. Dotted names allowed. }
+    { `import sys` is served by the sys.stdout intercept, and a name the
+      namespace already holds needs nothing. Any other module has to be handed
+      in: said here, where the program asked for it, and not as an undefined
+      name further on, or never.
+      bug-n-an-import-inside-exec-is-silently-skipped-and-execution-continues }
     Advance;
-    while (CurKind = PK_NAME) or ((CurKind = PK_OP) and (CurText = '.')) or
-          ((CurKind = PK_OP) and (CurText = ',')) do
+    while CurKind = PK_NAME do
+    begin
+      nm := CurText;
       Advance;
+      while IsOp('.') do begin Advance; Advance; end;
+      if IsKw('as') then begin Advance; nm := CurText; Advance; end
+      else if nm = 'sys' then nm := '';
+      if Executing and (nm <> '') and (LclFind(nm) < 0) and
+         not ((EnvL <> nil) and (EnvL.indexof(nm) >= 0)) and
+         not ((EnvG <> nil) and (EnvG.indexof(nm) >= 0)) then
+        EvalError('import of ' + nm + ' inside exec() is not supported; import it in the' +
+                  ' program and pass what the code needs in the namespace dict');
+      if IsOp(',') then Advance;
+    end;
     Exit;
   end;
   if IsKw('continue') or IsKw('elif') or IsKw('else') then

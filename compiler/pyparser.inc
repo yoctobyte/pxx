@@ -176,6 +176,7 @@ var
     the element expression BEFORE the `for`), and the header ends at `]` rather
     than `:`. See PyParseListComp. }
   PyCompTarget: Integer;
+  PyCompCells: Integer;    { the statements that make the comprehension's frame cells, run before its loops; -1 }
   PyCompExprStart: Integer;
   { DICT-comprehension mode: when set, the comprehension target is a TPyDict and
     the element region is `KEY : VALUE` (not one EXPR), so the body becomes
@@ -4453,9 +4454,43 @@ begin
   ASTTk[Result] := Ord(tyBoolean);
 end;
 
+{ `json is None`, `if json:`, `not json`: a MODULE asked whether it is there,
+  the idiom after a guarded import. A module is no value here, so the question
+  is answered at this one spot: it was imported, so it is. The None arm of
+  `except ImportError: json = None` makes json an ordinary variable instead,
+  and never gets here. Consumes what it answers. }
+function PyModulePresence: Boolean;
+var nm: AnsiString; k: Integer; neg: Boolean;
+begin
+  Result := False;
+  if (CurTok.Kind <> tkIdent) or (TokPos < 2) or (TokPos + 2 >= TokCount) then Exit;
+  nm := CurTok.SVal;
+  k := TokPos;
+  neg := False;
+  if (Tokens[k].Kind = tkIdent) and (GetTokenStr(k) = 'is') then
+  begin
+    neg := Tokens[k + 1].Kind = tkNot;
+    if neg then Inc(k);
+    if Tokens[k + 1].Kind <> tkNil then Exit;
+    Inc(k, 2);
+  end
+  else if not (((Tokens[k - 2].Kind in [tkIf, tkWhile, tkNot, tkAnd, tkOr]) or
+                ((Tokens[k - 2].Kind = tkIdent) and (GetTokenStr(k - 2) = 'elif'))) and
+               (Tokens[k].Kind in [tkColon, tkAnd, tkOr])) then Exit
+  else neg := True;
+  if (FindSym(nm) >= 0) or (FindProc(nm) >= 0) or (FindUClass(nm) >= 0) then Exit;
+  if not PyNameIsImportedModule(nm, PyScanLo, MainProgramTokCount) then Exit;
+  TokPos := k;
+  Next;
+  CurASTNode := PyMakeBoolLit(neg);
+  LastExprTk := tyBoolean;
+  Result := True;
+end;
+
 procedure PyParseIsCmp;
 var left, right, node, i, j, ucCi, ucMmi, asgnL, asgnR: Integer; neg, dunderBuilt, ovrIn: Boolean; rTk: TTypeKind;
 begin
+  if PyModulePresence then Exit;
   PyParseBitOr;
   left := CurASTNode;
   while PyIsIdent('is') or (CurTok.Kind = tkIn) or
@@ -17401,6 +17436,12 @@ begin
   else if dotted = 'os.path.relpath' then Result := 'pyos_path_relpath'
   else if dotted = 'os.path.getsize' then Result := 'pyos_path_getsize'
   else if dotted = 'os.path.getmtime' then Result := 'pyos_path_getmtime'
+  else if dotted = 'os.read' then Result := 'pyos_read'
+  else if dotted = 'os.write' then Result := 'pyos_write'
+  else if dotted = 'os.close' then Result := 'pyos_close'
+  else if dotted = 'os.pipe' then Result := 'pyos_pipe'
+  else if dotted = 'os.set_blocking' then Result := 'pyos_set_blocking'
+  else if dotted = 'os.get_blocking' then Result := 'pyos_get_blocking'
   else if dotted = 'os.getpid' then Result := 'pyos_getpid'
   else if dotted = 'os.getuid' then Result := 'pyos_getuid'
   else if dotted = 'os.geteuid' then Result := 'pyos_geteuid'
@@ -17485,6 +17526,9 @@ begin
     bug-n-math-trunc-and-log-need-frontend-intercepts }
   else if dotted = 'math.trunc' then Result := 'pymath_trunc'
   else if dotted = 'math.copysign' then Result := 'pymath_copysign'
+  else if dotted = 'math.remainder' then Result := 'pymath_remainder'
+  else if dotted = 'math.ulp' then Result := 'pymath_ulp'
+  else if dotted = 'math.nextafter' then Result := 'pymath_nextafter'
   { asin/acos/atan are a pure NAME difference — the RTL spells them ArcSin,
     ArcCos, ArcTan, so `import math` had nothing to resolve them to and each
     died as `undefined variable`, exactly as `log` did above. Same contract,
@@ -33839,6 +33883,38 @@ begin
   end;
 end;
 
+{ Does a lambda in the comprehension being built read its loop variable? In a
+  def that variable then is a frame cell: every turn's lambda closes over the
+  one variable, and sees what it holds when called. Asked under both spellings,
+  the renaming having reached the text or not. At module level the variable is
+  a global, which a lambda reads as it is. }
+function PyCompNameInLambda(const nm, hidden: AnsiString): Boolean;
+var i, d, b, e: Integer; takes: Boolean;
+begin
+  Result := False;
+  if (CurProc < 0) or (PyCompExprStart < 0) then Exit;
+  d := 0;
+  i := PyCompExprStart;
+  while (i < TokCount) and (d >= 0) and not (Tokens[i].Kind in [tkNewline, tkEOF]) do
+  begin
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+    else if (Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'lambda') then
+    begin
+      e := PyLambdaSpan(i, nm, takes);
+      b := i;
+      while Tokens[b].Kind <> tkColon do Inc(b);
+      if not takes and (PyRangeUsesName(b, e, nm) or PyRangeUsesName(b, e, hidden)) and
+         not PyLambdaIsSortKey(i) then
+      begin
+        Result := True;
+        Exit;
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 function PyParseForIn(const name: AnsiString; const name2: AnsiString; enumMode: Boolean;
                        forTokIdx: Integer): Integer;
 var ownTail: Integer;   { the value of a fold in the for header }
@@ -34291,7 +34367,14 @@ begin
     if enumMode then tk := tyInteger
     else if isStr then tk := tyAnsiString
     else tk := tyVariant;
-    symIdx := AllocVar(hName, tk);
+    if PyCompNameInLambda(name, hName) then
+    begin
+      if isStr then tk := tyVariant;
+      symIdx := AllocVar(hName, tk);
+      PyCompCells := PyPromoteCellSym(symIdx, PyCompCells);
+    end
+    else
+      symIdx := AllocVar(hName, tk);
   end
   else
   begin
@@ -34326,7 +34409,11 @@ begin
   for xi := 0 to nExtra - 1 do
   begin
     if PyCompTarget >= 0 then
-      extraSyms[xi] := AllocVar(hExtraNames[xi], tyVariant)
+    begin
+      extraSyms[xi] := AllocVar(hExtraNames[xi], tyVariant);
+      if PyCompNameInLambda(PyForExtraName[xi], hExtraNames[xi]) then
+        PyCompCells := PyPromoteCellSym(extraSyms[xi], PyCompCells);
+    end
     else
     begin
       extraSyms[xi] := PyAssignTargetSym(PyForExtraName[xi]);
@@ -34338,8 +34425,10 @@ begin
   begin
     if PyCompTarget >= 0 then
     begin
-      if isStr then sym2 := AllocVar(hName2, tyAnsiString)
+      if isStr and not PyCompNameInLambda(name2, hName2) then sym2 := AllocVar(hName2, tyAnsiString)
       else sym2 := AllocVar(hName2, tyVariant);
+      if PyCompNameInLambda(name2, hName2) then
+        PyCompCells := PyPromoteCellSym(sym2, PyCompCells);
     end
     else
     begin
@@ -34839,7 +34928,7 @@ end;
 
 function PyBuildComp(targetSym, exprStart: Integer): Integer;
 var seq, node, sizeNode, createNode, aSeq, savedTarget, savedStart, listCiN: Integer;
-    buildSym, wi, wDepth, wSym, outer: Integer;
+    buildSym, wi, wDepth, wSym, outer, savedCells: Integer;
 begin
   if PyCompIsDict then listCiN := FindUClass('TPyDict')
   else listCiN := FindUClass('TPyList');
@@ -34904,7 +34993,11 @@ begin
     queued is not its business: `sum([1, k]) + sum(x for x in [5])` built the
     first list inside the second operand }
   outer := PyHoistPark;
+  savedCells := PyCompCells;
+  PyCompCells := -1;
   node := PyParseFor;               { range/container both honour PyCompTarget }
+  if PyCompCells >= 0 then seq := PySeqAppend(seq, PyCompCells);
+  PyCompCells := savedCells;
   PyHoistMerge(outer, PyHoistPark);
   PyCompTarget := savedTarget;
   PyCompExprStart := savedStart;    { a NESTED build clobbers it otherwise }
@@ -36072,6 +36165,8 @@ begin
       (devdocs/dev/normalise-dont-special-case.md).
       bug-nilpy-a-lambda-in-a-range-comprehension-captures-the-counter-past-the-end }
     userSym := AllocVar(hName, tyInt64);        { what the renamed body reads }
+    if PyCompNameInLambda(name, hName) then
+      PyCompCells := PyPromoteCellSym(userSym, PyCompCells);
     symIdx := AllocVar(PyCompHiddenLoopName(forTokIdx, 1), tyInt64);
   end
   else
@@ -59218,6 +59313,7 @@ begin
     `a div b` into a call to the helper being defined. }
   PyProgramMode := True;
   PyCompTarget := -1;   { no comprehension in progress by default }
+  PyCompCells := -1;
   PyHoistHead := -1;    { no pending hoisted statements }
   PyDefInitHead := -1;
   PyDefaultEvalMode := False;

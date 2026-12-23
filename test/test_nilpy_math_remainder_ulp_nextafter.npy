@@ -1,0 +1,11 @@
+import math
+xs = [0.0, -0.0, 1.0, 7.0, 7.5, -7.5, 3.5, 2.5, 1e308, 5e-324, 2.2250738585072014e-308, 1e-310, 0.1, 1e22, 123456789.123, 1.7976931348623157e308, float("inf"), float("nan")]
+for x in xs:
+    print(x, math.ulp(x))
+    for y in xs:
+        try:
+            print(math.remainder(x, y), end=" ")
+        except ValueError as e:
+            print("VE", end=" ")
+        print(math.nextafter(x, y), math.nextafter(x, -y))
+print(math.remainder(7, 3), math.ulp(1), math.nextafter(1, 2))

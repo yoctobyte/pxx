@@ -90,6 +90,19 @@ function PyPalIsatty(fd: Int64): Boolean;
   and ppoll exists everywhere here, so one number per target covers the set.
   timeoutMs < 0 blocks (nil timespec), exactly like poll(2). }
 function PyPalPoll(fd: Int64; events: Int64; timeoutMs: Int64): Int64;
+{ poll(2) over an array of n TPyPalPollFd: the count of ready ones or -errno }
+type
+  TPyPalPollFd = record
+    fd:      LongInt;
+    events:  SmallInt;
+    revents: SmallInt;
+  end;
+function PyPalPollMany(fds: Pointer; n, timeoutMs: Int64): Int64;
+{ O_NONBLOCK of a descriptor: 0 or 1, or -errno }
+function PyPalGetNonblock(fd: Int64): Int64;
+function PyPalSetNonblock(fd: Int64; on_: Boolean): Int64;
+{ pipe2(O_CLOEXEC): 0 or -errno }
+function PyPalPipe(var r, w: Int64): Int64;
 { readlink(2) via readlinkat, for resolving /proc/self/exe — how a program finds
   its OWN path. argv[0] is not that: it is whatever the exec caller passed, a
   PATH lookup or a relative path. Returns the byte count, or negative.
@@ -392,6 +405,8 @@ const
   NR_FACCESSAT = -1;     { not needed: plain access exists }
   NR_DUP3      = 292;    { dup3 }
   NR_PPOLL     = 271;
+  NR_FCNTL     = 72;    { fcntl; fcntl64 on i386 and arm }
+  NR_PIPE2     = 293;
   NR_READLINKAT= 267;
   NR_CLOCK_GETTIME = 228;
   NR_GETDENTS64 = 217;
@@ -419,6 +434,8 @@ const
   NR_FACCESSAT = 48;
   NR_DUP3      = 24;    { dup3 }
   NR_PPOLL     = 73;
+  NR_FCNTL     = 25;    { fcntl; fcntl64 on i386 and arm }
+  NR_PIPE2     = 59;
   NR_READLINKAT= 78;
   NR_CLOCK_GETTIME = 113;
   NR_GETDENTS64 = 61;
@@ -446,6 +463,8 @@ const
   NR_FACCESSAT = -1;
   NR_DUP3      = 330;    { dup3 }
   NR_PPOLL     = 414;   { ppoll_time64 — see the timespec note above }
+  NR_FCNTL     = 221;    { fcntl; fcntl64 on i386 and arm }
+  NR_PIPE2     = 331;
   NR_READLINKAT= 305;
   NR_CLOCK_GETTIME = 403;
   NR_GETDENTS64 = 220;
@@ -473,6 +492,8 @@ const
   NR_FACCESSAT = -1;
   NR_DUP3      = 358;    { dup3 }
   NR_PPOLL     = 414;   { ppoll_time64 — see the timespec note above }
+  NR_FCNTL     = 221;    { fcntl; fcntl64 on i386 and arm }
+  NR_PIPE2     = 359;
   NR_READLINKAT= 332;
   NR_CLOCK_GETTIME = 403;
   NR_GETDENTS64 = 217;
@@ -514,6 +535,8 @@ const
   NR_FACCESSAT = -1;
   NR_DUP3      = -1;
   NR_PPOLL     = -1;
+  NR_FCNTL     = -1;    { fcntl; fcntl64 on i386 and arm }
+  NR_PIPE2     = -1;
   NR_READLINKAT= -1;
   NR_CLOCK_GETTIME = -1;
   NR_GETDENTS64 = -1;
@@ -542,6 +565,8 @@ const
   NR_FACCESSAT = 48;
   NR_DUP3      = 24;    { dup3 }
   NR_PPOLL     = 414;   { ppoll_time64 — see the timespec note above }
+  NR_FCNTL     = 25;    { fcntl; fcntl64 on i386 and arm }
+  NR_PIPE2     = 59;
   NR_READLINKAT= 78;
   NR_CLOCK_GETTIME = 403;
   NR_GETDENTS64 = 61;
@@ -588,24 +613,16 @@ begin
 end;
 
 type
-  TPyPalPollFd = record
-    fd:      LongInt;
-    events:  SmallInt;
-    revents: SmallInt;
-  end;
   TPyPalTimespec = record
     tv_sec:  Int64;
     tv_nsec: Int64;
   end;
 
-function PyPalPoll(fd: Int64; events: Int64; timeoutMs: Int64): Int64;
-var pfd: TPyPalPollFd; ts: TPyPalTimespec; tsp: Pointer; r: Int64;
+function PyPalPollMany(fds: Pointer; n, timeoutMs: Int64): Int64;
+var ts: TPyPalTimespec; tsp: Pointer;
 begin
-  PyPalPoll := -1;
+  PyPalPollMany := -38;
   if NR_PPOLL < 0 then Exit;
-  pfd.fd := LongInt(fd);
-  pfd.events := SmallInt(events);
-  pfd.revents := 0;
   if timeoutMs < 0 then tsp := nil
   else
   begin
@@ -614,11 +631,51 @@ begin
     tsp := @ts;
   end;
   { arg 5 is the sigsetsize the kernel insists on when the mask (arg 4) is nil }
-  r := PyPalSys(NR_PPOLL, Int64(@pfd), 1, Int64(tsp), 0, 8, 0);
+  PyPalPollMany := PyPalSys(NR_PPOLL, Int64(fds), n, Int64(tsp), 0, 8, 0);
+end;
+
+function PyPalPoll(fd: Int64; events: Int64; timeoutMs: Int64): Int64;
+var pfd: TPyPalPollFd; r: Int64;
+begin
+  PyPalPoll := -1;
+  if NR_PPOLL < 0 then Exit;
+  pfd.fd := LongInt(fd);
+  pfd.events := SmallInt(events);
+  pfd.revents := 0;
+  r := PyPalPollMany(@pfd, 1, timeoutMs);
   if r < 0 then begin PyPalPoll := r; Exit; end;
   if r = 0 then begin PyPalPoll := 0; Exit; end;
   if (pfd.revents and SmallInt(events)) <> 0 then PyPalPoll := 1
   else PyPalPoll := 0;
+end;
+
+function PyPalGetNonblock(fd: Int64): Int64;
+begin
+  PyPalGetNonblock := -38;
+  if NR_FCNTL < 0 then Exit;
+  PyPalGetNonblock := PyPalSys(NR_FCNTL, fd, 3 { F_GETFL }, 0, 0, 0, 0);
+  if PyPalGetNonblock >= 0 then PyPalGetNonblock := (PyPalGetNonblock shr 11) and 1;
+end;
+
+function PyPalSetNonblock(fd: Int64; on_: Boolean): Int64;
+var fl: Int64;
+begin
+  PyPalSetNonblock := -38;
+  if NR_FCNTL < 0 then Exit;
+  fl := PyPalSys(NR_FCNTL, fd, 3 { F_GETFL }, 0, 0, 0, 0);
+  if fl < 0 then begin PyPalSetNonblock := fl; Exit; end;
+  if on_ then fl := fl or 2048 else fl := fl and not Int64(2048);   { O_NONBLOCK }
+  PyPalSetNonblock := PyPalSys(NR_FCNTL, fd, 4 { F_SETFL }, fl, 0, 0, 0);
+end;
+
+function PyPalPipe(var r, w: Int64): Int64;
+var p: array[0..1] of LongInt;
+begin
+  PyPalPipe := -38;
+  if NR_PIPE2 < 0 then Exit;
+  PyPalPipe := PyPalSys(NR_PIPE2, Int64(@p[0]), $80000 { O_CLOEXEC }, 0, 0, 0, 0);
+  r := p[0];
+  w := p[1];
 end;
 
 { openat(AT_FDCWD, path, flags, mode) — the portable form. x86-64's plain

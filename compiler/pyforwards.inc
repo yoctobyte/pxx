@@ -480,3 +480,8 @@ begin
   FrontendOverrideAwareDefault := PyOverrideAwareDefault(recv, mpi, k);
 {$endif}
 end;
+function PyLambdaSpan(i: Integer; const nm: AnsiString; var takes: Boolean): Integer; forward;   { Nil Python: the end of the lambda at token i, and whether it has nm as a parameter }
+function PyLambdaIsSortKey(i: Integer): Boolean; forward;
+function PyRangeUsesName(lo, hi: Integer; const nm: AnsiString): Boolean; forward;
+function PyPromoteCellSym(si, seq: Integer): Integer; forward;   { Nil Python: make a local a frame cell }
+function PyMakeBoolLit(v: Boolean): Integer; forward;

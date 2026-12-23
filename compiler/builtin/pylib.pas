@@ -1806,6 +1806,12 @@ function pyos_path_relpath(const p: AnsiString; const startDir: AnsiString = '.'
   for a missing path rather than answering 0. }
 function pyos_path_getsize(const p: AnsiString): Int64;
 function pyos_path_getmtime(const p: AnsiString): Double;
+function pyos_read(fd, n: Int64): TPyBytes;
+function pyos_write(fd: Int64; b: TPyBytes): Int64;
+function pyos_close(fd: Int64): Variant;
+function pyos_pipe: TPyList;
+function pyos_set_blocking(fd: Int64; on_: Boolean): Variant;
+function pyos_get_blocking(fd: Int64): Boolean;
 function pyos_getpid: Int64;
 function pyos_getuid: Int64;
 function pyos_geteuid: Int64;
@@ -2961,6 +2967,9 @@ function pymath_trunc(x: Double): Int64;
   (bug-c-pascal-math-names-hijack-libc-through-pxxcio, measured — copysign(3,-1)
   answered atan2's result). The sign is read from the BIT PATTERN, not from
   `y < 0`, so copysign(3, -0.0) is -3.0 as CPython has it. }
+function pymath_remainder(x, y: Double): Double;
+function pymath_ulp(x: Double): Double;
+function pymath_nextafter(x, y: Double): Double;
 function pymath_copysign(x, y: Double): Double;
 { The remaining math names that need a CONTAINER or an exact algorithm, so they
   cannot be a plain intercept onto an RTL routine the way asin/acos/atan/log do.
@@ -10915,6 +10924,103 @@ begin
   PXXObjRelease(Pointer(l));
   Result := r;                { the Variant takes its own reference }
   PXXObjRelease(Pointer(r));
+end;
+
+{ x mod y for finite x >= 0, y > 0, exact: long division on the mantissas. }
+function PyFmodPos(x, y: Double): Double;
+var bx, by, ex, ey, mx, my: Int64;
+begin
+  Result := x;
+  if x < y then Exit;
+  bx := PInt64(@x)^;
+  by := PInt64(@y)^;
+  ex := bx shr 52;
+  ey := by shr 52;
+  mx := bx and $FFFFFFFFFFFFF;
+  my := by and $FFFFFFFFFFFFF;
+  if ex = 0 then ex := 1 else mx := mx or (Int64(1) shl 52);
+  if ey = 0 then ey := 1 else my := my or (Int64(1) shl 52);
+  { a subnormal gets its top bit too, at an exponent below the format's }
+  while mx < (Int64(1) shl 52) do begin mx := mx shl 1; Dec(ex); end;
+  while my < (Int64(1) shl 52) do begin my := my shl 1; Dec(ey); end;
+  while ex > ey do
+  begin
+    if mx >= my then mx := mx - my;
+    mx := mx shl 1;
+    Dec(ex);
+  end;
+  if mx >= my then mx := mx - my;
+  if mx = 0 then begin Result := 0.0; Exit; end;
+  while (mx < (Int64(1) shl 52)) and (ex > 1) do
+  begin
+    mx := mx shl 1;
+    Dec(ex);
+  end;
+  while ex < 1 do begin mx := mx shr 1; Inc(ex); end;
+  if mx >= (Int64(1) shl 52) then bx := (mx and $FFFFFFFFFFFFF) or (ex shl 52)
+  else bx := mx;
+  Result := PPyDouble(@bx)^;
+end;
+
+function PyDblExpAll(x: Double): Boolean;     { inf or nan }
+begin
+  Result := ((PInt64(@x)^ shr 52) and $7FF) = $7FF;
+end;
+
+{ The IEEE remainder: x - n*y for the integer n nearest x/y, ties to even. }
+function pymath_remainder(x, y: Double): Double;
+var ax, ay, m, c, r: Double;
+begin
+  if (x <> x) then begin Result := x; Exit; end;
+  if (y <> y) then begin Result := y; Exit; end;
+  if PyDblExpAll(x) or (y = 0.0) then raise ValueError.Create('math domain error');
+  if PyDblExpAll(y) then begin Result := x; Exit; end;
+  ax := pymath_fabs(x);
+  ay := pymath_fabs(y);
+  m := PyFmodPos(ax, ay);
+  c := ay - m;
+  if m < c then r := m
+  else if m > c then r := -c
+  else r := m - 2.0 * PyFmodPos(0.5 * (ax - m), ay);
+  if (PInt64(@x)^ < 0) then Result := -r else Result := r;
+end;
+
+{ the distance to the next double away from zero }
+function pymath_ulp(x: Double): Double;
+var b: Int64; n: Double;
+begin
+  if x <> x then begin Result := x; Exit; end;
+  x := pymath_fabs(x);
+  if PyDblExpAll(x) then begin Result := x; Exit; end;
+  b := PInt64(@x)^;
+  if b = $7FEFFFFFFFFFFFFF then
+  begin
+    Dec(b);
+    n := PPyDouble(@b)^;
+    Result := x - n;
+    Exit;
+  end;
+  Inc(b);
+  n := PPyDouble(@b)^;
+  Result := n - x;
+end;
+
+function pymath_nextafter(x, y: Double): Double;
+var b: Int64;
+begin
+  if x <> x then begin Result := x; Exit; end;
+  if (y <> y) or (x = y) then begin Result := y; Exit; end;
+  if x = 0.0 then
+  begin
+    b := 1;
+    if y < 0.0 then b := b or Int64($8000000000000000);
+  end
+  else
+  begin
+    b := PInt64(@x)^;
+    if (x < y) = (x > 0.0) then Inc(b) else Dec(b);
+  end;
+  Result := PPyDouble(@b)^;
 end;
 
 function pymath_copysign(x, y: Double): Double;
@@ -18986,6 +19092,7 @@ begin
     4: Result := 'Interrupted system call';
     5: Result := 'Input/output error';
     9: Result := 'Bad file descriptor';
+    11: Result := 'Resource temporarily unavailable';
     12: Result := 'Cannot allocate memory';
     13: Result := 'Permission denied';
     16: Result := 'Device or resource busy';
@@ -19021,6 +19128,7 @@ begin
   else if e = 20 then x := NotADirectoryError.Create(msg)
   else if e = 21 then x := IsADirectoryError.Create(msg)
   else if e = 4 then x := InterruptedError.Create(msg)
+  else if e = 11 then x := BlockingIOError.Create(msg)
   else if e = 32 then x := BrokenPipeError.Create(msg)
   else if e = 110 then x := TimeoutError.Create(msg)
   else x := OSError.Create(msg);
@@ -22499,53 +22607,151 @@ begin
   else Result := modBase;
 end;
 
-function PySelectReady(const lst: Variant; events: Int64; timeoutMs: Int64): TPyList;
-{ The ready subset of one select() list. A NilPy `sys.stdin` IS its file
-  descriptor (the integer 0), so an entry polls as itself and the value that
-  comes back is the value that went in — which is what makes CPython's
-  `if sys.stdin in select.select([sys.stdin], [], [], 0)[0]` answer the same
-  here. A non-integer entry (an object with no fd meaning) is skipped rather
-  than guessed at. }
-var res: TPyList; src: TPyList; i: Integer; v: Variant; fd: Int64;
+{ The descriptor of one entry of a select() list: an integer (a NilPy
+  `sys.stdin` IS its descriptor), a file object, or any object with a fileno()
+  method, a socket for one. }
+function PySelectFd(const v: Variant): Int64;
+var o: TObject; r: Variant;
 begin
-  res := TPyList.Create;
-  if not pyvar_is_objtag(lst) then begin Result := res; Exit; end;
-  src := TPyList(pyvarobj(lst));
-  if src = nil then begin Result := res; Exit; end;
-  for i := 0 to src.count - 1 do
+  if (pyvartag(v) = 1) or (pyvartag(v) = 2) then
   begin
-    v := src.at(i);
-    { tags 1/2 are the machine-int flavours; anything else has no fd meaning }
-    if (pyvartag(v) <> 1) and (pyvartag(v) <> 2) then Continue;
-    fd := pyvar_to_int(v);
-    if PyPalPoll(fd, events, timeoutMs) = 1 then res.append(v);
+    Result := pyvar_to_int(v);
+    Exit;
   end;
-  Result := res;
+  if (pyvartag(v) = 7) and (pyvarobj(v) <> nil) then
+  begin
+    o := TObject(pyvarobj(v));
+    if o is TPyFile then
+    begin
+      Result := TPyFile(o).FFd;
+      Exit;
+    end;
+    if PyUserObjNoArgDunder(o, 'fileno', r) then
+    begin
+      Result := pyvar_to_int(r);
+      Exit;
+    end;
+  end;
+  Result := -1;
+  raise TypeError.Create('argument must be an int, or have a fileno() method.');
 end;
 
 function pyselect_select(const r: Variant; const w: Variant; const x: Variant; const t: Variant): TPyList;
-{ `select.select(rlist, wlist, xlist, timeout)`.
-
-  Was a STUB that always answered "nothing ready" — which is not a degraded
-  answer, it is the WRONG one: a program that polls stdin to decide whether it
-  is being fed a script or typed at got the interactive answer either way.
-  uforth prints its `UF> ` prompt for every piped line because of exactly that
-  test, so its output could never match CPython's.
-
-  Timeout: CPython takes SECONDS as a float, and None means block. The common
-  `0` (poll, do not wait) and a small float both round through here; a negative
-  or missing timeout blocks, matching poll(2). The xlist has no meaning for the
-  descriptors NilPy can produce, so it comes back empty. }
-var res: TPyList; timeoutMs: Int64;
+{ `select.select(rlist, wlist, xlist, timeout)`: ONE poll over every entry of
+  the three lists, so that whichever is ready first ends the wait. What comes
+  back is the entry that went in. CPython takes the timeout in SECONDS as a
+  float, and None means block. A hangup or an error makes a descriptor
+  readable, as select(2) has it: the read is what tells. }
+var res, part: TPyList; src: array[0..2] of TPyList; fds: array of TPyPalPollFd;
+    timeoutMs, rc: Int64; k, i, n, at: Integer; hit: Boolean;
 begin
-  timeoutMs := 0;
   if pyvartag(t) = 0 then timeoutMs := -1                     { None -> block }
-  else timeoutMs := Round(pyvar_to_float(t) * 1000.0);
+  else
+  begin
+    if pyvar_to_float(t) < 0.0 then raise ValueError.Create('timeout must be non-negative');
+    timeoutMs := Trunc(pyvar_to_float(t) * 1000.0);
+    if timeoutMs < pyvar_to_float(t) * 1000.0 then timeoutMs := timeoutMs + 1;
+  end;
+  src[0] := list(r);
+  src[1] := list(w);
+  src[2] := list(x);
+  n := src[0].count + src[1].count + src[2].count;
+  SetLength(fds, n + 1);
+  at := 0;
+  for k := 0 to 2 do
+    for i := 0 to src[k].count - 1 do
+    begin
+      fds[at].fd := LongInt(PySelectFd(src[k].at(i)));
+      if fds[at].fd < 0 then raise ValueError.Create('file descriptor cannot be a negative integer (' + StrInt(fds[at].fd, 0) + ')');
+      if k = 0 then fds[at].events := 1            { POLLIN }
+      else if k = 1 then fds[at].events := 4       { POLLOUT }
+      else fds[at].events := 2;                    { POLLPRI }
+      fds[at].revents := 0;
+      Inc(at);
+    end;
+  repeat
+    rc := PyPalPollMany(@fds[0], n, timeoutMs);
+  until rc <> -4;                                  { EINTR }
+  if rc < 0 then pyos_raise_for(-rc, '[Errno ' + StrInt(-rc, 0) + '] ' + pyos_errno_text(-rc));
+  for i := 0 to n - 1 do
+    if (fds[i].revents and 32) <> 0 then           { POLLNVAL }
+      pyos_raise_for(9, '[Errno 9] ' + pyos_errno_text(9));
   res := TPyList.Create;
-  res.append(PySelectReady(r, 1, timeoutMs));    { POLLIN  }
-  res.append(PySelectReady(w, 4, timeoutMs));    { POLLOUT }
-  res.append(TPyList.Create);        { xlist — no exceptional set to report }
+  at := 0;
+  for k := 0 to 2 do
+  begin
+    part := TPyList.Create;
+    for i := 0 to src[k].count - 1 do
+    begin
+      hit := (fds[at].revents and fds[at].events) <> 0;
+      if (k = 0) and ((fds[at].revents and (8 or 16)) <> 0) then hit := True;   { POLLERR, POLLHUP }
+      if (k = 1) and ((fds[at].revents and 8) <> 0) then hit := True;
+      if hit then part.append(src[k].at(i));
+      Inc(at);
+    end;
+    res.append(part);
+    PXXObjRelease(Pointer(part));
+    PXXObjRelease(Pointer(src[k]));
+  end;
+  res.FKind := PYSEQ_TUPLE;
   Result := res;
+end;
+
+{ os.read, os.write, os.close, os.pipe and the blocking flag, on descriptors }
+procedure PyOsFdCheck(r: Int64);
+begin
+  if r < 0 then pyos_raise_for(-r, '[Errno ' + StrInt(-r, 0) + '] ' + pyos_errno_text(-r));
+end;
+
+function pyos_read(fd, n: Int64): TPyBytes;
+var buf: AnsiString; r: Int64;
+begin
+  if n < 0 then PyOsFdCheck(-22);
+  SetLength(buf, n + 1);
+  repeat
+    r := PyPalRead(fd, @buf[1], n);
+  until r <> -4;
+  PyOsFdCheck(r);
+  SetLength(buf, r);
+  Result := bytes(buf);
+end;
+
+function pyos_write(fd: Int64; b: TPyBytes): Int64;
+begin
+  repeat
+    Result := PyPalWrite(fd, b.FData, b.FLen);
+  until Result <> -4;
+  PyOsFdCheck(Result);
+end;
+
+function pyos_close(fd: Int64): Variant;
+begin
+  PyOsFdCheck(PyPalClose(fd));
+  Result := pynone;
+end;
+
+function pyos_pipe: TPyList;
+var r, w: Int64;
+begin
+  PyOsFdCheck(PyPalPipe(r, w));
+  Result := TPyList.Create;
+  Result.FKind := PYSEQ_TUPLE;
+  Result.append(r);
+  Result.append(w);
+end;
+
+function pyos_set_blocking(fd: Int64; on_: Boolean): Variant;
+begin
+  PyOsFdCheck(PyPalSetNonblock(fd, not on_));
+  Result := pynone;
+end;
+
+function pyos_get_blocking(fd: Int64): Boolean;
+var r: Int64;
+begin
+  r := PyPalGetNonblock(fd);
+  PyOsFdCheck(r);
+  Result := r = 0;
 end;
 
 { `open(path)` with no mode. Python's default mode IS "r", so this is now just

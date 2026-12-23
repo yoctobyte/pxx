@@ -5,6 +5,7 @@ type: bug
 prio: 55
 blocked-by: []
 summary: "Six `timeout N` literals are hardcoded inside the test-nilpy and test-uforth recipes. The three uforth ones are the damaging pair of shapes: `wait $pp || true` discards timeout's exit 124, the kill truncates p.out mid-stream, and the truncation is then reported as `DIFF <corpus>` — a pxx-versus-CPython divergence — and counted into `bad`. A machine under load thus manufactures a Nil-Python frontend finding. Filed by Track T, which owns the harness but not the Makefile."
+status: done
 ---
 
 # A uforth corpus timeout is reported as a pxx-vs-CPython divergence
@@ -88,3 +89,11 @@ the two kinds of red apart. The defect is structural, not per-constant.
 
 Track N's: `test-nilpy` green + self-host byte-identical. `make test-uforth` skips
 cleanly when no uforth tree is present, so verify the change with the tree cloned.
+
+## Closed 2026-12-23: already done
+
+Found done when picked up: both uforth arms keep the exit status and print
+TIMEOUT for a 124 without diffing, and the Xvfb recipe names a hang as one.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

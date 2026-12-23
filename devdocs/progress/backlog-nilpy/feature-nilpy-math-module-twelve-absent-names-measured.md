@@ -156,3 +156,12 @@ What would retire this row: a target application importing one of the fifteen.
 Re-run the census (`grep -rhoE '\bmath\.[a-z_0-9]+'` over both trees) rather
 than trusting this count -- it is a snapshot of two working trees on one day,
 and the trees move.
+
+## 2026-12-23: three more exact names
+
+`remainder`, `ulp` and `nextafter` are in (pylib `pymath_*`), exact by
+definition and equal to CPython 3.14 over a grid with subnormals, infinities
+and nan. Still absent: acosh asinh atanh cbrt erf erfc exp2 gamma lgamma log1p
+sumprod. They need correctly rounded routines (double-double exp and log would
+serve nearly all). Also 1 ulp off today: exp(1), cosh(1), sinh(1), tan(1),
+expm1(1e-5).
