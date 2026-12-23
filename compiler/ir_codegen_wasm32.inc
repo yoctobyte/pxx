@@ -2029,7 +2029,7 @@ begin
 end;
 
 procedure WasmEmitConstInt(node: Integer);
-var vt: Byte;
+var vt: Byte; bits: Int64; d: Double; f: Single; sbits: Int32;
 begin
   if not WasmNodeType(node, vt) then
   begin
@@ -2054,7 +2054,13 @@ begin
   end
   else if vt = WT_F32 then
   begin
-    WasmI32Const(WasmWrap32(IRIVal[node]));
+    { IRIVal is the DOUBLE's bits here too, as on every backend: `2.5f` was the
+      low half of them, 0. bug-c-wasm32-float-literals-are-zero }
+    bits := IRIVal[node];
+    Move(bits, d, 8);
+    f := d;
+    Move(f, sbits, 4);
+    WasmI32Const(sbits);
     WasmOp($BE, 'f32.reinterpret_i32');
   end
   else

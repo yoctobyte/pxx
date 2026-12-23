@@ -248,7 +248,8 @@ extern int __signbit(double x);
 #define isfinite(x) finite(x)
 #define signbit(x) __signbit(x)
 #endif
-#if defined(__x86_64__) && !defined(__cplusplus)
+/* __has_builtin: a pinned compiler older than the builtins keeps the functions */
+#if defined(__x86_64__) && !defined(__cplusplus) && __has_builtin(__builtin_isinf_sign)
 /* finite() is isfinite's double function on both library paths */
 #undef isfinite
 #define isfinite(x) (sizeof(x) == sizeof(long double) ? __builtin_isfinite(x) : finite(x))
@@ -266,10 +267,20 @@ extern float modff(float x, float *ip);
 /* Constants, as a static initialiser needs (`double t[] = { INFINITY, NAN }`):
    the compiler reads these builtins as float literals. NAN is positive;
    `0.0 / 0.0` has the sign bit set on x86, and printf shows "-nan". */
+#if __has_builtin(__builtin_nanf)
 #define HUGE_VAL  (__builtin_huge_val ())
 #define HUGE_VALF (__builtin_huge_valf ())
 #define HUGE_VALL (__builtin_huge_vall ())
 #define INFINITY  (__builtin_inff ())
 #define NAN       (__builtin_nanf (""))
+#else   /* a pinned compiler from before them */
+#define HUGE_VAL  (1e308 * 10.0)
+#define HUGE_VALF ((float)HUGE_VAL)
+#define HUGE_VALL HUGE_VAL
+#define INFINITY  HUGE_VAL
+static const union { unsigned long long __crtl_i; double __crtl_d; }
+  __crtl_nan_bits = { 0x7ff8000000000000ULL };
+#define NAN       (__crtl_nan_bits.__crtl_d)
+#endif
 
 #endif

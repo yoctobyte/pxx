@@ -23839,6 +23839,10 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_constant_initializers_random "$$($(TESTTMP)/c_constant_initializers_random)" "$$(cat test/c_constant_initializers_random.expected)"
 	$(COMPILER) test/c_constant_initializers_random_2.c $(TESTTMP)/c_constant_initializers_random_2 > /dev/null
 	tools/expect_same.sh c_constant_initializers_random_2 "$$($(TESTTMP)/c_constant_initializers_random_2)" "$$(cat test/c_constant_initializers_random_2.expected)"
+	$(COMPILER) test/c_arrays_of_16_bytes_are_16_aligned.c $(TESTTMP)/c_arrays_of_16_bytes_are_16_aligned > /dev/null
+	tools/expect_same.sh c_arrays_of_16_bytes_are_16_aligned "$$($(TESTTMP)/c_arrays_of_16_bytes_are_16_aligned)" "$$(cat test/c_arrays_of_16_bytes_are_16_aligned.expected)"
+	$(COMPILER) --target=wasm32 test/c_wasm32_float_literals.c $(TESTTMP)/c_wasm32_float_literals.wasm > /dev/null
+	tools/expect_same.sh c_wasm32_float_literals "$$(tools/run_target.sh wasm32 $(TESTTMP)/c_wasm32_float_literals.wasm)" "$$(cat test/c_wasm32_float_literals.expected)"
 	$(COMPILER) test/c_crtl_string_scans.c $(TESTTMP)/c_crtl_string_scans > /dev/null
 	tools/expect_same.sh c_crtl_string_scans "$$($(TESTTMP)/c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	$(COMPILER) test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random > /dev/null

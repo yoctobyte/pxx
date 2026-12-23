@@ -8135,6 +8135,10 @@ begin
     SetPtrElemArrayInfo(SymCount);
   end;
 
+  { x86-64 psABI 3.1.2: an array VARIABLE of 16 bytes or more is 16-aligned,
+    and SSE code (a pshufb mask) relies on it.
+    bug-c-an-array-of-16-bytes-is-not-16-aligned }
+  if CProgramMode and (TargetArch = TARGET_X86_64) and (totalSize >= 16) and (align < 16) then align := 16;
   if (CurProc < 0) or AllocStaticLocal then
   begin
     if AllocMinAlign > align then align := AllocMinAlign;   { C aligned(N) }
