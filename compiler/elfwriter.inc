@@ -8317,7 +8317,8 @@ end;
 
 procedure writeELFRelX64General(const outPath: AnsiString);
 var
-  i, wkI: Integer;
+  i, wkI, k: Integer;
+  slotRead: array of Boolean;
   numLocalProcs, numExportProcs, numSyms, firstGlobal, extSym0: Integer;
   numLocalData, numExportData, numImportData, impSym0, dsym: Integer;
   textOff, dataOff, symOff, strOff, relaTextOff, relaDataOff: Integer;
@@ -8528,8 +8529,25 @@ begin
     slot that survived DCE (DynCall*), or a C initialiser naming it (CDR).
     A dead slot stays zero, and its UND symbol is left unreferenced, which no
     linker resolves. bug-c-objects-require-externals-only-dead-code-called }
+  { AND ONLY A SLOT SOMETHING STILL READS. On x86-64 a call no longer goes
+    through the slot (ObjBuildTextRelocsX64 rewrote it to `addr32 call rel32`,
+    67 E8), so a slot only called stays zero with no relocation: no function
+    address in writable .data that nothing calls through (Rainyday's kernel
+    write-protects nothing there, so each was a target). A load of the slot
+    (`&f`) or a C initialiser naming the external keeps it. }
+  SetLength(slotRead, ExternalCount + 1);
+  for i := 0 to ExternalCount-1 do slotRead[i] := TargetArch <> TARGET_X86_64;
+  for i := 0 to DynCallCount-1 do
+    if (DynCallExtIdx[i] >= 0) and (DynCallExtIdx[i] < ExternalCount) then
+      if not ((DynCallCodePos[i] >= 2) and (Code[DynCallCodePos[i] - 2] = $67) and
+              (Code[DynCallCodePos[i] - 1] = $E8)) then
+        slotRead[DynCallExtIdx[i]] := True;
+  for i := 0 to CDRCount-1 do
+    if CDRKind[i] = CDR_PROC then
+      for k := 0 to ExternalCount-1 do
+        if ExternalProc[k] = CDRTarget[i] then slotRead[k] := True;
   for i := 0 to ExternalCount-1 do
-    if ObjExtSym(extSym0, i) >= 0 then   { live: ObjPlanExtLive }
+    if (ObjExtSym(extSym0, i) >= 0) and slotRead[i] then   { live: ObjPlanExtLive }
       ObjDRelPush(ExternalGotOff[i], ObjExtSym(extSym0, i), rAbs64, 0);
   for i := 0 to CDRCount-1 do
   begin
