@@ -22790,6 +22790,16 @@ test-core: $(COMPILER)
 	  readelf -rW $(TESTTMP)/gas_x87_g.o | awk '$$3 ~ /R_X86/ {print $$1, $$3}' | sort > $(TESTTMP)/gas_x87_g.rel; \
 	  cmp $(TESTTMP)/gas_x87_p.rel $(TESTTMP)/gas_x87_g.rel || { echo "gas_x87: relocation types differ from gas's"; exit 1; }; \
 	  echo "PASS gas_x87_float_sse_and_got"; \
+	  ./$(COMPILER) --emit-obj test/gas_common_leb128_and_init_sections.s $(TESTTMP)/gcl_p.o >/dev/null || { echo "gas_common pxx FAIL"; exit 1; }; \
+	  as test/gas_common_leb128_and_init_sections.s -o $(TESTTMP)/gcl_g.o || { echo "gas_common as FAIL"; exit 1; }; \
+	  for o in g p; do \
+	    { for s in .text .init .fini .gcc_except_table; do objcopy -O binary -j $$s $(TESTTMP)/gcl_$$o.o /dev/stdout | md5sum; done; \
+	      readelf -sW $(TESTTMP)/gcl_$$o.o | awk '$$8 ~ /^(lcom|lc2|gcom)$$/ {print $$2, $$5, $$8}'; \
+	      readelf -SW $(TESTTMP)/gcl_$$o.o | grep -oE "\.(init|fini|bss) +[A-Z]+ +[0-9a-f]+ [0-9a-f]+ [0-9a-f]+ [0-9a-f]+ +[A-Z]+" | awk '{print $$1,$$2,$$5,$$7}'; \
+	    } | sort > $(TESTTMP)/gcl_$$o.sum; \
+	  done; \
+	  cmp $(TESTTMP)/gcl_g.sum $(TESTTMP)/gcl_p.sum || { echo "gas_common: differs from gas"; diff $(TESTTMP)/gcl_g.sum $(TESTTMP)/gcl_p.sum; exit 1; }; \
+	  echo "PASS gas_common_leb128_and_init_sections"; \
 	else \
 	  echo "=== gas_x87: as absent, NOT verified ==="; \
 	fi

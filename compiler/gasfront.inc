@@ -55,6 +55,8 @@ const
   GFK_PLT    = 3;   { a branch's rel32 }
   GFK_PC8    = 4;   { loop/jecxz rel8: local only }
   GFK_GOTPC  = 5;   { sym@GOTPCREL(%rip): the GOT slot, never resolved here }
+  GFK_ULEB4  = 6;   { .uleb128 of a symbol difference: four bytes, padded }
+  GFK_SLEB4  = 7;   { .sleb128 likewise }
   GAS_FIX_CALL = -2; { GasFixBr: a call/rip fixup, relocated against a global }
   GAS_SYM_HASH = 4096;
 
@@ -96,6 +98,11 @@ var
   GasSymVal: array of Int64;
   GasSymGlobal, GasSymWeak, GasSymHidden, GasSymUsed: array of Boolean;
   GasSymType: array of Integer;      { 0 notype, 1 object, 2 func }
+  { `.comm sym, size, align`: a COMMON symbol (SHN_COMMON, value = its
+    alignment, st_size = its size) unless `.local` named it first, which makes
+    it a local object in .bss. feature-gas-x87-for-gcc-4-7-4 }
+  GasSymComSize, GasSymComAlign: array of Int64;
+  GasSymLocalDecl: array of Boolean;
   GasSymNext: array of Integer;
   GasSymOut: array of Integer;
   GasSymCount: Integer;
@@ -347,6 +354,7 @@ begin
     else if GasStartsWith(nm, '.bss') then begin flags := 3; typ := 8; end
     else if GasStartsWith(nm, '.rodata') then flags := 2
     else if GasStartsWith(nm, '.note') then begin flags := 0; if nm <> '.note.GNU-stack' then typ := 7; end
+    else if (nm = '.init') or (nm = '.fini') then flags := 6   { code, as gas has them }
     else if GasStartsWith(nm, '.init_array') then begin flags := 3; typ := 14; end
     else if GasStartsWith(nm, '.fini_array') then begin flags := 3; typ := 15; end
     else if not haveFlags then flags := 0;
@@ -549,6 +557,10 @@ begin
   SetLength(GasSymHidden, GasSymCount);
   SetLength(GasSymUsed, GasSymCount);
   SetLength(GasSymType, GasSymCount);
+  SetLength(GasSymComSize, GasSymCount);
+  SetLength(GasSymComAlign, GasSymCount);
+  SetLength(GasSymLocalDecl, GasSymCount);
+  GasSymComSize[k] := 0; GasSymComAlign[k] := 0; GasSymLocalDecl[k] := False;
   SetLength(GasSymFrag, GasSymCount);
   GasSymFrag[k] := -1;
   SetLength(GasSymNext, GasSymCount);
@@ -2409,6 +2421,7 @@ end;
 
 procedure GasDirective(const dirIn, rest: AnsiString);
 var dir, a, b, t, flags, typ: AnsiString; n, i, k: Integer; v, fill, cnt: Int64; haveF: Boolean;
+    savedPrev, savedCur: Integer;
 begin
   dir := GasLower(dirIn);
   GasInData := (dir = '.byte') or (dir = '.word') or (dir = '.short') or (dir = '.hword') or
@@ -2472,7 +2485,7 @@ begin
     begin
       k := GasSym(GasSplitItem(rest, i));
       if dir = '.weak' then begin GasSymWeak[k] := True; GasSymGlobal[k] := True; end
-      else if dir = '.local' then GasSymGlobal[k] := False
+      else if dir = '.local' then begin GasSymGlobal[k] := False; GasSymLocalDecl[k] := True; end
       else GasSymGlobal[k] := True;
     end;
     Exit;
@@ -2508,6 +2521,81 @@ begin
   begin
     n := GasSplitCount(rest);
     for i := 0 to n - 1 do GasEmitString(GasSplitItem(rest, i), dir <> '.ascii');
+    Exit;
+  end;
+  if (dir = '.comm') or (dir = '.lcomm') then
+  begin
+    if GasSplitCount(rest) < 2 then GasError(dir + ' needs a symbol and a size');
+    k := GasSym(GasTrim(GasSplitItem(rest, 0)));
+    cnt := GasEvalConst(GasSplitItem(rest, 1));
+    { no alignment given: gas's, by the size (8 for 8 bytes and more) }
+    if cnt >= 8 then v := 8 else if cnt >= 4 then v := 4 else if cnt >= 2 then v := 2 else v := 1;
+    if GasSplitCount(rest) >= 3 then v := GasEvalConst(GasSplitItem(rest, 2));
+    if v < 1 then v := 1;
+    GasSymType[k] := 1;
+    if (dir = '.lcomm') or GasSymLocalDecl[k] then
+    begin
+      { a local object in .bss }
+      savedPrev := GasPrev; savedCur := GasCur;
+      GasSwitchTo('.bss', '', '', False);
+      GasAlign(v, 0, False, -1);
+      GasDefine(k);
+      GasEmitFill(cnt, 0);
+      GasSubClose;
+      GasCur := savedCur;
+      GasSubOpen(0);
+      GasPrev := savedPrev;
+    end
+    else
+    begin
+      if GasSymSec[k] <> -1 then GasError('.comm of the defined symbol ' + GasSymName[k]);
+      GasSymComSize[k] := cnt;
+      GasSymComAlign[k] := v;
+      GasSymGlobal[k] := True;
+    end;
+    Exit;
+  end;
+  { .uleb128 / .sleb128: a constant in gas's shortest form; a symbol
+    difference (an LSDA's call-site offsets, morestack.S) in a fixed four
+    bytes, patched once the code is laid out -- a padded LEB128 reads the
+    same, and the length never changes between passes }
+  if (dir = '.uleb128') or (dir = '.sleb128') then
+  begin
+    n := GasSplitCount(rest);
+    for i := 0 to n - 1 do
+    begin
+      GasEval(GasSplitItem(rest, i), v, k, savedCur);
+      if (k < 0) and (savedCur < 0) then
+      begin
+        if dir = '.uleb128' then
+          repeat
+            fill := v and $7F;
+            v := v shr 7;
+            if v <> 0 then fill := fill or $80;
+            GasEmitByte(Integer(fill));
+          until v = 0
+        else
+          repeat
+            fill := v and $7F;
+            if v < 0 then v := not ((not v) shr 7) else v := v shr 7;
+            if ((v = 0) and ((fill and $40) = 0)) or ((v = -1) and ((fill and $40) <> 0)) then
+            begin
+              GasEmitByte(Integer(fill));
+              Break;
+            end;
+            GasEmitByte(Integer(fill or $80));
+          until False;
+      end
+      else
+      begin
+        cnt := GasCurOff;
+        GasEmitByte($80); GasEmitByte($80); GasEmitByte($80); GasEmitByte(0);
+        if dir = '.uleb128' then
+          GasAddFix(GasCur, cnt, 4, GFK_ULEB4, v, k, savedCur, cnt + 4)
+        else
+          GasAddFix(GasCur, cnt, 4, GFK_SLEB4, v, k, savedCur, cnt + 4);
+      end;
+    end;
     Exit;
   end;
   if (dir = '.skip') or (dir = '.space') or (dir = '.zero') then
@@ -2923,6 +3011,19 @@ begin
     end;
     if (p >= 0) and (GasSymSec[p] = -1) and GasSymHidden[p] then
       GasError(GasSymName[p] + ': no label follows the reference');
+    if (GasFixKind[i] = GFK_ULEB4) or (GasFixKind[i] = GFK_SLEB4) then
+    begin
+      if p >= 0 then
+        GasError('.uleb128/.sleb128 of a value that is not a constant or a difference in one section');
+      if (GasFixKind[i] = GFK_ULEB4) and ((c < 0) or (c >= (Int64(1) shl 28))) then
+        GasError('.uleb128 value ' + AIntToStr(c) + ' does not fit its four bytes');
+      if (GasFixKind[i] = GFK_SLEB4) and ((c < -(Int64(1) shl 27)) or (c >= (Int64(1) shl 27))) then
+        GasError('.sleb128 value ' + AIntToStr(c) + ' does not fit its four bytes');
+      GasPatch(GasFixSec[i], GasFixPos[i],
+               ((c and $7F) or $80) or ((((c shr 7) and $7F) or $80) shl 8) or
+               ((((c shr 14) and $7F) or $80) shl 16) or (((c shr 21) and $7F) shl 24), 4);
+      Continue;
+    end;
     if GasFixKind[i] = GFK_GOTPC then
     begin
       { always a relocation against the symbol itself: R_X86_64_REX_GOTPCRELX
@@ -3071,6 +3172,20 @@ begin
   else
   begin
     GasPut(info, 1); GasPut(0, 1); GasPut(shndx, 2); GasPut(value, 8); GasPut(0, 8);
+  end;
+end;
+
+{ a symbol with its st_size: a COMMON one (SHN_COMMON, value = alignment) }
+procedure GasPutSymSz(name, info, shndx: Integer; value, size: Int64);
+begin
+  GasPut(name, 4);
+  if GasElf32 then
+  begin
+    GasPut(value, 4); GasPut(size, 4); GasPut(info, 1); GasPut(0, 1); GasPut(shndx, 2);
+  end
+  else
+  begin
+    GasPut(info, 1); GasPut(0, 1); GasPut(shndx, 2); GasPut(value, 8); GasPut(size, 8);
   end;
 end;
 
@@ -3259,6 +3374,8 @@ begin
       typ := GasSymType[i];
       if GasSymSec[i] >= 0 then
         GasPutSym(symtabNames[i], (bind shl 4) or typ, GasSymSec[i] + 1, GasSymVal[i])
+      else if GasSymComSize[i] > 0 then
+        GasPutSymSz(symtabNames[i], (bind shl 4) or typ, $FFF2, GasSymComAlign[i], GasSymComSize[i])
       else
         GasPutSym(symtabNames[i], (bind shl 4) or typ, 0, 0);
     end;
