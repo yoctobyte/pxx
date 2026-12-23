@@ -5,7 +5,9 @@
 # handful of host-compiled generators (applet tables, usage text, config
 # options) run here ONCE with gcc, on the from-source userland's own configuration
 # (pixix.config: the .config embedded in Rainyday's busybox-pxx2829, 394
-# applets, FANCY_PING on). What they wrote travels in the recipe:
+# applets, FANCY_PING on; one line differs, FEATURE_WGET_HTTPS=y, so the
+# Nodisx disc's wget fetches the https sources of sources.lock with busybox's
+# own TLS, each checked by its sha256). What they wrote travels in the recipe:
 #   gen.tar  every header the build generated (include/autoconf.h,
 #            applets.h, applet_tables.h, usage_compressed.h, bbconfigopts.h,
 #            common_bufsiz.h, ...) and .config
