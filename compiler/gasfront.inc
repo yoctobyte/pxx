@@ -3318,7 +3318,12 @@ begin
   begin
     GasSymOut[i] := -1;
     if GasSymHidden[i] or (GasSymSec[i] <= -2) then Continue;
-    if (GasSymSec[i] >= 0) and not GasSymGlobal[i] then
+    { a defined local named .L... stays out of the table, as GNU as keeps it
+      out: relocations reach locals through their section (GasRelTarget), so
+      nothing refers to its entry, and gcc writes one per branch target --
+      300k of them in gcc 4.8.5's insn-recog.s }
+    if (GasSymSec[i] >= 0) and not GasSymGlobal[i]
+       and not ((Length(GasSymName[i]) >= 2) and (GasSymName[i][1] = '.') and (GasSymName[i][2] = 'L')) then
     begin
       GasSymOut[i] := nSyms;
       Inc(nSyms);
