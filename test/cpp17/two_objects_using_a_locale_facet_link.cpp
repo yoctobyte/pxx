@@ -17,7 +17,23 @@ template <typename T> struct Facet {
 };
 template <typename T> int Facet<T>::id;
 
+// inline explicit specializations of members, as in a header (gcc's
+// is_a_helper <rtx_insn *>::test): both objects have them, and must link
+template <typename T> struct Helper {
+  template <typename U> static bool test (U *p);
+  int get (T v);
+  static constexpr int cget (T v);
+};
+template <> template <> inline bool Helper<long *>::test (int *p) { return *p == 3; }
+template <> inline int Helper<int>::get (int v) { return v + 1; }
+template <> constexpr int Helper<int>::cget (int v) { return v + 2; }
+static int use_helpers (int v) {
+  Helper<int> h;
+  return Helper<long *>::test (&v) * 1000 + h.get (v) * 10 + Helper<int>::cget (v);
+}
+
 #ifndef PART_B
+int helpers_part_a () { return use_helpers (3); }
 template <> int Facet<long>::do_put (int x) const { return x * 10 + Facet<long>::id; }
 int bump_id () { return ++Facet<long>::id; }
 int facet_part_a () {
@@ -31,7 +47,9 @@ int facet_part_a () {
 #else
 int facet_part_a ();
 int bump_id ();
+int helpers_part_a ();
 int main () {
+  std::printf ("%d %d\n", helpers_part_a (), use_helpers (4));
   bump_id ();
   Facet<long>::id += 4;
   Facet<long> f;

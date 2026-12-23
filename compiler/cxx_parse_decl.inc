@@ -1986,8 +1986,10 @@ begin
     an explicit specialization of a member of a class template instance
     is an ordinary function, defined once and exported as g++ does (T).
     Local like an instantiated member, fmt's format.cc kept it to itself
-    and format-test did not link }
-  if (CtListLen(params) = 0) and (CtDKind[ent] = cdkFunc) and (CtDScope[ent] >= 0) and
+    and format-test did not link. An INLINE one stays local: it is in a
+    header, and gcc's is_a_helper <rtx_insn *>::test was defined by every
+    object that included rtl.h }
+  if (CtListLen(params) = 0) and (CtDKind[ent] = cdkFunc) and ((CtDFlags[ent] and cdfInline) = 0) and (CtDScope[ent] >= 0) and
      (CtSKind[CtDScope[ent]] = cskClass) and (CtSOwner[CtDScope[ent]] >= 0) and
      ((CtDFlags[CtSOwner[CtDScope[ent]]] and cdfInstantiated) <> 0) and (CtDBody[ent] >= 0) then
     CtDFlags[ent] := CtDFlags[ent] or cdfExplicitInst;
