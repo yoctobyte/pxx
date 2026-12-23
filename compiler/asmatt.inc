@@ -1337,6 +1337,7 @@ begin
          or CaseEqual(b,'cvttsd2si') or CaseEqual(b,'cvttss2si')
          or CaseEqual(b,'cvtsd2si') or CaseEqual(b,'cvtss2si')
          or CaseEqual(b,'movmskpd') or CaseEqual(b,'movmskps') or CaseEqual(b,'shufpd')
+         or AsmSseCmpForm(b, k, k2)
          or CaseEqual(b,'pxor') or CaseEqual(b,'por')
          or CaseEqual(b,'pand') or CaseEqual(b,'pandn')
          or CaseEqual(b,'psllw') or CaseEqual(b,'psrlw') or CaseEqual(b,'psraw')

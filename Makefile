@@ -22943,6 +22943,12 @@ test-core: $(COMPILER)
 	  readelf -rW $(TESTTMP)/gas_x87_g.o | awk '$$3 ~ /R_X86/ {print $$1, $$3}' | sort > $(TESTTMP)/gas_x87_g.rel; \
 	  cmp $(TESTTMP)/gas_x87_p.rel $(TESTTMP)/gas_x87_g.rel || { echo "gas_x87: relocation types differ from gas's"; exit 1; }; \
 	  echo "PASS gas_x87_float_sse_and_got"; \
+	  ./$(COMPILER) --emit-obj test/gas_sse_compare_predicates.s $(TESTTMP)/gscp_p.o >/dev/null || { echo "gas_sse_compare_predicates pxx FAIL"; exit 1; }; \
+	  as test/gas_sse_compare_predicates.s -o $(TESTTMP)/gscp_g.o || { echo "gas_sse_compare_predicates as FAIL"; exit 1; }; \
+	  objcopy -O binary -j .text $(TESTTMP)/gscp_p.o $(TESTTMP)/gscp_p.bin; \
+	  objcopy -O binary -j .text $(TESTTMP)/gscp_g.o $(TESTTMP)/gscp_g.bin; \
+	  cmp $(TESTTMP)/gscp_p.bin $(TESTTMP)/gscp_g.bin || { echo "gas_sse_compare_predicates: pxx's encodings differ from gas's"; exit 1; }; \
+	  echo "PASS gas_sse_compare_predicates"; \
 	  ./$(COMPILER) --emit-obj test/gas_common_leb128_and_init_sections.s $(TESTTMP)/gcl_p.o >/dev/null || { echo "gas_common pxx FAIL"; exit 1; }; \
 	  as test/gas_common_leb128_and_init_sections.s -o $(TESTTMP)/gcl_g.o || { echo "gas_common as FAIL"; exit 1; }; \
 	  for o in g p; do \

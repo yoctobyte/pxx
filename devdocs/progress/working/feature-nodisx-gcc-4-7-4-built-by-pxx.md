@@ -147,3 +147,13 @@ Next:
   20261223-084516-e953, 23 min at -j12).
 - NEXT: step 5, g++ 4.7.4 (cc1plus by pxx; libstdc++-v3 by the new g++
   against crtl's headers).
+- 2026-12-23, step 5 started (GCC47_LANGS=c,c++): cc1plus is built by pxx
+  and links; libstdc++-v3 configures against crtl. Its compiles needed,
+  in the recipe: libstdc++'s generic os model (gnu-linux's reads glibc's
+  ctype tables and __GLIBC_PREREQ), os_defines.h's gets arm, and
+  crtl-cxx-fix.sh on the copy of crtl's headers the new gcc uses (extern
+  "C" for C++, time() as a function asm-named __crtl_time, no l-macros
+  over the double maths in C++, no __size_t typedef: gcc's <stddef.h>
+  uses that name as a guard). pxx defines no macro of its own crtl could
+  test, so these live in the copy, as fixincludes does for a libc.
+  The gas front end learned cmp<pred>ss/sd/ps/pd and cmpss/cmpps.

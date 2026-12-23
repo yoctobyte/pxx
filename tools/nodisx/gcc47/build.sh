@@ -46,6 +46,12 @@ mkdir -p build prefix
 # __builtin_ia32_* (lex.c, under GCC_VERSION >= 4005); pxx takes the portable
 # search_line_acc_char instead. Idempotent: the pattern is gone once applied.
 [ "$MODE" = pxx ] && sed -i 's/^#if (GCC_VERSION >= 4005) && (defined(__i386__) || defined(__x86_64__))/#if 0 \&\& (GCC_VERSION >= 4005) \&\& (defined(__i386__) || defined(__x86_64__))/' "$WORK/src/gcc-4.7.4/libcpp/lex.c"
+# libstdc++: crtl is not glibc (no __GLIBC_PREREQ) and has no gets: the
+# glibc >= 2.15 arm of os_defines.h, which drops the gets declaration
+[ "$MODE" = pxx ] && sed -i 's/^#if __GLIBC_PREREQ(2,15) \&\& defined(_GNU_SOURCE)$/#if 1/' "$WORK/src/gcc-4.7.4/libstdc++-v3/config/os/gnu-linux/os_defines.h"
+# and libstdc++'s generic os model (ctype through <ctype.h>), not
+# gnu-linux's, which reads glibc's ctype tables (_ISalpha, __ctype_toupper)
+[ "$MODE" = pxx ] && sed -i 's|^      os_include_dir="os/gnu-linux"$|      os_include_dir="os/generic"|' "$WORK/src/gcc-4.7.4/libstdc++-v3/configure.host"
 GFLAGS="-O1 -std=gnu89 -fcommon -fpermissive -w"
 if [ "$MODE" = pxx ]; then
   gcc -std=gnu89 -dM -E - </dev/null | sed 's/^#define \([A-Za-z0-9_]*\).*/#undef \1\n&/' > "$WORK/predefh.h"
@@ -84,6 +90,8 @@ if [ "$MODE" = pxx ]; then
     # against them, as are its programs); a copy, so the installed gcc does
     # not name the checkout's path
     rm -rf "$WORK/crtl-include" && cp -r "${PXX_HOME:-$HERE/../../..}/lib/crtl/include" "$WORK/crtl-include"
+    # and adjusted for g++ the way fixincludes adjusts a libc (crtl-cxx-fix.sh)
+    sh "$HERE/crtl-cxx-fix.sh" "$WORK/crtl-include"
     export PATH="$WORK/pxxbin:$PATH" AR="$WORK/pxxbin/ar" RANLIB="$WORK/pxxbin/ranlib"
     ASOPT="--with-as=$WORK/pxxbin/as --with-ld=$WORK/pxxbin/ld --with-native-system-header-dir=$WORK/crtl-include"
   fi
@@ -104,11 +112,17 @@ export PXXGCC_LOG="$WORK/pxxlog" PXXGCC_TOP="$WORK"
 # site no zlib at all, so gcc's bundled one is built (by pxx) and linked
 ZLIBOPT=--with-system-zlib
 ASOPT=${ASOPT:-}
+# GCC47_LANGS=c,c++: g++ too (cc1plus by pxx, libstdc++-v3 by the new g++);
+# the C library is crtl, so libstdc++ takes the generic locale model, no
+# threads and no precompiled headers
+LANGS=${GCC47_LANGS:-c}
+CXXOPT=
+case $LANGS in *c++*) CXXOPT="--enable-clocale=generic --enable-threads=single --disable-libstdcxx-pch --disable-libstdcxx-verbose" ;; esac
 [ "${GCC47_LINK:-}" = pxx ] && ZLIBOPT=
 [ -f Makefile ] || CC="$CCX" CC_FOR_BUILD="$CCX" ../src/gcc-4.7.4/configure --prefix="$WORK/prefix" \
-  --enable-languages=c --disable-bootstrap --disable-multilib --disable-nls \
+  --enable-languages=$LANGS --disable-bootstrap --disable-multilib --disable-nls \
   --disable-libgomp --disable-libquadmath --disable-libssp --disable-libmudflap \
-  --disable-libitm --disable-lto --disable-shared $ZLIBOPT $ASOPT > "$WORK/configure.log" 2>&1
+  --disable-libitm --disable-lto --disable-shared $ZLIBOPT $ASOPT $CXXOPT > "$WORK/configure.log" 2>&1
 make -j"$JOBS" MAKEINFO=true CC="$CCX" CC_FOR_BUILD="$CCX" > "$WORK/make.log" 2>&1 || { tail -40 "$WORK/make.log"; exit 1; }
 make MAKEINFO=true CC="$CCX" CC_FOR_BUILD="$CCX" install > "$WORK/install.log" 2>&1 || { tail -20 "$WORK/install.log"; exit 1; }
 if [ "$MODE" = pxx ]; then

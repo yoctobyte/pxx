@@ -1177,6 +1177,30 @@ end;
 
 { Encode a single instruction whose mnemonic is in mn and whose operands have
   already been parsed into AsmOp[0..nops-1]. Returns False if mnemonic unknown. }
+{ The SSE compares with a predicate, 0F C2 /r ib: cmpss F3, cmpsd F2, cmpps
+  (no prefix), cmppd 66, pred = -1 (the predicate is the imm8 operand); and
+  gas's pseudo-ops cmp<pred><ss|sd|ps|pd>, the predicate in the name (eq lt
+  le unord neq nlt nle ord = 0..7), which g++ 4.7.4 writes for libstdc++.
+  feature-nodisx-gcc-4-7-4-built-by-pxx }
+function AsmSseCmpForm(const mn: AnsiString; var pfx, pred: Integer): Boolean;
+const preds: array[0..7] of AnsiString = ('eq', 'lt', 'le', 'unord', 'neq', 'nlt', 'nle', 'ord');
+var m, suf, mid: AnsiString; i: Integer;
+begin
+  Result := False;
+  m := LowerCase(mn);
+  if (Length(m) < 5) or (Copy(m, 1, 3) <> 'cmp') then Exit;
+  suf := Copy(m, Length(m) - 1, 2);
+  if suf = 'ss' then pfx := $F3
+  else if suf = 'sd' then pfx := $F2
+  else if suf = 'ps' then pfx := 0
+  else if suf = 'pd' then pfx := $66
+  else Exit;
+  mid := Copy(m, 4, Length(m) - 5);
+  if mid = '' then begin pred := -1; Result := True; Exit; end;
+  for i := 0 to 7 do
+    if mid = preds[i] then begin pred := i; Result := True; Exit; end;
+end;
+
 function AsmDispatch(const mn: AnsiString; nops: Integer): Boolean;
 var opSize, rf, rh, ext, cc, r2, vpp, vld, vst: Integer; ssePfx, sseOp, sseSt, k: Integer; tail: AnsiString;
 begin
@@ -1499,15 +1523,21 @@ begin
 
   { cmppd/cmpsd take a trailing imm8 PREDICATE (0=eq 1=lt 2=le 3=unord 4=neq
     5=nlt 6=nle 7=ord) — this is why the operand model has three slots. }
-  if CaseEqual(mn,'cmppd') or CaseEqual(mn,'cmpsd') then
+  if AsmSseCmpForm(mn, ssePfx, k) and ((k >= 0) or (nops = 3) or (ssePfx <> $F2)) then
   begin
-    if nops <> 3 then Error('asm: ' + mn + ' needs three operands (dest, src, imm8 predicate)');
-    if AsmOpKind[2] <> AOP_IMM then Error('asm: ' + mn + ' predicate must be an immediate');
-    if (AsmOpVal[2] < 0) or (AsmOpVal[2] > 7) then
-      Error('asm: ' + mn + ' predicate must be 0..7');
-    if CaseEqual(mn,'cmppd') then ssePfx := $66 else ssePfx := $F2;
+    if k < 0 then
+    begin
+      if nops <> 3 then Error('asm: ' + mn + ' needs three operands (dest, src, imm8 predicate)');
+      if AsmOpKind[2] <> AOP_IMM then Error('asm: ' + mn + ' predicate must be an immediate');
+      if (AsmOpVal[2] < 0) or (AsmOpVal[2] > 7) then
+        Error('asm: ' + mn + ' predicate must be 0..7');
+      k := Integer(AsmOpVal[2] and $FF);
+    end
+    else if nops <> 2 then Error('asm: ' + mn + ' needs two operands');
+    if (AsmOpKind[0] <> AOP_REG) or (AsmOpSize[0] <> 16) then
+      Error('asm: ' + mn + ' needs an xmm destination');
     AsmSseEmit(ssePfx, $C2, AsmOpReg[0], 1, 4);
-    AsmB(Integer(AsmOpVal[2] and $FF));
+    AsmB(k);
     Exit;
   end;
 

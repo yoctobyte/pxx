@@ -44,6 +44,12 @@ if [ ! -d "$W/src/gcc-4.7.4" ]; then
   zcat "$DL/mpc-0.8.1.tar.gz" | tar -xf - -C "$g" && mv "$g/mpc-0.8.1" "$g/mpc"
   sed -i 's/struct ucontext \*uc_/ucontext_t *uc_/; s/^\tstruct ucontext uc;/\tucontext_t uc;/' "$g/libgcc/config/i386/linux-unwind.h"
   sed -i 's/^#if (GCC_VERSION >= 4005) && (defined(__i386__) || defined(__x86_64__))/#if 0 \&\& (GCC_VERSION >= 4005) \&\& (defined(__i386__) || defined(__x86_64__))/' "$g/libcpp/lex.c"
+  # libstdc++: crtl is not glibc (no __GLIBC_PREREQ) and has no gets: the
+  # glibc >= 2.15 arm of os_defines.h, which drops the gets declaration
+  sed -i 's/^#if __GLIBC_PREREQ(2,15) \&\& defined(_GNU_SOURCE)$/#if 1/' "$g/libstdc++-v3/config/os/gnu-linux/os_defines.h"
+  # and libstdc++'s generic os model (ctype through <ctype.h>), not
+  # gnu-linux's, which reads glibc's ctype tables (_ISalpha, __ctype_toupper)
+  sed -i 's|^      os_include_dir="os/gnu-linux"$|      os_include_dir="os/generic"|' "$g/libstdc++-v3/configure.host"
 fi
 # what the build generated, placed at this WORK: every directory a compile
 # runs in, configure's symlinks, the generated files
@@ -67,6 +73,7 @@ ln -sf ar "$B/ranlib"
 cp "$R/as.sh" "$B/as" && cp "$R/ld.sh" "$B/ld" && chmod +x "$B/as" "$B/ld"
 "$PXX" --emit-obj --shared-runtime "$R/pxxrt-anchor.c" "$B/pxxrt-anchor.o" > "$B/anchor.log" 2>&1 || { cat "$B/anchor.log"; exit 1; }
 rm -rf "$W/crtl-include" && cp -r "$PXX_HOME/lib/crtl/include" "$W/crtl-include"
+sh "$R/crtl-cxx-fix.sh" "$W/crtl-include"
 PATH=$B:$PATH
 export PATH
 
