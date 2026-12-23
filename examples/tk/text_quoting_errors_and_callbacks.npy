@@ -1,0 +1,58 @@
+# Text a program hands to Tk is data, whatever is in it; a Tcl error is a
+# TclError; an exception in a callback is reported and the program goes on.
+import tkinter as tk
+import tkinter.font as tkfont
+
+root = tk.Tk()
+t = tk.Text(root)
+t.pack()
+cv = tk.Canvas(root)
+f = tkfont.Font(family="Courier", size=12)
+for s in ["plain", "open {", "close }", "} {", "back\\", "a\\nb", "$x [bell]",
+          "two\nlines", "{ok}", "\\{", 'q"q', "x} ; set ::pwn 1 ; list {",
+          "é€", "-dash", "#hash", "tab\there", ";", ""]:
+    t.delete("1.0", "end")
+    t.insert("1.0", s)
+    i = cv.create_text(0, 0, text=s, tags=(s, "all of it") if s else ())
+    v = tk.StringVar(value=s)
+    print(repr(s), t.get("1.0", "end") == s + "\n", cv.itemcget(i, "text") == s,
+          v.get() == s, f.measure(s) > 0)
+    root.clipboard_clear()
+    root.clipboard_append(s)
+    lab = tk.Label(root, text=s)
+    print(s == "" or root.clipboard_get() == s, str(lab.cget("text")) == s)
+    lab.configure(text="")
+    root.title(s)
+    print(repr(str(lab.cget("text"))), root.title() == s)
+print(cv.gettags(cv.find_all()[1]))
+
+root.clipboard_clear()
+for bad in (lambda: root.clipboard_get(), lambda: t.index("nonsense"),
+            lambda: cv.itemcget(1, "nope")):
+    try:
+        bad()
+        print("no error")
+    except tk.TclError as e:
+        print("TclError:", e)
+
+
+def fails():
+    raise ValueError("in callback")
+
+
+def leaves():
+    print("still running")
+    root.quit()
+
+
+root.after(1, fails)
+root.after(30, leaves)
+root.mainloop()
+print("after the loop", t.winfo_exists())
+t.destroy()
+print(t.winfo_exists())
+root.destroy()
+try:
+    root.winfo_exists()
+except tk.TclError as e:
+    print("TclError:", e)

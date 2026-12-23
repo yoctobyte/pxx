@@ -9,7 +9,7 @@ unit mimic_tkinter_font;
   straight to Tk's `font` command, so nothing is reinterpreted here. CPython
   creates a NAMED Tk font; this keeps the description instead, which measures
   and draws the same. NOT here: configure() on a live font (a named font
-  would redraw every widget using it), families(), names(). }
+  would redraw every widget using it), names(). }
 
 interface
 
@@ -35,7 +35,11 @@ type
     function measure(const text: AnsiString): Integer;
     { actual("family") / ("size") / ("weight"): what Tk resolved the spec to }
     function actual(const option: AnsiString): AnsiString;
+    function copy: Font;
   end;
+
+{ every family Tk knows, a tuple of names }
+function families(root: Variant = 0): TPyList;
 
 { A font option's Tk words from a spec string or a (family, size, style...)
   tuple: each string element braced, so a family with a space stays one word. }
@@ -76,7 +80,7 @@ begin
           if i > 0 then Result := Result + ' ';
           el := l.at(i);
           if (pyvartag(el) = 5) or (pyvartag(el) = 6) then
-            Result := Result + '{' + pystr_of(el) + '}'
+            Result := Result + TkQuote(pystr_of(el))
           else Result := Result + TkFontIntStr(pyvar_to_int(el));
         end;
       end;
@@ -89,7 +93,7 @@ constructor Font.Create(root: Variant; const font: Variant;
 begin
   spec := TkFontSpecOf(font);
   if spec <> '' then Exit;
-  if family <> '' then spec := '{' + family + '}' else spec := 'TkDefaultFont';
+  if family <> '' then spec := TkQuote(family) else spec := 'TkDefaultFont';
   if size <> 0 then spec := spec + ' ' + TkFontIntStr(size)
   else if (weight <> '') or (slant <> '') then spec := spec + ' 0';
   if weight <> '' then spec := spec + ' ' + weight;
@@ -119,12 +123,33 @@ end;
 
 function Font.measure(const text: AnsiString): Integer;
 begin
-  measure := TkFontStrInt(TkEval('font measure {' + spec + '} {' + text + '}'));
+  measure := TkFontStrInt(TkEval('font measure {' + spec + '} ' + TkQuote(text)));
 end;
 
 function Font.actual(const option: AnsiString): AnsiString;
 begin
   actual := TkEval('font actual {' + spec + '} -' + option);
+end;
+
+function Font.copy: Font;
+begin
+  Result := Font.Create(0, spec);
+end;
+
+function families(root: Variant): TPyList;
+var raw, one: AnsiString; i: Integer;
+begin
+  Result := TPyList.Create;
+  Result.FKind := PYSEQ_TUPLE;
+  raw := TkEval('join [font families] "\n"');
+  one := '';
+  for i := 1 to Length(raw) + 1 do
+    if (i > Length(raw)) or (raw[i] = #10) then
+    begin
+      if one <> '' then Result.append(one);
+      one := '';
+    end
+    else one := one + raw[i];
 end;
 
 end.

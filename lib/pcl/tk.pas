@@ -28,6 +28,18 @@ procedure TkSetClassName(const cls: AnsiString);
 
 { Run a Tcl/Tk command string; return the interpreter's result string. }
 function TkEval(const cmd: AnsiString): AnsiString;
+{ the same, for a unit with a TkEval of its own }
+function TkEvalRaw(const cmd: AnsiString): AnsiString;
+{ Did the last TkEval end in a Tcl error? Its result is then the message. }
+function TkEvalFailed: Boolean;
+
+{ s as ONE word of a Tcl command, whatever is in it. Every text a program
+  supplies goes through here: between plain braces an unmatched brace lost the
+  text, and what followed a closing one ran as Tcl. }
+function TkQuote(const s: AnsiString): AnsiString;
+
+{ Leave TkMainLoop without destroying anything. }
+procedure TkQuitLoop;
 
 { Enter the Tk event loop; returns when the last window is destroyed. }
 procedure TkMainLoop;
@@ -122,7 +134,8 @@ function Tcl_Eval(interp: PTclInterp; script: PAnsiChar): Integer; cdecl; extern
 function Tcl_GetStringResult(interp: PTclInterp): PAnsiChar; cdecl; external 'libtcl8.6.so.0';
 procedure Tcl_FindExecutable(argv0: PAnsiChar); cdecl; external 'libtcl8.6.so.0';
 function Tk_Init(interp: PTclInterp): Integer; cdecl; external 'libtk8.6.so.0';
-procedure Tk_MainLoop; cdecl; external 'libtk8.6.so.0';
+function Tk_GetNumMainWindows: Integer; cdecl; external 'libtk8.6.so.0';
+function Tcl_DoOneEvent(flags: Integer): Integer; cdecl; external 'libtcl8.6.so.0';
 function Tcl_CreateCommand(interp: PTclInterp; cmdName: PAnsiChar;
                            proc: TTclCmdProc; clientData: Pointer;
                            deleteProc: Pointer): Pointer; cdecl; external 'libtcl8.6.so.0';
@@ -133,6 +146,38 @@ const
 var
   gInterp: PTclInterp = nil;
   gInitError: AnsiString = '';
+  gEvalFailed: Boolean = False;
+  gQuitLoop: Boolean = False;
+
+function TkQuote(const s: AnsiString): AnsiString;
+var i, depth: Integer; bare, plain: Boolean;
+begin
+  bare := s <> '';
+  plain := True;                  { good between braces: they match, no backslash }
+  depth := 0;
+  for i := 1 to Length(s) do
+  begin
+    if not (s[i] in ['A'..'Z', 'a'..'z', '0'..'9', '_', '.', ',', ':', '+', '-', '#', '%', '/']) then
+      bare := False;
+    case s[i] of
+      '{': Inc(depth);
+      '}': begin Dec(depth); if depth < 0 then plain := False; end;
+      '\', #0: plain := False;
+    end;
+  end;
+  if bare then begin Result := s; Exit; end;
+  if plain and (depth = 0) then begin Result := '{' + s + '}'; Exit; end;
+  Result := '';
+  for i := 1 to Length(s) do
+    case s[i] of
+      '{', '}', '[', ']', '$', '"', '\', ';', ' ', #9: Result := Result + '\' + s[i];
+      #10: Result := Result + '\n';
+      #13: Result := Result + '\r';
+      #0: Result := Result + '\000';
+    else
+      Result := Result + s[i];
+    end;
+end;
 
 var gClassName: AnsiString;
 
@@ -156,7 +201,7 @@ begin
       for the class and uses the rest as the application name }
     a0 := gClassName;
     if (a0[1] >= 'A') and (a0[1] <= 'Z') then a0[1] := Chr(Ord(a0[1]) + 32);
-    Tcl_Eval(gInterp, PAnsiChar('set argv0 {' + a0 + '}'));
+    Tcl_Eval(gInterp, PAnsiChar('set argv0 ' + TkQuote(a0)));
   end;
   Result := Result and (Tk_Init(gInterp) = TCL_OK);
   if Result then Exit;
@@ -178,18 +223,37 @@ end;
 function TkEval(const cmd: AnsiString): AnsiString;
 begin
   if gInterp = nil then begin
+    gEvalFailed := False;
     Result := '';
     Exit;
   end;
-  Tcl_Eval(gInterp, PAnsiChar(cmd));
+  { set after the call: a callback run inside it evaluates commands of its own }
+  gEvalFailed := Tcl_Eval(gInterp, PAnsiChar(cmd)) = 1;
   { StrPas copies up to the NUL — a plain AnsiString(ptr) cast wraps the pointer
     with a garbage length and over-reads Tcl's internal heap. }
   Result := StrPas(PChar(Tcl_GetStringResult(gInterp)));
 end;
 
+function TkEvalRaw(const cmd: AnsiString): AnsiString;
+begin
+  Result := TkEval(cmd);
+end;
+
+function TkEvalFailed: Boolean;
+begin
+  Result := gEvalFailed;
+end;
+
+procedure TkQuitLoop;
+begin
+  gQuitLoop := True;
+end;
+
 procedure TkMainLoop;
 begin
-  Tk_MainLoop;
+  gQuitLoop := False;
+  while (not gQuitLoop) and (Tk_GetNumMainWindows > 0) do Tcl_DoOneEvent(0);
+  gQuitLoop := False;
 end;
 
 procedure TkRegisterCommand(const name: AnsiString; proc: TTclCmdProc);
@@ -223,17 +287,17 @@ end;
 
 procedure TkTitle(const title: AnsiString);
 begin
-  TkEval('wm title . {' + title + '}');
+  TkEval('wm title . ' + TkQuote(title));
 end;
 
 procedure TkLabel(const path, text: AnsiString);
 begin
-  TkEval('label ' + path + ' -text {' + text + '}');
+  TkEval('label ' + path + ' -text ' + TkQuote(text));
 end;
 
 procedure TkButton(const path, text, command: AnsiString);
 begin
-  TkEval('button ' + path + ' -text {' + text + '} -command {' + command + '}');
+  TkEval('button ' + path + ' -text ' + TkQuote(text) + ' -command {' + command + '}');
 end;
 
 procedure TkEntry(const path, opts: AnsiString);
@@ -284,15 +348,15 @@ begin
   if (cls = 'Entry') or (cls = 'TEntry') then
   begin
     TkEval(path + ' delete 0 end');
-    TkEval(path + ' insert 0 {' + value + '}');
+    TkEval(path + ' insert 0 ' + TkQuote(value));
   end
   else if cls = 'Text' then
   begin
     TkEval(path + ' delete 1.0 end');
-    TkEval(path + ' insert 1.0 {' + value + '}');
+    TkEval(path + ' insert 1.0 ' + TkQuote(value));
   end
   else
-    TkEval(path + ' configure -text {' + value + '}');
+    TkEval(path + ' configure -text ' + TkQuote(value));
 end;
 
 procedure TkBind(const path, sequence, script: AnsiString);
@@ -324,12 +388,12 @@ end;
 
 procedure TtkLabel(const path, text: AnsiString);
 begin
-  TkEval('ttk::label ' + path + ' -text {' + text + '}');
+  TkEval('ttk::label ' + path + ' -text ' + TkQuote(text));
 end;
 
 procedure TtkButton(const path, text, command: AnsiString);
 begin
-  TkEval('ttk::button ' + path + ' -text {' + text + '} -command {' + command + '}');
+  TkEval('ttk::button ' + path + ' -text ' + TkQuote(text) + ' -command {' + command + '}');
 end;
 
 procedure TtkEntry(const path, opts: AnsiString);

@@ -1,0 +1,62 @@
+'plain' True True True True
+True True
+'' True
+'open {' True True True True
+True True
+'' True
+'close }' True True True True
+True True
+'' True
+'} {' True True True True
+True True
+'' True
+'back\\' True True True True
+True True
+'' True
+'a\\nb' True True True True
+True True
+'' True
+'$x [bell]' True True True True
+True True
+'' True
+'two\nlines' True True True True
+True True
+'' True
+'{ok}' True True True True
+True True
+'' True
+'\\{' True True True True
+True True
+'' True
+'q"q' True True True True
+True True
+'' True
+'x} ; set ::pwn 1 ; list {' True True True True
+True True
+'' True
+'é€' True True True True
+True True
+'' True
+'-dash' True True True True
+True True
+'' True
+'#hash' True True True True
+True True
+'' True
+'tab\there' True True True True
+True True
+'' True
+';' True True True True
+True True
+'' True
+'' True True True False
+True True
+'' True
+('open {', 'all of it')
+TclError: CLIPBOARD selection doesn't exist or form "STRING" not defined
+TclError: bad text index "nonsense"
+TclError: unknown option "-nope"
+still running
+after the loop 1
+0
+TclError: can't invoke "winfo" command: application has been destroyed

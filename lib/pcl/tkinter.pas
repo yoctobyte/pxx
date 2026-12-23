@@ -138,7 +138,7 @@ type
     procedure configure(const state: AnsiString = ''; const scrollregion: Variant = 0;
                         const yscrollcommand: Variant = 0;
                         const xscrollcommand: Variant = 0;
-                        const text: AnsiString = ''; const background: AnsiString = '';
+                        const text: AnsiString = #1; const background: AnsiString = '';
                         width: Integer = -1; height: Integer = -1;
                         { a MENU option, declared here rather than as a Menu
                           overload: NilPy binds keyword arguments against the
@@ -161,7 +161,7 @@ type
     procedure config(const state: AnsiString = ''; const scrollregion: Variant = 0;
                      const yscrollcommand: Variant = 0;
                      const xscrollcommand: Variant = 0;
-                     const text: AnsiString = ''; const background: AnsiString = '';
+                     const text: AnsiString = #1; const background: AnsiString = '';
                      width: Integer = -1; height: Integer = -1;
                      { `root.config(menu=menubar)` — how a window's menu bar is
                        attached, and the only option here that takes a WIDGET. }
@@ -287,6 +287,38 @@ type
       instant the loop was entered, with no diagnostic. }
     procedure mainloop;
     procedure quit;
+    function winfo_exists: Integer;
+    function winfo_viewable: Integer;
+    function winfo_x: Integer;
+    function winfo_y: Integer;
+    function winfo_rootx: Integer;
+    function winfo_rooty: Integer;
+    function winfo_reqwidth: Integer;
+    function winfo_reqheight: Integer;
+    function winfo_screenwidth: Integer;
+    function winfo_screenheight: Integer;
+    function winfo_pointerx: Integer;
+    function winfo_pointery: Integer;
+    function winfo_depth: Integer;
+    function winfo_name: AnsiString;
+    function winfo_parent: AnsiString;
+    function winfo_geometry: AnsiString;
+    function winfo_manager: AnsiString;
+    function winfo_rgb(const color: AnsiString): TPyList;
+    function winfo_pixels(const distance: Variant): Integer;
+    function winfo_fpixels(const distance: Variant): Double;
+    function title: AnsiString; overload;
+    function geometry: AnsiString; overload;
+    procedure bell;
+    procedure tkraise;
+    procedure unbind(const sequence: AnsiString);
+    function selection_get: AnsiString;
+    function attributes(const option: AnsiString): Variant; overload;
+    procedure attributes(const option: AnsiString; const value: Variant); overload;
+    procedure overrideredirect(flag: Boolean);
+    procedure wm_title(const text: AnsiString);
+    procedure wm_geometry(const spec: AnsiString);
+    procedure wm_protocol(const name: AnsiString; const callback: Variant);
   end;
 
   Frame = class(Widget)
@@ -401,10 +433,22 @@ type
   public
     constructor Create(master: Widget; const wrap: AnsiString = '';
                        width: Integer = -1; height: Integer = -1;
-                       const background: AnsiString = '');
+                       const background: AnsiString = '';
+                       const foreground: AnsiString = '';
+                       const bg: AnsiString = ''; const fg: AnsiString = '';
+                       const font: Variant = 0; undo: Boolean = False;
+                       const state: AnsiString = '';
+                       padx: Integer = -1; pady: Integer = -1;
+                       borderwidth: Integer = -1;
+                       const relief: AnsiString = '';
+                       const cursor: AnsiString = '';
+                       const yscrollcommand: Variant = 0;
+                       const xscrollcommand: Variant = 0);
     { Tk indices are strings ("1.0", "end"); an application writes them
       verbatim, so they stay strings here rather than being modelled. }
-    procedure insert(const index: AnsiString; const chars: AnsiString);
+    { tags= a tag, or a tuple of them, for the text inserted }
+    procedure insert(const index: AnsiString; const chars: AnsiString;
+                     const tags: Variant = 0);
     procedure delete(const first: AnsiString; const last: AnsiString = '');
     function get(const first: AnsiString; const last: AnsiString = ''): AnsiString;
     procedure tag_add(const tagName, first, last: AnsiString);
@@ -437,6 +481,29 @@ type
     procedure yview_scroll(n: Integer; const what: AnsiString);
     procedure yview_moveto(fraction: Double);
     procedure xview(const args: AnsiString);
+    procedure tag_remove(const tagName, first: AnsiString; const last: AnsiString = '');
+    procedure tag_delete(const tagName: AnsiString);
+    procedure tag_raise(const tagName: AnsiString);
+    procedure tag_lower(const tagName: AnsiString);
+    function tag_names(const index: AnsiString = ''): TPyList;
+    function tag_ranges(const tagName: AnsiString): TPyList;
+    function tag_nextrange(const tagName, index: AnsiString; const stopindex: AnsiString = ''): TPyList;
+    function tag_prevrange(const tagName, index: AnsiString; const stopindex: AnsiString = ''): TPyList;
+    procedure tag_bind(const tagName, sequence: AnsiString; const callback: Variant; const add: AnsiString = '');
+    procedure tag_unbind(const tagName, sequence: AnsiString);
+    function search(const pattern, index: AnsiString; const stopindex: AnsiString = ''; forwards: Boolean = False; backwards: Boolean = False; exact: Boolean = False; regexp: Boolean = False; nocase: Boolean = False): AnsiString;
+    function compare(const index1, op, index2: AnsiString): Boolean;
+    procedure replace(const index1, index2, chars: AnsiString);
+    procedure edit_undo;
+    procedure edit_redo;
+    procedure edit_reset;
+    procedure edit_separator;
+    function edit_modified: Integer; overload;
+    procedure edit_modified(flag: Boolean); overload;
+    function mark_names: TPyList;
+    procedure mark_unset(const markName: AnsiString);
+    procedure mark_gravity(const markName, direction: AnsiString);
+    procedure window_create(const index: AnsiString; window: Widget);
   end;
 
   { An image Tk can draw on a canvas. THE SUBSET: `PhotoImage(data=<base64
@@ -539,7 +606,7 @@ type
     procedure itemconfigure(const item: Variant; width: Double = -1;
                             height: Integer = -1; const state: AnsiString = '';
                             const fill: AnsiString = '';
-                            const text: AnsiString = '';
+                            const text: AnsiString = #1;
                             const outline: AnsiString = '';
                             const font: Variant = 0;
                             const anchor: AnsiString = '');
@@ -547,7 +614,7 @@ type
     procedure itemconfig(const item: Variant; width: Double = -1;
                          height: Integer = -1; const state: AnsiString = '';
                          const fill: AnsiString = '';
-                         const text: AnsiString = '';
+                         const text: AnsiString = #1;
                          const outline: AnsiString = '';
                          const font: Variant = 0;
                          const anchor: AnsiString = '');
@@ -573,6 +640,24 @@ type
     procedure yview_scroll(n: Integer; const what: AnsiString);
     procedure xview(const args: AnsiString);
     procedure set_scrollregion(x1, y1, x2, y2: Integer);
+    procedure move(const item: Variant; dx, dy: Double);
+    procedure moveto(const item: Variant; x, y: Double);
+    procedure scale(const item: Variant; xorigin, yorigin, xs, ys: Double);
+    function type_(const item: Variant): Variant;
+    function canvasx(screenx: Double): Double;
+    function canvasy(screeny: Double): Double;
+    function find_closest(x, y: Double): TPyList;
+    function find_overlapping(x1, y1, x2, y2: Double): TPyList;
+    function find_enclosed(x1, y1, x2, y2: Double): TPyList;
+    function find_above(const tagOrId: Variant): TPyList;
+    function find_below(const tagOrId: Variant): TPyList;
+    function gettags(const item: Variant): TPyList;
+    procedure addtag_withtag(const newtag: AnsiString; const tagOrId: Variant);
+    procedure dtag(const item, tagToDelete: Variant);
+    procedure tag_bind(const tagOrId: Variant; const sequence: AnsiString; const callback: Variant; const add: AnsiString = '');
+    procedure tag_unbind(const tagOrId: Variant; const sequence: AnsiString);
+    procedure xview_scroll(n: Integer; const what: AnsiString);
+    function create_arc(const x1: Variant; const y1: Variant = 0; const x2: Variant = 0; const y2: Variant = 0; const start: Variant = 0; const extent: Variant = 0; const fill: AnsiString = ''; const outline: AnsiString = ''; const style: AnsiString = ''; width: Double = -1; const tags: Variant = 0): Integer;
   end;
 
   Scrollbar = class(Widget)
@@ -631,9 +716,19 @@ type
                        width: Integer = -1; const font: Variant = 0;
                        const background: AnsiString = '';
                        const foreground: AnsiString = '';
-                       const bg: AnsiString = ''; const fg: AnsiString = '');
+                       const bg: AnsiString = ''; const fg: AnsiString = '';
+                       const show: AnsiString = '';
+                       const state: AnsiString = '';
+                       const justify: AnsiString = '');
     function get: AnsiString;
-    procedure insert(index: Integer; const value: AnsiString);
+    procedure insert(const index: Variant; const value: AnsiString);
+    procedure delete(const first: Variant; const last: Variant = 0);
+    procedure icursor(const index: Variant);
+    function index(const idx: Variant): Integer;
+    procedure select_range(const first, last: Variant);
+    procedure selection_range(const first, last: Variant);
+    procedure selection_clear;
+    function selection_present: Boolean;
   end;
 
   { A push button — `ttk.Button(panel, text="New", command=fn)`. Every toolbar
@@ -683,6 +778,11 @@ type
     keysym: AnsiString;
     { the Widget the binding was made on, as in CPython; None for bind_all }
     widget: Variant;
+    x_root: Integer;          { on the screen: where a context menu goes }
+    y_root: Integer;
+    state: Integer;           { the modifier keys }
+    char_: AnsiString;
+    keycode: Integer;
     constructor Create;
   end;
 
@@ -839,6 +939,14 @@ var
   gTkVarSeq: Integer;
   gTkStarted: Boolean;
 
+{ tk's TkEval, with a Tcl error raised as TclError. It came back as the RESULT:
+  an `except tk.TclError` never ran, and the message was taken for a value. }
+function TkEval(const cmd: AnsiString): AnsiString;
+begin
+  Result := TkEvalRaw(cmd);
+  if TkEvalFailed then raise TclError.Create(Result);
+end;
+
 function TkiIntStr(n: Integer): AnsiString; forward;
 function TkiNumStr(d: Double): AnsiString; forward;
 function TkiOptNum(const name: AnsiString; d: Double): AnsiString; forward;
@@ -948,14 +1056,16 @@ function TkiOptStr(const name, value: AnsiString): AnsiString;
   stray arguments — the canvas kept a one-element scrollregion and nothing
   said so. Values without a space are left bare, which keeps every existing
   command string byte-identical. }
-var i: Integer; hasSpace: Boolean;
 begin
   if value = '' then begin TkiOptStr := ''; Exit; end;
-  hasSpace := False;
-  for i := 1 to Length(value) do
-    if value[i] = ' ' then hasSpace := True;
-  if hasSpace then TkiOptStr := ' -' + name + ' {' + value + '}'
-  else TkiOptStr := ' -' + name + ' ' + value;
+  TkiOptStr := ' -' + name + ' ' + TkQuote(value);
+end;
+
+{ -text, where '' is a value: `label.configure(text="")` clears it. #1 is the
+  default, for not given. }
+function TkiOptText(const text: AnsiString): AnsiString;
+begin
+  if text = #1 then Result := '' else Result := ' -text ' + TkQuote(text);
 end;
 
 function TkiOptInt(const name: AnsiString; value: Integer): AnsiString;
@@ -1093,7 +1203,7 @@ end;
   takes either in the same position, so the façade must too. }
 function TkiItemSpec(const item: Variant): AnsiString;
 begin
-  if (pyvartag(item) = 5) or (pyvartag(item) = 6) then Result := pystr_of(item)
+  if (pyvartag(item) = 5) or (pyvartag(item) = 6) then Result := TkQuote(pystr_of(item))
   else Result := TkiIntStr(Integer(pyvar_to_int(item)));
 end;
 
@@ -1228,7 +1338,7 @@ begin
   o := TkiOptStr('state', state) + TkiOptRegion('scrollregion', scrollregion)
      + TkiOptScrollCmd('yscrollcommand', yscrollcommand, 'set')
      + TkiOptScrollCmd('xscrollcommand', xscrollcommand, 'set')
-     + TkiOptStr('text', text)
+     + TkiOptText(text)
      + TkiOptStr('background', TkiEither(background, bg))
      + TkiOptStr('foreground', TkiEither(foreground, fg)) + TkiOptFont(font)
      + TkiOptInt('width', width) + TkiOptInt('height', height)
@@ -1335,11 +1445,9 @@ begin
   end;
 end;
 
-function TkiCbDispatch(clientData: Pointer; interp: Pointer;
-                       argc: Integer; argv: PPAnsiChar): Integer; cdecl;
+procedure TkiCbRun(argc: Integer; argv: PPAnsiChar);
 var idx: Integer; ev: Event; evv: Variant;
 begin
-  TkiCbDispatch := 0;                       { TCL_OK }
   idx := TkiStrInt(TkCmdArg(argc, argv, 1));
   if (idx < 0) or (idx >= gTkCbCount) then Exit;
   if gTkCbRaw[idx] then
@@ -1369,12 +1477,39 @@ begin
   ev.height := TkiCbArgInt(argc, argv, 7);
   ev.keysym := TkCmdArg(argc, argv, 8);
   ev.widget := gTkCbW[idx];
+  ev.x_root := TkiCbArgInt(argc, argv, 10);
+  ev.y_root := TkiCbArgInt(argc, argv, 11);
+  ev.state := TkiCbArgInt(argc, argv, 12);
+  ev.char_ := TkCmdArg(argc, argv, 13);
+  if ev.char_ = '??' then ev.char_ := '';
+  ev.keycode := TkiCbArgInt(argc, argv, 14);
   PPyVarRec(@evv)^.VType := 7;              { VT_OBJECT }
   PPyVarRec(@evv)^.Payload := Int64(NativeInt(Pointer(ev)));
   { evv owns Create's reference and its finalization releases it; a retain
     here leaked the Event and its strings on every event. }
   TkiCallValue(gTkCb[idx], evv, True);
   TkiReleaseCb(idx);
+end;
+
+function TkiCbDispatch(clientData: Pointer; interp: Pointer;
+                       argc: Integer; argv: PPAnsiChar): Integer; cdecl;
+{ An exception in a callback is reported and the event loop goes on, as in
+  CPython: one failing click must not end the program. SystemExit does. }
+var n: Integer;
+begin
+  TkiCbDispatch := 0;                       { TCL_OK }
+  try
+    TkiCbRun(argc, argv);
+  except
+    on x: SystemExit do raise;
+    on e: BaseException do
+    begin
+      n := pystderr_write('Exception in Tkinter callback'#10 +
+                          'Traceback (most recent call last):'#10 + e.ClassName);
+      if e.Message <> '' then n := pystderr_write(': ' + e.Message);
+      n := pystderr_write(#10);
+    end;
+  end;
 end;
 
 procedure TkiEnsureCbCommand;
@@ -1457,7 +1592,7 @@ end;
 function TkiCbScript(idx: Integer): AnsiString;
 begin
   TkiCbScript := 'pxxcb ' + TkiIntStr(idx) +
-                 ' %x %y %D %b %w %h %K %W';
+                 ' %x %y %D %b %w %h %K %W %X %Y %s %A %k';
 end;
 
 procedure Widget.mainloop;
@@ -1467,10 +1602,10 @@ begin
 end;
 
 procedure Widget.quit;
-{ Tcl's `destroy .` ends Tk_MainLoop — there is no separate quit primitive
-  bound here, and tkinter's quit also just leaves the loop. }
+{ leaves the loop and keeps the windows: `root.quit()` is usually followed by
+  the program's own destroy() }
 begin
-  TkEval('destroy .');
+  TkQuitLoop;
 end;
 
 { ---- timers -------------------------------------------------------------
@@ -1550,8 +1685,7 @@ end;
 
 function Widget.clipboard_get: AnsiString;
 { Tk raises when the selection is empty or holds a type we did not ask for;
-  Python's clipboard_get raises TclError there and callers guard it. We have no
-  Tcl error channel here, so an empty answer stands in for both. }
+  that is a TclError, as in Python. }
 begin
   clipboard_get := TkEval('clipboard get');
 end;
@@ -1563,13 +1697,14 @@ end;
 
 procedure Widget.clipboard_append(const text: AnsiString);
 begin
-  TkEval('clipboard append -displayof ' + path + ' -- {' + text + '}');
+  TkEval('clipboard append -displayof ' + path + ' -- ' + TkQuote(text));
 end;
 
 constructor Event.Create;
 begin
   x := -1; y := -1; delta := -1; num := -1; width := -1; height := -1;
   keysym := ''; widget := pynone;
+  x_root := -1; y_root := -1; state := -1; char_ := ''; keycode := -1;
 end;
 
 procedure Widget.bind(const sequence: AnsiString; const callback: Variant;
@@ -1610,7 +1745,7 @@ end;
 
 procedure Widget.title(const text: AnsiString);
 begin
-  TkEval('wm title ' + path + ' {' + text + '}');
+  TkEval('wm title ' + path + ' ' + TkQuote(text));
 end;
 
 procedure Widget.update;
@@ -1792,7 +1927,7 @@ begin
   name := 'pxximg' + TkiIntStr(gTkWidgetSeq);
   size := TkiOptInt('width', width) + TkiOptInt('height', height);
   if file <> '' then
-    TkEval('image create photo ' + name + ' -file {' + file + '}' + size)
+    TkEval('image create photo ' + name + ' -file ' + TkQuote(file) + size)
   else
   begin
     { a str or bytes payload; the default 0 means none }
@@ -1801,7 +1936,7 @@ begin
     if payload = '' then
       TkEval('image create photo ' + name + size)
     else
-      TkEval('image create photo ' + name + ' -data {' + payload + '}' + size);
+      TkEval('image create photo ' + name + ' -data ' + TkQuote(payload) + size);
   end;
 end;
 
@@ -1874,7 +2009,7 @@ var o: AnsiString;
 begin
   o := '';
   if menu <> nil then o := ' -menu ' + menu.path;
-  TkEval(path + ' add cascade -label {' + label + '}' + o);
+  TkEval(path + ' add cascade -label ' + TkQuote(label) + o);
 end;
 
 
@@ -1892,7 +2027,7 @@ end;
 procedure Menu.entryconfigure(const index: Variant; const label: AnsiString;
                               const state: AnsiString);
 begin
-  TkEval(path + ' entryconfigure {' + AnsiString(index) + '}' +
+  TkEval(path + ' entryconfigure ' + TkQuote(AnsiString(index)) +
          TkiOptStr('label', label) + TkiOptStr('state', state));
 end;
 
@@ -1905,35 +2040,51 @@ end;
 
 constructor Text.Create(master: Widget; const wrap: AnsiString;
                         width: Integer; height: Integer;
-                        const background: AnsiString);
+                        const background, foreground, bg, fg: AnsiString;
+                        const font: Variant; undo: Boolean;
+                        const state: AnsiString; padx, pady,
+                        borderwidth: Integer; const relief, cursor: AnsiString;
+                        const yscrollcommand, xscrollcommand: Variant);
+var u: AnsiString;
 begin
   TkiEnsureStarted;
   path := TkiNextPath(master);
   kind := 'text';
+  if undo then u := ' -undo 1' else u := '';
   TkEval('text ' + path + TkiOptStr('wrap', wrap) + TkiOptInt('width', width) +
-         TkiOptInt('height', height) + TkiOptStr('background', background));
+         TkiOptInt('height', height) + TkiOptStr('background', TkiEither(background, bg)) +
+         TkiOptStr('foreground', TkiEither(foreground, fg)) + TkiOptFont(font) + u +
+         TkiOptStr('state', state) + TkiOptInt('padx', padx) + TkiOptInt('pady', pady) +
+         TkiOptInt('borderwidth', borderwidth) + TkiOptStr('relief', relief) +
+         TkiOptStr('cursor', cursor) +
+         TkiOptScrollCmd('yscrollcommand', yscrollcommand, 'set') +
+         TkiOptScrollCmd('xscrollcommand', xscrollcommand, 'set'));
 end;
 
-procedure Text.insert(const index: AnsiString; const chars: AnsiString);
+procedure Text.insert(const index: AnsiString; const chars: AnsiString;
+                      const tags: Variant);
+var t: AnsiString;
 begin
-  TkEval(path + ' insert ' + index + ' {' + chars + '}');
+  t := TkiOptTags(tags);                    { ` -tags <list>` }
+  if t <> '' then t := Copy(t, 7, Length(t) - 6);
+  TkEval(path + ' insert ' + TkQuote(index) + ' ' + TkQuote(chars) + t);
 end;
 
 procedure Text.delete(const first: AnsiString; const last: AnsiString);
 begin
-  if last = '' then TkEval(path + ' delete ' + first)
-  else TkEval(path + ' delete ' + first + ' ' + last);
+  if last = '' then TkEval(path + ' delete ' + TkQuote(first))
+  else TkEval(path + ' delete ' + TkQuote(first) + ' ' + TkQuote(last));
 end;
 
 function Text.get(const first: AnsiString; const last: AnsiString): AnsiString;
 begin
-  if last = '' then get := TkEval(path + ' get ' + first)
-  else get := TkEval(path + ' get ' + first + ' ' + last);
+  if last = '' then get := TkEval(path + ' get ' + TkQuote(first))
+  else get := TkEval(path + ' get ' + TkQuote(first) + ' ' + TkQuote(last));
 end;
 
 procedure Text.tag_add(const tagName, first, last: AnsiString);
 begin
-  TkEval(path + ' tag add ' + tagName + ' ' + first + ' ' + last);
+  TkEval(path + ' tag add ' + TkQuote(tagName) + ' ' + TkQuote(first) + ' ' + TkQuote(last));
 end;
 
 procedure Text.tag_configure(const tagName: AnsiString;
@@ -1952,22 +2103,22 @@ begin
     if pyvar_to_bool(underline) then o := o + ' -underline 1'
     else o := o + ' -underline 0';
   end;
-  TkEval(path + ' tag configure ' + tagName + o);
+  TkEval(path + ' tag configure ' + TkQuote(tagName) + o);
 end;
 
 function Text.index(const idx: AnsiString): AnsiString;
 begin
-  index := TkEval(path + ' index ' + idx);
+  index := TkEval(path + ' index ' + TkQuote(idx));
 end;
 
 procedure Text.see(const idx: AnsiString);
 begin
-  TkEval(path + ' see ' + idx);
+  TkEval(path + ' see ' + TkQuote(idx));
 end;
 
 procedure Text.mark_set(const markName, idx: AnsiString);
 begin
-  TkEval(path + ' mark set ' + markName + ' ' + idx);
+  TkEval(path + ' mark set ' + TkQuote(markName) + ' ' + TkQuote(idx));
 end;
 
 procedure Widget.event_generate(const sequence: AnsiString; x, y: Integer;
@@ -2080,7 +2231,7 @@ var l: TPyList; i: Integer; body: AnsiString;
 begin
   Result := '';
   case pyvartag(tags) of
-    5, 6: Result := ' -tags {' + pystr_of(tags) + '}';
+    5, 6: Result := ' -tags ' + TkQuote(pystr_of(tags));
     7:
       begin
         l := TPyList(pyvarobj(tags));
@@ -2089,7 +2240,7 @@ begin
         for i := 0 to l.count - 1 do
         begin
           if i > 0 then body := body + ' ';
-          body := body + '{' + pystr_of(l.at(i)) + '}';
+          body := body + TkQuote(pystr_of(l.at(i)));
         end;
         Result := ' -tags {' + body + '}';
       end;
@@ -2121,7 +2272,7 @@ function Canvas.create_text(x, y: Double; const text, anchor, fill: AnsiString;
                             const font, tags: Variant): Integer;
 begin
   create_text := TkiStrInt(TkEval(path + ' create text ' + TkiNumStr(x) + ' ' +
-                 TkiNumStr(y) + ' -text {' + text + '}' +
+                 TkiNumStr(y) + ' -text ' + TkQuote(text) +
                  TkiOptStr('anchor', anchor) + TkiOptStr('fill', fill) +
                  TkiOptFont(font) + TkiOptTags(tags)));
 end;
@@ -2253,7 +2404,7 @@ begin
   o := TkiOptNum('width', width) + TkiOptInt('height', height) +
        TkiOptStr('state', state) + TkiOptStr('fill', fill) +
        TkiOptStr('outline', outline) + TkiOptFont(font) +
-       TkiOptStr('anchor', anchor) + TkiOptStr('text', text);
+       TkiOptStr('anchor', anchor) + TkiOptText(text);
   if o <> '' then itemconfigure_raw(item, o);
 end;
 
@@ -2276,7 +2427,7 @@ procedure Canvas.delete(const item: Variant);
 var t: Int64;
 begin
   t := pyvartag(item);
-  if (t = 5) or (t = 6) then TkEval(path + ' delete ' + pystr_of(item))
+  if (t = 5) or (t = 6) then TkEval(path + ' delete ' + TkQuote(pystr_of(item)))
   else TkEval(path + ' delete ' + TkiIntStr(Integer(pyvar_to_int(item))));
 end;
 
@@ -2450,7 +2601,7 @@ begin
   { ttk options (padding) and a ttk look go with ttk::label; the classic label
     is kept otherwise so existing callers emit the same command as before }
   if (pyvartag(padding) <> 0) or (style <> '') then
-    TkEval('ttk::label ' + path + ' -text {' + text + '}' +
+    TkEval('ttk::label ' + path + ' -text ' + TkQuote(text) +
            TkiOptStr('anchor', anchor) + TkiOptFont(font) +
            TkiOptStr('textvariable', vn) + TkiOptStr('foreground', fgc) +
            TkiOptStr('background', bgc) + TkiOptPadding(padding) +
@@ -2458,7 +2609,7 @@ begin
            TkiOptStr('justify', justify) + TkiOptInt('wraplength', wraplength) +
            TkiOptInt('width', width))
   else
-    TkEval('label ' + path + ' -text {' + text + '}' + TkiOptStr('anchor', anchor) +
+    TkEval('label ' + path + ' -text ' + TkQuote(text) + TkiOptStr('anchor', anchor) +
            TkiOptFont(font) + TkiOptStr('textvariable', vn) +
            TkiOptStr('foreground', fgc) +
            TkiOptStr('background', bgc) + TkiOptStr('cursor', cursor) +
@@ -2470,12 +2621,13 @@ end;
 
 procedure Label.set_text(const value: AnsiString);
 begin
-  TkEval(path + ' configure -text {' + value + '}');
+  TkEval(path + ' configure -text ' + TkQuote(value));
 end;
 
 constructor Entry.Create(master: Widget; const textvariable: Variant;
                         width: Integer; const font: Variant;
-                        const background, foreground, bg, fg: AnsiString);
+                        const background, foreground, bg, fg, show, state,
+                         justify: AnsiString);
 begin
   TkiEnsureStarted;
   path := TkiNextPath(master);
@@ -2483,7 +2635,9 @@ begin
   TkEval('entry ' + path + TkiOptStr('textvariable', TkiVarName(textvariable)) +
          TkiOptInt('width', width) + TkiOptFont(font) +
          TkiOptStr('background', TkiEither(background, bg)) +
-         TkiOptStr('foreground', TkiEither(foreground, fg)));
+         TkiOptStr('foreground', TkiEither(foreground, fg)) +
+         TkiOptStr('show', show) + TkiOptStr('state', state) +
+         TkiOptStr('justify', justify));
 end;
 
 function Entry.get: AnsiString;
@@ -2491,9 +2645,9 @@ begin
   get := TkEval(path + ' get');
 end;
 
-procedure Entry.insert(index: Integer; const value: AnsiString);
+procedure Entry.insert(const index: Variant; const value: AnsiString);
 begin
-  TkEval(path + ' insert ' + TkiIntStr(index) + ' {' + value + '}');
+  TkEval(path + ' insert ' + TkQuote(pystr_of(index)) + ' ' + TkQuote(value));
 end;
 
 function TkiVarName(const v: Variant): AnsiString;
@@ -2521,7 +2675,7 @@ begin
   case pyvartag(v) of
     0: Exit;
     4: if bool(v) then Result := ' -' + name + ' 1' else Result := ' -' + name + ' 0';
-    5, 6: Result := ' -' + name + ' {' + VariantToStr(v) + '}';
+    5, 6: Result := ' -' + name + ' ' + TkQuote(VariantToStr(v));
   else
     Result := ' -' + name + ' ' + TkiIntStr(pyvar_to_int(v));
   end;
@@ -2536,7 +2690,7 @@ begin
   path := TkiNextPath(master);
   kind := 'button';
   vn := TkiVarName(textvariable);
-  TkEval('ttk::button ' + path + TkiOptStr('text', text) +
+  TkEval('ttk::button ' + path + TkiOptText(text) +
          TkiOptStr('textvariable', vn) + TkiOptStr('state', state) +
          TkiOptInt('width', width));
   if pyvartag(command) <> 0 then
@@ -2570,7 +2724,7 @@ begin
   path := TkiNextPath(master);
   kind := 'checkbutton';
   vn := TkiVarName(variable);
-  TkEval('checkbutton ' + path + ' -text {' + text + '}' +
+  TkEval('checkbutton ' + path + ' -text ' + TkQuote(text) +
          TkiOptStr('variable', vn) + TkiOptVar('onvalue', onvalue) +
          TkiOptVar('offvalue', offvalue) + TkiOptStr('anchor', anchor));
   if pyvartag(command) <> 0 then
@@ -2593,7 +2747,7 @@ constructor StringVar.Create(const value: AnsiString);
 begin
   TkiEnsureStarted;
   name := TkiNextVar;
-  TkEval('set ' + name + ' {' + value + '}');
+  TkEval('set ' + name + ' ' + TkQuote(value));
 end;
 
 function StringVar.get: AnsiString;
@@ -2603,7 +2757,7 @@ end;
 
 procedure StringVar.set(const value: AnsiString);
 begin
-  TkEval('set ' + name + ' {' + value + '}');
+  TkEval('set ' + name + ' ' + TkQuote(value));
 end;
 
 procedure StringVar.trace_add(const mode: AnsiString; const callback: Variant);
@@ -2690,7 +2844,7 @@ begin
       states := states + pystr_of(pair.at(k));
     end;
     if body <> '' then body := body + ' ';
-    body := body + '{' + states + '} {' + pystr_of(pair.at(pair.count - 1)) + '}';
+    body := body + '{' + states + '} ' + TkQuote(pystr_of(pair.at(pair.count - 1)));
   end;
   if body <> '' then Result := ' -' + name + ' {' + body + '}';
 end;
@@ -2895,7 +3049,7 @@ procedure Notebook.add(child: Widget; const text: AnsiString);
 begin
   if child = nil then exit;
   TkiRegisterWidget(child);
-  TkEval(path + ' add ' + child.path + TkiOptStr('text', text));
+  TkEval(path + ' add ' + child.path + TkiOptText(text));
 end;
 
 function Notebook.select: AnsiString;
@@ -2925,7 +3079,7 @@ end;
 procedure Notebook.tab(child: Widget; const text: AnsiString);
 begin
   if child <> nil then
-    TkEval(path + ' tab ' + child.path + TkiOptStr('text', text));
+    TkEval(path + ' tab ' + child.path + TkiOptText(text));
 end;
 
 function Notebook.tabs: TPyList;
@@ -2985,8 +3139,8 @@ end;
 function TkiMsgBox(const title, message, icon, boxType: AnsiString): AnsiString;
 begin
   TkiEnsureStarted;
-  TkiMsgBox := TkEval('tk_messageBox -title {' + title + '} -message {' +
-               message + '} -icon ' + icon + ' -type ' + boxType);
+  TkiMsgBox := TkEval('tk_messageBox -title ' + TkQuote(title) + ' -message ' +
+               TkQuote(message) + ' -icon ' + icon + ' -type ' + boxType);
 end;
 
 procedure showinfo(const title, message: AnsiString);
@@ -3041,8 +3195,8 @@ begin
     pair := pyvar_getitem(filetypes, i);
     if pyvartag(pair) <> 7 then continue;
     if pylen_v(pair) < 2 then continue;
-    r := r + ' {{' + pystr_of(pyvar_getitem(pair, 0)) + '} {' +
-         pystr_of(pyvar_getitem(pair, 1)) + '}}';
+    r := r + ' {' + TkQuote(pystr_of(pyvar_getitem(pair, 0))) + ' ' +
+         TkQuote(pystr_of(pyvar_getitem(pair, 1))) + '}';
   end;
   if r <> '' then r := ' -filetypes {' + r + ' }';
   TkiFileTypes := r;
@@ -3080,6 +3234,463 @@ begin
   TkiEnsureStarted;
   askdirectory := TkEval('tk_chooseDirectory' + TkiOptStr('title', title) +
                   TkiOptStr('initialdir', initialdir));
+end;
+
+function TkiStrList(const cmd: AnsiString): TPyList;
+{ a Tcl list as a tuple of strings }
+var raw, one: AnsiString; i: Integer;
+begin
+  Result := TPyList.Create;
+  Result.FKind := PYSEQ_TUPLE;
+  raw := TkEval('join [' + cmd + '] "\n"');
+  one := '';
+  for i := 1 to Length(raw) + 1 do
+    if (i > Length(raw)) or (raw[i] = #10) then
+    begin
+      if one <> '' then Result.append(one);
+      one := '';
+    end
+    else one := one + raw[i];
+end;
+
+procedure TkiBindCmd(w: Widget; const cmd, sequence: AnsiString;
+                     const callback: Variant; const add: AnsiString);
+var idx: Integer; op: AnsiString;
+begin
+  idx := TkiRegisterCallback(callback);
+  if idx < 0 then Exit;
+  gTkCbW[idx] := w;
+  if add = '' then op := '' else op := '+';
+  TkEval(cmd + ' ' + sequence + ' {' + op + TkiCbScript(idx) + '}');
+end;
+
+function Widget.winfo_exists: Integer;
+begin
+  Result := TkiStrInt(TkEval('winfo exists ' + path));
+end;
+
+function Widget.winfo_viewable: Integer;
+begin
+  Result := TkiStrInt(TkEval('winfo viewable ' + path));
+end;
+
+function Widget.winfo_x: Integer;
+begin
+  Result := TkiStrInt(TkEval('winfo x ' + path));
+end;
+
+function Widget.winfo_y: Integer;
+begin
+  Result := TkiStrInt(TkEval('winfo y ' + path));
+end;
+
+function Widget.winfo_rootx: Integer;
+begin
+  Result := TkiStrInt(TkEval('winfo rootx ' + path));
+end;
+
+function Widget.winfo_rooty: Integer;
+begin
+  Result := TkiStrInt(TkEval('winfo rooty ' + path));
+end;
+
+function Widget.winfo_reqwidth: Integer;
+begin
+  Result := TkiStrInt(TkEval('winfo reqwidth ' + path));
+end;
+
+function Widget.winfo_reqheight: Integer;
+begin
+  Result := TkiStrInt(TkEval('winfo reqheight ' + path));
+end;
+
+function Widget.winfo_screenwidth: Integer;
+begin
+  Result := TkiStrInt(TkEval('winfo screenwidth ' + path));
+end;
+
+function Widget.winfo_screenheight: Integer;
+begin
+  Result := TkiStrInt(TkEval('winfo screenheight ' + path));
+end;
+
+function Widget.winfo_pointerx: Integer;
+begin
+  Result := TkiStrInt(TkEval('winfo pointerx ' + path));
+end;
+
+function Widget.winfo_pointery: Integer;
+begin
+  Result := TkiStrInt(TkEval('winfo pointery ' + path));
+end;
+
+function Widget.winfo_depth: Integer;
+begin
+  Result := TkiStrInt(TkEval('winfo depth ' + path));
+end;
+
+function Widget.winfo_name: AnsiString;
+begin
+  Result := TkEval('winfo name ' + path);
+end;
+
+function Widget.winfo_parent: AnsiString;
+begin
+  Result := TkEval('winfo parent ' + path);
+end;
+
+function Widget.winfo_geometry: AnsiString;
+begin
+  Result := TkEval('winfo geometry ' + path);
+end;
+
+function Widget.winfo_manager: AnsiString;
+begin
+  Result := TkEval('winfo manager ' + path);
+end;
+
+function Widget.winfo_rgb(const color: AnsiString): TPyList;
+begin
+  Result := TkiIdList(TkEval('winfo rgb ' + path + ' ' + TkQuote(color)));
+end;
+
+function Widget.winfo_pixels(const distance: Variant): Integer;
+begin
+  Result := TkiStrInt(TkEval('winfo pixels ' + path + ' ' + TkQuote(pystr_of(distance))));
+end;
+
+function Widget.winfo_fpixels(const distance: Variant): Double;
+begin
+  Result := pyfloat_parse(TkEval('winfo fpixels ' + path + ' ' + TkQuote(pystr_of(distance))));
+end;
+
+function Widget.title: AnsiString;
+begin
+  Result := TkEval('wm title ' + path);
+end;
+
+function Widget.geometry: AnsiString;
+begin
+  Result := TkEval('wm geometry ' + path);
+end;
+
+procedure Widget.bell;
+begin
+  TkEval('bell');
+end;
+
+procedure Widget.tkraise;
+begin
+  TkEval('raise ' + path);
+end;
+
+procedure Widget.unbind(const sequence: AnsiString);
+begin
+  TkEval('bind ' + path + ' ' + sequence + ' {}');
+end;
+
+function Widget.selection_get: AnsiString;
+begin
+  Result := TkEval('selection get');
+end;
+
+function Widget.attributes(const option: AnsiString): Variant;
+var r: AnsiString;
+begin
+  r := TkEval('wm attributes ' + path + ' ' + option);
+  if (Copy(r, 1, 2) = '0.') or (Copy(r, 1, 2) = '1.') then Result := pyfloat_parse(r)
+  else if (r = '0') or (r = '1') then Result := TkiStrInt(r)
+  else Result := r;
+end;
+
+procedure Widget.attributes(const option: AnsiString; const value: Variant);
+begin
+  TkEval('wm attributes ' + path + ' ' + option + ' ' + TkQuote(pystr_of(value)));
+end;
+
+procedure Widget.overrideredirect(flag: Boolean);
+begin
+  if flag then TkEval('wm overrideredirect ' + path + ' 1')
+  else TkEval('wm overrideredirect ' + path + ' 0');
+end;
+
+procedure Widget.wm_title(const text: AnsiString);
+begin
+  title(text);
+end;
+
+procedure Widget.wm_geometry(const spec: AnsiString);
+begin
+  geometry(spec);
+end;
+
+procedure Widget.wm_protocol(const name: AnsiString; const callback: Variant);
+begin
+  protocol(name, callback);
+end;
+
+procedure Canvas.move(const item: Variant; dx, dy: Double);
+begin
+  TkEval(path + ' move ' + TkiItemSpec(item) + ' ' + TkiNumStr(dx) + ' ' + TkiNumStr(dy));
+end;
+
+procedure Canvas.moveto(const item: Variant; x, y: Double);
+begin
+  TkEval(path + ' moveto ' + TkiItemSpec(item) + ' ' + TkiNumStr(x) + ' ' + TkiNumStr(y));
+end;
+
+procedure Canvas.scale(const item: Variant; xorigin, yorigin, xs, ys: Double);
+begin
+  TkEval(path + ' scale ' + TkiItemSpec(item) + ' ' + TkiNumStr(xorigin) + ' ' +
+         TkiNumStr(yorigin) + ' ' + TkiNumStr(xs) + ' ' + TkiNumStr(ys));
+end;
+
+function Canvas.type_(const item: Variant): Variant;
+begin
+  Result := TkEval(path + ' type ' + TkiItemSpec(item));
+  if pylen_v(Result) = 0 then Result := pynone;
+end;
+
+function Canvas.canvasx(screenx: Double): Double;
+begin
+  Result := pyfloat_parse(TkEval(path + ' canvasx ' + TkiNumStr(screenx)));
+end;
+
+function Canvas.canvasy(screeny: Double): Double;
+begin
+  Result := pyfloat_parse(TkEval(path + ' canvasy ' + TkiNumStr(screeny)));
+end;
+
+function Canvas.find_closest(x, y: Double): TPyList;
+begin
+  Result := TkiIdList(TkEval(path + ' find closest ' + TkiNumStr(x) + ' ' + TkiNumStr(y)));
+end;
+
+function Canvas.find_overlapping(x1, y1, x2, y2: Double): TPyList;
+begin
+  Result := TkiIdList(TkEval(path + ' find overlapping ' + TkiNumStr(x1) + ' ' +
+            TkiNumStr(y1) + ' ' + TkiNumStr(x2) + ' ' + TkiNumStr(y2)));
+end;
+
+function Canvas.find_enclosed(x1, y1, x2, y2: Double): TPyList;
+begin
+  Result := TkiIdList(TkEval(path + ' find enclosed ' + TkiNumStr(x1) + ' ' +
+            TkiNumStr(y1) + ' ' + TkiNumStr(x2) + ' ' + TkiNumStr(y2)));
+end;
+
+function Canvas.find_above(const tagOrId: Variant): TPyList;
+begin
+  Result := TkiIdList(TkEval(path + ' find above ' + TkiItemSpec(tagOrId)));
+end;
+
+function Canvas.find_below(const tagOrId: Variant): TPyList;
+begin
+  Result := TkiIdList(TkEval(path + ' find below ' + TkiItemSpec(tagOrId)));
+end;
+
+function Canvas.gettags(const item: Variant): TPyList;
+begin
+  Result := TkiStrList(path + ' gettags ' + TkiItemSpec(item));
+end;
+
+procedure Canvas.addtag_withtag(const newtag: AnsiString; const tagOrId: Variant);
+begin
+  TkEval(path + ' addtag ' + TkQuote(newtag) + ' withtag ' + TkiItemSpec(tagOrId));
+end;
+
+procedure Canvas.dtag(const item, tagToDelete: Variant);
+begin
+  TkEval(path + ' dtag ' + TkiItemSpec(item) + ' ' + TkiItemSpec(tagToDelete));
+end;
+
+procedure Canvas.tag_bind(const tagOrId: Variant; const sequence: AnsiString; const callback: Variant; const add: AnsiString);
+begin
+  TkiBindCmd(Self, path + ' bind ' + TkiItemSpec(tagOrId), sequence, callback, add);
+end;
+
+procedure Canvas.tag_unbind(const tagOrId: Variant; const sequence: AnsiString);
+begin
+  TkEval(path + ' bind ' + TkiItemSpec(tagOrId) + ' ' + sequence + ' {}');
+end;
+
+procedure Canvas.xview_scroll(n: Integer; const what: AnsiString);
+begin
+  TkEval(path + ' xview scroll ' + TkiIntStr(n) + ' ' + what);
+end;
+
+function Canvas.create_arc(const x1: Variant; const y1: Variant; const x2: Variant; const y2: Variant; const start: Variant; const extent: Variant; const fill: AnsiString; const outline: AnsiString; const style: AnsiString; width: Double; const tags: Variant): Integer;
+var o: AnsiString;
+begin
+  o := '';
+  if pyvartag(start) <> 0 then o := o + ' -start ' + pystr_of(start);
+  if (pyvartag(extent) <> 0) and (pystr_of(extent) <> '0') then o := o + ' -extent ' + pystr_of(extent);
+  Result := TkiStrInt(TkEval(path + ' create arc ' + TkiCoords4(x1, y1, x2, y2) + o +
+            TkiOptStr('fill', fill) + TkiOptStr('outline', outline) +
+            TkiOptStr('style', style) + TkiOptNum('width', width) + TkiOptTags(tags)));
+end;
+
+procedure Text.tag_remove(const tagName, first: AnsiString; const last: AnsiString);
+begin
+  if last = '' then TkEval(path + ' tag remove ' + TkQuote(tagName) + ' ' + TkQuote(first))
+  else TkEval(path + ' tag remove ' + TkQuote(tagName) + ' ' + TkQuote(first) + ' ' + TkQuote(last));
+end;
+
+procedure Text.tag_delete(const tagName: AnsiString);
+begin
+  TkEval(path + ' tag delete ' + TkQuote(tagName));
+end;
+
+procedure Text.tag_raise(const tagName: AnsiString);
+begin
+  TkEval(path + ' tag raise ' + TkQuote(tagName));
+end;
+
+procedure Text.tag_lower(const tagName: AnsiString);
+begin
+  TkEval(path + ' tag lower ' + TkQuote(tagName));
+end;
+
+function Text.tag_names(const index: AnsiString): TPyList;
+begin
+  if index = '' then Result := TkiStrList(path + ' tag names')
+  else Result := TkiStrList(path + ' tag names ' + TkQuote(index));
+end;
+
+function Text.tag_ranges(const tagName: AnsiString): TPyList;
+begin
+  Result := TkiStrList(path + ' tag ranges ' + TkQuote(tagName));
+end;
+
+function Text.tag_nextrange(const tagName, index: AnsiString; const stopindex: AnsiString): TPyList;
+begin
+  if stopindex = '' then Result := TkiStrList(path + ' tag nextrange ' + TkQuote(tagName) + ' ' + TkQuote(index))
+  else Result := TkiStrList(path + ' tag nextrange ' + TkQuote(tagName) + ' ' + TkQuote(index) + ' ' + TkQuote(stopindex));
+end;
+
+function Text.tag_prevrange(const tagName, index: AnsiString; const stopindex: AnsiString): TPyList;
+begin
+  if stopindex = '' then Result := TkiStrList(path + ' tag prevrange ' + TkQuote(tagName) + ' ' + TkQuote(index))
+  else Result := TkiStrList(path + ' tag prevrange ' + TkQuote(tagName) + ' ' + TkQuote(index) + ' ' + TkQuote(stopindex));
+end;
+
+procedure Text.tag_bind(const tagName, sequence: AnsiString; const callback: Variant; const add: AnsiString);
+begin
+  TkiBindCmd(Self, path + ' tag bind ' + TkQuote(tagName), sequence, callback, add);
+end;
+
+procedure Text.tag_unbind(const tagName, sequence: AnsiString);
+begin
+  TkEval(path + ' tag bind ' + TkQuote(tagName) + ' ' + sequence + ' {}');
+end;
+
+function Text.search(const pattern, index: AnsiString; const stopindex: AnsiString; forwards: Boolean; backwards: Boolean; exact: Boolean; regexp: Boolean; nocase: Boolean): AnsiString;
+var c: AnsiString;
+begin
+  c := path + ' search';
+  if forwards then c := c + ' -forwards';
+  if backwards then c := c + ' -backwards';
+  if exact then c := c + ' -exact';
+  if regexp then c := c + ' -regexp';
+  if nocase then c := c + ' -nocase';
+  c := c + ' -- ' + TkQuote(pattern) + ' ' + TkQuote(index);
+  if stopindex <> '' then c := c + ' ' + TkQuote(stopindex);
+  Result := TkEval(c);
+end;
+
+function Text.compare(const index1, op, index2: AnsiString): Boolean;
+begin
+  Result := TkEval(path + ' compare ' + TkQuote(index1) + ' ' + op + ' ' + TkQuote(index2)) = '1';
+end;
+
+procedure Text.replace(const index1, index2, chars: AnsiString);
+begin
+  TkEval(path + ' replace ' + TkQuote(index1) + ' ' + TkQuote(index2) + ' ' + TkQuote(chars));
+end;
+
+procedure Text.edit_undo;
+begin
+  TkEval(path + ' edit undo');
+end;
+
+procedure Text.edit_redo;
+begin
+  TkEval(path + ' edit redo');
+end;
+
+procedure Text.edit_reset;
+begin
+  TkEval(path + ' edit reset');
+end;
+
+procedure Text.edit_separator;
+begin
+  TkEval(path + ' edit separator');
+end;
+
+function Text.edit_modified: Integer;
+begin
+  Result := TkiStrInt(TkEval(path + ' edit modified'));
+end;
+
+procedure Text.edit_modified(flag: Boolean);
+begin
+  if flag then TkEval(path + ' edit modified 1') else TkEval(path + ' edit modified 0');
+end;
+
+function Text.mark_names: TPyList;
+begin
+  Result := TkiStrList(path + ' mark names');
+end;
+
+procedure Text.mark_unset(const markName: AnsiString);
+begin
+  TkEval(path + ' mark unset ' + TkQuote(markName));
+end;
+
+procedure Text.mark_gravity(const markName, direction: AnsiString);
+begin
+  TkEval(path + ' mark gravity ' + TkQuote(markName) + ' ' + direction);
+end;
+
+procedure Text.window_create(const index: AnsiString; window: Widget);
+begin
+  TkEval(path + ' window create ' + TkQuote(index) + ' -window ' + window.path);
+end;
+
+procedure Entry.delete(const first: Variant; const last: Variant);
+begin
+  if pyvartag(last) = 0 then TkEval(path + ' delete ' + TkQuote(pystr_of(first)))
+  else TkEval(path + ' delete ' + TkQuote(pystr_of(first)) + ' ' + TkQuote(pystr_of(last)));
+end;
+
+procedure Entry.icursor(const index: Variant);
+begin
+  TkEval(path + ' icursor ' + TkQuote(pystr_of(index)));
+end;
+
+function Entry.index(const idx: Variant): Integer;
+begin
+  Result := TkiStrInt(TkEval(path + ' index ' + TkQuote(pystr_of(idx))));
+end;
+
+procedure Entry.select_range(const first, last: Variant);
+begin
+  TkEval(path + ' selection range ' + TkQuote(pystr_of(first)) + ' ' + TkQuote(pystr_of(last)));
+end;
+
+procedure Entry.selection_range(const first, last: Variant);
+begin
+  TkEval(path + ' selection range ' + TkQuote(pystr_of(first)) + ' ' + TkQuote(pystr_of(last)));
+end;
+
+procedure Entry.selection_clear;
+begin
+  TkEval(path + ' selection clear');
+end;
+
+function Entry.selection_present: Boolean;
+begin
+  Result := TkEval(path + ' selection present') = '1';
 end;
 
 begin

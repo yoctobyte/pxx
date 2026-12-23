@@ -4,6 +4,7 @@ prio: 60
 type: feature
 blocked-by: []
 summary: "The tkinter façade is built and now genuinely gated (it runs under Xvfb), but its widget/option surface has never been proven against a real application. songformatter's GUI is the forcing target: tkinter.font metrics (descent/measure), Canvas.create_text anchoring, Notebook, PanedWindow. Measurable for the first time now that a running harness exists."
+status: done
 ---
 
 # Prove the tkinter surface against a real application
@@ -62,3 +63,30 @@ rather than with a recorded snapshot of our own output.
 Keep the "can it fail?" check the parent ticket used: corrupt an expected file
 once and confirm the recipe exits nonzero. A GUI test that cannot fail is worse
 than none.
+
+## 2026-12-23: done for songformatter's surface
+
+songformatter compiles and runs under Xvfb (documents, tabs, preview, key
+analysis). Font measure and metrics equal CPython's. Found on the way, in the
+order they matter:
+
+- **Text was Tcl source.** Between braces, an unmatched `{` or a trailing
+  backslash lost the text, and `x} ; cmd` ran cmd. TkQuote (tk.pas) now makes
+  one word of anything a program supplies.
+- **A Tcl error was the result.** Nothing but a failed start raised TclError.
+- **An exception in a callback ended the program.** Reported now, as CPython.
+- `quit()` destroyed the windows; it leaves the loop now.
+- `text=""` in configure was taken for "not given".
+- About 90 methods of Canvas, Text, Entry, Widget and Font were missing.
+
+Songformatter prints one TclError at startup: its preview's after(120) fires on
+a canvas it has replaced. The pending call is the program's own.
+
+Not covered: the widget classes that do not exist here, see
+[[feature-nilpy-tkinter-missing-widget-classes]].
+
+Tests: examples/tk/text_quoting_errors_and_callbacks, canvas_text_entry_methods
+(against a live CPython).
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

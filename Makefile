@@ -1897,6 +1897,17 @@ test-nilpy: $(COMPILER)
 	  timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tksbar26 2>&1 | diff -u examples/tk/sidebar_cards_and_hover_rows.expected - || exit 1; \
 	  timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tknbsel26 2>&1 | diff -u examples/tk/notebook_select_by_variant.expected - || exit 1; \
 	else echo "  tk: no xvfb-run, skipping the style and no-display RUNs (compiled only)"; fi
+	# text as data, TclError, callback errors; and the widget methods against
+	# CPython itself, since what a font measures differs per machine
+	./$(COMPILER) examples/tk/text_quoting_errors_and_callbacks.npy $(TESTTMP)/test_nilpy_tkquote26
+	./$(COMPILER) examples/tk/canvas_text_entry_methods.npy $(TESTTMP)/test_nilpy_tkmeth26
+	@if command -v xvfb-run >/dev/null 2>&1; then \
+	  timeout 120 env GDK_BACKEND=x11 xvfb-run -a sh -c "$(TESTTMP)/test_nilpy_tkquote26 2>/dev/null" | diff -u examples/tk/text_quoting_errors_and_callbacks.expected - || exit 1; \
+	  if python3 -c "import tkinter" 2>/dev/null; then \
+	    timeout 120 xvfb-run -a python3 examples/tk/canvas_text_entry_methods.npy > $(TESTTMP)/test_nilpy_tkmeth26.want 2>&1 || exit 1; \
+	    timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tkmeth26 2>&1 | diff -u $(TESTTMP)/test_nilpy_tkmeth26.want - || exit 1; \
+	  else echo "  tk: python3 has no tkinter, skipping the comparison with it (compiled only)"; fi; \
+	else echo "  tk: no xvfb-run, skipping the text and method RUNs (compiled only)"; fi
 	# An event callback's Event and the widgets winfo_children() returns are
 	# released (both were boxed with an extra retain: pin v451 leaves ~2,400
 	# live here). `keep` is the positive control and must trip the bound.
