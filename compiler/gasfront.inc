@@ -572,29 +572,38 @@ begin
 end;
 
 function GasNewSym(const nm: AnsiString; hidden: Boolean): Integer;
-var k, h: Integer;
+var k, h, cap: Integer;
 begin
   k := GasSymCount;
   Inc(GasSymCount);
-  SetLength(GasSymName, GasSymCount);
-  SetLength(GasSymSec, GasSymCount);
-  SetLength(GasSymVal, GasSymCount);
-  SetLength(GasSymEqP, GasSymCount);
-  SetLength(GasSymEqM, GasSymCount);
+  { by doubling, as GasAddFix: one element at a time copied all eighteen
+    arrays per symbol, quadratic in a file's labels (gcc 4.8.5's insn-recog.s
+    from g++ 4.7.4, 15 MB, went past 20 GB). The arrays outlive a pass, so
+    every field is set below, never left to SetLength's zero fill. }
+  if GasSymCount > Length(GasSymName) then
+  begin
+    cap := 2 * Length(GasSymName);
+    if cap < 256 then cap := 256;
+    SetLength(GasSymName, cap);
+    SetLength(GasSymSec, cap);
+    SetLength(GasSymVal, cap);
+    SetLength(GasSymEqP, cap);
+    SetLength(GasSymEqM, cap);
+    SetLength(GasSymGlobal, cap);
+    SetLength(GasSymWeak, cap);
+    SetLength(GasSymHidden, cap);
+    SetLength(GasSymUsed, cap);
+    SetLength(GasSymType, cap);
+    SetLength(GasSymComSize, cap);
+    SetLength(GasSymComAlign, cap);
+    SetLength(GasSymLocalDecl, cap);
+    SetLength(GasSymFrag, cap);
+    SetLength(GasSymNext, cap);
+    SetLength(GasSymOut, cap);
+  end;
   GasSymEqP[k] := -1; GasSymEqM[k] := -1;
-  SetLength(GasSymGlobal, GasSymCount);
-  SetLength(GasSymWeak, GasSymCount);
-  SetLength(GasSymHidden, GasSymCount);
-  SetLength(GasSymUsed, GasSymCount);
-  SetLength(GasSymType, GasSymCount);
-  SetLength(GasSymComSize, GasSymCount);
-  SetLength(GasSymComAlign, GasSymCount);
-  SetLength(GasSymLocalDecl, GasSymCount);
   GasSymComSize[k] := 0; GasSymComAlign[k] := 0; GasSymLocalDecl[k] := False;
-  SetLength(GasSymFrag, GasSymCount);
   GasSymFrag[k] := -1;
-  SetLength(GasSymNext, GasSymCount);
-  SetLength(GasSymOut, GasSymCount);
   GasSymName[k] := nm;
   GasSymSec[k] := -1;
   GasSymVal[k] := 0;
@@ -3270,7 +3279,7 @@ end;
 
 procedure GasWriteObject(const path: AnsiString);
 var
-  i, k, nSec, nRelSec, shIdx, symTabIdx, strTabIdx, shstrIdx, firstGlobal, nSyms: Integer;
+  i, j, k, nSec, nRelSec, shIdx, symTabIdx, strTabIdx, shstrIdx, firstGlobal, nSyms: Integer;
   strtab, shstr: AnsiString;
   secOff, relOff, relCnt: array of Integer;
   secNameOff, relNameOff, relShIdx: array of Integer;
@@ -3325,12 +3334,26 @@ begin
       Inc(nSyms);
     end;
   end;
+  { sized once, then filled: `strtab := strtab + name + #0` made two copies
+    of the whole table per symbol, each a little longer than every block
+    freed before it, so none was reused -- quadratic in bytes AND in the
+    allocator's first-fit walk. 20k labels cost 1 GB; gcc 4.8.5's
+    insn-recog.s went past 20 GB. }
   SetLength(symtabNames, GasSymCount);
+  j := 1;
+  for i := 0 to GasSymCount - 1 do
+    if GasSymOut[i] >= 0 then j := j + Length(GasSymName[i]) + 1;
+  SetLength(strtab, j);
+  j := 1;                                   { bytes used; strtab[1] is the leading #0 }
   for i := 0 to GasSymCount - 1 do
     if GasSymOut[i] >= 0 then
     begin
-      symtabNames[i] := Length(strtab);
-      strtab := strtab + GasSymName[i] + #0;
+      symtabNames[i] := j;
+      if Length(GasSymName[i]) > 0 then
+        Move(GasSymName[i][1], strtab[j + 1], Length(GasSymName[i]));
+      j := j + Length(GasSymName[i]);
+      strtab[j + 1] := #0;
+      j := j + 1;
     end;
 
   shstr := #0;

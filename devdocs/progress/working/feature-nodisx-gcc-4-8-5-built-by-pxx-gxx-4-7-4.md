@@ -4,10 +4,10 @@ title: "Nodisx: gcc 4.8.5 built by the g++ 4.7.4 that pxx built (next link to gc
 track: nodisx
 prio: 60
 type: feature
-status: open
+status: in-progress
 created: 2026-12-23
 found-by: pxx2 (feature-nodisx-gcc-4-7-4-built-by-pxx, done)
-owner: unassigned
+owner: pxx2
 blocked-by: []
 summary: "The owner's chain is pxx -> gcc 4.7.4 -> gcc 15. gcc 15 needs a C++11 compiler, and gcc's docs name 4.8.3 or newer; g++ 4.7.4's C++11 is partial. gcc 4.8 is the first gcc written in C++ (C++98), so the g++ 4.7.4 that tools/nodisx/gcc47 builds should build it: then 4.8.5 builds gcc 15."
 ---
@@ -27,3 +27,20 @@ What a 4.8.5 build would meet, from the 4.7.4 work:
 Not decided: whether the gcc 15 step can then be the plain gcc 15 recipe
 (frank's, built by pxx's own C++ front end today) with CXX=g++ 4.8.5, or
 needs its own.
+
+## 2026-12-23: first census on seven
+
+Configure and most of the build go through with CC=gcc CXX=g++ being the
+pxx-built 4.7.4 (W=$SEVEN_CACHE/g48c, compilers from g47cxx2, flags as
+the 4.7 build plus --disable-libsanitizer --disable-libatomic). At -j12
+the job was OOM-killed at 24 GB on the generated files:
+- pxx's gas used more than 20 GB on insn-recog.s (15 MB, ~300k labels).
+  Cause: the ELF writer appended to .strtab one symbol at a time, two
+  whole-table copies per symbol, none reusable by the allocator.
+  Fixed: 80k labels 1.17 GB/73 s -> 60 MB/31 s, objects byte-identical.
+- cc1plus (the pxx-built g++ 4.7.4) peaked at 10.9 GB and 291 s on
+  insn-recog.c. Not chased yet: crtl malloc never giving memory back,
+  or gcc's GC parameters (ggc-min-heapsize) seeing a strange RAM size.
+- pxx's gas writes every .L label into .symtab (GNU as drops them), so
+  objects are larger than they need to be. Not changed.
+Next: rerun at -j4 with the gas fix.
