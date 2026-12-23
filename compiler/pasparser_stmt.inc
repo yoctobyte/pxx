@@ -9642,7 +9642,12 @@ begin
         ParseExpr;                                      { new size -> CurASTNode }
         Expect(tkRParen, ')');
 
-        if idx >= 0 then
+        { The variable itself only when the destination IS the variable: for
+          `ReallocMem(P[k], n)` idx is P's symbol too, and reading AN_IDENT(P)
+          passed the ARRAY's address as the old block -- the contents were
+          lost and the real old block leaked, on every call.
+          bug-p-reallocmem-of-an-array-element-reads-the-array-not-the-element }
+        if (idx >= 0) and (ASTKind[valNode] = AN_IDENT) then
         begin
           exprNode := AllocNode(AN_IDENT);              { old pointer value }
           ASTIVal[exprNode] := idx; ASTTk[exprNode] := Ord(tyPointer);

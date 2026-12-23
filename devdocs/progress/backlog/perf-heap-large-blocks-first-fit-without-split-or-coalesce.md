@@ -32,3 +32,22 @@ How to measure: build with -dPXX_ALLOC_CENSUS -dPXX_ALLOC_BIG (lists every
 allocation of 64 KB or more) and compare with tools/census_at_exit.sh.
 Every program shares this allocator: compare the compiler's fixedpoint
 time, and the nilpy and ESP leak rows, before landing.
+
+## 2026-12-23: cause confirmed, first step landed
+
+On seven, cc1plus (pxx-built 4.7.4) on gcc 4.8.5's insn-recog.c: with
+-fmem-report, gcc's GC memory totals 164 MB allocated, 122 MB used, while
+the RSS peaks at 10.85 GB. --param ggc-min-heapsize=4096
+--param ggc-min-expand=30 changes nothing (10.7 GB). Host g++ 15 needs
+282 MB on the same file. So the memory is lost in malloc/realloc/free.
+
+First step (this commit):
+- the large free blocks sit in power-of-two size classes (LargeBins); a
+  request searches its own class and the one above, so it takes a block
+  at most 4x its size and otherwise bumps fresh memory;
+- PXXRealloc grows the block that ends at the bump pointer in place.
+The compiler compiling itself: 1.49 GB / 81 s -> 1.33 GB / 75 s.
+
+Still open: freed neighbours are never merged, and nothing goes back to
+the kernel. Measure cc1plus again with this allocator before going
+further.

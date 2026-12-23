@@ -2428,6 +2428,24 @@ begin
         tk := Syms[ASTIVal[node]].PtrElemTk;
         recName := Syms[ASTIVal[node]].PtrElemRec;
       end
+      else if (tk = tyPointer) and (ASTKind[node] = AN_INDEX) and
+              (not IsNodeArray(node)) and (NodeDynDepth(node) = 0) and
+              (ASTKind[ASTLeft[node]] = AN_IDENT) and
+              Syms[ASTIVal[ASTLeft[node]]].IsArray and
+              (Syms[ASTIVal[ASTLeft[node]]].ElemType = tyPointer) and
+              (SymPtrDepth[ASTIVal[ASTLeft[node]]] = 1) and
+              (Syms[ASTIVal[ASTLeft[node]]].PtrElemTk <> tyUnknown) then
+      begin
+        { `P[k][i]` with P: array of PByte -- the element is a pointer, and
+          indexing it yields what it points at, as `q[i]` does for a pointer
+          variable. AllocArray records the elements' pointee on the array's
+          symbol. Without this arm the element kind stayed tyPointer and
+          ir.inc took the subscript as a second array dimension: `P[k][i] :=
+          77` stored eight bytes at P[k+i].
+          bug-p-indexing-an-array-of-pointers-element-indexes-the-array }
+        tk := Syms[ASTIVal[ASTLeft[node]]].PtrElemTk;
+        recName := Syms[ASTIVal[ASTLeft[node]]].PtrElemRec;
+      end
       else if (tk = tyPointer) and (ASTKind[node] = AN_PTR_CAST) then
       begin
         aliasIdx := ASTIVal[node];

@@ -14582,6 +14582,14 @@ test-core: $(COMPILER)
 	# field, not just the first.
 	./$(COMPILER) test/test_arr_of_ptr_elemrec_b354.pas $(TESTTMP)/test_arr_of_ptr_elemrec_b35426
 	tools/expect_same.sh test_arr_of_ptr_elemrec_b35426 "$$($(TESTTMP)/test_arr_of_ptr_elemrec_b35426)" "10 20 30"
+	# bug-p-indexing-an-array-of-pointers-element-indexes-the-array: `P[k][i]`
+	# over an array of PByte/PChar/PInteger indexes the pointee (FPC's output)
+	./$(COMPILER) test/test_p_array_of_pointers_element_index.pas $(TESTTMP)/test_p_array_of_pointers_element_index
+	tools/expect_same.sh test_p_array_of_pointers_element_index "$$($(TESTTMP)/test_p_array_of_pointers_element_index)" "$$(printf '77 55 22 TRUE TRUE\n77 55\nTRUE TRUE 0\n99\n42\neo\n1235')"
+	# the heap's large size classes, ReallocMem growing in place, and ReallocMem
+	# of an array element (bug-p-reallocmem-of-an-array-element-reads-the-array-not-the-element)
+	./$(COMPILER) test/test_heap_large_classes_and_realloc.pas $(TESTTMP)/test_heap_large_classes_and_realloc
+	tools/expect_same.sh test_heap_large_classes_and_realloc "$$($(TESTTMP)/test_heap_large_classes_and_realloc)" "bad=0"
 	# a value cast to an ordinal type NAMED BY AN IDENTIFIER: WideChar(x) / QWord(x)
 	./$(COMPILER) test/test_ident_ordinal_cast_b286.pas $(TESTTMP)/test_ident_ordinal_cast_b28626
 	tools/expect_same.sh test_ident_ordinal_cast_b28626 "$$($(TESTTMP)/test_ident_ordinal_cast_b28626)" "$$(printf 'Byte(300)     = 44 (44)\nWord(300)     = 300 (300)\nWideChar(65)  = 65 (65)\nWideChar(300) = 300 (300)\nCardinal(...) = 4294967295 (4294967295)\nQWord(-1)     = 18446744073709551615\nNativeInt(5)  = 5 (5)')"

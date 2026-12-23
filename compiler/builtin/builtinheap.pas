@@ -1065,6 +1065,7 @@ const
     the RARE big blocks only. 64 bins x one word = 512 bytes of BSS, which the
     ESP static-arena build can afford too. }
   HEAP_BIN_MAX   = 512;                     { largest size with its own bin }
+  HEAP_LCLASS_COUNT = 48;                   { large size classes (LargeBins) }
   CEN_BIG_MIN    = 65536;                   { -dPXX_ALLOC_BIG traces at or above this }
   { Span at which `rep stosb` starts beating the word loop in PXXMemZero. Swept
     on x86-64 (see the note there); a wrong value costs throughput, never
@@ -1124,7 +1125,12 @@ var
     and PXXFree are heap_caps calls: there these were 520 bytes of SRAM that
     nothing read, and DCE drops code, not globals (owner 2026-10-12: RAM
     outranks flash on ESP). }
-  FreeList : Int64;   { head of the LARGE (> HEAP_BIN_MAX) free list, 0 = empty }
+  { The LARGE (> HEAP_BIN_MAX) free blocks, by size class: class c holds
+    sizes 512 shl c .. (1024 shl c) - 1 (HeapLClass). One list for all of
+    them handed a 600-byte request a 2 MB block whole and walked every large
+    block on every miss (perf-heap-large-blocks-first-fit-without-split-or-
+    coalesce). 0 = empty. }
+  LargeBins : array[0..HEAP_LCLASS_COUNT-1] of Int64;
   { bin[i] holds blocks of exactly (i+1)*8 bytes. BSS-zeroed = all empty. }
   FreeBins : array[0..HEAP_BIN_COUNT-1] of Int64;
 {$endif}
@@ -1779,10 +1785,26 @@ begin
   Halt(203);
 end;
 
+{ The large size class of a block of sz bytes (sz > HEAP_BIN_MAX): 0 for
+  513..1023, 1 for 1024..2047, and so on, the last class taking the rest. }
+function HeapLClass(sz: Int64): Integer;
+var c: Integer; v: Int64;
+begin
+  c := 0;
+  v := sz shr 10;
+  while (v > 0) and (c < HEAP_LCLASS_COUNT - 1) do
+  begin
+    c := c + 1;
+    v := v shr 1;
+  end;
+  Result := c;
+end;
+
 function PXXAlloc(size: NativeInt; align: Integer): Pointer;
 var
   cur, prev, base, need, arena, i, oldPtr, oldEnd: Int64;
   bin: Integer;
+  cls, top: Integer;
 {$ifdef PXX_THREADSAFE}
   tsIgnore: Int64;
 {$endif}
@@ -1882,15 +1904,23 @@ begin
   end
   else
   begin
-    { Large blocks keep the old first-fit list. The walk survives only here, where
-      the blocks are rare. }
+    { Large blocks: first fit within the request's own size class, then the
+      class above, whose every block fits. No further: a block from higher
+      up would be handed out WHOLE (nothing splits it), so a request takes
+      at most 4x its size and otherwise bumps fresh memory, leaving the big
+      block for a big request. }
+    cls := HeapLClass(size);
+    top := cls + 1;
+    if top > HEAP_LCLASS_COUNT - 1 then top := HEAP_LCLASS_COUNT - 1;
+    while cls <= top do
+    begin
     prev := 0;
-    cur := FreeList;
+    cur := LargeBins[cls];
     while cur <> 0 do
     begin
       if PMachineWord(cur - 8)^ >= size then
       begin
-        if prev = 0 then FreeList := PMachineWord(cur)^
+        if prev = 0 then LargeBins[cls] := PMachineWord(cur)^
         else PMachineWord(prev)^ := PMachineWord(cur)^;
 {$ifdef PXX_ALLOC_CENSUS}
         CensusList := CensusList + 1;
@@ -1925,6 +1955,8 @@ begin
       end;
       prev := cur;
       cur := PMachineWord(cur)^;
+    end;
+    cls := cls + 1;
     end;
   end;
 
@@ -2373,11 +2405,15 @@ begin
     PMachineWord(addr)^ := FreeBins[bin];
     FreeBins[bin] := addr;
   end
-  else
+  else if (sz > HEAP_BIN_MAX) and ((sz and 7) = 0) then
   begin
-    PMachineWord(addr)^ := FreeList;               { large (or a header we cannot trust) }
-    FreeList := addr;
+    bin := HeapLClass(sz);                         { large: its size class }
+    PMachineWord(addr)^ := LargeBins[bin];
+    LargeBins[bin] := addr;
   end;
+  { else a header we cannot trust: the block is dropped, not reused. On the
+    old single list such a block could never match a request anyway (a size
+    below 8) or could hand out memory it does not own (garbage above). }
 end;
 {$endif}
 
@@ -2433,11 +2469,15 @@ begin
     PMachineWord(addr)^ := FreeBins[bin];
     FreeBins[bin] := addr;
   end
-  else
+  else if (sz > HEAP_BIN_MAX) and ((sz and 7) = 0) then
   begin
-    PMachineWord(addr)^ := FreeList;               { large (or a header we cannot trust) }
-    FreeList := addr;
+    bin := HeapLClass(sz);                         { large: its size class }
+    PMachineWord(addr)^ := LargeBins[bin];
+    LargeBins[bin] := addr;
   end;
+  { else a header we cannot trust: the block is dropped, not reused. On the
+    old single list such a block could never match a request anyway (a size
+    below 8) or could hand out memory it does not own (garbage above). }
 {$endif}
 {$ifdef PXX_THREADSAFE}
   PXXHeapSpin := 0;
@@ -2451,6 +2491,9 @@ function PXXRealloc(p: Pointer; newSize: NativeInt; align: Integer): Pointer;
 var
   addr, oldSize, i, src, dst: Int64;
   np: Pointer;
+{$ifdef PXX_THREADSAFE}
+  tsIgnore: Int64;
+{$endif}
 begin
   addr := Int64(p);
   if addr = 0 then
@@ -2466,6 +2509,34 @@ begin
     Result := p;                            { shrink/no-op: keep the block }
     Exit;
   end;
+  { The block that ends at the bump pointer grows where it is: the bytes
+    after it are virgin arena (zero, as PXXAlloc promises), so a buffer that
+    keeps growing at the end of the heap -- a string built by appending, a
+    vector doubling -- is neither copied nor left behind as a free block
+    nothing that size will ask for again. Not under PXX_HEAP_DEBUG, whose
+    quarantine and poisoning see a block only through alloc and free. }
+{$ifndef PXX_HEAP_DEBUG}
+{$ifdef PXX_THREADSAFE}
+  tsIgnore := 0;
+  while Integer(__pxxatomic_xchg(@PXXHeapSpin, 1)) <> 0 do
+    tsIgnore := tsIgnore + 1;
+{$endif}
+  if (addr + oldSize = HeapPtr) and (HeapEnd - HeapPtr >= newSize - oldSize) then
+  begin
+    HeapPtr := HeapPtr + (newSize - oldSize);
+    PMachineWord(addr - 8)^ := newSize;
+    HeapLiveBytes := HeapLiveBytes + (newSize - oldSize);
+    if HeapLiveBytes > HeapPeakBytes then HeapPeakBytes := HeapLiveBytes;
+{$ifdef PXX_THREADSAFE}
+    PXXHeapSpin := 0;
+{$endif}
+    Result := p;
+    Exit;
+  end;
+{$ifdef PXX_THREADSAFE}
+  PXXHeapSpin := 0;
+{$endif}
+{$endif}
   np := PXXAlloc(newSize, align);
   if np = nil then
   begin

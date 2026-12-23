@@ -3281,6 +3281,28 @@ begin
       Result := IRAppend(IR_INDEX, baseAddr, indexNode, 0, elemSize, ASTTk[node]);
       Exit;
     end;
+    { The same in Pascal: `P[k][i]` with P: array of PByte. With no arm here
+      the base fell to the nested-array path below, which indexes the SLOT's
+      address, not the pointer in it, at the slot's stride: `P[k][i] := 77`
+      stored eight bytes at P[k+i]. A base that IS an array (a row of a
+      multi-dim array, whose element kind may well be a pointer, or a dyn
+      array) is not a pointer value and keeps the paths below.
+      bug-p-indexing-an-array-of-pointers-element-indexes-the-array }
+    if (not CProgramMode) and (ASTKind[baseNode] = AN_INDEX) and
+       (IntToTypeKind(ASTTk[baseNode]) = tyPointer) and
+       (not IsNodeArray(baseNode)) and (NodeDynDepth(baseNode) = 0) and
+       (IntToTypeKind(ASTTk[node]) <> tyPointer) and
+       (IntToTypeKind(ASTTk[node]) <> tyUnknown) then
+    begin
+      { the parser typed the element through the array's pointee (pasparser_
+        lval.inc's AN_INDEX arm), so the node's own kind is the stride }
+      indexNode := IRLowerAST(ASTRight[node]);
+      tk := IntToTypeKind(ASTTk[node]);
+      elemSize := TypeStorageSize(tk, ResolveNodeRec(node));
+      baseAddr := IRLowerAST(baseNode);
+      Result := IRAppend(IR_INDEX, baseAddr, indexNode, 0, elemSize, ASTTk[node]);
+      Exit;
+    end;
     { Computed pointer-value indexing, e.g. C `(cond ? a : b)[i]` and Pascal
       `p^[i]`. The base expression yields the pointer value; taking
       IRLowerAddress(base) would ask for the address of a non-lvalue expression
