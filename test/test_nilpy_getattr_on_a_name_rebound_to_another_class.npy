@@ -1,0 +1,25 @@
+class A:
+    def __init__(self):
+        self.z = 5
+class A2:
+    pass
+a = A()
+print(getattr(a, "z", 99), hasattr(a, "z"), getattr(a, "z"), a.z, type(a).__name__)
+a = A2()
+class P:
+    def __init__(self):
+        self._v = 3
+    @property
+    def v(self):
+        return self._v
+    def m(self):
+        return "m"
+p = P()
+print(getattr(p, "v", 99), hasattr(p, "v"), getattr(p, "m", None)(), getattr(p, "no", 99), hasattr(p, "no"))
+p = A()
+print(getattr(p, "v", 99), hasattr(p, "v"), getattr(p, "z"))
+q = A()
+setattr(q, "z", 42)
+setattr(q, "other", 1)
+print(q.z, getattr(q, "z"), q.other)
+q = A2()

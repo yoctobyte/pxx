@@ -3202,7 +3202,8 @@ begin
           Exit;
         end;
         atName := PyParseAttrName;
-        atFld := PyAttrFieldIdx(atRecv, atName);
+        if IntToTypeKind(ASTTk[atRecv]) = tyVariant then atFld := -1
+        else atFld := PyAttrFieldIdx(atRecv, atName);
         { hasattr asks a WIDER question than "is it a declared field" — a method
           is an attribute too. Answered from the same tables the call uses; see
           PyAttrExists. Only the hasattr ANSWER moves: `atFld` stays the field
@@ -3215,7 +3216,8 @@ begin
           hasattr (which does see properties) has just said yes to
           (bug-nilpy-hasattr-does-not-see-a-property) }
         atProp := -1;
-        if atFld < 0 then atProp := PyMakePropRead(atRecv, atName);
+        if (atFld < 0) and (IntToTypeKind(ASTTk[atRecv]) <> tyVariant) then
+          atProp := PyMakePropRead(atRecv, atName);
         if atProp >= 0 then atExists := True;
         atDflt := -1;
         if CurTok.Kind = tkComma then
@@ -3408,7 +3410,8 @@ begin
         ParseExpr;
         atDflt := CurASTNode;              { the value }
         Expect(tkRParen, ')');
-        atFld := PyAttrFieldIdx(atRecv, atName);
+        if IntToTypeKind(ASTTk[atRecv]) = tyVariant then atFld := -1
+        else atFld := PyAttrFieldIdx(atRecv, atName);
         if atFld >= 0 then
         begin
           { a DECLARED field: the ordinary field store, so setattr and

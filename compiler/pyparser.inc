@@ -67525,7 +67525,11 @@ begin
           Exit;
         end;
         atName := PyParseAttrName;
-        atFld := PyAttrFieldIdx(atRecv, atName);
+        { a VARIANT is not an instance, even where the class it holds just now is
+          known: the field read took the tag word of `a` for its field when `a`
+          is bound to another class later on }
+        if IntToTypeKind(ASTTk[atRecv]) = tyVariant then atFld := -1
+        else atFld := PyAttrFieldIdx(atRecv, atName);
         { a FIELD read off a fresh object releases the object
           (PyBindOwnedOperandInline). Only a field: a method or property
           result may still refer to its receiver. }
@@ -67543,7 +67547,8 @@ begin
           hasattr (which does see properties) has just said yes to
           (bug-nilpy-hasattr-does-not-see-a-property) }
         atProp := -1;
-        if atFld < 0 then atProp := PyMakePropRead(atRecv, atName);
+        if (atFld < 0) and (IntToTypeKind(ASTTk[atRecv]) <> tyVariant) then
+          atProp := PyMakePropRead(atRecv, atName);
         if atProp >= 0 then atExists := True;
         { a list/tuple/set receiver: the answer is corrected from the
           object's own kind at run time -- see PySeqHasAttrFixable. Bound once
@@ -67825,7 +67830,11 @@ begin
         ParseExpr;
         atDflt := CurASTNode;              { the value }
         Expect(tkRParen, ')');
-        atFld := PyAttrFieldIdx(atRecv, atName);
+        { a VARIANT is not an instance, even where the class it holds just now is
+          known: the field read took the tag word of `a` for its field when `a`
+          is bound to another class later on }
+        if IntToTypeKind(ASTTk[atRecv]) = tyVariant then atFld := -1
+        else atFld := PyAttrFieldIdx(atRecv, atName);
         if atFld >= 0 then
         begin
           { a DECLARED field: the ordinary field store, so setattr and
