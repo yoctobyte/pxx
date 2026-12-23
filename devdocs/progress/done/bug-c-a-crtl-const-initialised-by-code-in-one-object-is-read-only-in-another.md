@@ -3,7 +3,7 @@ slug: bug-c-a-crtl-const-initialised-by-code-in-one-object-is-read-only-in-anoth
 track: C
 prio: 45
 type: bug
-status: backlog
+status: done
 owner: unassigned
 created: 2026-12-23
 found-by: pxx2 (systemd 259 tests on pxx objects, umbrella slice 2)
@@ -53,3 +53,17 @@ So the weak .data copy came from crtl's src/netinet/in.c auto-pulled into
 the object while the kernel's struct in6_addr was the one in scope. Next
 step: a two-file repro of that (kernel-shaped in6_addr union before
 crtl's <netinet/in.h>, a reference to in6addr_any), not chased now.
+
+## 2026-12-23 (claude-dupwt): reproduced and fixed for the values that needed code
+
+Repro: a weak const with a `long double` member in a pxx object, and a strong
+read-only definition of it in a gcc one. The start-up store went through the
+symbol, into the winner, and crashed before main (row
+c_weak_const_overridden). in6addr_any itself is baked in every header order
+tried; the state of the original TU could not be brought back.
+
+Half 1: CTryBakeGlobalInit now bakes long double (x86-64, i386), __int128 from
+a 64-bit value, and folded float expressions (`1.0 / 7` in a struct), so a weak
+const with a constant value needs no code. Half 2 (a store that is still
+needed goes to the unit's own copy) is not done: what is left is a complex
+scalar, and an __int128 computed in 128 bits.

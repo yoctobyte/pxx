@@ -430,6 +430,7 @@ function CTryParseStaticAssert: Boolean; forward;
 function CEvalConstFloatExpr: Double; forward;
 procedure CConstCast(out known, uns, wide: Boolean; out bits: Integer); forward;
 function CEvalConstFloatPrimary: Double; forward;
+function CEvalConstPrimary: Int64; forward;
 function CConstFloatGroupAt(k: Integer): Boolean; forward;
 function CConstInitHasFloat(k: Integer): Boolean; forward;
 function CBraceTopLevelInitCountAt(openIdx: Integer): Integer; forward;
@@ -1920,6 +1921,19 @@ begin
   CComplexSplit(e, tk, seq, re, im);
   if im >= 0 then Result := CComplexValue(rec, seq, CVarRef(re, tk), CVarRef(im, tk))
   else Result := CComplexValue(rec, seq, CVarRef(re, tk), -1);
+end;
+
+{ -z: both parts negated }
+function CComplexNeg(e: Integer): Integer;
+var rec, seq, re, im, nr, ni: Integer; tk: TTypeKind;
+begin
+  rec := ResolveNodeRec(e);
+  tk := CComplexElemTk(rec);
+  seq := -1;
+  CComplexSplit(e, tk, seq, re, im);
+  nr := AllocNode(AN_NEG); ASTLeft[nr] := CVarRef(re, tk); ASTTk[nr] := Ord(tk);
+  ni := AllocNode(AN_NEG); ASTLeft[ni] := CVarRef(im, tk); ASTTk[ni] := Ord(tk);
+  Result := CComplexValue(rec, seq, nr, ni);
 end;
 
 { c ? x : y of type tk }
@@ -7732,7 +7746,7 @@ var node, operand, castElemTk, castElemRec, castDepth, castBaseTk, castBaseRec,
     argSeq, castProcSig, castPtrElemProcSig, castFpArrLen, clRecId, arrCastLen,
     frTmp, frIdn, frAsn, frSeq, clNDims, clD, clP, labOff, labLen, fnDerefCallee: Integer;
     clDesig, castBaseConst, clConst: Boolean;
-    castPaLen, castPaNDims, ai: Integer;
+    castPaLen, castPaNDims, ai, recPart: Integer;
     castPaDims: array[0..MAX_ARR_DIMS - 1] of Integer;
     clDims: array[0..MAX_ARR_DIMS - 1] of Integer;
     clScalar: Boolean;
@@ -7751,6 +7765,32 @@ begin
             suggestTy + '''?')
     else
       Error('unknown type name ''' + undeclTy + ''' in cast');
+  end;
+  { gcc's __real__ x and __imag__ x: a part of a complex object, an lvalue
+    when x is one; of a real x, x and 0 }
+  if (CurTok.Kind = tkIdent) and ((CurTok.SVal = '__real__') or (CurTok.SVal = '__imag__') or
+     (CurTok.SVal = '__real') or (CurTok.SVal = '__imag')) then
+  begin
+    recPart := Ord(CurTok.SVal[3] = 'i');
+    Next;
+    node := ParseCUnary();   { the parentheses make it a call }
+    if CIsComplexNode(node) then
+    begin
+      Result := AllocNode(AN_FIELD);
+      ASTLeft[Result] := node;
+      recPart := UClsFBase[ResolveNodeRec(node) - REC_UCLASS_BASE] + recPart;
+      ASTSOffset[Result] := UFldNOff[recPart]; ASTSLen[Result] := UFldNLen[recPart];
+      ASTTk[Result] := UFldTk[recPart];
+    end
+    else if recPart = 0 then Result := node
+    else
+    begin
+      Result := AllocNode(AN_COMMA);
+      ASTLeft[Result] := node;
+      ASTRight[Result] := CZeroOf(IntToTypeKind(ASTTk[node]));
+      ASTTk[Result] := ASTTk[node];
+    end;
+    Exit;
   end;
   { sizeof }
   if (CurTok.Kind = tkIdent) and (CurTok.SVal = 'sizeof') then
@@ -8349,6 +8389,7 @@ begin
       Next;
       operand := ParseCUnary();
       if CIsVecNode(operand) then begin Result := CVecUnary(cvNeg, operand); Exit; end;
+      if CIsComplexNode(operand) then begin Result := CComplexNeg(operand); Exit; end;
       CRefuseRecordOperand(operand, 'unary -');
       operand := CPromoteChar(operand);   { promoted before negation, like `~` below }
       node := AllocNode(AN_NEG);
@@ -13276,6 +13317,10 @@ begin
       begin
         idn := AllocNode(AN_IDENT); ASTIVal[idn] := idx; ASTTk[idn] := Ord(declTk);
         asn := AllocNode(AN_ASSIGN); ASTLeft[asn] := idn;
+        { `double _Complex q = 1;`: converted, as an assignment is. The store
+          copied a record from address 1 }
+        if (declTk = tyRecord) and (scalarRec >= REC_UCLASS_BASE) and CRecIsComplex(scalarRec) then
+          initExpr := CComplexConvert(scalarRec, initExpr);
         ASTRight[asn] := CPromoteCharTo(declTk, initExpr);
         ASTRight[asn] := CConvertAsIfAssigned(declTk, ASTRight[asn]);
         ASTTk[asn] := Ord(declTk);
@@ -17139,6 +17184,9 @@ begin
         else if (j > 1) and (Tokens[j - 1].Kind = tkLParen) and (Tokens[j - 2].Kind = tkIdent) and
            (GetTokenStrFromRaw(Tokens[j - 2].SOffset, Tokens[j - 2].SLen) = 'sizeof') then
         begin if depth = 1 then sawValue := True; end
+        else if (j > 1) and (Tokens[j - 1].Kind = tkLParen) and (Tokens[j - 2].Kind = tkIdent) and
+           (GetTokenStrFromRaw(Tokens[j - 2].SOffset, Tokens[j - 2].SLen) = '__builtin_strlen') then
+        begin if depth = 1 then sawValue := True; end
         else begin Result := -1; Exit; end;     { string init -> pointer path }
     else
       begin Result := -1; Exit; end;
@@ -17875,6 +17923,8 @@ begin
     { a _Bool leaf is 0/1 (6.3.1.2): `bool b[] = {2, 0x100}` stored the low
       byte, 2 and 0. bug-crtl-stdbool-defines-bool-as-int }
     e := CNormalizeToBool(IntToTypeKind(tkOrd), e);
+    { a complex element from another complex type (`3 - I` is a float one) }
+    if (tkOrd = Ord(tyRecord)) and CIsComplexNode(e) then e := CComplexConvert(ResolveNodeRec(target), e);
     asn := AllocNode(AN_ASSIGN);
     ASTLeft[asn] := target; ASTRight[asn] := e;
     ASTTk[asn] := tkOrd;
@@ -18525,11 +18575,13 @@ begin
     sTarget := AllocNode(AN_IDENT);
     ASTIVal[sTarget] := CScalInitSym[i];
     { a pointer, or (feature-c-int128-and-attribute-mode) an __int128 }
-    if TypeIsInt128(Syms[CScalInitSym[i]].TypeKind) then
+    if TypeIsInt128(Syms[CScalInitSym[i]].TypeKind) or (Syms[CScalInitSym[i]].TypeKind = tyRecord) then
       ASTTk[sTarget] := Ord(Syms[CScalInitSym[i]].TypeKind)
     else
       ASTTk[sTarget] := Ord(tyPointer);
     sExpr := ParseCExpr;
+    if Syms[CScalInitSym[i]].TypeKind = tyRecord then
+      sExpr := CComplexConvert(Syms[CScalInitSym[i]].RecName, sExpr);
     sAsn := AllocNode(AN_ASSIGN);
     ASTLeft[sAsn] := sTarget; ASTRight[sAsn] := sExpr;
     ASTTk[sAsn] := ASTTk[sTarget];
@@ -20193,6 +20245,10 @@ begin
         Not baked into .data (CTryBakeGlobalInit refuses a slot wider than 8).
         feature-c-int128-and-attribute-mode }
       if (not wasArr) and (idx >= 0) and TypeIsInt128(baseTk) then
+        CDeferScalarPtrInitSkip(idx, initStartTok)
+      { ...and a complex one: `double _Complex z = 1.0;` was skipped, and 0 }
+      else if (not wasArr) and (idx >= 0) and (baseTk = tyRecord) and (CurTok.Kind <> tkBegin) and
+              (recId >= REC_UCLASS_BASE) and CRecIsComplex(recId) then
         CDeferScalarPtrInitSkip(idx, initStartTok)
       else if (CurTok.Kind = tkBegin) and wasArr and (idx >= 0) and TypeIsInt128(baseTk) then
       begin
@@ -22802,6 +22858,52 @@ begin
   Result := (nm = 'wchar_t') or (nm = 'char16_t') or (nm = 'char32_t');
 end;
 
+{ `__builtin_inf ()`, huge_val, `__builtin_nan ("")` and their f and l forms
+  become the float literal they are, before parsing: the constant folders
+  met a name they did not know and answered 0, so `double t[] = LBRACE
+  INFINITY, -INFINITY RBRACE` was all zeros, silently. A NaN with another
+  payload stays a call (CMakeNanBuiltin).
+  bug-c-an-infinity-in-a-static-table-is-zero }
+function CRewriteInfNan(fromIdx, toIdx: Integer): Integer;
+var i, n: Integer; nm: AnsiString; bits: Int64;
+begin
+  Result := 0;
+  i := fromIdx;
+  while i + 2 <= toIdx do
+  begin
+    n := 0;
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen >= 13) and (Tokens[i].SLen <= 20) and
+       (TokChars[Tokens[i].SOffset] = '_') and (Tokens[i + 1].Kind = tkLParen) then
+    begin
+      nm := GetTokenStrFromRaw(Tokens[i].SOffset, Tokens[i].SLen);
+      if (Tokens[i + 2].Kind = tkRParen) and
+         ((nm = '__builtin_inf') or (nm = '__builtin_inff') or (nm = '__builtin_infl') or
+          (nm = '__builtin_huge_val') or (nm = '__builtin_huge_valf') or (nm = '__builtin_huge_vall')) then
+      begin n := 2; bits := Int64($7FF0000000000000); end
+      else if (i + 3 <= toIdx) and (Tokens[i + 2].Kind = tkString) and (Tokens[i + 2].SLen = 0) and
+              (Tokens[i + 3].Kind = tkRParen) and
+              ((nm = '__builtin_nan') or (nm = '__builtin_nanf') or (nm = '__builtin_nanl')) then
+      begin n := 3; bits := Int64($7FF8000000000000); end;
+    end;
+    if n > 0 then
+    begin
+      Tokens[i].Kind := tkFloat;
+      Tokens[i].IVal := bits;
+      Tokens[i].SLen := 0;
+      if nm[Length(nm)] = 'f' then
+      begin
+        if nm <> '__builtin_inf' then CAttrFlags[i] := CAttrFlags[i] or 64;
+      end
+      else if (nm = '__builtin_infl') or (nm = '__builtin_nanl') or (nm = '__builtin_huge_vall') then
+        CAttrFlags[i] := CAttrFlags[i] or 16;
+      RemoveTokens(i + 1, n);
+      Result := Result - n;
+      toIdx := toIdx - n;
+    end;
+    Inc(i);
+  end;
+end;
+
 function CRewriteBracedCharStrInit(fromIdx, toIdx: Integer): Integer;
 var i, j, k, e, nm, lb: Integer;
     sawChar, ok: Boolean;
@@ -24574,6 +24676,7 @@ begin
   if CStdC89 then knrDelta := CRewriteImplicitInt(firstIdx, userTokEnd);
   knrDelta := knrDelta + CRewriteKnRDefs(firstIdx, userTokEnd + knrDelta);
   knrDelta := knrDelta + CRewriteBracedCharStrInit(firstIdx, userTokEnd + knrDelta);
+  knrDelta := knrDelta + CRewriteInfNan(firstIdx, userTokEnd + knrDelta);
   knrDelta := knrDelta + CRewriteTypeofOfFunction(firstIdx, userTokEnd + knrDelta);
   if knrDelta <> 0 then
   begin
@@ -27884,6 +27987,12 @@ end;
   gcc folds to 139. pxx emitted float arithmetic for it (refused under
   --freestanding), and in a static initializer the integer folder read the
   float leaf as 0. }
+function CTokIs(k: Integer; const nm: AnsiString): Boolean;
+begin
+  Result := (Tokens[k].Kind = tkIdent) and (Tokens[k].SLen = Length(nm)) and
+            (GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen) = nm);
+end;
+
 function CConstFloatGroupAt(k: Integer): Boolean;
 var depth, k0: Integer; sawFloat, typeOnly: Boolean;
 begin
@@ -27924,6 +28033,56 @@ begin
   end;
 end;
 
+{ k is at `sizeof`: past its parenthesized operand (`sizeof (double)` is an
+  integer), else at the next token }
+function CSkipSizeofAt(k: Integer): Integer;
+var depth: Integer;
+begin
+  Result := k + 1;
+  if (Result >= TokCount) or (Tokens[Result].Kind <> tkLParen) then Exit;
+  depth := 0;
+  while Result < TokCount do
+  begin
+    if Tokens[Result].Kind = tkLParen then Inc(depth)
+    else if Tokens[Result].Kind = tkRParen then Dec(depth)
+    else if Tokens[Result].Kind = tkEOF then Exit;
+    Inc(Result);
+    if depth = 0 then Exit;
+  end;
+end;
+
+{ a gcc math builtin the float folder computes: 1 fabs, 2 copysign }
+function CFloatBuiltinAt(k: Integer): Integer;
+var nm: AnsiString;
+begin
+  Result := 0;
+  if (k < 0) or (k + 1 >= TokCount) or (Tokens[k].Kind <> tkIdent) or (Tokens[k + 1].Kind <> tkLParen) then Exit;
+  nm := GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen);
+  if (nm = '__builtin_fabs') or (nm = '__builtin_fabsf') or (nm = '__builtin_fabsl') then Result := 1
+  else if (nm = '__builtin_copysign') or (nm = '__builtin_copysignf') or (nm = '__builtin_copysignl') then Result := 2;
+end;
+
+{ has the parenthesized group opening at token k a float leaf? }
+function CGroupHasFloat(k: Integer): Boolean;
+var depth: Integer;
+begin
+  Result := False;
+  depth := 0;
+  while (k >= 0) and (k < TokCount) do
+  begin
+    case Tokens[k].Kind of
+      tkLParen: Inc(depth);
+      tkRParen: begin Dec(depth); if depth = 0 then Exit; end;
+      tkFloat, tkCFloat, tkCDouble: begin Result := True; Exit; end;
+      tkIdent:
+        if CTokIs(k, 'sizeof') then begin k := CSkipSizeofAt(k); Continue; end
+        else if CFloatBuiltinAt(k) > 0 then begin Result := True; Exit; end;
+      tkEOF: Exit;
+    end;
+    Inc(k);
+  end;
+end;
+
 { does the initializer from token k to its end (a comma, semicolon or closing brace at depth 0) have
   a float leaf (a float literal, or a cast to float/double)? Without one it
   is integer arithmetic converted at the end: `double d = 3 / 2;` is 1 }
@@ -27940,17 +28099,26 @@ begin
       tkEnd: begin if depth = 0 then Exit; Dec(depth); end;
       tkComma, tkSemicolon: if depth = 0 then Exit;
       tkFloat, tkCFloat, tkCDouble: begin Result := True; Exit; end;
+      tkIdent:
+        if CTokIs(k, 'sizeof') then begin k := CSkipSizeofAt(k); Continue; end
+        else if CFloatBuiltinAt(k) > 0 then begin Result := True; Exit; end;
       tkEOF: Exit;
     end;
     Inc(k);
   end;
 end;
 
+var
+  { the value the float folder just gave has an INTEGER type: `3 / 2 + 0.25`
+    divides integers first, and is 1.25 }
+  CFoldIsInt: Boolean = False;
+
 function CEvalConstFloatPrimary: Double;
-var idx: Integer; iv: Int64; dv: Double;
+var idx: Integer; iv, sgn: Int64; dv: Double; fnName: AnsiString;
     cKnown, cUns, cWide: Boolean; cBits: Integer;
 begin
   Result := 0.0;
+  CFoldIsInt := False;
   if CurTok.Kind = tkLParen then
   begin
     Next;
@@ -27976,12 +28144,14 @@ begin
         begin iv := iv and $FFFFFFFF; if (not cUns) and (iv >= $80000000) then iv := iv - $100000000; end;
         Result := iv;
       end;
+      CFoldIsInt := cKnown;
     end
-    else if not CConstFloatGroupAt(TokPos - 2) then
+    else if not CGroupHasFloat(TokPos - 2) then
     begin
       { no float leaf inside: an integer group such as `(1L << 8)`, which
         this chain has no shift for }
       Result := CEvalConstExpr;
+      CFoldIsInt := True;
       if CurTok.Kind = tkRParen then Next;
     end
     else
@@ -27993,34 +28163,84 @@ begin
   else if CurTok.Kind = tkMinus then begin Next; Result := -CEvalConstFloatPrimary(); end
   else if CurTok.Kind = tkPlus then begin Next; Result := CEvalConstFloatPrimary(); end
   else if CurTok.Kind = tkFloat then
-    begin iv := CurTok.IVal; Move(iv, dv, 8); Result := dv; Next; end
-  else if CurTok.Kind = tkInteger then begin Result := CurTok.IVal; Next; end
+    begin iv := CurTok.IVal; Move(iv, dv, 8); Result := dv; CFoldIsInt := False; Next; end
+  else if CurTok.Kind = tkInteger then begin Result := CurTok.IVal; CFoldIsInt := True; Next; end
+  else if CFloatBuiltinAt(TokPos - 1) > 0 then
+  begin
+    cBits := CFloatBuiltinAt(TokPos - 1);
+    Next; Next;   { name, '(' }
+    Result := CEvalConstFloatExpr;
+    Move(Result, iv, 8);
+    iv := iv and not (Int64(1) shl 63);
+    if cBits = 2 then
+    begin
+      Expect(tkComma, ',');
+      dv := CEvalConstFloatExpr;
+      Move(dv, sgn, 8);
+      iv := iv or (sgn and (Int64(1) shl 63));
+    end;
+    Move(iv, Result, 8);
+    CFoldIsInt := False;
+    Expect(tkRParen, ')');
+  end
+  else if (CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkLParen) then
+  begin
+    { sizeof, offsetof, an integer builtin. Any other call read as 0, and its
+      arguments as the elements that follow }
+    fnName := CurTok.SVal;
+    Result := CEvalConstPrimary;
+    CFoldIsInt := True;
+    if CurTok.Kind = tkLParen then
+      Error('C: initializer element is not a constant: a call to ' + fnName);
+  end
   else if CurTok.Kind = tkIdent then
   begin
     idx := FindSym(CurTok.SVal);
-    if (idx >= 0) and (Syms[idx].Kind = skConst) then Result := Syms[idx].ConstVal;
+    if (idx >= 0) and (Syms[idx].Kind = skConst) then begin Result := Syms[idx].ConstVal; CFoldIsInt := True; end;
     Next;
   end;
 end;
 
+{ a / b as IEEE has it: `1.0 / 0.0` is an infinity (it was folded to 0) }
+function CFoldFloatDiv(a, b: Double): Double;
+var va, vb, bits: Int64;
+begin
+  if b <> 0.0 then begin Result := a / b; Exit; end;
+  if a <> a then begin Result := a; Exit; end;
+  Move(a, va, 8); Move(b, vb, 8);
+  if a = 0.0 then bits := Int64($7FF8000000000000) or (Int64(1) shl 63)   { x86's default NaN, as gcc folds it }
+  else bits := Int64($7FF0000000000000) or ((va xor vb) and (Int64(1) shl 63));
+  Move(bits, Result, 8);
+end;
+
 function CEvalConstFloatMul: Double;
-var rhs: Double;
+var rhs: Double; li: Boolean;
 begin
   Result := CEvalConstFloatPrimary;
   while (CurTok.Kind = tkStar) or (CurTok.Kind = tkSlash) do
   begin
-    if CurTok.Kind = tkStar then begin Next; Result := Result * CEvalConstFloatPrimary; end
-    else begin Next; rhs := CEvalConstFloatPrimary; if rhs <> 0.0 then Result := Result / rhs else Result := 0.0; end;
+    li := CFoldIsInt;
+    if CurTok.Kind = tkStar then begin Next; rhs := CEvalConstFloatPrimary; Result := Result * rhs; end
+    else
+    begin
+      Next; rhs := CEvalConstFloatPrimary;
+      Result := CFoldFloatDiv(Result, rhs);
+      if li and CFoldIsInt and (rhs <> 0.0) then Result := Trunc(Result);
+    end;
+    CFoldIsInt := li and CFoldIsInt;
   end;
 end;
 
 function CEvalConstFloatAdd: Double;
+var rhs: Double; li: Boolean;
 begin
   Result := CEvalConstFloatMul;
   while (CurTok.Kind = tkPlus) or (CurTok.Kind = tkMinus) do
   begin
-    if CurTok.Kind = tkPlus then begin Next; Result := Result + CEvalConstFloatMul; end
-    else begin Next; Result := Result - CEvalConstFloatMul; end;
+    li := CFoldIsInt;
+    if CurTok.Kind = tkPlus then begin Next; rhs := CEvalConstFloatMul; Result := Result + rhs; end
+    else begin Next; rhs := CEvalConstFloatMul; Result := Result - rhs; end;
+    CFoldIsInt := li and CFoldIsInt;
   end;
 end;
 
@@ -28040,6 +28260,7 @@ begin
     else if op = Ord(tkGe) then begin if a >= b then a := 1.0 else a := 0.0; end
     else if op = Ord(tkEq) then begin if a = b then a := 1.0 else a := 0.0; end
     else begin if a <> b then a := 1.0 else a := 0.0; end;
+    CFoldIsInt := True;
   end;
   Result := a;
 end;
@@ -28580,6 +28801,40 @@ begin
         end;
     end;
     CConstUns := False; CConstWide := False;
+  end
+  else if (CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkLParen) and
+          ((CurTok.SVal = '__builtin_abs') or (CurTok.SVal = '__builtin_labs') or
+           (CurTok.SVal = '__builtin_llabs')) then
+  begin
+    Next; Next;
+    Result := CEvalConstExpr;
+    if Result < 0 then Result := -Result;
+    if CurTok.Kind = tkRParen then Next;
+    CConstUns := False;
+  end
+  else if (CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkLParen) and
+          ((CurTok.SVal = '__builtin_bswap16') or (CurTok.SVal = '__builtin_bswap32') or
+           (CurTok.SVal = '__builtin_bswap64')) then
+  begin
+    if CurTok.SVal = '__builtin_bswap16' then bitW := 2
+    else if CurTok.SVal = '__builtin_bswap32' then bitW := 4
+    else bitW := 8;
+    Next; Next;
+    bitV := QWord(CEvalConstExpr);
+    if CurTok.Kind = tkRParen then Next;
+    Result := 0;
+    for bitK := 1 to bitW do begin Result := (Result shl 8) or Int64(bitV and $FF); bitV := bitV shr 8; end;
+    CConstUns := bitW > 2; CConstWide := bitW = 8;
+  end
+  else if (CurTok.Kind = tkIdent) and (CurTok.SVal = '__builtin_strlen') and
+          (Tokens[TokPos].Kind = tkLParen) and (Tokens[TokPos + 1].Kind = tkString) then
+  begin
+    Next; Next;
+    CStrReadUnits;
+    Result := 0;
+    while (Result < CStrUnitN) and (CStrUnits[Result] <> 0) do Inc(Result);
+    if CurTok.Kind = tkRParen then Next;
+    CConstUns := True; CConstWide := True;
   end
   else if (CurTok.Kind = tkIdent) and (CurTok.SVal = '__builtin_constant_p') and
           (Tokens[TokPos].Kind = tkLParen) then

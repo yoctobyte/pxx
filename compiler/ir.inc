@@ -5788,6 +5788,50 @@ begin
   Result := True;
 end;
 
+{ An x87 long double or an __int128 constant into Data at pos. Left to the
+  init thunk, a weak const one was stored through its symbol, into whichever
+  object's copy the linker kept: a crash when that one was read-only.
+  bug-c-a-crtl-const-initialised-by-code-in-one-object-is-read-only-in-another }
+function CBakeWideValue(tk: TTypeKind; value, size, pos: Integer): Boolean;
+var d: Double; v, m, e, sg: Int64; pd: ^Int64; b: Integer; vtk: TTypeKind;
+begin
+  Result := False;
+  if value < 0 then Exit;
+  vtk := IntToTypeKind(ASTTk[value]);
+  if TypeIsInt128(tk) then
+  begin
+    { a value of a 64-bit signed type or narrower, sign-extended }
+    if not (vtk in [tyInteger, tyInt32, tyInt64]) or not CBakeIntValue(value, m) then Exit;
+    if m < 0 then e := -1 else e := 0;
+  end
+  else if (tk = tyExtended) and (TargetArch in [TARGET_X86_64, TARGET_I386]) then
+  begin
+    if not TypeIsFloat(vtk) and CBakeIntValue(value, v) and
+       ((v > (Int64(1) shl 53)) or (v < -(Int64(1) shl 53))) then Exit;   { more bits than d holds }
+    if not CBakeFloatValue(value, d) then Exit;
+    pd := @d;
+    v := pd^;
+    sg := (v shr 63) and 1;
+    e := (v shr 52) and $7FF;
+    m := (v and ((Int64(1) shl 52) - 1)) shl 11;
+    if e = $7FF then begin e := $7FFF; m := m or (Int64(1) shl 63); end
+    else if e <> 0 then begin e := e - 1023 + 16383; m := m or (Int64(1) shl 63); end
+    else if m <> 0 then
+    begin
+      e := 16383 - 1022;
+      while m > 0 do begin m := m shl 1; Dec(e); end;
+    end;
+    e := e or (sg shl 15);
+  end
+  else Exit;
+  CBakeDropRelocsIn(pos, size);
+  for b := 0 to size - 1 do
+    if b < 8 then Data[pos + b] := Byte((m shr (8 * b)) and $FF)
+    else if b < 16 then Data[pos + b] := Byte((e shr (8 * (b - 8))) and $FF)
+    else Data[pos + b] := 0;
+  Result := True;
+end;
+
 function CTryBakeGlobalInitBody(asn: Integer): Boolean;
 var target, value, sym, rec, fi, size, pos, b, bitW, bitSh, kind, rtarget: Integer;
     off, v, addend, mask, cur: Int64;
@@ -5863,6 +5907,12 @@ begin
                  'constant this compiler can place in .data (' + CBakeNodeDesc(value) + ')');
     Exit;
   end;
+  if (bitW = 0) and (size > 8) and (off >= 0) and (off + size <= SymAllocSize[sym]) and
+     CBakeWideValue(tk, value, size, SymOffDataPart(Syms[sym].Offset) + Integer(off)) then
+  begin
+    Result := True;
+    Exit;
+  end;
   if (tk = tyRecord) or (size <= 0) or (size > 8) or
      not (TypeIsOrdinal(tk) or TypeIsFloat(tk) or (tk = tyPointer)) or
      (off < 0) or (off + size > SymAllocSize[sym]) then
@@ -5894,9 +5944,18 @@ begin
     else if (value >= 0) and (ASTKind[value] = AN_NEG) and (ASTLeft[value] >= 0) and
             (ASTKind[ASTLeft[value]] = AN_FLOAT_LIT) then
       v := ASTIVal[ASTLeft[value]] xor (Int64(1) shl 63)
-    else if CBakeIntValue(value, v) then
+    else if CBakeIntValue(value, v) and not TypeIsFloat(IntToTypeKind(ASTTk[value])) then
     begin
       d := v;
+      pd := @d;
+      v := pd^;
+    end
+    { `1.0 / 7`; a chain of float operations rounds at each one, which this
+      folding in double does not }
+    else if not ((value >= 0) and (ASTKind[value] = AN_BINOP) and (IntToTypeKind(ASTTk[value]) = tySingle) and
+                 ((ASTKind[ASTLeft[value]] = AN_BINOP) or (ASTKind[ASTRight[value]] = AN_BINOP))) and
+            CBakeFloatValue(value, d) then
+    begin
       pd := @d;
       v := pd^;
     end

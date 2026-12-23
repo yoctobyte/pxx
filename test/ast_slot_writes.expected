@@ -970,6 +970,7 @@ AN_COMMA Right AllocNode(AN_INT_LIT)
 AN_COMMA Right CConvertAsIfAssigned(tk, CVecMember(CVarRef(sym, tyRecord), rec, 1))
 AN_COMMA Right CMakeBinop(Ord(tkNeq), fraArg, fraIdn)
 AN_COMMA Right CVecIntLit(0)
+AN_COMMA Right CZeroOf(IntToTypeKind(ASTTk[node]))
 AN_COMMA Right CurASTNode
 AN_COMMA Right GenMakeIdent(acTmp, tyAnsiString)
 AN_COMMA Right GenMakeIdent(newTmp, tyPointer)
@@ -1186,6 +1187,8 @@ AN_METHODREF Right UMthVirSlot[mmi]
 AN_METHODREF Right UMthVirSlot[rmmi]
 AN_MULHI Left CurASTNode
 AN_MULHI Right CurASTNode
+AN_NEG Left CVarRef(im, tk)
+AN_NEG Left CVarRef(re, tk)
 AN_NEG Left CurASTNode
 AN_NEG Left EParsePrimary()
 AN_NEG Left FParsePrimary()

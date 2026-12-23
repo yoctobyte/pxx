@@ -23674,6 +23674,17 @@ test-core: $(COMPILER)
 	$(COMPILER) --emit-obj test/c_wide_literals_lifetime.c $(TESTTMP)/c_wide_literals_lifetime_obj.o > /dev/null
 	gcc $(TESTTMP)/c_wide_literals_lifetime_obj.o -o $(TESTTMP)/c_wide_literals_lifetime_obj
 	tools/expect_same.sh c_wide_literals_lifetime_obj "$$($(TESTTMP)/c_wide_literals_lifetime_obj)" "$$(cat test/c_wide_literals_lifetime.expected)"
+	$(COMPILER) test/c_constant_infinity_and_complex_tables.c $(TESTTMP)/c_constant_infinity_and_complex_tables > /dev/null
+	tools/expect_same.sh c_constant_infinity_and_complex_tables "$$($(TESTTMP)/c_constant_infinity_and_complex_tables)" "$$(cat test/c_constant_infinity_and_complex_tables.expected)"
+	$(COMPILER) test/c_complex_initialisers.c $(TESTTMP)/c_complex_initialisers > /dev/null
+	tools/expect_same.sh c_complex_initialisers "$$($(TESTTMP)/c_complex_initialisers)" "$$(cat test/c_complex_initialisers.expected)"
+	$(COMPILER) test/c_constant_initialiser_folding.c $(TESTTMP)/c_constant_initialiser_folding > /dev/null
+	tools/expect_same.sh c_constant_initialiser_folding "$$($(TESTTMP)/c_constant_initialiser_folding)" "$$(cat test/c_constant_initialiser_folding.expected)"
+	$(COMPILER) test/c_weak_const_baked.c $(TESTTMP)/c_weak_const_baked > /dev/null
+	tools/expect_same.sh c_weak_const_baked "$$($(TESTTMP)/c_weak_const_baked)" "$$(cat test/c_weak_const_baked.expected)"
+	$(COMPILER) --emit-obj --function-sections test/c_weak_const_overridden.c $(TESTTMP)/c_weak_const_overridden.o > /dev/null
+	gcc -no-pie $(TESTTMP)/c_weak_const_overridden.o test/c_weak_const_overridden_b.c -o $(TESTTMP)/c_weak_const_overridden
+	tools/expect_same.sh c_weak_const_overridden "$$($(TESTTMP)/c_weak_const_overridden)" "$$(cat test/c_weak_const_overridden.expected)"
 	$(COMPILER) test/c_crtl_string_scans.c $(TESTTMP)/c_crtl_string_scans > /dev/null
 	tools/expect_same.sh c_crtl_string_scans "$$($(TESTTMP)/c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	$(COMPILER) test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random > /dev/null
