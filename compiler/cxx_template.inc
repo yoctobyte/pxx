@@ -5863,6 +5863,19 @@ begin
     Dec(CxtNIDepth);
     if (q >= 0) and (CtDInner[q] >= 0) then CtNQual[r] := CtDInner[q];
   end;
+  { ... and a scoped enum of it: `S::E::cls` in a member of C<T>, E an enum of
+    its nested struct S, was the pattern's E, and no argument for the
+    instance's (std::regex's _BracketState::_Type::_Class) }
+  if (CtNQual[r] >= 0) and (CtNQual[r] = CtNQual[n]) and (CtSKind[CtNQual[r]] = cskEnum) and
+     (CtSOwner[CtNQual[r]] >= 0) and (CxtNIDepth = 0) then begin
+    q := CxtNestedInstance(CtSOwner[CtNQual[r]]);
+    if (q >= 0) and (CtDInner[q] >= 0) then begin
+      CtNQual[r] := CtDInner[q];
+      { bound at parse time: the enumerator of that name }
+      if (CtNDecl[r] >= 0) and (CtNDecl[r] = CtNDecl[n]) and (CtDKind[CtNDecl[r]] = cdkEnumerator) then
+        CtNDecl[r] := CxtMemberDecl(q, CtDName[CtNDecl[n]]);
+    end;
+  end;
   { a dependent qualifier that substitution made a class or an enum
     (nt<T>::d with T = int): the name is looked up in it. A class
     template's specialization too, as its instance: S::f (1) with S =

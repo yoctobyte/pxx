@@ -1775,9 +1775,14 @@ end;
   bytes of its code units at the element's width, its terminator
   completed past the C literal's own NUL. Its units are kept as 4-byte
   groups (CpStrLit); written out as they were, u"ab" read as 'a', 0 and
-  L"abc" had no wide terminator: std::wstring (L"abc").size () was 10 }
+  L"abc" had no wide terminator: std::wstring (L"abc").size () was 10.
+  As a static array of its units, not a string of their bytes: that sat at
+  any address, and glibc's wcslen and wmemchr take an aligned one
+  (wcslen (L"[a-z]") was 4, and std::wregex refused the pattern) }
+var CxgWideLitN: Integer = 0;
+
 function CxgStrLitNode(n: Integer): AnsiString;
-var w, i, k: Integer; s, b: AnsiString; et: Integer;
+var w, i, k: Integer; s, b: AnsiString; et: Integer; v: Int64;
 begin
   s := CtNStr[n];
   if CtNIVal[n] <= 1 then begin Result := CxgStrLit(s); Exit; end;
@@ -1790,11 +1795,15 @@ begin
   b := '';
   i := 1;
   while i + 3 <= Length(s) do begin
-    for k := 0 to w - 1 do b := b + s[i + k];
+    v := 0;
+    for k := w - 1 downto 0 do v := v * 256 + Ord(s[i + k]);
+    b := b + CtIntS(v) + 'u, ';
     i := i + 4;
   end;
-  for k := 1 to w - 1 do b := b + #0;
-  Result := CxgStrLit(b);
+  Result := '__pxx_wlit' + CtIntS(CxgWideLitN);
+  Inc(CxgWideLitN);
+  if w = 2 then s := 'unsigned short ' else s := 'int ';
+  AppendString(CxgGlobals, 'static ' + s + Result + '[] = { ' + b + '0 };' + #10);
 end;
 
 
@@ -5881,6 +5890,21 @@ begin
       AppendString(CxgGlobals, 'extern ' + CxgDeclarator(t, nm) + ';' + #10);
       Exit;
     end;
+  end;
+  { a static data member of an `extern template class` instance is the one
+    its explicit instantiation defines, in another object or the library.
+    std::collate<char>::id was a copy of ours with a number of its own, and
+    use_facet read past the locale's table. An in-class constant (npos)
+    stays a copy, its value being known }
+  if (cls >= 0) and ((CtDFlags[cls] and cdfExternInst) <> 0) and ((CtDFlags[d] and (cdfExplicitInst or cdfConstexpr)) = 0) and
+     ((i < 0) or (CtNKind[i] = cnkConstruct)) then
+  begin
+    if (CtDTok[d] >= 0) and (CxTokFile[CtDTok[d]] <> 0) then
+      AppendString(CxgGlobals, '# 1 "stdc++.h"' + #10 + 'extern ' + CxgDeclarator(t, nm) + ';' + #10 +
+                    '# 1 "' + CxFiles[0] + '"' + #10)
+    else
+      AppendString(CxgGlobals, 'extern ' + CxgDeclarator(t, nm) + ';' + #10);
+    Exit;
   end;
   { a namespace-scope const or constexpr variable has internal linkage
     ([basic.link]/3): one defined in a header (`constexpr opt_code

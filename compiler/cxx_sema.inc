@@ -8754,6 +8754,31 @@ begin
     end;
 end;
 
+{ `extern template class X<A>;` of an instance made before that line:
+  `template <> int collate<char>::_M_compare (...) const throw ();` makes
+  collate<char>, 1500 lines ahead of libstdc++'s extern template, which the
+  parser keeps for instances still to come. Not one this unit defines }
+procedure CxsLateExternInstances;
+var i, k, c, t: Integer; here: Boolean;
+begin
+  for i := 0 to CpExternInstN - 1 do
+  begin
+    c := CxtFindInstance(CtTDecl[CpExternInst[i]], CtTList[CpExternInst[i]]);
+    if (c < 0) or ((CtDFlags[c] and cdfInstantiated) = 0) or ((CtDFlags[c] and cdfExternInst) <> 0) then Continue;
+    here := False;
+    for k := 0 to CpDefInstN - 1 do
+    begin
+      t := CpDefInst[k];
+      if CtTKind[t] = ctkSpecial then
+      begin
+        if CxtFindInstance(CtTDecl[t], CtTList[t]) = c then here := True;
+      end
+      else if (CtTKind[t] = ctkClass) and (CtTDecl[t] = c) then here := True;
+    end;
+    if not here then CtDFlags[c] := CtDFlags[c] or cdfExternInst;
+  end;
+end;
+
 procedure CxsAnalyze;
 var d, i: Integer;
 begin
@@ -8767,6 +8792,7 @@ begin
   CxtDecltypeOf := @CxsDecltypeIn;       { decltype(e) in an instantiated body }
   CxtAlignEval := @CxsAlignEvalIn;       { an instance member's alignas operand }
   CxtSpecArgResolve := @CxsResolveT;     { an explicit specialization's argument types }
+  CxsLateExternInstances;
   CxtRechainFuncSpecs;   { explicit function specializations on the template of their type }
   SetLength(CxsDone, CtNN_ + 1024);
   SetLength(CxsUsed, CtDN + 1024);
