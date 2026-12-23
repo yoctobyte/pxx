@@ -5345,13 +5345,11 @@ test-nilpy: $(COMPILER)
 	# would pass just as happily with the shared path broken.
 	./$(COMPILER) test/test_nilpy_a_method_call_takes_an_argument_after_a_star.npy $(TESTTMP)/test_nilpy_starmeth26
 	$(TESTTMP)/test_nilpy_starmeth26 | diff -u test/test_nilpy_a_method_call_takes_an_argument_after_a_star.expected -
-	# ...and `**mapping` after a star at a METHOD site stays refused BY NAME. It is
-	# not "the same shape": a `**` names slots by KEY and appends to nothing, so it
-	# has no list identity to exploit and still needs the run-time forwarder.
-	printf 'class K:\n    def m(self, a, b, c=30):\n        return a\nk = K()\nxs = [1, 2]\nprint(k.m(*xs, **{"c": 7}))\n' > $(TESTTMP)/nilpy_starmeth_kw.npy
-	@out=$$(./$(COMPILER) $(TESTTMP)/nilpy_starmeth_kw.npy $(TESTTMP)/nilpy_starmeth_kw26 2>&1); \
-	 printf '%s\n' "$$out" | grep -q 'an argument after \*unpacking is not supported yet' \
-	  || { echo "star at a method site: FAIL - a trailing **mapping should still be refused by name"; printf '%s\n' "$$out"; exit 1; }
+	# ...and `**mapping` after a star at a METHOD site, refused by name until the
+	# star list and the mapping were bound by one routine (PyStarFillFromMapping).
+	printf 'class K:\n    def m(self, a, b, c=30):\n        return a, b, c\nk = K()\nxs = [1, 2]\nprint(k.m(*xs, **{"c": 7}))\n' > $(TESTTMP)/nilpy_starmeth_kw.npy
+	./$(COMPILER) $(TESTTMP)/nilpy_starmeth_kw.npy $(TESTTMP)/nilpy_starmeth_kw26
+	test "$$($(TESTTMP)/nilpy_starmeth_kw26)" = "(1, 2, 7)"
 	./$(COMPILER) test/test_nilpy_a_method_passes_a_list_to_a_method.npy $(TESTTMP)/test_nilpy_mlist26
 	$(TESTTMP)/test_nilpy_mlist26 | diff -u test/test_nilpy_a_method_passes_a_list_to_a_method.expected -
 	./$(COMPILER) -Futest test/test_nilpy_bound_method_field_from_expression.npy $(TESTTMP)/test_nilpy_bmfield26
