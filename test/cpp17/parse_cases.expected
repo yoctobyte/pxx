@@ -9,7 +9,7 @@ tparam C
 namespace c02
 tparam c02::T
 tparam c02::U
-var c02::pc : bool inline constexpr
+var c02::pc : bool const inline constexpr
   = true
 template c02::pc of var with 2 params
 tparam c02::T
@@ -70,7 +70,7 @@ tvparam c08::B : unsigned int
 tvparam c08::D : char
 class c08::Dg
 template c08::Dg of class with 2 params
-var c08::Dg::valid : bool static inline constexpr public
+var c08::Dg::valid : bool const static inline constexpr public
   = true
 tvparam c08::B : unsigned int
 tvparam c08::D : char
@@ -213,7 +213,6 @@ func c20::std::basic_ios::clear : func(c20::std::_Ios_Iostate) -> void public
 tparam _CharT
 tparam _Traits
 namespace c21
-func c21::ms : func(ptr(void), int, unsigned long) -> ptr(void)
 func c21::ms : func(ptr(void), int, unsigned long) -> ptr(void)
 namespace c22
 tparam c22::K
