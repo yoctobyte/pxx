@@ -1,0 +1,29 @@
+class K:
+    def __init__(self, a, *rest, **opts):
+        self.t = [a, rest, sorted(opts.items())]
+class O:
+    def __init__(self, a, b=2, **opts):
+        self.t = [a, b, sorted(opts.items())]
+class A:
+    def __init__(self, *a, **k):
+        self.t = [a, sorted(k.items())]
+class S:
+    def __init__(self, a, b=5, *r):
+        self.t = [a, b, r]
+def mk(cls, *args, **kw):
+    return cls(*args, **kw)
+for c in [K, O, A, S]:
+    print(c(1).t, mk(c, 1).t)
+    if c is not S:
+        print(c(1, x=3).t, mk(c, 1, y="q", z=2).t)
+    if c is not O:
+        print(c(1, 2, 3).t, mk(c, 1, 2, 3, 4).t)
+    if c is not A:
+        print(c(a=9).t)
+print(O(1, x=1).t, mk(O, 1, b=7, w=[1]).t, mk(S, b=3, a=1).t)
+for bad in [lambda: mk(S, 1, q=2), lambda: mk(O, 1, a=2), lambda: mk(O), lambda: mk(O, 1, 2, 3)]:
+    try:
+        bad()
+        print("no error")
+    except TypeError:
+        print("TypeError")

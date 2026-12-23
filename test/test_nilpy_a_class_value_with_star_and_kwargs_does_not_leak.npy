@@ -1,0 +1,17 @@
+import sys
+class K:
+    def __init__(self, a, *rest, **opts):
+        self.a = a
+        self.rest = rest
+        self.opts = opts
+class O:
+    def __init__(self, a, b="d", **opts):
+        self.n = len(opts)
+def mk(cls, *args, **kw):
+    return cls(*args, **kw)
+ks = {"k": K, "o": O}
+n = 0
+for i in range(int(sys.argv[1])):
+    k = mk(ks["k"], i, "a" + str(i), [i], z="q" + str(i))
+    n += len(k.rest) + len(k.opts) + ks["o"](1, w=[i]).n + ks["o"](i).n + len(ks["k"](i).rest)
+print(n)

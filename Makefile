@@ -2539,6 +2539,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_cvstar26 | diff -u test/test_nilpy_a_star_constructor_through_a_class_value_owns_its_arguments.expected -
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_constructing_through_a_class_value_does_not_leak.npy $(TESTTMP)/test_nilpy_cvleak26
 	tools/assert_no_leak.sh nilpy_class_value_construct 300 $(TESTTMP)/test_nilpy_cvleak26 3000
+	./$(COMPILER) -dPXX_HEAP_DEBUG test/test_nilpy_a_star_or_kwargs_parameter_stored_in_a_field.npy $(TESTTMP)/test_nilpy_starfld26
+	$(TESTTMP)/test_nilpy_starfld26 | diff -u test/test_nilpy_a_star_or_kwargs_parameter_stored_in_a_field.expected -
+	./$(COMPILER) -dPXX_HEAP_DEBUG test/test_nilpy_a_class_value_constructs_with_star_and_kwargs.npy $(TESTTMP)/test_nilpy_cvstarkw26
+	$(TESTTMP)/test_nilpy_cvstarkw26 | diff -u test/test_nilpy_a_class_value_constructs_with_star_and_kwargs.expected -
+	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_a_class_value_with_star_and_kwargs_does_not_leak.npy $(TESTTMP)/test_nilpy_cvskleak26
+	tools/assert_no_leak.sh nilpy_class_value_starkw 300 $(TESTTMP)/test_nilpy_cvskleak26 2000
 	./$(COMPILER) test/test_nilpy_an_annotation_or_a_subscript_binds_no_class_name.npy $(TESTTMP)/test_nilpy_annbind26
 	$(TESTTMP)/test_nilpy_annbind26 | diff -u test/test_nilpy_an_annotation_or_a_subscript_binds_no_class_name.expected -
 	./$(COMPILER) test/test_nilpy_a_frozen_dataclass_raises_and_hashes_by_its_fields.npy $(TESTTMP)/test_nilpy_dcfrozenrt26

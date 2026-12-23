@@ -47902,6 +47902,27 @@ begin
   end;
 end;
 
+function PyHeaderCollects(methodStart, stopIdx: Integer; const name: AnsiString): Boolean;
+{ Is `name` the method's `*name` or `**name`? }
+var i, depth: Integer;
+begin
+  Result := False;
+  depth := 0;
+  for i := methodStart to stopIdx - 1 do
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
+    else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then
+    begin
+      Dec(depth);
+      if depth <= 0 then Exit;
+    end
+    else if (depth = 1) and (Tokens[i].Kind = tkIdent) and (GetTokenStr(i) = name) and
+            (Tokens[i - 1].Kind in [tkStar, tkPow]) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
 function PyRhsOnlyNamesThisMethodBinds(methodStart, rhsAt,
                                        limit: Integer): Boolean;
 { Is this right-hand side built ONLY out of values this method binds -- its
@@ -47953,6 +47974,7 @@ begin
     begin
       if (k + 1 < limit) and (Tokens[k + 1].Kind = tkLParen) then Exit;
       if PyHeaderHasParam(methodStart, rhsAt, GetTokenStr(k)) or
+         PyHeaderCollects(methodStart, rhsAt, GetTokenStr(k)) or
          PyMethodBindsLocal(methodStart, rhsAt, GetTokenStr(k)) or
          (PyModuleBindingsOf(GetTokenStr(k), mb) > 0) then Inc(n)
       else Exit;

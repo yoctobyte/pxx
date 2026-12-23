@@ -1,0 +1,60 @@
+class K:
+    def __init__(self, a, *rest, **opts):
+        self.a = a
+        self.rest = rest
+        self.opts = opts
+        self.b = (a, rest)
+    def add(self, *more):
+        self.more = more
+        return len(self.more) + len(self.rest)
+k = K(1, 2, 3, x=5)
+print(k.a, k.rest, k.opts, k.b, k.add(7, 8), k.more)
+print(k.opts["x"], k.rest[0] + 1, [v * 2 for v in k.rest])
+class P:
+    def __init__(self, func, *args, **kw):
+        self.func = func
+        self.args = args
+        self.kw = kw
+    def __call__(self, *more):
+        return self.func(*self.args, *more, **self.kw)
+def f(a, b, c, d=0):
+    return a * 1000 + b * 100 + c * 10 + d
+print(P(f, 1, 2)(3), P(f, 1, d=9)(2, 3), P(f)(1, 2, 3))
+class R:
+    def __init__(self, *rest):
+        self.r = rest
+        self.r = [1]
+print(R(1).r)
+reg = [K, R]
+z = reg[0](1, 2, 3, x=5)
+print(z.rest, z.b)
+class T:
+    def __init__(self, *a):
+        self.t = (0, a)
+        self.u = a
+print([T][0](1, 2).t, [T][0]().u, [T][0]("q").u)
+class K2:
+    def __init__(self, a, *r):
+        self.a = a
+        self.r = r
+    def tail(self):
+        return self.r[1:]
+k = K2(1, 2, "x")
+print(k.r, len(k.r), k.r[0], k.tail())
+print(isinstance(k.r, tuple))
+def f2(*r):
+    t = (0, r)
+    return t
+print(f2(1, 2), f2())
+def g(*r):
+    return r
+print(g(1), g(), g(1, 2) == (1, 2))
+d = {}
+def h(*r):
+    d[r] = 1
+h(1, 2)
+print(d, (1, 2) in d)
+def m(*r):
+    x = r
+    return [x, r]
+print(m(3))
