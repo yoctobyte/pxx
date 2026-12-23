@@ -1,0 +1,32 @@
+# every store to a namedtuple field raises AttributeError
+from collections import namedtuple
+from typing import NamedTuple
+P = namedtuple("P", "x y")
+class Q(NamedTuple):
+    a: int
+    b: str = "z"
+class R(P):
+    def __init__(self, *a): self.extra = 5
+    def norm(self): return self.x + self.y
+def setx(o):
+    o.x = 9
+p = P(1, 2)
+def tryit(f):
+    try: f()
+    except AttributeError as e: print("AttributeError", type(e).__name__)
+def s1(): p.x = 5
+def s2(): setx(p)
+def s3(): setattr(p, "x", 3)
+def s4():
+    q = Q(1)
+    q.b = "k"
+def s5():
+    q = Q(1)
+    q.a += 1
+for f in (s1, s2, s3, s4, s5): tryit(f)
+print(p, p.x, p[0], p._replace(x=7), Q(4), Q(4)._asdict())
+r = R(3, 4); print(r.norm(), r.extra)
+r.more = 6; print(r.more)
+class O:
+    def __init__(self): self.x = 1
+o = O(); setx(o); print(o.x)

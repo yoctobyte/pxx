@@ -43,3 +43,9 @@ a quiet implementation choice.
 
 Per name as it lands: a `.npy` diffed against CPython, plus a row asserting a
 user `def delattr` still shadows the builtin.
+
+## 2026-12-23: delattr done
+
+With a written name it is `del o.name`; with a computed one `pydynattr_del_v`,
+which raises for a name the class declares. `globals()`/`locals()` remain and
+need the owner (see above).

@@ -1,0 +1,18 @@
+# delattr, by a written and by a computed name
+class A:
+    def __init__(self): self.x = 1
+a = A()
+a.y = 2
+print(hasattr(a, "y"))
+delattr(a, "y")
+print(hasattr(a, "y"))
+delattr(a, "x")
+a.k = 1
+n = "k"
+delattr(a, n)
+print(hasattr(a, "k"))
+print(hasattr(a, "x"))
+try: print(a.x)
+except AttributeError as e: print(e)
+try: delattr(a, "zz")
+except AttributeError as e: print(e)

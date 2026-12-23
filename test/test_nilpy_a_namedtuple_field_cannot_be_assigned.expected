@@ -1,0 +1,9 @@
+AttributeError AttributeError
+AttributeError AttributeError
+AttributeError AttributeError
+AttributeError AttributeError
+AttributeError AttributeError
+P(x=1, y=2) 1 1 P(x=7, y=2) Q(a=4, b='z') {'a': 4, 'b': 'z'}
+7 5
+6
+9

@@ -3453,7 +3453,9 @@ function PyUserObjGetattrTry(o: TObject; const name: AnsiString;
                              var res: Variant): Boolean;
 function pybuiltinmeth_is(p: Pointer): Boolean;   { a TPyBuiltinMethod, safely on a pointer that may be a code address }
 function pydynattr_has_any_v(const v: Variant; const name: AnsiString): Boolean;   { hasattr for a COMPUTED name: the dynamic store PLUS declared fields and methods, matching what pydynattr_get_v resolves }
+procedure pynt_store(const name: AnsiString);
 procedure pyfrozen_store(const name: AnsiString);
+procedure pydynattr_del_v(const v: Variant; const name: AnsiString);
 procedure pyfrozen_set_v(const v: Variant; const name: AnsiString; const val: Variant);
 procedure pyuser_setattr(obj: Pointer; const name: AnsiString; const val: Variant);
 procedure pyuser_setattr_v(const v: Variant; const name: AnsiString; const val: Variant);
@@ -6021,6 +6023,11 @@ end;
 function PyVarHashKey(p: PPyVarRec): NativeUInt; forward;
 function PyUserSet2Call(selfObj: TObject; const dunder: AnsiString; const k: Variant;
                         const val: Variant): Boolean; forward;
+procedure pynt_store(const name: AnsiString);
+begin
+  raise AttributeError.Create('can''t set attribute');
+end;
+
 procedure pyfrozen_store(const name: AnsiString);
 begin
   raise FrozenInstanceError.Create('cannot assign to field ''' + name + '''');
@@ -6034,7 +6041,10 @@ begin
   if (pyvartag(v) = 7) and (pyvarobj(v) <> nil) then
   begin
     cls := GetInstanceRTTI(pyvarobj(v));
-    if (cls <> nil) and (PyFindDunder(cls, '__pxxfrozen__') <> nil) then pyfrozen_store(name);
+    if (cls <> nil) and (PyFindDunder(cls, '__pxxfrozen__') <> nil) then
+      { a class over a namedtuple may set what is no field }
+      if not (TObject(pyvarobj(v)) is TPyList) then pyfrozen_store(name)
+      else if pyvar_contains(pydynattr_get(pyvarobj(v), '_fields'), name) then pynt_store(name);
   end;
   pydynattr_set_v(v, name, val);
 end;
@@ -6109,6 +6119,27 @@ begin
     raise TypeError.Create('Nil Python: an object''s __dict__ cannot be replaced; use o.__dict__.update(d)');
   PyDynAttrNameSeen[PyDynAttrNameSlot(name)] := 1;   { BEFORE the store: see PyDynAttrNameSeen }
   PyDynAttrStore.store(PyDynAttrKey(obj, name), val);
+end;
+
+{ delattr with a computed name. }
+procedure pydynattr_del_v(const v: Variant; const name: AnsiString);
+var o: Pointer; cls: PClassRTTI;
+begin
+  o := nil;
+  if pyvartag(v) = 7 then o := pyvarobj(v);
+  if (o <> nil) and pydynattr_has(o, name) then
+  begin
+    PyDynAttrStore.remove(PyDynAttrKey(o, name));
+    Exit;
+  end;
+  if o <> nil then
+  begin
+    cls := GetInstanceRTTI(o);
+    if (cls <> nil) and (PyFindFieldCI(cls, name) <> nil) then
+      raise TypeError.Create('Nil Python: delattr of ''' + name +
+        ''' by a computed name is not supported, the class declares it; write `del o.' + name + '`');
+  end;
+  raise AttributeError.Create('''' + pytype_name_v(v) + ''' object has no attribute ''' + name + '''');
 end;
 
 { `o.__dict__` and vars(o): what the classes declare, the base's first, then

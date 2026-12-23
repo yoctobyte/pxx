@@ -1,0 +1,18 @@
+# C = Enum("C", "RED GREEN") and A, B = 1, 2 in an enumeration
+from enum import Enum, IntEnum, Flag
+C = Enum("C", "RED GREEN")
+print(C.RED, C.GREEN.value, list(C), C["RED"], C(2), C.RED.name)
+D = IntEnum("D", ["A", "B"])
+print(D.B + 1, D.A)
+E = Enum("E", {"X": 10, "Y": "y"})
+print(E.X.value, E.Y, E("y"))
+F = Enum("F", [("P", 1), ("Q", 5)])
+print(F.Q.value, len(F))
+G = Enum("G", "a, b, c", start=3)
+print(G.a.value, G.c.value)
+class H(Enum):
+    A, B = 1, 2
+    X = 7
+    P, Q, R = "p", (1, 2), 3
+    def f(self): return self.name
+print(H.B, H.A.value, len(H), H.Q.value, H.R.f())

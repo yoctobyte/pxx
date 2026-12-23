@@ -6331,6 +6331,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_runi26 | diff -u test/test_nilpy_repr_unicode_printable.expected -
 	./$(COMPILER) test/test_nilpy_math_special_functions.npy $(TESTTMP)/test_nilpy_mspec26
 	$(TESTTMP)/test_nilpy_mspec26 | diff -u test/test_nilpy_math_special_functions.expected -
+	./$(COMPILER) test/test_nilpy_enum_functional_form.npy $(TESTTMP)/test_nilpy_enumfn26
+	$(TESTTMP)/test_nilpy_enumfn26 | diff -u test/test_nilpy_enum_functional_form.expected -
+	./$(COMPILER) test/test_nilpy_delattr.npy $(TESTTMP)/test_nilpy_delattr26
+	$(TESTTMP)/test_nilpy_delattr26 | diff -u test/test_nilpy_delattr.expected -
+	./$(COMPILER) test/test_nilpy_a_namedtuple_field_cannot_be_assigned.npy $(TESTTMP)/test_nilpy_ntfrozen26
+	$(TESTTMP)/test_nilpy_ntfrozen26 | diff -u test/test_nilpy_a_namedtuple_field_cannot_be_assigned.expected -
+	./$(COMPILER) test/test_nilpy_a_namedtuple_subclass_with_its_own_init.npy $(TESTTMP)/test_nilpy_ntinit26
+	$(TESTTMP)/test_nilpy_ntinit26 | diff -u test/test_nilpy_a_namedtuple_subclass_with_its_own_init.expected -
 	./$(COMPILER) test/test_nilpy_generators_as_nested_defs.npy $(TESTTMP)/test_nilpy_gennest26
 	$(TESTTMP)/test_nilpy_gennest26 | diff -u test/test_nilpy_generators_as_nested_defs.expected -
 	./$(COMPILER) test/test_nilpy_a_list_plus_equals_any_iterable.npy $(TESTTMP)/test_nilpy_plusany26

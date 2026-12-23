@@ -11281,7 +11281,7 @@ function IRPyFrozenStore(node: Integer): Integer;
   so the plain, augmented, unpacking and variant-receiver spellings (whose arms
   cast to each candidate class) are one case. The generated constructor stores
   its fields, and `object.__setattr__` is the way __post_init__ does. }
-var ci, a, lhs, mi: Integer;
+var ci, a, lhs, mi: Integer; nt: Boolean;
 begin
   Result := -1;
   if ASTSLen[node] = PY_ASSIGN_UNGUARDED then Exit;
@@ -11289,8 +11289,14 @@ begin
   ci := ResolveNodeRec(ASTLeft[lhs]) - REC_UCLASS_BASE;
   if (ci < 0) or (ci >= UClsCount) then Exit;
   a := ci;
-  while (a >= 0) and ((PyDcOpt[a] and PYDC_FROZEN) = 0) do a := UClsParent[a];
+  while (a >= 0) and ((PyDcOpt[a] and PYDC_FROZEN) = 0) and 
+        not ((FindUMeth(a, '__pxxfrozen__') >= 0) and
+             ((UClsParent[a] < 0) or (FindUMeth(UClsParent[a], '__pxxfrozen__') <> FindUMeth(a, '__pxxfrozen__')))) do
+    a := UClsParent[a];
   if a < 0 then Exit;
+  nt := (PyDcOpt[a] and PYDC_FROZEN) = 0;       { a namedtuple }
+  { its class attributes (_fields) are no fields, and no field starts with _ }
+  if nt and (Copy(TokSliceStr(ASTSOffset[lhs], ASTSLen[lhs]), 1, 1) = '_') then Exit;
   { a plain subclass may set what the dataclass does not declare }
   if (a <> ci) and (FindUField(a, TokSliceStr(ASTSOffset[lhs], ASTSLen[lhs])) < 0) then Exit;
   mi := FindUMeth(a, 'create');
@@ -11305,7 +11311,8 @@ begin
   ASTLeft[a] := mi;
   ASTRight[a] := -1;
   Result := AllocNode(AN_CALL);
-  ASTIVal[Result] := FindProc('pyfrozen_store');
+  if nt then ASTIVal[Result] := FindProc('pynt_store')
+  else ASTIVal[Result] := FindProc('pyfrozen_store');
   if ASTIVal[Result] < 0 then Error('Nil Python: pylib (pyfrozen_store) not loaded');
   ASTTk[Result] := Ord(tyUnknown);
   ASTLeft[Result] := a;

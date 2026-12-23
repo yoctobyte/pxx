@@ -5948,6 +5948,8 @@ var
   PyModuleDocSLen    : Integer;
   PyRawSetattr: Boolean;  { the setattr being parsed is object.__setattr__ }
   PySetattrNames: AnsiString;  { `:A:B:`, the classes with a __setattr__, own or inherited (PySubSetattr) }
+  PyNtNames: AnsiString;  { ':P:Q:', the namedtuples the token pass wrote }
+  PyNtFrozen: Boolean;    { some namedtuple exists: its fields are frozen as well }
   PyAnyFrozen: Boolean;   { some @dataclass(frozen=True) exists }
   PyDcOpt: array[0..MAX_UCLASS-1] of Integer;   { PYDC_* bits per class }
   PyProgramMode : Boolean; { compiling a Nil-Python .npy program. Python's `//`

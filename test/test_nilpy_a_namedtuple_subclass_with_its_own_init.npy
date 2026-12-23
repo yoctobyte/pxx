@@ -1,0 +1,17 @@
+# the fields are there though __init__ does not call super().__init__
+from collections import namedtuple
+P = namedtuple("P", "x y")
+class R(P):
+    def __init__(self, *a): self.extra = 5
+class T(tuple):
+    def __init__(self, xs): self.n = 1
+class L(list):
+    def __init__(self, xs): self.n = 1
+class R2(P):
+    def __init__(self, x, y): self.s = x + y
+r = R(3, 4); print(r.x, r[1], len(r))
+print(T([1, 2]))
+q = R2(1, 2); print(q, q.s, q.y)
+class R3(P):
+    def __init__(self, x, y=9, **k): self.k = 1
+print(R3(1, y=4), R3(x=5, y=6).y)

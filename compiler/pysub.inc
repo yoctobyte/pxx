@@ -99,6 +99,10 @@ end;
 function PySubTupleText(const cls, shown: AnsiString): AnsiString;
 var i: Integer; pars, vals, sets, names, reps, dict, news, f, q: AnsiString;
 begin
+  PyNtFrozen := True;
+  if PyNtNames = '' then PyNtNames := ':';
+  PyNtNames := PyNtNames + cls + ':';
+  PyAnyFrozen := True;
   pars := ''; vals := ''; sets := ''; names := ''; reps := ''; dict := ''; news := '';
   for i := 0 to PySubN - 1 do
   begin
@@ -121,7 +125,12 @@ begin
     '    def __init__(self' + pars + '):' + #10 +
     '        pysub_take(self, (' + vals + '))' + #10 + sets +
     '    def __repr__(self):' + #10 +
-    '        return "' + shown + '("' + reps + ' + ")"' + #10 +
+    '        n = type(self).__name__' + #10 +
+    '        if n == "' + cls + '":' + #10 +
+    '            n = "' + shown + '"' + #10 +
+    '        return n + "("' + reps + ' + ")"' + #10 +
+    '    def __pxxfrozen__(self):' + #10 +
+    '        pass' + #10 +
     '    def _asdict(self):' + #10 +
     '        return {' + dict + '}' + #10 +
     '    def _replace(self, **kw):' + #10 +
@@ -553,7 +562,7 @@ end;
 
 procedure PySubBuiltins(lo: Integer);
 var i, j, k, e, d, p, first, init, new, line: Integer; base: AnsiString; b: TPyTokBuf;
-    sole, builtin, took: Boolean;
+    sole, builtin, took, star: Boolean; text: AnsiString;
 
   procedure Defs;
   var k: Integer;
@@ -655,6 +664,52 @@ begin
       begin
         Defs;
         if (new >= 0) and (init < 0) then PySubNewToInit(new, base, False);
+      end
+      else if (j >= 0) and sole and (Pos(':' + base + ':', PyNtNames) > 0) then
+      begin
+        { a namedtuple's __new__ takes the arguments whatever this __init__ does }
+        Defs;
+        took := init < 0;
+        if not took then
+          for k := init to PyNcEnd(init) - 1 do
+            if PyNcIs(k, '__init__') and (Tokens[k - 1].Kind = tkDot) then took := True;
+        if not took then
+        begin
+          line := Tokens[i].Line;
+          text := 'super().__init__(';
+          p := PySubClose(init + 2);
+          star := False;
+          k := init + 4;
+          while k < p do
+          begin
+            Inc(k);                      { the comma }
+            if k >= p then Break;
+            if (Tokens[k].Kind = tkStar) and (Tokens[k + 1].Kind = tkStar) then
+            begin
+              { with the fields named in front it has to be empty }
+              if Pos('(, ', text) = 0 then text := text + ', **' + PyLexTokText(k + 2);
+            end
+            else if Tokens[k].Kind = tkStar then
+            begin
+              star := True;
+              if Tokens[k + 1].Kind = tkIdent then text := text + ', *' + PyLexTokText(k + 1);
+            end
+            else if star then text := text + ', ' + PyLexTokText(k) + '=' + PyLexTokText(k)
+            else text := text + ', ' + PyLexTokText(k);
+            d := 0;
+            while (k < p) and not ((d = 0) and (Tokens[k].Kind = tkComma)) do
+            begin
+              if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+              else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d);
+              Inc(k);
+            end;
+          end;
+          text := text + ')';
+          k := Pos('(, ', text);
+          if k > 0 then Delete(text, k + 1, 2);
+          PySubSnippet(text + #10, line, b);
+          PyTbInsert(PySubBody(init), b);
+        end;
       end;
     end;
     Dec(i);
@@ -1667,6 +1722,39 @@ begin
   end;
 end;
 
+{ `delattr(o, "n")` is `del o.n`; with a computed name it is pylib's. }
+procedure PySubDelattr(lo: Integer);
+var i, j, c, e: Integer; b: TPyTokBuf; nm: AnsiString; known: Boolean;
+begin
+  for i := TokCount - 6 downto lo + 1 do
+    if PyNcIs(i, 'delattr') and (Tokens[i + 1].Kind = tkLParen) and
+       not (Tokens[i - 1].Kind in [tkDot, tkFunction]) then
+    begin
+      if PyNcBinds(lo, TokCount - 1, -1, -1, 'delattr') then Exit;
+      c := PySubClose(i + 1);
+      e := PySubExprEnd(i + 2);
+      { an attribute no statement stores is not there to be deleted: pylib says so }
+      known := False;
+      if Tokens[e + 1].Kind = tkString then
+        for j := lo to TokCount - 3 do
+          if (Tokens[j].Kind = tkDot) and (Tokens[j + 2].Kind in [tkAssign, tkColon]) and
+             PyNcIs(j + 1, PyLexTokText(e + 1)) then known := True;
+      if known and PyNcLineStart(i, lo) and (Tokens[e].Kind = tkComma) and (Tokens[e + 1].Kind = tkString) and
+         (e + 2 = c) and (Tokens[c + 1].Kind = tkNewline) then
+      begin
+        nm := PyLexTokText(e + 1);
+        PyTbInit(b);
+        PyTbAdd(b, tkDot, '', Tokens[i].Line);
+        PyTbAdd(b, tkIdent, nm, Tokens[i].Line);
+        RemoveTokens(e, 3);
+        PyTbInsert(e, b);
+        RemoveTokens(i + 1, 1);
+        PyNcSetName(i, 'del');
+      end
+      else PyNcSetName(i, 'pydynattr_del_v');
+    end;
+end;
+
 procedure PySubExcChain(lo: Integer);
 var i: Integer;
 begin
@@ -1701,6 +1789,180 @@ begin
     Inc(i);
   end;
   Result := i;
+end;
+
+{ A number token of the text s. }
+procedure PySubNumTok(var b: TPyTokBuf; const s: AnsiString; line: Integer);
+var t: TPyTokBuf;
+begin
+  PySubSnippet(s + #10, line, t);
+  PyTbTok(b, t.T[0]);
+end;
+
+{ Is token i the string s? }
+function PyNcIs2(i: Integer; const s: AnsiString): Boolean;
+begin
+  Result := (Tokens[i].Kind = tkString) and (PyLexTokText(i) = s);
+end;
+
+{ `A, B = 1, 2` at j: `A = 1` and `B = 2`, when both sides are as long. }
+procedure PySubEnumRow(j: Integer);
+var n, i, v, e, k: Integer; b: TPyTokBuf;
+begin
+  n := 1;
+  i := j + 1;
+  while (Tokens[i].Kind = tkComma) and (Tokens[i + 1].Kind = tkIdent) do
+  begin
+    Inc(n);
+    i := i + 2;
+  end;
+  if Tokens[i].Kind <> tkAssign then Exit;
+  PyTbInit(b);
+  v := i + 1;
+  for k := 0 to n - 1 do
+  begin
+    e := PySubExprEnd(v);
+    if e <= v then Exit;
+    PyTbTok(b, Tokens[j + 2 * k]);
+    PyTbAdd(b, tkAssign, '', Tokens[j].Line);
+    for i := v to e - 1 do PyTbTok(b, Tokens[i]);
+    PyTbAdd(b, tkNewline, '', Tokens[j].Line);
+    if (k < n - 1) and (Tokens[e].Kind <> tkComma) then Exit;
+    if (k = n - 1) and (Tokens[e].Kind <> tkNewline) then Exit;
+    v := e + 1;
+  end;
+  RemoveTokens(j, v - j);
+  PyTbInsert(j, b);
+end;
+
+{ `C = Enum("C", "RED GREEN")` with the names written out -- a string, a list or
+  tuple of strings or of (name, value) pairs, a dict -- is `class C(Enum):`, and
+  `A, B = 1, 2` in an enumeration is one line for each. }
+procedure PySubEnums(lo: Integer);
+var i, j, k, p, c, line, cnt, start, vLo, e: Integer; b: TPyTokBuf; s, f: AnsiString; ok, seen, dict: Boolean;
+
+  procedure Member(const nm: AnsiString; a, z: Integer);
+  var q: Integer; num: AnsiString;
+  begin
+    PyTbAdd(b, tkIdent, nm, line);
+    PyTbAdd(b, tkAssign, '', line);
+    if a < 0 then
+    begin
+      Str(start + cnt, num);
+      PySubNumTok(b, num, line);
+    end
+    else
+      for q := a to z - 1 do PyTbTok(b, Tokens[q]);
+    PyTbAdd(b, tkNewline, '', line);
+    Inc(cnt);
+  end;
+
+begin
+  seen := False;
+  for i := lo + 1 to TokCount - 2 do
+    if PyNcIs(i, 'enum') and ((Tokens[i - 1].Kind = tkUses) or PyNcIs(i - 1, 'from')) then seen := True;
+  if not seen then Exit;
+  for i := TokCount - 5 downto lo do
+  begin
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and PyNcLineStart(i, lo) then
+    begin
+      p := i + 2;
+      if PyNcIs(p, 'enum') and (Tokens[p + 1].Kind = tkDot) then p := p + 2;
+      if not (PyNcIs(p, 'Enum') or PyNcIs(p, 'IntEnum') or PyNcIs(p, 'StrEnum')) or
+         (Tokens[p + 1].Kind <> tkLParen) or not PyNcIs2(p + 2, PyLexTokText(i)) or
+         (Tokens[p + 3].Kind <> tkComma) then Continue;
+      if PyNcIs(p, 'StrEnum') then Continue;       { its values are the names }
+      c := PySubClose(p + 1);
+      if Tokens[c + 1].Kind <> tkNewline then Continue;
+      line := Tokens[i].Line;
+      k := p + 4;
+      if PyNcIs(k, 'names') and (Tokens[k + 1].Kind = tkAssign) then k := k + 2;
+      start := 1;
+      e := PySubExprEnd(k);
+      ok := e = c;
+      if (not ok) and (Tokens[e].Kind = tkComma) and PyNcIs(e + 1, 'start') and
+         (Tokens[e + 3].Kind = tkInteger) and (e + 4 = c) then
+      begin
+        ok := True;
+        start := Tokens[e + 3].IVal;
+      end;
+      if not ok then Continue;
+      cnt := 0;
+      PyTbInit(b);
+      PyTbAdd(b, tkClass, 'class', line);
+      PyTbTok(b, Tokens[i]);
+      PyTbAdd(b, tkLParen, '', line);
+      for j := i + 2 to p do PyTbTok(b, Tokens[j]);
+      PyTbAdd(b, tkRParen, '', line);
+      PyTbAdd(b, tkColon, '', line);
+      PyTbAdd(b, tkNewline, '', line);
+      PyTbAdd(b, tkIndent, '', line);
+      if (Tokens[k].Kind = tkString) and (e = k + 1) then
+      begin
+        s := PyLexTokText(k) + ' ';
+        f := '';
+        for j := 1 to Length(s) do
+          if s[j] in [' ', ',', #9, #10] then
+          begin
+            if f <> '' then Member(f, -1, -1);
+            f := '';
+          end
+          else f := f + s[j];
+      end
+      else if (Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin]) and (PySubClose(k) = e - 1) then
+      begin
+        dict := Tokens[k].Kind = tkBegin;
+        j := k + 1;
+        while ok and (j < e - 1) do
+        begin
+          if dict then
+          begin
+            ok := (Tokens[j].Kind = tkString) and (Tokens[j + 1].Kind = tkColon);
+            if not ok then Break;
+            vLo := j + 2;
+            Member(PyLexTokText(j), vLo, PySubExprEnd(vLo));
+            j := PySubExprEnd(vLo);
+          end
+          else if Tokens[j].Kind = tkString then
+          begin
+            Member(PyLexTokText(j), -1, -1);
+            Inc(j);
+          end
+          else
+          begin
+            ok := (Tokens[j].Kind in [tkLParen, tkLBrack]) and (Tokens[j + 1].Kind = tkString) and
+                  (Tokens[j + 2].Kind = tkComma) and (PySubExprEnd(j + 3) = PySubClose(j));
+            if not ok then Break;
+            Member(PyLexTokText(j + 1), j + 3, PySubClose(j));
+            j := PySubClose(j) + 1;
+          end;
+          if j < e - 1 then ok := Tokens[j].Kind = tkComma;
+          Inc(j);
+        end;
+      end
+      else ok := False;
+      if (not ok) or (cnt = 0) then Continue;     { refused by name in pyenum.inc }
+      PyTbAdd(b, tkDedent, '', line);
+      RemoveTokens(i, c + 2 - i);
+      PyTbInsert(i, b);
+    end
+    else if (Tokens[i].Kind = tkClass) and PyNcLineStart(i, lo) and (Tokens[i + 2].Kind = tkLParen) then
+    begin
+      ok := False;
+      for j := i + 3 to PySubClose(i + 2) - 1 do
+        if PyNcIs(j, 'Enum') or PyNcIs(j, 'IntEnum') or PyNcIs(j, 'StrEnum') or PyNcIs(j, 'Flag') or
+           PyNcIs(j, 'IntFlag') then ok := True;
+      k := PySubBody(i);
+      if (not ok) or (k < 0) then Continue;
+      j := PyNcEnd(i) - 1;
+      while j >= k do
+      begin
+        if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkComma) and PyNcLineStart(j, lo) and
+           (PySubOuter(j, lo) = i) then PySubEnumRow(j);
+        Dec(j);
+      end;
+    end;
+  end;
 end;
 
 { Is the name at k that of a def of this file? }
@@ -1887,6 +2149,8 @@ begin
   PySubGenExprs(lo);
   PySubOsSystem(lo);
   PySubVars(lo);
+  PySubDelattr(lo);
+  PySubEnums(lo);
   PySubExcChain(lo);
   PySubTypeAttr(lo);
   PySubPow(lo);

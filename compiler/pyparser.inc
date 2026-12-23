@@ -60158,7 +60158,7 @@ begin
   PyOptMissingCount := 0;
   PyInferSelfCi := -1;
   PyExprHadOptionalMissing := False;
-  PyAnyFrozen := False;
+  PyAnyFrozen := PyNtFrozen;
   PyDcCount := 0;
   for i := 0 to PY_MAX_DC_FIELDS - 1 do PyDcClassIsDc[i] := False;
   for i := 0 to MAX_UCLASS - 1 do PyMembersHoisted[i] := False;
