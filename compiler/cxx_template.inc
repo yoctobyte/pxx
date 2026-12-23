@@ -508,6 +508,9 @@ begin
   if (CtANode[a] >= 0) and (CtNKind[CtANode[a]] <> cnkIntLit) and (CtNKind[CtANode[a]] <> cnkBoolLit) and
      (CtNKind[CtANode[a]] <> cnkCharLit) then Exit;
   v := CtAVal[a];
+  { a literal argument is its own value: a char pack element (`Char... C`,
+    fmt's string_literal<Char, ':', ' '>) had CtAVal 0 }
+  if (CtANode[a] >= 0) and (CtNKind[CtANode[a]] in [cnkIntLit, cnkBoolLit, cnkCharLit]) then v := CtNIVal[CtANode[a]];
   Result := True;
 end;
 
@@ -5708,6 +5711,7 @@ begin
       if (a >= 0) and (CtAKind[a] = 2) then begin
         Result := CtNode(cnkIntLit, CtNTok[n]);
         CtNIVal[Result] := CtAVal[a];
+        if (CtANode[a] >= 0) and (CtNKind[CtANode[a]] in [cnkIntLit, cnkBoolLit, cnkCharLit]) then CtNIVal[Result] := CtNIVal[CtANode[a]];   { as CxtArgLiteral: a literal is its own value }
         CtNType[Result] := CxtSubstType(CtDType[p]);
         if (CtNType[Result] >= 0) and (CtTKind[CtNType[Result]] = ctkPack) then
           CtNType[Result] := CxtSubstType(CtTSub[CtNType[Result]]);

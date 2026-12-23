@@ -6076,6 +6076,18 @@ begin
   Result := s;
 end;
 
+{ element k is `T {...}` already analysed (CxsCast makes an aggregate's T
+  {...} an init list typed T) and T is a class other than et: a value to
+  convert to et, not braces around et's own initializer. fmt's
+  format_tuple_element {0, ctx, string_literal<Char, ':', ' '>{}} took the
+  empty string_literal {} as `{}` for the string_view member, and std::map
+  printed {"a"1} }
+function CxsTypedListValue(k, et: Integer): Boolean;
+begin
+  Result := (k >= 0) and (CtNKind[k] = cnkInitList) and (CtNType[k] >= 0) and
+            CxsIsClassT(CtUnqual(CtNType[k])) and (CtUnqual(CtNType[k]) <> CtUnqual(et));
+end;
+
 function CxsElide(n, prev, k, et: Integer): Integer;
 var il, last, cnt, want, kt: Integer;
 begin
@@ -6612,7 +6624,7 @@ begin
         array _M_elems; `Q q = {4, 5, 6}` its member P from 4 and 5 }
       k := CxsElide(n, prev, k, ft);
       k := CxsUnbraceStr(n, prev, k, ft);
-      if CtNKind[k] = cnkInitList then CxsInitListTo(k, CtDType[f])
+      if (CtNKind[k] = cnkInitList) and not CxsTypedListValue(k, CtDType[f]) then CxsInitListTo(k, CtDType[f])
       else if (CtNKind[k] = cnkStrLit) and (CtNIVal[k] > 1) and CxsIsCharArray(ft) then
       begin
         CxsWideLitToList(k);
@@ -6685,7 +6697,7 @@ begin
       k := CxsElide(n, prev, k, CtTSub[t]);
       k := CxsUnbraceStr(n, prev, k, CtTSub[t]);
       if (CtNKind[k] = cnkStrLit) and (CtNIVal[k] > 1) and CxsIsCharArray(CtTSub[t]) then CxsWideLitToList(k);
-      if CtNKind[k] = cnkInitList then CxsInitListTo(k, CtTSub[t])
+      if (CtNKind[k] = cnkInitList) and not CxsTypedListValue(k, CtTSub[t]) then CxsInitListTo(k, CtTSub[t])
       else if (CtNKind[k] = cnkStrLit) and (CtTKind[CtUnqual(CtTSub[t])] = ctkArray) then
         CtNType[k] := CtUnqual(CtTSub[t])
       else begin
