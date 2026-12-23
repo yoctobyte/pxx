@@ -89,4 +89,4 @@ namespace already holds, and a branch that does not run stay silent. Test:
 `test_nilpy_import_inside_exec_is_announced`.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit f08d2f3254.

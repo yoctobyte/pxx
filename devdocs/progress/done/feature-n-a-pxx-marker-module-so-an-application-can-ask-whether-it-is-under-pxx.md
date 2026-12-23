@@ -274,4 +274,4 @@ ticket asked for, the marker import in every arm position and with `else:`, is
 or tested for truth (`marker is not None`), which was an undefined variable.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit f08d2f3254.

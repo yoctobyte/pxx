@@ -27,4 +27,4 @@ lists (it used to wait the whole timeout on each entry in turn). `os.read`,
 exist. Test: `test_nilpy_select_and_os_pipes`.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit f08d2f3254.

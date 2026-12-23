@@ -96,4 +96,4 @@ Found done when picked up: both uforth arms keep the exit status and print
 TIMEOUT for a 124 without diffing, and the Xvfb recipe names a hang as one.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit f08d2f3254.
