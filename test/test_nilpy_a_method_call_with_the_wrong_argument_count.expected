@@ -1,0 +1,9 @@
+One xy TypeError: One.go() missing 1 required positional argument: 'b'
+TypeError: Two.go() takes 2 positional arguments but 3 were given Two x
+('Three', 'x', 'y', ()) ('Three', 'x', 2, ())
+One xy TypeError: One.go() missing 1 required positional argument: 'b'
+Five TypeError: Five.go() missing 1 required positional argument: 'b'
+'int' object has no attribute 'go'
+'NoneType' object has no attribute 'go'
+'str' object has no attribute 'go'
+'list' object has no attribute 'go'

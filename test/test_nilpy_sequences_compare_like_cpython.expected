@@ -1,0 +1,61 @@
+TypeError: '<' not supported between instances of 'list' and 'tuple'
+TypeError: '<' not supported between instances of 'NoneType' and 'int'
+TypeError: '<' not supported between instances of 'str' and 'int'
+TypeError: '<' not supported between instances of 'dict' and 'dict'
+TypeError: '<' not supported between instances of 'list' and 'tuple'
+True
+True
+mine
+5
+{1: 2} 2
+TypeError: '<' not supported between instances of 'int' and 'str'
+TypeError: '<=' not supported between instances of 'int' and 'str'
+TypeError: '>' not supported between instances of 'int' and 'str'
+TypeError: '>=' not supported between instances of 'int' and 'str'
+False
+True
+False
+True
+True
+True
+False
+False
+TypeError: '<' not supported between instances of 'set' and 'list'
+TypeError: '<=' not supported between instances of 'set' and 'list'
+TypeError: '>' not supported between instances of 'set' and 'list'
+TypeError: '>=' not supported between instances of 'set' and 'list'
+TypeError: '<' not supported between instances of 'list' and 'int'
+TypeError: '<=' not supported between instances of 'list' and 'int'
+TypeError: '>' not supported between instances of 'list' and 'int'
+TypeError: '>=' not supported between instances of 'list' and 'int'
+TypeError: '<' not supported between instances of 'dict' and 'dict'
+TypeError: '<=' not supported between instances of 'dict' and 'dict'
+TypeError: '>' not supported between instances of 'dict' and 'dict'
+TypeError: '>=' not supported between instances of 'dict' and 'dict'
+True
+True
+False
+False
+TypeError: '<' not supported between instances of 'bytes' and 'int'
+TypeError: '<=' not supported between instances of 'bytes' and 'int'
+TypeError: '>' not supported between instances of 'bytes' and 'int'
+TypeError: '>=' not supported between instances of 'bytes' and 'int'
+False
+False
+False
+False
+False
+True
+False
+True
+True
+True
+False
+False
+[1, 3]
+(1, 'b')
+TypeError: '>' not supported between instances of 'tuple' and 'list'
+TypeError: '<' not supported between instances of 'dict' and 'dict'
+TypeError: '<' not supported between instances of 'int' and 'NoneType'
+True False
+TypeError: '<' not supported between instances of 'list' and 'tuple'

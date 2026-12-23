@@ -1,0 +1,22 @@
+TypeError: A.n0() takes 1 positional argument but 2 were given
+TypeError: A.n3() missing 3 required positional arguments: 'a', 'b', and 'c'
+TypeError: A.n3() missing 2 required positional arguments: 'b' and 'c'
+TypeError: A.n3() missing 1 required positional argument: 'c'
+TypeError: A.d() missing 1 required positional argument: 'a'
+TypeError: A.d() takes from 2 to 3 positional arguments but 4 were given
+(1, 1)
+TypeError: A.t() missing 1 required positional argument: 'b'
+xx
+TypeError: A.u() missing 1 required positional argument: 'a'
+1.5
+TypeError: A.n0() takes 1 positional argument but 2 were given
+TypeError: A.n3() missing 3 required positional arguments: 'a', 'b', and 'c'
+TypeError: A.n3() missing 2 required positional arguments: 'b' and 'c'
+TypeError: A.n3() missing 1 required positional argument: 'c'
+TypeError: A.d() missing 1 required positional argument: 'a'
+TypeError: A.d() takes from 2 to 3 positional arguments but 4 were given
+(1, 1)
+TypeError: A.t() missing 1 required positional argument: 'b'
+xx
+TypeError: A.u() missing 1 required positional argument: 'a'
+1.5

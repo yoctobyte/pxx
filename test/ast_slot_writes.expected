@@ -193,7 +193,6 @@ AN_ARG Left clsSelfCall
 AN_ARG Left clsUnboxC
 AN_ARG Left cntN
 AN_ARG Left cntNode
-AN_ARG Left condN
 AN_ARG Left contNode
 AN_ARG Left ctxNode
 AN_ARG Left dNode
@@ -663,6 +662,7 @@ AN_BINOP Left Result
 AN_BINOP Left a
 AN_BINOP Left acc
 AN_BINOP Left asn
+AN_BINOP Left atDflt
 AN_BINOP Left augRead
 AN_BINOP Left back
 AN_BINOP Left baseFld
@@ -966,6 +966,7 @@ AN_COMMA Left asg
 AN_COMMA Left asgn
 AN_COMMA Left asn
 AN_COMMA Left blockNode
+AN_COMMA Left call
 AN_COMMA Left callNode
 AN_COMMA Left chAssign
 AN_COMMA Left dupSide

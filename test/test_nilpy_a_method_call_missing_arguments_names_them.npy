@@ -1,0 +1,25 @@
+# CPython's words, on a receiver of unknown type
+class A:
+    def n0(self): return 0
+    def n3(self, a, b, c): return 3
+    def d(self, a, b=1): return (a, b)
+    def t(self, a: int, b: str): return b * a
+    def u(self, a: float): return a
+class B(A): pass
+def tr(f):
+    try: print(f())
+    except TypeError as e: print("TypeError:", e)
+def go(o):
+    tr(lambda: o.n0(1))
+    tr(lambda: o.n3())
+    tr(lambda: o.n3(1))
+    tr(lambda: o.n3(1, 2))
+    tr(lambda: o.d())
+    tr(lambda: o.d(1, 2, 3))
+    tr(lambda: o.d(1))
+    tr(lambda: o.t(2))
+    tr(lambda: o.t(2, "x"))
+    tr(lambda: o.u())
+    tr(lambda: o.u(1.5))
+for o in [A(), B()]: go(o)
+

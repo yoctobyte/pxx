@@ -10521,6 +10521,13 @@ begin
   pyvar_holds := False;
   if pyvartag(v) <> 7 then Exit;
   o := TObject(pyvarobj(v));
+  if o = nil then Exit;
+  if k >= 8 then
+  begin
+    { the container itself, not a subclass of the program's }
+    if (PyBoxKind(o) <> 0) and PyIsSubObj(o) then Exit;
+    k := k - 8;
+  end;
   if k = 1 then pyvar_holds := o is TPyList
   else if k = 2 then pyvar_holds := o is TPyDict
   else if k = 3 then pyvar_holds := o is TPyBytes;
@@ -11699,6 +11706,17 @@ end;
 { Is this pair orderable at all? Raises if not; returns silently if it is.
   Ordering-only — `None == 3` is False in CPython, not an error, and `==`/`!=`
   never come here. }
+function PyOrdNoOrder(p, q: PPyVarRec): Boolean;
+var o: TObject;
+begin
+  Result := False;
+  if p^.VType <> 7 then Exit;
+  o := TObject(Pointer(NativeInt(p^.Payload)));
+  if o is TPyDict then Result := True
+  else if q^.VType <> 7 then
+    Result := (o is TPyList) or (o is TPyBytes);
+end;
+
 procedure PyOrdCheck(const a: Variant; const b: Variant; const op: AnsiString);
 var pa, pb: PPyVarRec; sa, sb: Boolean; ua, ub: TObject; dl, dr: AnsiString;
 begin
@@ -11734,7 +11752,12 @@ begin
       if not PyUserObjHasDunder(ua, dl) then PyOrdRefuse(a, b, op);
     end
     else if not PyUserObjHasDunder(ub, dr) then PyOrdRefuse(a, b, op);
+    Exit;
   end;
+  if (ua <> nil) or ((pa^.VType <> 7) and (pb^.VType <> 7)) then Exit;
+  { a dict has no order, and a container none with a number }
+  if (PyVarSubObj(pa) <> nil) or (PyVarSubObj(pb) <> nil) then Exit;
+  if PyOrdNoOrder(pa, pb) or PyOrdNoOrder(pb, pa) then PyOrdRefuse(a, b, op);
 end;
 
 { `a < b`, as CPython's sort/min actually spell it. Delegates to the `>`
@@ -11820,6 +11843,7 @@ begin
 end;
 
 function PyVarGtRest(const a: Variant; const b: Variant): Boolean; forward;
+function pylist_ord(x: TPyList; y: TPyList; op: Integer): Boolean; forward;
 
 function PyVarGtFull(const a: Variant; const b: Variant): Boolean;
 begin
@@ -11831,6 +11855,13 @@ function PyVarLtFull(const a: Variant; const b: Variant): Boolean;
 begin
   PyOrdCheck(a, b, '<');
   if PySubOrd(a, b, 0, Result) then Exit;
+  if (PPyVarRec(@a)^.VType = 7) and (PPyVarRec(@b)^.VType = 7) and
+     (pyvarobj(a) <> nil) and (pyvarobj(b) <> nil) then
+    if (TObject(pyvarobj(a)) is TPyList) and (TObject(pyvarobj(b)) is TPyList) then
+    begin
+      Result := pylist_ord(TPyList(pyvarobj(a)), TPyList(pyvarobj(b)), 0);
+      Exit;
+    end;
   Result := PyVarGtRest(b, a);
 end;
 
@@ -11861,20 +11892,7 @@ begin
     ob := TObject(Pointer(NativeInt(pb^.Payload)));
     if (oa is TPyList) and (ob is TPyList) then
     begin
-      la := TPyList(oa).FLen;
-      lb := TPyList(ob).FLen;
-      if la < lb then n := la else n := lb;
-      for k := 0 to n - 1 do
-      begin
-        ea := TPyList(oa).at(k);
-        eb := TPyList(ob).at(k);
-        if not PyVarEq(PPyVarRec(@ea), PPyVarRec(@eb)) then
-        begin
-          Result := pyvar_gt(ea, eb);
-          Exit;
-        end;
-      end;
-      Result := la > lb;
+      Result := pylist_ord(TPyList(oa), TPyList(ob), 2);
       Exit;
     end;
     { ...and two BYTES, by the same lexicographic rule, on UNSIGNED byte values.
@@ -16923,8 +16941,18 @@ end;
   `x >= nan` are both False, where pycmp_v's 0 ("equal") made them True; and
   CPython compares an int with a float EXACTLY. The try declines (0) for every
   other pair, which keeps pycmp_v's answer. }
+function PySeqKindName(l: TPyList): AnsiString;
+begin
+  case l.FKind of
+    PYSEQ_TUPLE: Result := 'tuple';
+    PYSEQ_SET: Result := 'set';
+    PYSEQ_FROZENSET: Result := 'frozenset';
+  else Result := 'list';
+  end;
+end;
+
 function pylist_ord(x: TPyList; y: TPyList; op: Integer): Boolean;
-var c: Int64;
+var c: Int64; i, n: Integer; ea, eb: Variant; sym: AnsiString;
 begin
   if (x <> nil) and (y <> nil) and
      ((x.FKind = PYSEQ_SET) or (x.FKind = PYSEQ_FROZENSET)) and
@@ -16938,7 +16966,40 @@ begin
     end;
     Exit;
   end;
-  c := pylist_cmp(x, y);
+  if (x <> nil) and (y <> nil) then
+  begin
+    if x.FKind <> y.FKind then
+    begin
+      case op of
+        0: sym := '<';
+        1: sym := '<=';
+        2: sym := '>';
+      else sym := '>=';
+      end;
+      raise TypeError.Create('''' + sym + ''' not supported between instances of ''' +
+        PySeqKindName(x) + ''' and ''' + PySeqKindName(y) + '''');
+    end;
+    { the first pair that differs is compared with the operator itself: its
+      refusal names the elements }
+    n := x.FLen;
+    if y.FLen < n then n := y.FLen;
+    for i := 0 to n - 1 do
+    begin
+      ea := x.at(i);
+      eb := y.at(i);
+      if PyVarEq(PPyVarRec(@ea), PPyVarRec(@eb)) then Continue;
+      case op of
+        0: Result := pylt_v(ea, eb);
+        1: Result := pyle_v(ea, eb);
+        2: Result := pygt_v(ea, eb);
+      else Result := pyge_v(ea, eb);
+      end;
+      Exit;
+    end;
+  end;
+  c := 0;
+  if x <> nil then c := x.FLen;
+  if y <> nil then c := c - y.FLen;
   case op of
     0: Result := c < 0;
     1: Result := c <= 0;
@@ -16954,6 +17015,18 @@ begin
   Result := False;
   if (PPyVarRec(@a)^.VType <> 7) or (PPyVarRec(@b)^.VType <> 7) then Exit;
   oa := TObject(pyvarobj(a)); ob := TObject(pyvarobj(b));
+  if (oa is TPyBytes) and (ob is TPyBytes) then
+  begin
+    { pyvar_gt orders bytes }
+    case op of
+      0: res := pyvar_gt(b, a);
+      1: res := not pyvar_gt(a, b);
+      2: res := pyvar_gt(a, b);
+    else res := not pyvar_gt(b, a);
+    end;
+    Result := True;
+    Exit;
+  end;
   if not ((oa is TPyList) and (ob is TPyList)) then Exit;
   if PySubOrd(a, b, op, res) then begin Result := True; Exit; end;
   res := pylist_ord(TPyList(oa), TPyList(ob), op);

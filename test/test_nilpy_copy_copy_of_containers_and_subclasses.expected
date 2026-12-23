@@ -1,0 +1,8 @@
+mine {1: 2}
+defaultdict(<class 'list'>, {1: [2], 5: [1]}) defaultdict(<class 'list'>, {1: [2]}) defaultdict
+Counter({'a': 2, 'b': 1}) OrderedDict({1: 2})
+deque([2, 4, 5], maxlen=3)
+[2, 3] 1
+ml [1, 2]
+{1: 2}
+[1, 2] {1, 2}

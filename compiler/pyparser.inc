@@ -24843,6 +24843,55 @@ begin
   end;
 end;
 
+{ Does a class of the program that extends a builtin container (or another of
+  the runtime's classes) define mname itself? The runtime's own methods are not
+  virtual and some go by another name (keys is keylist), so only a lookup in the
+  receiver's class finds the override. }
+function PyBuiltinMethOverridden(const mname: AnsiString): Boolean;
+var c, a, m: Integer;
+begin
+  Result := False;
+  for c := 0 to UClsCount - 1 do
+    if not UClsIsRecord[c] and (UClsMCount[c] > 0) and (UClsParent[c] >= 0) then
+    begin
+      m := FindUMeth(c, mname);
+      if (m < UClsMBase[c]) or (m >= UClsMBase[c] + UClsMCount[c]) then Continue;
+      if UMthNoSelf[m] or PyRecIsPylibOwnClass(REC_UCLASS_BASE + c) then Continue;
+      a := UClsParent[c];
+      while (a >= 0) and not PyRecIsPylibOwnClass(REC_UCLASS_BASE + a) do a := UClsParent[a];
+      if a >= 0 then
+        if FindUMeth(a, PyMethNameFor(a, mname)) >= 0 then
+        begin
+          Result := True;
+          Exit;
+        end;
+    end;
+end;
+
+{ Python's name of a TPyDict method. }
+function PyViewMethName(const nm: AnsiString): AnsiString;
+begin
+  Result := nm;
+  if nm = 'keylist' then Result := 'keys'
+  else if nm = 'vallist' then Result := 'values'
+  else if nm = 'itemlist' then Result := 'items';
+end;
+
+{ ...and is mmi the runtime's own method, called on a receiver that may be such
+  a class's? keylist asks for keys. }
+function PyBuiltinMethHidden(mmi: Integer): Boolean;
+var c, own: Integer; nm: AnsiString;
+begin
+  Result := False;
+  own := -1;
+  for c := 0 to UClsCount - 1 do
+    if (mmi >= UClsMBase[c]) and (mmi < UClsMBase[c] + UClsMCount[c]) then
+    begin own := c; Break; end;
+  if own < 0 then Exit;
+  if (own <> FindUClass('TPyList')) and (own <> FindUClass('TPyDict')) then Exit;
+  Result := PyBuiltinMethOverridden(PyViewMethName(PyRawName(UMthNOff[mmi], UMthNLen[mmi])));
+end;
+
 function PyOverridesVary(mmi, parenTok: Integer): Boolean;
 { Does a subclass redefine Python method mmi with parameters the caller of mmi
   cannot fill: another count, a *args or **kwargs, or another name for one this
@@ -24857,6 +24906,8 @@ begin
   { a generator's twin makes its own class's generator, no override's }
   if (CurProc >= 0) and (Pos('.__pxxgen_', Procs[CurProc].Name) > 0) then Exit;
   Result := PyGenOverridden(mmi);
+  if not Result and (mmi >= 0) then
+    Result := PyBuiltinMethHidden(mmi);
   if Result or (mmi < 0) or not UMthHidesInherited[mmi] or UMthIsStatic[mmi] then Exit;
   slot := UMthVirSlot[mmi];
   pi := UMthProc_[mmi];
@@ -25653,6 +25704,65 @@ begin
     end;
 end;
 
+{ Does the variant hold the builtin container of class ci? exact: and not an
+  instance of a class of the program that extends it. }
+function PyHoldsBuiltinNode(recv, ci: Integer; exact: Boolean): Integer;
+var a, k: Integer;
+begin
+  k := AllocNode(AN_INT_LIT);
+  if ci = FindUClass('TPyList') then ASTIVal[k] := 1
+  else if ci = FindUClass('TPyDict') then ASTIVal[k] := 2
+  else ASTIVal[k] := 3;
+  if exact then ASTIVal[k] := ASTIVal[k] + 8;
+  ASTTk[k] := Ord(tyInt64);
+  a := AllocNode(AN_ARG);
+  ASTLeft[a] := recv;
+  ASTRight[a] := AllocNode(AN_ARG);
+  ASTLeft[ASTRight[a]] := k;
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := FindProc('pyvar_holds');
+  if ASTIVal[Result] < 0 then Error('Nil Python: pylib (pyvar_holds) not loaded');
+  ASTTk[Result] := Ord(tyBoolean);
+  ASTLeft[Result] := a;
+end;
+
+{ A procedure's call as a value: the call, then None. }
+function PyThenNone(call: Integer): Integer;
+begin
+  Result := AllocNode(AN_COMMA);
+  ASTLeft[Result] := call;
+  ASTRight[Result] := PyMakeNone;
+  ASTIVal[Result] := PY_PROC_NONE_COMMA;
+  ASTTk[Result] := Ord(tyVariant);
+end;
+
+{ Can class ci's method mname not take n arguments? False for a *args, a
+  **kwargs, a class-level method and the runtime's own classes. }
+function PyMethRefusesArity(ci: Integer; const mname: AnsiString; n: Integer): Boolean;
+var m, pi: Integer; nm: AnsiString;
+begin
+  Result := False;
+  if PyRecIsPylibOwnClass(REC_UCLASS_BASE + ci) then Exit;
+  nm := PyMethNameFor(ci, mname);
+  m := FindUMeth(ci, nm);
+  if m < 0 then Exit;
+  if UMthIsStatic[m] or UMthNoSelf[m] then Exit;
+  pi := UMthProc_[m];
+  if pi < 0 then Exit;
+  if (ProcPyStarIdx[pi] >= 0) or (ProcPyKwIdx[pi] >= 0) or (PyPascalStarIdx(pi) >= 0) then Exit;
+  Result := FindUMethArityStrict(ci, nm, n) < 0;
+end;
+
+function PyAnyMethRefusesArity(const mname: AnsiString; n: Integer): Boolean;
+var c: Integer;
+begin
+  Result := True;
+  for c := 0 to UClsCount - 1 do
+    if not UClsIsRecord[c] and (UClsMCount[c] > 0) then
+      if PyMethRefusesArity(c, mname, n) then Exit;
+  Result := False;
+end;
+
 function PyParseVariantMethod(baseNode: Integer; const mname: AnsiString): Integer;
 var ci, mmi, mpi, i, k, unboxArg, unboxCall, castNode: Integer;
     selfArg, lastArg, argNode, callNode, hitCi, hitMmi, hitPi: Integer;
@@ -25992,6 +26102,11 @@ begin
   if PyNoClassDeclares(mname) and (not PyNoClassDeclares(mname + '_')) then
   begin
     Result := PyParseVariantMethod(baseNode, mname + '_');
+    Exit;
+  end;
+  if (CurTok.Kind = tkLParen) and PyBuiltinMethOverridden(mname) then
+  begin
+    Result := PyMakeDynMethCall(baseNode, mname);
     Exit;
   end;
   { candidate scan — one entry per class whose method set answers to mname }
@@ -27238,7 +27353,10 @@ begin
      and (i >= 0) and (i <= 4) and (i <= High(argExprs) + 1)
      and ((i + 1 < Procs[mpi].ParamCount) or
           (((CurrentUnitIdx >= 0) or PyNameMayBeInstanceCallable(mname)) and
-           (i + 1 = Procs[mpi].ParamCount))) then
+           (i + 1 = Procs[mpi].ParamCount)) or
+          { ...or a class here has the method and cannot take this call: the
+            run-time dispatcher says so, no other class's body runs }
+          PyAnyMethRefusesArity(mname, i)) then
   begin
     dynFbProc := FindProc('pydyn_meth' + PyIntLiteralText(i));
     if dynFbProc >= 0 then
@@ -27269,10 +27387,14 @@ begin
         same tag-guarded test the unrelated user-class arms below use, so a
         descendant keeps the static arm and a classref/list/number receiver
         takes the dynamic one instead of walking RTTI off a non-instance. }
-      dynFbCond := PyMakeVariantIsTest(baseNode, hitCi);
+      if PyIsPylibContainerCi(hitCi) and (CurrentUnitIdx >= 0) then
+        dynFbCond := PyHoldsBuiltinNode(baseNode, hitCi, True)
+      else
+        dynFbCond := PyMakeVariantIsTest(baseNode, hitCi);
 
       dynFbPair := AllocNode(AN_PAIR);
-      ASTLeft[dynFbPair] := callNode;
+      if not Procs[mpi].IsFunc then ASTLeft[dynFbPair] := PyThenNone(callNode)
+      else ASTLeft[dynFbPair] := callNode;
       ASTRight[dynFbPair] := dynFbCall;
       dynFbTern := AllocNode(AN_TERNARY);
       ASTLeft[dynFbTern] := dynFbCond;
@@ -27302,8 +27424,12 @@ begin
       and jumped through its layout — songformatter's preview died on
       `tx.setFont(...)` that way. Compare the returned RECORD too. }
     if (Procs[UMthProc_[mmi]].RetType <> Procs[mpi].RetType) or
+       (Procs[UMthProc_[mmi]].IsFunc <> Procs[mpi].IsFunc) or
        (ProcRetRecId[UMthProc_[mmi]] <> ProcRetRecId[mpi]) then dualRetMixed := True;
   end;
+
+  if dualRetMixed and not dynFbBuilt and not Procs[mpi].IsFunc then
+    Result := PyThenNone(Result);
 
   { RUNTIME dual dispatch: the receiver may be one of the remembered pylib
     CONTAINERS rather than the statically-preferred class. For each container
@@ -27316,6 +27442,7 @@ begin
       mmi := FindUMethArity(dualCis[di], PyMethNameFor(dualCis[di], mname), i);
       if mmi < 0 then mmi := dualMmis[di];
       if mmi < 0 then Continue;
+      if dynFbBuilt and PyMethRefusesArity(dualCis[di], mname, i) then Continue;
       { ...and by argument TYPE among the same-arity overloads, as the static
         arm above now does. This is the arm a DICT reached: `xs[0].update(d)`
         dispatched correctly to the TPyDict candidate and then called its
@@ -27425,22 +27552,9 @@ begin
 
       if PyIsPylibContainerCi(dualCis[di]) then
       begin
-        { cond: pyvar_holds(recv, kind) }
-        unboxArg := AllocNode(AN_ARG);
-        ASTLeft[unboxArg] := baseNode;
-        condN := AllocNode(AN_INT_LIT);
-        if dualCis[di] = FindUClass('TPyList') then ASTIVal[condN] := 1
-        else if dualCis[di] = FindUClass('TPyDict') then ASTIVal[condN] := 2
-        else ASTIVal[condN] := 3;
-        ASTTk[condN] := Ord(tyInt64);
-        unboxCall := AllocNode(AN_ARG);
-        ASTLeft[unboxCall] := condN;
-        ASTRight[unboxArg] := unboxCall;
-        condN := AllocNode(AN_CALL);
-        ASTIVal[condN] := FindProc('pyvar_holds');
-        if ASTIVal[condN] < 0 then Error('Nil Python: pylib (pyvar_holds) not loaded');
-        ASTTk[condN] := Ord(tyBoolean);
-        ASTLeft[condN] := unboxArg;
+        { a module does not see its importer's subclasses, which may override
+          the method: those go to the run-time dispatcher }
+        condN := PyHoldsBuiltinNode(baseNode, dualCis[di], dynFbBuilt and (CurrentUnitIdx >= 0));
       end
       else
       begin
@@ -27450,6 +27564,7 @@ begin
         condN := PyMakeVariantIsTest(baseNode, dualCis[di]);
       end;
 
+      if dualRetMixed and not Procs[dualPi].IsFunc then dcall := PyThenNone(dcall);
       pairN := AllocNode(AN_PAIR);
       ASTLeft[pairN] := dcall;
       ASTRight[pairN] := Result;
@@ -27470,6 +27585,13 @@ begin
       LastExprTk := IntToTypeKind(ASTTk[tern]);
       Result := tern;
     end;
+
+  { every arm a procedure: None too }
+  if (ASTKind[Result] = AN_TERNARY) and not dualRetMixed and not Procs[mpi].IsFunc then
+  begin
+    Result := PyThenNone(Result);
+    LastExprTk := tyVariant;
+  end;
 
   { THE STRING ARM — `pyvar_is_strtag(recv) ? <str method> : <everything above>`.
 
@@ -54401,6 +54523,10 @@ begin
             parameter made `items(self, n)` look like `items(self, n, k)` }
           if (ovPi >= 0) and (Procs[ovPi].ParamCount = nparams) and
              not ProcIsGenerator[ovPi] and not PyDefAtHasYield(methodStart) and
+             { a runtime class's method without a slot is hidden, not overridden:
+               retyping it would change every dict's copy() }
+             ((UMthVirSlot[ovMmi] >= 0) or
+              not PyRecIsPylibOwnClass(REC_UCLASS_BASE + UClsParent[ci])) and
              (((mStarIdx = ProcPyStarIdx[ovPi]) and (mKwIdx = ProcPyKwIdx[ovPi])) or
               not UMthHidesInherited[ovMmi]) then
           begin
@@ -64089,7 +64215,9 @@ begin
          (TokPos + 1 < TokCount) and (Tokens[TokPos].Kind = tkLParen) and
          (Tokens[TokPos + 1].Kind = tkRParen) then
       begin
-        if CaseEqual(fieldName, 'values') and
+        if FindUMeth(recName - REC_UCLASS_BASE, fieldName) >= 0 then
+          { the class has its own }
+        else if CaseEqual(fieldName, 'values') and
            (FindUMeth(recName - REC_UCLASS_BASE, 'vallist') >= 0) then
           fieldName := 'vallist'
         else if CaseEqual(fieldName, 'keys') and
@@ -64659,6 +64787,7 @@ begin
         if CaseEqual(fieldName, 'items') and
            (TokPos + 1 < TokCount) and (Tokens[TokPos].Kind = tkLParen) and
            (Tokens[TokPos + 1].Kind = tkRParen) and
+           (FindUMeth(mci, fieldName) < 0) and
            (FindUMeth(mci, 'itemlist') >= 0) then
           fieldName := 'itemlist';
         { `d.keys()` / `d.values()` as VALUES, same treatment: Python's spellings
@@ -64666,7 +64795,8 @@ begin
           method dispatch and produced a garbage receiver — `max(d.values())`
           segfaulted (bug-nilpy-dict-values-method-missing). }
         if (TokPos + 1 < TokCount) and
-           (Tokens[TokPos].Kind = tkLParen) and (Tokens[TokPos + 1].Kind = tkRParen) then
+           (Tokens[TokPos].Kind = tkLParen) and (Tokens[TokPos + 1].Kind = tkRParen) and
+           (FindUMeth(mci, fieldName) < 0) then
         begin
           if CaseEqual(fieldName, 'keys') and (FindUMeth(mci, 'keylist') >= 0) then
             fieldName := 'keylist'
@@ -64674,6 +64804,10 @@ begin
             fieldName := 'vallist';
         end;
         pri := FindUProp(mci, fieldName);
+        { a dict subclass's own items() is not the Items[] property }
+        if (pri >= 0) and CaseEqual(fieldName, 'items') and (TokPos < TokCount) and
+           (Tokens[TokPos].Kind = tkLParen) and (FindUMeth(mci, fieldName) >= 0) then
+          pri := -1;
       end;
 
       if pri >= 0 then
@@ -65172,7 +65306,7 @@ begin
             caught before this, by the for-in desugar. }
           if (CurTok.Kind = tkLParen) and PyOverridesVary(mmi, TokPos - 1) then
           begin
-            node := PyMakeDynMethCall(PyForceVariant(node), fieldName);
+            node := PyMakeDynMethCall(PyForceVariant(node), PyViewMethName(fieldName));
             tk := IntToTypeKind(ASTTk[node]);
             recName := REC_NONE;
             Continue;

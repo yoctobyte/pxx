@@ -1,0 +1,22 @@
+# copy.copy keeps the kind, and calls a subclass's __copy__
+import copy
+from collections import defaultdict, Counter, OrderedDict, deque
+class MD(dict):
+    def __copy__(self): return "mine"
+print(copy.copy(MD()), copy.copy({1: 2}))
+d = defaultdict(list); d[1].append(2)
+e = copy.copy(d); e[5].append(1); print(e, d, type(e).__name__)
+print(copy.copy(Counter("aab")), copy.copy(OrderedDict([(1, 2)])))
+q = copy.copy(deque([1, 2], 3)); q.append(4); q.append(5); print(q)
+r = copy.copy({1: [2]}); r[1].append(3); print(r[1], len(r))
+class ML(list):
+    def __copy__(self): return "ml"
+class PL(list): pass
+class PD(dict): pass
+print(copy.copy(ML()), copy.copy(PL([1, 2])))
+p = PD(); p[1] = 2
+print(copy.copy(p))
+class O:
+    def __init__(self): self.x = [1]
+o = O(); o2 = copy.copy(o); o2.x.append(2); print(o.x, copy.copy({1, 2}))
+

@@ -38,9 +38,19 @@ def copy(x):
     themselves -- which is not a special case but the correct answer, and is
     exactly what CPython does: copying a value nobody can mutate is identity.
     """
-    # a defaultdict, Counter or OrderedDict stays one
-    if isinstance(x, dict) or type(x).__name__ == "deque":
-        return x.__copy__()
+    if type(x) is dict:
+        return dict(x)
+    # a defaultdict, Counter, OrderedDict or deque stays one
+    kind = type(x).__name__
+    if kind in ("defaultdict", "Counter", "OrderedDict", "deque"):
+        g = getattr(x, "copy")
+        return g()
+    if isinstance(x, (dict, list, set)) and kind not in ("list", "set") and hasattr(x, "__copy__"):
+        # a subclass with its own
+        f = getattr(x, "__copy__")
+        return f()
+    if isinstance(x, dict):
+        return dict(x)
     if isinstance(x, list):
         return list(x)
     if isinstance(x, set):
@@ -54,8 +64,7 @@ def copy(x):
     if callable(x):
         return x
     if pyobj_copyable(x):
-        # hasattr answers for a deque, whose copy the clone below makes
-        if type(x).__name__ != "deque" and hasattr(x, "__copy__"):
+        if hasattr(x, "__copy__"):
             f = getattr(x, "__copy__")
             return f()
         return pyobj_clone(x)

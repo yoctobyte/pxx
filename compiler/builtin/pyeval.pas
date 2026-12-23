@@ -1382,6 +1382,74 @@ begin
   if cls^.NamePtr <> nil then Result := cls^.NamePtr^ else Result := '<unnamed class>';
 end;
 
+{ The overload of a Pascal method that takes n arguments, or nil. }
+function PyFindMethTaking(cls: PClassRTTI; const name: AnsiString; n: Integer): PMethInfo;
+var meths: PMethInfo; i: Integer;
+begin
+  Result := nil;
+  while cls <> nil do
+  begin
+    meths := cls^.MethsPtr;
+    for i := 0 to Integer(cls^.MethCount) - 1 do
+      if (Integer(meths[i].Arity) = n + 1) and PyNameEqAt(meths[i].NamePtr, name, True) then
+      begin
+        Result := @meths[i];
+        Exit;
+      end;
+    cls := PClassRTTI(cls^.ParentRTTI);
+  end;
+end;
+
+{ `Two.go`: the class named is the one that defines the method. }
+function PyMethQualName(cls: PClassRTTI; const name: AnsiString; mi: PMethInfo): AnsiString;
+var up: PClassRTTI;
+begin
+  up := PClassRTTI(cls^.ParentRTTI);
+  while (up <> nil) and (PyFindMethCI(up, name) = mi) do
+  begin
+    cls := up;
+    up := PClassRTTI(cls^.ParentRTTI);
+  end;
+  Result := PyHostClsName(cls) + '.' + name;
+end;
+
+{ A call no signature takes: CPython's TypeErrors, which count self. }
+procedure PyRaiseSurplus(const qual: AnsiString; sig: Pointer; n, nargs: Integer);
+var lo: Integer; m: AnsiString;
+begin
+  lo := n;
+  while (lo > 0) and (pysig_default_slot(sig, lo - 1) <> nil) do Dec(lo);
+  m := qual + '() takes ';
+  if lo < n then m := m + 'from ' + pystr_of(Int64(lo + 1)) + ' to ';
+  m := m + pystr_of(Int64(n + 1)) + ' positional argument';
+  if n > 0 then m := m + 's';
+  raise TypeError.Create(m + ' but ' + pystr_of(Int64(nargs + 1)) + ' were given');
+end;
+
+procedure PyRaiseMissing(const qual: AnsiString; mi: PMethInfo; sig: Pointer; n, nargs: Integer);
+var i, k, left: Integer; pk: PInt64; m, names: AnsiString;
+begin
+  pk := PInt64(mi^.ParamKinds);
+  k := 0;
+  for i := nargs to n - 1 do
+    if pysig_default_slot(sig, i) = nil then Inc(k);
+  left := k;
+  names := '';
+  for i := nargs to n - 1 do
+    if pysig_default_slot(sig, i) = nil then
+    begin
+      if left < k then
+        if left > 1 then names := names + ', '
+        else if k = 2 then names := names + ' and '
+        else names := names + ', and ';
+      names := names + Chr(39) + PString(NativeInt(pk[Integer(mi^.Arity) + i + 1]))^ + Chr(39);
+      Dec(left);
+    end;
+  m := qual + '() missing ' + pystr_of(Int64(k)) + ' required positional argument';
+  if k > 1 then m := m + 's';
+  raise TypeError.Create(m + ': ' + names);
+end;
+
 {$ifdef PY_HOST_WORDS}
 type TPyHostWords = array[0..9] of NativeInt;
 
@@ -1576,6 +1644,7 @@ var
     rule needs; shapeBad is empty for a shape this bridge passes correctly and
     otherwise says WHY, because "unsupported param shape" with no reason is what
     the older refusal here cost a bisect to read. }
+  sig: Pointer; other: PMethInfo;
   sawDouble: Boolean;
   shapeBad: AnsiString;
 begin
@@ -1608,6 +1677,15 @@ begin
       PyBindHostKwArgs(args, kwNames, mi, n, name);
   end;
   nargs := args.count;
+  sig := nil;
+  if (mi^.Flags and RTTI_METH_FLAG_HASSIG) <> 0 then
+    sig := Pointer(NativeInt(PInt64(mi^.ParamKinds)[2 * (n + 1)]))
+  else if nargs <> n then
+  begin
+    other := PyFindMethTaking(cls, name, nargs);
+    if other <> nil then begin mi := other; n := nargs; end;
+  end;
+  if nargs > n then PyRaiseSurplus(PyMethQualName(cls, name, mi), sig, n, nargs);
   pk := PInt64(mi^.ParamKinds);
   rk := mi^.RetKind;
   { an object result of a NilPy def arrives with its reference, a Pascal
@@ -1640,8 +1718,10 @@ begin
     thing. }
   if (nargs < n) and (pk <> nil) and ((mi^.Flags and RTTI_METH_FLAG_HASSIG) <> 0) then
   begin
-    if pysig_fill_defaults(Pointer(NativeInt(pk[2 * (n + 1)])), args, n) then
-      nargs := args.count;
+    if pysig_fill_defaults(sig, args, n) then
+      nargs := args.count
+    else if sig <> nil then
+      PyRaiseMissing(PyMethQualName(cls, name, mi), mi, sig, n, nargs);
   end;
 
   { --- Double param/return shapes (fpush/fpop): the one non-Variant family --- }

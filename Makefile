@@ -6331,10 +6331,26 @@ test-nilpy: $(COMPILER)
 	TZ='CET-1CEST,M3.5.0,M10.5.0/3' $(TESTTMP)/test_nilpy_timemod | diff -u test/test_nilpy_time_module.expected -
 	./$(COMPILER) test/test_nilpy_datetime.npy $(TESTTMP)/test_nilpy_datetime
 	TZ='CET-1CEST,M3.5.0,M10.5.0/3' $(TESTTMP)/test_nilpy_datetime | diff -u test/test_nilpy_datetime.expected -
+	./$(COMPILER) test/test_nilpy_copy_copy_of_containers_and_subclasses.npy $(TESTTMP)/test_nilpy_copy_kinds26
+	$(TESTTMP)/test_nilpy_copy_kinds26 | diff -u test/test_nilpy_copy_copy_of_containers_and_subclasses.expected -
+	./$(COMPILER) test/test_nilpy_an_annotated_dict_calls_a_subclass_override.npy $(TESTTMP)/test_nilpy_cont_annot26
+	$(TESTTMP)/test_nilpy_cont_annot26 | diff -u test/test_nilpy_an_annotated_dict_calls_a_subclass_override.expected -
+	./$(COMPILER) test/test_nilpy_sequences_compare_like_cpython.npy $(TESTTMP)/test_nilpy_seq_order26
+	$(TESTTMP)/test_nilpy_seq_order26 | diff -u test/test_nilpy_sequences_compare_like_cpython.expected -
 	./$(COMPILER) test/test_nilpy_sort_by_plain_keys.npy $(TESTTMP)/test_nilpy_sortplain
 	$(TESTTMP)/test_nilpy_sortplain | diff -u test/test_nilpy_sort_by_plain_keys.expected -
 	./$(COMPILER) test/test_nilpy_plain_text_routines.npy $(TESTTMP)/test_nilpy_plaintext
 	$(TESTTMP)/test_nilpy_plaintext | diff -u test/test_nilpy_plain_text_routines.expected -
+	./$(COMPILER) test/test_nilpy_a_pascal_method_of_another_class_does_not_run.npy $(TESTTMP)/test_nilpy_dyn_pasclass26
+	$(TESTTMP)/test_nilpy_dyn_pasclass26 | diff -u test/test_nilpy_a_pascal_method_of_another_class_does_not_run.expected -
+	./$(COMPILER) test/test_nilpy_a_methods_missing_result_is_none.npy $(TESTTMP)/test_nilpy_dyn_procnone26
+	$(TESTTMP)/test_nilpy_dyn_procnone26 | diff -u test/test_nilpy_a_methods_missing_result_is_none.expected -
+	./$(COMPILER) test/test_nilpy_a_builtin_container_subclass_overrides_its_methods.npy $(TESTTMP)/test_nilpy_cont_override26
+	$(TESTTMP)/test_nilpy_cont_override26 | diff -u test/test_nilpy_a_builtin_container_subclass_overrides_its_methods.expected -
+	./$(COMPILER) test/test_nilpy_a_method_call_missing_arguments_names_them.npy $(TESTTMP)/test_nilpy_dyn_missing26
+	$(TESTTMP)/test_nilpy_dyn_missing26 | diff -u test/test_nilpy_a_method_call_missing_arguments_names_them.expected -
+	./$(COMPILER) test/test_nilpy_a_method_call_with_the_wrong_argument_count.npy $(TESTTMP)/test_nilpy_dyn_wrongcount26
+	$(TESTTMP)/test_nilpy_dyn_wrongcount26 | diff -u test/test_nilpy_a_method_call_with_the_wrong_argument_count.expected -
 	./$(COMPILER) test/test_nilpy_a_lambda_an_exception_passes_through.npy $(TESTTMP)/test_nilpy_lam_unwind26
 	$(TESTTMP)/test_nilpy_lam_unwind26 | diff -u test/test_nilpy_a_lambda_an_exception_passes_through.expected -
 	./$(COMPILER) test/test_nilpy_a_generator_argument_closes_when_its_statement_ends.npy $(TESTTMP)/test_nilpy_gen_argclose26

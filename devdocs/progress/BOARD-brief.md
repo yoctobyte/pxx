@@ -5,7 +5,7 @@ _ranked queue head, live locks, and what not to claim. Full grid with_
 _summaries: [`BOARD.md`](./BOARD.md). Per-track queue:_
 _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 
-`working:3 unfinished:47 blocked:9 backlog:7 backlog_new:2 backlog-umbrella:16 backlog-core:112 backlog-nilpy:55 backlog-tools:71 backlog-pascal:9 backlog-decide:48 backlog-libs:23 backlog-cfront:25 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:3 experimental:20 rainy-day:51 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:155 done:5637 rejected:90`
+`working:3 unfinished:47 blocked:9 backlog:7 backlog_new:2 backlog-umbrella:16 backlog-core:112 backlog-nilpy:56 backlog-tools:71 backlog-pascal:8 backlog-decide:48 backlog-libs:23 backlog-cfront:25 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:3 experimental:20 rainy-day:51 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:155 done:5640 rejected:90`
 
 ## Held now (working/ — do not touch these files)
 
@@ -101,11 +101,11 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `[p 70] [A]` bug-a-the-signal-alt-stack-is-32768-bytes-of-unconditional-bss (unblocks 1)
 - `[p 70] [A]` feature-a-an-extern-only-variable-still-reserves-its-storage (unblocks 1)
 - `[p 70] [A+O]` feature-opt-rtti-emit-on-use (unblocks 1)
-- `[p 70] [N]` bug-nilpy-a-dynamic-method-call-runs-another-classes-method
 - `[p 70] [T]` bug-t-a-recipe-that-self-skips-a-missing-oracle-is-not-counted-as-a-coverage-hole
 - `[p 68] [E]` feature-demo-songformatter-pxx-target
 - `[p 65] [U]` decide-t-the-full-suite-hook-refuses-prose-about-the-suite (unblocks 5)
 - `[p 65] [A]` bug-a-a-hand-built-com-interface-cannot-be-called (unblocks 1)
 - `[p 65] [P]` bug-p-a-class-nested-type-as-a-specialization-argument-resolves-at-unit-scope (unblocks 1)
+- `[p 65] [T]` bug-t-run-target-sh-s-exit-code-is-discarded-at-1082-call-sites
 
 _369 more ready — `tools/progress.sh ready --track X` for a lane's full queue._

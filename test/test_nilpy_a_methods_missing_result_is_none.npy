@@ -1,0 +1,17 @@
+# A container's procedure and a def without return, through an untyped receiver
+class P:
+    def append(self, v): return ("P", v)
+    def clear(self): pass
+    def go(self): self.n = 1
+class Q:
+    def go(self): return 5
+def f(x):
+    r = x.append(3)
+    print(r, x.clear())
+    return x.append(4)
+def g(x):
+    x.go()
+    print(x.go(), x.go() is None)
+    return x.go()
+print(f([1]), f(P())); print(g(P()), g(Q()))
+

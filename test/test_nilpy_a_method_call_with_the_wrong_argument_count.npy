@@ -1,0 +1,21 @@
+# On a receiver of unknown type: the class that cannot take the call says so, no other class's method runs
+class One:
+    def go(self, a, b): return "One " + a + b
+class Two:
+    def go(self, a): return "Two " + a
+class Three:
+    def go(self, a, b=2, *c): return ("Three", a, b, c)
+class Four(One): pass
+class Five(Two):
+    def go(self, a, b): return "Five"
+def f(t):
+    try: return t.go("x", "y")
+    except TypeError as e: return "TypeError: " + str(e)
+def g(t):
+    try: return t.go("x")
+    except TypeError as e: return "TypeError: " + str(e)
+for c in (One(), Two(), Three(), Four(), Five()): print(f(c), g(c))
+for c in (1, None, "s", [1]):
+    try: f(c)
+    except AttributeError as e: print(e)
+

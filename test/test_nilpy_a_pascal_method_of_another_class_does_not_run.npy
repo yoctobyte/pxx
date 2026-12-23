@@ -1,0 +1,9 @@
+# Two Pascal classes share a method name; one takes any number of arguments.
+import 'pystar_only_method.pas' as w
+def f(t):
+    try: return t.sel("x", "y")
+    except TypeError as e: return "TypeError: " + str(e)
+def g(t): return t.sel("x")
+print(w.Tr().sel("x", "y"))
+print(f(w.Tr()), g(w.Tr()))
+print(f(w.Lb()), g(w.Lb()))

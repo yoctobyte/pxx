@@ -1,0 +1,42 @@
+# dict, list and set methods a subclass defines, through an untyped receiver
+class MD(dict):
+    def keys(self): return ["k"]
+    def values(self): return ["v"]
+    def items(self): return ["i"]
+    def get(self, k, d=None): return "got"
+    def copy(self): return "cp"
+    def clear(self): return "clr"
+    def update(self, x): return "upd"
+    def setdefault(self, k, d=None): return "sd"
+class ML(list):
+    def append(self, v): return "app"
+    def index(self, v): return "ix"
+    def sort(self): return "srt"
+    def pop(self, i=0): return "pp"
+    def copy(self): return "cp"
+    def count(self, v): return "cnt"
+    def extend(self, v): return "ext"
+    def reverse(self): return "rev"
+class MS(set):
+    def add(self, v): return "add"
+    def union(self, v): return "un"
+    def discard(self, v): return "dis"
+def fd(x):
+    print(x.keys()); print(x.values()); print(x.items()); print(x.get(1)); print(x.get(1, 2))
+    print(x.copy()); print(x.clear()); print(x.update({})); print(x.setdefault(1, 2))
+def fl(x):
+    print(x.append(1)); print(x.index(1)); print(x.sort()); print(x.pop()); print(x.pop(1)); print(x.copy()); print(x.count(1)); print(x.extend([1])); print(x.reverse())
+def fs(x):
+    print(x.add(1)); print(x.union({1})); print(x.discard(1))
+fd(MD()); fl(ML()); fs(MS())
+fd2 = {1: 2}
+def pl(x):
+    print(list(x.keys()), list(x.values()), list(x.items()), x.get(1), x.copy())
+pl(fd2)
+for k in MD().keys(): print(k)
+def it(x):
+    for k in x.keys(): print(k)
+    for k in x.items(): print(k)
+    print(list(x.keys()), sorted(x.items()), len(x.values()))
+it(MD())
+
