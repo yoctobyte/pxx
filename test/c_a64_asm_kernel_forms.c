@@ -22,5 +22,12 @@ int main(void) {
   __asm__ volatile ("msr tpidr_el0, %0" :: "r"(old));
   __asm__ volatile ("mrs %0, cntvct_el0" : "=r"(v));
   printf("%ld %ld %ld %ld %lx %d\n", cell, out[0], out[1], t, tp, v > 0);
+  /* labels inside the block: the usual exclusive retry loop, and a counted loop */
+  __asm__ volatile ("1: ldaxr %0, [%2]\n\tadd %0, %0, #5\n\tstlxr %w1, %0, [%2]\n\tcbnz %w1, 1b"
+                    : "=&r"(v), "=&r"(st) : "r"(pc) : "memory");
+  a = 0; b = 10;
+  __asm__ volatile ("cbz %1, 2f\n1:\tadd %0, %0, %1\n\tsub %1, %1, #1\n\tcmp %1, #0\n\tb.ne 1b\n2:\ttbz %0, #0, done\n\tadd %0, %0, #100\ndone:"
+                    : "+r"(a), "+r"(b));
+  printf("%ld %ld %ld\n", cell, a, b);
   return 0;
 }

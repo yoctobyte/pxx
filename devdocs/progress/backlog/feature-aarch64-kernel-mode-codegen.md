@@ -46,3 +46,9 @@ c_a64_asm_kernel_forms runs the user-mode-legal ones with operands in qemu.
 Still open in item 1: labels and branches (`b`, `cbnz` to a local label),
 `adrp` with `:lo12:` (both need relocations from inline asm), cas* (LSE),
 and `.S` files for aarch64. Items 2-4 untouched.
+
+2026-12-23 later: labels and branches inside one asm block (`name:`, `1:`
+with 1b/1f; b, b.cond, cbz/cbnz, tbz/tbnz), resolved at encode time,
+byte-identical to llvm-mc on a 14-word block; c_a64_asm_kernel_forms runs
+an ldaxr/stlxr retry loop and a counted loop. A branch out of the block is
+still refused.

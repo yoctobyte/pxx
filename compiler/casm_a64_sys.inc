@@ -377,11 +377,137 @@ begin
   CA64Word(op or (Int64(size) shl 30) or (Int64(rs) shl 16) or (Int64(rn) shl 5) or rt);
 end;
 
+{ ---- labels and branches inside ONE asm block --------------------------
+  Both ends are in the block's own bytes, so a branch is resolved when the
+  block is done (CA64ResolveLabels): no relocation. `name:` and GNU's numeric
+  `1:` with `1b` (the nearest before) / `1f` (the nearest after). A label the
+  block does not define is refused. }
+const
+  CA64_MAX_LBL = 128;
+var
+  CA64LblName: array[0..CA64_MAX_LBL-1] of AnsiString;
+  CA64LblPos: array[0..CA64_MAX_LBL-1] of Integer;
+  CA64LblCount: Integer;
+  CA64FixName: array[0..CA64_MAX_LBL-1] of AnsiString;
+  CA64FixPos: array[0..CA64_MAX_LBL-1] of Integer;
+  CA64FixKind: array[0..CA64_MAX_LBL-1] of Integer;   { 26: b, 19: b.cond/cbz, 14: tbz }
+  CA64FixCount: Integer;
+
+procedure CA64DefLabel(const nm: AnsiString);
+begin
+  if CA64LblCount >= CA64_MAX_LBL then CA64Fail('too many labels in one asm block');
+  CA64LblName[CA64LblCount] := nm;
+  CA64LblPos[CA64LblCount] := AsmBytesCount;
+  Inc(CA64LblCount);
+end;
+
+{ the branch word at the current position, to be patched with the label's
+  distance }
+procedure CA64BranchTo(word: Int64; const target: AnsiString; kind: Integer);
+var t: AnsiString;
+begin
+  t := AsmTextTrim(target);
+  if (t = '') or (t[1] = '#') then CA64Fail(CA64Mn + ' needs a label');
+  if CA64FixCount >= CA64_MAX_LBL then CA64Fail('too many branches in one asm block');
+  CA64FixName[CA64FixCount] := t;
+  CA64FixPos[CA64FixCount] := AsmBytesCount;
+  CA64FixKind[CA64FixCount] := kind;
+  Inc(CA64FixCount);
+  CA64Word(word);
+end;
+
+procedure CA64ResolveLabels;
+var f, i, at, k, digits: Integer; nm: AnsiString; dir: Char; d, w, mask: Int64;
+begin
+  for f := 0 to CA64FixCount - 1 do
+  begin
+    nm := CA64FixName[f];
+    at := -1;
+    dir := ' ';
+    digits := 0;
+    for k := 1 to Length(nm) do if (nm[k] >= '0') and (nm[k] <= '9') then Inc(digits);
+    if (Length(nm) >= 2) and (digits = Length(nm) - 1) and
+       ((nm[Length(nm)] = 'b') or (nm[Length(nm)] = 'f')) then
+    begin
+      dir := nm[Length(nm)];
+      nm := Copy(nm, 1, Length(nm) - 1);
+    end;
+    if dir = 'b' then
+    begin
+      for i := 0 to CA64LblCount - 1 do
+        if (CA64LblName[i] = nm) and (CA64LblPos[i] <= CA64FixPos[f]) then at := CA64LblPos[i];
+    end
+    else if dir = 'f' then
+    begin
+      for i := CA64LblCount - 1 downto 0 do
+        if (CA64LblName[i] = nm) and (CA64LblPos[i] > CA64FixPos[f]) then at := CA64LblPos[i];
+    end
+    else
+      for i := 0 to CA64LblCount - 1 do
+        if CA64LblName[i] = nm then
+        begin
+          if at >= 0 then Error('C: aarch64 inline asm: label ' + nm + ' is defined twice');
+          at := CA64LblPos[i];
+        end;
+    if at < 0 then
+      Error('C: aarch64 inline asm: branch to ' + CA64FixName[f] +
+            ', which this asm block does not define (a branch out of the block is not supported)');
+    d := (at - CA64FixPos[f]) div 4;
+    k := CA64FixKind[f];
+    mask := (Int64(1) shl k) - 1;
+    if (d < -(Int64(1) shl (k - 1))) or (d >= (Int64(1) shl (k - 1))) then
+      Error('C: aarch64 inline asm: branch to ' + CA64FixName[f] + ' is out of range');
+    w := 0;
+    for i := 0 to 3 do w := w or (Int64(AsmBytes[CA64FixPos[f] + i]) shl (8 * i));
+    if k = 26 then w := w or (d and mask)
+    else if k = 19 then w := w or ((d and mask) shl 5)
+    else w := w or ((d and mask) shl 5);
+    for i := 0 to 3 do AsmBytes[CA64FixPos[f] + i] := Byte((w shr (8 * i)) and $FF);
+  end;
+end;
+
+{ b, b.cond / b<cond>, cbz/cbnz, tbz/tbnz to a label of this block }
+function CA64EncodeBranch(const mn: AnsiString): Boolean;
+var cc, rt: Integer; is64: Boolean; v: Int64;
+begin
+  Result := True;
+  if mn = 'b' then begin CA64Need(1); CA64BranchTo($14000000, CA64Ops[0], 26); Exit; end;
+  cc := -1;
+  if (Length(mn) > 2) and (mn[1] = 'b') and (mn[2] = '.') then cc := CA64Cond(Copy(mn, 3, Length(mn) - 2))
+  else if (Length(mn) = 3) and (mn[1] = 'b') then cc := CA64Cond(Copy(mn, 2, 2));
+  if (cc >= 0) and (cc <= 14) then
+  begin
+    CA64Need(1); CA64BranchTo($54000000 or cc, CA64Ops[0], 19); Exit;
+  end;
+  if (mn = 'cbz') or (mn = 'cbnz') then
+  begin
+    CA64Need(2);
+    if not CA64GpOrSp(CA64Ops[0], False, rt, is64) then CA64Fail(mn + ' takes a register');
+    if mn = 'cbz' then v := $34000000 else v := $35000000;
+    if is64 then v := v or $80000000;
+    CA64BranchTo(v or rt, CA64Ops[1], 19);
+    Exit;
+  end;
+  if (mn = 'tbz') or (mn = 'tbnz') then
+  begin
+    CA64Need(3);
+    if not CA64GpOrSp(CA64Ops[0], False, rt, is64) then CA64Fail(mn + ' takes a register');
+    v := CA64I(1);
+    if (v < 0) or (v > 63) or ((v > 31) and not is64) then CA64Fail(mn + ': bit number out of range');
+    if mn = 'tbz' then cc := 0 else cc := 1;
+    CA64BranchTo($36000000 or (Int64(cc) shl 24) or ((v shr 5) shl 31) or ((v and 31) shl 19) or rt,
+                 CA64Ops[2], 14);
+    Exit;
+  end;
+  Result := False;
+end;
+
 { True when mn is one of these instructions (then it is encoded) }
 function CA64EncodeSys(const mn: AnsiString): Boolean;
 var r, rt: Integer; so: Int64; b64, takesReg: Boolean; v: Int64; sfx: Char; base: AnsiString;
 begin
   Result := True;
+  if CA64EncodeBranch(mn) then Exit;
   if (mn = 'mrs') or (mn = 'msr') then
   begin
     CA64Need(2);

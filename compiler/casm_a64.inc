@@ -464,6 +464,7 @@ end;
 procedure CA64EncodeTemplate(const tpl: AnsiString);
 var s, line, nm: AnsiString; i, j, k, num, sz: Integer; md: Char;
 begin
+  CA64LblCount := 0; CA64FixCount := 0;
   s := '';
   i := 1;
   while i <= Length(tpl) do
@@ -516,6 +517,16 @@ begin
       j := Pos('//', line);
       if j > 0 then line := Copy(line, 1, j - 1);
       line := AsmTextTrim(line);
+      { `name:` / `1:` before an instruction (or alone) }
+      j := Pos(':', line);
+      while (j > 1) and (Pos(' ', AsmTextTrim(Copy(line, 1, j - 1))) = 0) and
+            (Pos('[', Copy(line, 1, j)) = 0) and (Pos(',', Copy(line, 1, j)) = 0) do
+      begin
+        CA64Line := line;
+        CA64DefLabel(AsmTextTrim(Copy(line, 1, j - 1)));
+        line := AsmTextTrim(Copy(line, j + 1, Length(line) - j));
+        j := Pos(':', line);
+      end;
       if line <> '' then CA64EncodeLine(line);
       line := '';
     end
@@ -523,4 +534,5 @@ begin
     else line := line + s[i];
     Inc(i);
   end;
+  CA64ResolveLabels;
 end;
