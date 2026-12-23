@@ -4,7 +4,7 @@ title: "Nodisx: gcc 4.8.5 built by the g++ 4.7.4 that pxx built (next link to gc
 track: nodisx
 prio: 60
 type: feature
-status: in-progress
+status: done
 created: 2026-12-23
 found-by: pxx2 (feature-nodisx-gcc-4-7-4-built-by-pxx, done)
 owner: pxx2
@@ -70,3 +70,12 @@ gcc47 pxx build with C++ and GCC47_PROBES=pxx. Clean run on seven
 (job 20261223-183326-1e65, -j4): 42 min, 20.8 GB peak, the three smoke
 programs pass. Still to do: the on-site form (record.sh/onsite.sh, as
 gcc47 has), and the cc1plus memory (the heap ticket).
+
+## Done 2026-12-23
+
+tools/nodisx/gcc48/build.sh (c4e7cb6be9): clean seven run PASS, smoke C,
+C++ and C++ exceptions. The question left open above is answered by gcc
+15's own INSTALL/prerequisites.html: gcc 15 needs an ISO C++14 compiler
+(GCC 5.4 or newer); "versions of GCC prior to 15 allow bootstrapping
+with an ISO C++11 compiler". g++ 4.8.5 is C++11, so it cannot build gcc
+15 directly. Next step: feature-nodisx-gcc-14-built-by-gxx-4-8-5.
