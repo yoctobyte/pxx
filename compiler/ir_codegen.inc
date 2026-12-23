@@ -16145,7 +16145,7 @@ procedure IREmitMachineCode;
 var i, lblId, pos, targetOffset, f, procIdx, excSkip, lastNoFallEnd: Integer;
     condNode, cLeft, cRight: Integer;
     cOp: TTokenKind;
-    cmpUns, fused, cmpImmOk, jumpIfTrue: Boolean;
+    cmpUns, fused, cmpImmOk, jumpIfTrue, testAnd: Boolean;
     w1JccLeftReg: Integer;   { -O3 W1 slice 5: 0 = cLeft is in rax, else r12..r15 }
     w1JccRightKind, w1JccRightReg, w1JccRightOff: Integer;  { -O3 W1 slice 7 }
 begin
@@ -16470,7 +16470,20 @@ begin
             if (OptLevel >= 3) and (IRKind[cLeft] = IR_LOAD_SYM) and
                (cmpImmOk or LeafSymRcxLoadable(cRight)) then
               w1JccLeftReg := ResidentRegOf(IRA[cLeft]);
-            if cmpImmOk then
+            { `(x & m) == 0` / `!= 0`, m a constant in [0, 2^31): `test rax, m`
+              on x sets ZF exactly as `and rax, m; cmp rax, 0` does, so the and
+              and the compare are one instruction (a kernel's flag tests:
+              `if (f->flags & X)`, Rainyday 0158). }
+            testAnd := cmpImmOk and (w1JccLeftReg = 0) and (IRIVal[cRight] = 0) and
+                       ((IRC[condNode] = Ord(tkEq)) or (IRC[condNode] = Ord(tkNeq))) and
+                       (IRKind[cLeft] = IR_BINOP) and (IRC[cLeft] = Ord(tkAnd)) and
+                       (IRB[cLeft] >= 0) and (IRKind[IRB[cLeft]] = IR_CONST_INT) and
+                       (IRIVal[IRB[cLeft]] >= 0) and (IRIVal[IRB[cLeft]] <= 2147483647) and
+                       not TypeIsInt128(IntToTypeKind(IRTk[cLeft])) and
+                       not TypeIsInt128(IntToTypeKind(IRTk[IRA[cLeft]]));
+            if testAnd then
+              IREmitNode(IRA[cLeft])
+            else if cmpImmOk then
             begin
               if w1JccLeftReg = 0 then IREmitNode(cLeft);
             end
@@ -16546,7 +16559,9 @@ begin
               IREmitNode(cRight); EmitB($48); EmitB($89); EmitB($C1); EmitB($58); { mov rcx,rax; pop rax }
               X64DepthAdd(-8);
             end;
-            if cmpImmOk then
+            if testAnd then
+              begin EmitB($48); EmitB($A9); EmitI32(Integer(IRIVal[IRB[cLeft]])); end  { test rax, imm32 }
+            else if cmpImmOk then
               EmitCmpLeftImm32(w1JccLeftReg, Integer(IRIVal[cRight]))  { cmp rax|rN, imm32 }
             else if w1JccRightKind = W1CMP_REG then
               EmitCmpLeftReg(w1JccLeftReg, w1JccRightReg)              { cmp rax|rN, rM }

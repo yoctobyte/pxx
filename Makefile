@@ -24250,6 +24250,10 @@ test-core: $(COMPILER)
 	./$(COMPILER) -O2 -Ilib/crtl/include test/c_a_conditional_expression_branches_on_its_condition.c $(TESTTMP)/c_terncond26
 	gcc -w -std=gnu99 -o $(TESTTMP)/c_terncond_gcc test/c_a_conditional_expression_branches_on_its_condition.c
 	tools/expect_same.sh c_terncond26 "$$($(TESTTMP)/c_terncond26)" "$$($(TESTTMP)/c_terncond_gcc)"
+	# (x & m) ==/!= 0 BRANCHES ON ONE test (no and, no cmp). Rainyday 0158.
+	./$(COMPILER) -O2 -Ilib/crtl/include test/c_a_mask_test_against_zero_is_one_test_instruction.c $(TESTTMP)/c_masktest26
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_masktest_gcc test/c_a_mask_test_against_zero_is_one_test_instruction.c
+	tools/expect_same.sh c_masktest26 "$$($(TESTTMP)/c_masktest26)" "$$($(TESTTMP)/c_masktest_gcc)"
 	# A SWITCH DISPATCHES BY BINARY SEARCH over its sorted cases (was a
 	# linear compare chain). perf-c-a-dense-switch-is-a-linear-compare-chain
 	./$(COMPILER) -Ilib/crtl/include test/c_a_large_switch_dispatches_by_binary_search.c $(TESTTMP)/c_swbsearch26
