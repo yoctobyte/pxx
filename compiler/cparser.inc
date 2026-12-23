@@ -3201,8 +3201,9 @@ begin
   else minBits := Int64($0010000000000000);                              { DBL_MIN }
   asn := CFloatTemp(x, sym);
   nan := CMakeBinop(Ord(tkNeq), CFloatRef(sym), CFloatRef(sym));
-  fin := CMakeBinop(Ord(tkEq), CMakeBinop(Ord(tkMinus), CFloatRef(sym), CFloatRef(sym)),
-                    CMakeBinop(Ord(tkMinus), CFloatRef(sym), CFloatRef(sym)));
+  { finite by quiet comparisons: `x - x` of an infinity raised FE_INVALID }
+  fin := CMakeBinop(Ord(tkAmp), CMakeBinop(Ord(tkLe), CFloatRef(sym), CFpLit(Int64($7FEFFFFFFFFFFFFF))),
+                    CMakeBinop(Ord(tkGe), CFloatRef(sym), CFpLit(Int64($FFEFFFFFFFFFFFFF))));
   zero := CMakeBinop(Ord(tkEq), CFloatRef(sym), CFloatZero);
   small := CFpTern(CMakeBinop(Ord(tkLt), CFloatRef(sym), CFpLit(minBits)),
                    CMakeBinop(Ord(tkGt), CFloatRef(sym), CFpLit(minBits or Int64($8000000000000000))),
@@ -4265,10 +4266,8 @@ begin
         { the float classification and comparison builtins libstdc++'s
           <cmath> calls (std::isinf, std::isfinite, std::isless, ...),
           lowered like __builtin_isnan to comparisons on hidden double
-          locals, each argument evaluated once. x - x is NaN exactly when x
-          is infinite or NaN, so isfinite is x - x == x - x and isinf is
-          x == x and x - x != x - x. googletest's gtest-all.cc (std::isinf
-          in FloatingPoint printing) stopped at the call. }
+          locals, each argument evaluated once. googletest's gtest-all.cc
+          (std::isinf in FloatingPoint printing) stopped at the call. }
         node := CMakeNanBuiltin(name, argHead);
         if node >= 0 then begin Result := node; Exit; end;
         node := CMakeFpClassBuiltin(name, argHead);
@@ -4276,14 +4275,29 @@ begin
         if ((name = '__builtin_isinf') or (name = '__builtin_isfinite')) and (argHead >= 0) and
            (ASTRight[argHead] < 0) then
         begin
+          { by quiet comparisons, no arithmetic: `x - x` of an infinity
+            raised FE_INVALID, which gcc's isfinite never does (fmt
+            format-test float_test.isnan checks the flags after
+            isfinite (inf)). isfinite is -DBL_MAX <= x <= DBL_MAX, isinf
+            x == inf or x == -inf; a NaN fails both }
           node := CFloatTemp(ASTLeft[argHead], fraSym);
-          fraArg := CMakeBinop(Ord(tkMinus), CFloatRef(fraSym), CFloatRef(fraSym));
-          fraIdn := CMakeBinop(Ord(tkMinus), CFloatRef(fraSym), CFloatRef(fraSym));
+          fraArg := AllocNode(AN_FLOAT_LIT);
+          fraIdn := AllocNode(AN_FLOAT_LIT);
+          ASTTk[fraArg] := Ord(tyDouble); ASTTk[fraIdn] := Ord(tyDouble);
           if name = '__builtin_isfinite' then
-            fraIdn := CMakeBinop(Ord(tkEq), fraArg, fraIdn)
+          begin
+            ASTIVal[fraArg] := $7FEFFFFFFFFFFFFF;          { DBL_MAX }
+            ASTIVal[fraIdn] := Int64($FFEFFFFFFFFFFFFF);   { -DBL_MAX }
+            fraIdn := CMakeBinop(Ord(tkAmp), CMakeBinop(Ord(tkLe), CFloatRef(fraSym), fraArg),
+                                 CMakeBinop(Ord(tkGe), CFloatRef(fraSym), fraIdn));
+          end
           else
-            fraIdn := CMakeBinop(Ord(tkAmp), CMakeBinop(Ord(tkEq), CFloatRef(fraSym), CFloatRef(fraSym)),
-                                 CMakeBinop(Ord(tkNeq), fraArg, fraIdn));
+          begin
+            ASTIVal[fraArg] := $7FF0000000000000;          { inf }
+            ASTIVal[fraIdn] := Int64($FFF0000000000000);   { -inf }
+            fraIdn := CMakeBinop(Ord(tkPipe), CMakeBinop(Ord(tkEq), CFloatRef(fraSym), fraArg),
+                                 CMakeBinop(Ord(tkEq), CFloatRef(fraSym), fraIdn));
+          end;
           Result := AllocNode(AN_COMMA);
           ASTLeft[Result] := node; ASTRight[Result] := fraIdn;
           ASTTk[Result] := ASTTk[fraIdn];

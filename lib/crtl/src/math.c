@@ -1139,8 +1139,10 @@ float modff(float x, float *ip) {
 /* scalbn == ldexp for binary floating point. */
 double scalbn(double x, int e) { return ldexp(x, e); }
 
-/* finite <=> x - x == 0 (inf - inf and nan - nan are NaN, NaN != 0). */
-int isfinite(double x) { double d = x - x; return d == d && d == 0.0; }
+/* finite <=> the exponent is not all ones. By the bits: `x - x` of an
+   infinity raised FE_INVALID, which glibc's isfinite never does (fmt
+   format-test float_test.isnan checks the flags). */
+int isfinite(double x) { unsigned long long b; __builtin_memcpy(&b, &x, 8); return ((b >> 52) & 0x7ff) != 0x7ff; }
 int finite(double x) { return isfinite(x); }
 int finitef(float x) { return isfinite((double)x); }
 void sincos(double x, double *s, double *c) { *s = sin(x); *c = cos(x); }
