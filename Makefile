@@ -1865,13 +1865,15 @@ test-nilpy: $(COMPILER)
 	# testmgr merges them into one ordered job. Same failure class the splitter
 	# already handles for .so/LD_LIBRARY_PATH, reached through a shell variable.
 	# regression-test-nilpy-callbacks
+	# The .got files are spelled out for the same scan: testmgr gives each run its
+	# own copy of the /tmp paths it can see, and two runs shared these.
 	@if command -v xvfb-run >/dev/null 2>&1; then \
-	  for t in tkinter_facade:$(TESTTMP)/test_nilpy_tkinter26 field_class_identity:$(TESTTMP)/test_nilpy_fldcls26 callbacks:$(TESTTMP)/test_nilpy_tkcb26; do \
-	    src=$${t%%:*}; bin=$${t##*:}; \
-	    timeout 120 env GDK_BACKEND=x11 xvfb-run -a $$bin > $(TESTTMP)/$$src.got 2>&1; rc=$$?; \
+	  for t in tkinter_facade:$(TESTTMP)/test_nilpy_tkinter26:$(TESTTMP)/tkinter_facade.got field_class_identity:$(TESTTMP)/test_nilpy_fldcls26:$(TESTTMP)/field_class_identity.got callbacks:$(TESTTMP)/test_nilpy_tkcb26:$(TESTTMP)/callbacks.got; do \
+	    src=$${t%%:*}; got=$${t##*:}; bin=$${t#*:}; bin=$${bin%:*}; \
+	    timeout 120 env GDK_BACKEND=x11 xvfb-run -a $$bin > $$got 2>&1; rc=$$?; \
 	    if [ "$$rc" = "124" ]; then echo "  tk: $$src TIMEOUT after 120s under Xvfb (hung, not a wrong exit)"; exit 1; fi; \
-	    [ "$$rc" = "0" ] || { echo "  tk: $$src EXITED NONZERO under Xvfb"; cat $(TESTTMP)/$$src.got; exit 1; }; \
-	    diff -u examples/tk/$$src.expected $(TESTTMP)/$$src.got \
+	    [ "$$rc" = "0" ] || { echo "  tk: $$src EXITED NONZERO under Xvfb"; cat $$got; exit 1; }; \
+	    diff -u examples/tk/$$src.expected $$got \
 	      || { echo "  tk: $$src OUTPUT CHANGED"; exit 1; }; \
 	  done; \
 	  echo "  tk: facade, field-class identity and callbacks ran under Xvfb"; \

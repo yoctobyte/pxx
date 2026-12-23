@@ -4,6 +4,7 @@ prio: 40
 type: bug
 blocked-by: []
 summary: "The tk loop in `test-nilpy` spells its BINARIES by full path — that was the callbacks fix — but still captures output to `$(TESTTMP)/$$src.got`. `make -n` yields `/tmp/$src.got`, which testmgr's filename scan cannot match, so those three files are never privatized and two concurrent runs share them. Found by T's new lint, in the recipe whose earlier fix was believed complete."
+status: done
 ---
 
 # The tk `.got` capture files are invisible to testmgr's privatization
@@ -78,3 +79,11 @@ prints on every run rather than being silently tolerated. **When this is fixed,
 delete that entry** — the devtest already prints an explicit "no longer reaches
 /tmp through a variable — remove it from KNOWN and close its ticket" when a
 known-open instance clears.
+
+## 2026-12-23: done
+
+The loop items carry the .got path as a third field; `make -n test-nilpy` shows
+all three literally. The recipe was run as expanded: three demos green.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
