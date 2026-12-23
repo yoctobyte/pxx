@@ -61,3 +61,17 @@ sessions re-measure any version named to them.
   open. #2/#4 are the instruction-selector project (the 12-05 note in
   feature-opt-o3-register-pressure: a --regalloc on this accumulator
   selector made the kernel larger at -O2).
+- 2026-12-23, f2d8d94362 (`test` for masks, ?: branching, void returns,
+  empty arrays) measured by rainyday: pipe round trip unchanged within
+  noise (gcc 9.49/7.41 us, pxx 14.04/14.41), image -20 KB, 14/14 units
+  pass; pxxcases gcc/pxx fd_get 7.1/18.7 ns (was 26.5), cross-object call
+  3.8/7.8, acct 9.0/23.4, tail call 8.6/27.9, ring copy 167/940. The
+  remaining 2x is #2/#4. rainyday needs no more small ones.
+- #5 tail calls, scoped with rainyday: only a register-only sibcall is
+  wanted (<= 6 integer arguments, no stack arguments, no struct or float
+  arguments, no local whose address escapes, same return class, caller not
+  variadic). Their 8-argument syscall_run they will drop on their side; no
+  stack-argument rewriting for them. Not small: x86-64 IR_CALL emission
+  (ir_codegen.inc, ~2000 lines from `IR_CALL:`) sets arguments up
+  interleaved with the call, and the epilogue (callee-saved restores,
+  leave) would have to run between the argument setup and a `jmp`. Open.
