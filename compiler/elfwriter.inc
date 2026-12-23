@@ -7922,6 +7922,22 @@ begin
     slot in .data, not the callee. The slot's own relocation is in .rela.data. }
   for i := 0 to DynCallCount-1 do
   begin
+    { A CALL TO ANOTHER OBJECT'S FUNCTION IS A DIRECT CALL. `call [rip+slot]`
+      (FF 15) becomes `addr32 call rel32` (67 E8, the same 6 bytes, the form
+      ld's GOTPCRELX relaxation writes) with R_X86_64_PLT32 against the
+      callee: ld and --link resolve it directly, or through a PLT in a shared
+      link. It went through a writable pointer in .data: slower, and in
+      Rainyday's kernel 9,800 of them, each a hijack target (their ticket
+      0158). Loads of the slot (`@f`, a stored function address) keep it. }
+    if (TargetArch = TARGET_X86_64) and (DynCallCodePos[i] >= 2) and
+       (Code[DynCallCodePos[i] - 2] = $FF) and (Code[DynCallCodePos[i] - 1] = $15) and
+       (ObjExtSym(extSym0, DynCallExtIdx[i]) >= 0) then
+    begin
+      Code[DynCallCodePos[i] - 2] := $67;
+      Code[DynCallCodePos[i] - 1] := $E8;
+      ObjRelPush(DynCallCodePos[i], ObjExtSym(extSym0, DynCallExtIdx[i]), 4, -4);
+      Continue;
+    end;
     { `call qword ptr [rip+disp32]` naming our own GOT slot in .data: PC32, so
       the addend carries the -4 to the end of the instruction. }
     ObjDRef(0, ExternalGotOff[DynCallExtIdx[i]], csym, crel);
