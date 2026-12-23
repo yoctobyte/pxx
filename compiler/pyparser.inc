@@ -4380,6 +4380,7 @@ begin
     op := CurTok.Kind;
     Next; PyParseBitOperand; right := CurASTNode;
     left := PyBitRotate(op, left, right);
+    LastExprTk := IntToTypeKind(ASTTk[left]);
   end;
   CurASTNode := left;
 end;
@@ -4393,6 +4394,7 @@ begin
   begin
     Next; PyParseShift; right := CurASTNode;
     left := PyBitRotate(tkAmp, left, right);
+    LastExprTk := IntToTypeKind(ASTTk[left]);
   end;
   CurASTNode := left;
 end;
@@ -4406,6 +4408,7 @@ begin
   begin
     Next; PyParseBitAnd; right := CurASTNode;
     left := PyBitRotate(tkXor, left, right);
+    LastExprTk := IntToTypeKind(ASTTk[left]);
   end;
   CurASTNode := left;
 end;
@@ -4419,6 +4422,7 @@ begin
   begin
     Next; PyParseBitXor; right := CurASTNode;
     left := PyBitRotate(tkPipe, left, right);
+    LastExprTk := IntToTypeKind(ASTTk[left]);
   end;
   CurASTNode := left;
 end;
@@ -4660,14 +4664,9 @@ begin
       neg := CurTok.Kind = tkNot;
       if neg then Next;
       Expect(tkIn, 'in');
-      { `x in ("a", "b")` — a TUPLE on the right. Built as the same TPyList a
-        `[...]` literal produces, so membership, evaluation order and the
-        container dispatch below are all shared rather than special-cased.
-        A plain `(expr)` has no top-level comma and still parses as grouping. }
-      if PyTupleParenAhead then
-        PyParseListLiteralT(tkLParen, tkRParen, False)
-      else
-        PyParseBitOr;
+      { `x in ("a", "b")` — a TUPLE on the right, a value like any other:
+        `x in (a,) + rest` goes on after its parenthesis. }
+      PyParseBitOr;
       right := CurASTNode;
       { `x in map(f, xs)` — CPython consumes the cursor to answer, so drain it
         here and let the ordinary container dispatch below treat it as the list
@@ -17948,6 +17947,10 @@ begin
   else if dotted = 'math.fsum' then Result := 'pymath_fsum'
   else if dotted = 'math.dist' then Result := 'pymath_dist'
   else if dotted = 'math.perm' then Result := 'pymath_perm'
+  else if dotted = 'math.gcd' then Result := 'pymath_gcd'
+  else if dotted = 'math.lcm' then Result := 'pymath_lcm'
+  else if dotted = 'math.factorial' then Result := 'pymath_factorial'
+  else if dotted = 'math.comb' then Result := 'pymath_comb'
   { `import random` resolved to nothing at all — every name under it was
     `undefined variable`, and it is one of the first imports a script reaches
     for. The generator is pylib's own (SplitMix64); the SEQUENCE is not
@@ -19177,6 +19180,23 @@ begin
   if ASTIVal[PyForceVariant] < 0 then Error('Nil Python: pylib (pyvar_id) not loaded');
   ASTTk[PyForceVariant] := Ord(tyVariant);
   ASTLeft[PyForceVariant] := argNode;
+end;
+
+{ `a / b` of ints of which one may exceed 64 bits: a Double, rounded once. }
+function PyTrueDivInts(left, right: Integer): Integer;
+var a0, a1: Integer;
+begin
+  a0 := AllocNode(AN_ARG);
+  a1 := AllocNode(AN_ARG);
+  ASTLeft[a0] := PyForceVariant(left);
+  ASTRight[a0] := a1;
+  ASTLeft[a1] := PyForceVariant(right);
+  ASTRight[a1] := -1;
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := FindProc('pytruediv_ii');
+  if ASTIVal[Result] < 0 then Error('Nil Python: pylib (pytruediv_ii) not loaded');
+  ASTLeft[Result] := a0;
+  ASTTk[Result] := Ord(tyDouble);
 end;
 
 { `v.field` (READ) where `v` is a VARIANT: unbox to the class that declares the
@@ -35130,15 +35150,11 @@ begin
   itemsDot := -1;
   if (name2 <> '') and not enumMode then itemsDot := PyItemsSuffixAhead;
   if itemsDot >= 0 then Tokens[itemsDot].Kind := tkColon;
-  { `for pfx in ("a", "b"):` — a TUPLE to iterate, built as the same TPyList a
-    `[...]` literal produces, exactly as the `in` OPERATOR does. }
   if PyForIterNode >= 0 then
   begin
     CurASTNode := PyForIterNode;      { parsed already: PyParseForZip }
     PyForIterNode := -1;
   end
-  else if PyTupleParenAhead then
-    PyParseListLiteralT(tkLParen, tkRParen, False)
   else
     PyParseBoolExpr;
   if itemsDot >= 0 then
@@ -48647,6 +48663,89 @@ begin
     end;
 end;
 
+function PyRetMayOutgrow(bodyLo, bodyHi, s, e, level: Integer): Boolean;
+{ Can the int expression [s, e) exceed 64 bits when its operands do not: a
+  product or a left shift, or a local of this body that was given one? Then
+  the def's result is a variant, as it is for `**`: `return a * b` handed back
+  the low 64 bits, while `c = a * b; return c` was right.
+
+  Not when the whole is bounded again: `... & 0xffff`, `a * b % m`. What
+  stands in a call's or a subscript's brackets is not an operand.
+  An ARGUMENT asks the same (level 9, no body to search): `show(len(xs) * d)`
+  made show's parameter a machine word. }
+var k, q, depth, grp, lastOp: Integer; nm: AnsiString; sum: Boolean;
+begin
+  Result := False;
+  depth := 0; grp := 0; lastOp := -1; sum := False;
+  for k := s to e - 1 do
+    case Tokens[k].Kind of
+      tkLParen, tkLBrack, tkBegin:
+        if (depth = 0) and (Tokens[k].Kind = tkLParen) and
+           ((k = s) or not (Tokens[k - 1].Kind in [tkIdent, tkRParen, tkRBrack, tkString])) then
+          Inc(grp)
+        else
+          Inc(depth);
+      tkRParen, tkRBrack, tkEnd:
+        if depth > 0 then Dec(depth) else Dec(grp);
+    else
+      if (depth = 0) and (grp = 0) then
+      begin
+        if (Tokens[k].Kind = tkAmp) and
+           (((k + 2 = e) and (Tokens[k + 1].Kind = tkInteger)) or
+            ((k = s + 1) and (Tokens[s].Kind = tkInteger))) then Exit;
+        if Tokens[k].Kind in [tkPlus, tkMinus, tkPipe, tkXor, tkShl] then sum := True;
+        if Tokens[k].Kind in [tkStar, tkMod, tkDiv, tkSlash] then lastOp := k;
+      end;
+    end;
+  if (lastOp >= 0) and (Tokens[lastOp].Kind = tkMod) and not sum then Exit;
+  depth := 0;
+  for k := s to e - 1 do
+  begin
+    if Tokens[k].Kind in [tkLBrack, tkBegin] then Inc(depth)
+    else if Tokens[k].Kind in [tkRBrack, tkEnd] then Dec(depth)
+    else if Tokens[k].Kind = tkLParen then
+    begin
+      if (depth > 0) or
+         ((k > s) and (Tokens[k - 1].Kind in [tkIdent, tkRParen, tkRBrack, tkString])) then
+        Inc(depth);
+    end
+    else if Tokens[k].Kind = tkRParen then
+    begin
+      if depth > 0 then Dec(depth);
+    end
+    else if depth = 0 then
+    begin
+      if (Tokens[k].Kind in [tkStar, tkShl]) and (k > s) and (k + 1 < e) and
+         not ((Tokens[k - 1].Kind = tkInteger) and (Tokens[k + 1].Kind = tkInteger)) then
+      begin
+        Result := True;
+        Exit;
+      end;
+      if (Tokens[k].Kind = tkIdent) and (level < 2) and
+         ((k = s) or (Tokens[k - 1].Kind <> tkDot)) and
+         ((k + 1 >= e) or not (Tokens[k + 1].Kind in [tkLParen, tkLBrack, tkDot])) then
+      begin
+        nm := GetTokenStr(k);
+        for q := bodyLo to bodyHi - 3 do
+          if (Tokens[q].Kind = tkIdent) and
+             (Tokens[q + 1].Kind in [tkAssign, tkStarEq, tkShlEq, tkPlusEq]) and
+             (GetTokenStr(q) = nm) and PyWholeTargetAt(q, bodyLo) then
+          begin
+            depth := q + 2;
+            while (depth < bodyHi) and (Tokens[depth].Kind <> tkNewline) do Inc(depth);
+            if (Tokens[q + 1].Kind in [tkStarEq, tkShlEq]) or
+               PyRetMayOutgrow(bodyLo, bodyHi, q + 2, depth, level + 1) then
+            begin
+              Result := True;
+              Exit;
+            end;
+            depth := 0;
+          end;
+      end;
+    end;
+  end;
+end;
+
 function PyInferDefRetTypeScanInner(methodStart: Integer; var retRec: Integer;
                                var sawNone: Boolean): TTypeKind;
 var j, pdepth, bdepth, e, k, e2, rec2, bodyScanStart, curRec: Integer;
@@ -49006,6 +49105,8 @@ begin
              (Tokens[k + 1].Kind = tkStar) then
             bigRet := True;
         end;
+        if not bigRet then
+          bigRet := PyRetMayOutgrow(bodyScanStart, j, j + 1, e, 0);
         if bigRet then
         begin
           cur := tyVariant;
@@ -51888,6 +51989,17 @@ begin
   end;
 end;
 
+function PyNameIsAClass(const nm: AnsiString): Boolean;
+{ Does the program hold a `class nm`? By tokens: it may not be parsed yet. }
+var k: Integer;
+begin
+  Result := True;
+  for k := 0 to TokCount - 2 do
+    if (Tokens[k].Kind = tkClass) and (Tokens[k + 1].Kind = tkIdent) and
+       (GetTokenStr(k + 1) = nm) then Exit;
+  Result := False;
+end;
+
 function PyRangeHasBigIntOp(lo, hi: Integer): Boolean;
 { Does [lo, hi) contain a POWER or a LEFT SHIFT? An int either produces is
   CPython's arbitrary-precision int, not a machine word: `bl(2 ** 100)` typed
@@ -51967,7 +52079,8 @@ begin
   PyInferHdrLo := sHLo;  PyInferHdrHi := sHHi;
   PyInferBodyLo := sBLo; PyInferBodyHi := sBHi;
   if t = tyString then t := tyAnsiString;
-  if PyIsSiteIntTk(t) and PyRangeHasBigIntOp(exprS, exprE) then t := tyVariant;
+  if PyIsSiteIntTk(t) and (PyRangeHasBigIntOp(exprS, exprE) or
+                            PyRetMayOutgrow(0, 0, exprS, exprE, 9)) then t := tyVariant;
   if (t = tyDouble) or (t = tyAnsiString) or PyIsSiteIntTk(t) then Result := t;
   if PxxDbgEnabled('n.psites') then
     WriteLn('PXXDBG n.psites   module constant ', nm, ' binds=', nBind, ' tk=', Ord(t));
@@ -52426,7 +52539,8 @@ begin
       t := PyInferExprType(argS, argE);
       { `2 ** 100` is an int and not a machine word: an int claim is vetoed
         (a variant is a site of a different kind below; PyRangeHasBigIntOp) }
-      if PyIsSiteIntTk(t) and PyRangeHasBigIntOp(argS, argE) then t := tyVariant;
+      if PyIsSiteIntTk(t) and (PyRangeHasBigIntOp(argS, argE) or
+                                PyRetMayOutgrow(0, 0, argS, argE, 9)) then t := tyVariant;
       siteCls := '';
       if (t = tyClass) and (PyInferLastCi >= 0) then
         siteCls := PyRawName(UClsNOff[PyInferLastCi], UClsNLen[PyInferLastCi]);
@@ -52537,6 +52651,10 @@ begin
       else if agreed = tyClass then gaveUp := True
       else if not ((t = tyDouble) or (t = tyAnsiString) or PyIsSiteIntTk(t)) then
       begin
+        { a CLASS handed over by name (`writer(out, Semi)` beside `dialect =
+          "excel"`) is no scalar, and str() of it is no loud coercion }
+        if (t = tyUnknown) and (argE = argS + 1) and (Tokens[argS].Kind = tkIdent) and
+           PyNameIsAClass(GetTokenStr(argS)) then gaveUp := True;
         if (dfltS < 0) or (agreed = tyUnknown) or (t <> tyUnknown) then gaveUp := True;
       end
       else if nSites = 0 then agreed := t
@@ -69306,9 +69424,14 @@ begin
         if (LastExprTk = tyString) or (LastExprTk = tyAnsiString) or
            (LastExprTk = tyChar) then
           ASTIVal[node] := FindProc('pyfloat_parse')
-        else if LastExprTk = tyVariant then
-          { the tag is a RUN-TIME fact: parse a str, widen a number }
-          ASTIVal[node] := FindProc('pyfloat_any')
+        else if (LastExprTk = tyVariant) or
+                TypeIsPromoInt(IntToTypeKind(ASTTk[CurASTNode])) then
+        begin
+          { the tag is a RUN-TIME fact: parse a str, widen a number; and an
+            int that may exceed 64 bits must not pass through an Int64 }
+          CurASTNode := PyForceVariant(CurASTNode);
+          ASTIVal[node] := FindProc('pyfloat_any');
+        end
         else
           ASTIVal[node] := FindProc('pyfloat_ofint');
         if ASTIVal[node] < 0 then Error('Nil Python: pylib (pyfloat_*) not loaded');
@@ -69728,7 +69851,7 @@ begin
         else if CaseEqual(name, 'round') then prevTok := -204
         else if CaseEqual(name, 'frac') then prevTok := -205
         else prevTok := -206;
-        Next; Expect(tkLParen, '('); ParseExpr;
+        Next; Expect(tkLParen, '('); ParseArgExpr;
         { NilPy hands these intrinsics whatever the expression's static type is,
           and an inferred local or parameter is a VARIANT. The lowering below is
           a raw SSE conversion of a double, so a variant argument converted its
@@ -69775,7 +69898,7 @@ begin
                        (rndRawTk = tyBoolean) or TypeIsPromoInt(rndRawTk);
           rndArgTk := rndRawTk;
           rndArg := rndRawArg;               { the un-unboxed argument }
-          ParseExpr;
+          ParseArgExpr;
           Expect(tkRParen, ')');
           { …and with a non-negative ndigits the rounding cannot change an
             integer at all, so the whole call is the identity. A NEGATIVE
@@ -71898,7 +72021,7 @@ begin
          (Tokens[TokPos].Kind = tkLParen) and (FindProc('pyhash_v') >= 0) then
       begin
         Next; Expect(tkLParen, '(');
-        ParseExpr; node := CurASTNode;
+        ParseArgExpr; node := CurASTNode;
         Expect(tkRParen, ')');
         helperPi := FindProc('pyhash_v');
         argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := PyForceVariant(node);
@@ -71921,7 +72044,7 @@ begin
          (Tokens[TokPos].Kind = tkLParen) and (FindProc('pyid_v') >= 0) then
       begin
         Next; Expect(tkLParen, '(');
-        ParseExpr; node := CurASTNode;
+        ParseArgExpr; node := CurASTNode;
         Expect(tkRParen, ')');
         helperPi := FindProc('pyid_v');
         argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := PyForceVariant(node);
@@ -71984,7 +72107,7 @@ begin
          (Tokens[TokPos].Kind = tkLParen) and (FindProc('pyascii_v') >= 0) then
       begin
         Next; Expect(tkLParen, '(');
-        ParseExpr; node := CurASTNode;
+        ParseArgExpr; node := CurASTNode;
         Expect(tkRParen, ')');
         helperPi := FindProc('pyascii_v');
         argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := PyForceVariant(node);
@@ -72028,7 +72151,7 @@ begin
          (Tokens[TokPos].Kind = tkLParen) then
       begin
         Next; Expect(tkLParen, '(');
-        ParseExpr; node := CurASTNode;
+        ParseArgExpr; node := CurASTNode;
         Expect(tkRParen, ')');
         { A VARIANT argument — a for-in loop variable is always one — cannot
           choose between the int and float helpers statically, and tagging the
@@ -72127,9 +72250,9 @@ begin
          (Tokens[TokPos].Kind = tkLParen) then
       begin
         Next; Expect(tkLParen, '(');
-        ParseExpr; node := CurASTNode;
+        ParseArgExpr; node := CurASTNode;
         Expect(tkComma, ',');
-        ParseExpr; left := CurASTNode;
+        ParseArgExpr; left := CurASTNode;
         Expect(tkRParen, ')');
         helperPi := FindProc('pydivmod_v');
         if helperPi < 0 then Error('Nil Python: pylib (pydivmod_v) not loaded');

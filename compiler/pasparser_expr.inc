@@ -11436,6 +11436,15 @@ begin
       into a local: an AN_BINOP carries no record id, so an inferred local would
       hold a tyClass with no identity and len() would mis-pick its overload
       (feature-nilpy-list-repeat). }
+    else if PyExprMode and (op = tkSlash) and
+            (TypeIsPromoInt(IntToTypeKind(ASTTk[left])) or TypeIsPromoInt(IntToTypeKind(ASTTk[right]))) and
+            (IntToTypeKind(ASTTk[left]) in [tyPromoInt32, tyPromoInt64, tyInteger, tyInt64, tyBoolean]) and
+            (IntToTypeKind(ASTTk[right]) in [tyPromoInt32, tyPromoInt64, tyInteger, tyInt64, tyBoolean]) then
+    begin
+      CurASTNode := PyTrueDivInts(left, right);
+      LastExprTk := tyDouble;
+      continue;
+    end
     else if PyExprMode and (op in [tkStar, tkSlash, tkDiv, tkMod]) and PyNumWithObj(op, left, right) then
     begin
       if op = tkStar then nwoName := 'pymul_v'

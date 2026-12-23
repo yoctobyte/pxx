@@ -1,0 +1,101 @@
+# Integer math on ints of any size, also through a local updated afterwards.
+import math
+big = 3 ** 200
+def f1(a):
+    r = math.isqrt(a)
+    return r
+def f2(a):
+    r = math.isqrt(a // 2)
+    r |= 1
+    return r
+def f3(a, b):
+    r = math.isqrt(a // b)
+    print(r)
+    if r * r * b != a:
+        r |= 1
+    return r
+def f4(a):
+    r = math.gcd(a, a * 3)
+    r += 1
+    return r
+def f5(a):
+    r = a // 3
+    r |= 1
+    return r
+def f6(n):
+    r = math.factorial(n)
+    r += 1
+    return r
+def f7(n):
+    r = math.comb(n, 50) + math.perm(n, 30) + math.prod([n] * 20)
+    r |= 1
+    return r
+def f8(a):
+    r = abs(a)
+    r |= 1
+    return r
+def f9(a):
+    r = max(a, 1)
+    r &= -2
+    return r
+def f10(a):
+    r = int(a)
+    r |= 1
+    return r
+def f11(a):
+    r = sum([a, a])
+    r ^= 1
+    return r
+def f12(s):
+    r = int(s)
+    r |= 1
+    return r
+def f13(a):
+    r = pow(a, 2)
+    r |= 1
+    return r
+for f in (f1, f2, f4, f5, f8, f9, f10, f11, f13):
+    print(f(big))
+print(f3(big, 7), f6(30), f7(100), f12("9" * 30))
+print(math.isqrt(10 ** 40), math.isqrt(10 ** 40 - 1), math.isqrt(2 ** 64), math.isqrt(2 ** 63 - 1), math.isqrt(0), math.isqrt(True), [math.isqrt(k) for k in range(17)])
+print(math.gcd(12, 18), math.gcd(-12, 18, 27), math.gcd(), math.gcd(5), math.gcd(0, 0), math.gcd(6 * big, 9 * 7 ** 90), math.gcd(-2 ** 63, 2 ** 62), math.gcd(3000000000, 9000000000))
+print(math.lcm(4, 6), math.lcm(-4, 6, 10), math.lcm(), math.lcm(0, 5), math.lcm(10 ** 15, 7 ** 15), math.lcm(3000000000, 7000000000))
+print(math.factorial(0), math.factorial(20), math.factorial(21), math.factorial(52), math.comb(5, 2), math.comb(100, 98), math.comb(5, 9), math.comb(67, 33), math.perm(5), math.perm(5, 2), math.perm(30, 25), math.perm(3, 5))
+print(big ** 2 == 3 ** 400, pow(big, 3) == 3 ** 600, big ** 0, big ** 1 == big, (-big) ** 3 < 0, pow(big, 5, 10007), pow(3, big, 7), pow(big, big, 10 ** 30 + 57))
+from functools import reduce
+from math import gcd, factorial, comb
+print(reduce(gcd, [24, 36, 60]), list(map(factorial, [3, 25])), gcd(8, 12), comb(6, 3), reduce(math.lcm, range(1, 45)))
+for f in (lambda: math.isqrt(-1), lambda: math.isqrt(-big), lambda: math.isqrt(2.0), lambda: math.gcd(2, 1.5), lambda: math.factorial(-1), lambda: math.factorial(2.0), lambda: math.comb(-1, 2), lambda: math.comb(2, -1), lambda: math.perm(2, -1)):
+    try:
+        print("no error", f())
+    except (ValueError, TypeError) as e:
+        print(type(e).__name__ + ":", e)
+
+
+def dv(x, y):
+    return x / y
+
+
+a = 6507701461550367 * 7 + 2
+print(dv(a, 5 * 2 ** 51 + 1), dv(9007199254740993, 3), (2 ** 80 + 1) / (2 ** 60 + 3), -big / 7, 1 / big, 0 / big, 7 / -2, dv(10 ** 400, 10 ** 399 * 3), dv(1, 10 ** 320), dv(3, 2 ** 1075), dv(1, 2 ** 1080))
+print(float(big), float(2 ** 53 + 1), float(2 ** 64), float(-(2 ** 100 + 2 ** 47)), float(2 ** 100 + 2 ** 47 + 1), big * 1.0, big / 2.0, float(str(big)) == float(big))
+print(pow(7, -1, 10 ** 30 + 57), pow(-3, 5, 2 ** 70), pow(3, 5, -(2 ** 70)), pow(2, 100, 2 ** 63), pow(big, 0, 5), pow(5, 3, 13), pow(3, -1, 7))
+print(math.prod([10 ** 10] * 5), math.prod([2.5, 2]), math.prod([]))
+seed = 12345
+bad = 0
+for i in range(400):
+    seed = (seed * 1103515245 + 12345) & 0x7fffffffffffffff
+    p = seed * (i + 1)
+    q = (seed >> 7) * 3 + 1
+    x = p / q
+    n, d = x.as_integer_ratio()
+    m, e = math.nextafter(x, math.inf).as_integer_ratio()
+    # no neighbour lies nearer: |p/q - n/d| <= |m/e - p/q|
+    if abs(p * d - n * q) * e > abs(m * q - p * e) * d:
+        bad += 1
+print(bad)
+for f in (lambda: float(10 ** 400), lambda: 10 ** 400 / 3, lambda: big / 0, lambda: pow(6, -1, 3 * 2 ** 70), lambda: float("1.x"), lambda: float("")):
+    try:
+        print("no error", f())
+    except (OverflowError, ZeroDivisionError, ValueError) as err:
+        print(type(err).__name__ + ":", err)

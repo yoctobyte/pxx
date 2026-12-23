@@ -6325,6 +6325,22 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_fstring_quotes_triple_and_raw.npy $(TESTTMP)/test_nilpy_fstrqtr
+	$(TESTTMP)/test_nilpy_fstrqtr | diff -u test/test_nilpy_fstring_quotes_triple_and_raw.expected -
+	./$(COMPILER) test/test_nilpy_tuple_after_in_goes_on.npy $(TESTTMP)/test_nilpy_tupin
+	$(TESTTMP)/test_nilpy_tupin | diff -u test/test_nilpy_tuple_after_in_goes_on.expected -
+	./$(COMPILER) test/test_nilpy_a_returned_product_keeps_all_its_digits.npy $(TESTTMP)/test_nilpy_retprod
+	$(TESTTMP)/test_nilpy_retprod | diff -u test/test_nilpy_a_returned_product_keeps_all_its_digits.expected -
+	./$(COMPILER) test/test_nilpy_integer_math_of_any_size.npy $(TESTTMP)/test_nilpy_intmath
+	$(TESTTMP)/test_nilpy_intmath | diff -u test/test_nilpy_integer_math_of_any_size.expected -
+	./$(COMPILER) test/test_nilpy_csv.npy $(TESTTMP)/test_nilpy_csvmod
+	$(TESTTMP)/test_nilpy_csvmod | diff -u test/test_nilpy_csv.expected -
+	./$(COMPILER) test/test_nilpy_operator.npy $(TESTTMP)/test_nilpy_opermod
+	$(TESTTMP)/test_nilpy_opermod | diff -u test/test_nilpy_operator.expected -
+	./$(COMPILER) test/test_nilpy_shlex.npy $(TESTTMP)/test_nilpy_shlexmod
+	$(TESTTMP)/test_nilpy_shlexmod | diff -u test/test_nilpy_shlex.expected -
+	./$(COMPILER) test/test_nilpy_statistics.npy $(TESTTMP)/test_nilpy_statmod
+	$(TESTTMP)/test_nilpy_statmod | diff -u test/test_nilpy_statistics.expected -
 	./$(COMPILER) test/test_nilpy_bool_of_a_fresh_object.npy $(TESTTMP)/test_nilpy_boolfresh
 	$(TESTTMP)/test_nilpy_boolfresh | diff -u test/test_nilpy_bool_of_a_fresh_object.expected -
 	./$(COMPILER) test/test_nilpy_time_module.npy $(TESTTMP)/test_nilpy_timemod

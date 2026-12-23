@@ -1,0 +1,45 @@
+# operator against CPython.
+import operator
+from operator import itemgetter, attrgetter, methodcaller
+from functools import reduce
+
+print([f(7, 3) for f in (operator.add, operator.sub, operator.mul, operator.truediv, operator.floordiv, operator.mod, operator.pow, operator.and_, operator.or_, operator.xor, operator.lshift, operator.rshift)])
+print([f(7, 3) for f in (operator.lt, operator.le, operator.eq, operator.ne, operator.ge, operator.gt, operator.is_, operator.is_not)], operator.not_(0), operator.truth([]), operator.neg(3), operator.abs(-2.5), operator.invert(5))
+print(reduce(operator.mul, [1, 2, 3, 4]), reduce(operator.add, ["a", "b"]), reduce(operator.or_, [{1}, {2}]), operator.concat([1], [2]), operator.contains("abc", "b"), operator.countOf([1, 2, 1], 1), operator.indexOf("abc", "c"))
+rows = [("b", 2, 1.5), ("a", 2, 0.5), ("c", 1, 9.0)]
+print(sorted(rows, key=itemgetter(0)), sorted(rows, key=itemgetter(1, 0)), list(map(itemgetter(2), rows)), max(rows, key=itemgetter(2)), itemgetter("k")({"k": 5}), itemgetter(-1)("xyz"))
+d = {"x": 3, "y": 1}
+print(sorted(d.items(), key=itemgetter(1)), max(d.items(), key=operator.itemgetter(1))[0])
+
+
+class P:
+    def __init__(self, n, q=None):
+        self.n = n
+        self.q = q
+
+    def hi(self, a, b=1):
+        return (self.n, a, b)
+
+
+ps = [P(3, P(1)), P(1, P(2))]
+print([p.n for p in sorted(ps, key=attrgetter("n"))], [p.n for p in sorted(ps, key=attrgetter("q.n"))], attrgetter("n", "q.n")(ps[0]))
+print(methodcaller("hi", 5)(ps[0]), methodcaller("upper")("abc"), list(map(methodcaller("split", ","), ["a,b", "c"])))
+xs = [1, 2, 3]
+operator.setitem(xs, 0, 9)
+operator.delitem(xs, 1)
+print(xs, operator.getitem(xs, 1), operator.iadd([1], [2]), operator.length_hint([1, 2]), operator.index(4))
+OPS = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv}
+st = []
+for t in "3 4 + 2 * 7 /".split():
+    if t in OPS:
+        b = st.pop()
+        a = st.pop()
+        st.append(OPS[t](a, b))
+    else:
+        st.append(int(t))
+print(st)
+for f in (lambda: operator.indexOf([1], 2), lambda: operator.index(1.5), lambda: itemgetter(5)([1])):
+    try:
+        f()
+    except Exception as e:
+        print(type(e).__name__, e)

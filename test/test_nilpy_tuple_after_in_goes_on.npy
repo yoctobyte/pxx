@@ -1,0 +1,21 @@
+# After `in`, a tuple may be the start of a longer expression.
+x = 1
+t = [2, 3]
+print([a for a in (x,) + (5, 6)], [a for a in (x,) + tuple(t)], sum(a for a in (x,) + (5, 6)), {a for a in (x, 2) * 2})
+for a in (x,) + (5, 6):
+    print(a, end=" ")
+for a in (x, 2) * 2:
+    print(a, end=" ")
+for a in (1, 2, 3)[1:]:
+    print(a, end=" ")
+for a in (1, 2):
+    print(a, end=" ")
+for a in ():
+    print("never")
+for a, b in ((1, "p"), (2, "q")):
+    print(a, b, end=" ")
+for a, b in ((1, "p"),) + ((2, "q"),):
+    print(a, b, end=" ")
+print()
+print(3 in (2,) + (3,), 3 not in (2,) + (3,), 3 in (1, 2), "a" in ("a", "b"), 2 in (1, 2)[1:], 4 in (), 2 in (1, 2) and x == 1, [a for a in t if a in (2,) + (7,)])
+print("ab" in ("ab"), (x in (1,), 5))

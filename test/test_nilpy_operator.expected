@@ -1,0 +1,12 @@
+[10, 4, 21, 2.3333333333333335, 2, 1, 343, 3, 7, 4, 56, 0]
+[False, False, False, True, True, True, False, True] True False -3 2.5 -6
+24 ab {1, 2} [1, 2] True 2 2
+[('a', 2, 0.5), ('b', 2, 1.5), ('c', 1, 9.0)] [('c', 1, 9.0), ('a', 2, 0.5), ('b', 2, 1.5)] [1.5, 0.5, 9.0] ('c', 1, 9.0) 5 z
+[('y', 1), ('x', 3)] x
+[1, 3] [3, 1] (3, 1)
+(3, 5, 1) ABC [['a', 'b'], ['c']]
+[9, 3] 3 [1, 2] 2 4
+[2.0]
+ValueError sequence.index(x): x not in sequence
+TypeError 'float' object cannot be interpreted as an integer
+IndexError list index out of range

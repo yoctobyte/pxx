@@ -394,6 +394,9 @@ begin
      (ch = 'b') or (ch = 'B') then
   begin
     if (j + 1 <= srcLen) and PyFStrIsQuote(src[j + 1]) then Result := True;
+    if (j + 2 <= srcLen) and PyFStrIsQuote(src[j + 2]) and
+       ((((ch = 'r') or (ch = 'R')) and ((src[j + 1] = 'f') or (src[j + 1] = 'F'))) or
+        (((ch = 'f') or (ch = 'F')) and ((src[j + 1] = 'r') or (src[j + 1] = 'R')))) then Result := True;
   end
   else if PyFStrIsQuote(ch) then Result := True;
 end;
@@ -527,6 +530,8 @@ var
   sdEq, sdK: Integer;      { `{expr=}`: index of the `=`, and a copy cursor }
   q, c, hq: Char;
   inHole, wroteAny, sawTriple: Boolean;
+  fraw: Boolean;           { rf"..." }
+  nlHeld: Integer;         { line ends inside a triple-quoted f-string }
   convCall: AnsiString;    { a `!r`/`!s` that a format spec follows; see the ':' arm }
   nested: Boolean;         { a hole held an f-string of its own; see the tail }
 begin
@@ -636,15 +641,23 @@ begin
       PyFsJoinAdjacent(runStart, PyFsAdjacentStringAt(Source, i, n, pdepth));
       continue;
     end;
-    { f"..." — the prefix must not be the tail of a longer identifier }
-    if ((c = 'f') or (c = 'F')) and (i + 1 <= n) and PyFStrIsQuote(Source[i + 1]) and
-       ((i = 1) or (not PyIsIdentCont(Source[i - 1]))) then
+    { f"..." — the prefix must not be the tail of a longer identifier. In
+      rf"..." / fr"..." a backslash is itself. }
+    fraw := (i + 2 <= n) and PyFStrIsQuote(Source[i + 2]) and
+            ((((c = 'r') or (c = 'R')) and ((Source[i + 1] = 'f') or (Source[i + 1] = 'F'))) or
+             (((c = 'f') or (c = 'F')) and ((Source[i + 1] = 'r') or (Source[i + 1] = 'R')))) and
+            ((i = 1) or (not PyIsIdentCont(Source[i - 1])));
+    if fraw or
+       (((c = 'f') or (c = 'F')) and (i + 1 <= n) and PyFStrIsQuote(Source[i + 1]) and
+        ((i = 1) or (not PyIsIdentCont(Source[i - 1])))) then
     begin
+      if fraw then Inc(i);
       q := Source[i + 1];
       runStart := PyFsLen + 1;
-      if (i + 3 <= n) and (Source[i + 2] = q) and (Source[i + 3] = q) then
-        ErrorAt(ln, 'Nil Python: a triple-quoted f-string is not supported yet');
+      sawTriple := (i + 3 <= n) and (Source[i + 2] = q) and (Source[i + 3] = q);
       i := i + 2;
+      if sawTriple then i := i + 2;
+      nlHeld := 0;
       PyFsPutCh('(');
       lit := '';
       wroteAny := False;
@@ -656,8 +669,29 @@ begin
         c := Source[i];
         if not inHole then
         begin
-          if c = q then begin Inc(i); break; end;
-          if c = #10 then ErrorAt(ln, 'Nil Python: an unterminated f-string');
+          if (c = q) and not sawTriple then begin Inc(i); break; end;
+          if (c = q) and (i + 2 <= n) and (Source[i + 1] = q) and (Source[i + 2] = q) then
+          begin
+            Inc(i, 3);
+            break;
+          end;
+          { the literal is written out between double quotes }
+          if c = '"' then begin lit := lit + '\"'; Inc(i); continue; end;
+          if c = #10 then
+          begin
+            if not sawTriple then ErrorAt(ln, 'Nil Python: an unterminated f-string');
+            { an escape in the text; the line itself is put back at the end,
+              inside the parentheses, so later lines keep their numbers }
+            lit := lit + '\n';
+            Inc(nlHeld); Inc(ln); Inc(i);
+            continue;
+          end;
+          if (c = '\') and fraw then begin lit := lit + '\\'; Inc(i); continue; end;
+          if (c = '\') and (i + 1 <= n) and (Source[i + 1] = #10) then
+          begin
+            Inc(nlHeld); Inc(ln); Inc(i, 2);     { a line continued }
+            continue;
+          end;
           if c = '\' then
           begin
             lit := lit + c;
@@ -863,14 +897,14 @@ begin
           Inc(i);
           continue;
         end;
-        if c = #10 then
-          ErrorAt(ln, 'Nil Python: a newline inside an f-string hole is not supported');
+        if c = #10 then Inc(ln);                 { inside the call's parentheses }
         PyFsPutCh(c);
         Inc(i);
       end;
       if inHole then ErrorAt(ln, 'Nil Python: an unterminated f-string hole');
       PyFStrFlush(lit, wroteAny);
       if not wroteAny then PyFsPut('""');
+      while nlHeld > 0 do begin PyFsPutCh(#10); Dec(nlHeld); end;
       PyFsPutCh(')');
       { adjacent literal after this f-string -> implicit concatenation }
       PyFsJoinAdjacent(runStart, PyFsAdjacentStringAt(Source, i, n, pdepth));

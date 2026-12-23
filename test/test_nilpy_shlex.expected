@@ -1,0 +1,27 @@
+[]
+[]
+['a', 'b', 'c']
+['a', 'b c', 'd e']
+['x "y" \\n \\', 'z']
+['']
+['abcd']
+['tab', 'new', 'line']
+['a#b', '#c']
+['--k=v w', "'"]
+['é', 'ü ö']
+['a', 'b', 'c'] ['a', "'b c'"]
+'' True
+abc True
+'a b' True
+'it'"'"'s' True
+'a$b' True
+x=1 True
+/usr/bin True
+'é' True
+'a
+b' True
+'*' True
+echo 'a b' 'it'"'"'s' ''
+ValueError: No closing quotation
+ValueError: No closing quotation
+ValueError: No escaped character

@@ -1,0 +1,95 @@
+# An int result beyond 64 bits, returned straight from its expression; and
+# whole expressions as the argument of abs, round and float.
+def mul(a, b):
+    return a * b
+
+
+def shift(a, q):
+    return a << q
+
+
+def poly(a, b):
+    return (a - 1) * (b + 1) + 7
+
+
+def loop(n):
+    t = 1
+    for i in range(1, n):
+        t = t * i + 1
+    return t - 1
+
+
+def twice(n):
+    t = 1
+    for i in range(n):
+        t *= 1000
+    return t + 1
+
+
+def masked(a, b):
+    return (a * b) & 0xffff
+
+
+def modular(a, b, m):
+    return a * b % m
+
+
+def small(a, b):
+    return a * b
+
+
+class Box:
+    def __init__(self, w, h):
+        self.w = w
+        self.h = h
+
+    def area(self):
+        return self.w * self.h
+
+    def at(self, x, y):
+        return y * self.w + x
+
+
+big = 5000000000
+print(mul(5000000000, 5000000000), shift(3, 70), shift(1, 62), shift(1, 63), poly(5000000000, 5000000000))
+print(loop(30), twice(8), masked(123456, 654321), modular(5000000000, 5000000000, 1000000007))
+print(Box(5000000000, 5000000000).area(), Box(3, 4).area(), [10, 20, 30, 40, 50, 60][Box(2, 3).at(1, 2)])
+print(mul(big, big) / 2, mul(big, big) % 7, mul(big, 1) == big, str(mul(big, big)), range(small(2, 3))[-1], "x" * small(2, 3), small(2, 3) + 1.5)
+x = 5
+y = 2
+q = 70
+print(abs(x << y), abs(x | y), abs(-x & 3), abs(x if y else 3), abs(not x), abs(x == 5), abs(3 - x << y), abs(-3 << q))
+print(divmod(x << y, y | 1), hash(x | y), round(x | y), round(x / 3, y | 1), round(x / 3 if y else 0), float(3 << q), float(big * mul(1, big)), float(x | y), int(3 << q))
+
+
+def by_len(n):
+    print(n, n + 1)
+
+
+def by_param(n):
+    print(n + 1)
+
+
+def by_local(n):
+    print(n + 1)
+
+
+def go(xs, k: int, m):
+    c = k * k
+    by_len(len(xs) * c)
+    by_param(m * 5000000000)
+    by_local(len(xs) * k * 5000000000)
+
+
+go([1, 2], 5000000000, 5000000000)
+
+
+def g(r, q):
+    print(float(r << q), float(r * r), abs(-r * r), abs(r << q), round(r << q), int(r << q), str(r << q), bool(r << q), (r << q) + 1, [r << q], max(r << q, 1), hash(r << q) != 0, -(r << q), (r << q) // 3, (r << q) / 2, (r << q) > 5, len(str(r << q)))
+    x = (r << q) / 2
+    print(x)
+    print(float(r * r + 1), float((r << q) - 1), (r * r) / 7, r * r / 7, r * r % 1000, r * r // 7)
+g(2 ** 55 + 1, 20)
+def g8(r, q):
+    print(float(r << q), float(r * r), abs(-r * r), abs(r << q), round(r << q), int(r << q), (r << q) / 2, r * r / 7, max(r << q, 1), -(r << q))
+g8(36028797018963969, 20)

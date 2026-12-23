@@ -1,0 +1,35 @@
+# f-strings: double quotes in the text, triple-quoted ones, rf"..." and lines
+# inside a hole.
+import re
+
+y = 5
+d = {"a": 1, 'b"': 2}
+print(f'"a" {y}', f'x "a" {y} "', f'"', f'"{y}"', f"'{y}'", f'\"{y}\'', f"\"{y}\"")
+print(f"""one {y}
+"two" 'x' {d["a"]}""")
+print(f'''{y} "" ' {
+    y + 1
+} {{}} \
+joined\ttab''')
+print(f"""""", f"""{y}""", f"""{y:>4}|{y!r}|{y=}""", repr(f"""
+"""), f"""a"b""" "tail", "head" f'''{y}''')
+print(rf"\d{y}\n", fr'\w"{y}', Rf"\\", re.findall(rf"\d{y}", "15 55 5"), rf"""\s
+{y}""")
+
+
+def html(t, items):
+    return f"""<ul class="{t}">
+{"".join(f'<li id="{i}">{x}</li>' for i, x in enumerate(items))}
+</ul>
+"""
+
+
+print(html("k", ["p", "q"]))
+print(f"{'a' if y else "b"}", f'{", ".join(["x", "y"])}', f"{d['b"']}")
+rf = 3
+fr = 4
+print(rf, fr, rf"{rf}", fr"{fr}")
+try:
+    raise ValueError(f'"{y}" is wrong')
+except ValueError as e:
+    print(e, 'x' rf'\d{y}' f"""{y}""")

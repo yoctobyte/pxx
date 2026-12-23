@@ -2621,6 +2621,7 @@ function pycmp_v(const a: Variant; const b: Variant): Int64;   { -1/0/1 }
   that turned a str handle into a number
   (bug-nilpy-mixed-type-arithmetic-silently-does-pointer-math). }
 function pytruediv_v(const a: Variant; const b: Variant): Variant;
+function pytruediv_ii(const a: Variant; const b: Variant): Double;   { two ints }
 function pyaugtruediv_v(const a: Variant; const b: Variant): Variant;
 { The ORDERING operators over variants. Each is pycmp_v plus a test, exposed as
   its own function so the lowering emits one call returning a Boolean rather
@@ -2873,6 +2874,7 @@ function pow(const a: Variant; const b: Variant): Variant;
   |exp|, as in CPython 3.8+, and raises ValueError when the base is not coprime
   with the modulus — which is what CPython does too. }
 function pow(a, b, m: Int64): Int64; overload;
+function pow(const a, b, m: Variant): Variant; overload;
 { `dict(x)` — a shallow COPY of a mapping, as Python's dict() constructor makes.
   Same overload-by-argument-type shape as list() (feature-nilpy-missing-builtins).
   uforth uses `dict(vm.dict)` to snapshot word-list state for MARKER. }
@@ -3099,7 +3101,15 @@ function pymath_modf(x: Double): TPyList;
   of this table (see pyparser.inc's note beside math.log).
   feature-nilpy-math-module-twelve-absent-names-measured }
 function pymath_frexp(x: Double): TPyList;
-function pymath_isqrt(n: Int64): Int64;
+function pymath_isqrt(const n: Variant): Variant;
+{ gcd, lcm, factorial and comb of ints of any size. gcd and lcm take up to
+  six numbers, an absent one is VT_EMPTY. }
+function pymath_gcd(const a: Variant = 0; const b: Variant = 0; const c: Variant = 0;
+                    const d: Variant = 0; const e: Variant = 0; const f: Variant = 0): Variant;
+function pymath_lcm(const a: Variant = 1; const b: Variant = 1; const c: Variant = 1;
+                    const d: Variant = 1; const e: Variant = 1; const f: Variant = 1): Variant;
+function pymath_factorial(const n: Variant): Variant;
+function pymath_comb(const n, k: Variant): Variant;
 function pymath_isfinite(x: Double): Boolean;
 { VARIANT parameters, not TPyList, for the reason dict.fromkeys carries: the
   stdlib call site builds these BY NAME and cannot resolve by type, so a str
@@ -3111,7 +3121,7 @@ function pymath_prod(const src: Variant): Variant;
 function pymath_fsum(const src: Variant): Double;
 function pymath_sumprod(const p, q: Variant): Variant;
 function pymath_dist(const p, q: Variant): Double;
-function pymath_perm(n, k: Int64): Int64;
+function pymath_perm(const n: Variant; const k: Variant = 2147483647): Variant;
 { ---- random ------------------------------------------------------------
   `import random` had nothing behind it at all — `random.random()` was
   `undefined variable`, and it is one of the first imports a script reaches
@@ -12319,7 +12329,7 @@ end;
   sqrt rounded back — at 2**53 and above a double cannot represent n, so the
   float route answers a neighbour and the "exact by definition" contract is
   exactly what would be lost. CPython raises ValueError on a negative. }
-function pymath_isqrt(n: Int64): Int64;
+function PyIsqrt64(n: Int64): Int64;
 var
   res, bit, num: Int64;
 begin
@@ -12343,6 +12353,23 @@ begin
   Result := res;
 end;
 
+function pymath_isqrt(const n: Variant): Variant;
+var w: Int64; x, y: Variant;
+begin
+  if PyMathIntArg(n, w) then begin Result := PyIsqrt64(w); Exit; end;
+  if pycmp_v(n, Int64(0)) < 0 then
+    raise ValueError.Create('isqrt() argument must be nonnegative');
+  { Newton, down from a power of two that is no smaller than the root }
+  x := pyshl_v(Int64(1), (pyint_bit_length(n) + 1) div 2);
+  while True do
+  begin
+    y := pyshr_v(pyadd_v(x, pyfloordiv_v(n, x)), Int64(1));
+    if pycmp_v(y, x) >= 0 then Break;
+    x := y;
+  end;
+  Result := x;
+end;
+
 { not (isnan(x) or isinf(x)) — one read of the exponent field rather than two
   calls, and it is a PREDICATE, so there is no rounding question. }
 function pymath_isfinite(x: Double): Boolean;
@@ -12363,7 +12390,7 @@ begin
   { pylist_v answers a fresh copy for every input (see max below) }
   try
     if l <> nil then
-      for i := 0 to l.count - 1 do acc := acc * l.at(i);
+      for i := 0 to l.count - 1 do acc := pymul_v(acc, l.at(i));
   finally
     if l <> nil then PXXObjRelease(Pointer(l));
   end;
@@ -12567,15 +12594,126 @@ end;
 
 { math.perm(n, k) — ordered arrangements, n!/(n-k)!, computed as the falling
   factorial so no intermediate n! overflows on its way to a small answer. }
-function pymath_perm(n, k: Int64): Int64;
-var i, r: Int64;
+{ The int behind a math argument that must be one: True and its value when it
+  fits a machine word, False for a bigger one. }
+function PyMathIntArg(const v: Variant; var w: Int64): Boolean;
 begin
-  if (n < 0) or (k < 0) then
-    raise ValueError.Create('perm() not defined for negative values');
-  if k > n then begin Result := 0; Exit; end;
+  Result := not VarIsPromo(v);
+  if not Result then Exit;
+  if not (pyvar_is_inttag(v) or (pytype_name_v(v) = 'bool')) then
+    raise TypeError.Create(#39 + pytype_name_v(v) + #39 + ' object cannot be interpreted as an integer');
+  w := pyvar_to_int(v);
+end;
+
+function PyMathGcd2(const a, b: Variant): Variant;
+var x, y, t: Int64; u, v, w: Variant; xw, yw: Boolean;
+begin
+  xw := PyMathIntArg(a, x);
+  yw := PyMathIntArg(b, y);
+  if xw and yw and (x <> Low(Int64)) and (y <> Low(Int64)) then
+  begin
+    if x < 0 then x := -x;
+    if y < 0 then y := -y;
+    while y <> 0 do begin t := x mod y; x := y; y := t; end;
+    Result := x;
+    Exit;
+  end;
+  u := pyabs_v(a);
+  v := pyabs_v(b);
+  while VarIsPromo(v) or (pyvar_to_int(v) <> 0) do
+  begin
+    w := pyfloormod_v(u, v);
+    u := v;
+    v := w;
+  end;
+  Result := u;
+end;
+
+function pymath_gcd(const a, b, c, d, e, f: Variant): Variant;
+begin
+  Result := Int64(0);
+  if pyvartag(a) <> 0 then Result := PyMathGcd2(Result, a);
+  if pyvartag(b) <> 0 then Result := PyMathGcd2(Result, b);
+  if pyvartag(c) <> 0 then Result := PyMathGcd2(Result, c);
+  if pyvartag(d) <> 0 then Result := PyMathGcd2(Result, d);
+  if pyvartag(e) <> 0 then Result := PyMathGcd2(Result, e);
+  if pyvartag(f) <> 0 then Result := PyMathGcd2(Result, f);
+end;
+
+function PyMathLcm2(const a, b: Variant): Variant;
+var x, y: Int64; g: Variant;
+begin
+  g := PyMathGcd2(a, b);
+  if (PyMathIntArg(a, x) and (x = 0)) or (PyMathIntArg(b, y) and (y = 0)) then
+    Result := Int64(0)
+  else
+    Result := pyabs_v(pymul_v(pyfloordiv_v(a, g), b));
+end;
+
+function pymath_lcm(const a, b, c, d, e, f: Variant): Variant;
+begin
+  Result := Int64(1);
+  if pyvartag(a) <> 0 then Result := PyMathLcm2(Result, a);
+  if pyvartag(b) <> 0 then Result := PyMathLcm2(Result, b);
+  if pyvartag(c) <> 0 then Result := PyMathLcm2(Result, c);
+  if pyvartag(d) <> 0 then Result := PyMathLcm2(Result, d);
+  if pyvartag(e) <> 0 then Result := PyMathLcm2(Result, e);
+  if pyvartag(f) <> 0 then Result := PyMathLcm2(Result, f);
+end;
+
+function pymath_factorial(const n: Variant): Variant;
+var i, k, r: Int64;
+begin
+  if not PyMathIntArg(n, k) then
+    raise OverflowError.Create('factorial() argument should not exceed 9223372036854775807');
+  if k < 0 then raise ValueError.Create('factorial() not defined for negative values');
   r := 1;
-  for i := 0 to k - 1 do r := r * (n - i);
+  i := 2;
+  while (i <= k) and (i <= 20) do begin r := r * i; Inc(i); end;
   Result := r;
+  while i <= k do begin Result := pymul_v(Result, i); Inc(i); end;
+end;
+
+function pymath_perm(const n: Variant; const k: Variant): Variant;
+var i, kk, w: Int64; small: Boolean;
+begin
+  if (pyvartag(k) = 0) or (not VarIsPromo(k) and (pyvar_to_int(k) = 2147483647)) then
+  begin
+    Result := pymath_factorial(n);
+    Exit;
+  end;
+  small := PyMathIntArg(n, w);
+  if small and (w < 0) then
+    raise ValueError.Create('n must be a non-negative integer');
+  if not PyMathIntArg(k, kk) then
+    raise OverflowError.Create('k must not exceed 9223372036854775807');
+  if kk < 0 then
+    raise ValueError.Create('k must be a non-negative integer');
+  if small and (kk > w) then begin Result := Int64(0); Exit; end;
+  Result := Int64(1);
+  i := 0;
+  while i < kk do begin Result := pymul_v(Result, pysub_v(n, i)); Inc(i); end;
+end;
+
+function pymath_comb(const n, k: Variant): Variant;
+var i, kk, w: Int64; small: Boolean;
+begin
+  small := PyMathIntArg(n, w);
+  if small and (w < 0) then
+    raise ValueError.Create('n must be a non-negative integer');
+  if not PyMathIntArg(k, kk) then
+    raise OverflowError.Create('min(n - k, k) must not exceed 9223372036854775807');
+  if kk < 0 then
+    raise ValueError.Create('k must be a non-negative integer');
+  if small and (kk > w) then begin Result := Int64(0); Exit; end;
+  if small and (kk > w - kk) then kk := w - kk;
+  Result := Int64(1);
+  i := 0;
+  while i < kk do
+  begin
+    Result := pyfloordiv_v(pymul_v(Result, pysub_v(n, i)), i + 1);
+    Inc(i);
+  end;
 end;
 
 { SplitMix64 — see the block comment on the declarations. The state is seeded
@@ -15073,10 +15211,60 @@ begin
   PyTypeError(t, 'a number');
 end;
 
+{ 2^n as a double, for -1022 <= n <= 1023 }
+function PyPow2(n: Integer): Double;
+var bits: Int64;
+begin
+  bits := Int64(n + 1023) shl 52;
+  Result := PPyDouble(@bits)^;
+end;
+
+{ a / b for ints of any size, rounded ONCE to the nearest double, ties to
+  even, as CPython divides them. Converting each to a double first rounds up to
+  three times: (2^53 + 1) / 3 was off by a digit. b is not zero. }
+function PyIntRatio(const a, b: Variant; const tooBig: AnsiString): Double;
+var x, y, q: Variant; neg: Boolean; s: Integer; k, m: Int64; r: Double;
+begin
+  neg := (pycmp_v(a, Int64(0)) < 0) <> (pycmp_v(b, Int64(0)) < 0);
+  x := pyabs_v(a);
+  y := pyabs_v(b);
+  if pycmp_v(x, Int64(0)) = 0 then begin Result := 0.0; Exit; end;
+  { the quotient of x * 2^s has 56 or 57 bits: the 53 kept, and enough below
+    for the rounding once the lowest says whether anything was left over }
+  s := 56 - Integer(pyint_bit_length(x) - pyint_bit_length(y));
+  { nothing below 2^-1074 exists, so there the cut comes sooner }
+  if s > 1076 then s := 1076;
+  if s > 0 then x := pyshl_v(x, Int64(s))
+  else if s < 0 then y := pyshl_v(y, Int64(-s));
+  q := pyfloordiv_v(x, y);
+  k := pyvar_to_int(q);
+  if pycmp_v(pymul_v(q, y), x) <> 0 then k := k or 1;
+  if s = 1076 then
+  begin
+    m := k and 3;
+    k := k shr 2;
+    if (m = 3) or ((m = 2) and ((k and 1) = 1)) then Inc(k);
+    s := 1074;
+  end;
+  r := k;
+  while s > 0 do
+  begin
+    if s > 1000 then begin r := r * PyPow2(-1000); s := s - 1000; end
+    else begin r := r * PyPow2(-s); s := 0; end;
+  end;
+  while s < 0 do
+  begin
+    if s < -900 then begin r := r * PyPow2(900); s := s + 900; end
+    else begin r := r * PyPow2(-s); s := 0; end;
+  end;
+  if pyfloat_isinf(r) then raise OverflowError.Create(tooBig);
+  if neg then r := -r;
+  Result := r;
+end;
+
 function pyvar_to_float(const v: Variant): Double;
 var
   p: PPyVarRec;
-  pslot: array[0..1] of NativeInt;   { a promo slot, like PXXPromoVarArithTry's }
 begin
   p := PPyVarRec(@v);
   if p^.VType = 3 then
@@ -15093,10 +15281,7 @@ begin
       a perfectly ordinary float. A heap-tier promo is by construction outside
       Int64, which is exactly when the narrowing is guaranteed to be wrong
       (bug-nilpy-floordiv-mod-compare-and-float-narrow-a-variant-held-bignum). }
-    PXXPromoInit(@pslot);
-    PXXPromoFromVariant(@pslot, @v);
-    Result := PXXPromoToDouble(@pslot);
-    PXXPromoClear(@pslot);
+    Result := PyIntRatio(v, Int64(1), 'int too large to convert to float');
   end
   else
   begin
@@ -15605,6 +15790,7 @@ function pypow_v(const a: Variant; const b: Variant): Variant;
 var pa, pb, r: PPyVarRec;
     n: Int64; ir, ibase: Int64;
     it: Int64; ovf: Boolean;   { overflow watch on the machine-word loop }
+    vb: Variant;
     fr, fbase, fexp: Double; negExp: Boolean;
 begin
   { A USER class operand: its own __pow__, or the reflected __rpow__. The
@@ -15620,6 +15806,18 @@ begin
      (pyvar_to_int(b) >= 0) then
   begin
     n := pyvar_to_int(b);
+    if VarIsPromo(a) then
+    begin
+      vb := a;
+      Result := Int64(1);
+      while n > 0 do
+      begin
+        if (n and 1) = 1 then Result := pymul_v(Result, vb);
+        n := n shr 1;
+        if n > 0 then vb := pymul_v(vb, vb);
+      end;
+      Exit;
+    end;
     ibase := pyvar_to_int(a);
     ir := 1;
     ovf := False;
@@ -16879,6 +17077,23 @@ end;
 { NO IMPLICIT CLEANUP FRAME (see TPyList.at): nothing here can raise while a
   managed value is held, so the frame could never release anything. }
 {$IMPLICITEXCEPTIONS OFF}
+function pytruediv_ii(const a: Variant; const b: Variant): Double;
+var x, y: Int64;
+begin
+  if not VarIsPromo(a) and not VarIsPromo(b) then
+  begin
+    x := PPyVarRec(@a)^.Payload;
+    y := PPyVarRec(@b)^.Payload;
+    if (y <> 0) and (x <= 9007199254740992) and (x >= -9007199254740992) and
+       (y <= 9007199254740992) and (y >= -9007199254740992) then
+    begin
+      Result := Double(x) / Double(y);
+      Exit;
+    end;
+  end;
+  Result := pyvar_to_float(pytruediv_v(a, b));
+end;
+
 function pytruediv_v(const a: Variant; const b: Variant): Variant;
 var r: PPyVarRec; da, db: Double;
 begin
@@ -16897,12 +17112,28 @@ begin
     coercion is the type check — there is no arm that reads a handle as a
     number. Divisor first is deliberate only in that both must be numbers
     before the zero test means anything. }
+  if ((PPyVarRec(@a)^.VType = 8193) or (PPyVarRec(@b)^.VType = 8193)) and
+     (PPyVarRec(@a)^.VType <> 3) and (PPyVarRec(@b)^.VType <> 3) then
+  begin
+    { not through a double: an int beyond its range has a ratio too }
+    if (PPyVarRec(@b)^.VType <> 8193) and (pyvar_to_float(b) = 0.0) then
+      raise ZeroDivisionError.Create('division by zero');
+    if PPyVarRec(@a)^.VType <> 8193 then da := pyvar_to_float(a);   { the type check }
+    Result := PyIntRatio(a, b, 'integer division result too large for a float');
+    Exit;
+  end;
   da := pyvar_to_float(a);
   db := pyvar_to_float(b);
   { ESP: no raise -- IEEE inf/nan, feature-a-esp-math-errors-keep-the-device-running }
   {$ifndef PXX_PLATFORM_ESP}
   if db = 0.0 then raise ZeroDivisionError.Create('division by zero');
   {$endif}
+  if ((Abs(da) >= 9007199254740992.0) or (Abs(db) >= 9007199254740992.0)) and
+     (PPyVarRec(@a)^.VType <> 3) and (PPyVarRec(@b)^.VType <> 3) then
+  begin
+    Result := PyIntRatio(a, b, '');
+    Exit;
+  end;
   r := PPyVarRec(@Result);
   r^.VType := 3;
   PPyDouble(@r^.Payload)^ := da / db;
@@ -19863,17 +20094,31 @@ begin
   if neg then Result := -Result;
 end;
 
+{ v * 2^n, exact }
+function PyIntShl(v, n: Int64): Variant;
+var pv, pn, pr: array[0..1] of NativeInt;
+begin
+  if (n = 0) or ((v = 1) and (n < 63)) then
+  begin
+    Result := v shl n;
+    Exit;
+  end;
+  PXXPromoInit(@pv); PXXPromoInit(@pn); PXXPromoInit(@pr);
+  PXXPromoFromInt(@pv, v);
+  PXXPromoFromInt(@pn, n);
+  PXXPromoShl(@pr, @pv, @pn);
+  PXXPromoToVariant(@Result, @pr);
+  PXXPromoClear(@pv); PXXPromoClear(@pn); PXXPromoClear(@pr);
+end;
+
 function pyfloat_as_integer_ratio(x: Double): TPyList;
 { The EXACT rational the double stands for, in lowest terms — the denominator
   is always a power of two, so "lowest terms" just means shifting until the
   numerator is odd.
 
-  NilPy's ints are 64-bit, and CPython's are not, so a value whose exact
-  numerator does not fit — |x| >= 2^63, and every subnormal, whose denominator
-  is 2^1074 — RAISES rather than answering a truncated pair. A silently wrong
-  ratio is the outcome worth avoiding here; the range that does fit is exactly
-  the range NilPy's ints describe anyway. }
-var num, den, bits, expo, mant: Int64; neg: Boolean;
+  A half that needs more than 64 bits, |x| >= 2^63 or a tiny x, is a big int:
+  the odd part shifted. }
+var num, bits, expo, mant: Int64; neg: Boolean;
 begin
   bits := PyExDecDoubleToBits(x);
   neg := bits < 0;
@@ -19893,43 +20138,30 @@ begin
     Result.append(Int64(1));
     Exit;
   end;
-  if expo = 0 then
-    raise OverflowError.Create(
-      'as_integer_ratio: a subnormal needs a denominator of 2^1074, which does'
-      + ' not fit a 64-bit int');
-  { value = (2^52 + mant) * 2^(expo-1023-52) }
-  num := Int64($0010000000000000) + mant;
+  { value = num * 2^expo }
+  num := mant;
+  if expo = 0 then expo := 1                     { a subnormal }
+  else num := num + Int64($0010000000000000);
   expo := expo - 1023 - 52;
-  den := 1;
-  { shift the numerator UP while the exponent is positive — overflowing here is
-    exactly the |x| >= 2^63 case }
-  while expo > 0 do
-  begin
-    if num > $3FFFFFFFFFFFFFFF then
-      raise OverflowError.Create(
-        'as_integer_ratio: the exact numerator does not fit a 64-bit int');
-    num := num * 2;
-    expo := expo - 1;
-  end;
-  { ...and reduce: a trailing zero bit in the numerator halves both sides }
+  { reduce: a trailing zero bit in the numerator halves both sides }
   while (expo < 0) and ((num and 1) = 0) do
   begin
     num := num div 2;
     expo := expo + 1;
   end;
-  while expo < 0 do
-  begin
-    if den > $3FFFFFFFFFFFFFFF then
-      raise OverflowError.Create(
-        'as_integer_ratio: the exact denominator does not fit a 64-bit int');
-    den := den * 2;
-    expo := expo + 1;
-  end;
   if neg then num := -num;
   Result := TPyList.Create;
   Result.FKind := PYSEQ_TUPLE;
-  Result.append(num);
-  Result.append(den);
+  if expo >= 0 then
+  begin
+    Result.append(PyIntShl(num, expo));
+    Result.append(Int64(1));
+  end
+  else
+  begin
+    Result.append(num);
+    Result.append(PyIntShl(1, -expo));
+  end;
 end;
 
 { int's three. Trivial by definition — an int IS an integer, its complex
@@ -20058,7 +20290,7 @@ begin
   while (n >= i) and ((body[n] = ' ') or (body[n] = #9)) do Dec(n);
   body := Copy(body, i, n - i + 1);
   if Length(body) = 0 then
-    raise ValueError.Create('could not convert string to float');
+    raise ValueError.Create('could not convert string to float: ' + pyrepr_of(s));
 
   { Python accepts the SPECIAL float spellings, case-insensitively and with an
     optional sign: inf, infinity, nan. float("inf") raised
@@ -20115,18 +20347,18 @@ begin
       if (i <= Length(body)) and ((body[i] = '-') or (body[i] = '+')) then
         Inc(i);
       if (i > Length(body)) or (body[i] < '0') or (body[i] > '9') then
-        raise ValueError.Create('could not convert string to float');
+        raise ValueError.Create('could not convert string to float: ' + pyrepr_of(s));
       while (i <= Length(body)) and (body[i] >= '0') and (body[i] <= '9') do
         Inc(i);
       Continue;
     end;
     if (body[i] < '0') or (body[i] > '9') then
-      raise ValueError.Create('could not convert string to float');
+      raise ValueError.Create('could not convert string to float: ' + pyrepr_of(s));
     Inc(digits);
     Inc(i);
   end;
   if digits = 0 then
-    raise ValueError.Create('could not convert string to float');
+    raise ValueError.Create('could not convert string to float: ' + pyrepr_of(s));
   Result := PyStrToFloatDef(clean, 0.0);
 end;
 
@@ -28106,6 +28338,49 @@ begin
   oldS := oldS mod m;
   if oldS < 0 then oldS := oldS + m;
   PyModInverse := oldS;
+end;
+
+function pow(const a, b, m: Variant): Variant; overload;
+var x, y, r, g, ox, ny, q, t: Variant; w: Int64; neg: Boolean;
+begin
+  if PyMathIntArg(m, w) and (w > -4611686018427387904) and (w < 4611686018427387904) and
+     PyMathIntArg(a, w) and PyMathIntArg(b, w) then
+  begin
+    Result := pow(pyvar_to_int(a), pyvar_to_int(b), pyvar_to_int(m));
+    Exit;
+  end;
+  if PyMathIntArg(m, w) and (w = 0) then
+    raise ValueError.Create('pow() 3rd argument cannot be 0');
+  if not PyMathIntArg(a, w) then w := 0;
+  neg := pycmp_v(m, Int64(0)) < 0;
+  g := pyabs_v(m);
+  x := pyfloormod_v(a, g);
+  y := b;
+  if pycmp_v(y, Int64(0)) < 0 then
+  begin
+    { the inverse of x, by Euclid: ox and ny carry x's coefficients }
+    y := pyabs_v(y);
+    r := g; ox := Int64(0); ny := Int64(1);
+    while pycmp_v(x, Int64(0)) <> 0 do
+    begin
+      q := pyfloordiv_v(r, x);
+      t := pysub_v(r, pymul_v(q, x)); r := x; x := t;
+      t := pysub_v(ox, pymul_v(q, ny)); ox := ny; ny := t;
+    end;
+    if pycmp_v(r, Int64(1)) <> 0 then
+      raise ValueError.Create('base is not invertible for the given modulus');
+    x := pyfloormod_v(ox, g);
+  end;
+  r := pyfloormod_v(Int64(1), g);
+  while pycmp_v(y, Int64(0)) > 0 do
+  begin
+    if pycmp_v(pyfloormod_v(y, Int64(2)), Int64(1)) = 0 then
+      r := pyfloormod_v(pymul_v(r, x), g);
+    y := pyshr_v(y, Int64(1));
+    if pycmp_v(y, Int64(0)) > 0 then x := pyfloormod_v(pymul_v(x, x), g);
+  end;
+  if neg and (pycmp_v(r, Int64(0)) <> 0) then r := pyadd_v(r, m);
+  Result := r;
 end;
 
 function pow(a, b, m: Int64): Int64; overload;

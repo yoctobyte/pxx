@@ -195,6 +195,11 @@ end;
 
 function PyFormatHoleNode(node, at: Integer): Integer;
 begin Result := -1; end;
+function PyTrueDivInts(left, right: Integer): Integer;
+begin
+  Error('internal: PyTrueDivInts reached in a build without the NilPy frontend');
+  Result := -1;
+end;
 function PyForceVariant(node: Integer): Integer;
 begin
   Error('internal: PyForceVariant reached in a build without the NilPy frontend');

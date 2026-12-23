@@ -1,0 +1,59 @@
+# csv against CPython: reading, writing, quoting rules, dialects, dicts.
+import csv
+import io
+
+text = 'a,b,c\r\n1,"x, y","say ""hi"""\r\n,"",  z \r\n"two\nlines",3\r\n\r\nlast,é\r\n'
+r = csv.reader(text.splitlines(True))
+for row in r:
+    print(r.line_num, row)
+print(list(csv.reader(["a;b;c", "1;'x;y';'it''s'"], delimiter=";", quotechar="'")))
+print(list(csv.reader(["a, b,  c", 'x, "y, z"'], skipinitialspace=True)), list(csv.reader(['x, "y, z"'])))
+print(list(csv.reader(["a\\,b,c\\\\d"], escapechar="\\")), list(csv.reader(['a"b,c"', '"a"b,c'])), list(csv.reader([])), list(csv.reader([""])))
+print(list(csv.reader(['1,2.5,"x"'], quoting=csv.QUOTE_NONNUMERIC)), list(csv.reader(['"a",b'], quoting=csv.QUOTE_NONE)), list(csv.reader(["a\tb"], "excel-tab")))
+print(list(csv.reader(['"open,b'])), list(csv.reader(["a,b,", ","])), list(csv.reader(['"a",', '""'])), next(csv.reader(["p,q"])))
+
+rows = [["a", "b c", 'q"q', "x,y", "l\nm", "", None, 1, 2.5, True, "é"], [""], [None], [], [" lead", "tr "]]
+for q in (csv.QUOTE_MINIMAL, csv.QUOTE_ALL, csv.QUOTE_NONNUMERIC):
+    out = io.StringIO()
+    csv.writer(out, quoting=q).writerows(rows)
+    print(repr(out.getvalue()))
+out = io.StringIO()
+w = csv.writer(out, delimiter="\t", lineterminator="\n", quotechar="'")
+print(w.writerow(["it's", "a\tb", "c"]), w.writerow(("x",)), w.writerow("abc"))
+print(repr(out.getvalue()))
+out = io.StringIO()
+csv.writer(out, quoting=csv.QUOTE_NONE, escapechar="\\", lineterminator="\n").writerow(["a,b", 'q"', "c\\d", 5])
+csv.writer(out, doublequote=False, escapechar="\\", lineterminator="\n").writerow(['say "x"', 'a,"b"', "c\\d"])
+csv.writer(out, dialect="unix").writerow([1, "x"])
+print(out.getvalue())
+
+d = csv.DictReader("name,age\nann,3\nbob\ncy,5,extra,more\n\ndi,7\n".splitlines(), restkey="rest", restval="-")
+print(d.fieldnames, list(d), d.line_num)
+print([dict(x) for x in csv.DictReader(["1,2"], fieldnames=["p", "q"])], [x["n"] for x in csv.DictReader(["n;m", "4;5"], delimiter=";")])
+out = io.StringIO()
+dw = csv.DictWriter(out, ["b", "a"], restval="?", lineterminator="\n")
+dw.writeheader()
+dw.writerow({"a": 1, "b": 2})
+dw.writerows([{"a": "x,y"}, {"b": None, "a": ""}])
+print(out.getvalue())
+csv.DictWriter(out, ["a"], extrasaction="ignore").writerow({"a": 1, "z": 2})
+csv.register_dialect("pipes", delimiter="|", quoting=csv.QUOTE_ALL)
+print(sorted(csv.list_dialects()), list(csv.reader(["a|b"], "pipes")), list(csv.reader(["a|'b'"], dialect="pipes", quotechar="'")))
+csv.unregister_dialect("pipes")
+
+
+class Semi(csv.excel):
+    delimiter = ";"
+    lineterminator = "!"
+
+
+out = io.StringIO()
+csv.writer(out, Semi).writerow([1, "a;b"])
+print(out.getvalue(), list(csv.reader(["1;2"], Semi)))
+for f in (lambda: dw.writerow({"q": 1}), lambda: csv.writer(io.StringIO(), quoting=csv.QUOTE_NONE).writerow(["a,b"]), lambda: csv.get_dialect("nope"),
+          lambda: csv.reader([], delimiter=";;"), lambda: list(csv.reader(['"a"b'], strict=True)), lambda: list(csv.reader(["a\rb"])),
+          lambda: csv.reader([], colour=1), lambda: csv.DictWriter(io.StringIO(), ["a"], extrasaction="x"), lambda: list(csv.reader(["x"], quoting=csv.QUOTE_NONNUMERIC))):
+    try:
+        print("no error", f())
+    except (csv.Error, ValueError, TypeError) as e:
+        print(type(e).__name__ + ":", e)

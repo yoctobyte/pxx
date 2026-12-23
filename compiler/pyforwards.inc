@@ -231,6 +231,7 @@ function PyHasAttrAnsweredBy(ci: Integer; const attr: AnsiString): Boolean; forw
 function PyHasAttrRuntimeChain(recvNode: Integer; const attr: AnsiString): Integer; forward; { Nil Python hasattr over a VARIANT receiver: run-time class + scalar-tag tests (pyparser.inc) }
 function PyParseAttrName: AnsiString; forward; { Nil Python: the literal attr name in hasattr/getattr (pyparser.inc) }
 function PyMakeDynAttrByExpr(recvNode, nameNode, dfltNode: Integer; wantHas: Boolean): Integer; forward; { ...and the COMPUTED-name form, resolved at run time (pyparser.inc) }
+function PyTrueDivInts(left, right: Integer): Integer; forward;
 function PyTupleParenAhead: Boolean; forward; { Nil Python: is this '(' a tuple? (pyparser.inc) }
 procedure PyParseListLiteralT(opener, closer: TTokenKind; dedup: Boolean); forward; { Nil Python list/tuple literal (pyparser.inc) }
 function PyMarkAsSeqKind(node: Integer; const marker: AnsiString): Integer; forward; { Nil Python: stamp a TPyList-producing node as list/tuple/set/frozenset (pyparser.inc) }

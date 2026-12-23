@@ -1,0 +1,14 @@
+# shlex against CPython.
+import shlex
+
+for s in ("", "  ", "a b  c", "a 'b c' d\\ e", '"x \\"y\\" \\n \\\\" z', "''", "a'b'\"c\"d", "tab\tnew\nline", "a#b #c", "--k='v w' \\'", 'é "ü ö"'):
+    print(shlex.split(s))
+print(shlex.split("a b # rest\nc", comments=True), shlex.split("a 'b c'", posix=False))
+for s in ("", "abc", "a b", "it's", "a$b", "x=1", "/usr/bin", "é", "a\nb", "*"):
+    print(shlex.quote(s), shlex.split(shlex.quote(s)) == [s])
+print(shlex.join(["echo", "a b", "it's", ""]))
+for s in ("'abc", 'x "y', "a\\"):
+    try:
+        shlex.split(s)
+    except ValueError as e:
+        print("ValueError:", e)

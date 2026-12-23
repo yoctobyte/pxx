@@ -1,0 +1,38 @@
+1 ['a', 'b', 'c']
+2 ['1', 'x, y', 'say "hi"']
+3 ['', '', '  z ']
+5 ['two\nlines', '3']
+6 []
+7 ['last', 'é']
+[['a', 'b', 'c'], ['1', 'x;y', "it's"]]
+[['a', 'b', 'c'], ['x', 'y, z']] [['x', ' "y', ' z"']]
+[['a,b', 'c\\d']] [['a"b', 'c"'], ['ab', 'c']] [] [[]]
+[[1.0, 2.5, 'x']] [['"a"', 'b']] [['a', 'b']]
+[['open,b']] [['a', 'b', ''], ['', '']] [['a', ''], ['']] ['p', 'q']
+'a,b c,"q""q","x,y","l\nm",,,1,2.5,True,é\r\n""\r\n""\r\n\r\n lead,tr \r\n'
+'"a","b c","q""q","x,y","l\nm","","","1","2.5","True","é"\r\n""\r\n""\r\n\r\n" lead","tr "\r\n'
+'"a","b c","q""q","x,y","l\nm","","",1,2.5,True,"é"\r\n""\r\n""\r\n\r\n" lead","tr "\r\n'
+16 2 6
+"'it''s'\t'a\tb'\tc\nx\na\tb\tc\n"
+a\,b,q\",c\\d,5
+say \"x\","a,\"b\"",c\\d
+"1","x"
+
+['name', 'age'] [{'name': 'ann', 'age': '3'}, {'name': 'bob', 'age': '-'}, {'name': 'cy', 'age': '5', 'rest': ['extra', 'more']}, {'name': 'di', 'age': '7'}] 6
+[{'p': '1', 'q': '2'}] ['4']
+b,a
+2,1
+?,"x,y"
+,
+
+['excel', 'excel-tab', 'pipes', 'unix'] [['a', 'b']] [['a', 'b']]
+1;"a;b"! [['1', '2']]
+ValueError: dict contains fields not in fieldnames: 'q'
+Error: need to escape, but no escapechar set
+Error: unknown dialect
+TypeError: "delimiter" must be a unicode character, not a string of length 2
+Error: ',' expected after '"'
+Error: new-line character seen in unquoted field - do you need to open the file with newline=''?
+TypeError: this function got an unexpected keyword argument 'colour'
+ValueError: extrasaction (x) must be 'raise' or 'ignore'
+ValueError: could not convert string to float: 'x'
