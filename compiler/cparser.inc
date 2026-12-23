@@ -466,6 +466,8 @@ function CModeForDeclarators(first, nameTok: Integer): Integer; forward;
 function CApplyAttrMode(tk: TTypeKind; bytes: Integer): TTypeKind; forward;
 function CParseFnSigGroup(fpRet: TTypeKind; fpRetElemTk, fpRetElemRec, fpRetRec: Integer): Integer; forward;
 function ParseCCommaStmt: Integer; forward;
+function CKeepDiscardedMemRead(node: Integer): Integer; forward;
+var CLastCommaBlock: Integer;   { the AN_BLOCK of the last `a, b;` statement; see ParseCStmtExprAST }
 function ParseCSwitchAST: Integer; forward;
 function CNodeIsPointer(node: Integer): Boolean; forward;
 { CNodeDecaysToPointer forward moved to forwards.inc (must sit above ir.inc:901,
@@ -3699,7 +3701,7 @@ begin
         Next;
         valNode := ParseCExpr;
         node := AllocNode(AN_COMMA);
-        ASTLeft[node] := Result;       { evaluated, discarded }
+        ASTLeft[node] := CKeepDiscardedMemRead(Result);   { evaluated, discarded }
         ASTRight[node] := valNode;     { yields the value }
         ASTTk[node] := ASTTk[valNode];
         Result := node;
@@ -13851,7 +13853,7 @@ begin
   begin
     Next;
     node := AllocNode(AN_COMMA);
-    ASTLeft[node] := Result;
+    ASTLeft[node] := CKeepDiscardedMemRead(Result);
     ASTRight[node] := ParseCExpr;
     ASTTk[node] := ASTTk[ASTRight[node]];
     Result := node;
@@ -13991,7 +13993,7 @@ begin
   { ParseCCommaExpr and not ParseCCommaStmt: `for (...; ...; i++, j++)` is one
     comma EXPRESSION by the C grammar, and it has to be an expression here
     because it becomes the left arm of the AN_COMMA below. }
-  if CurTok.Kind <> tkRParen then post := ParseCCommaExpr;
+  if CurTok.Kind <> tkRParen then post := CKeepDiscardedMemRead(ParseCCommaExpr);
   Expect(tkRParen, ')');
 
   body := CArmStmt(ParseCStatementAST);
@@ -14104,16 +14106,17 @@ end;
 function ParseCCommaStmt: Integer;
 var head, tail, blk: Integer;
 begin
-  Result := ParseCExpr;
+  Result := CKeepDiscardedMemRead(ParseCExpr);
   if CurTok.Kind <> tkComma then Exit;
   head := -1; tail := -1;
   CSeqAppend(Result, head, tail);
   while CurTok.Kind = tkComma do
   begin
     Next;
-    CSeqAppend(ParseCExpr, head, tail);
+    CSeqAppend(CKeepDiscardedMemRead(ParseCExpr), head, tail);
   end;
   blk := AllocNode(AN_BLOCK); ASTLeft[blk] := head;
+  CLastCommaBlock := blk;
   Result := blk;
 end;
 
@@ -16241,14 +16244,27 @@ function CKeepDiscardedMemRead(node: Integer): Integer;
   So the read is assigned to a hidden local, the way __builtin_prefetch keeps
   its address (ParseCPostfix): the load happens, as gcc emits it. This keeps
   EVERY such read, volatile or not -- a plain one costs one load, which gcc -O0
-  makes too and which C allows. A bare identifier is NOT kept: `(void)argc;`
-  is the unused-parameter idiom and has no access worth making. Aggregate
+  makes too and which C allows. A bare identifier is kept when it is a global
+  (`REG;`, `(void)REG;`, where a linker script or a section places REG on a
+  device) and not when it is a local: `(void)argc;` is the unused-parameter
+  idiom and has no access worth making. Aggregate
   reads are not kept either (a struct copy is not an access to anything
   particular). bug-c-a-discarded-volatile-read-is-pruned }
 var tk, sym, idn: Integer;
 begin
   Result := node;
   if node < 0 then Exit;
+  if ASTKind[node] = AN_COMMA then
+  begin
+    ASTRight[node] := CKeepDiscardedMemRead(ASTRight[node]);
+    Exit;
+  end;
+  if ASTKind[node] = AN_IDENT then
+  begin
+    if (CurProc < 0) or (ASTIVal[node] < 0) or (ASTIVal[node] >= SymCount) then Exit;
+    if (Syms[ASTIVal[node]].Kind <> skGlobal) or Syms[ASTIVal[node]].IsArray then Exit;
+  end
+  else
   if not ((ASTKind[node] = AN_INDEX) or (ASTKind[node] = AN_DEREF) or
           (ASTKind[node] = AN_FIELD)) then Exit;
   tk := ASTTk[node];
@@ -17063,7 +17079,7 @@ begin
   end;
 
   { expression statement (assignment, call, ++/--, comma sequence) }
-  exprNode := CKeepDiscardedMemRead(ParseCCommaStmt);
+  exprNode := ParseCCommaStmt;
   Eat(tkSemicolon);
   Result := exprNode;
 end;
@@ -17196,6 +17212,21 @@ begin
   CTagLeaveBlock(tagMark);
   CEnumLeaveBlock(enumMark);
   CLocalLabCount := labMark;
+  { `({ ...; a, b; })`: the comma list is one expression and b its value }
+  if (prevStmt >= 0) and (prevStmt = CLastCommaBlock) then
+  begin
+    lq := ASTLeft[prevStmt];
+    while ASTRight[lq] >= 0 do
+    begin
+      seqNode := AllocNode(AN_SEQ);
+      ASTLeft[seqNode] := ASTLeft[lq];
+      if lastSeq = -1 then ASTLeft[blockNode] := seqNode
+      else ASTRight[lastSeq] := seqNode;
+      lastSeq := seqNode;
+      lq := ASTRight[lq];
+    end;
+    prevStmt := ASTLeft[lq];
+  end;
   { A LABELLED last statement (`out: 1;`, the local-label idiom) arrives as
     AN_BLOCK(SEQ(AN_LABEL, SEQ(expr))). Its value is the expression's, so the
     label goes into the side-effect block and the expression stays the value. }
@@ -25650,8 +25681,8 @@ begin
   end;
   if startIdx < 0 then startIdx := 0;
   for k := startIdx to endIdx do
-    if ((CAttrFlags[k] and 2) <> 0) and ((CAttrAlignValues[k] and $FFFF) > Result) then
-      Result := (CAttrAlignValues[k] and $FFFF);
+    if ((CAttrFlags[k] and 2) <> 0) and (CAttrAlignOf(CAttrAlignValues[k]) > Result) then
+      Result := CAttrAlignOf(CAttrAlignValues[k]);
   { ...and an aligned TYPEDEF the declaration is spelled with (`al_t g;`), as
     long as no `*` follows it: `al_t *p` is a plain pointer.
     bug-c-an-aligned-typedef-member-does-not-align-the-member }
@@ -30428,7 +30459,7 @@ begin
     packed/aligned(N) attributes are applied by ParseCStructInto. }
   for i := declStart to startIdx - 1 do
   begin
-    if ((CAttrFlags[i] and 2) <> 0) and ((CAttrAlignValues[i] and $FFFF) < 1) then
+    if ((CAttrFlags[i] and 2) <> 0) and (CAttrAlignOf(CAttrAlignValues[i]) < 1) then
     begin
       Result := False;
       Exit;
@@ -30439,7 +30470,7 @@ begin
   i := startIdx;
   while i < TokCount do
   begin
-    if ((CAttrFlags[i] and 2) <> 0) and ((CAttrAlignValues[i] and $FFFF) < 1) then
+    if ((CAttrFlags[i] and 2) <> 0) and (CAttrAlignOf(CAttrAlignValues[i]) < 1) then
     begin
       Result := False;
       Exit;
@@ -30456,7 +30487,7 @@ begin
         Inc(i);
         while (i < TokCount) and (Tokens[i].Kind <> tkEOF) do
         begin
-          if ((CAttrFlags[i] and 2) <> 0) and ((CAttrAlignValues[i] and $FFFF) < 1) then
+          if ((CAttrFlags[i] and 2) <> 0) and (CAttrAlignOf(CAttrAlignValues[i]) < 1) then
           begin
             Result := False;
             Exit;
@@ -30508,8 +30539,8 @@ begin
   if lo < 0 then lo := 0;
   if hi >= TokCount then hi := TokCount - 1;
   for i := lo to hi do
-    if ((CAttrFlags[i] and 2) <> 0) and ((CAttrAlignValues[i] and $FFFF) > Result) then
-      Result := (CAttrAlignValues[i] and $FFFF);
+    if ((CAttrFlags[i] and 2) <> 0) and (CAttrAlignOf(CAttrAlignValues[i]) > Result) then
+      Result := CAttrAlignOf(CAttrAlignValues[i]);
 end;
 
 function CStructDeclStart(startIdx: Integer): Integer;
@@ -32134,7 +32165,7 @@ begin
       if depth <= 0 then Break;
     end;
     a := 0;
-    if (CAttrFlags[k] and 2) <> 0 then a := CAttrAlignValues[k] and $FFFF;
+    if (CAttrFlags[k] and 2) <> 0 then a := CAttrAlignOf(CAttrAlignValues[k]);
     if Tokens[k].Kind = tkIdent then
     begin
       s := GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen);

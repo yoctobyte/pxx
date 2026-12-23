@@ -72,3 +72,12 @@ What remains is the refactor in "Fix" (record the qualifier on the symbol
 and pointee, drop the whole-body rule): it matters when a pass starts
 caching loads through pointers or across calls. Priority lowered to 60 for
 that reason; reopen at 40 if such a pass is planned or a case is found.
+
+## 2026-12-23 (claude-dupwt): a bare read of a volatile global did not happen
+
+Counted loads in 27 discarded-read shapes against gcc: `REG;`, `(void)REG;`,
+`REG, x`, `for (REG; ; REG)` and `return REG, 7;` made none when REG is a named
+global (through a pointer or a field they did). CKeepDiscardedMemRead now keeps
+globals and is asked for every comma operand and for-step. Test
+c_a_discarded_read_of_a_volatile_global_happens (faults on a protected page).
+All 27 shapes now read as often as gcc. The refactor above is what remains.

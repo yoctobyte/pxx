@@ -84,6 +84,24 @@ end;
   at offset 0: busybox bzip2's EState passed a truncated address as
   s->crc32table and crashed (reported by a Nodisx session).
   bug-c-an-aligned-attribute-with-a-sizeof-argument-makes-the-struct-opaque }
+{ aligned(N) shares its token word with other attributes and has 16 bits. N is
+  a power of two, so one that does not fit is kept as $8000 + its exponent. }
+function CAttrAlignEncode(n: Integer): Integer;
+var k: Integer;
+begin
+  Result := n;
+  if (n < 65536) then Exit;
+  k := 16;
+  while (k < 30) and ((1 shl k) < n) do Inc(k);
+  Result := $8000 or k;
+end;
+
+function CAttrAlignOf(w: Integer): Integer;
+begin
+  Result := w and $FFFF;
+  if (Result > $8000) and (Result <= $8000 + 30) then Result := 1 shl (Result and 31);
+end;
+
 function CAttrAlignExprAt(const s: AnsiString; var j: Integer): Integer;
 var f, k: Integer; w, ty: AnsiString; ptrSz, depth: Integer; isAlign: Boolean;
 
@@ -1890,7 +1908,7 @@ begin
     if CLexLongCount >= 2 then CAttrFlags[TokCount] := CAttrFlags[TokCount] or 32;
     if CLexHexOctal then CAttrFlags[TokCount] := CAttrFlags[TokCount] or 8;
     if CLexFloatSuffixF then CAttrFlags[TokCount] := CAttrFlags[TokCount] or 64;
-    CAttrAlignValues[TokCount] := CAttrAlignValue;
+    CAttrAlignValues[TokCount] := CAttrAlignEncode(CAttrAlignValue);
     { CAttrAlignValues packs three things: the aligned(N) value in bits 0..15
       (readers mask it), weak in bit 16, the mode(..) width in bits 24..31. }
     if CAttrModeBytes > 0 then
@@ -2101,7 +2119,7 @@ begin
     if CLexLongCount >= 2 then CAttrFlags[TokCount] := CAttrFlags[TokCount] or 32;
     if CLexHexOctal then CAttrFlags[TokCount] := CAttrFlags[TokCount] or 8;
     if CLexFloatSuffixF then CAttrFlags[TokCount] := CAttrFlags[TokCount] or 64;
-    CAttrAlignValues[TokCount] := CAttrAlignValue;
+    CAttrAlignValues[TokCount] := CAttrAlignEncode(CAttrAlignValue);
     { CAttrAlignValues packs three things: the aligned(N) value in bits 0..15
       (readers mask it), weak in bit 16, the mode(..) width in bits 24..31. }
     if CAttrModeBytes > 0 then

@@ -21023,6 +21023,14 @@ test-core: $(COMPILER)
 	tools/expect_same.sh cvoljmp_O2 "$$($(TESTTMP)/cvoljmp2)" "$$($(TESTTMP)/cvoljmp_gcc)"
 	./$(COMPILER) -O3 test/c_volatile_locals_survive_longjmp.c $(TESTTMP)/cvoljmp3 > /dev/null
 	tools/expect_same.sh cvoljmp_O3 "$$($(TESTTMP)/cvoljmp3)" "$$($(TESTTMP)/cvoljmp_gcc)"
+	# `REG;` on a volatile global reads it, also in a comma list, and a comma
+	# list as the last statement of `({ })` is its value.
+	./$(COMPILER) test/c_a_discarded_read_of_a_volatile_global_happens.c $(TESTTMP)/cvolread > /dev/null
+	$(TESTTMP)/cvolread | diff -u test/c_a_discarded_read_of_a_volatile_global_happens.expected -
+	./$(COMPILER) -O2 test/c_a_discarded_read_of_a_volatile_global_happens.c $(TESTTMP)/cvolread2 > /dev/null
+	$(TESTTMP)/cvolread2 | diff -u test/c_a_discarded_read_of_a_volatile_global_happens.expected -
+	./$(COMPILER) test/c_aligned_64k_and_up.c $(TESTTMP)/cal64k > /dev/null
+	$(TESTTMP)/cal64k | diff -u test/c_aligned_64k_and_up.expected -
 	# A block-scope extern naming something no file-scope declaration gives.
 	./$(COMPILER) test/c_block_scope_extern_with_no_file_scope_declaration.c $(TESTTMP)/cbse > /dev/null
 	tools/expect_same.sh cbse "$$($(TESTTMP)/cbse)" "1700000022"
