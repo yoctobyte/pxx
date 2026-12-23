@@ -23843,6 +23843,8 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_arrays_of_16_bytes_are_16_aligned "$$($(TESTTMP)/c_arrays_of_16_bytes_are_16_aligned)" "$$(cat test/c_arrays_of_16_bytes_are_16_aligned.expected)"
 	$(COMPILER) --target=wasm32 test/c_wasm32_float_literals.c $(TESTTMP)/c_wasm32_float_literals.wasm > /dev/null
 	tools/expect_same.sh c_wasm32_float_literals "$$(tools/run_target.sh wasm32 $(TESTTMP)/c_wasm32_float_literals.wasm)" "$$(cat test/c_wasm32_float_literals.expected)"
+	$(COMPILER) test/c_crtl_impl_macros_stay_private.c $(TESTTMP)/c_crtl_impl_macros_stay_private > /dev/null
+	tools/expect_same.sh c_crtl_impl_macros_stay_private "$$($(TESTTMP)/c_crtl_impl_macros_stay_private)" "$$(cat test/c_crtl_impl_macros_stay_private.expected)"
 	$(COMPILER) test/c_crtl_string_scans.c $(TESTTMP)/c_crtl_string_scans > /dev/null
 	tools/expect_same.sh c_crtl_string_scans "$$($(TESTTMP)/c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	$(COMPILER) test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random > /dev/null

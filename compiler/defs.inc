@@ -7962,6 +7962,22 @@ var
     reason an entry can stay visible and covers the opposite direction (a
     feature-test macro the PROGRAM defines and crtl's headers gate on). }
   CPMFromCrtl   : array[0..MAX_CPREP_MACROS-1] of Boolean;
+  { Defined while a crtl impl was being pulled: the program does not see it
+    until it includes the header that defines it (CPRevealHeader).
+    CPMOwner is that header's row in CPHdrName, -1 none.
+    bug-crtl-an-impl-pull-leaks-its-headers-macros-into-the-program }
+  CPMHidden     : array[0..MAX_CPREP_MACROS-1] of Boolean;
+  CPMOwner      : array[0..MAX_CPREP_MACROS-1] of Integer;
+  CPPullDepth   : Integer;
+  CPHdrCount    : Integer;
+  CPHdrName     : array of AnsiString;   { crtl headers read or named during a pull }
+  CPHdrShown    : array of Boolean;
+  { header CPLinkHdr includes header CPLinkTo (kind 0), or found macro CPLinkTo
+    already defined (kind 1): `#ifndef SEEK_SET` skips its own definition }
+  CPLinkCount   : Integer;
+  CPLinkHdr     : array of Integer;
+  CPLinkTo      : array of Integer;
+  CPLinkKind    : array of Integer;
   CPMCount      : Integer;
   { crtl's OWN implementation must not be preprocessed in the user program's
     macro environment. A libc shipped as source is still a separate translation

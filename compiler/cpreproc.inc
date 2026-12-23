@@ -332,6 +332,66 @@ begin
   CPMacroVisibleInCrtl := False;
 end;
 
+{ The row of crtl header `path`, -1 for any other file or when add is off and
+  no pull has met it. }
+function CPHdrRow(const path: AnsiString; add: Boolean): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  if CPFindSub(path, 'crtl/include/') <= 0 then Exit;
+  for i := 0 to CPHdrCount - 1 do
+    if CPHdrName[i] = path then begin Result := i; Exit; end;
+  if not add then Exit;
+  if CPHdrCount >= Length(CPHdrName) then
+  begin
+    SetLength(CPHdrName, 2 * CPHdrCount + 64);
+    SetLength(CPHdrShown, 2 * CPHdrCount + 64);
+  end;
+  CPHdrName[CPHdrCount] := path;
+  CPHdrShown[CPHdrCount] := False;
+  Result := CPHdrCount;
+  Inc(CPHdrCount);
+end;
+
+procedure CPAddLink(hdr, kind, target: Integer);
+begin
+  if hdr < 0 then Exit;
+  if CPLinkCount >= Length(CPLinkHdr) then
+  begin
+    SetLength(CPLinkHdr, 2 * CPLinkCount + 256);
+    SetLength(CPLinkTo, 2 * CPLinkCount + 256);
+    SetLength(CPLinkKind, 2 * CPLinkCount + 256);
+  end;
+  CPLinkHdr[CPLinkCount] := hdr;
+  CPLinkTo[CPLinkCount] := target;
+  CPLinkKind[CPLinkCount] := kind;
+  Inc(CPLinkCount);
+end;
+
+{ The program includes a crtl header that a pull has read already. Its guard
+  skips the body, so what it defines, and what the headers it includes
+  define, becomes visible here instead. }
+procedure CPRevealHeader(hdr: Integer);
+var i: Integer;
+begin
+  if (hdr < 0) or CPHdrShown[hdr] then Exit;
+  CPHdrShown[hdr] := True;
+  for i := CPMUserBase to CPMCount - 1 do
+    if CPMHidden[i] and (CPMOwner[i] = hdr) then CPMHidden[i] := False;
+  for i := 0 to CPLinkCount - 1 do
+    if CPLinkHdr[i] = hdr then
+      if CPLinkKind[i] = 1 then CPMHidden[CPLinkTo[i]] := False
+      else CPRevealHeader(CPLinkTo[i]);
+end;
+
+{ a macro row was just defined: whose is it? }
+procedure CPStampMacro(mi: Integer);
+begin
+  CPMHidden[mi] := CPPullDepth > 0;
+  CPMOwner[mi] := -1;
+  if CPPullDepth > 0 then CPMOwner[mi] := CPHdrRow(CPCurPath, True);
+end;
+
 function CPFindMacro(const src: AnsiString; a, b: Integer): Integer;
 var i: Integer;
 begin
@@ -341,6 +401,7 @@ begin
   begin
     if ((CPMHideHi <= CPMHideLo) or (i < CPMHideLo) or (i >= CPMHideHi) or
         CPMFromCrtl[i] or CPMacroVisibleInCrtl(i)) and
+       ((CPPullDepth > 0) or not CPMHidden[i]) and
        CPPoolEquals(CPMNameOff[i], CPMNameLen[i], src, a, b) then
     begin
       Result := i;    { newest-first chain → first live match wins; a tombstoned
@@ -362,6 +423,7 @@ begin
   begin
     if ((CPMHideHi <= CPMHideLo) or (i < CPMHideLo) or (i >= CPMHideHi) or
         CPMFromCrtl[i] or CPMacroVisibleInCrtl(i)) and
+       ((CPPullDepth > 0) or not CPMHidden[i]) and
        CPPoolNameEquals(CPMNameOff[i], CPMNameLen[i], off, len) then
     begin
       Result := i;
@@ -372,6 +434,7 @@ begin
 end;
 
 function CPMacroDefined(const src: AnsiString; a, b: Integer): Boolean;
+var mi: Integer;
 begin
   { `__has_include` is an OPERATOR, not a macro — but gcc and clang both make it
     answer true to `#ifdef` / `defined()`, and real headers test it that way
@@ -396,7 +459,12 @@ begin
      CPRangeIsLiteral(src, a, b, '__INCLUDE_LEVEL__') then
     Result := True
   else
-    Result := CPFindMacro(src, a, b) >= 0;
+  begin
+    mi := CPFindMacro(src, a, b);
+    Result := mi >= 0;
+    if (CPPullDepth > 0) and Result and CPMHidden[mi] then
+      CPAddLink(CPHdrRow(CPCurPath, True), 1, mi);
+  end;
 end;
 
 { the __GNUC__ major version the preprocessor ended up claiming (2 by
@@ -423,6 +491,7 @@ begin
   CPMNameOff[mi] := CPStoreLiteral(name);
   CPMNameLen[mi] := Length(name);
   CPMFromCrtl[mi] := CPDefinedInCrtlHeader;
+  CPStampMacro(mi);
   CPMValueOff[mi] := CPStoreLiteral(value);
   CPMValueLen[mi] := Length(value);
   CPMFunction[mi] := False;
@@ -456,6 +525,7 @@ begin
     begin
       if i < CPMUserBase then Exit;
       if (CPMHideHi > CPMHideLo) and (i < CPMHideHi) then Exit;
+      if (CPPullDepth = 0) and CPMHidden[i] then Exit;
       for k := 0 to CPPushCount - 1 do
         if CPPushMi[k] = i then Exit;
       Result := i;
@@ -583,6 +653,7 @@ begin
     CPHashAddMacro(mi);
   end;
   CPMFromCrtl[mi] := CPDefinedInCrtlHeader;
+  CPStampMacro(mi);
   CPMParamBase[mi] := CPPCount;
   CPMParamCount[mi] := 0;
   CPMFunction[mi] := False;
@@ -1187,6 +1258,8 @@ begin
   CPMNameLen[ni]    := nameB - nameA + 1;
   { a restore re-registers mi's definition, so it carries mi's ORIGIN too }
   CPMFromCrtl[ni]   := CPMFromCrtl[mi];
+  CPMHidden[ni]     := CPMHidden[mi];
+  CPMOwner[ni]      := CPMOwner[mi];
   CPHashAddMacro(ni);
   CPMValueOff[ni]   := CPMValueOff[mi];
   CPMValueLen[ni]   := CPMValueLen[mi];
@@ -4002,7 +4075,6 @@ end;
 procedure CPAutoPullCrtlImpl(depth: Integer; const hdrPath: AnsiString);
 var src, srcDir, hdrName: AnsiString;
     savedLo, savedHi: Integer;
-    tmpNull, sdBefore: Boolean;
 begin
   { --freestanding: a header declares, nothing is pulled. The program (a
     kernel) brings its own memcpy and friends, as under gcc -ffreestanding,
@@ -4044,23 +4116,17 @@ begin
     CPMHideLo := CPMUserBase;
     CPMHideHi := CPMCount;
   end;
+  Inc(CPPullDepth);
   { crtl's own macros stay visible to the impl, the header guards with them,
     so a NULL the PROGRAM defined (or #undef'd) before crtl's stddef.h left
     that guard set with stddef's `#ifndef NULL` body skipped: the impl saw
     the guard and no NULL (GRUB's mm.h; strerrordesc_np's `return NULL`).
-    It gets crtl's own NULL for the pull, undefined again while the window
-    still hides the program's, so only this entry dies.
+    It gets crtl's own NULL. Defined in the pull, so hidden from the program
+    until it includes a header that found it defined.
     bug-c-a-program-defined-null-hides-null-from-a-pulled-crtl-impl }
-  tmpNull := not CPMacroDefined('NULL', 1, 4);
-  sdBefore := CPMacroDefined('PXX_CRTL_STDDEF_H', 1, 17);
-  if tmpNull then CPDefine('NULL 0', 1, 6);
+  if not CPMacroDefined('NULL', 1, 4) then CPDefine('NULL 0', 1, 6);
   CPProcessInclude(depth, srcDir);
-  { If the pull is what first included crtl's stddef.h, its guard now stands
-    for the program too and that stddef.h skipped its own NULL (ours was
-    there): keep ours, or a later <stddef.h>/<stdlib.h> is a no-op and NULL is
-    gone (<inttypes.h> then <stdlib.h>: 106 of cmake 3.31.9's C units). }
-  if tmpNull and (sdBefore or not CPMacroDefined('PXX_CRTL_STDDEF_H', 1, 17)) then
-    CPUndef('NULL', 1, 4);
+  Dec(CPPullDepth);
   CPMHideLo := savedLo;
   CPMHideHi := savedHi;
 end;
@@ -4365,6 +4431,8 @@ begin
       Error('C include file not found: "' + incName + '"');
     end;
     if DebugTrace then writeln('C preprocessor: include ', CPrepPath);
+    if CPPullDepth > 0 then CPAddLink(CPHdrRow(CPCurPath, True), 0, CPHdrRow(CPrepPath, True))
+    else if CPHdrCount > 0 then CPRevealHeader(CPHdrRow(CPrepPath, False));
     if (CPOnceCount > 0) and CPOnceSeen(CPrepPath) then Exit;   { #pragma once }
     CPFoundIdx[depth + 1] := CPLastFoundIdx;
     { an #include_next's start index is for ITS search only: the file it found
@@ -5168,6 +5236,7 @@ begin
   CPrepCharLen := 0;
   CPMCount := 0;
   CPMUserBase := 0; CPMHideLo := -1; CPMHideHi := -1;
+  CPPullDepth := 0; CPHdrCount := 0; CPLinkCount := 0;
   for i := 0 to CPREP_MACRO_HASH_SIZE - 1 do CPMHashHead[i] := -1;
   CPPCount := 0;
   CPCondCount := 0;

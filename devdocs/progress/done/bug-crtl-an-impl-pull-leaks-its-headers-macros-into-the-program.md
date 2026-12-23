@@ -3,7 +3,7 @@ summary: "Including a crtl header pulls its impl (crtl/src/<name>.c) into the un
 type: bug
 track: C
 prio: 50
-status: open
+status: done
 created: 2026-12-23
 found-by: claude-dupwt (cmake through pxx)
 tags: [crtl, preprocessor, c-frontend, cmake]
@@ -73,3 +73,18 @@ macro and both use the generic allocator. The result is the link error
 Direction 1 looks cleanest. It touches every C build (busybox, toybox,
 gcc, the Rainyday kernel), so it needs the C rows and a self-build at
 least.
+
+## Done 2026-12-23 (claude-dupwt)
+
+A fourth way, because reading a header twice (2) would declare its types twice
+and pulling at the end (1) moves every impl. A macro defined during a pull is
+hidden from the program (CPMHidden) and knows the header that defined it
+(CPMOwner). When the program includes that header, whose guard then skips the
+body, its macros become visible, and those of the headers it includes
+(CPRevealHeader). A header that skipped a definition because another had made
+it (`#ifndef SEEK_SET`) shows that one too.
+
+Types and functions of the impl's headers are still declared; only macros are
+private. Test: c_crtl_impl_macros_stay_private. `--shared-runtime` objects
+never pulled an impl, so toybox, busybox, curl and the other recipes already
+built without the leak.
