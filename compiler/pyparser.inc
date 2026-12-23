@@ -5838,6 +5838,8 @@ begin
   PyProgSym := si;
 end;
 
+function PyDefBlockEnd(i: Integer; var bodyAt: Integer): Integer; forward;
+
 procedure PyScanDefGlobals(bodyStart: Integer);
 { Collect the `global` / `nonlocal` names declared anywhere in the def body that
   starts at bodyStart, into PyDefGlobalName. Token-scanned rather than collected
@@ -5847,10 +5849,10 @@ procedure PyScanDefGlobals(bodyStart: Integer);
   legitimately named `global` in an expression cannot be mistaken for the
   declaration.
 
-  The scan stops at the body's own DEDENT, so a NESTED def's `global` is not
-  harvested into the enclosing one — the nested def scans its own body when it
-  is parsed, and PyParseDef saves/restores the list around it. }
-var i, depth: Integer;
+  A NESTED def is stepped over: its `nonlocal x` says nothing about this body,
+  where `x = 1` is a local even when the module has an `x`. It scans its own
+  body when it is parsed, and PyParseDef saves/restores the list around it. }
+var i, depth, bodyAt: Integer;
 begin
   PyDefGlobalCount := 0;
   { bodyStart is already INSIDE the block — PyParseDefHeader / PyParseMethod
@@ -5862,6 +5864,11 @@ begin
   depth := 1;
   while i < TokCount do
   begin
+    if Tokens[i].Kind = tkFunction then
+    begin
+      i := PyDefBlockEnd(i, bodyAt);
+      Continue;
+    end;
     if Tokens[i].Kind = tkIndent then Inc(depth)
     else if Tokens[i].Kind = tkDedent then
     begin
@@ -14991,6 +14998,7 @@ procedure PyWarnUnbindableClosure(procIdx: Integer; const why: AnsiString);
   shape is legal Python and the value may never actually be called; the
   diagnostic is what turns a plausible number into something greppable. }
 begin
+  if PyTypingPass then Exit;               { the types are not settled; the real parse says it }
   if PyCapCount[procIdx] <= 0 then Exit;   { nothing to bind: the address IS the value }
   WarnAt(CurTok.Line,
          'Nil Python: the nested def ' + Procs[procIdx].Name +
@@ -37834,6 +37842,10 @@ begin
     rebindable Python local, so it may take a cell; anything else by-ref is a
     capture of an OUTER frame and promoting it would cut that chain. }
   if Syms[si].IsRef and not ((tk = tyVariant) and (Syms[si].Kind = skParam)) then Exit;
+  { ...and a variant CAPTURE looks just like one: it is the outer frame's cell
+    already, and a cell of its own here took a copy, so `nonlocal s` two defs
+    down never reached the owner }
+  if PySymIsCapRef(si) then Exit;
   Result := (tk = tyVariant) or
             (tk = tyInteger) or (tk = tyBoolean) or (tk = tyChar) or
             (tk = tyInt8) or (tk = tyUInt8) or (tk = tyInt16) or (tk = tyUInt16) or

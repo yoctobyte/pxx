@@ -1,0 +1,106 @@
+x = 5
+def outer():
+    x = 1
+    def inner():
+        nonlocal x
+        x += 1
+        return x
+    return inner
+i = outer()
+print(i(), i(), x)
+g = 1
+h = 10
+def one():
+    g = 5
+    def set_it():
+        global g
+        g = 7
+    set_it()
+    return g
+print(one(), g)
+def two():
+    def set_it(v):
+        global h
+        h = v
+    h = 3
+    set_it(20)
+    return h
+print(two(), h)
+def three():
+    def a(): global g; g += 1
+    a()
+    a()
+    return g
+print(three(), g)
+def four():
+    global h
+    def rd():
+        return h
+    h = 99
+    return rd()
+print(four(), h)
+def five():
+    g = "s"
+    def mid():
+        def low():
+            nonlocal g
+            g = g + "t"
+            return g
+        return low
+    f = mid()
+    f()
+    return f(), g
+print(five(), g)
+class K:
+    def m(self):
+        h = 4
+        def up():
+            nonlocal h
+            h += 1
+            return h
+        up()
+        return h + up()
+print(K().m(), h)
+def pick(a): return a
+def six():
+    s = pick(1)
+    if s: s = "s"
+    def mid():
+        def low():
+            nonlocal s
+            s = s + "t"
+            return 0
+        return low
+    f = mid()
+    f()
+    f()
+    return s
+print(six())
+def sev():
+    s = "s"
+    def mid():
+        def low():
+            nonlocal s
+            print("low sees", s)
+            s = s + "t"
+            print("low has", s)
+            return 0
+        print("mid sees", s)
+        return low
+    f = mid()
+    f()
+    print("own", s)
+    s = "own"
+    f()
+    return s
+print(sev())
+def one():
+    s = "s"
+    def low():
+        nonlocal s
+        s = s + "t"
+        return s
+    f = low
+    f()
+    return f(), s
+print(one())
