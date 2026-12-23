@@ -6229,10 +6229,23 @@ function CxtNoexceptCond0(spec: Integer; var scope: Integer): Integer; forward;
 { nx < 0: spec's body. nx >= 0: the condition of its noexcept (expr), whose
   node comes back in nx (-1: none) and its scope in nxScope }
 function CxtInstantiateFuncOr(spec: Integer; var nx, nxScope: Integer): Boolean;
-var sNode, sScope, sDecl: TCxtIntArr; sOld, sNew, sSpec, sPackN, sCur, sIdx: Integer;
+var sNode, sScope, sDecl: TCxtIntArr; sOld, sNew, sSpec, sPackN, sCur, sIdx, sBase: Integer;
     sPackName: array of AnsiString; sPackCount: array of Integer;
 begin
-  if (nx < 0) and (CxiInBody = 0) and (CxiInBodyHeld = 0) then begin Result := CxtInstantiateFunc0(spec); Exit; end;
+  { a base-specifier being cloned (CxiBaseScope) is not this body's: its
+    names are looked up from the body's own scopes. __move_if_noexcept_cond
+    <T>'s base __and_<__not_<is_nothrow_move_constructible<T>>, ...> asked
+    for unordered_map's move noexcept, _Hashtable's _S_nothrow_move<true>
+    () was instantiated under the base's scope, and its `if constexpr
+    (_No_realloc)` was not declared (cmake's vector<cmStateDetail::
+    BuildsystemDirectoryStateType>, std::move_if_noexcept of a map) }
+  sBase := CxiBaseScope;
+  CxiBaseScope := -1;
+  if (nx < 0) and (CxiInBody = 0) and (CxiInBodyHeld = 0) then begin
+    Result := CxtInstantiateFunc0(spec);
+    CxiBaseScope := sBase;
+    Exit;
+  end;
   sNode := CxiNodeMap; sScope := CxiScopeMap; sDecl := CxiDeclMap;
   sOld := CxiOldPS; sNew := CxiNewPS; sSpec := CxiSpec; sPackN := CxiPackN; sCur := CxiCurScope;
   sIdx := CxtPackIdx;
@@ -6245,6 +6258,7 @@ begin
   CxiOldPS := sOld; CxiNewPS := sNew; CxiSpec := sSpec; CxiPackN := sPackN; CxiCurScope := sCur;
   CxtPackIdx := sIdx;
   CxiPackName := sPackName; CxiPackCount := sPackCount;
+  CxiBaseScope := sBase;
 end;
 
 function CxtInstantiateFunc(spec: Integer): Boolean;
