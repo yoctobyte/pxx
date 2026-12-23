@@ -192,13 +192,32 @@ begin
               Chr($80 or ((cp shr 6) and $3F)) + Chr($80 or (cp and $3F));
 end;
 
+{ one source character of a wide literal at s[i]: a UTF-8 sequence is one
+  code point (L"понедельник" is 11 wchar_t, not 22: fmt xchar-test
+  escape_string), an escape is CpUnescape's }
+function CpWideUnit(const s: AnsiString; var i: Integer): Int64;
+var c, n, k: Integer;
+begin
+  c := Ord(s[i]);
+  if (c < $C0) or (c > $F7) then begin Result := CpUnescape(s, i); Exit; end;
+  if c >= $F0 then begin n := 3; Result := c and $07; end
+  else if c >= $E0 then begin n := 2; Result := c and $0F; end
+  else begin n := 1; Result := c and $1F; end;
+  if i + n > Length(s) then begin Result := CpUnescape(s, i); Exit; end;
+  for k := 1 to n do
+    if (Ord(s[i + k]) and $C0) <> $80 then begin Result := CpUnescape(s, i); Exit; end;
+  for k := 1 to n do Result := (Result shl 6) or (Ord(s[i + k]) and $3F);
+  i := i + n + 1;
+end;
+
 function CpCharLit(const s: AnsiString; tok: Integer): Integer;
 var i: Integer; v: Int64; pre: AnsiString;
 begin
   i := 1; pre := '';
   while s[i] <> '''' do begin pre := pre + s[i]; Inc(i); end;
   Inc(i);
-  v := CpUnescape(s, i);
+  if (pre = 'L') or (pre = 'u') or (pre = 'U') then v := CpWideUnit(s, i)
+  else v := CpUnescape(s, i);
   Result := CtNode(cnkCharLit, tok);
   CtNIVal[Result] := v;
   if pre = 'L' then CtNType[Result] := CtTBuiltin[ctbWChar]
@@ -239,8 +258,16 @@ begin
     i := 1;
     while i <= Length(body) do
     begin
-      v := CpUnescape(body, i);
-      if n >= Length(units) then SetLength(units, n * 2);
+      if (pre = 'L') or (pre = 'u') or (pre = 'U') then v := CpWideUnit(body, i)
+      else v := CpUnescape(body, i);
+      if n + 1 >= Length(units) then SetLength(units, n * 2 + 2);
+      { u"...": a code point past the BMP is a surrogate pair }
+      if (pre = 'u') and (v > $FFFF) and (v <= $10FFFF) then
+      begin
+        units[n] := $D800 + ((v - $10000) shr 10);
+        Inc(n);
+        v := $DC00 + ((v - $10000) and $3FF);
+      end;
       units[n] := v;
       Inc(n);
     end;
