@@ -1972,17 +1972,50 @@ begin
   Result := (q >= 0) and (CtTKind[q] = ctkSpecial) and (CtTList[q] >= 0) and not CxtArgsDependent(CtTList[q]);
 end;
 
+{ is t dependent only through decltypes (of concrete expressions, when
+  no template encloses): a template-id whose dependent arguments are all
+  decltype types or such template-ids }
+function CpOnlyDecltypeDep(t, depth: Integer): Boolean;
+var u, i, a: Integer;
+begin
+  Result := False;
+  if (t < 0) or (depth > 20) then Exit;
+  u := CtUnqual(t);
+  if (CtTKind[u] = ctkDecltype) or not CtIsDependent(u) then begin Result := True; Exit; end;
+  case CtTKind[u] of
+    ctkDependent: Result := CpOnlyDecltypeDep(CtTSub[u], depth + 1);
+    ctkPtr, ctkLRef, ctkRRef, ctkArray: Result := CpOnlyDecltypeDep(CtTSub[u], depth + 1);
+    ctkSpecial:
+      begin
+        if (CtTList[u] < 0) or ((CtTDecl[u] >= 0) and (CtDKind[CtTDecl[u]] = cdkTTmplParm)) then Exit;
+        for i := 0 to CtListLen(CtTList[u]) - 1 do
+        begin
+          a := CtListAt(CtTList[u], i);
+          if CtAKind[a] = 2 then Continue;
+          if CtAKind[a] <> 1 then Exit;
+          if not CpOnlyDecltypeDep(CtAType[a], depth + 1) then Exit;
+        end;
+        Result := True;
+      end;
+  end;
+end;
+
 function CpResolvedQualIsType(dep: Integer; const name: AnsiString): Boolean;
 var r, d, k: Integer;
 begin
   Result := False;
-  if (dep < 0) or (CtIsDependent(dep) and (CtTKind[CtUnqual(dep)] <> ctkDecltype) and
-                   not CpQualOfConcreteSpec(dep)) then Exit;
+  if dep < 0 then Exit;
   k := CpScope;
   while k >= 0 do begin
     if CtSKind[k] = cskTemplate then Exit;   { a template: the qualifier may really be dependent }
     k := CtSParent[k];
   end;
+  { outside every template nothing is dependent: a decltype nested in a
+    template-id is concrete too. `std::iterator_traits<decltype (V)::
+    iterator>::iterator_category` as a template argument read as a value,
+    "iterator_category is not a constant" (llvm unittests/ADT/STLExtrasTest.cpp) }
+  if CtIsDependent(dep) and (CtTKind[CtUnqual(dep)] <> ctkDecltype) and
+     not CpQualOfConcreteSpec(dep) and not CpOnlyDecltypeDep(dep, 0) then Exit;
   r := CtUnqual(CxsResolveTQuiet(dep));
   if (r < 0) or (CtTKind[r] <> ctkClass) or (CtTDecl[r] < 0) or (CtDInner[CtTDecl[r]] < 0) then Exit;
   d := CpLookupIn(CtDInner[CtTDecl[r]], name);
