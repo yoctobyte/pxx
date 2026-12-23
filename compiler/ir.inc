@@ -4481,9 +4481,12 @@ begin
        (SymPtrElemArrLen[si] > 0) then Result := si;
   end
   else if ((ASTKind[node] = AN_INDEX) or (ASTKind[node] = AN_DEREF)) and
-          (ASTLeft[node] >= 0) and (ASTKind[ASTLeft[node]] = AN_IDENT) then
+          (ASTLeft[node] >= 0) and (ASTKind[CCommaValue(ASTLeft[node])] = AN_IDENT) then
   begin
-    si := ASTIVal[ASTLeft[node]];
+    { through a comma too: a cast `(Q **)e` over an array typedef is
+      `(t = e, t)` with t a hidden `Q **`, and `*` of it is a pointer to
+      the array (bug-c-a-cast-to-a-pointer-to-pointer-to-array-has-no-shape) }
+    si := ASTIVal[CCommaValue(ASTLeft[node])];
     if SymPtrElemArrLen[si] <= 0 then Exit;
     if Syms[si].IsArray then
     begin

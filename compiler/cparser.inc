@@ -7935,6 +7935,8 @@ var node, operand, castElemTk, castElemRec, castDepth, castBaseTk, castBaseRec,
     clDesig, castBaseConst, clConst: Boolean;
     castPaLen, castPaNDims, ai, recPart: Integer;
     castPaDims: array[0..MAX_ARR_DIMS - 1] of Integer;
+    castTdLen, castTdNDims: Integer;
+    castTdDims: array[0..MAX_ARR_DIMS - 1] of Integer;
     clDims: array[0..MAX_ARR_DIMS - 1] of Integer;
     clScalar: Boolean;
     castTk, opTk: TTypeKind; isVoidCast: Boolean;
@@ -8044,6 +8046,21 @@ begin
     castPaLen := CTypePtrElemArrLen;
     castPaNDims := CTypePtrElemNDims;
     for clD := 0 to MAX_ARR_DIMS - 1 do castPaDims[clD] := CTypePtrElemDim[clD];
+    { ...and at two stars over an ARRAY typedef (`(Q **)e`), the typedef's
+      own dims: the declaration `Q **pp` reads them there, not from the
+      pointee shape above, which the type parser stamps at one star only }
+    castTdLen := 0; castTdNDims := 0;
+    if (CTypePtrDepth = 2) and (CTypeTypedefArrLen > 0) and (CTypeTypedefNDims > 0) and
+       (CTypeTypedefNDims <= MAX_ARR_DIMS) then
+    begin
+      castTdNDims := CTypeTypedefNDims;
+      castTdLen := 1;
+      for clD := 0 to CTypeTypedefNDims - 1 do
+      begin
+        castTdDims[clD] := CTypeTypedefDims[clD];
+        castTdLen := castTdLen * CTypeTypedefDims[clD];
+      end;
+    end;
     { Abstract array declarator in a cast: `(elem[N])` / `(elem[])` — ParseCDeclType
       stops at the '[', so consume the dimension here. Marks a possible ARRAY
       compound literal (arrCastLen >= -1); non-array casts leave it -99. }
@@ -8417,6 +8434,35 @@ begin
         for clD := 0 to castPaNDims - 1 do
           SymArrDimSpan[clP * MAX_ARR_DIMS + clD] := castPaDims[clD];
       SetSymPointerType(clP, IntToTypeKind(castElemTk), castElemRec, 1, castBaseTk, castBaseRec);
+      frIdn := AllocNode(AN_IDENT); ASTIVal[frIdn] := clP; ASTTk[frIdn] := Ord(tyPointer);
+      frAsn := AllocNode(AN_ASSIGN); ASTLeft[frAsn] := frIdn; ASTRight[frAsn] := node;
+      ASTTk[frAsn] := Ord(tyPointer);
+      frIdn := AllocNode(AN_IDENT); ASTIVal[frIdn] := clP; ASTTk[frIdn] := Ord(tyPointer);
+      node := AllocNode(AN_COMMA);
+      ASTLeft[node] := frAsn;
+      ASTRight[node] := frIdn;
+      ASTTk[node] := Ord(tyPointer);
+    end
+    { `(Q **)e`, Q an array typedef: a pointer to a pointer to an array, so
+      `*(Q **)e` is a pointer to an array and `*` of THAT decays. It had no
+      shape: `(*(*(Q **) &x))[0]` loaded the array's first element as its
+      address. libuv's queue.h is exactly this (`typedef void *QUEUE[2]`,
+      `QUEUE_NEXT(q)` is `(*(QUEUE **) &((*(q))[0]))`, nested in
+      QUEUE_PREV_NEXT), so QUEUE_INSERT_TAIL lost elements and cmake's
+      event loop spun. The hidden local is declared as `Q **t` is.
+      bug-c-a-cast-to-a-pointer-to-pointer-to-array-has-no-shape }
+    else if (castDepth = 2) and (castTdLen > 0) and (not clScalar) and (CurProc >= 0) then
+    begin
+      clP := AllocVar('', tyPointer);
+      SetSymPointerType(clP, tyPointer, castElemRec, 2, castBaseTk, castBaseRec);
+      SymPtrElemArrLen[clP] := castTdLen;
+      if castTdNDims > 1 then
+      begin
+        SymPtrElemNDims[clP] := castTdNDims;
+        for clD := 0 to castTdNDims - 1 do
+          SymArrDimSpan[clP * MAX_ARR_DIMS + clD] := castTdDims[clD];
+      end;
+      SymSyncTypeRef(clP);
       frIdn := AllocNode(AN_IDENT); ASTIVal[frIdn] := clP; ASTTk[frIdn] := Ord(tyPointer);
       frAsn := AllocNode(AN_ASSIGN); ASTLeft[frAsn] := frIdn; ASTRight[frAsn] := node;
       ASTTk[frAsn] := Ord(tyPointer);

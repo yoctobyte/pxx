@@ -23556,6 +23556,10 @@ test-core: $(COMPILER)
 	$(COMPILER) --emit-obj --function-sections test/c_fnptr_array_member.c $(TESTTMP)/c_fpam.o > /dev/null
 	gcc -o $(TESTTMP)/c_fpam_g $(TESTTMP)/c_fpam.o
 	tools/expect_same.sh c_fpam_g "$$($(TESTTMP)/c_fpam_g)" "$$(cat test/c_fnptr_array_member.expected)"
+	$(COMPILER) test/c_cast_to_pointer_to_pointer_to_array_typedef.c $(TESTTMP)/c_cpp2a > /dev/null
+	tools/expect_same.sh c_cpp2a "$$($(TESTTMP)/c_cpp2a)" "$$(cat test/c_cast_to_pointer_to_pointer_to_array_typedef.expected)"
+	$(COMPILER) -O2 test/c_cast_to_pointer_to_pointer_to_array_typedef.c $(TESTTMP)/c_cpp2a_o > /dev/null
+	tools/expect_same.sh c_cpp2a_o "$$($(TESTTMP)/c_cpp2a_o)" "$$(cat test/c_cast_to_pointer_to_pointer_to_array_typedef.expected)"
 	$(COMPILER) test/c_fnptr_array_param.c $(TESTTMP)/c_fpap > /dev/null
 	tools/expect_same.sh c_fpap "$$($(TESTTMP)/c_fpap)" "$$(cat test/c_fnptr_array_param.expected)"
 	$(COMPILER) --emit-obj --function-sections --shared-runtime test/c_fnptr_array_param.c $(TESTTMP)/c_fpap.o > /dev/null
