@@ -1,6 +1,6 @@
 ---
 title: "C++17: fmt's float_traits<long double>::sig_type, conditional<num_bits <= 64> does not fold"
-status: open
+status: done
 area: cxx17-frontend
 created: 2026-12-23
 ---
@@ -59,3 +59,15 @@ the __float128 path is not the trigger.
 Next step: delta-reduce fa.cpp over a copy of include/ (one header at a
 time), or print, in the debug build, the instantiation stack when
 float_traits<long double> is made.
+
+## Fixed 2026-12-23
+
+Cause: fmt::detail has a function template num_bits<T>() and float_traits a
+static member num_bits. Sema bound the unqualified `num_bits` of
+float_traits's `conditional<num_bits <= 32, ...>` to the namespace
+template (CtNDecl, kind cdkTemplate), so CxeName never asked the class
+context. Reduced: /data/tmp/fmt-try/r15.cpp (the function needs only to
+exist). CxeName now takes the class context's member variable or
+enumerator of that name over a function or template binding. fmt's
+f1.cpp (a dozen format specs) matches g++. The __STRICT_ANSI__ question
+is with the owner.

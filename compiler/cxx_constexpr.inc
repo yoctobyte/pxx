@@ -1274,6 +1274,15 @@ begin
   d := CtNDecl[n];
   if (d < 0) and (CtNQual[n] = -1) and (CxeDepth > 0) then d := CxeEnvNamed(CtNStr[n]);
   if d < 0 then d := CxeTemplateName(n);
+  { an unqualified name bound to a function or template (fmt's namespace
+    function template num_bits<T>()) where the class being worked in has a
+    member of that name (float_traits's static num_bits): the member, class
+    scope coming before the namespace ([basic.lookup.unqual]) }
+  if (d >= 0) and (CtNQual[n] = -1) and ((CtDKind[d] = cdkTemplate) or (CtDKind[d] = cdkFunc)) and
+     (CxtCtxScope >= 0) then begin
+    k := CtLookupHere(CxtCtxScope, CtNStr[n]);
+    if (k >= 0) and ((CtDKind[k] = cdkVar) or (CtDKind[k] = cdkEnumerator)) then d := k;
+  end;
   { bound to the member of a class template itself, the qualifier naming an
     instance (`__limits::__max` in a body no one analysed yet, __limits a
     local alias of __int_traits<int>): the instance's }
