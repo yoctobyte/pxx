@@ -105,7 +105,22 @@ begin
     rBit := 0; if regHigh <> 0 then rBit := 1;
     bBit := 0; if AsmOpReg[rmSlot] >= 8 then bBit := 1;
     xBit := 0; if AsmOpIndex[rmSlot] >= 8 then xBit := 1;
-    AsmREX(wBit, rBit, xBit, bBit, 0);
+    { a BYTE register 4..7 in the reg field is spl/bpl/sil/dil only under a
+      REX, even an empty one: without it `movb %sil, -28(%rbp)` stores %dh.
+      g++ 4.7.4 at -O0 spills a char parameter exactly so, and
+      `cout << 'B'` printed a NUL. feature-nodisx-gcc-4-7-4-built-by-pxx }
+    if AsmHigh8Operand then
+    begin
+      { %ah..%bh are the same numbers with NO REX: refused with a REX-only
+        base, index or width, as EncPrefixAndREXMem does }
+      EncHigh8Check(opSize, (regHigh shl 3) or regField, AsmOpReg[rmSlot]);
+      if xBit <> 0 then EncHigh8Check(8, 0, 0);
+      Exit;
+    end;
+    if (opSize = 1) and (regHigh = 0) and (regField >= 4) then
+      AsmREX(wBit, rBit, xBit, bBit, 1)
+    else
+      AsmREX(wBit, rBit, xBit, bBit, 0);
     Exit;
   end;
 

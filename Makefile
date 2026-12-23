@@ -22979,6 +22979,12 @@ test-core: $(COMPILER)
 	  objcopy -O binary -j .text $(TESTTMP)/gscp_g.o $(TESTTMP)/gscp_g.bin; \
 	  cmp $(TESTTMP)/gscp_p.bin $(TESTTMP)/gscp_g.bin || { echo "gas_sse_compare_predicates: pxx's encodings differ from gas's"; exit 1; }; \
 	  echo "PASS gas_sse_compare_predicates"; \
+	  ./$(COMPILER) --emit-obj test/gas_byte_registers_rex.s $(TESTTMP)/gbrr_p.o >/dev/null || { echo "gas_byte_registers_rex pxx FAIL"; exit 1; }; \
+	  as test/gas_byte_registers_rex.s -o $(TESTTMP)/gbrr_g.o || { echo "gas_byte_registers_rex as FAIL"; exit 1; }; \
+	  objcopy -O binary -j .text $(TESTTMP)/gbrr_p.o $(TESTTMP)/gbrr_p.bin; \
+	  objcopy -O binary -j .text $(TESTTMP)/gbrr_g.o $(TESTTMP)/gbrr_g.bin; \
+	  cmp $(TESTTMP)/gbrr_p.bin $(TESTTMP)/gbrr_g.bin || { echo "gas_byte_registers_rex: pxx's encodings differ from gas's"; exit 1; }; \
+	  echo "PASS gas_byte_registers_rex"; \
 	  ./$(COMPILER) --emit-obj test/gas_common_leb128_and_init_sections.s $(TESTTMP)/gcl_p.o >/dev/null || { echo "gas_common pxx FAIL"; exit 1; }; \
 	  as test/gas_common_leb128_and_init_sections.s -o $(TESTTMP)/gcl_g.o || { echo "gas_common as FAIL"; exit 1; }; \
 	  for o in g p; do \

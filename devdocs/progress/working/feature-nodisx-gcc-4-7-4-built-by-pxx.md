@@ -168,3 +168,10 @@ Next:
   ld.sh drops -lgcc_eh (the unwinder is in libgcc.a with
   --disable-shared). C++ exceptions still need .eh_frame_hdr and are
   not in smoke.cc.
+- 2026-12-23: with --enable-initfini-array the C++ smoke links and runs
+  (static constructor, strings, map keys right), but chars and numbers
+  came out as NUL: pxx's gas wrote `movb %sil, -28(%rbp)` (and every
+  spl/bpl/sil/dil store or load against an explicit memory operand)
+  without the empty REX, i.e. as %dh. Fixed in AsmPrefixAndREX's AOP_MEMR
+  path; row gas_byte_registers_rex. Next: rebuild (libstdc++.a was
+  assembled with the bug) and rerun the smoke.
