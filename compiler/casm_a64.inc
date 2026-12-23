@@ -284,8 +284,10 @@ begin
 end;
 
 { One instruction, its operands already register names and numbers. }
+{$I casm_a64_sys.inc}
+
 procedure CA64EncodeLine(const line: AnsiString);
-var rest, mn: AnsiString; p, rd, rn, rm, ra, cc, w, imms: Integer;
+var rest, mn: AnsiString; p, q, depth, rd, rn, rm, ra, cc, w, imms: Integer;
     b64: Boolean; v, v2, op: Int64;
 begin
   CA64Line := line;
@@ -295,12 +297,19 @@ begin
   mn := AsmTextLowerStr(Copy(rest, 1, p - 1));
   CA64Mn := mn;
   rest := AsmTextTrim(Copy(rest, p, Length(rest) - p + 1));
-  if Pos('[', rest) > 0 then CA64Fail('memory operands are not supported');
   CA64N := 0;
   while rest <> '' do
   begin
     if CA64N > 5 then CA64Fail('too many operands');
-    p := Pos(',', rest);
+    { the next comma outside a memory operand's brackets }
+    p := 0; depth := 0;
+    for q := 1 to Length(rest) do
+      if p = 0 then
+      begin
+        if rest[q] = '[' then Inc(depth)
+        else if rest[q] = ']' then Dec(depth)
+        else if (rest[q] = ',') and (depth = 0) then p := q;
+      end;
     if p = 0 then begin CA64Ops[CA64N] := AsmTextTrim(rest); rest := ''; end
     else
     begin
@@ -440,6 +449,8 @@ begin
     Exit;
   end;
   if mn = 'nop' then begin CA64Need(0); CA64Word($D503201F); Exit; end;
+  if CA64EncodeSys(mn) then Exit;
+  if Pos('[', line) > 0 then CA64Fail('instruction "' + mn + '" with a memory operand is not supported');
   CA64Fail('instruction "' + mn + '" is not supported (register and immediate data'
            + ' processing only: shifts, logical, add/sub/cmp, bitfield, rbit/clz,'
            + ' cset/csel, mov/neg/mvn/mul)');

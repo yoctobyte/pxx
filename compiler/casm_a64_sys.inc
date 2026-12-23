@@ -1,0 +1,499 @@
+{ SPDX-License-Identifier: MPL-2.0 }
+{ casm_a64_sys.inc -- the AArch64 inline-asm instructions a freestanding
+  kernel needs, beside casm_a64.inc's data processing: system registers
+  (mrs/msr by name and as s<op0>_<op1>_c<n>_c<m>_<op2>), PSTATE fields
+  (daifset/daifclr/spsel), barriers, TLB/cache/address-translation
+  maintenance, exception and hint instructions, .inst, and the memory forms
+  of loads, stores, pairs, exclusives, acquire/release and unprivileged
+  loads/stores. Every encoding is checked against llvm-mc by
+  tools/check_casm_a64_encodings.sh (test/casm_a64_encodings.s).
+  feature-aarch64-kernel-mode-codegen (item 1) }
+
+{ op0:op1:CRn:CRm:op2 of a named system register, packed as the MRS/MSR
+  bits 20..5 want them (op0 shl 14 or op1 shl 11 or CRn shl 7 or CRm shl 3
+  or op2); -1 when the name is not known }
+function CA64SysRegNamed(const s: AnsiString): Integer;
+  function E(op0, op1, crn, crm, op2: Integer): Integer;
+  begin
+    E := (op0 shl 14) or (op1 shl 11) or (crn shl 7) or (crm shl 3) or op2;
+  end;
+begin
+  Result := -1;
+  if s = 'midr_el1' then Result := E(3,0,0,0,0)
+  else if s = 'mpidr_el1' then Result := E(3,0,0,0,5)
+  else if s = 'revidr_el1' then Result := E(3,0,0,0,6)
+  else if s = 'id_aa64pfr0_el1' then Result := E(3,0,0,4,0)
+  else if s = 'id_aa64pfr1_el1' then Result := E(3,0,0,4,1)
+  else if s = 'id_aa64dfr0_el1' then Result := E(3,0,0,5,0)
+  else if s = 'id_aa64isar0_el1' then Result := E(3,0,0,6,0)
+  else if s = 'id_aa64isar1_el1' then Result := E(3,0,0,6,1)
+  else if s = 'id_aa64mmfr0_el1' then Result := E(3,0,0,7,0)
+  else if s = 'id_aa64mmfr1_el1' then Result := E(3,0,0,7,1)
+  else if s = 'id_aa64mmfr2_el1' then Result := E(3,0,0,7,2)
+  else if s = 'sctlr_el1' then Result := E(3,0,1,0,0)
+  else if s = 'actlr_el1' then Result := E(3,0,1,0,1)
+  else if s = 'cpacr_el1' then Result := E(3,0,1,0,2)
+  else if s = 'ttbr0_el1' then Result := E(3,0,2,0,0)
+  else if s = 'ttbr1_el1' then Result := E(3,0,2,0,1)
+  else if s = 'tcr_el1' then Result := E(3,0,2,0,2)
+  else if s = 'spsr_el1' then Result := E(3,0,4,0,0)
+  else if s = 'elr_el1' then Result := E(3,0,4,0,1)
+  else if s = 'sp_el0' then Result := E(3,0,4,1,0)
+  else if s = 'spsel' then Result := E(3,0,4,2,0)
+  else if s = 'currentel' then Result := E(3,0,4,2,2)
+  else if s = 'icc_pmr_el1' then Result := E(3,0,4,6,0)
+  else if s = 'afsr0_el1' then Result := E(3,0,5,1,0)
+  else if s = 'afsr1_el1' then Result := E(3,0,5,1,1)
+  else if s = 'esr_el1' then Result := E(3,0,5,2,0)
+  else if s = 'far_el1' then Result := E(3,0,6,0,0)
+  else if s = 'par_el1' then Result := E(3,0,7,4,0)
+  else if s = 'mair_el1' then Result := E(3,0,10,2,0)
+  else if s = 'amair_el1' then Result := E(3,0,10,3,0)
+  else if s = 'vbar_el1' then Result := E(3,0,12,0,0)
+  else if s = 'isr_el1' then Result := E(3,0,12,1,0)
+  else if s = 'icc_sgi1r_el1' then Result := E(3,0,12,11,5)
+  else if s = 'icc_iar1_el1' then Result := E(3,0,12,12,0)
+  else if s = 'icc_eoir1_el1' then Result := E(3,0,12,12,1)
+  else if s = 'icc_hppir1_el1' then Result := E(3,0,12,12,2)
+  else if s = 'icc_bpr1_el1' then Result := E(3,0,12,12,3)
+  else if s = 'icc_ctlr_el1' then Result := E(3,0,12,12,4)
+  else if s = 'icc_sre_el1' then Result := E(3,0,12,12,5)
+  else if s = 'icc_igrpen0_el1' then Result := E(3,0,12,12,6)
+  else if s = 'icc_igrpen1_el1' then Result := E(3,0,12,12,7)
+  else if s = 'contextidr_el1' then Result := E(3,0,13,0,1)
+  else if s = 'tpidr_el1' then Result := E(3,0,13,0,4)
+  else if s = 'cntkctl_el1' then Result := E(3,0,14,1,0)
+  else if s = 'ccsidr_el1' then Result := E(3,1,0,0,0)
+  else if s = 'clidr_el1' then Result := E(3,1,0,0,1)
+  else if s = 'csselr_el1' then Result := E(3,2,0,0,0)
+  else if s = 'ctr_el0' then Result := E(3,3,0,0,1)
+  else if s = 'dczid_el0' then Result := E(3,3,0,0,7)
+  else if s = 'nzcv' then Result := E(3,3,4,2,0)
+  else if s = 'daif' then Result := E(3,3,4,2,1)
+  else if s = 'fpcr' then Result := E(3,3,4,4,0)
+  else if s = 'fpsr' then Result := E(3,3,4,4,1)
+  else if s = 'tpidr_el0' then Result := E(3,3,13,0,2)
+  else if s = 'tpidrro_el0' then Result := E(3,3,13,0,3)
+  else if s = 'cntfrq_el0' then Result := E(3,3,14,0,0)
+  else if s = 'cntpct_el0' then Result := E(3,3,14,0,1)
+  else if s = 'cntvct_el0' then Result := E(3,3,14,0,2)
+  else if s = 'cntp_tval_el0' then Result := E(3,3,14,2,0)
+  else if s = 'cntp_ctl_el0' then Result := E(3,3,14,2,1)
+  else if s = 'cntp_cval_el0' then Result := E(3,3,14,2,2)
+  else if s = 'cntv_tval_el0' then Result := E(3,3,14,3,0)
+  else if s = 'cntv_ctl_el0' then Result := E(3,3,14,3,1)
+  else if s = 'cntv_cval_el0' then Result := E(3,3,14,3,2)
+  else if s = 'vpidr_el2' then Result := E(3,4,0,0,0)
+  else if s = 'vmpidr_el2' then Result := E(3,4,0,0,5)
+  else if s = 'sctlr_el2' then Result := E(3,4,1,0,0)
+  else if s = 'hcr_el2' then Result := E(3,4,1,1,0)
+  else if s = 'cptr_el2' then Result := E(3,4,1,1,2)
+  else if s = 'hstr_el2' then Result := E(3,4,1,1,3)
+  else if s = 'ttbr0_el2' then Result := E(3,4,2,0,0)
+  else if s = 'tcr_el2' then Result := E(3,4,2,0,2)
+  else if s = 'vttbr_el2' then Result := E(3,4,2,1,0)
+  else if s = 'vtcr_el2' then Result := E(3,4,2,1,2)
+  else if s = 'spsr_el2' then Result := E(3,4,4,0,0)
+  else if s = 'elr_el2' then Result := E(3,4,4,0,1)
+  else if s = 'sp_el1' then Result := E(3,4,4,1,0)
+  else if s = 'esr_el2' then Result := E(3,4,5,2,0)
+  else if s = 'far_el2' then Result := E(3,4,6,0,0)
+  else if s = 'mair_el2' then Result := E(3,4,10,2,0)
+  else if s = 'vbar_el2' then Result := E(3,4,12,0,0)
+  else if s = 'icc_sre_el2' then Result := E(3,4,12,9,5)
+  else if s = 'tpidr_el2' then Result := E(3,4,13,0,2)
+  else if s = 'cntvoff_el2' then Result := E(3,4,14,0,3)
+  else if s = 'cnthctl_el2' then Result := E(3,4,14,1,0)
+  else if s = 'mdscr_el1' then Result := E(2,0,0,2,2)
+  else if s = 'oslar_el1' then Result := E(2,0,1,0,4)
+  else if s = 'oslsr_el1' then Result := E(2,0,1,1,4)
+  else if s = 'osdlr_el1' then Result := E(2,0,1,3,4);
+end;
+
+{ a number of up to 2 decimal digits at s[i..], advancing i; -1 when none }
+function CA64SysNum(const s: AnsiString; var i: Integer): Integer;
+var n, d: Integer;
+begin
+  n := 0; d := 0;
+  while (i <= Length(s)) and (s[i] >= '0') and (s[i] <= '9') and (d < 2) do
+  begin
+    n := n * 10 + Ord(s[i]) - Ord('0');
+    Inc(i); Inc(d);
+  end;
+  if d = 0 then n := -1;
+  Result := n;
+end;
+
+{ the generic spelling s<op0>_<op1>_c<n>_c<m>_<op2> (op0 2 or 3) }
+function CA64SysRegOf(const sIn: AnsiString): Integer;
+var s: AnsiString; i, op0, op1, crn, crm, op2: Integer;
+begin
+  s := AsmTextLowerStr(AsmTextTrim(sIn));
+  Result := CA64SysRegNamed(s);
+  if Result >= 0 then Exit;
+  if (Length(s) < 12) or (s[1] <> 's') then Exit;
+  i := 2;
+  op0 := CA64SysNum(s, i);
+  if (i > Length(s)) or (s[i] <> '_') then Exit;
+  Inc(i); op1 := CA64SysNum(s, i);
+  if (i + 1 > Length(s)) or (s[i] <> '_') or (s[i + 1] <> 'c') then Exit;
+  Inc(i, 2); crn := CA64SysNum(s, i);
+  if (i + 1 > Length(s)) or (s[i] <> '_') or (s[i + 1] <> 'c') then Exit;
+  Inc(i, 2); crm := CA64SysNum(s, i);
+  if (i > Length(s)) or (s[i] <> '_') then Exit;
+  Inc(i); op2 := CA64SysNum(s, i);
+  if i <= Length(s) then Exit;
+  if (op0 < 2) or (op0 > 3) or (op1 < 0) or (op1 > 7) or (crn < 0) or (crn > 15) or
+     (crm < 0) or (crm > 15) or (op2 < 0) or (op2 > 7) then Exit;
+  Result := (op0 shl 14) or (op1 shl 11) or (crn shl 7) or (crm shl 3) or op2;
+end;
+
+{ the CRm of a dsb/dmb option; isb takes only sy }
+function CA64BarrierOpt(const sIn: AnsiString): Integer;
+var s: AnsiString; v: Int64;
+begin
+  s := AsmTextLowerStr(AsmTextTrim(sIn));
+  Result := -1;
+  if s = 'sy' then Result := 15 else if s = 'st' then Result := 14
+  else if s = 'ld' then Result := 13 else if s = 'ish' then Result := 11
+  else if s = 'ishst' then Result := 10 else if s = 'ishld' then Result := 9
+  else if s = 'nsh' then Result := 7 else if s = 'nshst' then Result := 6
+  else if s = 'nshld' then Result := 5 else if s = 'osh' then Result := 3
+  else if s = 'oshst' then Result := 2 else if s = 'oshld' then Result := 1
+  else if CA64ImmOf(s, v) and (v >= 0) and (v <= 15) then Result := Integer(v);
+end;
+
+{ tlbi / dc / ic / at operation: op1 shl 11 or CRn shl 7 or CRm shl 3 or op2
+  (op0 1) and whether it takes a register; -1 when unknown }
+function CA64SysOp(const mn, sIn: AnsiString; var takesReg: Boolean): Integer;
+var s: AnsiString;
+  function E(op1, crn, crm, op2: Integer; reg: Boolean): Integer;
+  begin
+    takesReg := reg;
+    E := (op1 shl 11) or (crn shl 7) or (crm shl 3) or op2;
+  end;
+begin
+  s := AsmTextLowerStr(AsmTextTrim(sIn));
+  Result := -1; takesReg := False;
+  if mn = 'tlbi' then
+  begin
+    if s = 'vmalle1is' then Result := E(0,8,3,0,False)
+    else if s = 'vmalle1' then Result := E(0,8,7,0,False)
+    else if s = 'vae1is' then Result := E(0,8,3,1,True)
+    else if s = 'vae1' then Result := E(0,8,7,1,True)
+    else if s = 'aside1is' then Result := E(0,8,3,2,True)
+    else if s = 'aside1' then Result := E(0,8,7,2,True)
+    else if s = 'vaae1is' then Result := E(0,8,3,3,True)
+    else if s = 'vaae1' then Result := E(0,8,7,3,True)
+    else if s = 'vale1is' then Result := E(0,8,3,5,True)
+    else if s = 'vale1' then Result := E(0,8,7,5,True)
+    else if s = 'vaale1is' then Result := E(0,8,3,7,True)
+    else if s = 'vaale1' then Result := E(0,8,7,7,True)
+    else if s = 'alle2' then Result := E(4,8,7,0,False)
+    else if s = 'alle2is' then Result := E(4,8,3,0,False)
+    else if s = 'vae2' then Result := E(4,8,7,1,True)
+    else if s = 'vae2is' then Result := E(4,8,3,1,True)
+    else if s = 'alle1' then Result := E(4,8,7,4,False)
+    else if s = 'alle1is' then Result := E(4,8,3,4,False)
+    else if s = 'vmalls12e1' then Result := E(4,8,7,6,False)
+    else if s = 'vmalls12e1is' then Result := E(4,8,3,6,False);
+  end
+  else if mn = 'dc' then
+  begin
+    if s = 'ivac' then Result := E(0,7,6,1,True)
+    else if s = 'isw' then Result := E(0,7,6,2,True)
+    else if s = 'csw' then Result := E(0,7,10,2,True)
+    else if s = 'cisw' then Result := E(0,7,14,2,True)
+    else if s = 'zva' then Result := E(3,7,4,1,True)
+    else if s = 'cvac' then Result := E(3,7,10,1,True)
+    else if s = 'cvau' then Result := E(3,7,11,1,True)
+    else if s = 'civac' then Result := E(3,7,14,1,True);
+  end
+  else if mn = 'ic' then
+  begin
+    if s = 'ialluis' then Result := E(0,7,1,0,False)
+    else if s = 'iallu' then Result := E(0,7,5,0,False)
+    else if s = 'ivau' then Result := E(3,7,5,1,True);
+  end
+  else if mn = 'at' then
+  begin
+    if s = 's1e1r' then Result := E(0,7,8,0,True)
+    else if s = 's1e1w' then Result := E(0,7,8,1,True)
+    else if s = 's1e0r' then Result := E(0,7,8,2,True)
+    else if s = 's1e0w' then Result := E(0,7,8,3,True)
+    else if s = 's1e2r' then Result := E(4,7,8,0,True)
+    else if s = 's1e2w' then Result := E(4,7,8,1,True);
+  end;
+end;
+
+{ x0..x30 / w0..w30 / xzr / wzr, or sp/wsp as 31 when allowSp }
+function CA64GpOrSp(const sIn: AnsiString; allowSp: Boolean; var r: Integer; var is64: Boolean): Boolean;
+var s: AnsiString;
+begin
+  s := AsmTextLowerStr(AsmTextTrim(sIn));
+  if allowSp and (s = 'sp') then begin r := 31; is64 := True; Result := True; Exit; end;
+  Result := CA64RegOf(s, r, is64);
+end;
+
+{ q0..q31 / d0..d31 / s0..s31 for the pair forms: the size in bytes }
+function CA64FpRegOf(const sIn: AnsiString; var r, sz: Integer): Boolean;
+var s: AnsiString; i, n: Integer;
+begin
+  Result := False;
+  s := AsmTextLowerStr(AsmTextTrim(sIn));
+  if Length(s) < 2 then Exit;
+  if s[1] = 'q' then sz := 16 else if s[1] = 'd' then sz := 8
+  else if s[1] = 's' then sz := 4 else Exit;
+  n := 0;
+  for i := 2 to Length(s) do
+  begin
+    if (s[i] < '0') or (s[i] > '9') then Exit;
+    n := n * 10 + Ord(s[i]) - Ord('0');
+  end;
+  if (Length(s) > 3) or (n > 31) then Exit;
+  r := n; Result := True;
+end;
+
+{ A memory operand CA64Ops[k] (`[xn]`, `[xn, #imm]`, `[xn, #imm]!`) and an
+  optional post-index CA64Ops[k+1] (`#imm`). mode: 0 offset, 1 pre, 2 post. }
+procedure CA64MemOp(k: Integer; var rn: Integer; var imm: Int64; var mode: Integer);
+var s, inner, a, b: AnsiString; p: Integer; is64: Boolean;
+begin
+  if k >= CA64N then CA64Fail(CA64Mn + ' needs a memory operand');
+  s := AsmTextTrim(CA64Ops[k]);
+  mode := 0;
+  if (s <> '') and (s[Length(s)] = '!') then
+  begin
+    mode := 1;
+    s := AsmTextTrim(Copy(s, 1, Length(s) - 1));
+  end;
+  if (Length(s) < 3) or (s[1] <> '[') or (s[Length(s)] <> ']') then
+    CA64Fail('operand ' + AIntToStr(k + 1) + ' of ' + CA64Mn + ' is not a memory operand');
+  inner := Copy(s, 2, Length(s) - 2);
+  p := Pos(',', inner);
+  if p = 0 then begin a := inner; b := ''; end
+  else begin a := Copy(inner, 1, p - 1); b := Copy(inner, p + 1, Length(inner) - p); end;
+  if not CA64GpOrSp(a, True, rn, is64) or not is64 then
+    CA64Fail(CA64Mn + ': the base must be an x register or sp');
+  imm := 0;
+  if AsmTextTrim(b) <> '' then
+  begin
+    if not CA64ImmOf(b, imm) then CA64Fail(CA64Mn + ': only an immediate offset is supported');
+  end
+  else if mode = 1 then CA64Fail(CA64Mn + ': a pre-index needs an offset');
+  if k + 1 < CA64N then
+  begin
+    if (mode <> 0) or (AsmTextTrim(b) <> '') then CA64Fail(CA64Mn + ': too many operands');
+    if not CA64ImmOf(CA64Ops[k + 1], imm) then CA64Fail(CA64Mn + ': the post-index is not an immediate');
+    mode := 2;
+    if k + 2 < CA64N then CA64Fail(CA64Mn + ': too many operands');
+  end;
+end;
+
+{ ldr/str and their b/h forms, ldur/stur, ldtr/sttr (+b/h). size 0..3. }
+procedure CA64LdSt(isLoad: Boolean; size: Integer; unpriv, unscaled: Boolean);
+var rt, rn, mode: Integer; imm: Int64; is64: Boolean; base: Int64;
+begin
+  if not CA64GpOrSp(CA64Ops[0], False, rt, is64) then
+    CA64Fail('operand 1 of ' + CA64Mn + ' is not a register');
+  if size < 0 then begin if is64 then size := 3 else size := 2; end
+  else if is64 then CA64Fail(CA64Mn + ' takes a w register');
+  CA64MemOp(1, rn, imm, mode);
+  if isLoad then base := $38400000 else base := $38000000;
+  base := base or (Int64(size) shl 30);
+  if unpriv or unscaled then
+  begin
+    if mode <> 0 then CA64Fail(CA64Mn + ' has no pre- or post-index form');
+    if (imm < -256) or (imm > 255) then CA64Fail(CA64Mn + ': offset out of range');
+    if unpriv then base := base or $800;
+    CA64Word(base or ((imm and $1FF) shl 12) or (Int64(rn) shl 5) or rt);
+    Exit;
+  end;
+  if mode <> 0 then
+  begin
+    if (imm < -256) or (imm > 255) then CA64Fail(CA64Mn + ': offset out of range');
+    if mode = 1 then base := base or $C00 else base := base or $400;
+    CA64Word(base or ((imm and $1FF) shl 12) or (Int64(rn) shl 5) or rt);
+    Exit;
+  end;
+  if (imm >= 0) and ((imm and ((1 shl size) - 1)) = 0) and ((imm shr size) <= 4095) then
+    CA64Word(base or $01000000 or ((imm shr size) shl 10) or (Int64(rn) shl 5) or rt)
+  else if (imm >= -256) and (imm <= 255) then
+    CA64Word(base or ((imm and $1FF) shl 12) or (Int64(rn) shl 5) or rt)   { as ldur/stur }
+  else CA64Fail(CA64Mn + ': offset out of range');
+end;
+
+{ ldp/stp of x, w, q, d or s registers }
+procedure CA64Pair(isLoad: Boolean);
+var r1, r2, rn, mode, sz, sz2, scale: Integer; imm: Int64; is64, b2: Boolean; base: Int64;
+begin
+  if CA64N < 3 then CA64Fail(CA64Mn + ' takes 3 operands');
+  if CA64GpOrSp(CA64Ops[0], False, r1, is64) then
+  begin
+    if not CA64GpOrSp(CA64Ops[1], False, r2, b2) or (b2 <> is64) then
+      CA64Fail(CA64Mn + ': the two registers differ in width');
+    if is64 then begin base := $A8000000; scale := 3; end
+    else begin base := $28000000; scale := 2; end;
+  end
+  else if CA64FpRegOf(CA64Ops[0], r1, sz) then
+  begin
+    if not CA64FpRegOf(CA64Ops[1], r2, sz2) or (sz2 <> sz) then
+      CA64Fail(CA64Mn + ': the two registers differ in width');
+    if sz = 16 then begin base := $AC000000; scale := 4; end
+    else if sz = 8 then begin base := $6C000000; scale := 3; end
+    else begin base := $2C000000; scale := 2; end;
+  end
+  else CA64Fail('operand 1 of ' + CA64Mn + ' is not a register');
+  CA64MemOp(2, rn, imm, mode);
+  if (imm and ((1 shl scale) - 1)) <> 0 then CA64Fail(CA64Mn + ': the offset is not a multiple of the size');
+  imm := imm div (1 shl scale);
+  if (imm < -64) or (imm > 63) then CA64Fail(CA64Mn + ': offset out of range');
+  if mode = 0 then base := base or $01000000
+  else if mode = 1 then base := base or $01800000
+  else base := base or $00800000;
+  if isLoad then base := base or $00400000;
+  CA64Word(base or ((imm and $7F) shl 15) or (Int64(r2) shl 10) or (Int64(rn) shl 5) or r1);
+end;
+
+{ ldxr/ldaxr/stxr/stlxr/ldar/stlr and their b/h forms. op is the word for
+  size 0 with Rs = 31 where the form has none. }
+procedure CA64Excl(op: Int64; size: Integer; hasStatus: Boolean);
+var rs, rt, rn, mode, k: Integer; imm: Int64; is64, b: Boolean;
+begin
+  k := 0; rs := 31;
+  if hasStatus then
+  begin
+    if not CA64GpOrSp(CA64Ops[0], False, rs, b) or b then
+      CA64Fail(CA64Mn + ': the status register must be a w register');
+    k := 1;
+    op := op and not (Int64(31) shl 16);
+  end;
+  if (k >= CA64N) or not CA64GpOrSp(CA64Ops[k], False, rt, is64) then
+    CA64Fail('operand ' + AIntToStr(k + 1) + ' of ' + CA64Mn + ' is not a register');
+  if size < 0 then begin if is64 then size := 3 else size := 2; end
+  else if is64 then CA64Fail(CA64Mn + ' takes a w register');
+  CA64MemOp(k + 1, rn, imm, mode);
+  if (mode <> 0) or (imm <> 0) then CA64Fail(CA64Mn + ' takes only [xn]');
+  CA64Word(op or (Int64(size) shl 30) or (Int64(rs) shl 16) or (Int64(rn) shl 5) or rt);
+end;
+
+{ True when mn is one of these instructions (then it is encoded) }
+function CA64EncodeSys(const mn: AnsiString): Boolean;
+var r, rt: Integer; so: Int64; b64, takesReg: Boolean; v: Int64; sfx: Char; base: AnsiString;
+begin
+  Result := True;
+  if (mn = 'mrs') or (mn = 'msr') then
+  begin
+    CA64Need(2);
+    if mn = 'msr' then
+    begin
+      { PSTATE fields take an immediate }
+      base := AsmTextLowerStr(AsmTextTrim(CA64Ops[0]));
+      if (base = 'daifset') or (base = 'daifclr') or ((base = 'spsel') and not CA64IsReg(1)) then
+      begin
+        v := CA64I(1);
+        if (v < 0) or (v > 15) then CA64Fail('msr: the immediate is out of range');
+        if base = 'daifset' then so := $D500401F or (3 shl 16) or (6 shl 5)
+        else if base = 'daifclr' then so := $D500401F or (3 shl 16) or (7 shl 5)
+        else so := $D500401F or (0 shl 16) or (5 shl 5);
+        CA64Word(so or (v shl 8));
+        Exit;
+      end;
+      so := CA64SysRegOf(CA64Ops[0]);
+      if so < 0 then CA64Fail('msr: ' + CA64Ops[0] + ' is not a known system register');
+      if not CA64GpOrSp(CA64Ops[1], False, rt, b64) or not b64 then CA64Fail('msr takes an x register');
+      CA64Word($D5000000 or (Int64(so) shl 5) or rt);
+    end
+    else
+    begin
+      if not CA64GpOrSp(CA64Ops[0], False, rt, b64) or not b64 then CA64Fail('mrs takes an x register');
+      so := CA64SysRegOf(CA64Ops[1]);
+      if so < 0 then CA64Fail('mrs: ' + CA64Ops[1] + ' is not a known system register');
+      CA64Word($D5200000 or (Int64(so) shl 5) or rt);
+    end;
+    Exit;
+  end;
+  if (mn = 'dsb') or (mn = 'dmb') or (mn = 'isb') then
+  begin
+    if (mn = 'isb') and (CA64N = 0) then so := 15
+    else
+    begin
+      CA64Need(1);
+      so := CA64BarrierOpt(CA64Ops[0]);
+      if so < 0 then CA64Fail(mn + ': ' + CA64Ops[0] + ' is not a barrier option');
+    end;
+    if mn = 'dsb' then CA64Word($D503309F or (Int64(so) shl 8))
+    else if mn = 'dmb' then CA64Word($D50330BF or (Int64(so) shl 8))
+    else CA64Word($D50330DF or (Int64(so) shl 8));
+    Exit;
+  end;
+  if (mn = 'tlbi') or (mn = 'dc') or (mn = 'ic') or (mn = 'at') then
+  begin
+    if CA64N < 1 then CA64Fail(mn + ' needs an operation');
+    so := CA64SysOp(mn, CA64Ops[0], takesReg);
+    if so < 0 then CA64Fail(mn + ': ' + CA64Ops[0] + ' is not a known operation');
+    rt := 31;
+    if takesReg then
+    begin
+      CA64Need(2);
+      if not CA64GpOrSp(CA64Ops[1], False, rt, b64) or not b64 then CA64Fail(mn + ' takes an x register');
+    end
+    else CA64Need(1);
+    CA64Word($D5080000 or (Int64(so) shl 5) or rt);
+    Exit;
+  end;
+  if mn = 'eret' then begin CA64Need(0); CA64Word($D69F03E0); Exit; end;
+  if mn = 'wfi' then begin CA64Need(0); CA64Word($D503207F); Exit; end;
+  if mn = 'wfe' then begin CA64Need(0); CA64Word($D503205F); Exit; end;
+  if mn = 'sev' then begin CA64Need(0); CA64Word($D503209F); Exit; end;
+  if mn = 'sevl' then begin CA64Need(0); CA64Word($D50320BF); Exit; end;
+  if mn = 'yield' then begin CA64Need(0); CA64Word($D503203F); Exit; end;
+  if (mn = 'svc') or (mn = 'hvc') or (mn = 'smc') or (mn = 'brk') or (mn = 'hlt') then
+  begin
+    CA64Need(1); v := CA64I(0);
+    if (v < 0) or (v > $FFFF) then CA64Fail(mn + ': the immediate is out of range');
+    if mn = 'svc' then so := $D4000001 else if mn = 'hvc' then so := $D4000002
+    else if mn = 'smc' then so := $D4000003 else if mn = 'brk' then so := $D4200000
+    else so := $D4400000;
+    CA64Word(so or (v shl 5));
+    Exit;
+  end;
+  if mn = '.inst' then
+  begin
+    if CA64N < 1 then CA64Fail('.inst needs a value');
+    for r := 0 to CA64N - 1 do
+    begin
+      v := CA64I(r);
+      if (v < 0) or (v > $FFFFFFFF) then CA64Fail('.inst: the value is not a 32-bit word');
+      CA64Word(v);
+    end;
+    Exit;
+  end;
+  { memory forms }
+  if (mn = 'ldp') or (mn = 'stp') then begin CA64Pair(mn = 'ldp'); Exit; end;
+  sfx := ' ';
+  base := mn;
+  if (Length(mn) > 3) and ((mn[Length(mn)] = 'b') or (mn[Length(mn)] = 'h')) and
+     (mn <> 'ldtrh') and (mn <> 'sttrh') and (mn <> 'ldtrb') and (mn <> 'sttrb') then
+  begin
+    sfx := mn[Length(mn)];
+    base := Copy(mn, 1, Length(mn) - 1);
+  end;
+  if (mn = 'ldtrb') or (mn = 'sttrb') or (mn = 'ldtrh') or (mn = 'sttrh') then
+  begin
+    sfx := mn[Length(mn)];
+    base := Copy(mn, 1, Length(mn) - 1);
+  end;
+  if sfx = 'b' then r := 0 else if sfx = 'h' then r := 1 else r := -1;
+  if CA64N < 2 then begin Result := False; Exit; end;
+  if (base = 'ldr') or (base = 'str') then begin CA64LdSt(base = 'ldr', r, False, False); Exit; end;
+  if (base = 'ldur') or (base = 'stur') then begin CA64LdSt(base = 'ldur', r, False, True); Exit; end;
+  if (base = 'ldtr') or (base = 'sttr') then begin CA64LdSt(base = 'ldtr', r, True, False); Exit; end;
+  if base = 'ldxr' then begin CA64Excl($085F7C00, r, False); Exit; end;
+  if base = 'ldaxr' then begin CA64Excl($085FFC00, r, False); Exit; end;
+  if base = 'ldar' then begin CA64Excl($08DFFC00, r, False); Exit; end;
+  if base = 'stlr' then begin CA64Excl($089FFC00, r, False); Exit; end;
+  if base = 'stxr' then begin CA64Excl($08007C00, r, True); Exit; end;
+  if base = 'stlxr' then begin CA64Excl($0800FC00, r, True); Exit; end;
+  Result := False;
+end;

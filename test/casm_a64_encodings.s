@@ -91,3 +91,123 @@ mul x10, x11, x12
 madd x10, x11, x12, x13
 msub w10, w11, w12, w13
 nop
+// kernel set (casm_a64_sys.inc): system registers, PSTATE, barriers,
+// maintenance, exceptions, hints, .inst, memory forms
+mrs x10, sctlr_el1
+msr sctlr_el1, x10
+mrs x11, s3_0_c12_c12_0
+msr s3_0_c12_c12_5, x12
+mrs x10, currentel
+mrs x10, mpidr_el1
+mrs x10, cntvct_el0
+mrs x10, cntfrq_el0
+msr cntv_ctl_el0, x10
+msr cntv_cval_el0, x10
+mrs x10, esr_el1
+mrs x10, far_el1
+mrs x10, elr_el1
+msr elr_el1, x10
+mrs x10, spsr_el1
+msr spsr_el1, x10
+msr vbar_el1, x10
+msr ttbr0_el1, x10
+msr ttbr1_el1, x10
+msr tcr_el1, x10
+msr mair_el1, x10
+mrs x10, par_el1
+mrs x10, tpidr_el1
+msr tpidr_el0, x10
+mrs x10, daif
+msr daif, x10
+msr sp_el0, x10
+mrs x10, id_aa64mmfr0_el1
+mrs x10, ctr_el0
+msr cpacr_el1, x10
+msr hcr_el2, x10
+mrs x10, icc_iar1_el1
+msr icc_eoir1_el1, x10
+msr icc_pmr_el1, x10
+msr mdscr_el1, x10
+msr daifset, #2
+msr daifclr, #15
+msr spsel, #1
+isb
+isb sy
+dsb sy
+dsb ish
+dsb ishst
+dsb nsh
+dmb ish
+dmb ishld
+dmb oshst
+tlbi vmalle1is
+tlbi vmalle1
+tlbi vae1, x10
+tlbi vale1is, x11
+tlbi aside1is, x12
+tlbi vaae1is, x10
+tlbi alle2
+dc civac, x10
+dc cvac, x11
+dc ivac, x12
+dc zva, x10
+dc cvau, x10
+ic iallu
+ic ialluis
+ic ivau, x10
+at s1e1r, x10
+at s1e0w, x11
+eret
+wfi
+wfe
+sev
+sevl
+yield
+svc #0
+svc #0x1234
+hvc #0
+smc #1
+brk #1
+hlt #0
+ldr x10, [x11]
+ldr x10, [x11, #8]
+ldr w10, [x11, #4]
+ldr x10, [sp, #16]
+ldr x10, [x11, #-8]
+ldr x10, [x11, #16]!
+ldr x10, [x11], #16
+str x10, [x11, #32760]
+str w10, [x11]
+str x10, [sp, #-16]!
+ldrb w10, [x11, #3]
+strb w10, [x11]
+ldrh w10, [x11, #2]
+strh w10, [x11, #-2]
+ldur x10, [x11, #3]
+stur w10, [x11, #-1]
+ldtr x10, [x11]
+sttr x10, [x11, #8]
+ldtrb w10, [x11]
+sttrb w10, [x11]
+ldtrh w10, [x11, #2]
+ldtr w10, [x11]
+ldp x10, x11, [x12]
+stp x10, x11, [x12, #16]
+stp x29, x30, [sp, #-16]!
+ldp x29, x30, [sp], #16
+ldp w10, w11, [x12, #8]
+ldp q0, q1, [x10]
+stp q0, q1, [x10, #32]
+stp q2, q3, [sp, #-32]!
+ldp d8, d9, [sp, #16]
+ldxr x10, [x11]
+ldxr w10, [x11]
+ldaxr x10, [x11]
+stxr w12, x10, [x11]
+stlxr w12, w10, [x11]
+ldxrb w10, [x11]
+stxrh w12, w10, [x11]
+ldar x10, [x11]
+stlr x10, [x11]
+ldarb w10, [x11]
+stlrh w10, [x11]

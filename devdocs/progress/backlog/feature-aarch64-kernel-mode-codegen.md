@@ -1,5 +1,6 @@
 ---
 prio: 40
+owner: pxx2
 ---
 
 # aarch64: what a freestanding kernel needs from the C compiler
@@ -29,3 +30,19 @@ not tried by the kernel side):
 
 `make -C kernel PROFILE=aarch64` with pxx builds an Image that passes
 Rainyday's `tools/arm64test.sh`.
+
+## 2026-12-23 (pxx2): item 1, inline asm, mostly done
+
+compiler/casm_a64_sys.inc, every encoding checked against llvm-mc
+(test/casm_a64_encodings.s, 115 new lines):
+- mrs/msr by name (~90 registers: EL1/EL2 control, timers, GICv3 icc_*,
+  id_*, debug) and as s<op0>_<op1>_c<n>_c<m>_<op2>; msr daifset/daifclr/spsel #imm;
+- isb, dsb/dmb with every option; tlbi, dc, ic, at (EL1 and the common EL2 ops);
+- eret, wfi, wfe, sev, sevl, yield, svc/hvc/smc/brk/hlt, .inst;
+- ldr/str (+b/h; offset, pre, post; ldur/stur), ldtr/sttr (+b/h),
+  ldp/stp of x/w/q/d/s, ldxr/ldaxr/stxr/stlxr/ldar/stlr (+b/h); sp as base.
+c_a64_asm_kernel_forms runs the user-mode-legal ones with operands in qemu.
+
+Still open in item 1: labels and branches (`b`, `cbnz` to a local label),
+`adrp` with `:lo12:` (both need relocations from inline asm), cas* (LSE),
+and `.S` files for aarch64. Items 2-4 untouched.

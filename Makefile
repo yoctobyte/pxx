@@ -21828,6 +21828,9 @@ test-core: $(COMPILER)
 	# against their portable C over an input sweep -- the aarch64 build runs the asm,
 	# the x86-64 build the portable arms, and both must print gcc's numbers.
 	tools/check_casm_a64_encodings.sh ./$(COMPILER) $(TESTTMP)/casma64enc
+	# feature-aarch64-kernel-mode-codegen: memory, exclusive, barrier and sysreg forms with operands
+	./$(COMPILER) --target=aarch64 test/c_a64_asm_kernel_forms.c $(TESTTMP)/c_a64kforms
+	tools/expect_same.sh aarch64/c_a64_asm_kernel_forms "$$(tools/run_target.sh aarch64 $(TESTTMP)/c_a64kforms)" "42 4 3 3 5a5a 1"
 	./$(COMPILER) --target=aarch64 test/casm_a64_operands.c $(TESTTMP)/casma64op_a64
 	tools/expect_same.sh casma64op_a64 "$$(tools/run_target.sh aarch64 $(TESTTMP)/casma64op_a64)" "$$(printf '16 unary bad=0 sum=69\n64 unary bad=0 sum=49697999\nbinary bad=0 sum=72585166')"
 	./$(COMPILER) test/casm_a64_operands.c $(TESTTMP)/casma64op_x64
