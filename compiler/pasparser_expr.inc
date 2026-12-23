@@ -3425,11 +3425,12 @@ begin
           ASTLeft[argSeq] := node;
           ASTRight[argSeq] := atDflt;
           if PyRawSetattr then ASTSLen[argSeq] := PY_ASSIGN_UNGUARDED;
+          PyRawSetattr := False;
           CurASTNode := argSeq;
           LastExprTk := tyUnknown;
           Exit;
         end;
-        if PyAnyFrozen then
+        if PyAnyFrozen or (PySetattrNames <> '') then
           CurASTNode := PyMakeDynAttrSetByExpr(atRecv, PyExcFoldLit(atName), atDflt)
         else
         CurASTNode := PyMakeDynAttrSet(atRecv, atName, PyForceVariant(atDflt));

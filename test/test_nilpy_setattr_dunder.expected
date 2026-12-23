@@ -1,0 +1,27 @@
+set seen 0
+set x 3
+set x 5
+set y new
+set x 6
+6 new
+set z 1.5
+1.5
+set seen 0
+set x 1
+set w [1]
+[1]
+{'x': 4, 'y': 5} 4 5 2
+{'x': 5, 'y': 5}
+{'a': 1, 'b': 2} 2 None
+read-only: v 9
+4
+neg 4
+7 7
+9
+set x 1
+1 1
+2
+no a 1
+no b [2, 3]
+got a got b
+no a 3

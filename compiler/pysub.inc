@@ -1458,18 +1458,142 @@ begin
     end;
 end;
 
+{ Classes with a `__setattr__` of their own or a base's: their names go to
+  PySetattrNames, which makes `o.x = v` and setattr call it. In one,
+  `super().__setattr__(k, v)` over no other such class is the raw
+  `object.__setattr__(self, k, v)`. A class that never stores raw keeps no
+  attributes: `self.x = v` becomes a setattr there, so that x is no field and a
+  read of it asks `__getattr__`. }
+procedure PySubSetattr(lo: Integer);
+var i, k, e, d, m, me, p, line: Integer; own, inh, raw: Boolean; base, slf: AnsiString; b: TPyTokBuf;
+begin
+  i := lo;
+  while i < TokCount - 5 do
+  begin
+    if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and PyNcLineStart(i, lo) then
+    begin
+      e := PyNcEnd(i);
+      k := PySubBody(i);
+      if (e > 0) and (k > 0) then
+      begin
+        own := False;
+        inh := False;
+        raw := False;
+        m := i + 2;
+        while m < k do
+        begin
+          if (Tokens[m].Kind = tkIdent) and (Pos(':' + PyLexTokText(m) + ':', PySetattrNames) > 0) then inh := True;
+          Inc(m);
+        end;
+        d := 1;
+        while k < e do
+        begin
+          if Tokens[k].Kind = tkIndent then Inc(d)
+          else if Tokens[k].Kind = tkDedent then Dec(d)
+          else if (d = 1) and (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, '__setattr__') then own := True
+          else if PyNcIs(k, '__dict__') then raw := True
+          else if PyNcIs(k, '__setattr__') and (Tokens[k - 1].Kind = tkDot) and (Tokens[k + 1].Kind = tkLParen) then
+          begin
+            raw := True;
+            { dict.__setattr__(self, .. }
+            if PyNcIs(k - 2, 'dict') or PyNcIs(k - 2, 'list') then PyNcSetName(k - 2, 'object');
+          end;
+          Inc(k);
+        end;
+        if own or inh then
+        begin
+          if PySetattrNames = '' then PySetattrNames := ':';
+          PySetattrNames := PySetattrNames + PyLexTokText(i + 1) + ':';
+          m := -1;
+          me := -1;
+          slf := '';
+          k := PySubBody(i);
+          while k < e do
+          begin
+            line := Tokens[k].Line;
+            if (Tokens[k].Kind = tkFunction) and (k >= me) and (Tokens[k + 3].Kind = tkIdent) then
+            begin
+              m := k;
+              me := PyNcEnd(k);
+              slf := PyLexTokText(k + 3);
+            end
+            else if (m >= 0) and not inh and PyNcIs(k, 'super') and (Tokens[k + 1].Kind = tkLParen) and
+                    (Tokens[k + 2].Kind = tkRParen) and (Tokens[k + 3].Kind = tkDot) and
+                    PyNcIs(k + 4, '__setattr__') and (Tokens[k + 5].Kind = tkLParen) then
+            begin
+              PyTbInit(b);
+              PyTbAdd(b, tkIdent, 'object', line);
+              PyTbAdd(b, tkDot, '', line);
+              PyTbAdd(b, tkIdent, '__setattr__', line);
+              PyTbAdd(b, tkLParen, '', line);
+              PyTbAdd(b, tkIdent, slf, line);
+              PyTbAdd(b, tkComma, '', line);
+              RemoveTokens(k, 6);
+              PyTbInsert(k, b);
+            end
+            else if (m >= 0) and PyNcIs(k, slf) and
+                    (PyNcLineStart(k, lo) or (Tokens[k - 1].Kind = tkSemicolon)) and (Tokens[k + 1].Kind = tkDot) and
+                    PyNcIs(k + 2, '__dict__') and (Tokens[k + 3].Kind = tkLBrack) and
+                    (Tokens[PySubClose(k + 3) + 1].Kind = tkAssign) then
+            begin
+              { `self.__dict__[k] = v` }
+              p := PySubClose(k + 3);
+              PyTbInit(b);
+              PyTbAdd(b, tkComma, '', line);
+              RemoveTokens(p, 2);
+              PyTbInsert(p, b);
+              while not (Tokens[p].Kind in [tkNewline, tkSemicolon, tkEOF]) do Inc(p);
+              PyTbInit(b);
+              PyTbAdd(b, tkRParen, '', line);
+              PyTbInsert(p, b);
+              PySubSnippet('object.__setattr__(' + slf + ', 0)', line, b);
+                while b.T[b.N - 1].Kind <> tkInteger do Dec(b.N);
+                Dec(b.N);
+              RemoveTokens(k, 4);
+              PyTbInsert(k, b);
+              e := e + 2;
+              me := me + 2;
+            end
+            else if (m >= 0) and own and not raw and not inh and PyNcIs(k, slf) and
+                    (PyNcLineStart(k, lo) or (Tokens[k - 1].Kind = tkSemicolon)) and
+                    (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 2].Kind = tkIdent) and
+                    (Tokens[k + 3].Kind = tkAssign) then
+            begin
+              p := k + 4;
+              while not (Tokens[p].Kind in [tkNewline, tkSemicolon, tkEOF, tkAssign]) do Inc(p);
+              if Tokens[p].Kind <> tkAssign then
+              begin
+                PyTbInit(b);
+                PyTbAdd(b, tkRParen, '', line);
+                PyTbInsert(p, b);
+                base := PyLexTokText(k + 2);
+                PySubSnippet('setattr(' + slf + ', "' + base + '", 0)', line, b);
+                while b.T[b.N - 1].Kind <> tkInteger do Dec(b.N);
+                Dec(b.N);
+                RemoveTokens(k, 4);
+                PyTbInsert(k, b);
+                e := e + 3;
+                me := me + 3;
+              end;
+            end;
+            Inc(k);
+          end;
+        end;
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
-var i: Integer;
 begin
   if PySubBusy then Exit;
   PySubBusy := True;
-  for i := lo to TokCount - 5 do
-    if (Tokens[i].Kind = tkFunction) and PyNcIs(i + 1, '__setattr__') then
-      WarnAt(Tokens[i].Line, 'Nil Python: __setattr__ is not called by `o.x = v` yet; the attribute is stored directly');
   PySubNamedTuples(lo);
   PySubCaptures(lo);
   PySubBuiltins(lo);
   PySubKwItems(lo);
+  PySubSetattr(lo);
   PySubMethodValues(lo);
   PySubKwLambdas(lo);
   PySubPow(lo);

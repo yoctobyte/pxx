@@ -15618,7 +15618,11 @@ function PyMakeDynAttrSet(baseNode: Integer; const fname: AnsiString; valNode: I
 var procIdx, a0, a1, a2, nameNode: Integer; isVariantRecv: Boolean;
 begin
   isVariantRecv := IntToTypeKind(ASTTk[baseNode]) = tyVariant;
-  if isVariantRecv then
+  if (PySetattrNames <> '') and isVariantRecv then
+    procIdx := FindProc('pyuser_setattr_v')
+  else if PySetattrNames <> '' then
+    procIdx := FindProc('pyuser_setattr')
+  else if isVariantRecv then
     procIdx := FindProc('pydynattr_set_v')
   else
     procIdx := FindProc('pydynattr_set');
@@ -15647,8 +15651,10 @@ end;
 function PyMakeDynAttrSetByExpr(recvNode, nameNode, valNode: Integer): Integer;
 var procIdx, a0, a1, a2, sNode, sArg: Integer;
 begin
-  if PyAnyFrozen and not PyRawSetattr then procIdx := FindProc('pyfrozen_set_v')
+  if (PySetattrNames <> '') and not PyRawSetattr then procIdx := FindProc('pyuser_setattr_v')
+  else if PyAnyFrozen and not PyRawSetattr then procIdx := FindProc('pyfrozen_set_v')
   else procIdx := FindProc('pydynattr_set_v');
+  PyRawSetattr := False;
   if procIdx < 0 then Error('Nil Python: pylib (pydynattr_set_v) not loaded');
   if IntToTypeKind(ASTTk[nameNode]) <> tyAnsiString then
   begin
@@ -54169,7 +54175,15 @@ begin
                 both routes come through here.
                 bug-n-a-field-declared-in-an-ancestor-is-not-widened-by-a-descendants-rebind }
               fj := PyFJFind(ci, GetTokenStr(j + 2));
-              if fj >= 0 then
+              { a __setattr__ stores by name, any value }
+              if (PySetattrNames <> '') and
+                 (Pos(':' + PyRawName(UClsNOff[ci], UClsNLen[ci]) + ':', PySetattrNames) > 0) then
+              begin
+                tk := tyVariant;
+                fldRec := REC_NONE;
+                fldSig := -1;
+              end
+              else if fj >= 0 then
               begin
                 wtk := PyWidenBinding(tk, IntToTypeKind(PyFJTk[fj]));
                 if wtk <> tk then
@@ -68100,11 +68114,12 @@ begin
           ASTLeft[argSeq] := node;
           ASTRight[argSeq] := atDflt;
           if PyRawSetattr then ASTSLen[argSeq] := PY_ASSIGN_UNGUARDED;
+          PyRawSetattr := False;
           CurASTNode := argSeq;
           LastExprTk := tyUnknown;
           Exit;
         end;
-        if PyAnyFrozen then
+        if PyAnyFrozen or (PySetattrNames <> '') then
           CurASTNode := PyMakeDynAttrSetByExpr(atRecv, PyExcFoldLit(atName), atDflt)
         else
         CurASTNode := PyMakeDynAttrSet(atRecv, atName, PyForceVariant(atDflt));

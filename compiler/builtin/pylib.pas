@@ -3441,6 +3441,8 @@ function pybuiltinmeth_is(p: Pointer): Boolean;   { a TPyBuiltinMethod, safely o
 function pydynattr_has_any_v(const v: Variant; const name: AnsiString): Boolean;   { hasattr for a COMPUTED name: the dynamic store PLUS declared fields and methods, matching what pydynattr_get_v resolves }
 procedure pyfrozen_store(const name: AnsiString);
 procedure pyfrozen_set_v(const v: Variant; const name: AnsiString; const val: Variant);
+procedure pyuser_setattr(obj: Pointer; const name: AnsiString; const val: Variant);
+procedure pyuser_setattr_v(const v: Variant; const name: AnsiString; const val: Variant);
 function pyhash_step(h: Int64; const v: Variant): Int64;
 procedure pydynattr_set(obj: Pointer; const name: AnsiString; const val: Variant);
 function pydynattr_has(obj: Pointer; const name: AnsiString): Boolean;
@@ -5443,6 +5445,8 @@ begin
 end;
 
 function PyVarHashKey(p: PPyVarRec): NativeUInt; forward;
+function PyUserSet2Call(selfObj: TObject; const dunder: AnsiString; const k: Variant;
+                        const val: Variant): Boolean; forward;
 procedure pyfrozen_store(const name: AnsiString);
 begin
   raise FrozenInstanceError.Create('cannot assign to field ''' + name + '''');
@@ -5459,6 +5463,30 @@ begin
     if (cls <> nil) and (PyFindDunder(cls, '__pxxfrozen__') <> nil) then pyfrozen_store(name);
   end;
   pydynattr_set_v(v, name, val);
+end;
+
+{ `o.x = v` and setattr in a program where some class has a `__setattr__`: that
+  one runs, a plain store otherwise. }
+procedure pyuser_setattr(obj: Pointer; const name: AnsiString; const val: Variant);
+var k: Variant;
+begin
+  if obj <> nil then
+  begin
+    k := name;
+    if PyUserSet2Call(TObject(obj), '__setattr__', k, val) then Exit;
+  end;
+  pydynattr_set(obj, name, val);
+end;
+
+procedure pyuser_setattr_v(const v: Variant; const name: AnsiString; const val: Variant);
+var k: Variant;
+begin
+  if (pyvartag(v) = 7) and (pyvarobj(v) <> nil) then
+  begin
+    k := name;
+    if PyUserSet2Call(TObject(pyvarobj(v)), '__setattr__', k, val) then Exit;
+  end;
+  pyfrozen_set_v(v, name, val);
 end;
 
 { one field's step of a dataclass's generated __hash__ }
@@ -28203,10 +28231,16 @@ end;
   bug-n-a-dunder-subscript-through-a-dynamically-typed-receiver-is-lost }
 function PyUserSetitemCall(selfObj: TObject; const k: Variant;
                            const val: Variant): Boolean;
+begin
+  PyUserSetitemCall := PyUserSet2Call(selfObj, '__setitem__', k, val);
+end;
+
+function PyUserSet2Call(selfObj: TObject; const dunder: AnsiString; const k: Variant;
+                        const val: Variant): Boolean;
 var cls: PClassRTTI; mi: PMethInfo; pk: PInt64; rk: Int64;
     fi: TPySet2I; fv: TPySet2V; dummy: Variant;
 begin
-  PyUserSetitemCall := False;
+  PyUserSet2Call := False;
   if selfObj = nil then Exit;
   { this unit's own containers have their own store rules and must not come
     here — pyvar_setitem tests them first, and this is the belt to that brace }
@@ -28214,7 +28248,7 @@ begin
     if not PyIsSubObj(selfObj) then Exit;
   cls := GetInstanceRTTI(Pointer(selfObj));
   if cls = nil then Exit;
-  mi := PyFindDunder(cls, '__setitem__');
+  mi := PyFindDunder(cls, dunder);
   if mi = nil then Exit;
   if mi^.Arity <> 3 then Exit;
   if mi^.ParamKinds = nil then Exit;
@@ -28228,14 +28262,14 @@ begin
   begin
     fi := TPySet2I(mi^.Code);
     if fi(Pointer(selfObj), k, val) = 0 then ;   { discarded }
-    PyUserSetitemCall := True;
+    PyUserSet2Call := True;
     Exit;
   end;
   if rk = 22 then
   begin
     fv := TPySet2V(mi^.Code);
     dummy := fv(Pointer(selfObj), k, val);
-    PyUserSetitemCall := True;
+    PyUserSet2Call := True;
     Exit;
   end;
 end;

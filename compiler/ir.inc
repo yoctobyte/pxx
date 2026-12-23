@@ -11308,6 +11308,41 @@ begin
   ASTLeft[Result] := a;
 end;
 
+function IRPySetattrStore(node: Integer): Integer;
+{ `o.x = v` where o's class, an ancestor or a subclass of it has a `__setattr__`:
+  the call that runs it, or -1. }
+var ci, c, lhs, a0, a1, a2, nm: Integer; hit: Boolean;
+begin
+  Result := -1;
+  if ASTSLen[node] = PY_ASSIGN_UNGUARDED then Exit;
+  lhs := ASTLeft[node];
+  ci := ResolveNodeRec(ASTLeft[lhs]) - REC_UCLASS_BASE;
+  if (ci < 0) or (ci >= UClsCount) then Exit;
+  hit := False;
+  for c := 0 to UClsCount - 1 do
+    if not hit and ((c = ci) or IsSubclassOf(c, ci) or IsSubclassOf(ci, c)) then
+      if Pos(':' + PyRawName(UClsNOff[c], UClsNLen[c]) + ':', PySetattrNames) > 0 then hit := True;
+  if not hit then Exit;
+  nm := AllocNode(AN_STR_LIT);
+  ASTSOffset[nm] := ASTSOffset[lhs];
+  ASTSLen[nm] := ASTSLen[lhs];
+  ASTTk[nm] := Ord(tyString);
+  a0 := AllocNode(AN_ARG);
+  ASTLeft[a0] := PyForceVariant(ASTLeft[lhs]);
+  a1 := AllocNode(AN_ARG);
+  ASTLeft[a1] := nm;
+  a2 := AllocNode(AN_ARG);
+  ASTLeft[a2] := PyForceVariant(ASTRight[node]);
+  ASTRight[a0] := a1;
+  ASTRight[a1] := a2;
+  ASTRight[a2] := -1;
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := FindProc('pyuser_setattr_v');
+  if ASTIVal[Result] < 0 then Error('Nil Python: pylib (pyuser_setattr_v) not loaded');
+  ASTTk[Result] := Ord(tyUnknown);
+  ASTLeft[Result] := a0;
+end;
+
 function IRNodePyBytesRec(n: Integer): Integer;
 { The rec id when n is a TPyBytes, else -1. Sibling of IRNodePyListRec. }
 var ci: Integer;
@@ -17444,6 +17479,15 @@ begin
       { see DynResultTempSym: cleared here so only THIS assignment's own RHS can
         set it, then consumed right after the store below. }
       DynResultTempSym := -1;
+      if (PySetattrNames <> '') and (ASTKind[ASTLeft[node]] = AN_FIELD) then
+      begin
+        cpi := IRPySetattrStore(node);
+        if cpi >= 0 then
+        begin
+          Result := IRLowerAST(cpi);
+          Exit;
+        end;
+      end;
       if PyAnyFrozen and (ASTKind[ASTLeft[node]] = AN_FIELD) then
       begin
         cpi := IRPyFrozenStore(node);
