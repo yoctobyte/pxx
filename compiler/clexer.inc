@@ -221,6 +221,25 @@ begin
   end;
 end;
 
+{ vector_size (N) in attribute text s: log2 of N, 63 when it is no power of
+  two or not readable }
+function CAttrVecLogOf(const s: AnsiString): Integer;
+var i, n: Integer;
+begin
+  Result := 63;
+  i := 1;
+  while (i <= Length(s) - 11) and (Copy(s, i, 11) <> 'vector_size') do Inc(i);
+  if i > Length(s) - 11 then Exit;
+  i := i + 11;
+  while (i <= Length(s)) and (s[i] <> '(') do Inc(i);
+  Inc(i);
+  n := CAttrAlignExprAt(s, i);
+  if n <= 0 then Exit;
+  i := 0;
+  while (n > 1) and ((n and 1) = 0) do begin n := n shr 1; Inc(i); end;
+  if n = 1 then Result := i;
+end;
+
 { the function named by cleanup(fn) / __cleanup__(fn) in attribute text s }
 function CAttrCleanupOf(const s: AnsiString): AnsiString;
 var i, k: Integer;
@@ -609,7 +628,7 @@ var done, idDone: Boolean;
     p, depth, nameLen, j, alignV, attrStart: Integer;
     aliasName, aliasTarget: AnsiString;
     s: AnsiString;
-    attrText: AnsiString;
+    attrText, cvt: AnsiString; cvi: Integer;
     c_char: Char;
 begin
   done := False;
@@ -696,7 +715,18 @@ begin
           else if (CAttrModeName(attrText) = 'word') or (CAttrModeName(attrText) = 'pointer') then
             CAttrModeBytes := TARGET_PTR_SIZE;
           if CLexUserFile and (CAttrHasWord(attrText, 'vector_size') or CAttrHasWord(attrText, '__vector_size__')) then
+          begin
             CAttrVector := True;
+            CAttrVecLog := CAttrVecLogOf(attrText);
+            if CAttrVecLog = 63 then
+            begin
+              cvt := Copy(Source, attrStart, Length(attrText));
+              cvi := 0;
+              while (cvi < CVecTextN) and (CVecText[cvi] <> cvt) do Inc(cvi);
+              if (cvi = CVecTextN) and (cvi <= 30) then begin CVecText[cvi] := cvt; Inc(CVecTextN); end;
+              if cvi <= 30 then CAttrVecLog := 32 + cvi;
+            end;
+          end;
           if CAttrHasWord(attrText, 'weak') then CAttrWeak := True;
           { cleanup(fn): fn(&v) when v leaves its scope (gcc). It was read and
             dropped, so the function never ran -- glib's g_autoptr leaked and a
@@ -1810,7 +1840,7 @@ begin
   CAttrAligned := False;
   CAttrAlignValue := 0;
   CAttrModeBytes := 0;
-  CAttrVector := False;
+  CAttrVector := False; CVecPend := -1;
   CAttrWeak := False; CAttrVis := 0;
   CLexSawInline := False;
   CAttrGnuInline := False;
@@ -1866,7 +1896,11 @@ begin
     end;
     if CAttrVector then
     begin
-      CAttrAlignValues[TokCount] := CAttrAlignValues[TokCount] or $40000000;
+      { a mode attribute beside it would share the bits: not readable }
+      if (CAttrFlags[TokCount] and 128) <> 0 then CAttrVecLog := 63;
+      CAttrFlags[TokCount] := CAttrFlags[TokCount] and not 128;
+      CAttrAlignValues[TokCount] := (CAttrAlignValues[TokCount] and $FFFFFF) or (CAttrVecLog shl 24) or $40000000;
+      CVecSeen := True;
       CAttrVector := False;
     end;
     if CAttrWeak then
@@ -1997,7 +2031,7 @@ begin
   CAttrAligned := False;
   CAttrAlignValue := 0;
   CAttrModeBytes := 0;
-  CAttrVector := False;
+  CAttrVector := False; CVecPend := -1;
   CAttrWeak := False; CAttrVis := 0;
   CLexSawInline := False;
   CAttrGnuInline := False;
@@ -2072,7 +2106,11 @@ begin
     end;
     if CAttrVector then
     begin
-      CAttrAlignValues[TokCount] := CAttrAlignValues[TokCount] or $40000000;
+      { a mode attribute beside it would share the bits: not readable }
+      if (CAttrFlags[TokCount] and 128) <> 0 then CAttrVecLog := 63;
+      CAttrFlags[TokCount] := CAttrFlags[TokCount] and not 128;
+      CAttrAlignValues[TokCount] := (CAttrAlignValues[TokCount] and $FFFFFF) or (CAttrVecLog shl 24) or $40000000;
+      CVecSeen := True;
       CAttrVector := False;
     end;
     if CAttrWeak then

@@ -1523,6 +1523,8 @@ begin
 end;
 
 function CComplexBinop(cTok, l, r: Integer): Integer; forward;
+function CIsVecNode(e: Integer): Boolean; forward;
+function CVecBinop(cTok, l, r: Integer): Integer; forward;
 function CIsComplexNode(e: Integer): Boolean; forward;
 
 function CMakeBinop(cTok, l, r: Integer): Integer;
@@ -1535,6 +1537,11 @@ begin
        (CIsComplexNode(l) or CIsComplexNode(r)) then
     begin
       Result := CComplexBinop(cTok, l, r);
+      Exit;
+    end;
+    if (CVecN > 0) and (cTok <> Ord(tkAnd)) and (cTok <> Ord(tkOr)) and (CIsVecNode(l) or CIsVecNode(r)) then
+    begin
+      Result := CVecBinop(cTok, l, r);
       Exit;
     end;
     CRefuseRecordOperand(l, 'a binary operator');
@@ -2021,6 +2028,8 @@ begin
   Result := CComplexValue(rec, seq, reE, imE);
 end;
 
+{$include cvector.inc}
+
 function CBinPrec(k: TTokenKind): Integer;
 begin
   case k of
@@ -2052,6 +2061,7 @@ function CMakeIncDec(lv: Integer; isInc, isPre: Boolean): Integer;
 var node, bfPrec, bfW, one, sum, asn, back: Integer; bfSigned: Boolean;
     resTk: TTypeKind;
 begin
+  if CIsVecNode(lv) then begin Result := CVecIncDec(lv, isInc, isPre); Exit; end;
   if CNodeDecaysToPointer(lv) then CRefuseIncompletePtrArith(lv);
   { A BITFIELD operand: AN_INCDEC loads and stores the whole storage unit, so
     `p->cnt++` on a field above bit 0 wrote the new value at bit 0 -- over
@@ -3487,6 +3497,12 @@ begin
         if genSel >= 0 then Result := genSel
         else if genDefault >= 0 then Result := genDefault
         else begin Error('_Generic: no matching association and no default'); Result := -1; end;
+        Exit;
+      end
+      else if ((name = '__builtin_shuffle') or (name = '__builtin_shufflevector') or
+               (name = '__builtin_convertvector')) and (CurTok.Kind = tkLParen) then
+      begin
+        Result := CParseVecBuiltin(name);
         Exit;
       end
       else if (name = '__builtin_choose_expr') and (CurTok.Kind = tkLParen) then
@@ -7831,6 +7847,10 @@ begin
       Result := ParseCPostfixTail(CUnionCastLiteral(clRecId, operand));
       Exit;
     end;
+    if (CVecN > 0) and (castDepth = 0) and (castTk = tyRecord) and (CVecFind(clRecId) >= 0) then
+    begin Result := ParseCPostfixTail(CVecFrom(clRecId, operand)); Exit; end;
+    if (castDepth = 0) and not isVoidCast and (castTk <> tyRecord) and CIsVecNode(operand) then
+    begin Result := CVecToInt(castTk, operand); Exit; end;
     if (castDepth = 0) and (castTk = tyRecord) and (ASTTk[operand] <> Ord(tyRecord)) and
        (clRecId >= REC_UCLASS_BASE) then
     begin Result := ParseCPostfixTail(CUnionCastLiteral(clRecId, operand)); Exit; end;
@@ -8232,6 +8252,7 @@ begin
     begin
       Next;
       operand := ParseCUnary();
+      if CIsVecNode(operand) then begin Result := CVecUnary(cvNeg, operand); Exit; end;
       CRefuseRecordOperand(operand, 'unary -');
       operand := CPromoteChar(operand);   { promoted before negation, like `~` below }
       node := AllocNode(AN_NEG);
@@ -8249,6 +8270,7 @@ begin
     begin
       Next;
       operand := ParseCUnary();
+      if CIsVecNode(operand) then begin Result := operand; Exit; end;
       CRefuseRecordOperand(operand, 'unary +');
       Result := CPromoteChar(operand);   { unary + promotes its operand too }
     end;
@@ -8256,6 +8278,7 @@ begin
     begin
       Next;
       operand := ParseCUnary();
+      if CIsVecNode(operand) then begin Result := CVecUnary(cvNot, operand); Exit; end;
       CRefuseRecordOperand(operand, 'unary ~');
       operand := CPromoteChar(operand);
       node := AllocNode(AN_NOT);
@@ -8559,6 +8582,8 @@ begin
   begin
     if CurTok.Kind = tkLBrack then        { subscript a[i] / p[i] }
     begin
+      { an element of a vector }
+      if CIsVecNode(node) then node := CVecMember(node, ResolveNodeRec(node), 0);
       Next;
       idxExpr := ParseCExpr;
       Expect(tkRBrack, ']');
@@ -9166,6 +9191,7 @@ begin
       if (IntToTypeKind(ASTTk[left]) = tyRecord) and CRecIsComplex(ResolveNodeRec(left)) and
          ((IntToTypeKind(ASTTk[rhs]) <> tyRecord) or CIsComplexNode(rhs)) then
         rhs := CComplexConvert(ResolveNodeRec(left), rhs);
+      if CIsVecNode(left) and CIsVecNode(rhs) then rhs := CVecFrom(ResolveNodeRec(left), rhs);
       if (IntToTypeKind(ASTTk[left]) = tyRecord) <> (IntToTypeKind(ASTTk[rhs]) = tyRecord) then
       begin
         if IntToTypeKind(ASTTk[left]) = tyRecord then
@@ -9584,7 +9610,6 @@ begin
   CTypedefPtrDepth[d] := CTypedefPtrDepth[idx];
   CTypedefPtrBaseTk[d] := CTypedefPtrBaseTk[idx];
   CTypedefVolatile[d] := CTypedefVolatile[idx];
-  CTypedefVec[d] := CTypedefVec[idx];
   if CTypedefVolatile[d] then Inc(CTypedefVolatileCount);
   CTypedefDefTok[d] := CTypedefDefTok[idx];
   CTypedefFromProg[d] := False;
@@ -9718,7 +9743,6 @@ begin
     CTypedefPtrBaseTk[idx] := Ord(tyUnknown);
     if newVol and not CTypedefVolatile[idx] then Inc(CTypedefVolatileCount);
     CTypedefVolatile[idx] := CTypedefVolatile[idx] or newVol;
-    CTypedefVec[idx] := CTypedefVec[idx] or CTypedefStmtVec;
     Exit;
   end;
   if CTypedefCount >= MAX_CTYPEDEF then Error('C typedef table overflow');
@@ -9748,7 +9772,6 @@ begin
   CTypedefPtrDepth[CTypedefCount] := 0;
   CTypedefPtrBaseTk[CTypedefCount] := Ord(tyUnknown);
   CTypedefVolatile[CTypedefCount] := newVol;
-  CTypedefVec[CTypedefCount] := CTypedefStmtVec;
   if newVol then Inc(CTypedefVolatileCount);
   CTypedefFromProg[CTypedefCount] := (TokPos > 0) and not fromCrtl;
   CTypedefFromCrtl[CTypedefCount] := fromCrtl;
@@ -10271,6 +10294,7 @@ var
   enumTag: AnsiString;   { `enum Tag`: its tag, for C23's fixed underlying type }
   enumTk: TTypeKind;     { the enum's type: int or the fixed one }
   enumFixed: Boolean;    { the base is a C23 fixed enum type: keep it as resolved }
+  vecLog, declTok0: Integer;   { vector_size among the specifiers; the first one's token }
   fpArrLen: Integer;               { array dimension of `(*name[N])` — kept local, restored after the param recursion resets the global }
   fpStars: Integer;                { stars in the `(*..name)` group: 2 = pointer to a function pointer }
   fpNDims, fpDi: Integer;          { every dimension of `(*name[N][M]..)`, same reason }
@@ -10295,6 +10319,7 @@ var
   fnRetPRecId, fnRetPProcSig: array[0..MAX_PROC_PARAMS-1] of Integer;
   fnRetIsFunc, fpVariadic: Boolean;
 begin
+  declTok0 := TokPos - 1;
   leavePtrArr := CDeclLeaveParenPtrArr;
   CDeclLeaveParenPtrArr := False;
   isUnsigned := False; isSigned := False; isFloatTy := False; isVoid := False;
@@ -10622,9 +10647,6 @@ begin
             if not sawBase then tdIdx := FindCTypedef(CurTok.SVal);
             if tdIdx >= 0 then
             begin
-              if CTypedefVec[tdIdx] then
-                if CTypedefStmtN > 0 then CTypedefStmtVec := True
-                else Error('C: `' + CurTok.SVal + '` is a vector type (__attribute__((vector_size))), which pxx does not have');
               base := IntToTypeKind(CTypedefTk[tdIdx]);
               baseRec := CTypedefRec[tdIdx];
               tdElemTk := CTypedefElemTk[tdIdx];
@@ -10774,6 +10796,24 @@ begin
     handle can deref/index/field correctly and a struct pointer knows its
     record. Depth >= 2 reports the element as Pointer (a `T**` derefs to a
     `T*`). The base (Result) before the stars is the element kind. }
+  { vector_size among the specifiers, on the name after them (`int
+    __attribute__ ((vector_size (16))) x`), after the name (`int x __attribute__
+    (...)`: on the token behind it), or on the typedef statement: the base
+    type is the vector }
+  if CVecSeen then
+  begin
+    vecLog := CVecTakeMark(declTok0, TokPos - 1);
+    if (vecLog < 0) and (CurTok.Kind = tkIdent) and (TokPos < TokCount) and
+       (Tokens[TokPos].Kind in [tkSemicolon, tkComma, tkAssign, tkEq, tkRParen]) then
+      vecLog := CVecTakeMark(TokPos, TokPos);
+    if (vecLog < 0) and (CVecPend >= 0) then begin vecLog := CVecPend; CVecPend := -1; end;
+    if vecLog >= 0 then
+    begin
+      if isVoid or isAggBase then Error('C: vector_size on a type that is no integer, float or double');
+      baseRec := CVecRecOf(Result, 1 shl vecLog);
+      Result := tyRecord;
+    end;
+  end;
   CTypePtrDepth := 0;
   CTypeTdPtrFolded := False;
   CTypeElemTk := Ord(tyUnknown);
@@ -31547,21 +31587,8 @@ begin
       Inc(tdVolEnd);
   end;
   CTypedefPendingVolatile := CRangeHasVolatile(tdFirstTok - 1, tdVolEnd);
-  { vector_size: pxx has no vector types and read `typedef char v16qi
-    __attribute__((vector_size(16)))` as char, wrong results without a word.
-    The mark is taken off here, so one left at the end (CCheckVectorAttrs)
-    sits on a declaration that is no typedef }
-  k := tdFirstTok - 1;
-  if k < 0 then k := 0;
-  while (k <= tdVolEnd) and (k < TokCount) do
-  begin
-    if (CAttrAlignValues[k] and $40000000) <> 0 then
-    begin
-      CTypedefStmtVec := True;
-      CAttrAlignValues[k] := CAttrAlignValues[k] and not $40000000;
-    end;
-    Inc(k);
-  end;
+  { vector_size anywhere in the statement is its base type's }
+  CVecPend := CVecTakeMark(tdFirstTok - 1, tdVolEnd);
 
   isAggregate := ((CurTok.Kind = tkRecord) or
                   ((CurTok.Kind = tkIdent) and (CurTok.SVal = 'union'))) and
@@ -31996,14 +32023,15 @@ end;
 
 { one typedef statement; the vector_size state belongs to it alone }
 procedure ParseCTypedef;
-var saved: Boolean;
+var saved: Integer;
 begin
-  saved := CTypedefStmtVec;
-  CTypedefStmtVec := False;
+  saved := CVecPend;
+  CVecPend := -1;
   Inc(CTypedefStmtN);
   ParseCTypedefStmt;
   Dec(CTypedefStmtN);
-  CTypedefStmtVec := saved;
+  if CVecPend >= 0 then Error('C: vector_size on a typedef of a type that is no integer, float or double');
+  CVecPend := saved;
 end;
 
 { a vector_size attribute no typedef statement took: on a variable, a member
@@ -32015,7 +32043,7 @@ begin
     if (CAttrAlignValues[i] and $40000000) <> 0 then
     begin
       CurTok.Line := Tokens[i].Line;
-      Error('C: __attribute__((vector_size)) on a declaration: pxx has no vector types');
+      Error('C: __attribute__((vector_size)) here is not supported; use a typedef');
     end;
 end;
 

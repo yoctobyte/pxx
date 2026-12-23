@@ -5980,7 +5980,6 @@ var
   CEnumFixedTag : array[0..MAX_C_ENUM_FIXED-1] of AnsiString;
   CEnumFixedTk  : array[0..MAX_C_ENUM_FIXED-1] of TTypeKind;
   CEnumFixedCount : Integer;
-  CTypedefVec      : array[0..MAX_CTYPEDEF-1] of Boolean; { a vector_size type, which pxx has not: naming it outside a typedef is an error }
   CTypedefVolatile : array[0..MAX_CTYPEDEF-1] of Boolean; { the typedef statement said `volatile` (or named such a typedef): `typedef volatile int vint`. A body naming it keeps its loads and stores (CRangeHasVolatile). bug-c-volatile-is-dropped-by-the-lexer }
   CTypedefVolatileCount : Integer;   { how many are set; 0 skips the per-identifier look in CRangeHasVolatile }
   CTypedefPendingVolatile : Boolean; { ParseCTypedef -> AddCTypedefEx, as CTypedefPendingRank }
@@ -8259,8 +8258,14 @@ var
   CAttrSecNames   : array of AnsiString;
   CAttrSecCount   : Integer;
   SymSectionName  : array of AnsiString;   { by Syms index; '' = the default section }
-  CAttrVector     : Boolean;   { __attribute__((vector_size(N))) in a user file: rides the next token as CAttrAlignValues bit 30 }
-  CTypedefStmtVec : Boolean;   { the typedef statement being parsed names a vector type }
+  CAttrVector     : Boolean;   { __attribute__((vector_size(N))) in a user file: rides the next token as CAttrAlignValues bit 30, log2 of N in bits 24..29 (63: not readable) }
+  CAttrVecLog     : Integer;
+  CVecText        : array[0..30] of AnsiString;   { vector_size attributes the lexer could not read (a sizeof of a typedef): marks 32..62 name one, and the parser reads it }
+  CVecTextN       : Integer;
+  CVecSeen        : Boolean;   { some token has the mark }
+  CVecPend        : Integer;   { the typedef statement being parsed has the attribute: log2 of N for its base type, -1 none }
+  CVecN           : Integer;   { the vector types made so far (cvector.inc): record, element kind, size }
+  CVecRec, CVecTk, CVecBytes : array of Integer;
   CTypedefStmtN   : Integer;   { > 0 inside a typedef statement }
   CAttrModeBytes  : Integer;   { __attribute__((mode(QI/HI/SI/DI/word))) width, 0 = none; rides the next token as CAttrFlags bit 128 + CAttrAlignValues bits 24..31 }
   CLexUnsignedSuffix : Boolean; { last C integer literal had a u/U suffix }

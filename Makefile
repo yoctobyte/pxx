@@ -24189,14 +24189,19 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_asm_dialect_alternatives_and_rme.c $(TESTTMP)/c_asmdialect26
 	gcc -w -o $(TESTTMP)/c_asmdialect_gcc test/c_asm_dialect_alternatives_and_rme.c
 	tools/expect_same.sh c_asmdialect26 "$$($(TESTTMP)/c_asmdialect26)" "$$($(TESTTMP)/c_asmdialect_gcc)"
-	# vector_size WAS READ AS THE SCALAR TYPE; naming such a type is an error now.
-	# bug-c-vector-size-is-silently-ignored
+	# GNU VECTOR TYPES (vector_size): operators, subscripts, casts, shuffles,
+	# ChaCha20 and a matrix product, gcc the oracle. feature-c-gnu-vector-types
 	./$(COMPILER) test/c_vector_size_typedef_unused.c $(TESTTMP)/c_vecsize26
 	tools/expect_same.sh c_vecsize26 "$$($(TESTTMP)/c_vecsize26)" "ok"
-	@if ./$(COMPILER) test/c_vector_size_use_refused.c $(TESTTMP)/c_vecsize_use26 > $(TESTTMP)/c_vecsize_use26.log 2>&1; then echo "c_vecsize_use26: accepted"; exit 1; fi
-	grep -q "is a vector type" $(TESTTMP)/c_vecsize_use26.log
-	@if ./$(COMPILER) test/c_vector_size_declaration_refused.c $(TESTTMP)/c_vecsize_decl26 > $(TESTTMP)/c_vecsize_decl26.log 2>&1; then echo "c_vecsize_decl26: accepted"; exit 1; fi
-	grep -q "pxx has no vector types" $(TESTTMP)/c_vecsize_decl26.log
+	./$(COMPILER) test/c_vector_types_operators.c $(TESTTMP)/c_vecop26
+	tools/expect_same.sh c_vecop26 "$$($(TESTTMP)/c_vecop26)" "$$(cat test/c_vector_types_operators.expected)"
+	./$(COMPILER) -O2 test/c_vector_types_operators.c $(TESTTMP)/c_vecop26_O2
+	tools/expect_same.sh c_vecop26_O2 "$$($(TESTTMP)/c_vecop26_O2)" "$$(cat test/c_vector_types_operators.expected)"
+	./$(COMPILER) test/c_vector_types_programs.c $(TESTTMP)/c_vecprog26
+	tools/expect_same.sh c_vecprog26 "$$($(TESTTMP)/c_vecprog26)" "$$(cat test/c_vector_types_programs.expected)"
+	./$(COMPILER) -O2 test/c_vector_types_programs.c $(TESTTMP)/c_vecprog26_O2
+	tools/expect_same.sh c_vecprog26_O2 "$$($(TESTTMP)/c_vecprog26_O2)" "$$(cat test/c_vector_types_programs.expected)"
+	@for n in 1 2 3 4 5 6 7; do if ./$(COMPILER) -DN=$$n test/c_vector_types_errors.c $(TESTTMP)/c_vecerr26 > $(TESTTMP)/c_vecerr26.log 2>&1; then echo "c_vecerr26: accepted N=$$n"; exit 1; fi; grep -q "error: C:" $(TESTTMP)/c_vecerr26.log || { echo "c_vecerr26: N=$$n"; exit 1; }; done
 	# __GNUC_STDC_INLINE__: without it both objects export gmp.h-style inlines.
 	# bug-c-gnuc-stdc-inline-is-not-defined
 	./$(COMPILER) --emit-obj test/c_gnuc_stdc_inline.c $(TESTTMP)/c_stdcinl26.a.o
