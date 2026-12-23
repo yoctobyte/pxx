@@ -5097,6 +5097,25 @@ begin
   Result := callN;
 end;
 
+{ `A.__bases__` and its like, asked of the class as a value. }
+function PyClassBasesCall(ci: Integer; const nm: AnsiString): Integer;
+var c, l, a: Integer;
+begin
+  l := AllocNode(AN_STR_LIT);
+  ASTSOffset[l] := StoredName(nm); ASTSLen[l] := Length(nm);
+  ASTTk[l] := Ord(tyAnsiString);
+  a := AllocNode(AN_ARG); ASTLeft[a] := l; ASTRight[a] := -1;
+  c := AllocNode(AN_CLASSREF);
+  ASTIVal[c] := ci;
+  ASTRight[c] := 1;
+  ASTTk[c] := Ord(tyVariant);
+  l := AllocNode(AN_ARG); ASTLeft[l] := c; ASTRight[l] := a;
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := FindProc('pycls_bases');
+  ASTLeft[Result] := l;
+  ASTTk[Result] := Ord(tyVariant);
+end;
+
 { The class-slot STORE spelling: checked (pyvarobj_store raises TypeError on a
   non-object payload), not retained. The three store sites use it; every other
   unbox keeps plain pyvarobj, whose dispatch callers need a non-object to come
@@ -41251,7 +41270,7 @@ begin
         produce. Boxed first, so one path answers for every non-instance shape.
         bug-nilpy-raise-of-a-bare-exception-class-is-refused-at-runtime }
       if (PyLibBaseExceptionCi >= 0) and
-         (IntToTypeKind(ASTTk[CurASTNode]) <> tyClass) then
+         (IntToTypeKind(ASTTk[CurASTNode]) <> tyClass) and not PyExcChain then
         CurASTNode := PyUnboxVariantToClass(
                         PyRaiseCheckVariant(PyForceVariant(CurASTNode)),
                         PyLibBaseExceptionCi);
@@ -41259,7 +41278,30 @@ begin
       { `raise X from e` — PEP 3134 exception chaining. The cause is metadata
         (it sets __cause__ for the traceback); the raise itself is unchanged, so
         `from EXPR` is consumed and dropped. }
-      if PyIsIdent('from') then
+      if PyExcChain and (PyLibBaseExceptionCi >= 0) then
+      begin
+        asrtMsg := PyForceVariant(CurASTNode);
+        k := 0;
+        if PyIsIdent('from') then
+        begin
+          Next;
+          PyParseBoolExpr;
+          asrtCond := PyForceVariant(CurASTNode);
+          k := 1;
+        end
+        else
+          asrtCond := PyForceVariant(PyMakeIntLit(0));
+        asrtProc := FindProc('pyraise_link');
+        asrtA1 := AllocNode(AN_ARG); ASTLeft[asrtA1] := PyMakeIntLit(k); ASTRight[asrtA1] := -1;
+        asrtA0 := AllocNode(AN_ARG); ASTLeft[asrtA0] := asrtCond; ASTRight[asrtA0] := asrtA1;
+        asrtA1 := AllocNode(AN_ARG); ASTLeft[asrtA1] := asrtMsg; ASTRight[asrtA1] := asrtA0;
+        asrtCond := AllocNode(AN_CALL);
+        ASTIVal[asrtCond] := asrtProc;
+        ASTLeft[asrtCond] := asrtA1;
+        ASTTk[asrtCond] := Ord(tyVariant);
+        ASTLeft[node] := PyUnboxVariantToClass(PyRaiseCheckVariant(asrtCond), PyLibBaseExceptionCi);
+      end
+      else if PyIsIdent('from') then
       begin
         Next;
         PyParseBoolExpr;
@@ -62257,6 +62299,14 @@ begin
             `dict.__getitem__(self, k)` said 'class method not found' even once
             the receiver resolved. A no-op for a class that declares the name
             as written, which is every user class. }
+          if PyExprMode and ((fieldName = '__bases__') or (fieldName = '__mro__') or
+             (fieldName = '__base__')) then
+          begin
+            Result := PyClassBasesCall(ci, fieldName);
+            tk := tyVariant;
+            recName := REC_NONE;
+            Exit;
+          end;
           fieldName := PyMethNameFor(ci, fieldName);
           mmi := -1;
           { Python's UNBOUND call passes the receiver POSITIONALLY, so `self` is

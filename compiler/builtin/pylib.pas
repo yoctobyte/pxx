@@ -474,6 +474,9 @@ type
       so the mode changes only what the value SAYS it is (type name, repr).
       move_to_end and popitem(last) are dict methods, harmless on any dict. }
     FOrdered: Boolean;
+    { What `o.__dict__` answers (pyobj_vars): a copy of o's attributes whose
+      stores go to o as well. FDefFactory holds o. }
+    FIsVars: Boolean;
     { Counter.update(iterable) COUNTS elements; a plain dict's update(pairs)
       merges them. The mode picks which, which is why they share a name. }
     function update(l: TPyList): Variant;   { None, see TPyList.remove }
@@ -3438,6 +3441,9 @@ function pydynattr_get_v(const v: Variant; const name: AnsiString): Variant;
   instance dict and the declared members have both missed. Declared here rather
   than forward-declared in the implementation because all three attribute-miss
   sites sit above its body. bug-nilpy-getattr-dunder-not-supported }
+function pyobj_vars(o: TObject): Variant;
+function pycls_bases(const c: Variant; const name: AnsiString): Variant;
+function pyraise_link(const e, cause: Variant; how: Int64): Variant;
 function PyUserObjGetattr(o: TObject; const name: AnsiString;
                           var res: Variant): Boolean;
 { ...and the same call with an AttributeError refusal turned into False, which
@@ -6098,8 +6104,110 @@ begin
     looks. `setattr(o, name, v)` with a computed name went to the side store
     alone: getattr answered v and `o.a` the old value. }
   if PyDeclaredAttrSet(obj, name, val) then Exit;
+  if name = '__dict__' then
+    raise TypeError.Create('Nil Python: an object''s __dict__ cannot be replaced; use o.__dict__.update(d)');
   PyDynAttrNameSeen[PyDynAttrNameSlot(name)] := 1;   { BEFORE the store: see PyDynAttrNameSeen }
   PyDynAttrStore.store(PyDynAttrKey(obj, name), val);
+end;
+
+{ `o.__dict__` and vars(o): what the classes declare, the base's first, then
+  what was only ever stored on this object. A declared field the program has not
+  assigned yet is there too, as its zero value. }
+{ `A.__bases__`, `A.__mro__`, `A.__base__`. The runtime record of a class with
+  several bases does not say in what order they were written, so one of those
+  anywhere on the chain is refused. }
+function pycls_bases(const c: Variant; const name: AnsiString): Variant;
+var l: TPyList; p: PClassRTTI; r: Variant; nm: AnsiString; done: Boolean; obj: Variant;
+begin
+  l := TPyList.Create;
+  l.FKind := PYSEQ_TUPLE;
+  p := PClassRTTI(Pointer(NativeInt(PPyVarRec(@c)^.Payload)));
+  if name = '__mro__' then l.append(c);
+  done := False;
+  obj := pybtype(PYBT_OBJECT);
+  while not done do
+  begin
+    if PInt64(NativeInt(p) + 112)^ and $FFFFFF <> 0 then
+    begin
+      PXXObjRelease(Pointer(l));
+      raise TypeError.Create('Nil Python: ' + name + ' of a class with several bases is not supported');
+    end;
+    p := PClassRTTI(p^.ParentRTTI);
+    if p = nil then nm := '' else nm := p^.NamePtr^;
+    if (nm = '') or (nm = 'TObject') or (nm = 'ExceptionBase') then
+    begin
+      l.append(obj);
+      done := True;
+    end
+    else if Copy(nm, 1, 3) = 'TPy' then
+    begin
+      PXXObjRelease(Pointer(l));
+      raise TypeError.Create('Nil Python: ' + name + ' of a class over a builtin type is not supported');
+    end
+    else
+    begin
+      PPyVarRec(@r)^.VType := 11;
+      PPyVarRec(@r)^.Payload := Int64(NativeInt(p));
+      l.append(r);
+    end;
+    if name <> '__mro__' then done := True;
+  end;
+  if name = '__base__' then Result := l.at(0) else Result := l;
+  PXXObjRelease(Pointer(l));
+end;
+
+function pyobj_vars(o: TObject): Variant;
+var d: TPyDict; chain: array[0..63] of PClassRTTI; n, i, j: Integer;
+    c: PClassRTTI; flds: PFieldInfo; nm, pre, key: AnsiString; v, cv: Variant; found, isExc: Boolean;
+    slot: Pointer; kind: Int64;
+begin
+  if (o = nil) or (PyBoxKind(o) <> 0) and not PyIsSubObj(o) then
+    raise AttributeError.Create('''' + PyObjTypeName(o) + ''' object has no attribute ''__dict__''');
+  d := TPyDict.Create;
+  isExc := o is ExceptionBase;
+  n := 0;
+  c := GetInstanceRTTI(Pointer(o));
+  while (c <> nil) and (n <= High(chain)) and (Copy(c^.NamePtr^, 1, 3) <> 'TPy') do
+  begin
+    chain[n] := c;
+    Inc(n);
+    c := PClassRTTI(c^.ParentRTTI);
+  end;
+  for i := n - 1 downto 0 do
+  begin
+    flds := chain[i]^.FieldsPtr;
+    for j := 0 to Integer(chain[i]^.FieldCount) - 1 do
+    begin
+      nm := flds[j].NamePtr^;
+      if (nm = '') or not (nm[1] in ['a'..'z', 'A'..'Z', '_', #128..#255]) or (Copy(nm, 1, 5) = '_pxx_') then Continue;
+      if isExc and ((nm = 'msg') or (nm = 'argsv') or (nm = 'FMessage') or (nm = 'FHelpContext')) then Continue;
+      v := PyDeclaredAttrGet(Pointer(o), nm, found);
+      if not found then Continue;
+      { a class attribute may live in a field too: it is the object's own once
+        it differs from the class's }
+      slot := PyClsAttrSlotOf(Pointer(GetInstanceRTTI(Pointer(o))), nm, kind);
+      if slot <> nil then
+      begin
+        cv := PyBoxByKind(slot, kind, found);
+        if found and (pyvartag(cv) = pyvartag(v)) and PyVarEq(@cv, @v) then Continue;
+      end;
+      d.store(nm, v);
+    end;
+  end;
+  if PyDynAttrStore <> nil then
+  begin
+    pre := PyDynAttrKey(Pointer(o), '');
+    for i := 0 to PyDynAttrStore.FLen - 1 do
+    begin
+      key := pystr_of(PVariant(NativeInt(PyDynAttrStore.FKeys) + i * 16)^);
+      if Copy(key, 1, Length(pre)) = pre then
+        d.store(Copy(key, Length(pre) + 1, Length(key)), PVariant(NativeInt(PyDynAttrStore.FVals) + i * 16)^);
+    end;
+  end;
+  d.FDefFactory := o;
+  d.FIsVars := True;
+  Result := d;
+  PXXObjRelease(Pointer(d));
 end;
 
 function pydynattr_has(obj: Pointer; const name: AnsiString): Boolean;
@@ -7266,6 +7374,16 @@ begin
     { ...and LAST, the class's own __getattr__, which is defined precisely to
       answer for names that are not there. CPython's order is instance dict,
       class, then this. bug-nilpy-getattr-dunder-not-supported }
+    if ((name = '__cause__') or (name = '__context__')) and (TObject(obj) is ExceptionBase) then
+    begin
+      Result := pynone;
+      Exit;
+    end;
+    if name = '__dict__' then
+    begin
+      Result := pyobj_vars(TObject(obj));
+      Exit;
+    end;
     if PyUserObjGetattr(TObject(obj), name, gaRes) then
     begin
       Result := gaRes;
@@ -7338,6 +7456,11 @@ begin
     if (name = '__qualname__') and (pyvarobj(v) <> nil) then
     begin
       Result := PClassRTTI(pyvarobj(v))^.NamePtr^;
+      Exit;
+    end;
+    if (name = '__bases__') or (name = '__mro__') or (name = '__base__') then
+    begin
+      Result := pycls_bases(v, name);
       Exit;
     end;
     raise AttributeError.Create('type object ''' + PyClsRefName(v)
@@ -7453,6 +7576,16 @@ begin
     { LAST, as above: the class's own __getattr__. Both getters need the arm —
       one concept, two receivers, and a fix on one of them only is the shape
       this repo keeps meeting. bug-nilpy-getattr-dunder-not-supported }
+    if ((name = '__cause__') or (name = '__context__')) and (TObject(obj) is ExceptionBase) then
+    begin
+      Result := pynone;
+      Exit;
+    end;
+    if name = '__dict__' then
+    begin
+      Result := pyobj_vars(TObject(obj));
+      Exit;
+    end;
     if PyUserObjGetattr(TObject(obj), name, gaRes) then
     begin
       Result := gaRes;
@@ -9833,6 +9966,27 @@ end;
   a non-object tag becomes the diagnostic instead of a wild jump. The value
   passes through so the two compose in one expression.
   bug-nilpy-raising-a-variant-segfaults }
+function pyraise_link(const e, cause: Variant; how: Int64): Variant;
+{ `raise e` (how = 0) and `raise e from cause` (how = 1) in a program that reads
+  __cause__ or __context__: both are kept on the exception as attributes. The
+  context is the exception being handled, if there is one. }
+var o, cur: TObject; none: Variant;
+begin
+  Result := e;
+  o := nil;
+  if pyvartag(e) = 7 then o := TObject(pyvarobj(e));
+  if (o = nil) or not (o is BaseException) then Exit;     { pyraise_check says it }
+  if how = 1 then
+  begin
+    if (pyvartag(cause) <> 0) and ((pyvartag(cause) <> 7) or not (TObject(pyvarobj(cause)) is ExceptionBase)) then
+      raise TypeError.Create('exception causes must derive from BaseException');
+    pydynattr_set(Pointer(o), '__cause__', cause);
+  end;
+  cur := TObject(__pxxExceptObject);
+  if (cur <> nil) and (cur <> o) then
+    pydynattr_set(Pointer(o), '__context__', cur);
+end;
+
 function pyraise_check(const v: Variant): Variant;
 var o: TObject;
 begin
@@ -10832,6 +10986,7 @@ begin
   src := PPyVarRec(@v);
   dst := PPyVarRec(NativeInt(FVals) + i * 16);
   PyVarSlotSet(dst, src);
+  if FIsVars then pydynattr_set(pyvarobj(FDefFactory), pystr_of(k), v);
 end;
 
 function TPyDict.setitem(const k: Variant; const v: Variant): TPyDict;
@@ -10879,6 +11034,11 @@ begin
 end;
 {$IMPLICITEXCEPTIONS ON}
 
+procedure PyVarsNoRemove;
+begin
+  raise TypeError.Create('Nil Python: removing an entry of an object''s __dict__ is not supported; use `del o.name`');
+end;
+
 function TPyDict.remove(const k: Variant): Variant;
 var
   i, j: Integer;
@@ -10887,6 +11047,7 @@ begin
   Result := pynone;   { Python's in-place mutators return None }
   i := indexof(k);
   if i < 0 then PyKeyError(k);
+  if FIsVars then PyVarsNoRemove;
   { release the removed entry: the raw shift below overwrites its slots
     without, so `del d[k]` and `d.pop(k)` leaked the key and value -- two
     blocks per call for a list value, and the value was never freed }
@@ -10922,6 +11083,7 @@ end;
 procedure TPyDict.clear;
 var k: Integer;
 begin
+  if FIsVars then PyVarsNoRemove;
   { drop every entry; the storage arrays stay for reuse, which is what Python's
     dict.clear() does too. Release each key and value first, the finalizer's
     own loop: the finalizer visits only entries below FLen, so zeroing FLen
@@ -22737,10 +22899,10 @@ begin
     if d.FKeys <> nil then FreeMem(d.FKeys);
     if d.FVals <> nil then FreeMem(d.FVals);
     if d.FHash <> nil then FreeMem(d.FHash);
-    if d.FHasFactory then
+    if d.FHasFactory or d.FIsVars then
     begin
       PyVarSlotClear(PPyVarRec(@d.FDefFactory));
-      d.FHasFactory := False;
+      d.FHasFactory := False; d.FIsVars := False;
     end;
     d.FKeys := nil; d.FVals := nil; d.FHash := nil;
     d.FLen := 0; d.FCap := 0; d.FHashCap := 0;
@@ -22885,7 +23047,7 @@ begin
       PXXGcVisitVar(Pointer(NativeInt(d.FKeys) + k * 16), mode);
       PXXGcVisitVar(Pointer(NativeInt(d.FVals) + k * 16), mode);
     end;
-    if d.FHasFactory then PXXGcVisitVar(@d.FDefFactory, mode);
+    if d.FHasFactory or d.FIsVars then PXXGcVisitVar(@d.FDefFactory, mode);
     Exit;
   end;
   if o is TPyBytes then
@@ -28704,10 +28866,10 @@ begin
         PXXObjRelease(Pointer(d));
         dc.FCounterMode := False;
         dc.FOrdered := False;
-        if dc.FHasFactory then
+        if dc.FHasFactory or dc.FIsVars then
         begin
           PyVarSlotClear(PPyVarRec(@dc.FDefFactory));
-          dc.FHasFactory := False;
+          dc.FHasFactory := False; dc.FIsVars := False;
         end;
         PyObjAsVar(dc, tmp); PXXObjRelease(Pointer(dc)); res := tmp;
       end;
@@ -29018,11 +29180,45 @@ end;
   blob and its first word is the name pointer. `__main__` is spelled literally
   because a NilPy program IS the main module — a class reached as a value out of
   an imported module would want that module's name, and nothing records one. }
+const
+  PY_BUILTIN_EXCS =
+    ',BaseException:ExceptionBase,Exception:BaseException,ValueError:Exception,'
+    + 'ArithmeticError:Exception,LookupError:Exception,ZeroDivisionError:ArithmeticError,'
+    + 'TypeError:Exception,IndexError:LookupError,KeyError:LookupError,OSError:Exception,'
+    + 'AttributeError:Exception,EOFError:Exception,KeyboardInterrupt:BaseException,'
+    + 'RuntimeError:Exception,NotImplementedError:RuntimeError,StopIteration:Exception,'
+    + 'OverflowError:ArithmeticError,FileNotFoundError:OSError,PermissionError:OSError,'
+    + 'FileExistsError:OSError,IsADirectoryError:OSError,NotADirectoryError:OSError,'
+    + 'InterruptedError:OSError,FloatingPointError:ArithmeticError,NameError:Exception,'
+    + 'UnboundLocalError:NameError,RecursionError:RuntimeError,UnicodeError:ValueError,'
+    + 'UnicodeDecodeError:UnicodeError,UnicodeEncodeError:UnicodeError,'
+    + 'MemoryError:Exception,BufferError:Exception,AssertionError:Exception,'
+    + 'SystemError:Exception,SystemExit:BaseException,GeneratorExit:BaseException,'
+    + 'TimeoutError:OSError,ConnectionError:OSError,BrokenPipeError:ConnectionError,'
+    + 'ConnectionResetError:ConnectionError,ConnectionRefusedError:ConnectionError,'
+    + 'ConnectionAbortedError:ConnectionError,BlockingIOError:OSError,'
+    + 'ChildProcessError:OSError,ProcessLookupError:OSError,ImportError:Exception,'
+    + 'ModuleNotFoundError:ImportError,SyntaxError:Exception,IndentationError:SyntaxError,'
+    + 'TabError:IndentationError,ReferenceError:Exception,StopAsyncIteration:Exception,'
+    + 'Warning:Exception,UserWarning:Warning,DeprecationWarning:Warning,'
+    + 'PendingDeprecationWarning:Warning,SyntaxWarning:Warning,RuntimeWarning:Warning,'
+    + 'FutureWarning:Warning,ImportWarning:Warning,UnicodeWarning:Warning,'
+    + 'BytesWarning:Warning,ResourceWarning:Warning,EncodingWarning:Warning,';
+
 function PyClassRefStr(const v: Variant): AnsiString;
-var cls: PClassRTTI; nm: AnsiString;
+var cls: PClassRTTI; nm, par: AnsiString;
 begin
   cls := PClassRTTI(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
-  if cls = nil then nm := '?' else nm := '__main__.' + cls^.NamePtr^;
+  if cls = nil then nm := '?'
+  else
+  begin
+    nm := cls^.NamePtr^;
+    { this unit's own exceptions are Python's builtin ones, told from a program's
+      class of the same name by what they derive from }
+    par := '';
+    if cls^.ParentRTTI <> nil then par := PClassRTTI(cls^.ParentRTTI)^.NamePtr^;
+    if Pos(',' + nm + ':' + par + ',', PY_BUILTIN_EXCS) = 0 then nm := '__main__.' + nm;
+  end;
   Result := '<class ' + Chr(39) + nm + Chr(39) + '>';
 end;
 

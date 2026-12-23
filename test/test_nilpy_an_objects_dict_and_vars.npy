@@ -1,0 +1,33 @@
+# o.__dict__ and vars(o): what the object holds, and a store through it
+class A:
+    k = 9
+    def __init__(self, **kw):
+        self.x = 1
+        self.name = "n"
+        self.__dict__.update(kw)
+a = A(z=2.5, w=[1])
+print(a.__dict__, a.z, a.w)
+a.y = "dyn"
+print(a.__dict__["y"], sorted(a.__dict__), "x" in a.__dict__, "k" in a.__dict__)
+a.__dict__["x"] = 5; a.__dict__["q"] = 6
+print(a.x, a.q, len(a.__dict__))
+for k, v in a.__dict__.items(): print(k, v)
+class B(A):
+    def __init__(self):
+        super().__init__()
+        self.b = True
+    def __repr__(self): return "B(" + ", ".join(f"{k}={v!r}" for k, v in self.__dict__.items()) + ")"
+    def __eq__(self, o): return self.__dict__ == o.__dict__
+print(B(), B() == B())
+def show(o): return o.__dict__
+print(show(B()))
+d = dict(a.__dict__); d["x"] = 100; print(a.x)
+print({**a.__dict__}["name"], vars(a) == a.__dict__, vars(B())["b"])
+class E(Exception):
+    def __init__(self, c): super().__init__("m"); self.code = c
+print(E(4).__dict__)
+import json
+print(json.dumps(B().__dict__))
+c = B(); c.__dict__.update(a.__dict__); print(c.x, c.y, c.w is a.w)
+class P: pass
+p = P(); print(p.__dict__); p.v = 1; print(vars(p))

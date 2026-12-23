@@ -1,0 +1,13 @@
+1 2 2
+2
+2 [2] 3
+7
+('z', 'B', 'B', 6) z z c [1]
+('z', 'C', 'C', 6) z z
+z z True True
+int <class 'float'>
+1 2 2
+2
+2 [2] 3
+7
+<class 'ValueError'> [<class 'KeyError'>] <class 'OSError'>

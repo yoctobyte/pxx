@@ -1,0 +1,48 @@
+# type(o).x and o.__class__.x read, call and store on the class of the object
+class A:
+    n = 0
+    @classmethod
+    def make(cls): return cls()
+    def hit(self):
+        type(self).n += 1
+        return type(self).n
+a = A()
+print(a.hit(), a.hit(), A.n)
+print(type(a).n)
+print(type(a).make().n, [type(a).n], type(a).n + 1)
+type(a).n = 7
+print(A.n)
+class B:
+    TAG = "b"
+    seen = []
+    count = 0
+    def go(self):
+        self.__class__.TAG = "z"
+        self.__class__.seen.append(1)
+        return self.__class__.TAG, self.__class__.__name__, type(self).__name__, self.__class__.st(3)
+    @staticmethod
+    def st(x): return x * 2
+class C(B): TAG = "c"
+b = B()
+print(b.go(), B.TAG, b.TAG, C.TAG, B.seen)
+print(C().go(), B.TAG, C.TAG)
+class Box:
+    def __init__(self): self.b = C()
+x = Box()
+print(x.b.__class__.TAG, type(x.b).TAG, type(x.b) is C, x.b.__class__ is C)
+print(type(1).__name__, str(type(1.5)))
+def ty(x): return type(x)
+class A2:
+    n = 0
+    @classmethod
+    def make(cls): return cls()
+    def hit(self):
+        self.__class__.n += 1
+        return self.__class__.n
+a = A2()
+print(a.hit(), a.hit(), A2.n)
+print(a.__class__.n)
+print(a.__class__.make().n, [a.__class__.n], a.__class__.n + 1)
+a.__class__.n = 7
+print(A2.n)
+print(ValueError, [KeyError], OSError)

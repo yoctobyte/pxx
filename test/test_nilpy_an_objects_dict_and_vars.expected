@@ -1,0 +1,18 @@
+{'x': 1, 'name': 'n', 'z': 2.5, 'w': [1]} 2.5 [1]
+dyn ['name', 'w', 'x', 'y', 'z'] True False
+5 6 6
+x 5
+name n
+z 2.5
+w [1]
+y dyn
+q 6
+B(x=1, name='n', b=True) True
+{'x': 1, 'name': 'n', 'b': True}
+5
+n True True
+{'code': 4}
+{"x": 1, "name": "n", "b": true}
+5 dyn True
+{}
+{'v': 1}

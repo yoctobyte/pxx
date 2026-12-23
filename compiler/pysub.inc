@@ -1612,6 +1612,72 @@ begin
   PyTbInsert(at, b);
 end;
 
+{ `vars(o)` is `(o).__dict__`. }
+procedure PySubVars(lo: Integer);
+var i, c: Integer; b: TPyTokBuf;
+begin
+  for i := TokCount - 4 downto lo + 1 do
+    if PyNcIs(i, 'vars') and (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind <> tkRParen) and
+       not (Tokens[i - 1].Kind in [tkDot, tkFunction]) then
+    begin
+      if PyNcBinds(lo, TokCount - 1, -1, -1, 'vars') then Exit;
+      c := PySubClose(i + 1);
+      PyTbInit(b);
+      PyTbAdd(b, tkDot, '', Tokens[i].Line);
+      PyTbAdd(b, tkIdent, '__dict__', Tokens[i].Line);
+      PyTbInsert(c + 1, b);
+      RemoveTokens(i, 1);
+    end;
+end;
+
+{ `type(E).name` and `a.b.__class__.name`, read, called or stored to, are
+  `pytype_of_v(E).name`: an attribute of the class the value has at run time.
+  The parser reads type(E) as a whole operand, and `self.__class__.n = v` stored
+  to the object. `.__name__` keeps its own route. }
+procedure PySubTypeAttr(lo: Integer);
+var i, c, p: Integer; b: TPyTokBuf; own: Boolean;
+begin
+  own := PyNcBinds(lo, TokCount - 1, -1, -1, 'type');
+  for i := TokCount - 3 downto lo + 1 do
+  begin
+    if Tokens[i].Kind <> tkIdent then Continue;
+    if (not own) and PyNcIs(i, 'type') and (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind <> tkRParen) and
+       not (Tokens[i - 1].Kind in [tkDot, tkFunction]) then
+    begin
+      c := PySubClose(i + 1);
+      if (c + 2 < TokCount) and (Tokens[c + 1].Kind = tkDot) and (Tokens[c + 2].Kind <> tkDot) and
+         not PyNcIs(c + 2, '__name__') then
+        PyNcSetName(i, 'pytype_of_v');
+    end
+    else if PyNcIs(i, '__class__') and (Tokens[i - 1].Kind = tkDot) and (Tokens[i + 1].Kind = tkDot) and
+            not PyNcIs(i + 2, '__name__') and (Tokens[i - 2].Kind = tkIdent) then
+    begin
+      p := i - 2;
+      while (Tokens[p - 1].Kind = tkDot) and (Tokens[p - 2].Kind = tkIdent) do p := p - 2;
+      if Tokens[p - 1].Kind = tkDot then Continue;
+      PyTbInit(b);
+      PyTbAdd(b, tkRParen, '', Tokens[i].Line);
+      RemoveTokens(i - 1, 2);
+      PyTbInsert(i - 1, b);
+      PyTbInit(b);
+      PyTbAdd(b, tkIdent, 'pytype_of_v', Tokens[p].Line);
+      PyTbAdd(b, tkLParen, '', Tokens[p].Line);
+      PyTbInsert(p, b);
+    end;
+  end;
+end;
+
+procedure PySubExcChain(lo: Integer);
+var i: Integer;
+begin
+  for i := lo + 1 to TokCount - 1 do
+    if (Tokens[i].Kind = tkIdent) and (PyNcIs(i, '__cause__') or PyNcIs(i, '__context__')) then
+    begin
+      PyExcChain := True;
+      Exit;
+    end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if PySubBusy then Exit;
@@ -1624,6 +1690,9 @@ begin
   PySubMethodValues(lo);
   PySubKwLambdas(lo);
   PySubOsSystem(lo);
+  PySubVars(lo);
+  PySubExcChain(lo);
+  PySubTypeAttr(lo);
   PySubPow(lo);
   PySubBusy := False;
 end;

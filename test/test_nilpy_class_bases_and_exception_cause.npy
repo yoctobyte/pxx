@@ -1,0 +1,44 @@
+# A.__bases__, A.__mro__, A.__base__, and __cause__ / __context__ of an exception
+class A: pass
+class B(A): pass
+class E(ValueError): pass
+print(B.__bases__, B.__mro__, B.__base__, A.__bases__)
+print(E.__mro__)
+print([c.__name__ for c in type(B()).__mro__], len(B.__mro__))
+def names(c): return [b.__name__ for b in c.__bases__]
+print(names(B), names(A), B.__mro__[1] is A)
+try:
+    try: int("x")
+    except ValueError as e: raise KeyError("v") from e
+except KeyError as f: print(repr(f), repr(f.__cause__), repr(f.__context__))
+def low():
+    raise E("low")
+try:
+    try: low()
+    except E: raise RuntimeError("up")
+except RuntimeError as f: print(repr(f), f.__cause__, repr(f.__context__))
+try:
+    try: low()
+    except E: raise RuntimeError from None
+except RuntimeError as f: print(repr(f), f.__cause__, repr(f.__context__))
+try: raise E("alone")
+except E as f: print(f.__cause__, f.__context__)
+try: raise E("after")
+except E as f: print(f.__context__)
+try: raise E("x") from 5
+except TypeError as t: print(t)
+e = E("held")
+try: raise e
+except E as g: print(g is e, g.__context__)
+def chain(x):
+    out = []
+    while x is not None:
+        out.append(type(x).__name__)
+        x = x.__cause__
+    return out
+try:
+    try:
+        try: low()
+        except E as a: raise KeyError(1) from a
+    except KeyError as b: raise OSError("z") from b
+except OSError as c: print(chain(c))

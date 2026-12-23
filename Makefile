@@ -6331,6 +6331,15 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_runi26 | diff -u test/test_nilpy_repr_unicode_printable.expected -
 	./$(COMPILER) test/test_nilpy_math_special_functions.npy $(TESTTMP)/test_nilpy_mspec26
 	$(TESTTMP)/test_nilpy_mspec26 | diff -u test/test_nilpy_math_special_functions.expected -
+	./$(COMPILER) test/test_nilpy_attribute_of_the_runtime_class.npy $(TESTTMP)/test_nilpy_intro326
+	$(TESTTMP)/test_nilpy_intro326 | diff -u test/test_nilpy_attribute_of_the_runtime_class.expected -
+	./$(COMPILER) test/test_nilpy_class_bases_and_exception_cause.npy $(TESTTMP)/test_nilpy_intro226
+	$(TESTTMP)/test_nilpy_intro226 | diff -u test/test_nilpy_class_bases_and_exception_cause.expected -
+	# the same program with every static type proof switched off
+	./$(COMPILER) --no-type-inference test/test_nilpy_class_bases_and_exception_cause.npy $(TESTTMP)/test_nilpy_noinfer26
+	$(TESTTMP)/test_nilpy_noinfer26 | diff -u test/test_nilpy_class_bases_and_exception_cause.expected -
+	./$(COMPILER) test/test_nilpy_an_objects_dict_and_vars.npy $(TESTTMP)/test_nilpy_intro126
+	$(TESTTMP)/test_nilpy_intro126 | diff -u test/test_nilpy_an_objects_dict_and_vars.expected -
 	./$(COMPILER) test/test_nilpy_subprocess_shell_env_and_input.npy $(TESTTMP)/test_nilpy_subp226
 	$(TESTTMP)/test_nilpy_subp226 | diff -u test/test_nilpy_subprocess_shell_env_and_input.expected -
 	./$(COMPILER) test/test_nilpy_setattr_dunder.npy $(TESTTMP)/test_nilpy_sadu26

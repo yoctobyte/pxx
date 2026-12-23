@@ -3,6 +3,7 @@ track: N
 prio: 55
 type: feature
 blocked-by: []
+status: done
 ---
 
 # `--no-type-inference`: compile a NilPy program fully dynamically
@@ -75,3 +76,11 @@ works.
 `make test-nilpy` green in BOTH modes, and the two modes producing identical
 output across the suite (that diff IS the interesting result). Self-host
 byte-identical — the switch touches no Pascal path.
+
+## Done 2026-12-23
+
+`--no-type-inference` (`PyNoInfer`), and `tools/nilpy_two_ways.py`, which runs the
+whole test_nilpy_* set with it against the .expected files.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

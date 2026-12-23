@@ -1,0 +1,12 @@
+(<class '__main__.A'>,) (<class '__main__.B'>, <class '__main__.A'>, <class 'object'>) <class '__main__.A'> (<class 'object'>,)
+(<class '__main__.E'>, <class 'ValueError'>, <class 'Exception'>, <class 'BaseException'>, <class 'object'>)
+['B', 'A', 'object'] 3
+['A'] ['object'] True
+KeyError('v') ValueError("invalid literal for int() with base 10: 'x'") ValueError("invalid literal for int() with base 10: 'x'")
+RuntimeError('up') None E('low')
+RuntimeError() None E('low')
+None None
+None
+exception causes must derive from BaseException
+True None
+['OSError', 'KeyError', 'E']
