@@ -111,4 +111,4 @@ threads are still running at the join. ThreadRelease has called LiveRemove since
 Test: test_nilpy_a_loop_rebinding_its_thread_drains_the_registry.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 4cea7a9375.

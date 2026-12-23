@@ -5,10 +5,11 @@ _ranked queue head, live locks, and what not to claim. Full grid with_
 _summaries: [`BOARD.md`](./BOARD.md). Per-track queue:_
 _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 
-`working:3 unfinished:49 blocked:9 backlog:6 backlog_new:2 backlog-umbrella:16 backlog-core:112 backlog-nilpy:57 backlog-tools:71 backlog-pascal:8 backlog-decide:48 backlog-libs:23 backlog-cfront:23 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:3 experimental:20 rainy-day:51 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:155 done:5613 rejected:90`
+`working:4 unfinished:49 blocked:9 backlog:6 backlog_new:2 backlog-umbrella:16 backlog-core:112 backlog-nilpy:57 backlog-tools:71 backlog-pascal:8 backlog-decide:48 backlog-libs:23 backlog-cfront:23 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:3 experimental:20 rainy-day:51 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:155 done:5615 rejected:90`
 
 ## Held now (working/ — do not touch these files)
 
+- `feature-nodisx-gcc-4-8-5-built-by-pxx-gxx-4-7-4` [A] — owner: pxx2
 - `feature-port-freebsd-native` [A] — owner: pxx2-bsd
 - `feature-port-libc-family-openbsd-netbsd-minix` [A] — owner: pxx2 (taken over 2026-12-22 from pxx2-bsd, which is not running; no unlanded work found: no branch, stash or worktree of its own)
 - `feature-port-windows-pe` [M] — owner: the kernels session (BSD/Minix/OpenBSD ports)

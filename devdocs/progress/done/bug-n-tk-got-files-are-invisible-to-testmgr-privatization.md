@@ -86,4 +86,4 @@ The loop items carry the .got path as a third field; `make -n test-nilpy` shows
 all three literally. The recipe was run as expanded: three demos green.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit c1f6a61725.

@@ -8,10 +8,11 @@ lives in git, not in a timestamp._
 
 _none_
 
-## working (3)
+## working (4)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
+| feature-nodisx-gcc-4-8-5-built-by-pxx-gxx-4-7-4 | A | 60 | feature | The owner's chain is pxx -> gcc 4.7.4 -> gcc 15. gcc 15 needs a C++11 compiler, and gcc's docs name 4.8.3 or newer; g++ 4.7.4's C++11 is partial. gcc 4.8 is the first gcc written in C++ (C++98), so the g++ 4.7.4 that tools/nodisx/gcc47 builds should build it: then 4.8.5 builds gcc 15. | — |
 | feature-port-freebsd-native | A | 25→55 | feature | FreeBSD/amd64 native target — raw-syscall ELF, own syscall table, carry-flag error convention, ELF brand | — |
 | feature-port-libc-family-openbsd-netbsd-minix | A | 60 | feature | THE LIBC FAMILY PORT, as one plan: OpenBSD first, then NetBSD, then Minix 3, all through the system libc. Owner ruling 2026-11-12 lifts the 2026-09-01 'Linux only' demotion for this work ('quite a lot of work, but no real bears on the road ... let's start working'). Two families, not five ports: raw-syscall = Linux + FreeBSD (feature-port-freebsd-native); through-libc = everything else, this ticket. KEY FINDING that sizes it: today's --rtl-libc calls libc syscall(nr,...) with LINUX numbers, so it proves the PLT path and nothing else -- OpenBSD removed syscall(2) (verify the release on the VM), NetBSD/Minix have it with their own numbers, and every Linux constant and struct layout rides along unchanged. The real work is a named-libc platform backend plus per-OS constants and structs. Surface measured 2026-11-12: 98 distinct SYS_ calls over ~190 RTL sites, 129 of them in lib/rtl/platform/posix/platform_backend.pas; the compiler itself emits ~9 kinds directly. FIRST SPIKE: OpenBSD xonly (execute-only text, 7.3+) against pxx's section-less ELF -- the one item that could force a layout change. | — |
 | feature-port-windows-pe | M | 25→55 | feature | Windows/x64 target — PE/COFF writer, MS x64 ABI, IAT imports; testable via Wine | — |
@@ -91,9 +92,9 @@ _none_
 | bug-c-a-function-pointer-returning-a-pointer-to-an-array-is-not-parsed | C | 30 | bug | A FUNCTION returning a pointer to an array works (`int (*row (int))[4]`), but a POINTER to one does not, in any spelling. Inline `int (*(*rf) (int))[4]` (local or static) is 'expected C expression'; through a typedef, `typedef int (*rowp)[4]; rowp (*rf) (int) = row;` leaves rf undeclared; as a struct member, `struct S { int (*(*f) (int))[4]; }` fails to lower (IR_UNSUPPORTED). gcc gives 10 / 10 / 8 / 3 for the repros below. Rare in real C; not met in the gcc or busybox corpora so far. | — |
 | feature-aarch64-kernel-mode-codegen | A | 40 | feature | aarch64: what a freestanding kernel needs from the C compiler | — |
 | feature-cxx17-static-assert-is-not-checked | A | 50 | feature | feature: `static_assert` is parsed and never checked | — |
-| feature-nodisx-gcc-4-8-5-built-by-pxx-gxx-4-7-4 | A | 60 | feature | The owner's chain is pxx -> gcc 4.7.4 -> gcc 15. gcc 15 needs a C++11 compiler, and gcc's docs name 4.8.3 or newer; g++ 4.7.4's C++11 is partial. gcc 4.8 is the first gcc written in C++ (C++98), so the g++ 4.7.4 that tools/nodisx/gcc47 builds should build it: then 4.8.5 builds gcc 15. | — |
 | feature-nodisx-iso-carries-only-the-tools-own-source | A | 40 | feature |  | — |
 | feature-nodisx-linux-gpu-drivers-built-by-pxx | A | 60 | feature |  | — |
+| perf-heap-large-blocks-first-fit-without-split-or-coalesce | A | 50 | perf | perf: the heap's large blocks are first fit, never split, never coalesced | — |
 
 ## backlog_new (2)
 
@@ -915,9 +916,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (5613)
+## done (5615)
 
-5613 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+5615 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1067,7 +1068,6 @@ _none_
 - [p 60] [N] feature-n-a-non-allocating-restricted-thunk-for-an-isr [parked — re-claim, do not duplicate]
 - [p 60] [N+S] feature-nilpy-esp-code-size-blocks-dual-slot-ota
 - [p 60] [N] feature-nilpy-tkinter-surface-vs-a-real-application
-- [p 60] [A] feature-nodisx-gcc-4-8-5-built-by-pxx-gxx-4-7-4
 - [p 60] [A] feature-nodisx-linux-gpu-drivers-built-by-pxx
 - [p 60] [C] idea-c-realworld-test-targets [idea — a brainstorm parent, not a unit of work; spin out a concrete ticket instead of claiming it]
 - [p 60] [N] perf-n-an-imported-npy-module-costs-13x-per-function-versus-the-same-code-inline
@@ -1137,6 +1137,7 @@ _none_
 - [p 50] [T] feature-t-a-test-s-expected-transcript-should-live-beside-the-pas-not-in-the-makefile-recipe
 - [p 50] [C] meta-c-netbsd-rump-kernel-through-pxx [meta — a standing index, never "done"; link work to it, do not claim it]
 - [p 50] [A] perf-cpp17-gcc-big-files
+- [p 50] [A] perf-heap-large-blocks-first-fit-without-split-or-coalesce
 - [p 50] [A] perf-x86-64-code-quality-measured-on-the-rainyday-kernel
 - [p 50] [C] umbrella-compile-and-run-dosbox [umbrella — a GOAL, not a unit of work; take something it blocks]
 - [p 50] [C] umbrella-pxx-compiles-systemd [umbrella — a GOAL, not a unit of work; take something it blocks]

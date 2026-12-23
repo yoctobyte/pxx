@@ -97,4 +97,4 @@ the program. eval("a, b") answers a tuple.
 Test: test_nilpy_exec_supplied_builtins.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 59bfb43569.

@@ -28,4 +28,4 @@ table stops at U+05FF, for the flash: a letter past that is still False there.
 Test: test_nilpy_str_predicates_unicode.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 59bfb43569.
