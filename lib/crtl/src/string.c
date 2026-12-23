@@ -9,6 +9,111 @@
 #include <stddef.h>
 #include <string.h>
 
+#if defined(__x86_64__)
+/* Eight bytes at a time, at any address; the byte loops below cost some
+   fifteen instructions a byte, and were 60% of pixman's test suite. The string
+   instructions move quadwords, not bytes: a CPU without ERMS is slow at the
+   byte forms. A short block is two moves that may overlap in the middle.
+   Every copy loads its last (memmove down: first) bytes before it stores
+   anything, so memcpy is right for an overlap with dest below src too, which
+   memmove relies on. */
+typedef unsigned long __attribute__((__may_alias__)) pxx_u8;
+typedef unsigned int __attribute__((__may_alias__)) pxx_u4;
+typedef unsigned short __attribute__((__may_alias__)) pxx_u2;
+
+void *memcpy(void *dest, const void *src, size_t n)
+{
+    unsigned char *d = dest;
+    const unsigned char *s = src;
+    if (n >= 8) {
+        unsigned long tail = *(const pxx_u8 *)(s + n - 8);
+        if (n <= 16) {
+            *(pxx_u8 *)d = *(const pxx_u8 *)s;
+        } else {
+            unsigned char *e = d + n - 8;
+            size_t q = (n - 1) >> 3;
+            void *di = d;
+            const void *si = s;
+            __asm__ volatile ("rep movsq" : "+D" (di), "+S" (si), "+c" (q) : : "memory");
+            *(pxx_u8 *)e = tail;
+            return dest;
+        }
+        *(pxx_u8 *)(d + n - 8) = tail;
+    } else if (n >= 4) {
+        unsigned int tail = *(const pxx_u4 *)(s + n - 4);
+        *(pxx_u4 *)d = *(const pxx_u4 *)s;
+        *(pxx_u4 *)(d + n - 4) = tail;
+    } else if (n >= 2) {
+        unsigned short tail = *(const pxx_u2 *)(s + n - 2);
+        *(pxx_u2 *)d = *(const pxx_u2 *)s;
+        *(pxx_u2 *)(d + n - 2) = tail;
+    } else if (n) {
+        *d = *s;
+    }
+    return dest;
+}
+
+void *memmove(void *dest, const void *src, size_t n)
+{
+    unsigned char *d = dest;
+    const unsigned char *s = src;
+    unsigned long head;
+    /* dest below src, or past its end, or few enough bytes to be loaded whole */
+    if ((size_t)(d - s) >= n || n <= 16)
+        return memcpy(dest, src, n);
+    head = *(const pxx_u8 *)s;
+    while (n >= 8) {
+        n -= 8;
+        *(pxx_u8 *)(d + n) = *(const pxx_u8 *)(s + n);
+    }
+    *(pxx_u8 *)d = head;
+    return dest;
+}
+
+void *memset(void *s, int c, size_t n)
+{
+    unsigned char *p = s;
+    unsigned long v = (unsigned char)c * 0x0101010101010101UL;
+    if (n >= 8) {
+        *(pxx_u8 *)(p + n - 8) = v;
+        if (n <= 16) {
+            *(pxx_u8 *)p = v;
+        } else {
+            size_t q = (n - 1) >> 3;
+            void *di = p;
+            __asm__ volatile ("rep stosq" : "+D" (di), "+c" (q) : "a" (v) : "memory");
+        }
+    } else if (n >= 4) {
+        *(pxx_u4 *)p = (unsigned int)v;
+        *(pxx_u4 *)(p + n - 4) = (unsigned int)v;
+    } else {
+        while (n > 0) {
+            n--;
+            p[n] = (unsigned char)v;
+        }
+    }
+    return s;
+}
+
+int memcmp(const void *s1, const void *s2, size_t n)
+{
+    const unsigned char *a = s1;
+    const unsigned char *b = s2;
+    while (n >= 8 && *(const pxx_u8 *)a == *(const pxx_u8 *)b) {
+        a += 8;
+        b += 8;
+        n -= 8;
+    }
+    while (n > 0) {
+        if (*a != *b)
+            return (int)*a - (int)*b;
+        a++;
+        b++;
+        n--;
+    }
+    return 0;
+}
+#else
 void *memcpy(void *dest, const void *src, size_t n)
 {
     unsigned char *d = dest;
@@ -66,6 +171,8 @@ int memcmp(const void *s1, const void *s2, size_t n)
     }
     return 0;
 }
+
+#endif
 
 size_t strlen(const char *s)
 {

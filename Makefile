@@ -23562,6 +23562,8 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_sse2_inlined_helpers_O2 "$$($(TESTTMP)/c_sse2_inlined_helpers_O2)" "$$(cat test/c_sse2_inlined_helpers.expected)"
 	$(COMPILER) -O3 test/c_sse2_inlined_helpers.c $(TESTTMP)/c_sse2_inlined_helpers_O3 > /dev/null
 	tools/expect_same.sh c_sse2_inlined_helpers_O3 "$$($(TESTTMP)/c_sse2_inlined_helpers_O3)" "$$(cat test/c_sse2_inlined_helpers.expected)"
+	$(COMPILER) test/c_crtl_memory_functions.c $(TESTTMP)/c_crtl_memory_functions > /dev/null
+	tools/expect_same.sh c_crtl_memory_functions "$$($(TESTTMP)/c_crtl_memory_functions)" "$$(cat test/c_crtl_memory_functions.expected)"
 	$(COMPILER) test/c_struct_copy_sizes.c $(TESTTMP)/c_struct_copy_sizes > /dev/null
 	tools/expect_same.sh c_struct_copy_sizes "$$($(TESTTMP)/c_struct_copy_sizes)" "$$(cat test/c_struct_copy_sizes.expected)"
 	$(COMPILER) -O2 test/c_struct_copy_sizes.c $(TESTTMP)/c_struct_copy_sizes_O2 > /dev/null
