@@ -151,6 +151,12 @@ var
   CxaSubN: Integer = 0;
   CxaSubKey: array of AnsiString;
   CxaRawMode: Boolean = False;    { True: mangle without substitutions (computes keys) }
+  { True: unqualified names without their ABI tags (CxaVKey). An override
+    matches by name, parameters and qualifiers: `std::string do_grouping ()
+    const override` in a user's numpunct<char> carries [abi:cxx11] from its
+    return type, the base's in std::__cxx11 does not, and the override took
+    a new vtable slot -- libstdc++'s grouping () called the base's }
+  CxaNoTags: Boolean = False;
   CxaStdNs: Integer = -1;         { the name node of ::std, created on first use }
 
 function CxaIntStr(v: Int64): AnsiString;
@@ -718,7 +724,7 @@ begin
     else begin cur := Copy(s, 1, p - 1); s := Copy(s, p + 1, Length(s)); end;
     tags := CxaTagsAdd(tags, cur);
   end;
-  Result := Result + CxaTagStr(tags);
+  if not CxaNoTags then Result := Result + CxaTagStr(tags);
 end;
 
 function CxaIsStdChild(n: Integer): Boolean;
@@ -1694,7 +1700,9 @@ function CxaVKey(v: Integer): AnsiString;
 var i: Integer;
 begin
   if (CxaVFlags[v] and cxvDtor) <> 0 then begin Result := '~'; Exit; end;
+  CxaNoTags := True;
   Result := CxaUnqRaw(CxaVFn[v]) + '(';
+  CxaNoTags := False;
   for i := 0 to CxaListLen(CxaVParams[v]) - 1 do Result := Result + CxaRawType(CxaListAt(CxaVParams[v], i));
   Result := Result + ')' + CxaCVStr(CxaVCV[v]) + CxaIntStr(CxaVRefQ[v]);
 end;
