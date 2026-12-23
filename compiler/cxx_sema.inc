@@ -8753,6 +8753,15 @@ begin
     begin
       a := CxtUnfoldedArg(CtListAt(CtDTArgs[c], j));
       if (a < 0) or CxsNodeDependent(CtANode[a], 0) then Continue;
+      { a bare name bound to nothing: a member template's own parameter,
+        met while its signature was cloned into a class template's
+        instance (`template <T N> void set (typename HT::template L<N>::P)`,
+        N's type T the class's): that instance is the pattern's and is
+        never used; a name really undeclared is reported where it is used.
+        It was "not a constant pxx can evaluate: an unbound template
+        parameter N" (llvm's PointerSumType::set) }
+      if (CtANode[a] >= 0) and (CtNKind[CtANode[a]] = cnkName) and (CtNQual[CtANode[a]] = -1) and
+         (CtNDecl[CtANode[a]] < 0) and (CtNTArgs[CtANode[a]] < 0) and (CpLookup(CtNStr[CtANode[a]]) < 0) then Continue;
       CxeWhy := '';
       f := CxtFoldArg(a);
       if f = a then
