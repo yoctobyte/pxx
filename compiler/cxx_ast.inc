@@ -645,6 +645,13 @@ begin
   Result := CtTyTrait('_Vector' + s, CtListFrom([CtUnqual(elem)], 1));
 end;
 
+{ a vector whose size names a template parameter: the trait _Vec with the
+  size's expression kept as CtTN = -2 - node, as an unfolded array bound is }
+function CtTyVecDep(elem, n: Integer): Integer;
+begin
+  Result := CtTIntern(ctkTrait, 0, 0, -1, -1, CtListFrom([CtUnqual(elem)], 1), 0, 0, -1, n, '_Vec');
+end;
+
 { the size of vector type t, 0 when it is none }
 function CtVecBytes(t: Integer): Integer;
 var i: Integer;
@@ -670,8 +677,11 @@ begin
   case CtTKind[t] of
     ctkTParam, ctkDependent, ctkPack, ctkDecltype: Result := True;
     ctkTrait:
+    begin
+      if CtTN[t] <= -2 then Result := True;
       for i := 0 to CtListLen(CtTList[t]) - 1 do
         if CtIsDependent(CtListAt(CtTList[t], i)) then Result := True;
+    end;
     ctkSpecial:
       begin
         { a template template parameter's specialization: dependent by nature }

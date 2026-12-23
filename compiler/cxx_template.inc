@@ -1080,6 +1080,17 @@ begin
   end;
 end;
 
+{ a vector_size operand no literal arithmetic gives: its value (a named
+  constant), or -2 - node when it waits for template arguments }
+function CxtVecBound(e: Integer): Integer;
+var a: Integer;
+begin
+  Result := -2 - e;
+  a := CxtFoldArg(CtArg(2, -1, e, -1, 0));
+  if CxtLiteralNode(CtANode[a]) then Result := Integer(CtAVal[a]);
+  if Result = 0 then Result := -1;
+end;
+
 { the template's own parameters as an argument list: X inside its own
   template means X<params> (the injected class name, which the parser
   gives as CtTySpecial(X, -1)) }
@@ -1407,6 +1418,16 @@ begin
   if t < 0 then Exit;
   { a trait builtin denotes its result once its operands are known }
   if CtTKind[t] = ctkTrait then begin
+    if CtTN[t] <= -2 then begin
+      { vector_size (N * sizeof (T)) }
+      a := CxtSubstType(CtListAt(CtTList[t], 0));
+      e := CxtArrayBound(t);
+      if a < 0 then Result := -1
+      else if e <= -2 then Result := CtTyCv(CtTyVecDep(a, e), CtTCv[t])
+      else if (e <= 0) or ((e and (e - 1)) <> 0) then CxtSubstFailed := True
+      else Result := CtTyCv(CtTyVec(a, e), CtTCv[t]);
+      Exit;
+    end;
     r := CxtSubstList(CtTList[t]);
     if CxtArgsTypesDependent(r) then Result := CtTyTrait(CtTName[t], r)
     else begin

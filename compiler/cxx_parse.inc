@@ -285,6 +285,8 @@ function CpParseAlignOperand: Integer; forward;
   target is left in CpLastAlias }
 { the value of a vector_size operand: integers, sizeof a builtin type (or
   an expression of them); 0 when it is anything else }
+function CxtVecBound(e: Integer): Integer; forward;
+
 function CpVecSize(e: Integer): Integer;
 var a, b, t: Integer;
 begin
@@ -321,7 +323,7 @@ begin
 end;
 
 function CpSkipAttributes: AnsiString;
-var save, grpEnd, dep: Integer;
+var save, grpEnd, dep, dep2: Integer;
 begin
   Result := '';
   while True do
@@ -400,9 +402,11 @@ begin
           begin
             dep := CpP;
             CpP := save + 2;
-            CpLastVec := CpVecSize(CpParseAssignExpr);
+            dep2 := CpParseAssignExpr;
+            CpLastVec := CpVecSize(dep2);
             CpP := dep;
-            if CpLastVec <= 0 then CpLastVec := -1;    { an error where it applies to a type }
+            if (CpLastVec <= 0) and (dep2 >= 0) then CpLastVec := CxtVecBound(dep2);
+            if (CpLastVec <= 0) and (CpLastVec > -2) then CpLastVec := -1;    { an error where it applies to a type }
           end;
           if ((CxTokS[save] = 'mode') or (CxTokS[save] = '__mode__')) and (CxTokS[save + 1] = '(') and
              (CxTokKind[save + 2] = CXK_IDENT) then
@@ -478,7 +482,7 @@ begin
   n := CpLastVec;
   CpLastVec := 0;
   if (n = 0) or (t < 0) then Exit;
-  if (n < 0) or ((n and (n - 1)) <> 0) then CpError('a vector_size that is no power of two, or depends on a template parameter');
+  if (n = -1) or ((n > 0) and ((n and (n - 1)) <> 0)) then CpError('a vector_size that is no power of two');
   u := CtUnqual(t);
   if CtTKind[u] = ctkFunc then
   begin
@@ -491,7 +495,8 @@ begin
           ((CtTKind[u] = ctkBuiltin) and (CtTB[u] in [ctbChar, ctbSChar, ctbUChar, ctbShort, ctbUShort, ctbInt, ctbUInt,
             ctbLong, ctbULong, ctbLLong, ctbULLong, ctbFloat, ctbDouble]))) then
     CpError('vector_size on ' + CtTypeStr(t) + ', which is no integer, float or double');
-  Result := CtTyCv(CtTyVec(u, n), CtTCv[t]);
+  if n <= -2 then Result := CtTyCv(CtTyVecDep(u, n), CtTCv[t])
+  else Result := CtTyCv(CtTyVec(u, n), CtTCv[t]);
 end;
 
 function CpApplyMode(t: Integer): Integer;

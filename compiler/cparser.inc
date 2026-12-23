@@ -3499,6 +3499,11 @@ begin
         else begin Error('_Generic: no matching association and no default'); Result := -1; end;
         Exit;
       end
+      else if (name = '__pxx_vec_select') and (CurTok.Kind = tkLParen) then
+      begin
+        Result := CParseVecSelect;
+        Exit;
+      end
       else if ((name = '__builtin_shuffle') or (name = '__builtin_shufflevector') or
                (name = '__builtin_convertvector')) and (CurTok.Kind = tkLParen) then
       begin

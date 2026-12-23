@@ -51,10 +51,21 @@ __m64 are vector types now, so they cross too. Also fixed: va_arg of a
 16-aligned struct on the stack did not skip the caller's pad slot.
 tools/c_vector_abi_mixed.sh links pxx and gcc objects in every combination.
 
+## Done 2026-12-23: C++ conditions and dependent sizes
+
+`m ? a : b`, `!a`, `a && b` and `a || b` of vectors go element by element, as
+in g++ (cxx_sema.inc CxsVecCond, CxsVecAgainstZero; the C builtin
+__pxx_vec_select). A vector_size may name a template parameter or a constant:
+the trait `_Vec` keeps the expression until it folds, as an array bound does
+(cxx_ast.inc CtTyVecDep). Rows cpp17/vector_conditions,
+cpp17/vector_size_in_templates. On x86-64 the operators are SSE2 instructions
+(feature-c-x86-simd-intrinsics-for-pixman). Not done: deducing N from a
+`vector_size (N)` parameter; a bad size in a template is reported as an
+undeclared `N`.
+
 ## Open
 
-- C++: a size that depends on a template parameter; vectors in `?:`
-  conditions, `!`, `&&`, `||`; the constant evaluator does not compute them.
+- C++: the constant evaluator does not compute vectors.
 
 - aarch64 and the 32-bit targets still pass a vector as the record, not as
   a short vector in v0..v7.

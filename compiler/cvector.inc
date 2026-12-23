@@ -139,7 +139,7 @@ begin
 end;
 
 const
-  cvBinop = 0; cvCompare = 1; cvNeg = 2; cvNot = 3; cvConvert = 4; cvShuffle = 5; cvShuffle2 = 6;
+  cvBinop = 0; cvCompare = 1; cvNeg = 2; cvNot = 3; cvConvert = 4; cvShuffle = 5; cvShuffle2 = 6; cvSelect = 7;
 
 { a new vector of record rec, each element made by `kind` from the same
   element of l and r (m: the shuffle mask); a loop above 8 elements }
@@ -173,6 +173,8 @@ var sym, n, i, isym, loop, body, w: Integer; etk: TTypeKind;
       end;
       cvNot: e := CMakeBinop(Ord(tkXor), a, CVecIntLit(-1));
       cvConvert: e := a;
+      cvSelect: e := CTern(CMakeBinop(Ord(tkNeq), CVecElem(CVarRef(m, tyRecord), mrec, Idx), CVecIntLit(0)), Ord(etk),
+                           CVecOperand(l, lrec, tk, Idx), CVecOperand(r, rrec, tk, Idx));
       cvShuffle: e := CVecElem(CVarRef(l, tyRecord), lrec, MaskAt(n - 1));
       cvShuffle2: e := CTern(CMakeBinop(Ord(tkLt), MaskAt(2 * n - 1), CVecIntLit(n)), Ord(etk),
                              CVecElem(CVarRef(l, tyRecord), lrec, MaskAt(n - 1)),
@@ -953,6 +955,48 @@ begin
   end
   else sym := CVecTemp(seq, e);
   Result := CVecValue(seq, sym);
+end;
+
+{ __pxx_vec_select (m, a, b), C++'s `m ? a : b` of a vector m: the element of
+  a where m's is not zero, else b's; a scalar arm stands for every element }
+function CParseVecSelect: Integer;
+var m, a, b, seq, sm, sa, sb, mrec, arec, brec, rec, z: Integer; tk: TTypeKind;
+begin
+  Next;
+  m := ParseCExpr;
+  if not CIsVecNode(m) then Error('C: __pxx_vec_select needs a vector');
+  mrec := ResolveNodeRec(m);
+  Expect(tkComma, ',');
+  a := ParseCExpr;
+  Expect(tkComma, ',');
+  b := ParseCExpr;
+  Expect(tkRParen, ')');
+  arec := REC_NONE; brec := REC_NONE;
+  if CIsVecNode(a) then arec := ResolveNodeRec(a);
+  if CIsVecNode(b) then brec := ResolveNodeRec(b);
+  if arec <> REC_NONE then rec := arec
+  else if brec <> REC_NONE then rec := brec
+  else rec := CVecRecOf(IntToTypeKind(ASTTk[a]), CVecCount(mrec) * TypeSlotSize(IntToTypeKind(ASTTk[a])));
+  if (CVecFind(rec) < 0) or (CVecCount(rec) <> CVecCount(mrec)) then Error('C: __pxx_vec_select of different element counts');
+  tk := CVecElemTk(rec);
+  seq := -1;
+  sm := CVecOperandSym(seq, m);
+  if arec <> REC_NONE then sa := CVecOperandSym(seq, a) else sa := CTempOf(seq, tk, a);
+  if brec <> REC_NONE then sb := CVecOperandSym(seq, b) else sb := CTempOf(seq, tk, b);
+  if (arec <> REC_NONE) and (brec <> REC_NONE) and CVecHasOps(rec) and (CVecBytes[CVecFind(mrec)] = 16) then
+  begin
+    { z: the elements of m that are zero }
+    z := TypeSlotSize(CVecElemTk(mrec));
+    m := $74 + z div 2;
+    if z = 8 then m := $76;
+    a := CVecOp(seq, mrec, m, sm, CVecOp(seq, mrec, $EF, sm, sm));
+    if z = 8 then a := CVecOp(seq, mrec, $DB, a, CVecOp(seq, mrec, $70 or VEC_OP_UN or ($B1 shl 16), a, -1));
+    sa := CVecOp(seq, rec, $DF, a, sa);                 { not z and a }
+    sb := CVecOp(seq, rec, $DB, a, sb);
+    Result := CVecValue(seq, CVecOp(seq, rec, $EB, sa, sb));
+    Exit;
+  end;
+  Result := CVecEach(cvSelect, 0, rec, seq, sa, arec, sb, brec, sm, mrec, tk);
 end;
 
 { __builtin_shuffle (a, mask), __builtin_shuffle (a, b, mask),

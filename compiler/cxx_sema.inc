@@ -1211,6 +1211,16 @@ begin
         end;
         r := CtTyArray(CxsResolveT(CtTSub[t]), bv);
       end;
+    ctkTrait:
+      if CtTN[t] <= -2 then
+      begin
+        { vector_size (k / 2 * 2) of a constant k }
+        i := Integer(-2 - CtTN[t]);
+        CxsExpr(i);
+        if CxeEval(i, bv2) then
+          if (bv2 <= 0) or (bv2 > 65536) or ((bv2 and (bv2 - 1)) <> 0) then CxsError(i, 'a vector_size that is no power of two')
+          else r := CtTyCv(CtTyVec(CxsResolveT(CtListAt(CtTList[t], 0)), Integer(bv2)), CtTCv[t]);
+      end;
     ctkFunc:
       begin
         l := CtTList[t];
@@ -3504,6 +3514,19 @@ begin
   if not CxbSizeAlign(CtVecElem(t), Result, al) then Result := 1;
 end;
 
+function CxsVecBinary(n: Integer; const op: AnsiString; a, b, ta, tb: Integer): Integer; forward;
+
+{ n becomes `a op 0`, a being n's vector operand in slot A }
+procedure CxsVecAgainstZero(n: Integer; const op: AnsiString);
+var z: Integer;
+begin
+  z := CtNode(cnkIntLit, CtNTok[n]);
+  CtNType[z] := CtTBuiltin[ctbInt];
+  CxsSetDone(z);
+  CtNKind[n] := cnkBinary; CtNOp[n] := op; CtNB[n] := z; CtNCat[n] := ccPrvalue;
+  CtNType[n] := CxsVecBinary(n, op, CtNA[n], z, CtUnqual(CtNonRef(CtNType[CtNA[n]])), CtTBuiltin[ctbInt]);
+end;
+
 procedure CxsToBool(n: Integer);
 begin
   if CtVecBytes(CtNType[n]) > 0 then begin CxsError(n, 'a vector where a condition is needed'); Exit; end;
@@ -4804,6 +4827,7 @@ begin
     end;
     CtNCat[n] := ccPrvalue;
   end
+  else if (op = '!') and (CtVecBytes(CtNonRef(CtNType[a])) > 0) then CxsVecAgainstZero(n, '==')
   else if op = '!' then
   begin
     CxsToBool(a);
@@ -4945,6 +4969,18 @@ begin
     CxsConvert(a, t);
     CxsConvert(b, t);
     CtNType[n] := CxsBoolT;
+    Exit;
+  end;
+  if ((op = '&&') or (op = '||')) and ((CtVecBytes(CtNonRef(CtNType[a])) > 0) or (CtVecBytes(CtNonRef(CtNType[b])) > 0)) then
+  begin
+    { element by element: (a != 0) & (b != 0), both evaluated }
+    if (CtVecBytes(CtNonRef(CtNType[a])) = 0) or (CtVecBytes(CtNonRef(CtNType[b])) = 0) then
+      begin CxsError(n, 'a vector and a scalar in `' + op + '`'); Exit; end;
+    CxsWrap(a, cnkBinary); CxsVecAgainstZero(a, '!=');
+    CxsWrap(b, cnkBinary); CxsVecAgainstZero(b, '!=');
+    if op = '&&' then CtNOp[n] := '&' else CtNOp[n] := '|';
+    CtNType[n] := CxsVecBinary(n, CtNOp[n], a, b, CtNType[a], CtNType[b]);
+    CtNCat[n] := ccPrvalue;
     Exit;
   end;
   if (op = '&&') or (op = '||') then
@@ -5102,11 +5138,53 @@ begin
   end;
 end;
 
+{ `m ? b : c` of a vector m (g++'s extension): an element of b or c each }
+procedure CxsVecCond(n: Integer);
+var a, b, c, tb, tc, t, cnt: Integer;
+begin
+  a := CtNA[n]; b := CtNB[n]; c := CtNC[n];
+  CxsExpr(b);
+  CxsExpr(c);
+  CxsDecay(b);
+  CxsDecay(c);
+  tb := CtUnqual(CtNonRef(CtNType[b]));
+  tc := CtUnqual(CtNonRef(CtNType[c]));
+  cnt := CtVecBytes(CtNonRef(CtNType[a])) div CxsVecElemSize(CtNonRef(CtNType[a]));
+  if CtVecBytes(tb) > 0 then
+  begin
+    t := tb;
+    if CtVecBytes(tc) = 0 then CxsConvert(c, CtVecElem(t))
+    else if tc <> tb then begin CxsError(n, 'a vector ?: with arms of different types'); Exit; end;
+  end
+  else if CtVecBytes(tc) > 0 then
+  begin
+    t := tc;
+    CxsConvert(b, CtVecElem(t));
+  end
+  else
+  begin
+    if not CtIsArithmetic(tb) or not CtIsArithmetic(tc) then begin CxsError(n, 'a vector ?: with an arm that is no number'); Exit; end;
+    t := CxsCommonArith(tb, tc);
+    if tb = tc then t := tb;
+    CxsConvert(b, t);
+    CxsConvert(c, t);
+    t := CtTyVec(t, cnt * CxsVecElemSize(CtTyVec(t, 16)));
+  end;
+  if (CtVecBytes(t) div CxsVecElemSize(t) <> cnt) or
+     (CxsVecElemSize(t) <> CxsVecElemSize(CtNonRef(CtNType[a]))) then
+    begin CxsError(n, 'a vector ?: whose arms do not have the shape of the condition'); Exit; end;
+  CtNKind[n] := cnkBuiltinCall; CtNStr[n] := '__pxx_vec_select';
+  CtNA[n] := -1; CtNB[n] := -1; CtNC[n] := -1;
+  CtNKid[n] := a; CtNNext[a] := b; CtNNext[b] := c; CtNNext[c] := -1;
+  CtNType[n] := t; CtNCat[n] := ccPrvalue;
+end;
+
 procedure CxsCond(n: Integer);
 var a, b, c, tb, tc, t: Integer; sbc, scb: TCxoIcs; okBC, okCB: Boolean;
 begin
   a := CtNA[n]; b := CtNB[n]; c := CtNC[n];
   CxsExpr(a);
+  if CtVecBytes(CtNonRef(CtNType[a])) > 0 then begin CxsVecCond(n); Exit; end;
   CxsToBool(a);
   CxsExpr(b);
   CxsExpr(c);
