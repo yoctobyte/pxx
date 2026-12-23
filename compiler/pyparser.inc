@@ -2072,9 +2072,10 @@ begin
       Exit;
     end
     else if (depth = 1) and (Tokens[i].Kind = tkStar) and
-            (i + 1 < TokCount) and (Tokens[i + 1].Kind = tkStar) then
+            (i + 1 < TokCount) and (Tokens[i + 1].Kind = tkStar) and
+            (Tokens[i - 1].Kind in [tkBegin, tkComma, tkNewline]) then
     begin
-      { `{**a, **b}` is a DICT with no colon in it at all — the spread is what
+      { (`{2**3, 1}` is a set.) `{**a, **b}` is a DICT with no colon in it at all — the spread is what
         marks it. Without this it read as a set literal and failed to parse. }
       Result := True;
       Exit;
@@ -67202,8 +67203,8 @@ begin
           Exit;
         end;
         node := AllocNode(AN_CALL);
-        { int(float) truncates toward zero, which is exactly the -203 Trunc
-          intrinsic -- reuse it rather than duplicating its SSE lowering. Every
+        { int(float) truncates toward zero, but raises for what no Int64
+          holds, so it is pylib's pyint_f and not the -203 intrinsic. Every
           other argument type goes to -200, whose lowering handles string
           (parse the text), variant (unbox) and int/bool (identity). }
         { A user class declaring `__int__`. Python asks the object; this asked
@@ -67245,7 +67246,8 @@ begin
           bug-nilpy-int-of-a-division-reads-the-doubles-bits }
         if TypeIsFloat(IntToTypeKind(ASTTk[CurASTNode])) or TypeIsFloat(LastExprTk) then
         begin
-          ASTIVal[node] := -203; ASTTk[node] := Ord(tyInt64);
+          ASTIVal[node] := FindProc('pyint_f'); ASTTk[node] := Ord(tyInt64);
+          if ASTIVal[node] < 0 then Error('Nil Python: pylib (pyint_f) not loaded');
         end
         else if IntToTypeKind(ASTTk[CurASTNode]) = tyVariant then
         begin
@@ -68785,6 +68787,8 @@ begin
           Exit;
         end;
         node := AllocNode(AN_CALL); ASTIVal[node] := prevTok;
+        if (prevTok = -204) and TypeIsFloat(IntToTypeKind(ASTTk[CurASTNode])) and
+           (FindProc('pyround_f') >= 0) then ASTIVal[node] := FindProc('pyround_f');
         if (prevTok = -203) or (prevTok = -204) then ASTTk[node] := Ord(tyInt64)
         else ASTTk[node] := Ord(tyDouble);
         argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := CurASTNode;

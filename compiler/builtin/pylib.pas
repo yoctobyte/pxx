@@ -2954,6 +2954,8 @@ function pyround_int(x: Int64; n: Int64): Int64;
   here) -- these are the NilPy-specific int-returning shims, dispatched by
   name ahead of ordinary qualified-call resolution so `import math` never
   reaches the RTL's own Floor/Ceil for these two names. }
+function pyint_f(x: Double): Int64;
+function pyround_f(x: Double): Int64;
 function pymath_floor(x: Double): Int64;
 function pymath_ceil(x: Double): Int64;
 function pymath_fabs(x: Double): Double;
@@ -8731,6 +8733,8 @@ begin
     Result := TPyComplex(Pointer(NativeInt(p^.Payload)));
 end;
 
+function PyFloatToIntV(x: Double): Variant; forward;
+
 function PyVarEq_slow(p, q: PPyVarRec): Boolean;
 var
   cp, cq: TPyComplex;
@@ -8755,6 +8759,12 @@ begin
   if (cp <> nil) and (cq <> nil) then
   begin
     Result := pycomplex_eq(cp, cq);
+    Exit;
+  end;
+  { a big int against a float: exactly }
+  if ((p^.VType = 8193) and (q^.VType = 3)) or ((p^.VType = 3) and (q^.VType = 8193)) then
+  begin
+    Result := PXXPromoVarCmpTry(p, q, 1) = 2;
     Exit;
   end;
   if (cp <> nil) and (q^.VType >= 1) and (q^.VType <= 4) then
@@ -8878,6 +8888,8 @@ begin
       { …and two DEQUES by their live windows (maxlen is not compared,
         as in CPython) }
       Result := pydeque_eq(TPyDeque(pl), TPyDeque(ql))
+    else if (pl is TPyRange) and (ql is TPyRange) then
+      Result := pyrange_eq(TPyRange(pl), TPyRange(ql))
     else
       { Neither is one of this unit's containers, so they may be USER class
         instances with an `__eq__`. Identity above already settled the equal
@@ -9525,6 +9537,18 @@ begin
   raise TypeError.Create('unhashable type: ''' + PyObjTypeName(Pointer(o)) + '''');
 end;
 
+{ a float beyond Int64 is the big int it equals: hash that one's digits.
+  One inside Int64 (9.2e18 < x < 2^63) is the plain int. }
+function PyBigFloatHash(d: Double): NativeUInt;
+var v: Variant; p: PPyVarRec;
+begin
+  v := PyFloatToIntV(d);
+  p := PPyVarRec(@v);
+  if p^.VType = 8193 then
+    Result := PyStrBytesHash(PChar(p^.Payload), Integer(PInt64(NativeInt(p^.Payload) - 8)^))
+  else Result := NativeUInt(p^.Payload);
+end;
+
 function PyCharKeyHash(p: PPyVarRec): NativeUInt;
 var s: AnsiString;
 begin
@@ -9546,6 +9570,7 @@ function PyVarHashKey(p: PPyVarRec): NativeUInt;
   - else: same VType required by PyVarEq, so hash (VType, payload).
   A wrong hash here silently loses keys, so this mirrors PyVarEq arm-for-arm. }
 var h: NativeUInt; ol: TObject; k: Integer; dv: Double; cc, cr: Pointer; fr: TPyVarRec;
+    rg: TPyRange;
 begin
   if (p^.VType = 1) or (p^.VType = 2) or (p^.VType = 4) then
     h := NativeUInt(p^.Payload)
@@ -9559,6 +9584,8 @@ begin
     dv := PPyDouble(@p^.Payload)^;
     if (dv = Trunc(dv)) and (dv >= -9.2e18) and (dv <= 9.2e18) then
       h := NativeUInt(Int64(Trunc(dv)))
+    else if (Abs(dv) > 9.2e18) and (dv - dv = 0) then
+      h := PyBigFloatHash(dv)
     else
       h := NativeUInt(p^.Payload);
   end
@@ -9624,6 +9651,16 @@ begin
       for k := 0 to Integer(TPyList(ol).FLen) - 1 do
         h := (h xor PyVarHashKey(PPyVarRec(NativeInt(TPyList(ol).FItems) + k * 16)))
              * NativeUInt($100000001b3);
+  end
+  else if (p^.VType = 7) and (p^.Payload <> 0) and
+          (TObject(Pointer(NativeInt(p^.Payload))) is TPyRange) then
+  begin
+    { as pyrange_eq compares: the length, then the start, then the step }
+    rg := TPyRange(Pointer(NativeInt(p^.Payload)));
+    k := pyrange_len(rg);
+    h := NativeUInt(k) * NativeUInt($9E3779B97F4A7C15);
+    if k > 0 then h := h xor (NativeUInt(rg.FStart) * NativeUInt($100000001b3));
+    if k > 1 then h := h xor (NativeUInt(rg.FStep) * NativeUInt($ff51afd7ed558ccd));
   end
   else if PyVarComplex(p) <> nil then
   begin
@@ -10446,15 +10483,55 @@ begin
 end;
 
 
+{ int(x) of a float whose exponent says |x| >= 2^63 (or inf, NaN); of those
+  only -2^63 fits an Int64 }
+procedure PyFloatToIntRaise(x: Double);
+begin
+  if x = -9223372036854775808.0 then Exit;
+  if x <> x then raise ValueError.Create('cannot convert float NaN to integer');
+  if (x - x) <> 0 then raise OverflowError.Create('cannot convert float infinity to integer');
+  raise OverflowError.Create('float too large for the 64-bit int this expression is typed as');
+end;
+
+{ int(x) where x is typed float, so the result is an Int64: a value outside it
+  raises (it used to saturate, and a NaN was 0). A float held in a variant goes
+  through PyFloatToIntV and is exact. }
+function pyint_f(x: Double): Int64;
+begin
+  if ((PInt64(@x)^ shr 52) and $7FF) >= 1086 then PyFloatToIntRaise(x);
+  Result := Trunc(x);
+end;
+
+function pyround_f(x: Double): Int64;
+begin
+  if ((PInt64(@x)^ shr 52) and $7FF) >= 1086 then PyFloatToIntRaise(x);
+  Result := Round(x);
+end;
+
+function PyFloatToIntV(x: Double): Variant;
+var pr: array[0..1] of NativeInt;
+begin
+  if (x >= -9223372036854775808.0) and (x < 9223372036854775808.0) then
+  begin
+    Result := pyvar_of_int(Trunc(x));
+    Exit;
+  end;
+  if (x - x) <> 0 then PyFloatToIntRaise(x);
+  PXXPromoInit(@pr);
+  PXXPromoFromDouble(@pr, x);
+  PXXPromoToVariant(@Result, @pr);
+  PXXPromoClear(@pr);
+end;
+
 function pymath_floor(x: Double): Int64;
 begin
-  Result := Trunc(x);
+  Result := pyint_f(x);
   if (Frac(x) <> 0.0) and (x < 0.0) then Dec(Result);
 end;
 
 function pymath_ceil(x: Double): Int64;
 begin
-  Result := Trunc(x);
+  Result := pyint_f(x);
   if (Frac(x) <> 0.0) and (x > 0.0) then Inc(Result);
 end;
 
@@ -10471,7 +10548,7 @@ function pymath_trunc(x: Double): Int64;
 begin
   { Pascal's Trunc already rounds toward zero AND yields an integer type, so
     the whole fix is that this returns Int64 rather than Double. }
-  Result := Trunc(x);
+  Result := pyint_f(x);
 end;
 
 { The raises of the math helpers, out of line. A `raise X.Create('...')`
@@ -14234,6 +14311,8 @@ begin
     (bug-nilpy-int-of-a-variant-held-bignum-raises). }
   if p^.VType = 8193 then
     Result := v
+  else if p^.VType = 3 then
+    Result := PyFloatToIntV(PPyDouble(@p^.Payload)^)
   else if (p^.VType = 7) and
           (PyUserObjNoArgDunder(TObject(Pointer(p^.Payload)), '__int__', r) or
            PyUserObjNoArgDunder(TObject(Pointer(p^.Payload)), '__index__', r)) then
@@ -17568,6 +17647,7 @@ begin
   if (t >= 8192) or (t = 1) or (t = 2) then begin pyround1_v := x; Exit; end;
   if t = 4 then begin pyround1_v := pyvar_of_int(pyvar_to_int(x)); Exit; end;
   d := pyvar_to_float(x);
+  if not (Abs(d) < 4503599627370496.0) then begin pyround1_v := PyFloatToIntV(d); Exit; end;   { integral }
   iv := Trunc(d);
   if (d < 0) and (d <> iv) then iv := iv - 1;     { floor, not truncation }
   fl := iv;

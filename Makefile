@@ -6306,6 +6306,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_int_of_a_large_float_and_number_keys.npy $(TESTTMP)/test_nilpy_bigflt26
+	$(TESTTMP)/test_nilpy_bigflt26 | diff -u test/test_nilpy_int_of_a_large_float_and_number_keys.expected -
 	./$(COMPILER) test/test_nilpy_a_bare_fstring_hole_asks_format.npy $(TESTTMP)/test_nilpy_fsfmt26
 	$(TESTTMP)/test_nilpy_fsfmt26 | diff -u test/test_nilpy_a_bare_fstring_hole_asks_format.expected -
 	./$(COMPILER) test/test_nilpy_lookup_and_arithmetic_error_catch_their_subclasses.npy $(TESTTMP)/test_nilpy_exctree26

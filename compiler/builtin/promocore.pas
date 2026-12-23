@@ -105,6 +105,8 @@ function  PXXPromoToInt64(a: Pointer): Int64;
 function  PXXPromoToInt64Wrap(a: Pointer): Int64;
 function  PXXPromoToDouble(a: Pointer): Double;
 
+procedure PXXPromoFromDouble(dst: Pointer; d: Double);
+
 implementation
 
 { ---- internal bignum core ----------------------------------------------
@@ -2069,10 +2071,31 @@ begin
   PXXPromoClear(@p);
 end;
 
+{ the integer part of a finite double, exactly. A double >= 2^62 is an even
+  integer, so halving it is exact, and the halvings come back as doublings of
+  the promo. dst is an initialised slot. The locals are prefixed on purpose,
+  see PromoCmpDbl. }
+procedure PXXPromoFromDouble(dst: Pointer; d: Double);
+var fdQ: Double; fdK, fdI: Integer;
+    fdTmp, fdZero: array[0..1] of NativeInt;
+begin
+  if d < 0 then fdQ := -d else fdQ := d;
+  fdK := 0;
+  while fdQ >= 4611686018427387904.0 do begin fdQ := fdQ / 2; Inc(fdK); end;
+  PXXPromoFromInt(dst, Trunc(fdQ));
+  PXXPromoInit(@fdTmp);
+  for fdI := 1 to fdK do begin PXXPromoMulInt(@fdTmp, dst, 2); PXXPromoCopy(dst, @fdTmp); end;
+  if d < 0 then
+  begin
+    PXXPromoInit(@fdZero); PXXPromoFromInt(@fdZero, 0);
+    PXXPromoSub(@fdTmp, @fdZero, dst); PXXPromoCopy(dst, @fdTmp);
+    PXXPromoClear(@fdZero);
+  end;
+  PXXPromoClear(@fdTmp);
+end;
+
 { compare the integer in promo slot p with the double d EXACTLY: -1, 0, 1, or
-  2 when d is NaN (every ordering is False then). d's integer part is rebuilt
-  as a promo bit for bit: a double >= 2^62 is an even integer, so halving it is
-  exact, and the halvings come back as doublings of the promo. }
+  2 when d is NaN (every ordering is False then). }
 { THE LOCALS ARE PREFIXED ON PURPOSE. This routine first shipped (cafc739cbf)
   with a promo slot named `pi`, and that local changed UNRELATED NilPy programs:
   `max(1.5, 2)` printed 2.0 for 2, `min(-0.0, 0.0)` printed 0.0, and `e =
@@ -2082,10 +2105,7 @@ end;
   to a user program at all; until that compiler defect is fixed, keep builtin
   locals away from Python builtin and math names (pi, e, ...). }
 function PromoCmpDbl(p: Pointer; d: Double): Integer;
-var cdQ, cdFrac: Double;
-    cdK, cdI: Integer;
-    cdIp: Int64;
-    cdInt, cdTmp, cdZero: array[0..1] of NativeInt;
+var cdInt: array[0..1] of NativeInt;
     cdC: Integer;
 begin
   if d <> d then begin PromoCmpDbl := 2; Exit; end;
@@ -2094,27 +2114,15 @@ begin
     if d > 0 then PromoCmpDbl := -1 else PromoCmpDbl := 1;
     Exit;
   end;
-  if d < 0 then cdQ := -d else cdQ := d;
-  cdK := 0;
-  while cdQ >= 4611686018427387904.0 do begin cdQ := cdQ / 2; Inc(cdK); end;
-  cdIp := Trunc(cdQ);
-  cdFrac := cdQ - cdIp;
-  PXXPromoInit(@cdInt); PXXPromoInit(@cdTmp);
-  PXXPromoFromInt(@cdInt, cdIp);
-  for cdI := 1 to cdK do begin PXXPromoMulInt(@cdTmp, @cdInt, 2); PXXPromoCopy(@cdInt, @cdTmp); end;
-  if d < 0 then
-  begin
-    PXXPromoInit(@cdZero); PXXPromoFromInt(@cdZero, 0);
-    PXXPromoSub(@cdTmp, @cdZero, @cdInt); PXXPromoCopy(@cdInt, @cdTmp);
-    PXXPromoClear(@cdZero);
-  end;
+  PXXPromoInit(@cdInt);
+  PXXPromoFromDouble(@cdInt, d);
   cdC := PXXPromoCmp(p, @cdInt);
-  if (cdC = 0) and (cdFrac > 0) then
+  if (cdC = 0) and (Abs(d) < 4611686018427387904.0) and (Trunc(d) <> d) then
   begin
-    { equal integer parts: the fraction decides. |d| = |cdIp| + cdFrac }
+    { equal integer parts: the fraction decides }
     if d < 0 then cdC := 1 else cdC := -1;
   end;
-  PXXPromoClear(@cdInt); PXXPromoClear(@cdTmp);
+  PXXPromoClear(@cdInt);
   PromoCmpDbl := cdC;
 end;
 

@@ -2,7 +2,7 @@
 track: N
 prio: 25
 type: bug
-status: backlog
+status: done
 owner: ""
 created: 2026-12-22
 found-by: pxx nilpy session
@@ -23,3 +23,16 @@ PyVarEq_slow has no arm for a promoted int against a float, for a complex, or
 for a range. When one is added, PyVarHashKey needs the matching arm: equal keys
 must hash equal. That invariant was broken for functions, bound methods and
 bytes until 2026-12-22 (`d[f]` and `d[b"ab"]` were stored and never found).
+
+## Fixed
+
+PyVarEq compares a big int with a float exactly and ranges by content, and
+PyVarHashKey hashes them alike. Found along the way and fixed with it: int(),
+round(), math.floor/ceil/trunc of a float beyond 2^63 saturated and of a NaN
+gave 0. A float held in a variant now gives the exact int; a statically typed
+one, whose result is typed Int64, raises OverflowError; inf and NaN raise as in
+CPython. `{2**3, 1}` is a set. Test:
+test_nilpy_int_of_a_large_float_and_number_keys.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
