@@ -1,0 +1,9 @@
+(1, 3, []) (1, 3, [('z', 1)]) (1, 9, []) (1, 2, [('q', 1)])
+((1, 2, []), (1, 2)) ((1, 2, []), (1, 2)) (1, 9) (1, 7)
+(1, 2) (1, 5) (1, 5) (3, 2) (1, 2, [('z', 3)]) (1, 2, [])
+(4, 1, (1, 2)) (4, 5, (1, 2)) (3, 4, (1, 2))
+D(a=1, b=4, c=[]) D(a=1, b=9, c=[]) D(a=1, b=2, c=[3]) D(a=1, b=4, c=[5])
+(1, 3, (1, 2)) (1, 2, (1, 2))
+() got multiple values for argument 'a' () missing 1 required positional argument: 'a' () got an unexpected keyword argument 'z'
+() got multiple values for argument 'a' () missing 1 required positional argument: 'a' () got an unexpected keyword argument 'zz'
+{'b': 9} [1, 3]

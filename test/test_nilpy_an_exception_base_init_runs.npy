@@ -1,0 +1,41 @@
+class F(ValueError):
+    def __init__(self, msg, code=7):
+        super().__init__(msg)
+        self.code = code
+class G(F):
+    def __init__(self, msg):
+        super().__init__("G:" + msg)
+        self.g = 1
+try:
+    raise G("bad")
+except F as e:
+    print("F", e, e.code)
+class T(Exception):
+    def __init__(self, *args, **kw):
+        super().__init__(*args)
+        self.kw = len(kw)
+class U(T):
+    def __init__(self, a, b):
+        super().__init__(a, b, z=1)
+class V(Exception):
+    def __init__(self, where, what):
+        super().__init__(where, what)
+        self.where = where
+class W(V):
+    pass
+def t(f):
+    try:
+        f()
+    except Exception as e:
+        print(type(e).__name__, str(e), e.args)
+        return e
+def r1(): raise T()
+def r2(): raise T("one")
+def r3(): raise T("one", 2, z=3)
+def r4(): raise U(1, "x")
+def r5(): raise V("here", "that")
+def r6(): raise W("here", "too")
+def r7(): raise T(("a", "b"))
+for f in (r1, r2, r3, r4, r5, r6, r7):
+    t(f)
+

@@ -1,0 +1,39 @@
+class A:
+    def __init__(self, *args, **kw):
+        self.v = (args, sorted(kw.items()))
+    def m(self, a, b=2, *r):
+        return a, b, r
+    def n(self, a, **kw):
+        return a, sorted(kw.items())
+class B(A):
+    def __init__(self, x, *args, **kw):
+        super().__init__(x + 1, *args, **kw)
+        self.x = x
+    def m(self, *args):
+        return super().m(*args)
+    def n(self, *args, **kw):
+        return super().n(*args, extra=1, **kw)
+class C(B):
+    def __init__(self, x):
+        super().__init__(x, 5, k=len([1, 2]))
+    def n(self, a):
+        return super().n(a, q=3)
+class E(Exception):
+    def __init__(self, *args):
+        super().__init__(*args)
+class F(ValueError):
+    def __init__(self, msg, code):
+        super().__init__(msg)
+        self.code = code
+print(B(1).v, B(1, 2, 3).v, B(1, z=3).v, C(4).v)
+print(B(1).m(1), B(1).m(1, 2), B(1).m(1, 2, 3, 4))
+print(B(1).n(1), B(1).n(1, z=2), B(1).n(a=1), C(1).n(5))
+try:
+    raise E("boom")
+except E as e:
+    print("E", e)
+try:
+    raise F("bad", 3)
+except F as e:
+    print("F", e, e.code)
+

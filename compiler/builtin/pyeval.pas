@@ -427,6 +427,9 @@ function pydyn_methkw4(const recv: Variant; const name, kwspec: AnsiString;
   one, exactly as before. }
 function pydyn_methl(const recv: Variant; const name, kwspec: AnsiString;
                      args: TPyList): Variant;
+{ ...and the form for `o.m(a, *xs, k=v, **d)`: the keywords in a dict. }
+function pydyn_methd(const recv: Variant; const name: AnsiString;
+                     args: TPyList; kw: TPyDict): Variant;
 
 implementation
 
@@ -1357,6 +1360,10 @@ begin
     end;
   for p := 0 to maxIdx do
     if not seen[p] then
+      if sig <> nil then
+        raise TypeError.Create(mname + '() missing a required argument (number ' +
+                               pystr_of(Int64(p + 1)) + ')')
+      else
       EvalError('cannot bind keyword args to ' + mname +
                 ': parameter ' + pystr_of(Int64(p)) +
                 ' has no value and this call shape cannot omit a middle one');
@@ -7739,6 +7746,26 @@ function pydyn_methl(const recv: Variant; const name, kwspec: AnsiString;
                      args: TPyList): Variant;
 begin
   Result := PyDynMethL(recv, name, kwspec, args);
+end;
+
+function pydyn_methd(const recv: Variant; const name: AnsiString;
+                     args: TPyList; kw: TPyDict): Variant;
+var spec: AnsiString; keys: TPyList; i: Integer;
+begin
+  spec := '';
+  if kw.count > 0 then
+  begin
+    spec := '>';
+    keys := kw.keylist;
+    for i := 0 to keys.count - 1 do
+    begin
+      if i > 0 then spec := spec + '|';
+      spec := spec + pystr_of(keys.at(i));
+      args.append(kw.fetch(keys.at(i)));
+    end;
+    keys.Free;
+  end;
+  Result := PyDynMethL(recv, name, spec, args);
 end;
 
 function pydyn_meth0(const recv: Variant; const name: AnsiString): Variant;

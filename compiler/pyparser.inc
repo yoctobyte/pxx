@@ -10160,6 +10160,14 @@ begin
   end;
 end;
 
+var
+  { set by PyPackStarArgs when the call has a `**mapping`: the dict its keys were
+    collected into, and the `*xs` list that starts at parameter PyKwTakeBase;
+    0 = none (a hidden temp is never symbol 0) }
+  PyKwTakeDict, PyKwTakeList, PyKwTakeBase: Integer;
+  { set by a caller of PyTakeKwTailWithMapping that has no other arm for `*xs` }
+  PyStarTailAlways: Boolean;
+
 function PyClassCreate: Integer; forward;
 function PyOwnScopeClassAlias(const name: AnsiString): Integer; forward;
 function PyClassOfUnit(const name: AnsiString; u: Integer): Integer; forward;
@@ -11439,14 +11447,17 @@ begin
       Error('Nil Python: *unpacking into ' + name
             + '() needs a constructor to unpack into');
     ctorPi := UMthProc_[ctorMi];
-    { A ctor taking `**kwargs` alone: the starred slots and the collector would
-      both need the operand's run-time length. Refused by name. (One that
-      collects `*args` was taken above.) }
-    if ProcPyKwIdx[ctorPi] >= 0 then
-      Error('Nil Python: ' + name + '(*xs) where the constructor itself takes '
-            + '**kwargs is not supported yet — pass the elements '
-            + 'positionally');
     starHead := ASTRight[szArgNode];
+    { with a `**mapping` after it, or into a ctor that collects `**kwargs` }
+    if PyTakeKwTailWithMapping(ctorPi, 1, starHead, lastArg) then
+    begin
+      if starHead >= 0 then ASTRight[szArgNode] := starHead;
+      Expect(tkRParen, ')');
+      Result := node;
+      LastExprTk := tyClass;
+      CurASTNode := node;
+      Exit;
+    end;
     { `C(*xs, k=v)`: the star stops below the first keyword's slot, and the
       keywords fill the rest by name through the same mapping `C(**d)` uses, so
       a @dataclass's field defaults and a hand-written ctor's are one path. }
@@ -11479,9 +11490,9 @@ begin
       have run for anything yet: a mapping ahead switches at the FIRST keyword,
       so kwSlot holds positionals only, in order. That Space Program's
       tsp/parts.py:73, reading engine records out of JSON. }
-    if ((CurTok.Kind = tkStar) or
-        ((CurTok.Kind = tkIdent) and (TokPos < TokCount) and
-         (Tokens[TokPos].Kind = tkAssign))) and PyDStarAheadInArgs then
+    if (CurTok.Kind = tkStar) or
+       ((CurTok.Kind = tkIdent) and (TokPos < TokCount) and
+        (Tokens[TokPos].Kind = tkAssign) and PyDStarAheadInArgs) then
     begin
       ctorMi := FindUMeth(ci, 'create');
       if ctorMi < 0 then
@@ -11496,9 +11507,9 @@ begin
         lastArg := kwSlot[kwI];
       end;
       starHead := ASTRight[szArgNode];
-      kwMapSym := PyNewContainerTemp('TPyDict', 'ctorkw');
-      PyParseKwTailIntoMapping(kwMapSym, name);
-      PyStarFillFromMapping(ctorPi, 1 + kwPos, kwMapSym, starHead, lastArg);
+      PyStarTailAlways := True;
+      if not PyTakeKwTailWithMapping(ctorPi, 1 + kwPos, starHead, lastArg) then
+        Error('Nil Python: internal -- the starred arguments of ' + name + '()');
       if starHead >= 0 then ASTRight[szArgNode] := starHead;
       Expect(tkRParen, ')');
       Result := node;
@@ -22754,56 +22765,6 @@ begin
   ASTTk[PyStarOperandAsList] := Ord(tyClass);
 end;
 
-{ `pystar_has(pos, kw, k, '<the k-th python parameter>')` — was this slot
-  SUPPLIED, positionally or by name. Built here because PyStarExpandKwArgs asks
-  it twice per optional slot (once to take the value, once to count the key)
-  and two hand-built copies of a four-argument call is how they drift. }
-function PyStarKwHas(procIdx, firstSlot, k, listSym, dictSym: Integer): Integer;
-var hasArg, a2, a3, nameNode, argNode: Integer;
-begin
-  hasArg := AllocNode(AN_ARG);
-  ASTLeft[hasArg] := PyMakeIdent(listSym);
-  a2 := AllocNode(AN_ARG);
-  ASTLeft[a2] := PyMakeIdent(dictSym);
-  ASTRight[hasArg] := a2;
-  a3 := AllocNode(AN_ARG);
-  ASTLeft[a3] := AllocNode(AN_INT_LIT);
-  ASTIVal[ASTLeft[a3]] := k;
-  ASTTk[ASTLeft[a3]] := Ord(tyInteger);
-  ASTRight[a2] := a3;
-  nameNode := AllocNode(AN_STR_LIT);
-  ASTSOffset[nameNode] := StoredName(Procs[procIdx].Params[firstSlot + k].Name);
-  ASTSLen[nameNode] := Length(Procs[procIdx].Params[firstSlot + k].Name);
-  ASTTk[nameNode] := Ord(tyString);
-  argNode := AllocNode(AN_ARG);
-  ASTLeft[argNode] := nameNode;
-  ASTRight[argNode] := -1;
-  ASTRight[a3] := argNode;
-  Result := AllocNode(AN_CALL);
-  ASTIVal[Result] := FindProc('pystar_has');
-  if ASTIVal[Result] < 0 then Error('Nil Python: pylib (pystar_has) not loaded');
-  ASTTk[Result] := Ord(tyBoolean);
-  ASTLeft[Result] := hasArg;
-end;
-
-{ `n := n + 1` as a statement node — the keyword-landed counter in
-  PyStarExpandKwArgs, written once because it is emitted from two arms. }
-function PyStarKwCount(sym: Integer): Integer;
-var oneNode, addNode: Integer;
-begin
-  oneNode := AllocNode(AN_INT_LIT);
-  ASTIVal[oneNode] := 1;
-  ASTTk[oneNode] := Ord(tyInteger);
-  addNode := AllocNode(AN_BINOP);
-  ASTIVal[addNode] := Ord(tkPlus);
-  ASTLeft[addNode] := PyMakeIdent(sym);
-  ASTRight[addNode] := oneNode;
-  ASTTk[addNode] := Ord(tyInteger);
-  Result := AllocNode(AN_ASSIGN);
-  ASTLeft[Result] := PyMakeIdent(sym);
-  ASTRight[Result] := addNode;
-end;
-
 { The `**kwargs` collector's argument when a mapping is spread into a callee
   that also has NAMED parameters: a fresh copy of the mapping with the names of
   parameter slots [fromSlot, toSlot) popped, i.e. the keys no named slot took.
@@ -22906,17 +22867,16 @@ end;
   constructor and method paths refused a keyword before `**`, because the
   mapping filled a contiguous run of slots that the keyword's own slot sat in.
   A positional argument here is Python's own syntax error, refused as such. }
-{ `**` at an argument of a callee that collects BOTH `*args` and `**kwargs`:
+{ `**` at an argument of a callee that collects `*args`:
   eat the two stars, leaving the mapping expression for the caller to parse
   and mark PY_ARG_KWSPREAD. A callee without a `*args` collector takes a
   mapping by its own routes (the forwarding desugaring, PyStarExpandCallArgs),
-  which bind its declared slots by name; one with `*args` cannot have its
-  positionals reached by a mapping, so every key goes to the collector. }
+  which bind its declared slots by name; here PyPackStarArgs does. }
 function PyEatKwSpreadStars(mpi: Integer): Boolean;
 begin
   Result := (CurTok.Kind = tkStar) and (TokPos < TokCount) and
             (Tokens[TokPos].Kind = tkStar) and (mpi >= 0) and
-            (ProcPyStarIdx[mpi] >= 0) and (ProcPyKwIdx[mpi] >= 0);
+            (ProcPyStarIdx[mpi] >= 0);
   if not Result then Exit;
   Next;                                  { the first '*' }
   Next;                                  { the second }
@@ -23050,6 +23010,164 @@ begin
   Result := PyForceVariant(node);
 end;
 
+function PyKwTakeArg(var last: Integer; value: Integer; tk: TTypeKind): Integer;
+begin
+  Result := AllocNode(AN_ARG);
+  ASTLeft[Result] := value;
+  ASTRight[Result] := -1;
+  if tk <> tyUnknown then ASTTk[value] := Ord(tk);
+  if last >= 0 then ASTRight[last] := Result;
+  last := Result;
+end;
+
+function PyKwTakeStr(const v: AnsiString): Integer;
+begin
+  Result := AllocNode(AN_STR_LIT);
+  ASTSOffset[Result] := StoredName(v);
+  ASTSLen[Result] := Length(v);
+end;
+
+function PyKwTakeCall(const fn: AnsiString; head: Integer; tk: TTypeKind): Integer;
+begin
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := FindProc(fn);
+  if ASTIVal[Result] < 0 then Error('Nil Python: pylib (' + fn + ') not loaded');
+  ASTTk[Result] := Ord(tk);
+  ASTLeft[Result] := head;
+end;
+
+function PyKwTakeSlot(mpi, dcCi, slot: Integer): Integer;
+{ Parameter `slot`, which no written argument fills, of a call with a
+  `**mapping`: from the `*xs` list, else its key taken OUT of the collected
+  dict, else its default, else CPython's TypeError. In a temp, so that every
+  key is out before the collector is used. }
+var head, last, sym, asgn, v: Integer; hasD: Boolean;
+begin
+  last := -1;
+  if PyKwTakeList > 0 then v := PyMakeIdent(PyKwTakeList)
+  else begin v := AllocNode(AN_INT_LIT); ASTTk[v] := Ord(tyPointer); end;
+  head := PyKwTakeArg(last, v, tyUnknown);
+  v := AllocNode(AN_INT_LIT);
+  if PyKwTakeList > 0 then ASTIVal[v] := slot - PyKwTakeBase;
+  PyKwTakeArg(last, v, tyInteger);
+  PyKwTakeArg(last, PyMakeIdent(PyKwTakeDict), tyUnknown);
+  PyKwTakeArg(last, PyKwTakeStr(Procs[mpi].Params[slot].Name), tyString);
+  PyKwTakeArg(last, PyKwTakeStr(Procs[mpi].Name), tyString);
+  hasD := PyParamSlotHasDefault(mpi, dcCi, slot);
+  v := AllocNode(AN_BOOL_LIT);
+  ASTIVal[v] := Ord(hasD);
+  PyKwTakeArg(last, v, tyBoolean);
+  if hasD then v := PyStarSlotDefault(PyParamSlotDefaultNode(mpi, dcCi, slot)) else v := PyMakeNone;
+  PyKwTakeArg(last, v, tyUnknown);
+  sym := AllocVar(PyHiddenName('kwslot'), tyVariant);
+  asgn := AllocNode(AN_ASSIGN);
+  ASTLeft[asgn] := PyMakeIdent(sym);
+  ASTRight[asgn] := PyKwTakeCall('pykw_take', head, tyVariant);
+  PyHoistStmt(asgn);
+  Result := PyMakeIdent(sym);
+end;
+
+procedure PyKwRefuseDup(mpi, slot: Integer);
+{ A parameter a written argument fills may not be in the mapping as well. }
+var head, last: Integer;
+begin
+  last := -1;
+  head := PyKwTakeArg(last, PyMakeIdent(PyKwTakeDict), tyUnknown);
+  PyKwTakeArg(last, PyKwTakeStr(Procs[mpi].Params[slot].Name), tyString);
+  PyKwTakeArg(last, PyKwTakeStr(Procs[mpi].Name), tyString);
+  PyHoistStmt(PyKwTakeCall('pykw_refuse_dup', head, tyInteger));
+end;
+
+procedure PyKwRefuseBoth(mpi, slot, listSym, dictSym: Integer);
+{ Parameter `slot` may not be both an element of the `*xs` list and a key. }
+var head, last, lit: Integer;
+begin
+  last := -1;
+  head := PyKwTakeArg(last, PyMakeIdent(listSym), tyUnknown);
+  lit := AllocNode(AN_INT_LIT);
+  ASTIVal[lit] := slot;
+  PyKwTakeArg(last, lit, tyInteger);
+  PyKwTakeArg(last, PyMakeIdent(dictSym), tyUnknown);
+  PyKwTakeArg(last, PyKwTakeStr(Procs[mpi].Params[slot].Name), tyString);
+  PyKwTakeArg(last, PyKwTakeStr(Procs[mpi].Name), tyString);
+  PyHoistStmt(PyKwTakeCall('pykw_refuse_both', head, tyInteger));
+end;
+
+procedure PyKwNoneLeft(mpi: Integer);
+{ No collector: a key no parameter took is an unexpected keyword argument. }
+var head, last: Integer;
+begin
+  last := -1;
+  head := PyKwTakeArg(last, PyMakeIdent(PyKwTakeDict), tyUnknown);
+  PyKwTakeArg(last, PyKwTakeStr(Procs[mpi].Name), tyString);
+  PyHoistStmt(PyKwTakeCall('pykw_none_left', head, tyInteger));
+end;
+
+{ The positional arguments from here on, `*xs` among them, into a fresh list:
+  up to the first keyword, the `**` or the closing parenthesis. }
+function PyParseStarredList: Integer;
+begin
+  Result := PyNewContainerTemp('TPyList', 'mstar');
+  while CurTok.Kind <> tkRParen do
+  begin
+    if CurTok.Kind = tkStar then
+    begin
+      if (TokPos < TokCount) and (Tokens[TokPos].Kind = tkStar) then Break;
+      Next;
+      PyParseBoolExpr;
+      PyContainerCall1(Result, 'TPyList', 'extend',
+                       PyStarOperandAsList(CurASTNode, FindUClass('TPyList')), -1);
+    end
+    else if (CurTok.Kind = tkIdent) and (TokPos < TokCount) and
+            (Tokens[TokPos].Kind = tkAssign) then
+      Break
+    else
+    begin
+      ParseArgExpr;
+      PyContainerCall1(Result, 'TPyList', 'append', CurASTNode, -1);
+    end;
+    if CurTok.Kind = tkComma then Next else Break;
+  end;
+end;
+
+{ Has a Python class above `ci` an `__init__` of its own? }
+function PyBaseHasOwnInit(ci: Integer): Boolean;
+var p, mine, up: Integer;
+begin
+  Result := False;
+  p := UClsParent[ci];
+  while (p >= 0) and (PyClsBodyS[p] >= 0) do
+  begin
+    mine := FindUMeth(p, 'create');
+    up := -1;
+    if UClsParent[p] >= 0 then up := FindUMeth(UClsParent[p], 'create');
+    if (mine >= 0) and (mine <> up) then begin Result := True; Exit; end;
+    p := UClsParent[p];
+  end;
+end;
+
+{ `super().__init__(...)` of an exception, CurTok its first argument: anything
+  but ONE plain argument, whose text is the message, goes through e.args. }
+function PyExcInitNeedsTuple: Boolean;
+var i, depth: Integer;
+begin
+  Result := CurTok.Kind = tkStar;
+  depth := 0;
+  i := TokPos - 1;
+  while (not Result) and (i < TokCount) do
+  begin
+    case Tokens[i].Kind of
+      tkLParen, tkLBrack, tkBegin: Inc(depth);
+      tkRBrack, tkEnd: Dec(depth);
+      tkRParen: begin if depth = 0 then Exit; Dec(depth); end;
+      tkComma: if (depth = 0) and (i + 1 < TokCount) and
+                  (Tokens[i + 1].Kind <> tkRParen) then Result := True;
+      tkEOF: Exit;
+    end;
+    Inc(i);
+  end;
+end;
+
 { `o.m(1, b=2, **d)` / `o.m(**d, a=1)`: from the first keyword (or the `**`) on,
   when a mapping is in the list, the whole tail binds BY NAME through one folded
   mapping and the positional prefix keeps its slots. True = the tail was taken
@@ -23058,253 +23176,82 @@ end;
   shape (PyPackStarArgs has its own `**` arm). }
 function PyTakeKwTailWithMapping(mpi, firstSlot: Integer;
                                  var headArg, lastArg: Integer): Boolean;
-var mapSym: Integer;
+var mapSym, lstSym: Integer; star, dstar, kw: Boolean;
 begin
   Result := False;
   if ProcPyStarIdx[mpi] >= 0 then Exit;
-  if not (((CurTok.Kind = tkStar) and (TokPos < TokCount) and
-           (Tokens[TokPos].Kind = tkStar)) or
-          ((CurTok.Kind = tkIdent) and (TokPos < TokCount) and
-           (Tokens[TokPos].Kind = tkAssign))) then Exit;
-  if not PyDStarAheadInArgs then Exit;
+  dstar := (CurTok.Kind = tkStar) and (TokPos < TokCount) and (Tokens[TokPos].Kind = tkStar);
+  star := (CurTok.Kind = tkStar) and not dstar;
+  kw := (CurTok.Kind = tkIdent) and (TokPos < TokCount) and (Tokens[TokPos].Kind = tkAssign);
+  if not (dstar or star or kw) then Exit;
+  { `*xs` into a callee with a `**kwargs` collector: also when no mapping follows }
+  if not (star and (PyStarTailAlways or (ProcPyKwIdx[mpi] >= 0))) and
+     not PyDStarAheadInArgs then begin PyStarTailAlways := False; Exit; end;
+  PyStarTailAlways := False;   { the operands may hold calls of their own }
+  lstSym := 0;
+  if star then lstSym := PyParseStarredList;
   mapSym := PyNewContainerTemp('TPyDict', 'mkw');
   PyParseKwTailIntoMapping(mapSym, Procs[mpi].Name);
+  PyKwTakeList := lstSym;
   PyStarFillFromMapping(mpi, firstSlot, mapSym, headArg, lastArg);
   Result := True;
 end;
 
+{ Every parameter from firstSlot on, bound from the `*xs` list PyKwTakeList (when
+  the call has one; element 0 is firstSlot) and the mapping's keys, which are
+  taken OUT of dictSym -- a fresh dict of this call's own. What no parameter took
+  is the `**kwargs` collector's argument, or an unexpected keyword. }
 procedure PyStarFillFromMapping(procIdx, firstSlot, dictSym: Integer;
                                 var headArg, lastArg: Integer);
-var dcCi, listSym, asgn, total, required, wanted, lo, k: Integer;
-    slotSym, elemNode, idxArg, callNode, argNode, a2, a3, chkArg: Integer;
-    nameNode, hasArg, hasCall, ifNode, pairNode, dfltAsgn: Integer;
-    nfoundSym, kwIdx, declTotal, restSym, hi: Integer;
-begin
-  if FindUClass('TPyList') < 0 then Error('Nil Python: pylib (TPyList) not loaded');
-  dcCi := PyDcCiOfCtor(procIdx);
-  { A callee that DECLARES *args wants a list passed through as its packed
-    parameter, and a mapping never supplies one — refused by name, exactly as
-    the constructor site refuses the single-star spelling.
+var dcCi, declTotal, kwIdx, k, last, chk, lit: Integer;
 
-    A `**kwargs` COLLECTOR is the other half and it IS handled: the declared
-    slots are filled by name exactly as without one, and the collector gets the
-    keys NONE of them took (below, after the slot loop). That is CPython's
-    binding, and it is what `ArgumentParser(**kwargs)` inside argparse's own
-    add_parser needs — a callee with named options AND a collector, called with
-    a forwarded mapping. The collector must be the callee's LAST parameter,
-    which Python's grammar guarantees for a `def`. }
+  procedure AddArg(value: Integer);
+  var argNode: Integer;
+  begin
+    argNode := AllocNode(AN_ARG);
+    ASTLeft[argNode] := value;
+    ASTIVal[argNode] := 0;
+    ASTRight[argNode] := -1;
+    if lastArg >= 0 then ASTRight[lastArg] := argNode;
+    if headArg < 0 then headArg := argNode;
+    lastArg := argNode;
+  end;
+
+begin
+  dcCi := PyDcCiOfCtor(procIdx);
   kwIdx := ProcPyKwIdx[procIdx];
   if (ProcPyStarIdx[procIdx] >= 0) or
      ((kwIdx >= 0) and ((kwIdx < firstSlot) or (kwIdx <> Procs[procIdx].ParamCount - 1))) then
     Error('Nil Python: **unpacking into ' + Procs[procIdx].Name
           + '() where the callee itself takes *args is not '
           + 'supported yet — pass the keywords one by one');
-  listSym := PyNewContainerTemp('TPyList', 'starkwpos');
-
-  total := Procs[procIdx].ParamCount;
-  { the slots a key can land on: every parameter but the collector, which has
-    no default and would otherwise make every slot before it count as required }
-  declTotal := total;
+  declTotal := Procs[procIdx].ParamCount;
   if kwIdx >= 0 then declTotal := kwIdx;
-  required := declTotal;
-  while (required > 0) and PyParamSlotHasDefault(procIdx, dcCi, required - 1) do
-    Dec(required);
-  wanted := declTotal - firstSlot;
-  if (wanted <= 0) and (kwIdx < 0) then
+  if (declTotal <= firstSlot) and (kwIdx < 0) and (PyKwTakeList = 0) then
     Error('Nil Python: **unpacking has no parameter left to fill in .'
           + Procs[procIdx].Name + '()');
-  if wanted > 16 then
-    Error('Nil Python: cannot **unpack into a callee with more than 16 '
-          + 'parameters');
-  lo := required - firstSlot;
-  if lo < 0 then lo := 0;
-  { with a collector any number of keys is legal; the lower bound still holds,
-    and it is what keeps pystar_arg_kw's missing-REQUIRED-name arm armed }
-  hi := wanted;
-  if kwIdx >= 0 then hi := MaxInt;
-
-  { one guard: the mapping must hold between lo and wanted of the slots }
-  chkArg := AllocNode(AN_ARG);
-  ASTLeft[chkArg] := PyMakeIdent(listSym);
-  a2 := AllocNode(AN_ARG);
-  ASTLeft[a2] := PyMakeIdent(dictSym);
-  ASTRight[chkArg] := a2;
-  a3 := AllocNode(AN_ARG);
-  ASTLeft[a3] := AllocNode(AN_INT_LIT);
-  ASTIVal[ASTLeft[a3]] := lo;
-  ASTTk[ASTLeft[a3]] := Ord(tyInteger);
-  ASTRight[a2] := a3;
-  idxArg := AllocNode(AN_ARG);
-  ASTLeft[idxArg] := AllocNode(AN_INT_LIT);
-  ASTIVal[ASTLeft[idxArg]] := hi;
-  ASTTk[ASTLeft[idxArg]] := Ord(tyInteger);
-  ASTRight[a3] := idxArg;
-  PyStarGuardName(chkArg, Procs[procIdx].Name);
-  callNode := AllocNode(AN_CALL);
-  ASTIVal[callNode] := FindProc('pystar_check_arity_kw');
-  if ASTIVal[callNode] < 0 then
-    Error('Nil Python: pylib (pystar_check_arity_kw) not loaded');
-  ASTTk[callNode] := Ord(tyInteger);
-  ASTLeft[callNode] := chkArg;
-  PyHoistStmt(callNode);
-
-  { HOW MANY OF THE MAPPING'S KEYS ACTUALLY LANDED ON A PARAMETER. The arity
-    guard above counts and the count is not enough: `o.m(**{'nosuch': 1})` on
-    `def m(self, a=0, b=0, c=0)` supplies ONE argument, which is within 0..3,
-    every slot then falls back to its default, and the call returns (0, 0, 0)
-    where CPython raises `unexpected keyword argument`. Measured 2026-09-11 —
-    a silent wrong value, and the expensive kind: it is only reachable when
-    every unfilled parameter has a default, which is the shape that cannot fail
-    any value assertion written about the working case.
-    Counted here rather than checked in the runtime, because a per-key
-    membership test would be a new pylib entry point and pylib is
-    compiler/builtin/**, which needs a pin to take effect. }
-  nfoundSym := AllocVar(PyHiddenName('starkwn'), tyInteger);
-  asgn := AllocNode(AN_ASSIGN);
-  ASTLeft[asgn] := PyMakeIdent(nfoundSym);
-  ASTRight[asgn] := AllocNode(AN_INT_LIT);
-  ASTIVal[ASTRight[asgn]] := 0;
-  ASTTk[ASTRight[asgn]] := Ord(tyInteger);
-  PyHoistStmt(asgn);
-
-  for k := 0 to wanted - 1 do
+  PyKwTakeDict := dictSym;
+  PyKwTakeBase := firstSlot;
+  if PyKwTakeList > 0 then
   begin
-    slotSym := AllocVar(PyHiddenName('starkwa'), tyVariant);
-    { An OPTIONAL slot starts at its declared default; the keyword read below
-      overwrites it only when the mapping actually carries that name. Same
-      shape and same reason as the single-star expander: DefaultArgValueNode
-      reads a non-constant default from the def-time global rather than
-      rebuilding it. }
-    if k >= lo then
-    begin
-      dfltAsgn := AllocNode(AN_ASSIGN);
-      ASTLeft[dfltAsgn] := PyMakeIdent(slotSym);
-      ASTRight[dfltAsgn] := PyStarSlotDefault(PyParamSlotDefaultNode(procIdx, dcCi,
-                                                                     firstSlot + k));
-      PyHoistStmt(dfltAsgn);
-    end;
-    elemNode := AllocNode(AN_ARG);
-    ASTLeft[elemNode] := PyMakeIdent(listSym);
-    a2 := AllocNode(AN_ARG);
-    ASTLeft[a2] := PyMakeIdent(dictSym);
-    ASTRight[elemNode] := a2;
-    idxArg := AllocNode(AN_ARG);
-    ASTLeft[idxArg] := AllocNode(AN_INT_LIT);
-    ASTIVal[ASTLeft[idxArg]] := k;
-    ASTTk[ASTLeft[idxArg]] := Ord(tyInteger);
-    ASTRight[a2] := idxArg;
-    { the parameter's NAME travels as a literal: the frontend knows it and the
-      runtime does not }
-    nameNode := AllocNode(AN_STR_LIT);
-    ASTSOffset[nameNode] := StoredName(Procs[procIdx].Params[firstSlot + k].Name);
-    ASTSLen[nameNode] := Length(Procs[procIdx].Params[firstSlot + k].Name);
-    ASTTk[nameNode] := Ord(tyString);
-    argNode := AllocNode(AN_ARG);
-    ASTLeft[argNode] := nameNode;
-    ASTRight[argNode] := -1;
-    ASTRight[idxArg] := argNode;
-    callNode := AllocNode(AN_CALL);
-    ASTIVal[callNode] := FindProc('pystar_arg_kw');
-    if ASTIVal[callNode] < 0 then Error('Nil Python: pylib (pystar_arg_kw) not loaded');
-    ASTTk[callNode] := Ord(tyVariant);
-    ASTLeft[callNode] := elemNode;
-    asgn := AllocNode(AN_ASSIGN);
-    ASTLeft[asgn] := PyMakeIdent(slotSym);
-    ASTRight[asgn] := callNode;
-    if k >= lo then
-    begin
-      { `if pystar_has(pos, kw, k, 'name') then slot := pystar_arg_kw(...)` —
-        the read is INSIDE the guard, not merely its result, because
-        pystar_arg_kw is what raises for an unexpected keyword and an optional
-        slot that was simply not supplied is not one. }
-      hasCall := PyStarKwHas(procIdx, firstSlot, k, listSym, dictSym);
-      ifNode := AllocNode(AN_IF);
-      ASTLeft[ifNode] := hasCall;
-      pairNode := AllocNode(AN_PAIR);
-      ASTLeft[pairNode] := asgn;
-      ASTRight[pairNode] := -1;
-      ASTRight[ifNode] := pairNode;
-      PyHoistStmt(ifNode);
-      { A SECOND `if`, not a second statement in the first one's body. Chaining
-        the counter onto the body through AN_PAIR's right link was tried and the
-        increment never ran — the pair chain there is not a statement list of
-        this shape — and the failure is the quiet kind: the count stayed 0, so
-        the check below fired on a CORRECT call and passed a wrong one, both
-        without any tell. Two ifs cost a second pystar_has per optional slot and
-        are provably the shape the arm above already uses. }
-      ifNode := AllocNode(AN_IF);
-      ASTLeft[ifNode] := PyStarKwHas(procIdx, firstSlot, k, listSym, dictSym);
-      pairNode := AllocNode(AN_PAIR);
-      ASTLeft[pairNode] := PyStarKwCount(nfoundSym);
-      ASTRight[pairNode] := -1;
-      ASTRight[ifNode] := pairNode;
-      PyHoistStmt(ifNode);
-    end
-    else
-    begin
-      { A REQUIRED slot: pystar_arg_kw raises when the name is absent and the
-        index is inside the supplied count, and the guard above has already
-        made the index inside it — so reaching the next statement means this
-        key was there. }
-      PyHoistStmt(asgn);
-      PyHoistStmt(PyStarKwCount(nfoundSym));
-    end;
-
-    argNode := AllocNode(AN_ARG);
-    ASTLeft[argNode] := PyMakeIdent(slotSym);
-    ASTIVal[argNode] := 0;
-    ASTRight[argNode] := -1;
-    if lastArg < 0 then headArg := argNode else ASTRight[lastArg] := argNode;
-    if headArg < 0 then headArg := argNode;
-    lastArg := argNode;
+    last := -1;
+    chk := PyKwTakeArg(last, PyMakeIdent(PyKwTakeList), tyUnknown);
+    lit := AllocNode(AN_INT_LIT);
+    ASTIVal[lit] := 0;
+    PyKwTakeArg(last, lit, tyInteger);
+    lit := AllocNode(AN_INT_LIT);
+    ASTIVal[lit] := declTotal - firstSlot;
+    PyKwTakeArg(last, lit, tyInteger);
+    PyStarGuardName(chk, Procs[procIdx].Name);
+    PyHoistStmt(PyKwTakeCall('pystar_check_arity', chk, tyInteger));
   end;
-
-  { …and every key must have landed. The positional list is empty here, so
-    pystar_check_arity_kw's own count IS the mapping's key count, and asking
-    for exactly `nfound` is the unexpected-keyword test. It reports
-    `got N arguments, expected M to M` — a TypeError, which is the class
-    CPython raises, worded about the count rather than about the offending
-    name. Naming the key needs a pylib entry point and therefore a pin.
-
-    WITH A COLLECTOR there is no such thing as an unexpected keyword: the keys
-    no slot took are the collector's. So the collector's argument is a COPY of
-    the mapping with every declared name popped — a copy, because the caller's
-    mapping must come back unchanged, and CPython's collector is a fresh dict
-    too — and the landed-count check does not apply. `pop(name, None)`, the
-    two-argument overload, because an optional parameter's key is legitimately
-    absent. }
-  if kwIdx >= 0 then
-  begin
-    restSym := PyStarKwRemainder(procIdx, firstSlot, declTotal, dictSym);
-    argNode := AllocNode(AN_ARG);
-    ASTLeft[argNode] := PyMakeIdent(restSym);
-    ASTIVal[argNode] := 0;
-    ASTRight[argNode] := -1;
-    if lastArg < 0 then headArg := argNode else ASTRight[lastArg] := argNode;
-    if headArg < 0 then headArg := argNode;
-    lastArg := argNode;
-    Exit;
-  end;
-  chkArg := AllocNode(AN_ARG);
-  ASTLeft[chkArg] := PyMakeIdent(listSym);
-  a2 := AllocNode(AN_ARG);
-  ASTLeft[a2] := PyMakeIdent(dictSym);
-  ASTRight[chkArg] := a2;
-  a3 := AllocNode(AN_ARG);
-  ASTLeft[a3] := PyMakeIdent(nfoundSym);
-  ASTRight[a2] := a3;
-  idxArg := AllocNode(AN_ARG);
-  ASTLeft[idxArg] := PyMakeIdent(nfoundSym);
-  ASTRight[idxArg] := -1;
-  ASTRight[a3] := idxArg;
-  PyStarGuardName(chkArg, Procs[procIdx].Name);
-  callNode := AllocNode(AN_CALL);
-  ASTIVal[callNode] := FindProc('pystar_check_arity_kw');
-  if ASTIVal[callNode] < 0 then
-    Error('Nil Python: pylib (pystar_check_arity_kw) not loaded');
-  ASTTk[callNode] := Ord(tyInteger);
-  ASTLeft[callNode] := chkArg;
-  PyHoistStmt(callNode);
+  { a slot the caller has filled already may not be named again }
+  for k := 0 to firstSlot - 1 do PyKwRefuseDup(procIdx, k);
+  for k := firstSlot to declTotal - 1 do AddArg(PyKwTakeSlot(procIdx, dcCi, k));
+  if kwIdx >= 0 then AddArg(PyMakeIdent(dictSym))
+  else PyKwNoneLeft(procIdx);
+  PyKwTakeDict := 0;
+  PyKwTakeList := 0;
 end;
 
 { The lowest parameter slot claimed by the KEYWORD arguments that follow the
@@ -24563,6 +24510,22 @@ var procIdx, argsHead, lastArg, argNode, litNode, kwLitNode, n, i: Integer;
     listSym, listCi, kwFirst: Integer;
 begin
   Expect(tkLParen, '(');
+  { a `**mapping` anywhere: the positional ones in a list, the rest in a dict }
+  if PyDStarAheadInArgs then
+  begin
+    lastArg := -1;
+    argsHead := PyKwTakeArg(lastArg, baseNode, tyUnknown);
+    PyKwTakeArg(lastArg, PyKwTakeStr(mname), tyString);
+    listSym := PyParseStarredList;
+    listCi := PyNewContainerTemp('TPyDict', 'dynkw');
+    PyParseKwTailIntoMapping(listCi, mname);
+    Expect(tkRParen, ')');
+    PyKwTakeArg(lastArg, PyMakeIdent(listSym), tyUnknown);
+    PyKwTakeArg(lastArg, PyMakeIdent(listCi), tyUnknown);
+    Result := PyKwTakeCall('pydyn_methd', argsHead, tyVariant);
+    LastExprTk := tyVariant;
+    Exit;
+  end;
   n := 0;
   anyKw := False;
   anyStar := False;
@@ -27795,6 +27758,8 @@ begin
     `g(**{"a":1,"b":2})` supplies ZERO positional arguments to `def g(**kw)`.
     Count the list only in that case — the list-only guard still rejects
     `g(1)`, which CPython refuses too. }
+  if dictSym >= 0 then
+    for k := 0 to total - 1 do PyKwRefuseBoth(procIdx, k, listSym, dictSym);
   if (dictSym >= 0) and (kwIdx < 0) then
     ASTIVal[callNode] := FindProc('pystar_check_arity_kw')
   else
@@ -28074,7 +28039,7 @@ end;
   On entry the cursor sits just past `(` and the AN_ARG chain already holds
   Self at slot 0, which is what makes the parameter indices line up. }
 procedure PyParseStarMethodArgs(mpi, mcallNode: Integer; var mlastArg, mai: Integer);
-var argNode, kwIdx, head, cnt, mapSym: Integer;
+var argNode, kwIdx, head, cnt: Integer;
     sawKw: Boolean;
 begin
   head := ASTLeft[mcallNode];
@@ -28095,18 +28060,8 @@ begin
       and the positional prefix keeps its slots. It switches at the first
       keyword, so no keyword has been bound the ordinary way yet: `o.k(1, b=5,
       **{"z": 7})` and `o.k(a=1, **d)` were refused by name. }
-    if (ProcPyStarIdx[mpi] < 0) and
-       (((CurTok.Kind = tkStar) and (TokPos < TokCount) and
-         (Tokens[TokPos].Kind = tkStar)) or
-        ((CurTok.Kind = tkIdent) and (TokPos < TokCount) and
-         (Tokens[TokPos].Kind = tkAssign))) and PyDStarAheadInArgs then
+    if (not sawKw) and PyTakeKwTailWithMapping(mpi, cnt, head, mlastArg) then
     begin
-      if sawKw then
-        Error('Nil Python: internal -- a keyword was bound before the '
-              + '**unpacking into .' + Procs[mpi].Name + '() was seen');
-      mapSym := PyNewContainerTemp('TPyDict', 'mkw');
-      PyParseKwTailIntoMapping(mapSym, Procs[mpi].Name);
-      PyStarFillFromMapping(mpi, cnt, mapSym, head, mlastArg);
       ASTLeft[mcallNode] := head;
       mai := Procs[mpi].ParamCount;
       Exit;
@@ -28188,9 +28143,10 @@ begin
       Inc(nextSlot);
       Continue;
     end;
-    if not ProcParamHasDefault[mpi * MAX_PROC_PARAMS + nextSlot] then Break;
+    if (PyKwTakeDict = 0) and not ProcParamHasDefault[mpi * MAX_PROC_PARAMS + nextSlot] then Break;
     argNode := AllocNode(AN_ARG);
-    ASTLeft[argNode] := DefaultArgValueNode(mpi, nextSlot);
+    if PyKwTakeDict > 0 then ASTLeft[argNode] := PyKwTakeSlot(mpi, -1, nextSlot)
+    else ASTLeft[argNode] := DefaultArgValueNode(mpi, nextSlot);
     ASTRight[argNode] := -1;
     { an EXPLICIT slot, like the containers below, and for the same reason: as
       soon as the loop can SKIP a keyword-bound slot, a positional filler no
@@ -28227,6 +28183,7 @@ var si, ki, n, nxt, pos, listSym, dictSym, keyNode, argNode: Integer;
     rbA1, rbA2, rbA3, rbA4, rbCall, rbHas, rbPair, rbTern, rbVal, rbStart: Integer;
     rbNames: AnsiString;
     rbLast: Boolean;
+    spread: Integer;   { dictSym when the call has a `**mapping`, else -1 }
 begin
   si := ProcPyStarIdx[mpi];
   ki := ProcPyKwIdx[mpi];
@@ -28234,6 +28191,15 @@ begin
   listSym := -1; dictSym := -1;
   posHead := -1; posLast := -1; kwHead := -1; kwLast := -1;
   pos := selfSlots; nKept := selfSlots;
+  PyKwTakeDict := 0; PyKwTakeList := 0; PyKwTakeBase := 0;
+  n := argsHead;
+  while n >= 0 do
+  begin
+    if (ASTIVal[n] = PY_ARG_KWSPREAD) and (dictSym < 0) then
+      dictSym := PyNewContainerTemp('TPyDict', 'kwargs');
+    n := ASTRight[n];
+  end;
+  spread := dictSym;
   n := argsHead;
   while n >= 0 do
   begin
@@ -28297,7 +28263,14 @@ begin
         rbReq := 0;
         rbNames := '';
         rbK := pos;
-        while (rbK < si) and (rbK < MAX_PROC_PARAMS) and
+        { with a mapping in the call a slot the list does not reach may be in
+          there: PyKwTakeSlot asks both, once the mapping is merged }
+        if spread >= 0 then
+        begin
+          PyKwTakeList := rbSym;
+          PyKwTakeBase := pos;
+        end;
+        while (spread < 0) and (rbK < si) and (rbK < MAX_PROC_PARAMS) and
               not ProcParamHasDefault[mpi * MAX_PROC_PARAMS + rbK] do
         begin
           if rbNames <> '' then rbNames := rbNames + '|';
@@ -28342,6 +28315,8 @@ begin
           desugaring uses. The guard above already covers the required run, so
           those slots read the element directly. }
         rbStart := pos;   { the loop below advances pos; the offsets are from HERE }
+        if spread >= 0 then pos := si
+        else
         for rbK := rbStart to si - 1 do
         begin
           rbA1 := AllocNode(AN_ARG);
@@ -28445,6 +28420,13 @@ begin
     end;
     n := nxt;
   end;
+  if spread >= 0 then
+  begin
+    PyKwTakeDict := spread;
+    for rbK := selfSlots to nKept - 1 do PyKwRefuseDup(mpi, rbK);
+    n := kwHead;
+    while n >= 0 do begin PyKwRefuseDup(mpi, ASTIVal[n] - 1); n := ASTRight[n]; end;
+  end;
   if si >= 0 then
   begin
     if listSym < 0 then listSym := PyNewContainerTemp('TPyList', 'starargs');
@@ -28467,6 +28449,7 @@ begin
       PyHoistStmt(mtCall);
     end;
     PyFillDefaultsUpTo(mpi, si, nKept, posHead, posLast, kwHead);
+    PyKwTakeList := 0;   { the parameters after the star are keyword-only }
     argNode := AllocNode(AN_ARG);
     ASTLeft[argNode] := PyMakeIdent(listSym);
     { an EXPLICIT slot, so the container lands at the star parameter's index
@@ -28488,7 +28471,14 @@ begin
     if posHead < 0 then posHead := argNode else ASTRight[posLast] := argNode;
     posLast := argNode;
     nKept := ki + 1;
+  end
+  else if spread >= 0 then
+  begin
+    { no collector: keyword-only parameters after the star, then nothing left }
+    PyFillDefaultsUpTo(mpi, Procs[mpi].ParamCount, nKept, posHead, posLast, kwHead);
+    PyKwNoneLeft(mpi);
   end;
+  PyKwTakeDict := 0; PyKwTakeList := 0;
   if kwHead >= 0 then
   begin
     if posHead < 0 then posHead := kwHead else ASTRight[posLast] := kwHead;
@@ -29318,32 +29308,32 @@ begin
       ASTRight[selfArg] := -1;
       lastArg := selfArg;
       k := 1;
+      node := AllocNode(AN_CALL);
+      ASTIVal[node] := mpi;
+      ASTTk[node] := Ord(Procs[mpi].RetType);
+      ASTLeft[node] := selfArg;
+      Result := node;
+      { a base method that collects: the ordinary method call's packing }
+      if (ProcPyStarIdx[mpi] >= 0) or (ProcPyKwIdx[mpi] >= 0) then
+      begin
+        PyParseStarMethodArgs(mpi, node, lastArg, k);
+        Expect(tkRParen, ')');
+        Exit;
+      end;
       while CurTok.Kind <> tkRParen do
       begin
         { `super().__init__(parent, height=h, **kwargs)` -- a subclass handing
-          its extra options on to the base (a tk.Canvas subclass does this).
-          From the first keyword, when a `**` is coming, the tail folds into
-          one mapping and fills the base's slots by name, defaults included,
-          exactly as at an ordinary method call (PyParseKwTailIntoMapping);
-          the positional prefix keeps its slots. This loop used to reach
-          PyParseBoolExpr on the '*' and answer "expected expression". }
-        if (ProcPyStarIdx[mpi] < 0) and
-           (((CurTok.Kind = tkStar) and (TokPos < TokCount) and
-             (Tokens[TokPos].Kind = tkStar)) or
-            ((CurTok.Kind = tkIdent) and (TokPos < TokCount) and
-             (Tokens[TokPos].Kind = tkAssign))) and PyDStarAheadInArgs then
+          its extra options on to the base -- and `super().m(*args, **kw)`,
+          the plain delegation. This loop used to reach PyParseBoolExpr on the
+          '*' and answer "expected expression". }
+        PyStarTailAlways := True;
+        j := selfArg;
+        if PyTakeKwTailWithMapping(mpi, k, j, lastArg) then
         begin
-          j := PyNewContainerTemp('TPyDict', 'superkw');
-          PyParseKwTailIntoMapping(j, Procs[mpi].Name);
-          PyStarFillFromMapping(mpi, k, j, selfArg, lastArg);
           Expect(tkRParen, ')');
-          node := AllocNode(AN_CALL);
-          ASTIVal[node] := mpi;
-          ASTTk[node] := Ord(Procs[mpi].RetType);
-          ASTLeft[node] := selfArg;
-          Result := node;
           Exit;
         end;
+        PyStarTailAlways := False;
         kwIdx := PyKwArgIndex(mpi, 1);
         PyParseBoolExpr;
         argNode := AllocNode(AN_ARG);
@@ -29374,11 +29364,7 @@ begin
       if (j >= 0) and (k < Procs[mpi].ParamCount) then
         Error('Nil Python: super().__init__() of a dataclass is missing its argument '''
               + Procs[mpi].Params[k].Name + '''');
-      node := AllocNode(AN_CALL);
-      ASTIVal[node] := mpi;
-      ASTTk[node] := Ord(Procs[mpi].RetType);
       ASTLeft[node] := selfArg;
-      Result := node;
       Exit;
     end;
   end;
@@ -40918,6 +40904,18 @@ begin
         symIdx := PyProgSym('self');
         if symIdx < 0 then ci := -1;
       end;
+      { a base with an `__init__` of its own in Python: that one runs }
+      if (ci >= 0) and PyBaseHasOwnInit(CurSelfClass - REC_UCLASS_BASE) then ci := -1;
+    end;
+    if (ci >= 0) and PyExcInitNeedsTuple then
+    begin
+      rhsNode := PyParseStarredList;
+      Expect(tkRParen, ')');
+      lhsNode := -1;
+      node := PyKwTakeArg(lhsNode, PyMakeIdent(symIdx), tyUnknown);
+      PyKwTakeArg(lhsNode, PyMakeIdent(rhsNode), tyUnknown);
+      Result := PyKwTakeCall('pyexc_init', node, tyInteger);
+      Exit;
     end;
     if ci >= 0 then
     begin

@@ -1470,6 +1470,8 @@ function pyvar_is_objtag(const v: Variant): Boolean;
   bug-nilpy-multi-arg-exception-args-is-a-1-tuple-of-rendered-text }
 function pyexc_tuplemsg(t: TPyList): AnsiString;
 function pyexc_setargs(e: TObject; t: TPyList): TObject;
+{ `super().__init__(a, b)` / `super().__init__(*args)` in an exception class }
+function pyexc_init(e: TObject; t: TPyList): Integer;
 function pyexc_msgstr(const v: Variant): AnsiString;
 { print()'s string form of a VARIANT: a container payload (list/dict) shows its
   Python repr (`[1, 2]`), every scalar its plain str() (no quotes). Used by the
@@ -2667,6 +2669,13 @@ function pystar_has(l: TPyList; d: TPyDict; i: Integer; const nm: AnsiString): B
 function pystar_arg_kw(l: TPyList; d: TPyDict; i: Integer; const nm: AnsiString): Variant;
 procedure pystar_check_arity_kw(l: TPyList; d: TPyDict; lo: Integer; hi: Integer; const nm: AnsiString);
 procedure pystar_no_kwargs(d: TPyDict);
+{ A `**mapping` into a def that also has `*args` (PyPackStarArgs): one named
+  parameter, the refusal of a second value, and of keys no parameter took. }
+function pykw_take(l: TPyList; i: Integer; d: TPyDict; const nm, who: AnsiString;
+                   hasDflt: Boolean; const dflt: Variant): Variant;
+function pykw_refuse_dup(d: TPyDict; const nm, who: AnsiString): Integer;
+function pykw_refuse_both(l: TPyList; i: Integer; d: TPyDict; const nm, who: AnsiString): Integer;
+function pykw_none_left(d: TPyDict; const who: AnsiString): Integer;
 { One forwarded argument, or None when the caller passed fewer. The dispatch
   evaluates every slot up to the callee's widest arity before choosing an arm,
   so reading past the end has to be defined rather than an index error. }
@@ -17698,6 +17707,16 @@ begin
                             pyexc_msgstr(t.at(1));
 end;
 
+function pyexc_init(e: TObject; t: TPyList): Integer;
+begin
+  Result := 0;
+  pylist_mark_tuple(t);
+  if t.count = 0 then ExceptionBase(e).msg := ''
+  else if t.count = 1 then ExceptionBase(e).msg := pyexc_msgstr(t.at(0))
+  else ExceptionBase(e).msg := pyexc_tuplemsg(t);
+  pyexc_setargs(e, t);
+end;
+
 function OSError.__prop_get_errno: Variant;
 begin
   Result := pynone;
@@ -24338,6 +24357,54 @@ begin
     raise TypeError.Create('forwarded call has no value for parameter ''' + nm +
       ''' — an unexpected keyword argument was passed');
   Result := pynone;
+end;
+
+function pykw_who(const who: AnsiString): AnsiString;
+begin
+  Result := who;
+  if (Length(who) > 7) and (Copy(who, Length(who) - 6, 7) = '.create') then
+    Result := Copy(who, 1, Length(who) - 6) + '__init__';
+  Result := Result + '()';
+end;
+
+function pykw_refuse_dup(d: TPyDict; const nm, who: AnsiString): Integer;
+begin
+  Result := 0;
+  if d.indexof(nm) >= 0 then
+    raise TypeError.Create(pykw_who(who) + ' got multiple values for argument ''' + nm + '''');
+end;
+
+function pykw_refuse_both(l: TPyList; i: Integer; d: TPyDict; const nm, who: AnsiString): Integer;
+begin
+  Result := 0;
+  if (l <> nil) and (d <> nil) and (i < l.count) then pykw_refuse_dup(d, nm, who);
+end;
+
+function pykw_take(l: TPyList; i: Integer; d: TPyDict; const nm, who: AnsiString;
+                   hasDflt: Boolean; const dflt: Variant): Variant;
+begin
+  if (l <> nil) and (i < l.count) then
+  begin
+    pykw_refuse_dup(d, nm, who);
+    Result := l.at(i);
+  end
+  else if d.indexof(nm) >= 0 then
+    Result := d.pop(nm)
+  else if hasDflt then
+    Result := dflt
+  else
+    raise TypeError.Create(pykw_who(who) + ' missing 1 required positional argument: ''' + nm + '''');
+end;
+
+function pykw_none_left(d: TPyDict; const who: AnsiString): Integer;
+var keys: TPyList; nm: AnsiString;
+begin
+  Result := 0;
+  if d.count = 0 then Exit;
+  keys := d.keylist;
+  nm := pystr_of(keys.at(0));
+  keys.Free;
+  raise TypeError.Create(pykw_who(who) + ' got an unexpected keyword argument ''' + nm + '''');
 end;
 
 procedure pystar_check_arity_kw(l: TPyList; d: TPyDict; lo: Integer; hi: Integer; const nm: AnsiString);

@@ -98,7 +98,6 @@ AN_ARG Left PyMakeIdent(kwNamesSym)
 AN_ARG Left PyMakeIdent(kwValsSym)
 AN_ARG Left PyMakeIdent(lamSyms[j])
 AN_ARG Left PyMakeIdent(listSym)
-AN_ARG Left PyMakeIdent(nfoundSym)
 AN_ARG Left PyMakeIdent(rbSym)
 AN_ARG Left PyMakeIdent(recvSym)
 AN_ARG Left PyMakeIdent(restSym)
@@ -285,6 +284,7 @@ AN_ARG Left unboxCall
 AN_ARG Left unpHi
 AN_ARG Left vRecv
 AN_ARG Left valNode
+AN_ARG Left value
 AN_ARG Left valueNode
 AN_ARG Left varNode
 AN_ARG Left vrCountLit
@@ -377,7 +377,6 @@ AN_ASSIGN Left PyMakeIdent(iSym)
 AN_ASSIGN Left PyMakeIdent(itSym)
 AN_ASSIGN Left PyMakeIdent(listSym)
 AN_ASSIGN Left PyMakeIdent(nSym)
-AN_ASSIGN Left PyMakeIdent(nfoundSym)
 AN_ASSIGN Left PyMakeIdent(owner)
 AN_ASSIGN Left PyMakeIdent(pairSym)
 AN_ASSIGN Left PyMakeIdent(pargTmp)
@@ -493,6 +492,7 @@ AN_ASSIGN Right MakeDynConcat(dcRead, CurASTNode)
 AN_ASSIGN Right PyCallMeth1(listCi, 'count', PyMakeIdent(caSym), -1)
 AN_ASSIGN Right PyCallMeth1(listCi, 'count', PyMakeIdent(cbSym), -1)
 AN_ASSIGN Right PyClsAttrNode(i)
+AN_ASSIGN Right PyKwTakeCall('pykw_take', head, tyVariant)
 AN_ASSIGN Right PyMakeBoolLit(v)
 AN_ASSIGN Right PyMakeIdent(Procs[procIdx].Params[i].SymIdx)
 AN_ASSIGN Right PyMakeIdent(PyStarKwRemainder(procIdx, 0, kwIdx, dictSym))
@@ -558,6 +558,7 @@ AN_ASSIGN Right enumStartNode
 AN_ASSIGN Right expr
 AN_ASSIGN Right exprNode
 AN_ASSIGN Right fieldNode
+AN_ASSIGN Right first
 AN_ASSIGN Right ident
 AN_ASSIGN Right idn
 AN_ASSIGN Right imE
@@ -632,7 +633,6 @@ AN_BINOP Left PyMakeIdent(bSym)
 AN_BINOP Left PyMakeIdent(caN)
 AN_BINOP Left PyMakeIdent(iSym)
 AN_BINOP Left PyMakeIdent(rngStepSym)
-AN_BINOP Left PyMakeIdent(sym)
 AN_BINOP Left PyMakeIdent(symIdx)
 AN_BINOP Left PyMakeLenOf(PyMakeIdent(tmps[0]), unpCi)
 AN_BINOP Left PyMakeTruthy(left)
@@ -930,9 +930,11 @@ AN_CLASSREF Right 0
 AN_CLASSREF Right 1
 AN_CLASS_CAST Left CurASTNode
 AN_CLASS_CAST Left unboxCall
+AN_COMMA Left ASTLeft[val]
 AN_COMMA Left CComplexValue(rec, seq, CFloatZero, -1)
 AN_COMMA Left CVecValue(seq, sym)
 AN_COMMA Left GenMakeAssign(GenMakeIdent(acTmp, tyAnsiString), CurASTNode)
+AN_COMMA Left PyOrdItem[i]
 AN_COMMA Left Result
 AN_COMMA Left arm
 AN_COMMA Left asg
@@ -959,6 +961,7 @@ AN_COMMA Left tmpAssign
 AN_COMMA Left wAsg
 AN_COMMA Right ASTLeft[lastArg]
 AN_COMMA Right ASTLeft[n]
+AN_COMMA Right ASTRight[val]
 AN_COMMA Right AllocNode(AN_INT_LIT)
 AN_COMMA Right CConvertAsIfAssigned(tk, CVecMember(CVarRef(sym, tyRecord), rec, 1))
 AN_COMMA Right CMakeBinop(Ord(tkNeq), fraArg, fraIdn)
@@ -968,6 +971,7 @@ AN_COMMA Right GenMakeIdent(acTmp, tyAnsiString)
 AN_COMMA Right GenMakeIdent(newTmp, tyPointer)
 AN_COMMA Right ParseCExpr
 AN_COMMA Right PyMakeIdent(setTmpSym)
+AN_COMMA Right PyMakeIdent(sym)
 AN_COMMA Right PyMakeIdent(tmpSym)
 AN_COMMA Right PyMakeIdent(wSym)
 AN_COMMA Right PyMakeNone
@@ -990,9 +994,11 @@ AN_COMMA Right node
 AN_COMMA Right one
 AN_COMMA Right reE
 AN_COMMA Right res
+AN_COMMA Right second
 AN_COMMA Right setInnerComma
 AN_COMMA Right sub
 AN_COMMA Right t
+AN_COMMA Right val
 AN_COMMA Right valNode
 AN_COMPOUND_ASSIGN Left left
 AN_COMPOUND_ASSIGN Left valNode
@@ -1088,7 +1094,6 @@ AN_IF Left PyMakeIdent(elseFlag)
 AN_IF Left PyMakeTruthy(CurASTNode)
 AN_IF Left PyMakeTruthy(ifCondStart)
 AN_IF Left PyParseCompFilter
-AN_IF Left PyStarKwHas(procIdx, firstSlot, k, listSym, dictSym)
 AN_IF Left RTagTest(scrutSym, vi)
 AN_IF Left RTagTest(tempSym, errVi)
 AN_IF Left arms[i].CondNode
@@ -1213,7 +1218,6 @@ AN_PAIR Left PyMakeDynAttrGet(atRecv, atName)
 AN_PAIR Left PyMakeIdent(bSym)
 AN_PAIR Left PyMakeIdent(caN)
 AN_PAIR Left PyParseFor
-AN_PAIR Left PyStarKwCount(nfoundSym)
 AN_PAIR Left REnumField(baseNode, optRec, 'Some.0')
 AN_PAIR Left Result
 AN_PAIR Left WriteLit('true')

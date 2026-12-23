@@ -6278,6 +6278,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_fvar26 | diff -u test/test_nilpy_a_function_value_sees_the_variable_change.expected -
 	./$(COMPILER) test/test_nilpy_a_lambda_of_up_to_eight_parameters.npy $(TESTTMP)/test_nilpy_lam8p26
 	$(TESTTMP)/test_nilpy_lam8p26 | diff -u test/test_nilpy_a_lambda_of_up_to_eight_parameters.expected -
+	./$(COMPILER) test/test_nilpy_a_mapping_fills_named_parameters_beside_star.npy $(TESTTMP)/test_nilpy_kwmap026
+	$(TESTTMP)/test_nilpy_kwmap026 | diff -u test/test_nilpy_a_mapping_fills_named_parameters_beside_star.expected -
+	./$(COMPILER) test/test_nilpy_star_and_mapping_at_a_constructor_and_super.npy $(TESTTMP)/test_nilpy_kwmap126
+	$(TESTTMP)/test_nilpy_kwmap126 | diff -u test/test_nilpy_star_and_mapping_at_a_constructor_and_super.expected -
+	./$(COMPILER) test/test_nilpy_super_method_forwards_star_arguments.npy $(TESTTMP)/test_nilpy_kwmap226
+	$(TESTTMP)/test_nilpy_kwmap226 | diff -u test/test_nilpy_super_method_forwards_star_arguments.expected -
+	./$(COMPILER) test/test_nilpy_a_run_time_dispatched_call_takes_a_mapping.npy $(TESTTMP)/test_nilpy_kwmap326
+	$(TESTTMP)/test_nilpy_kwmap326 | diff -u test/test_nilpy_a_run_time_dispatched_call_takes_a_mapping.expected -
+	./$(COMPILER) test/test_nilpy_an_exception_base_init_runs.npy $(TESTTMP)/test_nilpy_kwmap426
+	$(TESTTMP)/test_nilpy_kwmap426 | diff -u test/test_nilpy_an_exception_base_init_runs.expected -
 	./$(COMPILER) test/test_nilpy_a_class_named_like_a_stdlib_callable.npy $(TESTTMP)/test_nilpy_clsstd26
 	$(TESTTMP)/test_nilpy_clsstd26 | diff -u test/test_nilpy_a_class_named_like_a_stdlib_callable.expected -
 	./$(COMPILER) test/test_nilpy_a_nested_def_writes_a_nonlocal_its_owner_rebinds.npy $(TESTTMP)/test_nilpy_nlrebind26

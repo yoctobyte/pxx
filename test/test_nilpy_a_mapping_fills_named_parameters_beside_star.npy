@@ -1,0 +1,46 @@
+def f(a, b=2, *r, **kw):
+    return a, b, r, sorted(kw.items())
+def g(a, b=2, **kw):
+    return a, b, sorted(kw.items())
+def h(a, *r, k=5):
+    return a, r, k
+def p(a, b=1):
+    return a, b
+class C:
+    def m(self, a, b=2, *r, **kw):
+        return a, b, r, sorted(kw.items())
+    def n(self, a, b=2, **kw):
+        return a, b, sorted(kw.items())
+    def q(self, a, b=2):
+        return a, b
+class K:
+    def __init__(self, a, b=2, *r, **kw):
+        self.v = (a, b, r, sorted(kw.items()))
+def wf(*args, **kw):
+    return f(*args, **kw)
+def wh(*args, **kw):
+    return h(*args, **kw)
+def wm(o, *args, **kw):
+    return o.m(*args, **kw), o.n(*args, **kw)
+def wk(*args, **kw):
+    return K(*args, **kw).v
+def tr(fn):
+    try:
+        return fn()
+    except TypeError as e:
+        return "TypeError"
+c = C()
+print(f(*[1], **{"b": 3}), f(*[], **{"a": 3}), f(*[1, 2, 3], **{"z": 3}), f(0, *[], **{"b": 8, "y": 0}))
+print(f(1, k=2, **{"b": 3, "c": 4}), f(b=1, **{"a": 3}))
+print(h(1, **{"k": 3}), h(**{"a": 2}), h(1, 2, 3, **{}))
+print(wf(1, 2, 3), wf(1, z=1), wf(a=5), wf(b=5, a=1, q=2))
+print(wh(1, 2, k=3), wh(a=3), wh(7))
+print(wm(c, 1), wm(c, a=1, b=4), wm(C(), 1, z=1))
+print(wk(1), wk(a=1, b=2, c=3), wk(1, 2, 3, x=4))
+print(tr(lambda: f(1, **{"a": 2})), tr(lambda: g(1, **{"a": 2})), tr(lambda: h(1, **{"zz": 2})))
+print(tr(lambda: f(**{"b": 2})), tr(lambda: f(b=1, **{"a": 1, "b": 2})), tr(lambda: p(1, **{"a": 2})))
+print(tr(lambda: c.m(1, **{"a": 2})), tr(lambda: c.n(1, **{"a": 2})), tr(lambda: c.q(1, **{"a": 2})))
+print(tr(lambda: K(1, **{"a": 2}).v), tr(lambda: wf(1, a=1)), tr(lambda: wh(1, zz=1)), tr(lambda: wf()))
+d = {"a": 1, "z": 2}
+print(f(**d), d)
+

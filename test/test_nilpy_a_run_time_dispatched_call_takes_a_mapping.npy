@@ -1,0 +1,31 @@
+class P:
+    def m(self, x, y=1):
+        return "P", x, y
+    def k(self, x, **kw):
+        return "P", x, sorted(kw.items())
+    def s(self, a, *r, z=0):
+        return "P", a, r, z
+class Q(P):
+    def m(self, x, *r, y=2, **kw):
+        return "Q", x, r, y, sorted(kw.items())
+    def k(self, *a, **kw):
+        return "Q", a, sorted(kw.items())
+    def s(self, *a, **kw):
+        return ("Q",) + super().s(*a, **kw)
+def tr(fn):
+    try:
+        return fn()
+    except TypeError as e:
+        return "TypeError"
+d = {"y": 5}
+def go(o):
+    print(o.m(1, **d), o.m(**{"x": 3}), o.m(*[4], **d), o.m(*[4], y=6), o.m(4, **{}))
+    print(o.k(1, **d), o.k(1, a=1, **d), o.k(**{"x": 2, "w": 3}))
+    print(o.s(1, **{"z": 3}), o.s(1, 2, 3, **{"z": 4}), o.s(*[1, 2], **{}))
+    print(tr(lambda: o.m(**d)), tr(lambda: o.s(1, **{"a": 2})))
+go(P())
+go(Q())
+def un(o):
+    return o.m(1, **d)
+print([un(o) for o in (P(), Q())])
+

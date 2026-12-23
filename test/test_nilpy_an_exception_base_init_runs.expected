@@ -1,0 +1,8 @@
+F G:bad 7
+T  ()
+T one ('one',)
+T ('one', 2) ('one', 2)
+U (1, 'x') (1, 'x')
+V ('here', 'that') ('here', 'that')
+W ('here', 'too') ('here', 'too')
+T ('a', 'b') (('a', 'b'),)
