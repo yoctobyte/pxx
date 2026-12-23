@@ -423,7 +423,7 @@ end;
 { template tmpl's arguments l: a class instance keeps them flat
   (H<int, int, long> for <R, A...>), the mangling groups the pack's, J...E }
 function CxbTmplArgList(tmpl, l: Integer): Integer;
-var k, i, n, pl, r, a, e, ps, ty: Integer; fresh: Boolean;
+var k, i, n, pl, r, a, e, ps, ty: Integer; fresh, sf: Boolean;
 begin
   { a literal value argument as the parser left it (no type; a bool or
     char literal's value not copied): a specialization written inside
@@ -450,12 +450,12 @@ begin
           e := CtANode[a];
         end;
       end;
-      if (CtAKind[a] = 2) and ((CtAType[a] < 0) or (CtANode[a] <> CtANode[CtListAt(l, i)])) and (CtADecl[a] < 0) and (e >= 0) and
+      if (CtAKind[a] = 2) and ((CtAType[a] < 0) or CxtDependent(CtAType[a]) or (CtANode[a] <> CtANode[CtListAt(l, i)])) and (CtADecl[a] < 0) and (e >= 0) and
          ((CtNKind[e] = cnkIntLit) or (CtNKind[e] = cnkBoolLit) or (CtNKind[e] = cnkCharLit)) then
       begin
         ty := CtNType[e];
         if (ps >= 0) and (i < CtListLen(ps)) and (CtDKind[CtListAt(ps, i)] = cdkTValueParm) and
-           (CtDType[CtListAt(ps, i)] >= 0) and not CtIsDependent(CtDType[CtListAt(ps, i)]) then
+           (CtDType[CtListAt(ps, i)] >= 0) and not CxtDependent(CtDType[CtListAt(ps, i)]) then
           ty := CtDType[CtListAt(ps, i)]
         else if (ps >= 0) and (i < CtListLen(ps)) and (CtDKind[CtListAt(ps, i)] = cdkTValueParm) and
            (CtDType[CtListAt(ps, i)] >= 0) and (CtTKind[CtUnqual(CtDType[CtListAt(ps, i)])] = ctkTParam) then
@@ -466,6 +466,24 @@ begin
              (CtDName[CtListAt(ps, n)] = CtDName[CtTDecl[CtUnqual(CtDType[CtListAt(ps, i)])]]) and
              (CtAKind[CtListAt(l, n)] = 1) and not CtIsDependent(CtAType[CtListAt(l, n)]) then
             ty := CtAType[CtListAt(l, n)];
+        end
+        { a parameter whose type depends on earlier ones in any other way:
+          cmake's enum_set<Enum, enable_if_t<is_enum<Enum>::value ...,
+          int> = 0>, which g++ mangles Li0E; the parameter's type as
+          written went into the name instead, so pxx's objects and g++'s
+          named cmWindowsRegistry's constructor differently }
+        else if (ps >= 0) and (i < CtListLen(ps)) and (CtDKind[CtListAt(ps, i)] = cdkTValueParm) and
+           (CtDType[CtListAt(ps, i)] >= 0) and Assigned(CxtResolveHook) then
+        begin
+          sf := CxtSubstFailed;
+          CxtSubstFailed := False;
+          CxtPushCtx(CxtParams(tmpl), l);
+          n := CxtSubstType(CtDType[CtListAt(ps, i)]);
+          if (n >= 0) and not CxtSubstFailed then n := CxtResolveHook(n);
+          CxtPopCtx;
+          if (n >= 0) and not CxtSubstFailed and not CxtDependent(n) and
+             (CtTKind[CtUnqual(n)] in [ctkBuiltin, ctkEnum]) then ty := CtUnqual(n);
+          CxtSubstFailed := sf;
         end;
         if not fresh then
         begin

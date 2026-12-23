@@ -14,6 +14,7 @@
 // T>, Lin1E, not X ngLi1E E).
 #include <stdio.h>
 #include <string>
+#include <type_traits>
 namespace mz {
 template <unsigned N, typename C> struct poly_int { C c[N]; };
 template <unsigned N, typename C> int dump_dec (const poly_int<N, C> &p) { return (int) p.c[0]; }
@@ -62,6 +63,13 @@ int omuse () { Om<char> o; int k = 0; return o.put (5, 'c') + (o.get (&k, o, 'c'
 int cx1 (_Complex double) { return 1; }
 int cx2 (_Complex float, _Complex float) { return 2; }
 int cx3 (_Complex double *, const _Complex double &) { return 3; }
+// a defaulted value argument whose parameter's type depends on an earlier
+// parameter through an alias (cmake's enum_set<Enum, enable_if_t<...,
+// int> = 0>): typed by that type substituted, Li0E, not the type as written
+enum class vt : unsigned { a, b };
+template <typename E, typename std::enable_if_t<std::is_enum<E>::value, int> = 0>
+struct eset { int v; };
+int eset_use (const eset<vt> &s) { return s.v; }
 }
 int main () {
   using namespace mz;
@@ -73,6 +81,7 @@ int main () {
   call_summary<int *> cs {}; hash_map<int_hash <unsigned, 2 * 3 - 5>, char> hu {};
   int x = 7; cs.m_map.keys[0] = 3; cs.m_map.vals[0] = &x; hu.keys[0] = -1u; hu.keys[1] = 9;
   printf ("%d ", omuse ());
+  printf ("%d ", eset_use (eset<vt> { 4 }));
   printf ("%d %d %d %d %d %d %s %s %d\n", len ("abcd"), cnt (arr), dump_dec (p), live (&h), (-a).v, (a - b).v,
           c.as_string (3).c_str (), labelp->c_str (), (int) (same (&label) == fresh (0)) + 10 * summ (&cs, &hu));
   return 0;
