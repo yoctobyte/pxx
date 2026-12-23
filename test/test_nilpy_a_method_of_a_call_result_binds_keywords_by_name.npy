@@ -1,0 +1,53 @@
+# the selector loop skipped `name=` and bound by position
+class P:
+    def __init__(self, x=0, y=0):
+        self.x = x
+        self.y = y
+    def m(self, p, q=1):
+        return p, q
+    def me(self):
+        return self
+def mk():
+    return P()
+def mk2(n):
+    if n:
+        return P()
+    return None
+x = P()
+print(x.m(q=1, p=2))
+print(mk().m(q=1, p=2))
+print(mk2(1).m(q=1, p=2))
+print(P().m(q=1, p=2))
+print(x.me().m(q=1, p=2))
+print([x][0].m(q=1, p=2))
+print((x or x).m(q=1, p=2))
+print({"a": x}["a"].m(q=1, p=2))
+x.x = x
+print(x.x.m(q=1, p=2))
+print(x.x.me().me().m(q=1, p=2))
+class Q(P):
+    def m(self, p, q=1, *rest, **kw):
+        return "Q", p, q, rest, sorted(kw.items())
+    @staticmethod
+    def st(a, b=2):
+        return a, b
+    @classmethod
+    def cl(cls, a, b=2):
+        return cls.__name__, a, b
+def mkq(n) -> P:
+    return P()
+def mq():
+    return Q()
+print(mkq(1).m(q=1, p=2), mkq(0).m(q=1, p=2))
+print(mq().m(2, 3, 4, z=5), mq().m(q=3, p=4, z=5), mq().m(*[1, 2, 3]))
+print(mq().st(b=3, a=4), mq().cl(b=3, a=4))
+print(mk().m(*[5, 6]), mk().m(5), mk().m(p=5), mk().me().m(q=(1, 2), p=[3]))
+def bs():
+    return bytes([104, 105])
+print(bs().decode(encoding="latin-1", errors="replace").upper(), bs().decode("utf-8", errors="ignore"))
+def ls():
+    return [3, 1, 2]
+print(ls().index(1), ls().count(3), sorted(ls(), reverse=True))
+def dd():
+    return {"a": 1}
+print(dd().get("b", 5), list(dd().items()), dd().get("a"))

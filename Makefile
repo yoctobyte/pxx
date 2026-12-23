@@ -6268,6 +6268,8 @@ test-nilpy: $(COMPILER)
 	tools/assert_no_leak.sh nilpy_saved_operands 400 $(TESTTMP)/test_nilpy_ordleak26 1000
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_a_converted_slice_source_does_not_leak.npy $(TESTTMP)/test_nilpy_sliceleak26
 	tools/assert_no_leak.sh nilpy_slice_source 400 $(TESTTMP)/test_nilpy_sliceleak26 1000
+	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_reordered_keywords_do_not_leak.npy $(TESTTMP)/test_nilpy_kwleak26
+	tools/assert_no_leak.sh nilpy_reordered_keywords 400 $(TESTTMP)/test_nilpy_kwleak26 1000
 	./$(COMPILER) test/test_nilpy_a_class_named_like_a_stdlib_callable.npy $(TESTTMP)/test_nilpy_clsstd26
 	$(TESTTMP)/test_nilpy_clsstd26 | diff -u test/test_nilpy_a_class_named_like_a_stdlib_callable.expected -
 	./$(COMPILER) test/test_nilpy_a_nested_def_writes_a_nonlocal_its_owner_rebinds.npy $(TESTTMP)/test_nilpy_nlrebind26
@@ -6276,6 +6278,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_sliceiter26 | diff -u test/test_nilpy_a_list_slice_takes_any_iterable.expected -
 	./$(COMPILER) test/test_nilpy_a_tuple_that_starts_with_a_dict.npy $(TESTTMP)/test_nilpy_dicttuple26
 	$(TESTTMP)/test_nilpy_dicttuple26 | diff -u test/test_nilpy_a_tuple_that_starts_with_a_dict.expected -
+	./$(COMPILER) test/test_nilpy_a_method_of_a_call_result_binds_keywords_by_name.npy $(TESTTMP)/test_nilpy_mkkw26
+	$(TESTTMP)/test_nilpy_mkkw26 | diff -u test/test_nilpy_a_method_of_a_call_result_binds_keywords_by_name.expected -
+	./$(COMPILER) test/test_nilpy_a_method_with_star_args_binds_keywords_by_name.npy $(TESTTMP)/test_nilpy_starkw26
+	$(TESTTMP)/test_nilpy_starkw26 | diff -u test/test_nilpy_a_method_with_star_args_binds_keywords_by_name.expected -
+	./$(COMPILER) test/test_nilpy_keyword_arguments_run_as_written.npy $(TESTTMP)/test_nilpy_kworder26
+	$(TESTTMP)/test_nilpy_kworder26 | diff -u test/test_nilpy_keyword_arguments_run_as_written.expected -
 	# operands run left to right: see PyOrdPlace and PyOrdSpill
 	./$(COMPILER) test/test_nilpy_an_augmented_store_with_a_call_on_the_right.npy $(TESTTMP)/test_nilpy_augcall26
 	$(TESTTMP)/test_nilpy_augcall26 | diff -u test/test_nilpy_an_augmented_store_with_a_call_on_the_right.expected -

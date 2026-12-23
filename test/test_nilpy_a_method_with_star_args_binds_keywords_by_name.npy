@@ -1,0 +1,21 @@
+# the packing left matched keywords in the chain and nothing bound them: SIGSEGV
+class P:
+    def m(self, p, q=1, *rest):
+        return p, q, rest
+print(P().m(2, 3))
+print(P().m(p=2))
+print(P().m(p=2, q=1))
+print(P().m(q=1, p=2))
+class R:
+    def a(self, p, q=1, **kw):
+        return p, q, sorted(kw.items())
+    def b(self, p, q=1, *r, **kw):
+        return p, q, r, sorted(kw.items())
+def any_(x):
+    return x.a(q=5, p=6), x.a(q=5, p=6, z=7), x.b(q=1, p=2), x.b(1, 2, 3, z=4), x.b(1, z=4, q=9)
+print(R().a(q=5, p=6), R().a(p=6, z=1), R().a(1, z=2, q=3))
+print(R().b(q=5, p=6), R().b(1, 2, 3, 4), R().b(1, 2, 3, z=4), R().b(1))
+print(any_(R()))
+r = R()
+print(r.a(q=5, p=6, z=1), r.b(q=5, p=6, z=1), r.b(1, 2, 3))
+print([r][0].a(q=5, p=6, z=1), [r][0].b(q=5, p=6, z=1), [r][0].b(1, 2, 3))

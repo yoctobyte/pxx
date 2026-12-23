@@ -892,6 +892,7 @@ function PyParenTargetListAssign(i: Integer): Integer; forward; { Nil Python: `(
 procedure PyRenameIdentRange(lo, hi: Integer; const oldName, newName: AnsiString); forward;
 function PyIsPhantom(const nm: AnsiString): Boolean; forward;
 function PyClassDeclTok(const name: AnsiString): Integer; forward;
+procedure PyKeepKwOrder(mpi: Integer; var kwArg, kwIdx: array of Integer; cnt: Integer); forward;
 function PyStorageTk(tk: Integer): TTypeKind; forward;
 procedure PyNoteStmtTemp(tmpSym: Integer); forward;
 function PyFileDeclaresClass(at: Integer; const name: AnsiString): Boolean; forward;
@@ -11265,7 +11266,8 @@ var kwCap: Integer;
     rsvCtor: AnsiString;   { the underscored spelling, probed before it is adopted }
     wasQual: Boolean;      { the construction was module-qualified (PyCtorQualUnit) }
     nArgs, i, k, dcBase, valNode, tkNode, ctorMi, ctorPi: Integer; tkF: TTypeKind;
-    kwI, kwJ, kwFld, kwMax, kwPos, kwDcBase: Integer; kwName: AnsiString;
+    kwI, kwJ, kwFld, kwMax, kwPos, kwDcBase, kwOrdN: Integer; kwName: AnsiString;
+    kwOrdArg, kwOrdIdx: array[0..PY_MAX_DC_KW - 1] of Integer;   { keywords as written }
     kwCtorMi, kwCtorPi, kwPk, kwVal: Integer;
     kwAny: Boolean; kwSlot: array[0..PY_MAX_DC_KW - 1] of Integer;
     attrAny: Boolean; attrSym, attrAsgn, attrFld, attrFi, attrGSym: Integer;
@@ -11377,7 +11379,7 @@ begin
     into kwSlot here and re-emitted in field order below. }
   for kwI := 0 to PY_MAX_DC_KW - 1 do kwSlot[kwI] := -1;
   kwAny := False;
-  kwMax := -1;
+  kwMax := -1; kwOrdN := 0;
   kwPos := 0;
   kwExtraHead := -1; kwExtraLast := -1;
   { `C(*xs)` — the whole argument list is one unpack, the shape the METHOD paths
@@ -11567,11 +11569,17 @@ begin
     if kwSlot[kwFld] >= 0 then
       Error('Nil Python: ' + name + '() got multiple values for field ''' + kwName + '''');
     kwSlot[kwFld] := argNode;
+    if kwAny then
+    begin
+      kwOrdArg[kwOrdN] := argNode; kwOrdIdx[kwOrdN] := kwFld;
+      Inc(kwOrdN);
+    end;
     if kwFld > kwMax then kwMax := kwFld;
     Inc(nArgs);
     if not Eat(tkComma) then break;
   end;
   if not noParens then Expect(tkRParen, ')');
+  PyKeepKwOrder(-1, kwOrdArg, kwOrdIdx, kwOrdN);
   { Re-emit in FIELD order. A hole below the highest supplied field is filled
     from the declared default — uforth's Word(...) skips data_addr between
     immediate and wid, so interior holes are the normal case, not an edge one.
@@ -12215,6 +12223,63 @@ begin
   Error('Nil Python: ' + Procs[mpi].Name + ' has no parameter named ''' + nm + '''');
 end;
 
+procedure PyKeepKwOrder(mpi: Integer; var kwArg, kwIdx: array of Integer; cnt: Integer);
+{ `kw(b=f(), a=g())` runs f first, and the reorder puts a first. kwArg[0 ..
+  cnt - 1] are the keyword AN_ARGs as written, kwIdx their parameters. The
+  values something can observe go into temps, in written order, as a comma
+  chain on the lowest parameter; the chain already has its place in the call.
+  mpi < 0: a dataclass, whose arguments are fields. }
+var i, low, lowAt, cm, chain, tail: Integer; seen, swapped: Boolean;
+    obs: array[0..MAX_PROC_PARAMS-1] of Boolean;
+begin
+  if (cnt < 2) or (cnt > MAX_PROC_PARAMS) or PyTypingPass then Exit;
+  swapped := False; seen := False;
+  low := MAX_PROC_PARAMS; lowAt := -1;
+  for i := 0 to cnt - 1 do
+  begin
+    PyOrdRuns := False; PyOrdReads := False;
+    PyOrdClassify(ASTLeft[kwArg[i]], 0);
+    { a literal is built by hoisted statements; its temp decides their place }
+    if (ASTKind[ASTLeft[kwArg[i]]] = AN_IDENT) and
+       PyOrdIsTemp(ASTIVal[ASTLeft[kwArg[i]]]) then PyOrdRuns := True;
+    obs[i] := PyOrdRuns or PyOrdReads;
+    if PyOrdRuns then seen := True;
+    if (mpi >= 0) and ProcParamExplicitByRef[mpi * MAX_PROC_PARAMS + kwIdx[i]] and
+       not ProcParamIsConst[mpi * MAX_PROC_PARAMS + kwIdx[i]] then Exit;
+    if kwIdx[i] > low then
+    else begin
+      if i > 0 then swapped := True;
+      low := kwIdx[i]; lowAt := i;
+    end;
+    if (i > 0) and (kwIdx[i] < kwIdx[i - 1]) then swapped := True;
+  end;
+  if not (swapped and seen) then Exit;
+  chain := -1; tail := -1;
+  for i := 0 to cnt - 1 do
+    if obs[i] and
+       (PyOrdSpillable(ASTLeft[kwArg[i]]) or
+        ((ASTKind[ASTLeft[kwArg[i]]] = AN_IDENT) and
+         PyOrdIsTemp(ASTIVal[ASTLeft[kwArg[i]]]))) and
+       not ((i = cnt - 1) and (i = lowAt)) then
+    begin
+      cm := PyOrdSpilled(ASTLeft[kwArg[i]]);
+      if cm = ASTLeft[kwArg[i]] then Continue;       { a type with no temp }
+      ASTLeft[kwArg[i]] := ASTRight[cm];
+      if chain < 0 then chain := cm else ASTRight[tail] := cm;
+      tail := cm;
+    end;
+  if chain < 0 then Exit;
+  cm := chain;
+  while cm <> tail do
+  begin
+    ASTTk[cm] := ASTTk[ASTLeft[kwArg[lowAt]]];
+    cm := ASTRight[cm];
+  end;
+  ASTTk[tail] := ASTTk[ASTLeft[kwArg[lowAt]]];
+  ASTRight[tail] := ASTLeft[kwArg[lowAt]];
+  ASTLeft[kwArg[lowAt]] := chain;
+end;
+
 { The second half: once the whole argument list is parsed, reorder the AN_ARG
   chain into declaration order. Each node carries its binding in ASTIVal
   (paramIndex+1 from PyKwArgIndex, 0 = positional, consumed here so IR lowering
@@ -12225,7 +12290,8 @@ end;
   No-op — chain untouched, not even walked twice — when no argument was a
   keyword, which is every Pascal call and most NilPy ones. }
 procedure PyBindKwArgs(mpi: Integer; var argsHead, lastArg, nArgs: Integer);
-var slot: array[0..MAX_PROC_PARAMS-1] of Integer;
+var slot, kwArg, kwIdx: array[0..MAX_PROC_PARAMS-1] of Integer;
+    nKw: Integer;
     n, k, pos, maxIdx, i, dupSide, pe, a0, lit: Integer;
     anyKw, sawKw: Boolean;
     dupMsg: AnsiString;
@@ -12242,7 +12308,7 @@ begin
   if not anyKw then Exit;
 
   for i := 0 to MAX_PROC_PARAMS - 1 do slot[i] := -1;
-  pos := 0; maxIdx := -1; sawKw := False;
+  pos := 0; maxIdx := -1; sawKw := False; nKw := 0;
   n := argsHead;
   while n >= 0 do
   begin
@@ -12287,9 +12353,15 @@ begin
       Continue;
     end;
     slot[k] := n;
+    if sawKw then
+    begin
+      kwArg[nKw] := n; kwIdx[nKw] := k;
+      Inc(nKw);
+    end;
     if k > maxIdx then maxIdx := k;
     n := ASTRight[n];
   end;
+  if dupMsg = '' then PyKeepKwOrder(mpi, kwArg, kwIdx, nKw);
 
   { Trailing defaulted params too, not only the holes below maxIdx: a keyword
     call decouples arity from position, so the loops that normally stop at `)`
@@ -24178,7 +24250,9 @@ begin
     n := n + 1;
     PyPackStarArgs(mpi, selfArg, lastArg, n, 0);
     if n > 0 then Dec(n);
-    anyKw := False;   { the packing consumed every keyword argument }
+    { the bind below always runs: a keyword that names a declared parameter is
+      still in the chain, and so is the collector, tagged with its slot }
+    anyKw := True;
   end;
   if anyKw then
   begin
@@ -25949,7 +26023,9 @@ begin
     i := i + 1;
     PyPackStarArgs(hitPi, selfArg, lastArg, i, 0);
     if i > 0 then Dec(i);
-    anyKw := False;   { the packing consumed every keyword argument }
+    { the bind below always runs: a keyword that names a declared parameter is
+      still in the chain, and so is the collector, tagged with its slot }
+    anyKw := True;
   end;
   if anyKw then
   begin
@@ -59195,88 +59271,14 @@ begin
           node := callN;
           Continue;
         end;
-        if UMthVirSlot[mmi] >= 0 then
-        begin
-          callN := AllocNode(AN_VIRTUAL_CALL);
-          ASTRight[callN] := UMthVirSlot[mmi];
-        end
-        else
-          callN := AllocNode(AN_CALL);
-        ASTIVal[callN] := mpi;
-        ASTTk[callN] := Ord(Procs[mpi].RetType);
-        selfArg := AllocNode(AN_ARG);
-        ASTLeft[selfArg] := node;
-        ASTLeft[callN] := selfArg;
-        lastA := selfArg;
+        { the one method-argument parser: keywords, `*xs`, `**m`, defaults. The
+          loop that stood here skipped `name=` and bound by position, so
+          `mk().m(q=1, p=2)` swapped its arguments without a word. }
+        prevTok := TokPos - 1;
         Next; { consume method name }
-        if CurTok.Kind = tkLParen then
-        begin
-          Next;
-          mai := 1;  { param 0 = Self }
-          { `obj.F()` -- EMPTY parens on a method whose parameters ALL have defaults. FPC
-            accepts it (fcl-json's own suite calls `J.FormatJSON()`); without this the loop hands
-            the `)` to ParseExpr and reports "expected expression". A method with NO parameters
-            already worked, because the loop simply never ran. }
-          if CurTok.Kind = tkRParen then
-          begin
-            if (Procs[mpi].ParamCount > 1) and CanFillDefaultsFrom(mpi, 1) then
-              FillDefaultArgs(mpi, 1, callN, lastA);
-            mai := Procs[mpi].ParamCount;   { nothing to parse; Expect(tkRParen) consumes it }
-          end;
-          while mai <= Procs[mpi].ParamCount - 1 do
-          begin
-            { NilPy keyword argument on a method — `.decode(enc, errors="x")`.
-              The censused uses pass keywords in declaration order, so the
-              `name=` prefix is consumed and the value binds positionally. }
-            if (CurTok.Kind = tkIdent) and (TokPos < TokCount) and
-               (Tokens[TokPos].Kind = tkAssign) then
-            begin Next; Next; end;
-            if (CurTok.Kind = tkLBrack) and ParamIsVarRecArray(mpi, mai) then
-            begin
-              { `[...]` array-of-const literal to a method reached through a
-                value/selector chain — same as the plain-call path (b287) }
-              aNode := ParseVarRecLiteralAST;
-            end
-            else if (CurTok.Kind = tkLBrack) and ParamIsOpenArrayScalar(mpi, mai) then
-            begin
-              { `[...]` open-array literal (r.SumAll([10,20]) on a record
-                method) — was parsed as a SET literal and crashed (b334) }
-              aNode := ParseArrayCtorAST(Procs[mpi].Params[mai].TypeKind,
-                ProcParamElemRowLen[mpi * MAX_PROC_PARAMS + mai], ProcParamElemRowLo[mpi * MAX_PROC_PARAMS + mai]);
-            end
-            else if Procs[mpi].Params[mai].IsRef or Procs[mpi].Params[mai].IsArray then
-            begin
-              if ByRefArgStartsExpression(ParamIsConstVariant(mpi, mai)) then
-              begin
-                { non-ident by-ref/array arg (@obj.Method to a method-pointer
-                  param, [..] literals, casts): parse as an expression }
-                ParseArgExpr; aNode := CurASTNode;
-              end
-              else
-              begin
-                aIdx := FindSym(CurTok.SVal); Next;
-                aNode := ParseLValueAST(aIdx, TokPos - 2);
-              end;
-            end
-            else
-            begin
-              ParseArgExpr; aNode := CurASTNode;
-            end;
-            aSeq := AllocNode(AN_ARG); ASTLeft[aSeq] := aNode;
-            ASTRight[lastA] := aSeq; lastA := aSeq;
-            if (mai < Procs[mpi].ParamCount-1) and CanFillDefaultsFrom(mpi, mai+1) then
-            begin
-              FillDefaultArgs(mpi, mai+1, callN, lastA);
-              mai := Procs[mpi].ParamCount-1;
-            end
-            else if mai < Procs[mpi].ParamCount-1 then Expect(tkComma, ',')
-            else if CurTok.Kind = tkComma then Next;  { Python trailing comma }
-            Inc(mai);
-          end;
-          Expect(tkRParen, ')');
-        end;
-        tk := Procs[mpi].RetType;
-        if (tk = tyClass) or (tk = tyRecord) then recId := ProcRetRecId[mpi]
+        callN := PyParseClassMethodCall(node, ci, GetTokenStr(prevTok));
+        tk := IntToTypeKind(ASTTk[callN]);
+        if (tk = tyClass) or (tk = tyRecord) then recId := ResolveNodeRec(callN)
         else recId := REC_NONE;
         node := callN;
         { A method whose result is a STRING (e.g. bytes.decode) may be followed

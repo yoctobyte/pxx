@@ -1,0 +1,28 @@
+class P:
+    def __init__(self, x=None, y=None):
+        self.x = x
+        self.y = y
+    def m(self, p, q=1, *rest, **kw):
+        return len(p) + len(q) + len(rest) + len(kw)
+    def n(self, p, q=None):
+        return len(p) + len(q)
+def mk(a):
+    return P(y=[a], x=str(a) + "x")
+def s(n):
+    return "v" * n + str(n)
+def l(n):
+    return [n, s(n)]
+def kw(a, b=None, c=None):
+    return len(a) + len(b)
+def one(i):
+    t = kw(b=l(i), a=s(i % 5))
+    t += kw(c=[i], b={i: l(2)}, a=(s(3), i))
+    t += mk(i).n(q=l(1), p=s(2))
+    t += mk(i).m(q=l(1), p=s(2))
+    t += mk(i).m(l(1), s(2), l(3), z=s(4))
+    o = P(y=l(3), x=mk(2))
+    return t + len(o.y)
+r = 0
+for i in range(3000):
+    r += one(i)
+print(r)
