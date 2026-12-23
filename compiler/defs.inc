@@ -6235,6 +6235,7 @@ var
   CopyRelRelaOff : Integer;         { Data[] offset of the first R_X86_64_COPY }
   CSourceIsCxx : Boolean;           { the source is .cpp/.cc/.cxx: libstdc++.so.6 is a candidate library }
   CxxNoExceptions : Boolean = False;  { -fno-exceptions: --cxx17 lowers no try/throw and links no lib/cxxrt }
+  CxxNoRTTI       : Boolean = False;  { -fno-rtti: the preprocessor predefines __PXX_NO_RTTI__ (the gxx15 predefs header then leaves __GXX_RTTI out) }
   { ===== The LastType* side channel: A RETURN CHANNEL, NOT STORAGE =========
     ParseTypeKind returns a bare TTypeKind, which cannot describe a type whose
     kind is not the whole story — `string[N]`'s capacity, `PWideChar`'s element,

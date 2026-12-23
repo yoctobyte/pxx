@@ -20904,6 +20904,16 @@ test-core: $(COMPILER)
 	    g++ -w -DPART_B -c -o $(TESTTMP)/cx17_facet_gb.o test/cpp17/two_objects_using_a_locale_facet_link.cpp || exit 1; \
 	    g++ -o $(TESTTMP)/cx17_facet.gxx $(TESTTMP)/cx17_facet_ga.o $(TESTTMP)/cx17_facet_gb.o || exit 1; \
 	    tools/expect_same.sh cx17_facet "$$($(TESTTMP)/cx17_facet)" "$$($(TESTTMP)/cx17_facet.gxx)" || exit 1; \
+	    for f in none -fno-rtti -fno-exceptions both; do \
+	      ff=$$f; [ $$f = none ] && ff=; [ $$f = both ] && ff="-fno-rtti -fno-exceptions"; \
+	      ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 $$ff \
+	        -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	        -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	        test/cpp17/fno_rtti_and_fno_exceptions_drop_the_gxx_macros.cpp $(TESTTMP)/cx17_nortti > $(TESTTMP)/cx17_nortti.err 2>&1 \
+	        || { echo "=== cxx17 fno_rtti_and_fno_exceptions_drop_the_gxx_macros does not compile ==="; grep 'error' $(TESTTMP)/cx17_nortti.err | head -3; exit 1; }; \
+	      g++ -std=c++17 -w $$ff -o $(TESTTMP)/cx17_nortti.gxx test/cpp17/fno_rtti_and_fno_exceptions_drop_the_gxx_macros.cpp || exit 1; \
+	      tools/expect_same.sh cx17_nortti_macros_$$f "$$($(TESTTMP)/cx17_nortti)" "$$($(TESTTMP)/cx17_nortti.gxx)" || exit 1; \
+	    done; \
 	    ./$(COMPILER) --cxx17 -c -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
 	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \

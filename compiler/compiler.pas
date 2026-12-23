@@ -3133,6 +3133,7 @@ begin
         0 and no type_info is referenced (g++'s; the objects gcc's cc1
         links have no _ZTI* for its classes) }
       {$ifndef PXX_NO_CFRONT}CxaRTTI := option = '-frtti';{$endif}
+      CxxNoRTTI := option = '-fno-rtti';
       Inc(i);
     end
     else if (option = '-fno-exceptions') or (option = '-fexceptions') then

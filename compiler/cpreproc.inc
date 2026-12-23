@@ -5525,6 +5525,13 @@ begin
     CPAddLiteral('__STDC_HOSTED__', '01');
   if CGccCmodelKernel then CPAddLiteral('__code_model_kernel__', '1');
   if CGccCmodelLarge then CPAddLiteral('__code_model_large__', '1');
+  { -fno-rtti / -fno-exceptions: g++ then leaves __GXX_RTTI, __cpp_rtti,
+    __EXCEPTIONS and __cpp_exceptions out, and the gxx15 predefs header
+    tests these to do the same. googletest with -fno-rtti (leveldb's build)
+    read GTEST_HAS_RTTI as 1 and called dynamic_cast on objects with no
+    type_info: a crash at static initialization }
+  if CxxNoRTTI then CPAddLiteral('__PXX_NO_RTTI__', '1');
+  if CxxNoExceptions then CPAddLiteral('__PXX_NO_EXCEPTIONS__', '1');
   { <assert.h> on the system-library path: its impl (__pxx_assert_fail) is
     not pulled there and no libc exports it, so the header binds assert() to
     the libc's own __assert_fail instead (glibc and musl share its signature).

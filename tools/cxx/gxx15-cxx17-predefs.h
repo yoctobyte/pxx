@@ -1,7 +1,8 @@
 /* g++ 15 -std=c++17 predefined C++ feature-test and identity macros
    (`g++ -std=c++17 -dM -E -x c++ /dev/null`, the __cpp_/__GXX/__GNUG__/
    __STDCPP lines). With -fno-exceptions -fno-rtti, __cpp_exceptions,
-   __cpp_rtti and __GXX_RTTI are absent. Generated 2026-12-08 for the
+   __cpp_rtti and __GXX_RTTI are absent: pxx predefines __PXX_NO_RTTI__ and
+   __PXX_NO_EXCEPTIONS__ for those flags, and this file tests them. Generated 2026-12-08 for the
    C++17 frontend; see feature-cpp17-libstdcxx-15-header-census. */
 #define __cpp_aggregate_bases 201603L
 #define __cpp_aggregate_nsdmi 201304L
@@ -17,13 +18,17 @@
 #define __cpp_delegating_constructors 200604L
 #define __cpp_digit_separators 201309L
 #define __cpp_enumerator_attributes 201411L
+#ifndef __PXX_NO_EXCEPTIONS__
 #define __cpp_exceptions 199711L
+#endif
 /* g++'s GNU spelling of the same, outside the __cpp_ set this file was cut
    from: fmt (core.h) and others test `defined(__GNUC__) &&
    !defined(__EXCEPTIONS)` and without it built with exceptions off
    (an assert where fmt::format_error should be thrown). libstdc++ itself
    does not test it */
+#ifndef __PXX_NO_EXCEPTIONS__
 #define __EXCEPTIONS 1
+#endif
 #define __cpp_fold_expressions 201603L
 #define __cpp_generic_lambdas 201304L
 #define __cpp_guaranteed_copy_elision 201606L
@@ -44,7 +49,9 @@
 #define __cpp_raw_strings 200710L
 #define __cpp_ref_qualifiers 200710L
 #define __cpp_return_type_deduction 201304L
+#ifndef __PXX_NO_RTTI__
 #define __cpp_rtti 199711L
+#endif
 #define __cpp_runtime_arrays 198712L
 #define __cpp_rvalue_reference 200610L
 #define __cpp_rvalue_references 200610L
@@ -67,7 +74,9 @@
 #define __USER_LABEL_PREFIX__
 #define __GXX_CONSTEXPR_ASM__ 1
 #define __GXX_EXPERIMENTAL_CXX0X__ 1
+#ifndef __PXX_NO_RTTI__
 #define __GXX_RTTI 1
+#endif
 #define __GXX_WEAK__ 1
 #define __STDCPP_DEFAULT_NEW_ALIGNMENT__ 16
 #define __STDCPP_THREADS__ 1
