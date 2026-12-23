@@ -25578,6 +25578,7 @@ var
   pArrOfPtr2: Boolean;   { a `T **t` param over an array typedef of pointers }
   vaSaveSym, vaSaveRec, vaOverflowSym: Integer;
   parenName, isVariadic, wasNewProc, fnRetIsFunc, forceSystemExternal, sigMatch, paramsOverflow, pFnVoid, emptyList: Boolean;
+  retIsVoid: Boolean;
   xnI: Integer; xnBad: Boolean;   { cross-namespace float-class check }
   mangIdx, mangAny, mangBound: Integer;   { `<unit>_pas_<Name>` candidate scan; mangAny = any candidate (for the diagnostic), mangBound = the one the signature selected }
   defPeekPos: Integer; isDefinition: Boolean;   { does a body follow? (bug-c-definition-of-an-intrinsic-name-overwrites-the-pascal-routine) }
@@ -25689,6 +25690,7 @@ begin
   retRecId := REC_NONE;
   if retType = tyRecord then retRecId := CTypeBaseRec;
   if CTypeIsVoid then retType := tyInteger; { void return: value slot unused }
+  retIsVoid := CTypeIsVoid;
   fnRetIsFunc := CTypeFnRetIsFunc;
   { Initialised HERE, before the branch, because the check that reads it is
     AFTER the branch and only ONE arm used to set it. A function returning a
@@ -26867,6 +26869,8 @@ begin
   AllocVar('Result', retType);
   Procs[procIdx].RetSymIdx := SymCount - 1;
   Syms[SymCount-1].Kind := skLocal;
+  if procIdx >= Length(CProcVoidRet) then SetLength(CProcVoidRet, procIdx * 2 + 64);
+  CProcVoidRet[procIdx] := retIsVoid;
 
   { Aggregate (struct/union by value) return: allocate the hidden destination
     pointer local, exactly like a Pascal record-returning routine. The prologue

@@ -4215,6 +4215,10 @@ var
   WarnMissedFold : Boolean;  { opt-in (--warn-missed-fold) gate for the tripwire. OFF by default: with -O2 the default, inline (-O2) legitimately produces foldable BINOPs on nearly every compile, so the tripwire would spam. Kept as a dev/measurement tool to re-check whether const-fold/identities are now worth reviving (feature-revive-const-fold-identity-pass). }
   RetStoreWatch : Integer;  { x86-64 C -O2: the Result symbol whose store, the statement right before a `return`'s IR_TERMINATE, IR_STORE_SYM should bracket with RetStoreStart/End. -1 = none. }
   RetStoreConstFits : Boolean;  { the watched store's value is an IR_CONST_INT inside the slot type's range: MovRaxImm left rax exactly what the reload would give, so no re-extend either. }
+  { a C function returning void: its Result slot is never written, so the
+    epilogue does not load it (EmitProcEpilog). By proc index; set by
+    ParseCSubroutine. }
+  CProcVoidRet: array of Boolean;
   RetStoreStart, RetStoreEnd : Integer;  { CodeLen before/after that store instruction. EmitProcEpilog, finding CodeLen = RetStoreEnd (nothing emitted since: no cleanup, no label), cuts the store back off and re-extends rax instead of reloading the slot. -1 = none. }
   FloatCmpFlagsNode : Integer;  { x86-64 float compare-into-branch: the IR_BINOP node whose float compare IR_JUMP_IF_FALSE asked to leave in the FLAGS (ucomisd, no setcc). Node identity, so a nested compare inside the operands is unaffected. -1 = none. }
   FloatCmpFlagsSwapped : Boolean;  { set by IR_BINOP when it honoured FloatCmpFlagsNode: True = it emitted `ucomisd xmm0, xmm1` (right vs left, for < and <=), False = `ucomisd xmm1, xmm0`. }

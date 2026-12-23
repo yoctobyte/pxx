@@ -19139,6 +19139,11 @@ begin
         'mov rax, [rbp+%]', Syms[retSymIdx].Offset,
         'mov rdx, [rbp+%]', Syms[retSymIdx].Offset + 8]);
     end
+    else if CProgramMode and (CurProc >= 0) and (CurProc < Length(CProcVoidRet)) and
+            CProcVoidRet[CurProc] then
+      { A C VOID FUNCTION RETURNS NOTHING: its Result slot is never written,
+        and loading it was a read of an uninitialised stack slot into rax at
+        every return (Rainyday's kernel, their 0158 item 7). }
     else if (RetStoreEnd >= 0) and (RetStoreEnd = CodeLen) and
             (RetStoreStart >= 0) and (RetStoreStart < CodeLen) then
     begin
