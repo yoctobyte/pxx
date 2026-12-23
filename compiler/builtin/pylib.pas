@@ -3887,11 +3887,80 @@ end;
   ONE walker for all five, because five copies of "decode, map, re-encode" is
   how the next case-mapping gap gets fixed in four places and missed in the
   fifth. }
+{ A string built from many pieces. `s := s + piece` copies all of s each time
+  unless the piece is one char and s a plain local, so a loop of them is
+  quadratic; this doubles its room instead. Start with PyBufInit, and take the
+  string with PyBufStr once, at the end. }
+type
+  TPyStrBuf = record
+    Buf: AnsiString;
+    Len: Integer;
+  end;
+
+procedure PyBufInit(var b: TPyStrBuf);
+begin
+  b.Buf := '';
+  b.Len := 0;
+end;
+
+procedure PyBufRoom(var b: TPyStrBuf; n: Integer);
+var cap: Integer;
+begin
+  if b.Len + n <= Length(b.Buf) then Exit;
+  cap := 2 * Length(b.Buf);
+  if cap < 32 then cap := 32;
+  if cap < b.Len + n then cap := b.Len + n;
+  SetLength(b.Buf, cap);
+end;
+
+procedure PyBufChar(var b: TPyStrBuf; c: Char);
+begin
+  PyBufRoom(b, 1);
+  PByte(NativeInt(Pointer(b.Buf)) + b.Len)^ := Ord(c);
+  b.Len := b.Len + 1;
+end;
+
+procedure PyBufAdd(var b: TPyStrBuf; const s: AnsiString);
+var n: Integer;
+begin
+  n := Length(s);
+  if n = 0 then Exit;
+  PyBufRoom(b, n);
+  Move(PByte(Pointer(s))^, PByte(NativeInt(Pointer(b.Buf)) + b.Len)^, n);
+  b.Len := b.Len + n;
+end;
+
+{ bytes i .. i+n-1 of s, without a copy in between }
+procedure PyBufSub(var b: TPyStrBuf; const s: AnsiString; i, n: Integer);
+begin
+  if n <= 0 then Exit;
+  PyBufRoom(b, n);
+  Move(PByte(NativeInt(Pointer(s)) + i - 1)^, PByte(NativeInt(Pointer(b.Buf)) + b.Len)^, n);
+  b.Len := b.Len + n;
+end;
+
+procedure PyBufCp(var b: TPyStrBuf; cp: Int64);
+var t: AnsiString;
+begin
+  if (cp >= 0) and (cp < 128) then begin PyBufChar(b, Chr(cp)); Exit; end;
+  t := '';
+  PyCpToUtf8(t, cp);
+  PyBufAdd(b, t);
+end;
+
+function PyBufStr(var b: TPyStrBuf): AnsiString;
+begin
+  SetLength(b.Buf, b.Len);
+  Result := b.Buf;
+  b.Buf := '';
+  b.Len := 0;
+end;
+
 function PyStrMapCase(const s: AnsiString; mode: Integer): AnsiString;
 var i, n: Integer; cp, mapped: Int64; first, prevAlnum: Boolean;
-    wantUp, wantTitle: Boolean;
+    wantUp, wantTitle: Boolean; sb: TPyStrBuf;
 begin
-  Result := '';
+  PyBufInit(sb);
   n := Length(s);
   i := 1;
   first := True;
@@ -3926,28 +3995,29 @@ begin
       LOWER mapping }
     if (mode = 3) and (not wantUp) and (PyCpLowerStr(cp) <> '') then
     begin
-      Result := Result + PyCpLowerStr(cp);
+      PyBufAdd(sb, PyCpLowerStr(cp));
       first := False;
       Continue;
     end;
     if (mode = 1) and (PyCpLowerStr(cp) <> '') then
     begin
-      Result := Result + PyCpLowerStr(cp);
+      PyBufAdd(sb, PyCpLowerStr(cp));
       first := False;
       Continue;
     end;
     if (wantUp or wantTitle) and (PyCpUpperStr(cp) <> '') then
     begin
-      if wantTitle then Result := Result + PyTitleFormOf(PyCpUpperStr(cp))
-      else Result := Result + PyCpUpperStr(cp);
+      if wantTitle then PyBufAdd(sb, PyTitleFormOf(PyCpUpperStr(cp)))
+      else PyBufAdd(sb, PyCpUpperStr(cp));
       first := False;
       Continue;
     end;
     if wantUp or wantTitle then mapped := PyCpUpper(cp)
     else if mode <> 0 then mapped := PyCpLower(cp);
-    PyCpToUtf8(Result, mapped);
+    PyBufCp(sb, mapped);
     first := False;
   end;
+  Result := PyBufStr(sb);
 end;
 
 function pystr_upper(const s: AnsiString): AnsiString;
@@ -4502,42 +4572,53 @@ begin
   Result := found;
   Exit;
 end;
+function PyUtf8At(const s: AnsiString; i: Integer; var len: Integer): Integer; forward;
+
 function pystr_maketrans(const frm: AnsiString; const t: AnsiString): TPyDict;
-var d: TPyDict; i, n: Integer;
+var d: TPyDict; i, j, n, m, a, b: Integer;
 begin
-  d := TPyDict.Create;
-  n := Length(frm);
   { CPython raises when the two arguments differ in length; matching that keeps
     a silently truncated table from being built. }
-  if n <> Length(t) then
+  if PyStrCharLen(frm) <> PyStrCharLen(t) then
     raise ValueError.Create(
       'the first two maketrans arguments must have equal length');
-  for i := 1 to n do
-    d.store(Ord(frm[i]), Ord(t[i]));
+  d := TPyDict.Create;
+  i := 1; j := 1;
+  while (i <= Length(frm)) and (j <= Length(t)) do
+  begin
+    a := PyUtf8At(frm, i, n);
+    b := PyUtf8At(t, j, m);
+    d.store(a, b);
+    i := i + n; j := j + m;
+  end;
   Result := d;
 end;
 
 function pystr_translate(const s: AnsiString; t: TPyDict): AnsiString;
-var i: Integer; k, v: Variant; tag: Int64;
+var i, cp, n: Integer; k, v: Variant; tag: Int64; sb: TPyStrBuf;
 begin
-  Result := '';
   if t = nil then begin Result := s; Exit; end;
-  for i := 1 to Length(s) do
+  PyBufInit(sb);
+  i := 1;
+  while i <= Length(s) do
   begin
-    k := Ord(s[i]);
-    if not pydictcontains(t, k) then
-    begin
-      Result := Result + s[i];        { absent: unchanged }
-      Continue;
-    end;
-    v := t.fetch(k);
-    tag := pyvartag(v);
-    if tag = 0 then Continue;         { None: DELETE the character }
-    if tag = 6 then                   { a string replacement, possibly >1 char }
-      Result := Result + VariantToStr(v)   { not PyVarText — see pystr_startswith_any }
+    cp := PyUtf8At(s, i, n);
+    k := cp;
+    if (cp < 0) or not pydictcontains(t, k) then
+      PyBufSub(sb, s, i, n)             { absent: unchanged }
     else
-      Result := Result + Chr(pyvar_to_int(v) and 255);
+    begin
+      v := t.fetch(k);
+      tag := pyvartag(v);
+      if tag = 0 then                   { None: DELETE the character }
+      else if tag = 6 then              { a string replacement, possibly >1 char }
+        PyBufAdd(sb, VariantToStr(v))   { not PyVarText — see pystr_startswith_any }
+      else
+        PyBufCp(sb, pyvar_to_int(v));
+    end;
+    i := i + n;
   end;
+  Result := PyBufStr(sb);
 end;
 
 
@@ -9979,23 +10060,23 @@ begin
     pyid_v := PPyVarRec(@v)^.Payload;
 end;
 
-function PyUtf8At(const s: AnsiString; i: Integer; var len: Integer): Integer; forward;
-function PyUniEscape(cp: Integer): AnsiString; forward;
+procedure PyBufUniEscape(var b: TPyStrBuf; cp: Integer); forward;
 
 function pyascii_v(const v: Variant): AnsiString;
-var r: AnsiString; i, cp, n: Integer;
+var r: AnsiString; i, cp, n: Integer; sb: TPyStrBuf;
 begin
   r := pyvar_repr(v);
-  Result := '';
+  PyBufInit(sb);
   i := 1;
   while i <= Length(r) do
   begin
     cp := PyUtf8At(r, i, n);
     if cp < 0 then cp := $DC00 + Ord(r[i]);          { as surrogateescape has it }
-    if cp < 128 then Result := Result + r[i]
-    else Result := Result + PyUniEscape(cp);
+    if cp < 128 then PyBufChar(sb, r[i])
+    else PyBufUniEscape(sb, cp);
     i := i + n;
   end;
+  Result := PyBufStr(sb);
 end;
 
 function TPyDict.indexof(const k: Variant): Integer;
@@ -25463,17 +25544,18 @@ begin
 end;
 
 { \xNN, \uNNNN or \UNNNNNNNN, the shortest that holds cp }
-function PyUniEscape(cp: Integer): AnsiString;
+procedure PyBufUniEscape(var b: TPyStrBuf; cp: Integer);
 const hexd: AnsiString = '0123456789abcdef';
 var n: Integer;
 begin
-  if cp < $100 then begin Result := '\x'; n := 2; end
-  else if cp < $10000 then begin Result := '\u'; n := 4; end
-  else begin Result := '\U'; n := 8; end;
+  PyBufChar(b, '\');
+  if cp < $100 then begin PyBufChar(b, 'x'); n := 2; end
+  else if cp < $10000 then begin PyBufChar(b, 'u'); n := 4; end
+  else begin PyBufChar(b, 'U'); n := 8; end;
   while n > 0 do
   begin
     Dec(n);
-    Result := Result + hexd[((cp shr (4 * n)) and 15) + 1];
+    PyBufChar(b, hexd[((cp shr (4 * n)) and 15) + 1]);
   end;
 end;
 
@@ -25491,7 +25573,7 @@ begin
 end;
 
 function PyReprQuote(const s: AnsiString): AnsiString;
-var i, cp, n: Integer; ch: Char; useDq, hasSq, hasDq: Boolean;
+var i, cp, n: Integer; sb: TPyStrBuf; ch: Char; useDq, hasSq, hasDq: Boolean;
 begin
   { Python's repr prefers ' but switches to " when the string CONTAINS a single
     quote and NO double quote, so repr("it's") is "it's" and not 'it\'s'.
@@ -25511,7 +25593,8 @@ begin
     else if s[i] = '"' then hasDq := True;
   end;
   useDq := hasSq and (not hasDq);
-  if useDq then Result := '"' else Result := QuoteCh;
+  PyBufInit(sb);
+  if useDq then PyBufChar(sb, '"') else PyBufChar(sb, QuoteCh);
   i := 0;
   while i < Length(s) do
   begin
@@ -25521,14 +25604,14 @@ begin
     begin
       cp := PyUtf8At(s, i, n);
       { a stray byte stays as it is }
-      if (cp >= 0) and not PyUniPrintable(cp) then Result := Result + PyUniEscape(cp)
-      else Result := Result + Copy(s, i, n);
+      if (cp >= 0) and not PyUniPrintable(cp) then PyBufUniEscape(sb, cp)
+      else PyBufSub(sb, s, i, n);
       i := i + n - 1;
     end
-    else if ch = '\' then Result := Result + '\\'
-    else if ch = #10 then Result := Result + '\n'
-    else if ch = #9 then Result := Result + '\t'
-    else if ch = #13 then Result := Result + '\r'
+    else if ch = '\' then PyBufAdd(sb, '\\')
+    else if ch = #10 then PyBufAdd(sb, '\n')
+    else if ch = #9 then PyBufAdd(sb, '\t')
+    else if ch = #13 then PyBufAdd(sb, '\r')
     { …and every OTHER non-printable as \xNN, which is what makes a repr
       round-trippable and safe to put in a log. They were emitted RAW: a
       formfeed or a vertical tab simply vanished on a terminal, and repr of a
@@ -25539,17 +25622,18 @@ begin
       Found while writing mimic_string, whose `whitespace` constant is six
       characters and repr'd as four. }
     else if (ch < ' ') or (ch = #127) then
-      Result := Result + '\x' + PyHexByte(Ord(ch))
+      PyBufUniEscape(sb, Ord(ch))
     else if useDq then
     begin
-      if ch = '"' then Result := Result + '\"' else Result := Result + ch;
+      if ch = '"' then PyBufAdd(sb, '\"') else PyBufChar(sb, ch);
     end
     else
     begin
-      if ch = QuoteCh then Result := Result + '\' + QuoteCh else Result := Result + ch;
+      if ch = QuoteCh then PyBufAdd(sb, '\' + QuoteCh) else PyBufChar(sb, ch);
     end;
   end;
-  if useDq then Result := Result + '"' else Result := Result + QuoteCh;
+  if useDq then PyBufChar(sb, '"') else PyBufChar(sb, QuoteCh);
+  Result := PyBufStr(sb);
 end;
 
 function pyrepr_of(const s: AnsiString): AnsiString;
@@ -29527,20 +29611,22 @@ end;
 
 
 function pylist_repr(l: TPyList): AnsiString;
-var i: Integer;
+var i: Integer; sb: TPyStrBuf;
 begin
   if l = nil then begin Result := '[]'; Exit; end;
   { a class over set writes its own name: `Tags({1, 2})` }
   if (l.FKind in [PYSEQ_SET, PYSEQ_FROZENSET]) and PyIsSubObj(l) then
   begin
-    Result := PyQualTail(TObject(l).ClassName) + '(';
+    PyBufInit(sb);
+    PyBufAdd(sb, PyQualTail(TObject(l).ClassName) + '(');
     for i := 0 to l.count - 1 do
     begin
-      if i > 0 then Result := Result + ', ' else Result := Result + '{';
-      Result := Result + pyvar_repr(l.at(i));
+      if i > 0 then PyBufAdd(sb, ', ') else PyBufAdd(sb, '{');
+      PyBufAdd(sb, pyvar_repr(l.at(i)));
     end;
-    if l.count > 0 then Result := Result + '}';
-    Result := Result + ')';
+    if l.count > 0 then PyBufAdd(sb, '}');
+    PyBufAdd(sb, ')');
+    Result := PyBufStr(sb);
     Exit;
   end;
   { CPython has no empty-set DISPLAY — `{}` is an empty dict — so it reprs an
@@ -29555,30 +29641,32 @@ begin
     `frozenset({1, 2})` — the braces are the SET display with the type name
     wrapped round it, which is why this is a prefix/suffix rather than a third
     bracket pair. }
+  PyBufInit(sb);
   if l.FKind = PYSEQ_FROZENSET then
   begin
     if l.count = 0 then begin Result := 'frozenset()'; Exit; end;
-    Result := 'frozenset({';
+    PyBufAdd(sb, 'frozenset({');
   end
-  else if l.FKind = PYSEQ_TUPLE then Result := '('
-  else if l.FKind = PYSEQ_SET then Result := '{'
-  else Result := '[';
+  else if l.FKind = PYSEQ_TUPLE then PyBufChar(sb, '(')
+  else if l.FKind = PYSEQ_SET then PyBufChar(sb, '{')
+  else PyBufChar(sb, '[');
   for i := 0 to l.count - 1 do
   begin
-    if i > 0 then Result := Result + ', ';
-    Result := Result + pyvar_repr(l.at(i));
+    if i > 0 then PyBufAdd(sb, ', ');
+    PyBufAdd(sb, pyvar_repr(l.at(i)));
   end;
   { Python's one-element tuple keeps its comma — `(1,)` — because `(1)` is just
     a parenthesised value. }
-  if (l.FKind = PYSEQ_TUPLE) and (l.count = 1) then Result := Result + ',';
-  if l.FKind = PYSEQ_FROZENSET then Result := Result + '})'
-  else if l.FKind = PYSEQ_TUPLE then Result := Result + ')'
-  else if l.FKind = PYSEQ_SET then Result := Result + '}'
-  else Result := Result + ']';
+  if (l.FKind = PYSEQ_TUPLE) and (l.count = 1) then PyBufAdd(sb, ',');
+  if l.FKind = PYSEQ_FROZENSET then PyBufAdd(sb, '})')
+  else if l.FKind = PYSEQ_TUPLE then PyBufAdd(sb, ')')
+  else if l.FKind = PYSEQ_SET then PyBufAdd(sb, '}')
+  else PyBufAdd(sb, ']');
+  Result := PyBufStr(sb);
 end;
 
 function pydict_repr(d: TPyDict): AnsiString;
-var i: Integer; ks, mc, pair: TPyList; k: Variant;
+var i: Integer; ks, mc, pair: TPyList; k: Variant; sb: TPyStrBuf;
 begin
   if d = nil then begin Result := '{}'; Exit; end;
   { A COUNTER prints as CPython's does: `Counter({...})` in most_common order
@@ -29590,29 +29678,33 @@ begin
     if mc.count = 0 then Result := 'Counter()'
     else
     begin
-      Result := 'Counter({';
+      PyBufInit(sb);
+      PyBufAdd(sb, 'Counter({');
       for i := 0 to mc.count - 1 do
       begin
-        if i > 0 then Result := Result + ', ';
+        if i > 0 then PyBufAdd(sb, ', ');
         pair := TPyList(pyvarobj(mc.at(i)));
-        Result := Result + pyvar_repr(pair.at(0)) + ': ' + pyvar_repr(pair.at(1));
+        begin PyBufAdd(sb, pyvar_repr(pair.at(0))); PyBufAdd(sb, ': '); PyBufAdd(sb, pyvar_repr(pair.at(1))); end;
       end;
-      Result := Result + '})';
+      PyBufAdd(sb, '})');
+      Result := PyBufStr(sb);
     end;
     PXXObjRelease(Pointer(mc));
     Exit;
   end;
-  Result := '{';
+  PyBufInit(sb);
+  PyBufChar(sb, '{');
   ks := d.keylist;
   for i := 0 to ks.count - 1 do
   begin
-    if i > 0 then Result := Result + ', ';
+    if i > 0 then PyBufAdd(sb, ', ');
     k := ks.at(i);
-    Result := Result + pyvar_repr(k) + ': ' + pyvar_repr(d.fetch(k));
+    begin PyBufAdd(sb, pyvar_repr(k)); PyBufAdd(sb, ': '); PyBufAdd(sb, pyvar_repr(d.fetch(k))); end;
   end;
   { see dict(): keylist constructs a fresh list that nothing else releases }
   PXXObjRelease(Pointer(ks));
-  Result := Result + '}';
+  PyBufChar(sb, '}');
+  Result := PyBufStr(sb);
   { a defaultdict names its factory, as CPython's repr does:
     `defaultdict(<class 'list'>, {1: [2]})` }
   if d.FHasFactory then
@@ -29647,7 +29739,7 @@ begin
 end;
 
 function pybytes_repr(b: TPyBytes): AnsiString;
-var i, c: Integer; q: Char; hasSq, hasDq: Boolean;
+var i, c: Integer; q: Char; hasSq, hasDq: Boolean; sb: TPyStrBuf;
 const HexD: array[0..15] of Char = ('0','1','2','3','4','5','6','7','8','9','a','b','c','d','e','f');
 begin
   hasSq := False; hasDq := False;
@@ -29659,23 +29751,26 @@ begin
       else if c = 34 then hasDq := True;
     end;
   if hasSq and (not hasDq) then q := '"' else q := '''';
-  Result := 'b' + q;
+  PyBufInit(sb);
+  PyBufChar(sb, 'b');
+  PyBufChar(sb, q);
   if b <> nil then
     for i := 0 to b.count - 1 do
     begin
       c := b.at(i);
-      if c = 92 then Result := Result + '\\'
-      else if c = Ord(q) then Result := Result + '\' + q
-      else if c = 9 then Result := Result + '\t'
-      else if c = 10 then Result := Result + '\n'
-      else if c = 13 then Result := Result + '\r'
-      else if (c >= 32) and (c <= 126) then Result := Result + Chr(c)
+      if c = 92 then PyBufAdd(sb, '\\')
+      else if c = Ord(q) then begin PyBufChar(sb, '\'); PyBufChar(sb, q); end
+      else if c = 9 then PyBufAdd(sb, '\t')
+      else if c = 10 then PyBufAdd(sb, '\n')
+      else if c = 13 then PyBufAdd(sb, '\r')
+      else if (c >= 32) and (c <= 126) then PyBufChar(sb, Chr(c))
       else
       begin
-        Result := Result + '\x' + HexD[(c shr 4) and 15] + HexD[c and 15];
+        PyBufUniEscape(sb, c);
       end;
     end;
-  Result := Result + q;
+  PyBufChar(sb, q);
+  Result := PyBufStr(sb);
   { CPython renders a bytearray as `bytearray(b'..')` — the same bytes literal
     wrapped in its type name — so the wrap goes on AFTER the escaping above and
     reuses all of it rather than duplicating the quoting rules.

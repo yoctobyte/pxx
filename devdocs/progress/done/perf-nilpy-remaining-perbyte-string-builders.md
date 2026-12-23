@@ -2,6 +2,7 @@
 track: N
 prio: 40
 type: perf
+status: done
 ---
 
 # NilPy: remaining pylib string builders still append per-byte (O(n²))
@@ -44,3 +45,20 @@ Still open, not attempted this pass: `PyReprQuote`, `PyFmtBase`/f-string
 helpers, and the strip family (`pystr_strip`/`lstrip`/`rstrip[_chars]`) —
 each its own, smaller preallocation fix in the same shape, left for a
 follow-up rather than done all at once under one ticket.
+
+## 2026-12-23: done
+
+A growing buffer (`TPyStrBuf`, PyBuf* in pylib) under title, swapcase,
+capitalize, upper, lower, translate, ascii and the repr of str, bytes, list,
+tuple, set, dict and Counter. All linear now; repr of a 20000-entry dict went
+from 21 s to 0.03 s. The strip family, padding, `%` and f-strings were linear
+already. A one-char append to a plain local or Result is in place; appending a
+longer piece, or through a `var` parameter, copies the whole string.
+
+With it: translate and maketrans work on characters, not bytes
+(`"\u00e9".translate({233: "e"})` did nothing).
+
+Test: test_nilpy_string_builders.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

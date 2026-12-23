@@ -1,0 +1,29 @@
+# The string builders that grew their result piece by piece were quadratic:
+# title, swapcase, capitalize, translate, ascii and the repr of str, bytes,
+# list, dict, set. The sizes here take minutes that way. translate also looked
+# up bytes instead of characters.
+from collections import Counter, OrderedDict, defaultdict, deque
+
+class P:
+    def __init__(self, n):
+        self.n = n
+    def __repr__(self):
+        if self.n < 0:
+            raise ValueError("neg")
+        return "P(%d)" % self.n
+
+print("é日x".translate({233: "e", 26085: None, 120: 8364}), "abc".translate({97: "AAA", 98: None, 99: 0x1F600}))
+print("abc".translate(str.maketrans("ab", "é日")), "héllo wörld ß ŉ".title(), "Straße ÉÀ".swapcase(), "éCOLE".capitalize(), "İX".lower())
+print(ascii("é日😀'\"\\\n\x7f"), repr("é\u200b'\""), repr("it's"), repr(""), ascii(""))
+print([], [1], (), (1,), (1, 2), set(), {1}, frozenset(), frozenset({1}), {}, {"a": [1, (2,)]}, [P(1), None, True, 1.5])
+print(Counter("abca"), Counter(), OrderedDict(a=1), OrderedDict(), defaultdict(list, {1: [2]}), deque([1, 2], maxlen=3))
+print(b"", b"a'b", b"a'\"", b"\x00\t\n\r\\\xff", bytearray(b"q\x80"))
+for bad in ([P(1), P(-1)], {1: P(-1)}, (P(-1),)):
+    try:
+        print(repr(bad))
+    except ValueError as e:
+        print("ValueError", e)
+n = 200000
+print(len(repr(list(range(n)))), len(repr({i: i for i in range(n)})), len(repr(tuple(range(n)))))
+print(len(("ab " * n).title()), len(("é日" * n).swapcase()), len(("ab" * n).translate({97: "xyz"})))
+print(len(repr("é\n" * n)), len(ascii("日" * n)), len(repr(b"a\x01'" * n)))

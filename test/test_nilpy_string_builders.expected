@@ -1,0 +1,12 @@
+e€ AAA😀
+é日c Héllo Wörld Ss ʼN sTRASSE éà École i̇x
+'\xe9\u65e5\U0001f600\'"\\\n\x7f' 'é\u200b\'"' "it's" '' ''
+[] [1] () (1,) (1, 2) set() {1} frozenset() frozenset({1}) {} {'a': [1, (2,)]} [P(1), None, True, 1.5]
+Counter({'a': 2, 'b': 1, 'c': 1}) Counter() OrderedDict({'a': 1}) OrderedDict() defaultdict(<class 'list'>, {1: [2]}) deque([1, 2], maxlen=3)
+b'' b"a'b" b'a\'"' b'\x00\t\n\r\\\xff' bytearray(b'q\x80')
+ValueError neg
+ValueError neg
+ValueError neg
+1488890 2977780 1488890
+600000 400000 800000
+600002 1200002 1200003
