@@ -3,7 +3,7 @@ slug: feature-n-subprocess-run-has-no-cwd-parameter-and-adding-one-is-a-pal-sign
 type: feature
 track: N
 prio: 40
-status: open
+status: done
 summary: "`subprocess.run(argv, cwd=...)` refuses with `run has no parameter named 'cwd'` — TSP's menu.py uses it twice. The MECHANISM is one line in the child and the COST is the signature: `cwd` has to travel through `run`, `Popen.Create`, `PalVforkAndExec` and all three PAL backends (posix, esp, wasi), interface and implementation. Characterised, not started. The load-bearing correction to the first reading: `PalBackendVforkAndExec` does a REAL fork despite its name, and the child runs a Pascal path before `execve`, so the chdir belongs in the CHILD and there is no thread-safety hazard — the parent-chdir-and-restore hack that a reader would reach for first is both unnecessary and wrong."
 ---
 
@@ -73,3 +73,11 @@ own cwd, asserting it is the requested directory and **not** the parent's — wi
 the requested directory chosen so it differs from the parent's, or the row
 cannot fail. Plus a row asserting the parent's own cwd is unchanged afterwards,
 which is what catches the parent-chdir implementation if someone writes it.
+
+## Closed 2026-12-23
+
+`run`, `Popen` and `call` take `cwd=`: the parent steps into the directory around
+the fork, not the child, so another thread can see the moved cwd for that long.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

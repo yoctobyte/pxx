@@ -1,0 +1,30 @@
+# os.system, shell=, env=, input=, check_output, getoutput, wait(timeout=), with Popen
+import os
+import subprocess
+from subprocess import PIPE, Popen
+print(os.system("exit 3") >> 8, os.system("true"))
+print(subprocess.check_output(["echo", "x"]), subprocess.check_output("echo a; echo b", shell=True, text=True))
+print(subprocess.call(["false"]), subprocess.call("exit 4", shell=True), subprocess.check_call(["true"]))
+try: subprocess.check_call(["false"])
+except subprocess.CalledProcessError as e: print(e, e.returncode)
+try: subprocess.check_output("echo part; exit 5", shell=True)
+except subprocess.CalledProcessError as e: print(e.returncode, e.output)
+print(subprocess.run(["cat"], input="hello\n", text=True, capture_output=True).stdout)
+big = b"0123456789" * 50000
+r = subprocess.run(["cat"], input=big, stdout=PIPE)
+print(len(r.stdout), r.stdout == big, r.args)
+print(subprocess.run(["true"], input=big).returncode)
+print(subprocess.run("echo $FOO-$HOME", shell=True, env={"FOO": "bar"}, capture_output=True, text=True).stdout)
+p = Popen(["sort"], stdin=PIPE, stdout=PIPE, text=True)
+print(p.communicate("b\na\n"), p.returncode)
+with Popen(["echo", "with"], stdout=PIPE, encoding="utf-8") as p:
+    print(p.stdout.read())
+print(p.returncode)
+p = Popen(["sleep", "5"])
+try: p.wait(timeout=0.05)
+except subprocess.TimeoutExpired as e: print(e)
+p.kill(); print(p.wait())
+print(subprocess.getoutput("echo o; echo e >&2"), subprocess.getstatusoutput("exit 2"))
+print(subprocess.run("ls /", shell=True, cwd="/", stdout=subprocess.DEVNULL).returncode)
+print(subprocess.run("true").returncode)
+p = Popen(["cat"], stdin=PIPE, stdout=PIPE); print(p.communicate(b"zz"))

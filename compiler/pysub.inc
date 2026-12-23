@@ -1433,6 +1433,21 @@ begin
   end;
 end;
 
+{ Where an import may go: past the docstring and the __future__ imports }
+function PySubImportSpot(lo: Integer): Integer;
+var at: Integer;
+begin
+  at := lo;
+  while Tokens[at].Kind = tkNewline do Inc(at);
+  if (Tokens[at].Kind = tkString) and (Tokens[at + 1].Kind = tkNewline) then at := at + 2;
+  while PyNcIs(at, 'from') and PyNcIs(at + 1, '__future__') do
+  begin
+    while not (Tokens[at].Kind in [tkNewline, tkEOF]) do Inc(at);
+    while Tokens[at].Kind = tkNewline do Inc(at);
+  end;
+  Result := at;
+end;
+
 { An imported module that raises to a power: `import _pxxpow` at its head, whose
   unit hands pylib the RTL's exact pow before the module's body runs. The main
   program does this for itself, too late for its modules. }
@@ -1444,14 +1459,7 @@ begin
     if (Tokens[i].Kind = tkStar) and (Tokens[i + 1].Kind = tkStar) and
        (Tokens[i - 1].Kind in [tkIdent, tkInteger, tkFloat, tkRParen, tkRBrack]) then
     begin
-      at := lo;
-      while Tokens[at].Kind = tkNewline do Inc(at);
-      if (Tokens[at].Kind = tkString) and (Tokens[at + 1].Kind = tkNewline) then at := at + 2;
-      while PyNcIs(at, 'from') and PyNcIs(at + 1, '__future__') do
-      begin
-        while not (Tokens[at].Kind in [tkNewline, tkEOF]) do Inc(at);
-        while Tokens[at].Kind = tkNewline do Inc(at);
-      end;
+      at := PySubImportSpot(lo);
       PySubSnippet('import _pxxpow' + #10, Tokens[at].Line, b);
       PyTbInsert(at, b);
       Exit;
@@ -1585,6 +1593,25 @@ begin
   end;
 end;
 
+{ `os.system(cmd)`: subprocess has the runtime for it, `_os_system`. }
+procedure PySubOsSystem(lo: Integer);
+var i, at: Integer; b: TPyTokBuf; hit: Boolean;
+begin
+  hit := False;
+  for i := lo + 1 to TokCount - 5 do
+    if PyNcIs(i, 'os') and (Tokens[i - 1].Kind <> tkDot) and (Tokens[i + 1].Kind = tkDot) and
+       PyNcIs(i + 2, 'system') and (Tokens[i + 3].Kind = tkLParen) then
+    begin
+      PyNcSetName(i, '_pxxsubp');
+      PyNcSetName(i + 2, '_os_system');
+      hit := True;
+    end;
+  if not hit then Exit;
+  at := PySubImportSpot(lo);
+  PySubSnippet('import subprocess as _pxxsubp' + #10, Tokens[at].Line, b);
+  PyTbInsert(at, b);
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if PySubBusy then Exit;
@@ -1596,6 +1623,7 @@ begin
   PySubSetattr(lo);
   PySubMethodValues(lo);
   PySubKwLambdas(lo);
+  PySubOsSystem(lo);
   PySubPow(lo);
   PySubBusy := False;
 end;

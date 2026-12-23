@@ -8,7 +8,7 @@ prio: 60
 # nilpy: spawn a process (open a file in the desktop's viewer)
 
 - **Type:** feature (Nil-Python frontend, stdlib surface) — **Track N**
-- **Status:** backlog
+- **Status:** done
 - **Opened:** 2026-07-26 — needed by songformatter's Preview PDF action
   ([[feature-demo-songformatter-pxx-target]]).
 
@@ -36,3 +36,12 @@ does not depend on it.
 
 `make test-nilpy` green with a `.npy` case spawning a child and observing its
 effect, + `--tier quick` + self-host byte-identical.
+
+## Closed 2026-12-23
+
+Popen, run and DEVNULL were there. Added: `os.system`, `shell=`, `env=`,
+`input=`, `check_call`, `check_output`, `getoutput`, `getstatusoutput`,
+`wait(timeout=)` and `with Popen(..)`. Test: test_nilpy_subprocess_shell_env_and_input.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

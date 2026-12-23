@@ -21,7 +21,10 @@ unit subprocess;
       `.args`, `.returncode`, `.stdout`, `.stderr` and `.check_returncode()`.
       timeout= kills the child (SIGKILL) and raises TimeoutExpired, as CPython
       does; check=True raises CalledProcessError on a non-zero exit.
-    subprocess.call(argv_list)    -> the return code directly.
+    subprocess.call / check_call(argv, ..) -> the return code directly;
+    check_output -> what the program wrote; getoutput / getstatusoutput(cmd).
+    shell=True runs a string with /bin/sh -c; env= takes a dict; input= is fed
+    to stdin.
     subprocess.DEVNULL / PIPE / STDOUT — the constants. stdout= takes PIPE or
       DEVNULL; stderr= takes PIPE, DEVNULL or STDOUT; stdin= takes PIPE or
       DEVNULL.
@@ -33,8 +36,8 @@ unit subprocess;
       line endings translated to \n, as CPython's text mode does.
     SubprocessError, TimeoutExpired, CalledProcessError: CPython's hierarchy.
 
-  NOT here, and refused rather than approximated: `shell=True`, env=, input=,
-  wait(timeout=). A redirection this unit cannot perform FAILS at the call
+  NOT here: start_new_session= and close_fds= are accepted and do nothing (our
+  own descriptors are close-on-exec). A redirection this unit cannot perform FAILS at the call
   rather than silently running the child with the parent's own stdout -- the
   difference is visible on a terminal and invisible in a log, which is exactly
   the kind of thing a shim must not paper over. POSIX only: the ESP and wasi
@@ -99,10 +102,18 @@ type
                        const stderr: Variant = 0; const stdin: Variant = 0;
                        const text: Variant = 0; const bufsize: Variant = 0;
                        const cwd: Variant = 0;
-                       const universal_newlines: Variant = 0);
+                       const universal_newlines: Variant = 0;
+                       const shell: Variant = 0; const env: Variant = 0;
+                       const start_new_session: Variant = 0;
+                       const close_fds: Variant = 0;
+                       const encoding: Variant = 0; const errors: Variant = 0);
     { Wait for the child and return its exit status, as CPython's does: the
-      exit code, or minus the signal that ended it. }
-    function wait: Integer;
+      exit code, or minus the signal that ended it. timeout= raises
+      TimeoutExpired and leaves the child running. }
+    function wait(const timeout: Variant = 0): Integer;
+    { `with Popen(..) as p:` closes the pipes and waits }
+    function __enter__: Popen;
+    procedure __exit__(const t: Variant; const v: Variant; const tb: Variant);
     { The exit status if the child has finished, None if it is still running. }
     function poll: Variant;
     { SIGKILL / SIGTERM to the child; reaping it is still wait()'s job }
@@ -113,7 +124,7 @@ type
       pipes are drained TOGETHER, so a child that fills one while we read the
       other cannot deadlock. timeout= raises TimeoutExpired and leaves the child
       running, as CPython does; run() is the call that kills it. }
-    function communicate(const timeout: Variant = 0): TPyList;
+    function communicate(const input: Variant = 0; const timeout: Variant = 0): TPyList;
   end;
 
   CompletedProcess = class
@@ -134,9 +145,31 @@ function run(const argv: Variant; const cwd: Variant = 0;
              const stderr: Variant = 0; const stdin: Variant = 0;
              const text: Variant = 0; const timeout: Variant = 0;
              const check: Variant = 0;
-             const universal_newlines: Variant = 0): CompletedProcess;
+             const universal_newlines: Variant = 0;
+             const input: Variant = 0; const shell: Variant = 0;
+             const env: Variant = 0; const encoding: Variant = 0;
+             const errors: Variant = 0): CompletedProcess;
 { `subprocess.call(argv)` — waits and hands back the status. }
-function call(const argv: Variant): Integer;
+function call(const argv: Variant; const stdin: Variant = 0; const stdout: Variant = 0;
+              const stderr: Variant = 0; const shell: Variant = 0; const cwd: Variant = 0;
+              const timeout: Variant = 0; const env: Variant = 0): Integer;
+{ ...and CalledProcessError when it is not 0 }
+function check_call(const argv: Variant; const stdin: Variant = 0; const stdout: Variant = 0;
+                    const stderr: Variant = 0; const shell: Variant = 0; const cwd: Variant = 0;
+                    const timeout: Variant = 0; const env: Variant = 0): Integer;
+{ What the program wrote to stdout; CalledProcessError on a failure }
+function check_output(const argv: Variant; const stdin: Variant = 0; const stderr: Variant = 0;
+                      const shell: Variant = 0; const cwd: Variant = 0;
+                      const timeout: Variant = 0; const universal_newlines: Variant = 0;
+                      const text: Variant = 0; const input: Variant = 0;
+                      const env: Variant = 0; const encoding: Variant = 0;
+                      const errors: Variant = 0): Variant;
+{ (status, output) of a shell command, stderr merged, one trailing newline off }
+function getstatusoutput(const cmd: Variant): TPyList;
+function getoutput(const cmd: Variant): Variant;
+{ os.system(cmd), which PySubOsSystem (compiler/pysub.inc) sends here: the wait
+  status, the exit code times 256 }
+function _os_system(const cmd: Variant): Integer;
 
 implementation
 
@@ -148,6 +181,7 @@ const
     silently merged nothing. }
   STDOUT_REDIRECT = STDOUT;
   POLLIN  = 1;
+  POLLOUT = 4;
   POLLERR = 8;
   POLLHUP = 16;
 
@@ -232,13 +266,42 @@ end;
 { argv[0] is the program; the rest are its arguments, which is Python's shape
   and ExecutePipeline's too. The program is resolved through PATH; argv[0]
   itself is passed on as written, as execvp does. }
+{ The list to run: shell=True hands the text to /bin/sh -c, and a plain string
+  without it is the program alone. }
+function ArgvOf(const argv, shell: Variant): Variant;
+var l, a: TPyList; i: Integer; v: Variant;
+begin
+  if not pyvar_to_bool(shell) and (pyvartag(argv) <> 6) then
+  begin
+    Result := argv;
+    Exit;
+  end;
+  l := TPyList.Create;
+  if pyvar_to_bool(shell) then
+  begin
+    v := '/bin/sh'; l.append(v);
+    v := '-c'; l.append(v);
+  end;
+  if pyvartag(argv) = 6 then l.append(argv)
+  else
+  begin
+    a := pylist_v(argv);
+    for i := 0 to a.count - 1 do begin v := a.at(i); l.append(v); end;
+    PXXObjRelease(Pointer(a));      { pylist_v hands out a reference }
+  end;
+  Result := l;
+  PXXObjRelease(Pointer(l));
+end;
+
 function ArgvProgram(const argv: Variant): AnsiString;
-var l: TPyList;
+var l: TPyList; prog: AnsiString;
 begin
   l := pylist_v(argv);
   if l.count < 1 then
     raise IndexError.Create('subprocess: the argument list is empty');
-  Result := ResolveProgram(pystr_of(l.at(0)));
+  prog := pystr_of(l.at(0));
+  PXXObjRelease(Pointer(l));
+  Result := ResolveProgram(prog);
 end;
 
 { Not given is None (tag 0) or the 0 the parameter defaults to -- the facade
@@ -305,13 +368,19 @@ begin
 end;
 
 constructor Popen.Create(const argv: Variant; const stdout, stderr, stdin,
-                         text, bufsize, cwd, universal_newlines: Variant);
+                         text, bufsize, cwd, universal_newlines, shell, env,
+                         start_new_session, close_fds, encoding, errors: Variant);
 var l: TPyList; i, devNull, devNullIn, devNullErr, res: Integer;
     inR, inW, outR, outW, errR, errW: Integer;
     prog, dir, here: AnsiString;
     argvp: array of PChar;
     holds: array of AnsiString;      { keeps each argument alive across the exec }
     envp: Pointer;
+    envs: array of AnsiString;
+    envPtrs: array of PChar;
+    keys: TPyList;
+    ed: TPyDict;
+    run: Variant;
 begin
   CheckRedirect(stdout, 'stdout', False);
   CheckRedirect(stderr, 'stderr', True);
@@ -320,9 +389,11 @@ begin
   Self.stdout := nil;
   Self.stderr := nil;
   Self.args := argv;
-  FText := pyvar_to_bool(text) or pyvar_to_bool(universal_newlines);
-  prog := ArgvProgram(argv);
-  l := pylist_v(argv);
+  FText := pyvar_to_bool(text) or pyvar_to_bool(universal_newlines) or
+           (pyvartag(encoding) = 6) or (pyvartag(errors) = 6);
+  run := ArgvOf(argv, shell);
+  prog := ArgvProgram(run);
+  l := pylist_v(run);
   { argv[0] is the program itself, as execve wants it, then the arguments,
     then the NULL terminator. }
   SetLength(holds, l.count);
@@ -333,11 +404,28 @@ begin
     argvp[i] := PChar(holds[i]);
   end;
   argvp[l.count] := nil;
+  PXXObjRelease(Pointer(l));
   { The child inherits OUR environment — built in the parent, before vfork, so
     the first-use read of /proc/self/environ does not happen in the child. It
     used to be a hard-coded empty envp, which handed every subprocess `env -i`:
     the child ran with no PATH, HOME or LANG of its own. }
   envp := EnvironmentBlock;
+  if pyvartag(env) = 7 then
+  begin
+    ed := pydict_v(env);
+    keys := ed.keylist;
+    SetLength(envs, keys.count);
+    SetLength(envPtrs, keys.count + 1);
+    for i := 0 to keys.count - 1 do
+    begin
+      envs[i] := pystr_of(keys.at(i)) + '=' + pystr_of(ed.fetch(keys.at(i)));
+      envPtrs[i] := PChar(envs[i]);
+    end;
+    envPtrs[keys.count] := nil;
+    envp := @envPtrs[0];
+    PXXObjRelease(Pointer(keys));
+    PXXObjRelease(Pointer(ed));
+  end;
   { PalVforkAndExec3 dup2's the fds it is given onto 0, 1 and 2 and skips the
     ones that are -1, which are inherited. Pipes are made O_CLOEXEC so a LATER
     child does not inherit this one's ends -- otherwise the read side never
@@ -407,6 +495,25 @@ begin
   if pid < 0 then pyos_raise_oserror(-pid);
 end;
 
+function ReapBy(p: Popen; deadline: Int64): Boolean; forward;
+function DeadlineOf(const timeout: Variant): Int64; forward;
+procedure RaiseTimeout(const cmd, timeout: Variant; const outS, errS: AnsiString;
+                       outPiped, errPiped: Boolean); forward;
+
+function Popen.__enter__: Popen;
+begin
+  Result := Self;
+end;
+
+procedure Popen.__exit__(const t: Variant; const v: Variant; const tb: Variant);
+var r: Integer;
+begin
+  if stdout <> nil then stdout.close;
+  if stderr <> nil then stderr.close;
+  if stdin <> nil then stdin.close;
+  r := wait(pynone);
+end;
+
 procedure Popen.kill;
 var r: Integer;
 begin
@@ -419,10 +526,13 @@ begin
   if (pid > 0) and (returncode = -1) then r := PalKill(pid, 15);
 end;
 
-function Popen.wait: Integer;
+function Popen.wait(const timeout: Variant): Integer;
 { wait4 with no options: block until the child ends. }
 var status: Integer;
 begin
+  if pyvartag(timeout) <> 0 then
+    if not ReapBy(Self, DeadlineOf(timeout)) then
+      RaiseTimeout(args, timeout, '', '', False, False);
   if (pid > 0) and (returncode = -1) then
   begin
     status := 0;
@@ -518,18 +628,28 @@ end;
   deadline passes. Both are polled as ONE set, which is what keeps a child
   that writes a lot to stderr from blocking while we wait on stdout. Answers
   False on the deadline. }
-function Drain(p: Popen; deadline: Int64; var outS, errS: AnsiString): Boolean;
-var fds: array[0..1] of TPollFd;
-    which: array[0..1] of Integer;   { 0 = stdout, 1 = stderr }
+{ ...while feeding inS to its stdin, in pieces no pipe that polls writable
+  blocks on (PIPE_BUF) }
+function Drain(p: Popen; deadline: Int64; const inS: AnsiString; var outS, errS: AnsiString): Boolean;
+var fds: array[0..2] of TPollFd;
+    which: array[0..2] of Integer;   { 0 = stdout, 1 = stderr, 2 = stdin }
+    sent, chunk: Integer;
     buf: array[0..16383] of Byte;
     nf, k, r, old: Integer;
     n: Int64;
     f: TPyFile;
 begin
   Result := True;
+  sent := 0;
+  if (p.stdin <> nil) and (inS = '') then p.stdin.close;
   while True do
   begin
     nf := 0;
+    if (p.stdin <> nil) and (p.stdin.FFd >= 0) then
+    begin
+      fds[nf].fd := p.stdin.FFd; fds[nf].events := POLLOUT; fds[nf].revents := 0;
+      which[nf] := 2; Inc(nf);
+    end;
     if (p.stdout <> nil) and (p.stdout.FFd >= 0) then
     begin
       fds[nf].fd := p.stdout.FFd; fds[nf].events := POLLIN; fds[nf].revents := 0;
@@ -546,7 +666,25 @@ begin
     if r = 0 then begin Result := False; Exit; end;
     if r < 0 then pyos_raise_oserror(-r);
     for k := 0 to nf - 1 do
-      if (fds[k].revents and (POLLIN or POLLHUP or POLLERR)) <> 0 then
+      if which[k] = 2 then
+      begin
+        if fds[k].revents = 0 then Continue;
+        { nobody reads it any more: a write would be a SIGPIPE }
+        if (fds[k].revents and (POLLERR or POLLHUP)) <> 0 then
+        begin
+          p.stdin.close;
+          Continue;
+        end;
+        chunk := Length(inS) - sent;
+        if chunk > 4096 then chunk := 4096;
+        n := PalWrite(fds[k].fd, @inS[sent + 1], chunk);
+        if n = -4 then Continue;
+        if n > 0 then sent := sent + Integer(n);
+        { all of it, or a child that stopped reading (EPIPE), which CPython
+          passes over too }
+        if (n <= 0) or (sent >= Length(inS)) then p.stdin.close;
+      end
+      else if (fds[k].revents and (POLLIN or POLLHUP or POLLERR)) <> 0 then
       begin
         if which[k] = 0 then f := p.stdout else f := p.stderr;
         n := PalRead(fds[k].fd, @buf[0], SizeOf(buf));
@@ -575,7 +713,7 @@ function ReapBy(p: Popen; deadline: Int64): Boolean;
 var r: Integer;
 begin
   Result := True;
-  if deadline < 0 then begin p.wait; Exit; end;
+  if deadline < 0 then begin p.wait(pynone); Exit; end;
   while pyvartag(p.poll) = 0 do
   begin
     if MillisLeft(deadline) <= 0 then begin Result := False; Exit; end;
@@ -583,13 +721,28 @@ begin
   end;
 end;
 
-function Popen.communicate(const timeout: Variant): TPyList;
+{ input= as the bytes to send }
+function InputText(const v: Variant): AnsiString;
+var o: TObject;
+begin
+  Result := '';
+  if pyvartag(v) = 6 then Result := pystr_of(v)
+  else if pyvartag(v) = 7 then
+  begin
+    o := TObject(pyvarobj(v));
+    if not (o is TPyBytes) then
+      raise TypeError.Create('a bytes-like object is required, not ''' + pytype_name_v(v) + '''');
+    SetLength(Result, TPyBytes(o).FLen);
+    if TPyBytes(o).FLen > 0 then Move(PByte(TPyBytes(o).FData)^, Result[1], TPyBytes(o).FLen);
+  end;
+end;
+
+function Popen.communicate(const input: Variant; const timeout: Variant): TPyList;
 var outS, errS: AnsiString; deadline: Int64; l: TPyList; v: Variant; res: Integer;
 begin
   outS := ''; errS := '';
   deadline := DeadlineOf(timeout);
-  if stdin <> nil then stdin.close;   { no input=: the child sees EOF at once }
-  if not Drain(Self, deadline, outS, errS) then
+  if not Drain(Self, deadline, InputText(input), outS, errS) then
     RaiseTimeout(args, timeout, outS, errS, stdout <> nil, stderr <> nil);
   if not ReapBy(Self, deadline) then
     RaiseTimeout(args, timeout, outS, errS, stdout <> nil, stderr <> nil);
@@ -628,8 +781,11 @@ function run(const argv: Variant; const cwd: Variant;
              const stderr: Variant; const stdin: Variant;
              const text: Variant; const timeout: Variant;
              const check: Variant;
-             const universal_newlines: Variant): CompletedProcess;
-var p: Popen; o, e: Variant; cp: CompletedProcess;
+             const universal_newlines: Variant;
+             const input: Variant; const shell: Variant;
+             const env: Variant; const encoding: Variant;
+             const errors: Variant): CompletedProcess;
+var p: Popen; o, e, i: Variant; cp: CompletedProcess;
     outS, errS: AnsiString; deadline: Int64; res: Integer;
 begin
   o := stdout; e := stderr;
@@ -642,15 +798,21 @@ begin
   { every parameter passed EXPLICITLY: an omitted defaulted Variant parameter
     is bug-nilpy-omitted-variant-default-segfaults, and it bites in plain
     Pascal here too }
-  p := Popen.Create(argv, o, e, stdin, text, 0, cwd, universal_newlines);
+  i := stdin;
+  if (pyvartag(input) = 6) or (pyvartag(input) = 7) then
+  begin
+    if Given(stdin) then
+      raise ValueError.Create('stdin and input arguments may not both be used.');
+    i := PIPE;
+  end;
+  p := Popen.Create(argv, o, e, i, text, 0, cwd, universal_newlines, shell, env, 0, 0, encoding, errors);
   deadline := DeadlineOf(timeout);
   outS := ''; errS := '';
-  if p.stdin <> nil then p.stdin.close;
-  if (not Drain(p, deadline, outS, errS)) or (not ReapBy(p, deadline)) then
+  if (not Drain(p, deadline, InputText(input), outS, errS)) or (not ReapBy(p, deadline)) then
   begin
     { CPython's run(): kill the child, reap it, then raise }
     p.kill;
-    p.wait;
+    p.wait(pynone);
     if p.stdout <> nil then p.stdout.close;
     if p.stderr <> nil then p.stderr.close;
     RaiseTimeout(argv, timeout, outS, errS, p.stdout <> nil, p.stderr <> nil);
@@ -660,15 +822,66 @@ begin
   cp.returncode := p.returncode;
   if p.stdout <> nil then cp.stdout := Captured(outS, p.FText) else cp.stdout := pynone;
   if p.stderr <> nil then cp.stderr := Captured(errS, p.FText) else cp.stderr := pynone;
+  { nothing else holds the Popen }
+  PXXObjRelease(Pointer(p));
   if pyvar_to_bool(check) then cp.check_returncode;
   Result := cp;
 end;
 
-function call(const argv: Variant): Integer;
-var p: Popen;
+function call(const argv: Variant; const stdin, stdout, stderr, shell, cwd,
+              timeout, env: Variant): Integer;
+var cp: CompletedProcess;
 begin
-  p := Popen.Create(argv, 0, 0, 0, 0, 0, 0, 0);
-  Result := p.wait;
+  cp := run(argv, cwd, 0, stdout, stderr, stdin, 0, timeout, 0, 0, 0, shell, env, 0, 0);
+  Result := cp.returncode;
+  PXXObjRelease(Pointer(cp));
+end;
+
+function check_call(const argv: Variant; const stdin, stdout, stderr, shell, cwd,
+                    timeout, env: Variant): Integer;
+var cp: CompletedProcess;
+begin
+  cp := run(argv, cwd, 0, stdout, stderr, stdin, 0, timeout, True, 0, 0, shell, env, 0, 0);
+  Result := cp.returncode;
+  PXXObjRelease(Pointer(cp));
+end;
+
+function check_output(const argv: Variant; const stdin, stderr, shell, cwd, timeout,
+                      universal_newlines, text, input, env, encoding, errors: Variant): Variant;
+var cp: CompletedProcess;
+begin
+  cp := run(argv, cwd, 0, PIPE, stderr, stdin, text, timeout, True,
+            universal_newlines, input, shell, env, encoding, errors);
+  Result := cp.stdout;
+  PXXObjRelease(Pointer(cp));
+end;
+
+function getstatusoutput(const cmd: Variant): TPyList;
+var cp: CompletedProcess; s: AnsiString; l: TPyList; v: Variant;
+begin
+  cp := run(cmd, 0, 0, PIPE, STDOUT_REDIRECT, 0, True, pynone, 0, 0, 0, True, 0, 0, 0);
+  s := pystr_of(cp.stdout);
+  v := cp.returncode;
+  PXXObjRelease(Pointer(cp));
+  if (s <> '') and (s[Length(s)] = #10) then SetLength(s, Length(s) - 1);
+  l := TPyList.Create;
+  l.append(v);
+  v := s; l.append(v);
+  Result := pylist_mark_tuple(l);
+end;
+
+function getoutput(const cmd: Variant): Variant;
+var l: TPyList;
+begin
+  l := getstatusoutput(cmd);
+  Result := l.at(1);
+  PXXObjRelease(Pointer(l));
+end;
+
+function _os_system(const cmd: Variant): Integer;
+begin
+  Result := call(cmd, 0, 0, 0, True, 0, pynone, 0);
+  if Result < 0 then Result := -Result else Result := Result * 256;
 end;
 
 end.

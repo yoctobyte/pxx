@@ -6306,6 +6306,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_subprocess_shell_env_and_input.npy $(TESTTMP)/test_nilpy_subp226
+	$(TESTTMP)/test_nilpy_subp226 | diff -u test/test_nilpy_subprocess_shell_env_and_input.expected -
 	./$(COMPILER) test/test_nilpy_setattr_dunder.npy $(TESTTMP)/test_nilpy_sadu26
 	$(TESTTMP)/test_nilpy_sadu26 | diff -u test/test_nilpy_setattr_dunder.expected -
 	./$(COMPILER) test/test_nilpy_a_lambda_that_collects_keywords.npy $(TESTTMP)/test_nilpy_lkw26
