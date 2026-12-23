@@ -673,6 +673,20 @@ begin
   else if CaseEqual(mn,'cvtpd2dq') then begin pfx := $F2; op := $E6; end
   else if CaseEqual(mn,'movhlps')  then begin pfx := 0;   op := $12; end
   else if CaseEqual(mn,'movlhps')  then begin pfx := 0;   op := $16; end
+  { SSE3's, and the reciprocal estimates: crtl's <pmmintrin.h>, <xmmintrin.h> }
+  else if CaseEqual(mn,'rcpps') then begin pfx := 0; op := $53; end
+  else if CaseEqual(mn,'rcpss') then begin pfx := $F3; op := $53; end
+  else if CaseEqual(mn,'rsqrtps') then begin pfx := 0; op := $52; end
+  else if CaseEqual(mn,'rsqrtss') then begin pfx := $F3; op := $52; end
+  else if CaseEqual(mn,'haddps') then begin pfx := $F2; op := $7C; end
+  else if CaseEqual(mn,'haddpd') then begin pfx := $66; op := $7C; end
+  else if CaseEqual(mn,'hsubps') then begin pfx := $F2; op := $7D; end
+  else if CaseEqual(mn,'hsubpd') then begin pfx := $66; op := $7D; end
+  else if CaseEqual(mn,'addsubps') then begin pfx := $F2; op := $D0; end
+  else if CaseEqual(mn,'addsubpd') then begin pfx := $66; op := $D0; end
+  else if CaseEqual(mn,'movsldup') then begin pfx := $F3; op := $12; end
+  else if CaseEqual(mn,'movshdup') then begin pfx := $F3; op := $16; end
+  else if CaseEqual(mn,'movddup') then begin pfx := $F2; op := $12; end
   else begin op := 0; Result := False; end;
 end;
 

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Zlib */
-/* <emmintrin.h>: the SSE2 integer intrinsics, written for pxx from the Intel
+/* <emmintrin.h>: the SSE2 intrinsics, written for pxx from the Intel
    Intrinsics Guide's descriptions (not from gcc's or clang's headers).
 
    __m128i is a GNU vector type, so it is passed and returned in an xmm
@@ -279,5 +279,163 @@ static __inline__ __m128d _mm_castsi128_pd(__m128i __a) { __m128d __r; __PXX_Q(_
 static __inline__ void _mm_lfence(void) { __asm__ __volatile__("lfence" ::: "memory"); }
 static __inline__ void _mm_mfence(void) { __asm__ __volatile__("mfence" ::: "memory"); }
 static __inline__ void _mm_pause(void) { __asm__ __volatile__("pause"); }
+
+/* ---- doubles ---- */
+static __inline__ __m128d _mm_set_pd(double __d1, double __d0) { __m128d __r; __PXX_F(__r)[0] = __d0; __PXX_F(__r)[1] = __d1; return __r; }
+static __inline__ __m128d _mm_setr_pd(double __d0, double __d1) { return _mm_set_pd(__d1, __d0); }
+static __inline__ __m128d _mm_set1_pd(double __d) { return _mm_set_pd(__d, __d); }
+static __inline__ __m128d _mm_set_sd(double __d) { return _mm_set_pd(0, __d); }
+static __inline__ __m128d _mm_setzero_pd(void) { return _mm_set_pd(0, 0); }
+static __inline__ __m128d _mm_undefined_pd(void) { return _mm_set_pd(0, 0); }
+static __inline__ __m128i _mm_undefined_si128(void) { return _mm_setzero_si128(); }
+#define _mm_set_pd1 _mm_set1_pd
+static __inline__ __m128d _mm_move_sd(__m128d __a, __m128d __b) { __PXX_Q(__a)[0] = __PXX_Q(__b)[0]; return __a; }
+
+static __inline__ __m128d _mm_loadu_pd(const double *__p) { return _mm_set_pd(__p[1], __p[0]); }
+static __inline__ __m128d _mm_load_pd(const double *__p) { return _mm_loadu_pd(__p); }
+static __inline__ __m128d _mm_load_sd(const double *__p) { return _mm_set_sd(*__p); }
+static __inline__ __m128d _mm_load1_pd(const double *__p) { return _mm_set1_pd(*__p); }
+static __inline__ __m128d _mm_loadr_pd(const double *__p) { return _mm_set_pd(__p[0], __p[1]); }
+static __inline__ __m128d _mm_loadl_pd(__m128d __a, const double *__p) { __PXX_F(__a)[0] = *__p; return __a; }
+static __inline__ __m128d _mm_loadh_pd(__m128d __a, const double *__p) { __PXX_F(__a)[1] = *__p; return __a; }
+#define _mm_load_pd1 _mm_load1_pd
+static __inline__ void _mm_storeu_pd(double *__p, __m128d __a) { __p[0] = __PXX_F(__a)[0]; __p[1] = __PXX_F(__a)[1]; }
+static __inline__ void _mm_store_pd(double *__p, __m128d __a) { _mm_storeu_pd(__p, __a); }
+static __inline__ void _mm_store_sd(double *__p, __m128d __a) { *__p = __PXX_F(__a)[0]; }
+static __inline__ void _mm_store1_pd(double *__p, __m128d __a) { __p[0] = __p[1] = __PXX_F(__a)[0]; }
+static __inline__ void _mm_storer_pd(double *__p, __m128d __a) { __p[0] = __PXX_F(__a)[1]; __p[1] = __PXX_F(__a)[0]; }
+static __inline__ void _mm_storel_pd(double *__p, __m128d __a) { *__p = __PXX_F(__a)[0]; }
+static __inline__ void _mm_storeh_pd(double *__p, __m128d __a) { *__p = __PXX_F(__a)[1]; }
+#define _mm_store_pd1 _mm_store1_pd
+#define _mm_stream_pd _mm_store_pd
+
+static __inline__ __m128d _mm_add_pd(__m128d __a, __m128d __b) { return __a + __b; }
+static __inline__ __m128d _mm_add_sd(__m128d __a, __m128d __b) { __PXX_F(__a)[0] = __PXX_F(__a)[0] + __PXX_F(__b)[0]; return __a; }
+static __inline__ __m128d _mm_sub_pd(__m128d __a, __m128d __b) { return __a - __b; }
+static __inline__ __m128d _mm_sub_sd(__m128d __a, __m128d __b) { __PXX_F(__a)[0] = __PXX_F(__a)[0] - __PXX_F(__b)[0]; return __a; }
+static __inline__ __m128d _mm_mul_pd(__m128d __a, __m128d __b) { return __a * __b; }
+static __inline__ __m128d _mm_mul_sd(__m128d __a, __m128d __b) { __PXX_F(__a)[0] = __PXX_F(__a)[0] * __PXX_F(__b)[0]; return __a; }
+static __inline__ __m128d _mm_div_pd(__m128d __a, __m128d __b) { return __a / __b; }
+static __inline__ __m128d _mm_div_sd(__m128d __a, __m128d __b) { __PXX_F(__a)[0] = __PXX_F(__a)[0] / __PXX_F(__b)[0]; return __a; }
+__PXX_SSE_BIN(__m128d, _mm_min_pd, "minpd")
+__PXX_SSE_BIN(__m128d, _mm_min_sd, "minsd")
+__PXX_SSE_BIN(__m128d, _mm_max_pd, "maxpd")
+__PXX_SSE_BIN(__m128d, _mm_max_sd, "maxsd")
+__PXX_SSE_BIN(__m128d, _mm_and_pd, "andpd")
+__PXX_SSE_BIN(__m128d, _mm_andnot_pd, "andnpd")
+__PXX_SSE_BIN(__m128d, _mm_or_pd, "orpd")
+__PXX_SSE_BIN(__m128d, _mm_xor_pd, "xorpd")
+__PXX_SSE_BIN(__m128d, _mm_unpacklo_pd, "unpcklpd")
+__PXX_SSE_BIN(__m128d, _mm_unpackhi_pd, "unpckhpd")
+
+/* compares: all ones in a lane where it holds. gt and ge are lt and le
+   with the operands swapped, the instruction set has no others */
+__PXX_SSE_BIN(__m128d, _mm_cmpeq_pd, "cmpeqpd")
+__PXX_SSE_BIN(__m128d, _mm_cmpeq_sd, "cmpeqsd")
+__PXX_SSE_BIN(__m128d, _mm_cmplt_pd, "cmpltpd")
+__PXX_SSE_BIN(__m128d, _mm_cmplt_sd, "cmpltsd")
+__PXX_SSE_BIN(__m128d, _mm_cmple_pd, "cmplepd")
+__PXX_SSE_BIN(__m128d, _mm_cmple_sd, "cmplesd")
+__PXX_SSE_BIN(__m128d, _mm_cmpunord_pd, "cmpunordpd")
+__PXX_SSE_BIN(__m128d, _mm_cmpunord_sd, "cmpunordsd")
+__PXX_SSE_BIN(__m128d, _mm_cmpneq_pd, "cmpneqpd")
+__PXX_SSE_BIN(__m128d, _mm_cmpneq_sd, "cmpneqsd")
+__PXX_SSE_BIN(__m128d, _mm_cmpnlt_pd, "cmpnltpd")
+__PXX_SSE_BIN(__m128d, _mm_cmpnlt_sd, "cmpnltsd")
+__PXX_SSE_BIN(__m128d, _mm_cmpnle_pd, "cmpnlepd")
+__PXX_SSE_BIN(__m128d, _mm_cmpnle_sd, "cmpnlesd")
+__PXX_SSE_BIN(__m128d, _mm_cmpord_pd, "cmpordpd")
+__PXX_SSE_BIN(__m128d, _mm_cmpord_sd, "cmpordsd")
+static __inline__ __m128d _mm_cmpgt_pd(__m128d __a, __m128d __b) { return _mm_cmplt_pd(__b, __a); }
+static __inline__ __m128d _mm_cmpgt_sd(__m128d __a, __m128d __b) { return _mm_move_sd(__a, _mm_cmplt_sd(__b, __a)); }
+static __inline__ __m128d _mm_cmpge_pd(__m128d __a, __m128d __b) { return _mm_cmple_pd(__b, __a); }
+static __inline__ __m128d _mm_cmpge_sd(__m128d __a, __m128d __b) { return _mm_move_sd(__a, _mm_cmple_sd(__b, __a)); }
+static __inline__ __m128d _mm_cmpngt_pd(__m128d __a, __m128d __b) { return _mm_cmpnlt_pd(__b, __a); }
+static __inline__ __m128d _mm_cmpngt_sd(__m128d __a, __m128d __b) { return _mm_move_sd(__a, _mm_cmpnlt_sd(__b, __a)); }
+static __inline__ __m128d _mm_cmpnge_pd(__m128d __a, __m128d __b) { return _mm_cmpnle_pd(__b, __a); }
+static __inline__ __m128d _mm_cmpnge_sd(__m128d __a, __m128d __b) { return _mm_move_sd(__a, _mm_cmpnle_sd(__b, __a)); }
+
+/* the low lanes compared, 0 or 1 */
+static __inline__ int _mm_comieq_sd(__m128d __a, __m128d __b) { return __PXX_F(__a)[0] == __PXX_F(__b)[0]; }
+static __inline__ int _mm_ucomieq_sd(__m128d __a, __m128d __b) { return __PXX_F(__a)[0] == __PXX_F(__b)[0]; }
+static __inline__ int _mm_comilt_sd(__m128d __a, __m128d __b) { return __PXX_F(__a)[0] < __PXX_F(__b)[0]; }
+static __inline__ int _mm_ucomilt_sd(__m128d __a, __m128d __b) { return __PXX_F(__a)[0] < __PXX_F(__b)[0]; }
+static __inline__ int _mm_comile_sd(__m128d __a, __m128d __b) { return __PXX_F(__a)[0] <= __PXX_F(__b)[0]; }
+static __inline__ int _mm_ucomile_sd(__m128d __a, __m128d __b) { return __PXX_F(__a)[0] <= __PXX_F(__b)[0]; }
+static __inline__ int _mm_comigt_sd(__m128d __a, __m128d __b) { return __PXX_F(__a)[0] > __PXX_F(__b)[0]; }
+static __inline__ int _mm_ucomigt_sd(__m128d __a, __m128d __b) { return __PXX_F(__a)[0] > __PXX_F(__b)[0]; }
+static __inline__ int _mm_comige_sd(__m128d __a, __m128d __b) { return __PXX_F(__a)[0] >= __PXX_F(__b)[0]; }
+static __inline__ int _mm_ucomige_sd(__m128d __a, __m128d __b) { return __PXX_F(__a)[0] >= __PXX_F(__b)[0]; }
+static __inline__ int _mm_comineq_sd(__m128d __a, __m128d __b) { return __PXX_F(__a)[0] != __PXX_F(__b)[0]; }
+static __inline__ int _mm_ucomineq_sd(__m128d __a, __m128d __b) { return __PXX_F(__a)[0] != __PXX_F(__b)[0]; }
+
+__PXX_SSE_UN(__m128d, _mm_sqrt_pd, __m128d, "sqrtpd")
+/* the square root of b's low lane, a's high one */
+static __inline__ __m128d _mm_sqrt_sd(__m128d __a, __m128d __b) { return _mm_move_sd(__a, _mm_sqrt_pd(_mm_move_sd(_mm_setzero_pd(), __b))); }
+#define _MM_SHUFFLE2(x, y) (((x) << 1) | (y))
+static __inline__ __m128d _mm_shuffle_pd(__m128d __a, __m128d __b, int __n)
+{
+    __m128d __r;
+    __PXX_Q(__r)[0] = __PXX_Q(__a)[__n & 1]; __PXX_Q(__r)[1] = __PXX_Q(__b)[(__n >> 1) & 1];
+    return __r;
+}
+static __inline__ int _mm_movemask_pd(__m128d __a) { return (int)(__PXX_UQ(__a)[0] >> 63 | __PXX_UQ(__a)[1] >> 63 << 1); }
+
+/* the same bits as another type */
+static __inline__ __m128 _mm_castsi128_ps(__m128i __a) { return *(__m128 *)&__a; }
+static __inline__ __m128i _mm_castps_si128(__m128 __a) { return *(__m128i *)&__a; }
+static __inline__ __m128 _mm_castpd_ps(__m128d __a) { return *(__m128 *)&__a; }
+static __inline__ __m128d _mm_castps_pd(__m128 __a) { return *(__m128d *)&__a; }
+
+/* conversions; the ones without a second t round as the control register says */
+__PXX_SSE_UN(__m128, _mm_cvtepi32_ps, __m128i, "cvtdq2ps")
+__PXX_SSE_UN(__m128d, _mm_cvtepi32_pd, __m128i, "cvtdq2pd")
+__PXX_SSE_UN(__m128i, _mm_cvtps_epi32, __m128, "cvtps2dq")
+__PXX_SSE_UN(__m128i, _mm_cvttps_epi32, __m128, "cvttps2dq")
+__PXX_SSE_UN(__m128i, _mm_cvtpd_epi32, __m128d, "cvtpd2dq")
+__PXX_SSE_UN(__m128i, _mm_cvttpd_epi32, __m128d, "cvttpd2dq")
+__PXX_SSE_UN(__m128, _mm_cvtpd_ps, __m128d, "cvtpd2ps")
+__PXX_SSE_UN(__m128d, _mm_cvtps_pd, __m128, "cvtps2pd")
+__PXX_SSE_TOINT(int, _mm_cvtsd_si32, __m128d, "cvtsd2si")
+__PXX_SSE_TOINT(long long, _mm_cvtsd_si64, __m128d, "cvtsd2si")
+__PXX_SSE_TOINT(int, _mm_cvttsd_si32, __m128d, "cvttsd2si")
+__PXX_SSE_TOINT(long long, _mm_cvttsd_si64, __m128d, "cvttsd2si")
+static __inline__ double _mm_cvtsd_f64(__m128d __a) { return __PXX_F(__a)[0]; }
+static __inline__ __m128d _mm_cvtsi32_sd(__m128d __a, int __v) { __PXX_F(__a)[0] = __v; return __a; }
+static __inline__ __m128d _mm_cvtsi64_sd(__m128d __a, long long __v) { __PXX_F(__a)[0] = __v; return __a; }
+static __inline__ __m128 _mm_cvtsd_ss(__m128 __a, __m128d __b) { __PXX_S(__a)[0] = __PXX_F(__b)[0]; return __a; }
+static __inline__ __m128d _mm_cvtss_sd(__m128d __a, __m128 __b) { __PXX_F(__a)[0] = __PXX_S(__b)[0]; return __a; }
+#define _mm_cvtsd_si64x _mm_cvtsd_si64
+#define _mm_cvttsd_si64x _mm_cvttsd_si64
+#define _mm_cvtsi64x_sd _mm_cvtsi64_sd
+
+/* ---- integers: shifts by a register's count, small loads and stores ---- */
+__PXX_SSE2_BIN(_mm_sll_epi16, "psllw")
+__PXX_SSE2_BIN(_mm_sll_epi32, "pslld")
+__PXX_SSE2_BIN(_mm_sll_epi64, "psllq")
+__PXX_SSE2_BIN(_mm_srl_epi16, "psrlw")
+__PXX_SSE2_BIN(_mm_srl_epi32, "psrld")
+__PXX_SSE2_BIN(_mm_srl_epi64, "psrlq")
+__PXX_SSE2_BIN(_mm_sra_epi16, "psraw")
+__PXX_SSE2_BIN(_mm_sra_epi32, "psrad")
+static __inline__ __m128i _mm_loadu_si64(const void *__p) { return _mm_loadl_epi64(__p); }
+static __inline__ __m128i _mm_loadu_si32(const void *__p) { return _mm_cvtsi32_si128(*(const int *)__p); }
+static __inline__ __m128i _mm_loadu_si16(const void *__p) { return _mm_cvtsi32_si128(*(const unsigned short *)__p); }
+static __inline__ void _mm_storeu_si64(void *__p, __m128i __a) { *(long long *)__p = __PXX_Q(__a)[0]; }
+static __inline__ void _mm_storeu_si32(void *__p, __m128i __a) { *(int *)__p = __PXX_D(__a)[0]; }
+static __inline__ void _mm_storeu_si16(void *__p, __m128i __a) { *(short *)__p = __PXX_W(__a)[0]; }
+static __inline__ void _mm_stream_si64(long long *__p, long long __v) { *__p = __v; }
+static __inline__ void _mm_maskmoveu_si128(__m128i __a, __m128i __m, char *__p)
+{
+    int __i;
+    for (__i = 0; __i < 16; __i++) if (__PXX_B(__m)[__i] < 0) __p[__i] = __PXX_B(__a)[__i];
+}
+static __inline__ void _mm_clflush(const void *__p) { __asm__ __volatile__("clflush %0" : : "m"(*(const char *)__p)); }
+
+static __inline__ __m128i _mm_setr_epi8(char __b0, char __b1, char __b2, char __b3, char __b4, char __b5, char __b6, char __b7,
+                                        char __b8, char __b9, char __b10, char __b11, char __b12, char __b13, char __b14, char __b15)
+{
+    return _mm_set_epi8(__b15, __b14, __b13, __b12, __b11, __b10, __b9, __b8, __b7, __b6, __b5, __b4, __b3, __b2, __b1, __b0);
+}
 
 #endif

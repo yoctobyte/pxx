@@ -12,6 +12,13 @@ __PXX_SSE2_BIN(_mm_maddubs_epi16, "pmaddubsw")
 __PXX_SSE2_BIN(_mm_mulhrs_epi16, "pmulhrsw")
 __PXX_SSE2_BIN(_mm_hadd_epi16, "phaddw")
 __PXX_SSE2_BIN(_mm_hadd_epi32, "phaddd")
+__PXX_SSE2_BIN(_mm_hadds_epi16, "phaddsw")
+__PXX_SSE2_BIN(_mm_hsub_epi16, "phsubw")
+__PXX_SSE2_BIN(_mm_hsub_epi32, "phsubd")
+__PXX_SSE2_BIN(_mm_hsubs_epi16, "phsubsw")
+__PXX_SSE2_BIN(_mm_sign_epi8, "psignb")
+__PXX_SSE2_BIN(_mm_sign_epi16, "psignw")
+__PXX_SSE2_BIN(_mm_sign_epi32, "psignd")
 
 #define __PXX_SSSE3_UN(name, insn) \
 static __inline__ __m128i name(__m128i __a) \

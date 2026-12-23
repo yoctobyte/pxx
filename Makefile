@@ -23855,6 +23855,8 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_bool_cast_constant_condition "$$(nm $(TESTTMP)/c_bool_cast_constant_condition.o | grep -c nope)" "0"
 	$(COMPILER) test/c_crtl_sse4_aes_intrinsics.c $(TESTTMP)/c_crtl_sse4_aes_intrinsics > /dev/null
 	tools/expect_same.sh c_crtl_sse4_aes_intrinsics "$$($(TESTTMP)/c_crtl_sse4_aes_intrinsics)" "$$(cat test/c_crtl_sse4_aes_intrinsics.expected)"
+	$(COMPILER) test/c_crtl_sse_float_intrinsics.c $(TESTTMP)/c_crtl_sse_float_intrinsics > /dev/null
+	tools/expect_same.sh c_crtl_sse_float_intrinsics "$$($(TESTTMP)/c_crtl_sse_float_intrinsics)" "$$(cat test/c_crtl_sse_float_intrinsics.expected)"
 	$(COMPILER) test/c_crtl_string_scans.c $(TESTTMP)/c_crtl_string_scans > /dev/null
 	tools/expect_same.sh c_crtl_string_scans "$$($(TESTTMP)/c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	$(COMPILER) test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random > /dev/null
