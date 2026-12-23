@@ -5878,7 +5878,20 @@ begin
     while a >= 0 do begin CxsExpr(a); a := CtNNext[a]; end;
     if CtNKid[n] >= 0 then a := CxsConstructNode(CtNTok[n], cls, CxsKids(n), True)
     else if CtNA[n] >= 0 then a := CxsConstructNode(CtNTok[n], cls, CtListFrom([CtNA[n]], 1), True)
-    else a := CxsConstructNode(CtNTok[n], cls, CtList(0), True);
+    else
+    begin
+      a := CxsConstructNode(CtNTok[n], cls, CtList(0), True);
+      { T () with T's implicit default constructor deleted, by a base's
+        or a member's ([class.default.ctor]/2): ill-formed, in a SFINAE
+        probe a substitution failure. fmt's has_formatter_impl
+        (`formatter<U, Char> ().format (...)`) found formatter<std::stack
+        <unformattable>> usable: it derives from a disabled formatter }
+      if (CtNDecl[a] < 0) and not CxrConstructible(CtUnqual(t), CtList(0), 0) then
+      begin
+        CxsError(n, 'the default constructor of `' + CtDName[cls] + '` is deleted');
+        Exit;
+      end;
+    end;
     CtNKind[n] := cnkConstruct;
     CtNKid[n] := CtNKid[a];
     CtNA[n] := -1;
