@@ -653,7 +653,6 @@ AN_BINOP Left PyMakeIdent(rngStepSym)
 AN_BINOP Left PyMakeIdent(symIdx)
 AN_BINOP Left PyMakeLenOf(PyMakeIdent(tmps[0]), unpCi)
 AN_BINOP Left PyMakeTruthy(left)
-AN_BINOP Left PyMakeVariantGetItem(node, indexNode)
 AN_BINOP Left Result
 AN_BINOP Left a
 AN_BINOP Left acc

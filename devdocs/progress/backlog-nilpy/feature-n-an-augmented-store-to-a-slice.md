@@ -1,4 +1,6 @@
 ---
+slug: feature-n-an-augmented-store-to-a-slice
+title: "l[a:b] += x is refused"
 track: N
 prio: 20
 type: feature

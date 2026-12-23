@@ -49648,6 +49648,8 @@ begin
   end;
 end;
 
+function PyLexedRangeEnd(startTok: Integer): Integer; forward;
+
 function PyLateOverrideWidens(const cls, mname: AnsiString; late: Boolean; at, depth: Integer;
                               ret: TTypeKind): Boolean;
 { Does a class below `cls` that is laid out after cls's bodies are compiled --

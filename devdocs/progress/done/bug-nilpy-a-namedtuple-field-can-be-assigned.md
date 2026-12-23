@@ -21,4 +21,4 @@ Every store raises AttributeError, static or dynamic: the class text has the mar
 not call super().__init__ had empty fields; the token pass adds the call.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 25deb45e0f.

@@ -34,4 +34,4 @@ overrides it with a result only a variant can stand for; it is a variant from th
 start then. The refusal stays for what that scan does not foresee.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit cc4a106f8d.

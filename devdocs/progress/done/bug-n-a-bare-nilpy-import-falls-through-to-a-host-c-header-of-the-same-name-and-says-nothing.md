@@ -208,4 +208,4 @@ The header route says so for a stdlib name: `note: import pwd is the C header
 grep on test_nilpy_import_header_note in the Makefile.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 1d56e26516.
