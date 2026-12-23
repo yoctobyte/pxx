@@ -203,3 +203,10 @@ Next:
   gcc and g++ 4.7.4; C and C++ smoke print host g++'s output.
   All five of pixx-cc's steps are done. Open: C++ exceptions (pxx --link
   writes no .eh_frame_hdr and ld.sh drops crtbegin/crtend).
+- 2026-12-23, C++ EXCEPTIONS WORK (seven job 20261223-151058-e59f): pxx
+  --link lays .eh_frame out as the zero-terminated link set pxx_eh_frame
+  and pxxrt-anchor.c registers it with __register_frame_info (this
+  libgcc has no .eh_frame_hdr path). smoke-eh.cc prints host g++'s
+  output; build.sh and onsite.sh now run it. Unwinding through
+  pxx-compiled frames (no .eh_frame from pxx) is not possible: a throw
+  must not cross a C callback compiled by pxx.

@@ -148,5 +148,12 @@ if [ -x "$W/prefix/bin/g++" ]; then
   want=$(cat "$R/smoke-cxx.expected")
   echo "smoke c++: $got"
   [ "$got" = "$want" ] || { echo "gcc47 onsite: FAIL c++ (want: $want)"; exit 1; }
+  if [ -f "$R/smoke-eh.cc" ]; then
+    "$W/prefix/bin/g++" -O2 -o "$W/smoke-eh" "$R/smoke-eh.cc"
+    got=$("$W/smoke-eh")
+    want=$(cat "$R/smoke-eh.expected")
+    echo "smoke c++ exceptions: $got"
+    [ "$got" = "$want" ] || { echo "gcc47 onsite: FAIL c++ exceptions (want: $want)"; exit 1; }
+  fi
 fi
 echo "gcc47 onsite: PASS"

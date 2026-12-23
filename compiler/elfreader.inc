@@ -648,16 +648,27 @@ begin
   { gcc's own read-only sections, for the programs a pxx-built gcc links
     through `pxx --link` (tools/nodisx/gcc47/ld.sh): a bare `.rodata`, the
     unwind tables `.eh_frame` (binutils types it SHT_X86_64_UNWIND), and
-    C++'s `.gcc_except_table`. Read-only data, with .data like .rodata.*.
-    The .eh_frame inputs are concatenated with no terminator and no
-    .eh_frame_hdr: enough for a C program, which never unwinds; C++
-    exceptions are not there yet. A non-PIC gcc 4.7 writes .eh_frame and
+    C++'s `.gcc_except_table`. Read-only data, with .data like .rodata.*;
+    .eh_frame goes to the pxx_eh_frame set (below) so C++ can unwind. There
+    is no .eh_frame_hdr. A non-PIC gcc 4.7 writes .eh_frame and
     .gcc_except_table WRITABLE ("aw": EH_TABLES_CAN_BE_READ_ONLY is false
     without -fpic), so both flag sets are taken; they land with .data either
     way. feature-nodisx-gcc-4-7-4-built-by-pxx }
   else if nm = '.rodata' then
     begin k := ELFLNK_K_RODATA; wantTy := 1; wantFl := 2; end
-  else if (nm = '.eh_frame') or (nm = '.gcc_except_table') then
+  { .eh_frame is DATA, as the link set pxx_eh_frame (placed below): every
+    input's records contiguous, then a zero terminator, so libgcc's
+    __register_frame_info can walk them from __start_pxx_eh_frame (the
+    runtime anchor, tools/nodisx/gcc47/pxxrt-anchor.c, registers them).
+    That is what crtbegin's frame_dummy and crtend's terminator do in a
+    GNU link, and ld.sh drops both. }
+  else if nm = '.eh_frame' then
+  begin
+    k := ELFLNK_K_DATA; wantTy := 1;
+    if ty = $70000001 then wantTy := $70000001;
+    if (fl and 1) <> 0 then wantFl := 3 else wantFl := 2;
+  end
+  else if nm = '.gcc_except_table' then
   begin
     k := ELFLNK_K_RODATA; wantTy := 1;
     if (nm = '.eh_frame') and (ty = $70000001) then wantTy := $70000001;
@@ -847,7 +858,9 @@ begin
     if kind < 0 then Exit;
     ElfLnkSecKindOf[slot] := kind;
     if (kind = ELFLNK_K_DATA) and ElfLnkIsCIdent(ElfRdSecName(i)) then
-      ElfLnkSecSet[slot] := ElfLnkSetOf(ElfRdSecName(i));
+      ElfLnkSecSet[slot] := ElfLnkSetOf(ElfRdSecName(i))
+    else if (kind = ELFLNK_K_DATA) and (ElfRdSecName(i) = '.eh_frame') then
+      ElfLnkSecSet[slot] := ElfLnkSetOf('pxx_eh_frame');
     if kind = ELFLNK_NKIND then Continue;
     { ONE PER NAME PER OBJECT is what the emitter writes for everything but
       code and data. Two .init_array sections would need a rule for their
@@ -1268,6 +1281,9 @@ begin
           end;
         end;
         ElfLnkSetStop[st] := addr;
+        { the unwind tables end with a zero length word (crtend's job in a
+          GNU link): __stop_ stays before it, the walk stops on it }
+        if ElfLnkSetName[st] = 'pxx_eh_frame' then addr := addr + 4;
       end;
     { the placed COMMONS, after every object's .bss }
     if (k = ELFLNK_K_BSS) and ElfLnkCommonsPlaced then

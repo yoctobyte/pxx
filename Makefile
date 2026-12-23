@@ -23680,6 +23680,17 @@ test-core: $(COMPILER)
 	./$(COMPILER) --link -o $(TESTTMP)/lgl $(TESTTMP)/lgla.o $(TESTTMP)/lglb.o $(TESTTMP)/lweh_anchor.o > $(TESTTMP)/lgl.log 2>&1 || { echo "FAIL: --link refused .gnu.linkonce sections"; tail -2 $(TESTTMP)/lgl.log; exit 1; }
 	$(TESTTMP)/lgl || { echo "FAIL link_gnu_linkonce: a later weak copy won"; exit 1; }
 	@echo "PASS link_gnu_linkonce"
+	@if command -v gcc >/dev/null 2>&1 && command -v objcopy >/dev/null 2>&1; then \
+	  for f in link_eh_frame_set link_eh_frame_set_b; do \
+	    gcc -O1 -U_FORTIFY_SOURCE -fno-pic -fasynchronous-unwind-tables -fcf-protection=none -fno-stack-protector -c test/$$f.c -o $(TESTTMP)/$$f.o || exit 1; \
+	    objcopy --remove-section=.note.gnu.property --remove-section=.note.GNU-stack $(TESTTMP)/$$f.o || exit 1; \
+	  done; \
+	  ./$(COMPILER) --emit-obj --shared-runtime tools/nodisx/gcc47/pxxrt-anchor.c $(TESTTMP)/lehs_anchor.o > /dev/null || exit 1; \
+	  ./$(COMPILER) --link -o $(TESTTMP)/lehs $(TESTTMP)/link_eh_frame_set.o $(TESTTMP)/link_eh_frame_set_b.o $(TESTTMP)/lehs_anchor.o > $(TESTTMP)/lehs.log 2>&1 || { echo "FAIL link_eh_frame_set: link"; tail -2 $(TESTTMP)/lehs.log; exit 1; }; \
+	  tools/expect_same.sh link_eh_frame_set "$$($(TESTTMP)/lehs)" "eh_frame set: ok" || exit 1; \
+	else \
+	  echo "=== link_eh_frame_set: gcc absent, NOT verified ==="; \
+	fi
 	@# native/pxx-<arch> (install.sh's compiler on an aarch64/arm32/i386 host
 	@# with no FPC) must compile AND run a hello for its own arch under qemu;
 	@# stale, they fail loudly here. Regenerate with `make native-regen`.

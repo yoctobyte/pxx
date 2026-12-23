@@ -156,6 +156,11 @@ case $LANGS in *c++*)
   got=$("$WORK/smoke-cxx")
   want=$(cat "$HERE/smoke-cxx.expected")
   echo "smoke c++: $got"
-  [ "$got" = "$want" ] || { echo "gcc47 $MODE: FAIL c++ (want: $want)"; exit 1; } ;;
+  [ "$got" = "$want" ] || { echo "gcc47 $MODE: FAIL c++ (want: $want)"; exit 1; }
+  "$WORK/prefix/bin/g++" -O2 -o "$WORK/smoke-eh" "$HERE/smoke-eh.cc"
+  got=$("$WORK/smoke-eh")
+  want=$(cat "$HERE/smoke-eh.expected")
+  echo "smoke c++ exceptions: $got"
+  [ "$got" = "$want" ] || { echo "gcc47 $MODE: FAIL c++ exceptions (want: $want)"; exit 1; } ;;
 esac
 echo "gcc47 $MODE: PASS"
