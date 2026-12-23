@@ -1,0 +1,11 @@
+{'x': 1, 'pos': {'x': 1.0, 'y': 2.0}, 'tags': ['a', {'x': 0.0, 'y': 0.0}], 'm': {'k': {'x': 3.0, 'y': 0.0}}, 'name': 'q'}
+(1, (1.0, 2.0), ['a', (0.0, 0.0)], {'k': (3.0, 0.0)}, 'q')
+['x', 'pos', 'tags', 'm', 'name'] ['x', 'pos', 'tags', 'm', 'name'] ['x', 'y']
+True True False False
+[P(x=7, pos=V(x=0.0, y=0.0), tags=[], m={}), P(x=7, pos=V(x=0.0, y=0.0), tags=[], m={})] 1
+a+b
+3 4
+[{'x': 0.0, 'y': 0.0}, {'x': 1.0, 'y': 0.0}]
+asdict() should be called on dataclass instances
+1 {'a': 1}
+15000

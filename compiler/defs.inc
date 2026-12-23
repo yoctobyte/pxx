@@ -9255,6 +9255,7 @@ var
   UFldOff_   : array of Integer;
   UFldTk     : array of Integer;
   UFldRec_   : array of Integer;
+  UFldDcExtra: array of Boolean;  { NilPy: an attribute a @dataclass's METHOD introduces -- not one of its fields }
   UFldAnonRec : array of Integer; { C anonymous-member promotion: for a field flattened in from an anonymous struct/union member (C11 6.7.2.1), the source sub-record id (REC_UCLASS_BASE+subci) shared by all fields of that one anon member; REC_NONE otherwise. Lets the aggregate-init walker re-group a promoted anon member for a nested inner brace initializer. }
   UFldPtrElemTk : array of Integer;
   { The pointee's ELEMENT WIDTH when a field points at a managed string:

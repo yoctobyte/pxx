@@ -1,0 +1,47 @@
+import dataclasses
+from dataclasses import dataclass, replace, asdict, fields, astuple, is_dataclass, field
+import dataclasses as dcs
+@dataclass
+class V:
+    x: float = 0.0
+    y: float = 0.0
+@dataclass
+class P:
+    x: int
+    pos: V
+    tags: list = field(default_factory=list)
+    m: dict = field(default_factory=dict)
+@dataclass
+class Q(P):
+    name: str = "q"
+    def __post_init__(self):
+        self.derived = 1
+p = Q(1, V(1.0, 2.0), ["a", V()], {"k": V(3.0)})
+print(asdict(p))
+print(astuple(p))
+print([f.name for f in fields(p)], [f.name for f in fields(Q)], [f.name for f in dataclasses.fields(V)])
+print(is_dataclass(p), is_dataclass(V), is_dataclass(3), dataclasses.is_dataclass([]))
+d = {"a": [P(1, V()), P(2, V())]}
+r = [replace(s, x=7) for s in d["a"]]
+print(r, d["a"][0].x)
+print("a-b".replace("-", "+"))
+class T:
+    def replace(self, a):
+        return a
+    fields = 4
+print(T().replace(3), T.fields)
+print(list(map(asdict, [V(), V(1.0)])))
+try:
+    asdict(3)
+except TypeError as e:
+    print(e)
+@dataclass(repr=False)
+class NR:
+    a: int = 1
+print(NR().a, asdict(NR()))
+def lk(n):
+    t = 0
+    for i in range(n):
+        t += len(asdict(p)) + len(astuple(p)) + len(fields(p))
+    return t
+print(lk(1000))

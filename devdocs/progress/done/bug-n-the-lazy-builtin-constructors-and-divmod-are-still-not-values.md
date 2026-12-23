@@ -17,7 +17,7 @@ track: N
 type: bug
 prio: 25
 owner: unassigned
-status: open
+status: done
 ---
 
 ## What is already done
@@ -103,3 +103,10 @@ Any fixture here must assert the value form against MORE THAN ONE argument
 shape, because the failure mode of a wrong pick is a callable that works for the
 shape you tested. `map(str, xs)` versus `map(len, xs)` is the cheap pair: they
 take different pylib arms today.
+
+## Fixed 2026-12-23
+
+Used as a value each becomes the lambda making the call (PyShimValues), so the parser still picks the helper by argument type. map as a value takes one iterable. A file that also binds the name (a parameter called map) keeps the refusal. Test: test_nilpy_map_zip_divmod_as_values.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

@@ -6290,6 +6290,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_builtin_type_in_a_variable_as_a_callback.npy $(TESTTMP)/test_nilpy_btypecb26
+	$(TESTTMP)/test_nilpy_btypecb26 | diff -u test/test_nilpy_a_builtin_type_in_a_variable_as_a_callback.expected -
+	./$(COMPILER) test/test_nilpy_map_zip_divmod_as_values.npy $(TESTTMP)/test_nilpy_mapval26
+	$(TESTTMP)/test_nilpy_mapval26 | diff -u test/test_nilpy_map_zip_divmod_as_values.expected -
+	./$(COMPILER) test/test_nilpy_a_for_loop_stores_into_an_attribute_or_item.npy $(TESTTMP)/test_nilpy_fortgt26
+	$(TESTTMP)/test_nilpy_fortgt26 | diff -u test/test_nilpy_a_for_loop_stores_into_an_attribute_or_item.expected -
+	./$(COMPILER) test/test_nilpy_a_dataclass_method_adds_an_attribute.npy $(TESTTMP)/test_nilpy_dcextra26
+	$(TESTTMP)/test_nilpy_dcextra26 | diff -u test/test_nilpy_a_dataclass_method_adds_an_attribute.expected -
+	./$(COMPILER) test/test_nilpy_dataclasses_asdict_fields_replace.npy $(TESTTMP)/test_nilpy_dcfuncs26
+	$(TESTTMP)/test_nilpy_dcfuncs26 | diff -u test/test_nilpy_dataclasses_asdict_fields_replace.expected -
+	./$(COMPILER) test/test_nilpy_copy_and_deepcopy_of_objects.npy $(TESTTMP)/test_nilpy_cpobj26
+	$(TESTTMP)/test_nilpy_cpobj26 | diff -u test/test_nilpy_copy_and_deepcopy_of_objects.expected -
 	./$(COMPILER) test/test_nilpy_a_none_default_beside_kwargs.npy $(TESTTMP)/test_nilpy_nonekw26
 	$(TESTTMP)/test_nilpy_nonekw26 | diff -u test/test_nilpy_a_none_default_beside_kwargs.expected -
 	./$(COMPILER) test/test_nilpy_a_lambda_as_an_arm_or_operand.npy $(TESTTMP)/test_nilpy_lamarm26

@@ -7920,6 +7920,13 @@ begin
     PPyRec(@cref)^.VType := 11;
     PPyRec(@cref)^.Payload := Int64(NativeInt(pyclasscall_rtti(key)));
     res := pynone;
+    if NativeUInt(PPyRec(@cref)^.Payload) < 4096 then
+    begin
+      PPyRec(@cref)^.VType := 13;       { a builtin type's code }
+      pybtype_call1(cref, a0, res);
+      Result := res;
+      Exit;
+    end;
     PyClassRefNew(cref, 1, a0, pynone, pynone, pynone, res);
     Result := res;
     Exit;

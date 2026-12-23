@@ -1,0 +1,32 @@
+from dataclasses import dataclass, field
+@dataclass(order=True)
+class A:
+    def total(self):
+        self.cache = self.a + self.b
+        return self.cache
+    a: int
+    b: int = 2
+    def more(self):
+        self.late = [1]
+        return self.late
+    c: str = "z"
+@dataclass
+class B(A):
+    d: float = 0.5
+    def __post_init__(self):
+        self.area = self.a * self.d
+        self.other = "o"
+x = A(1)
+y = A(1)
+print(x, x.total(), x == y, x < A(2), x.more(), x.cache)
+print(x == y, repr(x))
+b = B(4, d=2.0, c="k")
+print(b, b.area, b.other, B(1).area, B(1, 2, "s", 3.0).area)
+f = B
+print(f(5).area)
+@dataclass(frozen=True)
+class F:
+    k: int
+    def h(self):
+        return hash(self) == hash(F(self.k))
+print(F(3).h(), {F(1): 2}[F(1)])

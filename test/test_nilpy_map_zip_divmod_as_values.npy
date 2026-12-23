@@ -1,0 +1,18 @@
+f = map
+print(list(f(str, [1, 2])), list(f(len, ["a", "bb"])))
+d = divmod
+print(d(17, 5), d(-7, 2), d(7.5, 2))
+g = filter
+print(list(g(None, [0, 1, 2])), list(g(lambda v: v > 1, (1, 2, 3))))
+z = zip
+print(list(z([1, 2], "ab")), list(z([1], [2], [3])), list(z("ab")), list(z()))
+e = enumerate
+print(list(e("ab")), list(e([5, 6], 3)))
+def ap(fn, *a):
+    return list(fn(*a))
+print(ap(zip, [1], [2]), ap(enumerate, "x"), ap(map, abs, [-1]), ap(divmod, 9, 4))
+ops = {"dm": divmod, "zip": zip}
+print(ops["dm"](9, 2), list(ops["zip"]("a", "b")))
+m = map(abs, [1])
+from functools import reduce
+print(list(map(divmod, [7, 8], [2, 3])))

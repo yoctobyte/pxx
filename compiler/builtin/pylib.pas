@@ -3132,6 +3132,19 @@ function pyobject_new: TPyObject;
   pydc_set(pydc_set(pydc_clone(obj), 'a', x), 'b', y). See pydc_clone. }
 function pydc_clone(const v: Variant): Variant;
 function pydc_set(const v: Variant; const name: AnsiString; const val: Variant): Variant;
+{ copy.copy / copy.deepcopy of an object (lib/rtl/mimic_copy.py): its declared
+  fields by index, base class first, then what only the dynamic store holds }
+function pyobj_copyable(const v: Variant): Boolean;
+function pyobj_clone(const v: Variant): Variant;
+function pyobj_slot_count(const v: Variant): Integer;
+function pyobj_slot_get(const v: Variant; idx: Integer): Variant;
+procedure pyobj_slot_set(const v: Variant; idx: Integer; const val: Variant);
+function pyobj_dyn_names(const v: Variant): TPyList;
+{ dataclasses.asdict / astuple / fields / is_dataclass }
+function pydc_asdict(const v: Variant): Variant;
+function pydc_astuple(const v: Variant): Variant;
+function pydc_fields(const v: Variant): TPyList;
+function pydc_is_dataclass(const v: Variant): Boolean;
 function pydeque_new: TPyDeque; overload;
 function pydeque_new(const iterable: Variant): TPyDeque; overload;
 function pydeque_repr(d: TPyDeque): AnsiString;
@@ -5274,13 +5287,16 @@ begin
     `sorted(xs, key=obj.method)` was refused for a shape the dispatcher on the
     other side already handled (bug-nilpy-map-over-a-bound-method-segfaults). }
   { A builtin TYPE value's payload is a small CODE, not an address — handing it
-    over would jump to 5. The frontend rewrites the callable types to their
-    one-argument conversion routine (PyBuiltinTypeCallbackProc); the ones it
-    has no routine for arrive here, and a named refusal is what they get.
+    over would jump to 5. It travels as a class does below, in a tagged block:
+    a code is told from an RTTI address by being below 4096 (PyCallKey1). A
+    type written at the call never gets here: the frontend passes its
+    conversion routine (PyBuiltinTypeCallbackProc).
     bug-nilpy-a-builtin-type-passed-to-map-or-filter-segfaults }
   if PPyVarRec(@v)^.VType = 13 then                    { VT_BTYPE }
-    raise TypeError.Create(nm + ': calling ' + pybtype_name(pybtype_code(v))
-      + '() through a type held as a value is not supported yet');
+  begin
+    Result := pyclasscall_of(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
+    Exit;
+  end;
   { A CLASS (VT_CLASSREF): its payload is the RTTI blob, and handing that over
     as a code address jumped into it -- `list(map(Point, xs))` and
     `sorted(xs, key=Version)` died with SIGSEGV (pin v452). }
@@ -5309,13 +5325,9 @@ function pyvar_callable_ptr_opt(const v: Variant; const what: AnsiString): Point
   them and builds one argument chain.
   bug-nilpy-builtin-surface-gaps-found-by-the-2026-08-12-sweep }
 begin
-  if what = '' then ;      { same shape as its strict twin; nothing to report }
-  if (PPyVarRec(@v)^.VType = 11) and (PPyVarRec(@v)^.Payload <> 0) then
-  begin
-    Result := pyclasscall_of(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
-    Exit;
-  end;
-  Result := Pointer(PPyVarRec(@v)^.Payload);
+  { None, or a promoted nil pointer: no key function }
+  if (PPyVarRec(@v)^.VType = 0) or (PPyVarRec(@v)^.Payload = 0) then Result := nil
+  else Result := pyvar_callable_ptr(v, what);
 end;
 
 function pyvar_callee_addr(const v: Variant; const what: AnsiString): Pointer;
@@ -8658,6 +8670,15 @@ begin
   Result := PyUserArithCall1(pa, PyVarUserObj(PPyVarRec(@b)), b, idunder, res);
 end;
 
+{ A VT_CHAR beside a str. No NilPy expression makes one (pystr_ofchar converts
+  at every crossing), but a pylib or Pascal site that forgets the conversion
+  stored a key that printed right and that no lookup found; now it is the
+  one-character str it stands for. }
+function PyCharEqStr(p, q: PPyVarRec): Boolean;
+begin
+  Result := pystr_of(PPyVariant(p)^) = pystr_of(PVariant(q)^);
+end;
+
 function PyVarEq_slow(p, q: PPyVarRec): Boolean;
 var
   k: Integer;
@@ -8675,6 +8696,11 @@ begin
     depend on it.
     bug-n-a-callable-value-reaches-a-str-parameter-and-renders-as-bound-method }
   if PyVarEqCallable(p, q, Result) then Exit;
+  if ((p^.VType = 5) and (q^.VType = 6)) or ((p^.VType = 6) and (q^.VType = 5)) then
+  begin
+    Result := PyCharEqStr(p, q);
+    Exit;
+  end;
   { The int-family tags (VT_INT/VT_INT64/VT_BOOL) are ONE Python number and
     must compare CROSS-TAG: a masked cell comes back VT_INT64 while a
     define-time key is VT_INT, and the old tag-sensitive compare made
@@ -9359,6 +9385,13 @@ begin
   raise TypeError.Create('unhashable type: ''' + PyObjTypeName(Pointer(o)) + '''');
 end;
 
+function PyCharKeyHash(p: PPyVarRec): NativeUInt;
+var s: AnsiString;
+begin
+  s := pystr_of(PPyVariant(p)^);
+  Result := PyStrBytesHash(PChar(s), Length(s));
+end;
+
 function PyVarHashKey(p: PPyVarRec): NativeUInt;
 { Hash CONSISTENT WITH PyVarEq (equal keys MUST hash equal):
   - int-family VT_INT/VT_INT64/VT_BOOL (1/2/4): by payload, tag-independent
@@ -9452,6 +9485,8 @@ begin
         h := (h xor PyVarHashKey(PPyVarRec(NativeInt(TPyList(ol).FItems) + k * 16)))
              * NativeUInt($100000001b3);
   end
+  else if p^.VType = 5 then
+    h := PyCharKeyHash(p)
   else
     h := (NativeUInt(p^.VType) * NativeUInt($100000001b3)) xor NativeUInt(p^.Payload);
   { murmur3 fmix64 avalanche so the low bits that FHashCap-1 masks are well mixed }
@@ -12040,6 +12075,249 @@ begin
   else if not PyStoreByKind(a, fi^.TypeKind, val) then
     raise TypeError.Create('replace(): field ' + name + ' has a kind this runtime cannot assign');
   Result := v;
+end;
+
+function pyobj_copyable(const v: Variant): Boolean;
+var o: TObject;
+begin
+  Result := False;
+  if pyvartag(v) <> 7 then Exit;
+  o := TObject(pyvarobj(v));
+  if (o = nil) or (GetInstanceRTTI(Pointer(o)) = nil) then Exit;
+  Result := (PyFinKind(o) = 0) and not (o is TPyRandom);
+end;
+
+function pyobj_dyn_names(const v: Variant): TPyList;
+var pre, k: AnsiString; ks: TPyList; i: Integer;
+begin
+  Result := TPyList.Create;
+  if PyDynAttrStore = nil then Exit;
+  pre := PyDynAttrKey(pyvarobj(v), '');
+  ks := PyDynAttrStore.keylist;
+  for i := 0 to ks.count - 1 do
+  begin
+    k := pystr_of(ks.at(i));
+    if Copy(k, 1, Length(pre)) = pre then
+      Result.append(Copy(k, Length(pre) + 1, Length(k) - Length(pre)));
+  end;
+  PXXObjRelease(Pointer(ks));
+end;
+
+function pyobj_clone(const v: Variant): Variant;
+var names: TPyList; i: Integer; o: Pointer;
+begin
+  o := pyvarobj(v);
+  if TObject(o) is TPyDeque then
+  begin
+    if TPyDeque(o).FMaxLen < 0 then Result := deque(v)
+    else Result := deque(v, TPyDeque(o).FMaxLen);
+    Exit;
+  end;
+  Result := pydc_clone(v);
+  names := pyobj_dyn_names(v);
+  for i := 0 to names.count - 1 do
+    pydynattr_set(pyvarobj(Result), pystr_of(names.at(i)),
+                  pydynattr_get(o, pystr_of(names.at(i))));
+  PXXObjRelease(Pointer(names));
+end;
+
+function pyobj_slot_count(const v: Variant): Integer;
+var curr: PClassRTTI;
+begin
+  Result := 0;
+  curr := GetInstanceRTTI(pyvarobj(v));
+  while curr <> nil do
+  begin
+    Result := Result + Integer(curr^.FieldCount);
+    curr := PClassRTTI(curr^.ParentRTTI);
+  end;
+end;
+
+{ the idx-th declared field of obj's class chain }
+function PyObjSlot(obj: Pointer; idx: Integer): PFieldInfo;
+var curr: PClassRTTI; flds: PFieldInfo;
+begin
+  Result := nil;
+  curr := GetInstanceRTTI(obj);
+  while curr <> nil do
+  begin
+    if idx < Integer(curr^.FieldCount) then
+    begin
+      flds := curr^.FieldsPtr;
+      Result := @flds[idx];
+      Exit;
+    end;
+    idx := idx - Integer(curr^.FieldCount);
+    curr := PClassRTTI(curr^.ParentRTTI);
+  end;
+end;
+
+function pyobj_slot_get(const v: Variant; idx: Integer): Variant;
+var fi: PFieldInfo; a: Pointer; found: Boolean;
+begin
+  fi := PyObjSlot(pyvarobj(v), idx);
+  a := Pointer(NativeInt(pyvarobj(v)) + NativeInt(fi^.Offset));
+  if fi^.TypeKind = 6 then
+  begin
+    if PPyFP(a)^ = nil then Result := pynone else Result := TObject(PPyFP(a)^);
+    Exit;
+  end;
+  Result := PyBoxByKind(a, fi^.TypeKind, found);
+  if not found then
+    raise TypeError.Create('cannot copy field ' + fi^.NamePtr^ + ' of ''' +
+                           PyObjTypeName(pyvarobj(v)) + ''' object');
+end;
+
+procedure pyobj_slot_set(const v: Variant; idx: Integer; const val: Variant);
+var fi: PFieldInfo; a, old: Pointer;
+begin
+  fi := PyObjSlot(pyvarobj(v), idx);
+  a := Pointer(NativeInt(pyvarobj(v)) + NativeInt(fi^.Offset));
+  if fi^.TypeKind = 6 then
+  begin
+    old := PPyFP(a)^;
+    if pyvartag(val) = 0 then PPyFP(a)^ := nil else PPyFP(a)^ := pyvarobj(val);
+    if PPyFP(a)^ <> nil then PXXObjRetain(PPyFP(a)^);
+    if old <> nil then PXXObjRelease(old);
+  end
+  else if not PyStoreByKind(a, fi^.TypeKind, val) then
+    raise TypeError.Create('cannot copy field ' + fi^.NamePtr^);
+end;
+
+type
+  TPyDcField = class
+    name: AnsiString;
+  end;
+  TPyDcNamesFn = function(self: Pointer): AnsiString;
+
+{ The field names of a dataclass, 'x,y', from the method the compiler generates
+  beside __repr__ in a program that asks (PyDcFieldsWanted). }
+function PyDcNames(const v: Variant; var names: AnsiString): Boolean;
+var cls: PClassRTTI; mi: PMethInfo; fn: TPyDcNamesFn;
+begin
+  Result := False;
+  cls := nil;
+  if (pyvartag(v) = 7) and (pyvarobj(v) <> nil) then cls := GetInstanceRTTI(pyvarobj(v))
+  else if pyvartag(v) = 11 then cls := PClassRTTI(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
+  if cls = nil then Exit;
+  mi := PyFindDunder(cls, '__pxxfields__');
+  if mi = nil then Exit;
+  fn := TPyDcNamesFn(mi^.Code);
+  names := fn(nil);
+  Result := True;
+end;
+
+function pydc_is_dataclass(const v: Variant): Boolean;
+var names: AnsiString;
+begin
+  Result := PyDcNames(v, names);
+end;
+
+{ the next name off the front of a 'x,y' list }
+function PyDcNextName(var names: AnsiString): AnsiString;
+var i: Integer;
+begin
+  i := Pos(',', names);
+  if i = 0 then begin Result := names; names := ''; end
+  else
+  begin
+    Result := Copy(names, 1, i - 1);
+    names := Copy(names, i + 1, Length(names) - i);
+  end;
+end;
+
+function pydc_fields(const v: Variant): TPyList;
+var names: AnsiString; f: TPyDcField;
+begin
+  if not PyDcNames(v, names) then
+    raise TypeError.Create('must be called with a dataclass type or instance');
+  Result := TPyList.Create;
+  while names <> '' do
+  begin
+    f := TPyDcField.Create;
+    f.name := PyDcNextName(names);
+    Result.append(f);
+    PXXObjRelease(Pointer(f));
+  end;
+  pylist_mark_tuple(Result);
+end;
+
+{ One value of asdict/astuple: a dataclass becomes a dict or a tuple, a
+  container is rebuilt with its elements converted. }
+function PyDcConvert(const v: Variant; asTuple: Boolean): Variant;
+var names, n: AnsiString; d, src: TPyDict; l, ls, ks: TPyList; i: Integer; o: TObject;
+begin
+  if (pyvartag(v) <> 7) or (pyvarobj(v) = nil) then begin Result := v; Exit; end;
+  if PyDcNames(v, names) then
+  begin
+    d := nil; l := nil;
+    if asTuple then l := TPyList.Create else d := TPyDict.Create;
+    while names <> '' do
+    begin
+      n := PyDcNextName(names);
+      if asTuple then l.append(PyDcConvert(pydynattr_get_v(v, n), True))
+      else d.store(n, PyDcConvert(pydynattr_get_v(v, n), False));
+    end;
+    if asTuple then
+    begin
+      pylist_mark_tuple(l);
+      Result := l;
+      PXXObjRelease(Pointer(l));
+    end
+    else
+    begin
+      Result := d;
+      PXXObjRelease(Pointer(d));
+    end;
+    Exit;
+  end;
+  o := TObject(pyvarobj(v));
+  if o is TPyDict then
+  begin
+    src := TPyDict(o);
+    d := TPyDict.Create;
+    ks := src.keylist;
+    for i := 0 to ks.count - 1 do
+      d.store(PyDcConvert(ks.at(i), asTuple), PyDcConvert(src.fetch(ks.at(i)), asTuple));
+    PXXObjRelease(Pointer(ks));
+    Result := d;
+    PXXObjRelease(Pointer(d));
+    Exit;
+  end;
+  if (o is TPyList) and (TPyList(o).FKind <= 1) then
+  begin
+    ls := TPyList(o);
+    l := TPyList.Create;
+    for i := 0 to ls.count - 1 do l.append(PyDcConvert(ls.at(i), asTuple));
+    if ls.FKind = 1 then pylist_mark_tuple(l);
+    Result := l;
+    PXXObjRelease(Pointer(l));
+    Exit;
+  end;
+  if (o is TPyList) or (o is TPyBytes) then
+  begin
+    { a set's elements are hashable: the copy CPython's deepcopy would make }
+    if o is TPyList then Result := TPyList(o).copy else Result := v;
+    Exit;
+  end;
+  raise TypeError.Create('dataclasses.asdict/astuple: a field holds a ''' +
+    PyObjTypeName(Pointer(o)) + ''' object, which this runtime does not deep-copy here');
+end;
+
+function pydc_asdict(const v: Variant): Variant;
+var names: AnsiString;
+begin
+  if (pyvartag(v) <> 7) or not PyDcNames(v, names) then
+    raise TypeError.Create('asdict() should be called on dataclass instances');
+  Result := PyDcConvert(v, False);
+end;
+
+function pydc_astuple(const v: Variant): Variant;
+var names: AnsiString;
+begin
+  if (pyvartag(v) <> 7) or not PyDcNames(v, names) then
+    raise TypeError.Create('astuple() should be called on dataclass instances');
+  Result := PyDcConvert(v, True);
 end;
 
 function pyrandom_new: TPyRandom; overload;
@@ -26419,7 +26697,7 @@ procedure pybtype_call1(const t: Variant; const a0: Variant; var res: Variant);
   (project_variant_fn_return_forward_nrvo_corruption). Measured, not assumed —
   as a function, `list("abc")` came back tagged int and printed empty while the
   scalar arms happened to survive. }
-var code: Int64; tmp: Variant; l: TPyList; d, dc: TPyDict;
+var code: Int64; tmp: Variant; l: TPyList; d, dc: TPyDict; b: TPyBytes;
 begin
   code := pybtype_code(t);
   case code of
@@ -26461,8 +26739,28 @@ begin
         l := pyset_of(a0);
         PyObjAsVar(l, tmp); PXXObjRelease(Pointer(l)); res := tmp;
       end;
+    PYBT_FROZENSET:
+      begin
+        l := pyfrozenset_of(a0);
+        PyObjAsVar(l, tmp); PXXObjRelease(Pointer(l)); res := tmp;
+      end;
+    PYBT_TUPLE:
+      begin
+        l := tuple(a0);
+        PyObjAsVar(l, tmp); PXXObjRelease(Pointer(l)); res := tmp;
+      end;
+    PYBT_BYTES:
+      begin
+        b := bytes(a0);
+        PyObjAsVar(b, tmp); PXXObjRelease(Pointer(b)); res := tmp;
+      end;
+    PYBT_BYTEARRAY:
+      begin
+        b := bytearray(a0);
+        PyObjAsVar(b, tmp); PXXObjRelease(Pointer(b)); res := tmp;
+      end;
   else
-    { bytes / bytearray / tuple / frozenset through a NAME are not wired yet.
+    { type() and the types with no constructor call here.
       Refused by name rather than silently answering something else — the same
       call the str-method-as-a-value arm makes for an arity it cannot express. }
     raise TypeError.Create(pybtype_name(code)

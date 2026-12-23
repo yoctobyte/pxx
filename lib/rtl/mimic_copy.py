@@ -5,22 +5,13 @@ Reached as `import copy`, which the NilPy import resolver maps to this file and
 announces (`note: copy -> mimic_copy (shim, subset)`). Not named `copy.py`: no
 file in this tree carries an upstream package name.
 
-WHAT `copy.copy` ACTUALLY IS, AND WHY THIS ONE CANNOT BE COMPLETE. In CPython
-`copy.copy` is a dispatcher, not an algorithm. It asks the object how to copy
-itself -- `__copy__`, then `__reduce_ex__`, then a class-dependent fallback
-that rebuilds an instance and copies its `__dict__`. Every step of that is
-introspection NilPy does not offer, so an arbitrary-object `copy` cannot be
-written here at all.
-
-What CAN be written exactly is the case the dispatcher handles first and the
-case callers overwhelmingly mean: the builtin containers, where a shallow copy
-is a fresh container holding the same elements. That is what this provides, and
-for anything else it RAISES. A `copy` that returned its argument unchanged for
-the objects it could not handle would be the worst possible shim -- every
-caller would appear to work while sharing the state it asked to have copied,
-and the damage would surface as an unexplained aliasing bug far from here.
-See devdocs/dev/python-compat-tiers.md: a shim that states its subset and fails
-loudly beats one that approximates.
+OBJECTS. An instance of a class is copied as CPython's default copies it: a new
+instance of the same class, made without running __init__, holding the same
+attributes (`copy`) or copies of them (`deepcopy`). A class's own `__copy__` /
+`__deepcopy__` is called instead when it has one. `__reduce_ex__` and
+`__getstate__` are not consulted. A value the runtime cannot copy (an open
+file, a generator) raises; returning the argument unchanged would silently
+share the state the caller asked to have copied.
 
 SCOPE. `html5lib/treebuilders/etree.py` does `from copy import copy` and
 applies it to an element's attribute dict. Lists, sets and the immutables are
@@ -29,8 +20,7 @@ here because they are the same dispatch and cost a line each.
 `deepcopy`, FOR THE SAME SUBSET. It recurses through dicts, lists, sets and
 tuples and keeps the immutables, with CPython's memo, so a container reached
 twice is copied once and shared in the copy as it was in the original, and a
-cycle terminates. Anything else RAISES, for the reason copy() does. That is
-exactly a JSON-shaped document -- TSP's blueprint editor deep-copies its doc
+cycle terminates. That is also what a JSON-shaped document needs -- TSP's blueprint editor deep-copies its doc
 for every undo step. A "deepcopy" that stopped one level down would be a
 shallow copy under a name that promises otherwise, which is why it recurses
 fully or refuses.
@@ -60,12 +50,14 @@ def copy(x):
         return x
     if x is None:
         return x
-    raise Error(
-        "copy.copy: this shim copies builtin containers only, and got "
-        "something else. Copying an arbitrary object needs __copy__ / "
-        "__reduce_ex__ introspection that NilPy does not have, and returning "
-        "the object unchanged would silently share the state you asked to "
-        "copy (lib/rtl/mimic_copy.py)")
+    if callable(x):
+        return x
+    if pyobj_copyable(x):
+        if hasattr(x, "__copy__"):
+            f = getattr(x, "__copy__")
+            return f()
+        return pyobj_clone(x)
+    raise Error("un(deep)copyable object of type " + type(x).__name__)
 
 
 def deepcopy(x, memo=None):
@@ -99,8 +91,19 @@ def deepcopy(x, memo=None):
         return st
     if isinstance(x, frozenset):
         return x
-    raise Error(
-        "copy.deepcopy: this shim copies builtin containers only (dict, list, "
-        "tuple, set and the immutables), and got something else. Copying an "
-        "arbitrary object needs __deepcopy__ / __reduce_ex__ introspection "
-        "that NilPy does not have (lib/rtl/mimic_copy.py)")
+    if callable(x):
+        return x
+    if pyobj_copyable(x):
+        if hasattr(x, "__deepcopy__"):
+            f = getattr(x, "__deepcopy__")
+            o = f(memo)
+            memo[k] = o
+            return o
+        o = pyobj_clone(x)
+        memo[k] = o
+        for i in range(pyobj_slot_count(x)):
+            pyobj_slot_set(o, i, deepcopy(pyobj_slot_get(x, i), memo))
+        for name in pyobj_dyn_names(x):
+            setattr(o, name, deepcopy(getattr(x, name), memo))
+        return o
+    raise Error("un(deep)copyable object of type " + type(x).__name__)

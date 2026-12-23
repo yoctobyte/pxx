@@ -2528,7 +2528,14 @@ begin
   else if dotted = 'os.path.join' then
     Result := 'x|*r'
   else if dotted = 'os.makedirs' then
-    Result := 'x|exist_ok:';
+    Result := 'x|exist_ok:'
+  { builtins whose call picks a helper from its arguments' types }
+  else if (dotted = 'divmod') or (dotted = 'filter') or (dotted = 'map') then
+    Result := 'x|y'
+  else if dotted = 'zip' then
+    Result := '*r'
+  else if dotted = 'enumerate' then
+    Result := 'x|y@';
 end;
 
 { Replace Tokens[at .. at+n-1], the name as written, by the lambda. }
@@ -2576,6 +2583,16 @@ begin
         Add(tkIdent, Copy(p, 1, Length(p) - 1));
         if pass = 0 then begin Add(tkAssign, ''); Add(tkNil, ''); end;
       end
+      else if p[Length(p)] = '@' then
+      begin
+        Add(tkIdent, Copy(p, 1, Length(p) - 1));
+        if pass = 0 then
+        begin
+          Add(tkAssign, '');
+          Add(tkInteger, '');
+          out[cnt - 1].IVal := 0;
+        end;
+      end
       else if p[Length(p)] = ':' then
       begin
         Add(tkIdent, Copy(p, 1, Length(p) - 1));
@@ -2595,35 +2612,148 @@ begin
 end;
 
 { Is the imported name nm bound any other way in this file (an assignment, a
-  parameter, a loop or `as` target)? Then a bare `nm` may not mean the import. }
+  parameter, a loop or `as` target)? Then a bare `nm` may not mean the import.
+  What a class body binds (`def replace`, `fields = 4`) is an attribute, not
+  the name. }
 function PyShimNameRebound(lo: Integer; const nm: AnsiString; importTok: Integer): Boolean;
-var i, j: Integer;
+var i, j, depth: Integer; opensClass, inClass, colon: Boolean; clsAt: array[0..63] of Boolean;
 begin
   Result := True;
   i := lo;
+  depth := 0;
+  clsAt[0] := False;
+  opensClass := False;
   while i < TokCount do
   begin
+    if PyNcLineStart(i, lo) and not (Tokens[i].Kind in [tkIndent, tkDedent, tkNewline]) then
+      opensClass := Tokens[i].Kind = tkClass;
+    if Tokens[i].Kind = tkIndent then
+    begin
+      Inc(depth);
+      if depth <= High(clsAt) then clsAt[depth] := opensClass;
+    end
+    else if (Tokens[i].Kind = tkDedent) and (depth > 0) then Dec(depth);
+    inClass := (depth <= High(clsAt)) and clsAt[depth];
     if (i <> importTok) and PyNcIs(i, nm) and
        not ((i > lo) and (Tokens[i - 1].Kind = tkDot)) then
     begin
-      if (i > lo) and ((Tokens[i - 1].Kind = tkFunction) or (Tokens[i - 1].Kind = tkClass) or
+      if (i > lo) and (((Tokens[i - 1].Kind in [tkFunction, tkClass]) and not inClass) or
          PyNcIs(i - 1, 'as') or PyNcIs(i - 1, 'for') or PyNcIs(i - 1, 'lambda') or
          PyNcIs(i - 1, 'global') or PyNcIs(i - 1, 'del')) then Exit;
       if (i + 1 < TokCount) and (Tokens[i + 1].Kind in [tkAssign, tkColon]) and
-         PyNcLineStart(i, lo) then Exit;
-      { anywhere in a line that opens a def or for, or that holds a lambda }
+         PyNcLineStart(i, lo) and not inClass then Exit;
+      { anywhere in a line that opens a def, or among a lambda's parameters }
       j := i;
+      colon := False;
       while not PyNcLineStart(j, lo) do
       begin
         Dec(j);
-        if PyNcIs(j, 'lambda') then Exit;
+        if Tokens[j].Kind = tkColon then colon := True;    { past a lambda's parameters }
+        if PyNcIs(j, 'lambda') and not colon then Exit;
       end;
-      if Tokens[j].Kind = tkFunction then Exit;
+      if (Tokens[j].Kind = tkFunction) and (i <> j + 1) then Exit;
       if (j = i) and (Tokens[i + 1].Kind = tkComma) then Exit;   { a, b = .. }
     end;
     Inc(i);
   end;
   Result := False;
+end;
+
+{ the program names dataclasses.fields / asdict / astuple / is_dataclass }
+var PyDcFieldsWanted: Boolean;
+
+{ The pylib routine behind a dataclasses function that is not compile-time }
+function PyDcRuntimeName(const nm: AnsiString): AnsiString;
+begin
+  Result := '';
+  if (nm = 'asdict') or (nm = 'astuple') or (nm = 'fields') or (nm = 'is_dataclass') then
+    Result := 'pydc_' + nm;
+end;
+
+{ `dataclasses.asdict` and an imported `asdict` become pylib's pydc_asdict, an
+  imported `replace` the `dataclasses.replace` the parser compiles. }
+procedure PyDcFuncNames(lo: Integer);
+var i, j, k: Integer; nm, own: AnsiString; ins: array of TRawToken;
+begin
+  i := lo;
+  while i + 2 < TokCount do
+  begin
+    if PyNcIs(i, 'dataclasses') and (Tokens[i + 1].Kind = tkDot) and
+       not ((i > lo) and (Tokens[i - 1].Kind in [tkDot, tkUses])) and
+       (Tokens[i + 2].Kind = tkIdent) and (PyDcRuntimeName(PyLexTokText(i + 2)) <> '') then
+    begin
+      PyDcFieldsWanted := True;
+      PyNcSetName(i, PyDcRuntimeName(PyLexTokText(i + 2)));
+      RemoveTokens(i + 1, 2);
+    end
+    else if PyNcIs(i, 'from') and PyNcLineStart(i, lo) and PyNcIs(i + 1, 'dataclasses') and
+            (Tokens[i + 2].Kind = tkUses) then
+    begin
+      j := i + 3;
+      while (j < TokCount) and (Tokens[j].Kind in [tkIdent, tkLParen, tkComma, tkRParen]) do
+      begin
+        if Tokens[j].Kind = tkIdent then
+        begin
+          nm := PyLexTokText(j);
+          if (j + 2 < TokCount) and PyNcIs(j + 1, 'as') then Inc(j, 2);
+          own := PyLexTokText(j);
+          if ((nm = 'replace') or (PyDcRuntimeName(nm) <> '')) and
+             not PyShimNameRebound(lo, own, j) then
+          begin
+            if nm <> 'replace' then PyDcFieldsWanted := True;
+            k := j + 1;
+            while k < TokCount do
+            begin
+              if PyNcIs(k, own) and not (Tokens[k - 1].Kind in [tkDot, tkFunction]) and
+                 not (Tokens[k + 1].Kind = tkAssign) then
+              begin
+                if nm <> 'replace' then PyNcSetName(k, PyDcRuntimeName(nm))
+                else if Tokens[k + 1].Kind = tkLParen then
+                begin
+                  SetLength(ins, 2);
+                  PyEmitToken(tkDot, 0, Tokens[k].Line, '');
+                  Dec(TokCount); ins[0] := Tokens[TokCount];
+                  PyEmitToken(tkIdent, 0, Tokens[k].Line, 'replace');
+                  Dec(TokCount); ins[1] := Tokens[TokCount];
+                  PyNcSetName(k, 'dataclasses');
+                  InsertTokens(k + 1, ins, 2);
+                  Inc(k, 2);
+                end;
+              end;
+              Inc(k);
+            end;
+          end;
+        end;
+        Inc(j);
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
+{ Is the builtin named at i read as a TYPE: `isinstance(x, map)`, `type(x) is
+  zip`, a class's base? Then it stays a type. }
+function PyBuiltinReadAsType(i, lo: Integer): Boolean;
+var j, br: Integer;
+begin
+  Result := (i <= lo) or (Tokens[i - 1].Kind in [tkEq, tkNeq, tkIn, tkNot]) or
+            PyNcIs(i - 1, 'is');
+  br := 0;
+  j := i - 1;
+  while (j > lo) and not Result and not (Tokens[j].Kind in [tkNewline, tkIndent, tkDedent]) do
+  begin
+    if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(br)
+    else if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then
+    begin
+      if br > 0 then Dec(br)
+      else if PyNcIs(j - 1, 'isinstance') or PyNcIs(j - 1, 'issubclass') or
+              PyNcIs(j - 1, 'callable') or (Tokens[j - 2].Kind = tkClass) then Result := True
+      { `x: map` is an annotation, `{"m": map}` a value }
+      else if Tokens[j].Kind = tkBegin then Exit;
+    end;
+    Dec(j);
+  end;
+  if Tokens[i - 1].Kind = tkColon then Result := True;
 end;
 
 procedure PyShimValues(lo: Integer);
@@ -2686,6 +2816,13 @@ begin
       end;
       if n > 1 then params := PyShimValueParams(dotted);
     end
+    else if (PyNcIs(i, 'divmod') or PyNcIs(i, 'map') or PyNcIs(i, 'filter') or
+             PyNcIs(i, 'zip') or PyNcIs(i, 'enumerate')) then
+    begin
+      if not (Tokens[i + 1].Kind in [tkLParen, tkDot, tkAssign, tkColon]) and
+         not PyBuiltinReadAsType(i, lo) and not PyShimNameRebound(lo, PyLexTokText(i), -1) then
+        params := PyShimValueParams(PyLexTokText(i));
+    end
     else
       for k := 0 to na - 1 do
         if PyNcIs(i, aName[k]) then params := aParams[k];
@@ -2700,6 +2837,106 @@ begin
     end
     else
       Inc(i, n);
+  end;
+end;
+
+{ `for b.s in xs:` and `for i, xs[1] in ..`: the loop binds a hidden name and
+  the body starts by storing it, which is the order CPython stores in. }
+procedure PyForTargets(lo: Integer);
+var i, j, e, br, inAt, body, n, cnt, line: Integer; hid: AnsiString;
+    els: array of TRawToken; oneLine, compound: Boolean;
+
+  procedure Add(k: TTokenKind; const sv: AnsiString);
+  begin
+    PyEmitToken(k, 0, line, sv);
+    Dec(TokCount);
+    if cnt > High(els) then SetLength(els, cnt * 2 + 16);
+    els[cnt] := Tokens[TokCount];
+    Inc(cnt);
+  end;
+
+begin
+  n := 0;
+  i := lo;
+  while i + 2 < TokCount do
+  begin
+    if PyNcIs(i, 'for') and PyNcLineStart(i, lo) then
+    begin
+      inAt := i + 1;
+      br := 0;
+      compound := False;
+      while (inAt < TokCount) and not (Tokens[inAt].Kind in [tkNewline, tkEOF]) and
+            not ((br = 0) and (Tokens[inAt].Kind = tkIn)) do
+      begin
+        if Tokens[inAt].Kind in [tkLParen, tkLBrack] then Inc(br)
+        else if Tokens[inAt].Kind in [tkRParen, tkRBrack] then Dec(br);
+        if (Tokens[inAt].Kind = tkDot) or
+           ((Tokens[inAt].Kind = tkLBrack) and (Tokens[inAt - 1].Kind in [tkIdent, tkRBrack, tkRParen])) then
+          compound := True;
+        Inc(inAt);
+      end;
+      if compound and (Tokens[inAt].Kind = tkIn) then
+      begin
+        line := Tokens[i].Line;
+        cnt := 0;
+        SetLength(els, 32);
+        j := i + 1;
+        while j < inAt do
+        begin
+          if Tokens[j].Kind in [tkComma, tkLParen, tkRParen, tkLBrack, tkRBrack, tkStar] then
+          begin
+            Inc(j);
+            Continue;
+          end;
+          { one target: to the comma or closing bracket that ends it }
+          e := j;
+          br := 0;
+          while e < inAt do
+          begin
+            if (br = 0) and (Tokens[e].Kind in [tkComma, tkRParen, tkRBrack]) then Break;
+            if Tokens[e].Kind in [tkLParen, tkLBrack] then Inc(br)
+            else if Tokens[e].Kind in [tkRParen, tkRBrack] then Dec(br);
+            Inc(e);
+          end;
+          if e > j + 1 then
+          begin
+            Inc(n);
+            hid := '__pxxfor' + AIntToStr(n) + '_' + AIntToStr(line);
+            for br := j to e - 1 do
+            begin
+              if cnt > High(els) then SetLength(els, cnt * 2 + 16);
+              els[cnt] := Tokens[br];
+              Inc(cnt);
+            end;
+            Add(tkAssign, '');
+            Add(tkIdent, hid);
+            Add(tkNewline, '');
+            PyNcSetName(j, hid);
+            RemoveTokens(j + 1, e - j - 1);
+            inAt := inAt - (e - j - 1);
+          end;
+          Inc(j);
+        end;
+        body := inAt;
+        br := 0;
+        while (body < TokCount) and not ((br = 0) and (Tokens[body].Kind = tkColon)) do
+        begin
+          if Tokens[body].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+          else if Tokens[body].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br);
+          Inc(body);
+        end;
+        oneLine := (body + 2 >= TokCount) or (Tokens[body + 1].Kind <> tkNewline);
+        if oneLine then
+        begin
+          for br := 0 to cnt - 1 do
+            if els[br].Kind = tkNewline then els[br].Kind := tkSemicolon;
+          InsertTokens(body + 1, els, cnt);
+        end
+        else if Tokens[body + 2].Kind = tkIndent then
+          InsertTokens(body + 3, els, cnt);
+      end;
+    end;
+    Inc(i);
   end;
 end;
 
@@ -3513,7 +3750,9 @@ begin
   PyClassBodySemicolons(streamBase, TokCount);
   PyClassReceiverSelf(streamBase, TokCount);
   PyCondDefRebind(streamBase, TokCount);
+  PyForTargets(streamBase);
   PyShimValues(streamBase);
+  PyDcFuncNames(streamBase);
 end;
 
 { Lex a `.py` MODULE into the token stream, after whatever is already there,

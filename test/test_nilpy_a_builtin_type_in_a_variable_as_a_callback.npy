@@ -1,0 +1,19 @@
+for t in (str, int, float, bool, list, tuple, set):
+    print(list(map(t, ["1", "2"])))
+def conv(xs, t=int):
+    return sorted(map(t, xs)), sorted(xs, key=t), max(xs, key=t), list(filter(t, xs))
+print(conv(["10", "9"]), conv(["10", "9"], float), conv(["10", "9"], str))
+cs = {"a": int}
+print([cs["a"](v) for v in "12"], list(map(cs["a"], "12")))
+for t in (tuple, frozenset, bytes, bytearray, list):
+    v = t([1, 2])
+    print(type(v).__name__, v, list(map(t, [[3], [4]])))
+pred = None
+print(list(filter(pred, [0, 3])))
+def lk(n):
+    r = 0
+    for i in range(n):
+        for t in (tuple, frozenset, bytes, list, str):
+            r += len(list(map(t, [[1], [2]])))
+    return r
+print(lk(1000))

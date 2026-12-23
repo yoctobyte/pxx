@@ -1,0 +1,33 @@
+class B:
+    def __init__(self):
+        self.s = 0
+        self.log = []
+    def run(self, n):
+        for self.i in range(n):
+            self.log.append(self.i)
+        else:
+            self.log.append("end")
+        return self.log
+b = B()
+for b.s in range(3):
+    pass
+print(b.s, b.run(2), b.i)
+xs = [0, 0, 0]
+for xs[1] in "ab": print(xs)
+for i, xs[i] in enumerate([7, 8, 9]):
+    print(i, xs)
+d = {}
+for (d["k"], b.s), z in [((1, 2), 3), ((4, 5), 6)]:
+    print(d, b.s, z)
+for xs[len(xs) - 1] in (1, 2):
+    for b.s in (3,):
+        if b.s:
+            continue
+    print(xs, b.s)
+def g():
+    t = [None]
+    for t[0] in [1, 2]:
+        if t[0] == 1:
+            break
+    return t
+print(g(), [q for q in range(2)])

@@ -395,6 +395,9 @@ var
     body is skipped independently. bug-nilpy-dataclass-no-generated-repr }
   PyDcReprProc: array[0..MAX_UCLASS-1] of Integer;
   PyDcHashProc: array[0..MAX_UCLASS-1] of Integer;   { ...and `__hash__` }
+  { ...and `__pxxfields__`, the field names as 'x,y', for dataclasses.fields /
+    asdict / astuple / is_dataclass: only in a program naming one of them }
+  PyDcNamesProc: array[0..MAX_UCLASS-1] of Integer;
   { `@dataclass(order=True)`: CPython then generates __lt__/__le__/__gt__/__ge__
     comparing the field tuple. The flag is filled by the member pre-pass's token
     scan rather than by PyParseDataclassArgs, because the pre-pass is the pass
@@ -7388,6 +7391,20 @@ begin
     Result := tyVariant;
     Exit;
   end;
+  { A bare builtin TYPE name is the type OBJECT (VT_BTYPE), not a value of the
+    type: `conv(xs, int)` and `t=int` typed the parameter as an integer, and
+    `sorted(xs, key=t)` then called through the integer. }
+  if (endIdx = startIdx + 1) and (Tokens[startIdx].Kind = tkIdent) then
+  begin
+    name := GetTokenStr(startIdx);
+    if (name = 'int') or (name = 'float') or (name = 'str') or (name = 'bool') or
+       (name = 'list') or (name = 'dict') or (name = 'set') or (name = 'tuple') or
+       (name = 'bytes') or (name = 'bytearray') or (name = 'frozenset') then
+    begin
+      Result := tyVariant;
+      Exit;
+    end;
+  end;
   { A LAMBDA is a CALLABLE VALUE, and a callable value travels as a variant.
     First, before the paren strip and before every operator scan, because a
     lambda's BODY is an expression and every one of those arms would otherwise
@@ -10998,15 +11015,39 @@ begin
   Result := n;
 end;
 
+{ How many of c's own fields are DATACLASS fields. `self.derived = 1` in a
+  method adds an attribute, never a constructor argument or a part of repr. }
+function PyDcOwnCount(c: Integer): Integer;
+var f: Integer;
+begin
+  Result := 0;
+  for f := UClsFBase[c] to UClsFBase[c] + UClsFCount[c] - 1 do
+    if not UFldDcExtra[f] then Inc(Result);
+end;
+
+{ the UFld index of c's idx-th own dataclass field }
+function PyDcOwnUFld(c, idx: Integer): Integer;
+var f: Integer;
+begin
+  Result := -1;
+  for f := UClsFBase[c] to UClsFBase[c] + UClsFCount[c] - 1 do
+    if not UFldDcExtra[f] then
+    begin
+      if idx = 0 then begin Result := f; Exit; end;
+      Dec(idx);
+    end;
+end;
+
 function PyDcFlatCount(ci: Integer): Integer;
 var chain: array[0..63] of Integer; n, i: Integer;
 begin
   n := PyDcFlatChain(ci, chain);
   Result := 0;
-  for i := 0 to n - 1 do Result := Result + UClsFCount[chain[i]];
+  for i := 0 to n - 1 do Result := Result + PyDcOwnCount(chain[i]);
 end;
 
-{ flat field number -> (owning class, index in its window); False past the end }
+{ flat field number -> (owning class, its number among that class's own
+  dataclass fields); False past the end }
 function PyDcFlatField(ci, flat: Integer; var oc, oi: Integer): Boolean;
 var chain: array[0..63] of Integer; n, i: Integer;
 begin
@@ -11015,33 +11056,36 @@ begin
   n := PyDcFlatChain(ci, chain);
   for i := 0 to n - 1 do
   begin
-    if flat < UClsFCount[chain[i]] then
+    if flat < PyDcOwnCount(chain[i]) then
     begin
       oc := chain[i];
       oi := flat;
       Result := True;
       Exit;
     end;
-    flat := flat - UClsFCount[chain[i]];
+    flat := flat - PyDcOwnCount(chain[i]);
   end;
 end;
 
 { field name -> flat field number, or -1 }
 function PyDcFlatIndexOf(ci: Integer; const nm: AnsiString): Integer;
-var chain: array[0..63] of Integer; n, i, f, base: Integer;
+var chain: array[0..63] of Integer; n, i, f, k, base: Integer;
 begin
   Result := -1;
   n := PyDcFlatChain(ci, chain);
   base := 0;
   for i := 0 to n - 1 do
   begin
-    for f := 0 to UClsFCount[chain[i]] - 1 do
-      if PyRawName(UFldNOff[UClsFBase[chain[i]] + f], UFldNLen[UClsFBase[chain[i]] + f]) = nm then
+    for f := 0 to PyDcOwnCount(chain[i]) - 1 do
+    begin
+      k := PyDcOwnUFld(chain[i], f);
+      if PyRawName(UFldNOff[k], UFldNLen[k]) = nm then
       begin
         Result := base + f;
         Exit;
       end;
-    base := base + UClsFCount[chain[i]];
+    end;
+    base := base + PyDcOwnCount(chain[i]);
   end;
 end;
 
@@ -11049,7 +11093,7 @@ end;
 function PyDcFlatUFld(ci, flat: Integer): Integer;
 var oc, oi: Integer;
 begin
-  if PyDcFlatField(ci, flat, oc, oi) then Result := UClsFBase[oc] + oi
+  if PyDcFlatField(ci, flat, oc, oi) then Result := PyDcOwnUFld(oc, oi)
   else Result := -1;
 end;
 
@@ -21047,6 +21091,7 @@ var i: Integer;
 begin
   Result := False;
   if PyProcIsNilPyDef(pi) then Exit;
+  if ProcPyStarIdx[pi] >= 0 then Exit;     { print: its list is the packed arguments }
   i := ProcChainHead(Procs[pi].Name);
   while i >= 0 do
   begin
@@ -38656,7 +38701,10 @@ begin
       end;
     end;
   end;
-  procIdx := FindProc('pyvar_callable_ptr');
+  if what = 'the predicate filter() applies' then
+    procIdx := FindProc('pyvar_callable_ptr_opt')      { filter(None, xs) }
+  else
+    procIdx := FindProc('pyvar_callable_ptr');
   if procIdx < 0 then Exit;
   nameNode := AllocNode(AN_STR_LIT);
   ASTSOffset[nameNode] := StoredName(what);
@@ -53254,6 +53302,7 @@ begin
                 "field is not callable" (feature-nilpy-function-values). }
               LastTypeProcSig := fldSig;
               AddUField(ci, Tokens[j + 2].SOffset, Tokens[j + 2].SLen, curOff, Ord(tk), fldRec);
+              UFldDcExtra[UFldCount - 1] := isDC;
               LastTypeProcSig := -1;
               Inc(curOff, sz);
             end
@@ -53384,6 +53433,14 @@ begin
         body, and is simply never found. }
       AddUMeth(ci, k, Length(name), procIdx);
       PyDcReprProc[ci] := procIdx;
+    end;
+    if PyDcFieldsWanted then
+    begin
+      pnames[0] := 'self'; ptypes[0] := tyClass;
+      fullName := PyRawName(UClsNOff[ci], UClsNLen[ci]) + '.__pxxfields__';
+      procIdx := RegisterProc(fullName, True, tyAnsiString, 1, pnames, ptypes);
+      AddUMeth(ci, StoredName('__pxxfields__'), Length('__pxxfields__'), procIdx);
+      PyDcNamesProc[ci] := procIdx;
     end;
     { `__hash__` for unsafe_hash=True, and for frozen=True unless eq=False }
     if (((PyDcOpt[ci] and PYDC_HASH) <> 0) or
@@ -54599,7 +54656,7 @@ begin
   SymRollbackTo(savedSC); FrameSize := savedFS; CurProc := -1; CurSelfClass := savedSelf;
 end;
 
-procedure PyEmitDataclassRepr(ci: Integer);
+procedure PyEmitDataclassRepr(ci: Integer; namesOnly: Boolean);
 { Emit the synthesized @dataclass `__repr__`:
   `Result := 'P(' + 'x=' + repr(self.x) + ', ' + 'y=' + repr(self.y) + ')'`,
   in field-declaration order — what CPython's decorator generates.
@@ -54620,7 +54677,9 @@ var procIdx, i, k, idx, savedSC, savedFS, savedSelf, patchPos: Integer;
     selfNode, fld, callN, argN, acc, retNode: Integer;
     clsName, sep: AnsiString;
 begin
-  procIdx := PyDcReprProc[ci];
+  if not namesOnly then procIdx := PyDcReprProc[ci]
+  else if PyDcFieldsWanted then procIdx := PyDcNamesProc[ci]
+  else procIdx := -1;
   if procIdx < 0 then Exit;
   clsName := PyRawName(UClsNOff[ci], UClsNLen[ci]);
   savedSC := SymCount; savedFS := FrameSize; savedSelf := CurSelfClass;
@@ -54638,7 +54697,21 @@ begin
   SetProcBodyAddrHere(procIdx);
   patchPos := EmitProcPrologue; Procs[procIdx].FramePatch := patchPos;
   EmitParamSpillsForTarget(procIdx, 1);
-  acc := PyExcFoldLit(clsName + '(');
+  acc := -1;
+  if namesOnly then
+  begin
+    sep := '';
+    for i := 0 to PyDcFlatCount(ci) - 1 do
+    begin
+      k := PyDcFlatUFld(ci, i);
+      if i > 0 then sep := sep + ',';
+      sep := sep + PyRawName(UFldNOff[k], UFldNLen[k]);
+    end;
+    acc := PyExcFoldLit(sep);
+  end
+  else
+    acc := PyExcFoldLit(clsName + '(');
+  if not namesOnly then
   for i := 0 to PyDcFlatCount(ci) - 1 do
   begin
     k := PyDcFlatUFld(ci, i);   { inherited dataclass fields first }
@@ -54660,7 +54733,7 @@ begin
     ASTLeft[callN] := argN;
     acc := PyExcFoldCat(acc, callN);
   end;
-  acc := PyExcFoldCat(acc, PyExcFoldLit(')'));
+  if not namesOnly then acc := PyExcFoldCat(acc, PyExcFoldLit(')'));
   retNode := AllocNode(AN_ASSIGN);
   ASTLeft[retNode] := PyMakeIdent(Procs[procIdx].RetSymIdx);
   ASTRight[retNode] := acc;
@@ -55623,7 +55696,7 @@ begin
       PyRegisterClassMembers(ci, bodyStart, bodyStart, isDC, False);
     if CurTok.Kind = tkNewline then Next;
     PySkipNewlines;
-    if isDC then begin PyEmitDataclassCtor(ci); PyEmitDataclassEq(ci); PyEmitDataclassRepr(ci); PyEmitDataclassHash(ci); PyEmitDataclassOrder(ci, 0); PyEmitDataclassOrder(ci, 1); PyEmitDataclassOrder(ci, 2); PyEmitDataclassOrder(ci, 3); end;
+    if isDC then begin PyEmitDataclassCtor(ci); PyEmitDataclassEq(ci); PyEmitDataclassRepr(ci, False); PyEmitDataclassRepr(ci, True); PyEmitDataclassHash(ci); PyEmitDataclassOrder(ci, 0); PyEmitDataclassOrder(ci, 1); PyEmitDataclassOrder(ci, 2); PyEmitDataclassOrder(ci, 3); end;
     PyEmitGeneratorIterCursor(ci);   { a generator __iter__ makes the object iterable }
     Exit;
   end;
@@ -55862,7 +55935,7 @@ begin
     PySkipNewlines;
   end;
   if myMixN > 0 then begin PyMixReplay := False; TokPos := savedTokPos - 1; Next; end;
-  if isDC then begin PyEmitDataclassCtor(ci); PyEmitDataclassEq(ci); PyEmitDataclassRepr(ci); PyEmitDataclassHash(ci); PyEmitDataclassOrder(ci, 0); PyEmitDataclassOrder(ci, 1); PyEmitDataclassOrder(ci, 2); PyEmitDataclassOrder(ci, 3); end;
+  if isDC then begin PyEmitDataclassCtor(ci); PyEmitDataclassEq(ci); PyEmitDataclassRepr(ci, False); PyEmitDataclassRepr(ci, True); PyEmitDataclassHash(ci); PyEmitDataclassOrder(ci, 0); PyEmitDataclassOrder(ci, 1); PyEmitDataclassOrder(ci, 2); PyEmitDataclassOrder(ci, 3); end;
     PyEmitGeneratorIterCursor(ci);   { a generator __iter__ makes the object iterable }
   { AFTER the body: the attribute slots' types are only final once every
     initialiser has been parsed (PyEmitClassAttrExpr retypes them), and the bind
@@ -58975,6 +59048,7 @@ begin
     PyDcOrder[i] := False;
     PyDcOpt[i] := 0;
     PyDcHashProc[i] := -1;
+    PyDcNamesProc[i] := -1;
   end;
   for i := 0 to MAX_UCLASS * 4 - 1 do PyDcCmpProc[i] := -1;
   PyMixN := 0; PyMixSkipN := 0; PyMixReplay := False; PyMixCurBase := -1;

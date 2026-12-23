@@ -2958,7 +2958,7 @@ begin
   if UFldCapacity = 0 then n := 16384 else n := UFldCapacity;
   while n < need do n := n * 2;
   SetLength(UFldNOff, n);       SetLength(UFldNLen, n);         SetLength(UFldOff_, n);
-  SetLength(UFldTk, n);         SetLength(UFldRec_, n);         SetLength(UFldAnonRec, n);
+  SetLength(UFldTk, n);         SetLength(UFldRec_, n);         SetLength(UFldDcExtra, n);         SetLength(UFldAnonRec, n);
   SetLength(UFldPtrElemTk, n);  SetLength(UFldPtrElemRec, n);   SetLength(UFldPtrAlias, n);
   SetLength(UFldPtrPointeeConst, n);
   SetLength(UFldPtrElemArrLen, n);
@@ -3013,6 +3013,7 @@ begin
       UFldRec_[dst+k] := UFldRec_[src];  UFldProcSig[dst+k] := UFldProcSig[src];
       UFldElemProcSig[dst+k] := UFldElemProcSig[src];
       UFldAnonRec[dst+k] := UFldAnonRec[src];
+      UFldDcExtra[dst+k] := UFldDcExtra[src];
       UFldPtrElemTk[dst+k] := UFldPtrElemTk[src];
       UFldPtrPointeeConst[dst+k] := UFldPtrPointeeConst[src];
       { INHERITANCE copies the pointee width too. Without this line a descendant
@@ -3058,6 +3059,7 @@ begin
   fi := UFldCount;
   UFldNOff[fi] := noff;  UFldNLen[fi] := nlen;
   UFldOff_[fi] := byteOff; UFldTk[fi] := tk; UFldRec_[fi] := recId;
+  UFldDcExtra[fi] := False;
   UFldAnonRec[fi] := REC_NONE;   { anon-promotion marker; C struct parser overrides for flattened anon members }
   { Procedural-type field: remember the signature so `rec.field(args)` can lower
     to an indirect call (LastTypeProcSig set by ParseTypeKind for the field type;

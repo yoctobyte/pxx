@@ -1,0 +1,66 @@
+import copy
+from copy import deepcopy
+from collections import deque
+class Node:
+    def __init__(self, name, kids=None):
+        self.name = name
+        self.kids = kids or []
+        self.parent = None
+        self.w = 1.5
+        self.n = 3
+        self.flag = True
+        self.meta = {"a": [1, 2]}
+        for k in self.kids:
+            k.parent = self
+class Leaf(Node):
+    def __init__(self, name):
+        super().__init__(name)
+        self.extra = (1, [2])
+root = Node("r", [Leaf("a"), Leaf("b")])
+c = deepcopy(root)
+print(c.name, [k.name for k in c.kids], c.kids[0].parent is c, c.kids[0] is root.kids[0], type(c.kids[0]).__name__)
+c.meta["a"].append(3)
+c.kids[1].extra[1].append(9)
+print(root.meta, c.meta, root.kids[1].extra, c.kids[1].extra, c.w, c.n, c.flag)
+s = copy.copy(root)
+s.name = "s"
+print(root.name, s.name, s.kids is root.kids, s.parent)
+class Cu:
+    def __init__(self):
+        self.x = 1
+    def __copy__(self):
+        r = Cu()
+        r.x = 100
+        return r
+    def __deepcopy__(self, memo):
+        r = Cu()
+        r.x = 200
+        return r
+print(copy.copy(Cu()).x, deepcopy([Cu()])[0].x)
+class Dy:
+    pass
+d = Dy()
+d.zed = [1]
+setattr(d, "q" + "r", 5)
+e = deepcopy(d)
+e.zed.append(2)
+print(d.zed, e.zed, getattr(e, "q" + "r"), copy.copy(d).zed is d.zed)
+q = deque([1, 2, 3], 3)
+q2 = copy.copy(q)
+q2.append(4)
+q3 = deepcopy(q)
+q3.append(5)
+print(list(q), list(q2), list(q3))
+def f():
+    return 1
+print(copy.copy(f) is f, deepcopy({"f": f})["f"]())
+def lk(n):
+    t = 0
+    for i in range(n):
+        r = deepcopy(root)
+        r.meta["z"] = i
+        t += len(r.kids) + copy.copy(r).n
+        r.kids[0].parent = None
+        r.kids[1].parent = None
+    return t
+print(lk(500))
