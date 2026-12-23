@@ -3,7 +3,7 @@ slug: bug-n-os-environ-and-os-sep-are-not-values
 track: N
 prio: 60
 type: bug
-status: unfinished
+status: done
 blocked-by: []
 summary: "`os.environ` is not a first-class value: `'X' in os.environ` is `error: undefined variable (os)`, while `os.environ.get('X')` compiles. RE-MEASURED 2026-09-10 at compiler `98b6545b4652` and THE SLUG IS HALF STALE: `os.sep` WORKS -- it prints `/` -- and so does `os.linesep`. `PyIsStdlibMemberValue` gained both at `996bcf5a8` on 2026-08-29 -- the DAY AFTER this ticket was filed -- and this summary was never updated, so a reader picking this up would spend the first measurement discovering that half of it is done. What is left is `environ` specifically, which is not a constant string but a MAPPING, so it needs a value the `in` operator and `.get`/`[]` can both reach -- a different job from adding a name to that gate's list. SIBLING BUT NOT THE SAME GATE -- re-measured 2026-09-10 while taking both as a group: PyIsStdlibMemberValue is consulted for `sys` and `os` and nothing else, and was never in math.sin's path, so that ticket's fix (FindProcInUnit and the qualified-member value door) does nothing here. What DID land is the diagnostic: `f = os.getcwd` said `undefined variable (os)` and now names the shim and the workaround. `os.environ` as a mapping and the remaining os constants are untouched and are what is left; the third door frankuser grouped with them, `staticmethod`, turned out NOT to share it -- a builtin name is a separate mechanism and was fixed separately on 2026-09-10. Original measured cost stands: it is the single largest wall in the reportlab probe, one 7-line file blocking 30 of 159."
 owner: unassigned
@@ -133,3 +133,17 @@ mapping half, not the diagnostic.
 Left in `working/` with `owner: frankB` as ATTRIBUTION for this measurement, not
 as a claim — free to take, and the measurement above is the part that saves the
 next reader a session.
+
+# 2026-12-23: done
+
+`os.environ` is the dict itself (pyos_environ in pylib), made when first asked
+for. The subscript's own parser arm is gone; `in`, a store, `del`, a loop and
+the methods are the dict's. os.getenv reads the same dict from then on, and
+subprocess.pas gives it to a child. The environment is read whole: it stopped
+at 16 KiB.
+
+Differs from CPython: a value that is no str is stored (TypeError there), and
+the type is dict, not os._Environ. Test: test_nilpy_os_environ_is_a_dict.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

@@ -1,6 +1,7 @@
 ---
 prio: 30
 track: N
+status: done
 ---
 
 # NilPy: list / dict + string methods (split/join/strip)
@@ -44,3 +45,12 @@ green.
 ## Links
 Blocks [[feature-demo-portable-userland]] · [[project_nil_python_arc]] ·
 [[project_nilpy_c_binding_arc]].
+
+## 2026-12-23: done long ago
+
+Everything in the scope (list and dict literals, subscripts, append, len, in,
+iteration, split, join, strip, startswith, find) works and equals CPython; the
+uforth corpora run on it.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

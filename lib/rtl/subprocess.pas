@@ -410,9 +410,10 @@ begin
     used to be a hard-coded empty envp, which handed every subprocess `env -i`:
     the child ran with no PATH, HOME or LANG of its own. }
   envp := EnvironmentBlock;
-  if pyvartag(env) = 7 then
+  { a program that touched os.environ hands on what it holds now }
+  if (pyvartag(env) = 7) or (PyEnvironDict <> nil) then
   begin
-    ed := pydict_v(env);
+    if pyvartag(env) = 7 then ed := pydict_v(env) else ed := PyEnvironDict;
     keys := ed.keylist;
     SetLength(envs, keys.count);
     SetLength(envPtrs, keys.count + 1);

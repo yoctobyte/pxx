@@ -17407,7 +17407,7 @@ begin
                 `os.environ["PATH"].split(os.pathsep)` and then
                 `os.access(p, os.X_OK)`. Measured in sysdash (backend.py). }
               (nm = 'pathsep') or (nm = 'f_ok') or (nm = 'r_ok') or
-              (nm = 'w_ok') or (nm = 'x_ok');
+              (nm = 'w_ok') or (nm = 'x_ok') or (nm = 'environ');
 end;
 
 function PyIsSysStreamAhead: Boolean;
@@ -17424,35 +17424,16 @@ begin
     Result := True;
     Exit;
   end;
-  { `from os import environ` then `environ[k]` — the same subscript through the
-    bare spelling, which spends ONE token, so the '[' is at TokPos. }
-  if (base = 'os') and (aliasMem = 'environ') and (TokPos < TokCount) and
-     (Tokens[TokPos].Kind = tkLBrack) then
-  begin
-    Result := True;
-    Exit;
-  end;
   if TokPos + 1 >= TokCount then Exit;
   if Tokens[TokPos].Kind <> tkDot then Exit;
   { through the module-alias root: `import os as o` makes o.getcwd() this door too }
   base := PyUnitAliasRootName(GetTokenStr(TokPos - 1));
   nm := LowerCase(GetTokenStr(TokPos + 1));
-  { os.environ[k] — the MAPPING SUBSCRIPT, and ONLY when a '[' follows. The
-    member is not a value door otherwise: `os.environ.get(...)` is a dotted
-    CALL and already resolves as one, and claiming os.environ here would take
-    that call's tokens away from it. So the lookahead is what distinguishes the
-    two spellings, not the member name. }
-  if (base = 'os') and (nm = 'environ') and (TokPos + 2 < TokCount) and
-     (Tokens[TokPos + 2].Kind = tkLBrack) then
-  begin
-    Result := True;
-    Exit;
-  end;
   Result := PyIsStdlibMemberValue(base, nm, True);
 end;
 
 function PyParseSysStream: Integer;
-var nm, base: AnsiString; procIdx, keyNode, argNode: Integer; moved: Boolean;
+var nm, base: AnsiString; procIdx, argNode: Integer; moved: Boolean;
 begin
   { Either spelling arrives here: the dotted one spends three tokens, the bare
     one (a from-imported name) spends one and takes its base from the alias.
@@ -17477,35 +17458,12 @@ begin
     nm := LowerCase(GetTokenStr(TokPos + 1));
     Next; Next; Next;            { base, '.', the member name }
   end;
-  if (base = 'os') and (nm = 'environ') and (CurTok.Kind = tkLBrack) then
+  if (base = 'os') and (nm = 'environ') then
   begin
-    { os.environ[k]. NOT os.environ.get(k), and the difference is the reason
-      this arm exists: the subscript RAISES KeyError for a name that is not
-      set, where .get answers None. `return os.environ["TSP_SETTINGS"]` is how
-      a REQUIRED setting is read; answering None there would hand the program a
-      wrong value to carry, which is the silent direction. Measured in
-      tuxspaceprogram (settings.py), where the whole file walled on it with
-      `undefined variable (os)` — a message about the MODULE, the same
-      misleading shape the os.pardir family had.
-
-      A VALUE door, so it is reached before any of the constants below. }
-    procIdx := FindProc('pyos_environ_getitem');
-    if procIdx < 0 then
-      Error('Nil Python: pylib (pyos_environ_getitem) not loaded');
-    Next;                                { the '[' }
-    PyParseBoolExpr;
-    keyNode := CurASTNode;
-    if CurTok.Kind <> tkRBrack then
-      Error('Nil Python: expected ] after os.environ[');
-    Next;                                { the ']' }
-    argNode := AllocNode(AN_ARG);
-    ASTLeft[argNode] := keyNode;
-    ASTRight[argNode] := -1;
-    Result := AllocNode(AN_CALL);
-    ASTIVal[Result] := procIdx;
-    ASTTk[Result] := Ord(Procs[procIdx].RetType);
-    ASTLeft[Result] := argNode;
-    LastExprTk := IntToTypeKind(ASTTk[Result]);
+    { the dict itself: `in`, a subscript, a store, a loop and every method are
+      then the dict's own }
+    Result := PyKwTakeCall('pyos_environ', -1, tyVariant);
+    LastExprTk := tyVariant;
     Exit;
   end;
   if (base = 'os') and ((nm = 'sep') or (nm = 'linesep') or (nm = 'pathsep')) then
@@ -41398,6 +41356,38 @@ begin
   end;
 end;
 
+{ At `lhs = v` or `lhs op= v` where lhs is a subscript read of an untyped
+  value: the store, in res. Both statement arms that begin with an expression
+  use it (`f()[k] = v`, `os.environ[k] = v`). The receiver and the key are
+  evaluated once. }
+function PyVarSubscriptStoreHere(lhs: Integer; var res: Integer): Boolean;
+var a1, a2, rd: Integer; op: TTokenKind; isPow: Boolean;
+begin
+  Result := False;
+  if not PyIsVarGetitemCall(lhs) then Exit;
+  op := PyAugBinTok(CurTok.Kind);
+  isPow := CurTok.Kind = tkPowEq;
+  if (CurTok.Kind <> tkAssign) and (op = tkEOF) and not isPow then Exit;
+  if (op <> tkEOF) or isPow then
+  begin
+    a1 := ASTLeft[lhs];
+    a2 := ASTRight[a1];
+    ASTLeft[a1] := PyEvalOnce(ASTLeft[a1]);
+    ASTLeft[a2] := PyEvalOnce(ASTLeft[a2]);
+    rd := PyMakeVarSubscriptRead(ASTLeft[a1], ASTLeft[a2]);
+    Next;                              { the `op=` token }
+    PyParseBoolExpr;
+    CurASTNode := PyAugValue(rd, CurASTNode, op, isPow);
+  end
+  else
+  begin
+    Next;                              { = }
+    PyParseBoolExpr;
+  end;
+  res := PyRewriteVarSubscriptAssign(lhs, CurASTNode);
+  Result := True;
+end;
+
 function PyParseStatement: Integer;
 var chainN: Integer;   { targets in a chained assignment `a = b = v` }
     name: AnsiString; symIdx, lhsNode, node, ci, rhsNode, annIdx, delBase: Integer; tk: TTypeKind;
@@ -41413,7 +41403,6 @@ var chainN: Integer;   { targets in a chained assignment `a = b = v` }
     ptCond, ptElse: Integer;   { `print(x) if c else None` as a statement }
     delSavedInDel: Boolean;
     setOp: AnsiString;                 { the in-place set op for |= &= ^= -= }
-    subA1, subA2, subRead: Integer; subPow: Boolean;   { `<expr>[k] op= v` — bug-n-a-subscript-store-whose-receiver-is-a-call-result-does-not-parse }
     impStart, impK, impLine, impSavedAliases, impSavedHoist: Integer;   { an import in a function body }
     impInBlock: Boolean;
     impMod: AnsiString;
@@ -42254,6 +42243,11 @@ begin
       Result := PyBindDiscardedValue(lhsNode);   { expression statement, e.g. obj.method() }
       Exit;
     end;
+    if PyVarSubscriptStoreHere(lhsNode, node) then
+    begin
+      Result := node;
+      Exit;
+    end;
     { `self.x: T = expr` — an annotated FIELD assignment. The annotation was
       already consumed by the class field pre-pass, which is what decides the
       field's type; skip it here so the assignment itself parses. Without this
@@ -43031,30 +43025,9 @@ begin
     possible. Same discipline as the indexed-property and dunder arms
     (bug-nilpy-augmented-subscript-evaluates-its-index-twice).
     bug-n-a-subscript-store-whose-receiver-is-a-call-result-does-not-parse }
-  if PyIsVarGetitemCall(CurASTNode) and
-     ((CurTok.Kind = tkAssign) or (PyAugBinTok(CurTok.Kind) <> tkEOF) or
-      (CurTok.Kind = tkPowEq)) then
+  if PyVarSubscriptStoreHere(CurASTNode, node) then
   begin
-    lhsNode := CurASTNode;
-    subA1 := ASTLeft[lhsNode];
-    subA2 := ASTRight[subA1];
-    augTk := PyAugBinTok(CurTok.Kind);
-    subPow := CurTok.Kind = tkPowEq;
-    if (augTk <> tkEOF) or subPow then
-    begin
-      ASTLeft[subA1] := PyEvalOnce(ASTLeft[subA1]);
-      ASTLeft[subA2] := PyEvalOnce(ASTLeft[subA2]);
-      subRead := PyMakeVarSubscriptRead(ASTLeft[subA1], ASTLeft[subA2]);
-      Next;                              { the `op=` token }
-      PyParseBoolExpr;
-      CurASTNode := PyAugValue(subRead, CurASTNode, augTk, subPow);
-    end
-    else
-    begin
-      Expect(tkAssign, ':=');
-      PyParseBoolExpr;
-    end;
-    Result := PyRewriteVarSubscriptAssign(lhsNode, CurASTNode);
+    Result := node;
     Exit;
   end;
   Result := CurASTNode;

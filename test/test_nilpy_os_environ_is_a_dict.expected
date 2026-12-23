@@ -1,0 +1,17 @@
+True False True
+one one None d
+one gone one True
+['PXX_T_A', 'PXX_T_B', 'PXX_T_C']
+PXX_T_A -> one
+PXX_T_B -> two = 2
+PXX_T_C -> three
+one/two = 2/three/
+two = 2 no more
+three four
+//three/four
+KeyError 'PXX_T_A'
+KeyError 'PXX_T_NONE'
+True False True
+three+ own+
+False True True
+30000

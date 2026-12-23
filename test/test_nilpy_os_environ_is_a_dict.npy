@@ -1,0 +1,44 @@
+# os.environ as a value: `in`, a loop, a store, del and the dict's methods, one
+# object for the whole program, seen by os.getenv and by a child process.
+import os
+import subprocess
+from os import environ
+
+os.environ["PXX_T_A"] = "one"
+print("PXX_T_A" in os.environ, "PXX_T_NONE" in os.environ, "PXX_T_NONE" not in os.environ)
+e = os.environ
+print(e["PXX_T_A"], e.get("PXX_T_A"), e.get("PXX_T_NONE"), e.get("PXX_T_NONE", "d"))
+print(os.getenv("PXX_T_A"), os.getenv("PXX_T_NONE", "gone"), environ["PXX_T_A"], "PXX_T_A" in environ)
+os.environ["PXX_T_B"] = "two = 2"
+os.environ.update({"PXX_T_C": "three"})
+print(sorted(k for k in os.environ if k.startswith("PXX_T_")))
+for k, v in sorted(os.environ.items()):
+    if k.startswith("PXX_T_"):
+        print(k, "->", v)
+print(subprocess.run(["sh", "-c", 'echo "$PXX_T_A/$PXX_T_B/$PXX_T_C/$PXX_T_D"'],
+                     capture_output=True, text=True).stdout.strip())
+del os.environ["PXX_T_A"]
+print(os.environ.pop("PXX_T_B"), os.environ.pop("PXX_T_B", "no more"))
+print(os.environ.setdefault("PXX_T_C", "x"), os.environ.setdefault("PXX_T_D", "four"))
+print(subprocess.run(["sh", "-c", 'echo "$PXX_T_A/$PXX_T_B/$PXX_T_C/$PXX_T_D"'],
+                     capture_output=True, text=True).stdout.strip())
+for name in ("PXX_T_A", "PXX_T_NONE"):
+    try:
+        os.environ[name]
+    except KeyError as x:
+        print("KeyError", x)
+c = os.environ.copy()
+c["PXX_T_COPY"] = "1"
+print("PXX_T_COPY" in c, "PXX_T_COPY" in os.environ, dict(os.environ) == os.environ)
+
+
+def lookup(env, name):
+    return env.get(name, "-") + ("+" if name in env else "-")
+
+
+print(lookup(os.environ, "PXX_T_C"), lookup({"PXX_T_C": "own"}, "PXX_T_C"))
+RL_DEBUG = "RL_DEBUG" in os.environ
+print(RL_DEBUG, len(os.environ) > 1, os.environ is e)
+big = "x" * 30000
+os.environ["PXX_T_BIG"] = big
+print(subprocess.run(["sh", "-c", "echo ${#PXX_T_BIG}"], capture_output=True, text=True).stdout.strip())

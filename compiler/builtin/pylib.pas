@@ -2001,12 +2001,11 @@ function pyscalar_attr_missing(const tname: AnsiString; const attr: AnsiString):
 function pyos_startfile(const path: AnsiString): Integer;
 function pyos_environ_get(const name: AnsiString): Variant;
 function pyos_environ_get_d(const name: AnsiString; const dflt: Variant): Variant;
-{ os.environ[k] — the MAPPING SUBSCRIPT, which is NOT os.environ.get(k): the
-  subscript RAISES KeyError for a name that is not set, where get answers None.
-  Programs rely on exactly that difference — `os.environ["TSP_SETTINGS"]` is how
-  a required setting is read, and answering None there turns a missing
-  environment variable into a wrong value much further on. }
-function pyos_environ_getitem(const name: AnsiString): Variant;
+{ os.environ itself: one dict for the whole program, made when first asked for.
+  From then on getenv reads it too, and a child process gets it (subprocess.pas).
+  A plain dict, so it takes a value that is no str, which CPython refuses. }
+var PyEnvironDict: TPyDict;
+function pyos_environ: Variant;
 function pyos_getenv(const name: AnsiString): Variant;
 function pyos_getenv_d(const name: AnsiString; const dflt: Variant): Variant;
 { sys.stdin.read(n): read up to n bytes from fd 0, returned as a byte string.
@@ -20200,62 +20199,90 @@ end;
 
 var
   PyEnvLoaded: Boolean;
-  PyEnvRaw: AnsiString;    { the whole file, NULs replaced by #1 separators }
+  PyEnvRaw: AnsiString;    { the whole file: NAME=VALUE records, each ended by a NUL }
 
 procedure PyEnvLoad;
-{ Read /proc/self/environ once. Linux-only, like pyos_getcwd's syscall set; on a
-  target without it the table stays empty and every lookup is None, which is the
-  honest answer for "this program has no environment". }
-var buf: array[0..16383] of Char; fd, r, closed: Int64; i: Integer;
+{ Read /proc/self/environ once, whole. On a target without it the table stays
+  empty and every lookup is None, which is the honest answer for "this program
+  has no environment". }
+var fd, r, closed: Int64; n: Integer;
 begin
   if PyEnvLoaded then Exit;
   PyEnvLoaded := True;
   PyEnvRaw := '';
   fd := PyPalOpen(PChar('/proc/self/environ'), PYPAL_O_RDONLY, 0);
   if fd < 0 then Exit;
-  r := PyPalRead(fd, @buf[0], 16384);
+  n := 0;
+  repeat
+    if n + 4096 > Length(PyEnvRaw) then SetLength(PyEnvRaw, 2 * n + 16384);
+    r := PyPalRead(fd, @PyEnvRaw[n + 1], Length(PyEnvRaw) - n);
+    if r > 0 then n := n + Integer(r);
+  until r <= 0;
   closed := PyPalClose(fd);
-  if r <= 0 then Exit;
-  for i := 0 to Integer(r) - 1 do
-    if buf[i] = #0 then PyEnvRaw := PyEnvRaw + #1
-    else PyEnvRaw := PyEnvRaw + buf[i];
-  if Length(PyEnvRaw) > 0 then
-    if PyEnvRaw[Length(PyEnvRaw)] <> #1 then PyEnvRaw := PyEnvRaw + #1;
+  SetLength(PyEnvRaw, n);
+  if (n > 0) and (PyEnvRaw[n] <> #0) then PyEnvRaw := PyEnvRaw + #0;
 end;
 
 function PyEnvLookup(const name: AnsiString; var found: Boolean): AnsiString;
-var i, j, recStart, n: Integer; matched: Boolean;
+var i, j, k, n: Integer;
 begin
-  PyEnvLookup := '';
+  Result := '';
   found := False;
   if name = '' then Exit;
+  if PyEnvironDict <> nil then
+  begin
+    k := PyEnvironDict.indexof(name);
+    found := k >= 0;
+    if found then Result := pystr_of(PyEnvironDict.fetch(name));
+    Exit;
+  end;
   PyEnvLoad;
   n := Length(name);
-  recStart := 1;
   i := 1;
   while i <= Length(PyEnvRaw) do
   begin
-    if PyEnvRaw[i] = #1 then
+    k := i;                                    { the record is i .. k - 1 }
+    while PyEnvRaw[k] <> #0 do Inc(k);
+    if (k - i > n) and (PyEnvRaw[i + n] = '=') then
     begin
-      { record is PyEnvRaw[recStart .. i-1] }
-      if (i - recStart) > n then
-        if PyEnvRaw[recStart + n] = '=' then
-        begin
-          matched := True;
-          for j := 0 to n - 1 do
-            if PyEnvRaw[recStart + j] <> name[j + 1] then begin matched := False; Break; end;
-          if matched then
-          begin
-            for j := recStart + n + 1 to i - 1 do
-              PyEnvLookup := PyEnvLookup + PyEnvRaw[j];
-            found := True;
-            Exit;
-          end;
-        end;
-      recStart := i + 1;
+      j := 1;
+      while (j <= n) and (PyEnvRaw[i + j - 1] = name[j]) do Inc(j);
+      if j > n then
+      begin
+        found := True;
+        Result := Copy(PyEnvRaw, i + n + 1, k - i - n - 1);
+        Exit;
+      end;
     end;
-    Inc(i);
+    i := k + 1;
   end;
+end;
+
+function pyos_environ: Variant;
+var i, k, e: Integer; name: AnsiString; d: TPyDict;
+begin
+  if PyEnvironDict = nil then
+  begin
+    PyEnvLoad;
+    d := TPyDict.Create;
+    i := 1;
+    while i <= Length(PyEnvRaw) do
+    begin
+      k := i;
+      while PyEnvRaw[k] <> #0 do Inc(k);
+      e := i;
+      while (e < k) and (PyEnvRaw[e] <> '=') do Inc(e);
+      if (e > i) and (e < k) then
+      begin
+        name := Copy(PyEnvRaw, i, e - i);
+        { of two records with one name the first counts, as in PyEnvLookup }
+        if d.indexof(name) < 0 then d.store(name, Copy(PyEnvRaw, e + 1, k - e - 1));
+      end;
+      i := k + 1;
+    end;
+    PyEnvironDict := d;
+  end;
+  PyObjAsVar(PyEnvironDict, Result);
 end;
 
 function pystr_reverse(const s: AnsiString): AnsiString;
@@ -20349,14 +20376,6 @@ var v: AnsiString; found: Boolean;
 begin
   v := PyEnvLookup(name, found);
   if found then pyos_environ_get_d := v else pyos_environ_get_d := dflt;
-end;
-
-function pyos_environ_getitem(const name: AnsiString): Variant;
-var v: AnsiString; found: Boolean;
-begin
-  v := PyEnvLookup(name, found);
-  if not found then PyKeyError(name);
-  pyos_environ_getitem := v;
 end;
 
 function pyos_getenv(const name: AnsiString): Variant;
