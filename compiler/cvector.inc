@@ -215,8 +215,158 @@ begin
   end;
 end;
 
+{ ---- operators as SSE2 instructions ---- }
+
+{ operation ops of vector locals x and y (-1: none) in a new local of rec }
+function CVecOp(var seq: Integer; rec, ops, x, y: Integer): Integer;
+var i, k, s, arg, m: Integer;
+begin
+  Result := CVecVar(rec);
+  m := AllocNode(AN_BLOCK_MEM);
+  ASTIVal[m] := VEC_OP_FLAG or ops; ASTTk[m] := Ord(tyPointer);
+  arg := -1;
+  for i := 2 downto 0 do
+  begin
+    s := y;
+    if i = 1 then s := x else if i = 0 then s := Result;
+    if s < 0 then Continue;
+    k := AllocNode(AN_ARG);
+    ASTLeft[k] := CVarRef(s, tyRecord); ASTRight[k] := arg;
+    arg := k;
+  end;
+  ASTLeft[m] := arg;
+  CSeqAppend(seq, m);
+end;
+
+{ can operators on record rec be instructions here? }
+function CVecHasOps(rec: Integer): Boolean;
+begin
+  Result := (TargetArch = TARGET_X86_64) and not CGccGeneralRegs and (CurProc >= 0) and
+            (CVecBytes[CVecFind(rec)] = 16);
+end;
+
+{ vector operand e as a local: the one a new value is in already, or a copy }
+function CVecOperandSym(var seq: Integer; e: Integer): Integer;
+begin
+  if (ASTKind[e] = AN_COMPOUND_LITERAL) and (ASTLeft[e] >= 0) and (ASTKind[ASTLeft[e]] = AN_SEQ) and
+     not Syms[ASTIVal[e]].IsArray then
+  begin
+    CSeqAppend(seq, ASTLeft[e]);
+    Result := Integer(ASTIVal[e]);
+  end
+  else Result := CVecTemp(seq, e);
+end;
+
+{ x cTok y for vector locals of rec, the answer in a new local of res; -1:
+  no short instruction sequence, element by element then }
+function CVecFastBinop(cTok, rec, res: Integer; var seq: Integer; x, y: Integer): Integer;
+var tk: TTypeKind; sz, op, t, a, b: Integer; uns, flip: Boolean;
+begin
+  Result := -1;
+  tk := CVecElemTk(rec);
+  sz := TypeSlotSize(tk);
+  if TypeIsFloat(tk) then
+  begin
+    op := 0; flip := False; t := -1;
+    if cTok = Ord(tkPlus) then op := $58
+    else if cTok = Ord(tkMinus) then op := $5C
+    else if cTok = Ord(tkStar) then op := $59
+    else if cTok = Ord(tkSlash) then op := $5E
+    else if cTok = Ord(tkEq) then t := 0
+    else if cTok = Ord(tkNeq) then t := 4
+    else if cTok = Ord(tkLt) then t := 1
+    else if cTok = Ord(tkLe) then t := 2
+    else if cTok = Ord(tkGt) then begin t := 1; flip := True; end
+    else if cTok = Ord(tkGe) then begin t := 2; flip := True; end
+    else Exit;
+    if sz = 4 then op := op or $300 else if sz <> 8 then Exit;     { ..ps has no prefix, ..pd 66 }
+    if t >= 0 then op := op or $C2 or VEC_OP_BINIMM or (t shl 16);
+    if flip then Result := CVecOp(seq, res, op, y, x) else Result := CVecOp(seq, res, op, x, y);
+    Exit;
+  end;
+  if not IsIntTypeKind(tk) then Exit;
+  if cTok = Ord(tkAmp) then begin Result := CVecOp(seq, res, $DB, x, y); Exit; end;
+  if cTok = Ord(tkPipe) then begin Result := CVecOp(seq, res, $EB, x, y); Exit; end;
+  if cTok = Ord(tkXor) then begin Result := CVecOp(seq, res, $EF, x, y); Exit; end;
+  if cTok = Ord(tkPlus) then
+  begin
+    case sz of 1: op := $FC; 2: op := $FD; 4: op := $FE; else op := $D4; end;
+    Result := CVecOp(seq, res, op, x, y);
+    Exit;
+  end;
+  if cTok = Ord(tkMinus) then
+  begin
+    case sz of 1: op := $F8; 2: op := $F9; 4: op := $FA; else op := $FB; end;
+    Result := CVecOp(seq, res, op, x, y);
+    Exit;
+  end;
+  if cTok = Ord(tkStar) then
+  begin
+    if sz = 2 then Result := CVecOp(seq, res, $D5, x, y)
+    else if sz = 4 then
+    begin
+      { pmuludq multiplies elements 0 and 2; 1 and 3 are shifted there }
+      t := CVecOp(seq, rec, $F4, x, y);
+      a := CVecOp(seq, rec, $73 or VEC_OP_SHIFT or (32 shl 16) or (2 shl 24), x, -1);
+      b := CVecOp(seq, rec, $73 or VEC_OP_SHIFT or (32 shl 16) or (2 shl 24), y, -1);
+      a := CVecOp(seq, rec, $F4, a, b);
+      t := CVecOp(seq, rec, $70 or VEC_OP_UN or ($08 shl 16), t, -1);
+      a := CVecOp(seq, rec, $70 or VEC_OP_UN or ($08 shl 16), a, -1);
+      Result := CVecOp(seq, res, $62, t, a);
+    end;
+    Exit;
+  end;
+  if (sz > 4) or not (cTok in [Ord(tkEq), Ord(tkNeq), Ord(tkLt), Ord(tkLe), Ord(tkGt), Ord(tkGe)]) then Exit;
+  uns := not IsSignedOrdKind(tk);
+  if cTok in [Ord(tkEq), Ord(tkNeq)] then
+  begin
+    Result := CVecOp(seq, res, $74 + sz div 2, x, y);
+    flip := cTok = Ord(tkNeq);
+  end
+  else
+  begin
+    { x > y, or y > x; the others are their complements }
+    if cTok in [Ord(tkLt), Ord(tkGe)] then begin a := y; b := x; end else begin a := x; b := y; end;
+    flip := cTok in [Ord(tkLe), Ord(tkGe)];
+    if uns and (sz <= 2) then
+    begin
+      { a <= b is a -sat b = 0 }
+      t := CVecOp(seq, rec, $D8 + sz - 1, a, b);
+      Result := CVecOp(seq, res, $74 + sz div 2, t, CVecOp(seq, rec, $EF, t, t));
+      flip := not flip;
+    end
+    else
+    begin
+      if uns then
+      begin
+        { with the top bits turned over the signed order is the unsigned one }
+        t := CVecOp(seq, rec, $72 or VEC_OP_SHIFT or (31 shl 16) or (6 shl 24), CVecOp(seq, rec, $76, x, x), -1);
+        a := CVecOp(seq, rec, $EF, a, t);
+        b := CVecOp(seq, rec, $EF, b, t);
+      end;
+      Result := CVecOp(seq, res, $64 + sz div 2, a, b);
+    end;
+  end;
+  if flip then Result := CVecOp(seq, res, $EF, Result, CVecOp(seq, res, $76, x, x));
+end;
+
+{ x shifted by the constant n; -1: no instruction does it }
+function CVecFastShift(cTok, rec: Integer; var seq: Integer; x: Integer; n: Int64): Integer;
+var tk: TTypeKind; sz, ext: Integer;
+begin
+  Result := -1;
+  tk := CVecElemTk(rec);
+  sz := TypeSlotSize(tk);
+  if not IsIntTypeKind(tk) or (sz < 2) or (n < 0) or (n >= sz * 8) then Exit;
+  ext := 6;
+  if cTok = Ord(tkShr) then
+    if IsSignedOrdKind(tk) then ext := 4 else ext := 2;
+  if (ext = 4) and (sz = 8) then Exit;
+  Result := CVecOp(seq, rec, ($70 + sz div 4 + 1) or VEC_OP_SHIFT or (Integer(n) shl 16) or (ext shl 24), x, -1);
+end;
+
 function CVecBinop(cTok, l, r: Integer): Integer;
-var seq, rec, lrec, rrec, ls, rs, kind, res: Integer; tk: TTypeKind;
+var seq, rec, lrec, rrec, ls, rs, kind, res, fast: Integer; tk: TTypeKind; imm: Int64;
 begin
   lrec := REC_NONE; rrec := REC_NONE;
   if CIsVecNode(l) then lrec := ResolveNodeRec(l) else CRefuseRecordOperand(l, 'a vector operator');
@@ -231,13 +381,26 @@ begin
   if TypeIsFloat(tk) and (cTok in [Ord(tkMod), Ord(tkAmp), Ord(tkPipe), Ord(tkXor), Ord(tkShl), Ord(tkShr)]) then
     Error('C: this operator needs a vector of integers');
   seq := -1;
-  if lrec <> REC_NONE then ls := CVecTemp(seq, l) else ls := CTempOf(seq, tk, l);
-  if rrec <> REC_NONE then rs := CVecTemp(seq, r) else rs := CTempOf(seq, tk, r);
+  fast := -1;
+  if (lrec <> REC_NONE) and (rrec = REC_NONE) and (cTok in [Ord(tkShl), Ord(tkShr)]) and CVecHasOps(rec) and
+     (ASTKind[r] = AN_INT_LIT) and ASTConstIntValue(r, imm, 0) then
+  begin
+    ls := CVecOperandSym(seq, l);
+    fast := CVecFastShift(cTok, rec, seq, ls, imm);
+    if fast >= 0 then begin Result := CVecValue(seq, fast); Exit; end;
+  end
+  else if lrec <> REC_NONE then ls := CVecOperandSym(seq, l) else ls := CTempOf(seq, tk, l);
+  if rrec <> REC_NONE then rs := CVecOperandSym(seq, r) else rs := CTempOf(seq, tk, r);
   kind := cvBinop; res := rec;
   if cTok in [Ord(tkEq), Ord(tkNeq), Ord(tkLt), Ord(tkLe), Ord(tkGt), Ord(tkGe)] then
   begin
     kind := cvCompare;
     res := CVecRecOf(CVecSignedOf(tk), CVecBytes[CVecFind(rec)]);
+  end;
+  if (lrec <> REC_NONE) and (rrec <> REC_NONE) and CVecHasOps(rec) then
+  begin
+    fast := CVecFastBinop(cTok, rec, res, seq, ls, rs);
+    if fast >= 0 then begin Result := CVecValue(seq, fast); Exit; end;
   end;
   Result := CVecEach(kind, cTok, res, seq, ls, lrec, rs, rrec, -1, REC_NONE, tk);
 end;
@@ -249,7 +412,14 @@ begin
   rec := ResolveNodeRec(e);
   if (kind = cvNot) and TypeIsFloat(CVecElemTk(rec)) then Error('C: ~ needs a vector of integers');
   seq := -1;
-  s := CVecTemp(seq, e);
+  s := CVecOperandSym(seq, e);
+  if CVecHasOps(rec) and IsIntTypeKind(CVecElemTk(rec)) then
+  begin
+    if kind = cvNot then s := CVecOp(seq, rec, $EF, s, CVecOp(seq, rec, $76, s, s))
+    else s := CVecFastBinop(Ord(tkMinus), rec, rec, seq, CVecOp(seq, rec, $EF, s, s), s);
+    Result := CVecValue(seq, s);
+    Exit;
+  end;
   Result := CVecEach(kind, 0, rec, seq, s, rec, -1, REC_NONE, -1, REC_NONE, CVecElemTk(rec));
 end;
 

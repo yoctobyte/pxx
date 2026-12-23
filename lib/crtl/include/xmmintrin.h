@@ -22,4 +22,7 @@ typedef float __m128 __attribute__((__pxx_vector_size__(16)));
 
 static __inline__ void _mm_sfence(void) { __asm__ __volatile__("sfence" ::: "memory"); }
 
+/* gcc's and clang's do this too, and pixman's tests rely on it */
+#include <emmintrin.h>
+
 #endif

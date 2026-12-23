@@ -40,10 +40,10 @@ if [ ! -d pxx ]; then
   CC=gcc $MESON setup pxx pixman-$V $OPTS >pxx-setup.log
   sed -i "s#^ command = gcc \(.* -c \$in\)\$# command = $WORK/pxx-cc \1#" pxx/build.ninja
   grep -c "pxx-cc" pxx/build.ninja
-  # gcc's answers that pxx does not share (only test/utils uses them): GCC
-  # vector extensions (utils-prng.c), __float128 (matrix-test.c) and
+  # gcc's answers that pxx does not share (only test/utils uses them):
+  # __float128 (matrix-test.c) and
   # feenableexcept/FE_DIVBYZERO (utils.c). Gaps, recorded in the ticket.
-  sed -i 's/^#define \(HAVE_GCC_VECTOR_EXTENSIONS\|HAVE_FLOAT128\|HAVE_FEENABLEEXCEPT\|HAVE_FEDIVBYZERO\)\b.*/\/* pxx: #undef \1 *\//' pxx/pixman/pixman-config.h
+  sed -i 's/^#define \(HAVE_FLOAT128\|HAVE_FEENABLEEXCEPT\|HAVE_FEDIVBYZERO\)\b.*/\/* pxx: #undef \1 *\//' pxx/pixman/pixman-config.h
   grep -c "pxx: #undef" pxx/pixman/pixman-config.h
 fi
 mkdir -p pxxlog

@@ -118,3 +118,21 @@ default level, -O2 and -O3. Row c_sse2_inlined_helpers.
 Left for speed: helpers with an `if` or a loop stay calls; a named local is
 still stored at every write; extract, insert, movemask and the _mm_set family
 are functions (inlined ones, lane by lane).
+
+2026-12-23, later: the GNU vector operators on 16-byte vectors are SSE2
+instructions too (cvector.inc CVecFastBinop, CVecFastShift): + - & | ^ ~ and
+unary -, * of 16 and 32 bits, shifts by a constant, all comparisons up to 32
+bits, and + - * / and comparisons of floats and doubles. They were loops over
+the elements. Still so: a scalar operand other than a shift count, / and %,
+* of 8 and 64 bits, 64-bit comparisons, 8-bit shifts, plain char elements
+where signedness matters. <xmmintrin.h> includes <emmintrin.h>, as gcc's does,
+so the recipe builds pixman's tests with vector extensions on.
+100 random programs print what gcc's build prints, at three levels. Rows
+c_vector_operators_random, c_crtl_xmmintrin_includes_emmintrin.
+
+The recipe had compared unoptimized pxx code with gcc -O3, and most of its
+"20 times" was crtl's memset (perf-crtl-memset-and-memcpy-moved-one-byte-at-
+a-time). At -O2 now, seconds pxx / gcc: blitters-test 1 60000 1.84 / 0.30,
+scaling-test 1 60000 1.50 / 0.27, glyph-test 1 3000 7.8 / 0.71, solid-test
+1 60000 27.4 / 1.79. What is left there is scalar code of pixman's tests
+(convert_pixel, get_shifts, convert_channel), not SIMD.
