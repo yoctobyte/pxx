@@ -1638,6 +1638,16 @@ begin
   m := CxbFirst(d);
   while m >= 0 do begin
     if CxbIsDataMember(m) then begin
+      { a member still naming a template-id although its class is prepared:
+        prepared in the middle of another instantiation, the member's
+        resolution failed then and was never tried again. cmGlobalGenerator,
+        prepared while std::map<cmLinkItem, size_t> was instantiated, kept
+        `std::map<std::string, std::map<std::string, std::vector<std::
+        string>>> PerConfigModuleDbs` unresolved; every layout failed, and
+        cmGlobalCommonGenerator was sized without its base, 0x60 bytes for
+        0x7d8 (cmake's configure crashed in cmNinjaNormalTargetGenerator) }
+      if (CtDType[m] >= 0) and (CtTKind[CtUnqual(CtDType[m])] = ctkSpecial) and Assigned(CxtResolveHook) then
+        CtDType[m] := CxtResolveHook(CtDType[m]);
       if not CxbSizeAlign(CtDType[m], sz, al) then begin
         { a member still naming a template-id (std::map<std::string,
           std::string> DisplayName, its class not prepped yet): not
