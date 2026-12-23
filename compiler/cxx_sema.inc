@@ -96,6 +96,7 @@ var
 
 { cxx_lambda.inc (claude-pxx2) }
 procedure CxsLambda(n: Integer); forward;
+function CxlCaptureK(cls, k: Integer; var fld, init: Integer; var byRef: Boolean): Boolean; forward;
 function CxsStdInitListTemplate(sc: Integer): Integer; forward;
 function CxsInitListElem(t: Integer): Integer; forward;
 { cxx_eh.inc (claude-pxx2) }
@@ -1304,7 +1305,12 @@ begin
       begin
         CxsScope := CtDScope[e];
         CxsExpr(CtDBody[e]);
-        if CxeEval(CtDBody[e], nv) then v := nv else v := v + 1;
+        if CxeEval(CtDBody[e], nv) then v := nv
+        else begin
+          if not CxsNodeDependent(CtDBody[e], 0) and not CxeEnumInPattern(e) then
+            CxsError(CtDBody[e], 'the value of enumerator `' + CtDName[e] + '` is not a constant pxx can evaluate: ' + CxeWhy);
+          v := v + 1;
+        end;
       end
       else
         v := v + 1;
@@ -8295,11 +8301,48 @@ begin
   Result := (t >= 0) and ((CtTKind[t] = ctkClass) or (CtTKind[t] = ctkSpecial));
 end;
 
+{ the instances CxtNoteUnfolded kept whose argument is a constant pxx can
+  still not evaluate: an error, the instance took it for 0 }
+procedure CxsCheckUnfolded;
+var i, j, a, f, c, sc: Integer; v: Int64;
+begin
+  i := 0;
+  while i < CxtUnfoldedN do
+  begin
+    c := CxtUnfoldedCls[i];
+    for j := 0 to CtListLen(CtDTArgs[c]) - 1 do
+    begin
+      a := CxtUnfoldedArg(CtListAt(CtDTArgs[c], j));
+      if (a < 0) or CxsNodeDependent(CtANode[a], 0) then Continue;
+      CxeWhy := '';
+      f := CxtFoldArg(a);
+      if f = a then
+        CxsError(CtANode[a], 'the value of argument ' + CtIntS(j + 1) + ' of template `' + CtDName[c] +
+                 '` is not a constant pxx can evaluate: ' + CxeWhy);
+    end;
+    Inc(i);
+  end;
+  { and an alignas whose operand has no value: it asked for nothing }
+  for i := 0 to CtDN - 1 do
+    if (CtDAlignReq[i] >= 0) and (CtNKind[CtDAlignReq[i]] <> cnkIntLit) and (CxbAlignReq(i) = 0) then
+    begin
+      a := CtDAlignReq[i];
+      if CxsNodeDependent(a, 0) or not CxeArgClosed(a, 0) then Continue;   { a pattern's }
+      sc := CxeScope;
+      if CtDScope[i] >= 0 then CxeScope := CtDScope[i];
+      CxeWhy := '';
+      f := Ord(CxeEval(a, v));
+      CxeScope := sc;
+      if f = 0 then CxsError(a, 'the alignment of `' + CtDName[i] + '` is not a constant pxx can evaluate: ' + CxeWhy);
+    end;
+end;
+
 procedure CxsAnalyze;
 var d, i: Integer;
 begin
   CxeInstallHooks;   { value template arguments fold under the template context }
   CxeNoexceptHook := @CxsNoexceptIn;    { noexcept(e) met by the constexpr evaluator first }
+  CxeCaptureHook := @CxlCaptureK;       { a closure object in a constant expression }
   CxeAnalyseHook := @CxsAnalyseConstexpr;   { a constexpr body analysed before it is evaluated }
   CxePrepHook := @CxsPrepClass;   { sizeof(an instance) met by the constexpr evaluator first }
   CxoAddrOfHook := @CxsAddrOfOverload;   { overload-set arguments in overload resolution }
@@ -8363,4 +8406,5 @@ begin
   CxsWorkPos := 0;
   CxsDrain;
   CxsCheckTopAsserts;
+  CxsCheckUnfolded;
 end;

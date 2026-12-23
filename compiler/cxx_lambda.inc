@@ -550,6 +550,24 @@ begin
   Result := Copy(s, a, b - a + 1);
 end;
 
+{ closure cls's capture k (CxeCaptureHook), False past the last }
+function CxlCaptureK(cls, k: Integer; var fld, init: Integer; var byRef: Boolean): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := 0 to CxlCapN - 1 do
+    if CxlCapCls[i] = cls then
+    begin
+      if k = 0 then
+      begin
+        fld := CxlCapF[i]; init := CxlCapInit[i]; byRef := CxlCapRef[i];
+        Result := True;
+        Exit;
+      end;
+      Dec(k);
+    end;
+end;
+
 function CxgLambdaInto(n: Integer; const addr: AnsiString): AnsiString;
 var cls, k, f, e, ft, sz, al: Integer; dst, s: AnsiString;
 begin

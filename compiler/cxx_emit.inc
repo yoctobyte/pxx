@@ -785,8 +785,10 @@ end;
 function CxgBitWidth(d: Integer): AnsiString;
 var v: Int64;
 begin
-  if (CtDTarget[d] >= 0) and CxeEval(CtDTarget[d], v) then Result := CtIntS(v)
-  else Result := '1';
+  Result := '1';
+  if CtDTarget[d] < 0 then Exit;
+  if CxeEval(CtDTarget[d], v) then Result := CtIntS(v)
+  else CxsError(CtDTarget[d], 'the width of bit-field `' + CtDName[d] + '` is not a constant pxx can evaluate: ' + CxeWhy);
 end;
 
 { the vtable slot of a virtual function: waits on the ABI bridge }

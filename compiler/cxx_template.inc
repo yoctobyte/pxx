@@ -574,7 +574,7 @@ begin
     { not analysed yet: a cast has its type already, so CxtArgExprType never
       asked for its operand's, and a member call in it stayed unresolved:
       `I<(int) E ().g ()>::v` was 0. Analysed now, and tried again }
-    if (not ok) and (CtNKind[e] = cnkCast) and
+    if (not ok) and ((CtNKind[e] = cnkCast) or ((CtNKind[e] = cnkCall) and (CtNDecl[e] < 0))) and
        (CxtCtxN = 0) and (CxiInBody = 0) and Assigned(CxtDecltypeOf) and Assigned(CxtArgEval) and
        not CxsNodeDependent(e, 0) then
     begin
@@ -4663,6 +4663,43 @@ begin
   CxtSigCtx := sc;
 end;
 
+{ value argument a (or one in a pack) that is still an expression: its
+  value was read as 0 }
+function CxtUnfoldedArg(a: Integer): Integer;
+var i, r: Integer;
+begin
+  Result := -1;
+  if CtAKind[a] = 4 then begin
+    for i := 0 to CtListLen(CtAType[a]) - 1 do begin
+      r := CxtUnfoldedArg(CtListAt(CtAType[a], i));
+      if r >= 0 then begin Result := r; Exit; end;
+    end;
+    Exit;
+  end;
+  if (CtAKind[a] <> 2) or (CtADecl[a] >= 0) or (CtANode[a] < 0) then Exit;
+  if CtNKind[CtANode[a]] in [cnkIntLit, cnkBoolLit, cnkCharLit, cnkNullptr, cnkPackExpand] then Exit;
+  Result := a;
+end;
+
+{ class instances made with such an argument outside any probe; looked at
+  again when everything is analysed (CxsCheckUnfolded) }
+var
+  CxtUnfoldedCls: array of Integer;
+  CxtUnfoldedN: Integer = 0;
+
+procedure CxtNoteUnfolded(c: Integer);
+var i: Integer;
+begin
+  if CxtProbe > 0 then Exit;
+  for i := 0 to CtListLen(CtDTArgs[c]) - 1 do
+    if CxtUnfoldedArg(CtListAt(CtDTArgs[c], i)) >= 0 then begin
+      if CxtUnfoldedN >= Length(CxtUnfoldedCls) then SetLength(CxtUnfoldedCls, CxtUnfoldedN * 2 + 16);
+      CxtUnfoldedCls[CxtUnfoldedN] := c;
+      Inc(CxtUnfoldedN);
+      Exit;
+    end;
+end;
+
 function CxtInstantiateClass0(tmpl, targs: Integer; sigCtx: Boolean): Integer;
 var key: AnsiString; i, j, nb, bt, pat, c, m, nm, l, nl, b, spec, sargs, pushed, base, encP, encA, nest: Integer; params: Integer; bases: array of Integer;
     failed: Boolean;
@@ -4768,6 +4805,7 @@ begin
         Break;
       end;
   CtDPattern[c] := tmpl; CtDTArgs[c] := targs;
+  CxtNoteUnfolded(c);
   { a partial specialization's instance, found again by the arguments
     its parameters were deduced as (CxtBoundInstance) }
   if (spec >= 0) and (sargs >= 0) then begin
@@ -6117,6 +6155,7 @@ function CxtInstantiateFunc(spec: Integer): Boolean;
 var sNode, sScope, sDecl: TCxtIntArr; sOld, sNew, sSpec, sPackN, sCur, sIdx: Integer;
     sPackName: array of AnsiString; sPackCount: array of Integer;
 begin
+  if (CtDBody[spec] < 0) and (CtDTArgs[spec] >= 0) then CxtNoteUnfolded(spec);
   if (CxiInBody = 0) and (CxiInBodyHeld = 0) then begin Result := CxtInstantiateFunc0(spec); Exit; end;
   sNode := CxiNodeMap; sScope := CxiScopeMap; sDecl := CxiDeclMap;
   sOld := CxiOldPS; sNew := CxiNewPS; sSpec := CxiSpec; sPackN := CxiPackN; sCur := CxiCurScope;
