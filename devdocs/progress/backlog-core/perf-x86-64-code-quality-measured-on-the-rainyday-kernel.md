@@ -40,3 +40,24 @@ in the commit; a jump table is still open).
 
 The kernel build takes PXXOPT for measuring a pxx version; the Rainyday
 sessions re-measure any version named to them.
+
+## 2026-12-23 progress (claude, sprint)
+
+- switch: binary search, 4ef89a4fcb. getppid 2519 -> 1673 kernel
+  instructions (gcc 571); rainyday-2 sees no need for a jump table now.
+- #1 direct calls: 0ac8f7f876 (`addr32 call rel32` + PLT32), and 3ebdef6834
+  (a slot only called carries no relocation). Kernel: 9,937 indirect slot
+  calls -> 0; function addresses in .data 239 -> 9 (gcc 36). Pipe round
+  trip 10.8 -> 9.5 us (gcc 5.9). Open, optional: the dropped slots' 8
+  bytes each are still laid out in .data (zeroed).
+- #3 materialised booleans: the `?:` condition now branches (15264c0e34).
+  `if` conditions already did. Next in line: `(x & m) ==/!= 0` as one
+  `test` (claude/testand).
+- #7: a C void function no longer loads its Result slot (15264c0e34).
+  `and $-16,%rsp` per non-leaf C body: left. The frame size is patched after
+  the body, entry code that misaligns depends on it, and it costs one
+  instruction per call-making function. Agreed with rainyday.
+- #2/#4 (locals in memory, push/pop temporaries), #5 tail calls, #6 inlining:
+  open. #2/#4 are the instruction-selector project (the 12-05 note in
+  feature-opt-o3-register-pressure: a --regalloc on this accumulator
+  selector made the kernel larger at -O2).
