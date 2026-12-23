@@ -157,3 +157,14 @@ Next:
   uses that name as a guard). pxx defines no macro of its own crtl could
   test, so these live in the copy, as fixincludes does for a libc.
   The gas front end learned cmp<pred>ss/sd/ps/pd and cmpss/cmpps.
+- 2026-12-23, step 5: libstdc++.a builds (census 4, every compile by the
+  pxx-built cc1plus, assembled by pxx's gas). The full g++ run's C smoke
+  passed; the C++ smoke's link met .gnu.linkonce.* (this gcc found no
+  COMDAT-group support in pxx's gas, so vague linkage is linkonce +
+  weak): pxx --link takes them now, every copy laid out, first weak
+  definition standing. Next refusal was .ctors: build.sh now configures
+  --enable-initfini-array (static constructors in .init_array, which
+  pxx --link runs; crtbegin, which walks .ctors, is dropped by ld.sh).
+  ld.sh drops -lgcc_eh (the unwinder is in libgcc.a with
+  --disable-shared). C++ exceptions still need .eh_frame_hdr and are
+  not in smoke.cc.

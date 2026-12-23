@@ -23641,6 +23641,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) --link -o $(TESTTMP)/lweh $(TESTTMP)/lweh.o $(TESTTMP)/lweh_anchor.o > $(TESTTMP)/lweh.log 2>&1 || { echo "FAIL: --link refused a writable .eh_frame"; tail -2 $(TESTTMP)/lweh.log; exit 1; }
 	$(TESTTMP)/lweh
 	@echo "PASS link_writable_eh_frame"
+	./$(COMPILER) --emit-obj test/link_gnu_linkonce_a.s $(TESTTMP)/lgla.o > /dev/null
+	./$(COMPILER) --emit-obj test/link_gnu_linkonce_b.s $(TESTTMP)/lglb.o > /dev/null
+	./$(COMPILER) --link -o $(TESTTMP)/lgl $(TESTTMP)/lgla.o $(TESTTMP)/lglb.o $(TESTTMP)/lweh_anchor.o > $(TESTTMP)/lgl.log 2>&1 || { echo "FAIL: --link refused .gnu.linkonce sections"; tail -2 $(TESTTMP)/lgl.log; exit 1; }
+	$(TESTTMP)/lgl || { echo "FAIL link_gnu_linkonce: a later weak copy won"; exit 1; }
+	@echo "PASS link_gnu_linkonce"
 	@# native/pxx-<arch> (install.sh's compiler on an aarch64/arm32/i386 host
 	@# with no FPC) must compile AND run a hello for its own arch under qemu;
 	@# stale, they fail loudly here. Regenerate with `make native-regen`.

@@ -26,6 +26,9 @@ lib() {
   for d in $libdirs; do
     [ -f "$d/lib$1.a" ] && { add "$d/lib$1.a"; return 0; }
   done
+  # gcc's static link asks for -lgcc_eh; built with --disable-shared, its
+  # unwinder is in libgcc.a and there is no libgcc_eh.a
+  [ "$1" = gcc_eh ] && return 0
   echo "ld: cannot find -l$1 (static libraries only: lib$1.a on the -L path)" >&2
   exit 1
 }

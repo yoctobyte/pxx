@@ -116,8 +116,11 @@ ASOPT=${ASOPT:-}
 # the C library is crtl, so libstdc++ takes the generic locale model, no
 # threads and no precompiled headers
 LANGS=${GCC47_LANGS:-c}
-CXXOPT=
-case $LANGS in *c++*) CXXOPT="--enable-clocale=generic --enable-threads=single --disable-libstdcxx-pch --disable-libstdcxx-verbose" ;; esac
+# --enable-initfini-array: static constructors go in .init_array, which
+# pxx --link runs; gcc 4.7's default .ctors is crtbegin's to walk, and ld.sh
+# drops crtbegin. Set for C too, so both builds' libgcc agree.
+CXXOPT=--enable-initfini-array
+case $LANGS in *c++*) CXXOPT="$CXXOPT --enable-clocale=generic --enable-threads=single --disable-libstdcxx-pch --disable-libstdcxx-verbose" ;; esac
 [ "${GCC47_LINK:-}" = pxx ] && ZLIBOPT=
 [ -f Makefile ] || CC="$CCX" CC_FOR_BUILD="$CCX" ../src/gcc-4.7.4/configure --prefix="$WORK/prefix" \
   --enable-languages=$LANGS --disable-bootstrap --disable-multilib --disable-nls \
@@ -147,4 +150,12 @@ fi
 got=$("$WORK/smoke")
 want=$(cat "$HERE/smoke.expected")
 echo "smoke: $got"
-[ "$got" = "$want" ] && echo "gcc47 $MODE: PASS" || { echo "gcc47 $MODE: FAIL (want: $want)"; exit 1; }
+[ "$got" = "$want" ] || { echo "gcc47 $MODE: FAIL (want: $want)"; exit 1; }
+case $LANGS in *c++*)
+  "$WORK/prefix/bin/g++" -O2 -o "$WORK/smoke-cxx" "$HERE/smoke.cc"
+  got=$("$WORK/smoke-cxx")
+  want=$(cat "$HERE/smoke-cxx.expected")
+  echo "smoke c++: $got"
+  [ "$got" = "$want" ] || { echo "gcc47 $MODE: FAIL c++ (want: $want)"; exit 1; } ;;
+esac
+echo "gcc47 $MODE: PASS"

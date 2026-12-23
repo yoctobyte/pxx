@@ -607,6 +607,21 @@ begin
     begin k := ELFLNK_K_DATA; wantTy := 1;  wantFl := 3; end
   else if (nm = '.bss') or (Copy(nm, 1, 5) = '.bss.') then
     begin k := ELFLNK_K_BSS;  wantTy := ELFRD_SHT_NOBITS; wantFl := 3; end
+  { gcc's VAGUE LINKAGE without COMDAT groups (gcc 4.7 when its assembler
+    probe finds no "G" sections): an inline function, a template instance or
+    a vtable goes in `.gnu.linkonce.<t|r|d|b>.<symbol>` in every object that
+    uses it, its symbol WEAK. Every copy is laid out like its kind; the
+    first weak definition in link order stands, the others are dead weight
+    (ld would drop them by name; keeping them changes no address anything
+    resolves to). feature-nodisx-gcc-4-7-4-built-by-pxx }
+  else if Copy(nm, 1, 16) = '.gnu.linkonce.t.' then
+    begin k := ELFLNK_K_TEXT; wantTy := 1;  wantFl := 6; end
+  else if Copy(nm, 1, 16) = '.gnu.linkonce.r.' then
+    begin k := ELFLNK_K_RODATA; wantTy := 1;  wantFl := 2; end
+  else if Copy(nm, 1, 16) = '.gnu.linkonce.d.' then
+    begin k := ELFLNK_K_DATA; wantTy := 1;  wantFl := 3; end
+  else if Copy(nm, 1, 16) = '.gnu.linkonce.b.' then
+    begin k := ELFLNK_K_BSS;  wantTy := ELFRD_SHT_NOBITS; wantFl := 3; end
   { `.tdata.<name>`: a C `__thread` under --emit-obj --system-libs, ALLOC|WRITE
     plus SHF_TLS (checked below, since the flags test looks at the low three
     bits only). pxx writes no .tbss: an uninitialised `__thread` is zero bytes
