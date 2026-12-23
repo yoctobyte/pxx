@@ -23748,6 +23748,10 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_long_double_80_bits_math "$$($(TESTTMP)/c_long_double_80_bits_math)" "$$(cat test/c_long_double_80_bits_math.expected)"
 	$(COMPILER) test/c_float_meets_integer.c $(TESTTMP)/c_float_meets_integer > /dev/null
 	tools/expect_same.sh c_float_meets_integer "$$($(TESTTMP)/c_float_meets_integer)" "$$(cat test/c_float_meets_integer.expected)"
+	$(COMPILER) test/c_crtl_long_double_text.c $(TESTTMP)/c_crtl_long_double_text > /dev/null
+	tools/expect_same.sh c_crtl_long_double_text "$$($(TESTTMP)/c_crtl_long_double_text)" "$$(cat test/c_crtl_long_double_text.expected)"
+	$(COMPILER) test/c_crtl_strtod_rounding.c $(TESTTMP)/c_crtl_strtod_rounding > /dev/null
+	tools/expect_same.sh c_crtl_strtod_rounding "$$($(TESTTMP)/c_crtl_strtod_rounding)" "$$(cat test/c_crtl_strtod_rounding.expected)"
 	$(COMPILER) test/c_crtl_string_scans.c $(TESTTMP)/c_crtl_string_scans > /dev/null
 	tools/expect_same.sh c_crtl_string_scans "$$($(TESTTMP)/c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	$(COMPILER) test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random > /dev/null

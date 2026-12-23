@@ -29,9 +29,11 @@ lrintl, llrintl, lroundl and llroundl at 80 bits, bit for bit glibc's on
 double's own range. Random programs agree with gcc (tests
 c_long_double_80_bits, c_long_double_80_bits_math).
 
-Still open: printf %Lf/%Le/%Lg/%La and strtold (a double's digits), powl, expl,
-logl, sinl ... (macros for the double functions), float.h's LDBL_* (still the
-double's), C++ constexpr, i386's x87, and binary128 on the other targets.
+crtl's printf (%Lf %Le %Lg %La), strtold and scanf %Lf, and float.h's LDBL_*
+are the 80-bit type's too (test c_crtl_long_double_text, against glibc).
+
+Still open: powl, expl, logl, sinl ... (macros for the double functions), C++
+constexpr, i386's x87, and binary128 on the other targets.
 
 ## What held before
 

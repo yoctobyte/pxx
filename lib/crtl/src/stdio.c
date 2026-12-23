@@ -666,6 +666,139 @@ static int __crtl_gtoa(char *out, double v, int prec, int upper, int force_exp) 
   return n;
 }
 
+#if defined(__x86_64__)
+/* ---- %Lf %Le %Lg %La at 80 bits --------------------------------------------
+   The value is N * 10^-k exactly: N = m * 2^e in words of nine decimal digits
+   (k = 0), or m * 5^k for a negative e. 5^16445 has 11,495 digits, and
+   rounding far left of the first one (%.0Lf of 1e-4950L) reaches position
+   16,445. */
+struct __crtl_ldexpn { int n, k; unsigned int w[1836]; };
+
+static void __crtl_ldx_mul(struct __crtl_ldexpn *x, unsigned int f) {
+  unsigned long long c = 0;
+  int i;
+  for (i = 0; i < x->n; i++) { c += (unsigned long long)x->w[i] * f; x->w[i] = (unsigned int)(c % 1000000000u); c /= 1000000000u; }
+  while (c) { x->w[x->n++] = (unsigned int)(c % 1000000000u); c /= 1000000000u; }
+}
+
+static const unsigned int __crtl_ldx_p10[9] = { 1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000 };
+
+/* the digit at decimal position p (0 = units) */
+static int __crtl_ldx_at(const struct __crtl_ldexpn *x, int p) {
+  p += x->k;
+  if (p < 0 || p >= x->n * 9) return 0;
+  return (int)(x->w[p / 9] / __crtl_ldx_p10[p % 9] % 10);
+}
+
+/* the position of the first nonzero digit (0 for zero) */
+static int __crtl_ldx_top(const struct __crtl_ldexpn *x) {
+  int p = x->n * 9 - 1 - x->k;
+  if (x->n == 0) return 0;
+  while (__crtl_ldx_at(x, p) == 0) p--;
+  return p;
+}
+
+/* round to nearest (or as fegetround says) with position p the last one kept */
+static void __crtl_ldx_round(struct __crtl_ldexpn *x, int p, int neg) {
+  int i, q = p + x->k, rest = 0;
+  unsigned int c;
+  if (q <= 0) return;                          /* nothing below p */
+  for (i = 0; i < (q - 1) / 9 && i < x->n && !rest; i++) rest = x->w[i] != 0;
+  if ((q - 1) / 9 < x->n && !rest) rest = x->w[(q - 1) / 9] % __crtl_ldx_p10[(q - 1) % 9] != 0;
+  if (!__crtl_round_carry(neg, __crtl_ldx_at(x, p - 1), rest, __crtl_ldx_at(x, p) & 1)) return;
+  while (x->n <= q / 9) x->w[x->n++] = 0;
+  c = __crtl_ldx_p10[q % 9];
+  for (i = q / 9; c; i++) {
+    if (i == x->n) x->w[x->n++] = 0;
+    x->w[i] += c; c = 0;
+    if (x->w[i] >= 1000000000u) { x->w[i] -= 1000000000u; c = 1; }
+  }
+}
+
+/* out holds 5000 characters more than prec */
+static int __crtl_ldfmt(char *out, long double v, int prec, int k, int alt) {
+  struct __crtl_ldexpn x;
+  unsigned long long m = *(unsigned long long *)&v;
+  int se = ((unsigned short *)&v)[4], e = se & 0x7FFF, neg = se >> 15;
+  int up = k < 'a', n = 0, i, top, dig, ex;
+  const char *t;
+  k |= 0x20;
+  if (neg) out[n++] = '-';
+  if (e == 0x7FFF) {
+    t = (m << 1) ? (up ? "NAN" : "nan") : (up ? "INF" : "inf");
+    while (*t) out[n++] = *t++;
+    return n;
+  }
+
+  if (k == 'a') {              /* the leading digit is the mantissa's top four bits */
+    unsigned int lead = (unsigned int)(m >> 60);
+    e = m == 0 ? 0 : (e ? e : 1) - 16386;
+    m <<= 4;
+    if (prec >= 0 && prec < 15) {
+      int d = prec ? (int)(m >> (64 - 4 * prec)) & 15 : (int)lead;
+      unsigned long long low = m << (4 * prec);
+      int h = (int)(low >> 60);
+      /* half a hexadecimal digit is 8, a decimal one 5 */
+      h = h > 8 ? 6 : h == 8 ? 5 : h ? 1 : 0;
+      m -= low >> (4 * prec);
+      if (__crtl_round_carry(neg, h, (low << 4) != 0, d & 1)) {
+        if (prec) { unsigned long long u = 1ULL << (64 - 4 * prec); m += u; if (m < u) lead++; }
+        else lead++;
+        if (lead == 16) { lead = 1; e += 4; }
+      }
+    }
+    if (prec < 0) { prec = 0; while (prec < 16 && (prec ? m << (4 * prec) : m)) prec++; if (prec == 16) prec = 15; }
+    t = up ? "0123456789ABCDEF" : "0123456789abcdef";
+    out[n++] = '0'; out[n++] = up ? 'X' : 'x'; out[n++] = t[lead];
+    if (prec || alt) out[n++] = '.';
+    for (i = 0; i < prec; i++) { out[n++] = t[m >> 60]; m <<= 4; }
+    out[n++] = up ? 'P' : 'p';
+    if (e < 0) { out[n++] = '-'; e = -e; } else out[n++] = '+';
+    return n + __crtl_utoa(out + n, (unsigned long)e, 10, 0);
+  }
+
+  x.n = 0; x.k = 0;
+  if (m) {
+    e = (e ? e : 1) - 16446;
+    while (e < 0 && !(m & 1)) { m >>= 1; e++; }
+    while (m) { x.w[x.n++] = (unsigned int)(m % 1000000000u); m /= 1000000000u; }
+    if (e < 0) {
+      x.k = -e;
+      for (; e <= -13; e += 13) __crtl_ldx_mul(&x, 1220703125u);
+      while (e++ < 0) __crtl_ldx_mul(&x, 5);
+    } else {
+      for (; e >= 29; e -= 29) __crtl_ldx_mul(&x, 1u << 29);
+      if (e) __crtl_ldx_mul(&x, 1u << e);
+    }
+  }
+  if (prec < 0) prec = 6;
+  top = __crtl_ldx_top(&x);
+  if (k == 'g') {
+    if (prec == 0) prec = 1;
+    __crtl_ldx_round(&x, top - prec + 1, neg);
+    top = __crtl_ldx_top(&x);
+    if (top < -4 || top >= prec) { k = 'e'; prec--; } else { k = 'f'; prec -= 1 + top; }
+    if (!alt) while (prec > 0 && __crtl_ldx_at(&x, (k == 'e' ? top : 0) - prec) == 0) prec--;
+  } else {
+    __crtl_ldx_round(&x, (k == 'e' ? top : 0) - prec, neg);
+    top = __crtl_ldx_top(&x);
+  }
+  ex = top;
+  if (k == 'f' && top < 0) top = 0;
+  dig = k == 'e' ? top : 0;                    /* the digit before the point */
+  for (i = top; i >= dig; i--) out[n++] = (char)('0' + __crtl_ldx_at(&x, i));
+  if (prec > 0 || alt) out[n++] = '.';
+  for (i = 1; i <= prec; i++) out[n++] = (char)('0' + __crtl_ldx_at(&x, dig - i));
+  if (k == 'e') {
+    out[n++] = up ? 'E' : 'e';
+    if (ex < 0) { out[n++] = '-'; ex = -ex; } else out[n++] = '+';
+    if (ex < 10) out[n++] = '0';
+    n += __crtl_utoa(out + n, (unsigned long)ex, 10, 0);
+  }
+  return n;
+}
+#endif
+
 /* wc as the locale's multibyte character for %ls and %lc: its length, or -1
    (EILSEQ). wchar.c's wcrtomb, without linking wchar.c into every printf. */
 static int __crtl_wput(char *b, unsigned int wc) {
@@ -740,8 +873,8 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
        shifted (bug-crtl-printf-ll-ilp32). On LP64 long == long long, which is why
        this went unnoticed. `L` (long double) reads a LONG DOUBLE vararg: on
        x86-64/i386 that is the 80-bit x87 type, passed in memory, so reading a
-       double there took the wrong slot (c-testsuite 00204; formatting is still
-       done at double precision). bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc */
+       double there took the wrong slot (c-testsuite 00204; only x86-64 formats
+       it at 80 bits, __crtl_ldfmt). bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc */
     int lng = 0, ldbl = 0;
     while (fmt[i] == 'l' || fmt[i] == 'h' || fmt[i] == 'z' || fmt[i] == 'j' ||
            fmt[i] == 't' || fmt[i] == 'L') {
@@ -868,6 +1001,12 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
       if (prec >= 0 && prec < nl) nl = prec;   /* width/precision as for %s */
     } else if (k == '%') {
       one[0] = '%'; one[1] = 0; s = one; nl = 1;
+#if defined(__x86_64__)
+    } else if (ldbl && ((k | 0x20) == 'a' || ((k | 0x20) >= 'e' && (k | 0x20) <= 'g'))) {
+      char *lb = __builtin_alloca(5000 + (prec > 0 ? prec : 6));
+      nl = __crtl_ldfmt(lb, va_arg(ap, long double), prec, k, alt);
+      s = lb;
+#endif
     } else if (k == 'a' || k == 'A') {
       /* hex float. Consuming the double here is not optional: falling through
          to the unknown-conversion path left it on the stack and crashed every
@@ -1882,7 +2021,8 @@ int vsscanf(const char *s, const char *fmt, va_list ap) {
         char wbuf[128];
         const char *nsrc = s;
         char *end;
-        double v;
+        double v = 0;
+        long double lv = 0;
         if (width >= 0) {
           int w = width; int j = 0;
           if (w > (int)sizeof(wbuf) - 1) w = (int)sizeof(wbuf) - 1;
@@ -1890,11 +2030,11 @@ int vsscanf(const char *s, const char *fmt, va_list ap) {
           wbuf[j] = '\0';
           nsrc = wbuf;
         }
-        v = strtod(nsrc, &end);
+        if (ldbl) lv = strtold(nsrc, &end); else v = lng >= 1 ? strtod(nsrc, &end) : strtof(nsrc, &end);
         if (end == nsrc) break;
         s += (end - nsrc);
         if (!suppress) {
-          if (ldbl) *va_arg(ap, long double *) = v;
+          if (ldbl) *va_arg(ap, long double *) = lv;
           else if (lng >= 1) *va_arg(ap, double *) = v;
           else *va_arg(ap, float *) = (float)v;
           count++;
@@ -2152,7 +2292,8 @@ int vfscanf(FILE *fp, const char *fmt, va_list ap) {
                  conv == 'F' || conv == 'E' || conv == 'G' || conv == 'a' || conv == 'A') {
         char buf[136];
         char *end;
-        double v;
+        double v = 0;
+        long double lv = 0;
         int n = 0, hex = 0, seen_exp = 0, seen_dot = 0, seen_dig = 0;
         int room = (width < 0 || width > (int)sizeof(buf) - 1)
                    ? (int)sizeof(buf) - 1 : width;
@@ -2189,13 +2330,13 @@ int vfscanf(FILE *fp, const char *fmt, va_list ap) {
         }
         sc_unget(c, fp, &nread);
         buf[n] = '\0';
-        v = strtod(buf, &end);
+        if (ldbl) lv = strtold(buf, &end); else v = lng >= 1 ? strtod(buf, &end) : strtof(buf, &end);
         /* Every collected character was part of the item, so strtod stopping
            short means the item is not a number: a matching failure, with the
            characters left consumed, exactly as for the integers above. */
         if (end != buf + n) goto done;
         if (!suppress) {
-          if (ldbl) *va_arg(ap, long double *) = v;
+          if (ldbl) *va_arg(ap, long double *) = lv;
           else if (lng >= 1) *va_arg(ap, double *) = v;
           else *va_arg(ap, float *) = (float)v;
           count++;

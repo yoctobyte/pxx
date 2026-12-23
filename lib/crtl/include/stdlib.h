@@ -32,8 +32,7 @@ double strtod_l(const char *s, char **end, struct __pxx_locale *loc);
    the only ones crtl has: a leading y/Y or n/N. */
 int rpmatch(const char *response);
 /* strtold returns a real long double (x87 80-bit on x86-64/i386, binary128
-   on aarch64), with double's precision until stage 2 of
-   bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc. */
+   on aarch64), at double's precision except on x86-64. */
 long double strtold(const char *s, char **end);
 long strtol(const char *s, char **end, int base);
 unsigned long strtoul(const char *s, char **end, int base);

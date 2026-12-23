@@ -690,62 +690,12 @@ unsigned long long strtouq(const char *s, char **end, int base) {
    src/inttypes.c — a header's functions MUST be in its own .c or the crtl
    auto-pull cannot find them (see that file's note). */
 
-/* 10^k for 0 <= k <= 22: every value is exactly representable in a double,
-   and each step's product is too, so repeated multiplication stays EXACT
-   (no table needed — a static double array would also trip the C global
-   float-array init gap). */
-static double __crtl_pow10e(int k) {
-  double f = 1.0;
-  while (k > 0) { f = f * 10.0; k--; }
-  return f;
-}
-
-/* strtod: parse [sign] digits [. digits] [ (e|E) [sign] digits ]. No hex floats,
-   no inf/nan literals (lua's lexer handles those itself before calling).
-
-   Precision: the old implementation accumulated the fraction as
-   digit * 0.1^k — 0.1 is inexact, so short exact values drifted by 1 ulp
-   ("0.0625" parsed to 0.062500000000000008; cJSON round-trips went red and a
-   tcc-by-pxx rodata constant differed from gcc). Now the mantissa is read as
-   one integer and scaled by an exact power of ten (Clinger's fast path): for
-   mantissa < 2^53 and |decimal exponent| <= 22 — every literal in the
-   corpora — the single multiply/divide is correctly rounded, matching glibc
-   bit-for-bit. Longer mantissas keep collecting into the integer (rounded
-   once at bit 53+) and larger exponents scale in exact 1e22 chunks; those
-   can be 1 ulp off, same class as before but strictly no worse. */
 /* hex digit value, or -1 */
 static int __crtl_hexval(int c) {
   if (c >= '0' && c <= '9') return c - '0';
   if (c >= 'a' && c <= 'f') return c - 'a' + 10;
   if (c >= 'A' && c <= 'F') return c - 'A' + 10;
   return -1;
-}
-
-/* m * 2^e, saturating at the ends the way ldexp does.
-
-   ONLY 2.0 and 0.5 are used as factors. The obvious optimisation -- stepping in
-   chunks of 2^1023 via a decimal constant like 8.98846567431158e307 -- makes
-   the result depend on that literal being correctly rounded, and it was off by
-   enough to flush 0x1p-1074 (the smallest subnormal) to ZERO instead of
-   producing it. 2.0 and 0.5 are exact in every rounding mode, and halving a
-   power of two stays exact all the way down through the subnormal range, so
-   this reaches 2^-1074 precisely. At most ~2100 iterations, which is nothing
-   next to being wrong.
-
-   (The literal in question is a known issue in its own right:
-   bug-a-float-literal-lexer-is-not-correctly-rounded.) */
-static double __crtl_ldexp_ull(unsigned long long m, int e) {
-  double v = (double)m;
-  if (v == 0.0) return 0.0;
-  while (e > 0) {
-    v *= 2.0; e--;
-    if (v > 1.7976931348623157e308) return v;      /* inf: stop, it is stable */
-  }
-  while (e < 0) {
-    v *= 0.5; e++;
-    if (v == 0.0) return 0.0;                      /* underflowed to zero */
-  }
-  return v;
 }
 
 /* every crtl locale reads numbers as C (see <stdlib.h>) */
@@ -763,134 +713,313 @@ int rpmatch(const char *response) {
   return -1;
 }
 
-double strtod(const char *s, char **end) {
-  const char *p = s;
-  double v, sign = 1.0;
-  unsigned long long mant = 0;
-  int any = 0, dexp = 0;
-  if (!p) { if (end) *end = (char *)s; return 0.0; }
-  while (*p == ' ' || *p == '\t' || *p == '\n') p++;
-  if (*p == '-') { sign = -1.0; p++; } else if (*p == '+') p++;
+/* ---- text to float, correctly rounded -------------------------------------
 
-  /* INF, INFINITY and NAN, any case, NAN optionally followed by (n-char-seq)
-     (C11 7.22.1.3). Missing, so strtod("inf") was 0 consuming nothing, and
-     toybox `sort -g' ordered NaN/-inf/+infinity as zeros. The NaN is built
-     from its bits: 0.0/0.0 on x86 is the default NaN, sign bit SET, and
-     glibc's strtod("nan") is positive (strtod("-nan") negative). */
-  {
-    static const char inf_s[] = "infinity";
-    int i = 0;
-    while (i < 8 && (p[i] | 0x20) == inf_s[i]) i++;
-    if (i >= 3) {              /* "infinit" is "inf" and 4 left over */
-      if (end) *end = (char *)(p + (i == 8 ? 8 : 3));
-      return sign * (1.0 / 0.0);
+   One reader for strtof, strtod and strtold, in integer arithmetic, so it is
+   the same on every target: the decimal digits D and the exponent x make
+   D * 5^x * 2^x (or D / 5^-x) in big numbers, a long division gives 66 bits
+   or more of the quotient and whether anything is left, and that is rounded
+   once, to the type's own width (a subnormal to its own). Before, strtod
+   scaled by steps of 1e22 in double, and DBL_MAX read 3 ulp low.
+   bug-c-crtl-strtod-is-not-correctly-rounded */
+
+struct __crtl_fpnum {
+  int neg;
+  int nan;
+  int field;                    /* biased exponent; 0 = zero or subnormal */
+  unsigned long long m;         /* mantissa with its top bit (0 when subnormal) */
+};
+
+/* (m + rest) * 2^e, top bit of m set, to `bits` bits; `half` is the bit just
+   below m and `rest` whether anything is left below that. */
+static void __crtl_fpround(struct __crtl_fpnum *r, unsigned long long m, int half,
+                           int rest, int e, int bits, int emin) {
+  int top = e + 63, drop = 64 - bits, inexact, maxf = 1 - 2 * emin + 2, tiny = top < emin;
+  /* not tiny (no ERANGE) if rounding at full width carries it to the least
+     normal: the x86 rule, which glibc follows there */
+  if (top == emin - 1 && !(~m >> drop) && (drop ? (m >> (drop - 1)) & 1 : (unsigned)half)) tiny = 0;
+  if (top < emin) drop += emin - top;
+  if (drop > 64) { half = 0; rest = 1; m = 0; }
+  else if (drop > 0) {
+    unsigned long long low = drop == 64 ? m : m & ((1ULL << drop) - 1);
+    unsigned long long h = 1ULL << (drop - 1);
+    rest = rest || half || (low & (h - 1)) != 0;
+    half = (low & h) != 0;
+    m = drop == 64 ? 0 : m >> drop;
+  }
+  inexact = half || rest;
+  e += drop;
+  if (half && (rest || (m & 1))) {
+    m++;
+    if (bits < 64 ? (m >> bits) != 0 : m == 0) { m = 1ULL << (bits - 1); e++; }
+  }
+  r->m = m;
+  r->field = (m >> (bits - 1)) ? e + bits - 1 - emin + 1 : 0;
+  if (r->field >= maxf) { r->field = maxf; r->m = 0; errno = ERANGE; }
+  else if (tiny && inexact) errno = ERANGE;
+}
+
+/* n[0..*len] = n * mul + add */
+static void __crtl_bigmul(unsigned int *n, int *len, unsigned int mul, unsigned int add) {
+  unsigned long long c = add;
+  int i;
+  for (i = 0; i < *len; i++) { c += (unsigned long long)n[i] * mul; n[i] = (unsigned int)c; c >>= 32; }
+  if (c) n[(*len)++] = (unsigned int)c;
+}
+
+static void __crtl_bigpow5(unsigned int *n, int *len, int k) {
+  unsigned int f = 1;
+  for (; k >= 13; k -= 13) __crtl_bigmul(n, len, 1220703125u, 0);
+  while (k-- > 0) f *= 5;
+  if (f != 1) __crtl_bigmul(n, len, f, 0);
+}
+
+static int __crtl_bitlen(const unsigned int *n, int len) {
+  int b = len * 32;
+  unsigned int t = n[len - 1];
+  while (!(t >> 31)) { t <<= 1; b--; }
+  return b;
+}
+
+/* n <<= s, filling the words above and below */
+static void __crtl_bigshl(unsigned int *n, int *len, int s) {
+  int w = s >> 5, b = s & 31, i;
+  if (b) {
+    unsigned int c = 0;
+    for (i = 0; i < *len; i++) { unsigned int t = n[i]; n[i] = (t << b) | c; c = t >> (32 - b); }
+    if (c) n[(*len)++] = c;
+  }
+  if (w) {
+    for (i = *len - 1; i >= 0; i--) n[i + w] = n[i];
+    for (i = 0; i < w; i++) n[i] = 0;
+    *len += w;
+  }
+}
+
+/* The nd significant digits at p (a '.' among them skipped) times 10^x. n and
+   d are work space for the two big numbers; maxdig digits are read exactly,
+   and more than that only as "something is left". */
+static void __crtl_dec2fp(struct __crtl_fpnum *r, const char *p, int nd, int x, int bits,
+                          int emin, unsigned int *n, unsigned int *d, int maxdig) {
+  int nl = 0, dl = 1, i, be, s, nq = 0, rest = 0, used = nd;
+  unsigned int q[3], chunk = 0, scale = 1;
+  unsigned long long m, v1, v2;
+  int half;
+  if (used > maxdig) used = maxdig;
+  for (i = 0; i < used; p++) {
+    if (*p == '.') continue;
+    chunk = chunk * 10 + (unsigned int)(*p - '0'); scale *= 10; i++;
+    if (scale == 1000000000u || i == used) { __crtl_bigmul(n, &nl, scale, chunk); chunk = 0; scale = 1; }
+  }
+  if (used < nd) {
+    x += nd - used;
+    for (i = used; i < nd; p++) { if (*p == '.') continue; if (*p != '0') { rest = 1; break; } i++; }
+    if (rest) { __crtl_bigmul(n, &nl, 10, 1); x--; rest = 0; }
+  }
+  d[0] = 1;
+  if (x >= 0) __crtl_bigpow5(n, &nl, x); else __crtl_bigpow5(d, &dl, -x);
+  be = x;
+  /* the divisor: two words or more, top bit set */
+  s = 32 * (dl < 2 ? 2 : dl) - __crtl_bitlen(d, dl);
+  __crtl_bigshl(d, &dl, s); be += s;
+  /* the quotient: 66 bits or more */
+  s = dl * 32 + 67 - __crtl_bitlen(n, nl);
+  if (s > 0) { __crtl_bigshl(n, &nl, s); be -= s; }
+  n[nl] = 0;
+  v1 = d[dl - 1]; v2 = d[dl - 2];
+  for (i = nl - dl; i >= 0; i--) {              /* Knuth's algorithm D */
+    unsigned long long num = ((unsigned long long)n[i + dl] << 32) | n[i + dl - 1];
+    unsigned long long qh, rh, c = 0, b = 0;
+    int k;
+    if (n[i + dl] >= v1) { qh = 0xFFFFFFFFULL; rh = num - qh * v1; }
+    else { qh = num / v1; rh = num % v1; }
+    while (rh <= 0xFFFFFFFFULL && qh * v2 > ((rh << 32) | n[i + dl - 2])) { qh--; rh += v1; }
+    for (k = 0; k < dl; k++) {
+      unsigned long long t;
+      c += qh * d[k];
+      t = (unsigned long long)n[i + k] - (c & 0xFFFFFFFFULL) - b;
+      n[i + k] = (unsigned int)t; b = (t >> 32) & 1; c >>= 32;
     }
-    if ((p[0] | 0x20) == 'n' && (p[1] | 0x20) == 'a' && (p[2] | 0x20) == 'n') {
-      union { unsigned long long u; double d; } nb;
-      const char *q = p + 3;
-      if (*q == '(') {
-        const char *r = q + 1;
-        while ((*r >= '0' && *r <= '9') || ((*r | 0x20) >= 'a' && (*r | 0x20) <= 'z') || *r == '_') r++;
-        if (*r == ')') q = r + 1;
-      }
-      nb.u = 0x7FF8000000000000ULL;
-      if (sign < 0) nb.u |= 0x8000000000000000ULL;
-      if (end) *end = (char *)q;
-      return nb.d;
+    num = (unsigned long long)n[i + dl] - c - b;
+    n[i + dl] = (unsigned int)num;
+    if (num >> 63) {
+      qh--; c = 0;
+      for (k = 0; k < dl; k++) { c += (unsigned long long)n[i + k] + d[k]; n[i + k] = (unsigned int)c; c >>= 32; }
+      n[i + dl] += (unsigned int)c;
     }
+    if (nq == 0 && qh == 0) continue;
+    if (nq < 3) q[nq++] = (unsigned int)qh;
+    else { rest = rest || qh != 0; be += 32; }
+  }
+  for (i = 0; i < dl && !rest; i++) rest = n[i] != 0;
+  /* q[0..2] is the quotient's top (67 bits fill three words) */
+  m = ((unsigned long long)q[0] << 32) | q[1];
+  chunk = q[2]; be += 32;
+  while (!(m >> 63)) { m = (m << 1) | (chunk >> 31); chunk <<= 1; be--; }
+  half = (int)(chunk >> 31);
+  __crtl_fpround(r, m, half, rest || (chunk << 1) != 0, be, bits, emin);
+}
+
+/* The whole subject sequence of strtod (C11 7.22.1.3): sign, INF, INFINITY,
+   NAN[(chars)], hexadecimal or decimal. */
+static void __crtl_strtofp(struct __crtl_fpnum *r, const char *s, char **end, int bits,
+                           int emin, unsigned int *n, unsigned int *d, int maxdig) {
+  static const char inf_s[] = "infinity";
+  const char *p = s, *first = 0;
+  int i = 0, any = 0, x = 0, nd = 0, dot = 0, big = 5 - emin;
+  unsigned long long mant = 0;
+  r->neg = 0; r->nan = 0; r->field = 0; r->m = 0;
+  while (*p == ' ' || (*p >= '\t' && *p <= '\r')) p++;
+  if (*p == '-') { r->neg = 1; p++; } else if (*p == '+') p++;
+
+  while (i < 8 && (p[i] | 0x20) == inf_s[i]) i++;
+  if (i >= 3) {                /* "infinit" is "inf" and 4 left over */
+    if (end) *end = (char *)(p + (i == 8 ? 8 : 3));
+    r->field = 3 - 2 * emin;
+    return;
+  }
+  if ((p[0] | 0x20) == 'n' && (p[1] | 0x20) == 'a' && (p[2] | 0x20) == 'n') {
+    const char *q = p + 3;
+    if (*q == '(') {
+      const char *t = q + 1;
+      while ((*t >= '0' && *t <= '9') || ((*t | 0x20) >= 'a' && (*t | 0x20) <= 'z') || *t == '_') t++;
+      if (*t == ')') q = t + 1;
+    }
+    if (end) *end = (char *)q;
+    r->nan = 1;
+    return;
   }
 
-  /* C99 hex float: 0x h* [. h*] [pP [+-] d+]. Missing entirely until
-     2026-08-05, so strtod("0x1.8p+1") returned 0 leaving "x1.8p+1" — and with
-     it atof, scanf's %f and %a. printf gained %a in the same batch, so without
-     this the library could PRINT a double exactly and not read it back.
-
-     Accumulated in binary rather than scaled in doubles: hex digits are exact
-     powers of two, so the only rounding is the final one. Digits past the
-     accumulator's room set a STICKY bit that is ORed into bit 0, which makes
-     the (double) conversion's round-to-nearest-even land the same way glibc
-     does on a tie — 0x1.00000000000008p+0 is 1.0 and ...18p+0 is the next
-     double up, both verified against gcc. */
+  /* 0x h* [. h*] [pP [+-] d+]: the bits as they stand, and one rounding */
   if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) {
     const char *hp = p + 2;
-    unsigned long long hm = 0;
-    int hexp = 0, hany = 0, sticky = 0;
-    while (__crtl_hexval(*hp) >= 0) {
-      int d = __crtl_hexval(*hp);
-      if (hm <= 0x0FFFFFFFFFFFFFFFULL) hm = (hm << 4) | (unsigned long long)d;
-      else { hexp += 4; if (d) sticky = 1; }
-      hp++; hany = 1;
-    }
-    if (*hp == '.') {
-      hp++;
-      while (__crtl_hexval(*hp) >= 0) {
-        int d = __crtl_hexval(*hp);
-        if (hm <= 0x0FFFFFFFFFFFFFFFULL) { hm = (hm << 4) | (unsigned long long)d; hexp -= 4; }
-        else if (d) sticky = 1;
-        hp++; hany = 1;
+    unsigned long long m = 0;
+    int e = 0, half = 0, rest = 0;
+    for (;; hp++) {
+      int v = __crtl_hexval(*hp), k;
+      if (v < 0) { if (*hp == '.' && !dot) { dot = 1; continue; } break; }
+      any = 1;
+      if (dot) e -= 4;
+      if (!(m >> 60)) m = (m << 4) | (unsigned int)v;
+      else for (k = 3; k >= 0; k--) {
+        int b = (v >> k) & 1;
+        if (!(m >> 63)) m = (m << 1) | (unsigned int)b;
+        else { if (i >= 0) { half = b; i = -1; } else rest |= b; e++; }
       }
     }
-    /* No hex digits at all is NOT a hex float: glibc consumes just the '0' and
-       leaves "x...", which is what the caller's endptr must see. */
-    if (hany) {
-      if (*hp == 'p' || *hp == 'P') {
+    if (any) {
+      if ((*hp | 0x20) == 'p') {
         const char *ep = hp + 1;
-        int esign = 1, e = 0;
-        if (*ep == '-') { esign = -1; ep++; } else if (*ep == '+') ep++;
-        if (*ep >= '0' && *ep <= '9') {          /* an incomplete 'p' is not consumed */
-          while (*ep >= '0' && *ep <= '9') { if (e < 100000) e = e * 10 + (*ep - '0'); ep++; }
-          hexp += esign * e;
+        int neg = *ep == '-', v = 0;
+        if (*ep == '-' || *ep == '+') ep++;
+        if (*ep >= '0' && *ep <= '9') {      /* an incomplete 'p' is not consumed */
+          while (*ep >= '0' && *ep <= '9') { if (v < 100000) v = v * 10 + (*ep - '0'); ep++; }
+          e += neg ? -v : v;
           hp = ep;
         }
       }
-      if (sticky) hm |= 1ULL;
       if (end) *end = (char *)hp;
-      return sign * __crtl_ldexp_ull(hm, hexp);
+      if (m) {
+        while (!(m >> 63)) { m <<= 1; e--; }
+        __crtl_fpround(r, m, half, rest, e, bits, emin);
+      }
+      return;
     }
-    /* fall through: "0x" with no digits parses as the decimal 0 */
+    dot = 0; i = 0;            /* "0x" with no digits is the 0 */
   }
 
-  while (*p >= '0' && *p <= '9') {
-    if (mant < 1000000000000000000ULL) mant = mant * 10ULL + (unsigned long long)(*p - '0');
-    else dexp++;                    /* >19 digits: keep magnitude, drop digit */
-    p++; any = 1;
-  }
-  if (*p == '.') {
-    p++;
-    while (*p >= '0' && *p <= '9') {
-      if (mant < 1000000000000000000ULL) {
-        mant = mant * 10ULL + (unsigned long long)(*p - '0');
-        dexp--;
-      }                             /* excess fraction digits: truncate */
-      p++; any = 1;
+  for (;; p++) {
+    if (*p == '.' && !dot) { dot = 1; continue; }
+    if (*p < '0' || *p > '9') break;
+    any = 1;
+    if (first || *p != '0') {
+      if (!first) first = p;
+      if (++nd < 20) mant = mant * 10 + (unsigned int)(*p - '0');
     }
+    if (dot) x--;
   }
-  if (any && (*p == 'e' || *p == 'E')) {
-    int esign = 1, e = 0;
+  if (!any) { r->neg = 0; if (end) *end = (char *)s; return; }
+  if (*p == 'e' || *p == 'E') {
     const char *ep = p + 1;
-    if (*ep == '-') { esign = -1; ep++; } else if (*ep == '+') ep++;
+    int neg = *ep == '-', v = 0;
+    if (*ep == '-' || *ep == '+') ep++;
     if (*ep >= '0' && *ep <= '9') {
-      while (*ep >= '0' && *ep <= '9') {
-        if (e < 100000) e = e * 10 + (*ep - '0');
-        ep++;
-      }
+      while (*ep >= '0' && *ep <= '9') { if (v < 100000000) v = v * 10 + (*ep - '0'); ep++; }
+      x += neg ? -v : v;
       p = ep;
-      if (esign < 0) dexp -= e; else dexp += e;
     }
   }
-  v = (double)mant;
-  if (v != 0.0) {
-    while (dexp > 22)  { v = v * 1e22; dexp -= 22; }   /* 1e22 exact */
-    while (dexp < -22) { v = v / 1e22; dexp += 22; }
-    if (dexp > 0) v = v * __crtl_pow10e(dexp);
-    else if (dexp < 0) v = v / __crtl_pow10e(-dexp);
-    /* a finite input that overflowed: C11 7.22.1.3 wants ERANGE with the
-       HUGE_VAL it already is. (Underflow's ERANGE is not set here.) */
-    if (v - v != 0) errno = ERANGE;
+  if (end) *end = (char *)p;
+  if (!first) return;
+  /* 10^(nd+x-1) <= value < 10^(nd+x); 10^3 < 2^10, so past these it is an
+     infinity or nothing at all */
+  if (nd + x - 1 > big / 3) { r->field = 3 - 2 * emin; errno = ERANGE; return; }
+  if (nd + x < -(big + 64) / 3) { errno = ERANGE; return; }
+#if !defined(__i386__)        /* where the x87 may round twice */
+  /* both the digits and 10^|x| exact: one rounding (Clinger) */
+  if (bits == 53 && nd < 20 && mant <= 1ULL << 53 && x >= -22 && x <= 22) {
+    static const double p10[23] = { 1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
+      1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22 };
+    union { unsigned long long u; double d; } v;
+    v.d = x < 0 ? (double)mant / p10[-x] : (double)mant * p10[x];
+    r->field = (int)(v.u >> 52); r->m = v.u;
+    return;
   }
-  if (end) *end = (char *)(any ? p : s);
-  return sign * v;
+#endif
+#if defined(__x86_64__)
+  if (bits == 64 && nd < 20 && x >= -27 && x <= 27) {
+    static const long double p10l[28] = { 1e0L, 1e1L, 1e2L, 1e3L, 1e4L, 1e5L, 1e6L, 1e7L, 1e8L, 1e9L,
+      1e10L, 1e11L, 1e12L, 1e13L, 1e14L, 1e15L, 1e16L, 1e17L, 1e18L, 1e19L, 1e20L, 1e21L, 1e22L,
+      1e23L, 1e24L, 1e25L, 1e26L, 1e27L };
+    union { long double v; struct { unsigned long long m; unsigned short e; } p; } v;
+    v.v = x < 0 ? (long double)mant / p10l[-x] : (long double)mant * p10l[x];
+    r->field = v.p.e; r->m = v.p.m;
+    return;
+  }
+#endif
+  __crtl_dec2fp(r, first, nd, x, bits, emin, n, d, maxdig);
 }
+
+/* The work space below is what the largest inputs take: a value between the
+   type's least subnormal and its greatest, of maxdig digits. No halfway point
+   between two doubles has more than 768 digits, between two long doubles more
+   than 11,515. */
+double strtod(const char *s, char **end) {
+  struct __crtl_fpnum r;
+  union { unsigned long long u; double d; } v;
+  unsigned int n[100], d[100];
+  if (!s) { if (end) *end = (char *)s; return 0.0; }
+  __crtl_strtofp(&r, s, end, 53, -1022, n, d, 770);
+  v.u = r.nan ? 0x7FF8000000000000ULL
+              : ((unsigned long long)r.field << 52) | (r.m & 0x000FFFFFFFFFFFFFULL);
+  if (r.neg) v.u |= 0x8000000000000000ULL;
+  return v.d;
+}
+
+float strtof(const char *s, char **end) {
+  struct __crtl_fpnum r;
+  union { unsigned int u; float f; } v;
+  unsigned int n[24], d[24];
+  __crtl_strtofp(&r, s, end, 24, -126, n, d, 114);
+  v.u = r.nan ? 0x7FC00000u : ((unsigned int)r.field << 23) | ((unsigned int)r.m & 0x7FFFFFu);
+  if (r.neg) v.u |= 0x80000000u;
+  return v.f;
+}
+
+#if defined(__x86_64__)
+long double strtold(const char *s, char **end) {
+  struct __crtl_fpnum r;
+  union { long double v; struct { unsigned long long m; unsigned short e; } p; } v;
+  unsigned int n[1300], d[1300];
+  __crtl_strtofp(&r, s, end, 64, -16382, n, d, 11520);
+  v.p.m = r.nan ? 0xC000000000000000ULL : r.field == 32767 ? 0x8000000000000000ULL : r.m;
+  v.p.e = (unsigned short)((r.nan ? 0x7FFF : r.field) | (r.neg ? 0x8000 : 0));
+  return v.v;
+}
+#else
+/* a double's precision: the other targets' long double arithmetic is that */
+long double strtold(const char *s, char **end) { return strtod(s, end); }
+#endif
 
 /* system(): `/bin/sh -c command', waited for, returning the raw wait status.
  *
@@ -1185,10 +1314,6 @@ void qsort(void *base, size_t nmemb, size_t size,
    definition expanded to a SECOND body for __crtl_time — one that always returns
    0 — and whichever module was pulled last won. Found by the C duplicate-
    definition warning (bug-c-string-h-compiles-stdlib-c-twice). */
-
-/* strtold: strtod's value as a long double (precision is double's until the
-   80-bit arithmetic lands). bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc */
-long double strtold(const char *s, char **end) { return strtod(s, end); }
 
 /* ---- gcc bit-scan builtins (see stdlib.h; cfront renames __builtin_*) ----- */
 
@@ -1736,20 +1861,6 @@ size_t wcstombs(char *dst, const wchar_t *src, size_t n)
     if (!wc) return i;
     i++;
   }
-}
-
-/* float has no parser of its own: rounding the double gives the correctly
-   rounded float except in double-rounding corner cases (a decimal string
-   within half a double ulp of a float tie). ERANGE when the double fits but
-   the float overflows. */
-float strtof(const char *s, char **end)
-{
-  double d = strtod(s, end);
-  float f = (float)d;
-  /* a FINITE double too big for float; an infinity strtod parsed from "inf"
-     is not an overflow, and one from "1e400" already has its ERANGE */
-  if ((d > 3.4028234663852886e38 || d < -3.4028234663852886e38) && d - d == 0) errno = ERANGE;
-  return f;
 }
 
 /* ---- arc4random, on getentropy --------------------------------------------- */

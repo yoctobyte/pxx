@@ -39,12 +39,24 @@
 #define DBL_HAS_SUBNORM 1
 
 /* long double: on x86-64 and i386 it is the x87 80-bit type in gcc's slot
-   (16 and 12 bytes), on aarch64 IEEE binary128 in 16, but its arithmetic is
-   still done at double precision, so these describe what a pxx long double
-   can actually hold: double's. They become the real values when the full
-   precision arithmetic lands (stage 2 of
-   bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc). On arm32 and xtensa
+   (16 and 12 bytes), on aarch64 IEEE binary128 in 16. x86-64
+   computes it at 80 bits; the others still at double precision, so there
+   these describe what a pxx long double can actually hold: double's
+   (feature-c-long-double-arithmetic-is-a-doubles). On arm32 and xtensa
    long double IS double; riscv32 and wasm32 still map it to double. */
+#if defined(__x86_64__)
+#define LDBL_MANT_DIG 64
+#define LDBL_DIG 18
+#define LDBL_MIN_EXP (-16381)
+#define LDBL_MIN_10_EXP (-4931)
+#define LDBL_MAX_EXP 16384
+#define LDBL_MAX_10_EXP 4932
+#define LDBL_MAX 1.18973149535723176502e+4932L
+#define LDBL_MIN 3.36210314311209350626e-4932L
+#define LDBL_EPSILON 1.08420217248550443401e-19L
+#define LDBL_TRUE_MIN 3.64519953188247460253e-4951L
+#define LDBL_DECIMAL_DIG 21
+#else
 #define LDBL_MANT_DIG 53
 #define LDBL_DIG 15
 #define LDBL_MIN_EXP (-1021)
@@ -56,6 +68,7 @@
 #define LDBL_EPSILON 2.22044604925031308085e-16
 #define LDBL_TRUE_MIN 4.94065645841246544177e-324
 #define LDBL_DECIMAL_DIG 17
+#endif
 #define LDBL_HAS_SUBNORM 1
 
 #endif
