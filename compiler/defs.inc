@@ -5829,6 +5829,7 @@ var
   CTypePtrBaseTk : Integer;  { ultimate pointed-at base TTypeKind ordinal when CTypePtrDepth>0 }
   CTypePtrBaseRec : Integer; { ultimate pointed-at base record id when CTypePtrDepth>0 }
   CTypeBaseRec : Integer;    { record id of the base type before any pointer suffix, else REC_NONE }
+  CTypeSpecTk : Integer;     { Ord of the base type kind before any pointer suffix (with CTypeBaseRec) }
   CTypeProcSig : Integer;    { fn-pointer typedef signature Procs[] index of the last ParseCDeclType (CTypePtrDepth=0), else -1 }
   { CParseFnSigGroup's outputs. A fn-pointer's PARAMETER LIST is parsed in
     exactly one place now and reached from two declarator shapes -- `ret

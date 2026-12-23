@@ -32175,6 +32175,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_aligned_local.c $(TESTTMP)/c_alocal26
 	@gcc -w -o $(TESTTMP)/c_alocal26_gcc test/c_aligned_local.c
 	tools/expect_same.sh c_alocal26 "$$(timeout 20 $(TESTTMP)/c_alocal26)" "$$(timeout 20 $(TESTTMP)/c_alocal26_gcc)"
+	# `T *(*a)[], *(*b)[];`: the siblings' base was read out of bounds, a `*`
+	# before a sibling's `(*b)[..]` was dropped (NetBSD kern_module.c)
+	./$(COMPILER) test/c_sibling_pointer_to_array_declarators.c $(TESTTMP)/c_sibpa26
+	@gcc -w -o $(TESTTMP)/c_sibpa26_gcc test/c_sibling_pointer_to_array_declarators.c
+	tools/expect_same.sh c_sibpa26 "$$(timeout 20 $(TESTTMP)/c_sibpa26)" "$$(timeout 20 $(TESTTMP)/c_sibpa26_gcc)"
 	# A struct returned in registers is stored back at its own size (csmith seed
 	# 1120027: rax's high half landed on the next local). -O0 and -O2.
 	# bug-c-a-struct-returned-in-registers-is-stored-at-register-width

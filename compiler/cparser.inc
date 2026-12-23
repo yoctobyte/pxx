@@ -10874,6 +10874,7 @@ begin
   CTypePtrBaseTk := Ord(tyUnknown);
   CTypePtrBaseRec := REC_NONE;
   CTypeBaseRec := baseRec;
+  CTypeSpecTk := Ord(Result);
   if isTypedef and (Result = tyPointer) then
   begin
     CTypeElemTk := tdElemTk;
@@ -11733,6 +11734,7 @@ var baseTk, declTk, scalarTk: TTypeKind;
     ptrElemSig, declPtrElemSig: Integer;  { pointee fn-ptr sig for `ft *pf` (SymElemProcSig channel) }
     sibFnSig: Integer;  { the base fn-pointer type's sig for a sibling declarator (`ft *a, *b, c`), else -1 }
     paLen, sibPaLen: Integer;
+    specTkOrd: Integer;      { the specifiers' type kind, before the first declarator's stars }
     paDepth: Integer;        { 1 for `elem (*name)[N]`, 2 for `elem (**name)[N]` }
     paPteTk: Integer;        { the elements' pointee when they are pointers, else 0 }
     ptrDepth, ptrBaseTk, ptrBaseRec: Integer;
@@ -11801,6 +11803,7 @@ begin
     clobber the CType* globals (it does not run ParseCDeclType). }
   elemTkOrd := CTypeElemTk;
   elemRec := CTypeElemRec;
+  specTkOrd := CTypeSpecTk;
   ptrDepth := CTypePtrDepth;
   tdLvl := CTypeTdLvl;
   ptrBaseTk := CTypePtrBaseTk;
@@ -12058,7 +12061,13 @@ begin
       inline fn-ptr. Fall into the multi-declarator loop below; the siblings'
       scalar base is the fn-ptr's RETURN type (the declaration's specifier
       base). head/tail keep any fn-ptr initializer already collected. }
-    scalarTk := Procs[procSig].RetType;
+    { ... and after a pointer to an array (`T *(*a)[], *(*b)[];`,
+      `int (*p)[3], q;`), which has no signature: the specifiers' type.
+      Procs[-1] was read for it, out of bounds; whatever lay there became
+      the sibling's type kind (NetBSD kern_module.c's alloc_required:
+      "invalid type kind in IR node" once <stdio.h> was included) }
+    if procSig >= 0 then scalarTk := Procs[procSig].RetType
+    else scalarTk := IntToTypeKind(specTkOrd);
     scalarRec := CTypeBaseRec;
     hadStar := False;
     sibFnSig := -1;   { siblings of an inline fn-ptr take its RETURN type, not a callable }
@@ -12159,12 +12168,26 @@ begin
       else
       begin
       Next;                          { '[' }
-      sibPaLen := CEvalConstExpr;    { N }
+      { `(*q)[]`, of unknown bound: a row of 1, as the first declarator's
+        ParseCDeclType has it (the constant evaluator read `]`) }
+      if CurTok.Kind = tkRBrack then sibPaLen := 1
+      else sibPaLen := CEvalConstExpr;    { N }
       Expect(tkRBrack, ']');
       idx := CAllocDeclVar(name, tyPointer);
       SymPtrElemArrLen[idx] := sibPaLen;
-      SetSymPointerType(idx, scalarTk, scalarRec,
-                        1, Ord(scalarTk), scalarRec);
+      if declPtr > 0 then
+      begin
+        { `T *(*a)[], *(*b)[];`: the stars before the `(` make the elements
+          pointers to T, recorded as the first declarator records them.
+          b's elements were T itself: `(*b)[i]` read a struct (NetBSD
+          kern_module.c's alloc_required) }
+        SetSymPointerType(idx, tyPointer, scalarRec, 1, Ord(tyPointer), scalarRec);
+        if declPtr = 1 then SymPtrArrElemPteTk[idx] := Ord(scalarTk)
+        else SymPtrArrElemPteTk[idx] := Ord(tyPointer);
+      end
+      else
+        SetSymPointerType(idx, scalarTk, scalarRec,
+                          1, Ord(scalarTk), scalarRec);
       end;
       if CurTok.Kind = tkAssign then
       begin
