@@ -17,5 +17,9 @@ strcmp 1.66 / 0.23, memchr 1.20 / 0.26.
 Row c_crtl_string_scans: every length to 39 against an unreadable page. It is a
 correctness row; the older library passes it too.
 
-Still by bytes: strchr, strnlen, strncmp, strcpy, memrchr; and memcpy, memset
-and memcmp on aarch64.
+memcpy, memmove, memset and memcmp on aarch64 use the x86-64 code since the
+same day, with a word loop in place of the string instructions: 7 to 11 times
+faster on 4 KB under qemu (not timed on hardware). Like gcc's own output, they
+need unaligned access to normal memory, so not before a kernel turns its MMU on.
+
+Still by bytes: strchr, strnlen, strncmp, strcpy, memrchr.

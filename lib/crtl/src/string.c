@@ -9,14 +9,14 @@
 #include <stddef.h>
 #include <string.h>
 
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__aarch64__)
 /* Eight bytes at a time, at any address; the byte loops below cost some
    fifteen instructions a byte, and were 60% of pixman's test suite. The string
    instructions move quadwords, not bytes: a CPU without ERMS is slow at the
    byte forms. A short block is two moves that may overlap in the middle.
    Every copy loads its last (memmove down: first) bytes before it stores
    anything, so memcpy is right for an overlap with dest below src too, which
-   memmove relies on. */
+   memmove relies on. aarch64 has no string instructions and takes a loop. */
 typedef unsigned long __attribute__((__may_alias__)) pxx_u8;
 typedef unsigned int __attribute__((__may_alias__)) pxx_u4;
 typedef unsigned short __attribute__((__may_alias__)) pxx_u2;
@@ -32,9 +32,18 @@ void *memcpy(void *dest, const void *src, size_t n)
         } else {
             unsigned char *e = d + n - 8;
             size_t q = (n - 1) >> 3;
+#if defined(__x86_64__)
             void *di = d;
             const void *si = s;
             __asm__ volatile ("rep movsq" : "+D" (di), "+S" (si), "+c" (q) : : "memory");
+#else
+            pxx_u8 *dw = (pxx_u8 *)d;
+            const pxx_u8 *sw = (const pxx_u8 *)s;
+            while (q > 0) {
+                *dw++ = *sw++;
+                q--;
+            }
+#endif
             *(pxx_u8 *)e = tail;
             return dest;
         }
@@ -80,8 +89,16 @@ void *memset(void *s, int c, size_t n)
             *(pxx_u8 *)p = v;
         } else {
             size_t q = (n - 1) >> 3;
+#if defined(__x86_64__)
             void *di = p;
             __asm__ volatile ("rep stosq" : "+D" (di), "+c" (q) : "a" (v) : "memory");
+#else
+            pxx_u8 *w = (pxx_u8 *)p;
+            while (q > 0) {
+                *w++ = v;
+                q--;
+            }
+#endif
         }
     } else if (n >= 4) {
         *(pxx_u4 *)p = (unsigned int)v;

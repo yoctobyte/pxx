@@ -37893,6 +37893,10 @@ test-aarch64: $(COMPILER)
 	tools/run_target.sh aarch64 $(TESTTMP)/test_aarch64_cusweep; tools/expect_same.sh aarch64/test_aarch64_cusweep-rc "$$?" "42"
 	./$(COMPILER) --target=aarch64 test/c_stack_args_one.c $(TESTTMP)/test_aarch64_cstackargs
 	tools/expect_same.sh aarch64/c_stack_args "$$(tools/run_target.sh aarch64 $(TESTTMP)/test_aarch64_cstackargs)" "$$(cat test/c_stack_args_one.expected)"
+	./$(COMPILER) --target=aarch64 test/c_crtl_memory_functions.c $(TESTTMP)/test_aarch64_c_crtl_memory_functions
+	tools/expect_same.sh aarch64/c_crtl_memory_functions "$$(tools/run_target.sh aarch64 $(TESTTMP)/test_aarch64_c_crtl_memory_functions)" "$$(cat test/c_crtl_memory_functions.expected)"
+	./$(COMPILER) --target=aarch64 test/c_crtl_string_scans.c $(TESTTMP)/test_aarch64_c_crtl_string_scans
+	tools/expect_same.sh aarch64/c_crtl_string_scans "$$(tools/run_target.sh aarch64 $(TESTTMP)/test_aarch64_c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	./$(COMPILER) --target=aarch64 test/cunsigned_div_mod_b123.c $(TESTTMP)/test_aarch64_cudiv
 	tools/run_target.sh aarch64 $(TESTTMP)/test_aarch64_cudiv; tools/expect_same.sh aarch64/test_aarch64_cudiv-rc "$$?" "42"
 	# inline asm on aarch64: locals/params via [x29,off] substitution, labels+branches, ldr/@glob global access
