@@ -13890,6 +13890,27 @@ begin
   Result := thunkPi;
 end;
 
+function PySymIsCapRef(sym: Integer): Boolean;
+{ Is sym a cell the def being compiled captured from an outer frame? }
+var k: Integer;
+begin
+  Result := False;
+  if (CurProc < 0) or (Syms[sym].Kind <> skParam) then Exit;
+  for k := 0 to Procs[CurProc].ParamCount - 1 do
+    if (k < MAX_PROC_PARAMS) and (Procs[CurProc].Params[k].SymIdx = sym) then
+      Result := ProcParamCapRef[CurProc * MAX_PROC_PARAMS + k];
+end;
+
+function PyCapRefPtr(sym: Integer): Integer;
+{ The address of the cell such a parameter stands for. The frame that owns it
+  promoted the name because a function value is made in here (PyNameNeedsCell),
+  so it is a heap cell and the new holder can retain it. }
+begin
+  Result := AllocNode(AN_ADDR);
+  ASTLeft[Result] := PyMakeIdent(sym);
+  ASTTk[Result] := Ord(tyPointer);
+end;
+
 procedure PyParseLambdaStub;
 var depth, bStart, bEnd, i, j, pi, capPi, symIdx: Integer;
     params, src, nm: AnsiString;
@@ -14047,16 +14068,11 @@ begin
   varBindPi := FindProc('pyboundfn_bind_var');
   dblBindPi := FindProc('pyboundfn_bind_dbl');
   objBindPi := FindProc('pyboundfn_bind_obj');
-  { …up to THREE own parameters, not one. The old gate was `nParams <= 1`
-    because the bridge was assumed to pass a single argument — but
-    pyboundfn_callvn takes a0/a1/a2 and places `NOwn` of them before the bound
-    slots, and pyboundfn_setown sets NOwn, so the runtime was already
-    parameterised in count. Only this lowering was not: it reserved exactly one
-    own slot and told the object nothing, so a 2- or 3-parameter lambda stayed
-    an interpreted pyeval source closure — right answers, ~7x the per-call cost.
-    Four or more own parameters keep the fallback: the bridge carries three.
+  { up to EIGHT own parameters, what the bridge carries (PyBoundFnCallvnMask)
+    and what the header above accepts. A lambda that is not lifted is an
+    interpreted pyeval closure: about 7x per call, and it captures by value.
     bug-nilpy-multi-parameter-lambdas-are-still-interpreted }
-  if (not PyTypingPass) and (nParams <= 3) and (newPi >= 0) and (bindPi >= 0) and
+  if (not PyTypingPass) and (nParams <= 8) and (newPi >= 0) and (bindPi >= 0) and
      (varBindPi >= 0) and PyLambdaBodyIsLiftable(bStart, bEnd) then
   begin
     lamN := 0;
@@ -14221,6 +14237,15 @@ begin
                               lamN, lamNames, lamTypes);
       Procs[lamProc].BodyAddr := -1;
       if lamStarIdx >= 0 then ProcPyStarIdx[lamProc] := lamStarIdx;
+      { a frame cell, the frame's own or one it was handed, is captured by
+        reference, as a nested def captures it }
+      for j := lamOwn to lamN - 1 do
+        if (lamSyms[j] >= 0) and (j < MAX_PROC_PARAMS) and (objBindPi >= 0) and
+           ((SymCellPtr[lamSyms[j]] >= 0) or PySymIsCapRef(lamSyms[j])) then
+        begin
+          ProcParamCapRef[lamProc * MAX_PROC_PARAMS + j] := True;
+          Procs[lamProc].Params[j].IsRef := True;
+        end;
       for j := 0 to lamN - 1 do
         if (lamTypes[j] = tyClass) and (lamRecs[j] >= REC_UCLASS_BASE) and
            (j < MAX_PROC_PARAMS) then
@@ -14379,10 +14404,19 @@ begin
         ASTLeft[argB] := vNode;
         ASTRight[argA] := argB;
         argC := AllocNode(AN_ARG);
-        ASTLeft[argC] := PyMakeIdent(lamSyms[j]);
+        if (j < MAX_PROC_PARAMS) and ProcParamCapRef[lamProc * MAX_PROC_PARAMS + j] then
+        begin
+          if SymCellPtr[lamSyms[j]] >= 0 then ASTLeft[argC] := PyMakeCellPtr(lamSyms[j])
+          else
+            ASTLeft[argC] := PyCapRefPtr(lamSyms[j]);
+        end
+        else
+          ASTLeft[argC] := PyMakeIdent(lamSyms[j]);
         ASTRight[argB] := argC;
         node := AllocNode(AN_CALL);
-        if lamTypes[j] = tyVariant then ASTIVal[node] := varBindPi
+        if (j < MAX_PROC_PARAMS) and ProcParamCapRef[lamProc * MAX_PROC_PARAMS + j] then
+          ASTIVal[node] := objBindPi
+        else if lamTypes[j] = tyVariant then ASTIVal[node] := varBindPi
         else if (lamTypes[j] = tyDouble) and (dblBindPi >= 0) then ASTIVal[node] := dblBindPi
         { an OBJECT capture takes its own reference, as a nested def's does
           (PyNestedDefClosureValue): the lambda outlives the call that made
@@ -15110,6 +15144,8 @@ begin
       alone exactly as before. }
     if SymCellPtr[symIdx] >= 0 then
       ChainBind(PyMakeCellPtr(symIdx), False, True, False)
+    else if PySymIsCapRef(symIdx) then
+      ChainBind(PyCapRefPtr(symIdx), False, True, False)
     else
       ChainBind(PyMakeIdent(symIdx), BoundParamIsVariant(bindIdx),
                 Syms[symIdx].TypeKind = tyClass, BoundParamIsRef(bindIdx));
@@ -37133,13 +37169,13 @@ begin
             (tk = tySingle) or (tk = tyDouble);
 end;
 
-{ Is the name in scope here a frame cell? Guards the -1 PyProgSym answers for
+{ Is the name in scope here a frame cell, this frame's or one it captured? Guards the -1 PyProgSym answers for
   a name that does not resolve. }
 function PyNameIsCell(const nm: AnsiString): Boolean;
 var si: Integer;
 begin
   si := PyProgSym(nm);
-  PyNameIsCell := (si >= 0) and (SymCellPtr[si] >= 0);
+  PyNameIsCell := (si >= 0) and ((SymCellPtr[si] >= 0) or PySymIsCapRef(si));
 end;
 
 { Promote `nm` to a frame cell and append its prologue initialiser to `seq`.
@@ -37478,6 +37514,265 @@ begin
   end;
 end;
 
+function PyTokIsFor(k: Integer): Boolean; forward;
+function PyBodyBindsLocal(bodyStart, bodyEnd: Integer; const nm: AnsiString): Boolean; forward;
+function PyTokBindsName(k, lo: Integer): Boolean; forward;
+function PyInUnpackTarget(i, bodyStart, bodyEnd: Integer): Boolean; forward;
+
+function PyDefBlockEnd(i: Integer; var bodyAt: Integer): Integer;
+{ i is the `def`/`class`/`for`/`while` of a compound statement: the token its
+  block ends at; bodyAt is where the block begins. }
+var depth: Integer;
+begin
+  depth := 0;
+  while (i < TokCount) and not ((Tokens[i].Kind = tkColon) and (depth = 0)) do
+  begin
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
+    else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(depth);
+    Inc(i);
+  end;
+  Inc(i);
+  bodyAt := i;
+  while (i < TokCount) and (Tokens[i].Kind = tkNewline) do Inc(i);
+  if (i < TokCount) and (Tokens[i].Kind = tkIndent) then
+  begin
+    depth := 0;
+    while i < TokCount do
+    begin
+      if Tokens[i].Kind = tkIndent then Inc(depth)
+      else if Tokens[i].Kind = tkDedent then
+      begin
+        Dec(depth);
+        if depth = 0 then Break;
+      end;
+      Inc(i);
+    end;
+  end
+  else
+  begin
+    i := bodyAt;
+    while (i < TokCount) and not (Tokens[i].Kind in [tkNewline, tkDedent]) do Inc(i);
+  end;
+  Result := i;
+end;
+
+function PyLambdaSpan(i: Integer; const nm: AnsiString; var takes: Boolean): Integer;
+{ i is a `lambda`: the token its body ends at; takes: nm is one of its own
+  parameters. PyParseLambdaStub's rule for the end. }
+var depth: Integer;
+begin
+  takes := False;
+  Inc(i);
+  depth := 0;
+  while (i < TokCount) and not ((Tokens[i].Kind = tkColon) and (depth = 0)) do
+  begin
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
+    else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(depth)
+    else if (depth = 0) and (Tokens[i].Kind = tkIdent) and
+            (Tokens[i - 1].Kind <> tkAssign) and (GetTokenStr(i) = nm) then takes := True;
+    Inc(i);
+  end;
+  Inc(i);
+  while i < TokCount do
+  begin
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
+    else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then
+    begin
+      if depth = 0 then Break;
+      Dec(depth);
+    end
+    else if (depth = 0) and ((Tokens[i].Kind in [tkComma, tkNewline, tkDedent]) or PyTokIsFor(i)) then Break;
+    Inc(i);
+  end;
+  Result := i;
+end;
+
+function PyLambdaIsSortKey(i: Integer): Boolean;
+{ Is the lambda at i the `key=` of sorted/min/max/.sort? It is called before
+  the statement ends, so it never sees a later binding. }
+var depth: Integer;
+begin
+  Result := False;
+  if (i < 3) or (Tokens[i - 1].Kind <> tkAssign) or not TokenCaseEqual(i - 2, 'key') then Exit;
+  depth := 0;
+  i := i - 3;
+  while (i > 0) and not (Tokens[i].Kind in [tkNewline, tkIndent, tkDedent]) do
+  begin
+    if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(depth)
+    else if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then
+    begin
+      if depth = 0 then
+      begin
+        Result := (Tokens[i].Kind = tkLParen) and (Tokens[i - 1].Kind = tkIdent) and
+          (TokenCaseEqual(i - 1, 'sorted') or TokenCaseEqual(i - 1, 'min') or
+           TokenCaseEqual(i - 1, 'max') or TokenCaseEqual(i - 1, 'sort'));
+        Exit;
+      end;
+      Dec(depth);
+    end;
+    Dec(i);
+  end;
+end;
+
+function PyRangeUsesName(lo, hi: Integer; const nm: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := True;
+  for i := lo to hi - 1 do
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind <> tkDot) and
+       (GetTokenStr(i) = nm) then Exit;
+  Result := False;
+end;
+
+function PyRangeHasLambda(lo, hi: Integer): Boolean;
+var i: Integer;
+begin
+  Result := True;
+  for i := lo to hi - 1 do
+    if (Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'lambda') then Exit;
+  Result := False;
+end;
+
+function PyBlockLiftsADef(b, e: Integer): Boolean;
+{ PyBodyLiftsANestedDef for the block PyDefBlockEnd found at b. }
+begin
+  while (b < e) and (Tokens[b].Kind = tkNewline) do Inc(b);
+  Result := (b < e) and (Tokens[b].Kind = tkIndent) and PyBodyLiftsANestedDef(b + 1);
+end;
+
+const
+  PY_CELL_MAX = 64;
+
+function PyNameNeedsCell(bodyStart: Integer; const nm: AnsiString): Boolean;
+{ Does a function value made in this body outlive a value of its local `nm`?
+  Python closes over the VARIABLE: `g = lambda: k; k = 7; g()` is 7. A captured
+  name is bound by VALUE here, which is the same thing until the name is bound
+  again while the function value still exists, that is
+    - after the lambda or def in the text,
+    - in a loop that also contains it, or
+    - by a nested def that declares it nonlocal.
+  Only such a name becomes a frame cell; each one costs an allocation per call
+  of the enclosing def. A def that is only ever called by its name forwards the
+  current value and needs none. More than the tables hold: yes. }
+var
+  i, j, e, b, depth, nCap, nBind, nLoop, nDefs, bEnd: Integer;
+  capAt, bindAt, loopAt, loopEnd: array[0..PY_CELL_MAX - 1] of Integer;
+  defNm: array[0..PY_CELL_MAX - 1] of AnsiString;
+  lifts, takes, used, nonloc: Boolean;
+begin
+  Result := False;
+  { the end of the body, and whether it makes a function value at all }
+  bEnd := bodyStart; depth := 1; used := False;
+  while bEnd < TokCount do
+  begin
+    if Tokens[bEnd].Kind = tkIndent then Inc(depth)
+    else if Tokens[bEnd].Kind = tkDedent then
+    begin
+      Dec(depth);
+      if depth <= 0 then Break;
+    end
+    else if (Tokens[bEnd].Kind = tkFunction) or
+            ((Tokens[bEnd].Kind = tkIdent) and TokenCaseEqual(bEnd, 'lambda')) then used := True;
+    Inc(bEnd);
+  end;
+  if not used then Exit;
+  lifts := PyBodyLiftsANestedDef(bodyStart);
+  nCap := 0; nBind := 0; nLoop := 0; nDefs := 0; nonloc := False;
+  { 1. the defs that use nm: a lambda or another def may call one }
+  i := bodyStart;
+  while i < bEnd do
+  begin
+    if (Tokens[i].Kind = tkFunction) and (i + 1 < bEnd) then
+    begin
+      e := PyDefBlockEnd(i, b);
+      takes := False;
+      j := i + 2;
+      while j < b do
+      begin
+        if (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind in [tkLParen, tkComma, tkStar]) and
+           (GetTokenStr(j) = nm) then takes := True;
+        Inc(j);
+      end;
+      if not takes and PyRangeUsesName(b, e, nm) then
+      begin
+        used := not PyBodyBindsLocal(b, e, nm);
+        if PyBodyDeclaresNonlocal(b, e, nm) then begin used := True; nonloc := True; end;
+        if used then
+        begin
+          if (nDefs >= PY_CELL_MAX) or (nCap >= PY_CELL_MAX) then begin Result := True; Exit; end;
+          defNm[nDefs] := GetTokenStr(i + 1);
+          Inc(nDefs);
+          if lifts or PyRangeHasLambda(b, e) or PyBlockLiftsADef(b, e) then
+          begin
+            capAt[nCap] := i;
+            Inc(nCap);
+          end;
+        end;
+      end;
+      i := e;
+    end
+    else Inc(i);
+  end;
+  { 2. the lambdas, the bindings and the loops of this frame itself }
+  i := bodyStart;
+  while i < bEnd do
+  begin
+    if (Tokens[i].Kind = tkFunction) or (Tokens[i].Kind = tkClass) then
+    begin
+      i := PyDefBlockEnd(i, b);
+      Continue;
+    end;
+    if (nCap >= PY_CELL_MAX) or (nBind >= PY_CELL_MAX) or (nLoop >= PY_CELL_MAX) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    if (Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'lambda') then
+    begin
+      e := PyLambdaSpan(i, nm, takes);
+      if not takes and not PyLambdaIsSortKey(i) then
+      begin
+        b := i;
+        while Tokens[b].Kind <> tkColon do Inc(b);
+        used := PyRangeUsesName(b, e, nm);
+        for j := 0 to nDefs - 1 do
+          if not used then used := PyRangeUsesName(b, e, defNm[j]);
+        if used then begin capAt[nCap] := i; Inc(nCap); end;
+      end;
+      Inc(i);
+      Continue;
+    end;
+    if (Tokens[i].Kind = tkWhile) or PyTokIsFor(i) then
+      if (i = bodyStart) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then
+      begin
+        loopAt[nLoop] := i;
+        loopEnd[nLoop] := PyDefBlockEnd(i, b);
+        Inc(nLoop);
+      end;
+    if (Tokens[i].Kind = tkIdent) and (GetTokenStr(i) = nm) then
+      if PyTokBindsName(i, bodyStart) or PyTokIsFor(i - 1) or PyIdentIsUnpackTarget(i) or
+         ((Tokens[i + 1].Kind = tkColon) and (Tokens[i + 2].Kind = tkAssign)) or
+         PyInUnpackTarget(i, bodyStart, bEnd) then
+      begin
+        bindAt[nBind] := i;
+        Inc(nBind);
+      end;
+    Inc(i);
+  end;
+  if nCap = 0 then Exit;
+  Result := True;
+  if nonloc then Exit;
+  for i := 0 to nCap - 1 do
+    for j := 0 to nBind - 1 do
+    begin
+      if bindAt[j] > capAt[i] then Exit;
+      for e := 0 to nLoop - 1 do
+        if (loopAt[e] < bindAt[j]) and (loopAt[e] < capAt[i]) and
+           (bindAt[j] < loopEnd[e]) and (capAt[i] < loopEnd[e]) then Exit;
+    end;
+  Result := False;
+end;
+
 { The type to lay a local out as. A CLASS or STRING local that a nested def
   declares `nonlocal`, where that def escapes the frame, is laid out as a
   VARIANT: only a variant (or a scalar) can become the frame cell
@@ -37495,19 +37790,28 @@ begin
     write was lost (`k = k + 1` anywhere in the owner made k promotable). }
   if TypeIsPromoInt(tk) then
   begin
-    if PyNestedDeclaresNonlocal(bodyStart, nm) then Result := tyVariant;
+    if PyNestedDeclaresNonlocal(bodyStart, nm) or PyNameNeedsCell(bodyStart, nm) then
+      Result := tyVariant;
     Exit;
   end;
   if not ((tk = tyClass) or (tk = tyAnsiString) or (tk = tyString)) then Exit;
-  if not PyNestedDeclaresNonlocal(bodyStart, nm) then Exit;
-  if not PyBodyLiftsANestedDef(bodyStart) then Exit;
-  Result := tyVariant;
+  if (PyNestedDeclaresNonlocal(bodyStart, nm) and PyBodyLiftsANestedDef(bodyStart)) or
+     PyNameNeedsCell(bodyStart, nm) then
+    Result := tyVariant;
 end;
 
 function PyPromoteNonlocalCells(bodyStart: Integer): Integer;
-var i, depth: Integer;
+var i, depth, last: Integer;
 begin
   Result := -1;
+  { a name a function value must see change (PyNameNeedsCell) }
+  last := SymCount - 1;
+  if CurProc >= 0 then
+    for i := Procs[CurProc].ScopeBase to last do
+      if (Syms[i].Name <> '') and (Syms[i].Name[1] <> '$') and
+         not PyOrdIsTemp(i) and PyCellPromotable(i) and
+         (PyProgSym(Syms[i].Name) = i) and PyNameNeedsCell(bodyStart, Syms[i].Name) then
+        Result := PyPromoteCellSym(i, Result);
   { No nested def escapes this frame -> no cell is needed, and allocating one
     per activation would leak. See PyBodyLiftsANestedDef. }
   if not PyBodyLiftsANestedDef(bodyStart) then Exit;
@@ -44989,7 +45293,7 @@ procedure PyCompileLambdaBody(procIdx, bStart, realProcIdx: Integer);
 var i, idx, patchPos, savedSC, savedFS, nparams, node, seqNode, exitNode,
     wArgSeq, wArgLast, wArgNode, wIdentNode, wCallNode, wCastNode,
     savedHoist: Integer;
-    savedExprMode: Boolean;
+    savedExprMode, capByRef: Boolean;
 begin
   { NilPy expression rules must be ON while this body parses — the module-level
     drain runs after ParsePyProgram turned them off, and without them a `.name`
@@ -45030,10 +45334,13 @@ begin
   Procs[procIdx].ScopeBase := SymCount;
   for i := 0 to nparams - 1 do
   begin
+    capByRef := (Procs[procIdx].Params[i].TypeKind = tyVariant) or
+                ((i < MAX_PROC_PARAMS) and
+                 ProcParamCapRef[procIdx * MAX_PROC_PARAMS + i]);
     idx := AllocParam(Procs[procIdx].Params[i].Name, Procs[procIdx].Params[i].TypeKind,
-                      Procs[procIdx].Params[i].TypeKind = tyVariant, False);
+                      capByRef, False);
     Procs[procIdx].Params[i].SymIdx := idx;
-    Procs[procIdx].Params[i].IsRef := Procs[procIdx].Params[i].TypeKind = tyVariant;
+    Procs[procIdx].Params[i].IsRef := capByRef;
     if i < MAX_PROC_PARAMS then
       ProcParamIsConst[procIdx * MAX_PROC_PARAMS + i] :=
         Procs[procIdx].Params[i].TypeKind = tyVariant;
@@ -45776,9 +46083,12 @@ begin
         slot is an ordinary owned local: seeded from the argument (+1),
         released at scope exit. }
       Syms[Procs[procIdx].Params[i].SymIdx].Name := '$byref.' + PyHdrPNames[i];
-      pbLocal[i] := AllocVar(PyHdrPNames[i], tyClass);
-      Syms[pbLocal[i]].RecName := Syms[Procs[procIdx].Params[i].SymIdx].RecName;
-      SymSyncTypeRef(pbLocal[i]);
+      pbLocal[i] := AllocVar(PyHdrPNames[i], PyNonlocalCellTk(bodyStart, PyHdrPNames[i], tyClass));
+      if Syms[pbLocal[i]].TypeKind = tyClass then
+      begin
+        Syms[pbLocal[i]].RecName := Syms[Procs[procIdx].Params[i].SymIdx].RecName;
+        SymSyncTypeRef(pbLocal[i]);
+      end;
     end;
   end;
   if not isProc then
@@ -45830,6 +46140,10 @@ begin
        (Procs[procIdx].Params[i].SymIdx >= 0) then
     begin
       pbTk := PyReboundParamSlotType(bodyStart, PyHdrPNames[i], PyHdrPTypes[i]);
+      { a str or int another function value must see change is boxed too }
+      if (pbTk = tyUnknown) and (PyHdrPTypes[i] <> tyClass) and
+         (PyNonlocalCellTk(bodyStart, PyHdrPNames[i], PyHdrPTypes[i]) <> PyHdrPTypes[i]) then
+        pbTk := tyVariant;
       if pbTk <> tyUnknown then
       begin
         Syms[Procs[procIdx].Params[i].SymIdx].Name := '$byref.' + PyHdrPNames[i];
@@ -53431,9 +53745,12 @@ begin
     begin
       { a rebound CLASS parameter gets an owned private slot -- see PyParseDef }
       Syms[Procs[procIdx].Params[i].SymIdx].Name := '$byref.' + pnames[i];
-      pbLocal[i] := AllocVar(pnames[i], tyClass);
-      Syms[pbLocal[i]].RecName := Syms[Procs[procIdx].Params[i].SymIdx].RecName;
-      SymSyncTypeRef(pbLocal[i]);
+      pbLocal[i] := AllocVar(pnames[i], PyNonlocalCellTk(bodyStart, pnames[i], tyClass));
+      if Syms[pbLocal[i]].TypeKind = tyClass then
+      begin
+        Syms[pbLocal[i]].RecName := Syms[Procs[procIdx].Params[i].SymIdx].RecName;
+        SymSyncTypeRef(pbLocal[i]);
+      end;
     end;
   end;
   if not isCtor then
@@ -53487,6 +53804,10 @@ begin
        (Procs[procIdx].Params[i].SymIdx >= 0) then
     begin
       pbTk := PyReboundParamSlotType(bodyStart, pnames[i], ptypes[i]);
+      { a str or int another function value must see change is boxed too }
+      if (pbTk = tyUnknown) and (ptypes[i] <> tyClass) and
+         (PyNonlocalCellTk(bodyStart, pnames[i], ptypes[i]) <> ptypes[i]) then
+        pbTk := tyVariant;
       if pbTk <> tyUnknown then
       begin
         Syms[Procs[procIdx].Params[i].SymIdx].Name := '$byref.' + pnames[i];

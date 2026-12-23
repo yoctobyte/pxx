@@ -4,6 +4,7 @@ AN_ADDR Left CAsmOps[CAsmOpCount].Expr
 AN_ADDR Left CurASTNode
 AN_ADDR Left ParseLValueAST(sa1, sa2)
 AN_ADDR Left PyMakeIdent(ClassVarSym[i])
+AN_ADDR Left PyMakeIdent(sym)
 AN_ADDR Left RMakeIdent(symIdx)
 AN_ADDR Left a2
 AN_ADDR Left apNode
@@ -57,6 +58,7 @@ AN_ARG Left GenMakeSelfClassFieldNode(selfIdx, fOff, fLen)
 AN_ARG Left ImplicitOpArgNode(mpi, argNo, CurASTNode)
 AN_ARG Left MakeVarRecArrayFromArgs(tailHead)
 AN_ARG Left PyBuildKeywordDictHere
+AN_ARG Left PyCapRefPtr(lamSyms[j])
 AN_ARG Left PyClassPtrNode(ci)
 AN_ARG Left PyClassPtrNode(hitCi)
 AN_ARG Left PyComplexCoerce(a)

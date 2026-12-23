@@ -3361,6 +3361,7 @@ procedure pyvar_setitem(const v: Variant; const key: Variant; const val: Variant
   the object's address and the attribute name, so no per-class field is needed.
   uforth uses this for lazy state (`if not hasattr(vm, '_trans_ptr'): vm._trans_ptr = ...`). }
 function pydynattr_get(obj: Pointer; const name: AnsiString): Variant;
+function pydynattr_get_v(const v: Variant; const name: AnsiString): Variant;
 { `__getattr__` — the LAST step of CPython's attribute lookup, after the
   instance dict and the declared members have both missed. Declared here rather
   than forward-declared in the implementation because all three attribute-miss

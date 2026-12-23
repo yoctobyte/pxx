@@ -6272,6 +6272,12 @@ test-nilpy: $(COMPILER)
 	tools/assert_no_leak.sh nilpy_reordered_keywords 400 $(TESTTMP)/test_nilpy_kwleak26 1000
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_an_override_called_at_run_time_does_not_leak.npy $(TESTTMP)/test_nilpy_ovleak26
 	tools/assert_no_leak.sh nilpy_override_at_run_time 400 $(TESTTMP)/test_nilpy_ovleak26 1000
+	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_a_captured_variable_cell_is_released.npy $(TESTTMP)/test_nilpy_cvleak26
+	tools/assert_no_leak.sh nilpy_captured_variable 400 $(TESTTMP)/test_nilpy_cvleak26 1000
+	./$(COMPILER) test/test_nilpy_a_function_value_sees_the_variable_change.npy $(TESTTMP)/test_nilpy_fvar26
+	$(TESTTMP)/test_nilpy_fvar26 | diff -u test/test_nilpy_a_function_value_sees_the_variable_change.expected -
+	./$(COMPILER) test/test_nilpy_a_lambda_of_up_to_eight_parameters.npy $(TESTTMP)/test_nilpy_lam8p26
+	$(TESTTMP)/test_nilpy_lam8p26 | diff -u test/test_nilpy_a_lambda_of_up_to_eight_parameters.expected -
 	./$(COMPILER) test/test_nilpy_a_class_named_like_a_stdlib_callable.npy $(TESTTMP)/test_nilpy_clsstd26
 	$(TESTTMP)/test_nilpy_clsstd26 | diff -u test/test_nilpy_a_class_named_like_a_stdlib_callable.expected -
 	./$(COMPILER) test/test_nilpy_a_nested_def_writes_a_nonlocal_its_owner_rebinds.npy $(TESTTMP)/test_nilpy_nlrebind26

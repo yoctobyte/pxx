@@ -1,0 +1,23 @@
+def f(n):
+    k = "a" + str(n)
+    fs = []
+    for i in range(3):
+        x = [i, n]
+        fs.append(lambda: (i, x, k))
+        def g(z):
+            return [x, z, k]
+        fs.append(lambda: g(1))
+        fs.append(g)
+    k = k + "b"
+    return len(fs[0]()) + len(fs[1]()) + len(fs[2](4))
+def h(items: list, s: str):
+    def low():
+        return lambda: (items, s)
+    r = low()
+    items = items + [1]
+    s += "x"
+    return len(r()[0]) + len(r()[1])
+t = 0
+for i in range(3000):
+    t += f(i) + h([i], str(i))
+print(t)

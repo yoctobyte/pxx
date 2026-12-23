@@ -1,0 +1,284 @@
+# Python closes over the VARIABLE, not the value it has when the lambda or def
+# is made: a later store, the next turn of a loop and a nonlocal write all show.
+def ap(f, h):
+    f(1)
+    return h(1)
+def a1():
+    k = 1
+    def inc(a):
+        nonlocal k
+        k += a
+        return k
+    return ap(inc, lambda q: q + k), k
+def a2():
+    k = 1
+    def inc(a):
+        nonlocal k
+        k += a
+        return k
+    def rd(q):
+        return q + k
+    return ap(inc, rd), k
+def a3():
+    k = 1
+    def inc(a):
+        nonlocal k
+        k += a
+        return k
+    g = lambda: k
+    inc(5)
+    return g(), k
+def a4():
+    k = 1
+    g = lambda: k
+    k = 7
+    return g()
+def a5():
+    k = "x"
+    def inc(a):
+        nonlocal k
+        k = k + a
+    g = lambda: k + "!"
+    inc("y")
+    r = g()
+    k = "z"
+    return r, g()
+def a6(k):
+    def inc():
+        nonlocal k
+        k = k * 2
+    g = lambda: k
+    h = lambda z: [k, z]
+    inc()
+    return g(), h(1)
+def a7():
+    n = 0
+    fs = []
+    def bump():
+        nonlocal n
+        n += 1
+    for i in range(3):
+        fs.append(lambda i=i: (i, n))
+    bump()
+    bump()
+    return [f() for f in fs]
+def a8():
+    n = 0
+    def bump():
+        nonlocal n
+        n += 1
+        return n
+    return bump, lambda: n
+def a9():
+    v = 1.5
+    def s(x):
+        nonlocal v
+        v = x
+    g = lambda: v
+    s(2.5)
+    return g()
+print(a1())
+print(a2())
+print(a3())
+print(a4())
+print(a5())
+print(a6(3))
+print(a7())
+b, g = a8()
+b()
+b()
+print(g())
+print(a9())
+def b1():
+    k = 1
+    def g():
+        return k
+    k = 7
+    return g()
+def b2():
+    fs = []
+    for i in range(3):
+        def g():
+            return i
+        fs.append(g)
+    return [f() for f in fs]
+def b3():
+    k = 1
+    def g():
+        return k
+    fs = [g]
+    k = 7
+    return fs[0]()
+def b4():
+    k = 1
+    def g():
+        return k
+    def h():
+        return g()
+    k = 7
+    return h()
+def b5(k):
+    def g():
+        return k
+    k = k + 1
+    return g
+print(b1())
+print(b2())
+print(b3())
+print(b4())
+print(b5(4)())
+def c1():
+    fs = []
+    for i in range(3):
+        fs.append(lambda: i)
+    return [f() for f in fs]
+def c2():
+    fs = []
+    for i in [5, 6]:
+        def g():
+            return i
+        fs.append(g)
+    return [f() for f in fs]
+def c3():
+    fs = []
+    for s in ["a", "b"]:
+        fs.append(lambda: s)
+    return [f() for f in fs]
+def c4():
+    fs = []
+    for i, s in enumerate(["a", "b"]):
+        fs.append(lambda q: (i, s, q))
+    return [f(1) for f in fs]
+def c5():
+    fs = []
+    i = 0
+    while i < 3:
+        fs.append(lambda: i)
+        i += 1
+    return [f() for f in fs]
+def c6():
+    fs = []
+    for i in range(3):
+        x = [i]
+        fs.append(lambda: x)
+    return [f() for f in fs]
+def c7():
+    fs = []
+    for i in range(3):
+        def g(i=i):
+            return i
+        fs.append(g)
+    return [f() for f in fs]
+print(c1(), c2(), c3(), c4(), c5(), c6(), c7())
+import sys
+class Btn:
+    def __init__(self, cb):
+        self.cb = cb
+class App:
+    def __init__(self, n):
+        self.n = n
+        self.bs = []
+    def build(self, rows):
+        for r in rows:
+            b = Btn(lambda: self.show(r))
+            self.bs.append(b)
+            self.bs.append(Btn(lambda r=r: self.show(r)))
+        return [b.cb() for b in self.bs]
+    def show(self, r):
+        return (self.n, r)
+    def acc(self, start: str):
+        f = lambda t: start + t
+        start += "!"
+        return f("x")
+    def acl(self, items: list):
+        f = lambda: len(items)
+        items = items + [1]
+        return f(), items
+    def obj(self):
+        o = App(1)
+        g = lambda: o.n
+        o = App(2)
+        o.n += 5
+        return g(), o.n, o.show(3)
+def gen(n):
+    k = 0
+    f = lambda: k
+    while k < n:
+        yield f()
+        k += 1
+def deep():
+    k = 1
+    def mid():
+        def low():
+            return k
+        return low
+    a = mid()
+    f = lambda: mid()()
+    k = 5
+    return a(), f()
+def deep2():
+    k = 1
+    def mid():
+        return lambda: k
+    a = mid()
+    k = 5
+    return a()
+def exc():
+    e = None
+    f = lambda: e
+    try:
+        raise ValueError("v")
+    except ValueError as x:
+        e = str(x)
+    return f()
+def wth():
+    d = 1.0
+    f = lambda: d * 2
+    d = 2
+    r = f()
+    d = "ab"
+    return r, f()
+def rec(n):
+    k = n
+    f = lambda: k
+    if n > 0:
+        r = rec(n - 1)
+    else:
+        r = []
+    k = n * 10
+    return r + [f()]
+def big():
+    k = 2 ** 70
+    f = lambda: k
+    k = k + 1
+    return f()
+def tern(c):
+    x = [3, 1, 2]
+    k = 1
+    x.sort(key=lambda v: v * k)
+    k = -1
+    return sorted(x, key=lambda v: v * k)
+def dl():
+    t = (1, 2)
+    f = lambda: t[0]
+    t = (7, 8)
+    a, b = t
+    g = lambda: a + b
+    a, b = b, 100
+    return f(), g()
+def aug():
+    total = 0
+    log = []
+    show = lambda: log.append(total)
+    for i in range(3):
+        total += i
+        show()
+    return log
+app = App(9)
+print(app.build(["a", "b"]))
+print(app.acc("s"), app.acl([1, 2]), app.obj())
+print(list(gen(3)))
+print(deep(), deep2())
+print(exc(), wth())
+print(rec(3), big(), tern(1))
+print(dl(), aug())

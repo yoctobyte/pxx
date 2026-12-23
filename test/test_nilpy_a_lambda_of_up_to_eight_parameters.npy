@@ -1,0 +1,21 @@
+def a(k):
+    f = lambda p, q, r, s: k
+    k = k + 1
+    return f(1, 2, 3, 4)
+print(a(1))
+def b(k):
+    f = lambda p, q, r, s=k, t=5: [p, q, r, s, t, k]
+    g = lambda a, b, c, d, e, f, g, h: a + b * 2 + c * 3 + d * 4 + e * 5 + f * 6 + g * 7 + h * 8 + k
+    k = "z" if k == 7 else k * 10
+    return f(1, 2, 3), f(1, 2, 3, 4), f(1, 2, 3, t=9), k
+def c(k):
+    g = lambda a, b, c, d, e, f, g, h: a + b * 2 + c * 3 + d * 4 + e * 5 + f * 6 + g * 7 + h * 8 + k
+    k += 1000
+    return g(1, 2, 3, 4, 5, 6, 7, 8)
+def d():
+    f = lambda a, b, c, d: a
+    try:
+        f(1, 2, 3)
+    except TypeError as e:
+        return "TypeError"
+print(b(7), b(8), c(1), d())
