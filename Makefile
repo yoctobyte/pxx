@@ -322,6 +322,11 @@ bootstrap-managed: bootstrap-check
 # turns the silent false success this ticket is about into a loud stop, without
 # touching what `make -n` reports. The automatic rebuild is a separate change
 # with a real trade-off behind it, and it is written up rather than half-landed.
+# Pins up to v456 hold 8 MB of token text, and the compiler's source passed that
+# on 2026-12-23. Such a seed builds a compiler without these front ends first,
+# which then builds the whole one; the fixedpoint check below is unchanged.
+SEED_SLIM = -dPXX_NO_LOLCODE -dPXX_NO_ALGOL -dPXX_NO_ERLANG -dPXX_NO_ADA -dPXX_NO_FORTRAN \
+  -dPXX_NO_BASIC -dPXX_NO_ZIG
 $(COMPILER_STAMP): $(COMPILER_SRC) $(COMPILER_INC)
 	@test -x $(COMPILER) || ( \
 	  echo "self-hosted compiler seed missing: $(COMPILER)"; \
@@ -337,7 +342,14 @@ $(COMPILER_STAMP): $(COMPILER_SRC) $(COMPILER_INC)
 	@cur="./$(COMPILER)"; max=4; \
 	for r in $$(seq 1 $$max); do \
 	  a="$(BUILD_COMPILER)-r$$r"; b="$(VERIFY_COMPILER)-r$$r"; \
-	  "$$cur" $(PXXFLAGS) $(COMPILER_SRC) "$$a" || exit 1; \
+	  if ! "$$cur" $(PXXFLAGS) $(COMPILER_SRC) "$$a" > "$$a.log" 2>&1; then \
+	    if [ "$$r" = 1 ] && grep -q "token char pool overflow" "$$a.log"; then \
+	      echo "the seed cannot hold the whole source: building a slim compiler first"; \
+	      "$$cur" $(PXXFLAGS) $(SEED_SLIM) $(COMPILER_SRC) "$$a-slim" || exit 1; \
+	      "$$a-slim" $(PXXFLAGS) $(COMPILER_SRC) "$$a" || exit 1; \
+	      rm -f "$$a-slim"; \
+	    else cat "$$a.log"; exit 1; fi; \
+	  else cat "$$a.log"; fi; \
 	  "$$a" $(PXXFLAGS) $(COMPILER_SRC) "$$b" || exit 1; \
 	  if cmp -s "$$a" "$$b"; then \
 	    echo "converged after $$r round(s)"; \
