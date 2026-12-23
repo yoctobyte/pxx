@@ -21,7 +21,10 @@ PXXGCC_STD (a C -std= for pxx, e.g. gnu89), CC_REAL, CXX_REAL, PXXGCC_LOG (a dir
 PXXGCC_MEM_GB (address space per compile, default 10), PXXGCC_TIMEOUT (s),
 PXXGCC_TRACE (print each pxx command), PXXGCC_LINK=pxx (links by pxx --link),
 PXXGCC_PROBES=pxx (configure's compiles, links and -E by pxx too),
-PXXGCC_NOHOST=1 (crtl's headers only, no /usr/include).
+PXXGCC_NOHOST=1 (crtl's headers only, no /usr/include),
+PXXGCC_CMDLOG=1 (with PXXGCC_LOG: cmds.txt gets `cc|link <TAB> cwd <TAB> argv`
+for every pxx compile and link that is not a configure probe, the lines an
+on-site recipe replays).
 """
 import os
 import re
@@ -177,6 +180,9 @@ def link_by_pxx():
     if p.returncode != 0:
         sys.stderr.write(p.stdout + p.stderr)
     log('links.txt', ('pxx' if p.returncode == 0 else 'FAIL') + '\t' + os.getcwd() + '\t' + out)
+    if p.returncode == 0 and os.environ.get('PXXGCC_CMDLOG') == '1' \
+            and os.path.basename(out) not in ('a.out', 'conftest', 'conftest.exe'):
+        log('cmds.txt', 'link\t' + os.getcwd() + '\t' + shlex.join(cmd))
     sys.exit(p.returncode)
 
 
@@ -279,6 +285,8 @@ if rc != 0 or not os.path.exists(out):
     sys.exit(rc if 0 < rc < 126 else 1)
 if not probe:
     log('ok.txt', where + '\t' + took + 's')
+    if os.environ.get('PXXGCC_CMDLOG') == '1':
+        log('cmds.txt', 'cc\t' + os.getcwd() + '\t' + shlex.join(cmd))
 # pxx writes no dependencies: record the source alone (build.sh builds clean)
 if dep:
     with open(dep, 'w') as f:

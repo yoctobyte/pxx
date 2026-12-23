@@ -62,7 +62,9 @@ if [ "$MODE" = pxx ]; then
   # GCC47_PROBES=pxx (implies the link): configure's own compiles, links and
   # -E go to pxx as well, against crtl's headers only, as on site
   if [ "${GCC47_PROBES:-}" = pxx ]; then
-    export PXXGCC_LINK=pxx PXXGCC_PROBES=pxx PXXGCC_NOHOST=1 GCC47_LINK=pxx
+    # PXXGCC_CMDLOG: pxxlog/cmds.txt lists every compile and link for an
+    # on-site replay (record.sh)
+    export PXXGCC_LINK=pxx PXXGCC_PROBES=pxx PXXGCC_NOHOST=1 GCC47_LINK=pxx PXXGCC_CMDLOG=1
     unset ac_cv_func_obstack_vprintf
     # and ar/ranlib built by pxx (tools/nodisx/ar), first on PATH, instead
     # of binutils': every archive of the build is made by it
