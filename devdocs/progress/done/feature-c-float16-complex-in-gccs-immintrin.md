@@ -3,7 +3,7 @@ summary: "gcc 15's <immintrin.h> includes avx512fp16intrin.h, whose _mm512_set1_
 type: feature
 track: C
 prio: 50
-status: open
+status: done
 created: 2026-12-23
 found-by: claude-dupwt (llvm ADTTests through pxx)
 tags: [cfront, simd, immintrin, llvm]
@@ -32,3 +32,22 @@ in the message: it gives only the line number in the preprocessed stream.
   as the other three.
 
 Lane: C vector types and intrinsics (frank).
+
+## Done 2026-12-23 (claude-dupwt)
+
+With crtl's own headers instead of a _Float16 type. _Float16 was only the
+first error: gcc's <immintrin.h> also needs its __builtin_ia32_ functions and
+names (`__v2di`) that crtl's <emmintrin.h> does not have.
+
+- <smmintrin.h> (SSE4.1 and 4.2), <nmmintrin.h>, <wmmintrin.h> (AES-NI,
+  PCLMULQDQ), <popcntintrin.h>, <immintrin.h> (all of those, SHA, rdrand,
+  rdseed) and <x86intrin.h> (rdtsc).
+- The inline assembler and the gas front end encode the instructions they
+  use, plus tzcnt and lzcnt: 275 operand forms, the same bytes as gas.
+
+Test: c_crtl_sse4_aes_intrinsics, the same as gcc 15 at -O0 and -O2 on a
+processor with SSE4.2 and AES (it needs one to run). The SHA intrinsics and
+rdseed are not run-tested: no processor here has SHA.
+
+Still open: AVX (`__m256i` is undeclared; __AVX__ is not defined), _Float16
+itself (feature-c-float16-type), most float SSE (`_mm_add_ps`).

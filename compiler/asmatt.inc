@@ -1286,6 +1286,7 @@ begin
            never reaches this list (the zero-operand arm passes it on). }
          or CaseEqual(b,'cmpxchg') or CaseEqual(b,'xadd')
          or CaseEqual(b,'bsf') or CaseEqual(b,'bsr')
+         or CaseEqual(b,'popcnt') or CaseEqual(b,'tzcnt') or CaseEqual(b,'lzcnt')
          or CaseEqual(b,'bt') or CaseEqual(b,'bts') or CaseEqual(b,'btr') or CaseEqual(b,'btc')
          or CaseEqual(b,'shld') or CaseEqual(b,'shrd')
          or CaseEqual(b,'movabs')
@@ -1352,7 +1353,8 @@ begin
          { libgcrypt's SHA-NI path (GRUB). feature-c-inline-asm-ssse3-and-sha-ni }
          or CaseEqual(b,'paddd') or CaseEqual(b,'paddq')
          or CaseEqual(b,'psubd') or CaseEqual(b,'psubq')
-         or CaseEqual(b,'pshufb') or CaseEqual(b,'palignr') or CaseEqual(b,'shufps')
+         or CaseEqual(b,'pshufb') or (AsmSseImmOp(b) >= 0) or CaseEqual(b,'shufps')
+         or CaseEqual(b,'crc32b') or CaseEqual(b,'crc32w') or CaseEqual(b,'crc32l') or CaseEqual(b,'crc32q')
          or CaseEqual(b,'sha256msg1') or CaseEqual(b,'sha256msg2')
          or CaseEqual(b,'sha256rnds2')
          { the AVX moves (Rainyday's avxtest; asmenc.inc has the encoding).

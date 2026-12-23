@@ -528,7 +528,13 @@ const
        ' psrlw:D1 psrld:D2 psrlq:D3 psraw:E1 psrad:E2 psllw:F1 pslld:F2 psllq:F3 ';
   N3 = ' pmaddubsw:04 pmulhrsw:0B phaddw:01 phaddd:02 pabsb:1C pabsw:1D pabsd:1E' +
        ' packusdw:2B pcmpeqq:29 pminsd:39 pminud:3B pmaxsd:3D pmaxud:3F pmulld:40' +
-       ' pminuw:3A pmaxuw:3E pminsb:38 pmaxsb:3C ';
+       ' pminuw:3A pmaxuw:3E pminsb:38 pmaxsb:3C' +
+       ' phaddsw:03 phsubw:05 phsubd:06 phsubsw:07 psignb:08 psignw:09 psignd:0A' +
+       ' pblendvb:10 blendvps:14 blendvpd:15 ptest:17' +
+       ' pmovsxbw:20 pmovsxbd:21 pmovsxbq:22 pmovsxwd:23 pmovsxwq:24 pmovsxdq:25' +
+       ' pmovzxbw:30 pmovzxbd:31 pmovzxbq:32 pmovzxwd:33 pmovzxwq:34 pmovzxdq:35' +
+       ' pmuldq:28 pcmpgtq:37 phminposuw:41' +
+       ' aesimc:DB aesenc:DC aesenclast:DD aesdec:DE aesdeclast:DF ';
 var k: Integer; key, hx: AnsiString;
   function H(c: Char): Integer;
   begin
@@ -547,6 +553,33 @@ begin
   begin
     hx := Copy(N3, k + Length(key), 2); esc := $38; op := H(hx[1]) * 16 + H(hx[2]); Result := True;
   end;
+end;
+
+{ The `66 0F 3A op /r ib` forms, xmm <- xmm/m128 with an immediate: SSE4.1's
+  rounds, blends and dot products, SSE4.2's string compares, AES-NI's key
+  schedule step and the carry-less multiply. -1 for any other name.
+  feature-c-float16-complex-in-gccs-immintrin }
+function AsmSseImmOp(const mn: AnsiString): Integer;
+begin
+  Result := -1;
+  if      CaseEqual(mn,'palignr')    then Result := $0F
+  else if CaseEqual(mn,'roundps')    then Result := $08
+  else if CaseEqual(mn,'roundpd')    then Result := $09
+  else if CaseEqual(mn,'roundss')    then Result := $0A
+  else if CaseEqual(mn,'roundsd')    then Result := $0B
+  else if CaseEqual(mn,'blendps')    then Result := $0C
+  else if CaseEqual(mn,'blendpd')    then Result := $0D
+  else if CaseEqual(mn,'pblendw')    then Result := $0E
+  else if CaseEqual(mn,'insertps')   then Result := $21
+  else if CaseEqual(mn,'dpps')       then Result := $40
+  else if CaseEqual(mn,'dppd')       then Result := $41
+  else if CaseEqual(mn,'mpsadbw')    then Result := $42
+  else if CaseEqual(mn,'pclmulqdq')  then Result := $44
+  else if CaseEqual(mn,'pcmpestrm')  then Result := $60
+  else if CaseEqual(mn,'pcmpestri')  then Result := $61
+  else if CaseEqual(mn,'pcmpistrm')  then Result := $62
+  else if CaseEqual(mn,'pcmpistri')  then Result := $63
+  else if CaseEqual(mn,'aeskeygenassist') then Result := $DF;
 end;
 
 function AsmSseOpcode(const mn: AnsiString; var pfx, op: Integer): Boolean;
@@ -1377,7 +1410,7 @@ begin
   else if CaseEqual(mn,'sha256msg1') then begin ssePfx := 0; sseSt := $38; sseOp := $CC; end
   else if CaseEqual(mn,'sha256msg2') then begin ssePfx := 0; sseSt := $38; sseOp := $CD; end
   else if CaseEqual(mn,'sha256rnds2') then begin ssePfx := 0; sseSt := $38; sseOp := $CB; end
-  else if CaseEqual(mn,'palignr') then begin ssePfx := $66; sseSt := $3A; sseOp := $0F; end
+  else if AsmSseImmOp(mn) >= 0 then begin ssePfx := $66; sseSt := $3A; sseOp := AsmSseImmOp(mn); end
   else if CaseEqual(mn,'shufps') then begin ssePfx := 0; sseSt := 0; sseOp := $C6; end
   else if CaseEqual(mn,'shufpd') then begin ssePfx := $66; sseSt := 0; sseOp := $C6; end;
   if sseSt >= 0 then
@@ -1836,6 +1869,50 @@ begin
     AsmB($0F);
     if CaseEqual(mn,'bsf') then AsmB($BC) else AsmB($BD);
     AsmModRM(rf, 1);
+    Exit;
+  end;
+
+  { popcnt / tzcnt / lzcnt reg, r/m: F3 0F B8 / BC / BD }
+  if (CaseEqual(mn,'popcnt') or CaseEqual(mn,'tzcnt') or CaseEqual(mn,'lzcnt')) and (nops = 2) then
+  begin
+    if AsmOpKind[0] <> AOP_REG then Error('asm: ' + mn + ' dest must be register');
+    opSize := AsmOpSize[0];
+    if (opSize <> 2) and (opSize <> 4) and (opSize <> 8) then
+      Error('asm: ' + mn + ' needs a 16, 32 or 64-bit register');
+    if (AsmOpKind[1] = AOP_REG) and (AsmOpSize[1] <> opSize) then
+      Error('asm: ' + mn + ' needs operands of one size');
+    rf := AsmOpReg[0]; rh := 0; if rf >= 8 then rh := 1;
+    if opSize = 2 then begin AsmB($66); opSize := 4; end;   { as gas orders them }
+    AsmB($F3);
+    AsmPrefixAndREX(opSize, rf and 7, rh, 1);
+    AsmB($0F);
+    if CaseEqual(mn,'popcnt') then AsmB($B8)
+    else if CaseEqual(mn,'tzcnt') then AsmB($BC) else AsmB($BD);
+    AsmModRM(rf and 7, 1);
+    Exit;
+  end;
+
+  { crc32b/w/l/q r32/r64, r/m: F2 0F 38 F0 (a byte) / F1. The suffix is the
+    SOURCE's size. }
+  if (CaseEqual(mn,'crc32b') or CaseEqual(mn,'crc32w') or CaseEqual(mn,'crc32l') or
+      CaseEqual(mn,'crc32q')) and (nops = 2) then
+  begin
+    if CaseEqual(mn,'crc32b') then opSize := 1
+    else if CaseEqual(mn,'crc32w') then opSize := 2
+    else if CaseEqual(mn,'crc32l') then opSize := 4 else opSize := 8;
+    if (AsmOpKind[0] <> AOP_REG) or ((AsmOpSize[0] <> 4) and (AsmOpSize[0] <> 8)) or
+       ((opSize = 8) and (AsmOpSize[0] <> 8)) or (AsmOpKind[1] = AOP_IMM) or
+       ((AsmOpKind[1] = AOP_REG) and (AsmOpSize[1] <> opSize)) then
+      Error('asm: unsupported ' + mn + ' operand form');
+    rf := AsmOpReg[0]; rh := 0; if rf >= 8 then rh := 1;
+    if opSize = 2 then AsmB($66);
+    AsmB($F2);
+    if (opSize = 1) and (AsmOpKind[1] = AOP_REG) and (AsmOpReg[1] >= 4) then
+      Error('asm: crc32b takes %al..%bl or memory as its source');
+    AsmPrefixAndREX(AsmOpSize[0], rf and 7, rh, 1);
+    AsmB($0F); AsmB($38);
+    if opSize = 1 then AsmB($F0) else AsmB($F1);
+    AsmModRM(rf and 7, 1);
     Exit;
   end;
 
