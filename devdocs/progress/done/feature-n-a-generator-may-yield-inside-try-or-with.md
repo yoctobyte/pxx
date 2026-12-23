@@ -4,7 +4,7 @@ title: "yield inside try or with in a generator is refused"
 track: N
 type: feature
 prio: 65
-status: backlog
+status: done
 owner: ""
 created: 2026-12-23
 found-by: pxx-nilpy
@@ -21,3 +21,15 @@ yield-free piece of its body gets a small try of its own that saves the exceptio
 and leaves; the handlers and the finally run after it, on the re-raised one. A
 return, break or continue out of the region runs the finally blocks first.
 Closing a suspended generator resumes it with GeneratorExit.
+
+## Fixed
+
+SLLowerTry and its two halves in pasparser_stmt.inc. No finally suite is cloned:
+a return, break or continue is a number the suite's tail jumps on.
+generator.close(), .throw() and contextlib.contextmanager came with it.
+Not done: a generator that yields while it is closed by its last reference
+going away is dropped silently, where CPython prints "generator ignored
+GeneratorExit".
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

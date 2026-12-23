@@ -2775,6 +2775,24 @@ begin
           pairNode := ASTRight[pairNode];
         end;
       end;
+    AN_TRY_EXCEPT, AN_TRY_FINALLY:
+      if PyExprMode then
+      begin
+        { flattened: SLLowerTryExcept, SLLowerTryFinally }
+        SLCheckEligible(ASTLeft[node]);
+        if ASTKind[node] = AN_TRY_FINALLY then SLCheckEligible(ASTRight[node])
+        else
+        begin
+          pairNode := ASTRight[node];
+          while pairNode >= 0 do
+          begin
+            SLCheckEligible(ASTLeft[pairNode]);
+            pairNode := ASTRight[pairNode];
+          end;
+        end;
+      end
+      else if SLHasYield(node) then
+        Error('stackless generator: yield only allowed at top level or inside for/while/if/case (not in this construct)');
     else
       if SLHasYield(node) then
         Error('stackless generator: yield only allowed at top level or inside for/while/if/case (not in this construct)');
@@ -2949,10 +2967,27 @@ begin
   end;
 end;
 
+function SLCloseInner(i: Integer): Integer;
+{ `if inst <> nil then close and free it`, for the instance local of an inner
+  for-in; -1 when i is not one. }
+var gpiN, ifN, pairN, lit: Integer;
+begin
+  Result := -1;
+  gpiN := SLForInInstProc(Syms[i].Name);
+  if (gpiN < 0) or (gpiN >= ProcCount) then Exit;
+  ifN := AllocNode(AN_IF);
+  lit := AllocNode(AN_INT_LIT); ASTIVal[lit] := 0; ASTTk[lit] := Ord(tyPointer);
+  ASTLeft[ifN] := GenMakeCmp(Ord(tkNeq), GenMakeIdent(i, tyPointer), lit);
+  pairN := AllocNode(AN_PAIR);
+  ASTLeft[pairN] := GenSlCloseAndFree(i, gpiN);
+  ASTRight[pairN] := -1;
+  ASTRight[ifN] := pairN;
+  Result := GenMakeSeq(ifN, -1);
+end;
+
 function SLReleaseLocalsAtDone: Integer;
 var i, head, tail, stmt, lit, a1, a2, a3, relProc, varClr, strDec, act: Integer;
     cellFree, k: Integer;
-    gpiN, ifN, pairN: Integer;
 begin
   head := -1; tail := -1;
   relProc := FindProc('PXXObjRelease');
@@ -3002,17 +3037,9 @@ begin
       its name -- see the AllocVar in ParseForInGeneratorAST. }
     if (Syms[i].TypeKind = tyPointer) and (Copy(Syms[i].Name, 1, 7) = '$slgen.') then
     begin
-      gpiN := SLForInInstProc(Syms[i].Name);
-      if (gpiN >= 0) and (gpiN < ProcCount) then
+      stmt := SLCloseInner(i);
+      if stmt >= 0 then
       begin
-        ifN := AllocNode(AN_IF);
-        lit := AllocNode(AN_INT_LIT); ASTIVal[lit] := 0; ASTTk[lit] := Ord(tyPointer);
-        ASTLeft[ifN] := GenMakeCmp(Ord(tkNeq), GenMakeIdent(i, tyPointer), lit);
-        pairN := AllocNode(AN_PAIR);
-        ASTLeft[pairN] := GenSlCloseAndFree(i, gpiN);
-        ASTRight[pairN] := -1;
-        ASTRight[ifN] := pairN;
-        stmt := GenMakeSeq(ifN, -1);
         if head < 0 then begin head := stmt; tail := head; end
         else begin ASTRight[tail] := stmt; tail := ASTRight[tail]; end;
       end;
@@ -3072,13 +3099,365 @@ end;
 
 function SLLower(node, selfSym, retSym: Integer): Integer; forward;
 
+{ ---- a Nil Python `try` with a yield in it ----
+
+  The step function re-enters a generator by a jump, and nothing may jump into a
+  protected region. So such a try is not kept: every piece of its body that has
+  no yield runs in a small try of its own, which stores what it caught in the
+  region's PEND and goes to the region's label H. There the handlers run, in one
+  native try around a re-raise of PEND, or the finally suite does.
+
+  A return, break or continue that leaves the region goes through the finally
+  suites on its way: it is a number in JC, and H's tail jumps on.
+
+  The outermost region is a ROOT, where an exception nothing caught leaves the
+  step function: the generator is finished then.
+
+  Closing a suspended generator raises GeneratorExit at the yield it stands at
+  (SLRkSym says which one), when that yield is in a region. }
+const
+  SL_CTX_EXCEPT  = 0;
+  SL_CTX_FINALLY = 1;
+  SL_CTX_ROOT    = 2;
+  SL_CTX_MAX     = 64;
+  SL_JUMP_MAX    = 16;
+var
+  SLCtxN: Integer = 0;
+  SLCtxKind, SLCtxLbl, SLCtxPend, SLCtxJc, SLCtxJumpN: array[0..SL_CTX_MAX - 1] of Integer;
+  SLCtxJump: array[0..SL_CTX_MAX * SL_JUMP_MAX - 1] of Integer;
+  SLLblDepth: array of Integer;          { by label: SLCtxN where its loop stands }
+  SLCloseLbl: array of Integer;          { by state: where a close resumes, or -1 }
+  SLRkSym: Integer = -1;                 { the state to close at, 0 for none }
+  SLClosSym: Integer = -1;               { this step is a close }
+  SLDoneLbl: Integer = -1;
+  SLSaveN: Integer = 0;                  { the saves to fill in, see SLSaveLater }
+  SLSaveAt: array of Integer;
+
+function SLSaveLater: Integer;
+{ SLSaveLocals, filled in when every slot is known: a loop comes back to a yield
+  with values in the slots of a try that stands further down. }
+begin
+  Result := GenMakeSeq(-1, -1);
+  if SLSaveN > High(SLSaveAt) then SetLength(SLSaveAt, SLSaveN + 64);
+  SLSaveAt[SLSaveN] := Result;
+  Inc(SLSaveN);
+end;
+
+procedure SLNoteLabel(lbl: Integer);
+begin
+  if lbl > High(SLLblDepth) then SetLength(SLLblDepth, lbl + 64);
+  SLLblDepth[lbl] := SLCtxN;
+end;
+
+function SLHasJump(node: Integer): Boolean;
+{ A jump that leaves node, or may: the loops that keep their own break hold
+  none of these. }
+begin
+  Result := False;
+  if node < 0 then Exit;
+  if (ASTKind[node] = AN_GOTO) and (ASTSOffset[node] < 0) then begin Result := True; Exit; end;
+  Result := SLHasJump(ASTChildLeft(node)) or SLHasJump(ASTChildRight(node));
+end;
+
+function SLHasTry(node: Integer; withYield: Boolean): Boolean;
+{ Is there a try in node with a yield, or with a jump, in it? }
+begin
+  Result := False;
+  if node < 0 then Exit;
+  if (ASTKind[node] = AN_TRY_EXCEPT) or (ASTKind[node] = AN_TRY_FINALLY) then
+  begin
+    if withYield then Result := SLHasYield(node) else Result := SLHasJump(node);
+    if Result then Exit;
+  end;
+  Result := SLHasTry(ASTChildLeft(node), withYield) or SLHasTry(ASTChildRight(node), withYield);
+end;
+
+function SLMustFlat(node: Integer): Boolean;
+begin
+  Result := SLHasYield(node);
+  if (not Result) and PyExprMode and SLHasJump(node) then
+    Result := (SLCtxN > 0) or SLHasTry(node, False);
+end;
+
+function SLNilLit: Integer;
+begin
+  Result := AllocNode(AN_INT_LIT);
+  ASTIVal[Result] := 0;
+  ASTTk[Result] := Ord(tyPointer);
+end;
+
+function SLSetNone(sym: Integer): Integer;
+{ sym = None: releases what it held }
+var z: Integer;
+begin
+  z := AllocNode(AN_INT_LIT);
+  ASTIVal[z] := 0;
+  ASTTk[z] := Ord(tyInteger);
+  Result := GenMakeAssign(GenMakeIdent(sym, tyClass), z);
+end;
+
+function SLSetInt(sym, v: Integer): Integer;
+begin
+  Result := GenMakeAssign(GenMakeIdent(sym, tyInt64), GenMakeIntLit(v));
+end;
+
+function SLProt(stmt: Integer): Integer;
+{ stmt, with what it raises sent to the region it stands in. }
+var t, h, c: Integer;
+begin
+  Result := stmt;
+  if (SLCtxN = 0) or (stmt < 0) then Exit;
+  c := SLCtxN - 1;
+  h := AllocNode(AN_EXC_HANDLER);
+  ASTIVal[h] := -1;
+  ASTSOffset[h] := SLCtxPend[c];
+  ASTLeft[h] := GenMakeSeq(-1, -1);
+  ASTRight[h] := -1;
+  t := AllocNode(AN_TRY_EXCEPT);
+  ASTLeft[t] := GenMakeSeq(stmt, -1);    { a bare call here would be a value nobody reads, and dropped }
+  ASTRight[t] := h;
+  Result := GenMakeSeq(t, GenMakeSeq(
+              GenMakeIfGoto(GenMakeCmp(Ord(tkNeq), GenMakeIdent(SLCtxPend[c], tyPointer), SLNilLit),
+                            SLCtxLbl[c]), -1));
+end;
+
+function SLRaise(sym: Integer): Integer;
+begin
+  Result := AllocNode(AN_RAISE);
+  ASTLeft[Result] := GenMakeIdent(sym, tyClass);
+end;
+
+function SLCallVoid(const nm: AnsiString): Integer;
+begin
+  if FindProc(nm) < 0 then Error('Nil Python: pylib (' + nm + ') not loaded');
+  Result := GenMakeCall6(FindProc(nm), tyPointer, -1, -1, -1, -1, -1, -1);
+end;
+
+procedure SLPush(kind: Integer);
+var c, r: Integer;
+begin
+  if SLCtxN >= SL_CTX_MAX then Error('Nil Python: try statements nested too deep in a generator');
+  c := SLCtxN;
+  SLCtxKind[c] := kind;
+  SLCtxLbl[c] := NewSyntheticLabel;
+  SLCtxPend[c] := SLNewSlotVar(tyClass);
+  r := FindUClass('BaseException');
+  if r < 0 then Error('Nil Python: pylib (BaseException) not loaded');
+  Syms[SLCtxPend[c]].RecName := REC_UCLASS_BASE + r;
+  SymSyncTypeRef(SLCtxPend[c]);
+  SLCtxJumpN[c] := 0;
+  SLCtxJc[c] := -1;
+  if kind = SL_CTX_FINALLY then SLCtxJc[c] := SLNewSlotVar(tyInt64);
+  Inc(SLCtxN);
+end;
+
+function SLJump(lbl: Integer): Integer;
+{ goto lbl, through the finally suites between here and there. }
+var c, j: Integer;
+begin
+  c := SLCtxN - 1;
+  while (c >= SLLblDepth[lbl]) and (SLCtxKind[c] <> SL_CTX_FINALLY) do Dec(c);
+  if c < SLLblDepth[lbl] then
+  begin
+    Result := GenMakeGoto(lbl);
+    Exit;
+  end;
+  j := 0;
+  while (j < SLCtxJumpN[c]) and (SLCtxJump[c * SL_JUMP_MAX + j] <> lbl) do Inc(j);
+  if j = SLCtxJumpN[c] then
+  begin
+    if j >= SL_JUMP_MAX then Error('Nil Python: too many ways out of a try in a generator');
+    SLCtxJump[c * SL_JUMP_MAX + j] := lbl;
+    Inc(SLCtxJumpN[c]);
+  end;
+  Result := GenMakeSeq(SLSetInt(SLCtxJc[c], j + 1), GenMakeSeq(GenMakeGoto(SLCtxLbl[c]), -1));
+end;
+
+procedure SLNameReraise(node, pend: Integer);
+{ A bare `raise` in a handler suite, which no longer runs in the handler. }
+var h: Integer;
+begin
+  if node < 0 then Exit;
+  if (ASTKind[node] = AN_RAISE) and (ASTLeft[node] < 0) then
+  begin
+    ASTLeft[node] := GenMakeIdent(pend, tyClass);
+    Exit;
+  end;
+  if ASTKind[node] = AN_TRY_EXCEPT then
+  begin
+    SLNameReraise(ASTLeft[node], pend);      { its handlers have their own }
+    Exit;
+  end;
+  h := ASTChildLeft(node);
+  SLNameReraise(h, pend);
+  SLNameReraise(ASTChildRight(node), pend);
+end;
+
+procedure SLFindInner(node: Integer; var insts: array of Integer; var n: Integer);
+var i, sym: Integer;
+begin
+  if node < 0 then Exit;
+  if (ASTKind[node] = AN_IDENT) and (ASTTk[node] = Ord(tyPointer)) then
+  begin
+    sym := ASTIVal[node];
+    if (sym >= CurGenScopeBase) and (sym < SymCount) and
+       (Copy(Syms[sym].Name, 1, 7) = '$slgen.') then
+    begin
+      for i := 0 to n - 1 do
+        if insts[i] = sym then Exit;
+      if n > High(insts) then Error('Nil Python: too many generator loops in a try');
+      insts[n] := sym;
+      Inc(n);
+    end;
+    Exit;
+  end;
+  SLFindInner(ASTChildLeft(node), insts, n);
+  SLFindInner(ASTChildRight(node), insts, n);
+end;
+
+function SLCloseLoops(body: Integer): Integer;
+{ An exception or a jump that left `for x in gen():` in body closes that
+  generator before the handlers and the finally suite run. }
+var insts: array[0..31] of Integer; n, i: Integer;
+begin
+  Result := -1;
+  n := 0;
+  SLFindInner(body, insts, n);
+  for i := n - 1 downto 0 do
+    Result := chainSeq(Result, GenMakeSeq(SLProt(SLCloseInner(insts[i])), -1));
+end;
+
+function SLLowerTryExcept(node, selfSym, retSym: Integer): Integer;
+var c, pend, hLbl, endLbl, nextLbl, hf, h, n, act, last, t, body, i, loops: Integer;
+    acts: array[0..63] of Integer;
+begin
+  SLPush(SL_CTX_EXCEPT);
+  c := SLCtxN - 1;
+  pend := SLCtxPend[c]; hLbl := SLCtxLbl[c];
+  endLbl := NewSyntheticLabel;
+  body := SLLower(ASTLeft[node], selfSym, retSym);
+  Dec(SLCtxN);
+  loops := SLCloseLoops(ASTLeft[node]);
+  hf := AllocVar('', tyInt64);
+  { which handler takes it; the classes of one `except (A, B)` share a suite }
+  n := 0; last := -2;
+  h := ASTRight[node];
+  while h >= 0 do
+  begin
+    act := ASTLeft[h];
+    if (act <> last) or (n = 0) then
+    begin
+      if n > 63 then Error('Nil Python: too many handlers on a try in a generator');
+      acts[n] := act; last := act;
+      Inc(n);
+    end;
+    ASTLeft[h] := GenMakeSeq(SLSetInt(hf, n), -1);
+    h := ASTRight[h];
+  end;
+  t := AllocNode(AN_TRY_EXCEPT);
+  ASTLeft[t] := SLRaise(pend);
+  ASTRight[t] := ASTRight[node];
+  Result := GenMakeSeq(SLSetNone(pend),
+            chainSeq(GenMakeSeq(body, -1),
+            GenMakeSeq(GenMakeGoto(endLbl),
+            GenMakeSeq(GenMakeLabel(hLbl),
+            chainSeq(loops,
+            GenMakeSeq(SLSetInt(hf, 0),
+            GenMakeSeq(SLProt(t), -1)))))));
+  for i := 0 to n - 1 do
+  begin
+    nextLbl := NewSyntheticLabel;
+    SLNameReraise(acts[i], pend);
+    Result := chainSeq(Result,
+              GenMakeSeq(GenMakeIfGoto(GenMakeCmp(Ord(tkNeq), GenMakeIdent(hf, tyInt64),
+                                                  GenMakeIntLit(i + 1)), nextLbl),
+              GenMakeSeq(SLLower(acts[i], selfSym, retSym),
+              GenMakeSeq(GenMakeGoto(endLbl),
+              GenMakeSeq(GenMakeLabel(nextLbl), -1)))));
+  end;
+  Result := chainSeq(Result, GenMakeSeq(GenMakeLabel(endLbl), -1));
+end;
+
+function SLLowerTryFinally(node, selfSym, retSym: Integer): Integer;
+var c, pend, jc, hLbl, nextLbl, body, i, jn, loops: Integer;
+    jumps: array[0..SL_JUMP_MAX - 1] of Integer;
+begin
+  SLPush(SL_CTX_FINALLY);
+  c := SLCtxN - 1;
+  pend := SLCtxPend[c]; hLbl := SLCtxLbl[c]; jc := SLCtxJc[c];
+  body := SLLower(ASTLeft[node], selfSym, retSym);
+  jn := SLCtxJumpN[c];
+  for i := 0 to jn - 1 do jumps[i] := SLCtxJump[c * SL_JUMP_MAX + i];
+  Dec(SLCtxN);
+  loops := SLCloseLoops(ASTLeft[node]);
+  Result := GenMakeSeq(SLSetNone(pend),
+            GenMakeSeq(SLSetInt(jc, 0),
+            chainSeq(GenMakeSeq(body, -1),
+            GenMakeSeq(GenMakeLabel(hLbl),
+            chainSeq(loops,
+            GenMakeSeq(SLLower(ASTRight[node], selfSym, retSym), -1))))));
+  nextLbl := NewSyntheticLabel;
+  Result := chainSeq(Result,
+            GenMakeSeq(GenMakeIfGoto(GenMakeCmp(Ord(tkEq), GenMakeIdent(pend, tyPointer), SLNilLit), nextLbl),
+            GenMakeSeq(SLProt(SLRaise(pend)),
+            GenMakeSeq(GenMakeLabel(nextLbl), -1))));
+  for i := 0 to jn - 1 do
+  begin
+    nextLbl := NewSyntheticLabel;
+    Result := chainSeq(Result,
+              GenMakeSeq(GenMakeIfGoto(GenMakeCmp(Ord(tkNeq), GenMakeIdent(jc, tyInt64),
+                                                  GenMakeIntLit(i + 1)), nextLbl),
+              GenMakeSeq(SLJump(jumps[i]),
+              GenMakeSeq(GenMakeLabel(nextLbl), -1))));
+  end;
+end;
+
+function SLLowerTry(node, selfSym, retSym: Integer): Integer;
+var root: Boolean; pend, hLbl, overLbl: Integer;
+begin
+  root := SLCtxN = 0;
+  if root then SLPush(SL_CTX_ROOT);
+  pend := SLCtxPend[SLCtxN - 1]; hLbl := SLCtxLbl[SLCtxN - 1];
+  if ASTKind[node] = AN_TRY_EXCEPT then Result := SLLowerTryExcept(node, selfSym, retSym)
+  else Result := SLLowerTryFinally(node, selfSym, retSym);
+  if not root then Exit;
+  Dec(SLCtxN);
+  overLbl := NewSyntheticLabel;
+  Result := chainSeq(GenMakeSeq(SLSetNone(pend), Result),
+            GenMakeSeq(GenMakeGoto(overLbl),
+            GenMakeSeq(GenMakeLabel(hLbl), -1)));
+  if SLRkSym >= 0 then
+    Result := chainSeq(Result,
+              GenMakeSeq(GenMakeIfGoto(GenMakeCmp(Ord(tkNeq), GenMakeIdent(SLClosSym, tyInt64),
+                                                  GenMakeIntLit(0)), SLDoneLbl),
+              GenMakeSeq(SLSetInt(SLRkSym, 0), -1)));
+  { nothing in the generator caught it: it is finished, and what it holds is
+    released when it is closed }
+  Result := chainSeq(Result,
+            chainSeq(SLSaveLater,
+            GenMakeSeq(GenSlSetStmt(selfSym, SL_OFF_STATE, GenMakeIntLit(SL_STATE_CLOSE)),
+            GenMakeSeq(SLRaise(pend),
+            GenMakeSeq(GenMakeLabel(overLbl), -1)))));
+end;
+
+function SLCond(var cond: Integer): Integer;
+{ In a region a condition is worked out first, protected. }
+var t: Integer;
+begin
+  Result := -1;
+  if SLCtxN = 0 then Exit;
+  t := AllocVar('', tyBoolean);
+  Result := GenMakeSeq(SLProt(GenMakeAssign(GenMakeIdent(t, tyBoolean), cond)), -1);
+  cond := GenMakeIdent(t, tyBoolean);
+end;
+
 { yield E -> current:=E; state:=k; save locals; Result:=True; Exit; Lk:
   Record element: E is always an lvalue here (a record call result was already
   materialised into a hidden temp at the yield parse site, pasparser_*.inc ~8690) —
   blob-copy its bytes into the instance CURRENT region and publish the region's
   address in the CURRENT word. }
 function SLLowerYield(node, selfSym, retSym: Integer): Integer;
-var k, resumeLbl, setCur, setState, saveSeq, setRes, exitNode, elemT: Integer;
+var k, resumeLbl, setCur, setState, saveSeq, setRes, exitNode, elemT, closeLbl, overLbl: Integer;
 begin
   k := CurGenStateCtr; Inc(CurGenStateCtr);
   if k >= MAX_GEN_STATES then Error('stackless generator: too many yields');
@@ -3125,8 +3504,18 @@ begin
   end
   else
     setCur := GenSlSetStmt(selfSym, SL_OFF_CURRENT, ASTLeft[node]);
+  if SLRkSym >= 0 then
+  begin
+    { which yield a close is to raise at; offset 32 tells pylib's throw() that
+      this generator takes a thrown exception }
+    if SLCtxN > 0 then closeLbl := k else closeLbl := 0;
+    setCur := GenMakeSeq(SLProt(setCur),
+              GenMakeSeq(SLSetInt(SLRkSym, closeLbl),
+              GenMakeSeq(GenSlSetStmt(selfSym, 32, GenMakeIntLit(1)), -1)));
+  end;
   setState := GenSlSetStmt(selfSym, SL_OFF_STATE, GenMakeIntLit(k));
-  saveSeq  := SLSaveLocals(selfSym);
+  if SLRkSym >= 0 then saveSeq := SLSaveLater
+  else saveSeq := SLSaveLocals(selfSym);
   setRes   := GenMakeAssign(GenMakeIdent(retSym, tyBoolean), GenMakeBoolLit(1));
   exitNode := AllocNode(AN_EXIT); ASTLeft[exitNode] := -1;
 
@@ -3136,6 +3525,22 @@ begin
             GenMakeSeq(setRes,
             GenMakeSeq(exitNode,
             GenMakeSeq(GenMakeLabel(resumeLbl), -1))))));
+  if SLRkSym < 0 then Exit;
+  if SLCtxN = 0 then
+    Result := chainSeq(Result, GenMakeSeq(
+                GenSlSetStmt(selfSym, SL_OFF_STATE, GenMakeIntLit(SL_STATE_CLOSE)), -1));
+  Result := chainSeq(Result, GenMakeSeq(SLProt(SLCallVoid('pygen_take_thrown')), -1));
+  if k > High(SLCloseLbl) then SetLength(SLCloseLbl, k + 64);
+  SLCloseLbl[k] := -1;
+  if SLCtxN = 0 then Exit;
+  closeLbl := NewSyntheticLabel;
+  overLbl := NewSyntheticLabel;
+  SLCloseLbl[k] := closeLbl;
+  Result := chainSeq(Result,
+            GenMakeSeq(GenMakeGoto(overLbl),
+            GenMakeSeq(GenMakeLabel(closeLbl),
+            GenMakeSeq(SLProt(SLCallVoid('pygen_raise_exit')),
+            GenMakeSeq(GenMakeLabel(overLbl), -1)))));
 end;
 
 { await Stmt -> Stmt; state:=k; save locals; Result:=True; Exit; Lk:
@@ -3166,10 +3571,11 @@ end;
 
 function SLLowerIf(node, selfSym, retSym: Integer): Integer;
 var pairNode, cond, thenN, elseN, elseLbl, endLbl: Integer;
-    test, thenLo, elseLo: Integer;
+    test, thenLo, elseLo, pre: Integer;
 begin
   pairNode := ASTRight[node];
   cond  := ASTLeft[node];
+  pre := SLCond(cond);
   thenN := ASTLeft[pairNode];
   elseN := ASTRight[pairNode];
   elseLbl := NewSyntheticLabel;
@@ -3178,12 +3584,12 @@ begin
   test := GenMakeIfGoto(GenMakeCmp(Ord(tkEq), cond, GenMakeBoolLit(0)), elseLbl);
   thenLo := SLLower(thenN, selfSym, retSym);
   elseLo := SLLower(elseN, selfSym, retSym);
-  Result := GenMakeSeq(test,
+  Result := chainSeq(pre, GenMakeSeq(test,
             chainSeq(thenLo,
             GenMakeSeq(GenMakeGoto(endLbl),
             GenMakeSeq(GenMakeLabel(elseLbl),
             chainSeq(elseLo,
-            GenMakeSeq(GenMakeLabel(endLbl), -1))))));
+            GenMakeSeq(GenMakeLabel(endLbl), -1)))))));
 end;
 
 { Rewrite break/continue belonging to a FLATTENED loop into gotos: the loop's
@@ -3259,7 +3665,13 @@ procedure SLRewriteReturns(node, doneLbl, selfSym: Integer);
 begin
   if node < 0 then Exit;
   case ASTKind[node] of
-    AN_TRY_EXCEPT, AN_TRY_FINALLY: SLRewriteReturnsInTry(node, selfSym);
+    AN_TRY_EXCEPT, AN_TRY_FINALLY:
+      if PyExprMode then     { SLMustFlat takes such a try apart }
+      begin
+        SLRewriteReturns(ASTChildLeft(node), doneLbl, selfSym);
+        SLRewriteReturns(ASTChildRight(node), doneLbl, selfSym);
+      end
+      else SLRewriteReturnsInTry(node, selfSym);
     AN_EXIT:
       if ASTLeft[node] < 0 then
       begin
@@ -3276,20 +3688,23 @@ begin
 end;
 
 function SLLowerWhile(node, selfSym, retSym: Integer): Integer;
-var cond, body, topLbl, endLbl, test, bodyLo: Integer;
+var cond, body, topLbl, endLbl, test, bodyLo, pre: Integer;
 begin
   cond := ASTLeft[node];
   body := ASTRight[node];
   topLbl := NewSyntheticLabel;
   endLbl := NewSyntheticLabel;
+  SLNoteLabel(topLbl); SLNoteLabel(endLbl);
+  pre := SLCond(cond);
   test := GenMakeIfGoto(GenMakeCmp(Ord(tkEq), cond, GenMakeBoolLit(0)), endLbl);
   SLRewriteLoopJumps(body, topLbl, endLbl);
   bodyLo := SLLower(body, selfSym, retSym);
   Result := GenMakeSeq(GenMakeLabel(topLbl),
+            chainSeq(pre,
             GenMakeSeq(test,
             chainSeq(bodyLo,
             GenMakeSeq(GenMakeGoto(topLbl),
-            GenMakeSeq(GenMakeLabel(endLbl), -1)))));
+            GenMakeSeq(GenMakeLabel(endLbl), -1))))));
 end;
 
 function SLLowerFor(node, selfSym, retSym: Integer): Integer;
@@ -3313,6 +3728,7 @@ begin
   topLbl := NewSyntheticLabel;
   endLbl := NewSyntheticLabel;
   incLbl := NewSyntheticLabel;           { continue target: run the increment }
+  SLNoteLabel(endLbl); SLNoteLabel(incLbl);
 
   { BOTH BOUNDS BEFORE THE CONTROL VARIABLE -- the same rule, and the same bug,
     as the AN_FOR arm in ir.inc. This sequenced setVar before setLim, so a limit
@@ -3349,6 +3765,8 @@ begin
     incN := GenMakeAssign(GenMakeIdent(varSym, vTk),
               GenMakeArith(Ord(tkPlus), GenMakeIdent(varSym, vTk), GenMakeIntLit(1)));
 
+  setInit := SLProt(setInit);
+  setLim := SLProt(setLim);
   Result := GenMakeSeq(setInit,
             GenMakeSeq(setLim,
             GenMakeSeq(setVar,
@@ -3441,13 +3859,14 @@ end;
 function SLLower(node, selfSym, retSym: Integer): Integer;
 begin
   if node < 0 then begin Result := -1; Exit; end;
+  if (SLCtxN > 0) and not SLMustFlat(node) then begin Result := SLProt(node); Exit; end;
   if ASTKind[node] = AN_SEQ then
   begin
     Result := GenMakeSeq(SLLower(ASTLeft[node], selfSym, retSym),
                          SLLower(ASTRight[node], selfSym, retSym));
     Exit;
   end;
-  if not SLHasYield(node) then begin Result := node; Exit; end;
+  if not SLMustFlat(node) then begin Result := node; Exit; end;
   case ASTKind[node] of
     AN_YIELD: Result := SLLowerYield(node, selfSym, retSym);
     AN_AWAIT: Result := SLLowerAwait(node, selfSym, retSym);
@@ -3455,6 +3874,8 @@ begin
     AN_WHILE: Result := SLLowerWhile(node, selfSym, retSym);
     AN_FOR:   Result := SLLowerFor(node, selfSym, retSym);
     AN_CASE:  Result := SLLowerCase(node, selfSym, retSym);
+    AN_TRY_EXCEPT, AN_TRY_FINALLY: Result := SLLowerTry(node, selfSym, retSym);
+    AN_GOTO:  Result := SLJump(ASTIVal[node]);
     else      Error('stackless generator: unsupported construct around yield');
   end;
 end;
@@ -3479,8 +3900,9 @@ end;
   value (caller derives ProcGenInstSize). }
 function BuildStacklessStep(bodyAST, procIdx: Integer): Integer;
 var selfSym, retSym, bodyLo, dispatch, dtail, restore: Integer;
-    setDone, setRes, k, stmt, doneLbl, clearCur, lit: Integer;
+    setDone, setRes, k, stmt, doneLbl, clearCur, lit, normLbl: Integer;
 begin
+  SLCtxN := 0; SLRkSym := -1; SLClosSym := -1; SLSaveN := 0;
   if (FindProc('SlGet') < 0) or (FindProc('SlSet') < 0) then
     Error('stackless generator: the slgen unit is not in scope (add `uses slgen;`)');
   selfSym := Procs[procIdx].Params[0].SymIdx;
@@ -3519,8 +3941,16 @@ begin
 
   CurGenStateCtr := 1;                   { state 0 = first entry (falls through) }
   doneLbl := NewSyntheticLabel;
+  SLNoteLabel(doneLbl);
+  SLDoneLbl := doneLbl;
+  if PyExprMode and SLHasTry(bodyAST, True) then
+  begin
+    SLRkSym := SLNewSlotVar(tyInt64);
+    SLClosSym := AllocVar('', tyInt64);
+  end;
   SLRewriteReturns(bodyAST, doneLbl, selfSym);
   bodyLo := SLLower(bodyAST, selfSym, retSym);
+  for k := 0 to SLSaveN - 1 do ASTLeft[SLSaveAt[k]] := SLSaveLocals(selfSym);
 
   { Dispatch: for each yield-state k, if state=k goto its resume label. }
   dispatch := -1; dtail := -1;
@@ -3544,6 +3974,28 @@ begin
     dropped after next(), leaked every managed local the generator held (a
     list of three instances: 5 objects per pass, measured 2026-10-02).
     bug-nilpy-a-generator-instance-leaks-its-locals-and-argument-cells }
+  if SLRkSym >= 0 then
+  begin
+    { ...and the yields inside a try do run theirs: go on where that one
+      raises GeneratorExit. The slot is emptied first, a step that ends in an
+      exception must not find it at the next close. }
+    normLbl := NewSyntheticLabel;
+    restore := chainSeq(restore,
+               GenMakeSeq(SLSetInt(SLClosSym, 0),
+               GenMakeSeq(GenSlSetStmt(selfSym, SL_OFF_SLOTS + 8 * SymGenSlot[SLRkSym], GenMakeIntLit(0)),
+               GenMakeSeq(GenMakeIfGoto(
+                 GenMakeCmp(Ord(tkNeq), GenSlGet(selfSym, SL_OFF_STATE),
+                            GenMakeIntLit(SL_STATE_CLOSE)), normLbl),
+               GenMakeSeq(SLSetInt(SLClosSym, 1), -1)))));
+    for k := 1 to CurGenStateCtr - 1 do
+      if SLCloseLbl[k] >= 0 then
+        restore := chainSeq(restore, GenMakeSeq(GenMakeIfGoto(
+                     GenMakeCmp(Ord(tkEq), GenMakeIdent(SLRkSym, tyInt64), GenMakeIntLit(k)),
+                     SLCloseLbl[k]), -1));
+    restore := chainSeq(restore, GenMakeSeq(GenMakeGoto(doneLbl),
+                                 GenMakeSeq(GenMakeLabel(normLbl), -1)));
+  end
+  else
   restore := chainSeq(restore, GenMakeSeq(GenMakeIfGoto(
                GenMakeCmp(Ord(tkEq), GenSlGet(selfSym, SL_OFF_STATE),
                           GenMakeIntLit(SL_STATE_CLOSE)), doneLbl), -1));

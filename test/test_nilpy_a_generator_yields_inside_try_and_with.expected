@@ -1,0 +1,36 @@
+['a', 'b', 'c']
+a
+start
+body done
+else
+fin
+after
+[0, 1, 'else', 'f']
+start
+caught two
+fin
+after
+[0, 1, 'h', 'f']
+in 0
+out 0
+in 1
+out 1
+in 2
+out 2
+[0, 2]
+brk
+[1, 2]
+1
+cleanup
+KE 'x'
+stop
+1
+closed
+1
+closed
+1
+saw
+re invalid literal for int() with base 10: 'zz'
+enter
+exit None
+[5, 6]

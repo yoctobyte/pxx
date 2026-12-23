@@ -1058,6 +1058,13 @@ type
     FGenStep: Pointer;
     FGenWide: Boolean;   { FGenStep is a TPyGenStepWide }
     constructor Create;
+    { generator.close() and .throw(e) }
+    procedure close;
+    function throw(const e: Variant): Variant;
+    { What contextlib.contextmanager puts around a generator. It is on every
+      cursor, so the decorator itself is dropped (PyLexDecoratorKind). }
+    function __enter__: Variant;
+    function __exit__(const a, b, c: Variant): Boolean;
   end;
 
   { CPython's `range` — a lazy SEQUENCE, not a cursor, and the distinction is
@@ -2084,6 +2091,7 @@ var
   PyIterCallHook: TPyIterCall;
   PyIterStarHook: TPyIterStarCall;
   PyCall0Hook: TPyCall0;
+  PyGenThrown: BaseException;   { see pygen_take_thrown }
   { Written by every routine that makes a callable VALUE (see
     PyEvalDispatchMark). Nothing reads it: the address taken is the point. }
   PyEvalDispatchWitness: Pointer;
@@ -2095,6 +2103,8 @@ var
 { ---- cursors (TPyIter) -------------------------------------------------
   The two-call protocol: `pyiter_has` prefetches, `pyiter_take` consumes. See
   TPyIter's declaration for why it is two calls and not one. }
+procedure pygen_take_thrown;
+procedure pygen_raise_exit;
 function pyiter_of_list(l: TPyList): TPyIter;
 { A cursor over a list the CALLER just built and drops: pyiter_of_list takes
   its own reference, so handing it `list(b)` straight left the list at rc 2
@@ -20960,6 +20970,82 @@ end;
   See TPyIter's declaration for the model and for why the protocol is two
   calls (has/take) rather than one. }
 
+procedure TPyIter.close;
+var going: Boolean;
+begin
+  going := (FKind = PYITER_K_SLGEN) and (FGenInst <> nil) and (FGenStep <> nil) and
+           (not FEnd) and (PInt64(Pointer(Int64(FGenInst) + 24))^ = 0);
+  FHas := False;
+  FEnd := True;
+  if not going then Exit;
+  PInt64(FGenInst)^ := -1;      { SL_STATE_CLOSE }
+  if PyGenStepOnce(Self) then
+    raise RuntimeError.Create('generator ignored GeneratorExit');
+end;
+
+function TPyIter.throw(const e: Variant): Variant;
+var o: TObject; takes: Boolean;
+begin
+  o := nil;
+  if (pyvartag(e) >= VT_OBJ_FIRST) and (pyvartag(e) <= VT_OBJ_LAST) then o := TObject(pyvarobj(e));
+  if not (o is BaseException) then
+    raise TypeError.Create('exceptions must be instances of a class deriving from BaseException');
+  { offset 32: the generator stands at a yield and has a try somewhere
+    (SLLowerYield); without one the exception goes straight through it }
+  takes := (FKind = PYITER_K_SLGEN) and (FGenInst <> nil) and (not FEnd) and
+           (PInt64(Pointer(Int64(FGenInst) + 24))^ = 0) and
+           (PInt64(Pointer(Int64(FGenInst) + 32))^ = 1);
+  PXXObjRetain(Pointer(o));
+  if not takes then
+  begin
+    close;
+    raise BaseException(o);
+  end;
+  FHas := False;
+  PyGenThrown := BaseException(o);
+  if not pyiter_has(Self) then
+    raise StopIteration.Create('');
+  throw := pyiter_take(Self);
+end;
+
+function TPyIter.__enter__: Variant;
+begin
+  if not pyiter_has(Self) then
+    raise RuntimeError.Create('generator didn''t yield');
+  __enter__ := pyiter_take(Self);
+end;
+
+function TPyIter.__exit__(const a, b, c: Variant): Boolean;
+var o: Pointer; v: Variant; more: Boolean;
+begin
+  __exit__ := False;
+  if pyvartag(b) = 0 then
+  begin
+    if not pyiter_has(Self) then Exit;
+    close;
+    raise RuntimeError.Create('generator didn''t stop');
+  end;
+  o := pyvarobj(b);
+  more := True;
+  try
+    v := throw(b);
+  except
+    on s: StopIteration do
+    begin
+      if Pointer(s) = o then Exit;
+      more := False;
+    end;
+    on x: BaseException do
+    begin
+      if Pointer(x) = o then Exit;
+      raise;
+    end;
+  end;
+  if not more then begin __exit__ := True; Exit; end;
+  close;
+  raise RuntimeError.Create('generator didn''t stop after throw()');
+end;
+
 constructor TPyIter.Create;
 begin
   { first construction installs the recursive finalizer, exactly as TPyList's
@@ -21000,6 +21086,21 @@ end;
 
   FIsGen is set so `type(g).__name__` and the error messages call this a
   generator rather than an iterator, which is what CPython prints. }
+{ g.throw(e): the exception the resumed yield is to raise. }
+procedure pygen_take_thrown;
+var e: BaseException;
+begin
+  if PyGenThrown = nil then Exit;
+  e := PyGenThrown;
+  PyGenThrown := nil;
+  raise e;
+end;
+
+procedure pygen_raise_exit;
+begin
+  raise GeneratorExit.Create('');
+end;
+
 function pygen_iter_new(inst: Pointer; step: Pointer): TPyIter;
 begin
   Result := TPyIter.Create;

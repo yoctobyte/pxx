@@ -1060,8 +1060,10 @@ AN_DYN_COPY Left node
 AN_DYN_DELETE Left valNode
 AN_DYN_INSERT Left left
 AN_DYN_INSERT Left valNode
+AN_EXC_HANDLER Left GenMakeSeq(-1, -1)
 AN_EXC_HANDLER Left GenMakeSeq(GenMakeCall6(p, tyUnknown, -1, -1, -1, -1, -1, -1), -1)
 AN_EXC_HANDLER Left actionSeq
+AN_EXC_HANDLER Right -1
 AN_EXIT Left -1
 AN_EXIT Left CComplexConvert(ProcRetRecId[CurProc], ASTLeft[node])
 AN_EXIT Left CConvertAsIfAssigned(Procs[CurProc].RetType, ASTLeft[node])
@@ -1367,6 +1369,7 @@ AN_PTR_CAST Left vlaMul
 AN_PTR_CAST Left wIdentNode
 AN_PTR_CAST Right -1
 AN_PTR_CAST Right castProcSig
+AN_RAISE Left GenMakeIdent(sym, tyClass)
 AN_RAISE Left valNode
 AN_READ Left -1
 AN_READLN Left -1
@@ -1475,10 +1478,14 @@ AN_TERNARY Right rngPair
 AN_TERNARY Right sum
 AN_TERNARY Right thenElse
 AN_TERNARY Right valNode
+AN_TRY_EXCEPT Left GenMakeSeq(stmt, -1)
 AN_TRY_EXCEPT Left PySeqAppend(PySeqAppend(-1, PyMakeFlagSet(flagSym, True)), bodyNode)
+AN_TRY_EXCEPT Left SLRaise(pend)
 AN_TRY_EXCEPT Left bodyNode
 AN_TRY_EXCEPT Left trySeq
+AN_TRY_EXCEPT Right ASTRight[node]
 AN_TRY_EXCEPT Right actionSeq
+AN_TRY_EXCEPT Right h
 AN_TRY_EXCEPT Right handler
 AN_TRY_EXCEPT Right handlerHead
 AN_TRY_FINALLY Left bodyNode

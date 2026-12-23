@@ -1,0 +1,16 @@
+# generator.close() and .throw()
+def g():
+    try:
+        yield 1
+        yield 2
+    except ValueError as e:
+        print("thrown", e)
+        yield 9
+    finally: print("fin")
+a = g(); print(next(a)); a.close(); print(list(a))
+a = g(); print(next(a)); print(a.throw(ValueError("x"))); print(list(a))
+a = g(); print(next(a))
+try: a.throw(KeyError("k"))
+except KeyError as k: print("out", k)
+print(list(a))
+a = g(); a.close(); print(list(a))

@@ -1056,7 +1056,7 @@ end;
   here (@dataclass, @overload, @property, @staticmethod, @classmethod and the
   `.setter` family), nor is anything in a CLASS body: a method is not a name
   that can be rebound by a later statement in this compiler. `@wraps(f)` /
-  `@functools.wraps(f)` is DROPPED: it copies metadata (`__name__`,
+  `@functools.wraps(f)` and `@contextmanager` are DROPPED: wraps copies metadata (`__name__`,
   `__doc__`) and nothing a program computes with.
 
   What the rename is visible in: `__name__` of an undecorated-through function
@@ -1092,7 +1092,8 @@ begin
   if (last = 'dataclass') or (last = 'overload') or (last = 'property') or
      (last = 'staticmethod') or (last = 'classmethod') or (last = 'setter') or
      (last = 'getter') or (last = 'deleter') then Exit;
-  if last = 'wraps' then begin Result := 2; Exit; end;
+  { a generator's cursor is a context manager as it is (TPyIter.__enter__) }
+  if (last = 'wraps') or (last = 'contextmanager') then begin Result := 2; Exit; end;
   Result := 1;
 end;
 
@@ -4349,10 +4350,10 @@ begin
       { a USER decorator line is held back rather than emitted, and the def it
         decorates is bound by name -- PyDecBindDef }
       decKind := 0;
-      if (TokCount > lineStartTok) and (Tokens[lineStartTok].Kind = tkAt) and
-         (not blockIsClass[IndentStackTop]) then
+      if (TokCount > lineStartTok) and (Tokens[lineStartTok].Kind = tkAt) then
       begin
         decKind := PyLexDecoratorKind(lineStartTok, TokCount);
+        if (decKind = 1) and blockIsClass[IndentStackTop] then decKind := 0;
         if (decKind <> 0) and not PyLexNextCodeIsDef(P) then decKind := 0;
       end;
       if decKind <> 0 then

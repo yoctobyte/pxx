@@ -1,0 +1,32 @@
+# @contextmanager, on a def and on a method
+from contextlib import contextmanager
+@contextmanager
+def cm(n):
+    print("in", n)
+    try:
+        yield n * 2
+    except ValueError as e:
+        print("swallow", e)
+    finally:
+        print("out", n)
+with cm(4) as v:
+    print(v)
+with cm(5) as v:
+    raise ValueError("q")
+try:
+    with cm(6): raise KeyError("z")
+except KeyError as e: print("KE", e)
+def f():
+    with cm(1) as a, cm(2) as b: return a + b
+print(f())
+class K:
+    def __init__(self): self.d = 0
+    @contextmanager
+    def deeper(self):
+        self.d += 1
+        try: yield self
+        finally: self.d -= 1
+k = K()
+with k.deeper():
+    with k.deeper() as q: print(k.d, q.d)
+print(k.d)

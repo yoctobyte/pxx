@@ -1,0 +1,23 @@
+[('in', 1), [1, 1, 1, 1], [1, 1, 1, 1], 'fin', 'end', ('in', 3), 'v3', 'fin', ('in', 4), 'fin', 'end', ('in', 5), 'ke', 'fin', 'end', ('in', 6), 'v6', 'fin']
+inner closed
+inner closed
+outer closed
+[1, 2, 1, 2]
+inner closed
+outer closed
+inner closed
+inner closed
+outer closed
+[2, 2]
+[3, 2, 1, 'end', 'division by zero']
+f1
+o zz
+[1, 2, 3, 4]
+s
+st
+RT st
+[]
+[1, 2] None
+rf
+rf
+[1] 1

@@ -5242,26 +5242,15 @@ test-nilpy: $(COMPILER)
 	printf 'import twinmod\nimport twinmod2\na = twinmod.parse\nb = twinmod2.parse\nprint(a(1))\nprint(b(1))\nprint(twinmod.parse(1), twinmod2.parse(1))\n' > $(TESTTMP)/nilpy_twinparse.npy
 	./$(COMPILER) -Futest/nilpy_units $(TESTTMP)/nilpy_twinparse.npy $(TESTTMP)/test_nilpy_twinparse26
 	tools/expect_same.sh test_nilpy_twinparse26 "$$($(TESTTMP)/test_nilpy_twinparse26)" "$$(printf 'twin 1\ntwin2 1\ntwin 1 twin2 1')"
-	# ...and the REFUSAL for a shim-table name in value position, which must
-	# stay a refusal: PyParseStdlibCall adds a domain guard, an overflow guard,
-	# an all-Double overload pick and an arity re-target once the arguments are
-	# parsed, and a value form has no arguments to apply them to. A callable
-	# built here would answer NaN where math.sqrt(-1) raises. The message has to
-	# carry the one-line workaround, because the diagnostic it replaced blamed
-	# the import for a name the CALL door compiles.
-	printf 'import math\nf = math.fabs\nprint(f(-1.0))\n' > $(TESTTMP)/nilpy_shimval.npy
-	@out=$$(./$(COMPILER) $(TESTTMP)/nilpy_shimval.npy $(TESTTMP)/nilpy_shimval26 2>&1); \
-	 rc=$$?; \
-	 test "$$rc" = "1" \
-	   && printf '%s\n' "$$out" | grep -q 'math\.fabs is a compiler-provided shim and can only be CALLED' \
-	   && printf '%s\n' "$$out" | grep -q 'lambda x: math\.fabs(x)' \
-	   && test ! -e $(TESTTMP)/nilpy_shimval26 \
-	  || { echo "shim-name-as-a-value: FAIL - rc=$$rc (want 1, a refusal naming the shim AND the lambda workaround, no binary)"; printf '%s\n' "$$out"; exit 1; }
-	# ...and the workaround the message prescribes must actually work, or the
-	# refusal is sending people somewhere that does not exist. A lambda body
-	# goes through the ordinary call lowering, so it carries the domain guard:
-	# math.sqrt(-1.0) raises ValueError through it exactly as the direct call
-	# does, which is the whole reason a value form is refused rather than built.
+	# ...and a shim-table name in value position. PyParseStdlibCall adds a
+	# domain guard, an overflow guard and an overload pick once the arguments
+	# are parsed, so a bare callable would answer NaN where math.sqrt(-1)
+	# raises. It was refused for that; PySubMathValues writes the lambda now,
+	# whose call goes through the same guards.
+	printf 'import math\nf = math.fabs\ng = math.sqrt\nprint(f(-1.0))\ntry:\n    print(g(-1.0))\nexcept ValueError:\n    print("ValueError")\n' > $(TESTTMP)/nilpy_shimval.npy
+	./$(COMPILER) $(TESTTMP)/nilpy_shimval.npy $(TESTTMP)/nilpy_shimval26
+	tools/expect_same.sh nilpy_shimval26 "$$($(TESTTMP)/nilpy_shimval26)" "$$(printf '1.0\nValueError')"
+	# ...and the same lambda written by hand.
 	printf 'import math\nf = lambda x: math.fabs(x)\ng = lambda x: math.sqrt(x)\nprint(f(-1.0))\ntry:\n    print(g(-1.0))\nexcept ValueError:\n    print("ValueError")\n' > $(TESTTMP)/nilpy_shimlam.npy
 	./$(COMPILER) $(TESTTMP)/nilpy_shimlam.npy $(TESTTMP)/nilpy_shimlam26
 	tools/expect_same.sh nilpy_shimlam26 "$$($(TESTTMP)/nilpy_shimlam26)" "$$(printf '1.0\nValueError')"
@@ -6329,6 +6318,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_xbld26 | diff -u test/test_nilpy_exec_supplied_builtins.expected -
 	./$(COMPILER) test/test_nilpy_format_spec_against_cpython.npy $(TESTTMP)/test_nilpy_fspc26
 	$(TESTTMP)/test_nilpy_fspc26 | diff -u test/test_nilpy_format_spec_against_cpython.expected -
+	./$(COMPILER) test/test_nilpy_contextlib_contextmanager.npy $(TESTTMP)/test_nilpy_ctxmgr26
+	$(TESTTMP)/test_nilpy_ctxmgr26 | diff -u test/test_nilpy_contextlib_contextmanager.expected -
+	./$(COMPILER) test/test_nilpy_generator_close_and_throw.npy $(TESTTMP)/test_nilpy_genclose26
+	$(TESTTMP)/test_nilpy_genclose26 | diff -u test/test_nilpy_generator_close_and_throw.expected -
+	./$(COMPILER) test/test_nilpy_a_generator_yields_inside_try_harder.npy $(TESTTMP)/test_nilpy_gentryb26
+	$(TESTTMP)/test_nilpy_gentryb26 | diff -u test/test_nilpy_a_generator_yields_inside_try_harder.expected -
+	./$(COMPILER) test/test_nilpy_a_generator_yields_inside_try_and_with.npy $(TESTTMP)/test_nilpy_gentry26
+	$(TESTTMP)/test_nilpy_gentry26 | diff -u test/test_nilpy_a_generator_yields_inside_try_and_with.expected -
 	./$(COMPILER) test/test_nilpy_with_statement_forms.npy $(TESTTMP)/test_nilpy_withforms26
 	$(TESTTMP)/test_nilpy_withforms26 | diff -u test/test_nilpy_with_statement_forms.expected -
 	./$(COMPILER) test/test_nilpy_with_an_untyped_manager_and_suppression.npy $(TESTTMP)/test_nilpy_withdyn26

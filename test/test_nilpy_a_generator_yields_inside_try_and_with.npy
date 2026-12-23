@@ -1,0 +1,100 @@
+# yield inside try/with was refused at compile time
+import os
+def lines(p):
+    with open(p) as f:
+        for l in f:
+            yield l.strip()
+P = "/tmp/_pxx_genwith_%d.txt" % os.getpid()
+with open(P, "w") as f: f.write("a\nb\nc\n")
+print(list(lines(P)))
+for x in lines(P):
+    print(x); break
+os.remove(P)
+
+def g(n):
+    print("start")
+    try:
+        for i in range(n):
+            if i == 2: raise ValueError("two")
+            yield i
+        print("body done")
+    except ValueError as e:
+        print("caught", e)
+        yield "h"
+    except (KeyError, TypeError):
+        yield "k"
+    else:
+        print("else")
+        yield "else"
+    finally:
+        print("fin")
+        yield "f"
+    print("after")
+print(list(g(2))); print(list(g(5)))
+
+def r():
+    for k in range(3):
+        try:
+            try:
+                if k == 1: continue
+                yield k
+                if k == 2: return
+            finally:
+                print("in", k)
+        finally:
+            print("out", k)
+    print("no")
+print(list(r()))
+
+def br():
+    while True:
+        try:
+            yield 1
+            break
+        finally:
+            print("brk")
+    yield 2
+print(list(br()))
+
+def esc():
+    try:
+        yield 1
+        raise KeyError("x")
+    finally:
+        print("cleanup")
+it = esc()
+print(next(it))
+try: next(it)
+except KeyError as e: print("KE", e)
+try: next(it)
+except StopIteration: print("stop")
+
+def early():
+    try:
+        yield 1
+        yield 2
+    finally:
+        print("closed")
+for v in early():
+    print(v); break
+def use():
+    q = early(); print(next(q))
+use()
+def reraise():
+    try:
+        yield 1
+        int("zz")
+    except ValueError:
+        yield "saw"
+        raise
+try:
+    for z in reraise(): print(z)
+except ValueError as e: print("re", e)
+def dyn(m):
+    with m as v:
+        yield v
+        yield v + 1
+class M:
+    def __enter__(self): print("enter"); return 5
+    def __exit__(self, a, b, c): print("exit", a); return True
+print(list(dyn(M())))
