@@ -402,8 +402,36 @@ end;
   here and the body lowering (normal IRLowerAST) drops the IR_LABELs in place, so
   dispatch can jump straight into the loop. C markers carry ASTSLen=1 (distinct
   from a Pascal AN_CASE statement / the Default(T) node). }
+{ THE CASES ARE COLLECTED, THEN DISPATCHED BY BINARY SEARCH. The scan used to
+  emit `if (sel == v) goto L` per case as it met them, a linear chain: a
+  400-case switch ran up to 544 compares (case 399: 213 ns, gcc 5 ns), and
+  Rainyday's 480-case syscall dispatcher paid up to 970 instructions per call
+  before its work began (their ticket 0158). The scan now records (label, lo,
+  hi) per case; IRLowerCSwitchEmitDispatch sorts them and emits a balanced
+  search, one compare per level and a short linear run at the leaves, so 480
+  cases take about 9 compares. Target-independent IR: every backend gets it.
+  A jump table would be faster still and needs per-backend work.
+  perf-c-a-dense-switch-is-a-linear-compare-chain. The arrays are declared in
+  ir.inc, beside this scan's forward. }
+procedure CSwAdd(lab: Integer; lo, hi: Int64);
+begin
+  if CSwN >= Length(CSwLab) then
+  begin
+    SetLength(CSwLab, CSwN * 2 + 64); SetLength(CSwLo, CSwN * 2 + 64); SetLength(CSwHi, CSwN * 2 + 64);
+  end;
+  CSwLab[CSwN] := lab; CSwLo[CSwN] := lo; CSwHi[CSwN] := hi;
+  Inc(CSwN);
+end;
+
+{ a < b as the selector compares: unsigned for an unsigned selector }
+function CSwLess(a, b: Int64; uns: Boolean): Boolean;
+begin
+  if uns and ((a < 0) <> (b < 0)) then Result := b < 0
+  else Result := a < b;
+end;
+
 procedure IRLowerCSwitchDispatchScan(node, selTmp, selTk: Integer; var defaultLabel: Integer);
-var condNode, selSz, skipLabel: Integer; caseVal, hiVal: Int64;
+var selSz: Integer; caseVal, hiVal: Int64;
 begin
   if node < 0 then Exit;
   if ASTKind[node] = AN_SWITCH then Exit;   { nested switch owns its own case labels }
@@ -427,25 +455,10 @@ begin
       if (selSz < 8) and TypeCompareUnsigned(IntToTypeKind(selTk), IntToTypeKind(selTk)) and
          (hiVal < 0) then
         hiVal := hiVal and ((Int64(1) shl (selSz * 8)) - 1);
-      skipLabel := IRNewLabel;
-      condNode := IRAppend(IR_BINOP,
-        IRAppend(IR_LOAD_SYM, selTmp, -1, -1, 0, selTk),
-        IRAppend(IR_CONST_INT, -1, -1, -1, caseVal, selTk),
-        Ord(tkGe), 0, Ord(tyBoolean));
-      IRAppend(IR_JUMP_IF_FALSE, skipLabel, condNode, -1, 0, 0);
-      condNode := IRAppend(IR_BINOP,
-        IRAppend(IR_LOAD_SYM, selTmp, -1, -1, 0, selTk),
-        IRAppend(IR_CONST_INT, -1, -1, -1, hiVal, selTk),
-        Ord(tkGt), 0, Ord(tyBoolean));
-      IRAppend(IR_JUMP_IF_FALSE, ASTSOffset[node], condNode, -1, 0, 0);
-      IRAppend(IR_LABEL, -1, -1, -1, skipLabel, 0);
+      CSwAdd(ASTSOffset[node], caseVal, hiVal);
       Exit;
     end;
-    condNode := IRAppend(IR_BINOP,
-      IRAppend(IR_LOAD_SYM, selTmp, -1, -1, 0, selTk),
-      IRAppend(IR_CONST_INT, -1, -1, -1, caseVal, selTk),
-      Ord(tkNeq), 0, Ord(tyBoolean));
-    IRAppend(IR_JUMP_IF_FALSE, ASTSOffset[node], condNode, -1, 0, 0);
+    CSwAdd(ASTSOffset[node], caseVal, caseVal);
     Exit;                                    { marker has no children of interest }
   end;
   if (ASTKind[node] = AN_DEFAULT) and (ASTSLen[node] = 1) then
@@ -466,4 +479,76 @@ begin
     cast's subexpression, and only the Right field is not a tree. }
   IRLowerCSwitchDispatchScan(ASTChildLeft(node), selTmp, selTk, defaultLabel);
   IRLowerCSwitchDispatchScan(ASTChildRight(node), selTmp, selTk, defaultLabel);
+end;
+
+{ the compare `sel OP v` in the selector's type, jumping to lab when it is
+  FALSE (IR_JUMP_IF_FALSE) }
+procedure CSwJumpUnless(selTmp, selTk, op: Integer; v: Int64; lab: Integer);
+var c: Integer;
+begin
+  c := IRAppend(IR_BINOP,
+    IRAppend(IR_LOAD_SYM, selTmp, -1, -1, 0, selTk),
+    IRAppend(IR_CONST_INT, -1, -1, -1, v, selTk),
+    op, 0, Ord(tyBoolean));
+  IRAppend(IR_JUMP_IF_FALSE, lab, c, -1, 0, 0);
+end;
+
+{ cases [lo..hi] of the sorted CSw arrays: a linear run of at most 4, else
+  split at the middle case by `sel >= its low value` }
+procedure CSwEmitRange(lo, hi, selTmp, selTk, missLabel: Integer);
+var i, mid, leftLabel, skipLabel: Integer;
+begin
+  if hi - lo < 4 then
+  begin
+    for i := lo to hi do
+      if CSwLo[i] = CSwHi[i] then
+        CSwJumpUnless(selTmp, selTk, Ord(tkNeq), CSwLo[i], CSwLab[i])
+      else
+      begin
+        skipLabel := IRNewLabel;
+        CSwJumpUnless(selTmp, selTk, Ord(tkGe), CSwLo[i], skipLabel);
+        CSwJumpUnless(selTmp, selTk, Ord(tkGt), CSwHi[i], CSwLab[i]);
+        IRAppend(IR_LABEL, -1, -1, -1, skipLabel, 0);
+      end;
+    IRAppend(IR_JUMP, missLabel, -1, -1, 0, 0);
+    Exit;
+  end;
+  mid := (lo + hi + 1) div 2;
+  leftLabel := IRNewLabel;
+  CSwJumpUnless(selTmp, selTk, Ord(tkGe), CSwLo[mid], leftLabel);
+  CSwEmitRange(mid, hi, selTmp, selTk, missLabel);
+  IRAppend(IR_LABEL, -1, -1, -1, leftLabel, 0);
+  CSwEmitRange(lo, mid - 1, selTmp, selTk, missLabel);
+end;
+
+{ the dispatch for the cases the scan collected from index base on: sorted,
+  then searched; no match jumps to missLabel (default, or the switch's end).
+  Consumes them (CSwN back to base), so a nested switch lowered later starts
+  clean. }
+procedure IRLowerCSwitchEmitDispatch(base, selTmp, selTk, missLabel: Integer);
+var i, j, tl, gap: Integer; tlo, thi: Int64; uns: Boolean;
+begin
+  uns := TypeCompareUnsigned(IntToTypeKind(selTk), IntToTypeKind(selTk));
+  { Shell sort by low value (gcc's generated insn switches have thousands of
+    cases, so not a quadratic insertion sort) }
+  gap := 1;
+  while gap < (CSwN - base) div 3 do gap := gap * 3 + 1;
+  while gap >= 1 do
+  begin
+    for i := base + gap to CSwN - 1 do
+    begin
+      tl := CSwLab[i]; tlo := CSwLo[i]; thi := CSwHi[i];
+      j := i - gap;
+      while (j >= base) and CSwLess(tlo, CSwLo[j], uns) do
+      begin
+        CSwLab[j + gap] := CSwLab[j]; CSwLo[j + gap] := CSwLo[j]; CSwHi[j + gap] := CSwHi[j];
+        j := j - gap;
+      end;
+      CSwLab[j + gap] := tl; CSwLo[j + gap] := tlo; CSwHi[j + gap] := thi;
+    end;
+    gap := gap div 3;
+  end;
+  if CSwN > base then CSwEmitRange(base, CSwN - 1, selTmp, selTk, missLabel)
+  else IRAppend(IR_JUMP, missLabel, -1, -1, 0, 0);
+  CSwN := base;
 end;

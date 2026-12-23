@@ -1417,6 +1417,13 @@ function CNodeIsDecayedRow(node: Integer): Boolean; forward;
 function CCommaValue(node: Integer): Integer; forward;
 procedure IRLowerCSwitchDispatchScan(node, selTmp, selTk: Integer;
                                      var defaultLabel: Integer); forward;
+procedure IRLowerCSwitchEmitDispatch(base, selTmp, selTk, missLabel: Integer); forward;
+{ the C switch cases the scan collected (label, low, high), consumed by
+  IRLowerCSwitchEmitDispatch; both in cir.inc }
+var
+  CSwLab: array of Integer;
+  CSwLo, CSwHi: array of Int64;
+  CSwN: Integer = 0;
 { defined near IRWrapChkBounds, used from IRLowerAddress's AN_DEREF arm far above it
   — the FPC seed needs the forward (bug-a-fpc-seed-drift-emitasmx64-forward). }
 function IRWrapNilChk(ptrVal, astNode: Integer; defaultOn: Boolean): Integer; forward;
@@ -12963,7 +12970,7 @@ var foaSym, foaSave: Integer;
     branchSeq, branchPair, labelsHead, stmtNode, labelNode: Integer;
     clauseBodyLabel, nextClauseLabel, selectorValNode, selTmpSym, selTmpTk: Integer;
     ternTmp: Integer;
-    swSelTmp, swDefault, swSeq, swMarker, swSelTk: Integer;
+    swSelTmp, swDefault, swSeq, swMarker, swSelTk, swBase: Integer;
     rhsIsLValue: Boolean;
     isComIntf: Boolean;
     lhsWholeArray: Boolean;   { `a := nil` on a WHOLE array is not a record-shaped := nil }
@@ -21319,12 +21326,14 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       else swSelTk := ASTTk[ASTLeft[node]];
       swSelTmp := AllocVar('', IntToTypeKind(swSelTk));
       IRAppend(IR_STORE_SYM, swSelTmp, value, -1, 0, swSelTk);
-      { pass 1 — dispatch: give each case/default marker a label and, for a case,
-        emit `if (sel == caseval) goto label` (via JUMP_IF_FALSE of `sel != val`). }
+      { pass 1 — dispatch: give each case/default marker a label and collect
+        the cases, then a binary search over them (IRLowerCSwitchEmitDispatch,
+        cir.inc); no match goes to default, else to the end. }
       swDefault := -1;
+      swBase := CSwN;
       IRLowerCSwitchDispatchScan(ASTRight[node], swSelTmp, swSelTk, swDefault);
-      if swDefault >= 0 then IRAppend(IR_JUMP, swDefault, -1, -1, 0, 0)
-      else IRAppend(IR_JUMP, endLabel, -1, -1, 0, 0);
+      if swDefault >= 0 then IRLowerCSwitchEmitDispatch(swBase, swSelTmp, swSelTk, swDefault)
+      else IRLowerCSwitchEmitDispatch(swBase, swSelTmp, swSelTk, endLabel);
       { pass 2 — lower the whole body normally (fallthrough by label ordering).
         C case/default markers lower to IR_LABEL in place (see the AN_CASE/AN_DEFAULT
         arms), so labels nested inside loops (Duff's device) land correctly and the

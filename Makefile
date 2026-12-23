@@ -24149,6 +24149,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) -Ilib/crtl/include -D__GNUC__=15 test/c_floatn_type_names_are_the_standard_floating_types.c $(TESTTMP)/c_floatn26
 	gcc -w -std=gnu99 -o $(TESTTMP)/c_floatn_gcc test/c_floatn_type_names_are_the_standard_floating_types.c -lm
 	tools/expect_same.sh c_floatn26 "$$($(TESTTMP)/c_floatn26)" "$$($(TESTTMP)/c_floatn_gcc)"
+	# A SWITCH DISPATCHES BY BINARY SEARCH over its sorted cases (was a
+	# linear compare chain). perf-c-a-dense-switch-is-a-linear-compare-chain
+	./$(COMPILER) -Ilib/crtl/include test/c_a_large_switch_dispatches_by_binary_search.c $(TESTTMP)/c_swbsearch26
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_swbsearch_gcc test/c_a_large_switch_dispatches_by_binary_search.c
+	tools/expect_same.sh c_swbsearch26 "$$($(TESTTMP)/c_swbsearch26)" "$$($(TESTTMP)/c_swbsearch_gcc)"
 	# THE ADDRESS OF A VLA: &v was its hidden pointer slot
 	# (memset wrote over the frame). bug-c-the-address-of-a-vla-is-its-hidden-pointer-slot
 	./$(COMPILER) -Ilib/crtl/include test/c_the_address_of_a_vla_is_its_storage.c $(TESTTMP)/c_vlaaddr26
