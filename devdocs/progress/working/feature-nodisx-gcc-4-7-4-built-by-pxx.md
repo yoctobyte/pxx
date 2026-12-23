@@ -175,3 +175,13 @@ Next:
   without the empty REX, i.e. as %dh. Fixed in AsmPrefixAndREX's AOP_MEMR
   path; row gas_byte_registers_rex. Next: rebuild (libstdc++.a was
   assembled with the bug) and rerun the smoke.
+- 2026-12-23, STEP 5 PASS (seven job 20261223-120819-c944, master
+  71ac28e2af, 35 min on 12 cores): GCC47_LANGS=c,c++ GCC47_PROBES=pxx
+  build.sh pxx from a clean tree. pxx compiles 1301 units (0 bypassed),
+  437 links by pxx --link (the other 163 lines in links.txt are configure
+  conftests meant to fail); cc1plus, libstdc++.a and libsupc++ built by
+  pxx and the pxx-built gcc, assembled by pxx's gas. C smoke and C++
+  smoke (iostream, string, vector, map, sort, virtual call, template,
+  static constructor) both print what host g++'s build prints.
+  Open: C++ exceptions (pxx --link writes no .eh_frame_hdr), and the
+  on-site replay (record.sh/onsite.sh) for the c,c++ build.
