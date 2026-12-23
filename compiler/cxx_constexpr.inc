@@ -74,6 +74,11 @@ begin
   if (n < 0) or (depth > 64) then Exit;
   if ((CtNTArgs[n] >= 0) and CxtArgsDependent(CtNTArgs[n])) or
      ((CtNType2[n] >= 0) and CtIsDependent(CtNType2[n])) then begin Result := True; Exit; end;
+  { a cast's target is its CtNType: `T ()` in fmt's has_isfinite<T,
+    enable_if_t<sizeof (std::isfinite (T ())) != 0>> named T only there,
+    the sizeof was not substituted, and the partial specialization never
+    matched (a zero duration printed as "inf") }
+  if (CtNKind[n] = cnkCast) and (CtNType[n] >= 0) and CtIsDependent(CtNType[n]) then begin Result := True; Exit; end;
   if CxeNodeNamesParams(CtNA[n], depth + 1) or CxeNodeNamesParams(CtNB[n], depth + 1) or
      CxeNodeNamesParams(CtNC[n], depth + 1) then begin Result := True; Exit; end;
   k := CtNKid[n];
