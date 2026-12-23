@@ -4,6 +4,7 @@ prio: 30
 type: bug
 blocked-by: []
 summary: "`**` inside an IMPORTED .py never gets PyPowHook, for TWO independent reasons, and each one alone is sufficient: (1) the `pyWantsPow` token scan at `pyparser.inc:41694` runs before `PyParseImportRun` at 41769, so an imported module's tokens are not in the array being scanned; (2) an imported .py becomes a UNIT, and a unit's initialisation section runs BEFORE the main body where the assignment is emitted as the first statement — so import-time `**` cannot see the hook even when it IS installed. Both measured 2026-09-12 with a control: with `**` in main too, import-time printed 1.9952623149688793 and post-start printed CPython's exact 1.9952623149688795. Visible cost today is 1 ulp, NOT a crash — the raise this was found through (`0.0 ** fractional` -> `ValueError: math domain error`) was a missing row in `pypow_cx` and is fixed separately."
+status: done
 ---
 
 # An imported module's `**` is computed by the fallback, not by the RTL's `Power`
@@ -72,3 +73,14 @@ which is correct now. Fixing this ticket makes four of its rows stop reaching
 that code at all; the import-time rows will still reach it until defect 2 is
 also fixed. Anyone fixing either half should add a row asserting the
 `...688795` value, which is the only thing that can observe the hook arriving.
+
+## Fixed
+
+`PySubPow` (compiler/pysub.inc) puts `import _pxxpow` at the head of an imported
+module that uses `**`; that unit's initialization installs the hook before the
+module's body runs, so both defects go at once. And `Power(x, 0.5)` is `Sqrt(x)`
+now: `2 ** 0.5` was 1 ulp off everywhere. Test:
+test_nilpy_pow_in_an_imported_module_is_exact.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

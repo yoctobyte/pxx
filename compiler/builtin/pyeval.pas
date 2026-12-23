@@ -7006,6 +7006,37 @@ begin
   Result := PyBoundFnCallKwV(o, nPos, pos, kwNames, kwVals);
 end;
 
+{ A builtin type held as a value, called with two arguments or with keywords:
+  `int(s, 2)`, `int(s, base=2)`, `dict(a=1)`, `dict(d, a=1)`. }
+procedure PyBTypeCallArgs(const cb: Variant; n: Integer; const a0, a1: Variant;
+                          kwNames, kwVals: TPyList; var res: Variant);
+var code: Int64; i, nk: Integer; base: Variant; d: TPyDict;
+begin
+  code := pybtype_code(cb);
+  nk := 0;
+  if kwNames <> nil then nk := kwNames.count;
+  if (code = PYBT_INT) and (n + nk = 2) and (n >= 1) then
+  begin
+    if nk = 0 then base := a1
+    else if pystr_of(kwNames.at(0)) = 'base' then base := kwVals.at(0)
+    else raise TypeError.Create('int() got an unexpected keyword argument ''' + pystr_of(kwNames.at(0)) + '''');
+    if pyvartag(a0) <> 6 then
+      raise TypeError.Create('int() can''t convert non-string with explicit base');
+    res := pyint_parse(pystr_of(a0), Integer(pyvar_to_int(base)));
+    Exit;
+  end;
+  if (code = PYBT_DICT) and (nk > 0) and (n <= 1) then
+  begin
+    if n = 1 then pybtype_call1(cb, a0, res) else pybtype_call0(cb, res);
+    d := TPyDict(pyvarobj(res));
+    for i := 0 to nk - 1 do d.store(kwNames.at(i), kwVals.at(i));
+    Exit;
+  end;
+  if nk > 0 then
+    raise TypeError.Create(pybtype_name(code) + '() takes no keyword arguments');
+  raise TypeError.Create(pybtype_name(code) + ' expected at most 1 argument, got ' + pystr_of(Int64(n)));
+end;
+
 function pyvar_callv_kw(const cb: Variant; nPos: Integer;
                        const a0, a1, a2, a3: Variant;
                        kwNames, kwVals: TPyList): Variant;
@@ -7031,6 +7062,7 @@ begin
                                    kwNames, kwVals);
     Exit;
   end;
+  if pybtype_is(cb) then begin PyBTypeCallArgs(cb, nPos, a0, a1, kwNames, kwVals, Result); Exit; end;
   o := PyCallableObj(cb);
   if (o <> nil) and pyboundfn_is(o) then
   begin
@@ -7159,6 +7191,7 @@ begin
     indistinguishable from the code address a plain def rides as, and this
     site would have jumped into the RTTI blob). }
   if pyclassref_is(cb) then begin PyClassRefNew(cb, 2, a0, a1, pynone, pynone, Result); Exit; end;
+  if pybtype_is(cb) then begin PyBTypeCallArgs(cb, 2, a0, a1, nil, nil, Result); Exit; end;
   PyNotCallable(cb);
   if PyCallDunder(cb, 2, a0, a1, pynone, Result) then Exit;
   o := PyCallableObj(cb);

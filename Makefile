@@ -6306,6 +6306,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_pow_in_an_imported_module_is_exact.npy $(TESTTMP)/test_nilpy_powm26
+	$(TESTTMP)/test_nilpy_powm26 | diff -u test/test_nilpy_pow_in_an_imported_module_is_exact.expected -
+	./$(COMPILER) test/test_nilpy_a_builtin_type_value_takes_base_and_keywords.npy $(TESTTMP)/test_nilpy_btyp26
+	$(TESTTMP)/test_nilpy_btyp26 | diff -u test/test_nilpy_a_builtin_type_value_takes_base_and_keywords.expected -
+	./$(COMPILER) test/test_nilpy_a_method_read_off_its_class.npy $(TESTTMP)/test_nilpy_mval26
+	$(TESTTMP)/test_nilpy_mval26 | diff -u test/test_nilpy_a_method_read_off_its_class.expected -
 	./$(COMPILER) test/test_nilpy_too_few_constructor_arguments_raise.npy $(TESTTMP)/test_nilpy_bsub1126
 	$(TESTTMP)/test_nilpy_bsub1126 | diff -u test/test_nilpy_too_few_constructor_arguments_raise.expected -
 	./$(COMPILER) test/test_nilpy_builtin_subclass_mix.npy $(TESTTMP)/test_nilpy_bsub1026

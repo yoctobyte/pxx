@@ -684,12 +684,226 @@ begin
   end;
 end;
 
+{ The plain method `nm` in the body of the class at c or of its one base: the
+  token of its `def`, or -1 }
+function PySubMethodOf(c, lo: Integer; nm: Integer): Integer;
+var j, e, k, d, hop: Integer; twice: Boolean;
+begin
+  Result := -1;
+  for hop := 0 to 7 do
+  begin
+    j := PySubBody(c);
+    if j < 0 then Exit;
+    e := PyNcEnd(c);
+    d := 1;
+    twice := False;
+    for k := j to e - 2 do
+      if Tokens[k].Kind = tkIndent then Inc(d)
+      else if Tokens[k].Kind = tkDedent then Dec(d)
+      else if (d = 1) and (Tokens[k].Kind = tkFunction) then
+      begin
+        if PyLexTokText(k + 1) = PyLexTokText(nm) then
+        begin
+          twice := twice or (Result >= 0);
+          Result := k;
+        end;
+      end
+      else if (d = 1) and (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign) and PyNcLineStart(k, lo) then
+        twice := twice or (PyLexTokText(k) = PyLexTokText(nm));
+    if twice then begin Result := -1; Exit; end;
+    if Result >= 0 then
+    begin
+      if PySubDecorated(Result, lo) <> Result then Result := -1;
+      Exit;
+    end;
+    if not ((Tokens[c + 2].Kind = tkLParen) and (Tokens[c + 3].Kind = tkIdent) and
+            (Tokens[c + 4].Kind = tkRParen)) then Exit;
+    j := c + 3;
+    c := lo;
+    while (c < TokCount - 5) and not ((Tokens[c].Kind = tkClass) and (PyLexTokText(c + 1) = PyLexTokText(j))) do Inc(c);
+    if c >= TokCount - 5 then Exit;
+  end;
+end;
+
+{ Is the statement at i directly in a class body? }
+function PySubInClassBody(i, lo: Integer): Boolean;
+var d: Integer;
+begin
+  Result := False;
+  d := 0;
+  Dec(i);
+  while i > lo do
+  begin
+    if Tokens[i].Kind = tkDedent then Inc(d)
+    else if Tokens[i].Kind = tkIndent then
+    begin
+      if d = 0 then
+      begin
+        i := i - 2;
+        while (i > lo) and not (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent]) do Dec(i);
+        Result := Tokens[i].Kind = tkClass;
+        Exit;
+      end;
+      Dec(d);
+    end;
+    Dec(i);
+  end;
+end;
+
+{ `A.m` as a VALUE, a method read off its class: lambda self, a: A.m(self, a),
+  and `NAME = A.m` in a class body the def that calls it. }
+procedure PySubMethodValues(lo: Integer);
+var i, k, n, def, p, e, line, nCls, round: Integer; b, args: TPyTokBuf;
+    cls: array of Integer; ok, asDef, first: Boolean;
+begin
+  nCls := 0;
+  SetLength(cls, 16);
+  for i := lo to TokCount - 5 do
+    if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) then
+    begin
+      if nCls >= Length(cls) then SetLength(cls, 2 * nCls);
+      cls[nCls] := i;
+      Inc(nCls);
+    end;
+  if nCls = 0 then Exit;
+  { the class bodies first: `B.old` below may name what one of them makes }
+  for round := 0 to 1 do
+  begin
+  i := TokCount - 5;
+  while i > lo do
+  begin
+    if (Tokens[i].Kind = tkDot) and (Tokens[i - 1].Kind = tkIdent) and (Tokens[i + 1].Kind = tkIdent) and
+       (Tokens[i + 2].Kind in [tkComma, tkRParen, tkRBrack, tkEnd, tkNewline, tkSemicolon]) and
+       (Tokens[i - 2].Kind in [tkComma, tkLParen, tkLBrack, tkBegin, tkAssign, tkColon, tkNewline, tkIdent]) then
+      if not PyNcIs(i - 1, 'self') and not PyNcIs(i - 2, 'del') and not PyNcIs(i - 2, 'is') and
+         not PyNcIs(i - 2, 'global') then
+      begin
+        def := -1;
+        for k := 0 to nCls - 1 do
+          if Tokens[cls[k] + 1].SLen = Tokens[i - 1].SLen then
+            if PyLexTokText(cls[k] + 1) = PyLexTokText(i - 1) then
+            begin
+              if def >= 0 then begin def := -1; Break; end;
+              def := PySubMethodOf(cls[k], lo, i + 1);
+              if def < 0 then Break;
+            end;
+        if def >= 0 then
+        begin
+          line := Tokens[i].Line;
+          asDef := (Tokens[i - 2].Kind = tkAssign) and (Tokens[i - 3].Kind = tkIdent) and
+                   (Tokens[i + 2].Kind = tkNewline) and PyNcLineStart(i - 3, lo);
+          if asDef then asDef := PySubInClassBody(i - 3, lo);
+          n := TokCount;
+          PyTbInit(b);
+          PyTbInit(args);
+          if asDef then
+          begin
+            PyTbAdd(b, tkFunction, 'def', line);
+            PyTbTok(b, Tokens[i - 3]);
+          end;
+          if asDef then PyTbAdd(b, tkLParen, '', line)
+          else PyTbAdd(b, tkIdent, 'lambda', line);
+          p := def + 3;
+          e := PySubClose(def + 2);
+          ok := (Tokens[def + 2].Kind = tkLParen) and (Tokens[p].Kind = tkIdent) and (asDef = (round = 0));
+          first := True;
+          while ok and (p < e) do
+          begin
+            if not first then
+            begin
+              PyTbAdd(b, tkComma, '', line);
+              PyTbAdd(args, tkComma, '', line);
+            end;
+            first := False;
+            { `*a` cannot be passed on in `A.m(self, *a)` yet: left refused }
+            if Tokens[p].Kind <> tkIdent then begin ok := False; Break; end;
+            PyTbTok(b, Tokens[p]);
+            PyTbTok(args, Tokens[p]);
+            Inc(p);
+            if Tokens[p].Kind = tkColon then p := PySubExprEnd(p + 1);
+            if Tokens[p].Kind = tkAssign then
+            begin
+              PyTbTok(b, Tokens[p]);
+              PyTbTok(b, Tokens[p + 1]);
+              p := p + 2;
+            end;
+            { a default that is more than one token would be evaluated twice }
+            if (p < e) and (Tokens[p].Kind <> tkComma) then ok := False
+            else if Tokens[p].Kind = tkComma then Inc(p);
+          end;
+          if ok then
+          begin
+            if asDef then PyTbAdd(b, tkRParen, '', line);
+            PyTbAdd(b, tkColon, '', line);
+            if asDef then
+            begin
+              PyTbAdd(b, tkNewline, '', line);
+              PyTbAdd(b, tkIndent, '', line);
+              PyTbAdd(b, tkExit, 'return', line);
+            end;
+            for k := i - 1 to i + 1 do PyTbTok(b, Tokens[k]);
+            PyTbAdd(b, tkLParen, '', line);
+            for k := 0 to args.N - 1 do PyTbTok(b, args.T[k]);
+            PyTbAdd(b, tkRParen, '', line);
+            if asDef then
+            begin
+              PyTbAdd(b, tkNewline, '', line);
+              PyTbAdd(b, tkDedent, '', line);
+              RemoveTokens(i - 3, 6);
+              PyTbInsert(i - 3, b);
+            end
+            else
+            begin
+              RemoveTokens(i - 1, 3);
+              PyTbInsert(i - 1, b);
+            end;
+            for k := 0 to nCls - 1 do
+              if cls[k] > i then cls[k] := cls[k] + TokCount - n;
+          end;
+        end;
+      end;
+    Dec(i);
+  end;
+  end;
+end;
+
+{ An imported module that raises to a power: `import _pxxpow` at its head, whose
+  unit hands pylib the RTL's exact pow before the module's body runs. The main
+  program does this for itself, too late for its modules. }
+procedure PySubPow(lo: Integer);
+var i, at: Integer; b: TPyTokBuf;
+begin
+  if not PyLexAppending or NoDefaultRtl then Exit;
+  for i := lo + 1 to TokCount - 3 do
+    if (Tokens[i].Kind = tkStar) and (Tokens[i + 1].Kind = tkStar) and
+       (Tokens[i - 1].Kind in [tkIdent, tkInteger, tkFloat, tkRParen, tkRBrack]) then
+    begin
+      at := lo;
+      while Tokens[at].Kind = tkNewline do Inc(at);
+      if (Tokens[at].Kind = tkString) and (Tokens[at + 1].Kind = tkNewline) then at := at + 2;
+      while PyNcIs(at, 'from') and PyNcIs(at + 1, '__future__') do
+      begin
+        while not (Tokens[at].Kind in [tkNewline, tkEOF]) do Inc(at);
+        while Tokens[at].Kind = tkNewline do Inc(at);
+      end;
+      PySubSnippet('import _pxxpow' + #10, Tokens[at].Line, b);
+      PyTbInsert(at, b);
+      Exit;
+    end;
+end;
+
 procedure PySubLower(lo: Integer);
+var i: Integer;
 begin
   if PySubBusy then Exit;
   PySubBusy := True;
+  for i := lo to TokCount - 5 do
+    if (Tokens[i].Kind = tkFunction) and PyNcIs(i + 1, '__setattr__') then
+      WarnAt(Tokens[i].Line, 'Nil Python: __setattr__ is not called by `o.x = v` yet; the attribute is stored directly');
   PySubNamedTuples(lo);
   PySubBuiltins(lo);
   PySubKwItems(lo);
+  PySubMethodValues(lo);
+  PySubPow(lo);
   PySubBusy := False;
 end;

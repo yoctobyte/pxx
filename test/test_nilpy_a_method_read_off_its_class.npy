@@ -1,0 +1,32 @@
+class A:
+    def __init__(self, x): self.x = x
+    def m(self): return self.x
+    def n(self, a, b=2): return self.x + a + b
+    def v(self, *r, **k): return (self.x, r, k)
+    @staticmethod
+    def st(x): return x
+    kind = 5
+class B(A):
+    def m(self): return -self.x
+    old = A.m
+    n2 = A.n
+xs = [A(3), A(1), B(5)]
+f = A.m
+print([f(x) for x in xs])
+g = A.n
+print(g(xs[0], 1), g(xs[2], 1, 5))
+print([x.x for x in sorted(xs, key=A.m)], list(map(A.m, xs)), list(map(B.old, [xs[2]])))
+d = {"m": A.m, "n": A.n}
+print(d["m"](xs[1]), d["n"](xs[1], 4))
+for h in (A.m, B.m):
+    print(h(xs[2]))
+print(xs[2].old(), xs[2].n2(1), xs[2].n2(1, 1))
+k = A.kind
+s = A.st
+print(k, s(4))
+def ap(f, *a): return f(*a)
+print(ap(A.n, xs[0], 1), ap(B.n, xs[0], 1))
+def inner():
+    q = A.m
+    return q(xs[0])
+print(inner())

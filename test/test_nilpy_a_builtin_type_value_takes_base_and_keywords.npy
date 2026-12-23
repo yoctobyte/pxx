@@ -1,0 +1,16 @@
+import functools
+f = functools.partial(int, base=2)
+print(f("101"), f("11"))
+t = int
+print(t("ff", 16), t("7"))
+g = functools.partial(dict, a=1)
+print(g(), g(b=2), g({"c": 3}))
+print([functools.partial(int, base=8)(x) for x in ["10", "17"]])
+try:
+    t(5, 2)
+except TypeError as e: print(e)
+try:
+    list_t = list
+    list_t([1], 2)
+except TypeError as e: print("te")
+print(functools.partial(str)(5), functools.partial(max, 3)(5))

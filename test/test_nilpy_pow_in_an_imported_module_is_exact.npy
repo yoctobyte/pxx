@@ -1,0 +1,6 @@
+# `**` in an imported module went to pylib's series: 1.9952623149688793 at
+# import time, 1 ulp off, whatever the main program did.
+import nilpy_pow_mod2 as m
+
+print(m.AT_IMPORT, m.p(10.0, 0.3), m.p(1.0001, 10000), m.p(2.0, 0.5))
+print(abs(-1.5), max(1.5, 2), round(2.5), min(3, 2.0), m.kw(a=1))

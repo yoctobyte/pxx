@@ -2609,6 +2609,8 @@ begin
   if exponent = 2.0 then begin Result := base * base; Exit; end;
   if exponent = 1.0 then begin Result := base; Exit; end;
   if exponent = -1.0 then begin Result := 1.0 / base; Exit; end;
+  { and y = 0.5 is the square root, but for -0 and -Inf }
+  if (exponent = 0.5) and (base > 0.0) then begin Result := Sqrt(base); Exit; end;
   ay := Abs(exponent);
   { integer exponent? anything >= 2^53 is necessarily an even integer }
   yint := (ay >= 9007199254740992.0) or (DdRint(exponent) = exponent);

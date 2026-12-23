@@ -1,0 +1,7 @@
+5 3
+255 7
+{'a': 1} {'a': 1, 'b': 2} {'c': 3, 'a': 1}
+[8, 15]
+int() can't convert non-string with explicit base
+te
+5 5
