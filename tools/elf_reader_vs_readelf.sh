@@ -282,8 +282,11 @@ PXXDBG="a.objlayout:$W/cdx.lst" "$COMPILER" > "$W/lay.out" 2>&1 || fail "the lay
 grep -q 'ELFLAY-OK' "$W/lay.out" || { cat "$W/lay.out"; fail "the layout did not reach its completion line"; }
 
 starts=""
-for s in text init_array fini_array data bss; do
+# .rodata when the subject has one (crtl's string literals, one section each):
+# left to ld's default it lands on the pinned .init_array. Same as the GC row.
+for s in text rodata init_array fini_array data bss; do
   a=$(awk -v n=".$s" '$2=="out" && $3==n {print $4}' "$W/lay.out")
+  if [ -z "$a" ] && [ "$s" = rodata ]; then continue; fi
   [ -n "$a" ] || fail "the layout printed no address for .$s"
   starts="$starts --section-start=.$s=$a"
 done

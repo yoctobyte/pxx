@@ -1,6 +1,6 @@
 ---
 title: "tools/elf_reader_vs_readelf.sh is red on master: ld says .rodata overlaps .init_array"
-status: open
+status: done
 area: elf / tests
 created: 2026-12-23
 ---
@@ -18,3 +18,11 @@ Either the layout the script reads back no longer names those two sections
 (they arrived later than the script), or the layout really overlaps them. Not
 chased: found while checking the direct-call change, which does not cause it
 (same failure without it).
+
+## Fixed (2026-12-23)
+
+The layout really has a .rodata now (crtl's string literals, one section
+each), and the c/d/x relink pinned every output section but that one, so ld
+put it at its default address, on the pinned .init_array. The relink now
+pins .rodata too when the layout prints one, as the GC row already did.
+seven: ELF-READER-ORACLE-COMPLETE.
