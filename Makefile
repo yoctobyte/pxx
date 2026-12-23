@@ -22778,6 +22778,21 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== c_sseaes/gas_sse: gcc absent, NOT verified ==="; \
 	fi
+	# x87, the float SSE set, @PLT and @GOTPCREL (gcc 4.7.4's own output),
+	# .text and relocation types against GNU as. feature-gas-x87-for-gcc-4-7-4
+	@if command -v as >/dev/null 2>&1; then \
+	  ./$(COMPILER) --emit-obj test/gas_x87_float_sse_and_got.s $(TESTTMP)/gas_x87_p.o >/dev/null || { echo "gas_x87 pxx FAIL"; exit 1; }; \
+	  as test/gas_x87_float_sse_and_got.s -o $(TESTTMP)/gas_x87_g.o || { echo "gas_x87 as FAIL"; exit 1; }; \
+	  objcopy -O binary -j .text $(TESTTMP)/gas_x87_p.o $(TESTTMP)/gas_x87_p.bin; \
+	  objcopy -O binary -j .text $(TESTTMP)/gas_x87_g.o $(TESTTMP)/gas_x87_g.bin; \
+	  cmp $(TESTTMP)/gas_x87_p.bin $(TESTTMP)/gas_x87_g.bin || { echo "gas_x87: pxx's encodings differ from gas's"; exit 1; }; \
+	  readelf -rW $(TESTTMP)/gas_x87_p.o | awk '$$3 ~ /R_X86/ {print $$1, $$3}' | sort > $(TESTTMP)/gas_x87_p.rel; \
+	  readelf -rW $(TESTTMP)/gas_x87_g.o | awk '$$3 ~ /R_X86/ {print $$1, $$3}' | sort > $(TESTTMP)/gas_x87_g.rel; \
+	  cmp $(TESTTMP)/gas_x87_p.rel $(TESTTMP)/gas_x87_g.rel || { echo "gas_x87: relocation types differ from gas's"; exit 1; }; \
+	  echo "PASS gas_x87_float_sse_and_got"; \
+	else \
+	  echo "=== gas_x87: as absent, NOT verified ==="; \
+	fi
 	# C's stdout/stderr inside a Pascal program are C's FILE *, not Pascal's
 	# StdOut/StdErr Text records (case-folded lookup); both widths
 	./$(COMPILER) test/c_in_pascal_stdout_is_c_stdout.pas $(TESTTMP)/c_cso26 >/dev/null

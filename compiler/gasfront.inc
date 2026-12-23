@@ -54,6 +54,7 @@ const
   GFK_PC     = 2;   { pc-relative disp32 (rip operands) }
   GFK_PLT    = 3;   { a branch's rel32 }
   GFK_PC8    = 4;   { loop/jecxz rel8: local only }
+  GFK_GOTPC  = 5;   { sym@GOTPCREL(%rip): the GOT slot, never resolved here }
   GAS_FIX_CALL = -2; { GasFixBr: a call/rip fixup, relocated against a global }
   GAS_SYM_HASH = 4096;
 
@@ -140,6 +141,14 @@ var
   GasRipC: Int64;
   GasRipP, GasRipM: Integer;
   GasHaveRip: Boolean;
+  { sym@PLT / sym@GOTPCREL: what the expression just read asked for (0 none,
+    1 PLT, 2 GOTPCREL), and whether its caller may take it -- a branch takes
+    @PLT (a branch's reloc is PLT32 anyway), a rip operand @GOTPCREL.
+    Anywhere else the suffix is refused rather than dropped.
+    feature-gas-x87-for-gcc-4-7-4 }
+  GasExReloc: Integer;
+  GasExPltOk, GasExGotOk: Boolean;
+  GasRipGot: Boolean;
   GasPhMem: array[0..1] of Boolean;   { .code16: the placeholder is an absolute address }
   GasPhImm: array[0..1] of Boolean;   { the placeholder is a `$` immediate }
   GasNeed67: Boolean;                 { .code16: a memory operand names a 32-bit register }
@@ -775,6 +784,16 @@ begin
     end;
     p := GasSym(nm);
     GasFoldEquate(c, p);
+    if (GasExPos <= Length(GasEx)) and (GasEx[GasExPos] = '@') then
+    begin
+      Inc(GasExPos);
+      st := GasExPos;
+      while (GasExPos <= Length(GasEx)) and GasIsIdChar(GasEx[GasExPos]) do Inc(GasExPos);
+      nm := Copy(GasEx, st, GasExPos - st);
+      if CaseEqual(nm, 'PLT') and GasExPltOk then GasExReloc := 1
+      else if CaseEqual(nm, 'GOTPCREL') and GasExGotOk then GasExReloc := 2
+      else GasError('the relocation @' + nm + ' is not supported here: ' + GasEx);
+    end;
     Exit;
   end;
   if ch = '%' then
@@ -1545,7 +1564,10 @@ begin
   end;
   if GasHaveRip then
   begin
-    GasAddFix(GasCur, base + ripPos, 4, GFK_PC, GasRipC, GasRipP, GasRipM, insnEnd);
+    if GasRipGot then
+      GasAddFix(GasCur, base + ripPos, 4, GFK_GOTPC, GasRipC, GasRipP, GasRipM, insnEnd)
+    else
+      GasAddFix(GasCur, base + ripPos, 4, GFK_PC, GasRipC, GasRipP, GasRipM, insnEnd);
     GasFixBr[GasFixCount - 1] := GAS_FIX_CALL;
   end;
   AttFixCount := 0;
@@ -1618,8 +1640,17 @@ begin
   begin
     if GasCode32 then GasError('.code32 has no rip-relative addressing: ' + op);
     if GasHaveRip then GasError('two rip-relative operands in one instruction');
+    GasRipGot := False;
     if disp = '' then begin GasRipC := 0; GasRipP := -1; GasRipM := -1; end
-    else GasEval(disp, GasRipC, GasRipP, GasRipM);
+    else
+    begin
+      GasExReloc := 0; GasExGotOk := True;
+      GasEval(disp, GasRipC, GasRipP, GasRipM);
+      GasExGotOk := False;
+      GasRipGot := GasExReloc = 2;
+      if GasRipGot and ((GasRipP < 0) or (GasRipM >= 0)) then
+        GasError('@GOTPCREL needs a symbol: ' + op);
+    end;
     GasHaveRip := True;
     Result := AIntToStr(GAS_PHR);
     Exit;
@@ -1854,7 +1885,9 @@ begin
     if isCall then GasEmitByte($D0 or (r and 7)) else GasEmitByte($E0 or (r and 7));
     Exit;
   end;
+  GasExReloc := 0; GasExPltOk := True;
   GasEval(op, c, p, m);
+  GasExPltOk := False;
   if m >= 0 then GasError(mn + ' to a difference of symbols');
   if p < 0 then GasError(mn + ' to an absolute address');
   if (mn = 'loop') or (mn = 'loopl') or (mn = 'loopq') or (mn = 'loope') or (mn = 'loopz') or
@@ -2457,11 +2490,14 @@ begin
     GasLineStmt(GasSplitItem(rest, 0) + ' = ' + Copy(rest, Pos(',', rest) + 1, Length(rest)));
     Exit;
   end;
+  { `.value`: two bytes on x86, as `.short` -- gcc 4.7.4's DWARF output
+    (the .debug_info version and abbrev fields) uses it }
   if (dir = '.byte') or (dir = '.word') or (dir = '.short') or (dir = '.hword') or (dir = '.2byte') or
+     (dir = '.value') or
      (dir = '.long') or (dir = '.int') or (dir = '.4byte') or (dir = '.quad') or (dir = '.8byte') then
   begin
     if (dir = '.byte') then k := 1
-    else if (dir = '.word') or (dir = '.short') or (dir = '.hword') or (dir = '.2byte') then k := 2
+    else if (dir = '.word') or (dir = '.short') or (dir = '.hword') or (dir = '.2byte') or (dir = '.value') then k := 2
     else if (dir = '.quad') or (dir = '.8byte') then k := 8
     else k := 4;
     n := GasSplitCount(rest);
@@ -2887,6 +2923,25 @@ begin
     end;
     if (p >= 0) and (GasSymSec[p] = -1) and GasSymHidden[p] then
       GasError(GasSymName[p] + ': no label follows the reference');
+    if GasFixKind[i] = GFK_GOTPC then
+    begin
+      { always a relocation against the symbol itself: R_X86_64_REX_GOTPCRELX
+        (42) with REX, GOTPCRELX (41) without, on mov call jmp test and the
+        ALU ops (gas's set); GOTPCREL (9) on anything else -- what gas writes, and what pxx --link relaxes }
+      add := c - (GasFixEnd[i] - GasFixPos[i]);
+      sym := p;
+      GasSymUsed[p] := True;
+      typ := 9;
+      if (GasFixPos[i] >= 2) and (Ord(GasSecData[GasFixSec[i]][GasFixPos[i] - 1]) in
+          [$8B, $FF, $85, $03, $0B, $13, $1B, $23, $2B, $33, $3B]) then
+      begin
+        typ := 41;
+        if (GasFixPos[i] >= 3) and ((Ord(GasSecData[GasFixSec[i]][GasFixPos[i] - 2]) and $F0) = $40) then
+          typ := 42;
+      end;
+      GasAddRel(GasFixSec[i], GasFixPos[i], typ, sym, add);
+      Continue;
+    end;
     case GasFixKind[i] of
       GFK_PC, GFK_PLT, GFK_PC8:
         begin

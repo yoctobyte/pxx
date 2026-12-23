@@ -593,6 +593,38 @@ begin
   else if CaseEqual(mn,'paddq')    then begin pfx := $66; op := $D4; end
   else if CaseEqual(mn,'psubd')    then begin pfx := $66; op := $FA; end
   else if CaseEqual(mn,'psubq')    then begin pfx := $66; op := $FB; end
+  { the rest of the float set gcc writes for float, double and their packed
+    forms (gcc 4.7.4's libgcc and its own output). Same xmm <- xmm/mem shape.
+    feature-gas-x87-for-gcc-4-7-4 }
+  else if CaseEqual(mn,'sqrtss')   then begin pfx := $F3; op := $51; end
+  else if CaseEqual(mn,'sqrtps')   then begin pfx := 0;   op := $51; end
+  else if CaseEqual(mn,'comiss')   then begin pfx := 0;   op := $2F; end
+  else if CaseEqual(mn,'ucomiss')  then begin pfx := 0;   op := $2E; end
+  else if CaseEqual(mn,'andps')    then begin pfx := 0;   op := $54; end
+  else if CaseEqual(mn,'andnps')   then begin pfx := 0;   op := $55; end
+  else if CaseEqual(mn,'orps')     then begin pfx := 0;   op := $56; end
+  else if CaseEqual(mn,'maxsd')    then begin pfx := $F2; op := $5F; end
+  else if CaseEqual(mn,'maxss')    then begin pfx := $F3; op := $5F; end
+  else if CaseEqual(mn,'maxps')    then begin pfx := 0;   op := $5F; end
+  else if CaseEqual(mn,'minsd')    then begin pfx := $F2; op := $5D; end
+  else if CaseEqual(mn,'minss')    then begin pfx := $F3; op := $5D; end
+  else if CaseEqual(mn,'minps')    then begin pfx := 0;   op := $5D; end
+  else if CaseEqual(mn,'addps')    then begin pfx := 0;   op := $58; end
+  else if CaseEqual(mn,'subps')    then begin pfx := 0;   op := $5C; end
+  else if CaseEqual(mn,'mulps')    then begin pfx := 0;   op := $59; end
+  else if CaseEqual(mn,'divps')    then begin pfx := 0;   op := $5E; end
+  else if CaseEqual(mn,'unpcklps') then begin pfx := 0;   op := $14; end
+  else if CaseEqual(mn,'unpckhps') then begin pfx := 0;   op := $15; end
+  else if CaseEqual(mn,'cvtps2pd') then begin pfx := 0;   op := $5A; end
+  else if CaseEqual(mn,'cvtpd2ps') then begin pfx := $66; op := $5A; end
+  else if CaseEqual(mn,'cvtdq2ps') then begin pfx := 0;   op := $5B; end
+  else if CaseEqual(mn,'cvtps2dq') then begin pfx := $66; op := $5B; end
+  else if CaseEqual(mn,'cvttps2dq') then begin pfx := $F3; op := $5B; end
+  else if CaseEqual(mn,'cvtdq2pd') then begin pfx := $F3; op := $E6; end
+  else if CaseEqual(mn,'cvttpd2dq') then begin pfx := $66; op := $E6; end
+  else if CaseEqual(mn,'cvtpd2dq') then begin pfx := $F2; op := $E6; end
+  else if CaseEqual(mn,'movhlps')  then begin pfx := 0;   op := $12; end
+  else if CaseEqual(mn,'movlhps')  then begin pfx := 0;   op := $16; end
   else begin op := 0; Result := False; end;
 end;
 
@@ -1307,7 +1339,8 @@ begin
   else if CaseEqual(mn,'sha256msg2') then begin ssePfx := 0; sseSt := $38; sseOp := $CD; end
   else if CaseEqual(mn,'sha256rnds2') then begin ssePfx := 0; sseSt := $38; sseOp := $CB; end
   else if CaseEqual(mn,'palignr') then begin ssePfx := $66; sseSt := $3A; sseOp := $0F; end
-  else if CaseEqual(mn,'shufps') then begin ssePfx := 0; sseSt := 0; sseOp := $C6; end;
+  else if CaseEqual(mn,'shufps') then begin ssePfx := 0; sseSt := 0; sseOp := $C6; end
+  else if CaseEqual(mn,'shufpd') then begin ssePfx := $66; sseSt := 0; sseOp := $C6; end;
   if sseSt >= 0 then
   begin
     if (nops < 2) or (AsmOpKind[0] <> AOP_REG) or (AsmOpSize[0] <> 16) or
@@ -1566,6 +1599,32 @@ begin
   begin
     if nops <> 2 then Error('asm: cvtsd2si needs two operands');
     AsmSseEmit($F2, $2D, AsmOpReg[0], 1, AsmSseGpWidth(AsmOpSize[0])); Exit;
+  end;
+  { the single-precision siblings, F3 for F2 }
+  if CaseEqual(mn,'cvtsi2ss') then
+  begin
+    if nops <> 2 then Error('asm: cvtsi2ss needs two operands');
+    AsmSseEmit($F3, $2A, AsmOpReg[0], 1, AsmSseGpWidth(AsmOpSize[1])); Exit;
+  end;
+  if CaseEqual(mn,'cvttss2si') then
+  begin
+    if nops <> 2 then Error('asm: cvttss2si needs two operands');
+    AsmSseEmit($F3, $2C, AsmOpReg[0], 1, AsmSseGpWidth(AsmOpSize[0])); Exit;
+  end;
+  if CaseEqual(mn,'cvtss2si') then
+  begin
+    if nops <> 2 then Error('asm: cvtss2si needs two operands');
+    AsmSseEmit($F3, $2D, AsmOpReg[0], 1, AsmSseGpWidth(AsmOpSize[0])); Exit;
+  end;
+  { movmskpd / movmskps r32, xmm: the sign bits into a GP register }
+  if CaseEqual(mn,'movmskpd') or CaseEqual(mn,'movmskps') then
+  begin
+    if (nops <> 2) or (AsmOpKind[0] <> AOP_REG) or (AsmOpKind[1] <> AOP_REG) or
+       (AsmOpSize[1] <> 16) then
+      Error('asm: ' + mn + ' takes a GP register and an xmm register');
+    if CaseEqual(mn,'movmskpd') then AsmSseEmit($66, $50, AsmOpReg[0], 1, 4)
+    else AsmSseEmit(0, $50, AsmOpReg[0], 1, 4);
+    Exit;
   end;
 
   { ---- two-operand ALU ---- }

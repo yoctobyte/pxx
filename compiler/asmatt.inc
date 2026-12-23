@@ -1329,6 +1329,14 @@ begin
            feature-gas-what-libffi-x86-assembly-needs }
          or CaseEqual(b,'fldt') or CaseEqual(b,'fstpt')
          or CaseEqual(b,'movss') or CaseEqual(b,'movsd')
+         { the scalar and packed float arithmetic the shared encoder has
+           (AsmSseOpcode): gcc writes addsd, xorpd, ucomisd for every float
+           and double. feature-gas-x87-for-gcc-4-7-4 }
+         or AsmSseOpcode(b, k, k2)
+         or CaseEqual(b,'cvtsi2sd') or CaseEqual(b,'cvtsi2ss')
+         or CaseEqual(b,'cvttsd2si') or CaseEqual(b,'cvttss2si')
+         or CaseEqual(b,'cvtsd2si') or CaseEqual(b,'cvtss2si')
+         or CaseEqual(b,'movmskpd') or CaseEqual(b,'movmskps') or CaseEqual(b,'shufpd')
          or CaseEqual(b,'pxor') or CaseEqual(b,'por')
          or CaseEqual(b,'pand') or CaseEqual(b,'pandn')
          or CaseEqual(b,'psllw') or CaseEqual(b,'psrlw') or CaseEqual(b,'psraw')
@@ -1563,6 +1571,241 @@ begin
   else begin AsmB($68); AsmI32(v); end;
 end;
 
+{ ---- x87 ------------------------------------------------------------------- }
+
+{ %st or %st(N) at AttPos -- %%st too, as an extended template spells it. True
+  with N in idx and AttPos past it; False with AttPos unchanged. }
+function AttTryX87Reg(var idx: Integer): Boolean;
+var p: Integer;
+begin
+  Result := False;
+  p := AttPos;
+  if (p > Length(AttSrc)) or (AttSrc[p] <> '%') then Exit;
+  Inc(p);
+  if (p <= Length(AttSrc)) and (AttSrc[p] = '%') then Inc(p);
+  if (p + 1 > Length(AttSrc)) or not (AttSrc[p] in ['s', 'S']) or
+     not (AttSrc[p + 1] in ['t', 'T']) then Exit;
+  Inc(p, 2);
+  if (p <= Length(AttSrc)) and (AttSrc[p] in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then Exit;
+  idx := 0;
+  if (p <= Length(AttSrc)) and (AttSrc[p] = '(') then
+  begin
+    Inc(p);
+    if (p > Length(AttSrc)) or not (AttSrc[p] in ['0'..'7']) then
+      Error('C: inline asm: %st( takes a register number 0 to 7');
+    idx := Ord(AttSrc[p]) - Ord('0');
+    Inc(p);
+    if (p > Length(AttSrc)) or (AttSrc[p] <> ')') then
+      Error('C: inline asm: %st(' + AIntToStr(idx) + ' needs its )');
+    Inc(p);
+  end;
+  AttPos := p;
+  Result := True;
+end;
+
+{ The x87 floating-point instructions gcc writes for long double (and for
+  float and double under -mfpmath=387): libgcc's long double routines are
+  full of them. Opcode facts, in AT&T names, checked byte for byte against
+  binutils as (test/gas_x87.s):
+    no operands      two fixed bytes (fchs D9 E0, fld1 D9 E8, fucompp DA E9 ..)
+    memory           op /ext: flds D9/0, fldl DD/0, fldt DB/5, fildl DB/0,
+                     fadds D8/n, faddl DC/n, fiadds DE/n, fiaddl DA/n, where
+                     n is add 0 mul 1 com 2 comp 3 sub 4 subr 5 div 6 divr 7
+    %st(i),%st       D8 C0+8n+i
+    %st,%st(i)       DC C0+8n+i, and DE for the popping form -- with the AT&T
+                     n, so `fsub %st,%st(i)` is DC E0+i: the famous AT&T/Intel
+                     swap of sub and subr is in the NAMES, not in this formula
+    one register     fld D9 C0+i, fstp DD D8+i, fxch D9 C8+i, fcomi DB F0+i ..
+  True when mn was one of them and is encoded. feature-gas-x87-for-gcc-4-7-4 }
+function AttX87(const mn: AnsiString): Boolean;
+var m, stem: AnsiString; op, ext, n, base, def, nr, i: Integer; r: array[0..1] of Integer;
+    b2: Integer; wait: Boolean;
+  function ArithN(const a: AnsiString): Integer;
+  begin
+    if a = 'add' then Result := 0 else if a = 'mul' then Result := 1
+    else if a = 'com' then Result := 2 else if a = 'comp' then Result := 3
+    else if a = 'sub' then Result := 4 else if a = 'subr' then Result := 5
+    else if a = 'div' then Result := 6 else if a = 'divr' then Result := 7
+    else Result := -1;
+  end;
+begin
+  Result := False;
+  m := LowerCase(mn);
+  if (Length(m) < 2) or (m[1] <> 'f') or AttSinkText then Exit;
+
+  { no operands }
+  b2 := -1; op := $D9; wait := False;
+  if m = 'fchs' then b2 := $E0 else if m = 'fabs' then b2 := $E1
+  else if m = 'ftst' then b2 := $E4 else if m = 'fxam' then b2 := $E5
+  else if m = 'fld1' then b2 := $E8 else if m = 'fldl2t' then b2 := $E9
+  else if m = 'fldl2e' then b2 := $EA else if m = 'fldpi' then b2 := $EB
+  else if m = 'fldlg2' then b2 := $EC else if m = 'fldln2' then b2 := $ED
+  else if m = 'fldz' then b2 := $EE else if m = 'f2xm1' then b2 := $F0
+  else if m = 'fyl2x' then b2 := $F1 else if m = 'fptan' then b2 := $F2
+  else if m = 'fpatan' then b2 := $F3 else if m = 'fxtract' then b2 := $F4
+  else if m = 'fprem1' then b2 := $F5 else if m = 'fdecstp' then b2 := $F6
+  else if m = 'fincstp' then b2 := $F7 else if m = 'fprem' then b2 := $F8
+  else if m = 'fyl2xp1' then b2 := $F9 else if m = 'fsqrt' then b2 := $FA
+  else if m = 'fsincos' then b2 := $FB else if m = 'frndint' then b2 := $FC
+  else if m = 'fscale' then b2 := $FD else if m = 'fsin' then b2 := $FE
+  else if m = 'fcos' then b2 := $FF else if m = 'fnop' then b2 := $D0
+  else if m = 'fcompp' then begin op := $DE; b2 := $D9; end
+  else if m = 'fucompp' then begin op := $DA; b2 := $E9; end
+  else if m = 'fnclex' then begin op := $DB; b2 := $E2; end
+  else if m = 'fclex' then begin op := $DB; b2 := $E2; wait := True; end
+  else if m = 'fninit' then begin op := $DB; b2 := $E3; end
+  else if m = 'finit' then begin op := $DB; b2 := $E3; wait := True; end;
+  if b2 >= 0 then
+  begin
+    if not AttAtSeparator then
+      Error('C: inline asm ' + mn + ' takes no operands');
+    if wait then AsmB($9B);
+    AsmB(op); AsmB(b2);
+    Result := True;
+    Exit;
+  end;
+
+  { memory operands }
+  op := -1; ext := 0;
+  if m = 'flds' then begin op := $D9; ext := 0; end
+  else if m = 'fldl' then begin op := $DD; ext := 0; end
+  else if m = 'fldt' then begin op := $DB; ext := 5; end
+  else if m = 'fsts' then begin op := $D9; ext := 2; end
+  else if m = 'fstl' then begin op := $DD; ext := 2; end
+  else if m = 'fstps' then begin op := $D9; ext := 3; end
+  else if m = 'fstpl' then begin op := $DD; ext := 3; end
+  else if m = 'fstpt' then begin op := $DB; ext := 7; end
+  else if m = 'filds' then begin op := $DF; ext := 0; end
+  else if m = 'fildl' then begin op := $DB; ext := 0; end
+  else if (m = 'fildll') or (m = 'fildq') then begin op := $DF; ext := 5; end
+  else if m = 'fists' then begin op := $DF; ext := 2; end
+  else if m = 'fistl' then begin op := $DB; ext := 2; end
+  else if m = 'fistps' then begin op := $DF; ext := 3; end
+  else if m = 'fistpl' then begin op := $DB; ext := 3; end
+  else if (m = 'fistpll') or (m = 'fistpq') then begin op := $DF; ext := 7; end
+  else if m = 'fisttps' then begin op := $DF; ext := 1; end
+  else if m = 'fisttpl' then begin op := $DB; ext := 1; end
+  else if (m = 'fisttpll') or (m = 'fisttpq') then begin op := $DD; ext := 1; end
+  else if (Length(m) > 2) and (m[Length(m)] in ['s', 'l']) then
+  begin
+    stem := Copy(m, 2, Length(m) - 2);
+    if (Length(stem) > 1) and (stem[1] = 'i') and (ArithN(Copy(stem, 2, Length(stem) - 1)) >= 0) then
+    begin
+      ext := ArithN(Copy(stem, 2, Length(stem) - 1));
+      if m[Length(m)] = 's' then op := $DE else op := $DA;
+    end
+    else if ArithN(stem) >= 0 then
+    begin
+      ext := ArithN(stem);
+      if m[Length(m)] = 's' then op := $D8 else op := $DC;
+    end;
+  end;
+  if op >= 0 then
+  begin
+    AttParseOperand(0);
+    if AsmOpKind[0] in [AOP_NONE, AOP_REG, AOP_IMM] then
+      Error('C: inline asm ' + mn + ' needs a memory operand');
+    AttSkipSpace;
+    if not AttAtSeparator then
+      Error('C: inline asm template has trailing text after ' + mn);
+    AsmPrefixAndREX(0, ext, 0, 0);
+    AsmB(op);
+    AsmModRM(ext, 0);
+    Result := True;
+    Exit;
+  end;
+
+  { register operands }
+  n := -1; base := -1; def := -1;
+  stem := Copy(m, 2, Length(m) - 1);
+  if (Length(stem) > 1) and (stem[Length(stem)] = 'p') and (ArithN(Copy(stem, 1, Length(stem) - 1)) >= 0)
+     and (stem <> 'comp') then
+  begin
+    n := ArithN(Copy(stem, 1, Length(stem) - 1));
+    if n in [2, 3] then n := -1;
+  end;
+  if n >= 0 then op := $DE   { the popping arithmetic forms }
+  else if (ArithN(stem) >= 0) and not (ArithN(stem) in [2, 3]) then n := ArithN(stem)
+  else
+  begin
+    if m = 'fld' then begin op := $D9; base := $C0; end
+    else if m = 'fst' then begin op := $DD; base := $D0; end
+    else if m = 'fstp' then begin op := $DD; base := $D8; end
+    else if m = 'ffree' then begin op := $DD; base := $C0; end
+    else if m = 'fxch' then begin op := $D9; base := $C8; def := 1; end
+    else if m = 'fucom' then begin op := $DD; base := $E0; def := 1; end
+    else if m = 'fucomp' then begin op := $DD; base := $E8; def := 1; end
+    else if m = 'fcom' then begin op := $D8; base := $D0; def := 1; end
+    else if m = 'fcomp' then begin op := $D8; base := $D8; def := 1; end
+    else if m = 'fcomi' then begin op := $DB; base := $F0; def := 1; end
+    else if (m = 'fcomip') or (m = 'fcompi') then begin op := $DF; base := $F0; def := 1; end
+    else if m = 'fucomi' then begin op := $DB; base := $E8; def := 1; end
+    else if (m = 'fucomip') or (m = 'fucompi') then begin op := $DF; base := $E8; def := 1; end
+    else if (m = 'fcmovb') or (m = 'fcmovnae') then begin op := $DA; base := $C0; end
+    else if m = 'fcmove' then begin op := $DA; base := $C8; end
+    else if (m = 'fcmovbe') or (m = 'fcmovna') then begin op := $DA; base := $D0; end
+    else if m = 'fcmovu' then begin op := $DA; base := $D8; end
+    else if (m = 'fcmovnb') or (m = 'fcmovae') then begin op := $DB; base := $C0; end
+    else if m = 'fcmovne' then begin op := $DB; base := $C8; end
+    else if (m = 'fcmovnbe') or (m = 'fcmova') then begin op := $DB; base := $D0; end
+    else if m = 'fcmovnu' then begin op := $DB; base := $D8; end
+    else Exit;   { not an x87 instruction this knows: the caller goes on }
+  end;
+  nr := 0;
+  AttSkipSpace;
+  while not AttAtSeparator do
+  begin
+    if nr = 2 then Error('C: inline asm ' + mn + ' takes at most two operands');
+    if not AttTryX87Reg(r[nr]) then
+    begin
+      if (base >= 0) and ((m = 'fld') or (m = 'fst') or (m = 'fstp')) then
+        Error('C: inline asm ' + mn + ' with a memory operand needs a size suffix (s, l or t)');
+      Error('C: inline asm ' + mn + ' takes x87 registers, %st or %st(N)');
+    end;
+    Inc(nr);
+    AttSkipSpace;
+    if AttPeek = ',' then begin Inc(AttPos); AttSkipSpace; end
+    else if not AttAtSeparator then
+      Error('C: inline asm template has trailing text after ' + mn);
+  end;
+  if base >= 0 then
+  begin
+    { one register; a second one, when written, is the implied %st }
+    if nr = 0 then
+    begin
+      if def < 0 then Error('C: inline asm ' + mn + ' needs a register');
+      i := def;
+    end
+    else
+    begin
+      if (nr = 2) and (r[1] <> 0) then
+        Error('C: inline asm ' + mn + ' writes to %st only');
+      i := r[0];
+    end;
+    AsmB(op); AsmB(base + i);
+  end
+  else if op = $DE then
+  begin
+    { faddp and friends: %st,%st(i), the bare form is %st(1) }
+    if nr = 0 then i := 1
+    else if nr = 1 then i := r[0]
+    else
+    begin
+      if r[0] <> 0 then Error('C: inline asm ' + mn + ' takes %st as its source');
+      i := r[1];
+    end;
+    AsmB($DE); AsmB($C0 + 8 * n + i);
+  end
+  else
+  begin
+    if nr = 0 then Error('C: inline asm ' + mn + ' needs a register');
+    if (nr = 1) or (r[1] = 0) then begin AsmB($D8); AsmB($C0 + 8 * n + r[0]); end
+    else if r[0] = 0 then begin AsmB($DC); AsmB($C0 + 8 * n + r[1]); end
+    else Error('C: inline asm ' + mn + ' needs %st as one of its operands');
+  end;
+  Result := True;
+end;
+
 procedure AttEncodeOne;
 var mn, base: AnsiString;
     size, nops, i, tmpKind, tmpReg, tmpIdx, tmpScale, tmpSize: Integer;
@@ -1738,6 +1981,12 @@ begin
     Exit;
   end;
   if AttCode32 and AttCode32Special(mn) then Exit;
+
+  if AttX87(mn) then
+  begin
+    AttNoteRipFix;
+    Exit;
+  end;
 
   { A zero-operand instruction is passed through unchanged: cmc, nop, ret and
     friends carry no AT&T suffix, so the base list must not see them.
@@ -1953,6 +2202,13 @@ begin
          and (CaseEqual(base,'shl') or CaseEqual(base,'sal')
               or CaseEqual(base,'shr') or CaseEqual(base,'sar')
               or CaseEqual(base,'rol') or CaseEqual(base,'ror')) then
+        Continue;
+      { the suffix of cvtsi2sdl / cvttsd2siq names the GP side's width;
+        the xmm side is the other operand and has its own }
+      if (AsmOpKind[i] = AOP_REG) and (AsmOpSize[i] = 16) and
+         (CaseEqual(base,'cvtsi2sd') or CaseEqual(base,'cvtsi2ss') or
+          CaseEqual(base,'cvttsd2si') or CaseEqual(base,'cvttss2si') or
+          CaseEqual(base,'cvtsd2si') or CaseEqual(base,'cvtss2si')) then
         Continue;
       if (AsmOpKind[i] = AOP_REG) and (AsmOpSize[i] <> size) then
         Error('C: inline asm template writes ' + mn + ' with a '
