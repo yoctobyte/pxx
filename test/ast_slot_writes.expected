@@ -1097,6 +1097,8 @@ AN_IF Left GenMakeCmp(Ord(tkGt), GenMakeIdent(tmp, tyInteger), GenMakeIntLit(cap
 AN_IF Left GenMakeCmp(Ord(tkLt), GenMakeIdent(tmp, tyInteger), GenMakeIntLit(0))
 AN_IF Left PyMakeIdent(elseFlag)
 AN_IF Left PyMakeTruthy(CurASTNode)
+AN_IF Left PyMakeTruthy(PyMakeIdent(PyCompTarget))
+AN_IF Left PyMakeTruthy(e)
 AN_IF Left PyMakeTruthy(ifCondStart)
 AN_IF Left PyParseCompFilter
 AN_IF Left RTagTest(scrutSym, vi)
@@ -1198,6 +1200,7 @@ AN_NEG Left ZParseUnary()
 AN_NEG Left a
 AN_NEG Left left
 AN_NEG Left operand
+AN_NOT Left ASTLeft[Result]
 AN_NOT Left GParsePrimary()
 AN_NOT Left PyMakeIdent(flagSym)
 AN_NOT Left RParseUnary()
@@ -1220,11 +1223,11 @@ AN_PAIR Left GenMakeAssign(GenMakeIdent(tmp, tyInteger), GenMakeIntLit(0))
 AN_PAIR Left GenMakeAssign(GenMakeIdent(tmp, tyInteger), GenMakeIntLit(cap))
 AN_PAIR Left GenMakeGoto(lblIdx)
 AN_PAIR Left GenSlCloseAndFree(i, gpiN)
+AN_PAIR Left PyCompInner(PyParseFor())
 AN_PAIR Left PyForceVariant(PyMakeDynAttrGet(baseNode, fname))
 AN_PAIR Left PyMakeDynAttrGet(atRecv, atName)
 AN_PAIR Left PyMakeIdent(bSym)
 AN_PAIR Left PyMakeIdent(caN)
-AN_PAIR Left PyParseFor
 AN_PAIR Left REnumField(baseNode, optRec, 'Some.0')
 AN_PAIR Left Result
 AN_PAIR Left WriteLit('true')
@@ -1281,6 +1284,7 @@ AN_PAIR Left thenN
 AN_PAIR Left thenNode
 AN_PAIR Left thenS
 AN_PAIR Left thenSeq
+AN_PAIR Left v
 AN_PAIR Left vtRaiseCall
 AN_PAIR Left x
 AN_PAIR Right -1
