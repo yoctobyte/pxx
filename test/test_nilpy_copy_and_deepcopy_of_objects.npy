@@ -64,3 +64,27 @@ def lk(n):
         r.kids[1].parent = None
     return t
 print(lk(500))
+
+# a deque, defaultdict, Counter or OrderedDict stays one
+from collections import defaultdict, deque, OrderedDict
+d = defaultdict(list)
+d["a"].append(1)
+e = copy.copy(d)
+e["b"].append(2)
+f = d.__copy__()
+f["c"]
+q = deque([1], 2).__copy__()
+q.append(5); q.append(6)
+print(dict(d), dict(e), sorted(f), q, copy.copy({1: 2}), type(e).__name__, hasattr({}, "__copy__"))
+from collections import Counter
+g = copy.copy(d)
+g["zz"].append(1)
+print(sorted(g), sorted(d), copy.copy(Counter("aab")).most_common(1))
+h = copy.deepcopy(d)
+h["a"].append(9)
+h["n"].append(1)
+print(dict(d), dict(h), type(h).__name__)
+print(copy.deepcopy(deque([[1], 2], 4)))
+o = copy.copy(OrderedDict([("x", 1), ("a", 2)]))
+o.move_to_end("x")
+print(list(o))

@@ -38,8 +38,9 @@ def copy(x):
     themselves -- which is not a special case but the correct answer, and is
     exactly what CPython does: copying a value nobody can mutate is identity.
     """
-    if isinstance(x, dict):
-        return dict(x)
+    # a defaultdict, Counter or OrderedDict stays one
+    if isinstance(x, dict) or type(x).__name__ == "deque":
+        return x.__copy__()
     if isinstance(x, list):
         return list(x)
     if isinstance(x, set):
@@ -70,11 +71,20 @@ def deepcopy(x, memo=None):
     if k in memo:
         return memo[k]
     if isinstance(x, dict):
-        d = {}
+        # empty, but still a defaultdict, Counter or OrderedDict if x is one
+        d = x.__copy__()
+        d.clear()
         memo[k] = d
         for key in x:
             d[key] = deepcopy(x[key], memo)
         return d
+    if type(x).__name__ == "deque":
+        q = x.__copy__()
+        q.clear()
+        memo[k] = q
+        for e in x:
+            q.append(deepcopy(e, memo))
+        return q
     if isinstance(x, list):
         out = []
         memo[k] = out

@@ -8383,20 +8383,24 @@ begin
   r := TPyList.Create;
   Result := r;
   if l = nil then Exit;
-  keys := TPyList.Create;
+  keys := nil;
   idx := nil;
   try
     try
-      for i := 0 to l.count - 1 do
+     n := l.count;
+     GetMem(idx, n * 4 + 4);
+     if (key <> nil) or not PySortOrderFast(l, reverse, idx, n) then
+     begin
+      keys := TPyList.Create;
+      for i := 0 to n - 1 do
       begin
         ev := l.at(i);
         if key <> nil then keys.append(PyIterCallHook(key, ev))
         else keys.append(ev);
       end;
       { a stable merge order over the keys (PySortOrder), each key computed once }
-      n := l.count;
-      GetMem(idx, n * 4 + 4);
       PySortOrder(keys, reverse, idx, n);
+     end;
       for i := 0 to n - 1 do
         r.append(l.at(PInteger(NativeInt(idx) + i * 4)^));
     except
@@ -8408,7 +8412,7 @@ begin
     end;
   finally
     if idx <> nil then FreeMem(idx);
-    keys.Free;
+    if keys <> nil then keys.Free;
   end;
 end;
 

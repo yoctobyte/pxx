@@ -3,7 +3,7 @@ track: O
 prio: 55
 type: feature
 blocked-by: []
-status: unfinished
+status: done
 owner: unassigned
 found: 2026-08-30
 found-by: frank-optimize, profiling bug-o-uforth-blocktest-runs-slower-under-pxx-than-under-cpython
@@ -456,3 +456,31 @@ and is filed separately as
 
 Nobody holds Track N as of 2026-09-05, so left under [O] this will sit in a lane
 that has explicitly disclaimed it. Re-track to **N** when someone takes it.
+
+
+## 2026-12-23: closed on a new measurement
+
+ns per operation at -O2 on plexus, pxx / CPython 3: `list[k]` 22 / 106,
+`dict[k]` 155 / 138, dict store 117 / 185, append 125 / 143, method call
+12 / 171, float arithmetic 10 / 154. Subscripts are level or faster.
+
+The same run showed library routines that were slow for another reason (built
+byte by byte, or through boxed temporaries). Before / after / CPython:
+
+| | before | after | CPython |
+| --- | --- | --- | --- |
+| sort, tuples | 17095 | 2926 | 732 |
+| sort, floats (random() included before) | 1559 | 737 | 480 |
+| `s.lower()` | 1342 | 233 | 151 |
+| `"%d %s" % t` | 4372 | 1938 | 624 |
+| `f"{x:.2f}"` | 4966 | 801 | 853 |
+| `int(s)` | 651 | 79 | 199 |
+| `["abc"] * n`, then join | 561 | 210 | 30 |
+| `s.split()` | 542 | 424 | 140 |
+
+Still two to five times CPython: word counting in a dict (544 / 263), `split`,
+`join` (96 / 22 per item), `d.items()` (314 / 108), small slices and tuples
+(allocation).
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

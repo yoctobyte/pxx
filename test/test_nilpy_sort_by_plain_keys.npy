@@ -1,0 +1,111 @@
+# list.sort and sorted over all-int, all-float and all-str keys, which take a
+# shorter way than mixed ones: same order, stable, in reverse too.
+
+
+class Rand:
+    def __init__(self, seed):
+        self.x = seed
+
+    def below(self, n):
+        self.x = (self.x * 1103515245 + 12345) % 2147483648
+        return (self.x >> 8) % n
+
+    def randint(self, a, b):
+        return a + self.below(b - a + 1)
+
+    def random(self):
+        return self.below(1000003) / 1000003
+
+    def choice(self, xs):
+        return xs[self.below(len(xs))]
+
+
+r = Rand(11)
+ints = [r.randint(-50, 50) for i in range(300)] + [2**62, -(2**62), 9223372036854775807, -9223372036854775808, 0]
+floats = [r.random() * 2.0 ** r.randint(-900, 900) * r.choice((-1, 1)) for i in range(300)]
+floats += [0.0, -0.0, float("inf"), float("-inf"), 5e-324, -5e-324, 1.0, -0.0, 0.0]
+words = ["".join(r.choice("abé\x00Z~") for k in range(r.randint(0, 12))) for i in range(400)]
+words += ["prefix-is-the-same-" + c for c in "zyxab"] + ["", "\x00", "\x00\x00", "a", "a\x00", "abcdefgh", "abcdefgh\x00", "abcdefg"]
+
+
+def in_order(xs, rev):
+    if rev:
+        return all(not (xs[i] < xs[i + 1]) for i in range(len(xs) - 1))
+    return all(not (xs[i] > xs[i + 1]) for i in range(len(xs) - 1))
+
+
+def total(xs):
+    h = 7
+    for x in xs:
+        for ch in repr(x):
+            h = (h * 31 + ord(ch)) % 1000000007
+    return h
+
+
+for name, xs in (("ints", ints), ("floats", floats), ("words", words)):
+    for rev in (False, True):
+        a = sorted(xs, reverse=rev)
+        b = list(xs)
+        b.sort(reverse=rev)
+        print(name, rev, in_order(a, rev), repr(a) == repr(b), total(a), len(xs))
+        # stable: equal keys keep the order they came in
+        pairs = [(x, i) for i, x in enumerate(xs)]
+        c = sorted(pairs, key=lambda p: p[0], reverse=rev)
+        print(all(c[i][0] != c[i + 1][0] or c[i][1] < c[i + 1][1] for i in range(len(c) - 1)),
+              [p[1] for p in c][:12])
+        s = sorted(a, reverse=rev)
+        print(repr(s) == repr(a), repr(sorted(a, reverse=not rev)[:4]))
+
+mixed = [3, 1.5, True, 2, 0.5, False, -1, 10**30, 7, 8.25, 2]
+print(sorted(mixed), sorted(mixed, reverse=True))
+nan = float("nan")
+odd = [3.0, 1.0, nan, 2.0, 0.5, 7.0, nan, 1.5, 9.0]
+print(len(sorted(odd)), sorted([True, False, 5, 0, 1, True, -3, 2, 9]))
+for bad in ([1, "a"] * 5, ["a"] * 9 + [None], [2.5] * 9 + ["x"]):
+    keep = list(bad)
+    try:
+        bad.sort()
+    except TypeError as e:
+        print("TypeError:", e, bad == keep)
+print(sorted("the quick brown fox jumps over".split()), sorted("hello world"))
+print(sorted({5: 1, 3: 2, 9: 1, 1: 1, 7: 0, 2: 2, 8: 8, 0: 0, 4: 4}), sorted([], reverse=True), sorted([1]))
+
+
+class Key:
+    def __init__(self, v):
+        self.v = v
+
+    def __lt__(self, o):
+        return self.v < o.v
+
+
+print([k.v for k in sorted([Key(i * 7 % 10) for i in range(10)])])
+rows = [{"n": i * 37 % 101, "s": str(i * 37 % 101)} for i in range(101)]
+rows.sort(key=lambda d: d["s"])
+print([d["n"] for d in rows][:15])
+rows.sort(key=lambda d: d["n"], reverse=True)
+print([d["n"] for d in rows][:5], len(rows))
+
+
+class L(list):
+    def __lt__(self, o):
+        return len(self) < len(o)
+
+
+# lists and tuples as keys, and what cannot be ordered
+seqs = [(r.below(4), r.choice(("a", "ab", "")), r.below(3) / 2) for i in range(60)]
+print(sorted(seqs))
+print(sorted(seqs, reverse=True)[:6])
+print(sorted([[2, [1, "x"]], [2, [1]], [], [1, 2, 3], [1, 2], [2], [2, [1, "a"]], [1, 2.5], [0, True]]))
+print(sorted([(1, 2), (1,), (1, 1.5), (True, 0), (0, 10**30), (0, 10**29)]))
+print(sorted([L([3, 3, 3]), L([9]), L([1, 1])]))
+print((1, "b") < (1, "c"), (1, "b") > (1, "c"), [1, 2] < [1, 2], [1] < [1, 0], (2,) > (1, 9))
+same = (1, None)
+print(same < same, (1, None, 2) < (1, None, 3))
+for bad in ([(1, "a"), (1, 2)] * 5, [(1, None), (1, 3)] * 5, [(1, 2)] * 9 + [None]):
+    try:
+        print(sorted(bad))
+    except TypeError:
+        print("TypeError")
+print([k.v for a, k in sorted([(i % 2, Key(i * 7 % 10)) for i in range(10)])])
+print({1, 2} < {1, 2, 3}, {1, 5} < {1, 2, 3})

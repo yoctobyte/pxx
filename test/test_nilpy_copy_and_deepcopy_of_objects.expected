@@ -6,3 +6,8 @@ r s True None
 [1, 2, 3] [2, 3, 4] [2, 3, 5]
 True 1
 2500
+{'a': [1]} {'a': [1], 'b': [2]} ['a', 'c'] deque([5, 6], maxlen=2) {1: 2} defaultdict False
+['a', 'zz'] ['a'] [('a', 2)]
+{'a': [1]} {'a': [1, 9], 'n': [1]} defaultdict
+deque([[1], 2], maxlen=4)
+['a', 'x']

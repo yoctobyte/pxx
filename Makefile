@@ -6318,6 +6318,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_sort_by_plain_keys.npy $(TESTTMP)/test_nilpy_sortplain
+	$(TESTTMP)/test_nilpy_sortplain | diff -u test/test_nilpy_sort_by_plain_keys.expected -
+	./$(COMPILER) test/test_nilpy_plain_text_routines.npy $(TESTTMP)/test_nilpy_plaintext
+	$(TESTTMP)/test_nilpy_plaintext | diff -u test/test_nilpy_plain_text_routines.expected -
 	./$(COMPILER) test/test_nilpy_os_environ_is_a_dict.npy $(TESTTMP)/test_nilpy_osenv26
 	$(TESTTMP)/test_nilpy_osenv26 | diff -u test/test_nilpy_os_environ_is_a_dict.expected -
 	./$(COMPILER) test/test_nilpy_print_to_a_file.npy $(TESTTMP)/test_nilpy_prtf26

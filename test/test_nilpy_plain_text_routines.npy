@@ -1,0 +1,98 @@
+# The everyday case of str.lower/upper/split/join/replace, int(str), "%d %s"
+# and :.2f takes a shorter way; its answers, and those just past its edges.
+def h(s):
+    k = 7
+    for ch in s:
+        k = (k * 31 + ord(ch)) % 1000000007
+    return k
+
+
+for s in ("", "Hello World", "[@`{az AZ", "Éa ßZ", "x\x00Y", "İI"):
+    print([s.lower(), s.upper(), s.title(), s.swapcase(), s.capitalize()])
+print("  a b\t\nc  ".split(), "a,,b,".split(","), "".split(","), "".split(), "a--b--".split("--"))
+print("a b c d".split(None, 2), "a,b,c".split(",", 1), "é ü".split(), "a,b".split(",", 0))
+print(",".join([]), ",".join(["a"]), "".join(["a", "é", ""]), ", ".join(["", "", ""]), "--".join("abc"), "-".join(("x", "y")))
+w = "one two three".split()
+w[1] = "2"
+w.append("four")
+print(w, "|".join(w), w.index("2"), {x: 1 for x in w}["four"])
+for bad in ([1, "a"], ["a", None], ["a", "b", 2.5]):
+    try:
+        print("-".join(bad))
+    except TypeError as e:
+        print("TypeError:", e)
+print("banana".replace("an", "<>"), "banana".replace("a", ""), "aaa".replace("aa", "b"), "abab".replace("ab", "xyz", 1),
+      "abc".replace("x", "y"), "abc".replace("", "-"), "abc".replace("c", "dd"), "abc".replace("abcd", "x"))
+
+for s in ("0", "-0", "7", "-15", "+15", " 42 ", "007", "123456789012345678", "-12345678901234567", "1234567890123456789",
+          "9223372036854775808", "-9223372036854775808", "123456789012345678901234567890", "1_000", "1_0_0", "-1_2"):
+    print(int(s), end=" ")
+print()
+for s in ("", "-", "+", " ", "1 2", "12x", "--1", "_1", "1_", "1__0", "0x10", "1.5", "-_1"):
+    try:
+        print(int(s))
+    except ValueError as e:
+        print("ValueError:", e)
+
+print("%d %s" % (5, "x"), "%d%%" % 12, "%s" % 5, "%s" % "é", "%d" % -3, "%d" % True, "%s" % True, "%d" % 2.9, "%d" % 10**30)
+print("[%5d|%-5d|%05d|%+d|% d]" % (1, 2, 3, 4, 5), "%3s|%-3s|%.1s" % ("a", "b", "cde"), "no args", "%x %r" % (255, "q"))
+print("%(a)s-%(b)d" % {"a": "x", "b": 3}, "%s and %s" % ([1], (2,)), "é%sé%d" % ("ü", 1))
+for f, a in (("%d", ("a",)), ("%d %d", (1,)), ("%d", (1, 2)), ("%", (1,))):
+    try:
+        print(f % a)
+    except (TypeError, ValueError) as e:
+        print(type(e).__name__)
+
+vals = [0.0, -0.0, 0.5, 1.5, 2.5, 0.125, 0.375, 0.15, 0.45, 2.675, 1.005, 999.995, 0.9999999999, 9.5, 99.5, -0.5, -1.5,
+        -0.001, 0.00048828125, 0.000488281249, 0.0004, 1e-9, 123456789.987654321, 4503599627370495.5, 4503599627370496.5,
+        9007199254740991.0, 9007199254740992.0, 9007199254740994.0, 1e15, 1e16, 1e22, 1e300, 0.1, 0.2, 0.3, 1 / 3, 2 / 3, 1e-300]
+x = 12345
+for i in range(400):
+    x = (x * 1103515245 + 12345) % 2147483648
+    vals.append((x - 1073741824) / 1024 / (i * i + 1))
+    vals.append((x % 4000 - 2000) / 16)
+for p in range(12):
+    out = " ".join([f"{v:.{p}f}" for v in vals])
+    print(p, h(out), out[:150])
+print("%.2f %.0f %8.3f|%-8.1f|%08.2f %+.1f" % (1.005, 2.5, 3.14159, 2.25, -1.5, 3.25), f"{1234567.891:,.2f} {0.256:.1%} {float('inf'):.2f} {float('nan'):.1f}")
+print(round(2.675, 2), round(-0.5), round(1e15 + 0.5, 1), round(0.15, 1))
+print("%d %d %5d|%i" % (2.9, -2.9, 1e20, 0.0), "%d" % 7.5)
+for v in (float("inf"), float("nan")):
+    try:
+        print("%d" % v)
+    except (OverflowError, ValueError) as e:
+        print(type(e).__name__)
+try:
+    print("%x" % 2.5)
+except TypeError as e:
+    print(e)
+a = [1, "two", [3], None]
+b = a * 3
+a[2].append(4)
+print(b, len(b), a * 0, (1, 2) * 2, [] * 5, a + ["z"], (1,) + (2, 3), [] + [], a + a)
+b[1] = "changed"
+print(b[:6], a, ["ab"] * 3 + ["c"])
+
+
+home = []
+for i in range(6):
+    home.append([i, str(i)])
+del home[1]
+del home[-1]
+del home[0:2]
+print(home)
+home.clear()
+q = ["s" + str(i) for i in range(10)]
+del q[2:4]
+del q[0]
+q[1:3] = ["new", [1], "er"]
+q[5:] = q[:2]
+q.reverse()
+print(q, q[::-1], q[1:3], q[:], list(q), tuple(q)[2:], q[5:1], q.copy() == q)
+q[1:4] = q
+print(q, len(q))
+s = {3, 1, 2}
+u = [1, 2, 3, 2]
+print(2 in u, u.index(3))
+del u[0]
+print(u, u.index(3), 1 in u)

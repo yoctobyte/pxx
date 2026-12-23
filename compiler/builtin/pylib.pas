@@ -504,6 +504,7 @@ type
       same key/value pairs, so storing into the copy leaves the original alone
       while a mutable VALUE stays shared. }
     function copy: TPyDict;
+    function __copy__: TPyDict;   { hasattr answers for it, copy.copy calls it }
     { dict.popitem() — remove and return the LAST (key, value) pair, which is
       what CPython 3.7+ does now that dicts are insertion-ordered. Raises
       KeyError on an empty dict, as CPython does. The pair is a tuple. }
@@ -1196,6 +1197,7 @@ type
     function index(const v: Variant): Integer;
     function reverse: Variant;
     function copy: TPyDeque;
+    function __copy__: TPyDeque;   { hasattr answers for it, copy.copy calls it }
     function __contains__(const v: Variant): Boolean;
     function GetMaxLen: Variant;
     property maxlen: Variant read GetMaxLen;
@@ -2945,6 +2947,9 @@ function pyvar_lt(const a: Variant; const b: Variant): Boolean;
   elements. A bottom-up merge sort -- O(n log n) compares, where the insertion
   sort both used to run was O(n^2) compares AND a variant swap per step. }
 procedure PySortOrder(keys: TPyList; reverse: Boolean; idx: Pointer; n: Integer);
+{ The same order when every key is an int, every key a float or every key a str,
+  without a Variant compare; False when they are not, and idx is then unset. }
+function PySortOrderFast(keys: TPyList; reverse: Boolean; idx: Pointer; n: Integer): Boolean;
 procedure PyOrdCheck(const a: Variant; const b: Variant; const op: AnsiString);
 { `next(it)` / `next(it, default)` over a materialised sequence. NOT named
   `next`: itertools' counter already owns that name for its own argument type,
@@ -3993,10 +3998,26 @@ end;
 
 function PyStrMapCase(const s: AnsiString; mode: Integer): AnsiString;
 var i, n: Integer; cp, mapped: Int64; first, prevAlnum: Boolean;
-    wantUp, wantTitle: Boolean; sb: TPyStrBuf;
+    wantUp, wantTitle: Boolean; sb: TPyStrBuf; src, dst: PByte;
 begin
-  PyBufInit(sb);
   n := Length(s);
+  if (mode <= 1) and pystr_isascii(s) then
+  begin
+    { upper() / lower() of plain ASCII, one byte for one byte }
+    SetLength(Result, n);
+    if n = 0 then Exit;
+    src := PByte(@s[1]); dst := PByte(@Result[1]);
+    if mode = 0 then
+      for i := 0 to n - 1 do
+        if (src[i] >= 97) and (src[i] <= 122) then dst[i] := src[i] - 32
+        else dst[i] := src[i]
+    else
+      for i := 0 to n - 1 do
+        if (src[i] >= 65) and (src[i] <= 90) then dst[i] := src[i] + 32
+        else dst[i] := src[i];
+    Exit;
+  end;
+  PyBufInit(sb);
   i := 1;
   first := True;
   prevAlnum := False;
@@ -4024,7 +4045,8 @@ begin
       { a character is "in a word" when it has a case mapping either way or is
         an ASCII digit — CPython's title() rule, near enough for this block }
       prevAlnum := (PyCpUpper(cp) <> cp) or (PyCpLower(cp) <> cp) or
-                   ((cp >= 48) and (cp <= 57)) or (PyCpUpperStr(cp) <> '');
+                   ((cp >= 48) and (cp <= 57)) or (PyCpUpperStr(cp) <> '') or
+                   (PyCpLowerStr(cp) <> '');
     end;
     { …and a swapcase of an already-uppercase character with a multi-character
       LOWER mapping }
@@ -5171,6 +5193,20 @@ end;
   Every element is a FRESH Copy() of the source rather than an accumulated
   local: a list slot stores the variant's string PAYLOAD POINTER, so appending
   a reused accumulator made all three elements alias its final contents. }
+{ Append the n bytes of s from st, straight into the slot: append() took them
+  boxed, a temporary with a reference of its own. A slot past FLen is zeroed. }
+procedure PyListPushSub(l: TPyList; const s: AnsiString; st, n: Integer);
+var p: PPyVarRec;
+begin
+  if l.FLen >= l.FCap then PyListGrow(l, l.FLen + 1);
+  p := PPyVarRec(NativeInt(l.FItems) + l.FLen * 16);
+  if p^.VType <> 0 then PyVarSlotClear(p);
+  p^.Payload := 0;
+  PPySortStr(@p^.Payload)^ := Copy(s, st, n);
+  p^.VType := 6;
+  l.FLen := l.FLen + 1;
+end;
+
 function pystr_split_ws(const s: AnsiString): TPyList;
 var i, n, st: Integer;
 begin
@@ -5183,7 +5219,7 @@ begin
     if i > n then Break;
     st := i;
     while (i <= n) and not PyIsSpaceCh(s[i]) do Inc(i);
-    Result.append(Copy(s, st, i - st));
+    PyListPushSub(Result, s, st, i - st);
   end;
 end;
 
@@ -5215,14 +5251,14 @@ begin
     end;
     if hit then
     begin
-      Result.append(Copy(s, st, i - st));
+      PyListPushSub(Result, s, st, i - st);
       i := i + m;
       st := i;
     end
     else
       Inc(i);
   end;
-  Result.append(Copy(s, st, n - st + 1));
+  PyListPushSub(Result, s, st, n - st + 1);
 end;
 
 { s.split(sep, maxsplit): at most `maxsplit` splits, so the result has at most
@@ -5250,13 +5286,13 @@ begin
     end;
     if hit then
     begin
-      Result.append(Copy(s, st, i - st));
+      PyListPushSub(Result, s, st, i - st);
       i := i + m; st := i; Inc(done);
     end
     else
       Inc(i);
   end;
-  Result.append(Copy(s, st, n - st + 1));
+  PyListPushSub(Result, s, st, n - st + 1);
 end;
 
 { s.split(None, maxsplit): whitespace RUNS as the separator, at most maxsplit
@@ -5280,11 +5316,11 @@ begin
     if i > n then Break;
     st := i;
     while (i <= n) and not PyIsSpaceCh(s[i]) do Inc(i);
-    Result.append(Copy(s, st, i - st));
+    PyListPushSub(Result, s, st, i - st);
     Inc(done);
   end;
   while (i <= n) and PyIsSpaceCh(s[i]) do Inc(i);
-  if i <= n then Result.append(Copy(s, i, n - i + 1));
+  if i <= n then PyListPushSub(Result, s, i, n - i + 1);
 end;
 
 { s.rsplit(None, maxsplit): the same, anchored at the RIGHT end —
@@ -5488,7 +5524,7 @@ begin
   while i <= n - m + 1 do
   begin
     if (count >= 0) and (hits >= count) then Break;
-    if PyStrMatchAt(s, i, pat) then begin Inc(hits); i := i + m; end
+    if (s[i] = pat[1]) and PyStrMatchAt(s, i, pat) then begin Inc(hits); i := i + m; end
     else Inc(i);
   end;
   if hits = 0 then begin Result := s; Exit; end;
@@ -5498,7 +5534,12 @@ begin
   o := 1; i := 1; used := 0;
   while i <= n do
   begin
-    if (used < hits) and (i <= n - m + 1) and PyStrMatchAt(s, i, pat) then
+    if used >= hits then
+    begin
+      Move(s[i], Result[o], n - i + 1);
+      Break;
+    end;
+    if (i <= n - m + 1) and (s[i] = pat[1]) and PyStrMatchAt(s, i, pat) then
     begin
       for j := 1 to k do begin Result[o] := rep[j]; Inc(o); end;
       Inc(used);
@@ -5832,50 +5873,54 @@ end;
   wrong output. Variant tags: 5 = char, 6 = ansistring; a char is a 1-length
   str in Python terms, so both are accepted.
   Python's join takes any iterable; only TPyList is supported for now. }
+{ Copy t into s at pos; its length. }
+function PyStrPutAt(var s: AnsiString; pos: Integer; const t: AnsiString): Integer;
+var j: Integer;
+begin
+  for j := 1 to Length(t) do s[pos + j - 1] := t[j];
+  Result := Length(t);
+end;
+
 function pystr_join(const sep: AnsiString; l: TPyList): AnsiString;
 { Preallocate to the known final length (sum of item lengths + sep*(n-1))
   and write in place. The old `Result := Result + sep`/`+ item` reallocated
   the whole string on every item — O(n^2) in the joined length, the same
   PXXStrConcat pattern pystr_upper/lower were fixed for
-  (perf-nilpy-remaining-perbyte-string-builders). Each item is materialised
-  ONCE into `items` (VariantToStr is not idempotent-cheap to call twice)
-  and its length summed before the single allocation. }
-var i, j, n, totalLen, pos: Integer;
-    v: Variant;
-    tag: Int64;
-    items: array of AnsiString;
+  (perf-nilpy-remaining-perbyte-string-builders). The items are read where
+  they lie, not copied out first. }
+var i, n, k, m, totalLen, pos: Integer; p: PPyVarRec;
 begin
   n := l.count;
-  SetLength(items, n);
+  m := Length(sep);
   totalLen := 0;
   for i := 0 to n - 1 do
   begin
-    v := l.at(i);
-    tag := pyvartag(v);
-    if (tag <> 6) and (tag <> 5) then
-    begin
+    p := PPyVarRec(NativeInt(l.FItems) + i * 16);
+    if p^.VType = 6 then Inc(totalLen, Length(PPySortStr(@p^.Payload)^))
+    else if p^.VType = 5 then Inc(totalLen, Length(VariantToStr(PVariant(p)^)))
+    else
       raise TypeError.Create('sequence item ' + pystr_of(Int64(i)) +
-                             ': expected str instance');
-    end;
-    items[i] := VariantToStr(v);
-    Inc(totalLen, Length(items[i]));
-    if i > 0 then Inc(totalLen, Length(sep));
+                             ': expected str instance, ' + pytype_name_v(PVariant(p)^) + ' found');
   end;
+  if n > 1 then Inc(totalLen, m * (n - 1));
   SetLength(Result, totalLen);
   pos := 1;
   for i := 0 to n - 1 do
   begin
-    if i > 0 then
-      for j := 1 to Length(sep) do
-      begin
-        Result[pos] := sep[j];
-        Inc(pos);
-      end;
-    for j := 1 to Length(items[i]) do
+    if (i > 0) and (m > 0) then
     begin
-      Result[pos] := items[i][j];
-      Inc(pos);
+      if m = 1 then Result[pos] := sep[1] else Move(sep[1], Result[pos], m);
+      Inc(pos, m);
     end;
+    p := PPyVarRec(NativeInt(l.FItems) + i * 16);
+    if p^.VType = 6 then
+    begin
+      k := Length(PPySortStr(@p^.Payload)^);
+      if k > 0 then Move(PByte(NativeInt(p^.Payload))^, Result[pos], k);
+      Inc(pos, k);
+    end
+    else
+      pos := pos + PyStrPutAt(Result, pos, VariantToStr(PVariant(p)^));
   end;
 end;
 
@@ -8748,12 +8793,11 @@ begin
 end;
 
 function TPyList.copy: TPyList;
-var i: Integer;
 begin
   Result := TPyList.Create;
   Result.FKind := FKind;
-  for i := 0 to FLen - 1 do
-    Result.append(at(i));
+  pylist_reserve(Result, FLen);
+  PyListPushRange(Result, Self, 0, FLen);
 end;
 
 function TPyList.count(const v: Variant): Integer;
@@ -8971,6 +9015,21 @@ begin
   if l.FItems <> nil then FreeMem(l.FItems);
   l.FItems := newItems;
   l.FCap := n;
+end;
+
+{ Append l's elements lo..hi-1 to r, slot to slot: append(at(i)) took each
+  through two boxed temporaries. r may be l itself, and has room made first. }
+procedure PyListPushRange(r, l: TPyList; lo, hi: Integer);
+var i: Integer;
+begin
+  if hi <= lo then Exit;
+  PyListGrow(r, r.FLen + (hi - lo));
+  for i := lo to hi - 1 do
+  begin
+    PyVarSlotSet(PPyVarRec(NativeInt(r.FItems) + r.FLen * 16),
+                 PPyVarRec(NativeInt(l.FItems) + i * 16));
+    r.FLen := r.FLen + 1;
+  end;
 end;
 
 { A list DISPLAY element whose static type is float: `(a[0] / n, a[1] / n,
@@ -9308,15 +9367,18 @@ end;
   (bug-nilpy-list-reverse-method-missing). Swaps ends inward rather than building
   a copy, which is what "in place" is for. }
 function TPyList.reverse: Variant;
-var i, j: Integer; tmp: Variant;
+var i, j: Integer; tmp: TPyVarRec; items: PPyVarRec;
 begin
+  if FIdx <> nil then PyListIdxDrop(Self);
+  items := PPyVarRec(FItems);
   i := 0;
   j := FLen - 1;
+  { the cells change places with their references }
   while i < j do
   begin
-    tmp := at(i);
-    put(i, at(j));
-    put(j, tmp);
+    tmp := items[i];
+    items[i] := items[j];
+    items[j] := tmp;
     Inc(i);
     Dec(j);
   end;
@@ -9359,6 +9421,151 @@ end;
   way, so equal elements must retain input order in both directions. Flipping
   which operand `pyvar_gt` gets keeps the comparison STRICT, so equal elements
   still do not swap and stability is preserved. }
+type
+  TPySortCell = record
+    K: Int64;            { orders as the key does; for a str its first 8 bytes }
+    I: Int64;            { the key's position }
+  end;
+  PPySortCell = ^TPySortCell;
+  PPySortStr = ^AnsiString;
+
+function PySeqCmpFast(pa, pb: PPyVarRec; out c: Integer): Boolean; forward;
+
+{ 1 int, 2 float, 3 str, 0 anything else }
+function PySortKind(p: PPyVarRec): Integer;
+begin
+  case p^.VType of
+    1, 2, 4: Result := 1;
+    3: Result := 2;
+    6: Result := 3;
+  else
+    Result := 0;
+  end;
+end;
+
+{ An Int64 that orders as `p`, of PySortKind `kind`, does; a str's stands for
+  its first 8 bytes only. False for a NaN, which has no place in an order. }
+function PySortKey(p: PPyVarRec; kind: Integer; out v: Int64): Boolean;
+var j, len: Integer; s: PPySortStr;
+begin
+  Result := False;
+  v := p^.Payload;
+  if kind = 2 then
+  begin
+    if (v and $7FFFFFFFFFFFFFFF) > $7FF0000000000000 then Exit;
+    { below zero the bits grow downwards; -0.0 equals 0.0 }
+    if v < 0 then v := -(v and $7FFFFFFFFFFFFFFF);
+  end
+  else if kind = 3 then
+  begin
+    s := PPySortStr(@p^.Payload);
+    len := Length(s^);
+    v := 0;
+    for j := 1 to 8 do
+      if j <= len then v := (v shl 8) or Ord(s^[j]) else v := v shl 8;
+    v := v xor Low(Int64);               { bytes compare unsigned }
+  end;
+  Result := True;
+end;
+
+{ The first element of a plain, non-empty list or tuple; nil for the rest. }
+function PySortHead(p: PPyVarRec): PPyVarRec;
+var l: TPyList;
+begin
+  Result := nil;
+  if (p^.VType <> 7) or (p^.Payload = 0) then Exit;
+  l := TPyList(Pointer(NativeInt(p^.Payload)));
+  if (PyBoxKind(TObject(l)) <> 1) or PyIsSubObj(TObject(l)) then Exit;
+  if (l.FLen < 1) or (l.FKind > PYSEQ_TUPLE) then Exit;
+  Result := PPyVarRec(l.FItems);
+end;
+
+function PySortOrderFast(keys: TPyList; reverse: Boolean; idx: Pointer; n: Integer): Boolean;
+var items, p: PPyVarRec; buf, src, dst, sw, a, b, aEnd, bEnd, d: PPySortCell;
+    i, c, kind, width, lo, mid, hi: Integer; v: Int64;
+    sa, sb: PPySortStr; takeB, seqs: Boolean;
+begin
+  Result := False;
+  { two cells a key: not on a small heap, and no gain on a short list }
+  if (n < 8) or (SizeOf(Pointer) < 8) then Exit;
+  items := PPyVarRec(keys.FItems);
+  { lists and tuples go by their first element, the rest only on a tie }
+  p := items;
+  seqs := items^.VType = 7;
+  if seqs then p := PySortHead(items);
+  if p = nil then Exit;
+  kind := PySortKind(p);
+  if kind = 0 then Exit;
+  GetMem(buf, 2 * n * SizeOf(TPySortCell));
+  src := buf;
+  for i := 0 to n - 1 do
+  begin
+    p := @items[i];
+    if seqs then p := PySortHead(p);
+    if (p = nil) or (PySortKind(p) <> kind) or not PySortKey(p, kind, v) then
+    begin
+      FreeMem(buf);
+      Exit;
+    end;
+    { `not` turns the order round and leaves equal keys equal, so reverse is
+      stable too }
+    if reverse then v := not v;
+    src[i].K := v;
+    src[i].I := i;
+  end;
+  dst := @buf[n];
+  width := 1;
+  while width < n do
+  begin
+    lo := 0;
+    while lo < n do
+    begin
+      mid := lo + width; if mid > n then mid := n;
+      hi := lo + 2 * width; if hi > n then hi := n;
+      a := @src[lo]; aEnd := @src[mid]; b := aEnd; bEnd := @src[hi]; d := @dst[lo];
+      { two runs already in order (a sorted list): one compare }
+      if (mid < hi) and (src[mid - 1].K < b^.K) then
+      begin
+        while NativeInt(a) < NativeInt(bEnd) do begin d^ := a^; Inc(a); Inc(d); end;
+      end
+      else
+      begin
+        while (NativeInt(a) < NativeInt(aEnd)) and (NativeInt(b) < NativeInt(bEnd)) do
+        begin
+          if (b^.K = a^.K) and seqs then
+          begin
+            { something with no plain order in there: the general way }
+            if not PySeqCmpFast(@items[b^.I], @items[a^.I], c) then
+            begin
+              FreeMem(buf);
+              Exit;
+            end;
+            if reverse then takeB := c > 0 else takeB := c < 0;
+          end
+          else if (b^.K = a^.K) and (kind = 3) then
+          begin
+            sa := PPySortStr(@items[a^.I].Payload);
+            sb := PPySortStr(@items[b^.I].Payload);
+            if reverse then takeB := sb^ > sa^ else takeB := sb^ < sa^;
+          end
+          else takeB := b^.K < a^.K;
+          if takeB then begin d^ := b^; Inc(b); end
+          else begin d^ := a^; Inc(a); end;
+          Inc(d);
+        end;
+        while NativeInt(a) < NativeInt(aEnd) do begin d^ := a^; Inc(a); Inc(d); end;
+        while NativeInt(b) < NativeInt(bEnd) do begin d^ := b^; Inc(b); Inc(d); end;
+      end;
+      lo := hi;
+    end;
+    sw := src; src := dst; dst := sw;
+    width := width * 2;
+  end;
+  for i := 0 to n - 1 do PInteger(NativeInt(idx) + i * 4)^ := src[i].I;
+  FreeMem(buf);
+  Result := True;
+end;
+
 procedure PySortOrder(keys: TPyList; reverse: Boolean; idx: Pointer; n: Integer);
 { Stable: the right run's head is taken only when it sorts strictly BEFORE the
   left run's head, so equal keys keep their input order -- in reverse too, as
@@ -9366,6 +9573,7 @@ procedure PySortOrder(keys: TPyList; reverse: Boolean; idx: Pointer; n: Integer)
 var tmp, src, dst, sw: Pointer; width, lo, mid, hi, a, b, k: Integer;
     takeB: Boolean;
 begin
+  if PySortOrderFast(keys, reverse, idx, n) then Exit;
   for k := 0 to n - 1 do PInteger(NativeInt(idx) + k * 4)^ := k;
   if n < 2 then Exit;
   GetMem(tmp, n * 4);
@@ -9417,14 +9625,18 @@ begin
 end;
 
 function TPyList.sort(key: Pointer; reverse: Boolean): Variant;
-var i, j, k, n: Integer; keys: TPyList; idx: Pointer; saved: Variant;
+var i, j, k, n: Integer; keys: TPyList; idx: Pointer; saved: TPyVarRec; items: PPyVarRec;
 begin
   { The keys are computed ONCE, up front — Python calls key() exactly once per
     element, and a key with a side effect (or an expensive one) must not be
     re-entered per comparison. Same shape as sorted(). }
-  keys := TPyList.Create;
-  idx := nil;
+  keys := nil;
+  n := Self.count;
+  GetMem(idx, n * 4 + 4);
   try
+   if (key <> nil) or not PySortOrderFast(Self, reverse, idx, n) then
+   begin
+    keys := TPyList.Create;
     for i := 0 to Self.count - 1 do
     begin
       if key <> nil then
@@ -9436,22 +9648,23 @@ begin
       else
         keys.append(Self.at(i));
     end;
-    n := Self.count;
-    GetMem(idx, n * 4 + 4);
+    if Self.count <> n then
+      raise ValueError.Create('list modified during sort');
     { The list is not touched until the order is final, so a key or __lt__
       that raises leaves it exactly as it was. }
     PySortOrder(keys, reverse, idx, n);
     if Self.count <> n then
       raise ValueError.Create('list modified during sort');
+   end;
     { Apply new[i] = old[idx[i]] IN PLACE, one cycle at a time, marking each
-      visited slot -1. No second list: the scratch this sort adds over the
-      insertion sort it replaced is the index vector alone (4n bytes here,
-      another 4n inside PySortOrder) -- it matters on an ESP heap, where an
-      exhausted heap aborts rather than failing an allocation. }
+      visited slot -1. The cells move as they are: every element is still held
+      once. No second list: it matters on an ESP heap, where an exhausted heap
+      aborts rather than failing an allocation. }
+    items := PPyVarRec(Self.FItems);
     for i := 0 to n - 1 do
     begin
       if PInteger(NativeInt(idx) + i * 4)^ < 0 then Continue;
-      saved := Self.at(i);
+      saved := items[i];
       j := i;
       while True do
       begin
@@ -9459,16 +9672,16 @@ begin
         PInteger(NativeInt(idx) + j * 4)^ := -1;
         if k = i then
         begin
-          Self.put(j, saved);
+          items[j] := saved;
           Break;
         end;
-        Self.put(j, Self.at(k));
+        items[j] := items[k];
         j := k;
       end;
     end;
   finally
-    if idx <> nil then FreeMem(idx);
-    keys.Free;
+    FreeMem(idx);
+    if keys <> nil then keys.Free;
   end;
   Result := pynone;   { Python returns None }
 end;
@@ -10163,11 +10376,11 @@ end;
 
 { `*rest`: a list of what lies between the first and the last items named. }
 function pymatch_rest(const v: Variant; first, after: Int64): TPyList;
-var i: Int64; src: TPyList;
+var src: TPyList;
 begin
   src := list(v);
   Result := TPyList.Create;
-  for i := first to src.count - 1 - after do Result.append(src.at(i));
+  PyListPushRange(Result, src, first, src.count - after);
   PXXObjRelease(Pointer(src));
 end;
 
@@ -11219,6 +11432,11 @@ begin
   PyDictRehash(Self, Self.FHashCap);
 end;
 
+function TPyDict.__copy__: TPyDict;
+begin
+  Result := copy;
+end;
+
 function TPyDict.copy: TPyDict;
 var ks, vs: TPyList; i: Integer;
 begin
@@ -11455,12 +11673,56 @@ function PyVarLtFull(const a: Variant; const b: Variant): Boolean; forward;
   to PyVarGtFull, whose Variant locals and operator-string temps used to cost
   min/max/sorted a setjmp on every compare (TSP: pyvar_gt was among the
   hottest frame owners). }
+{ Two lists or two tuples of numbers, strs and such lists again, compared in
+  place: c is their order. False, and nothing has run, when either holds
+  anything else (a NaN, None, a class of the program's own, a set): the general
+  path answers those, and words the refusal. }
+function PySeqCmpFast(pa, pb: PPyVarRec; out c: Integer): Boolean;
+var la, lb: TPyList; ea, eb: PPyVarRec; k, n: Integer; nan: Boolean;
+begin
+  Result := False;
+  c := 0;
+  if (pa^.VType <> 7) or (pb^.VType <> 7) then Exit;
+  if (pa^.Payload = 0) or (pb^.Payload = 0) then Exit;
+  la := TPyList(Pointer(NativeInt(pa^.Payload)));
+  lb := TPyList(Pointer(NativeInt(pb^.Payload)));
+  if (PyBoxKind(TObject(la)) <> 1) or (PyBoxKind(TObject(lb)) <> 1) then Exit;
+  if (la.FKind <> lb.FKind) or (la.FKind > PYSEQ_TUPLE) then Exit;
+  if PyIsSubObj(TObject(la)) or PyIsSubObj(TObject(lb)) then Exit;
+  n := la.FLen;
+  if lb.FLen < n then n := lb.FLen;
+  for k := 0 to n - 1 do
+  begin
+    ea := PPyVarRec(NativeInt(la.FItems) + k * 16);
+    eb := PPyVarRec(NativeInt(lb.FItems) + k * 16);
+    if PyVarCmpFast(ea, eb, c, nan) then
+    begin
+      if nan then Exit;
+    end
+    else if (ea^.VType = 6) and (eb^.VType = 6) then
+    begin
+      if PPySortStr(@ea^.Payload)^ < PPySortStr(@eb^.Payload)^ then c := -1
+      else if PPySortStr(@ea^.Payload)^ > PPySortStr(@eb^.Payload)^ then c := 1;
+    end
+    else if not PySeqCmpFast(ea, eb, c) then Exit;
+    if c <> 0 then begin Result := True; Exit; end;
+  end;
+  if la.FLen < lb.FLen then c := -1
+  else if la.FLen > lb.FLen then c := 1;
+  Result := True;
+end;
+
 function pyvar_lt(const a: Variant; const b: Variant): Boolean;
 var fc: Integer; fn: Boolean;
 begin
   if PyVarCmpFast(PPyVarRec(@a), PPyVarRec(@b), fc, fn) then
   begin
     Result := (not fn) and (fc < 0);
+    Exit;
+  end;
+  if PySeqCmpFast(PPyVarRec(@a), PPyVarRec(@b), fc) then
+  begin
+    Result := fc < 0;
     Exit;
   end;
   Result := PyVarLtFull(a, b);
@@ -11472,6 +11734,11 @@ begin
   if PyVarCmpFast(PPyVarRec(@a), PPyVarRec(@b), fc, fn) then
   begin
     Result := (not fn) and (fc > 0);
+    Exit;
+  end;
+  if PySeqCmpFast(PPyVarRec(@a), PPyVarRec(@b), fc) then
+  begin
+    Result := fc > 0;
     Exit;
   end;
   Result := PyVarGtFull(a, b);
@@ -13451,6 +13718,11 @@ begin
   PXXObjRelease(Pointer(w));
   Install(r);
   Result := pynone;
+end;
+
+function TPyDeque.__copy__: TPyDeque;
+begin
+  Result := copy;
 end;
 
 function TPyDeque.copy: TPyDeque;
@@ -16859,8 +17131,28 @@ begin
 end;
 
 procedure pystr_to_promo(dst: Pointer; const s: AnsiString);
-var t: AnsiString; i, lo: Integer; ok: Boolean;
+var t, u: AnsiString; i, lo, n: Integer; ok: Boolean; v: Int64;
 begin
+  { up to 18 digits, perhaps signed: no strip, no wide arithmetic }
+  n := Length(s);
+  if (n > 0) and (n <= 18) then
+  begin
+    lo := 1;
+    if (s[1] = '-') and (n > 1) then lo := 2;
+    v := 0;
+    i := lo;
+    while (i <= n) and (s[i] >= '0') and (s[i] <= '9') do
+    begin
+      v := v * 10 + (Ord(s[i]) - 48);
+      Inc(i);
+    end;
+    if i > n then
+    begin
+      if lo = 2 then v := -v;
+      PXXPromoFromInt(dst, v);
+      Exit;
+    end;
+  end;
   t := pystr_strip(s);          { Python's int() tolerates surrounding space }
   ok := t <> '';
   lo := 1;
@@ -16870,10 +17162,21 @@ begin
     if Length(t) < 2 then ok := False;
   end;
   if ok then
+  begin
+    if Pos('_', t) > 0 then
+    begin
+      { `1_000`: one underscore between two digits }
+      u := Copy(t, 1, lo - 1);
+      for i := lo to Length(t) do
+        if t[i] <> '_' then u := u + t[i]
+        else if (i = lo) or (i = Length(t)) or (t[i - 1] = '_') then ok := False;
+      if ok then t := u;
+    end;
     for i := lo to Length(t) do
       { explicit range rather than a set: the same reason PXXPromoFromStr
         spells it out — set membership does not lower on every target }
       if (t[i] < '0') or (t[i] > '9') then begin ok := False; Break; end;
+  end;
   if not ok then
     raise ValueError.Create('invalid literal for int() with base 10: ' + Chr(39) + s + Chr(39));
   { PXXPromoFromStr reads the sign itself and STOPS at the first non-digit —
@@ -25092,7 +25395,7 @@ begin
 end;
 
 function pypercent_format(const fmt: AnsiString; const args: Variant): AnsiString;
-var i, width, prec, argi, nargs: Integer;
+var i, k, width, prec, argi, nargs: Integer;
     zero, leftAlign, hasPrec, alt: Boolean;
     outS, spec, mapKey: AnsiString;
     conv, signCh: Char;
@@ -25128,8 +25431,9 @@ begin
   begin
     if fmt[i] <> '%' then
     begin
-      outS := outS + fmt[i];
-      Inc(i);
+      k := i;
+      while (i <= Length(fmt)) and (fmt[i] <> '%') do Inc(i);
+      outS := outS + Copy(fmt, k, i - k);
       Continue;
     end;
     Inc(i);
@@ -25269,6 +25573,20 @@ begin
       cur := args;
     end;
     if not hasMapKey then Inc(argi);
+    { a bare %d of an int, %s of a str: nothing to lay out }
+    if (width = 0) and (not hasPrec) and (signCh = #0) and (not alt) then
+    begin
+      if (conv = 'd') and ((pyvartag(cur) = 1) or (pyvartag(cur) = 2)) then
+      begin
+        outS := outS + pystr_of(PPyVarRec(@cur)^.Payload);
+        Continue;
+      end;
+      if (conv = 's') and (pyvartag(cur) = 6) then
+      begin
+        outS := outS + PPySortStr(@PPyVarRec(@cur)^.Payload)^;
+        Continue;
+      end;
+    end;
     { translate into the {}-spec grammar and reuse its formatter }
     spec := '';
     if leftAlign then spec := '<';
@@ -25350,6 +25668,11 @@ begin
       else
         raise TypeError.Create('%' + conv + ' format: a real number is required, not ' + pytype_name_v(cur));
     end;
+    if (conv in ['d', 'i', 'u']) and (pyvartag(cur) = 3) then cur := pyint_v(cur)
+    else if (conv in ['x', 'X', 'o', 'c']) and (pyvartag(cur) = 3) then
+      raise TypeError.Create('%' + conv + ' format: an integer is required, not float');
+    if (pyvartag(cur) = 5) or (pyvartag(cur) = 6) then
+      raise TypeError.Create('%' + conv + ' format: a real number is required, not str');
     outS := outS + pyformat_of(cur, spec);
   end;
   { LEFTOVER arguments are a TypeError in Python, and this only tested the
@@ -25698,6 +26021,63 @@ begin
   Result := PyFmtPadEx('', PyFmtPrec(s, hasPrec, prec), width, fill, align);
 end;
 
+{ PyFmtFixed for the everyday value, exactly too but in machine words: at most
+  9 decimals, 2^-11 <= frac or frac = 0, below 2^53. There the fraction is a
+  whole number of 2^-63rds, so fraction * 10^prec is a 128-bit integer whose
+  remainder decides the rounding, half to even. }
+function PyFmtFixedFast(d: Double; prec: Integer; out r: AnsiString): Boolean;
+var ip, f, p10, hi, lo, q, rem: Int64; frac: Double; i, n, len: Integer; neg: Boolean;
+begin
+  Result := False;
+  if (prec < 0) or (prec > 9) then Exit;
+  neg := d < 0.0;
+  if neg then d := -d;
+  if not (d < 9007199254740992.0) then Exit;
+  ip := Trunc(d);
+  frac := d - ip;
+  if (frac < 0.00048828125) and (frac <> 0.0) then Exit;
+  if (ip = 0) and (frac = 0.0) then Exit;          { a zero shows its sign }
+  f := Trunc(frac * 9223372036854775808.0);
+  p10 := 1;
+  for i := 1 to prec do p10 := p10 * 10;
+  lo := (f and $FFFFFFFF) * p10;
+  hi := (f shr 32) * p10 + (lo shr 32);
+  q := hi shr 31;
+  rem := ((hi and $7FFFFFFF) shl 32) or (lo and $FFFFFFFF);
+  if rem > $4000000000000000 then Inc(q)
+  else if rem = $4000000000000000 then
+  begin
+    if prec = 0 then begin if Odd(ip) then Inc(q); end
+    else if Odd(q) then Inc(q);
+  end;
+  if q >= p10 then begin Inc(ip); q := q - p10; end;
+  len := 1; p10 := ip div 10;
+  while p10 > 0 do begin Inc(len); p10 := p10 div 10; end;
+  n := len;
+  if prec > 0 then n := n + 1 + prec;
+  if neg then Inc(n);
+  SetLength(r, n);
+  if prec > 0 then
+  begin
+    for i := 1 to prec do
+    begin
+      r[n] := Chr(48 + q mod 10);
+      q := q div 10;
+      Dec(n);
+    end;
+    r[n] := '.';
+    Dec(n);
+  end;
+  for i := 1 to len do
+  begin
+    r[n] := Chr(48 + ip mod 10);
+    ip := ip div 10;
+    Dec(n);
+  end;
+  if neg then r[1] := '-';
+  Result := True;
+end;
+
 function PyFmtFixed(d: Double; prec: Integer): AnsiString;
 { Fixed-point rendering with `prec` digits after the point — pylib's own, since
   pylib may not pull sysutils in (see the FmtArgStr note above). Rounding is
@@ -25722,6 +26102,7 @@ var neg: Boolean; ds, ip, fs: AnsiString; decExp, sig, i: Integer;
 begin
   if prec < 0 then prec := 0;
   if d <> d then begin Result := 'nan'; Exit; end;
+  if PyFmtFixedFast(d, prec, Result) then Exit;
   { the SIGN BIT, not `d < 0.0` — CPython prints `-0.00` for a negative zero,
     and -0.0 is not less than 0.0 }
   neg := PyExDecDoubleToBits(d) < 0;
@@ -27316,21 +27697,27 @@ begin
 end;
 
 function list(l: TPyList): TPyList;
-var r: TPyList; i: Integer;
+var r: TPyList;
 begin
   r := TPyList.Create;
   if l <> nil then
-    for i := 0 to l.count - 1 do r.append(l.at(i));
+  begin
+    pylist_reserve(r, l.FLen);
+    PyListPushRange(r, l, 0, l.FLen);
+  end;
   Result := r;
 end;
 
 function tuple(l: TPyList): TPyList;
-var r: TPyList; i: Integer;
+var r: TPyList;
 begin
   r := TPyList.Create;
   r.FKind := PYSEQ_TUPLE;
   if l <> nil then
-    for i := 0 to l.count - 1 do r.append(l.at(i));
+  begin
+    pylist_reserve(r, l.FLen);
+    PyListPushRange(r, l, 0, l.FLen);
+  end;
   Result := r;
 end;
 
@@ -27695,7 +28082,7 @@ end;
   element values (`xs[:]` is the idiomatic shallow copy), so the slots are
   copied through append and a contained object stays shared. }
 function pylist_slice(l: TPyList; lo, hi: Integer): TPyList;
-var r: TPyList; i: Integer;
+var r: TPyList;
 begin
   r := TPyList.Create;
   if l <> nil then
@@ -27707,8 +28094,8 @@ begin
       (bug-nilpy-derived-tuple-loses-tupleness). }
     r.FKind := l.FKind;
     PySliceBounds(l.count, lo, hi);
-    for i := lo to hi - 1 do
-      r.append(l.at(i));
+    if hi > lo then pylist_reserve(r, hi - lo);
+    PyListPushRange(r, l, lo, hi);
   end;
   Result := r;
 end;
@@ -27737,25 +28124,26 @@ end;
   list slice), honouring the same PY_SLICE_OMIT bounds. Returns Self so the del
   rewrite can use it as a value node. }
 function pylist_del_slice(l: TPyList; lo, hi: Integer): TPyList;
-var i, gap: Integer;
+var i, gap: Integer; old: Pointer;
 begin
   Result := l;
   if l = nil then Exit;
   PySliceBounds(l.count, lo, hi);
   if hi <= lo then Exit;
   gap := hi - lo;
-  { shift the tail down over the deleted range }
-  for i := hi to l.count - 1 do
-    l.put(i - gap, l.at(i));
-  { the top `gap` slots now hold either a deleted element (a tail delete never
-    shifts) or a second reference to a shifted one -- put retains, it does not
-    move. Below FLen nothing revisits them, so clear them first, with the
-    finalizer's spelling; `del l[0]` on a list of lists leaked two blocks per
-    call, and a deleted object was never freed. }
-  for i := l.count - gap to l.count - 1 do
-    PyVarSlotClear(PPyVarRec(NativeInt(l.FItems) + i * 16));
   if l.FIdx <> nil then PyListIdxDrop(l);
-  l.FLen := l.count - gap;
+  { The deleted cells go aside, the tail moves down with its references and the
+    cells it leaves are zeroed, so the list is whole before anything is
+    released: a release can run a finalizer. }
+  GetMem(old, gap * 16);
+  Move(PByte(NativeInt(l.FItems) + lo * 16)^, old^, gap * 16);
+  if hi < l.FLen then
+    Move(PByte(NativeInt(l.FItems) + hi * 16)^, PByte(NativeInt(l.FItems) + lo * 16)^,
+         (l.FLen - hi) * 16);
+  FillChar(PByte(NativeInt(l.FItems) + (l.FLen - gap) * 16)^, gap * 16, 0);
+  l.FLen := l.FLen - gap;
+  for i := 0 to gap - 1 do PyVarSlotClear(PPyVarRec(NativeInt(old) + i * 16));
+  FreeMem(old);
 end;
 
 { `del l[i]` — remove ONE element in place. Delegates to the slice delete so
@@ -27787,10 +28175,9 @@ begin
   if l = nil then Exit;
   PySliceBounds(l.count, lo, hi);
   keep := TPyList.Create;
-  for i := 0 to lo - 1 do keep.append(l.at(i));
-  if src <> nil then
-    for i := 0 to src.count - 1 do keep.append(src.at(i));
-  for i := hi to l.count - 1 do keep.append(l.at(i));
+  PyListPushRange(keep, l, 0, lo);
+  if src <> nil then PyListPushRange(keep, src, 0, src.FLen);
+  PyListPushRange(keep, l, hi, l.FLen);
   { copy back into l so the original handle stays valid.
     FLen := 0 does NOT release the slots being dropped, and it does not have to:
     every slot at index < keep.count is overwritten below by append ->
@@ -27803,7 +28190,7 @@ begin
     PyVarSlotClear(PPyVarRec(NativeInt(l.FItems) + i * 16));
   if l.FIdx <> nil then PyListIdxDrop(l);
   l.FLen := 0;
-  for i := 0 to keep.count - 1 do l.append(keep.at(i));
+  PyListPushRange(l, keep, 0, keep.FLen);
   { RELEASE THE TEMPORARY. `keep` is a local Pascal TPyList that only ever gets
     READ (copied back into l element by element, each element retained by
     PyVarSlotSet on the way in), so nothing owns it when this returns and a
@@ -27905,23 +28292,25 @@ begin
 end;
 
 function pylist_repeat(l: TPyList; n: Int64): TPyList;
-var r: TPyList; i, k: Integer;
+var r: TPyList; k: Int64;
 begin
   r := TPyList.Create;
   { `(1, 2) * 2` is a TUPLE. The variant-dispatch repeat path already carried
     this flag; the statically-typed one did not, so it depended on which path
     the operands took (bug-nilpy-derived-tuple-loses-tupleness). }
   if l <> nil then r.FKind := l.FKind;
-  if (l <> nil) and (n > 0) then
-    for k := 1 to n do
-      for i := 0 to l.count - 1 do
-        r.append(l.at(i));
+  if (l <> nil) and (n > 0) and (l.FLen > 0) then
+  begin
+    if n < 1000000000 div l.FLen then pylist_reserve(r, n * l.FLen);
+    k := n;
+    while k > 0 do begin PyListPushRange(r, l, 0, l.FLen); Dec(k); end;
+  end;
   Result := r;
 end;
 
 { `a + b` list concatenation (Python). A fresh list of a's then b's elements. }
 function pylist_concat(a, b: TPyList): TPyList;
-var r: TPyList; i: Integer;
+var r: TPyList; n: Integer;
 begin
   r := TPyList.Create;
   { tuple + tuple is a TUPLE; list + list is a list. Python refuses to
@@ -27929,8 +28318,12 @@ begin
     wherever the expression is legal (bug-nilpy-derived-tuple-loses-tupleness). }
   if a <> nil then r.FKind := a.FKind
   else if b <> nil then r.FKind := b.FKind;
-  if a <> nil then for i := 0 to a.count - 1 do r.append(a.at(i));
-  if b <> nil then for i := 0 to b.count - 1 do r.append(b.at(i));
+  n := 0;
+  if a <> nil then n := a.FLen;
+  if b <> nil then n := n + b.FLen;
+  pylist_reserve(r, n);
+  if a <> nil then PyListPushRange(r, a, 0, a.FLen);
+  if b <> nil then PyListPushRange(r, b, 0, b.FLen);
   Result := r;
 end;
 
