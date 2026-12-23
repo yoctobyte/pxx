@@ -3,7 +3,7 @@ slug: bug-n-a-user-iterator-into-some-shims-and-builtins-crashes-or-answers-wron
 track: N
 prio: 45
 type: bug
-status: new
+status: done
 owner: ""
 blocked-by: []
 summary: "NARROWED 2026-11-20: what remains is a user class named like a pylib function (Counter) typed as that function's result at a call site seen before the class is registered -- see feature-n-register-every-module-s-classes-before-any-module-s-methods-are-typed. Originally: MEASURED 2026-11-20 on 0ab6ae5f65. A user class with __iter__/__next__ (Counter below) passed to: itertools.islice(c, 3) and itertools.takewhile(pred, c) -> SEGFAULT; collections.Counter(c) -> prints nothing (CPython Counter({1: 1, 2: 1, 3: 1})); bytes(c) / bytearray(c) -> TypeError 'cannot convert this value to bytes without an encoding'. itertools.chain(c, c), set, frozenset, dict.fromkeys, deque, heapq.nlargest are correct."
@@ -114,3 +114,18 @@ class Counter:
         return self.i
 print(list(itertools.islice(Counter(9), 3)))   # segfault; CPython [1, 2, 3]
 ```
+
+## Fixed (2026-12-23, nilpy batch 11)
+
+Two causes, neither needing the closure-wide class registration:
+
+- `collections.Counter(Counter(3))`: the call-site scan took the qualified call
+  for a construction of the user's Counter, so its `n` was typed Counter. A
+  call the stdlib table answers, through an imported module, is not a site.
+- `itertools.islice(Counter(9), 3)`: a name whose class the token's own file
+  declares no longer types as the pylib function of that name.
+
+Found with it, fixed: islice took one item too many from its source.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

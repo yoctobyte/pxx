@@ -157,15 +157,22 @@ def groupby(iterable, key=None):
 
 
 def _islice(iterable, start, stop, step):
+    # The source must not lose an item past the end: the limit is tested before
+    # the next one is taken. CPython still skips `start` items when stop < start.
     i = 0
     nxt = start
+    if stop is not None and stop < start:
+        stop = start
+        nxt = -1
+    if stop is not None and stop <= 0:
+        return
     for element in iterable:
-        if stop is not None and i >= stop:
-            return
         if i == nxt:
             yield element
             nxt += step
         i += 1
+        if stop is not None and i >= stop:
+            return
 
 
 def islice(iterable, *args):

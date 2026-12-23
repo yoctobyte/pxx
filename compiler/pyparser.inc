@@ -892,6 +892,7 @@ function PyParenTargetListAssign(i: Integer): Integer; forward; { Nil Python: `(
 procedure PyRenameIdentRange(lo, hi: Integer; const oldName, newName: AnsiString); forward;
 function PyIsPhantom(const nm: AnsiString): Boolean; forward;
 function PyClassDeclTok(const name: AnsiString): Integer; forward;
+function PyFileDeclaresClass(at: Integer; const name: AnsiString): Boolean; forward;
 function PyTokClassBody(ct, limit: Integer; var bs, be: Integer): Boolean; forward;
 function PyDefBodyHasYield(bodyStart: Integer): Boolean; forward;
 procedure PyApplyGeneratorABI; forward;
@@ -7625,6 +7626,9 @@ begin
             if (procIdx < 0) and
                not ((i - 2 >= startIdx) and (Tokens[i - 1].Kind = tkDot)) then
               procIdx := FindProc(name);
+            { a class the token's own file declares, not registered yet: the
+              global of that name (pylib's `Counter`) is not what it calls }
+            if (procIdx >= 0) and PyFileDeclaresClass(i, name) then procIdx := -1;
             if procIdx >= 0 then tk := Procs[procIdx].RetType;
             { A GENERATOR's proc is its STEP routine, whose Boolean result is
               "produced one more"; the CALL's value is a cursor
@@ -48487,6 +48491,30 @@ begin
   PyClsDeclSeen[found] := TokCount;
 end;
 
+function PyFileDeclaresClass(at: Integer; const name: AnsiString): Boolean;
+{ Does the Python file holding token `at` declare `class name`? Token-only,
+  like PyClassDeclTok, which answers the common "no file does" from its memo. }
+var rIdx, lo, hi, k: Integer;
+begin
+  Result := False;
+  if PyClassDeclTok(name) < 0 then Exit;
+  rIdx := 0;
+  while PyPyRangeAt(rIdx, lo, hi) do
+  begin
+    Inc(rIdx);
+    if (at < lo) or (at >= hi) then Continue;
+    for k := lo to hi - 2 do
+      if (Tokens[k].Kind = tkClass) and (Tokens[k + 1].Kind = tkIdent) and
+         (GetTokenStr(k + 1) = name) and
+         ((k = lo) or (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkEOF])) then
+      begin
+        Result := True;
+        Exit;
+      end;
+    Exit;
+  end;
+end;
+
 function PyClassNthBase(declTok, n: Integer): AnsiString;
 { The n-th base named in the `class X(A, m.B, metaclass=M)` header at declTok
   (the last identifier of the item, so `m.B` reads B; a `k=v` item is not a
@@ -49396,7 +49424,15 @@ begin
           that is really a METHOD of some class lands here for a module
           function of the same name and can only add a veto: counting a
           site never makes a wrong claim, missing one can. }
-        isSite := not (Tokens[k - 1].Kind in [tkFunction, tkClass]);
+        isSite := not (Tokens[k - 1].Kind in [tkFunction, tkClass]) and
+                  { `collections.Counter(x)` calls the stdlib's, not a user
+                    class of that name: one the program declares can be handed
+                    to it, and typed its own constructor's parameter }
+                  not ((k >= 2) and (Tokens[k - 1].Kind = tkDot) and
+                       (Tokens[k - 2].Kind = tkIdent) and
+                       (PyStdlibCallProc(PyUnitAliasRootName(GetTokenStr(k - 2)) +
+                                         '.' + siteName) <> '') and
+                       PyNameIsImportedModule(GetTokenStr(k - 2), scanLo, scanHi));
     end;
     if isSite then
     begin

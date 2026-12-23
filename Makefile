@@ -6264,6 +6264,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_execdefs26 | diff -u test/test_nilpy_exec_publishes_every_def.expected -
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_exec_defs_do_not_leak.npy $(TESTTMP)/test_nilpy_execdefleak26
 	tools/assert_no_leak.sh nilpy_exec_defs 400 $(TESTTMP)/test_nilpy_execdefleak26 1000
+	./$(COMPILER) test/test_nilpy_a_class_named_like_a_stdlib_callable.npy $(TESTTMP)/test_nilpy_clsstd26
+	$(TESTTMP)/test_nilpy_clsstd26 | diff -u test/test_nilpy_a_class_named_like_a_stdlib_callable.expected -
 	# to_bytes/from_bytes inside eval() honour the byte order. eval's arm dropped the
 	# argument and was ALWAYS little-endian, so every "little" row passed by
 	# coincidence and only "big" was wrong -- which is how it survived. It was also

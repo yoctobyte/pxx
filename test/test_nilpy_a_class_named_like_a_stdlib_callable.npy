@@ -1,0 +1,75 @@
+# A user class named like a pylib function or a stdlib member (Counter, deque,
+# choice), handed to that member and to the itertools shims; and islice takes
+# no item past its end.
+import itertools, collections, random, textwrap
+from itertools import chain, takewhile
+class Counter:
+    def __init__(self, n):
+        self.n = n
+        self.i = 0
+    def __iter__(self):
+        return self
+    def __next__(self):
+        if self.i >= self.n:
+            raise StopIteration
+        self.i += 1
+        return self.i
+class deque:
+    def __init__(self, a, b=1):
+        self.a = a
+        self.b = b
+class choice:
+    def __init__(self, xs):
+        self.xs = xs
+class date:
+    def __init__(self, y, m, d):
+        self.t = (y, m, d)
+def dedent(x):
+    return x * 2
+def feed(c):
+    got = list(itertools.islice(c, 2))
+    return got, c.i
+print(list(itertools.islice(Counter(9), 3)))
+print(list(itertools.takewhile(lambda x: x < 3, Counter(9))))
+print(list(takewhile(lambda x: x < 3, Counter(5))), list(chain(Counter(2), Counter(1))))
+print(list(itertools.accumulate(Counter(4))), list(itertools.dropwhile(lambda x: x < 3, Counter(5))))
+print(list(itertools.zip_longest(Counter(3), Counter(1))), list(itertools.compress(Counter(3), [1, 0, 1])))
+print(feed(Counter(5)), bytes(Counter(3)))
+print(sorted(collections.Counter(Counter(3)).items()), collections.deque([1, 2], 1), deque("x").a, deque([3]).a)
+print(random.choice([7]), choice("ab").xs, choice(5).xs)
+print(date("a", None, 3).t)
+print(repr(textwrap.dedent("  a")), dedent(4), dedent("b"))
+class Src:
+    def __init__(self, n):
+        self.n = n
+        self.i = 0
+    def __iter__(self):
+        return self
+    def __next__(self):
+        if self.i >= self.n:
+            raise StopIteration
+        self.i += 1
+        return self.i
+def used(*a):
+    c = Src(10)
+    got = list(itertools.islice(c, *a))
+    print(a, got, c.i)
+used(3)
+used(0)
+used(2, 5)
+used(0, 6, 2)
+used(1, 6, 4)
+used(3, 3)
+used(5, 3)
+used(8, None)
+used(None, 4)
+used(20)
+def gen():
+    for k in range(6):
+        yield k
+g = gen()
+first = list(itertools.islice(g, 2))
+rest = list(g)
+print(first, rest)
+import collections as co
+print(sorted(co.Counter(Counter(2)).items()))
