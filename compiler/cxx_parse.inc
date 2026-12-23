@@ -1570,9 +1570,11 @@ begin
     template-template probe as the qualifier `const::`; nor is `typename`
     (`typedef typename ::std::vector<T> C;`, googletest's gtest-param-util.h);
     nor is `operator` (`operator ::testing::Matcher<T> () const`, a
-    conversion to a globally qualified type, gmock-matchers.h) }
+    conversion to a globally qualified type, gmock-matchers.h); nor are
+    `delete` and `new` (`delete ::std::get<k>(args);`, googlemock's
+    DeleteArg action) }
   while CpIsIdent and not (CpIs('const') or CpIs('volatile') or CpIs('__const') or CpIs('__volatile__') or
-        CpIs('typename') or CpIs('operator')) and
+        CpIs('typename') or CpIs('operator') or CpIs('delete') or CpIs('new')) and
         ((CpPeek(1) = '::') or (CpPeek(1) = '<') or
         ((CpTok = 'template') and (Result <> -1) and (CpPeekKind(1) = CXK_IDENT))) do
   begin
