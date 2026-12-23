@@ -4085,7 +4085,7 @@ end;
   is a CHARACTER offset, and these three helpers are the ONLY place the two
   coordinate systems meet. Nothing else in pylib does UTF-8 arithmetic: the
   search, strip, split and justify routines all compose on top of pystr_slice /
-  pystr_find / PyWindowStart, so converting those converts them too.
+  pystr_find / PyStrWindow, so converting those converts them too.
 
   A continuation byte is $80..$BF, so a code point is exactly one
   non-continuation byte plus whatever follows it — counting LEAD bytes is the
@@ -4410,43 +4410,58 @@ begin
   Result := True;
 end;
 
+function PyStrMatchAt(const s: AnsiString; i: Integer; const pat: AnsiString): Boolean; forward;
+
+{ THE WINDOW s[a:b] of a search, in place: its first BYTE, 1-based, and the one
+  past its last. The searches took a copy of it, which made a scan by
+  s.find(x, pos) quadratic. False when there is none at all -- a start past the
+  end, or past the stop -- where not even the empty string is found. }
+function PyStrWindow(const s: AnsiString; a, b: Integer; var lo, hi: Integer): Boolean;
+var n: Integer;
+begin
+  n := PyStrCharLen(s);
+  if a = PY_SLICE_OMIT then a := 0;
+  if a < 0 then a := a + n;
+  if a < 0 then a := 0;
+  if b < 0 then b := b + n;
+  if b < 0 then b := 0;
+  if b > n then b := n;                        { PY_SLICE_OMIT too }
+  Result := (a <= n) and (a <= b);
+  if not Result then Exit;
+  lo := PyStrByteOfChar(s, a);
+  if b = n then hi := Length(s) + 1 else hi := PyStrByteOfChar(s, b);
+end;
+
+{ The first byte in lo..hi-1 at which sub lies within them, or 0. }
+function PyStrScan(const s, sub: AnsiString; lo, hi: Integer): Integer;
+var i, m: Integer; c: Char;
+begin
+  m := Length(sub);
+  if m = 0 then begin Result := lo; Exit; end;
+  c := sub[1];
+  for i := lo to hi - m do
+    if s[i] = c then
+      if PyStrMatchAt(s, i, sub) then begin Result := i; Exit; end;
+  Result := 0;
+end;
+
 { CPython's str.find: 0-BASED index of the first occurrence, -1 when absent.
   Deliberately not Pascal's Pos, which is 1-based and returns 0 when absent —
   returning that unadjusted would be silently off by one everywhere and would
   make "not found" read as "found at index 0". An empty needle finds at 0. }
 function pystr_find(const s: AnsiString; const sub: AnsiString): Integer;
-var i, j, n, m: Integer;
-    hit: Boolean;
+var i: Integer;
 begin
-  n := Length(s);
-  m := Length(sub);
-  if m = 0 then begin Result := 0; Exit; end;
-  for i := 1 to n - m + 1 do
-  begin
-    hit := True;
-    for j := 1 to m do
-      if s[i + j - 1] <> sub[j] then begin hit := False; Break; end;
-    { i is a 1-based BYTE; Python answers a 0-based CHARACTER offset. UTF-8 is
-      self-synchronising, so a byte-level match of a well-formed needle can only
-      land on a character boundary and this map is exact. }
-    if hit then begin Result := PyStrCharOfByte(s, i); Exit; end;
-  end;
-  Result := -1;
+  i := PyStrScan(s, sub, 1, Length(s) + 1);
+  { i is a 1-based BYTE; Python answers a 0-based CHARACTER offset. UTF-8 is
+    self-synchronising, so a byte-level match of a well-formed needle can only
+    land on a character boundary and this map is exact. }
+  if i = 0 then Result := -1 else Result := PyStrCharOfByte(s, i);
 end;
 
 function pystr_find_from(const s: AnsiString; const sub: AnsiString; start: Integer): Integer;
-var tail: AnsiString; r, n, b: Integer;
 begin
-  { `start` is a CHARACTER offset. The tail begins on a character boundary, so
-    the offset pystr_find reports inside it simply ADDS to start. }
-  n := PyStrCharLen(s);
-  if start < 0 then start := start + n;
-  if start < 0 then start := 0;
-  if start > n then begin Result := -1; Exit; end;
-  b := PyStrByteOfChar(s, start);
-  tail := Copy(s, b, Length(s) - b + 1);
-  r := pystr_find(tail, sub);
-  if r < 0 then Result := -1 else Result := r + start;
+  Result := pystr_find_range(s, sub, start, PY_SLICE_OMIT);
 end;
 
 function pystr_index(const s: AnsiString; const sub: AnsiString): Integer;
@@ -5526,28 +5541,35 @@ end;
 
 function pystr_count_from(const s, sub: AnsiString; a: Integer): Integer;
 begin
-  Result := pystr_count(pystr_slice(s, a, PY_SLICE_OMIT), sub);
+  Result := pystr_count_range(s, sub, a, PY_SLICE_OMIT);
 end;
 
 function pystr_count_range(const s, sub: AnsiString; a, b: Integer): Integer;
+var lo, hi, i: Integer;
 begin
-  Result := pystr_count(pystr_slice(s, a, b), sub);
-end;
-
-{ a found index is relative to the WINDOW, so rebase it onto the original
-  string; -1 (not found) must stay -1 rather than becoming the offset }
-function PyWindowStart(n, a: Integer): Integer;
-var lo, hi: Integer;
-begin
-  lo := a; hi := PY_SLICE_OMIT;
-  PySliceBounds(n, lo, hi);
-  Result := lo;
+  Result := 0;
+  if not PyStrWindow(s, a, b, lo, hi) then Exit;
+  if sub = '' then
+  begin
+    { one per character boundary }
+    Result := PyStrCharOfByte(s, hi) - PyStrCharOfByte(s, lo) + 1;
+    Exit;
+  end;
+  i := PyStrScan(s, sub, lo, hi);
+  while i > 0 do
+  begin
+    Inc(Result);
+    i := PyStrScan(s, sub, i + Length(sub), hi);
+  end;
 end;
 
 function pystr_find_range(const s, sub: AnsiString; a, b: Integer): Integer;
+var lo, hi, i: Integer;
 begin
-  Result := pystr_find(pystr_slice(s, a, b), sub);
-  if Result >= 0 then Result := Result + PyWindowStart(PyStrCharLen(s), a);
+  Result := -1;
+  if not PyStrWindow(s, a, b, lo, hi) then Exit;
+  i := PyStrScan(s, sub, lo, hi);
+  if i > 0 then Result := PyStrCharOfByte(s, i);
 end;
 
 function pystr_index_range(const s, sub: AnsiString; a, b: Integer): Integer;
@@ -5558,14 +5580,16 @@ end;
 
 function pystr_rfind_from(const s, sub: AnsiString; a: Integer): Integer;
 begin
-  Result := pystr_rfind(pystr_slice(s, a, PY_SLICE_OMIT), sub);
-  if Result >= 0 then Result := Result + PyWindowStart(PyStrCharLen(s), a);
+  Result := pystr_rfind_range(s, sub, a, PY_SLICE_OMIT);
 end;
 
 function pystr_rfind_range(const s, sub: AnsiString; a, b: Integer): Integer;
+var lo, hi, i: Integer;
 begin
-  Result := pystr_rfind(pystr_slice(s, a, b), sub);
-  if Result >= 0 then Result := Result + PyWindowStart(PyStrCharLen(s), a);
+  Result := -1;
+  if not PyStrWindow(s, a, b, lo, hi) then Exit;
+  for i := hi - Length(sub) downto lo do
+    if PyStrMatchAt(s, i, sub) then begin Result := PyStrCharOfByte(s, i); Exit; end;
 end;
 
 function pystr_startswith_any(const s: AnsiString; const v: Variant): Boolean;
@@ -5629,22 +5653,26 @@ end;
 
 function pystr_startswith_from(const s, pre: AnsiString; a: Integer): Boolean;
 begin
-  Result := pystr_startswith(pystr_slice(s, a, PY_SLICE_OMIT), pre);
+  Result := pystr_startswith_range(s, pre, a, PY_SLICE_OMIT);
 end;
 
 function pystr_startswith_range(const s, pre: AnsiString; a, b: Integer): Boolean;
+var lo, hi: Integer;
 begin
-  Result := pystr_startswith(pystr_slice(s, a, b), pre);
+  Result := PyStrWindow(s, a, b, lo, hi) and (hi - lo >= Length(pre)) and
+            PyStrMatchAt(s, lo, pre);
 end;
 
 function pystr_endswith_from(const s, suf: AnsiString; a: Integer): Boolean;
 begin
-  Result := pystr_endswith(pystr_slice(s, a, PY_SLICE_OMIT), suf);
+  Result := pystr_endswith_range(s, suf, a, PY_SLICE_OMIT);
 end;
 
 function pystr_endswith_range(const s, suf: AnsiString; a, b: Integer): Boolean;
+var lo, hi: Integer;
 begin
-  Result := pystr_endswith(pystr_slice(s, a, b), suf);
+  Result := PyStrWindow(s, a, b, lo, hi) and (hi - lo >= Length(suf)) and
+            PyStrMatchAt(s, hi - Length(suf), suf);
 end;
 
 function PyIsWordCh(c: Char): Boolean;

@@ -4,7 +4,7 @@ prio: 25
 type: feature
 blocked-by: []
 summary: "Make pystr_isascii O(1) by reading PXX_FLAG_ASCII — but first MEASURE whether every string reaching it carries a header, because a false positive there is a silent wrong answer on exactly the non-ASCII strings the character surface exists for"
-status: backlog
+status: done
 ---
 
 # The ASCII flag as an O(1) answer for `pystr_isascii`
@@ -66,3 +66,23 @@ uforth corpus is the cheap version of steps 1–2.
 byte-identical to its `.expected` + `tools/gate.sh quick`. A pin, since it edits
 `compiler/builtin/**`. The uforth corpus is the performance oracle: it already
 has a recorded CPython-identical output and a recorded runtime.
+
+## 2026-12-23: there already; what was still slow
+
+`pystr_isascii` keeps its answer in the string's header (PXXStrAsciiCached, with
+PXX_FLAG_ASCII_KNOWN to tell "no" from "not looked yet"), so indexing and slicing
+ASCII text do not scan. Measured: walking a string of 80000 characters by index
+44 ms, by slices of three 20 ms, both linear.
+
+Not linear was `s.find(x, pos)`: every search with a start or an end took a copy
+of the window. 80000 characters scanned that way took 3.0 s, now 8 ms. The same
+for rfind, index, count, startswith and endswith. An empty needle is no longer
+found by a start past the end.
+
+Left: on text that is NOT ASCII an offset is still mapped to its byte by a walk
+from the front, so such a scan stays quadratic there.
+
+Test: test_nilpy_str_search_in_a_window.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

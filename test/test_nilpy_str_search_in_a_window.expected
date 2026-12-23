@@ -1,0 +1,23 @@
+'abcabc' '' [(0, 6, 7, True, True), (0, 0, 1, True, True), (0, 2, 3, True, True), (0, 5, 6, True, True), (0, 0, 1, True, True), (0, 1, 2, True, True)] 194114712
+'abcabc' 'a' [(0, 3, 2, True, False), (-1, -1, 0, False, False), (0, 0, 1, True, False), (0, 3, 2, True, False), (-1, -1, 0, False, False), (0, 0, 1, True, True)] 527934743
+'abcabc' 'bc' [(1, 4, 2, False, True), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (1, 1, 1, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False)] 822152395
+'abcabc' 'l' [(-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False)] 880398570
+'abcabc' '世' [(-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False)] 880398570
+'abcabc' 'zz' [(-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False)] 880398570
+'abcabc' 'abcabcabc' [(-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False)] 880398570
+'' '' [(0, 0, 1, True, True), (0, 0, 1, True, True), (0, 0, 1, True, True), (0, 0, 1, True, True), (0, 0, 1, True, True), (0, 0, 1, True, True)] 370980503
+'' 'a' [(-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False)] 880398570
+'' 'bc' [(-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False)] 880398570
+'' 'l' [(-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False)] 880398570
+'' '世' [(-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False)] 880398570
+'' 'zz' [(-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False)] 880398570
+'' 'abcabcabc' [(-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False)] 880398570
+'héllo世l' '' [(0, 7, 8, True, True), (0, 0, 1, True, True), (0, 3, 4, True, True), (0, 6, 7, True, True), (0, 0, 1, True, True), (0, 1, 2, True, True)] 195752634
+'héllo世l' 'a' [(-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False)] 880398570
+'héllo世l' 'bc' [(-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False)] 880398570
+'héllo世l' 'l' [(2, 6, 3, False, True), (-1, -1, 0, False, False), (2, 2, 1, False, True), (2, 3, 2, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False)] 806348666
+'héllo世l' '世' [(5, 5, 1, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (5, 5, 1, False, True), (-1, -1, 0, False, False), (-1, -1, 0, False, False)] 447827738
+'héllo世l' 'zz' [(-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False)] 880398570
+'héllo世l' 'abcabcabc' [(-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False), (-1, -1, 0, False, False)] 880398570
+5 substring not found substring not found 2
+50000

@@ -241,7 +241,7 @@ _none_
 | task-a-add-fu-to-the-compiler-usage-line | A | 40 | task | One line: `-FuDIR` is missing from the compiler's own `usage:` output, so the flag that makes a third-party Python package resolvable is undiscoverable from the compiler itself. The docs half is done (doc-n-fu-is-how-a-python-package-is-found); this is the code half that ticket split off. | — |
 | task-a-devdocs-developer-is-83-unowned-pages-and-73-are-two-months-stale | A | 40 | task | devdocs/developer/ is 83 .md files that CLAUDE.md and devdocs/dev/README.md both fail to name, so no lane owns it. 73 of 83 were last touched on 2026-06-26 by the commit that CREATED the tree, and that same commit broke citations inside it: 35 of 157 distinct cited paths do not resolve, including one that points at docs/historic/ for a file the split moved to devdocs/developer/historic/. Rationale is measured, not assumed: across the whole night's audit, doc accuracy tracked WHO IS ACCOUNTABLE for a page, not how many people read it -- docs/** (owned by D, fewer readers who could check it) was more accurate than devdocs/dev/** (heavily read, unowned). | — |
 
-## backlog-nilpy (57)
+## backlog-nilpy (56)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -284,7 +284,6 @@ _none_
 | feature-n-route-pypal-through-wasi-imports-so-nilpy-can-do-file-io-on-wasm32 | N | 25 | feature | pypal on wasm32 returns a defined -1 from every entry point rather than trapping (the ESP precedent), which is what made NilPy compile for that target at all. It is not real file I/O: `open` fails, `os.listdir` is empty, `time.time()` raises. wasi preview1 HAS open/read/write/close/seek/getcwd/unlink/rename/readlink as imports, and lib/rtl/platform/wasi already binds them for the Pascal RTL -- so the work is a pypal backend that calls those imports, not new capability. ppoll is the one that does not map. | — |
 | feature-n-specialise-a-dunder-body-on-the-operand-type-the-call-site-already-knows | N | 30 | feature | PRIO 30 (coordinator, 2026-09-24): the one real program that motivated it gains one typed operand, and the unsoundness below gates only this feature -- at HEAD the untyped operator path gives CPython's answer for the duck-typed case. A bare dunder operand (`def __add__(self, o)`) stays a variant because the call-site typer counts `.name(` calls and an operator is never spelled that way, so every `o.x` in the body runs the dynamic attribute protocol. Measured 2026-09-24 at HEAD: 2.7x (bare 0.48 s vs annotated 0.07 s for the accumulator loop inside a def). An operator-site arm was BUILT AND REVERTED: counting operators whose left operand is untyped vetoes every dunder, and skipping them is unsound -- a run-time-dispatched `xs[0] + xs[1]` with a duck-typed object then raises where CPython answers. BLOCKED on the operator dispatch path giving a class-typed operand the protection the METHOD path demonstrably has (getattr-called duck objects give CPython's answer there). Low payoff on lekkerzeilen: the arm typed exactly one dunder operand (Quat.__mul__.o)." | — |
 | feature-nilpy-a-genexpr-is-lazy-not-materialised | N | 30 | feature | A genexpr's elements are built EAGERLY and then walked by a cursor, so single consumption is right but an INFINITE genexpr still cannot be expressed and side effects all happen at construction. True laziness means a TPyIter whose mapping is the element expression. | — |
-| feature-nilpy-ascii-flag-fast-path | N | 25 | feature | Make pystr_isascii O(1) by reading PXX_FLAG_ASCII — but first MEASURE whether every string reaching it carries a header, because a false positive there is a silent wrong answer on exactly the non-ASCII strings the character surface exists for | — |
 | feature-nilpy-class-introspection-attributes | N | 25 | feature | `vars(o)` / `o.__dict__`, `A.__mro__`, `A.__bases__`, `A.__module__` and `e.__cause__` are absent. | — |
 | feature-nilpy-collections-and-string-methods | N | 30 | feature | NilPy: list / dict + string methods (split/join/strip) | — |
 | feature-nilpy-cpyext-cycle-collector | N | 30 | feature | cpyext: a cycle collector for the extension object model | — |
@@ -917,9 +916,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (5615)
+## done (5616)
 
-5615 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+5616 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1350,7 +1349,6 @@ _none_
 - [p 25] [N] feature-n-int-of-a-typed-float-beyond-int64-is-not-a-big-int
 - [p 25] [N] feature-n-route-pypal-through-wasi-imports-so-nilpy-can-do-file-io-on-wasm32
 - [p 25] [A] feature-nilpy-arc-cross-parity
-- [p 25] [N] feature-nilpy-ascii-flag-fast-path
 - [p 25] [N] feature-nilpy-class-introspection-attributes
 - [p 25] [N] feature-nilpy-hoist-constant-container-literals-out-of-a-loop-condition
 - [p 25] [A+O] feature-opt-arch-level-and-dispatch

@@ -1,0 +1,30 @@
+# find, index, rfind, rindex, count, startswith and endswith with a start and an
+# end: every combination, on ASCII and on wider text, against CPython. The search
+# ran on a copy of the window, so a scan by s.find(x, pos) was quadratic.
+vals = [-9, -4, -1, 0, 1, 2, 3, 5, 6, 7, 9]
+for s in ("abcabc", "", "h\u00e9llo\u4e16l"):
+    for sub in ("", "a", "bc", "l", "\u4e16", "zz", "abcabcabc"):
+        out = []
+        for a in vals:
+            out.append((s.find(sub, a), s.rfind(sub, a), s.count(sub, a), s.startswith(sub, a), s.endswith(sub, a)))
+            for b in vals:
+                out.append((s.find(sub, a, b), s.rfind(sub, a, b), s.count(sub, a, b), s.startswith(sub, a, b), s.endswith(sub, a, b)))
+        h = 0
+        for t in out:
+            for x in t:
+                h = (h * 31 + int(x) + 7) % 1000000007
+        print(repr(s), repr(sub), out[:6], h)
+def bad(f):
+    try:
+        return f()
+    except ValueError as e:
+        return str(e)
+s = "abcabc"
+print(bad(lambda: s.index("c", 3)), bad(lambda: s.index("a", 4)), bad(lambda: s.index("a", 1, 3)), bad(lambda: s.index("c", -4, -3)))
+big = "abcd" * 50000
+n = 0
+p = big.find("b")
+while p >= 0:
+    n += 1
+    p = big.find("b", p + 1)
+print(n)
