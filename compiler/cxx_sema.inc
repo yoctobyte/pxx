@@ -107,8 +107,49 @@ function CxsLambdaCanThis: Boolean; forward;
 function CxsInClosure: Boolean; forward;
 function CxsCallRet(f: Integer): Integer; forward;
 
-procedure CxsMarkUsed(d: Integer);
+{ Uses found in a body analysed only for its return type, from inside
+  decltype or sizeof, are held until that function is used itself.
+  FMT_COMPILE ("{0}{1}") names get_type<-1, Args> in a branch if constexpr
+  discards; get<-1>'s body, analysed for its `const auto &`, marked get<-2>
+  used, and that was emitted although it has no call to resolve.
+  CxsHold[CxsHoldBase .. CxsHoldN - 1] are the functions being analysed so;
+  none: a use counts at once. CxsHeldHead, by function, starts the list of
+  what it uses }
+var
+  CxsHold: array of Integer;
+  CxsHoldBase: Integer = 0;
+  CxsHoldN: Integer = 0;
+  CxsHeldHead: array of Integer;
+  CxsHeldD, CxsHeldNext: array of Integer;
+  CxsHeldN: Integer = 0;
+
+procedure CxsHoldPush(f: Integer);
+begin
+  if CxsHoldN >= Length(CxsHold) then SetLength(CxsHold, CxsHoldN * 2 + 16);
+  CxsHold[CxsHoldN] := f;
+  Inc(CxsHoldN);
+end;
+
+procedure CxsHoldUse(f, d: Integer);
 var i: Integer;
+begin
+  if f >= Length(CxsHeldHead) then begin
+    i := Length(CxsHeldHead);
+    SetLength(CxsHeldHead, CtDN + 1024);
+    while i < Length(CxsHeldHead) do begin CxsHeldHead[i] := -1; Inc(i); end;
+  end;
+  if CxsHeldN >= Length(CxsHeldD) then begin
+    SetLength(CxsHeldD, CxsHeldN * 2 + 64);
+    SetLength(CxsHeldNext, CxsHeldN * 2 + 64);
+  end;
+  CxsHeldD[CxsHeldN] := d;
+  CxsHeldNext[CxsHeldN] := CxsHeldHead[f];
+  CxsHeldHead[f] := CxsHeldN;
+  Inc(CxsHeldN);
+end;
+
+procedure CxsMarkUsed(d: Integer);
+var i, sBase, sFn: Integer;
 begin
   if d < 0 then Exit;
   { a name in an unevaluated operand is not odr-used ([basic.def.odr]/4):
@@ -122,6 +163,11 @@ begin
     while i < Length(CxsUsed) do begin CxsUsed[i] := False; CxsUsedBy[i] := -1; Inc(i); end;
   end;
   if CxsUsed[d] then Exit;
+  if CxsHoldN > CxsHoldBase then
+  begin
+    for i := CxsHoldBase to CxsHoldN - 1 do CxsHoldUse(CxsHold[i], d);
+    Exit;
+  end;
   CxsUsed[d] := True;
   CxsUsedBy[d] := CxsFn;
   { [temp.inst]/16 leaves the depth of nested instantiation to the
@@ -144,6 +190,15 @@ begin
   if CxsWorkN >= Length(CxsWork) then SetLength(CxsWork, CxsWorkN * 2 + 64);
   CxsWork[CxsWorkN] := d;
   Inc(CxsWorkN);
+  if (d < Length(CxsHeldHead)) and (CxsHeldHead[d] >= 0) then
+  begin
+    i := CxsHeldHead[d];
+    CxsHeldHead[d] := -1;
+    sFn := CxsFn; sBase := CxsHoldBase;
+    CxsFn := d; CxsHoldBase := CxsHoldN;
+    while i >= 0 do begin CxsMarkUsed(CxsHeldD[i]); i := CxsHeldNext[i]; end;
+    CxsFn := sFn; CxsHoldBase := sBase;
+  end;
 end;
 
 function CxsIsUsed(d: Integer): Boolean;
@@ -1883,6 +1938,7 @@ var CxsVarInitDone: array of Boolean;   { CxsVarInit ran (on use, or from the wo
   undeclared. }
 procedure CxsDeduceAutoOnUse(d: Integer);
 var t, i, sScope, sFn, sThis, sCv, it, sUn, sPr: Integer;
+  sBase: Integer;
 begin
   if CtDKind[d] <> cdkVar then Exit;
   t := CtDType[d];
@@ -1910,13 +1966,17 @@ begin
       begin }
     sScope := CxsScope; sFn := CxsFn; sThis := CxsThisCls; sCv := CxsThisCv; sUn := CxsUneval; sPr := CxtProbe;
     CxsUneval := 0; CxtProbe := 0;
+    sBase := CxsHoldBase; CxsHoldBase := CxsHoldN;
     CxsVarInit(d);
+    CxsHoldBase := sBase;
     CxsScope := sScope; CxsFn := sFn; CxsThisCls := sThis; CxsThisCv := sCv; CxsUneval := sUn; CxtProbe := sPr;
     Exit;
   end;
   sScope := CxsScope; sFn := CxsFn; sThis := CxsThisCls; sCv := CxsThisCv; sUn := CxsUneval; sPr := CxtProbe;
   CxsFn := -1; CxsThisCls := -1; CxsScope := CtDScope[d]; CxsUneval := 0; CxtProbe := 0;
+  sBase := CxsHoldBase; CxsHoldBase := CxsHoldN;
   CxsExpr(i);
+  CxsHoldBase := sBase;
   CxsScope := sScope; CxsFn := sFn; CxsThisCls := sThis; CxsThisCv := sCv; CxsUneval := sUn; CxtProbe := sPr;
   it := CtNType[i];
   if (it < 0) or (CtTKind[CtUnqual(CtNonRef(t))] <> ctkAuto) then Exit;
@@ -1936,7 +1996,7 @@ end;
   ("an unresolved name: value") and PrevActions was left sizeless and
   unemitted }
 procedure CxsConstInitOnUse(d: Integer);
-var t, sScope, sFn, sThis, sCv, sUn, sPr: Integer;
+var t, sScope, sFn, sThis, sCv, sUn, sPr, sBase: Integer;
 begin
   if (CtDKind[d] <> cdkVar) or (CtDBody[d] < 0) or (CtDScope[d] < 0) then Exit;
   if CtSKind[CtDScope[d]] <> cskNamespace then Exit;
@@ -1949,7 +2009,9 @@ begin
   { evaluated, as CxsDeduceAutoOnUse's }
   sScope := CxsScope; sFn := CxsFn; sThis := CxsThisCls; sCv := CxsThisCv; sUn := CxsUneval; sPr := CxtProbe;
   CxsUneval := 0; CxtProbe := 0;
+  sBase := CxsHoldBase; CxsHoldBase := CxsHoldN;
   CxsVarInit(d);
+  CxsHoldBase := sBase;
   CxsScope := sScope; CxsFn := sFn; CxsThisCls := sThis; CxsThisCv := sCv; CxsUneval := sUn; CxtProbe := sPr;
 end;
 
@@ -3452,7 +3514,7 @@ end;
 
 { fill the default arguments call n lacks for function f }
 procedure CxsDefaults(n, f, have: Integer);
-var ps, i, p, ins, cnt, dn: Integer;
+var ps, i, p, ins, cnt, dn, sBase: Integer;
 begin
   CxoSpecDefaults(f);
   { a member of a class template instance shares its pattern'''s parameters
@@ -3503,6 +3565,7 @@ begin
         begin
           ins := CxsScope;
           CxsScope := ps;
+          sBase := CxsHoldBase; CxsHoldBase := CxsHoldN;
           { a braced default initializes the parameter (copy-list-init:
             gcc c-parser'''s `attr_state = {}`) }
           if (CtNKind[dn] = cnkInitList) and (CtNType[dn] < 0) then
@@ -3517,6 +3580,7 @@ begin
           else
             CxsExpr(dn);
           CxsScope := ins;
+          CxsHoldBase := sBase;
         end;
         ins := CtNode(cnkCast, CtNTok[n]);
         CtNIVal[ins] := 7;   { a default argument: emit A as is }
@@ -5918,7 +5982,7 @@ end;
 { field f's default member initializer, analysed (a class template
   instance's from its pattern's), or -1 }
 function CxsFieldInit(f: Integer): Integer;
-var saveScope, saveFn, saveThis, saveCv: Integer;
+var saveScope, saveFn, saveThis, saveCv, sBase: Integer;
 begin
   Result := -1;
   if (CtDBody[f] < 0) and (CtDPattern[f] >= 0) and (CtDKind[CtDPattern[f]] = cdkField) and
@@ -5937,7 +6001,9 @@ begin
       CxsThisCls := CxsMemberScopeClass(f);
       CxsThisCv := 0;
     end;
+    sBase := CxsHoldBase; CxsHoldBase := CxsHoldN;
     CtDBody[f] := CxsInit(f, 1, CtDBody[f], CtDTok[f]);
+    CxsHoldBase := sBase;
     CxsScope := saveScope; CxsFn := saveFn; CxsThisCls := saveThis; CxsThisCv := saveCv;
   end;
   Result := CtDBody[f];
@@ -7841,7 +7907,7 @@ end;
 var CxsFnDone: array of Byte;   { 1 = being analysed, 2 = analysed }
 
 procedure CxsFunction(f: Integer);
-var body, saveFn, saveCls, saveCv, saveScope, i, saveUneval: Integer; saveAddr: Boolean;
+var body, saveFn, saveCls, saveCv, saveScope, i, saveUneval, sHold, sBase: Integer; saveAddr: Boolean;
 begin
   body := CtDBody[f];
   if body < 0 then Exit;
@@ -7871,6 +7937,10 @@ begin
     operator()<int> first, and its `k` stayed a bare field name in the C
     (std::variant's copy assignment, whose visitor writes this->...) }
   saveUneval := CxsUneval; saveAddr := CxsAddrMember;
+  sHold := CxsHoldN; sBase := CxsHoldBase;
+  if CxsIsUsed(f) then CxsHoldBase := CxsHoldN
+  else if saveUneval > 0 then begin CxsHoldBase := CxsHoldN; CxsHoldPush(f); end
+  else if CxsHoldN > CxsHoldBase then CxsHoldPush(f);
   CxsUneval := 0; CxsAddrMember := False;
   CxsFn := f;
   CxsThisCls := -1;
@@ -7889,6 +7959,7 @@ begin
   CxsFnDone[f] := 2;
   CxsFn := saveFn; CxsThisCls := saveCls; CxsThisCv := saveCv; CxsScope := saveScope;
   CxsUneval := saveUneval; CxsAddrMember := saveAddr;
+  CxsHoldN := sHold; CxsHoldBase := sBase;
 end;
 
 { is d inside a template (so analysed only per instance)? An explicit

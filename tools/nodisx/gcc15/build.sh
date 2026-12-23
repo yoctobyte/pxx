@@ -21,8 +21,9 @@
 #   bypassed() below fails the build if that ever happens again.
 # - pxx has no vector types (feature-c-gnu-vector-types): libcpp's SSE line
 #   search and libiberty's SHA-NI sha1 are turned off, their portable C is used.
-# - --enable-float128=no is mpfr's: its probe asks gcc, which has _Float128;
-#   pxx's C does not (feature-c-floatn-type-names).
+# - mpfr is configured without _Float128 and _Decimal64: its probes ask gcc,
+#   which has both; pxx's C does not (feature-c-floatn-type-names). Only mpfr:
+#   the same switches given to gcc would change the gcc being built.
 # - mpc_get_dc and mpc_get_ldc (mpc/src/get_x.c) return a C complex number; pxx
 #   has no complex arithmetic (feature-c-imaginary-constants), and gcc does not
 #   call them: compiled out.
@@ -57,6 +58,10 @@ if [ "$MODE" != gcc ]; then
   grep -q 'defined(PXX_NO_VECTORS)' "$WORK/src/gcc-15.2.0/libcpp/lex.cc" || { echo "build.sh: lex.cc not patched" >&2; exit 1; }
   sed -i 's/^#if\(def\| defined(\) *HAVE_X86_SHA1_HW_SUPPORT)*/#if defined(HAVE_X86_SHA1_HW_SUPPORT) \&\& !defined(PXX_NO_VECTORS)/' "$WORK/src/gcc-15.2.0/libiberty/sha1.c"
   sed -i 's/^#ifdef HAVE_COMPLEX_H/#if defined(HAVE_COMPLEX_H) \&\& !defined(PXX_NO_VECTORS)/' "$WORK/src/gcc-15.2.0/mpc/src/get_x.c"
+  C15="$WORK/src/gcc-15.2.0/configure"
+  grep -q "mpfr_configure_flags='--disable-float128" "$C15" ||
+    sed -i "s/^  extra_mpfr_configure_flags='/&--disable-float128 --disable-decimal-float /" "$C15"
+  grep -q "mpfr_configure_flags='--disable-float128" "$C15" || { echo "build.sh: mpfr flags not set" >&2; exit 1; }
   export PXXGCC_GLIBC=1 PXXGCC_PREDEF="$L/predefh.h" PXXGCC_LOG="$L"
   [ "$MODE" = census ] && export PXXGCC_FALLBACK=1
   : > "$L/ok.txt"; : > "$L/fail.txt"
@@ -74,7 +79,7 @@ report () {
 cd "$B"
 CC=$CCX CXX=$CXXX ../src/gcc-15.2.0/configure --prefix="$P" \
   --enable-languages=c,c++ --disable-bootstrap --disable-multilib --disable-nls --without-isl \
-  --enable-float128=no --disable-lto --disable-plugin --disable-libcc1 --disable-shared --disable-libsanitizer --disable-libgomp \
+  --disable-lto --disable-plugin --disable-libcc1 --disable-shared --disable-libsanitizer --disable-libgomp \
   --disable-libquadmath --disable-libssp --disable-libvtv --disable-libitm --disable-libatomic \
   > "$L/configure.log" 2>&1 || { tail -20 "$L/configure.log"; exit 1; }
 K=; [ "$MODE" = pxx ] && K=-k
