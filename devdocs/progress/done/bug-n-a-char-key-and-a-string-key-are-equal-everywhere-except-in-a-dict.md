@@ -90,4 +90,4 @@ kind of change `tools/gate.sh quick` is worth running for.
 Option 1: PyVarEq and PyVarHashKey read a VT_CHAR as its one-character str. Checked from Pascal (store under a Char, fetch by string, and the reverse); no NilPy program can reach it.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 73ac88381f.

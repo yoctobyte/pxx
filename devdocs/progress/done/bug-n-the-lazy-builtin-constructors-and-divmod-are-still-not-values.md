@@ -109,4 +109,4 @@ take different pylib arms today.
 Used as a value each becomes the lambda making the call (PyShimValues), so the parser still picks the helper by argument type. map as a value takes one iterable. A file that also binds the name (a parameter called map) keeps the refusal. Test: test_nilpy_map_zip_divmod_as_values.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 73ac88381f.

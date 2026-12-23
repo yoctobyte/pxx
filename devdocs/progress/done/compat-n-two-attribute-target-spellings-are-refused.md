@@ -42,4 +42,4 @@ and `for xs[1] in ...`, still refused by name.
 The for half: PyForTargets binds a hidden name and stores it first in the body. Test: test_nilpy_a_for_loop_stores_into_an_attribute_or_item.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 73ac88381f.

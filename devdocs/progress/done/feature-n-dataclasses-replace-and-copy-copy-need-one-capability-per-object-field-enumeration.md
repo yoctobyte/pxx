@@ -124,4 +124,4 @@ alone — the coupling is invisible from inside either ticket.
 Field enumeration comes from the class RTTI (pyobj_slot_get/set, pyobj_clone in pylib). copy.copy and copy.deepcopy take any object, honour __copy__/__deepcopy__, and raise for what cannot be copied; dataclasses.replace also as an imported name; asdict, astuple, fields (names only) and is_dataclass exist. __reduce_ex__ is not consulted, and replace() does not run __post_init__. Tests: test_nilpy_copy_and_deepcopy_of_objects, test_nilpy_dataclasses_asdict_fields_replace.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 73ac88381f.
