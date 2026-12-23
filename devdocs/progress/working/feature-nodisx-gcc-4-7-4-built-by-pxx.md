@@ -74,3 +74,16 @@ Next:
   live against glibc. Still to do for the on-site form: pre-recorded
   configure answers, pxx --link (or a pxx-built ld) for every link, .S
   through pxx's gas, and a run with pxx, sh and toybox only. Then g++.
+- 2026-12-23, try 8 (b9cf9cabdd content, GCC47_LINK=pxx): PASS. Every
+  program is linked by `pxx --link` (43: the build/gen* generators, gmp's
+  gen-*, cpp, cc1, xgcc, collect2, lto-wrapper, gcov, gcc-ar/nm/ranlib,
+  fixincl); cc1 and xgcc are static executables; the 454 gcc links are
+  all configure probes (conftest*), and 0 host compiles went to gcc. gmp
+  is configured for host "none" (generic C), so the host build has no
+  assembly. smoke.c passes.
+  Left for the on-site form: (1) configure probes by pxx, or answers
+  pre-recorded for those that need running; (2) ar/ranlib from pxx or
+  toybox, not binutils; (3) the NEW gcc's own as and ld, which it calls
+  to build libgcc and for every compile: pxx's gas and pxx --link behind
+  `as`/`ld` names, or binutils built by pxx; (4) the run with pxx, sh and
+  toybox only. Then g++.

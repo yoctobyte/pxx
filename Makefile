@@ -23422,6 +23422,12 @@ test-core: $(COMPILER)
 	$(COMPILER) --link -o $(TESTTMP)/lar2 $(TESTTMP)/lar_main.o $(TESTTMP)/lar_thin.a > /dev/null
 	$(COMPILER) --link -o $(TESTTMP)/lar3 $(TESTTMP)/lar_main.o $(TESTTMP)/lar_b.a $(TESTTMP)/lar_a.a > /dev/null
 	tools/expect_same.sh link_archive "$$($(TESTTMP)/lar1) $$($(TESTTMP)/lar2) $$($(TESTTMP)/lar3)" "41 41 41"
+	# tools/nodisx/ar, the on-site ar/ranlib, built by pxx: an archive of the same objects, its listing, a link from it, and ranlib leaving it byte for byte
+	$(COMPILER) tools/nodisx/ar/ar.c $(TESTTMP)/pxxar > /dev/null
+	rm -f $(TESTTMP)/lar_pxxar.a $(TESTTMP)/lar_pxxar2.a
+	cd $(TESTTMP) && ./pxxar rc lar_pxxar.a lar_a_member_with_a_long_name.o lar_b.o lar_unused.o && cp lar_pxxar.a lar_pxxar2.a && ./pxxar s lar_pxxar2.a && cmp lar_pxxar.a lar_pxxar2.a
+	$(COMPILER) --link -o $(TESTTMP)/lar4 $(TESTTMP)/lar_main.o $(TESTTMP)/lar_pxxar.a > /dev/null
+	tools/expect_same.sh pxx_ar "$$(cd $(TESTTMP) && ./pxxar t lar_pxxar.a | tr '\n' ' ')$$($(TESTTMP)/lar4)" "lar_a_member_with_a_long_name.o lar_b.o lar_unused.o 41"
 	$(COMPILER) test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i > /dev/null
 	tools/expect_same.sh c_crtl_sse2_ssse3_intrinsics "$$($(TESTTMP)/c_sse2i)" "$$(cat test/c_crtl_sse2_ssse3_intrinsics.expected)"
 	$(COMPILER) -O2 test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i2 > /dev/null

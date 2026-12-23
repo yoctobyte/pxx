@@ -19,7 +19,9 @@ PXXGCC_GLIBC=1 (C against glibc's headers, not pxx's own C library: gcc 15's
 programs pass a FILE from libiberty's C to C++, which has glibc's),
 PXXGCC_STD (a C -std= for pxx, e.g. gnu89), CC_REAL, CXX_REAL, PXXGCC_LOG (a directory: ok.txt, fail.txt),
 PXXGCC_MEM_GB (address space per compile, default 10), PXXGCC_TIMEOUT (s),
-PXXGCC_TRACE (print each pxx command).
+PXXGCC_TRACE (print each pxx command), PXXGCC_LINK=pxx (links by pxx --link),
+PXXGCC_PROBES=pxx (configure's compiles, links and -E by pxx too),
+PXXGCC_NOHOST=1 (crtl's headers only, no /usr/include).
 """
 import os
 import re
@@ -36,6 +38,65 @@ real = shlex.split(os.environ.get('CXX_REAL', 'g++') if lang == 'cxx' else os.en
 
 def to_gcc():
     os.execvp(real[0], real + argv)
+
+
+# PXXGCC_PROBES=pxx: configure's own compiles, links and -E go to pxx too,
+# the on-site form (the target has no gcc to answer them). A probe that
+# fails is an answer, not a build failure: nothing is logged in fail.txt
+# and there is no gcc fallback. C only.
+probes = os.environ.get('PXXGCC_PROBES') == 'pxx' and lang == 'cc'
+# PXXGCC_NOHOST=1: crtl's headers only, never the host's /usr/include (the
+# target has none); a header crtl lacks is then missing, as it is on site
+nohost = ['--no-host-include'] if os.environ.get('PXXGCC_NOHOST') == '1' and lang == 'cc' else []
+
+
+def preprocess_by_pxx():
+    """`cc -E src` through `pxx --dump-pp`, which also prints the crtl
+    sources pxx pulls in, spliced in where their header is included: the
+    stretches whose line markers name lib/crtl/src are left out, so the
+    output is the translation unit gcc -E would give."""
+    flags, srcs, out, k = [], [], None, 0
+    while k < len(argv):
+        a = argv[k]
+        k += 1
+        if a in ('-I', '-D', '-U', '-include', '-isystem', '-iquote', '-o'):
+            v = argv[k]
+            k += 1
+            if a == '-o':
+                out = v
+            elif a in ('-isystem', '-iquote'):
+                flags.append('-I' + v)
+            elif a == '-include':
+                flags += ['-include', v]
+            else:
+                flags.append(a + v)
+        elif a.startswith(('-I', '-D', '-U')):
+            flags.append(a)
+        elif not a.startswith('-'):
+            srcs.append(a)
+    if len(srcs) != 1:
+        to_gcc()
+    tmp = '%s.pxxpp.%d' % (os.path.basename(srcs[0]), os.getpid())
+    cmd = [os.environ['PXX'], '--dump-pp'] + nohost + ['-include', os.environ['PXXGCC_PREDEF']] + flags + [srcs[0], tmp]
+    p = subprocess.run(cmd, capture_output=True, text=True, errors='replace')
+    if os.path.exists(tmp):
+        os.unlink(tmp)
+    if p.returncode != 0:
+        sys.stderr.write(p.stderr or p.stdout[-2000:])
+        sys.exit(p.returncode)
+    keep, lines = True, []
+    for ln in p.stdout.splitlines(True):
+        if ln.startswith('# ') and '"' in ln:
+            keep = '/lib/crtl/src/' not in ln
+        if keep:
+            lines.append(ln)
+    text = ''.join(lines)
+    if out and out != '-':
+        with open(out, 'w') as f:
+            f.write(text)
+    else:
+        sys.stdout.write(text)
+    sys.exit(0)
 
 
 def log(name, text):
@@ -75,7 +136,7 @@ def link_by_pxx():
         else:
             ins.append(a)
     srcs = [x for x in ins if not x.endswith(('.o', '.a'))]
-    if os.path.basename(out).startswith('conftest') or '-shared' in argv:
+    if (os.path.basename(out).startswith('conftest') and not probes) or '-shared' in argv:
         log('links.txt', 'gcc\t' + os.getcwd() + '\t' + out)
         return False
     # `cc -o prog a.c b.o` (gmp's gen-* programs): each source compiled by
@@ -110,13 +171,19 @@ def link_by_pxx():
     cmd = [os.environ['PXX'], '--link', '-o', out] + ins
     if os.environ.get('PXXGCC_TRACE'):
         sys.stderr.write('pxxcc.py: ' + ' '.join(cmd) + '\n')
-    p = subprocess.run(cmd)
+    # the linker's chatter (`ok:`, section counts) would land in configure's
+    # logs and in a probe's stderr check: shown only when the link fails
+    p = subprocess.run(cmd, capture_output=True, text=True, errors='replace')
+    if p.returncode != 0:
+        sys.stderr.write(p.stdout + p.stderr)
     log('links.txt', ('pxx' if p.returncode == 0 else 'FAIL') + '\t' + os.getcwd() + '\t' + out)
     sys.exit(p.returncode)
 
 
+if probes and '-E' in argv:
+    preprocess_by_pxx()
 if '-c' not in argv and '-E' not in argv and '-M' not in argv and '-MM' not in argv \
-        and os.environ.get('PXXGCC_LINK') == 'pxx' and '-o' in argv:
+        and os.environ.get('PXXGCC_LINK') == 'pxx' and ('-o' in argv or probes):
     link_by_pxx()
 if '-c' not in argv or '-E' in argv or '-M' in argv or '-MM' in argv:
     to_gcc()
@@ -143,7 +210,8 @@ while i < len(argv):
         args.append(a)
     elif not a.startswith('-'):
         srcs.append(a)
-if len(srcs) != 1 or os.path.basename(srcs[0]).startswith('conftest'):
+probe = os.path.basename(srcs[0]).startswith('conftest') if len(srcs) == 1 else False
+if len(srcs) != 1 or (probe and not probes):
     to_gcc()
 src = srcs[0]
 cxx = src.endswith(('.cc', '.cpp', '.cxx')) or (lang == 'cxx' and src.endswith('.c'))
@@ -163,7 +231,7 @@ if cxx:
         '-include', os.path.join(home, 'tools/cxx/gxx15-cxx17-predefs.h')]
 else:
     args = [a for a in args if a not in ('-fno-exceptions', '-fno-rtti')]
-    cmd += ['--emit-obj', '--threadsafe']
+    cmd += ['--emit-obj', '--threadsafe'] + nohost
     # the C dialect the host build means, e.g. gnu89 for gcc 4.7.4: its
     # predefines say __GNUC_GNU_INLINE__, and gmp.h's `extern __inline__`
     # must then give no external definition (pxx's -std=gnu89 does that)
@@ -197,6 +265,10 @@ except subprocess.TimeoutExpired:
     rc, text = 124, 'error: timeout'
 took = '%.0f' % (time.time() - t0)
 where = os.path.relpath(os.path.abspath(src), os.environ.get('PXXGCC_TOP', '/'))
+if probe and (rc != 0 or not os.path.exists(out)):
+    # a probe's failure is configure's answer: its errors as a compiler's
+    sys.stderr.write(text[-4000:])
+    sys.exit(rc if 0 < rc < 126 else 1)
 if rc != 0 or not os.path.exists(out):
     m = re.search(r'^.*(?:rror|out of memory).*$', text, re.M)
     log('fail.txt', '\t'.join([where, 'rc %d' % rc, took + 's', (m.group(0) if m else text[-200:]).replace('\n', ' ')[:400],
@@ -205,7 +277,8 @@ if rc != 0 or not os.path.exists(out):
     if os.environ.get('PXXGCC_FALLBACK') == '1':
         to_gcc()
     sys.exit(rc if 0 < rc < 126 else 1)
-log('ok.txt', where + '\t' + took + 's')
+if not probe:
+    log('ok.txt', where + '\t' + took + 's')
 # pxx writes no dependencies: record the source alone (build.sh builds clean)
 if dep:
     with open(dep, 'w') as f:

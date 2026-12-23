@@ -59,6 +59,18 @@ if [ "$MODE" = pxx ]; then
   # GCC47_LINK=pxx: the host programs are linked by `pxx --link` too, the
   # on-site form's link (pxxcc.py link_by_pxx); conftest links stay gcc's
   [ "${GCC47_LINK:-}" = pxx ] && export PXXGCC_LINK=pxx
+  # GCC47_PROBES=pxx (implies the link): configure's own compiles, links and
+  # -E go to pxx as well, against crtl's headers only, as on site
+  if [ "${GCC47_PROBES:-}" = pxx ]; then
+    export PXXGCC_LINK=pxx PXXGCC_PROBES=pxx PXXGCC_NOHOST=1 GCC47_LINK=pxx
+    unset ac_cv_func_obstack_vprintf
+    # and ar/ranlib built by pxx (tools/nodisx/ar), first on PATH, instead
+    # of binutils': every archive of the build is made by it
+    mkdir -p "$WORK/pxxbin"
+    "$PXX" "$HERE/../ar/ar.c" "$WORK/pxxbin/ar" > "$WORK/pxxbin/ar.log" 2>&1 || { cat "$WORK/pxxbin/ar.log"; exit 1; }
+    ln -sf ar "$WORK/pxxbin/ranlib"
+    export PATH="$WORK/pxxbin:$PATH" AR="$WORK/pxxbin/ar" RANLIB="$WORK/pxxbin/ranlib"
+  fi
   CCX="$WORK/pxx-cc"
 else
   CCX="gcc $GFLAGS"
