@@ -483,4 +483,4 @@ Still two to five times CPython: word counting in a dict (544 / 263), `split`,
 (allocation).
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 2e4e49b838.
