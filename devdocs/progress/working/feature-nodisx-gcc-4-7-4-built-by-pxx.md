@@ -111,3 +111,18 @@ Next:
 - Not chased: on bid64_div the gas front end picks the 5-byte jmp for a
   displacement of exactly -128 where gas uses the 2-byte one (same
   targets, padding absorbs it).
+- 2026-12-23, try 13 (ad29c52839, GCC47_PROBES=pxx): the whole build and
+  the install pass with pxx only: configure probes by pxx against crtl,
+  every compile and link by pxx, ar/ranlib from tools/nodisx/ar, the new
+  gcc's `as` = pxx's gas front end and its `ld` = `pxx --link` (ld.sh),
+  libgcc compiled against crtl's headers (fenv flags, sigcontext and
+  MINSIGSTKSZ added to crtl for it). The smoke link then refused the new
+  gcc's own .eh_frame: non-PIC gcc 4.7 writes it "aw". With --link taking
+  that, the INSTALLED gcc 4.7.4 compiles smoke.c (cc1 by pxx), assembles
+  it with pxx's gas, links it with pxx --link against crtl: a static
+  x86-64 program printing 149 249 75025 1.2411 3.
+  pxxlog/cmds.txt has the 1312 compile and link lines (PXXGCC_CMDLOG).
+- NEXT (on-site form): record.sh from cmds.txt + generated sources +
+  libgcc's xgcc lines; onsite.sh replaying them with pxx, sh, toybox. Open:
+  the paths configure bakes in (--with-as/--with-ld fall back to PATH; the
+  native system header dir needs one agreed location). Then g++.

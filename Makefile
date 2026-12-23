@@ -23542,6 +23542,11 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== gcc_object_link: gcc absent, NOT verified ==="; \
 	fi
+	./$(COMPILER) --emit-obj test/link_writable_eh_frame.s $(TESTTMP)/lweh.o > /dev/null
+	./$(COMPILER) --emit-obj --shared-runtime tools/nodisx/gcc47/pxxrt-anchor.c $(TESTTMP)/lweh_anchor.o > /dev/null
+	./$(COMPILER) --link -o $(TESTTMP)/lweh $(TESTTMP)/lweh.o $(TESTTMP)/lweh_anchor.o > $(TESTTMP)/lweh.log 2>&1 || { echo "FAIL: --link refused a writable .eh_frame"; tail -2 $(TESTTMP)/lweh.log; exit 1; }
+	$(TESTTMP)/lweh
+	@echo "PASS link_writable_eh_frame"
 	@# native/pxx-<arch> (install.sh's compiler on an aarch64/arm32/i386 host
 	@# with no FPC) must compile AND run a hello for its own arch under qemu;
 	@# stale, they fail loudly here. Regenerate with `make native-regen`.

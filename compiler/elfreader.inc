@@ -636,13 +636,17 @@ begin
     C++'s `.gcc_except_table`. Read-only data, with .data like .rodata.*.
     The .eh_frame inputs are concatenated with no terminator and no
     .eh_frame_hdr: enough for a C program, which never unwinds; C++
-    exceptions are not there yet. feature-nodisx-gcc-4-7-4-built-by-pxx }
-  else if (nm = '.rodata') or (nm = '.gcc_except_table') then
+    exceptions are not there yet. A non-PIC gcc 4.7 writes .eh_frame and
+    .gcc_except_table WRITABLE ("aw": EH_TABLES_CAN_BE_READ_ONLY is false
+    without -fpic), so both flag sets are taken; they land with .data either
+    way. feature-nodisx-gcc-4-7-4-built-by-pxx }
+  else if nm = '.rodata' then
     begin k := ELFLNK_K_RODATA; wantTy := 1; wantFl := 2; end
-  else if nm = '.eh_frame' then
+  else if (nm = '.eh_frame') or (nm = '.gcc_except_table') then
   begin
-    k := ELFLNK_K_RODATA; wantFl := 2;
-    if ty = $70000001 then wantTy := $70000001 else wantTy := 1;
+    k := ELFLNK_K_RODATA; wantTy := 1;
+    if (nm = '.eh_frame') and (ty = $70000001) then wantTy := $70000001;
+    if (fl and 1) <> 0 then wantFl := 3 else wantFl := 2;
   end
   { a LINK SET: pxx writes __attribute__((section("link_set_x"))) data as a
     writable PROGBITS section of that name (a const one as read-only) }
