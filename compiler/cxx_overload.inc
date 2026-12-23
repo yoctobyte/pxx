@@ -1165,6 +1165,21 @@ begin
             _RequireInputIter took { s1, s2 } of two strings, and
             cmake's RunSingleCommand ({ a, b, "x" }, ...) was ambiguous
             with the std::vector<std::string> overload) }
+          { an element not analysed yet (a name in a braced list nested in
+            another, `std::vector<A> v{{1, k}}`) has no type or value
+            category to deduce from: it cannot rule the template out. F &&
+            from it deduced nothing, A's `template <F> A (int, F &&)` did
+            not take {1, k}, so neither did vector's initializer_list
+            constructor (cmake's cmcmd.cxx, a vector of
+            cmCommandLineArgument built from { "-t", One, setToValue (x) }).
+            Not for a template with a pack, which takes any count: there
+            the elements that are analysed still decide (std::optional's
+            (in_place_t, _Args &&...) must not take {1, 2, nullopt}) }
+          e := CtNKid[n];
+          while (e >= 0) and not hasPack do begin
+            if (CtNKind[e] <> cnkInitList) and (CtNType[e] < 0) then Exit;
+            e := CtNNext[e];
+          end;
           l := CtList(cnt);
           e := CtNKid[n]; i := 0;
           while e >= 0 do begin CtListSet(l, i, e); Inc(i); e := CtNNext[e]; end;
