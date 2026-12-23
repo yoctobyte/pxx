@@ -18500,21 +18500,26 @@ end;
   run time from the object's own kind (pyseq_hasattr_*).
   bug-n-a-list-and-a-set-share-one-class-so-introspection-cannot-tell-them-apart }
 
-{ A statically typed dict, str, int or float receiver: its builtin surface is
-  answered at run time too (pyseq_hasattr_v -> PyBuiltinSurfaceHas), boxed to
+{ A statically typed dict, bytes, str, int, ... receiver: its builtin surface is
+  answered at run time too (pyseq_hasattr_v -> PySurface), boxed to
   a variant on the way in. A computed name has no other source for it.
   bug-n-hasattr-with-a-computed-name-cannot-see-a-builtin-method }
 function PyHasAttrBoxedSurface(recvNode: Integer): Boolean;
-var tk: TTypeKind; dci: Integer;
+var tk: TTypeKind; rec: Integer;
 begin
   Result := False;
   if recvNode < 0 then Exit;
   tk := IntToTypeKind(ASTTk[recvNode]);
-  if (tk = tyAnsiString) or (tk = tyString) or (tk = tyDouble) or
-     (tk = tyInteger) or (tk = tyInt64) then begin Result := True; Exit; end;
+  if (tk = tyAnsiString) or (tk = tyString) or (tk = tyChar) or (tk = tyDouble) or
+     (tk = tyInteger) or (tk = tyInt64) or (tk = tyBoolean) then begin Result := True; Exit; end;
   if tk <> tyClass then Exit;
-  dci := FindUClass('TPyDict');
-  Result := (dci >= 0) and (ResolveNodeRec(recvNode) = REC_UCLASS_BASE + dci);
+  rec := ResolveNodeRec(recvNode);
+  if rec < REC_UCLASS_BASE then Exit;
+  Result := (rec = REC_UCLASS_BASE + FindUClass('TPyDict')) or
+            (rec = REC_UCLASS_BASE + FindUClass('TPyBytes')) or
+            (rec = REC_UCLASS_BASE + FindUClass('TPyDeque')) or
+            (rec = REC_UCLASS_BASE + FindUClass('TPyRange')) or
+            (rec = REC_UCLASS_BASE + FindUClass('TPyComplex'));
 end;
 
 function PySeqHasAttrFixable(recvNode: Integer): Boolean;
@@ -67819,6 +67824,8 @@ begin
           is bound to another class later on }
         if IntToTypeKind(ASTTk[atRecv]) = tyVariant then atFld := -1
         else atFld := PyAttrFieldIdx(atRecv, atName);
+        { a builtin container's FIELDS are Pascal's (`FLen`), not attributes }
+        if (atFld >= 0) and PySeqHasAttrFixable(atRecv) then atFld := -1;
         { a FIELD read off a fresh object releases the object
           (PyBindOwnedOperandInline). Only a field: a method or property
           result may still refer to its receiver. }

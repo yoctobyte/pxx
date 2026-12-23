@@ -6774,7 +6774,7 @@ end;
   the only by-name table for those. Shared by PyCallDunder (`f()` on a
   variant) and PyCallKey1 (map/filter/sorted handed `s.upper`). }
 procedure PyBuiltinMethodCallL(inst: Pointer; args: TPyList; var res: Variant);
-var kw: TPyList; brecv: Variant; nm: AnsiString; done: Boolean; dct: TPyDict;
+var kw: TPyList; brecv: Variant; nm: AnsiString; done: Boolean; dct: TPyDict; rng: TPyRange;
 begin
     kw := TPyList.Create;
     try
@@ -6810,6 +6810,28 @@ begin
         else if (nm = 'pop') and (args.count = 1) then
           res := TPyList(pyvarobj(brecv)).pop(pyvar_to_int(args.at(0)))
         else done := False;
+      end
+      { these answer a machine integer, or are no method of the class at all }
+      else if (PPyRec(@brecv)^.VType = 7) and (args.count = 1) and ((nm = 'count') or (nm = 'index')) then
+      begin
+        if TObject(pyvarobj(brecv)) is TPyDeque then
+        begin
+          done := True;
+          if nm = 'count' then res := Int64(TPyDeque(pyvarobj(brecv)).count(args.at(0)))
+          else res := Int64(TPyDeque(pyvarobj(brecv)).index(args.at(0)));
+        end
+        else if TObject(pyvarobj(brecv)) is TPyRange then
+        begin
+          done := True;
+          rng := TPyRange(pyvarobj(brecv));
+          if pyvar_contains(brecv, args.at(0)) then
+          begin
+            if nm = 'count' then res := Int64(1)
+            else res := (pyvar_to_int(args.at(0)) - rng.FStart) div rng.FStep;
+          end
+          else if nm = 'count' then res := Int64(0)
+          else raise ValueError.Create(pyrepr_of(args.at(0)) + ' is not in range');
+        end;
       end;
       if done then
       else if PPyRec(@brecv)^.VType = 7 then

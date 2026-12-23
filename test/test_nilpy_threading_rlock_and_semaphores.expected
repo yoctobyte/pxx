@@ -1,0 +1,17 @@
+True True True
+[False, False, 'cannot release un-acquired lock']
+[False, False]
+RuntimeError cannot release un-acquired lock
+[True, True]
+2000
+1600
+True True False False
+True False
+True True False
+ValueError semaphore initial value must be >= 0
+ValueError n must be one or more
+0 True
+False
+ValueError Semaphore released too many times
+True True
+[]

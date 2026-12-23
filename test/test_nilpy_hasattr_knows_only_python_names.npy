@@ -1,0 +1,81 @@
+# hasattr and getattr on a builtin answer for Python's names, not for those of
+# the Pascal class behind it: hasattr((1, 2), "read") was True.
+from collections import deque, Counter, OrderedDict, defaultdict
+names = '__abs__ __add__ __and__ __bool__ __buffer__ __bytes__ __ceil__ __class__ __class_getitem__ __complex__ __contains__ __copy__ __delattr__ __delitem__ __dir__ __divmod__ __doc__ __eq__ __float__ __floor__ __floordiv__ __format__ __ge__ __getattribute__ __getitem__ __getnewargs__ __getstate__ __gt__ __hash__ __iadd__ __iand__ __imul__ __index__ __init__ __init_subclass__ __int__ __invert__ __ior__ __isub__ __iter__ __ixor__ __le__ __len__ __lshift__ __lt__ __missing__ __mod__ __mul__ __ne__ __neg__ __new__ __or__ __pos__ __pow__ __radd__ __rand__ __rdivmod__ __reduce__ __reduce_ex__ __release_buffer__ __repr__ __reversed__ __rfloordiv__ __rlshift__ __rmod__ __rmul__ __ror__ __round__ __rpow__ __rrshift__ __rshift__ __rsub__ __rtruediv__ __rxor__ __setattr__ __setitem__ __sizeof__ __str__ __sub__ __subclasshook__ __truediv__ __trunc__ __xor__ add append appendleft as_integer_ratio bit_count bit_length capitalize casefold center clear conjugate copy count decode denominator difference difference_update discard elements encode endswith expandtabs extend extendleft find format format_map from_bytes from_number fromhex fromkeys get hex imag index insert intersection intersection_update is_integer isalnum isalpha isascii isdecimal isdigit isdisjoint isidentifier islower isnumeric isprintable isspace issubset issuperset istitle isupper items join keys ljust lower lstrip maketrans maxlen most_common numerator partition pop popitem popleft real remove removeprefix removesuffix replace resize reverse rfind rindex rjust rotate rpartition rsplit rstrip setdefault sort split splitlines start startswith step stop strip subtract swapcase symmetric_difference symmetric_difference_update title to_bytes total translate union update upper values zfill read close at append_self Create Free ClassName FLen flen keylist store fetch Window nope'.split()
+objs = [(1, 2), [1], {1: 2}, {1}, frozenset({1}), b"a", bytearray(b"a"), "ab", "a", 5, 1 << 90, 1.5, True, None, 2j, deque([1]), range(3), Counter("a"), OrderedDict(), defaultdict(int)]
+for o in objs:
+    print(type(o).__name__, " ".join([n for n in names if hasattr(o, n)]))
+t = (1, 2)
+print('t', hasattr(t, "read"), hasattr(t, "close"), hasattr(t, "at"), hasattr(t, "FLen"), hasattr(t, "flen"), hasattr(t, "append"), hasattr(t, "count"), hasattr(t, "keys"), hasattr(t, "upper"), hasattr(t, "real"), hasattr(t, "decode"), hasattr(t, "store"), hasattr(t, "__len__"), hasattr(t, "__class__"), hasattr(t, "__hash__"), hasattr(t, "index"), hasattr(t, "nope"))
+print(getattr(t, "read", None) is None, getattr(t, "close", None) is None, getattr(t, "at", None) is None, getattr(t, "FLen", None) is None, getattr(t, "flen", None) is None, getattr(t, "append", None) is None, getattr(t, "count", None) is None, getattr(t, "keys", None) is None, getattr(t, "upper", None) is None, getattr(t, "real", None) is None, getattr(t, "decode", None) is None, getattr(t, "store", None) is None, getattr(t, "index", None) is None, getattr(t, "nope", None) is None)
+l = [1]
+print('l', hasattr(l, "read"), hasattr(l, "close"), hasattr(l, "at"), hasattr(l, "FLen"), hasattr(l, "flen"), hasattr(l, "append"), hasattr(l, "count"), hasattr(l, "keys"), hasattr(l, "upper"), hasattr(l, "real"), hasattr(l, "decode"), hasattr(l, "store"), hasattr(l, "__len__"), hasattr(l, "__class__"), hasattr(l, "__hash__"), hasattr(l, "index"), hasattr(l, "nope"))
+print(getattr(l, "read", None) is None, getattr(l, "close", None) is None, getattr(l, "at", None) is None, getattr(l, "FLen", None) is None, getattr(l, "flen", None) is None, getattr(l, "append", None) is None, getattr(l, "count", None) is None, getattr(l, "keys", None) is None, getattr(l, "upper", None) is None, getattr(l, "real", None) is None, getattr(l, "decode", None) is None, getattr(l, "store", None) is None, getattr(l, "index", None) is None, getattr(l, "nope", None) is None)
+d = {1: 2}
+print('d', hasattr(d, "read"), hasattr(d, "close"), hasattr(d, "at"), hasattr(d, "FLen"), hasattr(d, "flen"), hasattr(d, "append"), hasattr(d, "count"), hasattr(d, "keys"), hasattr(d, "upper"), hasattr(d, "real"), hasattr(d, "decode"), hasattr(d, "store"), hasattr(d, "__len__"), hasattr(d, "__class__"), hasattr(d, "__hash__"), hasattr(d, "index"), hasattr(d, "nope"))
+print(getattr(d, "read", None) is None, getattr(d, "close", None) is None, getattr(d, "at", None) is None, getattr(d, "FLen", None) is None, getattr(d, "flen", None) is None, getattr(d, "append", None) is None, getattr(d, "count", None) is None, getattr(d, "keys", None) is None, getattr(d, "upper", None) is None, getattr(d, "real", None) is None, getattr(d, "decode", None) is None, getattr(d, "store", None) is None, getattr(d, "index", None) is None, getattr(d, "nope", None) is None)
+s = {1}
+print('s', hasattr(s, "read"), hasattr(s, "close"), hasattr(s, "at"), hasattr(s, "FLen"), hasattr(s, "flen"), hasattr(s, "append"), hasattr(s, "count"), hasattr(s, "keys"), hasattr(s, "upper"), hasattr(s, "real"), hasattr(s, "decode"), hasattr(s, "store"), hasattr(s, "__len__"), hasattr(s, "__class__"), hasattr(s, "__hash__"), hasattr(s, "index"), hasattr(s, "nope"))
+print(getattr(s, "read", None) is None, getattr(s, "close", None) is None, getattr(s, "at", None) is None, getattr(s, "FLen", None) is None, getattr(s, "flen", None) is None, getattr(s, "append", None) is None, getattr(s, "count", None) is None, getattr(s, "keys", None) is None, getattr(s, "upper", None) is None, getattr(s, "real", None) is None, getattr(s, "decode", None) is None, getattr(s, "store", None) is None, getattr(s, "index", None) is None, getattr(s, "nope", None) is None)
+b = b"a"
+print('b', hasattr(b, "read"), hasattr(b, "close"), hasattr(b, "at"), hasattr(b, "FLen"), hasattr(b, "flen"), hasattr(b, "append"), hasattr(b, "count"), hasattr(b, "keys"), hasattr(b, "upper"), hasattr(b, "real"), hasattr(b, "decode"), hasattr(b, "store"), hasattr(b, "__len__"), hasattr(b, "__class__"), hasattr(b, "__hash__"), hasattr(b, "index"), hasattr(b, "nope"))
+print(getattr(b, "read", None) is None, getattr(b, "close", None) is None, getattr(b, "at", None) is None, getattr(b, "FLen", None) is None, getattr(b, "flen", None) is None, getattr(b, "append", None) is None, getattr(b, "count", None) is None, getattr(b, "keys", None) is None, getattr(b, "upper", None) is None, getattr(b, "real", None) is None, getattr(b, "decode", None) is None, getattr(b, "store", None) is None, getattr(b, "index", None) is None, getattr(b, "nope", None) is None)
+ba = bytearray(b"a")
+print('ba', hasattr(ba, "read"), hasattr(ba, "close"), hasattr(ba, "at"), hasattr(ba, "FLen"), hasattr(ba, "flen"), hasattr(ba, "append"), hasattr(ba, "count"), hasattr(ba, "keys"), hasattr(ba, "upper"), hasattr(ba, "real"), hasattr(ba, "decode"), hasattr(ba, "store"), hasattr(ba, "__len__"), hasattr(ba, "__class__"), hasattr(ba, "__hash__"), hasattr(ba, "index"), hasattr(ba, "nope"))
+print(getattr(ba, "read", None) is None, getattr(ba, "close", None) is None, getattr(ba, "at", None) is None, getattr(ba, "FLen", None) is None, getattr(ba, "flen", None) is None, getattr(ba, "append", None) is None, getattr(ba, "count", None) is None, getattr(ba, "keys", None) is None, getattr(ba, "upper", None) is None, getattr(ba, "real", None) is None, getattr(ba, "decode", None) is None, getattr(ba, "store", None) is None, getattr(ba, "index", None) is None, getattr(ba, "nope", None) is None)
+st = "ab"
+print('st', hasattr(st, "read"), hasattr(st, "close"), hasattr(st, "at"), hasattr(st, "FLen"), hasattr(st, "flen"), hasattr(st, "append"), hasattr(st, "count"), hasattr(st, "keys"), hasattr(st, "upper"), hasattr(st, "real"), hasattr(st, "decode"), hasattr(st, "store"), hasattr(st, "__len__"), hasattr(st, "__class__"), hasattr(st, "__hash__"), hasattr(st, "index"), hasattr(st, "nope"))
+print(getattr(st, "read", None) is None, getattr(st, "close", None) is None, getattr(st, "at", None) is None, getattr(st, "FLen", None) is None, getattr(st, "flen", None) is None, getattr(st, "append", None) is None, getattr(st, "count", None) is None, getattr(st, "keys", None) is None, getattr(st, "upper", None) is None, getattr(st, "real", None) is None, getattr(st, "decode", None) is None, getattr(st, "store", None) is None, getattr(st, "index", None) is None, getattr(st, "nope", None) is None)
+i = 5
+print('i', hasattr(i, "read"), hasattr(i, "close"), hasattr(i, "at"), hasattr(i, "FLen"), hasattr(i, "flen"), hasattr(i, "append"), hasattr(i, "count"), hasattr(i, "keys"), hasattr(i, "upper"), hasattr(i, "real"), hasattr(i, "decode"), hasattr(i, "store"), hasattr(i, "__len__"), hasattr(i, "__class__"), hasattr(i, "__hash__"), hasattr(i, "index"), hasattr(i, "nope"))
+print(getattr(i, "read", None) is None, getattr(i, "close", None) is None, getattr(i, "at", None) is None, getattr(i, "FLen", None) is None, getattr(i, "flen", None) is None, getattr(i, "append", None) is None, getattr(i, "count", None) is None, getattr(i, "keys", None) is None, getattr(i, "upper", None) is None, getattr(i, "real", None) is None, getattr(i, "decode", None) is None, getattr(i, "store", None) is None, getattr(i, "index", None) is None, getattr(i, "nope", None) is None)
+f = 1.5
+print('f', hasattr(f, "read"), hasattr(f, "close"), hasattr(f, "at"), hasattr(f, "FLen"), hasattr(f, "flen"), hasattr(f, "append"), hasattr(f, "count"), hasattr(f, "keys"), hasattr(f, "upper"), hasattr(f, "real"), hasattr(f, "decode"), hasattr(f, "store"), hasattr(f, "__len__"), hasattr(f, "__class__"), hasattr(f, "__hash__"), hasattr(f, "index"), hasattr(f, "nope"))
+print(getattr(f, "read", None) is None, getattr(f, "close", None) is None, getattr(f, "at", None) is None, getattr(f, "FLen", None) is None, getattr(f, "flen", None) is None, getattr(f, "append", None) is None, getattr(f, "count", None) is None, getattr(f, "keys", None) is None, getattr(f, "upper", None) is None, getattr(f, "real", None) is None, getattr(f, "decode", None) is None, getattr(f, "store", None) is None, getattr(f, "index", None) is None, getattr(f, "nope", None) is None)
+bo = True
+print('bo', hasattr(bo, "read"), hasattr(bo, "close"), hasattr(bo, "at"), hasattr(bo, "FLen"), hasattr(bo, "flen"), hasattr(bo, "append"), hasattr(bo, "count"), hasattr(bo, "keys"), hasattr(bo, "upper"), hasattr(bo, "real"), hasattr(bo, "decode"), hasattr(bo, "store"), hasattr(bo, "__len__"), hasattr(bo, "__class__"), hasattr(bo, "__hash__"), hasattr(bo, "index"), hasattr(bo, "nope"))
+print(getattr(bo, "read", None) is None, getattr(bo, "close", None) is None, getattr(bo, "at", None) is None, getattr(bo, "FLen", None) is None, getattr(bo, "flen", None) is None, getattr(bo, "append", None) is None, getattr(bo, "count", None) is None, getattr(bo, "keys", None) is None, getattr(bo, "upper", None) is None, getattr(bo, "real", None) is None, getattr(bo, "decode", None) is None, getattr(bo, "store", None) is None, getattr(bo, "index", None) is None, getattr(bo, "nope", None) is None)
+dq = deque([1])
+print('dq', hasattr(dq, "read"), hasattr(dq, "close"), hasattr(dq, "at"), hasattr(dq, "FLen"), hasattr(dq, "flen"), hasattr(dq, "append"), hasattr(dq, "count"), hasattr(dq, "keys"), hasattr(dq, "upper"), hasattr(dq, "real"), hasattr(dq, "decode"), hasattr(dq, "store"), hasattr(dq, "__len__"), hasattr(dq, "__class__"), hasattr(dq, "__hash__"), hasattr(dq, "index"), hasattr(dq, "nope"))
+print(getattr(dq, "read", None) is None, getattr(dq, "close", None) is None, getattr(dq, "at", None) is None, getattr(dq, "FLen", None) is None, getattr(dq, "flen", None) is None, getattr(dq, "append", None) is None, getattr(dq, "count", None) is None, getattr(dq, "keys", None) is None, getattr(dq, "upper", None) is None, getattr(dq, "real", None) is None, getattr(dq, "decode", None) is None, getattr(dq, "store", None) is None, getattr(dq, "index", None) is None, getattr(dq, "nope", None) is None)
+r = range(3)
+print('r', hasattr(r, "read"), hasattr(r, "close"), hasattr(r, "at"), hasattr(r, "FLen"), hasattr(r, "flen"), hasattr(r, "append"), hasattr(r, "count"), hasattr(r, "keys"), hasattr(r, "upper"), hasattr(r, "real"), hasattr(r, "decode"), hasattr(r, "store"), hasattr(r, "__len__"), hasattr(r, "__class__"), hasattr(r, "__hash__"), hasattr(r, "index"), hasattr(r, "nope"))
+print(getattr(r, "read", None) is None, getattr(r, "close", None) is None, getattr(r, "at", None) is None, getattr(r, "FLen", None) is None, getattr(r, "flen", None) is None, getattr(r, "append", None) is None, getattr(r, "count", None) is None, getattr(r, "keys", None) is None, getattr(r, "upper", None) is None, getattr(r, "real", None) is None, getattr(r, "decode", None) is None, getattr(r, "store", None) is None, getattr(r, "index", None) is None, getattr(r, "nope", None) is None)
+fs = frozenset({1})
+print('fs', hasattr(fs, "read"), hasattr(fs, "close"), hasattr(fs, "at"), hasattr(fs, "FLen"), hasattr(fs, "flen"), hasattr(fs, "append"), hasattr(fs, "count"), hasattr(fs, "keys"), hasattr(fs, "upper"), hasattr(fs, "real"), hasattr(fs, "decode"), hasattr(fs, "store"), hasattr(fs, "__len__"), hasattr(fs, "__class__"), hasattr(fs, "__hash__"), hasattr(fs, "index"), hasattr(fs, "nope"))
+print(getattr(fs, "read", None) is None, getattr(fs, "close", None) is None, getattr(fs, "at", None) is None, getattr(fs, "FLen", None) is None, getattr(fs, "flen", None) is None, getattr(fs, "append", None) is None, getattr(fs, "count", None) is None, getattr(fs, "keys", None) is None, getattr(fs, "upper", None) is None, getattr(fs, "real", None) is None, getattr(fs, "decode", None) is None, getattr(fs, "store", None) is None, getattr(fs, "index", None) is None, getattr(fs, "nope", None) is None)
+def load(f):
+    return f.read() if hasattr(f, "read") else f
+print(load((1, 2)), load([1]), load("x"))
+for o in objs:
+    for n in ("read", "FLen", "at", "nope"):
+        try:
+            getattr(o, n)
+            print("found", n)
+        except AttributeError as e:
+            print(e)
+for o in [5, True, 1.5, 2j, range(1, 9, 2), deque([1], 4)]:
+    print([getattr(o, n, "-") for n in ("real", "imag", "numerator", "denominator", "start", "stop", "step", "maxlen")])
+print(getattr(b, "decode")(), getattr(st, "upper")(), getattr(ba, "hex")(), getattr(d, "get")(1), getattr(l, "count")(1), getattr(dq, "count")(1))
+class L(list):
+    def total(self):
+        return sum(self)
+    def close(self):
+        return "mine"
+class D(dict):
+    pass
+x = L([1, 2])
+y = D()
+y.at = 3
+for o in (x, y):
+    print([n for n in ("total", "close", "read", "at", "append", "keys", "append_self", "store", "__len__", "__class__") if hasattr(o, n)])
+print(hasattr(x, "read"), hasattr(x, "close"), hasattr(x, "append"), hasattr(y, "at"), hasattr(y, "store"), getattr(x, "read", 0), x.close(), getattr(x, "close")())
+class U:
+    def read(self):
+        return "data"
+print(load(U()), hasattr(U(), "__class__"), hasattr(U(), "nope"), [hasattr(o, "__eq__") for o in (U(), len, U)])
+r2 = range(10, 0, -3)
+print(getattr(dq, "index")(1), getattr(r2, "count")(7), getattr(r2, "count")(6), getattr(r2, "index")(4))
+for o in ([1, 2], b"abc", "abc", range(5), deque([1, 2])):
+    m = getattr(o, "count", None)
+    print(m(1) if not isinstance(o, (str, bytes)) else m(o[:1]))

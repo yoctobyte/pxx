@@ -6247,12 +6247,213 @@ begin
   end;
 end;
 
+function PyBoxKind(o: TObject): Integer; forward;
+function PyFindMethByName(cls: PClassRTTI; const nm: AnsiString): PMethInfo; forward;
+
+{ THE NAMES A BUILTIN VALUE HAS, for hasattr and getattr: CPython 3.14's dir()
+  of each type. The classes behind them are Pascal ones, whose own members
+  (`read`, `at`, `FLen`) and spellings (`keylist` for keys) do not answer the
+  question: hasattr((1, 2), "read") was True, and code that tells a file from a
+  tuple that way read the tuple. }
+const
+  SF_OBJ = ' __class__ __delattr__ __dir__ __doc__ __eq__ __format__ __ge__ __getattribute__ '
+    + '__getstate__ __gt__ __hash__ __init__ __init_subclass__ __le__ __lt__ __ne__ '
+    + '__new__ __reduce__ __reduce_ex__ __repr__ __setattr__ __sizeof__ __str__ '
+    + '__subclasshook__ ';
+  SF_TEXT = ' __add__ __contains__ __getitem__ __iter__ __len__ __mod__ __mul__ '
+    + '__rmod__ __rmul__ capitalize center count endswith expandtabs find index isalnum '
+    + 'isalpha isascii isdigit islower isspace istitle isupper join ljust lower lstrip '
+    + 'maketrans partition removeprefix removesuffix replace rfind rindex rjust rpartition '
+    + 'rsplit rstrip split splitlines startswith strip swapcase title translate upper '
+    + 'zfill ';
+  SF_STR = ' __getnewargs__ casefold encode format format_map isdecimal isidentifier isnumeric isprintable ';
+  SF_BYTES = ' __getnewargs__ __buffer__ __bytes__ decode fromhex hex ';
+  SF_BARR = ' __buffer__ __delitem__ __iadd__ __imul__ __release_buffer__ __setitem__ append '
+    + 'clear copy decode extend fromhex hex insert pop remove resize reverse ';
+  SF_NUM = ' __abs__ __add__ __bool__ __ceil__ __divmod__ __float__ __floor__ __floordiv__ '
+    + '__getnewargs__ __int__ __mod__ __mul__ __neg__ __pos__ __pow__ __radd__ __rdivmod__ '
+    + '__rfloordiv__ __rmod__ __rmul__ __round__ __rpow__ __rsub__ __rtruediv__ __sub__ '
+    + '__truediv__ __trunc__ as_integer_ratio conjugate imag is_integer real ';
+  SF_INT = ' __and__ __index__ __invert__ __lshift__ __or__ __rand__ __rlshift__ __ror__ '
+    + '__rrshift__ __rshift__ __rxor__ __xor__ bit_count bit_length denominator from_bytes '
+    + 'numerator to_bytes ';
+  SF_FLT = ' from_number fromhex hex ';
+  SF_CPLX = ' __abs__ __add__ __bool__ __complex__ __getnewargs__ __mul__ __neg__ __pos__ '
+    + '__pow__ __radd__ __rmul__ __rpow__ __rsub__ __rtruediv__ __sub__ __truediv__ '
+    + 'conjugate from_number imag real ';
+  SF_TUP = ' __add__ __class_getitem__ __contains__ __getitem__ __getnewargs__ __iter__ __len__ '
+    + '__mul__ __rmul__ count index ';
+  SF_LIST = ' __add__ __class_getitem__ __contains__ __delitem__ __getitem__ __iadd__ __imul__ '
+    + '__iter__ __len__ __mul__ __reversed__ __rmul__ __setitem__ append clear copy count '
+    + 'extend index insert pop remove reverse sort ';
+  SF_FSET = ' __and__ __class_getitem__ __contains__ __iter__ __len__ __or__ __rand__ __ror__ '
+    + '__rsub__ __rxor__ __sub__ __xor__ copy difference intersection isdisjoint issubset '
+    + 'issuperset symmetric_difference union ';
+  SF_SET = ' __iand__ __ior__ __isub__ __ixor__ add clear difference_update discard '
+    + 'intersection_update pop remove symmetric_difference_update update ';
+  SF_DICT = ' __class_getitem__ __contains__ __delitem__ __getitem__ __ior__ __iter__ __len__ '
+    + '__or__ __reversed__ __ror__ __setitem__ clear copy fromkeys get items keys pop '
+    + 'popitem setdefault update values ';
+  SF_DEQ = ' __add__ __class_getitem__ __contains__ __copy__ __delitem__ __getitem__ __iadd__ '
+    + '__imul__ __iter__ __len__ __mul__ __reversed__ __rmul__ __setitem__ append '
+    + 'appendleft clear copy count extend extendleft index insert maxlen pop popleft '
+    + 'remove reverse rotate ';
+  SF_RNG = ' __bool__ __contains__ __getitem__ __iter__ __len__ __reversed__ count index start '
+    + 'step stop ';
+  SF_MV = ' __buffer__ __class_getitem__ __delitem__ __enter__ __exit__ __getitem__ __iter__ '
+    + '__len__ __release_buffer__ __setitem__ _from_flags c_contiguous cast contiguous '
+    + 'count f_contiguous format hex index itemsize nbytes ndim obj readonly release shape '
+    + 'strides suboffsets tobytes tolist toreadonly ';
+  SF_CTR = ' __add__ __and__ __iadd__ __iand__ __isub__ __missing__ __neg__ __pos__ __sub__ '
+    + 'elements most_common subtract total ';
+
+{ Has a value of the builtin class b the name? 1 yes, 0 no, -1 no table. obj
+  tells the types that share one class apart. }
+function PySurfaceOf(b, obj: Pointer; const nm: AnsiString): Integer;
+var key: AnsiString; yes: Boolean; dct: TPyDict;
+begin
+  Result := -1;
+  key := ' ' + nm + ' ';
+  if b = Pointer(TPyList) then
+    case TPyList(obj).FKind of
+      PYSEQ_LIST: yes := Pos(key, SF_LIST) > 0;
+      PYSEQ_TUPLE: yes := Pos(key, SF_TUP) > 0;
+      PYSEQ_SET: yes := (Pos(key, SF_FSET) > 0) or (Pos(key, SF_SET) > 0);
+      PYSEQ_FROZENSET: yes := Pos(key, SF_FSET) > 0;
+    else
+      Exit;
+    end
+  else if b = Pointer(TPyDict) then
+  begin
+    dct := TPyDict(obj);
+    yes := Pos(key, SF_DICT) > 0;
+    if (not yes) and dct.FCounterMode then yes := Pos(key, SF_CTR) > 0;
+    if (not yes) and dct.FHasFactory then
+      yes := (nm = 'default_factory') or (nm = '__missing__') or (nm = '__copy__');
+    if (not yes) and dct.FOrdered then yes := nm = 'move_to_end';
+  end
+  else if b = Pointer(TPyBytes) then
+  begin
+    if TPyBytes(obj).FViewOf <> nil then yes := Pos(key, SF_MV) > 0
+    else if TPyBytes(obj).FIsByteArray then
+      yes := (Pos(key, SF_TEXT) > 0) or (Pos(key, SF_BARR) > 0)
+    else
+      yes := (Pos(key, SF_TEXT) > 0) or (Pos(key, SF_BYTES) > 0);
+  end
+  else if b = Pointer(TPyDeque) then yes := Pos(key, SF_DEQ) > 0
+  else if b = Pointer(TPyRange) then yes := Pos(key, SF_RNG) > 0
+  else if b = Pointer(TPyComplex) then yes := Pos(key, SF_CPLX) > 0
+  else Exit;
+  if yes or (Pos(key, SF_OBJ) > 0) then Result := 1 else Result := 0;
+end;
+
+{ The same for an object: -1 for anything but an instance of exactly such a
+  class -- a user's own, a file, an iterator. A class OVER a builtin one
+  answers 0 for the Pascal method it inherits and Python's type has not. }
+function PySurfaceObj(obj: Pointer; const nm: AnsiString): Integer;
+var cls, b: Pointer; o: TObject; mi: PMethInfo;
+begin
+  Result := -1;
+  if obj = nil then Exit;
+  cls := PPointer(PtrUInt(PPointer(obj)^) - 8)^;
+  if (cls = Pointer(TPyList)) or (cls = Pointer(TPyDict)) or (cls = Pointer(TPyBytes))
+     or (cls = Pointer(TPyDeque)) or (cls = Pointer(TPyRange)) or (cls = Pointer(TPyComplex)) then
+  begin
+    Result := PySurfaceOf(cls, obj, nm);
+    Exit;
+  end;
+  o := TObject(obj);
+  if PyBoxKind(o) = 0 then Exit;
+  if o is TPyList then b := Pointer(TPyList)
+  else if o is TPyDict then b := Pointer(TPyDict)
+  else if o is TPyBytes then b := Pointer(TPyBytes)
+  else if o is TPyDeque then b := Pointer(TPyDeque)
+  else Exit;
+  mi := PyFindMethByName(PClassRTTI(b), nm);
+  if (mi <> nil) and (mi = PyFindMethByName(PClassRTTI(cls), nm)) and
+     (PySurfaceOf(b, obj, nm) = 0) then Result := 0;
+end;
+
+{ ...and for any value, by its tag. }
+function PySurface(const v: Variant; const nm: AnsiString): Integer;
+var key: AnsiString; yes: Boolean; tg: Int64;
+begin
+  Result := -1;
+  tg := PPyVarRec(@v)^.VType;
+  if (tg = 7) and (PPyVarRec(@v)^.Payload <> 0) then
+  begin
+    Result := PySurfaceObj(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), nm);
+    Exit;
+  end;
+  key := ' ' + nm + ' ';
+  if (tg = 0) or (tg = 7) then yes := nm = '__bool__'
+  else if tg = 3 then yes := (Pos(key, SF_NUM) > 0) or (Pos(key, SF_FLT) > 0)
+  else if (tg = 5) or (tg = 6) then yes := (Pos(key, SF_TEXT) > 0) or (Pos(key, SF_STR) > 0)
+  else if (tg = 1) or (tg = 2) or (tg = 4) or (tg = 15) or (tg >= 8192) then
+    yes := (Pos(key, SF_NUM) > 0) or (Pos(key, SF_INT) > 0)
+  else Exit;
+  if yes or (Pos(key, SF_OBJ) > 0) then Result := 1 else Result := 0;
+end;
+
+{ The names above that hold a VALUE where the rest are methods. }
+function PySurfaceData(const v: Variant; const nm: AnsiString; var found: Boolean): Variant;
+var tg: Int64; o: TObject;
+begin
+  found := True;
+  Result := pynone;
+  tg := PPyVarRec(@v)^.VType;
+  if (tg = 7) and (PPyVarRec(@v)^.Payload <> 0) then
+  begin
+    o := TObject(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
+    if o is TPyRange then
+    begin
+      if nm = 'start' then begin Result := TPyRange(o).FStart; Exit; end;
+      if nm = 'stop' then begin Result := TPyRange(o).FStop; Exit; end;
+      if nm = 'step' then begin Result := TPyRange(o).FStep; Exit; end;
+    end
+    else if o is TPyComplex then
+    begin
+      if nm = 'real' then begin Result := TPyComplex(o).FRe; Exit; end;
+      if nm = 'imag' then begin Result := TPyComplex(o).FIm; Exit; end;
+    end
+    else if (o is TPyDeque) and (nm = 'maxlen') then
+    begin
+      Result := TPyDeque(o).GetMaxLen;
+      Exit;
+    end;
+  end
+  else if tg = 3 then
+  begin
+    if nm = 'real' then begin Result := v; Exit; end;
+    if nm = 'imag' then begin Result := 0.0; Exit; end;
+  end
+  else if (tg = 1) or (tg = 2) or (tg = 4) or (tg = 15) or (tg >= 8192) then
+  begin
+    if (nm = 'real') or (nm = 'numerator') then
+    begin
+      if tg = 4 then Result := PPyVarRec(@v)^.Payload else Result := v;
+      Exit;
+    end;
+    if nm = 'imag' then begin Result := Int64(0); Exit; end;
+    if nm = 'denominator' then begin Result := Int64(1); Exit; end;
+  end;
+  found := False;
+end;
+
 function pydynattr_hasattr(obj: Pointer; const name: AnsiString): Boolean;
-var declFound: Boolean; dummy: Variant; slotKind: Int64;
+var declFound: Boolean; dummy: Variant; slotKind: Int64; sf: Integer;
 begin
   Result := pydynattr_has(obj, name);
   if Result then Exit;
   if obj = nil then Exit;
+  { a builtin's names are its table's. A dunder still has to be found below:
+    getattr's default is chosen by this answer, and most are not readable. }
+  sf := PySurfaceObj(obj, name);
+  if (sf = 0) or ((sf = 1) and (Copy(name, 1, 2) <> '__')) then
+  begin
+    Result := sf = 1;
+    Exit;
+  end;
   dummy := PyDeclaredAttrGet(obj, name, declFound);
   if declFound then begin Result := True; Exit; end;
   { a @property, whose getter is name-mangled and whose PROPERTY the RTTI does
@@ -6856,7 +7057,10 @@ end;
 procedure PyVarObjMethCheck(const v: Variant; obj: Pointer; const name: AnsiString);
 begin
   if PyFindMethByName(PClassRTTI(GetInstanceRTTI(obj)), name) <> nil then Exit;
-  if pyseq_hasattr_v(v, name, pydynattr_hasattr(obj, name)) then Exit;
+  { a list's or dict's method under its Python name }
+  if ((TObject(obj) is TPyList) or (TObject(obj) is TPyDict)) and (PySurfaceObj(obj, name) = 1)
+     and (Pos(' ' + name + ' ', SF_OBJ) = 0) then Exit;
+  if pydynattr_hasattr(obj, name) then Exit;
   pydynattr_no_method(v, name);
 end;
 
@@ -7014,6 +7218,11 @@ begin
     Result := PyDynAttrStore.fetch(PyDynAttrKey(obj, name))
   else if obj = nil then
     raise AttributeError.Create('''NoneType'' object has no attribute ''' + name + '''')
+  else if PySurfaceObj(obj, name) >= 0 then
+  begin
+    PyObjAsVar(TObject(obj), gaRes);
+    Result := pydynattr_get_v(gaRes, name);
+  end
   else
   begin
     { ...then the fields the class DECLARES. A dynamic attribute shadows one of
@@ -7096,7 +7305,7 @@ end;
 
 function pydynattr_get_v(const v: Variant; const name: AnsiString): Variant;
 var obj: Pointer; tg: Int64; cn: AnsiString; declFound: Boolean;
-    gaRes: Variant; slotAddr: Pointer; slotKind: Int64;
+    gaRes: Variant; slotAddr: Pointer; slotKind: Int64; sf: Integer;
 begin
   { Reached with a receiver that is a VARIANT — a for-loop element, `d.get(k)`,
     a plain unannotated parameter — whose runtime tag is NOT known at compile
@@ -7159,6 +7368,19 @@ begin
     Result := PyDynAttrStore.fetch(PyDynAttrKey(obj, name));
     Exit;
   end;
+  sf := PySurface(v, name);
+  if sf = 1 then
+  begin
+    Result := PySurfaceData(v, name, declFound);
+    if declFound then Exit;
+  end;
+  if sf = 0 then
+  begin
+    cn := pytype_name_v(v);
+    if (cn = 'deque') or (cn = 'OrderedDict') or (cn = 'defaultdict') then
+      cn := 'collections.' + cn;                 { CPython's name for these three }
+    raise AttributeError.Create('''' + cn + ''' object has no attribute ''' + name + '''');
+  end;
   if tg = 7 then
   begin
     { a declared field of the object the variant holds — same fallback the
@@ -7217,7 +7439,7 @@ begin
       with no arguments jumped through a garbage key), and their Python names
       are not always the class's (dict.keys is keylist) }
     if (obj <> nil) and ((TObject(obj) is TPyList) or (TObject(obj) is TPyDict)
-       or (TObject(obj) is TPyBytes))
+       or (TObject(obj) is TPyBytes) or (TObject(obj) is TPyDeque) or (TObject(obj) is TPyRange))
        and (Copy(name, 1, 2) <> '__') and pyseq_hasattr_v(v, name, False) then
     begin
       PyBuiltinMethodNew(v, name, Result);
@@ -7263,10 +7485,16 @@ function pydynattr_has_any_v(const v: Variant; const name: AnsiString): Boolean;
   So this asks all four the way the getter resolves them, in the getter's own
   order.
   feature-nilpy-getattr-with-a-computed-attribute-name }
-var obj: Pointer; tg: Int64; declFound: Boolean; dummy: Variant;
+var obj: Pointer; tg: Int64; declFound: Boolean; dummy: Variant; sf: Integer;
 begin
   Result := pydynattr_has_v(v, name);
   if Result then Exit;
+  sf := PySurface(v, name);
+  if (sf = 0) or ((sf = 1) and (Copy(name, 1, 2) <> '__')) then   { as pydynattr_hasattr }
+  begin
+    Result := sf = 1;
+    Exit;
+  end;
   tg := pyvartag(v);
   { a str / number method: what pydynattr_get_v hands back as a builtin method }
   if (tg <> 7) and (tg <> 11) then
@@ -7427,104 +7655,27 @@ begin
     Result := PyQualTail(TObject(obj).ClassName);
 end;
 
-{ list, tuple, set and frozenset are ONE class, TPyList, so hasattr's
-  class-identity predicates answered the union of all four surfaces for each:
-  hasattr([1], 'add') and hasattr((1,), 'append') were True, and
-  hasattr({1}, 'update') False. FKind is what type() already reads, so for a
-  name on any of the four surfaces the answer is that kind's own; any other
-  name (a dunder, a subclass's own method) keeps `prior`.
-  bug-n-a-list-and-a-set-share-one-class-so-introspection-cannot-tell-them-apart }
-function PySeqSurfaceHas(kind: Integer; const nm: AnsiString): Boolean;
-const
-  { the methods, then the container dunders a program probes for (CPython's
-    dir() of each type, the comparison and pickling dunders left out) }
-  LIST_M = ' append clear copy count extend index insert pop remove reverse sort '
-         + '__contains__ __iter__ __len__ __getitem__ __setitem__ __delitem__ '
-         + '__add__ __mul__ __iadd__ __imul__ __reversed__ ';
-  TUPLE_M = ' count index __contains__ __iter__ __len__ __getitem__ __add__ __mul__ ';
-  SET_M = ' add clear copy difference difference_update discard intersection '
-        + 'intersection_update isdisjoint issubset issuperset pop remove '
-        + 'symmetric_difference symmetric_difference_update union update '
-        + '__contains__ __iter__ __len__ __and__ __or__ __xor__ __sub__ '
-        + '__iand__ __ior__ __ixor__ __isub__ ';
-  FSET_M = ' copy difference intersection isdisjoint issubset issuperset '
-         + 'symmetric_difference union __contains__ __iter__ __len__ '
-         + '__and__ __or__ __xor__ __sub__ ';
-var key: AnsiString;
+{ hasattr's last word: `prior` is what the class-identity predicates answered,
+  right for a user's class and not for a builtin one. Every object has the
+  names of `object`. }
+function PyHasAttrFinal(sf: Integer; const name: AnsiString; prior: Boolean): Boolean;
 begin
-  key := ' ' + nm + ' ';
-  case kind of
-    PYSEQ_LIST: Result := Pos(key, LIST_M) > 0;
-    PYSEQ_TUPLE: Result := Pos(key, TUPLE_M) > 0;
-    PYSEQ_SET: Result := Pos(key, SET_M) > 0;
-    PYSEQ_FROZENSET: Result := Pos(key, FSET_M) > 0;
-  else
-    Result := False;
-  end;
+  if sf >= 0 then Result := sf = 1
+  else Result := prior or ((Copy(name, 1, 2) = '__') and (Pos(' ' + name + ' ', SF_OBJ) > 0));
 end;
 
 function pyseq_hasattr_p(o: Pointer; const name: AnsiString; prior: Boolean): Boolean;
-var k: Integer;
 begin
-  Result := prior;
-  if o = nil then Exit;
-  if not (TObject(o) is TPyList) then Exit;
-  k := TPyList(o).FKind;
-  if (k < PYSEQ_LIST) or (k > PYSEQ_FROZENSET) then Exit;
-  if PySeqSurfaceHas(PYSEQ_LIST, name) or PySeqSurfaceHas(PYSEQ_SET, name) or
-     PySeqSurfaceHas(PYSEQ_TUPLE, name) then
-    Result := PySeqSurfaceHas(k, name);
-end;
-
-{ The builtin surfaces a DYNAMIC hasattr cannot see: the attribute lookup it
-  falls back to knows user classes, and a dict's `keys` or a str's `upper` is
-  not a field of anything. A computed name (`hasattr(x, n)`) only has this
-  answer; a literal one reaches it too when the receiver is a variant.
-  bug-n-hasattr-with-a-computed-name-cannot-see-a-builtin-method }
-function PyBuiltinSurfaceHas(const v: Variant; const nm: AnsiString): Boolean;
-const
-  DICT_M = ' clear copy fromkeys get items keys pop popitem setdefault update values '
-         + '__contains__ __iter__ __len__ __getitem__ __setitem__ __delitem__ '
-         + '__or__ __ior__ __reversed__ ';
-  STR_M = ' capitalize casefold center count encode endswith expandtabs find format '
-        + 'format_map index isalnum isalpha isascii isdecimal isdigit isidentifier '
-        + 'islower isnumeric isprintable isspace istitle isupper join ljust lower '
-        + 'lstrip maketrans partition removeprefix removesuffix replace rfind rindex '
-        + 'rjust rpartition rsplit rstrip split splitlines startswith strip swapcase '
-        + 'title translate upper zfill __contains__ __iter__ __len__ __getitem__ '
-        + '__add__ __mul__ __mod__ ';
-  INT_M = ' as_integer_ratio bit_count bit_length conjugate denominator from_bytes '
-        + 'imag is_integer numerator real to_bytes __abs__ __add__ __and__ __floordiv__ '
-        + '__index__ __int__ __float__ __invert__ __lshift__ __mod__ __mul__ __neg__ '
-        + '__or__ __pos__ __pow__ __rshift__ __sub__ __truediv__ __xor__ ';
-  FLOAT_M = ' as_integer_ratio conjugate fromhex hex imag is_integer real __abs__ '
-          + '__add__ __floordiv__ __int__ __float__ __mod__ __mul__ __neg__ __pos__ '
-          + '__pow__ __sub__ __truediv__ ';
-var p: PPyVarRec; key: AnsiString; tag: Integer;
-begin
-  Result := False;
-  key := ' ' + nm + ' ';
-  p := PPyVarRec(@v);
-  tag := p^.VType;
-  if (tag = 7) and (p^.Payload <> 0) and (TObject(Pointer(p^.Payload)) is TPyDict) then
-    Result := Pos(key, DICT_M) > 0
-  else if (tag = 5) or (tag = 6) then
-    Result := Pos(key, STR_M) > 0
-  else if tag = 3 then
-    Result := Pos(key, FLOAT_M) > 0
-  else if pyvar_is_inttag(v) then
-    Result := Pos(key, INT_M) > 0;
+  if pydynattr_has(o, name) then Result := True
+  else Result := PyHasAttrFinal(PySurfaceObj(o, name), name, prior);
 end;
 
 function pyseq_hasattr_v(const v: Variant; const name: AnsiString; prior: Boolean): Boolean;
-var p: PPyVarRec;
 begin
-  p := PPyVarRec(@v);
-  if p^.VType = 7 then
-    Result := pyseq_hasattr_p(Pointer(p^.Payload), name, prior)
+  if (PPyVarRec(@v)^.VType = 7) and (PPyVarRec(@v)^.Payload <> 0) then
+    Result := pyseq_hasattr_p(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name, prior)
   else
-    Result := prior;
-  if (not Result) and PyBuiltinSurfaceHas(v, name) then Result := True;
+    Result := PyHasAttrFinal(PySurface(v, name), name, prior);
 end;
 
 function pyvar_is_strtag(const v: Variant): Boolean;

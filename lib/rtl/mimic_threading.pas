@@ -61,7 +61,7 @@ unit mimic_threading;
 
 interface
 
-uses pylib, sysutils, palfutex, palthread, palsync, pythreadlive;
+uses pylib, sysutils, platform, palfutex, palthread, palsync, pythreadlive;
 
 const
   { Python spells "no timeout" as None, and a Pascal parameter default must be
@@ -108,6 +108,44 @@ type
     function acquire(blocking: Boolean = True): Boolean;
     procedure release;
     function locked: Boolean;
+  end;
+
+  { threading.RLock: the thread that holds it may take it again, and gives it
+    up with as many releases. FM guards the two words below; a waiter sleeps on
+    FC. }
+  RLock = class
+  public
+    FM: TMutex;
+    FC: TCondVar;
+    FOwner: Int64;      { PalThreadSelf of the holder, while FCount > 0 }
+    FCount: Integer;
+    constructor Create;
+    function acquire(blocking: Boolean = True; timeout: Double = PY_NO_TIMEOUT): Boolean;
+    procedure release;
+    function locked: Boolean;
+    function __enter__: Boolean;
+    procedure __exit__(const a, b, c: Variant);
+  end;
+
+  { threading.Semaphore: acquire takes one of `value` and waits for a release
+    when there is none. }
+  Semaphore = class
+  public
+    FM: TMutex;
+    FC: TCondVar;
+    FValue: Integer;
+    FLimit: Integer;    { BoundedSemaphore's initial value; -1 unbounded }
+    constructor Create(value: Integer = 1);
+    function acquire(blocking: Boolean = True; timeout: Double = PY_NO_TIMEOUT): Boolean;
+    procedure release(n: Integer = 1);
+    function __enter__: Boolean;
+    procedure __exit__(const a, b, c: Variant);
+  end;
+
+  { ...and one that refuses a release too many. }
+  BoundedSemaphore = class(Semaphore)
+  public
+    constructor Create(value: Integer = 1);
   end;
 
   { threading.Condition() -- its own lock (CPython's default is an RLock; this
@@ -622,6 +660,147 @@ end;
 procedure Condition.notify_all;
 begin
   CondBroadcast(FC);
+end;
+
+{ ---- RLock, Semaphore ------------------------------------------------------- }
+
+{ The wait both acquires share, on a condition whose mutex is held: False when
+  the time is up. `until` is a PalMonotonicMillis stamp, negative for none. A
+  wake may be spurious, so the caller asks its own question again. }
+function WaitUntil(var c: TCondVar; var m: TMutex; until_: Int64): Boolean;
+var left: Int64;
+begin
+  WaitUntil := True;
+  if until_ < 0 then begin CondWait(c, m); Exit; end;
+  left := until_ - PalMonotonicMillis;
+  if left <= 0 then begin WaitUntil := False; Exit; end;
+  CondWaitTimeout(c, m, left * 1000000);
+end;
+
+{ The deadline of an acquire's arguments, refused as CPython refuses them. }
+function DeadlineOf(blocking: Boolean; timeout: Double): Int64;
+begin
+  DeadlineOf := -1;
+  if timeout = PY_NO_TIMEOUT then Exit;
+  if not blocking then
+    raise ValueError.Create('can''t specify a timeout for a non-blocking call');
+  if timeout < 0.0 then
+    raise ValueError.Create('timeout value must be a non-negative number');
+  { rounded up: a wait may be long by a millisecond, never short }
+  DeadlineOf := PalMonotonicMillis + Trunc(timeout * 1000.0) + 1;
+end;
+
+constructor RLock.Create;
+begin
+  MutexInit(FM);
+  CondInit(FC);
+end;
+
+function RLock.acquire(blocking: Boolean = True; timeout: Double = PY_NO_TIMEOUT): Boolean;
+var me, t: Int64;
+begin
+  t := DeadlineOf(blocking, timeout);
+  me := PalThreadSelf;
+  acquire := True;
+  MutexLock(FM);
+  while (FCount > 0) and (FOwner <> me) do
+    if (not blocking) or (not WaitUntil(FC, FM, t)) then
+    begin
+      acquire := False;
+      MutexUnlock(FM);
+      Exit;
+    end;
+  FOwner := me;
+  FCount := FCount + 1;
+  MutexUnlock(FM);
+end;
+
+procedure RLock.release;
+var mine: Boolean;
+begin
+  MutexLock(FM);
+  mine := (FCount > 0) and (FOwner = PalThreadSelf);
+  if mine then
+  begin
+    FCount := FCount - 1;
+    if FCount = 0 then CondSignal(FC);
+  end;
+  MutexUnlock(FM);
+  if not mine then raise RuntimeError.Create('cannot release un-acquired lock');
+end;
+
+function RLock.locked: Boolean;
+begin
+  MutexLock(FM);
+  locked := FCount > 0;
+  MutexUnlock(FM);
+end;
+
+function RLock.__enter__: Boolean;
+begin
+  __enter__ := acquire;
+end;
+
+procedure RLock.__exit__(const a, b, c: Variant);
+begin
+  release;
+end;
+
+constructor Semaphore.Create(value: Integer = 1);
+begin
+  if value < 0 then raise ValueError.Create('semaphore initial value must be >= 0');
+  MutexInit(FM);
+  CondInit(FC);
+  FValue := value;
+  FLimit := -1;
+end;
+
+function Semaphore.acquire(blocking: Boolean = True; timeout: Double = PY_NO_TIMEOUT): Boolean;
+var t: Int64;
+begin
+  t := DeadlineOf(blocking, timeout);
+  acquire := True;
+  MutexLock(FM);
+  while FValue = 0 do
+    if (not blocking) or (not WaitUntil(FC, FM, t)) then
+    begin
+      acquire := False;
+      MutexUnlock(FM);
+      Exit;
+    end;
+  FValue := FValue - 1;
+  MutexUnlock(FM);
+end;
+
+procedure Semaphore.release(n: Integer = 1);
+var i: Integer; over: Boolean;
+begin
+  if n < 1 then raise ValueError.Create('n must be one or more');
+  MutexLock(FM);
+  over := (FLimit >= 0) and (FValue + n > FLimit);
+  if not over then
+  begin
+    FValue := FValue + n;
+    for i := 1 to n do CondSignal(FC);
+  end;
+  MutexUnlock(FM);
+  if over then raise ValueError.Create('Semaphore released too many times');
+end;
+
+function Semaphore.__enter__: Boolean;
+begin
+  __enter__ := acquire;
+end;
+
+procedure Semaphore.__exit__(const a, b, c: Variant);
+begin
+  release;
+end;
+
+constructor BoundedSemaphore.Create(value: Integer = 1);
+begin
+  inherited Create(value);
+  FLimit := value;
 end;
 
 { ---- Lock ------------------------------------------------------------------ }

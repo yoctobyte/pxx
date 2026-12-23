@@ -1,0 +1,144 @@
+tuple __add__ __class__ __class_getitem__ __contains__ __delattr__ __dir__ __doc__ __eq__ __format__ __ge__ __getattribute__ __getitem__ __getnewargs__ __getstate__ __gt__ __hash__ __init__ __init_subclass__ __iter__ __le__ __len__ __lt__ __mul__ __ne__ __new__ __reduce__ __reduce_ex__ __repr__ __rmul__ __setattr__ __sizeof__ __str__ __subclasshook__ count index
+list __add__ __class__ __class_getitem__ __contains__ __delattr__ __delitem__ __dir__ __doc__ __eq__ __format__ __ge__ __getattribute__ __getitem__ __getstate__ __gt__ __hash__ __iadd__ __imul__ __init__ __init_subclass__ __iter__ __le__ __len__ __lt__ __mul__ __ne__ __new__ __reduce__ __reduce_ex__ __repr__ __reversed__ __rmul__ __setattr__ __setitem__ __sizeof__ __str__ __subclasshook__ append clear copy count extend index insert pop remove reverse sort
+dict __class__ __class_getitem__ __contains__ __delattr__ __delitem__ __dir__ __doc__ __eq__ __format__ __ge__ __getattribute__ __getitem__ __getstate__ __gt__ __hash__ __init__ __init_subclass__ __ior__ __iter__ __le__ __len__ __lt__ __ne__ __new__ __or__ __reduce__ __reduce_ex__ __repr__ __reversed__ __ror__ __setattr__ __setitem__ __sizeof__ __str__ __subclasshook__ clear copy fromkeys get items keys pop popitem setdefault update values
+set __and__ __class__ __class_getitem__ __contains__ __delattr__ __dir__ __doc__ __eq__ __format__ __ge__ __getattribute__ __getstate__ __gt__ __hash__ __iand__ __init__ __init_subclass__ __ior__ __isub__ __iter__ __ixor__ __le__ __len__ __lt__ __ne__ __new__ __or__ __rand__ __reduce__ __reduce_ex__ __repr__ __ror__ __rsub__ __rxor__ __setattr__ __sizeof__ __str__ __sub__ __subclasshook__ __xor__ add clear copy difference difference_update discard intersection intersection_update isdisjoint issubset issuperset pop remove symmetric_difference symmetric_difference_update union update
+frozenset __and__ __class__ __class_getitem__ __contains__ __delattr__ __dir__ __doc__ __eq__ __format__ __ge__ __getattribute__ __getstate__ __gt__ __hash__ __init__ __init_subclass__ __iter__ __le__ __len__ __lt__ __ne__ __new__ __or__ __rand__ __reduce__ __reduce_ex__ __repr__ __ror__ __rsub__ __rxor__ __setattr__ __sizeof__ __str__ __sub__ __subclasshook__ __xor__ copy difference intersection isdisjoint issubset issuperset symmetric_difference union
+bytes __add__ __buffer__ __bytes__ __class__ __contains__ __delattr__ __dir__ __doc__ __eq__ __format__ __ge__ __getattribute__ __getitem__ __getnewargs__ __getstate__ __gt__ __hash__ __init__ __init_subclass__ __iter__ __le__ __len__ __lt__ __mod__ __mul__ __ne__ __new__ __reduce__ __reduce_ex__ __repr__ __rmod__ __rmul__ __setattr__ __sizeof__ __str__ __subclasshook__ capitalize center count decode endswith expandtabs find fromhex hex index isalnum isalpha isascii isdigit islower isspace istitle isupper join ljust lower lstrip maketrans partition removeprefix removesuffix replace rfind rindex rjust rpartition rsplit rstrip split splitlines startswith strip swapcase title translate upper zfill
+bytearray __add__ __buffer__ __class__ __contains__ __delattr__ __delitem__ __dir__ __doc__ __eq__ __format__ __ge__ __getattribute__ __getitem__ __getstate__ __gt__ __hash__ __iadd__ __imul__ __init__ __init_subclass__ __iter__ __le__ __len__ __lt__ __mod__ __mul__ __ne__ __new__ __reduce__ __reduce_ex__ __release_buffer__ __repr__ __rmod__ __rmul__ __setattr__ __setitem__ __sizeof__ __str__ __subclasshook__ append capitalize center clear copy count decode endswith expandtabs extend find fromhex hex index insert isalnum isalpha isascii isdigit islower isspace istitle isupper join ljust lower lstrip maketrans partition pop remove removeprefix removesuffix replace resize reverse rfind rindex rjust rpartition rsplit rstrip split splitlines startswith strip swapcase title translate upper zfill
+str __add__ __class__ __contains__ __delattr__ __dir__ __doc__ __eq__ __format__ __ge__ __getattribute__ __getitem__ __getnewargs__ __getstate__ __gt__ __hash__ __init__ __init_subclass__ __iter__ __le__ __len__ __lt__ __mod__ __mul__ __ne__ __new__ __reduce__ __reduce_ex__ __repr__ __rmod__ __rmul__ __setattr__ __sizeof__ __str__ __subclasshook__ capitalize casefold center count encode endswith expandtabs find format format_map index isalnum isalpha isascii isdecimal isdigit isidentifier islower isnumeric isprintable isspace istitle isupper join ljust lower lstrip maketrans partition removeprefix removesuffix replace rfind rindex rjust rpartition rsplit rstrip split splitlines startswith strip swapcase title translate upper zfill
+str __add__ __class__ __contains__ __delattr__ __dir__ __doc__ __eq__ __format__ __ge__ __getattribute__ __getitem__ __getnewargs__ __getstate__ __gt__ __hash__ __init__ __init_subclass__ __iter__ __le__ __len__ __lt__ __mod__ __mul__ __ne__ __new__ __reduce__ __reduce_ex__ __repr__ __rmod__ __rmul__ __setattr__ __sizeof__ __str__ __subclasshook__ capitalize casefold center count encode endswith expandtabs find format format_map index isalnum isalpha isascii isdecimal isdigit isidentifier islower isnumeric isprintable isspace istitle isupper join ljust lower lstrip maketrans partition removeprefix removesuffix replace rfind rindex rjust rpartition rsplit rstrip split splitlines startswith strip swapcase title translate upper zfill
+int __abs__ __add__ __and__ __bool__ __ceil__ __class__ __delattr__ __dir__ __divmod__ __doc__ __eq__ __float__ __floor__ __floordiv__ __format__ __ge__ __getattribute__ __getnewargs__ __getstate__ __gt__ __hash__ __index__ __init__ __init_subclass__ __int__ __invert__ __le__ __lshift__ __lt__ __mod__ __mul__ __ne__ __neg__ __new__ __or__ __pos__ __pow__ __radd__ __rand__ __rdivmod__ __reduce__ __reduce_ex__ __repr__ __rfloordiv__ __rlshift__ __rmod__ __rmul__ __ror__ __round__ __rpow__ __rrshift__ __rshift__ __rsub__ __rtruediv__ __rxor__ __setattr__ __sizeof__ __str__ __sub__ __subclasshook__ __truediv__ __trunc__ __xor__ as_integer_ratio bit_count bit_length conjugate denominator from_bytes imag is_integer numerator real to_bytes
+int __abs__ __add__ __and__ __bool__ __ceil__ __class__ __delattr__ __dir__ __divmod__ __doc__ __eq__ __float__ __floor__ __floordiv__ __format__ __ge__ __getattribute__ __getnewargs__ __getstate__ __gt__ __hash__ __index__ __init__ __init_subclass__ __int__ __invert__ __le__ __lshift__ __lt__ __mod__ __mul__ __ne__ __neg__ __new__ __or__ __pos__ __pow__ __radd__ __rand__ __rdivmod__ __reduce__ __reduce_ex__ __repr__ __rfloordiv__ __rlshift__ __rmod__ __rmul__ __ror__ __round__ __rpow__ __rrshift__ __rshift__ __rsub__ __rtruediv__ __rxor__ __setattr__ __sizeof__ __str__ __sub__ __subclasshook__ __truediv__ __trunc__ __xor__ as_integer_ratio bit_count bit_length conjugate denominator from_bytes imag is_integer numerator real to_bytes
+float __abs__ __add__ __bool__ __ceil__ __class__ __delattr__ __dir__ __divmod__ __doc__ __eq__ __float__ __floor__ __floordiv__ __format__ __ge__ __getattribute__ __getnewargs__ __getstate__ __gt__ __hash__ __init__ __init_subclass__ __int__ __le__ __lt__ __mod__ __mul__ __ne__ __neg__ __new__ __pos__ __pow__ __radd__ __rdivmod__ __reduce__ __reduce_ex__ __repr__ __rfloordiv__ __rmod__ __rmul__ __round__ __rpow__ __rsub__ __rtruediv__ __setattr__ __sizeof__ __str__ __sub__ __subclasshook__ __truediv__ __trunc__ as_integer_ratio conjugate from_number fromhex hex imag is_integer real
+bool __abs__ __add__ __and__ __bool__ __ceil__ __class__ __delattr__ __dir__ __divmod__ __doc__ __eq__ __float__ __floor__ __floordiv__ __format__ __ge__ __getattribute__ __getnewargs__ __getstate__ __gt__ __hash__ __index__ __init__ __init_subclass__ __int__ __invert__ __le__ __lshift__ __lt__ __mod__ __mul__ __ne__ __neg__ __new__ __or__ __pos__ __pow__ __radd__ __rand__ __rdivmod__ __reduce__ __reduce_ex__ __repr__ __rfloordiv__ __rlshift__ __rmod__ __rmul__ __ror__ __round__ __rpow__ __rrshift__ __rshift__ __rsub__ __rtruediv__ __rxor__ __setattr__ __sizeof__ __str__ __sub__ __subclasshook__ __truediv__ __trunc__ __xor__ as_integer_ratio bit_count bit_length conjugate denominator from_bytes imag is_integer numerator real to_bytes
+NoneType __bool__ __class__ __delattr__ __dir__ __doc__ __eq__ __format__ __ge__ __getattribute__ __getstate__ __gt__ __hash__ __init__ __init_subclass__ __le__ __lt__ __ne__ __new__ __reduce__ __reduce_ex__ __repr__ __setattr__ __sizeof__ __str__ __subclasshook__
+complex __abs__ __add__ __bool__ __class__ __complex__ __delattr__ __dir__ __doc__ __eq__ __format__ __ge__ __getattribute__ __getnewargs__ __getstate__ __gt__ __hash__ __init__ __init_subclass__ __le__ __lt__ __mul__ __ne__ __neg__ __new__ __pos__ __pow__ __radd__ __reduce__ __reduce_ex__ __repr__ __rmul__ __rpow__ __rsub__ __rtruediv__ __setattr__ __sizeof__ __str__ __sub__ __subclasshook__ __truediv__ conjugate from_number imag real
+deque __add__ __class__ __class_getitem__ __contains__ __copy__ __delattr__ __delitem__ __dir__ __doc__ __eq__ __format__ __ge__ __getattribute__ __getitem__ __getstate__ __gt__ __hash__ __iadd__ __imul__ __init__ __init_subclass__ __iter__ __le__ __len__ __lt__ __mul__ __ne__ __new__ __reduce__ __reduce_ex__ __repr__ __reversed__ __rmul__ __setattr__ __setitem__ __sizeof__ __str__ __subclasshook__ append appendleft clear copy count extend extendleft index insert maxlen pop popleft remove reverse rotate
+range __bool__ __class__ __contains__ __delattr__ __dir__ __doc__ __eq__ __format__ __ge__ __getattribute__ __getitem__ __getstate__ __gt__ __hash__ __init__ __init_subclass__ __iter__ __le__ __len__ __lt__ __ne__ __new__ __reduce__ __reduce_ex__ __repr__ __reversed__ __setattr__ __sizeof__ __str__ __subclasshook__ count index start step stop
+Counter __add__ __and__ __class__ __class_getitem__ __contains__ __delattr__ __delitem__ __dir__ __doc__ __eq__ __format__ __ge__ __getattribute__ __getitem__ __getstate__ __gt__ __hash__ __iadd__ __iand__ __init__ __init_subclass__ __ior__ __isub__ __iter__ __le__ __len__ __lt__ __missing__ __ne__ __neg__ __new__ __or__ __pos__ __reduce__ __reduce_ex__ __repr__ __reversed__ __ror__ __setattr__ __setitem__ __sizeof__ __str__ __sub__ __subclasshook__ clear copy elements fromkeys get items keys most_common pop popitem setdefault subtract total update values
+OrderedDict __class__ __class_getitem__ __contains__ __delattr__ __delitem__ __dir__ __doc__ __eq__ __format__ __ge__ __getattribute__ __getitem__ __getstate__ __gt__ __hash__ __init__ __init_subclass__ __ior__ __iter__ __le__ __len__ __lt__ __ne__ __new__ __or__ __reduce__ __reduce_ex__ __repr__ __reversed__ __ror__ __setattr__ __setitem__ __sizeof__ __str__ __subclasshook__ clear copy fromkeys get items keys pop popitem setdefault update values
+defaultdict __class__ __class_getitem__ __contains__ __copy__ __delattr__ __delitem__ __dir__ __doc__ __eq__ __format__ __ge__ __getattribute__ __getitem__ __getstate__ __gt__ __hash__ __init__ __init_subclass__ __ior__ __iter__ __le__ __len__ __lt__ __missing__ __ne__ __new__ __or__ __reduce__ __reduce_ex__ __repr__ __reversed__ __ror__ __setattr__ __setitem__ __sizeof__ __str__ __subclasshook__ clear copy fromkeys get items keys pop popitem setdefault update values
+t False False False False False False True False False False False False True True True True False
+True True True True True True False True True True True True False True
+l False False False False False True True False False False False False True True True True False
+True True True True True False False True True True True True False True
+d False False False False False False False True False False False False True True True False False
+True True True True True True True False True True True True True True
+s False False False False False False False False False False False False True True True False False
+True True True True True True True True True True True True True True
+b False False False False False False True False True False True False True True True True False
+True True True True True True False True False True False True False True
+ba False False False False False True True False True False True False True True True True False
+True True True True True False False True False True False True False True
+st False False False False False False True False True False False False True True True True False
+True True True True True True False True False True True True False True
+i False False False False False False False False False True False False False True True False False
+True True True True True True True True True False True True True True
+f False False False False False False False False False True False False False True True False False
+True True True True True True True True True False True True True True
+bo False False False False False False False False False True False False False True True False False
+True True True True True True True True True False True True True True
+dq False False False False False True True False False False False False True True True True False
+True True True True True False False True True True True True False True
+r False False False False False False True False False False False False True True True True False
+True True True True True True False True True True True True False True
+fs False False False False False False False False False False False False True True True False False
+True True True True True True True True True True True True True True
+(1, 2) [1] x
+'tuple' object has no attribute 'read'
+'tuple' object has no attribute 'FLen'
+'tuple' object has no attribute 'at'
+'tuple' object has no attribute 'nope'
+'list' object has no attribute 'read'
+'list' object has no attribute 'FLen'
+'list' object has no attribute 'at'
+'list' object has no attribute 'nope'
+'dict' object has no attribute 'read'
+'dict' object has no attribute 'FLen'
+'dict' object has no attribute 'at'
+'dict' object has no attribute 'nope'
+'set' object has no attribute 'read'
+'set' object has no attribute 'FLen'
+'set' object has no attribute 'at'
+'set' object has no attribute 'nope'
+'frozenset' object has no attribute 'read'
+'frozenset' object has no attribute 'FLen'
+'frozenset' object has no attribute 'at'
+'frozenset' object has no attribute 'nope'
+'bytes' object has no attribute 'read'
+'bytes' object has no attribute 'FLen'
+'bytes' object has no attribute 'at'
+'bytes' object has no attribute 'nope'
+'bytearray' object has no attribute 'read'
+'bytearray' object has no attribute 'FLen'
+'bytearray' object has no attribute 'at'
+'bytearray' object has no attribute 'nope'
+'str' object has no attribute 'read'
+'str' object has no attribute 'FLen'
+'str' object has no attribute 'at'
+'str' object has no attribute 'nope'
+'str' object has no attribute 'read'
+'str' object has no attribute 'FLen'
+'str' object has no attribute 'at'
+'str' object has no attribute 'nope'
+'int' object has no attribute 'read'
+'int' object has no attribute 'FLen'
+'int' object has no attribute 'at'
+'int' object has no attribute 'nope'
+'int' object has no attribute 'read'
+'int' object has no attribute 'FLen'
+'int' object has no attribute 'at'
+'int' object has no attribute 'nope'
+'float' object has no attribute 'read'
+'float' object has no attribute 'FLen'
+'float' object has no attribute 'at'
+'float' object has no attribute 'nope'
+'bool' object has no attribute 'read'
+'bool' object has no attribute 'FLen'
+'bool' object has no attribute 'at'
+'bool' object has no attribute 'nope'
+'NoneType' object has no attribute 'read'
+'NoneType' object has no attribute 'FLen'
+'NoneType' object has no attribute 'at'
+'NoneType' object has no attribute 'nope'
+'complex' object has no attribute 'read'
+'complex' object has no attribute 'FLen'
+'complex' object has no attribute 'at'
+'complex' object has no attribute 'nope'
+'collections.deque' object has no attribute 'read'
+'collections.deque' object has no attribute 'FLen'
+'collections.deque' object has no attribute 'at'
+'collections.deque' object has no attribute 'nope'
+'range' object has no attribute 'read'
+'range' object has no attribute 'FLen'
+'range' object has no attribute 'at'
+'range' object has no attribute 'nope'
+'Counter' object has no attribute 'read'
+'Counter' object has no attribute 'FLen'
+'Counter' object has no attribute 'at'
+'Counter' object has no attribute 'nope'
+'collections.OrderedDict' object has no attribute 'read'
+'collections.OrderedDict' object has no attribute 'FLen'
+'collections.OrderedDict' object has no attribute 'at'
+'collections.OrderedDict' object has no attribute 'nope'
+'collections.defaultdict' object has no attribute 'read'
+'collections.defaultdict' object has no attribute 'FLen'
+'collections.defaultdict' object has no attribute 'at'
+'collections.defaultdict' object has no attribute 'nope'
+[5, 0, 5, 1, '-', '-', '-', '-']
+[1, 0, 1, 1, '-', '-', '-', '-']
+[1.5, 0.0, '-', '-', '-', '-', '-', '-']
+[0.0, 2.0, '-', '-', '-', '-', '-', '-']
+['-', '-', '-', '-', 1, 9, 2, '-']
+['-', '-', '-', '-', '-', '-', '-', 4]
+a AB 61 2 1 1
+['total', 'close', 'append', '__len__', '__class__']
+['at', 'keys', '__len__', '__class__']
+False True True True False 0 mine mine
+data True False [True, True, True]
+0 1 0 2
+1
+1
+1
+1
+1

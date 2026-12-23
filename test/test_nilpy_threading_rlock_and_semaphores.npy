@@ -1,0 +1,150 @@
+# threading.RLock, Semaphore and BoundedSemaphore, over the same futex mutex and
+# condition as the rest of the module. What the threads print is decided by the
+# joins, not by which of them runs first.
+import threading
+import time
+
+r = threading.RLock()
+print(r.acquire(), r.acquire(), r.acquire(blocking=False))
+got = []
+
+
+def try_it():
+    got.append(r.acquire(blocking=False))
+    got.append(r.acquire(timeout=0.02))
+    try:
+        r.release()
+        r.release()
+    except RuntimeError as e:
+        got.append(str(e))
+
+
+def run(fn, n=1):
+    ts = [threading.Thread(target=fn) for i in range(n)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+
+
+run(try_it)
+print(got)
+r.release()
+r.release()
+got = []
+run(try_it)
+print(got[:2])
+r.release()
+try:
+    r.release()
+except RuntimeError as e:
+    print("RuntimeError", e)
+got = []
+run(try_it)
+print(got)
+
+total = 0
+
+
+def nested():
+    global total
+    for i in range(500):
+        r.acquire()
+        r.acquire()
+        total += 1
+        r.release()
+        r.release()
+
+
+run(nested, 4)
+print(total)
+
+
+class Account:
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.n = 0
+
+    def add(self, k):
+        with self.lock:
+            self.n += k
+
+    def twice(self, k):
+        with self.lock:
+            self.add(k)
+            self.add(k)
+
+
+a = Account()
+
+
+def pay():
+    for i in range(200):
+        a.twice(1)
+
+
+run(pay, 4)
+print(a.n)
+
+s = threading.Semaphore(2)
+print(s.acquire(), s.acquire(), s.acquire(blocking=False), s.acquire(timeout=0.01))
+s.release()
+print(s.acquire(False), s.acquire(False))
+s.release(2)
+print(s.acquire(False), s.acquire(False), s.acquire(False))
+s.release(2)
+for bad in (lambda: threading.Semaphore(-1), lambda: s.release(0)):
+    try:
+        bad()
+    except ValueError as e:
+        print("ValueError", e)
+
+inside = 0
+most = 0
+guard = threading.Lock()
+
+
+def worker():
+    global inside, most
+    for i in range(5):
+        s.acquire()
+        guard.acquire()
+        inside += 1
+        most = max(most, inside)
+        guard.release()
+        time.sleep(0.001)
+        guard.acquire()
+        inside -= 1
+        guard.release()
+        s.release()
+
+
+run(worker, 5)
+print(inside, most <= 2)
+
+b = threading.BoundedSemaphore(1)
+with b:
+    print(b.acquire(blocking=False))
+try:
+    b.release()
+except ValueError as e:
+    print("ValueError", e)
+print(b.acquire(), isinstance(b, threading.Semaphore))
+
+items = []
+ready = threading.Semaphore(0)
+
+
+def consume():
+    for i in range(50):
+        ready.acquire()
+        items.pop()
+
+
+t = threading.Thread(target=consume)
+t.start()
+for i in range(50):
+    items.append(i)
+    ready.release()
+t.join()
+print(items)
