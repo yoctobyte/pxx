@@ -8,9 +8,12 @@
        which glibc has only as macros;
      - struct stat was crtl's 120-byte order, and glibc's fstat writes 144
        bytes in the kernel's order;
-     - MB_CUR_MAX called crtl's __crtl_utf8 (libarchive for cmake).
+     - MB_CUR_MAX called crtl's __crtl_utf8 (libarchive for cmake), and
+       CPU_ZERO_S/CPU_COUNT_S were crtl functions (libuv for cmake).
    bug-c-system-libs-objects-import-crtl-only-names,
    bug-crtl-struct-stat-is-not-glibc-s-layout-on-x86-64 */
+#define _GNU_SOURCE
+#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,5 +54,10 @@ int hn_run(void) {
   printf("canary %s\n", g.canary[0] == 0x5A5A5A5A5A5A5A5AL ? "intact" : "OVERWRITTEN");
   fclose(f);
   printf("mb_cur_max %d\n", (int) MB_CUR_MAX);
+  cpu_set_t *cs = CPU_ALLOC(200);
+  size_t csz = CPU_ALLOC_SIZE(200);
+  CPU_ZERO_S(csz, cs); CPU_SET_S(3, csz, cs); CPU_SET_S(130, csz, cs);
+  printf("cpu_count_s %d\n", CPU_COUNT_S(csz, cs));
+  CPU_FREE(cs);
   return 0;
 }

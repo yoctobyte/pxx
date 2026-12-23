@@ -87,8 +87,21 @@ typedef struct {
 #define CPU_ISSET(cpu, setp) \
   (((setp)->__bits[__CPUELT(cpu)] & __CPUMASK(cpu)) != 0)
 
+#ifdef __PXX_SYSTEM_STDLIB__
+/* --system-libs: glibc has no CPU_ZERO_S or CPU_COUNT_S functions, only the
+   macros over __sched_cpucount, which it exports (libuv built for cmake
+   with --system-libs: undefined references) */
+int __sched_cpucount(size_t setsize, const cpu_set_t *setp);
+static void __pxx_cpu_zero_s(size_t setsize, cpu_set_t *setp) {
+  size_t i;
+  for (i = 0; i < setsize / sizeof(__cpu_mask); i++) setp->__bits[i] = 0;
+}
+#define CPU_ZERO_S(setsize, setp) __pxx_cpu_zero_s(setsize, setp)
+#define CPU_COUNT_S(setsize, setp) __sched_cpucount(setsize, setp)
+#else
 void CPU_ZERO_S(size_t setsize, cpu_set_t *setp);
 int  CPU_COUNT_S(size_t setsize, const cpu_set_t *setp);
+#endif
 #define CPU_COUNT(setp) CPU_COUNT_S(sizeof(cpu_set_t), setp)
 
 /* The sized forms, for a set CPU_ALLOC made: a cpu past `setsize' bytes is
