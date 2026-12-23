@@ -31,6 +31,12 @@ typedef double __m128d __attribute__((__pxx_vector_size__(16)));
 
 typedef __m128i __m128i_u;
 
+/* tells the compiler that the _mm_ names below are these functions: a call of
+   one that is a single instruction becomes that instruction (compiler/cvector.inc
+   CVecIntrinsic); the function stays, for its address and for a count or a
+   shuffle that is no constant */
+static __inline__ void __pxx_sse2_intrinsics(void) { }
+
 /* r = a OP b, one SSE instruction on xmm0 (a) and xmm1 (b) */
 #define __PXX_SSE2_BIN(name, insn) \
 static __inline__ __m128i name(__m128i __a, __m128i __b) \

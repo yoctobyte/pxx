@@ -301,6 +301,147 @@ begin
   Result := t;
 end;
 
+{ crtl's SSE2/SSSE3 intrinsics that are one instruction: name (without
+  `_mm_`), form letter and opcode. b: a OP b; r: b OP a; u: OP a;
+  i: a shuffle by an immediate; s: a shift by one (its opcode extension and
+  opcode); p: palignr. $1xx is the F2 prefix, $2xx F3, $4xx the 0F38 map,
+  $8xx 0F3A }
+const
+  CVecIntrinsics: AnsiString =
+    ' add_epi8=b0FC add_epi16=b0FD add_epi32=b0FE add_epi64=b0D4 adds_epi8=b0EC adds_epi16=b0ED adds_epu8=b0DC' +
+    ' adds_epu16=b0DD sub_epi8=b0F8 sub_epi16=b0F9 sub_epi32=b0FA sub_epi64=b0FB subs_epi8=b0E8 subs_epi16=b0E9' +
+    ' subs_epu8=b0D8 subs_epu16=b0D9 mullo_epi16=b0D5 mulhi_epi16=b0E5 mulhi_epu16=b0E4 mul_epu32=b0F4' +
+    ' madd_epi16=b0F5 sad_epu8=b0F6 avg_epu8=b0E0 avg_epu16=b0E3 min_epu8=b0DA max_epu8=b0DE min_epi16=b0EA' +
+    ' max_epi16=b0EE packs_epi16=b063 packs_epi32=b06B packus_epi16=b067 unpacklo_epi8=b060 unpacklo_epi16=b061' +
+    ' unpacklo_epi32=b062 unpacklo_epi64=b06C unpackhi_epi8=b068 unpackhi_epi16=b069 unpackhi_epi32=b06A' +
+    ' unpackhi_epi64=b06D cmpeq_epi8=b074 cmpeq_epi16=b075 cmpeq_epi32=b076 cmpgt_epi8=b064 cmpgt_epi16=b065' +
+    ' cmpgt_epi32=b066 cmplt_epi8=r064 cmplt_epi16=r065 cmplt_epi32=r066 and_si128=b0DB andnot_si128=b0DF' +
+    ' or_si128=b0EB xor_si128=b0EF' +
+    ' shuffle_epi8=b400 maddubs_epi16=b404 mulhrs_epi16=b40B hadd_epi16=b401 hadd_epi32=b402 abs_epi8=u41C' +
+    ' abs_epi16=u41D abs_epi32=u41E alignr_epi8=p80F' +
+    ' shuffle_epi32=i070 shufflelo_epi16=i170 shufflehi_epi16=i270' +
+    ' srli_epi16=s271 srli_epi32=s272 srli_epi64=s273 srai_epi16=s471 srai_epi32=s472 slli_epi16=s671' +
+    ' slli_epi32=s672 slli_epi64=s673 srli_si128=s373 slli_si128=s773' +
+    ' setzero_si128=z0EF load_si128=l000 loadu_si128=l000 store_si128=t000 storeu_si128=t000' +
+    ' cvtsi32_si128=m000 cvtsi64_si128=m200 ';
+
+{ a call of one of them, as that instruction on vector locals; -1 when it is
+  to stay a call (an immediate that is no constant). crtl's <emmintrin.h>
+  declares __pxx_sse2_intrinsics, so the names are its functions here }
+function CVecIntrinsic(const name: AnsiString; procIdx, args: Integer): Integer;
+var p, op, k, rec, seq, n, e, sym, cur, prev: Integer; form: AnsiChar; key: AnsiString; imm: Int64;
+    a: array[0..2] of Integer;
+
+  function HexAt(at: Integer): Integer;
+  var c: AnsiChar;
+  begin
+    c := CVecIntrinsics[at];
+    if c <= '9' then HexAt := Ord(c) - Ord('0') else HexAt := Ord(c) - Ord('A') + 10;
+  end;
+
+  { vector argument e as a local: the one it already is, or a new one }
+  function Operand(e: Integer): Integer;
+  begin
+    if (ASTKind[e] = AN_COMPOUND_LITERAL) and (ASTLeft[e] >= 0) and (ASTKind[ASTLeft[e]] = AN_SEQ) and
+       not Syms[ASTIVal[e]].IsArray then
+    begin
+      CSeqAppend(seq, ASTLeft[e]);
+      Operand := CVarRef(ASTIVal[e], tyRecord);
+    end
+    else if ASTKind[e] = AN_IDENT then Operand := e
+    else Operand := CVarRef(CVecTemp(seq, e), tyRecord);
+  end;
+
+  { the operation, its operands an argument chain }
+  procedure Emit(ops: Integer; x, y: Integer);
+  var i, arg, m: Integer;
+  begin
+    m := AllocNode(AN_BLOCK_MEM);
+    ASTIVal[m] := VEC_OP_FLAG or ops; ASTTk[m] := Ord(tyPointer);
+    arg := -1;
+    for i := 2 downto 0 do
+    begin
+      e := y;
+      if i = 1 then e := x else if i = 0 then e := CVarRef(sym, tyRecord);
+      if e < 0 then Continue;
+      k := AllocNode(AN_ARG);
+      ASTLeft[k] := e; ASTRight[k] := arg;
+      arg := k;
+    end;
+    ASTLeft[m] := arg;
+    CSeqAppend(seq, m);
+  end;
+
+  function VecPtr(e: Integer): Integer;
+  begin
+    VecPtr := AllocNode(AN_DEREF);
+    ASTLeft[VecPtr] := e;
+    ASTTk[VecPtr] := Ord(tyRecord);
+    ASTIVal[VecPtr] := rec;
+  end;
+
+begin
+  Result := -1;
+  if (TargetArch <> TARGET_X86_64) or CGccGeneralRegs or (CurProc < 0) or (procIdx < 0) then Exit;
+  key := ' ' + Copy(name, 5, Length(name)) + '=';
+  p := Pos(key, CVecIntrinsics);
+  if (p <= 0) or (FindProc('__pxx_sse2_intrinsics') < 0) then Exit;
+  p := p + Length(key);
+  form := CVecIntrinsics[p];
+  op := HexAt(p + 1) * 256 + HexAt(p + 2) * 16 + HexAt(p + 3);
+  n := 0;
+  cur := args;
+  while cur >= 0 do
+  begin
+    if n > 2 then Exit;
+    a[n] := ASTLeft[cur]; Inc(n);
+    cur := ASTRight[cur];
+  end;
+  if n <> Procs[procIdx].ParamCount then Exit;
+  if form = 't' then
+  begin
+    if not CIsVecNode(a[1]) then Exit;
+    rec := ResolveNodeRec(a[1]);
+  end
+  else rec := ProcRetRecId[procIdx];
+  if (CVecFind(rec) < 0) or (CVecBytes[CVecFind(rec)] <> 16) then Exit;
+  { every vector argument must be one already }
+  for k := 0 to n - 1 do
+    if (form in ['b', 'r', 'u']) or ((form in ['i', 's']) and (k = 0)) or ((form = 'p') and (k < 2)) then
+      if not CIsVecNode(a[k]) or (CVecBytes[CVecFind(ResolveNodeRec(a[k]))] <> 16) then Exit;
+  imm := 0;
+  if form in ['i', 's', 'p'] then
+  begin
+    if not ASTConstIntValue(a[n - 1], imm, 0) then Exit;
+    if form = 's' then begin if (imm < 0) or (imm > 255) then imm := 255; end
+    else if form = 'p' then begin if (imm < 0) or (imm > 255) then Exit; end
+    else imm := imm and 255;
+  end;
+  seq := -1;
+  if form = 't' then
+  begin
+    e := AllocNode(AN_ASSIGN);
+    ASTLeft[e] := VecPtr(a[0]); ASTRight[e] := a[1]; ASTTk[e] := Ord(tyRecord);
+    Result := AllocNode(AN_COMMA);
+    ASTLeft[Result] := e; ASTRight[Result] := CVecIntLit(0);
+    ASTTk[Result] := Ord(tyInteger);
+    Exit;
+  end;
+  if form = 'l' then begin Result := VecPtr(a[0]); Exit; end;
+  sym := CVecVar(rec);
+  case form of
+    'b': begin cur := Operand(a[0]); prev := Operand(a[1]); Emit(op, cur, prev); end;
+    'r': begin cur := Operand(a[0]); prev := Operand(a[1]); Emit(op, prev, cur); end;
+    'u': Emit(op or VEC_OP_UN, Operand(a[0]), -1);
+    'i': Emit(op or VEC_OP_UN or (Integer(imm) shl 16), Operand(a[0]), -1);
+    'p': begin cur := Operand(a[0]); prev := Operand(a[1]); Emit(op or VEC_OP_BINIMM or (Integer(imm) shl 16), cur, prev); end;
+    's': Emit((op and $FF) or VEC_OP_SHIFT or (Integer(imm) shl 16) or ((op shr 8) shl 24), Operand(a[0]), -1);
+    'z': Emit(op, CVarRef(sym, tyRecord), CVarRef(sym, tyRecord));
+    'm': Emit(op or VEC_OP_MOVD, a[0], -1);
+  end;
+  Result := CVecValue(seq, sym);
+end;
+
 { __builtin_shuffle (a, mask), __builtin_shuffle (a, b, mask),
   __builtin_shufflevector (a, b, i...), __builtin_convertvector (a, type);
   CurTok is the `(` after the name }

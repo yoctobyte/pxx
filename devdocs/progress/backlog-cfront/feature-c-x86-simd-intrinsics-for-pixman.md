@@ -94,3 +94,18 @@ under gcc, so the ABI note above no longer holds; pxx and gcc objects may
 pass them to each other. vector_size works in C and C++, so the recipe can
 drop the HAVE_GCC_VECTOR_EXTENSIONS undef. Left: speed (values still live in
 memory between intrinsics), MMX, __float128, FP exception traps.
+
+2026-12-23, speed: a call of a one-instruction intrinsic is that instruction
+now (cvector.inc CVecIntrinsic, IR_BLOCK_MEM with VEC_OP_FLAG), and vector
+locals stay cached in xmm2..xmm7 until something else may have changed them
+(ir_codegen.inc X64Vc*). Values are still written to memory each time. A copy
+of up to 64 bytes is word moves instead of `rep movsb`, for every record in
+every language, and a vector crosses a call in one 16-byte move. A
+pixman-style OVER loop: 10.9 s before, 0.33 s now, gcc -O0 0.36 s, gcc -O2
+0.035 s. The compiler's own build got a few percent faster from the copies.
+80 random programs at 3 levels print what gcc's build prints.
+
+Left for speed: `static inline` functions with vector arguments are not
+inlined (pixman's pix_multiply and friends), the dead stores, extract, insert,
+movemask and the _mm_set family (still calls).
+Rows c_sse2_values_in_registers, c_struct_copy_sizes.

@@ -1462,6 +1462,17 @@ const
                            backend anything. Reserved-prefix name; sysutils.ExceptObject is a
                            one-line wrapper, exactly as ExceptAddr is over __pxxExceptAddr. }
 
+  { AN_BLOCK_MEM / IR_BLOCK_MEM's IVal for an SSE operation, dest := a OP b on
+    16-byte vectors: bits 0-7 the opcode byte, 8-9 the prefix (0 66, 1 F2,
+    2 F3), 10-11 the map (0 0F, 1 0F38, 2 0F3A), 12-14 the form, 16-23 the
+    immediate, 24-26 the opcode extension of a shift by an immediate }
+  VEC_OP_FLAG      = $40000000;
+  VEC_OP_FORM      = $7000;
+  VEC_OP_BIN       = $0000;   { a := a OP b }
+  VEC_OP_UN        = $1000;   { dest := OP (a), with an immediate when the map is 0F }
+  VEC_OP_SHIFT     = $2000;   { a := a SHIFT imm }
+  VEC_OP_BINIMM    = $3000;   { a := OP (a, b, imm) }
+  VEC_OP_MOVD      = $4000;   { dest := the 32-bit value a, zero-extended; prefix 2 (F3): 64-bit }
   AN_BLOCK_MEM     = 98; { __pxxblockmove(dest, src, n) / __pxxblockfill(dest, n, byteval):
                            an inline BULK memory op, args on the AN_ARG chain at Left.
                            IVal 0 = move (FORWARD only -- the caller owns the overlap

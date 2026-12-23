@@ -1434,7 +1434,9 @@ begin
   begin
     if IRKind[irNode] = IR_CALL then
       IRIVal[irNode] := 1
-    else if (IRKind[irNode] = IR_VIRTUAL_CALL) or (IRKind[irNode] = IR_CALL_IND) then
+    else if (IRKind[irNode] = IR_VIRTUAL_CALL) or (IRKind[irNode] = IR_CALL_IND) or
+            { a vector operation; a block move is a value (`r := __pxxblockmove (...)`) }
+            ((IRKind[irNode] = IR_BLOCK_MEM) and (IRIVal[irNode] >= VEC_OP_FLAG)) then
       IRStmtRoot[irNode] := True;
   end;
 end;
@@ -14803,6 +14805,19 @@ begin
         both, and only IRC changes meaning. x86-64 is the only backend with an
         arm; refusing here rather than emitting an op nobody handles is what
         keeps the RTL's {$ifdef}-guarded Pascal loop honest. }
+      if ASTIVal[node] >= VEC_OP_FLAG then
+      begin
+        { an SSE operation on 16-byte vectors (cvector.inc CVecIntrinsic):
+          (dest, a, b), all addresses, but for `movd`, whose a is a value }
+        item := ASTLeft[node];
+        if (ASTIVal[node] and VEC_OP_FORM) = VEC_OP_MOVD then bmSecond := IRLowerAST(ASTLeft[ASTRight[item]])
+        else bmSecond := IRLowerAddress(ASTLeft[ASTRight[item]]);
+        bmThird := bmSecond;
+        if ASTRight[ASTRight[item]] >= 0 then bmThird := IRLowerAddress(ASTLeft[ASTRight[ASTRight[item]]]);
+        bmDest := IRLowerAddress(ASTLeft[item]);
+        Result := IRAppend(IR_BLOCK_MEM, bmDest, bmSecond, bmThird, ASTIVal[node], Ord(tyPointer));
+      end
+      else begin
       if TargetArch <> TARGET_X86_64 then
         Error('__pxxblockmove/__pxxblockfill require the x86-64 target; use the Pascal loop');
       item := ASTLeft[node];
@@ -14817,6 +14832,7 @@ begin
       else
         { fill: (dest, n, byteval) as written -> IRB = n, IRC = value }
         Result := IRAppend(IR_BLOCK_MEM, bmDest, bmSecond, bmThird, 1, Ord(tyNativeInt));
+      end;
     end;
 
     AN_MULHI:

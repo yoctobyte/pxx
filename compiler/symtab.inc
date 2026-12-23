@@ -19042,7 +19042,12 @@ begin
         if i = 0 then sc := sc0 else sc := sc1;
         if sc = SYSV_CLS_SSEUP then
         begin
-          EmitB($66); EmitB($0F); EmitB($16); EmitB($85); EmitI32(Syms[retSymIdx].Offset + 8 * i);   { movhpd xmm0, [rbp+off] }
+          { loaded with the lower half }
+        end
+        else if (i = 0) and (sc1 = SYSV_CLS_SSEUP) and (ABIX64SysVRet(CurProc, sc0, sc1) = 2) then
+        begin
+          EmitB($0F); EmitB($10); EmitB($85); EmitI32(Syms[retSymIdx].Offset);   { movups xmm0, [rbp+off] }
+          Inc(xm);
         end
         else if sc = SYSV_CLS_SSE then
         begin

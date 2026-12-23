@@ -4608,10 +4608,16 @@ begin
                                                      ASTLeft[argNode]);
             argNode := ASTRight[argNode]; Inc(vaK);
           end;
-          node := AllocNode(AN_CALL);
-          ASTIVal[node] := procIdx;
-          ASTTk[node] := Ord(Procs[procIdx].RetType);
-          ASTLeft[node] := argHead;
+          node := -1;
+          if (Length(name) > 4) and (name[1] = '_') and (Copy(name, 1, 4) = '_mm_') then
+            node := CVecIntrinsic(name, procIdx, argHead);
+          if node < 0 then
+          begin
+            node := AllocNode(AN_CALL);
+            ASTIVal[node] := procIdx;
+            ASTTk[node] := Ord(Procs[procIdx].RetType);
+            ASTLeft[node] := argHead;
+          end;
         end
         else
         begin

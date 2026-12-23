@@ -303,6 +303,7 @@ AN_ARG Right a1
 AN_ARG Right a2
 AN_ARG Right a3
 AN_ARG Right aArg
+AN_ARG Right arg
 AN_ARG Right argHead
 AN_ARG Right argNode
 AN_ARG Right argSeq
@@ -414,6 +415,7 @@ AN_ASSIGN Left RMakeIdent(symIdx)
 AN_ASSIGN Left RMakeIdent(tempSym)
 AN_ASSIGN Left RMakeIdent(tmpSym)
 AN_ASSIGN Left Result
+AN_ASSIGN Left VecPtr(a[0])
 AN_ASSIGN Left a
 AN_ASSIGN Left a3
 AN_ASSIGN Left actual
@@ -522,6 +524,7 @@ AN_ASSIGN Right ZParseExpr
 AN_ASSIGN Right a
 AN_ASSIGN Right a4
 AN_ASSIGN Right aNode
+AN_ASSIGN Right a[1]
 AN_ASSIGN Right acc
 AN_ASSIGN Right addNode
 AN_ASSIGN Right addrNode
@@ -937,6 +940,7 @@ AN_COMMA Left blockNode
 AN_COMMA Left callNode
 AN_COMMA Left chAssign
 AN_COMMA Left dupSide
+AN_COMMA Left e
 AN_COMMA Left frAsn
 AN_COMMA Left hStmts[k]
 AN_COMMA Left k
@@ -956,6 +960,7 @@ AN_COMMA Right ASTLeft[n]
 AN_COMMA Right AllocNode(AN_INT_LIT)
 AN_COMMA Right CConvertAsIfAssigned(tk, CVecMember(CVarRef(sym, tyRecord), rec, 1))
 AN_COMMA Right CMakeBinop(Ord(tkNeq), fraArg, fraIdn)
+AN_COMMA Right CVecIntLit(0)
 AN_COMMA Right CurASTNode
 AN_COMMA Right GenMakeIdent(acTmp, tyAnsiString)
 AN_COMMA Right GenMakeIdent(newTmp, tyPointer)
@@ -1007,6 +1012,7 @@ AN_DEREF Left a2
 AN_DEREF Left addrNode
 AN_DEREF Left callCur
 AN_DEREF Left callNode
+AN_DEREF Left e
 AN_DEREF Left fieldNode
 AN_DEREF Left identNode
 AN_DEREF Left inner

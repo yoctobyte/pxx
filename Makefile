@@ -23475,6 +23475,18 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_crtl_sse2_ssse3_intrinsics "$$($(TESTTMP)/c_sse2i)" "$$(cat test/c_crtl_sse2_ssse3_intrinsics.expected)"
 	$(COMPILER) -O2 test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i2 > /dev/null
 	tools/expect_same.sh c_crtl_sse2_ssse3_intrinsics_O2 "$$($(TESTTMP)/c_sse2i2)" "$$(cat test/c_crtl_sse2_ssse3_intrinsics.expected)"
+	$(COMPILER) test/c_sse2_values_in_registers.c $(TESTTMP)/c_sse2_values_in_registers > /dev/null
+	tools/expect_same.sh c_sse2_values_in_registers "$$($(TESTTMP)/c_sse2_values_in_registers)" "$$(cat test/c_sse2_values_in_registers.expected)"
+	$(COMPILER) -O2 test/c_sse2_values_in_registers.c $(TESTTMP)/c_sse2_values_in_registers_O2 > /dev/null
+	tools/expect_same.sh c_sse2_values_in_registers_O2 "$$($(TESTTMP)/c_sse2_values_in_registers_O2)" "$$(cat test/c_sse2_values_in_registers.expected)"
+	$(COMPILER) -O3 test/c_sse2_values_in_registers.c $(TESTTMP)/c_sse2_values_in_registers_O3 > /dev/null
+	tools/expect_same.sh c_sse2_values_in_registers_O3 "$$($(TESTTMP)/c_sse2_values_in_registers_O3)" "$$(cat test/c_sse2_values_in_registers.expected)"
+	$(COMPILER) test/c_struct_copy_sizes.c $(TESTTMP)/c_struct_copy_sizes > /dev/null
+	tools/expect_same.sh c_struct_copy_sizes "$$($(TESTTMP)/c_struct_copy_sizes)" "$$(cat test/c_struct_copy_sizes.expected)"
+	$(COMPILER) -O2 test/c_struct_copy_sizes.c $(TESTTMP)/c_struct_copy_sizes_O2 > /dev/null
+	tools/expect_same.sh c_struct_copy_sizes_O2 "$$($(TESTTMP)/c_struct_copy_sizes_O2)" "$$(cat test/c_struct_copy_sizes.expected)"
+	$(COMPILER) -O3 test/c_struct_copy_sizes.c $(TESTTMP)/c_struct_copy_sizes_O3 > /dev/null
+	tools/expect_same.sh c_struct_copy_sizes_O3 "$$($(TESTTMP)/c_struct_copy_sizes_O3)" "$$(cat test/c_struct_copy_sizes.expected)"
 	# an aligned typedef aligns members, aliases, _Alignof and globals
 	$(COMPILER) test/c_typedef_aligned.c $(TESTTMP)/c_tdal > /dev/null
 	tools/expect_same.sh c_tdal "$$($(TESTTMP)/c_tdal)" "$$(cat test/c_typedef_aligned.expected)"
