@@ -1,0 +1,32 @@
+x = {3: {4}}, 1
+print(x)
+y = {3: 4}, 1
+print(y)
+z = {"a": [1]}, {"b": 2}
+print(z)
+w = {5}, {6: 7}
+print(w)
+v = {3: {4: 5}}, 1
+print(v)
+def f():
+    q = {3: {4}}, 1
+    return q
+print(f())
+u = {3: {4}}
+print(u)
+a, b = {3: {4}}, {1}
+print(a, b)
+def d1():
+    q = {3: {4}}, 1
+    return q
+def d2():
+    return {3: 4}, {5: 6}
+def d3(a):
+    if a:
+        return {3: 4}
+    return {3: 5}
+def d4():
+    q = {3: 4}
+    return q
+print(d1(), d2(), d3(1), d4())
+print(d1()[0], d2()[1][5], d3(0)[3], d4()[3])

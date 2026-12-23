@@ -16117,7 +16117,7 @@ end;
 
 
 procedure pyvar_setslice(const dst: Variant; lo, hi: Integer; const src: Variant);
-var d, o: TObject;
+var d: TObject; l: TPyList;
 begin
   if pyvartag(dst) <> 7 then
     raise TypeError.Create('object does not support slice assignment');
@@ -16131,12 +16131,10 @@ begin
   end;
   if d is TPyList then
   begin
-    if pyvartag(src) = 7 then
-    begin
-      o := TObject(pyvarobj(src));
-      if o is TPyList then begin pylist_setslice(TPyList(d), lo, hi, TPyList(o)); Exit; end;
-    end;
-    raise TypeError.Create('can only assign an iterable to a list slice');
+    l := pystar_as_list(src);      { any iterable; ours to release }
+    pylist_setslice(TPyList(d), lo, hi, l);
+    PXXObjRelease(Pointer(l));
+    Exit;
   end;
   raise TypeError.Create('object does not support slice assignment');
 end;
@@ -16147,7 +16145,7 @@ end;
   either, so `l = [..]` then `l[::2] = ..` two lines down comes through here.
   Both sides are unboxed and dispatched on the target's runtime type. }
 procedure pyvar_setslice_step(const dst: Variant; lo, hi, step: Integer; const src: Variant);
-var d, o: TObject;
+var d, o: TObject; l: TPyList;
 begin
   if pyvartag(dst) <> 7 then
     raise TypeError.Create('object does not support slice assignment');
@@ -16164,12 +16162,13 @@ begin
   end;
   if d is TPyList then
   begin
-    if (o <> nil) and (o is TPyList) then
-    begin
-      pylist_setslice_step(TPyList(d), lo, hi, step, TPyList(o));
-      Exit;
+    l := pystar_as_list(src);
+    try
+      pylist_setslice_step(TPyList(d), lo, hi, step, l);   { a wrong length raises }
+    finally
+      PXXObjRelease(Pointer(l));
     end;
-    raise TypeError.Create('can only assign an iterable to a list slice');
+    Exit;
   end;
   raise TypeError.Create('object does not support slice assignment');
 end;

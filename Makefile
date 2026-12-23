@@ -6266,10 +6266,16 @@ test-nilpy: $(COMPILER)
 	tools/assert_no_leak.sh nilpy_exec_defs 400 $(TESTTMP)/test_nilpy_execdefleak26 1000
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_saved_operands_do_not_leak.npy $(TESTTMP)/test_nilpy_ordleak26
 	tools/assert_no_leak.sh nilpy_saved_operands 400 $(TESTTMP)/test_nilpy_ordleak26 1000
+	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_a_converted_slice_source_does_not_leak.npy $(TESTTMP)/test_nilpy_sliceleak26
+	tools/assert_no_leak.sh nilpy_slice_source 400 $(TESTTMP)/test_nilpy_sliceleak26 1000
 	./$(COMPILER) test/test_nilpy_a_class_named_like_a_stdlib_callable.npy $(TESTTMP)/test_nilpy_clsstd26
 	$(TESTTMP)/test_nilpy_clsstd26 | diff -u test/test_nilpy_a_class_named_like_a_stdlib_callable.expected -
 	./$(COMPILER) test/test_nilpy_a_nested_def_writes_a_nonlocal_its_owner_rebinds.npy $(TESTTMP)/test_nilpy_nlrebind26
 	$(TESTTMP)/test_nilpy_nlrebind26 | diff -u test/test_nilpy_a_nested_def_writes_a_nonlocal_its_owner_rebinds.expected -
+	./$(COMPILER) test/test_nilpy_a_list_slice_takes_any_iterable.npy $(TESTTMP)/test_nilpy_sliceiter26
+	$(TESTTMP)/test_nilpy_sliceiter26 | diff -u test/test_nilpy_a_list_slice_takes_any_iterable.expected -
+	./$(COMPILER) test/test_nilpy_a_tuple_that_starts_with_a_dict.npy $(TESTTMP)/test_nilpy_dicttuple26
+	$(TESTTMP)/test_nilpy_dicttuple26 | diff -u test/test_nilpy_a_tuple_that_starts_with_a_dict.expected -
 	# operands run left to right: see PyOrdPlace and PyOrdSpill
 	./$(COMPILER) test/test_nilpy_an_augmented_store_with_a_call_on_the_right.npy $(TESTTMP)/test_nilpy_augcall26
 	$(TESTTMP)/test_nilpy_augcall26 | diff -u test/test_nilpy_an_augmented_store_with_a_call_on_the_right.expected -

@@ -1,0 +1,53 @@
+def base():
+    return [0, 1, 2, 3, 4, 5]
+b = "abc".encode("latin-1")
+m = base(); m[1:1 + len(b)] = b; print(m)
+m = base(); m[1:3] = range(7, 10); print(m)
+m = base(); m[1:3] = "xyz"; print(m)
+m = base(); m[1:3] = (8, 9); print(m)
+m = base(); m[1:3] = {"k": 1, "l": 2}; print(m)
+m = base(); m[1:3] = (i * 2 for i in range(3)); print(m)
+m = base(); m[::2] = b; print(m)
+m = base(); m[::2] = "pqr"; print(m)
+m = base(); m[::2] = range(3); print(m)
+m = base(); m[1:3] = m; print(m)
+m = base(); m[2:4] = []; print(m)
+m = base(); m[1:2] = {9}; print(m)
+class It:
+    def __iter__(self):
+        yield 1
+        yield 2
+m = base(); m[1:3] = It(); print(m)
+def setv(l, v):
+    l[1:3] = v
+    return l
+def sets(l, v):
+    l[::3] = v
+    return l
+for v in [b, range(2), "hi", (5, 6), [7], {1: 2}, iter([3, 4])]:
+    print(setv(base(), v))
+for v in [b[:2], range(2), "hi", (5, 6), [7, 8]]:
+    print(sets(base(), v))
+class O:
+    def __init__(self):
+        self.mem = [0] * 6
+    def put(self, a, s):
+        d = s.encode("latin-1")
+        self.mem[a:a + len(d)] = d
+        return self.mem
+print(O().put(1, "hey"))
+for bad in [5, None]:
+    try:
+        setv(base(), bad)
+    except TypeError:
+        print("TypeError")
+try:
+    m = base()
+    m[1:3] = 5
+except TypeError:
+    print("TypeError")
+try:
+    m = base()
+    m[::2] = [1]
+except ValueError as e:
+    print(e)

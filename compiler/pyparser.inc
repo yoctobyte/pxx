@@ -7694,7 +7694,10 @@ begin
     Result := PyLiteralPostfixType(startIdx, endIdx);
     if Result <> tyUnknown then begin PyInferLastCi := -1; Exit; end;
     Result := tyClass;   { list / set-as-list / dict literal }
-    if (Tokens[startIdx].Kind = tkBegin) and PyDictLiteralAt(startIdx) then
+    { `{1: 2}, 3` is a TUPLE that starts with a dict }
+    if (Tokens[startIdx].Kind = tkBegin) and PyDictLiteralAt(startIdx) and
+       not ((PyEndOfGroup(startIdx, endIdx) < endIdx) and
+            (Tokens[PyEndOfGroup(startIdx, endIdx)].Kind = tkComma)) then
       PyInferLastCi := FindUClass('TPyDict')
     else
       PyInferLastCi := FindUClass('TPyList');
@@ -16223,6 +16226,18 @@ end;
 function PyRewriteSliceAssign(sliceNode, rhsNode: Integer): Integer;
 var procIdx, a3, a: Integer;
 begin
+  { A LIST slice takes any iterable, the setters take a TPyList: a bytes or a
+    range handed to one was read as a list header. Asked before the setter is
+    chosen, so a known iterable is a list below. }
+  if (ASTIVal[sliceNode] = FindProc('pylist_slice')) or
+     (ASTIVal[sliceNode] = FindProc('pylist_slice_step')) then
+  begin
+    if PyIsStrBaseTk(IntToTypeKind(ASTTk[rhsNode])) or
+       (IntToTypeKind(ASTTk[rhsNode]) = tyClass) then
+      rhsNode := PyIterArgAsList(rhsNode)
+    else
+      rhsNode := PyCallProc1('pystar_as_list', PyForceVariant(rhsNode));
+  end;
   { An EXTENDED slice assign keeps all FOUR of the read's arguments and swaps in
     the matching _step setter, which walks the same positions the read selects.
     Refused by name until 2026-09-12 (an approximation that dropped the step
