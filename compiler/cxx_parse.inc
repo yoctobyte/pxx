@@ -1944,11 +1944,31 @@ function CxsResolveTQuiet(t: Integer): Integer; forward;   { cxx_sema.inc }
   format_string_char specialization reads, made is_same<...> take N2::ct
   for a value, and xchar.h's exotic-char format (Char not char nor
   wchar_t) was chosen for a wchar_t string (xchar-test) }
+function CxtArgsDependent(l: Integer): Boolean; forward;   { cxx_template.inc }
+
+{ ... and a member type of a specialization of concrete arguments, whose
+  pattern declares it through a parameter: `Q::object_t::iterator` with
+  Q = basic<fmap> and object_t = OT<int, int>, OT a template template
+  parameter. Taken for a value, `iterator_traits<Q::object_t::iterator>`
+  had a value argument (nlohmann json's with_object_t<forward_only_map>,
+  unit-custom-object-type) }
+function CpQualOfConcreteSpec(dep: Integer): Boolean;
+var u, q: Integer;
+begin
+  Result := False;
+  if dep < 0 then Exit;
+  u := CtUnqual(dep);
+  if (CtTKind[u] <> ctkDependent) or (CtTList[u] >= 0) then Exit;
+  q := CtTSub[u];
+  Result := (q >= 0) and (CtTKind[q] = ctkSpecial) and (CtTList[q] >= 0) and not CxtArgsDependent(CtTList[q]);
+end;
+
 function CpResolvedQualIsType(dep: Integer; const name: AnsiString): Boolean;
 var r, d, k: Integer;
 begin
   Result := False;
-  if (dep < 0) or (CtIsDependent(dep) and (CtTKind[CtUnqual(dep)] <> ctkDecltype)) then Exit;
+  if (dep < 0) or (CtIsDependent(dep) and (CtTKind[CtUnqual(dep)] <> ctkDecltype) and
+                   not CpQualOfConcreteSpec(dep)) then Exit;
   k := CpScope;
   while k >= 0 do begin
     if CtSKind[k] = cskTemplate then Exit;   { a template: the qualifier may really be dependent }
