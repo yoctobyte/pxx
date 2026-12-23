@@ -984,6 +984,7 @@ AN_COMMA Right PyMakeTruthy(PyMakeIdent(aSym))
 AN_COMMA Right Result
 AN_COMMA Right atRecv
 AN_COMMA Right body
+AN_COMMA Right c
 AN_COMMA Right callN
 AN_COMMA Right chMid
 AN_COMMA Right chSeq
@@ -1189,6 +1190,7 @@ AN_METHODREF Right UMthVirSlot[mmi]
 AN_METHODREF Right UMthVirSlot[rmmi]
 AN_MULHI Left CurASTNode
 AN_MULHI Right CurASTNode
+AN_NEG Left CFloatRef(sym)
 AN_NEG Left CVarRef(im, tk)
 AN_NEG Left CVarRef(re, tk)
 AN_NEG Left CurASTNode
@@ -1198,6 +1200,7 @@ AN_NEG Left GParsePrimary()
 AN_NEG Left RParseUnary()
 AN_NEG Left ZParseUnary()
 AN_NEG Left a
+AN_NEG Left i
 AN_NEG Left left
 AN_NEG Left operand
 AN_NOT Left ASTLeft[Result]
@@ -1240,6 +1243,7 @@ AN_PAIR Left arms[0]
 AN_PAIR Left arms[i].BodyNode
 AN_PAIR Left asgN
 AN_PAIR Left asgn
+AN_PAIR Left b
 AN_PAIR Left bfCall
 AN_PAIR Left blk
 AN_PAIR Left bodies[i]
@@ -1309,6 +1313,7 @@ AN_PAIR Right bodyN
 AN_PAIR Right bodyNode
 AN_PAIR Right boxCall
 AN_PAIR Right chain
+AN_PAIR Right d
 AN_PAIR Right defCall
 AN_PAIR Right dfltNode
 AN_PAIR Right dynFbCall
@@ -1418,6 +1423,7 @@ AN_TERNARY Left ASTLeft[tern]
 AN_TERNARY Left CCondOf(c)
 AN_TERNARY Left CCondOf(left)
 AN_TERNARY Left CCondOf(lv)
+AN_TERNARY Left a
 AN_TERNARY Left bfIsCall
 AN_TERNARY Left clsCondCall
 AN_TERNARY Left cmp

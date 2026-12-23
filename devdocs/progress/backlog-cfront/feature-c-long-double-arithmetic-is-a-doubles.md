@@ -16,7 +16,24 @@ when its stage 1 (x87 80-bit storage: x86-64, i386) and stage 3 (binary128
 storage: aarch64, riscv32, wasm32) were done. That ticket's stage 2 is this
 one.
 
-## What holds today
+## Done 2026-12-23: x86-64 arithmetic at 80 bits
+
+On x86-64 a C (and C++) `long double` is computed on the x87: literals from
+their text, tables, + - * /, compares, integer and float conversions, calls
+and varargs. A node's value is ten bytes in rax + edx (X80EmitValue,
+compiler/ir_codegen_x80.inc); a consumer that does not know the type still
+gets a double. Constants fold in compiler/x80num.inc. crtl has sqrtl, fabsl,
+floorl, ceill, roundl, truncl, fmodl, frexpl, modfl, copysignl, ldexpl,
+lrintl, llrintl, lroundl and llroundl at 80 bits, bit for bit glibc's on
+12,285 results; isinf, isfinite, fpclassify and isnormal go by the long
+double's own range. Random programs agree with gcc (tests
+c_long_double_80_bits, c_long_double_80_bits_math).
+
+Still open: printf %Lf/%Le/%Lg/%La and strtold (a double's digits), powl, expl,
+logl, sinl ... (macros for the double functions), float.h's LDBL_* (still the
+double's), C++ constexpr, i386's x87, and binary128 on the other targets.
+
+## What held before
 
 Every target keeps a long double's VALUE as a double and converts at memory:
 x87 `fld`/`fstp tbyte` on x86-64 and i386, softfloat's `__pxx_q2d_ld` /

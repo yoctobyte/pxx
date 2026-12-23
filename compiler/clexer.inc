@@ -999,8 +999,9 @@ end;
 
   csmith's safe_math.h is full of these (`0x1.0p-100f * FLT_MAX`); without them the
   lexer read `0x1`, then met `.0p-100f` and reported "field name expected after .". }
-procedure CLexHexFloatTail;
+procedure CLexHexFloatTail(numStart: Integer);
 var
+  valEnd: Integer;
   m, mant, bitsv, p52: Int64;
   fracDigits, binExp, expSign, dropped, lead, shiftBits, i, d: Integer;
   sawDigit, sticky, roundBit, fSuffix: Boolean;
@@ -1074,6 +1075,7 @@ begin
     f/F is a NARROWING and has to be applied, so remember which we saw and round
     once the bits exist (below). l/L is long double: the value is still double bits, the TYPE is long double
     (flag 16, read by the parser). }
+  valEnd := SrcPos;
   fSuffix := False;
   { GNU imaginary constants: an i or j before or after the f/l suffix
     (complex.h's I is `(__extension__ 1.0iF)`). feature-c-imaginary-constants }
@@ -1089,6 +1091,7 @@ begin
   if not CLexImag and (SrcPos <= Length(Source)) and (Source[SrcPos] in ['i','I','j','J']) then
     begin CLexImag := True; Inc(SrcPos); end;
 
+  if CLexLongCount = 1 then CurTok.SVal := Copy(Source, numStart, valEnd - numStart);
   CurTok.Kind := tkFloat;
   if fSuffix then CLexFloatSuffixF := True;
   if m = 0 then begin CurTok.IVal := 0; Exit; end;
@@ -1178,6 +1181,7 @@ begin
     begin CLexImag := True; Inc(SrcPos); end;
   fs := Copy(Source, numStart, valEnd - numStart);
   CurTok.Kind := tkFloat;
+  if CLexLongCount = 1 then CurTok.SVal := fs;   { long double: 80 bits are read from it (X80FromText) }
   CurTok.IVal := StrToDoubleBits(fs);
   { An `f` suffix narrows: the constant is the nearest FLOAT to the text, not the
     nearest double. Two roundings, in that order -- rounding the decimal straight
@@ -1597,7 +1601,7 @@ begin
              (Source[i] in ['A'..'F'])) do Inc(i);
       if (i <= Length(Source)) and ((Source[i] = '.') or (Source[i] in ['p','P'])) then
       begin
-        CLexHexFloatTail;
+        CLexHexFloatTail(numStart);
         Exit;
       end;
       n := 0; done := False;
@@ -1975,7 +1979,8 @@ begin
     CAttrPacked := False;
     CAttrAligned := False;
     CAttrAlignValue := 0;
-    if (k = tkIdent) or (k = tkString) then
+    if (k = tkIdent) or (k = tkString) or
+       ((k = tkFloat) and (CurTok.SVal <> '') and not CLexImag) then
     begin
       off := TokCharLen;
       len := Length(CurTok.SVal);

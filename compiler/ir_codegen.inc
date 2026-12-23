@@ -5673,6 +5673,7 @@ begin
   if (lt = tyVariant) or (rt = tyVariant) then Exit;
   { a 128-bit compare needs both halves (ir_codegen_i128.inc) }
   if TypeIsInt128(lt) or TypeIsInt128(rt) then Exit;
+  if CProgramMode and ((lt = tyExtended) or (rt = tyExtended)) then Exit;   { ir_codegen_x80.inc }
   CmpFusible := True;
 end;
 
@@ -6939,6 +6940,11 @@ end;
 procedure I128ToDouble(xmm: Integer; signed: Boolean); forward;   { ir_codegen_i128.inc }
 function I128MixedFloat(node: Integer): Boolean; forward;
 procedure I128OperandAsDouble(n: Integer); forward;
+function X80Claims(node: Integer): Boolean; forward;   { ir_codegen_x80.inc }
+procedure X80EmitNode(node: Integer); forward;
+procedure X80EmitValue(n: Integer); forward;
+procedure X80PushArg(n: Integer); forward;
+procedure X80TakeSt0(node: Integer); forward;
 
 procedure EmitCvtSi2SdOrU64(xmm, reg: Integer; srcTk: TTypeKind);
 { cvtsi2sd xmm<xmm>, r<reg> (reg: 0=rax, 1=rcx) — with the unsigned fixup when
@@ -8912,6 +8918,7 @@ begin
 end;
 
 {$I ir_codegen_i128.inc}
+{$I ir_codegen_x80.inc}
 
 { After a call whose record result came back in registers (ABIX64SysVRet > 0):
   store the eightbytes at the destination and answer its address in rax, which
@@ -9542,6 +9549,12 @@ begin
     I128EmitNode(node);
     Exit;
   end;
+  { C long double at 80 bits. feature-c-long-double-arithmetic-is-a-doubles }
+  if X80Claims(node) then
+  begin
+    X80EmitNode(node);
+    Exit;
+  end;
   { IR_INDEX / IR_FIELD / IR_LEA carry the ELEMENT's type but yield its ADDRESS }
   if I128Node(node) and (IRKind[node] <> IR_NOP) and (IRKind[node] <> IR_BLOCK) and
      (IRKind[node] <> IR_INDEX) and (IRKind[node] <> IR_FIELD) and (IRKind[node] <> IR_LEA) and
@@ -10088,13 +10101,7 @@ begin
                 if (slotIdx < nSlots - 1) and (slotArg[slotIdx + 1] = i) then Continue;
                 if slotExt[slotIdx] then
                 begin
-                  IREmitNode(argNodeArr[i]);
-                  if not TypeIsFloat(IntToTypeKind(IRTk[argNodeArr[i]])) then
-                  begin
-                    EmitCvtSi2SdOrU64(0, 0, IntToTypeKind(IRTk[argNodeArr[i]]));
-                    EmitAsmX64(['movq rax, xmm0']);
-                  end;
-                  EmitX87PushExtFromRax;
+                  X80PushArg(argNodeArr[i]);
                   Continue;
                 end;
                 if slotI128[slotIdx] then
@@ -10129,13 +10136,7 @@ begin
                 if (slotIdx < nSlots - 1) and (slotArg[slotIdx + 1] = i) then Continue;
                 if slotExt[slotIdx] then
                 begin
-                  IREmitNode(argNodeArr[i]);
-                  if not TypeIsFloat(IntToTypeKind(IRTk[argNodeArr[i]])) then
-                  begin
-                    EmitCvtSi2SdOrU64(0, 0, IntToTypeKind(IRTk[argNodeArr[i]]));
-                    EmitAsmX64(['movq rax, xmm0']);
-                  end;
-                  EmitX87PushExtFromRax;
+                  X80PushArg(argNodeArr[i]);
                   Continue;
                 end;
                 if slotI128[slotIdx] then
@@ -10251,7 +10252,7 @@ begin
             IREmitSysVRetStore(IRCallDest[node], sysvRet, retC0, retC1,
                                RecSize(ProcRetRecId[cpi]));
           if Procs[cpi].RetType = tyExtended then
-            EmitX87PopSt0ToRax
+            X80TakeSt0(node)
           else
           if TypeIsFloat(Procs[cpi].RetType) then
           begin
@@ -13310,13 +13311,7 @@ begin
                   if (slotIdx < nSlots - 1) and (slotArg[slotIdx + 1] = i) then Continue;
                   if slotExt[slotIdx] then
                   begin
-                    IREmitNode(argNodeArr[i]);
-                    if not TypeIsFloat(IntToTypeKind(IRTk[argNodeArr[i]])) then
-                    begin
-                      EmitCvtSi2SdOrU64(0, 0, IntToTypeKind(IRTk[argNodeArr[i]]));
-                      EmitAsmX64(['movq rax, xmm0']);
-                    end;
-                    EmitX87PushExtFromRax;
+                    X80PushArg(argNodeArr[i]);
                     Continue;
                   end;
                   if slotI128[slotIdx] then
@@ -13389,13 +13384,7 @@ begin
                   if (slotIdx < nSlots - 1) and (slotArg[slotIdx + 1] = i) then Continue;
                   if slotExt[slotIdx] then
                   begin
-                    IREmitNode(argNodeArr[i]);
-                    if not TypeIsFloat(IntToTypeKind(IRTk[argNodeArr[i]])) then
-                    begin
-                      EmitCvtSi2SdOrU64(0, 0, IntToTypeKind(IRTk[argNodeArr[i]]));
-                      EmitAsmX64(['movq rax, xmm0']);
-                    end;
-                    EmitX87PushExtFromRax;
+                    X80PushArg(argNodeArr[i]);
                     Continue;
                   end;
                   if slotI128[slotIdx] then
@@ -13555,7 +13544,7 @@ begin
             if sysvRet > 0 then IREmitSysVRetStore(IRC[node], sysvRet, retC0, retC1,
                                                    RecSize(ProcRetRecId[procIdx]));
             if Procs[procIdx].RetType = tyExtended then
-              EmitX87PopSt0ToRax
+              X80TakeSt0(node)
             else
             if TypeIsFloat(Procs[procIdx].RetType) then
             begin

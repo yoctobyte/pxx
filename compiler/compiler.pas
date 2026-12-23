@@ -272,6 +272,7 @@ function IRNodeOwnsFreshCallResult(n: Integer): Boolean; forward;
   decide whether a value needs parking at all, and a SECOND forward is a
   duplicate the FPC seed rejects. One declaration, earlier. }
 function IRNodeOwnsManagedStr(n: Integer): Boolean; forward;
+{$include x80num.inc}
 {$include ir.inc}
 { Track C's C-EXCLUSIVE lowering, carved out of ir.inc (slice 1 of
   refactor-a-c-exclusive-lowering-has-no-carved-out-file-so-track-c-cannot-be-staffed).

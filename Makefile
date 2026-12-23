@@ -23742,6 +23742,12 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_weak_const_overridden "$$($(TESTTMP)/c_weak_const_overridden)" "$$(cat test/c_weak_const_overridden.expected)"
 	$(COMPILER) test/c_integer_constants_testing_floats.c $(TESTTMP)/c_integer_constants_testing_floats > /dev/null
 	tools/expect_same.sh c_integer_constants_testing_floats "$$($(TESTTMP)/c_integer_constants_testing_floats)" "$$(cat test/c_integer_constants_testing_floats.expected)"
+	$(COMPILER) test/c_long_double_80_bits.c $(TESTTMP)/c_long_double_80_bits > /dev/null
+	tools/expect_same.sh c_long_double_80_bits "$$($(TESTTMP)/c_long_double_80_bits)" "$$(cat test/c_long_double_80_bits.expected)"
+	$(COMPILER) test/c_long_double_80_bits_math.c $(TESTTMP)/c_long_double_80_bits_math > /dev/null
+	tools/expect_same.sh c_long_double_80_bits_math "$$($(TESTTMP)/c_long_double_80_bits_math)" "$$(cat test/c_long_double_80_bits_math.expected)"
+	$(COMPILER) test/c_float_meets_integer.c $(TESTTMP)/c_float_meets_integer > /dev/null
+	tools/expect_same.sh c_float_meets_integer "$$($(TESTTMP)/c_float_meets_integer)" "$$(cat test/c_float_meets_integer.expected)"
 	$(COMPILER) test/c_crtl_string_scans.c $(TESTTMP)/c_crtl_string_scans > /dev/null
 	tools/expect_same.sh c_crtl_string_scans "$$($(TESTTMP)/c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	$(COMPILER) test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random > /dev/null

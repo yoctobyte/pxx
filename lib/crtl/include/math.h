@@ -94,6 +94,23 @@ extern long double ldexpl(long double x, int e);
    names the double function only where a program calls the l one.
    libxkbcommon's bench.c: llroundl(sqrtl(...)).
    feature-crtl-long-double-math-aliases */
+#if defined(__x86_64__)
+/* at 80 bits, functions as in C; the macros below are the double ones */
+extern long double sqrtl(long double x);
+extern long double fabsl(long double x);
+extern long double floorl(long double x);
+extern long double ceill(long double x);
+extern long double roundl(long double x);
+extern long lroundl(long double x);
+extern long long llroundl(long double x);
+extern long double truncl(long double x);
+extern long double fmodl(long double x, long double y);
+extern long double frexpl(long double x, int *e);
+extern long double modfl(long double x, long double *ip);
+extern long double copysignl(long double x, long double y);
+extern long lrintl(long double x);
+extern long long llrintl(long double x);
+#else
 #define sqrtl(x) sqrt(x)
 #define fabsl(x) fabs(x)
 #define floorl(x) floor(x)
@@ -103,19 +120,20 @@ extern long double ldexpl(long double x, int e);
 #define llroundl(x) llround(x)
 #define truncl(x) trunc(x)
 #define fmodl(x, y) fmod(x, y)
+#define frexpl(x, e) frexp(x, e)
+#define modfl(x, ip) modf(x, ip)
+#define copysignl(x, y) copysign(x, y)
+#endif
 #define powl(x, y) pow(x, y)
 #define expl(x) exp(x)
 #define logl(x) log(x)
 #define log2l(x) log2(x)
 #define log10l(x) log10(x)
-#define frexpl(x, e) frexp(x, e)
-#define modfl(x, ip) modf(x, ip)
 #define sinl(x) sin(x)
 #define cosl(x) cos(x)
 #define tanl(x) tan(x)
 #define atanl(x) atan(x)
 #define atan2l(y, x) atan2(y, x)
-#define copysignl(x, y) copysign(x, y)
 extern double modf(double x, double *iptr);
 extern double hypot(double x, double y);
 extern double copysign(double x, double y);
@@ -158,7 +176,15 @@ static inline int __pxx_fpclassifyf(float x)
     if (e == 0) return m ? FP_SUBNORMAL : FP_ZERO;
     return FP_NORMAL;
 }
+#if defined(__x86_64__)
+/* a long double by its own range: 1e4000L is finite and normal */
+#define fpclassify(x) (sizeof(x) == sizeof(float) ? __pxx_fpclassifyf(x) \
+  : sizeof(x) == sizeof(long double) \
+    ? __builtin_fpclassify(FP_NAN, FP_INFINITE, FP_NORMAL, FP_SUBNORMAL, FP_ZERO, (x)) \
+    : __pxx_fpclassify(x))
+#else
 #define fpclassify(x) (sizeof(x) == sizeof(float) ? __pxx_fpclassifyf(x) : __pxx_fpclassify(x))
+#endif
 #define isnormal(x) (fpclassify(x) == FP_NORMAL)
 
 /* float (single) variants (C99) + fmin/fmax — see src/math.c */
@@ -207,6 +233,12 @@ extern int    signbit(double x);
 extern int __signbit(double x);
 #define isfinite(x) finite(x)
 #define signbit(x) __signbit(x)
+#endif
+#if defined(__x86_64__) && !defined(__cplusplus)
+/* finite() is isfinite's double function on both library paths */
+#undef isfinite
+#define isfinite(x) (sizeof(x) == sizeof(long double) ? __builtin_isfinite(x) : finite(x))
+#define isinf(x) (sizeof(x) == sizeof(long double) ? __builtin_isinf_sign(x) : isinf(x))
 #endif
 extern double nan(const char *tag);
 extern double remainder(double x, double y);    /* IEEE remainder */

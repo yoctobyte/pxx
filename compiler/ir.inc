@@ -5700,11 +5700,64 @@ begin
   Result := Result + '; shape ' + CBakeNodeShape(node, 3);
 end;
 
+function CBakeFloatValue(node: Integer; var d: Double): Boolean; forward;
+{ The 80-bit value of a long double literal whose text is kept (ASTSOffset,
+  ASTSLen: ParseCPrimary). False for any other node. ASTIVal has the double,
+  and with it the sign, should something have folded a minus into it. }
+function CX80Lit(node: Integer; var m: Int64; var e: Integer): Boolean;
+var d: Int64;
+begin
+  Result := False;
+  if (not CProgramMode) or (TargetArch <> TARGET_X86_64) then Exit;
+  if (node < 0) or (ASTKind[node] <> AN_FLOAT_LIT) or (IntToTypeKind(ASTTk[node]) <> tyExtended) or
+     (ASTSLen[node] <= 0) then Exit;
+  if not X80FromText(GetTokenStrFromRaw(ASTSOffset[node], ASTSLen[node]), m, e) then Exit;
+  if ASTIVal[node] < 0 then e := e or $8000;
+  Result := True;
+end;
+
+{ A constant expression of long double type at 80 bits. An operation is folded
+  at 80 bits only where C does it there: when an operand is a long double. }
+function CBakeX80Value(node: Integer; var m: Int64; var e: Integer): Boolean;
+var ma, mb, v: Int64; ea, eb: Integer; d: Double; pd: ^Int64; tk: TTypeKind;
+begin
+  Result := False;
+  if node < 0 then Exit;
+  tk := IntToTypeKind(ASTTk[node]);
+  if CX80Lit(node, m, e) then begin Result := True; Exit; end;
+  if tk = tyExtended then
+  begin
+    if ASTKind[node] = AN_NEG then
+    begin
+      Result := CBakeX80Value(ASTLeft[node], m, e);
+      e := e xor $8000;
+      Exit;
+    end;
+    if ASTKind[node] = AN_BINOP then
+    begin
+      Result := CBakeX80Value(ASTLeft[node], ma, ea) and CBakeX80Value(ASTRight[node], mb, eb) and
+                X80Arith(IntToTokenKind(Integer(ASTIVal[node])), ma, ea, mb, eb, m, e);
+      Exit;
+    end;
+  end;
+  if not TypeIsFloat(tk) and CBakeIntValue(node, v) then
+  begin
+    X80FromInt(v, (tk = tyUInt64) or (tk = tyNativeUInt), m, e);
+    Result := True;
+    Exit;
+  end;
+  if (tk = tyExtended) and (ASTKind[node] <> AN_FLOAT_LIT) then Exit;
+  if not CBakeFloatValue(node, d) then Exit;
+  pd := @d;
+  X80FromDoubleBits(pd^, m, e);
+  Result := True;
+end;
+
 { A floating constant expression as a double: literals, integer constants
   (converted), unary minus, + - * / and casts. For an integer member a C
   floating initialiser converts into. bug-c-freestanding-floating-constant-into-an-integer-member }
 function CBakeFloatValue(node: Integer; var d: Double): Boolean;
-var a, b: Double; v: Int64; pd: ^Double;
+var a, b: Double; f: Single; v: Int64; pd: ^Double;
 begin
   Result := False;
   if node < 0 then Exit;
@@ -5730,11 +5783,19 @@ begin
          CBakeFloatValue(ASTLeft[node], a) and CBakeFloatValue(ASTRight[node], b) then
       begin
         Result := True;
+        { float arithmetic: the operands convert to float first }
+        if IntToTypeKind(ASTTk[node]) = tySingle then
+        begin
+          f := a; a := f;
+          f := b; b := f;
+        end;
         if ASTIVal[node] = Ord(tkPlus) then d := a + b
         else if ASTIVal[node] = Ord(tkMinus) then d := a - b
         else if ASTIVal[node] = Ord(tkStar) then d := a * b
         else if (ASTIVal[node] = Ord(tkSlash)) and (b <> 0) then d := a / b
         else Result := False;
+        { float arithmetic rounds to float: `1.1f * 2.3f` }
+        if IntToTypeKind(ASTTk[node]) = tySingle then begin f := d; d := f; end;
       end
       else if CBakeIntValue(node, v) then
       begin
@@ -5745,6 +5806,7 @@ begin
     if not TypeIsFloat(IntToTypeKind(ASTTk[node])) and CBakeIntValue(node, v) then
     begin
       d := v;
+      if (v < 0) and (IntToTypeKind(ASTTk[node]) in [tyUInt64, tyNativeUInt]) then d := d + 18446744073709551616.0;
       Result := True;
     end;
   end;
@@ -5793,7 +5855,7 @@ end;
   object's copy the linker kept: a crash when that one was read-only.
   bug-c-a-crtl-const-initialised-by-code-in-one-object-is-read-only-in-another }
 function CBakeWideValue(tk: TTypeKind; value, size, pos: Integer): Boolean;
-var d: Double; v, m, e, sg: Int64; pd: ^Int64; b: Integer; vtk: TTypeKind;
+var d: Double; v, m, e: Int64; pd: ^Int64; b, x: Integer; vtk: TTypeKind;
 begin
   Result := False;
   if value < 0 then Exit;
@@ -5806,22 +5868,19 @@ begin
   end
   else if (tk = tyExtended) and (TargetArch in [TARGET_X86_64, TARGET_I386]) then
   begin
-    if not TypeIsFloat(vtk) and CBakeIntValue(value, v) and
-       ((v > (Int64(1) shl 53)) or (v < -(Int64(1) shl 53))) then Exit;   { more bits than d holds }
-    if not CBakeFloatValue(value, d) then Exit;
-    pd := @d;
-    v := pd^;
-    sg := (v shr 63) and 1;
-    e := (v shr 52) and $7FF;
-    m := (v and ((Int64(1) shl 52) - 1)) shl 11;
-    if e = $7FF then begin e := $7FFF; m := m or (Int64(1) shl 63); end
-    else if e <> 0 then begin e := e - 1023 + 16383; m := m or (Int64(1) shl 63); end
-    else if m <> 0 then
+    if TargetArch = TARGET_X86_64 then
     begin
-      e := 16383 - 1022;
-      while m > 0 do begin m := m shl 1; Dec(e); end;
+      if not CBakeX80Value(value, m, x) then Exit;
+    end
+    else
+    begin
+      if not TypeIsFloat(vtk) and CBakeIntValue(value, v) and
+         ((v > (Int64(1) shl 53)) or (v < -(Int64(1) shl 53))) then Exit;   { more bits than d holds }
+      if not CBakeFloatValue(value, d) then Exit;
+      pd := @d;
+      X80FromDoubleBits(pd^, m, x);
     end;
-    e := e or (sg shl 15);
+    e := x;
   end
   else Exit;
   CBakeDropRelocsIn(pos, size);
@@ -12722,10 +12781,10 @@ end;
   the top bit), NaN gives 0. A negative source wraps as it does in gcc. The
   operand is evaluated once, into a Double temp. }
 function IRLowerFloatToU64(node, cpi: Integer): Integer;
-var dSym, asg, cond, sub, hi, hix, lo, tern, pair, a, lit: Integer;
+var dSym, asg, cond, sub, hi, hix, lo, tern, pair, a, lit: Integer; dTk: TTypeKind;
   function DRef: Integer;
   begin
-    DRef := AllocNode(AN_IDENT); ASTIVal[DRef] := dSym; ASTTk[DRef] := Ord(tyDouble);
+    DRef := AllocNode(AN_IDENT); ASTIVal[DRef] := dSym; ASTTk[DRef] := Ord(dTk);
   end;
   function TwoTo63: Integer;
   begin
@@ -12738,14 +12797,17 @@ var dSym, asg, cond, sub, hi, hix, lo, tern, pair, a, lit: Integer;
     a := AllocNode(AN_ARG); ASTLeft[a] := e; ASTLeft[Conv] := a;
   end;
 begin
-  dSym := AllocVar('', tyDouble);
-  a := AllocNode(AN_IDENT); ASTIVal[a] := dSym; ASTTk[a] := Ord(tyDouble);
+  { a long double source keeps its 64 bits: UINT64_MAX is one }
+  dTk := tyDouble;
+  if CProgramMode and (IntToTypeKind(ASTTk[ASTLeft[ASTLeft[node]]]) = tyExtended) then dTk := tyExtended;
+  dSym := AllocVar('', dTk);
+  a := AllocNode(AN_IDENT); ASTIVal[a] := dSym; ASTTk[a] := Ord(dTk);
   asg := AllocNode(AN_ASSIGN); ASTLeft[asg] := a; ASTRight[asg] := ASTLeft[ASTLeft[node]];
   IRMarkStatementNode(IRLowerAST(asg));
   cond := AllocNode(AN_BINOP); ASTIVal[cond] := Ord(tkGe);
   ASTLeft[cond] := DRef; ASTRight[cond] := TwoTo63; ASTTk[cond] := Ord(tyBoolean);
   sub := AllocNode(AN_BINOP); ASTIVal[sub] := Ord(tkMinus);
-  ASTLeft[sub] := DRef; ASTRight[sub] := TwoTo63; ASTTk[sub] := Ord(tyDouble);
+  ASTLeft[sub] := DRef; ASTRight[sub] := TwoTo63; ASTTk[sub] := Ord(dTk);
   hi := Conv(sub);
   lit := AllocNode(AN_INT_LIT); ASTIVal[lit] := Int64($8000000000000000); ASTTk[lit] := Ord(tyInt64);
   hix := AllocNode(AN_BINOP); ASTIVal[hix] := Ord(tkXor);
@@ -12979,7 +13041,8 @@ begin
 end;
 
 function IRLowerAST(node: Integer): Integer;
-var foaSym, foaSave: Integer;
+var x80m: Int64; x80e: Integer;
+    foaSym, foaSave: Integer;
     left, right, seq, item, value, outNode, first, last, leftAddr, argNode, argVal, intCallNode, intArgSeq, argNode2, zeroVal, procIdx, zeroBytes: Integer;
     seqBase, seqCur: Integer;       { iterative AN_SEQ spine walk — see the arm }
     spineN: Integer;            { spine table growth — see the arm }
@@ -13179,8 +13242,12 @@ begin
       { IVal holds the IEEE 754 double bit pattern. The IR value model carries
         floats as bits in rax (binop/store move them to xmm via movq), so a float
         literal is just mov rax, imm64 — identical to IR_CONST_INT. ASTTk (tyDouble)
-        is preserved so downstream nodes select the float path. }
-      Result := IRAppend(IR_CONST_INT, -1, -1, -1, ASTIVal[node], ASTTk[node]);
+        is preserved so downstream nodes select the float path.
+        A long double one that is no double names its 80-bit value in IRC. }
+      begin
+        Result := IRAppend(IR_CONST_INT, -1, -1, -1, ASTIVal[node], ASTTk[node]);
+        if CX80Lit(node, x80m, x80e) then IRC[Result] := X80AddLit(x80m, x80e);
+      end;
 
     AN_STR_LIT:
     begin

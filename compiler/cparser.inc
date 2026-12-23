@@ -1506,7 +1506,7 @@ end;
 function CFloatRef(sym: Integer): Integer;
 begin
   Result := AllocNode(AN_IDENT);
-  ASTIVal[Result] := sym; ASTTk[Result] := Ord(tyDouble);
+  ASTIVal[Result] := sym; ASTTk[Result] := Ord(Syms[sym].TypeKind);
 end;
 
 function CFloatZero: Integer;
@@ -1517,16 +1517,28 @@ end;
 
 function CFloatTemp(x: Integer; var sym: Integer): Integer;
 begin
-  sym := AllocVar('', tyDouble);
+  { a long double keeps its range: 1e4000L is not an infinity }
+  if (TargetArch = TARGET_X86_64) and (IntToTypeKind(ASTTk[x]) = tyExtended) then sym := AllocVar('', tyExtended)
+  else sym := AllocVar('', tyDouble);
   Result := AllocNode(AN_ASSIGN);
   ASTLeft[Result] := CFloatRef(sym); ASTRight[Result] := x;
-  ASTTk[Result] := Ord(tyDouble);
+  ASTTk[Result] := ASTTk[ASTLeft[Result]];
 end;
 
 function CComplexBinop(cTok, l, r: Integer): Integer; forward;
 function CIsVecNode(e: Integer): Boolean; forward;
 function CVecBinop(cTok, l, r: Integer): Integer; forward;
 function CIsComplexNode(e: Integer): Boolean; forward;
+
+{ an integer operand a float may not hold: 32 bits or more, and not a small
+  constant }
+function CIntNeedsFloatRounding(n: Integer): Boolean;
+var tk: TTypeKind;
+begin
+  tk := IntToTypeKind(ASTTk[n]);
+  Result := (tk in [tyInteger, tyInt32, tyUInt32, tyInt64, tyUInt64, tyNativeInt, tyNativeUInt]) and
+            not ((ASTKind[n] = AN_INT_LIT) and (ASTIVal[n] >= -16777216) and (ASTIVal[n] <= 16777216));
+end;
 
 function CMakeBinop(cTok, l, r: Integer): Integer;
 var node, ivalOp, bfPrec: Integer; bfSigned: Boolean; cv, cv2: Int64;
@@ -1678,6 +1690,15 @@ begin
   begin
     l := CTrunc32(l);
     r := CTrunc32(r);
+  end;
+  { float with an integer: the integer converts to FLOAT first (6.3.1.8), so
+    16777217 + 0.5f adds to 16777216. Left as it was, the operation saw all its
+    bits. bug-c-an-integer-meeting-a-float-is-not-converted-to-float }
+  if cTok in [Ord(tkPlus), Ord(tkMinus), Ord(tkStar), Ord(tkSlash), Ord(tkEq), Ord(tkNeq),
+              Ord(tkLt), Ord(tkLe), Ord(tkGt), Ord(tkGe)] then
+  begin
+    if (IntToTypeKind(ASTTk[l]) = tySingle) and CIntNeedsFloatRounding(r) then r := CNarrowSingle(r)
+    else if (IntToTypeKind(ASTTk[r]) = tySingle) and CIntNeedsFloatRounding(l) then l := CNarrowSingle(l);
   end;
   node := AllocNode(AN_BINOP);
   ASTIVal[node] := ivalOp;
@@ -3162,6 +3183,48 @@ begin
   ASTIVal[Result] := bits; ASTTk[Result] := Ord(tyDouble);
 end;
 
+{ a long double literal from its text (CX80Lit reads it) }
+function CLdLit(const txt: AnsiString; neg: Boolean): Integer;
+var i: Integer;
+begin
+  Result := AllocNode(AN_FLOAT_LIT);
+  ASTTk[Result] := Ord(tyExtended);
+  ASTIVal[Result] := StrToDoubleBits(txt);
+  if TokCharLen + Length(txt) > TOKCHAR_CAP then Error('token char pool overflow');
+  ASTSOffset[Result] := TokCharLen;
+  ASTSLen[Result] := Length(txt);
+  for i := 1 to Length(txt) do begin TokChars[TokCharLen] := txt[i]; Inc(TokCharLen); end;
+  if neg then
+  begin
+    i := Result;
+    Result := AllocNode(AN_NEG);
+    ASTLeft[Result] := i; ASTTk[Result] := Ord(tyExtended);
+  end;
+end;
+
+{ __builtin_fabsl: x < 0 ? -x : x == 0 ? 0 : x (a NaN keeps its sign) }
+function CFabsLong(x: Integer): Integer;
+var sym, asn, c, neg: Integer;
+  function Tern(a, b, d: Integer): Integer;
+  var p: Integer;
+  begin
+    p := AllocNode(AN_PAIR);
+    ASTLeft[p] := b; ASTRight[p] := d;
+    Tern := AllocNode(AN_TERNARY);
+    ASTLeft[Tern] := a; ASTRight[Tern] := p;
+    ASTTk[Tern] := Ord(tyExtended);
+  end;
+begin
+  asn := CFloatTemp(x, sym);
+  neg := AllocNode(AN_NEG);
+  ASTLeft[neg] := CFloatRef(sym); ASTTk[neg] := Ord(tyExtended);
+  c := Tern(CMakeBinop(Ord(tkLt), CFloatRef(sym), CFloatZero), neg,
+            Tern(CMakeBinop(Ord(tkEq), CFloatRef(sym), CFloatZero), CLdLit('0.0', False), CFloatRef(sym)));
+  Result := AllocNode(AN_COMMA);
+  ASTLeft[Result] := asn; ASTRight[Result] := c;
+  ASTTk[Result] := Ord(tyExtended);
+end;
+
 function CFpInt(v: Int64): Integer;
 begin
   Result := AllocNode(AN_INT_LIT);
@@ -3202,9 +3265,14 @@ begin
   asn := CFloatTemp(x, sym);
   nan := CMakeBinop(Ord(tkNeq), CFloatRef(sym), CFloatRef(sym));
   { finite by quiet comparisons: `x - x` of an infinity raised FE_INVALID }
-  fin := CMakeBinop(Ord(tkAmp), CMakeBinop(Ord(tkLe), CFloatRef(sym), CFpLit(Int64($7FEFFFFFFFFFFFFF))),
-                    CMakeBinop(Ord(tkGe), CFloatRef(sym), CFpLit(Int64($FFEFFFFFFFFFFFFF))));
+  fin := CMakeBinop(Ord(tkAmp), CMakeBinop(Ord(tkLt), CFloatRef(sym), CFpLit(Int64($7FF0000000000000))),
+                    CMakeBinop(Ord(tkGt), CFloatRef(sym), CFpLit(Int64($FFF0000000000000))));
   zero := CMakeBinop(Ord(tkEq), CFloatRef(sym), CFloatZero);
+  if Syms[sym].TypeKind = tyExtended then
+    small := CFpTern(CMakeBinop(Ord(tkLt), CFloatRef(sym), CLdLit('3.36210314311209350626e-4932', False)),
+                     CMakeBinop(Ord(tkGt), CFloatRef(sym), CLdLit('3.36210314311209350626e-4932', True)),
+                     CFpInt(0))
+  else
   small := CFpTern(CMakeBinop(Ord(tkLt), CFloatRef(sym), CFpLit(minBits)),
                    CMakeBinop(Ord(tkGt), CFloatRef(sym), CFpLit(minBits or Int64($8000000000000000))),
                    CFpInt(0));
@@ -3318,6 +3386,29 @@ const
     'hypotf', 'ldexpf', 'log10f', 'log1pf', 'nearbyintf', 'remainderf', 'rintf', 'scalbnf',
     'sinhf', 'tanhf');
 
+  { the long double forms crtl has at 80 bits on x86-64 (lib/crtl/src/math.c) }
+  CCrtlMathRN = 15;
+  CCrtlMathR: array[0..CCrtlMathRN - 1] of AnsiString = ('sqrtl', 'fabsl', 'floorl', 'ceill',
+    'roundl', 'truncl', 'fmodl', 'frexpl', 'modfl', 'copysignl', 'lrintl', 'llrintl', 'lroundl',
+    'llroundl', 'ldexpl');
+  CCrtlMathRProto: array[0..CCrtlMathRN - 1] of AnsiString = ('long double sqrtl(long double);',
+    'long double fabsl(long double);', 'long double floorl(long double);',
+    'long double ceill(long double);', 'long double roundl(long double);',
+    'long double truncl(long double);', 'long double fmodl(long double, long double);',
+    'long double frexpl(long double, int *);', 'long double modfl(long double, long double *);',
+    'long double copysignl(long double, long double);', 'long lrintl(long double);',
+    'long long llrintl(long double);', 'long lroundl(long double);',
+    'long long llroundl(long double);', 'long double ldexpl(long double, int);');
+
+function CMathLIsReal(const b: AnsiString): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if TargetArch <> TARGET_X86_64 then Exit;
+  for k := 0 to CCrtlMathRN - 1 do
+    if CCrtlMathR[k] = b then begin Result := True; Exit; end;
+end;
+
 { __builtin_<f> naming a crtl math function: the function to call (f, or the
   double form of a long double f or of a CCrtlMathF float f), else '' }
 function CCrtlMathMap(const name: AnsiString): AnsiString;
@@ -3329,7 +3420,11 @@ begin
   for k := 0 to CCrtlMathN - 1 do
     if CCrtlMathName[k] = b then begin Result := b; Exit; end;
   for k := 0 to CCrtlMathLN - 1 do
-    if CCrtlMathL[k] = b then begin Result := Copy(b, 1, Length(b) - 1); Exit; end;
+    if CCrtlMathL[k] = b then
+    begin
+      if CMathLIsReal(b) then Result := b else Result := Copy(b, 1, Length(b) - 1);
+      Exit;
+    end;
   for k := 0 to CCrtlMathFN - 1 do
     if CCrtlMathF[k] = b then begin Result := Copy(b, 1, Length(b) - 1); Exit; end;
 end;
@@ -3435,7 +3530,14 @@ begin
       ASTIVal[node] := CurTok.IVal;
       if (CAttrFlags[TokPos - 1] and 64) <> 0 then ASTTk[node] := Ord(tySingle)
       else if ((CAttrFlags[TokPos - 1] and 16) <> 0) and CLongDoubleIsExt then
-        ASTTk[node] := Ord(tyExtended)   { `1.5L` is a long double (bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc) }
+      begin
+        ASTTk[node] := Ord(tyExtended);   { `1.5L` is a long double (bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc) }
+        if Tokens[TokPos - 1].SLen > 0 then
+        begin
+          ASTSOffset[node] := Tokens[TokPos - 1].SOffset;   { its text, for the 80-bit value (CX80Lit) }
+          ASTSLen[node] := Tokens[TokPos - 1].SLen;
+        end;
+      end
       else ASTTk[node] := Ord(tyDouble);
       { a GNU imaginary constant (`1.0iF`, complex.h's I): the complex value
         0 + v i of the literal's type. feature-c-imaginary-constants }
@@ -4278,7 +4380,7 @@ begin
           { by quiet comparisons, no arithmetic: `x - x` of an infinity
             raised FE_INVALID, which gcc's isfinite never does (fmt
             format-test float_test.isnan checks the flags after
-            isfinite (inf)). isfinite is -DBL_MAX <= x <= DBL_MAX, isinf
+            isfinite (inf)). isfinite is -inf < x < inf, isinf
             x == inf or x == -inf; a NaN fails both }
           node := CFloatTemp(ASTLeft[argHead], fraSym);
           fraArg := AllocNode(AN_FLOAT_LIT);
@@ -4286,10 +4388,10 @@ begin
           ASTTk[fraArg] := Ord(tyDouble); ASTTk[fraIdn] := Ord(tyDouble);
           if name = '__builtin_isfinite' then
           begin
-            ASTIVal[fraArg] := $7FEFFFFFFFFFFFFF;          { DBL_MAX }
-            ASTIVal[fraIdn] := Int64($FFEFFFFFFFFFFFFF);   { -DBL_MAX }
-            fraIdn := CMakeBinop(Ord(tkAmp), CMakeBinop(Ord(tkLe), CFloatRef(fraSym), fraArg),
-                                 CMakeBinop(Ord(tkGe), CFloatRef(fraSym), fraIdn));
+            ASTIVal[fraArg] := $7FF0000000000000;          { inf }
+            ASTIVal[fraIdn] := Int64($FFF0000000000000);   { -inf }
+            fraIdn := CMakeBinop(Ord(tkAmp), CMakeBinop(Ord(tkLt), CFloatRef(fraSym), fraArg),
+                                 CMakeBinop(Ord(tkGt), CFloatRef(fraSym), fraIdn));
           end
           else
           begin
@@ -4342,6 +4444,12 @@ begin
           Result := AllocNode(AN_COMMA);
           ASTLeft[Result] := node; ASTRight[Result] := fraIdn;
           ASTTk[Result] := ASTTk[fraIdn];
+          Exit;
+        end;
+        if (name = '__builtin_fabsl') and (argHead >= 0) and (ASTRight[argHead] < 0) and
+           (TargetArch = TARGET_X86_64) and (IntToTypeKind(ASTTk[ASTLeft[argHead]]) = tyExtended) then
+        begin
+          Result := CFabsLong(ASTLeft[argHead]);
           Exit;
         end;
         { gcc builtin `__builtin_inf()`: the double +infinity, as a CONSTANT and
@@ -4560,12 +4668,6 @@ begin
           crtl's abort is the portable one (llvm CrashRecoveryTest) }
         else if name = '__builtin_trap' then
           name := 'abort'
-        else if name = '__builtin_fabsl' then
-          name := 'fabs'
-        else if name = '__builtin_ceill' then
-          name := 'ceil'
-        else if name = '__builtin_floorl' then
-          name := 'floor'
         { the rest of crtl math.h (std::log10's __builtin_log10, ...) }
         else if CCrtlMathMap(name) <> '' then
           name := CCrtlMathMap(name);
@@ -18541,6 +18643,13 @@ end;
 
 { EMIT mode: run every deferred aggregate initializer, at the start of `main`
   (called right after CompilePendingGlobalInits). Restores the parse position. }
+{ A type whose constants the 64-bit folders cannot hold: its initializers go
+  through the expression path, and CBakeWideValue bakes them. }
+function CInitIsWide(tk: TTypeKind): Boolean;
+begin
+  Result := TypeIsInt128(tk) or ((tk = tyExtended) and (TargetArch = TARGET_X86_64));
+end;
+
 { Register a deferred scalar pointer-global init (expression starts at
   startTok) and skip the initializer tokens up to the delimiting comma /
   semicolon (nesting-aware, so `(a, b)` or `arr[f(1, 2)]` don't end it early). }
@@ -20258,13 +20367,13 @@ begin
         `= 0xFFFFFFFFFFFFFFFFull` and lose `= (unsigned __int128)1 << 70`.
         Not baked into .data (CTryBakeGlobalInit refuses a slot wider than 8).
         feature-c-int128-and-attribute-mode }
-      if (not wasArr) and (idx >= 0) and TypeIsInt128(baseTk) then
+      if (not wasArr) and (idx >= 0) and CInitIsWide(baseTk) then
         CDeferScalarPtrInitSkip(idx, initStartTok)
       { ...and a complex one: `double _Complex z = 1.0;` was skipped, and 0 }
       else if (not wasArr) and (idx >= 0) and (baseTk = tyRecord) and (CurTok.Kind <> tkBegin) and
               (recId >= REC_UCLASS_BASE) and CRecIsComplex(recId) then
         CDeferScalarPtrInitSkip(idx, initStartTok)
-      else if (CurTok.Kind = tkBegin) and wasArr and (idx >= 0) and TypeIsInt128(baseTk) then
+      else if (CurTok.Kind = tkBegin) and wasArr and (idx >= 0) and CInitIsWide(baseTk) then
       begin
         { ...and an ARRAY of them goes to the recursive initializer walker, as
           an array of structs does: each element replays as `a[i] = <expr>`.
@@ -28143,13 +28252,39 @@ var
   { the value the float folder just gave has an INTEGER type: `3 / 2 + 0.25`
     divides integers first, and is 1.25 }
   CFoldIsInt: Boolean = False;
+  { ...or float: `1.1f * 3` is computed and rounded as a float }
+  CFoldIsF: Boolean = False;
+
+{ The usual conversions of a and b, whose types are (li, lf) and CFoldIsInt,
+  CFoldIsF: both to float when one is a float and neither a double. Returns
+  whether the operation is a float one, and leaves its type in the flags. }
+function CFoldConv(var a, b: Double; li, lf: Boolean): Boolean;
+var f: Single;
+begin
+  Result := (lf or CFoldIsF) and (li or lf) and (CFoldIsInt or CFoldIsF);
+  if Result then
+  begin
+    f := a; a := f;
+    f := b; b := f;
+  end;
+  CFoldIsInt := li and CFoldIsInt;
+  CFoldIsF := Result;
+end;
+
+function CFoldRound(d: Double): Double;
+var f: Single;
+begin
+  Result := d;
+  if CFoldIsF then begin f := d; Result := f; end;
+end;
 
 function CEvalConstFloatPrimary: Double;
 var idx: Integer; iv, sgn: Int64; dv: Double; fnName: AnsiString;
-    cKnown, cUns, cWide: Boolean; cBits: Integer;
+    cKnown, cUns, cWide, castF: Boolean; cBits: Integer;
 begin
   Result := 0.0;
   CFoldIsInt := False;
+  CFoldIsF := False;
   if CurTok.Kind = tkLParen then
   begin
     Next;
@@ -28160,6 +28295,7 @@ begin
         (pixman's `(pixman_fixed_t) ((d) * 65536.0)` tables; the value kept
         its fraction). CConstCast reads the type words, typedefs included,
         and leaves CurTok after the `)`; a float type is not `known`. }
+      castF := CurTok.Kind = tkCFloat;
       CConstCast(cKnown, cUns, cWide, cBits);
       Result := CEvalConstFloatPrimary();
       if cKnown and (cBits = 1) then
@@ -28176,6 +28312,8 @@ begin
         Result := iv;
       end;
       CFoldIsInt := cKnown;
+      CFoldIsF := castF;
+      Result := CFoldRound(Result);
     end
     else if not CGroupHasFloat(TokPos - 2) then
     begin
@@ -28183,6 +28321,7 @@ begin
         this chain has no shift for }
       Result := CEvalConstExpr;
       CFoldIsInt := True;
+      CFoldIsF := False;
       if CurTok.Kind = tkRParen then Next;
     end
     else
@@ -28198,9 +28337,10 @@ begin
     Next;
     if CEvalConstFloatPrimary() = 0.0 then Result := 1.0 else Result := 0.0;
     CFoldIsInt := True;
+    CFoldIsF := False;
   end
   else if CurTok.Kind = tkFloat then
-    begin iv := CurTok.IVal; Move(iv, dv, 8); Result := dv; CFoldIsInt := False; Next; end
+    begin iv := CurTok.IVal; Move(iv, dv, 8); Result := dv; CFoldIsInt := False; CFoldIsF := (CAttrFlags[TokPos - 1] and 64) <> 0; Next; end
   else if CurTok.Kind = tkInteger then begin Result := CurTok.IVal; CFoldIsInt := True; Next; end
   else if CFloatBuiltinAt(TokPos - 1) > 0 then
   begin
@@ -28218,6 +28358,7 @@ begin
     end;
     Move(iv, Result, 8);
     CFoldIsInt := False;
+    CFoldIsF := False;
     Expect(tkRParen, ')');
   end
   else if (CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkLParen) then
@@ -28227,6 +28368,7 @@ begin
     fnName := CurTok.SVal;
     Result := CEvalConstPrimary;
     CFoldIsInt := True;
+    CFoldIsF := False;
     if CurTok.Kind = tkLParen then
       Error('C: initializer element is not a constant: a call to ' + fnName);
   end
@@ -28251,66 +28393,78 @@ begin
 end;
 
 function CEvalConstFloatMul: Double;
-var rhs: Double; li: Boolean;
+var rhs: Double; li, lf, isMul, bothInt: Boolean;
 begin
   Result := CEvalConstFloatPrimary;
   while (CurTok.Kind = tkStar) or (CurTok.Kind = tkSlash) do
   begin
-    li := CFoldIsInt;
-    if CurTok.Kind = tkStar then begin Next; rhs := CEvalConstFloatPrimary; Result := Result * rhs; end
+    li := CFoldIsInt; lf := CFoldIsF; isMul := CurTok.Kind = tkStar;
+    Next;
+    rhs := CEvalConstFloatPrimary;
+    bothInt := li and CFoldIsInt;
+    CFoldConv(Result, rhs, li, lf);
+    if isMul then Result := Result * rhs
     else
     begin
-      Next; rhs := CEvalConstFloatPrimary;
       Result := CFoldFloatDiv(Result, rhs);
-      if li and CFoldIsInt and (rhs <> 0.0) then Result := Trunc(Result);
+      if bothInt and (rhs <> 0.0) then Result := Trunc(Result);
     end;
-    CFoldIsInt := li and CFoldIsInt;
+    Result := CFoldRound(Result);
   end;
 end;
 
 function CEvalConstFloatAdd: Double;
-var rhs: Double; li: Boolean;
+var rhs: Double; li, lf, isAdd: Boolean;
 begin
   Result := CEvalConstFloatMul;
   while (CurTok.Kind = tkPlus) or (CurTok.Kind = tkMinus) do
   begin
-    li := CFoldIsInt;
-    if CurTok.Kind = tkPlus then begin Next; rhs := CEvalConstFloatMul; Result := Result + rhs; end
-    else begin Next; rhs := CEvalConstFloatMul; Result := Result - rhs; end;
-    CFoldIsInt := li and CFoldIsInt;
+    li := CFoldIsInt; lf := CFoldIsF; isAdd := CurTok.Kind = tkPlus;
+    Next;
+    rhs := CEvalConstFloatMul;
+    CFoldConv(Result, rhs, li, lf);
+    if isAdd then Result := Result + rhs else Result := Result - rhs;
+    Result := CFoldRound(Result);
   end;
 end;
 
 { Comparisons on float operands give 0 or 1: `double d = 2.5 > 1.0;` is 1. }
 function CEvalConstFloatRel: Double;
-var a, b: Double; op: Integer;
+var a, b: Double; op: Integer; li, lf: Boolean;
 begin
   a := CEvalConstFloatAdd;
   while CurTok.Kind in [tkLt, tkGt, tkLe, tkGe] do
   begin
     op := Ord(CurTok.Kind);
+    li := CFoldIsInt; lf := CFoldIsF;
     Next;
     b := CEvalConstFloatAdd;
+    CFoldConv(a, b, li, lf);
     if op = Ord(tkLt) then begin if a < b then a := 1.0 else a := 0.0; end
     else if op = Ord(tkGt) then begin if a > b then a := 1.0 else a := 0.0; end
     else if op = Ord(tkLe) then begin if a <= b then a := 1.0 else a := 0.0; end
     else begin if a >= b then a := 1.0 else a := 0.0; end;
     CFoldIsInt := True;
+    CFoldIsF := False;
   end;
   Result := a;
 end;
 
 function CEvalConstFloatEq: Double;
-var b: Double; isEq: Boolean;
+var a, b: Double; isEq, li, lf: Boolean;
 begin
   Result := CEvalConstFloatRel;
   while CurTok.Kind in [tkEq, tkNeq] do
   begin
     isEq := CurTok.Kind = tkEq;
+    li := CFoldIsInt; lf := CFoldIsF;
     Next;
     b := CEvalConstFloatRel;
-    if (Result = b) = isEq then Result := 1.0 else Result := 0.0;
+    a := Result;
+    CFoldConv(a, b, li, lf);
+    if (a = b) = isEq then Result := 1.0 else Result := 0.0;
     CFoldIsInt := True;
+    CFoldIsF := False;
   end;
 end;
 
@@ -28324,6 +28478,7 @@ begin
     b := CEvalConstFloatEq;
     if (Result <> 0.0) and (b <> 0.0) then Result := 1.0 else Result := 0.0;
     CFoldIsInt := True;
+    CFoldIsF := False;
   end;
 end;
 
@@ -28337,6 +28492,7 @@ begin
     b := CEvalConstFloatAnd;
     if (Result <> 0.0) or (b <> 0.0) then Result := 1.0 else Result := 0.0;
     CFoldIsInt := True;
+    CFoldIsF := False;
   end;
 end;
 
@@ -28391,7 +28547,7 @@ end;
   sizeof, casts, shifts and && ||; one with a float leaf compares in double.
   bug-c-a-conditional-or-comparison-in-a-float-constant-initializer-is-dropped }
 function CEvalConstFloatExpr: Double;
-var k, depth: Integer; condFloat, hasQ: Boolean; t, e: Double;
+var k, depth: Integer; condFloat, hasQ, li, lf: Boolean; t, e: Double;
 begin
   condFloat := False; hasQ := False;
   depth := 0;
@@ -28408,7 +28564,10 @@ begin
     Inc(k);
   end;
   if hasQ and not condFloat then
-    Result := CEvalConstLogOr
+  begin
+    Result := CEvalConstLogOr;
+    CFoldIsInt := True; CFoldIsF := False;
+  end
   else
     Result := CEvalConstFloatOr;
   if CurTok.Kind = tkQuestion then
@@ -28417,8 +28576,10 @@ begin
     { the parentheses make these calls: bare, the name is this function's
       own Result }
     t := CEvalConstFloatExpr();
+    li := CFoldIsInt; lf := CFoldIsF;
     if CurTok.Kind = tkColon then Next;
     e := CEvalConstFloatExpr();
+    CFoldConv(t, e, li, lf);
     if Result <> 0.0 then Result := t else Result := e;
   end;
 end;

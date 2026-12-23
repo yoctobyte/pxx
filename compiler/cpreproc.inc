@@ -5822,6 +5822,10 @@ begin
     if CBuiltinSaw(CCrtlMathName[k], '(') or CBuiltinSaw(CCrtlMathName[k], ' ') or
        CBuiltinSaw(CCrtlMathName[k] + 'l', '(') or CBuiltinSaw(CCrtlMathName[k] + 'f', '(') then
       protos := protos + CCrtlMathProto[k] + ' ';
+  if TargetArch = TARGET_X86_64 then
+    for k := 0 to CCrtlMathRN - 1 do
+      if CBuiltinSaw(CCrtlMathR[k], '(') or CBuiltinSaw(CCrtlMathR[k], ' ') then
+        protos := protos + CCrtlMathRProto[k] + ' ';
   if protos <> '' then src := protos + src;
 end;
 

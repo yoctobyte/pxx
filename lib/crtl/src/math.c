@@ -76,7 +76,7 @@ typedef struct { double hi, lo; } crtl_dd;
 double fabs(double x);
 double rint(double x);
 double ldexp(double x, int e);
-int isinf(double x);
+int (isinf)(double x);
 int isnan(double x);
 double copysign(double x, double y);
 double frexp(double x, int *e);
@@ -1097,9 +1097,170 @@ double modf(double x, double *ip) {
   return x - i;
 }
 
+/* ---- long double at 80 bits (x86-64) ------------------------------------- */
+/* The operations that are exact, or correctly rounded, in integer arithmetic
+   on the ten bytes. The rest (powl, expl, logl, sinl ...) are still math.h's
+   macros for the double functions.
+   feature-c-long-double-arithmetic-is-a-doubles */
+#if defined(__x86_64__)
+union __crtl_ldbits {
+  long double v;
+  struct { unsigned long long m; unsigned short e; } p;   /* mantissa; sign and exponent */
+};
+
+long double fabsl(long double x) {
+  union __crtl_ldbits u;
+  u.v = x; u.p.e &= 0x7FFF;
+  return u.v;
+}
+
+long double copysignl(long double x, long double y) {
+  union __crtl_ldbits u, s;
+  u.v = x; s.v = y;
+  u.p.e = (unsigned short)((u.p.e & 0x7FFF) | (s.p.e & 0x8000));
+  return u.v;
+}
+
+/* Two steps at most lose bits only in the last one: the first scale down
+   stops 113 bits short of the subnormals. */
+long double ldexpl(long double x, int n) {
+  union __crtl_ldbits u;
+  if (n > 16383) {
+    x *= 0x1p16383L; n -= 16383;
+    if (n > 16383) { x *= 0x1p16383L; n -= 16383; if (n > 16383) n = 16383; }
+  } else if (n < -16382) {
+    x *= 0x1p-16269L; n += 16269;
+    if (n < -16382) { x *= 0x1p-16269L; n += 16269; if (n < -16382) n = -16382; }
+  }
+  u.p.m = 0x8000000000000000ULL; u.p.e = (unsigned short)(0x3FFF + n);
+  return x * u.v;
+}
+
+long double frexpl(long double x, int *e) {
+  union __crtl_ldbits u;
+  int k;
+  u.v = x;
+  k = u.p.e & 0x7FFF;
+  *e = 0;
+  if (k == 0x7FFF || x == 0) return x;
+  if (k == 0) { u.v = x * 0x1p64L; k = (u.p.e & 0x7FFF) - 64; }
+  *e = k - 0x3FFE;
+  u.p.e = (unsigned short)((u.p.e & 0x8000) | 0x3FFE);
+  return u.v;
+}
+
+long double truncl(long double x) {
+  union __crtl_ldbits u;
+  int k;
+  u.v = x;
+  k = (u.p.e & 0x7FFF) - 0x3FFF;             /* 2^k <= |x| < 2^(k+1) */
+  if (k >= 63) return x;                      /* integral, an infinity or a NaN */
+  if (k < 0) { u.p.m = 0; u.p.e &= 0x8000; return u.v; }
+  u.p.m &= ~0ULL << (63 - k);
+  return u.v;
+}
+
+long double floorl(long double x) {
+  long double t = truncl(x);
+  return x < t ? t - 1 : t;
+}
+
+long double ceill(long double x) {
+  long double t = truncl(x);
+  return x > t ? copysignl(t + 1, x) : t;
+}
+
+long double roundl(long double x) {
+  long double t = truncl(x);
+  if (fabsl(x - t) >= 0.5L) t += copysignl(1.0L, x);
+  return t;
+}
+
+/* to nearest, ties to even: the x87 rounds the sum */
+static long double __crtl_rintl(long double x) {
+  long double t;
+  if (!(fabsl(x) < 0x1p63L)) return x;
+  t = copysignl(0x1p63L, x);
+  return copysignl((x + t) - t, x);
+}
+
+long lroundl(long double x) { return (long)roundl(x); }
+long long llroundl(long double x) { return (long long)roundl(x); }
+long lrintl(long double x) { return (long)__crtl_rintl(x); }
+long long llrintl(long double x) { return (long long)__crtl_rintl(x); }
+
+long double modfl(long double x, long double *ip) {
+  long double t = truncl(x);
+  *ip = t;
+  if (x == t) return copysignl(0.0L, x);      /* infinities too */
+  return x - t;
+}
+
+/* Exact: the remainder of the mantissas, one bit of quotient at a time. */
+long double fmodl(long double x, long double y) {
+  union __crtl_ldbits a, b;
+  unsigned long long m, d;
+  int ea, eb, over;
+  long double ay = fabsl(y);
+  if (x != x || y != y || y == 0 || fabsl(x) - fabsl(x) != 0) return (x * y) / (x * y);
+  if (fabsl(x) < ay) return x;
+  if (fabsl(x) == ay) return copysignl(0.0L, x);
+  a.v = frexpl(fabsl(x), &ea);
+  b.v = frexpl(ay, &eb);
+  m = a.p.m; d = b.p.m;
+  while (1) {
+    if (m >= d) m -= d;
+    if (ea == eb || m == 0) break;
+    over = (int)(m >> 63);
+    m <<= 1; ea--;
+    if (over) m -= d;                         /* 2m is in [2^64, 2d) */
+  }
+  if (m == 0) return copysignl(0.0L, x);
+  a.p.e = 0x3FFE;
+  while (!(m >> 63)) { m <<= 1; eb--; }
+  a.p.m = m;
+  return copysignl(ldexpl(a.v, eb), x);
+}
+
+/* r = the integer square root of the 128-bit mantissa, then one rounding: the
+   root is above r + 1/2 exactly when the remainder is above r. */
+long double sqrtl(long double x) {
+  union __crtl_ldbits u;
+  unsigned __int128 n;
+  __int128 rem;
+  unsigned long long r;
+  int e;
+  double g;
+  if (x != x || x == 0) return x;
+  if (x < 0) return (x - x) / (x - x);
+  if (x - x != 0) return x;
+  u.v = frexpl(x, &e);
+  e--;                                        /* x = (m / 2^63) * 2^e */
+  n = (unsigned __int128)u.p.m << 63;
+  if (e & 1) { n <<= 1; e--; }
+  g = sqrt((double)(unsigned long long)(n >> 64)) * 4294967296.0;
+  r = g >= 18446744073709551615.0 ? ~0ULL : (unsigned long long)g;
+  rem = (__int128)(n - (unsigned __int128)r * r);
+  while (rem < 0) {
+    unsigned long long k = (unsigned long long)((unsigned __int128)-rem / ((unsigned __int128)r * 2)) + 1;
+    r -= k;
+    rem = (__int128)(n - (unsigned __int128)r * r);
+  }
+  while (rem > (__int128)r * 2) {
+    unsigned long long k = (unsigned long long)((unsigned __int128)rem / ((unsigned __int128)r * 2 + 2));
+    if (k == 0) k = 1;
+    r += k;
+    rem = (__int128)(n - (unsigned __int128)r * r);
+  }
+  if (rem > (__int128)r) { r++; if (r == 0) { r = 0x8000000000000000ULL; e += 2; } }
+  u.p.m = r; u.p.e = 0x3FFF;
+  return ldexpl(u.v, e / 2);
+}
+#else
 /* ldexpl: a real long double in and out (glibc's ABI under --system-libs);
-   the scaling is ldexp's, at double precision for now. */
+   the scaling is ldexp's, at double precision. */
 long double ldexpl(long double x, int e) { return ldexp(x, e); }
+#endif
 
 /* ---- float (single) variants — C99 <math.h> f-suffix family ------------- */
 /* Graphics/game C (cglm etc.) calls these; pxx computes in double and narrows
@@ -1142,9 +1303,9 @@ double scalbn(double x, int e) { return ldexp(x, e); }
 /* finite <=> the exponent is not all ones. By the bits: `x - x` of an
    infinity raised FE_INVALID, which glibc's isfinite never does (fmt
    format-test float_test.isnan checks the flags). */
-int isfinite(double x) { unsigned long long b; __builtin_memcpy(&b, &x, 8); return ((b >> 52) & 0x7ff) != 0x7ff; }
-int finite(double x) { return isfinite(x); }
-int finitef(float x) { return isfinite((double)x); }
+int (isfinite)(double x) { unsigned long long b; __builtin_memcpy(&b, &x, 8); return ((b >> 52) & 0x7ff) != 0x7ff; }
+int finite(double x) { return (isfinite)(x); }   /* the macro calls finite */
+int finitef(float x) { return (isfinite)((double)x); }
 void sincos(double x, double *s, double *c) { *s = sin(x); *c = cos(x); }
 void sincosf(float x, float *s, float *c) { *s = (float)sin(x); *c = (float)cos(x); }
 
@@ -1160,7 +1321,9 @@ double copysign(double x, double y) {
   return *(double *)&xb;
 }
 
-int isinf(double x) {
+/* (name): math.h has a type-generic macro of it, and that header is in force
+   here */
+int (isinf)(double x) {
   unsigned long long b = *(unsigned long long *)&x;
   return (b & 0x7FFFFFFFFFFFFFFFull) == 0x7FF0000000000000ull;
 }
