@@ -24141,6 +24141,19 @@ begin
   end;
 end;
 
+function PySubclassHasMethod(ci: Integer; const mname: AnsiString): Boolean;
+var c, d: Integer;
+begin
+  Result := False;
+  for c := 0 to UClsCount - 1 do
+  begin
+    if c = ci then Continue;
+    d := UClsParent[c];
+    while (d >= 0) and (d <> ci) do d := UClsParent[d];
+    if (d = ci) and (FindUMeth(c, mname) >= 0) then begin Result := True; Exit; end;
+  end;
+end;
+
 function PyParseClassMethodCall(baseNode, ci: Integer; const mname: AnsiString): Integer;
 var mmi, mpi, selfArg, lastArg, argNode, callNode, n, k, kwIdx, minArgs, kwCap: Integer;
     anyKw: Boolean;
@@ -24194,6 +24207,13 @@ begin
         Result := PyMakeVariantFieldCall(baseNode, ci, mname, UFldProcSig[k]);
         Exit;
       end;
+    end;
+    { only a SUBCLASS has it: the static class is a bound, not the object's own
+      (`Q().me().st(1)` where the inherited `me` returns self) }
+    if isNilPy and PySubclassHasMethod(ci, mname) then
+    begin
+      Result := PyMakeDynMethCall(baseNode, mname);
+      Exit;
     end;
     Error('Nil Python: ' + PyRawName(UClsNOff[ci], UClsNLen[ci]) + ' has no method .' + mname + '()');
   end;

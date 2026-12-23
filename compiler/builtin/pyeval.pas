@@ -1589,6 +1589,7 @@ begin
     raise AttributeError.Create(Chr(39) + PyHostClsName(cls) + Chr(39) +
       ' object has no attribute ' + Chr(39) + name + Chr(39));
 
+  if (mi^.Flags and 4) <> 0 then vmobj := Pointer(cls);   { class-level: slot 0 is the class }
   n := Integer(mi^.Arity) - 1;   { drop Self }
   { `S.init`, as CPython names the callee in a call-shape TypeError }
   { The qualified name is only for its error messages, and building it was a
@@ -7648,6 +7649,7 @@ begin
       if IsPromoV(PVariant(ap[i])^) then Exit;
     end;
   end;
+  if (mi^.Flags and 4) <> 0 then obj := Pointer(cls);
   rk := mi^.RetKind;
   code := mi^.Code;
   { All passed: the caller's own Variants, by address, as a static call

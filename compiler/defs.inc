@@ -788,6 +788,10 @@ const
     which is every reader today -- cannot see the extra word.
     bug-n-a-dynamically-dispatched-call-fills-its-defaults-from-another-class-signature }
   RTTI_METH_FLAG_HASSIG = 2;
+  { bit2: a class-level method (NilPy @staticmethod / @classmethod, a Pascal
+    `class` method): slot 0 is the CLASS, so a by-name caller holding an
+    instance passes its RTTI blob. }
+  RTTI_METH_FLAG_CLASSLEVEL = 4;
   { Bits 8..15 of the same Flags word carry a NilPy `*args` parameter's index
     PLUS ONE (0 = the method has none). A reflected caller cannot otherwise tell
     the packed-list slot from an ordinary one, and it is not an ordinary one:

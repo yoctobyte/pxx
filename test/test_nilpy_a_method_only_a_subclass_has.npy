@@ -1,0 +1,78 @@
+class P:
+    def __init__(self):
+        self.n = 0
+    def me(self):
+        self.n += 1
+        return self
+    def none(self):
+        return 5
+class Q(P):
+    @staticmethod
+    def st(a, b=2):
+        return a, b
+    @classmethod
+    def cl(cls, a, b=2):
+        return cls.__name__, a, b
+    def only(self, k=1):
+        return self.n + k
+class R(Q):
+    pass
+print(Q().me().only())
+print(Q().me().only(k=4))
+print(Q().me().me().only(3))
+print(Q().me().st(1))
+print(Q().me().cl(1))
+print(R().me().cl(1, b=4))
+q = Q().me()
+print(q.only(), q.me().me().only())
+def f(o):
+    return o.me().only()
+print(f(Q()))
+x = P().me()
+print(x.n)
+try:
+    P().me().only()
+except AttributeError as e:
+    print(e)
+class P2:
+    def __init__(self):
+        self.n = 0
+    def me(self):
+        return self
+class Q2(P2):
+    def __init__(self):
+        super().__init__()
+        self.extra = [1, 2]
+    def only(self, k=1):
+        return self.n + k
+    @property
+    def pr(self):
+        return "prop"
+print(Q2().me().extra)
+print(Q2().me().pr)
+q = Q2().me()
+print(q.extra, q.pr)
+q.extra.append(3)
+q.extra = 5
+print(q.extra)
+f = q.only
+print(f(4))
+print(Q2().me().only.__name__)
+g = Q2().me().only
+print(g(2))
+for w in [Q2().me()]:
+    print(w.only(), w.extra)
+class Q3:
+    @classmethod
+    def cl(cls, a, b=2):
+        return cls.__name__, a, b
+    @staticmethod
+    def st(a, b=3):
+        return a, b
+class R3(Q3):
+    pass
+print(getattr(R3(), "st")(1))
+f = R3().cl
+print(f(5))
+print(getattr(R3, "cl")(1))
+print(getattr(R3(), "cl")(1))

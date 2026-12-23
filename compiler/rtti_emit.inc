@@ -454,6 +454,7 @@ begin
   end;
   flags := 0;
   if UMthPub[mi] = 1 then flags := RTTI_METH_FLAG_PUBLISHED;
+  if UMthIsStatic[mi] then flags := flags or RTTI_METH_FLAG_CLASSLEVEL;
   { The flag is set from PyProcIsNilPyDef, which is the SAME test
     EmitPySignatures gates its own emission on. Asking the same question twice
     is deliberate: ProcSigOff is not yet filled here, so the alternative is a

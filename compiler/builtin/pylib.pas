@@ -6316,6 +6316,38 @@ begin
   Result := PyStoreByKind(a, k, val);
 end;
 
+{ A METHOD of the object read as a VALUE, whatever static type the receiver
+  had: the {code, receiver} pair. }
+function PyBindMethOf(obj: Pointer; const name: AnsiString; var found: Boolean): Variant;
+var mi: PMethInfo; sigp, recv: Pointer;
+begin
+  found := False;
+  Result := pynone;
+  if obj = nil then Exit;
+  mi := PyFindMethByName(GetInstanceRTTI(obj), name);
+  if (mi = nil) or (mi^.Code = nil) then Exit;
+  { the star index rides the meth Flags word in SIGNATURE space (Self at
+    0); the bridge wants it in the callee's OWN space, hence the -1 on
+    top of the +1 the encoding adds to keep 0 meaning "none".
+    The method's PYSIG record goes on the pair too: without it a call
+    that omits a defaulted parameter -- `getattr(c, "f")(1.0)` against
+    `def f(self, x, limit=50)` -- entered the two-parameter body through
+    a one-argument call and read garbage for `limit` (rc 139). It is the
+    extra word after the kinds and names (RTTI_METH_FLAG_HASSIG, bit 1),
+    the record pyeval's reflected call reads, in the callee's own space
+    as the bridge expects. `m = c.f` got its record at compile time.
+    bug-nilpy-getattr-method-value-loses-its-defaults }
+  sigp := nil;
+  if ((mi^.Flags and 2) <> 0) and (mi^.ParamKinds <> nil) then
+    sigp := Pointer(NativeInt(PInt64(NativeInt(mi^.ParamKinds) +
+              2 * mi^.Arity * 8)^));
+  recv := obj;
+  if (mi^.Flags and 4) <> 0 then recv := Pointer(GetInstanceRTTI(obj));   { class-level }
+  Result := pybound_new_sig(mi^.Code, recv, mi^.RetKind <> 0,
+              Integer((mi^.Flags shr 8) and 255) - 2, sigp);
+  found := True;
+end;
+
 function pydynattr_get(obj: Pointer; const name: AnsiString): Variant;
 var declFound: Boolean; gaRes: Variant; slotAddr: Pointer; slotKind: Int64;
 begin
@@ -6367,6 +6399,9 @@ begin
       PPyVarRec(@Result)^.Payload := Int64(NativeInt(GetInstanceRTTI(obj)));
       Exit;
     end;
+    { ...then a method, which only a subclass of the static type declares }
+    Result := PyBindMethOf(obj, name, declFound);
+    if declFound then Exit;
     { ...and LAST, the class's own __getattr__, which is defined precisely to
       answer for names that are not there. CPython's order is instance dict,
       class, then this. bug-nilpy-getattr-dunder-not-supported }
@@ -6411,8 +6446,8 @@ begin
 end;
 
 function pydynattr_get_v(const v: Variant; const name: AnsiString): Variant;
-var obj: Pointer; tg: Int64; cn: AnsiString; declFound: Boolean; mi: PMethInfo;
-    gaRes: Variant; sigp: Pointer; slotAddr: Pointer; slotKind: Int64;
+var obj: Pointer; tg: Int64; cn: AnsiString; declFound: Boolean;
+    gaRes: Variant; slotAddr: Pointer; slotKind: Int64;
 begin
   { Reached with a receiver that is a VARIANT — a for-loop element, `d.get(k)`,
     a plain unannotated parameter — whose runtime tag is NOT known at compile
@@ -6539,31 +6574,8 @@ begin
       PyBuiltinMethodNew(v, name, Result);
       Exit;
     end;
-    if obj <> nil then
-    begin
-      mi := PyFindMethByName(GetInstanceRTTI(obj), name);
-      if (mi <> nil) and (mi^.Code <> nil) then
-      begin
-        { the star index rides the meth Flags word in SIGNATURE space (Self at
-          0); the bridge wants it in the callee's OWN space, hence the -1 on
-          top of the +1 the encoding adds to keep 0 meaning "none".
-          The method's PYSIG record goes on the pair too: without it a call
-          that omits a defaulted parameter -- `getattr(c, "f")(1.0)` against
-          `def f(self, x, limit=50)` -- entered the two-parameter body through
-          a one-argument call and read garbage for `limit` (rc 139). It is the
-          extra word after the kinds and names (RTTI_METH_FLAG_HASSIG, bit 1),
-          the record pyeval's reflected call reads, in the callee's own space
-          as the bridge expects. `m = c.f` got its record at compile time.
-          bug-nilpy-getattr-method-value-loses-its-defaults }
-        sigp := nil;
-        if ((mi^.Flags and 2) <> 0) and (mi^.ParamKinds <> nil) then
-          sigp := Pointer(NativeInt(PInt64(NativeInt(mi^.ParamKinds) +
-                    2 * mi^.Arity * 8)^));
-        Result := pybound_new_sig(mi^.Code, obj, mi^.RetKind <> 0,
-                    Integer((mi^.Flags shr 8) and 255) - 2, sigp);
-        Exit;
-      end;
-    end;
+    Result := PyBindMethOf(obj, name, declFound);
+    if declFound then Exit;
     { LAST, as above: the class's own __getattr__. Both getters need the arm —
       one concept, two receivers, and a fix on one of them only is the shape
       this repo keeps meeting. bug-nilpy-getattr-dunder-not-supported }
