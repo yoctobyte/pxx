@@ -1393,7 +1393,8 @@ begin
   if dstTk <> tyBool8 then Exit;
   if e < 0 then Exit;
   etk := IntToTypeKind(ASTTk[e]);
-  if (etk = tyBoolean) or (etk = tyBool8) then Exit;   { already 0/1 }
+  { already 0/1, unless it is an array of them: that is its address }
+  if ((etk = tyBoolean) or (etk = tyBool8)) and not CNodeDecaysToPointer(e) then Exit;
   zero := AllocNode(AN_INT_LIT); ASTIVal[zero] := 0; ASTTk[zero] := Ord(tyInteger);
   cmp := AllocNode(AN_BINOP); ASTIVal[cmp] := Ord(tkNeq);
   ASTLeft[cmp] := e; ASTRight[cmp] := zero; ASTTk[cmp] := Ord(tyBoolean);
@@ -1706,8 +1707,11 @@ begin
   { float with an integer: the integer converts to FLOAT first (6.3.1.8), so
     16777217 + 0.5f adds to 16777216. Left as it was, the operation saw all its
     bits. bug-c-an-integer-meeting-a-float-is-not-converted-to-float }
-  if cTok in [Ord(tkPlus), Ord(tkMinus), Ord(tkStar), Ord(tkSlash), Ord(tkEq), Ord(tkNeq),
-              Ord(tkLt), Ord(tkLe), Ord(tkGt), Ord(tkGe)] then
+  if (cTok in [Ord(tkPlus), Ord(tkMinus), Ord(tkStar), Ord(tkSlash), Ord(tkEq), Ord(tkNeq),
+               Ord(tkLt), Ord(tkLe), Ord(tkGt), Ord(tkGe)]) and
+     { a float ARRAY's node has its element's type: `x + i` is an address.
+       bug-c-a-float-array-plus-an-index-is-a-float-addition }
+     not CNodeDecaysToPointer(l) and not CNodeDecaysToPointer(r) then
   begin
     if (IntToTypeKind(ASTTk[l]) = tySingle) and CIntNeedsFloatRounding(r) then r := CNarrowSingle(r)
     else if (IntToTypeKind(ASTTk[r]) = tySingle) and CIntNeedsFloatRounding(l) then l := CNarrowSingle(l);
@@ -9538,7 +9542,8 @@ begin
     ASTLeft[node] := CCondOf(left);   { condition }
     ASTRight[node] := pair;
     ASTTk[node] := CTernaryResultTk(thenE, elseE);
-    if IntToTypeKind(ASTTk[node]) = tyUInt32 then
+    if (IntToTypeKind(ASTTk[node]) = tyUInt32) and not CNodeDecaysToPointer(thenE) and
+       not CNodeDecaysToPointer(elseE) then
     begin
       { the signed arm converts: `c ? -1 : 0u` is 4294967295 }
       if IntToTypeKind(ASTTk[thenE]) <> tyUInt32 then ASTLeft[pair] := CTrunc32(thenE);
