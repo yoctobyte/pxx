@@ -14605,7 +14605,7 @@ test-core: $(COMPILER)
 	# bug-p-indexing-an-array-of-pointers-element-indexes-the-array: `P[k][i]`
 	# over an array of PByte/PChar/PInteger indexes the pointee (FPC's output)
 	./$(COMPILER) test/test_p_array_of_pointers_element_index.pas $(TESTTMP)/test_p_array_of_pointers_element_index
-	tools/expect_same.sh test_p_array_of_pointers_element_index "$$($(TESTTMP)/test_p_array_of_pointers_element_index)" "$$(printf '77 55 22 TRUE TRUE\n77 55\nTRUE TRUE 0\n99\n42\neo\n1235')"
+	tools/expect_same.sh test_p_array_of_pointers_element_index "$$($(TESTTMP)/test_p_array_of_pointers_element_index)" "$$(printf '77 55 22 TRUE TRUE\n77 55\nTRUE TRUE 0\n99\n42\neo\n1235\n66 66 67 TRUE')"
 	# the heap's large size classes, ReallocMem growing in place, and ReallocMem
 	# of an array element (bug-p-reallocmem-of-an-array-element-reads-the-array-not-the-element)
 	./$(COMPILER) test/test_heap_large_classes_and_realloc.pas $(TESTTMP)/test_heap_large_classes_and_realloc

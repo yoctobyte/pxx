@@ -7,7 +7,7 @@ var
   M: array[0..1, 0..1] of PByte; MM: array[0..1] of TRow;
   D: array[0..1] of array of Integer;
   S: array[0..1] of PChar; W: array[0..1] of PInteger; ints: array[0..3] of Integer;
-  s1: AnsiString;
+  s1: AnsiString; q: PByte;
 begin
   for i := 0 to 15 do buf[i] := 0;
   P[0] := @buf[0]; P[1] := @buf[4]; P[2] := @buf[8]; P[3] := @buf[12];
@@ -20,4 +20,5 @@ begin
   SetLength(D[1], 3); D[1][2] := 42; WriteLn(D[1][2]);
   s1 := 'hello'; S[1] := PChar(s1); WriteLn(S[1][1], S[1][4]);
   ints[2] := 1234; W[0] := @ints[0]; W[0][2] := W[0][2] + 1; WriteLn(ints[2]);
+  (P[k])[i] := 66; q := @buf[0]; (q)[1] := 67; WriteLn(buf[6], ' ', (P[k])[i], ' ', buf[1], ' ', P[3] = @buf[12]);
 end.

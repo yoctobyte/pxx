@@ -1773,6 +1773,27 @@ begin
             ASTRight[indexNode] := CurASTNode;
             Expect(tkRBrack, ']');
             ASTTk[indexNode] := ASTTk[node];
+            { `(q)[i]` and `(P[k])[i]` over a typed pointer: the subscript
+              yields the POINTEE, as the unparenthesised spellings do in
+              pasparser_lval.inc's subscript chain. Copying the group's own
+              kind left it tyPointer, and ir.inc then indexed the slot as a
+              second array dimension: eight bytes written at P[k+i].
+              bug-p-a-parenthesised-array-of-pointers-element-cannot-be-indexed }
+            if IntToTypeKind(ASTTk[node]) = tyPointer then
+            begin
+              if (ASTKind[node] = AN_IDENT) and (ASTIVal[node] >= 0) and
+                 (not Syms[ASTIVal[node]].IsArray) and
+                 (Syms[ASTIVal[node]].PtrElemTk <> tyUnknown) then
+                ASTTk[indexNode] := Ord(Syms[ASTIVal[node]].PtrElemTk)
+              else if (ASTKind[node] = AN_INDEX) and
+                      (not IsNodeArray(node)) and (NodeDynDepth(node) = 0) and
+                      (ASTKind[ASTLeft[node]] = AN_IDENT) and
+                      Syms[ASTIVal[ASTLeft[node]]].IsArray and
+                      (Syms[ASTIVal[ASTLeft[node]]].ElemType = tyPointer) and
+                      (SymPtrDepth[ASTIVal[ASTLeft[node]]] = 1) and
+                      (Syms[ASTIVal[ASTLeft[node]]].PtrElemTk <> tyUnknown) then
+                ASTTk[indexNode] := Ord(Syms[ASTIVal[ASTLeft[node]]].PtrElemTk);
+            end;
             node := indexNode;
           end;
         end

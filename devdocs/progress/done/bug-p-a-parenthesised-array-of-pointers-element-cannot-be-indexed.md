@@ -11,3 +11,9 @@ type the element through the array's pointee:
 Silent, and it writes past the array. Rare in real code. Repro and the
 FPC output: test/test_p_array_of_pointers_element_index.pas has the
 unparenthesised form; add `(P[k])[i+1]` there when this is fixed.
+
+## Fixed 2026-12-23
+
+pasparser_expr.inc, the grouped-value subscript arm: a pointer variable or an
+array-of-pointers element in parentheses types its subscript through the
+pointee. The row test_p_array_of_pointers_element_index covers `(P[k])[i]`.
