@@ -23411,6 +23411,18 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_switch_on_a_comma_expression "$$($(TESTTMP)/c_swcomma)" "$$(cat test/c_switch_on_a_comma_expression.expected)"
 	$(COMPILER) test/c_parenthesized_pointer_declarator.c $(TESTTMP)/c_pptr > /dev/null
 	tools/expect_same.sh c_parenthesized_pointer_declarator "$$($(TESTTMP)/c_pptr)" "$$(cat test/c_parenthesized_pointer_declarator.expected)"
+	$(COMPILER) test/c_float_constant_in_an_integer_array_initializer.c $(TESTTMP)/c_fltint > /dev/null
+	tools/expect_same.sh c_float_constant_in_an_integer_array_initializer "$$($(TESTTMP)/c_fltint)" "$$(cat test/c_float_constant_in_an_integer_array_initializer.expected)"
+	$(COMPILER) --emit-obj test/link_archive_main.c $(TESTTMP)/lar_main.o > /dev/null
+	$(COMPILER) --emit-obj test/link_archive_a_member_with_a_long_name.c $(TESTTMP)/lar_a_member_with_a_long_name.o > /dev/null
+	$(COMPILER) --emit-obj test/link_archive_b.c $(TESTTMP)/lar_b.o > /dev/null
+	$(COMPILER) --emit-obj test/link_archive_unused.c $(TESTTMP)/lar_unused.o > /dev/null
+	rm -f $(TESTTMP)/lar_all.a $(TESTTMP)/lar_thin.a $(TESTTMP)/lar_b.a $(TESTTMP)/lar_a.a
+	cd $(TESTTMP) && ar rcs lar_all.a lar_a_member_with_a_long_name.o lar_b.o lar_unused.o && ar rcsT lar_thin.a lar_a_member_with_a_long_name.o lar_b.o lar_unused.o && ar rcs lar_b.a lar_b.o && ar rcs lar_a.a lar_a_member_with_a_long_name.o
+	$(COMPILER) --link -o $(TESTTMP)/lar1 $(TESTTMP)/lar_main.o $(TESTTMP)/lar_all.a > /dev/null
+	$(COMPILER) --link -o $(TESTTMP)/lar2 $(TESTTMP)/lar_main.o $(TESTTMP)/lar_thin.a > /dev/null
+	$(COMPILER) --link -o $(TESTTMP)/lar3 $(TESTTMP)/lar_main.o $(TESTTMP)/lar_b.a $(TESTTMP)/lar_a.a > /dev/null
+	tools/expect_same.sh link_archive "$$($(TESTTMP)/lar1) $$($(TESTTMP)/lar2) $$($(TESTTMP)/lar3)" "41 41 41"
 	$(COMPILER) test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i > /dev/null
 	tools/expect_same.sh c_crtl_sse2_ssse3_intrinsics "$$($(TESTTMP)/c_sse2i)" "$$(cat test/c_crtl_sse2_ssse3_intrinsics.expected)"
 	$(COMPILER) -O2 test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i2 > /dev/null

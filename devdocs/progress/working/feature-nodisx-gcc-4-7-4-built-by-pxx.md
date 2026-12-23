@@ -65,3 +65,12 @@ Next:
   probes pre-recorded at record time, links through `pxx --link` (or a
   pxx-built ld), .S through pxx's gas or pre-assembled and marked so, and
   onsite.sh with pxx, sh and toybox-level tools only.
+- 2026-12-23, try 7 (37b306aa49, no fallback): PASS. 1238 host files by
+  pxx, 0 by gcc (make.log: no plain-gcc compile line, 1394 through
+  pxx-cc, no ICE); the pxx-built cc1 compiled libgcc and the installed gcc
+  passes smoke.c (149 249 75025 1.2411 3). The cc1 of try 6 crashed in
+  insert_save: `HARD_REG_SET (*to_save)` was read as a function pointer.
+  HOSTED form only: links went through the host gcc/ld and configure ran
+  live against glibc. Still to do for the on-site form: pre-recorded
+  configure answers, pxx --link (or a pxx-built ld) for every link, .S
+  through pxx's gas, and a run with pxx, sh and toybox only. Then g++.

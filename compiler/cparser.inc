@@ -428,6 +428,7 @@ function CEvalConstDeadArm: Int64; forward;
 function CEvalConstLogOr: Int64; forward;
 function CTryParseStaticAssert: Boolean; forward;
 function CEvalConstFloatExpr: Double; forward;
+procedure CConstCast(out known, uns, wide: Boolean; out bits: Integer); forward;
 function CEvalConstFloatPrimary: Double; forward;
 function CConstFloatGroupAt(k: Integer): Boolean; forward;
 function CConstInitHasFloat(k: Integer): Boolean; forward;
@@ -16634,10 +16635,12 @@ begin
           `double d[] = {1 ? 2.5 : 3.5}` once hung pxx. }
         if depth = 1 then sawValue := True;
       tkFloat:
-        { A float literal element — only for a FLOAT array init (allowFloat);
-          for an integer array it bails to the skip path (invalid C anyway). }
-        if allowFloat then begin if depth = 1 then sawValue := True; end
-        else begin Result := -1; Exit; end;
+        { A float literal element. In an INTEGER array it is valid C too, the
+          value converted (`(pixman_fixed_t) (-0.5 * 65536.0)`): bailing here
+          sent the list to the skip path and the whole table read as zeros,
+          sized one element. The materializer folds such an element in
+          double. bug-c-a-float-constant-in-an-integer-array-initializer-was-zero }
+        if depth = 1 then sawValue := True;
       tkString:
         { ...except the operand of sizeof, which is an integer constant:
           gnulib regcomp.c builds `__re_error_msgid_idx[] = { 0, (0 + sizeof
@@ -19787,6 +19790,15 @@ begin
             CEvalConstExpr stopped at the brace and the element was 0 }
           gBr := 0;
           while CurTok.Kind = tkBegin do begin Next; Inc(gBr); end;
+          { an element with a float leaf folds in double and converts toward
+            zero (the integer folder handles only `(int)<float group>`) }
+          if CConstInitHasFloat(TokPos - 1) then
+          begin
+            dvv := CEvalConstFloatExpr;
+            if baseTk = tyBool8 then begin if dvv <> 0.0 then initV := 1 else initV := 0; end
+            else initV := Trunc(dvv);
+          end
+          else
           initV := CBoolConstV(baseTk, CEvalConstExpr);
           while gBr > 0 do begin Eat(tkComma); Expect(tkEnd, '}'); Dec(gBr); end;
           if rangeHiG >= ei then
@@ -27440,6 +27452,7 @@ end;
 
 function CEvalConstFloatPrimary: Double;
 var idx: Integer; iv: Int64; dv: Double;
+    cKnown, cUns, cWide: Boolean; cBits: Integer;
 begin
   Result := 0.0;
   if CurTok.Kind = tkLParen then
@@ -27447,11 +27460,26 @@ begin
     Next;
     if IsCTypeTok then
     begin
-      { numeric cast `(double)expr` — the value is unchanged for folding; skip
-        the cast type tokens to the matching `)`, then fold the operand. }
-      while (CurTok.Kind <> tkRParen) and (CurTok.Kind <> tkEOF) do Next;
-      if CurTok.Kind = tkRParen then Next;
+      { numeric cast `(double)expr` — the value is unchanged for folding.
+        A cast to an INTEGER type converts: toward zero, then to its width
+        (pixman's `(pixman_fixed_t) ((d) * 65536.0)` tables; the value kept
+        its fraction). CConstCast reads the type words, typedefs included,
+        and leaves CurTok after the `)`; a float type is not `known`. }
+      CConstCast(cKnown, cUns, cWide, cBits);
       Result := CEvalConstFloatPrimary();
+      if cKnown and (cBits = 1) then
+      begin if Result <> 0.0 then Result := 1.0; end
+      else if cKnown then
+      begin
+        iv := Trunc(Result);
+        if cBits = 8 then
+        begin iv := iv and $FF; if (not cUns) and (iv >= $80) then iv := iv - $100; end
+        else if cBits = 16 then
+        begin iv := iv and $FFFF; if (not cUns) and (iv >= $8000) then iv := iv - $10000; end
+        else if cBits = 32 then
+        begin iv := iv and $FFFFFFFF; if (not cUns) and (iv >= $80000000) then iv := iv - $100000000; end;
+        Result := iv;
+      end;
     end
     else if not CConstFloatGroupAt(TokPos - 2) then
     begin

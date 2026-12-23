@@ -350,6 +350,20 @@ const
 var
   ElfLnkObjPath  : array of AnsiString;
   ElfLnkObjCount : Integer;
+  { AN ARCHIVE MEMBER is an object whose bytes are a slice of a `.a`: its
+    archive, and the member's data offset and size there ('' for a plain
+    object file). ElfLnkLoadObj reads either kind; the last archive read is
+    kept, because the passes walk the objects in order and a member's
+    neighbours come from the same archive. ElfLnkMemAr/Off/Size name the
+    member the next ElfLnkAddObject call reads. feature-a-link-archives }
+  ElfLnkObjArPath: array of AnsiString;
+  ElfLnkObjMemOff: array of Int64;
+  ElfLnkObjMemSize: array of Int64;
+  ElfLnkArCachePath: AnsiString;
+  ElfLnkArCacheBuf: AnsiString;
+  ElfLnkMemAr    : AnsiString;
+  ElfLnkMemOff   : Int64;
+  ElfLnkMemSize  : Int64;
   { ONE SLOT PER SECTION HEADER of every object: object o's section i is slot
     ElfLnkObjSec0[o] + i. A slot rather than one input per KIND because a
     --function-sections object carries a .text section per function, and
@@ -713,15 +727,49 @@ begin
     ElfLnkWrapName := Copy(nm, 8, Length(nm) - 7);
 end;
 
+function ElfLnkAddArchive(const path, b: AnsiString): Boolean; forward;
+
+{ The bytes of an archive member into ElfRdBuf: a slice of the archive,
+  which stays cached while the next member comes from the same one. }
+procedure ElfLnkLoadMember(const ar: AnsiString; off, size: Int64);
+begin
+  if ElfLnkArCachePath <> ar then
+  begin
+    LoadInput(ar, ElfLnkArCacheBuf);
+    ElfLnkArCachePath := ar;
+  end;
+  if off + size > Length(ElfLnkArCacheBuf) then ElfRdBuf := ''
+  else ElfRdBuf := Copy(ElfLnkArCacheBuf, off + 1, size);
+end;
+
+{ object o's bytes into ElfRdBuf, from its own file or its archive }
+procedure ElfLnkLoadObj(o: Integer);
+begin
+  if ElfLnkObjArPath[o] = '' then LoadInput(ElfLnkObjPath[o], ElfRdBuf)
+  else ElfLnkLoadMember(ElfLnkObjArPath[o], ElfLnkObjMemOff[o], ElfLnkObjMemSize[o]);
+end;
+
 function ElfLnkAddObject(const path: AnsiString): Boolean;
 var i, j, n, nsec, symEnts, bind, k, obj, kind, base, tgt, slot: Integer;
     stOff, stSize, stEnt, strTab, e, shndx, nameIdx, al, rOff, rEnt, sidx, symSec: Int64;
-    nm: AnsiString;
+    nm, memAr: AnsiString;
+    memOff, memSize: Int64;
     seen: array of Boolean;
     symG: array of Integer;   { per symbol index: its global, -1 for a local }
 begin
   ElfLnkAddObject := False;
-  LoadInput(path, ElfRdBuf);
+  memAr := ElfLnkMemAr; memOff := ElfLnkMemOff; memSize := ElfLnkMemSize;
+  ElfLnkMemAr := '';
+  if memAr = '' then LoadInput(path, ElfRdBuf)
+  else ElfLnkLoadMember(memAr, memOff, memSize);
+  { an archive on the command line: its symbol table now, its members when
+    ElfLnkPullArchives finds them needed }
+  if (memAr = '') and (Length(ElfRdBuf) >= 8) and
+     ((Copy(ElfRdBuf, 1, 8) = '!<arch>'#10) or (Copy(ElfRdBuf, 1, 8) = '!<thin>'#10)) then
+  begin
+    ElfLnkAddObject := ElfLnkAddArchive(path, ElfRdBuf);
+    Exit;
+  end;
   if Length(ElfRdBuf) = 0 then begin ElfRdErr := 'cannot read'; Exit; end;
   if not ElfRdCheckHeader then Exit;
   if ElfRdU16(18) <> ElfLnkMachine then
@@ -739,7 +787,13 @@ begin
   SetLength(ElfLnkObjPath, obj + 1);
   SetLength(ElfLnkObjSec0, obj + 1);
   SetLength(ElfLnkObjNsec, obj + 1);
+  SetLength(ElfLnkObjArPath, obj + 1);
+  SetLength(ElfLnkObjMemOff, obj + 1);
+  SetLength(ElfLnkObjMemSize, obj + 1);
   ElfLnkObjPath[obj] := path;
+  ElfLnkObjArPath[obj] := memAr;
+  ElfLnkObjMemOff[obj] := memOff;
+  ElfLnkObjMemSize[obj] := memSize;
   base := ElfLnkSecCount;
   ElfLnkGrowSecs(base + nsec);
   ElfLnkSecCount := base + nsec;
@@ -1993,7 +2047,7 @@ begin
   for i := 0 to Integer(ElfLnkOutSize[ELFLNK_K_NOTE]) - 1 do ElfLnkNt[i] := 0;
   for o := 0 to ElfLnkObjCount - 1 do
   begin
-    LoadInput(ElfLnkObjPath[o], ElfRdBuf);
+    ElfLnkLoadObj(o);
     if Length(ElfRdBuf) = 0 then ElfRdErr := 'read back empty'
     else if ElfRdCheckHeader then ElfRdErr := '';
     if ElfRdErr <> '' then
@@ -2353,7 +2407,7 @@ begin
   { .text streamed per object; RW inputs copied into ElfLnkRw }
   for o := 0 to ElfLnkObjCount - 1 do
   begin
-    LoadInput(ElfLnkObjPath[o], ElfRdBuf);
+    ElfLnkLoadObj(o);
     if Length(ElfRdBuf) = 0 then ElfRdErr := 'read back empty'
     else if ElfRdCheckHeader then ElfRdErr := '';
     if ElfRdErr <> '' then
@@ -2945,6 +2999,176 @@ begin
   rtPath := path;
 end;
 
+{ ARCHIVES (`ar` format, GNU symbol table), the way ld reads them: a
+  member is linked only when it defines a symbol the link so far references
+  strongly and nothing defines, weakly or not (pxx's crtl definitions are
+  weak and satisfy a reference, as with ld). Every archive is searched until
+  a whole sweep pulls nothing, which is ld's --start-group over all of them
+  and a superset of its one-pass order: gcc's own link lines list
+  libcommon.a twice for that reason. A thin archive (`ar T`) names its
+  members' files instead, relative to the archive. feature-a-link-archives }
+var
+  ElfLnkArPaths  : array of AnsiString;
+  ElfLnkArThin   : array of Boolean;
+  ElfLnkArSymName: array of array of AnsiString;
+  ElfLnkArSymHdr : array of array of Int64;
+  ElfLnkArCount  : Integer;
+
+function ElfLnkArNum(const b: AnsiString; off, len: Int64): Int64;
+var i: Int64; v: Int64;
+begin
+  v := 0;
+  for i := off to off + len - 1 do
+    if (b[i + 1] >= '0') and (b[i + 1] <= '9') then v := v * 10 + (Ord(b[i + 1]) - 48)
+    else Break;
+  ElfLnkArNum := v;
+end;
+
+function ElfLnkArBE(const b: AnsiString; off: Int64; w: Integer): Int64;
+var i: Integer; v: Int64;
+begin
+  v := 0;
+  for i := 0 to w - 1 do v := (v shl 8) or Ord(b[off + i + 1]);
+  ElfLnkArBE := v;
+end;
+
+{ read the archive's symbol table: (name, member header offset) pairs }
+function ElfLnkAddArchive(const path, b: AnsiString): Boolean;
+var a: Integer; n, i, w, p, q, cnt: Int64; nm: AnsiString;
+begin
+  ElfLnkAddArchive := False;
+  a := ElfLnkArCount;
+  ElfLnkArCount := a + 1;
+  SetLength(ElfLnkArPaths, a + 1);
+  SetLength(ElfLnkArThin, a + 1);
+  SetLength(ElfLnkArSymName, a + 1);
+  SetLength(ElfLnkArSymHdr, a + 1);
+  ElfLnkArPaths[a] := path;
+  ElfLnkArThin[a] := Copy(b, 1, 8) = '!<thin>'#10;
+  SetLength(ElfLnkArSymName[a], 0);
+  SetLength(ElfLnkArSymHdr[a], 0);
+  ElfLnkAddArchive := True;
+  if Length(b) < 68 then Exit;                    { an empty archive }
+  nm := Copy(b, 9, 16);
+  if Copy(nm, 1, 2) = '/ ' then w := 4
+  else if Copy(nm, 1, 8) = '/SYM64/ ' then w := 8
+  else
+  begin
+    ElfRdErr := 'the archive has no symbol table: run ranlib on it';
+    ElfLnkAddArchive := False;
+    Exit;
+  end;
+  p := 8 + 60;                                    { the table's data }
+  cnt := ElfLnkArBE(b, p, w);
+  SetLength(ElfLnkArSymName[a], cnt);
+  SetLength(ElfLnkArSymHdr[a], cnt);
+  q := p + w + cnt * w;                           { the names }
+  for i := 0 to cnt - 1 do
+  begin
+    ElfLnkArSymHdr[a][i] := ElfLnkArBE(b, p + w + i * w, Integer(w));
+    n := q;
+    while (n < Length(b)) and (b[n + 1] <> #0) do Inc(n);
+    ElfLnkArSymName[a][i] := Copy(b, q + 1, n - q);
+    q := n + 1;
+  end;
+  { the cache serves the members next }
+  ElfLnkArCachePath := path;
+  ElfLnkArCacheBuf := b;
+end;
+
+{ the member whose header is at hdr: added as an object. A thin member's
+  name is a path, through the `//` table, relative to the archive. }
+function ElfLnkAddArMember(a: Integer; hdr: Int64): Boolean;
+var b, nm, dir, longs: AnsiString; size, p, k, e: Int64;
+begin
+  ElfLnkAddArMember := False;
+  if ElfLnkArCachePath <> ElfLnkArPaths[a] then
+  begin
+    LoadInput(ElfLnkArPaths[a], ElfLnkArCacheBuf);
+    ElfLnkArCachePath := ElfLnkArPaths[a];
+  end;
+  b := ElfLnkArCacheBuf;
+  if hdr + 60 > Length(b) then begin ElfRdErr := 'a symbol names a member past the end'; Exit; end;
+  size := ElfLnkArNum(b, hdr + 48, 10);
+  nm := Copy(b, hdr + 1, 16);
+  if (Length(nm) > 1) and (nm[1] = '/') and (nm[2] >= '0') and (nm[2] <= '9') then
+  begin
+    { `/123`: offset 123 into the long-name table, the `//` member }
+    k := ElfLnkArNum(b, hdr + 1, 16);
+    p := 8; longs := '';
+    while p + 60 <= Length(b) do
+    begin
+      if Copy(b, p + 1, 2) = '//' then
+      begin
+        e := ElfLnkArNum(b, p + 48, 10);
+        longs := Copy(b, p + 61, e);
+        Break;
+      end;
+      e := ElfLnkArNum(b, p + 48, 10);
+      if (Copy(b, p + 1, 1) = '/') or not ElfLnkArThin[a] then p := p + 60 + e
+      else p := p + 60;
+      if Odd(p) then Inc(p);
+    end;
+    nm := Copy(longs, k + 1, Length(longs));
+    e := Pos(#10, nm); if e > 0 then nm := Copy(nm, 1, e - 1);
+  end;
+  while (Length(nm) > 0) and (nm[Length(nm)] = ' ') do SetLength(nm, Length(nm) - 1);
+  if (Length(nm) > 0) and (nm[Length(nm)] = '/') then SetLength(nm, Length(nm) - 1);
+  if ElfLnkArThin[a] then
+  begin
+    if (Length(nm) > 0) and (nm[1] <> '/') then
+    begin
+      dir := ElfLnkArPaths[a];
+      while (Length(dir) > 0) and (dir[Length(dir)] <> '/') do SetLength(dir, Length(dir) - 1);
+      nm := dir + nm;
+    end;
+    ElfLnkMemAr := '';
+    ElfLnkAddArMember := ElfLnkAddObject(nm);
+  end
+  else
+  begin
+    ElfLnkMemAr := ElfLnkArPaths[a];
+    ElfLnkMemOff := hdr + 60;
+    ElfLnkMemSize := size;
+    ElfLnkAddArMember := ElfLnkAddObject(ElfLnkArPaths[a] + '(' + nm + ')');
+  end;
+end;
+
+{ the pull: sweep every archive until one sweep links nothing }
+function ElfLnkPullArchives: Boolean;
+var a, i, j, g: Integer; more: Boolean; hdr: Int64;
+    done: array of array of Boolean;
+begin
+  ElfLnkPullArchives := False;
+  SetLength(done, ElfLnkArCount);
+  for a := 0 to ElfLnkArCount - 1 do
+  begin
+    SetLength(done[a], Length(ElfLnkArSymHdr[a]));
+    for i := 0 to High(done[a]) do done[a][i] := False;
+  end;
+  repeat
+    more := False;
+    for a := 0 to ElfLnkArCount - 1 do
+      for i := 0 to High(ElfLnkArSymName[a]) do
+      begin
+        if done[a][i] then Continue;
+        g := ElfLnkFind(ElfLnkArSymName[a][i]);
+        if (g < 0) or (not ElfLnkStrongRef[g]) or (ElfLnkDefObj[g] >= 0)
+           or (ElfLnkComSize[g] > 0) then Continue;
+        hdr := ElfLnkArSymHdr[a][i];
+        for j := 0 to High(ElfLnkArSymHdr[a]) do
+          if ElfLnkArSymHdr[a][j] = hdr then done[a][j] := True;
+        if not ElfLnkAddArMember(a, hdr) then
+        begin
+          WriteLn(StdErr, 'pascal26 --link: ', ElfLnkArPaths[a], ': ', ElfRdErr);
+          Exit;
+        end;
+        more := True;
+      end;
+  until not more;
+  ElfLnkPullArchives := True;
+end;
+
 function ElfLnkLinkArgs(first, last: Integer; const outPath: AnsiString; gc: Boolean): Boolean;
 var j, g, pass: Integer;
     entryName, rtPath: AnsiString;
@@ -2974,12 +3198,15 @@ begin
       WriteLn(StdErr, 'pascal26 --link: ', rtPath, ': ', ElfRdErr);
       Exit;
     end;
+  ElfLnkArCount := 0;
+  ElfLnkMemAr := '';
   for j := first to last do
     if not ElfLnkAddObject(ParamStr(j)) then
     begin
       WriteLn(StdErr, 'pascal26 --link: ', ParamStr(j), ': ', ElfRdErr);
       Exit;
     end;
+  if not ElfLnkPullArchives then Exit;
   if (pass = 0) and not ElfLnkSharedRuntimePath(rtPath) then Exit;
   end;
   g := ElfLnkFind('_start');

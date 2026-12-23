@@ -56,6 +56,9 @@ if [ "$MODE" = pxx ]; then
   # crtl does not (nor the on-site target). gmp's obstack printf is unused by
   # gcc, so gmp is told the function is not there.
   export ac_cv_func_obstack_vprintf=no
+  # GCC47_LINK=pxx: the host programs are linked by `pxx --link` too, the
+  # on-site form's link (pxxcc.py link_by_pxx); conftest links stay gcc's
+  [ "${GCC47_LINK:-}" = pxx ] && export PXXGCC_LINK=pxx
   CCX="$WORK/pxx-cc"
 else
   CCX="gcc $GFLAGS"
@@ -82,9 +85,16 @@ if [ "$MODE" = pxx ]; then
   echo "pxx compiles: $(wc -l < "$WORK/pxxlog/ok.txt" 2>/dev/null || echo 0), bypassed to gcc: $byp"
   # PXXGCC_FALLBACK=1 lets gcc compile what pxx refused, to list every
   # failure in one run: such a build is never a PASS
-  nfail=$(wc -l < "$WORK/pxxlog/fail.txt" 2>/dev/null || echo 0)
+  nfail=0
+  [ -f "$WORK/pxxlog/fail.txt" ] && nfail=$(wc -l < "$WORK/pxxlog/fail.txt")
   [ "$nfail" = 0 ] || { echo "pxx failures (gcc fallback): $nfail"; cut -f1,4 "$WORK/pxxlog/fail.txt"; echo "gcc47 pxx: FAIL (fallback)"; exit 1; }
   [ "$byp" = 0 ] || { grep -E '^(libtool: compile: +)?gcc .* -c ' "$WORK/make.log" | head -5; echo "gcc47 pxx: FAIL (compiles bypassed pxx)"; exit 1; }
+  if [ "${GCC47_LINK:-}" = pxx ]; then
+    lk=$(grep -c '^pxx' "$WORK/pxxlog/links.txt" 2>/dev/null || true)
+    lg=$(grep -vc '^pxx' "$WORK/pxxlog/links.txt" 2>/dev/null || true)
+    echo "links by pxx: ${lk:-0}, by gcc: ${lg:-0}"
+    grep -v '^pxx' "$WORK/pxxlog/links.txt" 2>/dev/null | head -20
+  fi
 fi
 "$WORK/prefix/bin/gcc" -O2 -o "$WORK/smoke" "$HERE/smoke.c" -lm
 got=$("$WORK/smoke")

@@ -38,6 +38,62 @@ def to_gcc():
     os.execvp(real[0], real + argv)
 
 
+def log(name, text):
+    d = os.environ.get('PXXGCC_LOG')
+    if d:
+        with open(os.path.join(d, name), 'a') as f:
+            f.write(text + '\n')
+
+
+def link_by_pxx():
+    """PXXGCC_LINK=pxx: a link of objects and archives goes to `pxx --link`,
+    the on-site form (the target has no ld). -lNAME is libNAME.a on the -L
+    path; the C library's own names are dropped, because crtl is compiled
+    into every pxx object. ld's flags have no meaning there (archives are
+    searched as one group). A link with a source file, or of a conftest,
+    still goes to gcc; links.txt in PXXGCC_LOG records which way each went."""
+    ins, dirs, libs, out, i = [], [], [], 'a.out', 0
+    while i < len(argv):
+        a = argv[i]
+        i += 1
+        if a == '-o':
+            out = argv[i]
+            i += 1
+        elif a == '-L':
+            dirs.append(argv[i])
+            i += 1
+        elif a.startswith('-L'):
+            dirs.append(a[2:])
+        elif a.startswith('-l'):
+            libs.append(a[2:])
+        elif a in ('-Xlinker', '-T', '-u', '-e'):
+            i += 1
+        elif a.startswith('-'):
+            pass
+        else:
+            ins.append(a)
+    srcs = [x for x in ins if not x.endswith(('.o', '.a'))]
+    if srcs or os.path.basename(out).startswith('conftest') or '-shared' in argv:
+        log('links.txt', 'gcc\t' + os.getcwd() + '\t' + out)
+        return False
+    for name in libs:
+        hit = [os.path.join(d, 'lib%s.a' % name) for d in dirs if os.path.exists(os.path.join(d, 'lib%s.a' % name))]
+        if hit:
+            ins.append(hit[0])
+        elif name not in ('c', 'm', 'pthread', 'dl', 'rt', 'gcc', 'gcc_s', 'gcc_eh'):
+            sys.stderr.write('pxxcc.py: -l%s: no lib%s.a on the -L path\n' % (name, name))
+            sys.exit(1)
+    cmd = [os.environ['PXX'], '--link', '-o', out] + ins
+    if os.environ.get('PXXGCC_TRACE'):
+        sys.stderr.write('pxxcc.py: ' + ' '.join(cmd) + '\n')
+    p = subprocess.run(cmd)
+    log('links.txt', ('pxx' if p.returncode == 0 else 'FAIL') + '\t' + os.getcwd() + '\t' + out)
+    sys.exit(p.returncode)
+
+
+if '-c' not in argv and '-E' not in argv and '-M' not in argv and '-MM' not in argv \
+        and os.environ.get('PXXGCC_LINK') == 'pxx' and '-o' in argv:
+    link_by_pxx()
 if '-c' not in argv or '-E' in argv or '-M' in argv or '-MM' in argv:
     to_gcc()
 srcs, args, dep, target, out, i = [], [], None, None, None, 0
@@ -104,13 +160,6 @@ if os.environ.get('PXXGCC_TRACE'):
 def cap():
     m = int(os.environ.get('PXXGCC_MEM_GB', '10')) << 30
     resource.setrlimit(resource.RLIMIT_AS, (m, m))
-
-
-def log(name, text):
-    d = os.environ.get('PXXGCC_LOG')
-    if d:
-        with open(os.path.join(d, name), 'a') as f:
-            f.write(text + '\n')
 
 
 if os.path.exists(out):
