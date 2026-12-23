@@ -11298,6 +11298,8 @@ begin
       if blv then CurASTNode := right else CurASTNode := PasMakeBoolLit(False);
       continue;
     end;
+    if PyExprMode and (op in [tkStar, tkSlash, tkDiv, tkMod, tkAt]) then
+      PyNotImplOperands(PyBinOpDunderName(op), PyReflName(op), left, right);
     node := AllocNode(AN_BINOP); ASTIVal[node] := Ord(op); ASTLeft[node] := left; ASTRight[node] := right;
     ASTSOffset[node] := opSOffset; ASTSLen[node] := opSLen;
     { {$Q+} region: * is overflow-checked (feature-pascal-overflow-checks-q-plus) }
@@ -11845,6 +11847,8 @@ begin
       if blv then CurASTNode := PasMakeBoolLit(True) else CurASTNode := right;
       continue;
     end;
+    if PyExprMode and (op in [tkPlus, tkMinus]) then
+      PyNotImplOperands(PyBinOpDunderName(op), PyReflName(op), left, right);
     node := AllocNode(AN_BINOP); ASTIVal[node] := Ord(op); ASTLeft[node] := left; ASTRight[node] := right;
     { `a xor b` over two sized booleans stays BITWISE (see the SemBoolNormalisePair
       call above) and its RESULT is still a sized boolean of that width, so it
@@ -12238,7 +12242,7 @@ procedure ParseExpr;
 var op: TTokenKind; left, right, node, isci, isNode, isArg, isArg2: Integer; isIsTest: Boolean;
     chMid, chSym, chAssign, chSeq, chRight, chCmp, chAnd: Integer;   { Python comparison chaining }
     spDepth, spI: Integer;
-    ordDirect, ordRefl: AnsiString; ordLCi, ordRCi, ordErr: Integer;   { Python ordering dunders }
+    ordDirect, ordRefl: AnsiString; ordLCi, ordRCi, ordErr, ordErr2: Integer;   { Python ordering dunders }
     caOp, caRhs: Integer;   { compound assignment: the binop token, and the NilPy variant rewrite }
     caBinTk: TTokenKind;    { same token as caOp, kept typed for the NilPy dunder dispatch }
 begin
@@ -12422,6 +12426,15 @@ begin
     begin
       left := PyBindOwnedOperandInline(left);
       right := PyBindOwnedOperandInline(right);
+      if PyNotImplNames <> '' then
+        case op of
+          tkEq:  PyNotImplOperands('__eq__', '__eq__', left, right);
+          tkNeq: PyNotImplOperands('__ne__', '__ne__', left, right);
+          tkLt:  PyNotImplOperands('__lt__', '__gt__', left, right);
+          tkLe:  PyNotImplOperands('__le__', '__ge__', left, right);
+          tkGt:  PyNotImplOperands('__gt__', '__lt__', left, right);
+          tkGe:  PyNotImplOperands('__ge__', '__le__', left, right);
+        end;
     end;
     { …and comparing two truth values compares their TRUTH, not their raw
       ordinals. Ahead of the enum diagnostics below, which ask
@@ -12745,16 +12758,25 @@ begin
         ordErr := -1
       else if node < 0 then
       begin
-        { Neither dunder — a genuine RUNTIME TypeError (a try/except around it
+        { Neither dunder — the run-time comparison names the two types: a genuine RUNTIME TypeError (a try/except around it
           must still compile and run its handler), not a compile-time Error()
           that would abort the whole build. Same shape the `__contains__` miss
           uses in pyparser.inc. }
-        ordErr := FindProc('PyNotOrderableError');
-        if ordErr < 0 then Error('Nil Python: pylib (PyNotOrderableError) not loaded');
+        case op of
+          tkLt: ordErr := FindProc('pylt_v');
+          tkLe: ordErr := FindProc('pyle_v');
+          tkGt: ordErr := FindProc('pygt_v');
+        else ordErr := FindProc('pyge_v');
+        end;
+        if ordErr < 0 then Error('Nil Python: pylib (pylt_v) not loaded');
+        node := AllocNode(AN_ARG); ASTLeft[node] := PyForceVariant(left);
+        ASTRight[node] := AllocNode(AN_ARG); ASTLeft[ASTRight[node]] := PyForceVariant(right);
+        ASTRight[ASTRight[node]] := -1;
+        ordErr2 := node;
         node := AllocNode(AN_CALL);
         ASTIVal[node] := ordErr;
         ASTTk[node] := Ord(tyBoolean);
-        ASTLeft[node] := -1;
+        ASTLeft[node] := ordErr2;
       end;
       if node >= 0 then
       begin

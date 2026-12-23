@@ -129,3 +129,23 @@ may be short).
 - Making `d[k] += 1` atomic. That is the user's, in CPython too.
 - ARC contention / false sharing on shared managed values — a *performance*
   question, unmeasured, listed as open in the threading doc.
+
+## 2026-12-24: seen in a test, one run in four
+
+test_nilpy_threading_rlock_and_semaphores popped a list in one thread while the
+main thread appended to it, in step through a semaphore:
+
+```python
+def consume():
+    for i in range(50):
+        ready.acquire()
+        items.pop()
+...
+for i in range(50):
+    items.append(i)
+    ready.release()
+```
+
+24 of 100 runs printed `[0]` or died with `pop from empty list`: no
+reallocation race is needed, append and pop both write FLen back. The test
+takes a Lock around both now, so it no longer covers this.

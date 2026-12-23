@@ -81,6 +81,7 @@ AN_ARG Left PyForceVariant(PyDynCallLeadArg)
 AN_ARG Left PyForceVariant(a)
 AN_ARG Left PyForceVariant(b)
 AN_ARG Left PyForceVariant(fld)
+AN_ARG Left PyForceVariant(left)
 AN_ARG Left PyForceVariant(nameNode)
 AN_ARG Left PyForceVariant(node)
 AN_ARG Left PyForceVariant(op)
@@ -545,6 +546,7 @@ AN_ASSIGN Right RBinOp(tkPlus, recv, argN, tyAnsiString)
 AN_ASSIGN Right REnumField(RMakeIdent(tempSym), recId, 'Err.0')
 AN_ASSIGN Right RMakeIdent(Procs[procIdx].Params[i].SymIdx)
 AN_ASSIGN Right RParseExpr
+AN_ASSIGN Right Result
 AN_ASSIGN Right ZParseExpr
 AN_ASSIGN Right a
 AN_ASSIGN Right a4
@@ -875,6 +877,7 @@ AN_CALL Left mselfArg
 AN_CALL Left mtSelf
 AN_CALL Left node
 AN_CALL Left opArg
+AN_CALL Left ordErr2
 AN_CALL Left pdArg
 AN_CALL Left pi
 AN_CALL Left ppArgSeq

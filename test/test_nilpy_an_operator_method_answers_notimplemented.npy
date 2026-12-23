@@ -1,0 +1,70 @@
+# The other operand's method is asked, then TypeError, or identity for ==
+class V:
+    def __init__(self, n): self.n = n
+    def __eq__(self, o: object) -> bool:
+        if isinstance(o, V): return self.n == o.n
+        return NotImplemented
+    def __add__(self, o: "V") -> "V":
+        if not isinstance(o, V):
+            return NotImplemented
+        return V(self.n + o.n)
+    def __lt__(self, o):
+        if isinstance(o, V): return self.n < o.n
+        return NotImplemented
+    def __mul__(self, k):
+        if isinstance(k, int): return V(self.n * k)
+        return NotImplemented
+    def __iadd__(self, o):
+        if isinstance(o, int):
+            self.n += o
+            return self
+        return NotImplemented
+    def __and__(self, o): return NotImplemented
+    def __pow__(self, o):
+        if o == 2: return V(self.n ** 2)
+        return NotImplemented
+    def __repr__(self): return f"V({self.n})"
+class W:
+    def __radd__(self, o): return ("radd", o)
+    def __gt__(self, o): return "W.gt"
+    def __eq__(self, o): return True
+    def __rand__(self, o): return "rand"
+    def __rpow__(self, o): return "rpow"
+def tr(f):
+    try: print(f())
+    except TypeError as e: print("TypeError:", e)
+a, b = V(1), V(2)
+tr(lambda: a + b); tr(lambda: (a + b).n); tr(lambda: a + 1); tr(lambda: 1 + a); tr(lambda: a + W()); tr(lambda: a + "x")
+tr(lambda: a == b); tr(lambda: a == V(1)); tr(lambda: a == 1); tr(lambda: a != 1); tr(lambda: a != b); tr(lambda: a == W()); tr(lambda: a != W()); tr(lambda: a == a); tr(lambda: 1 == a)
+tr(lambda: a < b); tr(lambda: a > b); tr(lambda: a < 1); tr(lambda: a < W()); tr(lambda: a <= b)
+tr(lambda: a * 3); tr(lambda: a * "x"); tr(lambda: a * 1.5); tr(lambda: a & b); tr(lambda: a & W()); tr(lambda: a ** 2); tr(lambda: a ** 3); tr(lambda: a ** W())
+print(a.__eq__(1), a.__add__(1), a.__eq__(1) is NotImplemented, NotImplemented)
+c = V(5)
+d = c
+c += 2
+print(c, d, c is d)
+c += V(3)
+print(c, d, c.n)
+def add(x):
+    try:
+        c = V(1)
+        c += x
+        print(c)
+    except TypeError as e: print("TypeError:", e)
+add(W()); add(3)
+print(a in [V(3), V(1)], sorted([V(3), V(1), V(2)]), [V(1)] == [V(1)], [V(1)] == [1])
+def un(x, y): return x + y
+tr(lambda: un(a, b)); tr(lambda: un(a, 1))
+if a == b or a == V(1): print("yes")
+s = a + b
+print(s.n, s + a)
+class X(V):
+    def __radd__(self, o): return "X.radd"
+class Y: pass
+tr(lambda: X(1) + X(2)); tr(lambda: 5 + X(1))
+tr(lambda: [a] == [1]); tr(lambda: {1: a} == {1: V(1)}); tr(lambda: a != a)
+def who(o):
+    if o.__eq__(3) is NotImplemented: return "ni"
+    return "known"
+print(who(a))
+

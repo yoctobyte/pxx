@@ -100,6 +100,8 @@ const
     bug-n-object-is-the-one-builtin-type-name-that-is-not-a-value }
   PYBT_OBJECT    = 16;
   PYBT_LAST      = 16;
+  { not a type: the value NotImplemented }
+  PYBT_NOTIMPL   = 99;
 
   { Which cursor a TPyIter is — see TPyIter. The kind decides where the next
     value comes from, so it is the whole of the object's behaviour; there is no
@@ -2662,6 +2664,8 @@ function pybtype_name(code: Int64): AnsiString;
 { `<class 'str'>` — CPython's repr of a builtin type object. No `__main__.`
   prefix: a builtin is not in the main module, which is exactly the difference
   PyClassRefStr's comment records for user classes. }
+function pynotimplemented: Variant;
+function pyvar_notimpl(const v: Variant): Boolean;
 function pybtype_repr(const v: Variant): AnsiString;
 { The code the VALUE x is an instance of, or 0 when it is nothing this table
   names. The one place variant tags are mapped onto Python type identity. }
@@ -15594,7 +15598,8 @@ begin
     if (np^.VType = 7) and
        PyUserObjNoArgDunder(TObject(Pointer(np^.Payload)), '__index__', ixv) then np := @ixv;
     if (np^.VType <> 1) and (np^.VType <> 2) and (np^.VType <> 4) then
-      PyTypeError(np^.VType, 'an integer to repeat a list by');
+      raise TypeError.Create('can''t multiply sequence by non-int of type ''' +
+        pytype_name_v(PVariant(np)^) + '''');
     src := TPyList(lo);
     cnt := np^.Payload;
     rep := TPyList.Create;
@@ -15623,7 +15628,8 @@ begin
     if (np^.VType = 7) and
        PyUserObjNoArgDunder(TObject(Pointer(np^.Payload)), '__index__', ixv) then np := @ixv;
     if (np^.VType <> 1) and (np^.VType <> 2) and (np^.VType <> 4) then
-      PyTypeError(np^.VType, 'an integer to repeat a str by');
+      raise TypeError.Create('can''t multiply sequence by non-int of type ''' +
+        pytype_name_v(PVariant(np)^) + '''');
     if sp^.VType = 5 then txt := pystr_ofchar(Chr(sp^.Payload and $FF))
     else txt := PPyAnsiString(@sp^.Payload)^;
     txt := pystr_repeat(txt, np^.Payload);
@@ -29968,6 +29974,18 @@ begin
   if pyvartag(v) = 13 then Result := PPyVarRec(@v)^.Payload else Result := 0;
 end;
 
+{ What an operator method answers when it does not know the other operand. }
+function pynotimplemented: Variant;
+begin
+  PPyVarRec(@Result)^.VType := 13;
+  PPyVarRec(@Result)^.Payload := PYBT_NOTIMPL;
+end;
+
+function pyvar_notimpl(const v: Variant): Boolean;
+begin
+  Result := (PPyVarRec(@v)^.VType = 13) and (PPyVarRec(@v)^.Payload = PYBT_NOTIMPL);
+end;
+
 function pybtype_name(code: Int64): AnsiString;
 begin
   case code of
@@ -29994,6 +30012,7 @@ end;
 
 function pybtype_repr(const v: Variant): AnsiString;
 begin
+  if pyvar_notimpl(v) then begin Result := 'NotImplemented'; Exit; end;
   Result := '<class ' + Chr(39) + pybtype_name(pybtype_code(v)) + Chr(39) + '>';
 end;
 
@@ -30581,6 +30600,7 @@ begin
     begin
       vfn := TPyEqVFn(mi^.Code);
       rv := vfn(Pointer(selfObj), otherV);
+      if pyvar_notimpl(rv) then Exit;
       res := pyvar_to_bool(rv);
     end
     else
@@ -30611,6 +30631,7 @@ begin
     begin
       vfnObj := TPyEqObjVFn(mi^.Code);
       rv := vfnObj(Pointer(selfObj), Pointer(otherObj));
+      if pyvar_notimpl(rv) then Exit;
       res := pyvar_to_bool(rv);
     end
     else
@@ -31027,6 +31048,7 @@ begin
     else if mode = 1 then begin pv := TPyArithPV(mi^.Code); res := pv(Pointer(selfObj), op); end
     else if mode = 2 then begin dv := TPyArithDV(mi^.Code); res := dv(Pointer(selfObj), od); end
     else begin iv := TPyArithIV(mi^.Code); res := iv(Pointer(selfObj), oi); end;
+    if pyvar_notimpl(res) then begin res := pynone; Exit; end;
   end
   else if (rk = 23) or (rk = 4) then
   begin

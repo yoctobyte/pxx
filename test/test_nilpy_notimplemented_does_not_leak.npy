@@ -1,0 +1,30 @@
+import sys
+class V:
+    def __init__(self, n): self.n = [n]
+    def __add__(self, o):
+        if isinstance(o, V): return V(self.n[0] + o.n[0])
+        return NotImplemented
+    def __iadd__(self, o): return NotImplemented
+    def __eq__(self, o):
+        if isinstance(o, V): return self.n == o.n
+        return NotImplemented
+    def __lt__(self, o): return NotImplemented
+class W:
+    def __radd__(self, o): return [o]
+    def __gt__(self, o): return True
+def work():
+    a, b = V(1), V(2)
+    c = a + b
+    d = a + W()
+    c += b
+    k = 0
+    if c == a or a == 5 or a < W(): k = 1
+    try: a + 1
+    except TypeError: k += 1
+    try: a < b
+    except TypeError: k += 1
+    return k
+i = 0
+while i < 3000:
+    work()
+    i += 1

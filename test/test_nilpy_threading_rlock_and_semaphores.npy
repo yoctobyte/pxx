@@ -133,18 +133,21 @@ print(b.acquire(), isinstance(b, threading.Semaphore))
 
 items = []
 ready = threading.Semaphore(0)
+lock2 = threading.Lock()   # a list is not atomic here
 
 
 def consume():
     for i in range(50):
         ready.acquire()
-        items.pop()
+        with lock2:
+            items.pop()
 
 
 t = threading.Thread(target=consume)
 t.start()
 for i in range(50):
-    items.append(i)
+    with lock2:
+        items.append(i)
     ready.release()
 t.join()
 print(items)

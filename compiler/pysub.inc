@@ -2671,10 +2671,114 @@ begin
   end;
 end;
 
+{ An operator method that names NotImplemented: the operator on such an object
+  is decided at run time, where the other operand gets its turn. Its annotations
+  go, the value is not of the type they promise. }
+procedure PySubNotImpl(lo: Integer);
+var i, k, e, j, d, p: Integer; w: AnsiString; b: TPyTokBuf;
+begin
+  k := lo;
+  while (k < TokCount) and not PyNcIs(k, 'NotImplemented') do Inc(k);
+  if (k >= TokCount) and (PyNotImplNames = '') then Exit;
+  for i := lo to TokCount - 5 do
+    if (Tokens[i].Kind = tkFunction) and PyNcLineStart(i, lo) and (Tokens[i + 1].Kind = tkIdent) and
+       (Tokens[i + 2].Kind = tkLParen) and (k < TokCount) then
+    begin
+      w := PyLexTokText(i + 1);
+      if (Length(w) > 4) and (Copy(w, 1, 2) = '__') and PySubInClassBody(i, lo) then
+      begin
+        e := PyNcEnd(i);
+        if e < 0 then
+        begin
+          e := i;
+          while (e < TokCount) and (Tokens[e].Kind <> tkNewline) do Inc(e);
+        end;
+        j := i;
+        while (j < e) and not PyNcIs(j, 'NotImplemented') do Inc(j);
+        if j < e then
+        begin
+          if PyNotImplNames = '' then PyNotImplNames := ':';
+          if Pos(':' + w + ':', PyNotImplNames) = 0 then PyNotImplNames := PyNotImplNames + w + ':';
+        end;
+      end;
+    end;
+  { every method of such a name: the same operator reaches them all }
+  i := TokCount - 5;
+  while i > lo do
+  begin
+    if (Tokens[i].Kind = tkFunction) and PyNcLineStart(i, lo) and (Tokens[i + 1].Kind = tkIdent) and
+       (Tokens[i + 2].Kind = tkLParen) then
+    begin
+      w := PyLexTokText(i + 1);
+      if (Length(w) > 4) and (Copy(w, 1, 2) = '__') and PySubInClassBody(i, lo) then
+      begin
+        e := PyNcEnd(i);
+        if e < 0 then
+        begin
+          e := i;
+          while (e < TokCount) and (Tokens[e].Kind <> tkNewline) do Inc(e);
+        end;
+        if Pos(':' + w + ':', PyNotImplNames) > 0 then
+        begin
+          p := PyEndOfGroup(i + 2, e);           { past the `)` }
+          if p > i then
+          begin
+            { `-> T` }
+            j := p;
+            while (j < e) and (Tokens[j].Kind <> tkColon) do Inc(j);
+            if (j > p) and (j < e) then RemoveTokens(p, j - p);
+            { `, other: T` is `other: Any`, whatever the calls pass }
+            j := i + 3;
+            d := 0;
+            while (j < TokCount) and ((Tokens[j].Kind <> tkRParen) or (d > 0)) do
+            begin
+              if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+              else if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+              else if (d = 0) and (Tokens[j].Kind = tkComma) and (Tokens[j + 1].Kind = tkIdent) then
+              begin
+                Inc(j, 2);
+                k := j;
+                if Tokens[j].Kind = tkColon then
+                begin
+                  while (d > 0) or not (Tokens[k].Kind in [tkComma, tkRParen, tkAssign]) do
+                  begin
+                    if Tokens[k].Kind in [tkLParen, tkLBrack] then Inc(d)
+                    else if Tokens[k].Kind in [tkRParen, tkRBrack] then Dec(d);
+                    Inc(k);
+                  end;
+                  RemoveTokens(j, k - j);
+                end;
+                PyTbInit(b);
+                PyTbAdd(b, tkColon, '', Tokens[i].Line);
+                PyTbAdd(b, tkIdent, 'Any', Tokens[i].Line);
+                PyTbInsert(j, b);
+                Inc(j);
+              end;
+              Inc(j);
+            end;
+          end;
+        end;
+      end;
+    end;
+    Dec(i);
+  end;
+  for i := TokCount - 2 downto lo do
+    if PyNcIs(i, 'NotImplemented') and (Tokens[i - 1].Kind <> tkDot) then
+    begin
+      PyTbInit(b);
+      PyTbAdd(b, tkIdent, 'pynotimplemented', Tokens[i].Line);
+      PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+      PyTbAdd(b, tkRParen, '', Tokens[i].Line);
+      RemoveTokens(i, 1);
+      PyTbInsert(i, b);
+    end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if PySubBusy then Exit;
   PySubBusy := True;
+  PySubNotImpl(lo);
   PySubCmpObj(lo);
   PySubFuncAttrs(lo);
   PySubImportLines(lo);

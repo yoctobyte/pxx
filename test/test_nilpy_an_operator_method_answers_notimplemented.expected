@@ -1,0 +1,44 @@
+V(3)
+3
+TypeError: unsupported operand type(s) for +: 'V' and 'int'
+TypeError: unsupported operand type(s) for +: 'int' and 'V'
+('radd', V(1))
+TypeError: unsupported operand type(s) for +: 'V' and 'str'
+False
+True
+False
+True
+True
+True
+False
+True
+False
+True
+False
+TypeError: '<' not supported between instances of 'V' and 'int'
+W.gt
+TypeError: '<=' not supported between instances of 'V' and 'V'
+V(3)
+TypeError: can't multiply sequence by non-int of type 'V'
+TypeError: unsupported operand type(s) for *: 'V' and 'float'
+TypeError: unsupported operand type(s) for &: 'V' and 'V'
+rand
+V(1)
+TypeError: unsupported operand type(s) for ** or pow(): 'V' and 'int'
+V(1)
+NotImplemented NotImplemented True NotImplemented
+V(7) V(7) True
+V(10) V(7) 10
+('radd', V(1))
+V(4)
+True [V(1), V(2), V(3)] True False
+V(3)
+TypeError: unsupported operand type(s) for +: 'V' and 'int'
+yes
+3 V(4)
+V(3)
+X.radd
+False
+True
+False
+ni

@@ -285,6 +285,16 @@ begin
   end;
 end;
 
+function PyBinOpDunderName(tk: TTokenKind): AnsiString;
+begin
+  Error('internal: PyBinOpDunderName reached in a build without the NilPy frontend');
+  Result := '';
+end;
+
+procedure PyNotImplOperands(const mine, theirs: AnsiString; var left, right: Integer);
+begin
+end;
+
 function PyMakePow(ppBase, ppExp: Integer): Integer;
 begin
   Error('internal: PyMakePow reached in a build without the NilPy frontend');

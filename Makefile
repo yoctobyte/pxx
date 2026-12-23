@@ -1112,6 +1112,8 @@ test-nilpy: $(COMPILER)
 	tools/assert_no_leak.sh nilpy_generator_close 300 $(TESTTMP)/test_nilpy_genclose26 leak 5000
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_a_lambda_an_exception_leaves_does_not_leak.npy $(TESTTMP)/test_nilpy_lamleak26
 	tools/assert_no_leak.sh nilpy_lambda_unwind 600 $(TESTTMP)/test_nilpy_lamleak26 1000
+	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_notimplemented_does_not_leak.npy $(TESTTMP)/test_nilpy_notimplleak26
+	tools/assert_no_leak.sh nilpy_notimplemented 600 $(TESTTMP)/test_nilpy_notimplleak26 1000
 	@if tools/assert_no_leak.sh nilpy_generator_close_control 300 $(TESTTMP)/test_nilpy_genclose26 keep 5000 >/dev/null 2>&1; then \
 	  echo "FAIL: nilpy_generator_close control (keep) did not trip the bound -- the census cannot see this leak"; exit 1; fi
 	./$(COMPILER) -dPXX_HEAP_DEBUG test/test_nilpy_a_generator_closed_early_or_exhausted_does_not_leak.npy $(TESTTMP)/test_nilpy_genclose_hd26
@@ -6341,6 +6343,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_shlexmod | diff -u test/test_nilpy_shlex.expected -
 	./$(COMPILER) test/test_nilpy_statistics.npy $(TESTTMP)/test_nilpy_statmod
 	$(TESTTMP)/test_nilpy_statmod | diff -u test/test_nilpy_statistics.expected -
+	./$(COMPILER) test/test_nilpy_an_operator_method_answers_notimplemented.npy $(TESTTMP)/test_nilpy_notimplemented26
+	$(TESTTMP)/test_nilpy_notimplemented26 | diff -u test/test_nilpy_an_operator_method_answers_notimplemented.expected -
 	./$(COMPILER) test/test_nilpy_bool_of_a_fresh_object.npy $(TESTTMP)/test_nilpy_boolfresh
 	$(TESTTMP)/test_nilpy_boolfresh | diff -u test/test_nilpy_bool_of_a_fresh_object.expected -
 	./$(COMPILER) test/test_nilpy_time_module.npy $(TESTTMP)/test_nilpy_timemod

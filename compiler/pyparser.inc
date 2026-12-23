@@ -4267,6 +4267,7 @@ begin
   else if op = tkXor then dn := '__xor__'
   else if op = tkShl then dn := '__lshift__'
   else dn := '__rshift__';
+  PyNotImplOperands(dn, '__r' + Copy(dn, 3, Length(dn)), left, right);
   if PyBinAtRunTime(dn, left, right) then
   begin
     left := PyForceVariant(left);
@@ -37813,6 +37814,32 @@ begin
   Result := (ASTKind[n] = AN_INT_LIT) and TypeIsOrdinal(IntToTypeKind(ASTTk[n]));
 end;
 
+{ Can the operator method mine of left's class, or theirs of right's, answer
+  NotImplemented? Then the operator runs on variants, whose routines ask the
+  other operand and raise the TypeError. }
+procedure PyNotImplOperands(const mine, theirs: AnsiString; var left, right: Integer);
+var box: Boolean;
+
+  function Asks(n: Integer; const m: AnsiString): Boolean;
+  var r: Integer;
+  begin
+    Result := False;
+    if (n < 0) or (IntToTypeKind(ASTTk[n]) <> tyClass) or (m = '') then Exit;
+    if Pos(':' + m + ':', PyNotImplNames) <= 0 then Exit;
+    r := ResolveNodeRec(n);
+    if (r < REC_UCLASS_BASE) or PyRecIsPylibOwnClass(r) then Exit;
+    Result := FindUMeth(r - REC_UCLASS_BASE, m) >= 0;
+  end;
+
+begin
+  if PyNotImplNames = '' then Exit;
+  box := Asks(left, mine) or Asks(right, theirs);
+  if not box and (mine = '__ne__') then box := Asks(left, '__eq__') or Asks(right, '__eq__');
+  if not box then Exit;
+  left := PyForceVariant(left);
+  right := PyForceVariant(right);
+end;
+
 function PyMakePow(ppBase, ppExp: Integer): Integer;
 var ppPi, ppArgSeq, ppArgSeq2, node: Integer;
     ppDomPi, ppDomArg, ppDomArg2, ppDomCall, ppBaseVal: Integer;
@@ -37839,6 +37866,7 @@ begin
       Exit;
     end;
   end;
+  if PyExprMode then PyNotImplOperands('__pow__', '__rpow__', ppBase, ppExp);
   if PyExprMode and (IntToTypeKind(ASTTk[ppBase]) <> tyClass) then
   begin
     node := PyReflectedDunder('__rpow__', ppBase, ppExp);
@@ -38281,6 +38309,30 @@ begin
   ASTLeft[Result] := a0;
 end;
 
+{ `v op= x` where a method of v's class for it can answer NotImplemented: the
+  value through the run-time operator, else -1. }
+function PyAugNotImpl(lhsNode, rhsNode, ci: Integer; binTk: TTokenKind): Integer;
+var a, b: AnsiString; sym, asgn: Integer;
+begin
+  Result := -1;
+  if PyNotImplNames = '' then Exit;
+  a := PyAugDunderName(binTk, True);
+  b := PyAugDunderName(binTk, False);
+  if (Pos(':' + a + ':', PyNotImplNames) <= 0) and (Pos(':' + b + ':', PyNotImplNames) <= 0) then Exit;
+  if (FindUMeth(ci, a) < 0) and (FindUMeth(ci, b) < 0) then Exit;
+  Result := PyAugValue(PyForceVariant(lhsNode), PyForceVariant(rhsNode), binTk, binTk = tkPowEq);
+  if (ASTKind[Result] = AN_BINOP) and PyAugMarkedTok(binTk) then
+    ASTSLen[Result] := PY_BINOP_AUGMENTED;
+  { held until the statement ends: the target's slot takes its own reference }
+  sym := AllocVar(PyHiddenName('aug'), tyVariant);
+  asgn := AllocNode(AN_ASSIGN);
+  ASTLeft[asgn] := PyMakeIdent(sym);
+  ASTRight[asgn] := Result;
+  PyHoistStmt(asgn);
+  PyNoteStmtTemp(sym);
+  Result := PyMakeIdent(sym);
+end;
+
 function PyAugClassDunder(symIdx: Integer; binTk: TTokenKind; rhsNode: Integer): Integer;
 { `obj += x` where obj is a USER class instance: dispatch __iadd__, else fall
   back to __add__ and REBIND — Python's own rule. Returns the whole assignment
@@ -38319,7 +38371,8 @@ begin
     PyAugClassDunder := asgn;
     Exit;
   end;
-  callNode := PyCallMeth1(ci, nm, PyMakeIdent(symIdx), rhsNode);
+  callNode := PyAugNotImpl(PyMakeIdent(symIdx), rhsNode, ci, binTk);
+  if callNode < 0 then callNode := PyCallMeth1(ci, nm, PyMakeIdent(symIdx), rhsNode);
   if callNode < 0 then Exit;
   { the target takes what the dunder returned, which need not be its class }
   if PyTypingPass then
@@ -38370,7 +38423,8 @@ begin
     PyAugClassDunderNode := asgn;
     Exit;
   end;
-  callNode := PyCallMeth1(ci, nm, lhsNode, rhsNode);
+  callNode := PyAugNotImpl(lhsNode, rhsNode, ci, binTk);
+  if callNode < 0 then callNode := PyCallMeth1(ci, nm, lhsNode, rhsNode);
   if callNode < 0 then Exit;
   if IntToTypeKind(ASTTk[callNode]) = tyVariant then
     callNode := PyUnboxVariantForStore(callNode, ci);
@@ -48428,7 +48482,7 @@ begin
   if recvCi < 0 then Exit;
   si := FindUMeth(recvCi, mthNm);
   if si < 0 then Exit;
-  if Pos(':' + mthNm + ':', PyGenMethNames) > 0 then begin PyRetMethodType := tyVariant; Exit; end;
+  if (Pos(':' + mthNm + ':', PyGenMethNames) > 0) or (Pos(':' + mthNm + ':', PyNotImplNames) > 0) then begin PyRetMethodType := tyVariant; Exit; end;
   PyRetMethodType := Procs[UMthProc_[si]].RetType;
   if (PyRetMethodType = tyClass) and (ProcRetRecId[UMthProc_[si]] >= REC_UCLASS_BASE) then
     mthRec := ProcRetRecId[UMthProc_[si]];
@@ -54614,6 +54668,12 @@ begin
       begin
         mRet := tyClass;
         mRetRec := REC_UCLASS_BASE + ci;
+      end;
+      { an operator method that can answer NotImplemented returns any value }
+      if (PyNotImplNames <> '') and (Pos(':' + name + ':', PyNotImplNames) > 0) then
+      begin
+        mRet := tyVariant;
+        mRetRec := REC_NONE;
       end;
       if (not fieldsOnly) and (not isCtor) and (mRet <> tyVariant) and (not PyStrDunderName(name)) and
          PyLateOverrideWidens(PyRawName(UClsNOff[ci], UClsNLen[ci]), origName, False, i, 0, mRet) then
