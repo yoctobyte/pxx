@@ -2122,9 +2122,10 @@ end;
 { Index-based twin of PyTupleParenAhead, for the token scanners that work off
   an index rather than the cursor. }
 function PyTupleParenAt(i: Integer): Boolean;
-var depth: Integer;
+var depth: Integer; header: Boolean;
 begin
   Result := False;
+  header := False;   { in a lambda's parameter list, whose commas make no tuple }
   if (i >= TokCount) or (Tokens[i].Kind <> tkLParen) then Exit;
   depth := 0;
   while i < TokCount do
@@ -2135,7 +2136,11 @@ begin
       Dec(depth);
       if depth = 0 then Exit;
     end
-    else if (depth = 1) and (Tokens[i].Kind = tkComma) then
+    else if (depth = 1) and (Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'lambda') then
+      header := True
+    else if (depth = 1) and (Tokens[i].Kind = tkColon) then
+      header := False
+    else if (depth = 1) and (Tokens[i].Kind = tkComma) and not header then
     begin
       Result := True;
       Exit;
@@ -2145,7 +2150,6 @@ begin
 end;
 
 function PyTupleParenAhead: Boolean;
-var i, depth: Integer; lamSkip: Boolean;
 begin
   Result := False;
   if CurTok.Kind <> tkLParen then Exit;
@@ -2169,49 +2173,8 @@ begin
 
     Commas AFTER the colon are tuple separators again — `(lambda v: v + 1, 5)`
     IS a 2-tuple in CPython, since a lambda body stops at a comma inside a
-    display. So the scan is not skipped, it is STARTED past the colon; a group
-    that closes before any colon is not a tuple either way. }
-  i := TokPos - 1;
-  lamSkip := False;
-  if (TokPos < TokCount) and (Tokens[TokPos].Kind = tkIdent) and
-     TokenCaseEqual(TokPos, 'lambda') then
-  begin
-    depth := 0;
-    while i < TokCount do
-    begin
-      if Tokens[i].Kind in [tkBegin, tkLBrack, tkLParen] then Inc(depth)
-      else if Tokens[i].Kind in [tkEnd, tkRBrack, tkRParen] then
-      begin
-        Dec(depth);
-        if depth = 0 then Exit;
-      end
-      else if (depth = 1) and (Tokens[i].Kind = tkColon) then
-      begin
-        lamSkip := True;
-        Break;
-      end;
-      Inc(i);
-    end;
-    if not lamSkip then Exit;
-  end;
-  { depth starts at 1 when the scan was fast-forwarded past a lambda's colon:
-    the group's own '(' is behind us and must not be counted twice. }
-  if lamSkip then depth := 1 else depth := 0;
-  while i < TokCount do
-  begin
-    if Tokens[i].Kind in [tkBegin, tkLBrack, tkLParen] then Inc(depth)
-    else if Tokens[i].Kind in [tkEnd, tkRBrack, tkRParen] then
-    begin
-      Dec(depth);
-      if depth = 0 then Exit;
-    end
-    else if (depth = 1) and (Tokens[i].Kind = tkComma) then
-    begin
-      Result := True;
-      Exit;
-    end;
-    Inc(i);
-  end;
+    display: PyTupleParenAt counts them. }
+  Result := PyTupleParenAt(TokPos - 1);
 end;
 
 function PyDictLiteralAhead: Boolean;
@@ -14359,8 +14322,8 @@ begin
   { `lambda *a:` — the star was simply skipped by the loop below, so `a` became
     an ordinary parameter and the lifted body read one argument where the caller
     passed three ("takes 1 positional argument but 2 were given" on a form
-    CPython accepts). Counted rather than flagged so `**kw` (two tkStar) is not
-    mistaken for it — that one is still unsupported, and stays as it was. }
+    CPython accepts). Counted: `**kw` is two tkStar. PySubKwLambdas makes a def
+    of such a lambda where it can; one that arrives here is refused. }
   lamStarIdx := -1;
   starPend := 0;
   while (CurTok.Kind <> tkColon) and (CurTok.Kind <> tkEOF) do
@@ -14368,6 +14331,9 @@ begin
     if CurTok.Kind = tkStar then
     begin
       Inc(starPend);
+      if starPend = 2 then
+        Error('Nil Python: a lambda with **' + PyLexTokText(TokPos) + ' inside a comprehension, a while '
+              + 'condition or another lambda is not supported yet - use a def');
       Next;
       Continue;
     end;
@@ -24330,7 +24296,7 @@ begin
     else if mname = '__getitem__' then Result := 'fetch'
     else if mname = '__setitem__' then Result := 'store'
     else if mname = '__delitem__' then Result := 'remove'
-    else if mname = '__contains__' then Result := 'contains_'
+    else if mname = '__contains__' then Result := '__dcontains'
     else if mname = '__len__' then Result := 'count';
     Exit;
   end;
@@ -24377,7 +24343,7 @@ begin
       wrong element without a word }
     else if mname = '__delitem__' then Result := 'pop_at'
     else if mname = '__len__' then Result := 'count'
-    else if mname = '__contains__' then Result := 'contains_'
+    else if mname = '__contains__' then Result := '__dcontains'
     else if mname = 'update' then Result := 'setupdate'
     else if mname = 'intersection_update' then Result := 'setintersect'
     else if mname = 'difference_update' then Result := 'setdiff'
@@ -41861,6 +41827,16 @@ begin
     if (ci >= 0) and PyExcInitNeedsTuple then
     begin
       rhsNode := PyParseStarredList;
+      if CurTok.Kind = tkStar then      { `**k`: must be empty }
+      begin
+        Next; Next;
+        PyParseBoolExpr;
+        argNode := CurASTNode;
+        lhsNode := -1;
+        node := PyKwTakeArg(lhsNode, PyMakeIdent(symIdx), tyUnknown);
+        PyKwTakeArg(lhsNode, PyForceVariant(argNode), tyUnknown);
+        PyHoistStmt(PyKwTakeCall('pyexc_nokw', node, tyInteger));
+      end;
       Expect(tkRParen, ')');
       lhsNode := -1;
       node := PyKwTakeArg(lhsNode, PyMakeIdent(symIdx), tyUnknown);

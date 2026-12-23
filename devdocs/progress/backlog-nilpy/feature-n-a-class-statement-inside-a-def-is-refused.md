@@ -57,3 +57,14 @@ a class attribute through the class, a name bound twice in the def, a
 conditional pair (`if a: class P .. else: class P ..`). Visible difference: two
 calls of the def give the same class object.
 Test: test_nilpy_a_class_inside_a_def. The capture case is what stays open.
+
+## 2026-12-23: classes that capture
+
+`PySubCaptureClass` (compiler/pysub.inc) turns the names the methods read of the
+enclosing defs into attributes that every construction sets: `Counter()` is
+`Counter(n)`, and `return Counter` hands out a lambda that adds them. Test:
+test_nilpy_a_class_in_a_def_that_reads_its_names. Still refused by name: a
+captured name bound again after the class (or in a loop around it), one read at
+class level or in a default, a base class that itself captures, a class or
+static method that captures. `isinstance(x, C)` outside the def, with C the
+returned value, sees a lambda and not a class.

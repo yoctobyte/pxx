@@ -1,0 +1,27 @@
+# lambda *a, **k segfaulted; it is a def now. And super().__init__(*a, **k).
+g = lambda *a, **k: (a, k)
+print(g("x"), g(z=2), g())
+h = lambda **k: k
+print(h(z=2), h())
+def mk(n, *fs):
+    return lambda *a, **k: (n, a, k) if a else k
+print(mk(3)("x", q=1), mk(4)(w=2))
+class E(Exception):
+    def __init__(self, c, *a, **k):
+        super().__init__(*a, **k)
+        self.c = c
+try:
+    raise E(1, "boom")
+except E as e:
+    print(e, e.c, e.args)
+try:
+    E(1, 2, z=3)
+except TypeError as e:
+    print(e)
+def ap(f): return f(1, b=2)
+print(ap(lambda *a, **k: sorted(k)), ap(lambda a, **k: a + k["b"]))
+class T:
+    f = lambda self, **k: len(k)
+    def m(self): return ap(lambda *a, **k: (self is None, k))
+print(T().m())
+if 1: print(ap(lambda x, b=0, **k: (x, b, k)))

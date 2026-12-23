@@ -6306,6 +6306,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_lambda_that_collects_keywords.npy $(TESTTMP)/test_nilpy_lkw26
+	$(TESTTMP)/test_nilpy_lkw26 | diff -u test/test_nilpy_a_lambda_that_collects_keywords.expected -
+	./$(COMPILER) test/test_nilpy_a_class_in_a_def_that_reads_its_names.npy $(TESTTMP)/test_nilpy_ccap26
+	$(TESTTMP)/test_nilpy_ccap26 | diff -u test/test_nilpy_a_class_in_a_def_that_reads_its_names.expected -
+	./$(COMPILER) test/test_nilpy_a_parenthesised_lambda_is_no_tuple.npy $(TESTTMP)/test_nilpy_lamt26
+	$(TESTTMP)/test_nilpy_lamt26 | diff -u test/test_nilpy_a_parenthesised_lambda_is_no_tuple.expected -
 	./$(COMPILER) test/test_nilpy_pow_in_an_imported_module_is_exact.npy $(TESTTMP)/test_nilpy_powm26
 	$(TESTTMP)/test_nilpy_powm26 | diff -u test/test_nilpy_pow_in_an_imported_module_is_exact.expected -
 	./$(COMPILER) test/test_nilpy_a_builtin_type_value_takes_base_and_keywords.npy $(TESTTMP)/test_nilpy_btyp26

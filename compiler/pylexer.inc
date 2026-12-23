@@ -1523,6 +1523,7 @@ end;
   feature-n-a-class-statement-inside-a-def-is-refused }
 
 const NC_SKIP = -77;   { IVal of a class token the hoist leaves where it is }
+      NC_CAPS = -78;   { one whose captures PySubCaptureClass turned into attributes }
       PY_LOCAL_CLS = '__pxxloc_';   { `make__pxxloc_P` is `make.<locals>.P` }
 
 function PyNcIs(k: Integer; const nm: AnsiString): Boolean;
@@ -1741,7 +1742,8 @@ begin
         else if not (first in [tkString, tkAt, tkNewline]) then Exit;
       end;
       { a name read from an enclosing def }
-      if (Tokens[k].Kind = tkIdent) and (k <> c + 1) and not PyNcIs(k, nm) and
+      if (Tokens[c].IVal <> NC_CAPS) and
+         (Tokens[k].Kind = tkIdent) and (k <> c + 1) and not PyNcIs(k, nm) and
          (Tokens[k - 1].Kind <> tkDot) and
          not ((k < mB) and (Tokens[k - 1].Kind = tkFunction)) then
       begin

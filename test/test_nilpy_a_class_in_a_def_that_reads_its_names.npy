@@ -1,0 +1,138 @@
+# A class in a def whose methods read the def's names: they become attributes that
+# every construction sets (PySubCaptureClass).
+def make(n):
+    class Counter:
+        step = 2
+        def __init__(self): self.n = 0
+        def hit(self):
+            self.n += n
+            return self.n
+    return Counter()
+a = make(3); b = make(10)
+print(a.hit(), a.hit(), b.hit())
+def errs():
+    class E(Exception): pass
+    try:
+        raise E("x")
+    except E as e: print("got", e)
+errs()
+def factory(tag, scale=2):
+    class Item:
+        "an item"
+        def __init__(self, v, unit="m"):
+            self.v = v
+            self.unit = unit
+        def show(self):
+            return f"{tag}:{self.v * scale}{self.unit}"
+        def twin(self):
+            return Item(self.v + 1)
+        @property
+        def big(self): return self.v > scale
+    return Item
+A = factory("a"); B = factory("b", 10)
+x = A(3); y = B(4, "cm")
+print(x.show(), y.show(), x.twin().show(), y.twin().show(), x.big, y.big)
+class Base:
+    def __init__(self, n): self.n = n
+    def go(self): return self.step(self.n)
+def run(k):
+    class Sub(Base):
+        def step(self, n): return n * k
+    s = Sub(5)
+    return s.go(), isinstance(s, Sub), isinstance(s, Base)
+print(run(3), run(4))
+def hooks():
+    log = []
+    class H:
+        def on(self, e):
+            log.append(e)
+            return self
+    H().on(1).on(2)
+    h = H()
+    h.on("x")
+    return log
+print(hooks())
+def ex(code):
+    class Err(Exception):
+        def __str__(self): return "code %d" % code
+    try:
+        raise Err
+    except Err as e: print(e)
+    try:
+        raise Err()
+    except Err as e: print(e)
+ex(7)
+class T:
+    def test(self):
+        outer = self
+        self.hits = 0
+        class Cb:
+            def __call__(self, n):
+                outer.hits += n
+        cb = Cb()
+        cb(2); cb(3)
+        return self.hits
+print(T().test())
+def deep(a):
+    b = a * 2
+    def inner(c):
+        class Z:
+            def all(self): return (a, b, c, [a + q for q in range(2)])
+        return Z().all()
+    return inner(9)
+print(deep(1))
+def fn(cb):
+    class W:
+        def go(self, v): return cb(v)
+    return [W() for _ in range(2)]
+print([w.go(2) for w in fn(lambda v: v + 1)])
+class Base: pass
+def shadow(n):
+    class A:
+        def f(self, n): return n
+        def g(self): return [n for n in range(3)]
+        def h(self):
+            def inner(x): return x + n
+            return inner(1), (lambda n: n)(7), n
+    a = A()
+    return a.f(1), a.g(), a.h()
+print(shadow(5))
+def kw(n):
+    class K:
+        def __init__(self, *a, **k): self.a = a; self.k = k
+        def r(self): return n, self.a, self.k
+    return K(1, z=2).r(), [c(3).r() for c in [K]]
+print(kw("k"))
+class Reg:
+    items = []
+def reg(name):
+    class P:
+        def run(self): return name.upper()
+    Reg.items.append(P)
+reg("a"); reg("b")
+print([c().run() for c in Reg.items])
+def sub(n):
+    class L(list):
+        def total(self): return sum(self) * n
+    x = L([1, 2, 3]); x.append(4)
+    return x.total(), len(x)
+print(sub(2))
+def th(res):
+    pass
+    class W(Base):
+        def __init__(self, k):
+            super().__init__()
+            self.k = k
+        def run(self): res.append(self.k)
+    ws = [W(i) for i in range(3)]
+    for w in ws: w.run()
+    for w in ws: pass
+    return sorted(res)
+print(th([]))
+def dc(n):
+    class C:
+        def __eq__(self, o): return isinstance(o, C) and n == 1
+        def __repr__(self): return "C%s" % n
+        def __len__(self): return n
+    return C(), C()
+a, b = dc(1); print(a == b, a, len(b))

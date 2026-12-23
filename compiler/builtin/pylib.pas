@@ -281,7 +281,7 @@ type
       TPyDict.get made every `.get(...)` on a dynamically-typed receiver
       ambiguous across classes. Internal accessor only — indexing goes through
       the default property below. }
-    function contains_(const v: Variant): Boolean;    { list.__contains__ }
+    function __dcontains(const v: Variant): Boolean;    { list.__contains__ }
     function at(i: Integer): Variant;
     procedure put(i: Integer; const v: Variant);
     { Two arities, and they are different Python things: the no-argument form is
@@ -416,7 +416,7 @@ type
     constructor Create;
     function count: Integer;
     function indexof(const k: Variant): Integer;
-    function contains_(const k: Variant): Boolean;    { dict.__contains__ }
+    function __dcontains(const k: Variant): Boolean;    { dict.__contains__ }
     function fetch(const k: Variant): Variant;
     procedure store(const k: Variant; const v: Variant);
     { chainable store, for the `{k: v, ...}` literal desugar — same shape as
@@ -1280,7 +1280,9 @@ function pylist_isfixed(l: TPyList): Boolean;
 function pylist_unshared(l: TPyList): TPyList;
 { the one argument in a collected `*args`, an empty tuple without it }
 function pysub_first(a: TPyList): Variant;
-procedure pysub_more(d: TPyDict; src: TPyDict);
+procedure pysub_more(d: TPyDict; src: TPyDict); overload;
+procedure pysub_more(l: TPyList; src: TPyDict); overload;
+procedure pysub_more(b: TPyBytes; src: TPyDict); overload;
 function pylist_mark_list(l: TPyList): TPyList;
 function pyvar_mark_list(const v: Variant): Variant;
 { The STARRED unpack target, `a, *rest = xs`: xs[lo:hi] as a LIST whatever
@@ -1491,6 +1493,7 @@ function pyexc_tuplemsg(t: TPyList): AnsiString;
 function pyexc_setargs(e: TObject; t: TPyList): TObject;
 { `super().__init__(a, b)` / `super().__init__(*args)` in an exception class }
 function pyexc_init(e: TObject; t: TPyList): Integer;
+function pyexc_nokw(e: TObject; const k: Variant): Integer;
 function pyexc_msgstr(const v: Variant): AnsiString;
 { print()'s string form of a VARIANT: a container payload (list/dict) shows its
   Python repr (`[1, 2]`), every scalar its plain str() (no quotes). Used by the
@@ -9997,12 +10000,12 @@ begin
   end;
 end;
 
-function TPyDict.contains_(const k: Variant): Boolean;
+function TPyDict.__dcontains(const k: Variant): Boolean;
 begin
   Result := indexof(k) >= 0;
 end;
 
-function TPyList.contains_(const v: Variant): Boolean;
+function TPyList.__dcontains(const v: Variant): Boolean;
 begin
   Result := pycontains(Self, v);
 end;
@@ -18501,6 +18504,14 @@ begin
   if (e is OSError) and (t <> nil) and (t.count = 2) then
     ExceptionBase(e).msg := '[Errno ' + pyexc_msgstr(t.at(0)) + '] ' +
                             pyexc_msgstr(t.at(1));
+end;
+
+{ `super().__init__(*a, **k)` in an exception: k has to be empty }
+function pyexc_nokw(e: TObject; const k: Variant): Integer;
+begin
+  Result := 0;
+  if pylen_v(k) > 0 then
+    raise TypeError.Create(PyObjTypeName(e) + '() takes no keyword arguments');
 end;
 
 function pyexc_init(e: TObject; t: TPyList): Integer;
@@ -28897,12 +28908,22 @@ begin
   end;
 end;
 
-procedure pysub_more(d: TPyDict; src: TPyDict);
+procedure pysub_more(d: TPyDict; src: TPyDict); overload;
 var i: Integer; keys: TPyList;
 begin
   keys := src.keylist;
   for i := 0 to keys.FLen - 1 do d.store(keys.at(i), src.fetch(keys.at(i)));
   PXXObjRelease(Pointer(keys));
+end;
+
+procedure pysub_more(l: TPyList; src: TPyDict); overload;
+begin
+  if src.FLen > 0 then raise TypeError.Create(PyObjTypeName(l) + '() takes no keyword arguments');
+end;
+
+procedure pysub_more(b: TPyBytes; src: TPyDict); overload;
+begin
+  if src.FLen > 0 then raise TypeError.Create(PyObjTypeName(b) + '() takes no keyword arguments');
 end;
 
 procedure pysub_take(d: TPyDict; src: TPyDict); overload;
