@@ -814,7 +814,11 @@ begin
     type deduced from the body): typed here, in the scope it is used in }
   if (q >= 0) and (CtTKind[CtUnqual(q)] = ctkDecltype) and (CtTN[CtUnqual(q)] >= 0) and Assigned(CxtDecltypeOf) then
   begin
-    cls := CxtDecltypeOf(CtTN[CtUnqual(q)], CxsScope);
+    { where it was written: `using T1 = decltype (f (1))` in namespace N,
+      read from main, names N::f }
+    cls := CpDecltypeScopeOf(CtTN[CtUnqual(q)]);
+    if cls < 0 then cls := CxsScope;
+    cls := CxtDecltypeOf(CtTN[CtUnqual(q)], cls);
     if cls >= 0 then q := CtNonRef(cls);
   end;
   if (q < 0) or CxtDependent(q) then Exit;
@@ -837,7 +841,11 @@ begin
   if (a < 0) or (CtAKind[a] <> 1) or (CtAType[a] < 0) or not Assigned(CxtDecltypeOf) then Exit;
   t := CtUnqual(CtAType[a]);
   if (CtTKind[t] <> ctkDecltype) or (CtTN[t] < 0) then Exit;
-  r := CxtDecltypeOf(CtTN[t], CxsScope);
+  { typed where it was written (row fmt_shapes_sizeof_sfinae_alias_tag_ns_
+    decltype: N::T1 = decltype (f (1)) read from main had no f) }
+  r := CpDecltypeScopeOf(CtTN[t]);
+  if r < 0 then r := CxsScope;
+  r := CxtDecltypeOf(CtTN[t], r);
   if (r < 0) or CxtDependent(r) or (CtTKind[CtUnqual(r)] = ctkDecltype) then Exit;
   Result := CtArg(1, CtTyCv(r, CtTCv[CtAType[a]] or CtTCv[r]), -1, -1, 0);
 end;
