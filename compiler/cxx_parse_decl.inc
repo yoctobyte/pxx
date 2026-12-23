@@ -171,8 +171,14 @@ begin
       return type alone: `typename vec<T, A, vl_embed>::pop_ret_type
       vec<T, A, vl_embed>::pop(void)` defines the class's
       `pop_ret_type pop(void)` however differently the two spell it (gcc's vec.h) }
+    { except that explicit specializations of one member template differ in
+      their return type alone: `template <> int J::get () const` and
+      `template <> double J::get () const` were one function, the second
+      body defined the first and get<double> was never emitted }
     if (kind = cdkFunc) and (CtDKind[d] = cdkFunc) and (CpClassOfScope(sc) >= 0) and
-       CpSameRedeclParams(CtDType[d], ty) then Break;
+       CpSameRedeclParams(CtDType[d], ty) and
+       not ((CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkTemplate) and
+            (CtSKind[CpScope] = cskTemplate)) then Break;
     if (CtDKind[d] = cdkVar) and (kind = cdkVar) then Break;
     { `template<class C> template<class V> Os<C> &Os<C>::ins(V) {...}`
       defines the member template declared in the class: the body goes to

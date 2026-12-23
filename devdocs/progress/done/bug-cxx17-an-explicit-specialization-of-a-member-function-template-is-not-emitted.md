@@ -1,6 +1,6 @@
 ---
 title: "C++17: an explicit specialization of a member function template, defined out of class, is not emitted"
-status: open
+status: done
 area: cxx17-frontend
 created: 2026-12-23
 ---
@@ -23,3 +23,7 @@ pattern only).
 Repro: /data/tmp/fmt-try/es.cpp. Found while writing
 test/cpp17/copy_init_from_another_class_takes_its_conversion_function.cpp
 (nlohmann json uses tag dispatch instead, so json is not affected).
+
+Fixed 2026-12-23: the second specialization was merged into the first by
+CpDeclare's "no overload on return type alone" rule (cxx_parse_decl.inc).
+Test: test/cpp17/explicit_specializations_of_a_member_template_differ_in_return_type.cpp
