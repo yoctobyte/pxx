@@ -1321,6 +1321,9 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_unclosed26 | diff -u test/test_nilpy_a_write_to_a_file_never_closed_lands.expected -
 	! ./$(COMPILER) test/test_nilpy_a_class_statement_inside_a_def_is_refused_fail.py $(TESTTMP)/test_nilpy_localcls26 > $(TESTTMP)/test_nilpy_localcls.log 2>&1
 	grep -q "class statement inside a def is not supported" $(TESTTMP)/test_nilpy_localcls.log
+	# import of a stdlib name that a C header answers says so, once
+	./$(COMPILER) test/test_nilpy_import_header_note.npy $(TESTTMP)/test_nilpy_hdrnote26 > $(TESTTMP)/test_nilpy_hdrnote.log
+	test "$$(grep -c '^note: import pwd is the C header' $(TESTTMP)/test_nilpy_hdrnote.log)" = 1
 	./$(COMPILER) test/test_nilpy_a_repr_dunder_taken_as_a_value.py $(TESTTMP)/test_nilpy_reprval26
 	$(TESTTMP)/test_nilpy_reprval26 | diff -u test/test_nilpy_a_repr_dunder_taken_as_a_value.expected -
 	./$(COMPILER) test/test_nilpy_a_generator_nested_in_a_def.py $(TESTTMP)/test_nilpy_gennest26

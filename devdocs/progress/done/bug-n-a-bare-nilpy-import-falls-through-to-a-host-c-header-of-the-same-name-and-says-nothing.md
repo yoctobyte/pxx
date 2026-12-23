@@ -3,7 +3,7 @@ slug: bug-n-a-bare-nilpy-import-falls-through-to-a-host-c-header-of-the-same-nam
 type: bug
 track: N
 prio: 35
-status: open
+status: done
 owner: frankuser
 ---
 
@@ -200,3 +200,12 @@ intersection someone chose to count, and the choice was mine.
 Combined with the include-chain caveat above, this ticket's numbers have two
 independent selections in them — which filenames, and which names. Both were made
 for readability and neither was measured as safe.
+
+## Fixed 2026-12-23
+
+The header route says so for a stdlib name: `note: import pwd is the C header
+/usr/include/pwd.h, not a Python module`. The route itself is unchanged. Row: the
+grep on test_nilpy_import_header_note in the Makefile.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

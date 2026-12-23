@@ -3,7 +3,7 @@ slug: bug-n-a-bare-import-of-a-c-header-only-name-builds-a-binary-that-cannot-ex
 track: N
 prio: 50
 type: bug
-status: backlog
+status: done
 owner: ""
 created: 2026-09-10
 found-by: frankZ
@@ -50,3 +50,14 @@ taking the `test-nilpy` tier down with it (every row after Makefile:1313 was
 unrun). That fixture's own comment claimed `strings` was "a Pascal RTL unit
 wearing a Python module's name" — it never was, and the fixture has moved to
 `zlib`, which genuinely is.
+
+## Closed 2026-12-23
+
+The blocker landed 2026-09-10 and the build is refused at compile time, naming
+the symbol, the soname and the header. `import strings` is not a program CPython
+runs either (ModuleNotFoundError), so a refusal is the right answer; taking such
+symbols from libc whatever the header stays declined for the reason written at
+CSynthDirAnswersFor.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

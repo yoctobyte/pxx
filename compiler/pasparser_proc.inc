@@ -7065,6 +7065,16 @@ begin
   if (Length(UnitContent) = 0) and isNilPy and (pyImportLang <> 'pas') and
      (NoShims or (not PyMimicShimExists(lo, rtldir, lcldir))) then
     PyTryHostHeader(cName, path, UnitContent, isCUnit, isCHeader);
+  { a name Python's library has, answered by a C header: say so, as the shim
+    route does. The list is what CPython 3.14 and a glibc /usr/include share and
+    lib/rtl does not serve. }
+  if (Length(UnitContent) > 0) and isNilPy and pyLookupOK and (not isPath) and isCHeader and (not PyLexClosureMode) and
+     (Pos(',' + lo + ',', ',curses,errno,fcntl,fnmatch,getopt,glob,grp,locale,lzma,math,'
+          + 'pty,pwd,resource,sched,select,signal,spwd,syslog,termios,time,zlib,') > 0) then
+  begin
+    ConcatThree('note: import ', lo, ' is the C header ' + path + ', not a Python module', emsg);
+    WriteLn(emsg);
+  end;
 
   { THE COLLISION, NAMED. A bare import found a Pascal unit of that name and was
     refused it, and nothing Python-shaped answered either — so the honest
