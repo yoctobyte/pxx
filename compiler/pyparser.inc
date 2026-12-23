@@ -49550,6 +49550,105 @@ begin
     Result := PyInferDefRetType(methodStart, retRec);
 end;
 
+{ The classes of every module lexed so far, for PyLateOverrideWidens. }
+var
+  PyLoN: Integer = 0;
+  PyLoToks: Integer = -1;            { TokCount the table was built at }
+  PyLoTok: array of Integer;         { the `class` token }
+  PyLoMany: array of Boolean;        { more than one base }
+
+procedure PyLoBuild;
+var i, j, d: Integer;
+begin
+  PyLoToks := TokCount;
+  PyLoN := 0;
+  for i := 0 to TokCount - 4 do
+    if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen) and
+       (Tokens[i + 3].Kind <> tkRParen) then
+    begin
+      if PyLoN > High(PyLoTok) then
+      begin
+        SetLength(PyLoTok, PyLoN * 2 + 64);
+        SetLength(PyLoMany, PyLoN * 2 + 64);
+      end;
+      PyLoTok[PyLoN] := i;
+      PyLoMany[PyLoN] := False;
+      d := 0;
+      j := i + 3;
+      while (j < TokCount) and not ((d = 0) and (Tokens[j].Kind = tkRParen)) and
+            not (Tokens[j].Kind in [tkNewline, tkEOF]) do
+      begin
+        if Tokens[j].Kind in [tkLParen, tkLBrack] then Inc(d)
+        else if Tokens[j].Kind in [tkRParen, tkRBrack] then Dec(d)
+        else if (d = 0) and (Tokens[j].Kind = tkComma) then PyLoMany[PyLoN] := True;
+        Inc(j);
+      end;
+      Inc(PyLoN);
+    end;
+end;
+
+function PyLoHasBase(ct: Integer; const nm: AnsiString): Boolean;
+{ Is nm, plain or behind a module, one of the bases of the class at ct? }
+var j: Integer;
+begin
+  Result := False;
+  j := ct + 3;
+  while not (Tokens[j].Kind in [tkColon, tkNewline, tkEOF]) do
+  begin
+    if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind in [tkComma, tkRParen]) and
+       (GetTokenStr(j) = nm) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    Inc(j);
+  end;
+end;
+
+function PyLateOverrideWidens(const cls, mname: AnsiString; late: Boolean; at, depth: Integer;
+                              ret: TTypeKind): Boolean;
+{ Does a class below `cls` that is laid out after cls's bodies are compiled --
+  one with several bases, or of another file, or below such a one -- override
+  `mname` with a result that only a variant can stand for? The base's method has
+  to be a variant from the start then: the join at the override comes too late.
+  By name, so a class of the same name elsewhere can answer: that widens a
+  result that need not be, and no more. }
+var c, k, bs, be, d, rec: Integer; lt: Boolean; r: TTypeKind; nm: AnsiString;
+begin
+  Result := False;
+  if depth > 8 then Exit;
+  if PyLoToks <> TokCount then PyLoBuild;
+  for c := 0 to PyLoN - 1 do
+    if PyLoHasBase(PyLoTok[c], cls) then
+    begin
+      lt := late or PyLoMany[c] or (PyLexedRangeEnd(PyLoTok[c]) <> PyLexedRangeEnd(at));
+      nm := GetTokenStr(PyLoTok[c] + 1);
+      if lt and PyTokClassBody(PyLoTok[c], TokCount, bs, be) then
+      begin
+        d := 0;
+        for k := bs to be - 1 do
+          if Tokens[k].Kind = tkIndent then Inc(d)
+          else if Tokens[k].Kind = tkDedent then Dec(d)
+          else if (d <= 1) and (Tokens[k].Kind = tkFunction) and (Tokens[k + 1].Kind = tkIdent) and
+                  (GetTokenStr(k + 1) = mname) then
+          begin
+            r := PyMethodRetType(k, rec);
+            if r = tyString then r := tyAnsiString;
+            if (r <> tyUnknown) and (r <> ret) and PyOverrideRetJoinsToVariant(r, ret) then
+            begin
+              Result := True;
+              Exit;
+            end;
+          end;
+      end;
+      if (nm <> cls) and PyLateOverrideWidens(nm, mname, lt, at, depth + 1, ret) then
+      begin
+        Result := True;
+        Exit;
+      end;
+    end;
+end;
+
 { fieldsOnly = the PRE-PASS: register this class's FIELDS and nothing else.
   PyCollectModuleLocals runs before the main loop that parses classes, so
   without a pre-pass every class has zero fields during module-local inference
@@ -53912,6 +54011,12 @@ begin
         mRet := tyClass;
         mRetRec := REC_UCLASS_BASE + ci;
       end;
+      if (not fieldsOnly) and (not isCtor) and (mRet <> tyVariant) and (not PyStrDunderName(name)) and
+         PyLateOverrideWidens(PyRawName(UClsNOff[ci], UClsNLen[ci]), origName, False, i, 0, mRet) then
+      begin
+        mRet := tyVariant;
+        mRetRec := REC_NONE;
+      end;
       { An OVERRIDE takes the base method's signature. Python overrides need no
         annotations, so `def optionxform(self, s): return s` infers a variant
         result — but the inherited method occupies a VMT slot with the base's
@@ -53992,7 +54097,8 @@ begin
               end
               else
               begin
-              if ((not PyInHeaderSweep) or (Procs[ovPi].BodyAddr >= 0)) and
+              if (Procs[ovPi].RetType <> tyVariant) and   { it was foreseen: PyLateOverrideWidens }
+                 ((not PyInHeaderSweep) or (Procs[ovPi].BodyAddr >= 0)) and
                  (not PyRecIsPylibOwnClass(REC_UCLASS_BASE + UClsParent[ci])) then
                 Error('Nil Python: ' + origName + ' overrides '
                       + Procs[ovPi].Name + ' with a different result type, in '

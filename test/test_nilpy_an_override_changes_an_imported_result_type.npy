@@ -1,0 +1,9 @@
+# ... and of a base in an imported module.
+import ovrmod
+from ovrmod import Base
+class A(Base):
+    def size(self): return super().size() + 0.5
+    def name(self): return super().name() + "a"
+class C(ovrmod.Base):
+    def size(self): return 2.25
+print(A().size(), A().both(), Base().size() + 1, A().name(), C().both())

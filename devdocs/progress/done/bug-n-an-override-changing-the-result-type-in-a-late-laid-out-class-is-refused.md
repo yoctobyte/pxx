@@ -4,7 +4,7 @@ title: An override changing the result type, in a class laid out after its base 
 track: N
 type: bug
 prio: 35
-status: backlog
+status: done
 owner: ""
 created: 2026-09-19
 found-by: frankH
@@ -25,3 +25,13 @@ the multi-base shape.
 Fixture: `test/test_nilpy_an_override_widening_a_compiled_base_is_refused_fail.npy`
 (Makefile must-refuse row). When this is fixed, that row flips: turn it into a
 positive fixture against CPython (`P().v() + 1` prints 1, `D().v() + 1` 2.5).
+
+## Fixed 2026-12-23
+
+`PyLateOverrideWidens`: when a method is registered, the token stream is asked
+whether a class with several bases, or of another file, or below such a one,
+overrides it with a result only a variant can stand for; it is a variant from the
+start then. The refusal stays for what that scan does not foresee.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

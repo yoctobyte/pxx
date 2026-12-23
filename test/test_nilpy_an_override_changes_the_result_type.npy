@@ -1,0 +1,20 @@
+# An override with another result type in a class with several bases.
+class Tag:
+    def tag(self) -> str: return "t"
+    def w(self): return 3
+class P:
+    def v(self): return 0
+    def n(self): return 1
+    def twice(self): return self.v() + self.v()
+    def s(self): return "p"
+class D(P, Tag):
+    def v(self): return 1.5
+    def w(self): return "w"
+    def s(self): return ("a", 1)
+class E(D):
+    def v(self): return "e"
+    def n(self): return super().n() + 10
+p = P()
+print(p.v() + 1, D().v() + 1, D().twice(), E().twice(), P().twice())
+print(D().tag(), D().w(), Tag().w() + 1, E().n(), p.n() + 1, D().s(), P().s() + "x")
+for o in (P(), D(), E()): print(o.v(), o.n(), o.s())
