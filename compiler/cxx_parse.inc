@@ -1977,6 +1977,35 @@ end;
 { is t dependent only through decltypes (of concrete expressions, when
   no template encloses): a template-id whose dependent arguments are all
   decltype types or such template-ids }
+{ does node e (depth-bounded) use `this`, written or implied by an
+  unqualified member name? Sema knows the member function then, the
+  parser not yet }
+function CpNodeUsesThis(e, depth: Integer): Boolean;
+var k, d: Integer;
+begin
+  Result := False;
+  if (e < 0) or (depth > 64) then Exit;
+  if CtNKind[e] = cnkThis then begin Result := True; Exit; end;
+  if (CtNKind[e] = cnkName) and (CtNQual[e] < 0) then
+  begin
+    d := CpLookup(CtNStr[e]);
+    if (d >= 0) and ((CtDKind[d] = cdkField) or
+       ((CtDKind[d] = cdkFunc) and (CtDScope[d] >= 0) and (CtSKind[CtDScope[d]] = cskClass))) then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+  if CpNodeUsesThis(CtNA[e], depth + 1) or CpNodeUsesThis(CtNB[e], depth + 1) or
+     CpNodeUsesThis(CtNC[e], depth + 1) then begin Result := True; Exit; end;
+  k := CtNKid[e];
+  while k >= 0 do
+  begin
+    if CpNodeUsesThis(k, depth + 1) then begin Result := True; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
 function CpOnlyDecltypeDep(t, depth: Integer): Boolean;
 var u, i, a: Integer;
 begin
@@ -1986,7 +2015,11 @@ begin
   { a decltype naming a local whose `auto` is not deduced yet (sema
     deduces it; the parser runs ahead): left undecided, as before }
   if CtTKind[u] = ctkDecltype then begin
-    Result := (Integer(CtTN[u]) >= 0) and not CxsNamesUndeducedAutoAt(Integer(CtTN[u]), CpScope);
+    { ...and one using `this` (cmake's `using ParallelType = decltype
+      (this->AutogenTarget.Parallel);` in a member function's block:
+      "`this` outside a member function") }
+    Result := (Integer(CtTN[u]) >= 0) and not CxsNamesUndeducedAutoAt(Integer(CtTN[u]), CpScope) and
+              not CpNodeUsesThis(Integer(CtTN[u]), 0);
     Exit;
   end;
   if not CtIsDependent(u) then begin Result := True; Exit; end;
