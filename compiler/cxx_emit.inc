@@ -1173,6 +1173,31 @@ begin
   end;
 end;
 
+{ what `this` is in the C text, when not the function's own: the object a
+  braced list builds, inside one of its default member initializers }
+var CxgThisText: AnsiString = '';
+
+function CxgUsesThis(n: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if n < 0 then Exit;
+  if CtNKind[n] = cnkThis then begin Result := True; Exit; end;
+  if CxgUsesThis(CtNA[n]) or CxgUsesThis(CtNB[n]) or CxgUsesThis(CtNC[n]) then begin Result := True; Exit; end;
+  k := CtNKid[n];
+  while k >= 0 do
+  begin
+    if CxgUsesThis(k) then begin Result := True; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
+{ element k is a default member initializer that reads its own object }
+function CxgSelfInit(k: Integer): Boolean;
+begin
+  Result := (CtNKind[k] = cnkComma) and (CtNStr[k] = 'dmi') and CxgUsesThis(CtNB[k]);
+end;
+
 function CxgListInPlace(n: Integer): Integer;
 var t, k, x, f: Integer;
 begin
@@ -1188,7 +1213,7 @@ begin
   begin
     x := CxgStripSame(k);
     if (x >= 0) and ((CtNKind[x] = cnkConstruct) or CxgIsSretCall(x) or (CxgListInPlace(x) >= 0) or
-       CxgArrListInPlace(x)) then
+       CxgArrListInPlace(x) or CxgSelfInit(k)) then
     begin Result := f; Exit; end;
     k := CtNNext[k];
   end;
@@ -1228,7 +1253,7 @@ end;
   comma expression. Zeroed first (value-initialization of what the list
   leaves out), then each base at its offset and each member in order. }
 function CxgListInto(n: Integer; const addr: AnsiString): AnsiString;
-var cls, bl, i, b, bc, k, f, ft: Integer; p, ba, ma: AnsiString;
+var cls, bl, i, b, bc, k, f, ft: Integer; p, ba, ma, sThis: AnsiString;
 begin
   cls := CxgListInPlace(n);
   CxgNeedType(CtUnqual(CtNType[n]), True);
@@ -1255,6 +1280,8 @@ begin
   begin
     ma := '(' + p + ')->' + CtDName[f];
     ft := CtUnqual(CtDType[f]);
+    sThis := CxgThisText;
+    if CxgSelfInit(k) then CxgThisText := '(' + p + ')';
     if CxgListInPlace(CxgStripSame(k)) >= 0 then Result := Result + ', ' + CxgListInto(CxgStripSame(k), '&' + ma)
     else if (CtTKind[ft] = ctkArray) and CxgArrListInPlace(CxgStripSame(k)) then
       Result := Result + ', ' + CxgArrListInto(CxgStripSame(k), ma)
@@ -1271,6 +1298,7 @@ begin
     else if CtTKind[ft] = ctkArray then
       Result := Result + ', __builtin_memcpy(' + ma + ', ' + CxgExpr(k) + ', sizeof (' + ma + '))'
     else Result := Result + ', (' + ma + ' = ' + CxgExpr(k) + ')';
+    CxgThisText := sThis;
     k := CtNNext[k];
     f := CxgNextAggMember(CtDNextInScope[f]);
   end;
@@ -2763,7 +2791,7 @@ begin
         Result := s;
       end;
     cnkStrLit: Result := CxgStrLitNode(n);
-    cnkThis: Result := 'this';
+    cnkThis: if CxgThisText <> '' then Result := CxgThisText else Result := 'this';
     cnkLambda: Result := CxgLambda(n);
     cnkThrow: Result := CxgEhThrow(n);
     cnkName:

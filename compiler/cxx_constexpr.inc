@@ -313,7 +313,15 @@ var f: Integer;
 begin
   Result := False;
   if init < 0 then Exit;
-  if CtNKind[init] = cnkInitList then begin Result := True; Exit; end;
+  if CtNKind[init] = cnkInitList then begin
+    { not with a default member initializer in it: that may read the object }
+    f := CtNKid[init];
+    while f >= 0 do begin
+      if (CtNKind[f] = cnkComma) and (CtNStr[f] = 'dmi') then Exit;
+      f := CtNNext[f];
+    end;
+    Result := True; Exit;
+  end;
   if CtNKind[init] <> cnkConstruct then Exit;
   f := CtNDecl[init];
   if CxeCtorRuns(f) then Exit;
@@ -2885,7 +2893,9 @@ begin
   Result := False;
   t := CtUnqual(CtNonRef(CxtSubstType(t)));
   if (t < 0) or (CtTKind[t] <> ctkArray) or (CtTSub[t] < 0) then Exit;
-  while (init >= 0) and (CtNKind[init] = cnkCast) and (CtNA[init] >= 0) do init := CtNA[init];
+  while (init >= 0) and (((CtNKind[init] = cnkCast) and (CtNA[init] >= 0)) or
+        ((CtNKind[init] = cnkComma) and (CtNA[init] < 0) and (CtNB[init] >= 0))) do
+    if CtNKind[init] = cnkCast then init := CtNA[init] else init := CtNB[init];
   if (init >= 0) and not (CtNKind[init] in [cnkInitList, cnkStrLit]) then Exit;
   et := CtUnqual(CtTSub[t]);
   cnt := CtTN[t];
@@ -3548,9 +3558,13 @@ end;
 { collect the fields of class cls (bases first) of the object being made,
   each from init: a constructor call, a braced list (from kid k on), or
   nothing (k < 0: value-initialized) }
+var
+  CxeAggSlot: Integer = -1;   { the aggregate list CxeAggInit makes, as far as made }
+  CxeAggInit: Integer = -1;
+
 procedure CxeObjFields(cls, init: Integer; var k: Integer; depth: Integer;
   var fd: TCxeInts; var fv: TCxeVals; var fk: TCxeBools; var cnt: Integer);
-var i, m, sub, rs, rp: Integer; v: Int64; ok: Boolean;
+var i, m, sub, rs, rp, sSlot, sPath: Integer; v: Int64; ok: Boolean;
 begin
   if (cls < 0) or (depth > 16) or (CtDInner[cls] < 0) then Exit;
   for i := 0 to CtListLen(CtDBases[cls]) - 1 do begin
@@ -3562,6 +3576,13 @@ begin
     if (CtDKind[m] = cdkField) and ((CtDFlags[m] and cdfStatic) = 0) then begin
       v := 0;
       Inc(CxeStrOk); Inc(CxeObjOk);
+      { a default member initializer of an aggregate: `this` is the object
+        being made }
+      sSlot := CxeThisSlot; sPath := CxeThisPath;
+      if (CxeAggSlot >= 0) and (init = CxeAggInit) and
+         ((k < 0) or ((CtNKind[k] = cnkComma) and (CtNStr[k] = 'dmi'))) then begin
+        CxeThisSlot := CxeAggSlot; CxeThisPath := 0;
+      end;
       if CxeIsArrayT(CtDType[m]) and not CtIsRef(CtDType[m]) and ((CtNKind[init] <> cnkConstruct) or (CtNDecl[init] < 0)) then begin
         if k >= 0 then begin ok := CxeArrayValue(CtDType[m], k, v); k := CtNNext[k]; end
         else if CxeHasInit(m) then ok := CxeArrayValue(CtDType[m], CtDBody[m], v)
@@ -3581,12 +3602,14 @@ begin
       else if CxeHasInit(m) then ok := CxeEval(CtDBody[m], v)
       else ok := not CxeObjType(CtDType[m]) and (CtTKind[CtUnqual(CtDType[m])] <> ctkArray);
       Dec(CxeStrOk); Dec(CxeObjOk);
+      CxeThisSlot := sSlot; CxeThisPath := sPath;
       if ok and not CxeObjOf(v, sub) and not CxeIsRefVal(v) and not CxeAnyPtr(v) then v := CxeBitWrap(CxeWrap(v, CtDType[m]), m);
       if cnt >= Length(fd) then begin
         SetLength(fd, cnt * 2 + 8); SetLength(fv, cnt * 2 + 8); SetLength(fk, cnt * 2 + 8);
       end;
       fd[cnt] := m; fv[cnt] := v; fk[cnt] := ok;
       if ok and (CxeCtorSlot >= 0) and (init = CxeCtorInit) then CxeLvStore(CxeCtorSlot, CxePathAdd(0, m), v);
+      if ok and (CxeAggSlot >= 0) and (init = CxeAggInit) then CxeLvStore(CxeAggSlot, CxePathAdd(0, m), v);
       Inc(cnt);
     end;
     m := CtDNextInScope[m];
@@ -3595,7 +3618,7 @@ end;
 
 { id: the class object expression e denotes (e points to it when ptr) }
 function CxeObjValue(e: Integer; ptr: Boolean; var id: Integer): Boolean;
-var d, k, t, f, i, cnt, sThis, sObj, sSlot, entry, sInit, sBase, sSub, sSubObj, bs, sFrame, sc, sCSlot: Integer; v: Int64; runs: Boolean;
+var d, k, t, f, i, cnt, sThis, sObj, sSlot, entry, sInit, sBase, sSub, sSubObj, bs, sFrame, sc, sCSlot, sAgg, sAggI: Integer; v: Int64; runs: Boolean;
     fd: TCxeInts; fv: TCxeVals; fk: TCxeBools;
 begin
   Result := False;
@@ -3720,7 +3743,20 @@ begin
         CxeEnvN := entry;
         Exit;
       end;
+      sAgg := CxeAggSlot; sAggI := CxeAggInit;
+      CxeAggSlot := -1;
+      if (CxeCtorInit <> e) and (CtTKind[t] = ctkClass) then begin
+        if CxeObjN >= Length(CxeObjFirst) then begin
+          SetLength(CxeObjFirst, CxeObjN * 2 + 32); SetLength(CxeObjCount, CxeObjN * 2 + 32);
+        end;
+        CxeObjFirst[CxeObjN] := CxeFldN; CxeObjCount[CxeObjN] := 0;
+        Inc(CxeObjN);
+        CxeObjBlank(CtTDecl[t], 0);
+        CxeEnvPush(-1, CxeObjTagged(CxeObjN - 1));
+        CxeAggSlot := CxeEnvN - 1; CxeAggInit := e;
+      end;
       CxeObjFields(CtTDecl[t], e, k, 0, fd, fv, fk, cnt);
+      CxeAggSlot := sAgg; CxeAggInit := sAggI;
       if CxeFldN + cnt > Length(CxeFldDecl) then begin
         SetLength(CxeFldDecl, (CxeFldN + cnt) * 2); SetLength(CxeFldVal, (CxeFldN + cnt) * 2);
         SetLength(CxeFldKnown, (CxeFldN + cnt) * 2);

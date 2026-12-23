@@ -6262,6 +6262,7 @@ begin
   Result := CtNode(cnkComma, CtNTok[n]);
   CxsSetDone(Result);
   CtNIVal[Result] := 1;
+  CtNStr[Result] := 'dmi';   { its `this` is the object the list makes }
   CtNA[Result] := -1;
   CtNB[Result] := e;
   CtNType[Result] := CtNType[e];
