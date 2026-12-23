@@ -24230,6 +24230,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_i128stk26 | diff -u test/c_int128_stack_arg_alignment.expected -
 	./$(COMPILER) test/c_int128_cast_spellings.c $(TESTTMP)/c_i128cast26 > /dev/null
 	$(TESTTMP)/c_i128cast26 | diff -u test/c_int128_cast_spellings.expected -
+	./$(COMPILER) test/c_int128_cast_of_an_unsigned_constant_zero_extends.c $(TESTTMP)/c_i128ucz > /dev/null
+	$(TESTTMP)/c_i128ucz | diff -u test/c_int128_cast_of_an_unsigned_constant_zero_extends.expected -
 	# __int128 <-> double/float, correctly rounded and truncated as gcc; mixed arithmetic.
 	# feature-c-int128-other-targets-float-and-narrow-modes
 	./$(COMPILER) test/c_int128_float_conversion.c $(TESTTMP)/c_i128fcv26 > /dev/null

@@ -23321,6 +23321,11 @@ begin
     ltk := IntToTypeKind(IRTk[a]);
     rtk := IntToTypeKind(IRTk[b]);
     if not (IRFoldIntKind(ltk) and IRFoldIntKind(rtk)) then Continue;
+    { a 128-bit result of 64-bit operands is the cast's widening `x + 0`
+      (ir.inc's cast to __int128): folded, the constant carried the 128-bit
+      type and codegen sign-extended it, so `(unsigned __int128)
+      18446744073709551615UL` had all ones in its high word }
+    if TypeIsInt128(ntk) then Continue;
     op := IRC[i];
     va := IRIVal[a]; vb := IRIVal[b];
     ok := True;

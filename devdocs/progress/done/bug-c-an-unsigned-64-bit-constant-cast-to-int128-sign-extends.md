@@ -1,6 +1,6 @@
 ---
 title: "C: an unsigned 64-bit constant cast to (unsigned) __int128 sign-extends"
-status: open
+status: done
 area: cfront / ir / int128
 created: 2026-12-23
 ---
@@ -34,3 +34,7 @@ Seen in fmt's format-test (format_dec and friends):
 `fmt::format ("{0}", static_cast<__uint128_t> (UINT64_MAX) * 3)` printed
 2^128 - 3, and `{:x}` of UINT64_MAX + 1 printed 0. Probe:
 /tmp/claude-1000/s/156743642198/fm/fp.cpp (scratch).
+
+Fixed 2026-12-23: IROptConstFoldC (ir.inc) folded the 128-bit `x + 0` of
+the cast; it now leaves a 128-bit result alone. Test
+c_int128_cast_of_an_unsigned_constant_zero_extends.
