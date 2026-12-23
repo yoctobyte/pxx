@@ -51,3 +51,12 @@ The compiler compiling itself: 1.49 GB / 81 s -> 1.33 GB / 75 s.
 Still open: freed neighbours are never merged, and nothing goes back to
 the kernel. Measure cc1plus again with this allocator before going
 further.
+
+## 2026-12-23: big blocks go back to the kernel
+
+On x86-64 hosted (not under PXX_HEAP_DEBUG), a request of 1 MiB or more
+gets its own mapping and PXXFree unmaps it (HEAP_DIRECT). The compiler
+compiling itself: 1.32 GB -> 424 MB peak, same time (83.9 s / 82.8 s at
+one load), output byte-identical. An 8-thread malloc/realloc/free stress
+(--threadsafe) and the C11 threads row pass. Still open: merging freed
+neighbours below 1 MiB, and the other architectures.

@@ -16,6 +16,9 @@ unit builtinheap;
   under IDF compiled all of them, which is the proof the bodies are fine on an
   ESP target. feature-a-complete-the-builtin-unit-on-the-esp-class-targets }
 {$ifdef PXX_ESP_BARE}{$define PXX_ESP}{$endif}
+{ Big blocks mapped and unmapped one by one (HEAP_DIRECT_MIN): x86-64 hosted,
+  not under the heap debugger, whose quarantine holds freed blocks. }
+{$ifdef CPUX86_64}{$ifndef PXX_ESP}{$ifndef PXX_HEAP_DEBUG}{$define HEAP_DIRECT}{$endif}{$endif}{$endif}
 
 { Heap allocator + managed-string runtime helpers, split out of `builtin` so a
   program that only needs the heap (New/Dispose/GetMem) or the managed-string
@@ -1066,6 +1069,11 @@ const
     ESP static-arena build can afford too. }
   HEAP_BIN_MAX   = 512;                     { largest size with its own bin }
   HEAP_LCLASS_COUNT = 48;                   { large size classes (LargeBins) }
+  { A request this big (payload) gets a mapping of its own, and free unmaps it:
+    the memory goes back to the kernel instead of waiting in a size class for
+    a request of its size. x86-64 hosted only (HEAP_DIRECT below), where
+    syscall 11 is munmap on every port's translator. }
+  HEAP_DIRECT_MIN = 1048576;
   CEN_BIG_MIN    = 65536;                   { -dPXX_ALLOC_BIG traces at or above this }
   { Span at which `rep stosb` starts beating the word loop in PXXMemZero. Swept
     on x86-64 (see the note there); a wrong value costs throughput, never
@@ -1904,6 +1912,40 @@ begin
   end
   else
   begin
+{$ifdef HEAP_DIRECT}
+    if size >= HEAP_DIRECT_MIN then
+    begin
+      { its own mapping: [size header][payload], page-rounded. Zero, like
+        the arena. Freed by munmap in PXXFree. }
+      need := (size + 8 + 4095) and (not Int64(4095));
+      base := HeapMmap(need);
+      if HeapMmapFailed(base) and ((align and PXX_ALLOC_MAYFAIL) <> 0) then
+      begin
+        HeapLiveBytes := HeapLiveBytes - size;
+{$ifdef PXX_THREADSAFE}
+        PXXHeapSpin := 0;
+{$endif}
+        Result := nil;
+        Exit;
+      end;
+      if HeapMmapFailed(base) then PXXHeapExhausted;
+      HeapMappedBytes := HeapMappedBytes + need;
+      if (HeapLow = 0) or (base < HeapLow) then HeapLow := base;
+      if base + need > HeapHigh then HeapHigh := base + need;
+      PMachineWord(base)^ := size;
+      Result := Pointer(base + 8);
+{$ifdef PXX_ALLOC_CENSUS}
+      CensusArenas := CensusArenas + 1;
+{$endif}
+{$ifdef PXX_THREADSAFE}
+      PXXHeapSpin := 0;
+{$endif}
+{$ifdef PXX_ALLOC_CENSUS}
+      if CensusAllocs >= CensusNext then PXXCensusReport;
+{$endif}
+      Exit;
+    end;
+{$endif}
     { Large blocks: first fit within the request's own size class, then the
       class above, whose every block fits. No further: a block from higher
       up would be handed out WHOLE (nothing splits it), so a request takes
@@ -2469,6 +2511,16 @@ begin
     PMachineWord(addr)^ := FreeBins[bin];
     FreeBins[bin] := addr;
   end
+{$ifdef HEAP_DIRECT}
+  else if (sz >= HEAP_DIRECT_MIN) and ((sz and 7) = 0) then
+  begin
+    { a block with its own mapping (PXXAlloc's HEAP_DIRECT arm; nothing
+      else makes a block this big): back to the kernel }
+    sz := (sz + 8 + 4095) and (not Int64(4095));
+    HeapMappedBytes := HeapMappedBytes - sz;
+    sz := __pxxrawsyscall(11, addr - 8, sz, 0, 0, 0, 0);   { munmap; nothing to do if it refuses }
+  end
+{$endif}
   else if (sz > HEAP_BIN_MAX) and ((sz and 7) = 0) then
   begin
     bin := HeapLClass(sz);                         { large: its size class }
@@ -2521,7 +2573,11 @@ begin
   while Integer(__pxxatomic_xchg(@PXXHeapSpin, 1)) <> 0 do
     tsIgnore := tsIgnore + 1;
 {$endif}
-  if (addr + oldSize = HeapPtr) and (HeapEnd - HeapPtr >= newSize - oldSize) then
+  if (addr + oldSize = HeapPtr) and (HeapEnd - HeapPtr >= newSize - oldSize)
+{$ifdef HEAP_DIRECT}
+     and (newSize < HEAP_DIRECT_MIN)      { past it, the block must be its own mapping }
+{$endif}
+     then
   begin
     HeapPtr := HeapPtr + (newSize - oldSize);
     PMachineWord(addr - 8)^ := newSize;
