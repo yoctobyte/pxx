@@ -59,3 +59,15 @@ skipped operand is then not checked, and the template stays viable.
 `#include "llvm/Support/JSON.h"` + `void f (llvm::json::Value &Out) { Out =
 nullptr; }` compiles with no error on master 2482a4c1e4 (published
 latest). Only part 2 is open.
+
+## Part 2 fixed 2026-12-23 (claude-pxx)
+
+Three pieces (cxx_template.inc): CxtDependent no longer calls a value
+argument with a || or && not dependent when its folded value hides a
+dependent qualifier type (CxtNodeHasLogical, CxtNodeQualTypes);
+CxtSubstArgs substitutes every dependent qualifier type of such an
+expression under the context, a failure being SFINAE; and CxtDedFinish0
+substitutes a value parameter's type with the enclosing bindings and
+CxtDefaultArgs, as it does a type parameter's default, so the decltype in
+it types. Without the last one the decltype stayed untyped for the
+well-formed Fn too. Test cpp17/a_skipped_or_operand_in_a_defaulted_value_parameter_is_still_substituted: g++ "0 1 0 1".

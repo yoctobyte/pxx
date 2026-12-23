@@ -643,6 +643,49 @@ begin
   Result := (e < 0) or (CtNKind[e] = cnkIntLit) or (CtNKind[e] = cnkBoolLit) or (CtNKind[e] = cnkCharLit);
 end;
 
+{ does expression e hold a logical || or && }
+function CxtNodeHasLogical(e, depth: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if (e < 0) or (depth > 64) then Exit;
+  if (CtNKind[e] = cnkBinary) and ((CtNOp[e] = '||') or (CtNOp[e] = '&&')) then begin Result := True; Exit; end;
+  if CxtNodeHasLogical(CtNA[e], depth + 1) or CxtNodeHasLogical(CtNB[e], depth + 1) or
+     CxtNodeHasLogical(CtNC[e], depth + 1) then begin Result := True; Exit; end;
+  k := CtNKid[e];
+  while k >= 0 do begin
+    if CxtNodeHasLogical(k, depth + 1) then begin Result := True; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
+{ the qualifier types of the names in expression e (`Q<...>::value`) that
+  are dependent: one found when dep, or else each substituted under the
+  current context, True when one of them fails ([temp.deduct]/7: every
+  type in the expression is substituted, a skipped || operand's too) }
+function CxtNodeQualTypes(e, depth: Integer; dep: Boolean): Boolean;
+var k, sv: Integer; f: Boolean;
+begin
+  Result := False;
+  if (e < 0) or (depth > 64) then Exit;
+  if (CtNKind[e] = cnkName) and (CtNType2[e] >= 0) and CxtDependent(CtNType2[e]) then begin
+    if dep then begin Result := True; Exit; end;
+    f := CxtSubstFailed;
+    CxtSubstFailed := False;
+    sv := CxtSubstType(CtNType2[e]);
+    Result := CxtSubstFailed or (sv < 0);
+    CxtSubstFailed := f;
+    if Result then Exit;
+  end;
+  if CxtNodeQualTypes(CtNA[e], depth + 1, dep) or CxtNodeQualTypes(CtNB[e], depth + 1, dep) or
+     CxtNodeQualTypes(CtNC[e], depth + 1, dep) then begin Result := True; Exit; end;
+  k := CtNKid[e];
+  while k >= 0 do begin
+    if CxtNodeQualTypes(k, depth + 1, dep) then begin Result := True; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
 { an expression of literals and operators alone, with no name, type or
   template argument in it: (256), (2048 * 64) after the preprocessor (gcc
   tree.h's extended_tree<WIDEST_INT_MAX_PRECISION>). It folds anywhere, so
@@ -789,7 +832,12 @@ begin
           name stays dependent }
         if ((CtAKind[a] = 2) and not CxtLiteralNode(CtANode[a]) and not CxtClosedNode(CtANode[a], 0) and
             not CxtIsEntityArg(a) and not CxtNamespaceConstNode(CtANode[a]) and
-            not ((CxtCtxN = 0) and CxtLiteralNode(CtANode[CxtFoldArg(a)]))) or
+            not ((CxtCtxN = 0) and CxtLiteralNode(CtANode[CxtFoldArg(a)]) and
+                 { `true || is_convertible<decltype (C ...), void>::value`
+                   folds with no context, but its skipped operand names
+                   a parameter and is still substituted (t2<const char
+                   (&)[2]> fails, g++) }
+                 not (CxtNodeHasLogical(CtANode[a], 0) and CxtNodeQualTypes(CtANode[a], 0, True)))) or
            ((CtAKind[a] = 1) and CxtDependent(CtAType[a])) then begin Result := True; Exit; end;
       end;
     end;
@@ -1853,6 +1901,14 @@ begin
         SFINAE, as g++ has it. It stayed unfolded and dependent, and the
         overload stayed viable (fmt's get_file was ambiguous) }
       CxtSizeofIllFormed := False;
+      { every dependent qualifier type in it is substituted, a skipped ||
+        or && operand's too: one that is ill-formed under the arguments
+        is SFINAE (llvm's raw_ostream operator<< over enable_if_t<... ||
+        is_convertible<decltype (declval<C> () (declval<OS &> ())), void>
+        ::value>; the folded `true ||` skipped it, the template stayed
+        viable) }
+      if (CxtCtxN > 0) and (CtANode[a] >= 0) and CxtNodeHasLogical(CtANode[a], 0) and
+         CxtNodeQualTypes(CtANode[a], 0, False) then CxtSubstFailed := True;
       a := CxtFoldArg(a);
       if CxtSizeofIllFormed and not CxtLiteralNode(CtANode[a]) then CxtSubstFailed := True;
       CxtSizeofIllFormed := False;
@@ -2973,9 +3029,19 @@ begin
         (typename enable_if<cond, bool>::type = true): not viable }
       pl := CtDType[p];
       if CxtDependent(pl) then begin
+        { as a type parameter's default: the enclosing bindings and the
+          arguments so far in scope, so a decltype in it types under them
+          (enable_if_t<... || is_convertible<decltype (declval<C> () (...)),
+          void>::value> *: a call on an array reference is ill-formed) }
+        pushed := 0;
+        if CtDScope[tmpl] >= 0 then pushed := CxtPushEnclosing(CtDScope[tmpl]);
         CxtPushCtx(params, Result);
+        k := CxtDefaultArgs;
+        if (CtDScope[tmpl] >= 0) and (CtSKind[CtDScope[tmpl]] = cskNamespace) then CxtDefaultArgs := Result;
         pl := CxtSubstType(pl);
+        CxtDefaultArgs := k;
         CxtPopCtx;
+        while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
         CxtDedPut(n, sP, sT, sPk, sE, sV, sH);
         if CxtSubstFailed then begin CxtSubstFailed := False; CxtWhy := 'substitution failure: ' + CxtWhy; Result := -1; Exit; end;
       end;
