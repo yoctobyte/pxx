@@ -1755,6 +1755,101 @@ begin
     end;
 end;
 
+function PySubIsFor(i: Integer): Boolean;
+begin
+  Result := (Tokens[i].Kind = tkFor) or PyNcIs(i, 'for');
+end;
+
+{ `import a; b()`: the import parsers read to the end of the line. }
+procedure PySubImportLines(lo: Integer);
+var i, j: Integer;
+begin
+  for i := lo to TokCount - 2 do
+    if ((Tokens[i].Kind = tkUses) or PyNcIs(i, 'from')) and PyNcLineStart(i, lo) then
+    begin
+      j := i + 1;
+      while not (Tokens[j].Kind in [tkNewline, tkSemicolon, tkEOF, tkDedent]) do Inc(j);
+      if Tokens[j].Kind = tkSemicolon then Tokens[j].Kind := tkNewline;
+    end;
+end;
+
+const
+  PYSUB_MATH1 = ',acos,acosh,asin,asinh,atan,atanh,cbrt,ceil,cos,cosh,degrees,erf,erfc,exp,exp2,expm1,fabs,'
+              + 'factorial,floor,frexp,fsum,gamma,isfinite,isinf,isnan,isqrt,lgamma,log,log10,log1p,log2,'
+              + 'modf,prod,radians,sin,sinh,sqrt,tan,tanh,trunc,ulp,';
+  PYSUB_MATH2 = ',atan2,comb,copysign,dist,fmod,gcd,hypot,lcm,ldexp,nextafter,perm,pow,remainder,';
+
+{ A function of math as a value, `f = math.atan2` or `map(sin, xs)`, is a lambda
+  that calls it: the calls are checked at the call site, there is no routine to
+  point at. gcd, hypot and lcm take two arguments this way, log and perm the
+  ones written here. }
+procedure PySubMathValues(lo: Integer);
+var i, j, at, line: Integer; nm, md: AnsiString; b, t: TPyTokBuf; two, dotted, ok: Boolean;
+begin
+  md := '';
+  for i := lo + 1 to TokCount - 2 do
+    if (Tokens[i - 1].Kind = tkUses) and PyNcIs(i, 'math') and PyNcLineStart(i - 1, lo) then
+      if PyNcIs(i + 1, 'as') then md := PyLexTokText(i + 2) else md := 'math';
+  for i := TokCount - 2 downto lo + 1 do
+  begin
+    if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind in [tkLParen, tkAssign, tkDot]) then Continue;
+    nm := PyLexTokText(i);
+    two := Pos(',' + nm + ',', PYSUB_MATH2) > 0;
+    if (not two) and (Pos(',' + nm + ',', PYSUB_MATH1) = 0) then Continue;
+    dotted := (md <> '') and (Tokens[i - 1].Kind = tkDot) and PyNcIs(i - 2, md) and (Tokens[i - 3].Kind <> tkDot);
+    at := i;
+    if dotted then at := i - 2
+    else
+    begin
+      if Tokens[i - 1].Kind in [tkDot, tkFunction, tkClass, tkUses] then Continue;
+      { imported by name, and bound no other way }
+      ok := False;
+      for j := lo to i - 1 do
+        if PyNcIs(j, 'from') and PyNcIs(j + 1, 'math') and PyNcLineStart(j, lo) then
+        begin
+          line := j + 3;
+          while Tokens[line].Kind in [tkIdent, tkComma, tkLParen] do
+          begin
+            if line = i then begin ok := False; Break; end;
+            if PyNcIs(line, nm) and not PyNcIs(line + 1, 'as') then ok := True;
+            Inc(line);
+          end;
+          if line = i then Break;
+        end;
+      if not ok then Continue;
+      for j := lo + 1 to TokCount - 2 do
+        if PyNcIs(j, nm) and ((Tokens[j + 1].Kind in [tkAssign, tkColon]) or (Tokens[j - 1].Kind = tkFunction) or
+                              PySubIsFor(j - 1) or PyNcIs(j - 1, 'as') or PyNcIs(j - 1, 'lambda')) then ok := False;
+      j := PySubOuter(i, lo);
+      while ok and (j > lo) do
+      begin
+        if (Tokens[j].Kind = tkFunction) and PySubDefOwn(j, PyNcEnd(j), nm) then ok := False;
+        j := PySubOuter(j, lo);
+      end;
+      j := i;
+      while (j > lo) and not PyNcLineStart(j, lo) do Dec(j);
+      if (not ok) or (Tokens[j].Kind in [tkFunction, tkUses]) or PyNcIs(j, 'from') then Continue;
+    end;
+    line := Tokens[i].Line;
+    if two then PySubSnippet('(lambda _pxa, _pxb: X(_pxa, _pxb))' + #10, line, t)
+    else PySubSnippet('(lambda _pxa: X(_pxa))' + #10, line, t);
+    PyTbInit(b);
+    for j := 0 to t.N - 1 do
+      if (t.T[j].Kind = tkIdent) and (t.T[j].SLen = 1) then
+      begin
+        if dotted then
+        begin
+          PyTbTok(b, Tokens[i - 2]);
+          PyTbTok(b, Tokens[i - 1]);
+        end;
+        PyTbTok(b, Tokens[i]);
+      end
+      else if t.T[j].Kind <> tkNewline then PyTbTok(b, t.T[j]);
+    RemoveTokens(at, i - at + 1);
+    PyTbInsert(at, b);
+  end;
+end;
+
 procedure PySubExcChain(lo: Integer);
 var i: Integer;
 begin
@@ -1764,11 +1859,6 @@ begin
       PyExcChain := True;
       Exit;
     end;
-end;
-
-function PySubIsFor(i: Integer): Boolean;
-begin
-  Result := (Tokens[i].Kind = tkFor) or PyNcIs(i, 'for');
 end;
 
 function PySubIsIn(i: Integer): Boolean;
@@ -2139,6 +2229,8 @@ procedure PySubLower(lo: Integer);
 begin
   if PySubBusy then Exit;
   PySubBusy := True;
+  PySubImportLines(lo);
+  PySubMathValues(lo);
   PySubNamedTuples(lo);
   PySubCaptures(lo);
   PySubBuiltins(lo);

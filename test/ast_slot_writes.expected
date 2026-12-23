@@ -120,6 +120,7 @@ AN_ARG Left PyMakeIdent(symIdx)
 AN_ARG Left PyMakeIdent(tmpSym)
 AN_ARG Left PyMakeIdent(vtTmpSym)
 AN_ARG Left PyMakeIntLit(idx)
+AN_ARG Left PyMakeIntLit(k)
 AN_ARG Left PyMakeIntLit(nParams + dcCount)
 AN_ARG Left PyMakeIntLit(nParams)
 AN_ARG Left PyMakeIterOf(cNode)
@@ -177,6 +178,7 @@ AN_ARG Left bNode
 AN_ARG Left baseNode
 AN_ARG Left blobNode
 AN_ARG Left byNode
+AN_ARG Left c
 AN_ARG Left caCountLit
 AN_ARG Left caIdent
 AN_ARG Left callNode
@@ -225,6 +227,7 @@ AN_ARG Left kwDictNode
 AN_ARG Left kwLitNode
 AN_ARG Left kwNone
 AN_ARG Left kwVal
+AN_ARG Left l
 AN_ARG Left l1
 AN_ARG Left l2
 AN_ARG Left leadLit
@@ -310,6 +313,7 @@ AN_ARG Right -1
 AN_ARG Right ASTRight[chkArg]
 AN_ARG Right ASTRight[prev]
 AN_ARG Right AllocNode(AN_ARG)
+AN_ARG Right a
 AN_ARG Right a1
 AN_ARG Right a2
 AN_ARG Right a3
@@ -319,6 +323,7 @@ AN_ARG Right argHead
 AN_ARG Right argNode
 AN_ARG Right argSeq
 AN_ARG Right argsHead
+AN_ARG Right asrtA0
 AN_ARG Right asrtA1
 AN_ARG Right bfArgA
 AN_ARG Right cArgs
@@ -813,6 +818,7 @@ AN_CALL Left argSeq
 AN_CALL Left argSeq2
 AN_CALL Left argsHead
 AN_CALL Left asrtA0
+AN_CALL Left asrtA1
 AN_CALL Left atDflt
 AN_CALL Left atFld
 AN_CALL Left bArg
@@ -853,6 +859,7 @@ AN_CALL Left i
 AN_CALL Left ipA
 AN_CALL Left isArg
 AN_CALL Left j
+AN_CALL Left l
 AN_CALL Left left
 AN_CALL Left leftAddr
 AN_CALL Left lenNode

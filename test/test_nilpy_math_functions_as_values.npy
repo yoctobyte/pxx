@@ -1,0 +1,20 @@
+# math.atan2 and the like as values; import a; b on one line
+import math; import os; print(math.pi > 3, os.sep)
+from math import sin, floor, pow as mpow, atan2; print(floor(2.5))
+f = math.atan2
+print(f(1.0, 2.0) == math.atan2(1, 2))
+d = {"p": math.pow, "g": math.gcd, "s": math.sqrt, "h": math.hypot}
+print(d["p"](2, 3), d["g"](4, 6), d["s"](9), d["h"](3, 4))
+print(list(map(sin, [0])), list(map(math.floor, [1.5])), sorted([3, -1], key=math.fabs))
+ops = [sin, math.cos, atan2]
+print(ops[1](0), ops[2](0, 1), floor(1.5))
+def g(sin): return sin
+print(g(4), math.inf, math.tau > 6)
+class V:
+    def __init__(self): self.fn = math.exp
+    def go(self): return self.fn(0)
+print(V().go())
+def loc():
+    floor = 3
+    return floor
+print(loc())
