@@ -1,0 +1,22 @@
+1
+after
+ValueError passes
+nothing raised
+no types: 'k'
+True True one
+close one
+False
+close two
+caught boom
+close three
+three
+None
+6
+free [1, 2]
+KeyError 'through'
+1 6
+2 3
+1
+done
+four 7
+close four

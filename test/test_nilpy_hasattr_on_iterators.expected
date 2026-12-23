@@ -1,0 +1,14 @@
+gen ['close', 'throw', '__next__', '__iter__', '__class__']
+genexpr ['close', 'throw', '__next__', '__iter__', '__class__']
+list ['__next__', '__iter__', '__class__']
+map ['__next__', '__iter__', '__class__']
+zip ['__next__', '__iter__', '__class__']
+rev ['__next__', '__iter__', '__class__']
+enum ['__next__', '__iter__', '__class__']
+filter ['__next__', '__iter__', '__class__']
+str ['__next__', '__iter__', '__class__']
+dict ['__next__', '__iter__', '__class__']
+range ['__next__', '__iter__', '__class__']
+True False
+False True
+[] no close

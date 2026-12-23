@@ -18582,7 +18582,8 @@ begin
             (rec = REC_UCLASS_BASE + FindUClass('TPyBytes')) or
             (rec = REC_UCLASS_BASE + FindUClass('TPyDeque')) or
             (rec = REC_UCLASS_BASE + FindUClass('TPyRange')) or
-            (rec = REC_UCLASS_BASE + FindUClass('TPyComplex'));
+            (rec = REC_UCLASS_BASE + FindUClass('TPyComplex')) or
+            (rec = REC_UCLASS_BASE + FindUClass('TPyIter'));
 end;
 
 function PySeqHasAttrFixable(recvNode: Integer): Boolean;

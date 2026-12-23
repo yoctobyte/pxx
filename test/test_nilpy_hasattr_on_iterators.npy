@@ -1,0 +1,15 @@
+# An iterator has __next__ and __iter__; only a generator has close and throw.
+def g():
+    yield 1
+its = [("gen", g()), ("genexpr", (x for x in [1])), ("list", iter([1])), ("map", map(str, [1])), ("zip", zip([1], [2])), ("rev", reversed([1])), ("enum", enumerate([1])), ("filter", filter(None, [1])), ("str", iter("ab")), ("dict", iter({1: 2})), ("range", iter(range(3)))]
+names = ["close", "throw", "__next__", "__iter__", "__len__", "read", "at", "Create", "FKind", "nextval", "__class__", "nope"]
+for n, o in its:
+    print(n, [m for m in names if hasattr(o, m)])
+x = g()
+print(hasattr(x, "close"), hasattr(x, "FKind"))
+y = iter([1])
+print(hasattr(y, "close"), hasattr(y, "__next__"))
+z = g()
+f = getattr(z, "close")
+f()
+print(list(z), getattr(y, "close", "no close"))

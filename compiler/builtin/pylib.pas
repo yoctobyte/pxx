@@ -6526,6 +6526,17 @@ begin
   else if b = Pointer(TPyDeque) then yes := Pos(key, SF_DEQ) > 0
   else if b = Pointer(TPyRange) then yes := Pos(key, SF_RNG) > 0
   else if b = Pointer(TPyComplex) then yes := Pos(key, SF_CPLX) > 0
+  else if b = Pointer(TPyIter) then
+  begin
+    yes := (nm = '__next__') or (nm = '__iter__');
+    if TPyIter(obj).FIsGen then
+    begin
+      { what @contextmanager makes is a generator here, and has these two }
+      if (nm = '__enter__') or (nm = '__exit__') then Exit;
+      { not `send` and the gi_ names: there is nothing behind them }
+      yes := yes or (nm = 'close') or (nm = 'throw') or (nm = '__name__') or (nm = '__qualname__');
+    end;
+  end
   else Exit;
   if yes or (Pos(key, SF_OBJ) > 0) then Result := 1 else Result := 0;
 end;
@@ -6540,7 +6551,8 @@ begin
   if obj = nil then Exit;
   cls := PPointer(PtrUInt(PPointer(obj)^) - 8)^;
   if (cls = Pointer(TPyList)) or (cls = Pointer(TPyDict)) or (cls = Pointer(TPyBytes))
-     or (cls = Pointer(TPyDeque)) or (cls = Pointer(TPyRange)) or (cls = Pointer(TPyComplex)) then
+     or (cls = Pointer(TPyDeque)) or (cls = Pointer(TPyRange)) or (cls = Pointer(TPyComplex))
+     or (cls = Pointer(TPyIter)) then
   begin
     Result := PySurfaceOf(cls, obj, nm);
     Exit;

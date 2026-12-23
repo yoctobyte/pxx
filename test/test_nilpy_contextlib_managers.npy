@@ -1,0 +1,93 @@
+# contextlib.suppress, closing and nullcontext.
+import contextlib
+from contextlib import closing, nullcontext, suppress
+
+d = {"a": 1}
+with suppress(KeyError):
+    print(d["a"])
+    print(d["zz"])
+    print("not reached")
+print("after")
+with suppress(ValueError, KeyError):
+    int("x")
+with suppress(LookupError):
+    [1][5]
+try:
+    with suppress(KeyError):
+        int("x")
+except ValueError:
+    print("ValueError passes")
+with suppress(KeyError):
+    print("nothing raised")
+try:
+    with suppress():
+        raise KeyError("k")
+except KeyError as e:
+    print("no types:", e)
+
+
+class Conn:
+    def __init__(self, name):
+        self.name = name
+        self.open = True
+
+    def close(self):
+        self.open = False
+        print("close", self.name)
+
+
+c = Conn("one")
+with closing(c) as k:
+    print(k is c, k.open, k.name)
+print(c.open)
+try:
+    with contextlib.closing(Conn("two")) as k:
+        raise RuntimeError("boom")
+except RuntimeError as e:
+    print("caught", e)
+
+
+def first(c):
+    with closing(c) as k:
+        return k.name
+
+
+print(first(Conn("three")))
+
+with nullcontext() as n:
+    print(n)
+with nullcontext(5) as n:
+    print(n + 1)
+
+
+def show(lock=None):
+    with lock or nullcontext("free") as got:
+        return got
+
+
+print(show(), show(nullcontext([1, 2])))
+try:
+    with nullcontext():
+        raise KeyError("through")
+except KeyError as e:
+    print("KeyError", e)
+for i in range(3):
+    with suppress(ZeroDivisionError):
+        print(i, 6 // i)
+s = suppress(KeyError)
+for k in ("a", "b"):
+    with s:
+        print(d[k])
+with suppress(OSError):
+    open("/nonexistent/file")
+print("done")
+
+
+class MyErr(KeyError):
+    pass
+
+
+with suppress(KeyError):
+    raise MyErr("sub")
+with closing(Conn("four")) as a, nullcontext(7) as b:
+    print(a.name, b)
