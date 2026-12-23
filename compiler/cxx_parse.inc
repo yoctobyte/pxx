@@ -2024,7 +2024,12 @@ begin
   end;
   if not CtIsDependent(u) then begin Result := True; Exit; end;
   case CtTKind[u] of
-    ctkDependent: Result := CpOnlyDecltypeDep(CtTSub[u], depth + 1);
+    { a member type of a qualifier that itself depends through a decltype;
+      one of a concrete template-id (`std::conditional<sizeof (long double)
+      != 1, long double, X>::type`, not folded while parsing) is not, and
+      resolving it here took the primary of fmt's buffer_sizes<long_double> }
+    ctkDependent: Result := (CtTSub[u] >= 0) and CtIsDependent(CtTSub[u]) and
+                            CpOnlyDecltypeDep(CtTSub[u], depth + 1);
     ctkPtr, ctkLRef, ctkRRef, ctkArray: Result := CpOnlyDecltypeDep(CtTSub[u], depth + 1);
     ctkSpecial:
       begin
