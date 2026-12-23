@@ -40,4 +40,4 @@ variable trace got one instead of three; `canvas.delete(*ids)` raised.
 What is left went to [[feature-nilpy-tkinter-small-gaps]].
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 6b721ad870.
