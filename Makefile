@@ -23780,6 +23780,14 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_math_builtins_in_constants "$$($(TESTTMP)/c_math_builtins_in_constants)" "$$(cat test/c_math_builtins_in_constants.expected)"
 	$(COMPILER) test/c_over_aligned_locals_and_stack_parameters.c $(TESTTMP)/c_over_aligned_locals_and_stack_parameters > /dev/null
 	tools/expect_same.sh c_over_aligned_locals_and_stack_parameters "$$($(TESTTMP)/c_over_aligned_locals_and_stack_parameters)" "$$(cat test/c_over_aligned_locals_and_stack_parameters.expected)"
+	$(COMPILER) test/c_conditional_of_int_and_unsigned.c $(TESTTMP)/c_conditional_of_int_and_unsigned > /dev/null
+	tools/expect_same.sh c_conditional_of_int_and_unsigned "$$($(TESTTMP)/c_conditional_of_int_and_unsigned)" "$$(cat test/c_conditional_of_int_and_unsigned.expected)"
+	$(COMPILER) test/c_types_of_expressions.c $(TESTTMP)/c_types_of_expressions > /dev/null
+	tools/expect_same.sh c_types_of_expressions "$$($(TESTTMP)/c_types_of_expressions)" "$$(cat test/c_types_of_expressions.expected)"
+	$(COMPILER) test/c_constant_initializers_random.c $(TESTTMP)/c_constant_initializers_random > /dev/null
+	tools/expect_same.sh c_constant_initializers_random "$$($(TESTTMP)/c_constant_initializers_random)" "$$(cat test/c_constant_initializers_random.expected)"
+	$(COMPILER) test/c_constant_initializers_random_2.c $(TESTTMP)/c_constant_initializers_random_2 > /dev/null
+	tools/expect_same.sh c_constant_initializers_random_2 "$$($(TESTTMP)/c_constant_initializers_random_2)" "$$(cat test/c_constant_initializers_random_2.expected)"
 	$(COMPILER) test/c_crtl_string_scans.c $(TESTTMP)/c_crtl_string_scans > /dev/null
 	tools/expect_same.sh c_crtl_string_scans "$$($(TESTTMP)/c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	$(COMPILER) test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random > /dev/null

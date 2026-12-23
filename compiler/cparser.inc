@@ -428,7 +428,10 @@ function CEvalConstLogOr: Int64; forward;
 function CTryParseStaticAssert: Boolean; forward;
 function CEvalConstFloatExpr: Double; forward;
 procedure CConstCast(out known, uns, wide: Boolean; out bits: Integer); forward;
-function CEvalConstFloatPrimary: Double; forward;
+function CEvalConstFloatCast(bits: Integer; uns: Boolean): Int64; forward;
+function CEvalConstFloatCastTk(tk: TTypeKind): Int64; forward;
+function CEvalConstToDouble: Double; forward;
+function CEvalConstToInt(tk: TTypeKind): Int64; forward;
 function CEvalConstPrimary: Int64; forward;
 function CConstFloatGroupAt(k: Integer): Boolean; forward;
 function CFloatBuiltinAt(k: Integer): Integer; forward;
@@ -632,9 +635,19 @@ begin
     tTk := CIntegerPromoteTk(tTk);
     eTk := CIntegerPromoteTk(eTk);
     if tTk = eTk then Result := Ord(tTk)
-    else if (tTk = tyUInt64) or (eTk = tyUInt64) then Result := Ord(tyUInt64)
-    else if (tTk = tyInt64) or (eTk = tyInt64) then Result := Ord(tyInt64)
-    else Result := Ord(tyInteger);
+    else
+    begin
+      { the wider type, or the unsigned one of two as wide: int and unsigned
+        gave int. bug-c-a-conditional-of-int-and-unsigned-is-int }
+      if TypeSlotSize(eTk) > TypeSlotSize(tTk) then tTk := eTk
+      else if (TypeSlotSize(eTk) = TypeSlotSize(tTk)) and (eTk in [tyUInt32, tyUInt64, tyNativeUInt]) then tTk := eTk;
+      if TypeSlotSize(tTk) = 8 then
+      begin
+        if tTk in [tyUInt64, tyNativeUInt] then Result := Ord(tyUInt64) else Result := Ord(tyInt64);
+      end
+      else if tTk in [tyUInt32, tyNativeUInt] then Result := Ord(tyUInt32)
+      else Result := Ord(tyInteger);
+    end;
   end
   else if TypeIsOrdinal(tTk) and ((eTk = tyPointer) or (eTk = tyString)) then
     { `c ? 0 : "s"` (NULL is 0 in crtl): a null pointer constant against a
@@ -7070,7 +7083,7 @@ begin
         { back to the first token inside the `(`, the position savedPos names }
         TokPos := savedPos - 1; Next;
       end;
-      node := ParseCExpr;
+      node := ParseCCommaExpr;   { `sizeof (a, b)` is b's }
       { SIZING BY THE RESULT TYPE IS WRONG FOR AN ARRAY OBJECT, and this is the
         one place that reads a node rather than a token walk, so it is the one
         place that had no array rule. An array-typed expression yields its
@@ -7102,6 +7115,8 @@ begin
       if (saRec <> REC_NONE) and
          CSizeofRecFieldBytes(saRec, GetASTIdentName(node), sz) then
         { sized as the FIELD OBJECT, above }
+      else if (node >= 0) and (ASTKind[node] = AN_COMMA) and CNodeDecaysToPointer(ASTRight[node]) then
+        sz := TARGET_PTR_SIZE   { an array after a comma has decayed }
       else if CSizeofDecayedDeref(node, sz) then
         { `*(x)` of a pointer-to-array: the array, see CSizeofDecayedDeref }
       else
@@ -8125,7 +8140,7 @@ begin
       { `(int) (0.54 * (1L << 8) + 0.5)`: an integer constant, as gcc folds it
         (CConstFloatGroupAt). The cast below then converts int to int. }
       operand := AllocNode(AN_INT_LIT);
-      ASTIVal[operand] := Trunc(CEvalConstFloatPrimary());
+      ASTIVal[operand] := CEvalConstFloatCastTk(castTk);
       ASTTk[operand] := Ord(tyInt64);
     end
     else
@@ -8226,6 +8241,13 @@ begin
     if (castDepth = 0) and (castTk = tyBool8) then
     begin
       Result := CNormalizeToBool(tyBool8, operand);
+      if IntToTypeKind(ASTTk[Result]) = tyBoolean then
+      begin
+        { a comparison's int 0 or 1, but this expression's type is _Bool }
+        node := AllocNode(AN_PTR_CAST);
+        ASTLeft[node] := Result; ASTIVal[node] := -1; ASTTk[node] := Ord(tyBool8);
+        Result := node;
+      end;
       Exit;
     end;
     { A NUMERIC float<->int cast must CONVERT, not bit-reinterpret: `(int)1.5`==1,
@@ -8582,6 +8604,14 @@ begin
       if CIsVecNode(operand) then begin Result := operand; Exit; end;
       CRefuseRecordOperand(operand, 'unary +');
       Result := CPromoteChar(operand);   { unary + promotes its operand too }
+      opTk := IntToTypeKind(ASTTk[Result]);
+      if (opTk <> tyBoolean) and TypeIsOrdinal(opTk) and (TypeSlotSize(opTk) < 4) then
+      begin
+        { `typeof (+s)` of a short is int }
+        node := AllocNode(AN_PTR_CAST);
+        ASTLeft[node] := Result; ASTIVal[node] := -1; ASTTk[node] := Ord(tyInteger);
+        Result := node;
+      end;
     end;
     tkNot:   { `~` bitwise NOT }
     begin
@@ -9462,6 +9492,12 @@ begin
     ASTLeft[node] := CCondOf(left);   { condition }
     ASTRight[node] := pair;
     ASTTk[node] := CTernaryResultTk(thenE, elseE);
+    if IntToTypeKind(ASTTk[node]) = tyUInt32 then
+    begin
+      { the signed arm converts: `c ? -1 : 0u` is 4294967295 }
+      if IntToTypeKind(ASTTk[thenE]) <> tyUInt32 then ASTLeft[pair] := CTrunc32(thenE);
+      if IntToTypeKind(ASTTk[elseE]) <> tyUInt32 then ASTRight[pair] := CTrunc32(elseE);
+    end;
     if CProgramMode and (CNodeDecaysToPointer(thenE) or CNodeDecaysToPointer(elseE)) then
     begin
       ASTTk[node] := Ord(tyPointer);
@@ -20497,14 +20533,7 @@ begin
           while CurTok.Kind = tkBegin do begin Next; Inc(gBr); end;
           { an element with a float leaf folds in double and converts toward
             zero (the integer folder handles only `(int)<float group>`) }
-          if CConstInitHasFloat(TokPos - 1) then
-          begin
-            dvv := CEvalConstFloatExpr;
-            if baseTk = tyBool8 then begin if dvv <> 0.0 then initV := 1 else initV := 0; end
-            else initV := Trunc(dvv);
-          end
-          else
-          initV := CBoolConstV(baseTk, CEvalConstExpr);
+          initV := CEvalConstToInt(baseTk);
           while gBr > 0 do begin Eat(tkComma); Expect(tkEnd, '}'); Dec(gBr); end;
           if rangeHiG >= ei then
           begin
@@ -20566,12 +20595,10 @@ begin
           negFloat := False;
           fk := TokPos - 1;
           if Tokens[fk].Kind in [tkMinus, tkPlus] then Inc(fk);
-          if CConstInitHasFloat(TokPos - 1) and
-             not ((Tokens[fk].Kind = tkFloat) and (Tokens[fk + 1].Kind in [tkComma, tkEnd])) then
+          if not ((Tokens[fk].Kind = tkFloat) and (Tokens[fk + 1].Kind in [tkComma, tkEnd])) then
           begin
-            { more than a bare literal, with a float leaf: `1 ? 2.5 : 3.5`,
-              `0.5 * 3`. The integer folder below stalled on the float arm. }
-            dvv := CEvalConstFloatExpr;
+            { more than a bare literal: `1 ? 2.5 : 3.5`, `0.5 * 3`, `-3 + 5` }
+            dvv := CEvalConstToDouble;
             Move(dvv, initV, 8);
           end
           else
@@ -20590,11 +20617,7 @@ begin
           end
           else
           begin
-            { integer (or const-expr) element assigned to a float array: fold and
-              reinterpret the integer VALUE as double bits. }
-            initV := CEvalConstExpr;
-            if negFloat then initV := -initV;
-            dvv := initV; Move(dvv, initV, 8);
+            Error('C: a floating constant expected');
           end;
           end;
           while gBr > 0 do begin Eat(tkComma); Expect(tkEnd, '}'); Dec(gBr); end;
@@ -20769,18 +20792,13 @@ begin
           (`double x = 100;`). Fold with CEvalConstExpr; for a float target,
           reinterpret the integer value as its IEEE-754 double bits (the value
           lowering then narrows a tySingle slot). }
-        if TypeIsFloat(baseTk) and not CConstInitHasFloat(TokPos - 1) then
+        if TypeIsFloat(baseTk) then
         begin
-          dvv := CEvalConstExpr;       { integer arithmetic, converted }
-          Move(dvv, initV, 8);
-        end
-        else if TypeIsFloat(baseTk) then
-        begin
-          dvv := CEvalConstFloatExpr;  { fold in Double (float leaves + arithmetic) }
+          dvv := CEvalConstToDouble;
           Move(dvv, initV, 8);         { IEEE-754 bits of the folded value }
         end
         else
-          initV := CBoolConstV(baseTk, CEvalConstExpr);
+          initV := CEvalConstToInt(baseTk);
         PendingInitSym[PendingInitCount]  := idx;
         PendingInitElem[PendingInitCount] := PI_ELEM_NONE;
         PendingInitFOff[PendingInitCount] := -1;
@@ -28336,6 +28354,29 @@ begin
       else if nm = '__builtin_' + nms[i] + 'f' then Result := i + 16;
 end;
 
+{ token k is a type word for a float type: 1 float, 2 double or long double,
+  a typedef for one of them included; 0 otherwise }
+function CFloatTypeWordAt(k: Integer): Integer;
+var ti: Integer;
+begin
+  Result := 0;
+  if Tokens[k].Kind = tkCFloat then Result := 1
+  else if Tokens[k].Kind = tkCDouble then Result := 2
+  else if Tokens[k].Kind = tkIdent then
+  begin
+    ti := FindCTypedef(GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen));
+    if (ti < 0) or (CTypedefPtrDepth[ti] > 0) or (CTypedefNDims[ti] > 0) or CTypedefIsFnType[ti] then Exit;
+    if CTypedefTk[ti] = Ord(tySingle) then Result := 1
+    else if (CTypedefTk[ti] = Ord(tyDouble)) or (CTypedefTk[ti] = Ord(tyExtended)) then Result := 2;
+  end;
+end;
+
+{ token k makes a constant expression a floating one }
+function CTokIsFloatLeaf(k: Integer): Boolean;
+begin
+  Result := (Tokens[k].Kind = tkFloat) or (CFloatTypeWordAt(k) > 0) or (CFloatBuiltinAt(k) > 0);
+end;
+
 { has the parenthesized group opening at token k a float leaf? }
 function CGroupHasFloat(k: Integer): Boolean;
 var depth: Integer;
@@ -28350,7 +28391,7 @@ begin
       tkFloat, tkCFloat, tkCDouble: begin Result := True; Exit; end;
       tkIdent:
         if CTokIs(k, 'sizeof') then begin k := CSkipSizeofAt(k); Continue; end
-        else if CFloatBuiltinAt(k) > 0 then begin Result := True; Exit; end;
+        else if CTokIsFloatLeaf(k) then begin Result := True; Exit; end;
       tkEOF: Exit;
     end;
     Inc(k);
@@ -28375,162 +28416,10 @@ begin
       tkFloat, tkCFloat, tkCDouble: begin Result := True; Exit; end;
       tkIdent:
         if CTokIs(k, 'sizeof') then begin k := CSkipSizeofAt(k); Continue; end
-        else if CFloatBuiltinAt(k) > 0 then begin Result := True; Exit; end;
+        else if CTokIsFloatLeaf(k) then begin Result := True; Exit; end;
       tkEOF: Exit;
     end;
     Inc(k);
-  end;
-end;
-
-var
-  { the value the float folder just gave has an INTEGER type: `3 / 2 + 0.25`
-    divides integers first, and is 1.25 }
-  CFoldIsInt: Boolean = False;
-  { ...or float: `1.1f * 3` is computed and rounded as a float }
-  CFoldIsF: Boolean = False;
-
-{ The usual conversions of a and b, whose types are (li, lf) and CFoldIsInt,
-  CFoldIsF: both to float when one is a float and neither a double. Returns
-  whether the operation is a float one, and leaves its type in the flags. }
-function CFoldConv(var a, b: Double; li, lf: Boolean): Boolean;
-var f: Single;
-begin
-  Result := (lf or CFoldIsF) and (li or lf) and (CFoldIsInt or CFoldIsF);
-  if Result then
-  begin
-    f := a; a := f;
-    f := b; b := f;
-  end;
-  CFoldIsInt := li and CFoldIsInt;
-  CFoldIsF := Result;
-end;
-
-function CFoldRound(d: Double): Double;
-var f: Single;
-begin
-  Result := d;
-  if CFoldIsF then begin f := d; Result := f; end;
-end;
-
-function CEvalConstFloatPrimary: Double;
-var idx: Integer; iv, sgn: Int64; dv: Double; fnName: AnsiString;
-    cKnown, cUns, cWide, castF: Boolean; cBits: Integer;
-begin
-  Result := 0.0;
-  CFoldIsInt := False;
-  CFoldIsF := False;
-  if CurTok.Kind = tkLParen then
-  begin
-    Next;
-    if IsCTypeTok then
-    begin
-      { numeric cast `(double)expr` — the value is unchanged for folding.
-        A cast to an INTEGER type converts: toward zero, then to its width
-        (pixman's `(pixman_fixed_t) ((d) * 65536.0)` tables; the value kept
-        its fraction). CConstCast reads the type words, typedefs included,
-        and leaves CurTok after the `)`; a float type is not `known`. }
-      castF := CurTok.Kind = tkCFloat;
-      CConstCast(cKnown, cUns, cWide, cBits);
-      Result := CEvalConstFloatPrimary();
-      if cKnown and (cBits = 1) then
-      begin if Result <> 0.0 then Result := 1.0; end
-      else if cKnown then
-      begin
-        iv := Trunc(Result);
-        if cBits = 8 then
-        begin iv := iv and $FF; if (not cUns) and (iv >= $80) then iv := iv - $100; end
-        else if cBits = 16 then
-        begin iv := iv and $FFFF; if (not cUns) and (iv >= $8000) then iv := iv - $10000; end
-        else if cBits = 32 then
-        begin iv := iv and $FFFFFFFF; if (not cUns) and (iv >= $80000000) then iv := iv - $100000000; end;
-        Result := iv;
-      end;
-      CFoldIsInt := cKnown;
-      CFoldIsF := castF;
-      Result := CFoldRound(Result);
-    end
-    else if not CGroupHasFloat(TokPos - 2) then
-    begin
-      { no float leaf inside: an integer group such as `(1L << 8)`, which
-        this chain has no shift for }
-      Result := CEvalConstExpr;
-      CFoldIsInt := True;
-      CFoldIsF := False;
-      if CurTok.Kind = tkRParen then Next;
-    end
-    else
-    begin
-      Result := CEvalConstFloatExpr;
-      if CurTok.Kind = tkRParen then Next;
-    end;
-  end
-  else if CurTok.Kind = tkMinus then begin Next; Result := -CEvalConstFloatPrimary(); end
-  else if CurTok.Kind = tkPlus then begin Next; Result := CEvalConstFloatPrimary(); end
-  else if CurTok.Kind = tkLogNot then
-  begin
-    Next;
-    if CEvalConstFloatPrimary() = 0.0 then Result := 1.0 else Result := 0.0;
-    CFoldIsInt := True;
-    CFoldIsF := False;
-  end
-  else if CurTok.Kind = tkFloat then
-    begin iv := CurTok.IVal; Move(iv, dv, 8); Result := dv; CFoldIsInt := False; CFoldIsF := (CAttrFlags[TokPos - 1] and 64) <> 0; Next; end
-  else if CurTok.Kind = tkInteger then begin Result := CurTok.IVal; CFoldIsInt := True; Next; end
-  else if CFloatBuiltinAt(TokPos - 1) > 0 then
-  begin
-    cBits := CFloatBuiltinAt(TokPos - 1);
-    fnName := CurTok.SVal;
-    Next; Next;   { name, '(' }
-    Result := CEvalConstFloatExpr;
-    if cBits >= 3 then
-    begin
-      CFoldIsF := cBits >= 16;
-      Result := CFoldRound(Result);
-      dv := 0.0;
-      if (cBits and 15) >= 8 then
-      begin
-        Expect(tkComma, ',');
-        dv := CEvalConstFloatExpr;
-        CFoldIsF := cBits >= 16;
-        dv := CFoldRound(dv);
-      end;
-      Expect(tkRParen, ')');
-      if ((cBits and 15) = 3) and (Result < 0.0) then
-        Error('C: initializer element is not a constant: ' + fnName + ' of a negative number');
-      Result := CFoldRound(CFoldMath(cBits and 15, Result, dv));
-      CFoldIsInt := False;
-      Exit;
-    end;
-    Move(Result, iv, 8);
-    iv := iv and not (Int64(1) shl 63);
-    if cBits = 2 then
-    begin
-      Expect(tkComma, ',');
-      dv := CEvalConstFloatExpr;
-      Move(dv, sgn, 8);
-      iv := iv or (sgn and (Int64(1) shl 63));
-    end;
-    Move(iv, Result, 8);
-    CFoldIsInt := False;
-    CFoldIsF := False;
-    Expect(tkRParen, ')');
-  end
-  else if (CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkLParen) then
-  begin
-    { sizeof, offsetof, an integer builtin. Any other call read as 0, and its
-      arguments as the elements that follow }
-    fnName := CurTok.SVal;
-    Result := CEvalConstPrimary;
-    CFoldIsInt := True;
-    CFoldIsF := False;
-    if CurTok.Kind = tkLParen then
-      Error('C: initializer element is not a constant: a call to ' + fnName);
-  end
-  else if CurTok.Kind = tkIdent then
-  begin
-    idx := FindSym(CurTok.SVal);
-    if (idx >= 0) and (Syms[idx].Kind = skConst) then begin Result := Syms[idx].ConstVal; CFoldIsInt := True; end;
-    Next;
   end;
 end;
 
@@ -28544,110 +28433,6 @@ begin
   if a = 0.0 then bits := Int64($7FF8000000000000) or (Int64(1) shl 63)   { x86's default NaN, as gcc folds it }
   else bits := Int64($7FF0000000000000) or ((va xor vb) and (Int64(1) shl 63));
   Move(bits, Result, 8);
-end;
-
-function CEvalConstFloatMul: Double;
-var rhs: Double; li, lf, isMul, bothInt: Boolean;
-begin
-  Result := CEvalConstFloatPrimary;
-  while (CurTok.Kind = tkStar) or (CurTok.Kind = tkSlash) do
-  begin
-    li := CFoldIsInt; lf := CFoldIsF; isMul := CurTok.Kind = tkStar;
-    Next;
-    rhs := CEvalConstFloatPrimary;
-    bothInt := li and CFoldIsInt;
-    CFoldConv(Result, rhs, li, lf);
-    if isMul then Result := Result * rhs
-    else
-    begin
-      Result := CFoldFloatDiv(Result, rhs);
-      if bothInt and (rhs <> 0.0) then Result := Trunc(Result);
-    end;
-    Result := CFoldRound(Result);
-  end;
-end;
-
-function CEvalConstFloatAdd: Double;
-var rhs: Double; li, lf, isAdd: Boolean;
-begin
-  Result := CEvalConstFloatMul;
-  while (CurTok.Kind = tkPlus) or (CurTok.Kind = tkMinus) do
-  begin
-    li := CFoldIsInt; lf := CFoldIsF; isAdd := CurTok.Kind = tkPlus;
-    Next;
-    rhs := CEvalConstFloatMul;
-    CFoldConv(Result, rhs, li, lf);
-    if isAdd then Result := Result + rhs else Result := Result - rhs;
-    Result := CFoldRound(Result);
-  end;
-end;
-
-{ Comparisons on float operands give 0 or 1: `double d = 2.5 > 1.0;` is 1. }
-function CEvalConstFloatRel: Double;
-var a, b: Double; op: Integer; li, lf: Boolean;
-begin
-  a := CEvalConstFloatAdd;
-  while CurTok.Kind in [tkLt, tkGt, tkLe, tkGe] do
-  begin
-    op := Ord(CurTok.Kind);
-    li := CFoldIsInt; lf := CFoldIsF;
-    Next;
-    b := CEvalConstFloatAdd;
-    CFoldConv(a, b, li, lf);
-    if op = Ord(tkLt) then begin if a < b then a := 1.0 else a := 0.0; end
-    else if op = Ord(tkGt) then begin if a > b then a := 1.0 else a := 0.0; end
-    else if op = Ord(tkLe) then begin if a <= b then a := 1.0 else a := 0.0; end
-    else begin if a >= b then a := 1.0 else a := 0.0; end;
-    CFoldIsInt := True;
-    CFoldIsF := False;
-  end;
-  Result := a;
-end;
-
-function CEvalConstFloatEq: Double;
-var a, b: Double; isEq, li, lf: Boolean;
-begin
-  Result := CEvalConstFloatRel;
-  while CurTok.Kind in [tkEq, tkNeq] do
-  begin
-    isEq := CurTok.Kind = tkEq;
-    li := CFoldIsInt; lf := CFoldIsF;
-    Next;
-    b := CEvalConstFloatRel;
-    a := Result;
-    CFoldConv(a, b, li, lf);
-    if (a = b) = isEq then Result := 1.0 else Result := 0.0;
-    CFoldIsInt := True;
-    CFoldIsF := False;
-  end;
-end;
-
-function CEvalConstFloatAnd: Double;
-var b: Double;
-begin
-  Result := CEvalConstFloatEq;
-  while CurTok.Kind = tkAnd do
-  begin
-    Next;
-    b := CEvalConstFloatEq;
-    if (Result <> 0.0) and (b <> 0.0) then Result := 1.0 else Result := 0.0;
-    CFoldIsInt := True;
-    CFoldIsF := False;
-  end;
-end;
-
-function CEvalConstFloatOr: Double;
-var b: Double;
-begin
-  Result := CEvalConstFloatAnd;
-  while CurTok.Kind = tkOr do
-  begin
-    Next;
-    b := CEvalConstFloatAnd;
-    if (Result <> 0.0) or (b <> 0.0) then Result := 1.0 else Result := 0.0;
-    CFoldIsInt := True;
-    CFoldIsF := False;
-  end;
 end;
 
 { The `(` at token k opens a cast in a constant expression: 0 no, 1 to an
@@ -28664,6 +28449,7 @@ begin
       tkLParen: Inc(depth);
       tkRParen: begin Dec(depth); if depth = 0 then Break; end;
       tkCFloat, tkCDouble: flt := True;
+      tkIdent: if CFloatTypeWordAt(close) > 0 then flt := True;
       tkInteger, tkFloat, tkString, tkEOF: Exit;
     end;
     Inc(close);
@@ -28739,11 +28525,10 @@ begin
       tkQuestion: begin hasTest := True; if depth = 0 then Inc(quest); end;
       tkColon: if depth = 0 then begin if quest = 0 then Break; Dec(quest); end;
       tkLt, tkGt, tkLe, tkGe, tkEq, tkNeq, tkAnd, tkOr, tkLogNot: hasTest := True;
-      tkShl, tkShr, tkAmp, tkPipe, tkXor, tkMod, tkNot: if depth = 0 then Exit;
       tkFloat, tkCFloat, tkCDouble: begin hasFloat := True; hasTest := True; end;
       tkIdent:
         if CTokIs(k, 'sizeof') then begin k := CSkipSizeofAt(k); Continue; end
-        else if CFloatBuiltinAt(k) > 0 then begin hasFloat := True; hasTest := True; end   { `int k = __builtin_sqrt (17.0);` }
+        else if CTokIsFloatLeaf(k) then begin hasFloat := True; hasTest := True; end   { `int k = __builtin_sqrt (17.0);` }
         else if not ((k > 0) and (Tokens[k - 1].Kind = tkLParen) and (Tokens[k + 1].Kind = tkRParen)) then
         begin
           idx := FindSym(GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen));
@@ -28758,51 +28543,6 @@ begin
     Inc(k);
   end;
   Result := hasFloat and hasTest;
-end;
-
-{ A conditional whose arms are float: `double d = 1 ? 2.5 : 3.5;`. This
-  chain stopped at the `?`, so the global took the CONDITION's value (1) and
-  the rest of the initializer was skipped, silently; inside a float array
-  the integer folder stalled on the float arm and pxx hung. A condition with
-  no float leaf before its `?` goes to the integer folder, which knows
-  sizeof, casts, shifts and && ||; one with a float leaf compares in double.
-  bug-c-a-conditional-or-comparison-in-a-float-constant-initializer-is-dropped }
-function CEvalConstFloatExpr: Double;
-var k, depth: Integer; condFloat, hasQ, li, lf: Boolean; t, e: Double;
-begin
-  condFloat := False; hasQ := False;
-  depth := 0;
-  k := TokPos - 1;
-  while (k >= 0) and (k < TokCount) do
-  begin
-    case Tokens[k].Kind of
-      tkLParen, tkLBrack, tkBegin: Inc(depth);
-      tkRParen, tkRBrack, tkEnd: begin if depth = 0 then Break; Dec(depth); end;
-      tkComma, tkSemicolon, tkColon, tkEOF: if depth = 0 then Break;
-      tkQuestion: if depth = 0 then begin hasQ := True; Break; end;
-      tkFloat, tkCFloat, tkCDouble: condFloat := True;
-    end;
-    Inc(k);
-  end;
-  if hasQ and not condFloat then
-  begin
-    Result := CEvalConstLogOr;
-    CFoldIsInt := True; CFoldIsF := False;
-  end
-  else
-    Result := CEvalConstFloatOr;
-  if CurTok.Kind = tkQuestion then
-  begin
-    Next;
-    { the parentheses make these calls: bare, the name is this function's
-      own Result }
-    t := CEvalConstFloatExpr();
-    li := CFoldIsInt; lf := CFoldIsF;
-    if CurTok.Kind = tkColon then Next;
-    e := CEvalConstFloatExpr();
-    CFoldConv(t, e, li, lf);
-    if Result <> 0.0 then Result := t else Result := e;
-  end;
 end;
 
 { The constant folder's TYPE: C's usual arithmetic conversions over the four
@@ -28840,6 +28580,406 @@ function CConstLess(a, b: Int64): Boolean;
 begin
   if CConstUns and CConstWide and ((a < 0) <> (b < 0)) then Result := b < 0
   else Result := a < b;
+end;
+
+{ A constant with its C type: k is 0 for an integer (i, uns, wide as the
+  integer folder's CConstUns, CConstWide), 1 for float, 2 for double (d).
+  The float folder kept every value as a double, and lost the signedness, the
+  wrap-around and the plain zero of the integers in it.
+  bug-c-integers-in-a-floating-constant-lose-their-type }
+type
+  TCNum = record
+    k: Integer;
+    i: Int64;
+    uns, wide: Boolean;
+    d: Double;
+  end;
+
+procedure CNumTernary(var r: TCNum); forward;
+
+{ the value of a 64-bit integer as a double; an unsigned one with its top bit
+  set is halved first, the lost bit kept for the rounding }
+function CIntToDouble(v: Int64; uns: Boolean): Double;
+var h: Int64; d: Double;
+begin
+  if uns and (v < 0) then
+  begin
+    h := (v shr 1) or (v and 1);
+    d := h;
+    Result := d * 2.0;
+  end
+  else begin d := v; Result := d; end;
+end;
+
+function CNumDouble(var r: TCNum): Double;
+begin
+  if r.k = 0 then Result := CIntToDouble(r.i, r.uns and r.wide)
+  else Result := r.d;
+end;
+
+function CNumTrue(var r: TCNum): Boolean;
+begin
+  if r.k = 0 then Result := r.i <> 0 else Result := r.d <> 0.0;
+end;
+
+procedure CNumSetInt(var r: TCNum; v: Int64; uns, wide: Boolean);
+begin
+  r.k := 0; r.uns := uns; r.wide := wide; r.d := 0.0;
+  r.i := CConstWrap(v, uns, wide);
+end;
+
+procedure CNumSetFlt(var r: TCNum; d: Double; k: Integer);
+var f: Single;
+begin
+  r.k := k; r.i := 0; r.uns := False; r.wide := False;
+  if k = 1 then begin f := d; d := f; end;
+  r.d := d;
+end;
+
+{ d converted to an integer of that many bits: toward zero, and out of range
+  (undefined in C) to the nearest value, as gcc folds it }
+function CDoubleToInt(d: Double; bits: Integer; uns: Boolean): Int64;
+var lim: Double;
+begin
+  Result := 0;
+  if d <> d then Exit;
+  if uns then
+  begin
+    if d <= 0.0 then Exit;
+    if bits >= 64 then
+    begin
+      if d >= 18446744073709551616.0 then Result := -1
+      else if d >= 9223372036854775808.0 then Result := Trunc(d - 9223372036854775808.0) + Low(Int64)
+      else Result := Trunc(d);
+      Exit;
+    end;
+    lim := Int64(1) shl bits;
+    if d >= lim then Result := (Int64(1) shl bits) - 1 else Result := Trunc(d);
+    Exit;
+  end;
+  if bits >= 64 then
+  begin
+    if d >= 9223372036854775808.0 then Result := High(Int64)
+    else if d <= -9223372036854775808.0 then Result := Low(Int64)
+    else Result := Trunc(d);
+    Exit;
+  end;
+  lim := Int64(1) shl (bits - 1);
+  if d >= lim then Result := (Int64(1) shl (bits - 1)) - 1
+  else if d <= -lim then Result := -(Int64(1) shl (bits - 1))
+  else Result := Trunc(d);
+end;
+
+{ the usual arithmetic conversions }
+procedure CNumConv(var a, b: TCNum);
+var k: Integer; lu, lw: Boolean;
+begin
+  k := a.k;
+  if b.k > k then k := b.k;
+  if k = 0 then
+  begin
+    lu := CConstUns; lw := CConstWide;
+    CConstConv(a.uns, a.wide, b.uns, b.wide);
+    CNumSetInt(a, a.i, CConstUns, CConstWide);
+    CNumSetInt(b, b.i, CConstUns, CConstWide);
+    CConstUns := lu; CConstWide := lw;
+  end
+  else
+  begin
+    CNumSetFlt(a, CNumDouble(a), k);
+    CNumSetFlt(b, CNumDouble(b), k);
+  end;
+end;
+
+{ 0 no type here, 1 float, 2 double (or long double): the cast whose first
+  type word is token k, up to its closing parenthesis }
+function CCastFloatKind(k: Integer): Integer;
+begin
+  Result := 0;
+  while (k < TokCount) and (Tokens[k].Kind <> tkRParen) and (Tokens[k].Kind <> tkEOF) do
+  begin
+    if Tokens[k].Kind in [tkStar, tkLParen] then begin Result := 0; Exit; end;
+    if CFloatTypeWordAt(k) > 0 then Result := CFloatTypeWordAt(k);
+    Inc(k);
+  end;
+end;
+
+procedure CNumBuiltin(var r: TCNum; op: Integer);
+var nm: AnsiString; x, y: Double; vx, vy: Int64; k: Integer; b: TCNum;
+begin
+  nm := CurTok.SVal;
+  Next; Next;   { name, '(' }
+  k := 2;
+  if (op >= 16) or (nm[Length(nm)] = 'f') then k := 1;
+  op := op and 15;
+  CNumTernary(r);
+  CNumSetFlt(r, CNumDouble(r), k);
+  x := r.d; y := 0.0;
+  if (op = 2) or (op >= 8) then
+  begin
+    Expect(tkComma, ',');
+    CNumTernary(b);
+    CNumSetFlt(b, CNumDouble(b), k);
+    y := b.d;
+  end;
+  Expect(tkRParen, ')');
+  if op <= 2 then
+  begin
+    Move(x, vx, 8);
+    vx := vx and not (Int64(1) shl 63);
+    if op = 2 then begin Move(y, vy, 8); vx := vx or (vy and (Int64(1) shl 63)); end;
+    Move(vx, x, 8);
+  end
+  else
+  begin
+    if (op = 3) and (x < 0.0) then
+      Error('C: initializer element is not a constant: ' + nm + ' of a negative number');
+    x := CFoldMath(op, x, y);
+  end;
+  CNumSetFlt(r, x, k);
+end;
+
+procedure CNumUnary(var r: TCNum);
+var k, bits: Integer; known, uns, wide: Boolean; op: TTokenKind; v: Int64; dv: Double; nm: AnsiString;
+begin
+  op := CurTok.Kind;
+  if op in [tkMinus, tkPlus, tkNot, tkLogNot] then
+  begin
+    Next;
+    CNumUnary(r);
+    if op = tkLogNot then CNumSetInt(r, Ord(not CNumTrue(r)), False, False)
+    else if op = tkNot then CNumSetInt(r, r.i xor (-1), r.uns, r.wide)
+    else if op = tkMinus then
+    begin
+      if r.k = 0 then CNumSetInt(r, -r.i, r.uns, r.wide) else r.d := -r.d;
+    end;
+    Exit;
+  end;
+  if (op = tkLParen) and (CGroupHasFloat(TokPos - 1) or (CConstCastAt(TokPos - 1, k) > 0)) then
+  begin
+    Next;
+    if not IsCTypeTok then
+    begin
+      CNumTernary(r);
+      if CurTok.Kind = tkRParen then Next;
+      Exit;
+    end;
+    k := CCastFloatKind(TokPos - 1);
+    CConstCast(known, uns, wide, bits);
+    CNumUnary(r);
+    if k > 0 then CNumSetFlt(r, CNumDouble(r), k)
+    else if known then
+    begin
+      if bits = 1 then v := Ord(CNumTrue(r))
+      else if r.k > 0 then v := CDoubleToInt(r.d, bits, uns)
+      else
+      begin
+        v := r.i;
+        if bits < 32 then
+        begin
+          v := v and ((Int64(1) shl bits) - 1);
+          if (not uns) and (v >= (Int64(1) shl (bits - 1))) then v := v - (Int64(1) shl bits);
+        end;
+      end;
+      if bits < 32 then CNumSetInt(r, v, False, False) else CNumSetInt(r, v, uns, wide);
+    end;
+    Exit;
+  end;
+  if op = tkFloat then
+  begin
+    v := CurTok.IVal;
+    Move(v, dv, 8);
+    k := 2;
+    if (CAttrFlags[TokPos - 1] and 64) <> 0 then k := 1;
+    CNumSetFlt(r, dv, k);
+    Next;
+    Exit;
+  end;
+  k := CFloatBuiltinAt(TokPos - 1);
+  if k > 0 then begin CNumBuiltin(r, k); Exit; end;
+  { an integer leaf: a literal, a constant's name, sizeof, offsetof, an
+    integer group or builtin }
+  nm := '';
+  if (op = tkIdent) and (Tokens[TokPos].Kind = tkLParen) then nm := CurTok.SVal;
+  k := TokPos;
+  v := CEvalConstPrimary;
+  CNumSetInt(r, v, CConstUns, CConstWide);
+  if (nm <> '') and (CurTok.Kind = tkLParen) and not CConstExprAllowCall then
+    Error('C: initializer element is not a constant: a call to ' + nm);
+end;
+
+function CNumPrec(tk: TTokenKind): Integer;
+begin
+  case tk of
+    tkStar, tkSlash, tkMod: Result := 10;
+    tkPlus, tkMinus: Result := 9;
+    tkShl, tkShr: Result := 8;
+    tkLt, tkGt, tkLe, tkGe: Result := 7;
+    tkEq, tkNeq: Result := 6;
+    tkAmp: Result := 5;
+    tkXor: Result := 4;
+    tkPipe: Result := 3;
+    tkAnd: Result := 2;
+    tkOr: Result := 1;
+  else
+    Result := 0;
+  end;
+end;
+
+procedure CNumBinary(op: TTokenKind; var a, b: TCNum);
+var v: Int64; t, uq, lt, gt, eq: Boolean; x: Double;
+begin
+  if op = tkAnd then begin t := CNumTrue(a) and CNumTrue(b); CNumSetInt(a, Ord(t), False, False); Exit; end;
+  if op = tkOr then begin t := CNumTrue(a) or CNumTrue(b); CNumSetInt(a, Ord(t), False, False); Exit; end;
+  if (op = tkShl) or (op = tkShr) then
+  begin
+    { the promoted left operand's type }
+    if op = tkShl then v := a.i shl b.i
+    else if a.uns or (a.i >= 0) then v := a.i shr b.i
+    else v := not ((not a.i) shr b.i);
+    CNumSetInt(a, v, a.uns, a.wide);
+    Exit;
+  end;
+  CNumConv(a, b);
+  if op in [tkLt, tkGt, tkLe, tkGe, tkEq, tkNeq] then
+  begin
+    if a.k > 0 then begin lt := a.d < b.d; gt := a.d > b.d; eq := a.d = b.d; end
+    else
+    begin
+      eq := a.i = b.i;
+      if a.uns and a.wide and ((a.i < 0) <> (b.i < 0)) then lt := b.i < 0 else lt := a.i < b.i;
+      gt := not (lt or eq);
+    end;
+    case op of
+      tkLt: t := lt;
+      tkGt: t := gt;
+      tkLe: t := lt or eq;
+      tkGe: t := gt or eq;
+      tkEq: t := eq;
+    else
+      t := not eq;
+    end;
+    CNumSetInt(a, Ord(t), False, False);
+    Exit;
+  end;
+  if a.k > 0 then
+  begin
+    x := 0.0;
+    case op of
+      tkPlus: x := a.d + b.d;
+      tkMinus: x := a.d - b.d;
+      tkStar: x := a.d * b.d;
+      tkSlash: x := CFoldFloatDiv(a.d, b.d);
+    else
+      Error('C: invalid operands of a bit operator or % in a constant expression: a floating value');
+    end;
+    CNumSetFlt(a, x, a.k);
+    Exit;
+  end;
+  uq := a.uns and a.wide;
+  v := 0;
+  case op of
+    tkPlus: v := a.i + b.i;
+    tkMinus: v := a.i - b.i;
+    tkStar: v := a.i * b.i;
+    tkAmp: v := a.i and b.i;
+    tkPipe: v := a.i or b.i;
+    tkXor: v := a.i xor b.i;
+    tkSlash:
+      if b.i <> 0 then
+        if uq then v := Int64(QWord(a.i) div QWord(b.i)) else if b.i = -1 then v := -a.i else v := a.i div b.i;
+    tkMod:
+      if b.i <> 0 then
+        if uq then v := Int64(QWord(a.i) mod QWord(b.i)) else if b.i <> -1 then v := a.i mod b.i;
+  end;
+  CNumSetInt(a, v, a.uns, a.wide);
+end;
+
+procedure CNumExpr(minPrec: Integer; var r: TCNum);
+var p: Integer; op: TTokenKind; b: TCNum;
+begin
+  CNumUnary(r);
+  p := CNumPrec(CurTok.Kind);
+  while (p > 0) and (p >= minPrec) do
+  begin
+    op := CurTok.Kind;
+    Next;
+    CNumExpr(p + 1, b);
+    CNumBinary(op, r, b);
+    p := CNumPrec(CurTok.Kind);
+  end;
+end;
+
+procedure CNumTernary(var r: TCNum);
+var t, e: TCNum; c, allow: Boolean;
+begin
+  CNumExpr(1, r);
+  if CurTok.Kind <> tkQuestion then Exit;
+  Next;
+  c := CNumTrue(r);
+  allow := CConstExprAllowCall;
+  if not c then CConstExprAllowCall := True;   { an arm not taken }
+  CNumTernary(t);
+  CConstExprAllowCall := allow or c;
+  if CurTok.Kind = tkColon then Next;
+  CNumTernary(e);
+  CConstExprAllowCall := allow;
+  CNumConv(t, e);
+  if c then r := t else r := e;
+end;
+
+function CEvalConstFloatExpr: Double;
+var r: TCNum;
+begin
+  CNumTernary(r);
+  Result := CNumDouble(r);
+end;
+
+function CNumToTk(var r: TCNum; tk: TTypeKind): Int64;
+begin
+  if (tk = tyBool8) or (tk = tyBoolean) then Result := Ord(CNumTrue(r))
+  else if r.k = 0 then Result := r.i
+  else if tk = tyChar then Result := CDoubleToInt(r.d, 8, not CPlainCharSigned)
+  else Result := CDoubleToInt(r.d, TypeSlotSize(tk) * 8, tk in [tyUInt8, tyUInt16, tyUInt32, tyUInt64, tyNativeUInt]);
+end;
+
+{ the operand of an integer cast, converted to that type (bits 1: _Bool) }
+function CEvalConstFloatCast(bits: Integer; uns: Boolean): Int64;
+var r: TCNum;
+begin
+  CNumUnary(r);
+  if bits = 1 then Result := Ord(CNumTrue(r))
+  else if r.k = 0 then Result := r.i
+  else Result := CDoubleToInt(r.d, bits, uns);
+end;
+
+function CEvalConstFloatCastTk(tk: TTypeKind): Int64;
+var r: TCNum;
+begin
+  CNumUnary(r);
+  Result := CNumToTk(r, tk);
+end;
+
+{ An initializer for a float or double: an integer expression is computed as
+  integers and converts at the end. }
+function CEvalConstToDouble: Double;
+var v: Int64;
+begin
+  if CConstInitHasFloat(TokPos - 1) then Result := CEvalConstFloatExpr
+  else
+  begin
+    v := CEvalConstExpr;
+    Result := CIntToDouble(v, CConstUns and CConstWide);
+  end;
+end;
+
+{ An initializer for an integer of type tk. }
+function CEvalConstToInt(tk: TTypeKind): Int64;
+var r: TCNum;
+begin
+  if not CConstInitHasFloat(TokPos - 1) then begin Result := CBoolConstV(tk, CEvalConstExpr); Exit; end;
+  CNumTernary(r);
+  Result := CNumToTk(r, tk);
 end;
 
 { A typedef name in a constant-expression cast: the scalar it stands for.
@@ -29041,8 +29181,8 @@ begin
         on the recursive call: bare `CEvalConstPrimary` would read this function's
         own Result, not recurse. }
       CConstCast(castKnown, castU, castW, castBits);
-      if castKnown and (castBits > 1) and CConstFloatOperandAt(TokPos - 1) then
-        Result := Trunc(CEvalConstFloatPrimary())   { C: toward zero }
+      if castKnown and CConstFloatOperandAt(TokPos - 1) then
+        Result := CEvalConstFloatCast(castBits, castU)   { C: toward zero }
       else
       Result := CEvalConstPrimary();
       if castKnown then
@@ -29724,15 +29864,19 @@ begin
 end;
 
 function CEvalConstExpr: Int64;
-var d: Double;
+var r: TCNum;
 begin
   if CConstTestsFloat(TokPos - 1) then
   begin
-    d := CEvalConstFloatExpr;
-    if d >= 9223372036854775808.0 then Result := Trunc(d - 9223372036854775808.0) + Low(Int64)   { unsigned long }
-    else Result := Trunc(d);
-    CConstUns := d >= 9223372036854775808.0;
-    CConstWide := (d >= 2147483648.0) or (d < -2147483648.0);
+    CNumTernary(r);
+    if r.k = 0 then
+    begin
+      Result := r.i; CConstUns := r.uns; CConstWide := r.wide;
+      Exit;
+    end;
+    CConstUns := r.d >= 9223372036854775808.0;   { an unsigned long }
+    CConstWide := (r.d >= 2147483648.0) or (r.d < -2147483648.0);
+    Result := CDoubleToInt(r.d, 64, CConstUns);
     Exit;
   end;
   { Full C constant-expression precedence: ?: , || , && , | , ^ , & , ==/!= ,
