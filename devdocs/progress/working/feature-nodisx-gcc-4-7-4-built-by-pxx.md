@@ -185,3 +185,13 @@ Next:
   static constructor) both print what host g++'s build prints.
   Open: C++ exceptions (pxx --link writes no .eh_frame_hdr), and the
   on-site replay (record.sh/onsite.sh) for the c,c++ build.
+- 2026-12-23, STEP 5 ON SITE PASS (seven job 20261223-133559-54c5):
+  record.sh of the c,c++ build, then onsite.sh from nothing: 1301 pxx
+  compiles, 12 pxx links (cc1plus and g++ among them), 375 compiles by the
+  new gcc (libgcc, libsupc++, libstdc++, through pxx's gas), 10 archives by
+  pxx's ar, install; C and C++ smoke print host g++'s output. 24 min on 12
+  cores. record.py now takes every new-gcc compile under the target tree
+  (a libtool line's directory is the one holding its output; .deps decides
+  between c++98/ and c++11/), rebuilds every target archive, and creates
+  each output's directory (cp/ under build/gcc). The toybox-only replay
+  was not rerun for C++.

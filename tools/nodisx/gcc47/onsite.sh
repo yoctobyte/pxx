@@ -1,12 +1,13 @@
 #!/bin/sh
-# onsite.sh WORK: build gcc 4.7.4 (C) from the recipe with only pxx, a POSIX
-# shell and toybox-level tools (bzcat, zcat, tar, sed, sha256sum, cp, grep).
+# onsite.sh WORK: build gcc 4.7.4 (C, and C++ if recorded) from the recipe
+# with only pxx, a POSIX shell and toybox-level tools (bzcat, zcat, tar, sed, sha256sum, cp, grep).
 # No host gcc, no make, no configure, no binutils: what configure and make
 # decided on the build host travels in the recipe (record.sh, record.py):
 #   units     every pxx compile of the host programs and their libraries
 #   archives  every archive the links read, its members in order
 #   links     cc1, xgcc, cpp, collect2, ... by `pxx --link`
-#   libgcc    the NEW gcc's compiles of libgcc and the crt objects, and its
+#   libgcc    the NEW gcc's compiles of the target libraries (libgcc, the crt
+#             objects; with C++ libsupc++ and libstdc++), and their
 #             archives (its as is pxx's gas front end, as.sh)
 #   install   each installed file and the build file it is
 #   gen.tar   what gcc's generators and configure wrote (insn-*.c, tm.h,
@@ -139,4 +140,13 @@ say "installed in $W/prefix"
 got=$("$W/smoke")
 want=$(cat "$R/smoke.expected")
 echo "smoke: $got"
-[ "$got" = "$want" ] && echo "gcc47 onsite: PASS" || { echo "gcc47 onsite: FAIL (want: $want)"; exit 1; }
+[ "$got" = "$want" ] || { echo "gcc47 onsite: FAIL (want: $want)"; exit 1; }
+# with C++ in the recipe (GCC47_LANGS=c,c++ on the build host), g++ too
+if [ -x "$W/prefix/bin/g++" ]; then
+  "$W/prefix/bin/g++" -O2 -o "$W/smoke-cxx" "$R/smoke.cc"
+  got=$("$W/smoke-cxx")
+  want=$(cat "$R/smoke-cxx.expected")
+  echo "smoke c++: $got"
+  [ "$got" = "$want" ] || { echo "gcc47 onsite: FAIL c++ (want: $want)"; exit 1; }
+fi
+echo "gcc47 onsite: PASS"

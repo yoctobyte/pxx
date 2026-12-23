@@ -38,7 +38,7 @@ import tarfile
 
 W, R = os.path.realpath(sys.argv[1]), sys.argv[2]
 os.makedirs(R, exist_ok=True)
-SHIP = {'xgcc', 'cpp', 'cc1', 'collect2', 'gcov', 'gcov-dump', 'gcc-ar', 'gcc-nm', 'gcc-ranlib',
+SHIP = {'xgcc', 'cpp', 'cc1', 'cc1plus', 'g++', 'collect2', 'gcov', 'gcov-dump', 'gcc-ar', 'gcc-nm', 'gcc-ranlib',
         'lto-wrapper', 'Tcollect2', 'Tlto-wrapper'}
 
 
@@ -133,9 +133,21 @@ for _, cwd, argv in links:
             archive(os.path.join(cwd, x), objs)
 link_lines = ['link\t%s\t%s' % (rel(cwd), sub(shlex.join(argv))) for _, cwd, argv in links]
 
-# libgcc: the xgcc lines make printed in the target libgcc directory
-lg = os.path.join(W, 'build/x86_64-unknown-linux-gnu/libgcc')
+# the TARGET libraries: every compile by the new gcc (xgcc) make printed
+# under build/x86_64-unknown-linux-gnu -- libgcc's own lines, and with C++
+# libstdc++-v3's and libsupc++'s through libtool (`libtool: compile:  xgcc
+# ...`). A parallel make interleaves its "Entering directory" lines, so a
+# compile's directory is the one that holds its -o output; where two do
+# (c++98/ and c++11/ share object names), the one whose .deps file names
+# the same source.
+tgt = os.path.join(W, 'build/x86_64-unknown-linux-gnu')
+lg = os.path.join(tgt, 'libgcc')
 xg = os.path.join(W, 'build/./gcc/xgcc')
+byname = {}
+for root, dirs, files in os.walk(tgt):
+    for f in files:
+        byname.setdefault(f, []).append(root)
+SRC = re.compile(r'.*\.(c|cc|cpp|S|s)$')
 lgl, lgobjs = [], {}
 # a recipe line that goes on (`... \`) is joined with the next first
 joined, acc = [], ''
@@ -147,23 +159,53 @@ for line in open(os.path.join(W, 'make.log')):
     joined.append(acc + line)
     acc = ''
 for line in joined:
+    if line.startswith('libtool: compile:'):
+        line = line[len('libtool: compile:'):].lstrip()
     if not line.startswith(xg + ' ') or ' -c ' not in line:
         continue
     argv = shlex.split(line)
     out = argv[argv.index('-o') + 1] if '-o' in argv else None
     if out is None:
-        bad.append('libgcc compile without -o: ' + line[:200])
+        bad.append('target compile without -o: ' + line[:200])
         continue
-    lgobjs.setdefault(os.path.basename(out), []).append(os.path.normpath(os.path.join(lg, out)))
-    lgl.append('xgcc\t%s\t%s' % (rel(lg), sub(shlex.join(argv[1:]))))
+    src = [x for x in argv[1:] if SRC.match(x) and argv[argv.index(x) - 1] != '-o']
+    # the directory a relative -o names its output from: strip the output's
+    # own directory part off each place a file of that name sits
+    od = os.path.dirname(os.path.normpath(out))
+    cands = []
+    for root in ([] if os.path.isabs(out) else byname.get(os.path.basename(out), [])):
+        d = os.path.normpath(os.path.join(root, os.path.relpath('.', od))) if od else root
+        if os.path.isfile(os.path.join(d, out)) and all(os.path.exists(os.path.join(d, x)) for x in src):
+            cands.append(d)
+    cands = sorted(set(cands))
+    if len(cands) > 1 and src:
+        stem = os.path.splitext(os.path.basename(out))[0]
+        def names(d):
+            for dep in (os.path.join(d, '.deps', stem + '.Plo'), os.path.join(d, '.deps', stem + '.Po')):
+                if os.path.isfile(dep):
+                    return src[-1] in open(dep, errors='replace').read()
+            return False
+        cands = [d for d in cands if names(d)] or cands
+    if not cands:
+        cands = [lg] if os.path.isfile(os.path.join(lg, out)) else []
+    if len(cands) != 1:
+        bad.append('target compile: %d directories hold %s: %s' % (len(cands), out, line[:160]))
+        continue
+    d = cands[0]
+    lgobjs.setdefault(os.path.basename(out), []).append(os.path.normpath(os.path.join(d, out)))
+    lgl.append('xgcc\t%s\t%s' % (rel(d), sub(shlex.join(argv[1:]))))
 lgarch = []
-for a in ('libgcc.a', 'libgcov.a', 'libgcc_eh.a'):
-    p = os.path.join(lg, a)
-    if os.path.exists(p):
-        n0 = len(arch_lines)
-        archive(p, lgobjs)
-        lgarch += arch_lines[n0:]
-        del arch_lines[n0:]
+tarch = []
+for root, dirs, files in os.walk(tgt):
+    for f in sorted(files):
+        p = os.path.join(root, f)
+        if f.endswith('.a') and not os.path.islink(p):
+            tarch.append(p)
+for p in sorted(tarch):
+    n0 = len(arch_lines)
+    archive(p, lgobjs)
+    lgarch += arch_lines[n0:]
+    del arch_lines[n0:]
 
 # the install: each file under prefix, by content, to a build file
 # what the replay produces: compiled objects, archives, link outputs; an
@@ -232,7 +274,18 @@ for root, dirs, files in os.walk(os.path.join(W, 'build')):
                                      sub(os.readlink(p))))
 with open(os.path.join(R, 'symlinks'), 'w') as f:
     f.write('\n'.join(syml) + '\n')
-unit_dirs = sorted(set(l.split('\t')[1] for l in units + link_lines + lgl))
+# each line's directory, and the one its -o writes into (cc1plus's objects
+# go to cp/ under build/gcc, which no compile runs in)
+unit_dirs = set()
+for l in units + link_lines + lgl:
+    d, args = l.split('\t')[1], shlex.split(l.split('\t', 2)[2])
+    unit_dirs.add(d)
+    # gcc's -o, or pxx's own `--emit-obj SRC OUT`, the output last
+    o = args[args.index('-o') + 1] if '-o' in args else (args[-1] if args else '')
+    if o:
+        if not o.startswith('@W@') and not os.path.isabs(o):
+            unit_dirs.add(os.path.normpath(os.path.join(d, os.path.dirname(o))))
+unit_dirs = sorted(unit_dirs)
 with open(os.path.join(R, 'dirs'), 'w') as f:
     f.write('\n'.join(unit_dirs) + '\n')
 
