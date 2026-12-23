@@ -6290,6 +6290,24 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_contains_on_a_dynamic_object.npy $(TESTTMP)/test_nilpy_containsdyn26
+	$(TESTTMP)/test_nilpy_containsdyn26 | diff -u test/test_nilpy_contains_on_a_dynamic_object.expected -
+	./$(COMPILER) test/test_nilpy_class_attribute_across_modules.npy $(TESTTMP)/test_nilpy_clsattrmod26
+	$(TESTTMP)/test_nilpy_clsattrmod26 | diff -u test/test_nilpy_class_attribute_across_modules.expected -
+	./$(COMPILER) test/test_nilpy_class_attribute_changes_type.npy $(TESTTMP)/test_nilpy_clsattrtype26
+	$(TESTTMP)/test_nilpy_clsattrtype26 | diff -u test/test_nilpy_class_attribute_changes_type.expected -
+	./$(COMPILER) test/test_nilpy_index_dunder_where_an_int_is_wanted.npy $(TESTTMP)/test_nilpy_indexdunder26
+	$(TESTTMP)/test_nilpy_indexdunder26 | diff -u test/test_nilpy_index_dunder_where_an_int_is_wanted.expected -
+	./$(COMPILER) test/test_nilpy_store_through_a_class_attribute.npy $(TESTTMP)/test_nilpy_clsattrstore26
+	$(TESTTMP)/test_nilpy_clsattrstore26 | diff -u test/test_nilpy_store_through_a_class_attribute.expected -
+	./$(COMPILER) test/test_nilpy_enum_across_modules.npy $(TESTTMP)/test_nilpy_enummod26
+	$(TESTTMP)/test_nilpy_enummod26 | diff -u test/test_nilpy_enum_across_modules.expected -
+	./$(COMPILER) test/test_nilpy_enum_int_str_flag.npy $(TESTTMP)/test_nilpy_enumisf26
+	$(TESTTMP)/test_nilpy_enumisf26 | diff -u test/test_nilpy_enum_int_str_flag.expected -
+	./$(COMPILER) test/test_nilpy_enum_classes.npy $(TESTTMP)/test_nilpy_enumcls26
+	$(TESTTMP)/test_nilpy_enumcls26 | diff -u test/test_nilpy_enum_classes.expected -
+	./$(COMPILER) test/test_nilpy_a_field_takes_the_type_of_every_store.npy $(TESTTMP)/test_nilpy_fldstores26
+	$(TESTTMP)/test_nilpy_fldstores26 | diff -u test/test_nilpy_a_field_takes_the_type_of_every_store.expected -
 	./$(COMPILER) test/test_nilpy_pxx_marker_in_every_arm.npy $(TESTTMP)/test_nilpy_pxxarms26
 	$(TESTTMP)/test_nilpy_pxxarms26 | diff -u test/test_nilpy_pxx_marker_in_every_arm.expected -
 	./$(COMPILER) test/test_nilpy_a_module_compared_with_none.npy $(TESTTMP)/test_nilpy_modnone26

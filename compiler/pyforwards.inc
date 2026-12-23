@@ -485,3 +485,5 @@ function PyLambdaIsSortKey(i: Integer): Boolean; forward;
 function PyRangeUsesName(lo, hi: Integer; const nm: AnsiString): Boolean; forward;
 function PyPromoteCellSym(si, seq: Integer): Integer; forward;   { Nil Python: make a local a frame cell }
 function PyMakeBoolLit(v: Boolean): Integer; forward;
+function PyAnyIndexDunder: Boolean; forward;
+function PyFloatCoerce(n: Integer): Integer; forward;

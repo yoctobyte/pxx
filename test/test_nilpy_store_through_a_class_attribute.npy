@@ -1,0 +1,80 @@
+class C:
+    names = {}
+    rows = [0, 0, 7]
+    k = 0
+    grid = [[1, 2], [3, 4]]
+    def put(self, k, v):
+        C.names[k] = v
+        C.rows[0] += v
+    @staticmethod
+    def drop(k):
+        del C.names[k]
+C.names["a"] = 1
+C.names["b"] = 2
+C.names["a"] += 5
+print(C.names, "a" in C.names, C.names["a"], C.names.get("z", 9))
+C.rows[1] = 4
+C.rows[2] -= 1
+print(C.rows, C.rows[1:], C.rows[-1])
+C().put("c", 3)
+C.drop("b")
+print(C.names, C.rows)
+C.grid[1][0] = 30
+C.grid[0].append(5)
+print(C.grid, C.grid[1][0] + 1)
+C.names["l"] = []
+C.names["l"].append(3)
+C.names["f"] = lambda x: x + 1
+print(C.names["l"], C.names["f"](2))
+class P:
+    def __init__(self, n):
+        self.n = n
+        self.d = {}
+class Reg:
+    cur = P("q")
+    all = [P("a"), P("b")]
+    names: dict = {}
+Reg.cur.n = "z"
+Reg.cur.d["k"] = 2
+Reg.all[1].n = "bb"
+print(Reg.cur.n, Reg.cur.d, [p.n for p in Reg.all], Reg.all[1].n)
+def f():
+    Reg.names["x"] = Reg.names.get("x", 0) + 1
+    C.rows[0], C.rows[1] = C.rows[1], C.rows[0]
+f()
+f()
+f()
+print(Reg.names, C.rows)
+class Q(C):
+    pass
+Q.names["sub"] = 1
+print(C.names["sub"], Q.names is C.names)
+for C.rows[0] in range(3):
+    pass
+print(C.rows)
+class S:
+    x = 1
+    y = 2
+    log = []
+S.x, S.y = S.y, S.x
+print(S.x, S.y, S().x)
+S.x = S.y = 7
+print(S.x, S.y)
+S.log, n = [1], 2
+S.log[0] = z = 9
+print(S.log, n, z)
+def g():
+    S.x, q = 5, 6
+    return S.x + q
+print(g())
+class T:
+    p = P("t")
+    n = 0
+def h():
+    T.p.n, T.n = "tt", 4
+    T.p.d["a"], T.n = 1, 5
+    T.p.n = T.n = 8
+    T.p.d["b"] = T.p.d["c"] = 3
+    a, (b, T.n) = 1, (2, 6)
+    return T.p.n, T.n, T.p.d, b
+print(h())

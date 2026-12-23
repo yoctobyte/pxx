@@ -142,6 +142,11 @@ begin
   Error('internal: PyDynAttrEverAssigned reached in a build without the NilPy frontend');
 end;
 
+function PyAnyIndexDunder: Boolean;
+begin
+  Result := False;   { no Python class in this build }
+end;
+
 function PyIndexCoerce(n: Integer): Integer;
 begin
   Error('internal: PyIndexCoerce reached in a build without the NilPy frontend');

@@ -1,0 +1,35 @@
+class Box:
+    def __init__(self, v):
+        self.v = v
+    def __contains__(self, o):
+        return o in self.v
+    def __iter__(self):
+        return iter([99])
+class Walk:
+    def __iter__(self):
+        return iter([1, 2])
+xs = [Box([3, 4]), Walk(), b"abc", [5], {"k": 1}, "text", range(4)]
+print(3 in xs[0], 99 in xs[0], 2 in xs[1], 7 in xs[1], 98 in xs[2], 5 in xs[3], "k" in xs[4], "ex" in xs[5], 3 in xs[6])
+class Plain:
+    pass
+for bad in (Plain(), None, 5):
+    try:
+        print(1 in bad)
+    except TypeError:
+        print("TypeError")
+src = """
+seen = []
+if False:
+    if 1 in missing: seen.append(1)
+    if 1 not in missing: seen.append(2)
+def f(x, box):
+    return x in box and x not in (9,)
+seen.append(f(2, [1, 2]))
+seen.append(False and 1 in missing)
+print(seen)
+"""
+exec(src, {})
+try:
+    exec("1 in None", {})
+except TypeError:
+    print("TypeError")

@@ -2,7 +2,7 @@
 track: N
 prio: 62
 type: feature
-status: unfinished
+status: done
 owner: ""
 ---
 
@@ -167,3 +167,18 @@ and this hook list. Starting the build now and abandoning it midway would leave
 the worst of both: a half-synthesised class and no map.
 
 Nothing is applied. `git status` is clean; this ticket is the only artifact.
+
+## Fixed (2026-12-23)
+
+A token pass, `PyEnumLower` in the new `compiler/pyenum.inc`, rewrites each
+enumeration into an ordinary class: the members become `Cls.NAME = Cls._enum_add_(..)`
+after the body, and iteration, `len`, `in`, `Cls(value)` and `Cls["NAME"]` become
+calls of generated routines. The base classes are Python, in `lib/rtl/mimic_enum.py`.
+The follow-ons are in too: IntEnum, StrEnum, Flag, IntFlag, auto, unique, `_missing_`,
+nested and local enumerations, `import enum as E`, enumerations from other modules.
+What is refused is listed in feature-n-enum-functional-form-and-new.
+
+Fixtures: test_nilpy_enum_classes, _enum_int_str_flag, _enum_across_modules.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

@@ -7278,7 +7278,7 @@ begin
             (nm = 'pyfloormod_v') or (nm = 'pypow_v') or (nm = 'pyneg_v') or
             (nm = 'pyabs_v') or (nm = 'pyaugadd_v') or (nm = 'pycmp_v') or
             (nm = 'pyvar_lt') or (nm = 'pyvar_gt') or (nm = 'PyVarEq') or
-            (nm = 'pyvar_to_float') or (nm = 'pyvar_to_int') or
+            (nm = 'pyvar_to_float') or (nm = 'pyvar_to_int') or (nm = 'pyvar_to_index') or
             (nm = 'pyvar_to_bool') or (nm = 'pystr_of') or (nm = 'pyvar_repr') or
             (nm = 'pyvar_getitem') or (nm = 'pyvar_setitem') or
             (nm = 'pycontains') or (nm = 'TPyList.append') or
@@ -11407,7 +11407,11 @@ begin
     else if target = tyChar then
     begin vuName := 'pyvar_to_char'; vuRet := tyChar; end
     else
-    begin vuName := 'pyvar_to_int'; vuRet := tyInt64; end;
+    begin
+      { an object that declares __index__ stands for its integer here }
+      if PyAnyIndexDunder then vuName := 'pyvar_to_index' else vuName := 'pyvar_to_int';
+      vuRet := tyInt64;
+    end;
   end
   else if TypeIsFloat(target) then
   begin vuName := 'VariantToDouble'; vuRet := tyDouble; end

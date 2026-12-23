@@ -1,0 +1,22 @@
+1 <Pr.HIGH: 5> True True True True True 2 2
+20 5 a b [<Pr.LOW: 1>, <Pr.HIGH: 5>] 5
+5 5 005 True True [0, 1, 2] 4 2
+0x5 MID 3 9 [<Pr.MID: 3>, <Pr.HIGH: 5>] 8 -1 6
+1
+3
+Sh.CIRCLE True True circle Sh.SQUARE <Sh.CIRCLE: 'circle'> CIRCLE
+1 True circle! circle 6 True
+Lv.A True 3 True
+apple <Fr.PEAR: 'p'> True apple <apple> apple-q
+[('X', 1), ('Y', 2), ('Z', 10), ('W', 11)]
+Perm.RW <Perm.RW: 3> True True False False <Perm: 0> Perm.W|X
+[<Perm.R: 1>, <Perm.W: 2>, <Perm.X: 4>] 3 <Perm.R|X: 5> R|X Perm.R|X Perm(0)
+Perm.R|X 5 Perm.X ['R', 'X']
+5 <Io.BOTH: 5> True 4 <Io.OUT: 4> BOTH 9 5 True 4
+out
+[<Un.A: 1>, <Un.B: 2>]
+Ms.A
+3 is not a valid Ms
+hello P hello S [1, 2] [5] True
+True False True
+An.one 2

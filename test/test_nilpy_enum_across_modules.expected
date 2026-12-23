@@ -1,0 +1,11 @@
+Pale_Red Third.A 3 Mode.ON
+Kind.DOT 0
+Kind.LINE 1
+DOT
+LINE
+Kind.LINE Kind.DOT Kind.DOT Kind.LINE 2 ['DOT', 'LINE'] Kind.LINE
+True Kind.LINE
+Task(title='a', mode=<Mode.ON: 'on'>) Task(title='a', mode=<Mode.ON: 'on'>) on
+A B [1, 2] B
+(['P', 'Q'], 'Q')
+is off ['off', 'on']

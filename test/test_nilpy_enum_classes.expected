@@ -1,0 +1,27 @@
+Color.RED <Color.GREEN: 2> True
+RED 1 blue=4 8
+RED 1 Color.RED
+GREEN 2 Color.GREEN
+BLUE 4 Color.BLUE
+Color.GREEN Color.BLUE ['RED', 'GREEN', 'BLUE'] Color.BLUE Color.GREEN
+3 [<Color.RED: 1>, <Color.GREEN: 2>, <Color.BLUE: 4>] [1, 2, 4]
+9 is not a valid Color
+KeyError 'PINK'
+False True False True
+r none True
+True True True True
+Color.RED <Color.RED: 1>   RED| Color.GREEN|
+['RED', 'GREEN', 'BLUE', 'CRIMSON'] Color.RED
+[<Color.BLUE: 4>, <Color.GREEN: 2>, <Color.RED: 1>] Color.BLUE
+green red other
+MERCURY (3.303e+23, 2439700.0) 3.703 3.303e+23
+EARTH (5.976e+24, 6378140.0) 9.803 5.976e+24
+idle busy <State.BUSY: 'busy'> BUSY
+idle busy idle busy [<State.BUSY: 'busy'>, <State.IDLE: 'idle'>]
+idle!
+0 Color.RED
+1 Color.GREEN
+2 Color.BLUE
+Color.RED idle
+Color.GREEN busy
+{<Color.RED: 1>: 1, <Color.GREEN: 2>: 2, <Color.BLUE: 4>: 4} {'RED'}

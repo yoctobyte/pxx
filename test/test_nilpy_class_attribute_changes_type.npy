@@ -1,0 +1,44 @@
+class T:
+    n = 0
+    lim = 5
+    name = "x"
+    on = True
+    r = 1.5
+    cnt = 0
+    k: int = 3
+    def bump(self):
+        T.cnt = T.cnt + 1
+        T.cnt += 2
+        return T.cnt
+T.lim = 2.5
+T.on = "no"
+T.r = 3
+print(T.lim, T.on, T.r, T.name, T().bump(), T().lim, T().on)
+T.name = None
+T.k = 9
+print(T.name, T.k + 1, T().name)
+T.name = "back"
+print(T.name + "!", len(T.name))
+def f(v):
+    T.n = v
+f("q")
+print(T.n)
+f(3)
+print(T.n + 1)
+f([1])
+print(T.n)
+class U:
+    a = 1
+    b = 2
+    i = 0
+    x = 7
+old = U()
+U.a, U.b = 2.5, "s"
+print(U.a, U.b, old.a, old.b)
+for U.i in range(3):
+    pass
+print(U.i, old.i)
+U.a /= 2
+print(U.a, old.a)
+U.x /= 2
+print(U.x, old.x)

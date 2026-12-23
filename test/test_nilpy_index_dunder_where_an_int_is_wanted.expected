@@ -1,0 +1,23 @@
+[0] [0, 1, 2] [0]
+once 0
+2
+True True 0x1 0b1
+2.0 1.0 4
+1.0 4.0 1.0 4.0
+1 7 1 7
+1|001|7|  4.0|3
+b 6 ab
+TypeError
+TypeError
+TypeError
+TypeError
+<003> <   3> <3> <11> <    3>
+6 0x1 b 8 [0]
+6 y 2
+obj False
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError

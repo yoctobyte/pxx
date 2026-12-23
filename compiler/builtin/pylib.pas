@@ -2483,6 +2483,7 @@ function pystr_repeat(const s: AnsiString; n: Int64): AnsiString;
   or object in a numeric context, and its truthiness makes ''/0/0.0/None
   false. ir.inc picks this set when PyProgramMode. }
 function pyvar_to_int(const v: Variant): Int64;
+function pyvar_to_index(const v: Variant): Int64;
 { Polymorphic operations over a VARIANT operand -- which a for-in loop
   variable always is. Python dispatches these on the RUNTIME type, so they
   cannot be resolved when lowering: `len(v)` picked an overload by static
@@ -7115,6 +7116,11 @@ begin
   keyIsInt := (kt = 1) or (kt = 2) or (kt = 4) or (kt = 8193);
   if (tg = 6) or (tg = 5) then
   begin
+    if (kt = 7) and PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@key)^.Payload)), '__index__', uv) then
+    begin
+      res := pyvar_getitem(v, uv);
+      Exit;
+    end;
     if not keyIsInt then
       raise TypeError.Create('string indices must be integers, not '''
         + pytype_name_v(key) + '''');
@@ -7133,6 +7139,12 @@ begin
     raise TypeError.Create('object is not subscriptable');
   o := TObject(pyvarobj(v));
   bk := PyBoxKind(o);
+  if (kt = 7) and ((bk = 1) or (bk >= 3)) and
+     PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@key)^.Payload)), '__index__', uv) then
+  begin
+    res := pyvar_getitem(v, uv);
+    Exit;
+  end;
   if (not keyIsInt) and ((bk = 1) or (bk >= 3)) then
     raise TypeError.Create(pytype_name_v(v) + ' indices must be integers or slices, not '
       + pytype_name_v(key));
@@ -8656,13 +8668,28 @@ end;
   bug-n-arithmetic-on-a-user-class-fails-when-the-other-operand-is-object-typed }
 function PyVarUserArith(const a, b: Variant; const dunder, rdunder: AnsiString;
                         var res: Variant): Boolean;
-var pa, pb: TObject;
+var pa, pb: TObject; sym: AnsiString;
 begin
   Result := False;
   pa := PyVarUserObj(PPyVarRec(@a));
   pb := PyVarUserObj(PPyVarRec(@b));
   if (pa = nil) and (pb = nil) then Exit;
   Result := PyUserObjArith(pa, pb, a, b, dunder, rdunder, res);
+  if Result then Exit;
+  { Neither class answers. For these operators nothing else can take a user
+    object (`str % obj` can, `seq * obj` can), and going on read it as a
+    number: `obj // 2` died with a bare runtime error 219. }
+  sym := '';
+  if dunder = '__floordiv__' then sym := '//'
+  else if dunder = '__truediv__' then sym := '/'
+  else if dunder = '__pow__' then sym := '** or pow()'
+  else if dunder = '__lshift__' then sym := '<<'
+  else if dunder = '__rshift__' then sym := '>>'
+  else if dunder = '__sub__' then sym := '-'
+  else if (dunder = '__mod__') and (PPyVarRec(@a)^.VType <> 6) then sym := '%';
+  if sym <> '' then
+    raise TypeError.Create('unsupported operand type(s) for ' + sym + ': ''' +
+                           pytype_name_v(a) + ''' and ''' + pytype_name_v(b) + '''');
 end;
 
 { `p += x` where p is a VARIANT holding a user object: the IN-PLACE dunder, on
@@ -9335,8 +9362,13 @@ end;
 { `v in container` where the container is a VARIANT (its type is only known at
   run time — e.g. `x in select(...)[0]`, a list held in a dict/list slot). Unbox
   and dispatch: object -> dict key / list element, str -> substring. }
+procedure PyNotContainer(const c: Variant);
+begin
+  raise TypeError.Create('argument of type ''' + pytype_name_v(c) + ''' is not a container or iterable');
+end;
+
 function pyvar_contains(const c: Variant; const v: Variant): Boolean;
-var o: TObject;
+var o: TObject; r: Variant; it: TPyIter;
 begin
   Result := False;
   if pyvartag(c) = 7 then
@@ -9346,10 +9378,25 @@ begin
     else if o is TPyList then Result := pycontains(TPyList(o), v)
     { a range answers membership in CONSTANT time — one modulo, no scan }
     else if o is TPyRange then Result := pyrange_contains(TPyRange(o), v)
-    else if o is TPyIter then Result := pycontains(pyiter_drain(TPyIter(o)), v);
+    else if o is TPyIter then Result := pycontains(pyiter_drain(TPyIter(o)), v)
+    else if o is TPyBytes then Result := pybytes_contains(TPyBytes(o), v)
+    { a user class: its __contains__, else the items it hands out }
+    else if PyUserArithCall1(o, nil, v, '__contains__', r) then Result := pyvar_to_bool(r)
+    else if PyUserObjIterable(o) then
+    begin
+      it := pyiter_of_userobj(o);
+      while (not Result) and pyiter_has(it) do
+      begin
+        r := pyiter_take(it);
+        Result := PyVarEq(PPyVarRec(@r), PPyVarRec(@v));
+      end;
+      PXXObjRelease(Pointer(it));
+    end
+    else PyNotContainer(c);
   end
   else if pyvartag(c) = 6 then
-    Result := pystr_contains(pystr_of(c), pystr_of(v));
+    Result := pystr_contains(pystr_of(c), pystr_of(v))
+  else PyNotContainer(c);
 end;
 
 function pyexc_msgstr(const v: Variant): AnsiString;
@@ -13228,6 +13275,24 @@ begin
 end;
 {$IMPLICITEXCEPTIONS ON}
 
+{ An integer PARAMETER meets a variant: pyvar_to_int, but an object that
+  declares __index__ is asked for it. Not in pyvar_to_int itself, which the
+  arithmetic ends in too: `obj + 1` stays a TypeError. }
+function PyObjToIndex(const v: Variant): Int64;
+var r: Variant;
+begin
+  if PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@v)^.Payload)), '__index__', r) then
+    PyObjToIndex := pyvar_to_int(r)
+  else
+    PyObjToIndex := pyvar_to_int(v);
+end;
+
+function pyvar_to_index(const v: Variant): Int64;
+begin
+  if PPyVarRec(@v)^.VType = 7 then pyvar_to_index := PyObjToIndex(v)
+  else pyvar_to_index := pyvar_to_int(v);
+end;
+
 { pyvar_to_float's TypeError, out of line. The 'a number' argument is a
   managed string temp, and holding one gave pyvar_to_float an implicit cleanup
   frame -- a setjmp on EVERY call, for an arm that runs only to raise. TSP
@@ -14153,7 +14218,7 @@ end;
 {$IMPLICITEXCEPTIONS ON}
 
 function pyint_v(const v: Variant): Variant;
-var p: PPyVarRec; pr: array[0..1] of NativeInt;
+var p: PPyVarRec; pr: array[0..1] of NativeInt; r: Variant;
 begin
   p := PPyVarRec(@v);
   { VT_PROMO_INT64: an arbitrary-precision int is ALREADY an int, and int() of
@@ -14163,6 +14228,10 @@ begin
     (bug-nilpy-int-of-a-variant-held-bignum-raises). }
   if p^.VType = 8193 then
     Result := v
+  else if (p^.VType = 7) and
+          (PyUserObjNoArgDunder(TObject(Pointer(p^.Payload)), '__int__', r) or
+           PyUserObjNoArgDunder(TObject(Pointer(p^.Payload)), '__index__', r)) then
+    Result := r
   else if p^.VType = 6 then
   begin
     { VT_STRING: `int(v)` where the variant holds TEXT parses it — pyvar_to_int
@@ -17595,10 +17664,14 @@ begin
 end;
 
 function pyfloat_any_slow(const v: Variant): Double;
-var t: Int64;
+var t: Int64; r: Variant;
 begin
   t := pyvartag(v);
   if (t = 5) or (t = 6) then Result := pyfloat_parse(pystr_of(v))
+  else if (t = 7) and
+          (PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@v)^.Payload)), '__float__', r) or
+           PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@v)^.Payload)), '__index__', r)) then
+    Result := pyvar_to_float(r)
   else Result := pyvar_to_float(v);
 end;
 
@@ -23355,7 +23428,8 @@ var i, width, prec, argi, nargs: Integer;
     lst: TPyList;
     dct: TPyDict;
     hasMapKey: Boolean;
-    cur: Variant;
+    cur, cn: Variant;
+    co: TObject;
 begin
   { TUPLE OR SINGLE VALUE — Python's rule: a tuple is a sequence of arguments, a
     list is ONE value (`"[%s]" % [1,2]` prints `[[1, 2]]`). Both are a TPyList
@@ -23586,6 +23660,16 @@ begin
       begin
         raise ValueError.Create('unsupported format character "' + conv + '"');
       end;
+    end;
+    if pyvartag(cur) = 7 then
+    begin
+      { `%d` takes the number of an object, never its __format__ }
+      co := TObject(Pointer(PPyVarRec(@cur)^.Payload));
+      if ((conv in ['f', 'F']) and PyUserObjNoArgDunder(co, '__float__', cn)) or
+         ((conv in ['d', 'i', 'u']) and PyUserObjNoArgDunder(co, '__int__', cn)) or
+         PyUserObjNoArgDunder(co, '__index__', cn) then cur := cn
+      else
+        raise TypeError.Create('%' + conv + ' format: a real number is required, not ' + pytype_name_v(cur));
     end;
     outS := outS + pyformat_of(cur, spec);
   end;
@@ -24177,6 +24261,7 @@ end;
 
 function pyformat_of(const v: Variant; const spec: AnsiString): AnsiString; overload;
 var tag: Int64;
+    o: TObject; sv, r: Variant;
 begin
   tag := pyvartag(v);
   if tag = 6 then
@@ -24212,6 +24297,24 @@ begin
     Result := PyFormatIntEx(0, PPyAnsiString(@PPyVarRec(@v)^.Payload)^, spec);
     Exit;
   end;
+  if tag = 7 then
+  begin
+    { a user object formats itself; `%d` asks for its integer }
+    o := TObject(Pointer(PPyVarRec(@v)^.Payload));
+    sv := spec;
+    if PyUserArithCall1(o, nil, sv, '__format__', r) then
+    begin
+      Result := pystr_of(r);
+      Exit;
+    end;
+    if (spec <> '') and (spec[Length(spec)] in ['d', 'x', 'X', 'o', 'b', 'c']) and
+       PyUserObjNoArgDunder(o, '__index__', r) then
+    begin
+      Result := pyformat_of(r, spec);
+      Exit;
+    end;
+    raise TypeError.Create('unsupported format string passed to object.__format__');
+  end;
   WriteLn('Nil Python: f-string format spec "', spec,
           '" on a value of variant tag ', tag, ' is not supported');
   Halt(1);
@@ -24219,7 +24322,9 @@ end;
 
 function pyformat_v(const v: Variant; const spec: AnsiString): AnsiString;
 begin
-  if spec = '' then Result := pystr_of(v)
+  if (spec = '') and not ((PPyVarRec(@v)^.VType = 7) and
+     PyUserObjHasDunder(TObject(Pointer(PPyVarRec(@v)^.Payload)), '__format__')) then
+    Result := pystr_of(v)
   else Result := pyformat_of(v, spec);
 end;
 
@@ -25594,7 +25699,7 @@ begin
     PXXPromoClear(@slot);
     Exit;
   end;
-  n := v;
+  if tg = 7 then n := pyvar_to_index(v) else n := v;
   if base = 16 then Result := hex(n)
   else if base = 8 then Result := oct(n)
   else Result := bin(n);

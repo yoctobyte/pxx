@@ -9549,6 +9549,155 @@ begin
   ASTTk[Result] := Ord(tyVariant);
 end;
 
+function PyAttrStoredAt(j: Integer): Boolean;
+{ Is the attribute name at j, `<receiver>.name`, stored to there? An assignment
+  operator behind it, or it is one name of a target list: `C.x, y = ..`,
+  `for C.x in`, `as C.x`. }
+var k, br: Integer;
+begin
+  Result := Tokens[j + 1].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq,
+                                   tkSlashEq, tkModEq, tkTrueDivEq, tkAmpEq,
+                                   tkPipeEq, tkXorEq, tkShlEq, tkShrEq, tkAtEq, tkPowEq];
+  if Result or not (Tokens[j + 1].Kind in [tkComma, tkRParen, tkIn, tkColon]) then Exit;
+  { the start of the line, then an `=` outside every bracket behind the name }
+  k := j;
+  while (k > 0) and not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkEOF]) do
+  begin
+    Dec(k);
+    if (Tokens[k].Kind = tkIdent) and
+       ((TokenCaseEqual(k, 'for') and (Tokens[j + 1].Kind in [tkIn, tkComma, tkRParen])) or
+        (TokenCaseEqual(k, 'as') and (k = j - 3))) then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+  br := 0;
+  while (k < TokCount) and not (Tokens[k].Kind in [tkNewline, tkEOF]) do
+  begin
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+    else if (Tokens[k].Kind = tkAssign) and (br = 0) and (k > j) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    Inc(k);
+  end;
+end;
+
+{ every `<receiver>.name` some Python module stores to, as token positions }
+var
+  PyAttrStoreTok: array of Integer;
+  PyAttrStoreCount: Integer = 0;
+  PyAttrStoreSetattr: Boolean = False;    { a setattr() somewhere }
+  PyAttrStoreGen: Integer = -1;           { TokSpliceGen and TokCount they are of }
+  PyAttrStoreToks: Integer = -1;
+
+procedure PyIndexAttrStores;
+var idx, lo, hi, j: Integer;
+begin
+  if (PyAttrStoreGen = TokSpliceGen) and (PyAttrStoreToks = TokCount) then Exit;
+  PyAttrStoreGen := TokSpliceGen;
+  PyAttrStoreToks := TokCount;
+  PyAttrStoreCount := 0;
+  PyAttrStoreSetattr := False;
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    for j := lo + 1 to hi - 2 do
+      if Tokens[j].Kind = tkIdent then
+        if Tokens[j - 1].Kind = tkDot then
+        begin
+          if (Tokens[j + 1].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq,
+                                     tkSlashEq, tkModEq, tkTrueDivEq, tkAmpEq,
+                                     tkPipeEq, tkXorEq, tkShlEq, tkShrEq,
+                                     tkAtEq, tkPowEq, tkComma, tkRParen, tkIn, tkColon]) and
+             PyAttrStoredAt(j) then
+          begin
+            if PyAttrStoreCount > High(PyAttrStoreTok) then
+              SetLength(PyAttrStoreTok, PyAttrStoreCount * 2 + 256);
+            PyAttrStoreTok[PyAttrStoreCount] := j;
+            Inc(PyAttrStoreCount);
+          end;
+        end
+        else if TokenCaseEqual(j, 'setattr') then PyAttrStoreSetattr := True;
+    Inc(idx);
+  end;
+end;
+
+function PyClsAttrAnnIs(i: Integer; tk: TTypeKind): Boolean;
+{ Is the class attribute named at token i annotated with the very type tk of its
+  literal? `n: float = 0` is not: its slot would be an integer. }
+var a: AnsiString;
+begin
+  Result := False;
+  if (Tokens[i + 1].Kind <> tkColon) or (Tokens[i + 3].Kind <> tkAssign) then Exit;
+  a := PyLexTokText(i + 2);
+  Result := ((tk = tyInt64) and (a = 'int')) or ((tk = tyDouble) and (a = 'float')) or
+            ((tk = tyAnsiString) and (a = 'str')) or ((tk = tyBoolean) and (a = 'bool'));
+end;
+
+function PyClsAttrSlotType(const clsName, attrName: AnsiString; tk: TTypeKind;
+                           annotated: Boolean): TTypeKind;
+{ The type of the shared slot of a class attribute that starts as a literal of
+  type tk: that type while every store through the class name keeps it, else a
+  variant. `C.limit = 2.5` on a slot born from `limit = 5` stored the bits of
+  the float into an integer. An annotation is taken at its word where the value
+  cannot be told. }
+var j, k, a, e: Integer; vt: TTypeKind; ints: Boolean;
+begin
+  Result := tk;
+  if tk = tyVariant then Exit;
+  PyIndexAttrStores;
+  k := 0;
+  while (k < PyAttrStoreCount) and (Result = tk) do
+  begin
+    j := PyAttrStoreTok[k];
+    if (j >= 2) and (Tokens[j - 2].Kind = tkIdent) and (Tokens[j].SLen = Length(attrName)) and
+       (Tokens[j - 2].SLen = Length(clsName)) and (GetTokenStr(j) = attrName) and
+       (GetTokenStr(j - 2) = clsName) then
+    begin
+      a := j + 2;
+      e := a;
+      ints := tk = tyInt64;
+      while (e < TokCount) and not (Tokens[e].Kind in [tkNewline, tkEOF]) do
+      begin
+        if not (Tokens[e].Kind in [tkInteger, tkPlus, tkMinus, tkStar, tkLParen, tkRParen]) and
+           not ((Tokens[e].Kind = tkDot) and (GetTokenStr(e - 1) = clsName)) and
+           not ((Tokens[e].Kind = tkIdent) and
+                (((GetTokenStr(e) = clsName) and (Tokens[e + 1].Kind = tkDot)) or
+                 ((GetTokenStr(e) = attrName) and (Tokens[e - 1].Kind = tkDot)))) then
+          ints := False;
+        if (Tokens[e].Kind = tkStar) and (Tokens[e + 1].Kind = tkStar) then ints := False;
+        Inc(e);
+      end;
+      if ints and (Tokens[j + 1].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq]) then
+        vt := tk
+      else if Tokens[j + 1].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq] then
+      begin
+        vt := PyInferExprType(a, e);
+        if vt = tyString then vt := tyAnsiString;
+        if (vt = tyInteger) and (tk = tyInt64) then vt := tyInt64;
+        { `name += x` that is no type error keeps a str a str }
+        if (tk = tyAnsiString) and (Tokens[j + 1].Kind <> tkAssign) then vt := tk;
+        if (tk = tyDouble) and (Tokens[j + 1].Kind <> tkAssign) and
+           (vt in [tyInt64, tyInteger, tyBoolean]) then vt := tk;
+      end
+      else if Tokens[j + 1].Kind in [tkComma, tkRParen, tkIn, tkColon] then vt := tyUnknown
+      { the other operators: an int keeps to int but for `/=` and `**=` }
+      else if (tk = tyInt64) and (Tokens[j + 1].Kind in [tkSlashEq, tkModEq, tkAmpEq,
+              tkPipeEq, tkXorEq, tkShlEq, tkShrEq]) and
+              (PyInferExprType(a, e) in [tyInt64, tyInteger]) then vt := tk
+      else if tk in [tyDouble, tyAnsiString] then vt := tk
+      else vt := tyVariant;
+      if (vt <> tk) and not (annotated and (vt in [tyUnknown, tyVariant])) then
+        Result := tyVariant;
+    end;
+    Inc(k);
+  end;
+end;
+
 procedure PyClsAttrWriteScan(const clsName, attrName: AnsiString;
                              var classW, instW: Boolean);
 { The whole-module scan that picks the lowering for one class attribute.
@@ -9575,29 +9724,20 @@ procedure PyClsAttrWriteScan(const clsName, attrName: AnsiString;
   `setattr` anywhere forces the instance side on for the same reason
   PyDynAttrEverAssigned does — the target is not visible in the tokens.
 
-  COST, measured 2026-09-22 on lekkerzeilen (demo tree 8ca634f, min-of-3
-  interleaved, one define apart, same tree): 165 calls, 47,776,271 token visits,
-  and removing the scan outright is worth 4.1% of the build (base min 62.93 s,
-  off min 60.35 s). It is the fourth instance of the whole-stream-scan shape in
-  perf-n-an-imported-npy-module-costs-13x-per-function-versus-the-same-code-inline
-  and it has NO early exit, deliberately — it answers two questions at once.
+  The stores are an index over every Python module (PyIndexAttrStores), one
+  pass over the tokens, not one per attribute. The scan it replaced was 4.1% of
+  a lekkerzeilen build (2026-09-22) and ended where the module being compiled
+  does, so a store in a module lexed later was missed.
 
-  Two build switches, for whoever converts it to a one-pass table:
+  Two build switches:
 
       -dPXX_SCANCOUNT    count calls and visits, reported at end of parse
       -dPXX_CLSATTR_OFF  skip the scan entirely (measure the ceiling).
                          WRONG LOWERING -- timing only, never a correctness run.
 
   Defining both reports visits=0, which is the control that separates "the scan
-  costs nothing" from "my off-switch never fired".
-
-  WHAT IS NOT WORTH TRYING: `if classW and instW then Break`. It is semantically
-  exact (setattr only ever sets instW, and nothing after both flags are set can
-  change either) and it is worth ZERO — 47,776,271 visits with and without it,
-  bit for bit, outputs byte-identical. classW needs a write through the literal
-  class name and that never co-occurs with an instance write here. Only the
-  table captures the 4.1%. }
-var j: Integer;
+  costs nothing" from "my off-switch never fired". }
+var j, k: Integer;
 begin
   classW := False;
   instW := False;
@@ -9608,29 +9748,19 @@ begin
 {$IFDEF PXX_SCANCOUNT}
   PyScanClsAttrCalls := PyScanClsAttrCalls + 1;
 {$ENDIF}
-  j := 1;
-  while j < MainProgramTokCount do
+  PyIndexAttrStores;
+  instW := PyAttrStoreSetattr;
+  for k := 0 to PyAttrStoreCount - 1 do
   begin
+    j := PyAttrStoreTok[k];
 {$IFDEF PXX_SCANCOUNT}
     PyScanClsAttrVisits := PyScanClsAttrVisits + 1;
 {$ENDIF}
-    if (Tokens[j].Kind = tkIdent) and TokenCaseEqual(j, 'setattr') then
-      instW := True
-    else if (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind = tkDot) and
-            (j + 1 < MainProgramTokCount) and
-            (Tokens[j + 1].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq,
-                                    tkSlashEq, tkModEq, tkTrueDivEq, tkAmpEq,
-                                    tkPipeEq, tkXorEq, tkShlEq, tkShrEq,
-                                    tkAtEq]) and
-            (GetTokenStr(j) = attrName) then
-    begin
-      if (j >= 2) and (Tokens[j - 2].Kind = tkIdent) and
-         (GetTokenStr(j - 2) = clsName) then
+    if (Tokens[j].SLen = Length(attrName)) and (GetTokenStr(j) = attrName) then
+      if (j >= 2) and (Tokens[j - 2].Kind = tkIdent) and (GetTokenStr(j - 2) = clsName) then
         classW := True
       else
         instW := True;
-    end;
-    Inc(j);
   end;
 end;
 
@@ -17753,6 +17883,27 @@ begin
   Result := (n = 1) or (n > 4);
 end;
 
+{ Python's number of a user object where a float is wanted: its __float__, else
+  its __index__, else a TypeError when it runs. Any other node unchanged. }
+function PyFloatCoerce(n: Integer): Integer;
+var ci: Integer;
+begin
+  Result := n;
+  if (n < 0) or (IntToTypeKind(ASTTk[n]) <> tyClass) or
+     (ResolveNodeRec(n) < REC_UCLASS_BASE) or PyRecIsPylibOwnClass(ResolveNodeRec(n)) then Exit;
+  ci := ResolveNodeRec(n) - REC_UCLASS_BASE;
+  if FindUMeth(ci, '__float__') >= 0 then
+  begin
+    Result := PyCallMeth1(ci, '__float__', n, -1);
+    if IntToTypeKind(ASTTk[Result]) = tyVariant then
+      Result := PyCallProc1('pyvar_to_float', Result);
+  end
+  else if FindUMeth(ci, '__index__') >= 0 then
+    Result := PyCallProc1('pyfloat_ofint', PyIndexCoerce(n))
+  else
+    Result := PyClassErrCallNode('PyNoFloatError', ci);
+end;
+
 function PyParseStdlibCall(const pname: AnsiString; nTok: Integer): Integer;
 var procIdx, callNode, argNode, lastArg, i, nArgs: Integer;
     kwIdx, kwHead: Integer; anyKw: Boolean; dotted: AnsiString;   { keyword arguments }
@@ -17904,6 +18055,19 @@ begin
     reason math.log is lowered here — a BUILTIN unit cannot reach the RTL's
     transcendentals at all.
     bug-n-math-pow-domain-error-raises-the-wrong-exception }
+  { math.sqrt(obj) handed the object's address on as the number }
+  argNode := ASTLeft[callNode];
+  i := 0;
+  while (argNode >= 0) and (i < Procs[procIdx].ParamCount) do
+  begin
+    if IntToTypeKind(ASTTk[ASTLeft[argNode]]) = tyClass then
+      if TypeIsFloat(Procs[procIdx].Params[i].TypeKind) then
+        ASTLeft[argNode] := PyFloatCoerce(ASTLeft[argNode])
+      else if Procs[procIdx].Params[i].TypeKind in [tyInteger, tyInt64] then
+        ASTLeft[argNode] := PyIndexCoerce(ASTLeft[argNode]);
+    argNode := ASTRight[argNode];
+    Inc(i);
+  end;
   { OVERFLOW guard, prepared HERE and applied at the end: CPython's math module
     raises OverflowError where IEEE answers inf (`math.exp(1000)`,
     `math.pow(10, 400)`), while the ARITHMETIC operators do not — `1e300 *
@@ -33236,6 +33400,22 @@ begin
   end;
 end;
 
+{ does the program declare an __index__ anywhere? Methods seen so far are not
+  asked twice. }
+var PyIndexDunderHi: Integer = 0;
+    PyIndexDunderAny: Boolean = False;
+
+function PyAnyIndexDunder: Boolean;
+begin
+  while (PyIndexDunderHi < UMthCount) and not PyIndexDunderAny do
+  begin
+    if (UMthNLen[PyIndexDunderHi] = 9) and
+       (PyRawName(UMthNOff[PyIndexDunderHi], 9) = '__index__') then PyIndexDunderAny := True;
+    Inc(PyIndexDunderHi);
+  end;
+  Result := PyIndexDunderAny;
+end;
+
 function PyFixIterableArgs(procIdx, argsHead, nArgs: Integer): Boolean;
 { A user object implementing the iterator protocol, handed to a pylib routine
   that wants a CONTAINER. `list(bag)` / `sorted(bag)` / `tuple(bag)` resolved
@@ -33259,7 +33439,7 @@ function PyFixIterableArgs(procIdx, argsHead, nArgs: Integer): Boolean;
   Returns True when it changed anything. The two runtime halves already exist
   and are gate-tested: `pyiter_of_userobj` walks `__iter__`/`__next__` through
   the RTTI and catches StopIteration; `pyiter_drain` materialises the cursor. }
-var i, currArg, listCi, iterCi, pRec: Integer;
+var i, currArg, listCi, iterCi, pRec, ixN: Integer;
 begin
   Result := False;
   { Clear the undo record on EVERY entry, including the ones that exit early:
@@ -33313,6 +33493,27 @@ begin
           ASTLeft[currArg] := PyCallProc1('pyiter_of_userobj', ASTLeft[currArg]);
           Result := True;
         end;
+      end;
+    end
+    { an object with __index__ where the parameter is an integer }
+    else if (procIdx >= 0) and (i < Procs[procIdx].ParamCount) and
+            (Procs[procIdx].Params[i].TypeKind in [tyInteger, tyInt64, tyUInt64, tyNativeInt]) and
+            not Procs[procIdx].Params[i].IsRef and
+            (IntToTypeKind(ASTTk[ASTLeft[currArg]]) = tyVariant) and PyAnyIndexDunder then
+    begin
+      ASTLeft[currArg] := PyCallProc1('pyvar_to_index', ASTLeft[currArg]);
+      Result := True;
+    end
+    else if (i < MAX_PROC_PARAMS) and (IntToTypeKind(ASTTk[ASTLeft[currArg]]) = tyClass) and
+            ((procIdx < 0) or
+             ((i < Procs[procIdx].ParamCount) and (Procs[procIdx].Params[i].TypeKind in [tyInteger, tyInt64, tyUInt64, tyNativeInt]))) then
+    begin
+      ixN := PyIndexCoerce(ASTLeft[currArg]);
+      if ixN <> ASTLeft[currArg] then
+      begin
+        if procIdx < 0 then PyIterDrainSaved[i] := ASTLeft[currArg];
+        ASTLeft[currArg] := ixN;
+        Result := True;
       end;
     end;
     currArg := ASTRight[currArg];
@@ -33833,6 +34034,31 @@ begin
     end;
 end;
 
+{ The backing variable of the class attribute `cls.attr`, when cls names a
+  class here and no variable; else -1. }
+function PyClsVarOf(const cls, attr: AnsiString): Integer;
+var ci: Integer;
+begin
+  Result := -1;
+  if (PyProgSym(cls) >= 0) or not PyIsClassTypeExact(cls) then Exit;
+  ci := FindUClass(cls);
+  if ci >= 0 then Result := FindClassVar(ci, attr);
+end;
+
+{ cls.attr = valNode as an assignment to that variable, or -1. }
+function PyClsVarStore(const cls, attr: AnsiString; valNode: Integer): Integer;
+var v: Integer;
+begin
+  Result := -1;
+  v := PyClsVarOf(cls, attr);
+  if v < 0 then Exit;
+  PyCoerceAssignmentRHS(Syms[v].TypeKind, valNode);
+  valNode := PyStoreRhsToClassSlot(v, valNode);
+  Result := AllocNode(AN_ASSIGN);
+  ASTLeft[Result] := PyMakeIdent(v);
+  ASTRight[Result] := valNode;
+end;
+
 { Unpack every group of `owner`'s slot out of hostSym — the variable the slot's
   hidden name was bound to — appending one assignment per element to seq, in
   preorder. The ONE place this is done, for a loop target (PyParseForIn and
@@ -33874,11 +34100,14 @@ begin
     if PyNestRecFld[r] <> '' then
     begin
       host := PyProgSym(PyNestRecObj[r]);
-      if host < 0 then
+      if host >= 0 then
+        node := PyMakeAttrStore(PyMakeIdent(host), PyNestRecFld[r], PyMakeIdent(sym))
+      else
+        node := PyClsVarStore(PyNestRecObj[r], PyNestRecFld[r], PyMakeIdent(sym));
+      if node < 0 then
         Error('Nil Python: ' + PyNestRecObj[r] + ' is not defined, so '
               + PyNestRecObj[r] + '.' + PyNestRecFld[r] + ' cannot be assigned');
-      Result := PySeqAppend(Result,
-        PyMakeAttrStore(PyMakeIdent(host), PyNestRecFld[r], PyMakeIdent(sym)));
+      Result := PySeqAppend(Result, node);
     end;
   end;
 end;
@@ -35343,8 +35572,11 @@ begin
     PyUnboxToMachineInt := node;
     Exit;
   end;
+  { range(obj): the integer its __index__ answers, not its address }
+  if IntToTypeKind(ASTTk[n]) = tyClass then PyUnboxToMachineInt := PyIndexCoerce(n);
   if IntToTypeKind(ASTTk[n]) <> tyVariant then Exit;
-  idx := FindProc('pyvar_to_int');
+  if PyAnyIndexDunder then idx := FindProc('pyvar_to_index')
+  else idx := FindProc('pyvar_to_int');
   if idx < 0 then Exit;            { pylib not loaded — leave the old behaviour }
   argSeq := AllocNode(AN_ARG);
   ASTLeft[argSeq] := n;
@@ -39200,8 +39432,13 @@ begin
   else
   begin
     if symIdx < 0 then
-      Error('Nil Python: ' + nm + ' is not defined, so ' + nm + '.' + fld
-            + ' cannot be assigned');
+    begin
+      Result := PyClsVarStore(nm, fld, valNode);
+      if Result < 0 then
+        Error('Nil Python: ' + nm + ' is not defined, so ' + nm + '.' + fld
+              + ' cannot be assigned');
+      Exit;
+    end;
     { ONE store builder — see PyMakeAttrStore above for what this inline copy had
       drifted away from. }
     PyUnpackTargetStore := PyMakeAttrStore(PyMakeIdent(symIdx), fld, valNode);
@@ -39316,8 +39553,23 @@ begin
   end;
 end;
 
+{ The start of a longer target: `Cls.attr[k]`, `Cls.attr.x`. The name is
+  consumed and the cursor sits on the dot; on a class attribute this steps over
+  it and answers the attribute's variable, else -1. }
+function PyClsVarTarget(const name: AnsiString): Integer;
+begin
+  Result := -1;
+  if (CurTok.Kind <> tkDot) or (TokPos + 1 >= TokCount) or (Tokens[TokPos].Kind <> tkIdent) or
+     not (Tokens[TokPos + 1].Kind in [tkLBrack, tkDot]) then Exit;
+  Result := PyClsVarOf(name, GetTokenStr(TokPos));
+  if Result < 0 then Exit;
+  Next;
+  Next;
+end;
+
 function PyParseUnpackAssign: Integer;
-var names: array of AnsiString;
+var clsVar: Integer;
+    names: array of AnsiString;
     flds: array of AnsiString;    { attribute target, or '' for a plain name }
     tmps: array of Integer;
     { a SUBSCRIPT target — `h[i], h[j] = h[j], h[i]`. subIdx is the index node
@@ -39394,6 +39646,27 @@ begin
     subBase[nTargets] := -1;
     subIdx[nTargets] := -1;
     Next;
+    clsVar := PyClsVarTarget(names[nTargets]);
+    if clsVar >= 0 then
+    begin
+      { one step read here, so that the last one is the store below }
+      if CurTok.Kind = tkDot then
+      begin
+        Next;
+        flds[nTargets] := CurTok.SVal;
+        subBase[nTargets] := PyMakeIdent(clsVar);
+        Next;
+      end
+      else
+      begin
+        Next;
+        subBase[nTargets] := PyMakeIdent(clsVar);
+        PyParseBoolExpr;
+        subIdx[nTargets] := CurASTNode;
+        Expect(tkRBrack, ']');
+      end;
+    end
+    else
     { An ATTRIBUTE target — `self.x, self.y = x, y`, which is how a class
       records a position in one line. Only the object.field shape is taken;
       anything deeper reports its own error. }
@@ -39408,7 +39681,7 @@ begin
       are ordinary reads that build the base (`m[i][j]` stores into `m[i]`).
       The base is captured as a NODE here and the store built after the values
       are in temps, so Python's "evaluate everything first" order holds. }
-    if CurTok.Kind = tkLBrack then
+    if (clsVar < 0) and (CurTok.Kind = tkLBrack) then
     begin
       symIdx := PyProgSym(names[nTargets]);
       if symIdx < 0 then
@@ -40196,7 +40469,7 @@ var names: array[0..7] of AnsiString;
     recvs: array[0..7] of Integer;        { receiver node when flds[] is not the FIRST level; else -1 }
     subBase: array[0..7] of Integer;      { -1 unless the target ends in [...] }
     subIdx: array[0..7] of Integer;
-    i, symIdx, node, seq, chainTmp, tgtBase: Integer;
+    i, symIdx, node, seq, chainTmp, tgtBase, clsVar: Integer;
 begin
   for i := 0 to nTgts - 1 do
   begin
@@ -40206,6 +40479,8 @@ begin
     subBase[i] := -1;
     subIdx[i] := -1;
     Next;
+    clsVar := PyClsVarTarget(names[i]);
+    if clsVar >= 0 then recvs[i] := PyMakeIdent(clsVar);
     { flds[i] holds the LAST level; recvs[i] is the receiver for it, and stays -1
       while there is only one, so a one-level target takes exactly the path it
       took before this. Each further `.name` pushes the level we were holding
@@ -40236,7 +40511,7 @@ begin
     if CurTok.Kind = tkLBrack then
     begin
       symIdx := PyProgSym(names[i]);
-      if symIdx < 0 then
+      if (symIdx < 0) and (recvs[i] < 0) then
         Error('Nil Python: ' + names[i] + ' is not defined, so ' + names[i]
               + '[...] cannot be assigned');
       if recvs[i] >= 0 then tgtBase := recvs[i]
@@ -51649,6 +51924,21 @@ begin
         end;
         Inc(j);
       end;
+    end
+    { a class attribute with a literal value is a field too, and the stores to
+      it have to find it }
+    else if (depth = 0) and (Tokens[i].Kind = tkIdent) and
+            ((i = bodyStart) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent])) and
+            (Tokens[i + 1].Kind in [tkAssign, tkColon]) then
+    begin
+      j := PyClsAttrEqIdx(i, bodyEnd) + 1;
+      if (j > 0) and (j + 1 < bodyEnd) and (Tokens[j + 1].Kind in [tkNewline, tkDedent]) then
+        case Tokens[j].Kind of
+          tkInteger: PyFJNote(ci, GetTokenStr(i), tyInt64);
+          tkFloat:   PyFJNote(ci, GetTokenStr(i), tyDouble);
+          tkString:  PyFJNote(ci, GetTokenStr(i), tyAnsiString);
+          tkTrue, tkFalse: PyFJNote(ci, GetTokenStr(i), tyBoolean);
+        end;
     end;
     Inc(i);
   end;
@@ -52008,6 +52298,79 @@ begin
     end;
     if e <= k then e := k + 1;
     k := e;
+  end;
+end;
+
+procedure PyFJJoinAugStores;
+{ `r.f /= 2`, `r.f += x`, any receiver: the operator decides what comes back as
+  much as the value does. An int field took `/=` and `+= 0.5` as the bits of a
+  double. A str or a float field keeps its type under its own operators. }
+var k, j, e, ci, best, ent, st: Integer; op: TTokenKind; vt: TTypeKind; nm: AnsiString;
+
+  procedure Join(n: Integer);
+  var ft, nt: TTypeKind;
+  begin
+    ft := IntToTypeKind(PyFJTk[n]);
+    if not (PyIsMachineIntTk(ft) or (ft = tyBoolean)) then Exit;
+    nt := ft;
+    if op in [tkTrueDivEq, tkPowEq] then
+    begin
+      { an int power of an int literal is an int, but may not fit }
+      nt := tyVariant;
+    end
+    else if op in [tkPlusEq, tkMinusEq] then
+    begin
+      if not (PyIsMachineIntTk(vt) or (vt = tyBoolean)) then nt := tyVariant
+      else if ft = tyBoolean then nt := tyInt64;
+    end
+    else if op = tkStarEq then nt := tyVariant
+    else if op in [tkSlashEq, tkModEq] then
+    begin
+      if not PyIsMachineIntTk(vt) then nt := tyVariant;
+    end
+    else if not (PyIsMachineIntTk(vt) or (vt = tyBoolean)) then nt := tyVariant;
+    if nt = ft then Exit;
+    PyInferName := 'field ' + nm;
+    PyFJTk[n] := Ord(PyWidenBinding(ft, nt));
+    PyInferName := '';
+  end;
+
+begin
+  if PyFJCount = 0 then Exit;
+  PyIndexAttrStores;
+  for k := 0 to PyAttrStoreCount - 1 do
+  begin
+    j := PyAttrStoreTok[k];
+    op := Tokens[j + 1].Kind;
+    if (j < PyScanLo) or (j >= MainProgramTokCount) or
+       not (op in [tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq, tkModEq, tkTrueDivEq,
+                   tkAmpEq, tkPipeEq, tkXorEq, tkShlEq, tkShrEq, tkPowEq]) then Continue;
+    nm := GetTokenStr(j);
+    e := j + 2;
+    while (e < TokCount) and not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF]) do Inc(e);
+    vt := PyFJForeignRhsTk(j + 2, e, j);
+    ent := -1;
+    ci := -1;
+    st := j - 2;
+    if (Tokens[st].Kind = tkIdent) and (Tokens[st - 1].Kind <> tkDot) then
+      if GetTokenStr(st) = 'self' then
+      begin
+        { the innermost class around it }
+        best := -1;
+        for ci := 0 to UClsCount - 1 do
+          if (PyDcBodyHi[ci] > j) and (PyDcBodyLo[ci] <= j) and
+             ((best < 0) or (PyDcBodyLo[ci] > PyDcBodyLo[best])) then best := ci;
+        ci := best;
+      end
+      else ci := PyFJRecvCi(j, GetTokenStr(st));
+    if ci >= 0 then
+    begin
+      ent := PyFJDeclaringEntry(ci, nm);
+      if ent >= 0 then Join(ent);
+    end
+    else
+      for ent := 0 to PyFJCount - 1 do
+        if PyFJName[ent] = nm then Join(ent);
   end;
 end;
 
@@ -52390,6 +52753,19 @@ begin
         the attribute may be declared on an ancestor of the class that is held.
         bug-nilpy-class-attribute-through-a-class-reference-reads-garbage }
       if PyClassKinUsedAsValueEx(ci, True) then caClassW := True;
+      if caClassW then
+        tk := PyClsAttrSlotType(PyRawName(UClsNOff[ci], UClsNLen[ci]), GetTokenStr(i), tk,
+                                PyClsAttrAnnIs(i, tk))
+      else
+      begin
+        { every `self.name = v` lands in the field below, so it takes the join
+          of them all, as a field born in a method does: `n = 0` and then
+          `self.n = 2.5` stored a 2 }
+        j := PyFJFind(ci, GetTokenStr(i));
+        if j >= 0 then
+          if not (PyClsAttrAnnIs(i, tk) and (IntToTypeKind(PyFJTk[j]) = tyVariant)) then
+            tk := PyWidenBinding(tk, IntToTypeKind(PyFJTk[j]));
+      end;
       PyClsAttrEnsureGlobal(ci, Tokens[i].SOffset, Tokens[i].SLen, tk, REC_NONE,
                             caClassW and caInstW);
       { The attribute is a real FIELD on the instance (typed from its literal),
@@ -55298,6 +55674,7 @@ begin
   PyFJReset;
   PyClassHeaderSweep(0);
   PyFJJoinForeignStores;
+  PyFJJoinAugStores;
   PyFJJoinDataclassCtorCalls;
   PyFJPropagate;
   PyInHeaderSweep := True;
@@ -57769,6 +58146,8 @@ begin
   CurTok.IVal := savedIVal; CurTok.Line := savedLine;
 end;
 
+{$I pyenum.inc}
+
 procedure PyLexImportClosure;
 { The main program's closure: every module it imports, transitively. }
 begin
@@ -59360,6 +59739,7 @@ begin
     `from dataclasses|typing import ...` is consumed and ignored (those
     names are built in); any other from-import is a clean unsupported. }
   PyLexImportClosure;   { every module the program can reach, lexed before any is parsed }
+  PyEnumLower;          { ..and their enumerations made ordinary classes }
   PyParseImportRun;
 
   { Module-local type collection runs AFTER the units above so proc return
@@ -60909,6 +61289,30 @@ begin
           withResolved := True;
           Break;
         end;
+      end;
+    end;
+  end;
+
+  { `Cls.table[k]`: the class attribute's backing variable, indexed like any
+    other one. The class arm below answers the variable alone, without the class
+    of its value, and `Cls.table[k] = v` then dropped the store. }
+  if (idx < 0) and PyExprMode and not withResolved and (CurTok.Kind = tkDot) and
+     (TokPos + 1 < TokCount) and (Tokens[TokPos].Kind = tkIdent) and
+     (Tokens[TokPos + 1].Kind = tkLBrack) then
+  begin
+    ci := -1;
+    if (PyQualNameTok = prevTok) and (PyQualNameUnit >= 0) then
+      ci := FindUClassInUnit(fieldName, PyQualNameUnit);
+    if (ci < 0) and PyIsClassTypeExact(fieldName) then ci := FindUClass(fieldName);
+    if ci >= 0 then
+    begin
+      cpName := GetTokenStr(TokPos);
+      if (FindUMeth(ci, cpName) < 0) and (FindUProp(ci, cpName) < 0) and
+         (FindNestedType(ci, cpName) < 0) and (FindClassVar(ci, cpName) >= 0) then
+      begin
+        idx := FindClassVar(ci, cpName);
+        Next;
+        Next;
       end;
     end;
   end;
@@ -66642,6 +67046,8 @@ begin
           if FindUMeth(ResolveNodeRec(CurASTNode) - REC_UCLASS_BASE, '__int__') >= 0 then
             node := PyCallMeth1(ResolveNodeRec(CurASTNode) - REC_UCLASS_BASE,
                                 '__int__', CurASTNode, -1)
+          else if FindUMeth(ResolveNodeRec(CurASTNode) - REC_UCLASS_BASE, '__index__') >= 0 then
+            node := PyIndexCoerce(CurASTNode)
           else
             { no __int__ at all: CPython raises TypeError naming the class, and
               at RUN time, so `try: int(o) / except TypeError:` still compiles —
@@ -67618,6 +68024,8 @@ begin
           if FindUMeth(ResolveNodeRec(CurASTNode) - REC_UCLASS_BASE, '__float__') >= 0 then
             node := PyCallMeth1(ResolveNodeRec(CurASTNode) - REC_UCLASS_BASE,
                                 '__float__', CurASTNode, -1)
+          else if FindUMeth(ResolveNodeRec(CurASTNode) - REC_UCLASS_BASE, '__index__') >= 0 then
+            node := PyFloatCoerce(CurASTNode)
           else
             node := PyClassErrCallNode('PyNoFloatError',
                                        ResolveNodeRec(CurASTNode) - REC_UCLASS_BASE);
@@ -69790,16 +70198,7 @@ begin
           numeric rules and raises TypeError for a non-number. The literal and
           int-typed paths are untouched, so ordinary chr(65) stays inline
           (bug-nilpy-chr-of-a-variant-reads-the-slot-not-the-value). }
-        if (op = Ord(tkChr)) and
-           (IntToTypeKind(ASTTk[CurASTNode]) = tyVariant) then
-        begin
-          idx := FindProc('pyvar_to_int');
-          if idx < 0 then Error('Nil Python: pylib (pyvar_to_int) not loaded');
-          argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := CurASTNode;
-          node := AllocNode(AN_CALL); ASTIVal[node] := idx;
-          ASTTk[node] := Ord(tyInt64); ASTLeft[node] := argSeq;
-          CurASTNode := node;
-        end;
+        if op = Ord(tkChr) then CurASTNode := PyUnboxToMachineInt(CurASTNode);
         { chr() out of the byte range NilPy strings actually represent used to
           silently TRUNCATE via the raw intrinsic's mod-256 cast (`chr(8364)`
           gave the wrong byte 172, no error) — worse than the ticket's own

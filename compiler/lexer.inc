@@ -427,6 +427,7 @@ procedure ShiftTokParallel(atPos, delta: Integer);
   bug-a-the-near-context-window-is-stale-after-a-token-splice }
 var i, src: Integer;
 begin
+  Inc(TokSpliceGen);
   if delta > 0 then
   begin
     MoveTokParallelRun(atPos, atPos + delta, TokCount - atPos);

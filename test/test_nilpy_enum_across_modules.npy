@@ -1,0 +1,50 @@
+import nilpy_enum_shapes
+import enum as en
+from nilpy_enum_shapes import Kind, Shape, Named
+from enum import Enum as Base, IntEnum as IE
+from dataclasses import dataclass
+class Mode(Base):
+    ON = "on"
+    OFF = "off"
+class Num(IE):
+    ONE = 1
+    TWO = 2
+class Third(en.Enum):
+    A = 3
+class Tint(Named):
+    PALE_RED = 1
+print(Tint.PALE_RED.label(), Third.A, Num.TWO + 1, Mode("on"))
+for k in Kind:
+    print(k, k.value)
+for k in nilpy_enum_shapes.Kind:
+    print(k.name)
+print(Kind(1), Kind["DOT"], nilpy_enum_shapes.Kind(0), nilpy_enum_shapes.Kind["LINE"], len(nilpy_enum_shapes.Kind), nilpy_enum_shapes.all_kinds(), Kind.parse("line"))
+print(Shape().kind is Kind.DOT, Shape(Kind.LINE).kind)
+@dataclass
+class Task:
+    title: str
+    mode: Mode = Mode.OFF
+    def flip(self):
+        self.mode = Mode.ON if self.mode == Mode.OFF else Mode.OFF
+        return self
+t = Task("a")
+print(t, t.flip(), t.mode.value)
+class Outer:
+    class State(Base):
+        A = 1
+        B = 2
+    def __init__(self):
+        self.s = Outer.State.A
+    def go(self):
+        self.s = self.State.B
+        return self.s
+o = Outer()
+print(o.s.name, o.go().name, [s.value for s in Outer.State], Outer.State(2).name)
+def local():
+    class L(Base):
+        P = 1
+        Q = 2
+    return [l.name for l in L], L(2).name
+print(local())
+table = {Mode.ON: lambda: "is on", Mode.OFF: lambda: "is off"}
+print(table[Mode.OFF](), sorted(k.value for k in Mode))

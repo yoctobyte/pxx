@@ -1,0 +1,60 @@
+import math
+class A:
+    v = 1
+    def __index__(self):
+        return self.v
+class F(A):
+    def __float__(self):
+        return 4.0
+    def __int__(self):
+        return 7
+class N:
+    pass
+a = A()
+f = F()
+xs = [a, f]
+print(list(range(a)), list(range(0, 3, a)), list(range(xs[0])))
+for i in range(a):
+    print("once", i)
+for i in range(2, xs[1], -1):
+    print(i)
+print(chr(a) == "\x01", chr(xs[0]) == "\x01", hex(a), bin(a))
+print(math.sqrt(f), math.sqrt(a), math.floor(f))
+print(float(a), float(f), float(xs[0]), float(xs[1]))
+print(int(a), int(f), int(xs[0]), int(xs[1]))
+print("%d|%03d|%d|%5.1f|%s" % (a, a, f, f, 3))
+print("abc"[a], [5, 6][a], "ab" * a)
+for bad in (lambda: float(N()), lambda: math.sqrt(N()), lambda: "%d" % N(), lambda: int(N())):
+    try:
+        print(bad())
+    except TypeError:
+        print("TypeError")
+class M:
+    def __init__(self, v):
+        self.v = v
+    def __format__(self, spec):
+        return "<" + format(self.v, spec) + ">"
+m = M(3)
+ms = [m]
+print(f"{m:03d} {ms[0]:>4} {m:x}", format(m, "b"), "{:5d}".format(m))
+print([5, 6][xs[0]], hex(xs[0]), "abc"[xs[0]], (7, 8, 9)[xs[0]], [0] * xs[0])
+def idx(seq, i):
+    return seq[i]
+print(idx([5, 6], a), idx("xy", a), idx((1, 2), xs[0]))
+d = {a: "obj"}
+print(d[xs[0]], 1 in d)
+n = 5
+for bad in (lambda: xs[0] + 1, lambda: 1 + xs[0], lambda: xs[0] - 1, lambda: 5 // xs[0], lambda: n - xs[0]):
+    try:
+        print(bad())
+    except TypeError:
+        print("TypeError")
+def ar(k):
+    t = 5
+    try:
+        t += xs[k]
+        t = t * xs[k]
+    except TypeError:
+        return "TypeError"
+    return t
+print(ar(0))

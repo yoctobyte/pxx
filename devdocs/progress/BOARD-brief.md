@@ -5,7 +5,7 @@ _ranked queue head, live locks, and what not to claim. Full grid with_
 _summaries: [`BOARD.md`](./BOARD.md). Per-track queue:_
 _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 
-`working:4 unfinished:50 blocked:9 backlog:5 backlog_new:2 backlog-umbrella:16 backlog-core:111 backlog-nilpy:63 backlog-tools:71 backlog-pascal:8 backlog-decide:48 backlog-libs:22 backlog-cfront:23 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:3 experimental:20 rainy-day:51 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:155 done:5559 rejected:90`
+`working:4 unfinished:49 blocked:9 backlog:5 backlog_new:2 backlog-umbrella:16 backlog-core:111 backlog-nilpy:67 backlog-tools:71 backlog-pascal:8 backlog-decide:48 backlog-libs:22 backlog-cfront:25 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:3 experimental:20 rainy-day:51 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:155 done:5561 rejected:90`
 
 ## Held now (working/ — do not touch these files)
 
@@ -14,7 +14,7 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `feature-port-libc-family-openbsd-netbsd-minix` [A] — owner: pxx2 (taken over 2026-12-22 from pxx2-bsd, which is not running; no unlanded work found: no branch, stash or worktree of its own)
 - `feature-port-windows-pe` [M] — owner: the kernels session (BSD/Minix/OpenBSD ports)
 
-## unfinished (50) — parked mid-flight; re-claim, do not duplicate
+## unfinished (49) — parked mid-flight; re-claim, do not duplicate
 
 - `bug-a-a-frontend-cannot-see-that-a-backend-calls-library-routines-it-never-mentions` [A]
 - `bug-a-nilpy-on-cross-targets-four-remaining-walls` [A]
@@ -45,7 +45,6 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `feature-dynamic-compiler-tables` [A]
 - `feature-n-a-non-allocating-restricted-thunk-for-an-isr` [N]
 - `feature-nilpy-cpyext-c-api-from-source` [N]
-- `feature-nilpy-enum-class` [N]
 - `feature-nilpy-thirdparty-libraries-as-targets` [N]
 - `feature-opt-heap-per-thread-cache` [A+O]
 - `feature-opt-nilpy-container-subscript-is-15-19x-slower-than-cpython` [O]
@@ -79,7 +78,7 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `regression-test-sqlite-threads-aarch64-output-mismatch-untracked-since-08-29` [A]
 - `task-e-decompose-a-lekkerzeilen-roofs-frame-so-two-perf-tickets-stop-guessing-at-their-own-prize` [E]
 
-## Ready — top 30 of 402, ranked
+## Ready — top 30 of 407, ranked
 
 - `[p 95] [A]` perf-a-every-return-releases-every-managed-local-even-the-untouched-ones (unblocks 1)
 - `[p 95] [N]` perf-n-one-computed-getattr-in-any-imported-module-boxes-every-method-in-the-program (unblocks 1)
@@ -112,4 +111,4 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `[p 65] [A]` bug-a-a-hand-built-com-interface-cannot-be-called (unblocks 1)
 - `[p 65] [P]` bug-p-a-class-nested-type-as-a-specialization-argument-resolves-at-unit-scope (unblocks 1)
 
-_372 more ready — `tools/progress.sh ready --track X` for a lane's full queue._
+_377 more ready — `tools/progress.sh ready --track X` for a lane's full queue._

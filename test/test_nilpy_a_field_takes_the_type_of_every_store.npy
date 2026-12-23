@@ -1,0 +1,129 @@
+class I1:
+    n = 0
+    def f(self):
+        self.n = 2.5
+        return self.n
+i = I1()
+print(i.f(), I1.n, I1().n)
+
+class I2:
+    n = 0
+    def f(self):
+        self.n = "s"
+        return self.n
+i = I2()
+print(i.f(), I2.n, I2().n)
+
+class I3:
+    n = 0
+    def f(self):
+        self.n = 2.5
+        self.n = "s"
+        return self.n
+i = I3()
+print(i.f(), I3.n, I3().n)
+
+class I5:
+    n = 0
+    s = "a"
+    f: float = 0
+    b = False
+    x = None
+    def g(self, v):
+        self.n, k = 2.5, 1
+        self.f = 1.5
+        self.s = 3
+        self.b = v
+        self.x = 4
+        return self
+class J5(I5):
+    def h(self):
+        self.n = "j"
+        return self.n
+i = I5().g([1])
+print(i.n, i.s, i.f, i.b, i.x, I5.n, I5.s, I5.f, I5.b, I5().n)
+print(J5().h(), J5().n, J5.n)
+
+class I6:
+    n = 0
+    def f(self):
+        self.n = 2.5
+        return self.n
+i = I6()
+print(i.f())
+I6.n = 7
+print(i.n, I6().n, I6.n)
+i.n = "z"
+print(i.n)
+
+class I7:
+    n = 0
+def put(o):
+    o.n = 2.5
+i = I7()
+put(i)
+print(i.n, I7.n)
+xs = [I7()]
+xs[0].n = "q"
+print(xs[0].n)
+i.n += 1
+print(i.n)
+setattr(i, "n", "k")
+print(i.n)
+
+class I8:
+    n = 0
+    def inc(self):
+        self.n += 1
+        self.n /= 2
+        return self.n
+print(I8().inc())
+for k in [I8()]:
+    k.n = 1.25
+    print(k.n)
+
+class I9:
+    def __init__(self):
+        self.n = 1
+    def inc(self):
+        self.n /= 2
+        return self.n
+print(I9().inc())
+
+class I10:
+    def __init__(self):
+        self.n = 1
+i = I10()
+i.n /= 2
+print(i.n)
+
+class I11:
+    def __init__(self):
+        self.n = 1
+i = I11()
+i.n += 0.5
+print(i.n)
+
+class I12:
+    def __init__(self):
+        self.a = 1
+        self.b = 1
+        self.c = 1
+        self.d = 1
+        self.e = 1
+        self.f = 1
+    def go(self, xs):
+        self.a += 0.5
+        self.b += xs[0]
+        self.c **= -1
+        self.d -= xs[0]
+        self.e //= 0.5
+        self.f *= xs[1]
+        return self
+i = I12().go([1.5, "ab"])
+print(i.a)
+print(i.b)
+print(i.c)
+print(i.d)
+print(i.e)
+print(i.f)

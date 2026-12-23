@@ -1,0 +1,17 @@
+import nilpy_clsattr_conf
+import nilpy_clsattr_tune
+from nilpy_clsattr_conf import Conf
+c = nilpy_clsattr_conf.early()
+Conf.tags["m"] = 1
+nilpy_clsattr_tune.tune()
+print(Conf.timeout, c.timeout, c.show(), Conf.hits, c.hits, Conf.tags, nilpy_clsattr_conf.Conf.timeout)
+nilpy_clsattr_conf.Conf.timeout = 1
+print(c.timeout)
+class I:
+    n = 0
+    def f(self):
+        self.n = 2.5
+        self.n = "s"
+        return self.n
+i = I()
+print(i.f(), I.n, I().n)

@@ -1,0 +1,86 @@
+import enum
+from enum import IntEnum, StrEnum, Flag, IntFlag, auto, unique, Enum
+class Pr(IntEnum):
+    LOW = 1
+    MID = 3
+    HIGH = 5
+print(Pr.LOW, repr(Pr.HIGH), Pr.LOW < Pr.HIGH, Pr.LOW < 3, 3 < Pr.HIGH, Pr.LOW == 1, 1 == Pr.LOW, Pr.LOW + 1, 1 + Pr.LOW)
+print([10, 20, 30][Pr.LOW], int(Pr.HIGH), {1: "a"}[Pr.LOW], {Pr.LOW: "b"}[1], sorted([Pr.HIGH, Pr.LOW]), max(Pr.LOW, Pr.HIGH))
+print("%d" % Pr.HIGH, f"{Pr.HIGH}", f"{Pr.HIGH:03d}", Pr.LOW in (1, 2), 5 in [Pr.HIGH], list(range(Pr.MID)), Pr.HIGH & 4, Pr.HIGH // 2)
+print(hex(Pr.HIGH), Pr(3).name, Pr["MID"], sum(Pr), [p for p in Pr if p > 1], 1 << Pr.MID, -Pr.LOW, 7 - Pr.LOW)
+for i in range(Pr.LOW, Pr.HIGH, 2):
+    print(i)
+class Sh(str, Enum):
+    CIRCLE = "circle"
+    SQUARE = "square"
+print(Sh.CIRCLE, Sh.CIRCLE == "circle", "square" == Sh.SQUARE, Sh.CIRCLE.value, Sh("square"), repr(Sh.CIRCLE), Sh.CIRCLE.upper())
+print({"circle": 1}[Sh.CIRCLE], Sh.CIRCLE in ("circle", "x"), Sh.CIRCLE + "!", f"{Sh.CIRCLE.value}", len(Sh.CIRCLE), Sh.CIRCLE.startswith("ci"))
+class Lv(int, Enum):
+    A = 1
+    B = 2
+print(Lv.A, Lv.A < Lv.B, Lv.B + 1, Lv.B == 2)
+class Fr(StrEnum):
+    APPLE = auto()
+    PEAR = "p"
+print(Fr.APPLE, repr(Fr.PEAR), Fr.PEAR == "p", Fr("apple"), f"<{Fr.APPLE}>", "-".join([Fr.APPLE.value, "q"]))
+class Au(Enum):
+    X = auto()
+    Y = auto()
+    Z = 10
+    W = enum.auto()
+print([(a.name, a.value) for a in Au])
+class Perm(Flag):
+    R = auto()
+    W = auto()
+    X = auto()
+    RW = R | W
+p = Perm.R | Perm.W
+print(p, repr(p), p is Perm.RW, Perm.R in p, Perm.X in p, bool(p & Perm.X), repr(p & Perm.X), ~Perm.R)
+print([x for x in Perm], len(Perm), repr(Perm.R | Perm.X), (Perm.R | Perm.X).name, Perm(5), Perm(0))
+q = Perm.R
+q |= Perm.X
+print(q, q.value, q ^ Perm.R, [b.name for b in q])
+class Io(IntFlag):
+    IN = 1
+    OUT = 4
+    BOTH = IN | OUT
+e = Io.IN | Io.OUT
+print(e, repr(e), e == 5, e & 4, repr(e & Io.OUT), e.name, Io.IN | 8, int(e), bool(e & Io.IN), e & ~Io.IN)
+if e & Io.OUT:
+    print("out")
+@unique
+class Un(Enum):
+    A = 1
+    B = 2
+print(list(Un))
+class Ms(Enum):
+    A = "a"
+    @classmethod
+    def _missing_(cls, value):
+        if isinstance(value, str):
+            for m in cls:
+                if m.value == value.lower():
+                    return m
+        return None
+print(Ms("A"))
+try:
+    print(Ms(3))
+except ValueError as ex:
+    print(ex)
+class Base(Enum):
+    def hello(self):
+        return "hello " + self.name
+    @classmethod
+    def values(cls):
+        return [m.value for m in cls]
+class D1(Base):
+    P = 1
+    Q = 2
+class D2(Base):
+    S = 5
+print(D1.P.hello(), D2.S.hello(), D1.values(), D2.values(), isinstance(D1.P, Base))
+print(1 in Pr, 2 in Pr, "a" in Ms)
+class An(Enum):
+    one: int = 1
+    two: int = 2
+print(An.one, An.two.value)

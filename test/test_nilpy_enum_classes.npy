@@ -1,0 +1,97 @@
+from enum import Enum
+class Color(Enum):
+    """Three."""
+    RED = 1
+    GREEN = 2
+    BLUE = 4
+    CRIMSON = RED
+
+    def describe(self):
+        return self.name.lower() + "=" + str(self.value)
+
+    @property
+    def twice(self):
+        return self.value * 2
+
+    @classmethod
+    def names(cls):
+        return [c.name for c in cls]
+
+    @classmethod
+    def of(cls, v):
+        return cls(v)
+
+    @staticmethod
+    def default():
+        return Color.GREEN
+
+print(Color.RED, repr(Color.GREEN), Color.CRIMSON is Color.RED)
+print(Color.RED.name, Color.RED.value, Color.BLUE.describe(), Color.BLUE.twice)
+for c in Color:
+    print(c.name, c.value, c)
+print(Color(2), Color["BLUE"], Color.names(), Color.of(4), Color.default())
+print(len(Color), list(Color), [c.value for c in Color])
+try:
+    Color(9)
+except ValueError as e:
+    print(e)
+try:
+    Color["PINK"]
+except KeyError as e:
+    print("KeyError", e)
+print(Color.RED == Color.GREEN, Color.RED != Color.GREEN, Color.RED == 1, Color.RED is Color(1))
+d = {Color.RED: "r", Color.GREEN: "g"}
+print(d[Color.RED], d.get(Color.BLUE, "none"), Color.GREEN in d)
+print(Color.RED in Color, isinstance(Color.RED, Color), isinstance(Color.RED, Enum), type(Color.RED) is Color)
+print(f"{Color.RED} {Color.RED!r} {Color.RED.name:>5}|{Color.GREEN:>12}|")
+print(list(Color.__members__), Color.__members__["CRIMSON"])
+print(sorted(Color, key=lambda c: -c.value), max(Color, key=lambda c: c.value))
+def pick(c: Color = Color.GREEN) -> str:
+    if c is Color.RED:
+        return "red"
+    elif c == Color.GREEN:
+        return "green"
+    return "other"
+print(pick(), pick(Color.RED), pick(Color.BLUE))
+class Planet(Enum):
+    MERCURY = (3.303e+23, 2.4397e6)
+    EARTH = (5.976e+24, 6.37814e6)
+    def __init__(self, mass, radius):
+        self.mass = mass
+        self.radius = radius
+    @property
+    def gravity(self):
+        G = 6.67300E-11
+        return G * self.mass / (self.radius * self.radius)
+for p in Planet:
+    print(p.name, p.value, round(p.gravity, 3), p.mass)
+class State(Enum):
+    IDLE = "idle"
+    BUSY = "busy"
+    def __str__(self):
+        return self.value
+    def next(self):
+        return State.BUSY if self is State.IDLE else State.IDLE
+s = State.IDLE
+print(s, s.next(), repr(s.next()), State("busy").name)
+class Job:
+    state = State.IDLE
+    def __init__(self):
+        self.state = State.BUSY
+        self.log = []
+    def step(self):
+        self.log.append(self.state)
+        self.state = self.state.next()
+        return self.state
+j = Job()
+print(Job.state, j.state, j.step(), j.step(), j.log)
+match s:
+    case State.BUSY:
+        print("busy")
+    case State.IDLE:
+        print("idle!")
+for i, c in enumerate(Color):
+    print(i, c)
+for a, b in zip(Color, State):
+    print(a, b)
+print({c: c.value for c in Color}, {c.name for c in Color if c.value == 1})

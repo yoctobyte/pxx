@@ -5108,9 +5108,16 @@ begin
       else begin ParseBitOr(b); ok := ok and PyIsIdentity(a, b); end;
     end
     else if IsKw('in') then
-    begin Advance; ParseBitOr(b); ok := ok and pyvar_contains(b, a); end
+    begin
+      { skip-mode: names read as None, which is no container and raises }
+      Advance; ParseBitOr(b);
+      if Executing then ok := ok and pyvar_contains(b, a);
+    end
     else { not in }
-    begin Advance; Advance; ParseBitOr(b); ok := ok and (not pyvar_contains(b, a)); end;
+    begin
+      Advance; Advance; ParseBitOr(b);
+      if Executing then ok := ok and (not pyvar_contains(b, a));
+    end;
     a := b;
   end;
   res := pyvar_of_bool(ok);
