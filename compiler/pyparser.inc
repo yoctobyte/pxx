@@ -22101,6 +22101,7 @@ function PyDynAttrEverAssigned(const nm: AnsiString): Boolean;
   does not declare, that one detects a value use of one it does. }
 var j: Integer;
 begin
+  if PyNoInfer then begin Result := True; Exit; end;
   Result := False;
 {$IFDEF PXX_SCANCOUNT}
   PyScanDynAttrCalls := PyScanDynAttrCalls + 1;
@@ -22341,6 +22342,7 @@ function PyMethodUsedAsValue(const nm: AnsiString): Boolean;
   is boxing, and the two passes still agree, so it stays correct. }
 var j, ri, rlo, rhi: Integer;
 begin
+  if PyNoInfer and (nm <> '') then begin Result := True; Exit; end;
   Result := False;
   if nm = '' then Exit;
   { `__call__` is reached as a value WITHOUT its name being spelled: an instance
@@ -22519,6 +22521,7 @@ function PyClassUsedAsValueEx(const nm: AnsiString; precise: Boolean): Boolean;
 var j, rIdx, lo, hi, ct, bs, be: Integer;
     atStmtStart, inSkipStmt, qualified: Boolean;
 begin
+  if PyNoInfer and (nm <> '') then begin PyClassUsedAsValueEx := True; Exit; end;
   PyClassUsedAsValueEx := False;
   if nm = '' then Exit;
   { The class's OWN body constructing through its runtime class --
@@ -45336,6 +45339,7 @@ function PyDefUsedAsValue(const nm: AnsiString): Boolean;
                              control: proves the crosscheck can fail) }
 var r: Boolean;
 begin
+  if PyNoInfer then begin Result := True; Exit; end;
   if PxxDbgEnabled('n.dval') then
     WriteLn('PXXDBG n.dval ', nm, ' scanlo=', PyScanLo,
             ' mainTok=', MainProgramTokCount, ' tokCount=', TokCount,
@@ -51388,6 +51392,7 @@ var i, k, e, pos, cur, depth, nSites, argIdx, argS, argE, dfltS, dfltE: Integer;
 begin
   Result := tyUnknown;
   PyPSLastCi := -1;
+  if PyNoInfer then Exit;
   savedSelfCi := PyInferSelfCi;
   if (defTok < 0) or (defTok + 2 >= TokCount) or (Tokens[defTok].Kind <> tkFunction) then Exit;
   { memo: the same question from the shell, the pre-pass and the body parse }

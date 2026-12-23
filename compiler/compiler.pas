@@ -1408,6 +1408,7 @@ begin
   WriteLn('  --strict-visibility   enforce private/protected across units');
   WriteLn('  --strict-fpc          all of the above at once (the FPC-parity umbrella)');
   WriteLn('  --mimic-fpc           adopt FPC''s define set for identity-probing headers');
+  WriteLn('  --no-type-inference   Nil Python: keep every unannotated value dynamic (slower)');
   WriteLn('  --no-shims            a NilPy import resolves as if we shipped nothing of');
   WriteLn('                        our own for that name: BOTH the mimic_<module>');
   WriteLn('                        substitution AND the curated lib/rtl unit that serves');
@@ -2856,6 +2857,14 @@ begin
     begin
       CompactClasses := False;
       CompactClassesExplicit := True;
+      Inc(i);
+    end
+    else if option = '--no-type-inference' then
+    begin
+      { Nil Python: a parameter, field or result whose type is not annotated is
+        a variant, and every def and class is callable as a value. Slower; for a
+        program that defeats the analysis, and to compare the two ways. }
+      PyNoInfer := True;
       Inc(i);
     end
     else if option = '--no-shims' then
