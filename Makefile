@@ -23778,6 +23778,8 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_math_builtins_in_integer_constants "$$($(TESTTMP)/c_math_builtins_in_integer_constants)" "$$(cat test/c_math_builtins_in_integer_constants.expected)"
 	$(COMPILER) test/c_math_builtins_in_constants.c $(TESTTMP)/c_math_builtins_in_constants > /dev/null
 	tools/expect_same.sh c_math_builtins_in_constants "$$($(TESTTMP)/c_math_builtins_in_constants)" "$$(cat test/c_math_builtins_in_constants.expected)"
+	$(COMPILER) test/c_over_aligned_locals_and_stack_parameters.c $(TESTTMP)/c_over_aligned_locals_and_stack_parameters > /dev/null
+	tools/expect_same.sh c_over_aligned_locals_and_stack_parameters "$$($(TESTTMP)/c_over_aligned_locals_and_stack_parameters)" "$$(cat test/c_over_aligned_locals_and_stack_parameters.expected)"
 	$(COMPILER) test/c_crtl_string_scans.c $(TESTTMP)/c_crtl_string_scans > /dev/null
 	tools/expect_same.sh c_crtl_string_scans "$$($(TESTTMP)/c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	$(COMPILER) test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random > /dev/null

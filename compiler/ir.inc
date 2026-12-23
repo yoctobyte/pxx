@@ -15186,6 +15186,9 @@ begin
               + ' only -- under call0, a0 is not kept as the return address through the body');
       IRRejectNoFramePointer('get_pc_addr');
       frameNode := IRAppend(IR_FRAME, -1, -1, -1, 0, Ord(tyPointer));
+      { under the alignment stub the caller's return address is in the stub's
+        frame, whose rbp this one saved }
+      if CFrameAlign > 0 then frameNode := IRAppend(IR_LOAD_MEM, frameNode, -1, -1, 0, Ord(tyPointer));
       slotNode := IRAppend(IR_BINOP, frameNode,
                     IRAppend(IR_CONST_INT, -1, -1, -1, FrameRetAddrOffset, Ord(tyPointer)),
                     Ord(tkPlus), 0, Ord(tyPointer));

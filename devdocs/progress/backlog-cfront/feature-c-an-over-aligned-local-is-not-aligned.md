@@ -1,7 +1,7 @@
 ---
 slug: feature-c-an-over-aligned-local-is-not-aligned
 track: C
-prio: 40
+prio: 15
 type: feature
 status: backlog
 created: 2026-11-15
@@ -80,3 +80,14 @@ now only the fallback, for uninitialized 1-D arrays.
 Still open: a function that is variadic, has parameters on the stack, or
 calls __builtin_return_address gets no stub (its scalars, structs and
 initialized arrays stay 16-aligned), and i386.
+
+## Step 4 (claude-dupwt, 2026-12-23): stack parameters, variadics, return address
+
+The three things that kept a function from the entry stub read the caller's
+frame through the rbp the body saved, which is the stub's: a parameter on the
+stack (X64LoadStackParam), the start of the variadic tail, and
+__builtin_return_address (0). So every x86-64 C function gets the alignment
+now. Row: test/c_over_aligned_locals_and_stack_parameters.c, same as gcc at
+-O0 to -O3; the published compiler misaligned 17 of its locals.
+
+Still open: i386, where ebp is only 4- or 8-aligned. No program needs it yet.

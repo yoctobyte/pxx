@@ -403,8 +403,7 @@ function CTokConv386(k: Integer): Integer; forward;
 procedure CEmitMsAbiEntryStub(procIdx, nparams: Integer; const ptypes: array of TTypeKind;
   retType: TTypeKind); forward;
 procedure CMarkUsedProc(procIdx: Integer); forward;
-function CBodyFrameAlign(procIdx, nparams: Integer; const ptypes: array of TTypeKind;
-  const precid: array of Integer; retType: TTypeKind): Integer; forward;
+function CBodyFrameAlign: Integer; forward;
 procedure CEmitFrameAlignStub(n: Integer); forward;
 procedure CRegisterCtor(procIdx, kind: Integer); forward;
 procedure CApplyProcSection(procIdx: Integer; const nm: AnsiString); forward;
@@ -27123,7 +27122,7 @@ begin
   SetProcBodyAddrHere(procIdx);
   CFrameAlign := 0;
   if fnMsAbi then CEmitMsAbiEntryStub(procIdx, nparams, ptypes, retType)
-  else CFrameAlign := CBodyFrameAlign(procIdx, nparams, ptypes, precid, retType);
+  else CFrameAlign := CBodyFrameAlign;
   if CFrameAlign > 0 then CEmitFrameAlignStub(CFrameAlign);
   
   { Save scope }
@@ -27345,7 +27344,15 @@ begin
         rbp+16 made va_arg re-read the spilled named params as variadic ones
         (bug-c-vararg-vastart-named-fp-stack, the overflow-area half). }
       sz := X64NamedArgsLayout(procIdx);
-      EmitB($48); EmitB($8D); EmitB($85); EmitI32(16 + sz);                     { lea rax, [rbp+16+namedSpill] }
+      if CFrameAlign > 0 then
+      begin
+        EmitB($48); EmitB($8B); EmitB($45); EmitB(0);                           { mov rax, [rbp]: the stub's frame }
+        EmitB($48); EmitB($05); EmitI32(16 + sz);                               { add rax, 16+namedSpill }
+      end
+      else
+      begin
+        EmitB($48); EmitB($8D); EmitB($85); EmitI32(16 + sz);                   { lea rax, [rbp+16+namedSpill] }
+      end;
       EmitAsmX64([
         'mov [rbp+%], rax', Syms[vaOverflowSym].Offset,
         'mov [rbp+%], rdi', Syms[vaSaveSym].Offset + 0]);
@@ -27999,6 +28006,7 @@ begin
   X64BodyEndDeadAt := -1;
   CSspProc := -1;   { no other body's epilogue checks this one's slot }
   CSspAligned := False;
+  CFrameAlign := 0;
   PatchProcPrologue(patchPos, FrameSize);
   
   { Restore scope }
@@ -31682,29 +31690,13 @@ end;
 
 { The frame alignment above 16 the body starting at CurTok asks for: the
   largest aligned(N) in it, on a declaration, an aligned typedef or a struct
-  type it names. 0 when there is none, or when the entry stub below cannot be
-  used: a parameter or variadic tail on the stack is read at rbp+16, which is
-  the stub's frame under it, and __builtin_return_address would answer the
-  stub. Too large an answer (a name that is not a type here) only costs stack. }
-function CBodyFrameAlign(procIdx, nparams: Integer; const ptypes: array of TTypeKind;
-  const precid: array of Integer; retType: TTypeKind): Integer;
-var k, depth, gp, fp, a, ti, rec: Integer; s: AnsiString;
+  type it names; 0 when that is no more than 16. Too large an answer (a name
+  that is not a type here) only costs stack. }
+function CBodyFrameAlign: Integer;
+var k, depth, a, ti, rec: Integer; s: AnsiString;
 begin
   Result := 0;
-  if (TargetArch <> TARGET_X86_64) or ProcVariadic[procIdx] then Exit;
-  gp := 0; fp := 0;
-  if (retType = tyRecord) or (retType = tyExtended) then Inc(gp);   { the hidden result pointer }
-  for k := 0 to nparams - 1 do
-    if ptypes[k] = tyExtended then Exit
-    else if ptypes[k] = tyRecord then
-    begin
-      if RecSize(precid[k]) > 16 then Exit;
-      Inc(gp, 2); Inc(fp, 2);
-    end
-    else if TypeIsFloat(ptypes[k]) then Inc(fp)
-    else if TypeSlotSize(ptypes[k]) > 8 then Inc(gp, 2)
-    else Inc(gp);
-  if (gp > 6) or (fp > 8) then Exit;
+  if TargetArch <> TARGET_X86_64 then Exit;
   k := TokPos - 1;
   depth := 0;
   while k < TokCount do
@@ -31720,7 +31712,6 @@ begin
     if Tokens[k].Kind = tkIdent then
     begin
       s := GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen);
-      if s = '__builtin_return_address' then begin Result := 0; Exit; end;
       rec := -1;
       ti := FindCTypedef(s);
       if ti >= 0 then
@@ -31745,7 +31736,9 @@ end;
   The call and the body's own push rbp take the 16 that are left, so the
   body's rbp is a multiple of N and every slot offset, already a multiple of
   its alignment, gives an aligned address. No argument or result register is
-  touched. feature-c-an-over-aligned-local-is-not-aligned }
+  touched. What the caller left on the stack (parameters, the variadic tail,
+  the return address) is read through the saved rbp: X64LoadStackParam, the
+  variadic prologue, AN_PCADDR. feature-c-an-over-aligned-local-is-not-aligned }
 procedure CEmitFrameAlignStub(n: Integer);
 begin
   EmitB($55);

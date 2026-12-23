@@ -2519,6 +2519,19 @@ begin
   ProcNamedFP[procIdx] := sseIdx;
 end;
 
+{ mov rax, the parameter eightbyte at entry's [rbp+off]. Under the alignment
+  stub (CEmitFrameAlignStub) that is in the stub's frame, whose rbp the body
+  has saved at [rbp]. }
+procedure X64LoadStackParam(off: Integer);
+begin
+  if CFrameAlign > 0 then
+  begin
+    EmitB($48); EmitB($8B); EmitB($45); EmitB(0);    { mov rax, [rbp] }
+    EmitB($48); EmitB($8B); EmitB($80); EmitI32(off); { mov rax, [rax+off] }
+  end
+  else EmitAsmX64(['mov rax, [rbp+%]', off]);
+end;
+
 { The displacement of an [rbp+disp] operand whose ModRM byte (mod=10, disp32)
   was just emitted: one byte, with the ModRM turned to mod=01, when the offset
   fits in -128..127, else the four. The parameter spills wrote every
@@ -3595,7 +3608,7 @@ begin
           end;
           { 9th+ float: the caller pushed it as double bits, so narrow a Single
             here exactly as the internal all-stack arm does. }
-          EmitAsmX64(['mov rax, [rbp+%]', stackOff]);
+          X64LoadStackParam(stackOff);
           Inc(stackOff, 8);
           if Syms[idx].TypeKind = tySingle then
           begin
@@ -3611,7 +3624,7 @@ begin
 
         if slotReg < 0 then
         begin
-          EmitAsmX64(['mov rax, [rbp+%]', stackOff]);
+          X64LoadStackParam(stackOff);
           Inc(stackOff, 8);
           if sz = 1 then begin EmitB($88); EmitB($85); end          { mov [rbp+off], al }
           else if sz = 2 then begin EmitB($66); EmitB($89); EmitB($85); end
