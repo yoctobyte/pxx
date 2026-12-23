@@ -35,4 +35,4 @@ CPython. `{2**3, 1}` is a set. Test:
 test_nilpy_int_of_a_large_float_and_number_keys.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 5bd35a4d56.

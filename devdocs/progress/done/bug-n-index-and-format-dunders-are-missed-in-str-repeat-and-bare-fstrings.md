@@ -27,7 +27,7 @@ no format spec goes to str() directly.
 
 str/list repeat asks __index__; a bare hole goes through format(x, '') when some class declares __format__, and `!s` stays str(x). The wording of the TypeError for obj * 2 is unchanged. Found along the way: KeyError and IndexError were not LookupErrors, ZeroDivisionError and OverflowError not ArithmeticErrors, IndentationError not a SyntaxError, so `except LookupError` missed them. Tests: test_nilpy_a_bare_fstring_hole_asks_format, test_nilpy_lookup_and_arithmetic_error_catch_their_subclasses.
 
-Commit: PENDING-COMMIT
+Commit: 8be5bc69c0
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 8be5bc69c0.

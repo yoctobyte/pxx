@@ -26,7 +26,7 @@ initialisers of the attributes, at least. Check whether a method called on an
 
 A second base that is also constructed somewhere, or is the only base of a class that calls super(), is compiled as an ordinary class besides being replayed into its hosts (PyClsMixinAlone). The other second bases get their class attributes initialised. issubclass sees second bases and takes class values (pyissubclass_v); isinstance with a type held in a variable sees them too. Test: test_nilpy_a_second_base_class_used_on_its_own.
 
-Commit: PENDING-COMMIT
+Commit: 8be5bc69c0
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 8be5bc69c0.
