@@ -1615,12 +1615,13 @@ var
   pFixedLen : array[0..MAX_PROC_PARAMS-1] of Integer;
   pElemRowLen : array[0..MAX_PROC_PARAMS-1] of Integer; { open-array param `array of T`, T a named FIXED array: elements per row (0 = scalar element) }
   pElemRowLo  : array[0..MAX_PROC_PARAMS-1] of Integer; { the row's low bound }
+  pElemRowAi  : array[0..MAX_PROC_PARAMS-1] of Integer; { a multi-dimensional row's array type + 1, else 0 }
   pElemDynDepth : array[0..MAX_PROC_PARAMS-1] of Integer; { open-array param `array of T`, T a named DYNAMIC array: the element's dyn depth (0 = element not dynamic) }
   pFixedLo : array[0..MAX_PROC_PARAMS-1] of Integer; { named fixed-array param's LOW BOUND — dropped before, so a[1] on a var 1..3 param indexed off by lo (silent neighbour write; found by the {$R+} arc) }  { named FIXED 1-D array param: its real element count (0 = unknown/open — keep AllocParam's placeholder) }
   pDimLo    : array[0..95] of Integer;
   pDimSpan  : array[0..95] of Integer;
   paramNDims, paramDynDepth, paramAi, pdi, paramFixedLen, paramFixedLo: Integer;
-  paramElemRowLen, paramElemRowLo, paramElemDynDepth: Integer;
+  paramElemRowLen, paramElemRowLo, paramElemRowAi, paramElemDynDepth: Integer;
   psLo, psSpan: array[0..MAX_ARR_DIMS-1] of Integer;
   nparams  : Integer;
   procIdx, helperPi, i, sz, retRecId, savedLastTypeRecId: Integer;
@@ -1691,7 +1692,7 @@ begin
     pFixedLen[pzi] := 0;
     pFixedLo[pzi] := 0;
     pElemRowLen[pzi] := 0;
-    pElemRowLo[pzi] := 0;
+    pElemRowLo[pzi] := 0; pElemRowAi[pzi] := 0;
     pElemDynDepth[pzi] := 0;
   end;
   { require-forward: the header's SOffset (stable under pass-2 token edits,
@@ -1994,7 +1995,7 @@ begin
       ptypesStrCap[nparams] := 0;   { synthesized param: no declared capacity }
       pout[nparams] := False;
       pNDims[nparams] := 0; pDynDepth[nparams] := 0;
-      pElemRowLen[nparams] := 0; pElemRowLo[nparams] := 0;
+      pElemRowLen[nparams] := 0; pElemRowLo[nparams] := 0; pElemRowAi[nparams] := 0;
       pElemDynDepth[nparams] := 0;
       Inc(nparams);
     end;
@@ -2031,7 +2032,7 @@ begin
       pFixedLen[nparams] := LiftCapFixedLen[lcb + i];
       pFixedLo[nparams] := LiftCapFixedLo[lcb + i];
       pElemRowLen[nparams] := 0;
-      pElemRowLo[nparams] := 0;
+      pElemRowLo[nparams] := 0; pElemRowAi[nparams] := 0;
       pElemDynDepth[nparams] := 0;
       Inc(nparams);
     end;
@@ -2081,7 +2082,7 @@ begin
           Error('untyped parameter requires var, const, or out');
         isUntyped := True; isByRef := True;
         tk := tyPointer; isArr := False; paramNDims := 0; paramDynDepth := 0;
-        paramElemRowLen := 0; paramElemRowLo := 0; paramElemDynDepth := 0;
+        paramElemRowLen := 0; paramElemRowLo := 0; paramElemRowAi := 0; paramElemDynDepth := 0;
         LastTypeRecId := REC_NONE; LastTypePointerElemTk := tyUnknown;
         LastTypePointerElemRec := REC_NONE; LastTypeProcSig := -1;
       end
@@ -2094,7 +2095,7 @@ begin
       paramFixedLen := 0;
       paramFixedLo := 0;
       paramElemRowLen := 0;
-      paramElemRowLo := 0;
+      paramElemRowLo := 0; paramElemRowAi := 0;
       paramElemDynDepth := 0;
       tokKindOrd := Ord(CurTok.Kind);
       if DebugTrace then writeln('After colon, CurTok.Kind = ', tokKindOrd, ', CurTok.SVal = ', CurTok.SVal);
@@ -2135,6 +2136,7 @@ begin
         begin
           paramElemRowLen := ArrTypeElemRowLen[paramAi];
           paramElemRowLo  := ArrTypeElemRowLo[paramAi];
+          paramElemRowAi  := ArrTypeElemRowAi[paramAi];
         end;
         if ArrTypeNDims[paramAi] >= 2 then
         begin
@@ -2198,6 +2200,7 @@ begin
               Error('array of <fixed array of managed elements> not supported');
             paramElemRowLen := ArrTypeHi[paramAi] - ArrTypeLo[paramAi] + 1;
             paramElemRowLo  := ArrTypeLo[paramAi];
+            if ArrTypeNDims[paramAi] >= 2 then paramElemRowAi := paramAi + 1;
             Next;             { consume the named array type }
           end
           else if paramAi >= 0 then
@@ -2344,7 +2347,7 @@ begin
         pFixedLen[i] := paramFixedLen;
         pFixedLo[i] := paramFixedLo;
         pElemRowLen[i] := paramElemRowLen;
-        pElemRowLo[i] := paramElemRowLo;
+        pElemRowLo[i] := paramElemRowLo; pElemRowAi[i] := paramElemRowAi;
         pElemDynDepth[i] := paramElemDynDepth;
         for pdi := 0 to paramNDims - 1 do
         begin
@@ -2775,7 +2778,7 @@ begin
       pNDims[i] := pNDims[i-1];
       pDynDepth[i] := pDynDepth[i-1];
       pElemRowLen[i] := pElemRowLen[i-1];
-      pElemRowLo[i] := pElemRowLo[i-1];
+      pElemRowLo[i] := pElemRowLo[i-1]; pElemRowAi[i] := pElemRowAi[i-1];
       pElemDynDepth[i] := pElemDynDepth[i-1];
       { THE REST OF THE PER-PARAM FAMILY. Found by asking the CONCEPT -- "which
         arrays are indexed by parameter slot?" -- rather than by grepping the
@@ -2911,7 +2914,7 @@ begin
     pNDims[0] := 0;
     pDynDepth[0] := 0;
     pElemRowLen[0] := 0;
-    pElemRowLo[0] := 0;
+    pElemRowLo[0] := 0; pElemRowAi[0] := 0;
     pElemDynDepth[0] := 0;
     pFixedLen[0] := 0;
     pFixedLo[0] := 0;
@@ -3003,7 +3006,7 @@ begin
       pNDims[i] := pNDims[i-1];
       pDynDepth[i] := pDynDepth[i-1];
       pElemRowLen[i] := pElemRowLen[i-1];
-      pElemRowLo[i] := pElemRowLo[i-1];
+      pElemRowLo[i] := pElemRowLo[i-1]; pElemRowAi[i] := pElemRowAi[i-1];
       pElemDynDepth[i] := pElemDynDepth[i-1];
       { ...the same family, and at this site also the DEFAULTS and ptypesStrCap,
         which the twin loop above already shifts. The default arrays carry
@@ -3044,7 +3047,7 @@ begin
     pNDims[0] := 0;
     pDynDepth[0] := 0;
     pElemRowLen[0] := 0;
-    pElemRowLo[0] := 0;
+    pElemRowLo[0] := 0; pElemRowAi[0] := 0;
     pElemDynDepth[0] := 0;
     pFixedLen[0] := 0;
     pFixedLo[0] := 0;
@@ -3640,6 +3643,7 @@ begin
       Param sym slots are reused across procs, so ALWAYS write (0 clears). }
     SymDynElemRowLen[idx] := pElemRowLen[i];
     SymDynElemRowLo[idx]  := pElemRowLo[i];
+    SymDynElemRowAi[idx]  := pElemRowAi[i];
     { open-array param whose ELEMENT is a named dynamic array: pointer-sized
       slots holding dyn handles. AllocParam cleared it, and param slots are
       reused across procs, so ALWAYS write (0 clears). }
@@ -3688,6 +3692,7 @@ begin
       IsArray split defs.inc:2502 already documents. }
     if (ptypes[i] = tyAnsiString) and (not parr[i]) and (pDynDepth[i] = 0) then
       Syms[idx].ElemType := IntToTypeKind(ptypesStrElemTk[i]);
+    SymFixedArrParam[idx] := parr[i] and (pFixedLen[i] > 0) and (pDynDepth[i] = 0);
     if (pFixedLen[i] > 0) and (pDynDepth[i] = 0) then
     begin
       Syms[idx].ArrLen := pFixedLen[i];
@@ -3916,6 +3921,7 @@ begin
       begin
         LastTypeDynElemRowLen := ArrTypeElemRowLen[ProcRetArrAi[procIdx]];
         LastTypeDynElemRowLo  := ArrTypeElemRowLo[ProcRetArrAi[procIdx]];
+        LastTypeDynElemRowAi  := ArrTypeElemRowAi[ProcRetArrAi[procIdx]];
       end;
       idx := AllocDynArray('Result', retElemTk, idx);
       Procs[procIdx].RetSymIdx := idx;

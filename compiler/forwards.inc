@@ -12,6 +12,10 @@
 
 function TypeSlotSize(tk: TTypeKind): Integer; forward;
 function TypeStorageSize(tk: TTypeKind; recId: Integer): Integer; forward;
+function NodeArrShape(node: Integer): Boolean; forward;
+function ArrayElemByteSize(base: Integer): Integer; forward;
+procedure IREmitDynSetLenZero(sym: Integer); forward;
+function AppendDynWalkTail(last, depth, elemTk, elemRec: Integer): Integer; forward;
 { ManagedElemKind asks it ~140 lines above its definition, to answer "is this
   element a promotable int" through the one predicate rather than respelling
   the two kind tests. PXX prescans headers; FPC is single-pass and needs this. }

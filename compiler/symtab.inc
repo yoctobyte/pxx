@@ -6793,7 +6793,7 @@ begin
   while n < need do n := n * 2;
   SetLength(Syms, n);              SetLength(SymCaseSensitive, n);  SetLength(SymUnitIdx, n);  SetLength(SymDeclImpl, n);
   SetLength(SymDynDepth, n);       SetLength(SymDeclTypeNOff, n);   SetLength(SymDeclTypeNLen, n);
-  SetLength(SymElemDynDepth, n);   SetLength(SymDynElemRowLen, n);  SetLength(SymDynElemRowLo, n);
+  SetLength(SymElemDynDepth, n);   SetLength(SymDynElemRowLen, n);  SetLength(SymDynElemRowLo, n);  SetLength(SymDynElemRowAi, n);  SetLength(SymFixedArrParam, n);
   SetLength(SymGenSlot, n);        SetLength(SymProcSig, n);        SetLength(SymElemProcSig, n);
   SetLength(SymIsExcBinder, n);
   SetLength(SymSetEnumId, n);      SetLength(SymSemId, n);         SetLength(SymSetElemTk, n);
@@ -7052,7 +7052,7 @@ begin
   SymPtrElemStrCap[SymCount] := 0; SymPtrArrElemPteTk[SymCount] := 0;
   SymPtrElemDynDepth[SymCount] := 0;
   SymDynElemRowLen[SymCount] := 0;
-  SymDynElemRowLo[SymCount] := 0;
+  SymDynElemRowLo[SymCount] := 0; SymDynElemRowAi[SymCount] := 0; SymFixedArrParam[SymCount] := False;
   { A PLAIN FROZEN `string` RECORDS ITS REAL CAPACITY, 255, rather than being
     left at 0. It used to be excluded here on the grounds that it has no
     declared N -- and 255 IS its N, measured: under -uPXX_MANAGED_STRING a
@@ -7422,7 +7422,7 @@ begin
   SymPtrElemStrCap[SymCount] := 0; SymPtrArrElemPteTk[SymCount] := 0;
   SymPtrElemDynDepth[SymCount] := 0;
   SymDynElemRowLen[SymCount] := 0;
-  SymDynElemRowLo[SymCount] := 0;
+  SymDynElemRowLo[SymCount] := 0; SymDynElemRowAi[SymCount] := 0; SymFixedArrParam[SymCount] := False;
   { A PLAIN FROZEN `string` RECORDS ITS REAL CAPACITY, 255, rather than being
     left at 0. It used to be excluded here on the grounds that it has no
     declared N -- and 255 IS its N, measured: under -uPXX_MANAGED_STRING a
@@ -8081,7 +8081,7 @@ begin
   SymPtrElemStrCap[SymCount] := 0; SymPtrArrElemPteTk[SymCount] := 0;
   SymPtrElemDynDepth[SymCount] := 0;
   SymDynElemRowLen[SymCount] := 0;
-  SymDynElemRowLo[SymCount] := 0;
+  SymDynElemRowLo[SymCount] := 0; SymDynElemRowAi[SymCount] := 0; SymFixedArrParam[SymCount] := False;
   if (elemType = tyFixedString) or (elemType = tyShortString) then
     SymStrCap[SymCount] := LastTypeStrCap;
   { …and an array of MANAGED strings carries the ELEMENTS' width, for the same
@@ -8225,14 +8225,16 @@ begin
   begin
     SymDynElemRowLen[SymCount] := LastTypeDynElemRowLen;
     SymDynElemRowLo[SymCount]  := LastTypeDynElemRowLo;
+    SymDynElemRowAi[SymCount]  := LastTypeDynElemRowAi;
   end
   else
   begin
     SymDynElemRowLen[SymCount] := 0;
-    SymDynElemRowLo[SymCount] := 0;
+    SymDynElemRowLo[SymCount] := 0; SymDynElemRowAi[SymCount] := 0; SymFixedArrParam[SymCount] := False;
   end;
   LastTypeDynElemRowLen := 0;   { consumed; caller re-sets per name in a multi-name decl }
   LastTypeDynElemRowLo := 0;
+  LastTypeDynElemRowAi := 0;
   if (elemType = tyFixedString) or (elemType = tyShortString) then
     SymStrCap[SymCount] := LastTypeStrCap;
   { …and an array of MANAGED strings carries the ELEMENTS' width, for the same
@@ -8399,7 +8401,7 @@ begin
   SymPtrElemArrLen[SymCount] := 0; SymPtrElemNDims[SymCount] := 0;
   SymPtrElemStrCap[SymCount] := 0; SymPtrArrElemPteTk[SymCount] := 0; SymPtrElemStrTk[SymCount] := 0;
   SymPtrElemDynDepth[SymCount] := 0;
-  SymDynElemRowLen[SymCount] := 0; SymDynElemRowLo[SymCount] := 0;
+  SymDynElemRowLen[SymCount] := 0; SymDynElemRowLo[SymCount] := 0; SymDynElemRowAi[SymCount] := 0; SymFixedArrParam[SymCount] := False;
   DbgReportSymPtr(SymCount, name);
   Result := SymCount; SymHashInsert(Result); Inc(SymCount); StampDeclSeq(Result);
 end;
@@ -21775,6 +21777,12 @@ begin
   if SymDynElemRowLen[fri] <= 0 then Exit;
   rowLen := SymDynElemRowLen[fri];
   rowLo := SymDynElemRowLo[fri];
+  { a multi-dimensional row answers for its FIRST dimension, as fpc does }
+  if SymDynElemRowAi[fri] > 0 then
+  begin
+    rowLen := ArrTypeDimSpan[(SymDynElemRowAi[fri] - 1) * MAX_ARR_DIMS];
+    rowLo := ArrTypeDimLo[(SymDynElemRowAi[fri] - 1) * MAX_ARR_DIMS];
+  end;
   Result := True;
 end;
 

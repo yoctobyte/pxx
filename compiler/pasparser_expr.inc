@@ -572,14 +572,17 @@ begin
     distinguishes it from a named dynamic-array param (depth >= 1) and from a
     named FIXED array param (a real ArrLen) }
   isOpenParam := (Syms[si].Kind = skParam) and (SymDynDepth[si] = 0) and
-                 (Syms[si].ArrLen = 1000);
+                 (Syms[si].ArrLen = 1000) and (not SymFixedArrParam[si]);
   if not (isDyn or isOpenParam) then Exit;
   et := Syms[si].ElemType;
   Result := (et = tyInteger) or (et = tyBoolean) or (et = tyChar) or
             (et = tyInt8) or (et = tyUInt8) or (et = tyInt16) or (et = tyUInt16) or
             (et = tyInt32) or (et = tyUInt32) or (et = tyInt64) or (et = tyUInt64) or
             (et = tyNativeInt) or (et = tyNativeUInt) or (et = tyPointer) or
-            (et = tySingle) or (et = tyDouble);
+            (et = tySingle) or (et = tyDouble) or
+            { the copy retains managed elements and fields }
+            (et = tyRecord) or (et = tyAnsiString) or (et = tySet) or (et = tyClass) or
+            TypeIsFrozenString(et);
 end;
 
 { `Copy(node)` — the whole-array duplicate, built as the very node the Copy
@@ -3955,11 +3958,23 @@ begin
                    (Tokens[szScan - 1].Kind = tkIdent) then
                 begin
                   szRec := FindSym(GetTokenStr(szScan - 1));
-                  if (szRec < 0) or (not Syms[szRec].IsArray) then szIsExpr := True;
+                  { `r.s[1]`: s is a field, whatever variable has that name }
+                  if (szScan > 1) and (Tokens[szScan - 2].Kind = tkDot) then szRec := -1;
+                  if (szRec < 0) or (not Syms[szRec].IsArray) then szIsExpr := True
+                  { the name path knows one bracket after an array of scalars
+                    or records; an element that is an array itself, a second
+                    bracket or a field after the bracket is an expression }
+                  else if (SymElemDynDepth[szRec] > 0) or (SymDynDepth[szRec] > 1) or
+                          (SymDynElemRowLen[szRec] > 0) then szIsExpr := True;
                 end;
                 Inc(szBd);
               end
-              else if Tokens[szScan].Kind = tkRBrack then Dec(szBd)
+              else if Tokens[szScan].Kind = tkRBrack then
+              begin
+                Dec(szBd);
+                if (szBd = 0) and (szScan + 1 < TokCount) and
+                   (Tokens[szScan + 1].Kind <> tkRParen) then szIsExpr := True;
+              end
               else if szBd = 0 then
               begin
                 if Tokens[szScan].Kind = tkRParen then Break;
@@ -3985,6 +4000,18 @@ begin
           ParseExpr;
           szExprNode := CurASTNode;
           szExprTk := IntToTypeKind(ASTTk[szExprNode]);
+          prevTok := NodeArrayByteSize(szExprNode);
+          { ...or one frozen-string element, whose size is its capacity's }
+          if (prevTok = 0) and (ASTKind[szExprNode] = AN_INDEX) and
+             TypeIsFrozenString(szExprTk) then
+            prevTok := ArrayElemByteSize(ASTLeft[szExprNode]);
+          if prevTok > 0 then
+          begin
+            Expect(tkRParen, ')');
+            EmitSizeOfResult(prevTok, szBitScale);
+            LastExprTk := tyInteger;
+            Exit;
+          end;
           { `SizeOf(p^)` where p points at a named FIXED array is the whole
             AGGREGATE's width. The node carries its ELEMENT kind (an array node
             always does), so this answered the element size — 4 for an
@@ -4405,6 +4432,9 @@ begin
                       aggregate size is elementSize * ArrLen (ArrLen already
                       holds the flattened element count for N-D arrays too --
                       see bug-sizeof-array-and-typename-wrong). }
+                    if SymElemDynDepth[sci] > 0 then
+                      prevTok := TARGET_PTR_SIZE * Syms[sci].ArrLen   { handles }
+                    else
                     if (Syms[sci].ElemType = tyRecord) and (Syms[sci].ElemRecName >= 0) then
                       prevTok := RecSize(Syms[sci].ElemRecName) * Syms[sci].ArrLen
                     else
@@ -6297,7 +6327,7 @@ begin
         else
         begin
         if CurTok.Kind <> tkIdent then Error('High: expected array variable or ordinal type');
-        idx := FindSym(CurTok.SVal);
+        idx := OwnFieldBeatsSym(FindSym(CurTok.SVal), CurTok.SVal);
         if (idx < 0) and (FindProc(CurTok.SVal) >= 0) then
         begin
           { `High(MakeArr)` — the operand is a CALL, not a variable. This arm
@@ -6359,7 +6389,7 @@ begin
           which silently miscompiled non-zero-based arrays (array[5..9] -> 4
           instead of 9). }
         if (idx >= 0) and (ASTKind[valNode] = AN_IDENT) and (ASTIVal[valNode] = idx) and
-           Syms[idx].IsArray and (Syms[idx].ArrLen >= 0) and (Syms[idx].Kind <> skParam) and
+           Syms[idx].IsArray and (Syms[idx].ArrLen >= 0) and ((Syms[idx].Kind <> skParam) or SymFixedArrParam[idx]) and
            (SymArrNDims[idx] <= 1) then
         begin
           CurASTNode := AllocNode(AN_INT_LIT);
@@ -6368,7 +6398,7 @@ begin
           LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
         end
         else if (idx >= 0) and (ASTKind[valNode] = AN_IDENT) and (ASTIVal[valNode] = idx) and
-                Syms[idx].IsArray and (Syms[idx].ArrLen >= 0) and (Syms[idx].Kind <> skParam) and
+                Syms[idx].IsArray and (Syms[idx].ArrLen >= 0) and
                 (SymArrNDims[idx] >= 2) then
         begin
           { High of a WHOLE multi-dim static array = the FIRST dimension's upper
@@ -6381,19 +6411,15 @@ begin
           StampArrIdxType(CurASTNode, SymArrIdxTk[idx], SymArrIdxEnumId[idx]);
           LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
         end
-        else if (ASTKind[valNode] = AN_FIELD) and
-                RecFieldIsArray(ResolveNodeRec(ASTLeft[valNode]), GetASTIdentName(valNode)) and
-                (RecFieldArrLen(ResolveNodeRec(ASTLeft[valNode]), GetASTIdentName(valNode)) >= 0) and
-                (RecFieldDynDepth(ResolveNodeRec(ASTLeft[valNode]), GetASTIdentName(valNode)) = 0) then
+        else if (ASTKind[valNode] = AN_FIELD) and NodeArrShape(valNode) then
         begin
           { High of a whole fixed-size record/class FIELD array folds like the
-            plain-var case; the runtime Length path would read a [data-8]
-            header a raw field has none of, so High(ctx.Buffer) returned
-            garbage/-1 and synacode's SHA1 never zeroed its buffers. Field
-            arrays record only their COUNT (low bound normalised to 0). }
+            plain-var case, to its first dimension's upper bound; the runtime
+            Length path would read a [data-8] header a raw field has none of, so
+            High(ctx.Buffer) returned garbage/-1 and synacode's SHA1 never
+            zeroed its buffers. }
           CurASTNode := AllocNode(AN_INT_LIT);
-          ASTIVal[CurASTNode] :=
-            RecFieldArrLen(ResolveNodeRec(ASTLeft[valNode]), GetASTIdentName(valNode)) - 1;
+          ASTIVal[CurASTNode] := NDInfoLo[0] + NDInfoSpan[0] - 1;
           ASTTk[CurASTNode] := Ord(tyInteger);
         end
         else if DerefPtrArrayInfo(valNode, dpaCount, dpaLo, dpaFlat) then
@@ -6555,7 +6581,7 @@ begin
         else
         begin
         if CurTok.Kind <> tkIdent then Error('Low: expected array variable or ordinal type');
-        idx := FindSym(CurTok.SVal);
+        idx := OwnFieldBeatsSym(FindSym(CurTok.SVal), CurTok.SVal);
         if (idx < 0) and (FindProc(CurTok.SVal) >= 0) then
         begin
           { `Low(MakeArr)` — a CALL operand, exactly as in the High arm above,
@@ -6643,14 +6669,21 @@ begin
             any more. See NDRowDimBounds.
             bug-p-low-and-high-of-a-nested-static-array-row-answer-the-outer-arrays-bounds }
           ASTIVal[CurASTNode] := ndrLo
-        else if (idx >= 0) and Syms[idx].IsArray and (Syms[idx].Kind <> skParam) and
+        { a field array, `Low(r.b)` and `Low(k[1].b)`, before the arms that ask
+          about the symbol the operand starts at }
+        else if (ASTKind[valNode] = AN_FIELD) and NodeArrShape(valNode) then
+          ASTIVal[CurASTNode] := NDInfoLo[0]
+        { a dynamic array inside something: `Low(v[2])` }
+        else if (ASTKind[valNode] <> AN_IDENT) and (NodeDynDepth(valNode) > 0) then
+          ASTIVal[CurASTNode] := 0
+        else if (idx >= 0) and Syms[idx].IsArray and ((Syms[idx].Kind <> skParam) or SymFixedArrParam[idx]) and
            (SymArrNDims[idx] <= 1) then
         begin
           ASTIVal[CurASTNode] := Syms[idx].ConstVal;
           StampArrIdxType(CurASTNode, SymArrIdxTk[idx], SymArrIdxEnumId[idx]);
           LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
         end
-        else if (idx >= 0) and Syms[idx].IsArray and (Syms[idx].Kind <> skParam) and
+        else if (idx >= 0) and Syms[idx].IsArray and
                 (SymArrNDims[idx] >= 2) then
         begin
           { Low of a whole multi-dim static array = the FIRST dimension's lower
@@ -6818,7 +6851,7 @@ begin
         end
         else if (ASTKind[valNode] = AN_IDENT) and (ASTIVal[valNode] >= 0) and
            Syms[ASTIVal[valNode]].IsArray and (Syms[ASTIVal[valNode]].ArrLen >= 0) and
-           (Syms[ASTIVal[valNode]].Kind <> skParam) and (SymArrNDims[ASTIVal[valNode]] <= 1) then
+           ((Syms[ASTIVal[valNode]].Kind <> skParam) or SymFixedArrParam[ASTIVal[valNode]]) and (SymArrNDims[ASTIVal[valNode]] <= 1) then
         begin
           node := AllocNode(AN_INT_LIT);
           ASTIVal[node] := Syms[ASTIVal[valNode]].ArrLen; ASTTk[node] := Ord(tyInteger);
@@ -6826,7 +6859,7 @@ begin
         end
         else if (ASTKind[valNode] = AN_IDENT) and (ASTIVal[valNode] >= 0) and
                 Syms[ASTIVal[valNode]].IsArray and (Syms[ASTIVal[valNode]].ArrLen >= 0) and
-                (Syms[ASTIVal[valNode]].Kind <> skParam) and (SymArrNDims[ASTIVal[valNode]] >= 2) then
+                (SymArrNDims[ASTIVal[valNode]] >= 2) then
         begin
           { Length of a WHOLE multi-dim static array = the FIRST dimension's count
             (FPC). A static array carries no [data-8] header, so the runtime
@@ -6874,6 +6907,12 @@ begin
           node := AllocNode(AN_INT_LIT);
           ASTIVal[node] := dpaCount;
           ASTTk[node] := Ord(tyInteger);
+          CurASTNode := node;
+        end
+        else if (ASTKind[valNode] = AN_FIELD) and NodeArrShape(valNode) then
+        begin
+          node := AllocNode(AN_INT_LIT);
+          ASTIVal[node] := NDInfoSpan[0]; ASTTk[node] := Ord(tyInteger);
           CurASTNode := node;
         end
         else if (lenFieldIdx >= 0) and UFldIsArray[lenFieldIdx] and

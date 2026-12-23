@@ -12888,6 +12888,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_ownhides26 | diff -u test/test_a_programs_own_routine_hides_the_builtin.expected -
 	./$(COMPILER) test/test_a_declared_name_may_be_a_builtin_type_name.pas $(TESTTMP)/test_typenames26
 	$(TESTTMP)/test_typenames26 | diff -u test/test_a_declared_name_may_be_a_builtin_type_name.expected -
+	./$(COMPILER) test/test_a_dynamic_array_of_multi_dimensional_rows.pas $(TESTTMP)/test_dynndrows26
+	$(TESTTMP)/test_dynndrows26 | diff -u test/test_a_dynamic_array_of_multi_dimensional_rows.expected -
+	./$(COMPILER) test/test_a_by_value_open_array_is_the_callees_own.pas $(TESTTMP)/test_oavalue26
+	$(TESTTMP)/test_oavalue26 | diff -u test/test_a_by_value_open_array_is_the_callees_own.expected -
 	./$(COMPILER) test/test_nested_bare_enclosing_name_delphi.pas $(TESTTMP)/test_nested_bare_delphi26
 	$(TESTTMP)/test_nested_bare_delphi26 | diff -u test/test_nested_bare_enclosing_name_delphi.expected -
 	# hasattr through an UNTYPED PARAMETER -- duck typing's load-bearing

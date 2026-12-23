@@ -998,6 +998,24 @@ begin
     NDInfoElemSize := TypeStorageSize(Syms[sym].ElemType, Syms[sym].ElemRecName);
     Result := True;
   end
+  { `d[i]` of a dynamic array of multi-dimensional rows: the row's own type }
+  else if (ASTKind[node] = AN_INDEX) and (ASTLeft[node] >= 0) and
+          (ASTKind[ASTLeft[node]] = AN_IDENT) and (ASTIVal[ASTLeft[node]] >= 0) and
+          (SymDynElemRowAi[ASTIVal[ASTLeft[node]]] > 0) then
+  begin
+    sym := ASTIVal[ASTLeft[node]];
+    base := SymDynElemRowAi[sym] - 1;
+    NDInfoNDims := ArrTypeNDims[base];
+    for d := 0 to NDInfoNDims - 1 do
+    begin
+      NDInfoLo[d] := ArrTypeDimLo[base * MAX_ARR_DIMS + d];
+      NDInfoSpan[d] := ArrTypeDimSpan[base * MAX_ARR_DIMS + d];
+    end;
+    NDInfoElemTk := Ord(Syms[sym].ElemType);
+    NDInfoElemRec := Syms[sym].ElemRecName;
+    NDInfoElemSize := TypeStorageSize(Syms[sym].ElemType, Syms[sym].ElemRecName);
+    Result := True;
+  end
   else if ASTKind[node] = AN_FIELD then
   begin
     baseRec := ResolveNodeRec(ASTLeft[node]);
@@ -1144,6 +1162,71 @@ begin
   Result := True;
 end;
 
+
+{ Bytes one ELEMENT of the array `base` names takes (a variable or a field; a
+  frozen string by its declared capacity, a dynamic element as a handle), 0 when
+  `base` is neither. }
+function ArrayElemByteSize(base: Integer): Integer;
+var tk: TTypeKind; rec, cap, br: Integer; fname: AnsiString;
+begin
+  Result := 0;
+  if base < 0 then Exit;
+  if (ASTKind[base] = AN_IDENT) and (ASTIVal[base] >= 0) and Syms[ASTIVal[base]].IsArray then
+  begin
+    if SymElemDynDepth[ASTIVal[base]] > 0 then begin Result := TARGET_PTR_SIZE; Exit; end;
+    tk := Syms[ASTIVal[base]].ElemType;
+    rec := Syms[ASTIVal[base]].ElemRecName;
+    cap := SymStrCap[ASTIVal[base]];
+  end
+  else if ASTKind[base] = AN_FIELD then
+  begin
+    br := ResolveNodeRec(ASTLeft[base]);
+    fname := GetASTIdentName(base);
+    if not RecFieldIsArray(br, fname) then Exit;
+    if RecFieldElemDynDepth(br, fname) > 0 then begin Result := TARGET_PTR_SIZE; Exit; end;
+    tk := RecFieldType(br, fname);
+    rec := RecFieldRecId(br, fname);
+    cap := RecFieldStrCap(br, fname);
+  end
+  else Exit;
+  if TypeIsFrozenString(tk) then Result := SizeOfSlot(tk, cap)
+  else Result := TypeStorageSize(tk, rec);
+end;
+
+{ Bytes of the array value an expression node names, 0 when it names none (or
+  one of a shape not known here): what SizeOf answers for `d[1]`, `h[0][1]`,
+  `r.n[3]`. The node's own kind is its element's, so the caller cannot tell. }
+function NodeArrayByteSize(node: Integer): Integer;
+var cnt, rec, d, sym: Integer; tk: TTypeKind;
+begin
+  Result := 0;
+  if (node < 0) or (ASTKind[node] = AN_DEREF) then Exit;
+  if NodeDynDepth(node) > 0 then begin Result := TARGET_PTR_SIZE; Exit; end;
+  if ASTKind[node] = AN_INDEX then
+  begin
+    if ASTLeft[node] < 0 then Exit;
+    if ASTKind[ASTLeft[node]] = AN_IDENT then
+    begin
+      sym := ASTIVal[ASTLeft[node]];
+      if (sym >= 0) and (SymDynElemRowLen[sym] > 0) then
+      begin
+        Result := SymDynElemRowLen[sym] * ArrayElemByteSize(ASTLeft[node]);
+        Exit;
+      end;
+    end;
+    if NDRowSourceInfo(node, cnt, tk, rec) then
+    begin
+      Result := ArrayElemByteSize(ASTLeft[node]);
+      if Result = 0 then Result := TypeStorageSize(tk, rec);
+      Result := Result * cnt;
+    end;
+  end
+  else if (ASTKind[node] = AN_FIELD) and NodeArrShape(node) then
+  begin
+    Result := ArrayElemByteSize(node);
+    for d := 0 to NDInfoNDims - 1 do Result := Result * NDInfoSpan[d];
+  end;
+end;
 
 { The BOUNDS of the dimension a PARTIAL N-D subscript has not consumed --
   `Low(m[5])`, `High(m[5])` and `Length(m[5])` over

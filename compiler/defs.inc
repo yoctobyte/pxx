@@ -5406,6 +5406,8 @@ var
   SymElemDynDepth : array of Integer; { for a FIXED array whose ELEMENT is itself a dynamic array (`array[..] of TDynAlias`): the element's dyn depth (0 = element not dynamic). Element base type/rec live in ElemType/ElemRecName; each slot is pointer-sized. }
   SymDynElemRowLen : array of Integer; { for a depth-1 DYNAMIC array (or open-array param) whose ELEMENT is a named FIXED array (`array of T`, T = array[lo..hi] of Base): elements per row (flattened). 0 = scalar element. d[i]'s stride = RowLen*base size; d[i][j] indexes within the row. }
   SymDynElemRowLo  : array of Integer; { the row's low bound (T's lo) for normalising d[i][j]'s inner index. Only meaningful when SymDynElemRowLen > 0 and the row is 1-D. }
+  SymDynElemRowAi  : array of Integer; { the row's ArrType row PLUS ONE when it has two or more dimensions (`array of array[0..1,0..2] of T`), else 0: SymDynElemRowLen is then the flat count, SymDynElemRowLo 0, and d[i] indexes as that array type does (NodeArrShape). }
+  SymFixedArrParam : array of Boolean; { a PARAMETER of a fixed array type (`a: T5`): ArrLen and ConstVal are its real length and low bound. An open-array parameter's ArrLen is a placeholder, so only this says which it is }
   SymGenSlot  : array of Integer; { stackless generator: persistent-slot index for a local that must survive yields; -1 = not persisted }
   GenForInInstSeq: Integer;      { uniquifier for the `$slgen.<gpi>.<n>` instance locals (ParseForInGeneratorAST) }
   SymIsExcBinder : array of Boolean; { NilPy `except C as e` binder. Its reference is BORROWED from the in-flight exception and only becomes OWNED when the handler completes normally, so the UNWIND LANDING PAD -- which runs exactly when it did not -- must not release it. See SymSkipScopeExitRelease. }
@@ -6302,6 +6304,7 @@ var
   LastTypeElemDynDepth : Integer; { set when a fixed-array element type resolves to a dynamic-array alias; consumed by AllocArray to lay the element out pointer-sized and record SymElemDynDepth, then reset }
   LastTypeDynElemRowLen : Integer; { set when a dynamic array's element resolves to a named FIXED-array alias (`array of T`): the row's flattened element count; consumed by AllocDynArray into SymDynElemRowLen, then reset }
   LastTypeDynElemRowLo : Integer;  { the row's low bound, paired with LastTypeDynElemRowLen; consumed by AllocDynArray into SymDynElemRowLo }
+  LastTypeDynElemRowAi : Integer;  { ditto, consumed by AllocDynArray into SymDynElemRowAi }
   LastTypeStrCap : Integer; { see decl below }
   LastTypeFileElemTk : Integer; { `file of T`: Ord(T's TTypeKind), 0 = the type just parsed is not a file (or is an untyped `file`, which has no element type). The WIDTH beside it is what the RTL needs; the KIND is what `Write(f, i * 10)` needs, because an expression of the wrong width has to be narrowed to the element type before it goes on disk and a width alone cannot say signed from unsigned. feature-pascal-typed-and-untyped-files }
   LastTypeFileRecSize : Integer; { `file of T` / untyped `file`: the ELEMENT WIDTH in bytes that Seek/FilePos/FileSize count in, 0 = the type just parsed is not a file. The record the type resolves to (RTL `FileRec`) is ONE record for every element type, exactly as `Text` is, so the element width has no carrier in the type itself -- this is the channel Alloc*/RegisterTypeAlias read it off, on the same window rule as LastTypeStrCap beside it. 128 for an untyped `file`, which is FPC's default block size. feature-pascal-typed-and-untyped-files }
@@ -6924,6 +6927,7 @@ var
   VDElemDynDepth : Integer;
   VDElemRowLen   : Integer;
   VDElemRowLo    : Integer;
+  VDElemRowAi    : Integer;
   VDElemProcSig  : Integer;
   VDAliasIdx     : Integer;  { the alias row the declared type resolved through, else -1. Captured from LastTypeAlias at the END of ParseDeclTypeDesc rather than read at the allocation site, because the two are separated by AllocVar/AllocArray/AllocDynArray -- any of which may parse nothing but does call into code that runs ParseTypeKind for an initializer. A LastType* read at the far end is the stale-channel shape this file's own comments warn about for LastTypeSemId. bug-p-a-distinct-type-declaration-is-parsed-but-is-not-distinct }
   VDElemEnumId   : Integer;  { array element's enum type index, else -1 -> SymElemEnumId }
@@ -9689,6 +9693,7 @@ var
   ArrTypeDynDepth: array[0..MAX_TYPEALIAS-1] of Integer;
   ArrTypeElemRowLen: array[0..MAX_TYPEALIAS-1] of Integer; { dyn alias whose element is a named FIXED array (`TDA = array of T`): the row's flattened element count; 0 = scalar element }
   ArrTypeElemRowLo : array[0..MAX_TYPEALIAS-1] of Integer; { the row's low bound, paired with ArrTypeElemRowLen }
+  ArrTypeElemRowAi : array[0..MAX_TYPEALIAS-1] of Integer; { the row type's own ArrType row plus one when it is multi-dimensional, else 0; see SymDynElemRowAi }
   ArrTypeElemDynDepth: array[0..MAX_TYPEALIAS-1] of Integer; { FIXED alias whose element is a named DYNAMIC array (`TFD = array[0..1] of TRow`): the element's dyn depth; 0 = element not dynamic. Each slot is pointer-sized. Threaded to SymElemDynDepth via VDElemDynDepth when a var is declared with the alias. }
   ArrTypeStrElemTk: array[0..MAX_TYPEALIAS-1] of Integer; { `array[..] of WideString`: the ELEMENT string's width as a TTypeKind ordinal, 0 = unset (read as tyChar). ArrTypeElemStrCap's twin one type over — a USE of the array type is far from where the string type was parsed, so LastTypeStrElemTk is stale by then. feature-unicodestring-model }
   ArrTypeElemStrCap: array[0..MAX_TYPEALIAS-1] of Integer; { frozen-string element (`array[..] of string[N]`): N. Nothing else carries it — a USE of the alias is far from where `string[N]` was parsed, so LastTypeStrCap is whatever the last unrelated declaration left behind. bug-a-nd-array-function-result-indexes-the-wrong-slot }

@@ -526,7 +526,7 @@ begin
   LastTypeStrCap := 0;
   LastTypeFileRecSize := 0;
   LastTypeFileElemTk := 0;
-  LastTypeDynElemRowLen := 0; LastTypeDynElemRowLo := 0;
+  LastTypeDynElemRowLen := 0; LastTypeDynElemRowLo := 0; LastTypeDynElemRowAi := 0;
   LastTypeIsSub := False; LastTypeSubLo := 0; LastTypeSubHi := 0;
 end;
 
@@ -1778,14 +1778,77 @@ begin
           + '(bug-p-a-fixed-array-of-dynamic-arrays-of-rows-loses-the-row)');
 end;
 
+{ The INLINE spelling of the same shape: `array of TRow` with TRow a fixed
+  array, as a record field or as the element of a fixed array. CurTok is the
+  element type. It used to be accepted: SetLength made room for one element per
+  row and the rows overlapped, so writes ran past the block. }
+procedure RefuseDynOfRowsHere(const where: AnsiString);
+var ai: Integer;
+begin
+  if CurTok.Kind <> tkIdent then Exit;
+  ai := FindArrayType(CurTok.SVal);
+  if (ai >= 0) and (not ArrTypeIsDyn[ai]) then
+    Error('a dynamic array of fixed-size rows (array of ' + ArrTypeName[ai] + ') is not '
+          + 'supported as ' + where + ' yet -- only as a variable, parameter or '
+          + 'function result '
+          + '(bug-p-a-fixed-array-of-dynamic-arrays-of-rows-loses-the-row)');
+end;
+
+procedure AddArrDim(lo, span: Integer);
+begin
+  if ArrDimListCnt >= MAX_ARR_DIMS then Error('too many array dimensions');
+  ArrDimListLo[ArrDimListCnt] := lo;
+  ArrDimListSpan[ArrDimListCnt] := span;
+  Inc(ArrDimListCnt);
+end;
+
+{ An ArrType row without a name for the multi-dimensional row of an inline
+  `array of array[a, b] of T`. The dimensions are VDNdDimLo/VDNdDimSpan, the
+  element VDElemTk/VDElemEnumId and the LastType* globals. }
+function AnonRowArrType(nd: Integer): Integer;
+var d, flat: Integer;
+begin
+  if ArrTypeCount >= MAX_TYPEALIAS then Error('too many array types');
+  Result := ArrTypeCount;
+  flat := 1;
+  for d := 0 to nd - 1 do
+  begin
+    ArrTypeDimLo[Result * MAX_ARR_DIMS + d]   := VDNdDimLo[d];
+    ArrTypeDimSpan[Result * MAX_ARR_DIMS + d] := VDNdDimSpan[d];
+    flat := flat * VDNdDimSpan[d];
+  end;
+  ArrTypeName[Result] := '';
+  ArrTypeLo[Result] := 0;
+  ArrTypeHi[Result] := flat - 1;
+  ArrTypeElemTk[Result] := Ord(VDElemTk);
+  ArrTypeElemEnumId[Result] := VDElemEnumId;
+  ArrTypeElemRec[Result] := LastTypeRecId;
+  StorePointeeToArrType(Result);
+  ArrTypeIdxTk[Result] := 0;
+  ArrTypeIdxEnumId[Result] := -1;
+  ArrTypeNDims[Result] := nd;
+  ArrTypeIsDyn[Result] := False;
+  ArrTypeDynDepth[Result] := 0;
+  ArrTypeElemRowLen[Result] := 0;
+  ArrTypeElemRowLo[Result] := 0;
+  ArrTypeElemRowAi[Result] := 0;
+  ArrTypeElemDynDepth[Result] := 0;
+  ArrTypeElemStrCap[Result] := 0;
+  ArrTypeStrElemTk[Result] := 0;
+  ArrTypeAliasOf[Result] := -1;
+  ArrTypeUnitIdx[Result] := CurrentUnitIdx;
+  ArrTypeDeclImpl[Result] := DeclInImplNow;
+  Inc(ArrTypeCount);
+end;
+
 procedure ParseDeclTypeDesc;
-var ai, di, dLo, dHi, flatLen: Integer;
+var ai, di, dLo, dHi, flatLen, rowDims: Integer;
     moreDims, elemResolved: Boolean;
     qualNm: AnsiString;
 begin
     VDIsArr := False; VDIsDyn := False; VDArrLo := 0; VDArrHi := 0; VDElemTk := tyInteger;
     elemResolved := False; VDElemDynDepth := 0;
-    VDElemRowLen := 0; VDElemRowLo := 0;
+    VDElemRowLen := 0; VDElemRowLo := 0; VDElemRowAi := 0;
     VDElemProcSig := -1;
     VDAliasIdx := -1;
     VDElemEnumId := -1;
@@ -1843,6 +1906,7 @@ begin
           AllocDynArray below (via LastTypeDynElemRowLen at the call). }
         VDElemRowLen := ArrTypeElemRowLen[ai];
         VDElemRowLo  := ArrTypeElemRowLo[ai];
+        VDElemRowAi  := ArrTypeElemRowAi[ai];
       end
       else
       begin
@@ -1952,19 +2016,59 @@ begin
               Error('array of array of <fixed array type> not supported');
             Next;                       { '[' }
             ParseArrayDimBounds(dLo, dHi);
-            VDElemRowLen := dHi - dLo + 1;
-            VDElemRowLo  := dLo;
-            { N-D element rows flatten, the same way the alias arm takes
-              ArrTypeHi-ArrTypeLo over an already-flattened named type. }
+            ArrDimListCnt := 0;
+            AddArrDim(dLo, dHi - dLo + 1);
             while Eat(tkComma) do
             begin
               ParseArrayDimBounds(dLo, dHi);
-              VDElemRowLen := VDElemRowLen * (dHi - dLo + 1);
+              AddArrDim(dLo, dHi - dLo + 1);
             end;
             Expect(tkRBrack, ']');
             Expect(tkOf, 'of');
-            VDElemTk := ParseTypeKind;
-            VDElemEnumId := LastTypeSemId;
+            { `array of array[a] of array[b] of T`: the row of a row merges }
+            while (CurTok.Kind = tkArray) and (Tokens[TokPos].Kind = tkLBrack) do
+            begin
+              Next;                     { 'array' }
+              repeat
+                Next;                   { '[' or ',' }
+                ParseArrayDimBounds(dLo, dHi);
+                AddArrDim(dLo, dHi - dLo + 1);
+              until CurTok.Kind <> tkComma;
+              Expect(tkRBrack, ']');
+              Expect(tkOf, 'of');
+            end;
+            rowDims := ArrDimListCnt;
+            for di := 0 to rowDims - 1 do
+            begin VDNdDimLo[di] := ArrDimListLo[di]; VDNdDimSpan[di] := ArrDimListSpan[di]; end;
+            ai := -1;
+            if CurTok.Kind = tkIdent then ai := FindArrayType(CurTok.SVal);
+            if ai >= 0 then
+            begin
+              if ArrTypeIsDyn[ai] then
+                Error('array of <fixed array of managed elements> not supported');
+              { ...and so does a named fixed array as the row's element }
+              ArrTypeDimList(ai);
+              for di := 0 to ArrDimListCnt - 1 do
+              begin
+                if rowDims >= MAX_ARR_DIMS then Error('too many array dimensions');
+                VDNdDimLo[rowDims] := ArrDimListLo[di]; VDNdDimSpan[rowDims] := ArrDimListSpan[di];
+                Inc(rowDims);
+              end;
+              VDElemTk := IntToTypeKind(ArrTypeElemTk[ai]);
+              VDElemEnumId := ArrTypeElemEnumId[ai];
+              LastTypeRecId := ArrTypeElemRec[ai];
+              LoadPointeeFromArrType(ai);
+              Next;
+            end
+            else
+            begin
+              VDElemTk := ParseTypeKind;
+              VDElemEnumId := LastTypeSemId;
+            end;
+            VDElemRowLen := 1;
+            for di := 0 to rowDims - 1 do VDElemRowLen := VDElemRowLen * VDNdDimSpan[di];
+            if rowDims = 1 then VDElemRowLo := VDNdDimLo[0]
+            else VDElemRowAi := AnonRowArrType(rowDims) + 1;
             if (VDElemTk = tyAnsiString) or (VDElemTk = tyString) or
                (VDElemTk = tyFixedString) or (VDElemTk = tyShortString) or
                ((VDElemTk = tyRecord) and RecordHasManagedFields(LastTypeRecId)) then
@@ -2027,6 +2131,7 @@ begin
               Error('array of <fixed array of managed elements> not supported');
             VDElemRowLen := ArrTypeHi[ai] - ArrTypeLo[ai] + 1;
             VDElemRowLo  := ArrTypeLo[ai];
+            if ArrTypeNDims[ai] >= 2 then VDElemRowAi := ai + 1;
             Next;                 { consume the alias name }
             VDTk := VDElemTk;
             elemResolved := True;
@@ -2104,6 +2209,7 @@ begin
           Expect(tkOf, 'of');
           Inc(VDElemDynDepth);
         end;
+        RefuseDynOfRowsHere('the element of a fixed array');
         VDElemTk := ParseTypeKind;
         VDElemEnumId := LastTypeSemId;
         VDTk := VDElemTk;
@@ -2172,6 +2278,7 @@ begin
     begin
       LastTypeDynElemRowLen := VDElemRowLen;  { fixed-array row element (consumed + reset by AllocDynArray) }
       LastTypeDynElemRowLo := VDElemRowLo;
+      LastTypeDynElemRowAi := VDElemRowAi;
       idx := AllocDynArray(nm, VDElemTk, VDDynDepth);
       SymArrAi[idx] := VDArrAi;
     end
@@ -6353,6 +6460,22 @@ begin
       end;
       Expect(tkRBrack, ']');
       Expect(tkOf, 'of');
+      { ...of a FIXED array, inline or named: one flat array with the dimensions
+        of both, as for a variable }
+      while (CurTok.Kind = tkArray) and (Tokens[TokPos].Kind = tkLBrack) do
+      begin
+        Next;                     { 'array' }
+        repeat
+          Next;                   { '[' or ',' }
+          ParseArrayDimBounds(tdLo, tdHi);
+          if fNDims >= MAX_ARR_DIMS then Error('too many array dimensions');
+          tdDimLo[fNDims] := tdLo; tdDimSpan[fNDims] := tdHi - tdLo + 1;
+          arrLen := arrLen * tdDimSpan[fNDims];
+          Inc(fNDims);
+        until CurTok.Kind <> tkComma;
+        Expect(tkRBrack, ']');
+        Expect(tkOf, 'of');
+      end;
       { ...OF A DYNAMIC ARRAY, inline (`array of T`, nested) or named (`TDyn`):
         each slot is a handle, and the element depth is recorded rather than
         collapsed to the base scalar (which ParseTypeKind does for the alias
@@ -6369,9 +6492,42 @@ begin
           Inc(fElemDyn);
           Expect(tkOf, 'of');
         end;
-        fTk := ParseTypeKind;
-        fRec := LastTypeRecId;
-        fSem := LastTypeSemId;
+        RefuseDynOfRowsHere('an array element in a record field');
+        if CurTok.Kind = tkIdent then fElemAi := FindArrayType(CurTok.SVal);
+        RefuseDynRowAliasHere(fElemAi, 'an array element in a record field');
+        if fElemAi >= 0 then
+        begin
+          fElemDyn := fElemDyn + ArrTypeDynDepth[fElemAi];
+          fTk := IntToTypeKind(ArrTypeElemTk[fElemAi]);
+          fRec := ArrTypeElemRec[fElemAi];
+          fSem := ArrTypeElemEnumId[fElemAi];
+          fStrCap := ArrTypeElemStrCap[fElemAi];
+          LoadPointeeFromArrType(fElemAi);
+          Next;
+        end
+        else
+        begin
+          fTk := ParseTypeKind;
+          fRec := LastTypeRecId;
+          fSem := LastTypeSemId;
+        end;
+      end
+      else if (fElemAi >= 0) and (not ArrTypeIsDyn[fElemAi]) and (ArrTypeElemDynDepth[fElemAi] = 0) then
+      begin
+        ArrTypeDimList(fElemAi);
+        for tdi := 0 to ArrDimListCnt - 1 do
+        begin
+          if fNDims >= MAX_ARR_DIMS then Error('too many array dimensions');
+          tdDimLo[fNDims] := ArrDimListLo[tdi]; tdDimSpan[fNDims] := ArrDimListSpan[tdi];
+          arrLen := arrLen * ArrDimListSpan[tdi];
+          Inc(fNDims);
+        end;
+        fTk := IntToTypeKind(ArrTypeElemTk[fElemAi]);
+        fRec := ArrTypeElemRec[fElemAi];
+        fSem := ArrTypeElemEnumId[fElemAi];
+        LoadPointeeFromArrType(fElemAi);
+        LastTypeStrCap := ArrTypeElemStrCap[fElemAi];
+        Next;
       end
       else if (fElemAi >= 0) and ArrTypeIsDyn[fElemAi] then
       begin
@@ -6403,9 +6559,27 @@ begin
         Inc(fDynDepth);
         Expect(tkOf, 'of');
       end;
-      fTk := ParseTypeKind;
-      fRec := LastTypeRecId;
-      fSem := LastTypeSemId;
+      RefuseDynOfRowsHere('a record field');
+      { `array of TDyn`: one level more, as for a variable }
+      fAi := -1;
+      if CurTok.Kind = tkIdent then fAi := FindArrayType(CurTok.SVal);
+      RefuseDynRowAliasHere(fAi, 'the element of a dynamic array in a record field');
+      if fAi >= 0 then
+      begin
+        fDynDepth := fDynDepth + ArrTypeDynDepth[fAi];
+        fTk := IntToTypeKind(ArrTypeElemTk[fAi]);
+        fRec := ArrTypeElemRec[fAi];
+        fSem := ArrTypeElemEnumId[fAi];
+        LastTypeStrCap := ArrTypeElemStrCap[fAi];
+        LoadPointeeFromArrType(fAi);
+        Next;
+      end
+      else
+      begin
+        fTk := ParseTypeKind;
+        fRec := LastTypeRecId;
+        fSem := LastTypeSemId;
+      end;
       { THE ELEMENT'S CAPACITY, CAPTURED HERE BECAUSE NOTHING ELSE WILL.
         `fIsDyn` short-circuits the frozen-field arm below, which is the one
         place fStrCap was ever assigned -- so a dynamic-array field kept
@@ -10258,7 +10432,7 @@ begin
           end;
           ArrTypeIsDyn[ArrTypeCount] := False;
           ArrTypeElemRowLen[ArrTypeCount] := 0;
-          ArrTypeElemRowLo[ArrTypeCount] := 0;
+          ArrTypeElemRowLo[ArrTypeCount] := 0; ArrTypeElemRowAi[ArrTypeCount] := 0;
           ArrTypeElemDynDepth[ArrTypeCount] := aElemDynDepth;
           if (aElemTk = tyFixedString) or (aElemTk = tyShortString) then
             ArrTypeElemStrCap[ArrTypeCount] := aElemStrCap
@@ -10285,7 +10459,7 @@ begin
             would collapse T to its base scalar and lose the row stride
             (bug-pascal-openarray-of-array-param-marshal). Depth-1 only. }
           ArrTypeElemRowLen[ArrTypeCount] := 0;
-          ArrTypeElemRowLo[ArrTypeCount] := 0;
+          ArrTypeElemRowLo[ArrTypeCount] := 0; ArrTypeElemRowAi[ArrTypeCount] := 0;
           fAi := -1;
           aElemStrCap := 0;
           aElemEnumId := -1;
@@ -10328,6 +10502,7 @@ begin
               Error('array of <fixed array of managed elements> not supported');
             ArrTypeElemRowLen[ArrTypeCount] := ArrTypeHi[fAi] - ArrTypeLo[fAi] + 1;
             ArrTypeElemRowLo[ArrTypeCount]  := ArrTypeLo[fAi];
+            if ArrTypeNDims[fAi] >= 2 then ArrTypeElemRowAi[ArrTypeCount] := fAi + 1;
             Next;               { consume the named array type }
           end
           else

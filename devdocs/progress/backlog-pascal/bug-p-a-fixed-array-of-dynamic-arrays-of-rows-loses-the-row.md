@@ -62,3 +62,10 @@ is lifting that refusal: the indexing stride and sub-index low bound
 (ir.inc ~3400), the element SetLength (ir_codegen and each backend, keyed on
 a symbol), row copies and initialisers all need the row to follow the NODE
 (AN_INDEX / AN_FIELD) rather than the base symbol.
+
+## 2026-12-23
+
+A dynamic array of rows as a record field, or as the element of a fixed array,
+is refused in the inline spelling too (`x: array of array[1..5] of T` in a
+record); it compiled and overlapped before. Rows of several dimensions work for
+variables, parameters and results.

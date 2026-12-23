@@ -6352,10 +6352,63 @@ function NodeDynElemRowLen(node: Integer): Integer;
 var si: Integer;
 begin
   NodeDynElemRowLen := 0;
+  { a copy, a delete or a concatenation has its source's element }
+  while (node >= 0) and ((ASTKind[node] = AN_DYN_COPY) or (ASTKind[node] = AN_DYN_DELETE) or
+        (ASTKind[node] = AN_DYN_INSERT)) do node := ASTLeft[node];
   if (node < 0) or (ASTKind[node] <> AN_IDENT) then Exit;
   si := ASTIVal[node];
   if (si < 0) or (si >= SymCount) then Exit;
   NodeDynElemRowLen := SymDynElemRowLen[si];
+end;
+
+{ Element kind and record of the array a copy reads. An open-array PARAMETER
+  counts as one here (it is copied when it is passed on by value), and
+  NodeDynBaseTk has no answer for it. }
+function DynSrcElemTk(node: Integer): TTypeKind;
+begin
+  if (node >= 0) and (ASTKind[node] = AN_IDENT) and Syms[ASTIVal[node]].IsArray then
+    DynSrcElemTk := Syms[ASTIVal[node]].ElemType
+  else DynSrcElemTk := NodeDynBaseTk(node);
+end;
+
+function DynSrcElemRec(node: Integer): Integer;
+begin
+  if (node >= 0) and (ASTKind[node] = AN_IDENT) and Syms[ASTIVal[node]].IsArray then
+    DynSrcElemRec := Syms[ASTIVal[node]].ElemRecName
+  else DynSrcElemRec := NodeDynBaseRec(node);
+end;
+
+{ Bytes from one element of the dynamic array `node` to the next: a handle for
+  a nested array, a whole row for `array of <fixed array>`, else the element. }
+function DynElemStride(node: Integer): Integer;
+var row: Integer;
+begin
+  if NodeDynDepth(node) > 1 then begin DynElemStride := TypeSlotSize(tyPointer); Exit; end;
+  if DynSrcElemTk(node) = tyRecord then DynElemStride := RecSize(DynSrcElemRec(node))
+  else DynElemStride := TypeSlotSize(DynSrcElemTk(node));
+  if TypeIsFrozenString(DynSrcElemTk(node)) then
+  begin
+    while (ASTKind[node] = AN_DYN_COPY) or (ASTKind[node] = AN_DYN_DELETE) or
+          (ASTKind[node] = AN_DYN_INSERT) do node := ASTLeft[node];
+    row := ArrayElemByteSize(node);          { string[N]: by its capacity }
+    if row > 0 then DynElemStride := row;
+  end;
+  row := NodeDynElemRowLen(node);
+  if row > 0 then DynElemStride := DynElemStride * row;
+end;
+
+{ Give a temporary the fixed-row element of the array it stands for. }
+procedure CopyDynElemRow(dst, node: Integer);
+begin
+  while (node >= 0) and ((ASTKind[node] = AN_DYN_COPY) or (ASTKind[node] = AN_DYN_DELETE) or
+        (ASTKind[node] = AN_DYN_INSERT)) do node := ASTLeft[node];
+  if (node >= 0) and (ASTKind[node] = AN_IDENT) and
+     TypeIsFrozenString(Syms[ASTIVal[node]].ElemType) then
+    SymStrCap[dst] := SymStrCap[ASTIVal[node]];
+  if NodeDynElemRowLen(node) = 0 then Exit;
+  SymDynElemRowLen[dst] := SymDynElemRowLen[ASTIVal[node]];
+  SymDynElemRowLo[dst] := SymDynElemRowLo[ASTIVal[node]];
+  SymDynElemRowAi[dst] := SymDynElemRowAi[ASTIVal[node]];
 end;
 
 { The row's LOW BOUND. Separate from the length above rather than a var
@@ -7227,6 +7280,66 @@ begin
   begin
     cnt := 0; elemSz := 0; Result := False;
   end;
+end;
+
+{ The same question for the parameter it is going to: a parameter whose element
+  is a fixed row (`const a: array of T3`) also takes a fixed array of such rows,
+  which to the arrays above is one array of two or more dimensions. }
+function OpenArraySourceInfo(cpi, pathIdx, argAST: Integer; var cnt: Integer;
+                             var elemTk: TTypeKind; var elemRec: Integer;
+                             var elemSz: Integer): Boolean;
+var row, d, flat: Integer;
+begin
+  Result := StaticArraySourceInfo(argAST, cnt, elemTk, elemRec, elemSz);
+  if Result or (argAST < 0) or (pathIdx >= MAX_PROC_PARAMS) then Exit;
+  row := ProcParamElemRowLen[cpi * MAX_PROC_PARAMS + pathIdx];
+  if row <= 0 then Exit;
+  if (ASTKind[argAST] <> AN_IDENT) and (ASTKind[argAST] <> AN_FIELD) then Exit;
+  if not NodeArrShape(argAST) then Exit;
+  if NDInfoNDims < 2 then Exit;
+  cnt := NDInfoSpan[0];
+  flat := 1;
+  for d := 1 to NDInfoNDims - 1 do flat := flat * NDInfoSpan[d];
+  if flat <> row then Exit;
+  elemSz := row * ArrayElemByteSize(argAST);
+  Result := elemSz > 0;
+end;
+
+{ A fixed array with managed elements given to a by-VALUE open array: the callee
+  may assign to the elements, which releases what they held, so it gets an array
+  of its own that owns a reference to each. Lending it the caller's handles left
+  the caller holding freed strings. }
+function IRManagedOpenArrayCopy(argAST, cnt: Integer; elemTk: TTypeKind;
+                                elemRec, elemSz: Integer): Integer;
+var sym, saved, id, lit, a1, a2, c, v, data, pi, f, l: Integer;
+begin
+  saved := LastTypeRecId;
+  if elemTk = tyRecord then LastTypeRecId := elemRec;
+  sym := AllocDynArray('', elemTk, 1);
+  LastTypeRecId := saved;
+  SymIsHiddenArgTemp[sym] := True;
+  IREmitDynSetLenZero(sym);
+  id := AllocNode(AN_IDENT); ASTIVal[id] := sym; ASTTk[id] := Ord(tyPointer);
+  lit := AllocNode(AN_INT_LIT); ASTIVal[lit] := cnt; ASTTk[lit] := Ord(tyInteger);
+  a1 := AllocNode(AN_ARG); ASTLeft[a1] := id;
+  a2 := AllocNode(AN_ARG); ASTLeft[a2] := lit;
+  ASTRight[a1] := a2;
+  c := AllocNode(AN_CALL); ASTIVal[c] := -102; ASTLeft[c] := a1;
+  v := IRLowerAST(c);
+  IRIVal[v] := 1;
+  data := AllocVar('', tyPointer);
+  IRAppend(IR_STORE_SYM, data, IRAppend(IR_LEA, sym, -1, -1, 0, Ord(tyPointer)), -1, 0, Ord(tyPointer));
+  IRAppend(IR_COPY_REC, IRAppend(IR_LOAD_SYM, data, -1, -1, 0, Ord(tyPointer)),
+    IRLowerAddress(argAST), -1, cnt * elemSz, Ord(tyRecord));
+  pi := FindProc('PXXDynArrayRetainImmediate');
+  if pi < 0 then Error('compiler error: PXXDynArrayRetainImmediate not found');
+  f := IRAppend(IR_ARG, IRAppend(IR_LOAD_SYM, data, -1, -1, 0, Ord(tyPointer)), -1, -1, 0, Ord(tyPointer));
+  l := IRAppend(IR_ARG, IRAppend(IR_CONST_INT, -1, -1, -1, cnt, Ord(tyInteger)), -1, -1, 0, Ord(tyInteger));
+  IRB[f] := l;
+  AppendDynWalkTail(l, 1, Ord(elemTk), elemRec);
+  v := IRAppendCall(pi, f, -1, Ord(tyNativeInt));
+  IRIVal[v] := 1;
+  Result := IRAppend(IR_LEA, sym, -1, -1, 0, Ord(tyPointer));
 end;
 
 { The kind an IR_ARG node should carry.
@@ -8818,8 +8931,15 @@ begin
       callee received an element VALUE as its pointer. Same resolver as the
       var-path below, which is the point: the shapes are enumerated once.
       bug-a-2d-array-row-as-a-const-array-param-still-segfaults }
-    if StaticArraySourceInfo(argAST, caCount, caElemTk, caElemRec, caElemSz) then
+    if OpenArraySourceInfo(cpi, pathIdx, argAST, caCount, caElemTk, caElemRec, caElemSz) then
     begin
+      if (pathIdx < MAX_PROC_PARAMS) and (not ProcParamIsConst[cpi * MAX_PROC_PARAMS + pathIdx]) and
+         (ProcParamDynDepth[cpi * MAX_PROC_PARAMS + pathIdx] = 0) and (caCount > 0) and
+         (ManagedElemKind(Ord(caElemTk), caElemRec) <> 0) then
+      begin
+        Result := IRManagedOpenArrayCopy(argAST, caCount, caElemTk, caElemRec, caElemSz);
+        Exit;
+      end;
       if caCount * caElemSz > MAX_OPEN_ARRAY_STACK_TEMP then
       begin
         { Large source array: a frame-local `[len:8][data]` buffer here would
@@ -8835,6 +8955,7 @@ begin
           the `[len:8][data]` layout the open-array param expects, with no
           manual header bookkeeping needed. }
         caSym := AllocDynArray('', tyUInt8, 1);
+        SymDynElemRowLen[caSym] := caElemSz;   { one element = one row of bytes, so its Length is the array's }
         { SymIsHiddenArgTemp triggers the codegen PROLOGUE's one-time nil-
           init for this synthesized-mid-lowering local (runs once at
           function entry, before this call site's code -- including
@@ -8856,7 +8977,7 @@ begin
         caIdent := AllocNode(AN_IDENT);
         ASTIVal[caIdent] := caSym; ASTTk[caIdent] := Ord(tyPointer);
         caCountLit := AllocNode(AN_INT_LIT);
-        ASTIVal[caCountLit] := caCount * caElemSz; ASTTk[caCountLit] := Ord(tyInteger);
+        ASTIVal[caCountLit] := caCount; ASTTk[caCountLit] := Ord(tyInteger);
         caArg1 := AllocNode(AN_ARG); ASTLeft[caArg1] := caIdent;
         caArg2 := AllocNode(AN_ARG); ASTLeft[caArg2] := caCountLit;
         ASTRight[caArg1] := caArg2;
@@ -8923,7 +9044,7 @@ begin
       a record/class field, or a partial N-D subscript naming a row). Dynamic
       arrays and open-array params already carry a length header and are left
       alone. }
-    oaEligible := StaticArraySourceInfo(argAST, caCount, caElemTk, caElemRec, caElemSz);
+    oaEligible := OpenArraySourceInfo(cpi, pathIdx, argAST, caCount, caElemTk, caElemRec, caElemSz);
     { AnsiString elements ride the same copy-in/copy-out: the raw handle bytes
       move into the temp (no ARC — the temp is a byte buffer, so scope exit
       never DecRefs the elements), the callee assigns slots with normal ARC,
@@ -8965,6 +9086,7 @@ begin
           (the dynamic-array sentinel) and copy back via the handle (IR_LEA)
           instead of the byte-buffer's SLOTADDR+8 convention. }
         caSym := AllocDynArray('', tyUInt8, 1);
+        SymDynElemRowLen[caSym] := caElemSz;   { one element = one row of bytes, so its Length is the array's }
         { No inline zero before SetLength here — see the matching comment in
           the const/value path above (this call site can equally be inside
           a loop; SymIsHiddenArgTemp's one-time prologue nil-init plus
@@ -8974,7 +9096,7 @@ begin
         caIdent := AllocNode(AN_IDENT);
         ASTIVal[caIdent] := caSym; ASTTk[caIdent] := Ord(tyPointer);
         caCountLit := AllocNode(AN_INT_LIT);
-        ASTIVal[caCountLit] := caCount * caElemSz; ASTTk[caCountLit] := Ord(tyInteger);
+        ASTIVal[caCountLit] := caCount; ASTTk[caCountLit] := Ord(tyInteger);
         caArg1 := AllocNode(AN_ARG); ASTLeft[caArg1] := caIdent;
         caArg2 := AllocNode(AN_ARG); ASTLeft[caArg2] := caCountLit;
         ASTRight[caArg1] := caArg2;
@@ -13390,13 +13512,13 @@ begin
       begin
         vrElemDepth := -ASTSOffset[node];
         LastTypeDynElemRowLen := 0;
-        LastTypeDynElemRowLo  := 0;
+        LastTypeDynElemRowLo  := 0; LastTypeDynElemRowAi := 0;
       end
       else
       begin
         vrElemDepth := 0;
         LastTypeDynElemRowLen := ASTSOffset[node];
-        LastTypeDynElemRowLo  := ASTSLen[node];
+        LastTypeDynElemRowLo  := ASTSLen[node]; LastTypeDynElemRowAi := 0;
       end;
       vrTmp := AllocDynArray('', vrElemTk, 1 + vrElemDepth);
       { Managed local synthesised after the prologue zero-init pass — flag it for
@@ -13870,8 +13992,8 @@ begin
         values, and three things change together. Having one without the others
         is what made this a segfault before it was a diagnostic. }
       dcSrcAst := ASTLeft[node];
-      dcElemTk := NodeDynBaseTk(dcSrcAst);
-      dcElemRec := NodeDynBaseRec(dcSrcAst);
+      dcElemTk := DynSrcElemTk(dcSrcAst);
+      dcElemRec := DynSrcElemRec(dcSrcAst);
       dcDepth := NodeDynDepth(dcSrcAst);
       if dcDepth < 1 then dcDepth := 1;
       if dcDepth > 1 then
@@ -13882,8 +14004,7 @@ begin
           bogus handle. TypeSlotSize(tyPointer), not a literal 8 — a handle is 4
           bytes on i386 / arm32 / riscv32. }
         dcElemSz := TypeSlotSize(tyPointer)
-      else if dcElemTk = tyRecord then dcElemSz := RecSize(dcElemRec)
-      else dcElemSz := TypeSlotSize(dcElemTk);
+      else dcElemSz := DynElemStride(dcSrcAst);
       dcIdxAst := ASTLeft[ASTRight[node]];
       dcCntAst := ASTLeft[ASTRight[ASTRight[node]]];
 
@@ -13933,6 +14054,7 @@ begin
         scope-exit release recurses through the levels instead of treating a
         buffer of handles as a buffer of base values. }
       dcTempSym := AllocDynArray('', dcElemTk, dcDepth);
+      CopyDynElemRow(dcTempSym, dcSrcAst);
       LastTypeRecId := dcSavedRec;
       SymIsHiddenArgTemp[dcTempSym] := True;
 
@@ -14072,9 +14194,7 @@ begin
         things AN_DYN_COPY has to change together (stride, temp depth, retain
         depth). TypeSlotSize(tyPointer), not 8: a handle is 4 bytes on the 32-bit
         targets. }
-      if dcDepth > 1 then dcElemSz := TypeSlotSize(tyPointer)
-      else if dcElemTk = tyRecord then dcElemSz := RecSize(dcElemRec)
-      else dcElemSz := TypeSlotSize(dcElemTk);
+      dcElemSz := DynElemStride(dcSrcAst);
       dcIdxAst := ASTLeft[ASTRight[node]];
       dcCntAst := ASTLeft[ASTRight[ASTRight[node]]];
 
@@ -14118,6 +14238,7 @@ begin
         through the levels instead of treating a buffer of handles as a buffer
         of base values (AN_DYN_COPY's (2)). }
       dcTempSym := AllocDynArray('', dcElemTk, dcDepth);
+      CopyDynElemRow(dcTempSym, dcSrcAst);
       LastTypeRecId := dcSavedRec;
       SymIsHiddenArgTemp[dcTempSym] := True;
       dcTempIdent := AllocNode(AN_IDENT); ASTIVal[dcTempIdent] := dcTempSym;
@@ -14205,9 +14326,7 @@ begin
       dcElemRec := NodeDynBaseRec(dcSrcAst);
       dcDepth := NodeDynDepth(dcSrcAst);
       if dcDepth < 1 then dcDepth := 1;
-      if dcDepth > 1 then dcElemSz := TypeSlotSize(tyPointer)
-      else if dcElemTk = tyRecord then dcElemSz := RecSize(dcElemRec)
-      else dcElemSz := TypeSlotSize(dcElemTk);
+      dcElemSz := DynElemStride(dcSrcAst);
       dcCntAst := ASTLeft[ASTRight[node]];               { value }
       dcIdxAst := ASTLeft[ASTRight[ASTRight[node]]];     { index }
 
@@ -14236,6 +14355,12 @@ begin
           ident lowers to it, same as the splice arm above. }
         dcValTmp := AllocVar('', tyPointer);
         IRAppend(IR_STORE_SYM, dcValTmp, IRLowerAST(dcCntAst), -1, 0, Ord(tyPointer));
+      end
+      else if NodeDynElemRowLen(dcSrcAst) > 0 then
+      begin
+        { a fixed row: captured by address, like a record }
+        dcValTmp := AllocVar('', tyPointer);
+        IRAppend(IR_STORE_SYM, dcValTmp, IRLowerAddress(dcCntAst), -1, 0, Ord(tyPointer));
       end
       else if (dcElemTk = tyRecord) or (dcElemTk = tySet) then
       begin
@@ -14302,6 +14427,7 @@ begin
         through the levels instead of treating a buffer of handles as a buffer
         of base values (AN_DYN_COPY's (2)). }
       dcTempSym := AllocDynArray('', dcElemTk, dcDepth);
+      CopyDynElemRow(dcTempSym, dcSrcAst);
       LastTypeRecId := dcSavedRec;
       SymIsHiddenArgTemp[dcTempSym] := True;
       dcTempIdent := AllocNode(AN_IDENT); ASTIVal[dcTempIdent] := dcTempSym;
@@ -14415,6 +14541,9 @@ begin
         dcSetlenVal := IRAppendCall(procIdx, first, -1, Ord(tyNativeInt));
         IRIVal[dcSetlenVal] := 1;
       end
+      else if NodeDynElemRowLen(dcSrcAst) > 0 then
+        IRAppend(IR_COPY_REC, IRAppend(IR_LOAD_SYM, dcGapTmp, -1, -1, 0, Ord(tyPointer)),
+          IRAppend(IR_LOAD_SYM, dcValTmp, -1, -1, 0, Ord(tyPointer)), -1, dcElemSz, Ord(tyRecord))
       else if ManagedElemKind(Ord(dcElemTk), dcElemRec) = 4 then
       begin
         { COM-INTERFACE element, and it MUST be tested before the record arms:

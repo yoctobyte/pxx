@@ -4376,7 +4376,7 @@ begin
           variable loop walks it — same shape the string-LITERAL arm below uses,
           so length and element load come from the one lowering. }
         LastTypeDynElemRowLen := 0;   { consumed + reset by AllocDynArray }
-        LastTypeDynElemRowLo := 0;
+        LastTypeDynElemRowLo := 0; LastTypeDynElemRowAi := 0;
         forcSym := AllocDynArray('', forcCtorTk, 1);
         forcAssign := GenMakeAssign(GenMakeIdent(forcSym, forcCtorTk), forcNode);
         { ParseForInVarAST consumes the `do` and the body itself, exactly as the

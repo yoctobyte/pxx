@@ -463,10 +463,19 @@ begin
       if nIdx >= ndims then Error('too many subscripts for array');
       ParseExpr; idxSave[nIdx] := CurASTNode; Inc(nIdx);
     end;
+    Expect(tkRBrack, ']');
+    while (CurTok.Kind = tkLBrack) and (nIdx < ndims) do      { z[1, 3][6] }
+    begin
+      repeat
+        Next;                   { '[' or ',' }
+        if nIdx >= ndims then Error('too many subscripts for array');
+        ParseExpr; idxSave[nIdx] := CurASTNode; Inc(nIdx);
+      until CurTok.Kind <> tkComma;
+      Expect(tkRBrack, ']');
+    end;
     NDRePrime(base);
     for d := 0 to nIdx - 1 do NDIdxNode[d] := idxSave[d];
     ParseNDSubscriptTail := BuildPartialNDIndex(indexNode, nIdx);
-    Expect(tkRBrack, ']');
   end
   { `[i][j]` -- the bounds check on TokPos is not in the ParseLValueAST original
     this was lifted from; it is added because the two new callers can sit at a
@@ -481,6 +490,11 @@ begin
     begin
       Expect(tkLBrack, '[');
       ParseExpr; idxSave[nIdx] := CurASTNode; Inc(nIdx);
+      while Eat(tkComma) do     { z[1][3, 6] }
+      begin
+        if nIdx >= ndims then Error('too many subscripts for array');
+        ParseExpr; idxSave[nIdx] := CurASTNode; Inc(nIdx);
+      end;
       Expect(tkRBrack, ']');
     end;
     NDRePrime(base);
@@ -594,6 +608,7 @@ var
   remDepth, ptrBaseTk, ptrBaseRec: Integer;
   isND: Boolean; nIdx: Integer; alreadyResolved: Boolean; mcFin: Boolean;
   ndFlat: Integer;   { flattened N-D subscript from ParseNDSubscriptTail, or -1 }
+  frLen, frLo: Integer;
   tk: TTypeKind;
   fieldName: AnsiString;
   mci, mmi, mpi, mcallNode, mselfArg, mlastArg, margSeq, margIdx, mexprNode, mai, pri, ci: Integer;
@@ -2169,7 +2184,7 @@ begin
             continue;   { allow further postfix on the getter result }
           end;
         end
-        else if (not PyExprMode) and (not IsNodeArray(node)) then
+        else if (not PyExprMode) and (not IsNodeArray(node)) and (not NodeFixedRowInfo(node, frLen, frLo)) then
           { A CLASS INSTANCE WITH NO DEFAULT PROPERTY IS NOT SUBSCRIPTABLE, and
             saying so is the whole point. Both arms above decline when the class
             has neither a default indexed property nor a Python dunder, and the
@@ -2342,12 +2357,17 @@ begin
         end;
         ASTTk[indexNode] := StrValTk(tk);
         node := indexNode;
-        while Eat(tkComma) do
+        ndFlat := -1;
+        while (ndFlat < 0) and Eat(tkComma) do
         begin
           ParseExpr;
           indexNode := AllocNode(AN_INDEX);
           ASTLeft[indexNode] := node;
-          ASTRight[indexNode] := CurASTNode;
+          { d[i, j, k] where d[i] is a multi-dimensional row }
+          ndFlat := ParseNDSubscriptTail(indexNode, node, isND);
+          if ndFlat >= 0 then ASTRight[indexNode] := ndFlat
+          else if isND then BuildPartialNDRowIndex(indexNode, CurASTNode)
+          else ASTRight[indexNode] := CurASTNode;
           if IsNodeArray(node) then
           begin
             if ASTKind[node] = AN_IDENT then
@@ -2357,7 +2377,7 @@ begin
           ASTTk[indexNode] := StrValTk(tk);
           node := indexNode;
         end;
-        Expect(tkRBrack, ']');
+        if ndFlat < 0 then Expect(tkRBrack, ']');
         alreadyResolved := True;
       end
       else if isND then
@@ -5598,6 +5618,7 @@ var crBlob, crNode: Integer;   { class-reference ops on a chained value }
 var dfCi, dfPri, dfMmi, dfMpi, dfI, dfSelf, dfIdxHead, dfIdxTail: Integer;   { default property on a chained value }
     dfName: AnsiString;
 var sub, prevTok: Integer; fieldName, accName: AnsiString; tk: TTypeKind;
+    frLen, frLo: Integer;
     ndFlat: Integer; ndIsND: Boolean;   { fixed N-D subscript tail — ParseNDSubscriptTail }
     ci, mmi, mpi, callN, selfArg, lastA, aSeq, aNode, aIdx, mai: Integer;
     pri, i, w, margIdx: Integer; isAssign: Boolean;
@@ -6290,7 +6311,7 @@ begin
         __getitem__/__setitem__ dunders, which are not properties; and
         IsNodeArray because tk/recName describe an array's ELEMENT, so an
         `array of TComponent` subscript reaches here wearing tyClass. }
-      if (dfCi >= 0) and (dfPri < 0) and (not PyExprMode) and (not IsNodeArray(node)) then
+      if (dfCi >= 0) and (dfPri < 0) and (not PyExprMode) and (not IsNodeArray(node)) and (not NodeFixedRowInfo(node, frLen, frLo)) then
         Error('no default property available: '
               + GetSliceName(UClsNOff[dfCi], UClsNLen[dfCi])
               + ' has no default indexed property, so it cannot be subscripted');
