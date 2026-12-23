@@ -35,4 +35,4 @@ module's variable too (`PyDefReboundAtHome`); it called the original def, so a
 hand-applied decorator `f = deco(f)` was lost across the import.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 74cb0f4784.

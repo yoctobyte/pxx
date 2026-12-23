@@ -38,4 +38,4 @@ binds the class: `getattr(obj, "a_classmethod")(..)` got the instance as `cls`
 and crashed.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 15da67e843.
