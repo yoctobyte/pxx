@@ -98,4 +98,4 @@ gives the zero of the field instead of an AttributeError. Test:
 test_nilpy_hasattr_asks_what_the_object_was_given.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 188a9e9ec5.

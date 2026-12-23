@@ -1955,6 +1955,7 @@ function pyoptional_missing(const what: AnsiString): Variant;
   CPython's own wording, and CPython's own exception class.
   bug-n-a-guard-reports-its-own-failure-and-lets-the-call-through }
 procedure pyattr_check(const o: Variant; const name: AnsiString; const assigned: Variant);
+function pyattr_checked(const o: Variant; const name: AnsiString; const assigned: Variant; const v: Variant): Variant;
 function pyattr_missing(const owner: AnsiString; const attr: AnsiString): Variant;
 { The SCALAR receiver's own raise, and deliberately NOT pyattr_missing above.
   The two say different things — `module 'x' has no attribute 'y'` against
@@ -18918,6 +18919,13 @@ begin
   if not pyvar_to_bool(assigned) and (pyvartag(o) = 7) then
     raise AttributeError.Create('''' + PyObjTypeName(Pointer(NativeInt(PPyVarRec(@o)^.Payload))) +
       ''' object has no attribute ''' + name + '''');
+end;
+
+function pyattr_checked(const o: Variant; const name: AnsiString; const assigned: Variant; const v: Variant): Variant;
+{ the same, around a read that may not happen: v }
+begin
+  pyattr_check(o, name, assigned);
+  Result := v;
 end;
 
 function pyattr_missing(const owner: AnsiString; const attr: AnsiString): Variant;

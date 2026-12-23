@@ -11,6 +11,9 @@
   do not ask pay nothing.
   decide-nilpy-hasattr-per-instance-semantics
 
+  `del o.n` clears the flag and drops the value. Of a name that is deleted
+  somewhere every read is checked, not only those in a try.
+
   A name is left alone when a class binds it in its body (it is there without a
   store), and when not every store to it can be followed: one through a call, a
   `for` or `with` target, or a setattr. Nor is anything done in a program with
@@ -25,7 +28,9 @@ var
   PyHaKind: array of Integer;          { 0: behind a statement, 1: in front of
                                          one, 2: the first token of `(x)`, 3: what
                                          follows `(x`; there __v__ stands for
-                                         the tokens CopyLo..CopyHi }
+                                         the tokens CopyLo..CopyHi; 4: what
+                                         follows `x`, 5: takes the place of the
+                                         token before, 6: `f(.., x)` up to x }
   PyHaN: Integer = 0;
 
 procedure PyHaEdit(where, kind: Integer; const t: AnsiString; copyLo, copyHi: Integer);
@@ -200,11 +205,11 @@ begin
 end;
 
 { Does the attribute name at k (that of some store) need the flag? }
-function PyHaNeeds(k: Integer): Boolean;
+function PyHaNeeds(k: Integer; deleted: Boolean): Boolean;
 var i, j, c, e: Integer; always, isAttr, some: Boolean;
 begin
   Result := False;
-  some := False;
+  some := deleted;
   for c := 0 to PyOwnN - 1 do
   begin
     j := PyOwnBinds(c, k, isAttr);
@@ -229,6 +234,17 @@ begin
   Result := some;
 end;
 
+{ Token i starts the statement `del a.b.n`: then at is the name. }
+function PyHaDel(i: Integer; out at: Integer): Boolean;
+begin
+  Result := False;
+  if not PyNcIs(i, 'del') or (Tokens[i + 1].Kind <> tkIdent) or
+     not (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon, tkEOF]) then Exit;
+  at := i + 1;
+  while (Tokens[at + 1].Kind = tkDot) and (Tokens[at + 2].Kind = tkIdent) do at := at + 2;
+  Result := (at > i + 1) and (Tokens[at + 1].Kind in [tkNewline, tkSemicolon]);
+end;
+
 { The first token of the statement around j }
 function PyHaStart(j: Integer): Integer;
 begin
@@ -241,9 +257,10 @@ end;
 { Can a check of the read at j stand in front of its statement, which starts at
   s? Not when the read may not happen. }
 function PyHaPlain(s, j: Integer): Boolean;
-var k: Integer;
+var k, br: Integer;
 begin
   Result := False;
+  br := 0;
   if PyNcIs(s, 'elif') or PyNcIs(s, 'with') or PyNcIs(s, 'except') or
      (Tokens[s].Kind in [tkElse, tkWhile, tkFunction, tkClass, tkAt]) or
      (Tokens[s - 1].Kind = tkSemicolon) then Exit;
@@ -253,6 +270,9 @@ begin
     if Tokens[k].Kind in [tkAnd, tkOr, tkIf, tkElse] then Exit;
     if PyNcIs(k, 'lambda') or PyNcIs(k, 'hasattr') or PyNcIs(k, 'getattr') then Exit;
     if PyNcIs(k, 'for') then Exit;
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+    else if (Tokens[k].Kind = tkColon) and (br = 0) and (k < j) then Exit;   { `if c: x = o.n` }
     Inc(k);
   end;
   Result := True;
@@ -261,6 +281,7 @@ end;
 procedure PyHasLower;
 var
   names, reads: array of Integer;       { a store of each name; the reads in a try }
+  dels: array of Boolean;               { names[] is deleted somewhere }
   nNames, nReads, i, j, k, q, e, idx, lo, hi, at, mainEnd, c, first, last: Integer;
   recv, nm: AnsiString; isGet, always: Boolean; b, v: TPyTokBuf;
 
@@ -281,15 +302,28 @@ var
       if PyOwnSame(names[q], k) then begin Result := True; Exit; end;
   end;
 
-  procedure Ask(k: Integer);
+  function Deleted(k: Integer): Boolean;
+  var q: Integer;
+  begin
+    Result := False;
+    for q := 0 to nNames - 1 do
+      if PyOwnSame(names[q], k) then begin Result := dels[q]; Exit; end;
+  end;
+
+  procedure Ask(k: Integer; deleted: Boolean);
   var s: Integer;
   begin
     if Listed(k) then Exit;
     s := StoreOf(k);
     if s < 0 then Exit;
-    if not PyHaNeeds(s) then Exit;
-    if nNames > High(names) then SetLength(names, nNames * 2 + 16);
+    if not PyHaNeeds(s, deleted) then Exit;
+    if nNames > High(names) then
+    begin
+      SetLength(names, nNames * 2 + 16);
+      SetLength(dels, nNames * 2 + 16);
+    end;
     names[nNames] := s;
+    dels[nNames] := deleted;
     Inc(nNames);
   end;
 
@@ -323,6 +357,26 @@ var
       end;
   end;
 
+  { check the read of the attribute at j }
+  procedure CheckRead(j: Integer);
+  var q, k: Integer; recv, ask: AnsiString;
+  begin
+    recv := PyHaRecv(j);
+    if recv = '' then Exit;
+    q := j - 2;
+    while Tokens[q - 1].Kind = tkDot do q := q - 2;
+    if PyHaImported(q) or (PyOwnClassAt(q, PyOwnModOf(q)) >= 0) then Exit;
+    ask := '(' + recv + ', "' + PyLexTokText(j) + '", getattr(' + recv + ', "' + PYHA_FLAG +
+           PyLexTokText(j) + '", True)';
+    k := PyHaStart(j);
+    if PyHaPlain(k, j) then PyHaEdit(k, 1, 'pyattr_check' + ask + ')', 0, -1)
+    else
+    begin
+      PyHaEdit(q, 6, 'pyattr_checked' + ask + ', x)', 0, -1);
+      PyHaEdit(j + 1, 3, '(x)', 0, -1);
+    end;
+  end;
+
 begin
   PyIndexAttrStores;
   if PyAttrStoreCount = 0 then Exit;
@@ -349,7 +403,8 @@ begin
         end;
       end
       else if PyNcIs(i, '__dict__') or PyNcIs(i, '__setattr__') or PyNcIs(i, '__getattr__') then Exit
-      else if (PyNcIs(i, 'try') or (Tokens[i].Kind = tkTry)) and (Tokens[i + 1].Kind = tkColon) then Inc(q);
+      else if PyHaDel(i, at) or
+              ((PyNcIs(i, 'try') or (Tokens[i].Kind = tkTry)) and (Tokens[i + 1].Kind = tkColon)) then Inc(q);
     Inc(idx);
   end;
   if q = 0 then Exit;
@@ -358,12 +413,19 @@ begin
   while PyPyRangeAt(idx, lo, hi) do
   begin
     for i := lo to hi - 4 do
-      if PyHaAsk(i, at, recv, isGet) then Ask(at)
+      if PyHaDel(i, at) then Ask(at, True);
+    Inc(idx);
+  end;
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    for i := lo to hi - 4 do
+      if PyHaAsk(i, at, recv, isGet) then Ask(at, False)
       else if (PyNcIs(i, 'try') or (Tokens[i].Kind = tkTry)) and (Tokens[i + 1].Kind = tkColon) then
         TryReads(i);
     Inc(idx);
   end;
-  for i := 0 to nReads - 1 do Ask(reads[i]);
+  for i := 0 to nReads - 1 do Ask(reads[i], False);
   if nNames = 0 then Exit;
   if PyAttrStoreSetattr then
   begin
@@ -378,6 +440,7 @@ begin
                 if PyOwnSame(names[q], j) then
                 begin
                   names[q] := names[nNames - 1];
+                  dels[q] := dels[nNames - 1];
                   Dec(nNames);
                 end;
       Inc(idx);
@@ -385,21 +448,31 @@ begin
   end;
   { the edits; at one place the check of a read comes first, a mark last }
   for i := 0 to nReads - 1 do
-    if Listed(reads[i]) then
-    begin
-      j := reads[i];
-      k := PyHaStart(j);
-      if PyHaPlain(k, j) then
+    if Listed(reads[i]) and not Deleted(reads[i]) then CheckRead(reads[i]);
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    for i := lo + 1 to hi - 2 do
+      if PyHaDel(i, at) then
       begin
-        nm := PyLexTokText(j);
-        recv := PyHaRecv(j);
-        q := j - 2;
-        while Tokens[q - 1].Kind = tkDot do q := q - 2;
-        if PyHaImported(q) or (PyOwnClassAt(q, PyOwnModOf(q)) >= 0) then Continue;
-        PyHaEdit(k, 1, 'pyattr_check(' + recv + ', "' + nm + '", getattr(' + recv + ', "' +
-                 PYHA_FLAG + nm + '", True))', 0, -1);
-      end;
-    end;
+        if Listed(at) then
+        begin
+          recv := PyHaRecv(at);
+          nm := PyLexTokText(at);
+          PyHaEdit(i + 1, 5, 'pyattr_check(' + recv + ', "' + nm + '", getattr(' + recv + ', "' +
+                   PYHA_FLAG + nm + '", True)); x', 0, -1);
+          PyHaEdit(at + 1, 4, 'x = None; ' + recv + '.' + PYHA_FLAG + nm + ' = False', 0, -1);
+        end;
+      end
+      else if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind = tkDot) then
+        if Deleted(i) and not PyAttrStoredAt(i) then
+        begin
+          q := i;
+          while Tokens[q - 1].Kind = tkDot do q := q - 2;
+          if not (PyHaDel(q - 1, at) and (at = i)) then CheckRead(i);
+        end;
+    Inc(idx);
+  end;
   idx := 0;
   while PyPyRangeAt(idx, lo, hi) do
   begin
@@ -434,7 +507,14 @@ begin
     first := 0;
     last := b.N - 1;
     case PyHaKind[i] of
-      0: first := 1;
+      0, 4: first := 1;
+      5:
+        begin
+          first := 1;
+          Dec(last);
+          Tokens[PyHaAt[i] - 1] := b.T[0];
+        end;
+      6: last := b.N - 3;
       1: Dec(last);
       2: last := 0;
       3: first := 2;

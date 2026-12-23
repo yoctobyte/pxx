@@ -1,0 +1,80 @@
+class Box:
+    def __init__(self):
+        self.data = [1, 2, 3]
+        self.tag = 7
+        self.name = "box"
+    def drop(self):
+        del self.data
+    def fill(self):
+        self.data = [4]
+    def size(self):
+        return len(self.data)
+    def safe(self):
+        if hasattr(self, "data") and self.data:
+            return len(self.data)
+        return -1
+    def get(self):
+        try:
+            return self.data[0]
+        except AttributeError as e:
+            return str(e)
+b = Box()
+print(b.size(), b.safe(), b.get(), hasattr(b, "data"))
+b.drop()
+print(b.safe(), b.get(), hasattr(b, "data"), getattr(b, "data", "gone"))
+try:
+    b.size()
+except AttributeError as e:
+    print("size:", e)
+try:
+    b.drop()
+except AttributeError as e:
+    print("again:", e)
+b.fill()
+print(b.size(), b.get(), b.data)
+del b.tag
+xs = [b, Box()]
+for x in xs:
+    print(getattr(x, "tag", None), hasattr(x, "tag"), hasattr(x, "name"))
+    try:
+        print(x.tag + 1 if x.name else 0)
+    except AttributeError as e:
+        print(e)
+    try:
+        print([y.tag for y in xs[1:]], [y.tag for y in xs])
+    except AttributeError as e:
+        print("list:", e)
+b.tag = "again"
+print(b.tag, xs[1].tag + 1)
+class Lazy:
+    def __init__(self, n):
+        self.n = n
+    def value(self):
+        if not hasattr(self, "_v"):
+            print("compute")
+            self._v = self.n * 2
+        return self._v
+    def set(self, n):
+        self.n = n
+        if hasattr(self, "_v"): del self._v
+z = Lazy(4)
+print(z.value(), z.value())
+z.set(5)
+print(z.value(), z.value())
+class E:
+    pass
+e = E()
+e.x = 1
+print(e.x)
+del e.x
+print(hasattr(e, "x"))
+class T:
+    def go(self, c):
+        try:
+            if c: return self.vv
+            return "skipped"
+        except AttributeError:
+            self.vv = 5
+            return "set"
+t = T()
+print(t.go(False), t.go(True), t.go(True))
