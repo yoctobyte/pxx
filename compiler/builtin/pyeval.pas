@@ -8094,6 +8094,17 @@ begin
     Result := res;
     Exit;
   end;
+  { an instance with a __call__, out of a variable (written at the call it
+    arrives as a bound pair) }
+  if PXXObjIsInstance(key) then
+  begin
+    res := pynone;
+    cref := TObject(key);
+    if not PyCallDunder(cref, 1, a0, pynone, pynone, res) then
+      raise TypeError.Create('''' + PyQualTail(GetInstanceRTTI(key)^.NamePtr^) + ''' object is not callable');
+    Result := res;
+    Exit;
+  end;
   { shape D: a bare compiled def's code address, no tag to check }
   f1 := TPyKeyCbF1(key);
   Result := f1(a0);

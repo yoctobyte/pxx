@@ -1,0 +1,24 @@
+# a staticmethod or classmethod called on an instance of unknown type: AttributeError or a crash
+class Q:
+    @staticmethod
+    def st(a, b=2): return a, b
+    @classmethod
+    def cl(cls, a, b=2): return cls.__name__, a, b
+class R(Q): pass
+class Z:
+    def st(self, a, b=7): return "z", a, b
+    def cl(self, a, b=8): return "z", a, b
+for o in (Q(), R(), Z()):
+    print(o.st(1), o.cl(1), o.st(1, b=4), o.cl(b=1, a=3))
+def g(o): return o.st(5), o.cl(5)
+print([g(o) for o in (Q(), R(), Z())])
+d = {"q": Q()}
+print(d["q"].st(1), d["q"].cl(1, 9), d["q"].cl(a=1))
+class P2:
+    @staticmethod
+    def m(a): return ("P", a)
+class Q2:
+    @classmethod
+    def m(cls, a, b=1): return (cls.__name__, a, b)
+class R2(Q2): pass
+for o in (P2(), Q2(), R2(), P2, R2): print(o.m(3))

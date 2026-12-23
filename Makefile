@@ -6310,6 +6310,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_hkpn26 | diff -u test/test_nilpy_hasattr_knows_only_python_names.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_threading_rlock_and_semaphores.npy $(TESTTMP)/test_nilpy_rlsm26
 	$(TESTTMP)/test_nilpy_rlsm26 | diff -u test/test_nilpy_threading_rlock_and_semaphores.expected -
+	./$(COMPILER) test/test_nilpy_an_augmented_store_of_what_the_dunder_returns.npy $(TESTTMP)/test_nilpy_augdund26
+	$(TESTTMP)/test_nilpy_augdund26 | diff -u test/test_nilpy_an_augmented_store_of_what_the_dunder_returns.expected -
+	./$(COMPILER) test/test_nilpy_a_reflected_dunder_decides_a_returned_expression.npy $(TESTTMP)/test_nilpy_reflret26
+	$(TESTTMP)/test_nilpy_reflret26 | diff -u test/test_nilpy_a_reflected_dunder_decides_a_returned_expression.expected -
+	./$(COMPILER) test/test_nilpy_an_instance_with_call_as_a_key_out_of_a_variable.npy $(TESTTMP)/test_nilpy_callkey26
+	$(TESTTMP)/test_nilpy_callkey26 | diff -u test/test_nilpy_an_instance_with_call_as_a_key_out_of_a_variable.expected -
+	./$(COMPILER) test/test_nilpy_class_level_methods_through_an_untyped_receiver.npy $(TESTTMP)/test_nilpy_clsrecv26
+	$(TESTTMP)/test_nilpy_clsrecv26 | diff -u test/test_nilpy_class_level_methods_through_an_untyped_receiver.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_a_loop_rebinding_its_thread_drains_the_registry.npy $(TESTTMP)/test_nilpy_thrg26
 	$(TESTTMP)/test_nilpy_thrg26 2>&1 | diff -u test/test_nilpy_a_loop_rebinding_its_thread_drains_the_registry.expected -
 	./$(COMPILER) test/test_nilpy_str_predicates_unicode.npy $(TESTTMP)/test_nilpy_spru26

@@ -509,6 +509,7 @@ procedure PXXClassRunDestructor(inst: Pointer);
   normally answer this question).
   feature-nilpy-callable-value-unified-dispatch }
 function PXXObjIsBoundPair(p: Pointer): Boolean;
+function PXXObjIsInstance(p: Pointer): Boolean;
 { COM/ARC interface ARC helpers dispatch through the IMT via an indirect call,
   which the ESP (xtensa/riscv32) backends cannot lower yet; ESP has no COM
   interfaces anyway, so exclude them there (their RegisterProc is likewise
@@ -4496,6 +4497,12 @@ function PXXObjIsBoundPair(p: Pointer): Boolean;
 begin
   PXXObjIsBoundPair := (p <> nil) and PXXObjPlausible(p) and
                        (PMachineWord(Int64(p) - 8)^ = PXX_OBJ_MAGIC_RAW);
+end;
+
+function PXXObjIsInstance(p: Pointer): Boolean;
+begin
+  PXXObjIsInstance := (p <> nil) and PXXObjPlausible(p) and
+                      (PMachineWord(Int64(p) - 8)^ = PXX_OBJ_MAGIC);
 end;
 
 function PXXObjAllocRaw2(size: NativeInt): Pointer;

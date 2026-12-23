@@ -31,6 +31,7 @@ AN_ARG Left ASTLeft[lastArg]
 AN_ARG Left ASTLeft[n]
 AN_ARG Left ASTLeft[src]
 AN_ARG Left ASTRight[node]
+AN_ARG Left ASTRight[vtAsgn]
 AN_ARG Left AllocNode(AN_BOOL_LIT)
 AN_ARG Left AllocNode(AN_IDENT)
 AN_ARG Left AllocNode(AN_INT_LIT)
@@ -529,6 +530,7 @@ AN_ASSIGN Right PyStarOperandAsList(CurASTNode, listCi)
 AN_ASSIGN Right PyStoreRhsToClassSlot(extraSyms[xi], node)
 AN_ASSIGN Right PyStoreRhsToClassSlot(sym2, elemNode)
 AN_ASSIGN Right PyStoreRhsToClassSlot(sym2, node)
+AN_ASSIGN Right PyStoreRhsToClassSlot(symIdx, callNode)
 AN_ASSIGN Right PyStoreRhsToClassSlot(symIdx, elemNode)
 AN_ASSIGN Right PyStoreRhsToClassSlot(symIdx, node)
 AN_ASSIGN Right PyStoreRhsToClassSlot(xSym, PyCallMeth1(listCi, 'at', PyMakeIdent(caSym), PyMake

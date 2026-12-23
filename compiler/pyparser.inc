@@ -26504,6 +26504,23 @@ begin
   clsArm := clsRefOk and clsAnyInst;
   clsCarN := 0;
   if not clsOwnRecv then clsCarN := PyClassLevelCarriers(mname, clsCarCi, clsCarMmi);
+  if (clsRefOk or (clsCarN > 0)) and not clsOwnRecv then
+  begin
+    { ...and an INSTANCE of a carrier calls it too: its class is the receiver
+      then, and the class arms take it from there }
+    k := FindProc('pyclslevel_recv');
+    if k < 0 then Error('Nil Python: pylib (pyclslevel_recv) not loaded');
+    clsGuardArg := AllocNode(AN_ARG); ASTLeft[clsGuardArg] := ASTRight[vtAsgn];
+    clsGuardCall := AllocNode(AN_ARG);
+    ASTLeft[clsGuardCall] := AllocNode(AN_STR_LIT);
+    ASTSOffset[ASTLeft[clsGuardCall]] := StoredName(mname);
+    ASTSLen[ASTLeft[clsGuardCall]] := Length(mname);
+    ASTTk[ASTLeft[clsGuardCall]] := Ord(tyString);
+    ASTRight[clsGuardArg] := clsGuardCall; ASTRight[clsGuardCall] := -1;
+    ASTRight[vtAsgn] := AllocNode(AN_CALL);
+    ASTIVal[ASTRight[vtAsgn]] := k; ASTTk[ASTRight[vtAsgn]] := Ord(tyVariant);
+    ASTLeft[ASTRight[vtAsgn]] := clsGuardArg;
+  end;
   if not clsOnly then clsArm := clsCarN > 0;
   if clsOnly then
   begin
@@ -37921,9 +37938,12 @@ begin
   end;
   callNode := PyCallMeth1(ci, nm, PyMakeIdent(symIdx), rhsNode);
   if callNode < 0 then Exit;
+  { the target takes what the dunder returned, which need not be its class }
+  if PyTypingPass then
+    PyNoteLocalType(Syms[symIdx].Name, IntToTypeKind(ASTTk[callNode]), ResolveNodeRec(callNode));
   asgn := AllocNode(AN_ASSIGN);
   ASTLeft[asgn] := PyMakeIdent(symIdx);
-  ASTRight[asgn] := callNode;
+  ASTRight[asgn] := PyStoreRhsToClassSlot(symIdx, callNode);
   PyAugClassDunder := asgn;
 end;
 
@@ -37969,6 +37989,8 @@ begin
   end;
   callNode := PyCallMeth1(ci, nm, lhsNode, rhsNode);
   if callNode < 0 then Exit;
+  if IntToTypeKind(ASTTk[callNode]) = tyVariant then
+    callNode := PyUnboxVariantForStore(callNode, ci);
   asgn := AllocNode(AN_ASSIGN);
   ASTLeft[asgn] := CloneAST(lhsNode);
   ASTRight[asgn] := callNode;
@@ -48182,8 +48204,12 @@ function PyRetExprHasUntypedParam(defTok, s, e: Integer): Boolean;
 { Does the expression [s, e) read a BARE parameter of the def at defTok whose
   type nobody knows -- not annotated, not agreed by its call sites? `self`
   and `cls` are the receiver, never an operand whose type is in question. A
-  call `p(...)` and a keyword argument `p=` are not reads of p's value. }
-var k, hdrEnd: Integer; nm, encl: AnsiString; t: TTypeKind;
+  call `p(...)` and a keyword argument `p=` are not reads of p's value.
+  An OBJECT beside an arithmetic operator counts too, a parameter, a local or a
+  global: `3 + r` is what its __radd__ returns, not the 3's int. }
+const ArOps = [tkPlus, tkMinus, tkStar, tkSlash, tkDiv, tkMod, tkAt, tkShl, tkShr,
+               tkPow, tkPipe, tkAmp, tkCaret];
+var k, hdrEnd: Integer; nm, encl: AnsiString; t: TTypeKind; operand: Boolean;
 begin
   Result := False;
   hdrEnd := PyFindSuiteIndent(defTok, TokCount);
@@ -48194,11 +48220,24 @@ begin
     begin
       nm := GetTokenStr(k);
       if (nm = 'self') or (nm = 'cls') then Continue;
-      if not PyHeaderHasParam(defTok, hdrEnd, nm) then Continue;
+      operand := ((Tokens[k - 1].Kind in ArOps) or (Tokens[k + 1].Kind in ArOps)) and
+                 not (Tokens[k + 1].Kind in [tkDot, tkLBrack]);
+      if not PyHeaderHasParam(defTok, hdrEnd, nm) then
+      begin
+        if operand and
+           ((PyRetNameType(hdrEnd, s, nm) = tyClass) or
+            ((PyModuleGlobalCtorClass(nm) >= 0) and
+             (PyRetNameType(hdrEnd, s, nm) = tyUnknown))) then
+        begin
+          Result := True;
+          Exit;
+        end;
+        Continue;
+      end;
       t := PyHeaderParamType(defTok, hdrEnd, nm);
       if t = tyUnknown then
         t := PyParamTypeFromSites(defTok, nm, PyDefSiteMode(defTok, encl), encl);
-      if t = tyUnknown then
+      if (t = tyUnknown) or (operand and (t = tyClass)) then
       begin
         Result := True;
         Exit;

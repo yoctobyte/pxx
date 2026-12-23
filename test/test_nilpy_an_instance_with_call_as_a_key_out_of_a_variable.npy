@@ -1,0 +1,11 @@
+# sorted(l, key=k), k a variable holding an instance with __call__, jumped into the instance
+class K:
+    def __call__(self, x): return -x
+class N: pass
+def f(k, l): return list(map(k, l)), min(l, key=k), max(l, key=k), list(filter(k, l))
+print(f(K(), [1, 0, 3]), f(lambda x: x, [1, 0]))
+def s(l, k): l.sort(key=k); return l
+print(s([1, 2], K()), s([2, 1], None))
+def t(l, k): return sorted(l, key=k)
+try: t([1, 2], N())
+except TypeError as e: print(e)

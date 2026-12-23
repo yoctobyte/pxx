@@ -1882,6 +1882,7 @@ procedure pyvar_set_qword(dst: Pointer; q: Int64);
 { Class-level methods as values (PyEmitClsMethBinds, pyparser.inc), and "does
   this variant hold class cls or a subclass of it?" }
 procedure pyclsmeth_bind(cls: Pointer; const name: AnsiString; const m: Variant);
+function pyclslevel_recv(const v: Variant; const name: AnsiString): Variant;
 function pyclsref_isa(const v: Variant; cls: Pointer): Boolean;
 { v's object for a method call resolved to class cls; AttributeError when its own
   class has no method `name` (PyParseVariantMethod). }
@@ -7355,6 +7356,23 @@ begin
   Result := pybound_new_sig(mi^.Code, recv, mi^.RetKind <> 0,
               Integer((mi^.Flags shr 8) and 255) - 2, sigp);
   found := True;
+end;
+
+{ The receiver of a dynamic `v.name(...)` where some class has `name` as a
+  @staticmethod or @classmethod: an instance whose own `name` is one of those
+  answers with its class, which is what the method takes in slot 0. }
+function pyclslevel_recv(const v: Variant; const name: AnsiString): Variant;
+var mi: PMethInfo; cls: Pointer;
+begin
+  Result := v;
+  if (PPyVarRec(@v)^.VType <> 7) or (PPyVarRec(@v)^.Payload = 0) then Exit;
+  cls := Pointer(GetInstanceRTTI(Pointer(NativeInt(PPyVarRec(@v)^.Payload))));
+  if cls = nil then Exit;
+  mi := PyFindMethByName(cls, name);
+  if (mi = nil) or ((mi^.Flags and 4) = 0) then Exit;
+  Result := pynone;
+  PPyVarRec(@Result)^.VType := 11;
+  PPyVarRec(@Result)^.Payload := Int64(NativeInt(cls));
 end;
 
 function pydynattr_get(obj: Pointer; const name: AnsiString): Variant;

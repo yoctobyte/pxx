@@ -1,0 +1,20 @@
+# return 3 + r, r an object: the def was typed int and the result printed as an address
+class R:
+    def __init__(self, v): self.v = v
+    def __radd__(self, o): return ("radd", o, self.v)
+    def __rmul__(self, o): return R(self.v * o)
+    def __rmatmul__(self, o): return ("rmatmul", o, self.v)
+    def __rlshift__(self, o): return ("rl", o, self.v)
+def g(a, b): return a + b
+def h(b): return 3 + b
+def m(b): return 3 @ b
+def s(b): return 1 << b
+def t(b): return 2.5 * 2 + b
+def d(b): return 2 * b
+G = R(7)
+def gg(): return 3 + G
+def loc():
+    r = R(4)
+    return 0.5 + r
+print(g(3, R(9)), h(R(9)), m(R(1)), s(R(2)), t(R(9)))
+print(d(R(4)).v, gg(), loc())

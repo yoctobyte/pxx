@@ -1,0 +1,48 @@
+# p += q where __add__ returns a value of unknown type kept a freed object in p
+class Q:
+    def __init__(self, v): self.w = v
+class P:
+    def __init__(self, v): self.v = v
+    def __add__(self, o): return Q(self.v + o.v)
+    def __sub__(self, o): return self.v - o.v
+    def __and__(self, o): return {"r": P(self.v + o.v)}["r"]
+class H:
+    def __init__(self): self.f = P(1)
+p = P(1)
+p += P(2)
+print(p.w)
+p = P(8)
+q9 = p - P(2)
+print(q9)
+def f():
+    p = P(1)
+    p += P(2)
+    q = P(8)
+    q -= P(2)
+    r = P(8)
+    r &= P(1)
+    r &= P(1)
+    return p.w, q, r.v
+print(f())
+h = H()
+h.f &= P(4)
+h.f &= P(4)
+print(h.f.v)
+class S:
+    def __init__(self, v): self.v = v
+    def mk(self, n): return {"r": S(n)}["r"]
+    def __and__(self, o): return self.mk(self.v + o.v)
+    def __matmul__(self, o): return self.mk(self.v + o.v)
+    def __add__(self, o): return self.mk(self.v + o.v)
+    def __sub__(self, o): return self.mk(self.v + o.v)
+s = S(1)
+s += S(2)
+print(s.v)
+s -= S(2)
+print(s.v)
+s @= S(2)
+print(s.v)
+s &= S(2)
+print(s.v)
+s &= S(2)
+print(s.v)
