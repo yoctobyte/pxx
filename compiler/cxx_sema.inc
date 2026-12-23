@@ -3316,7 +3316,7 @@ begin
 end;
 
 procedure CxsConvert(n, t: Integer);
-var src, dst, cls, args, f: Integer;
+var src, dst, cls, args, f: Integer; uics: TCxoIcs;
 begin
   if t < 0 then Exit;
   if (CtNKind[n] = cnkName) and (CtNList[n] >= 0) and
@@ -3472,6 +3472,23 @@ begin
       CtNCat[n] := ccLvalue;
       CxsConvert(n, t);
       Exit;
+    end;
+    { copy-initialization from another class ([dcl.init]/17.6.3,
+      [over.match.copy]): T's converting constructors, whose argument may not
+      need a user conversion of its own, and the source's conversion
+      functions, as CxoUser ranks them. When a conversion function wins,
+      it is the one: nlohmann json's `binary_t b = j` went through
+      binary_t (const std::vector<uint8_t> &) and json's conversion to a
+      vector, the array path ("type must be array, but is binary") }
+    if CxsIsClassT(CtUnqual(src)) then
+    begin
+      CxoUser(src, CtNCat[n], n, CtUnqual(t), uics);
+      if (uics.Kind = cxcUser) and not uics.Ambiguous and (uics.UserDecl >= 0) and
+         ((CtDFlags[uics.UserDecl] and cdfConv) <> 0) then
+      begin
+        CxsConvertArg(n, CtUnqual(t), cxcUser, uics.UserDecl);
+        Exit;
+      end;
     end;
     args := CxsClone(n);
     CxsSetDone(args);
