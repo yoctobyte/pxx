@@ -38,3 +38,18 @@ Two halves:
 
 Repro: /data/tmp/testtmp/my3/sdt (overlay.sh, then build/test-bus-error);
 the map is tbe.map in the same directory.
+
+## 2026-12-23 (pxx2): the repro TU no longer compiles the same way
+
+Recompiled bus-wait-for-jobs.c (its compile_commands line, through
+pxxcc.py) at 35708a4965:
+- against crtl's headers it stops at `undeclared identifier
+  'IPV6_FREEBIND'`: that comes from the kernel's <linux/in6.h> (systemd's
+  override <netinet/in.h> includes it), whose libc-compat.h guards decide
+  from the libc's include guard whether to define it;
+- against glibc's (PXXGCC_GLIBC=1) it compiles and the object has no
+  in6addr_any copy at all (glibc's is extern).
+So the weak .data copy came from crtl's src/netinet/in.c auto-pulled into
+the object while the kernel's struct in6_addr was the one in scope. Next
+step: a two-file repro of that (kernel-shaped in6_addr union before
+crtl's <netinet/in.h>, a reference to in6addr_any), not chased now.
