@@ -1,0 +1,12 @@
+# A loop variable that rebinds the name of the thread it joins: the registry of
+# live threads kept every one, and warned past 64 (on stderr, which the row reads).
+import threading
+def body(): return 0
+for r in range(300):
+    ts = []
+    t = threading.Thread(target=body)
+    t.start()
+    ts.append(t)
+    for t in ts:
+        t.join()
+print("done")

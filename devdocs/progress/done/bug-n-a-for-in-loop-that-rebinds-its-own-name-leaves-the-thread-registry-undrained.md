@@ -2,7 +2,7 @@
 type: bug
 track: N
 prio: 40
-status: open
+status: done
 slug: bug-n-a-for-in-loop-that-rebinds-its-own-name-leaves-the-thread-registry-undrained
 ---
 
@@ -101,3 +101,14 @@ ordinary thing to write.
 
 Found while building the fixture for the pythreadlive liveness fix; the two are
 unrelated defects that met in one file.
+
+## 2026-12-23: gone already; a test now
+
+The program above prints no warning in five runs of five, nor does one whose
+threads are still running at the join. ThreadRelease has called LiveRemove since
+3f3685a8f2 (2026-09-25), ten days after this was filed; not bisected.
+
+Test: test_nilpy_a_loop_rebinding_its_thread_drains_the_registry.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
