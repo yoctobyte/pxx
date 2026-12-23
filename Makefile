@@ -23716,6 +23716,8 @@ test-core: $(COMPILER)
 	$(COMPILER) --emit-obj --function-sections test/c_weak_const_overridden.c $(TESTTMP)/c_weak_const_overridden.o > /dev/null
 	gcc -no-pie $(TESTTMP)/c_weak_const_overridden.o test/c_weak_const_overridden_b.c -o $(TESTTMP)/c_weak_const_overridden
 	tools/expect_same.sh c_weak_const_overridden "$$($(TESTTMP)/c_weak_const_overridden)" "$$(cat test/c_weak_const_overridden.expected)"
+	$(COMPILER) test/c_integer_constants_testing_floats.c $(TESTTMP)/c_integer_constants_testing_floats > /dev/null
+	tools/expect_same.sh c_integer_constants_testing_floats "$$($(TESTTMP)/c_integer_constants_testing_floats)" "$$(cat test/c_integer_constants_testing_floats.expected)"
 	$(COMPILER) test/c_crtl_string_scans.c $(TESTTMP)/c_crtl_string_scans > /dev/null
 	tools/expect_same.sh c_crtl_string_scans "$$($(TESTTMP)/c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	$(COMPILER) test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random > /dev/null

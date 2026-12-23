@@ -28179,6 +28179,12 @@ begin
   end
   else if CurTok.Kind = tkMinus then begin Next; Result := -CEvalConstFloatPrimary(); end
   else if CurTok.Kind = tkPlus then begin Next; Result := CEvalConstFloatPrimary(); end
+  else if CurTok.Kind = tkLogNot then
+  begin
+    Next;
+    if CEvalConstFloatPrimary() = 0.0 then Result := 1.0 else Result := 0.0;
+    CFoldIsInt := True;
+  end
   else if CurTok.Kind = tkFloat then
     begin iv := CurTok.IVal; Move(iv, dv, 8); Result := dv; CFoldIsInt := False; Next; end
   else if CurTok.Kind = tkInteger then begin Result := CurTok.IVal; CFoldIsInt := True; Next; end
@@ -28266,7 +28272,7 @@ function CEvalConstFloatRel: Double;
 var a, b: Double; op: Integer;
 begin
   a := CEvalConstFloatAdd;
-  while CurTok.Kind in [tkLt, tkGt, tkLe, tkGe, tkEq, tkNeq] do
+  while CurTok.Kind in [tkLt, tkGt, tkLe, tkGe] do
   begin
     op := Ord(CurTok.Kind);
     Next;
@@ -28274,12 +28280,93 @@ begin
     if op = Ord(tkLt) then begin if a < b then a := 1.0 else a := 0.0; end
     else if op = Ord(tkGt) then begin if a > b then a := 1.0 else a := 0.0; end
     else if op = Ord(tkLe) then begin if a <= b then a := 1.0 else a := 0.0; end
-    else if op = Ord(tkGe) then begin if a >= b then a := 1.0 else a := 0.0; end
-    else if op = Ord(tkEq) then begin if a = b then a := 1.0 else a := 0.0; end
-    else begin if a <> b then a := 1.0 else a := 0.0; end;
+    else begin if a >= b then a := 1.0 else a := 0.0; end;
     CFoldIsInt := True;
   end;
   Result := a;
+end;
+
+function CEvalConstFloatEq: Double;
+var b: Double; isEq: Boolean;
+begin
+  Result := CEvalConstFloatRel;
+  while CurTok.Kind in [tkEq, tkNeq] do
+  begin
+    isEq := CurTok.Kind = tkEq;
+    Next;
+    b := CEvalConstFloatRel;
+    if (Result = b) = isEq then Result := 1.0 else Result := 0.0;
+    CFoldIsInt := True;
+  end;
+end;
+
+function CEvalConstFloatAnd: Double;
+var b: Double;
+begin
+  Result := CEvalConstFloatEq;
+  while CurTok.Kind = tkAnd do
+  begin
+    Next;
+    b := CEvalConstFloatEq;
+    if (Result <> 0.0) and (b <> 0.0) then Result := 1.0 else Result := 0.0;
+    CFoldIsInt := True;
+  end;
+end;
+
+function CEvalConstFloatOr: Double;
+var b: Double;
+begin
+  Result := CEvalConstFloatAnd;
+  while CurTok.Kind = tkOr do
+  begin
+    Next;
+    b := CEvalConstFloatAnd;
+    if (Result <> 0.0) or (b <> 0.0) then Result := 1.0 else Result := 0.0;
+    CFoldIsInt := True;
+  end;
+end;
+
+{ Does the integer constant expression at token k compare or test floats
+  (`2.5 > 1.0`, `!0.5`, `0.5 ? 3 : 4`)? The integer folder reads a float
+  leaf as 0, so the float folder takes these. Not when a bit operator is at
+  this depth (each side of it is asked again at its own parentheses), nor when
+  a name is not a constant: those rules are the integer folder's. }
+function CConstTestsFloat(k: Integer): Boolean;
+var depth, quest, idx: Integer; hasFloat, hasTest: Boolean;
+begin
+  Result := False;
+  hasFloat := False; hasTest := False;
+  depth := 0; quest := 0;
+  while (k >= 0) and (k < TokCount) do
+  begin
+    case Tokens[k].Kind of
+      tkLParen: Inc(depth);
+      tkRParen: begin if depth = 0 then Break; Dec(depth); end;
+      tkRBrack, tkEnd, tkSemicolon, tkEOF, tkAssign: Break;
+      tkLBrack, tkBegin, tkString: Exit;
+      tkComma: if depth = 0 then Break;
+      tkQuestion: begin hasTest := True; if depth = 0 then Inc(quest); end;
+      tkColon: if depth = 0 then begin if quest = 0 then Break; Dec(quest); end;
+      tkLt, tkGt, tkLe, tkGe, tkEq, tkNeq, tkAnd, tkOr, tkLogNot: hasTest := True;
+      tkShl, tkShr, tkAmp, tkPipe, tkXor, tkMod, tkNot: if depth = 0 then Exit;
+      tkFloat, tkCFloat, tkCDouble: hasFloat := True;
+      tkIdent:
+        if CTokIs(k, 'sizeof') then begin k := CSkipSizeofAt(k); Continue; end
+        else if CFloatBuiltinAt(k) > 0 then hasFloat := True
+        else if not ((k > 0) and (Tokens[k - 1].Kind = tkLParen) and (Tokens[k + 1].Kind = tkRParen)) then
+        begin
+          idx := FindSym(GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen));
+          if (idx < 0) or (Syms[idx].Kind <> skConst) then Exit;
+        end
+        else
+        begin
+          idx := FindSym(GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen));
+          if (idx >= 0) and (Syms[idx].Kind <> skConst) then Exit;
+        end;
+    end;
+    Inc(k);
+  end;
+  Result := hasFloat and hasTest;
 end;
 
 { A conditional whose arms are float: `double d = 1 ? 2.5 : 3.5;`. This
@@ -28309,7 +28396,7 @@ begin
   if hasQ and not condFloat then
     Result := CEvalConstLogOr
   else
-    Result := CEvalConstFloatRel;
+    Result := CEvalConstFloatOr;
   if CurTok.Kind = tkQuestion then
   begin
     Next;
@@ -29242,6 +29329,12 @@ end;
 
 function CEvalConstExpr: Int64;
 begin
+  if CConstTestsFloat(TokPos - 1) then
+  begin
+    Result := Trunc(CEvalConstFloatExpr);
+    CConstUns := False; CConstWide := False;
+    Exit;
+  end;
   { Full C constant-expression precedence: ?: , || , && , | , ^ , & , ==/!= ,
     </<=/>/>= , <</>> , +/- , */ /% , unary , primary. }
   Result := CEvalConstTernary;

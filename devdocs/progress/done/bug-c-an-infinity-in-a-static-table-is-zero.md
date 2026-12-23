@@ -20,9 +20,13 @@ Silent wrong values, all fixed 2026-12-23:
   element of another complex type copied garbage. Unary minus on a complex
   value, and `__real__` / `__imag__`, work.
 
-Open: `int t = __builtin_inf () > 1.0;` (a float comparison as a whole integer
-initialiser) is still 0, and `__builtin_sqrt` of a constant is refused in an
-initialiser (gcc folds it).
+Integer constants that compare or test floats (`int v = 2.0 > 1.0;`, `!0.5`,
+`0.5 && 1`, `0.5 ? 3 : 4`; also enums, array sizes, bit-field widths,
+_Static_assert and case labels) gave wrong values or were refused; the integer
+folder hands them to the float folder now (CConstTestsFloat).
+
+Open: `__builtin_sqrt` of a constant is refused in an initialiser (gcc folds it).
 
 Rows c_constant_infinity_and_complex_tables, c_complex_initialisers,
-c_constant_initialiser_folding, c_weak_const_baked.
+c_constant_initialiser_folding, c_weak_const_baked,
+c_integer_constants_testing_floats.
