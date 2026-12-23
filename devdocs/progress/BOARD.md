@@ -240,7 +240,7 @@ _none_
 | task-a-add-fu-to-the-compiler-usage-line | A | 40 | task | One line: `-FuDIR` is missing from the compiler's own `usage:` output, so the flag that makes a third-party Python package resolvable is undiscoverable from the compiler itself. The docs half is done (doc-n-fu-is-how-a-python-package-is-found); this is the code half that ticket split off. | — |
 | task-a-devdocs-developer-is-83-unowned-pages-and-73-are-two-months-stale | A | 40 | task | devdocs/developer/ is 83 .md files that CLAUDE.md and devdocs/dev/README.md both fail to name, so no lane owns it. 73 of 83 were last touched on 2026-06-26 by the commit that CREATED the tree, and that same commit broke citations inside it: 35 of 157 distinct cited paths do not resolve, including one that points at docs/historic/ for a file the split moved to devdocs/developer/historic/. Rationale is measured, not assumed: across the whole night's audit, doc accuracy tracked WHO IS ACCOUNTABLE for a page, not how many people read it -- docs/** (owned by D, fewer readers who could check it) was more accurate than devdocs/dev/** (heavily read, unowned). | — |
 
-## backlog-nilpy (76)
+## backlog-nilpy (75)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -266,7 +266,6 @@ _none_
 | bug-n-an-override-changing-the-result-type-in-a-late-laid-out-class-is-refused | N | 35 | bug | MECHANISM: when an override's result type differs from its base method's, the override join (PyOverrideRetJoinsToVariant) widens the BASE method's RetType to Variant, which is only sound before any body is compiled. The member prepass (PyClassHeaderSweep) guarantees that for every class it hoists, but a class it DEFERS to PyParseClass -- several bases, a mixin base, an unresolved base, or a subclass of any of those -- is registered after the bodies of its already-hoisted bases have been compiled returning the narrow type. Widening then made a caller read a variant out of an int routine: `class D(P, Tag)` overriding `P.v -> int` with a float, then `P().v() + 1`, is a SIGSEGV on pinned v411. The widening is now refused by name in that position ('... in a class laid out after its base was compiled ...'), so the crash is a diagnostic. COST OF THE REFUSAL: the same shape where only the override is ever called ran correctly on pinned and is now refused too. Workaround for a program: annotate both results with the same type. Fix: run the result join for deferred classes in the prepass as well (the override's signature is known there even when its layout is not), or compile the base bodies after the sweep has joined every override. | — |
 | bug-n-async-def-and-await-are-not-implemented | N | 60 | bug | `async def` is refused -- `undefined variable (async)`, so the keyword is not in the grammar at all. Python 3.5. Distinct from yield-from in that a correct implementation needs an event loop and not just a parser arm, so the honest first step may be deciding how far to go rather than typing. Found by the same probe suite as the sys.version_info ruling. | — |
 | bug-n-exec-ignores-a-caller-supplied-builtins-mapping | N | 20 | bug | `exec(src, {\"__builtins__\": {}})` — the restricted-exec idiom — raises NameError in CPython and silently resolves builtins anyway in pxx. The caller's explicit instruction to resolve names against THIS mapping is discarded, so working CPython code takes a different path. Upward-compatibility defect, split out of the cosmetic decide-nilpy-exec-injects-a-builtins-key. | — |
-| bug-n-exec-only-publishes-a-def-named-body-and-cannot-call-host-globals | N | 45 | bug | pyeval's exec() publishes exactly one def into the caller's namespace — one literally named __body__, hand-wired at pyeval.pas:5748 to uforth's wrapper idiom. `exec(\"def body(): return 1\", {}, ns); ns[\"body\"]()` raises KeyError under pxx and prints 1 under CPython. Two more refusals in the same family: a function in the globals dict is not callable from the exec'd body, and attribute access on a parameter raises 'no RTTI for attribute'. All three are programs CPython accepts and runs, so all three are N bugs by the upward-compatibility rule. | — |
 | bug-n-pyparser-property-accessor-sites-do-not-know-an-interface-receiver | N | 30 | bug | `pyparser.inc` has ~9 hand-written copies of the property-accessor call decision, and each knows exactly two answers (AN_VIRTUAL_CALL / AN_CALL, Self at argument 0). The choice is three-way: an interface receiver needs AN_INTF_CALL, slot in ASTSOffset, Self from the fat pointer. The Pascal-side twins had the identical defect and were fixed by extracting one MakeAccessorCall (0f0fd6642); pyparser.inc was deliberately NOT touched because it is Track N's file and N is parked. NOT KNOWN TO BE REACHABLE from NilPy today -- this is the sibling half of a fixed double case, filed so it is not rediscovered, not a measured failure. | — |
 | bug-n-setattr-with-a-computed-name-does-not-widen-the-field-type | N | 30 | bug | `self.a = 7` compiles `a` as an int. `setattr(o, n, 1.5)` with a computed n then raises TypeError, where CPython stores 1.5; and an int stored into a float field reads back as 3.0, not 3. Until batch 7 the value went to the dynamic side store, so getattr(o, n) saw it and o.a silently kept the old value. A program with a computed-name setattr would need its possible receiver fields to be Variants. | — |
 | bug-n-the-demo-leaks-16-mb-per-two-minutes-on-a-real-world-and-it-is-not-in-the-render-path | N | 70 | bug | lekkerzeilen leaks ~16 MB per two minutes on a real world, and the RENDER PATH IS RULED OUT | — |
@@ -490,7 +489,7 @@ _none_
 | task-b-five-system-names-still-in-sysutils-are-waiting-on-a-pin-not-on-a-decision | B | 30 | task | ELEVEN names, not five, and the number changed because the SIX THAT MOVED CAME BACK as a deliberate duplicate on 2026-09-11. LowerCase, StrLen, StrPas, SysBackTraceStr and StringOfChar are still declared only in lib/rtl/sysutils.pas; AllocMem, DynArraySize, SetString, sLineBreak, UTF8Decode and UTF8Encode are now declared in BOTH sysutils.pas and compiler/builtin/builtin.pas. Nothing here is undecided: lib/rtl and every external corpus build with $(PXX_STABLE) against a FROZEN copy of compiler/builtin, so a name that lives only in builtin/ is invisible to them. Measured three times -- `undefined variable (LowerCase)` from inside sysutils.pas, `undefined variable (StringOfChar)` at lib_strpchar.pas:49, and on seven `undefined variable (SetString)` in external/synapse/synautil.pas plus `undefined variable (UTF8Encode)` in testjsondata.pp, which took out four tstate rows for two days. THE TRIGGER IS A PIN whose stable_linux_amd64/default/builtin/builtin.pas carries these names; grep it there, that is the whole test. Then move the five and DELETE the six duplicates from sysutils.pas. Do NOT start before that pin exists. `Error` is a twelfth name and is NOT part of this row: it is compiler-internal here and needs sysutils' exception hierarchy first. | — |
 | task-b-four-fpc-build-artefacts-are-committed-under-lib-asmcore | B | 20 | task | `lib/asmcore/asmcore_base.{o,ppu}` and `lib/asmcore/asmcore_x64.{o,ppu}` are TRACKED IN GIT -- four FPC build artefacts committed at 3d3ed9ab3, in a directory `compiler/compiler.pas` uses and `make bootstrap` compiles with fpc. They are INERT TODAY and that is measured, not assumed: fpc records the source timestamp inside a ppu and rebuilds on any mismatch in either direction, so any checkout makes the .pas disagree with the recorded time and the unit is recompiled. What they are is two committed .ppu in a source tree that nobody knows are there, in the one directory where an fpc-side compile happens. The live version of the hazard is an OPTION change, which the source-time check cannot see: a ppu built with -dFOO is silently reused by a compile without it. Remove them and add the extensions to .gitignore; verify with `make bootstrap` plus the FPC seed canary, which is the consumer that would notice. | — |
 
-## backlog-cfront (30)
+## backlog-cfront (29)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -500,7 +499,6 @@ _none_
 | bug-cxx17-a-template-argument-that-does-not-fold-is-silently-zero | A | 50 | bug |  | — |
 | bug-cxx17-detection-on-incomplete-class-sees-later-definition | A | 50 | bug | bug: a detection trait on a class still incomplete sees its later definition | — |
 | bug-cxx17-fmt-compile-longer-format-strings | A | 50 | bug |  | — |
-| bug-cxx17-local-class-member-alias-decltype-unresolved-through-a-template | A | 50 | bug |  | — |
 | bug-cxx17-skipped-or-operand-in-defaulted-template-parameter-not-substituted | A | 50 | bug | bug: `json::Value = nullptr` is ambiguous; a skipped `\|\|` operand in a defaulted template parameter is not substituted | — |
 | feature-c-a-static-build-refuses-a-host-libc-symbol | A | 50 | feature |  | — |
 | feature-c-an-over-aligned-local-is-not-aligned | C | 40 | feature | A local declared `int l __attribute__((aligned(32)))`, or with an aligned typedef (`al_t l;`, aligned 16), is placed at its plain type's alignment: `&l % 32` is nonzero under pxx, 0 under gcc. Globals and struct members honour both. Up to 16 needs only slot alignment within the 16-aligned frame; above 16 needs gcc-style frame realignment (and rbp addressing that survives it). Matters for SIMD/FXSAVE buffers and DMA descriptors on the stack. | — |
@@ -940,9 +938,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (5512)
+## done (5518)
 
-5512 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+5518 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1146,7 +1144,6 @@ _none_
 - [p 50] [A] bug-cxx17-a-template-argument-that-does-not-fold-is-silently-zero
 - [p 50] [A] bug-cxx17-detection-on-incomplete-class-sees-later-definition
 - [p 50] [A] bug-cxx17-fmt-compile-longer-format-strings
-- [p 50] [A] bug-cxx17-local-class-member-alias-decltype-unresolved-through-a-template
 - [p 50] [A] bug-cxx17-skipped-or-operand-in-defaulted-template-parameter-not-substituted
 - [p 50] [N] bug-n-a-bare-import-of-a-c-header-only-name-builds-a-binary-that-cannot-exec
 - [p 50] [A] bug-p-a-fixed-array-of-dynamic-arrays-of-rows-loses-the-row
@@ -1185,7 +1182,6 @@ _none_
 - [p 45] [N] bug-n-a-shim-parameter-typed-as-a-container-blocks-the-callable-value-wrapper
 - [p 45] [N] bug-n-a-star-unpack-through-a-callable-value-stops-at-four-arguments
 - [p 45] [N] bug-n-a-user-iterator-into-some-shims-and-builtins-crashes-or-answers-wrong
-- [p 45] [N] bug-n-exec-only-publishes-a-def-named-body-and-cannot-call-host-globals
 - [p 45] [N] bug-n-the-property-conflict-warning-misses-five-of-eight-conflicts-including-the-one-that-crashed
 - [p 45] [N] bug-n-type-of-a-member-read-on-a-bare-receiver-jumps-through-a-null-pointer-in-the-lekkerzeilen-demo
 - [p 45] [T] bug-t-177-slug-citations-in-compiler-and-lib-comments-resolve-to-no-ticket [!! DO NOT CLAIM — the ticket says so; read it]

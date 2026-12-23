@@ -1,0 +1,9 @@
+import sys
+def host(x):
+    return x
+n = 0
+for i in range(int(sys.argv[1])):
+    ns = {}
+    exec("def f(a, b='q'):\n    return host(a) + b\ndef __body__(s):\n    return s\nz = f('a')\n", {"host": host}, ns)
+    n += len(ns["f"]("a" + str(i))) + len(ns["__body__"]("x" + str(i)))
+print(n)

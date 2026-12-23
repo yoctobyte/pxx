@@ -1,0 +1,72 @@
+# Every def of an exec'd source reaches the namespace, with its parameters and
+# defaults, and resolves names in exec's globals when it is called. Until
+# 2026-12-23 only a parameterless `__body__` was published.
+ns = {}
+exec("def body():\n    return 1\n", {}, ns)
+print(ns["body"]())
+def hostfn():
+    return 42
+ns = {}
+exec("def __body__():\n    return hostfn()\n", {"hostfn": hostfn}, ns)
+print(ns["__body__"]())
+class C:
+    def __init__(self):
+        self.v = 7
+ns = {}
+exec("def __body__(o):\n    return o.v\n", {}, ns)
+print(ns["__body__"](C()))
+ns = {}
+exec("def a(x):\n    return x + 1\ndef b(x):\n    return a(x) * 2\nK = 5\n", ns)
+print(ns["a"](1), ns["b"](2), ns["K"])
+def show(label, f):
+    try:
+        print(label, f())
+    except Exception as e:
+        print(label, type(e).__name__, e)
+def mk(src, g=None):
+    ns = {} if g is None else g
+    exec(src, ns)
+    return ns
+ns = mk("def f(a, b=5, c=7):\n    return a * 100 + b * 10 + c\ndef g(a=2):\n    return f(a) + a\nN = 3\ndef h():\n    return N * 2\n")
+f = ns["f"]
+print(f(1), f(1, 2), f(1, 2, 3), ns["g"](), ns["g"](4), ns["h"]())
+ns["N"] = 10
+print(ns["h"]())
+def add(x, y):
+    return x + y
+class Host:
+    def __init__(self):
+        self.log = []
+    def note(self, s):
+        self.log.append(s)
+        return len(self.log)
+h = Host()
+ns = mk("def run(n):\n    note('n' + str(n))\n    return add(n, 1)\nr = add(2, 3)\n", {"add": add, "note": h.note})
+print(ns["run"](4), ns["r"], h.log)
+def outer():
+    ns2 = mk("def fact(n):\n    if n < 2:\n        return 1\n    return n * fact(n - 1)\n")
+    return ns2["fact"]
+k = outer()
+junk = [str(i) * 4 for i in range(100)]
+print(k(5), k(20))
+n1 = mk("def __body__(s):\n    return int(s) + 1\n")
+n2 = mk("def __body__(s, t=2):\n    return int(s) + t\n")
+print(n1["__body__"]("7"), n2["__body__"]("7"), n2["__body__"]("7", 9))
+print(sorted(x for x in n2.keys() if x != "__builtins__"))
+print([add(1, 2), n1["__body__"](3)])
+l = {}
+exec("def dbl(x):\n    return x * 2\nz = dbl(4)\n", {}, l)
+print(l["z"], l["dbl"](5), sorted(l.keys()))
+exec("def len(x):\n    return 99\nq = len('ab')\n", l)
+print(l["q"])
+print(len("abc"), list(map(l["dbl"], [1, 2])))
+def bad(n):
+    raise ValueError("host " + str(n))
+ns = {"bad": bad}
+exec("def f(n):\n    bad(n)\n    return 1\ndef g():\n    return 5\n", ns)
+for i in range(3):
+    try:
+        ns["f"](i)
+    except ValueError as e:
+        print("caught", e)
+    print(ns["g"]())

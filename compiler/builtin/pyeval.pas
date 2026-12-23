@@ -2535,6 +2535,9 @@ var
     that cost is not hypothetical. A miss here is one dict indexof.
     bug-n-exec-builtin-is-a-silent-no-op-and-eval-is-absent }
   EnvL: TPyDict;
+  { the last exec's two namespaces, held: `__body__` runs after exec returned, and
+    `exec(src, {"f": f}, ns)` has dropped the literal by then }
+  EnvHoldG, EnvHoldL: Variant;
 
   { Local scope kept as parallel arrays rather than a TPyDict: TPyDict keyed by a
     Variant boxed from an AnsiString is unreliable (store/indexof box the string
@@ -2559,7 +2562,10 @@ var
     A call saves/restores the local scope + cursor for a fresh function frame. }
   FnName:    array of AnsiString;
   FnBodyPos: array of Integer;
+  { comma-joined; `b=` is a parameter with a default, the k-th such one's value
+    being the k-th entry of the list in FnDflt }
   FnParams:  array of AnsiString;
+  FnDflt:    array of Variant;
   FnN:       Integer;
   ReturnFlag:  Boolean;
   ReturnValue: Variant;
@@ -3130,20 +3136,23 @@ begin
     if FnName[i] = name then begin FnFind := i; Exit; end;
 end;
 
-procedure FnRegister(const name: AnsiString; bodyPos: Integer; const params: AnsiString);
+procedure FnRegister(const name: AnsiString; bodyPos: Integer; const params: AnsiString;
+                     const dflt: Variant);
 var i: Integer;
 begin
   i := FnFind(name);
   if i >= 0 then
-  begin FnBodyPos[i] := bodyPos; FnParams[i] := params; Exit; end;
+  begin FnBodyPos[i] := bodyPos; FnParams[i] := params; FnDflt[i] := dflt; Exit; end;
   if FnN >= Length(FnName) then
   begin
     if Length(FnName) = 0 then SetLength(FnName, 8)
     else SetLength(FnName, Length(FnName) * 2);
     SetLength(FnBodyPos, Length(FnName));
     SetLength(FnParams, Length(FnName));
+    SetLength(FnDflt, Length(FnName));
   end;
   FnName[FnN] := name; FnBodyPos[FnN] := bodyPos; FnParams[FnN] := params;
+  FnDflt[FnN] := dflt;
   FnN := FnN + 1;
 end;
 
@@ -3205,6 +3214,10 @@ type
       which is what keeps the callback bridges working. }
     ReqN: Integer;
     TotN: Integer;
+    Dflt: Variant;      { the defaults of the `b=` parameters: see FnParams }
+    { exec's globals, for a def exec published: its body resolves names there,
+      at call time, as a Python function does. Unset for every other closure. }
+    Globals: Variant;
   end;
   { A closure passed to a Callable/Pointer host param (uforth's
     `define_word(name, native=_w)`) is stored in the class's Pointer-typed field
@@ -3267,6 +3280,8 @@ begin
   SetLength(Closures[c].CapVals, 0);
   Closures[c].CapN := 0;
   Closures[c].Params := '';
+  Closures[c].Dflt := 0;
+  Closures[c].Globals := 0;
   Closures[c].NTok := 0;
   if ClosureFreeN >= Length(ClosureFreeStk) then
   begin
@@ -3328,6 +3343,8 @@ begin
   Closures[c].FlatSrc := False;
   Closures[c].ReqN := -1;      { lenient unless the builder says otherwise }
   Closures[c].TotN := -1;
+  Closures[c].Dflt := 0;
+  Closures[c].Globals := 0;
   PyClosureAllocRow := c;
 end;
 
@@ -4643,6 +4660,7 @@ begin
   Closures[c].NTok    := TkN;
   Closures[c].BodyPos := FnBodyPos[fnIdx];
   Closures[c].Params  := FnParams[fnIdx];
+  Closures[c].Dflt    := FnDflt[fnIdx];
   SetLength(Closures[c].CapNames, LclN);
   SetLength(Closures[c].CapVals, LclN);
   for i := 0 to LclN - 1 do
@@ -5514,6 +5532,18 @@ begin
     args.Free;
     Exit;
   end;
+  { a callable the scope or a namespace holds: a def exec published, or one the
+    host passed in. It shadows a builtin, as in Python. }
+  if (not haveEnd) and (not haveSep) and
+     ((LclFind(callee) >= 0) or
+      ((EnvL <> nil) and (EnvL.indexof(callee) >= 0)) or
+      ((EnvG <> nil) and (EnvG.indexof(callee) >= 0))) then
+  begin
+    EnvGet(callee, v);
+    res := pyvar_callv_kw_star(v, args, TPyList(nil), TPyList(nil));
+    args.Free;
+    Exit;
+  end;
   CallBuiltin(callee, args, endKw, sepKw, haveEnd, haveSep, res);
   args.Free;
 end;
@@ -6338,8 +6368,9 @@ end;
 
 { def name(p1, p2, ...): SUITE — registers the function and skips its body. }
 procedure ExecDef;
-var name, params, pname: AnsiString; bodyPos: Integer; dv: Variant;
+var name, params, pname: AnsiString; bodyPos: Integer; dv, dfl: Variant;
 begin
+  dfl := 0;
   Advance;   { def }
   if CurKind <> PK_NAME then EvalError('def: expected a name');
   name := TkText[Cur]; Advance;
@@ -6351,27 +6382,22 @@ begin
     pname := TkText[Cur]; Advance;
     if IsOp('=') then
     begin
-      { `def _const(v, _lo=lo):` — a DEFAULT bound at def time (the corpus's
-        capture idiom). Evaluate NOW and store as a LOCAL of the defining
-        scope: PyMakeClosure snapshots the scope, so the body resolves the
-        name through the capture. Not appended to params — the call site
-        never passes it. }
+      { `def _const(v, _lo=lo):` — a DEFAULT, evaluated once, now }
       Advance;
       ParseExpr(dv);
-      if Executing then LclSet(pname, dv);
-    end
-    else
-    begin
-      if params <> '' then params := params + ',';
-      params := params + pname;
+      if PPyRec(@dfl)^.VType <> 7 then dfl := PyBoxObjNew(Pointer(TPyList.Create));
+      TPyList(pyvarobj(dfl)).append(dv);
+      pname := pname + '=';
     end;
+    if params <> '' then params := params + ',';
+    params := params + pname;
     if IsOp(',') then Advance
     else if not IsOp(')') then EvalError('def: expected , or ) in params');
   end;
   ExpectOp(')');
   ExpectOp(':');
   bodyPos := Cur;
-  if Executing then FnRegister(name, bodyPos, params);
+  if Executing then FnRegister(name, bodyPos, params, dfl);
   ExecSuite(False);   { skip the body — it runs on call }
 end;
 
@@ -6420,6 +6446,31 @@ begin
   ParseExpr(v);
 end;
 
+{ Bind `params` (FnParams' spelling) in the current scope. Without a default and
+  without an argument: keep what a capture gave the name, else None. }
+procedure BindParams(const params: AnsiString; const dflt: Variant; args: TPyList);
+var i, ai, di, plen: Integer; pname: AnsiString; hasD: Boolean;
+begin
+  plen := Length(params); ai := 0; di := 0; pname := ''; hasD := False; i := 1;
+  while i <= plen + 1 do
+  begin
+    if (i > plen) or (params[i] = ',') then
+    begin
+      if pname <> '' then
+      begin
+        if ai < args.count then LclSet(pname, args.at(ai))
+        else if hasD then LclSet(pname, TPyList(pyvarobj(dflt)).at(di))
+        else if LclFind(pname) < 0 then LclSet(pname, MakeNone);
+        if hasD then di := di + 1;
+        ai := ai + 1; pname := ''; hasD := False;
+      end;
+    end
+    else if params[i] = '=' then hasD := True
+    else pname := pname + params[i];
+    i := i + 1;
+  end;
+end;
+
 { Call a nested `def` function: fresh local scope bound to the params, body run
   from its recorded token position, `return` value captured. The caller's scope,
   cursor, and return state are saved and restored so calls nest and re-enter. }
@@ -6427,10 +6478,9 @@ procedure CallUserFn(fnIdx: Integer; args: TPyList; var res: Variant);
 var
   savedNames: array of AnsiString;
   savedVals:  array of Variant;
-  savedN, savedCur, i, ai, plen: Integer;
+  savedN, savedCur, i: Integer;
   savedRF: Boolean;
   savedRV: Variant;
-  params, pname: AnsiString;
 begin
   { save the caller frame }
   savedN := LclN;
@@ -6440,22 +6490,7 @@ begin
 
   { fresh scope + bind params positionally }
   LclN := 0;
-  params := FnParams[fnIdx];
-  plen := Length(params); ai := 0; pname := ''; i := 1;
-  while i <= plen + 1 do
-  begin
-    if (i > plen) or (params[i] = ',') then
-    begin
-      if pname <> '' then
-      begin
-        if ai < args.count then LclSet(pname, args.at(ai)) else LclSet(pname, MakeNone);
-        ai := ai + 1; pname := '';
-      end;
-    end
-    else
-      pname := pname + params[i];
-    i := i + 1;
-  end;
+  BindParams(FnParams[fnIdx], FnDflt[fnIdx], args);
 
   { run the body }
   ReturnFlag := False; ReturnValue := MakeNone;
@@ -6481,12 +6516,31 @@ procedure PyClosureInvoke(cidx: Integer; args: TPyList; var res: Variant);
 var
   sKinds:  array of Integer;   sTexts: array of AnsiString;
   sInts:   array of Int64;     sFloats: array of Double;
-  sTkN, sCur, sLclN, sFnN, i, ai, plen: Integer;
+  sTkN, sCur, sLclN, sFnN, i: Integer;
   sLclNames: array of AnsiString; sLclVals: array of Variant;
   sFnName:  array of AnsiString;   sFnBodyPos: array of Integer;
-  sFnParams: array of AnsiString;
+  sFnParams: array of AnsiString;  sFnDflt: array of Variant;
+  sEnvG, sEnvL: TPyDict;
   sRF, sExec, sBreak: Boolean; sRV: Variant;
-  params, pname: AnsiString;
+
+  { on the way out of a raise too: the frame below is still running }
+  procedure RestoreCaller;
+  var i: Integer;
+  begin
+    TkKind := sKinds; TkText := sTexts; TkInt := sInts; TkFloat := sFloats;
+    TkN := sTkN; Cur := sCur;
+    FnN := sFnN;
+    if Length(FnName) < sFnN then
+    begin SetLength(FnName, sFnN); SetLength(FnBodyPos, sFnN); SetLength(FnParams, sFnN); SetLength(FnDflt, sFnN); end;
+    for i := 0 to sFnN - 1 do
+    begin FnName[i] := sFnName[i]; FnBodyPos[i] := sFnBodyPos[i]; FnParams[i] := sFnParams[i]; FnDflt[i] := sFnDflt[i]; end;
+    LclN := sLclN;
+    if Length(LclNames) < sLclN then begin SetLength(LclNames, sLclN); SetLength(LclVals, sLclN); end;
+    for i := 0 to sLclN - 1 do begin LclNames[i] := sLclNames[i]; LclVals[i] := sLclVals[i]; end;
+    ReturnFlag := sRF; ReturnValue := sRV; Executing := sExec; BreakFlag := sBreak;
+    EnvG := sEnvG; EnvL := sEnvL;
+  end;
+
 begin
   { save caller interpreter state }
   sKinds := TkKind; sTexts := TkText; sInts := TkInt; sFloats := TkFloat;
@@ -6494,8 +6548,10 @@ begin
   SetLength(sLclNames, LclN); SetLength(sLclVals, LclN);
   for i := 0 to LclN - 1 do begin sLclNames[i] := LclNames[i]; sLclVals[i] := LclVals[i]; end;
   SetLength(sFnName, FnN); SetLength(sFnBodyPos, FnN); SetLength(sFnParams, FnN);
+  SetLength(sFnDflt, FnN);
   for i := 0 to FnN - 1 do
-  begin sFnName[i] := FnName[i]; sFnBodyPos[i] := FnBodyPos[i]; sFnParams[i] := FnParams[i]; end;
+  begin sFnName[i] := FnName[i]; sFnBodyPos[i] := FnBodyPos[i]; sFnParams[i] := FnParams[i]; sFnDflt[i] := FnDflt[i]; end;
+  sEnvG := EnvG; sEnvL := EnvL;
   sRF := ReturnFlag; sRV := ReturnValue; sExec := Executing; sBreak := BreakFlag;
 
   { install the closure's snapshot token buffer }
@@ -6507,30 +6563,11 @@ begin
   LclN := 0; FnN := 0;
   for i := 0 to Closures[cidx].CapN - 1 do
     LclSet(Closures[cidx].CapNames[i], Closures[cidx].CapVals[i]);
-  params := Closures[cidx].Params;
-  plen := Length(params); ai := 0; pname := ''; i := 1;
-  while i <= plen + 1 do
+  BindParams(Closures[cidx].Params, Closures[cidx].Dflt, args);
+  if PPyRec(@Closures[cidx].Globals)^.VType = 7 then
   begin
-    if (i > plen) or (params[i] = ',') then
-    begin
-      if pname <> '' then
-      begin
-        { A DEFAULTED parameter is bound as a CAP under its own name — that is
-          how both lambda lowerings spell a build-time default — and the caps
-          were installed just above. So an UNSUPPLIED parameter must leave that
-          value alone; overwriting it with None is what stopped a defaulted name
-          from being listed as a parameter at all, and listing it is what makes a
-          caller's argument override the default
-          (bug-nilpy-a-lambda-call-is-not-arity-checked). A supplied argument
-          still wins: f(3, 4) is 12, f(3) is 3*k. A parameter with no default and
-          no argument still reads None, exactly as before. }
-        if ai < args.count then LclSet(pname, args.at(ai))
-        else if LclFind(pname) < 0 then LclSet(pname, MakeNone);
-        ai := ai + 1; pname := '';
-      end;
-    end
-    else pname := pname + params[i];
-    i := i + 1;
+    EnvG := TPyDict(pyvarobj(Closures[cidx].Globals));
+    EnvL := nil;
   end;
 
   Executing := True; BreakFlag := False;
@@ -6550,28 +6587,15 @@ begin
   else
     ExecSuite(True);
   except
-    { Three more of the same leftover probes: the first 40 tokens of the closure
-      body, every local with its type, and the exception message -- all to StdErr
-      on ANY exception out of a Nil Python closure, release builds included. Deleted
-      for the reason given at the one in ParseMethodCall, including why the frame
-      itself stays. }
     on E: Exception do
+    begin
+      RestoreCaller;
       raise;
+    end;
   end;
   res := ReturnValue;
 
-  { restore caller interpreter state }
-  TkKind := sKinds; TkText := sTexts; TkInt := sInts; TkFloat := sFloats;
-  TkN := sTkN; Cur := sCur;
-  FnN := sFnN;
-  if Length(FnName) < sFnN then
-  begin SetLength(FnName, sFnN); SetLength(FnBodyPos, sFnN); SetLength(FnParams, sFnN); end;
-  for i := 0 to sFnN - 1 do
-  begin FnName[i] := sFnName[i]; FnBodyPos[i] := sFnBodyPos[i]; FnParams[i] := sFnParams[i]; end;
-  LclN := sLclN;
-  if Length(LclNames) < sLclN then begin SetLength(LclNames, sLclN); SetLength(LclVals, sLclN); end;
-  for i := 0 to sLclN - 1 do begin LclNames[i] := sLclNames[i]; LclVals[i] := sLclVals[i]; end;
-  ReturnFlag := sRF; ReturnValue := sRV; Executing := sExec; BreakFlag := sBreak;
+  RestoreCaller;
 end;
 
 { ONE dispatcher for `<variant>(args)`, keeping the result. The four shapes a
@@ -8308,9 +8332,11 @@ end;
 
 procedure EvalPyStmts(const src: AnsiString; g: TPyDict; l: TPyDict);
 var cslot, si: Integer;
-    bodyIdx: Integer;   { the pending `__body__` def, for the arity refusal below }
+    bodyIdx, LclHold: Integer; fnv: Variant;
 begin
   EnvG := g;
+  if g <> nil then EnvHoldG := TObject(g) else EnvHoldG := 0;
+  if l <> nil then EnvHoldL := TObject(l) else EnvHoldL := 0;
   { Locals live in pyeval's own arrays (see LclSet), and `l` is SEEDED FROM and
     FLUSHED BACK TO them — which is what makes exec bind anything at all.
 
@@ -8387,42 +8413,23 @@ begin
     (regression-test-uforth-00, bisected to the guard — the guard exposed this,
     it did not introduce it). pyvar_of_callable stamps VT_CALLABLE for a bare
     code address, which is what this is, and takes no phantom reference. }
-  bodyIdx := FnFind('__body__');
-  if (l <> nil) and (bodyIdx >= 0) then
-  begin
-    { A BARE PARAMETER IS REFUSED HERE, AT PUBLICATION, AT EVERY ARITY, because
-      PyBodyTramp above is PARAMETERLESS: it hands CallUserFn an empty TPyList, and
-      CallUserFn then fills every declared parameter with None because nothing bound
-      it. So `__body__("7")` did not fail -- it ran with the parameter None and
-      `int(s)` answered 0. Refusing where the arity is known beats returning a
-      plausible wrong number from a call the program cannot inspect.
-
-      ONLY BARE PARAMETERS, and that is measured rather than assumed. ExecDef
-      evaluates a DEFAULTED parameter at def time, stores it as a local of the
-      defining scope, and -- its own comment -- does "not append to params: the call
-      site never passes it". So FnParams holds exactly the parameters a call must
-      supply, which are exactly the ones this trampoline cannot, and the test is one
-      comparison: no '=' scanning, and no comma-inside-a-default hazard like
-      `a=(1,2)`. Measured on v451 d9b7226769cc before the rule was written:
-      `def __body__(a=5)` answers 5 and `def __body__(a=5,b=7)` answers 12, both
-      CORRECT, while a bare `a` answers None. A rule of "refuse any declared
-      parameter" would have broken those two working shapes -- which is the mistake
-      the host-call shape refusal made twice, both times caught by a control row.
-
-      EVERY ARITY, not just the ones that could be fixed. The sole N-arg route is
-      `PyClosureCall1`, hardwired at arity ONE in compiler/pyparser.inc with no
-      PyClosureCall2, so republishing `__body__` as a source closure would fix
-      `__body__(s)` and leave `__body__(a, b)` silently None. An arity-dependent
-      half-fix is the shape this unit keeps being burned by. }
-    if FnParams[bodyIdx] <> '' then
-      raise TypeError.Create('exec() cannot publish __body__ with parameters ('
-              + FnParams[bodyIdx] + '): it is reached through a parameterless '
-              + 'trampoline, so nothing would bind them and the call would return '
-              + 'a value computed from None rather than fail. Give the parameters '
-              + 'DEFAULTS, which are bound at def time and do work, or assign a '
-              + 'variable in the exec''d source instead of returning a def');
-    l.store(MakeStr('__body__'), pyvar_of_callable(Pointer(@PyBodyTramp)));
-  end;
+  if l <> nil then
+    for bodyIdx := 0 to FnN - 1 do
+      if (FnName[bodyIdx] = '__body__') and (FnParams[bodyIdx] = '') then
+        l.store(MakeStr('__body__'), pyvar_of_callable(Pointer(@PyBodyTramp)))
+      else
+      begin
+        { every other def, and a `__body__` with parameters, is a closure over
+          the source and exec's globals. It captures no top-level binding: the
+          body looks those up when it runs. }
+        LclHold := LclN;
+        LclN := 0;
+        fnv := PyMakeClosure(bodyIdx);
+        LclN := LclHold;
+        if g <> nil then
+          Closures[Integer(PClosureObj(Pointer(PPyRec(@fnv)^.Payload))^.Cidx)].Globals := TObject(g);
+        l.store(MakeStr(FnName[bodyIdx]), fnv);
+      end;
   { ...and every other top-level binding, which is the general case the
     `__body__` line above was the one hand-wired instance of. }
   if l <> nil then

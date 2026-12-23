@@ -6259,19 +6259,11 @@ test-nilpy: $(COMPILER)
 	# starts raising, a refusal has leaked out of the error paths.
 	./$(COMPILER) test/test_nilpy_pyeval_fatal_diagnostics_are_catchable.npy $(TESTTMP)/test_nilpy_dcatch26
 	$(TESTTMP)/test_nilpy_dcatch26 | diff -u test/test_nilpy_pyeval_fatal_diagnostics_are_catchable.expected -
-	# An exec'd `__body__` declaring a BARE parameter is refused at PUBLICATION,
-	# every arity: PyBodyTramp is parameterless, so CallUserFn filled the parameter
-	# with None and `__body__("7")` answered 0 from int(s) instead of failing.
-	# THE THREE DEFAULTED/EMPTY ROWS ARE THE LOAD-BEARING ONES. ExecDef binds a
-	# DEFAULTED parameter at def time and keeps it out of FnParams entirely, so
-	# `def __body__(a=5)` works and MUST NOT be refused -- measured 5, and (a=5,b=7)
-	# measured 12, on v451 d9b7226769cc before the rule was written. A rule of
-	# "refuse any declared parameter" would have broken both, which is precisely the
-	# mistake the host-call shape refusal made twice, caught both times by a control.
-	# Every in-repo `__body__` and uforth's own are parameterless (checked), so this
-	# refusal changes nothing that worked.
-	./$(COMPILER) test/test_nilpy_exec_body_with_parameters_is_refused.npy $(TESTTMP)/test_nilpy_cbody26
-	tools/expect_same.sh cbody26 "$$($(TESTTMP)/test_nilpy_cbody26)" "BODYARG-CHECK failures=0"
+	# exec publishes every def, with parameters and defaults, over its globals.
+	./$(COMPILER) -dPXX_HEAP_DEBUG test/test_nilpy_exec_publishes_every_def.npy $(TESTTMP)/test_nilpy_execdefs26
+	$(TESTTMP)/test_nilpy_execdefs26 | diff -u test/test_nilpy_exec_publishes_every_def.expected -
+	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_exec_defs_do_not_leak.npy $(TESTTMP)/test_nilpy_execdefleak26
+	tools/assert_no_leak.sh nilpy_exec_defs 400 $(TESTTMP)/test_nilpy_execdefleak26 1000
 	# to_bytes/from_bytes inside eval() honour the byte order. eval's arm dropped the
 	# argument and was ALWAYS little-endian, so every "little" row passed by
 	# coincidence and only "big" was wrong -- which is how it survived. It was also

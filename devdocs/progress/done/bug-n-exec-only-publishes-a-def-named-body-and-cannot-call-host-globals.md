@@ -3,7 +3,7 @@ track: N
 prio: 45
 type: bug
 blocked-by: []
-status: new
+status: done
 owner: ""
 found: 2026-08-30
 found-by: frank-optimize, profiling bug-o-uforth-blocktest-runs-slower-under-pxx-than-under-cpython
@@ -89,3 +89,19 @@ this the day the hand-wiring landed.
 hard-wired way, so **the existing uforth coverage cannot fail on this** — it is
 the program the special case was written from. Do not read a green uforth run as
 evidence the general path works.
+
+## Fixed (2026-12-23, nilpy batch 10)
+
+All four rows. exec publishes every def as a closure over the source and exec's
+globals, which its body reads at call time, as in Python; with parameters and
+defaults. A default is kept with its function and no longer appears in the
+namespace as a variable. A call in the source reaches any callable of the scope
+or the namespaces, before the builtins. A parameterless `__body__` keeps its
+cheap trampoline, for uforth. Row 3 was a dangling pointer: exec borrowed a
+globals literal that was freed before `__body__` ran.
+
+Known: `exec(src, ns)` with a def makes a reference cycle, ns -> def -> ns,
+which nothing collects (CPython's gc does).
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
