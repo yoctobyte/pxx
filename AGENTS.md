@@ -1,11 +1,8 @@
 # AGENTS.md — start here
 
-For any agent or person picking up PXX cold. Written at the end of active
-development (September 2026, beta 0.1 "Blaise"). Nobody is watching this
-repository day to day. What follows is what you need to continue without
-asking anyone.
-
-**We are looking for sponsors to continue development.** See the README.
+For any agent or person picking up PXX cold. Written at beta 0.1
+"Blaise" (September 2026); development is ongoing. What follows is what you
+need to continue without asking anyone.
 
 ## What PXX is
 
