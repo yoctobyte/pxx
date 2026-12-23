@@ -174,12 +174,36 @@ int memcmp(const void *s1, const void *s2, size_t n)
 
 #endif
 
+/* On the 64-bit targets the scans below go by aligned eight-byte words: such a
+   read stays inside the page of a byte the caller lets us read. The 32-bit
+   targets keep the byte loops, for their size.
+   PXX_HAS_ZERO is nonzero exactly when one of the eight bytes is zero. */
+#if defined(__x86_64__) || defined(__aarch64__)
+#define PXX_WORD_SCAN 1
+#define PXX_ONES 0x0101010101010101UL
+#define PXX_HAS_ZERO(w) (((w) - PXX_ONES) & ~(w) & 0x8080808080808080UL)
+#endif
+
 size_t strlen(const char *s)
 {
+#ifdef PXX_WORD_SCAN
+    const char *p = s;
+    const unsigned long *q;
+    while (((unsigned long)p & 7) != 0) {
+        if (*p == '\0') return (size_t)(p - s);
+        p++;
+    }
+    q = (const unsigned long *)p;
+    while (PXX_HAS_ZERO(*q) == 0) q++;
+    p = (const char *)q;
+    while (*p != '\0') p++;
+    return (size_t)(p - s);
+#else
     size_t n = 0;
     while (s[n] != '\0')
         n++;
     return n;
+#endif
 }
 
 /* POSIX. Reads at most `maxlen` bytes and never past them, which is the whole
@@ -195,6 +219,20 @@ size_t strnlen(const char *s, size_t maxlen)
 
 int strcmp(const char *a, const char *b)
 {
+#ifdef PXX_WORD_SCAN
+    if ((((unsigned long)a ^ (unsigned long)b) & 7) == 0) {
+        while (((unsigned long)a & 7) != 0 && *a != '\0' && *a == *b) {
+            a++;
+            b++;
+        }
+        if (((unsigned long)a & 7) == 0)
+            while (*(const unsigned long *)a == *(const unsigned long *)b &&
+                   PXX_HAS_ZERO(*(const unsigned long *)a) == 0) {
+                a += 8;
+                b += 8;
+            }
+    }
+#endif
     while (*a != '\0' && *a == *b) {
         a++;
         b++;
@@ -264,6 +302,22 @@ void *memchr(const void *s, int c, size_t n)
 {
     const unsigned char *p = s;
     unsigned char ch = (unsigned char)c;
+#ifdef PXX_WORD_SCAN
+    unsigned long all = ch * PXX_ONES, w;
+    while (n > 0 && ((unsigned long)p & 7) != 0) {
+        if (*p == ch)
+            return (void *)p;
+        p++;
+        n--;
+    }
+    while (n >= 8) {
+        w = *(const unsigned long *)p ^ all;
+        if (PXX_HAS_ZERO(w) != 0)
+            break;
+        p += 8;
+        n -= 8;
+    }
+#endif
     while (n > 0) {
         if (*p == ch)
             return (void *)p;

@@ -23609,6 +23609,8 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_sse2_inlined_helpers_O3 "$$($(TESTTMP)/c_sse2_inlined_helpers_O3)" "$$(cat test/c_sse2_inlined_helpers.expected)"
 	$(COMPILER) test/c_crtl_memory_functions.c $(TESTTMP)/c_crtl_memory_functions > /dev/null
 	tools/expect_same.sh c_crtl_memory_functions "$$($(TESTTMP)/c_crtl_memory_functions)" "$$(cat test/c_crtl_memory_functions.expected)"
+	$(COMPILER) test/c_crtl_string_scans.c $(TESTTMP)/c_crtl_string_scans > /dev/null
+	tools/expect_same.sh c_crtl_string_scans "$$($(TESTTMP)/c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	$(COMPILER) test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random > /dev/null
 	tools/expect_same.sh c_vector_operators_random "$$($(TESTTMP)/c_vector_operators_random)" "$$(cat test/c_vector_operators_random.expected)"
 	$(COMPILER) -O2 test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random_O2 > /dev/null
