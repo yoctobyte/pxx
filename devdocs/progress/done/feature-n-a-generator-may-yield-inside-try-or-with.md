@@ -32,4 +32,4 @@ going away is dropped silently, where CPython prints "generator ignored
 GeneratorExit".
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 358ecd6aa3.
