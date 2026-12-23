@@ -63,17 +63,13 @@ only official sources; nothing else distributes PXX. (PXX is a provisional
 name; the compiler binary is still `compiler/pascal26`. Naming things is the
 one compiler problem not solved by recursion.)
 
-## Looking for sponsors
+## Status
 
 **Development is ongoing.** The first beta, `0.1` "Blaise", is
-[published](https://github.com/yoctobyte/pxx/releases/tag/v0.1.0-beta.1); work continues on master. We are looking for sponsors to
-help sustain it. What exists
-today: a self-hosting Pascal compiler, mostly on par with Free Pascal's
-dialect, for the common Linux CPU targets and the ESP32, with C and Nil Python
-frontends alongside. What continued development would bring: memory-leak
-hardening across every target, Nil Python maturity, and more platforms. If you
-or your organisation would fund that, open an issue at
-<https://github.com/yoctobyte/pxx/issues> titled "Sponsorship".
+[published](https://github.com/yoctobyte/pxx/releases/tag/v0.1.0-beta.1); work
+continues on master. What exists today: a self-hosting Pascal compiler, mostly
+on par with Free Pascal's dialect, for the common Linux CPU targets and the
+ESP32, with C and Nil Python frontends alongside.
 
 ## ⚠️ Security warning — do not expose to a network
 

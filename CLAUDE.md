@@ -4,9 +4,7 @@
 build it from nothing, how to test it, how to check for memory leaks, the ESP32
 tooling, where things are, and the known issues at beta 0.1 "Blaise" (pin v452).
 
-Active development paused after that beta (September 2026), and the project
-is looking for sponsors (see `README.md`). Nobody watches this repository day
-to day.
+Development is ongoing.
 
 The operating rules the AI fleet worked under from June to September 2026 are
 kept, unchanged, in `devdocs/dev/fleet-rules-2026.md`. They were written for
