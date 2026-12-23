@@ -2,7 +2,7 @@
 type: bug
 track: N
 prio: 70
-status: open
+status: done
 slug: bug-n-the-demo-leaks-16-mb-per-two-minutes-on-a-real-world-and-it-is-not-in-the-render-path
 ---
 
@@ -362,3 +362,19 @@ urllib stays a refusal that points at urequests / mbedTLS. The 10-04 note above
 
 What is left on this ticket is a measurement, not a decision: the gauges
 thread over real https on a real world, RSS slope at HEAD.
+
+## 2026-12-23 -- closed: the last path is flat, and the feed is gone
+
+gauges.py's own fetch() over https, -dPXX_ALLOC_CENSUS: 116, 137 and 137 live
+after 1, 2 and 6 rounds. urlopen in a loop against a local server: 42 / 31 / 43
+live after 5 / 50 / 400 requests that succeed, 30 / 41 / 43 for 404s. With the
+render path, the simulation path and parse/record/latest measured flat above,
+nothing on this ticket's list still grows. The feed itself
+(waterinfo.rws.nl/api/point/latestmeasurement) answers 404 now, to CPython as
+well, so a successful real round cannot be measured. Separately, our TLS client
+cannot reach that server at all:
+feature-b-the-tls-13-client-offers-only-x25519. Not measured: a long
+interactive session on a screen. A new growth there wants a new ticket.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

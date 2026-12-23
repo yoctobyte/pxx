@@ -239,7 +239,7 @@ _none_
 | task-a-add-fu-to-the-compiler-usage-line | A | 40 | task | One line: `-FuDIR` is missing from the compiler's own `usage:` output, so the flag that makes a third-party Python package resolvable is undiscoverable from the compiler itself. The docs half is done (doc-n-fu-is-how-a-python-package-is-found); this is the code half that ticket split off. | — |
 | task-a-devdocs-developer-is-83-unowned-pages-and-73-are-two-months-stale | A | 40 | task | devdocs/developer/ is 83 .md files that CLAUDE.md and devdocs/dev/README.md both fail to name, so no lane owns it. 73 of 83 were last touched on 2026-06-26 by the commit that CREATED the tree, and that same commit broke citations inside it: 35 of 157 distinct cited paths do not resolve, including one that points at docs/historic/ for a file the split moved to devdocs/developer/historic/. Rationale is measured, not assumed: across the whole night's audit, doc accuracy tracked WHO IS ACCOUNTABLE for a page, not how many people read it -- docs/** (owned by D, fewer readers who could check it) was more accurate than devdocs/dev/** (heavily read, unowned). | — |
 
-## backlog-nilpy (66)
+## backlog-nilpy (65)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -260,7 +260,6 @@ _none_
 | bug-n-exec-ignores-a-caller-supplied-builtins-mapping | N | 20 | bug | `exec(src, {\"__builtins__\": {}})` — the restricted-exec idiom — raises NameError in CPython and silently resolves builtins anyway in pxx. The caller's explicit instruction to resolve names against THIS mapping is discarded, so working CPython code takes a different path. Upward-compatibility defect, split out of the cosmetic decide-nilpy-exec-injects-a-builtins-key. | — |
 | bug-n-pyparser-property-accessor-sites-do-not-know-an-interface-receiver | N | 30 | bug | `pyparser.inc` has ~9 hand-written copies of the property-accessor call decision, and each knows exactly two answers (AN_VIRTUAL_CALL / AN_CALL, Self at argument 0). The choice is three-way: an interface receiver needs AN_INTF_CALL, slot in ASTSOffset, Self from the fat pointer. The Pascal-side twins had the identical defect and were fixed by extracting one MakeAccessorCall (0f0fd6642); pyparser.inc was deliberately NOT touched because it is Track N's file and N is parked. NOT KNOWN TO BE REACHABLE from NilPy today -- this is the sibling half of a fixed double case, filed so it is not rediscovered, not a measured failure. | — |
 | bug-n-setattr-with-a-computed-name-does-not-widen-the-field-type | N | 30 | bug | `self.a = 7` compiles `a` as an int. `setattr(o, n, 1.5)` with a computed n then raises TypeError, where CPython stores 1.5; and an int stored into a float field reads back as 3.0, not 3. Until batch 7 the value went to the dynamic side store, so getattr(o, n) saw it and o.a silently kept the old value. A program with a computed-name setattr would need its possible receiver fields to be Variants. | — |
-| bug-n-the-demo-leaks-16-mb-per-two-minutes-on-a-real-world-and-it-is-not-in-the-render-path | N | 70 | bug | lekkerzeilen leaks ~16 MB per two minutes on a real world, and the RENDER PATH IS RULED OUT | — |
 | bug-n-the-dunder-subscript-arm-is-duplicated-verbatim-in-two-lvalue-parsers | N | 40 | bug | The ~60-line __getitem__/__setitem__ subscript arm exists TWICE, character for character: compiler/pyparser.inc ~38087 and compiler/pasparser_lval.inc ~1290. Which one a NilPy statement reaches depends on which lvalue parser its statement path entered, so a fix applied to one and not the other silently leaves a shape behind. Both copies had to be edited to close the augmented-subscript ticket. | — |
 | bug-n-the-property-conflict-warning-misses-five-of-eight-conflicts-including-the-one-that-crashed | N | 45 | bug | > | — |
 | bug-n-tk-got-files-are-invisible-to-testmgr-privatization | N | 40 | bug | The tk loop in `test-nilpy` spells its BINARIES by full path — that was the callbacks fix — but still captures output to `$(TESTTMP)/$$src.got`. `make -n` yields `/tmp/$src.got`, which testmgr's filename scan cannot match, so those three files are never privatized and two concurrent runs share them. Found by T's new lint, in the recipe whose earlier fix was believed complete. | — |
@@ -452,7 +451,7 @@ _none_
 | meta-dialect-extensions-and-fpc-strict | A | 5 | meta | Meta: pxx dialect extensions ⟷ FPC compatibility (two aims, switch-guarded) | — |
 | task-u-evaluate-the-2026-08-31-ticket-rules-next-week | U | 60 | task | Owner asked to evaluate the new rules next week. Written as a ticket rather than a scheduled callback BECAUSE timed callbacks are one of the rules. Carries the 2026-08-31 baseline so the comparison is possible at all -- without it, next week's evaluation is an opinion. | — |
 
-## backlog-libs (22)
+## backlog-libs (23)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -464,6 +463,7 @@ _none_
 | feature-b-classes-has-no-tcollection-family | B | 20 | feature | TCollection, TCollectionItem and TCollectionEnumerator are not declared anywhere in lib/rtl. Measured 2026-09-09 at compiler 177239049b43: `Collection := TCollection.Create(TCollectionItem)` fails with `a statement cannot start with '.'` -- the parser hitting an unknown type, NOT a for-in or a frontend problem, and the diagnostic points nowhere near the cause. THIS IS THE WHOLE REMAINING RESIDUAL OF conformance row tenumerators1.pp, which is otherwise done: TList/TFPList/TStrings/TComponent enumerators now exist with FPC's own type names and its hand-driven MoveNext/Current protocol (fixture test/lib_classes_enumerators, 25 rows byte-identical to fpc 3.2.2 under BOTH the HEAD and the PINNED compiler), so three of that file's five sections run. Prio 20 and not higher because ONE corpus row wants it and no real source in the tree does -- the search that says so is a grep of lib/, examples/ and test/ for the name, which finds nothing outside the skip list. Rank it up the moment a corpus rung or a real program asks; TCollection is how FPC code models an owned, indexed, notifying child list (TFont.Collection, dataset field defs, and every component-editor idiom), so that ask is likely rather than hypothetical. | — |
 | feature-b-delphi-extended-rtti-object-model | B | 30→40 | feature | FILED 2026-09-06 to give [[feature-embed-dwscript-rtti]] a named blocker instead of a dead end -- that ticket was ranked at 40 for work nobody could start, and 'needs extended RTTI' appeared in no ticket anywhere (checked: only the DWScript ticket and [[feature-p-resolve-delphi-dotted-unit-scope-names]] mention TRttiContext at all). `lib/rtl/rtti.pas` is 294 lines and exports TRttiMethod and TRttiProc; there is no TRttiContext and `TRttiContext.Create` does not parse. Delphi's model is the reflective object graph -- TRttiContext -> TRttiType -> TRttiMethod/TRttiProperty/TRttiField/TRttiParameter -- walked at runtime, which is a DIFFERENT shape from the classic typinfo GetPropInfo/GetStrProp accessors that lib/rtl/typinfo.pas already implements to FPC parity (16 by-name arms landed 2026-09-05, differentially verified byte-for-byte against FPC's own typinfo). NOT FPC PARITY, AND THAT IS THE POINT: fpc 3.2.2 has TRttiContext and TRttiType but NOT TRttiIndexedProperty, so our usual oracle cannot settle the surface and cannot be diffed against -- this is reach into the Delphi half of the corpus, the same category as the unitalias work. SIZE IS UNSCOPED ON PURPOSE: nobody has costed which subset a real consumer needs, and dwsRTTIExposer alone wants 15 distinct TRtti* classes. Whoever takes it should scope from ONE consumer rather than from Delphi's documentation. | — |
 | feature-b-posix-and-fpc-named-socket-facades | B | 25 | feature | BLOCKED on decide-posix-master-vs-fpc-named-master-for-the-socket-facades: the design says Posix.* is canonical and the FPC-named units wrap it, but the tree shipped the FPC-named units AS the implementation on PAL, and all three of the design's selectable backends already exist one layer down at the PAL. Building as designed would invert a working layer with 15 in-tree consumers plus Synapse, for zero current consumer. Not implementation work until the layering question is re-decided. | decide-posix-master-vs-fpc-named-master-for-the-socket-facades |
+| feature-b-the-tls-13-client-offers-only-x25519 | B | 45 | feature | https to a server whose only key-exchange group is P-256 fails with a handshake alert: the TLS 1.3 client offers one X25519 share and knows no HelloRetryRequest. | — |
 | feature-demo-nilpy-ide | B+E | 30 | feature | Landmark demo: a minimal IDE in Nil-Python via import tk — max functionality, minimal code | — |
 | feature-demo-portable-userland | B+E | 35 | feature | PXX portable userland (mini OS-personality) — one shell, any kernel | — |
 | feature-demo-songformatter-pxx-target | E | 68 | feature | songformatter as a pxx compile target (nilpy) — GUI editor + live preview | bug-nilpy-a-python-override-of-a-virtual-pascal-method-segfaults-when-called-back-from-the-pascal-side |
@@ -921,9 +921,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (5590)
+## done (5591)
 
-5590 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+5591 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1046,7 +1046,6 @@ _none_
 - [p 70] [A] bug-a-the-signal-alt-stack-is-32768-bytes-of-unconditional-bss (unblocks 1)
 - [p 70] [A] feature-a-an-extern-only-variable-still-reserves-its-storage (unblocks 1)
 - [p 70] [A+O] feature-opt-rtti-emit-on-use (unblocks 1)
-- [p 70] [N] bug-n-the-demo-leaks-16-mb-per-two-minutes-on-a-real-world-and-it-is-not-in-the-render-path
 - [p 70] [T] bug-t-a-recipe-that-self-skips-a-missing-oracle-is-not-counted-as-a-coverage-hole
 - [p 68] [E] feature-demo-songformatter-pxx-target
 - [p 65] [U] decide-t-the-full-suite-hook-refuses-prose-about-the-suite (unblocks 5)
@@ -1181,6 +1180,7 @@ _none_
 - [p 45] [U] decide-the-one-target-rule-should-name-the-build-host-not-only-the-architecture
 - [p 45] [A] feature-a-crtl-is-not-large-file-safe-at-ilp32
 - [p 45] [A] feature-a-getinterface-refcounting
+- [p 45] [B] feature-b-the-tls-13-client-offers-only-x25519
 - [p 45] [B] feature-embed-pascal-script
 - [p 45] [N] feature-n-from-accepts-a-quoted-foreign-file
 - [p 45] [N] feature-nilpy-threadsafe-containers
