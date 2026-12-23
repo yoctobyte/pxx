@@ -10399,10 +10399,15 @@ begin
   pth := '/proc/self/environ';   { sysopen takes a string VAR, not a literal }
   fd := sysopen(pth, 0);
   if fd < 0 then Exit;
-  n := sysread(fd, buf, SizeOf(buf));
+  { to the end, not one 16 KiB read: a variable past the first 16 KiB of a
+    big environment (a CI job's, a build's with long PATHs) was not seen, so
+    PXX_HOME set there was silently ignored.
+    feature-compiler-finds-pxx-home-without-argv0 }
+  repeat
+    n := sysread(fd, buf, SizeOf(buf));
+    for i := 0 to n - 1 do PxxEnvBlock := PxxEnvBlock + Chr(buf[i]);
+  until n <= 0;
   sysclose(fd);                  { statement form, like elfwriter's LoadFile }
-  if n <= 0 then Exit;
-  for i := 0 to n - 1 do PxxEnvBlock := PxxEnvBlock + Chr(buf[i]);
 end;
 
 { One NAME=VALUE lookup over that block. Returns '' for absent AND for empty —
