@@ -387,6 +387,9 @@ end;
 { a macro row was just defined: whose is it? }
 procedure CPStampMacro(mi: Integer);
 begin
+  { defined again, by a second header: it is still the first one's too
+    (SEEK_CUR is in <stdio.h> and in <unistd.h>) }
+  if (CPPullDepth > 0) and CPMHidden[mi] then CPAddLink(CPMOwner[mi], 1, mi);
   CPMHidden[mi] := CPPullDepth > 0;
   CPMOwner[mi] := -1;
   if CPPullDepth > 0 then CPMOwner[mi] := CPHdrRow(CPCurPath, True);
@@ -4577,6 +4580,15 @@ begin
   end
   else if CPActive and CPRangeIsLiteral(line, a, b, 'define') then
     CPDefine(line, p, last)
+  else if (CPPullDepth > 0) and CPRangeIsLiteral(line, a, b, 'define') then
+  begin
+    { skipped, as part of a group whose first name another header defined:
+      looking the name up links it to this header }
+    while (p <= last) and (line[p] in [' ', #9]) do Inc(p);
+    a := p;
+    while (p <= last) and CPIsIdentChar(line[p]) do Inc(p);
+    if (p > a) and CPMacroDefined(line, a, p - 1) then ;
+  end
   else if CPActive and CPRangeIsLiteral(line, a, b, 'undef') then
     CPUndef(line, p, last)
   else if CPActive and CPRangeIsLiteral(line, a, b, 'include') then

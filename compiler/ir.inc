@@ -14616,6 +14616,16 @@ begin
         the address — so the operand is not a procvar sink. }
       ASTLeft[node] := IRProcVarAutoCall(ASTLeft[node], False);
       castTk := IntToTypeKind(ASTTk[node]);
+      { C's `(_Bool) e`: the operand is a comparison, 0 or 1 already, and the
+        node only gives the expression its type. Lowered as the comparison, so
+        `(_Bool) 0 ? f () : 1` is a constant condition and drops the call.
+        bug-c-a-bool-cast-hides-a-constant-condition }
+      if CProgramMode and (castTk = tyBool8) and (ASTIVal[node] = -1) and
+         (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyBoolean) then
+      begin
+        Result := IRLowerAST(ASTLeft[node]);
+        Exit;
+      end;
       if (castTk = tyString) or (castTk = tyAnsiString) then
       begin
         if IsNodePChar(ASTLeft[node]) and not CProgramMode then

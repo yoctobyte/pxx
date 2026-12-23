@@ -23845,6 +23845,10 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_wasm32_float_literals "$$(tools/run_target.sh wasm32 $(TESTTMP)/c_wasm32_float_literals.wasm)" "$$(cat test/c_wasm32_float_literals.expected)"
 	$(COMPILER) test/c_crtl_impl_macros_stay_private.c $(TESTTMP)/c_crtl_impl_macros_stay_private > /dev/null
 	tools/expect_same.sh c_crtl_impl_macros_stay_private "$$($(TESTTMP)/c_crtl_impl_macros_stay_private)" "$$(cat test/c_crtl_impl_macros_stay_private.expected)"
+	$(COMPILER) test/c_crtl_headers_after_an_impl_pull.c $(TESTTMP)/c_crtl_headers_after_an_impl_pull > /dev/null
+	tools/expect_same.sh c_crtl_headers_after_an_impl_pull "$$($(TESTTMP)/c_crtl_headers_after_an_impl_pull)" "$$(cat test/c_crtl_headers_after_an_impl_pull.expected)"
+	$(COMPILER) -O2 --emit-obj test/c_bool_cast_constant_condition.c $(TESTTMP)/c_bool_cast_constant_condition.o > /dev/null
+	tools/expect_same.sh c_bool_cast_constant_condition "$$(nm $(TESTTMP)/c_bool_cast_constant_condition.o | grep -c nope)" "0"
 	$(COMPILER) test/c_crtl_string_scans.c $(TESTTMP)/c_crtl_string_scans > /dev/null
 	tools/expect_same.sh c_crtl_string_scans "$$($(TESTTMP)/c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	$(COMPILER) test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random > /dev/null
