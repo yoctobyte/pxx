@@ -63,6 +63,11 @@ const
 var
   GasSecName: array of AnsiString;
   GasSecData: array of AnsiString;
+  { the bytes a section holds: GasSecData[k] is a buffer that grows by
+    doubling, so only its first GasSecLen[k] bytes are the section. A byte
+    appended as `s := s + ch` copied the whole section each time, quadratic:
+    libbid's bid64_div.s (2 MB of DWARF data) took 564 s and 8.8 GB. }
+  GasSecLen: array of Int64;
   GasSecSize: array of Int64;
   GasSecType: array of Integer;      { 1 PROGBITS, 8 NOBITS, 7 NOTE }
   GasSecFlags: array of Integer;     { SHF_WRITE 1, SHF_ALLOC 2, SHF_EXECINSTR 4 }
@@ -277,6 +282,7 @@ begin
   Inc(GasSecCount);
   SetLength(GasSecName, GasSecCount);
   SetLength(GasSecData, GasSecCount);
+  SetLength(GasSecLen, GasSecCount);
   SetLength(GasSecSize, GasSecCount);
   SetLength(GasSecType, GasSecCount);
   SetLength(GasSecFlags, GasSecCount);
@@ -285,6 +291,7 @@ begin
   SetLength(GasSecFrag, GasSecCount);
   GasSecName[k] := nm;
   GasSecData[k] := '';
+  GasSecLen[k] := 0;
   GasSecSize[k] := 0;
   GasSecType[k] := typ;
   GasSecFlags[k] := flags;
@@ -317,7 +324,7 @@ function GasSubSecLen: Int64;   { GasCurOff, which is declared later }
 begin
   if GasCur >= GasSecCount then begin Result := 0; Exit; end;
   if GasSecType[GasCur] = 8 then Result := GasSecSize[GasCur]
-  else Result := Length(GasSecData[GasCur]);
+  else Result := GasSecLen[GasCur];
 end;
 
 procedure GasSubClose;
@@ -399,7 +406,28 @@ end;
 function GasCurOff: Int64;
 begin
   if GasSecType[GasCur] = 8 then Result := GasSecSize[GasCur]
-  else Result := Length(GasSecData[GasCur]);
+  else Result := GasSecLen[GasCur];
+end;
+
+{ room for n more bytes in the current section's buffer }
+procedure GasSecRoom(n: Int64);
+var cap: Int64;
+begin
+  if GasSecLen[GasCur] + n <= Length(GasSecData[GasCur]) then Exit;
+  cap := 2 * Int64(Length(GasSecData[GasCur]));
+  if cap < 4096 then cap := 4096;
+  while cap < GasSecLen[GasCur] + n do cap := cap * 2;
+  SetLength(GasSecData[GasCur], Integer(cap));
+end;
+
+procedure GasSecPutStr(const t: AnsiString);
+var i: Integer;
+begin
+  if t = '' then Exit;
+  GasSecRoom(Length(t));
+  for i := 1 to Length(t) do
+    GasSecData[GasCur][Integer(GasSecLen[GasCur]) + i] := t[i];
+  GasSecLen[GasCur] := GasSecLen[GasCur] + Length(t);
 end;
 
 procedure GasEmitByte(b: Integer);
@@ -411,7 +439,9 @@ begin
     GasSecSize[GasCur] := GasSecSize[GasCur] + 1;
     Exit;
   end;
-  GasSecData[GasCur] := GasSecData[GasCur] + Chr(b and $FF);
+  GasSecRoom(1);
+  GasSecLen[GasCur] := GasSecLen[GasCur] + 1;
+  GasSecData[GasCur][Integer(GasSecLen[GasCur])] := Chr(b and $FF);
   GasSecTailData[GasCur] := GasInData;
 end;
 
@@ -435,17 +465,17 @@ begin
   if count > 64 * 1024 * 1024 then GasError('a fill of ' + AIntToStr(count) + ' bytes');
   SetLength(chunk, Integer(count));
   for k := 1 to Integer(count) do chunk[k] := Chr(fill and $FF);
-  GasSecData[GasCur] := GasSecData[GasCur] + chunk;
+  GasSecPutStr(chunk);
   GasSecTailData[GasCur] := GasInData;
 end;
 
 procedure GasPatch(sec: Integer; pos, v: Int64; n: Integer);
-var s: AnsiString; i: Integer;
+var i: Integer;
 begin
-  s := GasSecData[sec];
+  { in place: through a local copy, the section's string had two references
+    and every patch copied all of it }
   for i := 0 to n - 1 do
-    s[Integer(pos) + 1 + i] := Chr(Integer((v shr (8 * i)) and $FF));
-  GasSecData[sec] := s;
+    GasSecData[sec][Integer(pos) + 1 + i] := Chr(Integer((v shr (8 * i)) and $FF));
 end;
 
 { gas's code padding (binutils 2.4x, no -march): the longest nop of the
@@ -524,7 +554,7 @@ begin
     if GasSecTailData[GasCur] then begin t := #$90; Dec(pad); end;
     t := t + GasNopPad(mode, pad);
     GasInData := False;
-    GasSecData[GasCur] := GasSecData[GasCur] + t;
+    GasSecPutStr(t);
     GasSecTailData[GasCur] := False;
     Exit;
   end;
@@ -1008,20 +1038,28 @@ end;
 { ---- fixups ---- }
 
 procedure GasAddFix(sec: Integer; pos: Int64; size, kind: Integer; c: Int64; p, m: Integer; insnEnd: Int64);
-var k: Integer;
+var k, cap: Integer;
 begin
   k := GasFixCount;
   Inc(GasFixCount);
-  SetLength(GasFixSec, GasFixCount);
-  SetLength(GasFixSize, GasFixCount);
-  SetLength(GasFixKind, GasFixCount);
-  SetLength(GasFixP, GasFixCount);
-  SetLength(GasFixM, GasFixCount);
-  SetLength(GasFixLine, GasFixCount);
-  SetLength(GasFixPos, GasFixCount);
-  SetLength(GasFixEnd, GasFixCount);
-  SetLength(GasFixC, GasFixCount);
-  SetLength(GasFixBr, GasFixCount);
+  { the arrays grow by doubling: one element at a time copied all ten of
+    them per fixup, quadratic over gcc's DWARF (libbid's bid64_div.s, 160k
+    lines, took 564 s and 8.8 GB). The count, not the length, is the size. }
+  if GasFixCount > Length(GasFixSec) then
+  begin
+    cap := 2 * Length(GasFixSec);
+    if cap < 256 then cap := 256;
+    SetLength(GasFixSec, cap);
+    SetLength(GasFixSize, cap);
+    SetLength(GasFixKind, cap);
+    SetLength(GasFixP, cap);
+    SetLength(GasFixM, cap);
+    SetLength(GasFixLine, cap);
+    SetLength(GasFixPos, cap);
+    SetLength(GasFixEnd, cap);
+    SetLength(GasFixC, cap);
+    SetLength(GasFixBr, cap);
+  end;
   GasFixBr[k] := -1;
   GasFixSec[k] := sec;
   GasFixPos[k] := pos;
@@ -2928,15 +2966,20 @@ var
   GasRelCount: Integer;
 
 procedure GasAddRel(sec: Integer; off: Int64; typ, sym: Integer; add: Int64);
-var k: Integer;
+var k, cap: Integer;
 begin
   k := GasRelCount;
   Inc(GasRelCount);
-  SetLength(GasRelSec, GasRelCount);
-  SetLength(GasRelType, GasRelCount);
-  SetLength(GasRelSym, GasRelCount);
-  SetLength(GasRelOff, GasRelCount);
-  SetLength(GasRelAdd, GasRelCount);
+  if GasRelCount > Length(GasRelSec) then
+  begin
+    cap := 2 * Length(GasRelSec);   { by doubling, as GasAddFix }
+    if cap < 256 then cap := 256;
+    SetLength(GasRelSec, cap);
+    SetLength(GasRelType, cap);
+    SetLength(GasRelSym, cap);
+    SetLength(GasRelOff, cap);
+    SetLength(GasRelAdd, cap);
+  end;
   GasRelSec[k] := sec;
   GasRelOff[k] := off;
   GasRelType[k] := typ;
@@ -3331,7 +3374,7 @@ begin
   begin
     if GasSecAlign[k] > 1 then GasPadTo(GasSecAlign[k]);
     secOff[k] := GasOutLen;
-    if GasSecType[k] <> 8 then GasPutStr(GasSecData[k]);
+    if GasSecType[k] <> 8 then GasPutStr(Copy(GasSecData[k], 1, Integer(GasSecLen[k])));
   end;
   for k := 0 to nSec - 1 do
     if relCnt[k] > 0 then
@@ -3390,7 +3433,7 @@ begin
   if GasElf32 then GasPut(0, 40) else GasPut(0, 64);
   for k := 0 to nSec - 1 do
   begin
-    if GasSecType[k] = 8 then i := GasSecSize[k] else i := Length(GasSecData[k]);
+    if GasSecType[k] = 8 then i := GasSecSize[k] else i := Integer(GasSecLen[k]);
     GasPutShdr(secNameOff[k], GasSecType[k], GasSecFlags[k], secOff[k], i, 0, 0, GasSecAlign[k], 0);
   end;
   for k := 0 to nSec - 1 do
