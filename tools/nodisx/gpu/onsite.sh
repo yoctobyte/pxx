@@ -52,7 +52,10 @@ unit() {
   # the build directory must not reach the binary (__FILE__ in WARN_ON and
   # friends)
   set -- -ffile-prefix-map="$S=/usr/src/drmhost" "$@"
-  ( cd "$dir" && "$PXX" --emit-obj "$@" "$src" "$o" ) > "$o.log" 2>&1 || : > "$o.fail"
+  # the exit status goes in the .fail file: above 128 the compile was
+  # KILLED (137 = SIGKILL, nearly always the kernel's OOM killer when JOBS
+  # compiles do not fit in memory), and then the log holds no error line
+  ( cd "$dir" && "$PXX" --emit-obj "$@" "$src" "$o" ) > "$o.log" 2>&1 || echo $? > "$o.fail"
 }
 
 i=0
@@ -66,7 +69,13 @@ wait
 n=0
 for f in "$WORK"/obj/*.fail; do
   [ -e "$f" ] || continue
-  echo "onsite: FAILED $(basename "$f" .fail): $(grep -m1 error "${f%.fail}.log")" >&2
+  rc=$(cat "$f")
+  why=$(grep -m1 error "${f%.fail}.log")
+  if [ "${rc:-0}" -gt 128 ]; then
+    why="killed by signal $((rc - 128))"
+    [ "$rc" = 137 ] && why="$why (SIGKILL: most likely out of memory; try a smaller JOBS)"
+  fi
+  echo "onsite: FAILED $(basename "$f" .fail): ${why:-exit $rc, no error line in ${f%.fail}.log}" >&2
   n=$((n + 1))
 done
 [ "$n" = 0 ] || exit 1

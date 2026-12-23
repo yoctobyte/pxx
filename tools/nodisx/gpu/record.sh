@@ -103,6 +103,18 @@ for p in open(opened):
             break
 print("\n".join(sorted(out)))
 PY
+# the licences travel with the code they cover: no compile opens them, so
+# they are added by name. Each root's top-level COPYING/LICENSE*/COPYRIGHT,
+# and the kernel's GPL-2.0 text and syscall note (its COPYING only points
+# at LICENSES/). Asked for by rainyday-2.
+for rt in "r:$RD" "k:$KMOD" "f:$FBSD" "l:$LINUX" "a:$ARCH" "g:$GCCINC"; do
+  t=${rt%%:*} d=${rt#*:}
+  for n in COPYING COPYING.LIB LICENSE LICENSE.md LICENSE.txt COPYRIGHT \
+           LICENSES/preferred/GPL-2.0 LICENSES/exceptions/Linux-syscall-note; do
+    [ -f "$d/$n" ] && echo "$t/$n"
+  done
+done >> "$H/files"
+sort -u -o "$H/files" "$H/files"
 mkdir -p "$H/stage"
 ln -s "$RD" "$H/stage/r"
 ln -s "$KMOD" "$H/stage/k"

@@ -1,6 +1,6 @@
 ---
 title: "Nodisx: gcc 4.7.4 built by pxx (the bridge to gcc 15)"
-status: in-progress
+status: done
 owner: pxx2
 prio: 70
 area: nodisx
@@ -210,3 +210,8 @@ Next:
   output; build.sh and onsite.sh now run it. Unwinding through
   pxx-compiled frames (no .eh_frame from pxx) is not possible: a throw
   must not cross a C callback compiled by pxx.
+- 2026-12-23, DONE. Clean c,c++ build from 34758858d3 (seven job
+  20261223-152404-b683, 39 min): 1301 pxx compiles, C, C++ and C++
+  exceptions smoke all print host gcc's output. With the on-site and
+  toybox-only replays above, all five of pixx-cc's steps pass. Next link
+  of the chain: feature-nodisx-gcc-4-8-5-built-by-pxx-gxx-4-7-4.

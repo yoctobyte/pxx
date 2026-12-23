@@ -92,7 +92,16 @@ replay() {
     (
       cd "$W/$dir"
       eval "set -- $args"
-      "$prog" "$@" > "$L/$kind.$n.log" 2>&1 || { echo "$dir: $args" > "$L/$kind.$n.fail"; }
+      # the exit status too: above 128 the job was killed (137, SIGKILL, is
+      # nearly always the OOM killer: JOBS compiles did not fit) and its log
+      # has no error to show
+      "$prog" "$@" > "$L/$kind.$n.log" 2>&1 || {
+        rc=$?
+        sig=
+        [ "$rc" -gt 128 ] && sig=", killed by signal $((rc - 128))"
+        [ "$rc" = 137 ] && sig="$sig (most likely out of memory; try a smaller JOBS)"
+        echo "$dir: $args (exit $rc$sig)" > "$L/$kind.$n.fail"
+      }
     ) &
     i=$((i + 1))
     if [ "$i" -ge "$JOBS" ]; then wait; i=0; fi
