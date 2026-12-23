@@ -7931,8 +7931,13 @@ begin
       callee: ld and --link resolve it directly, or through a PLT in a shared
       link. It went through a writable pointer in .data: slower, and in
       Rainyday's kernel 9,800 of them, each a hijack target (their ticket
-      0158). Loads of the slot (`@f`, a stored function address) keep it. }
-    if (TargetArch = TARGET_X86_64) and (DynCallCodePos[i] >= 2) and
+      0158). Loads of the slot (`@f`, a stored function address) keep it.
+      Not under -mcmodel=large: there the call stays `call [rip+slot]`, and
+      the slot's R_X86_64_64 is the only relocation against another module
+      GRUB's module verifier accepts (gcc: movabs + R_X86_64_64). A PLT32
+      against grub_malloc stopped the x86_64-efi build ("relocation 0x4 is
+      not module-local"). feature-nodisx-grub-built-by-pxx }
+    if (TargetArch = TARGET_X86_64) and not CGccCmodelLarge and (DynCallCodePos[i] >= 2) and
        (Code[DynCallCodePos[i] - 2] = $FF) and (Code[DynCallCodePos[i] - 1] = $15) and
        (ObjExtSym(extSym0, DynCallExtIdx[i]) >= 0) then
     begin
