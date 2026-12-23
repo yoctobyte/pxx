@@ -35,6 +35,7 @@ type
     Any: Boolean;         { saw at least one specifier }
     Align: Integer;       { an alignas among them (CpLastAlign), -1 = none }
     Mode: AnsiString;     { a machine mode among them (CpLastMode) }
+    Vec: Integer;         { a vector_size among them (CpLastVec) }
   end;
 
   TCpName = record        { the name a declarator declares }
@@ -273,8 +274,7 @@ var CpLastAlias: AnsiString = '';   { alias("t") seen by CpSkipAttributes }
       CpSkipAttributes: the operand node (aligned with no operand is
       the target's biggest alignment, 16), -1 = none }
     CpLastAlign: Integer = -1;
-    CpVecCount: Integer = 0;          { typedefs marked cdfVector }
-    CpLastVector: Boolean = False;    { vector_size in a user file, seen by CpSkipAttributes }
+    CpLastVec: Integer = 0;           { vector_size (N) seen by CpSkipAttributes: N, 0 none }
     CpLastMode: AnsiString = '';      { __attribute__ ((mode (X))): X without underscores, '' = none }
 
 function CpParseAssignExpr: Integer; forward;
@@ -283,6 +283,43 @@ function CpParseAlignOperand: Integer; forward;
 { [[...]], __attribute__((...)), alignas(...), __declspec: skipped; abi_tag
   is returned (comma separated) because the mangler needs it; an alias
   target is left in CpLastAlias }
+{ the value of a vector_size operand: integers, sizeof a builtin type (or
+  an expression of them); 0 when it is anything else }
+function CpVecSize(e: Integer): Integer;
+var a, b, t: Integer;
+begin
+  Result := 0;
+  if e < 0 then Exit;
+  case CtNKind[e] of
+    cnkIntLit: Result := CtNIVal[e];
+    cnkComma: if CtNA[e] < 0 then Result := CpVecSize(CtNB[e]);
+    cnkBinary:
+      begin
+        a := CpVecSize(CtNA[e]); b := CpVecSize(CtNB[e]);
+        if (a <= 0) or (b <= 0) then Exit;
+        if CtNOp[e] = '*' then Result := a * b
+        else if CtNOp[e] = '/' then Result := a div b
+        else if CtNOp[e] = '+' then Result := a + b
+        else if CtNOp[e] = '-' then Result := a - b
+        else if (CtNOp[e] = '<<') and (b < 16) then Result := a shl b;
+      end;
+    cnkSizeof:
+      if (CtNA[e] < 0) and (CtNType2[e] >= 0) then
+      begin
+        t := CtUnqual(CtNType2[e]);
+        if CtTKind[t] = ctkPtr then Result := 8
+        else if CtTKind[t] = ctkBuiltin then
+          case CtTB[t] of
+            ctbChar, ctbSChar, ctbUChar, ctbBool: Result := 1;
+            ctbShort, ctbUShort: Result := 2;
+            ctbInt, ctbUInt, ctbFloat: Result := 4;
+            ctbLong, ctbULong, ctbLLong, ctbULLong, ctbDouble: Result := 8;
+          end
+        else Result := CtVecBytes(t);
+      end;
+  end;
+end;
+
 function CpSkipAttributes: AnsiString;
 var save, grpEnd, dep: Integer;
 begin
@@ -359,8 +396,14 @@ begin
         save := CpP;
         while save + 2 < grpEnd do
         begin
-          if ((CxTokS[save] = 'vector_size') or (CxTokS[save] = '__vector_size__')) and CxFileLower[CxTokFile[save]] then
-            CpLastVector := True;
+          if ((CxTokS[save] = 'vector_size') or (CxTokS[save] = '__vector_size__')) and (CxTokS[save + 1] = '(') then
+          begin
+            dep := CpP;
+            CpP := save + 2;
+            CpLastVec := CpVecSize(CpParseAssignExpr);
+            CpP := dep;
+            if CpLastVec <= 0 then CpLastVec := -1;    { an error where it applies to a type }
+          end;
           if ((CxTokS[save] = 'mode') or (CxTokS[save] = '__mode__')) and (CxTokS[save + 1] = '(') and
              (CxTokKind[save + 2] = CXK_IDENT) then
           begin
@@ -427,6 +470,30 @@ end;
   and longlong.h: `typedef unsigned int UDItype __attribute__ ((mode
   (DI)))` is 64 bits). It was ignored, so UDItype was a 4-byte int with no
   diagnostic. The mode is used up; one with no meaning here is an error }
+{ type t under a vector_size seen by CpSkipAttributes }
+function CpApplyVec(t: Integer): Integer;
+var u, n: Integer;
+begin
+  Result := t;
+  n := CpLastVec;
+  CpLastVec := 0;
+  if (n = 0) or (t < 0) then Exit;
+  if (n < 0) or ((n and (n - 1)) <> 0) then CpError('a vector_size that is no power of two, or depends on a template parameter');
+  u := CtUnqual(t);
+  if CtTKind[u] = ctkFunc then
+  begin
+    { `v4si f (...) ` with the attribute after it: the result }
+    CpLastVec := n;
+    Result := CtTyFunc(CpApplyVec(CtTSub[u]), CtTList[u], CtTFlags[u], CtTCv[u], CtTRefQ[u]);
+    Exit;
+  end;
+  if not ((CtTKind[u] = ctkTParam) or (CtTKind[u] = ctkDependent) or
+          ((CtTKind[u] = ctkBuiltin) and (CtTB[u] in [ctbChar, ctbSChar, ctbUChar, ctbShort, ctbUShort, ctbInt, ctbUInt,
+            ctbLong, ctbULong, ctbLLong, ctbULLong, ctbFloat, ctbDouble]))) then
+    CpError('vector_size on ' + CtTypeStr(t) + ', which is no integer, float or double');
+  Result := CtTyCv(CtTyVec(u, n), CtTCv[t]);
+end;
+
 function CpApplyMode(t: Integer): Integer;
 var m: AnsiString; u, b: Integer; uns, flt: Boolean;
 begin
@@ -1847,7 +1914,7 @@ begin
   FillChar(sp, SizeOf(sp), 0);
   sp.Ty := -1;
   sp.Defined := -1;
-  sp.Align := -1; sp.Mode := '';
+  sp.Align := -1; sp.Mode := ''; sp.Vec := 0;
 end;
 
 var
@@ -1925,7 +1992,9 @@ begin
      (s = '_Bool') or (s = '__float128') or (s = '_Complex') or (s = '__complex__') or
      (s = '_Float32') or (s = '_Float64') or (s = '_Float32x') or (s = '_Float64x') or (s = '_Float128') or
      (s = '__builtin_va_list') or
-     (CpIsTypeTrait(s) and (CpPeek(1) = '(')) then
+     (CpIsTypeTrait(s) and (CpPeek(1) = '(')) or
+     { (__attribute__ ((vector_size (16))) int) { 4, 1, 2, 3 } }
+     ((s = '__attribute__') and (CpP > 0) and (CxTokS[CpP - 1] = '(')) then
   begin
     Result := True;
     Exit;
@@ -2438,6 +2507,7 @@ begin
     if CpLastAlign >= 0 then begin sp.Align := CpLastAlign; CpLastAlign := -1; end;
     if CpLastWeak then begin sp.Store := sp.Store or cpsWeak; CpLastWeak := False; end;
     if CpLastMode <> '' then begin sp.Mode := CpLastMode; CpLastMode := ''; end;
+    if CpLastVec <> 0 then begin sp.Vec := CpLastVec; CpLastVec := 0; end;
     s := CpTok;
     if CpKind <> CXK_IDENT then
     begin
@@ -2582,13 +2652,6 @@ begin
       d := CpP;
       t := CpParseTypeName;
       if t < 0 then Break;
-      if (CpVecCount > 0) and (CpP > d) and CxFileLower[CxTokFile[d]] and (CxTokKind[CpP - 1] = CXK_IDENT) then
-      begin
-        d := CpLookup(CxTokS[CpP - 1]);
-        if (d >= 0) and ((CtDFlags[d] and cdfVector) <> 0) then
-          if (sp.Store and cpsTypedef) <> 0 then CpLastVector := True
-          else CpError('`' + CtDName[d] + '` is a vector type (vector_size), which pxx does not have');
-      end;
       sp.Ty := t;
       sp.Any := True;
       Continue;
@@ -2602,6 +2665,12 @@ begin
   begin
     if sp.Ty < 0 then sp.Ty := CtTBuiltin[ctbDouble];
     sp.Ty := CtTyTrait('_Complex', CtListFrom([sp.Ty], 1));
+  end;
+  { __attribute__ ((vector_size (16))) int, among the specifiers }
+  if (sp.Vec <> 0) and (sp.Ty >= 0) then
+  begin
+    CpLastVec := sp.Vec; sp.Vec := 0;
+    sp.Ty := CpApplyVec(sp.Ty);
   end;
 end;
 

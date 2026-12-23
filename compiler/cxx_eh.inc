@@ -156,6 +156,13 @@ begin
         AppendString(CxgGlobals, 'static struct { void *vp; char *name; } ' + sym +
           ' = { &_ZTVN10__cxxabiv117__array_type_infoE[2], ' + CxgStrLit(Copy(sym, 5, MaxInt)) + ' };' + #10);
       end;
+    ctkTrait:
+      begin
+        { a GNU vector: g++ writes a __fundamental_type_info in the unit }
+        CxgStdExtern('extern void *_ZTVN10__cxxabiv123__fundamental_type_infoE[];', 'ti-fund');
+        AppendString(CxgGlobals, 'static struct { void *vp; char *name; } ' + sym +
+          ' = { &_ZTVN10__cxxabiv123__fundamental_type_infoE[2], ' + CxgStrLit(Copy(sym, 5, MaxInt)) + ' };' + #10);
+      end;
     ctkFunc:
       begin
         { __function_type_info adds nothing to type_info: std::function's

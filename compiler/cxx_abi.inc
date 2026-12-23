@@ -921,6 +921,8 @@ begin
       Result := Result + 'E';
     end;
     cxtArray:   if CxaTSub2[t] >= 0 then Result := 'A' + CxaMType(CxaTSub2[t]) + '_' + CxaMType(CxaTSub[t])
+                { a GNU vector: Dv <count> _ <element> }
+                else if Copy(CxaTCode[t], 1, 1) = 'v' then Result := 'D' + CxaTCode[t] + '_' + CxaMType(CxaTSub[t])
                 else Result := 'A' + CxaTCode[t] + '_' + CxaMType(CxaTSub[t]);
     cxtMemPtr:  Result := 'M' + CxaMType(CxaTSub[t]) + CxaMType(CxaTSub2[t]);
     cxtTParam:  if CxaTSub[t] = 0 then Result := 'T_'

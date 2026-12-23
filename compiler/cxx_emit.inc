@@ -473,6 +473,8 @@ begin
           Result := '_Complex ' + CxgDeclarator(CtListAt(CtTList[t], 0), inner)
         else if CtTName[t] = '__builtin_va_list' then
           Result := '__builtin_va_list ' + inner
+        else if CtVecBytes(t) > 0 then
+          Result := '__attribute__ ((__pxx_vector_size__ (' + Copy(CtTName[t], 8, 9) + '))) ' + CxgDeclarator(CtVecElem(t), inner)
         else
           Result := 'int ' + inner;
       end;
@@ -3043,6 +3045,8 @@ begin
         C has no overloads, so that is the plain address) }
       if (CtNStr[n] = '__builtin_addressof') and (CtNKid[n] >= 0) then
         Result := '(' + CxgAddr(CtNKid[n]) + ')'
+      else if (CtNStr[n] = '__builtin_convertvector') and (CtNKid[n] >= 0) and (CtNNext[CtNKid[n]] >= 0) then
+        Result := '__builtin_convertvector (' + CxgExpr(CtNKid[n]) + ', ' + CxgDeclarator(CtNType[n], '') + ')'
       else if (CtNStr[n] = '__builtin_va_arg') and (CtNKid[n] >= 0) and (CtNNext[CtNKid[n]] >= 0) and
               (CtNKind[CtNNext[CtNKid[n]]] = cnkTypeExpr) then
         { the C stage's va_arg, with the type spelled in C }

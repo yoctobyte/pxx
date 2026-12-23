@@ -828,8 +828,7 @@ begin
 end;
 
 function CpParseSimpleDecl(asStmt: Boolean): Integer;
-var vec: Boolean;
-    sl: Integer;
+var sl: Integer;
      sp: TCpSpec; nm: TCpName; base, ty, d, vn, last, ps, w, saveScope, saveAlt: Integer; st: Int64; lbl, tags: AnsiString;
     inClass: Boolean;
 begin
@@ -937,10 +936,7 @@ begin
     lbl := CpParseAsmLabel;
     tags := CpSkipAttributes;
     ty := CpApplyMode(ty);
-    vec := CpLastVector;
-    CpLastVector := False;
-    if vec and ((sp.Store and cpsTypedef) = 0) then
-      CpError('vector_size on a declaration: pxx has no vector types');
+    ty := CpApplyVec(ty);
     { a constexpr object is const ([dcl.constexpr]/9): `static constexpr
       char c` is a const char to decltype and to overloading, and
       `constexpr auto v = 'b'` deduces const char (CxsInit keeps the
@@ -949,7 +945,6 @@ begin
        (CtTKind[ty] <> ctkFunc) then
       ty := CtTyCv(ty, CtCvConst);
     d := CpDeclare(sp, nm, ty);
-    if vec then begin CtDFlags[d] := CtDFlags[d] or cdfVector; Inc(CpVecCount); end;
     if lbl <> '' then CtDLinkName[d] := lbl;
     { alignas in the specifiers appertains to every declarator; a trailing
       aligned (N) to its own }
@@ -2194,15 +2189,19 @@ begin
     Exit;
   end;
   { alias declaration: using X = type; }
-  if CpIsIdent and ((CpPeek(1) = '=') or ((CpPeek(1) = '[') and (CpPeek(2) = '['))) then
+  if CpIsIdent and ((CpPeek(1) = '=') or (CpPeek(1) = '__attribute__') or ((CpPeek(1) = '[') and (CpPeek(2) = '['))) then
   begin
     tok := CpP;
     name := CpTok;
     CpNext;
     CpSkipAttributes;
+    dep := CpLastVec;     { using V __attribute__ ((vector_size (16))) = int; }
+    CpLastVec := 0;
     CpExpect('=');
     Inc(CpInAliasType);
     t := CpParseTypeId;
+    if CpLastVec = 0 then CpLastVec := dep;
+    t := CpApplyVec(t);
     Dec(CpInAliasType);
     CpExpect(';');
     d := CtDecl(cdkTypedef, CpScope, name, tok);

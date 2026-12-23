@@ -111,6 +111,7 @@ begin
 end;
 
 function CxbType(t: Integer): Integer; forward;
+function CxbSizeAlign(t: Integer; var size, align: Integer): Boolean; forward;
 function CxbDeclName(d: Integer): Integer; forward;
 
 { the name of declaration d in a mangled name. crtl's va_list element,
@@ -682,6 +683,12 @@ begin
     end;
     ctkClass, ctkEnum: r := CxaTyNamed(CxbDeclName(CtTDecl[t]));
     ctkMemPtr: r := CxaTyMemPtr(CxbType(CtTSub2[t]), CxbType(CtTSub[t]));
+    ctkTrait:
+      if (CtVecBytes(t) > 0) and CxbSizeAlign(CtVecElem(t), l, dn) and (l > 0) then begin
+        r := CxaTyArray(CtVecBytes(t) div l, CxbType(CtVecElem(t)));
+        CxaTCode[r] := 'v' + CxaTCode[r];
+      end
+      else begin CxbErr := 'a type with no mangling: ' + CtTypeStr(t); r := CxaTyBuiltin('i'); end;
     ctkTParam: r := CxaTyTParam(CtDIndex[CtTDecl[t]]);
     { a placeholder return type (a template's pattern keeps it): auto Da,
       decltype(auto) Dc }
@@ -1386,6 +1393,10 @@ begin
       Result := False;
     end;
     ctkPtr: begin size := 8; align := 8; end;
+    ctkTrait:
+      if CtVecBytes(u) > 0 then begin size := CtVecBytes(u); align := size; end
+      else if (CtTName[u] = '_Complex') and CxbSizeAlign(CtListAt(CtTList[u], 0), size, align) then size := size * 2
+      else Result := False;
     ctkMemPtr: begin
       align := 8;
       if CtTKind[CtTSub[u]] = ctkFunc then size := 16 else size := 8;

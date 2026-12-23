@@ -714,7 +714,8 @@ begin
           else if CAttrModeName(attrText) = 'di' then CAttrModeBytes := 8
           else if (CAttrModeName(attrText) = 'word') or (CAttrModeName(attrText) = 'pointer') then
             CAttrModeBytes := TARGET_PTR_SIZE;
-          if CLexUserFile and (CAttrHasWord(attrText, 'vector_size') or CAttrHasWord(attrText, '__vector_size__')) then
+          if (CLexUserFile and (CAttrHasWord(attrText, 'vector_size') or CAttrHasWord(attrText, '__vector_size__'))) or
+             CAttrHasWord(attrText, '__pxx_vector_size__') then
           begin
             CAttrVector := True;
             CAttrVecLog := CAttrVecLogOf(attrText);

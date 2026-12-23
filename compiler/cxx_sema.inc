@@ -43,6 +43,7 @@ procedure CxsCast(n: Integer); forward;
 procedure CxsStmt(n: Integer); forward;
 function CxsSynName(d, tok: Integer): Integer; forward;
 procedure CxsConvert(n, t: Integer); forward;
+function CxsVecElemSize(t: Integer): Integer; forward;
 procedure CxsInitListTo(n, t: Integer); forward;
 function CxsAnonFieldIn(sc: Integer; const name: AnsiString; depth: Integer): Integer; forward;
 function CxsListCtor(cls: Integer): Integer; forward;
@@ -3289,6 +3290,16 @@ begin
   if nt = 1 then Result := f;
 end;
 
+{ integer vectors of the same element size: a comparison's result (signed
+  elements) converts to the unsigned vector without a cast, as in g++ }
+function CxsVecSameShape(a, b: Integer): Boolean;
+begin
+  Result := (CtVecBytes(a) > 0) and (CtVecBytes(a) = CtVecBytes(b)) and
+            (CxsVecElemSize(a) = CxsVecElemSize(b)) and
+            (CtTKind[CtVecElem(a)] = ctkBuiltin) and (CtTKind[CtVecElem(b)] = ctkBuiltin) and
+            not (CtTB[CtVecElem(a)] in [ctbFloat, ctbDouble]) and not (CtTB[CtVecElem(b)] in [ctbFloat, ctbDouble]);
+end;
+
 procedure CxsConvert(n, t: Integer);
 var src, dst, cls, args, f: Integer;
 begin
@@ -3331,6 +3342,9 @@ begin
   { the target as overload resolution saw it (CxoIcs): a closed template-id
     is its existing instance }
   t := CxoExistingTarget(t);
+  if (src >= 0) and ((CtVecBytes(t) > 0) or (CtVecBytes(src) > 0)) and not CxsIsClassT(CtUnqual(src)) and not CxsIsClassT(CtUnqual(t)) and
+     not CtIsRef(t) and (CtUnqual(CtNonRef(src)) <> CtUnqual(t)) and not CxsIsVoid(t) and not CxsVecSameShape(src, t) then
+    CxsError(n, 'no conversion from ' + CtTypeStr(src) + ' to ' + CtTypeStr(t) + ' without a cast');
   if CtIsRef(t) then
   begin
     dst := CtTSub[t];
@@ -3478,8 +3492,16 @@ begin
   Result := CtTBuiltin[ctbBool];
 end;
 
+{ the size of an element of vector t }
+function CxsVecElemSize(t: Integer): Integer;
+var al: Integer;
+begin
+  if not CxbSizeAlign(CtVecElem(t), Result, al) then Result := 1;
+end;
+
 procedure CxsToBool(n: Integer);
 begin
+  if CtVecBytes(CtNType[n]) > 0 then begin CxsError(n, 'a vector where a condition is needed'); Exit; end;
   if CxsIsBuiltin(CtNType[n], ctbBool) then Exit;
   if CxsIsClassT(CtUnqual(CtNType[n])) then
     CxsClassToScalar(n, CxsBoolT);   { contextual conversion: operator bool() }
@@ -4825,6 +4847,31 @@ begin
             CxsIsBuiltin(CtNType[n], ctbNullptr);
 end;
 
+{ a op b with a GNU vector among them: a scalar stands for every element, a
+  comparison makes the vector of signed integers of that size }
+function CxsVecBinary(n: Integer; const op: AnsiString; a, b, ta, tb: Integer): Integer;
+var v, w, es, al: Integer;
+begin
+  if CtVecBytes(ta) > 0 then v := CtUnqual(ta) else v := CtUnqual(tb);
+  w := v;
+  Result := v;
+  if CtVecBytes(ta) = 0 then CxsConvert(a, CtVecElem(v))
+  else if CtVecBytes(tb) = 0 then CxsConvert(b, CtVecElem(v))
+  else if CtVecBytes(ta) <> CtVecBytes(tb) then CxsError(n, 'vectors of different sizes in `' + op + '`');
+  if CxsIsCompare(op) and CxbSizeAlign(CtVecElem(v), es, al) then
+  begin
+    case es of
+      1: w := CtTBuiltin[ctbSChar];
+      2: w := CtTBuiltin[ctbShort];
+      4: w := CtTBuiltin[ctbInt];
+    else
+      if CxsIsBuiltin(CtVecElem(v), ctbLLong) or CxsIsBuiltin(CtVecElem(v), ctbULLong) then w := CtTBuiltin[ctbLLong]
+      else w := CtTBuiltin[ctbLong];
+    end;
+    Result := CtTyVec(w, CtVecBytes(v));
+  end;
+end;
+
 procedure CxsBinary(n: Integer);
 var a, b, ta, tb, t: Integer; op: AnsiString;
 begin
@@ -4891,6 +4938,10 @@ begin
   CxsDecay(b);
   ta := CxsArithT(a);
   tb := CxsArithT(b);
+  if (CtVecBytes(ta) > 0) or (CtVecBytes(tb) > 0) then begin
+    CtNType[n] := CxsVecBinary(n, op, a, b, ta, tb);
+    Exit;
+  end;
   if (op = '<<') or (op = '>>') then
   begin
     t := CxsPromote(ta);
@@ -4986,7 +5037,10 @@ begin
     an auto_bb_flag; `=` converts in CxsConvert) }
   if (op <> '=') and CxsIsClassT(CtUnqual(CtNType[b])) then CxsClassToScalar(b, CtUnqual(t));
   CxsDecay(b);
-  if op = '=' then CxsConvert(b, CtUnqual(t))
+  if (op <> '=') and (CtVecBytes(t) > 0) then begin
+    if CtVecBytes(CtNType[b]) = 0 then CxsConvert(b, CtVecElem(t));
+  end
+  else if op = '=' then CxsConvert(b, CtUnqual(t))
   else if (op = '<<=') or (op = '>>=') then CxsConvert(b, CxsPromote(CxsArithT(b)))
   else if CxsIsScalarArith(t) and CxsIsScalarArith(CtNType[b]) then
     CxsConvert(b, CxsCommonArith(t, CxsArithT(b)));
@@ -5130,6 +5184,14 @@ begin
   CxsExpr(a);
   CxsExpr(b);
   if CxsTryOperator(n, '[]', a, b) then Exit;
+  if CtVecBytes(CtNType[a]) > 0 then begin
+    { an element of a vector }
+    CxsDecay(b);
+    if CxsIsClassT(CtUnqual(CtNType[b])) then CxsClassToScalar(b, CtTBuiltin[ctbLong]);
+    CtNType[n] := CtTyCv(CtVecElem(CtNType[a]), CtTCv[CtNType[a]]);
+    if CtNCat[a] = ccPrvalue then CtNCat[n] := ccPrvalue else CtNCat[n] := CtNCat[a];
+    Exit;
+  end;
   if not CxsIsPtr(CtUnqual(CtNType[b])) and (CtTKind[CtUnqual(CtNonRef(CtNType[b]))] <> ctkArray) then begin
     CxsClassToPtr(a);
     a := CtNA[n];
@@ -5556,11 +5618,11 @@ begin
     C compound literal initializer_list's backing array is. fmt's
     FMT_APPLY_VARIADIC, `(void) unused {0, (expr, 0)...}`, was "a scalar
     initialised from several values" }
-  if (CtNIVal[n] = 5) and (t >= 0) and (CtTKind[CtUnqual(t)] = ctkArray) and (CtNKid[n] >= 0) and
+  if (CtNIVal[n] = 5) and (t >= 0) and ((CtTKind[CtUnqual(t)] = ctkArray) or (CtVecBytes(t) > 0)) and (CtNKid[n] >= 0) and
      (CtNKind[CtNKid[n]] = cnkInitList) and (CtNNext[CtNKid[n]] < 0) then
   begin
     a := CtNKid[n];
-    if CtTN[CtUnqual(t)] < 0 then
+    if (CtTKind[CtUnqual(t)] = ctkArray) and (CtTN[CtUnqual(t)] < 0) then
       t := CtTyCv(CtTyArray(CtTSub[CtUnqual(t)], CtKidCount(a)), CtTCv[t]);
     CxsInitListTo(a, t);
     CtNKind[n] := cnkInitList;
@@ -5614,6 +5676,16 @@ begin
     a := CtNKid[n];
     if (a >= 0) and (CtNKind[a] = cnkInitList) then a := CtNKid[a];
     if (a >= 0) and (CtNNext[a] >= 0) then begin CxsError(n, 'a scalar initialised from several values'); Exit; end;
+    if (a < 0) and (CtVecBytes(t) > 0) then
+    begin
+      { V (): every element zero, an empty list }
+      CtNKind[n] := cnkInitList;
+      CtNKid[n] := -1;
+      CtNA[n] := -1;
+      CtNType[n] := CtUnqual(t);
+      CtNCat[n] := ccPrvalue;
+      Exit;
+    end;
     if a < 0 then
     begin
       a := CtNode(cnkIntLit, CtNTok[n]);
@@ -6543,6 +6615,21 @@ begin
       g := CtDNextInScope[g];
     end;
   end
+  else if CtVecBytes(t) > 0 then
+  begin
+    k := CtNKid[n];
+    if (k >= 0) and (CtNNext[k] < 0) and (CtNKind[k] <> cnkInitList) and (CtUnqual(CtNonRef(CtNType[k])) = t) then
+    begin
+      { V {v}: the value itself }
+      CtNKind[n] := cnkCast; CtNA[n] := k; CtNKid[n] := -1;
+      CtNType[n] := t; CtNCat[n] := ccPrvalue;
+      Exit;
+    end;
+    if CtKidCount(n) > CtVecBytes(t) div CxsVecElemSize(t) then CxsError(n, 'more values than ' + CtTypeStr(t) + ' has elements');
+    while k >= 0 do begin CxsConvert(k, CtVecElem(t)); k := CtNNext[k]; end;
+    CtNType[n] := t;
+    CtNCat[n] := ccPrvalue;
+  end
   else if CtTKind[t] = ctkArray then
   begin
     k := CtNKid[n];
@@ -6890,6 +6977,11 @@ begin
           CtNType[n] := CtNType2[CtNNext[k]]
         else if (k >= 0) and (CtNKind[k] = cnkTypeExpr) and (CtNStr[n] = '__builtin_bit_cast') then
           CtNType[n] := CtNType2[k]
+        else if (k >= 0) and (CtNStr[n] = '__builtin_shuffle') then CtNType[n] := CtUnqual(CtNType[k])
+        else if (k >= 0) and (CtNStr[n] = '__builtin_convertvector') and (CtNNext[k] >= 0) then
+          CtNType[n] := CxsResolveT(CtNType2[CtNNext[k]])
+        else if (k >= 0) and (CtNStr[n] = '__builtin_shufflevector') and (CtVecBytes(CtNType[k]) > 0) then
+          CtNType[n] := CtTyVec(CtVecElem(CtNType[k]), (CtKidCount(n) - 2) * CxsVecElemSize(CtNType[k]))
         else if CtNStr[n] = '__builtin_offsetof' then
           CtNType[n] := CtTBuiltin[ctbULong];
         if CtNType[n] < 0 then
@@ -7211,6 +7303,13 @@ begin
       CxsExpr(i);
       if (CtNKind[i] = cnkStrLit) and (CtTN[t] < 0) then CtDType[d] := CtTyArray(CtTSub[t], CtTN[CtNType[i]]);
     end;
+    Exit;
+  end;
+  if (CtNKind[i] = cnkInitList) and ((st <> 2) or (CtNKid[i] < 0)) and (CtVecBytes(t) > 0) then
+  begin
+    { a GNU vector's list, elements }
+    CxsInitListTo(i, CtUnqual(t));
+    CxsSetDone(i);
     Exit;
   end;
   if CtNKind[i] = cnkInitList then

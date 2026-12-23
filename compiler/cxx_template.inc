@@ -337,6 +337,10 @@ begin
   if CtListLen(types) < 1 then begin CxtWhy := name + ' without operands'; Exit; end;
   t := CtListAt(types, 0);
   u := CtUnqual(t);
+  if (Copy(name, 1, 7) = '_Vector') or (name = '_Complex') then begin
+    Result := CtTyTrait(name, CtListFrom([u], 1));
+    Exit;
+  end;
   if name = '__underlying_type' then begin
     if CtTKind[u] = ctkEnum then Result := CxtEnumUnderlying(CtTDecl[u])
     else CxtWhy := '__underlying_type of a non-enum';
@@ -1404,7 +1408,7 @@ begin
     if CxtArgsTypesDependent(r) then Result := CtTyTrait(CtTName[t], r)
     else begin
       r := CxtTypeTrait(CtTName[t], r);
-      if r >= 0 then Result := r;
+      if r >= 0 then Result := CtTyCv(r, CtTCv[t]);
     end;
     Exit;
   end;

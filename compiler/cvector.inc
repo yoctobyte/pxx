@@ -422,9 +422,12 @@ begin
   Result := CAttrVecLogOf(o);
 end;
 
-{ the vector_size mark on a token of [lo, hi], taken off: log2 of the size,
-  63 for a size the lexer could not read; -1 none }
-function CVecTakeMark(lo, hi: Integer): Integer;
+{ the vector_size mark on a token of [lo, hi]: log2 of the size, 63 for a
+  size the lexer could not read; -1 none. The mark is taken off, or with
+  keep flagged as used (bit 31): a parameter list is parsed twice, and with
+  the mark gone `void f (double x __attribute__ (...))` had a vector
+  parameter outside and a double inside }
+function CVecTakeMark(lo, hi: Integer; keep: Boolean): Integer;
 var k: Integer;
 begin
   Result := -1;
@@ -434,7 +437,8 @@ begin
     if (k < TokCount) and ((CAttrAlignValues[k] and $40000000) <> 0) then
     begin
       Result := (CAttrAlignValues[k] shr 24) and $3F;
-      CAttrAlignValues[k] := CAttrAlignValues[k] and $FFFFFF;
+      if keep then CAttrAlignValues[k] := CAttrAlignValues[k] or Integer($80000000)
+      else CAttrAlignValues[k] := CAttrAlignValues[k] and $FFFFFF;
       if (Result >= 32) and (Result < 63) then Result := CVecLogOfText(CVecText[Result - 32]);
       if Result > 20 then Error('C: a vector_size pxx cannot read (a power of two, written with integers and sizeof)');
     end;

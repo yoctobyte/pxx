@@ -455,6 +455,10 @@ begin
     else
       Result := False;
     end;
+    ctkTrait:
+      if CtVecBytes(u) > 0 then begin size := CtVecBytes(u); align := size; end
+      else if (CtTName[u] = '_Complex') and CxeSizeAlign(CtListAt(CtTList[u], 0), size, align) then size := size * 2
+      else Result := False;
     ctkPtr, ctkMemPtr: begin
       size := 8; align := 8;
       if (CtTKind[u] = ctkMemPtr) and (CtTKind[CtTSub[u]] = ctkFunc) then size := 16;

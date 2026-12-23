@@ -108,7 +108,6 @@ const
                               when the variable is defined): `extern const T
                               x[];` in a header gives the definition external
                               linkage ([basic.link]/3) }
-  cdfVector   = $1000000000; { a typedef with vector_size, which pxx has not }
   cdfNoUnique = $800000000; { a member declared [[no_unique_address]]: an empty one
                               overlaps like an empty base (Itanium ABI) }
   cdfExternInst = $100000000; { an instance named by `extern template class X<..>;`,
@@ -635,6 +634,31 @@ end;
 function CtIsArithmetic(t: Integer): Boolean;
 begin
   Result := CtIsIntegral(t) or CtIsFloating(t);
+end;
+
+{ a GNU vector type, `elem __attribute__ ((vector_size (bytes)))`: the trait
+  _Vector<bytes> of its element type. feature-c-gnu-vector-types }
+function CtTyVec(elem, bytes: Integer): Integer;
+var s: AnsiString;
+begin
+  Str(bytes, s);
+  Result := CtTyTrait('_Vector' + s, CtListFrom([CtUnqual(elem)], 1));
+end;
+
+{ the size of vector type t, 0 when it is none }
+function CtVecBytes(t: Integer): Integer;
+var i: Integer;
+begin
+  Result := 0;
+  if t < 0 then Exit;
+  t := CtUnqual(t);
+  if (CtTKind[t] <> ctkTrait) or (Copy(CtTName[t], 1, 7) <> '_Vector') then Exit;
+  for i := 8 to Length(CtTName[t]) do Result := Result * 10 + Ord(CtTName[t][i]) - Ord('0');
+end;
+
+function CtVecElem(t: Integer): Integer;
+begin
+  Result := CtListAt(CtTList[CtUnqual(t)], 0);
 end;
 
 { is the type (or something inside it) a template parameter or otherwise dependent? }

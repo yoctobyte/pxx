@@ -10802,10 +10802,10 @@ begin
     type is the vector }
   if CVecSeen then
   begin
-    vecLog := CVecTakeMark(declTok0, TokPos - 1);
+    vecLog := CVecTakeMark(declTok0, TokPos - 1, True);
     if (vecLog < 0) and (CurTok.Kind = tkIdent) and (TokPos < TokCount) and
        (Tokens[TokPos].Kind in [tkSemicolon, tkComma, tkAssign, tkEq, tkRParen]) then
-      vecLog := CVecTakeMark(TokPos, TokPos);
+      vecLog := CVecTakeMark(TokPos, TokPos, True);
     if (vecLog < 0) and (CVecPend >= 0) then begin vecLog := CVecPend; CVecPend := -1; end;
     if vecLog >= 0 then
     begin
@@ -31588,7 +31588,7 @@ begin
   end;
   CTypedefPendingVolatile := CRangeHasVolatile(tdFirstTok - 1, tdVolEnd);
   { vector_size anywhere in the statement is its base type's }
-  CVecPend := CVecTakeMark(tdFirstTok - 1, tdVolEnd);
+  CVecPend := CVecTakeMark(tdFirstTok - 1, tdVolEnd, False);
 
   isAggregate := ((CurTok.Kind = tkRecord) or
                   ((CurTok.Kind = tkIdent) and (CurTok.SVal = 'union'))) and
@@ -32040,7 +32040,7 @@ procedure CCheckVectorAttrs(upTo: Integer);
 var i: Integer;
 begin
   for i := 0 to upTo - 1 do
-    if (CAttrAlignValues[i] and $40000000) <> 0 then
+    if ((CAttrAlignValues[i] and $40000000) <> 0) and (CAttrAlignValues[i] > 0) then
     begin
       CurTok.Line := Tokens[i].Line;
       Error('C: __attribute__((vector_size)) here is not supported; use a typedef');
