@@ -1,0 +1,43 @@
+# for n in .. over a parameter n: a crash with range, or the caller's variable changed
+def f(n):
+    for n in [1, 2]: pass
+    return n
+xs = [["q"], 5]
+for v in xs:
+    r = f(v)
+    print(r, v)
+def g(n):
+    for n in range(3): pass
+    return n
+print(g("a"), g(7))
+z = "keep"
+w = [z]
+print(g(w[0]), w, z)
+def two_arg(n):
+    c = 0
+    for n in range(1, n + 1):
+        c += 1
+    return c, n
+print(two_arg(5))
+def h(a, b):
+    for i, (a, b) in enumerate([(1, "x"), (2, "y")]): pass
+    return a, b
+y = ["k", 9]
+print(h(y[0], y[1]), y)
+def k(n):
+    for n in range(0): pass
+    return n
+print(k("same"), k(3.5))
+def loc():
+    n = "a"
+    for n in range(3): pass
+    return n
+print(loc())
+import io
+def u(fh):
+    with io.StringIO("t") as fh:
+        return fh.read()
+q = ["name"]
+print(u(q[0]), q)
+def c(n): return [n for n in range(2)], n
+print(c("p"))

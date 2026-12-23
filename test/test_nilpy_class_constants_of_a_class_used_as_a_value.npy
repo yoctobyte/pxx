@@ -1,0 +1,26 @@
+# self.TABLE[i] in a class that is also held in a list read the table's address
+class T:
+    M = {1: "9-bit", 2: "10-bit"}
+    L = [5, 6]
+    U = (7, 8)
+    S = "abc"
+    B = b"xy"
+    def f(self): return self.M[1], self.L[0], self.U[1], self.S[0], self.B[0]
+    def g(self):
+        self.L.append(9)
+        self.M[3] = "z"
+        self.L[0] += 1
+        return self.L, self.M.get(3), len(self.L), self.S.upper(), [x for x in self.U]
+class V(T):
+    def h(self): return self.L[-1], self.M[2]
+reg = [T, V]
+print(T().f(), T().M[1], T.M[2], T().L[0])
+a = T(); print(a.M[1], a.L[1] + 1, a.g())
+print(V().h(), list(V().M.keys()), T.L)
+for c in reg: print(c().f(), c.L[0], c().L[1])
+class In:
+    class Cfg: names = ["n"]
+    cfg = Cfg()
+    def go(self): return self.cfg.names[0]
+r = {"in": In}
+print(In().go(), r["in"]().go(), In().cfg.names[0])

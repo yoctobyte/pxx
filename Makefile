@@ -6331,6 +6331,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_runi26 | diff -u test/test_nilpy_repr_unicode_printable.expected -
 	./$(COMPILER) test/test_nilpy_math_special_functions.npy $(TESTTMP)/test_nilpy_mspec26
 	$(TESTTMP)/test_nilpy_mspec26 | diff -u test/test_nilpy_math_special_functions.expected -
+	./$(COMPILER) test/test_nilpy_a_for_target_rebinds_a_parameter.npy $(TESTTMP)/test_nilpy_forparam26
+	$(TESTTMP)/test_nilpy_forparam26 | diff -u test/test_nilpy_a_for_target_rebinds_a_parameter.expected -
+	./$(COMPILER) test/test_nilpy_class_constants_of_a_class_used_as_a_value.npy $(TESTTMP)/test_nilpy_clsconst26
+	$(TESTTMP)/test_nilpy_clsconst26 | diff -u test/test_nilpy_class_constants_of_a_class_used_as_a_value.expected -
 	./$(COMPILER) test/test_nilpy_enum_functional_form.npy $(TESTTMP)/test_nilpy_enumfn26
 	$(TESTTMP)/test_nilpy_enumfn26 | diff -u test/test_nilpy_enum_functional_form.expected -
 	./$(COMPILER) test/test_nilpy_delattr.npy $(TESTTMP)/test_nilpy_delattr26

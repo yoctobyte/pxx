@@ -36914,6 +36914,7 @@ begin
       hidden name (PyCompHiddenLoopName above, so its variable cannot leak), and
       that name IS the counter with nothing outside able to observe its terminal
       value — so comprehensions keep the old shape and pay nothing. }
+    if PyTypingPass then PyNoteLocalType(name, tyInt64, REC_NONE);
     userSym := symIdx;
     symIdx := AllocVar(PyCompHiddenLoopName(forTokIdx, 1), tyInt64);
   end;
@@ -38363,6 +38364,25 @@ begin
   end;
 end;
 
+{ Is the name at i a target of a `for` statement, or what a `with .. as` binds? }
+function PyIsForOrAsTarget(i, lo: Integer): Boolean;
+var j: Integer;
+begin
+  Result := False;
+  if Tokens[i - 1].Kind = tkDot then Exit;
+  j := i - 1;
+  if (Tokens[j].Kind = tkIdent) and TokenCaseEqual(j, 'as') then
+  begin
+    while (j > lo) and not (Tokens[j].Kind in [tkNewline, tkIndent, tkDedent]) do Dec(j);
+    Result := (Tokens[j + 1].Kind = tkIdent) and TokenCaseEqual(j + 1, 'with');
+    Exit;
+  end;
+  while (j > lo) and ((Tokens[j].Kind in [tkComma, tkLParen, tkLBrack, tkStar]) or
+                      ((Tokens[j].Kind = tkIdent) and not TokenCaseEqual(j, 'for'))) do Dec(j);
+  Result := ((Tokens[j].Kind = tkFor) or ((Tokens[j].Kind = tkIdent) and TokenCaseEqual(j, 'for'))) and
+            ((j = lo) or (Tokens[j - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon]));
+end;
+
 { Does the body starting at `bodyStart` REBIND the parameter `nm` — `p = ...`
   or an augmented `p += ...`? Python's rule is that rebinding a parameter is
   local to the call; this dialect passes a variant parameter CONST-BY-REF, so
@@ -38407,6 +38427,12 @@ begin
             PyIdentIsUnpackTarget(i) then
     begin
       { `p, end = f(p)` rebinds p as surely as `p = ...` does }
+      Result := True;
+      Exit;
+    end
+    { ...and so does the target of a `for` statement or of a `with .. as` }
+    else if (Tokens[i].Kind = tkIdent) and (GetTokenStr(i) = nm) and PyIsForOrAsTarget(i, bodyStart) then
+    begin
       Result := True;
       Exit;
     end;
@@ -61118,7 +61144,7 @@ begin
           ASTIVal[sub] := cvIdx;
           ASTTk[sub] := Ord(Syms[cvIdx].TypeKind);
           tk := Syms[cvIdx].TypeKind;
-          recId := REC_NONE;
+          recId := Syms[cvIdx].RecName;
           Next;                        { consume the field name }
           node := sub;
           outTk := tk;
@@ -62481,7 +62507,7 @@ begin
               node := AllocNode(AN_IDENT);
               ASTIVal[node] := fldIdx;
               ASTTk[node] := Ord(Syms[fldIdx].TypeKind);
-              tk := Syms[fldIdx].TypeKind; recName := REC_NONE;
+              tk := Syms[fldIdx].TypeKind; recName := Syms[fldIdx].RecName;
               Result := node;
               Exit;
             end;
@@ -64913,7 +64939,7 @@ begin
           ASTIVal[node] := fldIdx;
           ASTTk[node] := Ord(Syms[fldIdx].TypeKind);
           tk := Syms[fldIdx].TypeKind;
-          recName := REC_NONE;
+          recName := Syms[fldIdx].RecName;   { `self.TABLE[i]`: which class it holds }
           Next;   { consume field name }
           Continue;
         end;
