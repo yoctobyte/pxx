@@ -1,6 +1,6 @@
 ---
 title: "C++17: library calls the constant evaluator does not fold yet"
-status: open
+status: done
 priority: 40
 area: cxx17-frontend
 created: 2026-12-23
@@ -16,12 +16,6 @@ evaluate" (an error, no wrong value):
 - `std::variant`'s index and get: "_Move_assign_base is not a constexpr
   constructor";
 - `for (auto i = std::rbegin (a); i != std::rend (a); ++i)`: "a class value".
-
-A value that differs from g++: `std::__is_constant_evaluated ()` is false in
-constant evaluation, because `__has_builtin (__builtin_is_constant_evaluated)`
-answers no and libstdc++ then returns plain `false`. The library's other
-branch gives the same results. Belongs with
-feature-cpp17-libstdcxx-15-header-census.
 
 Folded today: std::array, tuple's get, pair, min/max/clamp, initializer_list,
 size/begin/end, string_view, `*std::rbegin (a)`, `std::optional<int> (5).value ()`.
@@ -42,3 +36,26 @@ size/begin/end, string_view, `*std::rbegin (a)`, `std::optional<int> (5).value (
 
 Rows: string_view_calls_in_constant_evaluation,
 defaulted_constructors_in_constant_evaluation.
+
+Later the same day, the rest of the list (optional, variant, reverse
+iterators):
+
+- A constexpr object's constructor is chosen before its fields are read
+  (`std::in_place`, named by an optional's initializer first).
+- An inherited constructor is constexpr when the base's is; a class member
+  its constructor does not name is default constructed; a defaulted copy
+  reads the source; a default constructor that is a member template
+  (std::variant's in C++17) is resolved as `C d {};` resolves it.
+- A constexpr variable or temporary has a place while a call runs on it, one
+  per variable, so `this`, `&a`, `&a.x`, std::addressof and references a
+  call returns work and compare equal where they should. A returned pointer
+  to such an object moves with it to the caller.
+- `++i;` of a class whose operator returns *this: a dropped value may be a
+  class.
+- `if (T x = e)`, `while (T x = e)` and `for (; T x = e; )`.
+
+`std::__is_constant_evaluated ()` moved to
+feature-cpp17-libstdcxx-15-header-census.
+
+Rows: constexpr_optional_variant_and_reverse_iterators,
+constexpr_object_addresses_and_declared_conditions.

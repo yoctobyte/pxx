@@ -190,3 +190,11 @@ the 4 SIGSEGV into the ratio:437 parse error; 3b39d338ca with g++'s feature
 macros, 80. Parsing whole is not compiling: the census's next column is the
 first error past the parse (instantiation, constexpr, lowering) once the
 frontend goes on to them.
+
+## std::__is_constant_evaluated
+
+It is false in constant evaluation: `__has_builtin
+(__builtin_is_constant_evaluated)` answers no, so libstdc++ returns plain
+`false`, and the builtin itself is an error in constant evaluation. The
+library's other branch gives the same results. Answering 1 needs the evaluator
+to know when a constant is required and when it only folds as an optimization.

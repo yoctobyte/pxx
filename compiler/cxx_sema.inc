@@ -2618,6 +2618,11 @@ begin
   { not in the name index either: a later rehash would file it
     under its scope, and a lookup of the class name find it }
   CtDFlags[nd] := cdfCtor or cdfInline or cdfNoLookup;
+  { constexpr when the base's is: `constexpr std::optional<int> o (5);`
+    constructs its _Optional_base through one }
+  if ((CtDFlags[k] and cdfConstexpr) <> 0) or
+     ((CtDPattern[k] >= 0) and ((CtDFlags[CtDPattern[k]] and cdfConstexpr) <> 0)) then
+    CtDFlags[nd] := CtDFlags[nd] or cdfConstexpr;
   CtDAccess[nd] := CtDAccess[k];
   CtDType[nd] := CtDType[k];
   ps := CtScope(cskFunc, CtDInner[cls], nd);
@@ -8183,12 +8188,39 @@ end;
 { the constexpr evaluator's hook: constexpr function f analysed before
   it is evaluated (not in a SFINAE probe, whose errors are swallowed) }
 procedure CxsAnalyseConstexpr(f: Integer);
+var fn, cls, sc, un: Integer;
 begin
+  { a constexpr object: its constructor chosen before its fields are read
+    (`inline constexpr in_place_t in_place { };`, named by a constant
+    optional's initializer before anything else used it) }
+  if (f >= 0) and (CtDKind[f] = cdkVar) then begin
+    if (CxtProbe > 0) or ((CtDFlags[f] and cdfConstexpr) = 0) or (CtDBody[f] < 0) or (CtDScope[f] < 0) or
+       (CtDType[f] < 0) or not (CtSKind[CtDScope[f]] in [cskNamespace, cskClass]) or
+       not CxsIsClassT(CtUnqual(CtDType[f])) or CxsIsTemplated(f) then Exit;
+    fn := CxsFn; cls := CxsThisCls; sc := CxsScope; un := CxsUneval;
+    CxsUneval := 0;
+    CxsVarInit(f);
+    CxsFn := fn; CxsThisCls := cls; CxsScope := sc; CxsUneval := un;
+    Exit;
+  end;
   if (f < 0) or (CxtProbe > 0) or (CtDKind[f] <> cdkFunc) or (CtDBody[f] < 0) then Exit;
   if (CtDFlags[f] and cdfConstexpr) = 0 then Exit;
   if CxsIsTemplated(f) then Exit;
   if (f < Length(CxsFnDone)) and (CxsFnDone[f] <> 0) then Exit;
   CxsFunction(f);
+end;
+
+{ the initializer `C d;` stands for, C's default constructor chosen by
+  overload resolution as `C d {};` chooses it; -1 when there is none to choose }
+function CxsDefaultOf(d: Integer): Integer;
+var fn, cls, sc, un: Integer;
+begin
+  Result := -1;
+  if (CxtProbe > 0) or (CtDScope[d] < 0) or CxsIsTemplated(d) or not CxsIsClassT(CtUnqual(CtDType[d])) then Exit;
+  fn := CxsFn; cls := CxsThisCls; sc := CxsScope; un := CxsUneval;
+  CxsFn := -1; CxsThisCls := -1; CxsScope := CtDScope[d]; CxsUneval := 0;
+  Result := CxsInit(d, 1, CtNode(cnkInitList, CtDTok[d]), CtDTok[d]);
+  CxsFn := fn; CxsThisCls := cls; CxsScope := sc; CxsUneval := un;
 end;
 
 var
@@ -8449,6 +8481,7 @@ begin
   CxeNoexceptHook := @CxsNoexceptIn;    { noexcept(e) met by the constexpr evaluator first }
   CxeCaptureHook := @CxlCaptureK;       { a closure object in a constant expression }
   CxeAnalyseHook := @CxsAnalyseConstexpr;   { a constexpr body analysed before it is evaluated }
+  CxeDefaultHook := @CxsDefaultOf;
   CxePrepHook := @CxsPrepClass;   { sizeof(an instance) met by the constexpr evaluator first }
   CxoAddrOfHook := @CxsAddrOfOverload;   { overload-set arguments in overload resolution }
   CxtDecltypeOf := @CxsDecltypeIn;       { decltype(e) in an instantiated body }

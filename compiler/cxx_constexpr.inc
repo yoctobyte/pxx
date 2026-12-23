@@ -433,6 +433,8 @@ type TCxeAnalyse = procedure(f: Integer);
 type TCxeCapture = function(cls, k: Integer; var fld, init: Integer; var byRef: Boolean): Boolean;
 var CxeCaptureHook: TCxeCapture = nil;   { cxx_lambda's CxlCaptureK: closure cls's capture k }
 var CxeAnalyseHook: TCxeAnalyse = nil;   { cxx_sema's CxsAnalyseConstexpr: a body's overloads resolved before it runs }
+type TCxeDefault = function(d: Integer): Integer;
+var CxeDefaultHook: TCxeDefault = nil;   { cxx_sema's CxsDefaultOf: what `C d;` runs, a constructor template resolved }
 type TCxePrep = procedure(cls: Integer);
 var CxePrepHook: TCxePrep = nil;   { cxx_sema's CxsPrepClass: a class's base and member types resolved }
 
@@ -995,24 +997,31 @@ end;
 { the caller evaluates the lvalue once and for all, so it may have effects
   (`*p++ = x`); elsewhere the same node is evaluated again }
 var CxeLvOnce: Boolean = False;
-    CxeWrites: Integer = 0;        { stores made so far: did a failed attempt change anything? }
+    { the lowest binding stored to: did a failed attempt change anything it
+      did not make itself? An object's constructor assigning to its fields
+      does not count (`*o` of a constexpr std::optional) }
+    CxeWriteLow: Integer = MaxInt;
     CxeWantRef: Boolean = False;   { the caller of CxeCall takes the reference a call returns }
     CxeRetRef: Boolean = False;    { the function being run returns a reference }
 
 function CxeLvOf(n: Integer; ptr: Boolean; var slot, path: Integer): Boolean; forward;
 function CxeCall(n: Integer; var v: Int64): Boolean; forward;
+function CxeGivePlace(e: Integer; ptr: Boolean; var slot: Integer): Boolean; forward;
+function CxeAddrPlace(e: Integer; var slot, path: Integer): Boolean; forward;
 
 { where n is, n evaluated once: 1 = there, 0 = no place, nothing happened,
   -1 = no place but something was stored (evaluating n again is wrong) }
 function CxePlace(n: Integer; ptr: Boolean; var slot, path: Integer): Integer;
-var w: Integer;
+var w, e: Integer;
 begin
-  w := CxeWrites;
+  w := CxeWriteLow; e := CxeEnvN;
+  CxeWriteLow := MaxInt;
   CxeLvOnce := True;
   if CxeLvOf(n, ptr, slot, path) then Result := 1
-  else if CxeWrites <> w then begin Result := -1; CxeFail('an lvalue with effects that is no known place'); end
+  else if CxeWriteLow < e then begin Result := -1; CxeFail('an lvalue with effects that is no known place'); end
   else Result := 0;
   CxeLvOnce := False;
+  if w < CxeWriteLow then CxeWriteLow := w;
 end;
 
 { argument a, evaluated once where that matters: 1 = its place and value are
@@ -1196,7 +1205,7 @@ begin
   if CxeEnvNoStore[slot] or CxeEnvOpaque[slot] then begin Result := CxeFail('a store through an unknown reference'); Exit; end;
   if CxeObjOf(v, id) or CxeIsRefVal(v) or CxeAnyPtr(v) then
   else if CxeLvType(slot, path) >= 0 then v := CxeWrap(v, CxeLvType(slot, path));
-  Inc(CxeWrites);
+  if slot < CxeWriteLow then CxeWriteLow := slot;
   if path > 0 then v := CxeBitWrap(v, CxePathFld[path]);
   CxeEnvMut[slot] := True;
   if path = 0 then begin CxeEnvVal[slot] := v; Result := True; Exit; end;
@@ -1970,6 +1979,74 @@ begin
   Result := True;
 end;
 
+{ class object e (a pointer to one when ptr) that no binding holds: a
+  constexpr variable or a temporary, given one. A variable has one place,
+  whatever asks for it }
+function CxeGivePlace(e: Integer; ptr: Boolean; var slot: Integer): Boolean;
+var d, id, i: Integer;
+begin
+  Result := False;
+  d := -1;
+  if (not ptr) and (CtNKind[e] = cnkName) then begin
+    d := CtNDecl[e];
+    while (d >= 0) and (CtDKind[d] = cdkUsing) and (CtDTarget[d] >= 0) do d := CtDTarget[d];
+  end;
+  if (d >= 0) and (CtDKind[d] = cdkVar) and ((CtDFlags[d] and cdfConstexpr) <> 0) then
+    for i := 0 to CxeEnvN - 1 do
+      if (CxeEnvDecl[i] = d) and CxeEnvNoStore[i] then begin slot := i; Result := True; Exit; end;
+  if not CxeObjValue(e, ptr, id) then Exit;
+  CxeEnvPush(d, CxeObjTagged(id));
+  slot := CxeEnvN - 1;
+  if d >= 0 then CxeEnvNoStore[slot] := True;
+  Result := True;
+end;
+
+{ the place whose address `&e` is: e's, or one in a constexpr variable given
+  a place (`&tab.x`). False with slot -2 when finding out changed something }
+function CxeAddrPlace(e: Integer; var slot, path: Integer): Boolean;
+var k: Integer;
+begin
+  k := CxePlace(e, False, slot, path);
+  Result := k = 1;
+  if Result then Exit;
+  slot := -1; path := 0;
+  if k < 0 then begin slot := -2; Exit; end;
+  if CtNKind[e] = cnkName then Result := CxeGivePlace(e, False, slot)
+  else if (CtNKind[e] = cnkMember) and (CtNIVal[e] <> 1) and (CtNDecl[e] >= 0) and (CtDKind[CtNDecl[e]] = cdkField) and
+          (CtDType[CtNDecl[e]] >= 0) and not CtIsRef(CtDType[CtNDecl[e]]) then begin
+    Result := CxeAddrPlace(CtNA[e], slot, path);
+    if Result then path := CxePathAdd(path, CtNDecl[e]);
+  end;
+  if not Result and (slot <> -2) then slot := -1;
+end;
+
+{ a value a call returns, whose frame started at binding base (gone now).
+  A pointer or reference into a binding of that frame, the place `this` was
+  given for a constexpr variable or a temporary, moves with that object to
+  the caller's frame: the slot is used again by the next call. An object
+  holding such a pointer is refused }
+function CxeRehome(var v: Int64; base, depth: Integer): Boolean;
+var k, j, i, id: Integer; isRef: Boolean; f: Int64;
+begin
+  Result := True;
+  isRef := CxeIsRefVal(v);
+  if (isRef and CxeRefOf(v, k, j)) or (not isRef and CxePtrAt(v, k, j)) then begin
+    if k < base then Exit;
+    if depth > 0 then begin Result := CxeFail('an object that points to a local of a call'); Exit; end;
+    CxeEnvPush(CxeEnvDecl[k], CxeEnvVal[k]);
+    CxeEnvNoStore[CxeEnvN - 1] := CxeEnvNoStore[k];
+    if isRef then v := CxeMakeRef(CxeEnvN - 1, j) else v := CxeMakePtr(CxeEnvN - 1, j);
+    Exit;
+  end;
+  if (depth < 8) and CxeObjOf(v, id) then
+    for i := CxeObjFirst[id] to CxeObjFirst[id] + CxeObjCount[id] - 1 do
+      if CxeFldKnown[i] then begin
+        f := CxeFldVal[i];
+        if CxeIsRefVal(f) or CxeIsPtr(f) or CxeObjOf(f, k) then
+          if not CxeRehome(f, base, depth + 1) then begin Result := False; Exit; end;
+      end;
+end;
+
 function CxeCall(n: Integer; var v: Int64): Boolean;
 var f, base, m, a, k, r, sc, sThis, newThis, sObj, newObj, cnt, j, savedIdx, ts, tp, sts, stp: Integer; args: array of Int64; ret: Int64; opaque: array of Boolean; opaque0, wantRef, sRet: Boolean;
     aNode, aSlot, aPath: array of Integer;
@@ -2028,6 +2105,7 @@ begin
   if (CtNA[n] >= 0) and (CtNKind[CtNA[n]] = cnkMember) and ((CtDFlags[f] and cdfStatic) = 0) then begin
     k := CxePlace(CtNA[CtNA[n]], CtNIVal[CtNA[n]] = 1, ts, tp);
     if k < 0 then Exit;
+    if (k = 0) and CxeGivePlace(CtNA[CtNA[n]], CtNIVal[CtNA[n]] = 1, ts) then begin k := 1; tp := 0; end;
     if k = 0 then ts := -1
     else if not CxeLvLoad(ts, tp, ret) or not CxeObjOf(ret, newObj) then newObj := -1;
   end;
@@ -2155,6 +2233,7 @@ begin
   if r = cxeError then Exit;
   if (r = cxeNormal) and (CtDType[f] >= 0) and (CtTSub[CtDType[f]] = CtTBuiltin[ctbVoid]) then begin v := 0; Result := True; Exit; end;
   if r <> cxeReturn then begin Result := CxeFail(CtDName[f] + ' did not return a value'); Exit; end;
+  if not CxeRehome(ret, base, 0) then Exit;
   if CxeIsRefVal(ret) then begin
     if wantRef then begin v := ret; Result := True; Exit; end;
     if not CxeRefOf(ret, k, j) or not CxeLvLoad(k, j, ret) then begin Result := CxeFail('a returned reference that has no value'); Exit; end;
@@ -2229,9 +2308,11 @@ begin
   m := CtSFirst[CtDInner[c]];
   while m >= 0 do begin
     if (CtDKind[m] = cdkFunc) and ((CtDFlags[m] and cdfCtor) <> 0) and ((CtDFlags[m] and cdfImplicit) = 0) then begin
-      ok := CtDInner[m] >= 0;
+      { (a defaulted one has no parameter scope, nor has a member of a class
+        template not instantiated yet: `constexpr std::variant<int, char> v;`) }
+      ok := (CtDInner[m] >= 0) or ((CtDType[m] >= 0) and (CtListLen(CtTList[CtDType[m]]) = 0));
       p := -1;
-      if ok then p := CtSFirst[CtDInner[m]];
+      if CtDInner[m] >= 0 then p := CtSFirst[CtDInner[m]];
       while p >= 0 do begin
         if (CtDKind[p] = cdkParam) and (CtDBody[p] < 0) then ok := False;
         p := CtDNextInScope[p];
@@ -2313,6 +2394,30 @@ begin
   else Result := CxeObjMembers(cls, depth, id);
 end;
 
+{ evaluate n for its effects only: its value may be of any kind, a class
+  too (`++i;` of a class whose operator returns *this) }
+function CxeDiscard(n: Integer): Boolean;
+var v: Int64;
+begin
+  Inc(CxeObjOk); Inc(CxeStrOk); Inc(CxeFltOk);
+  Result := CxeEval(n, v);
+  Dec(CxeObjOk); Dec(CxeStrOk); Dec(CxeFltOk);
+end;
+
+{ an if's or a loop's condition: an expression, or a declaration, which
+  tests what it declares (B: a class object converted to bool) }
+function CxeCondition(n: Integer; var c: Int64): Boolean;
+var r: Int64;
+begin
+  Result := False;
+  if CtNKind[n] <> cnkDeclStmt then begin Result := CxeEval(n, c); Exit; end;
+  if CxeExec(n, r) <> cxeNormal then Exit;
+  Inc(CxeStrOk);
+  if CtNB[n] >= 0 then Result := CxeEval(CtNB[n], c)
+  else Result := CxeLvLoad(CxeEnvN - 1, 0, c);
+  Dec(CxeStrOk);
+end;
+
 { is there a case label inside statement n that is not a direct one of the
   switch (Duff's device)? }
 function CxeDeepCase(n, depth: Integer): Boolean;
@@ -2386,12 +2491,8 @@ begin
       end;
       CxeEnvN := base;
     end;
-    { its value is dropped, so it may be an object (`p.set (3);`) }
-    cnkExprStmt: begin
-      Inc(CxeObjOk); Inc(CxeStrOk);
-      if (CtNA[s] < 0) or CxeEval(CtNA[s], v) then Result := cxeNormal;
-      Dec(CxeObjOk); Dec(CxeStrOk);
-    end;
+    cnkExprStmt:
+      if (CtNA[s] < 0) or CxeDiscard(CtNA[s]) then Result := cxeNormal;
     cnkDeclStmt: begin
       k := CtNKid[s];
       Result := cxeNormal;
@@ -2494,7 +2595,7 @@ begin
     cnkIf: begin
       base := CxeEnvN;
       if CtNKid[s] >= 0 then begin r := CxeExec(CtNKid[s], ret); if r <> cxeNormal then Exit; end;
-      if not CxeEval(CtNA[s], c) then begin CxeEnvN := base; Exit; end;
+      if not CxeCondition(CtNA[s], c) then begin CxeEnvN := base; Exit; end;
       if CxeTruth(c) then Result := CxeExec(CtNB[s], ret)
       else if CtNC[s] >= 0 then Result := CxeExec(CtNC[s], ret)
       else Result := cxeNormal;
@@ -2502,8 +2603,10 @@ begin
     end;
     cnkWhile: begin
       Result := cxeNormal;
+      base := CxeEnvN;
       while True do begin
-        if not CxeEval(CtNA[s], c) then begin Result := cxeError; Exit; end;
+        CxeEnvN := base;
+        if not CxeCondition(CtNA[s], c) then begin Result := cxeError; Exit; end;
         if not CxeTruth(c) then Break;
         r := CxeExec(CtNB[s], ret);
         if (r = cxeReturn) or (r = cxeError) then begin Result := r; Exit; end;
@@ -2525,12 +2628,12 @@ begin
       if CtNKid[s] >= 0 then begin r := CxeExec(CtNKid[s], ret); if r <> cxeNormal then begin Result := r; CxeEnvN := base; Exit; end; end;
       while True do begin
         c := 1;
-        if (CtNA[s] >= 0) and not CxeEval(CtNA[s], c) then begin Result := cxeError; Break; end;
+        if (CtNA[s] >= 0) and not CxeCondition(CtNA[s], c) then begin Result := cxeError; Break; end;
         if not CxeTruth(c) then Break;
         r := CxeExec(CtNB[s], ret);
         if (r = cxeReturn) or (r = cxeError) then begin Result := r; Break; end;
         if r = cxeBreak then Break;
-        if (CtNC[s] >= 0) and not CxeEval(CtNC[s], v) then begin Result := cxeError; Break; end;
+        if (CtNC[s] >= 0) and not CxeDiscard(CtNC[s]) then begin Result := cxeError; Break; end;
       end;
       CxeEnvN := base;
     end;
@@ -3120,6 +3223,13 @@ var s, base: AnsiString; a, u2: Int64; u: QWord; bits, i: Integer;
 begin
   Result := False;
   s := CtNStr[n];
+  { std::addressof: the place, or one made for a constexpr variable or a
+    temporary (std::get_if (&v), optional's operator->) }
+  if (s = '__builtin_addressof') and (CtNKid[n] >= 0) and (CtNNext[CtNKid[n]] < 0) then begin
+    if CxeAddrPlace(CtNKid[n], i, bits) or ((i = -1) and CxeGivePlace(CtNKid[n], False, i)) then begin v := CxeMakePtr(i, bits); Result := True; end
+    else Result := CxeFail('the address of an object that has no place');
+    Exit;
+  end;
   { __builtin_strlen of a pointer into a string literal or constant
     array: the characters before its 0. llvm StringRef (const char *Str)
     : Length (Str ? strLen (Str) : 0), so `constexpr StringRef
@@ -3365,6 +3475,7 @@ begin
   end else begin
     d := CxeObjectVar(e, ptr);
     if (d < 0) or (CtDBody[d] < 0) or (CtDType[d] < 0) then Exit;
+    if Assigned(CxeAnalyseHook) and (CtDKind[d] = cdkVar) then CxeAnalyseHook(d);
     if ((CtDFlags[d] and cdfConstexpr) = 0) and ((CtTCv[CtUnqual(CtNonRef(CtDType[d]))] and CtCvConst) = 0) and
        ((CtTCv[CtDType[d]] and CtCvConst) = 0) then Exit;
     Result := CtDBody[d];
@@ -3456,6 +3567,12 @@ begin
     if not Result then CxeFail('a field its defaulted constructor leaves uninitialized');
     Exit;
   end;
+  { a defaulted copy or move: the field of the source object }
+  if CxeNoBody(f) and (CtNKid[init] >= 0) and (CtNNext[CtNKid[init]] < 0) then begin
+    Result := CxeObjValue(CtNKid[init], False, id) and CxeObjRaw(id, m, v);
+    if not Result then CxeFail('a field of a copied object that is not a constant');
+    Exit;
+  end;
   if (CtDFlags[f] and cdfConstexpr) = 0 then begin Result := CxeFail(CtDName[f] + ' is not a constexpr constructor'); Exit; end;
   if CtDBody[f] < 0 then begin Result := CxeFail(CtDName[f] + ' has no body'); Exit; end;
   if Assigned(CxeAnalyseHook) then CxeAnalyseHook(f);
@@ -3533,6 +3650,12 @@ begin
       if not Result then CxeFail('an array member whose elements are not constants');
     end
     else Result := CxeEval(CtDBody[m], v);
+  end
+  { a class member the constructor does not name: its default construction }
+  else if (CtDType[m] >= 0) and not CtIsRef(CtDType[m]) and (CtTKind[CtUnqual(CxtSubstType(CtDType[m]))] = ctkClass) and
+          CxeObjDefault(CtTDecl[CtUnqual(CxtSubstType(CtDType[m]))], 1, id) then begin
+    v := CxeObjTagged(id);
+    Result := True;
   end
   else Result := CxeFail('a field its constructor leaves uninitialized');
   CxeDepth := CxeDepth - 1;
@@ -3721,7 +3844,16 @@ begin
   case CtNKind[e] of
     cnkComma: if CtNA[e] < 0 then Result := CxeObjValue(CtNB[e], ptr, id);
     cnkLambda: if not ptr then Result := CxeLambdaObj(e, id);
-    cnkThis: if ptr and (CxeThisObj >= 0) then begin id := CxeThisObj; Result := True; end;
+    cnkThis:
+      if ptr and (CxeThisObj >= 0) then begin id := CxeThisObj; Result := True; end
+      else if ptr and (CxeThisSlot < 0) and (CxeThisInit >= 0) then begin
+        { `this` of a call on a constexpr variable: the object its
+          initializer makes, evaluated outside this call's frame }
+        sThis := CxeThisInit; sFrame := CxeFrameBase;
+        CxeThisInit := -1; CxeFrameBase := CxeEnvN;
+        Result := CxeObjValue(sThis, False, id);
+        CxeThisInit := sThis; CxeFrameBase := sFrame;
+      end;
     cnkUnary:
       if CtNDecl[e] < 0 then begin
         if ptr and (CtNOp[e] = '&') then Result := CxeObjValue(CtNA[e], False, id)
@@ -3757,10 +3889,17 @@ begin
         if (CtDKind[d] <> cdkVar) or ((CtDFlags[d] and cdfConstexpr) = 0) or not CxeObjType(CtDType[d]) then Exit;
         { `constexpr Tab tab;`: its default constructor }
         if CtDBody[d] < 0 then begin
-          if not CtIsRef(CtDType[d]) and ((CtDFlags[d] and cdfExtern) = 0) then
+          if not CtIsRef(CtDType[d]) and ((CtDFlags[d] and cdfExtern) = 0) then begin
             Result := CxeObjDefault(CtTDecl[CtUnqual(CxtSubstType(CtDType[d]))], 0, id);
+            { std::variant's default constructor is a member template }
+            if not Result and Assigned(CxeDefaultHook) then begin
+              k := CxeDefaultHook(d);
+              if k >= 0 then Result := CxeObjValue(k, False, id);
+            end;
+          end;
           Exit;
         end;
+        if Assigned(CxeAnalyseHook) then CxeAnalyseHook(d);
         if not CxeInitEnter(d) then Exit;
         sThis := CxeThisInit; sObj := CxeThisObj;
         CxeThisInit := -1; CxeThisObj := -1;
@@ -3783,13 +3922,13 @@ begin
           Exit;
         end;
         if (f >= 0) and (CtDKind[f] <> cdkFunc) then Exit;
-        if ((f < 0) or ((CtDBody[f] < 0) and (CtDPattern[f] < 0))) and (k < 0) then begin
+        if ((f < 0) or ((CtDBody[f] < 0) and (CtDPattern[f] < 0)) or CxeNoBody(f)) and (k < 0) then begin
           if (f >= 0) and ((CtDFlags[f] and cdfDeleted) = 0) then Result := CxeObjMembers(CtTDecl[t], 0, id)
           else Result := CxeObjDefault(CtTDecl[t], 0, id);
           Exit;
         end;
         { a copy or a move the class did not write: the source object }
-        if (f >= 0) and (CtDBody[f] < 0) and (CtDPattern[f] < 0) and (k >= 0) and (CtNNext[k] < 0) then begin
+        if (f >= 0) and (((CtDBody[f] < 0) and (CtDPattern[f] < 0)) or CxeNoBody(f)) and (k >= 0) and (CtNNext[k] < 0) then begin
           Result := CxeObjValue(k, False, id);
           Exit;
         end;
@@ -3970,6 +4109,7 @@ begin
         Result := True; Exit;
       end;
       if (op = '&') and CxeLvOf(CtNA[n], False, k, j) then begin v := CxeMakePtr(k, j); Result := True; Exit; end;
+      if (op = '&') and CxeAddrPlace(CtNA[n], k, j) then begin v := CxeMakePtr(k, j); Result := True; Exit; end;
       if (op = '*') or (op = '!') then Inc(CxeStrOk);
       k := Ord(CxeEval(CtNA[n], a));
       if (op = '*') or (op = '!') then Dec(CxeStrOk);
