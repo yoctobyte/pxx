@@ -139,3 +139,11 @@ Next:
   replaced each other; q appends now.
 - NEXT: the same replay with PATH holding only pxx, sh and toybox (the
   host's coreutils, sed, tar, bzip2 still served this run). Then g++.
+- 2026-12-23, STEP 4 PASS: onsite.sh under `env -i PATH=<dir>` where the
+  dir holds only toybox's applets (toybox built by pxx from its recipe),
+  mksh as sh (built by pxx) and pxx: gcc 4.7.4 rebuilt from the recipe
+  (1269 compiles, 10 links, 251 libgcc compiles, install) and the
+  installed gcc compiles and links smoke.c, PASS (seven job
+  20261223-084516-e953, 23 min at -j12).
+- NEXT: step 5, g++ 4.7.4 (cc1plus by pxx; libstdc++-v3 by the new g++
+  against crtl's headers).
