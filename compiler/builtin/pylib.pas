@@ -281,6 +281,7 @@ type
       TPyDict.get made every `.get(...)` on a dynamically-typed receiver
       ambiguous across classes. Internal accessor only — indexing goes through
       the default property below. }
+    function contains_(const v: Variant): Boolean;    { list.__contains__ }
     function at(i: Integer): Variant;
     procedure put(i: Integer; const v: Variant);
     { Two arities, and they are different Python things: the no-argument form is
@@ -415,6 +416,7 @@ type
     constructor Create;
     function count: Integer;
     function indexof(const k: Variant): Integer;
+    function contains_(const k: Variant): Boolean;    { dict.__contains__ }
     function fetch(const k: Variant): Variant;
     procedure store(const k: Variant; const v: Variant);
     { chainable store, for the `{k: v, ...}` literal desugar — same shape as
@@ -1268,6 +1270,17 @@ function repr(o: TObject): AnsiString; overload;
   produces it copies the source's kind (correct for an ordinary slice, where a
   slice of a tuple IS a tuple), so the result has to be re-marked.
   feature-nilpy-starred-and-nested-unpacking }
+{ An instance of a class over a builtin container takes the contents, and the
+  kind, of a plain one: what super().__init__(..) does there (pysub.inc). }
+procedure pysub_take(l: TPyList; src: TPyList); overload;
+procedure pysub_take(d: TPyDict; src: TPyDict); overload;
+procedure pysub_take(b: TPyBytes; src: TPyBytes); overload;
+{ `t += u` on a tuple or frozenset binds a new one }
+function pylist_isfixed(l: TPyList): Boolean;
+function pylist_unshared(l: TPyList): TPyList;
+{ the one argument in a collected `*args`, an empty tuple without it }
+function pysub_first(a: TPyList): Variant;
+procedure pysub_more(d: TPyDict; src: TPyDict);
 function pylist_mark_list(l: TPyList): TPyList;
 function pyvar_mark_list(const v: Variant): Variant;
 { The STARRED unpack target, `a, *rest = xs`: xs[lo:hi] as a LIST whatever
@@ -2179,6 +2192,8 @@ procedure pystar_check_min(l: TPyList; lo: Integer; const fname: AnsiString;
   kwargs dict — the reach-back distribution has no dict to pass, and
   synthesising a nil one as an argument node is exactly the kind of
   hand-built literal that goes wrong quietly. }
+{ a construction with n arguments too few: their names, '|' between }
+function pyctor_missing(n: Int64; const fname: AnsiString; const pnames: AnsiString): Integer;
 function pystar_has1(l: TPyList; i: Integer): Boolean;
 { True when the variant holds a cursor — the run-time half of the static
   `is TPyIter` test, for the consumption sites that take a Variant. }
@@ -6774,6 +6789,8 @@ begin
   if obj = nil then begin Result := 'NoneType'; Exit; end;
   o := TObject(obj);
   if o is TPyVersionInfo then Result := 'version_info'
+  else if ((o is TPyList) or (o is TPyDict) or (o is TPyBytes)) and PyIsSubObj(o) then
+    Result := PyQualTail(TObject(obj).ClassName)
   else if o is TPyList then
   begin
     Result := PySeqKindName(TPyList(o).FKind);
@@ -7031,6 +7048,14 @@ end;
   side branch the parent walk does not see; that rare shape asks `is`. }
 var PyBoxKindCache: array[0..255] of NativeUInt;
 
+{ o is a list, dict or bytes: is it of a class over that one? }
+function PyIsSubObj(o: TObject): Boolean;
+var cur: Pointer;
+begin
+  cur := PPointer(PtrUInt(PPointer(o)^) - 8)^;
+  Result := (cur <> Pointer(TPyList)) and (cur <> Pointer(TPyDict)) and (cur <> Pointer(TPyBytes));
+end;
+
 function PyBoxKindWalk(o: TObject; cur: Pointer): Integer; forward;
 
 function PyBoxKind(o: TObject): Integer;
@@ -7144,6 +7169,13 @@ begin
     raise TypeError.Create('object is not subscriptable');
   o := TObject(pyvarobj(v));
   bk := PyBoxKind(o);
+  if bk in [1, 2, 5] then
+    if PyIsSubObj(o) then
+      if PyUserArithCall1(o, nil, key, '__getitem__', uv) then
+      begin
+        res := uv;
+        Exit;
+      end;
   if (kt = 7) and ((bk = 1) or (bk >= 3)) and
      PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@key)^.Payload)), '__index__', uv) then
   begin
@@ -7201,7 +7233,8 @@ begin
      (PPyVarRec(@key)^.VType <= 2) and (PPyVarRec(@v)^.Payload <> 0) then
   begin
     o := TObject(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
-    if o is TPyList then
+    { exactly a list: a class over it may have a __getitem__ }
+    if PPointer(PtrUInt(PPointer(o)^) - 8)^ = Pointer(TPyList) then
     begin
       ki := PPyVarRec(@key)^.Payload;
       if ki < 0 then ki := ki + TPyList(o).FLen;
@@ -7368,6 +7401,8 @@ begin
   if pyvartag(v) <> 7 then
     raise TypeError.Create('object does not support item assignment');
   o := TObject(pyvarobj(v));
+  if PyIsSubObj(o) then
+    if PyUserSetitemCall(o, key, val) then Exit;
   if o is TPyDict then
     TPyDict(o).store(key, val)
   else if o is TPyList then
@@ -8642,6 +8677,37 @@ begin
   Result := o;
 end;
 
+{ An instance of a user class over list, dict, bytes, ... }
+function PyVarSubObj(p: PPyVarRec): TObject;
+var o: TObject;
+begin
+  Result := nil;
+  if (p^.VType <> 7) or (p^.Payload = 0) then Exit;
+  o := TObject(Pointer(NativeInt(p^.Payload)));
+  if PyIsSubObj(o) and (PyBoxKind(o) in [1, 2, 5]) then Result := o;
+end;
+
+{ `a <op> b` where a class over a builtin wrote that ordering itself; op is
+  < <= > >= as 0..3. The builtin has all four, so nothing else is asked. }
+function PySubOrd(const a, b: Variant; op: Integer; var res: Boolean): Boolean;
+var pa, pb: TObject; mine, theirs: AnsiString;
+begin
+  Result := False;
+  pa := PyVarSubObj(PPyVarRec(@a));
+  pb := PyVarSubObj(PPyVarRec(@b));
+  if (pa = nil) and (pb = nil) then Exit;
+  case op of
+    0: begin mine := '__lt__'; theirs := '__gt__'; end;
+    1: begin mine := '__le__'; theirs := '__ge__'; end;
+    2: begin mine := '__gt__'; theirs := '__lt__'; end;
+  else begin mine := '__ge__'; theirs := '__le__'; end;
+  end;
+  if pa <> nil then
+    Result := PyUserObjBoolDunder(pa, TObject(pyvarobj(b)), b, mine, res)
+  else
+    Result := PyUserObjBoolDunder(pb, TObject(pyvarobj(a)), a, theirs, res);
+end;
+
 { `a <op> b` through an arithmetic dunder when EITHER side is a user object —
   the runtime half of the operator protocol, asked once instead of eight times.
 
@@ -8678,7 +8744,17 @@ begin
   Result := False;
   pa := PyVarUserObj(PPyVarRec(@a));
   pb := PyVarUserObj(PPyVarRec(@b));
-  if (pa = nil) and (pb = nil) then Exit;
+  if (pa = nil) and (pb = nil) then
+  begin
+    { a class over list, dict, ...: its own dunder, else what the base does }
+    pa := PyVarSubObj(PPyVarRec(@a));
+    pb := PyVarSubObj(PPyVarRec(@b));
+    if (pa <> nil) or (pb <> nil) then
+      Result := PyUserObjArith(pa, pb, a, b, dunder, rdunder, res);
+    Exit;
+  end;
+  if pa = nil then pa := PyVarSubObj(PPyVarRec(@a));
+  if pb = nil then pb := PyVarSubObj(PPyVarRec(@b));
   Result := PyUserObjArith(pa, pb, a, b, dunder, rdunder, res);
   if Result then Exit;
   { Neither class answers. For these operators nothing else can take a user
@@ -8713,6 +8789,7 @@ var pa: TObject;
 begin
   Result := False;
   pa := PyVarUserObj(PPyVarRec(@a));
+  if pa = nil then pa := PyVarSubObj(PPyVarRec(@a));
   if pa = nil then Exit;
   Result := PyUserArithCall1(pa, PyVarUserObj(PPyVarRec(@b)), b, idunder, res);
 end;
@@ -8860,6 +8937,12 @@ begin
     if (p^.Payload = 0) or (q^.Payload = 0) then Exit;
     pl := TObject(Pointer(NativeInt(p^.Payload)));
     ql := TObject(Pointer(NativeInt(q^.Payload)));
+    if PyIsSubObj(pl) or PyIsSubObj(ql) then
+      if PyUserObjEq(pl, ql, PVariant(q)^, userEq) then
+      begin
+        Result := userEq;
+        Exit;
+      end;
     if (pl is TPyList) and (ql is TPyList) then
       { pylist_eq, not a second positional walk. This arm used to carry its own
         copy of that loop, so when pylist_eq learned that a SET compares by
@@ -9389,6 +9472,12 @@ begin
   if pyvartag(c) = 7 then
   begin
     o := TObject(pyvarobj(c));
+    if PyVarSubObj(PPyVarRec(@c)) <> nil then
+      if PyUserArithCall1(o, nil, v, '__contains__', r) then
+      begin
+        Result := pyvar_to_bool(r);
+        Exit;
+      end;
     if o is TPyDict then Result := pydictcontains(TPyDict(o), v)
     else if o is TPyList then Result := pycontains(TPyList(o), v)
     { a range answers membership in CONSTANT time — one modulo, no scan }
@@ -9908,6 +9997,16 @@ begin
   end;
 end;
 
+function TPyDict.contains_(const k: Variant): Boolean;
+begin
+  Result := indexof(k) >= 0;
+end;
+
+function TPyList.contains_(const v: Variant): Boolean;
+begin
+  Result := pycontains(Self, v);
+end;
+
 function TPyDict.fetch(const k: Variant): Variant;
 var
   i: Integer;
@@ -9932,6 +10031,9 @@ begin
       store(k, Result);
       exit;
     end;
+    { a class over dict with a __missing__ of its own }
+    if PyIsSubObj(Self) then
+      if PyUserArithCallMeth(Self, PyFindDunder(GetInstanceRTTI(Pointer(Self)), '__missing__'), k, Result) then exit;
     PyKeyError(k);
   end;
   src := PPyVarRec(NativeInt(FVals) + i * 16);
@@ -10340,13 +10442,22 @@ begin
   Result := PyVarGtFull(a, b);
 end;
 
+function PyVarGtRest(const a: Variant; const b: Variant): Boolean; forward;
+
+function PyVarGtFull(const a: Variant; const b: Variant): Boolean;
+begin
+  if PySubOrd(a, b, 2, Result) then Exit;
+  Result := PyVarGtRest(a, b);
+end;
+
 function PyVarLtFull(const a: Variant; const b: Variant): Boolean;
 begin
   PyOrdCheck(a, b, '<');
-  Result := PyVarGtFull(b, a);
+  if PySubOrd(a, b, 0, Result) then Exit;
+  Result := PyVarGtRest(b, a);
 end;
 
-function PyVarGtFull(const a: Variant; const b: Variant): Boolean;
+function PyVarGtRest(const a: Variant; const b: Variant): Boolean;
 var pa, pb: PPyVarRec;
     la, lb, k, n: Int64;
     ea, eb: Variant;
@@ -12896,10 +13007,21 @@ begin
 end;
 
 function pylist_eq_v(a: TPyList; const v: Variant): Boolean;
+var own: Boolean;
 begin
   { a list equals only another list; None, a number or a string never does }
   if pyvartag(v) <> 7 then pylist_eq_v := (a = nil) and (pyvartag(v) = 0)
-  else pylist_eq_v := pylist_eq(a, TPyList(pyvarobj(v)));
+  else if not (TObject(pyvarobj(v)) is TPyList) then pylist_eq_v := False
+  else
+  begin
+    if (a <> nil) and (PyIsSubObj(a) or PyIsSubObj(TObject(pyvarobj(v)))) then
+      if PyUserObjEq(a, TObject(pyvarobj(v)), v, own) then
+      begin
+        pylist_eq_v := own;
+        Exit;
+      end;
+    pylist_eq_v := pylist_eq(a, TPyList(pyvarobj(v)));
+  end;
 end;
 
 function pylist_eq(a: TPyList; b: TPyList): Boolean;
@@ -13467,6 +13589,20 @@ begin
       handle is never nil, which made every boxed container truthy. A non-
       container object stays truthy on its non-nil handle. }
     o := TObject(Pointer(p^.Payload));
+    if PyVarSubObj(p) <> nil then
+    begin
+      PyFindTruthDunders(o, mb, ml);
+      if (mb <> nil) and PyUserObjNoArgMeth(o, mb, dv) then
+      begin
+        Result := pyvar_to_bool(dv);
+        Exit;
+      end;
+      if (ml <> nil) and PyUserObjNoArgMeth(o, ml, dv) then
+      begin
+        Result := pyvar_to_int(dv) <> 0;
+        Exit;
+      end;
+    end;
     if o is TPyList then Result := TPyList(o).count > 0
     else if o is TPyDict then Result := TPyDict(o).count > 0
     else if o is TPyBytes then Result := TPyBytes(o).count > 0
@@ -13575,6 +13711,12 @@ begin
   else if p^.VType = 7 then
   begin
     o := TObject(Pointer(p^.Payload));
+    if PyVarSubObj(p) <> nil then
+      if PyUserObjNoArgDunder(o, '__len__', lv) then
+      begin
+        Result := pyvar_to_int(lv);
+        Exit;
+      end;
     if o is TPyList then Result := TPyList(o).count
     else if o is TPyDict then Result := TPyDict(o).count
     else if o is TPyBytes then Result := TPyBytes(o).count
@@ -13616,7 +13758,7 @@ begin
   if p^.VType = 7 then
   begin
     o := TObject(Pointer(p^.Payload));
-    if (o <> nil) and (o is TPyList) then
+    if (o <> nil) and (PPointer(PtrUInt(PPointer(o)^) - 8)^ = Pointer(TPyList)) then
     begin
       Result := TPyList(o).FLen;
       Exit;
@@ -15262,6 +15404,7 @@ begin
   if (PPyVarRec(@a)^.VType <> 7) or (PPyVarRec(@b)^.VType <> 7) then Exit;
   oa := TObject(pyvarobj(a)); ob := TObject(pyvarobj(b));
   if not ((oa is TPyList) and (ob is TPyList)) then Exit;
+  if PySubOrd(a, b, op, res) then begin Result := True; Exit; end;
   res := pylist_ord(TPyList(oa), TPyList(ob), op);
   Result := True;
 end;
@@ -19782,6 +19925,8 @@ begin
     { iter() of an ITERATOR is that same iterator in CPython — idempotent, and
       relied on by every `for` that calls iter() on whatever it was given. }
     if o is TPyIter then begin Result := TPyIter(o); Exit; end;
+    if PyVarSubObj(PPyVarRec(@v)) <> nil then
+      if PyUserObjHasDunder(o, '__iter__') then begin Result := pyiter_of_userobj(o); Exit; end;
     if o is TPyList then begin Result := pyiter_of_list(TPyList(o)); Exit; end;
     { a dict iterates its KEYS, as `for k in d` and `list(d)` both do }
     { keylist is fresh and pyiter_of_list retains: hand it over, drop ours
@@ -20523,6 +20668,12 @@ begin
               ' required positional arguments';
   if names <> '' then msg := msg + ': ' + names;
   raise TypeError.Create(msg);
+end;
+
+function pyctor_missing(n: Int64; const fname: AnsiString; const pnames: AnsiString): Integer;
+begin
+  Result := 0;
+  pystar_check_min(nil, Integer(n), fname, pnames);
 end;
 
 function pystar_has1(l: TPyList; i: Integer): Boolean;
@@ -27518,6 +27669,20 @@ begin
     begin
       { `class Bag(dict)` }
       curr := PClassRTTI(Pointer(NativeInt(PPyVarRec(@c)^.Payload)));
+      { a class over tuple, set, frozenset is one over TPyList that says so }
+      if pybtype_code(t) = PYBT_TUPLE then nm := '__pxx_is_tuple__'
+      else if pybtype_code(t) = PYBT_SET then nm := '__pxx_is_set__'
+      else if pybtype_code(t) = PYBT_FROZENSET then nm := '__pxx_is_frozenset__'
+      else nm := '';
+      if nm <> '' then
+      begin
+        Result := PyFindDunder(curr, nm) <> nil;
+        Exit;
+      end;
+      if pybtype_code(t) = PYBT_LIST then
+        if (PyFindDunder(curr, '__pxx_is_tuple__') <> nil) or
+           (PyFindDunder(curr, '__pxx_is_set__') <> nil) or
+           (PyFindDunder(curr, '__pxx_is_frozenset__') <> nil) then Exit;
       while curr <> nil do
       begin
         nm := curr^.NamePtr^;
@@ -27697,9 +27862,8 @@ begin
   if selfObj = nil then Exit;
   { this unit's own containers have their own value rules and must not come here
     (PyRecIsPylibOwnClass's runtime equivalent) }
-  if PyBoxKind(selfObj) in [1, 2, 5] then Exit;
-  if otherObj <> nil then
-    if (otherObj is TPyList) or (otherObj is TPyDict) or (otherObj is TPyBytes) then Exit;
+  if PyBoxKind(selfObj) in [1, 2, 5] then
+    if not PyIsSubObj(selfObj) then Exit;
   cls := GetInstanceRTTI(Pointer(selfObj));
   if cls = nil then Exit;
   mi := PyFindDunder(cls, dunder);
@@ -27813,7 +27977,8 @@ begin
   PyUserObjGetattr := False;
   if o = nil then Exit;
   { this unit's own containers resolve their attributes themselves }
-  if (o is TPyList) or (o is TPyDict) or (o is TPyBytes) then Exit;
+  if (o is TPyList) or (o is TPyDict) or (o is TPyBytes) then
+    if not PyIsSubObj(o) then Exit;
   cls := GetInstanceRTTI(Pointer(o));
   if cls = nil then Exit;
   mi := PyFindDunder(cls, '__getattr__');
@@ -28034,7 +28199,8 @@ begin
   if selfObj = nil then Exit;
   { this unit's own containers have their own store rules and must not come
     here — pyvar_setitem tests them first, and this is the belt to that brace }
-  if PyBoxKind(selfObj) in [1, 2, 5] then Exit;
+  if PyBoxKind(selfObj) in [1, 2, 5] then
+    if not PyIsSubObj(selfObj) then Exit;
   cls := GetInstanceRTTI(Pointer(selfObj));
   if cls = nil then Exit;
   mi := PyFindDunder(cls, '__setitem__');
@@ -28076,7 +28242,8 @@ begin
     error 219 (bug-nilpy-divmod-on-a-user-class-dies-with-runtime-error-219).
     The parameter stays for the reflected call sites' symmetry. }
   if selfObj = nil then Exit;
-  if PyBoxKind(selfObj) in [1, 2, 5] then Exit;
+  if PyBoxKind(selfObj) in [1, 2, 5] then
+    if not PyIsSubObj(selfObj) then Exit;
   cls := GetInstanceRTTI(Pointer(selfObj));
   if cls = nil then Exit;
   PyUserArithCall1 := PyUserArithCallMeth(selfObj, PyFindDunder(cls, dunder), otherV, res);
@@ -28437,12 +28604,13 @@ begin
 end;
 
 function PyUserObjStr(o: TObject; wantRepr: Boolean; var outS: AnsiString): Boolean;
-var cls: PClassRTTI; mi: PMethInfo; fn: TPyDunderFn;
+var cls: PClassRTTI; mi: PMethInfo; fn: TPyDunderFn; sub: Boolean;
 begin
   PyUserObjStr := False;
   if o = nil then Exit;
   { pylib's OWN containers have their own renderers and must not come here }
-  if (o is TPyList) or (o is TPyDict) or (o is TPyBytes) then Exit;
+  sub := (o is TPyList) or (o is TPyDict) or (o is TPyBytes);
+  if sub and not PyIsSubObj(o) then Exit;
   cls := GetInstanceRTTI(Pointer(o));
   if cls = nil then Exit;
   mi := nil;
@@ -28451,6 +28619,7 @@ begin
     callers below pass wantRepr = True. }
   if not wantRepr then mi := PyFindDunder(cls, '__str__');
   if mi = nil then mi := PyFindDunder(cls, '__repr__');
+  if sub and (mi = nil) then Exit;   { ..so has a class over one, but for its own __repr__ }
   { An EXCEPTION with no __repr__ of its own: CPython prints `ValueError('v')`,
     not an address. That is what appears in a log or a `%r`, and an address there
     is useless. Only for repr() — str(e) is the message, which already works.
@@ -28589,9 +28758,24 @@ begin
   if pyvartag(v) = 7 then
   begin
     o := TObject(pyvarobj(v));
-    if o is TPyList then begin Result := pylist_repr(TPyList(o)); Exit; end;
-    if o is TPyDict then begin Result := pydict_repr(TPyDict(o)); Exit; end;
-    if o is TPyBytes then begin Result := pybytes_repr(TPyBytes(o)); Exit; end;
+    if o is TPyList then
+    begin
+      if not PyUserObjStr(o, True, us) then us := pylist_repr(TPyList(o));
+      Result := us;
+      Exit;
+    end;
+    if o is TPyDict then
+    begin
+      if not PyUserObjStr(o, True, us) then us := pydict_repr(TPyDict(o));
+      Result := us;
+      Exit;
+    end;
+    if o is TPyBytes then
+    begin
+      if not PyUserObjStr(o, True, us) then us := pybytes_repr(TPyBytes(o));
+      Result := us;
+      Exit;
+    end;
     { a cursor reprs as CPython's `<map object at 0x...>` — it does NOT render
       its contents, because reading them would CONSUME it }
     if o is TPyIter then begin Result := pyiter_repr(TPyIter(o)); Exit; end;
@@ -28631,9 +28815,24 @@ begin
   if pyvartag(v) = 7 then
   begin
     o := TObject(pyvarobj(v));
-    if o is TPyList then begin Result := pylist_repr(TPyList(o)); Exit; end;
-    if o is TPyDict then begin Result := pydict_repr(TPyDict(o)); Exit; end;
-    if o is TPyBytes then begin Result := pybytes_repr(TPyBytes(o)); Exit; end;
+    if o is TPyList then
+    begin
+      if not PyUserObjStr(o, False, us) then us := pylist_repr(TPyList(o));
+      Result := us;
+      Exit;
+    end;
+    if o is TPyDict then
+    begin
+      if not PyUserObjStr(o, False, us) then us := pydict_repr(TPyDict(o));
+      Result := us;
+      Exit;
+    end;
+    if o is TPyBytes then
+    begin
+      if not PyUserObjStr(o, False, us) then us := pybytes_repr(TPyBytes(o));
+      Result := us;
+      Exit;
+    end;
     if o is TPyIter then begin Result := pyiter_repr(TPyIter(o)); Exit; end;
     if o is TPyRange then begin Result := pyrange_repr(TPyRange(o)); Exit; end;
     if o is TPyComplex then begin Result := pycomplex_repr(TPyComplex(o)); Exit; end;
@@ -28666,6 +28865,62 @@ begin
   if l <> nil then l.FKind := PYSEQ_TUPLE;
   pylist_mark_tuple := l;
 end;
+procedure pysub_take(l: TPyList; src: TPyList); overload;
+var i: Integer;
+begin
+  { an iterator over l itself may be the source, and l is empty as a rule }
+  if l.FLen > 0 then l.clear;
+  for i := 0 to src.FLen - 1 do l.append(src.at(i));
+  l.FKind := src.FKind;
+end;
+
+function pylist_isfixed(l: TPyList): Boolean;
+begin
+  Result := (l <> nil) and ((l.FKind = PYSEQ_TUPLE) or (l.FKind = PYSEQ_FROZENSET));
+end;
+
+function pylist_unshared(l: TPyList): TPyList;
+begin
+  Result := l.copy;
+end;
+
+function pysub_first(a: TPyList): Variant;
+begin
+  if a.FLen > 1 then
+    raise TypeError.Create('expected at most 1 argument, got ' + AnsiString(pystr_of(a.FLen)));
+  if a.FLen = 1 then Result := a.at(0)
+  else
+  begin
+    { the new list's own reference goes to the result }
+    PPyVarRec(@Result)^.Payload := Int64(NativeInt(Pointer(pylist_mark_tuple(TPyList.Create))));
+    PPyVarRec(@Result)^.VType := 7;
+  end;
+end;
+
+procedure pysub_more(d: TPyDict; src: TPyDict);
+var i: Integer; keys: TPyList;
+begin
+  keys := src.keylist;
+  for i := 0 to keys.FLen - 1 do d.store(keys.at(i), src.fetch(keys.at(i)));
+  PXXObjRelease(Pointer(keys));
+end;
+
+procedure pysub_take(d: TPyDict; src: TPyDict); overload;
+begin
+  if d.FLen > 0 then d.clear;
+  pysub_more(d, src);
+end;
+
+procedure pysub_take(b: TPyBytes; src: TPyBytes); overload;
+var i: Integer;
+begin
+  PyBytesEnsure(b, src.FLen);
+  b.FLen := src.FLen;
+  if src.FLen > 0 then
+    for i := 0 to src.FLen do PByte(NativeInt(b.FData) + i)^ := PByte(NativeInt(src.FData) + i)^;
+  b.FIsByteArray := src.FIsByteArray;
+end;
+
 function pylist_mark_list(l: TPyList): TPyList;
 begin
   if l <> nil then l.FKind := PYSEQ_LIST;
@@ -28786,6 +29041,19 @@ function pylist_repr(l: TPyList): AnsiString;
 var i: Integer;
 begin
   if l = nil then begin Result := '[]'; Exit; end;
+  { a class over set writes its own name: `Tags({1, 2})` }
+  if (l.FKind in [PYSEQ_SET, PYSEQ_FROZENSET]) and PyIsSubObj(l) then
+  begin
+    Result := PyQualTail(TObject(l).ClassName) + '(';
+    for i := 0 to l.count - 1 do
+    begin
+      if i > 0 then Result := Result + ', ' else Result := Result + '{';
+      Result := Result + pyvar_repr(l.at(i));
+    end;
+    if l.count > 0 then Result := Result + '}';
+    Result := Result + ')';
+    Exit;
+  end;
   { CPython has no empty-set DISPLAY — `{}` is an empty dict — so it reprs an
     empty set as `set()`. Special-cased here for the same reason the one-element
     tuple keeps its comma below: the general form would be ambiguous. }
@@ -28924,7 +29192,8 @@ begin
     reuses all of it rather than duplicating the quoting rules.
     bug-nilpy-bytearray-and-bytes-are-the-same-type }
   if (b <> nil) and b.FIsByteArray then
-    Result := 'bytearray(' + Result + ')';
+    if PyIsSubObj(b) then Result := PyObjTypeName(Pointer(b)) + '(' + Result + ')'
+    else Result := 'bytearray(' + Result + ')';
 end;
 
 function pystr_of(const v: Variant): AnsiString; overload;

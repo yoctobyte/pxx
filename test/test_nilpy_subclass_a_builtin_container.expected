@@ -1,0 +1,13 @@
+[1, 2] [] ['a', 'b'] 3
+{1: 2} {'a': 2} {'k': 1, 'z': 3} {}
+[1, 2] 2 True True
+b'ab' 2
+(1, 2, 3) 3 True True ()
+[0, 1, 2, 9] 3 4 True
+1 ['a'] {'a': 1, 'b': 2} 2
+(4, 6) 4 2 True
+(1, 2, 3) 3
+[0, 1] 2
+[4, 4]
+True False True False True False
+1 St True

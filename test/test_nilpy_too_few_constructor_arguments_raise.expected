@@ -1,0 +1,10 @@
+A.__init__() missing 2 required positional arguments: 'x' and 'y'
+A.__init__() missing 1 required positional argument: 'y'
+C.__init__() missing 1 required positional argument: 'name'
+D.__init__() missing 1 required positional argument: 'code'
+F.__init__() missing 1 required positional argument: 'msg'
+E()
+5
+A.__init__() missing 1 required positional argument: 'y'
+G.__init__() missing 1 required positional argument: 'a'
+1

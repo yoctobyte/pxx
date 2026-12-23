@@ -11780,14 +11780,14 @@ begin
       CurASTNode := node;
       continue;
     end
-    else if PyExprMode and (op = tkPlus) and PyNodeIsPyList(left) and PyNodeIsPyList(right) then
+    else if PyExprMode and (op = tkPlus) and PyListPairFor(left, right, '__add__', '__radd__') then
     begin
       { xs + ys — list concatenation (uforth {: :} locals: list(a)+list(b)) }
       node := PyMakeListBinCall('pylist_concat', left, right);
       CurASTNode := node;
       continue;
     end
-    else if PyExprMode and (op = tkPipe) and PyNodeIsPyDict(left) and PyNodeIsPyDict(right) then
+    else if PyExprMode and (op = tkPipe) and PyDictPairFor(left, right, '__or__', '__ror__') then
     begin
       { d1 | d2 — PEP 584 dict union. Checked before the set arm below since
         a dict is a distinct tyClass identity from TPyList, and only dict
@@ -11808,7 +11808,10 @@ begin
       continue;
     end
     else if PyExprMode and (op in [tkAmp, tkPipe, tkMinus, tkXor]) and
-            PyNodeIsPyList(left) and PyNodeIsPyList(right) then
+            (((op = tkAmp) and PyListPairFor(left, right, '__and__', '__rand__')) or
+             ((op = tkPipe) and PyListPairFor(left, right, '__or__', '__ror__')) or
+             ((op = tkMinus) and PyListPairFor(left, right, '__sub__', '__rsub__')) or
+             ((op = tkXor) and PyListPairFor(left, right, '__xor__', '__rxor__'))) then
     begin
       { Python's set operators: & (intersection), | (union), - (difference),
         ^ (symmetric difference). A list supports NONE of these four, so two
@@ -12599,7 +12602,10 @@ begin
       else if (ordRCi >= 0) and (FindUMeth(ordRCi, ordRefl) >= 0) then
         { reflected: the RIGHT operand is the receiver and the left the argument }
         node := PyCallMeth1(ordRCi, ordRefl, right, left);
-      if node < 0 then
+      { two lists, one of a class over list or tuple: by contents, below }
+      if (node < 0) and PyNodeIsListKin(left) and PyNodeIsListKin(right) then
+        ordErr := -1
+      else if node < 0 then
       begin
         { Neither dunder — a genuine RUNTIME TypeError (a try/except around it
           must still compile and run its handler), not a compile-time Error()
@@ -12612,8 +12618,11 @@ begin
         ASTTk[node] := Ord(tyBoolean);
         ASTLeft[node] := -1;
       end;
-      CurASTNode := node;
-      Exit;
+      if node >= 0 then
+      begin
+        CurASTNode := node;
+        Exit;
+      end;
     end;
     { `3 == "ab"` — a STRING compared with a NUMBER under ==/!=. In Python that
       is simply False (True for !=): objects of different types are unequal, it
@@ -12846,11 +12855,7 @@ begin
       bare name reaches it, so the dotted spelling fell through to the compound
       node, added the two list HANDLES and SEGFAULTED (measured against the
       pinned binary too: pre-existing, not a regression of the dunder work). }
-    if NilPyUserCode and (caBinTk = tkPlus) and (PyNodeListCi(left) >= 0) then
-    begin
-      caRhs := PyCallMeth1(PyNodeListCi(left), 'extend', left, right);
-      if caRhs < 0 then Error('Nil Python: pylib TPyList.extend not loaded');
-    end;
+    if NilPyUserCode then caRhs := PyAugListNode(left, caBinTk, right);
     { `o.xs *= 2` / `d[k] *= 2` on a SEQUENCE is the REPEAT, not a multiply —
       see PyAugMulNode. Unlike the in-place `extend` above, the repeat is a
       VALUE, so it needs the store built around it. }

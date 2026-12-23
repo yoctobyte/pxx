@@ -1,0 +1,43 @@
+# collections.namedtuple and typing.NamedTuple, in each spelling.
+
+from collections import namedtuple
+import collections
+P = namedtuple("P", "x y")
+p = P(1, y=2)
+a, b = p
+print(p, p.x + p.y, p[0], p[-1], len(p), a, b)
+print([v for v in p], list(p), tuple(p), p == P(1, 2), p == (1, 2), (1, 2) == p, p != (1, 3))
+print("%s-%s" % p, max(p), sorted([P(2, 0), P(1, 5)]), P(1, 1) < P(1, 2))
+print({p: 1}[P(1, 2)], {(1, 2): "q"}[p], isinstance(p, tuple), isinstance(p, list), isinstance(p, P))
+print(p + (4,), p[0:1], 2 in p, hash(p) == hash((1, 2)), p.index(2), p.count(1))
+print(p._asdict(), p._fields, P._fields, p._replace(x=9), P._make([7, 8]))
+def f(*a): return a
+print(f(*p), type(p).__name__, str(p), [p], (p,), {"k": p})
+Q = collections.namedtuple("Q", ["name", "age", "tags"], defaults=(3, None))
+print(Q("bob"), Q("a", 1), Q("a", 1, [2]))
+class R(namedtuple("R", "w h")):
+    def area(self):
+        return self.w * self.h
+r = R(3, 4)
+print(r, r.area(), r[1], r._replace(w=5).area())
+for w, h in [R(1, 2), R(3, 4)]:
+    print(w, h)
+def loc():
+    T = namedtuple("T", "a, b")
+    return T(1, "z")
+print(loc(), loc().b)
+try:
+    p._replace(q=1)
+except (ValueError, TypeError) as e:
+    print("bad field")
+try:
+    P._make([1])
+except TypeError as e:
+    print(e)
+xs = [P(i, i * i) for i in range(4)]
+print(sum(q.y for q in xs), [q.x for q in xs], min(xs, key=lambda q: -q.y), sorted(xs, reverse=True)[0])
+d = dict(zip("ab", p))
+print(d, dict([P("k", 1)]))
+match p:
+    case P(1, y):
+        print("m", y)

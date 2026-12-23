@@ -1,0 +1,43 @@
+# ...and augmented assignment, __missing__, __getattr__ on such a class.
+
+class S(set): pass
+class T(tuple): pass
+class L(list): pass
+class D(dict): pass
+print(S([1]) | {2}, S([1, 2]) & S([2]), S([1]) - {1}, type(S([1]) | {2}).__name__)
+print(T((1, 2)) * 2, 2 * T((1,)), T((1,)) + T((2,)), L([1]) * 2, type(L([1]) + [2]).__name__)
+l = L([3, 1])
+l += [2]
+l.sort()
+print(l, l[::-1], l[1:], type(l).__name__, 2 in l, l.index(3))
+t = T((1, 2))
+t += (3,)
+print(t, type(t).__name__)
+d = D({"a": 1})
+d.update(b=2)
+d2 = dict(d)
+print(d, d == {"a": 1, "b": 2}, d2, {**d}, d | {"c": 3}, d.get("z", 0), sorted(d.items()))
+print({T((1, 2)): 1}[(1, 2)], (1, 2) in {T((1, 2))}, T("ab") == ("a", "b"))
+class DD(dict):
+    def __missing__(self, k):
+        self[k] = k * 2
+        return self[k]
+x = DD()
+print(x[4], x, x.get(9))
+class Attr(dict):
+    def __getattr__(self, k):
+        try:
+            return self[k]
+        except KeyError:
+            raise AttributeError(k)
+    def __setattr__(self, k, v):
+        self[k] = v
+a = Attr(x=1)
+a["y"] = 5
+print(a.x, a.y, a)
+def f(v):
+    return isinstance(v, tuple), isinstance(v, list), isinstance(v, set), isinstance(v, dict)
+print(f(T()), f(L()), f(S()), f(D()), f(()))
+print(repr(S()), str(T((1,))), [S([1])], f"{T((1, 2))} {L([1])}")
+import json
+print(json.dumps(L([1, T((2,)), D(k=1)])))

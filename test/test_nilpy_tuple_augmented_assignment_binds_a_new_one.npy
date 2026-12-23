@@ -1,0 +1,21 @@
+# `t += (3,)` on a tuple and `f |= {2}` on a frozenset changed the object every
+# other name for it held.
+
+t = (1, 2)
+u = t
+t += (3,)
+print(t, u)
+class A:
+    def __init__(self): self.t = (1,)
+a = A()
+b = a.t
+a.t += (2,)
+print(a.t, b)
+t = (1,)
+u = t
+t *= 2
+print(t, u)
+f = frozenset([1])
+g = f
+f |= {2}
+print(f, g)

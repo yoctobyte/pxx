@@ -5941,6 +5941,14 @@ begin
     ParamNameEq := CaseEqual(declared, given);
 end;
 
+function ParamNamed(pi, k: Integer; const given: AnsiString): Boolean;
+{ Does the keyword `given` name parameter k? Never a collecting one: `f(a=1)`
+  on `def f(*a, **k)` is an entry of k. }
+begin
+  Result := (k <> ProcPyStarIdx[pi]) and (k <> ProcPyKwIdx[pi]) and
+            ParamNameEq(pi, Procs[pi].Params[k].Name, given);
+end;
+
 function IsBlockVisible(symBlockId, curBlockId: Integer): Boolean;
 var b: Integer;
 begin

@@ -1,0 +1,65 @@
+# class X(list / dict / set / tuple / frozenset / bytes): the constructor takes
+# what the base's does, and super().__init__ fills the object.
+
+class R(list):
+    pass
+class D(dict):
+    pass
+class S(set):
+    pass
+class B(bytes):
+    pass
+class T(tuple):
+    def last(self): return self[-1]
+class F(frozenset):
+    pass
+print(R((1, 2)), R(), R(x for x in "ab"), len(R("abc")))
+print(D({1: 2}), D(a=2), D([("k", 1)], z=3), D())
+print(sorted(S([1, 1, 2])), len(S("aab")), 1 in S([1]), S([1]) | {2} == {1, 2})
+print(B(b"ab"), len(B(b"ab")))
+t = T((1, 2, 3))
+print(t, t.last(), t == (1, 2, 3), isinstance(t, tuple), T())
+class L(list):
+    def __init__(self, n, *rest):
+        super().__init__(range(n))
+        self.n = n
+        self.extend(rest)
+l = L(3, 9)
+print(l, l.n, len(l), l == [0, 1, 2, 9])
+class M(dict):
+    def __init__(self, *a, **k):
+        dict.__init__(self, *a, **k)
+        self.seen = []
+    def __getitem__(self, k):
+        self.seen.append(k)
+        return dict.__getitem__(self, k)
+m = M(a=1, b=2)
+print(m["a"], m.seen, m, len(m))
+class V(tuple):
+    def __new__(cls, x, y):
+        return super().__new__(cls, (x, y))
+    def __add__(self, o):
+        return V(self[0] + o[0], self[1] + o[1])
+v = V(1, 2) + V(3, 4)
+print(v, v[0], len(v), hash(v) == hash((4, 6)))
+class W(tuple):
+    def __new__(cls, *xs):
+        self = tuple.__new__(cls, xs)
+        self.n = len(xs)
+        return self
+w = W(1, 2, 3)
+print(w, w.n)
+class C2(L):
+    pass
+print(C2(2), C2(2, 5).n)
+class C3(R):
+    def __init__(self, x):
+        super().__init__([x, x])
+print(C3(4))
+print(issubclass(T, tuple), isinstance([1], T), isinstance(R(), list), isinstance(R(), tuple), isinstance(S(), set), isinstance(S(), list))
+class St(set):
+    def __init__(self):
+        self.k = 1
+s = St()
+s.add(1); s.add(1)
+print(len(s), type(s).__name__, isinstance(s, set))

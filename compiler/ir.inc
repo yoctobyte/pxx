@@ -11257,15 +11257,18 @@ begin
 end;
 
 function IRNodePyListRec(n: Integer): Integer;
-{ The rec id when n is a TPyList, else -1. }
-var ci: Integer;
+{ The rec id of TPyList when n is one, or of a class over list, tuple or set;
+  else -1. }
+var ci, rec: Integer;
 begin
   IRNodePyListRec := -1;
   if n < 0 then Exit;
   if IntToTypeKind(ASTTk[n]) <> tyClass then Exit;
   ci := FindUClass('TPyList');
   if ci < 0 then Exit;
-  if ResolveNodeRec(n) = REC_UCLASS_BASE + ci then
+  rec := ResolveNodeRec(n);
+  if (rec = REC_UCLASS_BASE + ci) or
+     ((rec >= REC_UCLASS_BASE) and IsSubclassOf(rec - REC_UCLASS_BASE, ci)) then
     IRNodePyListRec := REC_UCLASS_BASE + ci;
 end;
 
@@ -11320,14 +11323,16 @@ end;
 
 function IRNodePyDictRec(n: Integer): Integer;
 { The rec id when n is a TPyDict, else -1. Sibling of IRNodePyListRec. }
-var ci: Integer;
+var ci, rec: Integer;
 begin
   IRNodePyDictRec := -1;
   if n < 0 then Exit;
   if IntToTypeKind(ASTTk[n]) <> tyClass then Exit;
   ci := FindUClass('TPyDict');
   if ci < 0 then Exit;
-  if ResolveNodeRec(n) = REC_UCLASS_BASE + ci then
+  rec := ResolveNodeRec(n);
+  if (rec = REC_UCLASS_BASE + ci) or
+     ((rec >= REC_UCLASS_BASE) and IsSubclassOf(rec - REC_UCLASS_BASE, ci)) then
     IRNodePyDictRec := REC_UCLASS_BASE + ci;
 end;
 

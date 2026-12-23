@@ -6306,6 +6306,28 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_too_few_constructor_arguments_raise.npy $(TESTTMP)/test_nilpy_bsub1126
+	$(TESTTMP)/test_nilpy_bsub1126 | diff -u test/test_nilpy_too_few_constructor_arguments_raise.expected -
+	./$(COMPILER) test/test_nilpy_builtin_subclass_mix.npy $(TESTTMP)/test_nilpy_bsub1026
+	$(TESTTMP)/test_nilpy_bsub1026 | diff -u test/test_nilpy_builtin_subclass_mix.expected -
+	./$(COMPILER) test/test_nilpy_keyword_named_like_a_star_parameter.npy $(TESTTMP)/test_nilpy_bsub926
+	$(TESTTMP)/test_nilpy_bsub926 | diff -u test/test_nilpy_keyword_named_like_a_star_parameter.expected -
+	./$(COMPILER) test/test_nilpy_tuple_augmented_assignment_binds_a_new_one.npy $(TESTTMP)/test_nilpy_bsub826
+	$(TESTTMP)/test_nilpy_bsub826 | diff -u test/test_nilpy_tuple_augmented_assignment_binds_a_new_one.expected -
+	./$(COMPILER) test/test_nilpy_builtin_subclass_order_and_iteration.npy $(TESTTMP)/test_nilpy_bsub726
+	$(TESTTMP)/test_nilpy_bsub726 | diff -u test/test_nilpy_builtin_subclass_order_and_iteration.expected -
+	./$(COMPILER) test/test_nilpy_builtin_subclass_in_a_variant_2.npy $(TESTTMP)/test_nilpy_bsub626
+	$(TESTTMP)/test_nilpy_bsub626 | diff -u test/test_nilpy_builtin_subclass_in_a_variant_2.expected -
+	./$(COMPILER) test/test_nilpy_builtin_subclass_in_a_variant.npy $(TESTTMP)/test_nilpy_bsub526
+	$(TESTTMP)/test_nilpy_bsub526 | diff -u test/test_nilpy_builtin_subclass_in_a_variant.expected -
+	./$(COMPILER) test/test_nilpy_subclass_a_builtin_container_2.npy $(TESTTMP)/test_nilpy_bsub426
+	$(TESTTMP)/test_nilpy_bsub426 | diff -u test/test_nilpy_subclass_a_builtin_container_2.expected -
+	./$(COMPILER) test/test_nilpy_subclass_a_builtin_container.npy $(TESTTMP)/test_nilpy_bsub326
+	$(TESTTMP)/test_nilpy_bsub326 | diff -u test/test_nilpy_subclass_a_builtin_container.expected -
+	./$(COMPILER) test/test_nilpy_namedtuple_class_form.npy $(TESTTMP)/test_nilpy_bsub226
+	$(TESTTMP)/test_nilpy_bsub226 | diff -u test/test_nilpy_namedtuple_class_form.expected -
+	./$(COMPILER) test/test_nilpy_namedtuple.npy $(TESTTMP)/test_nilpy_bsub126
+	$(TESTTMP)/test_nilpy_bsub126 | diff -u test/test_nilpy_namedtuple.expected -
 	./$(COMPILER) test/test_nilpy_nonlocal_beside_a_module_global_and_two_defs_down.npy $(TESTTMP)/test_nilpy_nonlocal226
 	$(TESTTMP)/test_nilpy_nonlocal226 | diff -u test/test_nilpy_nonlocal_beside_a_module_global_and_two_defs_down.expected -
 	./$(COMPILER) test/test_nilpy_any_all_and_next_stop_at_the_deciding_element.npy $(TESTTMP)/test_nilpy_compstop26

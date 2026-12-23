@@ -385,6 +385,26 @@ begin
   Error('internal: PyMakeDictBinCall reached in a build without the NilPy frontend');
 end;
 
+function PyAugListNode(target: Integer; op: TTokenKind; rhs: Integer): Integer;
+begin
+  Error('internal: PyAugListNode reached in a build without the NilPy frontend');
+end;
+
+function PyDictPairFor(left, right: Integer; const direct, reflected: AnsiString): Boolean;
+begin
+  Error('internal: PyDictPairFor reached in a build without the NilPy frontend');
+end;
+
+function PyNodeIsListKin(n: Integer): Boolean;
+begin
+  Error('internal: PyNodeIsListKin reached in a build without the NilPy frontend');
+end;
+
+function PyListPairFor(left, right: Integer; const direct, reflected: AnsiString): Boolean;
+begin
+  Error('internal: PyListPairFor reached in a build without the NilPy frontend');
+end;
+
 function PyNodeIsPyDict(n: Integer): Boolean;
 begin
   Error('internal: PyNodeIsPyDict reached in a build without the NilPy frontend');
@@ -403,6 +423,11 @@ end;
 function PyLexedRangeStart(const path: AnsiString): Integer;
 begin
   Error('internal: PyLexedRangeStart reached in a build without the NilPy frontend');
+end;
+
+procedure PySubLower(lo: Integer);
+begin
+  Error('internal: PySubLower reached in a build without the NilPy frontend');
 end;
 
 function PyPyRangeAt(idx: Integer; var lo, hi: Integer): Boolean;

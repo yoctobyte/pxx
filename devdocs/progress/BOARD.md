@@ -239,7 +239,7 @@ _none_
 | task-a-add-fu-to-the-compiler-usage-line | A | 40 | task | One line: `-FuDIR` is missing from the compiler's own `usage:` output, so the flag that makes a third-party Python package resolvable is undiscoverable from the compiler itself. The docs half is done (doc-n-fu-is-how-a-python-package-is-found); this is the code half that ticket split off. | — |
 | task-a-devdocs-developer-is-83-unowned-pages-and-73-are-two-months-stale | A | 40 | task | devdocs/developer/ is 83 .md files that CLAUDE.md and devdocs/dev/README.md both fail to name, so no lane owns it. 73 of 83 were last touched on 2026-06-26 by the commit that CREATED the tree, and that same commit broke citations inside it: 35 of 157 distinct cited paths do not resolve, including one that points at docs/historic/ for a file the split moved to devdocs/developer/historic/. Rationale is measured, not assumed: across the whole night's audit, doc accuracy tracked WHO IS ACCOUNTABLE for a page, not how many people read it -- docs/** (owned by D, fewer readers who could check it) was more accurate than devdocs/dev/** (heavily read, unowned). | — |
 
-## backlog-nilpy (64)
+## backlog-nilpy (70)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -268,9 +268,13 @@ _none_
 | bug-n-two-node-consumers-know-an-call-but-not-its-virtual-sibling | N | 40 | bug | Found by inspection, NOT reproduced: NodeEnumIdOf's call arm and PyEvalOnce's chained-receiver test both match AN_CALL without AN_VIRTUAL_CALL, so a VIRTUAL method call loses its enum result identity and a chained call receiver is re-evaluated per link. Both predate the dunder-dispatch fix that surfaced them. | — |
 | bug-n-two-return-type-inference-passes-answer-different-kinds-for-one-def | N | 35 | bug | > | — |
 | bug-n-type-of-a-member-read-on-a-bare-receiver-jumps-through-a-null-pointer-in-the-lekkerzeilen-demo | N | 45 | bug | A BARE READ of a method as a value off an unannotated receiver -- `m = env.current`, no call -- segfaults with PC 0x0 in the lekkerzeilen demo, an indirect call whose callee address was never filled in. THE OPERATOR IS THE READ, NOT type(): the original probe bundled a read, a type() call and an __name__ fetch into one expression, and split into four markers it dies before type() is reached, so the old title and the `no isolated repro` finding were both measured against the wrong operator. Cause UNKNOWN; three candidates are eliminated by measurement -- blocker 03's name collision, ASLR, and the module-scan normalisation bug whose fix clears an identical-looking sibling and does nothing here. Demo-only, one variable. | — |
+| bug-nilpy-a-method-read-off-its-class-is-refused | N | 35 | bug | `f = A.m` is 'cannot call non-static method on class type directly'; CPython gives a function taking self. | — |
+| bug-nilpy-a-namedtuple-field-can-be-assigned | N | 25 | bug | `p.x = 5` on a namedtuple stores; CPython raises AttributeError: can't set attribute. | — |
 | bug-nilpy-delattr-globals-and-locals-are-absent | N | 12 | bug | `delattr`, `globals()` and `locals()` are `undefined variable`. delattr is a real gap with no runtime entry behind it; globals/locals want a run-time name table this dialect deliberately does not build, so they may be a documented divergence rather than a bug. | — |
 | bug-nilpy-except-tuple-binder-is-typed-by-the-first-arm-only | N | 20 | bug | `except (A, B) as e` binds ONE variable typed as the FIRST listed class, so when B is caught its object is read at A's field offsets. Harmless inside the Python tree (every arm descends from PyException) and a SILENT WRONG VALUE the moment a tuple crosses hierarchies — measured: `except (ValueError, su.Exception) as e` prints an EMPTY message once the two classes' layouts differ by one field. | — |
 | bug-nilpy-four-remaining-absent-builtins | N | 12 | bug | The residue of the 2026-08-12 builtin sweep: `slice`, `dir`, `vars`, `memoryview` are `undefined variable`, and `complex` is a numeric TYPE this dialect does not have rather than a missing name. None has appeared in any corpus scan. | — |
+| bug-nilpy-functools-partial-of-a-builtin-type-segfaults | N | 35 | bug | `f = functools.partial(int, base=2); f('101')` segfaults. | — |
+| bug-nilpy-not-equal-on-a-builtin-subclass-asks-eq | N | 12 | bug | A class over tuple with only `__eq__`: `!=` in CPython is tuple's own `__ne__`; here it is the opposite of `__eq__`. | — |
 | compat-n-repr-does-not-escape-non-printables-above-u007f | N | 15 | compat | `repr()` escapes only below U+0080, so C1 controls, NBSP and non-printable astral characters print raw where CPython escapes them: repr(chr(0x80)) is the raw byte here and '\\x80' in CPython. Everything below 0x80 is already correct. Output FORMATTING of a non-float value, so compat at low prio by CLAUDE.md's table. | — |
 | feature-a-declaration-phase | N | 60 | feature | A real declaration phase: all decls before any body is typed | — |
 | feature-n-a-class-statement-inside-a-def-is-refused | N | 30 | feature | > | — |
@@ -288,6 +292,7 @@ _none_
 | feature-n-subprocess-run-has-no-cwd-parameter-and-adding-one-is-a-pal-signature-change | N | 40 | feature | `subprocess.run(argv, cwd=...)` refuses with `run has no parameter named 'cwd'` — TSP's menu.py uses it twice. The MECHANISM is one line in the child and the COST is the signature: `cwd` has to travel through `run`, `Popen.Create`, `PalVforkAndExec` and all three PAL backends (posix, esp, wasi), interface and implementation. Characterised, not started. The load-bearing correction to the first reading: `PalBackendVforkAndExec` does a REAL fork despite its name, and the child runs a Pascal path before `execve`, so the chdir belongs in the CHILD and there is no thread-safety hazard — the parent-chdir-and-restore hack that a reader would reach for first is both unnecessary and wrong. | — |
 | feature-nilpy-a-genexpr-is-lazy-not-materialised | N | 30 | feature | A genexpr's elements are built EAGERLY and then walked by a cursor, so single consumption is right but an INFINITE genexpr still cannot be expressed and side effects all happen at construction. True laziness means a TPyIter whose mapping is the element expression. | — |
 | feature-nilpy-ascii-flag-fast-path | N | 25 | feature | Make pystr_isascii O(1) by reading PXX_FLAG_ASCII — but first MEASURE whether every string reaching it carries a header, because a false positive there is a silent wrong answer on exactly the non-ASCII strings the character surface exists for | — |
+| feature-nilpy-class-introspection-attributes | N | 25 | feature | `vars(o)` / `o.__dict__`, `A.__mro__`, `A.__bases__`, `A.__module__` and `e.__cause__` are absent. | — |
 | feature-nilpy-collections-and-string-methods | N | 30 | feature | NilPy: list / dict + string methods (split/join/strip) | — |
 | feature-nilpy-cpyext-cycle-collector | N | 30 | feature | cpyext: a cycle collector for the extension object model | — |
 | feature-nilpy-hoist-constant-container-literals-out-of-a-loop-condition | N | 25 | feature | NilPy: `while x in (\"a\",\"b\")` now rebuilds the constant tuple on every test. A provably-constant container build is loop-invariant and should be hoisted to a variable once — what a person would write by hand — while everything else keeps being folded into the condition. | — |
@@ -299,6 +304,7 @@ _none_
 | feature-nilpy-parallel-for-in | N | 10 | feature | NilPy parallel for-in — lower a marked for-loop to the shared PXXParallelFor runtime | — |
 | feature-nilpy-parallel-reduction-bigint | N | 5 | feature | Opt-in arbitrary-precision reduction for `parallel for`. v1 keeps per-worker partials in the promo-int inline tier and raises at the spill point; this adds the real bignum path, which is correct but anti-scales because every bignum op takes the global heap spinlock. | feature-nilpy-parallel-for-in |
 | feature-nilpy-process-exec-binding | N | 60 | feature | nilpy: os.system / subprocess-shaped process spawning over the RTL's libc-free execve | — |
+| feature-nilpy-setattr-dunder | N | 45 | feature | A class's own `__setattr__` is never called: `o.x = v` stores the field, silently. | — |
 | feature-nilpy-threadsafe-containers | N | 45 | feature | TPyList/TPyDict corrupt under concurrent mutation — append is a read-modify-write over a buffer PyListGrow may realloc, so two threads can use-after-free. Free-threaded CPython guarantees this cannot happen; adopt that contract under --threadsafe with one-way biased sharing. | — |
 | feature-nilpy-tkinter-surface-vs-a-real-application | N | 60 | feature | The tkinter façade is built and now genuinely gated (it runs under Xvfb), but its widget/option surface has never been proven against a real application. songformatter's GUI is the forcing target: tkinter.font metrics (descent/measure), Canvas.create_text anchoring, Notebook, PanedWindow. Measurable for the first time now that a running harness exists. | — |
 | perf-n-an-imported-npy-module-costs-13x-per-function-versus-the-same-code-inline | N | 60 | perf | MECHANISM, and it is the thing to look for again: a routine that scans a WHOLE-PROGRAM array once per DEFINITION, where that array holds every imported module concatenated -- so per-definition work scales with the import closure and an inline arm never pays it. It SPRINGS wherever a new per-definition or per-lookup scan is added over Tokens or UCls; it is not tied to any routine named here. THREE instances found and fixed, all landed and carried by pin v415: PyDefSiteMode's backward walk (now a precomputed enclosing-construct table), PyDefUsedAsValue's allocating CaseEqual(GetTokenStr(j),nm) per identifier token (now non-allocating TokenCaseEqual, length reject first, 62 sites) -- those two together MEASURED 12.4% -- and FindUClass's flat class-table scan, three scans per call with no early exit on the first, 4.31 BILLION true steps on lekkerzeilen (now a name-keyed hash index preserving the ranking exactly, d5de02143). INDEX MEASURED: 38.72% on lekkerzeilen (min-of-5, pin v414 aeadb1754b80 vs 94fddf62ee6af731 = pin v415, arms sha-pinned, outputs byte-identical) and 28% on uforth (frankh-c0, 131x step reduction). It GENERALISES -- an earlier +0.0% cross-corpus null was a stale arm built before the commit existed and is retracted. The ticket's own retirement condition (an interleaved min-of-N on lekkerzeilen with load recorded) IS NOW MET. STILL OPEN AND WHY THIS IS NOT CLOSED: the structural one-pass version is available and unbuilt for the scans that remain. A FOURTH AND FIFTH INSTANCE were found 2026-09-22 and NEITHER WAS IN THE CENSUS ABOVE -- PyClsAttrWriteScan and PyDynAttrEverAssigned scan from j := 1, and that census filtered on loops starting at 0, so the blind spot was the START VALUE and not the bound spelling this ticket named. MEASURED AND DELIBERATELY NOT BUILT: PyClsAttrWriteScan is 165 calls / 47,776,271 token visits on lekkerzeilen and removing it outright is worth 4.1% of the build (min-of-3 interleaved, base 62.93 s vs off 60.35 s, with a combined-define control reporting visits=0); PyDynAttrEverAssigned is called ZERO times there. The one-line `if classW and instW then Break` is semantically exact and worth NOTHING -- identical visit count, byte-identical output -- so only the table captures the 4.1%, which does not justify ~200 lines in the routine that decides class-attribute lowering at this ticket's rank. TWO RETRACTIONS BY THE SAME HAND, both in devdocs/perf/lekkerzeilen-build-time.md: 1.1% was reported off round 1 of a 3-round sweep (per-round 0.71/3.03/2.58) and read as a null; and the explanation offered for the small number -- that lekkerzeilen's build is not parse-dominated -- is FALSE and refuted by this ticket's own 38.72% FindUClass row. The real reason is magnitude alone: 4.31e9 steps against 4.78e7, 90x fewer for 9.4x less time. THE 13x HAS NOW BEEN RE-MEASURED (2026-09-22, franks-5b) AND IT IS NOT GONE: IT IS 6.2x. Same method as the original (identical bodies inline vs moved into one imported module), min-of-3 INTERLEAVED, compiler 734d10ec7b53 at cbb8f81c0, CWD repo root, load ~4 and stable across the run: 100 fns 2.30 vs 3.25 s, 200 fns 2.50 vs 4.52 s, 400 fns 2.93 vs 7.13 s. Per function off the 100->400 span, inline 2.10 ms and imported 12.93 ms, ratio 6.2x against the original 3.4/45 ms = 13.2x; the implied fixed cost lands at 2.09 s and 1.96 s for the two arms, which is the check that the slope is real rather than a fixed-term artefact. CARRY BOTH ROWS, DO NOT SUBTRACT THEM: the 13.2x was taken in another session at an unrecorded load, so the per-function MILLISECONDS are not comparable across the two and only the within-session RATIOS are -- each arm pair was interleaved, so shared load divides out of a ratio and does not divide out of a duration. What is safe to say: the ratio more than halved and the observable survives. Method, both refuted hypotheses, the retraction, and two harness faults of opposite sign: devdocs/perf/lekkerzeilen-build-time.md. | — |
@@ -920,9 +926,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (5575)
+## done (5578)
 
-5575 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+5578 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1183,6 +1189,7 @@ _none_
 - [p 45] [A] feature-a-getinterface-refcounting
 - [p 45] [B] feature-embed-pascal-script
 - [p 45] [N] feature-n-from-accepts-a-quoted-foreign-file
+- [p 45] [N] feature-nilpy-setattr-dunder
 - [p 45] [N] feature-nilpy-threadsafe-containers
 - [p 45] [A+O] feature-opt-double-code-is-2-to-4x-fpc-and-o3-already-halves-it
 - [p 45] [A] perf-a-a-routine-with-a-managed-result-pays-an-exception-frame-even-when-its-body-cannot-raise
@@ -1260,6 +1267,8 @@ _none_
 - [p 35] [N] bug-n-a-unit-alias-bound-in-both-arms-of-a-runtime-try-answers-the-handler-s-module
 - [p 35] [N] bug-n-an-override-changing-the-result-type-in-a-late-laid-out-class-is-refused
 - [p 35] [N] bug-n-two-return-type-inference-passes-answer-different-kinds-for-one-def
+- [p 35] [N] bug-nilpy-a-method-read-off-its-class-is-refused
+- [p 35] [N] bug-nilpy-functools-partial-of-a-builtin-type-segfaults
 - [p 35] [T] bug-t-publishing-a-claim-requires-moving-the-tree-so-a-session-that-is-measuring-cannot-claim-anything
 - [p 35] [T] bug-t-stale-park-is-dominated-by-wall-ladder-tickets-that-can-never-stop-firing
 - [p 35] [A] chore-a-adopt-allocrecvar-at-the-twenty-remaining-record-temp-sites
@@ -1344,6 +1353,7 @@ _none_
 - [p 25] [A] bug-a-two-dozen-comments-describe-an-interface-value-as-a-16-byte-fat-pointer-and-it-is-one-pointer
 - [p 25] [N] bug-n-a-chained-assignment-through-a-call-result-target-still-stores-right-to-left
 - [p 25] [N] bug-n-a-staticmethod-read-through-an-instance-binds-a-receiver
+- [p 25] [N] bug-nilpy-a-namedtuple-field-can-be-assigned
 - [p 25] [O] bug-o-uforth-blocktest-runs-slower-under-pxx-than-under-cpython [parked — re-claim, do not duplicate] [!! DO NOT CLAIM — the ticket says so; read it] [umbrella — a GOAL, not a unit of work; take something it blocks]
 - [p 25] [T] bug-t-the-c-conformance-corpus-is-absent-from-this-checkout-so-make-test-c-covers-less-than-its-name
 - [p 25] [A] chore-a-decide-whether-widestring-can-come-out-from-behind-pxx-wide-payload
@@ -1359,6 +1369,7 @@ _none_
 - [p 25] [N] feature-n-route-pypal-through-wasi-imports-so-nilpy-can-do-file-io-on-wasm32
 - [p 25] [A] feature-nilpy-arc-cross-parity
 - [p 25] [N] feature-nilpy-ascii-flag-fast-path
+- [p 25] [N] feature-nilpy-class-introspection-attributes
 - [p 25] [N] feature-nilpy-hoist-constant-container-literals-out-of-a-loop-condition
 - [p 25] [A+O] feature-opt-arch-level-and-dispatch
 - [p 25] [A] refactor-a-backend-machine-code-lives-in-six-shared-files
@@ -1408,6 +1419,7 @@ _none_
 - [p 15] [P] task-pascal-conformance-long-tail
 - [p 12] [N] bug-nilpy-delattr-globals-and-locals-are-absent
 - [p 12] [N] bug-nilpy-four-remaining-absent-builtins
+- [p 12] [N] bug-nilpy-not-equal-on-a-builtin-subclass-asks-eq
 - [p 10] [N] feature-nilpy-parallel-for-in (unblocks 1)
 - [p 10] [W] chore-web-awesome-list-entries
 - [p 10] [P] compat-p-system-integer-is-smallint-in-fpc

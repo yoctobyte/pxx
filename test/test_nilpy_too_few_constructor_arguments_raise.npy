@@ -1,0 +1,30 @@
+# `A()` on an __init__ that needs an argument ran it on whatever the registers held.
+
+class A:
+    def __init__(self, x, y): self.x = x
+class B(A): pass
+class C:
+    def __init__(self, name: str, n: int = 3): self.name = name
+class D(Exception):
+    def __init__(self, code): self.code = code
+class E(Exception): pass
+class F(Exception):
+    def __init__(self, msg: str): super().__init__(msg)
+def t(f):
+    try:
+        print(f())
+    except TypeError as e: print(e)
+t(lambda: A())
+t(lambda: A(1))
+t(lambda: C())
+t(lambda: D())
+t(lambda: F())
+t(lambda: repr(E()))
+t(lambda: C("q").n if hasattr(C("q"), "n") else 5)
+try:
+    a = A(1)
+except TypeError as e: print(e)
+class G:
+    def __init__(self, a, *r, **k): self.a = a
+t(lambda: G())
+print(G(1).a)

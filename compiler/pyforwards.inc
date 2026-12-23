@@ -43,6 +43,7 @@
 {$ifndef PXX_NO_NILPY}
 procedure PyParseBoolExpr; forward;  { Nil Python boolean layer (defined in pyparser.inc) }
 function PyParseLValueAST(idx: Integer; identTokIdx: Integer): Integer; forward;  { the NilPy half of ParseLValueAST, carved out into pyparser.inc — ParseLValueAST dispatches here on PyExprMode }
+function PyBuiltinIterBase(ci: Integer): Integer; forward;   { the pylib container class a class over one iterates as (pyparser.inc) }
 function PyUClassIsIterable(ci: Integer): Boolean; forward;  { __iter__ OR the old-style __getitem__ sequence protocol; asked by every make-this-iterable site }
 function PyBinOpDunderName(tk: TTokenKind): AnsiString; forward;  { raw-token operator -> dunder name; PyInferExprType asks it long before the body below }
 procedure PyNarrowIntMinMax; forward;  { an all-int or all-float min/max call, lowered inline (pyparser.inc) }
@@ -132,11 +133,16 @@ function PyNodeIsPyDeque(n: Integer): Boolean; forward;                  { Nil P
 function PyMakeBytesBinCall(const fname: AnsiString; a, b: Integer; retTk: TTypeKind): Integer; forward; { bytes binop helper call (pyparser.inc) }
 function PyMakeListBinCall(const fname: AnsiString; a, b: Integer): Integer; forward; { list binop -> TPyList call (pyparser.inc) }
 function PyMakeDictBinCall(const fname: AnsiString; a, b: Integer): Integer; forward; { dict binop -> TPyDict call, PEP 584 `|` (pyparser.inc) }
+function PyAugListNode(target: Integer; op: TTokenKind; rhs: Integer): Integer; forward;   { `xs += ys` and the set twins, in place (pyparser.inc) }
+function PyDictPairFor(left, right: Integer; const direct, reflected: AnsiString): Boolean; forward;   { (pyparser.inc) }
+function PyNodeIsListKin(n: Integer): Boolean; forward;                 { ..a list, tuple or set, or of a class over one (pyparser.inc) }
+function PyListPairFor(left, right: Integer; const direct, reflected: AnsiString): Boolean; forward;   { (pyparser.inc) }
 function PyNodeIsPyDict(n: Integer): Boolean; forward;                   { Nil Python: node typed TPyDict? (pyparser.inc) }
 procedure ParsePyUnit(const uname: AnsiString); forward;   { a `.py` MODULE pulled in by an import (pyparser.inc) }
 procedure PyLexModuleForClosure(const src, path: AnsiString); forward;   { import-closure lexing: lex a module and, recursively, what it imports; parse nothing (pyparser.inc) }
 function PyLexedRangeStart(const path: AnsiString): Integer; forward;    { the token a lexed source file starts at, or -1 (pyparser.inc) }
 function PyEndOfGroup(openIdx, limit: Integer): Integer; forward;   { just past the bracket matching openIdx, or limit (pyparser.inc) }
+procedure PySubLower(lo: Integer); forward;   { classes over builtin containers, named tuples (pysub.inc) }
 function PyPyRangeAt(idx: Integer; var lo, hi: Integer): Boolean; forward;         { the idx-th Python source range of the token stream (pyparser.inc) }
 function PyPyRangeFile(idx: Integer): AnsiString; forward;                       { ...and that range's source file, for a diagnostic (pyparser.inc) }
 function PyNameIsImportedModule(const q: AnsiString; lo, hi: Integer): Boolean; forward;   { is q bound by an import statement in [lo, hi) (pyparser.inc) }

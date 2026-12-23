@@ -1,0 +1,34 @@
+# ...`__getattr__ = dict.__getitem__`, dict.__contains__(self, k), ordering.
+
+class A(dict):
+    __getattr__ = dict.__getitem__
+    __setattr__ = dict.__setitem__
+a = A(x=1)
+print(a.x, a["x"])
+def f(z): return z.x
+print(f(a))
+class B(dict):
+    __getattr__ = dict.get
+print(B(q=2).q, B().zz)
+class C(dict):
+    def __getattr__(self, k):
+        if k in self:
+            return self[k]
+        raise AttributeError(k)
+c = C(n=4)
+print(c.n, getattr(c, "m", "dflt"), hasattr(c, "n"), hasattr(c, "m"))
+class D(dict):
+    def g(self, k): return dict.__contains__(self, k), dict.__len__(self), dict.get(self, k)
+print(D(x=1).g("x"))
+class L(list):
+    def g(self, k): return list.__contains__(self, k), list.__len__(self), list.__getitem__(self, 0)
+    def s(self):
+        list.__setitem__(self, 0, 5)
+        list.append(self, 7)
+        super().append(8)
+        super().insert(0, 9)
+        return self
+print(L([1]).g(1), L([1]).s())
+class T(tuple):
+    def g(self, k): return tuple.__contains__(self, k), tuple.__len__(self), tuple.__getitem__(self, 0)
+print(T([1]).g(1))

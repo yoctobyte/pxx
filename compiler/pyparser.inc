@@ -4227,17 +4227,38 @@ end;
   set/dict operators, a class's dunder, then the machine op. `op` is the TOKEN
   (tkShl, tkShr, tkAmp, tkXor, tkPipe). Split out of the four precedence loops
   so PyBitRotate can apply it to the operands a comparison was hiding. }
+{ One is of a class over a builtin with no such dunder, the other a variant:
+  the run-time operator knows both. }
+function PySubWithVariant(const dunder: AnsiString; left, right: Integer): Boolean;
+var c, v, ci: Integer;
+begin
+  Result := False;
+  c := left; v := right;
+  if IntToTypeKind(ASTTk[left]) = tyVariant then begin c := right; v := left; end;
+  if (IntToTypeKind(ASTTk[v]) <> tyVariant) or (IntToTypeKind(ASTTk[c]) <> tyClass) then Exit;
+  ci := ResolveNodeRec(c) - REC_UCLASS_BASE;
+  if ci < 0 then Exit;
+  Result := (PyBuiltinIterBase(ci) <> ci) and (FindUMeth(ci, dunder) < 0);
+end;
+
 function PyBitCombine(op: TTokenKind; left, right: Integer): Integer;
 var node: Integer; w: TTypeKind;
 begin
+  if ((op = tkPipe) and PySubWithVariant('__or__', left, right)) or
+     ((op = tkAmp) and PySubWithVariant('__and__', left, right)) or
+     ((op = tkXor) and PySubWithVariant('__xor__', left, right)) then
+  begin
+    left := PyForceVariant(left);
+    right := PyForceVariant(right);
+  end;
   if op = tkPipe then
   begin
     { `d1 | d2` — PEP 584 dict union, checked first since dict is a distinct
       tyClass identity from set's own TPyList use of `|` (union). See
       pydict_or / pyset_or. }
-    if PyNodeIsPyDict(left) and PyNodeIsPyDict(right) then
+    if PyDictPairFor(left, right, '__or__', '__ror__') then
     begin Result := PyMakeDictBinCall('pydict_or', left, right); Exit; end;
-    if PyNodeIsPyList(left) and PyNodeIsPyList(right) then
+    if PyListPairFor(left, right, '__or__', '__ror__') then
     begin Result := PyMakeListBinCall('pyset_or', left, right); Exit; end;
     node := PyBitDunder('__or__', left, right);
   end
@@ -4248,14 +4269,14 @@ begin
     { `a & b` on two sets is intersection, not a bitwise AND on their heap
       pointers — see pyset_and's own comment
       (bug-nilpy-set-and-dict-operators-do-raw-pointer-arithmetic). }
-    if PyNodeIsPyList(left) and PyNodeIsPyList(right) then
+    if PyListPairFor(left, right, '__and__', '__rand__') then
     begin Result := PyMakeListBinCall('pyset_and', left, right); Exit; end;
     node := PyBitDunder('__and__', left, right);
   end
   else if op = tkXor then
   begin
     { `a ^ b` on two sets is symmetric difference — see pyset_xor. }
-    if PyNodeIsPyList(left) and PyNodeIsPyList(right) then
+    if PyListPairFor(left, right, '__xor__', '__rxor__') then
     begin Result := PyMakeListBinCall('pyset_xor', left, right); Exit; end;
     node := PyBitDunder('__xor__', left, right);
   end
@@ -11594,7 +11615,7 @@ var kwCap: Integer;
     nArgs, i, k, dcBase, valNode, tkNode, ctorMi, ctorPi: Integer; tkF: TTypeKind;
     kwI, kwJ, kwFld, kwMax, kwPos, kwDcBase, kwOrdN: Integer; kwName: AnsiString;
     kwOrdArg, kwOrdIdx: array[0..PY_MAX_DC_KW - 1] of Integer;   { keywords as written }
-    kwCtorMi, kwCtorPi, kwPk, kwVal: Integer;
+    kwCtorMi, kwCtorPi, kwPk, kwVal, missN, given: Integer; missing: AnsiString;
     kwAny: Boolean; kwSlot: array[0..PY_MAX_DC_KW - 1] of Integer;
     attrAny: Boolean; attrSym, attrAsgn, attrFld, attrFi, attrGSym: Integer;
     attrD, attrCur: Integer;   { the ancestor-chain walk, root first }
@@ -11831,7 +11852,7 @@ begin
       begin
         kwCtorPi := UMthProc_[kwCtorMi];
         for kwPk := 1 to Procs[kwCtorPi].ParamCount - 1 do
-          if ParamNameEq(kwCtorPi, Procs[kwCtorPi].Params[kwPk].Name, kwName) then
+          if ParamNamed(kwCtorPi, kwPk, kwName) then
             kwFld := kwPk - 1;
       end;
       { …and a ctor taking `**kwargs` accepts a name that is NOT one of its
@@ -11882,7 +11903,9 @@ begin
       Next; Next;                          { the name and the '=' }
       kwAny := True;
     end;
-    PyParseBoolExpr;
+    if (nArgs = 0) and PyBareGenExprAhead then
+      CurASTNode := PyCallProc1('pyiter_gen', PyParseCompExprValue(False))
+    else PyParseBoolExpr;
     argNode := AllocNode(AN_ARG);
     ASTLeft[argNode] := CurASTNode;
     ASTRight[argNode] := -1;
@@ -12017,6 +12040,7 @@ begin
     end;
     nArgs := kwMax + 1;
   end;
+  given := -1;
   { A hand-written ctor's declared parameter DEFAULTS. PyClassCreate builds
     the call itself — GetMem size, then the user args — so it never passes
     through the shared path that fills omitted trailing args, and `C()` on a
@@ -12053,6 +12077,7 @@ begin
         lastArg := kwExtraLast;
       end;
       starHead := ASTRight[szArgNode];
+      given := kwMax + 1;
       PyPackStarArgs(ctorPi, starHead, lastArg, nArgs, 1);
       ASTRight[szArgNode] := starHead;
       if lastArg < 0 then lastArg := szArgNode;
@@ -12239,7 +12264,20 @@ begin
     as "no argument"; a boxed '' would be a real empty-string key. Narrow to the
     exception tree on purpose — filling any class's unsupplied variant slot
     would paper over under-calls that should stay visible. }
-  if (ctorMi >= 0) and (nArgs = 0) and (Procs[ctorPi].ParamCount - 1 = 1) and
+  if given < 0 then given := nArgs;
+  missing := '';
+  missN := 0;
+  if ctorMi >= 0 then
+    if PyRawName(UMthNOff[ctorMi], UMthNLen[ctorMi]) = 'create' then
+      for k := given + 1 to Procs[ctorPi].ParamCount - 1 do
+        if not ProcParamHasDefault[ctorPi * MAX_PROC_PARAMS + k] and
+           (k <> ProcPyStarIdx[ctorPi]) and (k <> ProcPyKwIdx[ctorPi]) then
+        begin
+          if missN > 0 then missing := missing + '|';
+          missing := missing + Procs[ctorPi].Params[k].Name;
+          Inc(missN);
+        end;
+  if (ctorMi >= 0) and (missN = 0) and (nArgs = 0) and (Procs[ctorPi].ParamCount - 1 = 1) and
      (Procs[ctorPi].Params[1].TypeKind = tyVariant) then
   begin
     excFoldCi := PyLibBaseExceptionCi;
@@ -12253,7 +12291,7 @@ begin
       Inc(nArgs);
     end;
   end;
-  if ctorMi >= 0 then
+  if (ctorMi >= 0) and (missN = 0) then
     while (nArgs < Procs[ctorPi].ParamCount - 1) and
           (nArgs + 1 < MAX_PROC_PARAMS) and
           (Procs[ctorPi].Params[nArgs + 1].TypeKind in [tyString, tyAnsiString]) do
@@ -12269,6 +12307,33 @@ begin
       Inc(nArgs);
     end;
   Result := node;
+  { Too few arguments for the program's own __init__: raise before the
+    construction, whose parameters would be whatever the registers hold. }
+  if missN > 0 then
+  begin
+    argNode := AllocNode(AN_ARG);
+    ASTLeft[argNode] := PyExcFoldLit(missing);
+    ASTRight[argNode] := -1;
+    valNode := AllocNode(AN_ARG);
+    if FindUMeth(ci, '_make') >= 0 then ASTLeft[valNode] := PyExcFoldLit(name + '.__new__')
+    else ASTLeft[valNode] := PyExcFoldLit(name + '.__init__');
+    ASTRight[valNode] := argNode;
+    argNode := AllocNode(AN_ARG);
+    ASTLeft[argNode] := AllocNode(AN_INT_LIT);
+    ASTIVal[ASTLeft[argNode]] := missN;
+    ASTTk[ASTLeft[argNode]] := Ord(tyInt64);
+    ASTRight[argNode] := valNode;
+    valNode := AllocNode(AN_CALL);
+    ASTIVal[valNode] := FindProc('pyctor_missing');
+    if ASTIVal[valNode] < 0 then Error('Nil Python: pylib (pyctor_missing) not loaded');
+    ASTTk[valNode] := Ord(tyInteger);
+    ASTLeft[valNode] := argNode;
+    Result := AllocNode(AN_COMMA);
+    ASTLeft[Result] := valNode;
+    ASTRight[Result] := node;
+    ASTTk[Result] := ASTTk[node];
+    CurASTNode := Result;
+  end;
   { ...and the multi-argument exception fold's tuple is stashed into argsv by
     WRAPPING the construction, because there is no statement position between
     building the exception object and raising it. pyexc_setargs returns the
@@ -12513,7 +12578,7 @@ begin
   Next;              { the name }
   Next;              { the '=' }
   for i := firstParam to Procs[mpi].ParamCount - 1 do
-    if ParamNameEq(mpi, Procs[mpi].Params[i].Name, nm) then
+    if ParamNamed(mpi, i, nm) then
     begin
       PyKwArgIndex := i + 1;
       Exit;
@@ -15902,6 +15967,10 @@ begin
       question. bug-n-a-static-star-operand-over-a-non-list-iterable-passes-nothing }
     Result := PyCallProc1('pyiter_of_bytes', node)
   else if (tk = tyClass) and (ResolveNodeRec(node) >= REC_UCLASS_BASE) and
+          (PyBuiltinIterBase(ResolveNodeRec(node) - REC_UCLASS_BASE) <> ResolveNodeRec(node) - REC_UCLASS_BASE) then
+    { a class over list, dict or bytes }
+    Result := PyCallProc1('pyiter_v', PyForceVariant(node))
+  else if (tk = tyClass) and (ResolveNodeRec(node) >= REC_UCLASS_BASE) and
           (not PyRecIsPylibOwnClass(ResolveNodeRec(node))) and
           PyUClassIsIterable(ResolveNodeRec(node) - REC_UCLASS_BASE) then
     { a USER class implementing the iterator protocol. Before this it fell into
@@ -19141,6 +19210,49 @@ begin
   recName := REC_NONE;
 end;
 
+function PyAugListNode(target: Integer; op: TTokenKind; rhs: Integer): Integer;
+{ `xs += ys`, and `|=` `&=` `^=` `-=` on a set: the object itself is changed, so
+  every name for it sees that. A tuple or frozenset is not: the target gets a
+  copy first. -1 when the target is no list, or of a class over one with a
+  dunder of its own. }
+var ci, own, copyMi, a: Integer; meth: AnsiString; guard, pair, asgn: Integer;
+begin
+  Result := -1;
+  if not PyNodeIsListKin(target) then Exit;
+  if op = tkPlus then meth := 'extend'
+  else if op = tkOr then meth := 'setupdate'
+  else if op = tkAnd then meth := 'setintersect'
+  else if op = tkXor then meth := 'setsymdiff'
+  else if op = tkMinus then meth := 'setdiff'
+  else Exit;
+  ci := FindUClass('TPyList');
+  own := ResolveNodeRec(target) - REC_UCLASS_BASE;
+  if own <> ci then
+    if (FindUMeth(own, PyAugDunderName(op, True)) >= 0) or
+       (FindUMeth(own, PyAugDunderName(op, False)) >= 0) then Exit;
+  copyMi := FindProc('pylist_unshared');
+  if copyMi < 0 then Error('Nil Python: pylib (pylist_unshared) not loaded');
+  guard := AllocNode(AN_IF);
+  ASTLeft[guard] := PyCallProc1('pylist_isfixed', CloneAST(target));
+  a := AllocNode(AN_ARG);
+  ASTLeft[a] := CloneAST(target);
+  ASTRight[a] := -1;
+  asgn := AllocNode(AN_ASSIGN);
+  ASTLeft[asgn] := CloneAST(target);
+  ASTRight[asgn] := AllocNode(AN_CALL);
+  ASTIVal[ASTRight[asgn]] := copyMi;
+  ASTTk[ASTRight[asgn]] := Ord(tyClass);
+  ASTRight[ASTRight[asgn]] := ProcRetRecId[copyMi];
+  ASTLeft[ASTRight[asgn]] := a;
+  pair := AllocNode(AN_PAIR);
+  ASTLeft[pair] := asgn;
+  ASTRight[pair] := -1;
+  ASTRight[guard] := pair;
+  a := PyCallMeth1(ci, meth, target, rhs);
+  if a < 0 then Error('Nil Python: pylib TPyList.' + meth + ' not loaded');
+  Result := PySeqAppend(PySeqAppend(-1, guard), a);
+end;
+
 { One arm of a dispatched variant-field WRITE: `C(pyvarobj(v)).name := val`, or
   `C(pyvarobj(v)).name := C(pyvarobj(v)).name op val` for an augmented one. The
   twin of PyVariantFieldArm, which builds the same place as a READ; the
@@ -19157,11 +19269,10 @@ begin
     { `b.xs += [..]` where the field holds a LIST: in-place extend, the whole
       statement IS the call -- the typed-target arm's rule. The raw binop
       below SEGFAULTED on it (two TPyList handles added). Same ticket. }
-    if (augOp = Ord(tkPlus)) and (PyNodeListCi(lhsN) >= 0) then
+    if augOp = Ord(tkPlus) then
     begin
-      Result := PyCallMeth1(PyNodeListCi(lhsN), 'extend', lhsN, valNode);
-      if Result < 0 then Error('Nil Python: pylib TPyList.extend not loaded');
-      Exit;
+      Result := PyAugListNode(lhsN, tkPlus, valNode);
+      if Result >= 0 then Exit;
     end;
     { A field that HOLDS A USER-CLASS INSTANCE dispatches __i<op>__ / __<op>__
       exactly as the typed-receiver twin does. This is the THIRD arm of one
@@ -20842,7 +20953,7 @@ begin
   Result := False;
   if mpi < 0 then Exit;
   for i := firstParam to Procs[mpi].ParamCount - 1 do
-    if ParamNameEq(mpi, Procs[mpi].Params[i].Name, nm) then
+    if ParamNamed(mpi, i, nm) then
     begin
       Result := True;
       Exit;
@@ -23798,7 +23909,7 @@ begin
       nm := GetTokenStr(i + 1);
       slot := -1;
       for p := 1 to Procs[mpi].ParamCount - 1 do
-        if ParamNameEq(mpi, Procs[mpi].Params[p].Name, nm) then
+        if ParamNamed(mpi, p, nm) then
         begin
           slot := p;
           Break;
@@ -24218,6 +24329,7 @@ begin
     else if mname = '__getitem__' then Result := 'fetch'
     else if mname = '__setitem__' then Result := 'store'
     else if mname = '__delitem__' then Result := 'remove'
+    else if mname = '__contains__' then Result := 'contains_'
     else if mname = '__len__' then Result := 'count';
     Exit;
   end;
@@ -24264,6 +24376,7 @@ begin
       wrong element without a word }
     else if mname = '__delitem__' then Result := 'pop_at'
     else if mname = '__len__' then Result := 'count'
+    else if mname = '__contains__' then Result := 'contains_'
     else if mname = 'update' then Result := 'setupdate'
     else if mname = 'intersection_update' then Result := 'setintersect'
     else if mname = 'difference_update' then Result := 'setdiff'
@@ -29373,7 +29486,14 @@ begin
   Result := -1;
   if not isNilPy then Exit;
   dictCi := FindUClass('TPyDict');
-  if (dictCi < 0) or (ci <> dictCi) then Exit;
+  if dictCi < 0 then Exit;
+  { of a class over dict too, unless it has a method of that name }
+  if (ci >= 0) and (ci <> dictCi) and IsSubclassOf(ci, dictCi) then
+  begin
+    i := FindUMeth(ci, name);
+    if (i >= UClsMBase[dictCi]) and (i < UClsMBase[dictCi] + UClsMCount[dictCi]) then ci := dictCi;
+  end;
+  if ci <> dictCi then Exit;
   { standing just before, or on, the '(' — the run starts at the token after it }
   if (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) then
     lp := TokPos
@@ -29750,6 +29870,9 @@ begin
   if (ci >= 0) and (symIdx >= 0) then
   begin
     mmi := FindUMeth(ci, PyMethodName(name));
+    { `super().__getitem__(k)` in a class over dict: pylib's name for it }
+    if (mmi < 0) and (PyPylibMethodAlias(ci, name) <> '') then
+      mmi := FindUMeth(ci, PyPylibMethodAlias(ci, name));
     if mmi >= 0 then
     begin
       { keyword-name-aware overload re-target — `super().__init__(x, flag=1)`
@@ -30207,6 +30330,44 @@ begin
   Result := (listCi >= 0) and (ResolveNodeRec(n) = REC_UCLASS_BASE + listCi);
 end;
 
+function PyNodeIsListKin(n: Integer): Boolean;
+{ Is n a list, tuple or set, or of a class over one? }
+var ci, rec: Integer;
+begin
+  Result := False;
+  if n < 0 then Exit;
+  if IntToTypeKind(ASTTk[n]) <> tyClass then Exit;
+  ci := FindUClass('TPyList');
+  rec := ResolveNodeRec(n) - REC_UCLASS_BASE;
+  Result := (ci >= 0) and (rec >= 0) and ((rec = ci) or IsSubclassOf(rec, ci));
+end;
+
+function PyListPairFor(left, right: Integer; const direct, reflected: AnsiString): Boolean;
+{ Does the operator on these two do what it does for plain lists: both are one,
+  and no class over list says otherwise? }
+begin
+  Result := PyNodeIsListKin(left) and PyNodeIsListKin(right);
+  if not Result then Exit;
+  Result := (FindUMeth(ResolveNodeRec(left) - REC_UCLASS_BASE, direct) < 0) and
+            (FindUMeth(ResolveNodeRec(right) - REC_UCLASS_BASE, reflected) < 0);
+end;
+
+function PyDictPairFor(left, right: Integer; const direct, reflected: AnsiString): Boolean;
+{ PyListPairFor for two dicts }
+var ci, l, r: Integer;
+begin
+  Result := False;
+  if (left < 0) or (right < 0) then Exit;
+  if (IntToTypeKind(ASTTk[left]) <> tyClass) or (IntToTypeKind(ASTTk[right]) <> tyClass) then Exit;
+  ci := FindUClass('TPyDict');
+  l := ResolveNodeRec(left) - REC_UCLASS_BASE;
+  r := ResolveNodeRec(right) - REC_UCLASS_BASE;
+  if (ci < 0) or (l < 0) or (r < 0) then Exit;
+  if (l <> ci) and not IsSubclassOf(l, ci) then Exit;
+  if (r <> ci) and not IsSubclassOf(r, ci) then Exit;
+  Result := (FindUMeth(l, direct) < 0) and (FindUMeth(r, reflected) < 0);
+end;
+
 function PyNodeIsPyDict(n: Integer): Boolean;
 var dictCi: Integer;
 begin
@@ -30248,8 +30409,10 @@ end;
 
 function PyListRepeatPair(a, b: Integer): Boolean;
 begin
-  Result := (PyNodeIsPyList(a) and PyIsRepeatCountTk(IntToTypeKind(ASTTk[b]))) or
-            (PyNodeIsPyList(b) and PyIsRepeatCountTk(IntToTypeKind(ASTTk[a])));
+  Result := (PyNodeIsListKin(a) and PyIsRepeatCountTk(IntToTypeKind(ASTTk[b])) and
+             (FindUMeth(ResolveNodeRec(a) - REC_UCLASS_BASE, '__mul__') < 0)) or
+            (PyNodeIsListKin(b) and PyIsRepeatCountTk(IntToTypeKind(ASTTk[a])) and
+             (FindUMeth(ResolveNodeRec(b) - REC_UCLASS_BASE, '__rmul__') < 0));
 end;
 
 function PyNodeIsPyBytes(n: Integer): Boolean;
@@ -30351,7 +30514,7 @@ end;
 function PyMakeListRepeat(a, b: Integer): Integer;
 var listNode, cntNode, procIdx, arg0, arg1: Integer;
 begin
-  if PyNodeIsPyList(a) then begin listNode := a; cntNode := b; end
+  if PyNodeIsListKin(a) then begin listNode := a; cntNode := b; end
   else begin cntNode := a; listNode := PyOperandFirst(cntNode, b); end;
   procIdx := FindProc('pylist_repeat');
   if procIdx < 0 then Error('Nil Python: pylib (pylist_repeat) not loaded');
@@ -30831,6 +30994,8 @@ begin
         PyParseBoolExpr;
         { a str spreads as its characters, like every other iterable }
         CurASTNode := PyIterArgAsList(CurASTNode);
+        if IntToTypeKind(ASTTk[CurASTNode]) = tyVariant then
+          CurASTNode := PyCallProc1('pystar_as_list', CurASTNode);
         if IntToTypeKind(ASTTk[CurASTNode]) <> tyClass then
           Error('Nil Python: print(*x) needs a list; got a value of another type');
         starProc := FindProc('pyprint_star');
@@ -32904,7 +33069,12 @@ begin
   rec := ResolveNodeRec(node);
   if rec < REC_UCLASS_BASE then Exit;
   if PyRecIsPylibOwnClass(rec) then Exit;
-  Result := PyUClassIsIterable(rec - REC_UCLASS_BASE);
+  { a class over list or dict is one: only an __iter__ of its own says how it
+    iterates }
+  if PyBuiltinIterBase(rec - REC_UCLASS_BASE) <> rec - REC_UCLASS_BASE then
+    Result := FindUMeth(rec - REC_UCLASS_BASE, '__iter__') >= 0
+  else
+    Result := PyUClassIsIterable(rec - REC_UCLASS_BASE);
 end;
 
 function PyBuiltinTypeCallbackProc(code: Integer): Integer;
@@ -33527,6 +33697,20 @@ begin
   Result := PyIndexDunderAny;
 end;
 
+{ `r` of a class over list with an __iter__ is what `list(r)` asks, but passed
+  to `len` or to a def it goes as itself. }
+function PyArgStaysSelf(procIdx, arg: Integer): Boolean;
+var ci: Integer; nm: AnsiString;
+begin
+  ci := ResolveNodeRec(arg) - REC_UCLASS_BASE;
+  Result := PyBuiltinIterBase(ci) <> ci;
+  if not Result or (procIdx < 0) then Exit;
+  nm := ULower(Procs[procIdx].Name);
+  Result := not ((nm = 'list') or (nm = 'tuple') or (nm = 'set') or (nm = 'frozenset') or
+                 (nm = 'sorted') or (nm = 'sum') or (nm = 'min') or (nm = 'max') or
+                 (nm = 'any') or (nm = 'all') or (nm = 'enumerate') or (nm = 'iter'));
+end;
+
 function PyFixIterableArgs(procIdx, argsHead, nArgs: Integer): Boolean;
 { A user object implementing the iterator protocol, handed to a pylib routine
   that wants a CONTAINER. `list(bag)` / `sorted(bag)` / `tuple(bag)` resolved
@@ -33566,7 +33750,7 @@ begin
   i := 0;
   while (currArg >= 0) and (i < nArgs) do
   begin
-    if PyNodeIsUserIterable(ASTLeft[currArg]) then
+    if PyNodeIsUserIterable(ASTLeft[currArg]) and not PyArgStaysSelf(procIdx, ASTLeft[currArg]) then
     begin
       if procIdx < 0 then
       begin
@@ -34084,6 +34268,20 @@ begin
     end;
     Inc(i);
   end;
+end;
+
+{ A class over list, dict or bytes with no __iter__ iterates as those do,
+  whatever its __getitem__ and __len__ say: their class. }
+function PyBuiltinIterBase(ci: Integer): Integer;
+var b: Integer;
+begin
+  Result := ci;
+  b := FindUClass('TPyList');
+  if (b >= 0) and (ci <> b) and IsSubclassOf(ci, b) then begin Result := b; Exit; end;
+  b := FindUClass('TPyDict');
+  if (b >= 0) and (ci <> b) and IsSubclassOf(ci, b) then begin Result := b; Exit; end;
+  b := FindUClass('TPyBytes');
+  if (b >= 0) and (ci <> b) and IsSubclassOf(ci, b) then Result := b;
 end;
 
 { The length / element-fetch methods a for-in INDEX LOOP should call on class
@@ -34656,6 +34854,8 @@ begin
       which stays the path for `__getitem__` + `__len__` and is what pylib's own
       containers use.
       bug-n-the-old-style-iteration-protocol-reaches-only-the-for-loop }
+    if ci >= 0 then
+      if FindUMeth(ci, '__iter__') < 0 then ci := PyBuiltinIterBase(ci);
     if (not isIter) and (ci >= 0) and (iterCi >= 0) and
        ((FindUMeth(ci, '__iter__') >= 0) or
         ((FindUMeth(ci, '__getitem__') >= 0) and (FindUMeth(ci, '__len__') < 0))) then
@@ -37523,10 +37723,10 @@ function PyAugDictNode(lhsNode: Integer; binTk: TTokenKind; rhsNode: Integer): I
 var op, a0, a1, a2: Integer;
 begin
   Result := -1;
-  if not PyNodeIsPyDict(lhsNode) then Exit;
+  if not PyDictPairFor(lhsNode, lhsNode, PyAugDunderName(binTk, True), PyAugDunderName(binTk, False)) then Exit;
   if IntToTypeKind(ASTTk[rhsNode]) = tyVariant then
     rhsNode := PyCallProc1('pydict_v', rhsNode);
-  if not PyNodeIsPyDict(rhsNode) then Exit;
+  if not PyDictPairFor(rhsNode, rhsNode, '', '') then Exit;
   if binTk = tkOr then op := 0
   else if binTk = tkAnd then op := 1
   else if binTk = tkPlus then op := 2
@@ -39998,6 +40198,11 @@ begin
   if (nValues = 1) and ((nTargets > 1) or tupleTarget) then
   begin
     unpCi := PyNodeListCi(PyMakeIdent(tmps[0]));
+    { an instance of `class Row(list)` }
+    if (unpCi < 0) and (Syms[tmps[0]].TypeKind = tyClass) and
+       (Syms[tmps[0]].RecName >= REC_UCLASS_BASE) and (FindUClass('TPyList') >= 0) and
+       IsSubclassOf(Syms[tmps[0]].RecName - REC_UCLASS_BASE, FindUClass('TPyList')) then
+      unpCi := FindUClass('TPyList');
     { A VARIANT value (e.g. `k, v = stack.pop()` — pop yields a variant holding a
       pair) is indexed at run time via pyvar_getitem, which unboxes to the list
       it holds. A static list uses TPyList.at. }
@@ -41748,13 +41953,9 @@ begin
     begin
       Next;
       PyParseBoolExpr;
-      if (augTk = tkPlus) and (PyNodeListCi(lhsNode) >= 0) then
-      begin
-        { list += list is in-place extend, and the whole statement IS the call }
-        Result := PyCallMeth1(PyNodeListCi(lhsNode), 'extend', lhsNode, CurASTNode);
-        if Result < 0 then Error('Nil Python: pylib TPyList.extend not loaded');
-        Exit;
-      end;
+      { list += list is in-place extend, and the whole statement IS the call }
+      Result := PyAugListNode(lhsNode, augTk, CurASTNode);
+      if Result >= 0 then Exit;
       { `h.acc += 5` where the field holds a user class: dispatch __iadd__ /
         __add__, or raise. The whole statement IS that assignment. }
       node := PyAugClassDunderNode(lhsNode, augTk, CurASTNode);
@@ -42047,38 +42248,11 @@ begin
     augTk := PyAugBinTok(CurTok.Kind);
     Next;
     PyParseBoolExpr;
-    if (augTk = tkPlus) and (PyNodeListCi(PyMakeIdent(symIdx)) >= 0) then
-    begin
-      Result := PyCallMeth1(PyNodeListCi(PyMakeIdent(symIdx)), 'extend',
-                            PyMakeIdent(symIdx), CurASTNode);
-      if Result < 0 then Error('Nil Python: pylib TPyList.extend not loaded');
-      Exit;
-    end;
-    { `s |= other` on a SET, the same shape as `+=`/extend directly above and
-      for the same reason: CPython's `|=` MUTATES, so an alias taken before the
-      statement must see the new elements — a rebind would not do.
-      Without this the desugar below built an AN_BINOP with the token
-      PyAugBinTok gives for `|=`, which is the general or-operator, so it never
-      reached the set path the plain `a = a | b` spelling goes through — and the
-      set silently stayed EMPTY. Two spellings of one operation answering
-      differently, which is the tell.
-      `|` is the only one done here: `&=` and `^=` REMOVE elements and have no
-      in-place primitive yet, so they keep today's behaviour rather than gaining
-      a second half-right path.
+    { a list, tuple or set. `s |= other` and its kin fell through to the general
+      operators once and left the set EMPTY.
       bug-nilpy-set-augmented-union-does-nothing }
-    if ((augTk = tkOr) or (augTk = tkAnd) or (augTk = tkXor) or
-        (augTk = tkMinus)) and (PyNodeListCi(PyMakeIdent(symIdx)) >= 0) then
-    begin
-      if augTk = tkOr then setOp := 'setupdate'
-      else if augTk = tkAnd then setOp := 'setintersect'
-      else if augTk = tkXor then setOp := 'setsymdiff'
-      else setOp := 'setdiff';
-      Result := PyCallMeth1(PyNodeListCi(PyMakeIdent(symIdx)), setOp,
-                            PyMakeIdent(symIdx), CurASTNode);
-      if Result < 0 then
-        Error('Nil Python: pylib TPyList.' + setOp + ' not loaded');
-      Exit;
-    end;
+    Result := PyAugListNode(PyMakeIdent(symIdx), augTk, CurASTNode);
+    if Result >= 0 then Exit;
     { a USER class instance: __iadd__, else __add__ and rebind (Python's rule).
       Checked after the TPyList case, which has its own in-place meaning. }
     node := PyAugClassDunder(symIdx, augTk, CurASTNode);
@@ -55664,6 +55838,9 @@ begin
               baseCi := PyHoistQualifiedBase(i + 3, ci)
             else
               baseCi := FindUClassNonRecord(GetTokenStr(i + 3));
+            if (baseCi < 0) and (i + 4 < MainProgramTokCount) and
+               (Tokens[i + 4].Kind in [tkComma, tkRParen]) then
+              baseCi := PyBuiltinBaseCi(GetTokenStr(i + 3));
             { `class C(object):` -- and an erased `Generic[T]`/`Protocol` --
               is a class with NO parent, which is exactly what PyParseClass
               makes of it. Taken here as an unresolved base instead, it cost
@@ -58410,6 +58587,7 @@ end;
 {$I pyenum.inc}
 {$I pyclsown.inc}
 {$I pyhasattr.inc}
+{$I pysub.inc}
 
 procedure PyLexImportClosure;
 { The main program's closure: every module it imports, transitively. }

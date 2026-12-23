@@ -1732,7 +1732,9 @@ begin
           begin
             Inc(j);
             if Tokens[j].Kind = tkMinus then Inc(j);
-            if not (Tokens[j].Kind in [tkInteger, tkFloat, tkString, tkTrue, tkFalse, tkNil]) or
+            if Tokens[j].Kind = tkLParen then
+              while Tokens[j + 1].Kind in [tkComma, tkString, tkInteger, tkRParen] do Inc(j);
+            if (Tokens[j].Kind <> tkRParen) and not (Tokens[j].Kind in [tkInteger, tkFloat, tkString, tkTrue, tkFalse, tkNil]) or
                (Tokens[j + 1].Kind <> tkNewline) then Exit;
           end;
         end
@@ -4408,6 +4410,7 @@ begin
   end;
 
   PyEmitToken(tkEOF, 0, SrcLine, '');
+  PySubLower(streamBase);
   PyMatchStatements(streamBase);
   PyNestedClassHoist(streamBase);
   PyClassRebind(streamBase);

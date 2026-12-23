@@ -1,0 +1,11 @@
+{1, 2} {2} set() set
+(1, 2, 1, 2) (1, 1) (1, 2) [1, 1] list
+[1, 2, 3] [3, 2, 1] [2, 3] L True 2
+(1, 2, 3) tuple
+{'a': 1, 'b': 2} True {'a': 1, 'b': 2} {'a': 1, 'b': 2} {'a': 1, 'b': 2, 'c': 3} 0 [('a', 1), ('b', 2)]
+1 True True
+8 {4: 8} None
+1 5 {'x': 1, 'y': 5}
+(True, False, False, False) (False, True, False, False) (False, False, True, False) (False, False, False, True) (True, False, False, False)
+S() (1,) [S({1})] (1, 2) [1]
+[1, [2], {"k": 1}]

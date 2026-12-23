@@ -1,0 +1,17 @@
+P(x=1, y=2) 3 1 2 2 1 2
+[1, 2] [1, 2] (1, 2) True True True True
+1-2 2 [P(x=1, y=5), P(x=2, y=0)] True
+1 q True False True
+(1, 2, 4) (1,) True True 1 1
+{'x': 1, 'y': 2} ('x', 'y') ('x', 'y') P(x=9, y=2) P(x=7, y=8)
+(1, 2) P P(x=1, y=2) [P(x=1, y=2)] (P(x=1, y=2),) {'k': P(x=1, y=2)}
+Q(name='bob', age=3, tags=None) Q(name='a', age=1, tags=None) Q(name='a', age=1, tags=[2])
+R(w=3, h=4) 12 4 20
+1 2
+3 4
+T(a=1, b='z') z
+bad field
+Expected 2 arguments, got 1
+14 [0, 1, 2, 3] P(x=3, y=9) P(x=3, y=9)
+{'a': 1, 'b': 2} {'k': 1}
+m 2

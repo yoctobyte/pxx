@@ -1,0 +1,27 @@
+# A class over a builtin orders by its own dunders and iterates as the base does
+# unless it has an __iter__.
+
+class V(tuple):
+    def __eq__(self, o): return self[0] == o[0]
+    def __lt__(self, o): return self[0] > o[0]
+    def __hash__(self): return 1
+vs = [V((1, 2)), V((3, 4))]
+print(vs[0] == V((1, 9)))
+print(V((1, 9)) == vs[0], vs[0] == vs[0], vs[0] == (1, 7))
+print(vs[0] < vs[1], vs[1] < vs[0], V((1, 2)) < V((0, 1)))
+print(sorted(vs)[0][0], max(vs)[0])
+
+class Low(dict):
+    def __getitem__(self, k): return super().__getitem__(k.lower())
+d = Low(a=1)
+print(list(d))
+for k in d: print(k)
+print([k for k in d])
+ds = [d]
+print(list(ds[0]), sorted(ds[0]))
+for k in ds[0]: print(k)
+class Rev(list):
+    def __iter__(self): return reversed(list(self[:]))
+r = Rev([1, 2])
+for x in r: print(x)
+print(len(r), r)

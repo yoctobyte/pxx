@@ -1,0 +1,5 @@
+P(x=1, y=0.5, name='n') 1.5 0.5 P(x=2, y=3.5, name='q') 3
+1 0.5 n True ('x', 'y', 'name')
+E(id=1, w='s') s
+P(x=2, y=0.5, name='n') 4
+b True

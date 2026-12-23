@@ -1,0 +1,21 @@
+# class P(NamedTuple), with defaults and methods.
+
+from typing import NamedTuple
+class P(NamedTuple):
+    """doc"""
+    x: int
+    y: float = 0.5
+    name: str = "n"
+    def dist(self):
+        return self.x + self.y
+p = P(1)
+print(p, p.dist(), p[1], P(2, 3.5, name="q"), len(p))
+x, y, n = p
+print(x, y, n, p == (1, 0.5, "n"), P._fields)
+E = NamedTuple("E", [("id", int), ("w", str)])
+print(E(1, "s"), E(1, w="s").w)
+def g(p: P) -> P:
+    return p._replace(x=p.x + 1)
+print(g(p), g(p).x * 2)
+es = {P(1): "a", P(2): "b"}
+print(es[P(2)], P(1) in es)

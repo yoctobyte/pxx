@@ -3657,7 +3657,7 @@ begin
   if (pi < 0) or (pi >= ProcCount) then Exit;
   nm := GetTokenStr(kwTok);
   for i := base to Procs[pi].ParamCount - 1 do
-    if ParamNameEq(pi, Procs[pi].Params[i].Name, nm) then
+    if ParamNamed(pi, i, nm) then
     begin
       OverloadArgParamIdx := i;
       Exit;

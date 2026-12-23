@@ -2878,8 +2878,10 @@ should not read it to find out what to do. Grep it freely._
 | bug-nilpy-to-bytes-refuses-big-endian-and-demands-the-signed-keyword | N | 40 | bug | `(258).to_bytes(2, \"big\")` did not compile: the to_bytes/from_bytes intrinsics REQUIRED a `signed=` keyword and refused every byte order but \"little\". Both are optional in CPython — signed defaults to False, byteorder has defaulted to \"big\" since 3.11 — so ordinary network code was rejected. | — |
 | bug-nilpy-tokenize-managed-temp-release-garbage | A | 60 | bug | NilPy/uforth: managed-string hidden temp released with garbage at method return | — |
 | bug-nilpy-too-few-args-to-container-method-compiles-and-segfaults | N | 75 | bug | NilPy: calling a pylib CONTAINER method with too FEW arguments compiles and SEGFAULTS — xs.index(), d.get() both core-dump; too MANY args is correctly rejected | — |
+| bug-nilpy-too-few-constructor-arguments-segfault | N | 50 | bug | `A()` or `A(1)` on an __init__ needing more arguments compiled and ran it on whatever the registers held, a segfault as a rule. CPython raises TypeError. | — |
 | bug-nilpy-truediv-and-pow-assign-on-a-class-instance-skip-the-dunder | N | 50 | bug | bug(N): `obj /= n` and `obj **= n` on a class instance skip the dunder and raise "expected a number, got object" | — |
 | bug-nilpy-tuple-assignment-to-subscript-targets-does-not-parse | N | 52 | bug | `h[i], h[j] = h[j], h[i]` — the in-place swap every sort and heap is built on — fails with 'expected expression'. A tuple assignment accepts NAME and ATTRIBUTE targets (`a, b = b, a` and `k.a, k.b = k.b, k.a` both work) but not a SUBSCRIPT, so the one idiom that needs it most is the one that does not parse | — |
+| bug-nilpy-tuple-augmented-assignment-changes-an-alias | N | 50 | bug | `t += (3,)` on a tuple and `f \|= {2}` on a frozenset extended the shared object, so every other name for it changed too. | — |
 | bug-nilpy-tuple-dict-key-never-matches | N | 65 | bug | A tuple used as a dict KEY never matches on lookup | — |
 | bug-nilpy-tuple-of-a-field-from-an-omitted-default-segfaults | N | 70 | bug | SEGFAULT, and a COMPILER crash under -g: a class whose method parameter name matches the CLASS name still mis-resolves on the FIELD path. `class A` + `def __init__(self, a): self.a = a` + a tuple return crashes. Same family as the fixed return-inference bug; that fix did not cover this route. | — |
 | bug-nilpy-tuple-unpacked-name-undefined-in-a-later-assignment | N | 50 | bug | A tuple-unpacked name is "undefined" in a later assignment's RHS | — |
@@ -4448,6 +4450,7 @@ should not read it to find out what to do. Grep it freely._
 | feature-nilpy-min-max-variadic-more-than-two-args | N | 30 | feature | `min(a, b, c)` / `max(a, b, c)` — only the 2-argument and iterable forms exist | — |
 | feature-nilpy-missing-builtins | N | 45 | feature | NilPy: the remaining missing builtins — min/max, list(), reversed(), enumerate(), hex() | — |
 | feature-nilpy-multi-arg-callback-bridges | N | 45 | feature | nilpy runtime: pycallback_call2/3 and a multi-parameter bound-fn call, so a callable can receive more than one own argument | — |
+| feature-nilpy-namedtuple-and-classes-over-builtin-containers | N | 45 | feature | collections.namedtuple and typing.NamedTuple are absent, and a class over list/dict/set/tuple ignores its constructor arguments and, through a variant, its own dunders. | — |
 | feature-nilpy-nested-comprehension | N | 60 | feature | nilpy: a comprehension INSIDE another comprehension's expression | — |
 | feature-nilpy-nested-defs | N | 70 | feature | NilPy: nested `def` | — |
 | feature-nilpy-none-variant | N | 45 | feature | NilPy: `None` as a first-class variant value (VT_EMPTY) | — |

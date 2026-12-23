@@ -1,0 +1,37 @@
+# Subclass constructors, Counter(a=1), print(*p).
+
+class B(bytearray): pass
+print(B(), len(B()), B(b"xy"))
+class L(list):
+    def __init__(self, *a): super().__init__(*a); self.n = 1
+print(L(), L([1, 2]), L([3]).n)
+def g(xs): xs += [9]; return xs
+l = L([1]); m = l
+l += [2]
+g(l)
+print(l, m is l, type(l).__name__)
+class E(Exception): pass
+class K(dict):
+    def __init__(self, name, **kw):
+        super().__init__(**kw)
+        self.name = name
+k = K("n", a=1)
+print(k, k.name, k == {"a": 1}, k["a"], dict(k), {**k})
+k.update({"b": 2}); k.setdefault("c", 3); k |= {"d": 4}
+print(k, sorted(k), k.pop("a"), len(k), list(k.values()))
+for a, b in k.items(): print(a, b)
+from collections import namedtuple, Counter, OrderedDict
+Pt = namedtuple("Pt", ["x", "y"], defaults=[0])
+ps = [Pt(3, 1), Pt(1, 2), Pt(1)]
+print(sorted(ps), min(ps), ps[0].x, {Pt(1, 2): "v"}[Pt(1, 2)], Pt(1, 2) == (1, 2))
+for x, y in ps: print(x, y)
+for p in ps: print(p.x, p.y, p)
+print([p._asdict() for p in ps], Pt._fields, Pt._make([4, 5]))
+try:
+    Pt()
+except TypeError as e: print(e)
+print(Counter(a=2, b=1), OrderedDict(z=1, y=2), len({Pt(1, 2), Pt(1, 2)}))
+print(isinstance(ps[0], tuple), isinstance(ps[0], Pt), hash(Pt(1, 2)) == hash((1, 2)), "%s-%s" % Pt(1, 2))
+def dist(p): return p.x * p.x + p.y * p.y
+print(sum(dist(p) for p in ps), max(ps, key=dist), max(ps, key=lambda p: p.y))
+x, y = ps[0]; print(x, y, *ps[0]); print(ps[0][-1], ps[0][:1], ps[0] + (1,), len(ps[0]))

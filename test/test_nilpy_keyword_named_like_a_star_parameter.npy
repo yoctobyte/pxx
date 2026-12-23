@@ -1,0 +1,13 @@
+# f(a=1) on `def f(*a, **k)` is an entry of k.
+
+def f(*a, **k):
+    print(a, k)
+f(a=1, k=2)
+class A:
+    def m(self, *a, **k): print(a, k)
+A().m(a=1, k=2)
+def g(x, *a, **k): print(x, a, k)
+g(1, a=3)
+g(x=1, k=4)
+h = g
+h(1, a=2)

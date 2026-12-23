@@ -1,0 +1,45 @@
+# The dunders of a class over a builtin, on an object whose type is not known at
+# compile time.
+
+class V(tuple):
+    def __new__(cls, x, y):
+        return super().__new__(cls, (x, y))
+    def __add__(self, o):
+        return V(self[0] + o[0], self[1] + o[1])
+    def __mul__(self, k):
+        return V(self[0] * k, self[1] * k)
+    def __sub__(self, o):
+        return V(self[0] - o[0], self[1] - o[1])
+    def __eq__(self, o):
+        return self[0] == o[0]
+    def __hash__(self):
+        return hash(self[0])
+    def __repr__(self):
+        return f"V({self[0]}, {self[1]})"
+def add(a, b): return a + b
+vs = [V(1, 2), V(3, 4)]
+print(vs[0] + vs[1], add(vs[0], vs[1]), vs[1] - vs[0], vs[0] * 3)
+print(sum(vs, V(0, 0)), vs[0] == V(1, 9), V(1, 9) in vs, add((1,), (2,)))
+t = vs[0]
+t += V(1, 1)
+print(t, vs[0], str(vs[0]), "%s" % vs[0][0])
+class Low(dict):
+    def __setitem__(self, k, v): super().__setitem__(k.lower(), v)
+    def __getitem__(self, k): return super().__getitem__(k.lower())
+    def __contains__(self, k): return super().__contains__(k.lower())
+d = Low()
+d["AbC"] = 1
+print(d["ABC"], "aBc" in d, d, len(d))
+ds = [d]
+ds[0]["X"] = 2
+print(ds[0]["x"], "X" in ds[0], list(d), [k for k in d])
+class Stack(list):
+    def push(self, x): self.append(x)
+    def peek(self): return self[-1]
+    def __len__(self): return 99
+    def __bool__(self): return True
+s = Stack()
+s.push(1); s.push(2)
+print(s.peek(), s.pop(), len(s), s, bool(s))
+q = [s]
+print(q[0].peek(), len(q[0]))
