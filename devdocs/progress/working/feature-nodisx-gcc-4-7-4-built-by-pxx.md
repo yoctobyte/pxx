@@ -195,3 +195,11 @@ Next:
   between c++98/ and c++11/), rebuilds every target archive, and creates
   each output's directory (cp/ under build/gcc). The toybox-only replay
   was not rerun for C++.
+- 2026-12-23, STEP 5 WITH ONLY PXX, SH AND TOYBOX PASS (seven job
+  20261223-143755-c477, 26 min): the c,c++ recipe recorded from a clean
+  build of 15cb9c745a (seven job 20261223-140050-d0b0, which also had
+  frank's crtl long double functions: no double definitions), replayed
+  under `env -i` with PATH = toybox's 244 applets, mksh as sh, and pxx.
+  gcc and g++ 4.7.4; C and C++ smoke print host g++'s output.
+  All five of pixx-cc's steps are done. Open: C++ exceptions (pxx --link
+  writes no .eh_frame_hdr and ld.sh drops crtbegin/crtend).
