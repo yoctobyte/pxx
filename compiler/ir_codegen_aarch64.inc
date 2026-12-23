@@ -6054,6 +6054,15 @@ begin
           end;
         end;
 
+      IR_EXC_PARK:
+        begin
+          IREmitNodeAarch64(IRA[i]);                                  { result in x0 }
+          EmitI32($18000041);                                         { ldr w1, [pc+8] }
+          EmitI32($14000002);                                         { b [pc+8] }
+          EmitGlobRef(IRExcStoreSlot(i));
+          EmitI32($F9000020);                                         { str x0, [x1] }
+        end;
+
       IR_EXC_CLEAR:
         begin
           EmitI32($D2800000);                                         { movz x0, #0 }

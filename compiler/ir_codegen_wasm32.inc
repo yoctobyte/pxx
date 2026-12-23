@@ -5128,6 +5128,13 @@ begin
   WasmTypeStore(Syms[si].TypeKind, vt);
 end;
 
+procedure WasmEmitExcPark(node: Integer);
+begin
+  WasmEmitValueAs(IRA[node], WT_I32, 'a saved exception');
+  if WasmBodyBroken then Exit;
+  WasmBssStoreFromStack(IRExcStoreSlot(node), WasmExcTop);
+end;
+
 procedure WasmEmitExcClear;
 begin
   WasmBssStoreConst(BSS_EXC_OBJ, 0);
@@ -6882,6 +6889,7 @@ begin
     IR_EXC_LEAVE     : WasmEmitExcLeave(node);
     IR_RAISE         : WasmEmitRaise(node, blk);
     IR_EXC_STORE     : WasmEmitExcStore(node);
+    IR_EXC_PARK      : WasmEmitExcPark(node);
     IR_EXC_CLEAR     : WasmEmitExcClear;
     IR_EXC_MATCH     : WasmEmitExcMatch(node, blk, False);
     IR_EXC_MATCH_HIT : WasmEmitExcMatch(node, blk, True);

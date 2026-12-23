@@ -6965,6 +6965,12 @@ begin
           end;
         end;
 
+      IR_EXC_PARK:
+        begin
+          IREmitNode386(IRA[i]);
+          EmitMovGlobAcc($A3, IRExcStoreSlot(i));
+        end;
+
       IR_EXC_CLEAR:
         begin
           EmitAsm386('xor eax, eax');

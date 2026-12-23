@@ -3143,6 +3143,17 @@ begin
   Inc(SLSaveN);
 end;
 
+function SLHoldsManaged: Boolean;
+var i: Integer;
+begin
+  Result := True;
+  for i := CurGenScopeBase to SymCount - 1 do
+    if (SymGenSlot[i] >= 0) and not Syms[i].IsRef and not SLVariantByRefParam(i) and
+       ((Syms[i].TypeKind in [tyVariant, tyAnsiString, tyClass, tyRecord]) or
+        TypeIsPromoInt(Syms[i].TypeKind)) then Exit;
+  Result := False;
+end;
+
 procedure SLNoteLabel(lbl: Integer);
 begin
   if lbl > High(SLLblDepth) then SetLength(SLLblDepth, lbl + 64);
@@ -3413,7 +3424,7 @@ begin
 end;
 
 function SLLowerTry(node, selfSym, retSym: Integer): Integer;
-var root: Boolean; pend, hLbl, overLbl: Integer;
+var root: Boolean; pend, hLbl, overLbl, pexit: Integer;
 begin
   root := SLCtxN = 0;
   if root then SLPush(SL_CTX_ROOT);
@@ -3427,10 +3438,14 @@ begin
             GenMakeSeq(GenMakeGoto(overLbl),
             GenMakeSeq(GenMakeLabel(hLbl), -1)));
   if SLRkSym >= 0 then
+  begin
+    { a close ends here, unless a finally suite raised something of its own }
+    pexit := GenMakeCall6(FindProc('pygen_is_exit'), tyInt64,
+               GenMakeIdent(pend, tyClass), GenMakeIdent(SLClosSym, tyInt64), -1, -1, -1, -1);
     Result := chainSeq(Result,
-              GenMakeSeq(GenMakeIfGoto(GenMakeCmp(Ord(tkNeq), GenMakeIdent(SLClosSym, tyInt64),
-                                                  GenMakeIntLit(0)), SLDoneLbl),
+              GenMakeSeq(GenMakeIfGoto(GenMakeCmp(Ord(tkNeq), pexit, GenMakeIntLit(0)), SLDoneLbl),
               GenMakeSeq(SLSetInt(SLRkSym, 0), -1)));
+  end;
   { nothing in the generator caught it: it is finished, and what it holds is
     released when it is closed }
   Result := chainSeq(Result,
@@ -4021,6 +4036,27 @@ begin
             chainSeq(clearCur,
             GenMakeSeq(setDone,
             GenMakeSeq(setRes, -1))))))));
+  if PyExprMode and SLHoldsManaged then
+  begin
+    { AN EXCEPTION LEAVES THE STEP: the slots still name what the locals held at
+      the last yield, and a local assigned since has released that. Save them
+      again, so that the teardown releases what the generator does hold. }
+    lit := SLSaveLocals(selfSym);
+    lit := GenMakeSeq(GenSlSetStmt(selfSym, SL_OFF_STATE, GenMakeIntLit(SL_STATE_CLOSE)), lit);
+    if SLRkSym >= 0 then lit := GenMakeSeq(SLSetInt(SLRkSym, 0), lit);
+    k := AllocNode(AN_RAISE);
+    ASTLeft[k] := -1;
+    lit := chainSeq(lit, GenMakeSeq(k, -1));
+    stmt := AllocNode(AN_EXC_HANDLER);
+    ASTIVal[stmt] := -1;
+    ASTSOffset[stmt] := -1;
+    ASTLeft[stmt] := lit;
+    ASTRight[stmt] := -1;
+    k := AllocNode(AN_TRY_EXCEPT);
+    ASTLeft[k] := Result;
+    ASTRight[k] := stmt;
+    Result := GenMakeSeq(k, -1);
+  end;
 end;
 
 { Assign a persistent instance slot to each declared param + body local of a

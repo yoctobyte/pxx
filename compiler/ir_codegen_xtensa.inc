@@ -7511,6 +7511,13 @@ begin
           XtensaPatchSkipOver(skipPos, 9, reg_xtensa_a3, reg_xtensa_a4);
         end;
 
+      IR_EXC_PARK:
+        begin
+          IREmitNodeXtensa(IRA[i]);
+          EmitLoadGlobAddrXtensa(reg_xtensa_a3, IRExcStoreSlot(i));
+          xtensa_s32i(reg_xtensa_a2, reg_xtensa_a3, 0);
+        end;
+
       IR_EXC_CLEAR:
         begin
           xtensa_movi(reg_xtensa_a4, 0);

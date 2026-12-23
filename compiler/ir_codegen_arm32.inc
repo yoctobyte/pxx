@@ -5482,6 +5482,15 @@ begin
           end;
         end;
 
+      IR_EXC_PARK:
+        begin
+          IREmitNodeArm32(IRA[i]);                                    { result in r0 }
+          EmitI32($E59F1000);                                         { ldr r1, [pc] }
+          EmitI32($EA000000);                                         { b .+8 }
+          EmitGlobRef(IRExcStoreSlot(i));
+          EmitI32($E5810000);                                         { str r0, [r1] }
+        end;
+
       IR_EXC_CLEAR:
         begin
           EmitI32($E3A00000);                                         { mov r0, #0 }

@@ -4793,6 +4793,34 @@ begin
         Exit;
       end;
 
+      { __pxxExceptClass: that exception's class id, 0 or below for none.
+        __pxxExceptPark(obj, cls): puts the two back. For runtime code that a
+        cleanup calls while an exception is in flight, and that raises and
+        catches one of its own (a generator's close, a destructor). }
+      if (CaseEqual(name, '__pxxExceptClass') or CaseEqual(name, '__pxxExceptPark')) and
+         (FindProc(name) < 0) and (FindSym(name) < 0) then
+      begin
+        node := AllocNode(AN_EXCEPTOBJ);
+        ASTTk[node] := Ord(tyPointer);
+        ASTIVal[node] := 1;
+        Next;
+        if CaseEqual(name, '__pxxExceptPark') then
+        begin
+          ASTIVal[node] := 2;
+          Expect(tkLParen, '(');
+          ParseExpr;
+          ASTLeft[node] := CurASTNode;
+          Expect(tkComma, ',');
+          ParseExpr;
+          ASTRight[node] := CurASTNode;
+          Expect(tkRParen, ')');
+        end;
+        EnableExceptionRuntime;
+        LastExprTk := tyPointer;
+        CurASTNode := node;
+        Exit;
+      end;
+
       { __pxxExceptAddr: the raise site of the exception in flight. Zero-arg, and the
         reserved prefix keeps it out of the user's namespace — sysutils.ExceptAddr is a
         one-line wrapper over it. Parens optional, like any zero-arg Pascal function. }

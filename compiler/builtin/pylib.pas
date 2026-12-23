@@ -2117,6 +2117,7 @@ var
   TPyIter's declaration for why it is two calls and not one. }
 procedure pygen_take_thrown;
 procedure pygen_raise_exit;
+function pygen_is_exit(e: BaseException; closing: Int64): Int64;
 function pyiter_of_list(l: TPyList): TPyIter;
 { A cursor over a list the CALLER just built and drops: pyiter_of_list takes
   its own reference, so handing it `list(b)` straight left the list at rc 2
@@ -21505,6 +21506,12 @@ begin
   raise e;
 end;
 
+function pygen_is_exit(e: BaseException; closing: Int64): Int64;
+begin
+  pygen_is_exit := 0;
+  if (closing <> 0) and ((e = nil) or (e is GeneratorExit)) then pygen_is_exit := 1;
+end;
+
 procedure pygen_raise_exit;
 begin
   raise GeneratorExit.Create('');
@@ -23411,6 +23418,7 @@ var
   it: TPyIter;
   o: TObject;
   fk: Integer;
+  exObj, exCls: Pointer;
 begin
   if objp = nil then Exit;
   if rawKind = 2 then
@@ -23542,8 +23550,20 @@ begin
       if (it.FGenStep <> nil) and
          (PInt64(Pointer(Int64(it.FGenInst) + 24))^ = 0) then
       begin
+        { a cursor may die while an exception passes through the routine that
+          held it; the GeneratorExit in there must not take its place }
+        exObj := __pxxExceptObject;
+        exCls := __pxxExceptClass;
         PInt64(it.FGenInst)^ := -1;
-        PyGenStepOnce(it);
+        try
+          PyGenStepOnce(it);
+        except
+          { its finally suite raised: CPython prints "Exception ignored in".
+            The locals are still held, a second close only releases them. }
+          PInt64(it.FGenInst)^ := -1;
+          PyGenStepOnce(it);
+        end;
+        exObj := __pxxExceptPark(exObj, exCls);
       end;
       FreeMem(it.FGenInst);
       it.FGenInst := nil;

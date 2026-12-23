@@ -4976,6 +4976,11 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/finst26c | diff -u test/freeinstance_override_dispatches_on_the_runtime_class.compact.expected -
 	./$(COMPILER) --target=wasm32 test/freeinstance_override_dispatches_on_the_runtime_class.pas $(TESTTMP)/finst26.wasm > /dev/null
 	tools/run_target.sh wasm32 $(TESTTMP)/finst26.wasm | diff -u test/freeinstance_override_dispatches_on_the_runtime_class.expected -
+	# The exception in flight outlives one raised and caught by a finally suite. fpc 3.2.2.
+	./$(COMPILER) test/test_an_exception_survives_one_caught_in_a_finally.pas $(TESTTMP)/excfin26p > /dev/null
+	$(TESTTMP)/excfin26p | diff -u test/test_an_exception_survives_one_caught_in_a_finally.expected -
+	./$(COMPILER) --target=wasm32 test/test_an_exception_survives_one_caught_in_a_finally.pas $(TESTTMP)/excfin26.wasm > /dev/null
+	tools/run_target.sh wasm32 $(TESTTMP)/excfin26.wasm | diff -u test/test_an_exception_survives_one_caught_in_a_finally.expected -
 	# A raise inside a Variant operator in a write reaches its except, on wasm32 too. fpc 3.2.2.
 	./$(COMPILER) test/a_raise_inside_a_variant_operator_in_a_write_is_caught.pas $(TESTTMP)/vrw26 > /dev/null
 	$(TESTTMP)/vrw26 | diff -u test/a_raise_inside_a_variant_operator_in_a_write_is_caught.expected -
@@ -6340,6 +6345,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_ctxl26 | diff -u test/test_nilpy_contextlib_managers.expected -
 	./$(COMPILER) test/test_nilpy_str_search_in_a_window.npy $(TESTTMP)/test_nilpy_swin26
 	$(TESTTMP)/test_nilpy_swin26 | diff -u test/test_nilpy_str_search_in_a_window.expected -
+	./$(COMPILER) test/test_nilpy_an_exception_out_of_a_generator_does_not_leak.npy $(TESTTMP)/test_nilpy_excgenlk26
+	$(TESTTMP)/test_nilpy_excgenlk26 | diff -u test/test_nilpy_an_exception_out_of_a_generator_does_not_leak.expected -
+	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_an_exception_out_of_a_generator_does_not_leak.npy $(TESTTMP)/test_nilpy_excgenlkc26
+	tools/assert_no_leak.sh nilpy_exception_out_of_a_generator 600 $(TESTTMP)/test_nilpy_excgenlkc26
+	./$(COMPILER) test/test_nilpy_an_exception_survives_one_caught_in_a_finally.npy $(TESTTMP)/test_nilpy_excfin26
+	$(TESTTMP)/test_nilpy_excfin26 | diff -u test/test_nilpy_an_exception_survives_one_caught_in_a_finally.expected -
 	./$(COMPILER) test/test_nilpy_count_as_a_value_and_on_bytes.npy $(TESTTMP)/test_nilpy_cntv26
 	$(TESTTMP)/test_nilpy_cntv26 | diff -u test/test_nilpy_count_as_a_value_and_on_bytes.expected -
 	./$(COMPILER) test/test_nilpy_hasattr_knows_only_python_names.npy $(TESTTMP)/test_nilpy_hkpn26

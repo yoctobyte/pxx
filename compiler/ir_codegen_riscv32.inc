@@ -6999,6 +6999,13 @@ begin
           EmitRv32JumpToLabel(lblId, LabelFixupCount);
         end;
 
+      IR_EXC_PARK:
+        begin
+          IREmitNodeRISCV32(IRA[i]);
+          EmitLoadGlobAddrRISCV32(reg_t1, IRExcStoreSlot(i));
+          rv32_sw(reg_a0, reg_t1, 0);
+        end;
+
       IR_EXC_CLEAR:
         begin
           EmitLoadGlobAddrRISCV32(reg_t1, BSS_EXC_OBJ);

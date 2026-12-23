@@ -1,0 +1,78 @@
+# An exception in flight outlives one raised and caught by a finally suite or by a generator's close.
+def g():
+    try:
+        yield 1
+        yield 2
+    finally:
+        try: raise KeyError("own")
+        except KeyError: print("fin")
+def h(it):
+    k = [1]
+    for v in it: raise ValueError("c" + str(v))
+def f():
+    for v in g(): raise ValueError("a")
+def lots():
+    try:
+        try: raise ValueError("deep")
+        finally:
+            for v in g(): break
+            q = g()
+            next(q)
+            q = None
+    except ValueError as e: return str(e)
+def nested():
+    try:
+        try: raise OSError("one")
+        except OSError as e:
+            try: raise KeyError("two")
+            except KeyError: pass
+            raise
+    except OSError as e: return str(e)
+def ret():
+    for i in range(3):
+        try:
+            try: raise ValueError(str(i))
+            finally:
+                try: int("x")
+                except ValueError: pass
+                if i == 1: return "swallowed"
+        except ValueError as e: print("v", e)
+for t in (f, lambda: h(g())):
+    try: t()
+    except ValueError as e: m = str(e)
+    print(m)
+print(lots(), nested(), ret())
+def bad():
+    try: yield 1
+    finally: raise OSError("in close")
+b = bad()
+next(b)
+try: b.close()
+except OSError as e: print("closed:", e)
+print("end")
+def bad():
+    try: yield 1
+    finally: raise OSError("in close")
+b = bad()
+next(b)
+try: b.close()
+except OSError as e: print("closed:", e)
+def bad2():
+    try: yield 1
+    finally:
+        print("x")
+        raise OSError("in close")
+b = bad2()
+next(b)
+try:
+    b.close()
+    print("no")
+except OSError as e: print("closed:", e)
+print("end")
+def f():
+    try: raise ValueError("a")
+    finally:
+        try: raise KeyError("b")
+        except KeyError: print("inner")
+try: f()
+except ValueError as e: print("got", e)

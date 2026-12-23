@@ -1,0 +1,42 @@
+# What a generator holds is released when an exception ends it, and an
+# exception that a finally suite replaces or swallows is released too.
+def reassigned():
+    l = [5]
+    yield 1
+    l = [6, 7]
+    s = str(len(l)) * 3
+    raise ValueError(s)
+
+def in_close():
+    try:
+        yield [1]
+    finally:
+        raise OSError([8])
+
+def replaced():
+    try:
+        try: raise KeyError([2])
+        finally: raise OSError([8])
+    except OSError: pass
+
+def swallowed():
+    for i in range(2):
+        try: raise KeyError([2])
+        finally: break
+
+def once():
+    try:
+        for v in reassigned(): pass
+    except ValueError: pass
+    x = in_close()
+    next(x)
+    try: x.close()
+    except OSError: pass
+    y = in_close()
+    next(y)
+    y = None
+    replaced()
+    swallowed()
+
+for i in range(3000): once()
+print("ok")

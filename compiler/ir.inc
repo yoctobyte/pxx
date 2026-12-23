@@ -725,6 +725,7 @@ begin
     IR_EXC_MATCH: Result := 'exc_match';
     IR_EXC_MATCH_HIT: Result := 'exc_match_hit';
     IR_EXC_STORE: Result := 'exc_store';
+    IR_EXC_PARK: Result := 'exc_park';
     IR_EXC_CLEAR: Result := 'exc_clear';
     IR_TERMINATE: Result := 'terminate';
     IR_VIRTUAL_CALL: Result := 'virtual_call';
@@ -820,7 +821,7 @@ begin
     IR_IO_LOCK, IR_IO_UNLOCK,
     { exceptions }
     IR_EXC_ENTER, IR_EXC_MATCH, IR_EXC_MATCH_HIT, IR_EXC_LEAVE,
-    IR_EXC_STORE, IR_EXC_CLEAR, IR_RAISE,
+    IR_EXC_STORE, IR_EXC_PARK, IR_EXC_CLEAR, IR_RAISE,
     { coroutines, signals, termination, inline asm }
     IR_COSWITCH, IR_YIELD, IR_SET_SIGNAL, IR_TERMINATE, IR_ASM:
       Result := True;
@@ -1247,6 +1248,9 @@ begin
       IR_RAISE:
         IRRequireOptionalNode(IRA[i], 'raise value');
 
+      IR_EXC_PARK:
+        IRRequireNode(IRA[i], 'exception park value');
+
       IR_EXC_STORE:
         if (IRA[i] < 0) or (IRA[i] >= SymCount) then
           IRVerifyError(i, 'invalid symbol in exception store');
@@ -1480,6 +1484,34 @@ end;
   borrowed from the binder or the parked owner. -1 outside a handler. }
 var
   IRPyHandlerObj: Integer = -1;
+
+{ The same for a Pascal handler: the object and the class id it caught }
+  IRPasHandlerObj: Integer = -1;
+  IRPasHandlerCls: Integer = -1;
+
+{ Put a saved exception back in flight: see IR_EXC_PARK. }
+procedure IRExcPark(objSym, clsSym: Integer);
+var n: Integer;
+begin
+  n := IRAppend(IR_LOAD_SYM, objSym, -1, -1, 0, Ord(tyPointer));
+  n := IRAppend(IR_EXC_PARK, n, -1, 0, 0, 0);
+  n := IRAppend(IR_LOAD_SYM, clsSym, -1, -1, 0, Ord(tyInteger));
+  n := IRAppend(IR_EXC_PARK, n, -1, 6, 0, 0);
+end;
+
+function IRCleanupMayRaise(node: Integer): Boolean;
+{ May this finally suite raise, and catch, an exception of its own? Everything
+  but plain stores of plain values. }
+begin
+  Result := False;
+  if node < 0 then Exit;
+  if (ASTKind[node] = AN_INT_LIT) or (ASTKind[node] = AN_IDENT) then Exit;
+  Result := True;
+  if (ASTKind[node] <> AN_SEQ) and (ASTKind[node] <> AN_ASSIGN) then Exit;
+  if (ASTKind[node] = AN_ASSIGN) and
+     not (IntToTypeKind(ASTTk[ASTLeft[node]]) in [tyInteger, tyInt64, tyBoolean, tyPointer]) then Exit;
+  Result := IRCleanupMayRaise(ASTLeft[node]) or IRCleanupMayRaise(ASTRight[node]);
+end;
 
 { NilPy `raise X` and bare `raise`. THE EXCEPTION IN FLIGHT OWNS A REFERENCE:
   a constructor call or a function result brings its own, and pyraise_check
@@ -13308,6 +13340,8 @@ var x80m: Int64; x80e: Integer;
     excUnwindLabel: Integer;   { the handler BODY's own unwind pad -- see IREmitCaughtExcFree }
     excClsTmp: Integer;
     pyOuterObj: Integer;     { IRPyHandlerObj around a handler body }
+    pasOuterObj, pasOuterCls: Integer;
+    finObj, finCls: Integer; { the exception in flight while a finally suite runs }
     excBinderSym: Integer;   { a NilPy `as e:` handler's binder -- IREmitBinderUnwindRelease }
     excRelProc, excRelArg, excRelCall: Integer;
     eaSym: Integer;
@@ -15259,6 +15293,15 @@ begin
         arm is the AN_EXCEPTADDR arm below with the slot selector left at 0, and
         no backend learns anything new. }
       eaSym := AllocVar('', tyPointer);
+      if ASTIVal[node] = 2 then
+      begin
+        { __pxxExceptPark(obj, cls): both back into their slots }
+        IRAppend(IR_EXC_PARK, IRLowerAST(ASTLeft[node]), -1, 0, 0, 0);
+        IRAppend(IR_EXC_PARK, IRLowerAST(ASTRight[node]), -1, 6, 0, 0);
+      end;
+      if ASTIVal[node] = 1 then
+        IRAppend(IR_EXC_STORE, eaSym, -1, 6, 0, 0)      { __pxxExceptClass }
+      else
       IRAppend(IR_EXC_STORE, eaSym, -1, 0, 0, 0);
       Result := IRAppend(IR_LOAD_SYM, eaSym, -1, -1, 0, Ord(tyPointer));
     end;
@@ -22216,6 +22259,8 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       begin
         raiseValueNode := -1;
         raiseClass := REC_NONE;
+        { `raise;` raises what this handler caught, whatever it caught since }
+        if IRPasHandlerObj >= 0 then IRExcPark(IRPasHandlerObj, IRPasHandlerCls);
       end;
       Result := IRAppend(IR_RAISE, raiseValueNode, -1, -1, raiseClass, 0);
     end;
@@ -22442,6 +22487,13 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         if NilPyUserCode and (excOwnTmp < 0) and (ASTSOffset[handlerNode] >= 0) then
           excBinderSym := ASTSOffset[handlerNode];
         pyOuterObj := IRPyHandlerObj;
+        pasOuterObj := IRPasHandlerObj;
+        pasOuterCls := IRPasHandlerCls;
+        if not NilPyUserCode then
+        begin
+          IRPasHandlerObj := excOwnTmp;
+          IRPasHandlerCls := excClsTmp;
+        end;
         if NilPyUserCode then
         begin
           IRPyHandlerObj := excOwnTmp;
@@ -22467,6 +22519,8 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         last := IRDropManagedResult(ASTLeft[handlerNode], IRLowerAST(ASTLeft[handlerNode]));
         IRMarkStatementNode(last);
         IRPyHandlerObj := pyOuterObj;
+        IRPasHandlerObj := pasOuterObj;
+        IRPasHandlerCls := pasOuterCls;
         IRFlushPostCallIntf(pcBase);
         if (excOwnTmp >= 0) or (excBinderSym >= 0) then
         begin
@@ -22518,10 +22572,51 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       last := IRAppend(IR_EXC_LEAVE, 1, -1, -1, 0, 0);
       savedDepth := ExceptionCodegenDepth;
       ExceptionCodegenDepth := savedDepth;
+      { The suite may raise and catch exceptions of its own, and there is one
+        slot: keep the one in flight here, and put it back. }
+      finObj := -1;
+      if IRCleanupMayRaise(ASTRight[node]) then
+      begin
+        finObj := AllocVar('', tyPointer);
+        finCls := AllocVar('', tyInteger);
+        last := IRAppend(IR_EXC_STORE, finObj, -1, -1, 0, 0);
+        last := IRAppend(IR_EXC_STORE, finCls, -1, 6, 0, 0);
+      end;
+      pyOuterObj := IRPyHandlerObj;
+      pasOuterObj := IRPasHandlerObj;
+      pasOuterCls := IRPasHandlerCls;
+      excUnwindLabel := -1;
+      if finObj >= 0 then
+        if NilPyUserCode then
+        begin
+          { and when the suite leaves another way (its own exception, a return,
+            a break), nothing raises that one again: drop it, as a handler does }
+          IRPyHandlerObj := finObj;
+          excUnwindLabel := IRNewLabel;
+          last := IRAppend(IR_EXC_ENTER, excUnwindLabel, -1, -1, ExceptionCodegenDepth, 0);
+          IRPushExcRegion(-1, finObj, finCls);
+        end
+        else
+        begin
+          IRPasHandlerObj := finObj;
+          IRPasHandlerCls := finCls;
+        end;
       IRFreshInnerLabels(ASTRight[node]);
       last := IRLowerAST(ASTRight[node]);
       IRMarkStatementNode(last);
+      IRPyHandlerObj := pyOuterObj;
+      IRPasHandlerObj := pasOuterObj;
+      IRPasHandlerCls := pasOuterCls;
       ExceptionCodegenDepth := savedDepth;
+      if excUnwindLabel >= 0 then last := IRAppend(IR_EXC_LEAVE, 1, -1, -1, 0, 0);
+      if finObj >= 0 then IRExcPark(finObj, finCls);
+      if excUnwindLabel >= 0 then
+      begin
+        last := IRAppend(IR_RAISE, -1, -1, -1, REC_NONE, 0);
+        last := IRAppend(IR_LABEL, -1, -1, -1, excUnwindLabel, 0);
+        last := IRAppend(IR_EXC_LEAVE, 1, -1, -1, 0, 0);
+        IREmitCaughtExcFree(finObj, finCls, False);
+      end;
       last := IRAppend(IR_RAISE, -1, -1, -1, REC_NONE, 0);
 
       endLabelNode := IRAppend(IR_LABEL, -1, -1, -1, endLabel, 0);
