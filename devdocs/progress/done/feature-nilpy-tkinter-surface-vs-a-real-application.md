@@ -89,4 +89,4 @@ Tests: examples/tk/text_quoting_errors_and_callbacks, canvas_text_entry_methods
 (against a live CPython).
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit ec1e575453.
