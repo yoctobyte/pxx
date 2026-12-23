@@ -23752,6 +23752,8 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_crtl_long_double_text "$$($(TESTTMP)/c_crtl_long_double_text)" "$$(cat test/c_crtl_long_double_text.expected)"
 	$(COMPILER) test/c_crtl_strtod_rounding.c $(TESTTMP)/c_crtl_strtod_rounding > /dev/null
 	tools/expect_same.sh c_crtl_strtod_rounding "$$($(TESTTMP)/c_crtl_strtod_rounding)" "$$(cat test/c_crtl_strtod_rounding.expected)"
+	$(COMPILER) -O2 test/c_division_by_constants.c $(TESTTMP)/c_division_by_constants > /dev/null
+	tools/expect_same.sh c_division_by_constants "$$($(TESTTMP)/c_division_by_constants)" "$$(cat test/c_division_by_constants.expected)"
 	$(COMPILER) test/c_crtl_string_scans.c $(TESTTMP)/c_crtl_string_scans > /dev/null
 	tools/expect_same.sh c_crtl_string_scans "$$($(TESTTMP)/c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	$(COMPILER) test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random > /dev/null

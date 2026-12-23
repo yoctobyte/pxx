@@ -5276,6 +5276,99 @@ begin
     end;
 end;
 
+{ rax = rax div d, or mod d, for a constant d that is not 0, 1, -1 or the
+  least Int64 (Hacker's Delight 10-1 and 10-2: the smallest multiplier and
+  shift that are exact for every dividend). Clobbers rcx and rdx, as div does. }
+procedure EmitDivByConstX64(d: Int64; isUnsigned, wantMod: Boolean);
+var ud, anc, q1, r1, q2, r2, delta, m, top: QWord; p: Integer; add: Boolean;
+begin
+  top := QWord(1) shl 63;
+  p := 63;
+  add := False;
+  if isUnsigned then
+  begin
+    ud := QWord(d);
+    anc := QWord(-1) - (QWord(0) - ud) mod ud;
+    q1 := top div anc; r1 := top - q1 * anc;
+    q2 := (top - 1) div ud; r2 := (top - 1) - q2 * ud;
+    repeat
+      Inc(p);
+      if r1 >= anc - r1 then begin q1 := q1 * 2 + 1; r1 := r1 * 2 - anc; end
+      else begin q1 := q1 * 2; r1 := r1 * 2; end;
+      if r2 + 1 >= ud - r2 then
+      begin
+        if q2 >= top - 1 then add := True;
+        q2 := q2 * 2 + 1; r2 := r2 * 2 + 1 - ud;
+      end
+      else
+      begin
+        if q2 >= top then add := True;
+        q2 := q2 * 2; r2 := r2 * 2 + 1;
+      end;
+      delta := ud - 1 - r2;
+    until (p >= 128) or not ((q1 < delta) or ((q1 = delta) and (r1 = 0)));
+    m := q2 + 1;
+  end
+  else
+  begin
+    if d < 0 then ud := QWord(0) - QWord(d) else ud := QWord(d);
+    anc := top;
+    if d < 0 then anc := anc + 1;
+    anc := anc - 1 - anc mod ud;
+    q1 := top div anc; r1 := top - q1 * anc;
+    q2 := top div ud; r2 := top - q2 * ud;
+    repeat
+      Inc(p);
+      q1 := q1 * 2; r1 := r1 * 2;
+      if r1 >= anc then begin q1 := q1 + 1; r1 := r1 - anc; end;
+      q2 := q2 * 2; r2 := r2 * 2;
+      if r2 >= ud then begin q2 := q2 + 1; r2 := r2 - ud; end;
+      delta := ud - r2;
+    until not ((q1 < delta) or ((q1 = delta) and (r1 = 0)));
+    m := q2 + 1;
+    if d < 0 then m := QWord(0) - m;
+  end;
+  p := p - 64;
+  EmitAsmX64(['mov rcx, rax']);
+  EmitB($48); EmitB($B8); EmitI64(Int64(m));             { mov rax, m }
+  if isUnsigned then
+  begin
+    EmitAsmX64(['mul rcx']);
+    if add then
+    begin
+      EmitAsmX64(['mov rax, rcx', 'sub rax, rdx', 'shr rax, 1', 'add rax, rdx']);
+      if p > 1 then EmitAsmX64(['shr rax, %', p - 1]);
+    end
+    else
+    begin
+      EmitAsmX64(['mov rax, rdx']);
+      if p > 0 then EmitAsmX64(['shr rax, %', p]);
+    end;
+  end
+  else
+  begin
+    EmitB($48); EmitB($F7); EmitB($E9);                  { imul rcx }
+    EmitAsmX64(['mov rax, rdx']);
+    if (d > 0) and (Int64(m) < 0) then EmitAsmX64(['add rax, rcx'])
+    else if (d < 0) and (Int64(m) > 0) then EmitAsmX64(['sub rax, rcx']);
+    if p > 0 then EmitAsmX64(['sar rax, %', p]);
+    EmitAsmX64(['mov rdx, rax']);
+    EmitAsmX64(['shr rdx, %', 63]);
+    EmitAsmX64(['add rax, rdx']);                        { towards zero }
+  end;
+  if wantMod then
+  begin
+    if (d >= -2147483648) and (d <= 2147483647) then
+      begin EmitB($48); EmitB($69); EmitB($C0); EmitI32(Integer(d)); end   { imul rax, rax, d }
+    else
+    begin
+      EmitB($48); EmitB($BA); EmitI64(d);                { mov rdx, d }
+      EmitAsmX64(['imul rax, rdx']);
+    end;
+    EmitAsmX64(['sub rcx, rax', 'mov rax, rcx']);
+  end;
+end;
+
 function IsConstVal(n: Integer; v: Int64): Boolean;
 begin
   IsConstVal := (n >= 0) and (IRKind[n] = IR_CONST_INT) and (IRIVal[n] = v);
@@ -11628,6 +11721,23 @@ begin
               EmitAsmX64(['sub rax, rcx']);
             end;
           end;
+          Exit;
+        end;
+
+        { -O2: any other constant divisor is a multiplication by its rounded
+          reciprocal: `div` of 64 bits takes 26 to 90 cycles, `mul` three. The
+          operands and the answer are the 64-bit ones of the idiv path.
+          perf-x86-64-constant-division-is-a-div-instruction }
+        if (OptLevel >= 2) and (IRKind[right] = IR_CONST_INT) and
+           ((op = tkDiv) or (op = tkMod)) and
+           (not TypeIsFloat(IntToTypeKind(IRTk[node]))) and
+           (IntToTypeKind(IRTk[node]) <> tyAnsiString) and
+           (IRIVal[right] <> 0) and (IRIVal[right] <> 1) and (IRIVal[right] <> -1) and
+           (IRIVal[right] <> Low(Int64)) then
+        begin
+          IREmitNode(left);                              { rax = dividend }
+          EmitDivByConstX64(IRIVal[right],
+            TypeDivideUnsigned(IntToTypeKind(IRTk[left]), IntToTypeKind(IRTk[right])), op = tkMod);
           Exit;
         end;
 
