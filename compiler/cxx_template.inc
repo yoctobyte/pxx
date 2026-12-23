@@ -741,7 +741,7 @@ end;
   by the template-id, two hash_tables whose iterators did not convert
   (gcc tree-vect-stmts.cc: no viable function for a call to `iterator`) }
 function CxtNamespaceConstNode(e: Integer): Boolean;
-var d: Integer;
+var d, k: Integer;
 begin
   Result := False;
   if (e < 0) or (CtNKind[e] <> cnkName) then Exit;
@@ -750,6 +750,24 @@ begin
   Result := (CtDScope[d] >= 0) and ((CtSKind[CtDScope[d]] = cskNamespace) or
             ((CtSKind[CtDScope[d]] = cskEnum) and (CtSParent[CtDScope[d]] >= 0) and
              (CtSKind[CtSParent[CtDScope[d]]] = cskNamespace)));
+  { ...and a static member (or a member enum's enumerator) of a class no
+    template encloses: `struct PN { static constexpr unsigned K = 3;
+    typedef std::array<uint64_t, K> AA; }`. Taken as dependent under a
+    context, PN::AA never keyed as its instance: std::optional<PN::AA>'s
+    _Tp was not the array its constructors deduce, every converting
+    constructor stayed viable (llvm MicrosoftDemangle,
+    PointerAuthQualifierNode::ArgArray) }
+  if Result or (CtDScope[d] < 0) then Exit;
+  k := CtDScope[d];
+  if CtSKind[k] = cskEnum then k := CtSParent[k];
+  if (k < 0) or (CtSKind[k] <> cskClass) then Exit;
+  while k >= 0 do begin
+    if CtSKind[k] = cskTemplate then Exit;
+    if (CtSKind[k] = cskClass) and (CtSOwner[k] >= 0) and
+       ((CtDFlags[CtSOwner[k]] and cdfInstantiated) <> 0) then Exit;
+    if CtSKind[k] = cskNamespace then begin Result := True; Exit; end;
+    k := CtSParent[k];
+  end;
 end;
 
 { CtIsDependent, and also: a non-type template argument that is still an

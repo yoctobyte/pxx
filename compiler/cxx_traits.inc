@@ -960,9 +960,18 @@ begin
   else if e = '__has_nothrow_assign' then b := CxrAssignable(CtTyLRef(u), CtTyLRef(CtTyCv(u, CtCvConst)), 2)
   else if e = '__is_pod' then b := CxrTrivial(t) and CxrStdLayout(t)
   { by structure: two handles can name one specialization (an alias
-    template's expansion beside the written template-id) }
+    template's expansion beside the written template-id); and a
+    template-id whose value argument is still an expression is its
+    instance: `typedef Arr<int, K> AA` in a class, K its static constexpr
+    member, against Arr<int, 3> was false in libstdc++'s is_same, whose
+    base evaluates the trait (llvm MicrosoftDemangle's
+    std::optional<std::array<uint64_t, NumArgs>>: every converting
+    constructor stayed viable, "ambiguous for a call to optional") }
   else if (e = '__is_same') or (e = '__is_same_as') then
-    b := (t2 >= 0) and ((t = t2) or (CxtTypeKeyS(t) = CxtTypeKeyS(t2)))
+    b := (t2 >= 0) and ((t = t2) or (CxtTypeKeyS(t) = CxtTypeKeyS(t2)) or CxtSameTypeLoose(t, t2, 0) or
+         { an alias template's specialization not expanded yet
+           (remove_cv_t<remove_reference_t<A &>>): what it names }
+         (Assigned(CxtResolveHook) and CxtSameTypeLoose(CxtResolveHook(t), CxtResolveHook(t2), 0)))
   else if e = '__is_base_of' then
     b := (t2 >= 0) and (d >= 0) and (CxrClass(t2) >= 0) and CxrIsBaseOf(d, CxrClass(t2))
   else if e = '__is_convertible' then b := (t2 >= 0) and CxrConvertible(t, t2)
