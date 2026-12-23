@@ -2,6 +2,11 @@
 { ===== C Lexer ===== }
 
 procedure CLexLineMarker; forward;   { defined below in this file, used above its definition (regression-fpc-seed-drift-b1976-stale) }
+
+var CLexImag: Boolean = False;       { the float literal just read had an i/j suffix }
+    CLexFloatN: Boolean = False;      { map the _FloatN names (__GNUC__ >= 7 claimed) }
+    CLexPendingDouble: Boolean = False;
+
 function CPathIsUserC(const path: AnsiString): Boolean; forward;   { cpreproc.inc }
 
 function CKeyword(const s: AnsiString): TTokenKind;
@@ -1039,6 +1044,10 @@ begin
     once the bits exist (below). l/L is long double: the value is still double bits, the TYPE is long double
     (flag 16, read by the parser). }
   fSuffix := False;
+  { GNU imaginary constants: an i or j before or after the f/l suffix
+    (complex.h's I is `(__extension__ 1.0iF)`). feature-c-imaginary-constants }
+  if (SrcPos <= Length(Source)) and (Source[SrcPos] in ['i','I','j','J']) then
+    begin CLexImag := True; Inc(SrcPos); end;
   if (SrcPos <= Length(Source)) and (Source[SrcPos] in ['f','F','l','L']) then
   begin
     if Source[SrcPos] in ['f','F'] then fSuffix := True;
@@ -1046,6 +1055,8 @@ begin
     if Source[SrcPos] in ['l','L'] then CLexLongCount := 1;
     Inc(SrcPos);
   end;
+  if not CLexImag and (SrcPos <= Length(Source)) and (Source[SrcPos] in ['i','I','j','J']) then
+    begin CLexImag := True; Inc(SrcPos); end;
 
   CurTok.Kind := tkFloat;
   if fSuffix then CLexFloatSuffixF := True;
@@ -1121,6 +1132,10 @@ begin
   end;
   valEnd := SrcPos;   { value text ends before any f/F/l/L suffix }
   fSuffix := False;
+  { GNU imaginary constants: an i or j before or after the f/l suffix
+    (complex.h's I is `(__extension__ 1.0iF)`). feature-c-imaginary-constants }
+  if (SrcPos <= Length(Source)) and (Source[SrcPos] in ['i','I','j','J']) then
+    begin CLexImag := True; Inc(SrcPos); end;
   if (SrcPos <= Length(Source)) and (Source[SrcPos] in ['f','F','l','L']) then
   begin
     if Source[SrcPos] in ['f','F'] then fSuffix := True;
@@ -1128,6 +1143,8 @@ begin
     if Source[SrcPos] in ['l','L'] then CLexLongCount := 1;
     Inc(SrcPos);
   end;
+  if not CLexImag and (SrcPos <= Length(Source)) and (Source[SrcPos] in ['i','I','j','J']) then
+    begin CLexImag := True; Inc(SrcPos); end;
   fs := Copy(Source, numStart, valEnd - numStart);
   CurTok.Kind := tkFloat;
   CurTok.IVal := StrToDoubleBits(fs);
@@ -1392,12 +1409,23 @@ var
   done, wide, wide16: Boolean;
   numStart, valEnd, i: Integer;
 begin
+  { the `double` of a _Float64x read as `long double` }
+  if CLexPendingDouble then
+  begin
+    CLexPendingDouble := False;
+    CurTok.SVal := 'double'; CurTok.IVal := 0;
+    CLexUnsignedSuffix := False; CLexLongCount := 0; CLexHexOctal := False; CLexFloatSuffixF := False;
+    CLexImag := False;
+    CurTok.Kind := CKeyword('double');
+    Exit;
+  end;
   CSkipSpace;
   CurTok.Line := SrcLine; CurTok.SVal := ''; CurTok.IVal := 0;
   CLexUnsignedSuffix := False;
   CLexLongCount := 0;
   CLexHexOctal := False;
   CLexFloatSuffixF := False;
+  CLexImag := False;
   if SrcPos > Length(Source) then begin CurTok.Kind := tkEOF; Exit; end;
   c := Source[SrcPos];
 
@@ -1449,6 +1477,20 @@ begin
       __signed__` must stay false: renamed here, after preprocessing.
       bug-c-the-signed-keyword-spelling-dunder-signed-is-not-recognised }
     if (s = '__signed__') or (s = '__signed') then s := 'signed';
+    { ISO/IEC TS 18661-3 type names, gcc's keywords since gcc 7: glibc's
+      headers use them when __GNUC__ >= 7 is claimed (stdlib.h's strtof32;
+      below 7 bits/floatn.h typedefs them itself, so they stay names
+      there). _Float32 is float, _Float64 and _Float32x double, _Float64x
+      long double (x87 extended on x86-64, as in gcc). _Float128 has no
+      type in the C front: left a name, so its use is an error rather than
+      a silent long double, whose format and calling convention differ.
+      feature-c-floatn-type-names }
+    if (Length(s) >= 8) and (s[1] = '_') and (s[2] = 'F') and CLexFloatN then
+    begin
+      if s = '_Float32' then s := 'float'
+      else if (s = '_Float64') or (s = '_Float32x') then s := 'double'
+      else if s = '_Float64x' then begin s := 'long'; CLexPendingDouble := True; end;
+    end;
     { the words CSkipSpace left alone for C90 }
     if CStdC89 and CLexUserFile and
        ((s = 'restrict') or (CGccStrictAnsi and ((s = 'inline') or (s = 'typeof') or (s = 'asm')))) then
@@ -1780,6 +1822,8 @@ begin
   CAttrSection := '';
   TokCount := 0; TokCharLen := 0;
   CLexVolatilePending := False;
+  CLexPendingDouble := False;
+  CLexFloatN := CPGnucMajor >= 7;
   CLexUserFile := True;
   repeat
     CLexOne;
@@ -1913,6 +1957,10 @@ begin
     begin
       Tokens[TokCount].SOffset := 0;
       Tokens[TokCount].SLen    := 0;
+      { an imaginary float literal (`2.0i`) is marked in the token itself, so
+        the mark moves with it when tokens are inserted or a declaration is
+        split; no characters are stored. CTokIsImag reads it. }
+      if (k = tkFloat) and CLexImag then Tokens[TokCount].SLen := -1;
     end;
     if (CLexCleanCount > 0) and (CLexCleanTok[CLexCleanCount - 1] = TokCount) then
     begin
@@ -2110,6 +2158,7 @@ begin
       Inc(TokCharLen);
       Inc(i);
     end;
+    if (CurTok.Kind = tkFloat) and CLexImag then Tokens[TokCount].SLen := -1;   { see CLexAll }
     if (CLexCleanCount > 0) and (CLexCleanTok[CLexCleanCount - 1] = TokCount) then
     begin
       CLexCleanOff[CLexCleanCount - 1] := Tokens[TokCount].SOffset;

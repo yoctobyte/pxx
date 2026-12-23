@@ -104,6 +104,7 @@ function StaticArraySourceInfo(argAST: Integer; var cnt: Integer; var elemTk: TT
                             down with the other frontend lexers below: this is the offset the
                             code occupied, and keeping it makes the cut byte-identical. }
 {$include util.inc}   { shared helpers owned by no frontend/backend — AIntToStr lived in aparser.inc until 2026-08-19. AFTER lexer.inc, not before: AppendChar is defined there. }
+function CPGnucMajor: Integer; forward;   { cpreproc.inc; clexer.inc maps the _FloatN names by it }
 {$ifndef PXX_NO_CFRONT}{$include clexer.inc}{$endif}
 {$ifndef PXX_NO_BASIC}{$include blexer.inc}{$endif}
 { PXX_NO_NILPY builds (2026-11-20). The Py* routines the shared Pascal parser

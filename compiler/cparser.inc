@@ -1522,11 +1522,21 @@ begin
   ASTTk[Result] := Ord(tyDouble);
 end;
 
+function CComplexBinop(cTok, l, r: Integer): Integer; forward;
+function CIsComplexNode(e: Integer): Boolean; forward;
+
 function CMakeBinop(cTok, l, r: Integer): Integer;
 var node, ivalOp, bfPrec: Integer; bfSigned: Boolean; cv, cv2: Int64;
 begin
   if cTok <> Ord(tkComma) then
   begin
+    { complex arithmetic: lowered to its parts (CComplexBinop) }
+    if (cTok in [Ord(tkPlus), Ord(tkMinus), Ord(tkStar), Ord(tkSlash), Ord(tkEq), Ord(tkNeq)]) and
+       (CIsComplexNode(l) or CIsComplexNode(r)) then
+    begin
+      Result := CComplexBinop(cTok, l, r);
+      Exit;
+    end;
     CRefuseRecordOperand(l, 'a binary operator');
     CRefuseRecordOperand(r, 'a binary operator');
   end;
@@ -1731,6 +1741,286 @@ end;
 { Binary-operator precedence (higher binds tighter); -1 = not a binary op.
   Note `&`=tkAmp(bitwise, 8) is distinct from `&&`=tkAnd(logical, 4), and
   `|`=tkPipe(bitwise, 6) from `||`=tkOr(logical, 3) since Slice A. }
+
+{ ---- complex arithmetic (feature-c-complex-conversions,
+  feature-c-imaginary-constants). A _Complex T is the record of two T of
+  pxx/complex_types.h, real part first. An operator on one is lowered to
+  its parts: each operand evaluated once into a temporary, its parts
+  converted to the result's element type, the result a compound literal.
+  A real operand stays real, as gcc computes it: r * (a + bi) is
+  ra + rbi, not (r + 0i) * (a + bi). Not modelled: Annex G's infinity and
+  NaN recovery in * and / (gcc's __muldc3 / __divdc3), so a product or
+  quotient with an infinite or NaN part can differ from gcc's; / uses
+  Smith's scaling, as __divdc3 does for finite values. ---- }
+
+function CTokIsImag(k: Integer): Boolean;
+begin
+  { the lexer marks an imaginary float literal in the token itself (SLen -1; a
+    float token stores no characters): token indexes move when declarations
+    are split or tokens inserted, so a side list of indexes went stale }
+  Result := (Tokens[k].Kind = tkFloat) and (Tokens[k].SLen = -1);
+end;
+
+function CZeroOf(tk: TTypeKind): Integer;
+begin
+  Result := AllocNode(AN_FLOAT_LIT);
+  ASTIVal[Result] := 0; ASTTk[Result] := Ord(tk);
+end;
+
+function CIsComplexNode(e: Integer): Boolean;
+begin
+  Result := (e >= 0) and (IntToTypeKind(ASTTk[e]) = tyRecord) and CRecIsComplex(ResolveNodeRec(e));
+end;
+
+function FindOrForwardCTag(const name: AnsiString): Integer; forward;
+
+{ the complex record whose parts are tk }
+function CComplexRecOf(tk: TTypeKind): Integer;
+begin
+  if tk = tySingle then Result := FindOrForwardCTag('__pxx_complex_float')
+  else if tk = tyExtended then Result := FindOrForwardCTag('__pxx_complex_ldouble')
+  else Result := FindOrForwardCTag('__pxx_complex_double');
+end;
+
+function CComplexElemTk(rec: Integer): TTypeKind;
+begin
+  Result := IntToTypeKind(UFldTk[UClsFBase[rec - REC_UCLASS_BASE]]);
+end;
+
+{ the floating rank of an operand's element: 3 long double, 2 double, 1
+  float, 0 an integer (it takes the other operand's) }
+function CComplexRank(e: Integer): Integer;
+var tk: TTypeKind;
+begin
+  if CIsComplexNode(e) then tk := CComplexElemTk(ResolveNodeRec(e))
+  else tk := IntToTypeKind(ASTTk[e]);
+  if tk = tyExtended then Result := 3
+  else if tk = tyDouble then Result := 2
+  else if tk = tySingle then Result := 1
+  else Result := 0;
+end;
+
+function CRankTk(rank: Integer): TTypeKind;
+begin
+  if rank >= 3 then Result := tyExtended
+  else if rank = 2 then Result := tyDouble
+  else Result := tySingle;
+end;
+
+{ append statement st to the AN_SEQ chain whose head is head (-1: none) }
+procedure CSeqAppend(var head: Integer; st: Integer);
+var sq, t: Integer;
+begin
+  sq := AllocNode(AN_SEQ); ASTLeft[sq] := st; ASTRight[sq] := -1;
+  if head < 0 then begin head := sq; Exit; end;
+  t := head;
+  while ASTRight[t] <> -1 do t := ASTRight[t];
+  ASTRight[t] := sq;
+end;
+
+function CVarRef(sym: Integer; tk: TTypeKind): Integer;
+begin
+  Result := AllocNode(AN_IDENT); ASTIVal[Result] := sym; ASTTk[Result] := Ord(tk);
+end;
+
+{ part k (0 real, 1 imaginary) of record variable sym of complex record rec }
+function CComplexPart(sym, rec, k: Integer): Integer;
+var fi, idn: Integer;
+begin
+  fi := UClsFBase[rec - REC_UCLASS_BASE] + k;
+  idn := CVarRef(sym, tyRecord);
+  Result := AllocNode(AN_FIELD); ASTLeft[Result] := idn;
+  ASTSOffset[Result] := UFldNOff[fi]; ASTSLen[Result] := UFldNLen[fi];
+  ASTTk[Result] := UFldTk[fi];
+end;
+
+{ a new local of type tk holding e (the assignment appended to seq) }
+function CTempOf(var seq: Integer; tk: TTypeKind; e: Integer): Integer;
+var asn: Integer;
+begin
+  Result := AllocVar('', tk);
+  asn := AllocNode(AN_ASSIGN);
+  ASTLeft[asn] := CVarRef(Result, tk);
+  ASTRight[asn] := CConvertAsIfAssigned(tk, e);
+  ASTTk[asn] := Ord(tk);
+  CSeqAppend(seq, asn);
+end;
+
+{ operand e as two locals of element type tk (im = -1 for a real e) }
+procedure CComplexSplit(e: Integer; tk: TTypeKind; var seq, re, im: Integer);
+var rec, sym, savedRecId, asn: Integer;
+begin
+  if CIsComplexNode(e) then
+  begin
+    rec := ResolveNodeRec(e);
+    savedRecId := LastTypeRecId;
+    LastTypeRecId := rec;
+    sym := AllocVar('', tyRecord);
+    LastTypeRecId := savedRecId;
+    asn := AllocNode(AN_ASSIGN);
+    ASTLeft[asn] := CVarRef(sym, tyRecord); ASTRight[asn] := e; ASTTk[asn] := Ord(tyRecord);
+    CSeqAppend(seq, asn);
+    re := CTempOf(seq, tk, CComplexPart(sym, rec, 0));
+    im := CTempOf(seq, tk, CComplexPart(sym, rec, 1));
+  end
+  else
+  begin
+    re := CTempOf(seq, tk, e);
+    im := -1;
+  end;
+end;
+
+{ the complex value of record rec with parts reE and imE (expressions of
+  its element type), after the statements of seq }
+function CComplexValue(rec: Integer; seq, reE, imE: Integer): Integer;
+var sym, savedRecId, zseq, asn, t: Integer;
+begin
+  savedRecId := LastTypeRecId;
+  LastTypeRecId := rec;
+  sym := AllocVar('', tyRecord);
+  LastTypeRecId := savedRecId;
+  zseq := CMakeZeroLocal(sym, tyRecord);
+  if seq >= 0 then
+  begin
+    t := zseq;
+    while ASTRight[t] <> -1 do t := ASTRight[t];
+    ASTRight[t] := seq;
+  end;
+  asn := AllocNode(AN_ASSIGN);
+  ASTLeft[asn] := CComplexPart(sym, rec, 0); ASTRight[asn] := reE; ASTTk[asn] := ASTTk[ASTLeft[asn]];
+  CSeqAppend(zseq, asn);
+  if imE >= 0 then
+  begin
+    asn := AllocNode(AN_ASSIGN);
+    ASTLeft[asn] := CComplexPart(sym, rec, 1); ASTRight[asn] := imE; ASTTk[asn] := ASTTk[ASTLeft[asn]];
+    CSeqAppend(zseq, asn);
+  end;
+  Result := AllocNode(AN_COMPOUND_LITERAL);
+  ASTIVal[Result] := sym;
+  ASTLeft[Result] := zseq;
+  ASTTk[Result] := Ord(tyRecord);
+end;
+
+{ complex e converted to complex record rec (or e when it is one) }
+function CComplexConvert(rec, e: Integer): Integer;
+var seq, re, im: Integer; tk: TTypeKind;
+begin
+  Result := e;
+  if (e < 0) or (rec < REC_UCLASS_BASE) or not CRecIsComplex(rec) then Exit;
+  if CIsComplexNode(e) and (ResolveNodeRec(e) = rec) then Exit;
+  tk := CComplexElemTk(rec);
+  seq := -1;
+  CComplexSplit(e, tk, seq, re, im);
+  if im >= 0 then Result := CComplexValue(rec, seq, CVarRef(re, tk), CVarRef(im, tk))
+  else Result := CComplexValue(rec, seq, CVarRef(re, tk), -1);
+end;
+
+{ c ? x : y of type tk }
+function CTern(c, tk, x, y: Integer): Integer;
+var p: Integer;
+begin
+  p := AllocNode(AN_PAIR);
+  ASTLeft[p] := x; ASTRight[p] := y;
+  Result := AllocNode(AN_TERNARY);
+  ASTLeft[Result] := CCondOf(c); ASTRight[Result] := p;
+  ASTTk[Result] := tk;
+end;
+
+{ |x| of a floating expression with no side effects (x read twice) }
+function CAbsF(x: Integer): Integer;
+var y, z: Integer;
+begin
+  { x is a local's AN_IDENT (CComplexBinop's temporaries): each use its own node }
+  y := AllocNode(ASTKind[x]); ASTIVal[y] := ASTIVal[x]; ASTTk[y] := ASTTk[x];
+  z := AllocNode(ASTKind[x]); ASTIVal[z] := ASTIVal[x]; ASTTk[z] := ASTTk[x];
+  Result := CTern(CMakeBinop(Ord(tkLt), x, CFloatZero), ASTTk[x], CMakeBinop(Ord(tkMinus), CFloatZero, y), z);
+end;
+
+function CComplexBinop(cTok, l, r: Integer): Integer;
+var seq, lr, li, rr, ri, rec, rat, den, b: Integer; tk: TTypeKind; rank: Integer;
+    reE, imE: Integer;
+  function V(sym: Integer): Integer; begin V := CVarRef(sym, tk); end;
+  function B2(op, x, y: Integer): Integer; begin B2 := CMakeBinop(op, x, y); end;
+begin
+  rank := CComplexRank(l);
+  if CComplexRank(r) > rank then rank := CComplexRank(r);
+  tk := CRankTk(rank);
+  rec := CComplexRecOf(tk);
+  seq := -1;
+  CComplexSplit(l, tk, seq, lr, li);
+  CComplexSplit(r, tk, seq, rr, ri);
+  reE := -1; imE := -1;
+  case cTok of
+    Ord(tkPlus), Ord(tkMinus):
+    begin
+      reE := B2(cTok, V(lr), V(rr));
+      if (li >= 0) and (ri >= 0) then imE := B2(cTok, V(li), V(ri))
+      else if li >= 0 then imE := V(li)
+      else if cTok = Ord(tkPlus) then imE := V(ri)
+      else imE := B2(Ord(tkMinus), CFloatZero, V(ri));
+    end;
+    Ord(tkStar):
+    begin
+      if (li >= 0) and (ri >= 0) then
+      begin
+        reE := B2(Ord(tkMinus), B2(Ord(tkStar), V(lr), V(rr)), B2(Ord(tkStar), V(li), V(ri)));
+        imE := B2(Ord(tkPlus), B2(Ord(tkStar), V(lr), V(ri)), B2(Ord(tkStar), V(li), V(rr)));
+      end
+      else if li >= 0 then
+      begin
+        reE := B2(Ord(tkStar), V(lr), V(rr)); imE := B2(Ord(tkStar), V(li), V(rr));
+      end
+      else
+      begin
+        reE := B2(Ord(tkStar), V(lr), V(rr)); imE := B2(Ord(tkStar), V(lr), V(ri));
+      end;
+    end;
+    Ord(tkSlash):
+    begin
+      if ri < 0 then
+      begin
+        reE := B2(Ord(tkSlash), V(lr), V(rr));
+        if li >= 0 then imE := B2(Ord(tkSlash), V(li), V(rr));
+      end
+      else
+      begin
+        { Smith's method: scale by the larger part of the divisor c + di,
+          |c| >= |d|: r = d/c, n = c + d r, ((a + b r) / n, (b - a r) / n)
+          else:       r = c/d, n = c r + d, ((a r + b) / n, (b r - a) / n) }
+        if li < 0 then li := CTempOf(seq, tk, CFloatZero);
+        rat := CTempOf(seq, tk, CTern(B2(Ord(tkGe), CAbsF(V(rr)), CAbsF(V(ri))), Ord(tk),
+                                     B2(Ord(tkSlash), V(ri), V(rr)), B2(Ord(tkSlash), V(rr), V(ri))));
+        b := CTempOf(seq, tyInteger, B2(Ord(tkGe), CAbsF(V(rr)), CAbsF(V(ri))));
+        den := CTempOf(seq, tk, CTern(CVarRef(b, tyInteger), Ord(tk),
+                                     B2(Ord(tkPlus), V(rr), B2(Ord(tkStar), V(ri), V(rat))),
+                                     B2(Ord(tkPlus), B2(Ord(tkStar), V(rr), V(rat)), V(ri))));
+        reE := CTern(CVarRef(b, tyInteger), Ord(tk),
+                     B2(Ord(tkSlash), B2(Ord(tkPlus), V(lr), B2(Ord(tkStar), V(li), V(rat))), V(den)),
+                     B2(Ord(tkSlash), B2(Ord(tkPlus), B2(Ord(tkStar), V(lr), V(rat)), V(li)), V(den)));
+        imE := CTern(CVarRef(b, tyInteger), Ord(tk),
+                     B2(Ord(tkSlash), B2(Ord(tkMinus), V(li), B2(Ord(tkStar), V(lr), V(rat))), V(den)),
+                     B2(Ord(tkSlash), B2(Ord(tkMinus), B2(Ord(tkStar), V(li), V(rat)), V(lr)), V(den)));
+      end;
+    end;
+    Ord(tkEq), Ord(tkNeq):
+    begin
+      if li < 0 then li := CTempOf(seq, tk, CFloatZero);
+      if ri < 0 then ri := CTempOf(seq, tk, CFloatZero);
+      if cTok = Ord(tkEq) then
+        reE := B2(Ord(tkAnd), B2(Ord(tkEq), V(lr), V(rr)), B2(Ord(tkEq), V(li), V(ri)))
+      else
+        reE := B2(Ord(tkOr), B2(Ord(tkNeq), V(lr), V(rr)), B2(Ord(tkNeq), V(li), V(ri)));
+      { the statements first, then the int result }
+      Result := AllocNode(AN_COMMA);
+      ASTLeft[Result] := CComplexValue(rec, seq, CFloatZero, -1);
+      ASTRight[Result] := reE;
+      ASTTk[Result] := Ord(tyInteger);
+      Exit;
+    end;
+  end;
+  Result := CComplexValue(rec, seq, reE, imE);
+end;
+
 function CBinPrec(k: TTokenKind): Integer;
 begin
   case k of
@@ -3071,6 +3361,11 @@ begin
       else if ((CAttrFlags[TokPos - 1] and 16) <> 0) and CLongDoubleIsExt then
         ASTTk[node] := Ord(tyExtended)   { `1.5L` is a long double (bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc) }
       else ASTTk[node] := Ord(tyDouble);
+      { a GNU imaginary constant (`1.0iF`, complex.h's I): the complex value
+        0 + v i of the literal's type. feature-c-imaginary-constants }
+      if CTokIsImag(TokPos - 1) then
+        node := CComplexValue(CComplexRecOf(IntToTypeKind(ASTTk[node])), -1,
+                              CConvertAsIfAssigned(IntToTypeKind(ASTTk[node]), CZeroOf(IntToTypeKind(ASTTk[node]))), node);
       Next;
       Result := node;
     end;
@@ -7503,12 +7798,15 @@ begin
       imaginary part 0 -- a zeroed temporary whose first member (the real
       part) takes the value, as CUnionCastLiteral builds it. libstdc++'s
       std::complex<double> (fmt std-test). A complex value cast to another
-      complex type would convert each part; not yet, and not an identity }
+      complex type converts each part (CComplexConvert) }
     if (castDepth = 0) and (castTk = tyRecord) and CRecIsComplex(clRecId) and
        (ASTTk[operand] = Ord(tyRecord)) and CRecIsComplex(ResolveNodeRec(operand)) and
        (ResolveNodeRec(operand) <> clRecId) then
-      Error('C: a cast between two _Complex types: converting each part is not supported yet ' +
-            '(feature-c-complex-conversions)');
+    begin
+      { each part converted (C11 6.3.1.6) }
+      Result := ParseCPostfixTail(CComplexConvert(clRecId, operand));
+      Exit;
+    end;
     if (castDepth = 0) and (castTk = tyRecord) and (ASTTk[operand] <> Ord(tyRecord)) and
        CRecIsComplex(clRecId) then
     begin
@@ -8846,6 +9144,11 @@ begin
         else if cTok = Ord(tkShrEq) then baseOp := Ord(tkShr);
         rhs := CMakeBinop(baseOp, left, rhs);
       end;
+      { into a complex object: a real value or another complex type,
+        converted (C11 6.5.16.1, 6.3.1.6/7) }
+      if (IntToTypeKind(ASTTk[left]) = tyRecord) and CRecIsComplex(ResolveNodeRec(left)) and
+         ((IntToTypeKind(ASTTk[rhs]) <> tyRecord) or CIsComplexNode(rhs)) then
+        rhs := CComplexConvert(ResolveNodeRec(left), rhs);
       if (IntToTypeKind(ASTTk[left]) = tyRecord) <> (IntToTypeKind(ASTTk[rhs]) = tyRecord) then
       begin
         if IntToTypeKind(ASTTk[left]) = tyRecord then
@@ -15680,6 +15983,11 @@ begin
         assignment to _Bool (C99 6.8.6.4p3 -> 6.3.1.2). }
       if CurProc >= 0 then
         ASTLeft[node] := CConvertAsIfAssigned(Procs[CurProc].RetType, ASTLeft[node]);
+      { a complex function returns its own complex type: a real value or
+        another complex type converted (C11 6.8.6.4p3 as if assigned) }
+      if (CurProc >= 0) and (Procs[CurProc].RetType = tyRecord) and (CurProc < Length(ProcRetRecId)) and
+         CRecIsComplex(ProcRetRecId[CurProc]) then
+        ASTLeft[node] := CComplexConvert(ProcRetRecId[CurProc], ASTLeft[node]);
     end
     else
       ASTLeft[node] := -1;

@@ -399,6 +399,21 @@ begin
     Result := CPFindMacro(src, a, b) >= 0;
 end;
 
+{ the __GNUC__ major version the preprocessor ended up claiming (2 by
+  default, a -D__GNUC__=15 overrides it); 0 when it is not defined }
+function CPGnucMajor: Integer;
+var mi, j: Integer;
+begin
+  Result := 0;
+  mi := CPFindMacro('__GNUC__', 1, 8);
+  if mi < 0 then Exit;
+  for j := 0 to CPMValueLen[mi] - 1 do
+  begin
+    if not (CPrepChars[CPMValueOff[mi] + j] in ['0'..'9']) then Break;
+    Result := Result * 10 + (Ord(CPrepChars[CPMValueOff[mi] + j]) - 48);
+  end;
+end;
+
 procedure CPAddLiteral(const name, value: AnsiString);
 var mi: Integer;
 begin
