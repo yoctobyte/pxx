@@ -5833,6 +5833,10 @@ begin
     for k := 0 to CCrtlMathRN - 1 do
       if CBuiltinSaw(CCrtlMathR[k], '(') or CBuiltinSaw(CCrtlMathR[k], ' ') then
         protos := protos + CCrtlMathRProto[k] + ' ';
+  { ... and libm's }
+  for k := 0 to CBltCount - 1 do
+    if (CBltNexts[k] in ['(', ' ']) and CLibmBuiltin(CBltIdents[k]) then
+      protos := protos + 'extern ' + CLibmMathProto(CBltIdents[k]) + ' ';
   if protos <> '' then src := protos + src;
 end;
 

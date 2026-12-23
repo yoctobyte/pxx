@@ -10883,4 +10883,6 @@ const
   SYSV_CLS_INTEGER = 1;
   SYSV_CLS_SSE     = 2;
   SYSV_CLS_MEMORY  = 3;
+  SYSV_CLS_X87     = 5;   { a long double's mantissa... }
+  SYSV_CLS_X87UP   = 6;   { ...and its sign and exponent }
   SYSV_CLS_SSEUP   = 4;   { the upper half of the SSE register eightbyte 0 is in: a 16-byte vector }

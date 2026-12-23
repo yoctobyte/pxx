@@ -1,6 +1,6 @@
 ---
-title: "C++17: std::complex<long double> math still needs the C99 complex builtins (float/double done)"
-status: open
+title: "C++17: std::complex<long double> math still needs the C99 complex builtins"
+status: done
 area: cxx17-frontend / cfront
 created: 2026-12-23
 ---
@@ -48,6 +48,8 @@ __complex_abs (complex<double>) and (complex<float>) were one function, now
 `C <T>`; and the builtins were typed int. Test:
 cpp17/std_complex_math_calls_the_libm_complex_functions.
 
-Still open: the `l` forms. libm's take an 80-bit long double and return a
-_Complex long double in st0/st1; pxx's long double is 8 bytes, so neither
-calling cabsl nor aliasing to cabs is right until long double is.
+## 2026-12-23: long double done
+
+`__builtin_c<fn>l` is libm's `c<fn>l` too, on x86-64: pxx's long double is 80
+bits now, and a _Complex long double result comes back in st0 and st1
+(ABIX64SysVRet). Test: cpp17/long_double_math_is_libms_80_bit.

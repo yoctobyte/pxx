@@ -839,7 +839,6 @@ end;
   were right because they already go through CMakeTruthy / a compare.
   Integers and pointers are left alone: their bits ARE their truth.
   bug-c-a-floating-condition-branches-on-its-bits }
-function CRecIsComplex(rec: Integer): Boolean; forward;
 
 { A STRUCT OR UNION IS NOT AN OPERAND. Arithmetic, comparison, unary - + ~ !,
   a condition, a cast to a scalar and assigning between a scalar and an
@@ -3409,6 +3408,61 @@ begin
     if CCrtlMathR[k] = b then begin Result := True; Exit; end;
 end;
 
+function CCrtlMathMap(const name: AnsiString): AnsiString; forward;
+
+{ The prototype of glibc's libm function b, '' when b is none: a name of the
+  table alone (double), or with f or l behind it. }
+function CLibmMathProto(const b: AnsiString): AnsiString;
+const
+  sigs: array[0..11] of AnsiString = (
+    'F(F) sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh exp exp2 exp10 expm1 log log2 log10 log1p logb sqrt cbrt fabs ceil floor trunc round rint nearbyint erf erfc tgamma lgamma ',
+    'F(F,F) pow fmod atan2 hypot copysign nextafter fdim fmax fmin remainder ',
+    'F(F,F,F) fma ', 'F(F,int) ldexp scalbn ', 'F(F,long) scalbln ', 'F(F,int*) frexp ', 'F(F,F*) modf ',
+    'F(F,F,int*) remquo ', 'F(F,long double) nexttoward ', 'int(F) ilogb ', 'long(F) lrint lround ',
+    'long long(F) llrint llround ');
+var i, j, p: Integer; f, t, base: AnsiString;
+begin
+  Result := '';
+  if b = '' then Exit;
+  for j := 0 to 2 do
+  begin
+    base := b; f := 'double';
+    if j > 0 then
+    begin
+      if j = 1 then f := 'float' else f := 'long double';
+      if ((j = 1) and (b[Length(b)] <> 'f')) or ((j = 2) and (b[Length(b)] <> 'l')) then Continue;
+      base := Copy(b, 1, Length(b) - 1);
+    end;
+    if base = '' then Continue;
+    for i := Low(sigs) to High(sigs) do
+    begin
+      p := Pos(') ', sigs[i]);
+      if Pos(' ' + base + ' ', Copy(sigs[i], p + 1, Length(sigs[i]))) = 0 then Continue;
+      t := Copy(sigs[i], 1, p);
+      base := '';
+      for p := 1 to Length(t) do
+        if t[p] = 'F' then base := base + f
+        else if t[p] = '(' then base := base + ' ' + b + '('
+        else base := base + t[p];
+      Result := base + ';';
+      Exit;
+    end;
+  end;
+end;
+
+{ Is __builtin_<b> libm's own b? A long double one is in C++, which links libm
+  anyway (crtl has 80-bit forms of only some); any other when crtl has no such
+  function: std::tgamma, std::erf, std::fma. }
+function CLibmBuiltin(const b: AnsiString): Boolean;
+begin
+  Result := False;
+  if (b <> '') and (b[Length(b)] = 'l') and (CLibmMathProto(b) <> '') and (CLibmMathProto(Copy(b, 1, Length(b) - 1)) <> '') then
+    Result := (TargetArch = TARGET_X86_64) and not CMathLIsReal(b) and
+              (CSourceIsCxx or (CCrtlMathMap('__builtin_' + b) = ''))
+  else if CLibmMathProto(b) <> '' then
+    Result := CCrtlMathMap('__builtin_' + b) = '';
+end;
+
 { __builtin_<f> naming a crtl math function: the function to call (f, or the
   double form of a long double f or of a CCrtlMathF float f), else '' }
 function CCrtlMathMap(const name: AnsiString): AnsiString;
@@ -4669,6 +4723,8 @@ begin
         else if name = '__builtin_trap' then
           name := 'abort'
         { the rest of crtl math.h (std::log10's __builtin_log10, ...) }
+        else if (Copy(name, 1, 10) = '__builtin_') and CLibmBuiltin(Copy(name, 11, Length(name) - 10)) then
+          name := Copy(name, 11, Length(name) - 10)
         else if CCrtlMathMap(name) <> '' then
           name := CCrtlMathMap(name);
         { A FUNCTION-POINTER PARAMETER OR LOCAL OF THIS FUNCTION SHADOWS a
@@ -26111,7 +26167,7 @@ begin
      (name = 'tan') or (name = 'asin') or (name = 'acos') or (name = 'atan') or
      (name = 'atan2') or (name = 'exp') or (name = 'log') or (name = 'frexp') or
      (name = 'ldexp') or (name = 'sinh') or (name = 'cosh') or (name = 'tanh') or
-     CIsComplexLibmName(name) then
+     CIsComplexLibmName(name) or (CLibmMathProto(name) <> '') then
     extLib := 'libm.so.6'
   else if (CurrentCLibrary = '') and CHeaderLibraryFor(TokPos - 1, name, hdrLib) then
     extLib := hdrLib;

@@ -1260,6 +1260,11 @@ long double sqrtl(long double x) {
 /* ldexpl: a real long double in and out (glibc's ABI under --system-libs);
    the scaling is ldexp's, at double precision. */
 long double ldexpl(long double x, int e) { return ldexp(x, e); }
+long double modfl(long double x, long double *ip) {
+  double d, f = modf(x, &d);
+  *ip = d;
+  return f;
+}
 #endif
 
 /* ---- float (single) variants — C99 <math.h> f-suffix family ------------- */

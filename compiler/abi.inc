@@ -164,15 +164,17 @@ end;
 { SYSV_CLS_NONE/INTEGER/SSE/MEMORY live in defs.inc: symtab.inc's epilogue
   reads them too, and the FPC seed build is single-pass. }
 
-{ psABI 3.2.3 step 4's merge, minus the X87 rows we refuse before reaching. }
+{ psABI 3.2.3 step 4's merge }
 function ABISysVMergeCls(a, b: Integer): Integer;
 begin
   if a = b then ABISysVMergeCls := a
   else if a = SYSV_CLS_NONE then ABISysVMergeCls := b
   else if b = SYSV_CLS_NONE then ABISysVMergeCls := a
   else if (a = SYSV_CLS_MEMORY) or (b = SYSV_CLS_MEMORY) then ABISysVMergeCls := SYSV_CLS_MEMORY
-  else if (a <> SYSV_CLS_INTEGER) and (b <> SYSV_CLS_INTEGER) then ABISysVMergeCls := SYSV_CLS_SSE
-  else ABISysVMergeCls := SYSV_CLS_INTEGER;   { INTEGER dominates SSE }
+  else if (a = SYSV_CLS_INTEGER) or (b = SYSV_CLS_INTEGER) then ABISysVMergeCls := SYSV_CLS_INTEGER
+  else if (a = SYSV_CLS_X87) or (a = SYSV_CLS_X87UP) or (b = SYSV_CLS_X87) or (b = SYSV_CLS_X87UP) then
+    ABISysVMergeCls := SYSV_CLS_MEMORY
+  else ABISysVMergeCls := SYSV_CLS_SSE;
 end;
 
 { One scalar's contribution. A field contributes to EVERY eightbyte its bytes
@@ -184,27 +186,16 @@ var cls, i, lo, hi: Integer;
 begin
   if not ok then Exit;
   if (ofs < 0) or (sz <= 0) or (ofs + sz > 16) then begin ok := False; Exit; end;
-  { tyExtended is x87 (class X87/X87UP), which psABI sends to MEMORY as part of
-    a struct. Refused rather than mapped, because getting it subtly wrong is
-    exactly the silent disagreement this file refuses to risk.
-
-    THIS ARM IS UNREACHABLE FROM THE C FRONTEND TODAY, and that is measured, not
-    assumed: clexer.inc:342 maps C `long double` to double, so
-    `struct { long double x; }` arrives here as one 8-byte tyDouble field and is
-    classified 1x SSE. gcc makes that struct SIXTEEN bytes and MEMORY class.
-    Verified both sides: gcc sizeof = 16, pxx sizeof = 8.
-
-    So the guard cannot fire for the case it was written for -- the information
-    is gone before the oracle is asked -- and the divergence is PRE-EXISTING and
-    wider than this file (any long-double struct crossing a C boundary is
-    already wrong, with or without aggregate classification). Filed as
-    bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc.
-
-    KEPT, not deleted: it is correct the day a frontend produces tyExtended, and
-    the Pascal frontend has that type. Deleting it would remove a correct guard
-    because one caller currently cannot reach it. What was wrong was the comment
-    claiming it covered long double, so the comment is what changed. }
-  if tk = tyExtended then begin ok := False; Exit; end;
+  { a C long double: X87, then X87UP. Merged with an integer it is INTEGER
+    (`union { long double v; struct { long m; short e; } p; }` travels in two
+    general registers), which ABISysVMergeCls says }
+  if tk = tyExtended then
+  begin
+    if (sz <> 16) or (ofs <> 0) then begin ok := False; Exit; end;
+    c0 := ABISysVMergeCls(c0, SYSV_CLS_X87);
+    c1 := ABISysVMergeCls(c1, SYSV_CLS_X87UP);
+    Exit;
+  end;
   if TypeIsFloat(tk) then cls := SYSV_CLS_SSE else cls := SYSV_CLS_INTEGER;
   lo := ofs div 8;
   hi := (ofs + sz - 1) div 8;
@@ -297,6 +288,9 @@ begin
   ABISysVWalkRec(recId, 0, cls0, cls1, ok, 0);
   if not ok then Exit;
   if (cls0 = SYSV_CLS_MEMORY) or (cls1 = SYSV_CLS_MEMORY) then
+  begin ABISysVRecordEightbytes := 0; Exit; end;
+  { x87 values travel in memory as arguments; a result is ABIX64SysVRet's }
+  if (cls0 = SYSV_CLS_X87) or (cls1 = SYSV_CLS_X87UP) then
   begin ABISysVRecordEightbytes := 0; Exit; end;
   if cls0 = SYSV_CLS_NONE then Exit;      { no field covered eightbyte 0 }
   { SSEUP counts only behind an SSE eightbyte (psABI 3.2.3, post merger) }
@@ -511,6 +505,8 @@ begin
                              (ProcRetFixedArrBytes[procIdx] > 0);
 end;
 
+function CRecIsComplex(rec: Integer): Boolean; forward;   { cparser.inc }
+
 { How does a C-ABI routine return its RECORD on x86-64? SysV's answer, asked
   by BOTH sides so they agree by construction:
     -1  not a SysV-classified return: pxx's own convention (hidden destination
@@ -540,7 +536,20 @@ begin
   r := ProcRetRecId[procIdx];
   if r < REC_UCLASS_BASE then Exit;
   if RecordHasManagedFields(r) then Exit;
+  { a _Complex long double comes back in st0 and st1 (class COMPLEX_X87), a
+    struct of one long double in st0 }
+  if CRecIsComplex(r) and (IntToTypeKind(UFldTk[UClsFBase[r - REC_UCLASS_BASE]]) = tyExtended) then
+  begin
+    cls0 := SYSV_CLS_X87; cls1 := SYSV_CLS_X87;
+    ABIX64SysVRet := 2;
+    Exit;
+  end;
   ABIX64SysVRet := ABISysVRecordEightbytes(r, cls0, cls1);
+  if (cls0 = SYSV_CLS_X87) and (cls1 = SYSV_CLS_X87UP) then
+  begin
+    cls1 := SYSV_CLS_NONE;
+    ABIX64SysVRet := 1;
+  end;
 end;
 
 

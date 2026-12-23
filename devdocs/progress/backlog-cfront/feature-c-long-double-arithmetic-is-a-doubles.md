@@ -32,8 +32,12 @@ c_long_double_80_bits, c_long_double_80_bits_math).
 crtl's printf (%Lf %Le %Lg %La), strtold and scanf %Lf, and float.h's LDBL_*
 are the 80-bit type's too (test c_crtl_long_double_text, against glibc).
 
-Still open: powl, expl, logl, sinl ... (macros for the double functions), C++
-constexpr, i386's x87, and binary128 on the other targets.
+C++ and --system-libs programs call libm's powl, expl, sinl, ... (cxx17 test
+long_double_math_is_libms_80_bit); _Complex long double and a struct of one
+long double cross calls as gcc passes them (c_x87_aggregates_across_objects).
+
+Still open: powl, expl, logl, sinl ... in crtl itself (macros for the double
+functions), i386's x87, and binary128 on the other targets.
 
 ## What held before
 

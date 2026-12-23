@@ -29,8 +29,8 @@ done
 sed -i 's/^typedef unsigned long __size_t;$/\/* __size_t: a guard macro of gcc'"'"'s <stddef.h> (crtl-cxx-fix.sh) *\//' "$D/sys/_types.h"
 sed -i 's/^#define time(t) __crtl_time(t)$/#ifdef __cplusplus\nextern time_t time(time_t *t) __asm__("__crtl_time");\n#else\n#define time(t) __crtl_time(t)\n#endif/' "$D/time.h"
 # math.h's long double names are macros over the double functions
-# (`#define powl(x, y) pow(x, y)`); in C++ libstdc++ declares them itself
+# (`#define powl(x, y) ((long double)pow(x, y))`); in C++ libstdc++ declares them itself
 # and defines its own stubs (math_stubs_long_double.cc), which the macros
 # would turn into redeclarations of pow & co
-sed -i -E 's/^(#define [a-z0-9]+l\(.*\) [a-z0-9]+\(.*\))$/#ifndef __cplusplus\n\1\n#endif/' "$D/math.h"
+sed -i -E 's/^(#define [a-z0-9]+l\(.*\) (\(\(long double\))?[a-z0-9]+\(.*\))$/#ifndef __cplusplus\n\1\n#endif/' "$D/math.h"
 : > "$D/.cxx-fixed"

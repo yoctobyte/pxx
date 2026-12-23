@@ -9065,6 +9065,13 @@ end;
 procedure IREmitSysVRetStore(destNode, n, c0, c1, sz: Integer);
 var i, gp, xm, c, bytes, off: Integer;
 begin
+  if c0 = SYSV_CLS_X87 then
+  begin
+    IREmitNode(destNode);                       { rax = destination }
+    EmitB($DB); EmitB($38);                                  { fstp tbyte [rax] }
+    if n = 2 then begin EmitB($DB); EmitB($78); EmitB($10); end;   { fstp tbyte [rax+16] }
+    Exit;
+  end;
   EmitAsmX64(['mov r11, rax', 'mov rcx, rdx']);
   IREmitNode(destNode);                         { rax = destination }
   gp := 0; xm := 0;

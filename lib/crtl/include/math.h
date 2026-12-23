@@ -111,29 +111,43 @@ extern long double copysignl(long double x, long double y);
 extern long lrintl(long double x);
 extern long long llrintl(long double x);
 #else
-#define sqrtl(x) sqrt(x)
-#define fabsl(x) fabs(x)
-#define floorl(x) floor(x)
-#define ceill(x) ceil(x)
-#define roundl(x) round(x)
+#define sqrtl(x) ((long double)sqrt(x))
+#define fabsl(x) ((long double)fabs(x))
+#define floorl(x) ((long double)floor(x))
+#define ceill(x) ((long double)ceil(x))
+#define roundl(x) ((long double)round(x))
 #define lroundl(x) lround(x)
 #define llroundl(x) llround(x)
-#define truncl(x) trunc(x)
-#define fmodl(x, y) fmod(x, y)
-#define frexpl(x, e) frexp(x, e)
-#define modfl(x, ip) modf(x, ip)
-#define copysignl(x, y) copysign(x, y)
+#define truncl(x) ((long double)trunc(x))
+#define fmodl(x, y) ((long double)fmod(x, y))
+#define frexpl(x, e) ((long double)frexp(x, e))
+extern long double modfl(long double x, long double *ip);
+#define copysignl(x, y) ((long double)copysign(x, y))
 #endif
-#define powl(x, y) pow(x, y)
-#define expl(x) exp(x)
-#define logl(x) log(x)
-#define log2l(x) log2(x)
-#define log10l(x) log10(x)
-#define sinl(x) sin(x)
-#define cosl(x) cos(x)
-#define tanl(x) tan(x)
-#define atanl(x) atan(x)
-#define atan2l(y, x) atan2(y, x)
+#if defined(__x86_64__) && defined(__PXX_SYSTEM_MATH__)
+/* glibc's, at 80 bits */
+extern long double powl(long double x, long double y);
+extern long double expl(long double x);
+extern long double logl(long double x);
+extern long double log2l(long double x);
+extern long double log10l(long double x);
+extern long double sinl(long double x);
+extern long double cosl(long double x);
+extern long double tanl(long double x);
+extern long double atanl(long double x);
+extern long double atan2l(long double y, long double x);
+#else
+#define powl(x, y) ((long double)pow(x, y))
+#define expl(x) ((long double)exp(x))
+#define logl(x) ((long double)log(x))
+#define log2l(x) ((long double)log2(x))
+#define log10l(x) ((long double)log10(x))
+#define sinl(x) ((long double)sin(x))
+#define cosl(x) ((long double)cos(x))
+#define tanl(x) ((long double)tan(x))
+#define atanl(x) ((long double)atan(x))
+#define atan2l(y, x) ((long double)atan2(y, x))
+#endif
 extern double modf(double x, double *iptr);
 extern double hypot(double x, double y);
 extern double copysign(double x, double y);

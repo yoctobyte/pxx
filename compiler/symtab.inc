@@ -19061,6 +19061,14 @@ begin
       for i := 0 to ABIX64SysVRet(CurProc, sc0, sc1) - 1 do
       begin
         if i = 0 then sc := sc0 else sc := sc1;
+        if sc0 = SYSV_CLS_X87 then
+        begin
+          { st0, and a _Complex's imaginary part below it in st1 }
+          d := 0;
+          if (sc1 = SYSV_CLS_X87) and (i = 0) then d := 16;
+          EmitB($DB); EmitB($AD); EmitI32(Syms[retSymIdx].Offset + d);   { fld tbyte [rbp+off] }
+        end
+        else
         if sc = SYSV_CLS_SSEUP then
         begin
           { loaded with the lower half }

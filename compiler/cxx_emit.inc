@@ -1681,24 +1681,27 @@ end;
   function of the name, declared once for the unit. SysV passes and returns
   `_Complex double` as the C stage's struct of two doubles (two SSE
   eightbytes) and `_Complex float` as one of two floats (one), so the call
-  is libm's. Not the long double forms: libm's take an 80-bit long double,
-  pxx's is 8 bytes. nm is the builtin's name; callee is set to libm's. }
+  is libm's. A long double one goes in memory and comes back in st0 and st1
+  (ABIX64SysVRet). nm is the builtin's name; callee is set to libm's. }
 function CxgComplexLibm(const nm: AnsiString; var callee: AnsiString): Boolean;
 const
   fns: array[0..18] of AnsiString = ('abs', 'arg', 'cos', 'cosh', 'exp', 'log', 'sin', 'sinh', 'sqrt', 'tan', 'tanh',
                                      'pow', 'acos', 'asin', 'atan', 'acosh', 'asinh', 'atanh', 'proj');
-var base, fn, ct, rt, proto: AnsiString; i: Integer; isF: Boolean;
+var base, fn, ct, rt, proto: AnsiString; i: Integer; isF, isL: Boolean;
 begin
   Result := False;
   if Copy(nm, 1, 11) <> '__builtin_c' then Exit;
   base := Copy(nm, 12, Length(nm));
-  isF := False;
+  isF := False; isL := False;
   fn := '';
   for i := Low(fns) to High(fns) do
     if base = fns[i] then fn := base
-    else if base = fns[i] + 'f' then begin fn := fns[i]; isF := True; end;
+    else if base = fns[i] + 'f' then begin fn := fns[i]; isF := True; end
+    else if (base = fns[i] + 'l') and (TargetArch = TARGET_X86_64) then begin fn := fns[i]; isL := True; end;
   if fn = '' then Exit;
-  if isF then begin ct := '_Complex float'; rt := 'float'; end else begin ct := '_Complex double'; rt := 'double'; end;
+  if isF then begin ct := '_Complex float'; rt := 'float'; end
+  else if isL then begin ct := '_Complex long double'; rt := 'long double'; end
+  else begin ct := '_Complex double'; rt := 'double'; end;
   callee := 'c' + base;
   if not CxgProtoSeen('complex-libm ' + callee) then
   begin
