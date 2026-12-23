@@ -22032,6 +22032,11 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_tls_threads_libc_ts "$$($(TESTTMP)/c_tlsthr_dyn)" "$$(cat test/c_tls_threads_libc_warns.expected)"
 	./$(COMPILER) --system-libs test/c_tls_threads_libc_warns.c $(TESTTMP)/c_tlsthr_dyn2 > /dev/null
 	tools/expect_same.sh c_tls_threads_libc "$$($(TESTTMP)/c_tlsthr_dyn2)" "$$(cat test/c_tls_threads_libc_warns.expected)"
+	# bug-c-a-pointer-to-array-typedef-loses-the-row
+	./$(COMPILER) test/c_pointer_to_array_typedef.c $(TESTTMP)/c_ptrarr_td > /dev/null
+	tools/expect_same.sh c_pointer_to_array_typedef "$$($(TESTTMP)/c_ptrarr_td)" "$$(cat test/c_pointer_to_array_typedef.expected)"
+	./$(COMPILER) test/c_asm_prefetch_hints.c $(TESTTMP)/c_asm_prefetch > /dev/null
+	tools/expect_same.sh c_asm_prefetch_hints "$$($(TESTTMP)/c_asm_prefetch)" "42"
 	# C11 <threads.h>: crtl's over its pthreads (--threadsafe), and glibc's with thrd_create
 	# routed through palhostthread (--system-libs); every thread its own thread_local.
 	./$(COMPILER) --threadsafe test/c_c11_threads.c $(TESTTMP)/c_c11thr > /dev/null

@@ -1281,6 +1281,9 @@ begin
          or CaseEqual(b,'invlpg') or CaseEqual(b,'invpcid')
          or CaseEqual(b,'clflush') or CaseEqual(b,'clflushopt')
          or CaseEqual(b,'clwb')
+         or CaseEqual(b,'prefetchnta') or CaseEqual(b,'prefetcht0')
+         or CaseEqual(b,'prefetcht1') or CaseEqual(b,'prefetcht2')
+         or CaseEqual(b,'prefetchw') or CaseEqual(b,'prefetch')
          { Gibux SMP: the atomic read-modify-writes (with `lock`, below) and
            the descriptor-register reads. rdtscp takes no operands, so it
            never reaches this list (the zero-operand arm passes it on). }

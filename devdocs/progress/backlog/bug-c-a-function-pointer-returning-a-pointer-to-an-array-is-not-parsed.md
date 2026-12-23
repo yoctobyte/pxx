@@ -39,3 +39,10 @@ Every spelling fails on its own path, so this is four fixes, not one:
   typedef path in ParseCDeclType takes the `(` first.
 - The struct member and file-scope forms lower to IR_UNSUPPORTED kind 53
   from the same missing return shape.
+
+## 2026-12-23 (pxx2): the typedef spelling works
+
+`rowp (*rf) (int) = row` gives 10 since bug-c-a-pointer-to-array-typedef-
+loses-the-row (the typedef itself was never registered). So are a file-
+scope `rowp (*grf) (int)` and a member `rowp (*f) (int)` through it. The
+inline `int (*(*rf) (int))[4]` spellings are still open.

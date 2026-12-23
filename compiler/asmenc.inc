@@ -1088,6 +1088,28 @@ begin
     Exit;
   end;
 
+  { Prefetch hints (gcc's __builtin_prefetch; gcc 14's libbacktrace elf.c
+    compiled by g++ 4.8.5 and assembled here): prefetchnta/t0/t1/t2 are
+    0F 18 /0../3, prefetch and prefetchw 0F 0D /0 and /1. Memory operand only. }
+  ext := -1;
+  if CaseEqual(mn,'prefetchnta') then ext := 0
+  else if CaseEqual(mn,'prefetcht0') then ext := 1
+  else if CaseEqual(mn,'prefetcht1') then ext := 2
+  else if CaseEqual(mn,'prefetcht2') then ext := 3
+  else if CaseEqual(mn,'prefetch') then ext := 0 + 16
+  else if CaseEqual(mn,'prefetchw') then ext := 1 + 16;
+  if (ext >= 0) and (nops = 1) then
+  begin
+    if not ((AsmOpKind[0] = AOP_MEM) or (AsmOpKind[0] = AOP_MEMR) or
+            (AsmOpKind[0] = AOP_GLOBAL) or (AsmOpKind[0] = AOP_RIPLBL)) then
+      Error('asm: ' + mn + ' needs a memory operand');
+    AsmPrefixAndREX(0, ext and 7, 0, 0);
+    AsmB($0F);
+    if (ext and 16) <> 0 then AsmB($0D) else AsmB($18);
+    AsmModRM(ext and 7, 0);
+    Exit;
+  end;
+
   { XSAVE family (Gibux: per-process xsave areas). xsave /4, xrstor /5,
     xsaveopt /6 are 0F AE; xsavec is 0F C7 /4. The 64 spellings add REX.W,
     which only changes the layout of the x87 FIP/FDP words in the legacy area.
