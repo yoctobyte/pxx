@@ -488,7 +488,7 @@ _none_
 | feature-c-emit-obj-objects-can-go-into-a-shared-library | C | 50 | feature | pxx --emit-obj objects cannot be linked into a shared library | — |
 | feature-c-esp-conformance-coverage | C+S | 18 | feature | BOTH ESP-IDF legs are WIRED: tools/run_c_conformance_esp.sh --chip esp32c3\|esp32s3 (Makefile targets test-c-conformance-esp32c3 / -esp32s3) runs the c-testsuite through a relinked IDF image per test under QEMU and reads each return value off the serial console. LATEST RUN 2026-09-25, compiler 5852ed1d21c6 at tree ed6297d5b, population = the 220 files of library_candidates/c-testsuite/tests/single-exec, run sequentially (S3, then C3): esp32c3 219 pass / 0 fail / 1 skip, esp32s3 219 / 0 / 1. The one skip is 00187 on both chips (no filesystem in the image). Earlier row, KEPT: 2026-09-24 at 5b95400c1a, c3 218/1/1 and s3 217/2/1. The c3 delta is 00053, fixed by a424ae12b (C tag block scope); s3 was already 219/0/1 at e1648bcb4. Host load can crash a row with an IDF interrupt-watchdog timeout (00040 did once); re-run such a row alone before calling it a codegen bug. Bare metal is out by design: bare carries no crtl. | — |
 | feature-c-fcf-protection-endbr64-and-the-gnu-property-note | C | 20 | feature | gcc on Ubuntu defaults to -fcf-protection: it predefines __CET__, puts endbr64 at every indirect-branch target (function entries, address-taken labels), marks indirect jumps through tables notrack, and writes a .note.gnu.property with X86_FEATURE_1_IBT\|SHSTK. pxx does none of it. Its objects run correctly, but a link with pxx objects loses IBT/SHSTK for the whole program, and .S sources take their non-CET path (libffi picks 8-byte table entries). Wanted: -fcf-protection[=full\|branch\|return\|none] with __CET__, endbr64 emission, and the property note in both the C backend and gasfront. | — |
-| feature-c-float16-complex-in-gccs-immintrin | C | 50 | feature | gcc 15's <immintrin.h> includes avx512fp16intrin.h, whose _mm512_set1_pch (_Float16 _Complex __A) stops pxx's C front: `_Complex is supported for float, double and long double only` (cparser.inc, the _Complex branch). _Float16 itself has no type in the C front (clexer.inc maps _Float32/_Float64/_Float32x/_Float64x only). llvm's BLAKE3 (blake3.c, blake3_dispatch.c, blake3_portable.c, blake3_neon.c, via blake3_impl.h's #include <immintrin.h>) hits it, so LLVMSupport cannot be built by pxx alone. | — |
+| feature-c-float16-type | C | 15 | feature | The C front end has no _Float16 (nor __bf16): using one is an undeclared identifier. gcc gives it 2 bytes, passes it in xmm, and computes in float. | — |
 | feature-c-gnu-vector-types | A | 50 | feature |  | — |
 | feature-c-header-parsing-dominates-compile-time | C | 40 | feature | With --shared-runtime a toybox unit compiles in ~1.8 s CPU, and the headers alone take 1.54 s (toys.h: ~340 KB / 14k lines preprocessed). An empty C file takes 0.39 s in either mode, and that includes the Pascal runtime. So A2 (keep the Pascal runtime out of each shared-runtime object) would save at most ~0.3 s per unit, and the object already keeps only the ~1.4 KB it reaches. It was not built. The lever is the C preprocessor/parser speed over header text. Default mode (crtl impls compiled in): 4.3 s for the same headers. gcc: ~0.05 s. | — |
 | feature-c-long-double-arithmetic-is-a-doubles | C | 30 | feature | C long double has gcc's size, layout, bytes and calling convention on every target (bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc, done), but its ARITHMETIC is a double's. float.h says so (LDBL_MANT_DIG 53, LDBL_EPSILON = DBL_EPSILON), so this is a missing feature, not a silent-wrong one: `1.0L/3` prints 0.33333333333333331483 where gcc prints ...333334 on x86-64. | — |
@@ -919,9 +919,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (5604)
+## done (5605)
 
-5604 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+5605 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1134,7 +1134,6 @@ _none_
 - [p 50] [D] docs-devnotes-ai-assisted-build [parked — re-claim, do not duplicate]
 - [p 50] [A] feature-a-emit-eh-frame-so-an-external-profiler-can-unwind-past-the-leaf-frame
 - [p 50] [C] feature-c-emit-obj-objects-can-go-into-a-shared-library
-- [p 50] [C] feature-c-float16-complex-in-gccs-immintrin
 - [p 50] [A] feature-c-gnu-vector-types
 - [p 50] [S] feature-code-size-int64-arith-and-string-building
 - [p 50] [A] feature-cxx17-nlohmann-json-simd-path-uses-gcc-intrinsics-headers
@@ -1399,6 +1398,7 @@ _none_
 - [p 15] [A] chore-a-retire-the-dead-pyexec-stub-and-its-stale-comments
 - [p 15] [P] compat-pascal-the-strict-fpc-flag-family-is-incomplete
 - [p 15] [C] feature-c-an-over-aligned-local-is-not-aligned
+- [p 15] [C] feature-c-float16-type
 - [p 15] [B+S] feature-dns-esp-wire-nameservers-from-lwip
 - [p 15] [A] feature-n-a-quoted-from-import-reaches-another-language
 - [p 15] [W] feature-promo-launch-plan

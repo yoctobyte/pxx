@@ -73,4 +73,4 @@ wrote the UTF-8 bytes as \xNN instead of \xe9 / \u65e5 / \U0001f600.
 Test: test_nilpy_repr_unicode_printable.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 2e7ea434eb.

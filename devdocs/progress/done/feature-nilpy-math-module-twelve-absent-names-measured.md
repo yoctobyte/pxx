@@ -186,4 +186,4 @@ all of math still says "math domain error".
 Test: test_nilpy_math_special_functions.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 2e7ea434eb.
