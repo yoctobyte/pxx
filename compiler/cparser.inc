@@ -21508,6 +21508,10 @@ begin
     Inc(n);
   end;
   if n = 0 then Exit;
+  if CStaticOnly then
+    ErrorNoPos('-static: crtl does not define ' + names + ', and this C program ' +
+               'would import them from the system C library at run time. Add the ' +
+               'definition to lib/crtl/src, or drop -static to link the host libc');
   Warn('crtl does not define ' + names + ' — this C program will import ' +
        'them from the system C library at run time, and its ABI need not match ' +
        'pxx''s (pass --system-libs=c to do this deliberately, or add the ' +

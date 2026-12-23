@@ -1,6 +1,6 @@
 ---
 title: "C: a crtl build that needs a host-libc symbol links it dynamically without a word"
-status: backlog
+status: done
 owner: ""
 prio: 50
 area: cfront
@@ -23,3 +23,14 @@ policy decides where that line sits, so this is a decision, not a patch.
 
 The four that hit it are fixed by adding the headers
 (feature-crtl-timerfd-and-fsuid); this ticket is the silent fallback.
+
+## 2026-12-23 (pxx2): -static, the default kept
+
+Owner decision DEFAULTED (poke: default and log it for the morning): the
+dynamic fallback stays the default, so Tk programs and other programs that
+want the host libc keep working, still with the warning. gcc's own
+`-static` is the opt-in: with it, a libc name crtl does not define is an
+error naming it, and no binary is written (CStaticOnly,
+CWarnImplicitSystemImports). Test c_static_refuses_a_host_libc_symbol_fail.
+For the morning: should on-site/freestanding recipes (Nodisx, Rainyday's
+initrd) pass -static by default, or should pxx's default flip?

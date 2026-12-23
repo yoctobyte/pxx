@@ -109,6 +109,9 @@ int mkstemp(char *tmpl);
    empties the template, so test tmpl[0], not the pointer. */
 char *mktemp(char *tmpl);
 int mkostemp(char *tmpl, int flags);
+/* the XXXXXX followed by a suffix of suffixlen bytes, kept */
+int mkstemps(char *tmpl, int suffixlen);
+int mkostemps(char *tmpl, int suffixlen, int flags);
 char *mkdtemp(char *tmpl);
 
 char *getenv(const char *name);

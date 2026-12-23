@@ -23413,6 +23413,11 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_parenthesized_pointer_declarator "$$($(TESTTMP)/c_pptr)" "$$(cat test/c_parenthesized_pointer_declarator.expected)"
 	$(COMPILER) test/c_float_constant_in_an_integer_array_initializer.c $(TESTTMP)/c_fltint > /dev/null
 	tools/expect_same.sh c_float_constant_in_an_integer_array_initializer "$$($(TESTTMP)/c_fltint)" "$$(cat test/c_float_constant_in_an_integer_array_initializer.expected)"
+	$(COMPILER) test/c_crtl_mkstemps.c $(TESTTMP)/c_mkstemps > /dev/null
+	tools/expect_same.sh c_crtl_mkstemps "$$($(TESTTMP)/c_mkstemps)" "$$(cat test/c_crtl_mkstemps.expected)"
+	@! $(COMPILER) -static test/c_static_refuses_a_host_libc_symbol_fail.c $(TESTTMP)/c_statref > $(TESTTMP)/c_statref.log 2>&1 || { echo "FAIL: -static linked a host libc symbol"; exit 1; }
+	@grep -q "^.*-static: crtl does not define ecvt_r" $(TESTTMP)/c_statref.log || { echo "FAIL: -static refusal does not name ecvt_r"; cat $(TESTTMP)/c_statref.log; exit 1; }
+	@echo "PASS c_static_refuses_a_host_libc_symbol"
 	$(COMPILER) --emit-obj test/link_archive_main.c $(TESTTMP)/lar_main.o > /dev/null
 	$(COMPILER) --emit-obj test/link_archive_a_member_with_a_long_name.c $(TESTTMP)/lar_a_member_with_a_long_name.o > /dev/null
 	$(COMPILER) --emit-obj test/link_archive_b.c $(TESTTMP)/lar_b.o > /dev/null

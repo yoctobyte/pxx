@@ -2534,6 +2534,17 @@ begin
       NoDefaultRtl := True;
       Inc(i);
     end
+    else if option = '-static' then
+    begin
+      { gcc's spelling for "no shared libraries at run time". pxx's C
+        programs are static already when crtl defines every libc name they
+        use; -static makes the other case, a name only the host libc has,
+        an error naming it instead of a silent ELF interpreter and NEEDED
+        libc.so.6 (a binary that is "not found" on a target with no ld.so).
+        feature-c-a-static-build-refuses-a-host-libc-symbol }
+      CStaticOnly := True;
+      Inc(i);
+    end
     else if (option = '--werror') or (option = '-Werror') then
     begin
       { Promote any compiler-emitted warning to a fatal error. }

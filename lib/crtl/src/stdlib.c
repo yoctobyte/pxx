@@ -191,7 +191,7 @@ extern int __pxx_realtime(void *secOut, void *usecOut);
    The digits come from the clock, the pid and the attempt counter. That is NOT
    a CSPRNG and is not claimed to be one: it makes collisions unlikely, and
    O_EXCL makes them harmless when they happen. Mode is 0600, per POSIX. */
-static int pxx_mktemp_open(char *tmpl, int flags, int mode)
+static int pxx_mktemps_open(char *tmpl, int suffixlen, int flags, int mode)
 {
   static const char tab[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
   size_t len = strlen(tmpl);
@@ -200,8 +200,10 @@ static int pxx_mktemp_open(char *tmpl, int flags, int mode)
   unsigned long long v;
   int attempt, i, fd;
 
-  if (len < 6 || strcmp(tmpl + len - 6, "XXXXXX") != 0) { errno = EINVAL; return -1; }
-  x = tmpl + len - 6;
+  /* the XXXXXX sits before a suffix of suffixlen bytes (mkstemps) */
+  if (suffixlen < 0 || len < (size_t)suffixlen + 6 ||
+      strncmp(tmpl + len - suffixlen - 6, "XXXXXX", 6) != 0) { errno = EINVAL; return -1; }
+  x = tmpl + len - suffixlen - 6;
 
   __pxx_realtime(&sec, &usec);
   v = (unsigned long long)sec * 1000000ULL + (unsigned long long)usec;
@@ -216,6 +218,11 @@ static int pxx_mktemp_open(char *tmpl, int flags, int mode)
   }
   errno = EEXIST;
   return -1;
+}
+
+static int pxx_mktemp_open(char *tmpl, int flags, int mode)
+{
+  return pxx_mktemps_open(tmpl, 0, flags, mode);
 }
 
 int mkstemp(char *tmpl)
@@ -252,6 +259,18 @@ char *mktemp(char *tmpl)
 int mkostemp(char *tmpl, int flags)
 {
   return pxx_mktemp_open(tmpl, O_RDWR | O_CREAT | O_EXCL | flags, 0600);
+}
+
+/* mkstemps/mkostemps (BSD, glibc): the XXXXXX is followed by a suffix of
+   suffixlen bytes, which stays (libiberty's make_temp_file, `ccXXXXXX.s`). */
+int mkstemps(char *tmpl, int suffixlen)
+{
+  return pxx_mktemps_open(tmpl, suffixlen, O_RDWR | O_CREAT | O_EXCL, 0600);
+}
+
+int mkostemps(char *tmpl, int suffixlen, int flags)
+{
+  return pxx_mktemps_open(tmpl, suffixlen, O_RDWR | O_CREAT | O_EXCL | flags, 0600);
 }
 
 /* mkdtemp(3): the same name search, claimed with mkdir instead of open. */

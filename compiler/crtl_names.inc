@@ -9,7 +9,7 @@
   every `identifier(` in the token stream. Regenerate after adding a crtl
   function; `python3 tools/gen_crtl_map.py --check` fails when stale.
 
-  997 functions across 101 headers. }
+  999 functions across 101 headers. }
 
 function CrtlNameBucket(c: Char): AnsiString;
 begin
@@ -147,14 +147,15 @@ begin
       ' memmove:string.h mempcpy:string.h memrchr:string.h memset:string.h ' +
       ' memset_explicit:string.h mincore:sys/mman.h mkdir:sys/stat.h mkdirat:sys/stat.h ' +
       ' mkdtemp:stdlib.h mkfifo:sys/stat.h mkfifoat:sys/stat.h mknod:sys/stat.h ' +
-      ' mknodat:sys/stat.h mkostemp:stdlib.h mkstemp:stdlib.h mktemp:stdlib.h mktime:time.h ' +
-      ' mlock:sys/mman.h mlockall:sys/mman.h mmap:sys/mman.h modf:math.h modff:math.h ' +
-      ' mount:sys/mount.h mount_setattr:sys/mount.h move_mount:sys/mount.h mprotect:sys/mman.h ' +
-      ' mq_close:mqueue.h mq_getattr:mqueue.h mq_notify:mqueue.h mq_open:mqueue.h ' +
-      ' mq_receive:mqueue.h mq_send:mqueue.h mq_setattr:mqueue.h mq_timedreceive:mqueue.h ' +
-      ' mq_timedsend:mqueue.h mq_unlink:mqueue.h mrand48:stdlib.h mremap:sys/mman.h ' +
-      ' msgctl:sys/msg.h msgget:sys/msg.h msgrcv:sys/msg.h msgsnd:sys/msg.h msync:sys/mman.h ' +
-      ' munlock:sys/mman.h munlockall:sys/mman.h munmap:sys/mman.h ';
+      ' mknodat:sys/stat.h mkostemp:stdlib.h mkostemps:stdlib.h mkstemp:stdlib.h ' +
+      ' mkstemps:stdlib.h mktemp:stdlib.h mktime:time.h mlock:sys/mman.h mlockall:sys/mman.h ' +
+      ' mmap:sys/mman.h modf:math.h modff:math.h mount:sys/mount.h mount_setattr:sys/mount.h ' +
+      ' move_mount:sys/mount.h mprotect:sys/mman.h mq_close:mqueue.h mq_getattr:mqueue.h ' +
+      ' mq_notify:mqueue.h mq_open:mqueue.h mq_receive:mqueue.h mq_send:mqueue.h ' +
+      ' mq_setattr:mqueue.h mq_timedreceive:mqueue.h mq_timedsend:mqueue.h mq_unlink:mqueue.h ' +
+      ' mrand48:stdlib.h mremap:sys/mman.h msgctl:sys/msg.h msgget:sys/msg.h msgrcv:sys/msg.h ' +
+      ' msgsnd:sys/msg.h msync:sys/mman.h munlock:sys/mman.h munlockall:sys/mman.h ' +
+      ' munmap:sys/mman.h ';
     'n': Result :=
       ' name_to_handle_at:fcntl.h nan:math.h nanosleep:time.h nearbyint:math.h ' +
       ' newlocale:locale.h nextafter:math.h nextafterf:math.h nftw:ftw.h ngettext:libintl.h ' +
