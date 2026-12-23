@@ -45073,6 +45073,16 @@ test-emit-obj: $(COMPILER)
 	    echo "test-emit-obj: two definitions of \`x\` LINKED -- -fno-common semantics are not being emitted"; exit 1; \
 	  else echo "test-emit-obj: duplicate definition is rejected, as gcc rejects it"; fi; \
 	fi
+	# 4b-bis-once. crtl's thread runtime registers its fork handler once per
+	#    PROCESS. Each object's constructor registered it again, and cmake's 600
+	#    pxx objects used up the 32 pthread_atfork slots before libuv asked for
+	#    one (ENOMEM, abort). Two objects plus 31 handlers of the program's own.
+	./$(COMPILER) --emit-obj --threadsafe test/c_atfork_once_per_process_a.c $(TESTTMP)/afo_a.o
+	./$(COMPILER) --emit-obj --threadsafe test/c_atfork_once_per_process_b.c $(TESTTMP)/afo_b.o
+	@if command -v gcc >/dev/null 2>&1; then \
+	  gcc -no-pie -o $(TESTTMP)/afo $(TESTTMP)/afo_a.o $(TESTTMP)/afo_b.o -lpthread || exit 1; \
+	  tools/expect_same.sh c_atfork_once "$$($(TESTTMP)/afo)" "$$(cat test/c_atfork_once_per_process_a.expected)" || exit 1; \
+	fi
 	# 4b-ter-bis. A FUNCTION-POINTER GLOBAL IS A DATA SYMBOL TOO. It was the one
 	#    file-scope form that got no OBJECT symbol at all. Swept seven shapes in
 	#    one translation unit -- scalar with and without an initialiser, array,

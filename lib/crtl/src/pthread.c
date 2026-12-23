@@ -1142,8 +1142,17 @@ static long crtl_sx_broadcast(long nr, long a, long b, long c)
   return 0;
 }
 
+/* Once per process: every pxx C object carries this constructor, and the
+   crtl state is one shared copy (__pxx_crtl_static). cmake links some 600
+   such objects: each registered crtl_robust_register again, the 32
+   pthread_atfork slots were gone before libuv's own registration, which
+   got ENOMEM, and uv__signal_global_init aborted (cmake's first
+   execute_process) */
+static int crtl_tt_inited;
 __attribute__((constructor)) static void crtl_tt_init(void)
 {
+  if (crtl_tt_inited) return;
+  crtl_tt_inited = 1;
   __crtl_tt_create_hook = crtl_tt_create;
   __crtl_tt_delete_hook = crtl_tt_delete;
   __crtl_setxid_hook = crtl_sx_broadcast;
