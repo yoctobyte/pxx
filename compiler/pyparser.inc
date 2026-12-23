@@ -18453,6 +18453,7 @@ end;
   and PyIsIntMethodName are both above, so they need no forward).
   bug-a-fpc-seed-drift-emitasmx64-forward }
 function PyPylibMethodAlias(ci: Integer; const mname: AnsiString): AnsiString; forward;
+function PyAugDunderName(binTk: TTokenKind; inPlace: Boolean): AnsiString; forward;
 
 function PyMakePropRead(recvNode: Integer; const attr: AnsiString): Integer;
 { `getattr(o, "p")` where `p` is a PROPERTY — the read the ordinary `o.p`

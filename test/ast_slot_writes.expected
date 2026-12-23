@@ -43,6 +43,7 @@ AN_ARG Left CloneAST(ppBaseVal)
 AN_ARG Left CloneAST(ppExp)
 AN_ARG Left CloneAST(rngA)
 AN_ARG Left CloneAST(rngB)
+AN_ARG Left CloneAST(target)
 AN_ARG Left CurASTNode
 AN_ARG Left DefaultArgValueNode(clsArmPi, k + 1)
 AN_ARG Left DefaultArgValueNode(dualPi, k + 1)
@@ -67,6 +68,8 @@ AN_ARG Left PyComplexCoerce(b)
 AN_ARG Left PyComplexCoerce(ppBase)
 AN_ARG Left PyComplexCoerce(ppExp)
 AN_ARG Left PyDcDefaultNode(ci, kwDcBase, kwI)
+AN_ARG Left PyExcFoldLit(missing)
+AN_ARG Left PyExcFoldLit(name + '.__init__')
 AN_ARG Left PyExcFoldLit(nm)
 AN_ARG Left PyForceVariant(ASTLeft[elemArg])
 AN_ARG Left PyForceVariant(ASTLeft[excFoldN])
@@ -335,6 +338,7 @@ AN_ARG Right rngArg3
 AN_ARG Right smArg2
 AN_ARG Right unpIdx
 AN_ARG Right valArg
+AN_ARG Right valNode
 AN_ARG Right vtArg2
 AN_ARRAY_CTOR Left -1
 AN_ARRAY_CTOR Left faHead
@@ -351,6 +355,7 @@ AN_ASSIGN Left CFloatRef(sym)
 AN_ASSIGN Left CVarRef(Result, tk)
 AN_ASSIGN Left CVarRef(sym, tyRecord)
 AN_ASSIGN Left CloneAST(lhsNode)
+AN_ASSIGN Left CloneAST(target)
 AN_ASSIGN Left CloneAST(valNode)
 AN_ASSIGN Left PyDcFieldRef(Procs[procIdx].Params[0].SymIdx, k)
 AN_ASSIGN Left PyMakeCellPtr(si)
@@ -476,6 +481,7 @@ AN_ASSIGN Right ASTLeft[item]
 AN_ASSIGN Right ASTLeft[pairNode]
 AN_ASSIGN Right ASTRight[pairNode]
 AN_ASSIGN Right AllocNode(AN_BINOP)
+AN_ASSIGN Right AllocNode(AN_CALL)
 AN_ASSIGN Right AllocNode(AN_INT_LIT)
 AN_ASSIGN Right CAsmOps[asmI].Expr
 AN_ASSIGN Right CAsmOps[i].Expr
@@ -962,6 +968,7 @@ AN_COMMA Left right
 AN_COMMA Left setTmpAssign
 AN_COMMA Left soAsn
 AN_COMMA Left tmpAssign
+AN_COMMA Left valNode
 AN_COMMA Left wAsg
 AN_COMMA Right ASTLeft[lastArg]
 AN_COMMA Right ASTLeft[n]
@@ -1096,6 +1103,7 @@ AN_IF Left CCondOf(cond)
 AN_IF Left CMakeIsZero(cond)
 AN_IF Left GenMakeCmp(Ord(tkGt), GenMakeIdent(tmp, tyInteger), GenMakeIntLit(cap))
 AN_IF Left GenMakeCmp(Ord(tkLt), GenMakeIdent(tmp, tyInteger), GenMakeIntLit(0))
+AN_IF Left PyCallProc1('pylist_isfixed', CloneAST(target))
 AN_IF Left PyMakeIdent(elseFlag)
 AN_IF Left PyMakeTruthy(CurASTNode)
 AN_IF Left PyMakeTruthy(PyMakeIdent(PyCompTarget))
