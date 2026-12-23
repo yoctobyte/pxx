@@ -4533,6 +4533,7 @@ should not read it to find out what to do. Grep it freely._
 | feature-nilpy-tkinter-canvas-graphs-dialogs-and-event-widget | N | 30 | feature | tkinter: what a Resources-style monitor needs (Vloot's GUI) | — |
 | feature-nilpy-tkinter-facade-widening | B | 60 | feature | tkinter façade: the surface a real GUI app needs (callables, ttk, Menu, Text, tuple coords) | — |
 | feature-nilpy-tkinter-facade | N | 50 | feature | nilpy: tkinter-shaped façade over lib/pcl/tk.pas — widget objects, kwargs, command callbacks | — |
+| feature-nilpy-tkinter-missing-widget-classes | N | 40 | feature | tkinter classes the facade does not have: Listbox, ttk.Treeview, ttk.Combobox, Radiobutton, Scale, Spinbox, LabelFrame, Message, ttk.Progressbar, IntVar, DoubleVar, simpledialog. Naming one is a compile error. | — |
 | feature-nilpy-tkinter-surface-vs-a-real-application | N | 60 | feature | The tkinter façade is built and now genuinely gated (it runs under Xvfb), but its widget/option surface has never been proven against a real application. songformatter's GUI is the forcing target: tkinter.font metrics (descent/measure), Canvas.create_text anchoring, Notebook, PanedWindow. Measurable for the first time now that a running harness exists. | — |
 | feature-nilpy-tkinter-vloot-sidebar-and-cards | N | 20 | feature | tkinter for Vloot's sidebar, cards and hover rows | — |
 | feature-nilpy-tkinter-what-vloots-gui-needs | N | 30 | feature | tkinter: what Vloot's GUI needs (ttk.Style, short options, TclError, ...) | — |

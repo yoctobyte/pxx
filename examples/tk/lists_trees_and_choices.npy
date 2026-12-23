@@ -1,0 +1,158 @@
+# Listbox, Combobox, Treeview, Radiobutton, Scale, Spinbox, LabelFrame,
+# Progressbar, IntVar and DoubleVar, the arguments callbacks get, options by
+# subscript; every answer compared with CPython's tkinter.
+import tkinter as tk
+from tkinter import ttk
+
+root = tk.Tk()
+seen = []
+
+n = tk.IntVar(value=3)
+d = tk.DoubleVar(value=1.5)
+print(n.get(), d.get(), tk.IntVar().get(), tk.DoubleVar().get())
+n.set(n.get() + 4)
+d.set(2)
+print(n.get(), d.get())
+n.trace_add("write", lambda name, index, mode: seen.append((index, mode)))
+n.set(8)
+print(seen)
+seen.clear()
+
+box = tk.LabelFrame(root, text="Choices {x", padx=4)
+box.pack()
+r1 = tk.Radiobutton(box, text="one", variable=n, value=1, command=lambda *a: seen.append(("radio", len(a))))
+r2 = tk.Radiobutton(box, text="two", variable=n, value=2)
+r1.pack()
+r2.pack()
+r2.select()
+print(n.get())
+r1.invoke()
+print(n.get(), seen, box["text"], r1["text"])
+
+lb = tk.Listbox(root, height=4, selectmode="extended")
+lb.pack()
+lb.insert("end", "alpha", "be ta", "{gam")
+lb.insert(1, "first")
+more = ["x", "y"]
+lb.insert(tk.END, *more)
+print(lb.size(), lb.get(0), lb.get(0, "end"), lb.get(1, 2))
+lb.selection_set(1)
+lb.selection_set(3, 4)
+print(lb.curselection(), lb.selection_includes(3), lb.selection_includes(0))
+lb.selection_clear(0, "end")
+print(lb.curselection())
+lb.delete(0)
+lb.delete(1, 2)
+print(lb.get(0, tk.END), lb.index("end"))
+
+names = tk.StringVar()
+cb = ttk.Combobox(root, values=["red", "dark green", "b}"], textvariable=names, width=12)
+cb.pack()
+cb.current(1)
+print(cb.get(), names.get(), cb.current(), cb["values"])
+cb.set("else")
+print(cb.get(), cb.current())
+cb["values"] = ("a", "b")
+print(cb["values"])
+
+moved = []
+sc = tk.Scale(root, from_=-5, to=20, orient="horizontal", command=moved.append)
+sc.pack()
+sc.set(7)
+root.update()
+print(sc.get(), moved)
+fine = tk.Scale(root, from_=0, to=1, resolution=0.25)
+fine.set(0.5)
+print(fine.get())
+
+sp = tk.Spinbox(root, from_=0, to=10, width=5)
+sp.pack()
+print(sp.get())
+sp.invoke("buttonup")
+sp.invoke("buttonup")
+print(sp.get())
+sp.delete(0, "end")
+sp.insert(0, "9")
+print(sp.get())
+
+pb = ttk.Progressbar(root, maximum=50, length=80)
+pb.pack()
+pb["value"] = 10
+pb["value"] += 5
+pb.step(2)
+print(float(pb["value"]))
+
+tree = ttk.Treeview(root, columns=("size", "kind"), show="headings", height=5)
+tree.pack()
+tree.heading("size", text="Size of it", command=lambda *a: seen.append("sorted"))
+tree.column("size", width=80, anchor="e")
+print(tree.heading("size", "text"), tree.column("size", "width"))
+a = tree.insert("", "end", text="A", values=(1, "file one"), tags=("odd",))
+b = tree.insert("", "end", iid="bee", values=("22", "x y"))
+c = tree.insert(a, 0, text="child", values=(3.5,))
+print(a, b, tree.get_children(), tree.get_children(a) == (c,))
+print(tree.item(a)["values"], tree.item(a, "text"), tree.item("bee", "values"), tree.item(a, "tags"))
+print(tree.set(a, "kind"), tree.set("bee"))
+tree.set("bee", "kind", "changed {")
+tree.item(a, text="renamed", open=True)
+print(tree.set("bee", "kind"), tree.item(a, "text"), tree.item(a)["open"])
+tree.selection_set("bee")
+print(tree.selection())
+tree.selection_add(a)
+print(sorted(tree.selection()) == sorted([a, "bee"]))
+tree.focus("bee")
+print(tree.focus(), tree.index("bee"), tree.next(a), repr(tree.prev(a)), tree.parent(c) == a)
+tree.move("bee", "", 0)
+print(tree.get_children()[0], tree.exists("bee"), tree.exists("nope"))
+tree.tag_configure("odd", background="#eee")
+tree.delete(*tree.get_children())
+print(tree.get_children())
+
+btn = tk.Button(root, text="x", command=lambda *a: seen.append(("button", len(a))))
+btn.invoke()
+btn["text"] = "new text"
+print(btn["text"], seen)
+menu = tk.Menu(root, tearoff=0)
+menu.add_command(label="go", command=lambda *a: seen.append(("menu", len(a))))
+menu.invoke(0)
+print(seen[-1])
+cv = tk.Canvas(root)
+ids = [cv.create_line(0, 0, i, i) for i in range(4)]
+cv.delete(*ids[1:])
+print(cv.find_all())
+cv.delete(ids[0])
+print(cv.find_all())
+
+# numbers in a row stay text, except in the dict of the whole item
+t = ttk.Treeview(root, columns=("a", "b", "c"))
+x = t.insert("", "end", text="12", values=(1, "2", "007"))
+y = t.insert("", "end", text="n", values=(2.5, "-3", "1 2"))
+z = t.insert("", "end")
+for i in (x, y, z):
+    print(t.item(i, "values"), t.item(i), repr(t.set(i, "a")), t.set(i))
+print(repr(t.column("a")["width"]), t.column("a", "stretch"), t.column("a")["id"], t.heading("a"))
+cb = ttk.Combobox(root, values=[1, 2, "x y"])
+print(cb["values"])
+s = tk.Spinbox(root, values=(1, 2, 3))
+lab = tk.Label(root, text="5")
+print(s.get(), repr(lab["text"]))
+
+from tkinter import simpledialog
+
+
+def press(key):
+    for w in root.winfo_children():
+        if w.winfo_class() in ("Toplevel", "Dialog"):
+            w.focus_force()
+            w.event_generate(key)
+
+
+root.after(400, lambda: press("<Return>"))
+print(repr(simpledialog.askstring("Name", "Your {name", initialvalue="Bob }x", parent=root)))
+root.after(400, lambda: press("<Escape>"))
+print(simpledialog.askstring("Name", "Cancel me", parent=root))
+root.after(400, lambda: press("<Return>"))
+print(simpledialog.askinteger("N", "a number", initialvalue=41, parent=root) + 1)
+root.after(400, lambda: press("<Return>"))
+print(simpledialog.askfloat("F", "a number", initialvalue=2.5, parent=root))
+root.destroy()

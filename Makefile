@@ -1901,11 +1901,14 @@ test-nilpy: $(COMPILER)
 	# CPython itself, since what a font measures differs per machine
 	./$(COMPILER) examples/tk/text_quoting_errors_and_callbacks.npy $(TESTTMP)/test_nilpy_tkquote26
 	./$(COMPILER) examples/tk/canvas_text_entry_methods.npy $(TESTTMP)/test_nilpy_tkmeth26
+	./$(COMPILER) examples/tk/lists_trees_and_choices.npy $(TESTTMP)/test_nilpy_tklist26
 	@if command -v xvfb-run >/dev/null 2>&1; then \
 	  timeout 120 env GDK_BACKEND=x11 xvfb-run -a sh -c "$(TESTTMP)/test_nilpy_tkquote26 2>/dev/null" | diff -u examples/tk/text_quoting_errors_and_callbacks.expected - || exit 1; \
 	  if python3 -c "import tkinter" 2>/dev/null; then \
 	    timeout 120 xvfb-run -a python3 examples/tk/canvas_text_entry_methods.npy > $(TESTTMP)/test_nilpy_tkmeth26.want 2>&1 || exit 1; \
 	    timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tkmeth26 2>&1 | diff -u $(TESTTMP)/test_nilpy_tkmeth26.want - || exit 1; \
+	    timeout 120 xvfb-run -a python3 examples/tk/lists_trees_and_choices.npy > $(TESTTMP)/test_nilpy_tklist26.want 2>&1 || exit 1; \
+	    timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tklist26 2>&1 | diff -u $(TESTTMP)/test_nilpy_tklist26.want - || exit 1; \
 	  else echo "  tk: python3 has no tkinter, skipping the comparison with it (compiled only)"; fi; \
 	else echo "  tk: no xvfb-run, skipping the text and method RUNs (compiled only)"; fi
 	# An event callback's Event and the widgets winfo_children() returns are
