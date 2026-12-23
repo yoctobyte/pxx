@@ -1945,6 +1945,8 @@ function CpParseEnumSpec(var sp: TCpSpec): Integer; forward;
 { is the current token the start of a type (used to tell declarations from
   expressions) }
 function CxsResolveTQuiet(t: Integer): Integer; forward;   { cxx_sema.inc }
+function CxsResolveTQuietAt(t, scope: Integer): Integer; forward;   { cxx_sema.inc }
+function CxsNamesUndeducedAutoAt(e, scope: Integer): Boolean; forward;   { cxx_sema.inc }
 
 { a qualifier the parser took for dependent (sc = -2) that is not: an
   alias of a decltype outside any template, `using N2 = decltype (G ());
@@ -1981,7 +1983,13 @@ begin
   Result := False;
   if (t < 0) or (depth > 20) then Exit;
   u := CtUnqual(t);
-  if (CtTKind[u] = ctkDecltype) or not CtIsDependent(u) then begin Result := True; Exit; end;
+  { a decltype naming a local whose `auto` is not deduced yet (sema
+    deduces it; the parser runs ahead): left undecided, as before }
+  if CtTKind[u] = ctkDecltype then begin
+    Result := (Integer(CtTN[u]) >= 0) and not CxsNamesUndeducedAutoAt(Integer(CtTN[u]), CpScope);
+    Exit;
+  end;
+  if not CtIsDependent(u) then begin Result := True; Exit; end;
   case CtTKind[u] of
     ctkDependent: Result := CpOnlyDecltypeDep(CtTSub[u], depth + 1);
     ctkPtr, ctkLRef, ctkRRef, ctkArray: Result := CpOnlyDecltypeDep(CtTSub[u], depth + 1);
@@ -2016,7 +2024,12 @@ begin
     "iterator_category is not a constant" (llvm unittests/ADT/STLExtrasTest.cpp) }
   if CtIsDependent(dep) and (CtTKind[CtUnqual(dep)] <> ctkDecltype) and
      not CpQualOfConcreteSpec(dep) and not CpOnlyDecltypeDep(dep, 0) then Exit;
-  r := CtUnqual(CxsResolveTQuiet(dep));
+  { resolved from where the parser stands: a decltype in the qualifier
+    names its operands there. In a condition (`if (std::is_same<decltype
+    (Id), int>::value)`) CxsScope was still the enclosing function's
+    outer scope, and a local was "not declared" (llvm STLExtrasTest's
+    EXPECT_TRUE over decltype (IdentityLambda (...))) }
+  r := CtUnqual(CxsResolveTQuietAt(dep, CpScope));
   if (r < 0) or (CtTKind[r] <> ctkClass) or (CtTDecl[r] < 0) or (CtDInner[CtTDecl[r]] < 0) then Exit;
   d := CpLookupIn(CtDInner[CtTDecl[r]], name);
   Result := CpDeclIsType(d);

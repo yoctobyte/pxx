@@ -715,6 +715,16 @@ begin
   end;
 end;
 
+{ ...seen from scope (the parser's) }
+function CxsNamesUndeducedAutoAt(e, scope: Integer): Boolean;
+var ss: Integer;
+begin
+  ss := CxsScope;
+  if scope >= 0 then CxsScope := scope;
+  Result := CxsNamesUndeducedAuto(e, 0);
+  CxsScope := ss;
+end;
+
 function CxsMemberScopeClass(d: Integer): Integer; forward;
 function CxsIsNonStaticMember(d: Integer): Boolean; forward;
 function CxsDecltypeIn(e, scope: Integer): Integer;
@@ -1270,6 +1280,17 @@ begin
   sf := CxtSubstFailed; why := CxtWhy;
   Result := CxsResolveT(t);
   CxtSubstFailed := sf; CxtWhy := why;
+end;
+
+{ ...with the names a decltype in t holds looked up from scope (the
+  parser's, when it asks while parsing: CxsScope is sema's) }
+function CxsResolveTQuietAt(t, scope: Integer): Integer;
+var ss: Integer;
+begin
+  ss := CxsScope;
+  if scope >= 0 then CxsScope := scope;
+  Result := CxsResolveTQuiet(t);
+  CxsScope := ss;
 end;
 
 { the candidates' declared types, resolved before overload resolution }
