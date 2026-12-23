@@ -10,7 +10,8 @@
 # sources of sources.lock with busybox's own TLS, each checked by its sha256;
 # MD5_SHA1_SUM_CHECK for sha256sum -c; FANCY_HEAD/FANCY_TAIL; and
 # TAR_LONG_OPTIONS/TAR_GNU_EXTENSIONS for --strip-components and GNU long
-# names). What they wrote travels in the recipe:
+# names; TAR_OLDGNU/OLDSUN_COMPATIBILITY for pre-POSIX tarballs, whose ustar
+# magic is zeros (dosfstools 4.2)). What they wrote travels in the recipe:
 #   gen.tar  every header the build generated (include/autoconf.h,
 #            applets.h, applet_tables.h, usage_compressed.h, bbconfigopts.h,
 #            common_bufsiz.h, ...) and .config
