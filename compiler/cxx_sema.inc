@@ -8527,11 +8527,18 @@ begin
   for d := 0 to CtDN - 1 do
     if (CtDKind[d] = cdkFunc) and (CtDAliasOf[d] <> '') and not CxsIsTemplated(d) then CxsMarkUsed(d);
   { a class object a header of the program defines with an initializer:
-    constructed here, named or not }
+    constructed here, named or not. And A SCALAR WHOSE INITIALIZER CALLS:
+    its dynamic initialization runs here, named or not. doctest registers
+    every reporter with `static const int anon = consume(&anon,
+    registerReporter<R>(...))` in doctest.h; none was reached, so no
+    reporter existed and every doctest program (all of nlohmann json's unit
+    tests) printed nothing and exited 0. }
   for d := 0 to CtDN - 1 do
     if (CtDKind[d] = cdkVar) and (CtDBody[d] >= 0) and ((CtDFlags[d] and cdfStatic) <> 0) and
        (CtDTok[d] >= 0) and CxFileLower[CxTokFile[CtDTok[d]]] and (CtDPattern[d] < 0) and
-       CxsMayConstruct(d) and not CxsIsTemplated(d) then
+       (CxsMayConstruct(d) or
+        ((CtDScope[d] >= 0) and (CtSKind[CtDScope[d]] = cskNamespace) and CxiHasCall(CtDBody[d], 0))) and
+       not CxsIsTemplated(d) then
       CxsMarkUsed(d);
   { a variable defined without an initializer (`int counter;`): it is this
     file's definition all the same (gcc toplev.cc's asm_out_file) }
