@@ -1,0 +1,231 @@
+# `k = k + 1` in the owner made k a promotable int; the by-ref nonlocal then
+# wrote a boxed copy. And a call may change k, so `k + inc(5)` reads k first.
+def a1():
+    k = 1
+    def inc(d):
+        nonlocal k
+        k += d
+        return k
+    inc(2)
+    b = k
+    k += inc(5)
+    return b, k
+print(a1())
+def a2():
+    k = 1
+    def inc(d):
+        nonlocal k
+        k += d
+        return k
+    inc(2)
+    b = k
+    k += 5
+    return b, k
+print(a2())
+def a3():
+    k = 1
+    def inc(d):
+        nonlocal k
+        k += d
+    inc(2)
+    return k
+print(a3())
+def a4():
+    k = 1
+    def inc(d):
+        nonlocal k
+        k = k + d
+        return k
+    inc(2)
+    b = k
+    k = k + inc(5)
+    return b, k
+print(a4())
+def a5():
+    k = 1
+    def inc(d: int):
+        nonlocal k
+        k += d
+        return k
+    inc(2)
+    return k
+print(a5())
+def b1():
+    k = 1
+    def inc(d):
+        nonlocal k
+        k += d
+    inc(2)
+    b = k
+    k = 9
+    return b, k
+print(b1())
+def b2():
+    k = 1
+    def inc(d):
+        nonlocal k
+        k += d
+    inc(2)
+    b = k
+    k = b + 1
+    return b, k
+print(b2())
+def b3():
+    k = 1
+    def inc(d):
+        nonlocal k
+        k += d
+    k = k + 1
+    inc(2)
+    return k
+print(b3())
+def b4():
+    k = 1
+    k = k + 1
+    def inc(d):
+        nonlocal k
+        k += d
+    inc(2)
+    return k
+print(b4())
+def p1(k: int):
+    def inc(d):
+        nonlocal k
+        k += d
+    inc(2)
+    k = k * 3
+    return k
+print(p1(1))
+def p2(k):
+    def inc(d):
+        nonlocal k
+        k += d
+    inc(2)
+    k = k * 3
+    inc(1)
+    return k
+print(p2(1))
+def two():
+    a = 1
+    b = 2.5
+    c = "x"
+    def w():
+        nonlocal a, b, c
+        a = a * 1000000007
+        b += 1
+        c += "y"
+    for i in range(4):
+        w()
+        a += 1
+    b = b * 2
+    c = c + "z"
+    w()
+    return a, b, c
+print(two())
+def esc():
+    n = 0
+    def up():
+        nonlocal n
+        n += 1
+        return n
+    n = n + 10
+    return up, n
+u, n0 = esc()
+print(n0, u(), u())
+def deep():
+    k = 1
+    def m():
+        def q():
+            nonlocal k
+            k += 1
+            return k
+        return q() + q()
+    k += m()
+    s = 0
+    while k < 40:
+        s += m()
+    return k, s
+print(deep())
+def cnt():
+    n = 0
+    def visit(t):
+        nonlocal n
+        n += 1
+        for c in t:
+            visit(c)
+    visit([[], [[], []]])
+    n -= 1
+    return n
+print(cnt())
+def q1(k: int):
+    def inc(d):
+        nonlocal k
+        k += d
+    inc(2)
+    return k
+print(q1(1))
+def q2(k: int):
+    def inc(d: int):
+        nonlocal k
+        k += d
+    inc(2)
+    return k
+print(q2(1))
+def q3(k: int):
+    def inc(d: int):
+        nonlocal k
+        k = 7
+    inc(2)
+    return k
+print(q3(1))
+def q4(k: float):
+    def inc(d):
+        nonlocal k
+        k += d
+    inc(2)
+    return k
+print(q4(1.5))
+def q5(k: str):
+    def inc(d):
+        nonlocal k
+        k += d
+    inc("b")
+    return k
+print(q5("a"))
+def q6(k: int):
+    def inc(d):
+        nonlocal k
+        k += d
+    inc(2)
+    k = 5
+    inc(1)
+    return k
+print(q6(1))
+def r1():
+    k = 1.5
+    s = "a"
+    def f(x):
+        nonlocal k, s
+        k += x
+        s += "b"
+        return k
+    a = [k, f(1), k, s, f(2), s]
+    b = k + f(1) + k
+    c = s + str(f(1)) + s
+    k = k * 2
+    return a, b, c, (k, f(1), k), k
+print(r1())
+def r2(n: int):
+    seen = 0
+    best = -1
+    def go(i: int) -> int:
+        nonlocal seen, best
+        seen += 1
+        if i > best:
+            best = i
+        if i == 0:
+            return seen
+        return seen + go(i - 1) + seen
+    t = seen + go(n) + seen
+    return t, seen, best
+print(r2(4))

@@ -1145,7 +1145,8 @@ begin
       PyOrdReads := True;
     AN_IDENT:
       if not PyOrdIsHidden(ASTIVal[n]) and
-         ((Syms[ASTIVal[n]].Kind = skGlobal) or Syms[ASTIVal[n]].IsRef) then
+         ((Syms[ASTIVal[n]].Kind = skGlobal) or Syms[ASTIVal[n]].IsRef or
+          SymNestedWrites[ASTIVal[n]]) then
         PyOrdReads := True;
   end;
 end;
@@ -37269,6 +37270,14 @@ end;
 function PyNonlocalCellTk(bodyStart: Integer; const nm: AnsiString; tk: TTypeKind): TTypeKind;
 begin
   Result := tk;
+  { ...and a PROMOTABLE INT, escaping or not: a capture parameter for one is a
+    variant, so the by-ref `nonlocal` got the address of a boxed copy and the
+    write was lost (`k = k + 1` anywhere in the owner made k promotable). }
+  if TypeIsPromoInt(tk) then
+  begin
+    if PyNestedDeclaresNonlocal(bodyStart, nm) then Result := tyVariant;
+    Exit;
+  end;
   if not ((tk = tyClass) or (tk = tyAnsiString) or (tk = tyString)) then Exit;
   if not PyNestedDeclaresNonlocal(bodyStart, nm) then Exit;
   if not PyBodyLiftsANestedDef(bodyStart) then Exit;
@@ -37923,6 +37932,16 @@ begin
         end;
       end;
     end;
+  for j := 0 to PyCapCount[procIdx] - 1 do
+  begin
+    nOwn := Procs[procIdx].ParamCount - PyCapCount[procIdx];
+    if (nOwn >= 0) and (nOwn + j < MAX_PROC_PARAMS) and
+       ProcParamCapRef[procIdx * MAX_PROC_PARAMS + nOwn + j] then
+    begin
+      capSym := FindSym(PyCapName[procIdx * PY_MAX_CAPS + j]);
+      if capSym >= 0 then SymNestedWrites[capSym] := True;
+    end;
+  end;
   { The def-time default globals, re-recorded on EVERY pass for the same reason
     the cells above are: the trial parse registered this Proc, so the branch
     that carries a signature onto it does not run again — and the `$pdef.<def>.
@@ -45594,7 +45613,7 @@ begin
       if pbTk <> tyUnknown then
       begin
         Syms[Procs[procIdx].Params[i].SymIdx].Name := '$byref.' + PyHdrPNames[i];
-        pbLocal[i] := AllocVar(PyHdrPNames[i], pbTk);
+        pbLocal[i] := AllocVar(PyHdrPNames[i], PyNonlocalCellTk(bodyStart, PyHdrPNames[i], pbTk));
         pbRedo := True;
       end;
     end;
@@ -53241,7 +53260,7 @@ begin
       if pbTk <> tyUnknown then
       begin
         Syms[Procs[procIdx].Params[i].SymIdx].Name := '$byref.' + pnames[i];
-        pbLocal[i] := AllocVar(pnames[i], pbTk);
+        pbLocal[i] := AllocVar(pnames[i], PyNonlocalCellTk(bodyStart, pnames[i], pbTk));
         pbRedo := True;
       end;
     end;

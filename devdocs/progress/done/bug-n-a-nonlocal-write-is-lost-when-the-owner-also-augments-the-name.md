@@ -3,7 +3,7 @@ slug: bug-n-a-nonlocal-write-is-lost-when-the-owner-also-augments-the-name
 track: N
 prio: 60
 type: bug
-status: new
+status: done
 owner: ""
 created: 2026-12-23
 tags: [nilpy, silent]
@@ -28,3 +28,15 @@ print(cell())
 ```
 
 The same def with `k = k + d` inside and no `k += ...` outside is right.
+
+## Fixed (2026-12-23, nilpy batch 12)
+
+Any rebinding that makes the name a promotable int did it, `k = k + 1` before
+the def included. A capture parameter for one is a variant, so the by-ref
+nonlocal got the address of a boxed copy. Such a local (or rebound parameter)
+is now laid out as a variant, the rule PyNonlocalCellTk already had for class
+and str. SymNestedWrites tells the evaluation-order pass that a call may change
+the name.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

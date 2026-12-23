@@ -6268,6 +6268,8 @@ test-nilpy: $(COMPILER)
 	tools/assert_no_leak.sh nilpy_saved_operands 400 $(TESTTMP)/test_nilpy_ordleak26 1000
 	./$(COMPILER) test/test_nilpy_a_class_named_like_a_stdlib_callable.npy $(TESTTMP)/test_nilpy_clsstd26
 	$(TESTTMP)/test_nilpy_clsstd26 | diff -u test/test_nilpy_a_class_named_like_a_stdlib_callable.expected -
+	./$(COMPILER) test/test_nilpy_a_nested_def_writes_a_nonlocal_its_owner_rebinds.npy $(TESTTMP)/test_nilpy_nlrebind26
+	$(TESTTMP)/test_nilpy_nlrebind26 | diff -u test/test_nilpy_a_nested_def_writes_a_nonlocal_its_owner_rebinds.expected -
 	# operands run left to right: see PyOrdPlace and PyOrdSpill
 	./$(COMPILER) test/test_nilpy_an_augmented_store_with_a_call_on_the_right.npy $(TESTTMP)/test_nilpy_augcall26
 	$(TESTTMP)/test_nilpy_augcall26 | diff -u test/test_nilpy_an_augmented_store_with_a_call_on_the_right.expected -
