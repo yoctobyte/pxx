@@ -2160,6 +2160,14 @@ begin
       Result := True;
       Exit;
     end;
+    { a trailing expansion of an expression (`(Is >= 0)...`) deduces
+      nothing, a non-deduced context ([temp.deduct.type]/5.3); it matches
+      what is left, none included. Against integer_sequence<bool> (Is
+      deduced empty from another parameter) it failed here, and fmt's
+      is_tuple_formattable_<std::tuple<>> took the false_type overload:
+      formatting an empty tuple used the deleted primary formatter }
+    if (i >= CtListLen(al)) and (i = CtListLen(pl) - 1) and (CtAKind[pa] = 2) and (CtANode[pa] >= 0) and
+       (CtNKind[CtANode[pa]] = cnkPackExpand) then begin Result := True; Exit; end;
     if i >= CtListLen(al) then Exit;
     aa := CtListAt(al, i);
     if (CtAKind[pa] = 1) and (CtAKind[aa] = 1) then begin
