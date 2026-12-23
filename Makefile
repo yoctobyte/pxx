@@ -20835,6 +20835,19 @@ test-core: $(COMPILER)
 	    g++ -no-pie -pthread -o $(TESTTMP)/cx17_tlsdyn $(TESTTMP)/cx17_tlsdyn.o || exit 1; \
 	    g++ -w -pthread -o $(TESTTMP)/cx17_tlsdyn.gxx test/cpp17/a_dynamically_initialized_thread_local_is_built_per_thread.cpp || exit 1; \
 	    tools/expect_same.sh cx17_tlsdyn "$$($(TESTTMP)/cx17_tlsdyn)" "$$($(TESTTMP)/cx17_tlsdyn.gxx)" || exit 1; \
+	    for p in a b; do \
+	      d=; [ $$p = b ] && d=-DPART_B; \
+	      ./$(COMPILER) --cxx17 -c -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	        -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	        -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h $$d \
+	        test/cpp17/two_objects_using_a_locale_facet_link.cpp $(TESTTMP)/cx17_facet_$$p.o > $(TESTTMP)/cx17_facet.err 2>&1 \
+	        || { echo "=== cxx17 two_objects_using_a_locale_facet_link does not compile ==="; grep 'error' $(TESTTMP)/cx17_facet.err | head -3; exit 1; }; \
+	    done; \
+	    g++ -no-pie -o $(TESTTMP)/cx17_facet $(TESTTMP)/cx17_facet_a.o $(TESTTMP)/cx17_facet_b.o || exit 1; \
+	    g++ -w -c -o $(TESTTMP)/cx17_facet_ga.o test/cpp17/two_objects_using_a_locale_facet_link.cpp || exit 1; \
+	    g++ -w -DPART_B -c -o $(TESTTMP)/cx17_facet_gb.o test/cpp17/two_objects_using_a_locale_facet_link.cpp || exit 1; \
+	    g++ -o $(TESTTMP)/cx17_facet.gxx $(TESTTMP)/cx17_facet_ga.o $(TESTTMP)/cx17_facet_gb.o || exit 1; \
+	    tools/expect_same.sh cx17_facet "$$($(TESTTMP)/cx17_facet)" "$$($(TESTTMP)/cx17_facet.gxx)" || exit 1; \
 	    ./$(COMPILER) --cxx17 -c -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
 	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \

@@ -5920,6 +5920,14 @@ begin
   { a weak definition (every unit's copy of llvm's
     VerifyDisableABIBreakingChecks): the linker keeps one }
   if CtDWeak[d] and (st = '') and ((CtDFlags[d] and cdfExtern) = 0) then st := '__attribute__((weak)) ';
+  { a static data member of a class template instance defined out of class
+    without an initializer (`template <typename L> locale::id
+    format_facet<L>::id;`): one object for the program, as g++'s unique
+    symbol (u) is. Exported, every object that used it defined it, and two
+    did not link; weak, the linker keeps one. (Each object's constructor
+    call runs on that one; g++ guards it. Ticketed if it matters.) }
+  if (cls >= 0) and (i < 0) and (st = '') and ((CtDFlags[cls] and cdfInstantiated) <> 0) and
+     ((CtDFlags[d] and (cdfExtern or cdfExplicitInst)) = 0) then st := '__attribute__((weak)) ';
   if (CtDAliasOf[d] <> '') and (i < 0) then
   begin
     { `extern T v __attribute__((alias("t")))`: another name for t, defined

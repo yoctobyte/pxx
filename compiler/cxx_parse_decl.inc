@@ -1982,6 +1982,15 @@ begin
     CtDTParams[ent] := params;
     Exit;
   end;
+  { `template <> bool format_facet<std::locale>::do_put (...) const {..}`:
+    an explicit specialization of a member of a class template instance
+    is an ordinary function, defined once and exported as g++ does (T).
+    Local like an instantiated member, fmt's format.cc kept it to itself
+    and format-test did not link }
+  if (CtListLen(params) = 0) and (CtDKind[ent] = cdkFunc) and (CtDScope[ent] >= 0) and
+     (CtSKind[CtDScope[ent]] = cskClass) and (CtSOwner[CtDScope[ent]] >= 0) and
+     ((CtDFlags[CtSOwner[CtDScope[ent]]] and cdfInstantiated) <> 0) and (CtDBody[ent] >= 0) then
+    CtDFlags[ent] := CtDFlags[ent] or cdfExplicitInst;
   if (CpLastSpecOf < 0) and (CtDPattern[ent] >= 0) and (CtDKind[ent] <> cdkTemplate) then
   begin
     { a function or variable template specialization (declarator `f<int>`) }
