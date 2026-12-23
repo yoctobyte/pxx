@@ -1,0 +1,24 @@
+# zip in a for header over a set, range, generator, map: nothing or a crash before
+import itertools
+def h(it):
+    for x in it: yield x * 2
+for i, v in zip({1: 2}, (3, 4)): print(i, v)
+for i, v in zip({1}, range(5)): print(i, v)
+for i, v in zip(b"ab", "ab"): print(i, v)
+for i, v in zip([1, 2], itertools.count()): print(i, v)
+for i, v in zip(map(str, [1, 2]), reversed([1, 2])): print(i, v)
+for i, v in zip(h([1, 2]), h([3, 4])): print(i, v)
+for i, v in zip([1, 2], [3, 4]): print(i, v)
+def f(a, b):
+    for i, v in zip(a, b): print(i, v)
+f(h([1]), "z"); f([1], {2: 3})
+for i, v in zip([1, 2], ["a", "b"]): print(i, v)
+for i, v in zip("ab", (x for x in [1, 2])):
+    if i == "b": break
+    print(i, v)
+else: print("no")
+def g(a, b):
+    t = 0
+    for i, v in zip(a, b): t += i * v
+    return t
+print(g([1, 2], [3, 4]), g(range(3), range(1, 4)), g({1}, {2}), g((1, 2), (3.5, 1)))

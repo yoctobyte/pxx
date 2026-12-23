@@ -1,0 +1,26 @@
+# xs += range / generator / str / dict, and set.update of the same
+def h(it):
+    for x in it: yield x * 2
+l = [0]
+l += h([2]); print(l)
+l += range(3); print(l)
+l += "ab"; print(l)
+l += (1,); print(l)
+l += {5: 1}; print(l)
+l += map(str, [1]); print(l)
+l += (x for x in [9]); print(l)
+l += l; print(len(l))
+l += b"a"; print(l[-1])
+s = {1}; s.update(h([4])); s |= {3}; s.update([7]); s.update("z"); s.update({8: 1}); s.update(range(2)); print(len(s), 8 in s, "z" in s)
+s.update({11}); print(11 in s)
+class A:
+    def __init__(self): self.l = [1]
+    def go(self): self.l += h([1]); self.l += (x for x in [7]); self.l += range(2); return self.l
+print(A().go())
+try:
+    l += 5
+except TypeError as e: print(e)
+def f(l, g):
+    l += g
+    return l
+print(f([0], h([1])), f([0], range(2)))

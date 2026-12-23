@@ -1678,6 +1678,201 @@ begin
     end;
 end;
 
+function PySubIsFor(i: Integer): Boolean;
+begin
+  Result := (Tokens[i].Kind = tkFor) or PyNcIs(i, 'for');
+end;
+
+function PySubIsIn(i: Integer): Boolean;
+begin
+  Result := (Tokens[i].Kind = tkIn) or PyNcIs(i, 'in');
+end;
+
+{ The end of the clause at i, up to e: the next `for` or `if` outside brackets. }
+function PySubClauseEnd(i, e: Integer): Integer;
+var br: Integer;
+begin
+  br := 0;
+  while i < e do
+  begin
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+    else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+    else if (br = 0) and (PySubIsFor(i) or (Tokens[i].Kind = tkIf)) then Break;
+    Inc(i);
+  end;
+  Result := i;
+end;
+
+{ Is the name at k that of a def of this file? }
+function PySubHasDef(lo, k: Integer): Boolean;
+var j: Integer; nm: AnsiString;
+begin
+  Result := False;
+  nm := PyLexTokText(k);
+  for j := lo to TokCount - 2 do
+    if (Tokens[j].Kind = tkFunction) and PyNcIs(j + 1, nm) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+{ A generator expression that outlives its statement, or that a def of the
+  program consumes, is a generator:
+
+    g = (E for T in I if C)      def _pxxgen(_pxxit):
+                                     for T in _pxxit:
+                                         if C:
+                                             yield E
+                                 g = _pxxgen(I)
+
+  Built as a list its elements were all computed at once, so one over an
+  endless source never came back. I is evaluated here and now, as in Python.
+  Those handed to a builtin (sum, join, sorted) are used up on the spot and
+  stay with the parser, which also stops next(), any() and all() early. }
+procedure PySubGenExprs(lo: Integer);
+var i, c, st, j, br, at, n, ind, from, till, inAt, itEnd: Integer; ok, bare: Boolean;
+    b, r: TPyTokBuf; nm, num: AnsiString;
+begin
+  n := 0;
+  i := TokCount - 4;
+  while i > lo + 1 do
+  begin
+    Dec(i);
+    if Tokens[i].Kind <> tkLParen then Continue;
+    c := PySubClose(i);
+    if (c >= TokCount) or (Tokens[c].Kind <> tkRParen) then Continue;
+    { a `for` outside the inner brackets, after an element }
+    at := -1;
+    br := 0;
+    ok := True;
+    for j := i + 1 to c - 1 do
+    begin
+      if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+      else if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+      else if (br = 0) and (at < 0) and (Tokens[j].Kind = tkComma) then ok := False
+      else if (br = 0) and (at < 0) and PySubIsFor(j) then at := j;
+      if (Tokens[j].Kind = tkAssign) and (Tokens[j - 1].Kind = tkColon) then ok := False
+      else if PyNcIs(j, 'await') or PyNcIs(j, 'yield') or PyNcIs(j, 'super') or PyNcIs(j, 'async') then ok := False;
+    end;
+    if (not ok) or (at <= i + 1) then Continue;
+    { who takes it }
+    bare := False;
+    st := i;
+    while (st > lo) and not PyNcLineStart(st, lo) do Dec(st);
+    if Tokens[i - 1].Kind = tkExit then ok := i - 1 = st
+    else if (Tokens[i - 1].Kind = tkAssign) and (Tokens[c + 1].Kind = tkNewline) then
+    begin
+      br := 0;
+      for j := st to i - 1 do
+        if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+        else if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br);
+      ok := br = 0;
+    end
+    else if PySubIsIn(i - 1) and PySubIsFor(st) and (Tokens[c + 1].Kind = tkColon) then ok := True
+    else if (Tokens[i - 1].Kind = tkIdent) and (Tokens[i - 2].Kind <> tkDot) and (Tokens[i - 2].Kind <> tkFunction) then
+    begin
+      bare := True;
+      ok := PySubHasDef(lo, i - 1);
+    end
+    else if Tokens[i - 1].Kind in [tkLParen, tkComma, tkAssign] then
+    begin
+      { one of the arguments of a call }
+      br := 0;
+      j := i - 1;
+      while (j > st) and not ((br = 0) and (Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin])) do
+      begin
+        if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(br)
+        else if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Dec(br);
+        Dec(j);
+      end;
+      ok := (j > st) and (Tokens[j].Kind = tkLParen) and (Tokens[j - 1].Kind = tkIdent) and
+            (Tokens[j - 2].Kind <> tkDot) and PySubHasDef(lo, j - 1);
+    end
+    else ok := False;
+    if (Tokens[st].Kind in [tkWhile, tkAt, tkElse, tkFunction, tkClass]) or PyNcIs(st, 'while') or PyNcIs(st, 'elif') then ok := False;
+    if not ok then Continue;
+    { a statement of a class body: a def there does not see its names }
+    j := PySubOuter(st, lo);
+    if (j > lo) and (Tokens[j].Kind = tkClass) then Continue;
+    { nothing of it bound by a lambda or comprehension around it }
+    for j := st to i - 1 do
+      if PyNcIs(j, 'lambda') then ok := False;
+    br := 0;
+    for j := i - 1 downto st do
+      if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(br)
+      else if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then
+      begin
+        if br > 0 then Dec(br)
+        else
+        begin
+          from := j + 1;
+          while from < PySubClose(j) do
+          begin
+            if Tokens[from].Kind in [tkLParen, tkLBrack, tkBegin] then from := PySubClose(from)
+            else if PySubIsFor(from) then ok := False;
+            Inc(from);
+          end;
+        end;
+      end;
+    if not ok then Continue;
+    inAt := at + 1;
+    while (inAt < c) and not PySubIsIn(inAt) do Inc(inAt);
+    if inAt >= c then Continue;
+    itEnd := PySubClauseEnd(inAt + 1, c);
+    Str(Tokens[i].Line, nm);
+    Str(n, num);
+    nm := '_pxxgen_' + nm + '_' + num;
+    Inc(n);
+    PyTbInit(b);
+    PyTbAdd(b, tkFunction, 'def', Tokens[i].Line);
+    PyTbAdd(b, tkIdent, nm, Tokens[i].Line);
+    PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+    PyTbAdd(b, tkIdent, '_pxxit', Tokens[i].Line);
+    PyTbAdd(b, tkRParen, '', Tokens[i].Line);
+    PyTbAdd(b, tkColon, '', Tokens[i].Line);
+    PyTbAdd(b, tkNewline, '', Tokens[i].Line);
+    PyTbAdd(b, tkIndent, '', Tokens[i].Line);
+    for j := at to inAt do PyTbTok(b, Tokens[j]);
+    PyTbAdd(b, tkIdent, '_pxxit', Tokens[i].Line);
+    ind := 1;
+    from := itEnd;
+    while True do
+    begin
+      PyTbAdd(b, tkColon, '', Tokens[i].Line);
+      PyTbAdd(b, tkNewline, '', Tokens[i].Line);
+      PyTbAdd(b, tkIndent, '', Tokens[i].Line);
+      Inc(ind);
+      if from >= c then Break;
+      till := PySubClauseEnd(from + 1, c);
+      for j := from to till - 1 do PyTbTok(b, Tokens[j]);
+      from := till;
+    end;
+    PyTbAdd(b, tkIdent, 'yield', Tokens[i].Line);
+    for j := i + 1 to at - 1 do PyTbTok(b, Tokens[j]);
+    PyTbAdd(b, tkNewline, '', Tokens[i].Line);
+    for j := 1 to ind do PyTbAdd(b, tkDedent, '', Tokens[i].Line);
+    { the value: _pxxgen(I) }
+    PyTbInit(r);
+    PyTbAdd(r, tkIdent, nm, Tokens[i].Line);
+    PyTbAdd(r, tkLParen, '', Tokens[i].Line);
+    for j := inAt + 1 to itEnd - 1 do PyTbTok(r, Tokens[j]);
+    PyTbAdd(r, tkRParen, '', Tokens[i].Line);
+    if bare then
+    begin
+      RemoveTokens(i + 1, c - i - 1);
+      PyTbInsert(i + 1, r);
+    end
+    else
+    begin
+      RemoveTokens(i, c - i + 1);
+      PyTbInsert(i, r);
+    end;
+    PyTbInsert(st, b);
+    i := i + b.N + r.N + 1;       { I may hold another one }
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if PySubBusy then Exit;
@@ -1689,6 +1884,7 @@ begin
   PySubSetattr(lo);
   PySubMethodValues(lo);
   PySubKwLambdas(lo);
+  PySubGenExprs(lo);
   PySubOsSystem(lo);
   PySubVars(lo);
   PySubExcChain(lo);

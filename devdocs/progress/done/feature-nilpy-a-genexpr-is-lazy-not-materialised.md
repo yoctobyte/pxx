@@ -4,6 +4,7 @@ prio: 30
 type: feature
 blocked-by: []
 summary: "A genexpr's elements are built EAGERLY and then walked by a cursor, so single consumption is right but an INFINITE genexpr still cannot be expressed and side effects all happen at construction. True laziness means a TPyIter whose mapping is the element expression."
+status: done
 ---
 
 # A genexpr should be lazy, not materialised-then-walked
@@ -64,3 +65,20 @@ They stop at the element that decides (PyCompStop in pyparser.inc), so side
 effects and an infinite source are right there, and any/all build no list. What
 is left is a genexpr that is bound to a name, returned or passed to a function:
 still built whole at that point.
+
+## Fixed 2026-12-23
+
+`PySubGenExprs` (compiler/pysub.inc) writes a genexpr that is bound, returned,
+looped over or handed to a def of the program as the nested generator it means.
+One handed to a builtin that uses it up (sum, join, sorted) stays with the
+parser; next, any and all already stopped early. Still built at once: one
+directly in a class body, inside a lambda or another comprehension, or passed to
+a method, `zip` or `map`.
+
+Found on the way and fixed: `g = (x for x in xs); return g` returned a number;
+`for a, b in zip(..)` read any operand as a list (a set, range or map gave no
+iterations, a generator crashed); `xs += range(3)` did nothing and `xs += gen()`
+crashed; `for x in it: yield x` on one line was refused.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

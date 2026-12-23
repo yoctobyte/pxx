@@ -909,6 +909,7 @@ function PyStorageTk(tk: Integer): TTypeKind; forward;
 procedure PyNoteStmtTemp(tmpSym: Integer); forward;
 function PyFileDeclaresClass(at: Integer; const name: AnsiString): Boolean; forward;
 function PyTokClassBody(ct, limit: Integer; var bs, be: Integer): Boolean; forward;
+var PyForIterNode: Integer = -1;   { PyParseForIn's iterable, when its caller has parsed it }
 function PyDefBodyHasYield(bodyStart: Integer): Boolean; forward;
 procedure PyApplyGeneratorABI; forward;
 procedure PyMarkGeneratorProc(procIdx: Integer); forward;
@@ -7551,6 +7552,20 @@ begin
       Exit;
     end;
   end;
+  { A GENERATOR EXPRESSION: a `for` outside every bracket. `(x for x in xs)`
+    was typed by the operators inside it, a boolean for the `in`, and
+    `g = (x for x in xs); return g` handed back an address as a number. }
+  depth := 0;
+  for k2 := startIdx to endIdx - 1 do
+    if Tokens[k2].Kind in [tkBegin, tkLBrack, tkLParen] then Inc(depth)
+    else if Tokens[k2].Kind in [tkEnd, tkRBrack, tkRParen] then Dec(depth)
+    else if (depth = 0) and (k2 > startIdx) and
+            ((Tokens[k2].Kind = tkFor) or
+             ((Tokens[k2].Kind = tkIdent) and TokenCaseEqual(k2, 'for'))) then
+    begin
+      Result := tyVariant;
+      Exit;
+    end;
   { A CONDITIONAL EXPRESSION types as its THEN arm, so infer from the part
     before the `if` and stop. Without this the scanner walked straight through
     `x if c else y`, widening across the condition and the else-arm, and a
@@ -19270,6 +19285,14 @@ begin
   else if op = tkMinus then meth := 'setdiff'
   else Exit;
   ci := FindUClass('TPyList');
+  { `xs += range(3)`, a generator, a str, a dict: extend's parameter is a list,
+    and these were read as one }
+  if (op = tkPlus) and (IntToTypeKind(ASTTk[rhs]) <> tyVariant) and not PyNodeIsListKin(rhs) then
+  begin
+    rhs := PyCallProc1('pylist_v', PyForceVariant(rhs));
+    ASTTk[rhs] := Ord(tyClass);
+    ASTRight[rhs] := REC_UCLASS_BASE + ci;
+  end;
   own := ResolveNodeRec(target) - REC_UCLASS_BASE;
   if own <> ci then
     if (FindUMeth(own, PyAugDunderName(op, True)) >= 0) or
@@ -34705,7 +34728,12 @@ begin
   if itemsDot >= 0 then Tokens[itemsDot].Kind := tkColon;
   { `for pfx in ("a", "b"):` — a TUPLE to iterate, built as the same TPyList a
     `[...]` literal produces, exactly as the `in` OPERATOR does. }
-  if PyTupleParenAhead then
+  if PyForIterNode >= 0 then
+  begin
+    CurASTNode := PyForIterNode;      { parsed already: PyParseForZip }
+    PyForIterNode := -1;
+  end
+  else if PyTupleParenAhead then
     PyParseListLiteralT(tkLParen, tkRParen, False)
   else
     PyParseBoolExpr;
@@ -35884,17 +35912,35 @@ begin
   Result := callN;
 end;
 
-function PyParseForZip(const name, name2: AnsiString): Integer;
+function PyZipIndexable(n: Integer): Boolean;
+{ A static list, or a string that becomes one: what the index walk below reads.
+  Any other operand -- a set, dict, range, generator, iterator, a value of
+  unknown type -- was read as a list too, and gave no iterations or a crash. }
+begin
+  Result := (IntToTypeKind(ASTTk[n]) in [tyString, tyAnsiString, tyShortString, tyFixedString]) or
+            ((IntToTypeKind(ASTTk[n]) = tyClass) and
+             (ResolveNodeRec(n) = REC_UCLASS_BASE + FindUClass('TPyList')));
+end;
+
+function PyParseForZip(const name, name2: AnsiString; forTokIdx: Integer): Integer;
 var listCi, caSym, cbSym, caN, cbN, nSym, iSym, xSym, ySym: Integer;
     aNode, bNode, node, cnd, thenElse, seq, bodyNode, whileNode, incN, oneN: Integer;
 begin
   listCi := FindUClass('TPyList');
   if listCi < 0 then Error('Nil Python: pylib (TPyList) not loaded');
   Next; Expect(tkLParen, '(');           { consume `zip` and `(` }
-  PyParseBoolExpr; aNode := PyZipAsList(CurASTNode);
+  PyParseBoolExpr; aNode := CurASTNode;
   Expect(tkComma, ',');
-  PyParseBoolExpr; bNode := PyZipAsList(CurASTNode);
+  PyParseBoolExpr; bNode := CurASTNode;
   Expect(tkRParen, ')');
+  if not (PyZipIndexable(aNode) and PyZipIndexable(bNode)) then
+  begin
+    PyForIterNode := PyMakeZip(aNode, bNode, -1, -1);
+    Result := PyParseForIn(name, name2, False, forTokIdx);
+    Exit;
+  end;
+  aNode := PyZipAsList(aNode);
+  bNode := PyZipAsList(bNode);
   Expect(tkColon, ':');
 
   { hidden container / length / index locals }
@@ -36759,7 +36805,7 @@ begin
      (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) and
      ((TokPos + 1 >= TokCount) or (Tokens[TokPos + 1].Kind <> tkStar)) then
   begin
-    Result := PyParseForZip(name, name2);
+    Result := PyParseForZip(name, name2, forTokIdx);
     Exit;
   end;
   { `for x in range(...)` keeps the counted-loop lowering below; anything else
@@ -45855,7 +45901,7 @@ begin
     else if (nestDepth < 0) and (Tokens[i].Kind = tkFunction) then
       nestDepth := depth
     else if (nestDepth < 0) and (Tokens[i].Kind = tkIdent) and (i > 0) and
-            (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) and
+            (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon]) and
             (GetTokenStr(i) = 'yield') then
     begin
       Result := True;
@@ -46011,7 +46057,7 @@ begin
   if FindProc('SlNew') >= 0 then Exit;      { already in scope }
   for i := PyScanLo to MainProgramTokCount - 1 do
     if (Tokens[i].Kind = tkIdent) and (i > 0) and
-       (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) and
+       (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon]) and
        (GetTokenStr(i) = 'yield') then
     begin
       ParseUsesUnit('slgen');
@@ -47589,7 +47635,10 @@ begin
     if (Tokens[i].Kind = tkFunction) and (Tokens[i + 1].Kind = tkIdent) and
        TokenCaseEqual(i + 1, nm) then
     begin
-      PyNestedDefRetType := PyInferDefRetType(i, retRec);
+      { calling a generator makes a generator object, whatever it yields }
+      if PyDefAtHasYield(i) then PyNestedDefRetType := tyVariant
+      else
+        PyNestedDefRetType := PyInferDefRetType(i, retRec);
       Exit;
     end;
 end;

@@ -269,7 +269,8 @@ type
       mutates: an alias taken before the statement must see the new elements,
       exactly as `+=` on a list extends rather than rebinding.
       bug-nilpy-set-augmented-union-does-nothing }
-    function setupdate(other: TPyList): Variant;
+    function setupdate(other: TPyList): Variant; overload;
+    function setupdate(const v: Variant): Variant; overload;   { any other iterable }
     { ...and the three REMOVING in-place set ops: `&=`, `^=`, `-=`. Each is the
       same contract — mutate Self, return None — and each takes a SNAPSHOT of
       the side it iterates before removing, because removal renumbers the
@@ -8965,6 +8966,14 @@ function TPyList.add_self(const v: Variant): TPyList;
 begin
   PySetAdd(Self, v);
   Result := Self;
+end;
+
+function TPyList.setupdate(const v: Variant): Variant;
+var l: TPyList;
+begin
+  l := pylist_v(v);
+  Result := setupdate(l);
+  PXXObjRelease(Pointer(l));
 end;
 
 function TPyList.setupdate(other: TPyList): Variant;

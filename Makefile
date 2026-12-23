@@ -6331,6 +6331,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_runi26 | diff -u test/test_nilpy_repr_unicode_printable.expected -
 	./$(COMPILER) test/test_nilpy_math_special_functions.npy $(TESTTMP)/test_nilpy_mspec26
 	$(TESTTMP)/test_nilpy_mspec26 | diff -u test/test_nilpy_math_special_functions.expected -
+	./$(COMPILER) test/test_nilpy_generators_as_nested_defs.npy $(TESTTMP)/test_nilpy_gennest26
+	$(TESTTMP)/test_nilpy_gennest26 | diff -u test/test_nilpy_generators_as_nested_defs.expected -
+	./$(COMPILER) test/test_nilpy_a_list_plus_equals_any_iterable.npy $(TESTTMP)/test_nilpy_plusany26
+	$(TESTTMP)/test_nilpy_plusany26 | diff -u test/test_nilpy_a_list_plus_equals_any_iterable.expected -
+	./$(COMPILER) test/test_nilpy_a_for_loop_over_zip_of_any_iterable.npy $(TESTTMP)/test_nilpy_zipany26
+	$(TESTTMP)/test_nilpy_zipany26 | diff -u test/test_nilpy_a_for_loop_over_zip_of_any_iterable.expected -
+	./$(COMPILER) test/test_nilpy_a_generator_returned_through_a_local.npy $(TESTTMP)/test_nilpy_genret26
+	$(TESTTMP)/test_nilpy_genret26 | diff -u test/test_nilpy_a_generator_returned_through_a_local.expected -
+	./$(COMPILER) test/test_nilpy_a_generator_expression_is_lazy.npy $(TESTTMP)/test_nilpy_gxlazy26
+	$(TESTTMP)/test_nilpy_gxlazy26 | diff -u test/test_nilpy_a_generator_expression_is_lazy.expected -
 	./$(COMPILER) test/test_nilpy_attribute_of_the_runtime_class.npy $(TESTTMP)/test_nilpy_intro326
 	$(TESTTMP)/test_nilpy_intro326 | diff -u test/test_nilpy_attribute_of_the_runtime_class.expected -
 	./$(COMPILER) test/test_nilpy_class_bases_and_exception_cause.npy $(TESTTMP)/test_nilpy_intro226

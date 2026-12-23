@@ -1,0 +1,50 @@
+# a genexpr bound, returned, looped over or passed to a def computes nothing ahead
+def nat():
+    n = 0
+    while True:
+        yield n
+        n += 1
+def f(x):
+    print("f", x)
+    return x
+def use(it):
+    for v in it:
+        print("got", v)
+        if v == 2: break
+g = (x * 2 for x in nat())
+print(next(g), next(g))
+use(f(x) for x in [1, 2, 3])
+g = (f(x) for x in [1, 2])
+print("made")
+for v in g: print(v)
+for v in (f(x) for x in [1, 2, 3]):
+    if v == 1: break
+def evens(k): return (x + k for x in nat() if x % 2 == 0 if x != 2)
+e = evens(100); print(next(e), next(e))
+class P:
+    def __init__(self, m): self.m = m; self.xs = [1, 2]
+    def it(self): return (x * self.m for x in self.xs)
+    def pairs(self):
+        g = ((a, b) for a in self.xs for b in range(a) if b < self.m)
+        return g
+print(list(P(3).it()), list(P(3).pairs()))
+for i in range(2):
+    h = (i * y for y in (1, 2))
+    print(sum(h))
+def two(a, it): return a + sum(it)
+print(two(1, (x for x in [1, 2])), [two(k, (x * k for x in [1])) for k in (1, 2)])
+d = {"a": 1, "b": 2}
+s = (f"{k}={v}" for k, v in d.items())
+print(", ".join(s))
+def gen():
+    k = 2
+    q = (x * k for x in nat())
+    yield next(q)
+    yield next(q)
+print(list(gen()))
+w = (y for y in [z * 2 for z in [1, 2]])
+print(list(w), list(w))
+r = lambda n: (x + n for x in [1])
+print(list(r(4)))
+t = (n for n in (m + 1 for m in nat()))
+print(next(t), next(t), type(t).__name__)

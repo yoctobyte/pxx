@@ -1,0 +1,44 @@
+# nested generators that capture, one-line loops with a yield, and every consumer
+def nat():
+    n = 0
+    while True:
+        yield n
+        n += 1
+class P:
+    def __init__(self): self.k = 3; self.items = [1, 2, 3]
+    def scaled(self, m):
+        def _g(it):
+            for x in it:
+                if x != 2:
+                    yield x * self.k * m
+        return _g(self.items)
+    def two(self):
+        def _g(it):
+            for a, b in it:
+                for c in b:
+                    yield a + c * self.k
+        g = _g([(1, [1, 2]), (2, [3])])
+        return g
+def f(n):
+    k = 5
+    def _g(it):
+        for x in it: yield x + k + n
+    g = _g(nat())
+    k = 5
+    return next(g), next(g)
+print(list(P().scaled(2)), sum(P().two()), f(1))
+def use(it):
+    t = 0
+    for v in it:
+        t += v
+        if t > 10: break
+    return t
+def _h(it):
+    for x in it: yield x * 2
+print(use(_h(nat())), sum(_h([1, 2])), sorted(_h((3, 1))), max(_h({4, 5})), ",".join(str(x) for x in _h(range(3))))
+g = _h("ab"); print(list(g), list(g)); print(dict(_h([])), tuple(_h([1])), set(_h([1, 1])))
+for i, v in enumerate(_h([5, 6])): print(i, v)
+for i, v in zip(_h([5, 6]), _h([7, 8])): print(i, v)
+a, b = _h([1, 2]); print(a, b, *_h([3])); print([*_h([4])])
+l = [0]; l.extend(_h([1])); l += _h([2]); print(l, 4 in _h([1, 2]))
+print(len(list(filter(None, _h([0, 1])))), list(map(str, _h([1]))), list(reversed(list(_h([1, 2])))))

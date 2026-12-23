@@ -1,0 +1,17 @@
+# a generator or genexpr bound to a local and returned came back as a number
+def a(xs):
+    g = (x for x in xs)
+    return g
+def b(xs):
+    def _g(it):
+        for x in it: yield x
+    g = _g(xs)
+    return g
+def c(xs): return (x + 1 for x in xs if x > 0)
+class K:
+    def __init__(self, xs): self.g = (x * 2 for x in xs)
+    def m(self):
+        g = (x > 1 for x in [1, 2])
+        return g
+print(list(a([1, 2])), list(b([3])), list(c([0, 1])), list(K([4]).g), list(K([]).m()))
+g = a([7, 8]); print(next(g), next(g), next(g, "end"))
