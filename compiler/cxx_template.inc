@@ -6052,6 +6052,14 @@ begin
   { = default / = delete: nothing to instantiate (the class's special
     members are synthesized as for any class) }
   if (CtDFlags[spec] and (cdfDefaulted or cdfDeleted)) <> 0 then Exit;
+  { an explicit specialization of a function template, declared and not
+    defined (`template<> istream &getline (istream &, string &, char);`
+    in libstdc++'s basic_string.h): its definition is its own, in another
+    unit (libstdc++.so), never the primary's body ([temp.expl.spec]). It
+    was given the primary's, defined strong in every unit that called it,
+    and cmake's 13 objects calling getline (in, s, ',') did not link }
+  if (CtDKind[spec] = cdkFunc) and ((CtDFlags[spec] and cdfInstantiated) = 0) and (CtDTArgs[spec] >= 0) and
+     (CtDPattern[spec] >= 0) and (CtDKind[CtDPattern[spec]] = cdkTemplate) then Exit;
   Result := False;
   CxtWhy := '';
   tmpl := -1;
