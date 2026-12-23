@@ -5157,6 +5157,7 @@ begin
     RecordTokSpan(TokCount, tokStart, SrcPos);
     Inc(TokCount); EnsureTokCapacity(TokCount+1);
   until CurTok.Kind = tkEOF;
+  DemoteDeclaredTypeNames(0);
   Lexing := False;
 end;
 

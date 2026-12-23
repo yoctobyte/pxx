@@ -1756,6 +1756,12 @@ begin
     same commit. Nothing existing changes behaviour: no unit can DECLARE such a
     routine today, so the predicate is False everywhere until someone writes one.
     bug-p-read-write-exit-and-halt-cannot-be-declared-as-user-routines }
+  { `function Byte(a: ...)`: from here on the name is the routine }
+  if IsRedeclarableTypeKeywordKind(CurTok.Kind) and (Tokens[TokPos].Kind <> tkDot) then
+  begin
+    DemoteTypeKeywordToIdent(TokPos - 1, CurTok.SVal);
+    CurTok.Kind := tkIdent;
+  end;
   if not IsMemberNameTok then Error('expected name');
   { CurTok.SVal, unchanged: paslexer.inc sets it for every WORD token, keywords
     included (`CurTok.SVal := s` right after `Keyword(s)`), so the four

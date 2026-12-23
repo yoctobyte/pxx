@@ -153,32 +153,9 @@ end;
   alias declared in one unit reaches every later token, and a unit spliced in
   AFTER the declaration keeps the builtin meaning. Say that in a ticket rather
   than in a test if it ever bites -- nothing in the corpus writes it. }
-function IsRedeclarableTypeKeywordKind(k: TTokenKind): Boolean;
-begin
-  IsRedeclarableTypeKeywordKind :=
-    (k = tkInteger_T) or (k = tkBoolean_T) or (k = tkChar_T) or
-    (k = tkReal_T) or (k = tkSingle_T) or (k = tkDouble_T) or
-    (k = tkExtended_T) or (k = tkLongWord_T);
-end;
-
-{ Rewrite every later token that SPELLS `nm` and lexed as a type keyword into a
-  plain identifier.
-
-  Keyed on the SPELLING and not on the KIND, and that is load-bearing: `byte`
-  and `integer` are ONE kind (tkInteger_T, paslexer.inc), so demoting by kind
-  would hand `type Integer = Int64;` a redefined `Byte` as well -- a second
-  type silently changing width, from a declaration that never named it. The
-  spelling comes out of the token pool, never from CurTok.SVal, which describes
-  the CURRENT token and not the one at index i. }
-procedure DemoteTypeKeywordToIdent(fromIdx: Integer; const nm: AnsiString);
-var i: Integer;
-begin
-  for i := fromIdx to TokCount - 1 do
-    if IsRedeclarableTypeKeywordKind(Tokens[i].Kind) and
-       CaseEqual(GetTokenStrFromRaw(Tokens[i].SOffset, Tokens[i].SLen), nm) then
-      Tokens[i].Kind := tkIdent;
-end;
-
+{ IsRedeclarableTypeKeywordKind and DemoteTypeKeywordToIdent are in lexer.inc:
+  the lexers call them too, for a name that a variable, parameter, field or
+  constant takes (DemoteDeclaredTypeNames). }
 { Can the CURRENT token serve as the NAME being declared in a type section --
   and if it is a redeclarable builtin type name, make it so.
 

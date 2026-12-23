@@ -3789,6 +3789,21 @@ begin
       LastArrIdxTk := Ord(tyInteger); LastArrIdxEnumId := eid;
       Next; Exit;
     end;
+    { ...and the small ordinal types whose names the lexer has no keyword for:
+      `array[Word]`, `array[ShortInt]`, `array[AnsiChar]`, or an alias of one }
+    if ((Tokens[TokPos].Kind = tkRBrack) or (Tokens[TokPos].Kind = tkComma)) and
+       (FindSym(CurTok.SVal) < 0) and
+       ((BuiltinScalarTypeKind(CurTok.SVal) <> tyUnknown) or (FindTypeAlias(CurTok.SVal) >= 0)) then
+    begin
+      btk := ParseTypeKind;
+      if not (OrdinalTypeBound(btk, False, blo) and OrdinalTypeBound(btk, True, bhi)) then
+        Error('an array index type must be an ordinal type');
+      if (bhi < blo) or (bhi > 65535) or (blo < -32768) then
+        Error('array index type too large (use an explicit small range)');
+      lo := blo; hi := bhi;
+      if (btk = tyBoolean) or (btk = tyChar) then LastArrIdxTk := Ord(btk);
+      Exit;
+    end;
   end;
   { A CHARACTER range (`array['a'..'e']`) is an ordinary constant range as far
     as the bounds go -- it is only the literal in front of ConstEval that says

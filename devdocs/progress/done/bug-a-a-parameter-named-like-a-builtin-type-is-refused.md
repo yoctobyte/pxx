@@ -4,8 +4,8 @@ prio: 40
 type: bug
 blocked-by: []
 summary: "pxx refuses a parameter whose name is a builtin type identifier: `function f(v: Double; single: Boolean)` fails with `untyped parameter requires var, const, or out`. fpc 3.2.2 accepts it, because Single is an identifier that the parameter shadows, not a reserved word. Found writing cxx_abi_bridge.inc (the parameter was renamed isFloat there)."
-status: backlog
-owner: unassigned
+status: done
+owner: frank-user
 created: 2026-12-09
 ---
 
@@ -34,3 +34,22 @@ lex as the type, so `if single then` parses as a type. The fix is in the
 lexer (these names as tkIdent, the type resolved by lookup, as Read/Write
 and the sys* spellings already went), which touches every type-name site of
 the Pascal parser. Not taken in a quick pass.
+
+## Done 2026-12-23
+
+Nine names were refused, the ones the lexer has a keyword token for: Integer,
+LongWord, Byte, Boolean, Char, Real, Single, Double, Extended. As a parameter,
+variable, field, constant or plain routine: 53 of 202 programs that fpc
+accepts (34 type names in six positions). All 202 now give fpc's output.
+
+`DemoteDeclaredTypeNames` (lexer.inc) runs once when a source has been lexed: a
+type keyword before `:`, in a name list that ends in `:`, or before `=` in a
+const section is a declared name, and that spelling becomes an identifier in
+that whole source. It then takes the path LongInt always took, so the type
+still works in the rest of the file. No type-name site of the parser changed.
+A plain routine's name is demoted where its heading is parsed.
+
+`array[Word]`, `array[ShortInt]`, `array[SmallInt]`, `array[WideChar]` and
+`array[AnsiChar]` were refused ("not a constant") and work now.
+
+Test: test/test_a_declared_name_may_be_a_builtin_type_name.pas (output of fpc).

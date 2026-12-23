@@ -909,6 +909,75 @@ begin
   DecDigitsExceed := False;
 end;
 
+function IsRedeclarableTypeKeywordKind(k: TTokenKind): Boolean;
+begin
+  IsRedeclarableTypeKeywordKind :=
+    (k = tkInteger_T) or (k = tkBoolean_T) or (k = tkChar_T) or
+    (k = tkReal_T) or (k = tkSingle_T) or (k = tkDouble_T) or
+    (k = tkExtended_T) or (k = tkLongWord_T);
+end;
+
+{ Rewrite every later token that SPELLS `nm` and lexed as a type keyword into a
+  plain identifier.
+
+  Keyed on the SPELLING and not on the KIND, and that is load-bearing: `byte`
+  and `integer` are ONE kind (tkInteger_T, paslexer.inc), so demoting by kind
+  would hand `type Integer = Int64;` a redefined `Byte` as well -- a second
+  type silently changing width, from a declaration that never named it. The
+  spelling comes out of the token pool, never from CurTok.SVal, which describes
+  the CURRENT token and not the one at index i. }
+procedure DemoteTypeKeywordToIdent(fromIdx: Integer; const nm: AnsiString);
+var i: Integer;
+begin
+  for i := fromIdx to TokCount - 1 do
+    if IsRedeclarableTypeKeywordKind(Tokens[i].Kind) and
+       CaseEqual(GetTokenStrFromRaw(Tokens[i].SOffset, Tokens[i].SLen), nm) then
+      Tokens[i].Kind := tkIdent;
+end;
+
+{ `single: Boolean` as a parameter, variable or field, `const Byte = 3`: the
+  builtin type names are identifiers in Pascal, so a declaration may take one.
+  Called when a source has been lexed, with the index of its first token: a type
+  keyword that stands where a name is declared makes that spelling an identifier
+  in the whole source, which then takes the path `longint` always takes (the
+  innermost declaration first, the builtin type last). Other sources keep the
+  keyword.
+
+  A type keyword directly before `:`, or in a comma list of names that ends in
+  `:`, is always a name. Before `=` it is one in a const section; the type
+  section asks TypeDeclNameTokIsIdent, whose demotion reaches the units that
+  follow as well. A method or property of such a name needs nothing, the member
+  parsers accept the keyword; a plain routine is demoted where its heading is
+  parsed (ParseSubroutine).
+  bug-a-a-parameter-named-like-a-builtin-type-is-refused }
+procedure DemoteDeclaredTypeNames(fromIdx: Integer);
+var i, j: Integer; prev, sect: TTokenKind; isName: Boolean;
+begin
+  prev := tkSemicolon;
+  sect := tkSemicolon;
+  for i := fromIdx to TokCount - 2 do
+  begin
+    if IsRedeclarableTypeKeywordKind(Tokens[i].Kind) then
+    begin
+      isName := False;
+      if Tokens[i + 1].Kind = tkEq then
+        isName := (sect = tkConst) and ((prev = tkConst) or (prev = tkSemicolon))
+      else if (prev <> tkFunction) and (prev <> tkProcedure) and (prev <> tkColon) then
+      begin
+        j := i + 1;
+        while (j + 1 < TokCount) and (Tokens[j].Kind = tkComma) and
+              ((Tokens[j + 1].Kind = tkIdent) or IsRedeclarableTypeKeywordKind(Tokens[j + 1].Kind)) do
+          j := j + 2;
+        isName := Tokens[j].Kind = tkColon;
+      end;
+      if isName then
+        DemoteTypeKeywordToIdent(fromIdx, GetTokenStrFromRaw(Tokens[i].SOffset, Tokens[i].SLen));
+    end;
+    prev := Tokens[i].Kind;
+    if (prev = tkConst) or (prev = tkType) or (prev = tkVar) or (prev = tkBegin) then sect := prev;
+  end;
+end;
+
 function LexAppend(const srcText: AnsiString): Integer;
 var
   savedSrcPos, savedSrcLine: Integer;
@@ -973,6 +1042,7 @@ begin
     RecordTokSpan(TokCount, tokStart, SrcPos);
     Inc(TokCount); EnsureTokCapacity(TokCount+1);
   until CurTok.Kind = tkEOF;
+  DemoteDeclaredTypeNames(unitStart);
 
   Source := SavedLexSource;
   SrcPos := savedSrcPos;

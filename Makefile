@@ -12876,6 +12876,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_nestshadowcap26 | diff -u test/test_a_nested_routine_that_shadows_a_captured_variable.expected -
 	./$(COMPILER) test/test_a_programs_own_routine_hides_the_builtin.pas $(TESTTMP)/test_ownhides26
 	$(TESTTMP)/test_ownhides26 | diff -u test/test_a_programs_own_routine_hides_the_builtin.expected -
+	./$(COMPILER) test/test_a_declared_name_may_be_a_builtin_type_name.pas $(TESTTMP)/test_typenames26
+	$(TESTTMP)/test_typenames26 | diff -u test/test_a_declared_name_may_be_a_builtin_type_name.expected -
 	./$(COMPILER) test/test_nested_bare_enclosing_name_delphi.pas $(TESTTMP)/test_nested_bare_delphi26
 	$(TESTTMP)/test_nested_bare_delphi26 | diff -u test/test_nested_bare_enclosing_name_delphi.expected -
 	# hasattr through an UNTYPED PARAMETER -- duck typing's load-bearing
