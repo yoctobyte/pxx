@@ -34,7 +34,7 @@ while read -r u; do
   objs="$objs $o"
 done < "$R/units"
 # shellcheck disable=SC2086
-"$PXX" --link -o "$WORK/build/mksh" $objs > "$WORK/link.log" 2>&1 || { tail -5 "$WORK/link.log" >&2; exit 1; }
+"$PXX" --link -o "$WORK/build/mksh" $objs > "$WORK/link.log" 2>&1 || { tail -n 5 "$WORK/link.log" >&2; exit 1; }
 
 # smoke: an external command (fork, exec, wait), a pipe, a here-document,
 # command substitution with quotes, arithmetic, a function, a case

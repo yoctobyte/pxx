@@ -54,7 +54,7 @@ while read -r prog objs; do
   list=
   for obj in $objs; do list="$list $WORK/obj/$(echo "$obj" | tr / _)"; done
   # shellcheck disable=SC2086 -- the object list is words
-  "$PXX" --link -o "$WORK/bin/$prog" $list > "$WORK/link-$prog.log" 2>&1 || { tail -5 "$WORK/link-$prog.log" >&2; exit 1; }
+  "$PXX" --link -o "$WORK/bin/$prog" $list > "$WORK/link-$prog.log" 2>&1 || { tail -n 5 "$WORK/link-$prog.log" >&2; exit 1; }
 done < "$R/link"
 
 "$WORK/bin/iw" --version | grep -q '^iw version 6\.17' || { echo "onsite: iw --version" >&2; exit 1; }

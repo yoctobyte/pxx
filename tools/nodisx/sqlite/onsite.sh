@@ -38,7 +38,7 @@ for u in sqlite3 shell; do
   [ ! -e "$WORK/obj/$u.fail" ] || { echo "onsite: FAILED $u.c: $(grep -m1 error "$WORK/obj/$u.log")" >&2; exit 1; }
 done
 "$PXX" --link -o "$WORK/sqlite3" "$WORK/obj/sqlite3.o" "$WORK/obj/shell.o" > "$WORK/link.log" 2>&1 \
-  || { tail -5 "$WORK/link.log" >&2; exit 1; }
+  || { tail -n 5 "$WORK/link.log" >&2; exit 1; }
 
 # smoke: the version in the tarball's name, and a query
 want=$(echo "$name" | sed 's/^sqlite-autoconf-\([0-9]\)\([0-9][0-9]\)\([0-9][0-9]\).*/\1.\2.\3/; s/\.0\([0-9]\)/.\1/g')

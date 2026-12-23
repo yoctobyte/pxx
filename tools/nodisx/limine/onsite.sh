@@ -27,10 +27,10 @@ mkdir -p "$WORK/src"
 xzcat "$DL/$name" | tar -xf - -C "$WORK/src" --strip-components=1
 S=$WORK/src
 "$PXX" -std=c99 -D_FILE_OFFSET_BITS=64 -I"$S" -ffile-prefix-map="$S=/usr/src/limine" \
-  "$S/limine.c" "$WORK/limine" > "$WORK/build.log" 2>&1 || { tail -5 "$WORK/build.log" >&2; exit 1; }
+  "$S/limine.c" "$WORK/limine" > "$WORK/build.log" 2>&1 || { tail -n 5 "$WORK/build.log" >&2; exit 1; }
 
 # smoke: the version, and an enroll-config round trip on the shipped EFI
-v=$("$WORK/limine" --version | head -1)
+v=$("$WORK/limine" --version | head -n 1)
 case $v in "Limine "[0-9]*) ;; *) echo "onsite: limine --version said: $v" >&2; exit 1 ;; esac
 cp "$S/BOOTX64.EFI" "$WORK/smoke.efi"
 "$WORK/limine" enroll-config "$WORK/smoke.efi" \

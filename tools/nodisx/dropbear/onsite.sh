@@ -57,7 +57,7 @@ while read -r prog pobjs; do
   for obj in $pobjs; do list="$list $WORK/obj/$(echo "$obj" | tr / _)"; done
   # shellcheck disable=SC2086
   "$PXX" --link -o "$WORK/$prog" $list > "$WORK/link-$prog.log" 2>&1 \
-    || { tail -5 "$WORK/link-$prog.log" >&2; echo "onsite: $prog did not link" >&2; exit 1; }
+    || { tail -n 5 "$WORK/link-$prog.log" >&2; echo "onsite: $prog did not link" >&2; exit 1; }
 done < "$R/link"
 
 # smoke: a key, generated and its public half printed back

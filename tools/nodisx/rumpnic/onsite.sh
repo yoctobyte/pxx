@@ -68,7 +68,7 @@ list=
 while read -r obj rest; do list="$list $WORK/obj/$obj"; done < "$R/units"
 # shellcheck disable=SC2086
 "$PXX" --link --threadsafe -o "$WORK/rumpnic" $list > "$WORK/link.log" 2>&1 \
-  || { echo "onsite: pxx --link failed:" >&2; tail -20 "$WORK/link.log" >&2; exit 1; }
+  || { echo "onsite: pxx --link failed:" >&2; tail -n 20 "$WORK/link.log" >&2; exit 1; }
 echo "onsite: $WORK/rumpnic ($(wc -l < "$R/units") objects)"
 
 if [ -n "$DEST" ]; then

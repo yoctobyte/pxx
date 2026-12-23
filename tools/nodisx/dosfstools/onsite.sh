@@ -40,7 +40,7 @@ while read -r prog units; do
     objs="$objs $o"
   done
   # shellcheck disable=SC2086
-  "$PXX" --link -o "$WORK/bin/$prog" $objs > "$WORK/link-$prog.log" 2>&1 || { tail -5 "$WORK/link-$prog.log" >&2; exit 1; }
+  "$PXX" --link -o "$WORK/bin/$prog" $objs > "$WORK/link-$prog.log" 2>&1 || { tail -n 5 "$WORK/link-$prog.log" >&2; exit 1; }
 done < "$R/units"
 
 # smoke: format a 2 MB image as FAT12 with a label, check it, read the label

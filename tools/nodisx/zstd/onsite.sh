@@ -51,7 +51,7 @@ done
 list=
 for obj in $objs; do list="$list $WORK/obj/$(echo "$obj" | tr / _)"; done
 # shellcheck disable=SC2086
-"$PXX" --link -o "$WORK/zstd" $list > "$WORK/link.log" 2>&1 || { tail -5 "$WORK/link.log" >&2; exit 1; }
+"$PXX" --link -o "$WORK/zstd" $list > "$WORK/link.log" 2>&1 || { tail -n 5 "$WORK/link.log" >&2; exit 1; }
 
 # smoke: compress and decompress through a pipe, single- and multi-threaded
 "$WORK/zstd" --version > /dev/null

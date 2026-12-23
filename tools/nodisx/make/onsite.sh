@@ -53,7 +53,7 @@ done
 list=
 for obj in $objs; do list="$list $WORK/obj/$(echo "$obj" | tr / _)"; done
 # shellcheck disable=SC2086
-"$PXX" --link -o "$WORK/make" $list > "$WORK/link.log" 2>&1 || { tail -5 "$WORK/link.log" >&2; exit 1; }
+"$PXX" --link -o "$WORK/make" $list > "$WORK/link.log" 2>&1 || { tail -n 5 "$WORK/link.log" >&2; exit 1; }
 
 # smoke: the GNU-only features the Rainyday kernel's build uses
 S=$WORK/smoke

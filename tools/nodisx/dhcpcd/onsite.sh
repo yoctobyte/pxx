@@ -58,7 +58,7 @@ done
 list=
 for obj in $objs; do list="$list $WORK/obj/$(echo "$obj" | tr / _)"; done
 # shellcheck disable=SC2086
-"$PXX" --link -o "$WORK/dhcpcd" $list > "$WORK/link.log" 2>&1 || { tail -5 "$WORK/link.log" >&2; exit 1; }
+"$PXX" --link -o "$WORK/dhcpcd" $list > "$WORK/link.log" 2>&1 || { tail -n 5 "$WORK/link.log" >&2; exit 1; }
 
 # smoke: it starts and knows its version
 "$WORK/dhcpcd" --version | grep -q '^dhcpcd 10\.' || { echo "onsite: dhcpcd --version failed" >&2; exit 1; }

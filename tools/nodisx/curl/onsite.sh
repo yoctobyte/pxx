@@ -57,7 +57,7 @@ done
 list=
 for obj in $objs; do list="$list $WORK/obj/$(echo "$obj" | tr / _)"; done
 # shellcheck disable=SC2086
-"$PXX" --link --threadsafe -o "$WORK/curl" $list > "$WORK/link.log" 2>&1 || { tail -5 "$WORK/link.log" >&2; exit 1; }
+"$PXX" --link --threadsafe -o "$WORK/curl" $list > "$WORK/link.log" 2>&1 || { tail -n 5 "$WORK/link.log" >&2; exit 1; }
 
 # smoke: it is built on mbedTLS and fetches a file:// URL
 "$WORK/curl" -V | grep -q 'mbedTLS/' || { echo "onsite: curl -V does not report mbedTLS" >&2; exit 1; }

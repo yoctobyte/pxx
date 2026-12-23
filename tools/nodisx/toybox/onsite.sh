@@ -42,7 +42,7 @@ bad=0
 for f in "$WORK"/obj/*.fail; do
   [ -e "$f" ] || continue
   o=${f%.fail}
-  echo "onsite: FAILED ${o##*/}: $(grep -m1 error "$o.log" || tail -1 "$o.log")" >&2
+  echo "onsite: FAILED ${o##*/}: $(grep -m1 error "$o.log" || tail -n 1 "$o.log")" >&2
   bad=$((bad + 1))
 done
 [ "$bad" = 0 ] || { echo "onsite: $bad units failed" >&2; exit 1; }
@@ -51,7 +51,7 @@ done
 objs=
 while read -r obj rest; do objs="$objs $WORK/obj/$obj"; done < "$R/compile.list"
 # shellcheck disable=SC2086
-"$PXX" --link -o "$WORK/toybox" $objs > "$WORK/link.log" 2>&1 || { tail -5 "$WORK/link.log" >&2; exit 1; }
+"$PXX" --link -o "$WORK/toybox" $objs > "$WORK/link.log" 2>&1 || { tail -n 5 "$WORK/link.log" >&2; exit 1; }
 "$WORK/toybox" echo "toybox ok" > /dev/null || { echo "onsite: the binary does not run" >&2; exit 1; }
 n=$("$WORK/toybox" | wc -w)
 echo "onsite: $WORK/toybox ($n applets)"

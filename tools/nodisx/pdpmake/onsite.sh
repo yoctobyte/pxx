@@ -44,7 +44,7 @@ read -r prog objs < "$R/link"
 list=
 for o in $objs; do list="$list $WORK/obj/$o"; done
 # shellcheck disable=SC2086 -- the object list is words
-"$PXX" --link -o "$WORK/$prog" $list > "$WORK/link.log" 2>&1 || { tail -5 "$WORK/link.log" >&2; exit 1; }
+"$PXX" --link -o "$WORK/$prog" $list > "$WORK/link.log" 2>&1 || { tail -n 5 "$WORK/link.log" >&2; exit 1; }
 
 # smoke: a target from a prerequisite, then nothing to do
 mkdir -p "$WORK/smoke"

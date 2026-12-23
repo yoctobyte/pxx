@@ -76,7 +76,7 @@ while read -r obj rest; do list="$list $WORK/obj/$obj"; done < "$R/units"
 # shellcheck disable=SC2086
 "$PXX" --link --threadsafe --wrap=linux_pci_register_driver --wrap=linux_pci_register_drm_driver \
   -o "$WORK/drmhost-$TARGET" $list > "$WORK/link.log" 2>&1 \
-  || { echo "onsite: pxx --link failed:" >&2; grep -v '^function-sections' "$WORK/link.log" | tail -20 >&2; exit 1; }
+  || { echo "onsite: pxx --link failed:" >&2; grep -v '^function-sections' "$WORK/link.log" | tail -n 20 >&2; exit 1; }
 echo "onsite: $WORK/drmhost-$TARGET ($(wc -l < "$R/units") objects)"
 
 if [ -n "$DEST" ]; then

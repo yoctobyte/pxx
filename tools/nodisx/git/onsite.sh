@@ -64,7 +64,7 @@ while read -r prog objs; do
   for obj in $objs; do list="$list $WORK/obj/$(echo "$obj" | tr / _)"; done
   # shellcheck disable=SC2086
   "$PXX" --link --threadsafe -o "$WORK/$prog" $list > "$WORK/link-$prog.log" 2>&1 \
-    || { tail -5 "$WORK/link-$prog.log" >&2; exit 1; }
+    || { tail -n 5 "$WORK/link-$prog.log" >&2; exit 1; }
 done < "$R/link"
 
 # smoke: a repository with one commit, read back

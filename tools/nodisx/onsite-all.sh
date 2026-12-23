@@ -34,7 +34,7 @@ for t in $ORDER; do
     ok=$((ok + 1))
   else
     echo "onsite-all: $t FAILED ($(( $(date +%s) - s )) s):"
-    tail -5 "$WORK/$t.log" | sed 's/^/  /'
+    tail -n 5 "$WORK/$t.log" | sed 's/^/  /'
     bad=$((bad + 1))
   fi
 done

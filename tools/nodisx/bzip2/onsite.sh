@@ -48,7 +48,7 @@ while read -r prog objs; do
   list=
   for obj in $objs; do list="$list $WORK/obj/$obj"; done
   # shellcheck disable=SC2086
-  "$PXX" --link -o "$WORK/$prog" $list > "$WORK/$prog.link.log" 2>&1 || { tail -5 "$WORK/$prog.link.log" >&2; exit 1; }
+  "$PXX" --link -o "$WORK/$prog" $list > "$WORK/$prog.link.log" 2>&1 || { tail -n 5 "$WORK/$prog.link.log" >&2; exit 1; }
 done < "$R/link"
 
 # smoke: the reference files bzip2 ships, compressed and decompressed
