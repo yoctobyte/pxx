@@ -4978,7 +4978,19 @@ begin
      (ASTRight[node] >= 0) and (ASTKind[ASTRight[node]] = AN_PAIR) and
      (ASTLeft[ASTRight[node]] >= 0) then
   begin
-    Result := CNodePointeeTk(ASTLeft[ASTRight[node]]);
+    { still C11 6.5.15p6 (the AN_TERNARY arm below): a null pointer
+      constant arm takes the other's type, else a void * arm makes it void *
+      (Linux's __is_constexpr; c_voidcond26 was red from this early exit) }
+    inner := ASTRight[ASTRight[node]];
+    if CNodeIsNullPtrConst(ASTLeft[ASTRight[node]]) and (inner >= 0) then
+      Result := CNodePointeeTk(inner)
+    else
+    begin
+      Result := CNodePointeeTk(ASTLeft[ASTRight[node]]);
+      if (inner >= 0) and not CNodeIsNullPtrConst(inner) and
+         (CNodePointeeTk(inner) = Ord(tyUnknown)) then
+        Result := Ord(tyUnknown);
+    end;
     Exit;
   end;
   { An ARRAY compound literal decays to a pointer whose pointee is the array's
