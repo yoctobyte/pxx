@@ -20981,6 +20981,15 @@ test-core: $(COMPILER)
 	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
 	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
 	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
+	      test/cpp17/a_destructor_may_catch_its_own_throw_during_unwinding.cpp $(TESTTMP)/cx17_eh_dtorcatch > $(TESTTMP)/cx17_eh_dtorcatch.err 2>&1 \
+	      || { echo "=== cxx17 a_destructor_may_catch_its_own_throw_during_unwinding does not compile ==="; grep 'error' $(TESTTMP)/cx17_eh_dtorcatch.err | head -3; exit 1; }; \
+	    g++ -w -o $(TESTTMP)/cx17_eh_dtorcatch.gxx test/cpp17/a_destructor_may_catch_its_own_throw_during_unwinding.cpp || exit 1; \
+	    tools/expect_same.sh cx17_eh_dtorcatch "$$($(TESTTMP)/cx17_eh_dtorcatch)" "$$($(TESTTMP)/cx17_eh_dtorcatch.gxx)" || exit 1; \
+	    tools/expect_same.sh cx17_eh_dtorcatch_terminate "$$($(TESTTMP)/cx17_eh_dtorcatch x 2>&1 | grep -v Aborted; echo rc=$$?)" \
+	      "$$($(TESTTMP)/cx17_eh_dtorcatch.gxx x 2>&1 | grep -v Aborted; echo rc=$$?)" || exit 1; \
+	    ./$(COMPILER) --cxx17 -nostdinc -D__cplusplus=201703L -D__GNUG__=15 -D__x86_64__=1 -D__linux__=1 \
+	      -I/usr/include/c++/15 -I/usr/include/x86_64-linux-gnu/c++/15 -I/usr/lib/gcc/x86_64-linux-gnu/15/include \
+	      -I/usr/include/x86_64-linux-gnu -I/usr/include -include tools/cxx/gxx15-cxx17-predefs.h \
 	      test/cpp17/eh_lib.cpp $(TESTTMP)/cx17_eh_lib > $(TESTTMP)/cx17_eh_lib.err 2>&1 \
 	      || { echo "=== cxx17 eh_lib does not compile ==="; grep 'error' $(TESTTMP)/cx17_eh_lib.err | head -3; exit 1; }; \
 	    g++ -w -o $(TESTTMP)/cx17_eh_lib.gxx test/cpp17/eh_lib.cpp || exit 1; \

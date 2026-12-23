@@ -80,6 +80,9 @@ struct pxx_cxx_state {
   pxx_cxx_rec *caught;         /* being handled, innermost first */
   int uncaught;
   int in_cleanup;              /* a destructor is running during unwinding */
+  pxx_cxx_frame *cleanup_top;  /* the frame that unwinding is headed for:
+                                  a throw that would reach it (or beyond)
+                                  leaves the running destructor */
 };
 /* one state for the program: every object a C++ unit compiles into
    carries this runtime (self-contained objects, the default), and its
@@ -168,12 +171,22 @@ static void pxx_cxx_propagate(pxx_cxx_rec *r)
   pxx_cxx_frame *f = pxx_cxx_st.top;
   pxx_cxx_st.propagating = r;
   if (!f || f->guard) pxx_cxx_terminate_with(r);
+  /* a destructor that throws while the stack unwinds for another exception:
+     terminate when nothing inside the destructor catches it, so when the
+     nearest try is still the one unwinding was headed for. One the
+     destructor catches itself is fine (fmt's iterator_buffer flushes in
+     its destructor under try/catch (...)) */
+  if (pxx_cxx_st.in_cleanup && f == pxx_cxx_st.cleanup_top) pxx_cxx_terminate_with(r);
   while (pxx_cxx_st.cleanups != f->cleanup_mark) {
     pxx_cxx_cleanup *c = pxx_cxx_st.cleanups;
+    pxx_cxx_frame *saved_top = pxx_cxx_st.cleanup_top;
     pxx_cxx_st.cleanups = c->prev;
     pxx_cxx_st.in_cleanup++;
+    pxx_cxx_st.cleanup_top = f;
     c->fn(c->obj);
+    pxx_cxx_st.cleanup_top = saved_top;
     pxx_cxx_st.in_cleanup--;
+    pxx_cxx_st.propagating = r;   /* one caught inside the destructor ended */
   }
   /* A handler running with the frame stack at f (or deeper) is abandoned by
      this jump: its catch clause ends here, as if it had reached its end --
@@ -203,8 +216,6 @@ __attribute__((weak)) void pxx_cxx_throw(void *obj, const void *type_info, void 
   r->dtor = dtor;
   r->handlers = 0;
   r->rethrown = 0;
-  /* a destructor that throws while the stack unwinds for another exception */
-  if (pxx_cxx_st.in_cleanup) pxx_cxx_terminate_with(r);
   pxx_cxx_st.uncaught++;
   pxx_cxx_propagate(r);
 }
