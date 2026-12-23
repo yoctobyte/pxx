@@ -1,0 +1,21 @@
+# The str predicates answer for characters, not ASCII bytes: 'é'.isalpha() was
+# False. The hashes cover the BMP and every 7th code point above it, and are
+# the ones CPython 3.14 (Unicode 16) computes.
+names = ["alpha", "alnum", "upper", "lower", "digit", "decimal", "numeric", "space", "title", "identifier"]
+hs = [0] * 10
+for c in list(range(0x10000)) + list(range(0x10000, 0x110000, 7)):
+    if c < 0xD800 or c > 0xDFFF:
+        s = chr(c)
+        fs = [s.isalpha(), s.isalnum(), s.isupper(), s.islower(), s.isdigit(), s.isdecimal(), s.isnumeric(), s.isspace(), s.istitle(), s.isidentifier()]
+        for i in range(10):
+            hs[i] = (hs[i] * 31 + c * fs[i]) % 1000000007
+for i in range(10):
+    print(names[i], hs[i])
+def show(s):
+    print(repr(s), s.isalpha(), s.isalnum(), s.isupper(), s.islower(), s.isdigit(), s.isdecimal(), s.isnumeric(), s.isspace(), s.istitle(), s.isidentifier())
+for w in ("", "é", "日本", "ÉA", "É É", "éa1", "É1", "²", "½٣", "ǅa", "aǅ", "\u2003\xa0", "\x1c ", "a b", "Élan Vital", "ÉLan", "_é", "1é", "éé·", "class", "123", "Ab1Cd", " "):
+    show(w)
+def dyn(v):
+    return (v.isidentifier(), v.isdecimal(), v.isalpha())
+print(dyn("é"), dyn("12"))
+print(eval("[s.isidentifier(), s.isprintable(), s.isdecimal()]", {"s": "é"}))

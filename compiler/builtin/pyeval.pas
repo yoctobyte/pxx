@@ -4686,8 +4686,24 @@ begin
   r^.Payload := Int64(NativeInt(PyMakeClosureObj(c)));   { payload = closure-obj pointer }
 end;
 
+{ The mapping a caller put in globals as '__builtins__', which then holds all
+  the builtin names there are; nil when there is none. None is refused at the
+  first lookup, as in CPython. }
+function SuppliedBuiltins: TPyDict;
+var v: Variant; o: Pointer;
+begin
+  Result := nil;
+  if (EnvG = nil) or (EnvG.indexof('__builtins__') < 0) then Exit;
+  v := EnvG.fetch('__builtins__');
+  if pyvartag(v) = 0 then
+    raise TypeError.Create('''NoneType'' object is not subscriptable');
+  if pyvartag(v) <> 7 then Exit;
+  o := pyvarobj(v);
+  if (o <> nil) and (TObject(o) is TPyDict) then Result := TPyDict(o);
+end;
+
 procedure EnvGet(const name: AnsiString; var res: Variant);
-var i: Integer; tc: Int64;
+var i: Integer; tc: Int64; bd: TPyDict;
 begin
   i := LclFind(name);
   if i >= 0 then
@@ -4699,7 +4715,15 @@ begin
     res := EnvG.fetch(name)
   else
   begin
-    tc := PyTypeCode(name);
+    tc := -1;
+    bd := nil;
+    if Executing and (FnFind(name) < 0) then bd := SuppliedBuiltins;
+    if bd = nil then tc := PyTypeCode(name)
+    else if bd.indexof(name) >= 0 then
+    begin
+      res := bd.fetch(name);
+      Exit;
+    end;
     if tc >= 0 then
     begin PPyRec(@res)^.VType := PY_TYPETAG; PPyRec(@res)^.Payload := tc; end
     else if FnFind(name) >= 0 then
@@ -4710,8 +4734,8 @@ begin
       res := MakeNone      { walking a skipped branch — names may be undefined }
     else
     begin
-      EvalError('name not defined: ' + name);
       res := MakeNone;
+      raise NameError.Create('name ''' + name + ''' is not defined');
     end;
   end;
 end;
@@ -5477,7 +5501,7 @@ begin
     write(s); write(endc);
     res := MakeNone; Exit;
   end;
-  EvalError('unknown call: ' + name + '()');
+  raise NameError.Create('name ''' + name + ''' is not defined');
   res := MakeNone;
 end;
 
@@ -5494,6 +5518,7 @@ var
   kwname, endKw, sepKw: AnsiString;
   haveEnd, haveSep: Boolean;
   vmobj: Pointer;
+  bd: TPyDict;
 begin
   ExpectOp('(');
   args := TPyList.Create;
@@ -5562,6 +5587,23 @@ begin
     res := pyvar_callv_kw_star(v, args, TPyList(nil), TPyList(nil));
     args.Free;
     Exit;
+  end;
+  bd := SuppliedBuiltins;
+  if bd <> nil then
+  begin
+    if bd.indexof(callee) < 0 then
+    begin
+      args.Free;
+      raise NameError.Create('name ''' + callee + ''' is not defined');
+    end;
+    { print with sep= or end= keeps the builtin's own path }
+    if (not haveEnd) and (not haveSep) then
+    begin
+      v := bd.fetch(callee);
+      res := pyvar_callv_kw_star(v, args, TPyList(nil), TPyList(nil));
+      args.Free;
+      Exit;
+    end;
   end;
   CallBuiltin(callee, args, endKw, sepKw, haveEnd, haveSep, res);
   args.Free;
@@ -5831,7 +5873,9 @@ begin
     else res := MakeStr(pystr_expandtabs(s));
   end
   else if mname = 'isdigit' then res := pyvar_of_bool(pystr_isdigit(s))
-  else if mname = 'isdecimal' then res := pyvar_of_bool(pystr_isdigit(s))
+  else if mname = 'isdecimal' then res := pyvar_of_bool(pystr_isdecimal(s))
+  else if mname = 'isidentifier' then res := pyvar_of_bool(pystr_isidentifier(s))
+  else if mname = 'isprintable' then res := pyvar_of_bool(pystr_isprintable(s))
   else if mname = 'isnumeric' then res := pyvar_of_bool(pystr_isnumeric(s))
   else if mname = 'isalpha' then res := pyvar_of_bool(pystr_isalpha(s))
   else if mname = 'isalnum' then res := pyvar_of_bool(pystr_isalnum(s))
@@ -8575,7 +8619,7 @@ end;
   flushed back — an expression binds no names. }
 procedure EvalPyExpr(const src: AnsiString; g: TPyDict; l: TPyDict;
                      var res: Variant);
-var cslot, si: Integer;
+var cslot, si: Integer; tup: TPyList; v: Variant;
 begin
   EnvG := g;
   LclN := 0;
@@ -8607,6 +8651,21 @@ begin
   Cur := 0;
   SkipSeparators;
   ParseExpr(res);
+  if IsOp(',') then
+  begin
+    { a bare tuple: eval("a, b") }
+    tup := TPyList.Create;
+    pylist_mark_tuple(tup);
+    tup.append(res);
+    while IsOp(',') do
+    begin
+      Advance;
+      if (CurKind = PK_EOF) or (CurKind = PK_NL) or (CurKind = PK_DEDENT) then Break;
+      ParseExpr(v);
+      tup.append(v);
+    end;
+    res := tup;
+  end;
   SkipSeparators;
   { CPython's eval takes an EXPRESSION, not a suite: `eval("x = 1")` is a
     SyntaxError there. Refusing trailing tokens keeps that, and keeps the much

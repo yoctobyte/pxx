@@ -1,0 +1,28 @@
+# exec and eval honour a caller's __builtins__, an unknown name is a NameError
+# the program can catch, and eval takes a bare tuple.
+def t(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__, e)
+def ex(src, d):
+    exec(src, d, d)
+    return d.get("n")
+def two(x):
+    return x * 2
+t(lambda: ex("n = len([1,2,3])", {"__builtins__": {}}))
+t(lambda: ex("n = len([1,2,3])", {"__builtins__": {"len": len}}))
+t(lambda: ex("n = len(4)", {"__builtins__": {"len": two}}))
+t(lambda: ex("n = len([1,2,3])", {}))
+t(lambda: ex("n = int", {"__builtins__": {}}))
+t(lambda: ex("n = 1 + 2 if True else None", {"__builtins__": {}}))
+t(lambda: ex("def f(a):\n    return a + 1\nn = f(2)", {"__builtins__": {}}))
+t(lambda: eval("sum([1, 2])", {"__builtins__": {}}))
+t(lambda: eval("x + 1", {"__builtins__": {}, "x": 4}))
+t(lambda: eval("abs(-1)", {"__builtins__": None}))
+t(lambda: eval("nope + 1"))
+t(lambda: eval("nope(1)", {}))
+t(lambda: eval("1, 'a'"))
+t(lambda: eval("1,"))
+t(lambda: eval("(1, 2), 3"))
+print(eval("1 + 1"))

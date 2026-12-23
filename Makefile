@@ -6306,6 +6306,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_str_predicates_unicode.npy $(TESTTMP)/test_nilpy_spru26
+	$(TESTTMP)/test_nilpy_spru26 | diff -u test/test_nilpy_str_predicates_unicode.expected -
+	./$(COMPILER) test/test_nilpy_exec_supplied_builtins.npy $(TESTTMP)/test_nilpy_xbld26
+	$(TESTTMP)/test_nilpy_xbld26 | diff -u test/test_nilpy_exec_supplied_builtins.expected -
+	./$(COMPILER) test/test_nilpy_format_spec_against_cpython.npy $(TESTTMP)/test_nilpy_fspc26
+	$(TESTTMP)/test_nilpy_fspc26 | diff -u test/test_nilpy_format_spec_against_cpython.expected -
 	./$(COMPILER) test/test_nilpy_string_builders.npy $(TESTTMP)/test_nilpy_sbld26
 	$(TESTTMP)/test_nilpy_sbld26 | diff -u test/test_nilpy_string_builders.expected -
 	./$(COMPILER) test/test_nilpy_repr_unicode_printable.npy $(TESTTMP)/test_nilpy_runi26

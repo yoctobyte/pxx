@@ -3552,6 +3552,8 @@ function pystr_translate(const s: AnsiString; t: TPyDict): AnsiString;
 function pystr_isspace(const s: AnsiString): Boolean;
 { CPython: "".isdigit()/.isalpha()/.isupper()/.islower() are all FALSE — the
   all-quantifier does not hold vacuously for any of them. }
+function pystr_isdecimal(const s: AnsiString): Boolean;
+function pystr_isidentifier(const s: AnsiString): Boolean;
 function pystr_isdigit(const s: AnsiString): Boolean;
 function pystr_isnumeric(const s: AnsiString): Boolean;
 function pystr_istitle(const s: AnsiString): Boolean;
@@ -4444,98 +4446,581 @@ begin
     raise ValueError.Create('substring not found');
 end;
 
-function pystr_isdigit(const s: AnsiString): Boolean;
-var i: Integer;
+function PyUtf8At(const s: AnsiString; i: Integer; var len: Integer): Integer; forward;
+
+{ What the str predicates ask, one bit each; CPython's answers, Unicode 16.0.0.
+  A character's class is the last run at or before it: PyUniRun* hold where the
+  runs start, PyUniCls* index PyUniMask. Classes 0 and 1 are runs in which upper
+  and lower case alternate, starting with an upper and a lower case letter. ESP has the table up to U+05FF
+  only, for its flash: a letter past that has no class there. }
+const
+  PYU_UPPER = 1; PYU_LOWER = 2; PYU_TITLE = 4; PYU_ALPHA = 8;
+  PYU_DECIMAL = 16; PYU_DIGIT = 32; PYU_NUMERIC = 64; PYU_SPACE = 128;
+  PYU_IDSTART = 256; PYU_IDCONT = 512;
+  PYU_ALNUM = PYU_ALPHA or PYU_DECIMAL or PYU_DIGIT or PYU_NUMERIC;
+  PyUniMask: array[0..23] of Word = (
+    0, 0, 0, 1, 2, 8, 10, 64, 96, 128, 512, 514, 520, 608, 624, 768, 776, 777,
+    778, 780, 832, 833, 834, 840);
+{$ifdef PXX_PLATFORM_ESP}
+  PyUniRunBmp: array[0..175] of Word = (
+    $80, $85, $86, $A0, $A1, $AA, $AB, $B2, $B4, $B5, $B6, $B7, $B8, $B9, $BA,
+    $BB, $BC, $BF, $C0, $D7, $D8, $DF, $F7, $F8, $100, $137, $139, $148, $14A,
+    $178, $17A, $17E, $181, $183, $186, $188, $189, $18C, $18E, $192, $193,
+    $195, $196, $199, $19C, $19E, $19F, $1A1, $1A6, $1A8, $1A9, $1AA, $1AC,
+    $1AD, $1AE, $1B0, $1B1, $1B4, $1B7, $1B9, $1BB, $1BC, $1BD, $1C0, $1C4,
+    $1C5, $1C6, $1C7, $1C8, $1C9, $1CA, $1CB, $1CC, $1DC, $1DE, $1EF, $1F1,
+    $1F2, $1F3, $1F6, $1F9, $233, $23A, $23C, $23D, $23F, $241, $242, $243,
+    $247, $24F, $294, $295, $2B9, $2C0, $2C2, $2C6, $2D2, $2E0, $2E5, $2EC,
+    $2ED, $2EE, $2EF, $300, $345, $346, $370, $374, $375, $376, $377, $378,
+    $37A, $37B, $37E, $37F, $380, $386, $387, $388, $38B, $38C, $38D, $38E,
+    $390, $391, $3A2, $3A3, $3AC, $3CF, $3D0, $3D2, $3D5, $3D8, $3EF, $3F4,
+    $3F5, $3F6, $3F7, $3F8, $3F9, $3FB, $3FD, $430, $460, $482, $483, $488,
+    $48A, $4C0, $4C2, $4CE, $4D0, $530, $531, $557, $559, $55A, $560, $589,
+    $591, $5BE, $5BF, $5C0, $5C1, $5C3, $5C4, $5C6, $5C7, $5C8, $5D0, $5EB,
+    $5EF, $5F3, $600);
+  PyUniClsBmp: array[0..175] of Byte = (
+    2, 9, 2, 9, 2, 18, 2, 8, 2, 18, 2, 10, 2, 8, 18, 2, 7, 2, 17, 2, 17, 18,
+    2, 18, 0, 18, 0, 18, 0, 17, 1, 18, 17, 1, 17, 18, 17, 18, 17, 18, 17, 18,
+    17, 18, 17, 18, 17, 1, 17, 18, 17, 18, 17, 18, 17, 18, 17, 1, 17, 18, 16,
+    17, 18, 16, 17, 19, 18, 17, 19, 18, 17, 19, 1, 18, 0, 18, 17, 19, 1, 17,
+    1, 18, 17, 18, 17, 18, 17, 18, 17, 1, 18, 16, 18, 16, 18, 2, 16, 2, 18, 2,
+    16, 2, 16, 2, 10, 11, 10, 0, 16, 2, 17, 18, 2, 6, 18, 2, 17, 2, 17, 10,
+    17, 2, 17, 2, 17, 18, 17, 2, 17, 18, 17, 18, 17, 18, 0, 18, 17, 18, 2, 17,
+    18, 17, 18, 17, 18, 0, 2, 10, 2, 0, 17, 1, 18, 0, 2, 17, 2, 16, 2, 18, 2,
+    10, 2, 10, 2, 10, 2, 10, 2, 10, 2, 16, 2, 16, 2, 2);
+{$else}
+  PyUniRunBmp: array[0..1464] of Word = (
+    $80, $85, $86, $A0, $A1, $AA, $AB, $B2, $B4, $B5, $B6, $B7, $B8, $B9, $BA,
+    $BB, $BC, $BF, $C0, $D7, $D8, $DF, $F7, $F8, $100, $137, $139, $148, $14A,
+    $178, $17A, $17E, $181, $183, $186, $188, $189, $18C, $18E, $192, $193,
+    $195, $196, $199, $19C, $19E, $19F, $1A1, $1A6, $1A8, $1A9, $1AA, $1AC,
+    $1AD, $1AE, $1B0, $1B1, $1B4, $1B7, $1B9, $1BB, $1BC, $1BD, $1C0, $1C4,
+    $1C5, $1C6, $1C7, $1C8, $1C9, $1CA, $1CB, $1CC, $1DC, $1DE, $1EF, $1F1,
+    $1F2, $1F3, $1F6, $1F9, $233, $23A, $23C, $23D, $23F, $241, $242, $243,
+    $247, $24F, $294, $295, $2B9, $2C0, $2C2, $2C6, $2D2, $2E0, $2E5, $2EC,
+    $2ED, $2EE, $2EF, $300, $345, $346, $370, $374, $375, $376, $377, $378,
+    $37A, $37B, $37E, $37F, $380, $386, $387, $388, $38B, $38C, $38D, $38E,
+    $390, $391, $3A2, $3A3, $3AC, $3CF, $3D0, $3D2, $3D5, $3D8, $3EF, $3F4,
+    $3F5, $3F6, $3F7, $3F8, $3F9, $3FB, $3FD, $430, $460, $482, $483, $488,
+    $48A, $4C0, $4C2, $4CE, $4D0, $530, $531, $557, $559, $55A, $560, $589,
+    $591, $5BE, $5BF, $5C0, $5C1, $5C3, $5C4, $5C6, $5C7, $5C8, $5D0, $5EB,
+    $5EF, $5F3, $610, $61B, $620, $64B, $660, $66A, $66E, $670, $671, $6D4,
+    $6D5, $6D6, $6DD, $6DF, $6E5, $6E7, $6E9, $6EA, $6EE, $6F0, $6FA, $6FD,
+    $6FF, $700, $710, $711, $712, $730, $74B, $74D, $7A6, $7B1, $7B2, $7C0,
+    $7CA, $7EB, $7F4, $7F6, $7FA, $7FB, $7FD, $7FE, $800, $816, $81A, $81B,
+    $824, $825, $828, $829, $82E, $840, $859, $85C, $860, $86B, $870, $888,
+    $889, $88F, $897, $8A0, $8CA, $8E2, $8E3, $904, $93A, $93D, $93E, $950,
+    $951, $958, $962, $964, $966, $970, $971, $981, $984, $985, $98D, $98F,
+    $991, $993, $9A9, $9AA, $9B1, $9B2, $9B3, $9B6, $9BA, $9BC, $9BD, $9BE,
+    $9C5, $9C7, $9C9, $9CB, $9CE, $9CF, $9D7, $9D8, $9DC, $9DE, $9DF, $9E2,
+    $9E4, $9E6, $9F0, $9F2, $9F4, $9FA, $9FC, $9FD, $9FE, $9FF, $A01, $A04,
+    $A05, $A0B, $A0F, $A11, $A13, $A29, $A2A, $A31, $A32, $A34, $A35, $A37,
+    $A38, $A3A, $A3C, $A3D, $A3E, $A43, $A47, $A49, $A4B, $A4E, $A51, $A52,
+    $A59, $A5D, $A5E, $A5F, $A66, $A70, $A72, $A75, $A76, $A81, $A84, $A85,
+    $A8E, $A8F, $A92, $A93, $AA9, $AAA, $AB1, $AB2, $AB4, $AB5, $ABA, $ABC,
+    $ABD, $ABE, $AC6, $AC7, $ACA, $ACB, $ACE, $AD0, $AD1, $AE0, $AE2, $AE4,
+    $AE6, $AF0, $AF9, $AFA, $B00, $B01, $B04, $B05, $B0D, $B0F, $B11, $B13,
+    $B29, $B2A, $B31, $B32, $B34, $B35, $B3A, $B3C, $B3D, $B3E, $B45, $B47,
+    $B49, $B4B, $B4E, $B55, $B58, $B5C, $B5E, $B5F, $B62, $B64, $B66, $B70,
+    $B71, $B72, $B78, $B82, $B83, $B84, $B85, $B8B, $B8E, $B91, $B92, $B96,
+    $B99, $B9B, $B9C, $B9D, $B9E, $BA0, $BA3, $BA5, $BA8, $BAB, $BAE, $BBA,
+    $BBE, $BC3, $BC6, $BC9, $BCA, $BCE, $BD0, $BD1, $BD7, $BD8, $BE6, $BF0,
+    $BF3, $C00, $C05, $C0D, $C0E, $C11, $C12, $C29, $C2A, $C3A, $C3C, $C3D,
+    $C3E, $C45, $C46, $C49, $C4A, $C4E, $C55, $C57, $C58, $C5B, $C5D, $C5E,
+    $C60, $C62, $C64, $C66, $C70, $C78, $C7F, $C80, $C81, $C84, $C85, $C8D,
+    $C8E, $C91, $C92, $CA9, $CAA, $CB4, $CB5, $CBA, $CBC, $CBD, $CBE, $CC5,
+    $CC6, $CC9, $CCA, $CCE, $CD5, $CD7, $CDD, $CDF, $CE0, $CE2, $CE4, $CE6,
+    $CF0, $CF1, $CF3, $CF4, $D00, $D04, $D0D, $D0E, $D11, $D12, $D3B, $D3D,
+    $D3E, $D45, $D46, $D49, $D4A, $D4E, $D4F, $D54, $D57, $D58, $D5F, $D62,
+    $D64, $D66, $D70, $D79, $D7A, $D80, $D81, $D84, $D85, $D97, $D9A, $DB2,
+    $DB3, $DBC, $DBD, $DBE, $DC0, $DC7, $DCA, $DCB, $DCF, $DD5, $DD6, $DD7,
+    $DD8, $DE0, $DE6, $DF0, $DF2, $DF4, $E01, $E31, $E32, $E33, $E34, $E3B,
+    $E40, $E47, $E4F, $E50, $E5A, $E81, $E83, $E84, $E85, $E86, $E8B, $E8C,
+    $EA4, $EA5, $EA6, $EA7, $EB1, $EB2, $EB3, $EB4, $EBD, $EBE, $EC0, $EC5,
+    $EC6, $EC7, $EC8, $ECF, $ED0, $EDA, $EDC, $EE0, $F00, $F01, $F18, $F1A,
+    $F20, $F2A, $F34, $F35, $F36, $F37, $F38, $F39, $F3A, $F3E, $F40, $F48,
+    $F49, $F6D, $F71, $F85, $F86, $F88, $F8D, $F98, $F99, $FBD, $FC6, $FC7,
+    $1000, $102B, $103F, $1040, $104A, $1050, $1056, $105A, $105E, $1061,
+    $1062, $1065, $1067, $106E, $1071, $1075, $1082, $108E, $108F, $1090,
+    $109A, $109E, $10A0, $10C6, $10C7, $10C8, $10CD, $10CE, $10D0, $10FB,
+    $10FC, $1100, $1249, $124A, $124E, $1250, $1257, $1258, $1259, $125A,
+    $125E, $1260, $1289, $128A, $128E, $1290, $12B1, $12B2, $12B6, $12B8,
+    $12BF, $12C0, $12C1, $12C2, $12C6, $12C8, $12D7, $12D8, $1311, $1312,
+    $1316, $1318, $135B, $135D, $1360, $1369, $1372, $137D, $1380, $1390,
+    $13A0, $13F6, $13F8, $13FE, $1401, $166D, $166F, $1680, $1681, $169B,
+    $16A0, $16EB, $16EE, $16F1, $16F9, $1700, $1712, $1716, $171F, $1732,
+    $1735, $1740, $1752, $1754, $1760, $176D, $176E, $1771, $1772, $1774,
+    $1780, $17B4, $17D4, $17D7, $17D8, $17DC, $17DD, $17DE, $17E0, $17EA,
+    $17F0, $17FA, $180B, $180E, $180F, $1810, $181A, $1820, $1879, $1880,
+    $1885, $1887, $18A9, $18AA, $18AB, $18B0, $18F6, $1900, $191F, $1920,
+    $192C, $1930, $193C, $1946, $1950, $196E, $1970, $1975, $1980, $19AC,
+    $19B0, $19CA, $19D0, $19DA, $19DB, $1A00, $1A17, $1A1C, $1A20, $1A55,
+    $1A5F, $1A60, $1A7D, $1A7F, $1A80, $1A8A, $1A90, $1A9A, $1AA7, $1AA8,
+    $1AB0, $1ABE, $1ABF, $1ACF, $1B00, $1B05, $1B34, $1B45, $1B4D, $1B50,
+    $1B5A, $1B6B, $1B74, $1B80, $1B83, $1BA1, $1BAE, $1BB0, $1BBA, $1BE6,
+    $1BF4, $1C00, $1C24, $1C38, $1C40, $1C4A, $1C4D, $1C50, $1C5A, $1C7E,
+    $1C80, $1C89, $1C8A, $1C8B, $1C90, $1CBB, $1CBD, $1CC0, $1CD0, $1CD3,
+    $1CD4, $1CE9, $1CED, $1CEE, $1CF4, $1CF5, $1CF7, $1CFA, $1CFB, $1D00,
+    $1DC0, $1E00, $1E95, $1E9E, $1EFF, $1F08, $1F10, $1F16, $1F18, $1F1E,
+    $1F20, $1F28, $1F30, $1F38, $1F40, $1F46, $1F48, $1F4E, $1F50, $1F58,
+    $1F59, $1F5A, $1F5B, $1F5C, $1F5D, $1F5E, $1F5F, $1F60, $1F68, $1F70,
+    $1F7E, $1F80, $1F88, $1F90, $1F98, $1FA0, $1FA8, $1FB0, $1FB5, $1FB6,
+    $1FB8, $1FBC, $1FBD, $1FBE, $1FBF, $1FC2, $1FC5, $1FC6, $1FC8, $1FCC,
+    $1FCD, $1FD0, $1FD4, $1FD6, $1FD8, $1FDC, $1FE0, $1FE8, $1FED, $1FF2,
+    $1FF5, $1FF6, $1FF8, $1FFC, $1FFD, $2000, $200B, $200C, $200E, $2028,
+    $202A, $202F, $2030, $203F, $2041, $2054, $2055, $205F, $2060, $2070,
+    $2071, $2072, $2074, $207A, $207F, $2080, $208A, $2090, $209D, $20D0,
+    $20DD, $20E1, $20E2, $20E5, $20F1, $2102, $2103, $2107, $2108, $210A,
+    $210B, $210E, $2110, $2113, $2114, $2115, $2116, $2118, $2119, $211E,
+    $2124, $2125, $2126, $2127, $2128, $2129, $212A, $212E, $212F, $2130,
+    $2134, $2135, $2139, $213A, $213C, $213E, $2140, $2145, $2146, $214A,
+    $214E, $214F, $2150, $2160, $2170, $2180, $2183, $2184, $2185, $2189,
+    $218A, $2460, $2469, $2474, $247D, $2488, $2491, $249C, $24B6, $24D0,
+    $24EA, $24EB, $24F5, $24FE, $24FF, $2500, $2776, $277F, $2780, $2789,
+    $278A, $2793, $2794, $2C00, $2C30, $2C60, $2C61, $2C62, $2C65, $2C67,
+    $2C6D, $2C71, $2C72, $2C73, $2C75, $2C76, $2C7E, $2C81, $2CE3, $2CE5,
+    $2CEB, $2CEF, $2CF2, $2CF3, $2CF4, $2CFD, $2CFE, $2D00, $2D26, $2D27,
+    $2D28, $2D2D, $2D2E, $2D30, $2D68, $2D6F, $2D70, $2D7F, $2D80, $2D97,
+    $2DA0, $2DA7, $2DA8, $2DAF, $2DB0, $2DB7, $2DB8, $2DBF, $2DC0, $2DC7,
+    $2DC8, $2DCF, $2DD0, $2DD7, $2DD8, $2DDF, $2DE0, $2E00, $2E2F, $2E30,
+    $3000, $3001, $3005, $3007, $3008, $3021, $302A, $3030, $3031, $3036,
+    $3038, $303B, $303D, $3041, $3097, $3099, $309B, $309D, $30A0, $30A1,
+    $30FB, $30FC, $3100, $3105, $3130, $3131, $318F, $3192, $3196, $31A0,
+    $31C0, $31F0, $3200, $3220, $322A, $3248, $3250, $3251, $3260, $3280,
+    $328A, $32B1, $32C0, $3400, $3405, $3406, $3483, $3484, $382A, $382B,
+    $3B4D, $3B4E, $4DC0, $4E00, $4E01, $4E03, $4E04, $4E07, $4E08, $4E09,
+    $4E0A, $4E24, $4E25, $4E5D, $4E5E, $4E8C, $4E8D, $4E94, $4E95, $4E96,
+    $4E97, $4EAC, $4EAD, $4EBF, $4EC1, $4EDF, $4EE0, $4EE8, $4EE9, $4F0D,
+    $4F0E, $4F70, $4F71, $4FE9, $4FEA, $5006, $5007, $5104, $5105, $5146,
+    $5147, $5169, $516A, $516B, $516C, $516D, $516E, $5341, $5342, $5343,
+    $5346, $534C, $534D, $53C1, $53C5, $56DB, $56DC, $58F1, $58F2, $58F9,
+    $58FA, $5E7A, $5E7B, $5EFE, $5F00, $5F0C, $5F0F, $5F10, $5F11, $62D0,
+    $62D1, $62FE, $62FF, $634C, $634D, $67D2, $67D3, $6D1E, $6D1F, $6F06,
+    $6F07, $7396, $7397, $767E, $767F, $7695, $7696, $79ED, $79EE, $8086,
+    $8087, $842C, $842D, $8CAE, $8CAF, $8CB3, $8CB4, $8D30, $8D31, $920E,
+    $920F, $94A9, $94AA, $9621, $9622, $9646, $9647, $964C, $964D, $9678,
+    $9679, $96F6, $96F7, $A48D, $A4D0, $A4FE, $A500, $A60D, $A610, $A620,
+    $A62A, $A62C, $A640, $A66E, $A66F, $A670, $A674, $A67E, $A67F, $A680,
+    $A69B, $A69E, $A6A0, $A6E6, $A6F0, $A6F2, $A717, $A720, $A722, $A72F,
+    $A732, $A76F, $A779, $A77D, $A77F, $A788, $A789, $A78B, $A78F, $A790,
+    $A793, $A796, $A7AA, $A7AF, $A7B0, $A7B5, $A7C4, $A7C8, $A7CB, $A7CD,
+    $A7CE, $A7D0, $A7D1, $A7D2, $A7D3, $A7D4, $A7D5, $A7DD, $A7F2, $A7F5,
+    $A7F6, $A7F7, $A7F8, $A7FB, $A802, $A803, $A806, $A807, $A80B, $A80C,
+    $A823, $A828, $A82C, $A82D, $A830, $A836, $A840, $A874, $A880, $A882,
+    $A8B4, $A8C6, $A8D0, $A8DA, $A8E0, $A8F2, $A8F8, $A8FB, $A8FC, $A8FD,
+    $A8FF, $A900, $A90A, $A926, $A92E, $A930, $A947, $A954, $A960, $A97D,
+    $A980, $A984, $A9B3, $A9C1, $A9CF, $A9D0, $A9DA, $A9E0, $A9E5, $A9E6,
+    $A9F0, $A9FA, $A9FF, $AA00, $AA29, $AA37, $AA40, $AA43, $AA44, $AA4C,
+    $AA4E, $AA50, $AA5A, $AA60, $AA77, $AA7A, $AA7B, $AA7E, $AAB0, $AAB1,
+    $AAB2, $AAB5, $AAB7, $AAB9, $AABE, $AAC0, $AAC1, $AAC2, $AAC3, $AADB,
+    $AADE, $AAE0, $AAEB, $AAF0, $AAF2, $AAF5, $AAF7, $AB01, $AB07, $AB09,
+    $AB0F, $AB11, $AB17, $AB20, $AB27, $AB28, $AB2F, $AB30, $AB5B, $AB5C,
+    $AB6A, $AB70, $ABC0, $ABE3, $ABEB, $ABEC, $ABEE, $ABF0, $ABFA, $AC00,
+    $D7A4, $D7B0, $D7C7, $D7CB, $D7FC, $F900, $F96B, $F96C, $F973, $F974,
+    $F978, $F979, $F9B2, $F9B3, $F9D1, $F9D2, $F9D3, $F9D4, $F9FD, $F9FE,
+    $FA6E, $FA70, $FADA, $FB00, $FB07, $FB13, $FB18, $FB1D, $FB1E, $FB1F,
+    $FB29, $FB2A, $FB37, $FB38, $FB3D, $FB3E, $FB3F, $FB40, $FB42, $FB43,
+    $FB45, $FB46, $FBB2, $FBD3, $FC5E, $FC64, $FD3E, $FD50, $FD90, $FD92,
+    $FDC8, $FDF0, $FDFA, $FDFC, $FE00, $FE10, $FE20, $FE30, $FE33, $FE35,
+    $FE4D, $FE50, $FE70, $FE71, $FE72, $FE73, $FE74, $FE75, $FE76, $FE77,
+    $FE78, $FE79, $FE7A, $FE7B, $FE7C, $FE7D, $FE7E, $FE7F, $FEFD, $FF10,
+    $FF1A, $FF21, $FF3B, $FF3F, $FF40, $FF41, $FF5B, $FF65, $FF66, $FF9E,
+    $FFA0, $FFBF, $FFC2, $FFC8, $FFCA, $FFD0, $FFD2, $FFD8, $FFDA, $FFDD);
+  PyUniClsBmp: array[0..1464] of Byte = (
+    2, 9, 2, 9, 2, 18, 2, 8, 2, 18, 2, 10, 2, 8, 18, 2, 7, 2, 17, 2, 17, 18,
+    2, 18, 0, 18, 0, 18, 0, 17, 1, 18, 17, 1, 17, 18, 17, 18, 17, 18, 17, 18,
+    17, 18, 17, 18, 17, 1, 17, 18, 17, 18, 17, 18, 17, 18, 17, 1, 17, 18, 16,
+    17, 18, 16, 17, 19, 18, 17, 19, 18, 17, 19, 1, 18, 0, 18, 17, 19, 1, 17,
+    1, 18, 17, 18, 17, 18, 17, 18, 17, 1, 18, 16, 18, 16, 18, 2, 16, 2, 18, 2,
+    16, 2, 16, 2, 10, 11, 10, 0, 16, 2, 17, 18, 2, 6, 18, 2, 17, 2, 17, 10,
+    17, 2, 17, 2, 17, 18, 17, 2, 17, 18, 17, 18, 17, 18, 0, 18, 17, 18, 2, 17,
+    18, 17, 18, 17, 18, 0, 2, 10, 2, 0, 17, 1, 18, 0, 2, 17, 2, 16, 2, 18, 2,
+    10, 2, 10, 2, 10, 2, 10, 2, 10, 2, 16, 2, 16, 2, 10, 2, 16, 10, 14, 2, 16,
+    10, 16, 2, 16, 10, 2, 10, 16, 10, 2, 10, 16, 14, 16, 2, 16, 2, 16, 10, 16,
+    10, 2, 16, 10, 16, 2, 14, 16, 10, 16, 2, 16, 2, 10, 2, 16, 10, 16, 10, 16,
+    10, 16, 10, 2, 16, 10, 2, 16, 2, 16, 2, 16, 2, 10, 16, 10, 2, 10, 16, 10,
+    16, 10, 16, 10, 16, 10, 2, 14, 2, 16, 10, 2, 16, 2, 16, 2, 16, 2, 16, 2,
+    16, 2, 16, 2, 10, 16, 10, 2, 10, 2, 10, 16, 2, 10, 2, 16, 2, 16, 10, 2,
+    14, 16, 2, 7, 2, 16, 2, 10, 2, 10, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2,
+    16, 2, 16, 2, 10, 2, 10, 2, 10, 2, 10, 2, 10, 2, 16, 2, 16, 2, 14, 10, 16,
+    10, 2, 10, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 10, 16, 10, 2, 10,
+    2, 10, 2, 16, 2, 16, 10, 2, 14, 2, 16, 10, 2, 10, 2, 16, 2, 16, 2, 16, 2,
+    16, 2, 16, 2, 16, 2, 10, 16, 10, 2, 10, 2, 10, 2, 10, 2, 16, 2, 16, 10, 2,
+    14, 2, 16, 7, 2, 10, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16,
+    2, 16, 2, 16, 2, 10, 2, 10, 2, 10, 2, 16, 2, 10, 2, 14, 7, 2, 10, 16, 2,
+    16, 2, 16, 2, 16, 2, 10, 16, 10, 2, 10, 2, 10, 2, 10, 2, 16, 2, 16, 2, 16,
+    10, 2, 14, 2, 7, 2, 16, 10, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 10, 16,
+    10, 2, 10, 2, 10, 2, 10, 2, 16, 2, 16, 10, 2, 14, 2, 16, 10, 2, 10, 16, 2,
+    16, 2, 16, 10, 16, 10, 2, 10, 2, 10, 16, 2, 16, 10, 7, 16, 10, 2, 14, 7,
+    2, 16, 2, 10, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 10, 2, 10, 2, 10, 2,
+    10, 2, 14, 2, 10, 2, 16, 10, 16, 12, 10, 2, 16, 10, 2, 14, 2, 16, 2, 16,
+    2, 16, 2, 16, 2, 16, 2, 16, 10, 16, 12, 10, 16, 2, 16, 2, 16, 2, 10, 2,
+    14, 2, 16, 2, 16, 2, 10, 2, 14, 7, 2, 10, 2, 10, 2, 10, 2, 10, 16, 2, 16,
+    2, 10, 2, 10, 16, 10, 2, 10, 2, 10, 2, 16, 10, 16, 14, 2, 16, 10, 16, 10,
+    16, 10, 16, 10, 16, 10, 16, 10, 16, 10, 14, 10, 2, 17, 2, 17, 2, 17, 2,
+    18, 2, 18, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2,
+    16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 10, 2, 13, 7, 2, 16, 2,
+    17, 2, 18, 2, 16, 2, 16, 9, 16, 2, 16, 2, 20, 16, 2, 16, 10, 2, 16, 10, 2,
+    16, 10, 2, 16, 2, 16, 2, 10, 2, 16, 10, 2, 16, 2, 16, 10, 2, 14, 2, 7, 2,
+    10, 2, 10, 14, 2, 16, 2, 16, 15, 16, 10, 16, 2, 16, 2, 16, 2, 10, 2, 10,
+    2, 14, 16, 2, 16, 2, 16, 2, 16, 2, 14, 13, 2, 16, 10, 2, 16, 10, 2, 10, 2,
+    10, 14, 2, 14, 2, 16, 2, 10, 2, 10, 2, 10, 16, 10, 16, 2, 14, 2, 10, 2,
+    10, 16, 10, 16, 14, 16, 10, 2, 16, 10, 2, 14, 2, 16, 14, 16, 2, 18, 17,
+    18, 2, 17, 2, 17, 2, 10, 2, 10, 16, 10, 16, 10, 16, 10, 16, 2, 18, 10, 0,
+    18, 0, 18, 17, 18, 2, 17, 2, 18, 17, 18, 17, 18, 2, 17, 2, 18, 2, 17, 2,
+    17, 2, 17, 2, 17, 18, 17, 18, 2, 18, 19, 18, 19, 18, 19, 18, 2, 18, 17,
+    19, 2, 18, 2, 18, 2, 18, 17, 19, 2, 18, 2, 18, 17, 2, 18, 17, 2, 18, 2,
+    18, 17, 19, 2, 9, 2, 10, 2, 9, 2, 9, 2, 10, 2, 10, 2, 9, 2, 8, 18, 2, 8,
+    2, 18, 8, 2, 18, 2, 10, 2, 10, 2, 10, 2, 17, 2, 17, 2, 18, 17, 18, 17, 18,
+    2, 17, 2, 15, 17, 2, 17, 2, 17, 2, 17, 2, 17, 15, 18, 17, 18, 16, 18, 2,
+    18, 17, 2, 17, 18, 2, 18, 2, 7, 21, 22, 20, 17, 18, 20, 7, 2, 8, 7, 8, 7,
+    8, 7, 2, 3, 4, 8, 7, 8, 7, 8, 2, 8, 7, 8, 7, 8, 7, 2, 17, 18, 17, 18, 17,
+    18, 0, 17, 18, 17, 18, 17, 18, 17, 1, 18, 2, 0, 10, 17, 18, 2, 7, 2, 18,
+    2, 18, 2, 18, 2, 16, 2, 16, 2, 10, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16,
+    2, 16, 2, 16, 2, 16, 2, 10, 2, 5, 2, 9, 2, 16, 20, 2, 20, 10, 2, 16, 2,
+    20, 16, 2, 16, 2, 10, 2, 16, 2, 16, 10, 16, 2, 16, 2, 16, 2, 7, 2, 16, 2,
+    16, 2, 7, 2, 7, 2, 7, 2, 7, 2, 7, 2, 16, 23, 16, 23, 16, 23, 16, 23, 16,
+    2, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16,
+    23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16,
+    23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16,
+    23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16,
+    23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16,
+    23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16,
+    23, 16, 2, 16, 2, 16, 2, 16, 14, 16, 2, 0, 16, 10, 2, 10, 2, 16, 0, 18,
+    10, 16, 20, 10, 2, 16, 2, 0, 18, 0, 18, 0, 17, 1, 16, 2, 0, 16, 0, 18, 0,
+    17, 18, 17, 1, 17, 1, 17, 18, 2, 17, 18, 2, 18, 2, 1, 2, 18, 17, 18, 16,
+    18, 16, 10, 16, 10, 16, 10, 16, 10, 2, 10, 2, 7, 2, 16, 2, 10, 16, 10, 2,
+    14, 2, 10, 16, 2, 16, 2, 16, 10, 14, 16, 10, 2, 16, 10, 2, 16, 2, 10, 16,
+    10, 2, 16, 14, 2, 16, 10, 16, 14, 16, 2, 16, 10, 2, 16, 10, 16, 10, 2, 14,
+    2, 16, 2, 16, 10, 16, 10, 16, 10, 16, 10, 16, 10, 16, 10, 16, 2, 16, 2,
+    16, 10, 2, 16, 10, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 18, 2, 18, 2, 18,
+    16, 10, 2, 10, 2, 14, 2, 16, 2, 16, 2, 16, 2, 16, 23, 16, 23, 16, 23, 16,
+    23, 16, 23, 16, 23, 16, 23, 16, 2, 16, 2, 18, 2, 18, 2, 16, 10, 16, 2, 16,
+    2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 5, 16, 2, 16, 2, 16, 2, 16, 5,
+    2, 10, 2, 10, 2, 10, 2, 10, 2, 5, 16, 5, 16, 5, 2, 5, 16, 5, 16, 5, 16, 5,
+    16, 5, 16, 2, 14, 2, 17, 2, 10, 2, 18, 2, 10, 16, 12, 16, 2, 16, 2, 16, 2,
+    16, 2, 16, 2);
+  PyUniRunHi: array[0..973] of LongInt = (
+    $10000, $1000C, $1000D, $10027, $10028, $1003B, $1003C, $1003E, $1003F,
+    $1004E, $10050, $1005E, $10080, $100FB, $10107, $10134, $10140, $10175,
+    $10179, $1018A, $1018C, $101FD, $101FE, $10280, $1029D, $102A0, $102D1,
+    $102E0, $102E1, $102FC, $10300, $10320, $10324, $1032D, $10341, $10342,
+    $1034A, $1034B, $10350, $10376, $1037B, $10380, $1039E, $103A0, $103C4,
+    $103C8, $103D0, $103D1, $103D6, $10400, $10428, $10450, $1049E, $104A0,
+    $104AA, $104B0, $104D4, $104D8, $104FC, $10500, $10528, $10530, $10564,
+    $10570, $1057B, $1057C, $1058B, $1058C, $10593, $10594, $10596, $10597,
+    $105A2, $105A3, $105B2, $105B3, $105BA, $105BB, $105BD, $105C0, $105F4,
+    $10600, $10737, $10740, $10756, $10760, $10768, $10780, $10781, $10783,
+    $10786, $10787, $107B1, $107B2, $107BB, $10800, $10806, $10808, $10809,
+    $1080A, $10836, $10837, $10839, $1083C, $1083D, $1083F, $10856, $10858,
+    $10860, $10877, $10879, $10880, $1089F, $108A7, $108B0, $108E0, $108F3,
+    $108F4, $108F6, $108FB, $10900, $10916, $1091C, $10920, $1093A, $10980,
+    $109B8, $109BC, $109BE, $109C0, $109D0, $109D2, $10A00, $10A01, $10A04,
+    $10A05, $10A07, $10A0C, $10A10, $10A14, $10A15, $10A18, $10A19, $10A36,
+    $10A38, $10A3B, $10A3F, $10A40, $10A44, $10A49, $10A60, $10A7D, $10A7F,
+    $10A80, $10A9D, $10AA0, $10AC0, $10AC8, $10AC9, $10AE5, $10AE7, $10AEB,
+    $10AF0, $10B00, $10B36, $10B40, $10B56, $10B58, $10B60, $10B73, $10B78,
+    $10B80, $10B92, $10BA9, $10BB0, $10C00, $10C49, $10C80, $10CB3, $10CC0,
+    $10CF3, $10CFA, $10D00, $10D24, $10D28, $10D30, $10D3A, $10D40, $10D4A,
+    $10D50, $10D66, $10D69, $10D6E, $10D6F, $10D70, $10D86, $10E60, $10E69,
+    $10E7F, $10E80, $10EAA, $10EAB, $10EAD, $10EB0, $10EB2, $10EC2, $10EC5,
+    $10EFC, $10F00, $10F1D, $10F27, $10F28, $10F30, $10F46, $10F51, $10F55,
+    $10F70, $10F82, $10F86, $10FB0, $10FC5, $10FCC, $10FE0, $10FF7, $11000,
+    $11003, $11038, $11047, $11052, $1105B, $11066, $11070, $11071, $11073,
+    $11075, $11076, $1107F, $11083, $110B0, $110BB, $110C2, $110C3, $110D0,
+    $110E9, $110F0, $110FA, $11100, $11103, $11127, $11135, $11136, $11140,
+    $11144, $11145, $11147, $11148, $11150, $11173, $11174, $11176, $11177,
+    $11180, $11183, $111B3, $111C1, $111C5, $111C9, $111CD, $111CE, $111D0,
+    $111DA, $111DB, $111DC, $111DD, $111E1, $111F5, $11200, $11212, $11213,
+    $1122C, $11238, $1123E, $1123F, $11241, $11242, $11280, $11287, $11288,
+    $11289, $1128A, $1128E, $1128F, $1129E, $1129F, $112A9, $112B0, $112DF,
+    $112EB, $112F0, $112FA, $11300, $11304, $11305, $1130D, $1130F, $11311,
+    $11313, $11329, $1132A, $11331, $11332, $11334, $11335, $1133A, $1133B,
+    $1133D, $1133E, $11345, $11347, $11349, $1134B, $1134E, $11350, $11351,
+    $11357, $11358, $1135D, $11362, $11364, $11366, $1136D, $11370, $11375,
+    $11380, $1138A, $1138B, $1138C, $1138E, $1138F, $11390, $113B6, $113B7,
+    $113B8, $113C1, $113C2, $113C3, $113C5, $113C6, $113C7, $113CB, $113CC,
+    $113D1, $113D2, $113D3, $113D4, $113E1, $113E3, $11400, $11435, $11447,
+    $1144B, $11450, $1145A, $1145E, $1145F, $11462, $11480, $114B0, $114C4,
+    $114C6, $114C7, $114C8, $114D0, $114DA, $11580, $115AF, $115B6, $115B8,
+    $115C1, $115D8, $115DC, $115DE, $11600, $11630, $11641, $11644, $11645,
+    $11650, $1165A, $11680, $116AB, $116B8, $116B9, $116C0, $116CA, $116D0,
+    $116E4, $11700, $1171B, $1171D, $1172C, $11730, $1173A, $1173C, $11740,
+    $11747, $11800, $1182C, $1183B, $118A0, $118C0, $118E0, $118EA, $118F3,
+    $118FF, $11907, $11909, $1190A, $1190C, $11914, $11915, $11917, $11918,
+    $11930, $11936, $11937, $11939, $1193B, $1193F, $11940, $11941, $11942,
+    $11944, $11950, $1195A, $119A0, $119A8, $119AA, $119D1, $119D8, $119DA,
+    $119E1, $119E2, $119E3, $119E4, $119E5, $11A00, $11A01, $11A0B, $11A33,
+    $11A3A, $11A3B, $11A3F, $11A47, $11A48, $11A50, $11A51, $11A5C, $11A8A,
+    $11A9A, $11A9D, $11A9E, $11AB0, $11AF9, $11BC0, $11BE1, $11BF0, $11BFA,
+    $11C00, $11C09, $11C0A, $11C2F, $11C37, $11C38, $11C40, $11C41, $11C50,
+    $11C5A, $11C6D, $11C72, $11C90, $11C92, $11CA8, $11CA9, $11CB7, $11D00,
+    $11D07, $11D08, $11D0A, $11D0B, $11D31, $11D37, $11D3A, $11D3B, $11D3C,
+    $11D3E, $11D3F, $11D46, $11D47, $11D48, $11D50, $11D5A, $11D60, $11D66,
+    $11D67, $11D69, $11D6A, $11D8A, $11D8F, $11D90, $11D92, $11D93, $11D98,
+    $11D99, $11DA0, $11DAA, $11EE0, $11EF3, $11EF7, $11F00, $11F02, $11F03,
+    $11F04, $11F11, $11F12, $11F34, $11F3B, $11F3E, $11F43, $11F50, $11F5A,
+    $11F5B, $11FB0, $11FB1, $11FC0, $11FD5, $12000, $1239A, $12400, $1246F,
+    $12480, $12544, $12F90, $12FF1, $13000, $13430, $13440, $13441, $13447,
+    $13456, $13460, $143FB, $14400, $14647, $16100, $1611E, $16130, $1613A,
+    $16800, $16A39, $16A40, $16A5F, $16A60, $16A6A, $16A70, $16ABF, $16AC0,
+    $16ACA, $16AD0, $16AEE, $16AF0, $16AF5, $16B00, $16B30, $16B37, $16B40,
+    $16B44, $16B50, $16B5A, $16B5B, $16B62, $16B63, $16B78, $16B7D, $16B90,
+    $16D40, $16D6D, $16D70, $16D7A, $16E40, $16E60, $16E80, $16E97, $16F00,
+    $16F4B, $16F4F, $16F50, $16F51, $16F88, $16F8F, $16F93, $16FA0, $16FE0,
+    $16FE2, $16FE3, $16FE4, $16FE5, $16FF0, $16FF2, $17000, $187F8, $18800,
+    $18CD6, $18CFF, $18D09, $1AFF0, $1AFF4, $1AFF5, $1AFFC, $1AFFD, $1AFFF,
+    $1B000, $1B123, $1B132, $1B133, $1B150, $1B153, $1B155, $1B156, $1B164,
+    $1B168, $1B170, $1B2FC, $1BC00, $1BC6B, $1BC70, $1BC7D, $1BC80, $1BC89,
+    $1BC90, $1BC9A, $1BC9D, $1BC9F, $1CCF0, $1CCFA, $1CF00, $1CF2E, $1CF30,
+    $1CF47, $1D165, $1D16A, $1D16D, $1D173, $1D17B, $1D183, $1D185, $1D18C,
+    $1D1AA, $1D1AE, $1D242, $1D245, $1D2C0, $1D2D4, $1D2E0, $1D2F4, $1D360,
+    $1D379, $1D400, $1D41A, $1D434, $1D44E, $1D455, $1D456, $1D468, $1D482,
+    $1D49C, $1D49D, $1D49E, $1D4A0, $1D4A2, $1D4A3, $1D4A5, $1D4A7, $1D4A9,
+    $1D4AD, $1D4AE, $1D4B6, $1D4BA, $1D4BB, $1D4BC, $1D4BD, $1D4C4, $1D4C5,
+    $1D4D0, $1D4EA, $1D504, $1D506, $1D507, $1D50B, $1D50D, $1D515, $1D516,
+    $1D51D, $1D51E, $1D538, $1D53A, $1D53B, $1D53F, $1D540, $1D545, $1D546,
+    $1D547, $1D54A, $1D551, $1D552, $1D56C, $1D586, $1D5A0, $1D5BA, $1D5D4,
+    $1D5EE, $1D608, $1D622, $1D63C, $1D656, $1D670, $1D68A, $1D6A6, $1D6A8,
+    $1D6C1, $1D6C2, $1D6DB, $1D6DC, $1D6E2, $1D6FB, $1D6FC, $1D715, $1D716,
+    $1D71C, $1D735, $1D736, $1D74F, $1D750, $1D756, $1D76F, $1D770, $1D789,
+    $1D78A, $1D790, $1D7A9, $1D7AA, $1D7C3, $1D7C4, $1D7CA, $1D7CB, $1D7CC,
+    $1D7CE, $1D800, $1DA00, $1DA37, $1DA3B, $1DA6D, $1DA75, $1DA76, $1DA84,
+    $1DA85, $1DA9B, $1DAA0, $1DAA1, $1DAB0, $1DF00, $1DF0A, $1DF0B, $1DF1F,
+    $1DF25, $1DF2B, $1E000, $1E007, $1E008, $1E019, $1E01B, $1E022, $1E023,
+    $1E025, $1E026, $1E02B, $1E030, $1E06E, $1E08F, $1E090, $1E100, $1E12D,
+    $1E130, $1E137, $1E13E, $1E140, $1E14A, $1E14E, $1E14F, $1E290, $1E2AE,
+    $1E2AF, $1E2C0, $1E2EC, $1E2F0, $1E2FA, $1E4D0, $1E4EC, $1E4F0, $1E4FA,
+    $1E5D0, $1E5EE, $1E5F0, $1E5F1, $1E5FB, $1E7E0, $1E7E7, $1E7E8, $1E7EC,
+    $1E7ED, $1E7EF, $1E7F0, $1E7FF, $1E800, $1E8C5, $1E8C7, $1E8D0, $1E8D7,
+    $1E900, $1E922, $1E944, $1E94B, $1E94C, $1E950, $1E95A, $1EC71, $1ECAC,
+    $1ECAD, $1ECB0, $1ECB1, $1ECB5, $1ED01, $1ED2E, $1ED2F, $1ED3E, $1EE00,
+    $1EE04, $1EE05, $1EE20, $1EE21, $1EE23, $1EE24, $1EE25, $1EE27, $1EE28,
+    $1EE29, $1EE33, $1EE34, $1EE38, $1EE39, $1EE3A, $1EE3B, $1EE3C, $1EE42,
+    $1EE43, $1EE47, $1EE48, $1EE49, $1EE4A, $1EE4B, $1EE4C, $1EE4D, $1EE50,
+    $1EE51, $1EE53, $1EE54, $1EE55, $1EE57, $1EE58, $1EE59, $1EE5A, $1EE5B,
+    $1EE5C, $1EE5D, $1EE5E, $1EE5F, $1EE60, $1EE61, $1EE63, $1EE64, $1EE65,
+    $1EE67, $1EE6B, $1EE6C, $1EE73, $1EE74, $1EE78, $1EE79, $1EE7D, $1EE7E,
+    $1EE7F, $1EE80, $1EE8A, $1EE8B, $1EE9C, $1EEA1, $1EEA4, $1EEA5, $1EEAA,
+    $1EEAB, $1EEBC, $1F100, $1F10B, $1F10D, $1F130, $1F14A, $1F150, $1F16A,
+    $1F170, $1F18A, $1FBF0, $1FBFA, $20000, $20001, $20002, $20064, $20065,
+    $200E2, $200E3, $20121, $20122, $2092A, $2092B, $20983, $20984, $2098C,
+    $2098D, $2099C, $2099D, $20AEA, $20AEB, $20AFD, $20AFE, $20B19, $20B1A,
+    $22390, $22391, $22998, $22999, $23B1B, $23B1C, $2626D, $2626E, $2A6E0,
+    $2A700, $2B73A, $2B740, $2B81E, $2B820, $2CEA2, $2CEB0, $2EBE1, $2EBF0,
+    $2EE5E, $2F800, $2F890, $2F891, $2FA1E, $30000, $3134B, $31350, $323B0,
+    $E0100, $E01F0);
+  PyUniClsHi: array[0..973] of Byte = (
+    16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 7, 2, 20, 7, 2, 7, 2, 10,
+    2, 16, 2, 16, 2, 10, 7, 2, 16, 7, 2, 16, 20, 16, 20, 2, 16, 10, 2, 16, 2,
+    16, 2, 16, 2, 20, 2, 17, 18, 16, 2, 14, 2, 17, 2, 18, 2, 16, 2, 16, 2, 17,
+    2, 17, 2, 17, 2, 17, 2, 18, 2, 18, 2, 18, 2, 18, 2, 16, 2, 16, 2, 16, 2,
+    16, 2, 18, 16, 18, 2, 18, 2, 18, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16,
+    2, 7, 16, 2, 7, 16, 2, 7, 2, 16, 2, 16, 2, 7, 16, 7, 2, 16, 2, 16, 2, 7,
+    16, 7, 2, 7, 16, 10, 2, 10, 2, 10, 16, 2, 16, 2, 16, 2, 10, 2, 10, 8, 7,
+    2, 16, 7, 2, 16, 7, 2, 16, 2, 16, 10, 2, 7, 2, 16, 2, 16, 2, 7, 16, 2, 7,
+    16, 2, 7, 2, 16, 2, 17, 2, 18, 2, 7, 16, 10, 2, 14, 2, 14, 16, 17, 2, 10,
+    2, 16, 18, 2, 8, 7, 2, 16, 2, 10, 2, 16, 2, 16, 2, 10, 16, 7, 16, 2, 16,
+    10, 7, 2, 16, 10, 2, 16, 7, 2, 16, 2, 10, 16, 10, 2, 8, 7, 14, 10, 16, 10,
+    16, 2, 10, 16, 10, 2, 10, 2, 16, 2, 14, 2, 10, 16, 10, 2, 14, 2, 16, 10,
+    16, 2, 16, 10, 2, 16, 2, 10, 16, 10, 16, 2, 10, 2, 10, 14, 16, 2, 16, 2,
+    7, 2, 16, 2, 16, 10, 2, 10, 16, 10, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2,
+    16, 10, 2, 14, 2, 10, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 10, 16,
+    10, 2, 10, 2, 10, 2, 16, 2, 10, 2, 16, 10, 2, 10, 2, 10, 2, 16, 2, 16, 2,
+    16, 2, 16, 2, 16, 10, 2, 10, 2, 10, 2, 10, 2, 10, 16, 10, 16, 2, 10, 2,
+    16, 10, 16, 2, 14, 2, 10, 16, 2, 16, 10, 16, 2, 16, 2, 14, 2, 16, 10, 2,
+    10, 2, 16, 10, 2, 16, 10, 2, 16, 2, 14, 2, 16, 10, 16, 2, 14, 2, 14, 2,
+    16, 2, 10, 2, 14, 7, 2, 16, 2, 16, 10, 2, 17, 18, 14, 7, 2, 16, 2, 16, 2,
+    16, 2, 16, 2, 16, 10, 2, 10, 2, 10, 16, 10, 16, 10, 2, 14, 2, 16, 2, 16,
+    10, 2, 10, 16, 2, 16, 10, 2, 16, 10, 16, 10, 16, 10, 2, 10, 2, 16, 10, 16,
+    10, 2, 16, 2, 16, 2, 16, 2, 14, 2, 16, 2, 16, 10, 2, 10, 16, 2, 14, 7, 2,
+    16, 2, 10, 2, 10, 2, 16, 2, 16, 2, 16, 10, 2, 10, 2, 10, 2, 10, 16, 10, 2,
+    14, 2, 16, 2, 16, 2, 16, 10, 2, 10, 2, 10, 16, 2, 14, 2, 16, 10, 2, 10,
+    16, 10, 16, 2, 16, 10, 2, 10, 2, 14, 10, 2, 16, 2, 7, 2, 16, 2, 20, 2, 16,
+    2, 16, 2, 16, 2, 10, 16, 10, 2, 16, 2, 16, 2, 16, 10, 14, 2, 16, 2, 16, 2,
+    14, 2, 16, 2, 14, 2, 16, 2, 10, 2, 16, 10, 2, 16, 2, 14, 2, 7, 2, 16, 2,
+    16, 2, 16, 2, 14, 2, 17, 18, 7, 2, 16, 2, 10, 16, 10, 2, 10, 16, 2, 16, 2,
+    16, 10, 2, 10, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2,
+    16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 10, 2, 14, 2, 10,
+    2, 10, 2, 10, 2, 10, 2, 10, 2, 10, 2, 10, 2, 10, 2, 7, 2, 7, 2, 7, 2, 17,
+    18, 17, 18, 2, 18, 17, 18, 17, 2, 17, 2, 17, 2, 17, 2, 17, 2, 17, 18, 2,
+    18, 2, 18, 2, 18, 17, 18, 17, 2, 17, 2, 17, 2, 17, 2, 18, 17, 2, 17, 2,
+    17, 2, 17, 2, 17, 2, 18, 17, 18, 17, 18, 17, 18, 17, 18, 17, 18, 17, 18,
+    2, 17, 2, 18, 2, 18, 17, 2, 18, 2, 18, 17, 2, 18, 2, 18, 17, 2, 18, 2, 18,
+    17, 2, 18, 2, 18, 17, 18, 2, 14, 2, 10, 2, 10, 2, 10, 2, 10, 2, 10, 2, 10,
+    2, 18, 16, 18, 2, 18, 2, 10, 2, 10, 2, 10, 2, 10, 2, 10, 2, 18, 2, 10, 2,
+    16, 2, 10, 16, 2, 14, 2, 16, 2, 16, 10, 2, 16, 10, 14, 2, 16, 10, 14, 2,
+    16, 10, 16, 14, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 7, 10, 2, 17, 18,
+    10, 16, 2, 14, 2, 7, 2, 7, 2, 7, 2, 7, 2, 7, 2, 16, 2, 16, 2, 16, 2, 16,
+    2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2,
+    16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16,
+    2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 2, 8, 7, 2, 3, 2,
+    3, 2, 3, 2, 14, 2, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23,
+    16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 23, 16, 2, 16,
+    2, 16, 2, 16, 2, 16, 2, 16, 2, 16, 23, 16, 2, 16, 2, 16, 2, 10, 2);
+{$endif}
+  PyAsciiCls: array[0..127] of Word = (
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 128, 128, 128, 128, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 128, 128, 128, 128, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 624, 624, 624, 624, 624, 624, 624, 624, 624, 624, 0, 0,
+    0, 0, 0, 0, 0, 777, 777, 777, 777, 777, 777, 777, 777, 777, 777, 777, 777,
+    777, 777, 777, 777, 777, 777, 777, 777, 777, 777, 777, 777, 777, 777, 0,
+    0, 0, 0, 768, 0, 778, 778, 778, 778, 778, 778, 778, 778, 778, 778, 778,
+    778, 778, 778, 778, 778, 778, 778, 778, 778, 778, 778, 778, 778, 778, 778,
+    0, 0, 0, 0, 0);
+
+function PyUniClass(cp: Integer): Integer;
+var lo, hi, mid, k: Integer;
 begin
-  if Length(s) = 0 then begin pystr_isdigit := False; Exit; end;
-  for i := 1 to Length(s) do
-    if not (s[i] in ['0'..'9']) then begin pystr_isdigit := False; Exit; end;
-  pystr_isdigit := True;
+  Result := 0;
+  if cp < 128 then
+  begin
+    if cp >= 0 then Result := PyAsciiCls[cp];       { a stray byte is -1 }
+    Exit;
+  end;
+  { lo ends as the last run that starts at or before cp }
+  lo := 0;
+  if cp < $10000 then
+  begin
+    hi := Length(PyUniRunBmp) - 1;
+    while lo < hi do
+    begin
+      mid := (lo + hi + 1) div 2;
+      if PyUniRunBmp[mid] <= cp then lo := mid else hi := mid - 1;
+    end;
+    k := PyUniClsBmp[lo];
+    lo := PyUniRunBmp[lo];
+  end
+  else
+  begin
+    {$ifdef PXX_PLATFORM_ESP}
+    Exit;
+    {$else}
+    hi := Length(PyUniRunHi) - 1;
+    while lo < hi do
+    begin
+      mid := (lo + hi + 1) div 2;
+      if PyUniRunHi[mid] <= cp then lo := mid else hi := mid - 1;
+    end;
+    k := PyUniClsHi[lo];
+    lo := PyUniRunHi[lo];
+    {$endif}
+  end;
+  if k > 1 then Result := PyUniMask[k]
+  else if ((cp - lo) and 1) = k then Result := PyAsciiCls[65]
+  else Result := PyAsciiCls[97];
+end;
+
+{ s is not empty and every character has one of the bits }
+{ the class of the character at byte i of s; n is its length in bytes }
+function PyClassAt(const s: AnsiString; i: Integer; var n: Integer): Integer;
+begin
+  if s[i] < #128 then begin n := 1; Result := PyAsciiCls[Ord(s[i])]; end
+  else Result := PyUniClass(PyUtf8At(s, i, n));
+end;
+
+function PyStrAllClass(const s: AnsiString; bits: Integer): Boolean;
+var i, n: Integer;
+begin
+  Result := False;
+  i := 1;
+  while i <= Length(s) do
+  begin
+    if (PyClassAt(s, i, n) and bits) = 0 then Exit;
+    i := i + n;
+  end;
+  Result := Length(s) > 0;
+end;
+
+{ has a character with the bit yes, and none with a bit of no }
+function PyStrCase(const s: AnsiString; yes, no: Integer): Boolean;
+var i, n, c: Integer;
+begin
+  Result := False;
+  i := 1;
+  while i <= Length(s) do
+  begin
+    c := PyClassAt(s, i, n);
+    if (c and no) <> 0 then begin Result := False; Exit; end;
+    if (c and yes) <> 0 then Result := True;
+    i := i + n;
+  end;
+end;
+
+function pystr_isdigit(const s: AnsiString): Boolean;
+begin
+  Result := PyStrAllClass(s, PYU_DIGIT);
+end;
+
+function pystr_isdecimal(const s: AnsiString): Boolean;
+begin
+  Result := PyStrAllClass(s, PYU_DECIMAL);
+end;
+
+{ a name by PEP 3131, keywords included, as CPython has it }
+function pystr_isidentifier(const s: AnsiString): Boolean;
+var n: Integer;
+begin
+  Result := False;
+  if Length(s) = 0 then Exit;
+  if (PyClassAt(s, 1, n) and PYU_IDSTART) = 0 then Exit;
+  Result := (n = Length(s)) or PyStrAllClass(Copy(s, n + 1, Length(s)), PYU_IDCONT);
 end;
 
 function pystr_isalpha(const s: AnsiString): Boolean;
-var i: Integer;
 begin
-  if Length(s) = 0 then begin pystr_isalpha := False; Exit; end;
-  for i := 1 to Length(s) do
-    if not (s[i] in ['A'..'Z', 'a'..'z']) then begin pystr_isalpha := False; Exit; end;
-  pystr_isalpha := True;
+  Result := PyStrAllClass(s, PYU_ALPHA);
 end;
 
 { CPython: a string with no CASED characters is neither upper nor lower, so
   "123".isupper() is False while "A1".isupper() is True. }
 function pystr_isupper(const s: AnsiString): Boolean;
-var i: Integer; cased: Boolean;
 begin
-  cased := False;
-  for i := 1 to Length(s) do
-  begin
-    if s[i] in ['a'..'z'] then begin pystr_isupper := False; Exit; end;
-    if s[i] in ['A'..'Z'] then cased := True;
-  end;
-  pystr_isupper := cased;
+  Result := PyStrCase(s, PYU_UPPER, PYU_LOWER or PYU_TITLE);
 end;
 
 function pystr_isnumeric(const s: AnsiString): Boolean;
-{ For the ASCII range this is str.isdigit's answer; the two differ only on
-  characters NilPy has no representation for anyway (Unicode fractions, Roman
-  numerals and the like), and pxx strings are bytes. Kept as its own routine
-  rather than aliased at the call site so the divergence has one place to be
-  recorded — and fixed — when wide strings arrive.
-  Empty string is False, as in CPython. }
 begin
-  pystr_isnumeric := pystr_isdigit(s);
+  Result := PyStrAllClass(s, PYU_NUMERIC);
 end;
 
 function pystr_istitle(const s: AnsiString): Boolean;
-{ Titlecase: every run of letters starts with an uppercase and continues
-  lowercase, and there is at least one letter. Non-letters separate runs, so
-  "Hello, World" and "A1b"->False are the cases that pin it. CPython answers
-  False for a string with no cased characters at all. }
-var i: Integer; prevCased, seenCased: Boolean;
+{ Every run of cased characters starts with an upper or title case one and goes
+  on in lower case, and there is at least one. }
+var i, n, c: Integer; prev: Boolean;
 begin
-  prevCased := False;
-  seenCased := False;
-  for i := 1 to Length(s) do
+  Result := False;
+  prev := False;
+  i := 1;
+  while i <= Length(s) do
   begin
-    if s[i] in ['A'..'Z'] then
+    c := PyClassAt(s, i, n);
+    if (c and (PYU_UPPER or PYU_TITLE)) <> 0 then
     begin
-      if prevCased then begin pystr_istitle := False; Exit; end;
-      prevCased := True;
-      seenCased := True;
+      if prev then begin Result := False; Exit; end;
+      prev := True;
+      Result := True;
     end
-    else if s[i] in ['a'..'z'] then
+    else if (c and PYU_LOWER) <> 0 then
     begin
-      if not prevCased then begin pystr_istitle := False; Exit; end;
-      seenCased := True;
+      if not prev then begin Result := False; Exit; end;
     end
     else
-      prevCased := False;
+      prev := False;
+    i := i + n;
   end;
-  pystr_istitle := seenCased;
 end;
 
 function pystr_islower(const s: AnsiString): Boolean;
-var i: Integer; cased: Boolean;
 begin
-  cased := False;
-  for i := 1 to Length(s) do
-  begin
-    if s[i] in ['A'..'Z'] then begin pystr_islower := False; Exit; end;
-    if s[i] in ['a'..'z'] then cased := True;
-  end;
-  pystr_islower := cased;
+  Result := PyStrCase(s, PYU_LOWER, PYU_UPPER or PYU_TITLE);
 end;
 
 { CPython: "".isspace() is FALSE — an empty string has no characters to be
   whitespace, so the all-quantifier does not vacuously hold here. }
 function pystr_isspace(const s: AnsiString): Boolean;
-var i: Integer;
 begin
-  if Length(s) = 0 then begin Result := False; Exit; end;
-  for i := 1 to Length(s) do
-    if not PyIsSpaceCh(s[i]) then begin Result := False; Exit; end;
-  Result := True;
+  Result := PyStrAllClass(s, PYU_SPACE);
 end;
 
 function pystr_isascii(const s: AnsiString): Boolean;
@@ -4572,8 +5057,6 @@ begin
   Result := found;
   Exit;
 end;
-function PyUtf8At(const s: AnsiString; i: Integer; var len: Integer): Integer; forward;
-
 function pystr_maketrans(const frm: AnsiString; const t: AnsiString): TPyDict;
 var d: TPyDict; i, j, n, m, a, b: Integer;
 begin
@@ -5164,13 +5647,8 @@ begin
 end;
 
 function pystr_isalnum(const s: AnsiString): Boolean;
-var i: Integer;
 begin
-  Result := False;
-  if Length(s) = 0 then Exit;   { "".isalnum() is False, like the other is* }
-  for i := 1 to Length(s) do
-    if not PyIsWordCh(s[i]) then Exit;
-  Result := True;
+  Result := PyStrAllClass(s, PYU_ALNUM);
 end;
 
 function pystr_ljust_c(const s: AnsiString; w: Int64; const fill: AnsiString): AnsiString;
@@ -23689,12 +24167,13 @@ begin
   if neg then Result := '-' + tmp else Result := tmp;
 end;
 
+{ Widths and precisions count characters, not bytes. }
 function PyFmtPad(const s: AnsiString; width: Integer; zero: Boolean;
                   leftAlign: Boolean): AnsiString;
 var pad: AnsiString; i, need: Integer;
 begin
   Result := s;
-  need := width - Length(s);
+  need := width - PyStrCharLen(s);
   if need <= 0 then Exit;
   pad := '';
   for i := 1 to need do
@@ -23709,30 +24188,71 @@ begin
     Result := pad + s;
 end;
 
-{ `{x:*^10}`-style: an explicit fill char (any char, defaulting to space)
-  followed by an alignment char, INCLUDING '^' (center) which the plain
-  zero/leftAlign PyFmtPad has no notion of. Kept as a separate function rather
-  than folded into PyFmtPad so every existing caller of PyFmtPad (the bare
-  '<'/'>'/'0' forms) stays on its byte-identical old path; only a spec that
-  actually names a fill char or '^' reaches this one.
-  feature-nilpy-fstring-format-spec }
-function PyFmtPadEx(const s: AnsiString; width: Integer; fillCh: Char;
-                    align: Char): AnsiString;
-var pad: AnsiString; i, need, leftN, rightN: Integer;
+{ lead + body in a field: '<', '^', '=' (the padding between the two), or
+  right-aligned for anything else }
+function PyFmtPadEx(const lead, body: AnsiString; width: Integer;
+                    const fill: AnsiString; align: Char): AnsiString;
+var i, need, leftN: Integer; sb: TPyStrBuf;
 begin
-  Result := s;
-  need := width - Length(s);
-  if need <= 0 then Exit;
-  pad := '';
-  for i := 1 to need do pad := pad + fillCh;
-  if align = '<' then Result := s + pad
-  else if align = '^' then
+  need := width - PyStrCharLen(lead) - PyStrCharLen(body);
+  if need <= 0 then begin Result := lead + body; Exit; end;
+  if (align = '<') or (align = '=') then leftN := 0
+  else if align = '^' then leftN := need div 2
+  else leftN := need;
+  PyBufInit(sb);
+  for i := 1 to leftN do PyBufAdd(sb, fill);
+  PyBufAdd(sb, lead);
+  if align = '=' then
+    for i := 1 to need do PyBufAdd(sb, fill);
+  PyBufAdd(sb, body);
+  if align <> '=' then
+    for i := leftN + 1 to need do PyBufAdd(sb, fill);
+  Result := PyBufStr(sb);
+end;
+
+{ The [[fill]align] a format spec starts with; p is left after it. fill is a
+  space and align #0 when they are not given. }
+function PyTakeFill(const spec: AnsiString; var p: Integer; var fill: AnsiString;
+                    var align: Char): Boolean;
+var n: Integer;
+begin
+  Result := False;                     { True: the spec names a fill }
+  p := 1;
+  fill := ' ';
+  align := #0;
+  if Length(spec) = 0 then Exit;
+  PyUtf8At(spec, 1, n);
+  if (n < Length(spec)) and (spec[n + 1] in ['<', '>', '^', '=']) then
   begin
-    leftN := need div 2;
-    rightN := need - leftN;
-    Result := Copy(pad, 1, leftN) + s + Copy(pad, 1, rightN);
+    fill := Copy(spec, 1, n);
+    align := spec[n + 1];
+    p := n + 2;
+    Result := True;
   end
-  else Result := pad + s;   { '>' or unset: right-align, same default as before }
+  else if spec[1] in ['<', '>', '^', '='] then
+  begin
+    align := spec[1];
+    p := 2;
+  end;
+end;
+
+{ the first n characters of s }
+function PyStrHead(const s: AnsiString; n: Integer): AnsiString;
+var i, k: Integer;
+begin
+  i := 1;
+  while (n > 0) and (i <= Length(s)) do
+  begin
+    PyUtf8At(s, i, k);
+    i := i + k;
+    Dec(n);
+  end;
+  Result := Copy(s, 1, i - 1);
+end;
+
+function PyFmtPrec(const s: AnsiString; hasPrec: Boolean; prec: Integer): AnsiString;
+begin
+  if hasPrec then Result := PyStrHead(s, prec) else Result := s;
 end;
 
 { Supported spec grammar, deliberately small and checked rather than guessed:
@@ -24163,7 +24683,7 @@ begin
       'f', 'F':
         begin
           if not hasPrec then prec := 6;
-          spec := spec + '.' + pystr_of(Int64(prec)) + 'f';
+          spec := spec + '.' + pystr_of(Int64(prec)) + conv;
         end;
       'e', 'E', 'g', 'G':
         begin
@@ -24188,7 +24708,7 @@ begin
             pyvar_print_of, not pystr_of: %s of a LIST prints it the way Python
             does (`"[%s]" % [1,2]` -> `[[1, 2]]`), and pystr_of renders a
             container as empty. It falls back to str for every scalar. }
-          outS := outS + PyFmtPad(pyvar_print_of(cur), width, False, leftAlign);
+          outS := outS + PyFmtPad(PyFmtPrec(pyvar_print_of(cur), hasPrec, prec), width, False, leftAlign);
           Continue;
         end;
       'r':
@@ -24201,13 +24721,21 @@ begin
             (bug-nilpy-percent-r-renders-as-str-not-repr).
             pyvar_repr already quotes a string and delegates list/dict/bytes to
             their own repr, so this is one call, not new logic. }
-          outS := outS + PyFmtPad(pyvar_repr(cur), width, False, leftAlign);
+          outS := outS + PyFmtPad(PyFmtPrec(pyvar_repr(cur), hasPrec, prec), width, False, leftAlign);
           Continue;
         end;
     else
       begin
         raise ValueError.Create('unsupported format character "' + conv + '"');
       end;
+    end;
+    if (conv = 'c') and (pyvartag(cur) = 6) then
+    begin
+      if PyStrCharLen(VariantToStr(cur)) <> 1 then
+        raise TypeError.Create('%c requires an int or a unicode character, not a string of length '
+                               + pystr_of(Int64(PyStrCharLen(VariantToStr(cur)))));
+      outS := outS + PyFmtPad(VariantToStr(cur), width, False, leftAlign);
+      Continue;
     end;
     if pyvartag(cur) = 7 then
     begin
@@ -24239,29 +24767,79 @@ begin
   Result := outS;
 end;
 
-{ Insert Python's thousands separators into a already-rendered DECIMAL string:
-  groups of three from the RIGHT, with any leading sign left alone.
-  (bug-nilpy-thousands-separator-format-spec-unsupported) }
-function PyGroupThousands(const s: AnsiString; sep: Char): AnsiString;
-var i, n, cnt: Integer; sign, digits, outS: AnsiString;
+{ Separators into the bare digits s, every `size` from the right. minLen adds
+  leading zeros until the grouped text is that long: `{1234567:012,}` is
+  0,001,234,567, never starting with a separator. }
+function PyGroupDigits(const s: AnsiString; sep: Char; size, minLen: Integer): AnsiString;
+var i, n, total: Integer; sb: TPyStrBuf;
 begin
-  sign := '';
-  digits := s;
-  if (Length(digits) > 0) and ((digits[1] = '-') or (digits[1] = '+')) then
+  n := Length(s);
+  while n + (n - 1) div size < minLen do Inc(n);
+  total := n;
+  PyBufInit(sb);
+  for i := 1 to total do
   begin
-    sign := Copy(digits, 1, 1);
-    digits := Copy(digits, 2, Length(digits) - 1);
+    if i <= total - Length(s) then PyBufChar(sb, '0')
+    else PyBufChar(sb, s[i - (total - Length(s))]);
+    if (i < total) and ((total - i) mod size = 0) then PyBufChar(sb, sep);
   end;
-  n := Length(digits);
-  outS := '';
-  cnt := 0;
-  for i := n downto 1 do
+  Result := PyBufStr(sb);
+end;
+
+{ A decimal string (with a sign or not) in base 2^bits, for an int of any size:
+  binary limbs of 24 bits, taken in seven digits at a time. }
+function PyDecToRadix(const dec: AnsiString; bits: Integer; upper: Boolean): AnsiString;
+var
+  limb: array of Integer;
+  n, i, k, d, acc, have, top: Integer;
+  mul, add: Integer;
+  t: Int64;
+  rev: AnsiString;
+begin
+  SetLength(limb, Length(dec) div 7 + 2);          { 24 bits hold 7 digits }
+  n := 0;
+  i := 1;
+  if (Length(dec) > 0) and (dec[1] = '-') then i := 2;
+  while i <= Length(dec) do
   begin
-    outS := digits[i] + outS;
-    Inc(cnt);
-    if (cnt mod 3 = 0) and (i > 1) then outS := sep + outS;
+    mul := 1; add := 0;
+    while (i <= Length(dec)) and (mul < 10000000) do
+    begin
+      add := add * 10 + Ord(dec[i]) - Ord('0');
+      mul := mul * 10;
+      Inc(i);
+    end;
+    t := add;
+    for k := 0 to n - 1 do
+    begin
+      t := t + Int64(limb[k]) * mul;
+      limb[k] := Integer(t and $FFFFFF);
+      t := t shr 24;
+    end;
+    if t > 0 then begin limb[n] := Integer(t); Inc(n); end;
   end;
-  Result := sign + outS;
+  { digits from the low end; 24 is a multiple of 1, 3 and 4 bits }
+  SetLength(rev, n * (24 div bits) + 1);
+  top := 0;
+  have := 0;
+  for k := 0 to n - 1 do
+  begin
+    acc := limb[k];
+    for i := 1 to 24 div bits do
+    begin
+      d := acc and ((1 shl bits) - 1);
+      acc := acc shr bits;
+      Inc(have);
+      if d < 10 then rev[have] := Chr(Ord('0') + d)
+      else if upper then rev[have] := Chr(Ord('A') + d - 10)
+      else rev[have] := Chr(Ord('a') + d - 10);
+      if d <> 0 then top := have;
+    end;
+  end;
+  if top = 0 then begin Result := '0'; Exit; end;
+  SetLength(Result, top);
+  for i := 1 to top do Result[i] := rev[top + 1 - i];
+  if dec[1] = '-' then Result := '-' + Result;
 end;
 
 { The integer format spec, over EITHER a machine int or an arbitrary-precision
@@ -24304,9 +24882,9 @@ begin
 end;
 
 function PyFormatIntEx(i: Int64; const bigDec: AnsiString; const spec: AnsiString): AnsiString;
-var p, width, need, zi: Integer; zero, leftAlign, grouped, alt: Boolean;
-    kind, fillCh, align, signCh, groupCh: Char;
-    body, altPre, lead, zeros: AnsiString;
+var p, width, size, minLen: Integer; zero, grouped, alt, hasFill: Boolean;
+    kind, align, signCh, groupCh: Char;
+    body, altPre, lead, fill: AnsiString;
 begin
   if (bigDec <> '') and PyDecFitsInt64(bigDec, i) then
   begin
@@ -24315,21 +24893,10 @@ begin
   end;
   p := 1;
   zero := False;
-  leftAlign := False;
   grouped := False;
   width := 0;
   kind := 'd';
-  fillCh := ' '; align := #0;
-  if (p + 1 <= Length(spec)) and (spec[p + 1] in ['<', '>', '^']) then
-  begin
-    fillCh := spec[p]; align := spec[p + 1]; leftAlign := align = '<';
-    Inc(p, 2);
-  end
-  else if (p <= Length(spec)) and (spec[p] in ['<', '>', '^']) then
-  begin
-    align := spec[p]; leftAlign := align = '<';
-    Inc(p);
-  end;
+  hasFill := PyTakeFill(spec, p, fill, align);
   { SIGN flag — Python's grammar puts it after [[fill]align] and before the
     zero-pad/width: '+' shows a sign on positive numbers too, '-' is the default
     (negative only), ' ' puts a SPACE where '+' would go. It was unhandled, so
@@ -24402,13 +24969,16 @@ begin
     raise ValueError.Create('unsupported format spec "' + spec + '"');
   if bigDec <> '' then
   begin
-    { base 10 is the only base reachable without promocore; anything else would
-      have to narrow first, i.e. print a wrapped value for a number that does
-      not fit — exactly the silent-wrong-output case a spec exists to avoid }
-    if (kind <> 'd') and (kind <> 's') then
-      raise ValueError.Create('format spec "' + spec +
-                              '" on an arbitrary-precision int is not supported');
-    body := bigDec;
+    case kind of
+      'd', 's': body := bigDec;
+      'x': body := PyDecToRadix(bigDec, 4, False);
+      'X': body := PyDecToRadix(bigDec, 4, True);
+      'o': body := PyDecToRadix(bigDec, 3, False);
+      'b': body := PyDecToRadix(bigDec, 1, False);
+      'c': raise OverflowError.Create('%c arg not in range(0x110000)');
+    else
+      raise ValueError.Create('unsupported format spec "' + spec + '"');
+    end;
   end
   else
   case kind of
@@ -24418,11 +24988,16 @@ begin
     'o': body := PyFmtBase(i, 8, False);
     'b': body := PyFmtBase(i, 2, False);
     's': body := PyFmtBase(i, 10, False);
-    'c': body := Chr(i);        { `{65:c}` is 'A' — the codepoint as a character }
+    'c':                        { `{65:c}` is 'A' — the codepoint as a character }
+      begin
+        if (i < 0) or (i > $10FFFF) then
+          raise OverflowError.Create('%c arg not in range(0x110000)');
+        body := '';
+        PyCpToUtf8(body, i);
+      end;
   else
     raise ValueError.Create('unsupported format spec "' + spec + '"');
   end;
-  if grouped then body := PyGroupThousands(body, groupCh);
   { Assemble as sign + prefix + zeros + digits, which is the order Python uses:
     `{42:#010x}` is 0x0000002a — the zero padding sits INSIDE the 0x, not before
     it. Doing this here rather than in PyFmtPad keeps every existing caller of
@@ -24437,7 +25012,7 @@ begin
       'b': altPre := '0b';
     end;
   lead := '';
-  { the sign comes off the digits AFTER grouping, so it is never grouped with them }
+  { the sign comes off the digits before they are grouped }
   if (Length(body) > 0) and (body[1] = '-') then
   begin
     lead := '-';
@@ -24448,18 +25023,25 @@ begin
     if signCh = '+' then lead := '+' else lead := ' ';
   end;
   lead := lead + altPre;
-  if zero and (align = #0) and (fillCh = ' ') and (not leftAlign) then
+  if zero then
   begin
-    need := width - Length(lead) - Length(body);
-    zeros := '';
-    for zi := 1 to need do zeros := zeros + '0';
-    Result := lead + zeros + body;
-    Exit;
+    if align = #0 then align := '=';
+    if not hasFill then fill := '0';
   end;
-  body := lead + body;
-  if align = '^' then Result := PyFmtPadEx(body, width, fillCh, '^')
-  else if fillCh <> ' ' then Result := PyFmtPadEx(body, width, fillCh, align)
-  else Result := PyFmtPad(body, width, zero, leftAlign);
+  if grouped then
+  begin
+    size := 3;
+    if kind in ['x', 'X', 'o', 'b'] then
+    begin
+      if groupCh = ',' then
+        raise ValueError.Create('Cannot specify '','' with ' + #39 + kind + #39 + '.');
+      size := 4;
+    end;
+    minLen := 0;
+    if (align = '=') and (fill = '0') then minLen := width - Length(lead);
+    body := PyGroupDigits(body, groupCh, size, minLen);
+  end;
+  Result := PyFmtPadEx(lead, body, width, fill, align);
 end;
 
 function pyformat_of(i: Int64; const spec: AnsiString): AnsiString;
@@ -24468,25 +25050,18 @@ begin
 end;
 
 function pyformat_of(const s: AnsiString; const spec: AnsiString): AnsiString; overload;
-var p, width, prec: Integer; leftAlign, explicitAlign, hasPrec: Boolean;
-    fillCh, align: Char; body: AnsiString;
+var p, width, prec: Integer; hasPrec, hasFill: Boolean;
+    align: Char; fill: AnsiString;
 begin
   p := 1;
-  leftAlign := False;
-  explicitAlign := False;
   width := 0;
   prec := 0; hasPrec := False;
-  fillCh := ' '; align := #0;
-  if (p + 1 <= Length(spec)) and (spec[p + 1] in ['<', '>', '^']) then
+  hasFill := PyTakeFill(spec, p, fill, align);
+  if align = '=' then
+    raise ValueError.Create('''='' alignment not allowed in string format specifier');
+  if (p <= Length(spec)) and (spec[p] = '0') then
   begin
-    fillCh := spec[p]; align := spec[p + 1]; leftAlign := align = '<';
-    explicitAlign := True;
-    Inc(p, 2);
-  end
-  else if (p <= Length(spec)) and (spec[p] in ['<', '>', '^']) then
-  begin
-    align := spec[p]; leftAlign := align = '<';
-    explicitAlign := True;
+    if not hasFill then fill := '0';
     Inc(p);
   end;
   while (p <= Length(spec)) and (spec[p] >= '0') and (spec[p] <= '9') do
@@ -24515,14 +25090,9 @@ begin
       try/except around the format could not run and everything after it was
       lost (bug-nilpy-format-spec-string-precision-and-halt). }
     raise ValueError.Create('unsupported format spec "' + spec + '" for a string');
-  body := s;
-  if hasPrec and (prec < Length(body)) then body := Copy(body, 1, prec);
-  { a string left-aligns by default, unlike a number, UNLESS an align/fill was
-    given explicitly (a bare `{s:>5}` must still right-align) }
-  if (not explicitAlign) and (width > Length(body)) then leftAlign := True;
-  if align = '^' then Result := PyFmtPadEx(body, width, fillCh, '^')
-  else if fillCh <> ' ' then Result := PyFmtPadEx(body, width, fillCh, align)
-  else Result := PyFmtPad(body, width, False, leftAlign);
+  { a string left-aligns by default, unlike a number }
+  if align = #0 then align := '<';
+  Result := PyFmtPadEx('', PyFmtPrec(s, hasPrec, prec), width, fill, align);
 end;
 
 function PyFmtFixed(d: Double; prec: Integer): AnsiString;
@@ -24614,9 +25184,9 @@ end;
 function PyFmtExp(v: Double; prec: Integer; upper: Boolean): AnsiString;
 var neg: Boolean; e: Integer; ms, es: AnsiString;
 begin
-  if v <> v then begin Result := 'nan'; Exit; end;
-  if v > 1.7976931348623157e308 then begin Result := 'inf'; Exit; end;
-  if v < -1.7976931348623157e308 then begin Result := '-inf'; Exit; end;
+  if v <> v then begin if upper then Result := 'NAN' else Result := 'nan'; Exit; end;
+  if v > 1.7976931348623157e308 then begin if upper then Result := 'INF' else Result := 'inf'; Exit; end;
+  if v < -1.7976931348623157e308 then begin if upper then Result := '-INF' else Result := '-inf'; Exit; end;
   neg := v < 0.0;
   if neg then v := -v;
   e := 0;
@@ -24673,9 +25243,9 @@ function PyFmtG(v: Double; prec: Integer; upper: Boolean): AnsiString;
 var e: Integer; av: Double; useExp: Boolean;
 begin
   if prec <= 0 then prec := 1;
-  if v <> v then begin Result := 'nan'; Exit; end;
-  if v > 1.7976931348623157e308 then begin Result := 'inf'; Exit; end;
-  if v < -1.7976931348623157e308 then begin Result := '-inf'; Exit; end;
+  if v <> v then begin if upper then Result := 'NAN' else Result := 'nan'; Exit; end;
+  if v > 1.7976931348623157e308 then begin if upper then Result := 'INF' else Result := 'inf'; Exit; end;
+  if v < -1.7976931348623157e308 then begin if upper then Result := '-INF' else Result := '-inf'; Exit; end;
   av := v;
   if av < 0.0 then av := -av;
   e := 0;
@@ -24694,22 +25264,12 @@ end;
 function pyformat_of(d: Double; const spec: AnsiString): AnsiString; overload;
 { `{x:.2f}` and friends. Same grammar as the integer spec plus a `.precision`
   group; `f` is fixed point, `g` is FloatToStr's compact form. }
-var p, width, prec, dotAt: Integer; zero, leftAlign, hasPrec, grouped, hasKind: Boolean;
-    kind, fillCh, align, signCh, groupCh: Char; body, intPartS, fracPartS: AnsiString;
+var p, width, prec, n, minLen: Integer; zero, hasPrec, grouped, hasKind, hasFill: Boolean;
+    kind, align, signCh, groupCh: Char; body, lead, fill, tail: AnsiString;
 begin
-  p := 1; zero := False; leftAlign := False; width := 0; grouped := False;
+  p := 1; zero := False; width := 0; grouped := False;
   prec := 6; hasPrec := False; hasKind := False; kind := 'f';
-  fillCh := ' '; align := #0;
-  if (p + 1 <= Length(spec)) and (spec[p + 1] in ['<', '>', '^']) then
-  begin
-    fillCh := spec[p]; align := spec[p + 1]; leftAlign := align = '<';
-    Inc(p, 2);
-  end
-  else if (p <= Length(spec)) and (spec[p] in ['<', '>', '^']) then
-  begin
-    align := spec[p]; leftAlign := align = '<';
-    Inc(p);
-  end;
+  hasFill := PyTakeFill(spec, p, fill, align);
   { SIGN flag, same grammar position as the integer spec — see there }
   signCh := #0;
   if (p <= Length(spec)) and (spec[p] in ['+', '-', ' ']) then
@@ -24756,7 +25316,13 @@ begin
     precision-only spec on the initial 'f', so `{123456.789:.3}` printed
     123456.789 where CPython prints 1.23e+05. }
   if not hasKind then kind := 'g';
-  if (kind = 'f') or (kind = 'F') then body := PyFmtFixed(d, prec)
+  if (d <> d) or pyfloat_isinf(d) then
+  begin
+    if d <> d then body := 'nan' else if d > 0.0 then body := 'inf' else body := '-inf';
+    if kind in ['F', 'E', 'G'] then body := pystr_upper(body);
+    if kind = '%' then body := body + '%';
+  end
+  else if (kind = 'f') or (kind = 'F') then body := PyFmtFixed(d, prec)
   else if (kind = 'e') or (kind = 'E') then body := PyFmtExp(d, prec, kind = 'E')
   else if kind = '%' then
     { Python's percentage form: multiply by 100, format fixed with the given
@@ -24784,27 +25350,32 @@ begin
   else if kind = 's' then body := PyFloatStr(d)
   else
     raise ValueError.Create('unsupported format spec "' + spec + '"');
-  { group only the INTEGER part: 1234.5 -> 1,234.5 }
+  lead := '';
+  if (Length(body) > 0) and (body[1] = '-') then
+  begin
+    lead := '-';
+    body := Copy(body, 2, Length(body) - 1);
+  end
+  else if (signCh <> #0) and (signCh <> '-') then lead := signCh;
+  if zero then
+  begin
+    if align = #0 then align := '=';
+    if not hasFill then fill := '0';
+  end;
+  { group only the INTEGER part: 1234.5 -> 1,234.5; inf and nan have none }
   if grouped then
   begin
-    dotAt := Pos('.', body);
-    if dotAt > 0 then
+    n := 0;
+    while (n < Length(body)) and (body[n + 1] in ['0'..'9']) do Inc(n);
+    if n > 0 then
     begin
-      intPartS := Copy(body, 1, dotAt - 1);
-      fracPartS := Copy(body, dotAt, Length(body) - dotAt + 1);
-      body := PyGroupThousands(intPartS, groupCh) + fracPartS;
-    end
-    else
-      body := PyGroupThousands(body, groupCh);
+      tail := Copy(body, n + 1, Length(body));
+      minLen := 0;
+      if (align = '=') and (fill = '0') then minLen := width - Length(lead) - Length(tail);
+      body := PyGroupDigits(Copy(body, 1, n), groupCh, 3, minLen) + tail;
+    end;
   end;
-  { sign after grouping, before padding — see the integer overload }
-  if (signCh <> #0) and (signCh <> '-') and (Length(body) > 0) and (body[1] <> '-') then
-  begin
-    if signCh = '+' then body := '+' + body else body := ' ' + body;
-  end;
-  if align = '^' then Result := PyFmtPadEx(body, width, fillCh, '^')
-  else if fillCh <> ' ' then Result := PyFmtPadEx(body, width, fillCh, align)
-  else Result := PyFmtPad(body, width, zero, leftAlign);
+  Result := PyFmtPadEx(lead, body, width, fill, align);
 end;
 
 function pyformat_of(const v: Variant; const spec: AnsiString): AnsiString; overload;

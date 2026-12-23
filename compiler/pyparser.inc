@@ -6137,6 +6137,10 @@ begin
     begin pname := 'pystr_translate'; retTk := tyAnsiString; wantArgs := 1; end
   else if CaseEqual(mname, 'isdigit') then
     begin pname := 'pystr_isdigit'; retTk := tyBoolean; end
+  else if CaseEqual(mname, 'isdecimal') then
+    begin pname := 'pystr_isdecimal'; retTk := tyBoolean; end
+  else if CaseEqual(mname, 'isidentifier') then
+    begin pname := 'pystr_isidentifier'; retTk := tyBoolean; end
   else if CaseEqual(mname, 'isnumeric') then
     begin pname := 'pystr_isnumeric'; retTk := tyBoolean; end
   else if CaseEqual(mname, 'istitle') then
@@ -13476,7 +13480,7 @@ begin
   if not PyStrMethodInfo(mname, pname, retTk, wantArgs) then
     Error('Nil Python: unsupported str method .' + mname + '() (have: upper, '
       + 'lower, strip, lstrip, rstrip, startswith, endswith, find, isspace, '
-      + 'isdigit, isalpha, isalnum, isupper, islower, isascii, isprintable, translate, format, '
+      + 'isdigit, isdecimal, isidentifier, isalpha, isalnum, isupper, islower, isascii, isprintable, translate, format, '
       + 'join, split, rsplit, partition, rpartition, splitlines, replace, '
       + 'count, rfind, title, capitalize, '
       + 'swapcase, casefold, ljust, rjust, center, zfill, removeprefix, '

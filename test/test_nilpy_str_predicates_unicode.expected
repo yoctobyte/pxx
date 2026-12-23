@@ -1,0 +1,35 @@
+alpha 85854665
+alnum 686180385
+upper 666550442
+lower 73094731
+digit 115774232
+decimal 799027071
+numeric 454697737
+space 457995043
+title 840144059
+identifier 646586181
+'' False False False False False False False False False False
+'é' True True False True False False False False False True
+'日本' True True False False False False False False False True
+'ÉA' True True True False False False False False False True
+'É É' False False True False False False False False True False
+'éa1' False True False True False False False False False True
+'É1' False True True False False False False False True True
+'²' False True False False True False True False False False
+'½٣' False True False False False False True False False False
+'ǅa' True True False False False False False False True True
+'aǅ' True True False False False False False False False True
+'\u2003\xa0' False False False False False False False True False False
+'\x1c ' False False False False False False False True False False
+'a b' False False False True False False False False False False
+'Élan Vital' False False False False False False False False True False
+'ÉLan' True True False False False False False False False True
+'_é' False False False True False False False False False True
+'1é' False True False True False False False False False False
+'éé·' False False False True False False False False False True
+'class' True True False True False False False False False True
+'123' False True False False True True True False False False
+'Ab1Cd' False True False False False False False False True True
+' ' False False False False False False False True False False
+(True, False, True) (False, True, False)
+[True, True, False]

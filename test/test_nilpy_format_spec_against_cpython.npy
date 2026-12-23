@@ -1,0 +1,44 @@
+# Format specs against CPython: big ints in any base, grouping by four in hex,
+# zero padding through the separators, widths in characters, any fill, inf.
+def t(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__, e)
+t(lambda: f"{123456789:_x} {123456789:_b} {123456789:_o} {1234567:_}")
+t(lambda: f"{1234567:012,} {1234567:_>+15,d} {-1234567:015_}")
+t(lambda: f"{'é日':>5}|{'é日':<5}|{'é日':^5}|{'é日':*^6}|{'é日x':.2}|")
+t(lambda: "%5s|%-5s|%.2s|" % ("é日", "é日", "é日x"))
+t(lambda: "{:>5}|{:é^5}|".format("é", "x"))
+t(lambda: "é".center(5, "*") + "|" + "é".zfill(4))
+n = 1 << 200
+for sp in ("x", "#X", "o", "#b", "_x", "080,", "0>70x", "=+70d", "*=70x", "+_o", "d", ",", "é^66"):
+    print(format(n, sp), format(-n, sp))
+for sp in ("5c", "05", "<05", ">05", "=+9", "*^9", "é>4", "09,", "#06x", "06_b", " d", "_", "x=8", "*<08"):
+    t(lambda: "[" + format(233, sp) + "][" + format(-12345, sp) + "]" if sp != "5c" else format(233, sp))
+for sp in ("012,.2f", "+.1f", "=+12.2f", "é^12.1f", "<012.1f", "012,", ",", "_.3f", "010.1%", "+", "12", "*=12.3e", " .0f"):
+    print("[" + format(1234567.891, sp) + "][" + format(-0.5, sp) + "]")
+for sp in ("08.1f", "+08.1f", "8,", "<8"):
+    print("[" + format(float("inf"), sp) + "][" + format(float("-inf"), sp) + "][" + format(float("nan"), sp) + "]")
+for sp in ("", "5", ">5", ".1", "é<4", "^6.2", "05"):
+    print("[" + format("é日x", sp) + "]")
+t(lambda: format("a", "=5"))
+t(lambda: format(1, ",x"))
+t(lambda: "%c|%5c|%c" % (233, 26085, "é"))
+t(lambda: "%x %#o %08X %-8x|" % (n, n, 255, 255))
+t(lambda: "%.3s|%5.1r|%-6s|%6s" % ("éééé", "日", "日", "日"))
+i = float("inf")
+for sp in ("%f|%F|%e|%G|%.0f|%8.1f|%-8g|%+f|%08f", ):
+    print(sp % (i, -i, i, i, i, -i, i, i, i))
+print(f"{i:.1%} {i} {i:e} {-i:G} {i:.3} {i:n<9}" if False else f"{i:.1%} {i} {i:e} {-i:G} {i:.3}")
+t(lambda: "%c" % "ab")
+t(lambda: "%c" % (1 << 40))
+
+t(lambda: "%x" % n)
+t(lambda: "%o %X %#x" % (n, -n - 255, n))
+t(lambda: format(n, "x"))
+t(lambda: format(-n, "#b")[:12])
+t(lambda: f"{n:_x} {n:,} {n:070X}")
+t(lambda: hex(n) + oct(n) + bin(n)[:9])
+t(lambda: "{:>60x}|{:<60o}|".format(n, n >> 100))
+t(lambda: "%070d|%-70d|%+d" % (n, n, n))

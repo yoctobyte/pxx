@@ -1,0 +1,16 @@
+NameError name 'len' is not defined
+3
+8
+3
+NameError name 'int' is not defined
+3
+3
+NameError name 'sum' is not defined
+5
+TypeError 'NoneType' object is not subscriptable
+NameError name 'nope' is not defined
+NameError name 'nope' is not defined
+(1, 'a')
+(1,)
+((1, 2), 3)
+2

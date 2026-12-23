@@ -240,7 +240,7 @@ _none_
 | task-a-add-fu-to-the-compiler-usage-line | A | 40 | task | One line: `-FuDIR` is missing from the compiler's own `usage:` output, so the flag that makes a third-party Python package resolvable is undiscoverable from the compiler itself. The docs half is done (doc-n-fu-is-how-a-python-package-is-found); this is the code half that ticket split off. | — |
 | task-a-devdocs-developer-is-83-unowned-pages-and-73-are-two-months-stale | A | 40 | task | devdocs/developer/ is 83 .md files that CLAUDE.md and devdocs/dev/README.md both fail to name, so no lane owns it. 73 of 83 were last touched on 2026-06-26 by the commit that CREATED the tree, and that same commit broke citations inside it: 35 of 157 distinct cited paths do not resolve, including one that points at docs/historic/ for a file the split moved to devdocs/developer/historic/. Rationale is measured, not assumed: across the whole night's audit, doc accuracy tracked WHO IS ACCOUNTABLE for a page, not how many people read it -- docs/** (owned by D, fewer readers who could check it) was more accurate than devdocs/dev/** (heavily read, unowned). | — |
 
-## backlog-nilpy (62)
+## backlog-nilpy (59)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -258,7 +258,6 @@ _none_
 | bug-n-an-ambiguous-property-store-on-a-dynamic-receiver-has-no-setter-path | N | 30 | bug | > | — |
 | bug-n-an-override-changing-the-result-type-in-a-late-laid-out-class-is-refused | N | 35 | bug | MECHANISM: when an override's result type differs from its base method's, the override join (PyOverrideRetJoinsToVariant) widens the BASE method's RetType to Variant, which is only sound before any body is compiled. The member prepass (PyClassHeaderSweep) guarantees that for every class it hoists, but a class it DEFERS to PyParseClass -- several bases, a mixin base, an unresolved base, or a subclass of any of those -- is registered after the bodies of its already-hoisted bases have been compiled returning the narrow type. Widening then made a caller read a variant out of an int routine: `class D(P, Tag)` overriding `P.v -> int` with a float, then `P().v() + 1`, is a SIGSEGV on pinned v411. The widening is now refused by name in that position ('... in a class laid out after its base was compiled ...'), so the crash is a diagnostic. COST OF THE REFUSAL: the same shape where only the override is ever called ran correctly on pinned and is now refused too. Workaround for a program: annotate both results with the same type. Fix: run the result join for deferred classes in the prepass as well (the override's signature is known there even when its layout is not), or compile the base bodies after the sweep has joined every override. | — |
 | bug-n-async-def-and-await-are-not-implemented | N | 60 | bug | `async def` is refused -- `undefined variable (async)`, so the keyword is not in the grammar at all. Python 3.5. Distinct from yield-from in that a correct implementation needs an event loop and not just a parser arm, so the honest first step may be deciding how far to go rather than typing. Found by the same probe suite as the sys.version_info ruling. | — |
-| bug-n-exec-ignores-a-caller-supplied-builtins-mapping | N | 20 | bug | `exec(src, {\"__builtins__\": {}})` — the restricted-exec idiom — raises NameError in CPython and silently resolves builtins anyway in pxx. The caller's explicit instruction to resolve names against THIS mapping is discarded, so working CPython code takes a different path. Upward-compatibility defect, split out of the cosmetic decide-nilpy-exec-injects-a-builtins-key. | — |
 | bug-n-pyparser-property-accessor-sites-do-not-know-an-interface-receiver | N | 30 | bug | `pyparser.inc` has ~9 hand-written copies of the property-accessor call decision, and each knows exactly two answers (AN_VIRTUAL_CALL / AN_CALL, Self at argument 0). The choice is three-way: an interface receiver needs AN_INTF_CALL, slot in ASTSOffset, Self from the fat pointer. The Pascal-side twins had the identical defect and were fixed by extracting one MakeAccessorCall (0f0fd6642); pyparser.inc was deliberately NOT touched because it is Track N's file and N is parked. NOT KNOWN TO BE REACHABLE from NilPy today -- this is the sibling half of a fixed double case, filed so it is not rediscovered, not a measured failure. | — |
 | bug-n-setattr-with-a-computed-name-does-not-widen-the-field-type | N | 30 | bug | `self.a = 7` compiles `a` as an int. `setattr(o, n, 1.5)` with a computed n then raises TypeError, where CPython stores 1.5; and an int stored into a float field reads back as 3.0, not 3. Until batch 7 the value went to the dynamic side store, so getattr(o, n) saw it and o.a silently kept the old value. A program with a computed-name setattr would need its possible receiver fields to be Variants. | — |
 | bug-n-the-dunder-subscript-arm-is-duplicated-verbatim-in-two-lvalue-parsers | N | 40 | bug | The ~60-line __getitem__/__setitem__ subscript arm exists TWICE, character for character: compiler/pyparser.inc ~38087 and compiler/pasparser_lval.inc ~1290. Which one a NilPy statement reaches depends on which lvalue parser its statement path entered, so a fix applied to one and not the other silently leaves a shape behind. Both copies had to be edited to close the augmented-subscript ticket. | — |
@@ -272,8 +271,6 @@ _none_
 | bug-nilpy-except-tuple-binder-is-typed-by-the-first-arm-only | N | 20 | bug | `except (A, B) as e` binds ONE variable typed as the FIRST listed class, so when B is caught its object is read at A's field offsets. Harmless inside the Python tree (every arm descends from PyException) and a SILENT WRONG VALUE the moment a tuple crosses hierarchies — measured: `except (ValueError, su.Exception) as e` prints an EMPTY message once the two classes' layouts differ by one field. | — |
 | bug-nilpy-four-remaining-absent-builtins | N | 12 | bug | The residue of the 2026-08-12 builtin sweep: `slice`, `dir`, `vars`, `memoryview` are `undefined variable`, and `complex` is a numeric TYPE this dialect does not have rather than a missing name. None has appeared in any corpus scan. | — |
 | bug-nilpy-not-equal-on-a-builtin-subclass-asks-eq | N | 12 | bug | A class over tuple with only `__eq__`: `!=` in CPython is tuple's own `__ne__`; here it is the opposite of `__eq__`. | — |
-| bug-nilpy-percent-x-of-a-big-int-is-refused | N | 30 | bug | `\"%x\" % (1 << 500)` raises ValueError: format spec \"x\" on an arbitrary-precision int is not supported. bin() of the same value works. | — |
-| bug-nilpy-str-predicates-only-know-ascii | N | 45 | bug | SILENT: 'é'.isalpha() is False, and isalnum, isupper, islower, isdigit, isnumeric and istitle read bytes too; isdecimal and isidentifier are missing (AttributeError at run time). | — |
 | feature-a-declaration-phase | N | 60 | feature | A real declaration phase: all decls before any body is typed | — |
 | feature-n-a-class-statement-inside-a-def-is-refused | N | 30 | feature | > | — |
 | feature-n-a-module-qualified-class-attribute-as-an-unpacking-target | N | 22 | feature | `mod.Cls.attr, z = 1, 2` is refused | — |
@@ -920,9 +917,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (5607)
+## done (5611)
 
-5607 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+5611 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1155,7 +1152,6 @@ _none_
 - [p 45] [N] bug-n-a-star-unpack-through-a-callable-value-stops-at-four-arguments
 - [p 45] [N] bug-n-the-property-conflict-warning-misses-five-of-eight-conflicts-including-the-one-that-crashed
 - [p 45] [N] bug-n-type-of-a-member-read-on-a-bare-receiver-jumps-through-a-null-pointer-in-the-lekkerzeilen-demo
-- [p 45] [N] bug-nilpy-str-predicates-only-know-ascii
 - [p 45] [T] bug-t-177-slug-citations-in-compiler-and-lib-comments-resolve-to-no-ticket [!! DO NOT CLAIM — the ticket says so; read it]
 - [p 45] [T] bug-t-25-of-56-make-test-targets-are-reachable-from-no-tier
 - [p 45] [T] bug-t-a-gate-red-does-not-say-whether-it-is-yours-or-the-trees
@@ -1290,7 +1286,6 @@ _none_
 - [p 30] [N] bug-n-an-ambiguous-property-store-on-a-dynamic-receiver-has-no-setter-path
 - [p 30] [N] bug-n-pyparser-property-accessor-sites-do-not-know-an-interface-receiver
 - [p 30] [N] bug-n-setattr-with-a-computed-name-does-not-widen-the-field-type
-- [p 30] [N] bug-nilpy-percent-x-of-a-big-int-is-refused
 - [p 30] [P] bug-p-an-enum-or-array-type-cannot-be-named-as-an-operator-operand [parked — re-claim, do not duplicate]
 - [p 30] [P] bug-p-an-operator-enumerator-cannot-be-declared-for-an-array-type [parked — re-claim, do not duplicate]
 - [p 30] [T] bug-t-a-close-publish-dies-when-the-clones-local-branch-lacks-the-stub-being-closed
@@ -1370,7 +1365,6 @@ _none_
 - [p 20] [A] bug-a-comp-renders-as-an-integer-because-it-aliases-int64
 - [p 20] [A] bug-a-irtoplevelstmt-parameter-is-a-node-index-named-k
 - [p 20] [B] bug-b-currheapused-does-not-return-to-its-prior-value-after-a-freed-block
-- [p 20] [N] bug-n-exec-ignores-a-caller-supplied-builtins-mapping
 - [p 20] [N] bug-nilpy-except-tuple-binder-is-typed-by-the-first-arm-only [!! DO NOT CLAIM — the ticket says so; read it]
 - [p 20] [P] bug-p-a-generic-cannot-hold-a-parameter-swapped-specialization-of-itself [parked — re-claim, do not duplicate]
 - [p 20] [B] chore-b-no-cross-loader-on-this-host-blocks-the-dynlib-arm-run [!! DO NOT CLAIM — the ticket says so; read it]

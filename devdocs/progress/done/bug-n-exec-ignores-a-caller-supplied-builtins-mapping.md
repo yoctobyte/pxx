@@ -4,6 +4,7 @@ prio: 20
 type: bug
 blocked-by: []
 summary: "`exec(src, {\"__builtins__\": {}})` — the restricted-exec idiom — raises NameError in CPython and silently resolves builtins anyway in pxx. The caller's explicit instruction to resolve names against THIS mapping is discarded, so working CPython code takes a different path. Upward-compatibility defect, split out of the cosmetic decide-nilpy-exec-injects-a-builtins-key."
+status: done
 ---
 
 # `exec` ignores a caller-supplied `__builtins__` mapping
@@ -86,3 +87,14 @@ controlled namespace.
 (a supplied mapping containing `len` resolves it), then `tools/gate.sh quick`.
 Touches `compiler/builtin/**`, so it carries the `stabilize-fast` + `make pin`
 obligation.
+
+## 2026-12-23: done
+
+The mapping is consulted, a miss is a NameError, and None is refused as CPython
+does. An unknown name or call in eval/exec also raises NameError now; it ended
+the program. eval("a, b") answers a tuple.
+
+Test: test_nilpy_exec_supplied_builtins.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
