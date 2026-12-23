@@ -2,6 +2,7 @@
 track: N
 prio: 25
 type: feature
+status: done
 ---
 
 # `match` / `case` — structural pattern matching is not parsed
@@ -43,3 +44,21 @@ feature into a wrong answer.
 
 `make test-nilpy` + self-host byte-identical, CPython-diffed over the supported
 subset, plus a `{%FAIL}`-style refusal test for one unsupported pattern shape.
+
+## Fixed
+
+A token pass (`PyMatchStatements`, pylexer.inc) turns the statement into an if
+chain over a hidden name. Done: literals, `|`, `_`, captures, `as`, guards,
+dotted values, groups, sequences with `*rest`, mappings with `**rest`, class
+patterns by keyword and by position. Position needs the class in the same file,
+as a dataclass, a NamedTuple or with `__match_args__`; otherwise it is refused
+by name, as is anything else the pass does not know.
+
+Tests: `test_nilpy_match_statement`, `_match_patterns`, `_match_at_module_level`
+and `test_nilpy_match_unsupported_pattern_fail`.
+
+Known gap: a failing sequence pattern whose or-pattern binds a name may leave
+that name bound, where CPython leaves it alone.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

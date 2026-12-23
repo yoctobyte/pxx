@@ -6290,6 +6290,22 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_call_just_before_a_redefinition.npy $(TESTTMP)/test_nilpy_redefcall26
+	$(TESTTMP)/test_nilpy_redefcall26 | diff -u test/test_nilpy_call_just_before_a_redefinition.expected -
+	./$(COMPILER) test/test_nilpy_walrus_bound_twice.npy $(TESTTMP)/test_nilpy_walrus226
+	$(TESTTMP)/test_nilpy_walrus226 | diff -u test/test_nilpy_walrus_bound_twice.expected -
+	./$(COMPILER) test/test_nilpy_is_true_and_complex_equality.npy $(TESTTMP)/test_nilpy_istrue26
+	$(TESTTMP)/test_nilpy_istrue26 | diff -u test/test_nilpy_is_true_and_complex_equality.expected -
+	./$(COMPILER) test/test_nilpy_augmented_subscript_in_place.npy $(TESTTMP)/test_nilpy_augsub26
+	$(TESTTMP)/test_nilpy_augsub26 | diff -u test/test_nilpy_augmented_subscript_in_place.expected -
+	./$(COMPILER) test/test_nilpy_match_at_module_level.npy $(TESTTMP)/test_nilpy_match326
+	$(TESTTMP)/test_nilpy_match326 | diff -u test/test_nilpy_match_at_module_level.expected -
+	./$(COMPILER) test/test_nilpy_match_patterns.npy $(TESTTMP)/test_nilpy_match226
+	$(TESTTMP)/test_nilpy_match226 | diff -u test/test_nilpy_match_patterns.expected -
+	! ./$(COMPILER) test/test_nilpy_match_unsupported_pattern_fail.npy $(TESTTMP)/test_nilpy_matchfail26 > $(TESTTMP)/test_nilpy_matchfail.log 2>&1
+	grep -q "match: this pattern is not supported" $(TESTTMP)/test_nilpy_matchfail.log
+	./$(COMPILER) test/test_nilpy_match_statement.npy $(TESTTMP)/test_nilpy_match126
+	$(TESTTMP)/test_nilpy_match126 | diff -u test/test_nilpy_match_statement.expected -
 	./$(COMPILER) test/test_nilpy_a_builtin_type_in_a_variable_as_a_callback.npy $(TESTTMP)/test_nilpy_btypecb26
 	$(TESTTMP)/test_nilpy_btypecb26 | diff -u test/test_nilpy_a_builtin_type_in_a_variable_as_a_callback.expected -
 	./$(COMPILER) test/test_nilpy_map_zip_divmod_as_values.npy $(TESTTMP)/test_nilpy_mapval26

@@ -1,0 +1,20 @@
+def g(v):
+    print("one", v)
+g("s")
+g(2.5)
+def g(v):
+    return (v)
+print(g("s"), g(2.5))
+def g(v):
+    print("one", v)
+g(1)
+def g(v):
+    return v
+print(g(2))
+print(len([1]))
+def len(x):
+    return "mine"
+print(len([1]))
+def len(x):
+    return "again"
+print(len([1]))

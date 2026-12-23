@@ -1,0 +1,20 @@
+match [1, 2]:
+    case [a, 5]:
+        print("no")
+    case [a, *b]:
+        print(a, b)
+match "zz":
+    case int(a):
+        print("int", a)
+    case str(b):
+        print("str", b)
+for v in (1, [2], "c"):
+    match v:
+        case int(a) | [a]:
+            print("a", a)
+        case b:
+            print("b", b)
+print(a, b)
+q = [1]
+if (q := "s"):
+    print(q)

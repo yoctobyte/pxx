@@ -4518,6 +4518,19 @@ begin
       right := CurASTNode;
       left := PyBindOwnedOperand(left, asgnL);
       right := PyBindOwnedOperand(right, asgnR);
+      { `x is True` with an x that is not statically a bool: decided on the tag,
+        so 1 is not True (pyvar_isv) }
+      if (IntToTypeKind(ASTTk[left]) = tyBoolean) <> (IntToTypeKind(ASTTk[right]) = tyBoolean) then
+      begin
+        if (IntToTypeKind(ASTTk[left]) = tyVariant) or
+           TypeIsOrdinal(IntToTypeKind(ASTTk[left])) or TypeIsFloat(IntToTypeKind(ASTTk[left])) then
+          if (IntToTypeKind(ASTTk[right]) = tyVariant) or
+             TypeIsOrdinal(IntToTypeKind(ASTTk[right])) or TypeIsFloat(IntToTypeKind(ASTTk[right])) then
+          begin
+            left := PyForceVariant(left);
+            right := PyForceVariant(right);
+          end;
+      end;
       node := AllocNode(AN_BINOP);
       if neg then ASTIVal[node] := Ord(tkNeq) else ASTIVal[node] := Ord(tkEq);
       ASTLeft[node] := left; ASTRight[node] := right;
@@ -30073,8 +30086,21 @@ begin
   else Exit;
   procIdx := FindProc(pname);
   if procIdx < 0 then Exit;
-  arg0 := AllocNode(AN_ARG); ASTLeft[arg0] := PyComplexCoerce(a);
-  arg1 := AllocNode(AN_ARG); ASTLeft[arg1] := PyComplexCoerce(b);
+  { `==` against a value that need not be a number is False, not a TypeError }
+  if ((op = tkEq) or (op = tkNeq)) and
+     not ((PyNodeIsComplex(a) or PyIsSiteIntTk(IntToTypeKind(ASTTk[a])) or TypeIsFloat(IntToTypeKind(ASTTk[a]))) and
+          (PyNodeIsComplex(b) or PyIsSiteIntTk(IntToTypeKind(ASTTk[b])) or TypeIsFloat(IntToTypeKind(ASTTk[b])))) then
+  begin
+    procIdx := FindProc('pycomplex_eqv');
+    if procIdx < 0 then Exit;
+    arg0 := AllocNode(AN_ARG); ASTLeft[arg0] := PyForceVariant(a);
+    arg1 := AllocNode(AN_ARG); ASTLeft[arg1] := PyForceVariant(b);
+  end
+  else
+  begin
+    arg0 := AllocNode(AN_ARG); ASTLeft[arg0] := PyComplexCoerce(a);
+    arg1 := AllocNode(AN_ARG); ASTLeft[arg1] := PyComplexCoerce(b);
+  end;
   ASTRight[arg0] := arg1;
   Result := AllocNode(AN_CALL);
   ASTIVal[Result] := procIdx;
@@ -36861,6 +36887,35 @@ begin
                     (k = tkShl) or (k = tkShr);
 end;
 
+{ The value `d[k] op= rhs` stores, where `elem` is the element as it is now:
+  the operator's in-place form when the element has one (`d[k] *= 3` repeats
+  the very list d holds, and an alias of it sees that), else the plain result.
+  One function for the five subscript stores that build a read, an operation
+  and a store. }
+function PyAugValue(elem, rhs: Integer; binTk: TTokenKind; isPow: Boolean): Integer;
+begin
+  Result := -1;
+  if isPow then
+  begin
+    Result := PyAugPowVariantNode(elem, rhs);
+    if Result < 0 then Result := PyMakePow(elem, rhs);
+    Exit;
+  end;
+  if IntToTypeKind(ASTTk[elem]) = tyVariant then
+  begin
+    if binTk = tkStar then Result := PyAugMulNode(elem, rhs)
+    else if binTk = tkAt then Result := PyBitVariantCall('pyaugmatmul_v', elem, rhs);
+    if Result >= 0 then Exit;
+  end;
+  Result := AllocNode(AN_BINOP);
+  ASTIVal[Result] := Ord(binTk);
+  ASTLeft[Result] := elem;
+  ASTRight[Result] := rhs;
+  ASTTk[Result] := Ord(tyVariant);
+  if PyAugMarkedTok(binTk) and (IntToTypeKind(ASTTk[elem]) = tyVariant) then
+    ASTSLen[Result] := PY_BINOP_AUGMENTED;
+end;
+
 function PyAugBinTok(k: TTokenKind): TTokenKind;
 begin
   case k of
@@ -41911,17 +41966,7 @@ begin
       subRead := PyMakeVarSubscriptRead(ASTLeft[subA1], ASTLeft[subA2]);
       Next;                              { the `op=` token }
       PyParseBoolExpr;
-      if subPow then
-        CurASTNode := PyMakePow(subRead, CurASTNode)
-      else
-      begin
-        node := AllocNode(AN_BINOP);
-        ASTIVal[node] := Ord(augTk);
-        ASTLeft[node] := subRead;
-        ASTRight[node] := CurASTNode;
-        ASTTk[node] := Ord(tyVariant);
-        CurASTNode := node;
-      end;
+      CurASTNode := PyAugValue(subRead, CurASTNode, augTk, subPow);
     end
     else
     begin
@@ -42841,6 +42886,24 @@ begin
   if si < 0 then ;
 end;
 
+{ Is the name at token i of the main program a target anywhere else in it? A
+  keyword argument of that name counts too, which only costs a type. }
+function PyBoundTwice(i: Integer): Boolean;
+var k: Integer; nm: AnsiString;
+begin
+  Result := False;
+  nm := GetTokenStr(i);
+  for k := PyScanLo to MainProgramTokCount - 3 do
+    if (k <> i) and (Tokens[k].Kind = tkIdent) and
+       ((Tokens[k + 1].Kind = tkAssign) or
+        ((Tokens[k + 1].Kind = tkColon) and (Tokens[k + 2].Kind = tkAssign))) and
+       (GetTokenStr(k) = nm) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
 procedure PyCollectModuleLocalsAST;
 var rnd, i, si, depth, bodyIx, forJ, forCi: Integer;
     newCi, oldCi: Integer;
@@ -42925,6 +42988,12 @@ begin
           blockIsDef[depth] := pendingDefClass or blockIsDef[depth - 1];
       end
       else if Tokens[i].Kind = tkDedent then Dec(depth)
+      else if (Tokens[i].Kind = tkIdent) and (i + 2 < MainProgramTokCount) and
+              (Tokens[i + 1].Kind = tkColon) and (Tokens[i + 2].Kind = tkAssign) and
+              ((depth = 0) or ((depth <= 255) and not blockIsDef[depth])) and
+              PyBoundTwice(i) then
+        { a walrus on a name that something else binds as well }
+        PyNoteLocalType(GetTokenStr(i), tyVariant, REC_NONE)
       { No explicit skip for `def` / `class`: their bodies raise depth, and a
         def or class HEADER is not tkIdent-then-assign, so neither can match
         the statement tests below. Skipping them with PyFindBodyEnd instead
@@ -50994,7 +51063,8 @@ begin
       else if agreed <> t then gaveUp := True;
       Inc(nSites);
       end;
-      k := e - 1;
+      { k stays at this site's name: a call nested in its arguments, `Node(
+        Node(1, None), 2)`, is a site too }
     end;
     Inc(k);
   end;
@@ -61899,20 +61969,8 @@ begin
             end
             else
               PyParseBoolExpr;
-            if augPow then
-              { value := <current element> ** <rhs> — PyMakePow, not AN_BINOP,
-                and it carries the __pow__/__rpow__ dispatch with it. }
-              CurASTNode := PyMakePow(augRead, CurASTNode)
-            else if augBin <> tkEOF then
-            begin
-              { value := <current element> OP <rhs> }
-              augNode := AllocNode(AN_BINOP);
-              ASTIVal[augNode] := Ord(augBin);
-              ASTLeft[augNode] := augRead;
-              ASTRight[augNode] := CurASTNode;
-              ASTTk[augNode] := Ord(tyVariant);
-              CurASTNode := augNode;
-            end;
+            if augPow or (augBin <> tkEOF) then
+              CurASTNode := PyAugValue(augRead, CurASTNode, augBin, augPow);
             if UMthVirSlot[mmi] >= 0 then begin mcallNode := AllocNode(AN_VIRTUAL_CALL); ASTRight[mcallNode] := UMthVirSlot[mmi]; end
             else mcallNode := AllocNode(AN_CALL);
             ASTIVal[mcallNode] := mpi; ASTTk[mcallNode] := Ord(Procs[mpi].RetType);
@@ -62139,19 +62197,8 @@ begin
             end
             else Expect(tkAssign, ':=');
             PyParseBoolExpr;
-            if augPow then
-              { value := <current element> ** <rhs> — PyMakePow, not AN_BINOP,
-                and it carries the __pow__/__rpow__ dispatch with it. }
-              CurASTNode := PyMakePow(augRead, CurASTNode)
-            else if augBin <> tkEOF then
-            begin
-              augNode := AllocNode(AN_BINOP);
-              ASTIVal[augNode] := Ord(augBin);
-              ASTLeft[augNode] := augRead;
-              ASTRight[augNode] := CurASTNode;
-              ASTTk[augNode] := Ord(tyVariant);
-              CurASTNode := augNode;
-            end;
+            if augPow or (augBin <> tkEOF) then
+              CurASTNode := PyAugValue(augRead, CurASTNode, augBin, augPow);
             if FindUMeth(mci, '__setitem__') < 0 then
             begin
               { A genuine runtime error (a `try/except` around this must
@@ -64359,10 +64406,18 @@ begin
       beside a walrus is not distinguished here -- rare enough to leave) }
     if (wSym >= 0) and (CurProc >= 0) and (Syms[wSym].Kind = skGlobal) then
       wSym := -1;
+    { a binding like any other: a second one of another type widens the name }
+    if PyTypingPass then PyNoteLocalType(wName, PyStorageTk(ASTTk[wVal]), ResolveNodeRec(wVal));
     if wSym < 0 then
     begin
-      wSym := AllocVar(wName, PyStorageTk(ASTTk[wVal]));
-      Syms[wSym].RecName := ResolveNodeRec(wVal);
+      if (CurProc < 0) and (PyFindModuleConstraint(wName) >= 0) and
+         (PyModuleLocals[PyFindModuleConstraint(wName)].TypeKind = tyVariant) then
+        wSym := AllocVar(wName, tyVariant)       { bound more than once }
+      else
+      begin
+        wSym := AllocVar(wName, PyStorageTk(ASTTk[wVal]));
+        Syms[wSym].RecName := ResolveNodeRec(wVal);
+      end;
       SymSyncTypeRef(wSym);
     end;
     wAsg := PyMakeAssignNode(PyMakeIdent(wSym), wVal);

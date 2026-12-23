@@ -72,6 +72,8 @@ AN_ARG Left PyForceVariant(ASTLeft[elemArg])
 AN_ARG Left PyForceVariant(ASTLeft[excFoldN])
 AN_ARG Left PyForceVariant(CurASTNode)
 AN_ARG Left PyForceVariant(PyDynCallLeadArg)
+AN_ARG Left PyForceVariant(a)
+AN_ARG Left PyForceVariant(b)
 AN_ARG Left PyForceVariant(fld)
 AN_ARG Left PyForceVariant(nameNode)
 AN_ARG Left PyForceVariant(node)
@@ -653,6 +655,7 @@ AN_BINOP Left cmp
 AN_BINOP Left cond
 AN_BINOP Left crAugRead
 AN_BINOP Left e
+AN_BINOP Left elem
 AN_BINOP Left eqN
 AN_BINOP Left exprNode
 AN_BINOP Left first
@@ -685,7 +688,6 @@ AN_BINOP Left rhsNode
 AN_BINOP Left scaled
 AN_BINOP Left smGuardCall
 AN_BINOP Left stopNode
-AN_BINOP Left subRead
 AN_BINOP Left sum
 AN_BINOP Left tagCall
 AN_BINOP Left tagEq

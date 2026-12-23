@@ -1,0 +1,41 @@
+def f(v):
+    if v == 1 and (b := [1, 2]):
+        return b
+    if (b := v):
+        return b
+def g(v):
+    if (b := 1) > 5:
+        return b
+    if (b := "s") == v:
+        return b
+    if (b := 2.5) == v:
+        return b
+    return (b := v)
+print(f(1), f("x"), f(7), g("s"), g(2.5), g([1]))
+if (m := [1]) == 2:
+    pass
+if (m := "z"):
+    print(m)
+class A:
+    pass
+class B:
+    n = 3
+def h(k):
+    if k and (o := A()):
+        return type(o).__name__
+    if (o := B()):
+        return o.n
+print(h(0), h(1))
+def g(v):
+    c = (b := v)
+    print(c, b)
+    d = {"k": (e := v)}
+    print(d, e, str((e := v)), (e := v) == v, not (e := v))
+    x = (e := v) if v else 3
+    print(x)
+    return b
+g("s")
+g(2.5)
+def g(v):
+    return (b := v)
+print(g("s"), g(2.5))

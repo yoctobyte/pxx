@@ -1338,6 +1338,10 @@ function pyvar_eqv(a, b: Pointer; neq: Int64): Int64;
   existing pointer compare in place for every other type.
   Must stay in the interface — ir.inc calls it by name.
   bug-n-a-function-stored-in-a-variable-is-not-equal-to-the-function }
+{ what a `match` statement asks of its subject (PyMatchStatements) }
+function pymatch_seq(const v: Variant; n, open: Int64): Boolean;
+function pymatch_rest(const v: Variant; first, after: Int64): TPyList;
+function pymatch_dictrest(const v: Variant; keys: TPyList): TPyDict;
 function pyvar_isv(a, b: Pointer; neg: Int64): Int64;
 function pyvar_repr(const v: Variant): AnsiString;
 { The two variant-TAG predicates. Implementation-only while
@@ -2221,6 +2225,8 @@ function pycomplex_sub(a, b: TPyComplex): TPyComplex;
 function pycomplex_mul(a, b: TPyComplex): TPyComplex;
 function pycomplex_div(a, b: TPyComplex): TPyComplex;
 function pycomplex_neg(a: TPyComplex): TPyComplex;
+{ `v == 3j` with a v of any type }
+function pycomplex_eqv(const a: Variant; const b: Variant): Boolean;
 function pycomplex_eq(a, b: TPyComplex): Boolean;
 function pycomplex_abs(a: TPyComplex): Double;
 { `(-8) ** (1/3)` — the case that used to raise ValueError. Principal branch,
@@ -8679,8 +8685,18 @@ begin
   Result := pystr_of(PPyVariant(p)^) = pystr_of(PVariant(q)^);
 end;
 
+{ the complex number a slot holds, or nil }
+function PyVarComplex(p: PPyVarRec): TPyComplex;
+begin
+  Result := nil;
+  if (p^.VType = 7) and (p^.Payload <> 0) and
+     (TObject(Pointer(NativeInt(p^.Payload))) is TPyComplex) then
+    Result := TPyComplex(Pointer(NativeInt(p^.Payload)));
+end;
+
 function PyVarEq_slow(p, q: PPyVarRec): Boolean;
 var
+  cp, cq: TPyComplex;
   k: Integer;
   la, lb: Int64;
   a, b: PChar;
@@ -8696,6 +8712,24 @@ begin
     depend on it.
     bug-n-a-callable-value-reaches-a-str-parameter-and-renders-as-bound-method }
   if PyVarEqCallable(p, q, Result) then Exit;
+  { a complex is a number: by its parts, and equal to the real `2` as 2+0j }
+  cp := PyVarComplex(p);
+  cq := PyVarComplex(q);
+  if (cp <> nil) and (cq <> nil) then
+  begin
+    Result := pycomplex_eq(cp, cq);
+    Exit;
+  end;
+  if (cp <> nil) and (q^.VType >= 1) and (q^.VType <= 4) then
+  begin
+    Result := (cp.FIm = 0.0) and (cp.FRe = PyVarAsFloat(q));
+    Exit;
+  end;
+  if (cq <> nil) and (p^.VType >= 1) and (p^.VType <= 4) then
+  begin
+    Result := (cq.FIm = 0.0) and (cq.FRe = PyVarAsFloat(p));
+    Exit;
+  end;
   if ((p^.VType = 5) and (q^.VType = 6)) or ((p^.VType = 6) and (q^.VType = 5)) then
   begin
     Result := PyCharEqStr(p, q);
@@ -8951,6 +8985,48 @@ begin
   if eq then Result := 2 else Result := 1;
 end;
 
+{ A list or tuple (a str is no sequence here) of n items, or of n and more
+  when the pattern has a starred name. }
+function pymatch_seq(const v: Variant; n, open: Int64): Boolean;
+var o: TObject;
+begin
+  Result := False;
+  if pyvartag(v) <> 7 then Exit;
+  o := TObject(pyvarobj(v));
+  if o is TPyList then
+  begin
+    if not (TPyList(o).FKind in [PYSEQ_LIST, PYSEQ_TUPLE]) then Exit;
+  end
+  else if not ((o is TPyRange) or (o is TPyDeque)) then Exit;
+  if open <> 0 then Result := pylen_v(v) >= n
+  else Result := pylen_v(v) = n;
+end;
+
+{ `*rest`: a list of what lies between the first and the last items named. }
+function pymatch_rest(const v: Variant; first, after: Int64): TPyList;
+var i: Int64; src: TPyList;
+begin
+  src := list(v);
+  Result := TPyList.Create;
+  for i := first to src.count - 1 - after do Result.append(src.at(i));
+  PXXObjRelease(Pointer(src));
+end;
+
+{ `**rest`: a dict without the keys the pattern named. }
+function pymatch_dictrest(const v: Variant; keys: TPyList): TPyDict;
+var i: Integer; ks: TPyList; d: TPyDict; k: Variant;
+begin
+  d := TPyDict(pyvarobj(v));
+  ks := d.keylist;
+  Result := TPyDict.Create;
+  for i := 0 to ks.count - 1 do
+  begin
+    k := ks.at(i);
+    if not pycontains(keys, k) then Result.store(k, d.fetch(k));
+  end;
+  PXXObjRelease(Pointer(ks));
+end;
+
 function pyvar_isv(a, b: Pointer; neg: Int64): Int64;
 var ca, ra, cb, rb: Pointer; isa, isb, eq: Boolean;
 begin
@@ -8973,6 +9049,13 @@ begin
     compare stands, so no other type's `is` moves.
     bug-n-a-function-stored-in-a-variable-is-not-equal-to-the-function }
   Result := 0;
+  { True and False are objects of their own: `1 is True` is False, though the
+    payloads are equal }
+  if (PPyVarRec(a)^.VType = 4 { bool }) <> (PPyVarRec(b)^.VType = 4 { bool }) then
+  begin
+    if neg <> 0 then Result := 2 else Result := 1;
+    Exit;
+  end;
   ca := nil; ra := nil; cb := nil; rb := nil;
   isa := PyCallablePartsP(PPyVarRec(a), ca, ra);
   isb := PyCallablePartsP(PPyVarRec(b), cb, rb);
@@ -9405,7 +9488,7 @@ function PyVarHashKey(p: PPyVarRec): NativeUInt;
     identity hash, which is what PyVarEq's identity compare needs;
   - else: same VType required by PyVarEq, so hash (VType, payload).
   A wrong hash here silently loses keys, so this mirrors PyVarEq arm-for-arm. }
-var h: NativeUInt; ol: TObject; k: Integer; dv: Double; cc, cr: Pointer;
+var h: NativeUInt; ol: TObject; k: Integer; dv: Double; cc, cr: Pointer; fr: TPyVarRec;
 begin
   if (p^.VType = 1) or (p^.VType = 2) or (p^.VType = 4) then
     h := NativeUInt(p^.Payload)
@@ -9484,6 +9567,20 @@ begin
       for k := 0 to Integer(TPyList(ol).FLen) - 1 do
         h := (h xor PyVarHashKey(PPyVarRec(NativeInt(TPyList(ol).FItems) + k * 16)))
              * NativeUInt($100000001b3);
+  end
+  else if PyVarComplex(p) <> nil then
+  begin
+    { 2+0j is the key 2 }
+    fr.VType := 3;
+    PPyDouble(@fr.Payload)^ := PyVarComplex(p).FRe;
+    h := PyVarHashKey(@fr);
+    if PyVarComplex(p).FIm = 0.0 then
+    begin
+      Result := h;
+      Exit;
+    end;
+    PPyDouble(@fr.Payload)^ := PyVarComplex(p).FIm;
+    h := h xor (PyVarHashKey(@fr) * NativeUInt($100000001b3));
   end
   else if p^.VType = 5 then
     h := PyCharKeyHash(p)
@@ -14296,22 +14393,17 @@ end;
   concatenate, and a genuine type mismatch raises there)
   (bug-nilpy-augmented-add-on-variant-list-is-not-in-place). }
 function pyaugadd_v(const a: Variant; const b: Variant): Variant;
-var pa, pb: PPyVarRec; oa, ob: TObject; i: Integer;
+var pa: PPyVarRec; oa: TObject;
 begin
   if PyVarNumFast(PPyVarRec(@a), PPyVarRec(@b), PPyVarRec(@Result), 1) then Exit;
-  pa := PPyVarRec(@a); pb := PPyVarRec(@b);
+  pa := PPyVarRec(@a);
   if pa^.VType = 7 then
   begin
     oa := TObject(pyvarobj(a));
-    if oa is TPyList then
+    { a LIST only: a tuple is immutable, `t += (3,)` binds a new one }
+    if (oa is TPyList) and (TPyList(oa).FKind = PYSEQ_LIST) then
     begin
-      if (pb^.VType = 7) and (TObject(pyvarobj(b)) is TPyList) then
-      begin
-        ob := TObject(pyvarobj(b));
-        for i := 0 to TPyList(ob).count - 1 do TPyList(oa).append(TPyList(ob).at(i));
-      end
-      else
-        TPyList(oa).append(b);
+      TPyList(oa).extend(b);
       { hand back the SAME object, retained -- PyVarSlotInit is the shared
         "copy a variant slot, retaining a managed payload" step pyor_v/pyand_v
         already use for returning an OPERAND as-is. }
@@ -19439,7 +19531,7 @@ begin
     dks := pyseq_of_obj(o);
     if dks <> nil then begin Result := PyIterAdoptList(dks); Exit; end;
   end;
-  PyTypeError(pyvartag(v), 'an iterable');
+  raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
   Result := PyIterAdoptList(TPyList.Create);
 end;
 
@@ -20409,6 +20501,11 @@ end;
 function pycomplex_neg(a: TPyComplex): TPyComplex;
 begin
   Result := pycomplex_make(-a.FRe, -a.FIm);
+end;
+
+function pycomplex_eqv(const a: Variant; const b: Variant): Boolean;
+begin
+  Result := PyVarEq(PPyVarRec(@a), PPyVarRec(@b));
 end;
 
 function pycomplex_eq(a, b: TPyComplex): Boolean;
@@ -24855,7 +24952,7 @@ begin
     Result := pyseq_of_obj(o);
     if Result <> nil then Exit;
   end;
-  PyTypeError(pyvartag(v), 'a str, a list or a dict');
+  raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
   Result := TPyList.Create;
 end;
 

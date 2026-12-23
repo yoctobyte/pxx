@@ -333,6 +333,11 @@ begin
   Error('internal: PyMakeListRepeat reached in a build without the NilPy frontend');
 end;
 
+function PyAugValue(elem, rhs: Integer; binTk: TTokenKind; isPow: Boolean): Integer;
+begin
+  Error('internal: PyAugValue reached in a build without the NilPy frontend');
+end;
+
 function PyAugMulNode(left, right: Integer): Integer;
 begin
   Error('internal: PyAugMulNode reached in a build without the NilPy frontend');

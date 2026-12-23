@@ -1,0 +1,16 @@
+def f(m):
+    return (m is True, m is False, m is not True, m is not False)
+for v in (1, 0, True, False, None, [1], [], "", "x", 1.0, 0.0):
+    print(v, f(v))
+n = 1
+b = True
+print(b is True, b is False)
+def f(v, w):
+    return v == w
+print(f(2+3j, 2+3j), f(2+0j, 2), f(2, 2+0j), f("a", 1j), f([1j], [1j]), f(None, 1j))
+d = {1j: "i", 2: "two", 1 + 2j: "c"}
+print(d[1j], d[2 + 0j], d[1 + 2j], 3j in d, 1j in [1j], len({1j, 1j, 0j, 0}))
+print(1j == "a", 1j != "a", "a" != 1j, 1j == None, 2 + 0j == 2, 2 == 2 + 0j, 1j != 1j, True == 1 + 0j, [1] == 1j)
+def g(v):
+    return v == 3j, v != 3j, 3j == v
+print(g(3j), g("x"), g([1]), g(None), g(3), g(2.5))

@@ -2968,6 +2968,12 @@ type
     SLen    : Integer;
   end;
 
+  { a list of tokens a token pass builds up (pylexer.inc, `match`) }
+  TPyTokBuf = record
+    T : array of TRawToken;
+    N : Integer;
+  end;
+
   TStrEntry = record
     Text   : AnsiString;
     Offset : Integer;

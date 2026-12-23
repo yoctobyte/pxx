@@ -1,0 +1,5 @@
+def f(v):
+    match v:
+        case x + 1:
+            return x
+f(1)

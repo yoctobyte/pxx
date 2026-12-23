@@ -19298,7 +19298,10 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
           returns its temporaries this way.
           bug-c-returning-a-struct-valued-statement-expression-segfaults }
         if (ASTLeft[node] <> -1) and (CurProc >= 0) and (Procs[CurProc].RetSymIdx >= 0) and
-           (Syms[Procs[CurProc].RetSymIdx].TypeKind = tyRecord) then
+           ((Syms[Procs[CurProc].RetSymIdx].TypeKind = tyRecord) or
+            { Nil Python's `return (b := v)`: a variant is copied from its
+              address too }
+            (PyProgramMode and (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyVariant))) then
           while ASTKind[ASTLeft[node]] = AN_COMMA do
           begin
             IRDiscardValue(ASTLeft[ASTLeft[node]], IRLowerForEffect(ASTLeft[ASTLeft[node]]));

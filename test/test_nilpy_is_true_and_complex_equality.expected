@@ -1,0 +1,16 @@
+1 (False, False, True, True)
+0 (False, False, True, True)
+True (True, False, False, True)
+False (False, True, True, False)
+None (False, False, True, True)
+[1] (False, False, True, True)
+[] (False, False, True, True)
+ (False, False, True, True)
+x (False, False, True, True)
+1.0 (False, False, True, True)
+0.0 (False, False, True, True)
+True False
+True True True False True False
+i two c False True 2
+False True True False True True False True False
+(True, False, True) (False, True, False) (False, True, False) (False, True, False) (False, True, False) (False, True, False)

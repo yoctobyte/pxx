@@ -2940,6 +2940,665 @@ begin
   end;
 end;
 
+{ ---- `match` / `case` ----
+
+  A token pass turns the statement into an if chain over a hidden name that
+  holds the subject:
+
+      match v:                       __pxxmatchN: Any = (v)
+          case [x, 0] if x > 1:      if pymatch_seq(__pxxmatchN, 2, False) and
+              body                      __pxxmatchN[1] == 0 and
+          case _:                       [x := __pxxmatchN[0]] and (x > 1):
+              body2                      body
+                                     else:
+                                         body2
+
+  A pattern gives two lists of conditions: its tests, and the names it binds,
+  which come after all of the tests because a pattern that fails binds
+  nothing. `[x := v]` is a non-empty list and so always true. }
+procedure PyTbTok(var b: TPyTokBuf; const t: TRawToken);
+begin
+  if b.N > High(b.T) then SetLength(b.T, b.N * 2 + 16);
+  b.T[b.N] := t;
+  Inc(b.N);
+end;
+
+procedure PyTbAdd(var b: TPyTokBuf; k: TTokenKind; const sv: AnsiString; line: Integer);
+begin
+  PyEmitToken(k, 0, line, sv);
+  Dec(TokCount);
+  PyTbTok(b, Tokens[TokCount]);
+end;
+
+procedure PyTbInt(var b: TPyTokBuf; v: Int64; line: Integer);
+begin
+  if v < 0 then
+  begin
+    PyTbAdd(b, tkMinus, '', line);
+    v := -v;
+  end;
+  PyEmitToken(tkInteger, v, line, '');
+  Dec(TokCount);
+  PyTbTok(b, Tokens[TokCount]);
+end;
+
+procedure PyTbCat(var b: TPyTokBuf; const c: TPyTokBuf);
+var i: Integer;
+begin
+  for i := 0 to c.N - 1 do PyTbTok(b, c.T[i]);
+end;
+
+procedure PyTbPool(var b: TPyTokBuf; a, e: Integer);
+var i: Integer;
+begin
+  for i := a to e - 1 do PyTbTok(b, Tokens[i]);
+end;
+
+{ the `and` in front of the next condition }
+procedure PyTbAnd(var b: TPyTokBuf; line: Integer);
+begin
+  if b.N > 0 then PyTbAdd(b, tkAnd, '', line);
+end;
+
+procedure PyTbInit(var b: TPyTokBuf);
+begin
+  SetLength(b.T, 0);
+  b.N := 0;
+end;
+
+procedure PyMatchError(at: Integer; const msg: AnsiString);
+begin
+  CurTok.Line := Tokens[at].Line;
+  TokPos := at;
+  Error('Nil Python: match: ' + msg);
+end;
+
+{ The names a class pattern's positional arguments stand for: __match_args__,
+  or the fields of a dataclass or NamedTuple, its bases' first. False when the
+  class is not in this file or declares neither. }
+function PyMatchArgs(const cls: AnsiString; lo, depth: Integer;
+                     var names: array of AnsiString; var n: Integer): Boolean;
+var i, j, e, d, k, deco: Integer; auto: Boolean; nm: AnsiString;
+begin
+  Result := False;
+  if depth > 16 then Exit;
+  for i := lo to TokCount - 3 do
+    if (Tokens[i].Kind = tkClass) and PyNcLineStart(i, lo) and PyNcIs(i + 1, cls) then
+    begin
+      e := PyNcEnd(i);
+      if e < 0 then Exit;
+      { the decorator lines above }
+      auto := False;
+      deco := i - 1;
+      while (deco > lo) and not (Tokens[deco].Kind in [tkIndent, tkDedent]) do
+      begin
+        k := deco;
+        while (k > lo) and not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent]) do Dec(k);
+        if Tokens[k].Kind <> tkAt then Break;
+        for j := k to deco do if PyNcIs(j, 'dataclass') then auto := True;
+        deco := k - 1;
+      end;
+      j := i + 2;
+      if Tokens[j].Kind = tkLParen then
+        while Tokens[j].Kind <> tkColon do
+        begin
+          Inc(j);
+          if Tokens[j].Kind = tkIdent then
+          begin
+            nm := PyLexTokText(j);
+            if nm = 'NamedTuple' then auto := True
+            else if (nm <> cls) and PyMatchArgs(nm, lo, depth + 1, names, n) then Result := True;
+          end;
+        end;
+      while Tokens[j].Kind <> tkIndent do Inc(j);
+      d := 0;
+      while j < e do
+      begin
+        if Tokens[j].Kind = tkIndent then Inc(d)
+        else if Tokens[j].Kind = tkDedent then Dec(d)
+        else if (d = 1) and PyNcLineStart(j, lo) then
+        begin
+          if PyNcIs(j, '__match_args__') then
+          begin
+            n := 0;
+            while not (Tokens[j].Kind in [tkNewline, tkEOF]) do
+            begin
+              if (Tokens[j].Kind = tkString) and (n <= High(names)) then
+              begin
+                names[n] := PyLexTokText(j);
+                Inc(n);
+              end;
+              Inc(j);
+            end;
+            Result := True;
+            Exit;
+          end
+          else if auto and (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkColon) and
+                  not PyNcIs(j + 2, 'ClassVar') then
+          begin
+            Result := True;
+            nm := PyLexTokText(j);
+            k := 0;
+            while (k < n) and (names[k] <> nm) do Inc(k);
+            if (k = n) and (n <= High(names)) then
+            begin
+              names[n] := nm;
+              Inc(n);
+            end;
+          end;
+        end;
+        Inc(j);
+      end;
+      Exit;
+    end;
+end;
+
+procedure PyMatchPattern(var p: Integer; stop, lo: Integer; const path: TPyTokBuf;
+                         var tests, caps: TPyTokBuf); forward;
+
+{ `[name := path]` }
+procedure PyMatchBind(at: Integer; const path: TPyTokBuf; var caps: TPyTokBuf);
+var line: Integer;
+begin
+  line := Tokens[at].Line;
+  PyTbAnd(caps, line);
+  PyTbAdd(caps, tkLBrack, '', line);
+  PyTbTok(caps, Tokens[at]);
+  PyTbAdd(caps, tkColon, '', line);
+  PyTbAdd(caps, tkAssign, '', line);
+  PyTbCat(caps, path);
+  PyTbAdd(caps, tkRBrack, '', line);
+end;
+
+{ The patterns of a sequence at p, to the token `close` (or to stop). }
+procedure PyMatchSeq(var p: Integer; stop, lo: Integer; close: TTokenKind;
+                     const path: TPyTokBuf; var tests, caps: TPyTokBuf);
+var q, br, n, star, k, line: Integer; sub, rest: TPyTokBuf; fresh: Boolean;
+begin
+  line := Tokens[p].Line;
+  { how many, and which is the star }
+  n := 0;
+  star := -1;
+  br := 0;
+  fresh := True;
+  q := p;
+  while (q < stop) and not ((br = 0) and (Tokens[q].Kind = close)) do
+  begin
+    if fresh then
+    begin
+      if Tokens[q].Kind = tkStar then
+      begin
+        if star >= 0 then PyMatchError(q, 'two starred names in one sequence pattern');
+        star := n;
+      end;
+      Inc(n);
+      fresh := False;
+    end;
+    if Tokens[q].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+    else if Tokens[q].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+    else if (br = 0) and (Tokens[q].Kind = tkComma) then fresh := True;
+    Inc(q);
+  end;
+  PyTbAnd(tests, line);
+  PyTbAdd(tests, tkIdent, 'pymatch_seq', line);
+  PyTbAdd(tests, tkLParen, '', line);
+  PyTbCat(tests, path);
+  PyTbAdd(tests, tkComma, '', line);
+  if star >= 0 then PyTbInt(tests, n - 1, line) else PyTbInt(tests, n, line);
+  PyTbAdd(tests, tkComma, '', line);
+  if star >= 0 then PyTbInt(tests, 1, line) else PyTbInt(tests, 0, line);
+  PyTbAdd(tests, tkRParen, '', line);
+  for k := 0 to n - 1 do
+  begin
+    if k = star then
+    begin
+      Inc(p);
+      if Tokens[p].Kind <> tkIdent then PyMatchError(p, 'a name is expected after *');
+      if not PyNcIs(p, '_') then
+      begin
+        PyTbInit(rest);
+        PyTbAdd(rest, tkIdent, 'pymatch_rest', line);
+        PyTbAdd(rest, tkLParen, '', line);
+        PyTbCat(rest, path);
+        PyTbAdd(rest, tkComma, '', line);
+        PyTbInt(rest, star, line);
+        PyTbAdd(rest, tkComma, '', line);
+        PyTbInt(rest, n - 1 - star, line);
+        PyTbAdd(rest, tkRParen, '', line);
+        PyMatchBind(p, rest, caps);
+      end;
+      Inc(p);
+    end
+    else
+    begin
+      PyTbInit(sub);
+      PyTbCat(sub, path);
+      PyTbAdd(sub, tkLBrack, '', line);
+      if (star >= 0) and (k > star) then PyTbInt(sub, k - n, line) else PyTbInt(sub, k, line);
+      PyTbAdd(sub, tkRBrack, '', line);
+      PyMatchPattern(p, q, lo, sub, tests, caps);
+    end;
+    if p < q then
+    begin
+      if Tokens[p].Kind <> tkComma then PyMatchError(p, 'this pattern is not supported');
+      Inc(p);
+    end;
+  end;
+end;
+
+procedure PyMatchMapping(var p: Integer; stop, lo: Integer; const path: TPyTokBuf;
+                         var tests, caps: TPyTokBuf);
+var line, a: Integer; key, keys, sub: TPyTokBuf;
+begin
+  line := Tokens[p].Line;
+  PyTbInit(keys);
+  PyTbAnd(tests, line);
+  PyTbAdd(tests, tkIdent, 'isinstance', line);
+  PyTbAdd(tests, tkLParen, '', line);
+  PyTbCat(tests, path);
+  PyTbAdd(tests, tkComma, '', line);
+  PyTbAdd(tests, tkIdent, 'dict', line);
+  PyTbAdd(tests, tkRParen, '', line);
+  Inc(p);
+  while (p < stop) and (Tokens[p].Kind <> tkEnd) do
+  begin
+    if (Tokens[p].Kind = tkStar) and (Tokens[p + 1].Kind = tkStar) then
+    begin
+      Inc(p, 2);
+      PyTbInit(sub);
+      PyTbAdd(sub, tkIdent, 'pymatch_dictrest', line);
+      PyTbAdd(sub, tkLParen, '', line);
+      PyTbCat(sub, path);
+      PyTbAdd(sub, tkComma, '', line);
+      PyTbAdd(sub, tkLBrack, '', line);
+      PyTbCat(sub, keys);
+      PyTbAdd(sub, tkRBrack, '', line);
+      PyTbAdd(sub, tkRParen, '', line);
+      if Tokens[p].Kind <> tkIdent then PyMatchError(p, 'a name is expected after **');
+      PyMatchBind(p, sub, caps);
+      Inc(p);
+    end
+    else
+    begin
+      a := p;
+      while (p < stop) and
+            (Tokens[p].Kind in [tkIdent, tkDot, tkString, tkInteger, tkFloat, tkMinus, tkTrue, tkFalse, tkNil]) do
+        Inc(p);
+      if (p = a) or (Tokens[p].Kind <> tkColon) then
+        PyMatchError(p, 'this mapping key is not supported');
+      PyTbInit(key);
+      PyTbPool(key, a, p);
+      Inc(p);
+      PyTbAdd(tests, tkAnd, '', line);
+      PyTbCat(tests, key);
+      PyTbAdd(tests, tkIn, '', line);
+      PyTbCat(tests, path);
+      PyTbCat(keys, key);
+      PyTbAdd(keys, tkComma, '', line);
+      PyTbInit(sub);
+      PyTbCat(sub, path);
+      PyTbAdd(sub, tkLBrack, '', line);
+      PyTbCat(sub, key);
+      PyTbAdd(sub, tkRBrack, '', line);
+      PyMatchPattern(p, stop, lo, sub, tests, caps);
+    end;
+    if Tokens[p].Kind = tkComma then Inc(p)
+    else if Tokens[p].Kind <> tkEnd then PyMatchError(p, 'this pattern is not supported');
+  end;
+  Inc(p);
+end;
+
+{ `Cls(P, name=P)`: the class is Tokens[a..p-1], p is at its '('. }
+procedure PyMatchClass(a: Integer; var p: Integer; stop, lo: Integer; const path: TPyTokBuf;
+                       var tests, caps: TPyTokBuf);
+var line, np, nn: Integer; sub: TPyTokBuf; cls, attr: AnsiString;
+    names: array[0..63] of AnsiString; known: Boolean;
+begin
+  line := Tokens[a].Line;
+  cls := PyLexTokText(p - 1);
+  PyTbAnd(tests, line);
+  PyTbAdd(tests, tkIdent, 'isinstance', line);
+  PyTbAdd(tests, tkLParen, '', line);
+  PyTbCat(tests, path);
+  PyTbAdd(tests, tkComma, '', line);
+  PyTbPool(tests, a, p);
+  PyTbAdd(tests, tkRParen, '', line);
+  Inc(p);
+  np := 0;
+  nn := 0;
+  known := False;
+  while (p < stop) and (Tokens[p].Kind <> tkRParen) do
+  begin
+    if (Tokens[p].Kind = tkIdent) and (Tokens[p + 1].Kind = tkAssign) then
+    begin
+      attr := PyLexTokText(p);
+      Inc(p, 2);
+    end
+    else
+    begin
+      attr := '';
+      if (np = 0) and (p = a + 2) and
+         ((cls = 'int') or (cls = 'str') or (cls = 'float') or (cls = 'bool') or
+          (cls = 'bytes') or (cls = 'bytearray') or (cls = 'list') or (cls = 'tuple') or
+          (cls = 'dict') or (cls = 'set') or (cls = 'frozenset')) then
+        { `int(x)`: the argument is the value itself }
+      else
+      begin
+        if np = 0 then known := PyMatchArgs(cls, lo, 0, names, nn);
+        if np > 0 then
+          if not known then PyMatchError(p, cls + '() accepts 1 positional pattern');
+        if not known then
+          PyMatchError(p, 'a positional argument needs ' + cls + ' to be a dataclass or to have __match_args__ in this file; write name=pattern');
+        if np >= nn then
+          PyMatchError(p, cls + '() accepts fewer positional patterns');
+        attr := names[np];
+      end;
+      Inc(np);
+    end;
+    PyTbInit(sub);
+    PyTbCat(sub, path);
+    if attr <> '' then
+    begin
+      PyTbAdd(tests, tkAnd, '', line);
+      PyTbAdd(tests, tkIdent, 'hasattr', line);
+      PyTbAdd(tests, tkLParen, '', line);
+      PyTbCat(tests, path);
+      PyTbAdd(tests, tkComma, '', line);
+      PyTbAdd(tests, tkString, attr, line);
+      PyTbAdd(tests, tkRParen, '', line);
+      PyTbAdd(sub, tkDot, '', line);
+      PyTbAdd(sub, tkIdent, attr, line);
+    end;
+    PyMatchPattern(p, stop, lo, sub, tests, caps);
+    if Tokens[p].Kind = tkComma then Inc(p)
+    else if Tokens[p].Kind <> tkRParen then PyMatchError(p, 'this pattern is not supported');
+  end;
+  Inc(p);
+end;
+
+{ One pattern without a top-level `|` or `as`. }
+procedure PyMatchClosed(var p: Integer; stop, lo: Integer; const path: TPyTokBuf;
+                        var tests, caps: TPyTokBuf);
+var a, q, br, line: Integer; comma: Boolean;
+begin
+  if p >= stop then PyMatchError(p, 'a pattern is expected');
+  line := Tokens[p].Line;
+  a := p;
+  case Tokens[p].Kind of
+    tkTrue, tkFalse, tkNil:
+      begin
+        PyTbAnd(tests, line);
+        PyTbCat(tests, path);
+        PyTbAdd(tests, tkIdent, 'is', line);
+        PyTbTok(tests, Tokens[p]);
+        Inc(p);
+      end;
+    tkString, tkInteger, tkFloat, tkMinus:
+      begin
+        while (p < stop) and (Tokens[p].Kind in [tkString, tkInteger, tkFloat, tkMinus, tkPlus]) do Inc(p);
+        { `2 + 3j`: the lexer has made the 3j a call }
+        if (p < stop) and PyNcIs(p, 'pycomplex_make') then
+          while (p < stop) and (Tokens[p - 1].Kind <> tkRParen) do Inc(p);
+        PyTbAnd(tests, line);
+        PyTbCat(tests, path);
+        PyTbAdd(tests, tkEq, '', line);
+        PyTbAdd(tests, tkLParen, '', line);
+        PyTbPool(tests, a, p);
+        PyTbAdd(tests, tkRParen, '', line);
+      end;
+    tkLBrack:
+      begin
+        Inc(p);
+        PyMatchSeq(p, stop, lo, tkRBrack, path, tests, caps);
+        Inc(p);
+      end;
+    tkBegin: PyMatchMapping(p, stop, lo, path, tests, caps);
+    tkLParen:
+      begin
+        { a group, or with a comma (or nothing) inside a sequence }
+        q := p + 1;
+        br := 0;
+        comma := Tokens[q].Kind = tkRParen;
+        while (q < stop) and not ((br = 0) and (Tokens[q].Kind = tkRParen)) do
+        begin
+          if Tokens[q].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+          else if Tokens[q].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+          else if (br = 0) and (Tokens[q].Kind = tkComma) then comma := True;
+          Inc(q);
+        end;
+        Inc(p);
+        if comma then PyMatchSeq(p, stop, lo, tkRParen, path, tests, caps)
+        else PyMatchPattern(p, q, lo, path, tests, caps);
+        if (p >= stop) or (Tokens[p].Kind <> tkRParen) then PyMatchError(p, 'this pattern is not supported');
+        Inc(p);
+      end;
+    tkIdent:
+      begin
+        Inc(p);
+        while (p + 1 < stop) and (Tokens[p].Kind = tkDot) do Inc(p, 2);
+        if PyNcIs(a, 'bytes') and (p + 2 < stop) and (Tokens[p].Kind = tkLParen) and
+           (Tokens[p + 1].Kind = tkString) and (Tokens[p + 2].Kind = tkRParen) then
+        begin
+          { b"ab", which the lexer has made bytes("ab") }
+          Inc(p, 3);
+          PyTbAnd(tests, line);
+          PyTbCat(tests, path);
+          PyTbAdd(tests, tkEq, '', line);
+          PyTbPool(tests, a, p);
+        end
+        else if (p < stop) and (Tokens[p].Kind = tkLParen) then
+          PyMatchClass(a, p, stop, lo, path, tests, caps)
+        else if p > a + 1 then
+        begin
+          PyTbAnd(tests, line);
+          PyTbCat(tests, path);
+          PyTbAdd(tests, tkEq, '', line);
+          PyTbPool(tests, a, p);
+        end
+        else if not PyNcIs(a, '_') then
+          PyMatchBind(a, path, caps);
+      end;
+  else
+    PyMatchError(p, 'this pattern is not supported');
+  end;
+end;
+
+procedure PyMatchPattern(var p: Integer; stop, lo: Integer; const path: TPyTokBuf;
+                         var tests, caps: TPyTokBuf);
+var t, c, grp: TPyTokBuf; line, alts: Integer; more, binds: Boolean;
+begin
+  line := Tokens[p].Line;
+  PyTbInit(grp);
+  alts := 0;
+  binds := False;
+  repeat
+    PyTbInit(t);
+    PyTbInit(c);
+    PyMatchClosed(p, stop, lo, path, t, c);
+    more := (p < stop) and (Tokens[p].Kind = tkPipe);
+    Inc(alts);
+    if more or (alts > 1) then
+    begin
+      if alts > 1 then PyTbAdd(grp, tkOr, '', line);
+      PyTbAdd(grp, tkLParen, '', line);
+      if c.N > 0 then
+      begin
+        binds := True;
+        PyTbAnd(t, line);
+        PyTbCat(t, c);
+      end;
+      if t.N = 0 then PyTbAdd(t, tkTrue, '', line);
+      PyTbCat(grp, t);
+      PyTbAdd(grp, tkRParen, '', line);
+    end;
+    if more then Inc(p);
+  until not more;
+  if alts > 1 then
+  begin
+    PyTbInit(t);
+    PyTbInit(c);
+    if binds then
+    begin
+      PyTbAdd(c, tkLParen, '', line);
+      PyTbCat(c, grp);
+      PyTbAdd(c, tkRParen, '', line);
+    end
+    else
+    begin
+      PyTbAdd(t, tkLParen, '', line);
+      PyTbCat(t, grp);
+      PyTbAdd(t, tkRParen, '', line);
+    end;
+  end;
+  if t.N > 0 then
+  begin
+    PyTbAnd(tests, line);
+    PyTbCat(tests, t);
+  end;
+  if c.N > 0 then
+  begin
+    PyTbAnd(caps, line);
+    PyTbCat(caps, c);
+  end;
+  if (p + 1 < stop) and PyNcIs(p, 'as') then
+  begin
+    PyMatchBind(p + 1, path, caps);
+    Inc(p, 2);
+  end;
+end;
+
+{ The ':' that ends the statement head starting at i, or -1. }
+function PyMatchColon(i: Integer): Integer;
+var br: Integer;
+begin
+  Result := -1;
+  br := 0;
+  while (i < TokCount) and not (Tokens[i].Kind in [tkNewline, tkEOF, tkIndent, tkDedent]) do
+  begin
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+    else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+    else if (br = 0) and (Tokens[i].Kind = tkColon) then
+    begin
+      Result := i;
+      Exit;
+    end;
+    Inc(i);
+  end;
+end;
+
+procedure PyMatchStatements(lo: Integer);
+var i, j, c, d, p, q, g, br, nCase, serial, line: Integer;
+    subj, tests, caps, head: TPyTokBuf; comma, wild: Boolean;
+begin
+  serial := 0;
+  i := lo;
+  while i + 5 < TokCount do
+  begin
+    c := -1;
+    { a soft keyword: only `match ...:` over an indented `case` is one }
+    if PyNcIs(i, 'match') and PyNcLineStart(i, lo) then
+    begin
+      c := PyMatchColon(i);
+      if (c <= i + 1) or (c + 3 >= TokCount) or (Tokens[c + 1].Kind <> tkNewline) or
+         (Tokens[c + 2].Kind <> tkIndent) or not PyNcIs(c + 3, 'case') then c := -1;
+    end;
+    if c > 0 then
+    begin
+      Inc(serial);
+      line := Tokens[i].Line;
+      PyTbInit(subj);
+      PyTbAdd(subj, tkIdent, '__pxxmatch' + AIntToStr(serial) + '_' + AIntToStr(line), line);
+      PyTbInit(head);
+      PyTbCat(head, subj);
+      PyTbAdd(head, tkColon, '', line);
+      PyTbAdd(head, tkIdent, 'Any', line);
+      PyTbAdd(head, tkAssign, '', line);
+      PyTbAdd(head, tkLParen, '', line);
+      PyTbPool(head, i + 1, c);
+      PyTbAdd(head, tkRParen, '', line);
+      PyTbAdd(head, tkNewline, '', line);
+      RemoveTokens(i, c + 3 - i);
+      InsertTokens(i, head.T, head.N);
+      j := i + head.N;
+      nCase := 0;
+      while (j < TokCount) and (Tokens[j].Kind <> tkDedent) do
+      begin
+        if not PyNcIs(j, 'case') then PyMatchError(j, 'a case is expected');
+        c := PyMatchColon(j);
+        if c < 0 then PyMatchError(j, 'a case needs a '':''');
+        line := Tokens[j].Line;
+        { the guard, and whether the pattern is an open sequence }
+        g := c;
+        br := 0;
+        comma := False;
+        for q := c - 1 downto j + 1 do
+        begin
+          if Tokens[q].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(br)
+          else if Tokens[q].Kind in [tkLParen, tkLBrack, tkBegin] then Dec(br)
+          else if (br = 0) and (Tokens[q].Kind = tkIf) then g := q;
+        end;
+        br := 0;
+        for q := j + 1 to g - 1 do
+          if Tokens[q].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+          else if Tokens[q].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+          else if (br = 0) and (Tokens[q].Kind = tkComma) then comma := True;
+        wild := (g = c) and (g = j + 2) and PyNcIs(j + 1, '_') and (nCase > 0);
+        PyTbInit(tests);
+        PyTbInit(caps);
+        PyTbInit(head);
+        if wild then
+          PyTbAdd(head, tkElse, '', line)
+        else
+        begin
+          p := j + 1;
+          if comma or (Tokens[p].Kind = tkStar) then
+            PyMatchSeq(p, g, lo, tkEOF, subj, tests, caps)
+          else
+            PyMatchPattern(p, g, lo, subj, tests, caps);
+          if p <> g then PyMatchError(p, 'this pattern is not supported');
+          if nCase = 0 then PyTbAdd(head, tkIf, '', line)
+          else PyTbAdd(head, tkIdent, 'elif', line);
+          if caps.N > 0 then
+          begin
+            PyTbAnd(tests, line);
+            PyTbCat(tests, caps);
+          end;
+          if g < c then
+          begin
+            PyTbAnd(tests, line);
+            PyTbAdd(tests, tkLParen, '', line);
+            PyTbPool(tests, g + 1, c);
+            PyTbAdd(tests, tkRParen, '', line);
+          end;
+          if tests.N = 0 then PyTbAdd(tests, tkTrue, '', line);
+          PyTbCat(head, tests);
+        end;
+        RemoveTokens(j, c - j);
+        InsertTokens(j, head.T, head.N);
+        c := j + head.N;
+        Inc(nCase);
+        { past the body: a one-line suite, or an indented one }
+        j := c + 1;
+        while not (Tokens[j].Kind in [tkNewline, tkEOF]) do Inc(j);
+        Inc(j);
+        if (j < TokCount) and (Tokens[j].Kind = tkIndent) then
+        begin
+          d := 0;
+          repeat
+            if Tokens[j].Kind = tkIndent then Inc(d)
+            else if Tokens[j].Kind = tkDedent then Dec(d);
+            Inc(j);
+          until (d = 0) or (j >= TokCount);
+        end;
+        if wild and (Tokens[j].Kind <> tkDedent) then
+          PyMatchError(j, 'wildcard makes remaining patterns unreachable');
+      end;
+      if j < TokCount then RemoveTokens(j, 1);
+    end;
+    Inc(i);
+  end;
+end;
+
 procedure PyLexAll(SupportLineNumbers: Boolean);
 var
   P: Integer;
@@ -3744,6 +4403,7 @@ begin
   end;
 
   PyEmitToken(tkEOF, 0, SrcLine, '');
+  PyMatchStatements(streamBase);
   PyNestedClassHoist(streamBase);
   PyClassRebind(streamBase);
   PyParamOverClass(streamBase);

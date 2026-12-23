@@ -1,0 +1,76 @@
+def double(xs):
+    xs *= 2
+    return xs
+g = [4, 5]
+double(g)
+print(g, double(3), double("a"))
+dd = {"k": [3]}
+dz = dd["k"]
+dd["k"] *= 3
+print(dd["k"], dz)
+def ext(xs):
+    xs += [1]
+ext(g)
+print(g)
+l = [[1], 2]
+q = l[0]
+l[0] += [5]
+l[1] += 5
+print(l, q)
+def two(t, s, l, l2):
+    a = t
+    t += (3,)
+    l += "ab"
+    l2 += (7, 8)
+    s += "z"
+    return t, a, s, l, l2
+L = [1]
+print(two((1, 2), "s", L, [0]), L)
+try:
+    def bad(x):
+        x += 5
+    bad([1])
+except TypeError as e:
+    print(e)
+class V:
+    def __init__(self, n):
+        self.n = n
+    def __iadd__(self, o):
+        self.n += o
+        return self
+    def __imul__(self, o):
+        self.n *= o
+        return self
+    def __ipow__(self, o):
+        self.n **= o
+        return self
+v = V(2)
+box = {"v": v, "t": (1,), "s": {1}}
+box["v"] += 3
+box["v"] *= 2
+box["v"] **= 2
+t = box["t"]
+box["t"] += (2,)
+s = box["s"]
+box["s"] |= {5}
+print(v.n, box["v"] is v, t, box["t"], sorted(s), box["s"] is s)
+def self_ext(x):
+    x += x
+    return x
+print(self_ext([1, 2]))
+def t(f):
+    try:
+        f()
+    except TypeError as e:
+        print(e)
+def a(x):
+    for i in x:
+        pass
+t(lambda: a(5))
+t(lambda: a(1.5))
+t(lambda: a(None))
+class C:
+    pass
+t(lambda: a(C()))
+t(lambda: list(5 if a else []))
+t(lambda: [].extend(3 if a else []))

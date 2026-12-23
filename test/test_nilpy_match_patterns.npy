@@ -1,0 +1,79 @@
+def f(v):
+    match v:
+        case {"a": 1, **r}:
+            return r
+        case [1, [2, *b], {"k": (c, d)}]:
+            return b, c, d
+        case (1 | 2) as n, (str() | None) as s:
+            return n, s
+        case "x" "y" | b"q":
+            return "joined"
+        case -1.5 | 2 + 3j:
+            return "cx"
+        case bool(b):
+            return "bool", b
+        case list([only]):
+            return "list1", only
+        case tuple():
+            return "tuple"
+        case dict(d) if len(d) > 1:
+            return "dict", len(d)
+        case {}:
+            return "anydict"
+    return None
+for v in ({"a": 1, "z": 2}, [1, [2, 3, 4], {"k": [5, 6]}], (2, None), [1, "q"], "xy", b"q", -1.5, 2 + 3j, True, [8], (), {"m": 1, "n": 2}, {"m": 1}, 12, "xyz"):
+    print(f(v))
+class A:
+    def match(self, x):
+        match x:
+            case self.lim:
+                return "lim"
+            case A(lim=l):
+                return l
+            case y:
+                self.seen = y
+                return y
+    lim = 5
+a = A()
+print(a.match(5), a.match(a), a.match("w"), a.seen)
+def loop(xs):
+    out = []
+    for x in xs:
+        match x:
+            case "stop":
+                break
+            case "skip":
+                continue
+            case int():
+                x += 1
+        out.append(x)
+    else:
+        out.append("end")
+    return out
+print(loop([1, "skip", "a", 2]), loop([1, "stop", 2]))
+def gen(xs):
+    for x in xs:
+        match x:
+            case [a, b]:
+                yield a
+                yield b
+            case _:
+                yield x
+print(list(gen([1, [2, 3], 4])))
+def ev(e):
+    match e:
+        case ("+", l, r):
+            return ev(l) + ev(r)
+        case ("*", l, r):
+            return ev(l) * ev(r)
+        case ("neg", x):
+            return -ev(x)
+        case int() | float():
+            return e
+        case _:
+            raise ValueError("bad " + str(e))
+print(ev(("+", 1, ("*", 2, ("neg", 3.5)))))
+try:
+    ev("?")
+except ValueError as e:
+    print(e)

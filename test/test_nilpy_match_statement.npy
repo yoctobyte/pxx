@@ -1,0 +1,123 @@
+from dataclasses import dataclass
+
+class Color:
+    RED = "R"
+    BLUE = "B"
+
+@dataclass
+class Point:
+    x: int
+    y: int
+
+@dataclass
+class P3(Point):
+    z: int
+
+class Node:
+    __match_args__ = ("left", "right")
+    def __init__(self, l, r):
+        self.left = l
+        self.right = r
+
+def shape(v):
+    match v:
+        case True:
+            return "true"
+        case None:
+            return "none"
+        case 0:
+            return "zero"
+        case 1 | 2 | -3:
+            return "small"
+        case 1.5:
+            return "float"
+        case "a" | "b":
+            return "ab"
+        case Color.RED:
+            return "red"
+        case []:
+            return "empty"
+        case [x]:
+            return ("one", x)
+        case [x, 0]:
+            return ("zero-ended", x)
+        case [Point(x=px), *rest]:
+            return ("pointlist", px, rest)
+        case (a, b) if a == b:
+            return ("same", a)
+        case [first, *mid, last]:
+            return (first, mid, last)
+        case {"op": "add", "args": [l, r]}:
+            return l + r
+        case {"op": str(name), **rest}:
+            return (name, rest)
+        case P3(a, b, c):
+            return ("p3", a, b, c)
+        case Point(0, y):
+            return ("yaxis", y)
+        case Point(x, y) as p if x > y:
+            return ("desc", p)
+        case Point():
+            return "point"
+        case Node(Node(a, None) | Node(None, a), r):
+            return ("node", a, r)
+        case int(n) | float(n):
+            return ("num", n)
+        case str():
+            return "str"
+        case _:
+            return "other"
+
+for v in [True, None, 0, 1, 2, -3, 1.5, "a", "b", "c", Color.RED,  [], (), [9], (7, 0), [Point(3, 4), 1, 2],
+          (5, 5), [1, 2, 3, 4], (1, 2), {"op": "add", "args": [3, 4]}, {"op": "neg", "v": 1, "w": 2}, {}, P3(1, 2, 3),
+          Point(0, 8), Point(5, 2), Point(2, 5), Node(Node(1, None), 2), Node(Node(None, 3), 4), 77, 2.5, {1, 2}, False,
+          range(2), b"ab"]:
+    print(shape(v))
+
+def cmd(line):
+    match line.split():
+        case ["go", ("north" | "south") as d]:
+            print("going", d)
+        case ["get", obj, *_]:
+            print("get", obj)
+        case ["quit"]: return 0
+        case [c, *args]:
+            print("?", c, args)
+    return 1
+print(cmd("go north"), cmd("get lamp now"), cmd("quit"), cmd("x y z"), cmd(""))
+
+match = 3
+print(match)
+case = [1]
+match cmd("go south"), case:
+    case 1, [n]:
+        print("top", n)
+x = "keep"
+match [1, 2]:
+    case [x, 5]:
+        print("no")
+print(x)
+def calls():
+    print("once")
+    return 4
+match calls():
+    case 3:
+        print(3)
+    case n if n > 3:
+        for i in range(2):
+            match i:
+                case 0:
+                    continue
+                case other:
+                    print("inner", other)
+import re
+m = re.match("a", "abc")
+print(m.group(0))
+class Node:
+    def __init__(self, l, r):
+        self.left = l
+        self.right = r
+def h(m):
+    a = m.left.left
+    print(a)
+h(Node(Node(1, None), 2))

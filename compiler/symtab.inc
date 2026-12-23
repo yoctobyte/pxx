@@ -11603,8 +11603,10 @@ begin
     Exit;
   end;
   { at module level: the last definition standing at or above the cursor }
-  if ProcPyDefTok[cand] - 1 > TokPos then Exit;
-  PyDefPosBeats := (ProcPyDefTok[cur] - 1 > TokPos) or
+  { TokPos is the token AFTER the current one, so a def standing AT it, on the
+    line below the call, has not run yet either }
+  if ProcPyDefTok[cand] - 1 >= TokPos then Exit;
+  PyDefPosBeats := (ProcPyDefTok[cur] - 1 >= TokPos) or
                    (ProcPyDefTok[cand] > ProcPyDefTok[cur]);
 end;
 
@@ -13828,7 +13830,7 @@ end;
 function PyDefBoundHere(pi: Integer): Boolean;
 begin
   Result := (pi < 0) or (ProcPyDefTok[pi] = 0) or (CurProc >= 0) or
-            (ProcPyDefTok[pi] - 1 <= TokPos);
+            (ProcPyDefTok[pi] - 1 < TokPos);
 end;
 
 { Has this module-level NilPy def been REPLACED by a later one that is also
@@ -14114,7 +14116,7 @@ begin
         statement onward — Python rebinds the name when that statement RUNS.
         ProcPyDefTok is 0 for everything else, so this costs nothing there. }
       if ProcNameMatches(i, name) and PyShadowDeclHere(i) and
-         ((ProcPyDefTok[i] = 0) or (ProcPyDefTok[i] - 1 <= TokPos)) then
+         ((ProcPyDefTok[i] = 0) or (ProcPyDefTok[i] - 1 < TokPos)) then
       begin
         PyUserShadowsProc := True;
         Break;

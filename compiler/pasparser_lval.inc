@@ -2039,20 +2039,8 @@ begin
             end
             else Expect(tkAssign, ':=');
             ParseExpr;
-            if augPow then
-              { value := <current element> ** <rhs> — PyMakePow, not AN_BINOP,
-                and it carries the __pow__/__rpow__ dispatch with it. }
-              CurASTNode := PyMakePow(augRead, CurASTNode)
-            else if augBin <> tkEOF then
-            begin
-              { value := <current element> OP <rhs> }
-              augNode := AllocNode(AN_BINOP);
-              ASTIVal[augNode] := Ord(augBin);
-              ASTLeft[augNode] := augRead;
-              ASTRight[augNode] := CurASTNode;
-              ASTTk[augNode] := Ord(tyVariant);
-              CurASTNode := augNode;
-            end;
+            if augPow or (augBin <> tkEOF) then
+              CurASTNode := PyAugValue(augRead, CurASTNode, augBin, augPow);
             { Setter args: index..., value; MakeAccessorCall places Self. }
             mcallNode := MakeAccessorCall(mci, mmi, mpi, node,
                            AccessorArgChain(margIdx, mlastArg, CurASTNode));
@@ -2145,17 +2133,8 @@ begin
             end
             else Expect(tkAssign, ':=');
             ParseExpr;
-            if augPow then
-              CurASTNode := PyMakePow(augRead, CurASTNode)
-            else if augBin <> tkEOF then
-            begin
-              augNode := AllocNode(AN_BINOP);
-              ASTIVal[augNode] := Ord(augBin);
-              ASTLeft[augNode] := augRead;
-              ASTRight[augNode] := CurASTNode;
-              ASTTk[augNode] := Ord(tyVariant);
-              CurASTNode := augNode;
-            end;
+            if augPow or (augBin <> tkEOF) then
+              CurASTNode := PyAugValue(augRead, CurASTNode, augBin, augPow);
             if FindUMeth(mci, '__setitem__') < 0 then
             begin
               { A genuine runtime error (a `try/except` around this must

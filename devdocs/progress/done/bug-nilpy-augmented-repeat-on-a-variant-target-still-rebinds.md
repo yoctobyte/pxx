@@ -4,6 +4,7 @@ prio: 35
 type: bug
 blocked-by: []
 summary: "A dict VALUE as the `*=` target still rebinds, so an alias of it keeps the old contents. The parameter half landed 2026-08-15 (pymul_v_inplace); this is the residue, and `+=` has the same split."
+status: done
 ---
 
 # `*=` on a variant-typed target still rebinds
@@ -119,3 +120,14 @@ of it keeps the old contents.
 The `+=` / `*=` split this ticket opens with is now closed in the direction it
 named — both operators reach their in-place dunder on a variant target — so what
 remains here is the subscript-target store alone.
+
+## Fixed
+
+A `d[k] op= v` whose element is a variant now goes through the in-place form
+of the operator, one function (`PyAugValue`) for the subscript sites that had
+each built a plain binary operation. `+=` had the same fault. The run-time
+`+=` also mutated a TUPLE in place and appended a str whole instead of
+extending by it. Test: `test_nilpy_augmented_subscript_in_place`.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
