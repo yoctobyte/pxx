@@ -39,14 +39,27 @@ Also fixed in C: a parameter with vector_size written in place (no typedef)
 was a scalar inside the function body, because the parameter list is parsed
 twice and the first pass took the mark off.
 
+## Done 2026-12-23: the x86-64 calling convention
+
+A vector of 8 or 16 bytes, or a struct holding just one, is passed and
+returned in an SSE register, as gcc does: class SYSV_CLS_SSEUP in abi.inc,
+the second eightbyte being the upper half of the same xmm register. Also in
+varargs (the save area holds whole registers now) and through function
+pointers. Before, a pxx object and a gcc object read each other's vectors
+from the wrong registers, silently. crtl's __m128i, __m128, __m128d and
+__m64 are vector types now, so they cross too. Also fixed: va_arg of a
+16-aligned struct on the stack did not skip the caller's pad slot.
+tools/c_vector_abi_mixed.sh links pxx and gcc objects in every combination.
+
 ## Open
 
 - C++: a size that depends on a template parameter; vectors in `?:`
   conditions, `!`, `&&`, `||`; the constant evaluator does not compute them.
 
-- Calls between pxx and gcc objects: gcc passes a vector of 8 or 16 bytes in
-  an SSE register, pxx passes the record in integer registers. Within pxx
-  objects calls agree. pxx's own __m128i (emmintrin.h) has the same gap.
+- aarch64 and the 32-bit targets still pass a vector as the record, not as
+  a short vector in v0..v7.
+- A 32-byte vector passed by value to a gcc object is not checked (gcc
+  aligns its stack slot to 32).
 - `__builtin_ia32_*`: libcpp/lex.cc's SSE line search (tools/nodisx/gcc15
   turns it off).
 - `int x[3] __attribute__ ((vector_size (16)))`: an error, use a typedef.

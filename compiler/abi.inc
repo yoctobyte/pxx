@@ -171,6 +171,7 @@ begin
   else if a = SYSV_CLS_NONE then ABISysVMergeCls := b
   else if b = SYSV_CLS_NONE then ABISysVMergeCls := a
   else if (a = SYSV_CLS_MEMORY) or (b = SYSV_CLS_MEMORY) then ABISysVMergeCls := SYSV_CLS_MEMORY
+  else if (a <> SYSV_CLS_INTEGER) and (b <> SYSV_CLS_INTEGER) then ABISysVMergeCls := SYSV_CLS_SSE
   else ABISysVMergeCls := SYSV_CLS_INTEGER;   { INTEGER dominates SSE }
 end;
 
@@ -216,6 +217,16 @@ end;
 { Walk one record's fields at `base`, recursing into nested records and static
   arrays. A UNION needs no special case: its members share offsets, so they
   merge into the same eightbyte, which is what psABI says to do. }
+{ the GNU vector type (cvector.inc) record rec is, -1 when it is none }
+function CVecFind(rec: Integer): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  if rec < REC_UCLASS_BASE then Exit;
+  for i := 0 to CVecN - 1 do
+    if CVecRec[i] = rec then begin Result := i; Exit; end;
+end;
+
 procedure ABISysVWalkRec(recId, base: Integer; var c0, c1: Integer;
                          var ok: Boolean; depth: Integer);
 var ci, k, i, f, n, cnt, elemSz, fofs: Integer; ftk: TTypeKind; frec: Integer;
@@ -226,6 +237,17 @@ begin
     crossing an ABI boundary. Refused rather than walked. }
   if recId < REC_UCLASS_BASE then begin ok := False; Exit; end;
   ci := recId - REC_UCLASS_BASE;
+  { a GNU vector: SSE, and SSEUP for the second half of a 16-byte one, which
+    travels whole in one xmm register. feature-c-gnu-vector-types }
+  if (CVecN > 0) and (CVecFind(recId) >= 0) then
+  begin
+    n := RecSize(recId);
+    if (base < 0) or (base + n > 16) then begin ok := False; Exit; end;
+    if base < 8 then c0 := ABISysVMergeCls(c0, SYSV_CLS_SSE)
+    else c1 := ABISysVMergeCls(c1, SYSV_CLS_SSE);
+    if n = 16 then c1 := ABISysVMergeCls(c1, SYSV_CLS_SSEUP);
+    Exit;
+  end;
   n := UClsFCount[ci];
   if n <= 0 then begin ok := False; Exit; end;
   for k := 0 to n - 1 do
@@ -277,6 +299,8 @@ begin
   if (cls0 = SYSV_CLS_MEMORY) or (cls1 = SYSV_CLS_MEMORY) then
   begin ABISysVRecordEightbytes := 0; Exit; end;
   if cls0 = SYSV_CLS_NONE then Exit;      { no field covered eightbyte 0 }
+  { SSEUP counts only behind an SSE eightbyte (psABI 3.2.3, post merger) }
+  if (cls1 = SYSV_CLS_SSEUP) and (cls0 <> SYSV_CLS_SSE) then cls1 := SYSV_CLS_SSE;
   if sz <= 8 then
   begin
     if cls1 <> SYSV_CLS_NONE then Exit;   { a field past the size: refuse }
@@ -307,7 +331,8 @@ end;
 
   nSlots is what the argument OCCUPIES: 1 for a scalar, 1 or 2 for a
   register-classified aggregate, ceil(size/8) for a MEMORY one. reg0/reg1 are
-  bank indices, or -1 when that slot is on the stack.
+  bank indices, or -1 when that slot is on the stack, or 16 + n for the upper
+  half of xmm n (the second eightbyte of a 16-byte vector).
 
   A by-REF or open-array parameter is a pointer and is INTEGER class whatever
   its declared type -- the same rule, and the same reason, as the aarch64 walk
@@ -338,7 +363,7 @@ begin
       needInt := 0; needSse := 0;
       if c0 = SYSV_CLS_SSE then Inc(needSse) else Inc(needInt);
       if n = 2 then
-        if c1 = SYSV_CLS_SSE then Inc(needSse) else Inc(needInt);
+        if c1 = SYSV_CLS_SSE then Inc(needSse) else if c1 <> SYSV_CLS_SSEUP then Inc(needInt);
       if (intIdx + needInt <= 6) and (sseIdx + needSse <= 8) then
       begin
         nSlots := n; isAgg := True;
@@ -349,6 +374,8 @@ begin
         begin
           if c1 = SYSV_CLS_SSE then
           begin sse1 := True; reg1 := sseIdx; Inc(sseIdx); end
+          { the upper half of eightbyte 0's register: its index + 16 }
+          else if c1 = SYSV_CLS_SSEUP then begin sse1 := True; reg1 := reg0 + 16; end
           else begin reg1 := intIdx; Inc(intIdx); end;
         end;
         Exit;

@@ -3522,6 +3522,13 @@ begin
         dstOff := Syms[idx].Offset + sIdx * 8;
         if slotSse then
         begin
+          if slotReg >= 16 then
+          begin
+            { the upper half of a vector's xmm register }
+            EmitB($66); EmitB($0F); EmitB($17); EmitB($85 + (slotReg - 16) * 8);   { movhpd [rbp+off], xmm[n] }
+            X64FinishRbpDisp(dstOff);
+            Continue;
+          end;
           if slotReg >= 0 then
           begin
             if Syms[idx].TypeKind = tySingle then EmitB($F3) else EmitB($F2);
@@ -8914,7 +8921,9 @@ begin
     if i = 0 then c := c0 else c := c1;
     bytes := sz - 8 * i;
     if bytes > 8 then bytes := 8;
-    if c = SYSV_CLS_SSE then
+    if c = SYSV_CLS_SSEUP then
+      begin EmitB($66); EmitB($0F); EmitB($17); EmitB($40); EmitB($08); end   { movhpd [rax+8], xmm0 }
+    else if c = SYSV_CLS_SSE then
     begin
       if bytes <= 4 then
         EmitAsmX64(['movss [rax+%], %xmm', 8 * i, xm])
@@ -8981,6 +8990,13 @@ begin
   SetLength(winRecLoad, n);
   SetLength(slotIsSse, n); SetLength(slotIsStack, n); SetLength(slotIsAgg, n);
   SetLength(slotI128, n); SetLength(slotExt, n); SetLength(slotDirect, n);
+end;
+
+{ pop the upper half of xmm[n]: a 16-byte vector argument's second eightbyte }
+procedure X64PopXmmHigh(n: Integer);
+begin
+  EmitB($66); EmitB($0F); EmitB($16); EmitB($04 + n * 8); EmitB($24);   { movhpd xmm[n], [rsp] }
+  EmitAsmX64(['pop rax']);
 end;
 
 procedure IREmitNodeBody(node: Integer);
@@ -9726,7 +9742,9 @@ begin
             if not slotIsStack[slotIdx] then
             begin
               i := slotArg[slotIdx];
-              if slotIsSse[slotIdx] then
+              if slotIsSse[slotIdx] and (slotRegIdx[slotIdx] >= 16) then
+                X64PopXmmHigh(slotRegIdx[slotIdx] - 16)
+              else if slotIsSse[slotIdx] then
               begin
                 EmitAsmX64(['pop rax']);
                 EmitAsmX64(['movq %xmm, rax', slotRegIdx[slotIdx]]);
@@ -13002,7 +13020,9 @@ begin
                   tk := Procs[procIdx].Params[i].TypeKind
                 else
                   tk := IntToTypeKind(IRTk[argNodeArr[i]]);
-                if slotIsSse[slotIdx] then
+                if slotIsSse[slotIdx] and (slotRegIdx[slotIdx] >= 16) then
+                  X64PopXmmHigh(slotRegIdx[slotIdx] - 16)
+                else if slotIsSse[slotIdx] then
                 begin
                   EmitAsmX64(['pop rax']);
                   EmitAsmX64(['movq %xmm, rax', slotRegIdx[slotIdx]]);

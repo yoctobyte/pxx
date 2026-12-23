@@ -1,19 +1,15 @@
 /* SPDX-License-Identifier: Zlib */
 /* <xmmintrin.h>: the part of SSE that integer code includes it for, written
    for pxx from the Intel Intrinsics Guide: _MM_SHUFFLE, the __m128 type,
-   the prefetch hints, sfence. No float arithmetic intrinsics yet. See
-   <emmintrin.h> for how these types are laid out (memory, not xmm).
+   the prefetch hints, sfence. No float arithmetic intrinsics yet. The
+   types are GNU vector types, as in <emmintrin.h>.
    feature-c-x86-simd-intrinsics-for-pixman */
 #ifndef PXX_CRTL_XMMINTRIN_H
 #define PXX_CRTL_XMMINTRIN_H 1
 
 #include <mmintrin.h>
 
-typedef union {
-    float __s[4];
-    int __d[4];
-    long long __q[2];
-} __attribute__((aligned(16))) __m128;
+typedef float __m128 __attribute__((__pxx_vector_size__(16)));
 
 #define _MM_SHUFFLE(z, y, x, w) (((z) << 6) | ((y) << 4) | ((x) << 2) | (w))
 

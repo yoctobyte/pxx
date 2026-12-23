@@ -4,18 +4,9 @@
   operator is lowered element by element: each operand evaluated once into a
   temporary, the result a compound literal. A vector of at most 8 bytes has a
   second member `s`, the integer over the same bytes, for casts to and from an
-  integer of its size. Not modelled: gcc passes a 16-byte vector in an SSE
-  register, pxx as the record, so the two do not agree on a call.
+  integer of its size. On x86-64 a vector is passed and returned in an SSE
+  register as gcc does (ABISysVWalkRec); not modelled elsewhere.
   feature-c-gnu-vector-types }
-
-function CVecFind(rec: Integer): Integer;
-var i: Integer;
-begin
-  Result := -1;
-  if rec < REC_UCLASS_BASE then Exit;
-  for i := 0 to CVecN - 1 do
-    if CVecRec[i] = rec then begin Result := i; Exit; end;
-end;
 
 function CIsVecNode(e: Integer): Boolean;
 begin

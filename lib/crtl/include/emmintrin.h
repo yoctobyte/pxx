@@ -2,37 +2,32 @@
 /* <emmintrin.h>: the SSE2 integer intrinsics, written for pxx from the Intel
    Intrinsics Guide's descriptions (not from gcc's or clang's headers).
 
-   pxx has no vector types, so __m128i is a 16-byte, 16-aligned union, passed
-   and returned in memory like any struct. Each intrinsic is a static inline:
-   the arithmetic ones load their operands into xmm0/xmm1 with movdqu, run
-   the one SSE instruction, and store the result; the moves, sets, shuffles by
-   an immediate and lane extracts are plain C on the lanes. The results are the
-   instruction's, bit for bit. What differs from gcc is the speed (every
-   intrinsic is a load/op/store) and the ABI: a __m128i argument of an
-   EXTERNAL function goes in memory here and in xmm under gcc, so do not mix
-   pxx and gcc objects that pass __m128i across.
+   __m128i is a GNU vector type, so it is passed and returned in an xmm
+   register and pxx and gcc objects can hand one to each other. Each intrinsic
+   is a static inline: the arithmetic ones load their operands into xmm0/xmm1
+   with movdqu, run the one SSE instruction, and store the result; the moves,
+   sets, shuffles by an immediate and lane extracts are plain C on the lanes.
+   The results are the instruction's, bit for bit. What differs from gcc is
+   the speed: every intrinsic is a load/op/store.
    feature-c-x86-simd-intrinsics-for-pixman */
 #ifndef PXX_CRTL_EMMINTRIN_H
 #define PXX_CRTL_EMMINTRIN_H 1
 
 #include <xmmintrin.h>
 
-typedef union {
-    long long __q[2];
-    unsigned long long __uq[2];
-    int __d[4];
-    unsigned int __ud[4];
-    short __w[8];
-    unsigned short __uw[8];
-    signed char __b[16];
-    unsigned char __ub[16];
-    double __f[2];
-} __attribute__((aligned(16))) __m128i;
+typedef long long __m128i __attribute__((__pxx_vector_size__(16)));
+typedef double __m128d __attribute__((__pxx_vector_size__(16)));
 
-typedef union {
-    double __f[2];
-    long long __q[2];
-} __attribute__((aligned(16))) __m128d;
+/* the lanes of a vector variable, as an array of each type */
+#define __PXX_Q(v)  ((long long *)&(v))
+#define __PXX_UQ(v) ((unsigned long long *)&(v))
+#define __PXX_D(v)  ((int *)&(v))
+#define __PXX_UD(v) ((unsigned int *)&(v))
+#define __PXX_W(v)  ((short *)&(v))
+#define __PXX_UW(v) ((unsigned short *)&(v))
+#define __PXX_B(v)  ((signed char *)&(v))
+#define __PXX_UB(v) ((unsigned char *)&(v))
+#define __PXX_F(v)  ((double *)&(v))
 
 typedef __m128i __m128i_u;
 
@@ -133,14 +128,14 @@ static __inline__ __m128i _mm_srli_si128(__m128i __a, int __n)
 {
     __m128i __r; int __i;
     for (__i = 0; __i < 16; __i++)
-        __r.__ub[__i] = (__n >= 0 && __n < 16 && __i + __n < 16) ? __a.__ub[__i + __n] : 0;
+        __PXX_UB(__r)[__i] = (__n >= 0 && __n < 16 && __i + __n < 16) ? __PXX_UB(__a)[__i + __n] : 0;
     return __r;
 }
 static __inline__ __m128i _mm_slli_si128(__m128i __a, int __n)
 {
     __m128i __r; int __i;
     for (__i = 0; __i < 16; __i++)
-        __r.__ub[__i] = (__n >= 0 && __n < 16 && __i - __n >= 0) ? __a.__ub[__i - __n] : 0;
+        __PXX_UB(__r)[__i] = (__n >= 0 && __n < 16 && __i - __n >= 0) ? __PXX_UB(__a)[__i - __n] : 0;
     return __r;
 }
 #define _mm_bsrli_si128 _mm_srli_si128
@@ -150,26 +145,26 @@ static __inline__ __m128i _mm_slli_si128(__m128i __a, int __n)
 static __inline__ __m128i _mm_shuffle_epi32(__m128i __a, int __imm)
 {
     __m128i __r; int __i;
-    for (__i = 0; __i < 4; __i++) __r.__d[__i] = __a.__d[(__imm >> (2 * __i)) & 3];
+    for (__i = 0; __i < 4; __i++) __PXX_D(__r)[__i] = __PXX_D(__a)[(__imm >> (2 * __i)) & 3];
     return __r;
 }
 static __inline__ __m128i _mm_shufflelo_epi16(__m128i __a, int __imm)
 {
     __m128i __r = __a; int __i;
-    for (__i = 0; __i < 4; __i++) __r.__w[__i] = __a.__w[(__imm >> (2 * __i)) & 3];
+    for (__i = 0; __i < 4; __i++) __PXX_W(__r)[__i] = __PXX_W(__a)[(__imm >> (2 * __i)) & 3];
     return __r;
 }
 static __inline__ __m128i _mm_shufflehi_epi16(__m128i __a, int __imm)
 {
     __m128i __r = __a; int __i;
-    for (__i = 0; __i < 4; __i++) __r.__w[4 + __i] = __a.__w[4 + ((__imm >> (2 * __i)) & 3)];
+    for (__i = 0; __i < 4; __i++) __PXX_W(__r)[4 + __i] = __PXX_W(__a)[4 + ((__imm >> (2 * __i)) & 3)];
     return __r;
 }
 
-static __inline__ int _mm_extract_epi16(__m128i __a, int __i) { return __a.__uw[__i & 7]; }
+static __inline__ int _mm_extract_epi16(__m128i __a, int __i) { return __PXX_UW(__a)[__i & 7]; }
 static __inline__ __m128i _mm_insert_epi16(__m128i __a, int __v, int __i)
 {
-    __a.__w[__i & 7] = (short)__v;
+    __PXX_W(__a)[__i & 7] = (short)__v;
     return __a;
 }
 
@@ -177,27 +172,27 @@ static __inline__ __m128i _mm_insert_epi16(__m128i __a, int __v, int __i)
 static __inline__ __m128i _mm_setzero_si128(void)
 {
     __m128i __r;
-    __r.__q[0] = 0; __r.__q[1] = 0;
+    __PXX_Q(__r)[0] = 0; __PXX_Q(__r)[1] = 0;
     return __r;
 }
 static __inline__ __m128i _mm_set_epi64x(long long __q1, long long __q0)
 {
     __m128i __r;
-    __r.__q[0] = __q0; __r.__q[1] = __q1;
+    __PXX_Q(__r)[0] = __q0; __PXX_Q(__r)[1] = __q1;
     return __r;
 }
 static __inline__ __m128i _mm_set_epi32(int __d3, int __d2, int __d1, int __d0)
 {
     __m128i __r;
-    __r.__d[0] = __d0; __r.__d[1] = __d1; __r.__d[2] = __d2; __r.__d[3] = __d3;
+    __PXX_D(__r)[0] = __d0; __PXX_D(__r)[1] = __d1; __PXX_D(__r)[2] = __d2; __PXX_D(__r)[3] = __d3;
     return __r;
 }
 static __inline__ __m128i _mm_set_epi16(short __w7, short __w6, short __w5, short __w4,
                                         short __w3, short __w2, short __w1, short __w0)
 {
     __m128i __r;
-    __r.__w[0] = __w0; __r.__w[1] = __w1; __r.__w[2] = __w2; __r.__w[3] = __w3;
-    __r.__w[4] = __w4; __r.__w[5] = __w5; __r.__w[6] = __w6; __r.__w[7] = __w7;
+    __PXX_W(__r)[0] = __w0; __PXX_W(__r)[1] = __w1; __PXX_W(__r)[2] = __w2; __PXX_W(__r)[3] = __w3;
+    __PXX_W(__r)[4] = __w4; __PXX_W(__r)[5] = __w5; __PXX_W(__r)[6] = __w6; __PXX_W(__r)[7] = __w7;
     return __r;
 }
 static __inline__ __m128i _mm_set_epi8(char __b15, char __b14, char __b13, char __b12,
@@ -206,10 +201,10 @@ static __inline__ __m128i _mm_set_epi8(char __b15, char __b14, char __b13, char 
                                        char __b3, char __b2, char __b1, char __b0)
 {
     __m128i __r;
-    __r.__b[0] = __b0; __r.__b[1] = __b1; __r.__b[2] = __b2; __r.__b[3] = __b3;
-    __r.__b[4] = __b4; __r.__b[5] = __b5; __r.__b[6] = __b6; __r.__b[7] = __b7;
-    __r.__b[8] = __b8; __r.__b[9] = __b9; __r.__b[10] = __b10; __r.__b[11] = __b11;
-    __r.__b[12] = __b12; __r.__b[13] = __b13; __r.__b[14] = __b14; __r.__b[15] = __b15;
+    __PXX_B(__r)[0] = __b0; __PXX_B(__r)[1] = __b1; __PXX_B(__r)[2] = __b2; __PXX_B(__r)[3] = __b3;
+    __PXX_B(__r)[4] = __b4; __PXX_B(__r)[5] = __b5; __PXX_B(__r)[6] = __b6; __PXX_B(__r)[7] = __b7;
+    __PXX_B(__r)[8] = __b8; __PXX_B(__r)[9] = __b9; __PXX_B(__r)[10] = __b10; __PXX_B(__r)[11] = __b11;
+    __PXX_B(__r)[12] = __b12; __PXX_B(__r)[13] = __b13; __PXX_B(__r)[14] = __b14; __PXX_B(__r)[15] = __b15;
     return __r;
 }
 static __inline__ __m128i _mm_setr_epi32(int __d0, int __d1, int __d2, int __d3)
@@ -230,7 +225,7 @@ static __inline__ __m128i _mm_set1_epi16(short __w)
 static __inline__ __m128i _mm_set1_epi8(char __c)
 {
     __m128i __r; int __i;
-    for (__i = 0; __i < 16; __i++) __r.__b[__i] = __c;
+    for (__i = 0; __i < 16; __i++) __PXX_B(__r)[__i] = __c;
     return __r;
 }
 
@@ -239,27 +234,25 @@ static __inline__ __m128i _mm_set1_epi8(char __c)
 static __inline__ __m128i _mm_load_si128(const __m128i *__p) { return *__p; }
 static __inline__ __m128i _mm_loadu_si128(const void *__p)
 {
-    __m128i __r; int __i;
-    for (__i = 0; __i < 16; __i++) __r.__ub[__i] = ((const unsigned char *)__p)[__i];
+    __m128i __r;
+    __PXX_Q(__r)[0] = ((const long long *)__p)[0]; __PXX_Q(__r)[1] = ((const long long *)__p)[1];
     return __r;
 }
 static __inline__ __m128i _mm_loadl_epi64(const void *__p)
 {
-    __m128i __r; int __i;
-    for (__i = 0; __i < 8; __i++) __r.__ub[__i] = ((const unsigned char *)__p)[__i];
-    __r.__q[1] = 0;
+    __m128i __r;
+    __PXX_Q(__r)[0] = ((const long long *)__p)[0];
+    __PXX_Q(__r)[1] = 0;
     return __r;
 }
 static __inline__ void _mm_store_si128(__m128i *__p, __m128i __a) { *__p = __a; }
 static __inline__ void _mm_storeu_si128(void *__p, __m128i __a)
 {
-    int __i;
-    for (__i = 0; __i < 16; __i++) ((unsigned char *)__p)[__i] = __a.__ub[__i];
+    ((long long *)__p)[0] = __PXX_Q(__a)[0]; ((long long *)__p)[1] = __PXX_Q(__a)[1];
 }
 static __inline__ void _mm_storel_epi64(void *__p, __m128i __a)
 {
-    int __i;
-    for (__i = 0; __i < 8; __i++) ((unsigned char *)__p)[__i] = __a.__ub[__i];
+    ((long long *)__p)[0] = __PXX_Q(__a)[0];
 }
 #define _mm_stream_si128 _mm_store_si128
 static __inline__ void _mm_stream_si32(int *__p, int __v) { *__p = __v; }
@@ -267,15 +260,15 @@ static __inline__ void _mm_stream_si32(int *__p, int __v) { *__p = __v; }
 /* conversions between a lane and a general register */
 static __inline__ __m128i _mm_cvtsi32_si128(int __d) { return _mm_set_epi32(0, 0, 0, __d); }
 static __inline__ __m128i _mm_cvtsi64_si128(long long __q) { return _mm_set_epi64x(0, __q); }
-static __inline__ int _mm_cvtsi128_si32(__m128i __a) { return __a.__d[0]; }
-static __inline__ long long _mm_cvtsi128_si64(__m128i __a) { return __a.__q[0]; }
+static __inline__ int _mm_cvtsi128_si32(__m128i __a) { return __PXX_D(__a)[0]; }
+static __inline__ long long _mm_cvtsi128_si64(__m128i __a) { return __PXX_Q(__a)[0]; }
 #define _mm_cvtsi64x_si128 _mm_cvtsi64_si128
 #define _mm_cvtsi128_si64x _mm_cvtsi128_si64
 
-static __inline__ __m128i _mm_move_epi64(__m128i __a) { __a.__q[1] = 0; return __a; }
+static __inline__ __m128i _mm_move_epi64(__m128i __a) { __PXX_Q(__a)[1] = 0; return __a; }
 
-static __inline__ __m128i _mm_castpd_si128(__m128d __a) { __m128i __r; __r.__q[0] = __a.__q[0]; __r.__q[1] = __a.__q[1]; return __r; }
-static __inline__ __m128d _mm_castsi128_pd(__m128i __a) { __m128d __r; __r.__q[0] = __a.__q[0]; __r.__q[1] = __a.__q[1]; return __r; }
+static __inline__ __m128i _mm_castpd_si128(__m128d __a) { __m128i __r; __PXX_Q(__r)[0] = __PXX_Q(__a)[0]; __PXX_Q(__r)[1] = __PXX_Q(__a)[1]; return __r; }
+static __inline__ __m128d _mm_castsi128_pd(__m128i __a) { __m128d __r; __PXX_Q(__r)[0] = __PXX_Q(__a)[0]; __PXX_Q(__r)[1] = __PXX_Q(__a)[1]; return __r; }
 
 static __inline__ void _mm_lfence(void) { __asm__ __volatile__("lfence" ::: "memory"); }
 static __inline__ void _mm_mfence(void) { __asm__ __volatile__("mfence" ::: "memory"); }

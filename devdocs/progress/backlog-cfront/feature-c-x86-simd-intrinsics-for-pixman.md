@@ -88,3 +88,9 @@ fixed-point table read as zeros), fixed in 7840613bdd; the 8 earlier
 timeouts all finish inside meson's 30 s x40. What is left here: speed
 (about 20x gcc, step 2 above), MMX, and the three config.h gaps (vector
 extensions, __float128, FP exception traps).
+
+2026-12-23: __m128i & co are GNU vector types and travel in xmm registers as
+under gcc, so the ABI note above no longer holds; pxx and gcc objects may
+pass them to each other. vector_size works in C and C++, so the recipe can
+drop the HAVE_GCC_VECTOR_EXTENSIONS undef. Left: speed (values still live in
+memory between intrinsics), MMX, __float128, FP exception traps.

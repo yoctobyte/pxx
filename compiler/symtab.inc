@@ -19040,7 +19040,11 @@ begin
       for i := 0 to ABIX64SysVRet(CurProc, sc0, sc1) - 1 do
       begin
         if i = 0 then sc := sc0 else sc := sc1;
-        if sc = SYSV_CLS_SSE then
+        if sc = SYSV_CLS_SSEUP then
+        begin
+          EmitB($66); EmitB($0F); EmitB($16); EmitB($85); EmitI32(Syms[retSymIdx].Offset + 8 * i);   { movhpd xmm0, [rbp+off] }
+        end
+        else if sc = SYSV_CLS_SSE then
         begin
           EmitAsmX64(['movsd %xmm, [rbp+%]', xm, Syms[retSymIdx].Offset + 8 * i]);
           Inc(xm);

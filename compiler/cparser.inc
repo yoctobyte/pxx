@@ -3695,6 +3695,8 @@ begin
             vaMask := 0;
             if (vaN8 >= 1) and (vaC0 = SYSV_CLS_SSE) then vaMask := vaMask or 1;
             if (vaN8 >= 2) and (vaC1 = SYSV_CLS_SSE) then vaMask := vaMask or 2;
+            if (vaN8 >= 2) and (vaC1 = SYSV_CLS_SSEUP) then vaMask := vaMask or 4;   { the same xmm register's upper half }
+            if SysVMemArgAlign16(tyRecord, vaRecId, False, False) then vaMask := vaMask or 8;   { 16-aligned on the stack }
             vaSavedRec := LastTypeRecId;
             LastTypeRecId := vaRecId;
             vaTmp := AllocVar('', tyRecord);
@@ -26944,14 +26946,15 @@ begin
         feature-c-freestanding-sse-float-on-request }
       if (not FreestandingMode) or CGccHardFloat then
       begin
-      EmitAsmX64(['movsd [rbp+%], xmm0', Syms[vaSaveSym].Offset + 48]);
-      EmitB($F2); EmitB($0F); EmitB($11); EmitB($8D); EmitI32(Syms[vaSaveSym].Offset + 64);   { xmm1 }
-      EmitB($F2); EmitB($0F); EmitB($11); EmitB($95); EmitI32(Syms[vaSaveSym].Offset + 80);   { xmm2 }
-      EmitB($F2); EmitB($0F); EmitB($11); EmitB($9D); EmitI32(Syms[vaSaveSym].Offset + 96);   { xmm3 }
-      EmitB($F2); EmitB($0F); EmitB($11); EmitB($A5); EmitI32(Syms[vaSaveSym].Offset + 112);  { xmm4 }
-      EmitB($F2); EmitB($0F); EmitB($11); EmitB($AD); EmitI32(Syms[vaSaveSym].Offset + 128);  { xmm5 }
-      EmitB($F2); EmitB($0F); EmitB($11); EmitB($B5); EmitI32(Syms[vaSaveSym].Offset + 144);  { xmm6 }
-      EmitB($F2); EmitB($0F); EmitB($11); EmitB($BD); EmitI32(Syms[vaSaveSym].Offset + 160);  { xmm7 }
+      { movups, the whole register: a 16-byte vector uses all of it }
+      EmitB($0F); EmitB($11); EmitB($85); EmitI32(Syms[vaSaveSym].Offset + 48);   { xmm0 }
+      EmitB($0F); EmitB($11); EmitB($8D); EmitI32(Syms[vaSaveSym].Offset + 64);   { xmm1 }
+      EmitB($0F); EmitB($11); EmitB($95); EmitI32(Syms[vaSaveSym].Offset + 80);   { xmm2 }
+      EmitB($0F); EmitB($11); EmitB($9D); EmitI32(Syms[vaSaveSym].Offset + 96);   { xmm3 }
+      EmitB($0F); EmitB($11); EmitB($A5); EmitI32(Syms[vaSaveSym].Offset + 112);  { xmm4 }
+      EmitB($0F); EmitB($11); EmitB($AD); EmitI32(Syms[vaSaveSym].Offset + 128);  { xmm5 }
+      EmitB($0F); EmitB($11); EmitB($B5); EmitI32(Syms[vaSaveSym].Offset + 144);  { xmm6 }
+      EmitB($0F); EmitB($11); EmitB($BD); EmitI32(Syms[vaSaveSym].Offset + 160);  { xmm7 }
       end;
     end;
     TARGET_AARCH64:

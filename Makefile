@@ -24223,6 +24223,8 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_vecprog26_O2 "$$($(TESTTMP)/c_vecprog26_O2)" "$$(cat test/c_vector_types_programs.expected)"
 	@for n in 1 2 3 4 5 6 7; do if ./$(COMPILER) -DN=$$n test/c_vector_types_errors.c $(TESTTMP)/c_vecerr26 > $(TESTTMP)/c_vecerr26.log 2>&1; then echo "c_vecerr26: accepted N=$$n"; exit 1; fi; grep -q "error: C:" $(TESTTMP)/c_vecerr26.log || { echo "c_vecerr26: N=$$n"; exit 1; }; done
 	@for n in 1 2 3 4 5 6 7 8 9; do if ./$(COMPILER) --cxx17 -DN=$$n test/cpp17_gnu_vector_errors.cpp $(TESTTMP)/cxx_vecerr26 > $(TESTTMP)/cxx_vecerr26.log 2>&1; then echo "cxx_vecerr26: accepted N=$$n"; exit 1; fi; grep -q "error: .*C" $(TESTTMP)/cxx_vecerr26.log || { echo "cxx_vecerr26: no error for N=$$n"; cat $(TESTTMP)/cxx_vecerr26.log; exit 1; }; done; echo "  ok   cxx_vecerr26 (9 refusals)"
+	bash tools/c_vector_abi_mixed.sh ./$(COMPILER) $(TESTTMP) c_vector_abi --system-libs
+	bash tools/c_vector_abi_mixed.sh ./$(COMPILER) $(TESTTMP) c_vector_abi_m128i --system-libs
 	# __GNUC_STDC_INLINE__: without it both objects export gmp.h-style inlines.
 	# bug-c-gnuc-stdc-inline-is-not-defined
 	./$(COMPILER) --emit-obj test/c_gnuc_stdc_inline.c $(TESTTMP)/c_stdcinl26.a.o

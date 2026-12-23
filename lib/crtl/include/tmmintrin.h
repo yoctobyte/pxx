@@ -31,7 +31,7 @@ static __inline__ __m128i _mm_alignr_epi8(__m128i __a, __m128i __b, int __n)
     __m128i __r; int __i, __k;
     for (__i = 0; __i < 16; __i++) {
         __k = __i + __n;
-        __r.__ub[__i] = __k < 16 ? __b.__ub[__k] : (__k < 32 ? __a.__ub[__k - 16] : 0);
+        __PXX_UB(__r)[__i] = __k < 16 ? __PXX_UB(__b)[__k] : (__k < 32 ? __PXX_UB(__a)[__k - 16] : 0);
     }
     return __r;
 }
