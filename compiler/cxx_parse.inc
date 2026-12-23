@@ -1977,6 +1977,21 @@ end;
 { is t dependent only through decltypes (of concrete expressions, when
   no template encloses): a template-id whose dependent arguments are all
   decltype types or such template-ids }
+{ is the parser inside a member function's body defined outside its
+  class (`int M::f () { ... }`): sema finds `this` there (CxsDecltypeIn
+  walks the blocks up), and the class is complete }
+function CpInMemberBody: Boolean;
+var k, f: Integer;
+begin
+  Result := False;
+  k := CpScope;
+  while (k >= 0) and (CtSKind[k] = cskBlock) do k := CtSParent[k];
+  if (k < 0) or (CtSKind[k] <> cskFunc) then Exit;
+  f := CtSOwner[k];
+  Result := (f >= 0) and (CtDKind[f] = cdkFunc) and (CtDScope[f] >= 0) and
+            (CtSKind[CtDScope[f]] = cskClass);
+end;
+
 { does node e (depth-bounded) use `this`, written or implied by an
   unqualified member name? Sema knows the member function then, the
   parser not yet }
@@ -2019,7 +2034,7 @@ begin
       (this->AutogenTarget.Parallel);` in a member function's block:
       "`this` outside a member function") }
     Result := (Integer(CtTN[u]) >= 0) and not CxsNamesUndeducedAutoAt(Integer(CtTN[u]), CpScope) and
-              not CpNodeUsesThis(Integer(CtTN[u]), 0);
+              (not CpNodeUsesThis(Integer(CtTN[u]), 0) or CpInMemberBody);
     Exit;
   end;
   if not CtIsDependent(u) then begin Result := True; Exit; end;

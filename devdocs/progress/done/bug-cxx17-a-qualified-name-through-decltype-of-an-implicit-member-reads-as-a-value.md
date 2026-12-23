@@ -3,7 +3,7 @@ summary: "In a member function, `sizeof (W<decltype (AT)>::type)` with AT a data
 type: bug
 track: C++
 prio: 40
-status: open
+status: done
 created: 2026-12-23
 found-by: claude-dupwt
 tags: [cxx17, decltype, parser]
@@ -23,3 +23,5 @@ evaluated `this` outside sema's member function. Undecided, a qualified
 name with no declarator after it reads as a value. A fix needs the parser
 to know `this`'s class while parsing a member function body (it does know
 the scope), or a type/value choice deferred to sema.
+
+Done 2026-12-24: sema finds `this` from a block of a member body (CxsDecltypeIn walks the block scopes up), and the parser resolves such a decltype in a member body (CpInMemberBody). Test cases in cpp17/a_decltype_inside_a_template_id_qualifier_names_a_type_outside_templates.

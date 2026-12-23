@@ -14,9 +14,15 @@
 template <class X> struct W { using type = int; };
 // a decltype using `this` is the member function's, left to sema (cmake's
 // cmQtAutoGenInitializer: "`this` outside a member function")
-struct M { struct T { unsigned Parallel = 0; } AT; int f (); };
+struct M {
+  struct T { unsigned Parallel = 0; } AT;
+  int f ();
+  // ...in a body written in the class too, naming a member declared later
+  int g () { return (int) sizeof (W<decltype (AT)>::type) + (int) sizeof (decltype (later)); }
+  long later = 0;
+};
 int M::f () {
-  { using PT = decltype (this->AT.Parallel); return (int) (std::numeric_limits<PT>::max () > 70000u) + (int) sizeof (PT); }
+  { using PT = decltype (this->AT.Parallel); return (int) (std::numeric_limits<PT>::max () > 70000u) + (int) sizeof (W<decltype (AT)>::type) + (int) sizeof (W<decltype (this->AT)>::type); }
 }
 int main () {
   std::list<int> V;
@@ -32,5 +38,5 @@ int main () {
   if (std::is_same<decltype(n), int>::value) e += 2;
   while (std::is_same<std::iterator_traits<decltype(V)::iterator>::iterator_category, std::bidirectional_iterator_tag>::value) { e += 4; break; }
   M m;
-  std::printf ("%d %d %d %d %d %d\n", a, b, c, d, e, m.f ());
+  std::printf ("%d %d %d %d %d %d\n", a, b, c, d, e, m.f () * 100 + m.g ());
 }

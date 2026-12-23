@@ -728,7 +728,7 @@ end;
 function CxsMemberScopeClass(d: Integer): Integer; forward;
 function CxsIsNonStaticMember(d: Integer): Boolean; forward;
 function CxsDecltypeIn(e, scope: Integer): Integer;
-var save, sCls, sCv, f: Integer;
+var save, sCls, sCv, f, fs: Integer;
 begin
   save := CxsScope; sCls := CxsThisCls; sCv := CxsThisCv;
   if scope >= 0 then CxsScope := scope;
@@ -738,8 +738,12 @@ begin
     non-const _M_find_tr (an iterator) and its body's const_iterator had
     no conversion: "no viable function for a call to _Rb_tree_iterator"
     (llvm VirtualFileSystem.cpp, a std::map with std::less<>) }
-  if (scope >= 0) and (CtSKind[scope] = cskFunc) then begin
-    f := CtSOwner[scope];
+  { ...or in a block of its body (cmake's `using ParallelType = decltype
+    (this->AutogenTarget.Parallel);`, resolved while parsing) }
+  fs := scope;
+  while (fs >= 0) and (CtSKind[fs] = cskBlock) do fs := CtSParent[fs];
+  if (fs >= 0) and (CtSKind[fs] = cskFunc) then begin
+    f := CtSOwner[fs];
     { a template's instance: scope is the clone of its parameters, owned by it
       (its CtDInner is the pattern's) }
     if (f >= 0) and (CtDKind[f] = cdkFunc) and CxsIsNonStaticMember(f) and
