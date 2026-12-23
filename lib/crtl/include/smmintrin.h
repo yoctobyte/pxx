@@ -74,9 +74,26 @@ __PXX_SSE4_BLENDV(__m128i, _mm_blendv_epi8, "pblendvb")
 __PXX_SSE4_BLENDV(__m128, _mm_blendv_ps, "blendvps")
 __PXX_SSE4_BLENDV(__m128d, _mm_blendv_pd, "blendvpd")
 
-#define _mm_blend_epi16(a, b, n) __PXX_SSE4_IMM2(__m128i, "pblendw", a, b, n)
-#define _mm_blend_ps(a, b, n)    __PXX_SSE4_IMM2(__m128, "blendps", a, b, n)
-#define _mm_blend_pd(a, b, n)    __PXX_SSE4_IMM2(__m128d, "blendpd", a, b, n)
+/* by an immediate: with a constant one (the only kind gcc takes) a call is the
+   instruction itself, as for the other single-instruction intrinsics */
+static __inline__ __m128i _mm_blend_epi16(__m128i __a, __m128i __b, int __n)
+{
+    int __i;
+    for (__i = 0; __i < 8; __i++) if (__n >> __i & 1) __PXX_W(__a)[__i] = __PXX_W(__b)[__i];
+    return __a;
+}
+static __inline__ __m128 _mm_blend_ps(__m128 __a, __m128 __b, int __n)
+{
+    int __i;
+    for (__i = 0; __i < 4; __i++) if (__n >> __i & 1) __PXX_D(__a)[__i] = __PXX_D(__b)[__i];
+    return __a;
+}
+static __inline__ __m128d _mm_blend_pd(__m128d __a, __m128d __b, int __n)
+{
+    int __i;
+    for (__i = 0; __i < 2; __i++) if (__n >> __i & 1) __PXX_Q(__a)[__i] = __PXX_Q(__b)[__i];
+    return __a;
+}
 #define _mm_mpsadbw_epu8(a, b, n) __PXX_SSE4_IMM2(__m128i, "mpsadbw", a, b, n)
 #define _mm_dp_ps(a, b, n)       __PXX_SSE4_IMM2(__m128, "dpps", a, b, n)
 #define _mm_dp_pd(a, b, n)       __PXX_SSE4_IMM2(__m128d, "dppd", a, b, n)
@@ -96,10 +113,18 @@ __PXX_SSE4_BLENDV(__m128d, _mm_blendv_pd, "blendvpd")
 #define _MM_FROUND_RINT  (_MM_FROUND_CUR_DIRECTION | _MM_FROUND_RAISE_EXC)
 #define _MM_FROUND_NEARBYINT (_MM_FROUND_CUR_DIRECTION | _MM_FROUND_NO_EXC)
 
-#define _mm_round_ps(a, n)    __PXX_SSE4_IMM1(__m128, "roundps", a, n)
-#define _mm_round_pd(a, n)    __PXX_SSE4_IMM1(__m128d, "roundpd", a, n)
-#define _mm_round_ss(a, b, n) __PXX_SSE4_IMM2(__m128, "roundss", a, b, n)
-#define _mm_round_sd(a, b, n) __PXX_SSE4_IMM2(__m128d, "roundsd", a, b, n)
+#define __PXX_SSE4_ROUND(call) \
+    switch (__n & 7) { \
+    case 0: return call(0); case 1: return call(1); case 2: return call(2); case 3: return call(3); \
+    default: return call(4); }
+#define __PXX_RPS(n) __PXX_SSE4_IMM1(__m128, "roundps", __a, n)
+#define __PXX_RPD(n) __PXX_SSE4_IMM1(__m128d, "roundpd", __a, n)
+#define __PXX_RSS(n) __PXX_SSE4_IMM2(__m128, "roundss", __a, __b, n)
+#define __PXX_RSD(n) __PXX_SSE4_IMM2(__m128d, "roundsd", __a, __b, n)
+static __inline__ __m128 _mm_round_ps(__m128 __a, int __n) { __PXX_SSE4_ROUND(__PXX_RPS) }
+static __inline__ __m128d _mm_round_pd(__m128d __a, int __n) { __PXX_SSE4_ROUND(__PXX_RPD) }
+static __inline__ __m128 _mm_round_ss(__m128 __a, __m128 __b, int __n) { __PXX_SSE4_ROUND(__PXX_RSS) }
+static __inline__ __m128d _mm_round_sd(__m128d __a, __m128d __b, int __n) { __PXX_SSE4_ROUND(__PXX_RSD) }
 #define _mm_floor_ps(a)    _mm_round_ps(a, _MM_FROUND_FLOOR)
 #define _mm_floor_pd(a)    _mm_round_pd(a, _MM_FROUND_FLOOR)
 #define _mm_floor_ss(a, b) _mm_round_ss(a, b, _MM_FROUND_FLOOR)

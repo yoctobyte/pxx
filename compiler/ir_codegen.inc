@@ -9495,7 +9495,7 @@ begin
     VEC_OP_UN: EmitB($C0 + rd * 8 + ra);
     VEC_OP_SHIFT: EmitB($C0 + ((op shr 24) and 7) * 8 + rd);
   end;
-  if (form = VEC_OP_SHIFT) or (form = VEC_OP_BINIMM) or ((form = VEC_OP_UN) and ((op and $C00) = 0)) then
+  if (form = VEC_OP_SHIFT) or (form = VEC_OP_BINIMM) or ((form = VEC_OP_UN) and ((op and $C00) <> $400) and ((op and VEC_OP_NOIMM) = 0)) then
     EmitB((op shr 16) and $FF);
   X64VcStore(IRA[node], rd);
 end;

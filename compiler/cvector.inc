@@ -483,8 +483,10 @@ end;
 { crtl's SSE2/SSSE3 intrinsics that are one instruction: name (without
   `_mm_`), form letter and opcode. b: a OP b; r: b OP a; u: OP a;
   i: a shuffle by an immediate; s: a shift by one (its opcode extension and
-  opcode); p: palignr. $1xx is the F2 prefix, $2xx F3, $4xx the 0F38 map,
-  $8xx 0F3A }
+  opcode); p: OP (a, b, immediate). n: OP a, map 0F with no immediate;
+  d: a OP a (a scalar one that keeps a's upper lanes); q: a compare, its
+  predicate the fourth digit, and w the same with the operands swapped.
+  $1xx is the F2 prefix, $2xx F3, $3xx none, $4xx the 0F38 map, $8xx 0F3A }
 const
   CVecIntrinsics: AnsiString =
     ' add_epi8=b0FC add_epi16=b0FD add_epi32=b0FE add_epi64=b0D4 adds_epi8=b0EC adds_epi16=b0ED adds_epu8=b0DC' +
@@ -502,7 +504,36 @@ const
     ' srli_epi16=s271 srli_epi32=s272 srli_epi64=s273 srai_epi16=s471 srai_epi32=s472 slli_epi16=s671' +
     ' slli_epi32=s672 slli_epi64=s673 srli_si128=s373 slli_si128=s773' +
     ' setzero_si128=z0EF load_si128=l000 loadu_si128=l000 store_si128=t000 storeu_si128=t000' +
-    ' cvtsi32_si128=m000 cvtsi64_si128=m200 ';
+    ' cvtsi32_si128=m000 cvtsi64_si128=m200' +
+    ' add_ps=b358 add_ss=b258 add_pd=b058 add_sd=b158 sub_ps=b35C sub_ss=b25C sub_pd=b05C sub_sd=b15C' +
+    ' mul_ps=b359 mul_ss=b259 mul_pd=b059 mul_sd=b159 div_ps=b35E div_ss=b25E div_pd=b05E div_sd=b15E' +
+    ' min_ps=b35D min_ss=b25D min_pd=b05D min_sd=b15D max_ps=b35F max_ss=b25F max_pd=b05F max_sd=b15F' +
+    ' and_ps=b354 and_pd=b054 andnot_ps=b355 andnot_pd=b055 or_ps=b356 or_pd=b056 xor_ps=b357 xor_pd=b057' +
+    ' unpacklo_ps=b314 unpacklo_pd=b014 unpackhi_ps=b315 unpackhi_pd=b015 cmpeq_ps=q3C20 cmpeq_ss=q2C20' +
+    ' cmpeq_pd=q0C20 cmpeq_sd=q1C20 cmplt_ps=q3C21 cmplt_ss=q2C21 cmplt_pd=q0C21 cmplt_sd=q1C21 cmple_ps=q3C22' +
+    ' cmple_ss=q2C22 cmple_pd=q0C22 cmple_sd=q1C22 cmpunord_ps=q3C23 cmpunord_ss=q2C23 cmpunord_pd=q0C23' +
+    ' cmpunord_sd=q1C23 cmpneq_ps=q3C24 cmpneq_ss=q2C24 cmpneq_pd=q0C24 cmpneq_sd=q1C24 cmpnlt_ps=q3C25' +
+    ' cmpnlt_ss=q2C25 cmpnlt_pd=q0C25 cmpnlt_sd=q1C25 cmpnle_ps=q3C26 cmpnle_ss=q2C26 cmpnle_pd=q0C26' +
+    ' cmpnle_sd=q1C26 cmpord_ps=q3C27 cmpord_ss=q2C27 cmpord_pd=q0C27 cmpord_sd=q1C27 cmpgt_ps=w3C21' +
+    ' cmpgt_pd=w0C21 cmpge_ps=w3C22 cmpge_pd=w0C22 cmpngt_ps=w3C25 cmpngt_pd=w0C25 cmpnge_ps=w3C26' +
+    ' cmpnge_pd=w0C26 sqrt_ps=n351 sqrt_pd=n051 sqrt_ss=d251 sqrt_sd=b151 rcp_ps=n353 rcp_ss=d253' +
+    ' rsqrt_ps=n352 rsqrt_ss=d252 move_ss=b210 move_sd=b110 movehl_ps=b312 movelh_ps=b316 shuffle_ps=p3C6' +
+    ' shuffle_pd=p0C6 cvtepi32_ps=n35B cvtps_epi32=n05B cvttps_epi32=n25B cvtepi32_pd=n2E6 cvtpd_epi32=n1E6' +
+    ' cvttpd_epi32=n0E6 cvtpd_ps=n05A cvtps_pd=n35A cvtsd_ss=b15A cvtss_sd=b25A castsi128_ps=n328' +
+    ' castps_si128=n328 castpd_ps=n328 castps_pd=n328 castpd_si128=n328 castsi128_pd=n328 setzero_ps=z0EF' +
+    ' setzero_pd=z0EF loadu_ps=l000 load_ps=l000 loadu_pd=l000 load_pd=l000 storeu_ps=t000 store_ps=t000' +
+    ' storeu_pd=t000 store_pd=t000 hadd_ps=b17C hadd_pd=b07C hsub_ps=b17D hsub_pd=b07D addsub_ps=b1D0' +
+    ' addsub_pd=b0D0 movehdup_ps=n216 moveldup_ps=n212 movedup_pd=n112 sll_epi16=b0F1 sll_epi32=b0F2' +
+    ' sll_epi64=b0F3 srl_epi16=b0D1 srl_epi32=b0D2 srl_epi64=b0D3 sra_epi16=b0E1 sra_epi32=b0E2' +
+    ' hadds_epi16=b403 hsub_epi16=b405 hsub_epi32=b406 hsubs_epi16=b407 sign_epi8=b408 sign_epi16=b409' +
+    ' sign_epi32=b40A mullo_epi32=b440 mul_epi32=b428 cmpeq_epi64=b429 cmpgt_epi64=b437 packus_epi32=b42B' +
+    ' min_epi8=b438 max_epi8=b43C min_epu16=b43A max_epu16=b43E min_epi32=b439 max_epi32=b43D min_epu32=b43B' +
+    ' max_epu32=b43F minpos_epu16=u441 cvtepi8_epi16=u420 cvtepi8_epi32=u421 cvtepi8_epi64=u422' +
+    ' cvtepi16_epi32=u423 cvtepi16_epi64=u424 cvtepi32_epi64=u425 cvtepu8_epi16=u430 cvtepu8_epi32=u431' +
+    ' cvtepu8_epi64=u432 cvtepu16_epi32=u433 cvtepu16_epi64=u434 cvtepu32_epi64=u435 blend_epi16=p80E' +
+    ' blend_ps=p80C blend_pd=p80D round_ps=i808 round_pd=i809 round_ss=p80A round_sd=p80B aesenc_si128=b4DC' +
+    ' aesenclast_si128=b4DD aesdec_si128=b4DE aesdeclast_si128=b4DF aesimc_si128=u4DB clmulepi64_si128=p844' +
+    ' aeskeygenassist_si128=i8DF sha256msg1_epu32=b7CC sha256msg2_epu32=b7CD ';
 
 { a call of one of them, as that instruction on vector locals; -1 when it is
   to stay a call (an immediate that is no constant). crtl's <emmintrin.h>
@@ -586,7 +617,7 @@ begin
   if (CVecFind(rec) < 0) or (CVecBytes[CVecFind(rec)] <> 16) then Exit;
   { every vector argument must be one already }
   for k := 0 to n - 1 do
-    if (form in ['b', 'r', 'u']) or ((form in ['i', 's']) and (k = 0)) or ((form = 'p') and (k < 2)) then
+    if (form in ['b', 'r', 'u', 'n', 'd', 'q', 'w']) or ((form in ['i', 's']) and (k = 0)) or ((form = 'p') and (k < 2)) then
       if not CIsVecNode(a[k]) or (CVecBytes[CVecFind(ResolveNodeRec(a[k]))] <> 16) then Exit;
   imm := 0;
   if form in ['i', 's', 'p'] then
@@ -612,6 +643,14 @@ begin
     'b': begin cur := Operand(a[0]); prev := Operand(a[1]); Emit(op, cur, prev); end;
     'r': begin cur := Operand(a[0]); prev := Operand(a[1]); Emit(op, prev, cur); end;
     'u': Emit(op or VEC_OP_UN, Operand(a[0]), -1);
+    'n': Emit(op or VEC_OP_UN or VEC_OP_NOIMM, Operand(a[0]), -1);
+    'd': begin cur := Operand(a[0]); Emit(op, cur, cur); end;
+    'q', 'w':
+    begin
+      cur := Operand(a[0]); prev := Operand(a[1]);
+      if form = 'w' then begin k := cur; cur := prev; prev := k; end;
+      Emit(op or VEC_OP_BINIMM or (HexAt(p + 4) shl 16), cur, prev);
+    end;
     'i': Emit(op or VEC_OP_UN or (Integer(imm) shl 16), Operand(a[0]), -1);
     'p': begin cur := Operand(a[0]); prev := Operand(a[1]); Emit(op or VEC_OP_BINIMM or (Integer(imm) shl 16), cur, prev); end;
     's': Emit((op and $FF) or VEC_OP_SHIFT or (Integer(imm) shl 16) or ((op shr 8) shl 24), Operand(a[0]), -1);

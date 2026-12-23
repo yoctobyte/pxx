@@ -23863,6 +23863,10 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_crtl_sse4_aes_intrinsics "$$($(TESTTMP)/c_crtl_sse4_aes_intrinsics)" "$$(cat test/c_crtl_sse4_aes_intrinsics.expected)"
 	$(COMPILER) test/c_crtl_sse_float_intrinsics.c $(TESTTMP)/c_crtl_sse_float_intrinsics > /dev/null
 	tools/expect_same.sh c_crtl_sse_float_intrinsics "$$($(TESTTMP)/c_crtl_sse_float_intrinsics)" "$$(cat test/c_crtl_sse_float_intrinsics.expected)"
+	$(COMPILER) test/c_arrays_decay_for_every_element_type.c $(TESTTMP)/c_arrays_decay_for_every_element_type > /dev/null
+	tools/expect_same.sh c_arrays_decay_for_every_element_type "$$($(TESTTMP)/c_arrays_decay_for_every_element_type)" "$$(cat test/c_arrays_decay_for_every_element_type.expected)"
+	$(COMPILER) test/c_sse_immediates_that_are_not_constant.c $(TESTTMP)/c_sse_immediates_that_are_not_constant > /dev/null
+	tools/expect_same.sh c_sse_immediates_that_are_not_constant "$$($(TESTTMP)/c_sse_immediates_that_are_not_constant)" "$$(cat test/c_sse_immediates_that_are_not_constant.expected)"
 	$(COMPILER) test/c_crtl_string_scans.c $(TESTTMP)/c_crtl_string_scans > /dev/null
 	tools/expect_same.sh c_crtl_string_scans "$$($(TESTTMP)/c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	$(COMPILER) test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random > /dev/null
