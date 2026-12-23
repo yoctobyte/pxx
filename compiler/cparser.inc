@@ -466,6 +466,8 @@ function CModeForDeclarators(first, nameTok: Integer): Integer; forward;
 function CApplyAttrMode(tk: TTypeKind; bytes: Integer): TTypeKind; forward;
 function CParseFnSigGroup(fpRet: TTypeKind; fpRetElemTk, fpRetElemRec, fpRetRec: Integer): Integer; forward;
 function ParseCCommaStmt: Integer; forward;
+procedure CInitSkipScalar; forward;
+procedure CInitMeasureFam(rec: Integer); forward;
 function CKeepDiscardedMemRead(node: Integer): Integer; forward;
 var CLastCommaBlock: Integer;   { the AN_BLOCK of the last `a, b;` statement; see ParseCStmtExprAST }
 function ParseCSwitchAST: Integer; forward;
@@ -8361,6 +8363,25 @@ begin
        (TypeIsOrdinal(castTk) or TypeIsFloat(castTk)) then
       operand := CPromoteChar(operand);
     opTk := IntToTypeKind(ASTTk[operand]);
+    { an __int128 to or from a floating type: through a temporary, whose store
+      converts. The cast was dropped (`printf("%Lf", (long double)n)` passed the
+      integer) or refused (`(__int128)d`).
+      bug-c-a-cast-between-int128-and-a-float-is-dropped-or-refused }
+    if (castDepth = 0) and ((TypeIsInt128(castTk) and TypeIsFloat(opTk)) or
+                            (TypeIsFloat(castTk) and TypeIsInt128(opTk))) then
+    begin
+      frIdn := AllocNode(AN_IDENT);
+      ASTIVal[frIdn] := AllocVar('', castTk);
+      ASTTk[frIdn] := Ord(castTk);
+      node := AllocNode(AN_ASSIGN);
+      ASTLeft[node] := frIdn; ASTRight[node] := operand; ASTTk[node] := Ord(castTk);
+      operand := AllocNode(AN_IDENT);
+      ASTIVal[operand] := ASTIVal[frIdn]; ASTTk[operand] := Ord(castTk);
+      Result := AllocNode(AN_COMMA);
+      ASTLeft[Result] := node; ASTRight[Result] := operand; ASTTk[Result] := Ord(castTk);
+      if clScalar then Result := CScalarLitLValue(Result, castTk);
+      Exit;
+    end;
     if (castDepth = 0) and (not TypeIsFloat(castTk)) and TypeIsOrdinal(castTk)
        and TypeIsFloat(opTk) then
     begin
@@ -12251,6 +12272,8 @@ var baseTk, declTk, scalarTk: TTypeKind;
     name: AnsiString;
     inode, idxLit, ei, nArrElems, brDepth: Integer;
     lZeroLen: Boolean;   { a no-element array, CSymZeroLen }
+    mdWalk: Boolean;     { a multi-dimensional scalar array the shared walker initialises }
+    mdTok, beMax: Integer;
     hadBraceInit: Boolean;   { an `=` and an open brace follow: zero-fill even an EMPTY list }
     fpLocNDims: Integer;
     fpInitN, fpInitMax, fpInitCount, fpInitK, fpInitRow: Integer;   { local fn-ptr array list: (index, expr) pairs }
@@ -13007,6 +13030,7 @@ begin
       CStrInitCount := 0;
       recArrInitCount := 0;
       hadArrDesig := False;
+      mdWalk := False;
       if (CurTok.Kind = tkAssign) and (declTk = tyRecord) and
          (Tokens[TokPos].Kind = tkBegin) then
         recArrInitCount := CBraceTopLevelInitCountAt(TokPos);
@@ -13020,6 +13044,16 @@ begin
       if (CurTok.Kind = tkAssign) and (declTk <> tyRecord) and
          (Tokens[TokPos].Kind = tkBegin) and (dimCount >= 2) and
          (TypeIsOrdinal(declTk) or TypeIsFloat(declTk) or (declTk = tyPointer)) then
+      begin
+        { The shared walker (CInitLocalAggregate) stores the elements, once the
+          array exists. Here only the rows of an unsized outer dimension are
+          counted; this pass used to build the stores as well, without ranges
+          (`[0 ... 2] = {1, 2}`) and without the reset a second initialiser of
+          a row makes. }
+        mdWalk := True;
+        mdTok := TokPos - 1;
+        beMax := 0;
+      if unsizedOuter then
       begin
         Next; Next;   { consume the assign then the open brace }
         brDepth := 1;
@@ -13074,6 +13108,11 @@ begin
             begin
               Next;
               beIdx := CEvalConstExpr;
+              if CurTok.Kind = tkDot then
+              begin
+                Next; Next; Next;      { `...` }
+                beIdx := CEvalConstExpr;
+              end;
               Expect(tkRBrack, ']');
               if beDim >= dimCount then
                 Error('C: array designator nests deeper than the dimensions of ' + name);
@@ -13114,46 +13153,15 @@ begin
             end;
             strRowEnd := beFlat + beBelow;
             CStrReadUnits;
-            for strK := 0 to CStrUnitN - 1 do
-              if beFlat < strRowEnd then
-              begin
-                CLIArrReserve(cliBase, nArrElems);
-                strLit := AllocNode(AN_INT_LIT);
-                ASTIVal[strLit] := CStrUnits[strK];
-                ASTTk[strLit] := Ord(declTk);
-                CLIArrElem[cliBase + nArrElems] := strLit;
-                CLIArrIdx[cliBase + nArrElems] := beFlat;
-                Inc(nArrElems);
-                Inc(beFlat);
-              end;
-            { the terminating NUL, and then the rest of the row is left alone
-              (zero, like every other short initializer here) }
-            if beFlat < strRowEnd then
-            begin
-              CLIArrReserve(cliBase, nArrElems);
-              strLit := AllocNode(AN_INT_LIT);
-              ASTIVal[strLit] := 0;
-              ASTTk[strLit] := Ord(declTk);
-              CLIArrElem[cliBase + nArrElems] := strLit;
-              CLIArrIdx[cliBase + nArrElems] := beFlat;
-              Inc(nArrElems);
-            end;
             beFlat := strRowEnd;
-            hadArrDesig := True;   { the flat positions above are explicit }
           end
           else
           begin
-            CLIArrReserve(cliBase, nArrElems);
-            CLIArrElem[cliBase + nArrElems] := ParseCExpr;
-            CLIArrIdx[cliBase + nArrElems] := beFlat;   { row-major flat position }
-            Inc(nArrElems);
+            CInitSkipScalar;
             Inc(beFlat);
           end;
+          if beFlat > beMax then beMax := beFlat;
         end;
-        { the store loop honours arrElemIdx only under this flag; the sizing
-          arms it feeds are all dimCount<=1-guarded, so multi-dim sizing
-          (flatLen from the declared dims) is unaffected }
-        hadArrDesig := True;
         { An unsized OUTER dimension, `float a[][4] = {...}` or `vec4 v[] =
           {...}`, has as many rows as the braces reached. It was clamped to 1
           above and never revisited, so the local was allocated one row (16
@@ -13168,13 +13176,14 @@ begin
           beBelow := 1;
           for di := 1 to dimCount - 1 do beBelow := beBelow * dimSpan[di];
           if beBelow < 1 then beBelow := 1;
-          for dk := 0 to nArrElems - 1 do
-            if CLIArrIdx[cliBase + dk] + 1 > beFlat then beFlat := CLIArrIdx[cliBase + dk] + 1;
+          if beMax > beFlat then beFlat := beMax;
           dimSpan[0] := (beFlat + beBelow - 1) div beBelow;
           if dimSpan[0] < 1 then dimSpan[0] := 1;
           flatLen := dimSpan[0] * beBelow;
           arrLen := flatLen;
         end;
+      end;
+        TokPos := mdTok; Next;
       end
       else if (CurTok.Kind = tkAssign) and (declTk <> tyRecord) and
          (Tokens[TokPos].Kind = tkBegin) and (dimCount <= 1) then
@@ -13577,17 +13586,14 @@ begin
         if head = -1 then head := seq else ASTRight[tail] := seq;
         tail := seq;
       end;
-      if (CurTok.Kind = tkAssign) and (declTk = tyRecord) and
-         (Tokens[TokPos].Kind = tkBegin) and (scalarRec >= REC_UCLASS_BASE) then
+      if (CurTok.Kind = tkAssign) and (Tokens[TokPos].Kind = tkBegin) and
+         (mdWalk or ((declTk = tyRecord) and (scalarRec >= REC_UCLASS_BASE))) then
       begin
         { Local array-of-record initializer — recursive brace-elision walker
           (chain mode): each element's fields (incl. nested subarrays / structs,
-          00091-style) materialise, not just the one-level flat scalars. Zero
-          the whole array first (C99 6.7.8p21), then splice the walker's stores. }
+          00091-style) materialise, not just the one-level flat scalars. The
+          whole array was zeroed above (hadBraceInit). }
         Next;   { consume the assign; CurTok = the outer opening brace }
-        seq := CMakeZeroLocal(idx, declTk);
-        if head = -1 then head := seq else ASTRight[tail] := seq;
-        tail := seq;
         { Pass the array's REAL shape. This used to hard-code nDims=1, so a MULTIDIM
           local array of structs (`struct S a[2][3] = {{{1},{2},{3}},{{4},{5},{6}}}`)
           was walked as if it were one-dimensional: only the first element landed and
@@ -13607,7 +13613,7 @@ begin
             lclEB := lclEB * SymArrDimSpan[idx * MAX_ARR_DIMS + mdi];
           if lclEB < 1 then lclEB := 1;
         end;
-        seq := CInitLocalAggregate(idx, Ord(tyRecord), scalarRec, arrLen,
+        seq := CInitLocalAggregate(idx, Ord(declTk), scalarRec, arrLen,
                                    lclNDims, lclSpan0, lclEB, True);
         if seq <> -1 then
         begin
@@ -13723,7 +13729,16 @@ begin
             seq := CMakeZeroLocal(idx, declTk);
             if head = -1 then head := seq else ASTRight[tail] := seq;
             tail := seq;
+            if CLocalStaticDecl and CRecEndsInFam(scalarRec - REC_UCLASS_BASE) then
+            begin
+              { a flexible array member: measure it and make the room, as the
+                file-scope path does }
+              CInitMeasureFam(scalarRec);
+              CGrowGlobalBytes(idx, CInitFamMax, AllocMinAlign);
+              CInitFamOpen := True;
+            end;
             seq := CInitLocalAggregate(idx, Ord(declTk), scalarRec, 1, 1, 1, 1, False);
+            CInitFamOpen := False;
             if seq <> -1 then
             begin
               if head = -1 then head := seq else ASTRight[tail] := seq;
@@ -18440,6 +18455,70 @@ begin
     end;
 end;
 
+var
+  { a designator went back to a subobject the list has initialised before }
+  CInitRevisit: Boolean;
+
+procedure CInitEmitZero(tkOrd, rec: Integer);
+{ Store 0 in every scalar of the subobject the path names. }
+var fi, k, lit, asn: Integer;
+begin
+  if (tkOrd = Ord(tyRecord)) and (rec >= REC_UCLASS_BASE) then
+  begin
+    for fi := UClsFBase[rec - REC_UCLASS_BASE] to
+              UClsFBase[rec - REC_UCLASS_BASE] + UClsFCount[rec - REC_UCLASS_BASE] - 1 do
+    begin
+      CInitPathPush(1, fi, UFldTk[fi]);
+      if UFldIsArray[fi] and (UFldDynDepth[fi] = 0) then
+      begin
+        for k := 0 to UFldArrLen[fi] - 1 do
+        begin
+          CInitPathPush(0, k, UFldTk[fi]);
+          CInitEmitZero(UFldTk[fi], UFldRec_[fi]);
+          Dec(CInitPathDepth);
+        end;
+      end
+      else CInitEmitZero(UFldTk[fi], UFldRec_[fi]);
+      Dec(CInitPathDepth);
+    end;
+    Exit;
+  end;
+  lit := AllocNode(AN_INT_LIT);
+  ASTIVal[lit] := 0; ASTTk[lit] := Ord(tyInteger);
+  asn := AllocNode(AN_ASSIGN);
+  ASTRight[asn] := lit;
+  ASTLeft[asn] := CInitBuildTarget;
+  ASTTk[asn] := tkOrd;
+  CInitEmitAssign(asn);
+end;
+
+{ An aggregate about to be initialised whole, by a brace or a string, for the
+  second time: nothing of the first initialiser is left (C11 6.7.9p19 and its
+  example; `[0 ... 9] = {1, 2}, [3] = {.b = 5}` has a 0 in [3].a). The path
+  names the member or array; n elements from flat index `from`, or one record. }
+procedure CInitResetElems(tkOrd, rec, from, n: Integer; emit: Boolean);
+var k: Integer; again: Boolean;
+begin
+  again := CInitRevisit;
+  CInitRevisit := False;
+  if not (again and emit) then Exit;
+  if (CurTok.Kind <> tkBegin) and (CurTok.Kind <> tkString) then Exit;
+  for k := from to from + n - 1 do
+  begin
+    CInitPathPush(0, k, tkOrd);
+    CInitEmitZero(tkOrd, rec);
+    Dec(CInitPathDepth);
+  end;
+end;
+
+procedure CInitResetRecord(rec: Integer; emit: Boolean);
+var again: Boolean;
+begin
+  again := CInitRevisit;
+  CInitRevisit := False;
+  if again and emit and (CurTok.Kind = tkBegin) then CInitEmitZero(Ord(tyRecord), rec);
+end;
+
 { One record member: descend aggregates (braced = bounded, unbraced = elided
   flat fill), else a scalar leaf. }
 procedure CInitWalkMember(fi: Integer; emit: Boolean);
@@ -18449,14 +18528,20 @@ begin
   if UFldIsArray[fi] and (UFldDynDepth[fi] = 0) then
   begin
     CInitPathPush(1, fi, UFldTk[fi]);
+    CInitResetElems(UFldTk[fi], UFldRec_[fi], 0, UFldArrLen[fi], emit);
+    { a flexible array member takes the whole string; see isFam below }
+    cons := UFldArrLen[fi];
+    isFam := CInitFamOpen and (UFldArrNDims[fi] < 2) and (UFldArrLen[fi] = 0);
+    if isFam then cons := -1;
+    CStrUnitN := 0;
     if CStrFitsElem(IntToTypeKind(UFldTk[fi])) then
-      CInitFillCharArray(UFldTk[fi], UFldArrLen[fi], emit)
+      CInitFillCharArray(UFldTk[fi], cons, emit)
     else if (CurTok.Kind = tkBegin) and (Tokens[TokPos].Kind = tkString) and
             (IntToTypeKind(UFldTk[fi]) <> tyPointer) and
             (TypeSlotSize(IntToTypeKind(UFldTk[fi])) = CStrRunUnit(TokPos)) then
     begin
       Next;
-      CInitFillCharArray(UFldTk[fi], UFldArrLen[fi], emit);
+      CInitFillCharArray(UFldTk[fi], cons, emit);
       while CBlockContinues do
       begin
         CSkipCInitElement;
@@ -18506,6 +18591,13 @@ begin
         if UFldOff_[fi] + cons * es > CInitFamMax then
           CInitFamMax := UFldOff_[fi] + cons * es;
       end;
+      isFam := False;   { counted above }
+    end;
+    if isFam then
+    begin
+      es := TypeSlotSize(IntToTypeKind(UFldTk[fi]));
+      if UFldOff_[fi] + (CStrUnitN + 1) * es > CInitFamMax then
+        CInitFamMax := UFldOff_[fi] + (CStrUnitN + 1) * es;
     end;
     Dec(CInitPathDepth);
   end
@@ -18514,6 +18606,7 @@ begin
   begin
     ci2 := UFldRec_[fi] - REC_UCLASS_BASE;
     CInitPathPush(1, fi, UFldTk[fi]);
+    CInitResetRecord(UFldRec_[fi], emit);
     if CurTok.Kind = tkBegin then
     begin
       Next;
@@ -18588,6 +18681,7 @@ begin
     if CurTok.Kind = tkAssign then Next;
     if (tkOrd = Ord(tyRecord)) and (recId >= REC_UCLASS_BASE) and (CurTok.Kind = tkBegin) then
     begin
+      CInitResetRecord(recId, emit);
       Next;
       CInitWalkRecord(recId - REC_UCLASS_BASE, True, emit);
       Eat(tkEnd);
@@ -18648,6 +18742,7 @@ begin
     span := SpanAt(lvl);
     ebN := eb div span;
     if ebN < 1 then ebN := 1;
+    CInitResetElems(tk, rec, flat, eb, emit);
     if CStrFitsElem(IntToTypeKind(tk)) and (lvl = nd - 1) then
       CInitFillCharFlat(tk, flat, span, emit)      { `.names[1] = "ab"`: one row }
     else if CurTok.Kind = tkBegin then
@@ -18674,6 +18769,7 @@ begin
     if CurTok.Kind = tkAssign then Next;
     if isRec and (CurTok.Kind = tkBegin) then
     begin
+      CInitResetRecord(rec, emit);
       Next;
       CInitWalkRecord(rec - REC_UCLASS_BASE, True, emit);
       Eat(tkEnd);
@@ -18699,14 +18795,17 @@ begin
 end;
 
 procedure CInitWalkRecord(ci: Integer; braced, emit: Boolean);
-var base, n, fldI, fi, fEnd, di: Integer;
+var base, n, fldI, fi, fEnd, di, top, topEnd: Integer;
+    outer: Boolean;   { the enclosing list went back to this record }
     named: Boolean;   { a `.name =` designator just picked this field }
 begin
   base := UClsFBase[ci];
   n := UClsFCount[ci];
-  fldI := 0;
+  fldI := 0; top := -1; topEnd := 0;
+  outer := CInitRevisit;
   while CurTok.Kind <> tkEOF do
   begin
+    CInitRevisit := outer;
     named := False;
     if CurTok.Kind = tkEnd then Break;
     if (not braced) and (CurTok.Kind = tkSemicolon) then Break;
@@ -18717,6 +18816,9 @@ begin
       Next;
       di := FindUField(ci, CurTok.SVal);
       if di >= 0 then begin fldI := di - base; named := True; end;
+      { back to a member, or to another member of a union already set }
+      if (fldI <= top) or ((fldI < n) and (UFldOff_[base + fldI] < topEnd)) then CInitRevisit := True;
+      if fldI > top then top := fldI;
       Next;
       if ((CurTok.Kind = tkDot) or (CurTok.Kind = tkLBrack)) and (fldI < n) then
       begin
@@ -18729,6 +18831,7 @@ begin
           CInitDesignatedDescend(UFldTk[fi], UFldRec_[fi], emit);
           Dec(CInitPathDepth);
         end;
+        if UFldOff_[fi] + CInitFieldSize(fi) > topEnd then topEnd := UFldOff_[fi] + CInitFieldSize(fi);
         { positional advance past the designated field, then continue the list }
         if UFldBitWidth[fi] > 0 then Inc(fldI)
         else
@@ -18754,6 +18857,9 @@ begin
       else Break;
     end;
     fi := base + fldI;
+    if (not named) and (fldI <= top) then CInitRevisit := True;
+    if fldI > top then top := fldI;
+    if UFldOff_[fi] + CInitFieldSize(fi) > topEnd then topEnd := UFldOff_[fi] + CInitFieldSize(fi);
     { Promoted anonymous member + a nested inner brace (C11 6.7.2.1): the brace
       initialises the whole anon member, not its first flattened field. Descend the
       source sub-record — its field names resolve against the parent's promoted
@@ -18815,10 +18921,72 @@ end;
 procedure CInitWalkArray(elemTkOrd, elemRec, symIdx, fldIdx, dimLevel, nDims,
                          count, baseFlat, elemsBelow: Integer;
                          braced, emit: Boolean; var consumed: Integer);
-var i, spanN, ebN, subCons, lo, hi, idx, valStart: Integer; once: Boolean;
+var i, spanN, ebN, subCons, lo, hi, idx, valStart: Integer; once, outer: Boolean;
+
+  { the value at the cursor, for element (or row) `at` of this level }
+  procedure Element(at: Integer);
+  begin
+    if dimLevel < nDims - 1 then
+      CInitResetElems(elemTkOrd, elemRec, baseFlat + at * elemsBelow, elemsBelow, emit);
+    if CStrFitsElem(IntToTypeKind(elemTkOrd)) then
+    begin
+      { a string literal standing for a whole ROW (`{"ab", "cd"}`), or for the
+        remainder of one when the row was braced (`{{"ab"}, {"cd"}}`) — both
+        reach here, at the outer and the inner level respectively. }
+      if dimLevel < nDims - 1 then
+        CInitFillCharFlat(elemTkOrd, baseFlat + at * elemsBelow, elemsBelow, emit)
+      else if count >= 0 then
+        CInitFillCharFlat(elemTkOrd, baseFlat + at, count - at, emit)
+      else
+        CInitFillCharFlat(elemTkOrd, baseFlat + at, -1, emit);
+    end
+    else if dimLevel < nDims - 1 then
+    begin
+      spanN := CInitDimSpanAt(symIdx, fldIdx, dimLevel + 1);
+      if spanN < 1 then spanN := 1;
+      ebN := elemsBelow div spanN;
+      if ebN < 1 then ebN := 1;
+      if CurTok.Kind = tkBegin then
+      begin
+        Next;
+        CInitWalkArray(elemTkOrd, elemRec, symIdx, fldIdx, dimLevel + 1, nDims,
+                       spanN, baseFlat + at * elemsBelow, ebN, True, emit, subCons);
+        Eat(tkEnd);
+      end
+      else
+        CInitWalkArray(elemTkOrd, elemRec, symIdx, fldIdx, dimLevel + 1, nDims,
+                       spanN, baseFlat + at * elemsBelow, ebN, False, emit, subCons);
+    end
+    else if (elemTkOrd = Ord(tyRecord)) and (elemRec >= REC_UCLASS_BASE) then
+    begin
+      CInitPathPush(0, baseFlat + at, elemTkOrd);
+      CInitResetRecord(elemRec, emit);
+      if CurTok.Kind = tkBegin then
+      begin
+        Next;
+        CInitWalkRecord(elemRec - REC_UCLASS_BASE, True, emit);
+        Eat(tkEnd);
+      end
+      else if CInitElemIsWholeRecord(elemRec) then
+        CInitLeaf(elemTkOrd, emit)   { whole-record array element: copy wholesale }
+      else if CRecIsComplex(elemRec) then
+        CInitComplexScalar(elemRec, emit)
+      else
+        CInitWalkRecord(elemRec - REC_UCLASS_BASE, False, emit);
+      Dec(CInitPathDepth);
+    end
+    else
+    begin
+      CInitPathPush(0, baseFlat + at, elemTkOrd);
+      CInitLeaf(elemTkOrd, emit);
+      Dec(CInitPathDepth);
+    end;
+    CInitRevisit := False;
+  end;
 begin
   i := 0;
   consumed := 0;
+  outer := CInitRevisit;
   once := CInitDesigOnce;
   CInitDesigOnce := False;
   while CurTok.Kind <> tkEOF do
@@ -18853,6 +19021,7 @@ begin
         ebN := elemsBelow div spanN;
         if ebN < 1 then ebN := 1;
         CInitDesigOnce := True;
+        CInitRevisit := outer or (lo < consumed);
         CInitWalkArray(elemTkOrd, elemRec, symIdx, fldIdx, dimLevel + 1, nDims,
                        spanN, baseFlat + lo * elemsBelow, ebN, True, emit, subCons);
         i := lo + 1;
@@ -18862,16 +19031,23 @@ begin
         Next;
         Continue;
       end;
-      if (CurTok.Kind = tkDot) and (hi = lo) and (dimLevel = nDims - 1) and
+      if (CurTok.Kind = tkDot) and (dimLevel = nDims - 1) and
          (elemTkOrd = Ord(tyRecord)) and (elemRec >= REC_UCLASS_BASE) then
       begin
         { `[i].field = v`: a field designator into array element i. The record
           walker's chain descent takes it from the dot to the value.
           bug-c-a-chained-array-designator-in-a-global-initialiser-is-refused }
-        CInitPathPush(0, baseFlat + lo, elemTkOrd);
-        CInitDesignatedDescend(elemTkOrd, elemRec, emit);
-        Dec(CInitPathDepth);
-        i := lo + 1;
+        valStart := TokPos - 1;
+        for idx := lo to hi do
+        begin
+          TokPos := valStart; Next;
+          CInitPathPush(0, baseFlat + idx, elemTkOrd);
+          CInitRevisit := outer or (idx < consumed);
+          CInitDesignatedDescend(elemTkOrd, elemRec, emit);
+          CInitRevisit := False;
+          Dec(CInitPathDepth);
+        end;
+        i := hi + 1;
         if i > consumed then consumed := i;
         if CurTok.Kind <> tkComma then Break;
         if once and CInitDesigTailEnds(i, count) then Exit;
@@ -18883,17 +19059,15 @@ begin
       if hi > lo then
       begin
         { Range: re-seek the single value's tokens for each index in lo..hi and
-          fill it. Range designators target scalar / pointer element arrays in
-          practice, so a scalar-leaf fill covers them. }
+          fill it, whatever it is: a scalar, `{ .a = 1 }`, a string, a row. }
         valStart := TokPos - 1;
         idx := lo;
         while idx <= hi do
         begin
           if (count >= 0) and (idx >= count) then Break;
           TokPos := valStart; Next;
-          CInitPathPush(0, baseFlat + idx, elemTkOrd);
-          CInitLeaf(elemTkOrd, emit);
-          Dec(CInitPathDepth);
+          CInitRevisit := outer or (idx < consumed);
+          Element(idx);
           Inc(idx);
         end;
         if idx > consumed then consumed := idx;
@@ -18912,58 +19086,8 @@ begin
       end
       else Break;
     end;
-    if CStrFitsElem(IntToTypeKind(elemTkOrd)) then
-    begin
-      { a string literal standing for a whole ROW (`{"ab", "cd"}`), or for the
-        remainder of one when the row was braced (`{{"ab"}, {"cd"}}`) — both
-        reach here, at the outer and the inner level respectively. }
-      if dimLevel < nDims - 1 then
-        CInitFillCharFlat(elemTkOrd, baseFlat + i * elemsBelow, elemsBelow, emit)
-      else if count >= 0 then
-        CInitFillCharFlat(elemTkOrd, baseFlat + i, count - i, emit)
-      else
-        CInitFillCharFlat(elemTkOrd, baseFlat + i, -1, emit);
-    end
-    else if dimLevel < nDims - 1 then
-    begin
-      spanN := CInitDimSpanAt(symIdx, fldIdx, dimLevel + 1);
-      if spanN < 1 then spanN := 1;
-      ebN := elemsBelow div spanN;
-      if ebN < 1 then ebN := 1;
-      if CurTok.Kind = tkBegin then
-      begin
-        Next;
-        CInitWalkArray(elemTkOrd, elemRec, symIdx, fldIdx, dimLevel + 1, nDims,
-                       spanN, baseFlat + i * elemsBelow, ebN, True, emit, subCons);
-        Eat(tkEnd);
-      end
-      else
-        CInitWalkArray(elemTkOrd, elemRec, symIdx, fldIdx, dimLevel + 1, nDims,
-                       spanN, baseFlat + i * elemsBelow, ebN, False, emit, subCons);
-    end
-    else if (elemTkOrd = Ord(tyRecord)) and (elemRec >= REC_UCLASS_BASE) then
-    begin
-      CInitPathPush(0, baseFlat + i, elemTkOrd);
-      if CurTok.Kind = tkBegin then
-      begin
-        Next;
-        CInitWalkRecord(elemRec - REC_UCLASS_BASE, True, emit);
-        Eat(tkEnd);
-      end
-      else if CInitElemIsWholeRecord(elemRec) then
-        CInitLeaf(elemTkOrd, emit)   { whole-record array element: copy wholesale }
-      else if CRecIsComplex(elemRec) then
-        CInitComplexScalar(elemRec, emit)
-      else
-        CInitWalkRecord(elemRec - REC_UCLASS_BASE, False, emit);
-      Dec(CInitPathDepth);
-    end
-    else
-    begin
-      CInitPathPush(0, baseFlat + i, elemTkOrd);
-      CInitLeaf(elemTkOrd, emit);
-      Dec(CInitPathDepth);
-    end;
+    CInitRevisit := outer or (i < consumed);
+    Element(i);
     Inc(i);
     if i > consumed then consumed := i;
     if CurTok.Kind = tkComma then
@@ -18986,7 +19110,7 @@ begin
   savedIdx := TokPos - 1;
   TokPos := openIdx; Next;   { CurTok = the opening brace }
   Next;                      { first token inside }
-  CInitPathDepth := 0;
+  CInitPathDepth := 0; CInitRevisit := False;
   cons := 0;
   CInitWalkArray(Ord(tyRecord), recId, -1, -1, 0, 1, -1, 0, 1, True, False, cons);
   Result := cons;
@@ -19068,7 +19192,7 @@ begin
     TokPos := CAggInitTok[i]; Next;   { CurTok = the opening brace }
     Next;                             { first token inside }
     CAggCurSym := CAggInitSym[i];
-    CInitPathDepth := 0;
+    CInitPathDepth := 0; CInitRevisit := False;
     cons := 0;
     if CAggInitIsArr[i] then
     begin
@@ -19105,6 +19229,23 @@ begin
   TokPos := savedIdx; Next;
 end;
 
+{ CurTok is the open brace of an initialiser for a record that ends in a
+  flexible array member: leave in CInitFamMax the bytes the object needs. }
+procedure CInitMeasureFam(rec: Integer);
+var tok, d: Integer;
+begin
+  tok := TokPos - 1;
+  d := CInitPathDepth;
+  Next;
+  CInitRevisit := False;
+  CInitFamMax := 0;
+  CInitFamOpen := True;
+  CInitWalkRecord(rec - REC_UCLASS_BASE, True, False);
+  CInitFamOpen := False;
+  CInitPathDepth := d;
+  TokPos := tok; Next;
+end;
+
 { LOCAL aggregate initializer via the recursive brace-elision walker, built
   into an AST chain the caller splices into the declaration's block (so it
   runs in declaration order). CurTok must be at the opening brace; on return
@@ -19138,7 +19279,7 @@ begin
   CInitChainMode := True;
   CInitChainHead := -1; CInitChainTail := -1;
   CAggCurSym := symIdx;
-  CInitPathDepth := 0;
+  CInitPathDepth := 0; CInitRevisit := False;
   cons := 0;
   Next;   { consume the opening brace; CurTok = first token inside }
   if isArr then
@@ -19528,7 +19669,6 @@ var gRank: Integer;
     gTdUnsized: Boolean;
     gPaDim: array[0..MAX_ARR_DIMS-1] of Integer;
     declTypeTok, gAlign: Integer;   { the type's first token; this declarator's aligned(N) }
-    famTok: Integer;
     gPreScanInit: Boolean;  { the flat pointer-array pre-scan consumed `= {..}` before allocation }
     gSecPlace: Boolean;     { __attribute__((section)) placed this global (CApplyGlobalSection) }
     gCastK, gCastD: Integer; { the end of a `(T)` cast in front of a function name }
@@ -20952,14 +21092,7 @@ begin
           { measure the initialised flexible array member with a dry walk, and
             give the object its full extent now, while nothing has read its
             offset (bug-c-an-initialised-flexible-array-member-is-dropped) }
-          famTok := TokPos - 1;
-          Next;
-          CInitPathDepth := 0;
-          CInitFamMax := 0;
-          CInitFamOpen := True;
-          CInitWalkRecord(recId - REC_UCLASS_BASE, True, False);
-          CInitFamOpen := False;
-          TokPos := famTok; Next;
+          CInitMeasureFam(recId);
           CGrowGlobalBytes(idx, CInitFamMax, gAlign);
         end;
         SkipBraceBlock;

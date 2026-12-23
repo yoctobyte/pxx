@@ -7047,6 +7047,8 @@ procedure I128ToDouble(xmm: Integer; signed: Boolean); forward;   { ir_codegen_i
 function I128MixedFloat(node: Integer): Boolean; forward;
 procedure I128OperandAsDouble(n: Integer); forward;
 function X80Claims(node: Integer): Boolean; forward;   { ir_codegen_x80.inc }
+function X80Produces(n: Integer): Boolean; forward;
+procedure X80ToI128; forward;
 procedure X80EmitNode(node: Integer); forward;
 procedure X80EmitValue(n: Integer); forward;
 procedure X80PushArg(n: Integer); forward;

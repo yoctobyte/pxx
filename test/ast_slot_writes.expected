@@ -363,6 +363,7 @@ AN_ASSIGN Left CAsmOps[i].Expr
 AN_ASSIGN Left CComplexPart(sym, rec, 0)
 AN_ASSIGN Left CComplexPart(sym, rec, 1)
 AN_ASSIGN Left CFloatRef(sym)
+AN_ASSIGN Left CInitBuildTarget
 AN_ASSIGN Left CVarRef(Result, tk)
 AN_ASSIGN Left CVarRef(sym, tyRecord)
 AN_ASSIGN Left CloneAST(lhsNode)
@@ -960,10 +961,10 @@ AN_CLASS_CAST Left CurASTNode
 AN_CLASS_CAST Left unboxCall
 AN_COMMA Left ASTLeft[val]
 AN_COMMA Left CComplexValue(rec, seq, CFloatZero, -1)
+AN_COMMA Left CKeepDiscardedMemRead(Result)
 AN_COMMA Left CVecValue(seq, sym)
 AN_COMMA Left GenMakeAssign(GenMakeIdent(acTmp, tyAnsiString), CurASTNode)
 AN_COMMA Left PyOrdItem[i]
-AN_COMMA Left Result
 AN_COMMA Left arm
 AN_COMMA Left asg
 AN_COMMA Left asgn
@@ -1026,6 +1027,7 @@ AN_COMMA Right innerComma
 AN_COMMA Right k
 AN_COMMA Right node
 AN_COMMA Right one
+AN_COMMA Right operand
 AN_COMMA Right reE
 AN_COMMA Right res
 AN_COMMA Right second

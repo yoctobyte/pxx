@@ -21031,6 +21031,18 @@ test-core: $(COMPILER)
 	$(TESTTMP)/cvolread2 | diff -u test/c_a_discarded_read_of_a_volatile_global_happens.expected -
 	./$(COMPILER) test/c_aligned_64k_and_up.c $(TESTTMP)/cal64k > /dev/null
 	$(TESTTMP)/cal64k | diff -u test/c_aligned_64k_and_up.expected -
+	# C initialisers (ranges of structs, a second initialiser, flexible members,
+	# local arrays of 2+ dimensions) and __int128 to and from floats; gcc's output.
+	./$(COMPILER) test/c_a_second_initialiser_of_a_subobject_resets_it.c $(TESTTMP)/cinit0 > /dev/null
+	$(TESTTMP)/cinit0 | diff -u test/c_a_second_initialiser_of_a_subobject_resets_it.expected -
+	./$(COMPILER) test/c_designated_ranges_of_aggregates.c $(TESTTMP)/cinit1 > /dev/null
+	$(TESTTMP)/cinit1 | diff -u test/c_designated_ranges_of_aggregates.expected -
+	./$(COMPILER) test/c_local_multi_dimensional_initialisers.c $(TESTTMP)/cinit2 > /dev/null
+	$(TESTTMP)/cinit2 | diff -u test/c_local_multi_dimensional_initialisers.expected -
+	./$(COMPILER) test/c_a_flexible_array_member_from_a_string.c $(TESTTMP)/cinit3 > /dev/null
+	$(TESTTMP)/cinit3 | diff -u test/c_a_flexible_array_member_from_a_string.expected -
+	./$(COMPILER) test/c_int128_to_and_from_floats.c $(TESTTMP)/cinit4 > /dev/null
+	$(TESTTMP)/cinit4 | diff -u test/c_int128_to_and_from_floats.expected -
 	# A block-scope extern naming something no file-scope declaration gives.
 	./$(COMPILER) test/c_block_scope_extern_with_no_file_scope_declaration.c $(TESTTMP)/cbse > /dev/null
 	tools/expect_same.sh cbse "$$($(TESTTMP)/cbse)" "1700000022"

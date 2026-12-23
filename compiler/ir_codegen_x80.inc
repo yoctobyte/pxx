@@ -60,8 +60,8 @@ begin
       else
       begin
         op := X80IntrinsicArg(n, 206);       { an integer converted }
-        Result := (op >= 0) and TypeIsOrdinal(IntToTypeKind(IRTk[op])) and
-                  not TypeIsInt128(IntToTypeKind(IRTk[op]));
+        Result := (op >= 0) and (TypeIsOrdinal(IntToTypeKind(IRTk[op])) or
+                                 TypeIsInt128(IntToTypeKind(IRTk[op])));
       end;
     IR_CALL_IND: Result := True;
   end;
@@ -182,6 +182,71 @@ begin
   AsmScopeEnd;
 end;
 
+{ the ten bytes -> an __int128 in rdx:rax, toward zero }
+procedure X80ToI128;
+begin
+  AsmScopeBegin;
+  EmitAsmX64([
+    'mov r11, rdx',                  { the sign, in bit 15 }
+    'mov ecx, edx',
+    'and ecx, 32767',
+    'xor edx, edx',
+    'cmp ecx, 16446',                { the value is mantissa * 2^(ecx - 16446) }
+    'jae up',
+    'mov r10d, 16446',
+    'sub r10d, ecx',
+    'mov ecx, r10d',
+    'cmp ecx, 64',
+    'jae zero',
+    'shr rax, cl',
+    'jmp sign',
+  'zero:',
+    'xor eax, eax',
+    'jmp done',
+  'up:',
+    'sub ecx, 16446',
+    'cmp ecx, 64',
+    'jae wide',
+    'shld rdx, rax, cl',
+    'shl rax, cl',
+    'jmp sign',
+  'wide:',
+    'sub ecx, 64',
+    'mov rdx, rax',
+    'shl rdx, cl',
+    'xor eax, eax',
+  'sign:',
+    'shl r11, 48',
+    'test r11, r11',
+    'jns done',
+    'neg rax',
+    'adc rdx, 0',
+    'neg rdx',
+  'done:']);
+  AsmScopeEnd;
+end;
+
+{ an __int128 in rdx:rax -> the ten bytes: both halves are exact, and their sum
+  is rounded once }
+procedure X80FromI128(signed: Boolean);
+begin
+  EmitAsmX64(['push rax', 'mov rax, rdx']);
+  if signed then X80FromIntRax(tyInt64) else X80FromIntRax(tyUInt64);
+  AsmScopeBegin;
+  EmitAsmX64(['test rax, rax', 'je none', 'add edx, 64', 'none:']);             { hi * 2^64 }
+  AsmScopeEnd;
+  X80Push;
+  EmitAsmX64(['mov rax, [rsp+16]']);
+  X80FromIntRax(tyUInt64);
+  X80Push;
+  X80FldStack(0);
+  X80FldStack(16);
+  EmitB($DE); EmitB($C1);                                                       { faddp }
+  EmitAsmX64(['add rsp, 24']);
+  X80FstpStack;
+  X80Pop;
+end;
+
 procedure X80LoadSym(sym: Integer);
 begin
   if Syms[sym].Kind = skGlobal then
@@ -262,11 +327,7 @@ begin
   begin
     IREmitNode(n);
     if TypeIsInt128(tk) then
-    begin
-      I128ToDouble(0, tk = tyInt128);
-      EmitAsmX64(['movq rax, xmm0']);
-      X80FromDoubleRax;
-    end
+      X80FromI128(tk = tyInt128)
     else if TypeIsFloat(tk) then X80FromDoubleRax
     else X80FromIntRax(tk);
     Exit;
@@ -296,7 +357,8 @@ begin
       begin
         m := X80IntrinsicArg(n, 206);
         IREmitNode(m);
-        X80FromIntRax(IntToTypeKind(IRTk[m]));
+        if TypeIsInt128(IntToTypeKind(IRTk[m])) then X80FromI128(IntToTypeKind(IRTk[m]) = tyInt128)
+        else X80FromIntRax(IntToTypeKind(IRTk[m]));
       end
       else
       begin

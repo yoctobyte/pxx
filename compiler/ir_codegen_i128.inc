@@ -44,7 +44,10 @@ begin
     IR_BINOP:
       { an __int128 meeting a float is float arithmetic (or a float compare):
         the float arm converts the integer side (EmitCvtSi2SdOrU64) }
-      Result := (I128Node(node) or I128Node(IRA[node]) or I128Node(IRB[node])) and
+      { ...and a node that IS an __int128 with a float below it is the cast
+        `(__int128)d`, built as `d | 0`: I128EmitValue converts }
+      Result := I128Node(node) or
+                (I128Node(IRA[node]) or I128Node(IRB[node])) and
                 not TypeIsFloat(IntToTypeKind(IRTk[node])) and
                 not TypeIsFloat(IntToTypeKind(IRTk[IRA[node]])) and
                 not TypeIsFloat(IntToTypeKind(IRTk[IRB[node]]));
@@ -205,6 +208,12 @@ end;
 procedure I128EmitValue(n: Integer);
 var tk: TTypeKind;
 begin
+  if CProgramMode and X80Produces(n) then
+  begin
+    X80EmitValue(n);            { a long double: all 64 bits of its mantissa }
+    X80ToI128;
+    Exit;
+  end;
   IREmitNode(n);
   if I128Node(n) then Exit;
   tk := IntToTypeKind(IRTk[n]);
