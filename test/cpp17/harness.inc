@@ -59,6 +59,16 @@ begin
   Result := t;
 end;
 
+function CxsResolveTQuietAt(t, scope: Integer): Integer;
+begin
+  Result := t;
+end;
+
+function CxsNamesUndeducedAutoAt(e, scope: Integer): Boolean;
+begin
+  Result := False;
+end;
+
 function CxsNodeDependent(n: Integer; depth: Integer): Boolean;
 begin
   Result := False;
