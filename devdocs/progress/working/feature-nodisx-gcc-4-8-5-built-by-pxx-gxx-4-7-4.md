@@ -44,3 +44,29 @@ the job was OOM-killed at 24 GB on the generated files:
 - pxx's gas writes every .L label into .symtab (GNU as drops them), so
   objects are larger than they need to be. Not changed.
 Next: rerun at -j4 with the gas fix.
+
+## 2026-12-23: the census builds, and gcc 4.8.5 passes the smoke
+
+With the gas fixes (fb20e37c83, e4624b00b0) the make resumed at -j4 and
+built cc1, cc1plus and xgcc (peak 19.5 GB over 4 jobs, 26 min). libstdc++
+then needed what the 4.7 recipe already does: os_include_dir os/generic
+in libstdc++-v3/configure.host, not gnu-linux, whose ctype_base.h uses
+glibc's _IS* masks and whose os_defines.h uses __GLIBC_PREREQ (crtl
+defines neither, on purpose). With that, the whole make and install
+pass. The installed gcc/g++ 4.8.5 compile smoke.c, smoke.cc and
+smoke-eh.cc, and all three print their .expected line (seven job
+20261223-182709-898d).
+
+For the recipe (not written yet), beyond the 4.7 build's flags:
+--disable-libsanitizer --disable-libatomic; the configure.host sed;
+CC=gcc CXX=g++ from the 4.7 recipe's prefix; PXX and PXX_HOME exported
+for as.sh and ld.sh; -j4 or fewer (insn-recog and insn-output each take
+several GB in cc1plus, see the heap ticket).
+
+## 2026-12-23: tools/nodisx/gcc48/build.sh
+
+The census as a script: `build.sh G47-WORK WORK [JOBS]`, G47 a finished
+gcc47 pxx build with C++ and GCC47_PROBES=pxx. Clean run on seven
+(job 20261223-183326-1e65, -j4): 42 min, 20.8 GB peak, the three smoke
+programs pass. Still to do: the on-site form (record.sh/onsite.sh, as
+gcc47 has), and the cc1plus memory (the heap ticket).
