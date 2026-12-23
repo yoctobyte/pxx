@@ -24159,6 +24159,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) -Ilib/crtl/include -D__GNUC__=15 test/c_floatn_type_names_are_the_standard_floating_types.c $(TESTTMP)/c_floatn26
 	gcc -w -std=gnu99 -o $(TESTTMP)/c_floatn_gcc test/c_floatn_type_names_are_the_standard_floating_types.c -lm
 	tools/expect_same.sh c_floatn26 "$$($(TESTTMP)/c_floatn26)" "$$($(TESTTMP)/c_floatn_gcc)"
+	# THE CONDITION OF ?: BRANCHES like an if's (was 0/1, stored, reloaded,
+	# tested). Rainyday 0158, fd_get.
+	./$(COMPILER) -O2 -Ilib/crtl/include test/c_a_conditional_expression_branches_on_its_condition.c $(TESTTMP)/c_terncond26
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_terncond_gcc test/c_a_conditional_expression_branches_on_its_condition.c
+	tools/expect_same.sh c_terncond26 "$$($(TESTTMP)/c_terncond26)" "$$($(TESTTMP)/c_terncond_gcc)"
 	# A SWITCH DISPATCHES BY BINARY SEARCH over its sorted cases (was a
 	# linear compare chain). perf-c-a-dense-switch-is-a-linear-compare-chain
 	./$(COMPILER) -Ilib/crtl/include test/c_a_large_switch_dispatches_by_binary_search.c $(TESTTMP)/c_swbsearch26

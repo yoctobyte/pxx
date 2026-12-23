@@ -21283,8 +21283,13 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         SymIsHiddenArgTemp[varIdx] := True;
       elseLabel := IRNewLabel;
       endLabel := IRNewLabel;
-      condNode := IRLowerAST(ASTLeft[node]);
-      first := IRAppend(IR_JUMP_IF_FALSE, elseLabel, condNode, -1, 0, 0);
+      { THE CONDITION BRANCHES, AS AN_IF'S DOES (IRLowerCondJump): `&&`/`||`
+        jump per leaf and a compare fuses with its branch. It was lowered as a
+        VALUE and then tested, so `f && (f->flags & X) ? 0 : f` stored each
+        operand's 0/1 into a hidden byte, reloaded it and tested it: setne,
+        movzx, store, movzx, test per level (Rainyday's fd_get, their 0158). }
+      condNode := IRLowerCondJump(ASTLeft[node], elseLabel, -1);
+      first := condNode;
       { Each arm: lower `temp := arm` through the ordinary assignment path so
         scalar, string (ARC), and record (managed copy) results all work and the
         selected arm's side effects run (short-circuit). }
