@@ -228,10 +228,15 @@ size_t strlen(const char *s)
    terminated. Returns maxlen when no NUL is found. */
 size_t strnlen(const char *s, size_t maxlen)
 {
+#ifdef PXX_WORD_SCAN
+    const char *e = memchr(s, 0, maxlen);
+    return e ? (size_t)(e - s) : maxlen;
+#else
     size_t n = 0;
     while (n < maxlen && s[n] != '\0')
         n++;
     return n;
+#endif
 }
 
 int strcmp(const char *a, const char *b)
@@ -259,6 +264,22 @@ int strcmp(const char *a, const char *b)
 
 int strncmp(const char *a, const char *b, size_t n)
 {
+#ifdef PXX_WORD_SCAN
+    if ((((unsigned long)a ^ (unsigned long)b) & 7) == 0) {
+        while (n > 0 && ((unsigned long)a & 7) != 0 && *a != '\0' && *a == *b) {
+            a++;
+            b++;
+            n--;
+        }
+        if (((unsigned long)a & 7) == 0)
+            while (n >= 8 && *(const unsigned long *)a == *(const unsigned long *)b &&
+                   PXX_HAS_ZERO(*(const unsigned long *)a) == 0) {
+                a += 8;
+                b += 8;
+                n -= 8;
+            }
+    }
+#endif
     while (n > 0 && *a != '\0' && *a == *b) {
         a++;
         b++;
@@ -271,10 +292,14 @@ int strncmp(const char *a, const char *b, size_t n)
 
 char *strcpy(char *dest, const char *src)
 {
+#ifdef PXX_WORD_SCAN
+    return memcpy(dest, src, strlen(src) + 1);
+#else
     char *d = dest;
     while ((*d++ = *src++) != '\0')
         ;
     return dest;
+#endif
 }
 
 char *strncpy(char *dest, const char *src, size_t n)
@@ -291,9 +316,38 @@ char *strncpy(char *dest, const char *src, size_t n)
     return dest;
 }
 
+#ifdef PXX_WORD_SCAN
+/* the first c in s, or its NUL */
+static char *pxx_chrnul(const char *s, int c)
+{
+    char ch = (char)c;
+    unsigned long all = (unsigned char)c * PXX_ONES, w;
+    while (((unsigned long)s & 7) != 0) {
+        if (*s == ch || *s == '\0')
+            return (char *)s;
+        s++;
+    }
+    for (;; s += 8) {
+        w = *(const unsigned long *)s;
+        if (PXX_HAS_ZERO(w) != 0)
+            break;
+        w ^= all;
+        if (PXX_HAS_ZERO(w) != 0)
+            break;
+    }
+    while (*s != ch && *s != '\0')
+        s++;
+    return (char *)s;
+}
+#endif
+
 char *strchr(const char *s, int c)
 {
     char ch = (char)c;
+#ifdef PXX_WORD_SCAN
+    s = pxx_chrnul(s, c);
+    return *s == ch ? (char *)s : NULL;
+#else
     while (*s != '\0') {
         if (*s == ch)
             return (char *)s;
@@ -302,10 +356,14 @@ char *strchr(const char *s, int c)
     if (ch == '\0')
         return (char *)s;
     return NULL;
+#endif
 }
 
 char *strrchr(const char *s, int c)
 {
+#ifdef PXX_WORD_SCAN
+    return memrchr(s, c, strlen(s) + 1);
+#else
     const char *last = NULL;
     char ch = (char)c;
     do {
@@ -313,6 +371,7 @@ char *strrchr(const char *s, int c)
             last = s;
     } while (*s++ != '\0');
     return (char *)last;
+#endif
 }
 
 void *memchr(const void *s, int c, size_t n)
@@ -346,11 +405,7 @@ void *memchr(const void *s, int c, size_t n)
 
 char *strcat(char *dest, const char *src)
 {
-    char *d = dest;
-    while (*d != '\0')
-        d++;
-    while ((*d++ = *src++) != '\0')
-        ;
+    strcpy(dest + strlen(dest), src);
     return dest;
 }
 
@@ -691,8 +746,14 @@ char *strtok(char *s, const char *delim) {
  * than to its start — the whole reason to use it, since it lets a caller chain
  * appends without re-walking what it just wrote. */
 char *stpcpy(char *dest, const char *src) {
+#ifdef PXX_WORD_SCAN
+  size_t n = strlen(src);
+  memcpy(dest, src, n + 1);
+  return dest + n;
+#else
   while ((*dest = *src) != 0) { dest++; src++; }
   return dest;                    /* the NUL, not the start */
+#endif
 }
 
 /* memccpy: copy at most n bytes, stopping AFTER the first occurrence of c.
@@ -714,6 +775,18 @@ void *memccpy(void *dest, const void *src, int c, size_t n) {
 void *memrchr(const void *s, int c, size_t n) {
   const unsigned char *p = (const unsigned char *)s;
   unsigned char t = (unsigned char)c;
+#ifdef PXX_WORD_SCAN
+  unsigned long all = t * PXX_ONES, w;
+  while (n > 0 && ((unsigned long)(p + n) & 7) != 0) {
+    n--;
+    if (p[n] == t) return (void *)&p[n];
+  }
+  while (n >= 8) {
+    w = *(const unsigned long *)(p + n - 8) ^ all;
+    if (PXX_HAS_ZERO(w) != 0) break;
+    n -= 8;
+  }
+#endif
   while (n > 0) {
     n--;
     if (p[n] == t) return (void *)&p[n];
@@ -790,9 +863,13 @@ char *stpncpy(char *dest, const char *src, size_t n) {
    character is absent, so the result is always dereferenceable and the caller
    needs no branch. Searching for '\0' finds the terminator, as in strchr. */
 char *strchrnul(const char *s, int c) {
+#ifdef PXX_WORD_SCAN
+  return pxx_chrnul(s, c);
+#else
   char ch = (char)c;
   while (*s && *s != ch) s++;
   return (char *)s;
+#endif
 }
 
 /* rawmemchr: memchr with no bound, for when the byte is KNOWN to be present.
@@ -800,6 +877,17 @@ char *strchrnul(const char *s, int c) {
 void *rawmemchr(const void *s, int c) {
   const unsigned char *p = (const unsigned char *)s;
   unsigned char ch = (unsigned char)c;
+#ifdef PXX_WORD_SCAN
+  unsigned long all = ch * PXX_ONES, w;
+  while (((unsigned long)p & 7) != 0) {
+    if (*p == ch) return (void *)p;
+    p++;
+  }
+  for (;; p += 8) {
+    w = *(const unsigned long *)p ^ all;
+    if (PXX_HAS_ZERO(w) != 0) break;
+  }
+#endif
   while (*p != ch) p++;
   return (void *)p;
 }
