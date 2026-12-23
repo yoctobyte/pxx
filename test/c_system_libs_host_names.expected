@@ -6,3 +6,4 @@ time ok
 isfinite 1 0 signbit 1 0 isnan 1
 fstat 0 reg 1 size 13 nlink 0 blksize-positive 1
 canary intact
+mb_cur_max 1

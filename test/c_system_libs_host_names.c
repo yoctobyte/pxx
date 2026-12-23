@@ -7,7 +7,8 @@
      - time() was crtl's __crtl_time; isfinite and signbit were functions,
        which glibc has only as macros;
      - struct stat was crtl's 120-byte order, and glibc's fstat writes 144
-       bytes in the kernel's order.
+       bytes in the kernel's order;
+     - MB_CUR_MAX called crtl's __crtl_utf8 (libarchive for cmake).
    bug-c-system-libs-objects-import-crtl-only-names,
    bug-crtl-struct-stat-is-not-glibc-s-layout-on-x86-64 */
 #include <stdio.h>
@@ -49,5 +50,6 @@ int hn_run(void) {
          (unsigned long)g.st.st_nlink, g.st.st_blksize > 0);
   printf("canary %s\n", g.canary[0] == 0x5A5A5A5A5A5A5A5AL ? "intact" : "OVERWRITTEN");
   fclose(f);
+  printf("mb_cur_max %d\n", (int) MB_CUR_MAX);
   return 0;
 }

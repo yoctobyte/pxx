@@ -170,7 +170,15 @@ int __crtl_utf8(void);
 int __crtl_thread_locale(int k);
 int __crtl_u8dec(wchar_t *pwc, const char *s, size_t n);
 int __crtl_u8enc(char *s, wchar_t wc);
+#ifdef __PXX_SYSTEM_STDLIB__
+/* --system-libs: the C library's own, as glibc's <stdlib.h> spells it; crtl's
+   __crtl_utf8 is not linked then (libarchive's archive_string.c, built for
+   cmake: an undefined reference) */
+size_t __ctype_get_mb_cur_max(void);
+#define MB_CUR_MAX (__ctype_get_mb_cur_max())
+#else
 #define MB_CUR_MAX ((size_t)(__crtl_utf8() ? 6 : 1))
+#endif
 
 /* Multibyte <-> wide in the C locale, which is ASCII (the same rule as
    <wchar.h>'s mbrtowc): bytes 0..127 are their own wide characters, anything
