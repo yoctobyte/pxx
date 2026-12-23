@@ -4877,6 +4877,23 @@ begin
   end;
 end;
 
+{ two pointers with no composite pointer type ([expr.eq], [expr.type]): an
+  object pointer and a function pointer, or pointers to two different
+  arithmetic types (int * vs long *). Class pointees, base and derived, are
+  not judged here. }
+function CxsPtrsIncomparable(ta, tb: Integer): Boolean;
+var pa, pb: Integer;
+begin
+  Result := False;
+  if not (CxsIsPtr(ta) and CxsIsPtr(tb)) then Exit;
+  pa := CtUnqual(CtTSub[ta]);
+  pb := CtUnqual(CtTSub[tb]);
+  if (pa < 0) or (pb < 0) or (pa = pb) then Exit;
+  if CxsIsBuiltin(pa, ctbVoid) or CxsIsBuiltin(pb, ctbVoid) then Exit;
+  if (CtTKind[pa] = ctkFunc) <> (CtTKind[pb] = ctkFunc) then Result := True
+  else if (CtTKind[pa] = ctkBuiltin) and (CtTKind[pb] = ctkBuiltin) then Result := True;
+end;
+
 procedure CxsBinary(n: Integer);
 var a, b, ta, tb, t: Integer; op: AnsiString;
 begin
@@ -4959,6 +4976,14 @@ begin
   begin
     if CxsIsCompare(op) then
     begin
+      { only as a substitution failure for now (json's sentinel parse
+        overload, can_compare_ne<const char *, lambda>): outside a probe
+        the comparison is still taken }
+      if (CxtProbe > 0) and CxsPtrsIncomparable(ta, tb) then
+      begin
+        CxsError(n, 'comparison between distinct pointer types');
+        Exit;
+      end;
       if CxsIsPtr(ta) and not CxsIsPtr(tb) then CxsConvert(b, ta)
       else if CxsIsPtr(tb) and not CxsIsPtr(ta) then CxsConvert(a, tb);
       CtNType[n] := CxsBoolT;
