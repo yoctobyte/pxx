@@ -323,10 +323,14 @@ bootstrap-managed: bootstrap-check
 # touching what `make -n` reports. The automatic rebuild is a separate change
 # with a real trade-off behind it, and it is written up rather than half-landed.
 # Pins up to v456 hold 8 MB of token text, and the compiler's source passed that
-# on 2026-12-23. Such a seed builds a compiler without these front ends first,
+# on 2026-12-23. Such a seed builds a compiler without these front ends first
+# (NilPy is the largest: without it the slim source has room to grow),
 # which then builds the whole one; the fixedpoint check below is unchanged.
 SEED_SLIM = -dPXX_NO_LOLCODE -dPXX_NO_ALGOL -dPXX_NO_ERLANG -dPXX_NO_ADA -dPXX_NO_FORTRAN \
-  -dPXX_NO_BASIC -dPXX_NO_ZIG
+  -dPXX_NO_BASIC -dPXX_NO_ZIG -dPXX_NO_NILPY
+.PHONY: print-seed-slim
+print-seed-slim:
+	@echo '$(SEED_SLIM)'
 $(COMPILER_STAMP): $(COMPILER_SRC) $(COMPILER_INC)
 	@test -x $(COMPILER) || ( \
 	  echo "self-hosted compiler seed missing: $(COMPILER)"; \

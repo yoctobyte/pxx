@@ -75,7 +75,19 @@ fi
 cur="$PINNED"
 for r in $(seq 1 $MAX_ROUNDS); do
   a="$T/stage_${r}a"; b="$T/stage_${r}b"
-  "$cur" "$SRC" "$a" >/dev/null 2>&1 || { echo "FAIL: round $r — seed could not compile the compiler"; exit 1; }
+  if ! "$cur" "$SRC" "$a" >"$a.log" 2>&1; then
+    # Pins up to v456 hold 8 MB of token text and the source is larger: such a
+    # seed builds a compiler without some front ends first, which builds the
+    # whole one. The same step, with the same list, as the Makefile's.
+    if [ "$r" = 1 ] && grep -q "token char pool overflow" "$a.log"; then
+      slim=$(make -s --no-print-directory -C "$ROOT" print-seed-slim)
+      # shellcheck disable=SC2086
+      "$cur" $slim "$SRC" "$a-slim" >/dev/null 2>&1 && "$a-slim" "$SRC" "$a" >/dev/null 2>&1 ||
+        { echo "FAIL: round $r — the slim first stage could not compile the compiler"; exit 1; }
+    else
+      echo "FAIL: round $r — seed could not compile the compiler"; exit 1
+    fi
+  fi
   "$a"   "$SRC" "$b" >/dev/null 2>&1 || { echo "FAIL: round $r — stage could not compile the compiler"; exit 1; }
   if cmp -s "$a" "$b"; then
     echo "converged after $r round(s) from pinned: the compiler reproduces itself"
