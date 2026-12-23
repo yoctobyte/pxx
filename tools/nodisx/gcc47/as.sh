@@ -1,0 +1,48 @@
+#!/bin/sh
+# as.sh: an `as` for on-site builds, pxx's GNU-syntax assembler front end
+# (gasfront) behind the name gcc calls: `as [--64] [-o OUT] [IN.s]`.
+# Installed as `as` first on PATH, gcc's configure takes it for the target
+# assembler and probes its features by assembling, so what it reports is
+# what pxx supports. Plain sh, for a target with pxx, sh and toybox only.
+# PXX names pxx (default: pxx on PATH). Input `-` or none is stdin.
+# feature-nodisx-gcc-4-7-4-built-by-pxx
+pxx=${PXX:-pxx}
+out=a.out
+in=
+while [ $# -gt 0 ]; do
+  case $1 in
+    -o) out=$2; shift 2 ;;
+    -o*) out=${1#-o}; shift ;;
+    --version|-v|-V)
+      echo "pxx gasfront (an as for pxx-built toolchains)"; exit 0 ;;
+    -I|--defsym|-march|-mtune) shift 2 ;;
+    -) in=; shift ;;
+    -*) shift ;;
+    *) in=$1; shift ;;
+  esac
+done
+tmp=
+if [ -z "$in" ]; then
+  tmp=${TMPDIR:-/tmp}/pxxas.$$.s
+  cat > "$tmp" || exit 1
+  in=$tmp
+fi
+case $in in
+  *.s|*.S|*.asm) src=$in ;;
+  *)
+    # pxx picks the front end by extension: give it one
+    src=${TMPDIR:-/tmp}/pxxas.$$.in.s
+    cp "$in" "$src" || exit 1
+    [ -n "$tmp" ] && rm -f "$tmp"
+    tmp=$src ;;
+esac
+log=${TMPDIR:-/tmp}/pxxas.$$.log
+"$pxx" --emit-obj "$src" "$out" > "$log" 2>&1
+rc=$?
+if [ $rc -ne 0 ] || [ ! -f "$out" ]; then
+  cat "$log" >&2
+  [ $rc -ne 0 ] || rc=1
+fi
+rm -f "$log"
+[ -n "$tmp" ] && rm -f "$tmp"
+exit $rc

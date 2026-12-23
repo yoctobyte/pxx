@@ -23412,6 +23412,11 @@ test-core: $(COMPILER)
 	@! $(COMPILER) -static test/c_static_refuses_a_host_libc_symbol_fail.c $(TESTTMP)/c_statref > $(TESTTMP)/c_statref.log 2>&1 || { echo "FAIL: -static linked a host libc symbol"; exit 1; }
 	@grep -q "^.*-static: crtl does not define ecvt_r" $(TESTTMP)/c_statref.log || { echo "FAIL: -static refusal does not name ecvt_r"; cat $(TESTTMP)/c_statref.log; exit 1; }
 	@echo "PASS c_static_refuses_a_host_libc_symbol"
+	$(COMPILER) test/c_sizeof_through_redundant_parentheses.c $(TESTTMP)/c_szpar > /dev/null
+	tools/expect_same.sh c_sizeof_through_redundant_parentheses "$$($(TESTTMP)/c_szpar)" "$$(cat test/c_sizeof_through_redundant_parentheses.expected)"
+	@! $(COMPILER) test/c_a_cast_with_no_operand_is_refused_fail.c $(TESTTMP)/c_castnop > $(TESTTMP)/c_castnop.log 2>&1 || { echo "FAIL: sizeof ((uint32_t)) was accepted"; exit 1; }
+	@grep -q "expected expression after the cast to a type name" $(TESTTMP)/c_castnop.log || { echo "FAIL: cast-without-operand refusal text"; cat $(TESTTMP)/c_castnop.log; exit 1; }
+	@echo "PASS c_a_cast_with_no_operand_is_refused"
 	$(COMPILER) --emit-obj test/link_archive_main.c $(TESTTMP)/lar_main.o > /dev/null
 	$(COMPILER) --emit-obj test/link_archive_a_member_with_a_long_name.c $(TESTTMP)/lar_a_member_with_a_long_name.o > /dev/null
 	$(COMPILER) --emit-obj test/link_archive_b.c $(TESTTMP)/lar_b.o > /dev/null

@@ -69,7 +69,11 @@ if [ "$MODE" = pxx ]; then
     mkdir -p "$WORK/pxxbin"
     "$PXX" "$HERE/../ar/ar.c" "$WORK/pxxbin/ar" > "$WORK/pxxbin/ar.log" 2>&1 || { cat "$WORK/pxxbin/ar.log"; exit 1; }
     ln -sf ar "$WORK/pxxbin/ranlib"
+    # and the assembler the new gcc calls (libgcc is built with it): pxx's
+    # gas front end behind `as` (as.sh)
+    cp "$HERE/as.sh" "$WORK/pxxbin/as" && chmod +x "$WORK/pxxbin/as"
     export PATH="$WORK/pxxbin:$PATH" AR="$WORK/pxxbin/ar" RANLIB="$WORK/pxxbin/ranlib"
+    ASOPT="--with-as=$WORK/pxxbin/as"
   fi
   CCX="$WORK/pxx-cc"
 else
@@ -87,11 +91,12 @@ export PXXGCC_LOG="$WORK/pxxlog" PXXGCC_TOP="$WORK"
 # the host's zlib, except when pxx links: there is no libz.a for it, and on
 # site no zlib at all, so gcc's bundled one is built (by pxx) and linked
 ZLIBOPT=--with-system-zlib
+ASOPT=${ASOPT:-}
 [ "${GCC47_LINK:-}" = pxx ] && ZLIBOPT=
 [ -f Makefile ] || CC="$CCX" CC_FOR_BUILD="$CCX" ../src/gcc-4.7.4/configure --prefix="$WORK/prefix" \
   --enable-languages=c --disable-bootstrap --disable-multilib --disable-nls \
   --disable-libgomp --disable-libquadmath --disable-libssp --disable-libmudflap \
-  --disable-libitm --disable-lto --disable-shared $ZLIBOPT > "$WORK/configure.log" 2>&1
+  --disable-libitm --disable-lto --disable-shared $ZLIBOPT $ASOPT > "$WORK/configure.log" 2>&1
 make -j"$JOBS" MAKEINFO=true CC="$CCX" CC_FOR_BUILD="$CCX" > "$WORK/make.log" 2>&1 || { tail -40 "$WORK/make.log"; exit 1; }
 make MAKEINFO=true CC="$CCX" CC_FOR_BUILD="$CCX" install > "$WORK/install.log" 2>&1 || { tail -20 "$WORK/install.log"; exit 1; }
 if [ "$MODE" = pxx ]; then

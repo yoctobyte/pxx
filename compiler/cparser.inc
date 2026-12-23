@@ -6309,7 +6309,7 @@ end;
 function ParseCSizeofOperand: Integer; forward;
 
 function ParseCSizeof: Integer;
-var n, i, q, m, depth: Integer;
+var n, i, q, m, depth, back: Integer; inner: Boolean;
 begin
   Next; { sizeof }
   n := 0;
@@ -6318,6 +6318,15 @@ begin
     q := TokPos;                       { the token after CurTok's `(` }
     while (q < TokCount) and (Tokens[q].Kind = tkLParen) do
     begin
+      { never peel down to a parenthesised TYPE NAME: `sizeof ((T))` is not
+        `sizeof (T)` but a cast with no operand, an error -- the test
+        autoconf's AC_CHECK_TYPE relies on to tell a type from an object.
+        bug-c-a-cast-with-no-operand-was-accepted }
+      back := TokPos;
+      TokPos := q; Next;               { CurTok = the inner `(` }
+      inner := CIsCastAhead;
+      TokPos := back - 1; Next;        { CurTok = the outer `(` again }
+      if inner then Break;
       depth := 0;
       m := q;
       while m < TokCount do
@@ -7725,6 +7734,14 @@ begin
         end;
     if clNDims > 0 then arrCastLen := clDims[0];
     Expect(tkRParen, ')');
+    { A cast needs an operand. `sizeof ((uint32_t))` -- a type in double
+      parentheses -- is autoconf's AC_CHECK_TYPE test that the name is NOT an
+      expression, and it must fail to compile; pxx took it as a cast of
+      nothing, so configure decided uint32_t was no type and generated its
+      own clashing typedefs (gcc 4.7.4 libdecnumber's gstdint.h).
+      bug-c-a-cast-with-no-operand-was-accepted }
+    if CurTok.Kind in [tkRParen, tkSemicolon, tkComma, tkRBrack, tkEOF] then
+      Error('expected expression after the cast to a type name');
     { C99 6.5.2.5 compound literal: a brace after the cast type is NOT a cast of
       a braced expr — materialise the anonymous object and yield it. }
     if (CurTok.Kind = tkBegin) and (clNDims > 0) then
