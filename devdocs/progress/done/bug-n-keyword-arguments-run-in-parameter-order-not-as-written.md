@@ -39,4 +39,4 @@ with `*rest` or `**kw` called on a fresh or untyped receiver with a keyword
 naming a declared parameter crashed.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 3e43ac0270.

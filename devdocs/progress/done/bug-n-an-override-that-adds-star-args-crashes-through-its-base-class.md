@@ -53,4 +53,4 @@ test_nilpy_a_collecting_method_called_with_nothing,
 test_nilpy_an_override_called_at_run_time_does_not_leak.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit a6afaa00e0.

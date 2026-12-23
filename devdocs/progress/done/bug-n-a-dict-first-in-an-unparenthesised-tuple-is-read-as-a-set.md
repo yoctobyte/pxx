@@ -25,4 +25,4 @@ name was inferred to return a TPyDict from the opening brace alone, and the
 caller read the tuple as a dict. Module level was always right.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 82c3e3cc7e.

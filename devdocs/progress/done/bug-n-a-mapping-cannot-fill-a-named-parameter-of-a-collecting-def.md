@@ -46,4 +46,4 @@ Fixed with it, same call shapes:
 - A call dispatched at run time (`PyMakeDynMethCall`) refused `**mapping`.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 73a32e6d5d.
