@@ -23643,6 +23643,19 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_sse2_inlined_helpers_O3 "$$($(TESTTMP)/c_sse2_inlined_helpers_O3)" "$$(cat test/c_sse2_inlined_helpers.expected)"
 	$(COMPILER) test/c_crtl_memory_functions.c $(TESTTMP)/c_crtl_memory_functions > /dev/null
 	tools/expect_same.sh c_crtl_memory_functions "$$($(TESTTMP)/c_crtl_memory_functions)" "$$(cat test/c_crtl_memory_functions.expected)"
+	$(COMPILER) test/c_wide_literals_static.c $(TESTTMP)/c_wide_literals_static > /dev/null
+	tools/expect_same.sh c_wide_literals_static "$$($(TESTTMP)/c_wide_literals_static)" "$$(cat test/c_wide_literals_static.expected)"
+	$(COMPILER) test/c_wide_literals_forms.c $(TESTTMP)/c_wide_literals_forms > /dev/null
+	tools/expect_same.sh c_wide_literals_forms "$$($(TESTTMP)/c_wide_literals_forms)" "$$(cat test/c_wide_literals_forms.expected)"
+	$(COMPILER) test/c_wide_literals_lifetime.c $(TESTTMP)/c_wide_literals_lifetime > /dev/null
+	tools/expect_same.sh c_wide_literals_lifetime "$$($(TESTTMP)/c_wide_literals_lifetime)" "$$(cat test/c_wide_literals_lifetime.expected)"
+	$(COMPILER) test/c_string_literal_plus_offset.c $(TESTTMP)/c_string_literal_plus_offset > /dev/null
+	tools/expect_same.sh c_string_literal_plus_offset "$$($(TESTTMP)/c_string_literal_plus_offset)" "$$(cat test/c_string_literal_plus_offset.expected)"
+	$(COMPILER) test/c_crtl_printf_wide.c $(TESTTMP)/c_crtl_printf_wide > /dev/null
+	tools/expect_same.sh c_crtl_printf_wide "$$($(TESTTMP)/c_crtl_printf_wide)" "$$(cat test/c_crtl_printf_wide.expected)"
+	$(COMPILER) --emit-obj test/c_wide_literals_lifetime.c $(TESTTMP)/c_wide_literals_lifetime_obj.o > /dev/null
+	gcc $(TESTTMP)/c_wide_literals_lifetime_obj.o -o $(TESTTMP)/c_wide_literals_lifetime_obj
+	tools/expect_same.sh c_wide_literals_lifetime_obj "$$($(TESTTMP)/c_wide_literals_lifetime_obj)" "$$(cat test/c_wide_literals_lifetime.expected)"
 	$(COMPILER) test/c_crtl_string_scans.c $(TESTTMP)/c_crtl_string_scans > /dev/null
 	tools/expect_same.sh c_crtl_string_scans "$$($(TESTTMP)/c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	$(COMPILER) test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random > /dev/null
@@ -37929,6 +37942,10 @@ test-aarch64: $(COMPILER)
 	tools/expect_same.sh aarch64/c_stack_args "$$(tools/run_target.sh aarch64 $(TESTTMP)/test_aarch64_cstackargs)" "$$(cat test/c_stack_args_one.expected)"
 	./$(COMPILER) --target=aarch64 test/c_crtl_memory_functions.c $(TESTTMP)/test_aarch64_c_crtl_memory_functions
 	tools/expect_same.sh aarch64/c_crtl_memory_functions "$$(tools/run_target.sh aarch64 $(TESTTMP)/test_aarch64_c_crtl_memory_functions)" "$$(cat test/c_crtl_memory_functions.expected)"
+	./$(COMPILER) --target=aarch64 test/c_wide_literals_static.c $(TESTTMP)/test_aarch64_c_wide_literals_static
+	tools/expect_same.sh aarch64/c_wide_literals_static "$$(tools/run_target.sh aarch64 $(TESTTMP)/test_aarch64_c_wide_literals_static)" "$$(cat test/c_wide_literals_static.expected)"
+	./$(COMPILER) --target=aarch64 test/c_wide_literals_forms.c $(TESTTMP)/test_aarch64_c_wide_literals_forms
+	tools/expect_same.sh aarch64/c_wide_literals_forms "$$(tools/run_target.sh aarch64 $(TESTTMP)/test_aarch64_c_wide_literals_forms)" "$$(cat test/c_wide_literals_forms.expected)"
 	./$(COMPILER) --target=aarch64 test/c_crtl_string_scans.c $(TESTTMP)/test_aarch64_c_crtl_string_scans
 	tools/expect_same.sh aarch64/c_crtl_string_scans "$$(tools/run_target.sh aarch64 $(TESTTMP)/test_aarch64_c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	./$(COMPILER) --target=aarch64 test/cunsigned_div_mod_b123.c $(TESTTMP)/test_aarch64_cudiv

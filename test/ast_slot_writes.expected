@@ -606,7 +606,6 @@ AN_ASSIGN Right trIdent
 AN_ASSIGN Right vExpr
 AN_ASSIGN Right vListNode
 AN_ASSIGN Right val
-AN_ASSIGN Right valLit
 AN_ASSIGN Right valNode
 AN_ASSIGN Right vals[i]
 AN_ASSIGN Right valueNode
@@ -1327,6 +1326,7 @@ AN_PAIR Right y
 AN_PARFOR Left callNode
 AN_PTR_CAST Left CurASTNode
 AN_PTR_CAST Left left
+AN_PTR_CAST Left lit
 AN_PTR_CAST Left node
 AN_PTR_CAST Left operand
 AN_PTR_CAST Left right

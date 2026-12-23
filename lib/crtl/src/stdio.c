@@ -666,6 +666,21 @@ static int __crtl_gtoa(char *out, double v, int prec, int upper, int force_exp) 
   return n;
 }
 
+/* wc as the locale's multibyte character for %ls and %lc: its length, or -1
+   (EILSEQ). wchar.c's wcrtomb, without linking wchar.c into every printf. */
+static int __crtl_wput(char *b, unsigned int wc) {
+  if (wc < 0x80) { b[0] = (char)wc; return 1; }
+  if (!__crtl_utf8() || wc > 0x10ffff || (wc >= 0xd800 && wc < 0xe000)) { errno = EILSEQ; return -1; }
+  if (wc < 0x800) { b[0] = (char)(0xc0 | wc >> 6); b[1] = (char)(0x80 | (wc & 63)); return 2; }
+  if (wc < 0x10000) {
+    b[0] = (char)(0xe0 | wc >> 12); b[1] = (char)(0x80 | (wc >> 6 & 63)); b[2] = (char)(0x80 | (wc & 63));
+    return 3;
+  }
+  b[0] = (char)(0xf0 | wc >> 18); b[1] = (char)(0x80 | (wc >> 12 & 63));
+  b[2] = (char)(0x80 | (wc >> 6 & 63)); b[3] = (char)(0x80 | (wc & 63));
+  return 4;
+}
+
 /* Core formatter. Writes into buf[0..cap-1] (always NUL-terminates when cap>0),
    and returns the number of chars that WOULD have been written (C99 snprintf
    semantics), so callers can detect truncation. */
@@ -736,9 +751,12 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
     }
 
     char k = fmt[i++];
+    if (k == 'S') { k = 's'; lng = 1; }      /* XSI: %S is %ls, %C is %lc */
+    else if (k == 'C') { k = 'c'; lng = 1; }
+    const wchar_t *ws = 0;    /* a %ls argument; nl is its length in bytes */
 
     char num[32];
-    char one[2];
+    char one[5];
     char fbuf[560];   /* %f of DBL_MAX = 309 integer digits + '.' + prec (exact engine) */
     const char *s = 0;
     int nl = 0;          /* significant length of s */
@@ -805,11 +823,28 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
         nl = __crtl_utoa(num, uv, 16, 0); s = num;
         prefix = "0x"; preflen = 2;
       }
+    } else if (k == 'c' && lng) {
+      nl = __crtl_wput(one, va_arg(ap, unsigned int)); s = one;
+      if (nl < 0) return -1;
+    } else if (k == 's' && lng) {
+      /* it was read as a char *, and printed its first letter */
+      ws = va_arg(ap, const wchar_t *);
+      if (ws == 0) { s = "(null)"; nl = prec >= 0 && prec < 6 ? 0 : 6; }   /* all or nothing, as glibc */
+      else {
+        int wi, wn;
+        /* the precision counts bytes, and never splits a character */
+        for (wi = 0; (prec < 0 || nl < prec) && ws[wi]; wi++) {
+          wn = __crtl_wput(one, (unsigned int)ws[wi]);
+          if (wn < 0) return -1;
+          if (prec >= 0 && nl + wn > prec) break;
+          nl += wn;
+        }
+      }
     } else if (k == 'c') {
       one[0] = (char)va_arg(ap, int); one[1] = 0; s = one; nl = 1;
     } else if (k == 's') {
       s = va_arg(ap, const char *);
-      if (s == 0) s = "(null)";
+      if (s == 0) s = prec >= 0 && prec < 6 ? "" : "(null)";   /* as glibc */
       while (s[nl]) nl++;
       if (prec >= 0 && prec < nl) nl = prec;   /* precision caps a string */
     } else if (k == 'm') {
@@ -911,6 +946,13 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
     /* precision zeros (number minimum digits) */
     for (p = 0; p < zpad; p++) { if (o + 1 < cap) buf[o] = '0'; o++; }
     /* body */
+    if (ws) {
+      int q, wn;
+      for (p = 0; p < nl; p += wn) {
+        wn = __crtl_wput(one, (unsigned int)*ws++);
+        for (q = 0; q < wn; q++) { if (o + 1 < cap) buf[o] = one[q]; o++; }
+      }
+    } else
     for (p = 0; p < nl; p++) { if (o + 1 < cap) buf[o] = s[p]; o++; }
     /* trailing spaces (left-justified) */
     if (left) for (p = 0; p < pad; p++) { if (o + 1 < cap) buf[o] = ' '; o++; }

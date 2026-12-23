@@ -2987,71 +2987,122 @@ begin
   Result := n;
 end;
 
-{ `L"..."` used as a VALUE (assigned to a wchar_t*, passed as an argument,
-  embedded in a struct initializer — anywhere but the array-initializer shape
-  `wchar_t arr[] = L"..."`, which ParseCLocalDeclAST already widens directly)
-  was reaching codegen as raw narrow UTF-8 bytes: sizeof(L"abcde") read 6
-  instead of gcc's 24, and wcslen()/pointer walks ran off the end
-  (bug-c-wide-string-literal-narrow-in-value-context). Build a static-shaped
-  `wchar_t` (tyInteger, 4 bytes) array temp from the UTF-8-decoded codepoints
-  — same decode as the array-init path — wide-NUL terminate it, and hand back
-  an AN_COMPOUND_LITERAL that decays to its address, exactly the mechanism a
-  C99 array compound literal already uses to get an addressable value
-  (CParseCompoundLiteralArr below). Adjacent `L"a" L"b"` wide literals
-  concatenate, mirroring the plain AN_STR_LIT path's adjacent-string rule.
-  CurTok must be the wide string token on entry; consumes it (and any
-  adjacent wide-string tokens) same as the AN_STR_LIT path does. }
-function CParseWideStringLit: Integer;
-const MAX_WIDE_CODEPOINTS = 1023;
-var cps: array[0..MAX_WIDE_CODEPOINTS] of Integer;
-    ncp, wsoff, wslen, ei, advBy, tmpSym, i, idn, idxLit, valLit, inode, asn,
-    seq, tail, node, cp: Integer;
-    u16: Boolean; el: TTypeKind;
+{ The unit size of the string literal run at token tokIdx: 1, 2 (u"..") or 4
+  (L"..", U".."); a wide piece makes the whole run wide (C11 6.4.5). }
+function CStrRunUnit(tokIdx: Integer): Integer;
 begin
-  ncp := 0;
-  u16 := Tokens[TokPos - 1].IVal = 2;   { u"...": char16_t units }
+  Result := 1;
+  while (tokIdx < TokCount) and (Tokens[tokIdx].Kind = tkString) do
+  begin
+    if Tokens[tokIdx].IVal = 1 then Result := 4
+    else if (Tokens[tokIdx].IVal = 2) and (Result = 1) then Result := 2;
+    Inc(tokIdx);
+  end;
+end;
+
+{ is the string literal run at token tokIdx a whole initializer? `= "abc" + 1`
+  is an expression; its `+ 1` used to be dropped }
+function CStrRunIsWhole(tokIdx: Integer): Boolean;
+begin
+  while (tokIdx < TokCount) and (Tokens[tokIdx].Kind = tkString) do Inc(tokIdx);
+  Result := (tokIdx >= TokCount) or (Tokens[tokIdx].Kind in [tkComma, tkSemicolon]);
+end;
+
+{ can the string literal run at CurTok initialise an array of tk elements? }
+function CStrFitsElem(tk: TTypeKind): Boolean;
+begin
+  Result := (CurTok.Kind = tkString) and (tk <> tyPointer) and TypeIsOrdinal(tk) and
+            (TypeSlotSize(tk) = CStrRunUnit(TokPos - 1));
+end;
+
+var
+  CStrUnits: array of Integer;     { the units CStrReadUnits read, no NUL }
+  CStrUnitN: Integer = 0;
+
+{ Consume the string literal run at CurTok into CStrUnits: bytes, char16_t
+  units (a surrogate pair above U+FFFF) or code points. Returns the unit size. }
+function CStrReadUnits: Integer;
+var sOff, sLen, ei, adv, cp: Integer;
+begin
+  Result := CStrRunUnit(TokPos - 1);
+  CStrUnitN := 0;
   while CurTok.Kind = tkString do
   begin
-    wsoff := Tokens[TokPos - 1].SOffset;
-    wslen := Tokens[TokPos - 1].SLen;
+    sOff := Tokens[TokPos - 1].SOffset;
+    sLen := Tokens[TokPos - 1].SLen;
+    if CStrUnitN + sLen + 1 > Length(CStrUnits) then SetLength(CStrUnits, (CStrUnitN + sLen) * 2 + 64);
     ei := 0;
-    while ei < wslen do
+    while ei < sLen do
     begin
-      if ncp > MAX_WIDE_CODEPOINTS - 2 then Error('wide string literal too long');
-      cp := CWideDecodeNext(wsoff, wslen, ei, advBy);
-      Inc(ei, advBy);
-      if u16 and (cp > $FFFF) then
+      if Result = 1 then begin cp := Ord(TokChars[sOff + ei]); adv := 1; end
+      else cp := CWideDecodeNext(sOff, sLen, ei, adv);
+      Inc(ei, adv);
+      if (Result = 2) and (cp > $FFFF) then
       begin
-        cps[ncp] := $D800 + ((cp - $10000) shr 10); Inc(ncp);
-        cps[ncp] := $DC00 + ((cp - $10000) and $3FF); Inc(ncp);
-      end
-      else begin cps[ncp] := cp; Inc(ncp); end;
+        CStrUnits[CStrUnitN] := $D800 + ((cp - $10000) shr 10); Inc(CStrUnitN);
+        cp := $DC00 + ((cp - $10000) and $3FF);
+      end;
+      CStrUnits[CStrUnitN] := cp; Inc(CStrUnitN);
     end;
     Next;
   end;
-  cps[ncp] := 0;   { wide NUL terminator }
-  Inc(ncp);
+end;
 
-  if u16 then el := tyUInt16 else el := tyInteger;
-  tmpSym := AllocArray('', el, 0, ncp - 1);
-  seq := CMakeZeroLocal(tmpSym, el);
-  tail := seq;
-  for i := 0 to ncp - 1 do
+{ Consume a wide string literal run and give the span of its units as bytes, in
+  target (little-endian) order, one byte short of the terminating unit:
+  InternCStr adds the last NUL, and aligns a text that ends in a NUL. }
+procedure CWideLitSpan(var sOff, sLen: Integer);
+var i, k, u: Integer;
+
+  procedure Put(b: Integer);
   begin
-    idn := AllocNode(AN_IDENT); ASTIVal[idn] := tmpSym; ASTTk[idn] := Ord(el);
-    idxLit := AllocNode(AN_INT_LIT); ASTIVal[idxLit] := i; ASTTk[idxLit] := Ord(tyInteger);
-    inode := AllocNode(AN_INDEX); ASTLeft[inode] := idn; ASTRight[inode] := idxLit; ASTTk[inode] := Ord(el);
-    valLit := AllocNode(AN_INT_LIT); ASTIVal[valLit] := cps[i]; ASTTk[valLit] := Ord(tyInteger);
-    asn := AllocNode(AN_ASSIGN); ASTLeft[asn] := inode; ASTRight[asn] := valLit;
-    ASTTk[asn] := Ord(el);
-    node := AllocNode(AN_SEQ); ASTLeft[node] := asn; ASTRight[node] := -1;
-    ASTRight[tail] := node; tail := node;
+    if TokCharLen >= TOKCHAR_CAP then Error('C: token char buffer overflow (wide string literal)');
+    TokChars[TokCharLen] := Chr(b and 255);
+    Inc(TokCharLen);
   end;
-  node := AllocNode(AN_COMPOUND_LITERAL);
-  ASTIVal[node] := tmpSym;
-  ASTLeft[node] := seq;
-  ASTTk[node] := Ord(tyPointer);   { decays to a pointer to the first codepoint }
-  Result := node;
+
+begin
+  u := CStrReadUnits;
+  sOff := TokCharLen;
+  for i := 0 to CStrUnitN - 1 do
+    for k := 0 to u - 1 do Put(CStrUnits[i] shr (8 * k));
+  for k := 1 to u - 1 do Put(0);
+  sLen := TokCharLen - sOff;
+end;
+
+{ `L"..."` used as a value: its constant data, as a pointer to its units. It
+  was an array on the FRAME, filled where it was used: `return L"abc";` gave a
+  pointer into a dead frame, and so did every wide string of a file-scope
+  table in an object file, filled by the start-up routine.
+  bug-c-a-static-table-of-wide-strings-holds-narrow-bytes }
+function CParseWideStringLit: Integer;
+var lit, ai, elem, sOff, sLen: Integer;
+begin
+  if CStrRunUnit(TokPos - 1) = 2 then elem := Ord(tyUInt16) else elem := Ord(tyInteger);
+  CWideLitSpan(sOff, sLen);
+  lit := AllocNode(AN_STR_LIT);
+  ASTSOffset[lit] := sOff;
+  ASTSLen[lit] := sLen;
+  ASTTk[lit] := Ord(tyString);
+  Result := AllocNode(AN_PTR_CAST);
+  ASTLeft[Result] := lit;
+  ASTRight[Result] := -1;
+  ai := CFindCastAlias(elem, REC_NONE, 1, False, elem, REC_NONE, -1);
+  if ai < 0 then
+  begin
+    RegisterPtrAlias(0, 0, elem, REC_NONE, 0, 0);
+    ai := AliasCount - 1;
+    AliasPtrDepth[ai] := 1;
+    if Length(CCastPointeeConst) < AliasCount then SetLength(CCastPointeeConst, AliasCount + 1024);
+    CCastPointeeConst[ai] := False;
+    AliasPtrBaseTk[ai] := elem;
+    AliasPtrBaseRec[ai] := REC_NONE;
+    AliasProcSig[ai] := -1;
+    CCastAliasRing[CCastAliasNext and 255] := ai;
+    Inc(CCastAliasNext);
+  end;
+  ASTIVal[Result] := ai;
+  ASTTk[Result] := Ord(tyPointer);
 end;
 
 function CExeAliasTarget(const name: AnsiString): AnsiString;
@@ -3381,15 +3432,7 @@ begin
     end;
     tkString:
     begin
-      { Wide string L"..." used as a VALUE (not the `wchar_t arr[] = L"..."`
-        array-initializer shape, which ParseCLocalDeclAST widens directly): a
-        plain AN_STR_LIT here would carry the raw narrow UTF-8 source bytes,
-        so sizeof/wcslen/pointer walks read garbage
-        (bug-c-wide-string-literal-narrow-in-value-context). The builder needs
-        a function scope to materialise its temp array in (CurProc >= 0); a
-        wide literal reached in a global initializer falls through to the old
-        narrow AN_STR_LIT below rather than risk a temp with no frame. }
-      if ((Tokens[TokPos - 1].IVal = 1) or (Tokens[TokPos - 1].IVal = 2)) and (CurProc >= 0) then
+      if CStrRunUnit(TokPos - 1) > 1 then
       begin
         Result := CParseWideStringLit;
         Exit;
@@ -12586,8 +12629,7 @@ begin
               Error('C: a braced value after a chained array designator ([i][j] = {...})'
                 + ' is not supported in a local initializer; write [i] = {[j] = {...}}');
           end
-          else if (CurTok.Kind = tkString) and (declTk <> tyPointer) and
-                  TypeIsOrdinal(declTk) and (TypeSlotSize(declTk) = 1) then
+          else if CStrFitsElem(declTk) then
           begin
             { A string literal standing for a whole char ROW — `char names[2][8]
               = {"ab", "cd"}`. ParseCExpr would read it as the literal's
@@ -12608,24 +12650,19 @@ begin
               if (brDepth - 1) < MAX_ARR_DIMS then beFlat := beStack[brDepth - 1];
             end;
             strRowEnd := beFlat + beBelow;
-            while CurTok.Kind = tkString do
-            begin
-              wsoff := Tokens[TokPos - 1].SOffset;
-              wslen := Tokens[TokPos - 1].SLen;
-              for strK := 0 to wslen - 1 do
-                if beFlat < strRowEnd then
-                begin
-                  CLIArrReserve(cliBase, nArrElems);
-                  strLit := AllocNode(AN_INT_LIT);
-                  ASTIVal[strLit] := Ord(TokChars[wsoff + strK]);
-                  ASTTk[strLit] := Ord(declTk);
-                  CLIArrElem[cliBase + nArrElems] := strLit;
-                  CLIArrIdx[cliBase + nArrElems] := beFlat;
-                  Inc(nArrElems);
-                  Inc(beFlat);
-                end;
-              Next;
-            end;
+            CStrReadUnits;
+            for strK := 0 to CStrUnitN - 1 do
+              if beFlat < strRowEnd then
+              begin
+                CLIArrReserve(cliBase, nArrElems);
+                strLit := AllocNode(AN_INT_LIT);
+                ASTIVal[strLit] := CStrUnits[strK];
+                ASTTk[strLit] := Ord(declTk);
+                CLIArrElem[cliBase + nArrElems] := strLit;
+                CLIArrIdx[cliBase + nArrElems] := beFlat;
+                Inc(nArrElems);
+                Inc(beFlat);
+              end;
             { the terminating NUL, and then the rest of the row is left alone
               (zero, like every other short initializer here) }
             if beFlat < strRowEnd then
@@ -17850,33 +17887,11 @@ end;
 { char-array member from a string literal (adjacent literals concatenate).
   Path already holds the member's field frame; the tail stays BSS-zero, so no
   explicit NUL store is needed. }
+procedure CInitFillCharFlat(elemTkOrd, flatBase, capacity: Integer; emit: Boolean); forward;
+
 procedure CInitFillCharArray(elemTkOrd, capacity: Integer; emit: Boolean);
-var ei, k, sOff, sLen, target, lit, asn: Integer;
 begin
-  ei := 0;
-  while CurTok.Kind = tkString do
-  begin
-    sOff := Tokens[TokPos - 1].SOffset;
-    sLen := Tokens[TokPos - 1].SLen;
-    for k := 0 to sLen - 1 do
-    begin
-      if emit and ((capacity < 0) or (ei < capacity)) then
-      begin
-        CInitPathPush(0, ei, elemTkOrd);
-        target := CInitBuildTarget;
-        Dec(CInitPathDepth);
-        lit := AllocNode(AN_INT_LIT);
-        ASTIVal[lit] := Ord(TokChars[sOff + k]);
-        ASTTk[lit] := elemTkOrd;
-        asn := AllocNode(AN_ASSIGN);
-        ASTLeft[asn] := target; ASTRight[asn] := lit;
-        ASTTk[asn] := elemTkOrd;
-        CInitEmitAssign(asn);
-      end;
-      Inc(ei);
-    end;
-    Next;
-  end;
+  CInitFillCharFlat(elemTkOrd, 0, capacity, emit);
 end;
 
 { The same string-literal fill for an ARRAY row, addressed by FLAT element index
@@ -17887,42 +17902,24 @@ end;
   empty, silently, and strcmp/printf("%s") read whatever followed.
   bug-c-a-string-literal-row-of-a-2d-char-array-stores-its-address }
 procedure CInitFillCharFlat(elemTkOrd, flatBase, capacity: Integer; emit: Boolean);
-var ei, k, sOff, sLen, target, lit, asn: Integer;
+var k, target, lit, asn: Integer;
 begin
-  ei := 0;
-  while CurTok.Kind = tkString do
-  begin
-    sOff := Tokens[TokPos - 1].SOffset;
-    sLen := Tokens[TokPos - 1].SLen;
-    for k := 0 to sLen - 1 do
+  CStrReadUnits;
+  if not emit then Exit;
+  for k := 0 to CStrUnitN - 1 do
+    if (capacity < 0) or (k < capacity) then
     begin
-      if emit and ((capacity < 0) or (ei < capacity)) then
-      begin
-        CInitPathPush(0, flatBase + ei, elemTkOrd);
-        target := CInitBuildTarget;
-        Dec(CInitPathDepth);
-        lit := AllocNode(AN_INT_LIT);
-        ASTIVal[lit] := Ord(TokChars[sOff + k]);
-        ASTTk[lit] := elemTkOrd;
-        asn := AllocNode(AN_ASSIGN);
-        ASTLeft[asn] := target; ASTRight[asn] := lit;
-        ASTTk[asn] := elemTkOrd;
-        CInitEmitAssign(asn);
-      end;
-      Inc(ei);
+      CInitPathPush(0, flatBase + k, elemTkOrd);
+      target := CInitBuildTarget;
+      Dec(CInitPathDepth);
+      lit := AllocNode(AN_INT_LIT);
+      ASTIVal[lit] := CStrUnits[k];
+      ASTTk[lit] := elemTkOrd;
+      asn := AllocNode(AN_ASSIGN);
+      ASTLeft[asn] := target; ASTRight[asn] := lit;
+      ASTTk[asn] := elemTkOrd;
+      CInitEmitAssign(asn);
     end;
-    Next;
-  end;
-end;
-
-{ Is this array's ELEMENT a character — i.e. can a string literal stand for a
-  whole row of it? Byte-sized and ordinal: a pointer array takes its own path
-  (there the literal's address IS the element). }
-function CInitElemIsChar(elemTkOrd: Integer): Boolean;
-var tk: TTypeKind;
-begin
-  tk := IntToTypeKind(elemTkOrd);
-  Result := (tk <> tyPointer) and TypeIsOrdinal(tk) and (TypeSlotSize(tk) = 1);
 end;
 
 { One record member: descend aggregates (braced = bounded, unbraced = elided
@@ -17934,10 +17931,11 @@ begin
   if UFldIsArray[fi] and (UFldDynDepth[fi] = 0) then
   begin
     CInitPathPush(1, fi, UFldTk[fi]);
-    if (CurTok.Kind = tkString) and (TypeSlotSize(IntToTypeKind(UFldTk[fi])) = 1) then
+    if CStrFitsElem(IntToTypeKind(UFldTk[fi])) then
       CInitFillCharArray(UFldTk[fi], UFldArrLen[fi], emit)
     else if (CurTok.Kind = tkBegin) and (Tokens[TokPos].Kind = tkString) and
-            (TypeSlotSize(IntToTypeKind(UFldTk[fi])) = 1) then
+            (IntToTypeKind(UFldTk[fi]) <> tyPointer) and
+            (TypeSlotSize(IntToTypeKind(UFldTk[fi])) = CStrRunUnit(TokPos)) then
     begin
       Next;
       CInitFillCharArray(UFldTk[fi], UFldArrLen[fi], emit);
@@ -18132,7 +18130,7 @@ begin
     span := SpanAt(lvl);
     ebN := eb div span;
     if ebN < 1 then ebN := 1;
-    if (CurTok.Kind = tkString) and CInitElemIsChar(tk) and (lvl = nd - 1) then
+    if CStrFitsElem(IntToTypeKind(tk)) and (lvl = nd - 1) then
       CInitFillCharFlat(tk, flat, span, emit)      { `.names[1] = "ab"`: one row }
     else if CurTok.Kind = tkBegin then
     begin
@@ -18396,7 +18394,7 @@ begin
       end
       else Break;
     end;
-    if (CurTok.Kind = tkString) and CInitElemIsChar(elemTkOrd) then
+    if CStrFitsElem(IntToTypeKind(elemTkOrd)) then
     begin
       { a string literal standing for a whole ROW (`{"ab", "cd"}`), or for the
         remainder of one when the row was braced (`{{"ab"}, {"cd"}}`) — both
@@ -18977,7 +18975,7 @@ var baseTk: TTypeKind; name: AnsiString; depth, idx, recBase, fldI, fOff, fTk, f
     dimVal, flatLen, mdi, tdArrLen: Integer;
     gTdDi: Integer;  { walks an array typedef's inherent dims }
     gTdNDims, gPtrD: Integer; gTdDims: array[0..MAX_ARR_DIMS - 1] of Integer;
-    initStr: AnsiString;
+    wOff, wLen: Integer;
     clRecTk: TTypeKind; clRecId, anonIdx, clSavePos: Integer; anonName: AnsiString;
     fnCurTgt, fnRangeHi, fnMaxTgt: Integer; fnHadDesig: Boolean;
     clWrap, clSavedPos: Integer;
@@ -19769,12 +19767,15 @@ begin
           CGIArrKind[nArrElems] := 0;
           CGIArrOffs[nArrElems] := Tokens[TokPos - 1].SOffset;
           CGIArrLens[nArrElems] := Tokens[TokPos - 1].SLen;
-          Next;
+          if CStrRunUnit(TokPos - 1) > 1 then CWideLitSpan(CGIArrOffs[nArrElems], CGIArrLens[nArrElems])
+          else Next;
           while CurTok.Kind = tkString do
           begin
             CGIArrLens[nArrElems] := CGIArrLens[nArrElems] + Tokens[TokPos - 1].SLen;
             Next;
           end;
+          { `"abc" + 1`: an expression, for the walker }
+          if not (CurTok.Kind in [tkComma, tkEnd]) then begin nArrElems := -1; Break; end;
         end
         else if CurTok.Kind = tkIdent then
         begin
@@ -19898,12 +19899,15 @@ begin
                 (baseTk <> tyRecord) and (baseTk <> tyPointer) and
                 TypeIsOrdinal(baseTk) then
         begin
+          { in the literal's units: a wide one's are not its UTF-8 bytes }
           idx2 := TokPos;
-          arrLen := Tokens[idx2].SLen;
-          Inc(idx2);
+          ei := CStrRunUnit(idx2);
+          arrLen := 0;
           while Tokens[idx2].Kind = tkString do
           begin
-            arrLen := arrLen + Tokens[idx2].SLen;
+            if ei = 4 then arrLen := arrLen + CWideCodepointCount(Tokens[idx2].SOffset, Tokens[idx2].SLen)
+            else if ei = 2 then arrLen := arrLen + CWide16UnitCount(Tokens[idx2].SOffset, Tokens[idx2].SLen)
+            else arrLen := arrLen + Tokens[idx2].SLen;
             Inc(idx2);
           end;
           Inc(arrLen);
@@ -20555,7 +20559,7 @@ begin
         Inc(PendingInitCount);
       end
       else if (not wasArr) and (idx >= 0) and (baseTk = tyPointer) and
-              (CurTok.Kind = tkString) and
+              (CurTok.Kind = tkString) and CStrRunIsWhole(TokPos - 1) and
               (PendingInitHasRoom(PendingInitCount)) then
       begin
         { Scalar `char *p = "literal";` (e.g. lua's `const char *const CLIBS =
@@ -20569,8 +20573,14 @@ begin
         PendingInitVal[PendingInitCount]  := Tokens[TokPos - 1].SOffset;
         PendingInitTk[PendingInitCount]   := Ord(tyPointer);
         PendingInitKind[PendingInitCount] := 0;
+        if CStrRunUnit(TokPos - 1) > 1 then
+        begin
+          CWideLitSpan(wOff, wLen);
+          PendingInitVal[PendingInitCount]  := wOff;
+          PendingInitFLen[PendingInitCount] := wLen;
+        end
+        else Next;
         Inc(PendingInitCount);
-        Next;
         while CurTok.Kind = tkString do
         begin
           PendingInitFLen[PendingInitCount - 1] :=
@@ -20581,18 +20591,13 @@ begin
       else if wasArr and (baseTk <> tyRecord) and (baseTk <> tyPointer) and
               TypeIsOrdinal(baseTk) and (idx >= 0) and (CurTok.Kind = tkString) then
       begin
-        initStr := '';
-        while CurTok.Kind = tkString do
-        begin
-          initStr := initStr + CurTok.SVal;
-          Next;
-        end;
-        for ei := 0 to Length(initStr) do
+        CStrReadUnits;
+        for ei := 0 to CStrUnitN do
         begin
           if ei < arrLen then
           begin
-            if ei < Length(initStr) then
-              initV := Ord(initStr[ei + 1])
+            if ei < CStrUnitN then
+              initV := CStrUnits[ei]
             else
               initV := 0;
             if PendingInitHasRoom(PendingInitCount) then
@@ -22786,6 +22791,17 @@ begin
   end;
 end;
 
+{ the element types of a braced wide literal, by name: any other typedef may
+  be a pointer (`LPCWSTR t[] = LBRACE L"x" RBRACE`) }
+function CBracedStrWideElem(i: Integer): Boolean;
+var nm: AnsiString;
+begin
+  Result := False;
+  if Tokens[i].Kind <> tkIdent then Exit;
+  nm := CKnRName(i);
+  Result := (nm = 'wchar_t') or (nm = 'char16_t') or (nm = 'char32_t');
+end;
+
 function CRewriteBracedCharStrInit(fromIdx, toIdx: Integer): Integer;
 var i, j, k, e, nm, lb: Integer;
     sawChar, ok: Boolean;
@@ -22817,9 +22833,10 @@ begin
       begin
         nm := lb - 1;
         k := nm - 1; sawChar := False;
-        while (k >= fromIdx) and CBracedStrSpecOk(k) do
+        while (k >= fromIdx) and (CBracedStrSpecOk(k) or
+              ((CStrRunUnit(i + 2) > 1) and CBracedStrWideElem(k))) do
         begin
-          if Tokens[k].Kind = tkChar_T then sawChar := True;
+          if (Tokens[k].Kind = tkChar_T) or CBracedStrWideElem(k) then sawChar := True;
           Dec(k);
         end;
         ok := sawChar and ((k < fromIdx) or (Tokens[k].Kind = tkSemicolon) or

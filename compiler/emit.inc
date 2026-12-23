@@ -2386,6 +2386,13 @@ begin
     if Length(CStrText) = 0 then j := 1024 else j := Length(CStrText) * 2;
     SetLength(CStrText, j); SetLength(CStrOff, j); SetLength(CStrNext, j);
   end;
+  { a wide literal's units (CWideLitSpan) end in a NUL: aligned, since
+    glibc's wcslen reads aligned words }
+  if (Length(s) > 0) and (s[Length(s)] = #0) then
+  begin
+    DataEnsure(4);
+    while (DataLen and 3) <> 0 do begin Data[DataLen] := 0; Inc(DataLen); end;
+  end;
   CStrText[CStrCount] := s;
   CStrOff[CStrCount] := DataLen;
   CStrNext[CStrCount] := CStrHead[h];

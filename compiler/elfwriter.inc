@@ -7030,8 +7030,11 @@ begin
     for i := 0 to CStrCount - 1 do
       if CStrOff[i] + Length(CStrText[i]) + 1 <= DataLen then
       begin
-        ObjDCutAdd(0, CStrOff[i], CStrOff[i] + Length(CStrText[i]) + 1,
-                   'pxx.cstr' + AIntToStr(i));
+        { a wide literal's keeps the alignment InternCStr gave it }
+        if (Length(CStrText[i]) > 0) and (CStrText[i][Length(CStrText[i])] = #0) then
+          ObjDCutAdd(0, CStrOff[i], CStrOff[i] + Length(CStrText[i]) + 1, 'pxx.cwstr' + AIntToStr(i))
+        else
+          ObjDCutAdd(0, CStrOff[i], CStrOff[i] + Length(CStrText[i]) + 1, 'pxx.cstr' + AIntToStr(i));
         ODCRo[ODCCount - 1] := True;
       end;
   end;
