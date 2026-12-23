@@ -4940,7 +4940,8 @@ begin
       PyParseBoolNot;
       right := CurASTNode;
     end;
-    right := PyFoldHoistSince(hSave, right);
+    left := PyBoxCallableValue(left);         { a lambda operand is a VALUE }
+    right := PyFoldHoistSince(hSave, PyBoxCallableValue(right));
     if PyBoolOpReturnsOperand(left, right) then
       node := PyMakeBoolOpValue(left, right, False)
     else
@@ -5627,7 +5628,8 @@ begin
       right := CurASTNode;
     end;
     { same rule as the `and` path: the right operand carries its own setup }
-    right := PyFoldHoistSince(hSave, right);
+    left := PyBoxCallableValue(left);         { a lambda operand is a VALUE }
+    right := PyFoldHoistSince(hSave, PyBoxCallableValue(right));
     if PyBoolOpReturnsOperand(left, right) then
       node := PyMakeBoolOpValue(left, right, True)
     else
@@ -5671,7 +5673,8 @@ begin
       attach each operand's setup to THAT operand -- and its own header says so.
       When nothing was hoisted it returns the node unchanged, so the common case
       allocates nothing. }
-    left := PyFoldHoistSince(thenSave, left);
+    { a lambda arm is boxed here: its raw pointer joins no other arm's type }
+    left := PyFoldHoistSince(thenSave, PyBoxCallableValue(left));
     Next;
     PyParseBoolExpr;
     condNode := PyMakeTruthy(CurASTNode);
@@ -5691,7 +5694,7 @@ begin
       PyParseBoolExpr;
     { ...and the same for the else arm, which is why a bare `{}` there was
       being ALLOCATED on every evaluation whether or not it was selected. }
-    elseNode := PyFoldHoistSince(elseSave, CurASTNode);
+    elseNode := PyFoldHoistSince(elseSave, PyBoxCallableValue(CurASTNode));
     pairNode := AllocNode(AN_PAIR);
     ASTLeft[pairNode] := left;
     ASTRight[pairNode] := elseNode;
@@ -17625,6 +17628,30 @@ begin
   end;
 end;
 
+{ CurTok is the first argument: a `*xs` among them, or not two to four. }
+function PyJoinTakesList: Boolean;
+var i, depth, n: Integer;
+begin
+  Result := False;
+  depth := 0;
+  n := 1;
+  i := TokPos - 1;
+  while i < TokCount do
+  begin
+    case Tokens[i].Kind of
+      tkLParen, tkLBrack, tkBegin: Inc(depth);
+      tkRBrack, tkEnd: Dec(depth);
+      tkRParen: begin if depth = 0 then Break; Dec(depth); end;
+      tkComma: if (depth = 0) and (Tokens[i + 1].Kind <> tkRParen) then Inc(n);
+      tkStar: if (depth = 0) and ((i = TokPos - 1) or (Tokens[i - 1].Kind = tkComma)) then
+              begin Result := True; Exit; end;
+      tkEOF: Exit;
+    end;
+    Inc(i);
+  end;
+  Result := (n = 1) or (n > 4);
+end;
+
 function PyParseStdlibCall(const pname: AnsiString; nTok: Integer): Integer;
 var procIdx, callNode, argNode, lastArg, i, nArgs: Integer;
     kwIdx, kwHead: Integer; anyKw: Boolean; dotted: AnsiString;   { keyword arguments }
@@ -17675,6 +17702,17 @@ begin
   ASTTk[callNode] := Ord(Procs[procIdx].RetType);
   ASTRight[callNode] := ProcRetRecId[procIdx];
   ASTLeft[callNode] := -1;
+  { `os.path.join(*parts)`, and more parts than the overloads take }
+  if (pname = 'pyos_path_join') and PyJoinTakesList then
+  begin
+    i := PyParseStarredList;
+    Expect(tkRParen, ')');
+    ASTIVal[callNode] := FindProc('pyos_path_join_l');
+    lastArg := -1;
+    ASTLeft[callNode] := PyKwTakeArg(lastArg, PyMakeIdent(i), tyUnknown);
+    Result := callNode;
+    Exit;
+  end;
   if CurTok.Kind <> tkRParen then
     repeat
       if CurTok.Kind = tkRParen then Break;   { a trailing comma before ) }
@@ -21000,6 +21038,25 @@ begin
   Result := thunkPi;
 end;
 
+{ A Pascal routine with no other of its name: which overload a value of it means
+  is then not a question, and a class parameter (struct.unpack's bytes) is
+  unboxed from the wrapper's Variant like at any call. With several, a class one
+  must not be taken where the argument may be an int. }
+function PyIsOnlyPascalOverload(pi: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if PyProcIsNilPyDef(pi) then Exit;
+  i := ProcChainHead(Procs[pi].Name);
+  while i >= 0 do
+  begin
+    if (i <> pi) and (ProcUnitIdx[i] = ProcUnitIdx[pi]) and
+       CaseEqual(Procs[i].Name, Procs[pi].Name) then Exit;
+    i := ProcHashNext[i];
+  end;
+  Result := True;
+end;
+
 { The function-object VALUE for an ALREADY-RESOLVED proc. Split out of
   PyMakeFuncValue so a caller holding a proc index but no token to consume —
   the `from mod import f as g` alias desugar — builds the identical value
@@ -21126,7 +21183,8 @@ begin
       Variant-coercible, and demanding that it be rejected every pylib builtin
       that spells an optional argument as `key: Pointer = nil`. }
     for wpj := 0 to reqArity - 1 do
-      if (not PyScalarWrappableParamType(Procs[pi].Params[wpj].TypeKind)) or
+      if (not (PyScalarWrappableParamType(Procs[pi].Params[wpj].TypeKind) or
+               ((Procs[pi].Params[wpj].TypeKind = tyClass) and PyIsOnlyPascalOverload(pi)))) or
          Procs[pi].Params[wpj].IsArray or
          (ProcParamExplicitByRef[pi * MAX_PROC_PARAMS + wpj] and
           (not ProcParamIsConst[pi * MAX_PROC_PARAMS + wpj])) then
@@ -50498,6 +50556,15 @@ begin
               else Inc(dfltE);
           end;
         end;
+      end
+      else if (Tokens[i].Kind = tkStar) and (i + 1 < hdrStop) and
+              (Tokens[i + 1].Kind = tkStar) then
+      begin
+        { `**kw` lexes as TWO tkStar; read as `*kw`, every call passing it a
+          keyword was dropped as another def's, and with it the sites that
+          leave this parameter at None }
+        seenStar := True; hdrKw := True;
+        Inc(i);
       end
       else if Tokens[i].Kind = tkStar then
       begin

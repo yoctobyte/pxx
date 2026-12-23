@@ -2492,6 +2492,217 @@ begin
   end;
 end;
 
+{ A stdlib name the compiler serves at the CALL (PyStdlibCallProc: argument
+  guards, arity, defaults) has no routine to hand out as a value, so
+  `key=os.path.basename` or `f = os.getcwd` becomes the lambda that makes that
+  call. Its parameters, '|' between them: 'y=' has the default None, '*r'
+  collects, 'exist_ok:' is a keyword with the default False. '-' = not one. }
+function PyShimValueParams(const dotted: AnsiString): AnsiString;
+begin
+  Result := '-';
+  if (dotted = 'os.getcwd') or (dotted = 'os.getpid') or (dotted = 'os.getuid') or
+     (dotted = 'os.geteuid') or (dotted = 'os.getgid') or
+     (dotted = 'sys.stdin.read') or (dotted = 'sys.stdin.readline') or
+     (dotted = 'sys.stdin.isatty') or (dotted = 'sys.stdout.flush') or
+     (dotted = 'sys.stdout.isatty') or (dotted = 'sys.stderr.flush') or
+     (dotted = 'sys.stderr.isatty') or (dotted = 'random.random') then
+    Result := ''
+  else if (dotted = 'os.path.isabs') or (dotted = 'os.path.exists') or
+     (dotted = 'os.path.abspath') or (dotted = 'os.path.dirname') or
+     (dotted = 'os.path.basename') or (dotted = 'os.path.isdir') or
+     (dotted = 'os.path.isfile') or (dotted = 'os.path.splitext') or
+     (dotted = 'os.path.split') or (dotted = 'os.path.normpath') or
+     (dotted = 'os.path.getsize') or (dotted = 'os.path.getmtime') or
+     (dotted = 'os.path.expanduser') or (dotted = 'os.remove') or
+     (dotted = 'os.stat') or (dotted = 'os.listdir') or (dotted = 'os.mkdir') or
+     (dotted = 'os.rmdir') or (dotted = 'sys.stdout.write') or
+     (dotted = 'sys.stderr.write') or (dotted = 'textwrap.dedent') or
+     (dotted = 'random.choice') or (dotted = 'random.shuffle') or
+     (dotted = 'random.seed') then
+    Result := 'x'
+  else if (dotted = 'os.rename') or (dotted = 'os.replace') or
+     (dotted = 'random.randint') or (dotted = 'random.uniform') then
+    Result := 'x|y'
+  else if (dotted = 'os.environ.get') or (dotted = 'os.getenv') then
+    Result := 'x|y='
+  else if dotted = 'os.path.join' then
+    Result := 'x|*r'
+  else if dotted = 'os.makedirs' then
+    Result := 'x|exist_ok:';
+end;
+
+{ Replace Tokens[at .. at+n-1], the name as written, by the lambda. }
+procedure PyShimValueLambda(at, n: Integer; const params: AnsiString);
+var out: array of TRawToken; cnt, pass, i, line: Integer; rest, p: AnsiString; first: Boolean;
+
+  procedure Add(k: TTokenKind; const sv: AnsiString);
+  begin
+    PyEmitToken(k, 0, line, sv);        { into the pool, then lifted off the end }
+    Dec(TokCount);
+    out[cnt] := Tokens[TokCount];
+    Inc(cnt);
+  end;
+
+begin
+  SetLength(out, 40);
+  cnt := 0;
+  line := Tokens[at].Line;
+  Add(tkLParen, '');
+  Add(tkIdent, 'lambda');
+  for pass := 0 to 1 do
+  begin
+    if pass = 1 then
+    begin
+      Add(tkColon, '');
+      for i := 0 to n - 1 do begin out[cnt] := Tokens[at + i]; Inc(cnt); end;
+      Add(tkLParen, '');
+    end;
+    rest := params;
+    first := True;
+    while rest <> '' do
+    begin
+      i := Pos('|', rest);
+      if i = 0 then begin p := rest; rest := ''; end
+      else begin p := Copy(rest, 1, i - 1); rest := Copy(rest, i + 1, Length(rest) - i); end;
+      if not first then Add(tkComma, '');
+      first := False;
+      if p[1] = '*' then
+      begin
+        Add(tkStar, '');
+        Add(tkIdent, Copy(p, 2, Length(p) - 1));
+      end
+      else if p[Length(p)] = '=' then
+      begin
+        Add(tkIdent, Copy(p, 1, Length(p) - 1));
+        if pass = 0 then begin Add(tkAssign, ''); Add(tkNil, ''); end;
+      end
+      else if p[Length(p)] = ':' then
+      begin
+        Add(tkIdent, Copy(p, 1, Length(p) - 1));
+        Add(tkAssign, '');
+        if pass = 0 then Add(tkFalse, '') else Add(tkIdent, Copy(p, 1, Length(p) - 1));
+      end
+      else
+        Add(tkIdent, p);
+    end;
+  end;
+  Add(tkRParen, '');
+  Add(tkRParen, '');
+  { the first n over the name itself, the rest inserted after it }
+  for i := 0 to n - 1 do Tokens[at + i] := out[i];
+  for i := n to cnt - 1 do out[i - n] := out[i];
+  InsertTokens(at + n, out, cnt - n);
+end;
+
+{ Is the imported name nm bound any other way in this file (an assignment, a
+  parameter, a loop or `as` target)? Then a bare `nm` may not mean the import. }
+function PyShimNameRebound(lo: Integer; const nm: AnsiString; importTok: Integer): Boolean;
+var i, j: Integer;
+begin
+  Result := True;
+  i := lo;
+  while i < TokCount do
+  begin
+    if (i <> importTok) and PyNcIs(i, nm) and
+       not ((i > lo) and (Tokens[i - 1].Kind = tkDot)) then
+    begin
+      if (i > lo) and ((Tokens[i - 1].Kind = tkFunction) or (Tokens[i - 1].Kind = tkClass) or
+         PyNcIs(i - 1, 'as') or PyNcIs(i - 1, 'for') or PyNcIs(i - 1, 'lambda') or
+         PyNcIs(i - 1, 'global') or PyNcIs(i - 1, 'del')) then Exit;
+      if (i + 1 < TokCount) and (Tokens[i + 1].Kind in [tkAssign, tkColon]) and
+         PyNcLineStart(i, lo) then Exit;
+      { anywhere in a line that opens a def or for, or that holds a lambda }
+      j := i;
+      while not PyNcLineStart(j, lo) do
+      begin
+        Dec(j);
+        if PyNcIs(j, 'lambda') then Exit;
+      end;
+      if Tokens[j].Kind = tkFunction then Exit;
+      if (j = i) and (Tokens[i + 1].Kind = tkComma) then Exit;   { a, b = .. }
+    end;
+    Inc(i);
+  end;
+  Result := False;
+end;
+
+procedure PyShimValues(lo: Integer);
+var i, n, j, k, na: Integer; dotted, params, modName: AnsiString;
+    aName, aParams: array[0..31] of AnsiString; asValue: Boolean;
+begin
+  na := 0;
+  i := lo;
+  while i < TokCount do
+  begin
+    { `from os.path import basename, join as j` }
+    if PyNcIs(i, 'from') and PyNcLineStart(i, lo) then
+    begin
+      modName := '';
+      j := i + 1;
+      while (j < TokCount) and (Tokens[j].Kind in [tkIdent, tkDot]) do
+      begin
+        if Tokens[j].Kind = tkDot then modName := modName + '.'
+        else modName := modName + PyLexTokText(j);
+        Inc(j);
+      end;
+      if (j < TokCount) and (Tokens[j].Kind = tkUses) and
+         ((modName = 'os') or (modName = 'os.path') or (modName = 'random') or
+          (modName = 'textwrap')) then
+        while (j + 1 < TokCount) and (Tokens[j + 1].Kind in [tkIdent, tkLParen, tkComma, tkRParen]) do
+        begin
+          Inc(j);
+          if Tokens[j].Kind <> tkIdent then Continue;
+          params := PyShimValueParams(modName + '.' + PyLexTokText(j));
+          if (j + 2 < TokCount) and PyNcIs(j + 1, 'as') then Inc(j, 2);
+          if (params <> '-') and (na <= High(aName)) and
+             not PyShimNameRebound(lo, PyLexTokText(j), j) then
+          begin
+            aName[na] := PyLexTokText(j);
+            aParams[na] := params;
+            Inc(na);
+          end;
+        end;
+      while (j < TokCount) and not (Tokens[j].Kind in [tkNewline, tkEOF]) do Inc(j);
+      i := j;
+      Continue;
+    end;
+    if (Tokens[i].Kind <> tkIdent) or ((i > lo) and
+       ((Tokens[i - 1].Kind in [tkDot, tkFunction, tkClass, tkUses]) or PyNcIs(i - 1, 'as'))) then
+    begin
+      Inc(i);
+      Continue;
+    end;
+    { the whole dotted name }
+    n := 1;
+    params := '-';
+    if PyNcIs(i, 'os') or PyNcIs(i, 'sys') or PyNcIs(i, 'random') or PyNcIs(i, 'textwrap') then
+    begin
+      dotted := PyLexTokText(i);
+      while (i + n + 1 < TokCount) and (n < 5) and (Tokens[i + n].Kind = tkDot) and
+            (Tokens[i + n + 1].Kind = tkIdent) do
+      begin
+        dotted := dotted + '.' + PyLexTokText(i + n + 1);
+        Inc(n, 2);
+      end;
+      if n > 1 then params := PyShimValueParams(dotted);
+    end
+    else
+      for k := 0 to na - 1 do
+        if PyNcIs(i, aName[k]) then params := aParams[k];
+    { not a call, a member of it, a keyword label or a store }
+    asValue := (params <> '-') and (i + n < TokCount) and
+               not (Tokens[i + n].Kind in [tkLParen, tkDot, tkAssign]);
+    if asValue then
+    begin
+      j := TokCount;
+      PyShimValueLambda(i, n, params);
+      Inc(i, n + (TokCount - j));
+    end
+    else
+      Inc(i, n);
+  end;
+end;
+
 procedure PyLexAll(SupportLineNumbers: Boolean);
 var
   P: Integer;
@@ -3302,6 +3513,7 @@ begin
   PyClassBodySemicolons(streamBase, TokCount);
   PyClassReceiverSelf(streamBase, TokCount);
   PyCondDefRebind(streamBase, TokCount);
+  PyShimValues(streamBase);
 end;
 
 { Lex a `.py` MODULE into the token stream, after whatever is already there,

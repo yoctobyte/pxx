@@ -786,6 +786,7 @@ AN_BLOCK Right -1
 AN_CALL Left -1
 AN_CALL Left ASTRight[lnArg]
 AN_CALL Left AllocNode(AN_ARG)
+AN_CALL Left PyKwTakeArg(lastArg, PyMakeIdent(i), tyUnknown)
 AN_CALL Left a
 AN_CALL Left a0
 AN_CALL Left a1

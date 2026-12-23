@@ -1,0 +1,38 @@
+import os
+import sys
+import random
+from os.path import basename, join as j2, exists
+from os import getcwd
+f = os.path.join
+print(f("a"), f("a", "b"), f("a", "b", "c"), f("a", "b", "c", "d", "e"))
+parts = ["x", "y", "z"]
+print(os.path.join(*parts), os.path.join("r", *parts), os.path.join("a"), os.path.join("a", "/b", "c", "d", "e"))
+print(sorted(["b/a", "a/b", "c/0"], key=os.path.basename))
+print(list(map(os.path.dirname, ["a/b", "c/d/e"])))
+print(sorted(["b/a", "a/b"], key=basename), j2("a", "b"), list(map(j2, ["a", "b"], ["c", "d"])))
+g = os.getcwd
+print(g() == os.getcwd(), getcwd() == g())
+ops = {"base": os.path.basename, "env": os.environ.get, "cwd": getcwd}
+print(ops["base"]("q/w"), ops["env"]("NOPE_X"), ops["env"]("NOPE_X", "dflt"), ops["cwd"]() == g())
+def walk(p, test=os.path.isdir, *more):
+    return test(p)
+print(walk("/tmp"), walk("/tmp", exists), walk("/nope", exists))
+w = sys.stdout.write
+n = w("hello\n")
+print(n)
+r = random.randint
+print(r(3, 3), [fn("/tmp") for fn in (os.path.exists, os.path.isdir, os.path.isfile)])
+class A:
+    def __init__(self, reader=sys.stdin.readline):
+        self.reader = reader
+    def go(self):
+        return self.reader()
+print(repr(A().go()))
+for line in iter(sys.stdin.readline, ""):
+    print("line", line.strip())
+if os.path.exists is not None:
+    print("ok")
+try:
+    f("a", 5)
+except TypeError as e:
+    print("TypeError")

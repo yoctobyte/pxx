@@ -162,6 +162,8 @@ const
     `list(b)` answering [] was a SILENT wrong value rather than a missing
     feature. bug-n-the-old-style-iteration-protocol-reaches-only-the-for-loop }
   PYITER_K_SEQOBJ = 12;
+  { iter(f, sentinel): f() until it answers the sentinel; FSrc = [f, sentinel] }
+  PYITER_K_CALL   = 13;
 
 type
   TPyVarRec = record
@@ -1767,6 +1769,7 @@ function pyos_path_join(const a: AnsiString; const b: AnsiString): AnsiString;
   (bug-nilpy-stdlib-shim-table-cannot-reach-an-overload, sighting 3). }
 function pyos_path_join(const a, b, c: AnsiString): AnsiString; overload;
 function pyos_path_join(const a, b, c, d: AnsiString): AnsiString; overload;
+function pyos_path_join_l(parts: TPyList): AnsiString;
 function pyos_path_dirname(const p: AnsiString): AnsiString;
 function pyos_path_basename(const p: AnsiString): AnsiString;
 { os.path.isdir / os.path.isfile — a MISSING path is False, not an error, which
@@ -3226,6 +3229,7 @@ function iter(b: TPyBytes): TPyIter; overload;
 function iter(const s: AnsiString): TPyIter; overload;
 function iter(const v: Variant): TPyIter; overload;
 function iter(r: TPyRange): TPyIter; overload;
+function iter(const f, sentinel: Variant): TPyIter; overload;
 function next(it: TPyIter): Variant; overload;
 function next(it: TPyIter; const dflt: Variant): Variant; overload;
 { Append the callee's OWN trailing defaults to `args` until it holds `want`
@@ -17915,6 +17919,22 @@ begin
   Result := pyos_path_join(pyos_path_join(a, b), c);
 end;
 
+function pyos_path_join_l(parts: TPyList): AnsiString;
+var i: Integer;
+begin
+  if parts.count = 0 then
+    raise TypeError.Create('join() missing 1 required positional argument: ''a''');
+  Result := '';
+  for i := 0 to parts.count - 1 do
+  begin
+    if not pyvar_is_strtag(parts.at(i)) then
+      raise TypeError.Create('join() argument must be str, bytes, or os.PathLike object, not ''' +
+                             PyVarTypeNameOf(parts.at(i)) + '''');
+    if i = 0 then Result := pystr_of(parts.at(i))
+    else Result := pyos_path_join(Result, pystr_of(parts.at(i)));
+  end;
+end;
+
 function pyos_path_join(const a, b, c, d: AnsiString): AnsiString; overload;
 begin
   Result := pyos_path_join(pyos_path_join(pyos_path_join(a, b), c), d);
@@ -19444,6 +19464,17 @@ begin
     Result := True;
     Exit;
   end;
+  if it.FKind = PYITER_K_CALL then
+  begin
+    if PyCall0Hook = nil then
+      raise TypeError.Create('iter(): callable dispatch is unavailable');
+    mv := PyCall0Hook(it.FSrc.at(0));
+    if pyeq_v(mv, it.FSrc.at(1)) then begin it.FEnd := True; Exit; end;
+    it.FBox.put(0, mv);
+    it.FHas := True;
+    Result := True;
+    Exit;
+  end;
   if it.FKind = PYITER_K_FILTER then
   begin
     while pyiter_has(it.FUp) do
@@ -20493,6 +20524,7 @@ begin
   else if it.FKind = PYITER_K_REV then Result := 'list_reverseiterator'
   else if it.FKind = PYITER_K_REVSTR then Result := 'reversed'
   else if it.FKind = PYITER_K_MAP then Result := 'map'
+  else if it.FKind = PYITER_K_CALL then Result := 'callable_iterator'
   else if it.FKind = PYITER_K_FILTER then Result := 'filter'
   else if it.FKind = PYITER_K_ENUM then Result := 'enumerate'
   else if (it.FKind = PYITER_K_ZIP) or (it.FKind = PYITER_K_ZIPN) then Result := 'zip'
@@ -20605,6 +20637,17 @@ end;
 function len(r: TPyRange): Integer; overload;
 begin
   Result := Integer(pyrange_len(r));
+end;
+
+function iter(const f, sentinel: Variant): TPyIter; overload;
+begin
+  if not callable(f) then
+    raise TypeError.Create('iter(v, w): v must be callable');
+  Result := TPyIter.Create;
+  Result.FKind := PYITER_K_CALL;
+  Result.FSrc := TPyList.Create;      { Create's reference is the cursor's }
+  Result.FSrc.append(f);
+  Result.FSrc.append(sentinel);
 end;
 
 function iter(r: TPyRange): TPyIter; overload;

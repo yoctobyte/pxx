@@ -1,0 +1,60 @@
+import os
+import os.path
+import random
+from os.path import exists, join, dirname as dn, basename
+def chk(exists, a):
+    return exists, a
+def loop(xs):
+    out = []
+    for basename in xs:
+        out.append(basename)
+    return out
+print(chk(1, 2), loop(["p", "q"]), exists("/tmp"))
+class H:
+    join = "attr"
+    def __init__(self):
+        self.exists = 3
+        self.getcwd = 4
+    def get(self):
+        return self.exists, self.getcwd, self.join
+print(H().get())
+def kw(join=None, **k):
+    return join, sorted(k.items())
+print(kw(join=5), kw(dn=1))
+print(list(map(dn, ["a/b"])), (dn)("x/y"), [dn][0]("q/r"))
+d = dn if len("a") else None
+print(d("m/n"))
+print(callable(os.path.exists), callable(dn))
+p = "/tmp/pxx_iter_probe.txt"
+with open(p, "w") as fh:
+    fh.write("abcdefghij\nsecond\n")
+with open(p) as fh:
+    for chunk in iter(lambda: fh.read(4), ""):
+        print(repr(chunk), end=" ")
+print()
+with open(p) as fh:
+    for line in iter(fh.readline, ""):
+        print(repr(line))
+c = [0]
+def tick():
+    c[0] += 1
+    return c[0]
+it = iter(tick, 4)
+print(next(it), next(it), list(it), next(it, "end"), c)
+print(type(it).__name__, sum(iter([1, 2, 3].pop, 1)))
+try:
+    iter(5, 6)
+except TypeError as e:
+    print(e)
+(os.remove)(p)
+print(os.path.exists(p))
+def lk(n):
+    t = 0
+    for i in range(n):
+        s = [str(i), "stop", "x"]
+        for v in iter(s.pop, "stop"):
+            t += len(v)
+        for q in map(os.path.basename, ["a/b"]):
+            t += len(q)
+    return t
+print(lk(3000))

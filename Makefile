@@ -6290,6 +6290,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_none_default_beside_kwargs.npy $(TESTTMP)/test_nilpy_nonekw26
+	$(TESTTMP)/test_nilpy_nonekw26 | diff -u test/test_nilpy_a_none_default_beside_kwargs.expected -
+	./$(COMPILER) test/test_nilpy_a_lambda_as_an_arm_or_operand.npy $(TESTTMP)/test_nilpy_lamarm26
+	$(TESTTMP)/test_nilpy_lamarm26 | diff -u test/test_nilpy_a_lambda_as_an_arm_or_operand.expected -
+	./$(COMPILER) test/test_nilpy_a_stdlib_name_shadowed_and_iter_with_a_sentinel.npy $(TESTTMP)/test_nilpy_stdval226
+	$(TESTTMP)/test_nilpy_stdval226 | diff -u test/test_nilpy_a_stdlib_name_shadowed_and_iter_with_a_sentinel.expected -
+	./$(COMPILER) test/test_nilpy_a_stdlib_function_as_a_value.npy $(TESTTMP)/test_nilpy_stdval26
+	printf "l1\nl2\nl3\n" | $(TESTTMP)/test_nilpy_stdval26 | diff -u test/test_nilpy_a_stdlib_function_as_a_value.expected -
+	./$(COMPILER) test/test_nilpy_a_shim_taking_bytes_as_a_value.npy $(TESTTMP)/test_nilpy_shimbytes26
+	$(TESTTMP)/test_nilpy_shimbytes26 | diff -u test/test_nilpy_a_shim_taking_bytes_as_a_value.expected -
 	./$(COMPILER) test/test_nilpy_a_class_named_like_a_stdlib_callable.npy $(TESTTMP)/test_nilpy_clsstd26
 	$(TESTTMP)/test_nilpy_clsstd26 | diff -u test/test_nilpy_a_class_named_like_a_stdlib_callable.expected -
 	./$(COMPILER) test/test_nilpy_a_nested_def_writes_a_nonlocal_its_owner_rebinds.npy $(TESTTMP)/test_nilpy_nlrebind26

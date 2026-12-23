@@ -1,0 +1,16 @@
+a a/b a/b/c a/b/c/d/e
+x/y/z r/x/y/z a /b/c/d/e
+['c/0', 'b/a', 'a/b']
+['a', 'c/d']
+['b/a', 'a/b'] a/b ['a/c', 'b/d']
+True True
+w None dflt True
+True True False
+hello
+6
+3 [True, True, False]
+'l1\n'
+line l2
+line l3
+ok
+TypeError

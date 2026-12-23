@@ -1,0 +1,33 @@
+import struct
+import re
+import json
+p = struct.pack("<f", 1.5)
+f = struct.unpack
+print(f("<f", p), f("<f", p))
+u = struct.unpack_from
+print(u("<f", p))
+print(u("<f", p, 0))
+print(u("<f", p, offset=0))
+g = struct.pack
+print(g("<f", 1.5))
+c = struct.calcsize
+print(c("<3f"))
+fs = {"u": struct.unpack}
+print(fs["u"]("<H", b"\x01\x02"))
+print(list(map(lambda b: struct.unpack("<H", b)[0], [b"\x01\x00", b"\x02\x00"])))
+def ap(fn, *a):
+    return fn(*a)
+print(ap(struct.unpack, "<H", b"\x05\x00"))
+try:
+    f("<f", 5)
+except TypeError as e:
+    print("TypeError")
+import binascii, base64, zlib
+h = binascii.hexlify
+print(h(b"ab"))
+e = base64.b64encode
+print(e(b"hello"), base64.b64decode(e(b"hello")))
+cr = zlib.crc32
+print(cr(b"hello"))
+j = ",".join
+print(j(["a", "b"]))

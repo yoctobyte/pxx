@@ -1,0 +1,14 @@
+(1, 2) ['p', 'q'] True
+(3, 4, 'attr')
+(5, []) (None, [('dn', 1)])
+['a'] x q
+m
+True True
+'abcd' 'efgh' 'ij\ns' 'econ' 'd\n' 
+'abcdefghij\n'
+'second\n'
+1 2 [3] end [4]
+callable_iterator 5
+iter(v, w): v must be callable
+False
+6000

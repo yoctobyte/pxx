@@ -1,0 +1,40 @@
+c = 1
+g = (lambda x: x + 1) if c else None
+print(g(1))
+h = lambda x: x + 2 if x else 0
+print(h(1))
+def df(x):
+    return x * 2
+k = df if c else None
+print(k(4))
+m = None if not c else (lambda x: x)
+print(m(9))
+n = (lambda x: 1) if c else (lambda x: 2)
+print(n(0))
+q = (lambda x: 1) if c else df
+print(q(0))
+r = None
+s = r or (lambda x: x + 7)
+print(s(1))
+t = (lambda x: x + 8) or None
+print(t(1))
+u = c and (lambda x: x + 9)
+print(u(1))
+def pick(flag):
+    y = 10
+    return (lambda x: x + y) if flag else (lambda x: x - y)
+print(pick(1)(5), pick(0)(5))
+def go(fn=None):
+    fn = fn or (lambda: "none")
+    return fn()
+print(go(), go(lambda: "given"))
+print(sorted([3, 1, 2], key=(lambda v: -v) if c else None))
+z = [f if f else (lambda: 0) for f in (None, lambda: 5)]
+print([q() for q in z])
+def lk(n):
+    t = 0
+    for i in range(n):
+        f = (lambda x: x + i) if i % 2 else (lambda x: x)
+        t += f(1)
+    return t
+print(lk(3000))

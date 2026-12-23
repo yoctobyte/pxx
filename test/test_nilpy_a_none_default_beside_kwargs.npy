@@ -1,0 +1,40 @@
+def a1(j=None):
+    return j
+print(a1(j=5), a1())
+def a2(j=None, **k):
+    return j
+print(a2(5), a2())
+def a3(j=None, **k):
+    return j
+print(a3(j=5), a3(z=1))
+def a4(j=None, **k):
+    return j, 1
+print(a4(j=5), a4(z=1))
+def a5(j=None):
+    return j, 1
+print(a5(5), a5())
+def a6(j=None, *r):
+    return j, 1
+print(a6(5), a6())
+def a7(j=None, **k):
+    if j is None:
+        return "none"
+    return "val", j
+print(a7(j=5), a7(z=1), a7())
+def a3(j=None, **k):
+    return j
+print(a3(z=1), a3(j=5))
+def b3(j=None, **k):
+    return j
+print(b3(z=1))
+print(b3(j=5))
+def c3(j=None, **k):
+    return j
+x = c3(j=5)
+y = c3(z=1)
+print(x, y)
+def d3(j=None, **k):
+    print(j)
+d3(j=5)
+d3(z=1)
+d3(z=1, j="s")

@@ -16,7 +16,7 @@ track: N
 type: bug
 prio: 45
 owner: unassigned
-status: open
+status: done
 ---
 
 ## Measured 2026-09-13 (frankS), at the commit fixing the return/parameter gates
@@ -126,3 +126,13 @@ the two the obvious one-liner breaks, they were found by running them and not by
 predicting them, and a fixture asserting only `struct.unpack` would certify the
 regression. `f = struct.pack; f("<f", 1.5)` and `f = struct.calcsize; f("<3f")`
 must also keep working -- same module, same door.
+
+## Fixed
+
+A class parameter is wrappable when the routine is a Pascal one with no other
+overload in its unit (`PyIsOnlyPascalOverload`): there is then no overload to
+choose wrongly, and the ordinary Variant coercion unboxes the object (an `int`
+raises TypeError, as in CPython). Overloaded routines keep the old answer.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
