@@ -6302,6 +6302,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_class_attribute_overridden_in_another_module.npy $(TESTTMP)/test_nilpy_clsownmod26
+	$(TESTTMP)/test_nilpy_clsownmod26 | diff -u test/test_nilpy_a_class_attribute_overridden_in_another_module.expected -
+	./$(COMPILER) test/test_nilpy_a_store_through_a_subclass_makes_its_own_attribute.npy $(TESTTMP)/test_nilpy_clsown26
+	$(TESTTMP)/test_nilpy_clsown26 | diff -u test/test_nilpy_a_store_through_a_subclass_makes_its_own_attribute.expected -
 	./$(COMPILER) test/test_nilpy_contains_on_a_dynamic_object.npy $(TESTTMP)/test_nilpy_containsdyn26
 	$(TESTTMP)/test_nilpy_containsdyn26 | diff -u test/test_nilpy_contains_on_a_dynamic_object.expected -
 	./$(COMPILER) test/test_nilpy_class_attribute_across_modules.npy $(TESTTMP)/test_nilpy_clsattrmod26

@@ -1,0 +1,138 @@
+class U:
+    b = 0
+    tag = "u"
+    seen = []
+    def show(self):
+        return (self.b, self.tag)
+    @classmethod
+    def bump(cls):
+        cls.b += 1
+        return cls.b
+class V(U):
+    pass
+class W(V):
+    pass
+V.b = 1
+print(V.b, U.b, V().b, U().b, W.b, W().b)
+print(V().show(), U().show(), W().show())
+U.tag = "x"
+print(V.tag, W.tag, U.tag)
+W.tag = "w"
+U.tag = "y"
+print(V.tag, W.tag, U.tag, W().show())
+V.b += 5
+print(V.b, U.b, W.b)
+print(W.bump(), W.b, V.b, U.b)
+V.seen.append(1)
+print(U.seen)
+V.seen = [2]
+print(U.seen, V.seen, W.seen)
+if V.b > 3: V.tag = 2.5
+print(V.tag, U.tag, W.tag)
+class Ub:
+    b = 0
+    def show(self):
+        return self.b
+class Vb(Ub):
+    b = 0
+class Wb(Vb):
+    pass
+Vb.b = 1
+print(Vb.b, Ub.b, Vb().b, Ub().b, Wb.b, Wb().b, Vb().show(), Wb().show())
+class Uc:
+    b = 0
+    def show(self):
+        return self.b
+    def put(self, v):
+        self.b = v
+class Vc(Uc):
+    b = 5
+v = Vc()
+w = Vc()
+print(v.show(), w.b)
+v.put(9)
+Vc.b = 6
+print(v.show(), w.show(), Uc().show(), v.b, w.b, Vc.b, Uc.b)
+Uc.b = 1
+print(v.b, w.b, Uc().b, Vc.b, Uc.b)
+class Ue:
+    b = 0
+    @classmethod
+    def bump(cls):
+        cls.b += 1
+        return cls.b
+class Ve(Ue):
+    pass
+print(Ve.bump(), Ue.b, Ve.b, Ue.bump(), Ve.b, Ue.b)
+class Reg:
+    items = None
+    count = 0
+    _one = None
+    @classmethod
+    def make(cls):
+        cls.count += 1
+        if cls.count > 1:
+            return "again " + cls.__name__
+        return "first " + cls.__name__
+    @classmethod
+    def one(cls):
+        if cls._one is None:
+            cls._one = cls()
+        return cls._one
+class Af(Reg): pass
+class Bf(Reg):
+    """doc"""
+    x = 1
+class Cf(Bf):
+    def go(self):
+        self.count = 9
+        return self.count
+print(Af.make(), Af.make(), Bf.make(), Cf.make(), Reg.make())
+print(Af.count, Bf.count, Cf.count, Reg.count)
+print(Reg.make(), Reg.count, Af.count)
+print(Af.one() is Af.one(), Af.one() is Bf.one(), type(Bf.one()).__name__, type(Cf.one()).__name__)
+c = Cf()
+print(c.go(), Cf.count, c.count, Cf().count)
+class Late(Reg):
+    pass
+print(Late.count, Late.make(), Late.count, Reg.count, Late().count)
+Reg.count = 50
+print(Late.count, Reg.count)
+class Qf(Reg):
+    pass
+print(Qf.count); Reg.count = 60; print(Qf.count); Qf.count -= 1; Reg.count = 0; print(Qf.count, Qf().count)
+class Rd:
+    n = 0
+class Qd(Rd):
+    pass
+Rd.n = 60
+print(Qd.n)
+Rd.n = 61; print(Qd.n)
+print(Qd.n); Rd.n = 62; print(Qd.n); Qd.n -= 1; Rd.n = 0; print(Qd.n)
+if Rd.n == 0: Rd.n = 5; print(Rd.n, Qd.n)
+class Td(Rd):
+    pass
+print([i for i in range(Td.n)], len([Td.n for _ in (1, 2)]))
+Rd.n = 2
+print(Td.n, [i for i in range(Td.n)])
+Rd.n = 3
+def later():
+    Rd.n = 11
+    Td.n += 1
+    return Td.n, Rd.n
+print(later())
+Td.n, z = 4, 5
+print(Td.n, Rd.n, z)
+class M1:
+    k = 1
+class M2(Rd, M1):
+    pass
+M2.k = 3
+print(M2.k, M2().k)
+class P:
+    @property
+    def k(self): return 5
+    lim: int = 10
+class P2(P): pass
+P2.lim = 2.5
+print(P2.lim, P.lim, P2().lim, P2().k)

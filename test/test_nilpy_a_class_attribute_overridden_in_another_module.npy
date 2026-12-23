@@ -1,0 +1,16 @@
+import nilpy_clsown_base
+from nilpy_clsown_base import Base
+class D(Base):
+    pass
+class E(nilpy_clsown_base.Base):
+    name = "e"
+class F(E): pass
+D.n = 5
+F.name = "f"
+nilpy_clsown_base.Base.name = "b2"
+print(D.n, Base.n, E.n, D().show(), E().show(), F().show(), Base().show())
+nilpy_clsown_base.reset()
+print(D.n, Base.n, F.name, E.name, D.name)
+class Fancy(nilpy_clsown_base.Plain):
+    label = "fancy"
+print(Fancy().tell(), nilpy_clsown_base.Plain().tell())

@@ -595,6 +595,8 @@ const
   SPECIAL_IN  = 999;
 
   MAX_UCLS_FLAT   = 1024;  { (class, flattened base) rows -- see UClsFlatOwner }
+  MAX_PYRD_CLS = 4096;    { Nil Python: classes and class attributes in the redeclaration table }
+  MAX_PYRD_AT  = 16384;
   MAX_UCLASS      = 16384;  { user-defined class/record slots (incl. imported C structs) }
   { TObject's root virtuals occupy FIXED leading VMT slots in EVERY class, so a
     receiver whose STATIC type is TObject — which has no class row of its own —
@@ -6522,13 +6524,14 @@ var
     is registered, because the answer depends on classes declared LATER in the
     module than the one being lowered. Token indices, not strings, in the idiom
     of the other whole-module scans. }
-  PyRdClsTok  : array[0..255] of Integer;    { token idx of the class NAME }
-  PyRdBaseTok : array[0..255] of Integer;    { token idx of its base name, -1 = none }
+  PyRdClsTok  : array[0..MAX_PYRD_CLS - 1] of Integer;    { token idx of the class NAME }
+  PyRdBaseTok : array[0..MAX_PYRD_CLS - 1] of Integer;    { token idx of its base name, -1 = none }
   PyRdCount   : Integer;
-  PyRdAtCls   : array[0..1023] of Integer;   { index into PyRdClsTok }
-  PyRdAtTok   : array[0..1023] of Integer;   { token idx of the attribute NAME }
+  PyRdAtCls   : array[0..MAX_PYRD_AT - 1] of Integer;   { index into PyRdClsTok }
+  PyRdAtTok   : array[0..MAX_PYRD_AT - 1] of Integer;   { token idx of the attribute NAME }
   PyRdAtCount : Integer;
   PyRdScanned : Boolean;
+  PyRdGen, PyRdToks: Integer;  { TokSpliceGen and TokCount the table is of }
   PyRdOverflow: Boolean;   { table full — answer conservatively, never silently }
   PyCapName  : array of AnsiString;
   { Scratch for PyCollectCalleeCaps — the names a call to a sibling nested def

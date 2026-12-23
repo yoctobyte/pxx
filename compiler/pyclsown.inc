@@ -1,0 +1,498 @@
+{ A store to an inherited class attribute through a SUBCLASS: `V.b = 1` where b
+  is U's. In Python V gets an attribute of its own and U keeps its value. Here a
+  class attribute is one slot of the class that declares it, so the store went to
+  U's, silently.
+
+  A pass over the tokens of the whole program, before anything is parsed: V is
+  given the declaration, `b = <the value U starts with>`. While V has made no
+  store of its own, a store to U.b has to show through V, so each one (by name)
+  is followed by `V.b = V.b if V._pxx_own_b else U.b`.
+
+  `cls.b = ..` in a method of U is a store to U or to any class below it, so each
+  of those in U's module gets its own, and `cls._pxx_own_b = True` behind the
+  store says whose it was.
+
+  Not covered: a store through another variable that holds a class, and a class
+  in another module than the store. }
+
+const
+  MAX_PYOWN = 512;
+var
+  { the class statements of the program: `class` token, body, bases }
+  PyOwnTok, PyOwnLo, PyOwnHi, PyOwnMod: array[0..MAX_PYOWN - 1] of Integer;
+  PyOwnN: Integer = 0;
+
+procedure PyOwnScan;
+var idx, lo, hi, i, j, br: Integer;
+begin
+  PyOwnN := 0;
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    for i := lo to hi - 4 do
+      if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and
+         PyNcLineStart(i, lo) and (PyOwnN < MAX_PYOWN) then
+      begin
+        br := 0;
+        j := i + 2;
+        while (j < hi) and not ((br = 0) and (Tokens[j].Kind = tkColon)) do
+        begin
+          if Tokens[j].Kind in [tkLParen, tkLBrack] then Inc(br)
+          else if Tokens[j].Kind in [tkRParen, tkRBrack] then Dec(br);
+          Inc(j);
+        end;
+        PyOwnTok[PyOwnN] := i;
+        PyOwnLo[PyOwnN] := j + 1;
+        PyOwnHi[PyOwnN] := PyNcEnd(i);
+        PyOwnMod[PyOwnN] := lo;
+        if PyOwnHi[PyOwnN] < 0 then
+        begin
+          { `class V(U): pass` }
+          while (j < hi) and not (Tokens[j].Kind in [tkNewline, tkEOF]) do Inc(j);
+          PyOwnHi[PyOwnN] := j;
+        end;
+        Inc(PyOwnN);
+      end;
+    Inc(idx);
+  end;
+end;
+
+function PyOwnSame(a, b: Integer): Boolean;
+begin
+  Result := (Tokens[a].SLen = Tokens[b].SLen) and (PyLexTokText(a) = PyLexTokText(b));
+end;
+
+{ The class the name at token k means, seen from the module starting at m: that
+  module's, else the only one of the name. -1 when unknown. }
+function PyOwnClassAt(k, m: Integer): Integer;
+var c, any, n: Integer;
+begin
+  Result := -1;
+  any := -1;
+  n := 0;
+  for c := 0 to PyOwnN - 1 do
+    if PyOwnSame(PyOwnTok[c] + 1, k) then
+    begin
+      if PyOwnMod[c] = m then
+      begin
+        if Result >= 0 then begin Result := -1; Exit; end;   { defined twice }
+        Result := c;
+      end;
+      any := c;
+      Inc(n);
+    end;
+  if (Result < 0) and (n = 1) then Result := any;
+end;
+
+{ Where class c binds the name at token k in its body: the name's token, or -1.
+  isAttr: by `k = value`, not a def or a class. }
+function PyOwnBinds(c, k: Integer; out isAttr: Boolean): Integer;
+var i, d: Integer;
+begin
+  Result := -1;
+  isAttr := False;
+  d := 0;
+  if (Tokens[PyOwnLo[c]].Kind = tkNewline) and (Tokens[PyOwnLo[c] + 1].Kind = tkIndent) then d := -1;
+  for i := PyOwnLo[c] to PyOwnHi[c] - 1 do
+    if Tokens[i].Kind = tkIndent then Inc(d)
+    else if Tokens[i].Kind = tkDedent then Dec(d)
+    else if (d = 0) and (Tokens[i].Kind = tkIdent) and PyOwnSame(i, k) then
+      if (Tokens[i - 1].Kind in [tkFunction, tkClass]) or PyNcIs(i - 1, 'def') then
+      begin
+        Result := i;
+        Exit;
+      end
+      else if (Tokens[i + 1].Kind in [tkAssign, tkColon]) and
+              ((i = PyOwnLo[c]) or
+               (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon])) then
+      begin
+        isAttr := (Tokens[i + 1].Kind = tkAssign) or (PyClsAttrEqIdx(i, PyOwnHi[c]) > 0);
+        Result := i;
+        Exit;
+      end;
+end;
+
+{ The nearest base of c, at any distance, that binds the name at k; via = the
+  token range of the direct base it comes through. }
+function PyOwnBase(c, k, depth: Integer; out at, viaLo, viaHi: Integer; out isAttr: Boolean): Integer;
+var i, e, b, l, h: Integer;
+begin
+  Result := -1;
+  if (depth > 40) or (Tokens[PyOwnTok[c] + 2].Kind <> tkLParen) then Exit;
+  i := PyOwnTok[c] + 3;
+  while Tokens[i].Kind = tkIdent do
+  begin
+    e := i;
+    while (Tokens[e + 1].Kind = tkDot) and (Tokens[e + 2].Kind = tkIdent) do e := e + 2;
+    if not (Tokens[e + 1].Kind in [tkComma, tkRParen]) then Exit;
+    b := PyOwnClassAt(e, PyOwnMod[c]);
+    if b >= 0 then
+    begin
+      at := PyOwnBinds(b, k, isAttr);
+      Result := b;
+      if at < 0 then Result := PyOwnBase(b, k, depth + 1, at, l, h, isAttr);
+      viaLo := i;
+      viaHi := e;
+      if Result >= 0 then Exit;
+    end;
+    if Tokens[e + 1].Kind <> tkComma then Exit;
+    i := e + 2;
+  end;
+end;
+
+{ Does c descend from a? }
+function PyOwnIsBelow(c, a, depth: Integer): Boolean;
+var i, e, b: Integer;
+begin
+  Result := False;
+  if (depth > 40) or (Tokens[PyOwnTok[c] + 2].Kind <> tkLParen) then Exit;
+  i := PyOwnTok[c] + 3;
+  while Tokens[i].Kind = tkIdent do
+  begin
+    e := i;
+    while (Tokens[e + 1].Kind = tkDot) and (Tokens[e + 2].Kind = tkIdent) do e := e + 2;
+    b := PyOwnClassAt(e, PyOwnMod[c]);
+    if b >= 0 then
+      if (b = a) or PyOwnIsBelow(b, a, depth + 1) then begin Result := True; Exit; end;
+    if Tokens[e + 1].Kind <> tkComma then Exit;
+    i := e + 2;
+  end;
+end;
+
+{ Is the attribute name at j stored by a simple statement, so that another can
+  follow it on its line? Then e is the token that ends it. }
+function PyOwnStatement(j: Integer; out e: Integer): Boolean;
+var k, br: Integer;
+begin
+  Result := False;
+  k := j;
+  while (k > 0) and not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkEOF]) do Dec(k);
+  if PyNcIs(k, 'for') or PyNcIs(k, 'with') or
+     PyNcIs(k, 'async') then Exit;
+  br := 0;
+  e := j;
+  while e < TokCount do
+  begin
+    if Tokens[e].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+    else if Tokens[e].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+    else if Tokens[e].Kind = tkEOF then Exit
+    else if (Tokens[e].Kind = tkNewline) or ((br <= 0) and (Tokens[e].Kind = tkSemicolon)) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    Inc(e);
+  end;
+end;
+
+{ `V.b` with whatever names V in front of the attribute at j: `mod.V` too. }
+function PyOwnRecv(j: Integer): AnsiString;
+var k, i: Integer;
+begin
+  k := j - 2;
+  while (Tokens[k - 1].Kind = tkDot) and (Tokens[k - 2].Kind = tkIdent) do k := k - 2;
+  Result := '';
+  for i := k to j - 2 do
+    if Tokens[i].Kind = tkDot then Result := Result + '.' else Result := Result + PyLexTokText(i);
+end;
+
+{ Is the class made by @dataclass? Its attributes are fields. }
+function PyOwnIsData(c: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  i := PyOwnTok[c] - 1;
+  while (i > 1) and (Tokens[i].Kind = tkNewline) do
+  begin
+    Dec(i);
+    while (i > 0) and not (Tokens[i].Kind in [tkNewline, tkIndent, tkDedent]) do
+    begin
+      if PyNcIs(i, 'dataclass') then Result := True;
+      Dec(i);
+    end;
+    if Tokens[i + 1].Kind <> tkAt then Exit;
+  end;
+end;
+
+{ The module (by its first token) the token j is in. }
+function PyOwnModOf(j: Integer): Integer;
+var idx, lo, hi: Integer;
+begin
+  Result := -1;
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    if (j >= lo) and (j < hi) then begin Result := lo; Exit; end;
+    Inc(idx);
+  end;
+end;
+
+{ Without the layout tokens PyLexAll closes a text with. }
+procedure PyOwnPlain(var b: TPyTokBuf);
+begin
+  while (b.N > 1) and (b.T[b.N - 1].Kind in [tkDedent, tkIndent, tkNewline]) and
+        (b.T[b.N - 2].Kind = tkNewline) do Dec(b.N);
+end;
+
+{ __v__ becomes the token of val. }
+procedure PyOwnFill(var b: TPyTokBuf; const val: TPyTokBuf);
+var i, line: Integer;
+begin
+  if val.N = 0 then Exit;
+  for i := 0 to b.N - 1 do
+    if (b.T[i].Kind = tkIdent) and (b.T[i].SLen = 5) and (TokChars[b.T[i].SOffset] = '_') and
+       (TokChars[b.T[i].SOffset + 2] = 'v') and (TokChars[b.T[i].SOffset + 4] = '_') then
+    begin
+      line := b.T[i].Line;
+      b.T[i] := val.T[0];
+      b.T[i].Line := line;
+    end;
+end;
+
+{ `class V(U): pass`: the body becomes a suite with decl in front. }
+procedure PyOwnSuite(c: Integer; const decl: AnsiString; const val: TPyTokBuf);
+var b, s: TPyTokBuf; i, line, inAt, outAt: Integer;
+begin
+  line := Tokens[PyOwnTok[c]].Line;
+  { the layout tokens as the lexer makes them }
+  PyLexSnippet('if x:'#10'    pass'#10'y'#10, line, s);
+  inAt := 0;
+  while s.T[inAt].Kind <> tkIndent do Inc(inAt);
+  outAt := inAt;
+  while s.T[outAt].Kind <> tkDedent do Inc(outAt);
+  PyTbInit(b);
+  PyTbTok(b, s.T[outAt]);
+  PyTbInsert(PyOwnHi[c] + 1, b);         { behind the newline }
+  PyLexSnippet(decl, line, b);
+  PyOwnPlain(b);
+  PyOwnFill(b, val);
+  PyTbInsert(PyOwnLo[c], b);
+  PyTbInit(b);
+  for i := inAt - 1 to inAt do PyTbTok(b, s.T[i]);
+  PyTbInsert(PyOwnLo[c], b);
+end;
+
+{ The class the attribute store at j names: `V.b`, or `cls.b` for the class
+  around it (then byCls). -1 when it is some other receiver. }
+function PyOwnStoreClass(j: Integer; out byCls: Boolean): Integer;
+var c: Integer;
+begin
+  Result := -1;
+  byCls := False;
+  if (j < 3) or (Tokens[j - 2].Kind <> tkIdent) then Exit;
+  if PyNcIs(j - 2, 'cls') and (Tokens[j - 3].Kind <> tkDot) then
+  begin
+    byCls := True;
+    for c := 0 to PyOwnN - 1 do
+      if (PyOwnLo[c] <= j) and (PyOwnHi[c] > j) then
+        if (Result < 0) or (PyOwnLo[c] > PyOwnLo[Result]) then Result := c;
+  end
+  else Result := PyOwnClassAt(j - 2, PyOwnModOf(j));
+end;
+
+procedure PyOwnAttr(c, k, ab, at, viaLo, viaHi: Integer);
+{ Give class c its own attribute of the name at k, which its base ab binds at
+  token `at`. }
+var
+  edAt: array of Integer; edText: array of AnsiString; n: Integer;
+  nm, cls, via, own, decl, mark: AnsiString;
+  i, j, e, r, m, eq: Integer; follow, above, oneLine, byCls: Boolean; b, val: TPyTokBuf;
+
+  procedure Edit(where: Integer; const t: AnsiString);
+  var q: Integer;
+  begin
+    SetLength(edAt, n + 1);
+    SetLength(edText, n + 1);
+    q := n;
+    while (q > 0) and (edAt[q - 1] > where) do
+    begin
+      edAt[q] := edAt[q - 1];
+      edText[q] := edText[q - 1];
+      Dec(q);
+    end;
+    edAt[q] := where;
+    edText[q] := t;
+    Inc(n);
+  end;
+
+  { does `; <receiver>._pxx_own_b = True` follow the statement that ends at e? }
+  function Marked(e: Integer): Boolean;
+  begin
+    while (Tokens[e].Kind in [tkSemicolon, tkIdent, tkDot]) and (Tokens[e + 1].Kind <> tkAssign) do Inc(e);
+    Result := PyNcIs(e, own);
+  end;
+
+  { does class q have the flag, or is it about to? }
+  function Declares(q: Integer): Boolean;
+  var t: Integer;
+  begin
+    Result := False;
+    for t := PyOwnLo[q] to PyOwnHi[q] - 1 do
+      if PyNcIs(t, own) and (Tokens[t - 1].Kind <> tkDot) then Result := True;
+    for t := 0 to n - 1 do
+      if (edText[t] = '#') and (edAt[t] = PyOwnLo[q] + 2) then Result := True;
+  end;
+
+begin
+  nm := PyLexTokText(k);
+  cls := PyLexTokText(PyOwnTok[c] + 1);
+  own := '_pxx_own_' + nm;
+  via := '';
+  for i := viaLo to viaHi do
+    if Tokens[i].Kind = tkDot then via := via + '.' else via := via + PyLexTokText(i);
+  n := 0;
+  follow := False;
+  above := False;
+  for i := 0 to PyAttrStoreCount - 1 do
+  begin
+    j := PyAttrStoreTok[i];
+    if not PyOwnSame(j, k) or (Tokens[j - 2].Kind <> tkIdent) then Continue;
+    m := PyOwnModOf(j);
+    r := PyOwnStoreClass(j, byCls);
+    if (r < 0) or (r = c) or not PyOwnIsBelow(c, r, 0) then Continue;
+    above := True;
+    { V can be named where it is defined; a store elsewhere is not followed }
+    if (m = PyOwnMod[c]) and PyOwnStatement(j, e) then
+    begin
+      follow := True;
+      mark := '';
+      if byCls then
+        if Marked(e) then
+        begin
+          { behind the mark: until then it is not known whose store it was }
+          Inc(e);
+          while not (Tokens[e].Kind in [tkSemicolon, tkNewline]) do Inc(e);
+        end
+        else
+        begin
+          mark := 'cls.' + own + ' = True; ';
+          if not Declares(r) then Edit(PyOwnLo[r] + 2, '#');
+        end;
+      Edit(e, mark + cls + '.' + nm + ' = ' + cls + '.' + nm + ' if ' + cls + '.' + own +
+              ' else ' + via + '.' + nm);
+    end;
+  end;
+  if follow then
+    for i := 0 to PyAttrStoreCount - 1 do
+    begin
+      j := PyAttrStoreTok[i];
+      if PyOwnSame(j, k) and (PyOwnStoreClass(j, byCls) = c) and PyOwnStatement(j, e) and
+         not Marked(e) then
+        Edit(e, PyOwnRecv(j) + '.' + own + ' = True');
+    end;
+  { the declaration: the literal itself, for the type of the slot, or whatever
+    the base holds by then }
+  eq := PyClsAttrEqIdx(at, PyOwnHi[ab]);
+  PyTbInit(val);
+  if (not above) and (eq > 0) and
+     (Tokens[eq + 1].Kind in [tkInteger, tkFloat, tkString, tkTrue, tkFalse, tkNil]) and
+     (Tokens[eq + 2].Kind in [tkNewline, tkSemicolon]) then
+  begin
+    PyTbTok(val, Tokens[eq + 1]);
+    decl := nm + ' = __v__'#10;
+  end
+  else
+    decl := nm + ' = ' + via + '.' + nm + #10;
+  if follow then decl := decl + own + ' = False'#10;
+  { from the back: what is in front keeps its place. A store's edit is at or
+    behind the end of the class, or inside it; the class body starts first. }
+  oneLine := Tokens[PyOwnLo[c]].Kind <> tkNewline;
+  if oneLine then Edit(PyOwnHi[c], '')
+  else Edit(PyOwnLo[c] + 2, '');
+  for i := n - 1 downto 0 do
+    if edText[i] = '#' then
+    begin
+      PyLexSnippet(own + ' = False'#10, Tokens[edAt[i]].Line, b);
+      PyOwnPlain(b);
+      PyTbInsert(edAt[i], b);
+    end
+    else if edText[i] <> '' then
+    begin
+      PyLexSnippet('x; ' + edText[i] + #10, Tokens[edAt[i]].Line, b);
+      { from the `;` to the end of the statement }
+      while (b.N > 0) and (b.T[b.N - 1].Kind in [tkNewline, tkIndent, tkDedent]) do Dec(b.N);
+      for j := 1 to b.N - 1 do b.T[j - 1] := b.T[j];
+      Dec(b.N);
+      PyTbInsert(edAt[i], b);
+    end
+    else if oneLine then
+      PyOwnSuite(c, decl, val)
+    else
+    begin
+      PyLexSnippet(decl, Tokens[edAt[i]].Line, b);
+      PyOwnPlain(b);
+      PyOwnFill(b, val);
+      PyTbInsert(edAt[i], b);
+    end;
+end;
+
+{ Class c has no attribute of the name at j of its own, a base has, and there is
+  a store that gives it one. True when it was given one now. }
+function PyOwnGive(c, j: Integer): Boolean;
+var ab, at, viaLo, viaHi, i, j2, c2: Integer; isAttr, byCls: Boolean;
+begin
+  Result := False;
+  if (Tokens[PyOwnTok[c] + 2].Kind <> tkLParen) or (PyOwnBinds(c, j, isAttr) >= 0) then Exit;
+  ab := PyOwnBase(c, j, 0, at, viaLo, viaHi, isAttr);
+  if (ab < 0) or not isAttr or PyOwnIsData(ab) or PyOwnIsData(c) then Exit;
+  { a class between the two that needs one as well goes first }
+  for i := 0 to PyAttrStoreCount - 1 do
+  begin
+    j2 := PyAttrStoreTok[i];
+    if not PyOwnSame(j2, j) then Continue;
+    c2 := PyOwnStoreClass(j2, byCls);
+    if (c2 >= 0) and (c2 <> c) and PyOwnIsBelow(c, c2, 0) and PyOwnIsBelow(c2, ab, 0) then
+      if PyOwnBinds(c2, j2, isAttr) < 0 then Exit;
+  end;
+  PyOwnAttr(c, j, ab, at, viaLo, viaHi);
+  Result := True;
+end;
+
+{ The same for every class below c in the module of the store at j, those
+  nearest to c first. }
+function PyOwnGiveBelow(c, j: Integer): Boolean;
+var q, w: Integer; isAttr, first: Boolean;
+begin
+  Result := False;
+  for q := 0 to PyOwnN - 1 do
+    if (PyOwnMod[q] = PyOwnModOf(j)) and PyOwnIsBelow(q, c, 0) and
+       (PyOwnBinds(q, j, isAttr) < 0) then
+    begin
+      first := True;
+      for w := 0 to PyOwnN - 1 do
+        if (w <> q) and PyOwnIsBelow(q, w, 0) and PyOwnIsBelow(w, c, 0) and
+           (PyOwnBinds(w, j, isAttr) < 0) then first := False;
+      if first and PyOwnGive(q, j) then
+      begin
+        Result := True;
+        Exit;
+      end;
+    end;
+end;
+
+procedure PyOwnLower;
+var i, c, mainEnd, rounds: Integer; byCls, done: Boolean;
+begin
+  mainEnd := PyLexedRangeEnd(0);
+  rounds := 0;
+  repeat
+    done := True;
+    PyIndexAttrStores;
+    if PyAttrStoreCount = 0 then Break;
+    PyOwnScan;
+    for i := 0 to PyAttrStoreCount - 1 do
+    begin
+      c := PyOwnStoreClass(PyAttrStoreTok[i], byCls);
+      if c < 0 then Continue;
+      if byCls then done := not PyOwnGiveBelow(c, PyAttrStoreTok[i]);
+      if done then done := not PyOwnGive(c, PyAttrStoreTok[i]);
+      if not done then Break;
+    end;
+    Inc(rounds);
+  until done or (rounds > 2000);
+  Inc(MainProgramTokCount, PyLexedRangeEnd(0) - mainEnd);
+  if PxxDbgEnabled('n.clsown') then
+    for i := 0 to MainProgramTokCount - 1 do
+      if Tokens[i].Kind = tkNewline then WriteLn('PXXDBG n.clsown ', i, ' ', Tokens[i].Line, ' NEWLINE')
+      else WriteLn('PXXDBG n.clsown ', i, ' ', Tokens[i].Line, ' ', Ord(Tokens[i].Kind), ' ', PyLexTokText(i));
+end;

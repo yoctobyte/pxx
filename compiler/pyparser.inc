@@ -9419,6 +9419,9 @@ begin
       end;
   end;
   Result := n > 1;
+  { a class of a module compiled later has no slot yet }
+  if not Result then
+    Result := PyClsAttrRedeclaredInChain(PyRawName(UClsNOff[ci], UClsNLen[ci]), nm);
 end;
 
 function PyMakeClsAttrInstGet(baseNode: Integer; const fname: AnsiString): Integer;
@@ -9508,7 +9511,7 @@ function PyClsAttrOvrGet(baseNode: Integer; const fname: AnsiString;
   Both arms are boxed to a variant so the ternary has one representation — the
   slot's own type is whatever the initialiser produced, and letting a raw scalar
   arm meet a variant arm reads the wrong bits. }
-var hasIdx, boxIdx, a0, a1, nameN, hasCall, slotN, boxCall, pairN: Integer;
+var hasIdx, boxIdx, a0, a1, n, nameN, hasCall, slotN, boxCall, pairN: Integer;
 begin
   { the receiver appears in BOTH the test and the get arm, and an AST node used
     twice is EMITTED twice — `make_one().attr` would construct two objects and
@@ -9531,14 +9534,24 @@ begin
   ASTTk[hasCall] := Ord(tyBoolean);
   ASTLeft[hasCall] := a0;
 
-  slotN := AllocNode(AN_IDENT);
-  ASTIVal[slotN] := gsym;
-  ASTTk[slotN] := Ord(Syms[gsym].TypeKind);
-  a0 := AllocNode(AN_ARG); ASTLeft[a0] := slotN; ASTRight[a0] := -1;
-  boxCall := AllocNode(AN_CALL);
-  ASTIVal[boxCall] := boxIdx;
-  ASTTk[boxCall] := Ord(tyVariant);
-  ASTLeft[boxCall] := a0;
+  { more than one class has an attribute of the name: the receiver's own class
+    says which slot is meant }
+  boxCall := -1;
+  n := 0;
+  for a0 := 0 to ClassVarCount - 1 do
+    if GetTokenStrFromRaw(ClassVarNOff[a0], ClassVarNLen[a0]) = fname then Inc(n);
+  if (n > 1) or PyClsAttrNamedTwice(fname) then boxCall := PyMakeClsAttrInstGet(baseNode, fname);
+  if boxCall < 0 then
+  begin
+    slotN := AllocNode(AN_IDENT);
+    ASTIVal[slotN] := gsym;
+    ASTTk[slotN] := Ord(Syms[gsym].TypeKind);
+    a0 := AllocNode(AN_ARG); ASTLeft[a0] := slotN; ASTRight[a0] := -1;
+    boxCall := AllocNode(AN_CALL);
+    ASTIVal[boxCall] := boxIdx;
+    ASTTk[boxCall] := Ord(tyVariant);
+    ASTLeft[boxCall] := a0;
+  end;
 
   pairN := AllocNode(AN_PAIR);
   ASTLeft[pairN] := PyForceVariant(PyMakeDynAttrGet(baseNode, fname));
@@ -9553,7 +9566,7 @@ function PyAttrStoredAt(j: Integer): Boolean;
 { Is the attribute name at j, `<receiver>.name`, stored to there? An assignment
   operator behind it, or it is one name of a target list: `C.x, y = ..`,
   `for C.x in`, `as C.x`. }
-var k, br: Integer;
+var k, br: Integer; sawIn: Boolean;
 begin
   Result := Tokens[j + 1].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq,
                                    tkSlashEq, tkModEq, tkTrueDivEq, tkAmpEq,
@@ -9561,11 +9574,13 @@ begin
   if Result or not (Tokens[j + 1].Kind in [tkComma, tkRParen, tkIn, tkColon]) then Exit;
   { the start of the line, then an `=` outside every bracket behind the name }
   k := j;
-  while (k > 0) and not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkEOF]) do
+  sawIn := False;
+  while (k > 0) and not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkEOF]) do
   begin
     Dec(k);
+    if Tokens[k].Kind = tkIn then sawIn := True;   { `for x in range(C.n)` reads it }
     if (Tokens[k].Kind = tkIdent) and
-       ((TokenCaseEqual(k, 'for') and (Tokens[j + 1].Kind in [tkIn, tkComma, tkRParen])) or
+       ((TokenCaseEqual(k, 'for') and (not sawIn) and (Tokens[j + 1].Kind in [tkIn, tkComma, tkRParen])) or
         (TokenCaseEqual(k, 'as') and (k = j - 3))) then
     begin
       Result := True;
@@ -9573,7 +9588,7 @@ begin
     end;
   end;
   br := 0;
-  while (k < TokCount) and not (Tokens[k].Kind in [tkNewline, tkEOF]) do
+  while (k < TokCount) and not (Tokens[k].Kind in [tkNewline, tkSemicolon, tkEOF]) do
   begin
     if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
     else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
@@ -9759,7 +9774,9 @@ begin
     if (Tokens[j].SLen = Length(attrName)) and (GetTokenStr(j) = attrName) then
       if (j >= 2) and (Tokens[j - 2].Kind = tkIdent) and (GetTokenStr(j - 2) = clsName) then
         classW := True
-      else
+      { `V.b = ..` is no instance's write: it is a store to V's own slot }
+      else if (j < 2) or (Tokens[j - 2].Kind <> tkIdent) or
+              (FindUClassNonRecord(GetTokenStr(j - 2)) < 0) then
         instW := True;
   end;
 end;
@@ -10047,9 +10064,9 @@ end;
 
 procedure PyClsAttrRedeclScan;
 { Build the redeclaration table: every class-level attribute declaration in the
-  module, with its class and that class's base, from TOKENS.
+  program (a base is often in another module than the class that redeclares), with its class and that class's base, from TOKENS.
 
-  Why a whole-module scan and not the class registration itself: the question
+  Why a whole-program scan and not the class registration itself: the question
   "does another class in this chain declare the same attribute" depends on
   classes declared LATER in the module, and the lowering for the BASE has to be
   chosen before those are seen. Same reason, and the same shape, as
@@ -10061,33 +10078,40 @@ procedure PyClsAttrRedeclScan;
   lands on a different set of attributes than the lowering does, which is the
   double-reader bug that already cost this family a segfault
   (bug-nilpy-non-literal-class-attribute-corrupts-the-class-layout). }
-var i, j, d, bs, be, ci, bodyDepth: Integer;
+var i, j, d, bs, be, ci, bodyDepth, idx, lo, hi: Integer;
 begin
-  if PyRdScanned then Exit;
+  if PyRdScanned and (PyRdGen = TokSpliceGen) and (PyRdToks = TokCount) then Exit;
   PyRdScanned := True;
+  PyRdGen := TokSpliceGen;
+  PyRdToks := TokCount;
   PyRdCount := 0;
   PyRdAtCount := 0;
   PyRdOverflow := False;
-  { PyScanLo, not 1 — the same start PyRegisterClassFieldsPrepass uses. Starting
-    at 1 stepped over a class declared at the very top of the module, which is
-    where a BASE class usually sits, so the one declaration the chain check most
-    needed was the one always missing. }
-  i := PyScanLo;
-  while i < MainProgramTokCount - 2 do
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+  Inc(idx);
+  i := lo;
+  while i < hi - 2 do
   begin
     if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) then
     begin
-      if PyRdCount >= 256 then begin PyRdOverflow := True; Exit; end;
+      if PyRdCount >= MAX_PYRD_CLS then begin PyRdOverflow := True; Exit; end;
       ci := PyRdCount;
       PyRdClsTok[ci] := i + 1;
       PyRdBaseTok[ci] := -1;
       if (Tokens[i + 2].Kind = tkLParen) and (Tokens[i + 3].Kind = tkIdent) then
-        PyRdBaseTok[ci] := i + 3;
+      begin
+        { a dotted base: the class is the last name }
+        j := i + 3;
+        while (Tokens[j + 1].Kind = tkDot) and (Tokens[j + 2].Kind = tkIdent) do j := j + 2;
+        PyRdBaseTok[ci] := j;
+      end;
       Inc(PyRdCount);
       { header -> the colon that ends it, honouring a parenthesised base list }
       j := i + 2;
       d := 0;
-      while j < MainProgramTokCount do
+      while j < hi do
       begin
         if Tokens[j].Kind = tkLParen then Inc(d)
         else if Tokens[j].Kind = tkRParen then Dec(d)
@@ -10097,11 +10121,11 @@ begin
       end;
       { the indented shape is COLON NEWLINE INDENT; anything else is one-line
         and declares nothing this scan cares about }
-      if (j + 2 < MainProgramTokCount) and (Tokens[j].Kind = tkColon) and
+      if (j + 2 < hi) and (Tokens[j].Kind = tkColon) and
          (Tokens[j + 1].Kind = tkNewline) and (Tokens[j + 2].Kind = tkIndent) then
       begin
         bs := j + 3;
-        be := PyFindBodyEnd(bs);
+        be := PyNcEnd(i) - 1;     { not PyFindBodyEnd, which knows one module }
         bodyDepth := 0;
         j := bs;
         while j < be do
@@ -10113,7 +10137,7 @@ begin
                    (Tokens[j - 1].Kind in [tkNewline, tkIndent, tkDedent])) and
                   (PyClsAttrEqIdx(j, be) >= 0) then
           begin
-            if PyRdAtCount >= 1024 then begin PyRdOverflow := True; Exit; end;
+            if PyRdAtCount >= MAX_PYRD_AT then begin PyRdOverflow := True; Exit; end;
             PyRdAtCls[PyRdAtCount] := ci;
             PyRdAtTok[PyRdAtCount] := j;
             Inc(PyRdAtCount);
@@ -10129,6 +10153,18 @@ begin
     end;
     Inc(i);
   end;
+  end;
+end;
+
+function PyClsAttrNamedTwice(const attrName: AnsiString): Boolean;
+{ Do two classes of the program declare a class attribute of this name? }
+var a, n: Integer;
+begin
+  PyClsAttrRedeclScan;
+  n := 0;
+  for a := 0 to PyRdAtCount - 1 do
+    if (Tokens[PyRdAtTok[a]].SLen = Length(attrName)) and (GetTokenStr(PyRdAtTok[a]) = attrName) then Inc(n);
+  Result := (n > 1) or PyRdOverflow;
 end;
 
 function PyRdIsAncestor(descIdx, ancIdx: Integer): Boolean;
@@ -10171,7 +10207,7 @@ begin
   if PyRdOverflow then begin Result := True; Exit; end;
   for a := 0 to PyRdAtCount - 1 do
   begin
-    if GetTokenStr(PyRdAtTok[a]) <> attrName then Continue;
+    if (Tokens[PyRdAtTok[a]].SLen <> Length(attrName)) or (GetTokenStr(PyRdAtTok[a]) <> attrName) then Continue;
     ia := PyRdAtCls[a];
     if GetTokenStr(PyRdClsTok[ia]) <> clsName then Continue;
     for b := 0 to PyRdAtCount - 1 do
@@ -58147,6 +58183,7 @@ begin
 end;
 
 {$I pyenum.inc}
+{$I pyclsown.inc}
 
 procedure PyLexImportClosure;
 { The main program's closure: every module it imports, transitively. }
@@ -59740,6 +59777,7 @@ begin
     names are built in); any other from-import is a clean unsupported. }
   PyLexImportClosure;   { every module the program can reach, lexed before any is parsed }
   PyEnumLower;          { ..and their enumerations made ordinary classes }
+  PyOwnLower;           { ..and subclasses given the attributes stored through them }
   PyParseImportRun;
 
   { Module-local type collection runs AFTER the units above so proc return

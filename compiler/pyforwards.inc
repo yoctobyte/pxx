@@ -277,6 +277,8 @@ function PyMakeFuncValueFor(pi: Integer; const nm: AnsiString): Integer; forward
 function PyFindVariantParamOverload(const nm: AnsiString; wantArity, ofPi: Integer): Integer; forward; { Nil Python: same-arity all-Variant-param overload of nm, IN ofPi's OWN UNIT (pyparser.inc) }
 function PyGetOrMakeCallableWrapper(realPi: Integer): Integer; forward; { Nil Python: Variant-ABI wrapper around realPi, cached by name (pyparser.inc) }
 function PyMakeCallablePtrArg(node: Integer; const what: AnsiString): Integer; forward; { Nil Python: a callable VALUE heading for a Pointer parameter (pyparser.inc) }
+function PyClsAttrRedeclaredInChain(const clsName, attrName: AnsiString): Boolean; forward;
+function PyClsAttrNamedTwice(const attrName: AnsiString): Boolean; forward;
 function PyClsAttrRedeclaredCi(ci: Integer; const nm: AnsiString): Boolean; forward; { Nil Python: is this class attribute redeclared down the chain? (pyparser.inc) }
 function PyMakeClsAttrInstGet(baseNode: Integer; const fname: AnsiString): Integer; forward; { Nil Python: read it off the RECEIVER's runtime class (pyparser.inc) }
 function PyHoistPark: Integer; forward; { Nil Python: take the hoist queue away for a TRIAL parse (pyparser.inc) }
