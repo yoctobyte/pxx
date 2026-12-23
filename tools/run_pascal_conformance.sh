@@ -513,6 +513,16 @@ if [ "${RETRY_SKIPS:-0}" = "1" ]; then
   exit 0
 fi
 finish_diagmap
+# A SUITE DIRECTORY THAT HOLDS NONE OF THE LISTED PROGRAMS IS NO RESULT. It
+# printed `0 pass, 0 fail, 0 skip, 0 auto-gated (of 0)`, a line shaped like a
+# verdict, so two arms on an empty corpus diffed clean. Now it says SKIP, as
+# a missing suite does. Same exit status 0 as that branch: the gate and
+# `make test` read a corpus-less checkout as a skip, and changing that is an
+# owner decision (bug-t-the-conformance-runner-reports-an-empty-corpus-as-a-normal-green).
+if [ $((pass+fail+skip+auto)) -eq 0 ]; then
+  echo "$LABEL: SKIP — empty suite at $SUITE: none of the listed programs is there (run tools/install_lib_candidates.sh fpc-testsuite)"
+  exit 0
+fi
 echo "$LABEL: $pass pass, $fail fail, $skip skip, $auto auto-gated (of $((pass+fail+skip+auto)))"
 # THE SKIP BREAKDOWN IS PRINTED BY THE RUNNER BECAUSE EVERY SESSION THAT WANTED
 # IT REACHED FOR grep -c INSTEAD, AND grep -c 'gap:' IS WRONG ON THIS FILE.

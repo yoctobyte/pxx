@@ -55,3 +55,13 @@ present with the suite under it missing.
 Raised by frankD, who hit it from the other side — a checkout where `tdefault8`
 passes by absence — and offered it either way; filed here because the
 measurement above is this session's.
+
+## 2026-12-23 (claude-pxx): the zero summary is gone; exit status is an owner call
+
+An empty suite directory now prints `SKIP — empty suite at <dir>` and exits
+0, the same as a missing one, instead of `0 pass, 0 fail ... (of 0)`. Item 1
+(a distinct non-zero exit status for no corpus and empty corpus) is NOT
+done: the gate and `make test` read a corpus-less checkout as a skip with
+rc 0 (every fresh worktree is one), so changing it changes what they do.
+Logged as an owner question 2026-12-23. Item 3 (a positive control) waits on
+that answer.
