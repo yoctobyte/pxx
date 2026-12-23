@@ -6306,6 +6306,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_any_all_and_next_stop_at_the_deciding_element.npy $(TESTTMP)/test_nilpy_compstop26
+	$(TESTTMP)/test_nilpy_compstop26 | diff -u test/test_nilpy_any_all_and_next_stop_at_the_deciding_element.expected -
 	./$(COMPILER) test/test_nilpy_del_of_an_object_attribute.npy $(TESTTMP)/test_nilpy_delattr26
 	$(TESTTMP)/test_nilpy_delattr26 | diff -u test/test_nilpy_del_of_an_object_attribute.expected -
 	./$(COMPILER) test/test_nilpy_getattr_on_a_name_rebound_to_another_class.npy $(TESTTMP)/test_nilpy_garebound26

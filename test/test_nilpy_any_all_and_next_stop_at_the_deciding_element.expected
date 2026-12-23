@@ -1,0 +1,32 @@
+t 0
+t 1
+t 2
+t 0
+t 1
+t 2
+True False
+6 6 True
+none a
+t 1
+t 2
+t 2
+t 3
+t 1
+t 2
+True False
+t 1
+t 0
+t 1
+t 1
+False True False True True
+True False b
+True True
+5 all False
+stop
+True [True, True, True, False, False]
+[0, 2] True y
+3
+[0, 2]
+[0, 2]
+[0, 2]
+[3, 4]

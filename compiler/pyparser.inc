@@ -186,6 +186,10 @@ var
     is a TPyList (which is how NilPy represents a set) and elements go in through
     `add`, the duplicate-skipping insert, so len() matches Python's. }
   PyCompIsSet: Boolean;
+  { A genexpr that is the whole argument of next(), any() or all() stops at the
+    element that decides: PYSTOP_*. Want is set by the call, for the build that
+    follows. }
+  PyCompStop, PyCompStopWant: Integer;
   { Set while a comprehension FILTER is parsed (PyParseCompFilter). Its grammar
     is an or-test, not a conditional expression, so a second `if` there opens
     the next filter clause rather than a ternary missing its else. }
@@ -33726,6 +33730,62 @@ end;
 { Is the token stream at `[ EXPR for VAR in ...` — a list comprehension?
   CurTok is the '['. Scans at bracket depth 1 for a `for` keyword, the same
   disambiguation PyDictLiteralAt uses for ':'. }
+const
+  PYSTOP_FIRST = 1;
+  PYSTOP_TRUE  = 2;
+  PYSTOP_FALSE = 3;
+
+{ What a list comprehension or genexpr does with its element e. For any() it is
+  `if e: append(True); break`, for all() `if not e: append(False); break`, so
+  the list they are given holds the deciding element, or nothing. }
+function PyCompElement(e: Integer): Integer;
+var v, pair: Integer;
+begin
+  if PyCompStop >= PYSTOP_TRUE then
+  begin
+    v := AllocNode(AN_BOOL_LIT);
+    ASTIVal[v] := Ord(PyCompStop = PYSTOP_TRUE);
+    ASTTk[v] := Ord(tyBoolean);
+  end
+  else v := e;
+  Result := PyCallMeth1(PyNodeListCi(PyMakeIdent(PyCompTarget)), 'append',
+                        PyMakeIdent(PyCompTarget), v);
+  if Result < 0 then Error('Nil Python: pylib TPyList.append/add not loaded');
+  if PyCompStop = 0 then Exit;
+  v := PySeqAppend(PySeqAppend(-1, Result), AllocNode(AN_BREAK));
+  Result := v;
+  if PyCompStop = PYSTOP_FIRST then Exit;
+  Result := AllocNode(AN_IF);
+  ASTLeft[Result] := PyMakeTruthy(e);
+  if PyCompStop = PYSTOP_FALSE then
+  begin
+    pair := AllocNode(AN_NOT);
+    ASTLeft[pair] := ASTLeft[Result];
+    ASTTk[pair] := Ord(tyBoolean);
+    ASTLeft[Result] := pair;
+  end;
+  pair := AllocNode(AN_PAIR);
+  ASTLeft[pair] := v;
+  ASTRight[pair] := -1;
+  ASTRight[Result] := pair;
+end;
+
+{ The loop of a further `for` clause, inside the loop of the one before: when it
+  has found the deciding element, this one stops too. }
+function PyCompInner(loop: Integer): Integer;
+var n, pair: Integer;
+begin
+  Result := loop;
+  if PyCompStop = 0 then Exit;
+  n := AllocNode(AN_IF);
+  ASTLeft[n] := PyMakeTruthy(PyMakeIdent(PyCompTarget));
+  pair := AllocNode(AN_PAIR);
+  ASTLeft[pair] := AllocNode(AN_BREAK);
+  ASTRight[pair] := -1;
+  ASTRight[n] := pair;
+  Result := PySeqAppend(PySeqAppend(-1, loop), n);
+end;
+
 { Is the argument starting at CurTok a BARE generator expression — an EXPR
   followed by `for` before the argument ends (a depth-0 ',' or ')')? Used to
   divert to the comprehension desugar BEFORE the EXPR is parsed, because the
@@ -33850,6 +33910,22 @@ begin
     end;
     Inc(i);
   end;
+end;
+
+{ The token that closes the bracket opened at i }
+function PyArgGroupEnd(i: Integer): Integer;
+var br: Integer;
+begin
+  br := 0;
+  Result := i;
+  while Result < TokCount do
+  begin
+    if Tokens[Result].Kind in [tkLBrack, tkLParen, tkBegin] then Inc(br)
+    else if Tokens[Result].Kind in [tkRBrack, tkRParen, tkEnd] then Dec(br);
+    if br = 0 then Exit;
+    Inc(Result);
+  end;
+  Result := i;
 end;
 
 function PyIsParenCompAhead: Boolean;
@@ -35030,7 +35106,7 @@ begin
       (bug-nilpy-nested-for-comprehension-not-supported). }
     if PyIsIdent('for') then
     begin
-      node := PyParseFor;
+      node := PyCompInner(PyParseFor());
       compSaved := -1;
     end
     { ...and a filter that sits BETWEEN two clauses gates the inner LOOP, not
@@ -35053,7 +35129,7 @@ begin
       filtN := AllocNode(AN_IF);
       ASTLeft[filtN] := PyMakeTruthy(CurASTNode);
       filtPair := AllocNode(AN_PAIR);
-      ASTLeft[filtPair] := PyParseFor;    { the REST of the header }
+      ASTLeft[filtPair] := PyCompInner(PyParseFor());    { the REST of the header }
       ASTRight[filtPair] := -1;
       ASTRight[filtN] := filtPair;
       node := filtN;
@@ -35081,8 +35157,7 @@ begin
         node := PyCallMeth1(PyNodeListCi(PyMakeIdent(PyCompTarget)), 'add_self',
                             PyMakeIdent(PyCompTarget), CurASTNode)
       else
-        node := PyCallMeth1(PyNodeListCi(PyMakeIdent(PyCompTarget)), 'append',
-                            PyMakeIdent(PyCompTarget), CurASTNode);
+        node := PyCompElement(CurASTNode);
       if node < 0 then Error('Nil Python: pylib TPyList.append/add not loaded');
     end;
     TokPos := compSaved; Next;            { restore to the closing bracket }
@@ -35256,8 +35331,11 @@ end;
 
 function PyBuildComp(targetSym, exprStart: Integer): Integer;
 var seq, node, sizeNode, createNode, aSeq, savedTarget, savedStart, listCiN: Integer;
-    buildSym, wi, wDepth, wSym, outer, savedCells: Integer;
+    buildSym, wi, wDepth, wSym, outer, savedCells, savedStop: Integer;
 begin
+  savedStop := PyCompStop;
+  PyCompStop := PyCompStopWant;
+  PyCompStopWant := 0;
   if PyCompIsDict then listCiN := FindUClass('TPyDict')
   else listCiN := FindUClass('TPyList');
   if listCiN < 0 then Error('Nil Python: pylib (TPyList/TPyDict) not loaded');
@@ -35329,6 +35407,7 @@ begin
   PyHoistMerge(outer, PyHoistPark);
   PyCompTarget := savedTarget;
   PyCompExprStart := savedStart;    { a NESTED build clobbers it otherwise }
+  PyCompStop := savedStop;
   seq := PySeqAppend(seq, node);
   node := AllocNode(AN_ASSIGN);
   ASTLeft[node] := PyMakeIdent(targetSym);
@@ -36206,7 +36285,7 @@ var genPi, genMi, genRecv, genRecvNode, genProl: Integer;
     stepKnown: Boolean;
     parenTarget: Boolean; pDepth, pScan: Integer;
     forTokIdx: Integer;   { token index of the `for` keyword itself }
-    hName: AnsiString; ifCondStart, closerPos2, filtDummy: Integer;
+    hName: AnsiString; filtHoist, ifCondStart, closerPos2, filtDummy: Integer;
     userSym: Integer;   { the user's loop variable; -1 for a comprehension, whose
                           hidden name IS the counter (see the range lowering) }
 begin
@@ -36613,14 +36692,18 @@ begin
         identical arm in PyParseForIn. Parsed here so the recursion below runs
         INSIDE the AN_IF. bug-nilpy-a-filter-between-two-for-clauses-is-not-supported }
       ifCondStart := -1;
+      filtHoist := -1;
       if CurTok.Kind = tkIf then
+      begin
         ifCondStart := PyParseCompFilter;
+        filtHoist := PyFlushHoist(-1);   { what it hoisted runs before it, every time }
+      end;
       { `PyParseFor()`, WITH the parentheses — a bare own-function name in this
         dialect reads the RESULT variable, it does not recurse. That is why the
         08-12 attempt measured "the recursive call leaves the cursor where it
         started": there was no call, only a read of an uninitialised Result.
         project_bare_funcname_result_partial }
-      bodyNode := PyParseFor();
+      bodyNode := PyCompInner(PyParseFor());
       if ifCondStart >= 0 then
       begin
         node := AllocNode(AN_IF);
@@ -36629,7 +36712,7 @@ begin
         ASTLeft[pair1] := bodyNode;
         ASTRight[pair1] := -1;
         ASTRight[node] := pair1;
-        bodyNode := node;
+        bodyNode := PySeqAppend(filtHoist, node);
       end;
       compSaved := -1;
     end
@@ -36681,8 +36764,7 @@ begin
         bodyNode := PyCallMeth1(PyNodeListCi(PyMakeIdent(PyCompTarget)), 'add_self',
                                PyMakeIdent(PyCompTarget), CurASTNode)
       else
-        bodyNode := PyCallMeth1(PyNodeListCi(PyMakeIdent(PyCompTarget)), 'append',
-                               PyMakeIdent(PyCompTarget), CurASTNode);
+        bodyNode := PyCompElement(CurASTNode);
       if bodyNode < 0 then Error('Nil Python: pylib TPyList.append/add not loaded');
     end;
     { A NESTED comprehension in the element expression hoists its own build loop
@@ -36709,7 +36791,8 @@ begin
       ASTLeft[pair1] := bodyNode;
       ASTRight[pair1] := -1;
       ASTRight[node] := pair1;
-      bodyNode := node;
+      { a comprehension in the filter is built for every element }
+      bodyNode := PySeqAppend(PyFlushHoist(-1), node);
     end;
     end;
   end
@@ -59861,6 +59944,8 @@ begin
     `a div b` into a call to the helper being defined. }
   PyProgramMode := True;
   PyCompTarget := -1;   { no comprehension in progress by default }
+  PyCompStop := 0;
+  PyCompStopWant := 0;
   PyCompCells := -1;
   PyHoistHead := -1;    { no pending hoisted statements }
   PyDefInitHead := -1;
@@ -68428,8 +68513,18 @@ begin
         { the argument may be a BARE generator, which has to be diverted before
           its element expression is parsed (the loop variable is not in scope
           until the `for`) }
-        if PyBareGenExprAhead then CurASTNode := PyParseCompExprValue(False)
-        else ParseArgExpr;
+        if PyBareGenExprAhead then
+        begin
+          PyCompStopWant := PYSTOP_FIRST;
+          CurASTNode := PyParseCompExprValue(False);
+        end
+        else
+        begin
+          if PyIsParenCompAhead and
+             (Tokens[PyArgGroupEnd(TokPos - 1) + 1].Kind in [tkComma, tkRParen]) then
+            PyCompStopWant := PYSTOP_FIRST;
+          ParseArgExpr;
+        end;
         { boxed, and the RUN-TIME entry point: the argument may be a list, a
           cursor (a genexpr bound to a name is one), a range or a user
           iterable, and only a cursor must ADVANCE. Picking a TPyList-taking
@@ -72451,7 +72546,13 @@ begin
               until the `for`. The str-method argument path already did this for
               `"".join(...)`; ordinary calls did not, so every other consumer of
               a genexpr (sum, max, any, ...) failed on the loop variable. }
-            CurASTNode := PyParseCompExprValue(False)
+          begin
+            if (nArgs = 0) and ((name = 'any') or (name = 'all')) and
+               not PyShadowedHere(name) then
+              if name = 'any' then PyCompStopWant := PYSTOP_TRUE
+              else PyCompStopWant := PYSTOP_FALSE;
+            CurASTNode := PyParseCompExprValue(False);
+          end
           else
           begin
             { an ARRAY parameter may take a Pascal dynamic-array call result

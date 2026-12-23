@@ -57,3 +57,10 @@ an enclosing local that CHANGES between construction and consumption (CPython
 binds the outermost iterable eagerly and everything else late — that asymmetry
 is the subtle part); plus every shape
 `test_nilpy_genexpr_is_consumed_once.npy` already covers, unchanged.
+
+## Done 2026-12-23: any(), all() and next() directly over a genexpr
+
+They stop at the element that decides (PyCompStop in pyparser.inc), so side
+effects and an infinite source are right there, and any/all build no list. What
+is left is a genexpr that is bound to a name, returned or passed to a function:
+still built whole at that point.

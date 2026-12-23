@@ -1,0 +1,41 @@
+def tr(v):
+    print("t", v)
+    return v
+def inf():
+    n = 0
+    while True:
+        yield n
+        n += 1
+print(any(tr(i) > 1 for i in range(5)), all(tr(i) < 2 for i in [0, 1, 2, 3]))
+print(next(x for x in inf() if x > 5), next((x * 2 for x in inf() if x % 7 == 3), None), any(x > 9 for x in inf()))
+print(next((x for x in [1, 2] if x > 5), "none"), next((c for c in "abc"), "?"))
+print(any(tr(x + y) == 3 for x in range(4) for y in [1, 2]), all(tr(x * y) < 2 for x in [1, 2] if x for y in range(1, 4)))
+print(any(x for x in []), all(x for x in []), any([] for x in [1, 2]), all("a" for x in (1, 2)), any(all(tr(c) for c in r) for r in [[1, 0, 1], [1, 1], [5]]))
+d = {"a": 1, "b": 2}
+print(any(v == 2 for k, v in d.items()), all(k in d for k in ("a", "b", "c")), next(k for k, v in d.items() if v == 2))
+print(any(w == "b" for i, w in enumerate(["a", "b"])), all(a < b for a, b in zip([1, 2], [2, 3])))
+def f(xs, lim):
+    if any(x > lim for x in xs):
+        return next(x for x in xs if x > lim)
+    return all([x for x in xs]) and "all"
+print(f([1, 5, 9], 4), f([1, 2], 4), f([0], 4))
+try:
+    next(x for x in [1] if x > 3)
+except StopIteration:
+    print("stop")
+print(any(sum(q for q in range(n)) > 5 for n in range(9)), [any(v > n for v in [1, 2, 3]) for n in range(5)])
+r = [i for i in range(3) if any(j == i for j in (0, 2))]
+print(r, any(x in "xyz" for x in "hello z"), "y" if any(ch.isdigit() for ch in "ab3") else "n")
+def any2(x): return x
+i = 0
+while any(k > i for k in (1, 2, 3)):
+    i += 1
+print(i)
+r = [i for i in range(3) if any(j == i for j in (0, 2))]
+print(r)
+r = [i for i in [0, 1, 2] if any(j == i for j in (0, 2))]
+print(r)
+r = [i for i in range(3) if any([j == i for j in (0, 2)])]
+print(r)
+r = [i for i in range(5) if sum(j for j in range(i)) > 2]
+print(r)
