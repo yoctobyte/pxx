@@ -6284,6 +6284,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_starkw26 | diff -u test/test_nilpy_a_method_with_star_args_binds_keywords_by_name.expected -
 	./$(COMPILER) test/test_nilpy_keyword_arguments_run_as_written.npy $(TESTTMP)/test_nilpy_kworder26
 	$(TESTTMP)/test_nilpy_kworder26 | diff -u test/test_nilpy_keyword_arguments_run_as_written.expected -
+	./$(COMPILER) test/test_nilpy_a_comprehension_keeps_its_place_among_operands.npy $(TESTTMP)/test_nilpy_compord26
+	$(TESTTMP)/test_nilpy_compord26 | diff -u test/test_nilpy_a_comprehension_keeps_its_place_among_operands.expected -
+	./$(COMPILER) test/test_nilpy_a_lambda_beside_a_literal_argument_stays_callable.npy $(TESTTMP)/test_nilpy_lamord26
+	$(TESTTMP)/test_nilpy_lamord26 | diff -u test/test_nilpy_a_lambda_beside_a_literal_argument_stays_callable.expected -
 	# operands run left to right: see PyOrdPlace and PyOrdSpill
 	./$(COMPILER) test/test_nilpy_an_augmented_store_with_a_call_on_the_right.npy $(TESTTMP)/test_nilpy_augcall26
 	$(TESTTMP)/test_nilpy_augcall26 | diff -u test/test_nilpy_an_augmented_store_with_a_call_on_the_right.expected -

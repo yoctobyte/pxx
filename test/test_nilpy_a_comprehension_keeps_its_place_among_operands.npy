@@ -1,0 +1,45 @@
+# a comprehension's loop took over the setup of the operands before it
+log = []
+def t(n, v):
+    log.append(n)
+    return v
+def show(r):
+    print(r, log)
+    log.clear()
+def f(k):
+    show(sum([1, k]) + sum(x for x in [5]))
+    show(t(1, k) + sum([t(2, x) for x in range(2)]) + t(3, k))
+    show(len([t(1, 1)]) + len([t(2, x) for x in [t(3, 4)]]) + len({t(4, 1): t(5, 2)}))
+    show([t(1, 1)] + [t(2, x) for x in "ab"] + [t(3, 1)])
+    show([x for x in [t(1, 2)]] + [y for y in [t(2, 3)]] + [t(3, 1)])
+    show(sum(t(1, x) for x in [1]) + sum(t(2, x) for x in [2]))
+    show(([t(1, 1)], [t(2, a) for a in [t(3, 1)]], {t(4, b): 1 for b in [1]}, {t(5, 1)}))
+    show([[t(1, k)] + [t(2, y) for y in [x, k]] for x in [t(0, 9)]])
+    show([a for a in [1, 2, 3] if a in [t(1, 1), t(2, 2)]] + [t(3, 0)])
+    show("".join([t(1, "a")]) + ",".join(t(2, c) for c in "xy") + t(3, "z"))
+    show(any([t(1, 0)]) or any(t(2, x) for x in [t(3, 1)]))
+    show(max([t(1, 1), 2]) + max(x for x in [t(2, 5)]) + min([t(3, 1)] + [t(4, x) for x in [k]]))
+f(4)
+def d1(k):
+    return sum([x for x in range(k)]) + sum(x for x in range(2))
+print(d1(4))
+def d2(k):
+    return sum([1, k]) + sum(x for x in [5])
+print(d2(4))
+def d3(k):
+    return len([1, k]) + sum(x for x in [5])
+print(d3(4))
+def d4(k):
+    return sum(x for x in [k]) + sum(x for x in [5])
+print(d4(4))
+def d5(k):
+    return max([1, k]) + max(x for x in [5])
+print(d5(4))
+def d6(k):
+    return [1, k] + list(x for x in [5])
+print(d6(4))
+def d7(k):
+    a = sum([1, k])
+    b = sum(x for x in [5])
+    return a, b, (sum([1, k]), sum(x for x in [5]))
+print(d7(4))

@@ -1121,6 +1121,8 @@ begin
   Result := False;
   if ASTKind[n] <> AN_CALL then Exit;
   if ASTIVal[n] < 0 then begin Result := ASTIVal[n] = -Ord(tkGetMem); Exit; end;
+  { a raw pointer is a lambda or def being bound to its captures }
+  if IntToTypeKind(ASTTk[n]) = tyPointer then begin Result := True; Exit; end;
   nm := LowerCase(Procs[ASTIVal[n]].Name);
   Result := (nm = 'tpylist.append') or (nm = 'tpydict.store') or
             (nm = 'tpylist.create') or (nm = 'tpydict.create') or
@@ -1312,9 +1314,6 @@ begin
   PyOrdOccN := 0; PyOrdCond := 0;
   PyOrdRuns := False; PyOrdReads := False; PyOrdGiveUp := False;
   PyOrdWalk(stmt, 0);
-  if PxxDbgEnabled('n.order') then
-    WriteLn('PXXDBG n.order kind=', ASTKind[stmt], ' items=', cur, ' uses=',
-            PyOrdOccN, ' giveup=', Ord(PyOrdGiveUp));
   if PyOrdGiveUp then Exit;
   { a build starts at the first temp it needs, not at the one that is used: a
     star argument's slots come after its list }
@@ -1493,6 +1492,9 @@ begin
   t := n;
   while (t >= 0) and (ASTKind[t] = AN_COMMA) do t := ASTRight[t];
   if t < 0 then Exit;
+  { a raw pointer is a function value the call lowering knows by its node; in
+    a temp it was just an address: 'object is not callable' }
+  if IntToTypeKind(ASTTk[n]) = tyPointer then Exit;
   case ASTKind[t] of
     AN_IDENT:
       Result := not PyOrdIsHidden(ASTIVal[t]) and (ASTTk[t] <> Ord(tyClass)) and
@@ -12353,7 +12355,8 @@ begin
       Continue;
     end;
     slot[k] := n;
-    if sawKw then
+    { not the packed *args / **kwargs container: nobody wrote it there }
+    if sawKw and (k <> ProcPyStarIdx[mpi]) and (k <> ProcPyKwIdx[mpi]) then
     begin
       kwArg[nKw] := n; kwIdx[nKw] := k;
       Inc(nKw);
@@ -34544,7 +34547,7 @@ end;
 
 function PyBuildComp(targetSym, exprStart: Integer): Integer;
 var seq, node, sizeNode, createNode, aSeq, savedTarget, savedStart, listCiN: Integer;
-    buildSym, wi, wDepth, wSym: Integer;
+    buildSym, wi, wDepth, wSym, outer: Integer;
 begin
   if PyCompIsDict then listCiN := FindUClass('TPyDict')
   else listCiN := FindUClass('TPyList');
@@ -34605,7 +34608,12 @@ begin
   savedStart := PyCompExprStart;
   PyCompTarget := buildSym;
   PyCompExprStart := exprStart;
+  { the loop drains the hoist queue into itself; what the ENCLOSING expression
+    queued is not its business: `sum([1, k]) + sum(x for x in [5])` built the
+    first list inside the second operand }
+  outer := PyHoistPark;
   node := PyParseFor;               { range/container both honour PyCompTarget }
+  PyHoistMerge(outer, PyHoistPark);
   PyCompTarget := savedTarget;
   PyCompExprStart := savedStart;    { a NESTED build clobbers it otherwise }
   seq := PySeqAppend(seq, node);
