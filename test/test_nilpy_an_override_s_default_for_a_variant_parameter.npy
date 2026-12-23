@@ -1,0 +1,20 @@
+# an omitted argument whose default differs per override, of a method also used as a value
+class F:
+    def tag(self, s="f"): return "F:" + s
+    def say(self): return self.tag()
+class G(F):
+    def tag(self, s="g"): return "G:" + s
+def u(m): return m()
+print(u(F().tag), u(G().tag), F().say(), G().say())
+class H:
+    def m(self, a=None): return repr(a)
+    def go(self): return self.m()
+    def n(self, a=1): return a
+    def gn(self): return self.n()
+class I(H):
+    def m(self, a="i"): return repr(a)
+    def n(self, a=2.5): return a
+class J(I):
+    def m(self, a=7): return repr(a)
+    def n(self, a=True): return a
+print(u(H().m), u(J().n), H().go(), I().go(), J().go(), H().gn(), I().gn(), J().gn())

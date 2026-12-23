@@ -24627,7 +24627,7 @@ const MAX_OVR = 32;
 var ovPi: array[0..MAX_OVR - 1] of Integer;
     ovCi: array[0..MAX_OVR - 1] of Integer;
     nOv, c, d, j, t, mmi, omi, ci, slot, cond, pair, tern, armNode, baseTk, baseNode, rr: Integer;
-    differs: Boolean;
+    differs, boxed: Boolean;
 begin
   Result := -1;
   if (recv < 0) or (k >= MAX_PROC_PARAMS) then Exit;
@@ -24685,13 +24685,19 @@ begin
     end;
   end;
   baseNode := DefaultArgValueNode(mpi, k);
+  { a variant parameter takes a variant: the literal alone is boxed where it is
+    passed, a choice between two is not, and its text was read as one }
+  boxed := Procs[mpi].Params[k].TypeKind = tyVariant;
+  if boxed then baseNode := PyForceVariant(baseNode);
   baseTk := ASTTk[baseNode];
-  for j := 0 to nOv - 1 do
-    if ASTTk[DefaultArgValueNode(ovPi[j], k)] <> baseTk then Exit;
+  if not boxed then
+    for j := 0 to nOv - 1 do
+      if ASTTk[DefaultArgValueNode(ovPi[j], k)] <> baseTk then Exit;
   Result := baseNode;
   for j := nOv - 1 downto 0 do
   begin
     armNode := DefaultArgValueNode(ovPi[j], k);
+    if boxed then armNode := PyForceVariant(armNode);
     cond := AllocNode(AN_IS_TEST);
     ASTLeft[cond] := CloneAST(recv);
     ASTIVal[cond] := ovCi[j];

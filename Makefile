@@ -6329,6 +6329,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_fspc26 | diff -u test/test_nilpy_format_spec_against_cpython.expected -
 	./$(COMPILER) test/test_nilpy_string_builders.npy $(TESTTMP)/test_nilpy_sbld26
 	$(TESTTMP)/test_nilpy_sbld26 | diff -u test/test_nilpy_string_builders.expected -
+	./$(COMPILER) test/test_nilpy_an_override_s_default_for_a_variant_parameter.npy $(TESTTMP)/test_nilpy_ovrdflt26
+	$(TESTTMP)/test_nilpy_ovrdflt26 | diff -u test/test_nilpy_an_override_s_default_for_a_variant_parameter.expected -
 	./$(COMPILER) test/test_nilpy_math_functions_as_values.npy $(TESTTMP)/test_nilpy_mathval26
 	$(TESTTMP)/test_nilpy_mathval26 | diff -u test/test_nilpy_math_functions_as_values.expected -
 	./$(COMPILER) test/test_nilpy_repr_unicode_printable.npy $(TESTTMP)/test_nilpy_runi26
