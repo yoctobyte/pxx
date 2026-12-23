@@ -1305,6 +1305,7 @@ begin
       begin
         CxsScope := CtDScope[e];
         CxsExpr(CtDBody[e]);
+        CxeWhy := '';
         if CxeEval(CtDBody[e], nv) then v := nv
         else begin
           if not CxsNodeDependent(CtDBody[e], 0) and not CxeEnumInPattern(e) then

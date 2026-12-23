@@ -29,6 +29,12 @@ The evaluator learned what the known cases needed (cxx_constexpr.inc):
 - range-for over an array, a class with begin/end, a braced list;
 - `constexpr Tab tab;` (no initializer: the default constructor);
 - `this` of a temporary;
+- a call returning a reference as the place it names (`a[2] = 9` of a
+  std::array, `std::get<1> (t) = 40`), evaluated once; `(a < b ? a : b) = 5`;
+- bit-field stores, cut to the width (they kept the whole value);
+- a class template's default member initializers (`T n = 5` was read as 0);
+- `(int) 1 << 31`. gcc's memmodel.h has `MEMMODEL_MAX = INTTYPE_MAXIMUM (int)`,
+  which pxx gave 32774 instead of INT_MAX;
 - floating locals, fields and elements (kept as double, float ones rounded).
 
 An array is an object whose fields are its elements (field -2 - i); a pointer
@@ -40,4 +46,7 @@ Rows: a_lambda_in_a_constant_expression,
 range_for_and_member_calls_in_a_template_argument,
 local_arrays_and_pointers_in_constant_evaluation,
 a_crc_table_built_in_constant_evaluation,
-floating_values_in_constant_evaluation.
+floating_values_in_constant_evaluation,
+calls_that_return_references_in_constant_evaluation.
+
+Left: feature-cxx17-library-calls-the-constant-evaluator-lacks.
