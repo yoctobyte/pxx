@@ -84,12 +84,11 @@ _none_
 | regression-test-sqlite-threads-aarch64-output-mismatch-untracked-since-08-29 | A | 55 | regression | ANSWERED 2026-08-31: it is a TIMEOUT, not an output mismatch. The first full sweep carrying frankS's runner fix (fc5762a2f) says so in as many words -- `FAIL aarch64 (TIMED OUT after 120s; TESTMGR_TIME_SCALE=1.00) \| partial output: []` at bebac33366f5, tier full, host seven. So the job never produced a wrong answer and there is no aarch64 miscompile to chase. CAUSE, confirmed by contrast: tools/run_sqlite_thread_test.sh applies TESTMGR_TIME_SCALE (line 63) but NOT TESTMGR_LOAD_SCALE, while all three sibling qemu runners compute their budget from BOTH (`t=20*s*l`). Time scale was 1.00 on seven, so the budget stayed at a hardcoded 120s while the full tier ran at high concurrency. Plexus needs 37s idle and 62s under a 12-way load, so 120s under seven's sweep concurrency is simply too tight. One-line fix, in Track T's tool -- handed to T, not applied here. UNBLOCKED 2026-08-31: T applied it (ea7cb2aa2) as t*s*l CAPPED AT 200s, because the naive sibling formula lands on exactly 240 = the qemu class OUTER timeout, which would pre-empt the inner one and discard the very diagnostic that identified this as a timeout. Budget is now 200s under a sweep, 120s serial, unchanged. STILL OPEN because a timeout says the budget was too small and never by how much: if the next full sweep on seven still times out, the message names the cap and the known lower bound becomes 200s. That is the datum for the next move (qemu outer up, or timeouts out of RUN_RETRY_CLASSES) and it needs seven, not plexus. | — |
 | task-e-decompose-a-lekkerzeilen-roofs-frame-so-two-perf-tickets-stop-guessing-at-their-own-prize | E | 45→95 | task | BLOCKED ON AN OWNER PAUSE WITH NO DATE, 2026-09-22 -- \"stop gui testing lekkerzeilen for a while please\". Not blocked on a seat and not on a quiet box; do not dispatch to this until the pause lifts. Both arms are already built and verified and the bucket split is banked in the body, so resuming is cheap. ORIGINAL TEXT FOLLOWS: TWO PERF TICKETS ARE INDEPENDENTLY HELD ON THIS ONE ABSENT NUMBER AND NEITHER KNEW IT UNTIL A COORDINATOR NOTICED (2026-09-22). perf-o-the-variant-hidden-dest-clear (frankh-c0, p35) has deliberately deferred its timing half because its only cost evidence is synthetic, seven days old and measured against a binary that no longer exists; perf-a-every-return-releases-every-managed-local (frank-subcoord, p70) has independently refused to attach its measured 56.8% per-slot win to a frame, citing the size umbrella's do-not-multiply warning. Both need the same thing: NilPy method dispatch as a SHARE OF A REAL FRAME. THE MEASUREMENT HAS A HARD PRECONDITION -- the box must be QUIET, and that is a requirement rather than a preference, because the contention is DIFFERENTIAL between the arms: lekkerzeilen-7a measured the same binary, scene and pin at 530ms quiet against 624ms while peer sessions were merely COMPILING, with the CPython arm moving 66% against pxx's 18%, so a ratio taken on a loaded box is unbounded and interleaving does not rescue it. THREE THINGS THE REPORT MUST CARRY OR IT IS NOT QUOTABLE: the scene taken FROM THE INVOCATION and never from the banner (bug-e-every-world-reports-meta-name-rijn means world/roofs and world/rijn both print `rijn`), the `worldindex` rather than a tile count, and whether the box was quiet. AND THE DENOMINATOR IS THE TRAP: a variant carrier is minted PER CALL SITE, not per call (measured at HEAD, PXXDBG=a.ir, two k.m(t) sites mint two distinct unnamed carriers), so a per-slot win multiplied by call frequency mixes a per-site population with a per-call cost -- which is the umbrella's own do-not-multiply error arriving through a different subsystem. THE TWO CONSUMERS DO NOT SHARE A POPULATION and this ticket claimed they did for an hour -- retracted in the body: 8e's ~98% is tyAnsiString syms in compiler.pas (variants 3 of 23,693, 0.01%), while a NilPy program is SXR_STR 53.5%, variants 27.5%, records 16.4%, so the composition is a property of the FRONTEND and the carriers are a quarter of a NilPy program's sites rather than a share of 8e's number. | — |
 
-## backlog (7)
+## backlog (6)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
 | bug-c-a-function-pointer-returning-a-pointer-to-an-array-is-not-parsed | C | 30 | bug | A FUNCTION returning a pointer to an array works (`int (*row (int))[4]`), but a POINTER to one does not, in any spelling. Inline `int (*(*rf) (int))[4]` (local or static) is 'expected C expression'; through a typedef, `typedef int (*rowp)[4]; rowp (*rf) (int) = row;` leaves rf undeclared; as a struct member, `struct S { int (*(*f) (int))[4]; }` fails to lower (IR_UNSUPPORTED). gcc gives 10 / 10 / 8 / 3 for the repros below. Rare in real C; not met in the gcc or busybox corpora so far. | — |
-| bug-p-a-parenthesised-array-of-pointers-element-cannot-be-indexed | A | 50 | bug | bug: `(P[k])[i]` over an array of pointers indexes the array | — |
 | feature-aarch64-kernel-mode-codegen | A | 40 | feature | aarch64: what a freestanding kernel needs from the C compiler | — |
 | feature-cxx17-static-assert-is-not-checked | A | 50 | feature | feature: `static_assert` is parsed and never checked | — |
 | feature-nodisx-iso-carries-only-the-tools-own-source | A | 40 | feature |  | — |
@@ -383,7 +382,7 @@ _none_
 | --- | --- | --- | --- | --- | --- |
 | bug-p-a-conditional-sizeof-of-a-record-a-used-unit-declares-is-refused | P | 40 | bug | FPC nadd.pas:1352 `{$if sizeof(bestrealrec) = sizeof(bestreal)}` (bestrealrec = TDoubleRec, from cpuinfo/floatrec) dies with `sizeof cannot size this type here: bestrealrec`. The obvious fix, asking the record table from the lexer, is wrong: tried 2026-12-05 and dropped. Needs a design choice. | — |
 | bug-p-a-fixed-array-of-dynamic-arrays-of-rows-loses-the-row | A | 50 | bug |  | — |
-| bug-p-a-program-function-named-int-is-parsed-as-the-builtin | P | 40 | bug | A program's own `function Int(a, b: Integer): Integer` does not shadow the system Int: pxx parses `Int(4, 2)` as the one-argument builtin and fails with \"expected ')' before ','\". fpc 3.2.2 calls the program's function and prints 42. | — |
+| bug-p-a-routine-named-default-is-refused | P | 15 | bug | `function Default(a: Integer): Integer` fails with `expected name`: the lexer makes Default a keyword token (tkDefault) for the property modifier. fpc 3.2.2 accepts it. The one builtin routine name of 101 that a program still cannot declare. | — |
 | compat-p-get-pc-addr-is-the-return-address-not-the-pc | P | 20 | compat | pxx's get_pc_addr returns the CURRENT FUNCTION'S return address (the same node as C's __builtin_return_address(0); feature-system-stack-frame-intrinsics). FPC 3.2.2 returns the PC at the call to get_pc_addr, a point inside the current function. In `function Where: Pointer; begin Where := get_pc_addr end;` called twice, FPC gives the same value both times and pxx two different ones. | — |
 | compat-pascal-consider-strict-fpc-free-keeps-the-variable | P | 8 | compat | x.Free nils the variable in pxx; FPC leaves it dangling and has FreeAndNil for that. The owner decided 2026-12-10 to keep pxx's behaviour, and asked for a ticket to CONSIDER whether a strict-FPC mode should cover deviations like this one. Not to build now. Measured: after x.Free with y := x, pxx prints Assigned(x)=FALSE, Assigned(y)=TRUE; FPC 3.2.2 prints TRUE TRUE. | — |
 | compat-pascal-the-strict-fpc-flag-family-is-incomplete | P | 15 | compat | RE-SCOPED 2026-09-05 (frankS) after measuring all three named gaps at e6aea92825d0 -- the umbrella WORKS and two of the three items are gone. --strict-fpc and --strict-visibility both refuse cross-UNIT private access where the default accepts, which is the positive control, and it must be CROSS-UNIT: FPC private is unit-scoped, so a same-file probe is accepted under every flag AND under FPC and cannot discriminate. Abs/Sqr WIDTHS is OUT OF SCOPE, not unimplemented -- SizeOf reporting 8 for a double-width intermediate is the operator working, per the settled rule; drop the item. Pointer difference did NOT reproduce: 16 bytes over four Integers, which is what FPC gives for typed pointers -- whoever wants it must name the spelling that diverges. WHAT IS LEFT is ONE item: TypeInfo name, established here only as non-nil and genuinely unmeasured. --strict-fpc/--strict-visibility were missing from --help and are listed now. | — |
@@ -916,9 +915,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (5631)
+## done (5633)
 
-5631 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+5633 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1113,7 +1112,6 @@ _none_
 - [p 50] [B] bug-b-mkkiosk-selfhost-compares-two-stages-so-a-pinned-seed-reports-no-fixedpoint
 - [p 50] [A] bug-cxx17-detection-on-incomplete-class-sees-later-definition
 - [p 50] [A] bug-p-a-fixed-array-of-dynamic-arrays-of-rows-loses-the-row
-- [p 50] [A] bug-p-a-parenthesised-array-of-pointers-element-cannot-be-indexed
 - [p 50] [P] bug-p-a-specializations-concrete-argument-is-keyed-by-its-spelling-so-two-scopes-types-collide [parked — re-claim, do not duplicate]
 - [p 50] [P] bug-p-the-two-halves-of-an-overload-report-spell-an-array-argument-differently [parked — re-claim, do not duplicate]
 - [p 50] [T] bug-t-a-commit-made-in-the-watcher-clone-during-a-gate-is-unreachable-from-any-ref
@@ -1204,7 +1202,6 @@ _none_
 - [p 40] [N] bug-n-the-dunder-subscript-arm-is-duplicated-verbatim-in-two-lvalue-parsers
 - [p 40] [N] bug-n-two-node-consumers-know-an-call-but-not-its-virtual-sibling
 - [p 40] [P] bug-p-a-conditional-sizeof-of-a-record-a-used-unit-declares-is-refused
-- [p 40] [P] bug-p-a-program-function-named-int-is-parsed-as-the-builtin
 - [p 40] [T] bug-t-a-restart-converts-owned-scratch-into-unowned-scratch-and-nothing-observes-it
 - [p 40] [T] bug-t-check-has-no-aperture-for-a-ticket-slug-cited-in-source-and-195-of-them-resolve-to-nothing
 - [p 40] [T] bug-t-pasmith-returns-only-integer-kinds-so-optfuzz-is-blind-to-the-return-type-axis
@@ -1388,6 +1385,7 @@ _none_
 - [p 20] [B] task-b-four-fpc-build-artefacts-are-committed-under-lib-asmcore
 - [p 18] [C+S] feature-c-esp-conformance-coverage
 - [p 18] [A] refactor-a-search-path-helpers-live-in-the-c-preprocessor
+- [p 15] [P] bug-p-a-routine-named-default-is-refused
 - [p 15] [A] chore-a-retire-the-dead-pyexec-stub-and-its-stale-comments
 - [p 15] [P] compat-pascal-the-strict-fpc-flag-family-is-incomplete
 - [p 15] [C] feature-c-an-over-aligned-local-is-not-aligned

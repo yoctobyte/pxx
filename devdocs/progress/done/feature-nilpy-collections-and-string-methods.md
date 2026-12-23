@@ -53,4 +53,4 @@ iteration, split, join, strip, startswith, find) works and equals CPython; the
 uforth corpora run on it.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 8718618f6c.

@@ -146,4 +146,4 @@ Differs from CPython: a value that is no str is stored (TypeError there), and
 the type is dict, not os._Environ. Test: test_nilpy_os_environ_is_a_dict.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 8718618f6c.
