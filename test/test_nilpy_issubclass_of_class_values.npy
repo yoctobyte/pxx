@@ -1,0 +1,27 @@
+class R:
+    pass
+class M1:
+    k = 1
+class M2(R, M1):
+    pass
+class M3(M2):
+    pass
+print(issubclass(M2, M1), issubclass(M3, M1), issubclass(M1, M2), issubclass(M3, (int, R)), issubclass(M1, (R, M2)), issubclass(M1, M1))
+def f(c, t):
+    return issubclass(c, t)
+print(f(M3, M1), f(M3, R), f(R, M1), f(M1, (R, M1)), f(bool, int), f(int, str), f(M1, object), f(ValueError, Exception), f(KeyError, (OSError, LookupError)))
+try:
+    print(f(3, int))
+except TypeError as e:
+    print(e)
+try:
+    print(f(int, 3))
+except TypeError as e:
+    print(e)
+class Bag(dict):
+    pass
+print(f(Bag, dict), f(Bag, list), issubclass(type(M3()), M1), issubclass(M3().__class__, R))
+ts = [M1, R, int]
+print([isinstance(M3(), t) for t in ts], isinstance(M3(), tuple(ts)), [t for t in (M1, M2, M3, int) if issubclass(t, M1)])
+subs = {c.__name__: c for c in (M1, M2, M3) if issubclass(c, R) and c is not R}
+print(sorted(subs))

@@ -1,0 +1,29 @@
+class A:
+    def __index__(self): return 2
+    def __format__(self, s): return "F" + s
+    def __str__(self): return "S"
+class B(A):
+    pass
+class C:
+    def __str__(self): return "C"
+a = A()
+xs = [a, B()]
+print("ab" * xs[0], xs[1] * "xy", [1] * xs[0], (1, 2) * xs[1])
+print(f"{a}", f"{a!s}", f"{a!r}"[:3], f"{a:>4}", f"{a!s:>4}", f"{a=!s}", f"{B()}", f"{C()}", f"{C()!s}")
+print(f"{xs[0]}", f"{xs[0]!s}", f"{xs[1]!s:>3}", str(a), format(a), f"{3!s}", f"{'x'!s}", f"{f'{a}'}", f"{(a)}")
+def g(v):
+    return f"<{v}|{v!s}>"
+print(g(a), g(3), g("s"), g([1, "a"]), g(None))
+try:
+    print("ab" * [C()][0])
+except TypeError as e:
+    print("TypeError")
+class D(C):
+    def __format__(self, s): return "D[" + s + "]"
+    def me(self, w):
+        if w:
+            return self
+        return None
+def h(c: C):
+    return f"{c}/{c!s}"
+print(h(C()), h(D()), f"{D().me(True)}", f"{D().me(False)}", f"{ValueError('v')}", f"{[D()] and 1}")

@@ -1,0 +1,29 @@
+def k(): {}["a"]
+def z(): 1 // 0
+try:
+    k()
+except LookupError as e:
+    print("lookup", type(e).__name__)
+try:
+    z()
+except ArithmeticError as e:
+    print("arith", type(e).__name__)
+print(isinstance(KeyError("a"), LookupError))
+for a, b in ((IndexError, LookupError), (KeyError, LookupError), (ZeroDivisionError, ArithmeticError), (OverflowError, ArithmeticError), (FileNotFoundError, OSError), (PermissionError, OSError), (NotImplementedError, RuntimeError), (RecursionError, RuntimeError), (UnicodeDecodeError, ValueError), (ModuleNotFoundError, ImportError), (TimeoutError, OSError), (ConnectionError, OSError), (BrokenPipeError, ConnectionError), (KeyboardInterrupt, BaseException), (Exception, BaseException), (StopIteration, Exception), (KeyboardInterrupt, Exception), (IsADirectoryError, OSError), (UnboundLocalError, NameError)):
+    print(a.__name__, b.__name__, issubclass(a, b))
+import math
+for f in (k, z, lambda: [][1], lambda: math.exp(1000.0), lambda: [1].index(2), lambda: int("x")):
+    try:
+        f()
+    except (LookupError, ArithmeticError) as e:
+        print("caught", type(e).__name__)
+    except ValueError as e:
+        print("value", type(e).__name__)
+class Mine(KeyError):
+    pass
+try:
+    raise Mine("m")
+except IndexError:
+    print("no")
+except LookupError as e:
+    print(e, isinstance(e, KeyError))

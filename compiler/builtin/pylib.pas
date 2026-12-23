@@ -604,13 +604,15 @@ type
     the comments above that say `Exception` are about that root. }
   Exception         = class(BaseException) end;
   ValueError        = class(Exception) end;
+  ArithmeticError   = class(Exception) end;
+  LookupError       = class(Exception) end;
   { Python raises this for x/0, x//0 and x%0. It had no class at all, so the
     integer paths fell through to the Pascal runtime's error 200 (which no
     `except` can see) and true division produced garbage
     (bug-nilpy-runtime-raised-errors-bypass-try-except). }
-  ZeroDivisionError = class(Exception) end;
+  ZeroDivisionError = class(ArithmeticError) end;
   TypeError         = class(Exception) end;
-  IndexError        = class(Exception) end;
+  IndexError        = class(LookupError) end;
   { CPython's KeyError is the one builtin whose str() is the REPR of its
     argument — `str(KeyError('inner'))` is "'inner'", with the quotes, which is
     why every "key not found" line in a real log looks like that. So the repr
@@ -619,7 +621,7 @@ type
     disagree — which they did, the raise path being correct because PyKeyError
     pre-repr'd its message and a user raise not.
     bug-nilpy-exception-str-and-repr-diverge-from-cpython }
-  KeyError          = class(Exception)
+  KeyError          = class(LookupError)
     { A VARIANT, not a string: `raise KeyError(42)` is ordinary Python, and an
       integer arriving at a `const m: AnsiString` parameter was read as a string
       handle and SEGFAULTED at the raise — no diagnostic, a dead process
@@ -659,7 +661,7 @@ type
   RuntimeError      = class(Exception) end;
   NotImplementedError = class(RuntimeError) end;
   StopIteration     = class(Exception) end;
-  OverflowError     = class(Exception) end;
+  OverflowError     = class(ArithmeticError) end;
   { CPython 3 makes IOError and EnvironmentError ALIASES of OSError, and
     FileNotFoundError / PermissionError subclasses of it. Real code catches
     them by name — songformatter has `except IOError:` around a file read.
@@ -677,9 +679,7 @@ type
   IsADirectoryError = class(OSError) end;
   NotADirectoryError = class(OSError) end;
   InterruptedError  = class(OSError) end;
-  ArithmeticError   = class(Exception) end;
   FloatingPointError = class(ArithmeticError) end;
-  LookupError       = class(Exception) end;
   NameError         = class(Exception) end;
   UnboundLocalError = class(NameError) end;
   RecursionError    = class(RuntimeError) end;
@@ -708,8 +708,8 @@ type
   ProcessLookupError = class(OSError) end;
   ImportError       = class(Exception) end;
   ModuleNotFoundError = class(ImportError) end;
-  IndentationError  = class(Exception) end;
   SyntaxError       = class(Exception) end;
+  IndentationError  = class(SyntaxError) end;
   TabError          = class(IndentationError) end;
   ReferenceError    = class(Exception) end;
   StopAsyncIteration = class(Exception) end;
@@ -2586,6 +2586,7 @@ function pyint_v(const v: Variant): Variant;      { int(v) as a variant }
   rather than a literal type name. See the body.
   bug-n-a-type-name-is-not-a-first-class-value }
 function pyisinstance_v(const x: Variant; const t: Variant): Boolean;
+function pyissubclass_v(const c: Variant; const t: Variant): Boolean;
 { A BUILTIN TYPE as a VALUE (`t = str`). The frontend lowers a bare `str` /
   `int` / `list` ... in value position to pybtype(<code>), so a type binds to a
   name, rides in a tuple or a dict, and reaches isinstance exactly as a user
@@ -13592,6 +13593,7 @@ var
   ia, ib, ir: Int64;   { machine-word result, checked for overflow }
   src, rep: TPyList;
   k, cnt, li: Integer;
+  ixv: Variant;
 begin
   if PyVarNumFast(PPyVarRec(@a), PPyVarRec(@b), PPyVarRec(@Result), 3) then Exit;
   { A USER class operand: its own __mul__, or the reflected __rmul__. The
@@ -13614,6 +13616,8 @@ begin
   else if pb^.VType = 7 then begin lo := TObject(pyvarobj(b)); np := pa; end;
   if (lo <> nil) and (lo is TPyList) then
   begin
+    if (np^.VType = 7) and
+       PyUserObjNoArgDunder(TObject(Pointer(np^.Payload)), '__index__', ixv) then np := @ixv;
     if (np^.VType <> 1) and (np^.VType <> 2) and (np^.VType <> 4) then
       PyTypeError(np^.VType, 'an integer to repeat a list by');
     src := TPyList(lo);
@@ -13641,6 +13645,8 @@ begin
   else if (pb^.VType = 6) or (pb^.VType = 5) then begin sp := pb; np := pa; end;
   if sp <> nil then
   begin
+    if (np^.VType = 7) and
+       PyUserObjNoArgDunder(TObject(Pointer(np^.Payload)), '__index__', ixv) then np := @ixv;
     if (np^.VType <> 1) and (np^.VType <> 2) and (np^.VType <> 4) then
       PyTypeError(np^.VType, 'an integer to repeat a str by');
     if sp^.VType = 5 then txt := pystr_ofchar(Chr(sp^.Payload and $FF))
@@ -27374,16 +27380,59 @@ begin
   if PPyVarRec(@x)^.Payload = 0 then Exit;
   xo := TObject(Pointer(NativeInt(PPyVarRec(@x)^.Payload)));
   curr := GetInstanceRTTI(Pointer(xo));
-  { walk the instance's ancestry — isinstance is True for a DESCENDANT too }
-  while curr <> nil do
+  { a DESCENDANT's instance too, and through a second base }
+  pyisinstance_v := (curr <> nil) and __pxxInheritsFrom(Pointer(curr), Pointer(want));
+end;
+
+function pyissubclass_v(const c: Variant; const t: Variant): Boolean;
+{ `issubclass(c, t)` with a class held in a value; t may be a tuple. }
+var
+  o: TObject; i: Integer; ct, tt: Int64; curr: PClassRTTI; nm: AnsiString;
+begin
+  Result := False;
+  ct := pyvartag(c);
+  tt := pyvartag(t);
+  if (ct <> 11) and (ct <> 13) then
+    raise TypeError.Create('issubclass() arg 1 must be a class');
+  if (tt = 7) and (PPyVarRec(@t)^.Payload <> 0) then
   begin
-    if curr = want then
+    o := TObject(Pointer(NativeInt(PPyVarRec(@t)^.Payload)));
+    if (o is TPyList) and (TPyList(o).FKind = PYSEQ_TUPLE) then
     begin
-      pyisinstance_v := True;
+      for i := 0 to TPyList(o).count - 1 do
+        if pyissubclass_v(c, TPyList(o).at(i)) then
+        begin
+          Result := True;
+          Exit;
+        end;
       Exit;
     end;
-    curr := PClassRTTI(curr^.ParentRTTI);
   end;
+  if (tt <> 11) and (tt <> 13) then
+    raise TypeError.Create('issubclass() arg 2 must be a class, a tuple of classes, or a union');
+  if tt = 13 then
+  begin
+    if pybtype_code(t) = PYBT_OBJECT then Result := True
+    else if ct = 13 then
+      Result := (pybtype_code(c) = pybtype_code(t)) or
+                ((pybtype_code(c) = PYBT_BOOL) and (pybtype_code(t) = PYBT_INT))
+    else
+    begin
+      { `class Bag(dict)` }
+      curr := PClassRTTI(Pointer(NativeInt(PPyVarRec(@c)^.Payload)));
+      while curr <> nil do
+      begin
+        nm := curr^.NamePtr^;
+        if ((nm = 'TPyDict') and (pybtype_code(t) = PYBT_DICT)) or
+           ((nm = 'TPyList') and (pybtype_code(t) = PYBT_LIST)) then Result := True;
+        curr := PClassRTTI(curr^.ParentRTTI);
+      end;
+    end;
+    Exit;
+  end;
+  if ct = 11 then
+    Result := __pxxInheritsFrom(Pointer(NativeInt(PPyVarRec(@c)^.Payload)),
+                                Pointer(NativeInt(PPyVarRec(@t)^.Payload)));
 end;
 
 { `<class '__main__.A'>` — CPython's str()/repr() of a CLASS OBJECT, which is

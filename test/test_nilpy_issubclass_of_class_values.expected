@@ -1,0 +1,7 @@
+True True False True False True
+True True False True True False True True True
+issubclass() arg 1 must be a class
+issubclass() arg 2 must be a class, a tuple of classes, or a union
+True False True True
+[True, True, False] True [<class '__main__.M1'>, <class '__main__.M2'>, <class '__main__.M3'>]
+['M2', 'M3']

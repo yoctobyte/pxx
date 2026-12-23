@@ -1,0 +1,29 @@
+lookup KeyError
+arith ZeroDivisionError
+True
+IndexError LookupError True
+KeyError LookupError True
+ZeroDivisionError ArithmeticError True
+OverflowError ArithmeticError True
+FileNotFoundError OSError True
+PermissionError OSError True
+NotImplementedError RuntimeError True
+RecursionError RuntimeError True
+UnicodeDecodeError ValueError True
+ModuleNotFoundError ImportError True
+TimeoutError OSError True
+ConnectionError OSError True
+BrokenPipeError ConnectionError True
+KeyboardInterrupt BaseException True
+Exception BaseException True
+StopIteration Exception True
+KeyboardInterrupt Exception False
+IsADirectoryError OSError True
+UnboundLocalError NameError True
+caught KeyError
+caught ZeroDivisionError
+caught IndexError
+caught OverflowError
+value ValueError
+value ValueError
+'m' True

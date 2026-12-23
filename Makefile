@@ -6306,6 +6306,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_bare_fstring_hole_asks_format.npy $(TESTTMP)/test_nilpy_fsfmt26
+	$(TESTTMP)/test_nilpy_fsfmt26 | diff -u test/test_nilpy_a_bare_fstring_hole_asks_format.expected -
+	./$(COMPILER) test/test_nilpy_lookup_and_arithmetic_error_catch_their_subclasses.npy $(TESTTMP)/test_nilpy_exctree26
+	$(TESTTMP)/test_nilpy_exctree26 | diff -u test/test_nilpy_lookup_and_arithmetic_error_catch_their_subclasses.expected -
+	./$(COMPILER) test/test_nilpy_issubclass_of_class_values.npy $(TESTTMP)/test_nilpy_issubv26
+	$(TESTTMP)/test_nilpy_issubv26 | diff -u test/test_nilpy_issubclass_of_class_values.expected -
+	./$(COMPILER) test/test_nilpy_a_second_base_class_used_on_its_own.npy $(TESTTMP)/test_nilpy_secbase26
+	$(TESTTMP)/test_nilpy_secbase26 | diff -u test/test_nilpy_a_second_base_class_used_on_its_own.expected -
 	./$(COMPILER) test/test_nilpy_a_class_attribute_overridden_in_another_module.npy $(TESTTMP)/test_nilpy_clsownmod26
 	$(TESTTMP)/test_nilpy_clsownmod26 | diff -u test/test_nilpy_a_class_attribute_overridden_in_another_module.expected -
 	./$(COMPILER) test/test_nilpy_a_store_through_a_subclass_makes_its_own_attribute.npy $(TESTTMP)/test_nilpy_clsown26

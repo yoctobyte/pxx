@@ -764,7 +764,12 @@ begin
               already. The self-documenting `expr=` form opens as pyrepr_of, so
               an explicit !s now has to UNDO that default rather than assume it.
               This is what makes `s=` with !s print s=hi, not s='hi'. }
-            PyFStrSwapLastCall('pystr_of(');
+          begin
+            { twice: the inner one is str(), and the outer one, a bare hole,
+              leaves a string alone. A bare hole asks __format__, !s does not. }
+            PyFStrSwapLastCall('pystr_of(pystr_of(');
+            PyFsPutCh(')');
+          end;
           PyFsPutCh(')');
           inHole := False;
           Inc(i, 3);

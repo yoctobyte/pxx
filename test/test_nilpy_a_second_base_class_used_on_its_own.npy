@@ -1,0 +1,62 @@
+class R:
+    pass
+class M1:
+    k = 1
+    names = ["a"]
+    def __init__(self):
+        self.z = 4
+    def hi(self):
+        return "hi", self.k, self.z
+class M2(R, M1):
+    pass
+print(M2().hi())
+m = M1()
+print(m.z)
+print(m.hi())
+print(M1.k, M1.names, m.k)
+class Log:
+    level = 3
+    names = ["a"]
+    def __init__(self):
+        self.lines = []
+    def log(self, s):
+        self.lines.append(s)
+        return len(self.lines)
+    @property
+    def last(self):
+        return self.lines[-1]
+    @staticmethod
+    def tag():
+        return "log"
+    @classmethod
+    def make(cls):
+        return cls()
+class Base:
+    def __init__(self, n):
+        self.n = n
+class Both(Base, Log):
+    def __init__(self, n):
+        Base.__init__(self, n)
+        Log.__init__(self)
+    def log(self, s):
+        return Log.log(self, "<" + s + ">")
+class SubLog(Log):
+    def log(self, s):
+        return super().log(s + "!")
+class Abstract:
+    limit = 5
+    def run(self):
+        return self.step() + self.limit
+class Conc(Base, Abstract):
+    def step(self):
+        return 10
+b = Both(4)
+g = Log()
+s = SubLog()
+print(b.log("x"), b.last, b.n, g.log("y"), g.last, s.log("z"), s.last)
+print(Log.level, Log.names, Both.level, b.level, g.level, Log.tag(), Both.tag(), type(Log.make()).__name__)
+print(Conc(1).run(), Abstract.limit)
+print(isinstance(b, Log), isinstance(g, Both), isinstance(s, Log), [isinstance(q, Log) for q in (b, g, s, 3)])
+def use(o):
+    return o.log("d"), o.last
+print([use(o) for o in (b, g, s)])

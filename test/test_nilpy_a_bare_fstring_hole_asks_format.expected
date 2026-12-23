@@ -1,0 +1,6 @@
+abab xyxy [1, 1] (1, 2, 1, 2)
+F S <__ F>4    S a=S F C C
+F S   S S F 3 x F F
+<F|S> <3|3> <s|s> <[1, 'a']|[1, 'a']> <None|None>
+TypeError
+C/C D[]/C D[] None v 1

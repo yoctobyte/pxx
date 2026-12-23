@@ -2743,6 +2743,14 @@ begin
         Next; Expect(tkLParen, '('); ParseArgExpr;
         lenTrialHoist := PyHoistPark;
         PyHoistRestore(lenSavedHoist);
+        atDflt := PyFormatHoleNode(CurASTNode, intBaseArg);
+        if atDflt >= 0 then
+        begin
+          PyHoistMerge(lenSavedHoist, lenTrialHoist);   { the trial AST is kept }
+          Expect(tkRParen, ')');
+          CurASTNode := atDflt; LastExprTk := tyAnsiString;
+          Exit;
+        end;
         if IntToTypeKind(ASTTk[CurASTNode]) = tyClass then
         begin
           atRecv := ResolveNodeRec(CurASTNode);

@@ -505,6 +505,10 @@ var
     (a `has no method` at the call) rather than silent, and it is new ground —
     a program with a second base did not compile at all before. }
   PyClsUsedAsMixin: array[0..MAX_UCLASS-1] of Boolean;
+  { ..and constructed by itself somewhere too, `M()`, or needed as a real parent
+    (PyClsStandsAlone): then it is compiled as an ordinary class besides being
+    replayed into its hosts }
+  PyClsMixinAlone: array[0..MAX_UCLASS-1] of Boolean;
   { The whole-program FIELD JOIN table: for each (class, field name), the join
     of every type that class OR ANY DESCENDANT OF IT assigns to that field.
 
@@ -3823,7 +3827,25 @@ begin
       Break;
     end;
     nm := LowerCase(CurTok.SVal);
-    if nm = 'int' then
+    { any call, `isinstance(x, tuple(ts))`, is a value }
+    if (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) then
+    begin
+      PyParseBoolExpr;                    { consumes the call whole }
+      rtArg := AllocNode(AN_ARG);
+      ASTLeft[rtArg] := PyForceVariant(xNode);
+      rtArg2 := AllocNode(AN_ARG);
+      ASTLeft[rtArg2] := PyForceVariant(CurASTNode);
+      ASTRight[rtArg] := rtArg2;
+      term := AllocNode(AN_CALL);
+      ASTIVal[term] := FindProc('pyisinstance_v');
+      if ASTIVal[term] < 0 then Error('Nil Python: pylib (pyisinstance_v) not loaded');
+      ASTTk[term] := Ord(tyBoolean);
+      ASTLeft[term] := rtArg;
+      left := OrJoin(left, term);
+      if hadTuple and (CurTok.Kind = tkComma) then Continue;   { the until-test eats it }
+      Break;
+    end
+    else if nm = 'int' then
       { VT_PROMO_INT64: a heap-tier promotable int (a masked cell past 2^63)
         is still Python `int` — without this, uforth's push() normalization
         skipped exactly the values that most needed it }
@@ -3853,24 +3875,6 @@ begin
       a type object, not the bare `type` builtin. Parsed as an expression by the
       non-ident arm's twin below; falling into the bare-`type` arm here consumed
       only the name and left `(y)` to blow up as "unexpected token". }
-    else if (nm = 'type') and (TokPos < TokCount) and
-            (Tokens[TokPos].Kind = tkLParen) then
-    begin
-      PyParseBoolExpr;                    { consumes `type(y)` whole }
-      rtArg := AllocNode(AN_ARG);
-      ASTLeft[rtArg] := PyForceVariant(xNode);
-      rtArg2 := AllocNode(AN_ARG);
-      ASTLeft[rtArg2] := PyForceVariant(CurASTNode);
-      ASTRight[rtArg] := rtArg2;
-      term := AllocNode(AN_CALL);
-      ASTIVal[term] := FindProc('pyisinstance_v');
-      if ASTIVal[term] < 0 then Error('Nil Python: pylib (pyisinstance_v) not loaded');
-      ASTTk[term] := Ord(tyBoolean);
-      ASTLeft[term] := rtArg;
-      left := OrJoin(left, term);
-      if hadTuple and (CurTok.Kind = tkComma) then Continue;   { the until-test eats it }
-      Break;
-    end
     else if nm = 'type' then
     begin
       rtArg := AllocNode(AN_ARG);
@@ -3991,52 +3995,69 @@ procedure PyParseIssubclass;
   time. Reflexive, like Python — `issubclass(B, B)` is True. A tuple second
   argument is accepted, matching both Python and the isinstance arm above.
 
-  A non-name argument (a class held in a VARIABLE) is REFUSED rather than
-  guessed at. isinstance has a runtime fallback for that case
-  (`pyisinstance_v`); there is no `pyissubclass_v` to call, and inventing one is
-  a compiler/builtin change that would need a re-pin — so this arm stops at the
-  boundary of what it can answer exactly, and says so, instead of returning a
-  plausible False. Extending it is a separate, larger piece of work.
+  With anything else, a class held in a variable, `type(x)`, a builtin type, it
+  is a call of pyissubclass_v.
   bug-nilpy-small-builtin-surface-gaps-found-by-the-2026-08-13-sweep }
-var ciA, ciB, cur, node: Integer; res, hadTuple: Boolean;
+var ciA, j, node, arg, arg2: Integer; res, names, tup: Boolean;
+
+  function UserClassAt(k: Integer): Integer;
+  begin
+    Result := -1;
+    if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind in [tkComma, tkRParen]) and
+       (FindSym(GetTokenStr(k)) < 0) then Result := FindUClass(GetTokenStr(k));
+  end;
+
 begin
   Next;                     { 'issubclass' }
   Expect(tkLParen, '(');
-  if CurTok.Kind <> tkIdent then
-    Error('Nil Python: issubclass() takes class NAMES; a class held in a ' +
-          'variable is not supported yet');
-  ciA := FindUClass(CurTok.SVal);
-  if (ciA < 0) and (FindSym(CurTok.SVal) >= 0) then
-    Error('Nil Python: issubclass() takes class NAMES; ' + CurTok.SVal +
-          ' is a variable, and there is no runtime subclass test yet');
-  if ciA < 0 then Error('Nil Python: unknown class in issubclass: ' + CurTok.SVal);
-  Next;
-  Expect(tkComma, ',');
-  hadTuple := CurTok.Kind = tkLParen;
-  if hadTuple then Next;
+  { CurTok is the token at TokPos - 1 }
+  j := TokPos - 1;
+  ciA := UserClassAt(j);
+  names := (ciA >= 0) and (Tokens[j + 1].Kind = tkComma);
   res := False;
-  repeat
-    if CurTok.Kind <> tkIdent then
-      Error('Nil Python: issubclass() takes class NAMES; a class held in a ' +
-            'variable is not supported yet');
-    ciB := FindUClass(CurTok.SVal);
-    if (ciB < 0) and (FindSym(CurTok.SVal) >= 0) then
-      Error('Nil Python: issubclass() takes class NAMES; ' + CurTok.SVal +
-            ' is a variable, and there is no runtime subclass test yet');
-    if ciB < 0 then Error('Nil Python: unknown class in issubclass: ' + CurTok.SVal);
-    cur := ciA;
-    while cur >= 0 do
+  if names then
+  begin
+    j := j + 2;
+    tup := Tokens[j].Kind = tkLParen;
+    if tup then Inc(j);
+    while names and not (Tokens[j].Kind = tkRParen) do
     begin
-      if cur = ciB then begin res := True; Break; end;
-      cur := UClsParent[cur];
+      if UserClassAt(j) < 0 then names := False
+      else
+      begin
+        if IsClassDescOrSelf(ciA, UserClassAt(j)) then res := True;
+        Inc(j);
+        if Tokens[j].Kind = tkComma then Inc(j);
+      end;
     end;
-    Next;
-  until not Eat(tkComma);
-  if hadTuple then Expect(tkRParen, ')');   { tuple close }
-  Expect(tkRParen, ')');                    { call close }
-  node := AllocNode(AN_BOOL_LIT);
-  ASTIVal[node] := Ord(res);
+    if tup and names then Inc(j);
+    if Tokens[j].Kind <> tkRParen then names := False;
+  end;
+  if names then
+  begin
+    while TokPos - 1 < j do Next;
+    Expect(tkRParen, ')');
+    node := AllocNode(AN_BOOL_LIT);
+    ASTIVal[node] := Ord(res);
+    ASTTk[node] := Ord(tyBoolean);
+    CurASTNode := node;
+    Exit;
+  end;
+  PyParseBoolExpr;
+  arg := AllocNode(AN_ARG);
+  ASTLeft[arg] := PyForceVariant(CurASTNode);
+  Expect(tkComma, ',');
+  PyParseBoolExpr;
+  arg2 := AllocNode(AN_ARG);
+  ASTLeft[arg2] := PyForceVariant(CurASTNode);
+  ASTRight[arg2] := -1;
+  ASTRight[arg] := arg2;
+  Expect(tkRParen, ')');
+  node := AllocNode(AN_CALL);
+  ASTIVal[node] := FindProc('pyissubclass_v');
+  if ASTIVal[node] < 0 then Error('Nil Python: pylib (pyissubclass_v) not loaded');
   ASTTk[node] := Ord(tyBoolean);
+  ASTLeft[node] := arg;
   CurASTNode := node;
 end;
 
@@ -13197,6 +13218,47 @@ begin
   Error('Nil Python: --strict-python refuses ' + feature + ' — CPython '
         + cpythonSays + '. The default dialect accepts it; drop the flag to '
         + 'keep it.');
+end;
+
+function PyFormatNode(node: Integer): Integer;
+{ `format(node, '')` }
+var a0, a1, lit: Integer;
+begin
+  lit := AllocNode(AN_STR_LIT);
+  ASTSOffset[lit] := 0;
+  ASTSLen[lit] := 0;
+  ASTTk[lit] := Ord(tyString);
+  a1 := AllocNode(AN_ARG);
+  ASTLeft[a1] := lit;
+  ASTRight[a1] := -1;
+  a0 := AllocNode(AN_ARG);
+  ASTLeft[a0] := PyForceVariant(node);
+  ASTRight[a0] := a1;
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := FindProc('pyformat_v');
+  if ASTIVal[Result] < 0 then Error('Nil Python: pylib (pyformat_v) not loaded');
+  ASTTk[Result] := Ord(tyAnsiString);
+  ASTLeft[Result] := a0;
+end;
+
+function PyFormatHoleNode(node, at: Integer): Integer;
+{ The bare f-string hole `{x}`, lexed as pystr_of(x) with pystr_of at token
+  at - 1, is format(x, ''): -1 unless some class declares __format__ and x is an
+  object or a variant. `{x!s}` is str(x) and arrives as the argument of another
+  pystr_of or pyformat_of. }
+var k: Integer; tk: TTypeKind;
+begin
+  Result := -1;
+  tk := IntToTypeKind(ASTTk[node]);
+  if (tk <> tyClass) and (tk <> tyVariant) then Exit;
+  if (at >= 3) and (Tokens[at - 2].Kind = tkLParen) and
+     (TokenCaseEqual(at - 3, 'pystr_of') or TokenCaseEqual(at - 3, 'pyformat_of')) then Exit;
+  for k := 0 to UMthCount - 1 do
+    if (UMthNLen[k] = 10) and (PyRawName(UMthNOff[k], 10) = '__format__') then
+    begin
+      Result := PyFormatNode(node);
+      Exit;
+    end;
 end;
 
 function PyParseFormatCall: Integer;
@@ -55481,7 +55543,7 @@ begin
         erasedBase := False;
         { a class that exists to be flattened registers FIELDS only — its
           methods are compiled into each host, never into itself }
-        if PyClsUsedAsMixin[ci] then hoist := False;
+        if PyClsUsedAsMixin[ci] and not PyClsMixinAlone[ci] then hoist := False;
         if Tokens[i + 2].Kind = tkLParen then
         begin
           baseCi := -1;
@@ -55579,7 +55641,8 @@ begin
             if (baseCi >= 0) and PyParentWouldLoop(ci, baseCi) then
               Error('Nil Python: class ' + PyRawName(Tokens[i + 1].SOffset, Tokens[i + 1].SLen) +
                     PyParentLoopWhy(ci, baseCi))
-            else if (baseCi >= 0) and not PyClsUsedAsMixin[baseCi] then
+            else if (baseCi >= 0) and
+                    (not PyClsUsedAsMixin[baseCi] or PyClsMixinAlone[baseCi]) then
               UClsParent[ci] := baseCi
             else
               hoist := False;
@@ -55665,6 +55728,42 @@ begin
   end;
 end;
 
+function PyClsStandsAlone(k: Integer): Boolean;
+{ Is the class named at token k called anywhere in the program, `M(..)`, or the
+  only base of a class that says super()? }
+var idx, lo, hi, i, j, e: Integer; nm: AnsiString;
+begin
+  Result := False;
+  nm := GetTokenStr(k);
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    for i := lo + 1 to hi - 2 do
+      if (Tokens[i + 1].Kind = tkLParen) and (Tokens[i].Kind = tkIdent) and
+         (Tokens[i].SLen = Length(nm)) and not (Tokens[i - 1].Kind in [tkClass, tkFunction]) and
+         (GetTokenStr(i) = nm) then
+      begin
+        Result := True;
+        Exit;
+      end
+      else if (Tokens[i].Kind = tkRParen) and (Tokens[i + 1].Kind = tkColon) and
+              (i >= lo + 4) and (Tokens[i - 2].Kind = tkLParen) and
+              (Tokens[i - 4].Kind = tkClass) and (Tokens[i - 1].Kind = tkIdent) and
+              (GetTokenStr(i - 1) = nm) then
+      begin
+        e := PyNcEnd(i - 4);
+        for j := i + 2 to e - 2 do
+          if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkLParen) and
+             (GetTokenStr(j) = 'super') then
+          begin
+            Result := True;
+            Exit;
+          end;
+      end;
+    Inc(idx);
+  end;
+end;
+
 procedure PyRegisterClassFieldsPrepass;
 var i, j, k, depth, baseCi: Integer;
 begin
@@ -55695,7 +55794,11 @@ begin
           while (k + 2 < MainProgramTokCount) and (Tokens[k + 1].Kind = tkDot) and
                 (Tokens[k + 2].Kind = tkIdent) do k := k + 2;
           baseCi := FindUClassNonRecord(GetTokenStr(k));
-          if baseCi >= 0 then PyClsUsedAsMixin[baseCi] := True;
+          if (baseCi >= 0) and not PyClsUsedAsMixin[baseCi] then
+          begin
+            PyClsUsedAsMixin[baseCi] := True;
+            PyClsMixinAlone[baseCi] := PyClsStandsAlone(k);
+          end;
         end
         else if Tokens[j].Kind in [tkNewline, tkEOF] then Break;
         Inc(j);
@@ -56119,12 +56222,13 @@ begin
       end;
     if parentIx < 0 then
       { every base is flattenable — keep the historical choice: the FIRST base
-        is the parent, unless it is flattened somewhere else in the program, in
+        is the parent, unless it is ONLY flattened in the program, in
         which case it is flattened HERE too. A class is one thing or the other
         program-wide: its body is compiled into its hosts, so a host that made
         it a parent instead would inherit a class with no method bodies.
         bug-nilpy-multiple-inheritance-does-not-parse }
-      if (realBases >= 1) and not PyClsUsedAsMixin[baseCiList[0]] then
+      if (realBases >= 1) and
+         (not PyClsUsedAsMixin[baseCiList[0]] or PyClsMixinAlone[baseCiList[0]]) then
         parentIx := 0;
     { `from m import Base` then `class Base(Base):` -- the bare base name
       first resolved to the class being declared; the base is m's }
@@ -56290,11 +56394,32 @@ begin
     compiled once per host, against the host's layout, which is the only place
     the members it reads but does not declare exist. Fields are registered so
     the class is sized and named; the body tokens are stepped over. }
-  if PyClsUsedAsMixin[ci] then
+  if PyClsUsedAsMixin[ci] and not PyClsMixinAlone[ci] then
   begin
     PyClsEvalCi := -1;
     if not PyMembersHoisted[ci] then
       PyRegisterClassMembers(ci, bodyStart, bodyEnd, isDC, True);
+    { its attributes have their values all the same: `M.k` }
+    k := 0;
+    while TokPos - 1 < bodyEnd do
+    begin
+      if CurTok.Kind = tkIndent then Inc(k)
+      else if CurTok.Kind = tkDedent then Dec(k)
+      else if (k = 0) and (CurTok.Kind = tkIdent) and
+              (Tokens[TokPos - 2].Kind in [tkNewline, tkIndent, tkDedent]) and
+              (Tokens[TokPos].Kind in [tkAssign, tkColon]) and not isDC and
+              (PyClsMethodAliasTarget(TokPos - 1, TokCount, ci) < 0) and
+              not PyClsPropertyCallAt(TokPos - 1, TokCount, propGi, propSi) then
+      begin
+        clsEqAt := PyClsAttrAssignAt;
+        if clsEqAt >= 0 then
+        begin
+          PyEmitClassAttrExpr(ci, clsEqAt);
+          Continue;
+        end;
+      end;
+      Next;
+    end;
     TokPos := bodyEnd; Next;
     Expect(tkDedent, 'dedent');
     PySkipNewlines;
@@ -59626,6 +59751,7 @@ begin
     PyClsBodyS[i] := -1;
     PyClsBodyE[i] := -1;
     PyClsUsedAsMixin[i] := False;
+    PyClsMixinAlone[i] := False;
     PyDcOrder[i] := False;
     PyDcOpt[i] := 0;
     PyDcHashProc[i] := -1;
@@ -66735,6 +66861,14 @@ begin
         Next; Expect(tkLParen, '('); ParseArgExpr;
         lenTrialHoist := PyHoistPark;
         PyHoistRestore(lenSavedHoist);
+        atDflt := PyFormatHoleNode(CurASTNode, intBaseArg);
+        if atDflt >= 0 then
+        begin
+          PyHoistMerge(lenSavedHoist, lenTrialHoist);   { the trial AST is kept }
+          Expect(tkRParen, ')');
+          CurASTNode := atDflt; LastExprTk := tyAnsiString;
+          Exit;
+        end;
         if IntToTypeKind(ASTTk[CurASTNode]) = tyClass then
         begin
           atRecv := ResolveNodeRec(CurASTNode);
