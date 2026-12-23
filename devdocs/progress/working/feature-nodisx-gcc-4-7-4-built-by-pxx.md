@@ -126,3 +126,16 @@ Next:
   libgcc's xgcc lines; onsite.sh replaying them with pxx, sh, toybox. Open:
   the paths configure bakes in (--with-as/--with-ld fall back to PATH; the
   native system header dir needs one agreed location). Then g++.
+- 2026-12-23: the on-site recipe. tools/nodisx/gcc47/record.sh WORK R
+  (record.py) turns a finished GCC47_PROBES=pxx build into units (1269
+  pxx compiles), archives (members matched by content), links (cc1, xgcc,
+  cpp, collect2, gcov, ...), libgcc (251 compiles by the new xgcc, its
+  archives), install (installed file <- build file), symlinks, dirs and
+  gen.tar (232 generated files + predefh.h), WORK as @W@: 45 MB.
+  onsite.sh replays it with no gcc, make, configure or binutils, JOBS at
+  a time, and the installed gcc builds smoke.c: PASS on seven (20 min at
+  -j12, seven job 20261223-082254-815f). Found on the way: pxx's ar took
+  `q` as `r`, so gmp's same-named members (mpz/sub.o, mpf/sub.o)
+  replaced each other; q appends now.
+- NEXT: the same replay with PATH holding only pxx, sh and toybox (the
+  host's coreutils, sed, tar, bzip2 still served this run). Then g++.

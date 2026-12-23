@@ -2,7 +2,8 @@
    any make that archives objects, without binutils. Written for pxx, no
    binutils code in it; compiled by pxx.
 
-     ar OPS ARCHIVE [MEMBER...]     OPS: r q c s u v D (insert/replace),
+     ar OPS ARCHIVE [MEMBER...]     OPS: r c s u v D (insert/replace),
+                                         q (append, keeping a same-named one),
                                          t (list), x (extract), d (delete)
      ranlib ARCHIVE                 (or `ar s ARCHIVE`): rewrite the index
 
@@ -314,7 +315,8 @@ int main(int argc, char **argv)
     if (*ops == '-') ops++;
     for (; *ops; ops++) {
         switch (*ops) {
-        case 'r': case 'q': op = op ? op : 'r'; break;
+        case 'r': op = op ? op : 'r'; break;
+        case 'q': op = op ? op : 'q'; break;
         case 't': case 'x': case 'd': op = *ops; break;
         case 's': if (!op) op = 's'; break;
         case 'c': create = 1; break;
@@ -357,7 +359,7 @@ int main(int argc, char **argv)
         write_archive(arch);
         return 0;
     }
-    if (op == 'r') {
+    if (op == 'r' || op == 'q') {
         if (!exists && !create) fprintf(stderr, "%s: creating %s\n", prog, arch);
         for (i = 3; i < argc; i++) {
             long len;
@@ -365,7 +367,9 @@ int main(int argc, char **argv)
             const char *bn = base_name(argv[i]);
             int j;
             if (!d) die("cannot read", argv[i]);
-            j = find_member(bn);
+            /* q appends and never replaces: an archive may hold two members
+               of one name (gmp's mpz/sub.o and mpf/sub.o) */
+            j = op == 'q' ? -1 : find_member(bn);
             if (j >= 0) { mem[j].data = d; mem[j].size = len; }
             else add_member(dupstr(bn, strlen(bn)), d, len);
             if (verbose) printf("%c - %s\n", j >= 0 ? 'r' : 'a', argv[i]);
