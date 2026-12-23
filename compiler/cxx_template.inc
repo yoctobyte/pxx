@@ -574,7 +574,8 @@ begin
     { not analysed yet: a cast has its type already, so CxtArgExprType never
       asked for its operand's, and a member call in it stayed unresolved:
       `I<(int) E ().g ()>::v` was 0. Analysed now, and tried again }
-    if (not ok) and ((CtNKind[e] = cnkCast) or ((CtNKind[e] = cnkCall) and (CtNDecl[e] < 0))) and
+    if (not ok) and ((CtNKind[e] in [cnkCast, cnkComma, cnkBinary, cnkUnary, cnkMember, cnkIndex, cnkCond]) or
+        ((CtNKind[e] = cnkCall) and (CtNDecl[e] < 0))) and
        (CxtCtxN = 0) and (CxiInBody = 0) and Assigned(CxtDecltypeOf) and Assigned(CxtArgEval) and
        not CxsNodeDependent(e, 0) then
     begin

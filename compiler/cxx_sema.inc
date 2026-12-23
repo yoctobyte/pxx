@@ -8320,7 +8320,11 @@ begin
       f := CxtFoldArg(a);
       if f = a then
         CxsError(CtANode[a], 'the value of argument ' + CtIntS(j + 1) + ' of template `' + CtDName[c] +
-                 '` is not a constant pxx can evaluate: ' + CxeWhy);
+                 '` is not a constant pxx can evaluate: ' + CxeWhy)
+      { it folds now, but the instance was made without it }
+      else if (CtAKind[f] = 2) and (CtADecl[f] < 0) and (CtAVal[f] <> 0) then
+        CxsError(CtANode[a], 'the value of argument ' + CtIntS(j + 1) + ' of template `' + CtDName[c] +
+                 '` was not known where it was needed (' + CtIntS(CtAVal[f]) + ')');
     end;
     Inc(i);
   end;

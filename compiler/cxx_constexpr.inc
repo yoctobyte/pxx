@@ -935,7 +935,15 @@ begin
   Inc(CxeStrOk);
   Result := CxeEval(n, v);
   Dec(CxeStrOk);
-  Result := Result and CxePtrAt(v, slot, path);
+  if not Result then Exit;
+  Result := CxePtrAt(v, slot, path);
+  { into a constant array or literal: the element, not to be stored to }
+  if (not Result) and CxeStrOf(v, slot, path) and CxeStrChar(slot, path, v) then begin
+    CxeEnvPush(-1, v);
+    slot := CxeEnvN - 1; path := 0;
+    CxeEnvNoStore[slot] := True;
+    Result := True;
+  end;
 end;
 
 { the place k elements further, in the array or one past it }
@@ -1009,7 +1017,8 @@ function CxeArgPlace(a: Integer; var slot, path: Integer; var v: Int64): Integer
 begin
   Result := 0;
   if not CxeEffects(a) then begin
-    if not CxeLvOf(a, False, slot, path) then slot := -1;
+    if not CxeLvOf(a, False, slot, path) then slot := -1
+    else if CxeLvLoad(slot, path, v) then Result := 1;
     Exit;
   end;
   if CtNCat[a] in [ccLvalue, ccXvalue] then begin
@@ -1252,6 +1261,15 @@ begin
   d := CtNDecl[n];
   if (d < 0) and (CtNQual[n] = -1) and (CxeDepth > 0) then d := CxeEnvNamed(CtNStr[n]);
   if d < 0 then d := CxeTemplateName(n);
+  { bound to the member of a class template itself, the qualifier naming an
+    instance (`__limits::__max` in a body no one analysed yet, __limits a
+    local alias of __int_traits<int>): the instance's }
+  if (d >= 0) and (CtDKind[d] = cdkVar) and (CtNType2[n] >= 0) and (CtNQual[n] >= 0) and (CtDScope[d] >= 0) and
+     (CtSKind[CtDScope[d]] = cskClass) and (CtSOwner[CtDScope[d]] >= 0) and
+     ((CtDFlags[CtSOwner[CtDScope[d]]] and cdfInstantiated) = 0) then begin
+    k := CxeTemplateName(n);
+    if k >= 0 then d := k;
+  end;
   if d < 0 then begin Result := CxeFail('an unresolved name: ' + CtNStr[n]); Exit; end;
   { a using-declaration names its target; using Base<T>::name, still
     dependent, the member of the base under the current arguments }
@@ -1422,8 +1440,12 @@ begin
         if Result then v := CxeWrap(v, CtDType[d]);
         Exit;
       end;
+      { a pattern's member named in another's initializer (__min's `-__max -
+        1`, `static const _Value`): its type under the class's arguments }
+      ic := CtDType[d];
+      if (ic >= 0) and CxtDependent(ic) then ic := CxtSubstType(ic);
       if (CtDBody[d] >= 0) and (((CtDFlags[d] and cdfConstexpr) <> 0) or
-         (((CtTCv[CtDType[d]] and CtCvConst) <> 0) and CxeIntInfo(CtDType[d], bits, sg))) then begin
+         (((CtTCv[CtDType[d]] and CtCvConst) <> 0) and CxeIntInfo(ic, bits, sg))) then begin
         { its initializer's names are its own scope's (a static member
           `= FLEXIBLE_PRECISION`, folded before sema analysed it) }
         a := CxeScope;
@@ -1435,7 +1457,7 @@ begin
         end
         else Result := False;
         CxeScope := a;
-        if Result then v := CxeWrap(v, CtDType[d]);
+        if Result then v := CxeWrap(v, ic);
       end else
         Result := CxeFail(CtDName[d] + ' is not a constant');
     end;
@@ -2183,6 +2205,17 @@ end;
 
 { id: a class t object made by its written constructor called without
   arguments, when it has one that takes that }
+function CxeObjMembers(cls, depth: Integer; var id: Integer): Boolean; forward;
+function CxeObjDefault(cls, depth: Integer; var id: Integer): Boolean; forward;
+
+{ constructor f was defaulted, or nobody wrote it }
+function CxeNoBody(f: Integer): Boolean;
+begin
+  Result := (CtDBody[f] < 0) and ((CtDFlags[f] and cdfDeleted) = 0) and
+            (((CtDFlags[f] and (cdfDefaulted or cdfImplicit)) <> 0) or
+             ((CtDPattern[f] >= 0) and ((CtDFlags[CtDPattern[f]] and cdfDefaulted) <> 0)));
+end;
+
 function CxeWrittenDefault(t: Integer; var id: Integer): Boolean;
 var c, m, p, n: Integer; ok: Boolean;
 begin
@@ -2200,6 +2233,8 @@ begin
         p := CtDNextInScope[p];
       end;
       if ok then begin
+        { `C () = default;`: each base and member by default }
+        if CxeNoBody(m) then begin Result := CxeObjMembers(c, 0, id); Exit; end;
         n := CtNode(cnkConstruct, CpP);
         CtNDecl[n] := m;
         CtNType[n] := t;
@@ -2215,12 +2250,11 @@ end;
   the default member initializers, other scalars 0 (reading one before it
   is assigned is an error g++ reports), classes with a written default
   constructor through that }
-function CxeObjDefault(cls, depth: Integer; var id: Integer): Boolean;
+function CxeObjMembers(cls, depth: Integer; var id: Integer): Boolean;
 var i, j, m, ow, sub, sSlot, sPath, sc: Integer; v: Int64; ok: Boolean;
 begin
   Result := False;
   if (depth > 16) or (cls < 0) or (CtDInner[cls] < 0) then Exit;
-  if CxeWroteCtor(cls) then begin Result := CxeWrittenDefault(CtTyClass(cls), id); Exit; end;
   if CxeObjN >= Length(CxeObjFirst) then begin
     SetLength(CxeObjFirst, CxeObjN * 2 + 32); SetLength(CxeObjCount, CxeObjN * 2 + 32);
   end;
@@ -2265,6 +2299,14 @@ begin
   Result := CxeLvLoad(CxeThisSlot, 0, v) and CxeObjOf(v, id);
   CxeThisSlot := sSlot; CxeThisPath := sPath; CxeScope := sc;
   CxeEnvN := CxeEnvN - 1;
+end;
+
+function CxeObjDefault(cls, depth: Integer; var id: Integer): Boolean;
+begin
+  Result := False;
+  if (depth > 16) or (cls < 0) or (CtDInner[cls] < 0) then Exit;
+  if CxeWroteCtor(cls) then Result := CxeWrittenDefault(CtTyClass(cls), id)
+  else Result := CxeObjMembers(cls, depth, id);
 end;
 
 { is there a case label inside statement n that is not a direct one of the
@@ -2438,7 +2480,12 @@ begin
                  else if k = 1 then begin
                    if CxeLvLoad(r, base, ret) then Result := cxeReturn else CxeFail('a returned reference that has no value');
                  end
-                 else if CxeEval(CtNA[s], ret) then Result := cxeReturn;
+                 else begin
+                   c := Ord((CtNType[CtNA[s]] >= 0) and CxeObjType(CtNType[CtNA[s]]));
+                   if c = 1 then Inc(CxeObjOk);
+                   if CxeEval(CtNA[s], ret) then Result := cxeReturn;
+                   if c = 1 then Dec(CxeObjOk);
+                 end;
                end;
     cnkIf: begin
       base := CxeEnvN;
@@ -3055,9 +3102,17 @@ end;
 
 { __builtin_clz/ctz/popcount/ffs/parity/clrsb and their l/ll forms on a
   constant: the operand is 32 bits wide, or 64 for l and ll (LP64) }
+{ the byte i after pointer p }
+function CxeCharAt(p: Int64; i: Integer; var c: Int64): Boolean;
+var sn, so: Integer;
+begin
+  if CxePtrAt(p, sn, so) then Result := CxePtrMove(sn, so, i, so) and CxeLvLoad(sn, so, c)
+  else Result := CxeStrOf(p, sn, so) and CxeStrChar(sn, so + i, c);
+end;
+
 function CxeBitBuiltin(n: Integer; var v: Int64): Boolean;
 var s, base: AnsiString; a, u2: Int64; u: QWord; bits, i: Integer;
-    sl: Integer;
+    sl: Integer; cn, c1, c2: Int64;
 begin
   Result := False;
   s := CtNStr[n];
@@ -3091,6 +3146,32 @@ begin
     while CxeStrChar(bits, i + Integer(v), u2) and (u2 <> 0) do v := v + 1;
     Result := CxeStrChar(bits, i + Integer(v), u2);
     if not Result then CxeFail('__builtin_strlen past a constant string');
+    Exit;
+  end;
+  if (s = '__builtin_memchr') or (s = '__builtin_memcmp') then begin
+    i := CtNKid[n];
+    if (i < 0) or (CtNNext[i] < 0) or (CtNNext[CtNNext[i]] < 0) then begin Result := CxeFail('the builtin ' + s); Exit; end;
+    Inc(CxeStrOk);
+    bits := Ord(CxeEval(i, a) and CxeEval(CtNNext[i], u2) and CxeEval(CtNNext[CtNNext[i]], cn));
+    Dec(CxeStrOk);
+    if bits = 0 then Exit;
+    v := 0; Result := True;
+    for i := 0 to Integer(cn) - 1 do begin
+      if not CxeCharAt(a, i, c1) then begin Result := CxeFail(s + ' past the array'); Exit; end;
+      if s = '__builtin_memchr' then begin
+        if (c1 and 255) = (u2 and 255) then begin
+          if CxeIsPtr(a) then Result := CxePtrBinary('+', a, i, v) else v := a + i;
+          Exit;
+        end;
+      end
+      else begin
+        if not CxeCharAt(u2, i, c2) then begin Result := CxeFail(s + ' past the array'); Exit; end;
+        if (c1 and 255) <> (c2 and 255) then begin
+          if (c1 and 255) < (c2 and 255) then v := -1 else v := 1;
+          Exit;
+        end;
+      end;
+    end;
     Exit;
   end;
   { a hint: its first argument }
@@ -3365,6 +3446,12 @@ begin
   Result := False;
   f := CtNDecl[init];
   if (CtDBody[f] < 0) and (CtDPattern[f] >= 0) then CxtInstantiateFunc(f);
+  { defaulted: the object each base and member makes }
+  if CxeNoBody(f) and (CtNKid[init] < 0) and (CtDScope[f] >= 0) and (CtSOwner[CtDScope[f]] >= 0) then begin
+    Result := CxeObjMembers(CtSOwner[CtDScope[f]], 0, id) and CxeObjRaw(id, m, v);
+    if not Result then CxeFail('a field its defaulted constructor leaves uninitialized');
+    Exit;
+  end;
   if (CtDFlags[f] and cdfConstexpr) = 0 then begin Result := CxeFail(CtDName[f] + ' is not a constexpr constructor'); Exit; end;
   if CtDBody[f] < 0 then begin Result := CxeFail(CtDName[f] + ' has no body'); Exit; end;
   if Assigned(CxeAnalyseHook) then CxeAnalyseHook(f);
@@ -3500,14 +3587,14 @@ begin
   init := CxeObjectInit(CtNA[n], CtNIVal[n] = 1);
   m := CtNDecl[n];
   if (init >= 0) and (CtNKind[init] = cnkConstruct) and (CtNDecl[init] >= 0) and (CtDKind[CtNDecl[init]] = cdkFunc) and
-     (not CxeCtorRuns(CtNDecl[init])) and (m >= 0) and (CtDKind[m] = cdkField) and ((CtDFlags[m] and cdfStatic) = 0) then
+     (not CxeCtorRuns(CtNDecl[init])) and (m >= 0) and (CtDKind[m] = cdkField) and ((CtDFlags[m] and cdfStatic) = 0) and
+     CxeIntInfo(CtUnqual(CtDType[m]), bits, sg) then
   begin
-    if not CxeIntInfo(CtUnqual(CtDType[m]), bits, sg) then begin Result := CxeFail('a member constexpr evaluation does not read'); Exit; end;
     Result := CxeCtorField(init, m, v);
     if Result then v := CxeWrap(v, CtDType[m]);
     Exit;
   end;
-  if not CxeInitDirect(init) then
+  if not CxeInitDirect(init) or ((m >= 0) and (CtDKind[m] = cdkField) and not CxeIntInfo(CtUnqual(CtDType[m]), bits, sg)) then
     if CxeObjValue(CtNA[n], CtNIVal[n] = 1, k) then
     begin
       if not CxeObjField(k, m, CtNStr[n], v) then begin Result := CxeFail('a member whose value is not a constant: ' + CtNStr[n]); Exit; end;
@@ -3693,7 +3780,8 @@ begin
         end;
         if (f >= 0) and (CtDKind[f] <> cdkFunc) then Exit;
         if ((f < 0) or ((CtDBody[f] < 0) and (CtDPattern[f] < 0))) and (k < 0) then begin
-          Result := CxeObjDefault(CtTDecl[t], 0, id);
+          if (f >= 0) and ((CtDFlags[f] and cdfDeleted) = 0) then Result := CxeObjMembers(CtTDecl[t], 0, id)
+          else Result := CxeObjDefault(CtTDecl[t], 0, id);
           Exit;
         end;
         { a copy or a move the class did not write: the source object }
