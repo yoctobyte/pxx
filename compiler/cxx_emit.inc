@@ -2904,6 +2904,24 @@ begin
           if CtNIVal[n] = 1 then Result := '(' + CxgLhs(CtNA[n]) + CtNOp[n] + ')'
           else Result := '(' + CtNOp[n] + CxgLhs(CtNA[n]) + ')';
         end
+        else if (CtNOp[n] = '__real__') or (CtNOp[n] = '__imag__') then
+        begin
+          { gcc's complex parts, an lvalue: the C front has a _Complex T as
+            the struct of two T, __re and __im (pxx/complex_types.h). As
+            `(__real__ x)` it read a call to an undeclared __real__
+            (libstdc++ <complex>'s real (), fmt std-test). Of a real
+            operand gcc's __real__ is the operand, __imag__ zero }
+          t := -1;
+          if CtNA[n] >= 0 then t := CtNType[CtNA[n]];
+          if t >= 0 then t := CtUnqual(CtNonRef(t));
+          if (t >= 0) and (CtTKind[t] = ctkTrait) and (CtTName[t] = '_Complex') then
+          begin
+            if CtNOp[n] = '__real__' then Result := '((' + CxgExpr(CtNA[n]) + ').__re)'
+            else Result := '((' + CxgExpr(CtNA[n]) + ').__im)';
+          end
+          else if CtNOp[n] = '__real__' then Result := '(' + CxgExpr(CtNA[n]) + ')'
+          else Result := '((void)(' + CxgExpr(CtNA[n]) + '), 0)';
+        end
         else Result := '(' + CtNOp[n] + ' ' + CxgExpr(CtNA[n]) + ')';
       end;
     cnkBinary:

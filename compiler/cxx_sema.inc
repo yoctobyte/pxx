@@ -6585,6 +6585,12 @@ begin
   end;
 end;
 
+{ gcc's `_Complex T` (unqualified t) }
+function CxsIsComplexT(t: Integer): Boolean;
+begin
+  Result := (t >= 0) and (CtTKind[t] = ctkTrait) and (CtTName[t] = '_Complex') and (CtListLen(CtTList[t]) = 1);
+end;
+
 procedure CxsInitListTo(n, t: Integer);
 var k, cls, f, prev, ft, g, last, bl, bi, bt, a: Integer;
     lics: TCxoIcs;
@@ -6780,6 +6786,24 @@ begin
     end;
     if CtKidCount(n) > CtVecBytes(t) div CxsVecElemSize(t) then CxsError(n, 'more values than ' + CtTypeStr(t) + ' has elements');
     while k >= 0 do begin CxsConvert(k, CtVecElem(t)); k := CtNNext[k]; end;
+    CtNType[n] := t;
+    CtNCat[n] := ccPrvalue;
+  end
+  else if CxsIsComplexT(t) then
+  begin
+    { gcc's `_Complex double z {r, i}`: the real and the imaginary part,
+      the record of two the C front has it as. As a scalar's list it kept
+      the first and dropped the other: libstdc++'s complex<double> (r, i)
+      is `_M_value {__r, __i}`, and every imag () was 0 }
+    k := CtNKid[n];
+    if (k >= 0) and (CtNNext[k] < 0) and (CtNKind[k] <> cnkInitList) and (CtUnqual(CtNonRef(CtNType[k])) = t) then
+    begin
+      CtNKind[n] := cnkCast; CtNA[n] := k; CtNKid[n] := -1;
+      CtNType[n] := t; CtNCat[n] := ccPrvalue;
+      Exit;
+    end;
+    if CtKidCount(n) > 2 then CxsError(n, 'more than two values for ' + CtTypeStr(t));
+    while k >= 0 do begin CxsDecay(k); CxsConvert(k, CtListAt(CtTList[t], 0)); k := CtNNext[k]; end;
     CtNType[n] := t;
     CtNCat[n] := ccPrvalue;
   end
@@ -7468,9 +7492,10 @@ begin
     end;
     Exit;
   end;
-  if (CtNKind[i] = cnkInitList) and ((st <> 2) or (CtNKid[i] < 0)) and (CtVecBytes(t) > 0) then
+  if (CtNKind[i] = cnkInitList) and ((st <> 2) or (CtNKid[i] < 0)) and
+     ((CtVecBytes(t) > 0) or (CxsIsComplexT(CtUnqual(t)) and (CtNKid[i] >= 0))) then
   begin
-    { a GNU vector's list, elements }
+    { a GNU vector's list, elements; a _Complex's, its two parts }
     CxsInitListTo(i, CtUnqual(t));
     CxsSetDone(i);
     Exit;
