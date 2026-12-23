@@ -2471,6 +2471,54 @@ begin
     Result := UClsAlign[rec - REC_UCLASS_BASE] >= 16;
 end;
 
+{ The alignment of such an argument's place, 16 and more; 0 when it is the
+  usual 8. A 32-byte vector, or a struct declared aligned (64), sits at a
+  multiple of that; it was put at a multiple of 16, where gcc's code did not
+  look for it }
+function SysVMemArgAlign(tk: TTypeKind; rec: Integer; isRef, isArr: Boolean): Integer;
+begin
+  Result := 0;
+  if not SysVMemArgAlign16(tk, rec, isRef, isArr) then Exit;
+  Result := 16;
+  if (tk = tyRecord) and (UClsAlign[rec - REC_UCLASS_BASE] > 16) then Result := UClsAlign[rec - REC_UCLASS_BASE];
+end;
+
+{ x86-64, a variadic C function: the registers its named parameters take
+  (ProcNamedGP, ProcNamedFP, where va_arg starts in the save area) and the
+  bytes they take on the stack (the result, where the overflow area starts).
+  The count was one integer register for every parameter that is no float,
+  so after a named struct va_arg read the struct's own bytes. The same walk
+  as the parameter spills }
+function X64NamedArgsLayout(procIdx: Integer): Integer;
+var i, idx, intIdx, sseIdx, nSlots, r0, r1, c0, c1, al: Integer; isMem, s0, s1, agg: Boolean;
+begin
+  Result := 0;
+  intIdx := 0; sseIdx := 0;
+  if ABIX64SysVRet(procIdx, c0, c1) = 0 then intIdx := 1;
+  for i := 0 to Procs[procIdx].ParamCount - 1 do
+  begin
+    idx := Procs[procIdx].Params[i].SymIdx;
+    ABISysVArgPlace(Syms[idx].TypeKind, Syms[idx].IsRef, Syms[idx].IsArray, Syms[idx].RecName, intIdx, sseIdx,
+                    nSlots, isMem, s0, s1, r0, r1, agg);
+    if isMem then
+    begin
+      al := 0;
+      if agg then al := SysVMemArgAlign(Syms[idx].TypeKind, Syms[idx].RecName, Syms[idx].IsRef, Syms[idx].IsArray);
+      if al > 0 then Result := AlignTo(Result, al);
+      Result := Result + nSlots * 8;
+    end
+    else
+    begin
+      if r0 < 0 then Result := Result + 8;
+      if (nSlots > 1) and (r1 < 0) then Result := Result + 8;
+    end;
+  end;
+  if intIdx > 6 then intIdx := 6;
+  if sseIdx > 8 then sseIdx := 8;
+  ProcNamedGP[procIdx] := intIdx;
+  ProcNamedFP[procIdx] := sseIdx;
+end;
+
 { The displacement of an [rbp+disp] operand whose ModRM byte (mod=10, disp32)
   was just emitted: one byte, with the ModRM turned to mod=01, when the offset
   fits in -128..127, else the four. The parameter spills wrote every
@@ -3511,9 +3559,9 @@ begin
         the mirror of the caller's pad slot in IREmitNode's C call arms.
         feature-c-int128-other-targets-float-and-narrow-modes }
       if plMem and plAgg and
-         SysVMemArgAlign16(Syms[idx].TypeKind, Syms[idx].RecName, Syms[idx].IsRef, Syms[idx].IsArray) and
-         Odd((stackOff - 16) div 8) then
-        Inc(stackOff, 8);
+         SysVMemArgAlign16(Syms[idx].TypeKind, Syms[idx].RecName, Syms[idx].IsRef, Syms[idx].IsArray) then
+        stackOff := 16 + AlignTo(stackOff - 16,
+          SysVMemArgAlign(Syms[idx].TypeKind, Syms[idx].RecName, Syms[idx].IsRef, Syms[idx].IsArray));
       for sIdx := 0 to nSlotsForParam - 1 do
       begin
         if sIdx = 0 then begin slotSse := plS0; slotReg := plR0; end
@@ -8513,7 +8561,7 @@ begin
   else if bytes > 0 then EmitAsmX64(['add rsp, %', bytes]);
 end;
 
-procedure EmitSaveCallerRspX64;
+procedure EmitSaveCallerRspX64(align: Integer);
 { Park the caller's rsp below the outgoing argument area, then align. }
 begin
   EmitAsmX64(['mov r11, rsp']);
@@ -8521,9 +8569,8 @@ begin
   begin
     EmitAsmX64(['sub r11, [rbp+%]', X64AllocaBaseOff]);
   end;
-  EmitAsmX64([
-    'and rsp, -16',
-    'push r11']);
+  EmitAsmX64(['and rsp, %', -align]);
+  EmitAsmX64(['push r11']);
 end;
 
 procedure EmitLoadSavedRspX64(off: Integer);
@@ -9417,6 +9464,7 @@ var left, right, valNode, symIdx, si, pNil, rx, sx, foldDisp: Integer;
     raiseClass: Integer;
     intIdx, sseIdx, nArgs, mStack, padBytes, extIdx, restoreOff, vaPopN: Integer;
     depthKnown: Boolean;   { this call pads by the counted depth (X64DepthOn) }
+    argAl, callAl: Integer;   { the alignment a stack argument needs, and the most any of this call's does }
     depthBefore: Integer;  { the count before an old-style realignment, which puts rsp back exactly }
     argIsSse: TCallBoolArr;
     argNodeArr: TCallIntArr;
@@ -9901,7 +9949,7 @@ begin
             applied to one of these two and not the other is exactly how the
             32-bit-return widening sat half-applied for months, in these same two
             arms. }
-          mStack := 0; nSlots := 0;
+          mStack := 0; nSlots := 0; callAl := 16;
           for i := 0 to nArgs - 1 do
           begin
             { The SIGNATURE's view, shifted by the injected Self the way
@@ -9937,8 +9985,10 @@ begin
               a pad slot first (slotArg -1: `sub rsp, 8` in the push loop).
               gcc and pxx disagreed on every stack-passed __int128 before.
               feature-c-int128-other-targets-float-and-narrow-modes }
-            if apMem and apAgg and SysVMemArgAlign16(aggTk, aggRec, aggIsRef, aggIsArr) and
-               Odd(mStack) then
+            argAl := 0;
+            if apMem and apAgg then argAl := SysVMemArgAlign(aggTk, aggRec, aggIsRef, aggIsArr);
+            if argAl > callAl then callAl := argAl;
+            while (argAl > 0) and ((mStack * 8) mod argAl <> 0) do
             begin
               X64CallSlotsCap(nSlots + 1, slotArg, slotRegIdx, slotSrcOff, winRecLoad, slotIsSse, slotIsStack, slotIsAgg, slotI128, slotExt, slotDirect);
               slotArg[nSlots] := -1;
@@ -10001,16 +10051,21 @@ begin
             (setjmp through this pointer, the reason for IRCallRspSlot) is
             fine here too: nothing is read back from the stack after the
             call, `add rsp, N` from the rsp longjmp restores is exact. }
-          depthKnown := X64DepthOn and (X64KnownDepth >= 0);
+          depthKnown := X64DepthOn and (X64KnownDepth >= 0) and (callAl <= 16);   { known modulo 16 only }
           depthBefore := X64KnownDepth;
           if depthKnown then
             padBytes := X64CallPadKnown(mStack * 8)
           else
           begin
-          EmitSaveCallerRspX64;                     { r11 = P ; and rsp, -16 ; push r11 }
+          EmitSaveCallerRspX64(callAl);             { r11 = P ; and rsp, -16 ; push r11 }
           if IRCallRspSlot[node] >= 0 then
             EmitAsmX64(['mov [rbp+%], r11', Syms[IRCallRspSlot[node]].Offset]);
-          if (mStack and 1) = 0 then
+          if callAl > 16 then
+          begin
+            padBytes := (callAl - (8 + mStack * 8) mod callAl) mod callAl;
+            if padBytes > 0 then EmitAsmX64(['sub rsp, %', padBytes]);
+          end
+          else if (mStack and 1) = 0 then
           begin
             padBytes := 8;
             EmitAsmX64(['sub rsp, 8']);
@@ -13027,7 +13082,7 @@ begin
               argNodeArr[nArgs] := IRA[argNode]; Inc(nArgs);
               argNode := IRB[argNode];
             end;
-            intIdx := 0; sseIdx := 0; mStack := 0; nSlots := 0;
+            intIdx := 0; sseIdx := 0; mStack := 0; nSlots := 0; callAl := 16;
             winRetBytes := 0;
             { SysV record result (ABIX64SysVRet): MEMORY takes rdi for the
               destination, so the arguments start at rsi. }
@@ -13146,8 +13201,10 @@ begin
               { SysV: an __int128 in memory sits at a 16-byte aligned slot; an
                 odd eightbyte position gets a pad slot first (slotArg -1). As
                 in the indirect arm. feature-c-int128-other-targets-float-and-narrow-modes }
-              if apMem and apAgg and SysVMemArgAlign16(tk, aggRec, aggIsRef, aggIsArr) and
-                 Odd(mStack) then
+              argAl := 0;
+              if apMem and apAgg then argAl := SysVMemArgAlign(tk, aggRec, aggIsRef, aggIsArr);
+              if argAl > callAl then callAl := argAl;
+              while (argAl > 0) and ((mStack * 8) mod argAl <> 0) do
               begin
                 X64CallSlotsCap(nSlots + 1, slotArg, slotRegIdx, slotSrcOff, winRecLoad, slotIsSse, slotIsStack, slotIsAgg, slotI128, slotExt, slotDirect);
                 slotArg[nSlots] := -1;
@@ -13214,14 +13271,19 @@ begin
               mStack is even. }
             { A body that knows its depth pads by what it knows instead
               (X64DepthOn, asmtext.inc). }
-            depthKnown := X64DepthOn and (X64KnownDepth >= 0);
+            depthKnown := X64DepthOn and (X64KnownDepth >= 0) and (callAl <= 16);   { known modulo 16 only }
             depthBefore := X64KnownDepth;
             if depthKnown then
               padBytes := X64CallPadKnown(mStack * 8)
             else
             begin
-            EmitSaveCallerRspX64;
-            if (mStack and 1) = 0 then
+            EmitSaveCallerRspX64(callAl);
+            if callAl > 16 then
+            begin
+              padBytes := (callAl - (8 + mStack * 8) mod callAl) mod callAl;
+              if padBytes > 0 then EmitAsmX64(['sub rsp, %', padBytes]);
+            end
+            else if (mStack and 1) = 0 then
             begin
               padBytes := 8;
               EmitAsmX64(['sub rsp, 8']);

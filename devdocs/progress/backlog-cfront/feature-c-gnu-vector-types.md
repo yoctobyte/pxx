@@ -69,8 +69,6 @@ undeclared `N`.
 
 - aarch64 and the 32-bit targets still pass a vector as the record, not as
   a short vector in v0..v7.
-- A 32-byte vector passed by value to a gcc object is not checked (gcc
-  aligns its stack slot to 32).
 - `__builtin_ia32_*`: libcpp/lex.cc's SSE line search (tools/nodisx/gcc15
   turns it off).
 - `int x[3] __attribute__ ((vector_size (16)))`: an error, use a typedef.

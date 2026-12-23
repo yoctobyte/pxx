@@ -24391,6 +24391,9 @@ test-core: $(COMPILER)
 	@for n in 1 2 3 4 5 6 7; do if ./$(COMPILER) -DN=$$n test/c_vector_types_errors.c $(TESTTMP)/c_vecerr26 > $(TESTTMP)/c_vecerr26.log 2>&1; then echo "c_vecerr26: accepted N=$$n"; exit 1; fi; grep -q "error: C:" $(TESTTMP)/c_vecerr26.log || { echo "c_vecerr26: N=$$n"; exit 1; }; done
 	@for n in 1 2 3 4 5 6 7 8 9; do if ./$(COMPILER) --cxx17 -DN=$$n test/cpp17_gnu_vector_errors.cpp $(TESTTMP)/cxx_vecerr26 > $(TESTTMP)/cxx_vecerr26.log 2>&1; then echo "cxx_vecerr26: accepted N=$$n"; exit 1; fi; grep -q "error: .*C" $(TESTTMP)/cxx_vecerr26.log || { echo "cxx_vecerr26: no error for N=$$n"; cat $(TESTTMP)/cxx_vecerr26.log; exit 1; }; done; echo "  ok   cxx_vecerr26 (9 refusals)"
 	bash tools/c_vector_abi_mixed.sh ./$(COMPILER) $(TESTTMP) c_vector_abi --system-libs
+	bash tools/c_vector_abi_mixed.sh ./$(COMPILER) $(TESTTMP) c_stack_args --system-libs
+	./$(COMPILER) --target=i386 test/c_stack_args_one.c $(TESTTMP)/c_stack_args_i386 > /dev/null
+	tools/expect_same.sh c_stack_args_i386 "$$($(TESTTMP)/c_stack_args_i386)" "$$(cat test/c_stack_args_one.expected)"
 	bash tools/c_vector_abi_mixed.sh ./$(COMPILER) $(TESTTMP) c_vector_abi_m128i --system-libs
 	# __GNUC_STDC_INLINE__: without it both objects export gmp.h-style inlines.
 	# bug-c-gnuc-stdc-inline-is-not-defined
@@ -37865,6 +37868,8 @@ test-aarch64: $(COMPILER)
 	tools/run_target.sh aarch64 $(TESTTMP)/test_aarch64_cuarith; tools/expect_same.sh aarch64/test_aarch64_cuarith-rc "$$?" "42"
 	./$(COMPILER) --target=aarch64 test/cunsigned_semantics_sweep_b138.c $(TESTTMP)/test_aarch64_cusweep
 	tools/run_target.sh aarch64 $(TESTTMP)/test_aarch64_cusweep; tools/expect_same.sh aarch64/test_aarch64_cusweep-rc "$$?" "42"
+	./$(COMPILER) --target=aarch64 test/c_stack_args_one.c $(TESTTMP)/test_aarch64_cstackargs
+	tools/expect_same.sh aarch64/c_stack_args "$$(tools/run_target.sh aarch64 $(TESTTMP)/test_aarch64_cstackargs)" "$$(cat test/c_stack_args_one.expected)"
 	./$(COMPILER) --target=aarch64 test/cunsigned_div_mod_b123.c $(TESTTMP)/test_aarch64_cudiv
 	tools/run_target.sh aarch64 $(TESTTMP)/test_aarch64_cudiv; tools/expect_same.sh aarch64/test_aarch64_cudiv-rc "$$?" "42"
 	# inline asm on aarch64: locals/params via [x29,off] substitution, labels+branches, ldr/@glob global access

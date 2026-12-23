@@ -1210,16 +1210,40 @@ end;
   (ProcNamedGP + ProcNamedFP > 8) counted a float against the GP bank.
   bug-a-aarch64-passes-a-variadic-float-in-an-fp-register-so-glibc-reads-zero }
 function ABIA64NamedStackBytes(procIdx: Integer): Integer;
-var i, regIdx, stackOff, n: Integer;
-    isFp: Boolean;
+var i, regIdx, stackOff, nRegs, size, n: Integer;
+    isFp, isInd, isAgg: Boolean;
 begin
   n := 0;
   for i := 0 to Procs[procIdx].ParamCount - 1 do
   begin
-    ABIA64CdeclArgSlot(procIdx, i, 0, isFp, regIdx, stackOff);
-    if stackOff >= 0 then Inc(n);
+    ABIA64CdeclArgSlotN(procIdx, i, 0, isFp, regIdx, stackOff, nRegs, size, isInd, isAgg);
+    { a struct takes its own size, not one slot }
+    if (stackOff >= 0) and (stackOff + ((size + 7) div 8) * 8 > n) then n := stackOff + ((size + 7) div 8) * 8;
   end;
-  ABIA64NamedStackBytes := n * 8;
+  ABIA64NamedStackBytes := n;
+end;
+
+{ The registers those named parameters take in each bank, which is where va_arg
+  starts in the save area: a struct takes several, and a bank one of them did
+  not fit in is used up (AAPCS64 C.3, C.11). }
+procedure ABIA64NamedRegs(procIdx: Integer; var gp, fp: Integer);
+var i, regIdx, stackOff, nRegs, size: Integer;
+    isFp, isInd, isAgg: Boolean;
+begin
+  gp := 0; fp := 0;
+  for i := 0 to Procs[procIdx].ParamCount - 1 do
+  begin
+    ABIA64CdeclArgSlotN(procIdx, i, 0, isFp, regIdx, stackOff, nRegs, size, isInd, isAgg);
+    if stackOff >= 0 then
+    begin
+      if isFp then fp := 8 else gp := 8;
+    end
+    else if isFp then
+    begin
+      if regIdx + nRegs > fp then fp := regIdx + nRegs;
+    end
+    else if regIdx + nRegs > gp then gp := regIdx + nRegs;
+  end;
 end;
 
 { RV32 VARIADIC TAIL PLACEMENT — ONE ORACLE, ASKED BY BOTH HALVES.

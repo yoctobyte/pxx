@@ -85,7 +85,8 @@ void *__pxx_va_arg_ld(struct __pxx_va_elem *ap) {
    `ssemask` bit k = eightbyte k is SSE-classified; `neight` = how many there
    are; `size` = the aggregate's byte size. Bit 2 of the mask: eightbyte 1 is
    the upper half of eightbyte 0's xmm register (a 16-byte vector). Bit 3: the
-   aggregate is 16-aligned, so its stack slot is too (the caller pads). The frontend computes all three from
+   aggregate is 16-aligned, so its stack slot is too (the caller pads); bits 8
+   and up: a larger alignment (a 32-byte vector). The frontend computes all three from
    the SAME ABISysVArgPlace oracle the CALLER used to place the argument, which
    is what makes the two halves agree.
 
@@ -121,7 +122,8 @@ void __pxx_va_arg_agg(struct __pxx_va_elem *ap, void *dst,
       ap->fp_offset + nsse * 16 > 176) {
     /* MEMORY: the bytes are contiguous in the caller's stack area, 8-aligned. */
     src = (char *)ap->overflow_arg_area;
-    if (ssemask & 8u) src = (char *)(((unsigned long)src + 15ul) & ~15ul);
+    if (ssemask >> 8) src = (char *)(((unsigned long)src + (ssemask >> 8) - 1ul) & ~((unsigned long)(ssemask >> 8) - 1ul));
+    else if (ssemask & 8u) src = (char *)(((unsigned long)src + 15ul) & ~15ul);
     for (i = 0; i < size; i = i + 1) d[i] = src[i];
     ap->overflow_arg_area = (void *)(src + ((size + 7u) & ~7u));
     return;

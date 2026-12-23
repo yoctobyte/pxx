@@ -3702,6 +3702,8 @@ begin
             if (vaN8 >= 2) and (vaC1 = SYSV_CLS_SSE) then vaMask := vaMask or 2;
             if (vaN8 >= 2) and (vaC1 = SYSV_CLS_SSEUP) then vaMask := vaMask or 4;   { the same xmm register's upper half }
             if SysVMemArgAlign16(tyRecord, vaRecId, False, False) then vaMask := vaMask or 8;   { 16-aligned on the stack }
+            if SysVMemArgAlign(tyRecord, vaRecId, False, False) > 16 then
+              vaMask := vaMask or (SysVMemArgAlign(tyRecord, vaRecId, False, False) shl 8);     { or more }
             vaSavedRec := LastTypeRecId;
             LastTypeRecId := vaRecId;
             vaTmp := AllocVar('', tyRecord);
@@ -27002,9 +27004,7 @@ begin
         [rbp+16] and the variadic tail begins at [rbp+24]. Anchoring at a flat
         rbp+16 made va_arg re-read the spilled named params as variadic ones
         (bug-c-vararg-vastart-named-fp-stack, the overflow-area half). }
-      sz := 0;
-      if ProcNamedGP[procIdx] > 6 then sz := (ProcNamedGP[procIdx] - 6) * 8;
-      if ProcNamedFP[procIdx] > 8 then sz := sz + (ProcNamedFP[procIdx] - 8) * 8;
+      sz := X64NamedArgsLayout(procIdx);
       EmitB($48); EmitB($8D); EmitB($85); EmitI32(16 + sz);                     { lea rax, [rbp+16+namedSpill] }
       EmitAsmX64([
         'mov [rbp+%], rax', Syms[vaOverflowSym].Offset,
@@ -27074,6 +27074,7 @@ begin
         bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc }
       for sz := 0 to 7 do
         EmitI32($3D800120 or sz or ((4 + sz) shl 10));   { str q[k], [x9, #64+16k] }
+      ABIA64NamedRegs(procIdx, ProcNamedGP[procIdx], ProcNamedFP[procIdx]);
       sz := 16 + ABIA64NamedStackBytes(procIdx);
       EmitLoadImmA64(10, sz);
       EmitI32($8B0A03AA);                                { add x10, x29, x10 (overflow) }
@@ -27126,6 +27127,10 @@ begin
            (not Syms[Procs[procIdx].Params[i].SymIdx].IsRef) and
            (not Syms[Procs[procIdx].Params[i].SymIdx].IsArray) then
           Inc(sz, 8)
+        else if (ptypes[i] = tyRecord) and
+           (not Syms[Procs[procIdx].Params[i].SymIdx].IsRef) and
+           (not Syms[Procs[procIdx].Params[i].SymIdx].IsArray) then
+          Inc(sz, AlignTo(RecSize(Syms[Procs[procIdx].Params[i].SymIdx].RecName), 4))   { the struct itself }
         else
           Inc(sz, 4);
       if I386SretOnStack(procIdx) then Inc(sz, 4);   { past a C struct result's hidden pointer }
