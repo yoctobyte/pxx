@@ -32,7 +32,14 @@ static int use_helpers (int v) {
   return Helper<long *>::test (&v) * 1000 + h.get (v) * 10 + Helper<int>::cget (v);
 }
 
+// declared in the class only; the out-of-class definition is in one object
+// (fmt's format_facet<locale>::id, defined in format-inl.h, which only
+// format.cc includes): the other refers to it, one object for both
+template <typename T> struct Registry { static int count; };
+
 #ifndef PART_B
+template <typename T> int Registry<T>::count = 40;
+int registry_count () { return Registry<char>::count; }
 int helpers_part_a () { return use_helpers (3); }
 template <> int Facet<long>::do_put (int x) const { return x * 10 + Facet<long>::id; }
 int bump_id () { return ++Facet<long>::id; }
@@ -48,12 +55,15 @@ int facet_part_a () {
 int facet_part_a ();
 int bump_id ();
 int helpers_part_a ();
+int registry_count ();
 int main () {
   std::printf ("%d %d\n", helpers_part_a (), use_helpers (4));
   bump_id ();
   Facet<long>::id += 4;
   Facet<long> f;
   std::printf ("%d %d\n", Facet<long>::id, f.put (3));
+  Registry<char>::count += 2;
+  std::printf ("%d\n", registry_count ());
   std::locale loc;
   std::printf ("%d %c %d\n", facet_part_a (), std::use_facet<std::numpunct<char>> (loc).thousands_sep () == ',' ? 'y' : 'n',
                (int) std::has_facet<std::numpunct<wchar_t>> (loc));

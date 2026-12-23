@@ -5914,19 +5914,32 @@ begin
   if (cls >= 0) and ((CtDFlags[d] and cdfExplicitInst) = 0) and
      (((CtDFlags[cls] and cdfInstantiated) <> 0) or ((CtDFlags[d] and cdfDefined) = 0)) and
      ((CtDFlags[d] and cdfExtern) = 0) and (i >= 0) then
+  begin
     st := 'static ';
+    { ... except an instance's member defined out of class with a constant
+      initializer (`template <typename T> int Registry<T>::count = 40;`):
+      one object for the program, weak, as g++'s unique symbol. An object
+      that sees only the class refers to it (below), and kept local the two
+      were different objects. A dynamic initializer stays local: running it
+      in every object on one copy would need g++'s guard variable }
+    if ((CtDFlags[cls] and cdfInstantiated) <> 0) and ((CtDFlags[d] and cdfDefined) <> 0) and
+       not CtIsRef(t) and (CtIsIntegral(CtUnqual(t)) or (CtTKind[CtUnqual(t)] = ctkEnum)) and
+       CxeEval(i, v) then
+      st := '__attribute__((weak)) ';
+  end;
   { a static data member this file only declares (`static bitmap_obstack
     crashme;` in gcc bitmap.h, defined in bitmap.cc): extern here. As a C
     tentative definition it was defined in every object that used it. A
-    class template instance's has no other home: its own, local. }
+    class template instance's too, as g++ makes it (U): the unit that sees
+    the out-of-class definition defines it. Local, each object had its own:
+    fmt's format_facet<std::locale>::id, defined in format-inl.h, which only
+    format.cc includes, was a second id in each test object, and a facet
+    the test installed was not the one fmt's library looked up
+    (format-test format_facet). }
   if (cls >= 0) and (i < 0) and ((CtDFlags[d] and cdfDefined) = 0) and ((CtDFlags[d] and cdfExplicitInst) = 0) then
   begin
-    if (CtDFlags[cls] and cdfInstantiated) <> 0 then st := 'static '
-    else
-    begin
-      AppendString(CxgGlobals, 'extern ' + CxgDeclarator(t, nm) + ';' + #10);
-      Exit;
-    end;
+    AppendString(CxgGlobals, 'extern ' + CxgDeclarator(t, nm) + ';' + #10);
+    Exit;
   end;
   { a static data member of an `extern template class` instance is the one
     its explicit instantiation defines, in another object or the library.
