@@ -486,7 +486,12 @@ end;
   opcode); p: OP (a, b, immediate). n: OP a, map 0F with no immediate;
   d: a OP a (a scalar one that keeps a's upper lanes); q: a compare, its
   predicate the fourth digit, and w the same with the operands swapped.
-  $1xx is the F2 prefix, $2xx F3, $3xx none, $4xx the 0F38 map, $8xx 0F3A }
+  $1xx is the F2 prefix, $2xx F3, $3xx none, $4xx the 0F38 map, $8xx 0F3A.
+  Built from several of those (CVecIntrinsic's second half): x: a's result in
+  a general register (w: 64 bits); y: the same with an immediate; k: ptest and
+  its setcc; c: the low lanes compared; v: a vector of scalars (1: of what a
+  pointer points to); g: the low lane stored; h: a with its low lane a
+  converted integer; j: a with one lane replaced; o: blendv }
 const
   CVecIntrinsics: AnsiString =
     ' add_epi8=b0FC add_epi16=b0FD add_epi32=b0FE add_epi64=b0D4 adds_epi8=b0EC adds_epi16=b0ED adds_epu8=b0DC' +
@@ -533,14 +538,29 @@ const
     ' cvtepu8_epi64=u432 cvtepu16_epi32=u433 cvtepu16_epi64=u434 cvtepu32_epi64=u435 blend_epi16=p80E' +
     ' blend_ps=p80C blend_pd=p80D round_ps=i808 round_pd=i809 round_ss=p80A round_sd=p80B aesenc_si128=b4DC' +
     ' aesenclast_si128=b4DD aesdec_si128=b4DE aesdeclast_si128=b4DF aesimc_si128=u4DB clmulepi64_si128=p844' +
-    ' aeskeygenassist_si128=i8DF sha256msg1_epu32=b7CC sha256msg2_epu32=b7CD ';
+    ' aeskeygenassist_si128=i8DF sha256msg1_epu32=b7CC sha256msg2_epu32=b7CD' +
+    ' movemask_epi8=x0D7- movemask_ps=x350- movemask_pd=x050- cvtss_f32=x07E- cvtsd_f64=x07Ew cvtsi128_si32=x07E-' +
+    ' cvtsi128_si64=x07Ew cvtss_si32=x22D- cvtss_si64=x22Dw cvttss_si32=x22C- cvttss_si64=x22Cw cvtsd_si32=x12D-' +
+    ' cvtsd_si64=x12Dw cvttsd_si32=x12C- cvttsd_si64=x12Cw' +
+    ' extract_epi16=y0C5- extract_epi8=y814- extract_epi32=y816- extract_ps=y816- extract_epi64=y816w' +
+    ' testz_si128=k094 testc_si128=k092 testnzc_si128=k097' +
+    ' comieq_ss=c00 comilt_ss=c10 comile_ss=c20 comigt_ss=c30 comige_ss=c40 comineq_ss=c50' +
+    ' ucomieq_ss=c00 ucomilt_ss=c10 ucomile_ss=c20 ucomigt_ss=c30 ucomige_ss=c40 ucomineq_ss=c50' +
+    ' comieq_sd=c01 comilt_sd=c11 comile_sd=c21 comigt_sd=c31 comige_sd=c41 comineq_sd=c51' +
+    ' ucomieq_sd=c01 ucomilt_sd=c11 ucomile_sd=c21 ucomigt_sd=c31 ucomige_sd=c41 ucomineq_sd=c51' +
+    ' set_ss=v00 set_sd=v10 set1_ps=v20 set1_pd=v30 set1_epi32=v40 set1_epi16=v50 set1_epi8=v60 set1_epi64x=v70' +
+    ' set_ps=v80 setr_ps=v90 set_pd=vA0 setr_pd=vB0 set_epi32=vC0 setr_epi32=vD0 set_epi64x=vE0' +
+    ' load_ss=v01 load_sd=v11 load1_ps=v21 load1_pd=v31 loadl_epi64=vF1 loadu_si64=vF1' +
+    ' store_ss=g0 store_sd=g1 storel_pd=g1 storel_epi64=g2 storeu_si64=g2' +
+    ' cvtsi32_ss=h0 cvtsi64_ss=h0 cvtsi32_sd=h1 cvtsi64_sd=h1 insert_epi32=j0 insert_epi64=j1' +
+    ' blendv_epi8=o0 blendv_ps=o1 blendv_pd=o2 ';
 
 { a call of one of them, as that instruction on vector locals; -1 when it is
   to stay a call (an immediate that is no constant). crtl's <emmintrin.h>
   declares __pxx_sse2_intrinsics, so the names are its functions here }
 function CVecIntrinsic(const name: AnsiString; procIdx, args: Integer): Integer;
 var p, op, k, rec, seq, n, e, sym, cur, prev: Integer; form: AnsiChar; key: AnsiString; imm: Int64;
-    a: array[0..2] of Integer;
+    a: array[0..3] of Integer;
 
   function HexAt(at: Integer): Integer;
   var c: AnsiChar;
@@ -564,22 +584,239 @@ var p, op, k, rec, seq, n, e, sym, cur, prev: Integer; form: AnsiChar; key: Ansi
 
   { the operation, its operands an argument chain }
   procedure Emit(ops: Integer; x, y: Integer);
-  var i, arg, m: Integer;
+  var i, arg, m, opnd, link: Integer;
   begin
     m := AllocNode(AN_BLOCK_MEM);
     ASTIVal[m] := VEC_OP_FLAG or ops; ASTTk[m] := Ord(tyPointer);
     arg := -1;
     for i := 2 downto 0 do
     begin
-      e := y;
-      if i = 1 then e := x else if i = 0 then e := CVarRef(sym, tyRecord);
-      if e < 0 then Continue;
-      k := AllocNode(AN_ARG);
-      ASTLeft[k] := e; ASTRight[k] := arg;
-      arg := k;
+      opnd := y;
+      if i = 1 then opnd := x else if i = 0 then opnd := CVarRef(sym, tyRecord);
+      if opnd < 0 then Continue;
+      link := AllocNode(AN_ARG);
+      ASTLeft[link] := opnd; ASTRight[link] := arg;
+      arg := link;
     end;
     ASTLeft[m] := arg;
     CSeqAppend(seq, m);
+  end;
+
+  { the same into a new local }
+  function Part(ops, x, y: Integer): Integer;
+  var saved: Integer;
+  begin
+    saved := sym;
+    sym := CVecVar(rec);
+    Emit(ops, x, y);
+    Part := CVarRef(sym, tyRecord);
+    sym := saved;
+  end;
+
+  { scalar argument e as a value of type tk, whose bits movd takes }
+  function Scalar(tk: TTypeKind; e: Integer): Integer;
+  var t: Integer; etk: TTypeKind;
+  begin
+    Scalar := e;
+    etk := IntToTypeKind(ASTTk[e]);
+    if TypeIsFloat(tk) then
+    begin
+      if ((etk = tySingle) or (etk = tyDouble)) and not CNodeDecaysToPointer(e) then Exit;
+    end
+    else if IsIntTypeKind(etk) and not CNodeDecaysToPointer(e) and
+            ((TypeSlotSize(tk) <= 4) or (TypeSlotSize(etk) = 8)) then Exit;
+    t := AllocVar('', tk);
+    CVecStore(seq, CVarRef(t, tk), CConvertAsIfAssigned(tk, e));
+    Scalar := CVarRef(t, tk);
+  end;
+
+  { what pointer e points to, as a tk }
+  function At(tk: TTypeKind; e: Integer): Integer;
+  var c: Integer;
+  begin
+    c := AllocNode(AN_PTR_CAST);
+    ASTLeft[c] := e; ASTIVal[c] := -1; ASTTk[c] := Ord(tyPointer);
+    At := AllocNode(AN_DEREF);
+    ASTLeft[At] := c; ASTTk[At] := Ord(tk);
+  end;
+
+  { a vector with e in its low lane, zeros above }
+  function LowOf(tk: TTypeKind; e: Integer): Integer;
+  var ops: Integer;
+  begin
+    e := Scalar(tk, e);
+    ops := VEC_OP_MOVD;
+    if tk = tySingle then ops := ops or $25A
+    else if TypeSlotSize(tk) = 8 then ops := ops or $200;
+    LowOf := Part(ops, e, -1);
+  end;
+
+  { instruction ops on x (and y), its result in a new local of type tk }
+  function ToScalar(ops: Integer; tk: TTypeKind; x, y: Integer): Integer;
+  var saved, t: Integer;
+  begin
+    saved := sym;
+    t := AllocVar('', tk);
+    sym := t;
+    Emit(ops or VEC_OP_TOINT, x, y);
+    sym := saved;
+    ToScalar := CVarRef(t, tk);
+  end;
+
+  { e after the statements of seq }
+  function After(e: Integer; tk: TTypeKind): Integer;
+  begin
+    After := AllocNode(AN_COMMA);
+    ASTLeft[After] := seq; ASTRight[After] := e; ASTTk[After] := Ord(tk);
+  end;
+
+  function VecArg(k: Integer): Boolean;
+  begin
+    VecArg := CIsVecNode(a[k]) and (CVecBytes[CVecFind(ResolveNodeRec(a[k]))] = 16);
+  end;
+
+  { the forms made of several instructions; -1: stays a call }
+  function Several: Integer;
+  const
+    CmpTok: array[0..5] of TTokenKind = (tkEq, tkLt, tkLe, tkGt, tkGe, tkNeq);
+  var retTk, tk: TTypeKind; d1, d2, k, x, y, wide: Integer; v: Int64;
+  begin
+    Several := -1;
+    retTk := Procs[procIdx].RetType;
+    d1 := HexAt(p + 1); d2 := 0;
+    if form in ['c', 'v'] then d2 := HexAt(p + 2);
+    { which arguments are vectors, and the vector type made }
+    case form of
+      'x', 'y', 'h', 'j': if not VecArg(0) then Exit;
+      'k', 'c': if not VecArg(0) or not VecArg(1) then Exit;
+      'o': if not VecArg(0) or not VecArg(1) or not VecArg(2) then Exit;
+      'g': if not VecArg(1) then Exit;
+    end;
+    if form = 'v' then rec := ProcRetRecId[procIdx]
+    else if form = 'g' then rec := ResolveNodeRec(a[1])
+    else rec := ResolveNodeRec(a[0]);
+    if (CVecFind(rec) < 0) or (CVecBytes[CVecFind(rec)] <> 16) then Exit;
+    v := 0;
+    if (form in ['y', 'j']) and not ASTConstIntValue(a[n - 1], v, 0) then Exit;
+    seq := -1;
+    case form of
+      'x', 'y':
+      begin
+        op := d1 * 256 + HexAt(p + 2) * 16 + HexAt(p + 3);
+        wide := 0;
+        if CVecIntrinsics[p + 4] = 'w' then wide := VEC_OP_WIDE;
+        if op = $0C5 then v := v and 7
+        else if op = $814 then v := v and 15
+        else if wide <> 0 then v := v and 1
+        else v := v and 3;
+        Several := After(ToScalar(op or wide or (Integer(v) shl 16), retTk, Operand(a[0]), -1), retTk);
+      end;
+      'k':
+      begin
+        x := Operand(a[0]); y := Operand(a[1]);
+        Several := After(ToScalar($417 or ((HexAt(p + 2) * 16 + HexAt(p + 3)) shl 16), retTk, x, y), retTk);
+      end;
+      'c':
+      begin
+        x := Operand(a[0]); y := Operand(a[1]);
+        tk := tySingle; wide := $07E;
+        if d2 = 1 then begin tk := tyDouble; wide := $07E or VEC_OP_WIDE; end;
+        x := ToScalar(wide, tk, x, -1);
+        y := ToScalar(wide, tk, y, -1);
+        x := CMakeBinop(Ord(CmpTok[d1]), x, y);
+        Several := After(x, IntToTypeKind(ASTTk[x]));
+      end;
+      'g':
+      begin
+        x := Operand(a[1]);
+        case d1 of
+          0: begin tk := tySingle; wide := $07E; end;
+          1: begin tk := tyDouble; wide := $07E or VEC_OP_WIDE; end;
+        else begin tk := tyInt64; wide := $07E or VEC_OP_WIDE; end;
+        end;
+        x := ToScalar(wide, tk, x, -1);
+        CVecStore(seq, At(tk, a[0]), x);
+        Several := After(CVecIntLit(0), tyInteger);
+      end;
+      'h':
+      begin
+        x := Operand(a[0]);
+        if d1 = 0 then begin y := LowOf(tySingle, a[1]); k := $210; end
+        else begin y := LowOf(tyDouble, a[1]); k := $110; end;
+        sym := CVecVar(rec);
+        Emit(k, x, y);
+        Several := CVecValue(seq, sym);
+      end;
+      'j':
+      begin
+        x := Operand(a[0]);
+        if d1 = 0 then begin y := LowOf(tyInteger, a[1]); k := $821 or VEC_OP_BINIMM or (Integer(v and 3) shl 20); end
+        else begin
+          y := LowOf(tyInt64, a[1]);
+          if (v and 1) = 1 then k := $06C else k := $110;
+        end;
+        sym := CVecVar(rec);
+        Emit(k, x, y);
+        Several := CVecValue(seq, sym);
+      end;
+      'o':
+      begin
+        { the mask's top bits through its whole lanes, then (b & m) | (a & ~m) }
+        x := Operand(a[0]); y := Operand(a[1]); k := Operand(a[2]);
+        if d1 = 0 then
+        begin
+          cur := CVarRef(CVecVar(rec), tyRecord);
+          sym := Integer(ASTIVal[cur]);
+          Emit($0EF, cur, cur);
+          k := Part($064, cur, k);
+        end
+        else begin
+          k := Part($072 or VEC_OP_SHIFT or (31 shl 16) or (4 shl 24), k, -1);
+          if d1 = 2 then k := Part($070 or VEC_OP_UN or ($F5 shl 16), k, -1);
+        end;
+        x := Part($0DF, k, x);
+        y := Part($0DB, k, y);
+        sym := CVecVar(rec);
+        Emit($0EB, x, y);
+        Several := CVecValue(seq, sym);
+      end;
+      'v':
+      begin
+        tk := tyInteger;
+        case d1 of
+          0, 2, 8, 9: tk := tySingle;
+          1, 3, 10, 11: tk := tyDouble;
+          5: tk := tyInt16;
+          6: tk := tyInt8;
+          7, 14, 15: tk := tyInt64;
+        end;
+        if d2 = 1 then a[0] := At(tk, a[0]);
+        { setr has the low lane first }
+        if d1 in [9, 13] then begin k := a[0]; a[0] := a[3]; a[3] := k; k := a[1]; a[1] := a[2]; a[2] := k; end;
+        if d1 = 11 then begin k := a[0]; a[0] := a[1]; a[1] := k; end;
+        x := LowOf(tk, a[n - 1]);
+        case d1 of
+          2: x := Part($3C6 or VEC_OP_BINIMM, x, x);
+          3, 7: x := Part($06C, x, x);
+          4: x := Part($070 or VEC_OP_UN, x, -1);
+          5, 6:
+          begin
+            if d1 = 6 then x := Part($060, x, x);
+            x := Part($170 or VEC_OP_UN, x, -1);
+            x := Part($06C, x, x);
+          end;
+          8, 9, 12, 13:
+          begin
+            x := Part($062, x, LowOf(tk, a[2]));
+            y := LowOf(tk, a[1]);
+            y := Part($062, y, LowOf(tk, a[0]));
+            x := Part($06C, x, y);
+          end;
+          10, 11, 14: x := Part($06C, x, LowOf(tk, a[0]));
+        end;
+        Several := CVecValue(seq, Integer(ASTIVal[x]));
+      end;
+    end;
   end;
 
   function VecPtr(e: Integer): Integer;
@@ -603,11 +840,12 @@ begin
   cur := args;
   while cur >= 0 do
   begin
-    if n > 2 then Exit;
+    if n > 3 then Exit;
     a[n] := ASTLeft[cur]; Inc(n);
     cur := ASTRight[cur];
   end;
   if n <> Procs[procIdx].ParamCount then Exit;
+  if form in ['x', 'y', 'k', 'c', 'v', 'g', 'h', 'j', 'o'] then begin Result := Several; Exit; end;
   if form = 't' then
   begin
     if not CIsVecNode(a[1]) then Exit;

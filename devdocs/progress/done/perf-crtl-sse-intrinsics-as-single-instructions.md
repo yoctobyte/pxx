@@ -26,3 +26,14 @@ an immediate that is no constant works too
 
 Still a call: _mm_set*_ps/_pd of values, scalar results (_mm_cvtss_f32,
 _mm_movemask_ps, the comi family), blendv, dp, insert_ps, the string compares.
+
+## Scalar arguments and results (2026-12-23)
+
+The ones that took or gave a scalar stayed calls. `_mm_set*`, `_mm_load_ss` and
+the like, `_mm_cvtss_f32`, `_mm_cvtsi128_si32`, movemask, extract, insert, comi /
+ucomi, ptest, `_mm_store_ss`, cvtsi32_ss and blendv are now built from single
+instructions in place (cvector.inc `Several`; VEC_OP_TOINT for a result in a
+general register). 2 to 16 times faster in a loop; 2.3 to 8.4 times gcc's time.
+Still calls: dp, insert_ps, string compares, crc32, popcnt.
+
+Test: test/c_sse_scalar_intrinsics_inline.c, the same as gcc at -O0, -O2, -O3.

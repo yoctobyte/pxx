@@ -10673,6 +10673,51 @@ begin
   end;
 end;
 
+{ A captured variable reaches a lifted routine as a hidden argument, spelled by
+  name at each call. Where a routine around the call (from token `from` on)
+  declares that name itself, or is a function and the name is Result, the name
+  would mean ITS variable; so the argument is spelled `k$up<tag>` there, which
+  the free-variable scan captures from the enclosing `k`
+  (NestUpBase). Rewrites the n argument tokens in toks for a call at `at`.
+  bug-p-a-nested-routine-that-shadows-a-captured-variable-passes-its-own }
+procedure NestShadowedActuals(from, at, n: Integer; const tag: AnsiString; var toks: array of TRawToken);
+var j, e, t, off: Integer; nm: AnsiString;
+begin
+  j := from;
+  while j < at do
+  begin
+    if NestIsRoutineDecl(j) then
+    begin
+      e := NestRoutineEndAt(j);
+      if e <= at then begin j := e; Continue; end;
+      for t := 0 to n - 1 do
+        if toks[t].Kind = tkIdent then
+        begin
+          nm := GetTokenStrFromRaw(toks[t].SOffset, toks[t].SLen);
+          if (Pos('$up', nm) = 0) and
+             (NestRoutineDeclares(j, nm) or ((Tokens[j].Kind = tkFunction) and CaseEqual(nm, 'Result'))) then
+          begin
+            if PxxDbgWants('p.shadow', '*') then
+              WriteLn('PXXDBG p.shadow ', nm, ' in ', GetTokenStrFromRaw(Tokens[j + 1].SOffset, Tokens[j + 1].SLen),
+                      ' line ', Tokens[at].Line);
+            nm := nm + '$up' + tag;
+            off := NestStrOff(nm);
+            toks[t].SOffset := off; toks[t].SLen := Length(nm);
+          end;
+        end;
+    end;
+    Inc(j);
+  end;
+end;
+
+{ the variable a `k$up<tag>` argument stands for, or nm itself }
+function NestUpBase(const nm: AnsiString): AnsiString;
+var p: Integer;
+begin
+  p := Pos('$up', nm);
+  if p > 1 then NestUpBase := Copy(nm, 1, p - 1) else NestUpBase := nm;
+end;
+
 procedure NestScanSpans(nestedStart: Integer; var hdrEnd, bodyBegin, finalCur: Integer);
 var cur, depth: Integer;
 begin
@@ -11171,6 +11216,7 @@ begin
       else
       begin
         sidx := FindSym(nm);
+        if (sidx < 0) and (Pos('$up', nm) > 0) then sidx := FindSym(NestUpBase(nm));
         if (sidx >= 0) and ((Syms[sidx].Kind = skLocal) or (Syms[sidx].Kind = skParam)) then
         begin
           { Capture an enclosing local/param by reference. Snapshot its type now —
@@ -11183,6 +11229,7 @@ begin
           begin
             if capCount >= MAX_NEST_CAPS then Error('nested routine: too many captured variables');
             capNm[capCount] := Syms[sidx].Name;
+            if Pos('$up', nm) > 0 then capNm[capCount] := nm;   { NestShadowedActuals }
             capActNm[capCount] := Syms[sidx].Name;   { same spelling both ends -- see capActNm }
             if Syms[sidx].IsArray and (SymDynDepth[sidx] > 0) then
             begin
@@ -11346,9 +11393,9 @@ begin
     below). A self-recursive call site needs the same captured-var actuals
     but CANNOT use the literal `Self` -- that identifier isn't in scope
     inside the now-lifted, top-level routine body; the routine's own hidden
-    parameter is named `__nestself` instead (captured vars, by contrast, use
-    the SAME name either way, since the lifted routine's by-ref param shares
-    the captured var's original name). `coreSelf` mirrors `core` with that
+    parameter is named `__nestself` instead, and a captured variable's is
+    capNm, which differs from the actual capActNm for the enclosing Result
+    and for a `k$up` capture. `coreSelf` mirrors `core` with that
     one substitution, built alongside it so both are ready before the
     needSelf block runs. Moved earlier than the original single use site so
     both this and the self-splice below can share them. }
@@ -11388,7 +11435,7 @@ begin
       coreSelf[coreSelfCount].SOffset := 0; coreSelf[coreSelfCount].SLen := 0; Inc(coreSelfCount);
     end;
     coreSelf[coreSelfCount].Kind := tkIdent; coreSelf[coreSelfCount].IVal := 0; coreSelf[coreSelfCount].Line := 0;
-    coreSelf[coreSelfCount].SOffset := capActOff[k]; coreSelf[coreSelfCount].SLen := Length(capActNm[k]); Inc(coreSelfCount); Inc(emitted);
+    coreSelf[coreSelfCount].SOffset := NestStrOff(capNm[k]); coreSelf[coreSelfCount].SLen := Length(capNm[k]); Inc(coreSelfCount); Inc(emitted);
   end;
 
   { Body rewrites for Self capture: rename explicit `Self`, prefix `__nestself .`
@@ -11508,6 +11555,7 @@ begin
           empty-list test below reads the token after '('. }
         ins2Count := 0;
         for j := 0 to coreSelfCount - 1 do begin ins2[ins2Count] := coreSelf[j]; ins2[ins2Count].Line := Tokens[namePos[k]].Line; Inc(ins2Count); end;
+        NestShadowedActuals(nestedStart + 1, namePos[k], ins2Count, 's' + MangleSuffix(nestedStart), ins2);
         if Tokens[namePos[k] + 2].Kind <> tkRParen then
         begin
           ins2[ins2Count].Kind := tkComma; ins2[ins2Count].IVal := 0; ins2[ins2Count].Line := Tokens[namePos[k]].Line; ins2[ins2Count].SOffset := 0; ins2[ins2Count].SLen := 0;
@@ -11522,6 +11570,7 @@ begin
         ins2[0].Kind := tkLParen; ins2[0].IVal := 0; ins2[0].Line := Tokens[namePos[k]].Line; ins2[0].SOffset := 0; ins2[0].SLen := 0;
         ins2Count := 1;
         for j := 0 to coreSelfCount - 1 do begin ins2[ins2Count] := coreSelf[j]; ins2[ins2Count].Line := Tokens[namePos[k]].Line; Inc(ins2Count); end;
+        NestShadowedActuals(nestedStart + 1, namePos[k], ins2Count, 's' + MangleSuffix(nestedStart), ins2);
         ins2[ins2Count].Kind := tkRParen; ins2[ins2Count].IVal := 0; ins2[ins2Count].Line := Tokens[namePos[k]].Line; ins2[ins2Count].SOffset := 0; ins2[ins2Count].SLen := 0; Inc(ins2Count);
         InsertTokens(namePos[k] + 1, ins2, ins2Count);
       end;
@@ -11609,6 +11658,7 @@ begin
             { HEAD, not tail -- see the twin splice above. }
             ins2Count := 0;
             for k := 0 to coreCount - 1 do begin ins2[ins2Count] := core[k]; ins2[ins2Count].Line := Tokens[i].Line; Inc(ins2Count); end;
+            NestShadowedActuals(finalCur, i, ins2Count, MangleSuffix(CurProc), ins2);
             if Tokens[i+2].Kind <> tkRParen then   { non-empty arg list: append a comma }
             begin
               ins2[ins2Count].Kind := tkComma; ins2[ins2Count].IVal := 0; ins2[ins2Count].Line := Tokens[i].Line; ins2[ins2Count].SOffset := 0; ins2[ins2Count].SLen := 0;
@@ -11623,6 +11673,7 @@ begin
             ins2[0].Kind := tkLParen; ins2[0].IVal := 0; ins2[0].Line := Tokens[i].Line; ins2[0].SOffset := 0; ins2[0].SLen := 0;
             ins2Count := 1;
             for k := 0 to coreCount - 1 do begin ins2[ins2Count] := core[k]; ins2[ins2Count].Line := Tokens[i].Line; Inc(ins2Count); end;
+            NestShadowedActuals(finalCur, i, ins2Count, MangleSuffix(CurProc), ins2);
             ins2[ins2Count].Kind := tkRParen; ins2[ins2Count].IVal := 0; ins2[ins2Count].Line := Tokens[i].Line; ins2[ins2Count].SOffset := 0; ins2[ins2Count].SLen := 0; Inc(ins2Count);
             InsertTokens(i + 1, ins2, ins2Count);
           end;

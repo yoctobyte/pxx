@@ -1480,7 +1480,10 @@ const
   VEC_OP_SHIFT     = $2000;   { a := a SHIFT imm }
   VEC_OP_BINIMM    = $3000;   { a := OP (a, b, imm) }
   VEC_OP_NOIMM     = $08000000;
-  VEC_OP_MOVD      = $4000;   { dest := the 32-bit value a, zero-extended; prefix 2 (F3): 64-bit }
+  VEC_OP_MOVD      = $4000;   { dest := the 32-bit value a, zero-extended; prefix 2 (F3): 64-bit;
+                                opcode 5A: a float, whose value is a double's bits }
+  VEC_OP_TOINT     = $5000;   { the integer or float local dest := OP (a [, b]); VEC_OP_WIDE: 8 bytes }
+  VEC_OP_WIDE      = $08000000;
   AN_BLOCK_MEM     = 98; { __pxxblockmove(dest, src, n) / __pxxblockfill(dest, n, byteval):
                            an inline BULK memory op, args on the AN_ARG chain at Left.
                            IVal 0 = move (FORWARD only -- the caller owns the overlap

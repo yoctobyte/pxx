@@ -9458,6 +9458,41 @@ begin
   if s >= 0 then X64VcSet(s, r);
 end;
 
+{ an instruction with a general register as its result, stored in the local
+  that address node dest names. ptest's result is a flag: the immediate is the
+  setcc that reads it }
+procedure X64EmitVecToInt(op, ra, rb, dest: Integer);
+var wide: Boolean; b: Integer;
+begin
+  if (dest < 0) or (IRKind[dest] <> IR_LEA) or (Syms[IRA[dest]].Kind <> skLocal) then
+    Error('internal: a vector instruction''s integer result needs a local');
+  wide := (op and VEC_OP_WIDE) <> 0;
+  b := op and $FF;
+  case (op shr 8) and 3 of
+    0: EmitB($66);
+    1: EmitB($F2);
+    2: EmitB($F3);
+  end;
+  if wide then EmitB($48);
+  EmitB($0F);
+  case (op shr 10) and 3 of
+    1: EmitB($38);
+    2: EmitB($3A);
+  end;
+  EmitB(b);
+  if ((op shr 10) and 3 = 1) and (b = $17) then
+  begin
+    EmitB($C0 + ra * 8 + rb);                                     { ptest xmmA, xmmB }
+    EmitB($0F); EmitB((op shr 16) and $FF); EmitB($C0);           { setcc al }
+    EmitB($0F); EmitB($B6); EmitB($C0);                           { movzx eax, al }
+  end
+  else if (b = $7E) or ((op shr 10) and 3 = 2) then EmitB($C0 + ra * 8)   { movd, pextr: the xmm is ModRM.reg }
+  else EmitB($C0 + ra);
+  if (b = $C5) or ((op shr 10) and 3 = 2) then EmitB((op shr 16) and $FF);
+  if wide then EmitB($48);
+  EmitB($89); EmitB($85); EmitI32(Syms[IRA[dest]].Offset);        { mov [rbp+off], eax / rax }
+end;
+
 procedure X64EmitVecOp(node: Integer);
 var op, form, ra, rb, rd: Integer;
 begin
@@ -9467,15 +9502,25 @@ begin
   begin
     IREmitNode(IRB[node]);
     rd := X64VcAlloc(-1, -1);
-    EmitB($66);
-    if (op and $300) <> 0 then EmitB($48);
-    EmitB($0F); EmitB($6E); EmitB($C0 + rd * 8);       { movd / movq xmmD, eax / rax }
+    if (op and $FF) = $5A then
+    begin
+      { into a zeroed register: the conversion writes 32 bits and keeps the rest }
+      EmitB($66); EmitB($4C); EmitB($0F); EmitB($6E); EmitB($F8);         { movq xmm15, rax }
+      EmitB($0F); EmitB($57); EmitB($C0 + rd * 9);                        { xorps xmmD, xmmD }
+      EmitB($F2); EmitB($41); EmitB($0F); EmitB($5A); EmitB($C7 + rd * 8); { cvtsd2ss xmmD, xmm15 }
+    end
+    else begin
+      EmitB($66);
+      if (op and $300) <> 0 then EmitB($48);
+      EmitB($0F); EmitB($6E); EmitB($C0 + rd * 8);     { movd / movq xmmD, eax / rax }
+    end;
     X64VcStore(IRA[node], rd);
     Exit;
   end;
   ra := X64VcLoad(IRB[node], -1);
   rb := ra;
   if IRC[node] <> IRB[node] then rb := X64VcLoad(IRC[node], ra);
+  if form = VEC_OP_TOINT then begin X64EmitVecToInt(op, ra, rb, IRA[node]); Exit; end;
   rd := X64VcAlloc(ra, rb);
   if form <> VEC_OP_UN then
     begin EmitB($0F); EmitB($28); EmitB($C0 + rd * 8 + ra); end;   { movaps xmmD, xmmA }

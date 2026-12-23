@@ -12856,6 +12856,8 @@ test-core: $(COMPILER)
 	# bug-p-a-bare-enclosing-function-name-read-in-a-nested-routine-recurses
 	./$(COMPILER) test/test_nested_bare_enclosing_name_objfpc.pas $(TESTTMP)/test_nested_bare_objfpc26
 	$(TESTTMP)/test_nested_bare_objfpc26 | diff -u test/test_nested_bare_enclosing_name_objfpc.expected -
+	./$(COMPILER) test/test_a_nested_routine_that_shadows_a_captured_variable.pas $(TESTTMP)/test_nestshadowcap26
+	$(TESTTMP)/test_nestshadowcap26 | diff -u test/test_a_nested_routine_that_shadows_a_captured_variable.expected -
 	./$(COMPILER) test/test_nested_bare_enclosing_name_delphi.pas $(TESTTMP)/test_nested_bare_delphi26
 	$(TESTTMP)/test_nested_bare_delphi26 | diff -u test/test_nested_bare_enclosing_name_delphi.expected -
 	# hasattr through an UNTYPED PARAMETER -- duck typing's load-bearing
@@ -23960,6 +23962,8 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_arrays_decay_for_every_element_type "$$($(TESTTMP)/c_arrays_decay_for_every_element_type)" "$$(cat test/c_arrays_decay_for_every_element_type.expected)"
 	$(COMPILER) test/c_sse_immediates_that_are_not_constant.c $(TESTTMP)/c_sse_immediates_that_are_not_constant > /dev/null
 	tools/expect_same.sh c_sse_immediates_that_are_not_constant "$$($(TESTTMP)/c_sse_immediates_that_are_not_constant)" "$$(cat test/c_sse_immediates_that_are_not_constant.expected)"
+	$(COMPILER) test/c_sse_scalar_intrinsics_inline.c $(TESTTMP)/c_sse_scalar_intrinsics_inline > /dev/null
+	tools/expect_same.sh c_sse_scalar_intrinsics_inline "$$($(TESTTMP)/c_sse_scalar_intrinsics_inline)" "$$(cat test/c_sse_scalar_intrinsics_inline.expected)"
 	$(COMPILER) test/c_crtl_string_scans.c $(TESTTMP)/c_crtl_string_scans > /dev/null
 	tools/expect_same.sh c_crtl_string_scans "$$($(TESTTMP)/c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	$(COMPILER) test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random > /dev/null
