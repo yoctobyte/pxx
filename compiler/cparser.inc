@@ -5634,6 +5634,30 @@ end;
   CurTok is the `sizeof` identifier. Folds a type operand to its size; an
   identifier operand to its symbol's size; otherwise a conservative pointer
   size (full expression-type sizing arrives with the type system). }
+{ An array declared with no elements (`T a[0]`, `T a[] = { }`): it keeps one
+  element of storage, but sizeof answers 0, as gcc's does.
+  bug-c-an-array-with-an-empty-initializer-or-zero-length-has-one-element }
+var
+  CZeroLenSym: array of Boolean;
+
+procedure CMarkZeroLen(si: Integer);
+var k: Integer;
+begin
+  if si < 0 then Exit;
+  if si >= Length(CZeroLenSym) then
+  begin
+    k := Length(CZeroLenSym);
+    SetLength(CZeroLenSym, si * 2 + 64);
+    while k < Length(CZeroLenSym) do begin CZeroLenSym[k] := False; Inc(k); end;
+  end;
+  CZeroLenSym[si] := True;
+end;
+
+function CSymZeroLen(si: Integer): Boolean;
+begin
+  Result := (si >= 0) and (si < Length(CZeroLenSym)) and CZeroLenSym[si];
+end;
+
 function CSizeofIdentOperandIsWhole: Boolean;
 { True when the sizeof operand that starts at the current identifier IS just that
   identifier — optionally with `.field` / `->field` / `[index]` selectors — and
@@ -5793,6 +5817,7 @@ begin
       (int[3][5] -> int[5], not int). Without the spans `sizeof m[0]` would
       answer the element size and ARRAY_SIZE(m) would count 15 rather than 3. }
     cArrLen := Syms[si].ArrLen;
+    if CSymZeroLen(si) then cArrLen := 0;   { `T a[] = { }` / `T a[0]`: no elements }
     cTk := Syms[si].ElemType;
     cRec := Syms[si].ElemRecName;
     cNDims := SymArrNDims[si];
@@ -11699,6 +11724,7 @@ var baseTk, declTk, scalarTk: TTypeKind;
     sibTdLvl, sibTdBaseTk, sibTdBaseRec: Integer;   { siblings over a pointer typedef: its extra level and pointee }
     name: AnsiString;
     inode, idxLit, ei, nArrElems, brDepth: Integer;
+    lZeroLen: Boolean;   { a no-element array, CSymZeroLen }
     hadBraceInit: Boolean;   { an `=` and an open brace follow: zero-fill even an EMPTY list }
     fpLocNDims: Integer;
     fpInitN, fpInitMax, fpInitCount, fpInitK, fpInitRow: Integer;   { local fn-ptr array list: (index, expr) pairs }
@@ -11729,6 +11755,7 @@ var baseTk, declTk, scalarTk: TTypeKind;
     lclTdUnsized: Boolean;
     CTypeTypedefDimsAtEntry: array[0..MAX_ARR_DIMS-1] of Integer;
 begin
+  lZeroLen := False;
   cliOuterTop := CLIArrTop;
   cliBase := CLIArrTop;
   CDeclLeaveParenPtrArr := True;
@@ -12423,6 +12450,10 @@ begin
         over-long lists fall back to the balanced-brace skip below. }
       nArrElems := 0;
       hadBraceInit := (CurTok.Kind = tkAssign) and (Tokens[TokPos].Kind = tkBegin);
+      { `T a[0]` / `T a[] = { }`: no elements (CSymZeroLen), as at file scope }
+      lZeroLen := (dimCount <= 1) and ((arrLen = 0) or
+                  ((arrLen < 0) and hadBraceInit and (TokPos + 1 < TokCount) and
+                   (Tokens[TokPos + 1].Kind = tkEnd)));
       cliBase := CLIArrTop;
       CStrInitCount := 0;
       recArrInitCount := 0;
@@ -12905,6 +12936,8 @@ begin
       else
       begin
       idx := CAllocDeclArray(name, declTk, 0, arrLen - 1);
+      if lZeroLen then CMarkZeroLen(idx);
+      lZeroLen := False;
       if dimCount >= 2 then
       begin
         SymArrNDims[idx] := dimCount;
@@ -18887,7 +18920,7 @@ end;
 
 procedure ParseCGlobalVarDecl;
 var baseTk: TTypeKind; name: AnsiString; depth, idx, recBase, fldI, fOff, fTk, fSz: Integer;
-    recId, initSymIdx, procIdx, initOff, di, rangeHiG, gk, gBr: Integer; wasArr: Boolean; initV: Int64;
+    recId, initSymIdx, procIdx, initOff, di, rangeHiG, gk, gBr: Integer; wasArr, gZeroLen: Boolean; initV: Int64;
     gSpelled: Integer;   { CTypeSpelledStars of the first declarator }
     initDim, initIx, initSpan, fk: Integer;
     negFloat: Boolean; signMask: Int64; dvv: Double;
@@ -18933,6 +18966,7 @@ var baseTk: TTypeKind; name: AnsiString; depth, idx, recBase, fldI, fOff, fTk, f
     gCastProc: Integer;      { a function named through parentheses and casts }
     gHadInit: Boolean;       { the function-pointer declarator has `= ...` }
 begin
+  gZeroLen := False;
   gHadInit := False;
   { PXXDBG=c.staticdata turns CStaticDataMode on for a whole test run, which
     is how the C corpus exercises the baker without a flag on every row. }
@@ -19032,6 +19066,11 @@ begin
     nArrElems := 0;
     paDeferTok := -1;
     gHadInit := CurTok.Kind = tkAssign;
+    { `fp t[0]` or `fp t[] = { }`: no elements (CSymZeroLen), as in the
+      object-array path below }
+    gZeroLen := wasArr and (gFpNDims <= 1) and ((CTypeFnPtrArrLen = 0) or
+                ((CTypeFnPtrArrLen < 0) and gHadInit and (TokPos + 1 < TokCount) and
+                 (Tokens[TokPos].Kind = tkBegin) and (Tokens[TokPos + 1].Kind = tkEnd)));
     if (CurTok.Kind = tkAssign) and (Tokens[TokPos].Kind = tkBegin) then
     begin
       Next; Next;                        { consume assign and opening brace }
@@ -19324,6 +19363,7 @@ begin
       AllocMinAlign := 0;
     end
     else if wasArr then CGrowGlobalArray(idx, tyPointer, arrLen);
+    if gZeroLen then CMarkZeroLen(idx);
     { The SECOND declaration path, and the reason CRecordGlobalLinkage is a
       procedure rather than the inline block it used to be. Everything a
       function-pointer global needs to be linkable is decided here; nothing
@@ -19765,6 +19805,15 @@ begin
         nArrElems := 0;
       end;
     end;
+    { a declared `[0]`, or `[]` with an empty initializer `= { }`: gcc
+      gives it no elements. The storage below stays one element (no symbol
+      is zero bytes), but sizeof answers 0 (CSymZeroLen), so a loop over
+      ARRAY_SIZE runs no times. busybox volume_id_probe_all called the one
+      NULL entry of an empty probe list (blkid, findfs).
+      bug-c-an-array-with-an-empty-initializer-or-zero-length-has-one-element }
+    gZeroLen := wasArr and ((arrLen = 0) or
+                ((arrLen < 0) and (CurTok.Kind = tkAssign) and (TokPos + 1 < TokCount) and
+                 (Tokens[TokPos].Kind = tkBegin) and (Tokens[TokPos + 1].Kind = tkEnd)));
     if wasArr then
     begin
       if arrLen < 1 then
@@ -19884,6 +19933,7 @@ begin
     else if wasArr then CGrowGlobalArray(idx, baseTk, arrLen)
     else if (baseTk = tyRecord) and (gStars = 0) then
       CGrowGlobalRecord(idx, recId, gAlign);
+    if gZeroLen then CMarkZeroLen(idx);
     CRecordGlobalLinkage(idx, name, declSawStatic, declSawExtern, declSymIsNew);
     { `extern T x __attribute__((weak));` -- at file scope or hoisted from a
       block -- is an OPTIONAL reference: WEAK undefined, 0 when nothing defines

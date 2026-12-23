@@ -24245,6 +24245,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) -Ilib/crtl/include -D__GNUC__=15 test/c_floatn_type_names_are_the_standard_floating_types.c $(TESTTMP)/c_floatn26
 	gcc -w -std=gnu99 -o $(TESTTMP)/c_floatn_gcc test/c_floatn_type_names_are_the_standard_floating_types.c -lm
 	tools/expect_same.sh c_floatn26 "$$($(TESTTMP)/c_floatn26)" "$$($(TESTTMP)/c_floatn_gcc)"
+	# AN ARRAY WITH NO ELEMENTS (`T a[] = { }`, `T a[0]`) has sizeof 0, as in gcc.
+	# bug-c-an-array-with-an-empty-initializer-or-zero-length-has-one-element
+	./$(COMPILER) -Ilib/crtl/include test/c_an_array_with_no_elements_has_size_zero.c $(TESTTMP)/c_emptyarr26
+	gcc -w -std=gnu99 -o $(TESTTMP)/c_emptyarr_gcc test/c_an_array_with_no_elements_has_size_zero.c
+	tools/expect_same.sh c_emptyarr26 "$$($(TESTTMP)/c_emptyarr26)" "$$($(TESTTMP)/c_emptyarr_gcc)"
 	# THE CONDITION OF ?: BRANCHES like an if's (was 0/1, stored, reloaded,
 	# tested). Rainyday 0158, fd_get.
 	./$(COMPILER) -O2 -Ilib/crtl/include test/c_a_conditional_expression_branches_on_its_condition.c $(TESTTMP)/c_terncond26

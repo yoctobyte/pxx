@@ -35,3 +35,11 @@ and loops over it run no times. A test: the five shapes above against gcc.
 Also from rainyday-2, for tools/nodisx/busybox/pixix.config: the
 FEATURE_VOLUMEID_* probes (EXT, FAT at least), `cpio -o` and `--install`
 are off; turning on EXT and FAT makes blkid useful once this is fixed.
+
+## Fixed 2026-12-23 (claude)
+
+CZeroLenSym per symbol (cparser.inc): the file-scope object path, the
+file-scope function-pointer path and the local path mark a declared `[0]` or
+a `[] = { }` (a token peek, `{` then `}`); the sizeof walk answers 0
+elements. Storage stays one element. Row c_emptyarr26 against gcc;
+rainyday-2's e.c matches gcc. The busybox config items are a separate change.
