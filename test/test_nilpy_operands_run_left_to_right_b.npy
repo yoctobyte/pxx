@@ -1,0 +1,68 @@
+# Operands, arguments and container elements run left to right, whatever their
+# types: a boxed argument, a literal, a comprehension, a ternary or a star
+# argument used to run in front of the operands to its left.
+log = []
+def t(n: int, v: int) -> int:
+    log.append(n)
+    return v
+def s(n: int, v: str) -> str:
+    log.append(n)
+    return v
+def f(n: int, v: float) -> float:
+    log.append(n)
+    return v
+def u(n, v):
+    log.append(n)
+    return v
+class C:
+    def __init__(self, a: int, b):
+        self.a = a
+        self.b = b
+    def m(self, a: int, b, c: str):
+        return a
+def mk(n: int) -> C:
+    log.append(n)
+    return C(n, n)
+def iv(a: int, b):
+    return a
+def vi(a, b: int):
+    return a
+def sv(a: str, b):
+    return a
+def ic(a: int, b: C):
+    return a
+def ist(a: int, b: str, c: float):
+    return a
+def show(label):
+    global log
+    print(label, log)
+    log = []
+def run():
+    iv(t(1, 1), t(2, 1)); show("int,var<-int")
+    iv(t(1, 1), u(2, 1)); show("int,var<-var")
+    iv(t(1, 1), s(2, "x")); show("int,var<-str")
+    iv(t(1, 1), mk(2)); show("int,var<-obj")
+    vi(u(1, 1), t(2, 1)); show("var,int")
+    vi(t(1, 1), t(2, 1)); show("var<-int,int")
+    sv(s(1, "a"), t(2, 1)); show("str,var")
+    sv(s(1, "a"), s(2, "b")); show("str,var<-str")
+    ic(t(1, 1), mk(2)); show("int,obj")
+    ic(t(1, 1), C(t(2, 1), t(3, 1))); show("int,ctor")
+    ist(t(1, 1), s(2, "b"), f(3, 1.5)); show("int,str,flt")
+    ist(t(1, 1), s(2, "b") + s(3, "c"), f(4, 1.5)); show("int,concat,flt")
+    mk(1).m(t(2, 1), t(3, 1), s(4, "x")); show("meth")
+    x = t(1, 1) + u(2, 1); show("int+var")
+    x = u(1, 1) + t(2, 1); show("var+int")
+    x = u(1, 1) + u(2, 1) * u(3, 1); show("var+var*var")
+    x = t(1, 1) + u(2, 1) * t(3, 1); show("int+var*int")
+    x = t(1, 1) + mk(2).a; show("int+obj.a")
+    x = t(1, 1) == u(2, 1); show("int==var")
+    x = s(1, "a") == s(2, "a"); show("str==str")
+    x = s(1, "a") + str(u(2, 1)); show("str+str(var)")
+    x = f(1, 1.0) * t(2, 1) + f(3, 1.0); show("flt")
+    x = [1, 2, 3][t(1, 0)] + u(2, 0); show("idx+var")
+    x = u(1, [4, 5])[u(2, 0)] + t(3, 0); show("varidx")
+    x = "%d %s" % (t(1, 1), u(2, 1)); show("fmt")
+    x = f"{t(1, 1)} {u(2, 1)} {s(3, 'q')} {mk(4).a}"; show("fstr")
+    x = t(1, 5) // t(2, 2) + t(3, 9) % t(4, 5) - t(5, 2) ** t(6, 2); show("arith")
+run()

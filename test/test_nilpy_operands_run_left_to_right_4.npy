@@ -1,0 +1,45 @@
+# Operands, arguments and container elements run left to right, whatever their
+# types: a boxed argument, a literal, a comprehension, a ternary or a star
+# argument used to run in front of the operands to its left.
+class B:
+    def __init__(self):
+        self.v = 0
+        self.d = {}
+    def __setitem__(self, k, x):
+        self.d[k] = x
+def bi(o):
+    o.v += 1
+    return o.v
+def run(o):
+    d = {}
+    d[bi(o)] = [o.v]
+    d[bi(o)] = o.v
+    l = [0] * 9
+    l[bi(o)] = [o.v]
+    o[bi(o)] = [o.v]
+    o.x = [bi(o)]
+    a, b = bi(o), [o.v]
+    l[0], c = bi(o), [o.v]
+    l[bi(o)] += o.v
+    d.setdefault(bi(o), []).append([o.v])
+    e = f = [bi(o), [o.v]]
+    if bi(o) and [o.v] == [9]:
+        print("nine")
+    elif bi(o) in [o.v, 0]:
+        print("elif")
+    n = 0
+    while bi(o) not in [o.v - 1] and n < 3:
+        n += 1
+    for z in [bi(o), [o.v]] + [o.v]:
+        print(z)
+    print(d, l, o.d, o.x, a, b, c, e, n)
+    return bi(o), [o.v], {bi(o): {o.v}}, [bi(o) for _ in range(2)] + [o.v]
+print(run(B()))
+g = B()
+def inc():
+    global q
+    q += 1
+    return [q]
+q = 1
+print(inc() + [q], [q] + inc() + [q])
+print(q, [inc(), q, [q]], (q, inc(), (q, inc(), [q])))

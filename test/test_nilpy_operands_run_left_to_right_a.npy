@@ -1,0 +1,50 @@
+# Operands, arguments and container elements run left to right, whatever their
+# types: a boxed argument, a literal, a comprehension, a ternary or a star
+# argument used to run in front of the operands to its left.
+log = []
+def t(n: int, v: int) -> int:
+    log.append(n)
+    return v
+def s(n: int, v: str) -> str:
+    log.append(n)
+    return v
+def two(a: int, b: int) -> int:
+    return a * 10 + b
+def show(label):
+    global log
+    print(label, log)
+    log = []
+def run():
+    x = t(1, 1) + (t(3, 1) if t(2, 1) else 0)
+    show("bin-tern")
+    x = t(1, 1) + (t(2, 1) and t(3, 1))
+    show("bin-and")
+    x = two(t(1, 1), t(3, 1) if t(2, 1) else 0)
+    show("arg-tern")
+    y = s(1, "a") + (s(3, "b") if t(2, 1) else "c")
+    show("str-tern")
+    y = str(t(1, 1)) + str(t(2, 1) or t(3, 1))
+    show("str-or")
+    x = t(1, 1) + len([t(2, 1)])
+    show("bin-list")
+    y = s(1, "a") + str([t(2, 2)]) + s(3, "c")
+    show("str-list")
+    x = two(t(1, 1), len([t(2, 2)]))
+    show("arg-list")
+    x = t(1, 1) - max(t(2, 1), t(3, 1))
+    show("max")
+    b = t(1, 1) < len([t(2, 1)])
+    show("cmp")
+    b = t(1, 1) + int(t(2, 1) in [t(3, 1)])
+    show("bin-in")
+    b = t(1, 1) in [t(2, 1)] or t(3, 1) in [t(4, 1)]
+    show("in-or")
+    z = [t(1, 1), t(2, 1) if t(3, 1) else 0, t(4, 1)]
+    show("list-tern")
+    y = "ab".replace(s(1, "a"), s(2, "c") if t(3, 1) else "")
+    show("repl")
+    y = s(1, "a").upper() + s(2, "b").upper()
+    show("meth")
+    y = s(1, "a").join([s(2, "b"), s(3, "c")])
+    show("join")
+run()

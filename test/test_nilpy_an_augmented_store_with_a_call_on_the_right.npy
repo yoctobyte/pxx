@@ -1,0 +1,46 @@
+# `self.x += f()`: the store target and the value read are one AST node, so
+# saving the value in a temp must not change that node.
+class VM:
+    def __init__(self):
+        self.here = 0
+        self.mem = [0] * 20
+    def setany(self, x):
+        self.here = x
+    def put(self, s):
+        if isinstance(s, str):
+            byt = s.encode("latin-1", errors="replace")
+        else:
+            byt = bytes(s)
+        addr = self.here
+        self.mem[addr] = len(byt)
+        self.here += len(byt)
+        self.stack = [addr, len(byt)]
+        return addr
+    def put2(self, s):
+        byt = s.encode("latin-1")
+        addr = self.here
+        self.here += len(byt)
+        return (addr, self.here)
+v = VM()
+v.setany(3)
+print(v.put("abc"), v.here, v.stack)
+print(v.put("de"), v.here, v.stack)
+print(v.put2("xyz"))
+def f(o, n):
+    o.here += n
+    return n
+v.here = 0
+v.here += f(v, 10)
+print(v.here)
+v.mem[f(v, 1)] += f(v, 2)
+v.mem[v.here] = [f(v, 1), v.here]
+print(v.mem, v.here)
+v.here -= len([f(v, 1)]) + v.put("q")
+print(v.here)
+g = 5
+def bump():
+    global g
+    g += 1
+    return g
+g += bump()
+print(g, [g, bump(), g], g + bump() + g)

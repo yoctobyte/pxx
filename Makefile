@@ -6264,8 +6264,27 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_execdefs26 | diff -u test/test_nilpy_exec_publishes_every_def.expected -
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_exec_defs_do_not_leak.npy $(TESTTMP)/test_nilpy_execdefleak26
 	tools/assert_no_leak.sh nilpy_exec_defs 400 $(TESTTMP)/test_nilpy_execdefleak26 1000
+	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_saved_operands_do_not_leak.npy $(TESTTMP)/test_nilpy_ordleak26
+	tools/assert_no_leak.sh nilpy_saved_operands 400 $(TESTTMP)/test_nilpy_ordleak26 1000
 	./$(COMPILER) test/test_nilpy_a_class_named_like_a_stdlib_callable.npy $(TESTTMP)/test_nilpy_clsstd26
 	$(TESTTMP)/test_nilpy_clsstd26 | diff -u test/test_nilpy_a_class_named_like_a_stdlib_callable.expected -
+	# operands run left to right: see PyOrdPlace and PyOrdSpill
+	./$(COMPILER) test/test_nilpy_an_augmented_store_with_a_call_on_the_right.npy $(TESTTMP)/test_nilpy_augcall26
+	$(TESTTMP)/test_nilpy_augcall26 | diff -u test/test_nilpy_an_augmented_store_with_a_call_on_the_right.expected -
+	./$(COMPILER) test/test_nilpy_operands_run_left_to_right_1.npy $(TESTTMP)/test_nilpy_eo126
+	$(TESTTMP)/test_nilpy_eo126 | diff -u test/test_nilpy_operands_run_left_to_right_1.expected -
+	./$(COMPILER) test/test_nilpy_operands_run_left_to_right_3.npy $(TESTTMP)/test_nilpy_eo326
+	$(TESTTMP)/test_nilpy_eo326 | diff -u test/test_nilpy_operands_run_left_to_right_3.expected -
+	./$(COMPILER) test/test_nilpy_operands_run_left_to_right_4.npy $(TESTTMP)/test_nilpy_eo426
+	$(TESTTMP)/test_nilpy_eo426 | diff -u test/test_nilpy_operands_run_left_to_right_4.expected -
+	./$(COMPILER) test/test_nilpy_operands_run_left_to_right_9.npy $(TESTTMP)/test_nilpy_eo926
+	$(TESTTMP)/test_nilpy_eo926 | diff -u test/test_nilpy_operands_run_left_to_right_9.expected -
+	./$(COMPILER) test/test_nilpy_operands_run_left_to_right_a.npy $(TESTTMP)/test_nilpy_eoa26
+	$(TESTTMP)/test_nilpy_eoa26 | diff -u test/test_nilpy_operands_run_left_to_right_a.expected -
+	./$(COMPILER) test/test_nilpy_operands_run_left_to_right_b.npy $(TESTTMP)/test_nilpy_eob26
+	$(TESTTMP)/test_nilpy_eob26 | diff -u test/test_nilpy_operands_run_left_to_right_b.expected -
+	./$(COMPILER) test/test_nilpy_operands_run_left_to_right_c.npy $(TESTTMP)/test_nilpy_eoc26
+	$(TESTTMP)/test_nilpy_eoc26 | diff -u test/test_nilpy_operands_run_left_to_right_c.expected -
 	# to_bytes/from_bytes inside eval() honour the byte order. eval's arm dropped the
 	# argument and was ALWAYS little-endian, so every "little" row passed by
 	# coincidence and only "big" was wrong -- which is how it survived. It was also

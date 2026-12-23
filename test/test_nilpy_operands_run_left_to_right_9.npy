@@ -1,0 +1,37 @@
+# Operands, arguments and container elements run left to right, whatever their
+# types: a boxed argument, a literal, a comprehension, a ternary or a star
+# argument used to run in front of the operands to its left.
+class B:
+    def __init__(self):
+        self.v = 0
+def bi(o):
+    o.v += 1
+    return o.v
+def p1(o):
+    if o.v == 0:
+        r = "a"
+    elif o.v in [bi(o), 5]:
+        r = "b"
+    elif bi(o) in [o.v]:
+        r = "c"
+    else:
+        r = "d"
+    return r, o.v
+def p2(o):
+    x = f"{bi(o)} {[o.v]}"
+    y = f"{bi(o)} {[o.v]} {bi(o)}"
+    z = str(bi(o)) + str([o.v]) + str(bi(o)) + str([o.v])
+    return x, y, z
+def p3(o):
+    return f"{bi(o)} {[o.v]} {bi(o)}"
+def p4(o):
+    return str(bi(o)) + str([o.v]) + str(bi(o))
+def p5(o):
+    return str(bi(o)) + str([o.v])
+b = B()
+print(p1(b))
+b.v = 1
+print(p1(b))
+print(p2(B()))
+print(p3(B()))
+print(p4(B()), p5(B()))

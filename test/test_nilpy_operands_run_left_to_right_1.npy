@@ -1,0 +1,44 @@
+# Operands, arguments and container elements run left to right, whatever their
+# types: a boxed argument, a literal, a comprehension, a ternary or a star
+# argument used to run in front of the operands to its left.
+import itertools
+class It:
+    def __init__(self, n):
+        self.n = n
+        self.i = 0
+    def __iter__(self):
+        return self
+    def __next__(self):
+        if self.i >= self.n:
+            raise StopIteration
+        self.i += 1
+        return self.i
+def a(c):
+    x = list(itertools.islice(c, 2))
+    return x, c.i
+def b(c):
+    return list(itertools.islice(c, 2)) + [c.i]
+def d(c):
+    return list(c) + [c.i]
+class B:
+    def __init__(self):
+        self.v = 0
+def bump(o):
+    o.v += 1
+    return [o.v]
+def e(o):
+    return bump(o) + [o.v]
+def f(o):
+    return (bump(o), o.v, bump(o), [o.v])
+def g(o):
+    return bump(o) + [o.v] + bump(o) + [o.v]
+print(a(It(5)))
+print(b(It(5)))
+print(d(It(3)))
+print(e(B()))
+print(f(B()))
+print(g(B()))
+b0 = B()
+print(bump(b0) + [b0.v])
+i0 = It(3)
+print(list(i0) + [i0.i])

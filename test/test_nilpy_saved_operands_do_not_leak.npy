@@ -1,0 +1,23 @@
+import sys
+class C:
+    def __init__(self, a: int, b):
+        self.a = a
+        self.b = b
+def mk(n: int) -> C:
+    return C(n, str(n))
+def two(a: int, b):
+    return [a, b]
+def s(n: int) -> str:
+    return "v" + str(n)
+def u(x):
+    return x
+def run(n: int) -> int:
+    t = 0
+    for i in range(n):
+        x = two(mk(i).a, mk(i))
+        y = s(i) + str(u(i)) + str([mk(i).b, s(i)])
+        z = u([i]) + [u(s(i))]
+        w = (u({i: s(i)}), [k for k in u([1, 2])], s(i) in [s(i), "q"])
+        t += len(x) + len(y) + len(z) + len(w)
+    return t
+print(run(int(sys.argv[1])))

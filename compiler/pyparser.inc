@@ -892,6 +892,8 @@ function PyParenTargetListAssign(i: Integer): Integer; forward; { Nil Python: `(
 procedure PyRenameIdentRange(lo, hi: Integer; const oldName, newName: AnsiString); forward;
 function PyIsPhantom(const nm: AnsiString): Boolean; forward;
 function PyClassDeclTok(const name: AnsiString): Integer; forward;
+function PyStorageTk(tk: Integer): TTypeKind; forward;
+procedure PyNoteStmtTemp(tmpSym: Integer); forward;
 function PyFileDeclaresClass(at: Integer; const name: AnsiString): Boolean; forward;
 function PyTokClassBody(ct, limit: Integer; var bs, be: Integer): Boolean; forward;
 function PyDefBodyHasYield(bodyStart: Integer): Boolean; forward;
@@ -968,6 +970,9 @@ begin
   while ASTRight[Result] >= 0 do Result := ASTRight[Result];
 end;
 
+type TPyFoldStmts = array[0..63] of Integer;
+procedure PyOrdPlaceAll(var items: TPyFoldStmts; n, node: Integer); forward;
+
 { Fold the hoisted setup added SINCE `savedTail` into `node`, as a right-nested
   comma chain (`h1, h2, node`) — ir.inc's AN_COMMA arm evaluates each Left for
   its effect and yields the Right.
@@ -985,7 +990,7 @@ end;
   (bug-nilpy-a-method-call-in-a-while-condition-is-evaluated-once). }
 function PyFoldHoistSince(savedTail, node: Integer): Integer;
 var newHead, scan, n, k, cm: Integer;
-    hStmts: array[0..63] of Integer;
+    hStmts: TPyFoldStmts;
 begin
   Result := node;
   if savedTail < 0 then
@@ -1013,7 +1018,9 @@ begin
   { more than the fold can hold: the remainder goes back on the pending chain
     rather than being dropped }
   if scan >= 0 then PyHoistPrepend(scan);
+  PyOrdPlaceAll(hStmts, n, node);
   for k := n - 1 downto 0 do
+  if hStmts[k] >= 0 then
   begin
     cm := AllocNode(AN_COMMA);
     ASTLeft[cm] := hStmts[k];
@@ -1068,6 +1075,574 @@ begin
     if node >= 0 then Result := PySeqAppend(Result, node);
     h := ASTRight[h];
   end;
+end;
+
+{ ---- a hoisted build keeps its place in evaluation order ----
+
+  A container literal, a comprehension and a star argument are built by
+  statements hoisted in front of the whole statement (PyHoistStmt), so in
+  `bump(o) + [o.v]` the list read `o.v` before bump ran. PyFlushHoistFor puts
+  such a build back where its value is used, as a comma chain on the use of its
+  temp, when something BEFORE that use can be observed by the build or the
+  other way round. Everything else keeps the plain hoist: a build that only
+  holds constants and locals, a build nothing runs in front of, and any shape
+  this walk does not understand (PyOrdGiveUp) -- the old order, never a new
+  wrong one.
+
+  It runs at the flush, not where the literal is parsed, because the parser asks
+  many questions of an operand (is it a plain name, of which class) that a comma
+  chain would answer differently. By now they are all answered. }
+const
+  PY_ORD_MAX = 256;
+var
+  PyOrdItem: array[0..PY_ORD_MAX - 1] of Integer;   { the hoisted statements; -1 = moved }
+  PyOrdCur: Integer;                                { the one being walked }
+  PyOrdOccNode, PyOrdOccDef: array[0..PY_ORD_MAX - 1] of Integer;
+  PyOrdOccRuns, PyOrdOccReads: array[0..PY_ORD_MAX - 1] of Boolean;
+  PyOrdOccN, PyOrdCond: Integer;
+  PyOrdRuns, PyOrdReads, PyOrdGiveUp: Boolean;
+
+function PyOrdIsTemp(sym: Integer): Boolean;
+begin
+  Result := (sym >= 0) and (Copy(Syms[sym].Name, 1, 5) = '__py_');
+end;
+
+function PyOrdIsHidden(sym: Integer): Boolean;
+{ ...or a nameless one: no program text can write it. }
+begin
+  Result := (sym < 0) or (Syms[sym].Name = '') or PyOrdIsTemp(sym);
+end;
+
+function PyOrdCallIsBuild(n: Integer): Boolean;
+{ The calls a literal is made of, and plain conversions: nothing they do shows. }
+var nm: AnsiString;
+begin
+  Result := False;
+  if ASTKind[n] <> AN_CALL then Exit;
+  if ASTIVal[n] < 0 then begin Result := ASTIVal[n] = -Ord(tkGetMem); Exit; end;
+  nm := LowerCase(Procs[ASTIVal[n]].Name);
+  Result := (nm = 'tpylist.append') or (nm = 'tpydict.store') or
+            (nm = 'tpylist.create') or (nm = 'tpydict.create') or
+            (nm = 'pylist_mark_set') or (nm = 'pylist_mark_tuple') or
+            (nm = 'pyvar_box') or (nm = 'pylist_reserve') or
+            (Copy(nm, 1, 6) = 'pystr_') or (nm = 'pylist_repr') or
+            (nm = 'pydict_repr') or (nm = 'pylen');
+end;
+
+procedure PyOrdNote(n: Integer);
+{ What evaluating node n ITSELF does: runs something, or reads a place that
+  something else may write. }
+begin
+  case ASTKind[n] of
+    AN_CALL, AN_VIRTUAL_CALL, AN_CLASS_VIRTUAL_CALL, AN_INTF_CALL, AN_CALL_IND,
+    AN_SYSCALL, AN_METACLASS_NEW, AN_AWAIT, AN_YIELD:
+      if not PyOrdCallIsBuild(n) then
+      begin
+        PyOrdRuns := True;
+        PyOrdReads := True;
+      end;
+    AN_FIELD, AN_INDEX, AN_DEREF:
+      PyOrdReads := True;
+    AN_IDENT:
+      if not PyOrdIsHidden(ASTIVal[n]) and
+         ((Syms[ASTIVal[n]].Kind = skGlobal) or Syms[ASTIVal[n]].IsRef) then
+        PyOrdReads := True;
+  end;
+end;
+
+procedure PyOrdClassify(n, depth: Integer);
+{ PyOrdNote over a whole build. Order does not matter here. }
+begin
+  while n >= 0 do
+  begin
+    if depth > 200 then
+    begin
+      PyOrdRuns := True; PyOrdReads := True;
+      Exit;
+    end;
+    PyOrdNote(n);
+    if (ASTKind[n] = AN_ASSIGN) and (ASTLeft[n] >= 0) and
+       (ASTKind[ASTLeft[n]] = AN_IDENT) then
+    begin
+      if not PyOrdIsHidden(ASTIVal[ASTLeft[n]]) then PyOrdRuns := True;   { a walrus }
+    end
+    else
+      PyOrdClassify(ASTChildLeft(n), depth + 1);
+    n := ASTChildRight(n);
+    Inc(depth);
+  end;
+end;
+
+function PyOrdDefOf(sym: Integer): Integer;
+{ The item that first stores hoisted temp `sym`, below the one being walked. }
+var k: Integer;
+begin
+  Result := -1;
+  if not PyOrdIsTemp(sym) then Exit;
+  k := 0;
+  while (k < PyOrdCur) and (Result < 0) do
+  begin
+    if (PyOrdItem[k] >= 0) and (ASTKind[PyOrdItem[k]] = AN_ASSIGN) and
+       (ASTLeft[PyOrdItem[k]] >= 0) and
+       (ASTKind[ASTLeft[PyOrdItem[k]]] = AN_IDENT) and
+       (ASTIVal[ASTLeft[PyOrdItem[k]]] = sym) then Result := k;
+    Inc(k);
+  end;
+end;
+
+procedure PyOrdLowest(n, above, depth: Integer; var low: Integer);
+{ Lower `low` to the earliest item after `above` whose temp subtree n uses. }
+var d: Integer;
+begin
+  while (n >= 0) and (depth <= 200) do
+  begin
+    if ASTKind[n] = AN_IDENT then
+    begin
+      d := PyOrdDefOf(ASTIVal[n]);
+      if (d > above) and (d < low) then low := d;
+      Exit;
+    end;
+    PyOrdLowest(ASTChildLeft(n), above, depth + 1, low);
+    n := ASTChildRight(n);
+    Inc(depth);
+  end;
+end;
+
+procedure PyOrdWalk(n, depth: Integer);
+{ Visit n in evaluation order, recording the first use of each hoisted temp. }
+var k, d: Integer;
+begin
+  while (n >= 0) and not PyOrdGiveUp do
+  begin
+    if depth > 200 then begin PyOrdGiveUp := True; Exit; end;
+    case ASTKind[n] of
+      AN_IDENT:
+      begin
+        d := PyOrdDefOf(ASTIVal[n]);
+        if d >= 0 then
+          for k := 0 to PyOrdOccN - 1 do
+            if PyOrdOccDef[k] = d then d := -1;        { seen: built by now }
+        if d >= 0 then
+        begin
+          if (PyOrdCond > 0) or (PyOrdOccN >= PY_ORD_MAX) or
+             ((PyOrdOccN > 0) and (PyOrdOccDef[PyOrdOccN - 1] > d)) then
+          begin
+            PyOrdGiveUp := True;
+            Exit;
+          end;
+          PyOrdOccNode[PyOrdOccN] := n;
+          PyOrdOccDef[PyOrdOccN] := d;
+          PyOrdOccRuns[PyOrdOccN] := PyOrdRuns;
+          PyOrdOccReads[PyOrdOccN] := PyOrdReads;
+          Inc(PyOrdOccN);
+        end
+        else PyOrdNote(n);
+        Exit;
+      end;
+      AN_ASSIGN:
+      begin
+        PyOrdWalk(ASTRight[n], depth + 1);
+        if (ASTLeft[n] >= 0) and (ASTKind[ASTLeft[n]] <> AN_IDENT) then
+          PyOrdWalk(ASTLeft[n], depth + 1);
+        PyOrdRuns := True;
+        Exit;
+      end;
+      AN_TERNARY:
+      begin
+        PyOrdWalk(ASTLeft[n], depth + 1);
+        Inc(PyOrdCond);
+        PyOrdWalk(ASTRight[n], depth + 1);
+        Dec(PyOrdCond);
+        Exit;
+      end;
+      AN_SEQ:
+        if depth = 0 then
+        begin
+          { `a, b = f(), [x]` is a run of stores }
+          while (n >= 0) and (ASTKind[n] = AN_SEQ) do
+          begin
+            PyOrdWalk(ASTLeft[n], 0);
+            n := ASTRight[n];
+          end;
+          Continue;
+        end
+        else
+        begin
+          PyOrdRuns := True; PyOrdReads := True;
+          Exit;
+        end;
+      AN_IF, AN_WHILE, AN_FOR, AN_REPEAT, AN_CASE, AN_SWITCH, AN_BLOCK,
+      AN_TRY_EXCEPT, AN_TRY_FINALLY, AN_PARFOR, AN_WRITE, AN_WRITELN:
+      begin
+        { `print` has its arguments in temps, in order, before it writes any;
+          an `if` statement's own test runs once and first; no other body is
+          evaluated in line }
+        if (ASTKind[n] = AN_IF) and (depth = 0) then PyOrdWalk(ASTLeft[n], 1);
+        PyOrdRuns := True; PyOrdReads := True;
+        Exit;
+      end;
+    end;
+    PyOrdWalk(ASTChildLeft(n), depth + 1);
+    if PyOrdGiveUp then Exit;
+    if (ASTKind[n] = AN_BINOP) and
+       ((ASTIVal[n] = Ord(tkAnd)) or (ASTIVal[n] = Ord(tkOr))) then
+    begin
+      Inc(PyOrdCond);
+      PyOrdWalk(ASTChildRight(n), depth + 1);
+      Dec(PyOrdCond);
+      Exit;
+    end;
+    if ASTKind[n] <> AN_ARG then
+    begin
+      PyOrdWalk(ASTChildRight(n), depth + 1);
+      PyOrdNote(n);
+      Exit;
+    end;
+    n := ASTRight[n];           { the next argument: a loop, not a recursion }
+  end;
+end;
+
+procedure PyOrdPlace(stmt, cur: Integer);
+{ Move the builds of items [0, cur) that `stmt` uses too late. }
+var k, i, above, low, groupEnd, use, val, cm: Integer; moving, bRuns, bReads, movedRuns: Boolean;
+begin
+  PyOrdCur := cur;
+  PyOrdOccN := 0; PyOrdCond := 0;
+  PyOrdRuns := False; PyOrdReads := False; PyOrdGiveUp := False;
+  PyOrdWalk(stmt, 0);
+  if PxxDbgEnabled('n.order') then
+    WriteLn('PXXDBG n.order kind=', ASTKind[stmt], ' items=', cur, ' uses=',
+            PyOrdOccN, ' giveup=', Ord(PyOrdGiveUp));
+  if PyOrdGiveUp then Exit;
+  { a build starts at the first temp it needs, not at the one that is used: a
+    star argument's slots come after its list }
+  groupEnd := cur;
+  for k := PyOrdOccN - 1 downto 0 do
+  begin
+    above := -1;
+    if k > 0 then above := PyOrdOccDef[k - 1];
+    low := PyOrdOccDef[k];
+    i := groupEnd - 1;
+    while i >= low do
+    begin
+      if PyOrdItem[i] >= 0 then PyOrdLowest(PyOrdItem[i], above, 0, low);
+      Dec(i);
+    end;
+    PyOrdOccDef[k] := low;
+    groupEnd := low;
+  end;
+  moving := False; movedRuns := False;
+  for k := 0 to PyOrdOccN - 1 do
+  begin
+    groupEnd := cur;
+    if k + 1 < PyOrdOccN then groupEnd := PyOrdOccDef[k + 1];
+    PyOrdRuns := False; PyOrdReads := False;
+    for i := PyOrdOccDef[k] to groupEnd - 1 do
+      if PyOrdItem[i] >= 0 then PyOrdClassify(PyOrdItem[i], 0);
+    bRuns := PyOrdRuns; bReads := PyOrdReads;
+    { after a moved build everything moves: a later one may use its temps }
+    if not (moving or
+            ((PyOrdOccRuns[k] or movedRuns) and bReads) or
+            (PyOrdOccReads[k] and bRuns)) then Continue;
+    moving := True;
+    if bRuns then movedRuns := True;
+    { the use becomes `(build..., use)`, in place: its parent keeps its child }
+    use := PyOrdOccNode[k];
+    val := CloneAST(use);
+    for i := groupEnd - 1 downto PyOrdOccDef[k] do
+      if PyOrdItem[i] >= 0 then
+      begin
+        cm := AllocNode(AN_COMMA);
+        ASTLeft[cm] := PyOrdItem[i];
+        ASTRight[cm] := val;
+        ASTTk[cm] := ASTTk[use];
+        val := cm;
+        PyOrdItem[i] := -1;
+      end;
+    ASTKind[use] := AN_COMMA;
+    ASTIVal[use] := 0;
+    ASTLeft[use] := ASTLeft[val];
+    ASTRight[use] := ASTRight[val];
+  end;
+end;
+
+procedure PyOrdPlaceAll(var items: TPyFoldStmts; n, node: Integer);
+{ The same for a fold into one operand (PyFoldHoistSince): a moved build
+  leaves -1 behind. }
+var i: Integer;
+begin
+  for i := 0 to n - 1 do PyOrdItem[i] := items[i];
+  for i := 1 to n - 1 do
+    if PyOrdItem[i] >= 0 then PyOrdPlace(PyOrdItem[i], i);
+  PyOrdPlace(node, n);
+  for i := 0 to n - 1 do items[i] := PyOrdItem[i];
+end;
+
+function PyStmtStoresSubscript(startTok: Integer): Boolean;
+{ Does the simple statement at startTok assign through a subscript? Its value
+  is evaluated before its index, which the lowered store call does not show. }
+var i: Integer; sub: Boolean;
+begin
+  Result := False;
+  sub := False;
+  i := startTok;
+  while (i < TokCount) and
+        not (Tokens[i].Kind in [tkNewline, tkSemicolon, tkEOF, tkIndent, tkDedent]) do
+  begin
+    if (Tokens[i].Kind = tkAssign) and sub then begin Result := True; Exit; end;
+    if Tokens[i].Kind = tkComma then Exit;   { a tuple target: temps first }
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then
+    begin
+      if Tokens[i].Kind = tkLBrack then sub := True;
+      i := PyEndOfGroup(i, TokCount);
+    end
+    else Inc(i);
+  end;
+end;
+
+{ ---- operands run left to right ----
+
+  An IR value is computed where it is USED, but a boxed argument, an owned
+  temporary, a ternary and a comma chain are computed where they STAND. So in
+  `two(f(), g())` with `a: int, b` untyped, g ran first: its box is a store in
+  front of the call, and f() is only a value inside it. Pascal and C leave the
+  order open; Python does not. PyOrdSpill gives such an earlier operand its own
+  temp, `(tmp := f(), tmp)`, when a later one stands in front of the consumer
+  AND the two can see each other. Scalar trees, `fib(n - 1) + fib(n - 2)`, are
+  computed in order already and are left alone (PyOrdStaysValue). }
+function PyOrdScalarTk(tk: Integer): Boolean;
+begin
+  Result := (IntToTypeKind(tk) = tyDouble) or (IntToTypeKind(tk) = tyBoolean) or
+            TypeIsOrdinal(IntToTypeKind(tk));
+end;
+
+function PyOrdStaysValue(n, depth: Integer): Boolean;
+{ Is subtree n one IR value tree, with nothing computed in front of it? False
+  when in doubt. }
+var a, p, k: Integer;
+begin
+  Result := False;
+  if n < 0 then begin Result := True; Exit; end;
+  if depth > 60 then Exit;
+  case ASTKind[n] of
+    AN_INT_LIT, AN_FLOAT_LIT, AN_BOOL_LIT, AN_IDENT, AN_STR_LIT:
+      Result := True;
+    AN_FIELD:
+      Result := PyOrdScalarTk(ASTTk[n]) and PyOrdStaysValue(ASTLeft[n], depth + 1);
+    AN_NEG, AN_NOT:
+      Result := PyOrdScalarTk(ASTTk[n]) and PyOrdStaysValue(ASTLeft[n], depth + 1);
+    AN_BINOP:
+      Result := PyOrdScalarTk(ASTTk[n]) and
+                (ASTIVal[n] <> Ord(tkAnd)) and (ASTIVal[n] <> Ord(tkOr)) and
+                PyOrdScalarTk(ASTTk[ASTLeft[n]]) and PyOrdScalarTk(ASTTk[ASTRight[n]]) and
+                PyOrdStaysValue(ASTLeft[n], depth + 1) and
+                PyOrdStaysValue(ASTRight[n], depth + 1);
+    AN_CALL:
+    begin
+      p := ASTIVal[n];
+      if (p < 0) or not PyOrdScalarTk(ASTTk[n]) or not PyOrdScalarTk(Ord(Procs[p].RetType)) then Exit;
+      a := ASTLeft[n]; k := 0;
+      while a >= 0 do
+      begin
+        if (k >= Procs[p].ParamCount) or Procs[p].Params[k].IsRef or
+           not PyOrdScalarTk(Ord(Procs[p].Params[k].TypeKind)) or
+           not PyOrdScalarTk(ASTTk[ASTLeft[a]]) or
+           not PyOrdStaysValue(ASTLeft[a], depth + 1) then Exit;
+        a := ASTRight[a];
+        Inc(k);
+      end;
+      Result := True;
+    end;
+  end;
+end;
+
+function PyOrdSpilled(n: Integer): Integer;
+{ `(tmp := n, tmp)`, or n itself when its type has no temp. A NEW node: n may
+  be shared, `self.x += f()` reads and stores through one AN_FIELD. }
+var sym, asgn: Integer; tk: TTypeKind;
+begin
+  Result := n;
+  tk := IntToTypeKind(ASTTk[n]);
+  if (tk = tyString) or (tk = tyAnsiString) then tk := tyAnsiString
+  else if (tk <> tyVariant) and (tk <> tyClass) and not PyOrdScalarTk(Ord(tk)) then Exit;
+  sym := AllocVar(PyHiddenName('ord'), tk);
+  SymIsHiddenArgTemp[sym] := True;     { born after the prologue's zero-init }
+  if tk = tyClass then
+  begin
+    Syms[sym].RecName := ResolveNodeRec(n);
+    SymSyncTypeRef(sym);
+  end;
+  if (tk = tyClass) or (tk = tyAnsiString) then PyNoteStmtTemp(sym);
+  asgn := AllocNode(AN_ASSIGN);
+  ASTLeft[asgn] := PyMakeIdent(sym);
+  ASTRight[asgn] := n;
+  Result := AllocNode(AN_COMMA);
+  ASTLeft[Result] := asgn;
+  ASTRight[Result] := PyMakeIdent(sym);
+  ASTTk[Result] := Ord(tk);
+end;
+
+function PyOrdSpillable(n: Integer): Boolean;
+{ A value with a home of its own, or one whose ADDRESS is what is wanted, is
+  left as it is. }
+var t: Integer;
+begin
+  Result := False;
+  t := n;
+  while (t >= 0) and (ASTKind[t] = AN_COMMA) do t := ASTRight[t];
+  if t < 0 then Exit;
+  case ASTKind[t] of
+    AN_IDENT:
+      Result := not PyOrdIsHidden(ASTIVal[t]) and (ASTTk[t] <> Ord(tyClass)) and
+                not Syms[ASTIVal[t]].IsArray;
+    AN_BINOP, AN_NEG, AN_NOT, AN_FIELD, AN_INDEX, AN_CALL, AN_VIRTUAL_CALL,
+    AN_CLASS_VIRTUAL_CALL, AN_INTF_CALL, AN_CALL_IND, AN_TERNARY,
+    AN_METACLASS_NEW:
+      Result := True;
+  end;
+end;
+
+procedure PyOrdSpill(n, depth: Integer); forward;
+
+type
+  TPyOrdOps = array[0..63] of Integer;
+  TPyOrdFlags = array[0..63] of Boolean;
+
+procedure PyOrdSpillRun(var ops: TPyOrdOps; var boxed: TPyOrdFlags; cnt, depth: Integer);
+{ ops[0 .. cnt - 1] are the operands of one node, in the order Python runs
+  them; boxed: the node itself stores this one in front of itself. The caller
+  writes the changed ones back. }
+var i: Integer; laterStands, laterRuns, laterReads, runs, reads: Boolean;
+begin
+  laterStands := False; laterRuns := False; laterReads := False;
+  for i := cnt - 1 downto 0 do
+  begin
+    PyOrdSpill(ops[i], depth + 1);
+    PyOrdRuns := False; PyOrdReads := False;
+    PyOrdClassify(ops[i], 0);
+    runs := PyOrdRuns; reads := PyOrdReads;
+    if laterStands and
+       ((runs and (laterRuns or laterReads)) or (reads and laterRuns)) and
+       PyOrdSpillable(ops[i]) then
+      ops[i] := PyOrdSpilled(ops[i]);
+    if (runs or reads) and (boxed[i] or not PyOrdStaysValue(ops[i], 0)) then laterStands := True;
+    if runs then laterRuns := True;
+    if reads then laterReads := True;
+  end;
+end;
+
+procedure PyOrdSpill(n, depth: Integer);
+var ops: TPyOrdOps; boxed: TPyOrdFlags; cnt, a, p: Integer;
+begin
+  if (n < 0) or (depth > 100) then Exit;
+  case ASTKind[n] of
+    AN_BINOP:
+      if (ASTIVal[n] = Ord(tkAnd)) or (ASTIVal[n] = Ord(tkOr)) then
+      begin
+        PyOrdSpill(ASTLeft[n], depth + 1);
+        PyOrdSpill(ASTRight[n], depth + 1);
+      end
+      else
+      begin
+        ops[0] := ASTLeft[n]; ops[1] := ASTRight[n];
+        boxed[0] := not (PyOrdScalarTk(ASTTk[ops[0]]) and PyOrdScalarTk(ASTTk[ops[1]]));
+        boxed[1] := boxed[0];
+        PyOrdSpillRun(ops, boxed, 2, depth);
+        ASTLeft[n] := ops[0]; ASTRight[n] := ops[1];
+      end;
+    AN_CALL, AN_VIRTUAL_CALL, AN_CLASS_VIRTUAL_CALL, AN_INTF_CALL, AN_CALL_IND:
+    begin
+      p := -1;
+      if (ASTKind[n] = AN_CALL) or (ASTKind[n] = AN_VIRTUAL_CALL) then p := ASTIVal[n];
+      cnt := 0;
+      a := ASTLeft[n];
+      while (a >= 0) and (ASTKind[a] = AN_ARG) do
+      begin
+        { a `var` parameter wants the variable; too many arguments: as before }
+        if cnt > 63 then Exit;
+        if (p >= 0) and (cnt < Procs[p].ParamCount) and
+           ProcParamExplicitByRef[p * MAX_PROC_PARAMS + cnt] and
+           not ProcParamIsConst[p * MAX_PROC_PARAMS + cnt] then Exit;
+        ops[cnt] := ASTLeft[a];
+        boxed[cnt] := True;
+        if (p >= 0) and (cnt < Procs[p].ParamCount) then
+          boxed[cnt] := Procs[p].Params[cnt].IsRef or
+                        not PyOrdScalarTk(Ord(Procs[p].Params[cnt].TypeKind)) or
+                        not PyOrdScalarTk(ASTTk[ops[cnt]]);
+        Inc(cnt);
+        a := ASTRight[a];
+      end;
+      if cnt = 0 then Exit;
+      PyOrdSpillRun(ops, boxed, cnt, depth);
+      a := ASTLeft[n];
+      for p := 0 to cnt - 1 do
+      begin
+        ASTLeft[a] := ops[p];
+        a := ASTRight[a];
+      end;
+    end;
+    AN_INDEX:
+    begin
+      ops[0] := ASTLeft[n]; ops[1] := ASTRight[n];
+      boxed[0] := True; boxed[1] := True;
+      if ASTRight[n] >= 0 then
+      begin
+        PyOrdSpillRun(ops, boxed, 2, depth);
+        ASTLeft[n] := ops[0]; ASTRight[n] := ops[1];
+      end
+      else PyOrdSpill(ASTLeft[n], depth + 1);
+    end;
+    AN_WRITE, AN_WRITELN, AN_FOR, AN_PARFOR, AN_CASE, AN_SWITCH, AN_REPEAT,
+    AN_TRY_EXCEPT, AN_TRY_FINALLY:
+      ;
+    AN_IF, AN_WHILE:
+      { the bodies were flushed statement by statement }
+      PyOrdSpill(ASTLeft[n], depth + 1);
+    AN_SEQ:
+      while (n >= 0) and (ASTKind[n] = AN_SEQ) do
+      begin
+        PyOrdSpill(ASTLeft[n], depth + 1);
+        n := ASTRight[n];
+      end;
+    AN_BLOCK: ;
+  else
+    PyOrdSpill(ASTChildLeft(n), depth + 1);
+    PyOrdSpill(ASTChildRight(n), depth + 1);
+  end;
+end;
+
+function PyFlushHoistFor(seq, stmt, startTok: Integer): Integer;
+{ PyFlushHoist for the statement just parsed, which began at startTok. }
+var h, n, i: Integer; keep: Boolean;
+begin
+  h := PyHoistHead;
+  n := 0;
+  while h >= 0 do begin Inc(n); h := ASTRight[h]; end;
+  keep := PyStmtStoresSubscript(startTok);
+  if n > PY_ORD_MAX then
+  begin
+    Result := PyFlushHoist(seq);
+    if not keep then PyOrdSpill(stmt, 0);
+    Exit;
+  end;
+  h := PyHoistHead;
+  PyHoistHead := -1;
+  for i := 0 to n - 1 do
+  begin
+    PyOrdItem[i] := ASTLeft[h];
+    h := ASTRight[h];
+  end;
+  if not keep then
+  begin
+    for i := 1 to n - 1 do
+      if PyOrdItem[i] >= 0 then PyOrdPlace(PyOrdItem[i], i);
+    if (stmt >= 0) and (n > 0) then PyOrdPlace(stmt, n);
+    for i := 0 to n - 1 do PyOrdSpill(PyOrdItem[i], 0);
+    PyOrdSpill(stmt, 0);
+  end;
+  Result := seq;
+  for i := 0 to n - 1 do
+    if PyOrdItem[i] >= 0 then Result := PySeqAppend(Result, PyOrdItem[i]);
 end;
 
 function PyStarOperandAsList(node, listCi: Integer): Integer; forward;
@@ -3775,6 +4350,32 @@ begin
   ASTTk[Result] := ASTTk[n];
 end;
 
+function PyOperandFirst(var first: Integer; second: Integer): Integer;
+{ For a call that takes the operands of `first OP second` the other way round:
+  answers `(tmp := first, second)` and leaves tmp in `first`, so Python's left
+  operand still runs before the right one. Only where the order can show. }
+var sym, asgn: Integer; tk: TTypeKind;
+begin
+  Result := second;
+  if not ASTSubtreeRuns(first, 0) then Exit;
+  if ASTKind[second] in [AN_STR_LIT, AN_INT_LIT] then Exit;
+  tk := PyStorageTk(ASTTk[first]);
+  if tk = tyString then tk := tyAnsiString;
+  sym := AllocVar(PyHiddenName('first'), tk);
+  SymIsHiddenArgTemp[sym] := True;     { born after the prologue's zero-init }
+  Syms[sym].RecName := ResolveNodeRec(first);
+  SymSyncTypeRef(sym);
+  if tk = tyAnsiString then PyNoteStmtTemp(sym);
+  asgn := AllocNode(AN_ASSIGN);
+  ASTLeft[asgn] := PyMakeIdent(sym);
+  ASTRight[asgn] := first;
+  first := PyMakeIdent(sym);
+  Result := AllocNode(AN_COMMA);
+  ASTLeft[Result] := asgn;
+  ASTRight[Result] := second;
+  ASTTk[Result] := ASTTk[second];
+end;
+
 function PyWithOperandBinding(asgn, node: Integer): Integer;
 begin
   Result := node;
@@ -3972,6 +4573,7 @@ begin
         ucMmi := FindUMeth(ucCi, '__contains__');
         if ucMmi >= 0 then
         begin
+          right := PyOperandFirst(left, right);
           right := PyCallMeth1(ucCi, PyRawName(UMthNOff[ucMmi], UMthNLen[ucMmi]), right, left);
           if right >= 0 then dunderBuilt := True
           else Error('Nil Python: "in" could not call __contains__');
@@ -4013,6 +4615,7 @@ begin
           ASTTk[left] := Ord(tyAnsiString);
           ASTLeft[left] := i;
         end;
+        right := PyOperandFirst(left, right);
         i := AllocNode(AN_ARG);            { the container, arg 0 }
         ASTLeft[i] := right;
         j := AllocNode(AN_ARG);            { the value, arg 1 }
@@ -29056,7 +29659,7 @@ function PyMakeListRepeat(a, b: Integer): Integer;
 var listNode, cntNode, procIdx, arg0, arg1: Integer;
 begin
   if PyNodeIsPyList(a) then begin listNode := a; cntNode := b; end
-  else begin listNode := b; cntNode := a; end;
+  else begin cntNode := a; listNode := PyOperandFirst(cntNode, b); end;
   procIdx := FindProc('pylist_repeat');
   if procIdx < 0 then Error('Nil Python: pylib (pylist_repeat) not loaded');
   arg0 := AllocNode(AN_ARG); ASTLeft[arg0] := listNode;
@@ -29773,7 +30376,7 @@ begin
 end;
 
 function PyParseSuite: Integer;
-var stmt, seq, tmark: Integer;
+var stmt, seq, tmark, stTok: Integer;
 begin
   if CurTok.Kind = tkNewline then
   begin
@@ -29786,8 +30389,9 @@ begin
   seq := -1;
   repeat
     tmark := PyStmtTempCount;
+    stTok := TokPos - 1;
     stmt := PyParseStatement;
-    seq := PyFlushHoist(seq);
+    seq := PyFlushHoistFor(seq, stmt, stTok);
     seq := PySeqAppend(seq, stmt);
     seq := PyReleaseTempsSince(seq, tmark, stmt);
   until not Eat(tkSemicolon);
@@ -29881,7 +30485,12 @@ begin
     end;
   end
   else if PyIsIdent('elif') then
-    elseNode := PyParseIf()
+  begin
+    { its condition's setup belongs to this arm: in front of the whole
+      statement it ran when an earlier arm was taken }
+    elseNode := PyParseIf();
+    elseNode := PySeqAppend(PyFlushHoistFor(-1, elseNode, TokCount), elseNode);
+  end
   else if CurTok.Kind = tkElse then
   begin
     Next;
@@ -33365,7 +33974,7 @@ begin
     temp was nil on the first iteration (len on nil = SIGSEGV)
     (bug-nilpy-comprehension-as-for-iterable-segfaults). }
   { __py_c := container }
-  seq := PyFlushHoist(-1);
+  seq := PyFlushHoistFor(-1, -1, TokCount);
   node := AllocNode(AN_ASSIGN);
   ASTLeft[node] := PyMakeIdent(cSym);
   ASTRight[node] := contNode;
@@ -34160,7 +34769,7 @@ begin
   ySym := PyAssignTargetSym(name2); if ySym < 0 then ySym := AllocVar(name2, tyVariant);
 
   { drain a comp-iterable's hoisted build before the loop — see PyParseForIn }
-  seq := PyFlushHoist(-1);
+  seq := PyFlushHoistFor(-1, -1, TokCount);
   { za = A; zb = B }
   node := AllocNode(AN_ASSIGN); ASTLeft[node] := PyMakeIdent(caSym); ASTRight[node] := aNode;
   seq := PySeqAppend(seq, node);
@@ -35150,7 +35759,7 @@ begin
   if rngStep >= 0 then rngStep := PyUnboxToMachineInt(rngStep);
   { drain a hoisted comp build inside the range() arguments before the body
     parse flushes it INTO the loop body — see PyParseForIn }
-  hoistPre := PyFlushHoist(-1);
+  hoistPre := PyFlushHoistFor(-1, -1, TokCount);
   Expect(tkRParen, ')');
   if PyCompTarget >= 0 then
   begin
@@ -40660,15 +41269,16 @@ begin
 end;
 
 function PyParseBlock: Integer;
-var stmt, tmark: Integer;
+var stmt, tmark, stTok: Integer;
 begin
   Result := -1;
   PySkipNewlines;
   while not (CurTok.Kind in [tkDedent, tkEOF]) do
   begin
     tmark := PyStmtTempCount;
+    stTok := TokPos - 1;
     stmt := PyParseStatement;
-    Result := PyFlushHoist(Result);
+    Result := PyFlushHoistFor(Result, stmt, stTok);
     Result := PySeqAppend(Result, stmt);
     Result := PyReleaseTempsSince(Result, tmark, stmt);
     { `u = int(vm.pop()); addr = int(vm.pop())` — Python allows several simple
@@ -40679,8 +41289,9 @@ begin
       Next;
       if CurTok.Kind in [tkNewline, tkDedent, tkEOF] then Break;  { trailing ';' }
       tmark := PyStmtTempCount;
+      stTok := TokPos - 1;
       stmt := PyParseStatement;
-      Result := PyFlushHoist(Result);
+      Result := PyFlushHoistFor(Result, stmt, stTok);
       Result := PySeqAppend(Result, stmt);
       Result := PyReleaseTempsSince(Result, tmark, stmt);
     end;
@@ -44494,7 +45105,7 @@ begin
     CompileAST wants a BLOCK the way every other body path hands it one. The
     queue was parked on entry, so -1 here drains the lambda's own hoists and
     nothing of the enclosing scope's — see the note at the park. }
-  node := PySeqAppend(PyFlushHoist(-1), node);
+  node := PySeqAppend(PyFlushHoistFor(-1, node, TokCount), node);
   PyHoistRestore(savedHoist);
   seqNode := AllocNode(AN_BLOCK);
   ASTLeft[seqNode] := node;
@@ -57193,7 +57804,7 @@ begin
 end;
 
 procedure ParsePyUnit(const uname: AnsiString);
-var stmt, seqNode, lastSeq, procIdx, patchPos, savedSC, savedFS, tmark: Integer;
+var stmt, seqNode, lastSeq, procIdx, patchPos, savedSC, savedFS, tmark, stTok: Integer;
     dbgI: Integer;
     savedScanLo, savedMainTok, savedNest, savedLam, savedHoist, savedFloor: Integer;
     savedSelf2, savedImpAlias: Integer;
@@ -57380,8 +57991,9 @@ begin
         only. bug-n-semicolon-separated-statements-fail-at-an-imported-modules-top-level }
       repeat
         tmark := PyStmtTempCount;
+        stTok := TokPos - 1;
         stmt := PyParseStatement;
-        stmt := PySeqAppend(PyFlushHoist(-1), stmt);
+        stmt := PySeqAppend(PyFlushHoistFor(-1, stmt, stTok), stmt);
         stmt := PyReleaseTempsSince(stmt, tmark, -1);
         if stmt >= 0 then
         begin
@@ -57636,7 +58248,7 @@ begin
 end;
 
 procedure ParsePyProgram;
-var mainNode, stmt, blockNode, jmpPatch, i, savedUnitIdx, tmark: Integer; needsBuiltin: Boolean;
+var mainNode, stmt, blockNode, jmpPatch, i, savedUnitIdx, tmark, stTok: Integer; needsBuiltin: Boolean;
     pyHasExceptions: Boolean;
     dummyNames: array[0..3] of AnsiString;
     dummyTypes: array[0..3] of TTypeKind;
@@ -57944,8 +58556,9 @@ begin
     else
     begin
       tmark := PyStmtTempCount;
+      stTok := TokPos - 1;
       stmt := PyParseStatement;
-      mainNode := PyFlushHoist(mainNode);
+      mainNode := PyFlushHoistFor(mainNode, stmt, stTok);
       mainNode := PySeqAppend(mainNode, stmt);
       mainNode := PyReleaseTempsSince(mainNode, tmark, -1);
       { the list just grew — everything it now holds must sit BELOW the floor,
@@ -57957,8 +58570,9 @@ begin
         Next;
         if CurTok.Kind in [tkNewline, tkDedent, tkEOF] then Break;
         tmark := PyStmtTempCount;
+        stTok := TokPos - 1;
         stmt := PyParseStatement;
-        mainNode := PyFlushHoist(mainNode);
+        mainNode := PyFlushHoistFor(mainNode, stmt, stTok);
         mainNode := PySeqAppend(mainNode, stmt);
         mainNode := PyReleaseTempsSince(mainNode, tmark, -1);
         ASTArenaFloor := ASTNodeCount;

@@ -1,0 +1,49 @@
+# Operands, arguments and container elements run left to right, whatever their
+# types: a boxed argument, a literal, a comprehension, a ternary or a star
+# argument used to run in front of the operands to its left.
+class B:
+    def __init__(self):
+        self.v = 0
+    def m(self, a, b):
+        return (a, b)
+def bump(o):
+    o.v += 1
+    return [o.v]
+def bi(o):
+    o.v += 1
+    return o.v
+def two(a, b):
+    return (a, b)
+def kw(a, b=None, *r):
+    return (a, b, r)
+def show(n, f):
+    print(n, f(B()))
+show("arg", lambda o: two(bi(o), [o.v]))
+show("arg2", lambda o: two(bump(o), [o.v]))
+show("meth", lambda o: o.m(bi(o), [o.v]))
+show("kw", lambda o: kw(bi(o), b=[o.v]))
+show("star", lambda o: kw(bi(o), 1, *[o.v]))
+show("cmp", lambda o: bump(o) == [o.v])
+show("in", lambda o: bi(o) in [o.v])
+show("mul", lambda o: bi(o) * [o.v])
+show("dict", lambda o: {bi(o): [o.v], bi(o): [o.v]})
+show("idx", lambda o: [5, 6, 7][bi(o)] + bi(o))
+show("comp", lambda o: bump(o) + [x + o.v for x in range(2)])
+show("tup", lambda o: tuple(bump(o)) + (o.v,))
+show("fstr", lambda o: "%s %s" % (bump(o), [o.v]))
+show("fs2", lambda o: f"{bi(o)} {[o.v]} {bi(o)}")
+show("and", lambda o: bump(o) and [o.v])
+show("cond", lambda o: bump(o) if bi(o) else [o.v])
+def p(o):
+    r = bump(o) + [o.v]
+    q = two(bi(o), [o.v])
+    s = bump(o) == [o.v]
+    t = bi(o) in [o.v]
+    u = bump(o) + [o.v] + bump(o) + [o.v]
+    w = [bi(o), 1] + [o.v]
+    y = bi(o) + len([o.v]) + o.v
+    z = str(bi(o)) + "".join([str(o.v)])
+    print(r, q, s, t, u, w, y, z)
+    print(bi(o), [o.v], bi(o), [o.v])
+    print(o.m(bi(o), {"a": o.v}), two(bi(o), (o.v, 1)), two(bi(o), {o.v}))
+p(B())
