@@ -2401,6 +2401,61 @@ begin
   HoistClassNestedGenericArgs := nIns;
 end;
 
+{ Where the alias of a qualified argument (`TD.TE`) goes: behind the `;` of
+  TD's own declaration when this file makes it after fromIdx, else at fromIdx.
+  Unqualified arguments declared after the template already work (DGenDeclAnchor
+  puts the tuple's alias at its use); the alias for TD.TE went behind the
+  template, ahead of TD.
+  bug-p-a-class-nested-type-as-a-specialization-argument-resolves-at-unit-scope }
+function DGenQualAnchor(fromIdx: Integer; const path: AnsiString): Integer;
+var i, j, depth, paren: Integer;
+    root: AnsiString;
+    hit, body: Boolean;
+begin
+  DGenQualAnchor := fromIdx;
+  root := Copy(path, 1, Pos('.', path) - 1);
+  i := fromIdx;
+  if i < 1 then i := 1;
+  while i + 2 < TokCount do
+  begin
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i+1].Kind = tkEq) and
+       ((Tokens[i-1].Kind = tkType) or (Tokens[i-1].Kind = tkSemicolon)) then
+    begin
+      hit := DGenIdentIs(i, root) and
+             not ((Tokens[i+2].Kind = tkClass) and (Tokens[i+3].Kind = tkSemicolon));
+      j := i + 2;
+      while (j < TokCount) and (DGenIdentIs(j, 'packed') or DGenIdentIs(j, 'bitpacked')) do
+        Inc(j);
+      body := (Tokens[j].Kind = tkRecord) or DGenIdentIs(j, 'object') or
+              ((Tokens[j].Kind = tkClass) and DGenClassOpensBody(j, TokCount));
+      { to the `;` that ends the declaration, over any body it opens }
+      depth := Ord(body); paren := 0;
+      if body then Inc(j);
+      while (j < TokCount) and
+            ((depth > 0) or (paren > 0) or (Tokens[j].Kind <> tkSemicolon)) do
+      begin
+        if Tokens[j].Kind = tkEnd then Dec(depth)
+        else if Tokens[j].Kind = tkLParen then Inc(paren)
+        else if Tokens[j].Kind = tkRParen then Dec(paren)
+        else if (Tokens[j].Kind = tkRecord) or (Tokens[j].Kind = tkCase) or
+                (DGenIdentIs(j, 'object') and (Tokens[j-1].Kind <> tkOf)) then Inc(depth)
+        else if (Tokens[j].Kind = tkClass) and DGenClassOpensBody(j, TokCount) then
+          Inc(depth);
+        if depth < 0 then Exit;
+        Inc(j);
+      end;
+      if hit then
+      begin
+        if (j < TokCount) and (PasSrcOfTok(i) = PasSrcOfTok(fromIdx)) then
+          DGenQualAnchor := j + 1;
+        Exit;
+      end;
+      i := j;
+    end
+    else Inc(i);
+  end;
+end;
+
 function DelphiRewriteGenericUses(ti: Integer; var insertAt: Integer; delphiPattern: Boolean): Integer;
 { insertAt is VAR so a caller can run this to a FIXED POINT: each round leaves it
   past the alias declarations that round emitted, so the next round's aliases land
@@ -2707,17 +2762,17 @@ begin
   end;
 
   { qualified-argument aliases FIRST -- a tuple declaration below names one }
-  if dgQCount > 0 then
+  for si := 0 to dgQCount - 1 do
   begin
+    anchor := DGenQualAnchor(insertAt, dgQPath[si]);
     BeginPrereqs;
-    for k := 0 to dgQCount - 1 do
-      EmitQualAliasDecl(dgQName[k], dgQPath[k]);
-    FlushPrereqs(insertAt, False, nIns);
+    EmitQualAliasDecl(dgQName[si], dgQPath[si]);
+    FlushPrereqs(anchor, False, nIns);
     if nIns > 0 then
     begin
-      insertAt := insertAt + nIns;
-      { every recorded use sits at or after insertAt -- the sweep starts there }
-      for k := 0 to seenCnt - 1 do seenUse[k] := seenUse[k] + nIns;
+      if anchor <= insertAt then insertAt := insertAt + nIns;
+      for k := 0 to seenCnt - 1 do
+        if seenUse[k] >= anchor then seenUse[k] := seenUse[k] + nIns;
       DelphiRewriteGenericUses := DelphiRewriteGenericUses + nIns;
     end;
   end;

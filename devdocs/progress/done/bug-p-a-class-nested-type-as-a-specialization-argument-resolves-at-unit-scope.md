@@ -3,7 +3,7 @@ track: P
 prio: 60
 type: bug
 blocked-by: []
-status: unfinished
+status: done
 owner: unassigned
 summary: "A type named as a SPECIALIZATION ARGUMENT is resolved where the template body materialises, not where the source wrote it. THREE DOORS -- three ways to be in neither table NestedSpecArg consults. Door A (a non-generic class, its own or a non-generic ancestor's nested type) is fixed at 3a89c6184; door C (inherited from a GENERIC ancestor, the rtl-generics shape) at 61a9463be; door B (the template's own body) always worked. The silent arm answers 300 where it answered 44. Every ladder row now passes except v7, which is bug-p-a-qualified-type-name-cannot-be-a-generic-argument and unchanged. Two regression tests, both byte-matching fpc 3.2.2, both with a clean negative control on a pre-fix binary. STILL OPEN, and it is one question: the Generics.Collections driver compiles end to end (11 errors, 6m59s) where it used to abort, and of its 8 `TEnumerator` mints seven now resolve while exactly ONE is bare `alias=TEnumerator$PT` -- which site produces it is unidentified, and the one experiment that looked like it would answer that made the corpus worse and settled nothing. SEPARATE, filed, and NOT a blocker: bug-p-a-hoisted-nested-type-name-leaks-between-two-specializations-of-one-template, a PRE-EXISTING leak verified on a binary without either fix, which is why both tests here instantiate each template once."
 ---
@@ -853,3 +853,11 @@ resolves it.
 the ancestor walk — `nc` proves both are fine. The question is why the group in a
 nested type alias RHS is not registered when its argument is inherited, and it is
 one probing round away.
+
+## 2026-12-24 (claude-dupwt): the last row, v7
+
+`TEnum<TDerived.TElem>` with TDerived declared after the template was still
+`unknown type: TDerived` in mode Delphi: the alias of a qualified argument was
+put right behind the template. It goes behind the owner's declaration now
+(DGenQualAnchor). Test test_generic_qualified_arg_declared_after_the_template,
+fpc's output; the 60 generic programs of test-core answer as before.

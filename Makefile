@@ -20108,6 +20108,8 @@ test-core: $(COMPILER)
 	# bug-p-a-qualified-type-name-cannot-be-a-generic-argument
 	./$(COMPILER) test/test_generic_qualified_arg.pas $(TESTTMP)/test_generic_qualified_arg26
 	tools/expect_same.sh test_generic_qualified_arg26 "$$($(TESTTMP)/test_generic_qualified_arg26 | tail -1)" "total ok 5 / 5"
+	./$(COMPILER) test/test_generic_qualified_arg_declared_after_the_template.pas $(TESTTMP)/genqualafter > /dev/null
+	$(TESTTMP)/genqualafter | diff -u test/test_generic_qualified_arg_declared_after_the_template.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:
