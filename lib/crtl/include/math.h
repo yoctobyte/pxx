@@ -248,8 +248,17 @@ extern int __signbit(double x);
 #define isfinite(x) finite(x)
 #define signbit(x) __signbit(x)
 #endif
-/* __has_builtin: a pinned compiler older than the builtins keeps the functions */
-#if defined(__x86_64__) && !defined(__cplusplus) && __has_builtin(__builtin_isinf_sign)
+/* __has_builtin: a pinned compiler older than the builtins keeps the functions.
+   Through __crtl_has_builtin, because a compiler without the operator at all
+   (gcc before 10: the gcc 4.7 recipe builds libstdc++ against these headers)
+   rejects `#if __has_builtin(x)` as a syntax error; __has_builtin itself stays
+   undefined there for the program's own tests. */
+#ifdef __has_builtin
+#define __crtl_has_builtin(x) __has_builtin(x)
+#else
+#define __crtl_has_builtin(x) 0
+#endif
+#if defined(__x86_64__) && !defined(__cplusplus) && __crtl_has_builtin(__builtin_isinf_sign)
 /* finite() is isfinite's double function on both library paths */
 #undef isfinite
 #define isfinite(x) (sizeof(x) == sizeof(long double) ? __builtin_isfinite(x) : finite(x))
@@ -267,7 +276,7 @@ extern float modff(float x, float *ip);
 /* Constants, as a static initialiser needs (`double t[] = { INFINITY, NAN }`):
    the compiler reads these builtins as float literals. NAN is positive;
    `0.0 / 0.0` has the sign bit set on x86, and printf shows "-nan". */
-#if __has_builtin(__builtin_nanf)
+#if __crtl_has_builtin(__builtin_nanf)
 #define HUGE_VAL  (__builtin_huge_val ())
 #define HUGE_VALF (__builtin_huge_valf ())
 #define HUGE_VALL (__builtin_huge_vall ())
