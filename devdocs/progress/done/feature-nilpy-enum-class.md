@@ -181,4 +181,4 @@ What is refused is listed in feature-n-enum-functional-form-and-new.
 Fixtures: test_nilpy_enum_classes, _enum_int_str_flag, _enum_across_modules.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit f735e8a3cd.
