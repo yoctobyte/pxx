@@ -2630,6 +2630,14 @@ begin
     tkIdent:
     begin
       name := CurTok.SVal;
+      { System.Round(x): the float builtins are taken by name below, before the
+        qualifier is read, and a program's own Round must not hide this one }
+      if (not isNilPy) and CaseEqual(name, 'system') and (TokPos + 2 < TokCount) and
+         (Tokens[TokPos].Kind = tkDot) and (Tokens[TokPos + 1].Kind = tkIdent) and
+         (Tokens[TokPos + 2].Kind = tkLParen) and
+         (TokenCaseEqual(TokPos + 1, 'trunc') or TokenCaseEqual(TokPos + 1, 'round') or
+          TokenCaseEqual(TokPos + 1, 'frac') or TokenCaseEqual(TokPos + 1, 'int')) then
+        if EatSystemQualifier(name) then qUnit := -2;
 
       if CaseEqual(name, 'await') and CurProcIsAsync then
       begin
@@ -3483,6 +3491,7 @@ begin
       else if (CaseEqual(name, 'trunc') or CaseEqual(name, 'round') or
                CaseEqual(name, 'frac') or CaseEqual(name, 'int')) and
               (not PyUserShadowsProc(name)) and
+              ((qUnit = -2) or not OwnRoutineHidesIntrinsic(name, -1)) and
               (Tokens[TokPos].Kind = tkLParen) then
       begin
         { only a call `name(...)` is the float intrinsic; a bare identifier of the
@@ -3811,12 +3820,12 @@ begin
         Exit;
       end;
       szBitScale := 1;
-      if CaseEqual(name, 'bitsizeof') then
+      if CaseEqual(name, 'bitsizeof') and not OwnRoutineHidesIntrinsic(name, qUnit) then
       begin
         szBitScale := 8;
         name := 'sizeof';
       end;
-      if CaseEqual(name, 'sizeof') then
+      if CaseEqual(name, 'sizeof') and ((szBitScale = 8) or not OwnRoutineHidesIntrinsic(name, qUnit)) then
       begin
         Next; { consume 'SizeOf' }
         Expect(tkLParen, '(');
@@ -5861,7 +5870,7 @@ begin
         `Eof(f)` form (a `(` followed by an argument) falls through to the real
         routine. `idx < 0` keeps a user variable named Eof winning as a var.
         Lowers to the special-builtin call id 210 (EmitEof). }
-      if CaseEqual(name, 'Eof') and (idx < 0) and
+      if CaseEqual(name, 'Eof') and (idx < 0) and not OwnRoutineHidesIntrinsic(name, qUnit) and
          (Tokens[TokPos].Kind <> tkLParen) then
       begin
         Next;                                  { consume Eof }
@@ -5873,7 +5882,7 @@ begin
         LastExprTk := tyBoolean;
         Exit;
       end;
-      if CaseEqual(name, 'Eof') and (idx < 0) and
+      if CaseEqual(name, 'Eof') and (idx < 0) and not OwnRoutineHidesIntrinsic(name, qUnit) and
          (Tokens[TokPos].Kind = tkLParen) and (Tokens[TokPos + 1].Kind = tkRParen) then
       begin
         Next; Next; Next;                      { consume Eof ( ) }

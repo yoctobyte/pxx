@@ -13233,6 +13233,29 @@ begin
     ((FindProc(nm) < 0) and not IntrinsicShadowedByMember(nm));
 end;
 
+{ For the names that SoftIntrinsicOpen does not guard because units declare
+  routines of the same name for other arguments (a textfile Eof(f)) or for C
+  (round, trunc): does the unit being compiled itself, or the enclosing class,
+  declare one? Then a call is that one.
+  bug-p-a-program-function-named-int-is-parsed-as-the-builtin }
+function OwnRoutineHidesIntrinsic(const nm: AnsiString; qUnit: Integer): Boolean;
+var i: Integer;
+begin
+  OwnRoutineHidesIntrinsic := False;
+  if qUnit = -2 then Exit;
+  if IntrinsicShadowedByMember(nm) then begin OwnRoutineHidesIntrinsic := True; Exit; end;
+  i := ProcChainHead(nm);
+  while i >= 0 do
+  begin
+    if (ProcUnitIdx[i] = CurrentUnitIdx) and ProcNameMatches(i, nm) then
+    begin
+      OwnRoutineHidesIntrinsic := True;
+      Exit;
+    end;
+    i := ProcHashNext[i];
+  end;
+end;
+
 function IntrinsicShadowIsStringOnly(const nm: AnsiString; paramNo: Integer): Boolean;
 { True when EVERY free routine named `nm` in the proc table takes a plain
   (non-array) STRING at parameter `paramNo` -- i.e. when no declaration in scope

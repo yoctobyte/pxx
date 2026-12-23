@@ -9901,7 +9901,8 @@ begin
         node := AllocNode(AN_ASSIGN);
         ASTLeft[node] := valNode; ASTRight[node] := opNode;
       end
-      else if (CaseEqual(name, 'Val')) and (Tokens[TokPos].Kind = tkLParen) then
+      else if (CaseEqual(name, 'Val')) and (not OwnRoutineHidesIntrinsic(name, qUnit)) and
+              (Tokens[TokPos].Kind = tkLParen) then
       begin
         { Val(s, dest, code): dispatch on the destination variable's type — a
           float dest -> ValFloat (string->Double), otherwise the integer Val.
