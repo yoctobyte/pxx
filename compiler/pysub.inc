@@ -1762,7 +1762,7 @@ end;
 
 { `import a; b()`: the import parsers read to the end of the line. }
 procedure PySubImportLines(lo: Integer);
-var i, j: Integer;
+var i, j, k: Integer; b: TPyTokBuf;
 begin
   for i := lo to TokCount - 2 do
     if ((Tokens[i].Kind = tkUses) or PyNcIs(i, 'from')) and PyNcLineStart(i, lo) then
@@ -1771,6 +1771,31 @@ begin
       while not (Tokens[j].Kind in [tkNewline, tkSemicolon, tkEOF, tkDedent]) do Inc(j);
       if Tokens[j].Kind = tkSemicolon then Tokens[j].Kind := tkNewline;
     end;
+  { `del a[i], b.c` is one `del` for each }
+  i := lo;
+  while i < TokCount - 1 do
+  begin
+    if PyNcIs(i, 'del') and (PyNcLineStart(i, lo) or (Tokens[i - 1].Kind in [tkSemicolon, tkColon])) then
+    begin
+      j := i + 1; k := 0;
+      while not (Tokens[j].Kind in [tkNewline, tkSemicolon, tkEOF, tkDedent]) do
+      begin
+        if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(k)
+        else if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(k)
+        else if (k = 0) and (Tokens[j].Kind = tkComma) and
+                not (Tokens[j + 1].Kind in [tkNewline, tkSemicolon]) then
+        begin
+          Tokens[j].Kind := tkSemicolon;
+          PyTbInit(b);
+          PyTbTok(b, Tokens[i]);
+          PyTbInsert(j + 1, b);
+          Break;
+        end;
+        Inc(j);
+      end;
+    end;
+    Inc(i);
+  end;
 end;
 
 const

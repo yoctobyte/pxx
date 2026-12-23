@@ -1,0 +1,42 @@
+# l[f()] += 1 on an untyped l read one element and stored into another
+class B:
+    def __init__(self): self.v = 0
+def bi(o):
+    o.v += 1
+    return o.v
+def f(o, l):
+    l[bi(o)] += 1
+    print(l, o.v)
+    l[bi(o)] **= 2
+    l[bi(o) - 2] //= 2
+    print(l, o.v)
+f(B(), [7, 0, 5, 0])
+f(B(), {1: 2, 2: 7})
+def g(o, l):
+    l[0][bi(o)] += 1
+    l[bi(o) - 1][0] += 1
+    l[0][0] += o.v
+    print(l, o.v)
+g(B(), [[7, 0, 0, 0], [1, 1], [2, 2]])
+g(B(), {0: [1, 2, 3, 4], 1: [5], 2: [9]})
+class W: pass
+def h(o, w):
+    w.q[bi(o)] += 1
+    w.q[0] += "x" * 0 == "" and 2
+    print(w.q, o.v)
+w = W()
+w.q = [1, 2, 3]
+h(B(), w)
+def k(m, i, j):
+    m[i] += [j]
+    m[i] *= 2
+    m["s"] |= {j}
+    m["n"] -= 1.5
+    m["n"] <<= 0 if False else 0 if type(m["n"]) is int else 0
+def k2(m, i, j):
+    keep = m[i]
+    m[i] += [j]
+    m["s"] |= {j}
+    m["n"] -= 1.5
+    print(m, keep)
+k2({"a": [1], "s": {1}, "n": 3}, "a", 2)

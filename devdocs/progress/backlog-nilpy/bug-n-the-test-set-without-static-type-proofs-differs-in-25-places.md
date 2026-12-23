@@ -47,3 +47,9 @@ Both were wrong in plain programs too: `self.TABLE[i]` in a class that is also
 held as a value (`REGISTRY = [T]`) read the table's address, and
 `for n in range(..)` over a parameter `n` crashed or wrote to the caller's
 variable.
+
+Also fixed the same day, each wrong in plain programs with an untyped operand:
+`l[f()] += 1` ran f twice (read one element, stored another); `o.x = [f()]` ran
+f twice; `f() == [g()]` ran g first, and so did the first element of a tuple; an
+override's own str default for a parameter that is a variant printed garbage; an
+override changing the result type in a class with several bases was refused.

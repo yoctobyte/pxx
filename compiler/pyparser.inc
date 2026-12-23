@@ -984,6 +984,13 @@ begin
   while ASTRight[Result] >= 0 do Result := ASTRight[Result];
 end;
 
+procedure PyHoistDrop(tail: Integer);
+{ Forget what was queued after `tail` (PyHoistTail): the parse that queued it
+  is rewound, and the next one queues it again. }
+begin
+  if tail < 0 then PyHoistHead := -1 else ASTRight[tail] := -1;
+end;
+
 type TPyFoldStmts = array[0..63] of Integer;
 procedure PyOrdPlaceAll(var items: TPyFoldStmts; n, node: Integer); forward;
 
@@ -1115,6 +1122,7 @@ var
   PyOrdOccRight, PyOrdOccRuns, PyOrdOccReads: array[0..PY_ORD_MAX - 1] of Boolean;
   PyOrdOccN, PyOrdCond: Integer;
   PyOrdRuns, PyOrdReads, PyOrdGiveUp: Boolean;
+  PyOrdLateDef, PyOrdLateTo: Integer;   { a temp made after one that is used later }
 
 function PyOrdIsTemp(sym: Integer): Boolean;
 begin
@@ -1254,6 +1262,11 @@ begin
           if (PyOrdCond > 0) or (PyOrdOccN >= PY_ORD_MAX) or
              ((PyOrdOccN > 0) and (PyOrdOccDef[PyOrdOccN - 1] > d)) then
           begin
+            if (PyOrdCond = 0) and (PyOrdOccN < PY_ORD_MAX) then
+            begin
+              PyOrdLateDef := PyOrdOccDef[PyOrdOccN - 1];
+              PyOrdLateTo := d;
+            end;
             PyOrdGiveUp := True;
             Exit;
           end;
@@ -1338,9 +1351,25 @@ procedure PyOrdPlace(stmt, cur: Integer);
 var k, i, above, low, groupEnd, use, val, cm: Integer; moving, bRuns, bReads, movedRuns: Boolean;
 begin
   PyOrdCur := cur;
-  PyOrdOccN := 0; PyOrdCond := 0;
-  PyOrdRuns := False; PyOrdReads := False; PyOrdGiveUp := False;
-  PyOrdWalk(stmt, 0, -1, False);
+  repeat
+    PyOrdOccN := 0; PyOrdCond := 0; PyOrdLateDef := -1;
+    PyOrdRuns := False; PyOrdReads := False; PyOrdGiveUp := False;
+    PyOrdWalk(stmt, 0, -1, False);
+    { `(f() == [g()], x)`: the tuple is created after its first element's
+      list, and used before it. Creating it shows nowhere: do that first. }
+    moving := False;
+    if PyOrdGiveUp and (PyOrdLateDef > PyOrdLateTo) then
+    begin
+      use := PyOrdItem[PyOrdLateDef];
+      val := ASTRight[use];
+      moving := (val >= 0) and (ASTKind[val] = AN_CALL) and (ASTIVal[val] = -Ord(tkGetMem));
+      if moving then
+      begin
+        for i := PyOrdLateDef downto PyOrdLateTo + 1 do PyOrdItem[i] := PyOrdItem[i - 1];
+        PyOrdItem[PyOrdLateTo] := use;
+      end;
+    end;
+  until not moving;
   if PyOrdGiveUp then Exit;
   { a build starts at the first temp it needs, not at the one that is used: a
     star argument's slots come after its list }
@@ -22135,6 +22164,14 @@ begin
   PyEvalOnce := PyMakeIdent(sym);
 end;
 
+function PyAugOnce(node: Integer): Integer;
+{ PyEvalOnce, unless evaluating it twice cannot show. }
+begin
+  PyOrdRuns := False; PyOrdReads := False;
+  PyOrdClassify(node, 0);
+  if PyOrdRuns or PyOrdReads then Result := PyEvalOnce(node) else Result := node;
+end;
+
 function PyDynAttrEverAssigned(const nm: AnsiString): Boolean;
 { Does the module write `<expr>.nm = ...` anywhere, or call setattr at all? Then
   `nm` may legitimately be a DYNAMIC attribute on an instance — Python adds them
@@ -27829,7 +27866,7 @@ begin
     Next;
     { a trailing comma closes the tuple: `return x,` is a 1-tuple }
     if CurTok.Kind in [tkNewline, tkDedent, tkEOF, tkRParen, tkRBrack] then Break;
-    if CurTok.Kind = tkNil then
+    if PyBareNoneHere then
     begin
       Next;
       elemNode := PyMakeNone;
@@ -41603,7 +41640,7 @@ begin
       no binding to remove. micropython-lib's dht.py ends its platform import
       with `del machine`, to keep the module out of its own namespace. }
     if (CurTok.Kind = tkIdent) and (TokPos < TokCount) and
-       (Tokens[TokPos].Kind in [tkNewline, tkDedent, tkEOF]) and
+       (Tokens[TokPos].Kind in [tkNewline, tkDedent, tkEOF, tkSemicolon]) and
        ((FindSym(CurTok.SVal) >= 0) or
         (FindUnitOrAlias(LowerCase(CurTok.SVal)) >= 0)) then
     begin
@@ -61771,7 +61808,7 @@ var
   isND: Boolean; nIdx: Integer; alreadyResolved: Boolean;
   tk: TTypeKind;
   fieldName: AnsiString;
-  fldSetSave, fldSetOp: Integer;   { rewind point for a variant-field WRITE probe }
+  fldSetSave, fldSetOp, hoistTail: Integer;   { rewind point for a variant-field WRITE probe }
   mci, mmi, mpi, mcallNode, mselfArg, mlastArg, margSeq, margIdx, mexprNode, mai, pri, ci: Integer;
   mkwIdx, mkwCount: Integer;   { keyword binding for the UNBOUND `A.m(self, k=v)` spelling }
   methName: AnsiString;
@@ -63030,21 +63067,21 @@ begin
           default-indexed-property path instead. Any variant base hits this:
           a nested container (`grid[0][0] += 1`), or a local bound from one
           (`row = grid[0]; row[0] += 1`).
-          Desugared to `v[k] = v[k] OP x` like the property path does, and like
-          it, the base and index expressions are evaluated TWICE — the same
-          accepted trade, invisible for the pure index expressions this reaches
+          Desugared to `v[k] = v[k] OP x` like the property path does, with
+          the base and the index evaluated once: `v[f()] += 1` read one element
+          and stored into another
           (bug-nilpy-augmented-assign-through-a-variant-subscript-is-dropped). }
         augTk2 := PyAugBinTok(CurTok.Kind);
-        if (augTk2 <> tkEOF) then
+        if (augTk2 <> tkEOF) or (CurTok.Kind = tkPowEq) then
         begin
+          augPow := CurTok.Kind = tkPowEq;
           Next;
+          node := PyAugOnce(node);
+          indexNode := PyAugOnce(indexNode);
+          binNode := PyMakeVariantGetItem(node, indexNode);
           PyParseBoolExpr;
-          binNode := AllocNode(AN_BINOP);
-          ASTIVal[binNode] := Ord(augTk2);
-          ASTLeft[binNode] := PyMakeVariantGetItem(node, indexNode);
-          ASTRight[binNode] := CurASTNode;
-          ASTTk[binNode] := Ord(tyVariant);
-          node := PyMakeVariantSetItem(node, indexNode, binNode);
+          binNode := PyAugValue(binNode, CurASTNode, augTk2, augPow);
+          node := PyMakeVariantSetItem(CloneAST(node), CloneAST(indexNode), binNode);
           tk := tyUnknown;
           Result := node;
           Exit;
@@ -63193,7 +63230,7 @@ begin
               ParseExpr STOPPED before them — `m[addr] = len(b) & 0xFF`
               silently stored only `len(b)`'s lowering with `& 0xFF` dangling
               (uforth C" wrote a zero length byte; FIND then matched nothing). }
-            if CurTok.Kind = tkNil then
+            if PyBareNoneHere then
             begin
               Next;
               CurASTNode := PyMakeNone;
@@ -64051,6 +64088,7 @@ begin
           dispatch. The read below answers an ambiguous name with a ternary,
           which is not an assignable place -- see PyMakeVariantFieldSet, which
           returns -1 for every name the ordinary path already stores correctly. }
+        hoistTail := PyHoistTail;
         if CurTok.Kind = tkAssign then
         begin
           fldSetSave := TokPos;
@@ -64063,6 +64101,7 @@ begin
           end;
           { not ambiguous: rewind and let the ordinary store path have it }
           TokPos := fldSetSave - 1; Next;
+          PyHoistDrop(hoistTail);
         end
         else if PyAugBinTok(CurTok.Kind) <> tkEOF then
         begin
@@ -64077,6 +64116,7 @@ begin
             node := indexNode; tk := tyUnknown; Result := node; Exit;
           end;
           TokPos := fldSetSave - 1; Next;
+          PyHoistDrop(hoistTail);
         end;
         indexNode := PyMakeVariantField(node, fieldName, tk, recName);
         if indexNode >= 0 then begin node := indexNode; Continue; end;

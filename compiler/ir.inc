@@ -13124,7 +13124,7 @@ var x80m: Int64; x80e: Integer;
     dfltAST, dfltSym, dfltIdent, dfltAsgn: Integer;   { a filled default, materialised for IRLowerCallArg }
     isRefArg: Boolean; argTk, stepTk: TTypeKind; callRetType: TTypeKind; callVal: Integer;
     hidDest: Integer;   { hidden aggregate/variant destination, BUILT BEFORE the call node -- see IRBuildHiddenDest }
-    lstNode, varNode: Integer;   { NilPy list-vs-variant equality }
+    varFirst: Boolean;   { NilPy list-vs-variant equality }
     recCmpId, recCmpSymA, recCmpSymB: Integer;   { field-wise record equality — see the tkEq/tkNeq record arm }
     startLabel, elseLabel, endLabel, startLabelNode, endLabelNode: Integer;
     lhsNode, pair3, pair1, pair2, initNode, limitNode, isDownNode, bodyNode: Integer;
@@ -16716,24 +16716,18 @@ begin
           ((IRNodePyListRec(ASTRight[node]) >= 0) and
            (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyVariant))) then
       begin
-        cpi := FindProc('pylist_eq_v');
+        { the operands stay in source order: `f() == [g()]` runs f first }
+        varFirst := IRNodePyListRec(ASTLeft[node]) < 0;
+        if varFirst then cpi := FindProc('pyv_eq_list') else cpi := FindProc('pylist_eq_v');
         if cpi < 0 then Error('Nil Python: pylist_eq_v (pylib) not loaded');
-        if IRNodePyListRec(ASTLeft[node]) >= 0 then
-        begin
-          lstNode := ASTLeft[node]; varNode := ASTRight[node];
-        end
-        else
-        begin
-          lstNode := ASTRight[node]; varNode := ASTLeft[node];
-        end;
         { the variant parameter is `const`, i.e. passed by REFERENCE — lower it
           through IRLowerCallArg with the signature's own IsRef, as the
           neighbouring pylib calls do, or the callee reads the value as a
           pointer and dereferences garbage }
-        left := IRLowerCallArg(cpi, 0, lstNode, Procs[cpi].Params[0].IsRef);
-        right := IRLowerCallArg(cpi, 1, varNode, Procs[cpi].Params[1].IsRef);
-        first := IRAppend(IR_ARG, left, -1, -1, 0, Ord(tyClass));
-        last := IRAppend(IR_ARG, right, -1, -1, 0, Ord(tyVariant));
+        left := IRLowerCallArg(cpi, 0, ASTLeft[node], Procs[cpi].Params[0].IsRef);
+        first := IRAppend(IR_ARG, left, -1, -1, 0, Ord(Procs[cpi].Params[0].TypeKind));
+        right := IRLowerCallArg(cpi, 1, ASTRight[node], Procs[cpi].Params[1].IsRef);
+        last := IRAppend(IR_ARG, right, -1, -1, 0, Ord(Procs[cpi].Params[1].TypeKind));
         IRB[first] := last;
         Result := IRAppendCall(cpi, first, -1, Ord(tyBoolean));
         if Integer(ASTIVal[node]) = Ord(tkNeq) then

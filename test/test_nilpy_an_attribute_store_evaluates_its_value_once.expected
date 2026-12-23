@@ -1,0 +1,18 @@
+say 1
+say 2
+say 3
+say 4
+say 6
+say 7
+say 0
+say 9
+[1, 6] {2: [3]} (4, 5, 7) [9]
+say 1
+say 2
+say 3
+say 4
+say 6
+say 7
+say 0
+say 9
+[1, 6] {2: [3]} (4, 5, 7) [9]

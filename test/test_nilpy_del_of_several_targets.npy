@@ -1,0 +1,46 @@
+# del a[i], b[j]; None == x inside a tuple; each index evaluated once
+class B:
+    def __init__(self):
+        self.v = 0
+        self.l = [1, 2, 3, 4, 5]
+        self.d = {1: 1, 2: 2, 3: 3}
+        self.n = 5
+def bi(o):
+    o.v += 1
+    return o.v
+def me(o):
+    o.v += 1
+    return o
+def a(o, l, d):
+    del l[bi(o)]
+    print(l, o.v)
+    del d[bi(o)]
+    print(d, o.v)
+    del o.l[bi(o)], o.d[bi(o) - 3]
+    print(o.l, o.d, o.v)
+    me(o).n += 1
+    me(o).l[bi(o) - 7] += 1
+    me(o).d[1 if bi(o) else 0] = 4
+    print(o.n, o.l, o.d, o.v)
+    l[bi(o) - 11:bi(o) - 10] = [9]
+    print(l, o.v)
+a(B(), [1, 2, 3, 4], {1: 1, 2: 2})
+def s(o):
+    l = [1, 2, 3, 4]
+    d = {1: 1, 2: 2}
+    del l[bi(o)]
+    del d[bi(o)]
+    print(l, d, o.v)
+    l[1:1] = [8]
+    print(l, o.v)
+s(B())
+x = None == [1], None != 1, [None == 2]
+print(x)
+def t(a, b):
+    c = 1; del a[0], a[-1], c; print(a)
+    if b: del b["x"], b["y"]
+    print(b)
+    b["n"] = None == 3
+    a[0] = None
+    print(a, b)
+t([1, 2, 3, 4], {"x": 1, "y": 2, "z": 3})

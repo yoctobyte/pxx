@@ -1,0 +1,18 @@
+# o.x = [f()] on an untyped o ran f twice
+class B:
+    def __init__(self): self.v = 0
+class C:
+    def __init__(self): self.v = 1
+def say(x):
+    print("say", x)
+    return x
+def f(o):
+    o.x = [say(1)]
+    o.y = {say(2): [say(3)]}
+    o.v = (say(4), 5)
+    o.x += [say(6)]
+    o.v += (say(7),)
+    o.z = say(8) if say(0) else [say(9)]
+    print(o.x, o.y, o.v, o.z)
+f(B())
+f(C())

@@ -6329,6 +6329,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_fspc26 | diff -u test/test_nilpy_format_spec_against_cpython.expected -
 	./$(COMPILER) test/test_nilpy_string_builders.npy $(TESTTMP)/test_nilpy_sbld26
 	$(TESTTMP)/test_nilpy_sbld26 | diff -u test/test_nilpy_string_builders.expected -
+	./$(COMPILER) test/test_nilpy_a_list_compared_with_an_untyped_value_keeps_the_order.npy $(TESTTMP)/test_nilpy_once426
+	$(TESTTMP)/test_nilpy_once426 | diff -u test/test_nilpy_a_list_compared_with_an_untyped_value_keeps_the_order.expected -
+	./$(COMPILER) test/test_nilpy_del_of_several_targets.npy $(TESTTMP)/test_nilpy_once326
+	$(TESTTMP)/test_nilpy_once326 | diff -u test/test_nilpy_del_of_several_targets.expected -
+	./$(COMPILER) test/test_nilpy_a_subscript_augmented_store_evaluates_its_index_once.npy $(TESTTMP)/test_nilpy_once226
+	$(TESTTMP)/test_nilpy_once226 | diff -u test/test_nilpy_a_subscript_augmented_store_evaluates_its_index_once.expected -
+	./$(COMPILER) test/test_nilpy_an_attribute_store_evaluates_its_value_once.npy $(TESTTMP)/test_nilpy_once126
+	$(TESTTMP)/test_nilpy_once126 | diff -u test/test_nilpy_an_attribute_store_evaluates_its_value_once.expected -
 	./$(COMPILER) test/test_nilpy_an_override_s_default_for_a_variant_parameter.npy $(TESTTMP)/test_nilpy_ovrdflt26
 	$(TESTTMP)/test_nilpy_ovrdflt26 | diff -u test/test_nilpy_an_override_s_default_for_a_variant_parameter.expected -
 	./$(COMPILER) test/test_nilpy_math_functions_as_values.npy $(TESTTMP)/test_nilpy_mathval26

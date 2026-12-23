@@ -1,0 +1,20 @@
+# f() == [g()] ran g first; so did the first element of a tuple
+def say(x):
+    print("say", x)
+    return x
+def f(o):
+    return say(1) == [say(2)], [say(3)] == say(4), say([5]) == [say(5)], say(6) != [say(7)]
+print(f(0))
+def g(a, b): return a == [b], [b] == a, a != [b], None == [b]
+print(g([1], 1), g(1, 1), g((1,), 1), g(None, 2))
+def lst(n):
+    print("lst", n)
+    return [n]
+def t3(o):
+    return lst(1) + [say(2)], lst(3) + [say(4)], (lst(5) + [say(6)], say(7))
+print(t3(0))
+def t4(o):
+    return {"a": lst(1) + [say(2)]}, [lst(3) + [say(4)]]
+print(t4(0))
+a, b = lst(1) + [say(2)], say(3)
+print(a, b)

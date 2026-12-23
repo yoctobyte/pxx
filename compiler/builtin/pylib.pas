@@ -3257,6 +3257,7 @@ function pylist_eq(a: TPyList; b: TPyList): Boolean;
   cached_key` where the cache starts as None is ordinary Python, and comparing
   a tuple with a non-list is simply False — never an error. }
 function pylist_eq_v(a: TPyList; const v: Variant): Boolean;
+function pyv_eq_list(const v: Variant; a: TPyList): Boolean;
 { Python compares dicts by CONTENTS too — same length, and every key present in
   the other with an equal value. Order does NOT participate: `{"a":1,"b":2}`
   equals `{"b":2,"a":1}`, which is why this looks each key up rather than
@@ -14141,6 +14142,11 @@ begin
       end;
     pylist_eq_v := pylist_eq(a, TPyList(pyvarobj(v)));
   end;
+end;
+
+function pyv_eq_list(const v: Variant; a: TPyList): Boolean;
+begin
+  pyv_eq_list := pylist_eq_v(a, v);
 end;
 
 function pylist_eq(a: TPyList; b: TPyList): Boolean;
