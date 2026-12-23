@@ -6052,6 +6052,26 @@ begin
     if ObjCutOf(pos) = ObjCutOf(tgt) then Continue;
     baked := Int64(Code[pos]) or (Int64(Code[pos+1]) shl 8) or
              (Int64(Code[pos+2]) shl 16) or (Int64(Code[pos+3]) shl 24);
+    { aarch64: the site is a b/bl (IREmitCodeCall's runtime-stub call) whose
+      imm26 must reach a stub in another section: R_AARCH64_CALL26 (bl) or
+      JUMP26 (b) against the target's section. It was read as an x86 rel32,
+      always "stale", and left unrelocated -- a bl that only worked while the
+      linker kept the sections in order. feature-aarch64-kernel-mode-codegen }
+    if TargetArch = TARGET_AARCH64 then
+    begin
+      if ((baked and $7C000000) <> $14000000) or
+         (pos + (((baked and $03FFFFFF) xor $02000000) - $02000000) * 4 <> tgt) then
+      begin
+        Inc(ObjCodeRefStale);
+        Continue;
+      end;
+      Inc(ObjCodeRefCross);
+      if (baked and $80000000) <> 0 then
+        ObjRelPush(pos, ObjTextSym(tgt), 283, ObjTextRel(tgt))
+      else
+        ObjRelPush(pos, ObjTextSym(tgt), 282, ObjTextRel(tgt));
+      Continue;
+    end;
     if baked >= $80000000 then baked := baked - $100000000;
     if baked <> Int64(tgt) - (pos + 4) then
     begin
@@ -8124,13 +8144,14 @@ begin
       ObjRelPush(ProcAddrFix[i].CodePos,
                  ObjTextSym(Procs[ProcAddrFix[i].ProcIdx].BodyAddr), 257,
                  ObjTextRel(Procs[ProcAddrFix[i].ProcIdx].BodyAddr));
-  { NO CallFix LOOP, AND THE REFUSAL THAT MAKES THAT SAFE IS IN THE CALLER.
-    Internal direct calls are resolved at emit time and need no relocation
-    while the whole .text stays in one section; --function-sections is what
-    breaks that, and serving it needs R_AARCH64_CALL26 with the +/-128 MiB
-    range check that goes with it. Emitting nothing here under that flag would
-    produce an object whose cross-section calls branch inside the wrong
-    section and still link, so the flag is refused rather than half-served. }
+  { --function-sections: every internal bl becomes R_AARCH64_CALL26 (283)
+    against the callee's symbol, addend 0 (the linker computes S + A - P into
+    imm26, the displacement ApplyCallFixups baked), LAST in .rela.text as on
+    x86-64. The linker range-checks +/-128 MiB. Without the flag the calls stay
+    inside one .text and ObjCallFixIsRelocatable answers False for all. }
+  for i := 0 to CallFixCount-1 do
+    if ObjCallFixIsRelocatable(i) then
+      ObjRelPush(CallFix[i].CodePos, ObjProcSymIdx[CallFix[i].ProcIdx], 283, 0);
 end;
 
 procedure ObjCDataRelaSym(i, firstGlobal, numExportProcs, extSym0, impSym0: Integer;
@@ -8407,13 +8428,9 @@ begin
       would produce an object that LINKS and whose cross-section calls branch
       into the wrong section. The refusal names what is missing so the next
       reader does not have to find it. }
-    if FunctionSections then
-      ErrorNoPos('--emit-obj: --function-sections is not supported on aarch64 '
-          + 'yet: a call that crosses a section boundary needs an '
-          + 'R_AARCH64_CALL26 relocation, which this writer does not emit. '
-          + 'Without the flag every internal call stays inside one .text and '
-          + 'needs no relocation at all, which is why the plain object is '
-          + 'correct. x86-64 supports the flag.');
+    { --function-sections (and so --freestanding) is served:
+      ObjBuildTextRelocsA64 relocates every internal bl with
+      R_AARCH64_CALL26. feature-aarch64-kernel-mode-codegen }
   end
   else
   begin

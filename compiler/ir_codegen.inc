@@ -18177,7 +18177,7 @@ begin
 end;
 
 procedure CompileAST(node: Integer);
-var iZeroTmp, iZeroC0, iZeroC1: Integer;
+var iZeroTmp, iZeroC0, iZeroC1, k: Integer;
 begin
   { Once a diagnostic has been RECOVERED, stop lowering. The claim that "nothing
     poisoned can reach codegen" rested on the driver's ErrCount halt, and that
@@ -18359,6 +18359,22 @@ begin
   PaScanCount := 0;   { per-body addr-taken verdict cache (regcall phase 3) }
   UnifiedResidencyAssign;
 {$ifndef PXX_NO_AARCH64}
+  { --freestanding on aarch64 is -mgeneral-regs-only, as on x86-64: the FP/SIMD
+    registers hold the interrupted program's state, and a kernel links no
+    soft-float. The x86 refusal reads the SSE text asmtext emits; this
+    backend emits words (and keeps literal pools in .text), so the same
+    question is asked of the IR instead -- a float-typed node in the user's
+    own code is refused, with the same predicate (the appended builtin units
+    stay exempt, -msse2's CGccHardFloat asks for float on purpose). Integer
+    code here uses no FP/SIMD register at all, measured: struct copies,
+    zeroing loops and returns of a 72-byte struct.
+    feature-aarch64-kernel-mode-codegen (item 2) }
+  if (TargetArch = TARGET_AARCH64) and AsmFreestandingRefusesSSE then
+    for k := 0 to IRCount - 1 do
+      if (IRKind[k] <> IR_ASM) and
+         ((IRTk[k] = Ord(tySingle)) or (IRTk[k] = Ord(tyDouble)) or (IRTk[k] = Ord(tyExtended))) then
+        Error('--freestanding: float/double arithmetic is not supported -- it needs the '
+            + 'FP/SIMD registers, which kernel code must leave alone (gcc: -mgeneral-regs-only)');
   UnifiedResidencyAssignA64;
 {$endif}
   FloatPoolBoundaryAssign;

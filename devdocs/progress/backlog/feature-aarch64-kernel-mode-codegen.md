@@ -52,3 +52,17 @@ with 1b/1f; b, b.cond, cbz/cbnz, tbz/tbnz), resolved at encode time,
 byte-identical to llvm-mc on a 14-word block; c_a64_asm_kernel_forms runs
 an ldaxr/stlxr retry loop and a counted loop. A branch out of the block is
 still refused.
+
+## 2026-12-23 (pxx2): freestanding objects build; item 2 done
+
+`--freestanding --target=aarch64 --emit-obj` was refused outright:
+--freestanding turns on function sections, and the aarch64 writer had no
+R_AARCH64_CALL26. Now every internal bl is CALL26 against its callee, and
+the runtime-stub b/bl (IREmitCodeCall's CodeRefs, read as x86 rel32 and
+counted "stale" before) are CALL26/JUMP26 against the stub's section.
+c_link_aarch64 with --function-sections gives the same output.
+
+Item 2: integer code uses no FP/SIMD register (measured with llvm-objdump
+on struct copies, zeroing loops, a returned 72-byte struct); float code
+under --freestanding is refused, as on x86-64 (asked of the IR, since this
+backend's literal pools make a word scan unreliable).
