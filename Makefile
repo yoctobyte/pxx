@@ -23530,6 +23530,18 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== gcc_object_link: gcc absent, NOT verified ==="; \
 	fi
+	@# native/pxx-<arch> (install.sh's compiler on an aarch64/arm32/i386 host
+	@# with no FPC) must compile AND run a hello for its own arch under qemu;
+	@# stale, they fail loudly here. Regenerate with `make native-regen`.
+	@# bug-a-the-committed-native-bootstrap-binaries-cannot-compile-anything-and-are-a-measurement-trap
+	@printf 'program h;\nbegin\n  WriteLn(%s);\nend.\n' "'native hello'" > $(TESTTMP)/native_h.pas
+	@for a in aarch64 arm32 i386; do \
+	  q=qemu-$$a; [ $$a = arm32 ] && q=qemu-arm; \
+	  if command -v $$q >/dev/null 2>&1; then \
+	    PXX_HOME=$(CURDIR) timeout 600 $$q native/pxx-$$a --target=$$a $(TESTTMP)/native_h.pas $(TESTTMP)/native_h_$$a > $(TESTTMP)/native_h_$$a.log 2>&1 || { echo "FAIL: native/pxx-$$a cannot compile a hello (stale? make native-regen)"; tail -3 $(TESTTMP)/native_h_$$a.log; exit 1; }; \
+	    tools/expect_same.sh native_bootstrap_$$a "$$(timeout 20 $$q $(TESTTMP)/native_h_$$a)" "native hello" || exit 1; \
+	  else echo "=== native_bootstrap_$$a: $$q absent, NOT verified ==="; fi; \
+	done
 	$(COMPILER) --emit-obj test/link_archive_main.c $(TESTTMP)/lar_main.o > /dev/null
 	$(COMPILER) --emit-obj test/link_archive_a_member_with_a_long_name.c $(TESTTMP)/lar_a_member_with_a_long_name.o > /dev/null
 	$(COMPILER) --emit-obj test/link_archive_b.c $(TESTTMP)/lar_b.o > /dev/null
@@ -48354,6 +48366,16 @@ pxx-stable-check:
 # agents. `!`, `&&`/`||`, a pipe and `2>/dev/null` EACH replace the exit status
 # you asked for, and none of them says so -- so a fallback written for a
 # failure case can be unreachable for its whole life while looking correct.
+# native-regen: rebuild the committed native/pxx-<arch> bootstrap compilers
+# with this tree's compiler (the native_bootstrap rows say when they are
+# stale). The link maps are not kept.
+.PHONY: native-regen
+native-regen: $(COMPILER)
+	@for a in aarch64 arm32 i386; do \
+	  ./$(COMPILER) --target=$$a $(COMPILER_SRC) native/pxx-$$a > /dev/null || exit 1; \
+	  rm -f native/pxx-$$a.map; echo "native/pxx-$$a rebuilt"; \
+	done
+
 pin:
 	@test -e $(STABLE_DEFAULT_DIR)/stable_latest || \
 	  (echo "No stable yet. Run: make stabilize"; exit 1)

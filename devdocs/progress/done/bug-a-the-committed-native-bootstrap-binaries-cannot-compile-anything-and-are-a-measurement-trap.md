@@ -3,7 +3,7 @@ slug: bug-a-the-committed-native-bootstrap-binaries-cannot-compile-anything-and-
 track: A
 type: bug
 prio: 55
-status: open
+status: done
 owner: ""
 created: 2026-09-24
 found-by: frank (routed by frank-coordinator after it cost the fleet an evening)
@@ -153,3 +153,20 @@ playbook on an exit code standing in for the property.
 # Umbrella
 
 [[meta-a-pxx-produces-linkable-code]]
+
+## 2026-12-23 (pxx2): option 2, done
+
+Re-measured at 1f4d6dce89: all three committed binaries (12 November)
+failed a hello with `pascal26:352: error: unexpected character ()`.
+Regenerated with `make native-regen` (new target: this tree's compiler,
+`--target=<arch>`, about a minute per arch on two threads), and a guard row
+after gcc_object_link: each native/pxx-<arch> compiles a hello for its own
+arch under qemu and the hello's OUTPUT is asserted ("native hello"); 2-4 s
+per arch. A missing qemu prints NOT verified.
+
+OWNER DECISION, DEFAULTED (for the morning): the regenerated files are
+27.8 MB (aarch64), 28.6 MB (arm32) and 13.3 MB (i386), against 4.6, 6.0 and
+3.0 MB in June: pxx's output for the compiler has grown since. Each
+regeneration adds that to the history. Regeneration is NOT wired into
+pinning (the ticket's option 1); it happens when the guard row goes red.
+Option 3 (withdraw the no-FPC claim, delete them) remains open to the owner.
