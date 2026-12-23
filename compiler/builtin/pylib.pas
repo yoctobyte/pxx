@@ -1954,6 +1954,7 @@ function pyoptional_missing(const what: AnsiString): Variant;
   them, and the second gets a sentence that is simply false about it.
   CPython's own wording, and CPython's own exception class.
   bug-n-a-guard-reports-its-own-failure-and-lets-the-call-through }
+procedure pyattr_check(const o: Variant; const name: AnsiString; const assigned: Variant);
 function pyattr_missing(const owner: AnsiString; const attr: AnsiString): Variant;
 { The SCALAR receiver's own raise, and deliberately NOT pyattr_missing above.
   The two say different things — `module 'x' has no attribute 'y'` against
@@ -18908,6 +18909,15 @@ begin
   raise Exception.Create('this build has no ' + what
     + ': the import it came from could not be resolved, and the code guarding '
     + 'that (the flag its except-branch sets) let this call through anyway');
+end;
+
+procedure pyattr_check(const o: Variant; const name: AnsiString; const assigned: Variant);
+{ In front of a read of o.name in a try that catches AttributeError: was it
+  ever stored? (compiler/pyhasattr.inc) }
+begin
+  if not pyvar_to_bool(assigned) and (pyvartag(o) = 7) then
+    raise AttributeError.Create('''' + PyObjTypeName(Pointer(NativeInt(PPyVarRec(@o)^.Payload))) +
+      ''' object has no attribute ''' + name + '''');
 end;
 
 function pyattr_missing(const owner: AnsiString; const attr: AnsiString): Variant;

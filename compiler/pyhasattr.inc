@@ -1,0 +1,454 @@
+{ Which attributes has an object been given? A field of a class always exists
+  here and starts as zero, so for `if not hasattr(self, "_c"): self._c = f()`
+  the answer was always True and `_c` stayed 0.
+
+  A pass over the tokens of the whole program, before anything is parsed. It
+  takes the names the program asks about, by `hasattr(o, "n")`, by
+  `getattr(o, "n", d)` or by reading `o.n` in a try that catches
+  AttributeError, and of those the ones some class does not always set in its
+  __init__. Every store to such a name, `o.n = v`, is followed by
+  `o._pxx_has_n = True`, and the question asks that flag as well. Programs that
+  do not ask pay nothing.
+  decide-nilpy-hasattr-per-instance-semantics
+
+  A name is left alone when a class binds it in its body (it is there without a
+  store), and when not every store to it can be followed: one through a call, a
+  `for` or `with` target, or a setattr. Nor is anything done in a program with
+  a __dict__, __setattr__ or __getattr__ of its own or a computed setattr. }
+
+const
+  PYHA_FLAG = '_pxx_has_';
+var
+  PyHaAt: array of Integer;            { edits, in the order of the text }
+  PyHaText: array of AnsiString;
+  PyHaCopyLo, PyHaCopyHi: array of Integer;
+  PyHaKind: array of Integer;          { 0: behind a statement, 1: in front of
+                                         one, 2: the first token of `(x)`, 3: what
+                                         follows `(x`; there __v__ stands for
+                                         the tokens CopyLo..CopyHi }
+  PyHaN: Integer = 0;
+
+procedure PyHaEdit(where, kind: Integer; const t: AnsiString; copyLo, copyHi: Integer);
+var q: Integer;
+begin
+  if PyHaN > High(PyHaAt) then
+  begin
+    SetLength(PyHaAt, PyHaN * 2 + 64);
+    SetLength(PyHaText, PyHaN * 2 + 64);
+    SetLength(PyHaKind, PyHaN * 2 + 64);
+    SetLength(PyHaCopyLo, PyHaN * 2 + 64);
+    SetLength(PyHaCopyHi, PyHaN * 2 + 64);
+  end;
+  q := PyHaN;
+  while (q > 0) and (PyHaAt[q - 1] > where) do
+  begin
+    PyHaAt[q] := PyHaAt[q - 1];
+    PyHaText[q] := PyHaText[q - 1];
+    PyHaKind[q] := PyHaKind[q - 1];
+    PyHaCopyLo[q] := PyHaCopyLo[q - 1];
+    PyHaCopyHi[q] := PyHaCopyHi[q - 1];
+    Dec(q);
+  end;
+  PyHaAt[q] := where;
+  PyHaText[q] := t;
+  PyHaKind[q] := kind;
+  PyHaCopyLo[q] := copyLo;
+  PyHaCopyHi[q] := copyHi;
+  Inc(PyHaN);
+end;
+
+{ `a.b.c` in front of the attribute name at j, or '' for anything else }
+function PyHaRecv(j: Integer): AnsiString;
+var k: Integer;
+begin
+  Result := '';
+  k := j - 2;
+  if (k < 1) or (Tokens[j - 1].Kind <> tkDot) or (Tokens[k].Kind <> tkIdent) then Exit;
+  while (Tokens[k - 1].Kind = tkDot) and (Tokens[k - 2].Kind = tkIdent) do k := k - 2;
+  if Tokens[k - 1].Kind = tkDot then Exit;
+  Result := PyOwnRecv(j);
+end;
+
+{ Is the name at token k one an import statement of its module binds? }
+function PyHaImported(k: Integer): Boolean;
+var i, lo: Integer; inImport: Boolean;
+begin
+  Result := False;
+  lo := PyOwnModOf(k);
+  if lo < 0 then Exit;
+  inImport := False;
+  for i := lo to k - 1 do
+    if Tokens[i].Kind = tkNewline then inImport := False
+    else if (Tokens[i].Kind = tkUses) or (PyNcIs(i, 'from') and PyNcLineStart(i, lo)) then inImport := True
+    else if inImport and (Tokens[i].Kind = tkIdent) and PyOwnSame(i, k) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+{ Token i starts `hasattr(a.b, "n"` or `getattr(a[0], "n"`: then at is the name
+  and recv the receiver. }
+function PyHaAsk(i: Integer; out at: Integer; out recv: AnsiString; out isGet: Boolean): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  isGet := PyNcIs(i, 'getattr');
+  if not isGet and not PyNcIs(i, 'hasattr') then Exit;
+  if (Tokens[i + 1].Kind <> tkLParen) or (Tokens[i + 2].Kind <> tkIdent) or
+     (Tokens[i - 1].Kind in [tkDot, tkFunction]) then Exit;
+  k := i + 2;
+  recv := PyLexTokText(k);
+  while ((Tokens[k + 1].Kind = tkDot) and (Tokens[k + 2].Kind = tkIdent)) or
+        ((Tokens[k + 1].Kind = tkLBrack) and (Tokens[k + 2].Kind in [tkIdent, tkInteger]) and
+         (Tokens[k + 3].Kind = tkRBrack)) do
+    if Tokens[k + 1].Kind = tkDot then
+    begin
+      recv := recv + '.' + PyLexTokText(k + 2);
+      k := k + 2;
+    end
+    else
+    begin
+      if Tokens[k + 2].Kind = tkInteger then recv := recv + '[' + AIntToStr(Tokens[k + 2].IVal) + ']'
+      else recv := recv + '[' + PyLexTokText(k + 2) + ']';
+      k := k + 3;
+    end;
+  if (Tokens[k + 1].Kind <> tkComma) or (Tokens[k + 2].Kind <> tkString) then Exit;
+  if isGet then
+  begin
+    if Tokens[k + 3].Kind <> tkComma then Exit;
+  end
+  else if Tokens[k + 3].Kind <> tkRParen then Exit;
+  at := k + 2;
+  Result := True;
+end;
+
+{ The token of the bracket that closes the one open at i }
+function PyHaClose(i: Integer): Integer;
+var br: Integer;
+begin
+  br := 1;
+  Result := i;
+  while (br > 0) and (Result < TokCount) and (Tokens[Result].Kind <> tkEOF) do
+  begin
+    if Tokens[Result].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+    else if Tokens[Result].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br);
+    if br > 0 then Inc(Result);
+  end;
+end;
+
+{ The innermost def around token j inside class c: its token, or -1, with the
+  indentation of j below that of its body. }
+function PyHaDefOf(j, c: Integer; out depth: Integer): Integer;
+var k, d: Integer;
+begin
+  Result := -1;
+  depth := 0;
+  d := 0;
+  for k := j downto PyOwnLo[c] do
+    if Tokens[k].Kind = tkDedent then Inc(d)
+    else if Tokens[k].Kind = tkIndent then
+    begin
+      if d > 0 then Dec(d) else Dec(depth);
+    end
+    else if (d = 0) and (Tokens[k].Kind = tkFunction) and PyNcLineStart(k, PyOwnLo[c]) and
+            (depth < 0) then
+    begin
+      Result := k;
+      depth := -depth - 1;
+      Exit;
+    end;
+end;
+
+function PyHaClassOf(j: Integer): Integer;
+var c: Integer;
+begin
+  Result := -1;
+  for c := 0 to PyOwnN - 1 do
+    if (PyOwnLo[c] <= j) and (PyOwnHi[c] > j) then
+      if (Result < 0) or (PyOwnLo[c] > PyOwnLo[Result]) then Result := c;
+end;
+
+{ Is the receiver of the attribute at j the first parameter of the method
+  around it? Then c is the class, and always says that the store stands
+  directly in the body of __init__. }
+function PyHaIsSelf(j: Integer; out c: Integer; out always: Boolean): Boolean;
+var d, depth: Integer;
+begin
+  Result := False;
+  always := False;
+  c := PyHaClassOf(j);
+  if (c < 0) or (Tokens[j - 2].Kind <> tkIdent) or (Tokens[j - 3].Kind = tkDot) then Exit;
+  d := PyHaDefOf(j, c, depth);
+  if (d < 0) or (Tokens[d + 2].Kind <> tkLParen) or (Tokens[d + 3].Kind <> tkIdent) then Exit;
+  Result := PyOwnSame(d + 3, j - 2);
+  always := Result and (depth = 0) and PyNcIs(d + 1, '__init__');
+end;
+
+{ Do c or its bases always set the name at k? }
+function PyHaAlways(c, k: Integer): Boolean;
+var i, c2: Integer; always: Boolean;
+begin
+  Result := False;
+  for i := 0 to PyAttrStoreCount - 1 do
+    if PyOwnSame(PyAttrStoreTok[i], k) and PyHaIsSelf(PyAttrStoreTok[i], c2, always) then
+      if always and ((c2 = c) or PyOwnIsBelow(c, c2, 0)) then
+      begin
+        Result := True;
+        Exit;
+      end;
+end;
+
+{ Does the attribute name at k (that of some store) need the flag? }
+function PyHaNeeds(k: Integer): Boolean;
+var i, j, c, e: Integer; always, isAttr, some: Boolean;
+begin
+  Result := False;
+  some := False;
+  for c := 0 to PyOwnN - 1 do
+  begin
+    j := PyOwnBinds(c, k, isAttr);
+    { `n: int` alone binds nothing, but in a dataclass or a NamedTuple }
+    if (j >= 0) and (isAttr or (Tokens[j + 1].Kind <> tkColon) or
+                     (Tokens[j - 1].Kind in [tkFunction, tkClass]) or PyOwnIsData(c) or
+                     ((Tokens[PyOwnTok[c] + 2].Kind = tkLParen) and
+                      (PyOwnClassAt(PyOwnTok[c] + 3, PyOwnMod[c]) < 0))) then Exit;
+  end;
+  for i := 0 to PyAttrStoreCount - 1 do
+  begin
+    j := PyAttrStoreTok[i];
+    if not PyOwnSame(j, k) then Continue;
+    if (PyHaRecv(j) = '') or not PyOwnStatement(j, e) then Exit;
+    if PyHaIsSelf(j, c, always) then
+    begin
+      if not some then some := not PyHaAlways(c, k);
+    end
+    else if (Tokens[j - 3].Kind <> tkDot) and
+            (PyNcIs(j - 2, 'cls') or PyHaImported(j - 2) or (PyOwnClassAt(j - 2, PyOwnModOf(j)) >= 0)) then Exit;
+  end;
+  Result := some;
+end;
+
+{ The first token of the statement around j }
+function PyHaStart(j: Integer): Integer;
+begin
+  Result := j;
+  while (Result > 0) and
+        not (Tokens[Result - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkEOF]) do
+    Dec(Result);
+end;
+
+{ Can a check of the read at j stand in front of its statement, which starts at
+  s? Not when the read may not happen. }
+function PyHaPlain(s, j: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if PyNcIs(s, 'elif') or PyNcIs(s, 'with') or PyNcIs(s, 'except') or
+     (Tokens[s].Kind in [tkElse, tkWhile, tkFunction, tkClass, tkAt]) or
+     (Tokens[s - 1].Kind = tkSemicolon) then Exit;
+  k := s + 1;
+  while not (Tokens[k].Kind in [tkNewline, tkSemicolon, tkEOF]) do
+  begin
+    if Tokens[k].Kind in [tkAnd, tkOr, tkIf, tkElse] then Exit;
+    if PyNcIs(k, 'lambda') or PyNcIs(k, 'hasattr') or PyNcIs(k, 'getattr') then Exit;
+    if PyNcIs(k, 'for') then Exit;
+    Inc(k);
+  end;
+  Result := True;
+end;
+
+procedure PyHasLower;
+var
+  names, reads: array of Integer;       { a store of each name; the reads in a try }
+  nNames, nReads, i, j, k, q, e, idx, lo, hi, at, mainEnd, c, first, last: Integer;
+  recv, nm: AnsiString; isGet, always: Boolean; b, v: TPyTokBuf;
+
+  { the store of the name at token k (an attribute or a string), or -1 }
+  function StoreOf(k: Integer): Integer;
+  var q: Integer;
+  begin
+    Result := -1;
+    for q := 0 to PyAttrStoreCount - 1 do
+      if PyOwnSame(PyAttrStoreTok[q], k) then begin Result := PyAttrStoreTok[q]; Exit; end;
+  end;
+
+  function Listed(k: Integer): Boolean;
+  var q: Integer;
+  begin
+    Result := False;
+    for q := 0 to nNames - 1 do
+      if PyOwnSame(names[q], k) then begin Result := True; Exit; end;
+  end;
+
+  procedure Ask(k: Integer);
+  var s: Integer;
+  begin
+    if Listed(k) then Exit;
+    s := StoreOf(k);
+    if s < 0 then Exit;
+    if not PyHaNeeds(s) then Exit;
+    if nNames > High(names) then SetLength(names, nNames * 2 + 16);
+    names[nNames] := s;
+    Inc(nNames);
+  end;
+
+  { the reads `o.n` in the try suite at t }
+  procedure TryReads(t: Integer);
+  var x, e: Integer; caught: Boolean;
+  begin
+    e := PyNcEnd(t);
+    if e < 0 then Exit;
+    caught := False;
+    x := e;
+    while PyNcIs(x, 'except') or (Tokens[x].Kind = tkExcept) do
+    begin
+      while not (Tokens[x].Kind in [tkColon, tkNewline, tkEOF]) do
+      begin
+        if PyNcIs(x, 'AttributeError') then caught := True;
+        Inc(x);
+      end;
+      while (x > e) and not (PyNcIs(x, 'except') or (Tokens[x].Kind = tkExcept)) do Dec(x);
+      x := PyNcEnd(x);
+      if x < 0 then Break;
+    end;
+    if not caught then Exit;
+    for x := t + 1 to e - 1 do
+      if (Tokens[x].Kind = tkIdent) and (Tokens[x - 1].Kind = tkDot) and
+         not PyAttrStoredAt(x) and (PyHaRecv(x) <> '') and (StoreOf(x) >= 0) then
+      begin
+        if nReads > High(reads) then SetLength(reads, nReads * 2 + 16);
+        reads[nReads] := x;
+        Inc(nReads);
+      end;
+  end;
+
+begin
+  PyIndexAttrStores;
+  if PyAttrStoreCount = 0 then Exit;
+  nNames := 0;
+  nReads := 0;
+  PyHaN := 0;
+  { does anything ask? }
+  idx := 0;
+  q := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    for i := lo to hi - 4 do
+      if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen = 7) then
+      begin
+        if PyHaAsk(i, at, recv, isGet) then Inc(q)
+        else if PyAttrStoreSetattr and PyNcIs(i, 'setattr') and (Tokens[i + 1].Kind = tkLParen) then
+        begin
+          { which names it sets has to be plain, and those are left alone }
+          k := PyHaClose(i + 2);
+          j := i + 2;
+          while (j < k) and not ((Tokens[j].Kind = tkComma) and
+                (Tokens[j + 1].Kind = tkString) and (Tokens[j + 2].Kind = tkComma)) do Inc(j);
+          if j >= k then Exit;
+        end;
+      end
+      else if PyNcIs(i, '__dict__') or PyNcIs(i, '__setattr__') or PyNcIs(i, '__getattr__') then Exit
+      else if (PyNcIs(i, 'try') or (Tokens[i].Kind = tkTry)) and (Tokens[i + 1].Kind = tkColon) then Inc(q);
+    Inc(idx);
+  end;
+  if q = 0 then Exit;
+  PyOwnScan;
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    for i := lo to hi - 4 do
+      if PyHaAsk(i, at, recv, isGet) then Ask(at)
+      else if (PyNcIs(i, 'try') or (Tokens[i].Kind = tkTry)) and (Tokens[i + 1].Kind = tkColon) then
+        TryReads(i);
+    Inc(idx);
+  end;
+  for i := 0 to nReads - 1 do Ask(reads[i]);
+  if nNames = 0 then Exit;
+  if PyAttrStoreSetattr then
+  begin
+    idx := 0;
+    while PyPyRangeAt(idx, lo, hi) do
+    begin
+      for i := lo to hi - 4 do
+        if PyNcIs(i, 'setattr') then
+          for j := i + 2 to PyHaClose(i + 2) do
+            if Tokens[j].Kind = tkString then
+              for q := nNames - 1 downto 0 do
+                if PyOwnSame(names[q], j) then
+                begin
+                  names[q] := names[nNames - 1];
+                  Dec(nNames);
+                end;
+      Inc(idx);
+    end;
+  end;
+  { the edits; at one place the check of a read comes first, a mark last }
+  for i := 0 to nReads - 1 do
+    if Listed(reads[i]) then
+    begin
+      j := reads[i];
+      k := PyHaStart(j);
+      if PyHaPlain(k, j) then
+      begin
+        nm := PyLexTokText(j);
+        recv := PyHaRecv(j);
+        q := j - 2;
+        while Tokens[q - 1].Kind = tkDot do q := q - 2;
+        if PyHaImported(q) or (PyOwnClassAt(q, PyOwnModOf(q)) >= 0) then Continue;
+        PyHaEdit(k, 1, 'pyattr_check(' + recv + ', "' + nm + '", getattr(' + recv + ', "' +
+                 PYHA_FLAG + nm + '", True))', 0, -1);
+      end;
+    end;
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    for i := lo to hi - 4 do
+      if PyHaAsk(i, at, recv, isGet) then
+        if Listed(at) and not PyHaImported(i + 2) then
+        begin
+          nm := 'getattr(' + recv + ', "' + PYHA_FLAG + GetTokenStr(at) + '", True)';
+          e := PyHaClose(i + 2);
+          PyHaEdit(i, 2, '(x)', 0, -1);
+          if isGet then PyHaEdit(e + 1, 3, '(x if ' + nm + ' else (__v__))', at + 2, e - 1)
+          else PyHaEdit(e + 1, 3, '(x and ' + nm + ')', 0, -1);
+        end;
+    Inc(idx);
+  end;
+  for i := 0 to PyAttrStoreCount - 1 do
+  begin
+    j := PyAttrStoreTok[i];
+    if Listed(j) and (Tokens[j + 1].Kind in [tkAssign, tkComma, tkRParen, tkColon]) then
+      if PyOwnStatement(j, e) then
+        PyHaEdit(e, 0, PyHaRecv(j) + '.' + PYHA_FLAG + PyLexTokText(j) + ' = True', 0, -1);
+  end;
+  mainEnd := PyLexedRangeEnd(0);
+  for i := PyHaN - 1 downto 0 do
+  begin
+    c := Tokens[PyHaAt[i]].Line;
+    if PyHaKind[i] = 0 then nm := 'x; ' + PyHaText[i]
+    else if PyHaKind[i] = 1 then nm := PyHaText[i] + '; x'
+    else nm := PyHaText[i];
+    PyLexSnippet(nm + #10, c, b);
+    while (b.N > 0) and (b.T[b.N - 1].Kind in [tkNewline, tkIndent, tkDedent]) do Dec(b.N);
+    first := 0;
+    last := b.N - 1;
+    case PyHaKind[i] of
+      0: first := 1;
+      1: Dec(last);
+      2: last := 0;
+      3: first := 2;
+    end;
+    PyTbInit(v);
+    for j := first to last do
+      if (PyHaCopyHi[i] >= PyHaCopyLo[i]) and (b.T[j].Kind = tkIdent) and
+              (b.T[j].SLen = 5) and (TokChars[b.T[j].SOffset + 2] = 'v') and
+              (TokChars[b.T[j].SOffset] = '_') and (TokChars[b.T[j].SOffset + 4] = '_') then
+        for q := PyHaCopyLo[i] to PyHaCopyHi[i] do PyTbTok(v, Tokens[q])
+      else PyTbTok(v, b.T[j]);
+    PyTbInsert(PyHaAt[i], v);
+  end;
+  Inc(MainProgramTokCount, PyLexedRangeEnd(0) - mainEnd);
+  if PxxDbgEnabled('n.hasattr') then
+    for i := 0 to nNames - 1 do WriteLn('PXXDBG n.hasattr ', i, ' edits=', PyHaN);
+end;

@@ -1,0 +1,20 @@
+False True True False False True
+[1, 2] True False
+True False
+False True s None
+True False none 1
+none 5
+False
+True False
+'B' object has no attribute 'q'
+42 43 44
+3 3 anon anon
+top anon True False False True
+err 'Leaf' object has no attribute 'n' | err 'Node' object has no attribute 'zz' True False
+1 2 False True
+False True none
+[True, False, False, False, False] [2, -1, -1, -1]
+5 2 True
+never opened same changed same
+[1, 2] [1, 2]
+no 'Conn' object has no attribute 'sock'

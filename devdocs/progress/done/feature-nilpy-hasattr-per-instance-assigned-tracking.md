@@ -3,6 +3,7 @@ track: N
 prio: 45
 type: feature
 summary: "hasattr reports True for a field the instance never assigned — `if flag: self.m = 1` then hasattr(a,\"m\") on a False path answers True where CPython answers False. The remaining half of the DECIDED decide-nilpy-hasattr-per-instance-semantics: the per-instance assigned bit."
+status: done
 ---
 
 # `hasattr`: the per-instance "assigned" bit
@@ -82,3 +83,19 @@ construction, a field assigned in a method rather than `__init__`, and both a
 static and a variant receiver for each — diffed against CPython. Plus the
 zero-cost check the decision asks for: a class reached by no `hasattr` call site
 compiles identically to today.
+
+## Fixed
+
+compiler/pyhasattr.inc, a pass over the tokens: a name the program asks about
+(`hasattr(o, "n")`, `getattr(o, "n", d)`, or a read of `o.n` in a try that
+catches AttributeError) and that some class does not always set in its __init__
+gets a flag, `o._pxx_has_n = True` behind every store, which the question asks as
+well. So `if not hasattr(self, "_c"): self._c = f()` fills its cache; it
+returned 0. Programs that do not ask compile as before. Not covered: a receiver
+that is a call (`hasattr(f(), "n")`), a program with a computed setattr or its
+own __setattr__/__getattr__/__dict__, and a read outside such a try, which still
+gives the zero of the field instead of an AttributeError. Test:
+test_nilpy_hasattr_asks_what_the_object_was_given.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

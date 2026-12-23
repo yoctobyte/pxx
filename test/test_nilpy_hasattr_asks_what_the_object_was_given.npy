@@ -1,0 +1,123 @@
+class A:
+    def __init__(self, flag):
+        self.z = 1
+        if flag:
+            self.m = 1
+    def cache(self):
+        if not hasattr(self, "_c"):
+            self._c = [1, 2]
+        return self._c
+    def late(self):
+        self.q = "s"
+class B(A):
+    pass
+a = A(False)
+b = B(True)
+print(hasattr(a, "m"), hasattr(b, "m"), hasattr(a, "z"), hasattr(a, "_c"), hasattr(a, "q"), hasattr(a, "cache"))
+print(a.cache(), hasattr(a, "_c"), hasattr(b, "_c"))
+a.late()
+print(hasattr(a, "q"), hasattr(b, "q"))
+for o in [a, b]:
+    print(hasattr(o, "m"), hasattr(o, "q"), getattr(o, "q", "none"), getattr(o, "m", None))
+print(getattr(b, "q", "none"), getattr(b, "_c", 5))
+class C:
+    pass
+c = C()
+print(hasattr(c, "x"))
+c.x = 0
+print(hasattr(c, "x"), hasattr(C(), "x"))
+try:
+    print(b.q)
+except AttributeError as e:
+    print(e)
+class A:
+    def get(self):
+        if not hasattr(self, "_c"):
+            self._c = 42
+        return self._c
+    def get2(self):
+        try:
+            return self._d
+        except AttributeError:
+            self._d = 43
+            return self._d
+    def get3(self):
+        if getattr(self, "_e", None) is None:
+            self._e = 44
+        return self._e
+a = A()
+print(a.get(), a.get2(), a.get3())
+import os
+class Node:
+    def __init__(self, kids=None):
+        self.kids = kids or []
+        if kids:
+            self.first, self.n = kids[0], len(kids)
+    def total(self):
+        try:
+            return self._total
+        except AttributeError:
+            self._total = 1 + sum(k.total() for k in self.kids)
+            return self._total
+    def who(self):
+        if hasattr(self, "name") and self.name:
+            return self.name
+        return "anon"
+    def set(self, v):
+        if v: self.name = v; self.k = 1
+        for self.ix in range(3):
+            pass
+    def size(self):
+        try:
+            x = self.n * 2 + self.zz
+        except (AttributeError, TypeError) as e:
+            x = "err " + str(e)
+        finally:
+            self.done = True
+        return x
+class Leaf(Node):
+    def __init__(self):
+        super().__init__()
+        self.zz = 5
+class NoInit:
+    count: int
+    def bump(self):
+        self.count = getattr(self, "count", 0) + 1
+        return self.count
+leaf = Leaf()
+t = Node([leaf, Leaf()])
+print(t.total(), t.total(), leaf.who(), t.who())
+t.set("top")
+t.set("")
+leaf.name = ""
+print(t.who(), leaf.who(), hasattr(t, "first"), hasattr(leaf, "first"), hasattr(t, "done"), hasattr(t, "ix"))
+print(leaf.size(), "|", t.size(), hasattr(t, "done"), hasattr(leaf, "n"))
+c = NoInit()
+print(c.bump(), c.bump(), hasattr(leaf, "count"), hasattr(c, "count"))
+box = [NoInit(), c]
+j = 1
+print(hasattr(box[0], "count"), hasattr(box[j], "count"), getattr(box[0], "count", "none"))
+print([hasattr(x, "first") for x in (t, leaf, 3, None, "s")], [getattr(x, "n", -1) for x in (t, leaf, 3, None)])
+print(getattr(leaf, "n", getattr(leaf, "zz", 7)), getattr(t, "n", None), hasattr(os, "sep"))
+class Conn:
+    def open(self):
+        self.sock = [1]
+    def close(self):
+        if hasattr(self, "sock"):
+            self.sock.append(2)
+            return self.sock
+        return "never opened"
+    def flags(self, on):
+        if getattr(self, "on", False) != on:
+            self.on = on
+            return "changed"
+        return "same"
+k = Conn()
+print(k.close(), k.flags(False), k.flags(True), k.flags(True))
+k.open()
+print(k.close(), k.sock)
+try:
+    k = Conn()
+    print(k.sock)
+except AttributeError as e:
+    print("no", e)

@@ -52404,7 +52404,7 @@ procedure PyFJJoinAugStores;
 { `r.f /= 2`, `r.f += x`, any receiver: the operator decides what comes back as
   much as the value does. An int field took `/=` and `+= 0.5` as the bits of a
   double. A str or a float field keeps its type under its own operators. }
-var k, j, e, ci, best, ent, st: Integer; op: TTokenKind; vt: TTypeKind; nm: AnsiString;
+var k, j, e, ci, best, ent, st, memoN: Integer; op: TTokenKind; vt: TTypeKind; nm: AnsiString;
 
   procedure Join(n: Integer);
   var ft, nt: TTypeKind;
@@ -52437,6 +52437,7 @@ var k, j, e, ci, best, ent, st: Integer; op: TTokenKind; vt: TTypeKind; nm: Ansi
 begin
   if PyFJCount = 0 then Exit;
   PyIndexAttrStores;
+  memoN := PyPSMemoN;
   for k := 0 to PyAttrStoreCount - 1 do
   begin
     j := PyAttrStoreTok[k];
@@ -52471,6 +52472,9 @@ begin
       for ent := 0 to PyFJCount - 1 do
         if PyFJName[ent] = nm then Join(ent);
   end;
+  { no class has its methods yet, so `add(arm * 3)` with an object arm was an
+    int here: the parameters asked about are asked again later }
+  PyPSMemoN := memoN;
 end;
 
 procedure PyFJJoinDataclassCtorCalls;
@@ -58310,6 +58314,7 @@ end;
 
 {$I pyenum.inc}
 {$I pyclsown.inc}
+{$I pyhasattr.inc}
 
 procedure PyLexImportClosure;
 { The main program's closure: every module it imports, transitively. }
@@ -59905,6 +59910,7 @@ begin
   PyLexImportClosure;   { every module the program can reach, lexed before any is parsed }
   PyEnumLower;          { ..and their enumerations made ordinary classes }
   PyOwnLower;           { ..and subclasses given the attributes stored through them }
+  PyHasLower;           { ..and hasattr() a flag to ask }
   PyParseImportRun;
 
   { Module-local type collection runs AFTER the units above so proc return
