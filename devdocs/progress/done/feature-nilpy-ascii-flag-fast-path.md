@@ -85,4 +85,4 @@ from the front, so such a scan stays quadratic there.
 Test: test_nilpy_str_search_in_a_window.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit ef900947e5.
