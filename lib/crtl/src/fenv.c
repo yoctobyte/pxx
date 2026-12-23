@@ -55,3 +55,51 @@ int __pxx_fesetround(int mode)
 }
 
 #endif
+
+#if defined(__x86_64__)
+/* The exception flags are MXCSR's sticky bits 0-5 (FE_* has their
+   positions; the denormal bit 0x02 is not a C flag and is left alone).
+   Raising sets the bit: the exceptions are masked, so a real trap never
+   fires, and the flag is what a caller can observe. */
+static unsigned int pxx_mxcsr_get(void)
+{
+	unsigned int m;
+	__asm__ volatile ("stmxcsr %0" : "=m" (m));
+	return m;
+}
+
+static void pxx_mxcsr_set(unsigned int m)
+{
+	__asm__ volatile ("ldmxcsr %0" : : "m" (m));
+}
+
+int feclearexcept(int excepts)
+{
+	pxx_mxcsr_set(pxx_mxcsr_get() & ~(unsigned int)(excepts & FE_ALL_EXCEPT));
+	return 0;
+}
+
+int fetestexcept(int excepts)
+{
+	return (int)(pxx_mxcsr_get() & (unsigned int)(excepts & FE_ALL_EXCEPT));
+}
+
+int feraiseexcept(int excepts)
+{
+	pxx_mxcsr_set(pxx_mxcsr_get() | (unsigned int)(excepts & FE_ALL_EXCEPT));
+	return 0;
+}
+
+int fegetexceptflag(fexcept_t *flagp, int excepts)
+{
+	*flagp = (fexcept_t)fetestexcept(excepts);
+	return 0;
+}
+
+int fesetexceptflag(const fexcept_t *flagp, int excepts)
+{
+	unsigned int e = (unsigned int)(excepts & FE_ALL_EXCEPT);
+	pxx_mxcsr_set((pxx_mxcsr_get() & ~e) | (*flagp & e));
+	return 0;
+}
+#endif

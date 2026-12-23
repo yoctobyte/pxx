@@ -1,0 +1,5 @@
+clear: 0
+div by zero: 1 0
+overflow: 1 inexact: 1 zero: 0
+restored overflow: 1
+raised: 1 1 0

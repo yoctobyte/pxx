@@ -23505,6 +23505,8 @@ test-core: $(COMPILER)
 	@! $(COMPILER) test/c_a_cast_with_no_operand_is_refused_fail.c $(TESTTMP)/c_castnop > $(TESTTMP)/c_castnop.log 2>&1 || { echo "FAIL: sizeof ((uint32_t)) was accepted"; exit 1; }
 	@grep -q "expected expression after the cast to a type name" $(TESTTMP)/c_castnop.log || { echo "FAIL: cast-without-operand refusal text"; cat $(TESTTMP)/c_castnop.log; exit 1; }
 	@echo "PASS c_a_cast_with_no_operand_is_refused"
+	$(COMPILER) test/c_crtl_fenv_exception_flags.c $(TESTTMP)/c_fenvx > /dev/null
+	tools/expect_same.sh c_crtl_fenv_exception_flags "$$($(TESTTMP)/c_fenvx)" "$$(cat test/c_crtl_fenv_exception_flags.expected)"
 	# a gcc object (non-PIE: R_X86_64_32; .rodata, .eh_frame) compiled
 	# against crtl's headers, linked by `pxx --link` through
 	# tools/nodisx/gcc47/ld.sh from a glibc-shaped ld line, crtl as its libc.

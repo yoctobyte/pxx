@@ -235,6 +235,25 @@ typedef struct {
 
 #define SS_ONSTACK 1
 #define SS_DISABLE 2
+/* glibc's x86-64 values (the kernel's MINSIGSTKSZ and SIGSTKSZ) */
+#define MINSIGSTKSZ 2048
+#define SIGSTKSZ    8192
+
+#if defined(__x86_64__)
+/* The kernel's x86-64 signal context, as glibc's <signal.h> gives it
+   (bits/sigcontext.h): the same words, in the same order, as mcontext_t's
+   gregs in <sys/ucontext.h>. libgcc's Linux unwinder reads a signal frame
+   through it (config/i386/linux-unwind.h). feature-nodisx-gcc-4-7-4-built-by-pxx */
+struct _fpstate;
+struct sigcontext {
+  unsigned long r8, r9, r10, r11, r12, r13, r14, r15;
+  unsigned long rdi, rsi, rbp, rbx, rdx, rax, rcx, rsp, rip, eflags;
+  unsigned short cs, gs, fs, __pad0;
+  unsigned long err, trapno, oldmask, cr2;
+  struct _fpstate *fpstate;
+  unsigned long __reserved1[8];
+};
+#endif
 
 /* sa_handler and sa_sigaction SHARE STORAGE, as in glibc and the kernel's
    own struct: a program may set either name and pass SA_SIGINFO (toybox's
