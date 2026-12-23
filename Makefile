@@ -6270,6 +6270,8 @@ test-nilpy: $(COMPILER)
 	tools/assert_no_leak.sh nilpy_slice_source 400 $(TESTTMP)/test_nilpy_sliceleak26 1000
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_reordered_keywords_do_not_leak.npy $(TESTTMP)/test_nilpy_kwleak26
 	tools/assert_no_leak.sh nilpy_reordered_keywords 400 $(TESTTMP)/test_nilpy_kwleak26 1000
+	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_an_override_called_at_run_time_does_not_leak.npy $(TESTTMP)/test_nilpy_ovleak26
+	tools/assert_no_leak.sh nilpy_override_at_run_time 400 $(TESTTMP)/test_nilpy_ovleak26 1000
 	./$(COMPILER) test/test_nilpy_a_class_named_like_a_stdlib_callable.npy $(TESTTMP)/test_nilpy_clsstd26
 	$(TESTTMP)/test_nilpy_clsstd26 | diff -u test/test_nilpy_a_class_named_like_a_stdlib_callable.expected -
 	./$(COMPILER) test/test_nilpy_a_nested_def_writes_a_nonlocal_its_owner_rebinds.npy $(TESTTMP)/test_nilpy_nlrebind26
@@ -6305,6 +6307,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_eob26 | diff -u test/test_nilpy_operands_run_left_to_right_b.expected -
 	./$(COMPILER) test/test_nilpy_operands_run_left_to_right_c.npy $(TESTTMP)/test_nilpy_eoc26
 	$(TESTTMP)/test_nilpy_eoc26 | diff -u test/test_nilpy_operands_run_left_to_right_c.expected -
+	./$(COMPILER) test/test_nilpy_an_override_with_other_parameters.npy $(TESTTMP)/test_nilpy_ovpar26
+	$(TESTTMP)/test_nilpy_ovpar26 | diff -u test/test_nilpy_an_override_with_other_parameters.expected -
+	./$(COMPILER) test/test_nilpy_a_collecting_method_called_with_nothing.npy $(TESTTMP)/test_nilpy_collnone26
+	$(TESTTMP)/test_nilpy_collnone26 | diff -u test/test_nilpy_a_collecting_method_called_with_nothing.expected -
 	# to_bytes/from_bytes inside eval() honour the byte order. eval's arm dropped the
 	# argument and was ALWAYS little-endian, so every "little" row passed by
 	# coincidence and only "big" was wrong -- which is how it survived. It was also

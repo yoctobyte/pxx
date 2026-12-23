@@ -1,0 +1,47 @@
+# an override may take other parameters than the method it replaces: the call
+# follows the method that runs, whatever the variable was declared as
+class P:
+    def m(self, p, q=1):
+        return "P", p, q
+    def n(self, p):
+        return "P", p
+    def run(self):
+        return self.m(5), self.n(6), self.m(q=8, p=9)
+class Q(P):
+    def m(self, p, q=1, *rest, **kw):
+        return "Q", p, q, rest, sorted(kw.items())
+    def n(self, p, extra=3):
+        return "Q", p, extra
+class R(P):
+    def m(self, *a, **kw):
+        return "R", a, sorted(kw.items())
+
+
+class S(R):
+    pass
+
+
+class T(P):
+    def m(self, first, q=1):
+        return "T", first, q
+
+
+def dyn(x):
+    return x.m(2, 1), x.m(3), x.n(4)
+
+
+def typ(x: P):
+    return x.n(4), x.m(1), x.m(2, q=7)
+
+
+q = Q()
+print(q.m(2, 1), q.m(3), q.n(4), q.n(4, 5))
+print(q.m(q=5, p=6), q.m(1, 2, 3, z=4))
+r = R()
+print(r.m(1, q=2), r.m())
+for o in [P(), Q(), R(), S(), T()]:
+    print(dyn(o))
+    print(typ(o))
+    print(o.n(4), o.m(1))
+for c in (P, Q, R, S):
+    print(c().run())

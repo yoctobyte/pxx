@@ -1,0 +1,21 @@
+# `m.a()` against `def a(self, *r)`: the packs are empty, not missing
+class R:
+    def m(self, *a, **kw):
+        return "R", a, sorted(kw.items())
+r = R()
+print(r.m())
+print(r.m(1, q=2), r.m())
+class M:
+    def a(self, p=1, *r):
+        return p, r
+    def b(self, **k):
+        return len(k)
+    def c(self, p=2, *, z=3, **k):
+        return p, z, len(k)
+    def go(self):
+        return self.a(), self.b(), self.c()
+m = M()
+print(m.a(), m.b(), m.c(), m.c(z=4), m.go())
+def req(m: M):
+    return m.a(), m.b()
+print(req(m))

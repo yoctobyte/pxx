@@ -1,0 +1,15 @@
+class P:
+    def m(self, p, q=1):
+        return [p, q]
+class Q(P):
+    def m(self, p, q=1, *rest, **kw):
+        return [p, q, rest, kw]
+def h(x, i):
+    return len(x.m(str(i), [i])) + len(x.m(i, q=str(i)))
+def go(n):
+    t = 0
+    for i in range(n):
+        for o in (P(), Q()):
+            t += h(o, i)
+    return t
+print(go(3000))

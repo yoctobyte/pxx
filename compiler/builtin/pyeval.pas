@@ -1467,6 +1467,7 @@ var
   allVariant: Boolean;
   i: Integer;
   rk: Int64;
+  owned: Boolean;
   code: Pointer;
   vf0: TVFn0; vf1: TVFn1; vf2: TVFn2; vf3: TVFn3; vf4: TVFn4; vf5: TVFn5; vf6: TVFn6; vf7: TVFn7; vf8: TVFn8;
   vp0: TVPr0; vp1: TVPr1; vp2: TVPr2; vp3: TVPr3; vp4: TVPr4; vp5: TVPr5; vp6: TVPr6; vp7: TVPr7; vp8: TVPr8;
@@ -1596,6 +1597,9 @@ begin
   nargs := args.count;
   pk := PInt64(mi^.ParamKinds);
   rk := mi^.RetKind;
+  { an object result of a NilPy def arrives with its reference, a Pascal
+    method's is borrowed (see PyUserObjNoArgMeth); the box takes one }
+  owned := (rk = 6) and ((mi^.Flags and RTTI_METH_FLAG_HASSIG) <> 0);
 
   { THE CALLEE'S OWN DEFAULTS, filled from ITS signature rather than from
     whichever same-named method the frontend's candidate scan happened to see
@@ -1882,7 +1886,7 @@ begin
     if (rk = 6) or (rk = 17) then
     begin
       PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := pret;
-      PXXObjRetain(Pointer(NativeInt(pret)));   { slot owns +1 (magic-guarded) }
+      if not owned then PXXObjRetain(Pointer(NativeInt(pret)));   { slot owns +1 (magic-guarded) }
     end
     else if rk = 0 then res := MakeNone
     else if rk = 2 then res := pyvar_of_bool(pret <> 0)
@@ -2027,7 +2031,7 @@ begin
         if (rk = 6) or (rk = 17) then
         begin
           PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := pret;
-          PXXObjRetain(Pointer(NativeInt(pret)));
+          if not owned then PXXObjRetain(Pointer(NativeInt(pret)));
         end
         else if rk = 0 then res := MakeNone
         else if rk = 2 then res := pyvar_of_bool(pret <> 0)   { a Boolean shares the register, not the Python type }
@@ -2078,7 +2082,7 @@ begin
     if (rk = 6) or (rk = 17) then
     begin
       PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := pret;
-      PXXObjRetain(Pointer(NativeInt(pret)));   { slot owns +1 (magic-guarded) }
+      if not owned then PXXObjRetain(Pointer(NativeInt(pret)));   { slot owns +1 (magic-guarded) }
     end
     else if rk = 0 then res := MakeNone
     else if rk = 2 then res := pyvar_of_bool(pret <> 0)
@@ -2265,7 +2269,7 @@ begin
               + 'bridge has thunks for');
     end;
     PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := pret;
-    PXXObjRetain(Pointer(NativeInt(pret)));
+    if not owned then PXXObjRetain(Pointer(NativeInt(pret)));
     Exit;
   end;
 
@@ -7344,7 +7348,8 @@ function PyDynMethL(const recv: Variant; const name, kwspec: AnsiString;
 var
   obj: Pointer;
   cls: PClassRTTI;
-  kwNames, kn, kv: TPyList;
+  mi: PMethInfo;
+  kwNames, kn, kv, posArgs: TPyList;
   res, cb: Variant;
   pa: array[0..3] of Variant;
   i, cut, nargs, first, nPos: Integer;
@@ -7422,7 +7427,38 @@ begin
       end;
     end;
   cls := GetInstanceRTTI(obj);
-  if (cls <> nil) and (PyFindMethCI(cls, name) <> nil) then
+  mi := nil;
+  if cls <> nil then mi := PyFindMethCI(cls, name);
+  { A method that COLLECTS (`*args`, `**kwargs`): PyHostCall fills slots one for
+    one and would hand the first surplus argument over as the tuple. The bound
+    value knows how to pack, so the call goes through that. }
+  if (mi <> nil) and
+     (((mi^.Flags shr 8) and 255 <> 0) or
+      (PySigKwSlot(PyMethSig(mi, Integer(mi^.Arity) - 1)) >= 0)) then
+  begin
+    cb := pydynattr_get_v(recv, name);
+    posArgs := TPyList.Create;
+    kn := TPyList.Create;
+    kv := TPyList.Create;
+    try
+      for i := 0 to nargs - 1 do
+        if (kwNames <> nil) and (pystr_of(kwNames.at(i)) <> '') then
+        begin
+          kn.append(kwNames.at(i));
+          kv.append(args.at(i));
+        end
+        else
+          posArgs.append(args.at(i));
+      Result := pyvar_callv_kw_star(cb, posArgs, kn, kv);
+    finally
+      posArgs.Free;
+      kn.Free;
+      kv.Free;
+      if kwNames <> nil then kwNames.Free;
+    end;
+    Exit;
+  end;
+  if mi <> nil then
   begin
     { PyHostCall marshals every parameter/return shape the RTTI records and
       halts if the method is absent -- which is why the lookup above is a

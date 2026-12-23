@@ -19,3 +19,22 @@ print(p1(B()))
 print(p2(B()))
 print(p3(B()))
 print(p4(B()))
+
+
+# an untyped receiver is looked at twice (what is it? then the call): the
+# argument-free read below must still run once
+import os
+
+
+def once(path):
+    with open(path) as f:
+        return "x" + f.read().strip() + "|"
+
+
+p = "/tmp/nilpy_ltr_%d.txt" % os.getpid()
+with open(p, "w") as f:
+    f.write(" text ")
+print(once(p))
+with open(p) as f:
+    print("text" == f.read().strip())
+os.remove(p)

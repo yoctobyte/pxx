@@ -1098,8 +1098,8 @@ const
 var
   PyOrdItem: array[0..PY_ORD_MAX - 1] of Integer;   { the hoisted statements; -1 = moved }
   PyOrdCur: Integer;                                { the one being walked }
-  PyOrdOccNode, PyOrdOccDef: array[0..PY_ORD_MAX - 1] of Integer;
-  PyOrdOccRuns, PyOrdOccReads: array[0..PY_ORD_MAX - 1] of Boolean;
+  PyOrdOccNode, PyOrdOccPar, PyOrdOccDef: array[0..PY_ORD_MAX - 1] of Integer;
+  PyOrdOccRight, PyOrdOccRuns, PyOrdOccReads: array[0..PY_ORD_MAX - 1] of Boolean;
   PyOrdOccN, PyOrdCond: Integer;
   PyOrdRuns, PyOrdReads, PyOrdGiveUp: Boolean;
 
@@ -1212,8 +1212,10 @@ begin
   end;
 end;
 
-procedure PyOrdWalk(n, depth: Integer);
-{ Visit n in evaluation order, recording the first use of each hoisted temp. }
+procedure PyOrdWalk(n, depth, par: Integer; right: Boolean);
+{ Visit n in evaluation order, recording the first use of each hoisted temp
+  and the edge it hangs on: n is par's left or right child (par -1: n is the
+  statement itself). }
 var k, d: Integer;
 begin
   while (n >= 0) and not PyOrdGiveUp do
@@ -1225,7 +1227,15 @@ begin
         d := PyOrdDefOf(ASTIVal[n]);
         if d >= 0 then
           for k := 0 to PyOrdOccN - 1 do
-            if PyOrdOccDef[k] = d then d := -1;        { seen: built by now }
+            if PyOrdOccDef[k] = d then
+            begin
+              { the same edge again: a parent used in two places, so a build
+                put there would run twice }
+              if (PyOrdOccPar[k] = par) and (PyOrdOccRight[k] = right) then
+                PyOrdGiveUp := True;
+              d := -1;                                { seen: built by now }
+              Break;
+            end;
         if d >= 0 then
         begin
           if (PyOrdCond > 0) or (PyOrdOccN >= PY_ORD_MAX) or
@@ -1235,6 +1245,8 @@ begin
             Exit;
           end;
           PyOrdOccNode[PyOrdOccN] := n;
+          PyOrdOccPar[PyOrdOccN] := par;
+          PyOrdOccRight[PyOrdOccN] := right;
           PyOrdOccDef[PyOrdOccN] := d;
           PyOrdOccRuns[PyOrdOccN] := PyOrdRuns;
           PyOrdOccReads[PyOrdOccN] := PyOrdReads;
@@ -1245,17 +1257,17 @@ begin
       end;
       AN_ASSIGN:
       begin
-        PyOrdWalk(ASTRight[n], depth + 1);
+        PyOrdWalk(ASTRight[n], depth + 1, n, True);
         if (ASTLeft[n] >= 0) and (ASTKind[ASTLeft[n]] <> AN_IDENT) then
-          PyOrdWalk(ASTLeft[n], depth + 1);
+          PyOrdWalk(ASTLeft[n], depth + 1, n, False);
         PyOrdRuns := True;
         Exit;
       end;
       AN_TERNARY:
       begin
-        PyOrdWalk(ASTLeft[n], depth + 1);
+        PyOrdWalk(ASTLeft[n], depth + 1, n, False);
         Inc(PyOrdCond);
-        PyOrdWalk(ASTRight[n], depth + 1);
+        PyOrdWalk(ASTRight[n], depth + 1, n, True);
         Dec(PyOrdCond);
         Exit;
       end;
@@ -1265,7 +1277,8 @@ begin
           { `a, b = f(), [x]` is a run of stores }
           while (n >= 0) and (ASTKind[n] = AN_SEQ) do
           begin
-            PyOrdWalk(ASTLeft[n], 0);
+            PyOrdWalk(ASTLeft[n], 0, n, False);
+            par := n; right := True;
             n := ASTRight[n];
           end;
           Continue;
@@ -1281,27 +1294,28 @@ begin
         { `print` has its arguments in temps, in order, before it writes any;
           an `if` statement's own test runs once and first; no other body is
           evaluated in line }
-        if (ASTKind[n] = AN_IF) and (depth = 0) then PyOrdWalk(ASTLeft[n], 1);
+        if (ASTKind[n] = AN_IF) and (depth = 0) then PyOrdWalk(ASTLeft[n], 1, n, False);
         PyOrdRuns := True; PyOrdReads := True;
         Exit;
       end;
     end;
-    PyOrdWalk(ASTChildLeft(n), depth + 1);
+    PyOrdWalk(ASTChildLeft(n), depth + 1, n, False);
     if PyOrdGiveUp then Exit;
     if (ASTKind[n] = AN_BINOP) and
        ((ASTIVal[n] = Ord(tkAnd)) or (ASTIVal[n] = Ord(tkOr))) then
     begin
       Inc(PyOrdCond);
-      PyOrdWalk(ASTChildRight(n), depth + 1);
+      PyOrdWalk(ASTChildRight(n), depth + 1, n, True);
       Dec(PyOrdCond);
       Exit;
     end;
     if ASTKind[n] <> AN_ARG then
     begin
-      PyOrdWalk(ASTChildRight(n), depth + 1);
+      PyOrdWalk(ASTChildRight(n), depth + 1, n, True);
       PyOrdNote(n);
       Exit;
     end;
+    par := n; right := True;
     n := ASTRight[n];           { the next argument: a loop, not a recursion }
   end;
 end;
@@ -1313,7 +1327,7 @@ begin
   PyOrdCur := cur;
   PyOrdOccN := 0; PyOrdCond := 0;
   PyOrdRuns := False; PyOrdReads := False; PyOrdGiveUp := False;
-  PyOrdWalk(stmt, 0);
+  PyOrdWalk(stmt, 0, -1, False);
   if PyOrdGiveUp then Exit;
   { a build starts at the first temp it needs, not at the one that is used: a
     star argument's slots come after its list }
@@ -1347,9 +1361,11 @@ begin
             (PyOrdOccReads[k] and bRuns)) then Continue;
     moving := True;
     if bRuns then movedRuns := True;
-    { the use becomes `(build..., use)`, in place: its parent keeps its child }
+    { the use becomes `(build..., use)`, on this one edge: the ident may be
+      shared, as in `t.strip()` for an untyped t, a type test and a call }
     use := PyOrdOccNode[k];
-    val := CloneAST(use);
+    val := use;
+    if PyOrdOccPar[k] < 0 then val := CloneAST(use);
     for i := groupEnd - 1 downto PyOrdOccDef[k] do
       if PyOrdItem[i] >= 0 then
       begin
@@ -1360,10 +1376,15 @@ begin
         val := cm;
         PyOrdItem[i] := -1;
       end;
-    ASTKind[use] := AN_COMMA;
-    ASTIVal[use] := 0;
-    ASTLeft[use] := ASTLeft[val];
-    ASTRight[use] := ASTRight[val];
+    if PyOrdOccPar[k] < 0 then
+    begin
+      ASTKind[use] := AN_COMMA;
+      ASTIVal[use] := 0;
+      ASTLeft[use] := ASTLeft[val];
+      ASTRight[use] := ASTRight[val];
+    end
+    else if PyOrdOccRight[k] then ASTRight[PyOrdOccPar[k]] := val
+    else ASTLeft[PyOrdOccPar[k]] := val;
   end;
 end;
 
@@ -9786,6 +9807,7 @@ begin
   AddUMeth(ci, StoredName(nm), Length(nm), srcProc);
   mi := UMthCount - 1;
   UMthIsStatic[mi] := srcStatic;
+  UMthHidesInherited[mi] := True;     { Python has no overloads: see the def path }
   { The alias dispatches under its OWN name, so it takes the slot that name
     already holds in the parent (it is an override) or the next free one --
     the same rule the def path applies, and for the same reason. A static
@@ -21789,6 +21811,30 @@ begin
   end;
 end;
 
+function PyDefinedTwice(const nm: AnsiString): Boolean;
+{ Is there more than one `def nm` in the Python sources? A collecting method of
+  such a name may be an override (or be overridden) with another signature; the
+  run-time dispatcher then calls it as a bound value (PyDynMethL), which needs
+  the all-variant ABI. By name alone, as PyMethodUsedAsValue: too many is only
+  boxing. }
+var j, ri, rlo, rhi, n: Integer;
+begin
+  Result := False;
+  n := 0;
+  ri := 0;
+  while PyPyRangeAt(ri, rlo, rhi) do
+  begin
+    for j := rlo + 1 to rhi - 1 do
+      if (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind = tkFunction) and
+         TokenCaseEqual(j, nm) then
+      begin
+        Inc(n);
+        if n > 1 then begin Result := True; Exit; end;
+      end;
+    Inc(ri);
+  end;
+end;
+
 function PyInTypeTestCall(j: Integer): Boolean;
 { Is token j an argument of an `isinstance(...)` / `issubclass(...)` call? Both
   name a class WITHOUT it being a value, and both have their own intercept, so a
@@ -22206,7 +22252,9 @@ begin
             Break;
           end;
         end;
-        if curr >= 0 then curr := UClsParent[curr];
+        if curr >= 0 then
+          if UClsLevelHidesMeth(curr, mname, ULower(mname)) then curr := -1
+          else curr := UClsParent[curr];
       end;
     end;
     Inc(k);
@@ -22290,6 +22338,7 @@ begin
         Exit;
       end;
     end;
+    if UClsLevelHidesMeth(curr, mname, ULower(mname)) then Exit;
     curr := UClsParent[curr];
   end;
 end;
@@ -24057,6 +24106,58 @@ begin
   end;
 end;
 
+function PyOverridesVary(mmi, parenTok: Integer): Boolean;
+{ Does a subclass redefine Python method mmi with parameters the caller of mmi
+  cannot fill: another count, a *args or **kwargs, or another name for one this
+  call passes by keyword? The VMT slot is shared, the parameters are pushed
+  from the static callee's signature, so the override read what nobody passed:
+  `def n(self, p, extra=3)` behind `def n(self, p)` printed a stack address.
+  Such a call goes to the run-time dispatcher, which reads the signature of the
+  function it found. parenTok is the call's `(`. }
+var c, d, j, k, own, pi, qi, slot, depth: Integer; hasKw: Boolean;
+begin
+  Result := False;
+  if (mmi < 0) or not UMthHidesInherited[mmi] or UMthIsStatic[mmi] then Exit;
+  slot := UMthVirSlot[mmi];
+  pi := UMthProc_[mmi];
+  if (slot < 0) or (pi < 0) then Exit;
+  own := -1;
+  for c := 0 to UClsCount - 1 do
+    if (mmi >= UClsMBase[c]) and (mmi < UClsMBase[c] + UClsMCount[c]) then
+    begin own := c; Break; end;
+  if own < 0 then Exit;
+  hasKw := False;
+  k := parenTok + 1; depth := 1;
+  while (parenTok >= 0) and (k + 1 < TokCount) and (depth > 0) and not hasKw do
+  begin
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(depth)
+    else if (depth = 1) and (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign) then
+      hasKw := True;
+    Inc(k);
+  end;
+  for c := 0 to UClsCount - 1 do
+  begin
+    if c = own then Continue;
+    d := UClsParent[c];
+    while (d >= 0) and (d <> own) do d := UClsParent[d];
+    if d <> own then Continue;
+    for j := UClsMBase[c] to UClsMBase[c] + UClsMCount[c] - 1 do
+      if (UMthVirSlot[j] = slot) and UMthHidesInherited[j] and not UMthIsStatic[j] then
+      begin
+        qi := UMthProc_[j];
+        if qi < 0 then Continue;
+        if (Procs[qi].ParamCount <> Procs[pi].ParamCount) or
+           (ProcPyStarIdx[qi] <> ProcPyStarIdx[pi]) or
+           (ProcPyKwIdx[qi] <> ProcPyKwIdx[pi]) then begin Result := True; Exit; end;
+        if hasKw then
+          for k := 1 to Procs[pi].ParamCount - 1 do
+            if not ParamNameEq(pi, Procs[pi].Params[k].Name, Procs[qi].Params[k].Name) then
+            begin Result := True; Exit; end;
+      end;
+  end;
+end;
+
 function PyParseClassMethodCall(baseNode, ci: Integer; const mname: AnsiString): Integer;
 var mmi, mpi, selfArg, lastArg, argNode, callNode, n, k, kwIdx, minArgs, kwCap: Integer;
     anyKw: Boolean;
@@ -24116,6 +24217,11 @@ begin
   mmi := PyPromoteOverloadByKw(ci, mmi, mn);
   { ...and the STAR twin — see PyPromoteOverloadByStarAt. }
   mmi := PyPromoteOverloadByStar(ci, mmi, mn);
+  if PyOverridesVary(mmi, TokPos - 1) then
+  begin
+    Result := PyMakeDynMethCall(PyForceVariant(baseNode), mname);
+    Exit;
+  end;
   selfArg := AllocNode(AN_ARG);
   { A static-marked method (@staticmethod or @classmethod) takes the CLASS at
     slot 0, never an instance — so a receiver that is an object must be reduced
@@ -24840,6 +24946,21 @@ begin
     clsOwnRecv := (clsOwnMmi >= 0) and UMthIsStatic[clsOwnMmi] and
                   (UMthProc_[clsOwnMmi] >= 0);
   end;
+  { a family whose overrides take other parameters: one arm's signature does not
+    serve the rest }
+  if (CurTok.Kind = tkLParen) and not clsOwnRecv then
+    for i := 0 to UClsCount - 1 do
+    begin
+      mmi := -1;
+      for k := UClsMBase[i] to UClsMBase[i] + UClsMCount[i] - 1 do
+        if UMthHidesInherited[k] and
+           UMemberNameMatch(UMthNOff[k], UMthNLen[k], i, mname, ULower(mname)) then mmi := k;
+      if PyOverridesVary(mmi, TokPos - 1) then
+      begin
+        Result := PyMakeDynMethCall(PyForceVariant(baseNode), mname);
+        Exit;
+      end;
+    end;
   smArmPossible := False;
   smArmBuilt := False;
   dynFbBuilt := False;
@@ -52288,7 +52409,11 @@ begin
         if ovMmi >= 0 then
         begin
           ovPi := UMthProc_[ovMmi];
-          if (ovPi >= 0) and (Procs[ovPi].ParamCount = nparams) then
+          { not a *args or **kwargs against a plain parameter: the call goes
+            by the override's own signature then, see PyOverridesVary }
+          if (ovPi >= 0) and (Procs[ovPi].ParamCount = nparams) and
+             (((mStarIdx = ProcPyStarIdx[ovPi]) and (mKwIdx = ProcPyKwIdx[ovPi])) or
+              not UMthHidesInherited[ovMmi]) then
           begin
             { ...unless the two DISAGREE about a scalar result, in which case
               taking the base's is not a fit but a reinterpretation. `def v:
@@ -52399,7 +52524,9 @@ begin
         receiver bug rather than an ABI one. Applied AFTER the override block so
         a normalised base and its override still agree (both share the name, so
         both normalise). }
-      if (not fieldsOnly) and (not isCtor) and PyMethodUsedAsValue(origName) then
+      if (not fieldsOnly) and (not isCtor) and
+         (PyMethodUsedAsValue(origName) or
+          (((mStarIdx >= 0) or (mKwIdx >= 0)) and PyDefinedTwice(origName))) then
       begin
         { PXXDBG=p.boxed:<name> (or :*) -- which methods took the boxed ABI.
           A boxed method is ~4x per call and nothing else says so; the
@@ -52609,6 +52736,10 @@ begin
       if not fieldsOnly then
       begin
         mmi := UMthCount - 1;
+        { a def in a subclass REPLACES the inherited one, whatever its
+          parameters. As an overload the base's won on the argument count:
+          `q.m(2, 1)` called Q.m(p, q=1, *rest) with P.m(p, q)'s two arguments }
+        if not mixHidden then UMthHidesInherited[mmi] := True;
         { A static method is not dispatched through the VMT, so it takes no
           virtual slot — handing it one would consume a slot the subclass's
           override numbering then disagrees about. }
@@ -62888,6 +63019,13 @@ begin
             parameter, so `c.items(6)` against `items(self, n, step=1)` was
             refused and `c.items(6, 2)` answered []. `for v in c.items(..)` is
             caught before this, by the for-in desugar. }
+          if (CurTok.Kind = tkLParen) and PyOverridesVary(mmi, TokPos - 1) then
+          begin
+            node := PyMakeDynMethCall(PyForceVariant(node), fieldName);
+            tk := IntToTypeKind(ASTTk[node]);
+            recName := REC_NONE;
+            Continue;
+          end;
           if (mmi >= 0) and ProcIsGenerator[mpi] and ProcIsStackless[mpi] and
              (CurTok.Kind = tkLParen) then
           begin
@@ -62923,7 +63061,8 @@ begin
               accepts it (fcl-json's own suite calls `J.FormatJSON()`); without this the loop hands
               the `)` to ParseExpr and reports "expected expression". A method with NO parameters
               already worked, because the loop simply never ran. }
-            if CurTok.Kind = tkRParen then
+            if (CurTok.Kind = tkRParen) and (ProcPyStarIdx[mpi] < 0) and
+               (ProcPyKwIdx[mpi] < 0) then     { a collecting one is packed below }
             begin
               if (Procs[mpi].ParamCount > 1) and CanFillDefaultsFrom(mpi, 1) then
                 FillDefaultArgs(mpi, 1, mcallNode, mlastArg)
@@ -62941,10 +63080,10 @@ begin
                 NOT NilPy-only: `c.M()` against `function M(a: Integer)` was
                 accepted in Pascal too, where FPC rejects it.
 
-                `*args`/`**kwargs` methods are variadic by construction and are
-                exempt; the call-site star-unpack form is handled below. }
-              else if (Procs[mpi].ParamCount > 1) and
-                      (ProcPyStarIdx[mpi] < 0) and (ProcPyKwIdx[mpi] < 0) then
+                `*args`/`**kwargs` methods are packed below, with nothing in the
+                pack: here their containers were never made, and `r.m()` against
+                `def m(self, *a, **kw)` crashed. }
+              else if Procs[mpi].ParamCount > 1 then
                 Error(fieldName + '() requires ' +
                       AIntToStr(Procs[mpi].ParamCount - 1) +
                       ' argument(s), none given');
