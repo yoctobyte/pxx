@@ -6129,6 +6129,8 @@ begin
     begin pname := 'pystr_isspace'; retTk := tyBoolean; end
   else if CaseEqual(mname, 'isascii') then
     begin pname := 'pystr_isascii'; retTk := tyBoolean; end
+  else if CaseEqual(mname, 'isprintable') then
+    begin pname := 'pystr_isprintable'; retTk := tyBoolean; end
   else if CaseEqual(mname, 'translate') then
     { one argument, the table — a dict rather than a string, which the generic
       argument parse handles without a special case }
@@ -13474,7 +13476,7 @@ begin
   if not PyStrMethodInfo(mname, pname, retTk, wantArgs) then
     Error('Nil Python: unsupported str method .' + mname + '() (have: upper, '
       + 'lower, strip, lstrip, rstrip, startswith, endswith, find, isspace, '
-      + 'isdigit, isalpha, isalnum, isupper, islower, isascii, translate, format, '
+      + 'isdigit, isalpha, isalnum, isupper, islower, isascii, isprintable, translate, format, '
       + 'join, split, rsplit, partition, rpartition, splitlines, replace, '
       + 'count, rfind, title, capitalize, '
       + 'swapcase, casefold, ljust, rjust, center, zfill, removeprefix, '
@@ -17915,6 +17917,17 @@ begin
     OverflowError for `math.exp(1000)` where IEEE (and so the RTL) answers inf.
     bug-nilpy-float-overflow-answers-inf-where-cpython-raises }
   else if dotted = 'math.exp' then Result := 'Exp'
+  else if dotted = 'math.cbrt' then Result := 'PyCbrt'
+  else if dotted = 'math.exp2' then Result := 'PyExp2'
+  else if dotted = 'math.log1p' then Result := 'PyLog1p'
+  else if dotted = 'math.asinh' then Result := 'PyAsinh'
+  else if dotted = 'math.acosh' then Result := 'PyAcosh'
+  else if dotted = 'math.atanh' then Result := 'PyAtanh'
+  else if dotted = 'math.erf' then Result := 'PyErf'
+  else if dotted = 'math.erfc' then Result := 'PyErfc'
+  else if dotted = 'math.gamma' then Result := 'PyGamma'
+  else if dotted = 'math.lgamma' then Result := 'PyLGamma'
+  else if dotted = 'math.sumprod' then Result := 'pymath_sumprod'
   else if dotted = 'math.sinh' then Result := 'Sinh'
   else if dotted = 'math.cosh' then Result := 'Cosh'
   { `collections.deque()` — the QUALIFIED spelling, which is the only one a real
@@ -18232,7 +18245,8 @@ begin
     bug-nilpy-float-overflow-answers-inf-where-cpython-raises }
   rngA := -1; rngB := -1;
   if ((pname = 'Power') and (nArgs = 2)) or
-     (((pname = 'Exp') or (pname = 'Sinh') or (pname = 'Cosh')) and (nArgs = 1)) then
+     (((pname = 'Exp') or (pname = 'Sinh') or (pname = 'Cosh') or (pname = 'PyExp2') or
+       (pname = 'PyGamma') or (pname = 'PyLGamma')) and (nArgs = 1)) then
   begin
     ASTLeft[ASTLeft[callNode]] := PyEvalOnce(ASTLeft[ASTLeft[callNode]]);
     rngA := ASTLeft[ASTLeft[callNode]];
@@ -18250,6 +18264,11 @@ begin
     else if (pname = 'Ln') and (nArgs = 1) then domName := 'pymath_dom_pos'
     else if (pname = 'Log10') or (pname = 'Log2') then domName := 'pymath_dom_pos'
     else if (pname = 'ArcSin') or (pname = 'ArcCos') then domName := 'pymath_dom_unit'
+    else if pname = 'PyLog1p' then domName := 'pymath_dom_log1p'
+    else if pname = 'PyAcosh' then domName := 'pymath_dom_acosh'
+    else if pname = 'PyAtanh' then domName := 'pymath_dom_atanh'
+    else if pname = 'PyGamma' then domName := 'pymath_dom_gamma'
+    else if pname = 'PyLGamma' then domName := 'pymath_dom_lgamma'
     else if (pname = 'Power') and (nArgs = 2) then domName := 'pymath_dom_pow';
     if domName <> '' then
     begin

@@ -3009,6 +3009,11 @@ function pymath_copysign(x, y: Double): Double;
 function pymath_dom_nonneg(x: Double): Double;
 function pymath_dom_pos(x: Double): Double;
 function pymath_dom_unit(x: Double): Double;
+function pymath_dom_log1p(x: Double): Double;
+function pymath_dom_acosh(x: Double): Double;
+function pymath_dom_atanh(x: Double): Double;
+function pymath_dom_gamma(x: Double): Double;
+function pymath_dom_lgamma(x: Double): Double;
 function pymath_dom_pow(b: Double; e: Double): Double;
 { the `**` OPERATOR's guard — a DIFFERENT refusal from math.pow's; see the body }
 function pymath_range(v: Double; a: Double; b: Double): Double;
@@ -3060,6 +3065,7 @@ function pymath_isfinite(x: Double): Boolean;
   bug-nilpy-a-str-into-a-by-name-pylib-list-parameter-segfaults }
 function pymath_prod(const src: Variant): Variant;
 function pymath_fsum(const src: Variant): Double;
+function pymath_sumprod(const p, q: Variant): Variant;
 function pymath_dist(const p, q: Variant): Double;
 function pymath_perm(n, k: Int64): Int64;
 { ---- random ------------------------------------------------------------
@@ -3531,6 +3537,7 @@ function pystr_find_from(const s: AnsiString; const sub: AnsiString; start: Inte
   "all characters are ascii" is vacuously true where "is a digit" is not.
   feature-nilpy-str-surface-gaps-2026-08-09 }
 function pystr_isascii(const s: AnsiString): Boolean;
+function pystr_isprintable(const s: AnsiString): Boolean;
 { str.maketrans(frm, to) — CPython's table is a DICT keyed by the ORDINAL of
   each source character, valued by the ordinal of its replacement. Modelled
   exactly, so `print(str.maketrans("lo","01"))` shows `{108: 48, 111: 49}` like
@@ -9972,21 +9979,23 @@ begin
     pyid_v := PPyVarRec(@v)^.Payload;
 end;
 
+function PyUtf8At(const s: AnsiString; i: Integer; var len: Integer): Integer; forward;
+function PyUniEscape(cp: Integer): AnsiString; forward;
+
 function pyascii_v(const v: Variant): AnsiString;
-var r, hexd, acc: AnsiString; i, b: Integer;
+var r: AnsiString; i, cp, n: Integer;
 begin
   r := pyvar_repr(v);
-  hexd := '0123456789abcdef';
-  acc := '';
-  for i := 1 to Length(r) do
+  Result := '';
+  i := 1;
+  while i <= Length(r) do
   begin
-    b := Ord(r[i]);
-    if b < 128 then
-      acc := acc + r[i]
-    else
-      acc := acc + '\x' + hexd[(b div 16) + 1] + hexd[(b mod 16) + 1];
+    cp := PyUtf8At(r, i, n);
+    if cp < 0 then cp := $DC00 + Ord(r[i]);          { as surrogateescape has it }
+    if cp < 128 then Result := Result + r[i]
+    else Result := Result + PyUniEscape(cp);
+    i := i + n;
   end;
-  pyascii_v := acc;
 end;
 
 function TPyDict.indexof(const k: Variant): Integer;
@@ -10783,6 +10792,48 @@ begin
   pypow_dom := b;
 end;
 
+{ log1p: x > -1. acosh: x >= 1. atanh: |x| < 1, the poles refused too. }
+function pymath_dom_log1p(x: Double): Double;
+begin
+  {$ifndef PXX_PLATFORM_ESP}
+  if x <= -1.0 then PyRaiseMathDomain;
+  {$endif}
+  Result := x;
+end;
+
+function pymath_dom_acosh(x: Double): Double;
+begin
+  {$ifndef PXX_PLATFORM_ESP}
+  if x < 1.0 then PyRaiseMathDomain;
+  {$endif}
+  Result := x;
+end;
+
+function pymath_dom_atanh(x: Double): Double;
+begin
+  {$ifndef PXX_PLATFORM_ESP}
+  if (x <= -1.0) or (x >= 1.0) then PyRaiseMathDomain;
+  {$endif}
+  Result := x;
+end;
+
+{ gamma and lgamma have poles at 0, -1, -2, ...; every double at or below
+  -2^52 is an integer. gamma(-inf) is refused, lgamma(-inf) is inf. }
+function pymath_dom_gamma(x: Double): Double;
+begin
+  {$ifndef PXX_PLATFORM_ESP}
+  if (x <= 0.0) and ((x <= -4503599627370496.0) or (Int(x) = x)) then PyRaiseMathDomain;
+  {$endif}
+  Result := x;
+end;
+
+function pymath_dom_lgamma(x: Double): Double;
+begin
+  Result := x;
+  if x < -1.7976931348623157e308 then Exit;
+  Result := pymath_dom_gamma(x);
+end;
+
 function pymath_dom_pow(b: Double; e: Double): Double;
 var t: Double;
 begin
@@ -10815,7 +10866,7 @@ end;
   bug-nilpy-float-overflow-answers-inf-where-cpython-raises }
 function pyfloat_isinf(x: Double): Boolean;
 begin
-  pyfloat_isinf := (x > 1.7e308) or (x < -1.7e308);
+  pyfloat_isinf := (x > 1.7976931348623157e308) or (x < -1.7976931348623157e308);
 end;
 
 function pyfloat_range_overflowed(v: Double; a: Double; b: Double): Boolean;
@@ -10964,30 +11015,152 @@ begin
   Result := acc;
 end;
 
-{ math.fsum — Neumaier compensated summation, which is what makes
-  fsum([0.1] * 10) exactly 1.0 where a naive sum gives 0.9999999999999999.
-  Same algorithm bug-nilpy-sum-of-floats-has-no-compensated-summation wants for
-  sum(); when that lands the two should share THIS routine rather than grow a
-  second copy of it. }
-function pymath_fsum(const src: Variant): Double;
-var i: Integer; sum, c, t, v: Double; l: TPyList;
+{ x + y exactly: the rounded sum, and its error in e }
+function PyTwoSum(x, y: Double; e: PDouble): Double;
+var z: Double;
 begin
-  sum := 0.0;
-  c := 0.0;
+  Result := x + y;
+  z := Result - x;
+  e^ := (x - (Result - z)) + (y - z);
+end;
+
+{ x * y exactly (Dekker), the same way }
+function PyTwoProd(x, y: Double; e: PDouble): Double;
+var t, xh, xl, yh, yl: Double;
+begin
+  Result := x * y;
+  t := 134217729.0 * x; xh := t - (t - x); xl := x - xh;
+  t := 134217729.0 * y; yh := t - (t - y); yl := y - yh;
+  e^ := ((xh * yh - Result) + xh * yl + xl * yh) + xl * yl;
+end;
+
+{ math.fsum: Shewchuk's exact sum as CPython has it. The partials are kept
+  non-overlapping, so 64 of them cover the whole range of a double, and the
+  result is the true sum rounded once. }
+function pymath_fsum(const src: Variant): Double;
+var
+  i, j, n, k: Integer;
+  x, xsave, y, hi, lo, t, special, infs: Double;
+  p: array[0..63] of Double;
+  l: TPyList;
+begin
+  n := 0; special := 0.0; infs := 0.0;
   l := pylist_v(src);
-  if l <> nil then
-    for i := 0 to l.count - 1 do
+  try
+    if l <> nil then
+      for i := 0 to l.count - 1 do
+      begin
+        x := pyvar_to_float(l.at(i));
+        xsave := x;
+        k := 0;
+        for j := 0 to n - 1 do
+        begin
+          y := p[j];
+          if Abs(x) < Abs(y) then begin t := x; x := y; y := t; end;
+          hi := x + y;
+          lo := y - (hi - x);
+          if lo <> 0.0 then begin p[k] := lo; Inc(k); end;
+          x := hi;
+        end;
+        n := k;
+        if x <> 0.0 then
+        begin
+          if (x <> x) or pyfloat_isinf(x) then
+          begin
+            if (xsave = xsave) and not pyfloat_isinf(xsave) then
+              raise OverflowError.Create('intermediate overflow in fsum');
+            if xsave = xsave then infs := infs + xsave;
+            special := special + xsave;
+            n := 0;
+          end
+          else
+          begin p[n] := x; Inc(n); end;
+        end;
+      end;
+  finally
+    if l <> nil then PXXObjRelease(Pointer(l));   { a fresh copy, only read }
+  end;
+  if special <> 0.0 then
+  begin
+    if infs <> infs then raise ValueError.Create('-inf + inf in fsum');
+    Result := special;
+    Exit;
+  end;
+  hi := 0.0;
+  if n > 0 then
+  begin
+    Dec(n);
+    hi := p[n];
+    lo := 0.0;
+    while n > 0 do
     begin
-      v := pyvar_to_float(l.at(i));
-      t := sum + v;
-      { the compensation term is the part of the smaller operand the addition
-        dropped, so which side is smaller decides where to read it from }
-      if Abs(sum) >= Abs(v) then c := c + ((sum - t) + v)
-      else c := c + ((v - t) + sum);
-      sum := t;
+      x := hi;
+      Dec(n);
+      y := p[n];
+      hi := x + y;
+      lo := y - (hi - x);
+      if lo <> 0.0 then Break;
     end;
-  if l <> nil then PXXObjRelease(Pointer(l));   { a fresh copy, only read }
-  Result := sum + c;
+    { half-even across the partials that are left }
+    if (n > 0) and (((lo < 0.0) and (p[n - 1] < 0.0)) or
+                    ((lo > 0.0) and (p[n - 1] > 0.0))) then
+    begin
+      y := lo * 2.0;
+      x := hi + y;
+      if y = x - hi then hi := x;
+    end;
+  end;
+  Result := hi;
+end;
+
+{ math.sumprod(p, q): exact over ints; pairs with a float in them are summed in
+  triple length, as CPython does. Anything else, and a float total that stops
+  being finite, goes through the ordinary operators. }
+function pymath_sumprod(const p, q: Variant): Variant;
+var
+  i: Integer;
+  lp, lq: TPyList;
+  total, a, b: Variant;
+  fa, fb, hi, lo, tiny, ph, pl, sh, sl, r1h, r1l, r2h, r2l: Double;
+  used, done: Boolean;
+begin
+  total := 0;
+  hi := 0.0; lo := 0.0; tiny := 0.0; used := False;
+  lp := pylist_v(p);
+  lq := pylist_v(q);
+  try
+    if (lp = nil) or (lq = nil) or (lp.count <> lq.count) then
+      raise ValueError.Create('Inputs are not the same length');
+    for i := 0 to lp.count - 1 do
+    begin
+      a := lp.at(i); b := lq.at(i);
+      done := False;
+      if (pyvar_is_floattag(a) and (pyvar_is_floattag(b) or pyvar_is_inttag(b))) or
+         (pyvar_is_inttag(a) and pyvar_is_floattag(b)) then
+      begin
+        fa := pyvar_to_float(a); fb := pyvar_to_float(b);
+        ph := PyTwoProd(fa, fb, @pl);
+        sh := PyTwoSum(hi, ph, @sl);
+        r1h := PyTwoSum(lo, pl, @r1l);
+        r2h := PyTwoSum(r1h, sl, @r2l);
+        if (sh - sh = 0.0) and (r2h - r2h = 0.0) then
+        begin
+          hi := sh; lo := r2h; tiny := tiny + r1l + r2l;
+          used := True; done := True;
+        end;
+      end;
+      if not done then total := total + a * b;
+    end;
+  finally
+    if lp <> nil then PXXObjRelease(Pointer(lp));
+    if lq <> nil then PXXObjRelease(Pointer(lq));
+  end;
+  if used then
+  begin
+    sh := PyTwoSum(lo, hi, @sl);
+    total := total + (tiny + sl + sh);
+  end;
+  Result := total;
 end;
 
 { math.dist(p, q) — the Euclidean distance between two points given as
@@ -17974,7 +18147,7 @@ begin
     explicitly rather than left to the comparison. }
   Result := False;
   if x <> x then Exit;                                  { NaN }
-  if (x > 1.7e308) or (x < -1.7e308) then Exit;         { +-inf }
+  if pyfloat_isinf(x) then Exit;
   Result := Int(x) = x;
 end;
 
@@ -25066,8 +25239,259 @@ begin
   Result := hexd[(b div 16) + 1] + hexd[(b mod 16) + 1];
 end;
 
+{ Which characters repr() escapes: CPython's str.isprintable, Unicode 16.0.0.
+  Each table lists the code points where the answer flips, starting from
+  printable; the first is the BMP from U+0080, the second plane 1. The planes
+  above have so few flips that PyUniPrintable spells them out. Regenerate from
+  chr(c).isprintable() over all c. Left out on ESP, where flash is short: there
+  only the C1 controls, NBSP and the surrogates count. }
+{$ifndef PXX_PLATFORM_ESP}
+const
+  PyPrintFlipBmp: array[0..686] of Word = (
+    $80, $A1, $AD, $AE, $378, $37A, $380, $384, $38B, $38C, $38D, $38E, $3A2,
+    $3A3, $530, $531, $557, $559, $58B, $58D, $590, $591, $5C8, $5D0, $5EB,
+    $5EF, $5F5, $606, $61C, $61D, $6DD, $6DE, $70E, $710, $74B, $74D, $7B2,
+    $7C0, $7FB, $7FD, $82E, $830, $83F, $840, $85C, $85E, $85F, $860, $86B,
+    $870, $88F, $897, $8E2, $8E3, $984, $985, $98D, $98F, $991, $993, $9A9,
+    $9AA, $9B1, $9B2, $9B3, $9B6, $9BA, $9BC, $9C5, $9C7, $9C9, $9CB, $9CF,
+    $9D7, $9D8, $9DC, $9DE, $9DF, $9E4, $9E6, $9FF, $A01, $A04, $A05, $A0B,
+    $A0F, $A11, $A13, $A29, $A2A, $A31, $A32, $A34, $A35, $A37, $A38, $A3A,
+    $A3C, $A3D, $A3E, $A43, $A47, $A49, $A4B, $A4E, $A51, $A52, $A59, $A5D,
+    $A5E, $A5F, $A66, $A77, $A81, $A84, $A85, $A8E, $A8F, $A92, $A93, $AA9,
+    $AAA, $AB1, $AB2, $AB4, $AB5, $ABA, $ABC, $AC6, $AC7, $ACA, $ACB, $ACE,
+    $AD0, $AD1, $AE0, $AE4, $AE6, $AF2, $AF9, $B00, $B01, $B04, $B05, $B0D,
+    $B0F, $B11, $B13, $B29, $B2A, $B31, $B32, $B34, $B35, $B3A, $B3C, $B45,
+    $B47, $B49, $B4B, $B4E, $B55, $B58, $B5C, $B5E, $B5F, $B64, $B66, $B78,
+    $B82, $B84, $B85, $B8B, $B8E, $B91, $B92, $B96, $B99, $B9B, $B9C, $B9D,
+    $B9E, $BA0, $BA3, $BA5, $BA8, $BAB, $BAE, $BBA, $BBE, $BC3, $BC6, $BC9,
+    $BCA, $BCE, $BD0, $BD1, $BD7, $BD8, $BE6, $BFB, $C00, $C0D, $C0E, $C11,
+    $C12, $C29, $C2A, $C3A, $C3C, $C45, $C46, $C49, $C4A, $C4E, $C55, $C57,
+    $C58, $C5B, $C5D, $C5E, $C60, $C64, $C66, $C70, $C77, $C8D, $C8E, $C91,
+    $C92, $CA9, $CAA, $CB4, $CB5, $CBA, $CBC, $CC5, $CC6, $CC9, $CCA, $CCE,
+    $CD5, $CD7, $CDD, $CDF, $CE0, $CE4, $CE6, $CF0, $CF1, $CF4, $D00, $D0D,
+    $D0E, $D11, $D12, $D45, $D46, $D49, $D4A, $D50, $D54, $D64, $D66, $D80,
+    $D81, $D84, $D85, $D97, $D9A, $DB2, $DB3, $DBC, $DBD, $DBE, $DC0, $DC7,
+    $DCA, $DCB, $DCF, $DD5, $DD6, $DD7, $DD8, $DE0, $DE6, $DF0, $DF2, $DF5,
+    $E01, $E3B, $E3F, $E5C, $E81, $E83, $E84, $E85, $E86, $E8B, $E8C, $EA4,
+    $EA5, $EA6, $EA7, $EBE, $EC0, $EC5, $EC6, $EC7, $EC8, $ECF, $ED0, $EDA,
+    $EDC, $EE0, $F00, $F48, $F49, $F6D, $F71, $F98, $F99, $FBD, $FBE, $FCD,
+    $FCE, $FDB, $1000, $10C6, $10C7, $10C8, $10CD, $10CE, $10D0, $1249, $124A,
+    $124E, $1250, $1257, $1258, $1259, $125A, $125E, $1260, $1289, $128A,
+    $128E, $1290, $12B1, $12B2, $12B6, $12B8, $12BF, $12C0, $12C1, $12C2,
+    $12C6, $12C8, $12D7, $12D8, $1311, $1312, $1316, $1318, $135B, $135D,
+    $137D, $1380, $139A, $13A0, $13F6, $13F8, $13FE, $1400, $1680, $1681,
+    $169D, $16A0, $16F9, $1700, $1716, $171F, $1737, $1740, $1754, $1760,
+    $176D, $176E, $1771, $1772, $1774, $1780, $17DE, $17E0, $17EA, $17F0,
+    $17FA, $1800, $180E, $180F, $181A, $1820, $1879, $1880, $18AB, $18B0,
+    $18F6, $1900, $191F, $1920, $192C, $1930, $193C, $1940, $1941, $1944,
+    $196E, $1970, $1975, $1980, $19AC, $19B0, $19CA, $19D0, $19DB, $19DE,
+    $1A1C, $1A1E, $1A5F, $1A60, $1A7D, $1A7F, $1A8A, $1A90, $1A9A, $1AA0,
+    $1AAE, $1AB0, $1ACF, $1B00, $1B4D, $1B4E, $1BF4, $1BFC, $1C38, $1C3B,
+    $1C4A, $1C4D, $1C8B, $1C90, $1CBB, $1CBD, $1CC8, $1CD0, $1CFB, $1D00,
+    $1F16, $1F18, $1F1E, $1F20, $1F46, $1F48, $1F4E, $1F50, $1F58, $1F59,
+    $1F5A, $1F5B, $1F5C, $1F5D, $1F5E, $1F5F, $1F7E, $1F80, $1FB5, $1FB6,
+    $1FC5, $1FC6, $1FD4, $1FD6, $1FDC, $1FDD, $1FF0, $1FF2, $1FF5, $1FF6,
+    $1FFF, $2010, $2028, $2030, $205F, $2070, $2072, $2074, $208F, $2090,
+    $209D, $20A0, $20C1, $20D0, $20F1, $2100, $218C, $2190, $242A, $2440,
+    $244B, $2460, $2B74, $2B76, $2B96, $2B97, $2CF4, $2CF9, $2D26, $2D27,
+    $2D28, $2D2D, $2D2E, $2D30, $2D68, $2D6F, $2D71, $2D7F, $2D97, $2DA0,
+    $2DA7, $2DA8, $2DAF, $2DB0, $2DB7, $2DB8, $2DBF, $2DC0, $2DC7, $2DC8,
+    $2DCF, $2DD0, $2DD7, $2DD8, $2DDF, $2DE0, $2E5E, $2E80, $2E9A, $2E9B,
+    $2EF4, $2F00, $2FD6, $2FF0, $3000, $3001, $3040, $3041, $3097, $3099,
+    $3100, $3105, $3130, $3131, $318F, $3190, $31E6, $31EF, $321F, $3220,
+    $A48D, $A490, $A4C7, $A4D0, $A62C, $A640, $A6F8, $A700, $A7CE, $A7D0,
+    $A7D2, $A7D3, $A7D4, $A7D5, $A7DD, $A7F2, $A82D, $A830, $A83A, $A840,
+    $A878, $A880, $A8C6, $A8CE, $A8DA, $A8E0, $A954, $A95F, $A97D, $A980,
+    $A9CE, $A9CF, $A9DA, $A9DE, $A9FF, $AA00, $AA37, $AA40, $AA4E, $AA50,
+    $AA5A, $AA5C, $AAC3, $AADB, $AAF7, $AB01, $AB07, $AB09, $AB0F, $AB11,
+    $AB17, $AB20, $AB27, $AB28, $AB2F, $AB30, $AB6C, $AB70, $ABEE, $ABF0,
+    $ABFA, $AC00, $D7A4, $D7B0, $D7C7, $D7CB, $D7FC, $F900, $FA6E, $FA70,
+    $FADA, $FB00, $FB07, $FB13, $FB18, $FB1D, $FB37, $FB38, $FB3D, $FB3E,
+    $FB3F, $FB40, $FB42, $FB43, $FB45, $FB46, $FBC3, $FBD3, $FD90, $FD92,
+    $FDC8, $FDCF, $FDD0, $FDF0, $FE1A, $FE20, $FE53, $FE54, $FE67, $FE68,
+    $FE6C, $FE70, $FE75, $FE76, $FEFD, $FF01, $FFBF, $FFC2, $FFC8, $FFCA,
+    $FFD0, $FFD2, $FFD8, $FFDA, $FFDD, $FFE0, $FFE7, $FFE8, $FFEF, $FFFC,
+    $FFFE);
+  PyPrintFlipSmp: array[0..762] of Word = (
+    $C, $D, $27, $28, $3B, $3C, $3E, $3F, $4E, $50, $5E, $80, $FB, $100, $103,
+    $107, $134, $137, $18F, $190, $19D, $1A0, $1A1, $1D0, $1FE, $280, $29D,
+    $2A0, $2D1, $2E0, $2FC, $300, $324, $32D, $34B, $350, $37B, $380, $39E,
+    $39F, $3C4, $3C8, $3D6, $400, $49E, $4A0, $4AA, $4B0, $4D4, $4D8, $4FC,
+    $500, $528, $530, $564, $56F, $57B, $57C, $58B, $58C, $593, $594, $596,
+    $597, $5A2, $5A3, $5B2, $5B3, $5BA, $5BB, $5BD, $5C0, $5F4, $600, $737,
+    $740, $756, $760, $768, $780, $786, $787, $7B1, $7B2, $7BB, $800, $806,
+    $808, $809, $80A, $836, $837, $839, $83C, $83D, $83F, $856, $857, $89F,
+    $8A7, $8B0, $8E0, $8F3, $8F4, $8F6, $8FB, $91C, $91F, $93A, $93F, $940,
+    $980, $9B8, $9BC, $9D0, $9D2, $A04, $A05, $A07, $A0C, $A14, $A15, $A18,
+    $A19, $A36, $A38, $A3B, $A3F, $A49, $A50, $A59, $A60, $AA0, $AC0, $AE7,
+    $AEB, $AF7, $B00, $B36, $B39, $B56, $B58, $B73, $B78, $B92, $B99, $B9D,
+    $BA9, $BB0, $C00, $C49, $C80, $CB3, $CC0, $CF3, $CFA, $D28, $D30, $D3A,
+    $D40, $D66, $D69, $D86, $D8E, $D90, $E60, $E7F, $E80, $EAA, $EAB, $EAE,
+    $EB0, $EB2, $EC2, $EC5, $EFC, $F28, $F30, $F5A, $F70, $F8A, $FB0, $FCC,
+    $FE0, $FF7, $1000, $104E, $1052, $1076, $107F, $10BD, $10BE, $10C3, $10D0,
+    $10E9, $10F0, $10FA, $1100, $1135, $1136, $1148, $1150, $1177, $1180,
+    $11E0, $11E1, $11F5, $1200, $1212, $1213, $1242, $1280, $1287, $1288,
+    $1289, $128A, $128E, $128F, $129E, $129F, $12AA, $12B0, $12EB, $12F0,
+    $12FA, $1300, $1304, $1305, $130D, $130F, $1311, $1313, $1329, $132A,
+    $1331, $1332, $1334, $1335, $133A, $133B, $1345, $1347, $1349, $134B,
+    $134E, $1350, $1351, $1357, $1358, $135D, $1364, $1366, $136D, $1370,
+    $1375, $1380, $138A, $138B, $138C, $138E, $138F, $1390, $13B6, $13B7,
+    $13C1, $13C2, $13C3, $13C5, $13C6, $13C7, $13CB, $13CC, $13D6, $13D7,
+    $13D9, $13E1, $13E3, $1400, $145C, $145D, $1462, $1480, $14C8, $14D0,
+    $14DA, $1580, $15B6, $15B8, $15DE, $1600, $1645, $1650, $165A, $1660,
+    $166D, $1680, $16BA, $16C0, $16CA, $16D0, $16E4, $1700, $171B, $171D,
+    $172C, $1730, $1747, $1800, $183C, $18A0, $18F3, $18FF, $1907, $1909,
+    $190A, $190C, $1914, $1915, $1917, $1918, $1936, $1937, $1939, $193B,
+    $1947, $1950, $195A, $19A0, $19A8, $19AA, $19D8, $19DA, $19E5, $1A00,
+    $1A48, $1A50, $1AA3, $1AB0, $1AF9, $1B00, $1B0A, $1BC0, $1BE2, $1BF0,
+    $1BFA, $1C00, $1C09, $1C0A, $1C37, $1C38, $1C46, $1C50, $1C6D, $1C70,
+    $1C90, $1C92, $1CA8, $1CA9, $1CB7, $1D00, $1D07, $1D08, $1D0A, $1D0B,
+    $1D37, $1D3A, $1D3B, $1D3C, $1D3E, $1D3F, $1D48, $1D50, $1D5A, $1D60,
+    $1D66, $1D67, $1D69, $1D6A, $1D8F, $1D90, $1D92, $1D93, $1D99, $1DA0,
+    $1DAA, $1EE0, $1EF9, $1F00, $1F11, $1F12, $1F3B, $1F3E, $1F5B, $1FB0,
+    $1FB1, $1FC0, $1FF2, $1FFF, $239A, $2400, $246F, $2470, $2475, $2480,
+    $2544, $2F90, $2FF3, $3000, $3430, $3440, $3456, $3460, $43FB, $4400,
+    $4647, $6100, $613A, $6800, $6A39, $6A40, $6A5F, $6A60, $6A6A, $6A6E,
+    $6ABF, $6AC0, $6ACA, $6AD0, $6AEE, $6AF0, $6AF6, $6B00, $6B46, $6B50,
+    $6B5A, $6B5B, $6B62, $6B63, $6B78, $6B7D, $6B90, $6D40, $6D7A, $6E40,
+    $6E9B, $6F00, $6F4B, $6F4F, $6F88, $6F8F, $6FA0, $6FE0, $6FE5, $6FF0,
+    $6FF2, $7000, $87F8, $8800, $8CD6, $8CFF, $8D09, $AFF0, $AFF4, $AFF5,
+    $AFFC, $AFFD, $AFFF, $B000, $B123, $B132, $B133, $B150, $B153, $B155,
+    $B156, $B164, $B168, $B170, $B2FC, $BC00, $BC6B, $BC70, $BC7D, $BC80,
+    $BC89, $BC90, $BC9A, $BC9C, $BCA0, $CC00, $CCFA, $CD00, $CEB4, $CF00,
+    $CF2E, $CF30, $CF47, $CF50, $CFC4, $D000, $D0F6, $D100, $D127, $D129,
+    $D173, $D17B, $D1EB, $D200, $D246, $D2C0, $D2D4, $D2E0, $D2F4, $D300,
+    $D357, $D360, $D379, $D400, $D455, $D456, $D49D, $D49E, $D4A0, $D4A2,
+    $D4A3, $D4A5, $D4A7, $D4A9, $D4AD, $D4AE, $D4BA, $D4BB, $D4BC, $D4BD,
+    $D4C4, $D4C5, $D506, $D507, $D50B, $D50D, $D515, $D516, $D51D, $D51E,
+    $D53A, $D53B, $D53F, $D540, $D545, $D546, $D547, $D54A, $D551, $D552,
+    $D6A6, $D6A8, $D7CC, $D7CE, $DA8C, $DA9B, $DAA0, $DAA1, $DAB0, $DF00,
+    $DF1F, $DF25, $DF2B, $E000, $E007, $E008, $E019, $E01B, $E022, $E023,
+    $E025, $E026, $E02B, $E030, $E06E, $E08F, $E090, $E100, $E12D, $E130,
+    $E13E, $E140, $E14A, $E14E, $E150, $E290, $E2AF, $E2C0, $E2FA, $E2FF,
+    $E300, $E4D0, $E4FA, $E5D0, $E5FB, $E5FF, $E600, $E7E0, $E7E7, $E7E8,
+    $E7EC, $E7ED, $E7EF, $E7F0, $E7FF, $E800, $E8C5, $E8C7, $E8D7, $E900,
+    $E94C, $E950, $E95A, $E95E, $E960, $EC71, $ECB5, $ED01, $ED3E, $EE00,
+    $EE04, $EE05, $EE20, $EE21, $EE23, $EE24, $EE25, $EE27, $EE28, $EE29,
+    $EE33, $EE34, $EE38, $EE39, $EE3A, $EE3B, $EE3C, $EE42, $EE43, $EE47,
+    $EE48, $EE49, $EE4A, $EE4B, $EE4C, $EE4D, $EE50, $EE51, $EE53, $EE54,
+    $EE55, $EE57, $EE58, $EE59, $EE5A, $EE5B, $EE5C, $EE5D, $EE5E, $EE5F,
+    $EE60, $EE61, $EE63, $EE64, $EE65, $EE67, $EE6B, $EE6C, $EE73, $EE74,
+    $EE78, $EE79, $EE7D, $EE7E, $EE7F, $EE80, $EE8A, $EE8B, $EE9C, $EEA1,
+    $EEA4, $EEA5, $EEAA, $EEAB, $EEBC, $EEF0, $EEF2, $F000, $F02C, $F030,
+    $F094, $F0A0, $F0AF, $F0B1, $F0C0, $F0C1, $F0D0, $F0D1, $F0F6, $F100,
+    $F1AE, $F1E6, $F203, $F210, $F23C, $F240, $F249, $F250, $F252, $F260,
+    $F266, $F300, $F6D8, $F6DC, $F6ED, $F6F0, $F6FD, $F700, $F777, $F77B,
+    $F7DA, $F7E0, $F7EC, $F7F0, $F7F1, $F800, $F80C, $F810, $F848, $F850,
+    $F85A, $F860, $F888, $F890, $F8AE, $F8B0, $F8BC, $F8C0, $F8C2, $F900,
+    $FA54, $FA60, $FA6E, $FA70, $FA7D, $FA80, $FA8A, $FA8F, $FAC7, $FACE,
+    $FADD, $FADF, $FAEA, $FAF0, $FAF9, $FB00, $FB93, $FB94, $FBFA);
+{$endif}
+
+function PyUniPrintable(cp: Integer): Boolean;
+var lo, hi, mid: Integer;
+begin
+  if cp < $80 then begin Result := (cp >= 32) and (cp <> 127); Exit; end;
+  {$ifdef PXX_PLATFORM_ESP}
+  Result := (cp > $A0) and ((cp < $D800) or (cp > $DFFF));
+  {$else}
+  if cp >= $20000 then
+  begin
+    Result := ((cp >= $20000) and (cp <= $2A6DF)) or
+      ((cp >= $2A700) and (cp <= $2B739)) or
+      ((cp >= $2B740) and (cp <= $2B81D)) or
+      ((cp >= $2B820) and (cp <= $2CEA1)) or
+      ((cp >= $2CEB0) and (cp <= $2EBE0)) or
+      ((cp >= $2EBF0) and (cp <= $2EE5D)) or
+      ((cp >= $2F800) and (cp <= $2FA1D)) or
+      ((cp >= $30000) and (cp <= $3134A)) or
+      ((cp >= $31350) and (cp <= $323AF)) or
+      ((cp >= $E0100) and (cp <= $E01EF));
+    Exit;
+  end;
+  { how many flips are at or below cp: an even count is printable }
+  lo := 0;
+  if cp < $10000 then
+  begin
+    hi := Length(PyPrintFlipBmp);
+    while lo < hi do
+    begin
+      mid := (lo + hi) div 2;
+      if PyPrintFlipBmp[mid] <= cp then lo := mid + 1 else hi := mid;
+    end;
+  end
+  else
+  begin
+    cp := cp - $10000;
+    hi := Length(PyPrintFlipSmp);
+    while lo < hi do
+    begin
+      mid := (lo + hi) div 2;
+      if PyPrintFlipSmp[mid] <= cp then lo := mid + 1 else hi := mid;
+    end;
+  end;
+  Result := (lo and 1) = 0;
+  {$endif}
+end;
+
+{ The character at byte i of the UTF-8 string s and its length in bytes; a byte
+  that starts no well-formed sequence is -1 with length 1. Surrogates decode,
+  since a str may hold them. }
+function PyUtf8At(const s: AnsiString; i: Integer; var len: Integer): Integer;
+var b, n, k, c: Integer;
+begin
+  b := Ord(s[i]);
+  len := 1;
+  Result := b;
+  if b < $80 then Exit;
+  Result := -1;
+  if b < $C2 then Exit;
+  if b < $E0 then begin n := 2; c := b and $1F; end
+  else if b < $F0 then begin n := 3; c := b and $0F; end
+  else if b < $F5 then begin n := 4; c := b and 7; end
+  else Exit;
+  if i + n - 1 > Length(s) then Exit;
+  for k := 1 to n - 1 do
+  begin
+    b := Ord(s[i + k]);
+    if (b and $C0) <> $80 then Exit;
+    c := (c shl 6) or (b and $3F);
+  end;
+  if ((n = 3) and (c < $800)) or ((n = 4) and ((c < $10000) or (c > $10FFFF))) then Exit;
+  len := n;
+  Result := c;
+end;
+
+{ \xNN, \uNNNN or \UNNNNNNNN, the shortest that holds cp }
+function PyUniEscape(cp: Integer): AnsiString;
+const hexd: AnsiString = '0123456789abcdef';
+var n: Integer;
+begin
+  if cp < $100 then begin Result := '\x'; n := 2; end
+  else if cp < $10000 then begin Result := '\u'; n := 4; end
+  else begin Result := '\U'; n := 8; end;
+  while n > 0 do
+  begin
+    Dec(n);
+    Result := Result + hexd[((cp shr (4 * n)) and 15) + 1];
+  end;
+end;
+
+function pystr_isprintable(const s: AnsiString): Boolean;
+var i, n: Integer;
+begin
+  Result := False;
+  i := 1;
+  while i <= Length(s) do
+  begin
+    if not PyUniPrintable(PyUtf8At(s, i, n)) then Exit;
+    i := i + n;
+  end;
+  Result := True;
+end;
+
 function PyReprQuote(const s: AnsiString): AnsiString;
-var i: Integer; ch: Char; useDq, hasSq, hasDq: Boolean;
+var i, cp, n: Integer; ch: Char; useDq, hasSq, hasDq: Boolean;
 begin
   { Python's repr prefers ' but switches to " when the string CONTAINS a single
     quote and NO double quote, so repr("it's") is "it's" and not 'it\'s'.
@@ -25088,10 +25512,20 @@ begin
   end;
   useDq := hasSq and (not hasDq);
   if useDq then Result := '"' else Result := QuoteCh;
-  for i := 1 to Length(s) do
+  i := 0;
+  while i < Length(s) do
   begin
+    Inc(i);
     ch := s[i];
-    if ch = '\' then Result := Result + '\\'
+    if ch >= #128 then
+    begin
+      cp := PyUtf8At(s, i, n);
+      { a stray byte stays as it is }
+      if (cp >= 0) and not PyUniPrintable(cp) then Result := Result + PyUniEscape(cp)
+      else Result := Result + Copy(s, i, n);
+      i := i + n - 1;
+    end
+    else if ch = '\' then Result := Result + '\\'
     else if ch = #10 then Result := Result + '\n'
     else if ch = #9 then Result := Result + '\t'
     else if ch = #13 then Result := Result + '\r'

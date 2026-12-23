@@ -1,0 +1,16 @@
+# repr() and ascii() escape what CPython escapes, and str.isprintable asks the
+# same question. The hash covers the BMP and every 17th code point above it, and is
+# the one CPython 3.14 (Unicode 16) computes.
+h = 0
+for c in list(range(0x10000)) + list(range(0x10000, 0x110000, 17)):
+    if c < 0xD800 or c > 0xDFFF:
+        s = chr(c)
+        h = (h * 31 + len(repr(s)) * 2 + (1 if s.isprintable() else 0)) % 1000000007
+print(h)
+print(repr("a\x80\xa0\u200b\ue000\ufeff\U0010ffff é日😀 'q'"))
+print(ascii("h\u00e9\U0001f600\n'"), ascii(["\u65e5"]))
+print(["\x85"], {"\xad": 1}, "%r" % "\x9f", f"{chr(0x81)!r}")
+print("".isprintable(), " é".isprintable(), "a\n".isprintable(), "\xa0".isprintable())
+def dyn(v):
+    return v.isprintable()
+print(dyn("x"), dyn("\x07"))

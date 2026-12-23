@@ -1,0 +1,36 @@
+# The last math names CPython has: cbrt, exp2, log1p, the inverse hyperbolics,
+# erf, erfc, gamma, lgamma, sumprod; fsum is exact. Expected values are the
+# correctly rounded ones (CPython's cbrt(27) is 3.0000000000000004), gamma and
+# lgamma CPython's own.
+import math
+from math import cbrt, sumprod, erf as e_f
+
+def t(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__, e)
+
+xs = [0.0, -0.0, 5e-324, 1e-300, -1e-9, 3e-5, 0.1, -0.5, 0.9999999999999999, 1.0, 1.0000000000000002, 2.0, -2.5, 3.0, 5.5, 6.5, 13.0, 26.5, 27.0, 171.5, -170.5, 1023.9999, -1074.0, 1e18, 1e300, float("inf"), float("nan")]
+for x in xs:
+    print(x, cbrt(x), end=" ")
+    for f in (lambda v: math.exp2(v), lambda v: math.log1p(v), lambda v: math.asinh(v), lambda v: math.acosh(v), lambda v: math.atanh(v), lambda v: math.erf(v), lambda v: math.erfc(v), lambda v: math.gamma(v), lambda v: math.lgamma(v)):
+        try:
+            print(f(x), end=" ")
+        except ValueError:
+            print("VE", end=" ")
+        except OverflowError:
+            print("OE", end=" ")
+    print()
+print(cbrt(-27), e_f(0.5), [math.gamma(n) for n in (1, 2, 5, 23)])
+print(sumprod([1, 2, 3], [4, 5, 6]), sumprod((0.1,) * 10, [1] * 10), sumprod([10, 1e16, -1e16], [1, 1.0, 1]))
+print(sumprod([2**70, 3], [2**70, 5]), sumprod([], []), sumprod([True, 2], [3, 4]), sumprod([2**70, 1.5], [2, 2]))
+print(math.fsum([1e100, 1.0, -1e100, 1e-100, 1e50, -1.0, -1e50]), math.fsum([]), math.fsum([1e16, 1.0, 1e-16]), math.fsum([float("inf"), 1.0]))
+t(lambda: math.fsum([float("inf"), float("-inf")]))
+t(lambda: math.fsum([1e308, 1e308]))
+t(lambda: sumprod([1], [1, 2]))
+t(lambda: math.gamma(-3))
+t(lambda: math.lgamma(0))
+t(lambda: math.exp2(1024))
+# results between 1.7e308 and the largest double are not overflows
+print(math.exp(709.75), 2.0 ** 1023.99, (1.75e308).is_integer())

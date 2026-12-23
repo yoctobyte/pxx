@@ -170,6 +170,23 @@ function IsClose(a, b, relTol, absTol: Double): Boolean;
 function Factorial(n: Integer): Int64;
 function Comb(n, k: Integer): Int64;
 
+{ Python's math names with no FPC counterpart. Each is correctly rounded over
+  the double-double kernel (bar the rare result within ~2^-90 of a rounding
+  boundary), except PyGamma and PyLGamma: those are CPython's own Lanczos
+  formulas, so they give CPython's digits. Prefixed because a bare Cbrt or Erf
+  here would hijack libc's in every C program (see above). Domain and range
+  errors are the caller's: these answer NaN or an infinity. }
+function PyCbrt(x: Double): Double;
+function PyExp2(x: Double): Double;
+function PyLog1p(x: Double): Double;
+function PyAsinh(x: Double): Double;
+function PyAcosh(x: Double): Double;
+function PyAtanh(x: Double): Double;
+function PyErf(x: Double): Double;
+function PyErfc(x: Double): Double;
+function PyGamma(x: Double): Double;
+function PyLGamma(x: Double): Double;
+
 { FPC's Math.Float is "the widest float the target supports", which is what
   portable code writes when it wants a mantissa to survive the round trip
   (rtl-generics hashes floats through `LMantissa: Float`). This RTL has one
@@ -3138,6 +3155,395 @@ function Lcm(a, b: Integer): Integer;
 begin
   if (a = 0) or (b = 0) then Result := 0
   else Result := (a * b) div Gcd(a, b);
+end;
+
+{ ================= Python's math names over the dd kernel ================= }
+
+function DdOf(x: Double): TDd;
+begin
+  Result.Hi := x;
+  Result.Lo := 0.0;
+end;
+
+{ ln(1+u), u > -1, to full relative precision for small u as well. With
+  h = fl(1+u) and d the exact remainder, it is ln(h) + ln(1 + d/h), and d/h is
+  so small that two terms of the second log are enough. }
+function DdLog1p(u: TDd): TDd;
+var h, t: TDd;
+begin
+  h := Dd2Sum(1.0, u.Hi);
+  t := DdDivD(Dd2Sum(h.Lo, u.Lo), h.Hi);
+  t := DdAdd(t, DdMulD(DdMul(t, t), -0.5));
+  Result := DdAdd(DdLogD(h.Hi), t);
+end;
+
+function DdNearest(a: TDd): Double;
+begin
+  Result := a.Hi + a.Lo;
+end;
+
+function PyCbrt(x: Double): Double;
+var ax, m, y0: Double; e, k: Integer; y, r: TDd; b: Int64;
+begin
+  ax := Abs(x);
+  if (x <> x) or (x = 0.0) or (ax > 1.7976931348623157e308) then
+  begin Result := x; Exit; end;
+  k := 0;
+  if ax < DdBits($0010000000000000) then
+  begin ax := ax * DdBits($4350000000000000); k := -18; end;   { 2^54 }
+  b := DdRawBits(ax);
+  e := Integer(b shr 52) - 1023;
+  { ax = m * 8^q with m in [1, 8) }
+  while e mod 3 <> 0 do Dec(e);
+  m := DdLdexp(ax, -e);
+  k := k + e div 3;
+  y0 := Exp(Ln(m) / 3.0);
+  { one Newton step from y0 with the residual y0^3 - m in dd }
+  y := DdMulD(Dd2Prod(y0, y0), y0);
+  r := DdAddD(y, -m);
+  Result := DdNearest(Dd2Sum(y0, -DdNearest(r) / (3.0 * y0 * y0)));
+  { that is within an ulp or so; the second step has the full precision }
+  y0 := Result;
+  y := DdMulD(Dd2Prod(y0, y0), y0);
+  r := DdDiv(DdAddD(y, -m), DdMulD(Dd2Prod(y0, y0), -3.0));
+  Result := DdLdexp(DdNearest(DdAddD(r, y0)), k);
+  if x < 0.0 then Result := -Result;
+end;
+
+function PyExp2(x: Double): Double;
+var k, kd: Integer; n: Double; r: TDd;
+begin
+  if x <> x then begin Result := x; Exit; end;
+  if x >= 1024.0 then begin Result := DdLdexp(1.0, 1024); Exit; end;
+  if x < -1080.0 then begin Result := 0.0; Exit; end;
+  n := DdRint(x);
+  k := Trunc(n);
+  r := DdExpCore(DdMulD(DdLn2, x - n), kd);           { x - n is exact }
+  Result := DdScale(r, k + kd);
+end;
+
+function PyLog1p(x: Double): Double;
+var z: Double;
+begin
+  if (x <> x) or (Abs(x) < 1.0e-17) or (x > 1.7976931348623157e308) then
+  begin Result := x; Exit; end;
+  if x <= -1.0 then
+  begin
+    z := 0.0;
+    if x < -1.0 then Result := z / z else Result := -1.0 / z;
+    Exit;
+  end;
+  Result := DdNearest(DdLog1p(DdOf(x)));
+end;
+
+function PyAsinh(x: Double): Double;
+var ax: Double; q, r: TDd;
+begin
+  ax := Abs(x);
+  { below 2^-28 the x^3/6 term is under a quarter ulp }
+  if (x <> x) or (ax < 3.7e-9) or (ax > 1.7976931348623157e308) then
+  begin Result := x; Exit; end;
+  if ax > 1.0e18 then
+    r := DdAdd(DdLogD(ax), DdLn2)
+  else
+  begin
+    { asinh x = ln1p(x + x^2 / (1 + sqrt(1 + x^2))) }
+    q := Dd2Prod(ax, ax);
+    q := DdDiv(q, DdAddD(DdSqrt(DdAddD(q, 1.0)), 1.0));
+    r := DdLog1p(DdAddD(q, ax));
+  end;
+  Result := DdNearest(r);
+  if x < 0.0 then Result := -Result;
+end;
+
+function PyAcosh(x: Double): Double;
+var t: TDd; z: Double;
+begin
+  if (x <> x) or (x > 1.7976931348623157e308) then begin Result := x; Exit; end;
+  if x < 1.0 then begin z := 0.0; Result := z / z; Exit; end;
+  if x = 1.0 then begin Result := 0.0; Exit; end;
+  if x > 1.0e18 then
+  begin
+    Result := DdNearest(DdAdd(DdLogD(x), DdLn2));
+    Exit;
+  end;
+  { with t = x - 1: acosh x = ln1p(t + sqrt(t (t + 2))) }
+  t := Dd2Sum(x, -1.0);
+  Result := DdNearest(DdLog1p(DdAdd(t, DdSqrt(DdMul(t, DdAddD(t, 2.0))))));
+end;
+
+function PyAtanh(x: Double): Double;
+var ax, z: Double;
+begin
+  ax := Abs(x);
+  if (x <> x) or (ax < 3.7e-9) then begin Result := x; Exit; end;
+  if ax >= 1.0 then
+  begin
+    z := 0.0;
+    if ax > 1.0 then Result := z / z else Result := x / z;
+    Exit;
+  end;
+  { atanh x = ln1p(2x / (1 - x)) / 2 }
+  Result := 0.5 * DdNearest(DdLog1p(DdDiv(DdOf(2.0 * ax), Dd2Sum(1.0, -ax))));
+  if x < 0.0 then Result := -Result;
+end;
+
+{ e^(-x^2) = the result times 2^k }
+function DdExpMinusSq(x: Double; var k: Integer): TDd;
+begin
+  Result := DdExpCore(DdMulD(Dd2Prod(x, x), -1.0), k);
+end;
+
+{ erf for 1e-200 < x < 3: 2/sqrt(pi) e^(-x^2) sum 2^n x^(2n+1) / (2n+1)!!. All
+  terms are positive, so nothing cancels. }
+function DdErfSeries(x: Double): TDd;
+var t, s, x2: TDd; n, k: Integer;
+begin
+  x2 := DdMulD(Dd2Prod(x, x), 2.0);
+  t := DdOf(x);
+  s := t;
+  n := 1;
+  while t.Hi > s.Hi * 1.0e-33 do
+  begin
+    t := DdDivD(DdMul(t, x2), Double(2 * n + 1));
+    s := DdAdd(s, t);
+    n := n + 1;
+  end;
+  t := DdExpMinusSq(x, k);
+  t.Hi := DdLdexp(t.Hi, k);
+  t.Lo := DdLdexp(t.Lo, k);
+  s := DdMul(s, t);
+  t.Hi := DdBits($3FF20DD750429B6D);                  { 2/sqrt(pi) }
+  t.Lo := DdBits($3C71AE3A914FED80);
+  Result := DdMul(s, t);
+end;
+
+{ erfc for x >= 3, times 2^-k: e^(-x^2)/sqrt(pi) over the continued fraction
+  x + (1/2)/(x + (2/2)/(x + (3/2)/(x + ...))). }
+function DdErfcFrac(x: Double; var k: Integer): TDd;
+var f, c: TDd; n: Integer;
+begin
+  f := DdOf(x);
+  for n := 24 + Trunc(600.0 / (x * x)) downto 1 do
+    f := DdAddD(DdDiv(DdOf(0.5 * n), f), x);
+  c.Hi := DdBits($3FE20DD750429B6D);                  { 1/sqrt(pi) }
+  c.Lo := DdBits($3C61AE3A914FED80);
+  Result := DdDiv(DdMul(DdExpMinusSq(x, k), c), f);
+end;
+
+function PyErf(x: Double): Double;
+var ax: Double; r: TDd; k: Integer;
+begin
+  if (x <> x) or (x = 0.0) then begin Result := x; Exit; end;
+  ax := Abs(x);
+  if ax >= 6.0 then Result := 1.0
+  else if ax >= 3.0 then
+  begin
+    r := DdErfcFrac(ax, k);
+    r.Hi := DdLdexp(r.Hi, k);
+    r.Lo := DdLdexp(r.Lo, k);
+    Result := DdNearest(DdAddD(DdMulD(r, -1.0), 1.0));
+  end
+  else if ax < 1.0e-200 then
+  begin
+    { 2x/sqrt(pi), scaled clear of the subnormals and rounded once }
+    r.Hi := DdBits($3FF20DD750429B6D);
+    r.Lo := DdBits($3C71AE3A914FED80);
+    Result := DdScale(DdMulD(r, DdLdexp(ax, 700)), -700);
+  end
+  else
+    Result := DdNearest(DdErfSeries(ax));
+  if x < 0.0 then Result := -Result;
+end;
+
+function PyErfc(x: Double): Double;
+var r: TDd; k: Integer;
+begin
+  if x <> x then begin Result := x; Exit; end;
+  if x > 28.0 then begin Result := 0.0; Exit; end;
+  if x < -6.0 then begin Result := 2.0; Exit; end;
+  if Abs(x) < 1.0e-20 then begin Result := 1.0; Exit; end;
+  if x >= 3.0 then
+  begin
+    r := DdErfcFrac(x, k);
+    Result := DdScale(r, k);
+    Exit;
+  end;
+  if x <= -3.0 then
+  begin
+    r := DdErfcFrac(-x, k);
+    r.Hi := DdLdexp(r.Hi, k);
+    r.Lo := DdLdexp(r.Lo, k);
+    Result := DdNearest(DdAddD(DdMulD(r, -1.0), 2.0));
+    Exit;
+  end;
+  if x > 0.0 then r := DdMulD(DdErfSeries(x), -1.0)
+  else r := DdErfSeries(-x);
+  Result := DdNearest(DdAddD(r, 1.0));
+end;
+
+{ CPython's gamma and lgamma (Modules/mathmodule.c): the Lanczos sum with
+  g = 6.02468..., N = 13. The elementary functions inside are the correctly
+  rounded ones, which is what libm answers nearly always. }
+const
+  LanczosG = 6.024680040776729583740234375;
+  LanczosGHalf = 5.524680040776729583740234375;
+  LanczosNum: array[0..12] of Double = (
+    23531376880.410759688572007674451636754734846804940,
+    42919803642.649098768957899047001988850926355848959,
+    35711959237.355668049440185451547166705960488635843,
+    17921034426.037209699919755754458931112671403265390,
+    6039542586.3520280050642916443072979210699388420708,
+    1439720407.3117216736632230727949123939715485786372,
+    248874557.86205415651146038641322942321632125127801,
+    31426415.585400194380614231628318205362874684987640,
+    2876370.6289353724412254090516208496135991145378768,
+    186056.26539522349504029498971604569928220784236328,
+    8071.6720023658162106380029022722506138218516325024,
+    210.82427775157934587250973392071336271166969580291,
+    2.5066282746310002701649081771338373386264310793408);
+  LanczosDen: array[0..12] of Double = (
+    0.0, 39916800.0, 120543840.0, 150917976.0, 105258076.0, 45995730.0,
+    13339535.0, 2637558.0, 357423.0, 32670.0, 1925.0, 66.0, 1.0);
+
+function LanczosSum(x: Double): Double;
+var num, den: Double; i: Integer;
+begin
+  num := 0.0; den := 0.0;
+  if x < 5.0 then
+    for i := 12 downto 0 do
+    begin
+      num := num * x + LanczosNum[i];
+      den := den * x + LanczosDen[i];
+    end
+  else
+    for i := 0 to 12 do
+    begin
+      num := num / x + LanczosNum[i];
+      den := den / x + LanczosDen[i];
+    end;
+  Result := num / den;
+end;
+
+function DdExpOf(x: Double): Double;
+var k: Integer; r: TDd;
+begin
+  r := DdExpCore(DdOf(x), k);
+  Result := DdScale(r, k);
+end;
+
+function DdPowOf(b, e: Double): Double;                { b > 0, a finite result }
+var k: Integer; r: TDd;
+begin
+  r := DdExpCore(DdMulD(DdLogD(b), e), k);
+  Result := DdScale(r, k);
+end;
+
+{ sin(pi x), x >= 0, by CPython's folding, with sin and cos rounded once }
+function DdSinPi(x: Double): Double;
+const pi1 = 3.141592653589793238462643383279502884197;
+var y: Double; q: Integer; sn, cs: TDd;
+begin
+  y := FMod(x, 2.0);
+  q := Trunc(2.0 * y + 0.5);
+  case q of
+    0: y := pi1 * y;
+    1: y := pi1 * (y - 0.5);
+    2: y := pi1 * (1.0 - y);
+    3: y := pi1 * (y - 1.5);
+  else
+    y := pi1 * (y - 2.0);
+  end;
+  if y = 0.0 then begin sn := DdOf(0.0); cs := DdOf(1.0); end
+  else SinCosDd(y, sn, cs);
+  if q = 1 then Result := DdNearest(cs)
+  else if q = 3 then Result := -DdNearest(cs)
+  else Result := DdNearest(sn);
+end;
+
+function PyGamma(x: Double): Double;
+const pi1 = 3.141592653589793238462643383279502884197;
+var ax, y, z, q, r, p, zero: Double; i: Integer;
+begin
+  zero := 0.0;
+  if (x <> x) or (x > 1.7976931348623157e308) then begin Result := x; Exit; end;
+  if x < -1.7976931348623157e308 then begin Result := zero / zero; Exit; end;
+  if x = 0.0 then begin Result := 1.0 / x; Exit; end;
+  ax := Abs(x);
+  if ax < 1.0e-20 then begin Result := 1.0 / x; Exit; end;
+  if (ax >= 4503599627370496.0) or (Int(x) = x) then
+  begin
+    if x < 0.0 then begin Result := zero / zero; Exit; end;
+    if x <= 23.0 then                                  { (x-1)! is exact }
+    begin
+      r := 1.0;
+      for i := 2 to Trunc(x) - 1 do r := r * i;
+      Result := r;
+      Exit;
+    end;
+  end;
+  if ax > 200.0 then
+  begin
+    if x < 0.0 then Result := -zero / DdSinPi(ax) else Result := 1.0 / zero;
+    Exit;
+  end;
+  y := ax + LanczosGHalf;
+  { z = the rounding error of y, folded back in below }
+  if ax > LanczosGHalf then
+  begin q := y - ax; z := q - LanczosGHalf; end
+  else
+  begin q := y - LanczosGHalf; z := q - ax; end;
+  z := z * LanczosG / y;
+  if x < 0.0 then
+  begin
+    r := -pi1 / DdSinPi(ax) / ax * DdExpOf(y) / LanczosSum(ax);
+    r := r - z * r;
+    if ax < 140.0 then r := r / DdPowOf(y, ax - 0.5)
+    else
+    begin
+      p := DdPowOf(y, ax / 2.0 - 0.25);
+      r := r / p;
+      r := r / p;
+    end;
+  end
+  else
+  begin
+    r := LanczosSum(ax) / DdExpOf(y);
+    r := r + z * r;
+    if ax < 140.0 then r := r * DdPowOf(y, ax - 0.5)
+    else
+    begin
+      p := DdPowOf(y, ax / 2.0 - 0.25);
+      r := r * p;
+      r := r * p;
+    end;
+  end;
+  Result := r;
+end;
+
+function PyLGamma(x: Double): Double;
+var ax, r, zero: Double;
+begin
+  zero := 0.0;
+  if x <> x then begin Result := x; Exit; end;
+  ax := Abs(x);
+  if ax > 1.7976931348623157e308 then begin Result := ax; Exit; end;
+  if (x <= 2.0) and ((ax >= 4503599627370496.0) or (Int(x) = x)) then
+  begin
+    if x <= 0.0 then Result := 1.0 / zero else Result := 0.0;
+    Exit;
+  end;
+  if ax < 1.0e-20 then
+  begin
+    Result := -DdNearest(DdLogD(ax));
+    Exit;
+  end;
+  r := DdNearest(DdLogD(LanczosSum(ax))) - LanczosG;
+  r := r + (ax - 0.5) * (DdNearest(DdLogD(ax + LanczosG - 0.5)) - 1.0);
+  if x < 0.0 then
+    r := 1.144729885849400174143427351353058711647
+         - DdNearest(DdLogD(Abs(DdSinPi(ax)))) - DdNearest(DdLogD(ax)) - r;
+  Result := r;
 end;
 
 end.

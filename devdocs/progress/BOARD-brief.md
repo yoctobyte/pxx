@@ -5,11 +5,10 @@ _ranked queue head, live locks, and what not to claim. Full grid with_
 _summaries: [`BOARD.md`](./BOARD.md). Per-track queue:_
 _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 
-`working:4 unfinished:49 blocked:9 backlog:5 backlog_new:2 backlog-umbrella:16 backlog-core:111 backlog-nilpy:63 backlog-tools:71 backlog-pascal:8 backlog-decide:48 backlog-libs:23 backlog-cfront:22 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:3 experimental:20 rainy-day:51 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:155 done:5593 rejected:90`
+`working:3 unfinished:49 blocked:9 backlog:6 backlog_new:2 backlog-umbrella:16 backlog-core:112 backlog-nilpy:61 backlog-tools:71 backlog-pascal:8 backlog-decide:48 backlog-libs:23 backlog-cfront:23 backlog-web:9 backlog-windows:2 backlog-docs:1 backlog-esp:3 experimental:20 rainy-day:51 low-prio:79 known-incompat:6 float:23 done-followup:3 decided:155 done:5604 rejected:90`
 
 ## Held now (working/ — do not touch these files)
 
-- `feature-nodisx-gcc-4-7-4-built-by-pxx` [A] — owner: pxx2
 - `feature-port-freebsd-native` [A] — owner: pxx2-bsd
 - `feature-port-libc-family-openbsd-netbsd-minix` [A] — owner: pxx2 (taken over 2026-12-22 from pxx2-bsd, which is not running; no unlanded work found: no branch, stash or worktree of its own)
 - `feature-port-windows-pe` [M] — owner: the kernels session (BSD/Minix/OpenBSD ports)
@@ -78,7 +77,7 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `regression-test-sqlite-threads-aarch64-output-mismatch-untracked-since-08-29` [A]
 - `task-e-decompose-a-lekkerzeilen-roofs-frame-so-two-perf-tickets-stop-guessing-at-their-own-prize` [E]
 
-## Ready — top 30 of 401, ranked
+## Ready — top 30 of 402, ranked
 
 - `[p 95] [A]` perf-a-every-return-releases-every-managed-local-even-the-untouched-ones (unblocks 1)
 - `[p 95] [N]` perf-n-one-computed-getattr-in-any-imported-module-boxes-every-method-in-the-program (unblocks 1)
@@ -111,4 +110,4 @@ _`tools/progress.sh ready --track X`; single pick: `next --track X`._
 - `[p 65] [P]` bug-p-a-class-nested-type-as-a-specialization-argument-resolves-at-unit-scope (unblocks 1)
 - `[p 65] [A]` bug-a-a-foreign-thread-shares-the-main-thread-s-heap-magazine
 
-_371 more ready — `tools/progress.sh ready --track X` for a lane's full queue._
+_372 more ready — `tools/progress.sh ready --track X` for a lane's full queue._

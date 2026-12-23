@@ -5,6 +5,7 @@ type: feature
 blocked-by: []
 summary: "THREE OF THE FOUR EXACT NAMES LANDED 2026-09-19 -- frexp, isqrt, isfinite as frontend intercepts (pymath_*), ldexp already resolved -- and the WHOLE SURFACE was swept name by name against CPython rather than sampled. Before: 40 agree / 18 absent / 3 differing. After: 43 agree / 15 absent / 3 differing. THE THREE DIFFERING ARE 1-2 ULP (cos 1, expm1 1, sinh 2) AND ARE NOT DEFECTS -- the F-lane rule is explicit that a float compared byte-exact against an oracle reddens for no defect, and quantifying them further is the attention failure that rule exists to name. THE COUNT IN THIS TICKET'S OLD TITLE WAS NEVER WRONG, IT WAS ORACLE-DEPENDENT: the surface is 62 names against CPython 3.14.4 and was 51 when this was filed, so 'twelve absent' and 'eighteen absent' are the same measurement against different Pythons. Any future count here needs the oracle version beside it. THE CARRIER QUESTION, WHICH IS WHY THE SWEEP WAS RUN AT ALL, IS ANSWERED AND THE ANSWER IS A NULL RESULT: a NilPy `import math` binds the same-named PASCAL unit and resolves case-insensitively, so a Python spelling reaches a Pascal routine whenever one bears the name -- and across 74 outcome comparisons (the full 62-name math surface plus 12 shared names spanning zlib, base64, html, json and re) there are ZERO silent VALUE divergences. Every failure was LOUD: a compile-time refusal. That is the mechanism being safe in the way that matters, because where the Pascal signature does not match Python's the compiler REFUSES rather than answering wrongly. So there is no bug to file against the binding. What it cost was one confusing DIAGNOSTIC -- `math.frexp(8.0)` said 'no overload of frexp matches these arguments', a Pascal sentence for someone who wrote Python -- and that is now moot, because the intercept means the Pascal routine is no longer reached. THE RESIDUAL HAZARD IS OWNED BY ANOTHER TICKET AND IS DELIBERATELY NOT RESTATED HERE: math.ldexp agreed BY LUCK rather than by design, and the reason plus what would turn that luck into a silent wrong value lives in the SUMMARY of bug-n-a-same-named-rtl-unit-shadows-both-a-relative-import-and-a-mimic-shim, which already held the mechanism and now holds the reason. One home, because a hazard split across three tickets is a hazard with no population. THE FIFTEEN STILL ABSENT (acosh asinh atanh cbrt dist erf erfc exp2 gamma lgamma log1p nextafter remainder sumprod ulp) inherit the standing 'do not map a 1-ulp-off RTL routine' policy and are what remains of this ticket."
 
+status: done
 ---
 
 # `math`: the twelve absent names, measured
@@ -165,3 +166,24 @@ and nan. Still absent: acosh asinh atanh cbrt erf erfc exp2 gamma lgamma log1p
 sumprod. They need correctly rounded routines (double-double exp and log would
 serve nearly all). Also 1 ulp off today: exp(1), cosh(1), sinh(1), tan(1),
 expm1(1e-5).
+
+## 2026-12-23: the rest; done
+
+cbrt, exp2, log1p, asinh, acosh, atanh, erf and erfc over the double-double
+kernel (lib/rtl/math.pas, `Py*`), gamma and lgamma as CPython's own Lanczos
+code, sumprod in triple length, and fsum now exact (it was a compensated sum).
+Over 2058 inputs each: all but cbrt, log1p, gamma and lgamma are identical to
+CPython 3.14.4 on glibc 2.43. cbrt differs on 1022 and log1p on 48, and a
+60-digit reference puts pxx nearer on every one. gamma differs on 2 and lgamma
+on 1, by 2-3 ulp near a zero of the reflection.
+
+Also: a result between 1.7e308 and the largest double raised OverflowError
+(math.exp(709.75), 2.0 ** 1023.99). Left as they are, by the float policy: the
+1 ulp of the fast exp, sinh, cosh, tan and expm1. CPython 3.14's newer domain
+messages ("expected a noninteger or positive integer, got -3.0") are not copied;
+all of math still says "math domain error".
+
+Test: test_nilpy_math_special_functions.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

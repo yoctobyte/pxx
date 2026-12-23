@@ -4,7 +4,7 @@ prio: 15
 type: compat
 blocked-by: []
 summary: "`repr()` escapes only below U+0080, so C1 controls, NBSP and non-printable astral characters print raw where CPython escapes them: repr(chr(0x80)) is the raw byte here and '\\x80' in CPython. Everything below 0x80 is already correct. Output FORMATTING of a non-float value, so compat at low prio by CLAUDE.md's table."
-status: backlog
+status: done
 owner: unassigned
 ---
 
@@ -62,3 +62,15 @@ tables; leaving it out is a smaller divergence than the C1 gap and can stay.
 
 Whoever takes it: say in the commit which of those two tiers landed, so the
 ticket does not read as fully closed when only the cheap half is done.
+
+## 2026-12-23: both tiers; done
+
+The full table went in (two Word arrays, 2.9 KB, not on ESP: there only C1,
+NBSP and the surrogates are escaped). repr() equals CPython 3.14 on every code
+point outside the surrogates. With it: str.isprintable, and ascii(), which
+wrote the UTF-8 bytes as \xNN instead of \xe9 / \u65e5 / \U0001f600.
+
+Test: test_nilpy_repr_unicode_printable.
+
+## Log
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

@@ -1,0 +1,6 @@
+484214810
+"a\x80\xa0\u200b\ue000\ufeff\U0010ffff é日😀 'q'"
+"h\xe9\U0001f600\n'" ['\u65e5']
+['\x85'] {'\xad': 1} '\x9f' '\x81'
+True True False False
+True False
