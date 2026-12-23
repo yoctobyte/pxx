@@ -1,6 +1,6 @@
 ---
 title: "C++17: the mangler's type memo (CxbTypeMemo) is overwritten early in mangling"
-status: open
+status: done
 priority: 95
 area: cxx17-frontend
 created: 2026-12-23
@@ -46,3 +46,13 @@ Note 20055 = $4E57 and the garbage keeps its low byte $57.
 Small cases mangle like g++ (enable_if_t of a value member, with a
 defaulted parameter, inherited from a base, in a namespace):
 /data/tmp/nj-red/fl/ei.cpp and ei2.cpp.
+
+## Fixed 2026-12-23 (claude-pxx)
+
+A gdb hardware watchpoint on the memo's length word (debug build with
+--map, ASLR off) stopped in CxbType at `CxbTypeMemo[t] := r` with t = -1:
+CxbType was called with no type, and the store to slot -1 is the upper
+half of the length word. CxbType now refuses t < 0 (CxbErr, so the
+emitter keeps its local name). The row mangles as g++ again:
+_ZSt14__relocate_a_1IiiENSt9enable_ifIXsrSt24__is_bitwise_relocatableIT_vE5valueEPS2_E4typeES4_S4_S4_RSaIT0_E.
+Which caller passes -1 is not chased.

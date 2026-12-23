@@ -643,6 +643,20 @@ end;
 function CxbType(t: Integer): Integer;
 var r, dn, l: Integer; sf: Boolean;
 begin
+  { NO TYPE (-1) IS AN ERROR, NOT A MEMO SLOT. CxbType(-1) read CtTKind[-1]
+    and then stored CxbTypeMemo[-1] := r: the upper half of the memo's own
+    length word (caught with a hardware watchpoint), so Length(CxbTypeMemo)
+    turned into garbage, CxbGrow stopped growing it, and every type made
+    later read a stale slot. A function name then mangled with a `?` in it
+    (`_ZSt14__relocate_a_1IiiE?PT_...`, row
+    injected_name_alias_and_value_pattern_expansion).
+    bug-cxx17-the-mangler-type-memo-is-overwritten }
+  if t < 0 then
+  begin
+    CxbErr := 'no type';
+    Result := CxaTyBuiltin('?');
+    Exit;
+  end;
   CxbGrow;
   r := CxbMemoGet(CxbTypeMemo, t);
   if r >= 0 then begin Result := r; Exit; end;
