@@ -6061,6 +6061,21 @@ begin
             (CtTB[e] in [ctbChar, ctbSChar, ctbUChar, ctbWChar, ctbChar16, ctbChar32, ctbChar8]);
 end;
 
+{ element k of list n (after prev) is `{"lit"}` for a char array et: the
+  braces are optional ([dcl.init.string]), so the literal takes k's place
+  in the chain. Returns the element now at k's place. }
+function CxsUnbraceStr(n, prev, k, et: Integer): Integer;
+var s: Integer;
+begin
+  Result := k;
+  if (k < 0) or (CtNKind[k] <> cnkInitList) then Exit;
+  s := CtNKid[k];
+  if (s < 0) or (CtNNext[s] >= 0) or (CtNKind[s] <> cnkStrLit) or not CxsIsCharArray(et) then Exit;
+  CtNNext[s] := CtNNext[k];
+  if prev < 0 then CtNKid[n] := s else CtNNext[prev] := s;
+  Result := s;
+end;
+
 function CxsElide(n, prev, k, et: Integer): Integer;
 var il, last, cnt, want, kt: Integer;
 begin
@@ -6596,6 +6611,7 @@ begin
       { brace elision: `std::array<int, 3> a = {1, 2, 3}` fills the member
         array _M_elems; `Q q = {4, 5, 6}` its member P from 4 and 5 }
       k := CxsElide(n, prev, k, ft);
+      k := CxsUnbraceStr(n, prev, k, ft);
       if CtNKind[k] = cnkInitList then CxsInitListTo(k, CtDType[f])
       else if (CtNKind[k] = cnkStrLit) and (CtNIVal[k] > 1) and CxsIsCharArray(ft) then
       begin
@@ -6667,6 +6683,7 @@ begin
     while k >= 0 do
     begin
       k := CxsElide(n, prev, k, CtTSub[t]);
+      k := CxsUnbraceStr(n, prev, k, CtTSub[t]);
       if (CtNKind[k] = cnkStrLit) and (CtNIVal[k] > 1) and CxsIsCharArray(CtTSub[t]) then CxsWideLitToList(k);
       if CtNKind[k] = cnkInitList then CxsInitListTo(k, CtTSub[t])
       else if (CtNKind[k] = cnkStrLit) and (CtTKind[CtUnqual(CtTSub[t])] = ctkArray) then
@@ -7322,6 +7339,15 @@ begin
   if i < 0 then Exit;
   if CtTKind[t] = ctkArray then
   begin
+    { `char s[] {"lit"}`, `char s[] = {"lit"}`: the braces around a string
+      literal are optional ([dcl.init.string]); the list was one element,
+      so s had one char, the literal's address }
+    if (CtNKind[i] = cnkInitList) and (CtNKid[i] >= 0) and (CtNNext[CtNKid[i]] < 0) and
+       (CtNKind[CtNKid[i]] = cnkStrLit) and CxsIsCharArray(t) then
+    begin
+      i := CtNKid[i];
+      Result := i;
+    end;
     if (CtNKind[i] = cnkStrLit) and (CtNIVal[i] > 1) and CxsIsCharArray(t) then CxsWideLitToList(i);
     if CtNKind[i] = cnkInitList then
     begin
