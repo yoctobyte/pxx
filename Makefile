@@ -23975,6 +23975,8 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_sse_immediates_that_are_not_constant "$$($(TESTTMP)/c_sse_immediates_that_are_not_constant)" "$$(cat test/c_sse_immediates_that_are_not_constant.expected)"
 	$(COMPILER) test/c_sse_scalar_intrinsics_inline.c $(TESTTMP)/c_sse_scalar_intrinsics_inline > /dev/null
 	tools/expect_same.sh c_sse_scalar_intrinsics_inline "$$($(TESTTMP)/c_sse_scalar_intrinsics_inline)" "$$(cat test/c_sse_scalar_intrinsics_inline.expected)"
+	$(COMPILER) test/c_enum_types_and_expression_types.c $(TESTTMP)/c_enum_types_and_expression_types > /dev/null
+	tools/expect_same.sh c_enum_types_and_expression_types "$$($(TESTTMP)/c_enum_types_and_expression_types)" "$$(cat test/c_enum_types_and_expression_types.expected)"
 	$(COMPILER) test/c_crtl_string_scans.c $(TESTTMP)/c_crtl_string_scans > /dev/null
 	tools/expect_same.sh c_crtl_string_scans "$$($(TESTTMP)/c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	$(COMPILER) test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random > /dev/null

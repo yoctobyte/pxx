@@ -1,7 +1,7 @@
 ---
 slug: bug-a-a-foreign-thread-shares-the-main-thread-s-heap-magazine
 track: A
-prio: 65
+prio: 25
 type: bug
 blocked-by: [decide-a-a-foreign-thread-needs-its-own-tls-block-and-the-bounds-are-the-hard-part]
 status: backlog
@@ -233,3 +233,7 @@ and has not been measured.
 A C or C++ executable that links libc now keeps its thread_local variables in
 libc's TLS (bug-a-a-c-thread-local-is-shared-by-threads-libc-makes). What is
 left here is pxx's own block: the heap magazine and the other gs slots.
+
+Prio 25 from 65 the same day: a shared magazine is correct (its guard is atomic)
+and a foreign thread gets its own block at its first `try`. What is left is the
+speed of a foreign thread that allocates and never enters a `try`.

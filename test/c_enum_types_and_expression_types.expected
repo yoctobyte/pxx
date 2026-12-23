@@ -1,0 +1,24 @@
+0 1 0 0 0 0 1 0 0
+0 0 0 1 0 0 0
+1 1 0 1
+4294967295 0 -2
+-1 4294967295 0 4.29497e+09
+1 1 1
+n 0
+n -1
+max
+4 4 4 8 8 4
+2147483648 4294967297 -4294967296 0
+inner 1
+inner 0
+inner 1
+outer 0
+8 8 8 8
+4 4 16 4
+1 8 4
+1 1 1 4
+01101
+uint int int uint uint
+int* int* int* int* int*
+llong ullong llong llong llong
+ldouble bool bool* void* llong* double

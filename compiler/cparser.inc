@@ -2144,7 +2144,8 @@ begin
       one := AllocNode(AN_INT_LIT); ASTIVal[one] := 0; ASTTk[one] := Ord(tyInteger);
       node := AllocNode(AN_BINOP); ASTIVal[node] := Ord(tkEq);
       ASTLeft[node] := asn; ASTRight[node] := one; ASTTk[node] := Ord(tyBoolean);
-      Result := node;
+      Result := AllocNode(AN_PTR_CAST);       { of type _Bool, as `(_Bool)e` }
+      ASTLeft[Result] := node; ASTIVal[Result] := -1; ASTTk[Result] := Ord(tyBool8);
       Exit;
     end;
     one := AllocNode(AN_INT_LIT); ASTIVal[one] := 0; ASTTk[one] := Ord(tyInteger);
@@ -2157,7 +2158,8 @@ begin
     ASTLeft[node] := CCondOf(lv);
     ASTRight[node] := sum;
     ASTTk[node] := Ord(tyInteger);
-    Result := node;
+    Result := AllocNode(AN_PTR_CAST);
+    ASTLeft[Result] := node; ASTIVal[Result] := -1; ASTTk[Result] := Ord(tyBool8);
     Exit;
   end;
   if (ASTKind[lv] = AN_FIELD) and (ASTLeft[lv] >= 0) then
@@ -2314,6 +2316,11 @@ begin
     tyUInt64:            Result := cgULong;
     tySingle:            Result := cgFloat;
     tyDouble:            Result := cgDouble;
+    { these three were `unknown`, which is also void's: `_Bool *` met `void *:` }
+    tyExtended:          Result := cgLDouble;
+    tyBool8:             Result := cgBool;
+    tyNativeInt:         if TARGET_PTR_SIZE = 8 then Result := cgLong else Result := cgInt;
+    tyNativeUInt:        if TARGET_PTR_SIZE = 8 then Result := cgULong else Result := cgUInt;
     tyRecord:            Result := cgStruct;
     tyPointer:           Result := cgPtr;
     else                 Result := cgUnknown;
@@ -2391,6 +2398,28 @@ begin
       Result := CFieldLongRank(CNodeFieldIdx(node));
     AN_CALL:
       Result := CRetLongRank(ASTIVal[node]);
+    { the operand's type of one: `-x`, `x++`, `x = y`, `x += y` }
+    AN_NEG, AN_NOT, AN_INCDEC, AN_COMPOUND_ASSIGN, AN_ASSIGN:
+      if TypeSlotSize(IntToTypeKind(ASTTk[node])) >= TARGET_PTR_SIZE then Result := CExprLongRank(ASTLeft[node]);
+    AN_COMMA:
+      Result := CExprLongRank(ASTRight[node]);
+    AN_TERNARY:
+      if (ASTRight[node] >= 0) and (ASTKind[ASTRight[node]] = AN_PAIR) and
+         (TypeSlotSize(IntToTypeKind(ASTTk[node])) >= TARGET_PTR_SIZE) then
+      begin
+        Result := CExprLongRank(ASTLeft[ASTRight[node]]);
+        rr := CExprLongRank(ASTRight[ASTRight[node]]);
+        if rr > Result then Result := rr;
+      end;
+    { an element or `*p`: the rank of the base the array or pointer was declared with }
+    AN_INDEX, AN_DEREF:
+      if (ASTLeft[node] >= 0) and (ASTKind[ASTLeft[node]] in [AN_IDENT, AN_INDEX, AN_BINOP, AN_FIELD, AN_CALL]) and
+         (IntToTypeKind(ASTTk[node]) in [tyInt32, tyUInt32, tyInteger, tyInt64, tyUInt64]) then
+      begin
+        lr := ASTLeft[node];
+        while (lr >= 0) and (ASTKind[lr] in [AN_BINOP, AN_INDEX]) do lr := ASTLeft[lr];
+        Result := CExprLongRank(lr);
+      end;
     AN_BINOP:
       begin
         { A SHIFT takes its type from the left operand alone (`1L << n` is long,
@@ -2610,6 +2639,14 @@ begin
         if (b > 0) and (CGKindA[b] = cgPtr) and (CGSubA[b] > 0) and
            (CGKindA[CGSubA[b]] = cgPtr) and (CGSubA[CGSubA[b]] > 0) then
           Result := CGSubA[b];
+      end;
+    { `p++`, `p += n`, `p = q`: p's type; `(a, p)`: p's }
+    AN_INCDEC, AN_COMPOUND_ASSIGN, AN_ASSIGN, AN_COMMA:
+      begin
+        if IntToTypeKind(ASTTk[node]) <> tyPointer then Exit;
+        if ASTKind[node] = AN_COMMA then b := CGConvControlling(CExprCG(ASTRight[node]))
+        else b := CGConvControlling(CExprCG(ASTLeft[node]));
+        if (b > 0) and (CGKindA[b] = cgPtr) and (CGSubA[b] > 0) then Result := b;
       end;
     AN_BINOP:
       begin
@@ -5958,6 +5995,40 @@ begin
   end;
 end;
 
+{ The same question for an operand that starts with `*` (CurTok is the first):
+  is it only stars, one name or parenthesised group, and its selectors? The
+  arm that sizes `*p` from the symbol read `*p ? *p : 0L` as `*p`.
+  bug-c-sizeof-of-an-expression-that-starts-with-a-dereference }
+function CSizeofStarOperandIsWhole: Boolean;
+var i, depth: Integer; sawPrimary: Boolean;
+begin
+  CSizeofStarOperandIsWhole := False;
+  i := TokPos - 1;
+  depth := 0;
+  sawPrimary := False;
+  while i < TokCount do
+  begin
+    if (Tokens[i].Kind = tkLBrack) or (Tokens[i].Kind = tkLParen) then
+    begin
+      Inc(depth);
+      sawPrimary := True;
+    end
+    else if (Tokens[i].Kind = tkRBrack) or (Tokens[i].Kind = tkRParen) then
+    begin
+      if depth = 0 then begin CSizeofStarOperandIsWhole := True; Exit; end;
+      Dec(depth);
+    end
+    else if depth = 0 then
+      case Tokens[i].Kind of
+        tkStar, tkConst: if sawPrimary then Exit;
+        tkDot: ;
+        tkIdent: sawPrimary := True;
+      else Exit;
+      end;
+    Inc(i);
+  end;
+end;
+
 { Defined below (with the cast parsing it peeks for), and called from
   ParseCSizeof above it — the FPC seed compiles these includes in order, so the
   forward is what keeps the seed build working. See
@@ -6853,7 +6924,7 @@ begin
         end;
       end;
     end
-    else if CurTok.Kind = tkStar then
+    else if (CurTok.Kind = tkStar) and CSizeofStarOperandIsWhole then
     begin
       { `sizeof(*p)` -> size of the pointed-at type, not the pointer. Without
         this the operand fell through to the default pointer size, so e.g. lua's
@@ -7087,7 +7158,8 @@ begin
         { back to the first token inside the `(`, the position savedPos names }
         TokPos := savedPos - 1; Next;
       end;
-      node := ParseCCommaExpr;   { `sizeof (a, b)` is b's }
+      if CurTok.Kind = tkBegin then node := ParseCStmtExprAST   { `sizeof ({ ... })` }
+      else node := ParseCCommaExpr;   { `sizeof (a, b)` is b's }
       { SIZING BY THE RESULT TYPE IS WRONG FOR AN ARRAY OBJECT, and this is the
         one place that reads a node rather than a token walk, so it is the one
         place that had no array rule. An array-typed expression yields its
@@ -10599,20 +10671,54 @@ var i: Integer;
 begin
   Result := -1;
   if tag = '' then Exit;
-  for i := CEnumFixedCount - 1 downto 0 do
+  i := CEnumFixedHead[NameFoldHash(tag) and 1023] - 1;
+  while i >= 0 do
+  begin
     if CEnumFixedTag[i] = tag then begin Result := i; Exit; end;
+    i := CEnumFixedPrev[i];
+  end;
+end;
+
+{ the end of a block: the tags it defined (entries from mark on) go }
+procedure CEnumLeaveBlock(mark: Integer);
+begin
+  while CEnumFixedCount > mark do
+  begin
+    Dec(CEnumFixedCount);
+    CEnumFixedHead[NameFoldHash(CEnumFixedTag[CEnumFixedCount]) and 1023] := CEnumFixedPrev[CEnumFixedCount] + 1;
+  end;
+end;
+
+{ The type of the enum whose body was just read, as gcc picks it: unsigned int,
+  int when an enumerator is negative, a 64-bit type when the values need it.
+  bug-c-an-enum-without-negative-values-is-signed }
+function CEnumTypeOfBody: TTypeKind;
+begin
+  if CEnumBodyMin < 0 then
+  begin
+    if (CEnumBodyMin < -2147483648) or (CEnumBodyMax > 2147483647) then CEnumTypeOfBody := tyInt64
+    else CEnumTypeOfBody := tyInt32;
+  end
+  else if CEnumBodyMax > 4294967295 then CEnumTypeOfBody := tyUInt64
+  else CEnumTypeOfBody := tyUInt32;
 end;
 
 procedure CEnumFixedNote(const tag: AnsiString; tk: TTypeKind);
-var i: Integer;
+var h: Integer;
 begin
   if tag = '' then Exit;
-  i := CEnumFixedFind(tag);
-  if i >= 0 then begin CEnumFixedTk[i] := tk; Exit; end;
-  if CEnumFixedCount >= MAX_C_ENUM_FIXED then Error('too many C enums with a fixed underlying type');
+  if CEnumFixedCount >= Length(CEnumFixedTag) then
+  begin
+    SetLength(CEnumFixedTag, CEnumFixedCount * 2 + 256);
+    SetLength(CEnumFixedTk, CEnumFixedCount * 2 + 256);
+    SetLength(CEnumFixedPrev, CEnumFixedCount * 2 + 256);
+  end;
+  h := NameFoldHash(tag) and 1023;
   CEnumFixedTag[CEnumFixedCount] := tag;
   CEnumFixedTk[CEnumFixedCount] := tk;
+  CEnumFixedPrev[CEnumFixedCount] := CEnumFixedHead[h] - 1;
   Inc(CEnumFixedCount);
+  CEnumFixedHead[h] := CEnumFixedCount;
 end;
 
 { CurTok is the `:` after `enum [tag]`. True when what follows is a type (so
@@ -10689,7 +10795,8 @@ var
   fpNameOff, fpNameLen: Integer;   { name token off/len, kept local — a recursive ParseCDeclType (params) resets the globals }
   enumTag: AnsiString;   { `enum Tag`: its tag, for C23's fixed underlying type }
   enumTk: TTypeKind;     { the enum's type: int or the fixed one }
-  enumFixed: Boolean;    { the base is a C23 fixed enum type: keep it as resolved }
+  enumFixed: Boolean;    { the base is an enum's type: keep it as resolved }
+  enumColon: Boolean;    { ...given by C23's `: T` }
   vecLog, declTok0: Integer;   { vector_size among the specifiers; the first one's token }
   fpArrLen: Integer;               { array dimension of `(*name[N])` — kept local, restored after the param recursion resets the global }
   fpStars: Integer;                { stars in the `(*..name)` group: 2 = pointer to a function pointer }
@@ -11018,13 +11125,15 @@ begin
             Next;
             enumTag := '';
             if CurTok.Kind = tkIdent then begin enumTag := CurTok.SVal; Next; end;
-            { the enum's type: int, unless C23 gave it a fixed one (here, or at
-              the tag's definition) }
-            enumTk := tyInt32;
+            enumColon := False;
+            { the enum's type: C23's fixed one, or what its values need (here, or
+              at the tag's definition); a tag not defined yet is unsigned int }
+            enumTk := tyUInt32;
             if CEnumColonIsFixedType then
             begin
               enumTk := CEnumReadFixedType;
               CEnumFixedNote(enumTag, enumTk);
+              enumColon := True;
             end
             else if CEnumFixedFind(enumTag) >= 0 then
               enumTk := CEnumFixedTk[CEnumFixedFind(enumTag)];
@@ -11032,10 +11141,19 @@ begin
               e.g. a struct member or a typedef/global var) must be consumed here
               and its enumerators registered — otherwise the `{...}` is left for
               the declarator reader (stray-token error / desync) and A/B fold to
-              0 as unknown idents. The enum type itself is just int. }
-            if CurTok.Kind = tkBegin then ParseCEnumBody;
-            base := enumTk; sawBase := True; CTypeBaseIsEnum := True;
-            enumFixed := enumTk <> tyInt32;
+              0 as unknown idents. }
+            if CurTok.Kind = tkBegin then
+            begin
+              ParseCEnumBody;
+              if not enumColon then
+              begin
+                enumTk := CEnumTypeOfBody;
+                CEnumFixedNote(enumTag, enumTk);
+              end;
+            end;
+            base := enumTk; sawBase := True;
+            CTypeBaseIsEnum := enumTk in [tyUInt8, tyUInt16, tyUInt32, tyUInt64];
+            enumFixed := True;
           end
           else
           begin
@@ -11121,7 +11239,7 @@ begin
   else if isTypedef then
     Result := base               { typedef carries its own resolved kind }
   else if enumFixed then
-    Result := base               { C23 `enum E : T`: T, already resolved }
+    Result := base               { an enum's type, already resolved }
   else if isFloatTy then
   begin
     Result := base;
@@ -16895,7 +17013,7 @@ begin
 end;
 
 function ParseCBlockAST: Integer;
-var blockNode, seqNode, stmtNode, lastSeq, scopeMark, si, hh, hj, tagMark, labMark: Integer;
+var blockNode, seqNode, stmtNode, lastSeq, scopeMark, si, hh, hj, tagMark, enumMark, labMark: Integer;
 begin
   Expect(tkBegin, '{');
   labMark := CLocalLabCount;
@@ -16906,6 +17024,7 @@ begin
     `int v = btype.ref->v` in a nested block; without scoping it clobbered
     the outer v and pushed a garbage symbol token. }
   tagMark := CTagEnterBlock;
+  enumMark := CEnumFixedCount;
   scopeMark := SymCount;
   blockNode := AllocNode(AN_BLOCK);
   lastSeq := -1;
@@ -16939,6 +17058,7 @@ begin
   end;
   Expect(tkEnd, '}');
   CTagLeaveBlock(tagMark);
+  CEnumLeaveBlock(enumMark);
   CLocalLabCount := labMark;
   { End of scope: unhook this block's locals from their hash chains so name
     lookup can't bind them anymore. AST nodes already hold sym INDICES, which
@@ -16983,13 +17103,14 @@ begin
 end;
 
 function ParseCStmtExprAST: Integer;
-var blockNode, seqNode, stmtNode, lastSeq, scopeMark, si, hh, hj, tagMark: Integer;
+var blockNode, seqNode, stmtNode, lastSeq, scopeMark, si, hh, hj, tagMark, enumMark: Integer;
     prevStmt, valNode, comma, labMark, lq, lq2: Integer;
     clHead, clTail, clTmp, clAsn, clId: Integer;
 begin
   Expect(tkBegin, '{');
   labMark := CLocalLabCount;
   tagMark := CTagEnterBlock;
+  enumMark := CEnumFixedCount;
   scopeMark := SymCount;
   blockNode := AllocNode(AN_BLOCK);
   lastSeq := -1;
@@ -17017,6 +17138,7 @@ begin
   CCleanCalls(CBlockDepth - 1, clHead, clTail);
   CCleanPop(CBlockDepth - 1);
   CTagLeaveBlock(tagMark);
+  CEnumLeaveBlock(enumMark);
   CLocalLabCount := labMark;
   { A LABELLED last statement (`out: 1;`, the local-label idiom) arrives as
     AN_BLOCK(SEQ(AN_LABEL, SEQ(expr))). Its value is the expression's, so the
@@ -19278,7 +19400,8 @@ begin
 end;
 
 procedure ParseCGlobalVarDecl;
-var baseTk: TTypeKind; name: AnsiString; depth, idx, recBase, fldI, fOff, fTk, fSz: Integer;
+var gRank: Integer;
+    baseTk: TTypeKind; name: AnsiString; depth, idx, recBase, fldI, fOff, fTk, fSz: Integer;
     recId, initSymIdx, procIdx, initOff, di, rangeHiG, gk, gBr: Integer; wasArr, gZeroLen: Boolean; initV: Int64;
     gSpelled: Integer;   { CTypeSpelledStars of the first declarator }
     initDim, initIx, initSpan, fk: Integer;
@@ -19881,6 +20004,8 @@ begin
   if gHadStar and (CTypeTdLvl >= 2) then gSibLvl := CTypeTdLvl
   else if gHadStar and CTypeTdPtrFolded then gSibLvl := 1;
   gBaseConst := CTypeBaseConst;
+  gRank := 0;
+  if CTypeLongLong then gRank := 2 else if CTypeLong then gRank := 1;
   gFirstTk := baseTk; gFirstRec := recId;
   gFirstPtrDepth := CTypePtrDepth; gFirstElemTk := CTypeElemTk;
   gFirstElemRec := CTypeElemRec; gFirstPtrBaseTk := CTypePtrBaseTk;
@@ -20319,6 +20444,7 @@ begin
     begin
       if Length(CSymBaseConst) <= idx then SetLength(CSymBaseConst, idx + 4096);
       CSymBaseConst[idx] := gBaseConst;
+      SymCLongRank[idx] := gRank;   { _Generic: `long long` is not `long` }
     end;
     { An initialised C global goes to .data now, before any code can capture
       its .bss offset; its initialiser is baked there when it is replayed.
@@ -29936,14 +30062,14 @@ begin
 end;
 
 { Parse an enumerator list. CurTok must be at the opening tkBegin (the brace).
-  Registers each enumerator as an Int32 constant (auto-incrementing from 0,
+  Registers each enumerator as a constant (auto-incrementing from 0,
   or from the last explicit value + 1). Leaves CurTok after the closing brace. }
 procedure ParseCEnumBody;
 var nextVal, val: Int64; nm: AnsiString;
 begin
   Next; { consume the opening brace }
   nextVal := 0;
-  CEnumBodyHasNeg := False;
+  CEnumBodyMin := 0; CEnumBodyMax := 0;
   while CBlockContinues do
   begin
     if CurTok.Kind = tkIdent then
@@ -29956,8 +30082,12 @@ begin
       end
       else
         val := nextVal;
-      AddConst(nm, tyInt32, val);
-      if val < 0 then CEnumBodyHasNeg := True;
+      { an enumerator is an int if it fits, as in gcc }
+      if (val >= -2147483648) and (val <= 2147483647) then AddConst(nm, tyInt32, val)
+      else if (val > 0) and (val <= 4294967295) then AddConst(nm, tyUInt32, val)
+      else AddConst(nm, tyInt64, val);
+      if val < CEnumBodyMin then CEnumBodyMin := val;
+      if val > CEnumBodyMax then CEnumBodyMax := val;
       nextVal := val + 1;
       if CurTok.Kind = tkComma then Next;
     end
@@ -32627,7 +32757,7 @@ var tk: TTypeKind; nm, tagName: AnsiString;
     ftRi: Integer;
     ftRetElemTk, ftRetElemRec, ftRetRec: Integer;   { the result's record shape, before the params' parses overwrite it }
     tdFirstTok, ftNameTok, ftLParTok, ftRParTok: Integer;
-    isEnumFn, tdEnumUnsigned: Boolean;
+    isEnumFn, tdEnumUnsigned, enumColon: Boolean;
     tdEnumTag: AnsiString; tdEnumTk: TTypeKind;   { C23 `typedef enum E : T` }
     k: Integer;
     tdVolEnd, tdVolDepth: Integer;   { the statement's end, for CTypedefPendingVolatile }
@@ -32809,20 +32939,25 @@ begin
     Next; { 'enum' }
     tdEnumTag := '';
     if CurTok.Kind = tkIdent then begin tdEnumTag := CurTok.SVal; Next; end;   { optional tag }
-    tdEnumTk := tyInt32;
-    if CEnumColonIsFixedType then
+    tdEnumTk := tyUInt32;
+    enumColon := CEnumColonIsFixedType;
+    if enumColon then
     begin
       tdEnumTk := CEnumReadFixedType;     { C23 `typedef enum E : T {...} N;` }
       CEnumFixedNote(tdEnumTag, tdEnumTk);
     end
     else if CEnumFixedFind(tdEnumTag) >= 0 then
       tdEnumTk := CEnumFixedTk[CEnumFixedFind(tdEnumTag)];
-    tdEnumUnsigned := False;
     if CurTok.Kind = tkBegin then
     begin
       ParseCEnumBody; { enumerators -> constants }
-      tdEnumUnsigned := not CEnumBodyHasNeg;
+      if not enumColon then
+      begin
+        tdEnumTk := CEnumTypeOfBody;
+        CEnumFixedNote(tdEnumTag, tdEnumTk);
+      end;
     end;
+    tdEnumUnsigned := tdEnumTk in [tyUInt8, tyUInt16, tyUInt32, tyUInt64];
     { `typedef enum E *PE;` -- CSplitDeclarators writes exactly this for
       `typedef enum {..} E, *PE;`, and it registered nothing: the star was
       not a name. bug-c-a-multi-name-typedef-declares-only-its-first-name }
@@ -33122,13 +33257,18 @@ end;
 { Bare top-level `enum [tag] body ;` — register the enumerators as
   constants (no new type name). }
 procedure ParseCEnumDecl;
-var tag: AnsiString;
+var tag: AnsiString; colon: Boolean;
 begin
   Next; { consume 'enum' }
   tag := '';
   if CurTok.Kind = tkIdent then begin tag := CurTok.SVal; Next; end;   { optional tag }
-  if CEnumColonIsFixedType then CEnumFixedNote(tag, CEnumReadFixedType);   { C23 `enum E : T` }
-  if CurTok.Kind = tkBegin then ParseCEnumBody;
+  colon := CEnumColonIsFixedType;
+  if colon then CEnumFixedNote(tag, CEnumReadFixedType);   { C23 `enum E : T` }
+  if CurTok.Kind = tkBegin then
+  begin
+    ParseCEnumBody;
+    if not colon then CEnumFixedNote(tag, CEnumTypeOfBody);
+  end;
   while (CurTok.Kind <> tkSemicolon) and (CurTok.Kind <> tkEOF) do Next;
   Eat(tkSemicolon);
 end;

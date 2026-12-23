@@ -618,7 +618,6 @@ const
   MAX_ENUMVAL  = 4096;
   MAX_TYPEALIAS = 16384;
   MAX_CTYPEDEF  = 8192;
-  MAX_C_ENUM_FIXED = 2048;   { C23 enum tags with a fixed underlying type (CEnumFixedTag) }
   { C11 _Generic structural type descriptors (cgXxx). A type model richer than
     TTypeKind — distinguishes long/long long, char/signed char/unsigned char, and
     per-level const, which _Generic association matching needs and TTypeKind
@@ -5822,8 +5821,7 @@ var
   ProcParamDefaultSLen  : array of Integer; { its length. }
   CurrentCLibrary : AnsiString;
   CTypeIsVoid : Boolean; { last ParseCDeclType saw bare void (no pointer) }
-  CTypeBaseIsEnum : Boolean; { last ParseCDeclType's BASE type was an `enum` (which we map to
-                               tyInt32). Only consulted for BITFIELDS: C leaves the signedness
+  CTypeBaseIsEnum : Boolean; { last ParseCDeclType's BASE type was an unsigned `enum`. Only consulted for BITFIELDS: C leaves the signedness
                                of an enum bitfield implementation-defined, and gcc makes it
                                UNSIGNED when no enumerator is negative -- c-testsuite 00218
                                depends on exactly that (`enum tree_code code : 8` with a value
@@ -6020,15 +6018,20 @@ var
   { C23 6.7.2.2 `enum E : T`: the tags declared with a fixed underlying type, so a
     later bare `enum E` (FreeBSD's __enum_uint8(name)) has T's size too.
     feature-c-c23-enum-with-a-fixed-underlying-type }
-  CEnumFixedTag : array[0..MAX_C_ENUM_FIXED-1] of AnsiString;
-  CEnumFixedTk  : array[0..MAX_C_ENUM_FIXED-1] of TTypeKind;
+  { ...and since 2026-12-23 every tagged enum with a body, with the type gcc gives
+    it (CEnumTypeOfBody). The latest entry of a tag wins; a block drops its own.
+    bug-c-an-enum-without-negative-values-is-signed }
+  CEnumFixedTag : array of AnsiString;
+  CEnumFixedTk  : array of TTypeKind;
+  CEnumFixedPrev : array of Integer;                { the next older entry of the same hash, or -1 }
+  CEnumFixedHead : array[0..1023] of Integer;       { newest entry of a hash + 1, 0 = none }
   CEnumFixedCount : Integer;
   CTypedefVolatile : array[0..MAX_CTYPEDEF-1] of Boolean; { the typedef statement said `volatile` (or named such a typedef): `typedef volatile int vint`. A body naming it keeps its loads and stores (CRangeHasVolatile). bug-c-volatile-is-dropped-by-the-lexer }
   CTypedefVolatileCount : Integer;   { how many are set; 0 skips the per-identifier look in CRangeHasVolatile }
   CTypedefPendingVolatile : Boolean; { ParseCTypedef -> AddCTypedefEx, as CTypedefPendingRank }
   CTypedefPtrDepth : array[0..MAX_CTYPEDEF-1] of Integer; { a POINTER typedef's own star count (`typedef struct D **PPD` = 2); 0 = not a pointer typedef or not recorded. CTypedefElemTk alone says only `pointer to pointer`, so every use of PPD lost the struct and `q[0]->w` read a stray word. bug-c-pointer-to-pointer-struct-member-reads-offset-0 }
   CTypedefPtrBaseTk : array[0..MAX_CTYPEDEF-1] of Integer; { with CTypedefPtrDepth >= 2: the kind under ALL the stars (tyRecord for PPD; its record is CTypedefRec) }
-  CEnumBodyHasNeg : Boolean;  { the last ParseCEnumBody saw a negative enumerator }
+  CEnumBodyMin, CEnumBodyMax : Int64;  { the range of the last ParseCEnumBody's enumerators, 0 included }
   CTypedefRedefArmed : Boolean; { set only while a C `typedef` STATEMENT is registering a name, so the conflicting-redefinition check fires for source typedefs and never for builtin/crtl registration. Consumed and cleared by AddCTypedefEx. }
   CTypedefPendingRank : Integer; { long rank for the row AddCTypedefEx is about to write; consumed and cleared with the flag above }
   { Open-addressed name->index hash for O(1) FindCTypedef. Stores idx+1 so the

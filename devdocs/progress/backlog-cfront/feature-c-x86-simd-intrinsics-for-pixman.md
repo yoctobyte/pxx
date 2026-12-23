@@ -1,7 +1,7 @@
 ---
 slug: feature-c-x86-simd-intrinsics-for-pixman
 track: C
-prio: 65
+prio: 30
 type: feature
 status: backlog
 owner: unassigned
@@ -136,3 +136,10 @@ a-time). At -O2 now, seconds pxx / gcc: blitters-test 1 60000 1.84 / 0.30,
 scaling-test 1 60000 1.50 / 0.27, glyph-test 1 3000 7.8 / 0.71, solid-test
 1 60000 27.4 / 1.79. What is left there is scalar code of pixman's tests
 (convert_pixel, get_shifts, convert_channel), not SIMD.
+
+2026-12-23, evening: the float, SSE4 and AES intrinsics, and those that take or
+give a scalar (_mm_set*, extract, insert, movemask, cvtsi128_si32 ...), are
+instructions in place too (done/perf-crtl-sse-intrinsics-as-single-instructions).
+Prio 30: pixman's sse2 and ssse3 paths work and are fast. Left: MMX (pixman does
+not use it where it has sse2), helpers with an `if` or a loop stay calls, a named
+local is stored at every write, __float128 and FP exception traps.
