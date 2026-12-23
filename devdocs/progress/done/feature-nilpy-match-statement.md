@@ -61,4 +61,4 @@ Known gap: a failing sequence pattern whose or-pattern binds a name may leave
 that name bound, where CPython leaves it alone.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 5aadf0b47d.
