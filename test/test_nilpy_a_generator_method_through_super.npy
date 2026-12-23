@@ -1,0 +1,16 @@
+# super().gen(..), A.gen(self, ..) and super().__iter__()
+class A:
+    def items(self, n, k=1):
+        for i in range(n): yield i * k
+    def __iter__(self): yield from (1, 2)
+class C(A):
+    def items(self, n, k=1):
+        return [list(A.items(self, n, k)), list(super().items(n, k=3)), list(super().items(k=2, n=2))]
+    def __iter__(self):
+        yield 0
+        yield from super().__iter__()
+c = C()
+print(c.items(3), list(c))
+g = A.items
+print(list(g(c, 2)))
+

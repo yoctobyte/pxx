@@ -1,0 +1,11 @@
+# plain = two and lam = lambda self, x: .. in a class body
+def two(a, b): return "a=" + type(a).__name__ + " b=" + str(b)
+class C:
+    plain = two
+    lam = lambda self, x: x * 10
+def mk(k): return {"c": C()}[k]
+c = mk("c")
+print(c.plain(7))
+print(c.lam(4))
+for q in [C(), mk("c")]: print(q.plain(1), q.lam(2))
+

@@ -1,0 +1,16 @@
+# Its type is a cursor, not the step routine's bool
+class A:
+    def items(self, n):
+        for i in range(n): yield i
+    def zz(self, n): return self.items(n)
+    def z2(self, n):
+        w = self.items(n)
+        return w
+class C(A):
+    def items(self, n): yield 7
+a = A()
+print(type(a.zz(1)).__name__, type(a.z2(1)).__name__, type(a.items(1)).__name__)
+print(list(a.zz(1)))
+print(list(a.z2(1)))
+print(list(C().zz(1)))
+

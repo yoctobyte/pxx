@@ -53,3 +53,33 @@ Also fixed the same day, each wrong in plain programs with an untyped operand:
 f twice; `f() == [g()]` ran g first, and so did the first element of a tuple; an
 override's own str default for a parameter that is a variant printed garbage; an
 override changing the result type in a class with several bases was refused.
+
+## 2026-12-23, second batch
+
+Each was wrong in plain programs with an operand or receiver nobody typed:
+
+- `& | ^ << >>` of two user objects took their addresses as integers; `3 - obj`
+  without a reflected method did not raise; `a < b` threw away a result that is
+  no bool; a mirrored comparison (`__gt__` for `<`) was not asked.
+- `struct.pack(fmt, *vals)` with an untyped `fmt`.
+- `plain = two`, `lam = lambda self, x: ..` and `x = staticmethod(two)` in a class
+  body did not bind as methods.
+- TypeErrors of a subscript, a store and a deletion name the type; a tuple
+  element could be stored to and deleted, a set could be stored to.
+- Generator methods: called or bound through a receiver nobody typed; declared
+  below the method that calls them (crash); overridden and called through
+  `self` (ran the base's); overridden with another signature (crash);
+  `super().gen()`, `super().__iter__()`; a def returning one's result (was bool).
+  The token pass puts an ordinary method beside each (compiler/pysub.inc,
+  PySubGenMethods).
+- `for x in o.items()` over an iterator a method returned: in a generator it
+  stopped after one element, at module level the next loop saw an empty one
+  (pylib pyiter_own).
+- `for pair in enumerate(xs)` with one target was refused.
+
+Still open: `ONLYCLS` read before its class exists (reported at compile time),
+the `__bool__`-less receiver of a_construction_or_result, a_field_takes_the_type,
+an_unannotated_override_of_a_pascal_virtual, pyeval_fatal_diagnostics (arity),
+str_method_vs_pascal_string_helper (`.Trim` is no Python method), and
+`{1, 2}[0]` in a place where the subscript is inlined answers an element
+instead of raising.

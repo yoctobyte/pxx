@@ -54,7 +54,8 @@ def copy(x):
     if callable(x):
         return x
     if pyobj_copyable(x):
-        if hasattr(x, "__copy__"):
+        # hasattr answers for a deque, whose copy the clone below makes
+        if type(x).__name__ != "deque" and hasattr(x, "__copy__"):
             f = getattr(x, "__copy__")
             return f()
         return pyobj_clone(x)

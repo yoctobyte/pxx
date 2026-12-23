@@ -4235,9 +4235,43 @@ begin
   Result := (PyBuiltinIterBase(ci) <> ci) and (FindUMeth(ci, dunder) < 0);
 end;
 
-function PyBitCombine(op: TTokenKind; left, right: Integer): Integer;
-var node: Integer; w: TTypeKind;
+function PyNodeUserCi(n: Integer): Integer;
+{ The class of a node that is an instance of a user class, or -1 }
 begin
+  Result := -1;
+  if IntToTypeKind(ASTTk[n]) <> tyClass then Exit;
+  if ResolveNodeRec(n) < REC_UCLASS_BASE then Exit;
+  if PyRecIsPylibOwnClass(ResolveNodeRec(n)) then Exit;
+  Result := ResolveNodeRec(n) - REC_UCLASS_BASE;
+end;
+
+function PyBinAtRunTime(const dunder: AnsiString; left, right: Integer): Boolean;
+{ One operand is of a user class, and which dunder answers is not settled here:
+  a variant on the left is asked first, whatever it holds, and one on the right
+  may have the reflected method. Without any the run time words the TypeError. }
+var lc, rc: Integer;
+begin
+  lc := PyNodeUserCi(left); rc := PyNodeUserCi(right);
+  Result := False;
+  if (lc < 0) and (rc < 0) then Exit;
+  if IntToTypeKind(ASTTk[left]) = tyVariant then Result := True
+  else if lc >= 0 then Result := FindUMeth(lc, dunder) < 0
+  else Result := FindUMeth(rc, '__r' + Copy(dunder, 3, Length(dunder) - 2)) < 0;
+end;
+
+function PyBitCombine(op: TTokenKind; left, right: Integer): Integer;
+var node: Integer; w: TTypeKind; dn: AnsiString;
+begin
+  if op = tkPipe then dn := '__or__'
+  else if op = tkAmp then dn := '__and__'
+  else if op = tkXor then dn := '__xor__'
+  else if op = tkShl then dn := '__lshift__'
+  else dn := '__rshift__';
+  if PyBinAtRunTime(dn, left, right) then
+  begin
+    left := PyForceVariant(left);
+    right := PyForceVariant(right);
+  end;
   if ((op = tkPipe) and PySubWithVariant('__or__', left, right)) or
      ((op = tkAmp) and PySubWithVariant('__and__', left, right)) or
      ((op = tkXor) and PySubWithVariant('__xor__', left, right)) then
@@ -8212,6 +8246,7 @@ begin
       if si >= 0 then
       begin
         tk := Procs[UMthProc_[si]].RetType;
+        if Pos(':' + GetTokenStr(i + 2) + ':', PyGenMethNames) > 0 then tk := tyVariant;
         if (tk = tyClass) and (ProcRetRecId[UMthProc_[si]] >= REC_UCLASS_BASE) then
           PyInferLastCi := ProcRetRecId[UMthProc_[si]] - REC_UCLASS_BASE;
         if tk = tyUnknown then tk := tyVariant;
@@ -8555,6 +8590,27 @@ begin
           else if (qcTk = tyClass) and (PyPSLastCi >= 0) and (i + 1 < endIdx) and
                   (Tokens[i + 1].Kind = tkDot) then
             psRcvCi := PyPSLastCi;
+        end;
+        { `self.items(n)`, items a generator method: a cursor, whoever's override
+          runs. Its Proc is the step routine, and its Boolean typed the def
+          that returns the call bool. }
+        if (PyGenMethNames <> '') and (Tokens[i].Kind = tkIdent) then
+        begin
+          fldAt := i;
+          while (fldAt + 3 < endIdx) and (Tokens[fldAt + 1].Kind = tkDot) and
+                (Tokens[fldAt + 2].Kind = tkIdent) and (Tokens[fldAt + 3].Kind <> tkLParen) do
+            fldAt := fldAt + 2;
+          if (fldAt + 3 < endIdx) and (Tokens[fldAt + 1].Kind = tkDot) and
+             (Tokens[fldAt + 2].Kind = tkIdent) and (Tokens[fldAt + 3].Kind = tkLParen) and
+             (Pos(':' + GetTokenStr(fldAt + 2) + ':', PyGenMethNames) > 0) then
+          begin
+            PyInferLastCi := -1;
+            Result := PyWidenArith(Result, tyVariant);
+            i := PyEndOfGroup(fldAt + 3, endIdx);
+            while (i < endIdx) and (Tokens[i].Kind in [tkDot, tkLBrack, tkLParen]) do
+              if Tokens[i].Kind = tkDot then i := i + 2 else i := PyEndOfGroup(i, endIdx);
+            Continue;
+          end;
         end;
         { obj.method(...) on a class-typed name: the expression's type is the
           METHOD's return type; skip the whole postfix chain. }
@@ -19091,13 +19147,28 @@ end;
 { Force a node to Variant. A scalar goes through pyvar_id, whose parameter is a
   const Variant, so the ordinary call-argument boxing does the work. }
 function PyForceVariant(node: Integer): Integer;
-var argNode: Integer;
+var argNode, sym: Integer;
 begin
   if IntToTypeKind(ASTTk[node]) = tyVariant then
   begin
     PyForceVariant := node;
     Exit;
   end;
+  { a statement's own temp (PyHoldGenValue): the box is one too }
+  if ASTKind[node] = AN_IDENT then
+    if SymHeldBox[ASTIVal[node]] <> 0 then
+    begin
+      sym := AllocVar(PyHiddenName('box'), tyVariant);
+      SymIsHiddenArgTemp[sym] := True;
+      argNode := AllocNode(AN_ASSIGN);
+      ASTLeft[argNode] := PyMakeIdent(sym);
+      ASTRight[argNode] := node;
+      PyHoistStmt(argNode);
+      SymHeldBox[sym] := SymHeldBox[ASTIVal[node]];
+      SymHeldBox[ASTIVal[node]] := sym + 2;
+      PyForceVariant := PyMakeIdent(sym);
+      Exit;
+    end;
   argNode := AllocNode(AN_ARG);
   ASTLeft[argNode] := node;
   ASTRight[argNode] := -1;
@@ -20409,6 +20480,17 @@ begin
   Result := wrapPi;
 end;
 
+{ The ordinary method the token pass put just before generator method mmi
+  (PySubGenMethods); any other method is its own answer. }
+function PyGenTwinMeth(mmi: Integer): Integer;
+begin
+  Result := mmi;
+  if (mmi < 1) or (PyGenMethNames = '') then Exit;
+  if PyRawName(UMthNOff[mmi - 1], UMthNLen[mmi - 1]) =
+     '__pxxgen_' + PyRawName(UMthNOff[mmi], UMthNLen[mmi]) then
+    if UMthProc_[mmi - 1] >= 0 then Result := mmi - 1;
+end;
+
 { `obj.method` used as a VALUE (no following call): capture it as a bound-method
   variant so the receiver is not dropped. pybound_new(@method, self) boxes
   {code, recv}; the receiver is passed by ADDRESS-as-value (an object reference is
@@ -20417,7 +20499,7 @@ end;
   selfNode supplies the receiver. }
 function PyMakeBoundMethod(mpi, selfNode: Integer): Integer;
 var procAddr, recvArg, selfArg, callNode, boundPi, isFuncNode, isFuncArg: Integer;
-    starIdx, starNode, starArg, sigNode, sigArg, addrPi, wrapPi: Integer;
+    i, starIdx, starNode, starArg, sigNode, sigArg, addrPi, wrapPi: Integer;
 begin
   { `*args` on a METHOD is recorded in SIGNATURE space (Self at 0); the runtime
     bridge is handed the receiver separately, so it wants the callee's own
@@ -20425,6 +20507,13 @@ begin
   starIdx := -1;
   if (mpi >= 0) and (mpi < ProcCount) and (ProcPyStarIdx[mpi] > 0) then
     starIdx := ProcPyStarIdx[mpi] - 1;
+  if ProcIsGenerator[mpi] and ProcIsStackless[mpi] and (PyGenMethNames <> '') then
+    for i := 1 to UMthCount - 1 do
+      if UMthProc_[i] = mpi then
+      begin
+        mpi := UMthProc_[PyGenTwinMeth(i)];
+        Break;
+      end;
   boundPi := FindProc('pybound_new_sig');
   if boundPi < 0 then
   begin
@@ -22397,6 +22486,12 @@ begin
   if PyNoInfer and (nm <> '') then begin Result := True; Exit; end;
   Result := False;
   if nm = '' then Exit;
+  { a generator method's twin (PySubGenMethods) stands in for it as a value }
+  if Copy(nm, 1, 9) = '__pxxgen_' then
+  begin
+    Result := True;
+    Exit;
+  end;
   { `__call__` is reached as a value WITHOUT its name being spelled: an instance
     handed to a callback slot -- `sorted(xs, key=KeyOf())` -- becomes the bound
     pair `obj.__call__` (PyCoerceCallableArgsIn), and the dispatcher calls it
@@ -24723,6 +24818,31 @@ begin
   end;
 end;
 
+{ Is Python method mmi redefined in a subclass, one of them being a generator?
+  Such a call runs the override's twin (PySubGenMethods), found at run time. }
+function PyGenOverridden(mmi: Integer): Boolean;
+var c, d, j, own: Integer; nm: AnsiString;
+begin
+  Result := False;
+  if (mmi < 0) or (PyGenMethNames = '') or UMthIsStatic[mmi] then Exit;
+  nm := PyRawName(UMthNOff[mmi], UMthNLen[mmi]);
+  if Pos(':' + nm + ':', PyGenMethNames) <= 0 then Exit;
+  own := -1;
+  for c := 0 to UClsCount - 1 do
+    if (mmi >= UClsMBase[c]) and (mmi < UClsMBase[c] + UClsMCount[c]) then
+    begin own := c; Break; end;
+  if own < 0 then Exit;
+  for c := 0 to UClsCount - 1 do
+  begin
+    if c = own then Continue;
+    d := UClsParent[c];
+    while (d >= 0) and (d <> own) do d := UClsParent[d];
+    if d <> own then Continue;
+    for j := UClsMBase[c] to UClsMBase[c] + UClsMCount[c] - 1 do
+      if PyRawName(UMthNOff[j], UMthNLen[j]) = nm then begin Result := True; Exit; end;
+  end;
+end;
+
 function PyOverridesVary(mmi, parenTok: Integer): Boolean;
 { Does a subclass redefine Python method mmi with parameters the caller of mmi
   cannot fill: another count, a *args or **kwargs, or another name for one this
@@ -24734,7 +24854,10 @@ function PyOverridesVary(mmi, parenTok: Integer): Boolean;
 var c, d, j, k, own, pi, qi, slot, depth: Integer; hasKw: Boolean;
 begin
   Result := False;
-  if (mmi < 0) or not UMthHidesInherited[mmi] or UMthIsStatic[mmi] then Exit;
+  { a generator's twin makes its own class's generator, no override's }
+  if (CurProc >= 0) and (Pos('.__pxxgen_', Procs[CurProc].Name) > 0) then Exit;
+  Result := PyGenOverridden(mmi);
+  if Result or (mmi < 0) or not UMthHidesInherited[mmi] or UMthIsStatic[mmi] then Exit;
   slot := UMthVirSlot[mmi];
   pi := UMthProc_[mmi];
   if (slot < 0) or (pi < 0) then Exit;
@@ -26396,6 +26519,12 @@ begin
     the class at compile time; the run-time dispatcher calls the step routine
     as if it were the method, and that segfaulted. Refused by name, with the
     spelling that works. }
+  if (hitPi >= 0) and (CurTok.Kind = tkLParen) and (PyGenMethNames <> '') and
+     (Pos(':' + mname + ':', PyGenMethNames) > 0) then
+  begin
+    Result := PyMakeDynMethCall(baseNode, mname);
+    Exit;
+  end;
   if (hitPi >= 0) and (hitCi >= 0) and (CurTok.Kind = tkLParen) and
      ProcIsGenerator[hitPi] and ProcIsStackless[hitPi] then
     Error('Nil Python: .' + mname + '() is a generator method, and calling one '
@@ -28033,7 +28162,7 @@ begin
 end;
 
 function PyReleaseTempsSince(seq, mark, stmt: Integer): Integer;
-var k, asgn, nilNode: Integer;
+var k, n, iterRec, asgn, nilNode: Integer;
 begin
   Result := seq;
   if not PyStmtKeepsTemps(stmt) then
@@ -28063,7 +28192,24 @@ begin
       ASTRight[asgn] := nilNode;
       Result := PySeqAppend(Result, asgn);
     end;
-  if mark < PyStmtTempCount then PyStmtTempCount := mark;
+  { In a try the statement may be left by an exception: a generator it made is
+    released again behind the whole try, so its own `finally` runs there }
+  iterRec := -1;
+  if GenTryDepth > 0 then iterRec := REC_UCLASS_BASE + FindUClass('TPyIter');
+  if mark < PyStmtTempCount then
+  begin
+    n := mark;
+    if iterRec >= REC_UCLASS_BASE then
+      for k := mark to PyStmtTempCount - 1 do
+        if (PyStmtTempProc[k] = CurProc) and (Syms[PyStmtTempSym[k]].TypeKind = tyClass) and
+           (Syms[PyStmtTempSym[k]].RecName = iterRec) then
+        begin
+          PyStmtTempSym[n] := PyStmtTempSym[k];
+          PyStmtTempProc[n] := CurProc;
+          Inc(n);
+        end;
+    PyStmtTempCount := n;
+  end;
 end;
 
 { One hoisted `tmp.<meth>(a [, b])` on a container temp. }
@@ -29983,6 +30129,7 @@ begin
       mmi := PyPromoteOverloadByKw(ci, mmi, PyMethodName(name));
       { ...and the STAR twin — see PyPromoteOverloadByStarAt. }
       mmi := PyPromoteOverloadByStar(ci, mmi, PyMethodName(name));
+      mmi := PyGenTwinMeth(mmi);
       mpi := UMthProc_[mmi];
       selfArg := AllocNode(AN_ARG);
       ASTLeft[selfArg] := PyMakeIdent(symIdx);
@@ -34972,8 +35119,8 @@ begin
       bug-n-a-for-over-a-variant-drains-a-generator-before-the-first-iteration }
     if iterCi >= 0 then
     begin
-      contNode := PyCallProc1('pyiter_v', contNode);
-      if contNode < 0 then Error('Nil Python: pylib (pyiter_v) not loaded');
+      contNode := PyCallProc1('pyiter_own', contNode);
+      if contNode < 0 then Error('Nil Python: pylib (pyiter_own) not loaded');
       ASTRight[contNode] := REC_UCLASS_BASE + iterCi;
       contTk := tyClass;
     end
@@ -36550,6 +36697,19 @@ end;
 { The value of a generator CALL with the cursor on its `(`. recvNode >= 0 is
   a generator METHOD's receiver, seeded as declared parameter 1 (`self`), the
   way the `for` desugar passes it as argument 0. }
+{ A generator's value belongs to the statement that makes it: whatever keeps
+  it takes a reference of its own, and `f(g())` closes g when f is done with it.
+  As an argument alone it stayed in the call's temporary until the function
+  returned, a program's own until the end. }
+function PyHoldGenValue(node: Integer): Integer;
+begin
+  Result := node;
+  if IntToTypeKind(ASTTk[node]) <> tyClass then Exit;
+  Result := PyEvalOnce(node);
+  SymHeldBox[ASTIVal[Result]] := 1;
+  PyNoteStmtTemp(ASTIVal[Result]);
+end;
+
 function PyBuildGeneratorValueAt(gpi, recvNode: Integer): Integer;
 var nargs, nUser, base, k, capSym, fpi, a, last, kwAt: Integer;
     argv: array[0..31] of Integer;
@@ -36638,7 +36798,7 @@ begin
     argv[nargs - base] := PyMakeIdent(capSym);
     Inc(nargs);
   end;
-  if (recvNode < 0) and (ProcGenInstSize[gpi] <= 0) then
+  if ProcGenInstSize[gpi] <= 0 then
   begin
     { the body is not compiled yet: call the factory (PyGenFactoryFor) }
     fpi := PyGenFactoryFor(gpi);
@@ -36647,7 +36807,14 @@ begin
     ASTTk[Result] := Ord(Procs[fpi].RetType);
     if Procs[fpi].RetType = tyClass then ASTRight[Result] := ProcRetRecId[fpi];
     last := -1;
-    for k := 0 to nargs - 1 do
+    if recvNode >= 0 then
+    begin
+      last := AllocNode(AN_ARG);
+      ASTLeft[last] := recvNode;
+      ASTRight[last] := -1;
+      ASTLeft[Result] := last;
+    end;
+    for k := 0 to nargs - base - 1 do
     begin
       a := AllocNode(AN_ARG);
       ASTLeft[a] := argv[k];
@@ -36655,10 +36822,11 @@ begin
       if last < 0 then ASTLeft[Result] := a else ASTRight[last] := a;
       last := a;
     end;
+    Result := PyHoldGenValue(Result);
     Exit;
   end;
   for k := 0 to nargs - base - 1 do PyGenArgBuf[k] := argv[k];
-  Result := PyGenValueFromArgs(gpi, recvNode, nargs - base);
+  Result := PyHoldGenValue(PyGenValueFromArgs(gpi, recvNode, nargs - base));
 end;
 
 { ...with the cursor on the generator's NAME. }
@@ -36888,7 +37056,9 @@ begin
       genMi := FindUMeth(Syms[genRecv].RecName - REC_UCLASS_BASE,
                          GetTokenStr(TokPos + 1));
       if genMi >= 0 then genPi := UMthProc_[genMi] else genPi := -1;
-      if (genPi >= 0) and ProcIsStackless[genPi] and ProcIsGenerator[genPi] then
+      if (genPi >= 0) and ProcIsStackless[genPi] and ProcIsGenerator[genPi] and
+         (ProcGenInstSize[genPi] > 0) and not PyCallHasKwArgAt(TokPos + 2) and
+         not PyGenOverridden(genMi) then
       begin
         symIdx := PyGenBindTarget(name, name2, genProl);
         genRecvNode := PyMakeIdent(genRecv);
@@ -36952,11 +37122,11 @@ begin
       desugar already keeps, so enumerate needs no iterator and no tuple; it is
       recognised here and its argument becomes the container. }
       enumMode := False;
+      { ...with two targets: `for pair in enumerate(xs)` walks the pairs }
       if PyIsIdent('enumerate') and (TokPos < TokCount) and
-         (Tokens[TokPos].Kind = tkLParen) and
+         (Tokens[TokPos].Kind = tkLParen) and (name2 <> '') and
          (not PyUserShadowsProc('enumerate')) then
       begin
-        if name2 = '' then Error('Nil Python: enumerate() needs two loop variables');
         enumSave := TokPos;
         Next; Expect(tkLParen, '(');
         { …unless the argument is a BARE generator expression. enumMode's whole
@@ -41914,7 +42084,8 @@ begin
       begin
         j := ResolveNodeRec(delRecv);
         if (j >= REC_UCLASS_BASE) and
-           (FindUMeth(j - REC_UCLASS_BASE, '__delitem__') >= 0) then
+           ((FindUMeth(j - REC_UCLASS_BASE, '__delitem__') >= 0) or
+            (PyNodeUserCi(delRecv) >= 0)) then
           delCi := j - REC_UCLASS_BASE;
       end;
     end;
@@ -46539,11 +46710,14 @@ end;
   half — a lambda has no statements, no locals and no nested defs, so what is
   left is the prologue, the expression, and the epilogue.
   (feature-nilpy-lambda-compiled-closure) }
+procedure PyArmCleanupFrame(var savedActive: Boolean); forward;
+function PyTakeCleanupPad: Integer; forward;
+
 procedure PyCompileLambdaBody(procIdx, bStart, realProcIdx: Integer);
 var i, idx, patchPos, savedSC, savedFS, nparams, node, seqNode, exitNode,
     wArgSeq, wArgLast, wArgNode, wIdentNode, wCallNode, wCastNode,
-    savedHoist: Integer;
-    savedExprMode, capByRef: Boolean;
+    savedHoist, cleanupPad: Integer;
+    savedExprMode, capByRef, savedCleanup: Boolean;
 begin
   { NilPy expression rules must be ON while this body parses — the module-level
     drain runs after ParsePyProgram turned them off, and without them a `.name`
@@ -46906,8 +47080,12 @@ begin
   seqNode := AllocNode(AN_BLOCK);
   ASTLeft[seqNode] := node;
   ASTTk[seqNode] := Ord(tyUnknown);
+  PyArmCleanupFrame(savedCleanup);
   CompileAST(seqNode);
+  cleanupPad := PyTakeCleanupPad;
+  if cleanupPad <> -1 then EmitProcCleanupLandingPadForTarget(cleanupPad);
   EmitProcEpilog(Procs[procIdx].RetSymIdx);
+  ProcExceptionCleanupFrameActive := savedCleanup;
   PatchProcPrologue(patchPos, FrameSize);
     SetProcBodyEndHere(procIdx);   { DWARF -g — see PyParseDef's note }
   ProcDbgMain[procIdx] := DbgTokIsDebuggable(TokPos);
@@ -48112,6 +48290,7 @@ begin
   if recvCi < 0 then Exit;
   si := FindUMeth(recvCi, mthNm);
   if si < 0 then Exit;
+  if Pos(':' + mthNm + ':', PyGenMethNames) > 0 then begin PyRetMethodType := tyVariant; Exit; end;
   PyRetMethodType := Procs[UMthProc_[si]].RetType;
   if (PyRetMethodType = tyClass) and (ProcRetRecId[UMthProc_[si]] >= REC_UCLASS_BASE) then
     mthRec := ProcRetRecId[UMthProc_[si]];
@@ -54218,7 +54397,10 @@ begin
           ovPi := UMthProc_[ovMmi];
           { not a *args or **kwargs against a plain parameter: the call goes
             by the override's own signature then, see PyOverridesVary }
+          { ...nor anything to do with a generator's step routine, whose extra
+            parameter made `items(self, n)` look like `items(self, n, k)` }
           if (ovPi >= 0) and (Procs[ovPi].ParamCount = nparams) and
+             not ProcIsGenerator[ovPi] and not PyDefAtHasYield(methodStart) and
              (((mStarIdx = ProcPyStarIdx[ovPi]) and (mKwIdx = ProcPyKwIdx[ovPi])) or
               not UMthHidesInherited[ovMmi]) then
           begin
@@ -54332,7 +54514,10 @@ begin
         receiver bug rather than an ABI one. Applied AFTER the override block so
         a normalised base and its override still agree (both share the name, so
         both normalise). }
+      { a generator's twin is the value (PySubGenMethods): its own row is the
+        step routine, which has its own convention }
       if (not fieldsOnly) and (not isCtor) and
+         not ((Pos(':' + origName + ':', PyGenMethNames) > 0) and PyDefAtHasYield(methodStart)) and
          (PyMethodUsedAsValue(origName) or
           (((mStarIdx >= 0) or (mKwIdx >= 0)) and PyDefinedTwice(origName))) then
       begin
@@ -62895,6 +63080,7 @@ begin
             the override" (bug-nilpy-super-and-unbound-parent-method-calls). }
           if (not UMthIsStatic[mmi]) and (CurTok.Kind = tkLParen) then
           begin
+            mpi := UMthProc_[PyGenTwinMeth(mmi)];   { a generator's value }
             Next;
             margSeq := -1; mlastArg := -1;
             mkwCount := 0;
@@ -64996,7 +65182,7 @@ begin
           begin
             node := PyBuildGeneratorValueAt(mpi, node);
             tk := IntToTypeKind(ASTTk[node]);
-            if tk = tyClass then recName := Integer(ASTRight[node])
+            if tk = tyClass then recName := ResolveNodeRec(node)
             else recName := REC_NONE;
             Continue;
           end;
@@ -73289,7 +73475,14 @@ begin
           currArg := ASTRight[currArg];
         end;
 
+        { `pack(fmt, *xs)`: the collector was chosen by its star and has its list;
+          an untyped fmt would match the overload of as many plain arguments }
+        exprNode := procIdx;
         procIdx := MatchCallDelphiProcAddr(name, qUnit, nArgs, argsHead, argTypes);
+        if (exprNode >= 0) and (procIdx >= 0) and (procIdx <> exprNode) and
+           ProcPyStarPascal[exprNode] and (PyPascalStarIdx(exprNode) = nArgs - 1) and
+           (lastArg >= 0) and PyNodeIsPyList(ASTLeft[lastArg]) then
+          procIdx := exprNode;
         { A user object implementing the iterator protocol, passed to a pylib
           routine that wants a container: drain it and retry ONCE, or fix the
           argument of a match that was made on class assignability rather than

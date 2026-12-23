@@ -1,0 +1,69 @@
+# Objects nobody typed, and the TypeErrors
+class V:
+    def __init__(self, x): self.x = x
+    def __add__(self, o): return V(self.x + o.x)
+    def __sub__(self, o): return V(self.x - o.x)
+    def __mul__(self, o): return V(self.x * o.x)
+    def __truediv__(self, o): return V(self.x / o.x)
+    def __floordiv__(self, o): return V(self.x // o.x)
+    def __mod__(self, o): return V(self.x % o.x)
+    def __pow__(self, o): return V(self.x ** o.x)
+    def __matmul__(self, o): return V(self.x * o.x)
+    def __lt__(self, o): return V(self.x < o.x)
+    def __ge__(self, o): return self.x >= o.x
+    def __eq__(self, o): return self.x == o.x
+def mk(k): return {"a": V(12)}[k]
+a = mk("a")
+W = V(5)
+for r in (a + V(5), a - W, a * V(2), a / V(5), a // W, a % V(5), a ** V(2), a @ W, a < V(9)): print(r.x)
+print(a >= V(3), a == V(12), a != V(12), V(3) >= a, V(12) == a, a > V(1) if False else 0)
+class N: pass
+for k in range(9):
+    try:
+        if k == 0: a + N()
+        if k == 1: 3 - V(1)
+        if k == 2: a & N()
+        if k == 3: N() | a
+        if k == 4: N() >> 2
+        if k == 5: N() < a
+        if k == 6: mk("a") & 1
+        if k == 7: 1 ^ mk("a")
+        if k == 8: N() + a
+        print("none")
+    except TypeError as e: print(k, e)
+    except AttributeError as e: print(k, "AE")
+
+class V:
+    def __init__(self, x): self.x = x
+    def __add__(self, o): return V(self.x + o.x)
+    def __sub__(self, o): return V(self.x - o.x)
+    def __mul__(self, o): return V(self.x * o.x)
+    def __truediv__(self, o): return V(self.x / o.x)
+    def __floordiv__(self, o): return V(self.x // o.x)
+    def __mod__(self, o): return V(self.x % o.x)
+    def __pow__(self, o): return V(self.x ** o.x)
+    def __matmul__(self, o): return V(self.x * o.x)
+    def __lt__(self, o): return V(self.x < o.x)
+    def __and__(self, o): return V(self.x & o.x)
+    def __ge__(self, o): return self.x >= o.x
+    def __eq__(self, o): return self.x == o.x
+def mk(k): return {"a": V(12)}[k]
+a = mk("a")
+W = V(5)
+def t(n):
+    if n == 0: return a + V(5)
+    if n == 1: return a - W
+    if n == 2: return a * V(2)
+    if n == 3: return a / V(5)
+    if n == 4: return a // W
+    if n == 5: return a % V(5)
+    if n == 6: return a ** V(2)
+    if n == 7: return a @ W
+    if n == 8: return a < V(9)
+    if n == 9: return a & V(9)
+    return V(8) < a
+for n in range(11):
+    try: print(n, t(n).x)
+    except (TypeError, AttributeError) as e: print(n, e)
+print(a >= V(3), a == V(12), a != V(12), V(3) >= a, V(12) == a)
+

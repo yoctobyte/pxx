@@ -1,0 +1,16 @@
+# Not only a bool
+class RStr:
+    def __lt__(self, o): return "LT"
+    def __ge__(self, o): return [1]
+    def __eq__(self, o): return "EQ"
+    def __ne__(self, o): return 0
+def mk(k): return {"c": RStr(), "n": 11.0}[k]
+c = mk("c"); n = mk("n")
+print(c < n, c >= n, c == n, c != n)
+print(c < 1, c == 1, RStr() < n, RStr() == n)
+r = c < n
+print(r + "x")
+if c < n: print("t")
+if c != n: print("bad")
+print(n > c, not (c != n), (c < n) and 3)
+

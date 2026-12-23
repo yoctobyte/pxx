@@ -1110,6 +1110,8 @@ test-nilpy: $(COMPILER)
 	# the state set to close, and a double release is how that goes wrong.
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_a_generator_closed_early_or_exhausted_does_not_leak.npy $(TESTTMP)/test_nilpy_genclose26
 	tools/assert_no_leak.sh nilpy_generator_close 300 $(TESTTMP)/test_nilpy_genclose26 leak 5000
+	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_a_lambda_an_exception_leaves_does_not_leak.npy $(TESTTMP)/test_nilpy_lamleak26
+	tools/assert_no_leak.sh nilpy_lambda_unwind 600 $(TESTTMP)/test_nilpy_lamleak26 1000
 	@if tools/assert_no_leak.sh nilpy_generator_close_control 300 $(TESTTMP)/test_nilpy_genclose26 keep 5000 >/dev/null 2>&1; then \
 	  echo "FAIL: nilpy_generator_close control (keep) did not trip the bound -- the census cannot see this leak"; exit 1; fi
 	./$(COMPILER) -dPXX_HEAP_DEBUG test/test_nilpy_a_generator_closed_early_or_exhausted_does_not_leak.npy $(TESTTMP)/test_nilpy_genclose_hd26
@@ -6333,12 +6335,48 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_sortplain | diff -u test/test_nilpy_sort_by_plain_keys.expected -
 	./$(COMPILER) test/test_nilpy_plain_text_routines.npy $(TESTTMP)/test_nilpy_plaintext
 	$(TESTTMP)/test_nilpy_plaintext | diff -u test/test_nilpy_plain_text_routines.expected -
+	./$(COMPILER) test/test_nilpy_a_lambda_an_exception_passes_through.npy $(TESTTMP)/test_nilpy_lam_unwind26
+	$(TESTTMP)/test_nilpy_lam_unwind26 | diff -u test/test_nilpy_a_lambda_an_exception_passes_through.expected -
+	./$(COMPILER) test/test_nilpy_a_generator_argument_closes_when_its_statement_ends.npy $(TESTTMP)/test_nilpy_gen_argclose26
+	$(TESTTMP)/test_nilpy_gen_argclose26 | diff -u test/test_nilpy_a_generator_argument_closes_when_its_statement_ends.expected -
 	./$(COMPILER) test/test_nilpy_os_environ_is_a_dict.npy $(TESTTMP)/test_nilpy_osenv26
 	$(TESTTMP)/test_nilpy_osenv26 | diff -u test/test_nilpy_os_environ_is_a_dict.expected -
 	./$(COMPILER) test/test_nilpy_print_to_a_file.npy $(TESTTMP)/test_nilpy_prtf26
 	$(TESTTMP)/test_nilpy_prtf26 | diff -u test/test_nilpy_print_to_a_file.expected -
 	./$(COMPILER) test/test_nilpy_redirect_stdout.npy $(TESTTMP)/test_nilpy_rdso26
 	$(TESTTMP)/test_nilpy_rdso26 | diff -u test/test_nilpy_redirect_stdout.expected -
+	./$(COMPILER) test/test_nilpy_arithmetic_dunders_on_untyped_operands.npy $(TESTTMP)/test_nilpy_arith_unk26
+	$(TESTTMP)/test_nilpy_arith_unk26 | diff -u test/test_nilpy_arithmetic_dunders_on_untyped_operands.expected -
+	./$(COMPILER) test/test_nilpy_struct_pack_with_an_untyped_format.npy $(TESTTMP)/test_nilpy_pack_unk26
+	$(TESTTMP)/test_nilpy_pack_unk26 | diff -u test/test_nilpy_struct_pack_with_an_untyped_format.expected -
+	./$(COMPILER) test/test_nilpy_a_comparison_dunder_may_return_any_value.npy $(TESTTMP)/test_nilpy_cmp_any26
+	$(TESTTMP)/test_nilpy_cmp_any26 | diff -u test/test_nilpy_a_comparison_dunder_may_return_any_value.expected -
+	./$(COMPILER) test/test_nilpy_a_def_as_a_class_attribute_is_a_method.npy $(TESTTMP)/test_nilpy_clsattr_def26
+	$(TESTTMP)/test_nilpy_clsattr_def26 | diff -u test/test_nilpy_a_def_as_a_class_attribute_is_a_method.expected -
+	./$(COMPILER) test/test_nilpy_bitwise_dunders_on_untyped_operands.npy $(TESTTMP)/test_nilpy_bit_unk26
+	$(TESTTMP)/test_nilpy_bit_unk26 | diff -u test/test_nilpy_bitwise_dunders_on_untyped_operands.expected -
+	./$(COMPILER) test/test_nilpy_a_tuple_element_is_not_assignable.npy $(TESTTMP)/test_nilpy_tup_store26
+	$(TESTTMP)/test_nilpy_tup_store26 | diff -u test/test_nilpy_a_tuple_element_is_not_assignable.expected -
+	./$(COMPILER) test/test_nilpy_a_refused_subscript_names_the_type.npy $(TESTTMP)/test_nilpy_subscr_msg26
+	$(TESTTMP)/test_nilpy_subscr_msg26 | diff -u test/test_nilpy_a_refused_subscript_names_the_type.expected -
+	./$(COMPILER) test/test_nilpy_an_iterator_from_a_method_everywhere.npy $(TESTTMP)/test_nilpy_itres_all26
+	$(TESTTMP)/test_nilpy_itres_all26 | diff -u test/test_nilpy_an_iterator_from_a_method_everywhere.expected -
+	./$(COMPILER) test/test_nilpy_a_generator_loops_over_an_iterator_a_method_returned.npy $(TESTTMP)/test_nilpy_gen_itres26
+	$(TESTTMP)/test_nilpy_gen_itres26 | diff -u test/test_nilpy_a_generator_loops_over_an_iterator_a_method_returned.expected -
+	./$(COMPILER) test/test_nilpy_a_loop_over_an_iterator_a_method_returned.npy $(TESTTMP)/test_nilpy_loop_itres26
+	$(TESTTMP)/test_nilpy_loop_itres26 | diff -u test/test_nilpy_a_loop_over_an_iterator_a_method_returned.expected -
+	./$(COMPILER) test/test_nilpy_a_def_that_returns_a_generator_methods_result.npy $(TESTTMP)/test_nilpy_gmeth_ret26
+	$(TESTTMP)/test_nilpy_gmeth_ret26 | diff -u test/test_nilpy_a_def_that_returns_a_generator_methods_result.expected -
+	./$(COMPILER) test/test_nilpy_a_plain_method_overridden_by_a_generator.npy $(TESTTMP)/test_nilpy_gmeth_mix26
+	$(TESTTMP)/test_nilpy_gmeth_mix26 | diff -u test/test_nilpy_a_plain_method_overridden_by_a_generator.expected -
+	./$(COMPILER) test/test_nilpy_a_generator_method_through_super.npy $(TESTTMP)/test_nilpy_gmeth_super26
+	$(TESTTMP)/test_nilpy_gmeth_super26 | diff -u test/test_nilpy_a_generator_method_through_super.expected -
+	./$(COMPILER) test/test_nilpy_an_overridden_generator_method_with_another_signature.npy $(TESTTMP)/test_nilpy_gmeth_sig26
+	$(TESTTMP)/test_nilpy_gmeth_sig26 | diff -u test/test_nilpy_an_overridden_generator_method_with_another_signature.expected -
+	./$(COMPILER) test/test_nilpy_a_generator_method_overridden_and_called_through_self.npy $(TESTTMP)/test_nilpy_gmeth_ovr26
+	$(TESTTMP)/test_nilpy_gmeth_ovr26 | diff -u test/test_nilpy_a_generator_method_overridden_and_called_through_self.expected -
+	./$(COMPILER) test/test_nilpy_a_generator_method_on_a_receiver_of_unknown_type.npy $(TESTTMP)/test_nilpy_gmeth_unk26
+	$(TESTTMP)/test_nilpy_gmeth_unk26 | diff -u test/test_nilpy_a_generator_method_on_a_receiver_of_unknown_type.expected -
 	./$(COMPILER) test/test_nilpy_hasattr_on_iterators.npy $(TESTTMP)/test_nilpy_hait26
 	$(TESTTMP)/test_nilpy_hait26 | diff -u test/test_nilpy_hasattr_on_iterators.expected -
 	./$(COMPILER) test/test_nilpy_contextlib_managers.npy $(TESTTMP)/test_nilpy_ctxl26

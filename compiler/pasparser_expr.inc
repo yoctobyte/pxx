@@ -540,6 +540,21 @@ begin
   PyReflectedDunder := PyCallMeth1(ci, rname, right, left);
 end;
 
+function PyNumWithObj(op: TTokenKind; left, right: Integer): Boolean;
+{ `3 - obj` where obj's class has no reflected method: a TypeError the run time
+  words. It subtracted the handle. }
+var ci: Integer;
+begin
+  Result := False;
+  if not (TypeIsOrdinal(IntToTypeKind(ASTTk[left])) or TypeIsFloat(IntToTypeKind(ASTTk[left]))) or
+     (IntToTypeKind(ASTTk[left]) in [tyPointer, tyClass, tyChar]) then Exit;
+  if IntToTypeKind(ASTTk[right]) <> tyClass then Exit;
+  if ResolveNodeRec(right) < REC_UCLASS_BASE then Exit;
+  if PyRecIsPylibOwnClass(ResolveNodeRec(right)) then Exit;
+  ci := ResolveNodeRec(right) - REC_UCLASS_BASE;
+  Result := FindUMeth(ci, PyReflName(op)) < 0;
+end;
+
 { May this argument be duplicated for a by-value OPEN ARRAY parameter?
 
   Two source shapes carry a length header at [data-8] and so can be copied: a
@@ -11228,6 +11243,7 @@ end;
 
 procedure ParseTerm;
 var op: TTokenKind; left, right, node, opSOffset, opSLen, opci: Integer;
+    nwoName: AnsiString;
     ixTry: Integer;   { a repeat count coerced through __index__ }
     blv: Boolean;                 { a constant left operand of `and` }
     shiftLitLeft: Boolean;        { shift over an operand with no DECLARED width }
@@ -11420,6 +11436,15 @@ begin
       into a local: an AN_BINOP carries no record id, so an inferred local would
       hold a tyClass with no identity and len() would mis-pick its overload
       (feature-nilpy-list-repeat). }
+    else if PyExprMode and (op in [tkStar, tkSlash, tkDiv, tkMod]) and PyNumWithObj(op, left, right) then
+    begin
+      if op = tkStar then nwoName := 'pymul_v'
+      else if op = tkSlash then nwoName := 'pytruediv_v'
+      else if op = tkDiv then nwoName := 'pyfloordiv_v'
+      else nwoName := 'pymod_v';
+      CurASTNode := PyBitVariantCall(nwoName, PyForceVariant(left), PyForceVariant(right));
+      continue;
+    end
     else if PyExprMode and (op in [tkStar, tkSlash, tkDiv, tkMod]) and (opci < 0) and
             (IntToTypeKind(ASTTk[left]) <> tyClass) and
             (PyReflectedDunder(PyReflName(op), left, right) >= 0) then
@@ -11950,6 +11975,12 @@ begin
       node := PyMakeComplexBinop(op, left, right);
       if node < 0 then node := PyMakeUnsupportedOperand;
       CurASTNode := node;
+      continue;
+    end
+    else if PyExprMode and (op in [tkPlus, tkMinus]) and PyNumWithObj(op, left, right) then
+    begin
+      if op = tkPlus then CurASTNode := PyBitVariantCall('pyadd_v', PyForceVariant(left), PyForceVariant(right))
+      else CurASTNode := PyBitVariantCall('pysub_v', PyForceVariant(left), PyForceVariant(right));
       continue;
     end
     else if PyExprMode and (op in [tkPlus, tkMinus]) and
@@ -12784,6 +12815,13 @@ begin
     end;
     node := AllocNode(AN_BINOP); ASTIVal[node] := Ord(op); ASTLeft[node] := left; ASTRight[node] := right;
     ASTTk[node] := Ord(tyBoolean); CurASTNode := node;
+    { some class of the program answers a comparison with an object, and what
+      an operand is shows at run time: the value is what the method returns }
+    if PyExprMode and PyCmpObjSeen and NilPyUserCode and
+       (op in [tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe]) and
+       not (CurTok.Kind in [tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe]) and
+       ((IntToTypeKind(ASTTk[left]) = tyVariant) or (IntToTypeKind(ASTTk[right]) = tyVariant)) then
+      ASTTk[node] := Ord(tyVariant);
 
     { Python COMPARISON CHAINING: `0 <= i < n` means `(0 <= i) and (i < n)` with
       the middle operand evaluated ONCE. That single evaluation is why it cannot

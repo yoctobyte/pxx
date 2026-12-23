@@ -8702,6 +8702,12 @@ begin
       end;
     end;
     tmpSym := AllocVar('', tyVariant);
+    if (ASTKind[argAST] = AN_IDENT) and (Integer(ASTIVal[argAST]) >= 0) then
+      if SymHeldBox[ASTIVal[argAST]] <> 0 then
+      begin
+        SymHeldBox[tmpSym] := SymHeldBox[ASTIVal[argAST]];
+        SymHeldBox[ASTIVal[argAST]] := tmpSym + 2;
+      end;
     caIdent := AllocNode(AN_IDENT);
     ASTIVal[caIdent] := tmpSym;
     ASTTk[caIdent] := Ord(tyVariant);
@@ -16317,6 +16323,28 @@ begin
 
     AN_BINOP:
     begin
+      if (ASTTk[node] = Ord(tyVariant)) and NilPyUserCode and
+         (Integer(ASTIVal[node]) in [Ord(tkEq), Ord(tkNeq), Ord(tkLt), Ord(tkLe), Ord(tkGt), Ord(tkGe)]) then
+      begin
+        { PyCmpObjSeen: the comparison's value is what the dunder returned }
+        case Integer(ASTIVal[node]) of
+          Ord(tkLt): fdName := 'pyltv_v';
+          Ord(tkLe): fdName := 'pylev_v';
+          Ord(tkGt): fdName := 'pygtv_v';
+          Ord(tkGe): fdName := 'pygev_v';
+          Ord(tkEq): fdName := 'pyeqv_v';
+        else fdName := 'pynev_v';
+        end;
+        cpi := FindProc(fdName);
+        if cpi < 0 then Error('Nil Python: ' + fdName + ' (pylib) not loaded');
+        left := IRLowerCallArg(cpi, 0, ASTLeft[node], Procs[cpi].Params[0].IsRef);
+        first := IRAppend(IR_ARG, left, -1, -1, 0, Ord(tyVariant));
+        right := IRLowerCallArg(cpi, 1, ASTRight[node], Procs[cpi].Params[1].IsRef);
+        last := IRAppend(IR_ARG, right, -1, -1, 0, Ord(tyVariant));
+        IRB[first] := last;
+        Result := IRAppendCall(cpi, first, -1, Ord(tyVariant));
+        Exit;
+      end;
       { Two integer LITERALS under + - *: the C front end's pointer step builds
         `4 * 8` for `q += 4`, and it was multiplied at run time in every loop
         iteration (`mov eax,4; imul rax,rax,8`). Folded only where the answer
@@ -18566,6 +18594,22 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
                      -1, -1, 0, Ord(tyPointer));
           seq := IRAppendCall(procIdx, first, -1, Ord(tyUnknown));
           IRIVal[seq] := 1;   { statement: emit for effect; then fall through }
+        end;
+        { the boxes made of a statement's temp go with it }
+        varIdx := SymHeldBox[ASTIVal[ASTLeft[node]]];
+        while varIdx > 1 do
+        begin
+          first := AllocNode(AN_INT_LIT);
+          ASTIVal[first] := 0;
+          ASTTk[first] := Ord(tyInteger);
+          seq := AllocNode(AN_ASSIGN);
+          ASTRight[seq] := first;
+          first := AllocNode(AN_IDENT);
+          ASTIVal[first] := varIdx - 2;
+          ASTTk[first] := Ord(tyVariant);
+          ASTLeft[seq] := first;
+          IRLowerAST(seq);
+          varIdx := SymHeldBox[varIdx - 2];
         end;
       end;
 

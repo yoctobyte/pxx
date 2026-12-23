@@ -1,0 +1,9 @@
+# Its values are released: the leak row counts them
+f = [lambda a, b=2: [a, b, str(a)], lambda *a: "".join(a), lambda x: x.upper() + str(len(x)), lambda x: int(x) + 1]
+print(f[0](1), f[1]("a", "b"), f[2]("ab"))
+n = 0
+for s in ("1", "x", "3", "y"):
+    try: n += (lambda x: int(x + "0") + len(x * 2))(s)
+    except ValueError as e: print(e)
+print(n, sorted(["b", "a"], key=lambda k: k + "z"), list(map(lambda q: q * 2, ["a"])))
+

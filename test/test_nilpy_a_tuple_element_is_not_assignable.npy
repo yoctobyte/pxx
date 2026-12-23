@@ -1,0 +1,36 @@
+# Storing in or deleting from a tuple or a set raises, typed or not
+def mk(k): return {"s": {1, 2}, "f": frozenset([1]), "t": (1, 2), "b": b"ab", "l": [1, 2, 3]}[k]
+t = (1, 2, 3)
+def tr(f):
+    try: f(); print("no error")
+    except TypeError as e: print(e)
+def a():
+    t[0] = 5
+def b():
+    del t[0]
+def c():
+    u = (1, 2)
+    u[0] = 5
+def d():
+    u = (1, 2)
+    del u[1]
+def e():
+    u = (1, 2)
+    del u[0:1]
+def f(): mk("t")[0] = 1
+def g(): mk("s")[0] = 1
+def h(): del mk("s")[0]
+def i(): mk("t")[0:1] = [4]
+def j(): del mk("t")[0:1]
+def l(): del mk("f")[0]
+def m(x): x[0] += 1
+def n(): m((1, 2))
+def o():
+    q = mk("l")
+    q["a"] = 1
+def p():
+    q = mk("l")
+    del q["a"]
+for z in (a, b, c, d, e, f, g, h, i, j, l, n, o, p): tr(z)
+print(t)
+

@@ -1,0 +1,21 @@
+# break and go on, enumerate with one target, zip, star
+class A:
+    def items(self, n): return iter([str(n), "z", "y"])
+def f(*a): return a
+o = {"a": A()}["a"]
+for r in range(3):
+    it = o.items(r)
+    for x in it: break
+    print(x, next(it), list(it))
+    print([p for p in enumerate(o.items(r))], [p for p in zip(o.items(r), o.items(1))])
+    it = o.items(r)
+    print(f(*it), list(it))
+    print([y for y in map(str, o.items(r))], sorted(o.items(r)))
+def g(o):
+    for a, b in zip(o.items(1), o.items(2)): yield a + b
+    for i, b in enumerate(o.items(3)): yield (i, b)
+    yield from o.items(4)
+print(list(g(o)))
+for p in enumerate("ab"): print(p, p[0])
+print([p[1] for p in enumerate([5, 6], 1)], {k: v for k, v in enumerate("xy")})
+

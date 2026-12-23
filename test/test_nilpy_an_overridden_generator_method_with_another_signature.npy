@@ -1,0 +1,18 @@
+# An override with more parameters, or no generator at all
+class A:
+    def each(self, n):
+        for v in self.items(n): print(v, end=" ")
+        print()
+    def items(self, n):
+        for i in range(n): yield i
+class B(A): pass
+class C(B):
+    def items(self, n, k="c"):
+        for i in range(n): yield k
+        yield from super().items(n)
+class D(C):
+    def items(self, *a): return ["d"]
+for o in (A(), B(), C(), D()):
+    o.each(2)
+    print(list(o.items(1)), sum(1 for x in o.items(3)))
+

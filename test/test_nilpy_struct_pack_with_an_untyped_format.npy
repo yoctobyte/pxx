@@ -1,0 +1,23 @@
+# struct.pack(fmt, *vals)
+import struct
+def k(n, fmt, vals):
+    b = struct.pack(fmt, *vals)
+    return len(b), struct.unpack(fmt, b)
+print(k(3, "<%df" % 3, [0.0, 0.5, 1.0]))
+def get(k): return {"f": "<2h", "v": [3, 4]}[k]
+print(struct.pack(get("f"), *get("v")))
+print(struct.pack("<" + "h" * len(get("v")), *[x + 1 for x in get("v")]))
+
+import struct
+d = {"f": "<2h", "v": [3, 4]}
+f = d["f"]; v = d["v"]
+def t1(): return struct.pack(d["f"], *v)
+def t2(): return struct.pack(f, *v)
+def t3(): return struct.pack("<2h", *d["v"])
+def t4(): return struct.pack(d["f"], *[3, 4])
+def t5(): return struct.pack("<2h", 3, *[4])
+def t6(): return struct.pack(d["f"], 3, *[4])
+for t in (t1, t2, t3, t4, t5, t6):
+    try: print(t())
+    except Exception as e: print(t.__name__, e)
+

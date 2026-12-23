@@ -1,0 +1,8 @@
+def h(it):
+    for v in it: raise ValueError("c")
+o = {"a": [1, 2]}["a"]
+i = 0
+while i < 3000:
+    try: (lambda q: int(str(i) + "x" + q))("a")
+    except ValueError: pass
+    i += 1

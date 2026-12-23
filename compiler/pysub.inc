@@ -2401,10 +2401,282 @@ begin
   end;
 end;
 
+{ The def at the module's top level named as token n is, undecorated, or -1 }
+function PySubTopDef(lo, n: Integer): Integer;
+var k: Integer; w: AnsiString;
+begin
+  Result := -1;
+  w := PyLexTokText(n);
+  for k := lo to TokCount - 5 do
+    if (Tokens[k].Kind = tkFunction) and (Tokens[k + 1].SLen = Tokens[n].SLen) and PyNcLineStart(k, lo) then
+      if PyLexTokText(k + 1) = w then
+      begin
+        if (Result >= 0) or (PySubOuter(k, lo) >= 0) or (PySubDecorated(k, lo) <> k) then
+        begin
+          Result := -1;
+          Exit;
+        end;
+        Result := k;
+      end;
+end;
+
+{ `NAME = lambda self, ..`, `NAME = f` or `NAME = staticmethod(f)` at i, f a
+  def of this module: which of the three as 1..3, with f's def. 0: another
+  statement. }
+function PySubFuncAttr(i, lo: Integer; out def: Integer): Integer;
+var f: Integer;
+begin
+  Result := 0;
+  def := -1;
+  if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind <> tkAssign) then Exit;
+  if PyNcIs(i + 2, 'lambda') then
+  begin
+    if (Tokens[i + 3].Kind = tkIdent) and (Tokens[i + 4].Kind in [tkComma, tkColon]) then Result := 1;
+    Exit;
+  end;
+  f := i + 2;
+  if PyNcIs(f, 'staticmethod') and (Tokens[f + 1].Kind = tkLParen) and
+     (Tokens[f + 3].Kind = tkRParen) and (Tokens[f + 4].Kind = tkNewline) then
+  begin
+    f := f + 2;
+    Result := 3;
+  end
+  else if Tokens[f + 1].Kind = tkNewline then Result := 2
+  else Exit;
+  if Tokens[f].Kind = tkIdent then def := PySubTopDef(lo, f);
+  if def < 0 then Result := 0;
+end;
+
+function PySubIsClass(lo, n: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  for k := lo to TokCount - 5 do
+    if (Tokens[k].Kind = tkClass) and (Tokens[k + 1].SLen = Tokens[n].SLen) then
+      if PyLexTokText(k + 1) = PyLexTokText(n) then begin Result := True; Exit; end;
+end;
+
+{ May NAME at i be a method: nobody stores it or reads it off a class, every
+  class body that binds it binds a function, and the bases of its class are
+  here to be seen. }
+function PySubFuncAttrOk(i, lo: Integer): Boolean;
+var k, d: Integer; w: AnsiString;
+begin
+  Result := False;
+  w := PyLexTokText(i);
+  k := PySubOuter(i, lo);
+  if (k < 0) or (Tokens[k].Kind <> tkClass) or (PySubOuter(k, lo) >= 0) then Exit;
+  if Tokens[k + 2].Kind = tkLParen then
+    for d := k + 3 to PySubClose(k + 2) - 1 do
+      if Tokens[d].Kind <> tkComma then
+        if (Tokens[d].Kind <> tkIdent) or not (PyNcIs(d, 'object') or PySubIsClass(lo, d)) then Exit;
+  for k := lo + 1 to TokCount - 5 do
+    if (Tokens[k].Kind = tkIdent) and (Tokens[k].SLen = Tokens[i].SLen) then
+      if PyLexTokText(k) = w then
+      begin
+        if Tokens[k - 1].Kind = tkDot then
+        begin
+          if Tokens[k + 1].Kind in [tkAssign, tkPlusEq, tkMinusEq] then Exit;
+          if (Tokens[k - 2].Kind = tkIdent) and PySubIsClass(lo, k - 2) then Exit;
+        end
+        else if (Tokens[k + 1].Kind in [tkAssign, tkColon]) and PyNcLineStart(k, lo) and PySubInClassBody(k, lo) then
+          if PySubFuncAttr(k, lo, d) = 0 then Exit;
+      end;
+  Result := True;
+end;
+
+{ A function that a class body binds to a name is a method: written as the def
+  it stands for, every way to call it knows that. }
+procedure PySubFuncAttrs(lo: Integer);
+var i, k, e, how, def, line: Integer; b, pars, args: TPyTokBuf;
+begin
+  i := TokCount - 5;
+  while i > lo do
+  begin
+    how := 0;
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and (Tokens[i + 2].Kind = tkIdent) and
+       PyNcLineStart(i, lo) then
+      if PySubInClassBody(i, lo) then how := PySubFuncAttr(i, lo, def);
+    if how > 0 then
+      if not PySubFuncAttrOk(i, lo) then how := 0;
+    if how > 0 then
+    begin
+      line := Tokens[i].Line;
+      PyTbInit(b); PyTbInit(pars); PyTbInit(args);
+      if how = 3 then
+      begin
+        PyTbAdd(b, tkAt, '', line);
+        PyTbAdd(b, tkIdent, 'staticmethod', line);
+        PyTbAdd(b, tkNewline, '', line);
+      end;
+      PyTbAdd(b, tkFunction, 'def', line);
+      PyTbTok(b, Tokens[i]);
+      PyTbAdd(b, tkLParen, '', line);
+      e := i;
+      while Tokens[e].Kind <> tkNewline do
+        if Tokens[e].Kind in [tkLParen, tkLBrack, tkBegin] then e := PySubClose(e) + 1 else Inc(e);
+      if how = 1 then
+      begin
+        k := i + 3;
+        while (k < e) and (Tokens[k].Kind <> tkColon) do
+        begin
+          def := k;
+          if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then def := PySubClose(k);
+          while k <= def do begin PyTbTok(b, Tokens[k]); Inc(k); end;
+        end;
+      end
+      else
+      begin
+        if (Tokens[def + 2].Kind <> tkLParen) or (Tokens[def + 3].Kind <> tkIdent) or
+           not PySubPassOn(def, line, pars, args) then how := 0
+        else
+        begin
+          PyTbTok(b, Tokens[def + 3]);
+          if pars.N > 0 then PyTbAdd(b, tkComma, '', line);
+          PyTbCat(b, pars);
+        end;
+      end;
+      if how > 0 then
+      begin
+        PyTbAdd(b, tkRParen, '', line);
+        PyTbAdd(b, tkColon, '', line);
+        PyTbAdd(b, tkNewline, '', line);
+        PyTbAdd(b, tkIndent, '', line);
+        PyTbAdd(b, tkExit, 'return', line);
+        if how = 1 then
+          for def := k + 1 to e - 1 do PyTbTok(b, Tokens[def])
+        else
+        begin
+          PyTbTok(b, Tokens[def + 1]);
+          PyTbAdd(b, tkLParen, '', line);
+          PyTbTok(b, Tokens[def + 3]);
+          if args.N > 0 then PyTbAdd(b, tkComma, '', line);
+          PyTbCat(b, args);
+          PyTbAdd(b, tkRParen, '', line);
+        end;
+        PyTbAdd(b, tkNewline, '', line);
+        PyTbAdd(b, tkDedent, '', line);
+        RemoveTokens(i, e + 1 - i);
+        PyTbInsert(i, b);
+      end;
+    end;
+    Dec(i);
+  end;
+end;
+
+{ Is the def at i a generator: a yield in its body, not in a def in there }
+function PySubIsGen(i: Integer): Boolean;
+var e, k: Integer;
+begin
+  Result := False;
+  e := PyNcEnd(i);
+  k := i + 1;
+  while k < e do
+    if (Tokens[k].Kind = tkFunction) and (PyNcEnd(k) > k) then k := PyNcEnd(k)
+    else if PyNcIs(k, 'yield') and (Tokens[k - 1].Kind <> tkDot) then begin Result := True; Exit; end
+    else Inc(k);
+end;
+
+{ `o.items(2)` where nobody knows o's class and items is a generator method:
+  what the run time can call is an ordinary method that makes the generator, so
+  each gets one beside it, `def __pxxgen_items(self, n): return self.items(n)`,
+  found by PyFindMethByNameScan in place of the step routine. }
+procedure PySubGenMethods(lo: Integer);
+var i, line: Integer; w: AnsiString; b, pars, args: TPyTokBuf;
+begin
+  i := TokCount - 5;
+  while i > lo do
+  begin
+    if (Tokens[i].Kind = tkFunction) and PyNcLineStart(i, lo) and (Tokens[i + 1].Kind = tkIdent) and
+       (Tokens[i + 2].Kind = tkLParen) and (Tokens[i + 3].Kind = tkIdent) then
+      if PySubInClassBody(i, lo) then
+      begin
+        w := PyLexTokText(i + 1);
+        if PySubDecorated(i, lo) = i then
+          if PySubIsGen(i) then
+          begin
+            line := Tokens[i].Line;
+            PyTbInit(pars); PyTbInit(args);
+            if PySubPassOn(i, line, pars, args) then
+            begin
+              PyTbInit(b);
+              PyTbAdd(b, tkFunction, 'def', line);
+              PyTbAdd(b, tkIdent, '__pxxgen_' + w, line);
+              PyTbAdd(b, tkLParen, '', line);
+              PyTbTok(b, Tokens[i + 3]);
+              if pars.N > 0 then PyTbAdd(b, tkComma, '', line);
+              PyTbCat(b, pars);
+              PyTbAdd(b, tkRParen, '', line);
+              PyTbAdd(b, tkColon, '', line);
+              PyTbAdd(b, tkNewline, '', line);
+              PyTbAdd(b, tkIndent, '', line);
+              PyTbAdd(b, tkExit, 'return', line);
+              PyTbTok(b, Tokens[i + 3]);
+              PyTbAdd(b, tkDot, '', line);
+              PyTbTok(b, Tokens[i + 1]);
+              PyTbAdd(b, tkLParen, '', line);
+              PyTbCat(b, args);
+              PyTbAdd(b, tkRParen, '', line);
+              PyTbAdd(b, tkNewline, '', line);
+              PyTbAdd(b, tkDedent, '', line);
+              PyTbInsert(i, b);
+              if PyGenMethNames = '' then PyGenMethNames := ':';
+              { a dunder's is for super() alone: the run time asks for dunders by name }
+              if (Length(w) < 2) or (w[1] <> '_') or (w[2] <> '_') then
+                PyGenMethNames := PyGenMethNames + w + ':';
+            end;
+          end;
+      end;
+    Dec(i);
+  end;
+end;
+
+{ Does a comparison dunder in this module return an object -- a constructor
+  call, a string, a number, a list? Then `x < y` on operands of unknown type is
+  worth what the method returns (PyCmpObjSeen); otherwise it is a bool. Only
+  what is plainly not a bool counts, the ordinary __eq__ must stay cheap. }
+procedure PySubCmpObj(lo: Integer);
+var i, e: Integer; w: AnsiString;
+begin
+  i := lo;
+  while (i < TokCount - 1) and not PyCmpObjSeen do
+  begin
+    if Tokens[i].Kind = tkFunction then
+    begin
+      w := PyLexTokText(i + 1);
+      if (w = '__lt__') or (w = '__le__') or (w = '__gt__') or (w = '__ge__') or
+         (w = '__eq__') or (w = '__ne__') then
+      begin
+        e := PyNcEnd(i);
+        if e < 0 then
+        begin
+          e := i;
+          while (e < TokCount) and (Tokens[e].Kind <> tkNewline) do Inc(e);
+        end;
+        while i < e do
+        begin
+          if Tokens[i].Kind = tkExit then
+            if (Tokens[i + 1].Kind in [tkString, tkInteger, tkFloat, tkLBrack, tkBegin]) then
+              PyCmpObjSeen := True
+            else if (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen) then
+            begin
+              w := PyLexTokText(i + 1);
+              if (w <> '') and (w[1] >= 'A') and (w[1] <= 'Z') then PyCmpObjSeen := True;
+            end;
+          Inc(i);
+        end;
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if PySubBusy then Exit;
   PySubBusy := True;
+  PySubCmpObj(lo);
+  PySubFuncAttrs(lo);
   PySubImportLines(lo);
   PySubWith(lo);
   PySubMathValues(lo);
@@ -2423,5 +2695,6 @@ begin
   PySubExcChain(lo);
   PySubTypeAttr(lo);
   PySubPow(lo);
+  PySubGenMethods(lo);
   PySubBusy := False;
 end;

@@ -1,0 +1,37 @@
+# f(g()) is done with g when f is; and a generator read on after a loop left it
+def g(n):
+    try:
+        yield 1
+        yield 2
+    finally: print("fin", n)
+def first(it):
+    for v in it: return v
+def boom(it):
+    for v in it: raise ValueError("c")
+class U:
+    def use(self, it, k=0):
+        for v in it: return v + k
+o = {"u": U()}["u"]
+x = first(g("a"))
+print(x)
+x = U().use(g("b"), k=3)
+print(x)
+x = o.use(g("c"))
+print(x)
+def inner():
+    x = first(g("d")) + 1
+    print("inner", x)
+    k = g("f")
+    print(first(k), next(k))
+    k = None
+    print("k gone")
+inner()
+t = lambda: boom(g("h"))
+try: t()
+except ValueError: pass
+print("caught")
+for i in range(2):
+    x = first(g(i))
+    print("got", i, x)
+print("end")
+

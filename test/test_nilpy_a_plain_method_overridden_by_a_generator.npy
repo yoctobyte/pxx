@@ -1,0 +1,27 @@
+# One side of an override is a generator
+class A:
+    def __iter__(self):
+        yield 1
+    def items(self): return [0]
+    def go(self): return [x for x in self.items()]
+class B(A):
+    def __iter__(self):
+        for v in A.__iter__(self): yield v + 1
+    def items(self):
+        yield 5
+        yield from super().items()
+    def late(self, n): yield 99
+    def loop(self):
+        for v in self.items(): print("v", v)
+def late(self, n):
+    yield n
+class A2(A):
+    def go2(self):
+        for v in self.gen(n=2): print(v)
+    def gen(self, k=1, n=1):
+        for i in range(n): yield i + k
+print(B().go(), A().go())
+A2().go2()
+B().loop()
+print(list(B()))
+

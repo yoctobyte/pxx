@@ -1,0 +1,19 @@
+# self.later(n) runs the override, also when declared further down
+class A:
+    def __init__(self, k): self.k = k
+    def every(self, n):
+        for v in self.later(n): yield v * 2
+    def lst(self, n=2): return list(self.later(n, step="s"))
+    def tot(self): return sum(self.nums(4))
+    def later(self, n, step="-"):
+        for i in range(n): yield self.k + step + str(i)
+    def nums(self, n):
+        i = 0
+        while i < n:
+            yield i
+            i += 1
+class B(A):
+    def later(self, n, step="b"):
+        yield step
+print(list(A("a").every(2)), A("a").lst(), A("z").tot(), B("q").lst(), list(B("q").every(1)))
+

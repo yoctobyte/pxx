@@ -5473,6 +5473,7 @@ var
   SymAbsAliased      : array of Boolean; { this symbol's STORAGE is named by a second symbol index -- set on BOTH sides of an `absolute` overlay. The only alias in the language that takes no address, so the IR_LEA/IR_SLOTADDR scan every residency/inlining guard runs cannot see it; SymSlotEscapes is the one predicate that asks both halves (bug-a-an-absolute-overlay-of-a-by-value-parameter-is-lost). Slots are RECYCLED by SymRollbackTo, so every Alloc* clears it. }
   SymNestedWrites : array of Boolean; { Nil Python: a nested def writes this local through a by-ref `nonlocal` capture, so any call may change it (PyOrdNote) }
   SymIsHiddenArgTemp : array of Boolean; { compiler-synthesised owning managed local created during IR lowering (materialised managed-string call argument, or an `array of const` TVarRec dyn-array temp); allocated after the parser's prologue zero-init pass, so codegen nil-inits it before the body }
+  SymHeldBox : array of Integer; { Nil Python: 0 = nothing; 1 = a temp released when its statement ends (PyHoldGenValue); n + 2 = ...and the variant temp n an untyped parameter's argument boxed it in goes with it }
   SymIsCtorResultTemp : array of Boolean; { the CONDUIT local a NilPy construction is lowered through (`inst := PXXObjAlloc(size)`, VMT stamp, ctor call, then LOAD_SYM as the expression's value). It holds the construction's rc=1 for whoever consumes the expression and never releases it, so a load of it is an OWNED reference and a slot storing it must MOVE, not retain -- which is what IRNodeOwnsManagedObj asks. Without the flag the spill hides the construction from every consumer: the AST-level arms see AN_CALL and are right, the IR-level variant store sees IR_LOAD_SYM and retained a second time (feature-nilpy-object-reclamation). }
   SymBlockId : array of Integer;
   SymDeclTok : array of Integer; { token index where a global var was declared (decl-order gating); 0 = unstamped/always-visible }
@@ -8109,6 +8110,8 @@ var
   BSS_EXC_TOP     : Integer;
   BSS_EXC_OBJ     : Integer;
   BSS_EXC_CLS     : Integer;
+  PyGenMethNames  : AnsiString;   { `:items:walk:`, the generator methods with a __pxxgen_ twin }
+  PyCmpObjSeen    : Boolean;   { a NilPy comparison dunder returns something that is not a bool }
   BSS_EXC_ADDR    : Integer;  { code address of the RAISE SITE of the exception in flight — the return address the `call` to the raise stub pushed. Read by System/SysUtils ExceptAddr. }
   BSS_IO_OWNER    : Integer;  { --threadsafe I/O statement lock: owning thread id (gettid), 0 = free }
   BSS_IO_DEPTH    : Integer;  { --threadsafe I/O statement lock: reentrancy depth of the owner }

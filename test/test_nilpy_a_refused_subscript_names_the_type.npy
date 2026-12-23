@@ -1,0 +1,29 @@
+# TypeError texts of v[k], v[k] = x and del v[k]
+class P: pass
+class D:
+    def __init__(self): self.d = {1: 2, 3: 4}
+    def __delitem__(self, k): del self.d[k]
+    def __getitem__(self, k): return self.d[k]
+p = P()
+try: del p[1]
+except TypeError as e: print(e)
+try: p[1] = 1
+except TypeError as e: print(e)
+try: p[1]
+except TypeError as e: print(e)
+def mk(k): return {"d": D(), "n": None, "s": "ab", "t": (1, 2)}[k]
+d = mk("d")
+del d[1]
+print(d.d, d[3])
+try: del d[1]
+except KeyError as e: print("KE", e)
+for k in ("n", "s", "t"):
+    try: del mk(k)[0]
+    except TypeError as e: print(e)
+    try: mk(k)[0] = 1
+    except TypeError as e: print(e)
+try: mk("n")[0]
+except TypeError as e: print(e)
+try: mk("n")[0:1]
+except TypeError as e: print(e)
+

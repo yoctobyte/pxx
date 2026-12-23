@@ -1,0 +1,9 @@
+# ...and the step that asked for it
+class A:
+    def later(self, n): return iter([str(n), "b", "c"])
+class B:
+    def later(self, n): return [n, str(n), "x"]
+def every(o, n):
+    for v in o.later(n): yield v * 2
+print(list(every(A(), 2)), list(every(B(), 2)))
+

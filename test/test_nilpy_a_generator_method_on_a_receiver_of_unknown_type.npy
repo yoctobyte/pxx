@@ -1,0 +1,37 @@
+# A generator method called, bound and overridden through a receiver nobody typed
+class I:
+    n = 0
+    m = None
+    def f(self, v):
+        self.n = v
+        return self.n
+i = I()
+print(i.f(2.5), I.n, I().n)
+print(i.f("s"), i.n, I.n, I().n, i.m)
+class T:
+    def __add__(self, o): return "y"
+    def __bool__(self): return False
+def mk(): return {"t": T()}["t"]
+print(mk() + 1, "y" if mk() else "n", "y" if T() else "n")
+class G:
+    def items(self, n=2, pre="p"):
+        for i in range(n): yield pre + str(i)
+    def each(self): yield from self.items(3)
+g = {"g": G()}["g"]
+print(list(g.items()), list(g.items(1)), list(g.items(pre="z")), list(g.each()))
+h = g.items
+print(list(h(1)))
+def use(o): return [x for x in o.items(2)]
+print(use(g))
+class Q:
+    def items(self): return [7]
+    def _walk(self, n):
+        yield n
+        if n: yield from self._walk(n - 1)
+for z in (g, Q(), {"k": 1}): print(list(z.items()))
+z = [Q()][0]
+print(list(z._walk(3)), sum(z._walk(2)), next(z._walk(9)))
+for v in z._walk(1): print(v)
+k = getattr(z, "_walk")
+print(list(k(1)))
+

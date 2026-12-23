@@ -1230,7 +1230,7 @@ begin
           `mn := NamePtr^` bind is therefore unnecessary. }
         if PyNameEqAt(meths[i].NamePtr, name, True) then
         begin
-          PyFindMethCISlow := @meths[i];
+          PyFindMethCISlow := PyGenTwin(curr, @meths[i]);
           Exit;
         end;
     end;

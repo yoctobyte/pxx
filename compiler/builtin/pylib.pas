@@ -2134,6 +2134,10 @@ function pyiter_gen(l: TPyList): TPyIter;
   a dict (its KEYS, as Python iterates one), bytes, or a cursor, which answers
   ITSELF because CPython's iter() is idempotent on an iterator. }
 function pyiter_v(const v: Variant): TPyIter;
+{ ...and the caller's to release, also when v is an iterator, which pyiter_v
+  hands back borrowed. `for x in o.items()` calls this: its loop variable
+  outlives the temporary that held the call's result. }
+function pyiter_own(const v: Variant): TPyIter;
 { ...always OWNED: pyiter_v hands an ITERATOR argument back as it is,
   borrowed, and builds a fresh cursor for everything else. `yield from`
   stores the result in a managed local, so it needs one answer. }
@@ -2630,6 +2634,13 @@ function pylt_v(const a: Variant; const b: Variant): Boolean;
 function pyle_v(const a: Variant; const b: Variant): Boolean;
 function pygt_v(const a: Variant; const b: Variant): Boolean;
 function pyge_v(const a: Variant; const b: Variant): Boolean;
+{ ...and the six as Python defines them, worth what the dunder returned }
+function pyltv_v(const a: Variant; const b: Variant): Variant;
+function pylev_v(const a: Variant; const b: Variant): Variant;
+function pygtv_v(const a: Variant; const b: Variant): Variant;
+function pygev_v(const a: Variant; const b: Variant): Variant;
+function pyeqv_v(const a: Variant; const b: Variant): Variant;
+function pynev_v(const a: Variant; const b: Variant): Variant;
 function pyeq_v(const a: Variant; const b: Variant): Boolean;
 function pyint_v(const v: Variant): Variant;      { int(v) as a variant }
 { `isinstance(x, t)` with t a VALUE — a class object or a tuple of them —
@@ -3715,6 +3726,7 @@ function PyClsAttrSlotOf(cls: Pointer; const name: AnsiString;
 function PyNarrowRet(v: Int64; rk: Integer): Int64;
 
 { An RTTI NamePtr compared in place, without copying the name (see the body). }
+function PyGenTwin(cls: PClassRTTI; mi: PMethInfo): PMethInfo;
 function PyNameEqAt(np: Pointer; const name: AnsiString; ci: Boolean): Boolean;
 function PyAttrLkIndex(cls: Pointer; const name: AnsiString; kind: NativeInt): NativeInt;
 
@@ -7052,6 +7064,19 @@ begin
   end;
 end;
 
+{ A generator method is called through the ordinary method the token pass wrote
+  beside it (compiler/pysub.inc, PySubGenMethods), never its step routine. }
+function PyGenTwin(cls: PClassRTTI; mi: PMethInfo): PMethInfo;
+var meths: PMethInfo; j: Integer; gen: AnsiString;
+begin
+  PyGenTwin := mi;
+  if Copy(mi^.NamePtr^, 1, 2) = '__' then Exit;
+  gen := '__pxxgen_' + mi^.NamePtr^;
+  meths := cls^.MethsPtr;
+  for j := 0 to Integer(cls^.MethCount) - 1 do
+    if PyNameEqAt(meths[j].NamePtr, gen, False) then PyGenTwin := @meths[j];
+end;
+
 function PyFindMethByNameScan(cls: PClassRTTI; const nm: AnsiString): PMethInfo;
 { The method of that name, anywhere up the class hierarchy — the method twin of
   PyFindFieldCI above. Case-SENSITIVE, as Python is. PyFindDunder further down
@@ -7068,7 +7093,7 @@ begin
       for i := 0 to Integer(curr^.MethCount) - 1 do
         if PyNameEqAt(meths[i].NamePtr, nm, False) then
         begin
-          PyFindMethByNameScan := @meths[i];
+          PyFindMethByNameScan := PyGenTwin(curr, @meths[i]);
           Exit;
         end;
     end;
@@ -8157,6 +8182,18 @@ function PyUserArithCallMeth(selfObj: TObject; mi: PMethInfo; const otherV: Vari
 function PyUserSetitemCall(selfObj: TObject; const k: Variant;
                            const val: Variant): Boolean; forward;
 
+{ v[k], v[k] = x and `del v[k]` (0, 1, 2) on what has no such method, by the
+  type's name, as CPython says it. }
+procedure PyVarItemError(const v: Variant; op: Integer);
+var nm: AnsiString;
+begin
+  nm := '''' + pytype_name_v(v) + ''' object ';
+  if op = 0 then raise TypeError.Create(nm + 'is not subscriptable');
+  if op = 1 then raise TypeError.Create(nm + 'does not support item assignment');
+  if pyvartag(v) in [5, 6, 7] then raise TypeError.Create(nm + 'doesn''t support item deletion');
+  raise TypeError.Create(nm + 'does not support item deletion');
+end;
+
 { Everything but pyvar_getitem's fast path, as a PROCEDURE writing through
   `res`: its managed temporaries (about fifteen, zeroed on entry and cleared on
   exit, plus the cleanup frame they need) were paid on EVERY subscript while
@@ -8208,7 +8245,7 @@ begin
     Exit;
   end;
   if tg <> 7 then
-    raise TypeError.Create('object is not subscriptable');
+    PyVarItemError(v, 0);
   o := TObject(pyvarobj(v));
   bk := PyBoxKind(o);
   if bk in [1, 2, 5] then
@@ -8218,6 +8255,7 @@ begin
         res := uv;
         Exit;
       end;
+  if (bk = 1) and (TPyList(o).FKind > PYSEQ_TUPLE) then PyVarItemError(v, 0);   { a set }
   if (kt = 7) and ((bk = 1) or (bk >= 3)) and
      PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@key)^.Payload)), '__index__', uv) then
   begin
@@ -8260,7 +8298,7 @@ begin
   else if PyUserArithCall1(o, nilo, key, '__getitem__', uv) then
     res := uv
   else
-    raise TypeError.Create('object is not subscriptable');
+    PyVarItemError(v, 0);
 end;
 
 { NO IMPLICIT CLEANUP FRAME (see TPyList.at): nothing here can raise while a
@@ -8280,7 +8318,7 @@ begin
     begin
       ki := PPyVarRec(@key)^.Payload;
       if ki < 0 then ki := ki + TPyList(o).FLen;
-      if (ki >= 0) and (ki < TPyList(o).FLen) then
+      if (ki >= 0) and (ki < TPyList(o).FLen) and (TPyList(o).FKind <= PYSEQ_TUPLE) then
       begin
         { Set, not Init: the hidden destination is a valid slot whose old
           value is released }
@@ -8337,12 +8375,33 @@ begin
   Result := pyvar_print_of(v);
 end;
 
-function pyvar_delitem(const v: Variant; const key: Variant): Variant;
-var o: TObject; ki: Int64;
+{ A list index out of a variant: an int, a bool, an object with __index__ }
+function PyListKeyInt(const key: Variant): Int64;
+var kt: Int64; uv: Variant;
 begin
+  kt := PPyVarRec(@key)^.VType;
+  if (kt = 1) or (kt = 2) or (kt = 4) then
+  begin
+    PyListKeyInt := PPyVarRec(@key)^.Payload;
+    Exit;
+  end;
+  if kt = 7 then
+    if PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@key)^.Payload)), '__index__', uv) then
+    begin
+      PyListKeyInt := pyvar_to_int(uv);
+      Exit;
+    end;
+  if kt = 8193 then PyListKeyInt := pyvar_to_int(key)
+  else raise TypeError.Create('list indices must be integers or slices, not ' + pytype_name_v(key));
+end;
+
+function pyvar_delitem(const v: Variant; const key: Variant): Variant;
+var o, nilo: TObject; ki: Int64; uv: Variant;
+begin
+  nilo := nil;
   Result := pyvar_of_int(0);
   if pyvartag(v) <> 7 then
-    raise TypeError.Create('object does not support item deletion');
+    PyVarItemError(v, 2);
   o := TObject(pyvarobj(v));
   if o is TPyDict then
   begin
@@ -8351,15 +8410,12 @@ begin
   end;
   if o is TPyList then
   begin
-    ki := PPyVarRec(@key)^.Payload;
+    ki := PyListKeyInt(key);
     pylist_del_at(TPyList(o), ki);
     Exit;
   end;
-  { a USER class arriving as a bare variant handle keeps the RUNTIME TypeError.
-    A statically-typed receiver already dispatches __delitem__ in the frontend,
-    and routing this one through the RTTI dunder table needs a two-argument
-    dispatcher that does not exist yet — loud beats a silent no-op. }
-  raise TypeError.Create('object does not support item deletion');
+  if PyUserArithCall1(o, nilo, key, '__delitem__', uv) then Exit;
+  PyVarItemError(v, 2);
 end;
 
 function pyvar_slice(const v: Variant; lo, hi: Integer): Variant;
@@ -8373,10 +8429,10 @@ begin
     if o is TPyList then Result := pylist_slice(TPyList(o), lo, hi)
     else if o is TPyBytes then Result := pybytes_slice(TPyBytes(o), lo, hi)
     else
-      raise TypeError.Create('object is not subscriptable');
+      PyVarItemError(v, 0);
   end
   else
-    raise TypeError.Create('object is not subscriptable');
+    PyVarItemError(v, 0);
 end;
 
 function pyvar_slice_step(const v: Variant; lo, hi, step: Integer): Variant;
@@ -8390,10 +8446,10 @@ begin
     if o is TPyList then Result := pylist_slice_step(TPyList(o), lo, hi, step)
     else if o is TPyBytes then Result := pybytes_slice_step(TPyBytes(o), lo, hi, step)
     else
-      raise TypeError.Create('object is not subscriptable');
+      PyVarItemError(v, 0);
   end
   else
-    raise TypeError.Create('object is not subscriptable');
+    PyVarItemError(v, 0);
 end;
 
 { NO str AND NO bytes ARM, and that is the specification rather than a gap: both
@@ -8429,7 +8485,7 @@ begin
       Exit;
     end;
   end;
-  raise TypeError.Create('object does not support item deletion');
+  PyVarItemError(v, 2);
 end;
 
 procedure pyvar_setitem(const v: Variant; const key: Variant; const val: Variant);
@@ -8441,7 +8497,7 @@ begin
     pointer out of string bytes. `s[0] = "x"` is a TypeError in Python, so this
     is the message CPython gives, not a crash. }
   if pyvartag(v) <> 7 then
-    raise TypeError.Create('object does not support item assignment');
+    PyVarItemError(v, 1);
   o := TObject(pyvarobj(v));
   if PyIsSubObj(o) then
     if PyUserSetitemCall(o, key, val) then Exit;
@@ -8449,7 +8505,8 @@ begin
     TPyDict(o).store(key, val)
   else if o is TPyList then
   begin
-    ki := PPyVarRec(@key)^.Payload;
+    if TPyList(o).FKind <> PYSEQ_LIST then PyVarItemError(v, 1);
+    ki := PyListKeyInt(key);
     TPyList(o).put(ki, val);
   end
   { bytes/bytearray — the WRITE side of the TPyBytes arm pyvar_getitem has
@@ -8480,7 +8537,7 @@ begin
   else if PyUserSetitemCall(o, key, val) then
   else
   begin
-    raise TypeError.Create('object does not support item assignment');
+    PyVarItemError(v, 1);
   end;
 end;
 
@@ -9266,10 +9323,19 @@ end;
 {$IMPLICITEXCEPTIONS ON}
 {$IMPLICITEXCEPTIONS ON}
 
+{ An element of a tuple or a set is no place to store in or delete }
+procedure PySeqFixed(l: TPyList; del: Boolean);
+begin
+  if del then
+    raise TypeError.Create('''' + PySeqKindName(l.FKind) + ''' object doesn''t support item deletion');
+  raise TypeError.Create('''' + PySeqKindName(l.FKind) + ''' object does not support item assignment');
+end;
+
 procedure TPyList.put(i: Integer; const v: Variant);
 var
   src, dst: PPyVarRec;
 begin
+  if FKind <> PYSEQ_LIST then PySeqFixed(Self, False);
   i := PyListFix(Self, i);
   if FIdx <> nil then PyListIdxDrop(Self);
   src := PPyVarRec(@v);
@@ -9985,7 +10051,15 @@ begin
   else if dunder = '__lshift__' then sym := '<<'
   else if dunder = '__rshift__' then sym := '>>'
   else if dunder = '__sub__' then sym := '-'
+  else if dunder = '__and__' then sym := '&'
+  else if dunder = '__or__' then sym := '|'
+  else if dunder = '__xor__' then sym := '^'
   else if (dunder = '__mod__') and (PPyVarRec(@a)^.VType <> 6) then sym := '%';
+  { `+` and `*` also mean something to a sequence on the other side }
+  if ((dunder = '__add__') or (dunder = '__mul__')) and
+     ((pa <> nil) or (PPyVarRec(@a)^.VType in [1, 2, 3, 4])) and
+     ((pb <> nil) or (PPyVarRec(@b)^.VType in [1, 2, 3, 4])) then
+    if dunder = '__add__' then sym := '+' else sym := '*';
   if sym <> '' then
     raise TypeError.Create('unsupported operand type(s) for ' + sym + ': ''' +
                            pytype_name_v(a) + ''' and ''' + pytype_name_v(b) + '''');
@@ -14863,7 +14937,7 @@ procedure PyNoDelitemError(const cls: AnsiString);
 begin
   if cls = '' then
     raise TypeError.Create('object does not support item deletion');
-  raise TypeError.Create('''' + cls + ''' object does not support item deletion');
+  raise TypeError.Create('''' + cls + ''' object doesn''t support item deletion');
 end;
 
 { `int(obj)` / `float(obj)` where obj's class declares no `__int__` /
@@ -16886,10 +16960,85 @@ begin
   Result := True;
 end;
 
+{ An ordering with a user object on a side: its own method, then the other
+  side's mirrored one, then CPython's refusal. op is < <= > >= as 0..3. False:
+  no user object here. }
+function PyVarUserOrd(const a, b: Variant; op: Integer; var res: Variant): Boolean;
+var pa, pb: TObject; mine, theirs, sym: AnsiString;
+begin
+  Result := False;
+  pa := PyVarUserObj(PPyVarRec(@a));
+  pb := PyVarUserObj(PPyVarRec(@b));
+  if (pa = nil) and (pb = nil) then Exit;
+  case op of
+    0: begin mine := '__lt__'; theirs := '__gt__'; sym := '<'; end;
+    1: begin mine := '__le__'; theirs := '__ge__'; sym := '<='; end;
+    2: begin mine := '__gt__'; theirs := '__lt__'; sym := '>'; end;
+  else begin mine := '__ge__'; theirs := '__le__'; sym := '>='; end;
+  end;
+  Result := True;
+  if not PyUserObjArith(pa, pb, a, b, mine, theirs, res) then PyOrdRefuse(a, b, sym);
+end;
+
+function PyVarUserOrdB(const a, b: Variant; op: Integer; var res: Boolean): Boolean;
+var v: Variant;
+begin
+  Result := PyVarUserOrd(a, b, op, v);
+  if Result then res := pyvar_to_bool(v);
+end;
+
+function pyltv_v(const a: Variant; const b: Variant): Variant;
+begin
+  if not PyVarUserOrd(a, b, 0, Result) then Result := pyvar_of_bool(pylt_v(a, b));
+end;
+
+function pylev_v(const a: Variant; const b: Variant): Variant;
+begin
+  if not PyVarUserOrd(a, b, 1, Result) then Result := pyvar_of_bool(pyle_v(a, b));
+end;
+
+function pygtv_v(const a: Variant; const b: Variant): Variant;
+begin
+  if not PyVarUserOrd(a, b, 2, Result) then Result := pyvar_of_bool(pygt_v(a, b));
+end;
+
+function pygev_v(const a: Variant; const b: Variant): Variant;
+begin
+  if not PyVarUserOrd(a, b, 3, Result) then Result := pyvar_of_bool(pyge_v(a, b));
+end;
+
+function pyeqv_v(const a: Variant; const b: Variant): Variant;
+var pa, pb: TObject;
+begin
+  pa := PyVarUserObj(PPyVarRec(@a));
+  pb := PyVarUserObj(PPyVarRec(@b));
+  if (pa <> nil) or (pb <> nil) then
+    if PyUserObjArith(pa, pb, a, b, '__eq__', '__eq__', Result) then Exit;
+  Result := pyvar_of_bool(PyVarEq(PPyVarRec(@a), PPyVarRec(@b)));
+end;
+
+function pynev_v(const a: Variant; const b: Variant): Variant;
+var pa, pb: TObject;
+begin
+  pa := PyVarUserObj(PPyVarRec(@a));
+  pb := PyVarUserObj(PPyVarRec(@b));
+  if (pa <> nil) or (pb <> nil) then
+  begin
+    if PyUserObjArith(pa, pb, a, b, '__ne__', '__ne__', Result) then Exit;
+    if PyUserObjArith(pa, pb, a, b, '__eq__', '__eq__', Result) then
+    begin
+      Result := pyvar_of_bool(not pyvar_to_bool(Result));
+      Exit;
+    end;
+  end;
+  Result := pyvar_of_bool(not PyVarEq(PPyVarRec(@a), PPyVarRec(@b)));
+end;
+
 function pylt_v_slow(const a: Variant; const b: Variant): Boolean;
 var pc, fc: Integer; fn: Boolean;
 begin
   if PyVarCmpFast(PPyVarRec(@a), PPyVarRec(@b), fc, fn) then begin Result := (not fn) and (fc < 0); Exit; end;
+  if PyVarUserOrdB(a, b, 0, Result) then Exit;
   PyOrdCheck(a, b, '<');
   if PyVarSeqOrd(a, b, 0, Result) then Exit;
   pc := PXXPromoVarCmpTry(@a, @b, 3);
@@ -16919,6 +17068,7 @@ function pyle_v_slow(const a: Variant; const b: Variant): Boolean;
 var pc, fc: Integer; fn: Boolean;
 begin
   if PyVarCmpFast(PPyVarRec(@a), PPyVarRec(@b), fc, fn) then begin Result := (not fn) and (fc <= 0); Exit; end;
+  if PyVarUserOrdB(a, b, 1, Result) then Exit;
   PyOrdCheck(a, b, '<=');
   if PyVarSeqOrd(a, b, 1, Result) then Exit;
   pc := PXXPromoVarCmpTry(@a, @b, 4);
@@ -16948,6 +17098,7 @@ function pygt_v_slow(const a: Variant; const b: Variant): Boolean;
 var pc, fc: Integer; fn: Boolean;
 begin
   if PyVarCmpFast(PPyVarRec(@a), PPyVarRec(@b), fc, fn) then begin Result := (not fn) and (fc > 0); Exit; end;
+  if PyVarUserOrdB(a, b, 2, Result) then Exit;
   PyOrdCheck(a, b, '>');
   if PyVarSeqOrd(a, b, 2, Result) then Exit;
   pc := PXXPromoVarCmpTry(@a, @b, 5);
@@ -16977,6 +17128,7 @@ function pyge_v_slow(const a: Variant; const b: Variant): Boolean;
 var pc, fc: Integer; fn: Boolean;
 begin
   if PyVarCmpFast(PPyVarRec(@a), PPyVarRec(@b), fc, fn) then begin Result := (not fn) and (fc >= 0); Exit; end;
+  if PyVarUserOrdB(a, b, 3, Result) then Exit;
   PyOrdCheck(a, b, '>=');
   if PyVarSeqOrd(a, b, 3, Result) then Exit;
   pc := PXXPromoVarCmpTry(@a, @b, 6);
@@ -21597,6 +21749,13 @@ begin
   if pyvartag(v) <> 7 then Exit;
   o := TObject(pyvarobj(v));
   Result := o is TPyIter;
+end;
+
+function pyiter_own(const v: Variant): TPyIter;
+begin
+  Result := pyiter_v(v);
+  if pyvartag(v) = 7 then
+    if TObject(pyvarobj(v)) = TObject(Result) then PXXObjRetain(Pointer(Result));
 end;
 
 function pyiter_v(const v: Variant): TPyIter;
@@ -28146,6 +28305,8 @@ end;
 function pylist_del_slice(l: TPyList; lo, hi: Integer): TPyList;
 var i, gap: Integer; old: Pointer;
 begin
+  if (l <> nil) and (l.FKind <> PYSEQ_LIST) then
+    raise TypeError.Create('''' + PySeqKindName(l.FKind) + ''' object does not support item deletion');
   Result := l;
   if l = nil then Exit;
   PySliceBounds(l.count, lo, hi);
@@ -28178,6 +28339,7 @@ end;
 function pylist_del_at(l: TPyList; i: Integer): TPyList;
 var k: Integer;
 begin
+  if (l <> nil) and (l.FKind <> PYSEQ_LIST) then PySeqFixed(l, True);
   Result := l;
   if l = nil then Exit;
   k := i;
@@ -28193,6 +28355,7 @@ procedure pylist_setslice(l: TPyList; lo, hi: Integer; src: TPyList);
 var keep: TPyList; i: Integer;
 begin
   if l = nil then Exit;
+  if l.FKind <> PYSEQ_LIST then PySeqFixed(l, False);
   PySliceBounds(l.count, lo, hi);
   keep := TPyList.Create;
   PyListPushRange(keep, l, 0, lo);

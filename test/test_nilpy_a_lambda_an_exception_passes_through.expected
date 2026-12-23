@@ -1,0 +1,4 @@
+[1, 2, '1'] ab AB2
+invalid literal for int() with base 10: 'x0'
+invalid literal for int() with base 10: 'y0'
+44 ['a', 'b'] ['aa']

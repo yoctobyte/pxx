@@ -1,0 +1,12 @@
+# The iterator outlives the temporary that held the call's result
+class D:
+    def items(self, n): return ["d", 1]
+class A:
+    def items(self, n): return iter([str(n), "z"])
+for o in (A(), D(), A(), A()):
+    print([x for x in o.items(2)])
+def g(o):
+    for x in o.items(5): print(x, end=" ")
+    print()
+for o in (A(), D(), A(), A()): g(o)
+
