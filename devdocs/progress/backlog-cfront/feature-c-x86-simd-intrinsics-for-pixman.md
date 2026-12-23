@@ -80,3 +80,11 @@ timeouts at meson's 30 s x40.
   HAVE_FEENABLEEXCEPT and HAVE_FEDIVBYZERO in pixman-config.h: pxx has no
   vector_size types or __float128, and crtl no feenableexcept/FE_DIVBYZERO
   traps. Each is a gap of its own.
+
+2026-12-23, replay 2 (7840613bdd content, seven, 70 min): pxx 35/35, gcc
+35/35, no test differs, 0 pxx compile failures. filter-reduction was
+bug-c-a-float-constant-in-an-integer-array-initializer-was-zero (the
+fixed-point table read as zeros), fixed in 7840613bdd; the 8 earlier
+timeouts all finish inside meson's 30 s x40. What is left here: speed
+(about 20x gcc, step 2 above), MMX, and the three config.h gaps (vector
+extensions, __float128, FP exception traps).

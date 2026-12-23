@@ -72,10 +72,14 @@ cd build
 # links to gcc, so configure's answers stay gcc's.
 mkdir -p "$WORK/pxxlog"
 export PXXGCC_LOG="$WORK/pxxlog" PXXGCC_TOP="$WORK"
+# the host's zlib, except when pxx links: there is no libz.a for it, and on
+# site no zlib at all, so gcc's bundled one is built (by pxx) and linked
+ZLIBOPT=--with-system-zlib
+[ "${GCC47_LINK:-}" = pxx ] && ZLIBOPT=
 [ -f Makefile ] || CC="$CCX" CC_FOR_BUILD="$CCX" ../src/gcc-4.7.4/configure --prefix="$WORK/prefix" \
   --enable-languages=c --disable-bootstrap --disable-multilib --disable-nls \
   --disable-libgomp --disable-libquadmath --disable-libssp --disable-libmudflap \
-  --disable-libitm --disable-lto --disable-shared --with-system-zlib > "$WORK/configure.log" 2>&1
+  --disable-libitm --disable-lto --disable-shared $ZLIBOPT > "$WORK/configure.log" 2>&1
 make -j"$JOBS" MAKEINFO=true CC="$CCX" CC_FOR_BUILD="$CCX" > "$WORK/make.log" 2>&1 || { tail -40 "$WORK/make.log"; exit 1; }
 make MAKEINFO=true CC="$CCX" CC_FOR_BUILD="$CCX" install > "$WORK/install.log" 2>&1 || { tail -20 "$WORK/install.log"; exit 1; }
 if [ "$MODE" = pxx ]; then

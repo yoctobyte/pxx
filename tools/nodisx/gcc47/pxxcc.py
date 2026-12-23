@@ -50,8 +50,9 @@ def link_by_pxx():
     the on-site form (the target has no ld). -lNAME is libNAME.a on the -L
     path; the C library's own names are dropped, because crtl is compiled
     into every pxx object. ld's flags have no meaning there (archives are
-    searched as one group). A link with a source file, or of a conftest,
-    still goes to gcc; links.txt in PXXGCC_LOG records which way each went."""
+    searched as one group). A source on the link line is compiled with -c
+    through this wrapper first. A conftest or -shared link still goes to
+    gcc; links.txt in PXXGCC_LOG records which way each went."""
     ins, dirs, libs, out, i = [], [], [], 'a.out', 0
     while i < len(argv):
         a = argv[i]
@@ -66,16 +67,39 @@ def link_by_pxx():
             dirs.append(a[2:])
         elif a.startswith('-l'):
             libs.append(a[2:])
-        elif a in ('-Xlinker', '-T', '-u', '-e'):
+        elif a in ('-Xlinker', '-T', '-u', '-e', '-I', '-D', '-U', '-include', '-isystem', '-iquote',
+                   '-MF', '-MT', '-MQ', '-x'):
             i += 1
         elif a.startswith('-'):
             pass
         else:
             ins.append(a)
     srcs = [x for x in ins if not x.endswith(('.o', '.a'))]
-    if srcs or os.path.basename(out).startswith('conftest') or '-shared' in argv:
+    if os.path.basename(out).startswith('conftest') or '-shared' in argv:
         log('links.txt', 'gcc\t' + os.getcwd() + '\t' + out)
         return False
+    # `cc -o prog a.c b.o` (gmp's gen-* programs): each source compiled by
+    # this wrapper with -c first, with the command's -I/-D/-U/-include
+    flags, k = [], 0
+    while k < len(argv):
+        a = argv[k]
+        if a in ('-I', '-D', '-U', '-include', '-isystem', '-iquote'):
+            flags += [a, argv[k + 1]]
+            k += 2
+            continue
+        if a.startswith(('-I', '-D', '-U', '-std=')):
+            flags.append(a)
+        k += 1
+    for src in srcs:
+        if not src.endswith(('.c', '.cc', '.cpp', '.cxx')):
+            log('links.txt', 'gcc\t' + os.getcwd() + '\t' + out)
+            return False
+        obj = out + '.' + os.path.basename(src) + '.pxx.o'
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), lang, '-c'] + flags + [src, '-o', obj])
+        if r.returncode != 0:
+            log('links.txt', 'FAIL\t' + os.getcwd() + '\t' + out)
+            sys.exit(r.returncode)
+        ins[ins.index(src)] = obj
     for name in libs:
         hit = [os.path.join(d, 'lib%s.a' % name) for d in dirs if os.path.exists(os.path.join(d, 'lib%s.a' % name))]
         if hit:
