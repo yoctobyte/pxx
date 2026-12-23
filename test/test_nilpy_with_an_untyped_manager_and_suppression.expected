@@ -1,0 +1,28 @@
+in A
+False
+out A
+in B
+True
+out B True
+in A
+in B
+two
+out B True
+out A
+in B
+5
+out B False
+in A
+body
+out A
+in B
+body
+out B True
+a
+exit False ValueError x
+after
+exit True None None
+exit True None None
+1
+exit False KeyError 'k'
+caught 'k'

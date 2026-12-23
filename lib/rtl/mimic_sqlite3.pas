@@ -187,6 +187,8 @@ type
     procedure commit;
     procedure rollback;
     procedure close;
+    function __enter__: Connection;
+    procedure __exit__(const a, b, c: Variant);
     function GetTotalChanges: Integer;
     procedure Exec(const sql: AnsiString);
     procedure Fail(const what: AnsiString);
@@ -680,6 +682,17 @@ end;
 function connect(database: AnsiString; uri: Boolean = False): Connection;
 begin
   Result := Connection.Create(database, uri);
+end;
+
+{ The transaction, not the connection: that stays open. }
+function Connection.__enter__: Connection;
+begin
+  __enter__ := Self;
+end;
+
+procedure Connection.__exit__(const a, b, c: Variant);
+begin
+  if pyvartag(a) = 0 then commit else rollback;
 end;
 
 end.

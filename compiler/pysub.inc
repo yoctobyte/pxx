@@ -23,6 +23,7 @@ var
   PySubN: Integer;                                { the fields }
   PySubField: array[0..PYSUB_MAX - 1] of AnsiString;
   { token ranges: the annotation of field k at 2k, its default at 2k+1 }
+  PySubWithSeq: Integer = 0;
   PySubLo, PySubHi: array[0..2 * PYSUB_MAX - 1] of Integer;
 
 procedure PySubError(at: Integer; const msg: AnsiString);
@@ -1755,6 +1756,156 @@ begin
     end;
 end;
 
+function PySubTop(i, stop: Integer; k: TTokenKind; const w: AnsiString): Integer;
+{ The first token from i on, outside brackets and before stop, that is a k (or
+  the word w); -1 when there is none. }
+var d: Integer;
+begin
+  Result := -1;
+  d := 0;
+  while i < stop do
+  begin
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+    else if (d = 0) and (((w = '') and (Tokens[i].Kind = k)) or ((w <> '') and PyNcIs(i, w))) then
+    begin
+      Result := i;
+      Exit;
+    end;
+    Inc(i);
+  end;
+end;
+
+procedure PySubWithAt(i: Integer);
+{ The `with` statement at i, as Python defines it:
+
+      cm = E;  T = cm.__enter__();  ok = True
+      try:
+          try: BODY
+          except BaseException as e:
+              ok = False
+              if not cm.__exit__(type(e), e, None): raise
+      finally:
+          if ok: cm.__exit__(None, None, None)
+
+  for every kind of manager alike, one of an unknown type too. `with open(..)`
+  stays with the parser, which closes the file. }
+var colon, eol, bs, be, c, a, j, ln, nl: Integer; oneLine: Boolean;
+    n, t: AnsiString; v, b: TPyTokBuf;
+begin
+  eol := i;
+  while not (Tokens[eol].Kind in [tkNewline, tkEOF]) do Inc(eol);
+  { a lambda or a slice has its colon inside brackets, or this gives up }
+  if PySubTop(i, eol, tkIdent, 'lambda') >= 0 then Exit;
+  colon := PySubTop(i, eol, tkColon, '');
+  if colon < 0 then Exit;
+  { `with (a() as x, b() as y):` }
+  if (Tokens[i + 1].Kind = tkLParen) and (PySubClose(i + 1) = colon - 1) and
+     ((PySubTop(i + 2, colon - 1, tkComma, '') >= 0) or (PySubTop(i + 2, colon - 1, tkIdent, 'as') >= 0)) then
+  begin
+    RemoveTokens(colon - 1, 1);
+    RemoveTokens(i + 1, 1);
+    colon := colon - 2;
+    if Tokens[colon - 1].Kind = tkComma then begin RemoveTokens(colon - 1, 1); Dec(colon); end;
+    eol := colon;
+    while not (Tokens[eol].Kind in [tkNewline, tkEOF]) do Inc(eol);
+  end;
+  ln := Tokens[i].Line;
+  oneLine := Tokens[colon + 1].Kind <> tkNewline;
+  if oneLine then
+  begin
+    bs := colon + 1; be := eol;
+  end
+  else
+  begin
+    if Tokens[colon + 2].Kind <> tkIndent then Exit;
+    bs := colon + 3;
+    nl := 1;
+    be := bs;
+    while (be < TokCount) and (nl > 0) do
+    begin
+      if Tokens[be].Kind = tkIndent then Inc(nl)
+      else if Tokens[be].Kind = tkDedent then Dec(nl);
+      Inc(be);
+    end;
+    Dec(be);          { the DEDENT }
+  end;
+  c := PySubTop(i + 1, colon, tkComma, '');
+  if c >= 0 then
+  begin
+    { more managers: the rest is a `with` inside this one }
+    PyTbInit(b);
+    PyTbAdd(b, tkColon, '', ln);
+    PyTbAdd(b, tkNewline, '', ln);
+    PyTbAdd(b, tkIndent, '', ln);
+    PyTbTok(b, Tokens[i]);
+    if oneLine then
+    begin
+      Inc(be);            { past the NEWLINE }
+      PyTbInit(v); PyTbAdd(v, tkDedent, '', ln);
+      PyTbInsert(be, v);
+    end
+    else
+    begin
+      PyTbInit(v); PyTbAdd(v, tkDedent, '', ln);
+      PyTbInsert(be, v);
+    end;
+    RemoveTokens(c, 1);
+    PyTbInsert(c, b);
+    PySubWithAt(c + 3);
+    PySubWithAt(i);
+    Exit;
+  end;
+  if PyNcIs(i + 1, 'open') and (Tokens[i + 2].Kind = tkLParen) then
+  begin
+    j := PySubClose(i + 2) + 1;
+    if (j = colon) or (PyNcIs(j, 'as') and (Tokens[j + 1].Kind = tkIdent) and (j + 2 = colon)) then Exit;
+  end;
+  a := PySubTop(i + 1, colon, tkIdent, 'as');
+  Inc(PySubWithSeq);
+  Str(PySubWithSeq, n);
+  PySubLo[0] := i + 1; PySubHi[0] := colon;
+  t := '';
+  if a >= 0 then
+  begin
+    PySubHi[0] := a;
+    PySubLo[2] := a + 1; PySubHi[2] := colon;
+    t := '__a1__ = ';
+  end;
+  if (Tokens[be - 1].Kind = tkNewline) then PySubHi[4] := be - 1 else PySubHi[4] := be;
+  PySubLo[4] := bs;
+  t := '__pxxcm' + n + ' = __a0__' + #10 + t + '__pxxcm' + n + '.__enter__()' + #10 +
+       '__pxxwk' + n + ' = True' + #10 +
+       'try:' + #10 + ' try:' + #10 + '  __a2__' + #10 +
+       ' except BaseException as __pxxwe' + n + ':' + #10 +
+       '  __pxxwk' + n + ' = False' + #10 +
+       '  if not __pxxcm' + n + '.__exit__(type(__pxxwe' + n + '), __pxxwe' + n + ', None):' + #10 +
+       '   raise' + #10 +
+       'finally:' + #10 +
+       ' if __pxxwk' + n + ':' + #10 +
+       '  __pxxcm' + n + '.__exit__(None, None, None)' + #10;
+  PySubSnippet(t, ln, v);
+  { a body that ends in a block has its own end of line }
+  PyTbInit(b);
+  for j := 0 to v.N - 1 do
+    if not ((v.T[j].Kind = tkNewline) and (b.N > 0) and (b.T[b.N - 1].Kind in [tkNewline, tkDedent])) and
+       (v.T[j].Kind <> tkEOF) then PyTbTok(b, v.T[j]);
+  if oneLine then j := be + 1 else j := be + 1;     { the NEWLINE, or the DEDENT }
+  RemoveTokens(i, j - i);
+  PyTbInsert(i, b);
+end;
+
+procedure PySubWith(lo: Integer);
+var i: Integer;
+begin
+  i := TokCount - 2;
+  while i >= lo do
+  begin
+    if PyNcIs(i, 'with') and PyNcLineStart(i, lo) then PySubWithAt(i);
+    Dec(i);
+  end;
+end;
+
 function PySubIsFor(i: Integer): Boolean;
 begin
   Result := (Tokens[i].Kind = tkFor) or PyNcIs(i, 'for');
@@ -2255,6 +2406,7 @@ begin
   if PySubBusy then Exit;
   PySubBusy := True;
   PySubImportLines(lo);
+  PySubWith(lo);
   PySubMathValues(lo);
   PySubNamedTuples(lo);
   PySubCaptures(lo);

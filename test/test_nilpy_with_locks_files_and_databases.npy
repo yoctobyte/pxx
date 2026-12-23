@@ -1,0 +1,32 @@
+# library managers; needs --threadsafe
+import threading, socket, subprocess, tempfile
+lk = threading.Lock()
+with lk: print(lk.locked())
+print(lk.locked())
+cv = threading.Condition()
+def go(m):
+    with m: return 1
+print(go(lk), go(cv), lk.locked())
+with subprocess.Popen(["true"]) as p: pass
+print(p.returncode)
+with tempfile.NamedTemporaryFile() as t: print(len(t.name) > 3)
+with socket.socket() as s: print(s.fileno() > 0)
+import io, sqlite3
+with io.StringIO() as b:
+    b.write("abc"); print(b.getvalue())
+print(b.closed)
+def n(m):
+    with m as q: return type(q).__name__
+print(n(io.BytesIO(b"x")))
+c = sqlite3.connect(":memory:")
+c.execute("create table t(a)")
+with c: c.execute("insert into t values (1)")
+try:
+    with c:
+        c.execute("insert into t values (2)")
+        raise KeyError(1)
+except KeyError: pass
+print(c.execute("select * from t").fetchall())
+rl = threading.Lock()
+with rl:
+    print("re")

@@ -4356,6 +4356,8 @@ test-nilpy: $(COMPILER)
 	# every assertion sits behind an Event the CHILD sets -- a threading test
 	# whose output depends on which thread wins goes red on a loaded box and
 	# gets blamed on whatever landed beside it.
+	./$(COMPILER) --threadsafe test/test_nilpy_with_locks_files_and_databases.npy $(TESTTMP)/test_nilpy_withlib26
+	$(TESTTMP)/test_nilpy_withlib26 | diff -u test/test_nilpy_with_locks_files_and_databases.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_the_threading_module.npy $(TESTTMP)/test_nilpy_threading26
 	$(TESTTMP)/test_nilpy_threading26 | diff -u test/test_nilpy_the_threading_module.expected -
 	# A started Thread gives its PAL handle back, joined or not. Before the fix
@@ -6327,6 +6329,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_xbld26 | diff -u test/test_nilpy_exec_supplied_builtins.expected -
 	./$(COMPILER) test/test_nilpy_format_spec_against_cpython.npy $(TESTTMP)/test_nilpy_fspc26
 	$(TESTTMP)/test_nilpy_fspc26 | diff -u test/test_nilpy_format_spec_against_cpython.expected -
+	./$(COMPILER) test/test_nilpy_with_statement_forms.npy $(TESTTMP)/test_nilpy_withforms26
+	$(TESTTMP)/test_nilpy_withforms26 | diff -u test/test_nilpy_with_statement_forms.expected -
+	./$(COMPILER) test/test_nilpy_with_an_untyped_manager_and_suppression.npy $(TESTTMP)/test_nilpy_withdyn26
+	$(TESTTMP)/test_nilpy_withdyn26 | diff -u test/test_nilpy_with_an_untyped_manager_and_suppression.expected -
 	./$(COMPILER) test/test_nilpy_string_builders.npy $(TESTTMP)/test_nilpy_sbld26
 	$(TESTTMP)/test_nilpy_sbld26 | diff -u test/test_nilpy_string_builders.expected -
 	./$(COMPILER) test/test_nilpy_a_list_compared_with_an_untyped_value_keeps_the_order.npy $(TESTTMP)/test_nilpy_once426

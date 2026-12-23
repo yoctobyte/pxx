@@ -1,0 +1,41 @@
+# with on a manager of unknown type ran neither __enter__ nor __exit__; __exit__ gets the exception and may suppress it
+class A:
+    def __enter__(self):
+        print("in A"); return self
+    def __exit__(self, *a):
+        print("out A"); return False
+class B:
+    def __enter__(self):
+        print("in B"); return 5
+    def __exit__(self, x, y, z):
+        print("out B", x is None); return True
+for cm in (A(), B()):
+    with cm as x:
+        print(x == 5)
+def mk(k): return A() if k else B()
+with mk(1) as x, mk(0):
+    print("two")
+with mk(0) as y:
+    print(y); raise ValueError("gone")
+def u(m):
+    with m: print("body")
+u(A()); u(B())
+class S5:
+    def __init__(self, sup): self.sup = sup
+    def __enter__(self): return self
+    def __exit__(self, t, v, tb):
+        print("exit", t is None, getattr(t, "__name__", None), v)
+        return self.sup
+with S5(True) as s:
+    print("a"); raise ValueError("x")
+print("after")
+def f():
+    for i in range(3):
+        with S5(False):
+            if i == 0: continue
+            return i
+print(f())
+try:
+    with S5(False): raise KeyError("k")
+except KeyError as e:
+    print("caught", e)

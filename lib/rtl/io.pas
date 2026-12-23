@@ -48,6 +48,8 @@ type
     function seek(offset: Integer; whence: Integer = 0): Integer;
     function tell: Integer;
     procedure close;
+    function __enter__: BytesIO;
+    procedure __exit__(const a, b, c: Variant);
   end;
 
   StringIO = class(BytesIO)
@@ -213,6 +215,16 @@ begin
         'None and '''' are accepted; all three read the bytes through)');
   end;
   Result := pyfile_open(path, mode);
+end;
+
+function BytesIO.__enter__: BytesIO;
+begin
+  __enter__ := Self;
+end;
+
+procedure BytesIO.__exit__(const a, b, c: Variant);
+begin
+  close;
 end;
 
 end.

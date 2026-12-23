@@ -108,6 +108,8 @@ type
     function acquire(blocking: Boolean = True): Boolean;
     procedure release;
     function locked: Boolean;
+    function __enter__: Boolean;
+    procedure __exit__(const a, b, c: Variant);
   end;
 
   { threading.RLock: the thread that holds it may take it again, and gives it
@@ -819,6 +821,17 @@ begin
   end
   else
     acquire := MutexTryLock(FM);
+end;
+
+function Lock.__enter__: Boolean;
+begin
+  MutexLock(FM);
+  __enter__ := True;
+end;
+
+procedure Lock.__exit__(const a, b, c: Variant);
+begin
+  MutexUnlock(FM);
 end;
 
 procedure Lock.release;

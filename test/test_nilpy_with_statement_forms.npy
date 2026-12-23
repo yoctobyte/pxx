@@ -1,0 +1,62 @@
+# with: several managers, parentheses, targets, one line, early exits, exceptions
+import os, tempfile
+class T:
+    def __init__(self, n, sup=False): self.n = n; self.sup = sup
+    def __enter__(self):
+        print("+", self.n); return (self.n, self.n * 2)
+    def __exit__(self, t, v, tb):
+        print("-", self.n, t.__name__ if t else None); return self.sup
+with T(1) as (a, b): print(a, b)
+class O: pass
+o = O()
+with T(2) as o.x, T(3) as y: print(o.x, y)
+with (T(4) as p, T(5, True) as q,):
+    print(p, q)
+    [][1]
+with T(6): print("one line")
+if True:
+    with T(7) as r:
+        for i in range(2):
+            if i:
+                print(r)
+def f(n):
+    with T(n) as x:
+        if n > 8: return x
+        with T(n + 10):
+            pass
+    return "end"
+print(f(8), f(9))
+def h():
+    k = 0
+    while True:
+        k += 1
+        with T(k):
+            if k == 1: continue
+            if k == 2: break
+    return k
+print(h())
+try:
+    with T(30), T(31):
+        raise KeyError("z")
+except KeyError as e:
+    print("got", e)
+p = os.path.join(tempfile.gettempdir(), "pxx_w6.txt")
+def opn(m): return open(p, m)
+with opn("w") as fh, T(40): fh.write("hello")
+with opn("r") as fh:
+    print(fh.read(), fh.closed)
+print(fh.closed)
+def rd(cm):
+    with cm as f: return f
+print(rd(open(p)).closed, rd(T(41)))
+os.remove(p)
+cl = lambda: T(50)
+with cl() as u:
+    def inner(): return u
+    print(inner())
+class Err:
+    def __enter__(self): return self
+    def __exit__(self, *a): raise ValueError("from exit")
+try:
+    with Err(): pass
+except ValueError as e: print(e)

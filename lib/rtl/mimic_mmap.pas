@@ -65,6 +65,8 @@ type
       what a real mapping does too. }
     constructor Create(fileno: Int64; length: Int64; access: Integer = ACCESS_DEFAULT);
     procedure close;
+    function __enter__: mmap;
+    procedure __exit__(const a, b, c: Variant);
   end;
 
 implementation
@@ -159,6 +161,16 @@ begin
   p := PByte(FData);
   p^ := 0;
   FLen := 0;
+end;
+
+function mmap.__enter__: mmap;
+begin
+  __enter__ := Self;
+end;
+
+procedure mmap.__exit__(const a, b, c: Variant);
+begin
+  close;
 end;
 
 end.

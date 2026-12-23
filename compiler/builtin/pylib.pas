@@ -986,6 +986,8 @@ type
     procedure truncate(sz: Int64);
     procedure flush;
     procedure close;
+    function __enter__: TPyFile;
+    procedure __exit__(const a, b, c: Variant);
     { f.fileno(): the OS descriptor, which is all `mmap.mmap(f.fileno(), 0)`
       needs. It was absent, so That Space Program's ephemeris reader stopped at
       "TPyFile has no method fileno" right after its mmap import resolved. }
@@ -28649,6 +28651,16 @@ end;
 procedure TPyFile.flush;
 begin
   { raw fds are unbuffered — nothing to do }
+end;
+
+function TPyFile.__enter__: TPyFile;
+begin
+  __enter__ := Self;
+end;
+
+procedure TPyFile.__exit__(const a, b, c: Variant);
+begin
+  close;
 end;
 
 procedure TPyFile.close;
