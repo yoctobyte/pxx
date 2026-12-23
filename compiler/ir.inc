@@ -5800,6 +5800,7 @@ begin
       else if CBakeIntValue(node, v) then
       begin
         d := v;   { an integer operation, `1 << 5` }
+        if (v < 0) and (IntToTypeKind(ASTTk[node]) in [tyUInt64, tyNativeUInt]) then d := d + 18446744073709551616.0;
         Result := True;
       end;
   else

@@ -1,0 +1,5 @@
+/* A floating constant initialising an integer converts toward zero. */
+#include <stdio.h>
+int a = 2.9; int b = 2 * 2.9; int c[] = { 2.9, -3.7, 1 }; int d = (2.9) * 2; long e = (int) 2.9 + 9007199254740993; int f = -2.9; unsigned char g = 200.7; int h = 1e3; static short i = 3.99f; struct { int x; } j = { 4.6 };
+int k = (int) (2.9 * 2) + 1; int l = 2.9 + 0.2; long long m = 1e15; int n = (float) 7 / 2; int o = sizeof (double) + 0.5; int p = 'a' + 0.5; enum { N = 4 }; int r = (N) - 1.5; unsigned long u = 1e19; int t = (int) -2.9 + (unsigned char) 300 + (int) (char) 65.5; typedef int I; int v = (I) 7.9 * 2; int w = 1 ? 2.9 : 3; int x = -(2.5 * 3); int y = 5 / 2 * 2.0; int z[(int) 3.7] = { [1] = 2.5 }; long aa = 0x7fffffffffffffff; int bb = sizeof (int) * 1.5; int cc = (int) 1.9 | 4;
+int main (void) { static int q = 5.5; printf ("%d %d %d %d %d %d %ld %d %d %d %d %d %d %d %lld %d %d %d %d\n", a, b, c[0], c[1], c[2], d, e, f, g, h, i, j.x, k, l, m, n, o, p, q); printf ("%d %lu %d %d %d %d %d %d %d %ld %d %d\n", r, u, t, v, w, x, y, z[1], (int) sizeof z, aa, bb, cc); return 0; }

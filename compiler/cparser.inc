@@ -432,6 +432,7 @@ procedure CConstCast(out known, uns, wide: Boolean; out bits: Integer); forward;
 function CEvalConstFloatPrimary: Double; forward;
 function CEvalConstPrimary: Int64; forward;
 function CConstFloatGroupAt(k: Integer): Boolean; forward;
+function CFloatBuiltinAt(k: Integer): Integer; forward;
 function CConstInitHasFloat(k: Integer): Boolean; forward;
 function CBraceTopLevelInitCountAt(openIdx: Integer): Integer; forward;
 function CInitCountRecordArrayAt(openIdx, recId: Integer): Integer; forward;
@@ -28221,6 +28222,8 @@ begin
         `((double)(3)) / ((double)(2))` is 1.5, which the integer folder made 1
         (the C++ frontend emits such casts) }
       tkFloat, tkCFloat, tkCDouble: sawFloat := True;
+      tkIdent: if CFloatBuiltinAt(k) > 0 then sawFloat := True else Exit;
+      tkComma,
       tkInteger, tkPlus, tkMinus, tkStar, tkSlash, tkShl, tkShr,
       tkQuestion, tkColon, tkLt, tkGt, tkLe, tkGe, tkEq, tkNeq: ;
     else Exit;
@@ -28247,15 +28250,82 @@ begin
   end;
 end;
 
-{ a gcc math builtin the float folder computes: 1 fabs, 2 copysign }
+{ sqrt x for x >= 0, correctly rounded: one bit of the root at a time in
+  integers, 55 of them and whether anything is left }
+function CFoldSqrt(x: Double): Double;
+var b: Int64; m, root, rem, t: QWord; e, i: Integer;
+begin
+  Result := x;
+  Move(x, b, 8);
+  e := Integer((b shr 52) and $7FF);
+  if (x = 0.0) or (e = $7FF) then Exit;
+  m := QWord(b and $FFFFFFFFFFFFF);
+  if e = 0 then e := 1 else m := m or (QWord(1) shl 52);
+  while m < (QWord(1) shl 52) do begin m := m shl 1; Dec(e); end;
+  e := e - 1075;                                { x = m * 2^e }
+  if Odd(e) then begin m := m shl 1; Dec(e); end;
+  root := 0; rem := 0;
+  for i := 26 downto -28 do
+  begin
+    rem := rem shl 2;
+    if i >= 0 then rem := rem or ((m shr (2 * i)) and 3);
+    t := (root shl 2) or 1;
+    root := root shl 1;
+    if rem >= t then begin rem := rem - t; root := root or 1; end;
+  end;
+  i := Integer(root and 3);
+  root := root shr 2;
+  if (i = 3) or ((i = 2) and ((rem <> 0) or ((root and 1) = 1))) then root := root + 1;
+  if e >= 0 then e := e div 2 else e := -((-e) div 2);
+  e := e - 26 + 1075;
+  if root = (QWord(1) shl 53) then begin root := root shr 1; Inc(e); end;
+  b := (Int64(e) shl 52) or Int64(root and $FFFFFFFFFFFFF);
+  Move(b, Result, 8);
+end;
+
+{ op as CFloatBuiltinAt numbers them, 3 and up: exact, or correctly rounded }
+function CFoldMath(op: Integer; x, y: Double): Double;
+var b, sgn: Int64; e: Integer; t: Double;
+begin
+  Result := x;
+  if x <> x then begin if op >= 8 then Result := y; Exit; end;
+  if op = 3 then begin Result := CFoldSqrt(x); Exit; end;
+  if op = 8 then begin if y > x then Result := y; Exit; end;
+  if op = 9 then begin if y < x then Result := y; Exit; end;
+  Move(x, b, 8);
+  e := Integer((b shr 52) and $7FF) - 1023;
+  if e >= 52 then Exit;
+  sgn := b and (Int64(1) shl 63);
+  if e < 0 then b := sgn
+  else b := b and not ((Int64(1) shl (52 - e)) - 1);
+  Move(b, t, 8);                                { toward zero, x's sign kept }
+  if op = 4 then begin if t > x then t := t - 1.0; end
+  else if op = 5 then begin if t < x then t := t + 1.0; end
+  else if op = 7 then
+  begin
+    if x - t >= 0.5 then t := t + 1.0
+    else if t - x >= 0.5 then t := t - 1.0;
+  end;
+  if t = 0.0 then begin b := sgn; Move(b, t, 8); end;
+  Result := t;
+end;
+
+{ a gcc math builtin the float folder computes: 1 fabs, 2 copysign, 3 sqrt,
+  4 floor, 5 ceil, 6 trunc, 7 round, 8 fmax, 9 fmin; 16 more for the float one }
 function CFloatBuiltinAt(k: Integer): Integer;
-var nm: AnsiString;
+const
+  nms: array[3..9] of AnsiString = ('sqrt', 'floor', 'ceil', 'trunc', 'round', 'fmax', 'fmin');
+var nm: AnsiString; i: Integer;
 begin
   Result := 0;
   if (k < 0) or (k + 1 >= TokCount) or (Tokens[k].Kind <> tkIdent) or (Tokens[k + 1].Kind <> tkLParen) then Exit;
   nm := GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen);
   if (nm = '__builtin_fabs') or (nm = '__builtin_fabsf') or (nm = '__builtin_fabsl') then Result := 1
-  else if (nm = '__builtin_copysign') or (nm = '__builtin_copysignf') or (nm = '__builtin_copysignl') then Result := 2;
+  else if (nm = '__builtin_copysign') or (nm = '__builtin_copysignf') or (nm = '__builtin_copysignl') then Result := 2
+  else if Copy(nm, 1, 10) = '__builtin_' then
+    for i := 3 to 9 do
+      if nm = '__builtin_' + nms[i] then Result := i
+      else if nm = '__builtin_' + nms[i] + 'f' then Result := i + 16;
 end;
 
 { has the parenthesized group opening at token k a float leaf? }
@@ -28401,8 +28471,28 @@ begin
   else if CFloatBuiltinAt(TokPos - 1) > 0 then
   begin
     cBits := CFloatBuiltinAt(TokPos - 1);
+    fnName := CurTok.SVal;
     Next; Next;   { name, '(' }
     Result := CEvalConstFloatExpr;
+    if cBits >= 3 then
+    begin
+      CFoldIsF := cBits >= 16;
+      Result := CFoldRound(Result);
+      dv := 0.0;
+      if (cBits and 15) >= 8 then
+      begin
+        Expect(tkComma, ',');
+        dv := CEvalConstFloatExpr;
+        CFoldIsF := cBits >= 16;
+        dv := CFoldRound(dv);
+      end;
+      Expect(tkRParen, ')');
+      if ((cBits and 15) = 3) and (Result < 0.0) then
+        Error('C: initializer element is not a constant: ' + fnName + ' of a negative number');
+      Result := CFoldRound(CFoldMath(cBits and 15, Result, dv));
+      CFoldIsInt := False;
+      Exit;
+    end;
     Move(Result, iv, 8);
     iv := iv and not (Int64(1) shl 63);
     if cBits = 2 then
@@ -28552,19 +28642,86 @@ begin
   end;
 end;
 
-{ Does the integer constant expression at token k compare or test floats
-  (`2.5 > 1.0`, `!0.5`, `0.5 ? 3 : 4`)? The integer folder reads a float
-  leaf as 0, so the float folder takes these. Not when a bit operator is at
+{ The `(` at token k opens a cast in a constant expression: 0 no, 1 to an
+  integer type, 2 to a floating one. close is its `)`. }
+function CConstCastAt(k: Integer; out close: Integer): Integer;
+var depth, i, idx: Integer; flt: Boolean;
+begin
+  Result := 0;
+  depth := 0; flt := False;
+  close := k;
+  while close < TokCount do
+  begin
+    case Tokens[close].Kind of
+      tkLParen: Inc(depth);
+      tkRParen: begin Dec(depth); if depth = 0 then Break; end;
+      tkCFloat, tkCDouble: flt := True;
+      tkInteger, tkFloat, tkString, tkEOF: Exit;
+    end;
+    Inc(close);
+  end;
+  if (close = k + 1) or (close + 1 >= TokCount) then Exit;
+  if not (Tokens[close + 1].Kind in [tkInteger, tkFloat, tkIdent, tkLParen, tkMinus, tkPlus, tkNot, tkLogNot]) then Exit;
+  if Tokens[k + 1].Kind in [tkLParen, tkMinus, tkPlus, tkNot, tkLogNot] then Exit;
+  if Tokens[k + 1].Kind = tkIdent then
+  begin
+    { `(N) - 1`: a constant's name, not a type's }
+    if CTokIs(k + 1, 'sizeof') or (CFloatBuiltinAt(k + 1) > 0) then Exit;
+    for i := k + 1 to close - 1 do
+      if Tokens[i].Kind = tkIdent then
+      begin
+        idx := FindSym(GetTokenStrFromRaw(Tokens[i].SOffset, Tokens[i].SLen));
+        if (idx >= 0) and (Syms[idx].Kind = skConst) then Exit;
+      end;
+  end;
+  if flt then Result := 2 else Result := 1;
+end;
+
+{ the operand of an integer cast at token k is a float: `(int) -2.9` }
+function CConstFloatOperandAt(k: Integer): Boolean;
+begin
+  while (k < TokCount) and (Tokens[k].Kind in [tkMinus, tkPlus]) do Inc(k);
+  Result := (CFloatBuiltinAt(k) > 0) or CConstFloatGroupAt(k);
+end;
+
+{ Does the integer constant expression at token k compute with floats
+  (`2.9`, `2 * 1.5`, `2.5 > 1.0`, `!0.5`, `0.5 ? 3 : 4`)? The integer folder
+  reads a float leaf as 0, so the float folder takes these; an integer cast
+  of a float is its own (CEvalConstPrimary).
+  bug-c-a-float-constant-initialises-an-integer-to-zero Not when a bit operator is at
   this depth (each side of it is asked again at its own parentheses), nor when
   a name is not a constant: those rules are the integer folder's. }
 function CConstTestsFloat(k: Integer): Boolean;
-var depth, quest, idx: Integer; hasFloat, hasTest: Boolean;
+var depth, quest, idx, cls: Integer; hasFloat, hasTest: Boolean;
 begin
   Result := False;
   hasFloat := False; hasTest := False;
   depth := 0; quest := 0;
   while (k >= 0) and (k < TokCount) do
   begin
+    if Tokens[k].Kind = tkLParen then
+    begin
+      idx := CConstCastAt(k, cls);
+      if idx > 0 then
+      begin
+        k := cls + 1;
+        if idx = 2 then begin hasFloat := True; hasTest := True; Continue; end;
+        { an integer: past the operand }
+        while Tokens[k].Kind in [tkMinus, tkPlus, tkNot, tkLogNot] do Inc(k);
+        if Tokens[k].Kind = tkIdent then Inc(k)
+        else if Tokens[k].Kind <> tkLParen then begin Inc(k); Continue; end
+        else if CConstCastAt(k, cls) > 0 then Continue;
+        if Tokens[k].Kind = tkLParen then
+        begin
+          idx := 0;
+          repeat
+            if Tokens[k].Kind = tkLParen then Inc(idx) else if Tokens[k].Kind = tkRParen then Dec(idx);
+            Inc(k);
+          until (idx = 0) or (k >= TokCount) or (Tokens[k].Kind = tkEOF);
+        end;
+        Continue;
+      end;
+    end;
     case Tokens[k].Kind of
       tkLParen: Inc(depth);
       tkRParen: begin if depth = 0 then Break; Dec(depth); end;
@@ -28575,10 +28732,10 @@ begin
       tkColon: if depth = 0 then begin if quest = 0 then Break; Dec(quest); end;
       tkLt, tkGt, tkLe, tkGe, tkEq, tkNeq, tkAnd, tkOr, tkLogNot: hasTest := True;
       tkShl, tkShr, tkAmp, tkPipe, tkXor, tkMod, tkNot: if depth = 0 then Exit;
-      tkFloat, tkCFloat, tkCDouble: hasFloat := True;
+      tkFloat, tkCFloat, tkCDouble: begin hasFloat := True; hasTest := True; end;
       tkIdent:
         if CTokIs(k, 'sizeof') then begin k := CSkipSizeofAt(k); Continue; end
-        else if CFloatBuiltinAt(k) > 0 then hasFloat := True
+        else if CFloatBuiltinAt(k) > 0 then begin hasFloat := True; hasTest := True; end   { `int k = __builtin_sqrt (17.0);` }
         else if not ((k > 0) and (Tokens[k - 1].Kind = tkLParen) and (Tokens[k + 1].Kind = tkRParen)) then
         begin
           idx := FindSym(GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen));
@@ -28806,7 +28963,7 @@ begin
   begin
     if sawChar then
     begin
-      if not (sawU or sawS) then known := False;   { plain char: per target }
+      if not (sawU or sawS) then uns := not CPlainCharSigned;
       bits := 8;
     end
     else if shorts > 0 then bits := 16
@@ -28876,7 +29033,7 @@ begin
         on the recursive call: bare `CEvalConstPrimary` would read this function's
         own Result, not recurse. }
       CConstCast(castKnown, castU, castW, castBits);
-      if castKnown and (castBits > 1) and CConstFloatGroupAt(TokPos - 1) then
+      if castKnown and (castBits > 1) and CConstFloatOperandAt(TokPos - 1) then
         Result := Trunc(CEvalConstFloatPrimary())   { C: toward zero }
       else
       Result := CEvalConstPrimary();
@@ -29559,11 +29716,15 @@ begin
 end;
 
 function CEvalConstExpr: Int64;
+var d: Double;
 begin
   if CConstTestsFloat(TokPos - 1) then
   begin
-    Result := Trunc(CEvalConstFloatExpr);
-    CConstUns := False; CConstWide := False;
+    d := CEvalConstFloatExpr;
+    if d >= 9223372036854775808.0 then Result := Trunc(d - 9223372036854775808.0) + Low(Int64)   { unsigned long }
+    else Result := Trunc(d);
+    CConstUns := d >= 9223372036854775808.0;
+    CConstWide := (d >= 2147483648.0) or (d < -2147483648.0);
     Exit;
   end;
   { Full C constant-expression precedence: ?: , || , && , | , ^ , & , ==/!= ,

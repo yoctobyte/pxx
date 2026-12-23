@@ -23770,6 +23770,14 @@ test-core: $(COMPILER)
 	gcc -w -Wno-psabi -O2 -c test/c_x87_aggregates_across_objects_2.c -o $(TESTTMP)/cx87_2.o
 	gcc -no-pie $(TESTTMP)/cx87_1.o $(TESTTMP)/cx87_2.o -o $(TESTTMP)/cx87
 	tools/expect_same.sh c_x87_aggregates_across_objects "$$($(TESTTMP)/cx87)" "$$(cat test/c_x87_aggregates_across_objects.expected)"
+	$(COMPILER) test/c_float_constants_into_integers.c $(TESTTMP)/c_float_constants_into_integers > /dev/null
+	tools/expect_same.sh c_float_constants_into_integers "$$($(TESTTMP)/c_float_constants_into_integers)" "$$(cat test/c_float_constants_into_integers.expected)"
+	$(COMPILER) test/c_casts_in_constants.c $(TESTTMP)/c_casts_in_constants > /dev/null
+	tools/expect_same.sh c_casts_in_constants "$$($(TESTTMP)/c_casts_in_constants)" "$$(cat test/c_casts_in_constants.expected)"
+	$(COMPILER) test/c_math_builtins_in_integer_constants.c $(TESTTMP)/c_math_builtins_in_integer_constants > /dev/null
+	tools/expect_same.sh c_math_builtins_in_integer_constants "$$($(TESTTMP)/c_math_builtins_in_integer_constants)" "$$(cat test/c_math_builtins_in_integer_constants.expected)"
+	$(COMPILER) test/c_math_builtins_in_constants.c $(TESTTMP)/c_math_builtins_in_constants > /dev/null
+	tools/expect_same.sh c_math_builtins_in_constants "$$($(TESTTMP)/c_math_builtins_in_constants)" "$$(cat test/c_math_builtins_in_constants.expected)"
 	$(COMPILER) test/c_crtl_string_scans.c $(TESTTMP)/c_crtl_string_scans > /dev/null
 	tools/expect_same.sh c_crtl_string_scans "$$($(TESTTMP)/c_crtl_string_scans)" "$$(cat test/c_crtl_string_scans.expected)"
 	$(COMPILER) test/c_vector_operators_random.c $(TESTTMP)/c_vector_operators_random > /dev/null
