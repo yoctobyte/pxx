@@ -13742,7 +13742,8 @@ begin
     i := ProcPyDefTok[pi];        { the `def` token itself; see defs.inc on the -1 }
   while i < TokCount do
   begin
-    if Tokens[i].Kind = tkIndent then Inc(depth)
+    if Tokens[i].Kind = tkEOF then Break    { another module's tokens follow }
+    else if Tokens[i].Kind = tkIndent then Inc(depth)
     else if Tokens[i].Kind = tkDedent then
     begin
       Dec(depth);
@@ -13760,6 +13761,17 @@ begin
     Inc(i);
   end;
   if not crossUnit then ProcPyRebindTok[pi] := Result;
+end;
+
+{ Does the module that DEFINES pi rebind its name further down? An importer
+  then gets the module's variable (`f = deco(f)` in the module, `from mod
+  import f` here), as every def body of that module does. }
+function PyDefReboundAtHome(pi: Integer): Boolean;
+begin
+  { the cache only: that module's tokens may be gone, and PyDefStoreIfRebound
+    asked for each of its module-level defs while it was being compiled }
+  Result := (ProcPyDefTok[pi] > 0) and (ProcUnitIdx[pi] <> CurrentUnitIdx) and
+            (ProcPyRebindTok[pi] >= 0);
 end;
 
 { Has an ordinary module-level assignment taken this def's name over, AT THE
@@ -13805,6 +13817,7 @@ begin
     import's own token position, which is why no ordering test is lost.
     bug-n-an-import-alias-binds-to-a-same-named-member-of-the-source-module }
   if (rb < 0) and (ProcPyAliasRebindTok[pi] >= 0) then rb := ProcPyAliasRebindTok[pi];
+  if (rb < 0) and PyDefReboundAtHome(pi) then begin Result := True; Exit; end;
   if rb < 0 then Exit;
   Result := (CurProc >= 0) or (rb < TokPos);
 end;

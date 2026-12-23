@@ -6288,6 +6288,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_kwmap326 | diff -u test/test_nilpy_a_run_time_dispatched_call_takes_a_mapping.expected -
 	./$(COMPILER) test/test_nilpy_an_exception_base_init_runs.npy $(TESTTMP)/test_nilpy_kwmap426
 	$(TESTTMP)/test_nilpy_kwmap426 | diff -u test/test_nilpy_an_exception_base_init_runs.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_def_whose_name_is_rebound_later.npy $(TESTTMP)/test_nilpy_defrb26
+	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_class_named_like_a_stdlib_callable.npy $(TESTTMP)/test_nilpy_clsstd26
 	$(TESTTMP)/test_nilpy_clsstd26 | diff -u test/test_nilpy_a_class_named_like_a_stdlib_callable.expected -
 	./$(COMPILER) test/test_nilpy_a_nested_def_writes_a_nonlocal_its_owner_rebinds.npy $(TESTTMP)/test_nilpy_nlrebind26

@@ -1,0 +1,38 @@
+from rebinds_its_def import use, first, second, area
+print(first, second, use(5), area(1, 7))
+def ap(x):
+    return x + 1
+def go():
+    return ap(1)
+print(go(), [ap(i) for i in range(3)])
+ap = "text"
+print(ap, ap.upper())
+def bp(x):
+    return x * 2
+fs = {"b": bp}
+def go2():
+    return bp(4), fs["b"] is bp
+print(go2())
+bp = None
+print(bp is None, fs["b"](2))
+def cp():
+    return 1
+def go3():
+    return cp()
+n = go3()
+cp = 5
+cp += n
+print(cp)
+def deco(f):
+    return f
+@deco
+def dp(x):
+    return x
+def go4():
+    return dp(3)
+print(go4())
+dp = 7
+print(dp)
+import rebinds_its_def
+from rebinds_its_def import area as ar, use as us
+print(rebinds_its_def.area(1, 7), rebinds_its_def.use(5), ar(1, 7), us(5))

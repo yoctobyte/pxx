@@ -58371,6 +58371,29 @@ begin
   end;
 end;
 
+{ The module-level `def` at token defTok, when an assignment further down takes
+  its name over: the name is a VARIABLE to every function body (PyDefRebound),
+  so the def statement stores the function in it. -1 = the def alone holds it. }
+function PyDefStoreIfRebound(defTok: Integer): Integer;
+var pi, sym, val: Integer; nm: AnsiString;
+begin
+  Result := -1;
+  if (defTok < 0) or (defTok + 1 >= TokCount) or
+     (Tokens[defTok + 1].Kind <> tkIdent) then Exit;
+  nm := GetTokenStr(defTok + 1);
+  pi := ProcChainHead(nm);
+  while (pi >= 0) and (ProcPyDefTok[pi] <> defTok + 1) do pi := ProcHashNext[pi];
+  if pi < 0 then Exit;
+  if PyDefRebindTok(pi) < 0 then Exit;
+  sym := PyProgSym(nm);
+  if (sym < 0) or (Syms[sym].TypeKind <> tyVariant) then Exit;
+  val := PyMakeFuncValueFor(pi, nm);
+  if val < 0 then Exit;
+  Result := AllocNode(AN_ASSIGN);
+  ASTLeft[Result] := PyMakeIdent(sym);
+  ASTRight[Result] := val;
+end;
+
 procedure ParsePyUnit(const uname: AnsiString);
 var stmt, seqNode, lastSeq, procIdx, patchPos, savedSC, savedFS, tmark, stTok: Integer;
     dbgI: Integer;
@@ -58534,11 +58557,12 @@ begin
     end
     else if CurTok.Kind = tkFunction then
     begin
+      stTok := TokPos - 1;
       PyParseDef;
       { same as the program loop: a def's non-constant defaults are evaluated
         where the def statement stands, and that is the def's only run-time
         effect. Routed through the module's own statement list below. }
-      stmt := PyFlushDefInit(-1);
+      stmt := PySeqAppend(PyFlushDefInit(-1), PyDefStoreIfRebound(stTok));
       if stmt >= 0 then
       begin
         if ASTLeft[lastSeq] = -1 then ASTLeft[lastSeq] := stmt
@@ -59114,11 +59138,12 @@ begin
     end
     else if CurTok.Kind = tkFunction then
     begin
+      stTok := TokPos - 1;
       PyParseDef;
       { `def f(b=[])` evaluates its default HERE, where the def statement
         stands — the def itself emits no code, so this is the whole of its
         run-time effect. }
-      mainNode := PyFlushDefInit(mainNode);
+      mainNode := PySeqAppend(PyFlushDefInit(mainNode), PyDefStoreIfRebound(stTok));
       ASTArenaFloor := ASTNodeCount;
     end
     else
@@ -69141,6 +69166,11 @@ begin
            (not PyImportAliasIsSameProc(name, procIdx)) and
            (ProcUnitIdx[procIdx] >= 0) and
            (ProcUnitIdx[procIdx] <> CurrentUnitIdx))) then
+        procIdx := -1;
+      { `mod.f(...)` where mod itself rebinds f: the module's variable }
+      if (qUnit >= 0) and (procIdx >= 0) and (idx >= 0) and
+         (Syms[idx].Kind = skGlobal) and (SymUnitIdx[idx] = ProcUnitIdx[procIdx]) and
+         PyDefReboundAtHome(procIdx) then
         procIdx := -1;
 
       { A NAME THIS MODULE BINDS BEATS A PASCAL ROUTINE IT ONLY CASE-FOLDS TO.
