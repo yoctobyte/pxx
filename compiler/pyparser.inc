@@ -1713,6 +1713,7 @@ begin
 end;
 
 function PyStarOperandAsList(node, listCi: Integer): Integer; forward;
+function PyKwTakeCall(const fn: AnsiString; head: Integer; tk: TTypeKind): Integer; forward;
 { PyNewContainerTemp is forward-declared in pasparser_*.inc, which is included first
   and now calls it (the leading `**d` lowering). Re-forwarding it here is an FPC
   seed error -- "Function is already declared Public/Forward" -- since FPC is
@@ -17371,6 +17372,7 @@ begin
     { The MODELLED members — the ones PyParseSysStream builds a real value for. }
     Result := (nm = 'argv') or (nm = 'platform') or (nm = 'executable') or
               (nm = 'stdout') or (nm = 'stderr') or (nm = 'stdin') or
+              (nm = '__stdout__') or (nm = '__stderr__') or
               (nm = 'byteorder') or (nm = 'maxsize') or
               (nm = 'version_info') or (nm = 'version') or
               (nm = 'hexversion') or (nm = 'implementation');
@@ -17450,7 +17452,7 @@ begin
 end;
 
 function PyParseSysStream: Integer;
-var nm, base: AnsiString; procIdx, keyNode, argNode: Integer;
+var nm, base: AnsiString; procIdx, keyNode, argNode: Integer; moved: Boolean;
 begin
   { Either spelling arrives here: the dotted one spends three tokens, the bare
     one (a from-imported name) spends one and takes its base from the alias.
@@ -17708,6 +17710,8 @@ begin
     LastExprTk := tyClass;
     Exit;
   end;
+  moved := PyStreamsMove and ((nm = 'stdout') or (nm = 'stderr'));
+  if nm = '__stdout__' then nm := 'stdout' else if nm = '__stderr__' then nm := 'stderr';
   if (nm <> 'stdout') and (nm <> 'stderr') and (nm <> 'stdin') then
   begin
     { An attribute this sys does not have — raise, as CPython does, and with
@@ -17735,6 +17739,14 @@ begin
     the fd: select() and `for line in sys.stdin` consume it as one.
     bug-n-a-sys-stream-in-a-variable-has-no-methods-and-fails-at-run-time }
   if nm = 'stdin' then Exit;
+  if moved then
+  begin
+    argNode := AllocNode(AN_ARG);
+    ASTLeft[argNode] := Result; ASTRight[argNode] := -1;
+    Result := PyKwTakeCall('pysys_current', argNode, tyVariant);
+    LastExprTk := tyVariant;
+    Exit;
+  end;
   procIdx := FindProc('pysys_stream');
   if procIdx < 0 then Exit;
   argNode := AllocNode(AN_ARG);
@@ -31019,6 +31031,107 @@ begin
   Result := ASTIVal[node];
 end;
 
+{ Does this print need the library call? The inline write knows literal sep=
+  and end=, the two standard streams, and one `*xs` at the end; anything else --
+  a file, a sep in a variable, `*xs` with a sep -- does, and so does every print
+  of a program that moves the streams. CurTok is the first token after the '('. }
+function PyPrintNeedsCall: Boolean;
+var i, depth, v: Integer; nm, mem: AnsiString; star, sep, atArg: Boolean;
+begin
+  Result := PyStreamsMove;
+  if Result then Exit;
+  depth := 0; star := False; sep := False; atArg := True;
+  i := TokPos - 1;
+  while (i < TokCount) and (Tokens[i].Kind <> tkEOF) do
+  begin
+    if (depth = 0) and atArg and (Tokens[i].Kind <> tkRParen) then
+    begin
+      atArg := False;
+      nm := LowerCase(GetTokenStr(i));
+      if (i + 2 < TokCount) and (Tokens[i + 1].Kind = tkAssign) and
+         ((nm = 'sep') or (nm = 'end') or (nm = 'file') or (nm = 'flush')) then
+      begin
+        v := i + 2;
+        if nm = 'sep' then sep := True;
+        if (nm = 'sep') or (nm = 'end') then
+          Result := (Tokens[v].Kind <> tkString) or
+                    not (Tokens[v + 1].Kind in [tkComma, tkRParen])
+        else if nm = 'file' then
+        begin
+          if (v + 3 < TokCount) and (Tokens[v + 1].Kind = tkDot) then
+            Result := (PyUnitAliasRootName(GetTokenStr(v)) <> 'sys') or
+                      ((GetTokenStr(v + 2) <> 'stdout') and (GetTokenStr(v + 2) <> 'stderr')) or
+                      not (Tokens[v + 3].Kind in [tkComma, tkRParen])
+          else
+            Result := (LowerCase(PyStdAliasLookup(GetTokenStr(v), mem)) <> 'sys') or
+                      not (Tokens[v + 1].Kind in [tkComma, tkRParen]);
+        end;
+        if Result then Exit;
+      end
+      else if star then begin Result := True; Exit; end
+      else if Tokens[i].Kind = tkStar then star := True;
+    end;
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
+    else if Tokens[i].Kind in [tkRBrack, tkEnd] then Dec(depth)
+    else if Tokens[i].Kind = tkRParen then
+    begin
+      if depth = 0 then Break;
+      Dec(depth);
+    end
+    else if (Tokens[i].Kind = tkComma) and (depth = 0) then atArg := True;
+    Inc(i);
+  end;
+  Result := star and sep;
+end;
+
+{ ...and that call: the arguments in a list, the keywords in slots, all
+  evaluated in the order written. CurTok is past the '('. }
+function PyParsePrintCall: Integer;
+var lst, head, last, i: Integer; kw: AnsiString; slot: array[0..2] of Integer;
+begin
+  lst := PyNewContainerTemp('TPyList', 'pargs');
+  for i := 0 to 2 do slot[i] := -1;
+  while CurTok.Kind <> tkRParen do
+  begin
+    kw := PyPrintKwargAt;
+    if kw <> '' then
+    begin
+      Next;
+      Expect(tkAssign, '=');
+      PyParseBoolExpr;
+      i := AllocVar(PyHiddenName('pkw'), tyVariant);
+      SymIsHiddenArgTemp[i] := True;
+      head := AllocNode(AN_ASSIGN);
+      ASTLeft[head] := PyMakeIdent(i);
+      ASTRight[head] := PyForceVariant(CurASTNode);
+      PyHoistStmt(head);
+      if kw = 'sep' then slot[0] := i
+      else if kw = 'end' then slot[1] := i
+      else if kw = 'file' then slot[2] := i;
+    end
+    else if CurTok.Kind = tkStar then
+    begin
+      Next;
+      PyParseBoolExpr;
+      PyContainerCall1(lst, 'TPyList', 'extend',
+                       PyStarOperandAsList(CurASTNode, FindUClass('TPyList')), -1);
+    end
+    else
+    begin
+      ParseArgExpr;
+      PyContainerCall1(lst, 'TPyList', 'append', CurASTNode, -1);
+    end;
+    if CurTok.Kind = tkComma then Next else Break;
+  end;
+  Expect(tkRParen, ')');
+  last := -1;
+  head := PyKwTakeArg(last, PyMakeIdent(lst), tyUnknown);
+  for i := 0 to 2 do
+    if slot[i] >= 0 then PyKwTakeArg(last, PyMakeIdent(slot[i]), tyUnknown)
+    else PyKwTakeArg(last, PyMakeNone, tyUnknown);
+  Result := PyKwTakeCall('pyprint_to', head, tyUnknown);
+end;
+
 function PyParsePrint: Integer;
 var node, argNode, lastArg, sepLit, noneLit, endLit, writeFd: Integer;
     starProc, starArg, leadLit: Integer;
@@ -31029,6 +31142,7 @@ var node, argNode, lastArg, sepLit, noneLit, endLit, writeFd: Integer;
 begin
   Next;
   Expect(tkLParen, '(');
+  if PyPrintNeedsCall then begin Result := PyParsePrintCall; Exit; end;
   node := AllocNode(AN_WRITELN);
   lastArg := -1;
   writeFd := 0;                { 0 = the default, which lowering reads as stdout }
@@ -41486,20 +41600,31 @@ begin
   if (CurTok.Kind = tkFor) or PyIsIdent('for') then begin Result := PyParseLoopMaybeElse(True); Exit; end;
   if PyIsIdent('pass') then begin Next; Exit; end;
   { `sys.stdout = None` / `sys.stderr = None`: the stream is silenced (see
-    pysys_stream_to_none). Only the None value: sys.stdout is a call-built
-    stream, not a slot, so any other value is still a compile error rather
-    than a redirect that half works. Written after a BrokenPipeError. }
+    pysys_stream_to_none), written after a BrokenPipeError. In a program that
+    puts an object there, pysys_assign. }
   if (CurTok.Kind = tkIdent) and (FindSym(CurTok.SVal) < 0) and
      (PyUnitAliasRootName(CurTok.SVal) = 'sys') and (TokPos + 3 < TokCount) and
      (Tokens[TokPos].Kind = tkDot) and
      ((GetTokenStr(TokPos + 1) = 'stdout') or (GetTokenStr(TokPos + 1) = 'stderr')) and
-     (Tokens[TokPos + 2].Kind = tkAssign) and (Tokens[TokPos + 3].Kind = tkNil) then
+     (Tokens[TokPos + 2].Kind = tkAssign) and
+     (PyStreamsMove or (Tokens[TokPos + 3].Kind = tkNil)) then
   begin
     Next;                                       { sys }
     Next;                                       { . }
     if CurTok.SVal = 'stderr' then asrtA1 := 2 else asrtA1 := 1;
     Next;                                       { stdout / stderr }
     Next;                                       { = }
+    if PyStreamsMove then
+    begin
+      asrtA0 := -1;
+      asrtCond := AllocNode(AN_INT_LIT);
+      ASTIVal[asrtCond] := asrtA1;
+      asrtA1 := PyKwTakeArg(asrtA0, asrtCond, tyInteger);
+      PyParseBoolExpr;
+      PyKwTakeArg(asrtA0, PyForceVariant(CurASTNode), tyUnknown);
+      Result := PyKwTakeCall('pysys_assign', asrtA1, tyUnknown);
+      Exit;
+    end;
     Next;                                       { None }
     asrtProc := FindProc('pysys_stream_to_none');
     if asrtProc < 0 then Error('Nil Python: pylib (pysys_stream_to_none) not loaded');

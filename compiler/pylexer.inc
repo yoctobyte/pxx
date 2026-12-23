@@ -3609,6 +3609,31 @@ begin
   end;
 end;
 
+{ Does the file just read redirect a standard stream? Its own tokens say so:
+  `redirect_stdout`, or `sys.stdout = x` with an x that is not None. Kept for
+  the files read after it; one read before the first that does writes to the
+  descriptor. }
+procedure PyNoteStreamsMove(lo: Integer);
+var i: Integer; t: AnsiString;
+begin
+  if PyStreamsMove then Exit;
+  for i := lo to TokCount - 1 do
+    if Tokens[i].Kind = tkIdent then
+    begin
+      t := GetTokenStr(i);
+      if (t = 'redirect_stdout') or (t = 'redirect_stderr') then
+      begin
+        { contextlib's own definition is not a use }
+        if (i = lo) or (GetTokenStr(i - 1) <> 'class') then PyStreamsMove := True;
+      end
+      else if ((t = 'stdout') or (t = 'stderr')) and (i > lo + 1) and (i + 2 < TokCount) and
+              (Tokens[i - 1].Kind = tkDot) and (Tokens[i + 1].Kind = tkAssign) and
+              (Tokens[i + 2].Kind <> tkNil) and (GetTokenStr(i - 2) = 'sys') then
+        PyStreamsMove := True;
+      if PyStreamsMove then Exit;
+    end;
+end;
+
 procedure PyLexAll(SupportLineNumbers: Boolean);
 var
   P: Integer;
@@ -4413,6 +4438,7 @@ begin
   end;
 
   PyEmitToken(tkEOF, 0, SrcLine, '');
+  PyNoteStreamsMove(streamBase);
   PySubLower(streamBase);
   PyMatchStatements(streamBase);
   PyNestedClassHoist(streamBase);

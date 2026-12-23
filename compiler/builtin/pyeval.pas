@@ -425,6 +425,11 @@ function pydyn_methkw4(const recv: Variant; const name, kwspec: AnsiString;
   args is the CALLER's and is not freed here; the rungs free the one they
   build. kwspec is '|'-separated, one field per argument, empty for a positional
   one, exactly as before. }
+{ print(*args, sep=, end=, file=) where the inline write does not do; None for
+  a keyword not given. }
+procedure pyprint_to(args: TPyList; const sep, end_, dest: Variant);
+{ `sys.stdout = v` (fd 1) and `sys.stderr = v` (fd 2) }
+procedure pysys_assign(fd: Int64; const v: Variant);
 function pydyn_methl(const recv: Variant; const name, kwspec: AnsiString;
                      args: TPyList): Variant;
 { ...and the form for `o.m(a, *xs, k=v, **d)`: the keywords in a dict. }
@@ -7877,6 +7882,66 @@ function pydyn_methl(const recv: Variant; const name, kwspec: AnsiString;
                      args: TPyList): Variant;
 begin
   Result := PyDynMethL(recv, name, kwspec, args);
+end;
+
+procedure PyStreamWrite(const target: Variant; const s: AnsiString);
+var a: TPyList; r, v: Variant; n: Int64;
+begin
+  if pyvartag(target) = 0 then Exit;                 { None: nothing is written }
+  if (pyvartag(target) = 7) and (TObject(pyvarobj(target)) is TPyFile) then
+  begin
+    n := TPyFile(pyvarobj(target)).write(s);
+    Exit;
+  end;
+  a := TPyList.Create;
+  try
+    v := s;
+    a.append(v);
+    r := PyDynMethL(target, 'write', '', a);
+  finally
+    a.Free;
+  end;
+end;
+
+procedure pysys_assign(fd: Int64; const v: Variant);
+begin
+  PySysWriteHook := @PyStreamWrite;
+  pysys_put(fd, v);
+end;
+
+function PyPrintOpt(const v: Variant; const name, dflt: AnsiString): AnsiString;
+begin
+  if pyvartag(v) = 0 then Result := dflt
+  else if pyvartag(v) in [5, 6] then Result := pystr_of(v)
+  else raise TypeError.Create(name + ' must be None or a string, not ' + pytype_name_v(v));
+end;
+
+procedure pyprint_to(args: TPyList; const sep, end_, dest: Variant);
+var i, n: Integer; se, en: AnsiString; target: Variant;
+begin
+  se := PyPrintOpt(sep, 'sep', ' ');
+  en := PyPrintOpt(end_, 'end', #10);
+  target := dest;
+  if (pyvartag(dest) = 0) and PySysMoved[1] then
+  begin
+    target := PySysObj[1];
+    if pyvartag(target) = 0 then Exit;
+  end;
+  if (pyvartag(target) = 0) or
+     ((pyvartag(target) = 7) and (TObject(pyvarobj(target)) is TPyFile)) then
+  begin
+    { a stream of ours: one write }
+    if pyvartag(target) = 0 then n := pystdout_write(pyprint_text(args, se, en))
+    else PyStreamWrite(target, pyprint_text(args, se, en));
+    Exit;
+  end;
+  { an object of the program's sees the pieces, as from CPython }
+  for i := 0 to args.count - 1 do
+  begin
+    if i > 0 then PyStreamWrite(target, se);
+    PyStreamWrite(target, pyvar_print_of(args.at(i)));
+  end;
+  PyStreamWrite(target, en);
 end;
 
 function pydyn_methd(const recv: Variant; const name: AnsiString;

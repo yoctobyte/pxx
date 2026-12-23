@@ -5944,6 +5944,9 @@ var
     `print(__doc__.strip())`, where '' prints a blank line and None raises.
     feature-n-the-module-docstring-is-consumed-and-discarded-so-doc-is-undefined }
   PyModuleDocSeen    : Boolean;
+  { the program gives sys.stdout or sys.stderr another object (PyNoteStreamsMove):
+    print and the two names ask for the current one }
+  PyStreamsMove      : Boolean;
   PyModuleDocSOffset : Integer;
   PyModuleDocSLen    : Integer;
   PyRawSetattr: Boolean;  { the setattr being parsed is object.__setattr__ }

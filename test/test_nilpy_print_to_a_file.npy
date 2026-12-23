@@ -1,0 +1,77 @@
+# print() with a file, a sep or an end that is not a literal, and *args beside
+# other things: all were refused at compile time.
+import io
+import os
+import sys
+
+path = "/tmp/test_nilpy_print_to_a_file_%d.txt" % os.getpid()
+with open(path, "w") as f:
+    print("a", 1, 2.5, None, [1, "x"], file=f)
+    print(file=f)
+    print("no newline", end="", file=f)
+    print("", "tail", sep="|", file=f)
+with open(path) as f:
+    print(repr(f.read()))
+os.remove(path)
+
+b = io.StringIO()
+print("one", "two", file=b)
+print(*[1, 2, 3], sep=", ", end="!", file=b)
+print(repr(b.getvalue()))
+
+
+class Log:
+    def __init__(self):
+        self.parts = []
+
+    def write(self, s):
+        self.parts.append(s)
+
+
+w = Log()
+print("x", 2, file=w)
+print("y", end="", file=w)
+print(w.parts)
+
+
+def say(*args, **kw):
+    print("say:", *args, sep=kw.get("sep", " "), end=kw.get("end", "\n"))
+
+
+say(1, 2)
+say("a", "b", sep="-", end=";\n")
+xs = [1, 2]
+print(*xs, "end")
+print("start", *xs, *"ab", 9)
+print(*xs, sep="")
+s = ", "
+print(1, 2, 3, sep=s)
+print(1, 2, sep=None, end=None)
+out = None
+print("to stdout", file=out)
+out = sys.stdout
+print("the stream in a variable", file=out)
+print("kept", "literal", sep="-", end=".\n", file=sys.stdout)
+for bad in (lambda: print(1, sep=5), lambda: print(1, end=[])):
+    try:
+        bad()
+    except TypeError as e:
+        print(e)
+
+
+class NoWrite:
+    pass
+
+
+try:
+    print("x", file=NoWrite())
+except AttributeError as e:
+    print(e)
+
+
+def order(x):
+    print("arg", x)
+    return x
+
+
+print(order(1), order(2), sep=str(order(3)))

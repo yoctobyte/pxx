@@ -1,0 +1,69 @@
+# contextlib.redirect_stdout / redirect_stderr, and an object in sys.stdout.
+import io
+import sys
+from contextlib import redirect_stderr, redirect_stdout
+
+print("before")
+f = io.StringIO()
+with redirect_stdout(f):
+    print("inside", 1)
+    sys.stdout.write("written\n")
+    print("no end", end="")
+    seen = f.getvalue()
+print("after", repr(f.getvalue()), seen == f.getvalue())
+
+
+def noisy(n):
+    for i in range(n):
+        print("line", i)
+    return n
+
+
+def capture(fn, *args):
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        r = fn(*args)
+    return r, buf.getvalue()
+
+
+print(capture(noisy, 3))
+a, b = io.StringIO(), io.StringIO()
+with redirect_stdout(a):
+    print("a1")
+    with redirect_stdout(b):
+        print("b1")
+    print("a2")
+print(repr(a.getvalue()), repr(b.getvalue()))
+try:
+    with redirect_stdout(io.StringIO()) as g:
+        print("lost?")
+        raise ValueError("out")
+except ValueError as e:
+    print("back", e, repr(g.getvalue()))
+e = io.StringIO()
+with redirect_stderr(e):
+    sys.stderr.write("err ")
+    print("more", file=sys.stderr)
+print(repr(e.getvalue()))
+
+
+class Upper:
+    def __init__(self, to):
+        self.to = to
+
+    def write(self, s):
+        return self.to.write(s.upper())
+
+    def flush(self):
+        pass
+
+
+old = sys.stdout
+sys.stdout = Upper(old)
+print("shouted", 1)
+sys.stdout = old
+print("quiet")
+sys.stdout = None
+print("nowhere")
+sys.stdout = sys.__stdout__
+print("done", sys.stdout is old)

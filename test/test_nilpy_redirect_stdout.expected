@@ -1,0 +1,9 @@
+before
+after 'inside 1\nwritten\nno end' True
+(3, 'line 0\nline 1\nline 2\n')
+'a1\na2\n' 'b1\n'
+back out 'lost?\n'
+'err more\n'
+SHOUTED 1
+quiet
+done True

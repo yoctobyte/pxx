@@ -1,0 +1,20 @@
+"a 1 2.5 None [1, 'x']\n\nno newline|tail\n"
+'one two\n1, 2, 3!'
+['x', ' ', '2', '\n', 'y', '']
+say: 1 2
+say:-a-b;
+1 2 end
+start 1 2 a b 9
+12
+1, 2, 3
+1 2
+to stdout
+the stream in a variable
+kept-literal.
+sep must be None or a string, not int
+end must be None or a string, not list
+'NoWrite' object has no attribute 'write'
+arg 1
+arg 2
+arg 3
+132

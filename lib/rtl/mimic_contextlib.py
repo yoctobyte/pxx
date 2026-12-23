@@ -50,3 +50,35 @@ class nullcontext:
 
     def __exit__(self, *excinfo):
         pass
+
+
+class redirect_stdout:
+    """`with redirect_stdout(f):` -- print() and sys.stdout.write go to f."""
+
+    def __init__(self, new_target):
+        self._new_target = new_target
+        self._old_targets = []
+
+    def __enter__(self):
+        self._old_targets.append(pysys_current(1))
+        pysys_assign(1, self._new_target)
+        return self._new_target
+
+    def __exit__(self, exctype, excinst, exctb):
+        pysys_assign(1, self._old_targets.pop())
+
+
+class redirect_stderr:
+    """The same for sys.stderr."""
+
+    def __init__(self, new_target):
+        self._new_target = new_target
+        self._old_targets = []
+
+    def __enter__(self):
+        self._old_targets.append(pysys_current(2))
+        pysys_assign(2, self._new_target)
+        return self._new_target
+
+    def __exit__(self, exctype, excinst, exctb):
+        pysys_assign(2, self._old_targets.pop())

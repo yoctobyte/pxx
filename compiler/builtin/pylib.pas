@@ -1526,6 +1526,7 @@ function pyprint_star(l: TPyList; leadSep: Boolean): AnsiString;
   (sep=, end=) through the value are refused by the bridge, which has no names
   for a Pascal routine -- loud, not approximated. }
 procedure pyprint_value(args: TPyList);
+function pyprint_text(l: TPyList; const sep, en: AnsiString): AnsiString;
 { Python's format() for an f-string hole with a spec. The spec arrives as the
   literal text between ':' and the closing brace; this unit is the ONE place
   that interprets it, so the lexer never has to know what "05x" means. }
@@ -2055,6 +2056,15 @@ function pysys_stream(fd: Int64): TPyFile;
   as the stream object rather than None. console-style code writes this after
   a BrokenPipeError so the exit-time flush stays quiet. }
 procedure pysys_stream_to_none(fd: Int64);
+{ In a program that puts another object into sys.stdout or sys.stderr
+  (PyStreamsMove): the object there now, and `sys.stdout = v`. Writes to the
+  object go through the hook, which pyeval sets: it has the call by name. }
+type TPyStreamWrite = procedure(const target: Variant; const s: AnsiString);
+var PySysMoved: array[1..2] of Boolean;
+    PySysObj: array[1..2] of Variant;
+    PySysWriteHook: TPyStreamWrite;
+function pysys_current(fd: Int64): Variant;
+procedure pysys_put(fd: Int64; const v: Variant);
 { sys.stdout.flush() / sys.stderr.flush().
 
   FUNCTIONS returning None, not procedures, and that was not the first cut:
@@ -20918,6 +20928,23 @@ begin
   Result := f;
 end;
 
+function pysys_current(fd: Int64): Variant;
+var f: TPyFile;
+begin
+  if PySysMoved[fd] then begin Result := PySysObj[fd]; Exit; end;
+  f := pysys_stream(fd);
+  PyObjAsVar(f, Result);
+  PXXObjRelease(Pointer(f));
+end;
+
+procedure pysys_put(fd: Int64; const v: Variant);
+begin
+  { the stream's own object puts things back }
+  PySysMoved[fd] := not ((pyvartag(v) = 7) and (PySysStreamObj[fd] <> nil) and
+                         (pyvarobj(v) = Pointer(PySysStreamObj[fd])));
+  if PySysMoved[fd] then PySysObj[fd] := v else PySysObj[fd] := pynone;
+end;
+
 procedure pysys_stream_to_none(fd: Int64);
 var path: AnsiString; nul: Int64;
 begin
@@ -20942,6 +20969,7 @@ begin
     anyway -- the distinction is recorded because it stops being true the day
     NilPy grows a real text encoder. }
   Result := Length(s);
+  if PySysMoved[1] then begin PySysWriteHook(PySysObj[1], s); Exit; end;
   if Length(s) > 0 then write(s);
 end;
 
@@ -20953,6 +20981,7 @@ begin
     StdErr (this unit pulls it), and on wasm32 that died with "Runtime error 9
     (I/O error)". bug-a-stderr-writes-reach-stdout-on-every-target-but-x86-64 }
   Result := Length(s);
+  if PySysMoved[2] then begin PySysWriteHook(PySysObj[2], s); Exit; end;
   if Length(s) > 0 then r := PXXSysWrite(2, NativeInt(@s[1]), Length(s));
 end;
 
@@ -30576,6 +30605,19 @@ begin
   Result := pystr_of(v);
 end;
 
+function pyprint_text(l: TPyList; const sep, en: AnsiString): AnsiString;
+var i: Integer; b: TPyStrBuf;
+begin
+  PyBufInit(b);
+  for i := 0 to l.count - 1 do
+  begin
+    if i > 0 then PyBufAdd(b, sep);
+    PyBufAdd(b, pyvar_print_of(l.at(i)));
+  end;
+  PyBufAdd(b, en);
+  Result := PyBufStr(b);
+end;
+
 function pyprint_star(l: TPyList; leadSep: Boolean): AnsiString;
 var i: Integer;
 begin
@@ -30589,8 +30631,9 @@ begin
 end;
 
 procedure pyprint_value(args: TPyList);
+var n: Integer;
 begin
-  WriteLn(pyprint_star(args, False));
+  n := pystdout_write(pyprint_star(args, False) + #10);
 end;
 
 function pylist_mark_tuple(l: TPyList): TPyList;

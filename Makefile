@@ -6304,6 +6304,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_print_to_a_file.npy $(TESTTMP)/test_nilpy_prtf26
+	$(TESTTMP)/test_nilpy_prtf26 | diff -u test/test_nilpy_print_to_a_file.expected -
+	./$(COMPILER) test/test_nilpy_redirect_stdout.npy $(TESTTMP)/test_nilpy_rdso26
+	$(TESTTMP)/test_nilpy_rdso26 | diff -u test/test_nilpy_redirect_stdout.expected -
 	./$(COMPILER) test/test_nilpy_hasattr_on_iterators.npy $(TESTTMP)/test_nilpy_hait26
 	$(TESTTMP)/test_nilpy_hait26 | diff -u test/test_nilpy_hasattr_on_iterators.expected -
 	./$(COMPILER) test/test_nilpy_contextlib_managers.npy $(TESTTMP)/test_nilpy_ctxl26
