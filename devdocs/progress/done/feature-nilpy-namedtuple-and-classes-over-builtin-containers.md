@@ -26,4 +26,4 @@ Tests: test_nilpy_namedtuple*, test_nilpy_subclass_a_builtin_container*,
 test_nilpy_builtin_subclass_*.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 3f28c8fcc4.

@@ -19,4 +19,4 @@ Test: test_nilpy_too_few_constructor_arguments_raise. Not covered: `raise D`
 with the bare class, which still builds D without its argument.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 3f28c8fcc4.

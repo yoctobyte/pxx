@@ -83,4 +83,4 @@ now: `2 ** 0.5` was 1 ulp off everywhere. Test:
 test_nilpy_pow_in_an_imported_module_is_exact.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 82025b0074.

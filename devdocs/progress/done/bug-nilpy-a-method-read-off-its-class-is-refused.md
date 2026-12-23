@@ -20,4 +20,4 @@ method with `*args`/`**kw` (`A.m(self, *a)` does not compile) and one whose
 default is more than one token. Test: test_nilpy_a_method_read_off_its_class.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 82025b0074.

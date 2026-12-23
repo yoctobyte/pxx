@@ -17,4 +17,4 @@ frozenset at run time. Bare names, attributes and variant fields.
 Test: test_nilpy_tuple_augmented_assignment_binds_a_new_one.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 3f28c8fcc4.

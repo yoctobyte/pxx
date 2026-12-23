@@ -73,6 +73,8 @@ AN_ARG Left PyExcFoldLit(name + '.__init__')
 AN_ARG Left PyExcFoldLit(nm)
 AN_ARG Left PyForceVariant(ASTLeft[elemArg])
 AN_ARG Left PyForceVariant(ASTLeft[excFoldN])
+AN_ARG Left PyForceVariant(ASTLeft[lhs])
+AN_ARG Left PyForceVariant(ASTRight[node])
 AN_ARG Left PyForceVariant(CurASTNode)
 AN_ARG Left PyForceVariant(PyDynCallLeadArg)
 AN_ARG Left PyForceVariant(a)
@@ -244,6 +246,7 @@ AN_ARG Left nNode
 AN_ARG Left nameN
 AN_ARG Left nameNode
 AN_ARG Left nilNode
+AN_ARG Left nm
 AN_ARG Left node
 AN_ARG Left objNode
 AN_ARG Left op
@@ -1346,6 +1349,7 @@ AN_PAIR Right tern
 AN_PAIR Right y
 AN_PARFOR Left callNode
 AN_PTR_CAST Left CurASTNode
+AN_PTR_CAST Left Result
 AN_PTR_CAST Left left
 AN_PTR_CAST Left lit
 AN_PTR_CAST Left node

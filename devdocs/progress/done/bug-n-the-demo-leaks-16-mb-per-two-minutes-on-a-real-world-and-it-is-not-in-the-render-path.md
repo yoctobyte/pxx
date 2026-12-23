@@ -377,4 +377,4 @@ feature-b-the-tls-13-client-offers-only-x25519. Not measured: a long
 interactive session on a screen. A new growth there wants a new ticket.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 73b5b11bd1.

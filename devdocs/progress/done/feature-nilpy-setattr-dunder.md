@@ -43,4 +43,4 @@ variants. A class that never stores raw declares no fields, so a read asks
 bug-nilpy-delattr-globals-and-locals-are-absent.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 2682b54817.

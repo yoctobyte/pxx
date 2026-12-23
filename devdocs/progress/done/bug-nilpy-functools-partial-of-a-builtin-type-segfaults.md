@@ -20,4 +20,4 @@ test_nilpy_a_builtin_type_value_takes_base_and_keywords. Not covered:
 `partial(print, sep='-')`, a keyword to a builtin function in a value.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 82025b0074.

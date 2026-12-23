@@ -80,4 +80,4 @@ which is what catches the parent-chdir implementation if someone writes it.
 the fork, not the child, so another thread can see the moved cwd for that long.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 88e31ab3b0.

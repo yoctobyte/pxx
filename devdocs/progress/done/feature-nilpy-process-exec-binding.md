@@ -44,4 +44,4 @@ Popen, run and DEVNULL were there. Added: `os.system`, `shell=`, `env=`,
 `wait(timeout=)` and `with Popen(..)`. Test: test_nilpy_subprocess_shell_env_and_input.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 88e31ab3b0.
