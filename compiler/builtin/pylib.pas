@@ -802,7 +802,8 @@ type
       bug-n-bytearrays-zero-argument-overload-makes-the-bare-name-a-call }
     constructor Create; overload;
     constructor Create(n: Integer); overload;
-    function count: Integer;
+    function count: Integer; overload;
+    function count(const v: Variant): Integer; overload;   { Python's: of a byte or a run of them }
     { see TPyList.at — bytearrays have no Python .get either }
     function at(i: Integer): Integer;
     procedure put(i: Integer; v: Integer);
@@ -6369,9 +6370,11 @@ begin
   else if o is TPyBytes then b := Pointer(TPyBytes)
   else if o is TPyDeque then b := Pointer(TPyDeque)
   else Exit;
+  { a method the class itself defines is found by the ordinary lookup }
   mi := PyFindMethByName(PClassRTTI(b), nm);
-  if (mi <> nil) and (mi = PyFindMethByName(PClassRTTI(cls), nm)) and
-     (PySurfaceOf(b, obj, nm) = 0) then Result := 0;
+  if mi <> PyFindMethByName(PClassRTTI(cls), nm) then Exit;
+  Result := PySurfaceOf(b, obj, nm);
+  if (Result = 0) and (mi = nil) then Result := -1;      { a field, a property, __getattr__ }
 end;
 
 { ...and for any value, by its tag. }
@@ -16889,6 +16892,38 @@ begin
     slice of them made lekkerzeilen's loader spend more time zeroing than
     reading. }
   FillChar(FData^, n + 1, 0);
+end;
+
+function TPyBytes.count(const v: Variant): Integer;
+var o: TObject; sub: TPyBytes; i, j, n: Integer; b: Int64;
+begin
+  Result := 0;
+  if (PPyVarRec(@v)^.VType = 7) and (PPyVarRec(@v)^.Payload <> 0) then
+  begin
+    o := TObject(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
+    if o is TPyBytes then
+    begin
+      sub := TPyBytes(o);
+      n := sub.FLen;
+      if n = 0 then begin Result := FLen + 1; Exit; end;
+      i := 0;
+      while i + n <= FLen do
+      begin
+        j := 0;
+        while (j < n) and (at(i + j) = sub.at(j)) do j := j + 1;
+        if j = n then begin Result := Result + 1; i := i + n; end
+        else i := i + 1;
+      end;
+      Exit;
+    end;
+  end;
+  if not (PPyVarRec(@v)^.VType in [1, 2, 4]) then
+    raise TypeError.Create('argument should be integer or bytes-like object, not '''
+                           + pytype_name_v(v) + '''');
+  b := PPyVarRec(@v)^.Payload;
+  if (b < 0) or (b > 255) then raise ValueError.Create('byte must be in range(0, 256)');
+  for i := 0 to FLen - 1 do
+    if at(i) = b then Result := Result + 1;
 end;
 
 function TPyBytes.count: Integer;

@@ -6809,12 +6809,19 @@ begin
         if (nm = 'pop') and (args.count = 0) then res := TPyList(pyvarobj(brecv)).pop
         else if (nm = 'pop') and (args.count = 1) then
           res := TPyList(pyvarobj(brecv)).pop(pyvar_to_int(args.at(0)))
+        else if (nm = 'count') and (args.count = 1) then      { the first of its pair is the length }
+          res := Int64(TPyList(pyvarobj(brecv)).count(args.at(0)))
         else done := False;
       end
       { these answer a machine integer, or are no method of the class at all }
       else if (PPyRec(@brecv)^.VType = 7) and (args.count = 1) and ((nm = 'count') or (nm = 'index')) then
       begin
-        if TObject(pyvarobj(brecv)) is TPyDeque then
+        if (nm = 'count') and (TObject(pyvarobj(brecv)) is TPyBytes) then
+        begin
+          done := True;
+          res := Int64(TPyBytes(pyvarobj(brecv)).count(args.at(0)));
+        end
+        else if TObject(pyvarobj(brecv)) is TPyDeque then
         begin
           done := True;
           if nm = 'count' then res := Int64(TPyDeque(pyvarobj(brecv)).count(args.at(0)))

@@ -1,0 +1,15 @@
+# `f = xs.count` answered the length of xs, and bytes had no count at all.
+x = [[1, 2, 1], (1, 2, 1), b"abab", bytearray(b"aab")]
+f = x[0].count
+print(f(1), f(9), list(map(x[1].count, [1, 2, 3])), len(x[2]))
+b = b"abcabab"
+print(b.count(b"ab"), b.count(97), b.count(b""), b.count(b"zz"), len(b))
+for o in x[2:]:
+    print(o.count(b"a"), o.count(98), o.count(b"ab"), len(o), o.__len__())
+def n(o, k):
+    return o.count(k)
+print(n(b, b"b"), n([1, 1], 1), n("aba", "a"), n((3,), 3))
+try:
+    b.count("a")
+except TypeError as e:
+    print(e)

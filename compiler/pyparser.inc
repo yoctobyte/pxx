@@ -18535,6 +18535,30 @@ begin
   Result := (lci >= 0) and (rec = REC_UCLASS_BASE + lci);
 end;
 
+{ ...and an instance of the program's own class: over a builtin one it inherits
+  the Pascal members too, and any object has the names of `object`, which the
+  class does not declare. `attr` is '' for a computed name. }
+function PyObjHasAttrFixable(recvNode: Integer; const attr: AnsiString): Boolean;
+var rec, ci: Integer;
+
+  function Over(const cn: AnsiString): Boolean;
+  var b: Integer;
+  begin
+    b := FindUClass(cn);
+    Over := (b >= 0) and IsSubclassOf(ci, b);
+  end;
+
+begin
+  Result := PySeqHasAttrFixable(recvNode);
+  if Result or (recvNode < 0) then Exit;
+  if IntToTypeKind(ASTTk[recvNode]) <> tyClass then Exit;
+  rec := ResolveNodeRec(recvNode);
+  if rec < REC_UCLASS_BASE then Exit;
+  if (attr = '') or (Copy(attr, 1, 2) = '__') then begin Result := True; Exit; end;
+  ci := rec - REC_UCLASS_BASE;
+  Result := Over('TPyList') or Over('TPyDict') or Over('TPyBytes') or Over('TPyDeque');
+end;
+
 function PySeqHasAttrWrapN(recvNode, nameNode, prior: Integer): Integer;
 var pi, a0, a1, a2: Integer;
 begin
@@ -67807,7 +67831,7 @@ begin
           { hasattr(<list/tuple/set>, name): corrected at run time from the
             object's kind -- see PySeqHasAttrFixable. Receiver, then name,
             each bound once, in Python's evaluation order. }
-          atSeq := (not atIsGet) and PySeqHasAttrFixable(atRecv);
+          atSeq := (not atIsGet) and PyObjHasAttrFixable(atRecv, '');
           if atSeq then
           begin
             atRecv := PyEvalOnce(atRecv);
@@ -67849,7 +67873,7 @@ begin
         { a list/tuple/set receiver: the answer is corrected from the
           object's own kind at run time -- see PySeqHasAttrFixable. Bound once
           here, because both exits below read it. }
-        atSeq := (not atIsGet) and (atFld < 0) and PySeqHasAttrFixable(atRecv);
+        atSeq := (not atIsGet) and (atFld < 0) and PyObjHasAttrFixable(atRecv, atName);
         if atSeq then atRecv := PyEvalOnce(atRecv);
         atDflt := -1;
         if CurTok.Kind = tkComma then

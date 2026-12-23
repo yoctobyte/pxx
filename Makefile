@@ -6308,6 +6308,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_count_as_a_value_and_on_bytes.npy $(TESTTMP)/test_nilpy_cntv26
+	$(TESTTMP)/test_nilpy_cntv26 | diff -u test/test_nilpy_count_as_a_value_and_on_bytes.expected -
 	./$(COMPILER) test/test_nilpy_hasattr_knows_only_python_names.npy $(TESTTMP)/test_nilpy_hkpn26
 	$(TESTTMP)/test_nilpy_hkpn26 | diff -u test/test_nilpy_hasattr_knows_only_python_names.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_threading_rlock_and_semaphores.npy $(TESTTMP)/test_nilpy_rlsm26
