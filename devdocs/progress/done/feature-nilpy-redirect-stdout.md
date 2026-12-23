@@ -49,4 +49,4 @@ program is read first, so a redirection there reaches every module.
 Tests: test_nilpy_print_to_a_file, test_nilpy_redirect_stdout.
 
 ## Log
-- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-23 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit eccb42ed58.
