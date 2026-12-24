@@ -264,6 +264,17 @@ begin
       decltype, nlohmann's json_pointer::object_member_impl
       emplace_hint (..., key, nullptr), was 1?, a C-stage stray token) }
     cnkNullptr: Result := CxaExLit(CxaTyBuiltin('Dn'), 0);
+    { "ab" is a braced const char[3], its bytes as numbers, trailing zeros left out }
+    cnkStrLit: if CtNIVal[n] <= 1 then begin
+      t := CxaTyCV(CxbType(CtTBuiltin[ctbChar]), 1);
+      d := Length(CtNStr[n]);
+      k := d;
+      while (k > 0) and (CtNStr[n][k] = #0) do k := k - 1;
+      l := CxaList(k);
+      for i := 1 to k do CxaListSet(l, i - 1, CxaExLit(t, Ord(CtNStr[n][i])));
+      Result := CxaExBraced(CxaTyArray(d + 1, t), l);
+    end
+    else CxbErr := 'a wide string literal in an expression';
     cnkIntLit, cnkCharLit, cnkBoolLit: begin
       t := CtNType[n];
       if t < 0 then begin

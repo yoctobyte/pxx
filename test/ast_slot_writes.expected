@@ -130,6 +130,7 @@ AN_ARG Left PyMakeIterOf(cNode)
 AN_ARG Left PyMakeIterOf(dNode)
 AN_ARG Left PyMakeLenOf(PyMakeIdent(tmps[0]), unpCi)
 AN_ARG Left PyMakeNone
+AN_ARG Left PyMakeNone else ASTLeft[a] := PyForceVariant(b[i])
 AN_ARG Left PyMakeObjPtr(atRecv)
 AN_ARG Left PyMakeObjPtr(baseNode)
 AN_ARG Left PyMakeObjPtr(node)
