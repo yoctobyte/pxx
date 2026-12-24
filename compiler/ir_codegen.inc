@@ -2983,7 +2983,16 @@ begin
         EmitI32($F9400109);              { ldr x9, [x8]     -> arg value }
         EmitLoadImmA64(10, Syms[idx].Offset);
         EmitI32($8B0A03A8);              { add x8, x29, x10 -> &local slot }
-        if sz = 1 then
+        if (Syms[idx].TypeKind = tySingle) and
+           (not Syms[idx].IsRef) and (not Syms[idx].IsArray) then
+        begin
+          { Single by-value: the caller's slot holds DOUBLE bits (value model),
+            as in the register half above }
+          EmitI32($9E670120);            { fmov d0, x9 }
+          EmitI32($1E624000);            { fcvt s0, d0 }
+          EmitI32($BD000100);            { str s0, [x8] }
+        end
+        else if sz = 1 then
           EmitI32($39000109)            { strb w9, [x8] }
         else if sz = 2 then
           EmitI32($79000109)            { strh w9, [x8] }

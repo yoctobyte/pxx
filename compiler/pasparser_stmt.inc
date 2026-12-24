@@ -1232,6 +1232,30 @@ begin
     EnumeratorCurrentTk := RecFieldType(enumRec, 'Current');
 end;
 
+function EnumeratorCurrentSem(enumIdx: Integer): Integer;
+{ The identity (an enum's index) of an enumerator's Current; SEM_NONE: none. }
+var pri, mi, i: Integer; mname: AnsiString;
+begin
+  EnumeratorCurrentSem := SEM_NONE;
+  if enumIdx < 0 then Exit;
+  mname := 'Current';
+  pri := EnumeratorCurrentProp(enumIdx);
+  if pri >= 0 then
+  begin
+    mname := '';
+    if UPropReadMLen[pri] > 0 then
+    begin
+      for i := 0 to UPropReadMLen[pri] - 1 do AppendChar(mname, TokChars[UPropReadMOff[pri] + i]);
+      mi := FindUMeth(enumIdx, mname);
+      if mi >= 0 then EnumeratorCurrentSem := ProcRetSemId[UMthProc_[mi]];
+      Exit;
+    end;
+    for i := 0 to UPropReadFLen[pri] - 1 do AppendChar(mname, TokChars[UPropReadFOff[pri] + i]);
+  end;
+  i := FindUField(enumIdx, mname);
+  if i >= 0 then EnumeratorCurrentSem := UFldSemId[i];
+end;
+
 function EnumeratorOpBeatsBuiltin(varIdx, opPi, builtinTk: Integer): Boolean;
 { THE for-in PRECEDENCE RULE, STATED ONCE. Does the user `operator enumerator`
   win over the built-in iteration meaning this container also has?
@@ -1297,6 +1321,10 @@ begin
   if eobOpTk = Ord(tyUnknown) then Exit;   { cannot read it -> keep the operator }
   if builtinTk = Ord(tyUnknown) then Exit;  { no built-in candidate to lose to }
   eobOpMatch := SameExactTypeKind(IntToTypeKind(eobOpTk), IntToTypeKind(eobVarTk));
+  { an enum or a subrange is a type of its own, though its kind is an integer's }
+  if SymIsSub[varIdx] then eobOpMatch := False
+  else if SymSemId[varIdx] <> EnumeratorCurrentSem(ProcRetRecId[opPi] - REC_UCLASS_BASE) then
+    eobOpMatch := False;
   if not eobOpMatch then EnumeratorOpBeatsBuiltin := False;
 end;
 
@@ -1623,12 +1651,12 @@ begin
   if IntToTypeKind(ASTTk[contNode]) <> tySet then Exit;
   scProc := NodeCallProcIdx(contNode);
   if (scProc < 0) and (Syms[varIdx].TypeKind = tyAuto) then Exit;
-  if scProc < 0 then
+  if Syms[varIdx].TypeKind <> tyAuto then
   begin
     { an `operator enumerator` that yields exactly the loop variable's type
       goes first, as in ParseForInVarAST }
     scLoop := FindOpOverload(OPK_ENUMERATOR, Ord(tySet), REC_NONE);
-    if (scLoop >= 0) and EnumeratorOpBeatsBuiltin(varIdx, scLoop, Ord(tyUnknown)) then
+    if (scLoop >= 0) and EnumeratorOpBeatsBuiltin(varIdx, scLoop, Ord(tyUInt8)) then
     begin
       Result := BuildForInOpEnumeratorLoop(varIdx, scLoop, contNode);
       Exit;
@@ -4498,6 +4526,15 @@ begin
         Exit;
       end;
       forcNode := ParseSetLiteralAST;
+      if Syms[varIdx].TypeKind <> tyAuto then
+      begin
+        forcLoop := FindOpOverload(OPK_ENUMERATOR, Ord(tySet), REC_NONE);
+        if (forcLoop >= 0) and EnumeratorOpBeatsBuiltin(varIdx, forcLoop, Ord(tyUInt8)) then
+        begin
+          Result := BuildForInOpEnumeratorLoop(varIdx, forcLoop, forcNode);
+          Exit;
+        end;
+      end;
       forcRec := Ord(tyInteger);            { element kind of the loop variable }
       if (ASTLeft[forcNode] >= 0) and
          (IntToTypeKind(ASTTk[ASTLeft[ASTLeft[forcNode]]]) = tyChar) then

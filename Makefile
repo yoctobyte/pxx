@@ -18103,11 +18103,11 @@ test-core: $(COMPILER)
 	# FPC 3.2.2 prints the same.
 	# bug-a-the-33rd-parameter-crashes-the-compiler
 	! ./$(COMPILER) test/test_param_cap_routine_fail.pas $(TESTTMP)/test_pcap_routine > $(TESTTMP)/test_pcap_routine.log 2>&1
-	tools/expect_same.sh test_param_cap_routine "$$(grep -c 'too many parameters (73, max 72' $(TESTTMP)/test_pcap_routine.log)" "1"
+	tools/expect_same.sh test_param_cap_routine "$$(grep -c 'too many parameters (161, max 160' $(TESTTMP)/test_pcap_routine.log)" "1"
 	! ./$(COMPILER) test/test_param_cap_method_fail.pas $(TESTTMP)/test_pcap_method > $(TESTTMP)/test_pcap_method.log 2>&1
-	tools/expect_same.sh test_param_cap_method "$$(grep -c 'too many parameters (73, max 72' $(TESTTMP)/test_pcap_method.log)" "1"
+	tools/expect_same.sh test_param_cap_method "$$(grep -c 'too many parameters (161, max 160' $(TESTTMP)/test_pcap_method.log)" "1"
 	! ./$(COMPILER) test/test_param_cap_proctype_fail.pas $(TESTTMP)/test_pcap_proctype > $(TESTTMP)/test_pcap_proctype.log 2>&1
-	tools/expect_same.sh test_param_cap_proctype "$$(grep -c 'too many parameters (73, max 72' $(TESTTMP)/test_pcap_proctype.log)" "1"
+	tools/expect_same.sh test_param_cap_proctype "$$(grep -c 'too many parameters (161, max 160' $(TESTTMP)/test_pcap_proctype.log)" "1"
 	./$(COMPILER) test/test_param_cap_at_the_limit.pas $(TESTTMP)/test_pcap_ok26
 	tools/expect_same.sh test_pcap_ok26 "$$($(TESTTMP)/test_pcap_ok26)" "$$(cat test/test_param_cap_at_the_limit.expected)"
 	grep -q "cannot assign UCS4Char to AnsiString" $(TESTTMP)/test_asgbad.log
@@ -20880,6 +20880,26 @@ test-core: $(COMPILER)
 	$(TESTTMP)/paname | diff -u test/test_another_name_for_a_procedural_type.expected -
 	./$(COMPILER) test/test_calling_an_element_of_an_array_of_procedural_type.pas $(TESTTMP)/pbelem > /dev/null
 	$(TESTTMP)/pbelem | diff -u test/test_calling_an_element_of_an_array_of_procedural_type.expected -
+	./$(COMPILER) test/test_method_pointer_arguments_on_every_target.pas $(TESTTMP)/mparg > /dev/null
+	$(TESTTMP)/mparg | diff -u test/test_method_pointer_arguments_on_every_target.expected -
+	./$(COMPILER) --target=i386 test/test_method_pointer_arguments_on_every_target.pas $(TESTTMP)/mparg_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/mparg_i386 | diff -u test/test_method_pointer_arguments_on_every_target.expected -
+	./$(COMPILER) --target=aarch64 test/test_method_pointer_arguments_on_every_target.pas $(TESTTMP)/mparg_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/mparg_aarch64 | diff -u test/test_method_pointer_arguments_on_every_target.expected -
+	./$(COMPILER) --target=arm32 test/test_method_pointer_arguments_on_every_target.pas $(TESTTMP)/mparg_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/mparg_arm32 | diff -u test/test_method_pointer_arguments_on_every_target.expected -
+	./$(COMPILER) --target=riscv32 test/test_method_pointer_arguments_on_every_target.pas $(TESTTMP)/mparg_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/mparg_riscv32 | diff -u test/test_method_pointer_arguments_on_every_target.expected -
+	./$(COMPILER) test/test_a_used_units_routine_beats_a_guessed_math.pas $(TESTTMP)/ownmath > /dev/null
+	$(TESTTMP)/ownmath | diff -u test/test_a_used_units_routine_beats_a_guessed_math.expected -
+	./$(COMPILER) test/test_generic_specializes_another_generic_in_its_body.pas $(TESTTMP)/gspecbody > /dev/null
+	$(TESTTMP)/gspecbody | diff -u test/test_generic_specializes_another_generic_in_its_body.expected -
+	./$(COMPILER) test/test_generic_class_with_a_nested_object_type.pas $(TESTTMP)/gnestobj > /dev/null
+	$(TESTTMP)/gnestobj | diff -u test/test_generic_class_with_a_nested_object_type.expected -
+	./$(COMPILER) test/test_generic_and_its_uses_in_one_unit.pas $(TESTTMP)/gunit1 > /dev/null
+	$(TESTTMP)/gunit1 | diff -u test/test_generic_and_its_uses_in_one_unit.expected -
+	./$(COMPILER) test/test_operator_enumerator_ranks_set_values.pas $(TESTTMP)/enumrank > /dev/null
+	$(TESTTMP)/enumrank | diff -u test/test_operator_enumerator_ranks_set_values.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:
@@ -35577,7 +35597,7 @@ test-core: $(COMPILER)
 	# found from this side afterwards. `pinned` refuses this file too but WITHOUT
 	# the numbers, so the grep is a control that can genuinely fail.
 	@./$(COMPILER) test/test_nested_capture_param_over_bound.pas $(TESTTMP)/test_nested_cap_over26 2>&1 \
-	  | grep -q 'too many parameters (73, max 72' \
+	  | grep -q 'too many parameters (161, max 160' \
 	  || { echo 'test_nested_capture_param_over_bound: FAIL - expected refusal naming the count and the cap'; exit 1; }
 	./$(COMPILER) test/test_dynarray_managed_field_reassign.pas $(TESTTMP)/test_dynarray_managed_field_reassign26
 	tools/expect_same.sh test_dynarray_managed_field_reassign26 "$$($(TESTTMP)/test_dynarray_managed_field_reassign26)" "$$(printf '1\n1\n1\n1\n1\n1')"

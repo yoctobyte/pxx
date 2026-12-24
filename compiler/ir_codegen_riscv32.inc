@@ -5830,7 +5830,7 @@ begin
           rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a0, reg_sp, 0);
           nArgs := 1;
         end;
-        j := 0;                            { PARAM index }
+        j := -Integer(IRC[node]);          { PARAM index; -1 = a method pointer's Self }
         while argNode <> -1 do
         begin
           EmitCallArgWordsRISCV32(procIdx, j, argNode, nArgs);

@@ -6090,7 +6090,8 @@ begin
           nArgs := 1;
         end;
         argNode := IRB[node];
-        i := 0;   { PARAMETER index -- nArgs counts WORDS and the two diverge
+        i := -Integer(IRC[node]);   { PARAMETER index (-1 = a method pointer's
+                    Self) -- nArgs counts WORDS and the two diverge
                     the moment one argument occupies two of them }
         while argNode <> -1 do
         begin

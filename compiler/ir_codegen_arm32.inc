@@ -3832,7 +3832,7 @@ begin
         EmitI32($E92D0001);                          { push {r0} (callee) }
         argNode := IRB[node];
         j := 0;
-        nArgs := 0;
+        nArgs := -Integer(IRC[node]);   { PARAM index; -1 = a method pointer's Self }
         while argNode <> -1 do
         begin
           { The class decision is Arg32Class, shared with the direct and virtual

@@ -1618,8 +1618,8 @@ var
   pElemRowAi  : array[0..MAX_PROC_PARAMS-1] of Integer; { a multi-dimensional row's array type + 1, else 0 }
   pElemDynDepth : array[0..MAX_PROC_PARAMS-1] of Integer; { open-array param `array of T`, T a named DYNAMIC array: the element's dyn depth (0 = element not dynamic) }
   pFixedLo : array[0..MAX_PROC_PARAMS-1] of Integer; { named fixed-array param's LOW BOUND — dropped before, so a[1] on a var 1..3 param indexed off by lo (silent neighbour write; found by the {$R+} arc) }  { named FIXED 1-D array param: its real element count (0 = unknown/open — keep AllocParam's placeholder) }
-  pDimLo    : array[0..95] of Integer;
-  pDimSpan  : array[0..95] of Integer;
+  pDimLo    : array[0..MAX_PROC_PARAMS * MAX_ARR_DIMS - 1] of Integer;
+  pDimSpan  : array[0..MAX_PROC_PARAMS * MAX_ARR_DIMS - 1] of Integer;
   paramNDims, paramDynDepth, paramAi, pdi, paramFixedLen, paramFixedLo: Integer;
   paramElemRowLen, paramElemRowLo, paramElemRowAi, paramElemDynDepth: Integer;
   psLo, psSpan: array[0..MAX_ARR_DIMS-1] of Integer;
@@ -7820,7 +7820,10 @@ begin
     already-compiled guard below — a warn/count pass over
     bug-pascal-uses-is-transitive wants every clause, not just first-loads,
     since visibility is per-importer, not per-load. }
-  if not PyLexClosureMode then RecordUsesEdge(CurrentUnitIdx, strIdx, InInterface);
+  { An injected `math` has no edge: AmbientMathYields tells it from a written
+    `uses math` by that. }
+  if (not PyLexClosureMode) and not (UsesInjected and (name = 'math')) then
+    RecordUsesEdge(CurrentUnitIdx, strIdx, InInterface);
   { ...and the RESOLVED edge, when the spelling is an alias for something else.
     The edge above points at the SPELLING (`codecs`, `xml.dom`), but visibility
     is per REAL unit and a shim's symbols live in `mimic_codecs`. Recording both

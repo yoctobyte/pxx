@@ -1370,6 +1370,7 @@ function DeclVisibleBareRoutine(declUnit: Integer; declInImpl: Boolean;
 { DeclVisible plus the qualified-only rule — body beside DeclVisible's. }
 function PythonSideDeclaresRoutine(const name: AnsiString;
                                    exceptUnit: Integer): Boolean; forward;
+function AmbientMathYields(const name: AnsiString; declUnit: Integer): Boolean; forward;
 function PyUnitImportedName(const name: AnsiString; unitIdx, srcUnit: Integer): Boolean; forward;
 function PyNameBoundElsewhere(const name: AnsiString; declUnit: Integer): Boolean; forward;
 { Did `unitIdx` bind `name` with a `from <srcUnit> import name` (pyparser.inc,
@@ -1761,6 +1762,11 @@ begin
   DeclVisibleBareRoutine := DeclVisibleSect(declUnit, declInImpl, IMPLTAB_PROC, row);
   if not DeclVisibleBareRoutine then Exit;
   if QualNameLookup or DeclVisibilityProbe then Exit;
+  if AmbientMathYields(name, declUnit) then
+  begin
+    DeclVisibleBareRoutine := False;
+    Exit;
+  end;
   if not NilPyUserCode then Exit;
   { Of the unit math only what Python's math has too, whether `import math` or
     `from math import *` brought it: its Sum, DivMod, Norm, Mean, Payment took
@@ -6023,6 +6029,9 @@ function Arg32Class(procIdx, paramIdx: Integer; argTk: TTypeKind): Integer;
 var ptk: TTypeKind;
 begin
   Arg32Class := A32_WORD;
+  { the Self an indirect call through a method pointer adds: its signature does
+    not list it, so the callers pass index - 1 there }
+  if paramIdx < 0 then Exit;
   if (procIdx < 0) or (paramIdx >= Procs[procIdx].ParamCount) then
   begin
     if (argTk = tyInt64) or (argTk = tyUInt64) then Arg32Class := A32_PAIR64
@@ -13588,6 +13597,29 @@ begin
         begin PythonSideDeclaresRoutine := True; Exit; end;
       end;
     end;
+    i := ProcHashNext[i];
+  end;
+end;
+
+function AmbientMathYields(const name: AnsiString; declUnit: Integer): Boolean;
+{ `math` comes in by itself when any unit calls Sqrt, Ln, Pi, ..., which fpc has
+  in System, and is then visible everywhere. Its other names (Sum, Mean, Norm)
+  are ones the source never asked for: where the current unit has no `uses
+  math`, they give way to any other visible routine of the name. }
+var i, u: Integer;
+begin
+  AmbientMathYields := False;
+  if (declUnit < 0) or (declUnit = CurrentUnitIdx) then Exit;
+  if Strs[declUnit].Text <> 'math' then Exit;
+  for i := 0 to UsesEdgeCount - 1 do
+    if (UsesEdgeTo[i] = declUnit) and (UsesEdgeFrom[i] = CurrentUnitIdx) then Exit;
+  i := ProcChainHead(name);
+  while i >= 0 do
+  begin
+    u := ProcUnitIdx[i];
+    if (u <> declUnit) and ProcNameMatches(i, name) and
+       DeclVisibleSect(u, ProcDeclImpl[i], IMPLTAB_PROC, i) then
+    begin AmbientMathYields := True; Exit; end;
     i := ProcHashNext[i];
   end;
 end;

@@ -1717,6 +1717,14 @@ begin
                  CaseEqual(GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen), s);
 end;
 
+{ `X = object ... end` / `X = packed object`: t opens a body. prev is the kind
+  of the token before it. }
+function RawOpensObject(const t: TRawToken; prev: TTokenKind): Boolean;
+begin
+  RawOpensObject := (t.Kind = tkIdent) and ((prev = tkEq) or (prev = tkPacked)) and
+                    CaseEqual(GetTokenStrFromRaw(t.SOffset, t.SLen), 'object');
+end;
+
 { Does the `class` at k open a BODY? A modifier (`class function`, `class of`,
   ...) opens nothing, and a bodiless `TFwd = class;` / `TD = class(TB);` closes
   on its own semicolon. Same two exemptions CollectNestedTypeNames documents,
@@ -2075,7 +2083,11 @@ begin
       k := DGenDeclEnd(i);
       if useIdx <= k then
       begin
-        if inType then Result := i
+        if inType then
+        begin
+          Result := i;
+          if (i > fromIdx) and DGenIdentIs(i - 1, 'generic') then Dec(Result);
+        end
         else begin Result := secAt; ownType := True; end;
         Exit;
       end;
@@ -2190,7 +2202,8 @@ begin
   while q < TokCount do
   begin
     if (Tokens[q].Kind = tkRecord) or (Tokens[q].Kind = tkCase) or
-       (Tokens[q].Kind = tkClass) then
+       (Tokens[q].Kind = tkClass) or
+       ((q > d) and RawOpensObject(Tokens[q], Tokens[q-1].Kind)) then
       Inc(dep)
     else if Tokens[q].Kind = tkEnd then
     begin
@@ -3860,7 +3873,7 @@ begin
       else if bEnd >= 0 then
         cur := bEnd;   { the Inc(cur) below steps past the ';' }
     end
-    else if Tokens[cur].Kind = tkRecord then
+    else if (Tokens[cur].Kind = tkRecord) or RawOpensObject(Tokens[cur], Tokens[cur-1].Kind) then
       Inc(depth)
     else if Tokens[cur].Kind = tkEnd then
       Dec(depth);
@@ -4725,7 +4738,8 @@ begin
   while q < limit do
   begin
     if (TemplateTokens[q].Kind = tkRecord) or (TemplateTokens[q].Kind = tkCase) or
-       (TemplateTokens[q].Kind = tkClass) then
+       (TemplateTokens[q].Kind = tkClass) or
+       ((q > d) and RawOpensObject(TemplateTokens[q], TemplateTokens[q-1].Kind)) then
       Inc(dep)
     else if TemplateTokens[q].Kind = tkEnd then
     begin
@@ -4768,7 +4782,8 @@ begin
       if depth <= 0 then Break;
       inTypeSec := False;
     end
-    else if (TemplateTokens[j].Kind = tkRecord) or (TemplateTokens[j].Kind = tkCase) then
+    else if (TemplateTokens[j].Kind = tkRecord) or (TemplateTokens[j].Kind = tkCase) or
+            ((j > ts) and RawOpensObject(TemplateTokens[j], TemplateTokens[j-1].Kind)) then
       Inc(depth)
     else if TemplateTokens[j].Kind = tkClass then
     begin
@@ -5968,7 +5983,12 @@ begin
     Inc(q);
   end;
   Inc(q);
-  while (q + 1 < TokCount) and (Tokens[q].Kind = tkIdent) do
+  while (q + 1 < TokCount) and (Tokens[q].Kind = tkIdent) and
+        not (DGenIdentIs(q, 'implementation') or DGenIdentIs(q, 'initialization') or
+             DGenIdentIs(q, 'finalization') or DGenIdentIs(q, 'threadvar') or
+             DGenIdentIs(q, 'resourcestring') or DGenIdentIs(q, 'generic') or
+             DGenIdentIs(q, 'constructor') or DGenIdentIs(q, 'destructor') or
+             DGenIdentIs(q, 'operator')) do
   begin
     if DGenIdentIs(q, 'forward') or DGenIdentIs(q, 'external') then hasBody := False;
     while (q < TokCount) and (Tokens[q].Kind <> tkSemicolon) do Inc(q);

@@ -4896,6 +4896,7 @@ begin
         while argNode <> -1 do
         begin
           if vaFwd then nArgs := vaNvw - 1 - vaK else nArgs := vaK;
+          nArgs := nArgs - Integer(IRC[node]);   { PARAM index; -1 = a method pointer's Self }
           IREmitNode386(IRA[argNode]);
           { Same shared decision as the direct and virtual paths (symtab.inc).
             This copy of the ladder was missing the by-value SET case, so
@@ -4912,6 +4913,7 @@ begin
             and its caller half does not exist yet.
             bug-a-c-a-by-value-struct-parameter-is-passed-as-a-pointer-to-every-c-abi-callee }
           argIsRec386 := (procIdx >= 0) and ProcCdecl[procIdx] and
+                         (nArgs >= 0) and
                          (nArgs < Procs[procIdx].ParamCount) and
                          (Procs[procIdx].Params[nArgs].TypeKind = tyRecord) and
                          (not Procs[procIdx].Params[nArgs].IsRef) and
