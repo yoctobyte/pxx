@@ -40,7 +40,7 @@ procedure EmitOvfCheckX64(uns: Boolean); forward;
   definition (PXX prescans; FPC needs the forward). See the ticket's recurrence. }
 function NestStrOff(const s: AnsiString): Integer; forward;
 function WrapPCharToString(argNode: Integer): Integer; forward;
-function WrapWideCharToUTF8(n: Integer): Integer; forward;
+function WrapWideCharToUTF8(argNode: Integer): Integer; forward;
 function OpConvSrcTkOfNode(n: Integer): Integer; forward;
 function MangleSuffix(n: Integer): AnsiString; forward;
 function IRAppendCall(procIdx, firstArg, classIdx, tk: Integer): Integer; forward;
