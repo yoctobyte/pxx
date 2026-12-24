@@ -619,9 +619,49 @@ begin
 end;
 {$endif}
 
+function PyProgramReadsDoc: Boolean;
+{ The same for a docstring: `.__doc__`, or its name in a string. }
+{$ifdef PXX_NO_NILPY}
+begin
+  Result := False;
+end;
+{$else}
+var rIdx, lo, hi, j: Integer;
+begin
+  Result := False;
+  rIdx := 0;
+  while PyPyRangeAt(rIdx, lo, hi) do
+  begin
+    Inc(rIdx);
+    for j := lo + 1 to hi - 1 do
+      if (((Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind = tkDot)) or (Tokens[j].Kind = tkString)) and
+         (Tokens[j].SLen = 7) then
+        if GetTokenStr(j) = '__doc__' then begin Result := True; Exit; end;
+  end;
+end;
+{$endif}
+
+function PyDocIndex(pi: Integer): Integer;
+{ The docstring of proc pi, or of the def a `$pycallwrap_<n>` stands for; -1. }
+var k, n: Integer; nm: AnsiString;
+begin
+  nm := Procs[pi].Name;
+  if Copy(nm, 1, 12) = '$pycallwrap_' then
+  begin
+    n := 0;
+    for k := 13 to Length(nm) do
+      if (nm[k] >= '0') and (nm[k] <= '9') then n := n * 10 + Ord(nm[k]) - Ord('0');
+    if (n >= 0) and (n < ProcCount) then pi := n;
+  end;
+  Result := -1;
+  for k := 0 to PyDocN - 1 do
+    if PyDocProc[k] = pi then Result := k;
+end;
+
 procedure EmitPySignatures;
 var pi, k, j, nUser, reqN, dfltOff, firstUser, slot, pend, namesOff: Integer;
     lastDecl: Integer;   { one past the last DECLARED (non-collector) parameter }
+    wantDoc: Boolean; docAt: Integer;
     wantFName: Boolean;  { PYSIG_STAR_HASFNAME -- see PyProgramReadsFuncName }
     starWord: Int64;
     kwWord: Int64;       { the `**kwargs` slot, PYSIG_STAR_KWSHIFT-shifted; 0 = none }
@@ -639,7 +679,8 @@ begin
     NilPy construct. The caller's guard excludes C/BASIC/Rust/... but NOT
     Pascal, so the test has to be here. }
   if not isNilPy then Exit;
-  wantFName := PyProgramReadsFuncName;
+  wantDoc := (PyDocN > 0) and PyProgramReadsDoc;
+  wantFName := PyProgramReadsFuncName or wantDoc;
   { Where an ORPHANED def-time store lands -- see PyDfltScratchOff in defs.inc.
     Emitted unconditionally so the address exists even in a module with no
     unbakeable defaults; 16 bytes is one variant. }
@@ -844,10 +885,13 @@ begin
       Emitted here so a proc with nUser = 0 simply leaves the field nil, which
       the dispatcher reads as "no names known" and treats exactly as it did
       before they existed. }
+    docAt := -1;
+    if wantDoc then docAt := PyDocIndex(pi);
     if nUser > 0 then
     begin
       namesOff := DataLen;
-      if wantFName then DataPutZeros((nUser + 1) * 8)   { + the def's own name }
+      if docAt >= 0 then DataPutZeros((nUser + 2) * 8)
+      else if wantFName then DataPutZeros((nUser + 1) * 8)   { + the def's own name }
       else DataPutZeros(nUser * 8);
       AddDataPtrFix(ProcSigOff[pi] + PYSIG_OFF_NAMES, namesOff);
       for k := firstUser to lastDecl - 1 do
@@ -866,11 +910,19 @@ begin
       begin
         namesOff := DataLen;
         DataPutZeros(8);
+        if docAt >= 0 then DataPutZeros(8);
         AddDataPtrFix(ProcSigOff[pi] + PYSIG_OFF_NAMES, namesOff);
       end;
       AddDataPtrFix(namesOff + nUser * 8, DataLen);
       DataPutZ(PySigDisplayName(Procs[pi].Name));
-      PatchDataU64(ProcSigOff[pi] + PYSIG_OFF_STAR, starWord or PYSIG_STAR_HASFNAME);
+      starWord := starWord or PYSIG_STAR_HASFNAME;
+      if docAt >= 0 then
+      begin
+        AddDataPtrFix(namesOff + (nUser + 1) * 8, DataLen);
+        DataPutZ(PyDocOf(docAt));
+        starWord := starWord or PYSIG_STAR_HASDOC;
+      end;
+      PatchDataU64(ProcSigOff[pi] + PYSIG_OFF_STAR, starWord);
     end;
   end;
 

@@ -9,9 +9,7 @@ compiled form of that is native code.
 PROVIDED
   reduce(f, iterable[, initial])   CPython's TypeError on an empty iterable
   partial(func, *args, **kw)       a callable object; call-time keywords win
-  wraps / update_wrapper           IDENTITY -- they copy __name__/__doc__,
-                                   which nothing here reads, so the wrapper is
-                                   returned unchanged
+  wraps / update_wrapper           name, docstring and attributes, __wrapped__
   lru_cache(maxsize=128) / cache   `@lru_cache`, `@lru_cache()`,
                                    `@lru_cache(maxsize=N|None)`; cache_info()
                                    and cache_clear(); LRU order is the dict's
@@ -61,12 +59,12 @@ class partial:
 
 
 def update_wrapper(wrapper, wrapped, *rest, **kw):
-    return wrapper
+    return pyfn_wraps(wrapper, wrapped)
 
 
 def wraps(wrapped, *rest, **kw):
     def deco(wrapper):
-        return wrapper
+        return pyfn_wraps(wrapper, wrapped)
     return deco
 
 

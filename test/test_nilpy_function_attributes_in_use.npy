@@ -1,0 +1,66 @@
+# attributes on functions, methods, lambdas and decorated ones
+import functools
+def log(f):
+    @functools.wraps(f)
+    def w(self, *a, **k):
+        "wdoc"
+        return "<" + str(f(self, *a, **k)) + ">"
+    w.logged = True
+    return w
+class P:
+    @log
+    def go(self, a, b=2):
+        """go doc"""
+        return a + b
+    @log
+    def st(self): return "s"
+    @functools.lru_cache(maxsize=None)
+    def slow(self, n): return n * 2
+    def __repr__(self): return "P"
+p = P()
+print(p.go(1), p.go(1, b=5), p.st(), p.slow(4))
+for nm in ("go", "st"):
+    m = getattr(p, nm)
+    print(m.__name__, m.__doc__, m.logged, m.__wrapped__(p, *([1] if nm == "go" else [])))
+print([n for n in ("go", "st", "slow") if getattr(getattr(p, n), "logged", False)])
+def outer():
+    def helper(x): helper.seen.append(x); return len(helper.seen)
+    helper.seen = []
+    helper(1); helper(2)
+    return helper
+h1 = outer(); h2 = outer(); h1(5)
+print(h1.seen, h2.seen, h1.seen is h2.seen)
+def gen(n):
+    gen.runs += 1
+    for i in range(n): yield i
+gen.runs = 0
+print(list(gen(3)), sum(gen(4)), gen.runs)
+def fact(n):
+    if n in fact.memo: return fact.memo[n]
+    r = 1 if n < 2 else n * fact(n - 1)
+    fact.memo[n] = r
+    return r
+fact.memo = {}
+print(fact(20), len(fact.memo), sorted(fact.memo)[:3])
+def ev(name):
+    def reg(f): handlers.setdefault(name, []).append(f); f.event = name; return f
+    return reg
+handlers = {}
+@ev("a")
+def on_a(): return "A"
+@ev("b")
+def on_b(): return "B"
+print([(k, f(), f.event, f.__name__) for k, fs in handlers.items() for f in fs])
+f = lambda x: x + 1
+f.note = "n"
+print(f.note, f(1), vars(f), f.__dict__ == {"note": "n"})
+f.note += "!"
+print(f.note, callable(f))
+def cb(): pass
+cb.a, cb.b = 1, 2
+print(cb.a + cb.b, sorted(vars(cb)))
+class K:
+    def m(self): return 1
+K.m.tag = 5
+print(K.m.tag, getattr(K().m, "tag", 0))
+

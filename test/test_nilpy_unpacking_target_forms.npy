@@ -1,0 +1,60 @@
+# [a, b] = v, a starred target over several values, a local target named like a later global
+def f(v):
+    [a, b] = v
+    [c] = [a]
+    return a, b, c
+print(f((1, 2)))
+[x, y] = "pq"
+[x, y] = y, x
+print(x, y)
+[p, (q, r)] = 1, (2, 3)
+[p2, [q2, r2]] = [1, [2, 3]]
+print(p, q, r, p2, q2, r2)
+for [i, j] in [(1, 2), (3, 4)]: print(i + j)
+for i, [j, k] in [(1, (2, 3))]: print(i, j, k)
+print([m * n for [m, n] in [(2, 3), (4, 5)]])
+a, *b = 1, 2, 3
+*c, d = "x", "y"
+(e, *g) = 1, 2
+print(a, b, c, d, e, g)
+def h():
+    first, *rest, last = 1, 2, 3, 4
+    [u, *w] = [9, 8, 7]
+    return first, rest, last, u, w
+print(h())
+l = [0, 1, 2]
+[l[0], l[1]] = l[1], l[0]
+l[2:] = [7]
+print(l)
+for z in [1, 2]: print(z, end=" ")
+print()
+*l2, = 5, 6
+print(l2)
+try: [a, b] = [1]
+except ValueError as ex: print(ex)
+
+def f(): return 1, 2, "z"
+def g(x: str): return x + "!"
+def w():
+    a, b, d = f()
+    return g(d)
+def w2():
+    for d in ["q"]: pass
+    return g(d)
+def w3():
+    with open("/dev/null") as d: r = d.read()
+    d = "k"
+    return g(d) + r
+def w4():
+    (a, d), c = ("m", "n"), 1
+    return g(d)
+def w5():
+    try: raise ValueError("v")
+    except ValueError as d: return str(d)
+def w6():
+    d, e = "o", 1
+    if (d := "p"): return g(d)
+print(w(), w2(), w3(), w4(), w5(), w6())
+d = [1]
+print(d)
+

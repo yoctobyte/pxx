@@ -1131,9 +1131,8 @@ end;
   The recognised decorators keep their own lowering and are never touched
   here (@dataclass, @overload, @property, @staticmethod, @classmethod and the
   `.setter` family), nor is anything in a CLASS body: a method is not a name
-  that can be rebound by a later statement in this compiler. `@wraps(f)` /
-  `@functools.wraps(f)` and `@contextmanager` are DROPPED: wraps copies metadata (`__name__`,
-  `__doc__`) and nothing a program computes with.
+  that can be rebound by a later statement in this compiler. `@contextmanager`
+  is DROPPED.
 
   What the rename is visible in: `__name__` of an undecorated-through function
   (a decorator that returns its argument) reads the hidden name. }
@@ -1150,7 +1149,7 @@ end;
 
 { The decorator line Tokens[lo] = '@' .. hi-1: 0 = leave it alone (recognised,
   or not a dotted name at all), 1 = a general decorator to lower, 2 = a
-  `wraps(..)` to drop. Keyed on the LAST name of the dotted chain, so
+  `contextmanager` to drop. Keyed on the LAST name of the dotted chain, so
   `@dataclasses.dataclass` and `@typing.overload` stay recognised. }
 function PyLexDecoratorKind(lo, hi: Integer): Integer;
 var i: Integer; last: AnsiString;
@@ -1169,7 +1168,7 @@ begin
      (last = 'staticmethod') or (last = 'classmethod') or (last = 'setter') or
      (last = 'getter') or (last = 'deleter') then Exit;
   { a generator's cursor is a context manager as it is (TPyIter.__enter__) }
-  if (last = 'wraps') or (last = 'contextmanager') then begin Result := 2; Exit; end;
+  if last = 'contextmanager' then begin Result := 2; Exit; end;
   Result := 1;
 end;
 

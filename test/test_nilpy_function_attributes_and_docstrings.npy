@@ -1,0 +1,97 @@
+# f.calls = 0, __doc__, functools.wraps
+"""mod doc"""
+import functools
+from functools import wraps
+class C:
+    """cls doc
+       more
+    """
+    def m(self):
+        """m doc"""
+        return 1
+    def n(self): pass
+class D(C): pass
+def g():
+    "gdoc"
+    return 2
+def h(a, b=1): return 3
+print(__doc__, "|", C.__doc__, "|", C().__doc__, "|", D.__doc__, D().__doc__)
+print(g.__doc__, h.__doc__, C.m.__doc__, C().m.__doc__, getattr(C(), "m").__doc__, C().n.__doc__)
+print(getattr(g, "__doc__", None), [f.__doc__ for f in (g, h)], [k.__doc__ for k in (D, D())])
+def k(x):
+    """k doc"""
+    k.calls += 1
+    return x
+k.calls = 0
+k(1); k(2)
+print(k.calls, k.__name__, k.__doc__, hasattr(k, "calls"), hasattr(k, "nope"), getattr(k, "nope", 9))
+def count(f):
+    @wraps(f)
+    def wrapper(*a, **kw):
+        "w doc"
+        wrapper.calls += 1
+        return f(*a, **kw)
+    wrapper.calls = 0
+    return wrapper
+@count
+def add(a, b):
+    "adds"
+    return a + b
+@count
+def sub(a, b): return a - b
+print(add(1, 2), add(b=3, a=4), sub(5, 1), add.calls, sub.calls)
+print(add.__name__, add.__doc__, sub.__name__, sub.__doc__, add.__wrapped__(7, 8))
+def tag(**kw):
+    def deco(f):
+        for a, b in kw.items(): setattr(f, a, b)
+        return f
+    return deco
+@tag(route="/x", methods=["GET"])
+def page(): return "page"
+print(page.route, page.methods, page(), page.__name__, page.__dict__)
+class App:
+    @tag(cmd=True)
+    def one(self): return "one"
+    def two(self): return "two"
+for nm in ("one", "two"):
+    m = getattr(App(), nm)
+    print(nm, getattr(m, "cmd", False), m(), m.__name__)
+def d2(f):
+    def w(): return f()
+    w.__name__ = f.__name__
+    w.__doc__ = f.__doc__
+    return w
+@d2
+def z():
+    "zdoc"
+    return 5
+print(z.__name__, z.__doc__, z())
+@functools.wraps(g)
+def y(): return g()
+print(y.__name__, y.__doc__, y())
+def memo(f):
+    cache = {}
+    def inner(n):
+        if n not in cache: cache[n] = f(n)
+        return cache[n]
+    inner.cache = cache
+    return inner
+@memo
+def fib(n): return n if n < 2 else fib(n - 1) + fib(n - 2)
+print(fib(30), len(fib.cache))
+del k.calls
+try: print(k.calls)
+except AttributeError as e: print(e)
+try: C().m.foo = 1
+except AttributeError as e: print("AE")
+def with_reset(f):
+    def inner(*a): inner.n += len(a); return f(*a)
+    def reset(to=0): inner.n = to
+    inner.n = 0
+    inner.reset = reset
+    return inner
+@with_reset
+def tot(*a): return sum(a)
+tot(1, 2); tot(3)
+print(tot.n); tot.reset(); print(tot.n); tot.reset(to=5); tot(1); print(tot.n)
+

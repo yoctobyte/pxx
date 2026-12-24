@@ -3630,6 +3630,9 @@ function pybuiltinmeth_is(p: Pointer): Boolean;   { a TPyBuiltinMethod, safely o
 function pydynattr_has_any_v(const v: Variant; const name: AnsiString): Boolean;   { hasattr for a COMPUTED name: the dynamic store PLUS declared fields and methods, matching what pydynattr_get_v resolves }
 procedure pynt_store(const name: AnsiString);
 procedure pyfrozen_store(const name: AnsiString);
+function pymeth_of(const cls: Variant; const name: AnsiString): Variant;
+procedure pymeth_attrs(const cls: Variant; const name: AnsiString; const f: Variant);
+function pyfn_wraps(const w: Variant; const f: Variant): Variant;
 procedure pydynattr_del_v(const v: Variant; const name: AnsiString);
 procedure pydynattr_del(obj: Pointer; const name: AnsiString);
 function pyprop_none(const v: Variant; const name: AnsiString): Pointer;
@@ -6746,7 +6749,15 @@ procedure pydynattr_del_v(const v: Variant; const name: AnsiString);
 var o: Pointer; cls: PClassRTTI;
 begin
   o := nil;
-  if pyvartag(v) = 7 then o := pyvarobj(v);
+  if pyvartag(v) = 7 then o := pyvarobj(v)
+  else if PyFnKey(v) <> nil then
+  begin
+    if pydynattr_has(PyFnKey(v), name) then
+    begin
+      PyDynAttrs(PyFnKey(v)).remove(name);
+      Exit;
+    end;
+  end;
   if (o <> nil) and pydynattr_has(o, name) then
   begin
     PyDynAttrs(o).remove(name);
@@ -8184,6 +8195,114 @@ function pytype_look(const x: Variant): Variant; forward;
 
 { An attribute whose value is only written out or tested, never called or handed
   on: `"{0.name}".format(o)`. }
+function PyCallableName(const v: Variant): AnsiString; forward;
+function PyCallableDoc(const v: Variant): Variant; forward;
+
+function PyFnKey(const v: Variant): Pointer;
+{ What the attributes of a function value are kept under: the code of a def, the
+  object of a closure. nil for anything else. }
+var p: PPyVarRec;
+begin
+  Result := nil;
+  p := PPyVarRec(@v);
+  if p^.VType = 8 then Result := PPyBoundRec(NativeInt(p^.Payload))^.Code
+  else if p^.VType in [9, 10, 12] then Result := Pointer(NativeInt(p^.Payload));
+end;
+
+function PyFnAttrGet(const v: Variant; const name: AnsiString; var found: Boolean): Variant;
+{ An attribute of a function value: one that was stored, else what a def has. }
+var key: Pointer;
+begin
+  Result := pynone;
+  found := False;
+  key := PyFnKey(v);
+  if key = nil then Exit;
+  found := True;
+  if pydynattr_has(key, name) then Result := PyDynAttrs(key).fetch(name)
+  else if (name = '__name__') or (name = '__qualname__') then
+  begin
+    found := PyCallableName(v) <> '';
+    if found then Result := PyCallableName(v);
+  end
+  else if name = '__doc__' then Result := PyCallableDoc(v)
+  else if name = '__module__' then Result := '__main__'
+  else if name = '__dict__' then Result := PyDynAttrsNew(key)
+  else found := False;
+end;
+
+function pymeth_of(const cls: Variant; const name: AnsiString): Variant;
+{ The function behind method `name` of cls, to ask or give attributes. }
+var mi: PMethInfo;
+begin
+  Result := pynone;
+  mi := nil;
+  if pyvartag(cls) = 11 then mi := PyFindMethByName(PClassRTTI(pyvarobj(cls)), name);
+  if mi = nil then Exit;
+  PPyVarRec(@Result)^.VType := 12;
+  PPyVarRec(@Result)^.Payload := Int64(NativeInt(mi^.Code));
+end;
+
+procedure pymeth_attrs(const cls: Variant; const name: AnsiString; const f: Variant);
+{ Method `name` of cls stands for the function value f, a decorator's result: it
+  gets f's attributes. }
+var mi: PMethInfo; d: TPyDict; ks: TPyList; i: Integer; nm: AnsiString;
+begin
+  if (pyvartag(cls) <> 11) or (PyFnKey(f) = nil) then Exit;
+  d := PyDynAttrs(PyFnKey(f));
+  if d = nil then Exit;
+  mi := PyFindMethByName(PClassRTTI(pyvarobj(cls)), name);
+  if mi = nil then Exit;
+  ks := d.keylist;
+  for i := 0 to ks.count - 1 do
+  begin
+    nm := pystr_of(ks.at(i));
+    PyDynAttrNameSeen[PyDynAttrNameSlot(nm)] := 1;
+    PyDynAttrsNew(mi^.Code).store(nm, d.fetch(nm));
+  end;
+  PXXObjRelease(Pointer(ks));
+end;
+
+function pyfn_wraps(const w: Variant; const f: Variant): Variant;
+{ functools.update_wrapper: w with the name, the docstring and the attributes of
+  f. The names are there when the program reads them. }
+const N: array[0..3] of AnsiString = ('__module__', '__name__', '__qualname__', '__doc__');
+var i: Integer; key: Pointer; d: TPyDict; ks: TPyList; nm: AnsiString; v: Variant; found: Boolean;
+begin
+  Result := w;
+  key := PyFnKey(w);
+  if key = nil then
+  begin
+    if pyvartag(w) = 7 then pydynattr_set_v(w, '__wrapped__', f);
+    Exit;
+  end;
+  if PyFnKey(f) <> nil then
+  begin
+    for i := 0 to 3 do
+    begin
+      v := PyFnAttrGet(f, N[i], found);
+      if found then
+      begin
+        PyDynAttrNameSeen[PyDynAttrNameSlot(N[i])] := 1;
+        PyDynAttrsNew(key).store(N[i], v);
+      end;
+    end;
+    d := PyDynAttrs(PyFnKey(f));
+    if (d <> nil) and (d <> PyDynAttrs(key)) then
+    begin
+      ks := d.keylist;
+      for i := 0 to ks.count - 1 do
+      begin
+        nm := pystr_of(ks.at(i));
+        PyDynAttrNameSeen[PyDynAttrNameSlot(nm)] := 1;
+        PyDynAttrsNew(key).store(nm, d.fetch(nm));
+      end;
+      PXXObjRelease(Pointer(ks));
+    end;
+  end;
+  PyDynAttrNameSeen[PyDynAttrNameSlot('__wrapped__')] := 1;
+  PyDynAttrsNew(key).store('__wrapped__', f);
+end;
+
 function pydynattr_look(const v: Variant; const name: AnsiString): Variant;
 var obj: Pointer; tg: Int64; cn: AnsiString; declFound: Boolean;
     gaRes: Variant; slotAddr: Pointer; slotKind: Int64; sf: Integer;
@@ -8224,6 +8343,7 @@ begin
       Result := pycls_bases(v, name);
       Exit;
     end;
+    if name = '__doc__' then begin Result := pynone; Exit; end;
     raise AttributeError.Create('type object ''' + PyClsRefName(v)
       + ''' has no attribute ''' + name + '''');
   end;
@@ -8243,11 +8363,10 @@ begin
       + ''' has no attribute ''' + name + '''');
   end;
   { a FUNCTION value's name, from its signature record }
-  if ((tg = 8) or (tg = 10)) and ((name = '__name__') or (name = '__qualname__')) and
-     (PyCallableName(v) <> '') then
+  if tg in [8, 9, 10, 12] then
   begin
-    Result := PyCallableName(v);
-    Exit;
+    Result := PyFnAttrGet(v, name, declFound);
+    if declFound then Exit;
   end;
   if (tg <> 7) and (name = '__class__') then begin Result := pytype_look(v); Exit; end;
   if (tg = 7) and (name = '__module__') and not pydynattr_has(pyvarobj(v), name) then begin Result := '__main__'; Exit; end;
@@ -8450,10 +8569,7 @@ begin
       Result := mf;
     end;
   end
-  else if ((pyvartag(v) = 8) or (pyvartag(v) = 10)) and
-          ((name = '__name__') or (name = '__qualname__')) and
-          (PyCallableName(v) <> '') then
-    Result := True
+  else if PyFnKey(v) <> nil then mv := PyFnAttrGet(v, name, Result)
   else
   begin
     Result := pydynattr_has(pyvarobj(v), name);
@@ -8484,6 +8600,15 @@ begin
     all: its bits are not an object address, and handing them to
     pydynattr_set dereferenced garbage (SIGSEGV). The getter twin always
     checked this. bug-n-a-dynamic-attribute-store-on-a-scalar-variant-segfaults }
+  if PyFnKey(v) <> nil then
+  begin
+    if pyvartag(v) = 8 then
+      if PPyBoundRec(NativeInt(PPyVarRec(@v)^.Payload))^.Recv <> nil then
+        raise AttributeError.Create('''method'' object has no attribute ''' + name + ''' and no __dict__ for setting new attributes');
+    PyDynAttrNameSeen[PyDynAttrNameSlot(name)] := 1;
+    PyDynAttrsNew(PyFnKey(v)).store(name, val);
+    Exit;
+  end;
   if (pyvartag(v) <> 7) or (pyvarobj(v) = nil) then
     raise AttributeError.Create('''' + pytype_name_v(v) + ''' object has no '
       + 'attribute ''' + name + ''' and no __dict__ for setting new attributes');
@@ -32801,6 +32926,23 @@ begin
     def's own name, emitted only when the program reads __name__ }
   if ((sr^.Star and 256) = 0) or (sr^.Names = nil) then Exit;
   Result := AnsiString(PChar(PPointer(NativeInt(sr^.Names) + sr^.TotN * 8)^));
+end;
+
+function PyCallableDoc(const v: Variant): Variant;
+{ A def's docstring, the pointer behind its name in the signature record
+  (PYSIG_STAR_HASDOC, 512); None when it has none. }
+var sig: Pointer; sr: PPySigRec;
+begin
+  Result := pynone;
+  sig := nil;
+  if PPyVarRec(@v)^.Payload = 0 then Exit;
+  if pyvartag(v) = 8 then sig := pybound_sig(v)
+  else if (pyvartag(v) = 10) and (PyBoundFnSigHook <> nil) then
+    sig := PyBoundFnSigHook(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
+  if sig = nil then Exit;
+  sr := PPySigRec(sig);
+  if ((sr^.Star and 512) = 0) or (sr^.Names = nil) then Exit;
+  Result := AnsiString(PChar(PPointer(NativeInt(sr^.Names) + (sr^.TotN + 1) * 8)^));
 end;
 
 function PyCallableStr(const v: Variant): AnsiString;

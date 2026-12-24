@@ -1,0 +1,18 @@
+# Sequence[int], Number: an interface, not the class
+import collections.abc
+from collections.abc import Sequence, Mapping, Iterable
+from numbers import Number, Real
+def f(x: collections.abc.Sequence[int], y: Sequence[str] = ()) -> int: return len(x) + len(y)
+def g(m: Mapping[str, int]) -> int: return sum(m.values())
+def h(n: Number) -> float: return n * 1.5
+class Row(Sequence):
+    def __init__(self, xs: Iterable[int]): self.xs = list(xs)
+    def __len__(self): return len(self.xs)
+    def __getitem__(self, i): return self.xs[i]
+class Keep:
+    items: Sequence[int]
+    def __init__(self, items: Sequence[int], r: Real = 2) -> None: self.items = items; self.r = r
+    def top(self) -> Sequence[int]: return self.items[:2]
+print(f([1, 2]), f((1,), ["a"]), f(Row([1, 2, 3])), g({"a": 1, "b": 2}), h(2), h(1.5))
+print(Keep([1, 2, 3]).top(), Keep(Row([5])).r, isinstance([1], Sequence), isinstance(3, Number), 2 in Row([1, 2]))
+

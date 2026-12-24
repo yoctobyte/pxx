@@ -8010,7 +8010,7 @@ var
   i, cut, nargs, first, nPos: Integer;
   rest: AnsiString;
   i1, i2: Int64;
-  isCls, found: Boolean;
+  isCls, isFn, found: Boolean;
   fake: Pointer;
 begin
   Result := pynone;
@@ -8067,7 +8067,10 @@ begin
     end;
     if args = nil then posArgs.Free;
   end;
-  if (obj = nil) and (PPyRec(@recv)^.VType <> 11) then
+  { `f.reset()`, a function's attribute }
+  isFn := False;
+  if PPyRec(@recv)^.VType in [8, 9, 10, 12] then isFn := pydynattr_has_v(recv, name);
+  if (obj = nil) and (PPyRec(@recv)^.VType <> 11) and not isFn then
     raise AttributeError.Create('''' + PyVarTypeNameOf(recv) +
       ''' object has no attribute ''' + name + '''');
 
@@ -8107,8 +8110,9 @@ begin
       end;
     end;
   mi := nil;
-  isCls := obj = nil;
-  if isCls then
+  isCls := (obj = nil) and not isFn;
+  if isFn then cls := nil
+  else if isCls then
   begin
     { a class: its static and class methods, looked up as an instance's are,
       through a word that names its VMT }
@@ -8122,7 +8126,7 @@ begin
   { A method that COLLECTS (`*args`, `**kwargs`): PyHostCall fills slots one for
     one and would hand the first surplus argument over as the tuple. The bound
     value knows how to pack, so the call goes through that. }
-  if isCls and (mi = nil) or
+  if isFn or isCls and (mi = nil) or
      (mi <> nil) and
      (((mi^.Flags shr 8) and 255 <> 0) or
       (PySigKwSlot(PyMethSig(mi, Integer(mi^.Arity) - 1)) >= 0)) then

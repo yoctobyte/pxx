@@ -99,7 +99,7 @@ end;
 { a bytes argument, which a str is not }
 function NeedBytes(const v: Variant; const who: AnsiString = ''): AnsiString;
 begin
-  if pyvar_is_strtag(v) then
+  if (pyvartag(v) in [5, 6]) then
     raise TypeError.Create(who + 'a bytes-like object is required, not ''str''');
   Result := PyToText(v);
 end;

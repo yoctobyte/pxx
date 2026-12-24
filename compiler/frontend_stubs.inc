@@ -733,6 +733,10 @@ begin
   Error('internal: PyPromoteOverloadByKwAt reached in a build without the NilPy frontend');
 end;
 
+function PyDocOf(n: Integer): AnsiString;
+begin
+  Result := '';
+end;
 procedure PyBindKwArgs(mpi: Integer; var argsHead, lastArg, nArgs: Integer);
 begin
   { REACHED outside NilPy: the shared argument loops call this for every

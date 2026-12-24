@@ -2464,6 +2464,20 @@ begin
   Result := nFloat > 0;
 end;
 
+function PyIsAbcName(const nm: AnsiString): Boolean;
+{ Sequence, Mapping, Number: a class of collections.abc or numbers. It says what
+  a value can do; lists, dicts and ints are not of the class. }
+var ci: Integer; u: AnsiString;
+begin
+  Result := False;
+  ci := FindUClassNonRecord(nm);
+  if ci < 0 then Exit;
+  if UClsUnitIdx[ci] < 0 then Exit;
+  u := Strs[UClsUnitIdx[ci]].Text;
+  Result := (u = 'mimic_collections_abc') or (u = 'collections_abc') or
+            (u = 'mimic_numbers') or (u = 'numbers');
+end;
+
 function PyAnnTypeTermAt(var i: Integer): TTypeKind;
 var lo: AnsiString; depth: Integer;
     sigN, sigPi: Integer; sigIsFunc: Boolean; sigRet: TTypeKind;
@@ -2800,7 +2814,7 @@ begin
     PyAnnLastCi := FindUClass('TPyList');
     Exit;
   end;
-  if IsClassType(GetTokenStr(i)) then
+  if IsClassType(GetTokenStr(i)) and not PyIsAbcName(GetTokenStr(i)) then
   begin
     Result := tyClass;
     { NonRecord, to agree with the IsClassType that just said yes — otherwise
@@ -27225,6 +27239,13 @@ begin
       end;
     end;
   end;
+  { `f.reset()`, with a class around that has a reset too }
+  if (hitCi >= 0) and (PyFnAttrNames <> '') and (CurTok.Kind = tkLParen) then
+    if Pos(':' + mname + ':', PyFnAttrNames) > 0 then
+    begin
+      Result := PyMakeDynMethCall(baseNode, mname);
+      Exit;
+    end;
   if hitCi < 0 then
   begin
     { Not a method — but it may be a procedural FIELD holding a function value,
@@ -41730,6 +41751,7 @@ begin
   symIdx := PyProgSym(nm);
   if fld = '' then
   begin
+    symIdx := PyAssignTargetSym(nm);
     { A NAME target is a rebinding, so the trial parse must hear about it --
       the chain and single-statement doors both note it, and this one did not.
       Without the note a name bound first as an int and then by `x, y = 0.5, 1`
@@ -43128,6 +43150,53 @@ begin
   Result := True;
 end;
 
+function PyDocOf(n: Integer): AnsiString;
+{ The n-th docstring as `__doc__` reads it. }
+var i: Integer; t: AnsiString;
+begin
+  t := '';
+  for i := 0 to PyDocLen[n] - 1 do AppendChar(t, TokChars[PyDocOff[n] + i]);
+  Result := PyCleanDoc(t);
+end;
+
+procedure PyNoteDoc(k: Integer);
+{ The string at token k starts a statement: is it the docstring of the def that
+  is being compiled? }
+var i, d: Integer;
+begin
+  if not (Tokens[k + 1].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF]) then Exit;
+  i := k - 1;
+  while (i > 0) and (Tokens[i].Kind in [tkIndent, tkNewline]) do Dec(i);
+  if (Tokens[i].Kind <> tkColon) or (k - i > 3) then Exit;
+  { back to the start of the statement of that colon }
+  d := 0;
+  while i > 0 do
+  begin
+    if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(d)
+    else if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Dec(d)
+    else if (d = 0) and (Tokens[i].Kind in [tkNewline, tkIndent, tkDedent, tkFunction]) then Break;
+    Dec(i);
+  end;
+  if Tokens[i].Kind <> tkFunction then Exit;
+  for d := 0 to PyDocN - 1 do
+    if PyDocProc[d] = CurProc then
+    begin
+      PyDocOff[d] := Tokens[k].SOffset;
+      PyDocLen[d] := Tokens[k].SLen;
+      Exit;
+    end;
+  if PyDocN > High(PyDocProc) then
+  begin
+    SetLength(PyDocProc, PyDocN * 2 + 64);
+    SetLength(PyDocOff, PyDocN * 2 + 64);
+    SetLength(PyDocLen, PyDocN * 2 + 64);
+  end;
+  PyDocProc[PyDocN] := CurProc;
+  PyDocOff[PyDocN] := Tokens[k].SOffset;
+  PyDocLen[PyDocN] := Tokens[k].SLen;
+  Inc(PyDocN);
+end;
+
 function PyParseStatement: Integer;
 var chainN: Integer;   { targets in a chained assignment `a = b = v` }
     name: AnsiString; symIdx, lhsNode, node, ci, rhsNode, annIdx, delBase, delTwin: Integer; tk: TTypeKind;
@@ -43171,6 +43240,7 @@ begin
     Result := -1;
     Exit;
   end;
+  if (CurTok.Kind = tkString) and (CurProc >= 0) then PyNoteDoc(TokPos - 1);
   if PyUnpackTargetAhead then begin Result := PyParseUnpackAssign; Exit; end;
   Result := PyParseCallRecvStore;
   if Result >= 0 then Exit;

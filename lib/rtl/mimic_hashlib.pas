@@ -519,7 +519,7 @@ begin
   end;
   n := 0;
   Result := nil;
-  if pyvar_is_strtag(v) then
+  if (pyvartag(v) in [5, 6]) then
     raise TypeError.Create('Strings must be encoded before hashing');
   raise TypeError.Create('object supporting the buffer API required');
 end;
@@ -529,7 +529,7 @@ var p: PByte; n: Int64;
 begin
   Result := '';
   if not Given(v) then Exit;
-  if pyvar_is_strtag(v) or (pyvartag(v) <> 7) then
+  if (pyvartag(v) in [5, 6]) or (pyvartag(v) <> 7) then
     raise TypeError.Create('a bytes-like object is required, not ''' + pytype_name_v(v) + '''');
   p := BytesOf(v, n);
   SetLength(Result, n);
@@ -927,7 +927,7 @@ end;
 function file_digest(const fileobj, digest: Variant): HASH;
 var chunk: Variant; n: Int64; p: PByte;
 begin
-  if not pyvar_is_strtag(digest) then
+  if not (pyvartag(digest) in [5, 6]) then
     raise TypeError.Create('Nil Python: file_digest takes the name of the hash');
   Result := &new(pystr_of(digest));
   while True do

@@ -503,6 +503,8 @@ function PyFloatCoerce(n: Integer): Integer; forward;
 function PySubOuter(i, lo: Integer): Integer; forward;   { pysub.inc: the statement that owns the block }
 function PySubDefOwn(m, me: Integer; const w: AnsiString): Boolean; forward;
 function PySubInClassBody(i, lo: Integer): Boolean; forward;
+function PyCleanDoc(const s: AnsiString): AnsiString; forward;
+function PyDocOf(n: Integer): AnsiString; forward;
 function PySubBoundIn(k, m: Integer; const w: AnsiString): Boolean; forward;
 function PyDefDeclaresGlobal(const nm: AnsiString): Boolean; forward;
 function ElfRtFileExists(const path: AnsiString): Boolean; forward;   { real body in elfreader.inc }

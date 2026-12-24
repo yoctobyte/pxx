@@ -1329,7 +1329,7 @@ test-nilpy: $(COMPILER)
 	grep -q "class statement inside a def is not supported" $(TESTTMP)/test_nilpy_localcls.log
 	# import of a stdlib name that a C header answers says so, once
 	./$(COMPILER) test/test_nilpy_import_header_note.npy $(TESTTMP)/test_nilpy_hdrnote26 > $(TESTTMP)/test_nilpy_hdrnote.log
-	test "$$(grep -c '^note: import pwd is the C header' $(TESTTMP)/test_nilpy_hdrnote.log)" = 1
+	test "$$(grep -c '^note: import syslog is the C header' $(TESTTMP)/test_nilpy_hdrnote.log)" = 1
 	./$(COMPILER) test/test_nilpy_a_repr_dunder_taken_as_a_value.py $(TESTTMP)/test_nilpy_reprval26
 	$(TESTTMP)/test_nilpy_reprval26 | diff -u test/test_nilpy_a_repr_dunder_taken_as_a_value.expected -
 	./$(COMPILER) test/test_nilpy_a_generator_nested_in_a_def.py $(TESTTMP)/test_nilpy_gennest26
@@ -6319,6 +6319,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_an_abc_in_an_annotation.npy $(TESTTMP)/test_nilpy_abcann26
+	$(TESTTMP)/test_nilpy_abcann26 | diff -u test/test_nilpy_an_abc_in_an_annotation.expected -
+	./$(COMPILER) test/test_nilpy_unpacking_target_forms.npy $(TESTTMP)/test_nilpy_unptgt26
+	$(TESTTMP)/test_nilpy_unptgt26 | diff -u test/test_nilpy_unpacking_target_forms.expected -
+	./$(COMPILER) test/test_nilpy_function_attributes_in_use.npy $(TESTTMP)/test_nilpy_fnattr226
+	$(TESTTMP)/test_nilpy_fnattr226 | diff -u test/test_nilpy_function_attributes_in_use.expected -
+	./$(COMPILER) test/test_nilpy_function_attributes_and_docstrings.npy $(TESTTMP)/test_nilpy_fnattr26
+	$(TESTTMP)/test_nilpy_fnattr26 | diff -u test/test_nilpy_function_attributes_and_docstrings.expected -
 	./$(COMPILER) test/test_nilpy_unpack_any_iterable.npy $(TESTTMP)/test_nilpy_unpany26
 	$(TESTTMP)/test_nilpy_unpany26 | diff -u test/test_nilpy_unpack_any_iterable.expected -
 	./$(COMPILER) test/test_nilpy_a_conditional_over_two_classes.npy $(TESTTMP)/test_nilpy_cond2cls26

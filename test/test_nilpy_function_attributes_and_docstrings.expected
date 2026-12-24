@@ -1,0 +1,21 @@
+mod doc | cls doc
+more
+ | cls doc
+more
+ | None None
+gdoc None m doc m doc m doc None
+gdoc ['gdoc', None] [None, None]
+2 k k doc True False 9
+3 7 4 2 1
+add adds sub None 15
+/x ['GET'] page page {'route': '/x', 'methods': ['GET']}
+one True one one
+two False two two
+z zdoc 5
+g gdoc 2
+832040 31
+'function' object has no attribute 'calls'
+AE
+3
+0
+6

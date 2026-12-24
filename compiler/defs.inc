@@ -2271,6 +2271,9 @@ const
     the record is .data and .data is RAM on ESP: a program that never asks pays
     nothing, not even a field. bug-n-a-function-value-has-no-name }
   PYSIG_STAR_HASFNAME = 256;
+  { ...and one more after the name, to the def's docstring, when it has one and
+    the program reads `__doc__`. }
+  PYSIG_STAR_HASDOC = 512;
   { ...and bits 16..23 of the same word: the `**kwargs` collector's USER-SPACE
     slot PLUS ONE (0 = none). The collector is not counted in ReqN/TotN and has
     no name or default slot; the dynamic bridge builds the dict it receives.
@@ -5966,6 +5969,9 @@ var
     module without one must answer None: the call site in the field is
     `print(__doc__.strip())`, where '' prints a blank line and None raises.
     feature-n-the-module-docstring-is-consumed-and-discarded-so-doc-is-undefined }
+  { docstrings of defs: the proc, the span of the string in TokChars }
+  PyDocProc, PyDocOff, PyDocLen: array of Integer;
+  PyDocN: Integer = 0;
   PyModuleDocSeen    : Boolean;
   { the program gives sys.stdout or sys.stderr another object (PyNoteStreamsMove):
     print and the two names ask for the current one }
@@ -5976,6 +5982,7 @@ var
   PySetattrNames: AnsiString;  { `:A:B:`, the classes with a __setattr__, own or inherited (PySubSetattr) }
   PyDeleterNames: AnsiString; { `:x:y:`, the properties with a deleter, a method _pxxdel_x (PySubAccessors) }
   PyDescrNames: array[0..2] of AnsiString; { `:A:B:`, the classes with a __get__, __set__, __set_name__, own or inherited (PySubDescriptors) }
+  PyFnAttrNames: AnsiString;   { `:calls:reset:`, stored on a def (PySubFnAttrs) }
   PyReNames, PyNewNames, PyPlainNames: AnsiString; { `:A:B:`, the classes with a __new__, own or inherited, and those whose bases are ordinary ones (PySubNew) }
   PyInitSubNames: AnsiString; { `:A:B:`, the classes with an __init_subclass__, own or inherited (PySubInitSub) }
   PyOpenFieldNames: AnsiString; { `:A:B:`, the classes whose fields a computed setattr may write (PySubOpenFields) }
