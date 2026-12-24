@@ -30,3 +30,10 @@ One fix on the way: crtl's bsearch took a non-const base
 made its own copy of crtl's headers. It used G47's copy with that one
 line patched. A fresh run of from-gcc14.sh uses the new copy, which nothing
 has tested yet.
+
+## 2026-12-24 (pxx2): fresh run PASS
+
+A fresh run of from-gcc14.sh from configure on, with its own copy of
+crtl's headers (seven job 20261224-111644-94f9, commit 2f76ac4d09):
+"gcc15: PASS", 173 min at -j2, 10.4 GB peak. The recipe as committed is
+tested end to end.
