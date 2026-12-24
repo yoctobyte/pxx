@@ -6377,6 +6377,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b40_2 | diff -u test/test_nilpy_gzip_module.expected -
 	./$(COMPILER) test/test_nilpy_open_checks_its_mode.npy $(TESTTMP)/test_nilpy_b40_3
 	$(TESTTMP)/test_nilpy_b40_3 | diff -u test/test_nilpy_open_checks_its_mode.expected -
+	./$(COMPILER) test/test_nilpy_struct_pack_with_many_values.npy $(TESTTMP)/test_nilpy_b41_0
+	$(TESTTMP)/test_nilpy_b41_0 | diff -u test/test_nilpy_struct_pack_with_many_values.expected -
+	./$(COMPILER) test/test_nilpy_unittest_messages.npy $(TESTTMP)/test_nilpy_b41_1
+	$(TESTTMP)/test_nilpy_b41_1 | diff -u test/test_nilpy_unittest_messages.expected -
+	./$(COMPILER) test/test_nilpy_unittest_main.npy $(TESTTMP)/test_nilpy_b41_2
+	$(TESTTMP)/test_nilpy_b41_2 | diff -u test/test_nilpy_unittest_main.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0
 	$(TESTTMP)/test_nilpy_b34_0 | diff -u test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.expected -
 	./$(COMPILER) test/test_nilpy_join_takes_any_iterable.npy $(TESTTMP)/test_nilpy_b34_1

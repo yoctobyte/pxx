@@ -6272,7 +6272,7 @@ begin
       one-to-three-argument shape, so the same -9 case handles it. }
     begin pname := 'pystr_index'; retTk := tyInteger; wantArgs := -9; end
   else if CaseEqual(mname, 'rindex') then
-    begin pname := 'pystr_rindex'; retTk := tyInteger; wantArgs := 1; end
+    begin pname := 'pystr_rindex'; retTk := tyInteger; wantArgs := -9; end
   else if CaseEqual(mname, 'encode') then
     { .encode([enc [, errors=...]]) — the arguments are PARSED now and reach
       pylib, which honours them. They used to be swallowed, so every encoding

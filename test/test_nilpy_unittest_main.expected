@@ -1,0 +1,104 @@
+class up
+class down
+test_dict (__main__.TestA.test_dict) ... FAIL
+test_err (__main__.TestA.test_err) ... ERROR
+test_list (__main__.TestA.test_list) ... FAIL
+test_noraise (__main__.TestA.test_noraise) ... FAIL
+test_one (__main__.TestA.test_one) ... ok
+test_raises (__main__.TestA.test_raises) ... ok
+test_run (__main__.TestA.test_run) ... ok
+test_set (__main__.TestA.test_set) ... FAIL
+test_sk (__main__.TestA.test_sk) ... skipped 'later'
+test_skip_inside (__main__.TestA.test_skip_inside) ... skipped 'inside'
+test_sub (__main__.TestA.test_sub) ... 
+  test_sub (__main__.TestA.test_sub) (i=1) ... FAIL
+test_text (__main__.TestA.test_text) ... FAIL
+test_true (__main__.TestA.test_true) ... FAIL
+test_word (__main__.TestA.test_word) ... FAIL
+test_xf (__main__.TestA.test_xf) ... expected failure
+test_x (__main__.TestB.test_x) ... skipped 'whole class'
+
+======================================================================
+ERROR: test_err (__main__.TestA.test_err)
+----------------------------------------------------------------------
+KeyError: 'x'
+
+======================================================================
+FAIL: test_dict (__main__.TestA.test_dict)
+----------------------------------------------------------------------
+AssertionError: {'a': 1} != {'a': 2}
+- {'a': 1}
+?       ^
+
++ {'a': 2}
+?       ^
+
+
+======================================================================
+FAIL: test_list (__main__.TestA.test_list)
+----------------------------------------------------------------------
+AssertionError: Lists differ: [1, 2] != [1, 3]
+
+First differing element 1:
+2
+3
+
+- [1, 2]
+?     ^
+
++ [1, 3]
+?     ^
+
+
+======================================================================
+FAIL: test_noraise (__main__.TestA.test_noraise)
+----------------------------------------------------------------------
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_set (__main__.TestA.test_set)
+----------------------------------------------------------------------
+AssertionError: Items in the first set but not the second:
+1
+Items in the second set but not the first:
+2
+
+======================================================================
+FAIL: test_sub (__main__.TestA.test_sub) (i=1)
+----------------------------------------------------------------------
+AssertionError: 1 != 0
+
+======================================================================
+FAIL: test_text (__main__.TestA.test_text)
+----------------------------------------------------------------------
+AssertionError: 'a\nb\n' != 'a\nc\n'
+  a
+- b
++ c
+ : note
+
+======================================================================
+FAIL: test_true (__main__.TestA.test_true)
+----------------------------------------------------------------------
+AssertionError: [] is not true
+
+======================================================================
+FAIL: test_word (__main__.TestA.test_word)
+----------------------------------------------------------------------
+AssertionError: 'hello' != 'hallo'
+- hello
+?  ^
++ hallo
+?  ^
+
+
+----------------------------------------------------------------------
+Ran 16 tests
+
+FAILED (failures=8, errors=1, skipped=3, expected failures=1)
+
+False 3
+class up
+class down
+1
+exit 5

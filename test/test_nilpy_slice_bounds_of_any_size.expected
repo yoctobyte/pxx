@@ -34,3 +34,5 @@ slice indices must be integers or None or have an __index__ method
 [2, 3, 4] [2, 3, 4] abcd abcd [2, 3, 4] [1, 2, 3, 4] [1, 2] []
 [3, 4]
 [1, 9]
+(3, 1, 2, 4, True, 2)
+(2, 1) (4, 1)

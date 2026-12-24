@@ -43,3 +43,12 @@ i = 3
 print(l[i - 1:i + 2 ** 33])
 l[1:n] = [9]
 print(l)
+def f5(s, k):
+    return s.rindex("a", 0, k), s.index("a", 1, k), s.find("n", 0, k), s.rfind("n", k), s.startswith("b", 0, k), s.count("a", 0, k)
+print(f5("banana", 4))
+class T:
+    def __init__(self, s):
+        self.s = s
+    def g(self, k):
+        return self.s.rindex("n", 0, k), self.s.index("a", 1)
+print(T("banana").g(4), T(b"x" and "banana").g(5))

@@ -36,6 +36,7 @@ Modules for Nil Python:
 - [`re`](#re-regular-expressions-for-nil-python): regular expressions.
 - [`random`](#random-for-nil-python): random numbers.
 - [`tomllib`](#tomllib-for-nil-python): reading TOML.
+- [`unittest`](#unittest-for-nil-python): tests.
 - [`zlib`, `gzip`](#zlib-and-gzip-for-nil-python): compressing data, and gzip files.
 - `fnmatch`: shell patterns on names, as in CPython on POSIX (`str` only).
 - [`decimal`, `difflib`](#decimal-and-difflib-for-nil-python): decimal arithmetic, comparing sequences and texts.
@@ -948,6 +949,26 @@ with gzip.open("log.gz", "wt", encoding="utf-8") as f:
 with gzip.open("log.gz", "rt", encoding="utf-8") as f:
     for line in f:
         print(line, end="")
+```
+
+## `unittest` for Nil Python
+
+`TestCase` with its assertions, fixtures, cleanups and subtests, `skip`,
+`skipIf`, `skipUnless`, `expectedFailure`, suites, the loader, the text runner and
+`main()` with `-v`, `-q`, `-f`, `-k` and test names. A compiled program has no
+source lines, so a failure shows its message without the lines of the traceback.
+There is no `unittest.mock`, no discovery of test files and no
+`IsolatedAsyncioTestCase`.
+
+```python
+import unittest
+
+class TestWords(unittest.TestCase):
+    def test_split(self):
+        self.assertEqual("a b".split(), ["a", "b"])
+
+if __name__ == "__main__":
+    unittest.main()
 ```
 
 ## `tomllib` for Nil Python

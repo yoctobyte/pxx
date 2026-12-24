@@ -1,0 +1,9 @@
+import struct
+w = struct.pack("<4sL4s4sLHHLLHH4sL", b"RIFF", 36, b"WAVE", b"fmt ", 16, 1, 2, 44100, 176400, 4, 16, b"data", 0)
+print(w)
+s = struct.Struct(">12B")
+print(s.pack(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12))
+b = bytearray(24)
+struct.pack_into("24B", b, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24)
+struct.pack_into("<5b", b, 2, -1, -2, -3, -4, -5)
+print(b)

@@ -100,8 +100,6 @@ function calcsize(const fmt: AnsiString): Integer;
 
 { pack(fmt, *args). ONE implementation over a TPyList, plus thin arity
   overloads, because Pascal has no *args and NilPy does not synthesise one.
-  Seven is not arbitrary: capture.py's `">IIBBBBB"` is the widest call in the
-  corpus. An eighth is one line.
 
   Arity is the only thing separating these, which is the safe discriminator —
   bug-n-an-overloaded-constructor-is-picked-by-name-ignoring-argument-type says
@@ -117,6 +115,49 @@ function pack(const fmt: AnsiString;
               const a1, a2, a3, a4, a5, a6: Variant): TPyBytes; overload;
 function pack(const fmt: AnsiString;
               const a1, a2, a3, a4, a5, a6, a7: Variant): TPyBytes; overload;
+{ 8 to 24: file headers run to about twenty values }
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8:
+              Variant): TPyBytes; overload;
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9:
+              Variant): TPyBytes; overload;
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10: Variant): TPyBytes; overload;
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11: Variant): TPyBytes; overload;
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12: Variant): TPyBytes; overload;
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13: Variant): TPyBytes; overload;
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14: Variant): TPyBytes; overload;
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15: Variant): TPyBytes; overload;
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16: Variant): TPyBytes; overload;
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16, a17: Variant): TPyBytes;
+              overload;
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16, a17, a18: Variant): TPyBytes;
+              overload;
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16, a17, a18, a19: Variant):
+              TPyBytes; overload;
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20: Variant):
+              TPyBytes; overload;
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21:
+              Variant): TPyBytes; overload;
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22:
+              Variant): TPyBytes; overload;
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22,
+              a23: Variant): TPyBytes; overload;
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22,
+              a23, a24: Variant): TPyBytes; overload;
 { ...and the list form, which is what every overload above funnels into. Public
   because a NilPy program with a run-time-sized argument list can also reach it
   directly, and because `pack` below delegates to it. }
@@ -169,6 +210,67 @@ procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
                     const a1, a2, a3: Variant); overload;
 procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
                     const a1, a2, a3, a4: Variant); overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5: Variant); overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6: Variant); overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7: Variant); overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8: Variant); overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9: Variant);
+                    overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10: Variant);
+                    overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11:
+                    Variant); overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12:
+                    Variant); overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13: Variant); overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14: Variant); overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15: Variant); overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16: Variant); overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16, a17: Variant); overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16, a17, a18: Variant); overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16, a17, a18, a19: Variant); overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16, a17, a18, a19, a20: Variant);
+                    overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16, a17, a18, a19, a20, a21: Variant);
+                    overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16, a17, a18, a19, a20, a21, a22:
+                    Variant); overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23:
+                    Variant); overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23,
+                    a24: Variant); overload;
 {$PYSTAR}
 procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
                     args: TPyList); overload;
@@ -205,6 +307,45 @@ type
     function pack(const a1, a2, a3, a4, a5: Variant): TPyBytes; overload;
     function pack(const a1, a2, a3, a4, a5, a6: Variant): TPyBytes; overload;
     function pack(const a1, a2, a3, a4, a5, a6, a7: Variant): TPyBytes; overload;
+    function pack(const a1, a2, a3, a4, a5, a6, a7, a8: Variant): TPyBytes;
+                  overload;
+    function pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9: Variant): TPyBytes;
+                  overload;
+    function pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10: Variant):
+                  TPyBytes; overload;
+    function pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11: Variant):
+                  TPyBytes; overload;
+    function pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12:
+                  Variant): TPyBytes; overload;
+    function pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13:
+                  Variant): TPyBytes; overload;
+    function pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
+                  a14: Variant): TPyBytes; overload;
+    function pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
+                  a14, a15: Variant): TPyBytes; overload;
+    function pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
+                  a14, a15, a16: Variant): TPyBytes; overload;
+    function pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
+                  a14, a15, a16, a17: Variant): TPyBytes; overload;
+    function pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
+                  a14, a15, a16, a17, a18: Variant): TPyBytes; overload;
+    function pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
+                  a14, a15, a16, a17, a18, a19: Variant): TPyBytes; overload;
+    function pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
+                  a14, a15, a16, a17, a18, a19, a20: Variant): TPyBytes;
+                  overload;
+    function pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
+                  a14, a15, a16, a17, a18, a19, a20, a21: Variant): TPyBytes;
+                  overload;
+    function pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
+                  a14, a15, a16, a17, a18, a19, a20, a21, a22: Variant):
+                  TPyBytes; overload;
+    function pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
+                  a14, a15, a16, a17, a18, a19, a20, a21, a22, a23: Variant):
+                  TPyBytes; overload;
+    function pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
+                  a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24:
+                  Variant): TPyBytes; overload;
     { ...and the *args arm, the class twin of the module-level one. See the
       `{$PYSTAR}` note above `pack` in the interface for why the marker exists
       and why the ladder stays beside it. }
@@ -504,6 +645,209 @@ begin
   pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));   { the ladder's own list }
 end;
 
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8:
+              Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8);
+  pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
+end;
+
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9:
+              Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9);
+  pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
+end;
+
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
+end;
+
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11);
+  pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
+end;
+
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12);
+  pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
+end;
+
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13);
+  pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
+end;
+
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14);
+  pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
+end;
+
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
+end;
+
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16);
+  pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
+end;
+
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16, a17: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17);
+  pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
+end;
+
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16, a17, a18: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18);
+  pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
+end;
+
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16, a17, a18, a19: Variant):
+              TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19);
+  pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
+end;
+
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20: Variant):
+              TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19); l.append(a20);
+  pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
+end;
+
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21:
+              Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19); l.append(a20);
+  l.append(a21);
+  pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
+end;
+
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22:
+              Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19); l.append(a20);
+  l.append(a21); l.append(a22);
+  pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
+end;
+
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22,
+              a23: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19); l.append(a20);
+  l.append(a21); l.append(a22); l.append(a23);
+  pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
+end;
+
+function pack(const fmt: AnsiString; const a1, a2, a3, a4, a5, a6, a7, a8, a9,
+              a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22,
+              a23, a24: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19); l.append(a20);
+  l.append(a21); l.append(a22); l.append(a23); l.append(a24);
+  pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
+end;
+
 { Read `sz` bytes out of `src` at `off` into `dst`, un-reversing if needed. The
   mirror of PutBytes, and deliberately a second function rather than a flag on
   the first: the two differ in which side the reversal applies to, and one
@@ -684,6 +1028,249 @@ begin
 end;
 
 procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5: Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6: Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7: Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8: Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9: Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10: Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11:
+                    Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12:
+                    Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13: Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14: Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15: Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16: Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16, a17: Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16, a17, a18: Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16, a17, a18, a19: Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16, a17, a18, a19, a20: Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19); l.append(a20);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16, a17, a18, a19, a20, a21: Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19); l.append(a20);
+  l.append(a21);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16, a17, a18, a19, a20, a21, a22:
+                    Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19); l.append(a20);
+  l.append(a21); l.append(a22);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23:
+                    Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19); l.append(a20);
+  l.append(a21); l.append(a22); l.append(a23);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
+                    const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                    a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23,
+                    a24: Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19); l.append(a20);
+  l.append(a21); l.append(a22); l.append(a23); l.append(a24);
+  pack_into_list(fmt, buf, offset, l); PXXObjRelease(Pointer(l));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
                     args: TPyList);
 begin
   pack_into_list(fmt, buf, offset, args);
@@ -821,6 +1408,207 @@ begin
   l.append(a1); l.append(a2); l.append(a3); l.append(a4);
   l.append(a5); l.append(a6); l.append(a7);
   Result := StructPackList(format, l); PXXObjRelease(Pointer(l));   { the ladder's own list }
+end;
+
+function Struct.pack(const a1, a2, a3, a4, a5, a6, a7, a8: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8);
+  Result := StructPackList(format, l); PXXObjRelease(Pointer(l));
+end;
+
+function Struct.pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9: Variant):
+                     TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9);
+  Result := StructPackList(format, l); PXXObjRelease(Pointer(l));
+end;
+
+function Struct.pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10: Variant):
+                     TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  Result := StructPackList(format, l); PXXObjRelease(Pointer(l));
+end;
+
+function Struct.pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11:
+                     Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11);
+  Result := StructPackList(format, l); PXXObjRelease(Pointer(l));
+end;
+
+function Struct.pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12:
+                     Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12);
+  Result := StructPackList(format, l); PXXObjRelease(Pointer(l));
+end;
+
+function Struct.pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                     a13: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13);
+  Result := StructPackList(format, l); PXXObjRelease(Pointer(l));
+end;
+
+function Struct.pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                     a13, a14: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14);
+  Result := StructPackList(format, l); PXXObjRelease(Pointer(l));
+end;
+
+function Struct.pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                     a13, a14, a15: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  Result := StructPackList(format, l); PXXObjRelease(Pointer(l));
+end;
+
+function Struct.pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                     a13, a14, a15, a16: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16);
+  Result := StructPackList(format, l); PXXObjRelease(Pointer(l));
+end;
+
+function Struct.pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                     a13, a14, a15, a16, a17: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17);
+  Result := StructPackList(format, l); PXXObjRelease(Pointer(l));
+end;
+
+function Struct.pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                     a13, a14, a15, a16, a17, a18: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18);
+  Result := StructPackList(format, l); PXXObjRelease(Pointer(l));
+end;
+
+function Struct.pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                     a13, a14, a15, a16, a17, a18, a19: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19);
+  Result := StructPackList(format, l); PXXObjRelease(Pointer(l));
+end;
+
+function Struct.pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                     a13, a14, a15, a16, a17, a18, a19, a20: Variant):
+                     TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19); l.append(a20);
+  Result := StructPackList(format, l); PXXObjRelease(Pointer(l));
+end;
+
+function Struct.pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                     a13, a14, a15, a16, a17, a18, a19, a20, a21: Variant):
+                     TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19); l.append(a20);
+  l.append(a21);
+  Result := StructPackList(format, l); PXXObjRelease(Pointer(l));
+end;
+
+function Struct.pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                     a13, a14, a15, a16, a17, a18, a19, a20, a21, a22:
+                     Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19); l.append(a20);
+  l.append(a21); l.append(a22);
+  Result := StructPackList(format, l); PXXObjRelease(Pointer(l));
+end;
+
+function Struct.pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                     a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23:
+                     Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19); l.append(a20);
+  l.append(a21); l.append(a22); l.append(a23);
+  Result := StructPackList(format, l); PXXObjRelease(Pointer(l));
+end;
+
+function Struct.pack(const a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12,
+                     a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23,
+                     a24: Variant): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a1); l.append(a2); l.append(a3); l.append(a4); l.append(a5);
+  l.append(a6); l.append(a7); l.append(a8); l.append(a9); l.append(a10);
+  l.append(a11); l.append(a12); l.append(a13); l.append(a14); l.append(a15);
+  l.append(a16); l.append(a17); l.append(a18); l.append(a19); l.append(a20);
+  l.append(a21); l.append(a22); l.append(a23); l.append(a24);
+  Result := StructPackList(format, l); PXXObjRelease(Pointer(l));
 end;
 
 end.

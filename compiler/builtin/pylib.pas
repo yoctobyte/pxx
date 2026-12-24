@@ -3748,6 +3748,8 @@ function pystr_find_range(const s, sub: AnsiString; a, b: Integer): Integer;
 function pystr_index_range(const s, sub: AnsiString; a, b: Integer): Integer;
 function pystr_rfind_from(const s, sub: AnsiString; a: Integer): Integer;
 function pystr_rfind_range(const s, sub: AnsiString; a, b: Integer): Integer;
+function pystr_rindex_from(const s, sub: AnsiString; a: Integer): Integer;
+function pystr_rindex_range(const s, sub: AnsiString; a, b: Integer): Integer;
 function pystr_startswith_from(const s, pre: AnsiString; a: Integer): Boolean;
 function pystr_startswith_range(const s, pre: AnsiString; a, b: Integer): Boolean;
 { `s.startswith(("a", "b"))` — Python accepts a TUPLE of prefixes and answers
@@ -5941,6 +5943,17 @@ begin
   if not PyStrWindow(s, a, b, lo, hi) then Exit;
   for i := hi - Length(sub) downto lo do
     if PyStrMatchAt(s, i, sub) then begin Result := PyStrCharOfByte(s, i); Exit; end;
+end;
+
+function pystr_rindex_range(const s, sub: AnsiString; a, b: Integer): Integer;
+begin
+  Result := pystr_rfind_range(s, sub, a, b);
+  if Result < 0 then raise ValueError.Create('substring not found');
+end;
+
+function pystr_rindex_from(const s, sub: AnsiString; a: Integer): Integer;
+begin
+  Result := pystr_rindex_range(s, sub, a, PY_SLICE_OMIT);
 end;
 
 function pystr_startswith_any(const s: AnsiString; const v: Variant): Boolean;
