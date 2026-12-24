@@ -7013,9 +7013,9 @@ begin
       begin
         dct := TPyDict(pyvarobj(brecv));
         done := True;
-        if (nm = 'keys') and (args.count = 0) then res := PyBoxObjNew(Pointer(dct.keylist))
-        else if (nm = 'values') and (args.count = 0) then res := PyBoxObjNew(Pointer(dct.vallist))
-        else if (nm = 'items') and (args.count = 0) then res := PyBoxObjNew(Pointer(dct.itemlist))
+        if (nm = 'keys') and (args.count = 0) then res := PyBoxObjNew(Pointer(dct.keyview))
+        else if (nm = 'values') and (args.count = 0) then res := PyBoxObjNew(Pointer(dct.valview))
+        else if (nm = 'items') and (args.count = 0) then res := PyBoxObjNew(Pointer(dct.itemview))
         else if (nm = 'get') and (args.count = 1) then res := dct.get(args.at(0))
         else if (nm = 'get') and (args.count = 2) then res := dct.get(args.at(0), args.at(1))
         else if (nm = 'pop') and (args.count = 1) then res := dct.pop(args.at(0))

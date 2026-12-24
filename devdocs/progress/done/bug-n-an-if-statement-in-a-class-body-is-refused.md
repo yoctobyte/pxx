@@ -26,7 +26,7 @@ print(C.x)
 
 ## Fixed
 
-PENDING-COMMIT: every executable statement was refused, not only `if`
+00ed2dc8dd: every executable statement was refused, not only `if`
 (loops, `a, b = 1, 2`, `x += 1`, a call, `try`, `with`, `del`, `import`).
 `PySubClassStmts` (pysub.inc) folds an `if` whose condition is known
 (`TYPE_CHECKING`, `sys.version_info >= (..)`, a constant) to its arm, so its

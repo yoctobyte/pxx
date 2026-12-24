@@ -2876,11 +2876,11 @@ begin
          (Tokens[TokPos + 1].Kind = tkRParen) then
       begin
         if CaseEqual(fieldName, 'values') and
-           (FindUMeth(recName - REC_UCLASS_BASE, 'vallist') >= 0) then
-          fieldName := 'vallist'
+           (FindUMeth(recName - REC_UCLASS_BASE, 'valview') >= 0) then
+          fieldName := 'valview'
         else if CaseEqual(fieldName, 'keys') and
-                (FindUMeth(recName - REC_UCLASS_BASE, 'keylist') >= 0) then
-          fieldName := 'keylist'
+                (FindUMeth(recName - REC_UCLASS_BASE, 'keyview') >= 0) then
+          fieldName := 'keyview'
         { `w.destroy()` — Python's spelling of a name Pascal reserves for the
           destructor, so the façade declares `destroy_` and the Python form maps
           onto it here. Same treatment as the dict views above. }
@@ -3142,8 +3142,8 @@ begin
         if isNilPy and CaseEqual(fieldName, 'items') and
            (TokPos + 1 < TokCount) and (Tokens[TokPos].Kind = tkLParen) and
            (Tokens[TokPos + 1].Kind = tkRParen) and
-           (FindUMeth(mci, 'itemlist') >= 0) then
-          fieldName := 'itemlist';
+           (FindUMeth(mci, 'itemview') >= 0) then
+          fieldName := 'itemview';
         { `d.keys()` / `d.values()` as VALUES, same treatment: Python's spellings
           map onto keylist/vallist. Unmapped, they fell through to the dynamic
           method dispatch and produced a garbage receiver — `max(d.values())`
@@ -3151,10 +3151,10 @@ begin
         if isNilPy and (TokPos + 1 < TokCount) and
            (Tokens[TokPos].Kind = tkLParen) and (Tokens[TokPos + 1].Kind = tkRParen) then
         begin
-          if CaseEqual(fieldName, 'keys') and (FindUMeth(mci, 'keylist') >= 0) then
-            fieldName := 'keylist'
-          else if CaseEqual(fieldName, 'values') and (FindUMeth(mci, 'vallist') >= 0) then
-            fieldName := 'vallist';
+          if CaseEqual(fieldName, 'keys') and (FindUMeth(mci, 'keyview') >= 0) then
+            fieldName := 'keyview'
+          else if CaseEqual(fieldName, 'values') and (FindUMeth(mci, 'valview') >= 0) then
+            fieldName := 'valview';
         end;
         pri := FindUProp(mci, fieldName);
       end;

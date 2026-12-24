@@ -1,0 +1,26 @@
+dict_keys(['a', 'b']) dict_values([1, 2]) dict_items([('a', 1), ('b', 2)])
+{'a'} ['a', 'b', 'c'] {'b'} True True ['a', 'b'] 2 a
+dict_keys dict_values([1, 2]) dict_items([('a', 1), ('b', 2)]) False
+dict_keys(['a', 'b']) 2 3 ['a', 'b'] (('a', 1), ('b', 2))
+0 a 1
+1 b 2
+[dict_keys(['a', 'b']), dict_values([1, 2])]
+dict_keys([]) True False
+['a', 'b']
+dict_items([]) False
+[0, 2, 1, 2, 1]
+2 1 b a
+{2: 'b', 1: 'a'} {'b': 2, 'a': 1} ('b', 'a') b,a
+[('a', 1), ('b', 2)] a True ['a', 'b']
+['a', 'b', 'z'] ['b', 'q'] True True
+True False True True
+{'b': 2} ['b', 'a'] 2
+(['b', 'a'], dict_keys(['b', 'a']), [1, 2], {'a'})
+[1, 2] dict_keys(['a', 'b'])
+dict_keys(['k']) dict_items([('k', 1)]) [1]
+['b', 'a', 'c'] True
+0 b
+1 a
+['a', 'b', 'n'] True
+6 dict_keys(['b', 'a']) (dict_values([2, 1]),) {'m': dict_items([('b', 2), ('a', 1)])}
+[["b", 2], ["a", 1]] dict_keys

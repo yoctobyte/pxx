@@ -24838,9 +24838,9 @@ begin
   Result := '';
   if (FindUClass('TPyDict') >= 0) and (ci = FindUClass('TPyDict')) then
   begin
-    if mname = 'items' then Result := 'itemlist'
-    else if mname = 'keys' then Result := 'keylist'
-    else if mname = 'values' then Result := 'vallist'
+    if mname = 'items' then Result := 'itemview'
+    else if mname = 'keys' then Result := 'keyview'
+    else if mname = 'values' then Result := 'valview'
     { The SUBSCRIPT protocol under its Python names. pylib spells the pair
       fetch/store and reaches them through the default `Items[]` property, so
       the operator form `d[k]` always worked while the METHOD spelling — the
@@ -25220,9 +25220,9 @@ end;
 function PyViewMethName(const nm: AnsiString): AnsiString;
 begin
   Result := nm;
-  if nm = 'keylist' then Result := 'keys'
-  else if nm = 'vallist' then Result := 'values'
-  else if nm = 'itemlist' then Result := 'items';
+  if (nm = 'keylist') or (nm = 'keyview') then Result := 'keys'
+  else if (nm = 'vallist') or (nm = 'valview') then Result := 'values'
+  else if (nm = 'itemlist') or (nm = 'itemview') then Result := 'items';
 end;
 
 { ...and is mmi the runtime's own method, called on a receiver that may be such
@@ -64169,6 +64169,44 @@ begin
               end;
             end;
 
+            { an attribute no class body has: made or missed when it runs }
+            if NilPyUserCode and UClsCaseSensFields[ci] and (CurTok.Kind <> tkLParen) then
+            begin
+              node := AllocNode(AN_CLASSREF);
+              ASTIVal[node] := ci;
+              ASTTk[node] := Ord(tyPointer);
+              node := PyCallProc1('PyBoxClassRef', node);
+              recName := REC_NONE;
+              if CurTok.Kind = tkAssign then
+              begin
+                Next;
+                ParseArgExpr;
+                Result := PyMakeDynAttrSet(node, fieldName, PyForceVariant(CurASTNode));
+                tk := tyUnknown;
+                Exit;
+              end;
+              if PyAugBinTok(CurTok.Kind) <> tkEOF then
+              begin
+                fldIdx := Ord(PyAugBinTok(CurTok.Kind));
+                Next;
+                ParseArgExpr;
+                mcallNode := AllocNode(AN_BINOP);
+                ASTIVal[mcallNode] := fldIdx;
+                ASTLeft[mcallNode] := PyMakeDynAttrGet(node, fieldName);
+                ASTRight[mcallNode] := CurASTNode;
+                ASTTk[mcallNode] := Ord(tyVariant);
+                node := AllocNode(AN_CLASSREF);
+                ASTIVal[node] := ci;
+                ASTTk[node] := Ord(tyPointer);
+                Result := PyMakeDynAttrSet(PyCallProc1('PyBoxClassRef', node), fieldName, mcallNode);
+                tk := tyUnknown;
+                Exit;
+              end;
+              Result := PyMakeDynAttrGet(node, fieldName);
+              tk := tyVariant;
+              Exit;
+            end;
+
             Error('class method not found: ' + fieldName);
           end;
           EnforceMethVis(mmi, fieldName);
@@ -65210,11 +65248,11 @@ begin
         if FindUMeth(recName - REC_UCLASS_BASE, fieldName) >= 0 then
           { the class has its own }
         else if CaseEqual(fieldName, 'values') and
-           (FindUMeth(recName - REC_UCLASS_BASE, 'vallist') >= 0) then
-          fieldName := 'vallist'
+           (FindUMeth(recName - REC_UCLASS_BASE, 'valview') >= 0) then
+          fieldName := 'valview'
         else if CaseEqual(fieldName, 'keys') and
-                (FindUMeth(recName - REC_UCLASS_BASE, 'keylist') >= 0) then
-          fieldName := 'keylist'
+                (FindUMeth(recName - REC_UCLASS_BASE, 'keyview') >= 0) then
+          fieldName := 'keyview'
         { `w.destroy()` — Python's spelling of a name Pascal reserves for the
           destructor, so the façade declares `destroy_` and the Python form maps
           onto it here. Same treatment as the dict views above. }
@@ -65791,8 +65829,8 @@ begin
            (TokPos + 1 < TokCount) and (Tokens[TokPos].Kind = tkLParen) and
            (Tokens[TokPos + 1].Kind = tkRParen) and
            (FindUMeth(mci, fieldName) < 0) and
-           (FindUMeth(mci, 'itemlist') >= 0) then
-          fieldName := 'itemlist';
+           (FindUMeth(mci, 'itemview') >= 0) then
+          fieldName := 'itemview';
         { `d.keys()` / `d.values()` as VALUES, same treatment: Python's spellings
           map onto keylist/vallist. Unmapped, they fell through to the dynamic
           method dispatch and produced a garbage receiver — `max(d.values())`
@@ -65801,10 +65839,10 @@ begin
            (Tokens[TokPos].Kind = tkLParen) and (Tokens[TokPos + 1].Kind = tkRParen) and
            (FindUMeth(mci, fieldName) < 0) then
         begin
-          if CaseEqual(fieldName, 'keys') and (FindUMeth(mci, 'keylist') >= 0) then
-            fieldName := 'keylist'
-          else if CaseEqual(fieldName, 'values') and (FindUMeth(mci, 'vallist') >= 0) then
-            fieldName := 'vallist';
+          if CaseEqual(fieldName, 'keys') and (FindUMeth(mci, 'keyview') >= 0) then
+            fieldName := 'keyview'
+          else if CaseEqual(fieldName, 'values') and (FindUMeth(mci, 'valview') >= 0) then
+            fieldName := 'valview';
         end;
         pri := FindUProp(mci, fieldName);
         { a dict subclass's own items() is not the Items[] property }

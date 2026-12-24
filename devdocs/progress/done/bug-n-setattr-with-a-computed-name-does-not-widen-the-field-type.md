@@ -26,7 +26,7 @@ Repro:
 
 ## Fixed
 
-PENDING-COMMIT: a token pass (PySubOpenFields) names the classes a computed
+00ed2dc8dd: a token pass (PySubOpenFields) names the classes a computed
 `setattr` or `o.__dict__.update(..)` can reach, and their fields are Variants:
 on `self` the class around it with its bases and subclasses, else every class
 of the same module. A computed setattr in ANOTHER module on an object of this

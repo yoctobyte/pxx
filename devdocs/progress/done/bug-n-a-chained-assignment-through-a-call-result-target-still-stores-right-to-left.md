@@ -57,7 +57,7 @@ the broken compiler.
 
 ## Fixed
 
-PENDING-COMMIT: a token pass (PySubCallChain) writes such a statement as the
+00ed2dc8dd: a token pass (PySubCallChain) writes such a statement as the
 value in a hidden name and one store per target, left to right. The test
 checks the order: `test_nilpy_chained_assignment_with_calls_in_the_targets`.
 

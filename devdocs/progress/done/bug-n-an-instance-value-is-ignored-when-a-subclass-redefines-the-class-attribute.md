@@ -29,7 +29,7 @@ print(p.big())      # CPython True, NilPy False
 
 ## Fixed
 
-PENDING-COMMIT: `p.LIMIT = 0` was not taken for a write through an instance,
+00ed2dc8dd: `p.LIMIT = 0` was not taken for a write through an instance,
 because the variable `p` matched the class `P` without regard to case; and
 `pyclsattr_inst_get` never looked at the instance own value. Test:
 `test_nilpy_class_attribute_instance_value`.

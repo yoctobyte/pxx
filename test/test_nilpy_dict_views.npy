@@ -1,0 +1,40 @@
+# d.keys(), d.values() and d.items() are views: how they print, compare and combine
+d = {"a": 1, "b": 2}
+k = d.keys()
+print(d.keys(), d.values(), d.items())
+print(k & {"a"}, sorted(k | {"c"}), k - {"a"}, k == {"a", "b"}, "a" in k, sorted(k), len(k), list(k)[0])
+print(type(k).__name__, str(d.values()), f"{d.items()}", isinstance(k, list))
+def f(q): return q.keys()
+print(f(d), max(d.values()), sum(d.values()), [*d.keys()], tuple(d.items()))
+for i, (a, b) in enumerate(d.items()): print(i, a, b)
+vs = [d.keys(), d.values()]
+print(vs)
+print(repr({}.keys()), d.keys() == d.keys(), d.values() == d.values())
+ks = list(d.keys()); ks.sort(); print(ks)
+print({}.items(), bool({}.keys()))
+
+from collections import OrderedDict, defaultdict, Counter
+d = {"b": 2, "a": 1}
+xs = [0]
+xs.extend(d.values()); xs += d.values(); print(xs)
+x, y = d.values(); print(x, y, *d.keys())
+print(dict(zip(d.values(), d.keys())), dict(d.items()), tuple(d.keys()), ",".join(d.keys()))
+print(sorted(d.items(), key=lambda t: t[1]), min(d.keys()), any(d.values()), list(reversed(d.keys())))
+print(sorted(d.keys() | ["z"]), sorted(d.keys() ^ {"a", "q"}), d.keys() <= {"a", "b", "c"}, d.keys() - {"a"} == {"b"})
+print(("a", 1) in d.items(), ("a", 2) in d.items(), 2 in d.values(), d.items() == {"a": 1, "b": 2}.items())
+print({k: v for k, v in d.items() if v > 1}, [k for k in d.keys()], len(d.items()))
+def g(m):
+    r = []
+    for k, v in m.items(): r.append(k)
+    return r, m.keys(), sorted(m.values()), m.keys() & {"a"}
+print(g(d))
+print(g(defaultdict(int, d))[2], Counter("aab").keys())
+class D(dict): pass
+e = D(); e["k"] = 1; print(e.keys(), e.items(), list(e.values()))
+ks = list(d.keys()); ks.append("c"); print(ks, d.keys().isdisjoint({"q"}))
+for i, k in enumerate(d.keys()): print(i, k)
+s = set(d.keys()); s.add("n"); print(sorted(s), set(d.items()) == {("a", 1), ("b", 2)})
+print(sum(v * 2 for v in d.values()), [d.keys()][0], (d.values(),), {"m": d.items()})
+import json, copy
+print(json.dumps(list(d.items())), str(d.keys())[:9])
+

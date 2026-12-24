@@ -1,0 +1,25 @@
+# __init_subclass__, with the keywords of the class line
+class Base:
+    registry = {}
+    def __init_subclass__(cls, /, name=None, **kwargs):
+        super().__init_subclass__(**kwargs)
+        Base.registry[name or cls.__name__] = cls
+        cls.tag = "t-" + cls.__name__
+    def hello(self): return self.tag
+class A(Base): pass
+class B(Base, name="bee"):
+    def hello(self): return "B" + super().hello()
+class C(B, name="cee"):
+    x = 3
+print(list(Base.registry), A().hello(), B().hello(), C().hello(), C.x)
+made = Base.registry["bee"]()
+print(type(made).__name__, made.hello())
+class Plugin:
+    plugins = []
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        cls.plugins.append(cls.__name__)
+class P1(Plugin): pass
+class P2(Plugin): pass
+print(Plugin.plugins)
+

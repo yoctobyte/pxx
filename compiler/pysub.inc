@@ -3324,6 +3324,148 @@ begin
   end;
 end;
 
+{ `@reg` / `@reg("a")` above a class calls it with the class, behind the class.
+  The name stays the class: a decorator that answers another object is refused
+  when it runs. The ones the compiler knows stay. }
+procedure PySubClassDecos(lo: Integer);
+var i, c, pos, e, k, j, line: Integer; w, nm, num: AnsiString; b, t: TPyTokBuf;
+begin
+  for i := TokCount - 5 downto lo + 3 do
+  begin
+    if (Tokens[i].Kind <> tkClass) or (Tokens[i + 1].Kind <> tkIdent) or not PyNcLineStart(i, lo) then Continue;
+    if (Tokens[i - 1].Kind <> tkNewline) or PySubInClassBody(i, lo) then Continue;
+    nm := PyLexTokText(i + 1);
+    c := i;
+    pos := i;
+    PyTbInit(b);
+    { upwards: the one next to the class runs first }
+    while (pos > lo) and (Tokens[pos - 1].Kind = tkNewline) do
+    begin
+      e := pos - 1;
+      k := e;
+      while (k > lo) and not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent]) do Dec(k);
+      if Tokens[k].Kind <> tkAt then Break;
+      pos := k;
+      w := '';
+      if Tokens[k + 1].Kind = tkIdent then w := PyLexTokText(k + 1);
+      if (Tokens[k + 2].Kind = tkDot) and
+         ((w = 'dataclasses') or (w = 'functools') or (w = 'enum') or (w = 'typing')) then w := PyLexTokText(k + 3);
+      if (w = '') or (w = 'dataclass') or (w = 'total_ordering') or (w = 'unique') or (w = 'final') or
+         (w = 'runtime_checkable') then Continue;
+      line := Tokens[k].Line;
+      Str(k, num);
+      num := '_pxxcd_' + num;
+      PyTbAdd(b, tkIdent, num, line);
+      PyTbAdd(b, tkAssign, '', line);
+      for j := k + 1 to e - 1 do PyTbTok(b, Tokens[j]);
+      PyTbAdd(b, tkLParen, '', line);
+      PyTbAdd(b, tkIdent, nm, line);
+      PyTbAdd(b, tkRParen, '', line);
+      PyTbAdd(b, tkNewline, '', line);
+      PySubSnippet('if ' + num + ' is not ' + nm + ':' + #10 +
+        '    raise TypeError("Nil Python: a class decorator that returns another object than the class is not supported")' + #10, line, t);
+      PyTbCat(b, t);
+      RemoveTokens(k, e - k + 1);
+      c := c - (e - k + 1);
+    end;
+    if b.N > 0 then PyTbInsert(PyNcEnd(c), b);
+  end;
+end;
+
+{ `__init_subclass__` is a class method that runs behind every subclass, with
+  the keywords of its class line. Over a class without one, a
+  `super().__init_subclass__(..)` does nothing. }
+procedure PySubInitSub(lo: Integer);
+var i, k, e, d, c, z, own, line: Integer; inh: Boolean; nm: AnsiString; b, kw: TPyTokBuf;
+begin
+  i := lo;
+  while i < TokCount - 5 do
+  begin
+    if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and PyNcLineStart(i, lo) then
+    begin
+      line := Tokens[i].Line;
+      nm := PyLexTokText(i + 1);
+      inh := False;
+      PyTbInit(kw);
+      if (Tokens[i + 2].Kind = tkLParen) and (PyInitSubNames <> '') then
+      begin
+        z := PySubClose(i + 2);
+        for k := i + 3 to z - 1 do
+          if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkLParen, tkComma, tkDot]) and
+             (Tokens[k + 1].Kind <> tkAssign) and (Pos(':' + PyLexTokText(k) + ':', PyInitSubNames) > 0) then inh := True;
+        if inh then
+        begin
+          { the keywords leave the class line }
+          k := i + 3;
+          while (k < z) and not ((Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign) and
+                                 (Tokens[k - 1].Kind = tkComma)) do
+            if Tokens[k].Kind in [tkLParen, tkLBrack] then k := PySubClose(k) + 1 else Inc(k);
+          if (k < z) and not PyNcIs(k, 'metaclass') then
+          begin
+            for d := k to z - 1 do PyTbTok(kw, Tokens[d]);
+            RemoveTokens(k - 1, z - k + 1);
+          end;
+        end;
+      end;
+      e := PyNcEnd(i);
+      k := PySubBody(i);
+      own := -1;
+      if (e > 0) and (k > 0) then
+      begin
+        d := 1;
+        for c := k to e - 1 do
+          if Tokens[c].Kind = tkIndent then Inc(d)
+          else if Tokens[c].Kind = tkDedent then Dec(d)
+          else if (d = 1) and (Tokens[c].Kind = tkFunction) and PyNcIs(c + 1, '__init_subclass__') then own := c;
+        if inh and (own >= 0) then
+          ErrorAt(line, 'Nil Python: class ' + nm + ' has an __init_subclass__ and so has its base; one of them only is supported');
+        if inh then
+        begin
+          PyTbInit(b);
+          PyTbAdd(b, tkIdent, nm, line);
+          PyTbAdd(b, tkDot, '', line);
+          PyTbAdd(b, tkIdent, '__init_subclass__', line);
+          PyTbAdd(b, tkLParen, '', line);
+          PyTbCat(b, kw);
+          PyTbAdd(b, tkRParen, '', line);
+          PyTbAdd(b, tkNewline, '', line);
+          PyTbInsert(e, b);
+        end;
+        if own >= 0 then
+        begin
+          c := own;
+          while c < e do
+          begin
+            if PyNcIs(c, 'super') and (Tokens[c + 1].Kind = tkLParen) and (Tokens[PySubClose(c + 1) + 1].Kind = tkDot) and
+               PyNcIs(PySubClose(c + 1) + 2, '__init_subclass__') then
+            begin
+              z := PySubClose(PySubClose(c + 1) + 3);
+              RemoveTokens(c + 1, z - c);
+              PyNcSetName(c, 'pass');
+              Break;
+            end;
+            Inc(c);
+          end;
+          if PySubDecorated(own, lo) = own then
+          begin
+            PyTbInit(b);
+            PyTbAdd(b, tkAt, '', line);
+            PyTbAdd(b, tkIdent, 'classmethod', line);
+            PyTbAdd(b, tkNewline, '', line);
+            PyTbInsert(own, b);
+          end;
+        end;
+        if inh or (own >= 0) then
+        begin
+          if PyInitSubNames = '' then PyInitSubNames := ':';
+          PyInitSubNames := PyInitSubNames + nm + ':';
+        end;
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 { A descriptor: `x = D(..)` in a class body, D a class with `__get__` or
   `__set__`, is the class attribute `_pxxdsc_x` and a property x that calls
   them; `__set_name__` runs behind the class. One without a `__get__` is read
@@ -4776,6 +4918,8 @@ begin
   PySubBuiltinNe(lo);
   PySubCallChain(lo);
   PySubModTargets(lo);
+  PySubClassDecos(lo);
+  PySubInitSub(lo);
   PySubDescriptors(lo);
   PySubAccessors(lo);
   PySubDecos(lo);

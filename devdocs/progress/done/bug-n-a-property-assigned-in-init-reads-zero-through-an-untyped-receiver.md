@@ -26,7 +26,7 @@ Repro:
 
 ## Fixed
 
-PENDING-COMMIT: PyStoreIsOfProperty keeps such a store from declaring a field,
+00ed2dc8dd: PyStoreIsOfProperty keeps such a store from declaring a field,
 for `@x.setter` and `x = property(..)`, own or inherited. Test:
 `test_nilpy_property_stored_in_init_read_untyped`.
 

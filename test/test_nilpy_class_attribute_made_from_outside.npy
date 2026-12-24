@@ -1,0 +1,42 @@
+# a class attribute that no class body has
+class A:
+    def __init__(self): self.n = 1
+class B(A): pass
+A.tag = 5
+print(A.tag, B.tag, A().tag, B().tag)
+B.tag = "b"
+print(A.tag, B.tag, A().tag, B().tag, hasattr(B, "tag"), hasattr(A(), "zip"))
+def mark(cls): cls.seen = [cls.__name__]; return cls
+mark(A); print(A.seen, B().seen)
+@mark
+class D: pass
+print(D.seen, D().seen)
+try: print(D.nope)
+except AttributeError as e: print(e)
+setattr(A, "dyn" + "x", 3); print(A.dynx, getattr(B, "dynx"))
+b = B(); b.tag = 9; print(b.tag, B.tag)
+
+class A:
+    tag = 1
+    n = 0
+    @classmethod
+    def mark(cls, v): cls.tag = v; cls.n += 1
+    def get(self): return self.tag, self.n
+class B(A): pass
+B.mark(7)
+print(A.tag, B.tag, A().get(), B().get(), A.n, B.n)
+B.mark(8); A.mark(2)
+print(A.tag, B.tag, A().get(), B().get(), A.n, B.n)
+ks = [A, B]
+ks[1].tag = "z"
+print([k.tag for k in ks], A.tag, B.tag)
+
+class S:
+    _i = None
+    @classmethod
+    def inst(cls):
+        if cls._i is None: cls._i = cls()
+        return cls._i
+class T(S): pass
+print(type(S.inst()).__name__, type(T.inst()).__name__, S.inst() is T.inst())
+

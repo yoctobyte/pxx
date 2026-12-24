@@ -1,0 +1,7 @@
+['circle', 'tag Square', 'sq'] ['circle', 'sq']
+circle 3 0 Circle
+sq 4 4 Square
+9 True True
+['Tea'] True
+P(x=1, y=2) True True
+2

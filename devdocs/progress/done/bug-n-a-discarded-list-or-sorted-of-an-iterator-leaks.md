@@ -25,7 +25,7 @@ tools/assert_no_leak.sh. Old: `~/pxx-frozen/latest` of 2026-12-23 has it too.
 
 ## Fixed
 
-PENDING-COMMIT: `list`, `tuple`, `dict` and `sorted` answer a new object in
+00ed2dc8dd: `list`, `tuple`, `dict` and `sorted` answer a new object in
 every overload, so a discarded one is bound and released
 (PyDiscardedCallIsOwned). `dict(a=1)`, `list(map(..))`, `list(zip(..))` and
 `tuple(gen())` leaked too. Test: `test_nilpy_discarded_containers_do_not_leak`.

@@ -1,0 +1,49 @@
+# a class decorator of the program's own
+REG = {}
+order = []
+def register(name):
+    def deco(cls):
+        REG[name] = cls
+        order.append(name)
+        return cls
+    return deco
+def tag(cls):
+    cls.tagged = True
+    order.append("tag " + cls.__name__)
+    return cls
+@register("circle")
+class Circle:
+    sides = 0
+    def __init__(self, r=1): self.r = r
+    def area(self): return self.r * 3
+@register("sq")
+@tag
+class Square:
+    sides = 4
+    def __init__(self, a=2): self.a = a
+    def area(self): return self.a * self.a
+print(order, sorted(REG))
+for n in REG: print(n, REG[n]().area(), REG[n].sides, REG[n].__name__)
+print(Square(3).area(), Square.tagged, Square().tagged)
+class Shop:
+    items = []
+    @classmethod
+    def add(cls, k): cls.items.append(k.__name__); return k
+@Shop.add
+class Tea: pass
+print(Shop.items, isinstance(Tea(), Tea))
+from dataclasses import dataclass
+@tag
+@dataclass
+class P:
+    x: int
+    y: int = 2
+print(P(1), P.tagged, P(1) == P(1, 2))
+def count(cls):
+    cls.made = 0
+    return cls
+@count
+class K:
+    def __init__(self): K.made += 1
+K(); K(); print(K.made)
+

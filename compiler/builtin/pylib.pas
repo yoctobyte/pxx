@@ -60,6 +60,10 @@ const
   PYSEQ_TUPLE = 1;
   PYSEQ_SET   = 2;
   PYSEQ_FROZENSET = 3;   { a frozenset: the same value as a set, its own kind because repr, type() and isinstance all SHOW the difference }
+  { d.keys(), d.values(), d.items(): the entries of the moment they were asked for }
+  PYSEQ_KEYS = 4;
+  PYSEQ_VALUES = 5;
+  PYSEQ_ITEMS = 6;
 
   { A BUILTIN TYPE used as a VALUE — `t = str`, `string_types = (str,)`,
     `isinstance(s, text_type)`. The payload of a VT_BTYPE (13) variant is one of
@@ -461,6 +465,9 @@ type
     function itemlist: TPyList;
     function keylist: TPyList;
     function vallist: TPyList;
+    function keyview: TPyList;    { d.keys(): keylist that knows it is a view }
+    function valview: TPyList;
+    function itemview: TPyList;
     { collections.Counter is this same type in Counter MODE, not a subclass.
       A subclass would be the natural shape, but inherited fields and methods
       need explicit Self. qualification here, the inherited constructor resolves
@@ -7846,7 +7853,17 @@ var a: Pointer; k: Int64;
 begin
   Result := False;
   a := PyClsAttrSlotOf(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name, k);
-  if a = nil then Exit;
+  if (a = nil) or
+     (PyClsAttrAddrStore.indexof(PyDynAttrKey(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name)) < 0) then
+  begin
+    { an attribute no class body has, or a base's: a slot on this very class }
+    if PPyVarRec(@v)^.Payload = 0 then Exit;
+    GetMem(a, 16);
+    PPyVarRec(a)^.VType := 0;
+    PPyVarRec(a)^.Payload := 0;
+    k := 22;
+    pyclsattr_bind(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name, a, k);
+  end;
   Result := PyStoreByKind(a, k, val);
 end;
 
@@ -11024,8 +11041,10 @@ end;
 procedure PySetRequireSets(a, b: TPyList; const op: AnsiString);
 var ka, kb: AnsiString;
 begin
-  if ((a = nil) or (a.FKind = PYSEQ_SET) or (a.FKind = PYSEQ_FROZENSET)) and
-     ((b = nil) or (b.FKind = PYSEQ_SET) or (b.FKind = PYSEQ_FROZENSET)) then Exit;
+  if ((a = nil) or (a.FKind in [PYSEQ_SET, PYSEQ_FROZENSET, PYSEQ_KEYS, PYSEQ_ITEMS])) and
+     ((b = nil) or (b.FKind in [PYSEQ_SET, PYSEQ_FROZENSET, PYSEQ_KEYS, PYSEQ_ITEMS])) then Exit;
+  { a view takes any iterable on its right }
+  if (a <> nil) and (a.FKind in [PYSEQ_KEYS, PYSEQ_ITEMS]) then Exit;
   if a = nil then ka := 'set' else ka := PySeqKindName(a.FKind);
   if b = nil then kb := 'set' else kb := PySeqKindName(b.FKind);
   raise TypeError.Create('unsupported operand type(s) for ' + op + ': '''
@@ -14903,6 +14922,24 @@ begin
   end;
 end;
 
+function TPyDict.keyview: TPyList;
+begin
+  Result := keylist;
+  Result.FKind := PYSEQ_KEYS;
+end;
+
+function TPyDict.valview: TPyList;
+begin
+  Result := vallist;
+  Result.FKind := PYSEQ_VALUES;
+end;
+
+function TPyDict.itemview: TPyList;
+begin
+  Result := itemlist;
+  Result.FKind := PYSEQ_ITEMS;
+end;
+
 function pylist_eq_v(a: TPyList; const v: Variant): Boolean;
 var own: Boolean;
 begin
@@ -14953,6 +14990,16 @@ begin
     CPython for every one, so there is no unstamped population to protect.
     bug-nilpy-a-tuple-compares-equal-to-a-list }
   if (a.FKind = PYSEQ_TUPLE) <> (b.FKind = PYSEQ_TUPLE) then Exit;
+  if (a.FKind >= PYSEQ_KEYS) or (b.FKind >= PYSEQ_KEYS) then
+  begin
+    { keys and items compare as sets, values only with themselves }
+    if not (a.FKind in [PYSEQ_SET, PYSEQ_FROZENSET, PYSEQ_KEYS, PYSEQ_ITEMS]) or
+       not (b.FKind in [PYSEQ_SET, PYSEQ_FROZENSET, PYSEQ_KEYS, PYSEQ_ITEMS]) then Exit;
+    for i := 0 to a.FLen - 1 do
+      if not pycontains(b, a.at(i)) then Exit;
+    Result := True;
+    Exit;
+  end;
   if (a.FKind = PYSEQ_SET) or (b.FKind = PYSEQ_SET) or
      (a.FKind = PYSEQ_FROZENSET) or (b.FKind = PYSEQ_FROZENSET) then
   begin
@@ -17414,6 +17461,9 @@ begin
     PYSEQ_TUPLE: Result := 'tuple';
     PYSEQ_SET: Result := 'set';
     PYSEQ_FROZENSET: Result := 'frozenset';
+    PYSEQ_KEYS: Result := 'dict_keys';
+    PYSEQ_VALUES: Result := 'dict_values';
+    PYSEQ_ITEMS: Result := 'dict_items';
   else Result := 'list';
   end;
 end;
@@ -17422,8 +17472,8 @@ function pylist_ord(x: TPyList; y: TPyList; op: Integer): Boolean;
 var c: Int64; i, n: Integer; ea, eb: Variant; sym: AnsiString;
 begin
   if (x <> nil) and (y <> nil) and
-     ((x.FKind = PYSEQ_SET) or (x.FKind = PYSEQ_FROZENSET)) and
-     ((y.FKind = PYSEQ_SET) or (y.FKind = PYSEQ_FROZENSET)) then
+     (x.FKind in [PYSEQ_SET, PYSEQ_FROZENSET, PYSEQ_KEYS, PYSEQ_ITEMS]) and
+     (y.FKind in [PYSEQ_SET, PYSEQ_FROZENSET, PYSEQ_KEYS, PYSEQ_ITEMS]) then
   begin
     case op of
       0: Result := (x.FLen < y.FLen) and x.issubset(y);
@@ -32797,6 +32847,9 @@ begin
   if k = PYSEQ_TUPLE then PySeqKindName := 'tuple'
   else if k = PYSEQ_SET then PySeqKindName := 'set'
   else if k = PYSEQ_FROZENSET then PySeqKindName := 'frozenset'
+  else if k = PYSEQ_KEYS then PySeqKindName := 'dict_keys'
+  else if k = PYSEQ_VALUES then PySeqKindName := 'dict_values'
+  else if k = PYSEQ_ITEMS then PySeqKindName := 'dict_items'
   else PySeqKindName := 'list';
 end;
 
@@ -32855,7 +32908,12 @@ begin
     wrapped round it, which is why this is a prefix/suffix rather than a third
     bracket pair. }
   PyBufInit(sb);
-  if l.FKind = PYSEQ_FROZENSET then
+  if l.FKind >= PYSEQ_KEYS then
+  begin
+    PyBufAdd(sb, PySeqKindName(l));
+    PyBufAdd(sb, '([');
+  end
+  else if l.FKind = PYSEQ_FROZENSET then
   begin
     if l.count = 0 then begin Result := 'frozenset()'; Exit; end;
     PyBufAdd(sb, 'frozenset({');
@@ -32872,6 +32930,7 @@ begin
     a parenthesised value. }
   if (l.FKind = PYSEQ_TUPLE) and (l.count = 1) then PyBufAdd(sb, ',');
   if l.FKind = PYSEQ_FROZENSET then PyBufAdd(sb, '})')
+  else if l.FKind >= PYSEQ_KEYS then PyBufAdd(sb, '])')
   else if l.FKind = PYSEQ_TUPLE then PyBufAdd(sb, ')')
   else if l.FKind = PYSEQ_SET then PyBufAdd(sb, '}')
   else PyBufAdd(sb, ']');
