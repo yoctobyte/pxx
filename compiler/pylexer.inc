@@ -2603,7 +2603,7 @@ begin
      (dotted = 'os.path.expanduser') or (dotted = 'os.remove') or
      (dotted = 'os.stat') or (dotted = 'os.listdir') or (dotted = 'os.mkdir') or
      (dotted = 'os.rmdir') or (dotted = 'sys.stdout.write') or
-     (dotted = 'sys.stderr.write') or (dotted = 'textwrap.dedent') or
+     (dotted = 'sys.stderr.write') or
      (dotted = 'random.choice') or (dotted = 'random.shuffle') or
      (dotted = 'random.seed') then
     Result := 'x'
@@ -2863,8 +2863,7 @@ begin
         Inc(j);
       end;
       if (j < TokCount) and (Tokens[j].Kind = tkUses) and
-         ((modName = 'os') or (modName = 'os.path') or (modName = 'random') or
-          (modName = 'textwrap')) then
+         ((modName = 'os') or (modName = 'os.path') or (modName = 'random')) then
         while (j + 1 < TokCount) and (Tokens[j + 1].Kind in [tkIdent, tkLParen, tkComma, tkRParen]) do
         begin
           Inc(j);
@@ -2892,7 +2891,7 @@ begin
     { the whole dotted name }
     n := 1;
     params := '-';
-    if PyNcIs(i, 'os') or PyNcIs(i, 'sys') or PyNcIs(i, 'random') or PyNcIs(i, 'textwrap') then
+    if PyNcIs(i, 'os') or PyNcIs(i, 'sys') or PyNcIs(i, 'random') then
     begin
       dotted := PyLexTokText(i);
       while (i + n + 1 < TokCount) and (n < 5) and (Tokens[i + n].Kind = tkDot) and

@@ -1617,6 +1617,8 @@ function pyexc_tuplemsg(t: TPyList): AnsiString;
 function pyexc_setargs(e: TObject; t: TPyList): TObject;
 { `super().__init__(a, b)` / `super().__init__(*args)` in an exception class }
 function pyexc_init(e: TObject; t: TPyList): Integer;
+function pyexc_newargs(e: TObject; t: TPyList): Integer;
+function pyexc_given(l: TPyList): TPyList;
 function pyexc_nokw(e: TObject; const k: Variant): Integer;
 function pyexc_msgstr(const v: Variant): AnsiString;
 { print()'s string form of a VARIANT: a container payload (list/dict) shows its
@@ -6912,7 +6914,7 @@ begin
     begin
       nm := flds[j].NamePtr^;
       if (nm = '') or not (nm[1] in ['a'..'z', 'A'..'Z', '_', #128..#255]) or (Copy(nm, 1, 5) = '_pxx_') then Continue;
-      if isExc and ((nm = 'msg') or (nm = 'argsv') or (nm = 'FMessage') or (nm = 'FHelpContext')) then Continue;
+      if isExc and ((nm = 'msg') and (chain[i]^.NamePtr^ = 'ExceptionBase') or (nm = 'argsv') or (nm = 'FMessage') or (nm = 'FHelpContext')) then Continue;
       { a cached_property (PySubAccessors) is there once it ran }
       if Copy(nm, 1, 7) = '_pxxcs_' then Continue;
       if Copy(nm, 1, 7) = '_pxxcp_' then
@@ -22318,6 +22320,25 @@ begin
   else if t.count = 1 then ExceptionBase(e).msg := pyexc_msgstr(t.at(0))
   else ExceptionBase(e).msg := pyexc_tuplemsg(t);
   pyexc_setargs(e, t);
+end;
+
+{ What BaseException.__new__ does: the arguments of the construction, unless a
+  subclass's __init__ was here first (PySubExcInit) }
+function pyexc_newargs(e: TObject; t: TPyList): Integer;
+begin
+  Result := 0;
+  if ExceptionBase(e).argsv = nil then pyexc_init(e, t);
+end;
+
+{ [value, default, ...]: the values up to the last that is not at its default }
+function pyexc_given(l: TPyList): TPyList;
+var i, n: Integer;
+begin
+  Result := TPyList.Create;
+  n := l.count div 2;
+  while (n > 0) and PyVarEq(PPyVarRec(NativeInt(l.FItems) + (2 * n - 2) * 16),
+                            PPyVarRec(NativeInt(l.FItems) + (2 * n - 1) * 16)) do Dec(n);
+  for i := 0 to n - 1 do Result.append(l.at(2 * i));
 end;
 
 function OSError.__prop_get_errno: Variant;

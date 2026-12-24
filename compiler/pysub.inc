@@ -7380,6 +7380,137 @@ begin
     end;
 end;
 
+var PySubExcN: Integer = 0;   { defaults held in PySubLo/PySubHi }
+
+{ CPython's exceptions take their arguments twice: BaseException.__new__ keeps
+  what the construction was given as `args`, and a base __init__ the class calls
+  replaces them.
+      Exception.__init__(self, a, b)     pyexc_init(self, (a, b,))
+      super().__init__()                 pyexc_init(self, ())
+  and an __init__ that calls neither starts with
+      pyexc_newargs(self, (a, *pyexc_given([b, 3]), *rest))
+  whose optional parameters count when they are not at their default. }
+const PY_EXC_BASES = ':BaseException:Exception:ArithmeticError:AssertionError:AttributeError:BufferError:' +
+  'EOFError:FloatingPointError:ImportError:IndexError:KeyError:KeyboardInterrupt:LookupError:MemoryError:' +
+  'ModuleNotFoundError:NameError:NotImplementedError:OSError:IOError:OverflowError:RecursionError:' +
+  'ReferenceError:RuntimeError:StopIteration:SyntaxError:SystemError:SystemExit:TimeoutError:TypeError:' +
+  'ValueError:ZeroDivisionError:ConnectionError:FileExistsError:FileNotFoundError:PermissionError:' +
+  'Warning:UserWarning:DeprecationWarning:RuntimeWarning:FutureWarning:';
+
+function PySubIsExc(c, lo, depth: Integer): Boolean;
+var b: Integer; nm: AnsiString;
+begin
+  Result := False;
+  if (Tokens[c + 2].Kind <> tkLParen) or (Tokens[c + 3].Kind <> tkIdent) or
+     not (Tokens[c + 4].Kind in [tkComma, tkRParen]) or (depth > 20) then Exit;
+  nm := PyLexTokText(c + 3);
+  b := PySubClassAt(nm, lo);
+  if b < 0 then Result := Pos(':' + nm + ':', PY_EXC_BASES) > 0
+  else if b <> c then Result := PySubIsExc(b, lo, depth + 1);
+end;
+
+procedure PySubExcInit(lo: Integer);
+var c, k, e, p, first, z, j, line, init: Integer; b: TPyTokBuf; base, me, req, opt, rest, nm: AnsiString;
+    direct, calls, plain: Boolean;
+begin
+  for c := TokCount - 6 downto lo do
+  begin
+    if (Tokens[c].Kind <> tkClass) or not PyNcLineStart(c, lo) or (PySubBody(c) < 0) then Continue;
+    if not PySubIsExc(c, lo, 0) then Continue;
+    base := PyLexTokText(c + 3);
+    direct := (PySubClassAt(base, lo) < 0) and (Tokens[c + 4].Kind = tkRParen);
+    init := PySubOwnDef(c, '__init__', lo);
+    if init < 0 then Continue;
+    if (Tokens[init + 2].Kind <> tkLParen) or (Tokens[init + 3].Kind <> tkIdent) then Continue;
+    me := PyLexTokText(init + 3);
+    calls := False;
+    for k := PyNcEnd(init) - 6 downto PySubBody(init) do
+    begin
+      if Tokens[k].Kind <> tkIdent then Continue;
+      if PyNcIs(k, 'super') then
+      begin
+        if not PySubIsInit(k, 'super', '__init__', p, first) then Continue;
+        if not direct then Continue;
+        calls := True;
+        { with arguments the parser has it }
+        if Tokens[first].Kind <> tkRParen then Continue;
+      end
+      else
+      begin
+        nm := PyLexTokText(k);
+        if (Pos(':' + nm + ':', PY_EXC_BASES) = 0) or (PySubClassAt(nm, lo) >= 0) or
+           not PySubIsInit(k, nm, '__init__', p, first) or not PyNcIs(p + 1, me) then Continue;
+        calls := True;
+      end;
+      z := PySubClose(p);
+      { keywords are the parser's to refuse }
+      plain := True;
+      j := first;
+      while j < z do
+      begin
+        if (Tokens[j].Kind = tkStar) and (Tokens[j + 1].Kind = tkStar) then plain := False;
+        e := PySubExprEnd(j);
+        if Tokens[e].Kind = tkAssign then plain := False;
+        if e = j then j := j + 1 else j := e + Ord(Tokens[e].Kind = tkComma);
+        if Tokens[e].Kind = tkAssign then j := z;
+      end;
+      if not plain then Continue;
+      line := Tokens[k].Line;
+      PyTbInit(b);
+      PyTbAdd(b, tkIdent, 'pyexc_init', line);
+      PyTbAdd(b, tkLParen, '', line);
+      PyTbAdd(b, tkIdent, me, line);
+      PyTbAdd(b, tkComma, '', line);
+      PyTbAdd(b, tkLParen, '', line);
+      for j := first to z - 1 do PyTbTok(b, Tokens[j]);
+      if (z > first) and (Tokens[z - 1].Kind <> tkComma) then PyTbAdd(b, tkComma, '', line);
+      PyTbAdd(b, tkRParen, '', line);
+      PyTbAdd(b, tkRParen, '', line);
+      RemoveTokens(k, z + 1 - k);
+      PyTbInsert(k, b);
+    end;
+    if calls then Continue;
+    { the parameters }
+    req := ''; opt := ''; rest := '';
+    z := PySubClose(init + 2);
+    k := init + 4;
+    plain := True;
+    while (k < z) and plain do
+    begin
+      if Tokens[k].Kind = tkComma then begin Inc(k); Continue; end;
+      if Tokens[k].Kind = tkStar then
+      begin
+        if Tokens[k + 1].Kind = tkIdent then rest := '*' + PyLexTokText(k + 1) + ',';
+        Break;                             { keywords only, from here on }
+      end;
+      if Tokens[k].Kind <> tkIdent then begin plain := Tokens[k].Kind = tkSlash; Inc(k); Continue; end;
+      nm := PyLexTokText(k);
+      Inc(k);
+      { past an annotation }
+      while (k < z) and not (Tokens[k].Kind in [tkComma, tkAssign]) do
+        if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then k := PySubClose(k) + 1 else Inc(k);
+      if Tokens[k].Kind = tkAssign then
+      begin
+        e := PySubExprEnd(k + 1);
+        { a default that is one token can be compared with; past another kind
+          nothing is known }
+        if (e <> k + 2) or not (Tokens[k + 1].Kind in [tkInteger, tkString, tkNil, tkTrue, tkFalse]) then Break;
+        PySubLo[2 * PySubExcN] := k + 1;
+        PySubHi[2 * PySubExcN] := e;
+        opt := opt + nm + ', __a' + AIntToStr(PySubExcN) + '__, ';
+        Inc(PySubExcN);
+        k := e;
+      end
+      else if opt = '' then req := req + nm + ', ';
+    end;
+    if not plain then begin PySubExcN := 0; Continue; end;
+    if opt <> '' then opt := '*pyexc_given([' + opt + ']), ';
+    PySubSnippet('pyexc_newargs(' + me + ', (' + req + opt + rest + '))' + #10, Tokens[init].Line, b);
+    PySubExcN := 0;
+    PyTbInsert(PySubBody(init), b);
+  end;
+end;
+
 { `self.on = cb`, `c.m = f`, `C.m = f` for a method the class defines: calls of
   it are resolved when compiling, so the store changed nothing. The method
   becomes a function in a class attribute, where the store finds it:
@@ -7626,6 +7757,7 @@ begin
   PySubBuiltinValues(lo);
   PySubReverseArg(lo);
   PySubReassigned(lo);
+  PySubExcInit(lo);
   PySubNew(lo);
   PySubSuper(lo);
   PySubCmpMix(lo);

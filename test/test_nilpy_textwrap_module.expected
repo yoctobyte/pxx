@@ -1,0 +1,62 @@
+
+Look, goof-ball -- use the -b option! An e-mail-list for state-of-the-art
+  things.  It ends here.  Then goes on	with a tab.
+
+Last line
+
+a
+  b
+
+c
+['     Look,', 'goof-ball', '-- use the', '-b option!', 'An e-mail-', 'list for', 'state-of-', 'the-art', 'things.', 'It ends', 'here.', 'Then goes', 'on', 'with a', 'tab.', 'Last line']
+* Look,
+  goof-
+  ball --
+  use the
+  -b
+  option!
+  An
+  e-mail-
+  list for
+  state-
+  of-the-
+  art
+  things.
+  It ends
+  here.
+  Then
+  goes on
+  with a
+  tab.
+  Last
+  line
+[...]
+['     Look,', 'goof-...'] ['     Look,', ' goof-ball', ' -- use ', 'the -b ', 'option!  ', 'An e-mail-', 'list for s', 'tate-of-th', 'e-art', '       ', 'things.  ', 'It ends ', 'here.  ', 'Then goes ', 'on      ', 'with a ', 'tab.      ', 'Last line', '     ']
+['     Look, goof-ball --', 'use the -b option! An', 'e-mail-list for state-', 'of-the-art       things.', 'It ends here.  Then goes', 'on      with a tab.', 'Last line']
+* Look, goof-ball -- use
+  the -b option! An
+  e-mail-list for state-
+  of-the-art   things.
+  It ends here.  Then
+  goes on  with a tab.
+  Last line
+Look, goof-ball -- [...]
+['     Look, goof-ball --', 'use the -b option! An...'] ['     Look, goof-ball -- ', 'use the -b option!  An ', 'e-mail-list for ', 'state-of-the-art       ', 'things.  It ends here.  ', 'Then goes on      with a', ' tab.      Last line', '     ']
+['     Look, goof-ball -- use the -b option! An e-mail-list for state-', 'of-the-art       things.  It ends here.  Then goes on      with a tab.', 'Last line']
+* Look, goof-ball -- use the -b option! An e-mail-list for state-of-
+  the-art   things.  It ends here.  Then goes on  with a tab.  Last
+  line
+Look, goof-ball -- use the -b option! An e-mail-list for state- [...]
+['     Look, goof-ball -- use the -b option! An e-mail-list for state-', 'of-the-art       things.  It ends here.  Then goes on      with a...'] ['     Look, goof-ball -- use the -b option!  An e-mail-list for ', 'state-of-the-art       things.  It ends here.  Then goes on      with ', 'a tab.      Last line     ']
+['averyveryverylongword', 'and x'] ['averyver', 'yverylon', 'gword', 'and x'] [] ''
+'> a\n\n>   b\n>  c' '> a\n> \n> b'
+Hello world! Hello [...] Hello...
+ValueError invalid width 0 (must be > 0)
+ValueError placeholder too large for max width
+TypeError expected str object, not 'int'
+['abcde', 'fgh i', 'j'] 5
+abc
+def
+gh
+['- the quick', 'brown fox', 'jumps [...]'] 3  [...]
+['é ü ñandú', '— café-', 'crème à', 'la carte'] 6

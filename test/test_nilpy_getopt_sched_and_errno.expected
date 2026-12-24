@@ -1,0 +1,42 @@
+([('-a', ''), ('-b', 'x'), ('--foo', ''), ('--bar', '5'), ('--bar', '3')], ['c', '-a'])
+GetoptError option -c not recognized ('option -c not recognized', 'c') c option -c not recognized
+GetoptError option -b requires argument ('option -b requires argument', 'b') b option -b requires argument
+GetoptError option --foo must not have an argument ('option --foo must not have an argument', 'foo') foo option --foo must not have an argument
+GetoptError option --bar requires argument ('option --bar requires argument', 'bar') bar option --bar requires argument
+GetoptError option --b not a unique prefix; possible options: bar=, baz ('option --b not a unique prefix; possible options: bar=, baz', 'b') b option --b not a unique prefix; possible options: bar=, baz
+([('--ba', '')], [])
+([], ['x', '-a', 'y'])
+([], ['x', '-a', 'y'])
+([], ['-', '-a'])
+([('-a', ''), ('-b', 'x'), ('-b', 'ay')], [])
+GetoptError option --zz not recognized ('option --zz not recognized', 'zz') zz option --zz not recognized
+([('-o', ''), ('-o', 'file'), ('--out', ''), ('--out', '3')], ['r'])
+([], ['x', '-a', 'y'])
+([('--foo', '')], ['z'])
+([('--foo', '')], ['z'])
+([('-a', ''), ('-b', 'x'), ('--foo', ''), ('--bar', '5'), ('--bar', '3')], ['c', '-a'])
+GetoptError option -c not recognized ('option -c not recognized', 'c') c option -c not recognized
+GetoptError option -b requires argument ('option -b requires argument', 'b') b option -b requires argument
+GetoptError option --foo must not have an argument ('option --foo must not have an argument', 'foo') foo option --foo must not have an argument
+GetoptError option --bar requires argument ('option --bar requires argument', 'bar') bar option --bar requires argument
+GetoptError option --b not a unique prefix; possible options: bar=, baz ('option --b not a unique prefix; possible options: bar=, baz', 'b') b option --b not a unique prefix; possible options: bar=, baz
+([('--ba', '')], [])
+([('-a', '')], ['x', 'y'])
+([], ['x', '-a', 'y'])
+([('-a', '')], ['-'])
+([('-a', ''), ('-b', 'x'), ('-b', 'ay')], [])
+GetoptError option --zz not recognized ('option --zz not recognized', 'zz') zz option --zz not recognized
+([('-o', ''), ('-o', 'file'), ('--out', ''), ('--out', '3')], ['r'])
+([(None, ['x']), ('-a', '')], ['y'])
+([('--foo', '')], ['z'])
+([('--foo', '')], ['z'])
+-v  ['f']
+3 False 2 2.0
+2.0 () {}
+5.0 ('a',) {'k': 1}
+5.0 ('b',) {}
+True [5.0] 1
+ValueError
+5.0 ('real',) {}
+2 EPIPE 11 131
+ENOENT

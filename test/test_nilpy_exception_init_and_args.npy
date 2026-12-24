@@ -1,0 +1,58 @@
+# args and str(e) of exceptions whose __init__ calls Exception.__init__ with any
+# number of arguments, super().__init__() or no base at all; self.msg is theirs.
+from typing import Any
+def show(f):
+    try: raise f()
+    except Exception as e: print(type(e).__name__, "|", e, "|", e.args, "|", repr(e))
+class A(Exception):
+    def __init__(self, m, opt=""):
+        Exception.__init__(self, m, opt)
+        self.opt = opt
+class B(Exception):
+    def __init__(self, m, opt=""): super().__init__()
+class C(Exception):
+    def __init__(self, code, why="none", n: int = 3):
+        """doc"""
+        self.code = code
+        self.why = why
+class D(C):
+    def __init__(self, x):
+        super().__init__(x + 1, "sub")
+        self.x = x
+class E(ValueError):
+    def __init__(self, *parts, sep=" "): self.text = sep.join(parts)
+    def __str__(self): return "E:" + self.text
+class F(Exception):
+    def __init__(self, m): Exception.__init__(self, *m)
+class G(A): pass
+class H(RuntimeError):
+    def __init__(self): self.y = 1
+class I(KeyError):
+    def __init__(self, k): KeyError.__init__(self, k, "more")
+class J(Exception):
+    def __init__(self, a: Any, b: Any = None):
+        if b: super().__init__("both", a, b)
+        else: super().__init__("one %s" % a)
+class K(OSError):
+    def __init__(self, n, s): OSError.__init__(self, n, s); self.z = 1
+class L(Exception):
+    def __init__(self, msg, pos=0):
+        self.msg = msg
+        self.pos = pos
+        super().__init__("%s at %d" % (msg, pos))
+class M(Exception):
+    def __init__(self): Exception.__init__(self, "fixed")
+class N(Exception):
+    def __init__(self, n):
+        self.n = n
+        Exception.__init__(self)
+class Msg(Exception):
+    def __init__(self, message):
+        self.message = message
+for f in (lambda: A("a"), lambda: A("a", 2), lambda: B("a"), lambda: C(5), lambda: C(5, "x"), lambda: C(5, "none", 9), lambda: D(1), lambda: E("p", "q"), lambda: E(), lambda: F([1, 2]), lambda: F("z"), lambda: G("g", 1), lambda: H(), lambda: I("k"), lambda: J(1), lambda: J(1, 2), lambda: K(2, "gone"), lambda: L("bad", 4), lambda: M(), lambda: N(3), lambda: Msg("text"), lambda: Msg(["l"])):
+    show(f)
+try: raise L("m", 7)
+except L as e: print(e.msg, e.pos, e.args)
+try: raise K(2, "gone")
+except OSError as e: print(e.errno, e.strerror, e)
+x = C(8); print(x.code, x.args, str(x)); y = Msg("t"); print(y.message, y)

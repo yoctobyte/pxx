@@ -6597,6 +6597,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b51_2 | diff -u test/test_nilpy_exception_args_and_message_are_assignable.expected -
 	./$(COMPILER) test/test_nilpy_keywords_choose_the_method_of_an_untyped_receiver.npy $(TESTTMP)/test_nilpy_b51_3
 	$(TESTTMP)/test_nilpy_b51_3 | diff -u test/test_nilpy_keywords_choose_the_method_of_an_untyped_receiver.expected -
+	./$(COMPILER) test/test_nilpy_textwrap_module.npy $(TESTTMP)/test_nilpy_b52_0
+	$(TESTTMP)/test_nilpy_b52_0 | diff -u test/test_nilpy_textwrap_module.expected -
+	./$(COMPILER) test/test_nilpy_getopt_sched_and_errno.npy $(TESTTMP)/test_nilpy_b52_1
+	$(TESTTMP)/test_nilpy_b52_1 | diff -u test/test_nilpy_getopt_sched_and_errno.expected -
+	./$(COMPILER) test/test_nilpy_locale_module.npy $(TESTTMP)/test_nilpy_b52_2
+	$(TESTTMP)/test_nilpy_b52_2 | diff -u test/test_nilpy_locale_module.expected -
+	./$(COMPILER) test/test_nilpy_exception_init_and_args.npy $(TESTTMP)/test_nilpy_b52_3
+	$(TESTTMP)/test_nilpy_b52_3 | diff -u test/test_nilpy_exception_init_and_args.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0

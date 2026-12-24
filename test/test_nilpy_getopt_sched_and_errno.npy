@@ -1,0 +1,24 @@
+import getopt, sched, errno
+def t(f,*a):
+    try: print(f(*a))
+    except getopt.GetoptError as e: print(type(e).__name__,e,e.args,e.opt,e.msg)
+g=getopt.getopt; gg=getopt.gnu_getopt
+A="-a -b x --foo --bar=5 --ba 3 -- c -a".split()
+for f in(g,gg):
+    t(f,A,"ab:",["foo","bar="]); t(f,["-c"],"ab:"); t(f,["-b"],"b:"); t(f,["--fo=1"],"",["foo"]); t(f,["--bar"],"",["bar="]); t(f,["--b"],"",["bar=","baz"]); t(f,["--ba"],"",["ba","bar"]); t(f,["x","-a","y"],"a"); t(f,["x","-a","y"],"+a"); t(f,["-","-a"],"a"); t(f,["-abx","-bay"],"ab:"); t(f,["--zz"],"",["foo"]); t(f,["-o","-ofile","--out","--out=3","r"],"o::",["out=?"]); t(f,["x","-a","y"],"-a"); t(f,["--foo","z"],"","foo"); t(f,["--foo=","z"],"",["foo="])
+try: opts, args = getopt.getopt(["-v", "f"], "hv", ["help"])
+except getopt.error as e: print(e)
+for o, a in opts: print(o, a, args)
+now = [0.0]
+def tm(): return now[0]
+def sl(n): now[0] += n
+s = sched.scheduler(tm, sl)
+def p(*a, **k): print(now[0], a, k)
+e = s.enter(5, 1, p, ("b",)); s.enter(5, 0, p, ("a",), {"k": 1}); s.enterabs(2, 1, p); x = s.enter(3, 1, p, argument=("no",))
+s.cancel(x); print(len(s.queue), s.empty(), s.queue[0].time, s.run(blocking=False)); s.run(); print(s.empty(), now, e.priority)
+try: s.cancel(x)
+except ValueError as er: print("ValueError")
+s = sched.scheduler(); s.enter(0.01, 1, p, ("real",)); s.run()
+print(errno.ENOENT, errno.errorcode[errno.EPIPE], errno.EWOULDBLOCK, len(errno.errorcode))
+try: open("/nonexist")
+except OSError as er: print(errno.errorcode[er.errno])

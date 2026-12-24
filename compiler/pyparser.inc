@@ -18714,7 +18714,6 @@ begin
   else if dotted = 'sys.stderr.flush' then Result := 'pystderr_flush'
   else if dotted = 'sys.stderr.isatty' then Result := 'pystderr_isatty'
   else if dotted = 'select.select' then Result := 'pyselect_select'
-  else if dotted = 'textwrap.dedent' then Result := 'pytextwrap_dedent'
   { dict.fromkeys(iterable) — a CLASSMETHOD, so it reaches the same table: the
     base name is a type rather than a module, which changes nothing here.
     songformatter uses `list(dict.fromkeys(xs))`, the standard order-preserving
@@ -18934,7 +18933,7 @@ begin
     there alone is silently dead code. Adding a base costs a line; forgetting
     it costs the shim. (time.time went in and did nothing until `time` was
     added here.) }
-  if (base <> 'os') and (base <> 'os.path') and (base <> 'sys') and (base <> 'textwrap') and
+  if (base <> 'os') and (base <> 'os.path') and (base <> 'sys') and
      (base <> 'select') and (base <> 'dict') and (base <> 'math') and
      (base <> 'str') and (base <> 'time') and
      (base <> 'collections') and (base <> 'float') and (base <> 'bytes') then Exit;
@@ -44206,7 +44205,8 @@ begin
       { a base with an `__init__` of its own in Python: that one runs }
       if (ci >= 0) and PyBaseHasOwnInit(CurSelfClass - REC_UCLASS_BASE) then ci := -1;
     end;
-    if (ci >= 0) and PyExcInitNeedsTuple then
+    if (ci >= 0) and (PyExcInitNeedsTuple or
+       (FindUField(CurSelfClass - REC_UCLASS_BASE, 'msg') <> FindUField(ci, 'msg'))) then
     begin
       rhsNode := PyParseStarredList;
       if CurTok.Kind = tkStar then      { `**k`: must be empty }
@@ -56972,6 +56972,10 @@ begin
               avoid. Same rule as the class-attribute branches: a shared slot
               has no instance field, deliberately. }
             fi := FindUField(ci, GetTokenStr(j + 2));
+            { an exception's `self.msg` is its own, any type; the inherited one
+              is where the runtime keeps the text of str(e) }
+            if (fi >= 0) and (GetTokenStr(j + 2) = 'msg') and (PyLibBaseExceptionCi >= 0) and
+               (fi = FindUField(PyLibBaseExceptionCi, 'msg')) then fi := -1;
             if (fi < 0) and
                (PyClsAttrOvrSlot(ci, GetTokenStr(j + 2)) < 0) then
             begin
@@ -60093,7 +60097,7 @@ function PyImportRootHasNoBackingUnit(const root: AnsiString): Boolean;
   bug-n-from-sys-import-fails-while-import-sys-works }
 begin
   Result := CaseEqual(root, 'sys') or (CaseEqual(root, 'os') and not PyOsNeedsModule) or
-            CaseEqual(root, 'textwrap') or CaseEqual(root, 'select') or
+            CaseEqual(root, 'select') or
             CaseEqual(root, 'typing') or
             CaseEqual(root, 'dataclasses') or CaseEqual(root, '__future__');
   { `itertools` left this list on 2026-10-03: it is lib/rtl/mimic_itertools.py

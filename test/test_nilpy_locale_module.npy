@@ -1,0 +1,18 @@
+import locale
+def t(f, *a):
+    try: print(repr(f(*a)))
+    except (locale.Error, ValueError, TypeError) as e: print(type(e).__name__, e)
+def values():
+    t(locale.format_string, "%d %.2f %s|%12d|%-12d|%+d", (1234567, 1234.5, "x", 1234567, 1234567, 999), True)
+    t(locale.format_string, "%d%%", 1234, True); t(locale.format_string, "%(a)d %(b)s", {"a": 12345, "b": 1}, True); t(locale.format_string, "%*d", (9, 12345), True); t(locale.format_string, "%d", -1234567, True)
+    t(locale.currency, 1234567.891); t(locale.currency, -5.5, True, True); t(locale.currency, 1234.5, False, True); t(locale.currency, 1234.5, True, True, True)
+    t(locale.str, 1.5); t(locale.str, 1234567.0); t(locale.atof, "1.5"); t(locale.atoi, "15"); t(locale.localeconv)
+    t(locale.getlocale, locale.LC_NUMERIC)
+locale.setlocale(locale.LC_ALL, "C")   # not the tester's own
+values()
+for v in ("C", "en_US.UTF-8", "xx_YY", "en_US.UTF-8"): t(locale.setlocale, locale.LC_ALL, v)
+values(); t(locale.atof, "1,234.5"); t(locale.atoi, "1,234"); t(locale.delocalize, "1,234.5"); t(locale.localize, "1234567.5", True)
+t(locale.setlocale, locale.LC_NUMERIC, "C"); t(locale.setlocale, locale.LC_ALL); t(locale.setlocale, locale.LC_TIME); t(locale.setlocale, 99, "C")
+t(locale.format_string, "%d", (1, 2)); s = locale.setlocale(locale.LC_ALL); locale.setlocale(locale.LC_ALL, "C"); t(locale.setlocale, locale.LC_ALL, s); print(locale.getlocale(locale.LC_NUMERIC))
+for v in ("de_DE", "en_us.utf8", "C", "nl_NL.UTF-8"): t(locale.normalize, v)
+print(sorted(["b", "a", "C"], key=locale.strxfrm) if locale.setlocale(locale.LC_COLLATE, "C") else 0, locale.LC_MESSAGES, locale.CHAR_MAX)

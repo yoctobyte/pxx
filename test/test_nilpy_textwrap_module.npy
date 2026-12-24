@@ -1,0 +1,26 @@
+# The whole module; every row is CPython 3.14's own output.
+import textwrap
+from textwrap import dedent, fill as f
+T = """
+    Look, goof-ball -- use the -b option! An e-mail-list for state-of-the-art
+      things.  It ends here.  Then goes on\twith a tab.
+
+    Last line
+    """
+print(dedent(T)); print(textwrap.dedent("\ta\n\t  b\n   \n\tc") )
+for w in (10, 24, 70):
+    print(textwrap.wrap(T, w))
+    print(f(dedent(T).strip(), width=w, initial_indent="* ", subsequent_indent="  "))
+    print(textwrap.shorten(T, w))
+    print(textwrap.wrap(T, w, max_lines=2, placeholder="..."), textwrap.wrap(T, width=w, break_on_hyphens=False, fix_sentence_endings=True, drop_whitespace=False))
+print(textwrap.wrap("averyveryverylongword and x", 8, break_long_words=False), textwrap.wrap("averyveryverylongword and x", 8), textwrap.wrap(""), repr(textwrap.fill("  ")))
+print(repr(textwrap.indent("a\n\n  b\n c", "> ")), repr(textwrap.indent("a\n\nb", "> ", lambda line: True)))
+print(textwrap.shorten("Hello  world!", width=12), textwrap.shorten("Hello  world!", width=11), textwrap.shorten("Hello world", width=10, placeholder="..."))
+for bad in (lambda: textwrap.wrap("a", 0), lambda: textwrap.shorten("hello there", 3), lambda: textwrap.dedent(3)):
+    try: print(bad())
+    except (ValueError, TypeError) as e: print(type(e).__name__, e)
+class W(textwrap.TextWrapper):
+    def _split(self, text): return [c for c in text]
+w = W(width=5); print(w.wrap("abcdefgh ij"), w.width); w.width = 3; print(w.fill("abcdefgh"))
+w = textwrap.TextWrapper(12, "- ", max_lines=3); print(w.wrap("the quick brown fox jumps over the lazy dog"), w.max_lines, w.placeholder)
+print(textwrap.wrap("é ü ñandú — café-crème à la carte", 9), len(textwrap.__all__))
