@@ -20,4 +20,4 @@ PySubCmpMix (pysub.inc) writes a chain with `in` or `is` in it as `(x in t) and 
 Commit PENDING-COMMIT. Test: test_nilpy_comparison_chain_in_is.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit e8e4b66dd4.

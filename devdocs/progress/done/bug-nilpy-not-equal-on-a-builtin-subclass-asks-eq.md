@@ -19,4 +19,4 @@ Such a class gets a `__ne__` that compares the contents (PySubBuiltinNe). With i
 Commit PENDING-COMMIT. Test: test_nilpy_not_equal_dunder.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit e8e4b66dd4.

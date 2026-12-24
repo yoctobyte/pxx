@@ -154,4 +154,4 @@ arguments were dropped), and the program's own `class Counter` used as a value
 (it bound pylib's). Test: `test_nilpy_star_call_any_count`.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit e8e4b66dd4.

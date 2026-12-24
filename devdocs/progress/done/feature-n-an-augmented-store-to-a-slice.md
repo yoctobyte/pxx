@@ -25,4 +25,4 @@ PySubSliceAug (pysub.inc): the slice is bound to a name, added to, stored back; 
 Commit PENDING-COMMIT. Test: test_nilpy_augmented_slice_and_bytes.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit e8e4b66dd4.
