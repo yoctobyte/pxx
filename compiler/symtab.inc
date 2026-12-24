@@ -5862,6 +5862,24 @@ begin
     Result := tyInt64;
 end;
 
+function TypeIsMachineInt(tk: TTypeKind): Boolean; forward;
+
+function TypeBitwiseResult(lhs, rhs, plain: TTypeKind; op: TTokenKind): TTypeKind;
+{ and/or/xor in Pascal, `plain` being the arithmetic result. Two signed operands
+  of at most 32 bits stay LongInt, as in fpc: it is what an overload, a SizeOf
+  and a --strict-fpc shift see. `and` with a QWord is a QWord: it cannot have
+  bits the QWord lacks. }
+begin
+  TypeBitwiseResult := plain;
+  if CProgramMode or PyExprMode or TypeIsPromoInt(plain) then Exit;
+  if not (op in [tkAnd, tkOr, tkXor]) then Exit;
+  if not (TypeIsMachineInt(lhs) and TypeIsMachineInt(rhs)) then Exit;
+  if TypeSigned(lhs) and TypeSigned(rhs) and (TypeSlotSize(lhs) <= 4) and (TypeSlotSize(rhs) <= 4) then
+    TypeBitwiseResult := tyInteger
+  else if (op = tkAnd) and ((lhs = tyUInt64) or (rhs = tyUInt64)) then
+    TypeBitwiseResult := tyUInt64;
+end;
+
 function TypeArithmeticResultOp(lhs, rhs: TTypeKind; op: TTokenKind): TTypeKind;
 { Operator-aware integer promotion, matching FPC's range-based result type.
   Most operators keep the TypeCompareUnsigned widening (e.g. LongWord * LongWord
@@ -5879,7 +5897,7 @@ begin
      (lhs <> tyNativeUInt) and (rhs <> tyNativeUInt) then
     Result := tyInt64
   else
-    Result := TypeArithmeticResult(lhs, rhs);
+    Result := TypeBitwiseResult(lhs, rhs, TypeArithmeticResult(lhs, rhs), op);
 end;
 
 { `div`/`mod` read BOTH operands, exactly like a comparison does: the pair
@@ -12247,7 +12265,6 @@ const
   ALIAS_ENUM = -10;         { ...of one of enumeration e: ALIAS_ENUM - e }
   ALIAS_UNTYPED_PTR = -2;   { ProcParamAliasIdx of a parameter written `Pointer` }
 
-function TypeIsMachineInt(tk: TTypeKind): Boolean; forward;
 function ParamSigAlias(tk: TTypeKind; isArr: Boolean): Integer;
 { What a parameter's type is besides its kind, for a method DECLARATION, in the
   terms ptypesAlias has for a routine header: a distinct type's alias, an

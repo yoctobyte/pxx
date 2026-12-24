@@ -20304,6 +20304,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/chrtostrcast | diff -u test/test_character_to_string_casts.expected -
 	./$(COMPILER) test/test_wide_character_codes.pas $(TESTTMP)/widechrcode > /dev/null
 	$(TESTTMP)/widechrcode | diff -u test/test_wide_character_codes.expected -
+	./$(COMPILER) test/test_integer_operator_result_types.pas $(TESTTMP)/intoprestype > /dev/null
+	$(TESTTMP)/intoprestype | diff -u test/test_integer_operator_result_types.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

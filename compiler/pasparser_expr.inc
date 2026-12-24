@@ -4012,6 +4012,11 @@ begin
                    (not (Tokens[szScan].Kind in [tkIdent, tkDot])) and
                    (BuiltinTypeNameTk(GetTokenStr(szScan)) = tyUnknown) then
                   szIsExpr := True;
+                { `x shr 1`: shr is an identifier token, and an identifier that
+                  does not follow a dot is not part of a name }
+                if (szScan > TokPos - 1) and (Tokens[szScan].Kind = tkIdent) and
+                   (Tokens[szScan - 1].Kind <> tkDot) then
+                  szIsExpr := True;
               end;
               Inc(szScan);
             end;
@@ -11169,14 +11174,63 @@ begin
   ASTTk[lit] := Ord(tyUInt64);
 end;
 
+function NodeIsNonNegSubrange(node: Integer): Boolean;
+{ A variable or a field declared through a subrange type that starts at 0 or
+  above. }
+var lo, hi: Int64; sx: Integer;
+begin
+  NodeIsNonNegSubrange := False;
+  if ASTKind[node] = AN_IDENT then
+  begin
+    sx := ASTIVal[node];
+    if (sx >= 0) and (sx < SymCount) and SymIsSub[sx] and not Syms[sx].IsArray then
+      NodeIsNonNegSubrange := SymSubLo[sx] >= 0;
+  end
+  else if (ASTKind[node] = AN_FIELD) and (ResolveNodeRec(ASTLeft[node]) <> REC_NONE) then
+    if RecFieldSubBounds(ResolveNodeRec(ASTLeft[node]), GetASTIdentName(node), lo, hi) then
+      NodeIsNonNegSubrange := lo >= 0;
+end;
+
+function PasOperandTk(node: Integer): TTypeKind;
+{ The kind an operand brings to the type of the result. A literal has the
+  smallest type that holds it: 4294967295 is a LongWord, and
+  `aLongWord * 4294967295` a QWord; 255 is a Byte, so `i or 255` mixes signs. }
+var v: Int64;
+begin
+  PasOperandTk := IntToTypeKind(ASTTk[node]);
+  if CProgramMode or PyExprMode then Exit;
+  if ASTKind[node] = AN_INT_LIT then
+  begin
+    if not TypeIsMachineInt(IntToTypeKind(ASTTk[node])) or not TypeSigned(IntToTypeKind(ASTTk[node])) then Exit;
+    v := ASTIVal[node];
+    if (v > 2147483647) and (v <= 4294967295) then PasOperandTk := tyUInt32
+    else if (v > 127) and (v <= 255) then PasOperandTk := tyUInt8
+    else if (v > 32767) and (v <= 65535) then PasOperandTk := tyUInt16;
+  end
+  else if NodeIsNonNegSubrange(node) then
+    PasOperandTk := tyUInt32;
+end;
+
 procedure NormalizeUnsignedLiteralOperand(typed, lit: Integer);
 begin
   if CProgramMode then Exit;
   if (typed < 0) or (lit < 0) then Exit;
-  if ASTKind[lit] <> AN_INT_LIT then Exit;
-  if ASTIVal[lit] < 0 then Exit;
   if not TypeIsOrdinal(IntToTypeKind(ASTTk[typed])) then Exit;
   if TypeSigned(IntToTypeKind(ASTTk[typed])) then Exit;
+  if ASTKind[lit] <> AN_INT_LIT then
+  begin
+    { a variable whose TYPE is never negative, `1..10`, is unsigned beside a
+      QWord too: `q div a` divided signed }
+    if (IntToTypeKind(ASTTk[typed]) = tyUInt64) and NodeIsNonNegSubrange(lit) then
+      case IntToTypeKind(ASTTk[lit]) of
+        tyInt8: ASTTk[lit] := Ord(tyUInt8);
+        tyInt16: ASTTk[lit] := Ord(tyUInt16);
+        tyInt32, tyInteger: ASTTk[lit] := Ord(tyUInt32);
+        tyInt64: ASTTk[lit] := Ord(tyUInt64);
+      end;
+    Exit;
+  end;
+  if ASTIVal[lit] < 0 then Exit;
   ASTTk[lit] := Ord(tyUInt64);
 end;
 
@@ -11725,6 +11779,9 @@ begin
           and doing it here means no backend has to know. }
         if shiftLitLeft then ASTTk[left] := ASTTk[node];
       end
+      else if StrictShiftWidth and TypeIsMachineInt(IntToTypeKind(ASTTk[left])) and
+              (TypeSlotSize(IntToTypeKind(ASTTk[left])) < 4) then
+        ASTTk[node] := Ord(tyInteger)      { a Byte is shifted as a LongInt }
       else
         ASTTk[node] := ASTTk[left];
     end
@@ -11749,7 +11806,7 @@ begin
         case) and above the ordinal one, which would type it tyInteger. }
       ASTTk[node] := Ord(tyPromoInt64)
     else if TypeIsOrdinal(IntToTypeKind(ASTTk[left])) and TypeIsOrdinal(IntToTypeKind(ASTTk[right])) then
-      ASTTk[node] := Ord(TypeArithmeticResult(IntToTypeKind(ASTTk[left]), IntToTypeKind(ASTTk[right])))
+      ASTTk[node] := Ord(TypeArithmeticResultOp(PasOperandTk(left), PasOperandTk(right), op))
     else
       ASTTk[node] := Ord(tyInteger);
     CheckArithOperandsHaveAMeaning(op, left, right);
@@ -12215,7 +12272,7 @@ begin
       else if ConstAddOverflowsIntoSignBit(op, left, right) then
         ASTTk[node] := Ord(TypeArithmeticResultOp(tyUInt64, tyUInt64, op))
       else
-        ASTTk[node] := Ord(TypeArithmeticResultOp(IntToTypeKind(ASTTk[left]), IntToTypeKind(ASTTk[right]), op));
+        ASTTk[node] := Ord(TypeArithmeticResultOp(PasOperandTk(left), PasOperandTk(right), op));
     end
     else
       ASTTk[node] := Ord(tyInteger);
