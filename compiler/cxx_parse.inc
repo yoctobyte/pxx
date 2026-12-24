@@ -1866,6 +1866,18 @@ begin
       Result := -2;
       Continue;
     end;
+    { ...and an enumeration or class nested in the pattern, found the same
+      way: the instance's own one. `DomTreeUpdater::UpdateStrategy::Eager`,
+      UpdateStrategy a member enum of the base GenericDomTreeUpdater<...>,
+      was the primary's enum, and no constructor of the instance took it
+      (llvm DomTreeUpdater in 8 Transforms/Utils units) }
+    if (via >= 0) and (d >= 0) and ((CtDKind[d] = cdkEnum) or (CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion)) and
+       CpNestedInPattern(d) and (CpPeek(1) <> '<') then
+    begin
+      depTy := CtTyDependent(via, name, -1);
+      Result := -2;
+      Continue;
+    end;
     sc := CpInnerOf(d);
     { a member typedef of a concrete specialization whose type names the
       template's parameters (`traits<true>::uk::value`, uk = bc<U>;
