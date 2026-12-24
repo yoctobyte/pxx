@@ -3298,6 +3298,25 @@ begin
   end;
 end;
 
+{ the slot of the parameter pack a function parameter pack's pattern
+  expands: the pattern itself (T...), or under pointers, references and cv
+  (`Tys *... elts`, llvm StructType::get (Type *, Tys *...)); -1 else. Only
+  a bare T was looked at, and a pointer pack deduced nothing }
+function CxtPackPatternSlot(t: Integer): Integer;
+var k: Integer;
+begin
+  Result := -1;
+  k := 0;
+  while (t >= 0) and (k < 16) do
+  begin
+    t := CtUnqual(t);
+    if CtTKind[t] = ctkTParam then begin Result := CxtSlot(CtTDecl[t]); Exit; end;
+    if not (CtTKind[t] in [ctkPtr, ctkLRef, ctkRRef]) then Exit;
+    t := CtTSub[t];
+    Inc(k);
+  end;
+end;
+
 function CxtDeduce(tmpl, explicitTArgs, args: Integer): Integer;
 var params, ptypes, i, j, k, na, np, p, pt, packSlot, pl, pk, nFixed: Integer; ok: Boolean;
 begin
@@ -3328,7 +3347,7 @@ begin
       trailing int had no argument ("no viable function", fmt's os-test) }
     if (CtTKind[pt] = ctkPack) and (i < np - 1) then begin
       packSlot := -1;
-      if CtTKind[CtNonRef(CtTSub[pt])] = ctkTParam then packSlot := CxtSlot(CtTDecl[CtNonRef(CtTSub[pt])]);
+      packSlot := CxtPackPatternSlot(CtTSub[pt]);
       if packSlot < 0 then Continue;   { a pattern naming no plain parameter: none taken }
       if CxtDedPack[packSlot] < 0 then begin CxtDedPack[packSlot] := CtList(0); CxtDedType[packSlot] := -1; end;
       j := j + CtListLen(CxtDedPack[packSlot]);
@@ -3338,7 +3357,7 @@ begin
     if CtTKind[pt] = ctkPack then begin
       { a trailing function parameter pack: each remaining argument deduces one element }
       packSlot := -1;
-      if CtTKind[CtNonRef(CtTSub[pt])] = ctkTParam then packSlot := CxtSlot(CtTDecl[CtNonRef(CtTSub[pt])]);
+      packSlot := CxtPackPatternSlot(CtTSub[pt]);
       pl := CtList(na - j);
       for k := j to na - 1 do begin
         if packSlot >= 0 then CxtDedType[packSlot] := -1;
@@ -5049,6 +5068,19 @@ begin
   if c >= 0 then Result := CtDInner[c];
 end;
 
+{ the scope of an existing instance or explicit specialization of
+  tm<args> (CxtFindInstance), -1 when none: the parser's lookup into a base
+  specialization that is already there }
+function CxtFoundSpecScope(tm, args: Integer): Integer;
+var c: Integer;
+begin
+  Result := -1;
+  c := CxtFindInstance(tm, args);
+  { an explicit specialization the parser has (sema registers it later) }
+  if c < 0 then c := CpMatchSpec(tm, args);
+  if (c >= 0) and ((CtDFlags[c] and cdfDefined) <> 0) and (CtDInner[c] >= 0) then Result := CtDInner[c];
+end;
+
 { set by CxtInstantiateFunc when the pattern was declared and never defined
   in this unit: the instance is another unit's (gcc rtl-iter.h declares
   generic_subrtx_iterator<T>::add_subrtxes_to_queue, rtlanal.cc defines it
@@ -5247,6 +5279,7 @@ begin
   CpAliasTypeHook := @CxtAliasType;
   CpAliasTargetHook := @CxtAliasTarget;
   CpSpecScopeHook := @CxtSpecScope;
+  CpFoundSpecScopeHook := @CxtFoundSpecScope;
   CpNestedDefHook := @CxtRefreshNestedClones;
 end;
 

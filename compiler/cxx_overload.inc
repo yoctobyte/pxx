@@ -117,7 +117,13 @@ function CxoEnumBase(t: Integer): Integer;
 var d: Integer;
 begin
   d := CtTDecl[CtUnqual(t)];
-  if (CtDType[d] >= 0) and (CtTKind[CtDType[d]] = ctkBuiltin) then Result := CtDType[d]
+  { a fixed underlying type (`enum : unsigned`) is kept in CtDTarget: an
+    enumerator then promotes to unsigned ([conv.prom]/4), better than the
+    bool conversion. Read as int, GEPNoWrapFlags (NUSWFlag) was ambiguous
+    between GEPNoWrapFlags (unsigned) and (bool) (llvm IR) }
+  if (d >= 0) and (CtDTarget[d] >= 0) and (CtTKind[CtUnqual(CtDTarget[d])] = ctkBuiltin) then
+    Result := CtUnqual(CtDTarget[d])
+  else if (CtDType[d] >= 0) and (CtTKind[CtDType[d]] = ctkBuiltin) then Result := CtDType[d]
   else Result := CtTBuiltin[ctbInt];
 end;
 

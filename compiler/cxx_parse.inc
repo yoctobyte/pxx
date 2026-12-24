@@ -69,6 +69,14 @@ var
     sequence takes and clears it }
   CpLinkExternOnce: Boolean = False;
   CpSpecScopeHook: TCpSpecScopeHook = nil;
+  { the scope of an EXISTING instance or explicit specialization of
+    tm<args>, -1 when there is none; never instantiates }
+  CpFoundSpecScopeHook: TCpSpecScopeHook = nil;
+  { the scope an array bound in a declarator was written in, by node
+    (-1 or beyond the length: none). Kept apart from CtNScope, which the
+    cloner and sema read as a body's own scope: setting it on bounds sent
+    six cpp17 tests into instantiation loops. CxsName falls back to it }
+  CpBoundScope: array of Integer;
   CpNestedDefHook: TCpNestedDefHook = nil;   { cxx_template's CxtRefreshNestedClones }
   CpAliasTypeHook: TCpAliasTypeHook = nil;   { cxx_template's CxtAliasType }
   CpAliasTargetHook: TCpAliasTypeHook = nil;   { cxx_template's CxtAliasTarget }
@@ -850,6 +858,21 @@ begin
         { inside a primary that stands in for a concrete specialization, its
           own dependent bases are concrete too: `nofree<loc>` reaches
           ptr_hash<T>'s value_type (gcc's mem-stats.h) }
+        { an explicit specialization (or an instance) already made: its
+          own members, not the primary's. `struct D : H<V>` with
+          `template <> struct H<V> { typedef V NodeRef; };` and H only
+          declared found no NodeRef (llvm's GraphTraits<DominatorTree *> :
+          GraphTraits<DomTreeNode *>, nodes_iterator) }
+        if (CpViaSpec = 0) and Assigned(CpFoundSpecScopeHook) and not CtIsDependent(bt) and
+           not CpArgsDependent(CtTList[bt]) then
+        begin
+          k := CpFoundSpecScopeHook(CtTDecl[bt], CtTList[bt]);
+          if (k >= 0) and (k <> scope) then
+          begin
+            d := CpLookupBases(k, name, depth + 1);
+            if d >= 0 then begin Result := d; Exit; end;
+          end;
+        end;
         Inc(CpViaSpec);
         if CpSpecArgN >= Length(CpSpecArgStack) then SetLength(CpSpecArgStack, CpSpecArgN + 16);
         CpSpecArgStack[CpSpecArgN] := CtTList[bt]; Inc(CpSpecArgN);
@@ -1662,6 +1685,17 @@ begin
     { a name before :: finds only namespaces, types and templates
       ([basic.lookup.qual]/1): `wi::neg_p (wi)` with a parameter `wi`
       (gcc's wide-int-print.h) looks past the parameter }
+    { ... qualified too: `C::Flags::None` with a field Flags beside the
+      enum Flags it hides (llvm GSYM CallSiteInfo's `uint8_t Flags =
+      CallSiteInfo::Flags::None;`) }
+    if (Result >= 0) and (d >= 0) and (CpPeek(1) = '::') and
+       ((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkField) or (CtDKind[d] = cdkFunc) or
+        (CtDKind[d] = cdkEnumerator)) then
+    begin
+      e := CtDShadow[d];
+      while (e >= 0) and not (CpDeclIsType(e) or (CtDKind[e] = cdkNamespace)) do e := CtDShadow[e];
+      if e >= 0 then d := e;
+    end;
     while (Result < 0) and (d >= 0) and (CpPeek(1) = '::') and (CtDScope[d] >= 0) and
           ((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkParam) or (CtDKind[d] = cdkField) or
            (CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkEnumerator) or
@@ -3254,6 +3288,18 @@ begin
   end;
 end;
 
+procedure CpSetBoundScope(e: Integer);
+var i: Integer;
+begin
+  if e >= Length(CpBoundScope) then
+  begin
+    i := Length(CpBoundScope);
+    SetLength(CpBoundScope, e * 2 + 256);
+    while i < Length(CpBoundScope) do begin CpBoundScope[i] := -1; Inc(i); end;
+  end;
+  CpBoundScope[e] := CpScope;
+end;
+
 procedure CpDeclarator(base: Integer; var nm: TCpName; var ty: Integer; abstractOk: Boolean);
 var ops: array of Integer;     { prefix ops: 1 ptr, 2 lref, 3 rref, 4 memptr; cv/class in opsArg }
     opsArg, opsCls: array of Integer;
@@ -3376,6 +3422,9 @@ begin
       if not CpIs(']') then
       begin
         e := CpParseExpr;
+        { where its name is looked up: the bound may be folded outside
+          the class it is written in (CxsName) }
+        if (e >= 0) and (CtNKind[e] = cnkName) then CpSetBoundScope(e);
         if CtNKind[e] = cnkIntLit then bound := CtNIVal[e]
         else bound := -2 - e;   { not folded yet: sema folds node (-2 - bound) }
       end;

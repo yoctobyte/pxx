@@ -2427,6 +2427,14 @@ begin
   if (q >= 0) and (CtSKind[q] = cskClass) and (CtSOwner[q] >= 0) then CxsPrepClass(CtSOwner[q]);
   if q >= 0 then d := CpLookupIn(q, name)
   else d := CxsLookupFrom(CxsScope, name, CtNTok[n]);
+  { not found from where sema stands: from where the name was written.
+    An array bound in a template argument, `ArrayRef<OperandType
+    [MaxOperands]>` in a class naming its own static member, is
+    evaluated when the specialization is resolved, outside the class
+    (llvm DWARFCFIProgram.h's getOperandTypes) }
+  if (d < 0) and (q < 0) and (n < Length(CpBoundScope)) and (CpBoundScope[n] >= 0) and
+     (CpBoundScope[n] <> CxsScope) then
+    d := CxsLookupFrom(CpBoundScope[n], name, CtNTok[n]);
   if (d < 0) and ((name = '__func__') or (name = '__FUNCTION__') or (name = '__PRETTY_FUNCTION__')) then
   begin
     { the predefined function-name string: the enclosing function's name
