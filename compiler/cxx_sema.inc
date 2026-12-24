@@ -1661,7 +1661,7 @@ var items: array of Integer; c, sc: Integer;
         t := CxsUsingInstTarget(e, t);
         if (depth < 32) and (t >= 0) and (t <> e) then AddChain0(t, depth + 1);
       end
-      else if CxsIsFuncLike(e) and ((CtDFlags[CxsTarget(e)] and cdfGuide) = 0) and
+      else if CxsIsFuncLike(e) and ((CtDFlagsOf(CxsTarget(e)) and cdfGuide) = 0) and
          not CxtIsPatternFriend(CxsTarget(e)) then
       begin
         dup := False;
@@ -3977,15 +3977,15 @@ begin
     if not direct and (CxtProbe > 0) then
     begin
       c := CxoResolve(cs, args, -1, -1, CxsScope);
-      if (c >= 0) and ((CtDFlags[CxsTarget(c)] and cdfExplicit) <> 0) then
+      if (c >= 0) and ((CtDFlagsOf(CxsTarget(c)) and cdfExplicit) <> 0) then
       begin
         cnt := 0;
         for i := 0 to CtListLen(cs) - 1 do
-          if (CtDFlags[CxsTarget(CtListAt(cs, i))] and cdfExplicit) = 0 then Inc(cnt);
+          if (CtDFlagsOf(CxsTarget(CtListAt(cs, i))) and cdfExplicit) = 0 then Inc(cnt);
         nc := CtList(cnt);
         cnt := 0;
         for i := 0 to CtListLen(cs) - 1 do
-          if (CtDFlags[CxsTarget(CtListAt(cs, i))] and cdfExplicit) = 0 then
+          if (CtDFlagsOf(CxsTarget(CtListAt(cs, i))) and cdfExplicit) = 0 then
           begin
             CtListSet(nc, cnt, CtListAt(cs, i));
             Inc(cnt);

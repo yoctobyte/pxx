@@ -2433,7 +2433,7 @@ begin
     operand_data[24276] and insn_data[14969] tables wrote one cast per entry,
     and pxx's C stage makes a procedure type per cast written: "too many
     procedures" }
-  if CxsIsPtr(CtUnqual(t)) and (CtTKind[CxsResolveT(CtUnqual(CtTSub[CtUnqual(t)]))] = ctkFunc) then
+  if CxsIsPtr(CtUnqual(t)) and (CtTKindOf(CxsResolveT(CtUnqual(CtTSub[CtUnqual(t)]))) = ctkFunc) then
   begin
     if (e = '0') or (e = '(0)') then begin Result := '0'; Exit; end;
     if (st >= 0) and (CtTKind[st] = ctkFunc) and
@@ -2442,7 +2442,7 @@ begin
       Result := e;
       Exit;
     end;
-    if CxsIsPtr(st) and (CtTKind[CxsResolveT(CtUnqual(CtTSub[st]))] = ctkFunc) and
+    if CxsIsPtr(st) and (CtTKindOf(CxsResolveT(CtUnqual(CtTSub[st]))) = ctkFunc) and
        CxsSameFuncType(CxsResolveT(CtUnqual(CtTSub[st])), CxsResolveT(CtUnqual(CtTSub[CtUnqual(t)]))) then
     begin
       Result := e;

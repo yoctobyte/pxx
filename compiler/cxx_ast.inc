@@ -673,6 +673,15 @@ begin
   Result := CtListAt(CtTList[CtUnqual(t)], 0);
 end;
 
+{ element reads through a call that may grow the array: `CtTList[F(x)]`
+  loads CtTList's base before F runs, and a grow in F leaves the load
+  reading freed memory (fdad6d399d unmaps a freed block of 1 MiB or more;
+  see CxtFoldArg). Passing F(x) to one of these evaluates it first }
+function CtTListOf(t: Integer): Integer; begin Result := CtTList[t]; end;
+function CtTFlagsOf(t: Integer): Integer; begin Result := CtTFlags[t]; end;
+function CtTKindOf(t: Integer): Integer; begin Result := CtTKind[t]; end;
+function CtDFlagsOf(d: Integer): Int64; begin Result := CtDFlags[d]; end;
+
 { is the type (or something inside it) a template parameter or otherwise dependent? }
 function CtIsDependent(t: Integer): Boolean;
 var i: Integer;

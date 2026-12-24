@@ -3286,7 +3286,7 @@ begin
   nFixed := CtListLen(explicitTArgs);
   for i := 0 to CtListLen(params) - 1 do
     if (i < nFixed) and ((CtDFlags[CtListAt(params, i)] and cdfPack) <> 0) then nFixed := i;
-  ptypes := CtTList[CxtFuncPatternType(tmpl)];
+  ptypes := CtTListOf(CxtFuncPatternType(tmpl));
   np := CtListLen(ptypes);
   na := CtListLen(args);
   j := 0;   { the argument }
@@ -3348,7 +3348,7 @@ begin
   end;
   if not ok then begin CxtWhy := 'deduction failed for argument ' + CtIntS(j + 1); Exit; end;
   { f(...): the C ellipsis takes the rest, deducing nothing }
-  if (j < na) and ((CtTFlags[CxtFuncPatternType(tmpl)] and ctfVariadic) = 0) then begin
+  if (j < na) and ((CtTFlagsOf(CxtFuncPatternType(tmpl)) and ctfVariadic) = 0) then begin
     CxtWhy := 'too many arguments'; Exit;
   end;
   Result := CxtDedFinish(tmpl, params);
@@ -6400,8 +6400,8 @@ begin
     else
       CtListSet(synth, i, CtArg(1, CtTyClass(d), -1, -1, 0));
   end;
-  k := CtListLen(CtTList[CxtFuncPatternType(t1)]);
-  if CtListLen(CtTList[CxtFuncPatternType(t2)]) < k then k := CtListLen(CtTList[CxtFuncPatternType(t2)]);
+  k := CtListLen(CtTListOf(CxtFuncPatternType(t1)));
+  if CtListLen(CtTListOf(CxtFuncPatternType(t2))) < k then k := CtListLen(CtTListOf(CxtFuncPatternType(t2)));
   if nArgs < k then k := nArgs;
   { t1's parameter types with the synthesized arguments, all before t2's
     deduction slots are set up: substituting may instantiate a class
@@ -6409,7 +6409,7 @@ begin
     deduction, which reuses those slots }
   SetLength(subst, k + 1);
   for i := 0 to k - 1 do begin
-    pt1 := CtListAt(CtTList[CxtFuncPatternType(t1)], i);
+    pt1 := CtListAt(CtTListOf(CxtFuncPatternType(t1)), i);
     subst[i] := -1;
     if CtTKind[pt1] = ctkPack then Continue;
     { a parameter type written again is the same type again, synthesized
@@ -6418,9 +6418,9 @@ begin
     a := -1;
     for p := 0 to i - 1 do
       if (a < 0) and (subst[p] >= 0) and
-         (CtTKind[CtListAt(CtTList[CxtFuncPatternType(t1)], p)] = CtTKind[pt1]) and
-         (CtTCv[CtNonRef(CtListAt(CtTList[CxtFuncPatternType(t1)], p))] = CtTCv[CtNonRef(pt1)]) and
-         CxtSamePatternType(CtUnqual(CtNonRef(CtListAt(CtTList[CxtFuncPatternType(t1)], p))), CtUnqual(CtNonRef(pt1))) then a := p;
+         (CtTKind[CtListAt(CtTListOf(CxtFuncPatternType(t1)), p)] = CtTKind[pt1]) and
+         (CtTCv[CtNonRef(CtListAt(CtTListOf(CxtFuncPatternType(t1)), p))] = CtTCv[CtNonRef(pt1)]) and
+         CxtSamePatternType(CtUnqual(CtNonRef(CtListAt(CtTListOf(CxtFuncPatternType(t1)), p))), CtUnqual(CtNonRef(pt1))) then a := p;
     if a >= 0 then begin subst[i] := subst[a]; Continue; end;
     { a non-deduced context (an alias of a dependent member type:
       __type_identity_t<basic_string_view<C, T>>) is a unique type here,
@@ -6477,8 +6477,8 @@ begin
     CxtDedHasVal[i] := False; CxtDedVal[i] := 0; CxtDedPack[i] := -1; CxtDedEnt[i] := -1;
   end;
   for i := 0 to k - 1 do begin
-    pt1 := CtListAt(CtTList[CxtFuncPatternType(t1)], i);
-    pt2 := CtListAt(CtTList[CxtFuncPatternType(t2)], i);
+    pt1 := CtListAt(CtTListOf(CxtFuncPatternType(t1)), i);
+    pt2 := CtListAt(CtTListOf(CxtFuncPatternType(t2)), i);
     if (CtTKind[pt1] = ctkPack) or (CtTKind[pt2] = ctkPack) then begin
       { a pack is less specialized than anything else in its position }
       if CtTKind[pt2] <> ctkPack then Exit;
@@ -6510,12 +6510,12 @@ function CxtRefCvTiebreak(t1, t2, nArgs: Integer): Boolean;
 var i, k, p1, p2, c1, c2: Integer; better, worse: Boolean;
 begin
   better := False; worse := False;
-  k := CtListLen(CtTList[CxtFuncPatternType(t1)]);
-  if CtListLen(CtTList[CxtFuncPatternType(t2)]) < k then k := CtListLen(CtTList[CxtFuncPatternType(t2)]);
+  k := CtListLen(CtTListOf(CxtFuncPatternType(t1)));
+  if CtListLen(CtTListOf(CxtFuncPatternType(t2))) < k then k := CtListLen(CtTListOf(CxtFuncPatternType(t2)));
   if nArgs < k then k := nArgs;
   for i := 0 to k - 1 do begin
-    p1 := CtListAt(CtTList[CxtFuncPatternType(t1)], i);
-    p2 := CtListAt(CtTList[CxtFuncPatternType(t2)], i);
+    p1 := CtListAt(CtTListOf(CxtFuncPatternType(t1)), i);
+    p2 := CtListAt(CtTListOf(CxtFuncPatternType(t2)), i);
     if CtIsRef(p1) and CtIsRef(p2) then begin
       c1 := CtTCv[CtNonRef(p1)]; c2 := CtTCv[CtNonRef(p2)];
       if (c1 <> c2) and ((c2 and not c1) = 0) then better := True;
@@ -6532,7 +6532,7 @@ var l: Integer;
 begin
   Result := False;
   if (t < 0) or (CxtFuncPatternType(t) < 0) then Exit;
-  l := CtTList[CxtFuncPatternType(t)];
+  l := CtTListOf(CxtFuncPatternType(t));
   if CtListLen(l) = 0 then Exit;
   Result := CtTKind[CtListAt(l, CtListLen(l) - 1)] = ctkPack;
 end;
