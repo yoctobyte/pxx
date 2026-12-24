@@ -1,0 +1,54 @@
+# dataclass graph, __init_subclass__ plugins, argparse, configparser, logging
+import argparse, configparser, logging, shlex, sys, io, re, enum, itertools, collections, functools
+from dataclasses import dataclass, field, asdict, replace, fields
+from typing import Any, Callable, ClassVar, Dict, Iterable, List, Optional, Tuple, Type
+class Color(enum.Enum):
+    RED = "r"; GREEN = "g"
+    @classmethod
+    def of(cls, s): return next((c for c in cls if c.value == s), None)
+@dataclass(order=True, frozen=True)
+class Task:
+    pri: int
+    name: str = field(compare=False)
+    deps: Tuple[str, ...] = ()
+    color: Color = field(default=Color.RED, compare=False)
+    registry: ClassVar[Dict[str, "Task"]] = {}
+    def __post_init__(self): Task.registry[self.name] = self
+    def bump(self, n=1): return replace(self, pri=self.pri + n)
+class CycleError(ValueError):
+    def __init__(self, path): super().__init__(" -> ".join(path)); self.path = path
+def topo(tasks: Iterable[Task]) -> List[str]:
+    g = {t.name: set(t.deps) for t in tasks}; out, state = [], {}
+    def visit(n, path=()):
+        if state.get(n) == 1: raise CycleError([*path[path.index(n):], n])
+        if n in state: return
+        state[n] = 1
+        for d in sorted(g.get(n, ())): visit(d, path + (n,))
+        state[n] = 2; out.append(n)
+    for n in g: visit(n)
+    return out
+ts = [Task(3, "link", ("cc", "as")), Task(1, "cc", ("cpp",)), Task(2, "as", ("cc",), Color.GREEN), Task(0, "cpp")]
+print(topo(ts), min(ts).name, [t.name for t in sorted(ts, reverse=True)], Color.of("g"), Color.of("z"))
+print(ts[2], asdict(ts[1]), ts[0].bump().pri, [f.name for f in fields(Task)], len(Task.registry))
+try: topo([Task(1, "a", ("b",)), Task(1, "b", ("c",)), Task(1, "c", ("a",))])
+except CycleError as e: print("cycle", e, e.path, isinstance(e, ValueError))
+try: ts[0].pri = 5
+except Exception as e: print(type(e).__name__, e)
+class Plugin:
+    subs: List[Type["Plugin"]] = []
+    def __init_subclass__(cls, /, key=None, **kw): super().__init_subclass__(**kw); cls.key = key or cls.__name__.lower(); Plugin.subs.append(cls)
+    def run(self, arg): raise NotImplementedError(f"{type(self).__name__}.run")
+class Upper(Plugin):
+    def run(self, arg): return arg.upper()
+class Rev(Plugin, key="reverse"):
+    def run(self, arg): return arg[::-1]
+class Nop(Plugin): pass
+for p in Plugin.subs:
+    try: print(p.key, p().run("abc"))
+    except NotImplementedError as e: print("NI", e)
+ap = argparse.ArgumentParser(prog="t"); ap.add_argument("files", nargs="*"); ap.add_argument("-v", "--verbose", action="store_true"); ap.add_argument("--mode", choices=["a", "b"], default="a"); ap.add_argument("-n", type=int)
+a = ap.parse_args(shlex.split("-v --mode b x.c 'y z.c' -n 5")); print(a.files, a.verbose, a.mode, a.n)
+cp = configparser.ConfigParser(); cp.read_string("[s]\na = 1\nb = %(a)s2\n[t]\nflag = yes\n"); print(cp["s"]["b"], cp.getint("s", "a"), cp.getboolean("t", "flag"), cp.sections())
+buf = io.StringIO(); h = logging.StreamHandler(buf); h.setFormatter(logging.Formatter("%(levelname)s:%(name)s:%(message)s")); lg = logging.getLogger("x"); lg.addHandler(h); lg.setLevel(logging.INFO); lg.propagate = False
+lg.info("n=%d %s", 3, "ok"); lg.debug("no"); lg.warning("w"); print(buf.getvalue().split("\n"))
+

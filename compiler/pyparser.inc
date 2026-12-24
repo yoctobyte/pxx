@@ -23453,6 +23453,13 @@ var j, depth, ri, rlo, rhi, i: Integer;
 begin
   Result := False;
   if nm = '' then Exit;
+  { The runtime and lib/rtl/mimic_copy.py call these by name, whatever was
+    lexed so far }
+  if (nm = '__copy__') or (nm = '__deepcopy__') or (nm = '__replace__') or (nm = '__fspath__') then
+  begin
+    Result := True;
+    Exit;
+  end;
   { EVERY Python source range -- see the sibling above. This scanned the main
     file only, so `getattr(o, "gust")` in an IMPORTED MODULE normalised nothing
     and the bound pair was built against a native signature: rc=139, measured

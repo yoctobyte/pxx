@@ -1,0 +1,21 @@
+# asdict of enum members and objects, ClassVar with a value, copy of an enum member
+from dataclasses import dataclass, field, asdict, astuple
+from enum import Enum, IntEnum
+from typing import ClassVar
+import copy, datetime
+class C(Enum): R = "r"; G = [1]
+class I(IntEnum): A = 1
+class P:
+    def __init__(self, x): self.x = x; self.l = [x]
+    def __eq__(self, o): return self.x == o.x
+@dataclass
+class In: a: int = 1
+@dataclass
+class T:
+    c: C; i: I; p: P; d: datetime.date; n: In = field(default_factory=In); e: list = field(default_factory=lambda: [C.R, P(3)])
+    reg: ClassVar[dict] = {}; cnt: ClassVar[int] = 0
+    def __post_init__(self): T.reg[self.c] = self; T.cnt += 1
+t = T(C.R, I.A, P(2), datetime.date(2024, 1, 2)); a = asdict(t)
+print(a["c"], a["i"], a["p"].x, a["p"] is t.p, a["p"].l is t.p.l, a["d"], a["n"], a["e"][0], a["e"][1] == P(3), len(T.reg), T.cnt)
+print(astuple(t)[0] is C.R, copy.deepcopy(C.G) is C.G, copy.copy(I.A) is I.A, copy.deepcopy([C.R, {"k": C.G}])[1]["k"] is C.G, copy.deepcopy(t).c is C.R, [f for f in a])
+

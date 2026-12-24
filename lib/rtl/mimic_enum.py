@@ -22,6 +22,12 @@ class Enum:
     def _enum_cls_(self):
         return type(self).__name__
 
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
     def __repr__(self):
         return "<" + self._enum_cls_() + "." + str(self._name_) + ": " + repr(self._value_) + ">"
 

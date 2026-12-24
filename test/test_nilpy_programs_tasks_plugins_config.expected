@@ -1,0 +1,10 @@
+['cpp', 'cc', 'as', 'link'] cpp ['link', 'as', 'cc', 'cpp'] Color.GREEN None
+Task(pri=2, name='as', deps=('cc',), color=<Color.GREEN: 'g'>) {'pri': 1, 'name': 'cc', 'deps': ('cpp',), 'color': <Color.RED: 'r'>} 4 ['pri', 'name', 'deps', 'color'] 4
+cycle a -> b -> c -> a ['a', 'b', 'c', 'a'] True
+FrozenInstanceError cannot assign to field 'pri'
+upper ABC
+reverse cba
+NI Nop.run
+['x.c', 'y z.c'] True b 5
+12 1 True ['s', 't']
+['INFO:x:n=3 ok', 'WARNING:x:w', '']

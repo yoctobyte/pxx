@@ -6316,6 +6316,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_programs_tasks_plugins_config.npy $(TESTTMP)/test_nilpy_progs926
+	$(TESTTMP)/test_nilpy_progs926 | diff -u test/test_nilpy_programs_tasks_plugins_config.expected -
+	./$(COMPILER) test/test_nilpy_asdict_with_enums_and_objects.npy $(TESTTMP)/test_nilpy_asdenum26
+	$(TESTTMP)/test_nilpy_asdenum26 | diff -u test/test_nilpy_asdict_with_enums_and_objects.expected -
 	./$(COMPILER) test/test_nilpy_programs_logs_files_json.npy $(TESTTMP)/test_nilpy_progs826
 	$(TESTTMP)/test_nilpy_progs826 | diff -u test/test_nilpy_programs_logs_files_json.expected -
 	./$(COMPILER) test/test_nilpy_programs_poly_queue_tree_matrix.npy $(TESTTMP)/test_nilpy_progs726

@@ -15638,11 +15638,39 @@ end;
 
 { One value of asdict/astuple: a dataclass becomes a dict or a tuple, a
   container is rebuilt with its elements converted. }
+var PyDcDepth: Integer = 0;   { > 0: inside an object that is no dataclass, being copied }
+
+function PyDcConvert(const v: Variant; asTuple: Boolean): Variant; forward;
+
+function PyDcCopyObj(const v: Variant): Variant;
+{ copy.deepcopy of an object in a field }
+var i: Integer; found: Boolean; memo: TPyDict;
+begin
+  if PyFindMethByName(PClassRTTI(GetInstanceRTTI(pyvarobj(v))), '__deepcopy__') <> nil then
+  begin
+    memo := TPyDict.Create;
+    Result := pybound_callv1(PyBindMethOf(pyvarobj(v), '__deepcopy__', found), memo);
+    PXXObjRelease(Pointer(memo));
+    Exit;
+  end;
+  if not pyobj_copyable(v) or (PyDcDepth > 100) then
+    raise TypeError.Create('dataclasses.asdict/astuple: a field holds a ''' +
+      PyObjTypeName(pyvarobj(v)) + ''' object, which this runtime does not deep-copy here');
+  Result := pyobj_clone(v);
+  Inc(PyDcDepth);
+  try
+    for i := 0 to pyobj_slot_count(v) - 1 do
+      pyobj_slot_set(Result, i, PyDcConvert(pyobj_slot_get(v, i), False));
+  finally
+    Dec(PyDcDepth);
+  end;
+end;
+
 function PyDcConvert(const v: Variant; asTuple: Boolean): Variant;
 var names, n: AnsiString; d, src: TPyDict; l, ls, ks: TPyList; i: Integer; o: TObject;
 begin
   if (pyvartag(v) <> 7) or (pyvarobj(v) = nil) then begin Result := v; Exit; end;
-  if PyDcNames(v, names) then
+  if (PyDcDepth = 0) and PyDcNames(v, names) then
   begin
     d := nil; l := nil;
     if asTuple then l := TPyList.Create else d := TPyDict.Create;
@@ -15694,8 +15722,7 @@ begin
     if o is TPyList then Result := TPyList(o).copy else Result := v;
     Exit;
   end;
-  raise TypeError.Create('dataclasses.asdict/astuple: a field holds a ''' +
-    PyObjTypeName(Pointer(o)) + ''' object, which this runtime does not deep-copy here');
+  Result := PyDcCopyObj(v);
 end;
 
 function pydc_asdict(const v: Variant): Variant;

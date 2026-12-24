@@ -6295,6 +6295,22 @@ begin
   end;
 end;
 
+{ `reg: ClassVar[dict] = {}` is `reg = {}`: no field, and one dict for the class }
+procedure PySubClassVars(lo: Integer);
+var i, k: Integer;
+begin
+  for i := TokCount - 6 downto lo do
+  begin
+    if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind <> tkColon) or not PyNcLineStart(i, lo) then Continue;
+    k := i + 2;
+    if PyNcIs(k, 'typing') and (Tokens[k + 1].Kind = tkDot) then k := k + 2;
+    if not PyNcIs(k, 'ClassVar') then Continue;
+    Inc(k);
+    if Tokens[k].Kind = tkLBrack then k := PySubClose(k) + 1;
+    if (Tokens[k].Kind = tkAssign) and PySubInClassBody(i, lo) then RemoveTokens(i + 1, k - i - 1);
+  end;
+end;
+
 { Does the def at f list nm among its parameters? }
 function PySubHasParam(f: Integer; const nm: AnsiString): Boolean;
 var k, c: Integer;
@@ -8295,6 +8311,7 @@ begin
   PySubBusy := True;
   PySubOneLineSuites(lo);
   PySubFieldLines(lo);
+  PySubClassVars(lo);
   PySubGlobalUnder(lo);
   PySubPropertyCalls(lo);
   PySubWalrusFirst(lo);
