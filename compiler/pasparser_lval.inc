@@ -1863,6 +1863,21 @@ begin
               consumed, nothing to resync. It was the halt that stopped a file
               at its fifth mistake while fpc reported all fifteen.
               feature-a-error-does-not-halt-so-a-parse-can-be-speculative }
+            { the root constructor of a class that declares none: `T.Create.Go;`
+              bug-p-a-statement-starting-with-the-implicit-create-is-refused }
+            if CaseEqual(fieldName, 'Create') and (not UClsIsRecord[ci]) and (not UClsIsInterface[ci]) and
+               (not PyExprMode) then
+            begin
+              node := AllocNode(AN_CLASSREF);
+              ASTIVal[node] := ci;
+              ASTTk[node] := Ord(tyPointer);
+              node := BuildMetaclassNew(node, ci, -1);
+              tk := tyClass;
+              recName := REC_UCLASS_BASE + ci;
+              ParseCastPostfixSuffix(node, tk, recName, -1, tk, recName, 0, Ord(tyUnknown), REC_NONE);
+              Result := node;
+              Exit;
+            end;
             ErrorIdent := fieldName;
             ErrorRecover('class method not found');
             Result := PoisonValueNode(fieldName, tk, recName);
@@ -1883,6 +1898,7 @@ begin
             node := BuildMetaclassNew(node, ci, mmi);
             tk := tyClass;
             recName := REC_UCLASS_BASE + ci;
+            ParseCastPostfixSuffix(node, tk, recName, -1, tk, recName, 0, Ord(tyUnknown), REC_NONE);
             Result := node;
             Exit;
           end;

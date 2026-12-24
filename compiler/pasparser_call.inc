@@ -5019,6 +5019,16 @@ end;
 function IntrinsicNamesSelfMethodHere: Boolean;
 begin
   Result := False;
+  { ...and a type name with a token of its own: a method Byte or Double hides it.
+    bug-p-a-method-named-like-a-type-is-taken-as-a-cast }
+  if (CurTok.Kind in [tkInteger_T, tkBoolean_T, tkChar_T, tkString_T, tkReal_T, tkLongWord_T,
+                      tkSingle_T, tkDouble_T, tkExtended_T]) and IsPascalFrontend and
+     (not NilPyUserCode) and (CurProc >= 0) and (CurSelfClass >= REC_UCLASS_BASE) and
+     (Tokens[TokPos].Kind = tkLParen) then
+  begin
+    Result := FindUMeth(SelfMemberCi(CurTok.SVal), CurTok.SVal) >= 0;
+    Exit;
+  end;
   if not (CurTok.Kind in [tkRead, tkwrite, tkReadln, tkwriteln]) then Exit;
   if (CurProc < 0) or (CurSelfClass < REC_UCLASS_BASE) then Exit;
   if Tokens[TokPos].Kind <> tkLParen then Exit;

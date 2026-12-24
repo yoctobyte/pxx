@@ -868,6 +868,7 @@ var negConstVal: Int64;   { value of a negated CONSTANT — types the AN_NEG nod
       ParseCastPostfixSuffix carries the equivalent bit (pcMovedOff) as its own
       local, because it is state of the WALK and never of the factor parser.
       refactor-p-three-hand-rolled-postfix-loops }
+    ownMeth: Boolean;       { a method of the enclosing class has this name -- it hides a type }
     exprArityBad: Boolean;  { the bare implicit-Self call's arity pre-check verdict -- see its arm }
     szBitScale: Int64;   { 1 for SizeOf, 8 for bitsizeof -- see the dispatch }
     pcMovedOff: Boolean;    { the pointer-alias cast walk has left the CAST -- see its loop }
@@ -7732,7 +7733,13 @@ begin
         the-constructor and the TYPING half PyIsClassTypeExact fixed: one
         case-insensitive lookup per site, each found separately
         (bug-nilpy-a-lowercase-name-is-hijacked-by-a-case-matching-class). }
-      if (idx < 0) and (procIdx < 0) and IsClassType(name) and
+      { a method of the class hides a TYPE of the same name: `Word(x)` in a class
+        with a method Word is the call, not a cast.
+        bug-p-a-method-named-like-a-type-is-taken-as-a-cast }
+      ownMeth := (idx < 0) and (procIdx < 0) and (qUnit = -1) and
+                 (Tokens[TokPos].Kind = tkLParen) and (not NilPyUserCode) and (CurProc >= 0) and
+                 (CurSelfClass >= REC_UCLASS_BASE) and (FindUMeth(SelfMemberCi(name), name) >= 0);
+      if (idx < 0) and (procIdx < 0) and (not ownMeth) and IsClassType(name) and
          (Tokens[TokPos].Kind = tkLParen) then
       begin
         ci := FindUClass(name);
@@ -7776,7 +7783,7 @@ begin
         the value then feeds `is` / `as` / class casts (blcksock's
         `TObject(SocketList[n]) is TBlockSocket`). No member selectors — the
         root has none. }
-      if (idx < 0) and (procIdx < 0) and (Tokens[TokPos].Kind = tkLParen) and
+      if (idx < 0) and (procIdx < 0) and (not ownMeth) and (Tokens[TokPos].Kind = tkLParen) and
          CaseEqual(name, 'TObject') and (FindUClass(name) < 0) then
       begin
         Next;                  { consume 'TObject' }
@@ -7793,7 +7800,7 @@ begin
         trailing ^ / .field / [i] (mirrors the pointer-alias path). A class name
         already went to AN_CLASS_CAST above; a record name is not a type alias so
         it would otherwise fall through to "unexpected token". }
-      if (idx < 0) and (procIdx < 0) and (Tokens[TokPos].Kind = tkLParen) and
+      if (idx < 0) and (procIdx < 0) and (not ownMeth) and (Tokens[TokPos].Kind = tkLParen) and
          (RecordCastTarget(name) >= REC_UCLASS_BASE) then
       begin
         baseRec := RecordCastTarget(name);   { a record, or an alias of one }
@@ -7879,7 +7886,7 @@ begin
       end;
 
       { C4: pointer-type-alias cast — PFoo(expr) where PFoo = ^TFoo }
-      if (idx < 0) and (procIdx < 0) and (Tokens[TokPos].Kind = tkLParen) then
+      if (idx < 0) and (procIdx < 0) and (not ownMeth) and (Tokens[TokPos].Kind = tkLParen) then
       begin
         aliasIdx := FindTypeAlias(name);
         { ...and, only if that missed, a BUILT-IN pointer name: `PInteger(p)^`. Registered

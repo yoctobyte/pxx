@@ -20392,6 +20392,12 @@ test-core: $(COMPILER)
 	$(TESTTMP)/clsrecmix | diff -u test/test_classes_records_and_rtl_mix.expected -
 	./$(COMPILER) test/test_classes_list_and_stream_members.pas $(TESTTMP)/clsmembers > /dev/null
 	$(TESTTMP)/clsmembers | diff -u test/test_classes_list_and_stream_members.expected -
+	./$(COMPILER) test/test_method_named_like_a_type.pas $(TESTTMP)/methtypename > /dev/null
+	$(TESTTMP)/methtypename | diff -u test/test_method_named_like_a_type.expected -
+	./$(COMPILER) test/test_statement_starts_with_implicit_create.pas $(TESTTMP)/stmtcreate > /dev/null
+	$(TESTTMP)/stmtcreate | diff -u test/test_statement_starts_with_implicit_create.expected -
+	./$(COMPILER) test/test_statement_starts_with_a_constructor.pas $(TESTTMP)/stmtctor > /dev/null
+	$(TESTTMP)/stmtctor | diff -u test/test_statement_starts_with_a_constructor.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:
