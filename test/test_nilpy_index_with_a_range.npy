@@ -24,3 +24,28 @@ for s in (a, t, q):
     print()
 f = a.index
 print(f(2), [1, 2, 1].index(1, 1))
+class Q2:
+    def index(self, x):
+        return -5
+class R2(Q2):
+    def index(self, x, y=2):
+        return y
+def g(s):
+    return s.index("a")
+for v in [["b", "a"], ("a",), Q2(), R2(), "ba"]:
+    try:
+        print(g(v))
+    except ValueError as e:
+        print("bad", e)
+from collections import deque
+class ML(list):
+    pass
+class MO(list):
+    def index(self, x, y=2):
+        return "mine"
+def h(s, *a):
+    return s.index(*a)
+def g2(s):
+    return s.index("a", 1)
+for v in [deque(["b", "a"]), ML(["c", "a"]), ["a", "b", "a"], ("a", "a")]:
+    print(g(v), g2(v), h(v, "a", 0, 2))

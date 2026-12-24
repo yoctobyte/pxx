@@ -312,7 +312,7 @@ type
       v, by PyVarEq — the same content rule count() and `in` already use. index
       RAISES ValueError when absent and remove REMOVES it; a find-style -1
       return would be a different function (feature-nilpy-container-method-gaps). }
-    function index(const v: Variant; start: Int64 = 0; stop: Int64 = 9223372036854775807): Integer;
+    function index(const v: Variant; start: Int64 = 0; stop: Int64 = 2147483647): Integer;
     { returns None, like Python's — a PROCEDURE here meant `r = l.remove(x)`
       read a result that was never written and yielded garbage
       (bug-nilpy-inplace-mutators-do-not-return-none) }
@@ -1236,7 +1236,7 @@ type
     function rotate(n: Integer): Variant; overload;
     function remove(const v: Variant): Variant;
     function count(const v: Variant): Integer;
-    function index(const v: Variant; start: Int64 = 0; stop: Int64 = 9223372036854775807): Integer;
+    function index(const v: Variant; start: Int64 = 0; stop: Int64 = 2147483647): Integer;
     function reverse: Variant;
     function copy: TPyDeque;
     function __copy__: TPyDeque;   { hasattr answers for it, copy.copy calls it }

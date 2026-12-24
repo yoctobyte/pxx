@@ -5,3 +5,12 @@ list.index(x): x not in list | list.index(x): x not in list | list.index(x): x n
 tuple.index(x): x not in tuple | tuple.index(x): x not in tuple | 0 tuple.index(x): x not in tuple | 
 deque.index(x): x not in deque | 2 deque.index(x): x not in deque | deque.index(x): x not in deque | 
 1 2
+1
+0
+-5
+2
+1
+1 1 1
+1 1 1
+0 2 0
+0 1 0

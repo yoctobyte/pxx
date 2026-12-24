@@ -7827,6 +7827,19 @@ begin
   Result := f8(a0, a1, a2, a3, a4, a5, a6, a7);
 end;
 
+function PyOwnIndexMeth(obj: Pointer): Boolean;
+{ Is obj a list, tuple or deque whose index() is pylib's, not a subclass's? }
+var cls, top: PClassRTTI;
+begin
+  Result := False;
+  if not ((TObject(obj) is TPyList) or (TObject(obj) is TPyDeque)) then Exit;
+  cls := GetInstanceRTTI(obj);
+  top := cls;
+  while (top <> nil) and (top^.NamePtr^ <> 'TPyList') and (top^.NamePtr^ <> 'TPyDeque') do
+    top := PClassRTTI(top^.ParentRTTI);
+  Result := (top <> nil) and (PyFindMethCI(cls, 'index') = PyFindMethCI(top, 'index'));
+end;
+
 function PyDynMethL(const recv: Variant; const name, kwspec: AnsiString;
                     args: TPyList): Variant;
 { The worker behind pydyn_methl AND behind pydyn_meth0..4. See the interface
@@ -7847,6 +7860,7 @@ var
   pa: array[0..3] of Variant;
   i, cut, nargs, first, nPos: Integer;
   rest: AnsiString;
+  i1, i2: Int64;
 begin
   Result := pynone;
   nargs := 0;
@@ -7854,6 +7868,15 @@ begin
   obj := nil;
   if PPyRec(@recv)^.VType = 7 then
     obj := Pointer(NativeInt(PPyRec(@recv)^.Payload));
+  { its range has defaults, which a call through the class record does not know }
+  if (obj <> nil) and (name = 'index') and (kwspec = '') and (nargs in [1, 2]) then
+    if PyOwnIndexMeth(obj) then
+    begin
+      PyIndexBounds(args, i1, i2);
+      if TObject(obj) is TPyDeque then Result := Int64(TPyDeque(obj).index(args.at(0), i1, i2))
+      else Result := Int64(TPyList(obj).index(args.at(0), i1, i2));
+      Exit;
+    end;
   { A None receiver reaches here as VT_NULL, not as a nil-payload object, and
     either way there is no class to look in. PyVarTypeNameOf answers
     'NoneType' for it, which is the name CPython puts in this message. }
