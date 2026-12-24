@@ -285,3 +285,14 @@ evaluate, pop), and call arguments go through temps.
   stack protector slot by ldur/stur. Kernel .text 3.0 MB; nft.o 181 KB.
   Left: each call argument still goes through a 16-byte stack slot, and a
   non-pure left operand is pushed around the right.
+
+## Next: stack frames (Rainyday ports, 2026-12-24, on a0fbc6a04f)
+
+No miscompile at either level: twelve boot machines, 157 of 159 units
+(two time limits). But frames are big: summed over the kernel's 4287
+functions with a frame, 440,320 bytes at the default level and 682,672 at
+-O3; deepest measured stack use clang 4800, pxx default 8176, -O3 10240
+bytes. A 16 KiB kernel stack overflowed at -O3 (their send path, fixed on
+their side). Worth measuring where frame bytes go: every local gets its own
+slot (no slot sharing between disjoint scopes), the 16-byte argument temps
+and expression pushes, and -O3's spill/save areas.

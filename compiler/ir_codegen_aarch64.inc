@@ -2482,6 +2482,8 @@ var
   argFpA64: TCallBoolArr;  { AAPCS64 per-ARGUMENT class vector (A64CallVecCap) }
   argIndA64, argAggA64: TCallBoolArr;
   argRegsA64, argSizeA64: TCallIntArr;
+  a64ArgDef, a64ArgOff: TCallIntArr;   { direct C call: a constant argument's node (-1 = pushed); a pushed one's temp offset }
+  a64Pushed, a64OffK: Integer;
   sVal: AnsiString;
   tk, lhsTk, rhsTk: TTypeKind;
   nArgTotal: Integer;   { -O3 W1 last-argument collapse (aarch64): args counted BEFORE the push loop }
@@ -4268,21 +4270,51 @@ begin
           argNode := IRB[node];
           nArgs := 0;
           cdeclDropA64 := 0;
+          a64Pushed := 0;
           while argNode <> -1 do
           begin
-            if ABIA64ParamIsInt128(procIdx, nArgs) then
+            if Length(a64ArgDef) <= nArgs then
+            begin
+              SetLength(a64ArgDef, 2 * nArgs + 16);
+              SetLength(a64ArgOff, 2 * nArgs + 16);
+            end;
+            a64ArgDef[nArgs] := -1;
+            { An integer CONSTANT argument gets no temp: the register (or stack)
+              half below materialises it in place. Only where the parameter is
+              plainly integer-class (or the variadic tail, where an int constant
+              is integer-class too), so the class walk cannot disagree. }
+            if (IRKind[IRA[argNode]] = IR_CONST_INT) and
+               (not ABIA64ParamIsInt128(procIdx, nArgs)) and
+               (not TypeIsFloat(IntToTypeKind(IRTk[IRA[argNode]]))) and
+               ((nArgs >= Procs[procIdx].ParamCount) or
+                ((not TypeIsFloat(Procs[procIdx].Params[nArgs].TypeKind)) and
+                 (Procs[procIdx].Params[nArgs].TypeKind <> tyRecord) and
+                 (Procs[procIdx].Params[nArgs].TypeKind <> tyExtended) and
+                 (not TypeIsInt128(Procs[procIdx].Params[nArgs].TypeKind)))) then
+              a64ArgDef[nArgs] := IRA[argNode]
+            else if ABIA64ParamIsInt128(procIdx, nArgs) then
             begin
               A64I128EmitValue(IRA[argNode]);    { x0:x1, widened to the parameter }
               A64I128Push;                       { the whole 16-byte temp }
+              Inc(a64Pushed);
             end
             else
             begin
               IREmitNodeAarch64(IRA[argNode]);
               EmitI32($F81F0FE0);                { str x0, [sp, #-16]! (arg0 deepest) }
+              Inc(a64Pushed);
             end;
             Inc(nArgs);
             argNode := IRB[argNode];
           end;
+          { a pushed argument's temp: above every argument pushed after it }
+          a64OffK := 0;
+          for i := nArgs - 1 downto 0 do
+            if a64ArgDef[i] < 0 then
+            begin
+              a64ArgOff[i] := a64OffK * 16;
+              Inc(a64OffK);
+            end;
           if (nArgs <> Procs[procIdx].ParamCount) and not ProcVariadic[procIdx] then
             Error('target aarch64: call to ' + Procs[procIdx].Name + ' passes ' + AIntToStr(nArgs)
                   + ' arguments, but it takes ' + AIntToStr(Procs[procIdx].ParamCount));
@@ -4326,7 +4358,7 @@ begin
           A64BuildArgVecN(procIdx, 0, IRB[node], nArgs,
                           argFpA64, argIndA64, argAggA64, argRegsA64, argSizeA64);
           cdeclBlkA64 := ABIA64VecStackBytesN(argRegsA64, argSizeA64, argFpA64, nArgs);
-          if cdeclBlkA64 + nArgs * 16 > 32760 then
+          if cdeclBlkA64 + a64Pushed * 16 > 32760 then
             Error('target aarch64: cdecl call with ' + AIntToStr(nArgs) +
                   ' arguments needs a temp block past the 32760-byte reach of '
                   + 'a scaled LDR immediate');
@@ -4339,7 +4371,15 @@ begin
             ABIA64VecWalkN(argRegsA64, argSizeA64, argFpA64, i, a64Fp, lo, hi);
             if hi >= 0 then
             begin
-              sz := cdeclBlkA64 + (nArgs - 1 - i) * 16;
+              if a64ArgDef[i] >= 0 then
+              begin
+                if a64Fp or argAggA64[i] or A64ArgIsQ(argFpA64[i], argAggA64[i], argSizeA64[i]) then
+                  Error('compiler error: aarch64 deferred constant argument is not integer-class');
+                EmitLoadImmA64(9, IRIVal[a64ArgDef[i]]);
+                EmitI32($F90003E9 or ((hi div 8) shl 10));   { str x9, [sp, #off] }
+                Continue;
+              end;
+              sz := cdeclBlkA64 + a64ArgOff[i];
               A64ArgTempToX9(ABIA64ParamIsInt128(procIdx, i), sz);   { x9 = the argument (its temp's address for an __int128) }
               if argAggA64[i] then
                 A64EmitAggToStack(argSizeA64[i], hi)
@@ -4357,7 +4397,14 @@ begin
           begin
             ABIA64VecWalkN(argRegsA64, argSizeA64, argFpA64, i, a64Fp, lo, hi);
             if hi >= 0 then Continue;
-            sz := cdeclBlkA64 + (nArgs - 1 - i) * 16;
+            if a64ArgDef[i] >= 0 then
+            begin
+              if a64Fp or argAggA64[i] or A64ArgIsQ(a64Fp, argAggA64[i], argSizeA64[i]) then
+                Error('compiler error: aarch64 deferred constant argument is not integer-class');
+              EmitLoadImmA64(lo, IRIVal[a64ArgDef[i]]);       { x[lo] = #k }
+              Continue;
+            end;
+            sz := cdeclBlkA64 + a64ArgOff[i];
             { a plain integer argument straight into its register, not
               through x9 (ldr x9; mov x[lo], x9) }
             if (not ABIA64ParamIsInt128(procIdx, i)) and (not argAggA64[i]) and
@@ -4387,7 +4434,7 @@ begin
             else
               EmitI32($AA0903E0 + lo);           { mov x[lo], x9 }
           end;
-          cdeclDropA64 := cdeclBlkA64 + nArgs * 16;
+          cdeclDropA64 := cdeclBlkA64 + a64Pushed * 16;
           { AGGREGATE RESULT via the AAPCS indirect-result register x8, which the
             callee prologue reads whatever the convention. This arm never set it,
             and until the C-ABI gate flipped nothing returning a struct reached
