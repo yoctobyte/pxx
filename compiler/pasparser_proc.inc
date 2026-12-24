@@ -2891,7 +2891,7 @@ begin
       ptypes[0] := IntToTypeKind(UClsHelperTk[methOwnerCi]);
       ptypesRec[0] := UClsHelperRec[methOwnerCi];
       ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
-      ptypesSem[0] := SEM_NONE;
+      ptypesSem[0] := UClsHelperSem[methOwnerCi];
       { …and the ARRAY target, which UClsHelperTk structurally cannot carry: see
         the matching fork on the decl side, which this must agree with. }
       if UClsHelperArrAi[methOwnerCi] > 0 then

@@ -724,7 +724,7 @@ begin
     if Syms[idx].IsArray then
       mci := FindHelperForArrayType(SymArrAi[idx] - 1)
     else
-      mci := FindHelperForType(Syms[idx].TypeKind, Syms[idx].RecName);
+      mci := FindHelperForSem(Syms[idx].TypeKind, Syms[idx].RecName, SymSemId[idx]);
     { A PROPERTY counts as a member here too, not just a method. FPC declares
       TStringHelper.Length as `property Length: SizeInt read GetLength` over a
       PRIVATE accessor, so a method-only guard makes the single most-used member
@@ -1506,6 +1506,15 @@ begin
           end;
           if helperTk <> tyUnknown then
             ci := FindHelperForType(helperTk, REC_NONE);
+          { an enum's helper, when the name after the dot is one of its methods and
+            not a member of the enum }
+          helperAi := FindEnumType(fieldName);
+          if (helperAi >= 0) and (TokPos < TokCount) and (Tokens[TokPos].Kind = tkIdent) then
+          begin
+            ci := FindHelperForSem(tyInteger, REC_NONE, SemEnum(helperAi));
+            if ci >= 0 then
+              if FindUMeth(ci, GetTokenStr(TokPos)) < 0 then ci := -1;
+          end;
         end;
         if PxxDbgEnabled('a.qual') then WriteLn('PXXDBG a.qual MEMBER field=', fieldName, ' flat=', ci);
         if ci >= 0 then
@@ -2853,6 +2862,20 @@ begin
         (ParseClassRecordSelectors, via RequireValueHasMembers). Each fix's own
         comment explained why the sibling was fine. Neither was.
         bug-p-a-member-on-an-array-element-silently-reads-the-elements-own-bytes }
+      { the same question for a scalar FIELD or dereference, which has no refusal
+        of its own to follow: `r.v.Bump(1)`, `p^.Twice` }
+      if (not isNilPy) and (recName = REC_NONE) and
+         ((ASTKind[node] = AN_FIELD) or (ASTKind[node] = AN_DEREF)) then
+      begin
+        idxHelperNode := TypeHelperOnValue(node, tk);
+        if idxHelperNode >= 0 then
+        begin
+          node := idxHelperNode;
+          recName := REC_NONE;
+          LastExprTk := tk;
+          Continue;
+        end;
+      end;
       if (not isNilPy) and (recName = REC_NONE) and (ASTKind[node] = AN_INDEX) and
          (tk in [tyInteger, tyBoolean, tyChar, tyString, tyInt8, tyUInt8,
                  tyInt16, tyUInt16, tyInt32, tyUInt32, tyInt64, tyUInt64,
@@ -5678,9 +5701,24 @@ begin
     value resolves through the real selector machinery, and asking a helper
     first would shadow a genuine member. }
   if tk in [tyUnknown, tyRecord, tyClass, tyVariant, tyPointer] then Exit;
-  mci := FindHelperForType(tk, REC_NONE);
+  mci := FindHelperForSem(tk, REC_NONE, NodeSemIdOf(valNode));
   if mci < 0 then Exit;
-  if FindUMeth(mci, GetTokenStr(TokPos)) < 0 then Exit;
+  if (FindUMeth(mci, GetTokenStr(TokPos)) < 0) and
+     (FindUProp(mci, GetTokenStr(TokPos)) < 0) then Exit;
+  { An element, field or dereference of the target's own kind IS the receiver:
+    Self is by reference, and `a[1].SetBit(0)` changes the element. }
+  tmpTk := IntToTypeKind(UClsHelperTk[mci]);
+  if ((tmpTk = tk) or ((tmpTk in [tyInteger, tyInt32]) and (tk in [tyInteger, tyInt32]))) and
+     not (tk in [tyString, tyShortString, tyFixedString]) and
+     ((ASTKind[valNode] = AN_FIELD) or (ASTKind[valNode] = AN_DEREF) or
+      ((ASTKind[valNode] = AN_INDEX) and
+       not (IntToTypeKind(ASTTk[ASTLeft[valNode]]) in [tyString, tyAnsiString, tyShortString, tyFixedString]))) then
+  begin
+    callTk := tk;
+    Result := ParseClassRecordSelectors(valNode, REC_UCLASS_BASE + mci, callTk);
+    tk := callTk;
+    Exit;
+  end;
   { The temp takes the HELPER'S declared target type, not the receiver's own.
     FindHelperForType treats frozen tyString and managed tyAnsiString as one
     family on purpose, so a `helper for string` legitimately matches a STRING

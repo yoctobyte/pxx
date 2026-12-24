@@ -839,6 +839,20 @@ begin
   else Result := False;
 end;
 
+function TypeKeywordNamesHelperHere: Boolean;
+{ CurTok is a type's keyword token, followed by `.Name`, and the type has a helper }
+var tk: TTypeKind;
+begin
+  Result := False;
+  if CProgramMode or PyExprMode then Exit;
+  if not (CurTok.Kind in [tkInteger_T, tkBoolean_T, tkChar_T, tkString_T, tkReal_T, tkLongWord_T]) then Exit;
+  if (TokPos + 1 >= TokCount) or (Tokens[TokPos].Kind <> tkDot) or
+     (Tokens[TokPos + 1].Kind <> tkIdent) then Exit;
+  tk := BuiltinTypeNameTk(GetTokenStr(TokPos - 1));
+  if tk = tyUnknown then Exit;
+  Result := FindHelperForType(tk, REC_NONE) >= 0;
+end;
+
 procedure ParseFactorCore;
 var negConstVal: Int64;   { value of a negated CONSTANT — types the AN_NEG node }
     newTmp, newCtorN: Integer;   { extended `New(PObj, Init(..))` -- feature-p-legacy-value-object-types }
@@ -994,7 +1008,9 @@ begin
       is asked FIRST: an unqualified name inside a method means the member, and
       `Self.` is not what disambiguates AWAY from a global -- it is what
       disambiguates TOWARDS the member, so the member has to win here. }
-  if IntrinsicNamesSelfMethodHere or IntrinsicNamesGlobalRoutineHere then
+  { ...and for a type's name before a member of its helper: `Integer.Parse(s)` }
+  if IntrinsicNamesSelfMethodHere or IntrinsicNamesGlobalRoutineHere or
+     TypeKeywordNamesHelperHere then
   begin
     CurTok.Kind := tkIdent;
     if (TokPos - 1) >= 0 then Tokens[TokPos - 1].Kind := tkIdent;

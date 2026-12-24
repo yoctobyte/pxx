@@ -10238,6 +10238,8 @@ begin
           fTk := ParseTypeKind;
           UClsHelperTk[ci] := Ord(fTk);
           UClsHelperRec[ci] := LastTypeRecId;
+          if SemIsEnum(LastTypeSemId) and SemKindMatches(fTk, LastTypeSemId) then
+            UClsHelperSem[ci] := LastTypeSemId;
           { The target's NAME, captured above because ParseTypeKind has consumed it by
             here and an array type is not in the scalar alias table for it to report.
             The CLASS-helper site does not need this: it refuses any target that is not
@@ -10295,6 +10297,8 @@ begin
         fTk := ParseTypeKind;
         UClsHelperTk[ci] := Ord(fTk);
         UClsHelperRec[ci] := LastTypeRecId;
+        if SemIsEnum(LastTypeSemId) and SemKindMatches(fTk, LastTypeSemId) then
+          UClsHelperSem[ci] := LastTypeSemId;
         { The target's NAME, captured above because ParseTypeKind has consumed it by
           here and an array type is not in the scalar alias table for it to report.
           The CLASS-helper site does not need this: it refuses any target that is not

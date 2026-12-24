@@ -2917,6 +2917,7 @@ begin
   UClsHelperTk[UClsCount] := -1;
   UClsHelperArrAi[UClsCount] := 0;   { 0 = target is not an array; explicit for the same reason the line above is }
   UClsHelperRec[UClsCount] := REC_NONE;
+  UClsHelperSem[UClsCount] := SEM_NONE;
   UClsForward[UClsCount] := False;
   { NilPy classes are Python classes: `self.c` and `self.C` are two attributes
     and `def Run` is not `def run` (bug-nilpy-identifiers-are-case-insensitive).
@@ -2992,7 +2993,7 @@ begin
                                           IMPLTAB_UCLS, ci);
 end;
 
-function FindHelperForType(tk: TTypeKind; rec: Integer): Integer;
+function FindHelperForSem(tk: TTypeKind; rec, sem: Integer): Integer;
 { Newest-declared TYPE HELPER whose target matches (tk, rec); -1 if none.
   FPC scoping: the last visible helper wins, hence the downward scan. The two
   string flavours (frozen tyString / managed tyAnsiString) are one family —
@@ -3000,6 +3001,9 @@ function FindHelperForType(tk: TTypeKind; rec: Integer): Integer;
 var i, want, have: Integer; hDbg: Boolean;
 begin
   Result := -1;
+  { LongInt is Integer; an enum is told by its identity alone, never its width }
+  if tk = tyInt32 then tk := tyInteger;
+  if not SemIsEnum(sem) then sem := SEM_NONE;
   want := Ord(tk);
   { PROBE (p.helper): one line per candidate row, with the three numbers that
     decide it -- the row's unit, the unit being compiled, and the verdict. The
@@ -3013,6 +3017,9 @@ begin
   begin
     have := UClsHelperTk[i];
     if have < 0 then continue;
+    if UClsHelperSem[i] <> sem then continue;
+    if sem <> SEM_NONE then have := want
+    else if have = Ord(tyInt32) then have := Ord(tyInteger);
     if hDbg then
       writeln('PXXDBG p.helper row=', i, ' tk=', have, ' rec=', UClsHelperRec[i],
               ' rowunit=', UClsUnitIdx[i], ' rowimpl=', Ord(UClsDeclImpl[i]),
@@ -3028,6 +3035,23 @@ begin
         Exit;
       end;
   end;
+  { SizeInt and the like, with no helper of their own, are the integer of their
+    width }
+  if (tk = tyNativeInt) or (tk = tyNativeUInt) then
+  begin
+    if TARGET_PTR_SIZE = 4 then
+    begin
+      if tk = tyNativeInt then tk := tyInteger else tk := tyUInt32;
+    end
+    else if tk = tyNativeInt then tk := tyInt64
+    else tk := tyUInt64;
+    Result := FindHelperForSem(tk, rec, sem);
+  end;
+end;
+
+function FindHelperForType(tk: TTypeKind; rec: Integer): Integer;
+begin
+  Result := FindHelperForSem(tk, rec, SEM_NONE);
 end;
 
 function ClassHelperRecFor(recId: Integer; const memberName: AnsiString): Integer;

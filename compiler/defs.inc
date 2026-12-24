@@ -9233,6 +9233,7 @@ var
   UClsEnumCurrentP  : array[0..MAX_UCLASS-1] of Integer;
   UClsHelperTk : array[0..MAX_UCLASS-1] of Integer;  { record/type HELPER: Ord(target TTypeKind), -1 = not a helper }
   UClsHelperArrAi : array[0..MAX_UCLASS-1] of Integer;  { record/type HELPER whose target is a named ARRAY type (`record helper for TArr`): that ArrType row index PLUS ONE, 0 = the target is not an array. THE THIRD CARRIER, and it exists because there is no tyArray in TTypeKind at all -- a helper's target was representable as a scalar kind (UClsHelperTk) or a record id (UClsHelperRec) and an array is NEITHER, so ParseTypeKind answered its unknown-name default (tyInteger) and every consumer then read Self as an Integer. STORED +1 for exactly the reason AliasSemId is: 0 is a VALID ArrType index, so an unwritten row would read as "the helper targets array type 0" -- and an unwritten row is precisely how the fact went missing the first time. With the bias, a row nobody wrote means NONE and the omission is inert. bug-p-self-in-a-record-helper-for-a-dynamic-array-types-as-integer }
+  UClsHelperSem : array[0..MAX_UCLASS-1] of Integer; { helper whose target is an ENUM: that enum's SemId, else SEM_NONE. An enum's kind is an integer's, so by kind alone its helper served every Integer }
   UClsHelperRec : array[0..MAX_UCLASS-1] of Integer; { helper target's rec id (REC_NONE for scalars/strings) }
   { Class-name aliases (`TOptionList = TList;`) — FindUClass resolves the alias
     to the target class row, so every class-name consumer (var decls,
