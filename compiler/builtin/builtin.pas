@@ -277,6 +277,8 @@ function __pxxPos(const sub, s: AnsiString): Integer;
 { `UpCase(s)`, `Pos(sub, s, offset)` and `Space(n)`: the rest of that System
   family (FPC 3.2.2 astrings.inc / sstrings.inc). }
 function __pxxUpCaseStr(const s: AnsiString): AnsiString;
+function __pxxLowCase(c: Char): Char;
+function __pxxLowCaseStr(const s: AnsiString): AnsiString;
 function __pxxPosFrom(const sub, s: AnsiString; offset: Integer): Integer;
 function __pxxSpace(n: Integer): AnsiString;
 
@@ -2614,6 +2616,18 @@ end;
 function __pxxSqrDbl(d: Double): Double;
 begin
   Result := d * d;
+end;
+
+function __pxxLowCase(c: Char): Char;
+begin
+  if (c >= 'A') and (c <= 'Z') then Result := Chr(Ord(c) + 32) else Result := c;
+end;
+
+function __pxxLowCaseStr(const s: AnsiString): AnsiString;
+var i: Integer;
+begin
+  Result := s;
+  for i := 1 to Length(Result) do Result[i] := __pxxLowCase(Result[i]);
 end;
 
 function __pxxUpCase(c: Char): Char;

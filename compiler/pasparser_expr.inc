@@ -7279,8 +7279,9 @@ begin
         Exit;
       end;
 
-      { UpCase(c): System intrinsic -> __pxxUpCase helper (Char->Char, eval-once). }
-      if CaseEqual(name, 'UpCase') and (procIdx < 0) and (Tokens[TokPos].Kind = tkLParen) then
+      { UpCase(c) and LowerCase(c): System intrinsics -> the __pxxUpCase and
+        __pxxLowCase helpers (Char->Char, eval-once). }
+      if (CaseEqual(name, 'UpCase') or CaseEqual(name, 'LowerCase')) and (procIdx < 0) and (Tokens[TokPos].Kind = tkLParen) then
       begin
         Next; Expect(tkLParen, '(');
         ParseExpr; node := CurASTNode;
@@ -7289,8 +7290,9 @@ begin
           a..z only, a new string. Picked by the argument's type. }
         if IntToTypeKind(ASTTk[node]) in [tyString, tyAnsiString, tyFixedString, tyVariant] then
         begin
-          helperPi := FindProc('__pxxUpCaseStr');
-          if helperPi < 0 then Error('UpCase: builtin helper unavailable (needs the builtin unit; not on ESP)');
+          if CaseEqual(name, 'UpCase') then helperPi := FindProc('__pxxUpCaseStr')
+          else helperPi := FindProc('__pxxLowCaseStr');
+          if helperPi < 0 then Error(name + ': builtin helper unavailable (needs the builtin unit; not on ESP)');
           argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := node;
           CurASTNode := AllocNode(AN_CALL); ASTIVal[CurASTNode] := helperPi;
           { the helper's own result kind -- frozen under -uPXX_MANAGED_STRING;
@@ -7299,8 +7301,9 @@ begin
           LastExprTk := Procs[helperPi].RetType;
           Exit;
         end;
-        helperPi := FindProc('__pxxUpCase');
-        if helperPi < 0 then Error('UpCase: builtin helper unavailable (needs the builtin unit; not on ESP)');
+        if CaseEqual(name, 'UpCase') then helperPi := FindProc('__pxxUpCase')
+        else helperPi := FindProc('__pxxLowCase');
+        if helperPi < 0 then Error(name + ': builtin helper unavailable (needs the builtin unit; not on ESP)');
         argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := node;
         CurASTNode := AllocNode(AN_CALL); ASTIVal[CurASTNode] := helperPi;
         ASTLeft[CurASTNode] := argSeq; ASTTk[CurASTNode] := Ord(tyChar);

@@ -694,6 +694,7 @@ function LastDelimiter(const Delimiters, S: AnsiString): Integer;
 function UpCase(c: Char): Char;
 function UpCase(const s: AnsiString): AnsiString;
 function UpperCase(const s: AnsiString): AnsiString;
+function LowerCase(c: Char): Char;
 function LowerCase(const s: AnsiString): AnsiString;
 { FPC Ansi* variants: locale-aware there, plain ASCII here (this RTL is
   byte/ASCII throughout — same shape Synapse expects for header tokens). }
@@ -2227,6 +2228,14 @@ end;
 function AnsiLowerCase(const s: AnsiString): AnsiString;
 begin
   Result := LowerCase(s);
+end;
+
+function LowerCase(c: Char): Char;
+begin
+  if (c >= 'A') and (c <= 'Z') then
+    Result := Chr(Ord(c) + 32)
+  else
+    Result := c;
 end;
 
 function LowerCase(const s: AnsiString): AnsiString;

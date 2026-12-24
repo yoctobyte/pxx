@@ -1176,6 +1176,7 @@ begin
      (cpi >= 0) and (cpi < ProcCount) and
      (pi >= 0) and (pi < Procs[cpi].ParamCount) and
      (ParamStoredKind(cpi, pi) = tyPointer) and
+     (not ASTNodeIsWholeArray(argNode)) and   { an array of Char does decay }
      (not CProgramMode) and (not PyExprMode) then
     Error('argument type: a Char VALUE is not a PChar — only a character '
           + 'CONSTANT converts (fpc refuses this too)');

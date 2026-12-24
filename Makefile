@@ -20690,6 +20690,18 @@ test-core: $(COMPILER)
 	$(TESTTMP)/oaelem | diff -u test/test_open_array_overload_by_element.expected -
 	./$(COMPILER) test/test_open_array_overload_short_and_managed_strings.pas $(TESTTMP)/oastr > /dev/null
 	$(TESTTMP)/oastr | diff -u test/test_open_array_overload_short_and_managed_strings.expected -
+	./$(COMPILER) test/test_strutils_search_soundex_roman.pas $(TESTTMP)/strurest > /dev/null
+	$(TESTTMP)/strurest | diff -u test/test_strutils_search_soundex_roman.expected -
+	./$(COMPILER) test/test_strutils_edge_cases.pas $(TESTTMP)/struedge > /dev/null
+	$(TESTTMP)/struedge | diff -u test/test_strutils_edge_cases.expected -
+	./$(COMPILER) test/test_lowercase_of_a_char_without_sysutils.pas $(TESTTMP)/lowchar > /dev/null
+	$(TESTTMP)/lowchar | diff -u test/test_lowercase_of_a_char_without_sysutils.expected -
+	./$(COMPILER) test/test_char_array_argument_beside_a_literal.pas $(TESTTMP)/chararrlit > /dev/null
+	$(TESTTMP)/chararrlit | diff -u test/test_char_array_argument_beside_a_literal.expected -
+	./$(COMPILER) test/test_absolute_over_a_record_field.pas $(TESTTMP)/absfield > /dev/null
+	$(TESTTMP)/absfield | diff -u test/test_absolute_over_a_record_field.expected -
+	./$(COMPILER) test/test_absolute_over_a_nested_field.pas $(TESTTMP)/absnested > /dev/null
+	$(TESTTMP)/absnested | diff -u test/test_absolute_over_a_nested_field.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

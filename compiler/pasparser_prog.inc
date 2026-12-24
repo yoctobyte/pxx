@@ -2338,7 +2338,7 @@ begin
       builtin unit (see ParseFactor); pull it so they resolve. ESP can't. }
     if (Tokens[i].Kind = tkIdent) and (i + 1 < TokCount) and
        (Tokens[i + 1].Kind = tkLParen) and
-       (TokenCaseEqual(i, 'upcase') or TokenCaseEqual(i, 'pos') or
+       (TokenCaseEqual(i, 'upcase') or TokenCaseEqual(i, 'lowercase') or TokenCaseEqual(i, 'pos') or
         TokenCaseEqual(i, 'roldword') or TokenCaseEqual(i, 'rordword') or
         TokenCaseEqual(i, 'rolqword') or TokenCaseEqual(i, 'rorqword') or
         { the __pxxSwap* helpers behind SwapEndian/BEtoN/NtoBE }

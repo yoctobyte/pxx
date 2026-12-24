@@ -1017,6 +1017,10 @@ begin
     feature-a-crtl-sigaction-cannot-honour-sa-siginfo }
   name := 'PXX_HAS_SIGINFO';
   PasDefine(name);
+  { `absolute` takes a record field: SysUtils lays DecimalSeparator and the
+    like over DefaultFormatSettings with it. Same reason, same retirement. }
+  name := 'PXX_ABSOLUTE_FIELD';
+  PasDefine(name);
   name := 'CPU64';
   PasDefine(name);
   name := 'CPUX86_64';

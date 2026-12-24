@@ -1,0 +1,16 @@
+A261 P123 H555 G210 X000 L430 1120 T30000 9592638 R16300 154 R 40953
+IIII:- 4 4 IIIII:- - 5 VV:- - 10 IX:9 9 9 VIIII:- 9 9 MMMM:- 4000 4000 MMMMM:- 5000 5000 IM:- - 999 XM:- - 990 IXI:- - 10 LXXXX:- 90 90 IVI:- - 5 IIX:- - 10 abc:- - - :0 0 0 MDCLXVI:1666 1666 1666 
+-1,234 1  123,4.5
+ab| cd ef |
+nosep||
+|lead x|
+0 0 0 2 2 4 4 4 0 0 2 2 4 4 6 002010
+0 15 8 15 15 8 0 0 0 nil 11 nil nil 
+1abb 2b2b 2ba
+Exception Amount of search and replace strings don't match
+EConvertError zz is not a valid Roman numeral
+a-b-c2
+a-b.c1
+[ab][c d][e f][gh ij]
+aX a	b| |abcdef|001TRUEFALSETRUETRUETRUE|A.Bc d|0|11111111111111111111111111111111|01|1111111111111111111111111111111111111111111111111111111111111111||6162|1295|q|
+EConvertError "$xyz" is an invalid integer

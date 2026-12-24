@@ -3049,6 +3049,7 @@ var names: array[0..MAX_DECL_NAMES-1] of AnsiString; n, i, idx: Integer; tk: TTy
     isArr, isDyn: Boolean; arrLo, arrHi: Integer; elemTk: TTypeKind;
     initElem: Integer; initVal: Int64;
     absTarget: Integer;   { `x: T absolute y` — y's symbol, or -1 }
+    absOff, absFld, absRec: Integer;   { `x: T absolute y.f`: f's offset in y }
     initDepth, scOff, scLen: Integer;
     vNDims, vRowSpan: Integer;   { the declared array's dimension count and INNERMOST span, for a char-array row literal }
     vIsLocal: Boolean;   { this declaration is inside a routine: elements go to LocalInit*, not PendingInit* }
@@ -3241,6 +3242,7 @@ begin
       target, and it must live in the same scope class (both global, or both local to
       this routine) — anything else is rejected loudly rather than half-supported. }
     absTarget := -1;
+    absOff := 0;
     if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'absolute') then
     begin
       Next;
@@ -3274,6 +3276,30 @@ begin
       if VDIsDyn then
         Error('absolute: a dynamic array cannot overlay a variable');
       Next;
+      { `c: Char absolute d.f.g` -- a field's storage. FPC's SysUtils declares
+        DecimalSeparator so, over DefaultFormatSettings. }
+      absFld := -1;
+      absRec := Syms[absTarget].RecName;
+      while CurTok.Kind = tkDot do
+      begin
+        if absFld < 0 then
+        begin
+          if (Syms[absTarget].TypeKind <> tyRecord) or Syms[absTarget].IsArray then
+            Error('absolute: only a record variable has fields to overlay');
+          if Syms[absTarget].IsRef then
+            Error('absolute: a field of a by-reference parameter cannot be overlaid');
+        end
+        else if (UFldTk[absFld] <> Ord(tyRecord)) or UFldIsArray[absFld] then
+          Error('absolute: only a record field has fields to overlay');
+        Next;
+        if (CurTok.Kind <> tkIdent) or (absRec < REC_UCLASS_BASE) then
+          Error('absolute: expected a field name');
+        absFld := FindUField(absRec - REC_UCLASS_BASE, CurTok.SVal);
+        if absFld < 0 then Error('absolute: unknown field ' + CurTok.SVal);
+        absOff := absOff + UFldOff_[absFld];
+        absRec := UFldRec_[absFld];
+        Next;
+      end;
     end;
 
 	    grpN := n;
@@ -3334,7 +3360,7 @@ begin
 	          register residency, and copying skParam onto the overlay segfaults
 	          because the two Kinds differ in PROLOGUE SPILL, not in address
 	          space.) bug-a-absolute-cannot-overlay-an-untyped-var-parameter }
-	        Syms[idx].Offset := Syms[absTarget].Offset;
+	        Syms[idx].Offset := Syms[absTarget].Offset + absOff;
 	        { Two symbol indices, ONE slot -- and this is the only alias in the
 	          language that takes no ADDRESS, so the IR_LEA/IR_SLOTADDR scan that
 	          every register-residency and inlining guard runs cannot see it. Six
