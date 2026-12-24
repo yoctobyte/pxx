@@ -53237,14 +53237,30 @@ begin
   end;
 end;
 
+var
+  PyClassToks: array of Integer;   { the token of every `class Name` below PyClassToksEnd }
+  PyClassToksN, PyClassToksEnd: Integer;
+
 function PyNameIsAClass(const nm: AnsiString): Boolean;
-{ Does the program hold a `class nm`? By tokens: it may not be parsed yet. }
+{ Does the program hold a `class nm`? By tokens: it may not be parsed yet.
+  The parameter typer asks once per argument of every call site it reads, and
+  the stream holds the run-time library too, so the scan keeps its place. }
 var k: Integer;
 begin
+  if TokCount < PyClassToksEnd then begin PyClassToksN := 0; PyClassToksEnd := 0; end;
+  while PyClassToksEnd < TokCount - 1 do
+  begin
+    if (Tokens[PyClassToksEnd].Kind = tkClass) and (Tokens[PyClassToksEnd + 1].Kind = tkIdent) then
+    begin
+      if PyClassToksN >= Length(PyClassToks) then SetLength(PyClassToks, PyClassToksN * 2 + 64);
+      PyClassToks[PyClassToksN] := PyClassToksEnd;
+      Inc(PyClassToksN);
+    end;
+    Inc(PyClassToksEnd);
+  end;
   Result := True;
-  for k := 0 to TokCount - 2 do
-    if (Tokens[k].Kind = tkClass) and (Tokens[k + 1].Kind = tkIdent) and
-       (GetTokenStr(k + 1) = nm) then Exit;
+  for k := 0 to PyClassToksN - 1 do
+    if GetTokenStr(PyClassToks[k] + 1) = nm then Exit;
   Result := False;
 end;
 
@@ -59333,7 +59349,7 @@ end;
   every `os.X`, `os.path.X`, their aliases, and what a from-import names. A name
   of the table that is not called wants the module too: there it is a function
   to refer to. }
-function PyOsNeedsModule: Boolean;
+function PyOsNeedsModuleScan: Boolean;
 var i, n: Integer; nm, m, root: AnsiString; inImp: Boolean;
     alName, alRoot: array[0..15] of AnsiString; alN: Integer;
 
@@ -59425,6 +59441,21 @@ begin
        (PyStdlibCallProc(root + '.' + m) = '') then Exit;
   end;
   Result := False;
+end;
+
+var
+  PyOsAskedAt: Integer;       { the token count PyOsNeedsModuleScan last read }
+  PyOsAnswer: Boolean;
+
+function PyOsNeedsModule: Boolean;
+{ Every `import os` asks, and the scan reads the whole stream: once per state
+  of it. The stream only grows, so a yes stays one. }
+begin
+  if (PyOsAskedAt = 0) or (TokCount < PyOsAskedAt) or
+     ((TokCount > PyOsAskedAt) and not PyOsAnswer) then
+    PyOsAnswer := PyOsNeedsModuleScan;
+  PyOsAskedAt := TokCount;
+  Result := PyOsAnswer;
 end;
 
 function PyImportRootHasNoBackingUnit(const root: AnsiString): Boolean;

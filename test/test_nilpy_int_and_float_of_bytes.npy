@@ -3,9 +3,9 @@ def f(x):
 def g(x):
     return float(x)
 print(f(b"30"), f(bytearray(b" -7 ")), g(b"1.5"), int(b"12"), int(b"ff", 16), f("8"))
-for h, bad in ((f, b"zz"), (g, b"q"), (f, [1]), (f, None), (g, [1]), (f, b"")):
+for conv, bad in ((f, b"zz"), (g, b"q"), (f, [1]), (f, None), (g, [1]), (f, b"")):
     try:
-        h(bad)
+        conv(bad)
     except (ValueError, TypeError) as e:
         print(type(e).__name__, e)
 print(int(b"ff", 16))
