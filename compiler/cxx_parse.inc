@@ -80,6 +80,7 @@ var
   CpBoundScope: array of Integer;
   CpNestedDefHook: TCpNestedDefHook = nil;   { cxx_template's CxtRefreshNestedClones }
   CpAliasTypeHook: TCpAliasTypeHook = nil;   { cxx_template's CxtAliasType }
+  CpAliasIdHook: TCpAliasTypeHook = nil;   { cxx_template's CxtAliasTemplateId }
   CpAliasTargetHook: TCpAliasTypeHook = nil;   { cxx_template's CxtAliasTarget }
   CpAliasIsInstanceHook: TCpAliasIsInstanceHook = nil;   { cxx_template's CxtAliasIsInstance }
   CpMemberAliasHook: TCpMemberAliasHook = nil;   { cxx_template's CxtMemberAliasType }

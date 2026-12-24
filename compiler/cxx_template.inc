@@ -5262,6 +5262,31 @@ begin
   CxtSubstFailed := failed;
 end;
 
+{ CpAliasIdHook: the template-id that alias template-id t names, its
+  arguments substituted, dependent ones too (`DomTreeBase<BlockT>`, an
+  alias of DominatorTreeBase<BlockT, false>): no class is instantiated, the
+  result is a template-id itself. -1 when t is no such alias specialization }
+function CxtAliasTemplateId(t: Integer): Integer;
+var failed: Boolean; u, tg: Integer;
+begin
+  Result := -1;
+  u := CtUnqual(t);
+  if (CtTKind[u] <> ctkSpecial) or (CtTList[u] < 0) or (CxtAliasOf(CtTDecl[u]) < 0) then Exit;
+  tg := CtDType[CxtAliasOf(CtTDecl[u])];
+  if (tg < 0) or (CtTKind[CtUnqual(tg)] <> ctkSpecial) or (CxtAliasOf(CtTDecl[CtUnqual(tg)]) >= 0) then Exit;
+  { dependent arguments only: concrete ones would instantiate the class at
+    parse time (CxtAliasType) }
+  if not CxtArgsDependent(CtTList[u]) then Exit;
+  failed := CxtSubstFailed;
+  CxtSubstFailed := False;
+  CxtPushCtx(CxtParams(CtTDecl[u]), CtTList[u]);
+  Result := CxtSubstType(tg);
+  CxtPopCtx;
+  if CxtSubstFailed or (Result = u) or (CtTKind[CtUnqual(Result)] <> ctkSpecial) then Result := -1
+  else Result := CtTyCv(Result, CtTCv[t]);
+  CxtSubstFailed := failed;
+end;
+
 { CpAliasIsInstanceHook: does alias template-id t (`TimePoint<>`, an alias
   of time_point<system_clock, D>) name class instance cl? t's arguments,
   its defaults filled in, are put into the alias target's template-id
@@ -5363,6 +5388,7 @@ procedure CxtInstallParserHooks;
 begin
   CpMemberAliasHook := @CxtMemberAliasType;
   CpAliasIsInstanceHook := @CxtAliasIsInstance;
+  CpAliasIdHook := @CxtAliasTemplateId;
   CpAliasTypeHook := @CxtAliasType;
   CpAliasTargetHook := @CxtAliasTarget;
   CpSpecScopeHook := @CxtSpecScope;

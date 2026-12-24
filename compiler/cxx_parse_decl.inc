@@ -555,6 +555,22 @@ begin
       if CpSameRedeclType0(x, y) then begin Result := True; Exit; end;
     end;
   end;
+  { two template-ids, one written through an alias template of the other
+    (`DomTreeBase<BlockT>` for DominatorTreeBase<BlockT, false>): llvm
+    GenericLoopInfoImpl.h's out-of-class LoopInfoBase::analyze, declared
+    with the class template's name. Not matched, it was a second analyze
+    and `LI.analyze (DT)` was ambiguous (LoopInfoTest.cpp) }
+  if Assigned(CpAliasIdHook) and (CtTKind[CtUnqual(a)] = ctkSpecial) and (CtTKind[CtUnqual(b)] = ctkSpecial) then
+  begin
+    x := CpAliasIdHook(a);
+    y := CpAliasIdHook(b);
+    if (x >= 0) or (y >= 0) then
+    begin
+      if x < 0 then x := a;
+      if y < 0 then y := b;
+      if CpSameRedeclType0(x, y) then begin Result := True; Exit; end;
+    end;
+  end;
   x := -1; y := -1;
   if CtTKind[CtUnqual(b)] = ctkClass then x := CpAliasTypeHook(a);
   if CtTKind[CtUnqual(a)] = ctkClass then y := CpAliasTypeHook(b);
