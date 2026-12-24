@@ -1,0 +1,27 @@
+# class M(TypedDict) makes and describes dicts
+from typing import TypedDict, NotRequired, List, Dict
+class M(TypedDict, total=False):
+    """A movie."""
+    n: str
+    y: int
+class K(M):
+    z: float
+class Outer(TypedDict):
+    inner: M
+    many: List[M]
+    opt: NotRequired[int]
+m: M = {'n': 'x'}
+def f(m: M) -> K:
+    k: K = {'z': 1.5, 'n': m['n']}
+    return k
+print(f(m), f(m).get('y'), m.get('n'))
+for a, b in f(m).items(): print(a, b)
+o: Outer = {"inner": m, "many": [m, M(n="q", y=2)]}
+print(o["inner"]["n"], o["many"][1]["y"], len(o["many"]))
+def tot(ms: List[M]) -> int:
+    return sum(q.get("y", 0) for q in ms)
+print(tot(o["many"]))
+idx: Dict[str, M] = {q["n"]: q for q in o["many"]}
+print(sorted(idx))
+print(M(n="z"), type(m).__name__, "y" in m)
+

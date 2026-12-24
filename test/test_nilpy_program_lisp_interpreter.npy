@@ -1,0 +1,67 @@
+# A lisp interpreter over typing under an alias
+#!/usr/bin/env python3
+"""doc"""
+from __future__ import annotations
+import sys, os, re, enum, textwrap, typing as t, dataclasses as dc
+from collections import defaultdict, namedtuple
+class Kind(enum.IntEnum):
+    LP = enum.auto(); RP = enum.auto(); NUM = enum.auto(); SYM = enum.auto(); STR = enum.auto()
+Tok = namedtuple("Tok", "kind val pos", defaults=(0,))
+SPEC = [(Kind.LP, r"\("), (Kind.RP, r"\)"), (Kind.NUM, r"-?\d+(?:\.\d+)?"), (Kind.STR, r'"[^"]*"'), (Kind.SYM, r"[^\s()]+")]
+RX = re.compile("|".join(f"(?P<{k.name}>{p})" for k, p in SPEC))
+def lex(s): return [Tok(Kind[m.lastgroup], m.group(), m.start()) for m in RX.finditer(s)]
+class Sym(t.NamedTuple):
+    name: str
+    def __repr__(self): return self.name
+class LispError(Exception): pass
+def parse(toks):
+    stack = [[]]
+    for tk in toks:
+        if tk.kind == Kind.LP: stack.append([])
+        elif tk.kind is Kind.RP:
+            if len(stack) < 2: raise LispError(f"unexpected ) at {tk.pos}")
+            top = stack.pop(); stack[-1].append(top)
+        else: stack[-1].append({Kind.NUM: lambda v: float(v) if "." in v else int(v), Kind.STR: lambda v: v[1:-1]}.get(tk.kind, Sym)(tk.val))
+    if len(stack) != 1: raise LispError("missing )")
+    return stack[0]
+class Env(dict):
+    def __init__(self, params=(), args=(), outer=None): super().__init__(zip(params, args)); self.outer = outer
+    def find(self, k):
+        e = self
+        while e is not None:
+            if k in e: return e
+            e = e.outer
+        raise LispError(f"unbound: {k}")
+class Lam:
+    def __init__(self, ps, body, env): self.ps, self.body, self.env = ps, body, env
+    def __call__(self, *a):
+        if len(a) != len(self.ps): raise LispError(f"arity {len(a)} != {len(self.ps)}")
+        r = None
+        for b in self.body: r = ev(b, Env(self.ps, a, self.env))
+        return r
+import operator as op, math
+from functools import reduce
+G = Env(); G.update({"+": lambda *a: sum(a), "*": lambda *a: reduce(op.mul, a, 1), "-": lambda a, b=None: -a if b is None else a - b, "<": op.lt, "=": op.eq, "list": lambda *a: list(a), "car": lambda l: l[0], "cdr": lambda l: l[1:], "null?": lambda l: not l, "cons": lambda a, l: [a, *l], "sqrt": math.sqrt, "print": lambda *a: out.append(" ".join(map(str, a)))})
+out = []
+def ev(x, env=G):
+    if isinstance(x, Sym): return env.find(x.name)[x.name]
+    if not isinstance(x, list): return x
+    if not x: return []
+    h, *rest = x
+    if isinstance(h, Sym):
+        match h.name, rest:
+            case "define", [Sym(n), e]: env[n] = ev(e, env); return None
+            case "define", [[Sym(n), *ps], *body]: env[n] = Lam([p.name for p in ps], body, env); return None
+            case "if", [c, a, *b]: return ev(a, env) if ev(c, env) else ev(b[0], env) if b else None
+            case "lambda", [ps, *body]: return Lam([p.name for p in ps], body, env)
+            case "let", [bs, *body]: return Lam([b[0].name for b in bs], body, env)(*[ev(b[1], env) for b in bs])
+            case "quote", [e]: return e
+    f = ev(h, env); return f(*(ev(a, env) for a in rest))
+def run(s): return [r for r in map(ev, parse(lex(s))) if r is not None]
+print(run('(define (fact n) (if (< n 2) 1 (* n (fact (- n 1))))) (fact 20) (fact 25)'), run('(define (map f l) (if (null? l) (list) (cons (f (car l)) (map f (cdr l))))) (map (lambda (x) (* x x)) (list 1 2 3.5))'))
+print(run('(let ((a 2) (b 3)) (+ a b)) (quote (a "b" 1)) (print "hi" 1) (sqrt 16)'), out)
+for bad in ("(", ")", "(foo)", "((lambda (x) x))", "(+ 1 (car (list)))"):
+    try: print(run(bad))
+    except LispError as e: print("LispError:", e)
+    except (IndexError, TypeError) as e: print(type(e).__name__, e)
+

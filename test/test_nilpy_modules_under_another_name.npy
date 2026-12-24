@@ -1,0 +1,82 @@
+# import typing as t, dataclasses as dc, enum as e, collections as c
+import typing as t
+import dataclasses as dc
+import enum as e
+import collections as c
+
+class P(t.NamedTuple):
+    x: int
+    y: int = 2
+
+T = t.TypeVar("T")
+
+class Box(t.Generic[T]):
+    def __init__(self, v: T) -> None:
+        self.v = v
+    def get(self) -> T:
+        return self.v
+
+class Movie(t.TypedDict):
+    name: str
+    year: int
+
+@dc.dataclass
+class A:
+    n: int
+    xs: t.List[int] = dc.field(default_factory=list)
+
+@dc.dataclass(frozen=True, order=True)
+class F:
+    a: int
+    b: t.Optional[str] = None
+
+class Color(e.Enum):
+    RED = e.auto()
+    BLUE = e.auto()
+
+class Perm(e.IntFlag):
+    R = e.auto()
+    W = e.auto()
+
+Q = c.namedtuple("Q", "a b")
+
+def local(items):
+    out = []
+    for t in items:
+        out.append(t.upper())
+    return out
+
+def uses(v: t.Any) -> t.Dict[str, int]:
+    d: t.DefaultDict[str, int] = c.defaultdict(int)
+    for ch in v:
+        d[ch] += 1
+    return dict(d)
+
+print(P(1), P(1, 5).y, Box(3).get())
+m: Movie = {"name": "x", "year": 3}
+print(m["year"], t.cast(int, 4))
+a = A(1); a.xs.append(3); print(a, dc.asdict(a), dc.replace(a, n=9))
+print(F(1) < F(2), F(1, "z"))
+try:
+    F(1).a = 3
+except dc.FrozenInstanceError as err:
+    print("frozen", err)
+print(Color.RED, list(Color), Perm.R | Perm.W, Color(2).name)
+print(Q(1, 2), Q(1, 2)._replace(b=7))
+print(local(["a", "b"]), uses("aab"))
+print(c.Counter("hello").most_common(1), c.OrderedDict(a=1), c.deque([1, 2], maxlen=2))
+print([f.name for f in dc.fields(A)])
+
+import dataclasses
+import typing
+@dataclasses.dataclass(frozen=True)
+class F:
+    a: int
+    b: typing.Optional[int] = None
+    c: list = dataclasses.field(default_factory=list, repr=False)
+print(F(1), hash(F(1, 2)) == hash(F(1, 2)) if False else "x", F(1) == F(1), dataclasses.is_dataclass(F))
+def f():
+    import collections as c
+    return c.Counter("aa")
+print(f())
+

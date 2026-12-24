@@ -1,0 +1,28 @@
+# Optional[int] / float | None class fields keep None apart from 0
+from dataclasses import dataclass, asdict, field
+from typing import Optional
+@dataclass
+class F:
+    a: int
+    b: Optional[int] = None
+    c: float | None = None
+    d: Optional[bool] = None
+    e: Optional[str] = None
+def f(x: F):
+    print(x.b, x.c, x.d, x.e)
+    if x.b is None: print("none")
+    if x.b == 0: print("zero")
+x = F(1)
+print(x); f(x); f(F(1, 0, 0.0, False, "")); print(F(1, 0, 0.0, False, ""))
+print(x == F(1, 0), asdict(x))
+x.b = 4
+x.b += 1
+print(x.b * 2, x)
+class Node:
+    val: Optional[int] = None
+    def __init__(self): self.n: Optional[int] = None
+n = Node(); print(n.val, n.n); n.val = 0; n.n = 0; print(n.val, n.n)
+def g(n: Node):
+    print(n.val, n.n, n.n is None)
+g(n); g(Node())
+

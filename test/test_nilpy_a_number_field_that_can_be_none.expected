@@ -1,0 +1,12 @@
+F(a=1, b=None, c=None, d=None, e=None)
+None None None None
+none
+0 0.0 False 
+zero
+F(a=1, b=0, c=0.0, d=False, e='')
+False {'a': 1, 'b': None, 'c': None, 'd': None, 'e': None}
+10 F(a=1, b=5, c=None, d=None, e=None)
+None None
+0 0
+0 0 False
+None None True

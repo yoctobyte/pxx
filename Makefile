@@ -6316,6 +6316,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_program_lisp_interpreter.npy $(TESTTMP)/test_nilpy_lispinterp26
+	$(TESTTMP)/test_nilpy_lispinterp26 | diff -u test/test_nilpy_program_lisp_interpreter.expected -
+	./$(COMPILER) test/test_nilpy_typeddict_classes.npy $(TESTTMP)/test_nilpy_typeddict26
+	$(TESTTMP)/test_nilpy_typeddict26 | diff -u test/test_nilpy_typeddict_classes.expected -
+	./$(COMPILER) test/test_nilpy_a_number_field_that_can_be_none.npy $(TESTTMP)/test_nilpy_optnumfield26
+	$(TESTTMP)/test_nilpy_optnumfield26 | diff -u test/test_nilpy_a_number_field_that_can_be_none.expected -
+	./$(COMPILER) test/test_nilpy_modules_under_another_name.npy $(TESTTMP)/test_nilpy_modalias26
+	$(TESTTMP)/test_nilpy_modalias26 | diff -u test/test_nilpy_modules_under_another_name.expected -
 	./$(COMPILER) test/test_nilpy_evaluation_order_of_a_subscript_store.npy $(TESTTMP)/test_nilpy_subscriptstoreorder26
 	$(TESTTMP)/test_nilpy_subscriptstoreorder26 | diff -u test/test_nilpy_evaluation_order_of_a_subscript_store.expected -
 	./$(COMPILER) test/test_nilpy_a_module_s_functions_beside_the_unit_math.npy $(TESTTMP)/test_nilpy_ownnorm26

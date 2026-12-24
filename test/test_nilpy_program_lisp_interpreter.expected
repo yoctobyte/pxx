@@ -1,0 +1,7 @@
+[2432902008176640000, 15511210043330985984000000] [[1, 4, 12.25]]
+[5, [a, 'b', 1], 4.0] ['hi 1']
+LispError: missing )
+LispError: unexpected ) at 0
+LispError: unbound: foo
+LispError: arity 0 != 1
+IndexError list index out of range

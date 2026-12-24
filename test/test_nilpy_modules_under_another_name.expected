@@ -1,0 +1,12 @@
+P(x=1, y=2) 5 3
+3 4
+A(n=1, xs=[3]) {'n': 1, 'xs': [3]} A(n=9, xs=[3])
+True F(a=1, b='z')
+frozen cannot assign to field 'a'
+Color.RED [<Color.RED: 1>, <Color.BLUE: 2>] 3 BLUE
+Q(a=1, b=2) Q(a=1, b=7)
+['A', 'B'] {'a': 2, 'b': 1}
+[('l', 2)] OrderedDict({'a': 1}) deque([1, 2], maxlen=2)
+['n', 'xs']
+F(a=1, b=None) x True True
+Counter({'a': 2})

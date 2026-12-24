@@ -8410,8 +8410,140 @@ begin
   end;
 end;
 
+function PySubBareIn(const nm: AnsiString; d, lo: Integer): Boolean;
+{ Does def d (-1: the module's own level), or a def around it, mention nm other
+  than as `nm.x`, an attribute, a keyword argument's name or an import's? }
+var k: Integer;
+begin
+  Result := True;
+  for k := lo + 1 to TokCount - 2 do
+    if PyNcIs(k, nm) and (Tokens[k + 1].Kind <> tkDot) and (Tokens[k - 1].Kind <> tkDot) and
+       not PyNcIs(k - 1, 'as') and
+       not (PyNcLineStart(k, lo) and PySubInClassBody(k, lo)) and   { a class's own name }
+       not ((Tokens[k + 1].Kind = tkAssign) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) and
+            (PySubDefOf(k, lo) <> d)) then
+    begin
+      if PySubDefOf(k, lo) = d then Exit;
+      if (d >= 0) and (PySubDefOf(k, lo) >= 0) and (PySubDefOf(k, lo) < d) and
+         (PyNcEnd(PySubDefOf(k, lo)) > d) then Exit;
+    end;
+  Result := False;
+end;
+
+{ `import typing as t`: the passes and the parser know what `typing.NamedTuple`,
+  `dataclasses.field` or `enum.auto` is by the module's own name. The import
+  binds that name too, and `t.x` is written with it wherever t is the module:
+  a scope that mentions a bare `t` has, or may have, one of its own. }
+procedure PySubModAlias(lo: Integer);
+var i, k, d: Integer; m, a: AnsiString; b: TPyTokBuf; ok: Boolean;
+begin
+  i := lo;
+  while i < TokCount - 4 do
+  begin
+    if (Tokens[i].Kind = tkAt) and PyNcIs(i + 1, 'dataclasses') and (Tokens[i + 2].Kind = tkDot) and
+       PyNcIs(i + 3, 'dataclass') then RemoveTokens(i + 1, 2);
+    if PyNcIs(i, 'dataclasses') and (Tokens[i + 1].Kind = tkDot) and PyNcIs(i + 2, 'FrozenInstanceError') then
+      RemoveTokens(i, 2);
+    if (Tokens[i].Kind in [tkUses, tkComma]) and (Tokens[i + 1].Kind = tkIdent) and PyNcIs(i + 2, 'as') and
+       (Tokens[i + 3].Kind = tkIdent) and (Tokens[i + 4].Kind in [tkComma, tkNewline, tkSemicolon]) then
+    begin
+      m := PyLexTokText(i + 1);
+      a := PyLexTokText(i + 3);
+      ok := (m <> a) and ((m = 'typing') or (m = 'dataclasses') or (m = 'enum') or (m = 'collections'));
+      { an `import` line, not a `from` one }
+      k := i;
+      while ok and (k > lo) and not (Tokens[k].Kind in [tkUses, tkNewline, tkSemicolon]) do Dec(k);
+      if ok and ((Tokens[k].Kind <> tkUses) or not PyNcLineStart(k, lo)) then ok := False;
+      { the module's own name must be free }
+      if ok then
+        for k := lo to TokCount - 2 do
+          if PyNcIs(k, m) and not (Tokens[k - 1].Kind in [tkDot, tkUses, tkComma]) and
+             not PyNcIs(k - 1, 'from') and (Tokens[k + 1].Kind <> tkDot) then ok := False;
+      if ok then
+      begin
+        for k := lo to TokCount - 2 do
+          if PyNcIs(k, a) and (Tokens[k + 1].Kind = tkDot) and (Tokens[k - 1].Kind <> tkDot) then
+          begin
+            d := PySubDefOf(k, lo);
+            if not PySubBareIn(a, d, lo) then PyNcSetName(k, m);
+          end;
+        PyTbInit(b);
+        PyTbAdd(b, tkIdent, m, Tokens[i + 1].Line);
+        PyTbAdd(b, tkComma, '', Tokens[i + 1].Line);
+        PyTbInsert(i + 1, b);
+        Inc(i, 5);
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
+{ `typing.Optional[int]` is `Optional[int]`: the parser has the names of typing
+  without their module. Not where the program has something else of that name. }
+procedure PySubTypingNames(lo: Integer);
+var i, k: Integer; nm: AnsiString; free: Boolean;
+begin
+  i := lo + 1;
+  while i < TokCount - 3 do
+  begin
+    if PyNcIs(i, 'typing') and (Tokens[i + 1].Kind = tkDot) and (Tokens[i + 2].Kind = tkIdent) and
+       (Tokens[i - 1].Kind <> tkDot) and not PyNcIs(i - 1, 'from') and (Tokens[i - 1].Kind <> tkUses) then
+    begin
+      nm := PyLexTokText(i + 2);
+      free := (nm <> 'NamedTuple') and (nm <> 'TYPE_CHECKING');
+      if free then
+        for k := lo + 1 to TokCount - 2 do
+          if PyNcIs(k, nm) and (Tokens[k - 1].Kind <> tkDot) and
+             ((Tokens[k - 1].Kind in [tkClass, tkFunction, tkUses]) or PyNcIs(k - 1, 'as') or
+              (Tokens[k + 1].Kind in [tkAssign, tkColon])) then free := False;
+      if free then RemoveTokens(i, 2);
+    end;
+    Inc(i);
+  end;
+end;
+
+{ `class Movie(TypedDict): ...` describes a dict and makes one: `Movie(a=1)` is
+  `dict(a=1)`, and an annotation says dict. The name stays, for a module that
+  imports it. A class over such a class goes the same way. }
+procedure PySubTypedDicts(lo: Integer);
+var i, k, e: Integer; nm: AnsiString; b: TPyTokBuf; hit: Boolean;
+begin
+  i := lo;
+  while i < TokCount - 5 do
+  begin
+    if (Tokens[i].Kind = tkClass) and PyNcLineStart(i, lo) and (Tokens[i + 1].Kind = tkIdent) and
+       (Tokens[i + 2].Kind = tkLParen) and PyNcIs(i + 3, 'TypedDict') and (PyNcEnd(i) > 0) then
+    begin
+      nm := PyLexTokText(i + 1);
+      e := PyNcEnd(i);
+      { the classes over it name it first: they become TypedDict classes }
+      for k := i + 4 to TokCount - 5 do
+        if (Tokens[k].Kind = tkClass) and (Tokens[k + 1].Kind = tkIdent) and
+           (Tokens[k + 2].Kind = tkLParen) and PyNcIs(k + 3, nm) then PyNcSetName(k + 3, 'TypedDict');
+      PyTbInit(b);
+      PyTbAdd(b, tkIdent, nm, Tokens[i].Line);
+      PyTbAdd(b, tkAssign, '', Tokens[i].Line);
+      PyTbAdd(b, tkIdent, 'dict', Tokens[i].Line);
+      PyTbAdd(b, tkNewline, '', Tokens[i].Line);
+      RemoveTokens(i, e - i);
+      PyTbInsert(i, b);
+      for k := lo + 1 to TokCount - 2 do
+      begin
+        hit := PyNcIs(k, nm) and (k <> i) and (Tokens[k - 1].Kind <> tkDot) and
+               (Tokens[k + 1].Kind <> tkDot) and (Tokens[k - 1].Kind <> tkUses) and
+               not ((Tokens[k + 1].Kind = tkAssign) and (Tokens[k - 1].Kind in [tkLParen, tkComma]));
+        if hit then PyNcSetName(k, 'dict');
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
+  PySubModAlias(lo);
+  PySubTypingNames(lo);
+  PySubTypedDicts(lo);
   if PySubBusy then Exit;
   PySubBusy := True;
   PySubOneLineSuites(lo);

@@ -2365,6 +2365,9 @@ var
   { Set by the Optional[...] arm when it read a scalar, for PyAnnTypeAt's
     parameter widening; cleared by PyAnnTypeAt. }
   PyAnnOptionalScalar: Boolean;
+  { Set while reading a class FIELD's annotation: a number that can be None is a
+    variant there too. }
+  PyAnnFieldScope: Boolean;
 
 { Token-index annotation parser for the richer grammar dataclass fields use:
     NAME | NAME '[' ann {',' ann} ']' | "ForwardRef" | None
@@ -2956,12 +2959,12 @@ begin
     NoneType" (TSP). A variant keeps None as VT_EMPTY and 0 as 0. Every
     parameter-annotation site comes through here with PyAnnParamScope set,
     so the signature, the frame and a field typed from a ctor parameter
-    agree. Fields and returns keep their mapping.
+    agree. A class field's number does the same.
     `str` too: a bare `ref: str = None` mapped to an AnsiString where None and
     '' are one value, so `ref is None` held for "" and a None reached sqlite as
     '' rather than NULL (TSP's add_event, 2026-10-10). }
-  if PyAnnParamScope and
-     (Result in [tyInteger, tyInt64, tyDouble, tySingle, tyBoolean, tyAnsiString]) and
+  if (PyAnnParamScope and (Result in [tyInteger, tyInt64, tyDouble, tySingle, tyBoolean, tyAnsiString]) or
+      PyAnnFieldScope and (Result in [tyInteger, tyInt64, tyDouble, tySingle, tyBoolean])) and
      (sawNone or PyAnnOptionalScalar or
       ((i + 1 < MainProgramTokCount) and (Tokens[i].Kind = tkAssign) and
        (Tokens[i + 1].Kind = tkNil))) then
@@ -44387,7 +44390,9 @@ begin
     if CurTok.Kind = tkColon then
     begin
       annIdx := TokPos;              { first annotation token }
+      PyAnnFieldScope := True;
       tk := PyAnnTypeAt(annIdx);     { advances annIdx past the annotation }
+      PyAnnFieldScope := False;
       TokPos := annIdx;
       Next;                          { CurTok = the '=' }
     end;
@@ -54869,7 +54874,9 @@ begin
       dataclass field — same PyAnnTypeAt grammar (Optional/Any/
       List/Callable/forward refs). }
     k2 := fldAnn;
+    PyAnnFieldScope := True;
     tk := PyAnnTypeAt(k2);
+    PyAnnFieldScope := False;
     fldSig := PyAnnLastProcSig;
     fldRec := REC_NONE;
     if (tk = tyClass) and (PyAnnLastCi >= 0) then
@@ -56363,7 +56370,9 @@ begin
       end;
       { @dataclass field: name : annotation [= literal-default] }
       j := i + 2;
+      PyAnnFieldScope := True;
       tk := PyAnnTypeAt(j);
+      PyAnnFieldScope := False;
       { Captured HERE, before the default-value scan below can clobber it: a
         `Callable[...]` field carries a procedural signature, and AddUField
         reads it from LastTypeProcSig. Without it the field was registered as
@@ -58649,6 +58658,9 @@ begin
   else procIdx := -1;
   if procIdx < 0 then Exit;
   clsName := PyRawName(UClsNOff[ci], UClsNLen[ci]);
+  { an earlier class of the same name was renamed }
+  k := Pos(PY_CLS_ALT, clsName);
+  if k > 1 then clsName := Copy(clsName, 1, k - 1);
   savedSC := SymCount; savedFS := FrameSize; savedSelf := CurSelfClass;
   FrameSize := 0; CurProc := procIdx; CurSelfClass := REC_UCLASS_BASE + ci;
   Procs[procIdx].ScopeBase := SymCount;
