@@ -51,4 +51,14 @@ operators, mangles as the type (CxbValueOnlyCast in cxx_abi_bridge.inc).
 Test a_decltype_of_a_cast_naming_value_parameters_mangles_as_its_type links
 against g++'s names. g++ keeps DT for a braced P{...} and for an operand
 naming a type (sizeof (T)); so does pxx. The call case (`L_Z1fPKclE` as the
-callee) is still open.
+callee) is fixed too for an unqualified callee whose lookup finds ONE
+non-template C++ function, its arguments literals, value parameters,
+sizeof or alignof (CxbResolvedCallee; a new cxxeEntity expression writes
+L_Z <encoding> E inside the expression's substitutions). With value-only
+operands the whole decltype is the return type, as g++ has it
+(`decltype (g (I))` is i). Test a_call_resolved_in_a_decltype_mangles_its_callee.
+
+Still open: an OVERLOADED callee. g++ resolves `decltype (h (sizeof (T)))`
+with h(int) and h(unsigned long) to L_Z1hmE; pxx keeps `1h` (the
+bridge has no overload resolution). Also qualified callees (N::f) and
+member calls are untried.

@@ -115,6 +115,10 @@ const
   cxxeAlignofE = 22; { az A }
   cxxeNoexcept = 23; { nx A }
   cxxeFloatLit = 24; { L <type> <hex of the IEEE bits> E: CxaEOp = the hex digits }
+  cxxeEntity  = 25;  { L_Z <encoding> E: a function named by an expression and
+                       resolved where the template is defined. CxaEA = the
+                       name, CxaETy = its function type; the encoding shares
+                       the enclosing substitutions }
 
   cxaType  = 1;     { template argument kinds }
   cxaLit   = 2;     { an integer literal: CxaArgTy is the builtin type, CxaArgVal the value }
@@ -446,6 +450,8 @@ function CxaExFloatLit(t: Integer; const hex: AnsiString): Integer;
 begin Result := CxaExNew(cxxeFloatLit); CxaETy[Result] := t; CxaEOp[Result] := hex; end;
 function CxaExCast(const code: AnsiString; t, args: Integer): Integer;
 begin Result := CxaExNew(cxxeCast); CxaEOp[Result] := code; CxaETy[Result] := t; CxaEList[Result] := args; end;
+function CxaExEntity(n, fnTy: Integer): Integer;
+begin Result := CxaExNew(cxxeEntity); CxaEA[Result] := n; CxaETy[Result] := fnTy; end;
 
 { the ABI's <operator-name> for a C++ operator token; arity 1 or 2; '' for none }
 function CxaOpCode(const tok: AnsiString; arity: Integer): AnsiString;
@@ -676,6 +682,7 @@ begin
         for i := 0 to CxaListLen(CxaEList[e]) - 1 do Result := Result + CxaMExpr(CxaListAt(CxaEList[e], i));
         Result := Result + 'E';
       end;
+    cxxeEntity: Result := 'L_Z' + CxaEntityEncoding(CxaEA[e], CxaETy[e]) + 'E';
   else
     Result := '?';
   end;

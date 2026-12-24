@@ -113,6 +113,7 @@ end;
 function CxbType(t: Integer): Integer; forward;
 function CxbSizeAlign(t: Integer; var size, align: Integer): Boolean; forward;
 function CxbDeclName(d: Integer): Integer; forward;
+function CxbResolvedCallee(n: Integer): Integer; forward;
 
 { the name of declaration d in a mangled name. crtl's va_list element,
   struct __pxx_va_elem, is the x86-64 psABI's __va_list_tag: a function
@@ -315,7 +316,13 @@ begin
       l := CxaList(i);
       i := 0; k := CtNKid[n];
       while k >= 0 do begin CxaListSet(l, i, CxbExpr(k)); i := i + 1; k := CtNNext[k]; end;
-      Result := CxaExCall(CxbExpr(CtNA[n]), l);
+      { an unqualified callee naming one function that is no template,
+        no argument depending on a type: resolved where the template is
+        defined, g++ writes the function (`decltype (f ("", sizeof (T)))`
+        is cl L_Z1fPKclE ...) }
+      d := CxbResolvedCallee(n);
+      if d >= 0 then Result := CxaExCall(CxaExEntity(CxbDeclName(d), CxbType(CtDType[d])), l)
+      else Result := CxaExCall(CxbExpr(CtNA[n]), l);
     end;
     cnkMember: Result := CxaExMember(CxbExpr(CtNA[n]), CtNStr[n], CtNIVal[n] = 1);
     cnkIndex: Result := CxaExBinary('ix', CxbExpr(CtNA[n]), CxbExpr(CtNB[n]));
@@ -730,6 +737,40 @@ begin
     Result := CxbValueOnly(CtNA[n], 0);
 end;
 
+{ the function call n's callee names when it is an unqualified name with
+  no template arguments whose lookup finds one non-template function with
+  C++ linkage, and no argument depends on a type: -1 else }
+function CxbValueOnlyArgs(n: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  k := CtNKid[n];
+  while k >= 0 do begin
+    if not CxbValueOnly(k, 0) then Exit;
+    k := CtNNext[k];
+  end;
+  Result := True;
+end;
+
+function CxbResolvedCallee(n: Integer): Integer;
+var c, d, k: Integer;
+begin
+  Result := -1;
+  c := CtNA[n];
+  if (c < 0) or (CtNKind[c] <> cnkName) or (CtNQual[c] <> -1) or (CtNTArgs[c] >= 0) then Exit;
+  k := CtNKid[n];
+  while k >= 0 do begin
+    if not (CxbValueOnly(k, 0) or (CtNKind[k] = cnkSizeof) or (CtNKind[k] = cnkAlignof)) then Exit;
+    k := CtNNext[k];
+  end;
+  d := CtNDecl[c];
+  if (d < 0) and (CxbExprScope >= 0) then d := CtLookup(CxbExprScope, CtNStr[c]);
+  if (d < 0) or (CtDKind[d] <> cdkFunc) or (CtDShadow[d] >= 0) or (CtDType[d] < 0) then Exit;
+  if CxtDependent(CtDType[d]) or ((CtDFlags[d] and cdfExternC) <> 0) then Exit;
+  Result := d;
+end;
+
+
 function CxbType(t: Integer): Integer;
 var r, dn, l: Integer; sf: Boolean;
 begin
@@ -805,6 +846,11 @@ begin
       else if (CtNKind[CtTN[t]] = cnkCast) and (CtNIVal[CtTN[t]] in [1, 5]) and (CtNType[CtTN[t]] >= 0) and
               not CxtDependent(CtNType[CtTN[t]]) and CxbValueOnlyCast(CtTN[t]) then
         r := CxbType(CtNType[CtTN[t]])
+      { ...and a call of one resolved function with such operands (or
+        none): its return type (`decltype (g (I))` is i) }
+      else if (CtNKind[CtTN[t]] = cnkCall) and CxbValueOnlyArgs(CtTN[t]) and (CxbResolvedCallee(CtTN[t]) >= 0) and
+              (CtTKind[CtDType[CxbResolvedCallee(CtTN[t])]] = ctkFunc) and (CtTSub[CtDType[CxbResolvedCallee(CtTN[t])]] >= 0) then
+        r := CxbType(CtTSub[CtDType[CxbResolvedCallee(CtTN[t])]])
       else
         r := CxaTyDecltype(CxbExpr(CtTN[t]));
     ctkDependent: begin
