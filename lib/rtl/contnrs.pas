@@ -22,7 +22,10 @@ interface
 uses classes;
 
 type
-  TListSortCompare = classes.TListSortCompare;
+  { written out, not `= classes.TListSortCompare`: pxx cannot call
+    through an alias of a procedural type yet, and TFPObjectList.Sort
+    calls Compare, so no program using contnrs compiled }
+  TListSortCompare = function(Item1, Item2: Pointer): Integer;
 
   { ---- TFPObjectList: an object list that can own what it holds ---- }
   TFPObjectList = class(TObject)
