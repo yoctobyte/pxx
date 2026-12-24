@@ -6319,6 +6319,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_module_s_method_replaced_by_a_store.npy $(TESTTMP)/test_nilpy_optx26
+	$(TESTTMP)/test_nilpy_optx26 | diff -u test/test_nilpy_a_module_s_method_replaced_by_a_store.expected -
+	./$(COMPILER) test/test_nilpy_a_method_replaced_by_a_store.npy $(TESTTMP)/test_nilpy_methstore26
+	$(TESTTMP)/test_nilpy_methstore26 | diff -u test/test_nilpy_a_method_replaced_by_a_store.expected -
+	./$(COMPILER) test/test_nilpy_a_name_defined_again.npy $(TESTTMP)/test_nilpy_lated26
+	$(TESTTMP)/test_nilpy_lated26 | diff -u test/test_nilpy_a_name_defined_again.expected -
 	./$(COMPILER) test/test_nilpy_class_getitem_and_set_name.npy $(TESTTMP)/test_nilpy_clsgetitem26
 	$(TESTTMP)/test_nilpy_clsgetitem26 | diff -u test/test_nilpy_class_getitem_and_set_name.expected -
 	./$(COMPILER) test/test_nilpy_subclassing_collections.npy $(TESTTMP)/test_nilpy_subcoll26

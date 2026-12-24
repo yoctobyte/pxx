@@ -1,0 +1,10 @@
+# c.optionxform = str for a class of another module
+import nilpy_optionx_mod
+from nilpy_optionx_mod import Conf
+c = Conf(); c.put("Ab", 1); print(c.d)
+c = Conf(); c.optionxform = str; c.put("Ab", 1); print(c.d)
+class Mine(nilpy_optionx_mod.Conf):
+    optionxform = str
+m = Mine(); m.put("Ab", 1); print(m.d)
+c = Conf(); c.optionxform = lambda o: o + "!"; c.put("Ab", 1); print(c.d)
+

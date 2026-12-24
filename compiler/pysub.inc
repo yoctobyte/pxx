@@ -6596,9 +6596,21 @@ end;
   def. So the def gets a name of its own, bound where it stands. }
 procedure PySubLateDefs(lo: Integer);
 const NL = #10;
-var i, j, k, d, e, line, br, st: Integer; nm, id: AnsiString; b: TPyTokBuf; bound: Boolean;
+var i, j, k, d, di, e, line, br, st: Integer; nm, id: AnsiString; b: TPyTokBuf; bound: Boolean;
+
+  { the name is used between the def at i and another one of the name }
+  function Between(j: Integer): Boolean;
+  var a, z: Integer;
+  begin
+    a := i; z := j;
+    if j < i then begin a := j; z := i; end;
+    Result := False;
+    for a := a + 2 to z - 1 do
+      if PyNcIs(a, nm) and (Tokens[a - 1].Kind <> tkDot) and (Tokens[a - 1].Kind <> tkFunction) then Result := True;
+  end;
+
 begin
-  for i := TokCount - 5 downto lo + 1 do
+  for i := TokCount - 5 downto lo do
     if (Tokens[i].Kind = tkFunction) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen) and
        PyNcLineStart(i, lo) and (PySubDecorated(i, lo) = i) then
     begin
@@ -6608,8 +6620,13 @@ begin
       k := -1;
       br := 0;
       st := lo;
-      for j := lo to i - 1 do
+      di := 0;
+      for j := lo to TokCount - 3 do
       begin
+        if j = i then di := d;
+        if j = i + 1 then Continue;
+        if (Tokens[j].Kind = tkFunction) and (j <> i) and (d = 0) and (br = 0) and PyNcIs(j + 1, nm) and
+           PyNcLineStart(j, lo) and Between(j) then bound := True;
         if PyNcLineStart(j, lo) and not (Tokens[j].Kind in [tkNewline, tkIndent, tkDedent]) and (br = 0) then st := j;
         case Tokens[j].Kind of
           tkIndent:
@@ -6626,12 +6643,16 @@ begin
           tkRParen, tkRBrack, tkEnd: Dec(br);
           tkIdent:
             if (k < 0) and (not (Tokens[st].Kind in [tkFunction, tkClass])) and PyNcIs(j, nm) then
-              if (br = 0) and PyNcLineStart(j, lo) and (Tokens[j + 1].Kind in [tkAssign, tkComma]) then bound := True
+              if (br = 0) and PyNcLineStart(j, lo) and (Tokens[j + 1].Kind in [tkAssign, tkComma]) then
+              begin
+                if (j < i) or (d = 0) and (Tokens[j + 1].Kind = tkAssign) and
+                   (Copy(PyLexTokText(j + 2), 1, 12) = '__pxxdec9100') and Between(j) then bound := True;
+              end
               else if PyNcIs(st, 'for') and (Tokens[j - 1].Kind <> tkDot) and
-                      (PySubTop(st, i, tkIn, '') > j) then bound := True;
+                      (PySubTop(st, TokCount - 1, tkIn, '') > j) then bound := True;
         end;
       end;
-      if (d <> 0) or not bound then Continue;
+      if (di <> 0) or not bound then Continue;
       line := Tokens[i].Line;
       Str(line, id);
       e := PyNcEnd(i);
@@ -7360,13 +7381,74 @@ end;
                                 C.m = lambda self, *a, **k: self._pxxm_C_m(*a, **k) }
 procedure PySubReassigned(lo: Integer);
 var i, j, c, d, k, z, line: Integer; nm, r, names, cn: AnsiString; ok, foreign, any: Boolean; b: TPyTokBuf;
+
+  { the class whose body k stands in, or -1 }
+  function Around(k: Integer): Integer;
+  begin
+    Result := k;
+    while (Result > lo) and not ((Tokens[Result].Kind = tkClass) and PyNcLineStart(Result, lo) and (PyNcEnd(Result) > k)) do
+      Dec(Result);
+    if Tokens[Result].Kind <> tkClass then Result := -1;
+  end;
+
+  { `nm = ..` in a class body: a store over the def of a base }
+  function OverBase(k: Integer): Boolean;
+  var c: Integer; f: Boolean;
+  begin
+    Result := False;
+    if not ((Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign) and
+            (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) and PySubInClassBody(k, lo)) then Exit;
+    c := Around(k);
+    if c < 0 then Exit;
+    f := False;
+    Result := (PySubOwnDef(c, PyLexTokText(k), lo) < 0) and PySubChainDef(c, PyLexTokText(k), lo, 0, f) and not f;
+  end;
+
+  { what is stored at k is one to call }
+  function Callable_(k: Integer): Boolean;
+  var t: AnsiString; q: Integer;
+  begin
+    t := PyLexTokText(k);
+    Result := (Tokens[k].Kind = tkIdent) and
+      ((t = 'str') or (t = 'lambda') or (t = 'int') or (t = 'float') or (t = 'repr') or (t = 'staticmethod'));
+    if not Result and (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind in [tkNewline, tkSemicolon]) then
+      for q := lo to TokCount - 3 do
+        if (Tokens[q].Kind = tkFunction) and PyNcIs(q + 1, t) and not PySubInClassBody(q, lo) then Result := True;
+  end;
+
 begin
   names := ':';
+  { stores over a method that a module read later may define }
+  for i := lo + 1 to TokCount - 3 do
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and Callable_(i + 2) and
+       ((Tokens[i - 1].Kind = tkDot) or
+        (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent]) and PySubInClassBody(i, lo)) then
+    begin
+      nm := PyLexTokText(i);
+      any := Copy(nm, 1, 2) = '__';
+      for k := lo to TokCount - 3 do
+        if (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, nm) then any := True;
+      if any then Continue;
+      if PyStoredNames = '' then PyStoredNames := ':';
+      if Pos(':' + nm + ':', PyStoredNames) = 0 then PyStoredNames := PyStoredNames + nm + ':';
+    end;
+  if PyStoredNames <> '' then
+    for k := lo to TokCount - 3 do
+      if (Tokens[k].Kind = tkFunction) and (Tokens[k + 1].Kind = tkIdent) and
+         (Pos(':' + PyLexTokText(k + 1) + ':', PyStoredNames) > 0) and (Pos(':' + PyLexTokText(k + 1) + ':', names) = 0) and
+         PySubInClassBody(k, lo) and (PySubDecorated(k, lo) = k) then
+        names := names + PyLexTokText(k + 1) + ':';
   for i := lo + 1 to TokCount - 3 do
   begin
     j := -1;
     if (Tokens[i].Kind = tkDot) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkAssign) and
        (Tokens[i - 1].Kind = tkIdent) then j := i + 1
+    else if OverBase(i) then
+    begin
+      nm := PyLexTokText(i);
+      if Pos(':' + nm + ':', names) = 0 then names := names + nm + ':';
+      Continue;
+    end
     else if PyNcIs(i, 'setattr') and (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind = tkIdent) and
             (Tokens[i + 3].Kind = tkComma) and (Tokens[i + 4].Kind = tkString) then j := i + 4;
     if j < 0 then Continue;
@@ -7402,7 +7484,7 @@ begin
       for d := lo + 2 to TokCount - 3 do
         if (Tokens[d].Kind = tkIdent) and (Tokens[d + 1].Kind in [tkAssign, tkColon]) and PyNcIs(d, nm) and
            ((Tokens[d - 1].Kind = tkDot) and PyNcIs(d - 2, 'self') or
-            (Tokens[d - 1].Kind in [tkNewline, tkIndent, tkDedent]) and PySubInClassBody(d, lo)) then
+            (Tokens[d - 1].Kind in [tkNewline, tkIndent, tkDedent]) and PySubInClassBody(d, lo) and not OverBase(d)) then
         begin ok := False; Break; end;
       { or a property }
       for d := lo to TokCount - 3 do

@@ -1,0 +1,30 @@
+# a def's name taken by a later for loop, or by a second def with calls in between
+def a(): return "a"
+def b(): return "b"
+fns = [a, b]
+for f in fns: print(f())
+def f(x): return x * 2
+print(f(4))
+def f(x): return x * 2
+print(f(4))
+for f in [len, str]: print(f("abc"))
+print(f(5) + "!")
+def k(): return 1
+def user(): return k()
+print(user())
+def k(): return 2
+print(user(), k())
+def k(): return 1
+def user(): return k()
+print(user(), k())
+def k(): return 2
+print(user(), k())
+def d(f): return lambda: f() + 1
+def z(): return 1
+z = d(z)
+print(z())
+def f(x): return x * 2
+print(f(4))
+f = str
+print(f(5) + "!")
+

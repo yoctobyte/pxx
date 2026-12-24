@@ -1,0 +1,15 @@
+# x = str in a class body over a base's def x
+class P:
+    def x(self, s): return s.lower()
+    def add(self, k): return self.x(k)
+class R(P):
+    x = str
+class R2(P):
+    x = staticmethod(str)
+class R3(P):
+    x = lambda self, s: s + "?"
+class R4(P):
+    def x(self, s): return super().x(s) + "4"
+print(R().add("Ab"), R2().add("Ab"), R3().add("Ab"), R4().add("Ab"), P().add("Ab"), P().x("Q"))
+b = P(); b.x = str; print(b.add("Ab"))
+
