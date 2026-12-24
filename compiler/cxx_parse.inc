@@ -72,6 +72,7 @@ var
   { the scope of an EXISTING instance or explicit specialization of
     tm<args>, -1 when there is none; never instantiates }
   CpFoundSpecScopeHook: TCpSpecScopeHook = nil;
+  CpMemberCtx: Boolean;   { parsing the name after `.` / `->` }
   { the scope an array bound in a declarator was written in, by node
     (-1 or beyond the length: none). Kept apart from CtNScope, which the
     cloner and sema read as a body's own scope: setting it on bounds sent
@@ -1591,6 +1592,8 @@ end;
   a qualifier truly dependent }
 var CpQualScope: Integer = -1;
 
+function CpLooksLikeTArgs: Boolean; forward;
+
 function CpParseQualifier(var depTy: Integer): Integer;
 var d, e, sc, args, save, k, via: Integer; name: AnsiString;
 begin
@@ -1716,6 +1719,17 @@ begin
     if CpPeek(1) = '<' then
     begin
       if not CpDeclIsTemplate(d) then Exit;   { a less-than, not a template-id }
+      { after `.` / `->` a template the enclosing scope has does not make
+        `m <` a template-id: m is the object's member first. Only the shape
+        of `<...>::` does (llvm DataLayout.cpp `LHS.BitWidth < RHSBitWidth`
+        with the variable template llvm::BitWidth) }
+      if CpMemberCtx and (Result = -1) then
+      begin
+        CpNext;
+        e := Ord(CpLooksLikeTArgs);
+        CpRestore(save);
+        if e = 0 then Exit;
+      end;
       CpNext; CpNext;
       args := CpParseTemplateArgs;
       if not CpIs('::') then begin CpRestore(save); Exit; end;

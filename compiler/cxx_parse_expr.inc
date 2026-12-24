@@ -3,9 +3,6 @@
   See cxx_parse.inc.
   ============================================================================ }
 
-var
-  CpMemberCtx: Boolean;   { parsing the name after `.` / `->` }
-
 function CpParseCompound(newScope: Boolean): Integer; forward;
 function CpParseStatement: Integer; forward;
 function CpParseSimpleDecl(asStmt: Boolean): Integer; forward;
@@ -14,7 +11,6 @@ function CpParseLambda: Integer; forward;
 function CpParseBraced: Integer; forward;
 function CpCannotStartOperand(const t: AnsiString): Boolean; forward;
 function CpStmtIsDecl: Boolean; forward;
-function CpLooksLikeTArgs: Boolean; forward;
 
 function CpBin(const op: AnsiString; a, b, tok: Integer): Integer;
 begin
@@ -506,6 +502,12 @@ begin
       end;
     end
     else d := CpLookup(s);
+    { after `.` / `->` what the enclosing scope calls s says nothing: the
+      member is looked up in the object's class first, and the shape below
+      decides. llvm's DataLayout.cpp `LHS.BitWidth < RHSBitWidth` with a
+      variable template llvm::BitWidth in scope read `BitWidth <` as a
+      template-id }
+    if CpMemberCtx and (sc < 0) and (sc <> -2) then d := -1;
     if CpDeclIsTemplate(d) or
        { a function template's own name inside its body: its pattern sits in
          the template scope, whose template is made after the body

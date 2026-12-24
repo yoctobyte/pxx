@@ -998,6 +998,11 @@ begin
     end;
   end;
   pt := CtTyCv(cls, CtTCv[ft]);
+  { a destructor runs on a const or volatile object too ([class.dtor]/5):
+    llvm Use::zap's `(--Stop)->~Use ()` with `const Use *Stop`. A
+    destructor has no overloads, so binding as `const volatile C&` ranks
+    nothing }
+  if (CtDFlags[d] and cdfDtor) <> 0 then pt := CtTyCv(cls, CtCvConst or CtCvVolatile);
   if CtTRefQ[ft] = 2 then CxoIcs(objType, objCat, -1, CtTyRRef(pt), False, s)
   else if CtTRefQ[ft] = 1 then CxoIcs(objType, objCat, -1, CtTyLRef(pt), False, s)
   else begin
