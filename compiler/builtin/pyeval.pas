@@ -961,23 +961,29 @@ begin
   else res := pyvar_of_int(r);
 end;
 
+{ Python's floor division and modulo, big integers and a zero divisor included. }
 procedure PyIFloorDiv(const a, b: Variant; var res: Variant);
+var r: Variant;
 begin
-  if IsPromoV(a) or IsPromoV(b) then PromoOp(a, b, 4, res)
-  { Low(Int64) // -1 = 2^63, past Int64 — and the hardware idiv traps SIGFPE
-    on exactly that pair, so it must promote BEFORE reaching pyfloordiv_v. }
-  else if (pyvar_to_int(a) = Low(Int64)) and (pyvar_to_int(b) = -1) then
-    PromoOp(a, b, 4, res)
-  else res := pyfloordiv_v(a, b);
+  if (not IsPromoV(a)) and (not IsPromoV(b)) and (pyvar_to_int(b) = -1) then
+    PyISub(pyvar_of_int(0), a, res)   { Low(Int64) // -1 is past Int64 }
+  else
+  begin
+    r := pyfloordiv_v(a, b);
+    res := r;
+  end;
 end;
 
 procedure PyIMod(const a, b: Variant; var res: Variant);
+var r: Variant;
 begin
-  if IsPromoV(a) or IsPromoV(b) then PromoOp(a, b, 5, res)
-  { same idiv SIGFPE pair as PyIFloorDiv (the result is simply 0) }
-  else if (pyvar_to_int(a) = Low(Int64)) and (pyvar_to_int(b) = -1) then
-    PromoOp(a, b, 5, res)
-  else res := pymod_v(a, b);
+  if (not IsPromoV(a)) and (not IsPromoV(b)) and (pyvar_to_int(b) = -1) then
+    res := pyvar_of_int(0)
+  else
+  begin
+    r := pymod_v(a, b);
+    res := r;
+  end;
 end;
 
 { `a << n` == a * 2^n; routed through PyIMul so overflow auto-promotes. }
@@ -1023,12 +1029,6 @@ begin
     res := pyvar_of_int(pyvar_to_int(a) xor pyvar_to_int(b))
   else
     PromoOp(a, b, 8, res);
-end;
-
-function PyICmp(const a, b: Variant): Int64;
-begin
-  if IsPromoV(a) or IsPromoV(b) then PyICmp := PromoCmp(a, b)
-  else PyICmp := pycmp_v(a, b);
 end;
 
 function PyIEq(const a, b: Variant): Boolean;
@@ -3247,8 +3247,7 @@ end;
   it is not a tidy-up of this procedure. }
 procedure EvalError(const msg: AnsiString);
 begin
-  writeln(StdErr, 'pyeval: ', msg);
-  Halt(1);
+  raise SyntaxError.Create(msg);
 end;
 
 function CurKind: Integer;
@@ -5379,6 +5378,8 @@ begin
   if IsOp('-') then
   begin
     Advance; ParseUnary(t);
+    { the branch not taken: its values are None }
+    if not Executing then begin res := MakeNone; Exit; end;
     { -a: promo-aware (0 - a) for a bignum — and for Low(Int64), whose plain
       neg wraps to itself while Python yields +2^63 }
     if IsPromoV(t) or (IsIntishV(t) and (PyToI64(t) = Low(Int64))) then
@@ -5391,6 +5392,7 @@ begin
   if IsOp('~') then
   begin
     Advance; ParseUnary(t);
+    if not Executing then begin res := MakeNone; Exit; end;
     { ~a = -a - 1; a bignum operand goes through the promo runtime }
     if IsPromoV(t) then
     begin
@@ -5455,7 +5457,7 @@ begin
       else if IsIntishV(a) and IsIntishV(b) then begin PyIMod(a, b, t); a := t; end else a := pymod_v(a, b); end
     else begin Advance; ParseUnary(b);
       if not Executing then a := MakeNone
-      else a := MakeFloat(pyvar_to_float(a) / pyvar_to_float(b)); end;
+      else begin t := pytruediv_v(a, b); a := t; end; end;
   end;
   res := a;
 end;
@@ -5531,7 +5533,7 @@ begin
 end;
 
 procedure ParseCompare(var res: Variant);
-var a, b: Variant; c: Int64; ok: Boolean;
+var a, b: Variant; ok: Boolean;
 begin
   ParseBitOr(a);
   if not PyCmpAhead then begin res := a; Exit; end;
@@ -5541,12 +5543,12 @@ begin
   ok := True;
   while PyCmpAhead do
   begin
-    if IsOp('==') then begin Advance; ParseBitOr(b); ok := ok and PyIEq(a, b); end
-    else if IsOp('!=') then begin Advance; ParseBitOr(b); ok := ok and (not PyIEq(a, b)); end
-    else if IsOp('<') then begin Advance; ParseBitOr(b); c := PyICmp(a, b); ok := ok and (c < 0); end
-    else if IsOp('>') then begin Advance; ParseBitOr(b); c := PyICmp(a, b); ok := ok and (c > 0); end
-    else if IsOp('<=') then begin Advance; ParseBitOr(b); c := PyICmp(a, b); ok := ok and (c <= 0); end
-    else if IsOp('>=') then begin Advance; ParseBitOr(b); c := PyICmp(a, b); ok := ok and (c >= 0); end
+    if IsOp('==') then begin Advance; ParseBitOr(b); if Executing then ok := ok and pyeq_v(a, b); end
+    else if IsOp('!=') then begin Advance; ParseBitOr(b); if Executing then ok := ok and (not pyeq_v(a, b)); end
+    else if IsOp('<') then begin Advance; ParseBitOr(b); if Executing then ok := ok and pylt_v(a, b); end
+    else if IsOp('>') then begin Advance; ParseBitOr(b); if Executing then ok := ok and pygt_v(a, b); end
+    else if IsOp('<=') then begin Advance; ParseBitOr(b); if Executing then ok := ok and pyle_v(a, b); end
+    else if IsOp('>=') then begin Advance; ParseBitOr(b); if Executing then ok := ok and pyge_v(a, b); end
     else if IsKw('is') then
     begin
       Advance;
@@ -5624,24 +5626,85 @@ begin
   res := a;
 end;
 
-{ ternary — lowest precedence. `A if C else B`. M1 evaluates all three eagerly
-  and selects (the corpus branches are side-effect-free); a documented deviation
-  mirroring pyor_v/pyand_v. }
-procedure ParseExpr(var res: Variant);
-var a, b, cond: Variant;
+{ Is the expression at Cur an `A if C else B`? Looks for its `if` before the
+  end of the expression, so that C can run before A. }
+function TernaryAhead: Boolean;
+var k, depth: Integer;
 begin
-  ParseOr(a);
-  if IsKw('if') then
+  Result := False;
+  depth := 0;
+  k := Cur;
+  while k < Length(TkKind) do
   begin
-    Advance;
-    ParseOr(cond);
-    if not IsKw('else') then EvalError('ternary missing else');
-    Advance;
-    ParseExpr(b);
-    if pyvar_to_bool(cond) then res := a else res := b;
+    if TkKind[k] = PK_OP then
+    begin
+      if (TkText[k] = '(') or (TkText[k] = '[') or (TkText[k] = '{') then Inc(depth)
+      else if (TkText[k] = ')') or (TkText[k] = ']') or (TkText[k] = '}') then
+      begin
+        if depth = 0 then Exit;
+        Dec(depth);
+      end
+      else if (depth = 0) and ((TkText[k] = ',') or (TkText[k] = ':') or (TkText[k] = '=')) then Exit;
+    end
+    else if TkKind[k] = PK_NAME then
+    begin
+      if depth = 0 then
+      begin
+        if TkText[k] = 'if' then begin Result := True; Exit; end;
+        if (TkText[k] = 'for') or (TkText[k] = 'else') then Exit;
+      end;
+    end
+    else if (TkKind[k] = PK_EOF) or (TkKind[k] = PK_NL) or (TkKind[k] = PK_INDENT) or
+            (TkKind[k] = PK_DEDENT) then Exit;
+    Inc(k);
+  end;
+end;
+
+{ `A if C else B`, the lowest precedence. C runs first, then one of the two; the
+  other is only walked over. }
+procedure ParseExpr(var res: Variant);
+var a, cond: Variant; start, after: Integer; run: Boolean;
+begin
+  if not (Executing and TernaryAhead) then
+  begin
+    ParseOr(res);
+    if IsKw('if') then
+    begin
+      { walked over: nothing of it runs }
+      Advance;
+      ParseOr(cond);
+      if not IsKw('else') then EvalError('ternary missing else');
+      Advance;
+      ParseExpr(a);
+    end;
     Exit;
   end;
-  res := a;
+  start := Cur;
+  run := Executing;
+  Executing := False;
+  ParseOr(a);
+  Executing := run;
+  if not IsKw('if') then EvalError('invalid syntax');
+  Advance;
+  ParseOr(cond);
+  if not IsKw('else') then EvalError('ternary missing else');
+  if pyvar_to_bool(cond) then
+  begin
+    after := Cur;
+    Cur := start;
+    ParseOr(a);
+    Cur := after;
+    Advance;
+    Executing := False;
+    ParseExpr(cond);
+    Executing := run;
+    res := a;
+  end
+  else
+  begin
+    Advance;
+    ParseExpr(res);
+  end;
 end;
 
 { ---- builtins ---- }
@@ -7651,7 +7714,7 @@ begin
     else raise TypeError.Create('int() got an unexpected keyword argument ''' + pystr_of(kwNames.at(0)) + '''');
     if pyvartag(a0) <> 6 then
       raise TypeError.Create('int() can''t convert non-string with explicit base');
-    res := pyint_parse(pystr_of(a0), Integer(pyvar_to_int(base)));
+    res := pyint_parse_v(pystr_of(a0), Integer(pyvar_to_int(base)));
     Exit;
   end;
   if (code = PYBT_COMPLEX) and (nk = 0) and (n = 2) and (pyvartag(a0) <> 7) and (pyvartag(a1) <> 7) then
@@ -9577,6 +9640,12 @@ begin
   EvalPyExpr(src, g, l, Result);
 end;
 
+function PyMethCallKwL(obj: Pointer; const name: AnsiString; args, kwNames: Pointer): Variant;
+begin
+  Result := pynone;
+  PyHostCall(obj, name, TPyList(args), TPyList(kwNames), Result);
+end;
+
 function PyMethCallL(obj: Pointer; const name: AnsiString; args: Pointer): Variant;
 begin
   Result := pynone;
@@ -9595,5 +9664,6 @@ initialization
   { ...and the zero-argument call, for a defaultdict's factory }
   PyCall0Hook := @pyvar_callv0;
   PyMethCallHook := @PyMethCallL;
+  PyMethCallKwHook := @PyMethCallKwL;
 
 end.

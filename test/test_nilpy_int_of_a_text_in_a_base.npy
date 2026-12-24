@@ -1,0 +1,23 @@
+# int(text, base) past 64 bits
+s = "6ba7b8109dad11d180b400c04fd430c8"
+def a(t: str): return int(t, 16)
+def b(t): return int(t, 16)
+def c(t: str): return int(t, 10)
+def d(t: str): return int(t)
+def e(t: str, k): return int(t, k)
+def f(t: str): return int(t.replace("-", ""), base=16)
+def g(t: str):
+    n = int(t, 16)
+    return n + 1
+def h(t: str): return int(t[:4], 16) * 2 + int("0x" + t, 0)
+def i(t: bytes): return int(t, 16)
+x = int(s, 16)
+y = int("9" * 30)
+print(a(s), b(s), c("9" * 30), d("9" * 30), e(s, 16), f(s), g(s), h(s), x, y, int(s, 16) == x, i(s.encode()))
+print(a("ff"), int("7fffffffffffffff", 16), int("8000000000000000", 16), int("-8000000000000000", 16), int("-8000000000000001", 16), int("1" * 64, 2), int("0b" + "1" * 70, 0), int("z" * 20, 36))
+n = 0
+for w in ("10", "20"): n += int(w, 16)
+print(n, [int(w, 2) for w in ("1", "10")], sum(int(w, 16) for w in "ab"))
+for bad in ("", "g", "0x", "1__0", " 1 1"):
+    try: print(int(bad, 16))
+    except ValueError as er: print(er)

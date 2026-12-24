@@ -1,0 +1,24 @@
+# a branch that is not taken does nothing; arithmetic in eval() is that of the rest
+def r(src, **k):
+    try: return eval(src, dict(k))
+    except Exception as e: return type(e).__name__ + ": " + str(e)
+for a, b in ((7, 2), (-7, 2), (2**70, 3)):
+    for e in ("-(-a // b)", "a % b", "a / b", "a ** b", "a << b", "a >> b", "a & b", "a | b", "a ^ b", "~a", "+a", "-a", "not a", "a * b", "a + b", "a - b", "[a][0]", "{1: a}[1]", "abs(a)", "a < b", "(a, b)", "str(a) + 'x'", "'%d' % a", "{a: b}[a]", "a if a else b", "a in (a,)", "a is None", "'ab'[a]", "len([a]) - b", "'x' * a"):
+        s = r("0 if a < 1e99 else " + e, a=a, b=b), r(e + " if a > 1e99 else 1", a=a, b=b), r("a > 1e99 and " + e, a=a, b=b), r("a < 1e99 or " + e, a=a, b=b)
+        if s != (0, 1, False, True): print(e, a, s)
+print(r("-a", a=2**70), r("-a", a=None), r("~a", a=None), r("a + 1", a=None), r("a // 2", a=None), r("5 % a", a=None), r("-a", a="x"))
+
+log = []
+def p(v): log.append(v); return v
+g = {"p": p, "z": 0, "log": log}
+for e in ("1 // z if z else 5", "p(1) if z else p(2)", "p(3) if not z else p(4)", "p(5) or p(6)", "p(0) and p(7)", "p(8) if p(0) else p(9) if p(1) else p(10)", "[p(11) if z else 1, p(12)]", "{'a': p(15) if z else 1}['a']", "p(p(16) if 1 else p(17))", "z.nope if z else 3", "'x' if 0 else 'y' if 1 else 'w'"):
+    try: print(e, eval(e, g), log)
+    except Exception as x: print(e, type(x).__name__, x)
+    log.clear()
+print(r("(1 + ").split(":")[0], r("1 if 2").split(":")[0], r("1 < 2 < 3"), r("a == b", a=2**70, b=2.0**70), r("a < 'x'", a=1), r("a < 'x'", a=2**70))
+def r(e, a, b):
+    try: return repr(eval(e, {"a": a, "b": b}))
+    except Exception as x: return type(x).__name__ + " " + str(x)
+M = -2**63
+for a, b in ((2**70, 3), (-2**70, 3), (2**70, -3), (-2**70, -3), (7, -2**70), (M, -1), (7, -1), (7, -2), (7.5, 2), (7.5, 0), (2**70, 2**69), (True, 2)):
+    print(a, b, r("a // b", a, b), r("a % b", a, b), r("a / b", a, b))

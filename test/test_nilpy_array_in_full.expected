@@ -1,0 +1,61 @@
+array('i', [3, 9, 1, 2, 5, 7, 8]) [3, 9, 1, 2, 5, 7, 8] i 4 7
+8 3 1 1 True array('i', [1, 2]) 7
+array('i', [7, 5, 2, 1]) b'\x07\x00\x00\x00\x05\x00\x00\x00\x02\x00\x00\x00\x01\x00\x00\x00'
+array('d', [1.5, 1.5]) True
+array('H', [258, 772]) 2
+array('i', [7, 5, 2, 1, 1]) array('i', [7, 5, 2, 1, 7, 5, 2, 1]) [1, 2, 5, 7] 15 [1, 2, 5, 7] bBuwhHiIlLqQfd
+array('w', 'héy') héy
+héy!
+array('i', [4, 4, 2, 1])
+TypeError 'str' object cannot be interpreted as an integer
+OverflowError signed char is greater than maximum
+ValueError bad typecode (must be b, B, u, w, h, H, i, I, l, L, q, Q, f or d)
+ValueError array.remove(x): x not in array
+IndexError pop from empty array
+IndexError array index out of range
+TypeError 'float' object cannot be interpreted as an integer
+OverflowError unsigned byte integer is less than minimum
+IndexError pop from empty array
+ValueError array.remove(x): x not in array
+ValueError array.index(x): x not in array
+OverflowError signed char is greater than maximum
+OverflowError signed char is less than minimum
+OverflowError unsigned byte integer is greater than maximum
+OverflowError signed integer is greater than maximum
+OverflowError can't convert negative value to unsigned int
+OverflowError signed short integer is greater than maximum
+OverflowError unsigned short is greater than maximum
+OverflowError int too big to convert
+OverflowError can't convert negative int to unsigned
+TypeError 'str' object cannot be interpreted as an integer
+TypeError must be real number, not str
+TypeError 'float' object cannot be interpreted as an integer
+IndexError array index out of range
+IndexError pop index out of range
+TypeError can only append array (not "list") to array
+TypeError can only extend with array of same kind
+ValueError bytes length not a multiple of item size
+TypeError cannot use a str to initialize an array with typecode 'i'
+TypeError 'int' object is not iterable
+TypeError array() argument 1 must be a unicode character, not a string of length 2
+ValueError tounicode() may only be called on unicode type arrays ('u' or 'w')
+OverflowError unsigned int is greater than maximum
+TypeError array item must be a unicode character, not int
+OverflowError int too big to convert
+array('Q', [18446744073709551615, 5])
+array('l', [1099511627776])
+8
+error bad char in struct format
+array('i', [0, 2, 4, 6, 8]) array('i', [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]) array('i', [2, 3, 4]) array('i', [7, 8, 9]) array('i') array('i', [8, 9])
+array('i', [0, 1, 90, 91, 92, 4, 5, 6, 7, 8, 9])
+array('i', [0, 1, 90, 0, 92, 4, 0, 6, 7, 0, 9])
+array('i', [0, 4, 6, 0]) 4
+array('i', [0, 0, 4, 6, 0])
+(0, array('i', [0]), 5, [0, 0, 4, 6, 0], False) (0.5, array('d', [2.0]), 2, [0.5, 2.0], False)
+5 6 True True True True
+array('H', [1, 2]) True
+read() didn't return enough bytes array('H', [1, 2, 3])
+array('i', [0, 0, 4, 6, 0, 7, 0, 0, 4, 6, 0, 7]) 7 array('b', [1, 1])
+0 1.5
+1 2.0
+['97', '98'] b'ab' 3.5

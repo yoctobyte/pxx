@@ -6740,6 +6740,20 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b59_8 | diff -u test/test_nilpy_socketserver_module.expected -
 	./$(COMPILER) test/test_nilpy_zoneinfo_module.npy $(TESTTMP)/test_nilpy_b59_9
 	$(TESTTMP)/test_nilpy_b59_9 | diff -u test/test_nilpy_zoneinfo_module.expected -
+	./$(COMPILER) test/test_nilpy_array_in_full.npy $(TESTTMP)/test_nilpy_b60_0
+	$(TESTTMP)/test_nilpy_b60_0 | diff -u test/test_nilpy_array_in_full.expected -
+	./$(COMPILER) test/test_nilpy_del_of_extended_slices.npy $(TESTTMP)/test_nilpy_b60_1
+	$(TESTTMP)/test_nilpy_b60_1 | diff -u test/test_nilpy_del_of_extended_slices.expected -
+	./$(COMPILER) test/test_nilpy_eval_runs_only_the_branch_taken.npy $(TESTTMP)/test_nilpy_b60_3
+	$(TESTTMP)/test_nilpy_b60_3 | diff -u test/test_nilpy_eval_runs_only_the_branch_taken.expected -
+	./$(COMPILER) test/test_nilpy_int_of_a_text_in_a_base.npy $(TESTTMP)/test_nilpy_b60_4
+	$(TESTTMP)/test_nilpy_b60_4 | diff -u test/test_nilpy_int_of_a_text_in_a_base.expected -
+	./$(COMPILER) test/test_nilpy_library_methods_as_values.npy $(TESTTMP)/test_nilpy_b60_5
+	$(TESTTMP)/test_nilpy_b60_5 | diff -u test/test_nilpy_library_methods_as_values.expected -
+	./$(COMPILER) test/test_nilpy_struct_in_full.npy $(TESTTMP)/test_nilpy_b60_6
+	$(TESTTMP)/test_nilpy_b60_6 | diff -u test/test_nilpy_struct_in_full.expected -
+	./$(COMPILER) test/test_nilpy_uuid_in_full.npy $(TESTTMP)/test_nilpy_b60_7
+	$(TESTTMP)/test_nilpy_b60_7 | diff -u test/test_nilpy_uuid_in_full.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0
@@ -51695,7 +51709,7 @@ endif
 	# PREDICATES, not values (a uuid4 is random): 32 lowercase hex digits, version
 	# nibble 4, RFC 4122 variant, the 8-4-4-4-12 str, 200 distinct. Dropping the
 	# variant bits reddens the variant row. The .expected came from CPython.
-	$(PXX_STABLE) -Fulib/rtl test/lib_mimic_uuid.npy $(TESTTMP)/lib_mimic_uuid
+	./$(COMPILER) -Fulib/rtl test/lib_mimic_uuid.npy $(TESTTMP)/lib_mimic_uuid
 	$(TESTTMP)/lib_mimic_uuid | diff -u test/lib_mimic_uuid.expected -
 	# socket, the IPv4 TCP subset over the PAL, a DIFFERENTIAL: the .expected is
 	# CPython's output. It needs pin v426 or later: the shim's class is named

@@ -1,0 +1,28 @@
+a if a else b 7 (0, 7, False, True)
+a if a else b -7 (0, -7, False, True)
+a if a else b 1180591620717411303424 (0, 1180591620717411303424, False, True)
+-1180591620717411303424 TypeError: bad operand type for unary -: 'NoneType' TypeError: bad operand type for unary ~: 'NoneType' TypeError: unsupported operand type(s) for +: 'NoneType' and 'int' TypeError: unsupported operand type(s) for //: 'NoneType' and 'int' TypeError: unsupported operand type(s) for %: 'int' and 'NoneType' TypeError: bad operand type for unary -: 'str'
+1 // z if z else 5 5 []
+p(1) if z else p(2) 2 [2]
+p(3) if not z else p(4) 3 [3]
+p(5) or p(6) 5 [5]
+p(0) and p(7) 0 [0]
+p(8) if p(0) else p(9) if p(1) else p(10) 9 [0, 1, 9]
+[p(11) if z else 1, p(12)] [1, 12] [12]
+{'a': p(15) if z else 1}['a'] 1 []
+p(p(16) if 1 else p(17)) 16 [16, 16]
+z.nope if z else 3 3 []
+'x' if 0 else 'y' if 1 else 'w' y []
+SyntaxError SyntaxError True True TypeError: '<' not supported between instances of 'int' and 'str' TypeError: '<' not supported between instances of 'int' and 'str'
+1180591620717411303424 3 393530540239137101141 1 3.935305402391371e+20
+-1180591620717411303424 3 -393530540239137101142 2 -3.935305402391371e+20
+1180591620717411303424 -3 -393530540239137101142 -2 -3.935305402391371e+20
+-1180591620717411303424 -3 393530540239137101141 -1 3.935305402391371e+20
+7 -1180591620717411303424 -1 -1180591620717411303417 -5.929230630780102e-21
+-9223372036854775808 -1 9223372036854775808 0 9.223372036854776e+18
+7 -1 -7 0 -7.0
+7 -2 -4 -1 -3.5
+7.5 2 3.0 1.5 3.75
+7.5 0 ZeroDivisionError division by zero ZeroDivisionError division by zero ZeroDivisionError division by zero
+1180591620717411303424 590295810358705651712 2 0 2.0
+True 2 0 1 0.5

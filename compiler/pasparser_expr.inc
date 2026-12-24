@@ -3152,9 +3152,9 @@ begin
           Next;
           ParseArgExpr;
           node := AllocNode(AN_CALL);
-          ASTIVal[node] := FindProc('pyint_parse');
-          if ASTIVal[node] < 0 then Error('Nil Python: pylib (pyint_parse) not loaded');
-          ASTTk[node] := Ord(tyInt64);
+          ASTIVal[node] := FindProc('pyint_parse_v');
+          if ASTIVal[node] < 0 then Error('Nil Python: pylib (pyint_parse_v) not loaded');
+          ASTTk[node] := Ord(tyVariant);   { of any size }
           argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := intBaseArg;
           intBaseArg := AllocNode(AN_ARG); ASTLeft[intBaseArg] := CurASTNode;
           ASTRight[argSeq] := intBaseArg;
@@ -3162,7 +3162,7 @@ begin
           ASTLeft[node] := argSeq;
           Expect(tkRParen, ')');
           CurASTNode := node;
-          LastExprTk := tyInt64;
+          LastExprTk := tyVariant;
           Exit;
         end;
         Expect(tkRParen, ')');

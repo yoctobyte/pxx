@@ -1,0 +1,22 @@
+[1, 2, 4, 5, 7, 8, 10, 11]
+[1, 4, 7, 10]
+[1, 7]
+[1, 7]
+[0, 2, 3, 5, 6, 8] [1, 2, 3, 5, 6, 7] bytearray(b'bdfh')
+bytearray(b'adefgh')
+bytearray(b'defgh')
+bytearray(b'defg')
+bytearray(b'eg')
+bytearray(b'x') [1] bytearray(b'yz')
+TypeError 'bytes' object does not support item deletion
+TypeError 'bytes' object doesn't support item deletion
+TypeError 'tuple' object does not support item deletion
+IndexError bytearray index out of range
+TypeError 'str' object does not support item deletion
+del 1
+del slice(1, 2, None)
+del slice(None, None, 2)
+del a
+del (slice(1, 2, None), 3)
+del slice(1, 2, 3)
+del slice(1, None, None)

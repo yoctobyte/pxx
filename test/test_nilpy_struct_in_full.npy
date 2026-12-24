@@ -1,0 +1,36 @@
+# struct: native alignment, every code, range errors
+import struct
+def t(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+for f in ("bi", "ib", "bhq", "@bq", "=bq", "<bq", "xh", "3sh", "bP", "l", "=l", "L", "n", "N", "?", "e", "0i", "b0i", "c2x", "<l", "!q", "5p", ""): t(lambda: (f, struct.calcsize(f)))
+for f in ("w", "<n", "z", "3", "b z"): t(lambda: struct.calcsize(f))
+t(lambda: struct.pack("bi", 1, 2)); t(lambda: struct.unpack("bi", struct.pack("bi", -1, 2)))
+t(lambda: struct.pack("b", 200)); t(lambda: struct.pack("i")); t(lambda: struct.pack("i", 1, 2)); t(lambda: struct.unpack("i", b"123")); t(lambda: struct.pack("i", "x"))
+t(lambda: struct.pack("H", -1)); t(lambda: struct.pack("I", 2**32)); t(lambda: struct.pack("c", b"ab")); t(lambda: struct.pack("5p", b"abcdefg")); t(lambda: struct.unpack("5p", b"\x04abcd")); t(lambda: struct.pack("?e", 5, 1.5)); t(lambda: struct.pack("q", 2**63))
+import struct, random
+from struct import Struct, pack, unpack
+def t(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+for c, v in (("Q", 2**64-1), ("Q", 2**64), ("<Q", -1), ("<q", 2**63), ("q", -2**63), ("<q", 2**70), ("q", -2**63-1), ("<I", 2**70), ("B", 256), ("b", -129), ("<h", 40000), ("L", 2**63), ("<L", 2**32), ("n", -5), ("P", 2**63+1), ("i", 1.5), ("d", "x"), ("f", 1e39), ("f", 3.4028235e38), ("e", 65520.0), ("e", 65519.0), ("e", 6e-8), ("e", 2.9e-8), ("e", -0.0), ("e", float("inf")), ("s", "a"), ("3s", b"abcdef"), ("5s", b"ab"), ("5s", bytearray(b"ab")), ("0s", b"ab"), ("0p", b"ab"), ("300p", b"z"*290), ("i", None), ("i", True), ("?", ""), ("?", [0]), ("f", 2**70), ("d", True)):
+    t(lambda: (c, pack(c, v)[:12], unpack(c, pack(c, v)) if c[0] != "3" else ""))
+class I:
+    def __index__(self): return 7
+class N: pass
+t(lambda: pack("i", I())); t(lambda: pack("i", N()))
+print(unpack(">HIQ", pack(">HIQ", 1, 2, 2**63 + 5)), pack(">HIQ", 1, 2, 3), pack("<3f", *[1, 2, 3]))
+print(unpack("< h  2x\ti ", b"\x01\x00\x00\x00\x05\x00\x00\x00")); t(lambda: unpack(" <h", b"ab"))
+print(list(struct.iter_unpack("<hb", b"\x01\x00\x02\x03\x00\x04")), next(struct.iter_unpack("B", b"ab")))
+t(lambda: list(struct.iter_unpack("<h", b"abc"))); t(lambda: list(struct.iter_unpack("", b"abc")))
+s = Struct("<2sH"); b = bytearray(8)
+s.pack_into(b, 2, b"xy", 513); print(b, s.unpack_from(b, 2), s.size, s.format, list(s.iter_unpack(b)))
+t(lambda: s.pack(b"a")); t(lambda: s.pack()); t(lambda: s.unpack(b"a")); t(lambda: s.pack_into(b, 6, b"a", 1)); t(lambda: struct.pack_into("i", b, 0)); t(lambda: struct.pack_into("i", b, -2, 1)); t(lambda: struct.pack_into("i", b, -20, 1)); t(lambda: struct.unpack_from("i", b, 6)); t(lambda: struct.unpack_from("i", b, -2)); t(lambda: Struct("k"))
+bad = 0
+for i in range(65536):
+    v = unpack("<e", pack("<H", i))[0]
+    if v == v and pack("<e", v) != pack("<H", i): bad += 1
+print(bad)
+random.seed(4)
+print(sum(int.from_bytes(pack("<e", random.uniform(-2, 2) * 2.0 ** random.randint(-26, 14)), "little") for i in range(20000)))
+print(struct.pack("bxhxi", 1, 2, 3), struct.pack("2b0q", 1, 2), struct.calcsize("c3dc"), unpack("c?", b"a\x02"), type(struct.error("x")).__name__, struct.error.__name__)

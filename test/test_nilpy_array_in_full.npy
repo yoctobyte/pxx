@@ -1,0 +1,36 @@
+# array.array: every method, slices, errors
+from array import array
+import array as am
+a = array("i", [3, 1, 2])
+a.append(5); a.extend([7, 8]); a.insert(1, 9)
+print(a, a.tolist(), a.typecode, a.itemsize, len(a))
+print(a.pop(), a.pop(0), a.index(1), a.count(9), 5 in a, a[1:3], a[-1])
+a.remove(9); a.reverse(); print(a, a.tobytes())
+b = array("d"); b.append(1.5); b.frombytes(b.tobytes()); print(b, b == array("d", [1.5, 1.5]))
+c = array("H", b"\x01\x02\x03\x04"); c.byteswap(); print(c, c.buffer_info()[1])
+print(a + array("i", [1]), a * 2, sorted(a), sum(a), list(reversed(a)), am.typecodes)
+u = array("w", "héy"); print(u, u.tounicode()); u.fromunicode("!"); print(u.tounicode())
+a[0] = 100; a[1:2] = array("i", [4, 4]); del a[0]; print(a)
+for bad in (lambda: a.append("x"), lambda: array("b", [200]), lambda: array("z"), lambda: a.remove(77), lambda: array("i").pop(), lambda: a[99], lambda: a.append(1.5), lambda: array("B", [-1])):
+    try: print(bad())
+    except Exception as e: print(type(e).__name__, e)
+import struct, copy, io, os
+from array import array as A
+def t(f):
+    try: print(repr(f()))
+    except Exception as e: print(type(e).__name__, e)
+for f in (lambda: A("i").pop(), lambda: A("i",[1]).remove(5), lambda: A("i",[1]).index(5), lambda: A("b",[200]), lambda: A("b",[-200]), lambda: A("B",[256]), lambda: A("i",[2**40]), lambda: A("I",[-1]), lambda: A("h",[40000]), lambda: A("H",[70000]), lambda: A("q",[2**70]), lambda: A("Q",[-1]), lambda: A("i",["x"]), lambda: A("d",["x"]), lambda: A("i",[1.5]), lambda: A("i",[1])[5], lambda: A("i",[1]).pop(5), lambda: A("i",[1])+[1], lambda: A("i",[1]).extend(A("h",[1])), lambda: A("i",b"123"), lambda: A("i","abc"), lambda: A("i",3), lambda: A("ii"), lambda: A("i",[1]).tounicode(), lambda: A("I",[2**33]), lambda: A("w",[1]), lambda: A("Q",[2**64]), lambda: A("Q",[2**64-1, 5]), lambda: A("l",[2**40]), lambda: A("l").itemsize, lambda: struct.pack("w", 1)): t(f)
+a = A("i", range(10))
+print(a[::2], a[::-1], a[2:5], a[-3:], a[5:2], a[8:100])
+a[2:4] = A("i", [90, 91, 92]); print(a); a[::3] = A("i", [0, 0, 0, 0]); print(a)
+del a[1:3], a[-1], a[::2]; print(a, len(a))
+a[1:] = a; print(a)
+def u(o): return o[0], o[1:2], len(o), [v for v in o], 91 in o
+print(u(a), u(A("d", [0.5, 2])))
+b = copy.copy(a); b.append(1); print(len(a), len(b), a == a[:], a != b, a < b, copy.deepcopy(a) == a)
+f = io.BytesIO(); A("H", [1, 2, 3]).tofile(f); f.seek(0); c = A("H"); c.fromfile(f, 2); print(c, isinstance(c, A))
+try: c.fromfile(f, 5)
+except EOFError as e: print(e, c)
+a += A("i", [7]); a *= 2; print(a, max(a), 2 * A("b", [1]))
+for i, v in enumerate(A("f", [1.5, 2])): print(i, v)
+print(list(map(str, A("B", b"ab"))), bytes(A("B", b"ab")), sum(A("d", [1, 2.5])))

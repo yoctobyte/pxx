@@ -192,6 +192,8 @@ type
   { obj.name(args), the args a TPyList, with the method's defaults: pyeval's
     reflected call }
   TPyMethCall = function(obj: Pointer; const name: AnsiString; args: Pointer): Variant;
+  { ...and with keywords: kwNames is as long as args, '' for a positional one }
+  TPyMethCallKw = function(obj: Pointer; const name: AnsiString; args, kwNames: Pointer): Variant;
   { a lifted bound-fn's signature record; pyeval owns the object's layout }
   TPySigOfObj = function(p: Pointer): Pointer;
   { ...and its N-argument twin for `map(f, a, b, ...)`: the callable as a
@@ -1866,6 +1868,10 @@ function pybytes_slice_step(b: TPyBytes; lo, hi, step: Integer): TPyBytes;
 function pylist_slice_step(l: TPyList; lo, hi, step: Integer): TPyList;
 function pylist_del_slice(l: TPyList; lo, hi: Integer): TPyList;   { del l[lo:hi] in place }
 function pylist_del_at(l: TPyList; i: Integer): TPyList;           { del l[i] in place }
+function pylist_del_slice_step(l: TPyList; lo, hi, step: Integer): TPyList;
+function pybytes_del_slice(b: TPyBytes; lo, hi: Integer): TPyBytes;
+function pybytes_del_slice_step(b: TPyBytes; lo, hi, step: Integer): TPyBytes;
+function pybytes_del_at(b: TPyBytes; i: Integer): TPyBytes;
 procedure pylist_setslice(l: TPyList; lo, hi: Integer; src: TPyList);   { l[lo:hi] = src in place }
 { `b[lo:hi] = src`. A length CHANGE RESIZES, which is CPython's answer for a
   contiguous bytearray slice and what uforth's 2VARIABLE leans on; the body says
@@ -1920,6 +1926,7 @@ function pyint_bit_count(const v: Variant): Int64;
   word as a number, so a non-numeric token is the ordinary case and a fatal
   error there would kill the interpreter on its first word. }
 function pyint_parse(const s: AnsiString; base: Integer): Int64;
+function pyint_parse_v(const s: AnsiString; base: Integer): Variant;
 { Python's float(). Split by ARGUMENT TYPE at the call site rather than
   overloaded on one name, because the frontend builds these calls directly and
   has no overload resolution there. pyfloat_parse RAISES ValueError on a bad
@@ -2275,6 +2282,7 @@ var
   PyIterStarHook: TPyIterStarCall;
   PyCall0Hook: TPyCall0;
   PyMethCallHook: TPyMethCall;
+  PyMethCallKwHook: TPyMethCallKw;
   PyGenThrown: BaseException;   { see pygen_take_thrown }
   { Written by every routine that makes a callable VALUE (see
     PyEvalDispatchMark). Nothing reads it: the address taken is the point. }
@@ -3732,6 +3740,7 @@ function pyvar_slice_step(const v: Variant; lo, hi, step: Integer): Variant;
   `del l[a:b]` as supported. uforth.py:2471 is exactly that line and it is what
   kept test-uforth red. Returns a variant so the del arm can swap the read's
   proc in place, as every other arm there does. }
+function pyvar_del_slice_step(const v: Variant; lo, hi, step: Integer): Variant;
 function pyvar_del_slice(const v: Variant; lo, hi: Integer): Variant;
 { `del s[i]` / `del s[a:b]` on a value the compiler KNOWS is a str: CPython's
   run-time TypeError, in its wording, instead of a compile error. Reached
@@ -8133,6 +8142,23 @@ end;
 function pybound_make_sig(code, recv: Pointer; isFunc: Boolean;
                           starIdx: Int64; sig: Pointer): Variant; forward;
 
+function PyBindHostMeth(obj: Pointer; mi: PMethInfo): Variant; forward;
+
+{ Is mi a method with a Pascal signature, one that a call with Variants only
+  cannot enter? A def takes Variants and returns one. }
+function PyMethIsHost(mi: PMethInfo): Boolean;
+var i: Integer; k: Int64;
+begin
+  Result := False;
+  if (mi^.Flags and (4 + (255 shl 8))) <> 0 then Exit;    { class-level, or has *args }
+  if (mi^.RetKind <> 0) and (mi^.RetKind <> 22) then begin Result := True; Exit; end;
+  for i := 1 to mi^.Arity - 1 do
+  begin
+    k := PInt64(NativeInt(mi^.ParamKinds) + i * 8)^;
+    if (k <> 22) and (k <> 6) then begin Result := True; Exit; end;
+  end;
+end;
+
 function PyBindMethOf(obj: Pointer; const name: AnsiString; var found: Boolean): Variant;
 var mi: PMethInfo; sigp, recv: Pointer;
 begin
@@ -8141,6 +8167,12 @@ begin
   if obj = nil then Exit;
   mi := PyFindMethByName(GetInstanceRTTI(obj), name);
   if (mi = nil) or (mi^.Code = nil) then Exit;
+  if Assigned(PyMethCallKwHook) and PyMethIsHost(mi) then
+  begin
+    Result := PyBindHostMeth(obj, mi);
+    found := True;
+    Exit;
+  end;
   { the star index rides the meth Flags word in SIGNATURE space (Self at
     0); the bridge wants it in the callee's OWN space, hence the -1 on
     top of the +1 the encoding adds to keep 0 meaning "none".
@@ -8334,7 +8366,7 @@ end;
 
 function PyFnAttrGet(const v: Variant; const name: AnsiString; var found: Boolean): Variant;
 { An attribute of a function value: one that was stored, else what a def has. }
-var key: Pointer;
+var key, code, recv: Pointer;
 begin
   Result := pynone;
   found := False;
@@ -8349,6 +8381,11 @@ begin
   end
   else if name = '__doc__' then Result := PyCallableDoc(v)
   else if name = '__module__' then Result := '__main__'
+  else if name = '__self__' then
+  begin
+    found := PyCallableParts(v, code, recv) and (recv <> nil) and PXXObjIsInstance(recv);
+    if found then Result := TObject(recv);
+  end
   else if name = '__dict__' then Result := PyDynAttrsNew(key)
   else found := False;
 end;
@@ -9606,6 +9643,34 @@ begin
   raise TypeError.Create('''str'' object does not support item deletion');
 end;
 
+{ `del x[a:b]` where x has no such thing: CPython words it unlike `del x[i]` }
+procedure PyNoSliceDel(const v: Variant);
+begin
+  raise TypeError.Create('''' + pytype_name_v(v) + ''' object does not support item deletion');
+end;
+
+function pyvar_del_slice_step(const v: Variant; lo, hi, step: Integer): Variant;
+var o: TObject;
+begin
+  if PyUserSliceCall(v, lo, hi, step, '__delitem__', Result) then Exit;
+  Result := pyvar_of_int(0);
+  if pyvartag(v) = 7 then
+  begin
+    o := TObject(pyvarobj(v));
+    if o is TPyList then
+    begin
+      pylist_del_slice_step(TPyList(o), lo, hi, step);
+      Exit;
+    end;
+    if (o is TPyBytes) and TPyBytes(o).FIsByteArray then
+    begin
+      pybytes_del_slice_step(TPyBytes(o), lo, hi, step);
+      Exit;
+    end;
+  end;
+  PyNoSliceDel(v);
+end;
+
 function pyvar_del_slice(const v: Variant; lo, hi: Integer): Variant;
 var o: TObject;
 begin
@@ -9619,8 +9684,13 @@ begin
       pylist_del_slice(TPyList(o), lo, hi);
       Exit;
     end;
+    if (o is TPyBytes) and TPyBytes(o).FIsByteArray then
+    begin
+      pybytes_del_slice(TPyBytes(o), lo, hi);
+      Exit;
+    end;
   end;
-  PyVarItemError(v, 2);
+  PyNoSliceDel(v);
 end;
 
 procedure pyvar_setitem(const v: Variant; const key: Variant; const val: Variant);
@@ -18250,13 +18320,15 @@ end;
 
 function pyinvert_v(const a: Variant): Variant;
 begin
+  if pyvartag(a) in [0, 3, 5, 6] then
+    raise TypeError.Create('bad operand type for unary ~: ''' + pytype_name_v(a) + '''');
   Result := pyvar_of_int(not pyvar_to_int(a));
 end;
 
 function pyneg_v(const a: Variant): Variant;
 var p, r: PPyVarRec;
 begin
-  if pyvartag(a) = 0 then
+  if pyvartag(a) in [0, 5, 6] then
     raise TypeError.Create('bad operand type for unary -: ''' + pytype_name_v(a) + '''');
   p := PPyVarRec(@a); r := PPyVarRec(@Result);
   if PyVarIsFloat(p) then
@@ -19143,7 +19215,7 @@ begin
   {$ifdef PXX_PLATFORM_ESP}
   if b = 0 then begin Result := 0; Exit; end;
   {$else}
-  if b = 0 then raise ZeroDivisionError.Create('integer division or modulo by zero');
+  if b = 0 then raise ZeroDivisionError.Create('division by zero');
   {$endif}
   q := a div b;
   r := a mod b;
@@ -19157,7 +19229,7 @@ begin
   {$ifdef PXX_PLATFORM_ESP}
   if b = 0 then begin Result := 0; Exit; end;
   {$else}
-  if b = 0 then raise ZeroDivisionError.Create('integer modulo by zero');
+  if b = 0 then raise ZeroDivisionError.Create('division by zero');
   {$endif}
   r := a mod b;
   if (r <> 0) and ((r < 0) <> (b < 0)) then r := r + b;
@@ -19170,7 +19242,7 @@ begin
   {$ifdef PXX_PLATFORM_ESP}
   if b = 0 then begin Result := a / b; Exit; end;
   {$else}
-  if b = 0 then raise ZeroDivisionError.Create('float floor division by zero');
+  if b = 0 then raise ZeroDivisionError.Create('division by zero');
   {$endif}
   q := Int(a / b);
   { Int() truncates toward zero; step down when the true quotient was negative
@@ -22579,58 +22651,92 @@ begin
   else Result := -1;
 end;
 
-function pyint_parse(const s: AnsiString; base: Integer): Int64;
-var i, n, d: Integer; neg: Boolean; acc: Int64; body: AnsiString;
-begin
-  body := s;
-  { Python strips surrounding whitespace before parsing }
-  i := 1; n := Length(body);
-  while (i <= n) and ((body[i] = ' ') or (body[i] = #9)) do Inc(i);
-  while (n >= i) and ((body[n] = ' ') or (body[n] = #9)) do Dec(n);
-  body := Copy(body, i, n - i + 1);
+function pyint_parse_v(const s: AnsiString; base: Integer): Variant;
+{ int(s, base). }
+var i, j, n, d, radix: Integer; neg, big, gap: Boolean; acc, lim: Int64; v: Variant;
 
-  neg := False;
-  if (Length(body) > 0) and ((body[1] = '-') or (body[1] = '+')) then
+  procedure Bad;
   begin
-    neg := body[1] = '-';
-    body := Copy(body, 2, Length(body) - 1);
+    raise ValueError.Create('invalid literal for int() with base ' +
+                            pystr_of(base) + ': ' + pyrepr_of(s));
   end;
 
-  { base 0 means "infer from the prefix", and an explicit base may also carry
-    the matching prefix (int('0xff', 16) is legal in Python) }
-  if (Length(body) > 1) and (body[1] = '0') then
+begin
+  if (base <> 0) and ((base < 2) or (base > 36)) then
+    raise ValueError.Create('int() base must be >= 2 and <= 36, or 0');
+  i := 1; n := Length(s);
+  while (i <= n) and PyIsSpaceCh(s[i]) do Inc(i);
+  while (n >= i) and PyIsSpaceCh(s[n]) do Dec(n);
+  neg := False;
+  if (i <= n) and ((s[i] = '-') or (s[i] = '+')) then
+  begin
+    neg := s[i] = '-';
+    Inc(i);
+  end;
+  { base 0 takes the base from the prefix; a base may have its own prefix too:
+    int('0xff', 16) }
+  radix := base;
+  gap := True;      { an underscore may not stand here }
+  if (i < n) and (s[i] = '0') then
   begin
     d := -1;
-    case body[2] of
+    case s[i + 1] of
       'x', 'X': d := 16;
       'o', 'O': d := 8;
       'b', 'B': d := 2;
     end;
     if (d > 0) and ((base = 0) or (base = d)) then
     begin
-      base := d;
-      body := Copy(body, 3, Length(body) - 2);
-    end;
+      radix := d;
+      i := i + 2;
+      gap := False;
+    end
+    else if base = 0 then
+      { `010` is no number in base 0, `00` is }
+      for j := i to n do
+        if (s[j] <> '0') and (s[j] <> '_') then Bad;
   end;
-  if base = 0 then base := 10;
-  if (base < 2) or (base > 36) then
-    raise ValueError.Create('int() base must be >= 2 and <= 36');
-
-  { an EMPTY digit run is an error, not zero — int('') and int('0x') both raise }
-  if Length(body) = 0 then
-    raise ValueError.Create('invalid literal for int()');
-
-  acc := 0;
-  for i := 1 to Length(body) do
+  if radix = 0 then radix := 10;
+  lim := High(Int64) div radix - 1;
+  if i > n then Bad;
+  acc := 0; big := False;
+  for j := i to n do
   begin
-    if body[i] = '_' then Continue;      { Python allows digit separators }
-    d := PyDigitVal(body[i]);
-    if (d < 0) or (d >= base) then
-      raise ValueError.Create('invalid literal for int()');
-    acc := acc * base + d;
+    if s[j] = '_' then
+    begin
+      if gap then Bad;
+      gap := True;
+      Continue;
+    end;
+    gap := False;
+    d := PyDigitVal(s[j]);
+    if (d < 0) or (d >= radix) then Bad;
+    if (not big) and (acc > lim) then
+    begin
+      big := True;
+      v := acc;
+    end;
+    if big then v := pyadd_v(pymul_v(v, pyvar_of_int(radix)), pyvar_of_int(d))
+    else acc := acc * radix + d;
   end;
-  if neg then acc := -acc;
-  Result := acc;
+  if gap then Bad;
+  if big then
+  begin
+    if neg then v := pysub_v(pyvar_of_int(0), v);
+    Result := v;
+  end
+  else
+  begin
+    if neg then acc := -acc;
+    Result := acc;
+  end;
+end;
+
+function pyint_parse(const s: AnsiString; base: Integer): Int64;
+var v: Variant;
+begin
+  v := pyint_parse_v(s, base);
+  Result := pyvar_to_int(v);
 end;
 
 { The argument a program wrote in `ValueError(x)`. The constructors read None as
@@ -27162,6 +27268,47 @@ begin
 end;
 
 var PySlotFnSig: TPySigRec;    { (*args, **kw) }
+
+{ A bound method with a Pascal signature: blk holds the object and the method. }
+function PyHostMethCall(blk: Pointer; star: TPyList; kwd: TPyDict): Variant;
+var l, kn, names: TPyList; i: Integer; r: Variant;
+begin
+  l := TPyList.Create;
+  names := nil;
+  for i := 0 to star.count - 1 do l.append(star.at(i));
+  if kwd.count > 0 then
+  begin
+    names := TPyList.Create;
+    for i := 0 to star.count - 1 do names.append('');
+    kn := kwd.keylist;
+    for i := 0 to kn.count - 1 do
+    begin
+      names.append(kn.at(i));
+      l.append(kwd.fetch(kn.at(i)));
+    end;
+    PXXObjRelease(Pointer(kn));
+  end;
+  try
+    r := PyMethCallKwHook(PPyBoundRec(blk)^.Recv,
+           PMethInfo(PPyBoundRec(blk)^.Code)^.NamePtr^, Pointer(l), Pointer(names));
+  finally
+    PXXObjRelease(Pointer(l));
+    if names <> nil then PXXObjRelease(Pointer(names));
+  end;
+  Result := r;
+end;
+
+function PyBindHostMeth(obj: Pointer; mi: PMethInfo): Variant;
+var b: PPyBoundRec;
+begin
+  b := PPyBoundRec(PXXObjAllocRaw(SizeOf(TPyBoundRec)));
+  b^.Code := mi;
+  b^.Recv := obj;
+  PXXObjRetain(obj);
+  PySlotFnSig.Star := 1 + (2 shl 16);
+  Result := pybound_make_sig(@PyHostMethCall, b, True, 0, @PySlotFnSig);
+  PXXObjRelease(b);
+end;
 
 function PyBindSlotFn(obj: Pointer; const v: Variant): Variant;
 { A def takes its first parameter as the address of a Variant, and a bound pair
@@ -32257,6 +32404,62 @@ begin
   FreeMem(old);
 end;
 
+{ The cells lo, lo+step, .. go one by one, the highest first. }
+function pylist_del_slice_step(l: TPyList; lo, hi, step: Integer): TPyList;
+var i, k, cnt: Integer;
+begin
+  if (l <> nil) and (l.FKind <> PYSEQ_LIST) then
+    raise TypeError.Create('''' + PySeqKindName(l.FKind) + ''' object does not support item deletion');
+  Result := l;
+  if l = nil then Exit;
+  cnt := PySliceBoundsStep(l.count, lo, hi, step);
+  for k := 0 to cnt - 1 do
+  begin
+    if step > 0 then i := lo + (cnt - 1 - k) * step else i := lo + k * step;
+    pylist_del_slice(l, i, i + 1);
+  end;
+end;
+
+procedure PyBytesDelCheck(b: TPyBytes);
+begin
+  if not b.FIsByteArray then
+    raise TypeError.Create('''bytes'' object doesn''t support item deletion');
+end;
+
+function pybytes_del_slice(b: TPyBytes; lo, hi: Integer): TPyBytes;
+begin
+  PyBytesDelCheck(b);
+  Result := b;
+  PySliceBounds(b.FLen, lo, hi);
+  if hi <= lo then Exit;
+  if hi < b.FLen then
+    Move(PByte(NativeInt(b.FData) + hi)^, PByte(NativeInt(b.FData) + lo)^, b.FLen - hi);
+  b.FLen := b.FLen - (hi - lo);
+end;
+
+function pybytes_del_slice_step(b: TPyBytes; lo, hi, step: Integer): TPyBytes;
+var i, k, cnt: Integer;
+begin
+  PyBytesDelCheck(b);
+  Result := b;
+  cnt := PySliceBoundsStep(b.FLen, lo, hi, step);
+  for k := 0 to cnt - 1 do
+  begin
+    if step > 0 then i := lo + (cnt - 1 - k) * step else i := lo + k * step;
+    pybytes_del_slice(b, i, i + 1);
+  end;
+end;
+
+function pybytes_del_at(b: TPyBytes; i: Integer): TPyBytes;
+begin
+  PyBytesDelCheck(b);
+  Result := b;
+  if i < 0 then i := i + b.FLen;
+  if (i < 0) or (i >= b.FLen) then
+    raise IndexError.Create('bytearray index out of range');
+  pybytes_del_slice(b, i, i + 1);
+end;
+
 { `del l[i]` — remove ONE element in place. Delegates to the slice delete so
   the shifting logic exists once, but takes the index as a single argument: the
   frontend cannot build `[i:i+1]` from the parsed subscript without duplicating
@@ -34230,6 +34433,12 @@ begin
            the receiver is the answer and the tag is not. Reading the tag alone
            is what made the same def boxed twice into two different values. }
          recv := b^.Recv;
+         if code = Pointer(@PyHostMethCall) then
+         begin
+           b := PPyBoundRec(recv);
+           code := PMethInfo(b^.Code)^.Code;
+           recv := b^.Recv;
+         end;
          PyCallablePartsP := True;
        end;
     9, 10, 12:
@@ -34251,6 +34460,11 @@ begin
   Result := '';
   sig := nil;
   if PPyVarRec(@v)^.Payload = 0 then Exit;
+  if (pyvartag(v) = 8) and (pybound_code(v) = Pointer(@PyHostMethCall)) then
+  begin
+    Result := PMethInfo(PPyBoundRec(pybound_recv(v))^.Code)^.NamePtr^;
+    Exit;
+  end;
   if pyvartag(v) = 8 then sig := pybound_sig(v)
   else if (pyvartag(v) = 10) and (PyBoundFnSigHook <> nil) then
     sig := PyBoundFnSigHook(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));

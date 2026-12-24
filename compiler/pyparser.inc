@@ -43961,6 +43961,26 @@ begin
     PyParseBoolExpr;
     PyInDelTarget := delSavedInDel;
     delBase := CurASTNode;
+    { the reads whose deleting twin takes the same arguments }
+    if (ASTKind[delBase] = AN_CALL) and (ASTIVal[delBase] >= 0) then
+    begin
+      symIdx := -1;
+      if ASTIVal[delBase] = FindProc('pylist_slice_step') then
+        symIdx := FindProc('pylist_del_slice_step')
+      else if ASTIVal[delBase] = FindProc('pyvar_slice_step') then
+        symIdx := FindProc('pyvar_del_slice_step')
+      else if ASTIVal[delBase] = FindProc('pybytes_slice') then
+        symIdx := FindProc('pybytes_del_slice')
+      else if ASTIVal[delBase] = FindProc('pybytes_slice_step') then
+        symIdx := FindProc('pybytes_del_slice_step');
+      if symIdx >= 0 then
+      begin
+        ASTIVal[delBase] := symIdx;
+        ASTTk[delBase] := Ord(Procs[symIdx].RetType);
+        Result := delBase;
+        Exit;
+      end;
+    end;
     { `del l[lo:hi]` — the read lowered to a pylist_slice COPY; swap the proc to
       the in-place delete (same l, lo, hi arguments). }
     if (ASTKind[delBase] = AN_CALL) and (FindProc('pylist_slice') >= 0) and
@@ -43985,6 +44005,20 @@ begin
     begin
       symIdx := FindProc('pylist_del_at');
       if symIdx < 0 then Error('Nil Python: pylib (pylist_del_at) not loaded');
+      ASTIVal[delBase] := symIdx;
+      ASTTk[delBase] := Ord(Procs[symIdx].RetType);
+      ASTRight[delBase] := ProcRetRecId[symIdx];
+      Result := delBase;
+      Exit;
+    end;
+    { `del b[i]` on a bytearray }
+    ci := FindUClass('TPyBytes');
+    symIdx := -1;
+    if ci >= 0 then symIdx := FindUMeth(ci, 'at');
+    if (symIdx >= 0) and (ASTKind[delBase] = AN_CALL) and
+       (ASTIVal[delBase] = UMthProc_[symIdx]) and (FindProc('pybytes_del_at') >= 0) then
+    begin
+      symIdx := FindProc('pybytes_del_at');
       ASTIVal[delBase] := symIdx;
       ASTTk[delBase] := Ord(Procs[symIdx].RetType);
       ASTRight[delBase] := ProcRetRecId[symIdx];
@@ -70967,9 +71001,9 @@ begin
           PyEatKwNamed('base');          { `int(s, base=16)` }
           ParseArgExpr;
           node := AllocNode(AN_CALL);
-          ASTIVal[node] := FindProc('pyint_parse');
-          if ASTIVal[node] < 0 then Error('Nil Python: pylib (pyint_parse) not loaded');
-          ASTTk[node] := Ord(tyInt64);
+          ASTIVal[node] := FindProc('pyint_parse_v');
+          if ASTIVal[node] < 0 then Error('Nil Python: pylib (pyint_parse_v) not loaded');
+          ASTTk[node] := Ord(tyVariant);   { of any size }
           argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := intBaseArg;
           intBaseArg := AllocNode(AN_ARG); ASTLeft[intBaseArg] := CurASTNode;
           ASTRight[argSeq] := intBaseArg;
@@ -70977,7 +71011,7 @@ begin
           ASTLeft[node] := argSeq;
           Expect(tkRParen, ')');
           CurASTNode := node;
-          LastExprTk := tyInt64;
+          LastExprTk := tyVariant;
           Exit;
         end;
         Expect(tkRParen, ')');

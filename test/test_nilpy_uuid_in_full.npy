@@ -1,0 +1,36 @@
+# the uuid module
+from typing import Any
+def fx(text: str) -> Any:
+    digits = text.replace("-", "")
+    return int(digits, 16)
+class U:
+    def __init__(self, hex: Any = None, bytes: Any = None, int: Any = None):
+        n: Any = int
+        if hex is not None:
+            n = fx(hex)
+        elif bytes is not None:
+            n = 3
+        print(repr(n))
+print(fx("6ba7b810-9dad-11d1-80b4-00c04fd430c8"))
+U("6ba7b810-9dad-11d1-80b4-00c04fd430c8")
+U(int=5)
+class V:
+    def __init__(self, int: Any = None):
+        print(int, [int, None].count(None))
+    @property
+    def int(self) -> Any: return 7
+V(int=5)
+print(V(5).int)
+def g(): return int("11", 16)
+print(g())
+import uuid
+u = uuid.UUID(int=5)
+print(u, repr(u), u.int, u.hex, u.bytes, u.urn, u.version, u.variant, u.fields)
+v = uuid.UUID("{12345678-1234-5678-1234-567812345678}")
+print(v, v.bytes_le, v.time_low, v.node, v.clock_seq, v == uuid.UUID(bytes=v.bytes), v > u, hash(v) == hash(uuid.UUID(hex=str(v))))
+print(uuid.UUID(bytes_le=v.bytes_le), uuid.UUID(fields=v.fields), uuid.UUID(int=5, version=4))
+print(uuid.uuid5(uuid.NAMESPACE_DNS, "python.org"), uuid.uuid3(uuid.NAMESPACE_URL, "x"), uuid.uuid4().version, uuid.uuid1().version)
+for bad in (lambda: uuid.UUID("12"), lambda: uuid.UUID(int=-1), lambda: uuid.UUID(), lambda: uuid.UUID(bytes=b"1")):
+    try: print(bad())
+    except Exception as e: print(type(e).__name__, e)
+print({u: 1}[uuid.UUID(int=5)], sorted([v, u])[0], isinstance(u, uuid.UUID), uuid.UUID(int=5) is u, int(u), str(u)[:8])

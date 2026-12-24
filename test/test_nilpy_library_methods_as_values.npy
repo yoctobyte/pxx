@@ -1,0 +1,35 @@
+# a method of a library object read as a value
+import io
+def rd(o): return getattr(o, "read")(4)
+def r2(o): m = o.read; return m(3)
+f = io.BytesIO(b"abcdefghijkl")
+x = rd(f); print(type(x).__name__, len(x)); print(x)
+print(r2(f)); m = f.read; print(m(2)); print(getattr(f, "getvalue")(), getattr(f, "tell")())
+s = io.StringIO("line one\nline two\n"); print(rd(s), r2(s), getattr(s, "readline")(), getattr(s, "readlines")())
+print(getattr(f, "seek")(0), getattr(f, "readline")(), getattr(f, "write")(b"zz"), getattr(f, "read")())
+print(getattr(f, "seek")(-3, 2))
+class K:
+    def a(self, x, y=2): return x, y
+    def b(self, *v, **k): return v, k
+    def c(self, x: int, y: float = 1.5) -> float: return x + y
+    def d(self, x: list) -> int: return len(x)
+    def e(self): self.z = 1
+    def g(self, s: str) -> bool: return s == "a"
+    @classmethod
+    def h(cls, x): return cls.__name__, x
+    @staticmethod
+    def i(x: int) -> int: return x * 2
+k = K()
+for n, a in (("a", (1,)), ("b", (1, 2)), ("c", (3,)), ("d", ([1, 2],)), ("e", ()), ("g", ("a",)), ("h", (5,)), ("i", (5,))):
+    m = getattr(k, n); print(n, m(*a), m.__name__)
+print(getattr(k, "a")(y=1, x=2), getattr(k, "c")(y=1, x=2), getattr(k, "a") == k.a)
+import io
+f = io.BytesIO(b"abc"); g = io.BytesIO(b"abc")
+def r(o, n): return getattr(o, n)
+a = r(f, "read"); b = r(f, "read"); c = r(g, "read"); d = r(f, "readline")
+print(a == b, a != b, a == c, a == d, hash(a) == hash(b), {a: 1}.get(b), a in [b], a is a)
+class K:
+    def m(self): pass
+k = K(); print(r(k, "m") == k.m, r(k, "m") == K().m, r(k, "m") in [k.m], {k.m: 2}.get(r(k, "m")))
+print(a.__name__, d.__name__, callable(a), a.__self__ is f)
+print(r(k, "m").__self__ is k)

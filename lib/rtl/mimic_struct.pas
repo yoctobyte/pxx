@@ -16,41 +16,9 @@ unit mimic_struct;
   a float's bits — which is a numerically delicate 200 lines that would then
   need its own oracle. Pascal does it with a pointer cast.
 
-  THE TYPECODE TABLE IS NOT HERE. It lives in `mimic_array`'s `PyTypecode` and
-  this unit uses it. Our fixed widths ARE struct's standard sizes — `l` is 4
-  bytes here and 4 under any byte-order prefix in CPython — so one table really
-  does serve both, and copying twelve rows would have put mimic_array's
-  divergence note in two files with no way to notice when they stop agreeing.
-
-  ## The subset, measured rather than guessed
-
-  Everything below comes from the only two modules in lekkerzeilen that import
-  struct (`world.py`, `capture.py`), and nothing beyond them:
-
-    prefixes   <  >  =  !  @      (and no prefix)
-    codes      b B h H i I l L q Q f d
-    counts     a repeat count before a code, INCLUDING one built at run time —
-               `struct.unpack("<%df" % (len(verts) // 4), verts)`. The format is
-               not a literal, so a compile-time format parser in the frontend
-               was never an option; this parses at run time, as CPython does.
-
-  `s` (a byte string: the count is its LENGTH, it is ONE item, and pack pads
-  with NULs or truncates, as CPython does) and `x` (pad bytes: zeros on pack,
-  skipped on unpack, no argument) joined 2026-10-09 for That Space Program.
-
-  ABSENT, and each would be a hard error rather than a wrong answer: `p`
-  (Pascal strings), `?` (bool), `c` (char), `n`/`N`/`P` (native-size ints),
-  `e` (half floats), and `iter_unpack`.
-  `pack_into` joined the module 2026-09-25, for MicroPython's umqtt.simple
-  (`struct.pack_into("!H", pkt, 2, pid)`); it is still absent on Struct.
-  `unpack_from` was in that list until 2026-09-19, when That Space Program's
-  ephemeris reader needed it; it is below now, on the module and on Struct. Adding any of them is a small edit to ItemSize and the two
-  loops; leaving them out is not a design, just an unmet need.
-
-  The `Struct` CLASS was in that list until 2026-09-13, when lekkerzeilen's
-  new `facades.py` opened with `HEADER = struct.Struct("<IIIII")` and the
-  build stopped at `no member Struct came of the qualifier struct`. It is
-  below now.
+  The whole of struct is here: every prefix and code, native sizes and alignment
+  for `@` and no prefix, range checks, struct.error with CPython's messages.
+  Formats are parsed at run time, since `"<%df" % n` is an ordinary one.
 
   ## `=` IS NOT `<`, AND THAT IS THE WHOLE POINT OF THIS MODULE IN world.py
 
@@ -64,23 +32,11 @@ unit mimic_struct;
   resolved against the ACTUAL host order, probed at run time by looking at the
   bytes of a Word, and not against an assumption. On x86-64 the two agree and
   this costs nothing; on the aarch64-BE and the s390-shaped targets in the
-  cross matrix it is the difference between working and quietly wrong.
-
-  ## `@` DOES NOT PAD HERE, AND CPYTHON'S DOES — a stated divergence
-
-  In CPython `@` (which is also the default when no prefix is given) means
-  native size AND native ALIGNMENT, so `struct.pack("@ci", b"x", 1)` inserts
-  three pad bytes. We treat `@` exactly as `=`: native order, standard sizes,
-  no padding. It matters only for a format mixing widths with no prefix, which
-  is a shape that appears nowhere in the corpus and is one nobody writes
-  deliberately for a file format — a program that cares about the layout says
-  so with `<` or `>`. Recorded as a divergence rather than a subset because it
-  produces a DIFFERENT ANSWER rather than an error, which is the kind worth
-  saying out loud. }
+  cross matrix it is the difference between working and quietly wrong. }
 
 interface
 
-uses sysutils, pylib, mimic_array;     { Exception is pylib's: `raise e` takes no other }
+uses sysutils, pylib;     { Exception is pylib's: `raise e` takes no other }
 
 type
   { struct.error. CPython raises it for a bad format and for a length mismatch,
@@ -183,6 +139,8 @@ function pack_list(const fmt: AnsiString; args: TPyList): TPyBytes;
   serves every written-out call. }
 {$PYSTAR}
 function pack(const fmt: AnsiString; args: TPyList): TPyBytes; overload;
+{ last: `f = struct.pack` takes the first }
+function pack(const fmt: AnsiString): TPyBytes; overload;
 
 { unpack(fmt, buf) -> tuple. A TPyList tagged PYSEQ_TUPLE: list, tuple and set
   are one class here and the Python type is a runtime tag, so this really is a
@@ -196,6 +154,9 @@ function unpack(const fmt: AnsiString; b: TPyBytes): TPyList;
   slices. The buffer is what `mmap.mmap` hands back, which is a TPyBytes here
   (mimic_mmap), so the one signature serves both. }
 function unpack_from(const fmt: AnsiString; b: TPyBytes; offset: Integer = 0): TPyList;
+
+{ iter_unpack(fmt, buf): one tuple per record }
+function iter_unpack(const fmt: AnsiString; b: TPyBytes): TPyIter;
 
 { pack_into(fmt, buffer, offset, v1, ...) -- pack() written INTO a bytearray at
   `offset` instead of returned. Same ladder-plus-*args shape as pack, for the
@@ -274,6 +235,7 @@ procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
 {$PYSTAR}
 procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
                     args: TPyList); overload;
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer); overload;
 
 type
   { struct.Struct(fmt) -- one format, parsed once and reused.
@@ -286,13 +248,7 @@ type
     `size` is a plain field rather than a re-walk, which is the one place the
     caching is visible: facades.py reads `HEADER.size` twice per file it
     opens, once to size the read and once to check it came back whole.
-
-    The four names below are every attribute of CPython's Struct that the
-    corpus reaches, plus `unpack_from` (see the module-level one). `pack_into`
-    and `iter_unpack` stay absent
-    on the class for the same reason they are absent at module level: nothing
-    calls them, and a missing member is a compile error where a guess would
-    be a wrong file. }
+ }
   Struct = class
   public
     format: AnsiString;
@@ -351,9 +307,13 @@ type
       and why the ladder stays beside it. }
     {$PYSTAR}
     function pack(args: TPyList): TPyBytes; overload;
+    function pack: TPyBytes; overload;
     function pack_list(args: TPyList): TPyBytes;
     function unpack(b: TPyBytes): TPyList;
     function unpack_from(b: TPyBytes; offset: Integer = 0): TPyList;
+    function iter_unpack(b: TPyBytes): TPyIter;
+    {$PYSTAR}
+    procedure pack_into(buf: TPyBytes; offset: Integer; args: TPyList);
   end;
 
 implementation
@@ -369,217 +329,365 @@ begin
   HostIsLE := PS_U8(@w)^ = 1;
 end;
 
-{ Split the prefix off a format. Returns the index of the first code character
-  and sets `swap` to whether the bytes we lay down must be reversed. }
-procedure FmtPrefix(const fmt: AnsiString; var i: Integer; var swap: Boolean);
+{ What a format code means. K_PAD takes no value; K_STR and K_PSTR take one,
+  their count being its length. }
+const
+  K_PAD = 0; K_INT = 1; K_UINT = 2; K_FLOAT = 3; K_BOOL = 4; K_CHAR = 5;
+  K_STR = 6; K_PSTR = 7;
+
+{ Split the prefix off a format: the index of the first code, whether bytes are
+  laid down reversed, and whether sizes and alignment are the machine's. }
+procedure FmtPrefix(const fmt: AnsiString; var i: Integer; var swap, native: Boolean);
 begin
   i := 1;
   swap := False;
+  native := True;
   if Length(fmt) = 0 then Exit;
   case fmt[1] of
-    '<': begin swap := not HostIsLE; i := 2; end;
-    '>': begin swap := HostIsLE; i := 2; end;
-    '!': begin swap := HostIsLE; i := 2; end;   { network order == big-endian }
-    '=': i := 2;                                { native order; see the header }
-    '@': i := 2;                                { native order, and see the
-                                                  no-padding divergence above }
+    '<': begin swap := not HostIsLE; native := False; i := 2; end;
+    '>', '!': begin swap := HostIsLE; native := False; i := 2; end;
+    '=': begin native := False; i := 2; end;
+    '@': i := 2;
   end;
 end;
 
-{ The size of one item of code `c`, or 0 -- the caller raises, because the
-  message a user expects depends on which module they called. }
-function ItemSize(c: Char): Integer;
-var n: Integer; f, sg: Boolean;
+{ The size and kind of a code; False for one that struct does not have. }
+function CodeInfo(c: Char; native: Boolean; var size, kind: Integer): Boolean;
 begin
-  n := 0;
-  { `u` is array's Py_UCS4 and is NOT a struct code; PyTypecode knows it, so it
-    is refused here rather than silently accepted as a 4-byte unsigned. One
-    shared table, two vocabularies -- sharing the widths does not mean sharing
-    the alphabet. }
-  if (c = 'u') or not PyTypecode(c, n, f, sg) then n := 0;
-  ItemSize := n;
+  CodeInfo := True;
+  size := 1;
+  kind := K_INT;
+  case c of
+    'x': kind := K_PAD;
+    'c': kind := K_CHAR;
+    's': kind := K_STR;
+    'p': kind := K_PSTR;
+    '?': kind := K_BOOL;
+    'b': ;
+    'B': kind := K_UINT;
+    'h': size := 2;
+    'H': begin size := 2; kind := K_UINT; end;
+    'i': size := 4;
+    'I': begin size := 4; kind := K_UINT; end;
+    'l': if native then size := SizeOf(Pointer) else size := 4;
+    'L': begin if native then size := SizeOf(Pointer) else size := 4; kind := K_UINT; end;
+    'q': size := 8;
+    'Q': begin size := 8; kind := K_UINT; end;
+    'n': begin size := SizeOf(Pointer); CodeInfo := native; end;
+    'N', 'P': begin size := SizeOf(Pointer); kind := K_UINT; CodeInfo := native; end;
+    'e': begin size := 2; kind := K_FLOAT; end;
+    'f': begin size := 4; kind := K_FLOAT; end;
+    'd': begin size := 8; kind := K_FLOAT; end;
+  else
+    CodeInfo := False;
+  end;
 end;
 
-function IsFloatCode(c: Char): Boolean;
-begin
-  IsFloatCode := (c = 'f') or (c = 'd');
-end;
-
-function IsSignedCode(c: Char): Boolean;
-var n: Integer; f, sg: Boolean;
-begin
-  n := 0; f := False; sg := True;
-  if not PyTypecode(c, n, f, sg) then sg := True;
-  IsSignedCode := sg;
-end;
-
-{ Walk a format, calling back into the caller's loop via the two out-params.
-  Written as an explicit cursor rather than a callback because {$MODE PXX} has
-  no closures and three copies of "parse a count then a code" is exactly the
-  second path that stays broken. `count` is 1 when no digits precede the code. }
-function NextItem(const fmt: AnsiString; var i: Integer;
-                  var code: Char; var count: Integer): Boolean;
-var d: Integer;
+{ The next item of a format: its code, count (1 when none is written), size and
+  kind; off moves to where it starts. False at the end. }
+function NextItem(const fmt: AnsiString; native: Boolean; var i, off: Integer;
+                  var code: Char; var count, size, kind: Integer): Boolean;
+var d: Int64; al: Integer;
 begin
   NextItem := False;
+  while (i <= Length(fmt)) and ((fmt[i] = ' ') or ((fmt[i] >= #9) and (fmt[i] <= #13))) do Inc(i);
   if i > Length(fmt) then Exit;
-  { skip whitespace, which CPython allows between items }
-  while (i <= Length(fmt)) and (fmt[i] = ' ') do Inc(i);
-  if i > Length(fmt) then Exit;
-  d := 0;
-  count := -1;
-  while (i <= Length(fmt)) and (fmt[i] >= '0') and (fmt[i] <= '9') do
+  count := 1;
+  if (fmt[i] >= '0') and (fmt[i] <= '9') then
   begin
-    { A repeat count is the thing world.py builds at run time -- `"<%df" % n`
-      with n in the thousands -- so this must be a real integer parse and not a
-      single digit. The first draft read one digit and would have decoded 3 of
-      3000 vertices, silently, with no error anywhere. }
-    d := d * 10 + (Ord(fmt[i]) - Ord('0'));
+    d := 0;
+    while (i <= Length(fmt)) and (fmt[i] >= '0') and (fmt[i] <= '9') do
+    begin
+      d := d * 10 + (Ord(fmt[i]) - Ord('0'));
+      if d > MaxInt then raise error.Create('total struct size too long');
+      Inc(i);
+    end;
+    if i > Length(fmt) then
+      raise error.Create('repeat count given without format specifier');
     count := d;
-    Inc(i);
   end;
-  if i > Length(fmt) then
-    raise error.Create('repeat count with no format code after it');
-  if count < 0 then count := 1;
   code := fmt[i];
   Inc(i);
+  if not CodeInfo(code, native, size, kind) then
+    raise error.Create('bad char in struct format');
+  if native and (size > 1) then
+  begin
+    al := size;
+    {$ifdef CPUI386} if al > 4 then al := 4; {$endif}
+    off := (off + al - 1) div al * al;
+  end;
+  if Int64(off) + Int64(count) * size > MaxInt then
+    raise error.Create('total struct size too long');
   NextItem := True;
 end;
 
-function calcsize(const fmt: AnsiString): Integer;
-var i, n, cnt, sz: Integer; swap: Boolean; c: Char;
+{ The bytes a format takes, and how many values. }
+function Measure(const fmt: AnsiString; var items: Integer): Integer;
+var i, off, cnt, sz, kind: Integer; swap, native: Boolean; c: Char;
 begin
-  FmtPrefix(fmt, i, swap);
-  n := 0;
-  c := ' ';
-  cnt := 0;
-  while NextItem(fmt, i, c, cnt) do
+  FmtPrefix(fmt, i, swap, native);
+  off := 0;
+  items := 0;
+  c := ' '; cnt := 0; sz := 0; kind := 0;
+  while NextItem(fmt, native, i, off, c, cnt, sz, kind) do
   begin
-    if (c = 's') or (c = 'x') then sz := 1 else sz := ItemSize(c);
-    if sz = 0 then
-      raise error.Create('bad char in struct format: ' + c);
-    n := n + sz * cnt;
+    off := off + sz * cnt;
+    if (kind = K_STR) or (kind = K_PSTR) then Inc(items)
+    else if kind <> K_PAD then items := items + cnt;
   end;
-  calcsize := n;
+  Measure := off;
 end;
 
-{ Lay `sz` bytes of `src` into `dst` at `off`, reversing if the target order is
-  not the host's. One place, so a byte-order bug can only exist once. }
-procedure PutBytes(dst: PS_U8; off: Integer; src: PS_U8; sz: Integer;
-                   swap: Boolean);
-var k: Integer; d, s: PS_U8;
+function calcsize(const fmt: AnsiString): Integer;
+var n: Integer;
 begin
-  for k := 0 to sz - 1 do
-  begin
-    d := PS_U8(NativeInt(dst) + off + k);
-    if swap then s := PS_U8(NativeInt(src) + (sz - 1 - k))
-            else s := PS_U8(NativeInt(src) + k);
-    d^ := s^;
+  calcsize := Measure(fmt, n);
+end;
+
+{ Copy sz bytes, reversed when the format's byte order is not the host's. }
+procedure CopyBytes(dst, src: PS_U8; sz: Integer; swap: Boolean);
+var k: Integer;
+begin
+  if swap then
+    for k := 0 to sz - 1 do
+      PS_U8(NativeInt(dst) + k)^ := PS_U8(NativeInt(src) + (sz - 1 - k))^
+  else
+    for k := 0 to sz - 1 do
+      PS_U8(NativeInt(dst) + k)^ := PS_U8(NativeInt(src) + k)^;
+end;
+
+function TwoTo64: Variant;
+begin
+  TwoTo64 := pyint_parse_v('18446744073709551616', 10);
+end;
+
+procedure IntRange(c: Char; sz: Integer; sgn: Boolean);
+var lo, hi: AnsiString;
+begin
+  lo := '0';
+  case sz of
+    1: if sgn then begin lo := '-128'; hi := '127'; end else hi := '255';
+    2: if sgn then begin lo := '-32768'; hi := '32767'; end else hi := '65535';
+    4: if sgn then begin lo := '-2147483648'; hi := '2147483647'; end else hi := '4294967295';
+  else
+    if sgn then begin lo := '-9223372036854775808'; hi := '9223372036854775807'; end
+    else hi := '18446744073709551615';
   end;
+  raise error.Create('''' + c + ''' format requires ' + lo + ' <= number <= ' + hi);
+end;
+
+{ The bits of v as an integer of sz bytes. }
+function IntBits(const v: Variant; c: Char; sz: Integer; sgn: Boolean): Int64;
+var iv, lim: Int64; t: Variant;
+begin
+  if pyvartag(v) = 8193 then
+  begin
+    if sgn or (sz < 8) or not pygt_v(v, pyvar_of_int(0)) then IntRange(c, sz, sgn);
+    t := pysub_v(v, TwoTo64);
+    if not pygt_v(pyvar_of_int(0), t) then IntRange(c, sz, sgn);
+    IntBits := pyvar_to_int(t);
+    Exit;
+  end;
+  if pyvartag(v) = 7 then
+  begin
+    if not PyUserObjNoArgDunder(TObject(pyvarobj(v)), '__index__', t) then
+      raise error.Create('required argument is not an integer');
+    IntBits := IntBits(t, c, sz, sgn);
+    Exit;
+  end;
+  if not (pyvartag(v) in [1, 2, 4]) then
+    raise error.Create('required argument is not an integer');
+  iv := pyvar_to_int(v);
+  if sz = 8 then
+  begin
+    if (iv < 0) and not sgn then IntRange(c, sz, sgn);
+  end
+  else if sgn then
+  begin
+    lim := Int64(1) shl (sz * 8 - 1);
+    if (iv < -lim) or (iv >= lim) then IntRange(c, sz, sgn);
+  end
+  else if (iv < 0) or (iv >= Int64(1) shl (sz * 8)) then IntRange(c, sz, sgn);
+  IntBits := iv;
+end;
+
+{ A double as a half float, rounded to even. }
+function HalfBits(d: Double): Word;
+var b, m, rest, half: Int64; e, sh, h, s: Integer;
+begin
+  b := PS_I64(@d)^;
+  s := 0;
+  if b < 0 then s := $8000;
+  e := Integer((b shr 52) and $7FF);
+  m := b and $FFFFFFFFFFFFF;
+  if e = $7FF then
+  begin
+    if m <> 0 then HalfBits := s or $7E00 else HalfBits := s or $7C00;
+    Exit;
+  end;
+  e := e - 1023;
+  if e < -25 then begin HalfBits := s; Exit; end;
+  if e < -14 then
+  begin
+    m := m or (Int64(1) shl 52);
+    sh := 28 - e;
+    h := 0;
+  end
+  else
+  begin
+    if e > 15 then raise OverflowError.Create('float too large to pack with e format');
+    sh := 42;
+    h := (e + 15) shl 10;
+  end;
+  h := h + Integer(m shr sh);
+  rest := m and ((Int64(1) shl sh) - 1);
+  half := Int64(1) shl (sh - 1);
+  if (rest > half) or ((rest = half) and Odd(h)) then Inc(h);
+  if h >= $7C00 then raise OverflowError.Create('float too large to pack with e format');
+  HalfBits := s or h;
+end;
+
+function HalfValue(w: Word): Double;
+var e, m: Integer; r: Double; b: Int64;
+begin
+  e := (w shr 10) and 31;
+  m := w and 1023;
+  if e = 31 then
+  begin
+    b := Int64($7FF) shl 52;
+    if m <> 0 then b := b or (Int64(m) shl 42);
+    r := PS_F64(@b)^;
+  end
+  else if e = 0 then r := m / 16777216.0
+  else
+  begin
+    b := (Int64(e + 1008) shl 52) or (Int64(m) shl 42);
+    r := PS_F64(@b)^;
+  end;
+  if w >= $8000 then r := -r;
+  HalfValue := r;
+end;
+
+procedure PutFloat(p: PS_U8; const v: Variant; sz: Integer; swap: Boolean);
+var d: Double; f: Single; w: Word;
+begin
+  if not (pyvartag(v) in [1, 2, 3, 4, 7]) and (pyvartag(v) <> 8193) then
+    raise error.Create('required argument is not a float');
+  d := pyvar_to_float(v);
+  if sz = 8 then CopyBytes(p, PS_U8(@d), 8, swap)
+  else if sz = 4 then
+  begin
+    { the first double that rounds past the largest single; infinity passes }
+    if (Abs(d) >= 3.4028235677973366e38) and (Abs(d) <= 1.7976931348623157e308) then
+      raise OverflowError.Create('float too large to pack with f format');
+    f := d;
+    CopyBytes(p, PS_U8(@f), 4, swap);
+  end
+  else
+  begin
+    w := HalfBits(d);
+    CopyBytes(p, PS_U8(@w), 2, swap);
+  end;
+end;
+
+{ The bytes object a value is, or nil. }
+function BytesArg(const v: Variant): TPyBytes;
+begin
+  BytesArg := nil;
+  if pyvartag(v) <> 7 then Exit;
+  if (pyvarobj(v) <> nil) and (TObject(pyvarobj(v)) is TPyBytes) then
+    BytesArg := TPyBytes(pyvarobj(v));
+end;
+
+function PackNamed(const who, fmt: AnsiString; args: TPyList): TPyBytes;
+var i, off, cnt, sz, kind, k, ai, items, total: Integer;
+    swap, native: Boolean;
+    c: Char;
+    iv: Int64; i16: SmallInt; i32: LongInt;
+    outp, p: PS_U8;
+    res, sb: TPyBytes;
+begin
+  total := Measure(fmt, items);
+  if items <> len(args) then
+    raise error.Create(who + ' expected ' + IntToStr(items) + ' items for packing (got '
+                       + IntToStr(len(args)) + ')');
+  res := TPyBytes.Create(total);
+  outp := PS_U8(res.FData);
+  FmtPrefix(fmt, i, swap, native);
+  off := 0;
+  ai := 0;
+  c := ' '; cnt := 0; sz := 0; kind := 0;
+  try
+    while NextItem(fmt, native, i, off, c, cnt, sz, kind) do
+    begin
+      p := PS_U8(NativeInt(outp) + off);
+      off := off + sz * cnt;
+      if kind = K_PAD then Continue;
+      if (kind = K_STR) or (kind = K_PSTR) then
+      begin
+        sb := BytesArg(args.at(ai));
+        Inc(ai);
+        if sb = nil then
+          raise error.Create('argument for ''' + c + ''' must be a bytes object');
+        k := sb.FLen;
+        if kind = K_PSTR then
+        begin
+          if cnt = 0 then Continue;
+          if k > cnt - 1 then k := cnt - 1;
+          if k > 0 then Move(sb.FData^, PS_U8(NativeInt(p) + 1)^, k);
+          if k > 255 then k := 255;
+          p^ := Byte(k);
+        end
+        else
+        begin
+          if k > cnt then k := cnt;
+          if k > 0 then Move(sb.FData^, p^, k);
+        end;
+        Continue;
+      end;
+      for k := 1 to cnt do
+      begin
+        case kind of
+          K_FLOAT: PutFloat(p, args.at(ai), sz, swap);
+          K_BOOL: p^ := Ord(pyvar_to_bool(args.at(ai)));
+          K_CHAR:
+            begin
+              sb := BytesArg(args.at(ai));
+              if (sb = nil) or (sb.FLen <> 1) then
+                raise error.Create('char format requires a bytes object of length 1');
+              p^ := PS_U8(sb.FData)^;
+            end;
+        else
+          iv := IntBits(args.at(ai), c, sz, kind = K_INT);
+          case sz of
+            1: p^ := Byte(iv and $FF);
+            2: begin i16 := SmallInt(iv); CopyBytes(p, PS_U8(@i16), 2, swap); end;
+            4: begin i32 := LongInt(iv); CopyBytes(p, PS_U8(@i32), 4, swap); end;
+          else CopyBytes(p, PS_U8(@iv), 8, swap);
+          end;
+        end;
+        p := PS_U8(NativeInt(p) + sz);
+        Inc(ai);
+      end;
+    end;
+  except
+    PXXObjRelease(Pointer(res));
+    raise;
+  end;
+  PackNamed := res;
 end;
 
 function pack_list(const fmt: AnsiString; args: TPyList): TPyBytes;
-var i, off, cnt, sz, k, ai: Integer;
-    swap, isf: Boolean;
-    c: Char;
-    total: Integer;
-    iv: Int64;
-    dv: Double;
-    f32: Single;
-    i16: SmallInt; u16: Word;
-    i32: LongInt; u32: LongWord;
-    i64: Int64;   u64: QWord;
-    b8: Byte;
-    outp: PS_U8;
-    res, sb: TPyBytes;
 begin
-  total := calcsize(fmt);
-  { A LOCAL and not the function name. `pack_list.FData` reads the result as a
-    value, and a function name in an expression is a recursive CALL in Pascal --
-    the ambiguity Result exists to remove. Assigned once at the end. }
-  res := TPyBytes.Create(total);
-  outp := PS_U8(res.FData);
-  FmtPrefix(fmt, i, swap);
-  off := 0;
-  ai := 0;
-  c := ' ';
-  cnt := 0;
-  while NextItem(fmt, i, c, cnt) do
-  begin
-    if c = 'x' then
-    begin
-      { pad: TPyBytes.Create zero-fills, so there is nothing to write }
-      off := off + cnt;
-      Continue;
-    end;
-    if c = 's' then
-    begin
-      { ONE argument, `cnt` bytes: shorter is NUL-padded, longer truncated }
-      if ai >= len(args) then
-        raise error.Create('pack expected more arguments than were given');
-      if pyvartag(args.at(ai)) <> 7 then
-        raise error.Create('argument for ''s'' must be a bytes object');
-      sb := TPyBytes(pyvarobj(args.at(ai)));
-      sz := sb.FLen;
-      if sz > cnt then sz := cnt;
-      if sz > 0 then Move(sb.FData^, (PByte(outp) + off)^, sz);
-      off := off + cnt;
-      Inc(ai);
-      Continue;
-    end;
-    sz := ItemSize(c);
-    isf := IsFloatCode(c);
-    for k := 1 to cnt do
-    begin
-      if ai >= len(args) then
-        raise error.Create('pack expected more arguments than were given');
-      if isf then
-      begin
-        dv := Double(args.at(ai));
-        if sz = 4 then
-        begin
-          f32 := dv;
-          PutBytes(outp, off, PS_U8(@f32), 4, swap);
-        end
-        else
-          PutBytes(outp, off, PS_U8(@dv), 8, swap);
-      end
-      else
-      begin
-        { Through Int64 whatever the width, then narrowed by the typed local.
-          The narrowing is the WRAPPING CPython does for the unsigned codes and
-          the range error it raises for the signed ones; we wrap in both
-          directions, which accepts what CPython rejects and is therefore
-          laxity rather than a defect -- the upward-compatibility direction. }
-        iv := Int64(args.at(ai));
-        case sz of
-          1: begin b8 := Byte(iv and $FF); PutBytes(outp, off, PS_U8(@b8), 1, swap); end;
-          2: if IsSignedCode(c) then
-             begin i16 := SmallInt(iv); PutBytes(outp, off, PS_U8(@i16), 2, swap); end
-             else
-             begin u16 := Word(iv); PutBytes(outp, off, PS_U8(@u16), 2, swap); end;
-          4: if IsSignedCode(c) then
-             begin i32 := LongInt(iv); PutBytes(outp, off, PS_U8(@i32), 4, swap); end
-             else
-             begin u32 := LongWord(iv); PutBytes(outp, off, PS_U8(@u32), 4, swap); end;
-          8: if IsSignedCode(c) then
-             begin i64 := iv; PutBytes(outp, off, PS_U8(@i64), 8, swap); end
-             else
-             begin u64 := QWord(iv); PutBytes(outp, off, PS_U8(@u64), 8, swap); end;
-        end;
-      end;
-      off := off + sz;
-      Inc(ai);
-    end;
-  end;
-  { CPython raises for too FEW arguments and also for too many. Both are
-    programmer errors that produce a silently short or silently ignored record
-    if we let them pass, and a binary format is the worst place to find out
-    later. }
-  if ai <> len(args) then
-    raise error.Create('pack expected ' + IntToStr(ai) + ' argument(s), got '
-                       + IntToStr(len(args)));
-  pack_list := res;
+  pack_list := PackNamed('pack', fmt, args);
+end;
+
+function pack(const fmt: AnsiString): TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  pack := pack_list(fmt, l);
+  PXXObjRelease(Pointer(l));
 end;
 
 { The `*args` arm — see the `{$PYSTAR}` note in the interface. A straight
@@ -848,125 +956,121 @@ begin
   pack := pack_list(fmt, l); PXXObjRelease(Pointer(l));
 end;
 
-{ Read `sz` bytes out of `src` at `off` into `dst`, un-reversing if needed. The
-  mirror of PutBytes, and deliberately a second function rather than a flag on
-  the first: the two differ in which side the reversal applies to, and one
-  function with a direction flag is where that gets confused. }
-procedure GetBytes(dst: PS_U8; src: PS_U8; off, sz: Integer; swap: Boolean);
-var k: Integer; d, s: PS_U8;
-begin
-  for k := 0 to sz - 1 do
-  begin
-    s := PS_U8(NativeInt(src) + off + k);
-    if swap then d := PS_U8(NativeInt(dst) + (sz - 1 - k))
-            else d := PS_U8(NativeInt(dst) + k);
-    d^ := s^;
-  end;
-end;
-
-{ The decode loop both entry points share: `fmt`'s items read from `b` starting
-  at byte `base`. The CALLER has checked that they fit, because the two
-  entries need different checks and different messages (unpack wants the
-  sizes EQUAL, unpack_from only wants them to fit). }
+{ The items of fmt read from b at byte base, as a tuple. The caller has checked
+  that they fit. }
 function DecodeAt(const fmt: AnsiString; b: TPyBytes; base: Integer): TPyList;
-var i, off, cnt, sz, k: Integer;
-    swap, isf: Boolean;
+var i, off, cnt, sz, kind, k: Integer;
+    swap, native: Boolean;
     c: Char;
     f32: Single; f64: Double;
     i16: SmallInt; u16: Word;
     i32: LongInt; u32: LongWord;
-    i64: Int64;   u64: QWord;
-    b8: Byte;
-    inp: PS_U8;
+    i64: Int64;
+    p: PS_U8;
     res: TPyList;
     sb: TPyBytes;
+    t: Variant;
 begin
   res := TPyList.Create;
-  { A TUPLE, not a list. One representation, three Python types, and the kind is
-    a runtime tag (PYSEQ_TUPLE) -- so this costs one assignment and is the
-    difference between `(1234567,)` and `[1234567]` when a program PRINTS the
-    result. Both corpus call sites wrap this in list(...) and would never have
-    noticed, which is exactly why it is worth setting: the next caller prints
-    it, and a repr that silently disagrees with CPython is the kind of
-    divergence that gets found in someone else's output diff. }
   res.FKind := PYSEQ_TUPLE;
-  inp := PS_U8(b.FData);
-  FmtPrefix(fmt, i, swap);
-  off := base;
-  c := ' ';
-  cnt := 0;
-  while NextItem(fmt, i, c, cnt) do
+  FmtPrefix(fmt, i, swap, native);
+  off := 0;
+  c := ' '; cnt := 0; sz := 0; kind := 0;
+  while NextItem(fmt, native, i, off, c, cnt, sz, kind) do
   begin
-    if c = 'x' then
+    p := PS_U8(NativeInt(b.FData) + base + off);
+    off := off + sz * cnt;
+    if kind = K_PAD then Continue;
+    if (kind = K_STR) or (kind = K_PSTR) then
     begin
-      off := off + cnt;
-      Continue;
-    end;
-    if c = 's' then
-    begin
-      sb := TPyBytes.Create(cnt);
-      if cnt > 0 then Move((PByte(inp) + off)^, sb.FData^, cnt);
-      sb.FLen := cnt;
+      k := cnt;
+      if (kind = K_PSTR) and (cnt > 0) then
+      begin
+        k := p^;
+        if k >= cnt then k := cnt - 1;
+        p := PS_U8(NativeInt(p) + 1);
+      end;
+      sb := TPyBytes.Create(k);
+      if k > 0 then Move(p^, sb.FData^, k);
+      sb.FLen := k;
       res.append(sb);
       PXXObjRelease(Pointer(sb));   { the list holds it now }
-      off := off + cnt;
       Continue;
     end;
-    sz := ItemSize(c);
-    isf := IsFloatCode(c);
     for k := 1 to cnt do
     begin
-      if isf then
-      begin
-        if sz = 4 then
-        begin
-          GetBytes(PS_U8(@f32), inp, off, 4, swap);
-          res.append(Double(f32));
-        end
-        else
-        begin
-          GetBytes(PS_U8(@f64), inp, off, 8, swap);
-          res.append(f64);
-        end;
-      end
+      case kind of
+        K_FLOAT:
+          case sz of
+            4: begin CopyBytes(PS_U8(@f32), p, 4, swap); res.append(Double(f32)); end;
+            8: begin CopyBytes(PS_U8(@f64), p, 8, swap); res.append(f64); end;
+          else CopyBytes(PS_U8(@u16), p, 2, swap); f64 := HalfValue(u16); res.append(f64);
+          end;
+        K_BOOL: res.append(pyvar_of_bool(p^ <> 0));
+        K_CHAR:
+          begin
+            sb := TPyBytes.Create(1);
+            PS_U8(sb.FData)^ := p^;
+            res.append(sb);
+            PXXObjRelease(Pointer(sb));
+          end;
+        K_INT:
+          case sz of
+            1: res.append(Int64(ShortInt(p^)));
+            2: begin CopyBytes(PS_U8(@i16), p, 2, swap); res.append(Int64(i16)); end;
+            4: begin CopyBytes(PS_U8(@i32), p, 4, swap); res.append(Int64(i32)); end;
+          else CopyBytes(PS_U8(@i64), p, 8, swap); res.append(i64);
+          end;
       else
-      begin
         case sz of
-          1: begin
-               GetBytes(PS_U8(@b8), inp, off, 1, swap);
-               if IsSignedCode(c) then res.append(Int64(ShortInt(b8)))
-                                  else res.append(Int64(b8));
-             end;
-          2: if IsSignedCode(c) then
-             begin GetBytes(PS_U8(@i16), inp, off, 2, swap); res.append(Int64(i16)); end
-             else
-             begin GetBytes(PS_U8(@u16), inp, off, 2, swap); res.append(Int64(u16)); end;
-          4: if IsSignedCode(c) then
-             begin GetBytes(PS_U8(@i32), inp, off, 4, swap); res.append(Int64(i32)); end
-             else
-             begin GetBytes(PS_U8(@u32), inp, off, 4, swap); res.append(Int64(u32)); end;
-          8: if IsSignedCode(c) then
-             begin GetBytes(PS_U8(@i64), inp, off, 8, swap); res.append(i64); end
-             else
-             begin GetBytes(PS_U8(@u64), inp, off, 8, swap); res.append(Int64(u64)); end;
+          1: res.append(Int64(p^));
+          2: begin CopyBytes(PS_U8(@u16), p, 2, swap); res.append(Int64(u16)); end;
+          4: begin CopyBytes(PS_U8(@u32), p, 4, swap); res.append(Int64(u32)); end;
+        else
+          CopyBytes(PS_U8(@i64), p, 8, swap);
+          if i64 >= 0 then res.append(i64)
+          else
+          begin
+            t := pyadd_v(pyvar_of_int(i64), TwoTo64);
+            res.append(t);
+          end;
         end;
       end;
-      off := off + sz;
+      p := PS_U8(NativeInt(p) + sz);
     end;
   end;
   DecodeAt := res;
+end;
+
+{ Every record of a buffer, as a list of tuples. }
+function DecodeAll(const fmt: AnsiString; b: TPyBytes): TPyList;
+var need, at: Integer; t, res: TPyList;
+begin
+  need := calcsize(fmt);
+  if need = 0 then
+    raise error.Create('cannot iteratively unpack with a struct of length 0');
+  if b.FLen mod need <> 0 then
+    raise error.Create('iterative unpacking requires a buffer of a multiple of '
+                       + IntToStr(need) + ' bytes');
+  res := TPyList.Create;
+  at := 0;
+  while at < b.FLen do
+  begin
+    t := DecodeAt(fmt, b, at);
+    res.append(t);
+    PXXObjRelease(Pointer(t));
+    at := at + need;
+  end;
+  DecodeAll := res;
 end;
 
 function unpack(const fmt: AnsiString; b: TPyBytes): TPyList;
 var need: Integer;
 begin
   need := calcsize(fmt);
-  { CPython's message names both numbers and so does this one. A length
-    mismatch here is almost always a format that drifted from the writer's, and
-    the two sizes are what tells you which end moved. }
   if b.FLen <> need then
     raise error.Create('unpack requires a buffer of ' + IntToStr(need)
-                       + ' bytes, got ' + IntToStr(b.FLen));
+                       + ' bytes');
   unpack := DecodeAt(fmt, b, 0);
 end;
 
@@ -990,9 +1094,17 @@ begin
                        + IntToStr(at + need) + ' bytes for packing '
                        + IntToStr(need) + ' bytes at offset ' + IntToStr(at)
                        + ' (actual buffer size is ' + IntToStr(buf.FLen) + ')');
-  raw := pack_list(fmt, args);
+  raw := PackNamed('pack_into', fmt, args);
   if need > 0 then Move(raw.FData^, (PByte(buf.FData) + at)^, need);
   PXXObjRelease(Pointer(raw));
+end;
+
+procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  pack_into_list(fmt, buf, offset, l);
+  PXXObjRelease(Pointer(l));
 end;
 
 procedure pack_into(const fmt: AnsiString; buf: TPyBytes; offset: Integer;
@@ -1310,6 +1422,19 @@ end;
   against the METHOD rather than a call to the function. These two aliases sit
   at unit level, where only the functions are in scope, and are the whole of
   the indirection. }
+function iter_unpack(const fmt: AnsiString; b: TPyBytes): TPyIter;
+var l: TPyList;
+begin
+  l := DecodeAll(fmt, b);
+  iter_unpack := pyiter_of_list(l);
+  PXXObjRelease(Pointer(l));
+end;
+
+function StructIter(const fmt: AnsiString; b: TPyBytes): TPyIter;
+begin
+  StructIter := iter_unpack(fmt, b);
+end;
+
 function StructPackList(const fmt: AnsiString; args: TPyList): TPyBytes;
 begin
   StructPackList := pack_list(fmt, args);
@@ -1355,6 +1480,24 @@ end;
 function Struct.unpack_from(b: TPyBytes; offset: Integer = 0): TPyList;
 begin
   Result := StructUnpackFrom(format, b, offset);
+end;
+
+function Struct.iter_unpack(b: TPyBytes): TPyIter;
+begin
+  Result := StructIter(format, b);
+end;
+
+procedure Struct.pack_into(buf: TPyBytes; offset: Integer; args: TPyList);
+begin
+  pack_into_list(format, buf, offset, args);
+end;
+
+function Struct.pack: TPyBytes;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  Result := StructPackList(format, l);
+  PXXObjRelease(Pointer(l));
 end;
 
 function Struct.pack(const a1: Variant): TPyBytes;

@@ -1,0 +1,26 @@
+# del of an extended slice, and of items of a bytearray
+def t(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+l = list(range(12))
+del l[::3]; print(l)
+del l[::-2]; print(l)
+del l[1:4:2]; print(l)
+del l[5:1:2]; print(l)
+def un(o, a, b, c): del o[a:b:c]; return o
+print(un(list(range(9)), 1, 8, 3), un(list(range(9)), None, None, -4), un(bytearray(b"abcdefgh"), 0, 8, 2))
+b = bytearray(b"abcdefgh")
+del b[1:3]; print(b)
+del b[0]; print(b)
+del b[-1]; print(b)
+del b[::2]; print(b)
+def u2(o): del o[1:]; return o
+def u3(o): del o[0]; return o
+print(u2(bytearray(b"xyz")), u2([1, 2]), u3(bytearray(b"xyz")))
+t(lambda: u2(b"abc")); t(lambda: u3(b"abc")); t(lambda: un((1, 2), 0, 1, 1)); t(lambda: u3(bytearray())); t(lambda: un("abc", 0, 3, 2))
+class C:
+    def __delitem__(self, k): print("del", k)
+    def __getitem__(self, k): return k
+c = C()
+del c[1], c[1:2], c[::2], c["a"], c[1:2, 3]
+un(c, 1, 2, 3); u2(c)

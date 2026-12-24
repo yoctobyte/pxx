@@ -1,0 +1,102 @@
+('bi', 8)
+('ib', 5)
+('bhq', 16)
+('@bq', 16)
+('=bq', 9)
+('<bq', 9)
+('xh', 4)
+('3sh', 6)
+('bP', 16)
+('l', 8)
+('=l', 4)
+('L', 8)
+('n', 8)
+('N', 8)
+('?', 1)
+('e', 2)
+('0i', 0)
+('b0i', 4)
+('c2x', 3)
+('<l', 4)
+('!q', 8)
+('5p', 5)
+('', 0)
+error bad char in struct format
+error bad char in struct format
+error bad char in struct format
+error repeat count given without format specifier
+error bad char in struct format
+b'\x01\x00\x00\x00\x02\x00\x00\x00'
+(-1, 2)
+error 'b' format requires -128 <= number <= 127
+error pack expected 1 items for packing (got 0)
+error pack expected 1 items for packing (got 2)
+error unpack requires a buffer of 4 bytes
+error required argument is not an integer
+error 'H' format requires 0 <= number <= 65535
+error 'I' format requires 0 <= number <= 4294967295
+error char format requires a bytes object of length 1
+b'\x04abcd'
+(b'abcd',)
+b'\x01\x00\x00>'
+error 'q' format requires -9223372036854775808 <= number <= 9223372036854775807
+('Q', b'\xff\xff\xff\xff\xff\xff\xff\xff', (18446744073709551615,))
+error 'Q' format requires 0 <= number <= 18446744073709551615
+error 'Q' format requires 0 <= number <= 18446744073709551615
+error 'q' format requires -9223372036854775808 <= number <= 9223372036854775807
+('q', b'\x00\x00\x00\x00\x00\x00\x00\x80', (-9223372036854775808,))
+error 'q' format requires -9223372036854775808 <= number <= 9223372036854775807
+error 'q' format requires -9223372036854775808 <= number <= 9223372036854775807
+error 'I' format requires 0 <= number <= 4294967295
+error 'B' format requires 0 <= number <= 255
+error 'b' format requires -128 <= number <= 127
+error 'h' format requires -32768 <= number <= 32767
+('L', b'\x00\x00\x00\x00\x00\x00\x00\x80', (9223372036854775808,))
+error 'L' format requires 0 <= number <= 4294967295
+('n', b'\xfb\xff\xff\xff\xff\xff\xff\xff', (-5,))
+('P', b'\x01\x00\x00\x00\x00\x00\x00\x80', (9223372036854775809,))
+error required argument is not an integer
+error required argument is not a float
+OverflowError float too large to pack with f format
+('f', b'\xff\xff\x7f\x7f', (3.4028234663852886e+38,))
+OverflowError float too large to pack with e format
+('e', b'\xff{', (65504.0,))
+('e', b'\x01\x00', (5.960464477539063e-08,))
+('e', b'\x00\x00', (0.0,))
+('e', b'\x00\x80', (-0.0,))
+('e', b'\x00|', (inf,))
+error argument for 's' must be a bytes object
+('3s', b'abc', '')
+('5s', b'ab\x00\x00\x00', (b'ab\x00\x00\x00',))
+('5s', b'ab\x00\x00\x00', (b'ab\x00\x00\x00',))
+('0s', b'', (b'',))
+('0p', b'', (b'',))
+('300p', b'\xffzzzzzzzzzzz', '')
+error required argument is not an integer
+('i', b'\x01\x00\x00\x00', (1,))
+('?', b'\x00', (False,))
+('?', b'\x01', (True,))
+('f', b'\x00\x00\x80b', (1.1805916207174113e+21,))
+('d', b'\x00\x00\x00\x00\x00\x00\xf0?', (1.0,))
+b'\x07\x00\x00\x00'
+error required argument is not an integer
+(1, 2, 9223372036854775813) b'\x00\x01\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x03' b'\x00\x00\x80?\x00\x00\x00@\x00\x00@@'
+(1, 5)
+error bad char in struct format
+[(1, 2), (3, 4)] (97,)
+error iterative unpacking requires a buffer of a multiple of 2 bytes
+error cannot iteratively unpack with a struct of length 0
+bytearray(b'\x00\x00xy\x01\x02\x00\x00') (b'xy', 513) 4 <2sH [(b'\x00\x00', 31096), (b'\x01\x02', 0)]
+error pack expected 2 items for packing (got 1)
+error pack expected 2 items for packing (got 0)
+error unpack requires a buffer of 4 bytes
+error pack_into requires a buffer of at least 10 bytes for packing 4 bytes at offset 6 (actual buffer size is 8)
+error pack_into expected 1 items for packing (got 0)
+error no space to pack 4 bytes at offset -2
+error offset -20 out of range for 8-byte buffer
+error unpack_from requires a buffer of at least 10 bytes for unpacking 4 bytes at offset 6 (actual buffer size is 8)
+error not enough data to unpack 4 bytes at offset -2
+error bad char in struct format
+0
+538959192
+b'\x01\x00\x02\x00\x00\x00\x00\x00\x03\x00\x00\x00' b'\x01\x02\x00\x00\x00\x00\x00\x00' 33 (b'a', True) error error
