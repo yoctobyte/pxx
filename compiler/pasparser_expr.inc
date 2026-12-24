@@ -4050,7 +4050,9 @@ begin
             { a RECORD element is sized by its record id, not by TypeSlotSize(tyRecord) }
             { the FLAT count: SizeOf is the whole aggregate's width, so a
               multi-dim pointee is every element, not the first dimension. }
-            if szExprTk = tyRecord then
+            if DerefPtrElemArrAi(szExprNode) >= 0 then
+              EmitSizeOfResult(ArrTypeByteSize(DerefPtrElemArrAi(szExprNode)), szBitScale)
+            else if szExprTk = tyRecord then
               EmitSizeOfResult(dpaFlat * RecSize(ResolveNodeRec(szExprNode)), szBitScale)
             else
               EmitSizeOfResult(dpaFlat * TypeSlotSize(szExprTk), szBitScale);
@@ -5956,6 +5958,7 @@ begin
         routine. `idx < 0` keeps a user variable named Eof winning as a var.
         Lowers to the special-builtin call id 210 (EmitEof). }
       if CaseEqual(name, 'Eof') and (idx < 0) and not OwnRoutineHidesIntrinsic(name, qUnit) and
+         not SelfMemberTakesName(name, qUnit) and
          (Tokens[TokPos].Kind <> tkLParen) then
       begin
         Next;                                  { consume Eof }
@@ -5968,6 +5971,7 @@ begin
         Exit;
       end;
       if CaseEqual(name, 'Eof') and (idx < 0) and not OwnRoutineHidesIntrinsic(name, qUnit) and
+         not SelfMemberTakesName(name, qUnit) and
          (Tokens[TokPos].Kind = tkLParen) and (Tokens[TokPos + 1].Kind = tkRParen) then
       begin
         Next; Next; Next;                      { consume Eof ( ) }
@@ -6192,7 +6196,7 @@ begin
         bare name that is NOT shadowed can only be the intrinsic.
         bug-p-nine-intrinsic-spellings-are-hard-keywords-so-they-cannot-be-user-names }
       if (CaseEqual(name, 'ParamCount') or CaseEqual(name, 'ArgCount')) and
-         ((qUnit = -2) or ((procIdx < 0) and (FindSym(name) < 0))) then
+         ((qUnit = -2) or ((procIdx < 0) and (FindSym(name) < 0) and not SelfMemberTakesName(name, qUnit))) then
       begin
         Next;
         if CurTok.Kind = tkLParen then begin Next; Expect(tkRParen, ')'); end;

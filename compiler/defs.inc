@@ -5814,6 +5814,7 @@ var
   ProcParamUntyped : array of Boolean; { param declared untyped (`var x`/`const x`/`out x`, no type) — an untyped by-ref param. Overload matching accepts ANY argument type for this slot; the caller passes the argument's address. Underpins Move/FillChar-style routines. }
   ProcParamHasDefault : array of Boolean; { param has a default value (`b: Integer = 10`). Trailing params only. A call omitting trailing args supplies these; overload matching accepts nArgs in [required..ParamCount]. }
   ProcParamElemRowLen : array of Integer; { open-array param whose element is a named FIXED array (`a: array of T`): the row's flattened element count; 0 = scalar element. Drives the call-site `[..]` ctor stride and static-array copy-in count. }
+  ProcParamFixedArr   : array of Boolean; { a param of a FIXED array type (`var a: T5`), not an open array: its length is static, so the argument's own address will do }
   ProcParamElemRowLo  : array of Integer; { the row's low bound, paired with ProcParamElemRowLen }
   ProcParamElemDynDepth : array of Integer; { open-array param whose element is a named DYNAMIC array (`a: array of TRow`): the element's dyn depth; 0 = element not dynamic. Mutually exclusive with ProcParamElemRowLen. Drives the call-site `[..]` ctor temp's nesting. }
   ProcParamDefaultVal : array of Int64;   { the constant-folded default ordinal value (when ProcParamHasDefault). }
@@ -9386,6 +9387,7 @@ var
   UFldPtrBaseTk : array of Integer;
   UFldPtrBaseRec : array of Integer;
   UFldPtrPointeeConst : array of Boolean; { C pointer member whose pointee is const (`const char *m`), the member twin of SymPtrPointeeConst; _Generic matches on it. Set by the C struct builder; False for Pascal fields. bug-c-generic-on-a-pointer-member-matches-no-association }
+  UFldPtrElemArrAi : array of Integer; { field `p: ^T5` with no name for the pointer type: T5's array type row, else -1 (a named one has it on UFldPtrAlias) }
   UFldPtrAlias : array of Integer; { pointer field declared via a named pointer alias: that alias index, else -1. A field of type `PNode` inside `TNode` captures PtrElemRec BEFORE ResolvePendingPointerAliases fixes the forward `PNode = ^TNode` up, so it would keep REC_NONE forever and every `p^.next^.f` resolved at offset 0. Keeping the alias lets the same pass re-read it. }
   UFldProcSig : array of Integer; { procedural-type field: signature proc index (Procs[] entry) for an indirect call `rec.field(args)`; -1 = not proc-typed }
   UFldElemProcSig : array of Integer; { POINTER-to-fn-ptr field (`ft *pf`): sig of the pointee fn-pointer, so `(*s.pf)(args)` finds the callee sig UFldProcSig drops; -1 = field not ptr-to-fn-ptr }

@@ -2165,6 +2165,8 @@ begin
             same field the var declaration threads into SymElemDynDepth. }
           paramElemDynDepth := ArrTypeElemDynDepth[paramAi];
         end;
+        { string[N] elements: N, for the capture of LastTypeStrCap below }
+        LastTypeStrCap := ArrTypeElemStrCap[paramAi];
         Next;
       end
       else if CurTok.Kind = tkArray then
@@ -2649,6 +2651,7 @@ begin
         end;
         if pDynDepth[i] > 0 then ProcParamDynDepth[procIdx * MAX_PROC_PARAMS + i] := pDynDepth[i];
         ProcParamElemRowLen[procIdx * MAX_PROC_PARAMS + i] := pElemRowLen[i];
+        ProcParamFixedArr[procIdx * MAX_PROC_PARAMS + i] := parr[i] and (pFixedLen[i] > 0) and (pDynDepth[i] = 0);
         ProcParamElemRowLo[procIdx * MAX_PROC_PARAMS + i] := pElemRowLo[i];
         ProcParamElemDynDepth[procIdx * MAX_PROC_PARAMS + i] := pElemDynDepth[i];
         if (ptypes[i] = tyClass) or (ptypes[i] = tyRecord) then
@@ -3178,6 +3181,7 @@ begin
               ProcParamDefaultSLen[procIdx * MAX_PROC_PARAMS + i] := pdefaultslen[i];
             end;
             ProcParamElemRowLen[procIdx * MAX_PROC_PARAMS + i] := pElemRowLen[i];
+            ProcParamFixedArr[procIdx * MAX_PROC_PARAMS + i] := parr[i] and (pFixedLen[i] > 0) and (pDynDepth[i] = 0);
             ProcParamElemRowLo[procIdx * MAX_PROC_PARAMS + i] := pElemRowLo[i];
             ProcParamElemDynDepth[procIdx * MAX_PROC_PARAMS + i] := pElemDynDepth[i];
             if (ptypes[i] = tyClass) or (ptypes[i] = tyRecord) then
@@ -3680,6 +3684,7 @@ begin
     if (procIdx >= 0) and (i < MAX_PROC_PARAMS) then
     begin
       ProcParamElemRowLen[procIdx * MAX_PROC_PARAMS + i] := pElemRowLen[i];
+      ProcParamFixedArr[procIdx * MAX_PROC_PARAMS + i] := parr[i] and (pFixedLen[i] > 0) and (pDynDepth[i] = 0);
       ProcParamElemRowLo[procIdx * MAX_PROC_PARAMS + i] := pElemRowLo[i];
       ProcParamElemDynDepth[procIdx * MAX_PROC_PARAMS + i] := pElemDynDepth[i];
       if ptypes[i] = tySet then

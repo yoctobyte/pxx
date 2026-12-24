@@ -5739,7 +5739,8 @@ begin
   tk := IntToTypeKind(ArrTypeElemTk[pnAi]);
   LastTypeRecId := ArrTypeElemRec[pnAi];
   LoadPointeeFromArrType(pnAi);
-  if ArrTypeIsDyn[pnAi] then dynDepth := ArrTypeDynDepth[pnAi];
+  { -1: a FIXED array type, which the argument of a var or const parameter needs to know }
+  if ArrTypeIsDyn[pnAi] then dynDepth := ArrTypeDynDepth[pnAi] else dynDepth := -1;
   Next;                      { consume the type name }
   Result := True;
 end;
@@ -6242,6 +6243,7 @@ begin
   for i := 0 to nP - 1 do
   begin
     Procs[mpi].Params[i].IsRef := pRef[i];
+    if i < MAX_PROC_PARAMS then ProcParamFixedArr[mpi * MAX_PROC_PARAMS + i] := rmArr[i] and (rmDynA[i] < 0);
     Procs[mpi].Params[i].IsArray := rmArr[i];
     { ...and ProcParamExplicitByRef, the column that tells a genuine source-level
       `var`/`out`/`const` from a parameter the >8-byte record ABI promoted to
@@ -6667,6 +6669,7 @@ begin
       fRec := ArrTypeElemRec[fAi];
       fSem := ArrTypeElemEnumId[fAi];
       LoadPointeeFromArrType(fAi);
+      LastTypeStrCap := ArrTypeElemStrCap[fAi];   { string[N] elements; the slot size below reads it }
       { `TFD = array[..] of TDyn`: the alias row already knows its elements are
         handles (ArrTypeElemDynDepth, the variable fix); the field takes it too. }
       fElemDyn := ArrTypeElemDynDepth[fAi];
@@ -7756,6 +7759,7 @@ begin
       ProcRetPtrBaseRec[mpi] := mRetPtrBaseRec;
       for i := 0 to mNParams-1 do
       begin
+        if i < MAX_PROC_PARAMS then ProcParamFixedArr[mpi * MAX_PROC_PARAMS + i] := mPArr[i] and (mPDynA[i] < 0);
         Procs[mpi].Params[i].IsArray := mPArr[i];
         Procs[mpi].Params[i].IsRef := mPByRef[i];
         { ...and ProcParamExplicitByRef, the column that tells a genuine source-level
@@ -8726,6 +8730,7 @@ begin
           end;
           for i := 0 to mNParams-1 do
           begin
+            if i < MAX_PROC_PARAMS then ProcParamFixedArr[mpi * MAX_PROC_PARAMS + i] := mPArr[i] and (mPDynA[i] < 0);
             Procs[mpi].Params[i].IsArray := mPArr[i]; Procs[mpi].Params[i].IsRef := mPByRef[i];
             { ...and ProcParamExplicitByRef: see the note in ParseRecordMethodDecl.
               THIS arm and the `virtual; abstract` one are two of the three
@@ -9696,6 +9701,7 @@ begin
                   ProcParamDefaultSOff[mpi * MAX_PROC_PARAMS + i] := mPDefaultSOff[i];
                   ProcParamDefaultSLen[mpi * MAX_PROC_PARAMS + i] := mPDefaultSLen[i];
                 end;
+                if i < MAX_PROC_PARAMS then ProcParamFixedArr[mpi * MAX_PROC_PARAMS + i] := mPArr[i] and (mPDynA[i] < 0);
                 Procs[mpi].Params[i].IsArray := mPArr[i];
                 Procs[mpi].Params[i].IsRef := mPByRef[i];
                 { ...and ProcParamExplicitByRef: see the note in

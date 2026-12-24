@@ -3051,7 +3051,7 @@ begin
   while n < need do n := n * 2;
   SetLength(UFldNOff, n);       SetLength(UFldNLen, n);         SetLength(UFldOff_, n);
   SetLength(UFldTk, n);         SetLength(UFldRec_, n);         SetLength(UFldDcExtra, n);         SetLength(UFldAnonRec, n);
-  SetLength(UFldPtrElemTk, n);  SetLength(UFldPtrElemRec, n);   SetLength(UFldPtrAlias, n);
+  SetLength(UFldPtrElemTk, n);  SetLength(UFldPtrElemRec, n);   SetLength(UFldPtrAlias, n);  SetLength(UFldPtrElemArrAi, n);
   SetLength(UFldPtrPointeeConst, n);
   SetLength(UFldPtrElemArrLen, n);
   SetLength(UFldPtrElemNDims, n);  SetLength(UFldPtrElemDimSpan, n * MAX_ARR_DIMS);
@@ -3120,6 +3120,7 @@ begin
       UFldPtrBaseTk[dst+k] := UFldPtrBaseTk[src];
       UFldPtrBaseRec[dst+k] := UFldPtrBaseRec[src];
       UFldPtrAlias[dst+k] := UFldPtrAlias[src];
+      UFldPtrElemArrAi[dst+k] := UFldPtrElemArrAi[src];
       UFldSetEnumId[dst+k] := UFldSetEnumId[src];
       UFldSemId[dst+k] := UFldSemId[src];
       UFldSetElemTk[dst+k] := UFldSetElemTk[src];
@@ -3167,6 +3168,7 @@ begin
     UFldPtrElemArrLen[fi] := 0;   { array pointee extent: no Pascal carrier; the C struct builder stamps it post-AddUField }
     UFldPtrElemNDims[fi] := 0;
     UFldPtrAlias[fi] := LastTypePointerAlias;
+    if CProgramMode then UFldPtrElemArrAi[fi] := -1 else UFldPtrElemArrAi[fi] := LastTypePointerElemArrAi;
     UFldPtrDepth[fi] := LastTypePointerDepth;
     UFldPtrBaseTk[fi] := LastTypePointerBaseTk;
     UFldPtrBaseRec[fi] := LastTypePointerBaseRec;
@@ -3179,6 +3181,7 @@ begin
     UFldPtrElemArrLen[fi] := 0;
     UFldPtrElemNDims[fi] := 0;
     UFldPtrAlias[fi] := -1;
+    UFldPtrElemArrAi[fi] := -1;
     UFldPtrDepth[fi] := 0;
     UFldPtrBaseTk[fi] := Ord(tyUnknown);
     UFldPtrBaseRec[fi] := REC_NONE;
@@ -5013,7 +5016,9 @@ begin
   else
     absFlat := ArrTypeHi[ai] - ArrTypeLo[ai] + 1;
   absElemTk := IntToTypeKind(ArrTypeElemTk[ai]);
-  if (absElemTk = tyRecord) and (ArrTypeElemRec[ai] >= 0) then
+  if ArrTypeElemDynDepth[ai] > 0 then
+    Result := TARGET_PTR_SIZE * absFlat   { its elements are dynamic arrays: handles }
+  else if (absElemTk = tyRecord) and (ArrTypeElemRec[ai] >= 0) then
     Result := RecSize(ArrTypeElemRec[ai]) * absFlat
   else
     Result := SizeOfSlot(absElemTk, ArrTypeElemStrCap[ai]) * absFlat;
@@ -15923,7 +15928,7 @@ begin
   SetLength(ProcParamPtrElemTk, n*MAX_PROC_PARAMS);  SetLength(ProcParamPtrElemRec, n*MAX_PROC_PARAMS);
   SetLength(ProcParamDynDepth, n*MAX_PROC_PARAMS);  SetLength(ProcParamIsConst, n*MAX_PROC_PARAMS);  SetLength(ProcParamExplicitByRef, n*MAX_PROC_PARAMS);
   SetLength(ProcParamCapRef, n*MAX_PROC_PARAMS);  SetLength(ProcParamPyListAnn, n*MAX_PROC_PARAMS);  SetLength(ProcParamProcSig, n*MAX_PROC_PARAMS);  SetLength(ProcParamUntyped, n*MAX_PROC_PARAMS);
-  SetLength(ProcParamHasDefault, n*MAX_PROC_PARAMS);  SetLength(ProcParamElemRowLen, n*MAX_PROC_PARAMS);  SetLength(ProcParamElemRowLo, n*MAX_PROC_PARAMS);
+  SetLength(ProcParamHasDefault, n*MAX_PROC_PARAMS);  SetLength(ProcParamElemRowLen, n*MAX_PROC_PARAMS);  SetLength(ProcParamFixedArr, n*MAX_PROC_PARAMS);  SetLength(ProcParamElemRowLo, n*MAX_PROC_PARAMS);
   SetLength(ProcParamElemDynDepth, n*MAX_PROC_PARAMS);
   SetLength(ProcParamStrElemTk, n*MAX_PROC_PARAMS);  SetLength(ProcParamStrCap, n*MAX_PROC_PARAMS);
   SetLength(ProcParamDefaultVal, n*MAX_PROC_PARAMS);  SetLength(ProcParamDefaultIsStr, n*MAX_PROC_PARAMS);  SetLength(ProcParamDefaultIsNone, n*MAX_PROC_PARAMS);
@@ -16065,6 +16070,7 @@ begin
     ProcParamSemId[ProcCount * MAX_PROC_PARAMS + i] := SEM_NONE;
     ProcParamDynDepth[ProcCount * MAX_PROC_PARAMS + i] := 0;
     ProcParamElemRowLen[ProcCount * MAX_PROC_PARAMS + i] := 0;
+    ProcParamFixedArr[ProcCount * MAX_PROC_PARAMS + i] := False;
     ProcParamElemDynDepth[ProcCount * MAX_PROC_PARAMS + i] := 0;
     ProcParamElemRowLo[ProcCount * MAX_PROC_PARAMS + i] := 0;
   end;
@@ -22336,8 +22342,15 @@ begin
     if Result >= 0 then Exit;
   end;
   dpaA := NodePtrAlias(ASTLeft[node]);
-  if dpaA < 0 then Exit;
-  Result := AliasPtrElemArrAi[dpaA];
+  if dpaA >= 0 then Result := AliasPtrElemArrAi[dpaA]
+  else if ASTKind[ASTLeft[node]] = AN_FIELD then
+  begin
+    { a field `p: ^T5`: no alias carries the row, the field does }
+    dpaA := ResolveNodeRec(ASTLeft[ASTLeft[node]]);
+    if dpaA < REC_UCLASS_BASE then Exit;
+    dpaA := FindUField(dpaA - REC_UCLASS_BASE, GetASTIdentName(ASTLeft[node]));
+    if dpaA >= 0 then Result := UFldPtrElemArrAi[dpaA];
+  end;
 end;
 
 { `d[i]` where d is a depth-1 dynamic array whose ELEMENT is a fixed row

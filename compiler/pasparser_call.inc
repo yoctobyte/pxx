@@ -5780,6 +5780,17 @@ begin
             (Tokens[TokPos].Kind = tkLParen);
 end;
 
+function SelfMemberTakesName(const nm: AnsiString; qUnit: Integer): Boolean;
+{ A bare `nm` in a method body names a field, property or class var of the
+  class: it hides a builtin that is written without parentheses (Eof,
+  ParamCount). Not in NilPy, where a member is always spelled self.x.
+  bug-p-a-builtin-writes-the-global-instead-of-the-field-of-the-same-name }
+begin
+  SelfMemberTakesName := (qUnit = -1) and (not NilPyUserCode) and (CurSelfClass >= REC_UCLASS_BASE) and
+    ((FindUField(SelfMemberCi(nm), nm) >= 0) or (FindUProp(SelfMemberCi(nm), nm) >= 0) or
+     (FindClassVar(SelfMemberCi(nm), nm) >= 0));
+end;
+
 function OwnFieldBeatsSym(idx: Integer; const nm: AnsiString): Integer;
 { FPC scope order inside a method body: the enclosing class's OWN field beats
   any unit-level name of the same spelling (const, var, typed const); only a

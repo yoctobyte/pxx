@@ -1,0 +1,35 @@
+h.next ok
+h.b ok
+h.ib ok
+h.ia ok
+h.m ok
+h.sa ok
+h.i64 ok
+h.bs ok
+h.ibs ok
+ph ok
+ph^.next ok
+ph^.b ok
+ph^.ia ok
+ph^.bs ok
+ph^.next^.b ok
+ph^.sa ok
+c.b ok
+c.ia ok
+self.b ok
+self.ia ok
+self.h.b ok
+self.h.ia ok
+bs ok
+ibs ok
+ias ok
+d ok
+ppb^ ok
+psa ok
+pm ok
+var p ok
+var q ok
+q^.b ok
+with b ok
+with ia ok
+with next ok

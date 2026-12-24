@@ -4337,7 +4337,7 @@ begin
   end
   else
   begin
-    varIdx := FindSym(CurTok.SVal);
+    varIdx := OwnFieldBeatsSym(FindSym(CurTok.SVal), CurTok.SVal);
     { --auto-locals / {$IMPLICITVARS ON}: an undeclared for-counter is created
       as an implicit local (like the `for var i` inline form, but no keyword) —
       counted form -> Integer, for-in -> tyAuto (element type backfilled by the
@@ -4356,6 +4356,9 @@ begin
       ErrorIdent := CurTok.SVal;
       if HiddenByDeclOrder(CurTok.SVal) then
         Error('for counter is a global declared later — declare it before use, or add a local')
+      else
+      if (CurSelfClass >= REC_UCLASS_BASE) and (FindUField(CurSelfClass - REC_UCLASS_BASE, CurTok.SVal) >= 0) then
+        Error('a for counter must be a local or global variable, not a field')
       else
         Error('for: undefined');
     end;
@@ -7770,6 +7773,27 @@ begin
     end;
 end;
 
+function PointeeByteSize(valNode: Integer): Integer;
+{ Bytes of what the pointer designator valNode points at: New's block. }
+var der, ai, recName, derefRem, derefBaseTk, derefBaseRec: Integer; tk: TTypeKind;
+begin
+  der := AllocNode(AN_DEREF);
+  ASTLeft[der] := valNode;
+  tk := tyInteger; recName := REC_NONE;
+  ResolveDerefShape(valNode, tk, recName, derefRem, derefBaseTk, derefBaseRec);
+  ASTSOffset[der] := derefRem;
+  ASTSLen[der] := derefBaseTk;
+  if derefBaseRec > 0 then ASTIVal[der] := derefBaseRec;
+  ASTTk[der] := StrValTk(tk);
+  ai := DerefPtrElemArrAi(der);
+  if ai >= 0 then PointeeByteSize := ArrTypeByteSize(ai)
+  else if (derefRem > 0) or (NodeDynDepth(der) > 0) then PointeeByteSize := TARGET_PTR_SIZE
+  else if DerefFrozenStrSlotSize(der) > 0 then PointeeByteSize := DerefFrozenStrSlotSize(der)
+  { a string[N] behind a field or an element: N is not recorded there, 255 holds any }
+  else if TypeIsFrozenString(tk) then PointeeByteSize := SizeOfSlot(tk, DEFAULT_STR_CAP)
+  else PointeeByteSize := TypeStorageSize(tk, recName);
+end;
+
 function BuildDisposeStmt(valNode: Integer): Integer;
 var freeCall, argSeq, der, fin, cond, nilLit, pair, emptyLit, rec: Integer;
     tk: TTypeKind; recName, derefRem, derefBaseTk, derefBaseRec: Integer;
@@ -9401,7 +9425,7 @@ begin
           token. }
         idx := -1;
         if Tokens[TokPos].Kind <> tkLParen then idx := OwnNameResultSym(CurTok.SVal);
-        if idx < 0 then idx := FindVarSym(CurTok.SVal);
+        if idx < 0 then idx := OwnFieldBeatsSym(FindVarSym(CurTok.SVal), CurTok.SVal);
         identTokIdx := TokPos - 1; Next;
         valNode := ParseLValueAST(idx, identTokIdx);
         if slCastDrop then Expect(tkRParen, ')');   { the string cast's own ')' }
@@ -9607,7 +9631,7 @@ begin
           would have nothing to read. The lvalue already knows. }
         if (ASTKind[valNode] = AN_IDENT) and (ASTIVal[valNode] >= 0) then
           idx := ASTIVal[valNode];
-        if idx < 0 then Error('New: undefined variable');
+        if (idx < 0) and not (ASTKind[valNode] in [AN_FIELD, AN_INDEX, AN_DEREF]) then Error('New: undefined variable');
         { New wants a POINTER. `New(i)` on an Integer took TypeSlotSize(PtrElemTk)
           -- tyUnknown, so a nonsense size -- allocated it, and stored the block
           address INTO the Integer: `i` came back 264241264, silently, exit 0.
@@ -9623,7 +9647,7 @@ begin
         if (IntToTypeKind(ASTTk[valNode]) <> tyPointer) and
            (not ASTIsPoisoned(valNode)) then
         begin
-          ErrorIdent := Syms[idx].Name;
+          if idx >= 0 then ErrorIdent := Syms[idx].Name;
           ErrorRecover('New needs a pointer variable, not '
                        + TypeKindSpelling(IntToTypeKind(ASTTk[valNode])));
         end;
@@ -9633,7 +9657,10 @@ begin
           every write past `p^[15]` overran into the next block -- silent,
           exit 0. The row the pointee came from is on the symbol already.
           bug-p-new-of-a-pointer-to-an-array-type-allocates-the-element-size }
-        if SymPtrElemArrAi[idx] >= 0 then
+        if ASTKind[valNode] <> AN_IDENT then
+          { a field, an element, `p^.q`: `idx` is the variable it starts with }
+          castPrevTok := PointeeByteSize(valNode)
+        else if SymPtrElemArrAi[idx] >= 0 then
           castPrevTok := ArrTypeByteSize(SymPtrElemArrAi[idx])
         else if Syms[idx].PtrElemTk = tyRecord then
           castPrevTok := RecSize(Syms[idx].PtrElemRec)

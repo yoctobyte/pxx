@@ -519,6 +519,8 @@ end;
   becoming a rule someone has to remember.
   bug-a-an-array-low-bound-is-answered-by-two-mechanisms-and-a-deref-uses-the-other }
 
+function OwnFieldBeatsSym(idx: Integer; const nm: AnsiString): Integer; forward;
+
 function ParseIntrinsicDestLValue(var symOut: Integer): Integer;
 { THE DESTINATION ARGUMENT OF AN INTRINSIC THAT WRITES THROUGH IT -- Str, Val,
   New, ReallocMem, Include/Exclude, LoadFile, SysWrite, ArgStr. CurTok is the
@@ -551,7 +553,9 @@ function ParseIntrinsicDestLValue(var symOut: Integer): Integer;
   bug-p-a-functions-own-name-is-not-an-lvalue-to-str-and-val }
 var destTokIdx: Integer;
 begin
-  symOut := FindSym(CurTok.SVal);
+  { a field of the class whose method this is hides a global of the name.
+    bug-p-a-builtin-writes-the-global-instead-of-the-field-of-the-same-name }
+  symOut := OwnFieldBeatsSym(FindSym(CurTok.SVal), CurTok.SVal);
   { Only when nothing else claimed the name, so a local shadowing the function
     still wins; and not before a `(`, which is a recursive CALL and not an
     lvalue -- OwnNameResultSym's own header says that exclusion belongs to the

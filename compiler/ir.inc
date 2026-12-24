@@ -7092,7 +7092,7 @@ begin
     sasSym := ASTIVal[argAST];
     if (sasSym < 0) or (sasSym >= SymCount) then Exit;
     if not (Syms[sasSym].IsArray and (Syms[sasSym].ArrLen >= 0) and
-            (Syms[sasSym].Kind <> skParam) and (SymArrNDims[sasSym] <= 1)) then Exit;
+            ((Syms[sasSym].Kind <> skParam) or SymFixedArrParam[sasSym]) and (SymArrNDims[sasSym] <= 1)) then Exit;
     elemTk := Syms[sasSym].ElemType;
     elemRec := Syms[sasSym].ElemRecName;
     cnt := Syms[sasSym].ArrLen;
@@ -7340,6 +7340,45 @@ begin
   if flat <> row then Exit;
   elemSz := row * ArrayElemByteSize(argAST);
   Result := elemSz > 0;
+end;
+
+{ A whole fixed array of any rank, in every spelling a designator has: the flat
+  element count, the element and its size. StaticArraySourceInfo answers for one
+  dimension only, because an open array is one. }
+function FixedArrayNodeInfo(n: Integer; var cnt: Integer; var elemTk: TTypeKind;
+                            var elemRec, elemSz: Integer): Boolean;
+var d, ai, dTk, dRec, dCap: Integer;
+begin
+  Result := False;
+  if n < 0 then Exit;
+  if ASTKind[n] = AN_DEREF then
+  begin
+    ai := DerefPtrElemArrAi(n);
+    if (ai >= 0) and (ArrTypeElemDynDepth[ai] > 0) then Exit;   { rows are handles }
+  end
+  else if StaticArraySourceInfo(n, cnt, elemTk, elemRec, elemSz) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if not NodeArrShape(n) then Exit;
+  cnt := 1;
+  for d := 0 to NDInfoNDims - 1 do cnt := cnt * NDInfoSpan[d];
+  elemTk := IntToTypeKind(NDInfoElemTk);
+  elemRec := NDInfoElemRec;
+  if elemTk = tyUnknown then Exit;
+  if (ASTKind[n] = AN_IDENT) or (ASTKind[n] = AN_FIELD) then elemSz := ArrayElemByteSize(n)
+  else
+  begin
+    elemSz := TypeStorageSize(elemTk, elemRec);
+    if TypeIsFrozenString(elemTk) then
+    begin
+      dCap := 0;
+      if (ASTKind[n] <> AN_DEREF) or not DerefPtrArrayElem(n, dTk, dRec, dCap) or (dCap <= 0) then Exit;
+      elemSz := FrozenStrSlotSize(elemTk, dCap);
+    end;
+  end;
+  Result := (cnt > 0) and (elemSz > 0);
 end;
 
 { A fixed array with managed elements given to a by-VALUE open array: the callee
@@ -8977,7 +9016,21 @@ begin
     helper — kept in a helper historically to dodge a codegen landmine where the
     nested indexing expressions below lost sign-extension inside this large hot
     function; re-testing whether the sign-extension fixes this cycle cured it.) }
+  { `var a: T5` and `const a: T5` need no length header: they get the array
+    itself, so both sides see each other's writes during the call.
+    bug-a-a-var-parameter-of-a-fixed-array-type-is-a-copy-during-the-call }
   if (cpi >= 0) and (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
+     ProcParamFixedArr[cpi * MAX_PROC_PARAMS + pathIdx] and
+     (Procs[cpi].Params[pathIdx].IsRef or ProcParamIsConst[cpi * MAX_PROC_PARAMS + pathIdx]) then
+  begin
+    if (ASTKind[argAST] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF]) and
+       FixedArrayNodeInfo(argAST, caCount, caElemTk, caElemRec, caElemSz) then
+    begin
+      Result := IRLowerAddress(argAST);
+      Exit;
+    end;
+  end
+  else if (cpi >= 0) and (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
      Procs[cpi].Params[pathIdx].IsArray and (not Procs[cpi].Params[pathIdx].IsRef) then
   begin
     { Determine the static-array source — a whole 1-D static array (a simple
@@ -8988,7 +9041,10 @@ begin
       callee received an element VALUE as its pointer. Same resolver as the
       var-path below, which is the point: the shapes are enumerated once.
       bug-a-2d-array-row-as-a-const-array-param-still-segfaults }
-    if OpenArraySourceInfo(cpi, pathIdx, argAST, caCount, caElemTk, caElemRec, caElemSz) then
+    if OpenArraySourceInfo(cpi, pathIdx, argAST, caCount, caElemTk, caElemRec, caElemSz) or
+       { a value parameter of two dimensions or more was the caller's own array }
+       (ProcParamFixedArr[cpi * MAX_PROC_PARAMS + pathIdx] and not CProgramMode and
+        FixedArrayNodeInfo(argAST, caCount, caElemTk, caElemRec, caElemSz)) then
     begin
       if (pathIdx < MAX_PROC_PARAMS) and (not ProcParamIsConst[cpi * MAX_PROC_PARAMS + pathIdx]) and
          (ProcParamDynDepth[cpi * MAX_PROC_PARAMS + pathIdx] = 0) and (caCount > 0) and
@@ -9095,6 +9151,7 @@ begin
     path is not exercised there). }
   if (cpi >= 0) and (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
      Procs[cpi].Params[pathIdx].IsArray and Procs[cpi].Params[pathIdx].IsRef and
+     not ProcParamFixedArr[cpi * MAX_PROC_PARAMS + pathIdx] and
      (PendOAWBCount <= 63) then
   begin
     { Determine the static-array source (a whole 1-D static array: a simple var,
@@ -13519,6 +13576,7 @@ var x80m: Int64; x80e: Integer;
     chArrCap, chArrCap2: Integer;   { static `array of Char` <-> string conversion }
     asgDstTk, asgSrcTk: TTypeKind;  { AN_ASSIGN incompatibility check }
     asgValN: Integer;               { ...the value a comma expression yields (its last operand) }
+    faCnt, faElRec: Integer; faElTk: TTypeKind;   { AN_ASSIGN: a whole fixed array behind a pointer }
     asgFaRow, asgFaCtor: Integer;   { AN_ASSIGN: the destination's fixed-ROW element length, and the element list built from a fixed-length source (-1 = the source shape cannot be one) }
     foldStr: AnsiString;
     down: Boolean;
@@ -19260,6 +19318,36 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         leftAddr := IRLowerDestAddress(ASTLeft[node]);
         right := IRLowerAST(ASTRight[node]);
         Result := IRAppend(IR_SET_COPY, leftAddr, right, -1, 0, Ord(tySet));
+      end
+      else if (ASTKind[ASTLeft[node]] = AN_DEREF) and rhsIsLValue and not CProgramMode and
+              (NodeDynDepth(ASTLeft[node]) = 0) and
+              FixedArrayNodeInfo(ASTLeft[node], faCnt, faElTk, faElRec, elemSize) then
+      begin
+        { `p^ := a`, p a pointer to a fixed array: it moved the first element.
+          bug-p-an-assignment-through-a-pointer-to-a-fixed-array-copies-one-element }
+        waBaseKind := ManagedElemKind(Ord(faElTk), faElRec);
+        Result := -1;
+        if faElTk = tyRecord then
+          Result := IRArrayElemCopyOps(ASTLeft[node], ASTRight[node], faCnt, elemSize, faElRec, ASTLine[node]);
+        if (Result < 0) and (waBaseKind <> 0) then
+          Result := IRManagedArrayCopy(ASTLeft[node], ASTRight[node], faCnt, elemSize, waBaseKind, faElRec)
+        else if Result < 0 then
+        begin
+          leftAddr := IRLowerDestAddress(ASTLeft[node]);
+          right := IRLowerAddress(ASTRight[node]);
+          Result := IRAppend(IR_COPY_REC, leftAddr, right, -1, faCnt * elemSize, Ord(tyRecord));
+        end;
+      end
+      else if (ASTKind[ASTLeft[node]] in [AN_DEREF, AN_FIELD, AN_INDEX]) and not CProgramMode and
+              ASTNodeIsCall(ASTRight[node]) and
+              (ASTIVal[ASTRight[node]] >= 0) and (ASTIVal[ASTRight[node]] < ProcCount) and
+              (ProcRetFixedArrBytes[ASTIVal[ASTRight[node]]] > 0) then
+      begin
+        { `p^ := MakeArray`, `r.a := MakeArray`: the variable's arm below }
+        leftAddr := IRLowerDestAddress(ASTLeft[node]);
+        right := IRLowerAST(ASTRight[node]);
+        Result := IRAppend(IR_COPY_REC, leftAddr, right, -1,
+                           ProcRetFixedArrBytes[ASTIVal[ASTRight[node]]], Ord(tyRecord));
       end
       else if (ASTKind[ASTLeft[node]] = AN_IDENT) and
               Syms[ASTIVal[ASTLeft[node]]].IsArray and

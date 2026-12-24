@@ -20344,6 +20344,24 @@ test-core: $(COMPILER)
 	$(TESTTMP)/addrvarparam | diff -u test/test_address_of_a_var_parameter.expected -
 	./$(COMPILER) test/test_heap_reuses_blocks_that_grow.pas $(TESTTMP)/heapgrowreuse > /dev/null
 	$(TESTTMP)/heapgrowreuse | diff -u test/test_heap_reuses_blocks_that_grow.expected -
+	./$(COMPILER) test/test_fixed_array_parameters_are_the_arguments_own.pas $(TESTTMP)/fixarrparam > /dev/null
+	$(TESTTMP)/fixarrparam | diff -u test/test_fixed_array_parameters_are_the_arguments_own.expected -
+	./$(COMPILER) test/test_fixed_array_parameters_nested_and_records.pas $(TESTTMP)/fixarrparam2 > /dev/null
+	$(TESTTMP)/fixarrparam2 | diff -u test/test_fixed_array_parameters_nested_and_records.expected -
+	./$(COMPILER) test/test_fixed_array_pointer_whole_assignment.pas $(TESTTMP)/fixarrptr > /dev/null
+	$(TESTTMP)/fixarrptr | diff -u test/test_fixed_array_pointer_whole_assignment.expected -
+	./$(COMPILER) test/test_fixed_array_values_strings_and_two_dimensions.pas $(TESTTMP)/fixarrval > /dev/null
+	$(TESTTMP)/fixarrval | diff -u test/test_fixed_array_values_strings_and_two_dimensions.expected -
+	./$(COMPILER) test/test_new_sizes_the_pointee_of_any_designator.pas $(TESTTMP)/newsizes > /dev/null
+	$(TESTTMP)/newsizes | diff -u test/test_new_sizes_the_pointee_of_any_designator.expected -
+	./$(COMPILER) test/test_new_of_a_pointer_to_an_array_any_spelling.pas $(TESTTMP)/newarrptr > /dev/null
+	$(TESTTMP)/newarrptr | diff -u test/test_new_of_a_pointer_to_an_array_any_spelling.expected -
+	./$(COMPILER) test/test_builtin_writes_the_field_not_the_global.pas $(TESTTMP)/bifield > /dev/null
+	$(TESTTMP)/bifield | diff -u test/test_builtin_writes_the_field_not_the_global.expected -
+	./$(COMPILER) test/test_field_hides_a_global_of_the_same_name.pas $(TESTTMP)/fieldglobal > /dev/null
+	$(TESTTMP)/fieldglobal | diff -u test/test_field_hides_a_global_of_the_same_name.expected -
+	./$(COMPILER) test/test_field_hides_a_builtin_of_the_same_name.pas $(TESTTMP)/fieldbuiltin > /dev/null
+	$(TESTTMP)/fieldbuiltin | diff -u test/test_field_hides_a_builtin_of_the_same_name.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:
