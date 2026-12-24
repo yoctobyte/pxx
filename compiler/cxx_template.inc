@@ -492,6 +492,29 @@ begin
   end;
 end;
 
+{ is the lookup of member `name` in cls ambiguous: not declared in cls,
+  and two of its bases (or one base's own bases) find different
+  declarations ([class.member.lookup]/6)? One declaration reached on two
+  paths (a static member, a virtual base) counts as found once }
+function CxtMemberAmbiguous(cls: Integer; const name: AnsiString): Boolean;
+var i, b, d, first: Integer;
+begin
+  Result := False;
+  if (cls < 0) or (CtDInner[cls] < 0) then Exit;
+  if CtLookupHere(CtDInner[cls], name) >= 0 then Exit;
+  CxtResolveInstanceBases(cls);
+  first := -1;
+  for i := 0 to CtListLen(CtDBases[cls]) - 1 do begin
+    b := CxtClassOf(CtBType[CtListAt(CtDBases[cls], i)]);
+    if b < 0 then Continue;
+    if CxtMemberAmbiguous(b, name) then begin Result := True; Exit; end;
+    d := CxtMemberDecl(b, name);
+    if d < 0 then Continue;
+    if (first >= 0) and (d <> first) then begin Result := True; Exit; end;
+    first := d;
+  end;
+end;
+
 function CxtValueParamNamed(const name: AnsiString): Integer; forward;
 
 { e names a bound non-type template parameter (N): its value }
@@ -2001,6 +2024,11 @@ begin
           begin
             qc := CxtClassOf(qt);
             if (qc < 0) or (CxtMemberDecl(qc, CtNStr[e]) < 0) then CxtSubstFailed := True;
+            { found in two bases: ambiguous, also a failure. llvm
+              YAMLTraits' has_FlowTraits<T> derives from T and a Fallback
+              with `flow`, and probes &Derived::flow: a T with its own
+              flow makes the probe fail, so flow sequences are flow style }
+            if (qc >= 0) and CxtMemberAmbiguous(qc, CtNStr[e]) then CxtSubstFailed := True;
           end;
         end;
       end;
